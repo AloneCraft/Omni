@@ -12,6 +12,9 @@ Shader "Omni/Asteria/AsteriaStructure"
         [NoScaleOffset] _ShipOrmMap("Ship ORM", 2D) = "white" {}
         [NoScaleOffset] _ShipEmissionMap("Ship Emission", 2D) = "black" {}
         [NoScaleOffset][Normal] _ShipNormalMap("Ship Normal", 2D) = "bump" {}
+        // ForwardLit の Stencil（材質ごとに書く bit と値を決める。WriteMask が 0 の既定では何も書かない）。夜の通りの床の画素の印が使う（AsteriaStreetStrip.FloorStencilBit）。
+        [HideInInspector] _AsteriaStencilRef("Stencil Ref", Float) = 0
+        [HideInInspector] _AsteriaStencilWriteMask("Stencil Write Mask", Float) = 0
         // Radial ワープ用プロパティ(MaterialPropertyBlock で上書きされる)。宣言が無いと上書きが静かに無視されます。
         [HideInInspector] _RadialGlobal_RadialScale("_RadialGlobal_RadialScale", Float) = 1
         [HideInInspector] _RadialGlobal_Mode("_RadialGlobal_Mode", Float) = 2
@@ -51,6 +54,13 @@ Shader "Omni/Asteria/AsteriaStructure"
             Cull Back
             ZTest LEqual
             ZWrite On
+            Stencil
+            {
+                Ref [_AsteriaStencilRef]
+                WriteMask [_AsteriaStencilWriteMask]
+                Comp Always
+                Pass Replace
+            }
 
             HLSLPROGRAM
             #pragma vertex AsteriaStructureVertex

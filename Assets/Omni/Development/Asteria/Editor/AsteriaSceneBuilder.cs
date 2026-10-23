@@ -203,6 +203,8 @@ namespace Omni.Asteria.Editor{
             var street=streetPose.GetComponent<AsteriaStreetStrip>();if(street==null){street=streetPose.gameObject.AddComponent<AsteriaStreetStrip>();}
             Material streetFloor=StructureMaterial(Folder+"/Materials/AsteriaStreetFloor.mat","AsteriaStreetFloor",new Vector4(3,6,0.05f,1),new Color(0.03f,0.03f,0.035f));
             Material streetWall=StructureMaterial(Folder+"/Materials/AsteriaStreetWall.mat","AsteriaStreetWall",new Vector4(3,6,0.55f,1),new Color(0.06f,0.06f,0.07f));
+            // 床の画素の印（床が Stencil の bit を立て、壁と導線の帯が消す。画面空間の反射が、床と導線の帯を分けるのに使う）
+            AsteriaStreetStrip.ConfigureFloorStencil(streetFloor,streetWall);
             street.Configure(shading,streetFloor,streetWall);EditorUtility.SetDirty(street);
             // 着陸艇（全長 18 m。物語の進行が位置を与える。名所と同じ材質の部位 11〜15）
             L.Transform landerPose=Child(worldObject.transform,"Lander",L.Vector3.Zero,L.Quaternion.Identity);

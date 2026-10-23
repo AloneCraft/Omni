@@ -9,7 +9,9 @@ namespace Omni.Asteria{
     /// <summary>
     /// 実験 E1（Docs/Plans/AsteriaNightStreet.md「実験」）の舞台: 長さ 60 m・幅 24 m の通りの切れ端（床 1 枚、両側の壁、導線の発光の細い帯）と、
     /// 帯と同じ値から作る線光源 64 本。通りの局所座標は X = 東、Y = 上、Z = 北（Z の向きに通りが伸びる）。
-    /// 位置は名所の塔の緯度・経度、基準半径からの高さ <see cref="Altitude"/> の空中の足場（地形との重なりを避けて、光と映り込みだけを確かめる。精度は実験 E3）。
+    /// 置き場は計画書の「決定案」の通りの原点 O: 名所の塔の Site（<see cref="AsteriaLandmarks.HeroSite"/>。地面の中心の東・上・北の Logical の子）の局所 (0, 0.0461, 226) m（高さは床の上面 0.05 m から、塔の中心の接平面と O での球面の差 3.9 mm を引いた値）
+    /// （発着台の中心の真下、<see cref="AsteriaLandmarkModel.PadNorthOffset"/>）。床の上面は地面 + <see cref="FloorLift"/>（球面の落ち込みを引いて O で地面 + 0.05 m）。向きは塔と同じ（X = 東、Z = 北）で、
+    /// メッシュは Site の子の GameObject（実行時に作り、Scene には保存しない）。
     /// 既定では置かない。<see cref="Show"/> で BRG へ登録し、毎カメラの描画前に線光源をカメラ相対で Shader へ渡す。材質は AsteriaStructure の Kind 3・y = 6。
     /// </summary>
     [DisallowMultipleComponent]
@@ -19,6 +21,8 @@ namespace Omni.Asteria{
         public const float Length=60f,Width=24f,WallHeight=12f;
         /// <summary>床と壁の格子（m。Radial は頂点ごとの写像なので、長い辺を分ける）。</summary>
         public const float Cell=2f;
+        /// <summary>原点 O での床の上面の、地面からの高さ（m。床が地形と重ならないように）。</summary>
+        public const double FloorLift=0.05;
 
         [SerializeField]private AsteriaShading m_Shading;
         [SerializeField]private Material m_FloorMaterial;
@@ -28,9 +32,21 @@ namespace Omni.Asteria{
         private readonly List<Mesh> meshes=new();
         private readonly List<RadialBatchInstanceHandle> handles=new();
         private readonly List<AsteriaLineLight> lights=new();
+        // 各光源の端点の通りの局所座標（精度の検査 street:debug:5・6 の真値。メッシュの頂点と同じ float の値）
+        private readonly List<(Vector3 A,Vector3 B)> localLights=new();
+        private static readonly int OriginRelId=Shader.PropertyToID("_AsteriaStreetOriginRel");
+        private static readonly int Col0Id=Shader.PropertyToID("_AsteriaStreetCol0");
+        private static readonly int Col1Id=Shader.PropertyToID("_AsteriaStreetCol1");
+        private static readonly int Col2Id=Shader.PropertyToID("_AsteriaStreetCol2");
+        private static readonly int ProbeAId=Shader.PropertyToID("_AsteriaStreetProbeA");
+        private static readonly int ProbeBId=Shader.PropertyToID("_AsteriaStreetProbeB");
+        private readonly AsteriaStreetSsr ssr=new();
         private bool shown;
         private double centerX,centerY,centerZ;
         private Quaternion rotation=Quaternion.identity;
+        // 置いた Site（メッシュの親）と、Site の局所での原点 O（m）
+        private Transform site;
+        private double originSiteY,originSiteZ;
 
         /// <summary>置いているか。</summary>
         public bool Shown=>this.shown;
@@ -40,9 +56,34 @@ namespace Omni.Asteria{
         public double CenterZ=>this.centerZ;
         public Quaternion Rotation=>this.rotation;
         public int LightCount=>this.lights.Count;
+        /// <summary>床の画面空間の反射（実験 E2。既定は無効）。</summary>
+        public AsteriaStreetSsr Ssr=>this.ssr;
+
+        /// <summary>
+        /// 床の画素の印（Stencil の bit。AsteriaStructure の ForwardLit が材質ごとの _AsteriaStencilRef・_AsteriaStencilWriteMask で書く）。
+        /// 床の材質が bit を立て（Ref = bit）、壁の材質（壁と導線の発光の帯。床の上 3 cm に貼る）が同じ bit を消す（Ref = 0、WriteMask = bit）。
+        /// 描画の順序によらず、最前面の不透明が床・壁の材質で、床なら bit が立ったまま残る（深度は 3 cm の差を距離に依らず分けられないので、画面空間の反射はこの印で床の画素を決める）。
+        /// </summary>
+        public const int FloorStencilBit=1;
+        public const string StencilRefProperty="_AsteriaStencilRef",StencilWriteMaskProperty="_AsteriaStencilWriteMask";
+
+        /// <summary>床と壁の材質へ、床の画素の印（<see cref="FloorStencilBit"/>）を書く設定を入れる（AsteriaSceneBuilder が材質の資産へ適用する。値の正本はここ）。</summary>
+        public static void ConfigureFloorStencil(Material floor,Material wall){
+            floor.SetFloat(StencilRefProperty,FloorStencilBit);floor.SetFloat(StencilWriteMaskProperty,FloorStencilBit);
+            wall.SetFloat(StencilRefProperty,0f);wall.SetFloat(StencilWriteMaskProperty,FloorStencilBit);
+        }
+
+        /// <summary>床と壁の材質が、床の画素の印を書く設定か（古い材質の資産は印を書かない。その場合 SSR はパスを足さず、forward が鏡面を足す）。</summary>
+        public static bool MarksFloorStencil(Material floor,Material wall){
+            if(floor==null||wall==null||!floor.HasProperty(StencilRefProperty)||!floor.HasProperty(StencilWriteMaskProperty)||!wall.HasProperty(StencilRefProperty)||!wall.HasProperty(StencilWriteMaskProperty)){return false;}
+            int floorRef=(int)floor.GetFloat(StencilRefProperty),floorMask=(int)floor.GetFloat(StencilWriteMaskProperty);
+            int wallRef=(int)wall.GetFloat(StencilRefProperty),wallMask=(int)wall.GetFloat(StencilWriteMaskProperty);
+            return (floorMask&FloorStencilBit)!=0&&(floorRef&FloorStencilBit)!=0&&(wallMask&FloorStencilBit)!=0&&(wallRef&FloorStencilBit)==0;
+        }
         public int TriangleCount{get;private set;}
-        /// <summary>足場の高さ（基準半径から、m）。Show の前に決める。</summary>
-        public double Altitude{get;set;}=2000;
+        /// <summary>置いた原点 O の、名所の塔の Site の局所での高さ（m。FloorLift から球面の落ち込みを引いた値）と北への距離（m）。置いたあと。</summary>
+        public double OriginSiteY=>this.originSiteY;
+        public double OriginSiteZ=>this.originSiteZ;
         /// <summary>導線の発光の放射輝度の倍率（Shader の発光と線光源の両方に同じ値が入る）。</summary>
         public float RadianceScale{get;set;}=12f;
 
@@ -55,10 +96,20 @@ namespace Omni.Asteria{
             if(this.m_WallMaterial!=null){destination.Add(this.m_WallMaterial);}
         }
 
-        /// <summary>通りの局所座標 → 天体座標（倍精度。回転は float の四元数、局所の寸法は数十 m なので誤差は µm）。</summary>
+        /// <summary>通りの局所座標 → 天体座標（倍精度。回転は float の四元数を倍精度の行列にして掛ける）。</summary>
         public void LocalToBody(Vector3 local,out double x,out double y,out double z){
-            Vector3 o=this.rotation*local;
-            x=this.centerX+o.x;y=this.centerY+o.y;z=this.centerZ+o.z;
+            RotateDouble(this.rotation,local.x,local.y,local.z,out double ox,out double oy,out double oz);
+            x=this.centerX+ox;y=this.centerY+oy;z=this.centerZ+oz;
+        }
+
+        /// <summary>四元数 q（float）を倍精度の回転行列にして (x, y, z) を回す（原点 O は Site から 226 m 離れるので、float の回転の積では 0.01 mm 程度の丸めが出る）。</summary>
+        public static void RotateDouble(Quaternion q,double x,double y,double z,out double rx,out double ry,out double rz){
+            double qx=q.x,qy=q.y,qz=q.z,qw=q.w;
+            double n=Math.Sqrt(qx*qx+qy*qy+qz*qz+qw*qw);
+            qx/=n;qy/=n;qz/=n;qw/=n;
+            rx=(1-2*(qy*qy+qz*qz))*x+2*(qx*qy-qz*qw)*y+2*(qx*qz+qy*qw)*z;
+            ry=2*(qx*qy+qz*qw)*x+(1-2*(qx*qx+qz*qz))*y+2*(qy*qz-qx*qw)*z;
+            rz=2*(qx*qz-qy*qw)*x+2*(qy*qz+qx*qw)*y+(1-2*(qx*qx+qy*qy))*z;
         }
 
         /// <summary>通りを置いて線光源を有効にする（既に置いていれば何もしない）。</summary>
@@ -67,15 +118,20 @@ namespace Omni.Asteria{
             if(this.m_Shading==null||this.m_FloorMaterial==null||this.m_WallMaterial==null){
                 throw new InvalidOperationException("AsteriaStreetStrip の参照が不足しています。AsteriaSceneBuilder を実行してください。");
             }
-            AsteriaNode hero=this.m_Shading.World.Node("landmarks","heroTower");
-            double lat=hero.Number("latitudeDeg"),lon=hero.Number("longitudeDeg");
-            AsteriaFrames.BodyFromLatLon(lat,lon,out double ux,out double uy,out double uz);
-            double latR=lat*Math.PI/180,lonR=lon*Math.PI/180;
-            var up=new Vector3((float)ux,(float)uy,(float)uz);
-            var north=new Vector3((float)(-Math.Sin(latR)*Math.Sin(lonR)),(float)(-Math.Sin(latR)*Math.Cos(lonR)),(float)Math.Cos(latR));
-            this.rotation=Quaternion.LookRotation(north,up);
-            double r=this.m_Shading.Layout.Radius+this.Altitude;
-            this.centerX=ux*r;this.centerY=uy*r;this.centerZ=uz*r;
+            // 名所の塔の Site（AsteriaLandmarks が Start で作る）を探して、その子として原点 O に置く。無ければ置かない（Fail Closed）
+            AsteriaLandmarks landmarks=FindAnyObjectByType<AsteriaLandmarks>();
+            if(landmarks==null||landmarks.HeroSite.Transform==null){
+                throw new InvalidOperationException("名所の塔の Site がありません（AsteriaLandmarks の Start の後に置きます）。");
+            }
+            AsteriaLandmarks.SiteFrame frame=landmarks.HeroSite;
+            this.site=frame.Transform;
+            this.rotation=frame.Rotation;
+            this.originSiteZ=AsteriaLandmarkModel.PadNorthOffset(this.m_Shading.World);
+            // Site の局所の水平面は塔の中心での接平面なので、北へ originSiteZ 離れた O では球面が sagitta だけ下がる。O の床の上面を地面 + FloorLift にする
+            double r=frame.Radius+frame.Ground;
+            this.originSiteY=FloorLift-(r-Math.Sqrt(r*r-this.originSiteZ*this.originSiteZ));
+            RotateDouble(this.rotation,0.0,this.originSiteY,this.originSiteZ,out double ox,out double oy,out double oz);
+            this.centerX=frame.X+ox;this.centerY=frame.Y+oy;this.centerZ=frame.Z+oz;
             this.BuildScene();
             this.shown=true;
             RenderPipelineManager.beginCameraRendering+=this.OnBeginCamera;
@@ -93,6 +149,7 @@ namespace Omni.Asteria{
             }
             // 解除と同じフレームの破棄を避ける（AsteriaTileSet と同じ。Scene BRG の Fatal Fault の前例）。次の Show までに OnDestroy か ClearScene で破棄する。
             AsteriaLineLights.Clear();
+            this.ssr.Release();
         }
 
         private void OnBeginCamera(ScriptableRenderContext context,Camera camera){
@@ -102,7 +159,26 @@ namespace Omni.Asteria{
                       AsteriaMath.TryGetWorldPosition(this.m_Shading.PlanetTransform,out L.Position3 center)&&
                       AsteriaMath.TryDifference(eye,center,out ex,out ey,out ez);
             AsteriaLineLights.Upload(this.lights,have,ex,ey,ez);
+            if(have){this.UploadProbeFrame(ex,ey,ez);}
+            this.ssr.BeginCamera(camera,have,Width*0.5f,Length,this.m_FloorMaterial!=null?this.m_FloorMaterial.GetVector("_AsteriaStructure").z:0.05f,MarksFloorStencil(this.m_FloorMaterial,this.m_WallMaterial));
         }
+
+        /// <summary>
+        /// 精度の検査用（street:debug:4〜8）に、通りの原点のカメラ相対位置（線光源の端点と同じ、倍精度の差を取ってから float）・回転の列・調べる光源の局所の端点を渡す。
+        /// </summary>
+        private void UploadProbeFrame(double ex,double ey,double ez){
+            Shader.SetGlobalVector(OriginRelId,new Vector4((float)(this.centerX-ex),(float)(this.centerY-ey),(float)(this.centerZ-ez),0f));
+            Vector3 c0=this.rotation*Vector3.right,c1=this.rotation*Vector3.up,c2=this.rotation*Vector3.forward;
+            Shader.SetGlobalVector(Col0Id,c0);Shader.SetGlobalVector(Col1Id,c1);Shader.SetGlobalVector(Col2Id,c2);
+            int index=Mathf.Clamp(AsteriaLineLights.ProbeIndex,0,Mathf.Max(0,this.localLights.Count-1));
+            if(this.localLights.Count>0){
+                Shader.SetGlobalVector(ProbeAId,this.localLights[index].A);
+                Shader.SetGlobalVector(ProbeBId,this.localLights[index].B);
+            }
+        }
+
+        /// <summary>光源の端点の通りの局所座標（精度の検査の真値）。</summary>
+        public (Vector3 A,Vector3 B) LocalLight(int index)=>this.localLights[index];
 
         // ─────────────────────────── 組み立て ───────────────────────────
 
@@ -166,7 +242,7 @@ namespace Omni.Asteria{
             walls.Grid(new Vector3(-half,0f,0f),Vector3.forward,Length,Vector3.up,WallHeight,Vector3.right);
             walls.Grid(new Vector3(half,0f,0f),Vector3.forward,Length,Vector3.up,WallHeight,Vector3.left);
             var ribbons=new MeshBuilder();
-            this.lights.Clear();
+            this.lights.Clear();this.localLights.Clear();
             var orange=new Vector3(1.00f,0.42f,0.08f)*this.RadianceScale;
             var cyan=new Vector3(0.18f,0.78f,1.00f)*this.RadianceScale;
             const float segment=7.5f;
@@ -208,15 +284,17 @@ namespace Omni.Asteria{
             this.LocalToBody(la,out double ax,out double ay,out double az);
             this.LocalToBody(lb,out double bx,out double by,out double bz);
             this.lights.Add(new AsteriaLineLight(ax,ay,az,bx,by,bz,radius,range,radiance));
+            this.localLights.Add((la,lb));
         }
 
         private void AddOwner(string name,Mesh mesh,Material material){
             var owner=new GameObject(name){hideFlags=HideFlags.DontSave};
             // Logical Transform は SetParent より先に付けます（祖先の検査のため）。
             var pose=owner.AddComponent<L.Transform>();
-            owner.transform.SetParent(this.transform,false);
-            pose.LocalPosition=AsteriaMath.Vector(this.centerX,this.centerY,this.centerZ);
-            pose.LocalRotation=AsteriaMath.Rotation(this.rotation);
+            // 名所の塔の Site の子（Site の局所の原点 O、回転なし = 塔と同じ向き）
+            owner.transform.SetParent(this.site,false);
+            pose.LocalPosition=AsteriaMath.Vector(0.0,this.originSiteY,this.originSiteZ);
+            pose.LocalRotation=L.Quaternion.Identity;
             pose.SyncUnityTransform();
             owner.AddComponent<MeshFilter>().sharedMesh=mesh;
             var renderer=owner.AddComponent<MeshRenderer>();
@@ -234,7 +312,7 @@ namespace Omni.Asteria{
                 if(this.owners[i]!=null){Destroy(this.owners[i]);}
             }
             foreach(Mesh m in this.meshes){if(m!=null){Destroy(m);}}
-            this.owners.Clear();this.meshes.Clear();this.handles.Clear();this.lights.Clear();
+            this.owners.Clear();this.meshes.Clear();this.handles.Clear();this.lights.Clear();this.localLights.Clear();
         }
 
         private void OnDestroy(){
@@ -242,6 +320,7 @@ namespace Omni.Asteria{
             this.shown=false;
             this.ClearScene();
             AsteriaLineLights.Clear();
+            this.ssr.Release();
         }
     }
 }

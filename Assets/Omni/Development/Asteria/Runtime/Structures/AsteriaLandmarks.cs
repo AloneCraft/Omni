@@ -26,6 +26,21 @@ namespace Omni.Asteria{
         /// <summary>作ったメッシュの頂点の合計（診断用）。</summary>
         public int VertexCount{get;private set;}
 
+        /// <summary>名所の Site（地面の中心に置いた東・上・北の局所座標の Logical の子）。位置は惑星の中心からの天体座標（倍精度、m）、向きは Site に与えた回転そのもの。</summary>
+        public readonly struct SiteFrame{
+            public readonly Transform Transform;
+            public readonly double X,Y,Z;
+            /// <summary>Site の地面の高さ（基準半径から、m）と、惑星の基準半径（m）。</summary>
+            public readonly double Ground,Radius;
+            public readonly Quaternion Rotation;
+            public SiteFrame(Transform transform,double x,double y,double z,double ground,double radius,Quaternion rotation){
+                this.Transform=transform;this.X=x;this.Y=y;this.Z=z;this.Ground=ground;this.Radius=radius;this.Rotation=rotation;
+            }
+        }
+
+        /// <summary>名所の塔の Site（Start の後。夜の通りがこの子として置かれる）。Start の前は Transform が null。</summary>
+        public SiteFrame HeroSite{get;private set;}
+
         // 副塔 4 本の 2 通りの表現: 既存の形（錐台 + 金の角錐）と、キットの副塔。どちらか一方だけを BRG に登録する（A/B の比較用に切り替えられる）。
         private MeshRenderer m_OriginalSecondaries;
         private RadialBatchInstanceHandle m_OriginalSecondariesHandle;
@@ -71,22 +86,22 @@ namespace Omni.Asteria{
             var height=new AsteriaHeightSource(world,this.m_Shading.Layout);
             double radius=world.PlanetRadius;
             AsteriaNode cs=world.Node("landmarks","centralSpire");
-            Transform spire=this.Site("CentralSpire",cs.Number("latitudeDeg"),cs.Number("longitudeDeg"),height,radius);
+            Transform spire=this.Site("CentralSpire",cs.Number("latitudeDeg"),cs.Number("longitudeDeg"),height,radius).Transform;
             this.Add(spire,"SpireTower",AsteriaLandmarkModel.SpireTower(world),radius);
             this.m_OriginalSecondaries=this.CreateRenderer(spire,"SpireSecondaries",AsteriaLandmarkModel.SpireSecondaries(world).Build("AsteriaSpireSecondaries",radius),this.m_Material);
             this.BuildKitSecondaries(spire,cs,radius);
             this.ApplySecondaries();
             this.Add(spire,"SpirePlaza",AsteriaLandmarkModel.SpirePlaza(world),radius);
             AsteriaNode ht=world.Node("landmarks","heroTower");
-            Transform hero=this.Site("HeroTower",ht.Number("latitudeDeg"),ht.Number("longitudeDeg"),height,radius);
-            this.Add(hero,"HeroTowers",AsteriaLandmarkModel.HeroTowers(world),radius);
+            this.HeroSite=this.Site("HeroTower",ht.Number("latitudeDeg"),ht.Number("longitudeDeg"),height,radius);
+            this.Add(this.HeroSite.Transform,"HeroTowers",AsteriaLandmarkModel.HeroTowers(world),radius);
         }
 
         /// <summary>
         /// 名所の中心（緯度・経度、地面の高さ）に、東・上・北の局所座標の Logical の子を置きます。
         /// 地面の高さは高さ源の最も細かい値（間隔 0）。名所の区域は均してあるので、中心の高さで足ります。
         /// </summary>
-        private Transform Site(string name,double latitudeDeg,double longitudeDeg,AsteriaHeightSource height,double radius){
+        private SiteFrame Site(string name,double latitudeDeg,double longitudeDeg,AsteriaHeightSource height,double radius){
             AsteriaFrames.BodyFromLatLon(latitudeDeg,longitudeDeg,out double ux,out double uy,out double uz);
             double ground=height.SampleHeightMeters(ux,uy,uz);
             double lat=latitudeDeg*(Math.PI/180),lon=longitudeDeg*(Math.PI/180);
@@ -97,11 +112,12 @@ namespace Omni.Asteria{
             var pose=owner.AddComponent<L.Transform>();
             owner.transform.SetParent(this.transform,false);
             double r=radius+ground;
+            Quaternion rotation=Quaternion.LookRotation(north,up);
             pose.LocalPosition=AsteriaMath.Vector(ux*r,uy*r,uz*r);
-            pose.LocalRotation=AsteriaMath.Rotation(Quaternion.LookRotation(north,up));
+            pose.LocalRotation=AsteriaMath.Rotation(rotation);
             pose.SyncUnityTransform();
             this.m_Objects.Add(owner);
-            return owner.transform;
+            return new SiteFrame(owner.transform,ux*r,uy*r,uz*r,ground,radius,rotation);
         }
 
         private void Add(Transform site,string name,AsteriaMeshKit kit,double radius){

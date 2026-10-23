@@ -6,6 +6,8 @@ Asteria の夜の地上の通り（機械化惑星の街路）の目標の画（
   GUI: import runpy; S = runpy.run_path(r'<this file>', run_name='street'); S['build'](r'<out>'); S['render'](r'<out>')
 
 人間はいない。作業用アンドロイドと機械と乗り物だけ。看板・広告は無く、光は導線（配管・配線・誘導路）の発光と流れを示す光の線、乗り物の灯り。
+乱雑さ（乱数の配置）は設けない。遠い未来の整った街として、必要な部品・設備を決まった間隔・向きで繰り返す（regular_equipment。BAY m の区画の繰り返し:
+構造柱とアーチ状のリブ付き梁、貨物ゲート+昇降リフト、充電ドック、配管の分岐ユニット、排熱塔、床の点検ハッチと排水溝）。
 これは Unity へ移す前の「目標の画」なので、Cycles の GI・体積の霞・手続きの濡れた路面を使う（Unity で同じ方式は使えない。移すときは別の近似を選ぶ）。
 建物は build_kit.py の型（LOD0）とトリムシートをそのまま使う（都市キットと同じ外装）。
 """
@@ -110,29 +112,40 @@ def link(ob):
     return ob
 
 
-def box(name, size, loc, mat, rot_z=0.0):
-    sx, sy, sz = (s / 2 for s in size)
-    v = [(-sx, -sy, -sz), (sx, -sy, -sz), (sx, sy, -sz), (-sx, sy, -sz), (-sx, -sy, sz), (sx, -sy, sz), (sx, sy, sz), (-sx, sy, sz)]
-    f = [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
-    me = bpy.data.meshes.new(name); me.from_pydata(v, [], f); me.materials.append(mat); me.update()
-    ob = bpy.data.objects.new(name, me); ob.location = loc; ob.rotation_euler = (0, 0, rot_z)
+_SHARED = {}      # 同じ形・材質のメッシュは共有する（規則的な設備は同じ部品を何度も置く）
+
+
+def box(name, size, loc, mat, rot_z=0.0, rot=None):
+    key = ('box', tuple(round(x, 4) for x in size), mat.name)
+    me = _SHARED.get(key)
+    if me is None:
+        sx, sy, sz = (x / 2 for x in size)
+        v = [(-sx, -sy, -sz), (sx, -sy, -sz), (sx, sy, -sz), (-sx, sy, -sz), (-sx, -sy, sz), (sx, -sy, sz), (sx, sy, sz), (-sx, sy, sz)]
+        f = [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
+        me = bpy.data.meshes.new(name); me.from_pydata(v, [], f); me.materials.append(mat); me.update()
+        _SHARED[key] = me
+    ob = bpy.data.objects.new(name, me); ob.location = loc; ob.rotation_euler = rot if rot is not None else (0, 0, rot_z)
     return link(ob)
 
 
 def cyl(name, r, length, loc, mat, axis='Y', seg=16):
-    v, f = [], []
-    for i in range(seg):
-        a = 2 * math.pi * i / seg
-        c, s = r * math.cos(a), r * math.sin(a)
-        for t in (-length / 2, length / 2):
-            v.append({'X': (t, c, s), 'Y': (c, t, s), 'Z': (c, s, t)}[axis])
-    for i in range(seg):
-        j = (i + 1) % seg
-        f.append((2 * i, 2 * j, 2 * j + 1, 2 * i + 1))
-    f.append(tuple(2 * i for i in range(seg))[::-1]); f.append(tuple(2 * i + 1 for i in range(seg)))
-    me = bpy.data.meshes.new(name); me.from_pydata(v, [], f); me.materials.append(mat)
-    for p in me.polygons: p.use_smooth = True
-    me.update()
+    key = ('cyl', round(r, 4), round(length, 4), axis, seg, mat.name)
+    me = _SHARED.get(key)
+    if me is None:
+        v, f = [], []
+        for i in range(seg):
+            a = 2 * math.pi * i / seg
+            c, s = r * math.cos(a), r * math.sin(a)
+            for t in (-length / 2, length / 2):
+                v.append({'X': (t, c, s), 'Y': (c, t, s), 'Z': (c, s, t)}[axis])
+        for i in range(seg):
+            j = (i + 1) % seg
+            f.append((2 * i, 2 * j, 2 * j + 1, 2 * i + 1))
+        f.append(tuple(2 * i for i in range(seg))[::-1]); f.append(tuple(2 * i + 1 for i in range(seg)))
+        me = bpy.data.meshes.new(name); me.from_pydata(v, [], f); me.materials.append(mat)
+        for p in me.polygons: p.use_smooth = True
+        me.update()
+        _SHARED[key] = me
     ob = bpy.data.objects.new(name, me); ob.location = loc
     return link(ob)
 
@@ -456,11 +469,11 @@ def drone(name, loc, yaw, M, scale=1.0):
     return root
 
 
-def machine_unit(name, loc, yaw, M, rng):
-    """歩道の設備（変電・ポンプ）: 箱、配管、扇風口、状態灯。"""
+def machine_unit(name, loc, yaw, M, rng, dims=None):
+    """壁際の設備（変電・ポンプ）: 箱、配管、扇風口、状態灯。dims=(幅, 奥行, 高さ) を与えると乱数を使わず固定の寸法にする。"""
     root = bpy.data.objects.new(name, None); root.location = loc; root.rotation_euler = (0, 0, yaw); link(root)
     def P(ob): ob.parent = root; return ob
-    w, d, h = 1.4 + rng.random(), 1.0 + 0.6 * rng.random(), 1.6 + 1.2 * rng.random()
+    w, d, h = dims if dims else (1.4 + rng.random(), 1.0 + 0.6 * rng.random(), 1.6 + 1.2 * rng.random())
     P(box(name + '_box', (w, d, h), (0, 0, h / 2), M['metal']))
     P(box(name + '_lid', (w + 0.1, d + 0.1, 0.08), (0, 0, h + 0.04), M['dark']))
     P(cyl(name + '_fan', 0.32, 0.06, (0, -d / 2 - 0.02, h * 0.6), M['dark'], 'Y', 20))
@@ -469,6 +482,242 @@ def machine_unit(name, loc, yaw, M, rng):
     P(cyl(name + '_pipe', 0.09, h, (w / 2 + 0.12, 0, h / 2), M['pipe'], 'Z', 12))
     P(box(name + '_pipe_l', (0.02, 0.02, h * 0.9), (w / 2 + 0.21, 0, h / 2), M['e_cyan_flow_z']))
     return root
+
+
+# ---------------------------------------------------------------- 規則的な設備（乱数を使わない。通りに沿った一定の間隔 BAY m の「区画」の繰り返し）
+# 区画（y_b = BAY_Y0 + BAY * m）の中の位置（y_b からの距離。両側の壁で同じ）:
+#   +0   構造柱（壁の足元から z=24 まで）と、通りを渡るアーチ状のリブ付き梁、床の横断排水溝
+#   +2, +22  動力の箱（同じ寸法）
+#   +4, +12, +20  配管の分岐ユニット（縦管と 2 本の横の導管の継ぎ手・弁）。+8, +16 は伸縮継ぎ手
+#   +4.4〜+11.6 と +12.4〜+19.6  壁面の 2 つの枠。左の壁は [貨物ゲート+リフト, 充電ドック 4 基] の順、右の壁は逆
+#   +12  排熱・換気塔（z=26〜）、床の点検ハッチ（x=±5.6）
+# 壁際には全長の縦の排水溝、2 本の導管、キャットウォークが通る。
+BAY = 24.0
+BAY_Y0 = -24.0
+BAY_COUNT = 22
+Y_END = BAY_Y0 + BAY * BAY_COUNT
+WALL_X = EDGE + 0.5            # 建物の通りに面した壁の面（|x|）
+Z_DUCT_LO, Z_DUCT_HI, Z_CATWALK = 4.6, 8.8, 6.4
+Z_SPRING, ARCH_RISE, COLUMN_D = 24.0, 6.0, 0.75    # アーチの起点の高さ、せり上がり、柱の中心の壁からの深さ
+DOCK_BANK = (12.4, 4.4)        # 充電ドック 4 基の枠の始点（左の壁, 右の壁）
+GATE_SLOT = (4.4, 12.4)        # 貨物ゲート+リフトの枠の始点（左の壁, 右の壁）
+
+
+def wx(s, d):
+    """壁（s=−1 が左、+1 が右）の面から通りの側へ d m の x。"""
+    return s * (WALL_X - d)
+
+
+def wbox(name, s, size, d, y, z, mat, rot=None):
+    return box(name, size, (wx(s, d), y, z), mat, rot=rot)
+
+
+def wcyl(name, s, r, length, d, y, z, mat, axis='Y', seg=16):
+    return cyl(name, r, length, (wx(s, d), y, z), mat, axis, seg)
+
+
+def bay_y(m):
+    return BAY_Y0 + BAY * m
+
+
+def charging_dock(name, s, y, M, occupied=True):
+    """充電・待機ドック: 壁の凹み（幅 1.5・奥行 1.15・高さ 0.9。上と両側の板で囲み、前は開く）に円盤ロボットが収まる。
+    凹みの前の縁（上・両側・床）に導線の光、凹みの上から導管へ立ち上がる給電の導線。"""
+    W, D, H, t = 1.5, 1.15, 0.9, 0.07
+    wbox(name + '_back', s, (0.04, W, H), 0.02, y, H / 2, M['dark'])
+    wbox(name + '_top', s, (D, W, t), D / 2, y, H, M['steel'])
+    for k in (-1, 1):
+        wbox(name + '_side%d' % k, s, (D, t, H), D / 2, y + k * (W / 2 - t / 2), H / 2, M['steel'])
+        wbox(name + '_edge%d' % k, s, (0.03, 0.035, H - 0.06), D + 0.012, y + k * (W / 2 - 0.05), H / 2, M['e_cyan'])
+    wbox(name + '_edge_top', s, (0.03, W - 0.1, 0.035), D + 0.012, y, H - 0.06, M['e_cyan'])
+    wbox(name + '_edge_floor', s, (0.03, W - 0.1, 0.012), D + 0.012, y, 0.008, M['e_cyan'])
+    wcyl(name + '_pad', s, 0.5, 0.02, 0.62, y, 0.011, M['e_hover'], 'Z', 24)
+    wbox(name + '_ceil', s, (D - 0.15, W - 0.25, 0.02), D / 2 + 0.05, y, H - 0.05, M['e_dock'])     # 凹みの天井の面の光（中の円盤を照らす）
+    wbox(name + '_feed', s, (0.05, 0.5, 0.05), 0.05, y, 0.45, M['e_orange'])
+    wcyl(name + '_conduit', s, 0.05, 3.7, 0.30, y, H + 0.07 + 1.85, M['pipe'], 'Z', 8)
+    wbox(name + '_conduit_l', s, (0.03, 0.03, 3.7), 0.355, y, H + 0.07 + 1.85, M['e_cyan_flow_z'])
+    if occupied:
+        disc_bot(name + '_bot', (wx(s, 0.62), y, 0.03), -s * math.pi / 2, M)
+
+
+def charging_dock_bank(s, m, M):
+    y0 = bay_y(m) + DOCK_BANK[0 if s < 0 else 1]
+    for k in range(4):
+        y = y0 + 0.9 + 1.8 * k            # 幅 1.5 + 隙間 0.3 = ピッチ 1.8
+        charging_dock('dock_%d_%d_%d' % (s, m, k), s, y, M, occupied=((k + m) % 4 != 3))   # 4 基に 1 基は空き（円盤は出払っている）
+
+
+def cargo_gate(name, s, y, M):
+    """貨物の積み替えゲート: 柱と梁の枠（幅 4.0・高さ 3.0）、半分下りた巻き上げ扉、開口の縁の導線、床の積み替え区画（橙の枠）と、
+    区画の上の受け台（縁に光の流れ）に貨物。"""
+    gw, gh, pw = 4.0, 3.0, 0.35
+    wbox(name + '_back', s, (0.05, gw, gh), 0.03, y, gh / 2, M['dark'])
+    for k in (-1, 1):
+        wbox(name + '_post%d' % k, s, (0.7, pw, gh + 0.4), 0.35, y + k * (gw / 2 + pw / 2), (gh + 0.4) / 2, M['steel'])
+        wbox(name + '_edge%d' % k, s, (0.03, 0.04, gh), 0.715, y + k * (gw / 2), gh / 2, M['e_orange'])
+    wbox(name + '_lintel', s, (0.7, gw + 2 * pw, 0.4), 0.35, y, gh + 0.2, M['steel'])
+    wbox(name + '_lintel_l', s, (0.03, gw + 2 * pw - 0.1, 0.05), 0.715, y, gh + 0.2, M['e_cyan_flow_y'])
+    for k in range(5):                                # 巻き上げ扉の板（上から 1 m 下りている）
+        wbox(name + '_slat%d' % k, s, (0.08, gw - 0.1, 0.17), 0.12, y, gh - 0.1 - k * 0.2, M['dark'])
+    wbox(name + '_slat_l', s, (0.04, gw - 0.1, 0.04), 0.17, y, gh - 1.05, M['e_orange'])
+    d0, d1, zw, lw = 0.9, 4.7, gw + 0.6, 0.1          # 積み替え区画: 壁から 0.9〜4.7 m
+    wbox(name + '_zone_f', s, (lw, zw, 0.02), d1, y, 0.011, M['e_orange'])
+    for k in (-1, 1):
+        wbox(name + '_zone_s%d' % k, s, (d1 - d0, lw, 0.02), (d0 + d1) / 2, y + k * (zw / 2), 0.011, M['e_orange'])
+    wbox(name + '_table', s, (2.4, 1.8, 0.45), 2.1, y, 0.225, M['dark'])
+    wbox(name + '_table_top', s, (2.4, 1.8, 0.04), 2.1, y, 0.47, M['metal'])
+    for k in (-1, 1):
+        wbox(name + '_table_l%d' % k, s, (2.4, 0.03, 0.03), 2.1, y + k * 0.9, 0.495, M['e_cyan_flow_x'])
+    wbox(name + '_cargo', s, (1.2, 1.2, 0.8), 2.1, y, 0.89, M['crate'])
+    wbox(name + '_cargo_l', s, (0.02, 0.6, 0.05), 1.49, y, 1.15, M['e_orange'])
+
+
+def cargo_lift(name, s, y, M):
+    """昇降リフト: 2 本のレール（z=0〜11）、上の駆動部、床から 2.4 m で待機する台（縁に光、貨物）、駆動部から吊る 2 本のケーブル。"""
+    rh = 11.0
+    for k in (-1, 1):
+        wbox(name + '_rail%d' % k, s, (0.24, 0.24, rh), 0.62, y + k * 0.9, rh / 2, M['steel'])
+        wbox(name + '_rail_l%d' % k, s, (0.03, 0.04, rh), 0.75, y + k * 0.9, rh / 2, M['e_cyan_flow_z'])
+        wcyl(name + '_cable%d' % k, s, 0.03, rh - 2.5, 1.45, y + k * 0.7, 2.5 + (rh - 2.5) / 2, M['dark'], 'Z', 6)
+    wbox(name + '_head', s, (0.7, 2.3, 0.5), 0.6, y, rh + 0.25, M['dark'])
+    wbox(name + '_head_l', s, (0.03, 2.1, 0.05), 0.96, y, rh + 0.25, M['e_cyan'])
+    wbox(name + '_deck', s, (1.5, 2.0, 0.14), 1.45, y, 2.4, M['grate'])
+    wbox(name + '_deck_l', s, (0.03, 1.9, 0.04), 2.215, y, 2.4, M['e_orange'])
+    wbox(name + '_cargo', s, (1.0, 1.2, 0.8), 1.4, y, 2.87, M['crate'])
+
+
+def structural_column(name, s, y, M):
+    """構造柱: 壁の足元から z=24 まで。ベースプレート、一定間隔（z=3,8,13,18,22）の帯、前面の 2 枚のリブ、縦の導線。"""
+    h = 24.0
+    wbox(name + '_body', s, (1.2, 0.9, h), COLUMN_D, y, h / 2, M['steel'])
+    wbox(name + '_base', s, (1.7, 1.5, 0.3), 0.9, y, 0.15, M['dark'])
+    for z in (3.0, 8.0, 13.0, 18.0, 22.0):
+        wbox(name + '_band%d' % int(z), s, (1.4, 1.1, 0.12), COLUMN_D + 0.03, y, z, M['dark'])
+    for k in (-1, 1):
+        wbox(name + '_fin%d' % k, s, (0.35, 0.08, 22.0), 1.5, y + k * 0.34, 11.5, M['steel'])
+    wbox(name + '_line', s, (0.03, 0.06, 22.0), 1.37, y, 11.5, M['e_cyan_flow_z'])
+    wbox(name + '_cap', s, (1.4, 1.2, 0.6), COLUMN_D, y, h, M['dark'])
+
+
+def street_arch(name, y, M, n=14):
+    """通りを渡るアーチ状のリブ付き梁: 両側の柱の頭（z=24）から中央（z=30）まで放物線。I 形の断面（腹板と上下の縁）、
+    区間ごとのリブ板（補剛）、下面に導線の光。"""
+    xe = WALL_X - COLUMN_D
+    zf = lambda x: Z_SPRING + ARCH_RISE * (1 - (x / xe) ** 2)
+    xs = [-xe + 2 * xe * i / n for i in range(n + 1)]
+    for i in range(n):
+        x0, x1 = xs[i], xs[i + 1]
+        z0, z1 = zf(x0), zf(x1)
+        ln = math.hypot(x1 - x0, z1 - z0)
+        phi = math.atan2(z1 - z0, x1 - x0)
+        rot = (0, -phi, 0)
+        mx, mz = (x0 + x1) / 2, (z0 + z1) / 2
+        nx, nz = -math.sin(phi), math.cos(phi)       # 梁の上向きの法線
+        box('%s_web%d' % (name, i), (ln + 0.02, 0.30, 0.50), (mx, y, mz), M['steel'], rot=rot)
+        for sg, tag in ((1, 'top'), (-1, 'bot')):
+            box('%s_%s%d' % (name, tag, i), (ln + 0.02, 1.0, 0.08), (mx + nx * 0.29 * sg, y, mz + nz * 0.29 * sg), M['steel'], rot=rot)
+        box('%s_rib%d' % (name, i), (0.09, 0.88, 0.50), (mx, y, mz), M['dark'], rot=rot)
+        box('%s_line%d' % (name, i), (ln, 0.06, 0.05), (mx - nx * 0.36, y, mz - nz * 0.36), M['e_cyan'], rot=rot)
+    for s in (-1, 1):
+        box('%s_node%d' % (name, s), (1.4, 1.4, 0.6), (s * xe, y, Z_SPRING), M['dark'])
+
+
+def pipe_unit(name, s, y, M):
+    """配管の分岐ユニット: 縦管（z=0〜26）が 2 本の横の導管（z=4.6 と 8.8）と交わる T 継ぎ手（箱とフランジ）、
+    下の導管の +1.5 m に仕切り弁、上の導管の −1.5 m に仕切り弁（胴・軸・ハンドル・状態灯）。"""
+    wcyl(name + '_riser', s, 0.14, 26.0, 0.15, y, 13.0, M['pipe'], 'Z', 12)
+    wbox(name + '_riser_l', s, (0.03, 0.03, 26.0), 0.30, y, 13.0, M['e_cyan_flow_z'])
+    for tag, zd, dy, lamp in (('lo', Z_DUCT_LO, 1.5, 'e_orange'), ('hi', Z_DUCT_HI, -1.5, 'e_cyan')):
+        wbox('%s_t_%s' % (name, tag), s, (0.62, 0.62, 0.62), 0.15, y, zd, M['steel'])
+        for k in (-1, 1):
+            wcyl('%s_fl_%s%d' % (name, tag, k), s, 0.34, 0.08, 0.15, y + k * 0.42, zd, M['dark'], 'Y', 16)
+        yv = y + dy
+        wcyl('%s_vb_%s' % (name, tag), s, 0.30, 0.55, 0.15, yv, zd, M['steel'], 'Y', 16)
+        wcyl('%s_vs_%s' % (name, tag), s, 0.09, 0.7, 0.15, yv, zd + 0.5, M['pipe'], 'Z', 10)
+        wcyl('%s_vw_%s' % (name, tag), s, 0.28, 0.04, 0.15, yv, zd + 0.9, M['dark'], 'Z', 16)
+        wbox('%s_vl_%s' % (name, tag), s, (0.06, 0.06, 0.06), 0.40, yv, zd + 0.45, M[lamp])
+
+
+def expansion_joint(name, s, y, M):
+    """伸縮継ぎ手（蛇腹）: 両方の導管に、胴と 4 本のリング。"""
+    for tag, zd in (('lo', Z_DUCT_LO), ('hi', Z_DUCT_HI)):
+        wcyl('%s_b_%s' % (name, tag), s, 0.27, 0.7, 0.15, y, zd, M['dark'], 'Y', 16)
+        for k in range(4):
+            wcyl('%s_r%d_%s' % (name, k, tag), s, 0.31, 0.05, 0.15, y - 0.27 + k * 0.18, zd, M['steel'], 'Y', 16)
+
+
+def power_cabinet(name, s, y, M):
+    """動力の箱（幅 1.8・奥行 1.2・高さ 2.2、同じ寸法。前面を通りに向ける）。"""
+    machine_unit(name, (wx(s, 0.6 + 0.6), y, 0.0), -s * math.pi / 2, M, None, dims=(1.8, 1.2, 2.2))
+
+
+def vent_tower(name, s, y, M):
+    """排熱・換気塔（壁の上部、z=26〜30.2）: 箱、中の橙の発光（排熱）、前の傾いたルーバー 8 枚、上の 2 本の排気筒と縁の光。"""
+    z0, w = 26.0, 2.4
+    wbox(name + '_body', s, (1.5, w, 4.2), 0.75, y, z0 + 2.1, M['steel'])
+    wbox(name + '_glow', s, (0.05, w - 0.4, 3.4), 1.52, y, z0 + 2.1, M['e_vent'])
+    for k in range(8):
+        wbox('%s_louver%d' % (name, k), s, (0.34, w - 0.3, 0.05), 1.66, y, z0 + 0.5 + k * 0.45, M['dark'], rot=(0, -s * math.radians(35), 0))
+    wbox(name + '_cap', s, (1.7, w + 0.2, 0.2), 0.85, y, z0 + 4.3, M['dark'])
+    for k in (-1, 1):
+        wcyl('%s_stack%d' % (name, k), s, 0.38, 1.8, 0.95, y + k * 0.65, z0 + 5.3, M['pipe'], 'Z', 14)
+        wcyl('%s_ring%d' % (name, k), s, 0.405, 0.06, 0.95, y + k * 0.65, z0 + 6.17, M['e_orange'], 'Z', 14)
+
+
+def floor_hatch(name, x, y, M):
+    """床の点検ハッチ: 縁の枠（1.5 m 角）、板（1.3 m 角）、取っ手の凹み、縁の 1 辺に状態の光。"""
+    box(name + '_frame', (1.5, 1.5, 0.014), (x, y, 0.007), M['grate'])
+    box(name + '_plate', (1.3, 1.3, 0.024), (x, y, 0.012), M['metal'])
+    box(name + '_grip', (0.5, 0.1, 0.03), (x, y, 0.014), M['dark'])
+    box(name + '_led', (1.2, 0.03, 0.01), (x, y - 0.68, 0.016), M['e_cyan'])
+
+
+def drain_trench(name, y, M):
+    """横断排水溝: 通りの幅いっぱい（壁際の縦の溝の間）に暗い溝と、0.8 m ごとの格子。光の線の下になる。"""
+    ln = 2 * (EDGE - 1.0)
+    box(name + '_slot', (ln, 0.5, 0.012), (0, y, 0.006), M['dark'])
+    for k in range(int(ln // 0.8)):
+        box('%s_bar%d' % (name, k), (0.1, 0.46, 0.02), (-ln / 2 + 0.4 + k * 0.8, y, 0.01), M['grate'])
+
+
+def regular_equipment(M):
+    """区画の繰り返しとして、規則的な設備をすべて置く。"""
+    y_a, y_b = BAY_Y0, Y_END
+    mid, length = (y_a + y_b) / 2, y_b - y_a
+    for s in (-1, 1):
+        # 全長の導管（下は青の流れ、上は橙の流れ）と、その上の太いダクト（固定の半径と高さ）、壁際の縦の排水溝
+        for tag, zd, mat in (('lo', Z_DUCT_LO, M['e_cyan_flow_y']), ('hi', Z_DUCT_HI, M['e_orange_flow_y'])):
+            wcyl('duct_%s_%d' % (tag, s), s, 0.22, length, 0.15, mid, zd, M['pipe'], 'Y', 14)
+            wbox('duct_l_%s_%d' % (tag, s), s, (0.04, length, 0.05), 0.38, mid, zd, mat)
+        for z in (12.5, 16.0, 19.5):
+            wcyl('duct_hi_%d_%d' % (int(z * 10), s), s, 0.5, length, 0.7, mid, z, M['metal'], 'Y', 16)
+        box('gutter_%d' % s, (0.35, length, 0.012), (s * (EDGE - 0.85), mid, 0.006), M['dark'])
+        # キャットウォーク（全長、床から 6.4 m。縁の光、手すり、2.5 m ごとの支柱）
+        wbox('catwalk_%d' % s, s, (1.6, length, 0.12), 1.05, mid, Z_CATWALK, M['grate'])
+        wbox('catwalk_l_%d' % s, s, (0.05, length, 0.05), 1.83, mid, Z_CATWALK - 0.02, M['e_orange'])
+        wbox('rail_%d' % s, s, (0.04, length, 0.04), 1.83, mid, Z_CATWALK + 1.0, M['pipe'])
+        for k in range(int(length // 2.5)):
+            wbox('post_%d_%d' % (s, k), s, (0.04, 0.04, 1.0), 1.83, y_a + 1.25 + k * 2.5, Z_CATWALK + 0.5, M['pipe'])
+    for m in range(BAY_COUNT):
+        yb = bay_y(m)
+        street_arch('arch_%d' % m, yb, M)
+        drain_trench('trench_%d' % m, yb, M)
+        for x in (-5.6, 5.6):
+            floor_hatch('hatch_%d_%d' % (m, int(x)), x, yb + 12.0, M)
+        for s in (-1, 1):
+            tag = '%d_%d' % (s, m)
+            structural_column('col_' + tag, s, yb, M)
+            power_cabinet('cab_a_' + tag, s, yb + 2.0, M)
+            power_cabinet('cab_b_' + tag, s, yb + 22.0, M)
+            for off in (4.0, 12.0, 20.0):
+                pipe_unit('pu_%s_%d' % (tag, int(off)), s, yb + off, M)
+            for off in (8.0, 16.0):
+                expansion_joint('ej_%s_%d' % (tag, int(off)), s, yb + off, M)
+            vent_tower('vent_' + tag, s, yb + 12.0, M)
+            g0 = yb + GATE_SLOT[0 if s < 0 else 1]
+            cargo_gate('gate_' + tag, s, g0 + 2.5, M)
+            cargo_lift('lift_' + tag, s, g0 + 6.2, M)
+            charging_dock_bank(s, m, M)
 
 
 # ---------------------------------------------------------------- 舞台
@@ -480,6 +729,7 @@ def clear_data():
     K._MESH_CACHE.clear()
     _ROBOT3.clear()
     _MECH.clear()
+    _SHARED.clear()
 
 
 def build(out_dir, textures_dir=None, seed=7):
@@ -501,10 +751,13 @@ def build(out_dir, textures_dir=None, seed=7):
         'crate': metal('M_Crate', (0.35, 0.22, 0.06), 0.5, 0.3),
         'vehicle': metal('M_Vehicle', (0.12, 0.13, 0.15), 0.25, 0.85),
         'grate': metal('M_Grate', (0.04, 0.04, 0.045), 0.45, 0.8),
+        'steel': metal('M_Steel', (0.17, 0.18, 0.20), 0.42, 0.8),      # 構造柱・梁・設備の枠（夜でも輪郭が読める明るさ）
         'e_cyan': emissive('E_Cyan', C_CYAN, 18), 'e_orange': emissive('E_Orange', C_ORANGE, 18),
         'e_white': emissive('E_White', C_WHITE, 40), 'e_red': emissive('E_Red', C_RED, 25),
         'e_eye': emissive('E_Eye', (0.4, 0.9, 1.0), 25),
         'e_hover': emissive('E_Hover', C_CYAN, 10),
+        'e_vent': emissive('E_Vent', C_ORANGE, 16),
+        'e_dock': emissive('E_Dock', C_CYAN, 3.5),
         'e_cyan_flow_y': emissive('E_CyanFlowY', C_CYAN, 22, 'Y', 9.0),
         'e_orange_flow_y': emissive('E_OrangeFlowY', C_ORANGE, 22, 'Y', 14.0),
         'e_cyan_flow_z': emissive('E_CyanFlowZ', C_CYAN, 22, 'Z', 4.0),
@@ -536,12 +789,9 @@ def build(out_dir, textures_dir=None, seed=7):
     y = L0
     while y < L1:
         box('dash_%d' % int(y), (0.18, 3.0, 0.02), (0, y, 0.011), M['e_cyan_flow_y']); y += 7.0
-    for yc in (95.0, 205.0):                       # 誘導線の分岐（機械が壁の設備へ曲がる所）
-        for k in range(6):
-            box('branch_%d_%d' % (int(yc), k), (1.4, 0.08, 0.02), (-(ROAD_HALF - 0.4) - 0.7 - k * 1.4, yc + k * 0.9, 0.011), M['e_cyan'])
 
     # 両側の建物（都市キットの型とトリムシート）。通りに面して隙間なく並べる
-    seq = [('Works', 2), ('Tower', 2), ('Slab', 1), ('Block', 2), ('Works', 0), ('Tower', 0), ('Hall', 1), ('Slab', 0), ('Civic', 2), ('Works', 3)]
+    seq = [('Works', 2), ('Tower', 2), ('Slab', 1), ('Block', 2), ('Works', 0), ('Tower', 0), ('Block', 0), ('Slab', 0), ('Civic', 2), ('Works', 3)]
     for s in (-1, 1):
         yb = -40.0
         i = 0 if s < 0 else 3
@@ -553,65 +803,30 @@ def build(out_dir, textures_dir=None, seed=7):
             ext_x, ext_y = ((y1 - y0), (x1 - x0)) if rot else ((x1 - x0), (y1 - y0))
             cx = s * (EDGE + 0.5 + ext_x / 2)
             K.place('bld_%d_%d' % (s, i), mb, kit, (cx, yb + ext_y / 2, 0), rot_z=rot)
-            # 建物の足元の導線: 壁に沿う配管 2 段（発光の芯）と、縦の配管
-            face = s * (EDGE + 0.35)
-            for z, mat in ((3.2, M['e_cyan_flow_y']), (7.8, M['e_orange_flow_y'])):
-                cyl('duct_%d_%d_%d' % (s, i, int(z)), 0.22, ext_y - 2, (face, yb + ext_y / 2, z), M['pipe'], 'Y', 14)
-                box('duct_l_%d_%d_%d' % (s, i, int(z)), (0.04, ext_y - 2, 0.05), (face - s * 0.23, yb + ext_y / 2, z), mat)
-            for k in range(int(ext_y // 12)):
-                yy = yb + 4 + k * 12
-                cyl('riser_%d_%d_%d' % (s, i, k), 0.14, 26, (face, yy, 13), M['pipe'], 'Z', 12)
-                box('riser_l_%d_%d_%d' % (s, i, k), (0.03, 0.03, 26), (face - s * 0.15, yy, 13), M['e_cyan_flow_z'])
-            # 上の段: 太いダクトの束（高さ 12〜20 m）と、壁から張り出すキャットウォーク（縁の光と手すり）
-            for z in (12.5, 15.0, 19.5):
-                r = 0.35 + 0.25 * rng.random()
-                cyl('duct_hi_%d_%d_%d' % (s, i, int(z * 10)), r, ext_y - 4, (face - s * (0.2 + r), yb + ext_y / 2, z), M['metal'], 'Y', 16)
-            cw_z = 6.0 + 3.0 * (i % 2)
-            box('catwalk_%d_%d' % (s, i), (1.6, ext_y - 6, 0.12), (face - s * 0.9, yb + ext_y / 2, cw_z), M['grate'])
-            box('catwalk_l_%d_%d' % (s, i), (0.05, ext_y - 6, 0.05), (face - s * 1.68, yb + ext_y / 2, cw_z - 0.02), M['e_orange'])
-            box('rail_%d_%d' % (s, i), (0.04, ext_y - 6, 0.04), (face - s * 1.68, yb + ext_y / 2, cw_z + 1.0), M['pipe'])
-            for k in range(int((ext_y - 6) // 2.5)):
-                box('post_%d_%d_%d' % (s, i, k), (0.04, 0.04, 1.0), (face - s * 1.68, yb + 3 + k * 2.5, cw_z + 0.5), M['pipe'])
-            # 換気・動力の箱（壁面の機械）と警告灯
-            for k in range(int(ext_y // 9)):
-                if rng.random() < 0.6:
-                    zz = 4.5 + rng.random() * 9
-                    bw, bh = 1.5 + rng.random() * 2.5, 1.0 + rng.random() * 2.0
-                    box('wallbox_%d_%d_%d' % (s, i, k), (1.0, bw, bh), (face - s * 0.6, yb + 3 + k * 9, zz), M['metal'])
-                    box('wallbox_l_%d_%d_%d' % (s, i, k), (0.02, bw * 0.8, 0.04), (face - s * 1.11, yb + 3 + k * 9, zz + bh / 2 - 0.15),
-                        M['e_cyan' if rng.random() < 0.7 else 'e_orange'])
-            box('beacon_%d_%d' % (s, i), (0.4, 0.4, 0.3), (face - s * 0.3, yb + ext_y / 2, z1 - 0.5 if z1 < 60 else 58), M['e_red'])
-            yb += ext_y + rng.choice((0.0, 0.0, 6.0))
+            box('beacon_%d_%d' % (s, i), (0.4, 0.4, 0.3), (s * (EDGE + 0.05), yb + ext_y / 2, z1 - 0.5 if z1 < 60 else 58), M['e_red'])
+            yb += ext_y
 
-    # 通りを渡る配管橋（光の輪）とケーブル
-    for yc, z in ((60.0, 22.0), (140.0, 30.0), (230.0, 18.0), (330.0, 26.0)):
+    regular_equipment(M)
+
+    # 通りを渡る配管橋（光の輪）。区画の中間（y_b+12）に置く
+    for yc, z in ((60.0, 22.0), (132.0, 20.0), (228.0, 22.0), (324.0, 20.0)):
         cyl('bridge_%d' % int(yc), 0.9, 2 * EDGE + 10, (0, yc, z), M['pipe'], 'X', 20)
         cyl('bridge2_%d' % int(yc), 0.5, 2 * EDGE + 10, (0, yc + 2.2, z + 0.6), M['metal'], 'X', 16)
         box('bridge_l_%d' % int(yc), (2 * EDGE + 10, 0.06, 0.06), (0, yc - 0.92, z), M['e_cyan_flow_x'])
         for k in range(7):
             cyl('bridge_ring_%d_%d' % (int(yc), k), 0.95, 0.12, (-EDGE + k * (2 * EDGE / 6), yc, z), M['e_orange'], 'X', 20)
-    for k in range(6):
-        z = 14 + 3 * k
-        cyl('cable_%d' % k, 0.05, 2 * EDGE + 4, (0, 30 + k * 37, z), M['dark'], 'X', 8)
 
     # 壁際の設備、アンドロイド、貨物運搬ロボット、飛ぶ機体（自動車のような乗り物は無い。人間のいない世界では要らない）
-    for k in range(14):
-        s = -1 if k % 2 else 1
-        machine_unit('mach_%d' % k, (s * (EDGE - 1.4), 8 + k * 17 + rng.random() * 6, 0.0), math.radians(90 * s), M, rng)
-    places = [(-10.5, 14, 0.2, True), (-9.6, 22, 3.0, False), (10.2, 18, -2.9, True), (9.4, 33.5, 3.3, True), (-10.8, 46, 0.0, True),
-              (-9.4, 58, 3.1, False), (10.6, 63, 0.05, True), (9.9, 81, 3.0, False), (-10.1, 92, 0.1, False), (10.3, 110, 0.0, True),
-              (-9.8, 128, 3.1, True), (10.0, 150, 0.0, False)]
+    places = [(-10.5, 14, 0.2, True), (-9.6, 22, 3.0, False), (9.6, 18, -2.9, True), (9.4, 33.5, 3.3, True), (-10.8, 46, 0.0, True),
+              (-9.4, 58, 3.1, False), (9.4, 69, 0.05, True), (9.9, 81, 3.0, False), (-10.1, 92, 0.1, False), (9.9, 106, 0.0, True),
+              (-9.3, 130.5, 3.1, True), (10.0, 150, 0.0, False)]
     for k, (x, y, yaw, carry) in enumerate(places):
         android('andr_%d' % k, (x, y, 0.0), yaw, M, carry, pose=(k % 3 - 1) * 0.6)
     # 不思議な形の機械: 誘導線に沿って列で進む円盤、壁のダクトを整備する吊りアーム、壁を這う多脚の点検機
-    for k in range(7):
-        disc_bot('disc_L%d' % k, (-(EDGE - 0.9), 36 + k * 2.6, 0.0), 0.0, M)
-    for k in range(5):
-        disc_bot('disc_R%d' % k, (ROAD_HALF - 2.2, 140 + k * 2.4, 0.0), math.pi, M)
-    for k, y in enumerate((55.0, 115.0, 178.0)):
-        rail_arm('arm_%d' % k, (EDGE - 1.0, y, 13.5), math.radians(180 if k % 2 else 0), M, 2.4)
-    for k, (s, y, z) in enumerate(((-1, 70, 24), (1, 92, 28), (-1, 135, 21), (1, 160, 33), (-1, 205, 26))):
-        wall_crawler('crawler_%d' % k, (s * (EDGE + 0.45), y, z), s, M, rng)
+    for k, m in enumerate((3, 6, 9)):               # 壁のダクトを整備する吊りアーム: 区画の +20
+        rail_arm('arm_%d' % k, (EDGE - 1.0, bay_y(m) + 20.0, 13.5), math.radians(180 if k % 2 else 0), M, 2.4)
+    for k, (s, m) in enumerate(((-1, 3), (1, 4), (-1, 6), (1, 8), (-1, 10))):   # 壁を這う点検機: 区画の +16、高さ 20 m
+        wall_crawler('crawler_%d' % k, (s * (EDGE + 0.45), bay_y(m) + 16.0, 20.0), s, M, rng)
     # 工業用のメック（Sci-fi Mech。高さ約 3.7 m）: 壁際の設備を整備する 1 体と、通りの奥を歩く 1 体
     mech('mech_0', (9.2, 44.0, 0.0), math.radians(-70))
     mech('mech_1', (-6.5, 150.0, 0.0), math.radians(160))
@@ -634,8 +849,8 @@ def build(out_dir, textures_dir=None, seed=7):
     # 通りの上の軌道（高架の梁と、貨物のコンテナ。人の乗る車両は無い）
     box('rail_beam', (2.2, L1 - L0, 1.2), (-4.5, (L0 + L1) / 2, 16.0), M['metal'])
     box('rail_beam_l', (0.06, L1 - L0, 0.06), (-3.38, (L0 + L1) / 2, 15.6), M['e_cyan_flow_y'])
-    for k in range(int((L1 - L0) // 30)):   # 左の建物の壁から張り出す腕木で吊る（車道に柱を立てない）
-        box('rail_arm_%d' % k, (EDGE - 4.5 + 1.0, 0.8, 0.9), (-(EDGE + 4.5) / 2 - 0.5, L0 + 15 + k * 30, 17.0), M['metal'])
+    for k in range(BAY_COUNT):   # 左の建物の壁から張り出す腕木で吊る（車道に柱を立てない）。区画の +6
+        box('rail_arm_%d' % k, (EDGE - 4.5 + 1.0, 0.8, 0.9), (-(EDGE + 4.5) / 2 - 0.5, bay_y(k) + 6.0, 17.0), M['metal'])
     for k in range(5):
         y = 70 + k * 9.5
         box('tram_%d' % k, (2.6, 9.0, 2.6), (-4.5, y, 18.0), M['vehicle'])
@@ -656,7 +871,7 @@ def build(out_dir, textures_dir=None, seed=7):
     # カメラ: 歩道の目の高さから通りの奥（塔）を見る
     cam = bpy.data.cameras.new('cam_street'); cam.lens = 22; cam.clip_end = 5000
     co = bpy.data.objects.new('cam_street', cam); link(co)
-    co.location = (6.5, -14.0, 1.7)
+    co.location = (6.5, -22.0, 1.7)
     co.rotation_euler = (Vector((-1.5, 120.0, 9.0)) - co.location).to_track_quat('-Z', 'Y').to_euler()
     sc.camera = co
     cam2 = bpy.data.cameras.new('cam_android'); cam2.lens = 35; cam2.clip_end = 5000
@@ -666,8 +881,12 @@ def build(out_dir, textures_dir=None, seed=7):
 
     cam3 = bpy.data.cameras.new('cam_machines'); cam3.lens = 28; cam3.clip_end = 5000
     co3 = bpy.data.objects.new('cam_machines', cam3); link(co3)
-    co3.location = (-6.6, 30.5, 0.55)    # 運搬機（x −5.1〜−2.5）の左の低い視点から、歩道を進む円盤の列と壁の点検機を見上げる
-    co3.rotation_euler = (Vector((-11.0, 46.0, 3.2)) - co3.location).to_track_quat('-Z', 'Y').to_euler()
+    co3.location = (-6.0, 33.0, 0.8)     # 運搬機（x −5.1〜−2.5）の左から、左の壁の貨物ゲート・リフト・充電ドックの並びを斜めに見る
+    co3.rotation_euler = (Vector((-11.8, 40.5, 0.9)) - co3.location).to_track_quat('-Z', 'Y').to_euler()
+    cam4 = bpy.data.cameras.new('cam_equip'); cam4.lens = 35; cam4.clip_end = 5000
+    co4 = bpy.data.objects.new('cam_equip', cam4); link(co4)
+    co4.location = (-3.4, 27.0, 2.0)     # 左の壁の設備の寄り（貨物ゲート y=30.9、リフト 34.6、充電ドック 37.3〜42.7）
+    co4.rotation_euler = (Vector((-11.5, 37.0, 1.8)) - co4.location).to_track_quat('-Z', 'Y').to_euler()
 
     setup_render(sc)
     path = os.path.join(out_dir, 'AsteriaStreet_Lookdev.blend')
@@ -702,7 +921,7 @@ def setup_render(sc, samples=192, w=1920, h=1080):
     return device
 
 
-def render(out_dir, cameras=('cam_street', 'cam_android', 'cam_machines'), percent=100):
+def render(out_dir, cameras=('cam_street', 'cam_machines', 'cam_equip', 'cam_android'), percent=100):
     sc = bpy.context.scene
     sc.render.resolution_percentage = percent
     files = []

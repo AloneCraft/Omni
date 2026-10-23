@@ -118,6 +118,12 @@ namespace Omni.Asteria{
             return kit;
         }
 
+        /// <summary>発着台の中心の、名所の塔の中心からの北への距離（m。塔の北面 + 発着台の半径 + 6 m。夜の通りの原点もこの真下）。</summary>
+        public static float PadNorthOffset(AsteriaWorld world){
+            double[] footprint=world.Node("landmarks","heroTower").Numbers("footprint");
+            return (float)footprint[1]/2+(float)world.Node("lander","landingPad").Number("diameter")/2+6;
+        }
+
         /// <summary>名所の塔と双子の塔、空中通路（手すりと下面の灯り）、北側の発着台、西の面の垂れ幕。</summary>
         public static AsteriaMeshKit HeroTowers(AsteriaWorld world){
             AsteriaNode ht=world.Node("landmarks","heroTower");
@@ -148,7 +154,7 @@ namespace Omni.Asteria{
             // 発着台（主塔の北側、高さ landingPad.altitude）
             AsteriaNode pad=world.Node("lander","landingPad");
             float pr=(float)pad.Number("diameter")/2,padAlt=(float)pad.Number("altitude");
-            float py=fy/2+pr+6;
+            float py=PadNorthOffset(world);
             kit.Cylinder(new Vector3(0,padAlt-4,py),pr,4,48,AsteriaPart.Light);
             kit.Box(new Vector3(0,padAlt-8,fy/2+3),new Vector3(12,12,10),AsteriaPart.Dark);
             kit.Annulus(new Vector2(0,py),pr-1.5f,pr-0.8f,padAlt,padAlt+0.05f,48,AsteriaPart.Gold);

@@ -85,6 +85,8 @@ namespace Omni.Asteria.Editor{
                 if(text.StartsWith("kitinstances:",StringComparison.Ordinal)){Write("OK\n"+KitInstances(text.Substring(13)));return;}
                 if(text.StartsWith("street:",StringComparison.Ordinal)){Write("OK\n"+Street(text.Substring(7)));return;}
                 if(text.StartsWith("streetview:",StringComparison.Ordinal)){Write("OK\n"+StreetView(text.Substring(11)));return;}
+                if(text.StartsWith("streetprobe:",StringComparison.Ordinal)){AsteriaStreetProbe.Start(text.Substring(12));return;}
+                if(text.StartsWith("gameview:",StringComparison.Ordinal)){Write("OK\n"+GameViewSize(text.Substring(9)));return;}
                 if(text.StartsWith("walkway:",StringComparison.Ordinal)){
                     AsteriaFreeCamera freeWalk=UnityEngine.Object.FindAnyObjectByType<AsteriaFreeCamera>();
                     if(!EditorApplication.isPlaying||freeWalk==null||freeWalk.Model==null){throw new InvalidOperationException("Play 中だけ実行できます（play を先に実行してください）。");}
@@ -129,12 +131,73 @@ namespace Omni.Asteria.Editor{
                 return FormattableString.Invariant($"mean={mean:0.00} p95={v[(int)(v.Count*0.95)]:0.00} max={v[v.Count-1]:0.00}");
             }
             AsteriaStreetStrip strip=UnityEngine.Object.FindAnyObjectByType<AsteriaStreetStrip>();
-            string text=FormattableString.Invariant($"street bench frames={benchCpu.Count-30} shown={(strip!=null&&strip.Shown)} lights={AsteriaLineLights.Uploaded} limit={AsteriaLineLights.Limit} gpuMs {Summary(benchGpu)} cpuMs {Summary(benchCpu)} screen={Screen.width}x{Screen.height}\r\n");
+            string text=FormattableString.Invariant($"street bench frames={benchCpu.Count-30} shown={(strip!=null&&strip.Shown)} lights={AsteriaLineLights.Uploaded} limit={AsteriaLineLights.Limit} ssr={(strip!=null&&strip.Ssr.Enabled)} steps={(strip!=null?strip.Ssr.Steps:0)} debug={(strip!=null?strip.Ssr.DebugMode:0)} wet={(strip!=null&&strip.Ssr.WetVariation)} gpuMs {Summary(benchGpu)} cpuMs {Summary(benchCpu)} screen={Screen.width}x{Screen.height}\r\n");
             Directory.CreateDirectory(Path.GetDirectoryName(BenchPath));
             File.AppendAllText(BenchPath,text);
         }
 
-        private static void Write(string body){
+        // 床の反射の有無を細かく入れ替えて GPU 時間を比べる（street:benchab:<フレーム数>[:<段数>]）。ブロック（24 フレーム）ごとに設定 A（SSR 無し、段数を付けたときは段数 1）と B（SSR 有り、既定の段数、付けたときはその段数）を替え、
+        // 切り替えの直後の 8 フレーム（FrameTimingManager の遅れ）は捨てる。長い計測の間の機材の揺らぎ（数 ms）を、同じ時間帯の A/B の比較で打ち消すため。
+        private static int abFrames,abCount,abSteps,abStepsWas;
+        private static bool abRunning,abEnabledWas;
+        private static AsteriaStreetStrip abStrip;
+        private static readonly List<double> abA=new List<double>(),abB=new List<double>();
+
+        private static void StartBenchAb(int frames,int steps){
+            if(frames<96){throw new ArgumentException("benchab のフレーム数は 96 以上です。");}
+            // 計測中にもう一度始めたときは、先に前の計測が書き換えた状態を戻す（戻さないと、書き換え済みの値を「元の値」として覚える）
+            RestoreBenchAb();
+            abStrip=UnityEngine.Object.FindAnyObjectByType<AsteriaStreetStrip>();
+            if(abStrip!=null){abEnabledWas=abStrip.Ssr.Enabled;abStepsWas=abStrip.Ssr.Steps;abRunning=true;}
+            abFrames=frames;abCount=0;abSteps=steps;abA.Clear();abB.Clear();
+            EditorApplication.update-=BenchAbUpdate;EditorApplication.update+=BenchAbUpdate;
+        }
+
+        /// <summary>benchab が書き換えた SSR の有効・段数を、計測の前の値へ戻す（完了・中断・失敗のどれでも。計測後の状態が最後のブロックの偶奇で決まらないように）。</summary>
+        private static void RestoreBenchAb(){
+            if(!abRunning){return;}
+            abRunning=false;
+            if(abStrip!=null){abStrip.Ssr.Enabled=abEnabledWas;abStrip.Ssr.Steps=abStepsWas;}
+        }
+
+        private static void BenchAbUpdate(){
+            try{BenchAbStep();}
+            catch(Exception e){
+                EditorApplication.update-=BenchAbUpdate;
+                RestoreBenchAb();
+                Debug.LogException(e);
+            }
+        }
+
+        private static void BenchAbStep(){
+            if(abStrip==null||!EditorApplication.isPlaying){EditorApplication.update-=BenchAbUpdate;RestoreBenchAb();return;}
+            const int Block=24,Skip=8;
+            int block=abCount/Block,offset=abCount%Block;
+            bool useB=(block&1)==1;
+            AsteriaStreetSsr ssr=abStrip.Ssr;
+            if(offset==0){
+                if(abSteps>0){ssr.Enabled=true;ssr.Steps=useB?abSteps:1;}else{ssr.Enabled=useB;}
+            }
+            FrameTimingManager.CaptureFrameTimings();
+            if(FrameTimingManager.GetLatestTimings(1,benchTiming)>0&&offset>=Skip){(useB?abB:abA).Add(benchTiming[0].gpuFrameTime);}
+            abCount++;
+            if(abCount<abFrames){return;}
+            EditorApplication.update-=BenchAbUpdate;
+            RestoreBenchAb();
+            string Stat(List<double> v){
+                if(v.Count==0){return "n=0";}
+                var sorted=new List<double>(v);sorted.Sort();
+                double mean=0;foreach(double x in sorted){mean+=x;}mean/=sorted.Count;
+                return FormattableString.Invariant($"n={sorted.Count} mean={mean:0.00} p50={sorted[sorted.Count/2]:0.00} p95={sorted[(int)(sorted.Count*0.95)]:0.00}");
+            }
+            double meanA=0,meanB=0;foreach(double x in abA){meanA+=x;}foreach(double x in abB){meanB+=x;}
+            if(abA.Count>0){meanA/=abA.Count;}if(abB.Count>0){meanB/=abB.Count;}
+            string text=FormattableString.Invariant($"street benchab frames={abFrames} A={(abSteps>0?"ssr steps=1":"ssr off")} [{Stat(abA)}] B={(abSteps>0?"ssr steps="+abSteps:"ssr on steps="+abStepsWas)} [{Stat(abB)}] B-A mean={meanB-meanA:0.00}ms debug={abStrip.Ssr.DebugMode} wet={abStrip.Ssr.WetVariation} screen={Screen.width}x{Screen.height}\r\n");
+            Directory.CreateDirectory(Path.GetDirectoryName(BenchPath));
+            File.AppendAllText(BenchPath,text);
+        }
+
+        internal static void Write(string body){
             Directory.CreateDirectory(Path.GetDirectoryName(Response));
             File.WriteAllText(Response,body);
         }
@@ -694,7 +757,7 @@ namespace Omni.Asteria.Editor{
 
         /// <summary>キットの instance（リングの中間の段・スパイアの副塔）の操作（kitinstances:on / off = 有効・無効、kitinstances:status = 状態）。Play 中だけ。</summary>
         /// <summary>
-        /// 夜の通りの実験 E1（Docs/Plans/AsteriaNightStreet.md）。street:on（置いて線光源を有効にする）、street:off、street:status、street:altitude:&lt;m&gt;（足場の高さ。置く前に）、street:radiance:&lt;倍率&gt;（置く前に）。
+        /// 夜の通りの実験 E1（Docs/Plans/AsteriaNightStreet.md）。street:on（名所の塔の Site の原点 O に置いて線光源を有効にする）、street:off、street:status、street:radiance:&lt;倍率&gt;（置く前に）。
         /// </summary>
         private static string Street(string argument){
             if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中だけ実行できます（play を先に実行してください）。");}
@@ -702,15 +765,24 @@ namespace Omni.Asteria.Editor{
             if(strip==null){throw new InvalidOperationException("AsteriaStreetStrip がありません。build で Scene を作り直してください。");}
             if(argument=="on"){strip.Show();}
             else if(argument=="off"){strip.Hide();}
-            else if(argument.StartsWith("altitude:",StringComparison.Ordinal)){strip.Altitude=Number(argument.Substring(9));}
             else if(argument.StartsWith("radiance:",StringComparison.Ordinal)){strip.RadianceScale=(float)Number(argument.Substring(9));}
             else if(argument=="atmosphere:off"||argument=="atmosphere:on"){AsteriaAtmosphere atmosphere=UnityEngine.Object.FindAnyObjectByType<AsteriaAtmosphere>();if(atmosphere==null){throw new InvalidOperationException("AsteriaAtmosphere がありません。");}atmosphere.enabled=argument=="atmosphere:on";}
             else if(argument=="post:off"||argument=="post:on"){Camera postCamera=FindCamera(out _);postCamera.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>().renderPostProcessing=argument=="post:on";}
             else if(argument.StartsWith("debug:",StringComparison.Ordinal)){AsteriaLineLights.DebugMode=(int)Number(argument.Substring(6));}
+            else if(argument=="ssr:on"||argument=="ssr:off"){strip.Ssr.Enabled=argument=="ssr:on";}
+            else if(argument.StartsWith("ssr:debug:",StringComparison.Ordinal)){strip.Ssr.DebugMode=(int)Number(argument.Substring(10));}
+            else if(argument.StartsWith("ssr:steps:",StringComparison.Ordinal)){strip.Ssr.Steps=Mathf.Clamp((int)Number(argument.Substring(10)),1,256);}
+            else if(argument.StartsWith("ssr:distance:",StringComparison.Ordinal)){strip.Ssr.MaxDistance=(float)Number(argument.Substring(13));}
+            else if(argument.StartsWith("ssr:thickness:",StringComparison.Ordinal)){strip.Ssr.Thickness=(float)Number(argument.Substring(14));}
+            else if(argument.StartsWith("ssr:tolerance:",StringComparison.Ordinal)){strip.Ssr.FloorTolerance=(float)Number(argument.Substring(14));}
+            else if(argument=="wet:on"||argument=="wet:off"){strip.Ssr.WetVariation=argument=="wet:on";}
+            else if(argument.StartsWith("dump:",StringComparison.Ordinal)){return StreetDump(argument.Substring(5));}
+            else if(argument.StartsWith("fov:",StringComparison.Ordinal)){s_StreetFov=Mathf.Clamp((float)Number(argument.Substring(4)),10f,120f);}
             else if(argument.StartsWith("lights:",StringComparison.Ordinal)){AsteriaLineLights.Limit=(int)Number(argument.Substring(7));}
             else if(argument.StartsWith("bench:",StringComparison.Ordinal)){StartBench((int)Number(argument.Substring(6)));return "bench started frames="+argument.Substring(6)+" -> "+BenchPath;}
-            else if(argument!="status"){throw new ArgumentException("street:on|off|status|altitude:<m>|radiance:<倍率> の形式で指定します: "+argument);}
-            return FormattableString.Invariant($"street shown={strip.Shown} altitude={strip.Altitude:0.#}m lights={strip.LightCount} uploaded={AsteriaLineLights.Uploaded} dropped={AsteriaLineLights.Dropped} triangles={strip.TriangleCount} radiance={strip.RadianceScale:0.##}");
+            else if(argument.StartsWith("benchab:",StringComparison.Ordinal)){string[] ab=argument.Substring(8).Split(':');StartBenchAb((int)Number(ab[0]),ab.Length>1?(int)Number(ab[1]):0);return "benchab started frames="+ab[0]+" -> "+BenchPath;}
+            else if(argument!="status"){throw new ArgumentException("street:on|off|status|radiance:<倍率>|ssr:...|wet:on|off の形式で指定します: "+argument);}
+            return FormattableString.Invariant($"street shown={strip.Shown} origin=heroTowerSite(0,{strip.OriginSiteY:0.####},{strip.OriginSiteZ:0.##})m lights={strip.LightCount} uploaded={AsteriaLineLights.Uploaded} dropped={AsteriaLineLights.Dropped} triangles={strip.TriangleCount} radiance={strip.RadianceScale:0.##} screen={Screen.width}x{Screen.height} fov={(Camera.main!=null?Camera.main.fieldOfView:0f):0.##}\n")+strip.Ssr.Status();
         }
 
         /// <summary>
@@ -732,8 +804,73 @@ namespace Omni.Asteria.Editor{
             pose.LocalRotation=AsteriaMath.Rotation(look);
             pose.SyncUnityTransform();
             UnityEngine.Object.FindAnyObjectByType<AsteriaFreeCamera>()?.Release();
-            camera.fieldOfView=60f;
+            camera.fieldOfView=s_StreetFov;
             return Street("status");
+        }
+
+        private static int s_GameViewOriginalIndex=-1;
+        /// <summary>
+        /// 検証用（street:dump:&lt;名前&gt;）。いまの Game の見え方を、黒背景・ポストエフェクトなしの浮動小数の線形値（RGB の float32、行は下から上、1920x1080）で Logs/Asteria/Shots/&lt;名前&gt;.f32 へ書く。
+        /// 8 bit の PNG は 1 を超える発光（導線の帯）が飽和するので、SSR の有無で画素の値が一致するかの比較などはこちらで行う。
+        /// </summary>
+        private static string StreetDump(string name){
+            if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中だけ実行できます（play を先に実行してください）。");}
+            Camera camera=FindCamera(out _);
+            UnityEngine.Object.FindAnyObjectByType<AsteriaShading>()?.SnapAdaptation();
+            AsteriaViewScale.ScreenHeightOverride=CaptureHeight;
+            float[] rgb;
+            try{rgb=RenderLinear(camera);}finally{AsteriaViewScale.ScreenHeightOverride=0;}
+            string path=Path.GetFullPath(LogFolder+"/Shots/"+name+".f32");
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            var bytes=new byte[rgb.Length*sizeof(float)];
+            Buffer.BlockCopy(rgb,0,bytes,0,bytes.Length);
+            File.WriteAllBytes(path,bytes);
+            return FormattableString.Invariant($"dump {CaptureWidth}x{CaptureHeight} float32 rgb -> {path}");
+        }
+
+        /// <summary>streetview の垂直の視野角（度。street:fov:&lt;度&gt;。Blender の目標画 cam_street は lens 22 mm = 約 49°）。</summary>
+        private static float s_StreetFov=60f;
+
+        /// <summary>
+        /// Game View の解像度（gameview:1080p = 1920x1080 の固定、gameview:restore = 元の選択へ、gameview:status）。GPU 時間を 1080p で測るため（CosmicScale の FloatGameView と同じ内部 API をリフレクションで呼ぶ検証専用の操作）。
+        /// </summary>
+        private static string GameViewSize(string mode){
+            System.Reflection.Assembly editor=typeof(EditorWindow).Assembly;
+            Type gameViewType=editor.GetType("UnityEditor.GameView",true);
+            UnityEngine.Object[] views=Resources.FindObjectsOfTypeAll(gameViewType);
+            if(views.Length==0){throw new InvalidOperationException("Game View がありません。");}
+            var window=(EditorWindow)views[0];
+            const System.Reflection.BindingFlags Any=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.NonPublic;
+            System.Reflection.PropertyInfo selected=gameViewType.GetProperty("selectedSizeIndex",Any);
+            int current=selected!=null?(int)selected.GetValue(window):-1;
+            if(mode=="status"){return FormattableString.Invariant($"gameview selectedSizeIndex={current} original={s_GameViewOriginalIndex} screen={Screen.width}x{Screen.height}");}
+            int index;
+            if(mode=="restore"){
+                index=s_GameViewOriginalIndex>=0?s_GameViewOriginalIndex:0;
+            }else if(mode=="1080p"){
+                Type sizesType=editor.GetType("UnityEditor.GameViewSizes",true);
+                object sizes=typeof(ScriptableSingleton<>).MakeGenericType(sizesType).GetProperty("instance").GetValue(null);
+                object groupType=sizesType.GetProperty("currentGroupType").GetValue(sizes);
+                object group=sizesType.GetMethod("GetGroup").Invoke(sizes,new[]{groupType});
+                Type sizeType=editor.GetType("UnityEditor.GameViewSize",true);
+                Type kindType=editor.GetType("UnityEditor.GameViewSizeType",true);
+                const string Name="Asteria 1080p";
+                index=-1;
+                int count=(int)group.GetType().GetMethod("GetTotalCount").Invoke(group,null);
+                for(int i=0;i<count;i++){
+                    object size=group.GetType().GetMethod("GetGameViewSize").Invoke(group,new object[]{i});
+                    if((string)sizeType.GetProperty("baseText").GetValue(size)==Name){index=i;break;}
+                }
+                if(index<0){
+                    object created=Activator.CreateInstance(sizeType,Enum.ToObject(kindType,1),1920,1080,Name);
+                    group.GetType().GetMethod("AddCustomSize").Invoke(group,new[]{created});
+                    index=(int)group.GetType().GetMethod("GetTotalCount").Invoke(group,null)-1;
+                }
+                if(s_GameViewOriginalIndex<0&&current!=index){s_GameViewOriginalIndex=current;}
+            }else{throw new ArgumentException("gameview:1080p|restore|status です: "+mode);}
+            gameViewType.GetMethod("SizeSelectionCallback",Any).Invoke(window,new object[]{index,null});
+            if(mode=="restore"){s_GameViewOriginalIndex=-1;}
+            return FormattableString.Invariant($"gameview size index={index} (was {current}); screen={Screen.width}x{Screen.height} (次のフレームで更新)");
         }
 
         private static string KitInstances(string argument){

@@ -1,0 +1,28 @@
+// AsteriaLineLightsTests.ShaderLineLightsMatchTheReferenceAndSeamsDoNotChangeTheLight が、線光源の式（Shaders/Common/AsteriaLineLights.hlsl）を GPU で評価するための compute。
+// 製品の Shader（AsteriaStructurePass.hlsl・AsteriaStreetSsr.shader）が include するのと同じファイルの同じ関数（AsteriaLineLightsSplit）を呼ぶ。製品はコンピュートを使わない。これは検証用。
+// 光源の配列（_AsteriaLineLightsA/B/C・_AsteriaLineLightsParams）は ComputeShader.SetVectorArray / SetVector で渡す。
+#pragma kernel Evaluate
+#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
+#define ASTERIA_LINE_LIGHTS_NO_DEBUG
+#include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaLineLights.hlsl"
+
+// 1 件 = 3 つの float4: (画素の位置 xyz, 粗さ)、(法線 xyz, 0)、(画素からカメラへの向き xyz, 0)
+StructuredBuffer<float4> _Inputs;
+// 1 件 = 2 つの float4: (拡散の放射照度 rgb, 0)、(鏡面 rgb, 0)
+RWStructuredBuffer<float4> _Results;
+int _Count;
+
+[numthreads(64, 1, 1)]
+void Evaluate(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= (uint)_Count)
+    {
+        return;
+    }
+    float4 p = _Inputs[id.x * 3];
+    float3 n = _Inputs[id.x * 3 + 1].xyz;
+    float3 v = _Inputs[id.x * 3 + 2].xyz;
+    AsteriaLineLightResult r = AsteriaLineLights(p.xyz, n, v, p.w);
+    _Results[id.x * 2] = float4(r.diffuse, 0);
+    _Results[id.x * 2 + 1] = float4(r.specular, 0);
+}

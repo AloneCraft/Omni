@@ -1,0 +1,21 @@
+// AsteriaStreetSsrTests（ShaderRayParameterMatchesTheProjection）が、画面空間の反射の Shader が使う式（Shaders/Common/AsteriaStreetSsrMath.hlsl）を GPU で評価するための compute。
+// 製品の Shader（AsteriaStreetSsr.shader）が include するのと同じファイルの同じ関数を呼ぶ（Shader の式を C# へ写した値ではなく、描画が使う式そのものを検証する。製品はコンピュートを使わない。これは検証用）。
+#pragma kernel RayT
+#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
+#include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaStreetSsrMath.hlsl"
+
+StructuredBuffer<float4> _Inputs;
+RWStructuredBuffer<float4> _Results;
+int _Count;
+
+// RayT: 入力 (w0, w1, 光線の長さ, s)。結果 (t, 0, 0, 0)。
+[numthreads(64, 1, 1)]
+void RayT(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= (uint)_Count)
+    {
+        return;
+    }
+    float4 input = _Inputs[id.x];
+    _Results[id.x] = float4(AsteriaStreetSsrRayT(input.x, input.y, input.z, input.w), 0, 0, 0);
+}
