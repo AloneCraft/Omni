@@ -1415,6 +1415,7 @@ Transform:
   - {fileID: 891374501}
   - {fileID: 712925462}
   - {fileID: 201392831}
+  - {fileID: 1448365486}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &581938843
@@ -3677,7 +3678,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1300443019}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
@@ -4302,6 +4303,115 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.SolarSystem.Runtime::Omni.SolarSystem.SolarSystemBody
   m_Body: 0
+--- !u!1 &1448365481
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1448365486}
+  - component: {fileID: 1448365485}
+  - component: {fileID: 1448365484}
+  - component: {fileID: 1448365483}
+  - component: {fileID: 1448365482}
+  m_Layer: 0
+  m_Name: Surface Rig
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!114 &1448365482
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1448365481}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2ae0abdc7f2288346b14452484a7961f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Experimental.VirtualGeometry.Runtime::VirtualGeometry.Omni.OmniPlanetPlacement
+--- !u!114 &1448365483
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1448365481}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 73ea4352f66527e4cbb435978b69e0c4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Experimental.VirtualGeometry.Runtime::VirtualGeometry.World.PlanetHeightTerrainSource
+  material: {fileID: 2100000, guid: 9c75c0e1089461e4b8c4fb21e6fb687c, type: 2}
+  poolCapacity: 3072
+  maximumDrawSlots: 2304
+  generationBudget: 32
+  enableFrustumCulling: 1
+  enableOcclusionCulling: 1
+  targetPixels: 2
+  hysteresis: 0.1
+  maximumLevel: 16
+  skirtQuads: 2
+  horizonCulling: 1
+  radius: 1737400
+  heightShiftThreshold: 1024
+  buildMillisecondsPerFrame: 4
+  workerCount: 6
+--- !u!114 &1448365484
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1448365481}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d6775a7c101d6f141b16d1739f6dc32a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.SolarSystem.Runtime::Omni.SolarSystem.SolarSystemGeneratedRole
+  m_Id: Surface Rig
+--- !u!114 &1448365485
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1448365481}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
+  m_PositionX: 000000000000000000000000000000000000000000000000q
+  m_PositionY: 000000000000000000000000000000000000000000000000q
+  m_PositionZ: 000000000000000000000000000000000000000000000000q
+  m_RotationX: 00000000000000000000000000000000q
+  m_RotationY: 00000000000000000000000000000000q
+  m_RotationZ: 00000000000000000000000000000000q
+  m_RotationW: 00000000000000000000000000000040q
+  m_ScaleX: 000000000000000000000000010000000000000000000000q
+  m_ScaleY: 000000000000000000000000010000000000000000000000q
+  m_ScaleZ: 000000000000000000000000010000000000000000000000q
+--- !u!4 &1448365486
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1448365481}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 581938842}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1512979521
 GameObject:
   m_ObjectHideFlags: 0
@@ -4931,6 +5041,68 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.SolarSystem.Runtime::Omni.SolarSystem.SolarSystemBody
   m_Body: 11
+--- !u!1 &1933576203
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1933576206}
+  - component: {fileID: 1933576205}
+  - component: {fileID: 1933576204}
+  m_Layer: 0
+  m_Name: SolarSystem Surface
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1933576204
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1933576203}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d771869aa8752e5499ce174ba178c600, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.SolarSystem.Surface::Omni.SolarSystem.Surface.SolarSurfaceController
+  m_Director: {fileID: 1343781258}
+  m_Shading: {fileID: 657606634}
+  m_Rig: {fileID: 1448365481}
+  m_TerrainMaterial: {fileID: 2100000, guid: 9c75c0e1089461e4b8c4fb21e6fb687c, type: 2}
+--- !u!114 &1933576205
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1933576203}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d6775a7c101d6f141b16d1739f6dc32a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.SolarSystem.Runtime::Omni.SolarSystem.SolarSystemGeneratedRole
+  m_Id: SolarSystem Surface
+--- !u!4 &1933576206
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1933576203}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1936337780
 GameObject:
   m_ObjectHideFlags: 0
@@ -5585,3 +5757,4 @@ SceneRoots:
   - {fileID: 657606636}
   - {fileID: 941223200}
   - {fileID: 1512979524}
+  - {fileID: 1933576206}

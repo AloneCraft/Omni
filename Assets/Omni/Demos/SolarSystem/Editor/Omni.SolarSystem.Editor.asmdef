@@ -3,6 +3,11 @@
     "rootNamespace": "Omni.SolarSystem.Editor",
     "references": [
         "Omni.SolarSystem.Runtime",
+        "Omni.Streaming.Formats",
+        "Omni.Streaming.Unity",
+        "Omni.Experimental.VirtualGeometry.Streaming",
+        "Omni.Experimental.VirtualGeometry.Runtime",
+        "Omni.SolarSystem.Surface",
         "Omni.SolarSystem.Ephemeris",
         "Radial.Runtime",
         "Omni.Celestial.Core",

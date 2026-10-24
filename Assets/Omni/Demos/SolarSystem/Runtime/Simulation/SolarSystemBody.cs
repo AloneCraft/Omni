@@ -5,7 +5,7 @@ using L=Omni.Logical;
 namespace Omni.SolarSystem{
     /// <summary>
     /// SolarSystem.unity の1天体（太陽・惑星・月）。Logical Transform が位置と姿勢の正本で、SolarSystemDirector が毎フレーム
-    /// 暦から書き込みます。形状は単位直径の球 Mesh を IAU の三軸半径でスケールしたもので、近づいても LOD・地形・大気は切り替えません。
+    /// 暦から書き込みます。形状は単位直径の球 Mesh を IAU の三軸半径でスケールしたもので、近づいても LOD・大気は切り替えません（地形のある天体は、近づくと SolarSurfaceController が VG の地形へ切り替え、この Mesh は縮めて隠します）。
     /// LocalScale は Mesh ローカル（X=本初子午線、Y=北極、Z=東経90°）の直径（メートル）です。
     /// </summary>
     [DisallowMultipleComponent]

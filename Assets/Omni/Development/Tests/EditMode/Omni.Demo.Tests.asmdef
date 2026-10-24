@@ -9,6 +9,7 @@
         "Omni.PlanetSurface.Runtime",
         "Omni.SolarSystem.Ephemeris",
         "Omni.SolarSystem.Runtime",
+        "Omni.SolarSystem.Surface",
         "Omni.SolarSystem.Editor",
         "Omni.Celestial.Core",
         "Omni.Sequencer.Runtime",

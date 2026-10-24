@@ -367,6 +367,8 @@ namespace Omni.EarthToMoon.Editor{
             // 大気合成が深度から物理距離を復元するため、このカメラだけ深度テクスチャを要求します。
             data.requiresDepthOption=CameraOverrideOption.On;
             RadialCamera radial=g.GetComponent<RadialCamera>();if(radial==null){radial=g.AddComponent<RadialCamera>();}
+            // 保存時に有効にしておく（標準状態の形に揃えて無効で保存すると、描画方式が標準の記録では有効に戻らず、遠方が Camera の far で切られて描かれない）。
+            radial.enabled=true;
             radial.nearClip=L.ScalarField.FromString("0.03");radial.farClip=L.ScalarField.FromString("1000000000");
             if(g.GetComponent<AudioListener>()==null){g.AddComponent<AudioListener>();}
             return camera;

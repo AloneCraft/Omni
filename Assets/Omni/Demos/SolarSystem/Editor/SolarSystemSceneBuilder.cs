@@ -27,6 +27,11 @@ namespace Omni.SolarSystem.Editor{
         public static readonly string Folder="Assets/Omni/Demos/SolarSystem";
         public static readonly string ScenePath=Folder+"/SolarSystem.unity";
         public static readonly string BodyShaderPath=Folder+"/Shaders/SolarBodyLit.shader";
+        /// <summary>地表(VG の地形)の shader。.vgshader が SolarTerrainLit.shader の VG pass を作ります。</summary>
+        public static readonly string TerrainShaderPath=Folder+"/Shaders/SolarTerrainLit.vgshader";
+        public static readonly string TerrainMaterialPath=Folder+"/Materials/SolarTerrain.mat";
+        /// <summary>地表の VG の Cell の pool と、カメラ 1 台あたりの描画 slot(Moon デモ・EarthToMoon と同じ。WebGPU では実行時に縮む)。</summary>
+        public const int SurfacePoolCapacity=3072,SurfaceDrawSlots=2304;
         public static readonly string RingShaderPath=Folder+"/Shaders/SolarRing.shader";
         /// <summary>小天体の層（全衛星・準惑星・小惑星・TNO）の表と、点・軌道線のシェーダー。</summary>
         public static readonly string MinorBodiesPath=Folder+"/Data/MinorBodies.bytes";
@@ -58,6 +63,17 @@ namespace Omni.SolarSystem.Editor{
         /// <summary>太陽の発光の強さ（HDR 倍率）。4 では ACES で黄色一色に飽和して模様が消えたため、Bloom（しきい値1）がわずかに掛かる程度にします。</summary>
         public const float SunEmission=1.6f;
         private static readonly HashSet<Transform> s_Touched=new HashSet<Transform>();
+
+        /// <summary>batchmode の入口（-executeMethod Omni.SolarSystem.Editor.SolarSystemSceneBuilder.BuildCommandLine）。</summary>
+        public static void BuildCommandLine(){
+            try{
+                Build();
+                EditorApplication.Exit(0);
+            }catch(Exception error){
+                Debug.LogException(error);
+                EditorApplication.Exit(1);
+            }
+        }
 
         /// <summary>Scene を生成・差分更新して保存します。呼出し前のアクティブ Scene へ戻し、自分で開いた Scene は閉じます。</summary>
         public static string Build(){
@@ -126,6 +142,7 @@ namespace Omni.SolarSystem.Editor{
             var director=directorObject.GetComponent<SolarSystemDirector>();if(director==null){director=directorObject.AddComponent<SolarSystemDirector>();}
             director.Configure(bodies,cameraPose,camera);EditorUtility.SetDirty(director);
             var shading=ConfigureShading(scene,director);
+            ConfigureSurface(scene,world,director,shading);
             ConfigureHud(scene,director);
             int minorBodies=ConfigureMinorBodies(scene,director);
             ConfigureMusic(scene,director);
@@ -219,6 +236,8 @@ namespace Omni.SolarSystem.Editor{
             var data=g.GetComponent<UniversalAdditionalCameraData>();if(data==null){data=g.AddComponent<UniversalAdditionalCameraData>();}
             data.SetRenderer(0);data.renderPostProcessing=true;data.antialiasing=AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             RadialCamera radial=g.GetComponent<RadialCamera>();if(radial==null){radial=g.AddComponent<RadialCamera>();}
+            // 保存時に有効にしておく（標準状態の形に揃えて無効で保存すると、描画方式が標準の記録では有効に戻らず、遠方が Camera の far で切られて描かれない）。
+            radial.enabled=true;
             // 写像は製品の Smooth Log（S = 1）で、論理 near 3cm（M = 10）。far は太陽系全体を含むよう上限にします。
             radial.nearClip=L.ScalarField.FromString("0.03");radial.farClip=L.Scalar.MaxValue;
             if(g.GetComponent<AudioListener>()==null){g.AddComponent<AudioListener>();}
@@ -240,6 +259,30 @@ namespace Omni.SolarSystem.Editor{
             var shading=g.GetComponent<SolarSystemShading>();if(shading==null){shading=g.AddComponent<SolarSystemShading>();}
             shading.Configure(director);EditorUtility.SetDirty(shading);
             return shading;
+        }
+
+        /// <summary>
+        /// 地表（軌道から地上数 m まで）: LogicalWorld 直下の倍率 1 の地表リグ（VG の地形と Omni の配置、ストリーミング）と、それを近づいた天体へ付け替える切替役。
+        /// リグは無効で保存し、実行時に地表の定義を持つ天体へ近づいたときだけ有効にします（pool を持つのはその 1 天体だけ）。
+        /// </summary>
+        private static void ConfigureSurface(Scene scene,Transform world,SolarSystemDirector director,SolarSystemShading shading){
+            L.Transform rig=Root(world,"Surface Rig",L.Vector3.Zero,Q.identity);
+            rig.LocalScale=SolarSystemMath.Vector(1,1,1);rig.SyncUnityTransform();
+            GameObject g=rig.gameObject;
+            var terrain=g.GetComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>();if(terrain==null){terrain=g.AddComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>();}
+            if(g.GetComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>()==null){g.AddComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>();}
+            // ストリーミングの部品（StreamingBehaviour・StreamedTerrainConnector）は、クラス名とファイル名が違い Scene に保存すると MonoScript が引けないので、実行時に付けます（Moon デモと同じ）。
+            var so=new SerializedObject(terrain);
+            so.FindProperty("poolCapacity").intValue=SurfacePoolCapacity;
+            so.FindProperty("maximumDrawSlots").intValue=SurfaceDrawSlots;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            Material material=ShaderMaterial(TerrainMaterialPath,"SolarTerrain",TerrainShaderPath);
+            material.SetColor("_BaseColor",Color.white);EditorUtility.SetDirty(material);
+            terrain.Material=material;EditorUtility.SetDirty(terrain);
+            g.SetActive(false);
+            GameObject owner=RootObject(scene,"SolarSystem Surface");
+            var surface=owner.GetComponent<Omni.SolarSystem.Surface.SolarSurfaceController>();if(surface==null){surface=owner.AddComponent<Omni.SolarSystem.Surface.SolarSurfaceController>();}
+            surface.Configure(director,shading,g,material);EditorUtility.SetDirty(surface);
         }
 
         /// <summary>撤去した生成物（役割 ID が id のルート）を Scene から削除します。</summary>

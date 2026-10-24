@@ -16,7 +16,7 @@ namespace Omni.SolarSystem{
     /// 起動時の時刻は現在の UTC。起動引数・URL クエリ solar-epoch=&lt;ISO 8601&gt; / solar-timescale=&lt;倍率&gt;、または m_EpochOverrideUtc で固定できます。
     /// </summary>
     [DefaultExecutionOrder(-100)]
-    public sealed class SolarSystemDirector:MonoBehaviour,SolarSystemCameraController.IBodyState{
+    public sealed class SolarSystemDirector:MonoBehaviour,SolarSystemCameraController.IBodyState,ISolarBodyFrames{
         public const string EpochArgument="solar-epoch=";
         public const string TimeScaleArgument="solar-timescale=";
         [SerializeField]private SolarSystemBody[] m_Bodies=new SolarSystemBody[SolarBodies.Count];
@@ -70,6 +70,22 @@ namespace Omni.SolarSystem{
         private double m_ApproachStart=double.NaN;
         private SolarBody m_ApproachBody;
         private double m_ApproachStopAltitude;
+        /// <summary>着陸を始めた実時間（秒）。降りていなければ NaN。対象の天体、着地点（天体固定座標の方向）、始めの方向と高度を併せて持ちます。</summary>
+        private double m_LandingStart=double.NaN;
+        private SolarBody m_LandingBody;
+        private Double3 m_LandingDirection,m_LandingStartDirection;
+        private double m_LandingStartAltitude;
+        private double m_LandingElapsed;
+        /// <summary>着陸を始めてからの進み（秒）。地形が落ち着いていない間は <see cref="LandingWaitSpeed"/> 倍でしか進まない。</summary>
+        public double LandingElapsedSeconds=>this.m_LandingElapsed;
+        /// <summary>着陸の所要時間（秒。地形が落ち着いている間は実時間）。</summary>
+        public const double LandingSeconds=20;
+        /// <summary>地形（高さ・色）が追いついていない間の、着陸の進む速さ（倍）。止めはしない（データが来なくても固まらない）。</summary>
+        public const double LandingWaitSpeed=0.15;
+        /// <summary>着陸の始めの高度の上限（赤道半径の倍数）。これより遠ければ、まずこの高さから降り始めます。</summary>
+        public const double LandingStartRadii=4;
+        /// <summary>既定の着地点の太陽高度（度）。陰影で起伏が見える昼側。</summary>
+        public const double LandingSunElevationDegrees=25;
         /// <summary>起動時のグローバルミップマップ制限（終了時に戻す。URP の資産へ書き込みを残さない）。</summary>
         private int m_InitialMipmapLimit=-1;
         /// <summary>表面の画像の品質の段数（0 = 元の解像度、1 = 1/2、2 = 1/4、3 = 1/8）。</summary>
@@ -134,6 +150,8 @@ namespace Omni.SolarSystem{
 
         public L.Vector3 Position(SolarBody body)=>this.m_Simulation.Position(body);
         public double Radius(SolarBody body)=>SolarSystemEphemeris.RadiiMeters(body).X;
+        /// <summary>天体固定座標から Unity 座標への回転(今のフレームの暦、倍精度)。</summary>
+        public Matrix3 BodyToWorld(SolarBody body)=>this.m_Simulation.Frame.UnityRotation(body);
 
         private void Start(){
             if(!Application.isPlaying){return;}
@@ -141,6 +159,7 @@ namespace Omni.SolarSystem{
             this.m_Clock=new SolarSystemClock(ResolveEpoch(this.m_EpochOverrideUtc,Environment.GetCommandLineArgs(),Application.absoluteURL));
             this.m_Clock.SetScale(ResolveTimeScale(this.m_InitialTimeScale,Environment.GetCommandLineArgs(),Application.absoluteURL));
             this.m_CameraController.MinimumAltitudeFraction=this.m_MinimumAltitudeFraction;
+            this.m_CameraController.Frames=this;
             this.m_Lighting.ExposureCompensation=this.m_ExposureCompensation;this.m_Lighting.IntensityAt1Au=this.m_IntensityAt1Au;
             this.EvaluateAndApply();
             this.m_CameraController.PlaceRelative(this.m_StartTarget,SolarSystemCameraController.ArrivalOffset(this.m_StartTarget,this),this);
@@ -172,6 +191,13 @@ namespace Omni.SolarSystem{
             if(this.m_TrackTarget.HasValue){this.AimAtTrackTarget();}
             if(!double.IsNaN(this.m_PullBackStart)){this.PlacePullBack(UnityEngine.Time.realtimeSinceStartupAsDouble-this.m_PullBackStart);}
             if(!double.IsNaN(this.m_ApproachStart)){this.PlaceApproach(UnityEngine.Time.realtimeSinceStartupAsDouble-this.m_ApproachStart);}
+            if(!double.IsNaN(this.m_LandingStart)){
+                // 地形の読み込みが降下に追いつくまで、進みを遅くする（粗い地形のまま降りない）。
+                ISolarSurfaceProbe surface=this.m_CameraController.Surface;
+                bool settled=surface==null||!surface.IsSurfaceBody(this.m_LandingBody)||surface.Settled;
+                this.m_LandingElapsed+=dt*(settled?1.0:LandingWaitSpeed);
+                this.PlaceLanding(this.m_LandingElapsed);
+            }
             this.WriteCamera();
             this.UpdateLight(dt);
         }
@@ -476,6 +502,72 @@ namespace Omni.SolarSystem{
             this.PlaceApproach(0);this.UpdateLight(1);
         }
 
+        /// <summary>着陸中の天体（降りていなければ null）。</summary>
+        public SolarBody? LandingBody=>double.IsNaN(this.m_LandingStart)?(SolarBody?)null:this.m_LandingBody;
+
+        /// <summary>地表（VG の地形）のある天体へ着陸できるか。</summary>
+        public bool CanLand(SolarBody body)=>this.m_CameraController.Surface!=null&&this.m_CameraController.Surface.CanLand(body);
+
+        /// <summary>
+        /// 地表のある天体へ着陸し、地面の目の高さ（2 m）で地平線を見ます。軌道から地上まで、高度を対数で縮めながら <see cref="LandingSeconds"/> 秒で降ります。
+        /// 地点（緯度・経度、度、東経が正）を指定しなければ、太陽高度が約 25° の昼側。時間倍率は 1 倍にします（地上で太陽が速く動かない）。操作で外れます。
+        /// 地面の高さが届いていない間は、地面が取りうる最大の高さより下へは降りません（カメラの最低高度）。
+        /// </summary>
+        public void BeginLanding(SolarBody body,double? latitudeDegrees=null,double? longitudeDegrees=null){
+            if(!this.CanLand(body)){throw new InvalidOperationException("地表のない天体には着陸できません: "+body);}
+            this.ClearPresetView();
+            this.Select(body);
+            Matrix3 toWorld=this.BodyToWorld(body);
+            Double3 offset=SolarSystemMath.Difference(this.m_CameraController.Position,this.Position(body));
+            if(latitudeDegrees.HasValue&&longitudeDegrees.HasValue){
+                double lat=latitudeDegrees.Value*Math.PI/180,lon=longitudeDegrees.Value*Math.PI/180;
+                this.m_LandingDirection=new Double3(Math.Cos(lat)*Math.Cos(lon),Math.Sin(lat),Math.Cos(lat)*Math.Sin(lon));
+            }else{
+                this.m_LandingDirection=DaysideDirection(toWorld.Transposed*(-SolarSystemMath.Read(this.Position(body))).Normalized,toWorld.Transposed*offset);
+            }
+            double radius=this.Radius(body);
+            double altitude=this.m_CameraController.AltitudeAbove(body,offset,this);
+            this.m_LandingStartAltitude=Math.Clamp(altitude,this.m_CameraController.Surface.EyeHeightMeters,LandingStartRadii*radius);
+            this.m_LandingStartDirection=(toWorld.Transposed*offset).Normalized;
+            this.m_LandingBody=body;
+            this.m_Lighting.ForcedTarget=body;
+            // 地上では実時間で動かします（倍率が高いと太陽が空を走り、地面が回って見える）。
+            if(this.m_Clock.Paused){this.m_Clock.SetPaused(false);}
+            if(this.m_Clock.Reverse){this.m_Clock.ToggleReverse();}
+            while(this.m_Clock.StepIndex>0){this.m_Clock.Slower();}
+            this.m_LandingStart=UnityEngine.Time.realtimeSinceStartupAsDouble;this.m_LandingElapsed=0;
+            this.PlaceLanding(0);this.UpdateLight(1);
+        }
+
+        /// <summary>天体固定座標の太陽の向き sunLocal から、太陽高度が約 25° の地点（カメラのいる側 near へ寄せる）の方向。</summary>
+        public static Double3 DaysideDirection(Double3 sunLocal,Double3 near){
+            Double3 sun=sunLocal.Normalized;
+            Double3 toward=near-sun*Double3.Dot(near,sun);
+            if(!(toward.Length>1e-9)){toward=Double3.Cross(sun,new Double3(0,1,0));}
+            if(!(toward.Length>1e-9)){toward=new Double3(1,0,0);}
+            toward=toward.Normalized;
+            double zenith=(90-LandingSunElevationDegrees)*Math.PI/180;
+            return (sun*Math.Cos(zenith)+toward*Math.Sin(zenith)).Normalized;
+        }
+
+        // 着陸の経路: 高度は対数で縮め、地点へは始めの 40% で回り込み、終わりの 40% で真下から地平線へ視線を上げる。
+        private void PlaceLanding(double seconds){
+            double t=Math.Clamp(seconds/LandingSeconds,0,1);
+            double eye=this.m_CameraController.Surface!=null?this.m_CameraController.Surface.EyeHeightMeters:2;
+            double s=SolarSystemMath.SmoothStep(t);
+            double altitude=Math.Exp(Math.Log(this.m_LandingStartAltitude)*(1-s)+Math.Log(eye)*s);
+            Double3 direction=SolarSystemMath.Slerp(this.m_LandingStartDirection,this.m_LandingDirection,SolarSystemMath.SmoothStep(Math.Min(1,t/0.4)));
+            Double3 up=direction.Normalized;
+            Double3 east=Double3.Cross(new Double3(0,1,0),up);
+            if(!(east.Length>1e-9)){east=new Double3(1,0,0);}
+            east=east.Normalized;
+            double pitch=(90-82*SolarSystemMath.SmoothStep(Math.Clamp((t-0.6)/0.4,0,1)))*Math.PI/180;
+            Double3 forward=(east*Math.Cos(pitch)-up*Math.Sin(pitch)).Normalized;
+            Double3 cameraUp=(up*Math.Cos(pitch)+east*Math.Sin(pitch)).Normalized;
+            this.m_CameraController.PlaceOnSurface(this.m_LandingBody,direction,altitude,forward,cameraUp,this);
+            if(t>=1){this.m_LandingStart=double.NaN;}
+        }
+
         /// <summary>
         /// 太陽の上空 <paramref name="distanceAu"/> 天文単位から太陽を見下ろします。方位は地球の方向から <paramref name="azimuthDegrees"/>、
         /// 黄道面からの仰角は <paramref name="elevationDegrees"/>。<paramref name="fovDegrees"/> が正ならその縦の視野角にします。
@@ -525,7 +617,7 @@ namespace Omni.SolarSystem{
 
         /// <summary>名場面の追尾と視野を戻します。keepPreset が true なら今の名場面は外しません（惑星系の遠景は名場面の一部）。</summary>
         private void ClearPresetView(bool keepPreset=false){
-            this.m_TrackTarget=null;this.m_Lighting.ForcedTarget=null;this.m_PullBackStart=double.NaN;this.m_ApproachStart=double.NaN;
+            this.m_TrackTarget=null;this.m_Lighting.ForcedTarget=null;this.m_PullBackStart=double.NaN;this.m_ApproachStart=double.NaN;this.m_LandingStart=double.NaN;
             if(this.m_Camera!=null){this.m_Camera.fieldOfView=this.m_DefaultFov;}
             if(!keepPreset&&this.ActivePreset!=null){this.ActivePreset=null;this.PresetChanged?.Invoke(null);}
         }

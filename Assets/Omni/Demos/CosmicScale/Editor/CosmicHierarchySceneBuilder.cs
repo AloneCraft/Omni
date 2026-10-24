@@ -665,6 +665,8 @@ namespace Omni.CosmicScale.Editor{
             // 重力レンズは引く位置の深度で手前の天体を見分けるので、深度テクスチャを有効にします（URP 資産には触れません）。
             data.requiresColorOption=CameraOverrideOption.UsePipelineSettings;data.requiresDepthOption=CameraOverrideOption.On;
             RadialCamera radial=g.GetComponent<RadialCamera>();if(radial==null){radial=g.AddComponent<RadialCamera>();}
+            // 保存時に有効にしておく（標準状態の形に揃えて無効で保存すると、描画方式が標準の記録では有効に戻らず、遠方が Camera の far で切られて描かれない）。
+            radial.enabled=true;
             radial.nearClip=L.ScalarField.FromString("0.03");radial.farClip=L.Scalar.MaxValue;
             if(g.GetComponent<AudioListener>()==null){g.AddComponent<AudioListener>();}
             EditorUtility.SetDirty(camera);EditorUtility.SetDirty(data);EditorUtility.SetDirty(radial);

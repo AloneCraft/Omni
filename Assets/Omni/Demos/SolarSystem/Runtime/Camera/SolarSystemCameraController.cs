@@ -53,8 +53,24 @@ namespace Omni.SolarSystem{
         private double m_TravelElapsed;
         private double m_SpeedFactor=DefaultSpeedFactor;
 
-        /// <summary>最低高度（赤道半径に対する比）。天体表面へ入らないよう、全天体で |C−P| ≥ R(1+比) を保ちます。</summary>
+        /// <summary>最低高度（赤道半径に対する比）。天体表面へ入らないよう、全天体で |C−P| ≥ R(1+比) を保ちます（地形の天体は地面基準、<see cref="Surface"/>）。</summary>
         public double MinimumAltitudeFraction{get;set;}=0.02;
+        /// <summary>
+        /// 地表（VG の地形）の問い合わせ口。地形が有効な天体では、ズーム・移動の速さ・最低高度を地面からの高度で決め、目の高さまで降りられます。
+        /// null（または地形の無い天体）なら従来どおり。
+        /// </summary>
+        public ISolarSurfaceProbe Surface{get;set;}
+        /// <summary>天体固定座標の回転。地形の天体の近くでカメラを天体と一緒に回します（無ければ回しません）。</summary>
+        public ISolarBodyFrames Frames{get;set;}
+        /// <summary>天体と一緒に回り始める高度と、やめる高度（赤道半径に対する比。間はヒステリシス）。</summary>
+        public const double BodyLockAltitudeRadii=1.0,BodyUnlockAltitudeRadii=1.5;
+        /// <summary>地形の天体での移動の速さの下限の高度（メートル）。地上の目の高さでも歩ける速さにします。</summary>
+        public const double SurfaceMinimumSpeedAltitude=0.5;
+        private bool m_BodyLocked;
+        private Double3 m_LocalOffset;
+        private Q m_LocalRotation=Q.identity;
+        /// <summary>追従中の天体と一緒に回っているか（天体固定座標でカメラを保持しているか）。</summary>
+        public bool BodyLocked=>this.m_BodyLocked;
         public L.Vector3 Position=>this.m_Position;
         public Q Rotation=>this.m_Rotation;
         public Mode CurrentMode=>this.m_Mode;
@@ -63,7 +79,7 @@ namespace Omni.SolarSystem{
         /// <summary>直近のフレームで使った移動速度（メートル/秒、Boost 込み）。HUD 表示用。</summary>
         public double LastSpeed{get;private set;}
 
-        public void Place(L.Vector3 position,Q rotation){this.m_Position=position;this.m_Rotation=Normalize(rotation);this.m_Mode=Mode.Free;}
+        public void Place(L.Vector3 position,Q rotation){this.m_Position=position;this.m_Rotation=Normalize(rotation);this.m_Mode=Mode.Free;this.m_BodyLocked=false;}
         /// <summary>位置と操作モードを変えずに向きだけを設定します（受入の固定ショットで天体の縁を画面に入れるため）。</summary>
         public void SetRotation(Q rotation){this.m_Rotation=Normalize(rotation);}
 
@@ -81,6 +97,7 @@ namespace Omni.SolarSystem{
         public void Restore(State state){
             this.m_Mode=state.Mode;this.m_Target=state.Target;this.m_Offset=state.Offset;
             this.m_Position=state.Position;this.m_Rotation=state.Rotation;this.m_SpeedFactor=state.SpeedFactor;
+            this.m_BodyLocked=false;
         }
 
         /// <summary>向きだけを、与えた方向（Unity 座標、黄道北を上）へ向けます。位置とモードは変えません（名場面で別の天体を追うため）。</summary>
@@ -88,9 +105,29 @@ namespace Omni.SolarSystem{
 
         /// <summary>天体から見た配置でカメラを置き、その天体を追従します（受入の固定ショットと自動化で使います）。</summary>
         public void PlaceRelative(SolarBody target,Double3 offset,IBodyState bodies){
-            this.m_Target=target;this.m_Offset=offset;this.m_Mode=Mode.Follow;
+            this.m_Target=target;this.m_Offset=offset;this.m_Mode=Mode.Follow;this.m_BodyLocked=false;
             this.m_Position=SolarSystemMath.Add(bodies.Position(target),SolarSystemMath.Vector(offset));
             this.m_Rotation=LookAt(-offset);
+            this.UpdateBodyLock(bodies);
+        }
+
+        /// <summary>
+        /// 地形の天体の、天体固定座標の点の真上に置き、天体と一緒に回します（地表の固定の姿勢・着陸の演出で使います）。
+        /// localDirection は天体固定座標の方向、altitude は地面からの高度（メートル）、forwardLocal / upLocal は天体固定座標での視線と上の向き。
+        /// 地面の高さが分からなければ、地面が取りうる最大の半径の上に置きます。
+        /// </summary>
+        public void PlaceOnSurface(SolarBody target,Double3 localDirection,double altitude,Double3 forwardLocal,Double3 upLocal,IBodyState bodies){
+            if(this.Frames==null){throw new InvalidOperationException("天体固定座標の回転（Frames）がありません。");}
+            Double3 direction=localDirection.Normalized;
+            double ground=bodies.Radius(target);
+            if(this.Surface!=null){this.Surface.TryGroundRadius(target,direction,out ground);}
+            Matrix3 toWorld=this.Frames.BodyToWorld(target);
+            this.m_Target=target;this.m_Mode=Mode.Follow;
+            this.m_Offset=toWorld*(direction*(ground+Math.Max(0,altitude)));
+            this.m_Position=SolarSystemMath.Add(bodies.Position(target),SolarSystemMath.Vector(this.m_Offset));
+            this.m_Rotation=Normalize(Q.LookRotation(SolarSystemMath.ToVector3((toWorld*forwardLocal).Normalized),SolarSystemMath.ToVector3((toWorld*upLocal).Normalized)));
+            this.m_BodyLocked=true;
+            this.StoreLocal(target);
         }
 
         /// <summary>天体の位置・半径の参照（SolarSystemDirector の現在フレーム）。</summary>
@@ -102,6 +139,8 @@ namespace Omni.SolarSystem{
         public void Update(SolarSystemInputSnapshot input,IBodyState bodies){
             if(bodies==null){throw new ArgumentNullException(nameof(bodies));}
             double dt=Math.Max(0,(double)input.DeltaTime);
+            // 天体と一緒に回っている間は、前のフレームの天体固定座標の配置から、今の天体の向きでの位置と向きを作り直してから操作を加えます。
+            if(this.m_BodyLocked&&this.m_Mode==Mode.Follow&&this.Frames!=null){this.RestoreLocal(bodies);}
             if(Math.Abs(input.Scroll)>0){
                 if(this.m_Mode==Mode.Follow){this.Zoom(input.Scroll,bodies);}
                 else{this.m_SpeedFactor=Math.Clamp(this.m_SpeedFactor*Math.Pow(1.65,Math.Sign(input.Scroll)),MinimumSpeedFactor,MaximumSpeedFactor);}
@@ -115,6 +154,55 @@ namespace Omni.SolarSystem{
                 case Mode.Follow:this.UpdateFollow(input,dt,bodies);break;
                 default:this.UpdateFree(input,dt,bodies);break;
             }
+            this.UpdateBodyLock(bodies);
+        }
+
+        // 地形の天体の近く（高度 < BodyLockAltitudeRadii·R）で追従しているときは、天体固定座標でカメラを保持します（地表が足元で流れない）。
+        private void UpdateBodyLock(IBodyState bodies){
+            bool eligible=this.m_Mode==Mode.Follow&&this.Frames!=null&&this.Surface!=null&&this.Surface.IsSurfaceBody(this.m_Target);
+            if(!eligible){this.m_BodyLocked=false;return;}
+            double radius=bodies.Radius(this.m_Target);
+            double altitude=this.m_Offset.Length-radius;
+            if(!this.m_BodyLocked&&altitude<BodyLockAltitudeRadii*radius){this.m_BodyLocked=true;}
+            else if(this.m_BodyLocked&&altitude>BodyUnlockAltitudeRadii*radius){this.m_BodyLocked=false;}
+            if(this.m_BodyLocked){this.StoreLocal(this.m_Target);}
+        }
+
+        private void StoreLocal(SolarBody target){
+            Matrix3 toWorld=this.Frames.BodyToWorld(target);
+            this.m_LocalOffset=toWorld.Transposed*this.m_Offset;
+            this.m_LocalRotation=Normalize(Q.Inverse(BodyRotation(toWorld))*this.m_Rotation);
+        }
+
+        private void RestoreLocal(IBodyState bodies){
+            Matrix3 toWorld=this.Frames.BodyToWorld(this.m_Target);
+            this.m_Offset=toWorld*this.m_LocalOffset;
+            this.m_Rotation=Normalize(BodyRotation(toWorld)*this.m_LocalRotation);
+            this.m_Position=SolarSystemMath.Add(bodies.Position(this.m_Target),SolarSystemMath.Vector(this.m_Offset));
+        }
+
+        private static Q BodyRotation(Matrix3 toWorld){
+            toWorld.ToQuaternion(out double x,out double y,out double z,out double w);
+            return Normalize(new Q((float)x,(float)y,(float)z,(float)w));
+        }
+
+        /// <summary>
+        /// 地形の天体なら、offset（天体中心からの Unity 座標）の向きの地面の半径（メートル）を ground に入れて true。
+        /// 地面の高さがまだ分からない所は、地面が取りうる最大の半径（下りすぎない側）。地形の無い天体は false。
+        /// </summary>
+        public bool TryGroundRadius(SolarBody body,Double3 offset,out double ground){
+            ground=0;
+            if(this.Surface==null||this.Frames==null||!this.Surface.IsSurfaceBody(body)){return false;}
+            Double3 local=this.Frames.BodyToWorld(body).Transposed*offset;
+            double length=local.Length;
+            if(!(length>0)){return false;}
+            this.Surface.TryGroundRadius(body,local*(1/length),out ground);
+            return true;
+        }
+
+        /// <summary>天体 body の表面からの高度（地形の天体は地面から、他は赤道半径の球から）。</summary>
+        public double AltitudeAbove(SolarBody body,Double3 offset,IBodyState bodies){
+            return this.TryGroundRadius(body,offset,out double ground)?offset.Length-ground:offset.Length-bodies.Radius(body);
         }
 
         /// <summary>追従中の天体のまわりを周回します。ヨーは黄道北まわり、ピッチはカメラの右軸まわりで、天体を向いたまま回ります。</summary>
@@ -124,47 +212,78 @@ namespace Omni.SolarSystem{
             double length=this.m_Offset.Length;
             if(!(length>0)){return;}
             V direction=SolarSystemMath.ToVector3(this.m_Offset*(1.0/length));
+            // 地形の天体では、角度を地面からの高度に比例させます（地上の近くで 1 画素あたり何 km も動かない）。
+            float degreesPerPixel=OrbitDegreesPerPixel;
+            if(this.TryGroundRadius(this.m_Target,this.m_Offset,out double ground)){
+                degreesPerPixel*=(float)Math.Clamp((length-ground)/bodies.Radius(this.m_Target),1e-6,1);
+            }
             // 右ドラッグでは表面がカーソルと同じ右へ動くよう、カメラは天体の左へ回ります（Omni の Scene View の Alt+LMB トラックボールと同じ向き）。
-            V rotated=Q.AngleAxis(delta.x*OrbitDegreesPerPixel,V.up)*direction;
+            V rotated=Q.AngleAxis(delta.x*degreesPerPixel,V.up)*direction;
             V axis=V.Cross(V.up,rotated);
             if(axis.sqrMagnitude<1e-8f){axis=V.right;}
-            V pitched=Q.AngleAxis(delta.y*OrbitDegreesPerPixel,axis.normalized)*rotated;
+            V pitched=Q.AngleAxis(delta.y*degreesPerPixel,axis.normalized)*rotated;
             // 黄道北の真上・真下を越えて裏返らないよう、極から 1° 以内の方向は捨てます。
             if(Mathf.Abs(V.Dot(pitched.normalized,V.up))<0.9998f){rotated=pitched;}
             this.m_Offset=SolarSystemMath.ToDouble3(rotated).Normalized*length;
+            this.KeepAboveGround();
             this.m_Position=SolarSystemMath.Add(bodies.Position(this.m_Target),SolarSystemMath.Vector(this.m_Offset));
             this.m_Rotation=LookAt(-this.m_Offset);
+            if(this.m_BodyLocked){this.StoreLocal(this.m_Target);}
         }
 
-        /// <summary>追従中の天体との距離をホイール 1 段あたり <see cref="ZoomStep"/> 倍します（上で近づく）。表面には入りません。</summary>
+        // 追従中の天体の地面より下へ入らないよう、オフセットの長さを地面 + 目の高さ以上にします（地形の天体だけ）。
+        private void KeepAboveGround(){
+            if(!this.TryGroundRadius(this.m_Target,this.m_Offset,out double ground)){return;}
+            double minimum=ground+this.Surface.EyeHeightMeters;
+            double length=this.m_Offset.Length;
+            if(length<minimum&&length>0){this.m_Offset=this.m_Offset*(minimum/length);}
+        }
+
+        /// <summary>
+        /// 追従中の天体との距離をホイール 1 段あたり <see cref="ZoomStep"/> 倍します（上で近づく）。表面には入りません。
+        /// 地形の天体では地面からの高度を倍率で変え、目の高さまで近づけます（軌道から地上まで同じ操作で連続して降りる）。
+        /// </summary>
         public void Zoom(float steps,IBodyState bodies){
             if(this.m_Mode!=Mode.Follow||steps==0){return;}
-            double radius=bodies.Radius(this.m_Target);
             double length=this.m_Offset.Length;
-            double minimum=radius*(1+this.MinimumAltitudeFraction);
-            double wanted=Math.Max(minimum,length*Math.Pow(ZoomStep,-steps));
+            double wanted;
+            if(this.TryGroundRadius(this.m_Target,this.m_Offset,out double ground)){
+                double eye=this.Surface.EyeHeightMeters;
+                double altitude=Math.Max(eye,length-ground);
+                wanted=ground+Math.Max(eye,altitude*Math.Pow(ZoomStep,-steps));
+            }else{
+                double minimum=bodies.Radius(this.m_Target)*(1+this.MinimumAltitudeFraction);
+                wanted=Math.Max(minimum,length*Math.Pow(ZoomStep,-steps));
+            }
             this.m_Offset=this.m_Offset*(wanted/Math.Max(length,1e-9));
             this.m_Position=SolarSystemMath.Add(bodies.Position(this.m_Target),SolarSystemMath.Vector(this.m_Offset));
+            if(this.m_BodyLocked){this.StoreLocal(this.m_Target);}
         }
 
         private void Look(Vector2 delta){
             if(delta==Vector2.zero){return;}
-            Q yaw=Q.AngleAxis(delta.x*LookDegreesPerPixel,V.up);
+            // 天体と一緒に回っている間は、地面の鉛直（天体中心からの向き）を上にして見回します。それ以外は黄道北。
+            V up=V.up;
+            if(this.m_BodyLocked&&this.m_Offset.Length>0){up=SolarSystemMath.ToVector3(this.m_Offset.Normalized);}
+            Q yaw=Q.AngleAxis(delta.x*LookDegreesPerPixel,up);
             Q rotated=yaw*this.m_Rotation;
             Q pitched=rotated*Q.AngleAxis(-delta.y*LookDegreesPerPixel,V.right);
-            // 黄道北の真上・真下を越えて裏返らないよう、前方が極から 1° 以内になる回転は捨てます。
-            if(Mathf.Abs(V.Dot(pitched*V.forward,V.up))<0.9998f){rotated=pitched;}
+            // 上の向きの真上・真下を越えて裏返らないよう、前方が極から 1° 以内になる回転は捨てます。
+            if(Mathf.Abs(V.Dot(pitched*V.forward,up))<0.9998f){rotated=pitched;}
             this.m_Rotation=Normalize(rotated);
         }
 
         private void UpdateFree(SolarSystemInputSnapshot input,double dt,IBodyState bodies){
-            Double3 step=this.MoveStep(input,dt,this.SurfaceAltitude(this.m_Position,bodies,out _));
+            double altitude=this.SurfaceAltitude(this.m_Position,bodies,out SolarBody nearest);
+            bool surface=this.TryGroundRadius(nearest,SolarSystemMath.Difference(this.m_Position,bodies.Position(nearest)),out _);
+            Double3 step=this.MoveStep(input,dt,altitude,surface);
             this.m_Position=this.KeepOutsideBodies(SolarSystemMath.Add(this.m_Position,SolarSystemMath.Vector(step)),bodies);
         }
 
         private void UpdateFollow(SolarSystemInputSnapshot input,double dt,IBodyState bodies){
-            double altitude=this.m_Offset.Length-bodies.Radius(this.m_Target);
-            this.m_Offset+=this.MoveStep(input,dt,altitude);
+            bool surface=this.TryGroundRadius(this.m_Target,this.m_Offset,out double ground);
+            double altitude=this.m_Offset.Length-(surface?ground:bodies.Radius(this.m_Target));
+            this.m_Offset+=this.MoveStep(input,dt,altitude,surface);
             this.m_Position=SolarSystemMath.Add(bodies.Position(this.m_Target),SolarSystemMath.Vector(this.m_Offset));
             L.Vector3 kept=this.KeepOutsideBodies(this.m_Position,bodies);
             if(!kept.Equals(this.m_Position)){
@@ -173,8 +292,11 @@ namespace Omni.SolarSystem{
             }
         }
 
-        private Double3 MoveStep(SolarSystemInputSnapshot input,double dt,double altitude){
-            double speed=Math.Clamp(this.m_SpeedFactor*Math.Max(altitude,1000.0),MinimumSpeed,MaximumSpeed);
+        private Double3 MoveStep(SolarSystemInputSnapshot input,double dt,double altitude,bool surface=false){
+            // 地形の天体では、地上の近くでも歩ける速さにします（高度の下限 0.5 m、速さの下限なし）。
+            double speed=surface
+                ?Math.Min(this.m_SpeedFactor*Math.Max(altitude,SurfaceMinimumSpeedAltitude),MaximumSpeed)
+                :Math.Clamp(this.m_SpeedFactor*Math.Max(altitude,1000.0),MinimumSpeed,MaximumSpeed);
             if(input.Boost){speed*=8;}
             this.LastSpeed=speed;
             V move=input.Move;
@@ -187,6 +309,7 @@ namespace Omni.SolarSystem{
 
         /// <summary>天体からのオフセット endOffset へ移動し、到着後はその天体を追従します。</summary>
         public void TravelTo(SolarBody target,Double3 endOffset,IBodyState bodies){
+            this.m_BodyLocked=false;
             this.m_TravelStartOffset=SolarSystemMath.Difference(this.m_Position,bodies.Position(target));
             this.m_TravelEndOffset=endOffset;
             this.m_TravelStartRotation=this.m_Rotation;
@@ -250,7 +373,7 @@ namespace Omni.SolarSystem{
         public double SurfaceAltitude(L.Vector3 position,IBodyState bodies,out SolarBody nearest){
             double best=double.PositiveInfinity;nearest=SolarBody.Sun;
             foreach(SolarBody body in SolarBodies.All){
-                double altitude=SolarSystemMath.Difference(position,bodies.Position(body)).Length-bodies.Radius(body);
+                double altitude=this.AltitudeAbove(body,SolarSystemMath.Difference(position,bodies.Position(body)),bodies);
                 if(altitude<best){best=altitude;nearest=body;}
             }
             return best;
@@ -258,8 +381,9 @@ namespace Omni.SolarSystem{
 
         private L.Vector3 KeepOutsideBodies(L.Vector3 position,IBodyState bodies){
             foreach(SolarBody body in SolarBodies.All){
-                double minimum=bodies.Radius(body)*(1+this.MinimumAltitudeFraction);
                 Double3 delta=SolarSystemMath.Difference(position,bodies.Position(body));
+                // 地形の天体は地面 + 目の高さ、他は赤道半径の球 ×(1 + 比)。
+                double minimum=this.TryGroundRadius(body,delta,out double ground)?ground+this.Surface.EyeHeightMeters:bodies.Radius(body)*(1+this.MinimumAltitudeFraction);
                 double length=delta.Length;
                 if(length>=minimum){continue;}
                 Double3 normal=length>0?delta*(1/length):new Double3(0,1,0);

@@ -407,6 +407,8 @@ namespace Omni.CosmicScale.Editor{
             // （URP 資産には触れません。不透明テクスチャは使いません）。
             data.requiresColorOption=CameraOverrideOption.UsePipelineSettings;data.requiresDepthOption=CameraOverrideOption.On;
             RadialCamera radial=g.GetComponent<RadialCamera>();if(radial==null){radial=g.AddComponent<RadialCamera>();}
+            // 保存時に有効にしておく（標準状態の形に揃えて無効で保存すると、描画方式が標準の記録では有効に戻らず、遠方が Camera の far で切られて描かれない）。
+            radial.enabled=true;
             // 写像は製品の Smooth Log（S = 1）。論理 near 3cm（M = 10、曲がり始めは約 0.1 m）。far は上限（観測可能な宇宙の外から見るため）。
             radial.nearClip=L.ScalarField.FromString("0.03");radial.farClip=L.Scalar.MaxValue;
             if(g.GetComponent<AudioListener>()==null){g.AddComponent<AudioListener>();}

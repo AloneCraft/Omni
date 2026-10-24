@@ -1,0 +1,331 @@
+using System;
+using System.IO;
+using System.Security.Cryptography;
+using NUnit.Framework;
+using Omni.SolarSystem.Ephemeris;
+using Omni.SolarSystem.Surface;
+using UnityEngine;
+using L=Omni.Logical;
+using V=UnityEngine.Vector3;
+
+namespace Omni.SolarSystem.Tests{
+    /// <summary>
+    /// 地表（軌道から地上数 m まで）の純粋な部分の検査: メッシュ球と地形の切替の状態機械、地面までのズーム・最低高度・速さ・周回、
+    /// 天体と一緒に回る追従（天体固定座標でのカメラの保持）、地表の定義。画面は SolarSystemSurfacePlayCheck（batch の Play 確認）で確かめる。
+    /// </summary>
+    public sealed class SolarSurfaceTests{
+        private const double Radius=1737400,Hmax=11000,Ground=Radius+500,Eye=2;
+
+        // ---- 切替の状態機械 ----
+
+        private static SolarSurfaceSwitch.Input Near(SolarBody? candidate,double altitudeRadii,bool ready=true,bool shading=true,bool blocked=false)
+            =>new SolarSurfaceSwitch.Input(candidate,altitudeRadii,10,14,ready,shading,blocked);
+
+        private static void Step(SolarSurfaceSwitch machine,in SolarSurfaceSwitch.Input input,int frames){for(int i=0;i<frames;i++){machine.Step(in input);}}
+
+        [Test]
+        public void TheTerrainStartsWithinTheWarmAltitudeAndOnlyThenReplacesTheMesh(){
+            var machine=new SolarSurfaceSwitch();
+            Step(machine,Near(SolarBody.Moon,11),5);
+            Assert.That(machine.State,Is.EqualTo(SolarSurfaceState.Far));
+            Assert.That(machine.TerrainActive,Is.False);Assert.That(machine.MeshVisible,Is.True);Assert.That(machine.MeshShrunk,Is.False);
+            machine.Step(Near(SolarBody.Moon,9));
+            Assert.That(machine.State,Is.EqualTo(SolarSurfaceState.Warm));
+            Assert.That(machine.TerrainActive,Is.True);Assert.That(machine.MeshShrunk,Is.True);
+            Assert.That(machine.MeshVisible,Is.True,"地形が届くまで、縮めたメッシュ球を描き続ける");
+            Step(machine,Near(SolarBody.Moon,9),SolarSurfaceSwitch.ReadyFramesForNear-1);
+            Assert.That(machine.State,Is.EqualTo(SolarSurfaceState.Warm));
+            machine.Step(Near(SolarBody.Moon,9));
+            Assert.That(machine.State,Is.EqualTo(SolarSurfaceState.Near));
+            Assert.That(machine.MeshVisible,Is.False);Assert.That(machine.Body,Is.EqualTo(SolarBody.Moon));
+        }
+
+        [Test]
+        public void TheMeshIsNeverHiddenWhileTheTerrainOrTheLightingIsNotReady(){
+            var notReady=new SolarSurfaceSwitch();
+            Step(notReady,Near(SolarBody.Moon,1,ready:false),100);
+            Assert.That(notReady.State,Is.EqualTo(SolarSurfaceState.Warm));Assert.That(notReady.MeshVisible,Is.True);
+            var noLighting=new SolarSurfaceSwitch();
+            Step(noLighting,Near(SolarBody.Moon,1,shading:false),100);
+            Assert.That(noLighting.State,Is.EqualTo(SolarSurfaceState.Warm));Assert.That(noLighting.MeshVisible,Is.True,"照明の入力が無い間は、地形だけにしない（Fail Closed）");
+        }
+
+        [Test]
+        public void ALostLightingInputBringsTheMeshBack(){
+            var machine=new SolarSurfaceSwitch();
+            Step(machine,Near(SolarBody.Moon,1),SolarSurfaceSwitch.ReadyFramesForNear+1);
+            Assert.That(machine.State,Is.EqualTo(SolarSurfaceState.Near));
+            machine.Step(Near(SolarBody.Moon,1,shading:false));
+            Assert.That(machine.State,Is.EqualTo(SolarSurfaceState.Warm));Assert.That(machine.MeshVisible,Is.True);
+        }
+
+        [Test]
+        public void TheTerrainIsReleasedBeyondTheCoolAltitudeWithHysteresisAndTheMeshReturnsFirst(){
+            var machine=new SolarSurfaceSwitch();
+            Step(machine,Near(SolarBody.Moon,1),SolarSurfaceSwitch.ReadyFramesForNear+1);
+            machine.Step(Near(SolarBody.Moon,12));
+            Assert.That(machine.State,Is.EqualTo(SolarSurfaceState.Near),"10R と 14R の間は、地形を持っていれば続ける（ヒステリシス）");
+            machine.Step(Near(SolarBody.Moon,15));
+            Assert.That(machine.State,Is.EqualTo(SolarSurfaceState.Cooling));
+            Assert.That(machine.MeshVisible,Is.True,"メッシュ球を先に出してから地形を外す");
+            Assert.That(machine.TerrainActive,Is.True);
+            machine.Step(Near(SolarBody.Moon,15));
+            Assert.That(machine.State,Is.EqualTo(SolarSurfaceState.Far));Assert.That(machine.Body,Is.Null);Assert.That(machine.TerrainActive,Is.False);
+        }
+
+        [Test]
+        public void ABlockedOrChangedCandidateReleasesTheTerrainAndOnlyOneBodyHasItAtATime(){
+            var blocked=new SolarSurfaceSwitch();
+            Step(blocked,Near(SolarBody.Moon,1),3);
+            blocked.Step(Near(SolarBody.Moon,1,blocked:true));
+            Assert.That(blocked.State,Is.EqualTo(SolarSurfaceState.Cooling));
+            var other=new SolarSurfaceSwitch();
+            Step(other,Near(SolarBody.Moon,1),SolarSurfaceSwitch.ReadyFramesForNear+1);
+            other.Step(Near(SolarBody.Mars,1));
+            Assert.That(other.State,Is.EqualTo(SolarSurfaceState.Cooling),"別の天体の地形へは、いったん外してから");
+            other.Step(Near(SolarBody.Mars,1));
+            Assert.That(other.State,Is.EqualTo(SolarSurfaceState.Far));
+            other.Step(Near(SolarBody.Mars,1));
+            Assert.That(other.Body,Is.EqualTo(SolarBody.Mars));
+        }
+
+        // ---- カメラ ----
+
+        private sealed class FixedBodies:SolarSystemCameraController.IBodyState{
+            public L.Vector3 Moon=SolarSystemMath.Vector(0,0,0);
+            public L.Vector3 Position(SolarBody body)=>body==SolarBody.Moon?this.Moon:SolarSystemMath.Vector(0,-1e13,0);
+            public double Radius(SolarBody body)=>body==SolarBody.Moon?SolarSurfaceTests.Radius:1;
+        }
+
+        private sealed class FlatGround:ISolarSurfaceProbe,ISolarBodyFrames{
+            public bool Active=true;
+            public double GroundRadius=SolarSurfaceTests.Ground;
+            public double AngleRadians;
+            public bool CanLand(SolarBody body)=>body==SolarBody.Moon;
+            public bool IsSurfaceBody(SolarBody body)=>this.Active&&body==SolarBody.Moon;
+            public bool TryGroundRadius(SolarBody body,Double3 direction,out double radius){radius=this.GroundRadius;return !double.IsNaN(this.GroundRadius);}
+            public double EyeHeightMeters=>Eye;
+            public bool IsSettled=true;
+            public bool Settled=>this.IsSettled;
+            public double MeanAlbedo(SolarBody body)=>0.5;
+            // 天体固定座標の Y 軸まわりの回転。
+            public Matrix3 BodyToWorld(SolarBody body){
+                double c=Math.Cos(this.AngleRadians),s=Math.Sin(this.AngleRadians);
+                return new Matrix3(c,0,s,0,1,0,-s,0,c);
+            }
+        }
+
+        private static (SolarSystemCameraController camera,FixedBodies bodies,FlatGround ground) Camera(double altitude=double.NaN){
+            var bodies=new FixedBodies();
+            var ground=new FlatGround();
+            var camera=new SolarSystemCameraController{Surface=ground,Frames=ground};
+            Double3 offset=new Double3(0,0,-(double.IsNaN(altitude)?4*Radius:ground.GroundRadius+altitude));
+            camera.PlaceRelative(SolarBody.Moon,offset,bodies);
+            return (camera,bodies,ground);
+        }
+
+        private static double Distance(SolarSystemCameraController camera,FixedBodies bodies)=>SolarSystemMath.Difference(camera.Position,bodies.Moon).Length;
+
+        [Test]
+        public void TheWheelZoomsFromOrbitDownToTheEyeHeightAboveTheGroundAndStopsThere(){
+            var (camera,bodies,_)=Camera();
+            double previous=Distance(camera,bodies);
+            for(int step=0;step<200;step++){
+                camera.Zoom(1,bodies);
+                double now=Distance(camera,bodies);
+                Assert.That(now,Is.LessThanOrEqualTo(previous+1e-6),"ズームで遠ざからない");
+                Assert.That(now,Is.GreaterThanOrEqualTo(Ground+Eye-1e-6),"地面より下へは入らない");
+                previous=now;
+            }
+            Assert.That(Distance(camera,bodies),Is.EqualTo(Ground+Eye).Within(1e-6),"最後は目の高さ");
+        }
+
+        [Test]
+        public void TheZoomStepScalesTheAltitudeAboveTheGroundNotTheDistanceFromTheCentre(){
+            var (camera,bodies,_)=Camera(altitude:1000);
+            camera.Zoom(1,bodies);
+            Assert.That(Distance(camera,bodies)-Ground,Is.EqualTo(1000/SolarSystemCameraController.ZoomStep).Within(1e-6));
+        }
+
+        [Test]
+        public void WithoutATerrainTheOldFloorOfRadiusTimesOnePointZeroTwoStillApplies(){
+            var (camera,bodies,ground)=Camera();
+            ground.Active=false;
+            for(int step=0;step<200;step++){camera.Zoom(1,bodies);}
+            Assert.That(Distance(camera,bodies),Is.EqualTo(Radius*(1+camera.MinimumAltitudeFraction)).Within(1e-3));
+        }
+
+        [Test]
+        public void AnUnknownGroundHeightStopsAtTheHighestPossibleGroundNotBelowIt(){
+            var (camera,bodies,ground)=Camera();
+            ground.GroundRadius=Radius+Hmax;   // 届いていない所は、地面が取りうる最大の半径が返る
+            for(int step=0;step<200;step++){camera.Zoom(1,bodies);}
+            Assert.That(Distance(camera,bodies),Is.EqualTo(Radius+Hmax+Eye).Within(1e-6));
+        }
+
+        [Test]
+        public void TheSpeedOnTheGroundFollowsTheAltitudeDownToHalfAMetre(){
+            var (nearGround,bodiesNear,_)=Camera(altitude:2);
+            var input=new SolarSystemInputSnapshot{Move=new V(0,0,1),DeltaTime=0.1f};
+            nearGround.Update(input,bodiesNear);
+            double nearSpeed=nearGround.LastSpeed;
+            var (high,bodiesHigh,_)=Camera(altitude:2000);
+            high.Update(input,bodiesHigh);
+            Assert.That(high.LastSpeed/nearSpeed,Is.EqualTo(1000).Within(1),"高度 2 m と 2 km の速さの比");
+            Assert.That(nearSpeed,Is.LessThan(5),"地上の目の高さでは歩ける速さ");
+        }
+
+        [Test]
+        public void AnOrbitDragMovesLessNearTheGroundThanHighAbove(){
+            var (high,bodiesHigh,_)=Camera(altitude:Radius);
+            var (low,bodiesLow,_)=Camera(altitude:10);
+            Double3 highBefore=SolarSystemMath.Difference(high.Position,bodiesHigh.Moon),lowBefore=SolarSystemMath.Difference(low.Position,bodiesLow.Moon);
+            high.Orbit(new Vector2(40,0),bodiesHigh);low.Orbit(new Vector2(40,0),bodiesLow);
+            double highTurn=Math.Acos(Math.Min(1,Double3.Dot(highBefore.Normalized,SolarSystemMath.Difference(high.Position,bodiesHigh.Moon).Normalized)));
+            double lowTurn=Math.Acos(Math.Min(1,Double3.Dot(lowBefore.Normalized,SolarSystemMath.Difference(low.Position,bodiesLow.Moon).Normalized)));
+            Assert.That(lowTurn,Is.LessThan(highTurn*1e-3));
+        }
+
+        [Test]
+        public void ACameraNearTheGroundTurnsWithTheBodyAndKeepsItsBodyFixedPositionExactly(){
+            var (camera,bodies,ground)=Camera(altitude:100);
+            // 天体固定座標の点の真上、地平線を見る。
+            var up=new Double3(0.6,0.0,-0.8);
+            camera.PlaceOnSurface(SolarBody.Moon,up,100,new Double3(0,1,0),up,bodies);
+            Assert.That(camera.BodyLocked,Is.True);
+            Double3 before=ground.BodyToWorld(SolarBody.Moon).Transposed*SolarSystemMath.Difference(camera.Position,bodies.Moon);
+            Assert.That(before.Length,Is.EqualTo(Ground+100).Within(1e-6));
+            for(int frame=0;frame<1000;frame++){
+                ground.AngleRadians+=10*Math.PI/180;   // 1 フレームに 10°（時間倍率が高い自転）
+                camera.Update(new SolarSystemInputSnapshot{DeltaTime=0.016f},bodies);
+            }
+            Double3 after=ground.BodyToWorld(SolarBody.Moon).Transposed*SolarSystemMath.Difference(camera.Position,bodies.Moon);
+            Assert.That((after-before).Length,Is.LessThan(1e-6),"1000 フレーム回しても天体固定座標の位置が 1 µm 以内で変わらない");
+        }
+
+        [Test]
+        public void TheCameraStopsTurningWithTheBodyBeyondOneAndAHalfRadii(){
+            var (camera,bodies,_)=Camera(altitude:100);
+            Assert.That(camera.BodyLocked,Is.True,"地面の近くでは天体と一緒に回る");
+            for(int i=0;i<40;i++){camera.Zoom(-3,bodies);}
+            // 解除の判定は Update の中（毎フレーム）で行う。
+            camera.Update(new SolarSystemInputSnapshot{DeltaTime=0.016f},bodies);
+            Assert.That(camera.BodyLocked,Is.False,"遠ざかると慣性系の表現に戻る");
+        }
+
+        // ---- 露出と着陸 ----
+
+        [Test]
+        public void TheExposureUsesTheSurfaceColoursAlbedoOnlyNearAWorkingTerrain(){
+            var ground=new FlatGround();
+            Assert.That(SolarSystemExposure.AlbedoFor(SolarBody.Moon,0.5,ground),Is.EqualTo(0.5f),"地表の近くでは、描いている色の反射率");
+            Assert.That(SolarSystemExposure.AlbedoFor(SolarBody.Moon,3,ground),Is.EqualTo(SolarSystemExposure.MeanAlbedo(SolarBody.Moon)),"遠くは球の表の値のまま");
+            ground.Active=false;
+            Assert.That(SolarSystemExposure.AlbedoFor(SolarBody.Moon,0.5,ground),Is.EqualTo(SolarSystemExposure.MeanAlbedo(SolarBody.Moon)),"地形が無ければ表の値");
+            Assert.That(SolarSystemExposure.AlbedoFor(SolarBody.Moon,0.5,null),Is.EqualTo(SolarSystemExposure.MeanAlbedo(SolarBody.Moon)));
+            // 反射率が高いほど露出は下がり、月の地面が白く飛ばない。
+            Assert.That(SolarSystemExposure.EvFor(2,0.5f,1),Is.LessThan(SolarSystemExposure.EvFor(2,0.12f,1)));
+        }
+
+        // ---- 地表の定義 ----
+
+        [Test]
+        public void EveryDefinitionIsConsistentWithTheBodyAndItsPackNames(){
+            int count=0;
+            foreach(SolarBody body in new[]{SolarBody.Moon,SolarBody.Mercury,SolarBody.Mars}){
+                Assert.That(SolarSurfaceCatalog.TryGetForBake(body,out SolarSurfaceDefinition definition),Is.True,body+" の定義");
+                count++;
+                Double3 radii=SolarSystemEphemeris.RadiiMeters(body);
+                Assert.That(definition.ReferenceRadiusMeters,Is.EqualTo(radii.X).Within(radii.X*0.001),body+" の基準半径は IAU の値から 0.1% 以内");
+                Assert.That(definition.HeightPackName(0),Does.StartWith(body.ToString().ToLowerInvariant()+"-height-f"));
+                Assert.That(definition.AlbedoPackName(5),Does.StartWith(body.ToString().ToLowerInvariant()+"-albedo-f"));
+                Assert.That(32767.0*definition.HeightStepMeters,Is.GreaterThanOrEqualTo(definition.HeightMaximumMeters));
+                Assert.That(definition.EditorLocation,Is.EqualTo("Build/SolarSurfaces/"+body));
+                Assert.That(definition.WebLocation,Is.EqualTo("../SolarSurfaces/"+body));
+            }
+            Assert.That(count,Is.EqualTo(3));
+        }
+
+        [Test]
+        public void OnlyBodiesWithAFinishedDefinitionCanBeLandedOn(){
+            Assert.That(SolarSurfaceCatalog.TryGet(SolarBody.Moon,out _),Is.True);
+            Assert.That(SolarSurfaceCatalog.TryGet(SolarBody.Mercury,out _),Is.True,"水星は高さと色の pack を焼き、Play 確認を通した");
+            Assert.That(SolarSurfaceCatalog.TryGet(SolarBody.Mars,out _),Is.True,"火星も高さと色の pack を焼き、Play 確認を通した");
+            Assert.That(SolarSurfaceCatalog.TryGet(SolarBody.Venus,out _),Is.False,"定義の無い天体には降りられない");
+            int count=0;
+            foreach(SolarSurfaceDefinition definition in SolarSurfaceCatalog.All){Assert.That(definition.Ready,Is.True);count++;}
+            Assert.That(count,Is.EqualTo(3));
+            Assert.That(new System.Collections.Generic.List<SolarSurfaceDefinition>(SolarSurfaceCatalog.Pending),Is.Empty,"pack がそろっていない定義を残さない(色の元データが決まるまで Ready=false にしておく)");
+        }
+
+        [Test]
+        public void TheMoonDefinitionNamesTheSixFacesOfItsPacksAndIsSelfConsistent(){
+            Assert.That(SolarSurfaceCatalog.TryGet(SolarBody.Moon,out SolarSurfaceDefinition moon),Is.True);
+            Assert.That(moon.HeightPackName(3),Is.EqualTo("moon-height-f3.otp"));
+            Assert.That(moon.AlbedoPackName(5),Is.EqualTo("moon-albedo-f5.otp"));
+            Assert.Throws<ArgumentOutOfRangeException>(()=>moon.HeightPackName(6));
+            Assert.That(moon.QuadArcMeters(4),Is.EqualTo(2700).Within(100),"階層 4 の 1 quad は約 2.7 km");
+            Assert.That(moon.WarmAltitudeRadii,Is.LessThan(moon.CoolAltitudeRadii));
+            Assert.That(moon.ReferenceRadiusMeters,Is.EqualTo(SolarSystemEphemeris.RadiiMeters(SolarBody.Moon).X).Within(SolarSystemEphemeris.RadiiMeters(SolarBody.Moon).X*0.001),"半径は IAU の値から 0.1% 以内");
+            Assert.That(moon.AlbedoTileSize,Is.EqualTo(moon.AlbedoSize+2*moon.AlbedoBorder));
+            Assert.That(moon.MeanAlbedo,Is.InRange(0.3,0.7),"月の地表の色（LROC の画像）の線形の平均は約 0.51");
+        }
+
+        [Test]
+        public void TheMoonHeightPacksAreBakedDeepEnoughForTheirSourceAndFitTheQuantisation(){
+            SolarSurfaceCatalog.TryGet(SolarBody.Moon,out SolarSurfaceDefinition moon);
+            Assert.That(moon.PackMaximumLevel,Is.EqualTo(6));
+            // 元データ(LOLA LDEM_64、473.8 m/px)より細かく焼いても情報は増えない: 階層 6 の 1 quad(約 0.67 km)より元の画素が細かい。
+            Assert.That(moon.QuadArcMeters(moon.PackMaximumLevel),Is.EqualTo(666).Within(5));
+            Assert.That(moon.QuadArcMeters(moon.PackMaximumLevel),Is.GreaterThan(473.8));
+            Assert.That(32767.0*moon.HeightStepMeters,Is.GreaterThanOrEqualTo(moon.HeightMaximumMeters),"標高の上界が int16 の量子化に収まる");
+            Assert.That(moon.AlbedoMaximumLevel,Is.LessThanOrEqualTo(moon.PackMaximumLevel));
+            // 色の元画像(SVS 4720 16k、赤道で 16384 画素)の 1 画素 = 667 m。階層 5 の Cell 画素(128 画素/Cell)は約 666 m で等倍なので、それより深く焼かない。
+            double cellPixelMeters=moon.QuadArcMeters(moon.AlbedoMaximumLevel)*64.0/moon.AlbedoSize;
+            Assert.That(cellPixelMeters,Is.GreaterThanOrEqualTo(2*Math.PI*moon.ReferenceRadiusMeters/16384.0*0.99),"色は元の画像より細かく焼かない");
+            Assert.That(moon.EditorLocation,Does.StartWith("Build/SolarSurfaces/"));
+        }
+
+        /// <summary>焼いた pack(Build/SolarSurfaces/&lt;天体&gt;、Git 管理外)が manifest と定義に合うこと。pack が無い環境(焼いていない)では判定できない。</summary>
+        [TestCase(SolarBody.Moon)]
+        [TestCase(SolarBody.Mercury)]
+        [TestCase(SolarBody.Mars)]
+        public void TheBakedPacksMatchTheirManifestAndTheDefinition(SolarBody body){
+            Assert.That(SolarSurfaceCatalog.TryGetForBake(body,out SolarSurfaceDefinition moon),Is.True);
+            string folder=Path.GetFullPath(Path.Combine(Application.dataPath,"..",moon.EditorLocation));
+            string manifestPath=Path.Combine(folder,"manifest-height.json");
+            if(!File.Exists(manifestPath)){Assert.Inconclusive("焼いた pack がありません(Tools/PrepareSolarSurfaces.py と SolarSurfacePackBuilder): "+manifestPath);}
+            string manifest=File.ReadAllText(manifestPath);
+            StringAssert.Contains("\"maximumLevel\": "+moon.PackMaximumLevel,manifest,"pack の階層が定義と違う");
+            StringAssert.Contains("\"radiusMeters\": "+moon.ReferenceRadiusMeters.ToString("R",System.Globalization.CultureInfo.InvariantCulture),manifest);
+            for(int face=0;face<moon.FaceCount;face++){
+                string path=Path.Combine(folder,moon.HeightPackName(face));
+                Assert.That(File.Exists(path),Is.True,path);
+                Assert.That(new FileInfo(path).Length,Is.LessThan(100L*1024*1024),"1 ファイルは 100 MB 未満(Pages の上限)");
+                string name=moon.HeightPackName(face);
+                int at=manifest.IndexOf("\""+name+"\"",StringComparison.Ordinal);
+                Assert.That(at,Is.GreaterThanOrEqualTo(0),name+" が manifest に無い");
+                string hash;
+                using(var stream=File.OpenRead(path))using(var sha=SHA256.Create()){hash=BitConverter.ToString(sha.ComputeHash(stream)).Replace("-",string.Empty).ToLowerInvariant();}
+                StringAssert.Contains(hash,manifest.Substring(at,Math.Min(300,manifest.Length-at)),name+" の sha256 が manifest と違う");
+            }
+            // 色(焼いてあれば)。元の画像が 1 画素 = 1 Cell 画素になる階層までで、1 ファイルは 100 MB 未満。
+            string albedoPath=Path.Combine(folder,"manifest-albedo.json");
+            if(!File.Exists(albedoPath)){return;}
+            string albedo=File.ReadAllText(albedoPath);
+            StringAssert.Contains("\"maximumLevel\": "+moon.AlbedoMaximumLevel,albedo,"色の pack の階層が定義と違う");
+            StringAssert.Contains("\"tileSize\": "+moon.AlbedoTileSize,albedo);
+            for(int face=0;face<moon.FaceCount;face++){
+                string path=Path.Combine(folder,moon.AlbedoPackName(face));
+                Assert.That(File.Exists(path),Is.True,path);
+                Assert.That(new FileInfo(path).Length,Is.LessThan(100L*1024*1024));
+                string name=moon.AlbedoPackName(face);
+                int at=albedo.IndexOf("\""+name+"\"",StringComparison.Ordinal);
+                Assert.That(at,Is.GreaterThanOrEqualTo(0),name+" が manifest-albedo.json に無い");
+                string hash;
+                using(var stream=File.OpenRead(path))using(var sha=SHA256.Create()){hash=BitConverter.ToString(sha.ComputeHash(stream)).Replace("-",string.Empty).ToLowerInvariant();}
+                StringAssert.Contains(hash,albedo.Substring(at,Math.Min(300,albedo.Length-at)),name+" の sha256 が manifest-albedo.json と違う");
+            }
+        }
+    }
+}

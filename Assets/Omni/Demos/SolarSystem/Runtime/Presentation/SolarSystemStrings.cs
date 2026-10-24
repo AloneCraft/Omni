@@ -28,7 +28,7 @@ namespace Omni.SolarSystem{
 
         /// <summary>ボタンのマウスオーバー説明がある文言 ID（ボタンの題が <c>Get(id)</c> と同じなら、<c>tip.&lt;id&gt;</c> が説明）。</summary>
         public static readonly string[] TooltipIds={
-            "panel.go","panel.orbitView","panel.systemView","panel.approach","panel.close",
+            "panel.go","panel.orbitView","panel.systemView","panel.approach","panel.land","panel.close",
             "time.slower","time.pause","time.play","time.faster","time.reverse","time.now",
             "toggle.labels","toggle.orbits","toggle.music","toggle.language","toggle.tech","toggle.measure","toggle.compare","preset.title",
         };
@@ -199,11 +199,12 @@ namespace Omni.SolarSystem{
             Add("model.charon","Circular tidally locked orbit about Pluto (Charon always faces Pluto's longitude 0 meridian)","冥王星のまわりの円軌道（同期自転、カロンは冥王星の経度 0° の側にいつもいる）");
             Add("model.satellite","Precessing ellipses fitted to JPL Horizons, with perturbation terms","JPL Horizons へ当てた歳差楕円と摂動項");
             Add("panel.error.angle","{0}″ and {1} km","{0}″・{1} km");Add("panel.error.km","up to {0} km","最大 {0} km");Add("panel.error.none","(none)","（なし）");
-            Add("panel.go","Go to","移動");Add("panel.orbitView","Orbit view","軌道の遠景");Add("panel.systemView","System view","惑星系の遠景");Add("panel.close","Close","閉じる");Add("panel.approach","Descend","降りる");
+            Add("panel.go","Go to","移動");Add("panel.orbitView","Orbit view","軌道の遠景");Add("panel.systemView","System view","惑星系の遠景");Add("panel.close","Close","閉じる");Add("panel.approach","Descend","降りる");Add("panel.land","Land","着陸");
             // ボタンのマウスオーバー説明（tip.<ボタンの題の ID>）
             Add("tip.panel.go","Fly the camera to the selected body.","選んだ天体へカメラを移動します。");
             Add("tip.panel.orbitView","Pull back to see the selected body's orbit (a satellite shows its parent planet).","選んだ天体の軌道が見える遠景へ引きます（衛星は親の惑星の遠景）。");
             Add("tip.panel.systemView","Pull back to see the planet and its moons together.","惑星と衛星がまとめて見える遠景へ引きます。");
+            Add("tip.panel.land","Fly down to the ground of the selected body and stand on it (bodies with surface terrain).","選んだ天体の地面まで降りて、地上に立ちます（地形のある天体だけ）。");
             Add("tip.panel.approach","Descend toward the surface of the selected body (only when its surface image is loaded).","選んだ天体の地表へ降ります（地表の画像が読み込まれているときだけ）。");
             Add("tip.panel.close","Close this panel (Esc also clears the selection).","この欄を閉じます（Esc でも選択を解除できます）。");
             Add("tip.time.slower","Slow the flow of time by one step (,).","時間の進みを 1 段遅くします（,）。");

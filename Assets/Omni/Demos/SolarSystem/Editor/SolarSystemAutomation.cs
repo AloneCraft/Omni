@@ -100,6 +100,12 @@ namespace Omni.SolarSystem.Editor{
                 director.TextureQuality=int.Parse(text.Substring(8),CultureInfo.InvariantCulture);
                 return "TextureQuality="+director.TextureQuality+" mipLimit="+QualitySettings.globalTextureMipmapLimit;
             }
+            if(text.StartsWith("land:",StringComparison.Ordinal)){
+                string[] parts=text.Split(':');
+                SolarBody body=ParseBody(parts[1]);
+                if(parts.Length==4){director.BeginLanding(body,Number(parts[2]),Number(parts[3]));}else{director.BeginLanding(body);}
+                return "landing body="+body;
+            }
             if(text.StartsWith("approach:",StringComparison.Ordinal)){
                 SolarBody body=ParseBody(text.Substring(9));
                 director.BeginApproach(body);

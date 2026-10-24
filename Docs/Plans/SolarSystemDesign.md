@@ -2,7 +2,7 @@
 
 ## 範囲
 
-Solar System は、太陽・8 惑星・月と 19 の衛星・準惑星 3 つ(ケレス、冥王星、冥王星の衛星カロン)(計 32 天体)・土星の環を**実寸**(距離も半径も実測値)で置き、実際の日時の配置から軌道運動させるデモである。Scene は `Assets/Omni/Demos/SolarSystem/SolarSystem.unity`。各天体は単一の球で、近づいても LOD・地形・大気を切り替えない(テクスチャはそのまま拡大されてぼやける)。天体とカメラの位置は Logical(`Omni.Logical.Scalar`、メートル)が正本で、Radial 表示で巨大な距離を描く。Scene、Runtime/Editor asmdef、テストが現在の実装状態の根拠であり、本書は構造と運用上の制約だけを記載する。
+Solar System は、太陽・8 惑星・月と 19 の衛星・準惑星 3 つ(ケレス、冥王星、冥王星の衛星カロン)(計 32 天体)・土星の環を**実寸**(距離も半径も実測値)で置き、実際の日時の配置から軌道運動させるデモである。Scene は `Assets/Omni/Demos/SolarSystem/SolarSystem.unity`。各天体は単一の球で、近づいても LOD・大気を切り替えない(テクスチャはそのまま拡大されてぼやける。地形のある天体は、近づくと VG の地形へ切り替える。「地表」の節)。天体とカメラの位置は Logical(`Omni.Logical.Scalar`、メートル)が正本で、Radial 表示で巨大な距離を描く。Scene、Runtime/Editor asmdef、テストが現在の実装状態の根拠であり、本書は構造と運用上の制約だけを記載する。
 
 2026-09-26 のユーザー判断で、製品デモとして並存させる(`OmniProductDemo.SolarSystemScenePath`)。Build Settings には登録しない(先頭は Earth to Moon のまま)。表示は日本語と英語(OS の言語、`solar-lang=ja|en` で上書き)。
 
@@ -131,6 +131,19 @@ Solar System は、太陽・8 惑星・月と 19 の衛星・準惑星 3 つ(ケ
 - **画質の選択**: 元の画像は落とさず、品質設定の `QualitySettings.globalTextureMipmapLimit`(`SolarSystemDirector.TextureQuality`、0 = 最高、1〜3 で 1/2、1/4、1/8)で GPU が持つ最大のミップを選ぶ。HUD のボタン「画像: 最高」が循環する。取り込みの最大は 16384(元画像が上限を兼ねる)、WebGL は 2048。終了時に起動時の値へ戻す。
 - **近づく演出**(`SolarSystemApproach`、パネルの「降りる」ボタン、名場面 ApproachMars・ApproachGanymede、自動化 `approach:<Body>`): 画像の 1 テクセルが画面の 1 画素を超えて拡大されない高さで止まる。高さ = (2πR ÷ 読み込まれた画像の幅) ÷ (2·tan(視野/2) ÷ 画面の高さ)。画像の幅は `texture.width >> globalTextureMipmapLimit`、視野と画面の高さは今のカメラの値で、降下の途中で品質を変えると止まる高さが追従する。実測(1920×1080、視野 50°): 火星 3,016 km(8192 px)、品質 1 で 6,033 km、品質 2 で 12,066 km。月 1,543 km、冥王星 1,055 km、ケレス 480 km、カロン 538 km。経路は太陽の側(昼の面)から位相角 70°→32°、仰角 30°→8° で回り込み、距離は対数で 16 秒かけて縮める。操作で外れる。
 - **新しい名場面**: AsteroidBelt(太陽の 11 天文単位上空、仰角 64°、視野 55°、1 秒 = 1 か月)、KuiperBelt(110 天文単位上空、1 秒 = 1 年)、PlutoSystem(冥王星の惑星系の遠景)、ApproachMars、ApproachGanymede。大きさ比較に Dwarfs(準惑星・衛星・月・水星の 8 天体)を足した。
+
+## 地表(軌道から地上数 m まで、2026-10-22。M1 = 月)
+
+NASA Eyes on the Solar System のように、天体を選んで飛び、ホイールで軌道から地上の目の高さ(2 m)まで連続して近づく。丸い固体天体は VG の球の地形(`PlanetHeightTerrainSource`)で描き、DEM より細かい所は Moon デモと同じく高さの増幅(細部と砂の 2 層)で作る(VO は使わない。岩のような個別の物体は範囲外)。M1 は月だけ(Moon デモの LOLA・LROC の pack をそのまま読む)。全体の計画(全固体天体、小天体の形状モデル、大気、Pages での配信)は、利用者の計画ファイル(.claude/plans の pool-phobos-solarsystem-universesandbox)に従う。
+
+- **構成**(`Runtime/Surface`、asmdef `Omni.SolarSystem.Surface`。Runtime 側は VG を知らず、`ISolarSurfaceProbe` / `ISolarBodyFrames`(`Runtime/Camera/SolarSurfaceContracts.cs`)だけを置く): `SolarSurfaceDefinition`(天体ごとの半径・pack・階層・VG の値・増幅・切替の高度・出典。月は `SolarSurfaceCatalog`)、`SolarSurfaceStreaming`(Moon の `MoonStreaming` を定義でパラメータ化した写し。pack の半径・Cell の格子の数を定義と照合し、違えば地形を有効にしない)、`SolarSurfaceController`(1 つだけの地表リグ = LogicalWorld 直下の倍率 1 の L.Transform + `PlanetHeightTerrainSource` + `OmniPlanetPlacement` を、近づいた天体へ付け替える。pool を持つのはその 1 天体だけ)、`SolarSurfaceSwitch`(純粋な状態機械)。
+- **メッシュ球との切替**: 高度 < 10R で地形を有効にし(Warm)、メッシュ球を地面の最も低い所より内側へ縮めて両方描く(地形が届いた所は深度で地形が勝ち、穴も z-fighting も出ない)。6 面のルート・描いた Cell・照明の入力が 10 フレーム揃ったら、メッシュ球を描かない(Near)。14R より遠ざかる・大きさ比較・対象の変更で、メッシュ球を先に出してから地形を外す。照明の入力(`_SolarShadingValid`)が無い間は、地形だけにしない(Fail Closed。地形の shader は診断色)。
+- **照明**: `SolarTerrainLit`(`.vgshader`)は、天体固定座標の `_SolarSun[天体]`・食・屈折光(`SolarShading.hlsl`、`SolarBodyLit` の拡散と同じ式)だけを使い、Radial のラスタ位置と物理の照明を混ぜない。地形の物体空間は Cell の原点からの差。色は Cell ごとのタイル(`_SolarTerrainTiles`、Material ごと。Moon の `_MoonTiles` のような global は使わない)。
+- **カメラ**(`SolarSystemCameraController`): 地形の天体では、ホイールが地面からの高度を対数で変え(1.25 倍/段)、下限は目の高さ。最低高度・周回の角度・移動の速さを地面基準にする(地面がまだ届かない所は、取りうる最大の半径で止める)。高度 < 1R では天体固定座標でカメラを保持し(天体と一緒に回る。1.5R で解除)、地面が足元で流れない。上の向きは鉛直。
+- **入口**: HUD の「着陸」ボタン(地表のある天体を選んだとき)、`SolarSystemDirector.BeginLanding`(自動化 `land:<Body>[:lat:lon]`)。軌道から目の高さまで 20 秒で降り、地形の読み込みが追いつくまで(`ISolarSurfaceProbe.Settled`)進みを 15% に遅くする。地面の近くでは、小天体の点と軌道線を隠す(巨大な距離を圧縮した描画が空に筋になるため)。
+- **露出**: 地面の近く(< 1R)では、露出に地表の色の平均反射率(`SolarSurfaceDefinition.MeanAlbedo`。月は LROC の画像の線形の平均 0.51)を使う(表の月の反射率 0.12 のままだと、約 2 EV 持ち上がって地面が白く飛ぶ)。
+- **検証**: EditMode(`SolarSurfaceTests`)と、batch の Play 確認(`SolarSystemSurfacePlayCheck`: 月を 12R から地上 2 m まで 10 段階と着陸。結果は `TestResults/SolarSystem/surface-play*/`)。保存した Scene の RadialCamera が有効であること(`DemoSceneRadialCameraTests`。無効だと遠方が Camera の far で切られ何も描かれない。fbdd4d21 の正規化で 5 シーンが無効になっていた)。
+- **Player の受入(2026-10-24、月・水星・火星)**: Windows(D3D12・PC High)と WebGPU(Chrome・Mobile High、pool 935)の両方で、3 天体とも 12R〜地上 2 m の 10 段階と着陸(地面からの高度が目の高さ 2 m で終わる)が合格。天体は起動引数 `-solar-surface-body <名前>`(WebGL は URL の `?solar-surface-body=<名前>`、既定は月)で指定し、report.json にも天体名を書く。`Tools/Invoke-SolarSurfaceAcceptance.ps1 -Platform Windows|WebGPU -Bodies Moon,Mercury,Mars` がビルド・pack の配置(Windows は `StreamingAssets/SolarSurfaces/<天体>`、WebGPU はページの隣の `SolarSurfaces/<天体>`、Range の 206 のみ)・受入を通しで流す(`Invoke-SolarSurfaceBrowser.mjs --body`)。`SolarSystemPlayerBuilder` は Player の間だけ Forward+・Depth Priming 無効・VG feature ありにし、pack(.otp)が出力に入ったら失敗にする。SSAO は共有 resource を Omni の shader へ接続し、WebGPU 版のようにコンパイル待ちで同期が止まる Renderer は cache を明示的に揃える。判定の「描画」の割合(20% 以上)は、画面の大半を地面が占める 1R より近い段階だけ。遠い・小さい円板の段階(12R・4R・2R)は明るい画素(0.3% 以上)と地形の状態で見る(軌道線の太さや小さい天体で割合が変わるため)。ビルドは長く(Windows は約 50 分〜1 時間、WebGPU も同程度)メモリを大きく使うので、他の Editor が動く間は始めず、動作中に 90% で止める(別セッションの Editor と重なって止まった実績がある)。
 
 ## 既知の制限
 

@@ -114,6 +114,7 @@ namespace Omni.SolarSystem.Editor{
             BuildReport report;
             RequireDirect3D12Only(target);
             OmniRadialBuildPreparation.Prepare(new[]{SolarSystemSceneBuilder.ScenePath});
+            ConnectSsaoResource();
             Building=true;
             try{
                 // デモのカメラは Forward+ の Renderer だけを使うので、ビルドの間だけ Forward の Renderer も Forward+ にする(OmniForwardPlusOnlyBuildScope)。
@@ -126,11 +127,42 @@ namespace Omni.SolarSystem.Editor{
                 throw new InvalidOperationException(target+" のビルドに失敗しました: "+report.summary.result+" エラー "+report.summary.totalErrors+" 件");
             }
             s_Renderers.Clear();
+            // 地表の pack(.otp、月は約 31 MB)は Player に入れない（Windows は StreamingAssets/SolarSurfaces/<天体>、WebGPU はページの隣の SolarSurfaces/<天体> へ、ビルドの後で置く）。
+            // 複製プロジェクトの Assets/StreamingAssets/MoonPacks が入ったままだとビルドに混ざるので、混ざっていたら失敗にする。
+            string[] packs=Directory.GetFiles(folder,"*.otp",SearchOption.AllDirectories);
+            if(packs.Length>0){throw new InvalidOperationException("出力に pack(.otp)が入っています(Player に入れない約束): "+packs[0]+" ほか "+(packs.Length-1)+" 件。複製プロジェクトの Assets/StreamingAssets を空にしてからビルドしてください。");}
             long total=FolderBytes(folder);
             File.WriteAllText(Path.Combine(folder,"build-report.json"),Describe(report,target,total,sizeLimit),new UTF8Encoding(false));
             string result=target+" のビルドに成功しました。出力の合計="+(total/1048576.0).ToString("F1",System.Globalization.CultureInfo.InvariantCulture)+"MB";
             if(sizeLimit>0&&total>=sizeLimit){throw new InvalidOperationException(result+"。上限（"+sizeLimit/1048576+"MB）を超えています。内訳は "+folder+"/build-report.json。");}
             return result;
+        }
+
+        /// <summary>
+        /// URP の共有 resource（SSAO）を、Omni の Radial 対応の SSAO shader へ接続します（Omni Manager の「SSAO: Omni Shader を導入」と同じ処理を名前で呼びます）。
+        /// SSAO の feature を持つ Renderer（PC High）を使う Radial のカメラは、接続していないと Omni の描画経路の検査が止め、feature を無効にして
+        /// ビルドしても Player は SSAO の resource を探して起動に失敗します（URP の Renderer は feature を無効でも Create します）。Scene は SSAO を使いません。
+        /// 内部の処理が無ければ中止します。
+        /// </summary>
+        private static void ConnectSsaoResource(){
+            Type adapter=Type.GetType("Omni.Editor.Build.OmniSsaoResourceAdapter, Omni.Editor");
+            const BindingFlags flags=BindingFlags.Static|BindingFlags.NonPublic;
+            MethodInfo install=adapter?.GetMethod("TryInstall",flags);
+            MethodInfo synchronizeLoaded=adapter?.GetMethod("SynchronizeLoadedFeatures",flags);
+            MethodInfo synchronizeDirty=adapter?.GetMethod("SynchronizeDirtyFeatures",flags);
+            MethodInfo validate=adapter?.GetMethod("TryValidateInstalled",flags);
+            if(install==null||synchronizeLoaded==null||synchronizeDirty==null||validate==null){throw new InvalidOperationException("OmniSsaoResourceAdapter の接続処理が見つかりません。");}
+            var arguments=new object[]{null};
+            if(!(bool)install.Invoke(null,arguments)){
+                // 接続の直後は読み込み済みの feature の shader cache が古く、検査が「stale」で返る。同期は描画の直前に行われるが、WebGPU 版（Mobile High）のように
+                // スクリプトのコンパイル待ち（プラットフォームのグラフィックス API の変更）の間は同期が止まるので、ここで明示的に揃えてから検査し直す。
+                if(!(arguments[0] is string reason)||!reason.Contains("stale")){throw new InvalidOperationException("SSAO の resource を Omni の shader へ接続できません: "+arguments[0]);}
+                synchronizeLoaded.Invoke(null,null);
+                synchronizeDirty.Invoke(null,null);
+                arguments=new object[]{null};
+                if(!(bool)validate.Invoke(null,arguments)){throw new InvalidOperationException("SSAO の resource を Omni の shader へ接続できません（cache を揃えた後）: "+arguments[0]);}
+            }
+            Debug.Log(LogPrefix+"SSAO の resource を Omni の shader へ接続しました。");
         }
 
         /// <summary>

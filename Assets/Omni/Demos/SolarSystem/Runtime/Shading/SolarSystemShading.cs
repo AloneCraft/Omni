@@ -24,8 +24,11 @@ namespace Omni.SolarSystem{
         /// <summary>大きさ比較の光の向き（天体から光源へ、Unity 座標）: カメラ側（−Z）の左（−X）の上（+Y）。</summary>
         public static readonly Double3 CompareLightDirection=new Double3(-0.55,0.35,-0.75);
         private static readonly int ShadowsOffId=Shader.PropertyToID("_SolarShadowsOff");
+        private static readonly int ValidId=Shader.PropertyToID("_SolarShadingValid");
 
         public SolarShadingData Data=>this.m_Data;
+        /// <summary>照明の配列を書いたか(_SolarShadingValid)。無効の間、地表の shader は照明を作らず診断色を出し、地表は有効にしない(Fail Closed)。</summary>
+        public bool Valid{get;private set;}
 
         /// <summary>検証用: 影（掩蔽・環の影・屈折光）を切った画面を撮り、影ありと比べるための切り替え。通常は影あり。</summary>
         public static void SetShadowsOff(bool off){Shader.SetGlobalFloat(ShadowsOffId,off?1f:0f);}
@@ -33,6 +36,7 @@ namespace Omni.SolarSystem{
         public void Configure(SolarSystemDirector director){this.m_Director=director;}
 
         private void OnEnable(){this.Apply();}
+        private void OnDisable(){this.Valid=false;Shader.SetGlobalFloat(ValidId,0f);}
         private void Update(){this.Apply();}
 
         /// <summary>現在の暦の配置で global 配列を更新します。</summary>
@@ -58,6 +62,7 @@ namespace Omni.SolarSystem{
             Shader.SetGlobalVectorArray(SunId,this.m_Data.Sun);
             Shader.SetGlobalVectorArray(SunWorldId,this.m_Data.SunWorld);
             Shader.SetGlobalVectorArray(OccluderId,this.m_Data.Occluders);
+            this.Valid=true;Shader.SetGlobalFloat(ValidId,1f);
         }
     }
 }

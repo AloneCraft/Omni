@@ -42,6 +42,15 @@ namespace Omni.SolarSystem{
             return Mathf.Clamp(EarthEv+Mathf.Log(ReferenceRadiance/radiance,2f),MinEv,MaxEv);
         }
 
+        /// <summary>
+        /// 露出に使う反射率。地形の天体の表面の近く（天体の半径より低い）では、地表に描いている色の平均反射率（地形の定義の値）を使う。
+        /// 球の画像と地表の色で明るさの基準が違う（月は元の画像が実際の反射率の 4 倍ほどに正規化されている）ので、表の値のままだと地面が白く飛ぶ。
+        /// </summary>
+        public static float AlbedoFor(SolarBody body,double altitudeRadii,ISolarSurfaceProbe surface){
+            if(surface!=null&&altitudeRadii<1.0&&surface.IsSurfaceBody(body)){return (float)surface.MeanAlbedo(body);}
+            return MeanAlbedo(body);
+        }
+
         public static float Step(float current,float target,float maxStep){
             float delta=target-current;
             if(Mathf.Abs(delta)<=maxStep){return target;}
@@ -72,12 +81,14 @@ namespace Omni.SolarSystem{
             float irradiance=this.m_Shading.Data.Sun[index].w;
             // カメラに最も近い表面の点（天体中心からカメラへの方向）で太陽円板がどれだけ見えるか。
             Double3 toCamera=SolarSystemMath.Difference(this.m_Director.CameraController.Position,this.m_Director.Position(body));
-            if(!(toCamera.Length>0)){return EvFor(irradiance,MeanAlbedo(body),1f);}
+            double radius=this.m_Director.Radius(body);
+            float albedo=AlbedoFor(body,toCamera.Length/radius-1,this.m_Director.CameraController.Surface);
+            if(!(toCamera.Length>0)){return EvFor(irradiance,albedo,1f);}
             Double3 local=this.m_Director.Simulation.Frame.UnityRotation(body).Transposed*toCamera.Normalized;
             Double3 radii=SolarSystemEphemeris.RadiiMeters(body);
             var point=new Double3(local.X*radii.X,local.Y*radii.Z,local.Z*radii.Y);
             float visibility=(float)SolarShadingModel.EffectiveSunFraction(this.m_Shading.Data,body,point);
-            return EvFor(irradiance,MeanAlbedo(body),visibility);
+            return EvFor(irradiance,albedo,visibility);
         }
     }
 }
