@@ -207,6 +207,15 @@ BRG所有Rendererを独立のID／DepthOnly passで測る場合、元Rendererの
 `Assets/Omni/Development/ParallaxMeasure/`。地面すれすれ（目の高さ0.1〜2 m）で、視差オフセットを入れたときの地面の見え方の変化を、同じ視点・同じ地面で Off / Single / Pom を切り替えて測る。EarthToMoon の月面シェーダーには、この視差はない（2026-10-18に試作して外した。測定の対象は専用の地面で、月面そのものではない）。
 `run-parallax-measure-tests`（`Omni.Development.ParallaxMeasure.Tests`。式のCPU検算、集計、GPUでの実描画、Sceneの構成）、`parallax-measure:sweep` / `parallax-measure:quick`（Edit Modeで同期実行。結果は `TestResults/ParallaxMeasure/<実行ID>/` の `report.txt`・`result.json`・画像）、`build-parallax-measure-scene`（Sceneの生成。開いているSceneは閉じない）。数値は「描かれていること（camera の絵の地面の色の画素）」を確かめてから出し、確かめられなければ比較は無効と表示する。手順と結果は `Assets/Omni/Development/ParallaxMeasure/README.md`。
 
+### 骨格付きの機械・アンドロイドのLogical座標での描画（Fab資産、ローカルのみ）
+
+`LogicalSkinnedAnimationRenderTests`（`Omni.Manager.Tests`）。Sci-fi Mech（骨92本）とRobot 3（骨88本、Mannyのアニメを骨の名前で当てる）を、親は `Logical.Transform` だけ・FBXは素の子・Animatorは骨の親、という構成で Logical 座標 0・1e3・1e12・1e20 m に置き直し、実描画（Radial切替後のカメラ描画）で次を数えます。Fabの元データ（標準ライセンス）はgitに入れないので、`G:\Fab` から `Assets/Omni/Development/LocalAssets/Fab/`（`.gitignore` 済み）へコピーしてください。資産が無ければ `Ignore` で、合格にはなりません。
+
+- 安全域内（1e4 m 以内。実測は0と1e3）: 対象が描かれる（対象を消した絵との差）、歩きの姿勢で絵が変わる、Logicalを+1 m動かすと画面で動く、原点の絵との差が対象の画素数の2%以内。
+- 安全域外（1e4 m超）: スキンメッシュは有限Proxyに未対応で、`RenderProxyRegistry` が「未対応」として隔離して描かない（`Unsupported=true`）のが現在の仕様です。壊れた絵を出さずに隔離されていることを確かめます。描かれるようになったら、このテストが失敗するので期待を更新します。対照のふつうのMeshRendererは、どの座標でも描かれて、原点の絵と一致します。
+- 4つのメソッド（`Mech_Legacy`／`Mech_Brg`／`Android_Legacy`／`Android_Brg`）。`run-editmode-tests` のフィルターは引数付きの名前を受け付けないので、組み合わせごとにメソッドを分けています: `run-editmode-tests:Omni.Editor.Manager.Tests.LogicalSkinnedAnimationRenderTests.Mech_Brg`。1メソッドの実行は数分、Editorが重いと30分近くかかります。結果の画像と数値は `TestResults/LogicalSkinnedAnimation/<時刻>-<リグ>-<経路>/`。
+- 見せる物の切替はカメラの Culling Mask（レイヤー）で行います。`forceRenderingOff` や `SetActive` の切替は Radial の登録（`RenderProxyRegistry`・BRG）と干渉して、対象が出なくなります。
+
 ### 外部編集とStandard URP Module
 
 複数のC#、テスト、asmdefを外部から変更する場合は、`begin-external-edit-batch`が返したtokenを保持し、編集完了時に`end-external-edit-batch:<token>`を1回だけ実行します。通常の`refresh`はAssetDatabaseによる変更検出へ委譲し、強制コンパイルは`diagnostic-force-script-compilation`だけで明示します。応答の`assetRefreshes`、`compilationRequests`、`tundraCompletions`が1編集バッチにつき各1回を超えた場合は合格にしません。

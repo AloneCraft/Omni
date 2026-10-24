@@ -199,3 +199,7 @@ __pycache__/
 
 # Content delivery: Player build injects its defaults here for the build only
 /[Aa]ssets/Omni/Development/ContentDelivery/Generated*
+
+# Fab assets (standard license) copied locally for verification; never versioned. Originals live under G:\Fab.
+/Assets/Omni/Development/LocalAssets/
+/Assets/Omni/Development/LocalAssets.meta
