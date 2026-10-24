@@ -362,6 +362,28 @@ namespace VirtualizedGeometry{
         public int PageCount{get;private set;}
         /// <summary>全 leaf の index の数(1 instance が全部細かく描かれたときの可視 index の数)。</summary>
         public int VisibleIndexCapacity{get;private set;}
+        /// <summary>
+        /// この page を描く batch が持つ、共有の可視 index buffer の容量(index の数)。既定は <see cref="VirtualGeometrySelectionBatch.IndexBudget"/>。
+        /// 描く Cell の数 × <see cref="VisibleIndexCapacity"/> がこれを超えると、超えた cluster は描かれず穴になる(階層選択の AssignOutputs が捨てる)。
+        /// 描く数を決める供給元(<see cref="VirtualGeometry.World.PlanetCellDrawBudget"/>)が、選択の上限に合わせて <see cref="RequireVisibleIndexBudget"/> で広げる。
+        /// </summary>
+        public int VisibleIndexBudget{get;private set;}=VirtualGeometrySelectionBatch.IndexBudget;
+        private readonly Dictionary<object,int> visibleIndexRequests=new Dictionary<object,int>();
+        /// <summary>
+        /// owner が描く Cell に要る可視 index の数を伝える。page を共有する供給元(平面)は同じ batch に描くので、容量は全員の要求の合計(既定の容量以上、機器の上限以下)になる。
+        /// 容量は広がるだけで、縮めない(batch の buffer は作り直さない)。
+        /// </summary>
+        public void RequireVisibleIndexBudget(object owner,int indices,int limit){
+            this.visibleIndexRequests[owner]=Math.Max(0,indices);
+            long sum=0;
+            foreach(int request in this.visibleIndexRequests.Values){sum+=request;}
+            int wanted=(int)Math.Min(Math.Max(sum,VirtualGeometrySelectionBatch.IndexBudget),Math.Max(limit,VirtualGeometrySelectionBatch.IndexBudget));
+            if(wanted>this.VisibleIndexBudget){this.VisibleIndexBudget=wanted;}
+        }
+        /// <summary>owner の要求を外す(容量は縮めない)。</summary>
+        public void ReleaseVisibleIndexBudget(object owner){
+            this.visibleIndexRequests.Remove(owner);
+        }
         public uint[] NodeLevels{get;private set;}
         public bool HasHierarchy=>this.NodeCount>0;
         public long MetadataAllocatedBytes=>BufferBytes(this.ClusterBuffer)+BufferBytes(this.NodeBuffer)+BufferBytes(this.MaterialRangeBuffer)+BufferBytes(this.PageResidencyBuffer)+BufferBytes(this.PageTableBuffer)+BufferBytes(this.LegacyDebugBuffer);

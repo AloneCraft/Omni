@@ -149,7 +149,7 @@ namespace VirtualGeometry.World{
         private void OnEnable(){
             this.selector=PlanetCellSelector.CreatePlane(this.extent,0f,CellQuads,Mathf.Min(this.maximumLevel,GpuMaximumLevel),this.skirtQuads);
             this.selector.TargetPixels=this.targetPixels;this.selector.Hysteresis=this.hysteresis;
-            this.selector.MaximumSelectedCells=Mathf.Max(16,(int)(this.poolCapacity*SelectedCellBudgetFraction));
+            this.ApplySelectionBudget();
             // 無効な配置(Behaviour)は使わない。isActiveAndEnabled ではなく enabled を見る: 同じ GameObject の起動中は、後の順番の component の isActiveAndEnabled が(有効でも)まだ false で、有効な配置を外してしまう。
             IPlanetPlacement found=this.GetComponent<IPlanetPlacement>();
             this.placement=found is Behaviour behaviour&&!behaviour.enabled?null:found;
@@ -157,10 +157,18 @@ namespace VirtualGeometry.World{
             VirtualGeometryDrawableProviders.Add(this);
         }
 
+        // 選択の上限を、描画の共有 buffer の容量に収める。page は他の平面と共有するので、容量は全員の要求の最大になる(<see cref="PlanetCellDrawBudget"/>)。
+        private void ApplySelectionBudget(){
+            if(this.selector==null){return;}
+            int wanted=Mathf.Max(16,(int)(this.poolCapacity*SelectedCellBudgetFraction));
+            this.selector.MaximumSelectedCells=PlanetCellDrawBudget.Apply(this,wanted,this.PageReady?this.pageLease.Value:null);
+        }
+
         private void OnDisable(){
             VirtualGeometryDrawableProviders.Remove(this);
             this.drawSet?.Clear();this.drawSet=null;
             this.cellFrames.Clear();this.unsupported.Clear();
+            if(this.PageReady){this.pageLease.Value.ReleaseVisibleIndexBudget(this);}
             this.pageLease?.Dispose();this.pageLease=null;
             this.selector=null;this.placement=null;this.resolvedMaterial=null;this.resolvedPass=-1;
         }
@@ -234,6 +242,7 @@ namespace VirtualGeometry.World{
             if(!this.PageReady){
                 try{this.pageLease=PlanarGridPage.Acquire();}
                 catch(System.Exception error){this.lastError=error.Message;return false;}
+                this.ApplySelectionBudget();
             }
             this.lastError=null;
             return true;

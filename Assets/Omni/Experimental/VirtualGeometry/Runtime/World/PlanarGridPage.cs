@@ -19,6 +19,12 @@ namespace VirtualGeometry.World{
         /// <summary>1 Cell の leaf の cluster の数(8×8 quad の cluster 64 個と、4 辺の skirt の cluster 32 個)。page の cluster の並び(<see cref="Create"/>)と同じ順。</summary>
         public const int ClusterCount=(CellQuads/ClusterQuads)*(CellQuads/ClusterQuads)+4*(CellQuads/ClusterQuads);
 
+        /// <summary>
+        /// 1 Cell を全部描くときの可視 index の数(<see cref="VirtualGeometryGpuPage.VisibleIndexCapacity"/> と同じ。簡略化が無いので、遠くの Cell でも同じ)。
+        /// 格子 CellQuads² quad × 6 と、4 辺の skirt(CellQuads quad × 両面 12)。
+        /// </summary>
+        public const int IndicesPerCell=CellQuads*CellQuads*6+4*CellQuads*12;
+
         // cluster ごとの、使う頂点(重複なし)の番号。bounds の計算に使う。
         private static int[][] clusterVertices;
 

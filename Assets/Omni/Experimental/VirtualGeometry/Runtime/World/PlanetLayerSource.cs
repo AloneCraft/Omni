@@ -97,9 +97,35 @@ namespace VirtualGeometry.World{
             get=>this.selectedBudgetFraction;
             set{
                 this.selectedBudgetFraction=Mathf.Clamp(value,0.01f,0.9f);
-                if(this.selector!=null){this.selector.MaximumSelectedCells=Mathf.Max(16,(int)(this.PoolCapacity*this.selectedBudgetFraction));}
+                this.ApplySelectionBudget();
             }
         }
+
+        /// <summary>
+        /// 選択の上限(pool の slot 数 × <see cref="SelectedBudgetFraction"/>)を選択に渡し、描画の共有 buffer の容量をそれに合わせて広げる(<see cref="PlanetCellDrawBudget"/>)。
+        /// 容量が機器の上限に収まらないときは、選択の上限を下げる(粗い親を描き続ける)。容量を超えた cluster は黙って捨てられ画面に穴が開くので、選択の上限だけを上げない。
+        /// </summary>
+        private void ApplySelectionBudget(){
+            if(this.selector==null){return;}
+            int wanted=Mathf.Max(16,(int)(this.PoolCapacity*this.selectedBudgetFraction));
+            this.selector.MaximumSelectedCells=PlanetCellDrawBudget.Apply(this,wanted,this.dynamicPage,this.pinned.Count);
+        }
+
+        /// <summary>
+        /// true の間、数 frame ごとに、描画の共有 buffer が溢れて描けなかった cluster の数(穴になる。0 が正常)を GPU から非同期に読み戻して <see cref="DroppedClusters"/> に書き、あれば警告する。
+        /// 既定は Editor だけ(Player では読み戻さない)。
+        /// </summary>
+        public bool CollectDrawDiagnostics{get;set;}
+        /// <summary>直近の読み戻しで、描画の共有 buffer の容量を超えて描かなかった cluster の数(穴になる。0 が正常)。<see cref="CollectDrawDiagnostics"/> が true のときだけ更新する。</summary>
+        public long DroppedClusters{get;private set;}
+        /// <summary>直近の読み戻しの、1 パス目で描こうとした index の数と、描画の共有 buffer の容量(index の数)。</summary>
+        public long DemandedIndices{get;private set;}
+        public int VisibleIndexCapacityForDiagnostics{get;private set;}
+        /// <summary>読み戻しで、容量を超えた cluster を見つけた回数(0 が正常)。</summary>
+        public int DrawOverflowReports{get;private set;}
+        private bool drawDiagnosticsInFlight;
+        private int lastDrawDiagnosticsFrame=-1000;
+        private float lastOverflowWarning=-100f;
         public int StarvedRequests{get;private set;}
         public int Evictions{get;private set;}
         /// <summary>生成した頂点に NaN または inf があり、実際の bounds を使わなかった Cell の累計(0 が正常)。</summary>
@@ -153,8 +179,9 @@ namespace VirtualGeometry.World{
             if(this.Layout==null){return;}
             this.selector=this.CreateSelector(Mathf.Min(this.maximumLevel,GpuMaximumLevel),this.skirtQuads);
             this.selector.TargetPixels=this.targetPixels;this.selector.Hysteresis=this.hysteresis;
-            this.selector.MaximumSelectedCells=Mathf.Max(16,(int)(this.PoolCapacity*this.selectedBudgetFraction));
             this.selector.ContactRegions=this.contactRegions;
+            this.CollectDrawDiagnostics=Application.isEditor;
+            this.ApplySelectionBudget();
             this.keyBySlot=new PlanetCellKey[this.PoolCapacity];this.used=new bool[this.PoolCapacity];this.touchedFrame=new int[this.PoolCapacity];
             this.actualBounds=new Vector4[this.PoolCapacity];this.actualValid=new bool[this.PoolCapacity];this.slotVersion=new int[this.PoolCapacity];
             this.cellFrames=new PlanetCellFrame[this.PoolCapacity];
@@ -219,6 +246,8 @@ namespace VirtualGeometry.World{
                 if(this.PoolVertices==null||this.ClusterBounds==null){this.drawError="cell pool がありません。";return false;}
                 try{this.dynamicPage=PlanarGridPage.CreateDynamic(this.PoolVertices,this.ClusterBounds);}
                 catch(Exception error){this.drawError=error.Message;return false;}
+                // page を作った時点で、選択の上限に合う描画の容量を page へ伝える(OnEnable の時点では page が無い)。
+                this.ApplySelectionBudget();
             }
             this.drawError=null;
             return true;
@@ -270,6 +299,7 @@ namespace VirtualGeometry.World{
                 this.OnCellDrawn(slot,in this.cellFrames[slot]);
             }
             this.drawSet.Finish(state,used,in view);
+            if(this.CollectDrawDiagnostics){this.RequestDrawDiagnostics(camera);}
             long prepareEnd=Stopwatch.GetTimestamp();
             double toMilliseconds=1000.0/Stopwatch.Frequency;
             this.LastSelectMilliseconds=(float)((selectEnd-selectStart)*toMilliseconds);
@@ -279,12 +309,37 @@ namespace VirtualGeometry.World{
             this.LastSelectFrame=Time.frameCount;
             this.LastNotReadyCells=notReady;this.LastDescribeFailedCells=describeFailed;
             if(this.CollectCameraDiagnostics){
-                this.cameraDiagnostics[camera.name]="selected="+this.output.Count+" drawn="+used+" notReady="+notReady+" skipped="+skipped+" levels="+this.DescribeSelectedLevels()+" altitude="+selectionView.CameraAltitude.ToString("R")+" projection="+view.ProjectionScale.ToString("R")+" cone="+(frame.CullSpace.Planes!=null&&frame.CullSpace.Planes.Length>0&&frame.CullSpace.Planes[0].distance<1e29f);
+                this.cameraDiagnostics[camera.name]="selected="+this.output.Count+" drawn="+used+" notReady="+notReady+" skipped="+skipped+" levels="+this.DescribeSelectedLevels()+" altitude="+selectionView.CameraAltitude.ToString("R")+" projection="+view.ProjectionScale.ToString("R")+" cone="+(frame.CullSpace.Planes!=null&&frame.CullSpace.Planes.Length>0&&frame.CullSpace.Planes[0].distance<1e29f)+
+                    " budget="+this.selector.MaximumSelectedCells+" droppedClusters="+this.DroppedClusters+" demandIndices="+this.DemandedIndices+" visibleIndexCapacity="+this.VisibleIndexCapacityForDiagnostics+
+                    " selectMs="+((selectEnd-selectStart)*1000.0/Stopwatch.Frequency).ToString("0.0")+" flushMs="+((flushEnd-selectEnd)*1000.0/Stopwatch.Frequency).ToString("0.0")+" prepareMs="+((prepareEnd-flushEnd)*1000.0/Stopwatch.Frequency).ToString("0.0");
             }
             this.LastDrawnCells=used;this.LastSkippedCells=skipped;
             this.LastDescribeMilliseconds=(float)(describeTicks*toMilliseconds);
             this.LastPropertiesMilliseconds=(float)(propertyTicks*toMilliseconds);
             if(Time.frameCount%120==0){this.drawSet.Sweep();}
+        }
+
+        // 描画の共有 buffer の溢れ(穴)を、120 frame ごとに 1 回、非同期に読み戻す。読み戻しは 1 回に 1 つ。
+        private void RequestDrawDiagnostics(Camera camera){
+            if(this.drawDiagnosticsInFlight||this.dynamicPage==null||!SystemInfo.supportsAsyncGPUReadback){return;}
+            int frame=Time.frameCount;
+            if(frame-this.lastDrawDiagnosticsFrame<120){return;}
+            VirtualGeometrySelectionBatch batch=this.dynamicPage.FindBatch(camera,false);
+            if(batch==null){return;}
+            this.lastDrawDiagnosticsFrame=frame;this.drawDiagnosticsInFlight=true;
+            int selected=this.output.Count;
+            batch.RequestTotals((totals,capacity)=>{
+                this.drawDiagnosticsInFlight=false;
+                if(this==null||totals==null){return;}
+                this.DemandedIndices=totals[0];this.DroppedClusters=totals[1];this.VisibleIndexCapacityForDiagnostics=capacity;
+                if(totals[1]==0){return;}
+                this.DrawOverflowReports++;
+                float now=Time.realtimeSinceStartup;
+                if(now-this.lastOverflowWarning<10f){return;}
+                this.lastOverflowWarning=now;
+                UnityEngine.Debug.LogWarning("[VG] "+this.name+": 描画の共有 buffer が溢れ、"+totals[1]+" cluster を描けていません(画面に穴が開きます)。要る index="+totals[0]+" 容量="+capacity+" 選んだ Cell="+selected+
+                    " 選択の上限="+(this.selector!=null?this.selector.MaximumSelectedCells:0)+"。",this);
+            });
         }
 
         // 生成済みの Cell は、生成に使った値を返す(選択の frame と slot の frame が、常に同じ原点になる)。まだなら派生クラスに聞く。
@@ -396,6 +451,8 @@ namespace VirtualGeometry.World{
             // 降り道が pool の 1/4 を超えるなら使わない。小さい pool（WebGPU は約 900 slot）では、選択に使う slot を圧迫する。
             // 領域の点が面の中心だと Cell の角が全階層で 4 本の鎖に分かれ、降り道が 408 slot になった（月、領域の Cell は 76）。降り道は精度の約束ではなく先読みなので、省いても描画は変わらない（要る Cell は選択が要求する）。
             if(this.pinnedPath.Count>this.PoolCapacity/4){this.pinnedPath.Clear();}
+            // 領域の Cell は選択の上限の外なので、その分の描画の容量を足す。
+            this.ApplySelectionBudget();
         }
 
         public IReadOnlyList<PlanetContactRegion> ContactRegions=>this.contactRegions;

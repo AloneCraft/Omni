@@ -43,8 +43,14 @@ namespace VirtualizedGeometry{
     /// 引数の行は 段*RowCount + slot*MaterialCount + material(段 0 は 1 パス目の描画、段 1 は 2 パス目の描画)。
     /// </summary>
     internal sealed class VirtualGeometrySelectionBatch:IDisposable{
-        /// <summary>複数 instance が共有する可視 index の容量の上限(index の数)。1 instance なら、その instance の全 index を入れられる。</summary>
+        /// <summary>
+        /// 複数 instance が共有する可視 index の容量の既定(index の数)。1 instance なら、その instance の全 index を入れられる。
+        /// page ごとに <see cref="VirtualGeometryGpuPage.VisibleIndexBudget"/> で広げられる(惑星の Cell の選択の上限に合わせる)。
+        /// 容量を超えた cluster は描かれない(穴になる)ので、描く instance の数 × 1 instance の全 index が容量に収まるように、供給元が数を決めること。
+        /// </summary>
         public const int IndexBudget=16*1024*1024;
+        /// <summary>可視 cluster の一覧の容量の上限(件数)。1 件 8 byte。溢れた cluster は描かれない。</summary>
+        public const int VisibleListLimit=1<<20;
         public readonly VirtualGeometryGpuPage Page;
         public readonly Camera Camera;
         public readonly bool Shadow;
@@ -125,7 +131,13 @@ namespace VirtualizedGeometry{
                 }
                 slotOutput[i]=slot;
             }
-            if(this.nextSlot>this.Capacity){this.Allocate(this.nextSlot);}
+            // slot が足りないとき、または page の可視 index の容量が広げられたとき(惑星の Cell の選択の上限が変わった)は作り直す。
+            if(this.nextSlot>this.Capacity||this.VisibleCapacity<this.WantedVisibleCapacity(this.Capacity)){this.Allocate(Math.Max(this.nextSlot,this.Capacity));}
+        }
+
+        private int WantedVisibleCapacity(int capacity){
+            long leaf=Math.Max(1,this.Page.VisibleIndexCapacity);
+            return (int)Math.Min(leaf*capacity,Math.Max(leaf,this.Page.VisibleIndexBudget));
         }
 
         public bool TryGetSlot(IVirtualGeometryDrawable instance,out int slot)=>this.slots.TryGetValue(instance,out slot);
@@ -139,15 +151,14 @@ namespace VirtualizedGeometry{
             int capacity=Math.Max(1,Mathf.NextPowerOfTwo(needed));
             this.DisposeSlotBuffers();
             this.Capacity=capacity;
-            long leaf=Math.Max(1,this.Page.VisibleIndexCapacity);
-            this.VisibleCapacity=(int)Math.Min(leaf*capacity,Math.Max(leaf,IndexBudget));
+            this.VisibleCapacity=this.WantedVisibleCapacity(capacity);
             long rows=(long)capacity*this.MaterialCount;
             int nodeStates=checked(capacity*this.NodeCount);int clusterStates=checked(capacity*this.ClusterCount);
             this.Instances=new GraphicsBuffer(GraphicsBuffer.Target.Structured,capacity,VirtualGeometryInstanceData.Stride);
             this.VisibleIndexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,this.VisibleCapacity,4);
             this.ArgumentsBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Raw|GraphicsBuffer.Target.IndirectArguments,checked((int)(rows*8)),4);
             // 一覧の容量は、全 cluster ぶん(上限 1M 件 = 8 MB)。溢れた cluster は描かず、数える(Totals[1])。
-            this.VisibleListCapacity=(int)Math.Min((long)Math.Max(1,clusterStates),1L<<20);
+            this.VisibleListCapacity=(int)Math.Min((long)Math.Max(1,clusterStates),(long)VisibleListLimit);
             this.VisibleListBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,this.VisibleListCapacity,8);
             this.CopyArgsBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Raw|GraphicsBuffer.Target.IndirectArguments,8,4);this.CopyArgsBuffer.SetData(new uint[8]);
             this.RowStateBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked((int)(rows*4)),4);
@@ -219,6 +230,21 @@ namespace VirtualizedGeometry{
                 var all=request.GetData<uint>();var result=new uint[4];
                 for(int i=0;i<4&&slotCopy*4+i<all.Length;i++){result[i]=all[slotCopy*4+i];}
                 completed(result);
+            });
+        }
+
+        /// <summary>
+        /// 非同期の読み戻しで、batch 全体の合計(_VGTotals: [0] = 1 パス目で描こうとした index の数、[1] = 容量を超えて描かなかった cluster の数(穴になる。0 が正常)、
+        /// [2] = 可視 cluster の一覧の件数)と、可視 index の容量を取る。失敗は null。
+        /// </summary>
+        public void RequestTotals(Action<uint[],int> completed){
+            if(this.Disposed||this.TotalsBuffer==null){completed(null,0);return;}
+            int capacity=this.VisibleCapacity;
+            AsyncGPUReadback.Request(this.TotalsBuffer,request=>{
+                if(request.hasError||this.Disposed){completed(null,0);return;}
+                var all=request.GetData<uint>();var result=new uint[4];
+                for(int i=0;i<4&&i<all.Length;i++){result[i]=all[i];}
+                completed(result,capacity);
             });
         }
 
