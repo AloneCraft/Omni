@@ -196,6 +196,16 @@ namespace VirtualGeometry.Streaming.Tests{
         private static PlanetCellKey KeyOf(int face,int level,uint x,uint y)=>new PlanetCellKey(face,level,new PlanetCellCoordinate(x,0),new PlanetCellCoordinate(y,0));
 
         [Test]
+        public void ALevelSamplerIsAskedOncePerLevelAndStandsInForTheSampler(){
+            var levels=new List<int>();
+            var options=new CellAlbedoPackBaker.Options{Layer=2,Face=0,MaximumLevel=2,Size=Size,Border=Border,LevelSampler=level=>{levels.Add(level);return Colors;}};
+            using(var stream=new MemoryStream()){CellAlbedoPackBaker.BakeFace(options,stream);}
+            CollectionAssert.AreEqual(new[]{0,1,2},levels);
+            var none=new CellAlbedoPackBaker.Options{Layer=2,Face=0,MaximumLevel=0,Size=Size,Border=Border};
+            Assert.Throws<ArgumentException>(()=>CellAlbedoPackBaker.BakeFace(none,new MemoryStream()),"Sampler も LevelSampler も無い");
+        }
+
+        [Test]
         public void BakedTilesHaveTheRightShapeAndMatchTheSampler(){
             byte[] bytes=Bake(1,2);
             var pack=new PackFile(bytes);

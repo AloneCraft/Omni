@@ -24,6 +24,11 @@ namespace VirtualGeometry.Streaming{
             /// <summary>外周の余白の画素数。Size + 2·Border が 4 の倍数であること。</summary>
             public int Border=2;
             public DirectionColorSampler Sampler;
+            /// <summary>
+            /// 階層ごとの色の供給元(null なら全階層で <see cref="Sampler"/>)。階層が浅い(粗い)ほど 1 画素が元画像の多くの画素に当たり、
+            /// 1 点だけ拾うとエイリアシング(ごま塩状の点)になるので、元画像が細かいときは階層の画素の大きさに合わせて平均した値を返す供給元を渡す。
+            /// </summary>
+            public System.Func<int,DirectionColorSampler> LevelSampler;
             public readonly System.Collections.Generic.Dictionary<string,string> Metadata=new System.Collections.Generic.Dictionary<string,string>();
 
             public int TileSize=>this.Size+2*this.Border;
@@ -31,7 +36,7 @@ namespace VirtualGeometry.Streaming{
 
         public static PackWriteResult BakeFace(Options options,Stream output,Action<float> progress=null){
             if(options==null){throw new ArgumentNullException(nameof(options));}
-            if(options.Sampler==null){throw new ArgumentException("Sampler is required.",nameof(options));}
+            if(options.Sampler==null&&options.LevelSampler==null){throw new ArgumentException("Sampler or LevelSampler is required.",nameof(options));}
             if(options.Face<0||options.Face>=CubeSphere.FaceCount){throw new ArgumentOutOfRangeException(nameof(options));}
             if(options.MaximumLevel<0||options.MaximumLevel>12){throw new ArgumentOutOfRangeException(nameof(options),"MaximumLevel must be 0..12.");}
             if(options.Size<4||options.Border<0||(options.TileSize&3)!=0){throw new ArgumentException("Size + 2·Border must be a multiple of 4.",nameof(options));}
@@ -52,6 +57,8 @@ namespace VirtualGeometry.Streaming{
             double done=0;
             for(int level=0;level<=options.MaximumLevel;level++){
                 ulong cells=1UL<<(2*level);
+                DirectionColorSampler sampler=options.LevelSampler!=null?options.LevelSampler(level):options.Sampler;
+                if(sampler==null){throw new InvalidOperationException("LevelSampler returned null for level "+level+".");}
                 for(ulong d=0;d<cells;d++){
                     SpatialOrder.InverseHilbert(level,d,out uint cx,out uint cy);
                     for(int j=0;j<full;j++){
@@ -59,7 +66,7 @@ namespace VirtualGeometry.Streaming{
                         for(int i=0;i<full;i++){
                             double u=(i-options.Border+0.5)/options.Size;
                             CubeGridMap.DirectionFromCell(options.Face,level,cx,cy,u,v,out double x,out double y,out double z);
-                            options.Sampler(x,y,z,out byte r,out byte g,out byte b);
+                            sampler(x,y,z,out byte r,out byte g,out byte b);
                             int index=(j*full+i)*4;
                             rgba[index]=r;rgba[index+1]=g;rgba[index+2]=b;rgba[index+3]=255;
                         }

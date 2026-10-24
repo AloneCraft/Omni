@@ -10,6 +10,7 @@
         "Omni.SolarSystem.Ephemeris",
         "Omni.SolarSystem.Runtime",
         "Omni.SolarSystem.Surface",
+        "Omni.Experimental.VirtualGeometry.Streaming",
         "Omni.SolarSystem.Editor",
         "Omni.Celestial.Core",
         "Omni.Sequencer.Runtime",

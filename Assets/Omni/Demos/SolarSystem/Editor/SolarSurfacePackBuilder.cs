@@ -101,24 +101,14 @@ namespace Omni.SolarSystem.Editor{
                 }
             }
             int width=info.width,height=info.height;
-            DirectionColorSampler sampler=(double x,double y,double z,out byte r,out byte g,out byte b)=>{
-                // 経度 -180° から東へ(u = (atan2(z,x)+π)/2π)、上端が北(行 = (0.5 − 緯度/π)·高さ)。高さの格子(PlanetEquirectangularHeightProvider)と同じ規則。
-                double u=(Math.Atan2(z,x)+Math.PI)/(2.0*Math.PI);
-                double v=0.5-Math.Asin(Math.Max(-1.0,Math.Min(1.0,y)))/Math.PI;
-                double fx=u*width-0.5,fy=v*height-0.5;
-                int x0=(int)Math.Floor(fx),y0=(int)Math.Floor(fy);
-                double tx=fx-x0,ty=fy-y0;
-                int xa=((x0%width)+width)%width,xb=(((x0+1)%width)+width)%width;
-                int ya=Math.Max(0,Math.Min(height-1,y0)),yb=Math.Max(0,Math.Min(height-1,y0+1));
-                long p00=((long)ya*width+xa)*channels,p10=((long)ya*width+xb)*channels,p01=((long)yb*width+xa)*channels,p11=((long)yb*width+xb)*channels;
-                if(channels==1){
-                    double value=MixValue(pixels[p00],pixels[p10],pixels[p01],pixels[p11],tx,ty);
-                    r=ToByte(value*tint[0]);g=ToByte(value*tint[1]);b=ToByte(value*tint[2]);
-                    return;
-                }
-                r=Mix(pixels[p00],pixels[p10],pixels[p01],pixels[p11],tx,ty);
-                g=Mix(pixels[p00+1],pixels[p10+1],pixels[p01+1],pixels[p11+1],tx,ty);
-                b=Mix(pixels[p00+2],pixels[p10+2],pixels[p01+2],pixels[p11+2],tx,ty);
+            // 階層が浅い(粗い)Cell の 1 画素は元画像の多くの画素に当たる(月・水星・火星で 数十画素)。1 点だけ拾うとエイリアシング(ごま塩状の点)になるので、
+            // 元画像を 2×2 平均のミップにして、階層の画素の大きさに合うミップを引く(階層が深くて元の画素より細かいときは、ミップを使わず元と同じ 1 点の双一次補間)。
+            var pyramid=new ColorPyramid(pixels,info.width,info.height,channels);
+            double sourceTexelMeters=2*Math.PI*definition.ReferenceRadiusMeters/info.width;
+            Func<int,DirectionColorSampler> levelSampler=level=>{
+                double cellTexelMeters=definition.QuadArcMeters(level)*64.0/definition.AlbedoSize;
+                double lod=Math.Max(0.0,Math.Log(cellTexelMeters/sourceTexelMeters,2.0));
+                return pyramid.CreateSampler(lod,tint);
             };
             string folder=Path.Combine(outputRoot,body.ToString());
             Directory.CreateDirectory(folder);
@@ -128,7 +118,7 @@ namespace Omni.SolarSystem.Editor{
             long total=0;
             for(int face=0;face<definition.FaceCount;face++){
                 var options=new CellAlbedoPackBaker.Options{
-                    Layer=definition.AlbedoLayer,Face=face,MaximumLevel=maximumLevel,Size=definition.AlbedoSize,Border=definition.AlbedoBorder,Sampler=sampler,
+                    Layer=definition.AlbedoLayer,Face=face,MaximumLevel=maximumLevel,Size=definition.AlbedoSize,Border=definition.AlbedoBorder,LevelSampler=levelSampler,
                 };
                 options.Metadata["body"]=body.ToString();
                 options.Metadata["source"]=info.description;
@@ -149,11 +139,78 @@ namespace Omni.SolarSystem.Editor{
                 +timer.Elapsed.TotalSeconds.ToString("0.0",CultureInfo.InvariantCulture)+" s\n"+report;
         }
 
-        private static byte Mix(byte a,byte b,byte c,byte d,double tx,double ty)=>ToByte(MixValue(a,b,c,d,tx,ty));
+        /// <summary>
+        /// 色の元画像の 2×2 平均のミップ(経度は巻き込み、緯度は端で止める)。<see cref="CreateSampler"/> が、細かさ lod(0 = 元画像、1 = 1 段粗い…)の
+        /// 双一次補間(lod が小数なら隣のミップと線形に混ぜる)を返す。単色(channels = 1)は tint(RGB の係数)をかける。
+        /// </summary>
+        internal sealed class ColorPyramid{
+            private readonly List<byte[]> m_Levels=new List<byte[]>();
+            private readonly List<int> m_Widths=new List<int>(),m_Heights=new List<int>();
+            private readonly int m_Channels;
 
-        private static double MixValue(byte a,byte b,byte c,byte d,double tx,double ty){
-            double top=a*(1-tx)+b*tx,bottom=c*(1-tx)+d*tx;
-            return top*(1-ty)+bottom*ty;
+            public ColorPyramid(byte[] pixels,int width,int height,int channels){
+                this.m_Channels=channels;
+                this.m_Levels.Add(pixels);this.m_Widths.Add(width);this.m_Heights.Add(height);
+                while(this.m_Widths[this.m_Widths.Count-1]>4&&this.m_Heights[this.m_Heights.Count-1]>4){
+                    int sourceWidth=this.m_Widths[this.m_Widths.Count-1],sourceHeight=this.m_Heights[this.m_Heights.Count-1];
+                    byte[] source=this.m_Levels[this.m_Levels.Count-1];
+                    int w=(sourceWidth+1)/2,h=(sourceHeight+1)/2;
+                    var target=new byte[(long)w*h*channels];
+                    for(int y=0;y<h;y++){
+                        int y0=2*y,y1=Math.Min(2*y+1,sourceHeight-1);
+                        for(int x=0;x<w;x++){
+                            int x0=2*x,x1=Math.Min(2*x+1,sourceWidth-1);
+                            for(int c=0;c<channels;c++){
+                                int sum=source[((long)y0*sourceWidth+x0)*channels+c]+source[((long)y0*sourceWidth+x1)*channels+c]
+                                    +source[((long)y1*sourceWidth+x0)*channels+c]+source[((long)y1*sourceWidth+x1)*channels+c];
+                                target[((long)y*w+x)*channels+c]=(byte)((sum+2)>>2);
+                            }
+                        }
+                    }
+                    this.m_Levels.Add(target);this.m_Widths.Add(w);this.m_Heights.Add(h);
+                }
+            }
+
+            public DirectionColorSampler CreateSampler(double lod,float[] tint){
+                int last=this.m_Levels.Count-1;
+                lod=Math.Max(0.0,Math.Min(last,lod));
+                int lower=(int)Math.Floor(lod);
+                int upper=Math.Min(last,lower+1);
+                double t=lod-lower;
+                return (double x,double y,double z,out byte r,out byte g,out byte b)=>{
+                    // 経度 -180° から東へ(u = (atan2(z,x)+π)/2π)、上端が北(行 = (0.5 − 緯度/π)·高さ)。高さの格子(PlanetEquirectangularHeightProvider)と同じ規則。
+                    double u=(Math.Atan2(z,x)+Math.PI)/(2.0*Math.PI);
+                    double v=0.5-Math.Asin(Math.Max(-1.0,Math.Min(1.0,y)))/Math.PI;
+                    this.SampleLevel(lower,u,v,out double r0,out double g0,out double b0);
+                    if(t>1e-6&&upper!=lower){
+                        this.SampleLevel(upper,u,v,out double r1,out double g1,out double b1);
+                        r0+=(r1-r0)*t;g0+=(g1-g0)*t;b0+=(b1-b0)*t;
+                    }
+                    if(this.m_Channels==1){r0*=tint[0];g0*=tint[1];b0*=tint[2];}
+                    r=ToByte(r0);g=ToByte(g0);b=ToByte(b0);
+                };
+            }
+
+            private void SampleLevel(int level,double u,double v,out double r,out double g,out double b){
+                int width=this.m_Widths[level],height=this.m_Heights[level];
+                byte[] data=this.m_Levels[level];
+                double fx=u*width-0.5,fy=v*height-0.5;
+                int x0=(int)Math.Floor(fx),y0=(int)Math.Floor(fy);
+                double tx=fx-x0,ty=fy-y0;
+                int xa=((x0%width)+width)%width,xb=(((x0+1)%width)+width)%width;
+                int ya=Math.Max(0,Math.Min(height-1,y0)),yb=Math.Max(0,Math.Min(height-1,y0+1));
+                int channels=this.m_Channels;
+                long p00=((long)ya*width+xa)*channels,p10=((long)ya*width+xb)*channels,p01=((long)yb*width+xa)*channels,p11=((long)yb*width+xb)*channels;
+                r=Bilinear(data[p00],data[p10],data[p01],data[p11],tx,ty);
+                if(channels==1){g=r;b=r;return;}
+                g=Bilinear(data[p00+1],data[p10+1],data[p01+1],data[p11+1],tx,ty);
+                b=Bilinear(data[p00+2],data[p10+2],data[p01+2],data[p11+2],tx,ty);
+            }
+
+            private static double Bilinear(byte a,byte b,byte c,byte d,double tx,double ty){
+                double top=a*(1-tx)+b*tx,bottom=c*(1-tx)+d*tx;
+                return top*(1-ty)+bottom*ty;
+            }
         }
 
         private static byte ToByte(double value)=>(byte)Math.Max(0,Math.Min(255,(int)Math.Round(value)));

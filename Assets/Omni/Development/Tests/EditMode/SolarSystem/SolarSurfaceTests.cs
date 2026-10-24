@@ -227,6 +227,46 @@ namespace Omni.SolarSystem.Tests{
             Assert.That(SolarSystemExposure.EvFor(2,0.5f,1),Is.LessThan(SolarSystemExposure.EvFor(2,0.12f,1)));
         }
 
+        // ---- 色 pack の焼成(ミップによる平均化) ----
+
+        /// <summary>1 画素ごとに白黒が入れ替わる元画像(最も荒い模様)。階層が浅い(粗い)Cell の画素は面積で平均されて灰色に近づき、元と同じ細かさでは白黒のままであること。</summary>
+        [Test]
+        public void CoarseLevelsAverageTheSourceInsteadOfSamplingOnePoint(){
+            const int width=256,height=128;
+            var pixels=new byte[width*height];
+            for(int y=0;y<height;y++){for(int x=0;x<width;x++){pixels[y*width+x]=(byte)(((x+y)&1)==0?255:0);}}
+            var pyramid=new Omni.SolarSystem.Editor.SolarSurfacePackBuilder.ColorPyramid(pixels,width,height,1);
+            var white=new float[]{1,1,1};
+            VirtualGeometry.Streaming.DirectionColorSampler fine=pyramid.CreateSampler(0,white),coarse=pyramid.CreateSampler(4,white);
+            var random=new System.Random(7);
+            double fineDeviation=0,coarseDeviation=0;
+            const int count=400;
+            for(int i=0;i<count;i++){
+                double longitude=(random.NextDouble()*2-1)*Math.PI,latitude=Math.Asin(random.NextDouble()*1.6-0.8);
+                double x=Math.Cos(latitude)*Math.Cos(longitude),y=Math.Sin(latitude),z=Math.Cos(latitude)*Math.Sin(longitude);
+                fine(x,y,z,out byte fr,out _,out _);coarse(x,y,z,out byte cr,out _,out _);
+                fineDeviation+=Math.Abs(fr-127.5);coarseDeviation+=Math.Abs(cr-127.5);
+            }
+            // 元と同じ細かさの双一次補間は、ランダムな位置で白黒の間の値になるが、灰色(127.5)からは平均 30 ほど離れる(実測 31.6)。
+            Assert.That(fineDeviation/count,Is.GreaterThan(20),"元と同じ細かさでは白黒の起伏が残る(1 点の補間)");
+            Assert.That(fineDeviation,Is.GreaterThan(4*coarseDeviation),"粗い階層は元の細かさより起伏が 1/4 未満");
+            Assert.That(coarseDeviation/count,Is.LessThan(8),"粗い階層(lod 4)は面積で平均されて灰色になる");
+        }
+
+        [Test]
+        public void ASingleColourImageStaysTheSameAtEveryLevelAndTheTintIsApplied(){
+            const int width=64,height=32;
+            var pixels=new byte[width*height];
+            for(int i=0;i<pixels.Length;i++){pixels[i]=200;}
+            var pyramid=new Omni.SolarSystem.Editor.SolarSurfacePackBuilder.ColorPyramid(pixels,width,height,1);
+            foreach(double lod in new[]{0.0,0.5,2.0,3.7,50.0}){
+                pyramid.CreateSampler(lod,new float[]{1f,0.5f,0.25f})(0.3,0.5,Math.Sqrt(1-0.34),out byte r,out byte g,out byte b);
+                Assert.That(r,Is.EqualTo(200).Within(1),"lod "+lod);
+                Assert.That(g,Is.EqualTo(100).Within(1));
+                Assert.That(b,Is.EqualTo(50).Within(1));
+            }
+        }
+
         // ---- 地表の定義 ----
 
         [Test]
