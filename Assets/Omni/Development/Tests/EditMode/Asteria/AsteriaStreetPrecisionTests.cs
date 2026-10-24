@@ -12,6 +12,11 @@ namespace Omni.Asteria.Tests{
     public sealed class AsteriaStreetPrecisionTests{
         private const double PlanetRadius=6500000.0;
         private GameObject planet,eye;
+        private LineLightSettingsScope settings;
+
+        // 線光源の静的な設定（使う光源の数など）を試験の間だけ既定にする（AsteriaLineLightSectorsTests と同じ）
+        [SetUp]
+        public void SetUp(){settings=new LineLightSettingsScope();}
 
         [TearDown]
         public void TearDown(){
@@ -19,6 +24,7 @@ namespace Omni.Asteria.Tests{
             if(planet!=null){UnityEngine.Object.DestroyImmediate(planet);}
             eye=null;planet=null;
             AsteriaLineLights.Clear();
+            settings?.Dispose();settings=null;
         }
 
         /// <summary>惑星（太陽系の中の遠い位置）とその子の視点。Logical Transform は SetParent より先に付ける。</summary>

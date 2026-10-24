@@ -151,18 +151,30 @@ namespace Omni.Asteria{
                 yield return this.Capture(name,scatter,null);
                 story.Stop();
             }
-            // エンディング: 終わりの 7 秒前から流し、暗転とタイトルカードが出るところまで進めて撮る（タイトルカードは OnGUI）
-            if(story!=null&&narration!=null&&story.PlayFrom(AsteriaStoryTimeline.Duration-7)){
+            // エンディング: D1 の終わり（暗転とタイトルの基準 EndingTime）の 7 秒前から流し、暗転とタイトルカードが出るところまで進めて撮る（タイトルカードは OnGUI）
+            if(story!=null&&narration!=null&&story.PlayFrom(AsteriaStoryTimeline.EndingTime-7)){
                 yield return this.Settle(4.5f);
                 this.report.AppendLine(string.Format(CultureInfo.InvariantCulture,"ending shot={0} clock={1:0.##}s fade={2:0.###} musicGain={3:0.###}",story.CurrentShotName,narration.ClockSeconds,AsteriaStoryDirector.EndingFade(narration.ClockSeconds),music!=null?music.CurrentGain:-1f));
                 yield return this.Capture("07_ending",scatter,null);
                 yield return this.Settle(3f);
                 yield return this.Capture("07b_ending_title",scatter,null);
-                this.report.AppendLine(string.Format(CultureInfo.InvariantCulture,"ending after the end: active={0} ended={1} clock={2:0.##}s",story.Active,story.Ended,narration.ClockSeconds));
+                this.report.AppendLine(string.Format(CultureInfo.InvariantCulture,"ending after D1: style={0} active={1} ended={2} shot={3} clock={4:0.##}s fade={5:0.###} title={6:0.###}",AsteriaStoryDirector.EndingStyle,story.Active,story.Ended,story.CurrentShotName,narration.ClockSeconds,AsteriaStoryDirector.EndingFade(narration.ClockSeconds),AsteriaStoryDirector.EndingTitleAlpha(narration.ClockSeconds)));
                 story.Stop();
             }else{
                 this.report.AppendLine("ending: 開始できません。");
             }
+            // D2（夜の街へ）: 降下の途中（昇降台と夜の通り）と、終わり（自由カメラの歩行へ渡る）を撮る
+            AsteriaLandmarks elevator=FindAnyObjectByType<AsteriaLandmarks>();
+            AsteriaStreet streetObject=FindAnyObjectByType<AsteriaStreet>();
+            foreach((string name,double from,float settle) in new[]{("07c_descent",AsteriaStoryTimeline.EndingTime+22.0,2.0f),("07d_walk",AsteriaStoryTimeline.Duration-1.0,3.0f)}){
+                if(story==null||narration==null||!story.PlayFrom(from)){this.report.AppendLine(name+": 開始できません。");continue;}
+                yield return this.Settle(settle);
+                this.report.AppendLine(string.Format(CultureInfo.InvariantCulture,"{0} shot={1} clock={2:0.##}s active={3} ended={4} elevator={5:0.##}m street={6} walking={7} heightAboveFloor={8:0.###}m",name,story.CurrentShotName,narration.ClockSeconds,story.Active,story.Ended,
+                    elevator!=null?elevator.ElevatorHeight:-1,streetObject!=null&&streetObject.Shown,free!=null&&free.Walking,free!=null&&free.Model!=null?free.Model.HeightAboveFloor:double.NaN));
+                yield return this.Capture(name,scatter,null);
+                story.Stop();
+            }
+            free?.ExitWalk();
             // 副塔（キット）: 中央の塔から東へ約 33 km、高度 8 km から西を見る
             if(landmarks!=null&&free!=null){
                 AsteriaFrames.BodyFromLatLon(0,0.3,out double sx0,out double sy0,out double sz0);

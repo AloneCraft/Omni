@@ -51,13 +51,14 @@ namespace Omni.Asteria.Editor{
         public static string Start(string argument){
             if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中だけ実行できます（play を先に実行してください）。");}
             if(running){throw new InvalidOperationException("street probe が実行中です。");}
-            AsteriaStreetStrip strip=UnityEngine.Object.FindAnyObjectByType<AsteriaStreetStrip>();
-            if(strip==null||!strip.Shown){throw new InvalidOperationException("通りが置かれていません（street:on を先に実行してください）。");}
+            AsteriaStreet street=UnityEngine.Object.FindAnyObjectByType<AsteriaStreet>();
+            if(street==null||!street.Shown){throw new InvalidOperationException("通りが置かれていません（street:on を先に実行してください）。");}
+            streetBounds=street.Layout.LocalBounds;
             string[] p=argument.Split(':');
             switch(p[0]){
-                case "err":BeginErr(strip,p);break;
-                case "sweep":BeginSweep(strip,p);break;
-                case "hop":BeginHop(strip,p);break;
+                case "err":BeginErr(street,p);break;
+                case "sweep":BeginSweep(street,p);break;
+                case "hop":BeginHop(street,p);break;
                 default:throw new ArgumentException("streetprobe:err|sweep|hop:... の形式で指定します: "+argument);
             }
             return "street probe started: "+argument;
@@ -65,26 +66,26 @@ namespace Omni.Asteria.Editor{
 
         // ─────────────────────────── 姿勢 ───────────────────────────
 
-        /// <summary>通りの局所座標（倍精度）→ 天体座標。回転は strip の float の四元数から作る倍精度の行列（局所が 1 km でも 1 mm の歩みを保つ）。</summary>
-        private static void LocalToBody(AsteriaStreetStrip strip,double x,double y,double z,out double bx,out double by,out double bz){
-            Quaternion q=strip.Rotation;
+        /// <summary>通りの局所座標（倍精度）→ 天体座標。回転は street の float の四元数から作る倍精度の行列（局所が 1 km でも 1 mm の歩みを保つ）。</summary>
+        private static void LocalToBody(AsteriaStreet street,double x,double y,double z,out double bx,out double by,out double bz){
+            Quaternion q=street.Rotation;
             double qx=q.x,qy=q.y,qz=q.z,qw=q.w;
             double n=Math.Sqrt(qx*qx+qy*qy+qz*qz+qw*qw);
             qx/=n;qy/=n;qz/=n;qw/=n;
             double r00=1-2*(qy*qy+qz*qz),r01=2*(qx*qy-qz*qw),r02=2*(qx*qz+qy*qw);
             double r10=2*(qx*qy+qz*qw),r11=1-2*(qx*qx+qz*qz),r12=2*(qy*qz-qx*qw);
             double r20=2*(qx*qz-qy*qw),r21=2*(qy*qz+qx*qw),r22=1-2*(qx*qx+qy*qy);
-            bx=strip.CenterX+r00*x+r01*y+r02*z;
-            by=strip.CenterY+r10*x+r11*y+r12*z;
-            bz=strip.CenterZ+r20*x+r21*y+r22*z;
+            bx=street.CenterX+r00*x+r01*y+r02*z;
+            by=street.CenterY+r10*x+r11*y+r12*z;
+            bz=street.CenterZ+r20*x+r21*y+r22*z;
         }
 
-        private static void Place(AsteriaStreetStrip strip,double x,double y,double z,double heading,double pitch){
+        private static void Place(AsteriaStreet street,double x,double y,double z,double heading,double pitch){
             Camera main=Camera.main;
             L.Transform pose=main.GetComponent<L.Transform>();
-            LocalToBody(strip,x,y,z,out double bx,out double by,out double bz);
+            LocalToBody(street,x,y,z,out double bx,out double by,out double bz);
             pose.LocalPosition=AsteriaMath.Vector(bx,by,bz);
-            pose.LocalRotation=AsteriaMath.Rotation(strip.Rotation*Quaternion.Euler((float)pitch,(float)heading,0f));
+            pose.LocalRotation=AsteriaMath.Rotation(street.Rotation*Quaternion.Euler((float)pitch,(float)heading,0f));
             pose.SyncUnityTransform();
             CheckEye(main,bx,by,bz);
         }
@@ -142,7 +143,7 @@ namespace Omni.Asteria.Editor{
 
         private static readonly int OriginRelId=Shader.PropertyToID("_AsteriaStreetOriginRel");
 
-        // AsteriaStreetStrip の beginCameraRendering（光源・原点の Upload）より後に購読しているので、その後ろで書き換えられる。
+        // AsteriaStreet の beginCameraRendering（光源・原点の Upload）より後に購読しているので、その後ろで書き換えられる。
         private static void OnBegin(ScriptableRenderContext context,Camera c){
             if(c!=camera){return;}
             renderCount++;
@@ -160,7 +161,7 @@ namespace Omni.Asteria.Editor{
 
         private static void End(string report,bool error){
             report+=FormattableString.Invariant($"\n  視点（Logical）の意図との差の最大 {maxEyeErrorMm:0.#######} mm（{eyeChecks} 回、取得失敗 {eyeFailures}）{(biasCm!=0.0?$"、対照の偏り {biasCm} cm":"")}");
-            AsteriaStreetStrip placed=UnityEngine.Object.FindAnyObjectByType<AsteriaStreetStrip>();
+            AsteriaStreet placed=UnityEngine.Object.FindAnyObjectByType<AsteriaStreet>();
             if(placed!=null&&placed.Shown){
                 double radius=Math.Sqrt(placed.CenterX*placed.CenterX+placed.CenterY*placed.CenterY+placed.CenterZ*placed.CenterZ);
                 report+=FormattableString.Invariant($"\n  通りの原点の惑星の中心からの距離 {radius:0.###} m（float の刻み {Math.Pow(2,Math.Floor(Math.Log(radius,2))-23)*100:0.###} cm）");
@@ -243,26 +244,30 @@ namespace Omni.Asteria.Editor{
             public string Describe(string unit)=>FormattableString.Invariant($"n={Count} mean=({Mean(0):0.####},{Mean(1):0.####},{Mean(2):0.####}) rms=({Rms(0):0.####},{Rms(1):0.####},{Rms(2):0.####}) max={MaxAll:0.####}{unit}");
         }
 
+        /// <summary>通りの外接直方体（通りの局所。<see cref="AsteriaStreetLayout.LocalBounds"/>。検査を始めるときに置いた通りから取る）。</summary>
+        private static Bounds streetBounds;
+
         /// <summary>
-        /// 通りの画素の印（モード 7 の画像から）。3 成分とも 100 + 局所座標で、局所座標が通りの箱（X ±12、Y 0〜12、Z 0〜60。半精度の刻みの分の余裕つき）に入る画素。
-        /// 背景や通常の描画が 3 成分とも ≈ 100 になることは無い。
+        /// 通りの画素の印（モード 7 の画像から）。3 成分とも 100 + 局所座標で、局所座標が通りの外接直方体（建物・壁・床のスカートを含む。0.2 m の余裕つき）に入る画素。
+        /// 通りの材質（Kind 3・y = 6）だけがモード 7 の値を書く。通常の描画（夜の発光は 20 未満）が 3 成分とも 100 + 局所座標の範囲に入ることは無い。
         /// </summary>
         private static bool[] MakeMask(float[] local){
             var mask=new bool[Width*Height];
+            Vector3 lo=streetBounds.min-Vector3.one*0.2f,hi=streetBounds.max+Vector3.one*0.2f;
             for(int i=0;i<mask.Length;i++){
                 float x=local[i*4]-100f,y=local[i*4+1]-100f,z=local[i*4+2]-100f;
-                mask[i]=x>=-12.2f&&x<=12.2f&&y>=-0.2f&&y<=12.2f&&z>=-0.2f&&z<=60.2f;
+                mask[i]=x>=lo.x&&x<=hi.x&&y>=lo.y&&y<=hi.y&&z>=lo.z&&z<=hi.z;
             }
             return mask;
         }
 
-        /// <summary>印の判定の切り分け用: モード 7 の画像で、3 成分とも [50, 400) の画素の数と、その画素の局所座標の範囲（箱の外へずれていないか）。</summary>
+        /// <summary>印の判定の切り分け用: モード 7 の画像で、3 成分とも [20, 800) の画素の数と、その画素の局所座標の範囲（箱の外へずれていないか）。</summary>
         private static string LooseMask(float[] local){
             int n=0;
             float[] lo={float.MaxValue,float.MaxValue,float.MaxValue},hi={float.MinValue,float.MinValue,float.MinValue};
             for(int i=0;i<Width*Height;i++){
                 bool inside=true;
-                for(int c=0;c<3;c++){float v=local[i*4+c];if(!(v>=50f&&v<400f)){inside=false;}}
+                for(int c=0;c<3;c++){float v=local[i*4+c];if(!(v>=20f&&v<800f)){inside=false;}}
                 if(!inside){continue;}
                 n++;
                 for(int c=0;c<3;c++){float v=local[i*4+c]-100f;if(v<lo[c]){lo[c]=v;}if(v>hi[c]){hi[c]=v;}}
@@ -319,7 +324,7 @@ namespace Omni.Asteria.Editor{
 
         // ─────────────────────────── err ───────────────────────────
 
-        private static void BeginErr(AsteriaStreetStrip strip,string[] p){
+        private static void BeginErr(AsteriaStreet street,string[] p){
             if(p.Length!=8&&p.Length!=9){throw new ArgumentException("streetprobe:err:<モード>:<光源>:<x>:<y>:<z>:<方位°>:<俯角°>[:<偏りcm（対照）>] の形式で指定します。");}
             biasCm=p.Length==9?Number(p[8]):0.0;
             int mode=(int)Number(p[1]);
@@ -327,7 +332,7 @@ namespace Omni.Asteria.Editor{
             double x=Number(p[3]),y=Number(p[4]),z=Number(p[5]),heading=Number(p[6]),pitch=Number(p[7]);
             float[] error=null,local=null;
             var list=new List<Step>{
-                new Step{Apply=()=>Place(strip,x,y,z,heading,pitch),Mode=mode,SettleFrames=3,Sample=true,Tag="error"},
+                new Step{Apply=()=>Place(street,x,y,z,heading,pitch),Mode=mode,SettleFrames=3,Sample=true,Tag="error"},
                 new Step{Mode=7,SettleFrames=0,Sample=true,Tag="local"},
             };
             Begin(list,(index,step,pixels,frames)=>{if(step.Tag=="error"){error=pixels;}else{local=pixels;}},
@@ -336,7 +341,7 @@ namespace Omni.Asteria.Editor{
 
         // ─────────────────────────── sweep ───────────────────────────
 
-        private static void BeginSweep(AsteriaStreetStrip strip,string[] p){
+        private static void BeginSweep(AsteriaStreet street,string[] p){
             if(p.Length!=13){throw new ArgumentException("streetprobe:sweep:<モード>:<光源>:<歩数>:<1 歩 mm>:<dx>:<dy>:<dz>:<x>:<y>:<z>:<方位°>:<俯角°> の形式で指定します。");}
             int mode=(int)Number(p[1]);
             AsteriaLineLights.ProbeIndex=(int)Number(p[2]);
@@ -349,7 +354,7 @@ namespace Omni.Asteria.Editor{
             for(int i=0;i<count;i++){
                 int k=i;
                 list.Add(new Step{
-                    Apply=()=>Place(strip,x+direction.x*stepMetres*k,y+direction.y*stepMetres*k,z+direction.z*stepMetres*k,heading,pitch),
+                    Apply=()=>Place(street,x+direction.x*stepMetres*k,y+direction.y*stepMetres*k,z+direction.z*stepMetres*k,heading,pitch),
                     Mode=mode,SettleFrames=k==0?3:0,Sample=true,Tag="step"+k});
                 // 検査値は、同じ姿勢で描いた局所座標（モード 7）の画素の印と対にして集計する
                 if(!beauty){list.Add(new Step{Mode=7,SettleFrames=0,Sample=true,Tag="mask"+k});}
@@ -487,20 +492,20 @@ namespace Omni.Asteria.Editor{
 
         private static readonly int[] HopFrames={1,2,3,6,30};
 
-        private static void BeginHop(AsteriaStreetStrip strip,string[] p){
+        private static void BeginHop(AsteriaStreet street,string[] p){
             if(p.Length!=11){throw new ArgumentException("streetprobe:hop:<モード>:<光源>:<fx>:<fy>:<fz>:<tx>:<ty>:<tz>:<方位°>:<俯角°> の形式で指定します。");}
             int mode=(int)Number(p[1]);
             AsteriaLineLights.ProbeIndex=(int)Number(p[2]);
             double fx=Number(p[3]),fy=Number(p[4]),fz=Number(p[5]),tx=Number(p[6]),ty=Number(p[7]),tz=Number(p[8]),heading=Number(p[9]),pitch=Number(p[10]);
             var list=new List<Step>{
-                new Step{Apply=()=>Place(strip,fx,fy,fz,heading,pitch),Mode=mode,SettleFrames=20,Sample=false,Tag="far"},
+                new Step{Apply=()=>Place(street,fx,fy,fz,heading,pitch),Mode=mode,SettleFrames=20,Sample=false,Tag="far"},
             };
             int previous=0;
             for(int h=0;h<HopFrames.Length;h++){
                 int frame=HopFrames[h];
                 bool first=h==0;
                 list.Add(new Step{
-                    Apply=first?()=>Place(strip,tx,ty,tz,heading,pitch):null,
+                    Apply=first?()=>Place(street,tx,ty,tz,heading,pitch):null,
                     Mode=mode,SettleFrames=frame-previous-1,Sample=true,Tag="frame"+frame});
                 previous=frame;
             }

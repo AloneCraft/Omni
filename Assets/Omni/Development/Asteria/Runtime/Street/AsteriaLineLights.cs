@@ -15,14 +15,69 @@ namespace Omni.Asteria{
         public readonly float Range;
         /// <summary>表面の放射輝度（HDR。見える発光と同じ値）。</summary>
         public readonly Vector3 Radiance;
+        /// <summary>光源の種類（届く距離の設計値を決める。区画ごとのまとめは同じ種類どうしだけ）。</summary>
+        public readonly AsteriaLineLightKind Kind;
 
-        public AsteriaLineLight(double ax,double ay,double az,double bx,double by,double bz,float radius,float range,Vector3 radiance){
+        public AsteriaLineLight(double ax,double ay,double az,double bx,double by,double bz,float radius,float range,Vector3 radiance,AsteriaLineLightKind kind=AsteriaLineLightKind.Unspecified){
             if(!(radius>0f)||!(range>0f)){throw new ArgumentOutOfRangeException(nameof(radius),"半径と届く距離は正です。");}
             this.AX=ax;this.AY=ay;this.AZ=az;this.BX=bx;this.BY=by;this.BZ=bz;
-            this.Radius=radius;this.Range=range;this.Radiance=radiance;
+            this.Radius=radius;this.Range=range;this.Radiance=radiance;this.Kind=kind;
         }
 
         public double Length=>Math.Sqrt((this.BX-this.AX)*(this.BX-this.AX)+(this.BY-this.AY)*(this.BY-this.AY)+(this.BZ-this.AZ)*(this.BZ-this.AZ));
+    }
+
+    /// <summary>
+    /// 線光源の種類（Docs/Plans/AsteriaNightStreet.md「線光源の届く距離と区画のまとめ」）。届く距離の設計値（<see cref="AsteriaLineLightRanges.Design"/>）が種類ごとに違う。
+    /// </summary>
+    public enum AsteriaLineLightKind{
+        /// <summary>種類なし（試験・旧来の光源。届く距離は呼び出し側が決める）。</summary>
+        Unspecified=0,
+        /// <summary>床の誘導線（床の高さ。床の鏡面の長い筋と、床・壁の拡散）。</summary>
+        FloorGuide=1,
+        /// <summary>床の中央の破線（床の高さ。短い線分の列）。</summary>
+        FloorDash=2,
+        /// <summary>床の壁際の線（床の高さ。壁の足元）。</summary>
+        FloorEdge=3,
+        /// <summary>壁の配管の光（壁の手前。壁と床の拡散、床に映る筋）。</summary>
+        WallPipe=4,
+        /// <summary>キャットウォークの縁（壁から張り出した高い位置）。</summary>
+        CatwalkEdge=5,
+        /// <summary>動くもの（搬送ロボット・コンテナなど）の灯り。</summary>
+        Mover=6,
+        /// <summary>構造の線（構造柱の縦の線・アーチの下面・配管橋の下面）。まとめられない短い・横切る線なので、届く距離を短くする。</summary>
+        Structure=7,
+    }
+
+    /// <summary>種類ごとの届く距離の設計値（m）。値の根拠は計画書の「線光源の届く距離と区画のまとめ」。</summary>
+    public static class AsteriaLineLightRanges{
+        public static float Design(AsteriaLineLightKind kind){
+            switch(kind){
+                case AsteriaLineLightKind.FloorGuide:return 40f;
+                case AsteriaLineLightKind.FloorDash:return 30f;
+                case AsteriaLineLightKind.FloorEdge:return 40f;
+                case AsteriaLineLightKind.WallPipe:return 40f;
+                case AsteriaLineLightKind.CatwalkEdge:return 40f;
+                case AsteriaLineLightKind.Mover:return 30f;
+                // 暫定（本番の通りで追加。費用は 1 項目 ≈ 0.05 ms で、区画に届く本数は届く距離に比例するので短くした）
+                case AsteriaLineLightKind.Structure:return 25f;
+                default:return 40f;
+            }
+        }
+
+        /// <summary>命令の名前（street:range:&lt;名前&gt;:&lt;m&gt;）から種類へ。</summary>
+        public static bool TryParse(string name,out AsteriaLineLightKind kind){
+            switch(name){
+                case "guide":kind=AsteriaLineLightKind.FloorGuide;return true;
+                case "dash":kind=AsteriaLineLightKind.FloorDash;return true;
+                case "edge":kind=AsteriaLineLightKind.FloorEdge;return true;
+                case "pipe":kind=AsteriaLineLightKind.WallPipe;return true;
+                case "catwalk":kind=AsteriaLineLightKind.CatwalkEdge;return true;
+                case "mover":kind=AsteriaLineLightKind.Mover;return true;
+                case "structure":kind=AsteriaLineLightKind.Structure;return true;
+                default:kind=AsteriaLineLightKind.Unspecified;return false;
+            }
+        }
     }
 
     /// <summary>
@@ -30,12 +85,15 @@ namespace Omni.Asteria{
     /// 光源は通りの局所座標の区画の一覧（<see cref="AsteriaLineLightSectorTable"/>）にして StructuredBuffer で 1 回だけ渡し（光源・設定が変わったときだけ作り直す）、
     /// 毎カメラは通りの原点のカメラ相対の位置（倍精度の差を float にしたもの）と軸だけを渡す。画素は自分の位置を通りの局所座標にして、その区画の一覧だけを回す。
     /// Fail Closed（光を足さない = count 0、理由は <see cref="FailReason"/>）: 光源が無い、カメラの位置が取れない、fragment が StructuredBuffer を読めない（WebGPU などで
-    /// <see cref="SystemInfo.maxComputeBufferInputsFragment"/> が足りないとき。発光の帯は残る）。区画の上限を超えて捨てた光源は <see cref="Dropped"/> に数える（黙って減らさない）。
+    /// <see cref="SystemInfo.maxComputeBufferInputsFragment"/> が足りないとき。発光の帯は残る）、区画の一覧を作れない（区画の数が上限を超える置き方など）。
+    /// 区画あたりの上限は既定で自動（区画に届く光源の最大。捨てる光源 0）。計測で固定の上限にして捨てた光源は <see cref="Dropped"/> に数える（黙って減らさない）。
     /// </summary>
     public static class AsteriaLineLights{
-        /// <summary>区画の長さ（m）と、区画あたりの上限（本）の既定値。</summary>
+        /// <summary>区画の長さ（m）と、区画あたりの上限（本。0 = 自動 = 区画に届く光源の最大）の既定値。</summary>
         public const float DefaultSectorLength=20f;
-        public const int DefaultSectorCapacity=64;
+        public const int DefaultSectorCapacity=AsteriaLineLightSectors.AutoCapacity;
+        /// <summary>同じ直線上で続く同じ光源の線分を、区画ごとに 1 本へまとめる（既定）。</summary>
+        public const bool DefaultMergeCollinear=true;
         /// <summary>区画あたりの上限の最大（計測で上げられる範囲）。</summary>
         public const int MaxSectorCapacity=512;
         /// <summary>fragment が読む StructuredBuffer の数（光源と区画の一覧）。</summary>
@@ -54,6 +112,8 @@ namespace Omni.Asteria{
         private static Quaternion frame=Quaternion.identity;
         private static AsteriaLineLightSectorTable table;
         private static bool dirty;
+        // 区画の一覧を作れなかった理由（作り直すまで毎カメラの FailReason に出す。例外を毎カメラ繰り返さない）
+        private static string buildFailure;
         private static GraphicsBuffer lightBuffer,sectorBuffer,emptyLightBuffer,emptySectorBuffer;
 
         /// <summary>最後のカメラで Shader へ渡した光源の数（Fail Closed なら 0）。</summary>
@@ -76,9 +136,18 @@ namespace Omni.Asteria{
         /// <summary>区画の長さ（m）。</summary>
         public static float SectorLength{get=>sectorLength;set{float v=Mathf.Clamp(value,1f,1000f);if(v!=sectorLength){sectorLength=v;dirty=true;}}}
         private static float sectorLength=DefaultSectorLength;
-        /// <summary>区画あたりの上限（本）。</summary>
-        public static int SectorCapacity{get=>sectorCapacity;set{int v=Math.Clamp(value,1,MaxSectorCapacity);if(v!=sectorCapacity){sectorCapacity=v;dirty=true;}}}
+        /// <summary>区画あたりの上限（本。0 = 自動 = 区画に届く光源の最大で、捨てる光源 0。1 以上は計測用の固定の上限）。</summary>
+        public static int SectorCapacity{get=>sectorCapacity;set{int v=Math.Clamp(value,0,MaxSectorCapacity);if(v!=sectorCapacity){sectorCapacity=v;dirty=true;}}}
         private static int sectorCapacity=DefaultSectorCapacity;
+        /// <summary>同じ直線上で続く同じ光源の線分を区画ごとに 1 本へまとめるか（<see cref="AsteriaLineLightSectors.Build"/> の mergeCollinear）。</summary>
+        public static bool MergeCollinear{get=>mergeCollinear;set{if(value!=mergeCollinear){mergeCollinear=value;dirty=true;}}}
+        private static bool mergeCollinear=DefaultMergeCollinear;
+
+        /// <summary>計測・試験で変えられる設定（上限・区画の長さ・上限 K・まとめ・全光源の参照・診断）を既定へ戻す（光源は外さない）。</summary>
+        public static void ResetSettings(){
+            Limit=int.MaxValue;SectorLength=DefaultSectorLength;SectorCapacity=DefaultSectorCapacity;MergeCollinear=DefaultMergeCollinear;
+            ReferenceAllLights=false;DebugMode=0;ProbeIndex=0;
+        }
 
         /// <summary>光を足さない理由（足せるなら null）。光源の有無・カメラの位置・fragment が読める StructuredBuffer の数で決まる（純粋な判定。テストが直接調べる）。</summary>
         public static string FailClosedReason(bool haveLights,bool haveCamera,int fragmentBufferInputs){
@@ -107,7 +176,9 @@ namespace Omni.Asteria{
             int count=0;
             if(FailReason==null){
                 if(dirty){Rebuild();}
-                count=table.LightCount;
+                // 区画の一覧を作れなかった（Rebuild が理由を残した）ときは光を足さない（Fail Closed）
+                if(table==null){FailReason=buildFailure??"sector table unavailable";}
+                else{count=table.LightCount;}
             }
             // 原点と軸は、光源の有無に依らずカメラの位置があれば渡す（精度の検査 street:debug:4・7・8 と画面空間の反射が使う）
             if(haveCamera&&source!=null){
@@ -124,22 +195,32 @@ namespace Omni.Asteria{
         /// <summary>光を止め、光源を外して buffer を手放す（count = 0。空の buffer は結び直す）。</summary>
         public static void Clear(){
             Uploaded=0;FailReason=null;
-            source=null;table=null;dirty=false;
+            source=null;table=null;dirty=false;buildFailure=null;
             ReleaseBuffers();
             Shader.SetGlobalVector(ParamsId,Vector4.zero);
             EnsureBound();
         }
 
-        /// <summary>今の設定の区画の一覧を作り、GPU の buffer へ書いて結ぶ。</summary>
+        /// <summary>
+        /// 今の設定の区画の一覧を作り、GPU の buffer へ書いて結ぶ。作れない（区画の数が上限を超える置き方など）ときは table を null にして理由を残し、
+        /// 次に光源か設定が変わるまで作り直さない（BeginCamera が毎カメラ Fail Closed にする。例外を毎カメラ投げない）。
+        /// </summary>
         private static void Rebuild(){
             dirty=false;
+            table=null;buildFailure=null;
             IReadOnlyList<AsteriaLineLight> lights=source;
             if(source!=null&&limit<source.Count){
                 var limited=new List<AsteriaLineLight>(limit);
                 for(int i=0;i<limit;i++){limited.Add(source[i]);}
                 lights=limited;
             }
-            table=AsteriaLineLightSectors.Build(lights,originX,originY,originZ,frame,sectorLength,sectorCapacity);
+            try{
+                table=AsteriaLineLightSectors.Build(lights,originX,originY,originZ,frame,sectorLength,sectorCapacity,mergeCollinear);
+            }catch(Exception e) when(e is InvalidOperationException||e is ArgumentException){
+                buildFailure="sector table build failed: "+e.Message;
+                Debug.LogWarning("[AsteriaLineLights] 区画の一覧を作れないので線光源を足しません（Fail Closed）: "+e.Message);
+                return;
+            }
             if(SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null){return;}
             Vector4[] lightData=table.PackLightData();
             uint[] sectorData=table.PackSectorData();
@@ -209,8 +290,8 @@ namespace Omni.Asteria{
         /// <summary>状態の 1 行（street:status）。</summary>
         public static string Describe(){
             AsteriaLineLightSectorTable t=Table;
-            string sectors=t==null?"none":FormattableString.Invariant($"count={t.SectorCount} length={t.SectorLength:0.##}m start={t.StartS:0.##}m capacity={t.Capacity} mean={t.MeanCount:0.#} maxCandidates={t.MaxCandidates} overfull={t.OverfullSectors} dropped={t.Dropped}");
-            return FormattableString.Invariant($"lineLights uploaded={Uploaded} source={(source?.Count??0)} limit={(limit==int.MaxValue?"all":limit.ToString(System.Globalization.CultureInfo.InvariantCulture))} mode={(ReferenceAllLights?"all-lights(reference)":"sectors")} fail='{FailReason}' fragmentBuffers={SystemInfo.maxComputeBufferInputsFragment} sectors[{sectors}]");
+            string sectors=t==null?"none":FormattableString.Invariant($"count={t.SectorCount} length={t.SectorLength:0.##}m start={t.StartS:0.##}m capacity={t.Capacity}{(sectorCapacity==AsteriaLineLightSectors.AutoCapacity?"(auto)":"")} mean={t.MeanCount:0.#} maxCandidates={t.MaxCandidates} overfull={t.OverfullSectors} dropped={t.Dropped} merged={t.MergedCount}");
+            return FormattableString.Invariant($"lineLights uploaded={Uploaded} source={(source?.Count??0)} limit={(limit==int.MaxValue?"all":limit.ToString(System.Globalization.CultureInfo.InvariantCulture))} mode={(ReferenceAllLights?"all-lights(reference)":"sectors")} merge={(mergeCollinear?"on":"off")} fail='{FailReason??buildFailure}' fragmentBuffers={SystemInfo.maxComputeBufferInputsFragment} sectors[{sectors}]");
         }
     }
 
@@ -237,7 +318,7 @@ namespace Omni.Asteria{
         }
 
         /// <summary>
-        /// 画素（原点）での、法線 normal に対する放射照度（rgb）。Shader の式（線光源の放射照度の閉じた式。面の裏の部分は切り、範囲の窓は積分の重みで平均した距離で 1 回）。
+        /// 画素（原点）での、法線 normal に対する放射照度（rgb）。Shader の式（線光源の放射照度の閉じた式。届く距離の球の外と面の裏の部分は切り、範囲の窓は積分の重みで平均した距離で 1 回）。
         /// 点の和と違い、面が線に近くても点の間隔の明るい点（ビーズ）が出ず、線分を分けても和が変わらない。
         /// </summary>
         public static Vector3 DiffuseClosedForm(Vector3 a,Vector3 b,float radius,float range,Vector3 radiance,Vector3 normal){
@@ -246,16 +327,19 @@ namespace Omni.Asteria{
             if(segLength<1e-6f){return Vector3.zero;}
             Vector3 u=ab/segLength;
             float f0=Vector3.Dot(normal,a),fu=Vector3.Dot(normal,u);
-            float x0=0f,x1=segLength;
+            float along=Vector3.Dot(a,u);
+            Vector3 perpendicular=a-u*along;
+            float perpendicular2=Vector3.Dot(perpendicular,perpendicular);
+            // 届く距離の球の中の部分だけ（線分の長さ・継ぎ目に依らない。区画ごとにまとめた長い線分でも区画の境で値が跳ばない）
+            float halfChord=Mathf.Sqrt(Mathf.Max(range*range-perpendicular2,0f));
+            float x0=Mathf.Max(0f,-along-halfChord),x1=Mathf.Min(segLength,-along+halfChord);
             if(Mathf.Abs(fu)>1e-7f){
                 float xz=-f0/fu;
                 if(fu>0f){x0=Mathf.Max(x0,xz);}else{x1=Mathf.Min(x1,xz);}
             }
             else if(f0<=0f){return Vector3.zero;}
             if(x1<=x0){return Vector3.zero;}
-            float along=Vector3.Dot(a,u);
-            Vector3 perpendicular=a-u*along;
-            float h2=Vector3.Dot(perpendicular,perpendicular)+radius*radius;
+            float h2=perpendicular2+radius*radius;
             float y0=x0+along,y1=x1+along;
             float s0=Mathf.Sqrt(y0*y0+h2),s1=Mathf.Sqrt(y1*y1+h2);
             float invS01=1f/(s0*s1);
@@ -295,7 +379,7 @@ namespace Omni.Asteria{
 
         /// <summary>
         /// 鏡面の割合（放射輝度に掛ける）。反射の光線（原点から向き reflect）と、線分を含む直線の最近点で、円筒＋粗さの円錐の中に入る割合
-        /// （線に沿った方向は線分の範囲の中の分だけ = erf の差。連続する線分の和は 1）と、円錐が円筒より広いときのエネルギーの薄まり（AsteriaLineLights.hlsl と同じ式）。
+        /// （線に沿った方向は線分のうち届く距離の球の中の部分だけ = erf の差。連続する線分の和は 1）と、円錐が円筒より広いときのエネルギーの薄まり（AsteriaLineLights.hlsl と同じ式）。
         /// </summary>
         public static float SpecularCoverage(Vector3 a,Vector3 b,float radius,float range,Vector3 reflect,float roughness){
             float coneTan=Mathf.Max(roughness*roughness,0.002f);
@@ -313,8 +397,13 @@ namespace Omni.Asteria{
             float dist=Mathf.Max(q.magnitude,1e-3f);
             float spread=radius+dist*coneTan;
             if(miss2>9f*spread*spread){return 0f;}
+            // 線に沿った割合は、届く距離の球の中の部分 [lo, hi] だけ（拡散と同じ切り方。区画ごとにまとめた線分の長さに依らない）
+            float along0=Vector3.Dot(a,u);
+            float halfChord=Mathf.Sqrt(Mathf.Max(range*range-(Vector3.Dot(a,a)-along0*along0),0f));
+            float lo=Mathf.Max(0f,-along0-halfChord),hi=Mathf.Min(segLength,-along0+halfChord);
+            if(hi<=lo){return 0f;}
             float k=Mathf.Sqrt(2f*sin2)/spread;
-            float share=0.5f*(Erf(k*(segLength-x))+Erf(k*x));
+            float share=0.5f*(Erf(k*(hi-x))+Erf(k*(x-lo)));
             float coverage=Mathf.Exp(-2f*miss2/(spread*spread))*share;
             float energy=Mathf.Min(1f,radius/Mathf.Max(dist*coneTan,1e-4f));
             return coverage*energy*Window(dist,range);

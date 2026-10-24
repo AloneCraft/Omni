@@ -4,7 +4,7 @@
 // 画素の位置は OmniRadialObjectToLogicalCameraRelative（カメラ相対の Logical の差分）で、通りの原点のカメラ相対の位置を引いて局所座標にする。
 //
 // 拡散: 線分上の放射強度 dI = Le × 2r × dx の点光源の Lambert を、線分に沿って閉じた式で積分する（線光源の放射照度。法線に対するコサインを含む形）。
-//       面の裏へ回る部分（n·l < 0）は積分の前に線分を切り、範囲の窓は積分の重みで平均した距離で 1 回掛ける（AsteriaLineLightDiffuse）。
+//       積分の前に、届く距離の球の外の部分と面の裏へ回る部分（n·l < 0）を切り、範囲の窓は積分の重みで平均した距離で 1 回掛ける（AsteriaLineLightDiffuse）。
 //       点の和（以前の 3 点）は、面が線に近い（壁と線の 0.1 m など）と点の間隔（2.5 m）の明るい点（ビーズ）になった。積分は点の位置に依らず、継ぎ目でも和が変わらない。
 // 鏡面: 反射の光線と、線分を含む直線の最近点を求め、光線が円錐（粗さで広がる）の中で円筒に当たる割合を、放射輝度 × 割合で足す。
 //       線に沿った方向の割合は、線分の範囲の中にある分だけ（erf の差。AsteriaLineLightSpecularShare）。隣り合う線分の割合の和は 1 になるので、継ぎ目で筋が 2 倍にならない。
@@ -15,21 +15,24 @@
 // 区画の一覧（Docs/Plans/AsteriaNightStreet.md「線光源の区画の一覧」。C# の AsteriaLineLightSectors）:
 //   光源は通りの局所座標（X = 東、Y = 上、Z = 北 = s）の float で StructuredBuffer に 1 回だけ置き、毎カメラは通りの原点のカメラ相対の位置と軸だけを受け取る。
 //   画素は自分の位置・法線・視線を通りの局所座標にし、s の区画（一定の長さ）の一覧の光源だけを回す。一覧は「その区画の画素に届きうる光源」（届く範囲の s の区間と区画が重なるもの）なので、
-//   一覧に無い光源は、線分の最近点が届く距離より遠く、下の打ち切りで必ず 0 になる（上限を超えて捨てた分を除き、全光源を回した結果と一致する。和の順は、床の高さの光源 → そのほか、どちらの中も番号は昇順）。
+//   一覧に無い光源は、線分の最近点が届く距離より遠く、下の打ち切りで必ず 0 になる（まとめず、上限を超えて捨てない限り、全光源を回した結果と一致する。和の順は、床の高さの光源 → そのほか、どちらの中も番号は昇順）。
+//   既定では、同じ直線上で続く同じ光源の線分を区画ごとに 1 本の項目へまとめる（buffer の元の光源の後ろに置く）。拡散の積分と鏡面の割合は分けても同じで、
+//   違いは範囲の窓を 1 回で掛けることと届く距離の打ち切りだけ（Docs/Plans/AsteriaNightStreet.md「線光源の届く距離と区画のまとめ」）。
 //   位置の精度: 画素の局所の位置 = R^T (画素のカメラ相対 − 原点のカメラ相対)。原点のカメラ相対は CPU が倍精度の差を取ってから float にした値（以前の光源の端点と同じ作り方）、
 //   光源の局所の端点は通りの原点からの差を倍精度で回してから float にした値。通りの長さ（数百 m）の float の刻みは 0.1 mm 以下。
 // WebGPU などで fragment が StructuredBuffer を読めないときは、C# が光源の数を 0 にして光を足さない（Fail Closed。発光の帯は残る）。
 #ifndef ASTERIA_LINE_LIGHTS_INCLUDED
 #define ASTERIA_LINE_LIGHTS_INCLUDED
 
-// 光源 1 本 = float4 × 3: (始点の局所 xyz、届く距離 m)、(終点の局所 xyz、円筒の半径 m)、(表面の放射輝度 rgb（HDR。見える発光と同じ値）、0)
+// 項目 1 つ = float4 × 3: (始点の局所 xyz、届く距離 m)、(終点の局所 xyz、円筒の半径 m)、(表面の放射輝度 rgb（HDR。見える発光と同じ値）、0)。
+// 先頭の _AsteriaLineLightsParams.x 個が元の光源、その後ろが区画ごとにまとめた項目（区画の一覧だけが指す）
 StructuredBuffer<float4> _AsteriaLineLightData;
 // 区画ごとに stride（= 区画の上限 + 1）個の uint: [本数 | 床の高さの光源の本数 << 16, 光源の番号 × 本数（先頭の床の高さの光源の本数ぶんが床の高さの光源。どちらの中も昇順）]
 StructuredBuffer<uint> _AsteriaLineLightSectorData;
 // x = 最初の区画の始まりの s（m）、y = 1 / 区画の長さ（1/m）、z = 区画の数、w = stride
 float4 _AsteriaLineLightSectors;
-// x = 光源の総数（0 なら何もしない = 光が出ない Fail Closed）、y = 診断（street:debug:N）、z = 精度の検査で調べる光源の番号、
-// w = 1 なら区画を使わず全光源を回す（検証の参照。旧方式と同じ本数）
+// x = 元の光源の数（0 なら何もしない = 光が出ない Fail Closed）、y = 診断（street:debug:N）、z = 精度の検査で調べる光源の番号、
+// w = 1 なら区画を使わず元の光源をすべて回す（検証の参照。旧方式と同じ本数。まとめた項目は回さない）
 float4 _AsteriaLineLightsParams;
 
 // 通りの原点（局所 0）のカメラ相対の位置（m）。CPU が倍精度の差を取ってから float にしたもの。光の計算と精度の検査（実験 E3。street:debug:4〜8）の両方が使う
@@ -42,7 +45,7 @@ float4 _AsteriaStreetCol2;
 float4 _AsteriaStreetProbeA;
 float4 _AsteriaStreetProbeB;
 
-// 床の映り込みの実験（実験 E2。Docs/Plans/AsteriaNightStreet.md「E2 の結果」）。AsteriaStreetStrip が毎カメラ書く。
+// 床の映り込みの実験（実験 E2。Docs/Plans/AsteriaNightStreet.md「E2 の結果」）。AsteriaStreet が毎カメラ書く。
 // x = 画面空間の反射（AsteriaStreetSsr）がこのカメラで床の鏡面を受け持つ（1 なら forward は床の線光源の鏡面を足さない。SSR のパスが同じ式で足す）、
 // y = 床の粗さのむら（水たまり）を使う（0 なら材質の粗さの一様な値）。どちらも 0 が既定（E1 の見た目）。
 float4 _AsteriaStreetSsr;
@@ -130,9 +133,15 @@ float AsteriaLineLightDiffuse(float3 a, float3 u, float segLength, float3 n, flo
 {
     float f0 = dot(n, a);
     float fu = dot(n, u);
-    // 面の表側（n·(線上の点) > 0）の部分だけ。x = 始点からの距離
-    float x0 = 0.0;
-    float x1 = segLength;
+    float along = dot(a, u);
+    float3 perpendicular = a - u * along;
+    float perpendicular2 = dot(perpendicular, perpendicular);
+    // 届く距離の球の中の部分だけ（x = 始点からの距離。画素の足 x = −along から ±√(range² − 直線までの距離²)）。
+    // 線分の長さ・継ぎ目の位置に依らない（区画ごとにまとめた長い線分でも、届く距離の外の部分は足さない。区画の境で値が跳ばない）
+    float halfChord = sqrt(max(range * range - perpendicular2, 0.0));
+    float x0 = max(0.0, -along - halfChord);
+    float x1 = min(segLength, -along + halfChord);
+    // 面の表側（n·(線上の点) > 0）の部分だけ
     if (abs(fu) > 1e-7)
     {
         float xz = -f0 / fu;
@@ -146,9 +155,7 @@ float AsteriaLineLightDiffuse(float3 a, float3 u, float segLength, float3 n, flo
     {
         return 0.0;
     }
-    float along = dot(a, u);
-    float3 perpendicular = a - u * along;
-    float h2 = dot(perpendicular, perpendicular) + radius * radius;
+    float h2 = perpendicular2 + radius * radius;
     float y0 = x0 + along;
     float y1 = x1 + along;
     float s0 = sqrt(y0 * y0 + h2);
@@ -170,7 +177,7 @@ float AsteriaLineLightDiffuse(float3 a, float3 u, float segLength, float3 n, flo
 
 // 鏡面の割合（Le に掛ける）。a・u・segLength は拡散と同じ、r = 反射の向き（単位）、coneTan = 粗さの円錐の半角の tan。
 // 光線と、線分を含む直線の最近点 q（直線上の位置 x）での外れ miss と、線に沿った方向の割合（光線からの外れが exp(−2 d²/spread²) の重みを、
-// 線に沿って線分の範囲で積分して正規化したもの = 0.5 (erf(k (L − x)) + erf(k x))、k = √2 sinθ / spread）の積。
+// 線に沿って線分の範囲（届く距離の球の中の部分 [lo, hi]）で積分して正規化したもの = 0.5 (erf(k (hi − x)) + erf(k (x − lo)))、k = √2 sinθ / spread）の積。
 // 割合は線分が連続すれば足して 1（継ぎ目で 2 倍にならない）。線分の中ほどでは 1 で、端は鏡像の端を中心にぼける。
 float AsteriaLineLightSpecular(float3 a, float3 u, float segLength, float3 r, float radius, float range, float coneTan)
 {
@@ -192,8 +199,18 @@ float AsteriaLineLightSpecular(float3 a, float3 u, float segLength, float3 r, fl
     {
         return 0.0;
     }
+    // 線に沿った割合は、線分のうち届く距離の球の中の部分 [lo, hi] だけで求める（拡散と同じ切り方。光線が線とほぼ平行だと erf の幅が長く、
+    // 球の外の線分の端が割合を変え、区画ごとにまとめた線分の長さの違いで区画の境に跳びが出るため）
+    float along0 = dot(a, u);
+    float halfChord = sqrt(max(range * range - (dot(a, a) - along0 * along0), 0.0));
+    float lo = max(0.0, -along0 - halfChord);
+    float hi = min(segLength, -along0 + halfChord);
+    if (hi <= lo)
+    {
+        return 0.0;
+    }
     float k = sqrt(2.0 * sin2) / spread;
-    float share = 0.5 * (AsteriaLineLightErf(k * (segLength - x)) + AsteriaLineLightErf(k * x));
+    float share = 0.5 * (AsteriaLineLightErf(k * (hi - x)) + AsteriaLineLightErf(k * (x - lo)));
     float coverage = exp(-2.0 * miss2 / (spread * spread)) * share;
     // 円筒の幅 2r に対し円錐の幅が広いほど、放射輝度が薄まる（総エネルギーの保存）
     float energy = min(1.0, radius / max(dist * coneTan, 1e-4));

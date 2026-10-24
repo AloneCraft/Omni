@@ -55,6 +55,8 @@ namespace Omni.Asteria{
         public int KitVertexCount{get;private set;}
         public int KitTriangleCount{get;private set;}
         public string KitTier=>this.m_Catalog?.Tier;
+        /// <summary>使っている都市キットの採用結果（夜の通りの外装も同じものを使う）。Start の前は null。</summary>
+        public AsteriaKitCatalog KitCatalog=>this.m_Catalog;
         /// <summary>true ならキットの副塔、false なら既存の形を描く（A/B の比較用。キットが使えないときは既存の形のまま）。</summary>
         public bool KitSecondaries{
             get=>this.m_UseKit&&this.KitAvailable;
@@ -95,6 +97,48 @@ namespace Omni.Asteria{
             AsteriaNode ht=world.Node("landmarks","heroTower");
             this.HeroSite=this.Site("HeroTower",ht.Number("latitudeDeg"),ht.Number("longitudeDeg"),height,radius);
             this.Add(this.HeroSite.Transform,"HeroTowers",AsteriaLandmarkModel.HeroTowers(world),radius);
+            this.BuildElevator(world,radius);
+        }
+
+        // ───────────────────────── 昇降台（発着台の中心の真下。物語の D2 で降りる） ─────────────────────────
+
+        private L.Transform m_ElevatorPose;
+        private RadialBatchInstanceHandle m_ElevatorHandle;
+        private double m_ElevatorPadAltitude;
+
+        /// <summary>夜の通りの枠（Start の後。名所の塔の Site から作る。<see cref="AsteriaStreetFrame"/>）。</summary>
+        public AsteriaStreetFrame StreetFrame{get;private set;}
+        /// <summary>昇降台があるか（Start の後）。</summary>
+        public bool ElevatorAvailable=>this.m_ElevatorPose!=null;
+        /// <summary>台が上（発着台の開口を埋める）にいるときの上面の、通りの局所の高さ（m）。</summary>
+        public double ElevatorTopHeight{get;private set;}
+        /// <summary>いまの台の上面の、通りの局所の高さ（m）。</summary>
+        public double ElevatorHeight{get;private set;}
+
+        private void BuildElevator(AsteriaWorld world,double radius){
+            if(!AsteriaStreetFrame.TryFromLandmarks(this,world,out AsteriaStreetFrame frame)){return;}
+            this.StreetFrame=frame;
+            double padAltitude=world.Node("lander","landingPad").Number("altitude");
+            this.m_ElevatorPadAltitude=padAltitude;
+            this.ElevatorTopHeight=AsteriaElevatorModel.TopHeight(padAltitude,frame.SiteZ,radius,frame.SiteY);
+            MeshRenderer renderer=this.CreateRenderer(this.HeroSite.Transform,"Elevator",AsteriaElevatorModel.Platform((float)frame.SiteZ,(float)padAltitude).Build("AsteriaElevator",0),this.m_Material);
+            this.m_ElevatorPose=renderer.GetComponent<L.Transform>();
+            this.m_ElevatorHandle=RadialBatchRendererRegistry.Register(renderer);
+            this.m_Handles.Add(this.m_ElevatorHandle);
+            this.ElevatorHeight=double.NaN;
+            this.SetElevatorHeight(this.ElevatorTopHeight);
+        }
+
+        /// <summary>台の上面を通りの局所の高さ height（m。下は <see cref="AsteriaElevatorModel.BottomClearance"/>、上は <see cref="ElevatorTopHeight"/> で止める）へ動かす。</summary>
+        public void SetElevatorHeight(double height){
+            if(this.m_ElevatorPose==null||!double.IsFinite(height)){return;}
+            height=Math.Clamp(height,AsteriaElevatorModel.BottomClearance,Math.Max(AsteriaElevatorModel.BottomClearance,this.ElevatorTopHeight));
+            if(height==this.ElevatorHeight){return;}
+            this.ElevatorHeight=height;
+            AsteriaStreetFrame frame=this.StreetFrame;
+            this.m_ElevatorPose.LocalPosition=AsteriaMath.Vector(0.0,AsteriaElevatorModel.PlatformOffsetY(height,frame.SiteY,this.m_ElevatorPadAltitude),0.0);
+            this.m_ElevatorPose.SyncUnityTransform();
+            if(this.m_ElevatorHandle.IsValid){RadialBatchRendererRegistry.MarkDirty(this.m_ElevatorHandle,RadialBatchDirtyFlags.Transform);}
         }
 
         /// <summary>

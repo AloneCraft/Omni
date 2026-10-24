@@ -151,11 +151,12 @@ namespace Omni.Asteria{
                 }
                 kit.Box(new Vector3((x0+x1)/2,alt-6.5f,0),new Vector3(x1-x0,1,ww*0.6f),AsteriaPart.Gold);
             }
-            // 発着台（主塔の北側、高さ landingPad.altitude）
+            // 発着台（主塔の北側、高さ landingPad.altitude）。中心に昇降台の開口を開け、真下に昇降台の柱 4 本を立てる（AsteriaElevatorModel。台は AsteriaLandmarks が動かす）
             AsteriaNode pad=world.Node("lander","landingPad");
             float pr=(float)pad.Number("diameter")/2,padAlt=(float)pad.Number("altitude");
             float py=PadNorthOffset(world);
-            kit.Cylinder(new Vector3(0,padAlt-4,py),pr,4,48,AsteriaPart.Light);
+            AsteriaElevatorModel.PadWithOpening(kit,new Vector3(0,padAlt-AsteriaElevatorModel.PadThickness,py),pr,AsteriaElevatorModel.PadThickness,AsteriaElevatorModel.OpeningSize,48,AsteriaPart.Light);
+            AsteriaElevatorModel.AddPillars(kit,py,padAlt);
             kit.Box(new Vector3(0,padAlt-8,fy/2+3),new Vector3(12,12,10),AsteriaPart.Dark);
             kit.Annulus(new Vector2(0,py),pr-1.5f,pr-0.8f,padAlt,padAlt+0.05f,48,AsteriaPart.Gold);
             // 垂れ幕（西の面）。設計図は壁の 2 m 外だが、縦の稜線（幅 20 m、壁から 10 m 張り出す）が中央を貫いて文字が隠れるので、

@@ -13,6 +13,11 @@ namespace Omni.Asteria.Tests{
     public sealed class AsteriaLineLightsTests{
         private static readonly Vector3 Radiance=Vector3.one;
         private const string ContractPath="Assets/Omni/Development/Tests/EditMode/Asteria/AsteriaLineLightsContract.compute";
+        private LineLightSettingsScope settings;
+
+        // 静的な設定（上限・区画・まとめ）を試験の間だけ既定にし、後で元へ戻す（AsteriaLineLightSectorsTests と同じ）
+        [SetUp]public void SetUp(){this.settings=new LineLightSettingsScope();}
+        [TearDown]public void TearDown(){this.settings?.Dispose();this.settings=null;}
 
         /// <summary>
         /// 拡散の閉じた式は、4,096 点の参照に近い。線分の長さ 2・7.5・15 m、線から 0.1〜8 m（決まった乱数の向き・法線・線に沿った位置）。

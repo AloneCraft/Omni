@@ -12,7 +12,7 @@ Shader "Omni/Asteria/AsteriaStructure"
         [NoScaleOffset] _ShipOrmMap("Ship ORM", 2D) = "white" {}
         [NoScaleOffset] _ShipEmissionMap("Ship Emission", 2D) = "black" {}
         [NoScaleOffset][Normal] _ShipNormalMap("Ship Normal", 2D) = "bump" {}
-        // ForwardLit の Stencil（材質ごとに書く bit と値を決める。WriteMask が 0 の既定では何も書かない）。夜の通りの床の画素の印が使う（AsteriaStreetStrip.FloorStencilBit）。
+        // ForwardLit の Stencil（材質ごとに書く bit と値を決める。WriteMask が 0 の既定では何も書かない）。夜の通りの床の画素の印が使う（AsteriaStreet.FloorStencilBit）。
         [HideInInspector] _AsteriaStencilRef("Stencil Ref", Float) = 0
         [HideInInspector] _AsteriaStencilWriteMask("Stencil Write Mask", Float) = 0
         // Radial ワープ用プロパティ(MaterialPropertyBlock で上書きされる)。宣言が無いと上書きが静かに無視されます。

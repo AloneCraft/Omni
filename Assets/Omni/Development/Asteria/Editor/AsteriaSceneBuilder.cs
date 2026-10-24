@@ -198,13 +198,18 @@ namespace Omni.Asteria.Editor{
             L.Transform relayPose=Child(worldObject.transform,"Relay",L.Vector3.Zero,L.Quaternion.Identity);
             var relay=relayPose.GetComponent<AsteriaRelay>();if(relay==null){relay=relayPose.gameObject.AddComponent<AsteriaRelay>();}
             relay.Configure(shading,collectorMaterial,cameraPose);EditorUtility.SetDirty(relay);
-            // 夜の通りの実験 E1（Docs/Plans/AsteriaNightStreet.md）。既定では何も置かない（street:on で置く）。材質は AsteriaStructure の Kind 3・y = 6（z = 粗さ）。
+            // 夜の通り（Docs/Plans/AsteriaNightStreet.md）。既定では何も置かない（street:on・物語の D2 で置く）。材質は AsteriaStructure の Kind 3・y = 6（z = 粗さ）。
             L.Transform streetPose=Child(worldObject.transform,"Street",L.Vector3.Zero,L.Quaternion.Identity);
-            var street=streetPose.GetComponent<AsteriaStreetStrip>();if(street==null){street=streetPose.gameObject.AddComponent<AsteriaStreetStrip>();}
+            var street=streetPose.GetComponent<AsteriaStreet>();if(street==null){street=streetPose.gameObject.AddComponent<AsteriaStreet>();}
             Material streetFloor=StructureMaterial(Folder+"/Materials/AsteriaStreetFloor.mat","AsteriaStreetFloor",new Vector4(3,6,0.05f,1),new Color(0.03f,0.03f,0.035f));
             Material streetWall=StructureMaterial(Folder+"/Materials/AsteriaStreetWall.mat","AsteriaStreetWall",new Vector4(3,6,0.55f,1),new Color(0.06f,0.06f,0.07f));
+            // 壁の材質は、建物の外装（頂点の Tag = −1）に都市キットと同じトリムシートを使う（テクスチャだけ AsteriaKitTrim から写す）
+            if(kitCatalog!=null&&kitCatalog.Material!=null){
+                foreach(string texture in new[]{"_ShipBaseMap","_ShipOrmMap","_ShipEmissionMap","_ShipNormalMap"}){streetWall.SetTexture(texture,kitCatalog.Material.GetTexture(texture));}
+                EditorUtility.SetDirty(streetWall);
+            }
             // 床の画素の印（床が Stencil の bit を立て、壁と導線の帯が消す。画面空間の反射が、床と導線の帯を分けるのに使う）
-            AsteriaStreetStrip.ConfigureFloorStencil(streetFloor,streetWall);
+            AsteriaStreet.ConfigureFloorStencil(streetFloor,streetWall);
             street.Configure(shading,streetFloor,streetWall);EditorUtility.SetDirty(street);
             // 着陸艇（全長 18 m。物語の進行が位置を与える。名所と同じ材質の部位 11〜15）
             L.Transform landerPose=Child(worldObject.transform,"Lander",L.Vector3.Zero,L.Quaternion.Identity);

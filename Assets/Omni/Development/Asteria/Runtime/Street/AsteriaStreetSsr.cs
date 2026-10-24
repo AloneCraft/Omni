@@ -12,7 +12,7 @@ namespace Omni.Asteria{
     /// 不透明描画と大気の合成の後に、色を全解像度で複製し、床の画素へだけ反射（Fresnel × 反射の光線が当たった画素の色。当たらなければ線光源の鏡面）を足す
     /// （Shaders/AsteriaStreetSsr.shader）。URP 標準の SSR は使わない（Radial の写像後の深度・法線を線形の透視として読むため）。
     /// パスが動くカメラでは、床の線光源の鏡面は forward が足さずこのパスが足す（_AsteriaStreetSsr.x。パスを記録できなかったカメラでは 0 のままで、forward が足す = 鏡面が消えない）。
-    /// 床の画素は Stencil の印（<see cref="AsteriaStreetStrip.FloorStencilBit"/>）で決める。深度の 3 cm の差は距離に依らず分けられず、床の上の導線の発光の帯と区別できないため。印を取り出す全画面のパスを先に 1 つ足す。
+    /// 床の画素は Stencil の印（<see cref="AsteriaStreet.FloorStencilBit"/>）で決める。深度の 3 cm の差は距離に依らず分けられず、床の上の導線の発光の帯と区別できないため。印を取り出す全画面のパスを先に 1 つ足す。
     /// 線光源の診断（street:debug:1〜8）の間と、材質が印を書かない・MSAA のカメラでは、パスを足さない（forward だけの結果）。
     /// 実験の置き場: Shader は Shader.Find で探す（Player ビルドには入らない。Fail Closed で、鏡面は forward の解析の式だけになる）。方式が決まったら参照を持たせる。
     /// </summary>
@@ -21,6 +21,7 @@ namespace Omni.Asteria{
         private static readonly int GlobalId=Shader.PropertyToID("_AsteriaStreetSsr");
         private static readonly int ParamsId=Shader.PropertyToID("_StreetSsrParams");
         private static readonly int FloorId=Shader.PropertyToID("_StreetSsrFloor");
+        private static readonly int FloorStartId=Shader.PropertyToID("_StreetSsrFloorStart");
         private static readonly int DepthId=Shader.PropertyToID("_StreetSsrDepth");
         private static readonly int FloorMaskId=Shader.PropertyToID("_StreetSsrFloorMask");
         // Shader の Pass の番号（0 = 反射、1 = 床の画素の印の取り出し）
@@ -51,7 +52,7 @@ namespace Omni.Asteria{
         private Material material;
         private Pass pass;
         private bool shaderMissing;
-        private float halfWidth,length,roughness;
+        private float halfWidth,floorStart,floorEnd,roughness;
 
         /// <summary>Shader が見つかり、Material を作れたか（見つからない・WebGPU のとき、パスは足さず、鏡面は forward の解析の式だけ）。</summary>
         public bool Available{
@@ -71,9 +72,9 @@ namespace Omni.Asteria{
         /// <summary>
         /// カメラの描画の開始時に呼ぶ。床の水たまりの有無を書き、Game のカメラへパスを足す（有効のとき）。
         /// パスが記録された時点で _AsteriaStreetSsr.x = 1 にする（forward の床の鏡面を止める）。ここでは 0。
-        /// floorMarked = 床と壁の材質が床の画素の印を書く設定か（<see cref="AsteriaStreetStrip.MarksFloorStencil"/>）。
+        /// floorMarked = 床と壁の材質が床の画素の印を書く設定か（<see cref="AsteriaStreet.MarksFloorStencil"/>）。floorStart・floorEnd は床の南・北の端の s（m）。
         /// </summary>
-        public void BeginCamera(Camera camera,bool haveCamera,float stripHalfWidth,float stripLength,float floorRoughness,bool floorMarked){
+        public void BeginCamera(Camera camera,bool haveCamera,float floorHalfWidth,float floorStart,float floorEnd,float floorRoughness,bool floorMarked){
             Shader.SetGlobalVector(GlobalId,new Vector4(0f,this.WetVariation?1f:0f,0f,0f));
             if(!this.Enabled||!haveCamera||camera==null||camera.cameraType!=CameraType.Game||!this.Available){return;}
             // 線光源の診断（拡散だけ・鏡面だけ・精度の検査値）は forward だけの結果にする。パスを足すと、検査値（street:debug:4〜8）へ鏡面が足されて値が壊れ、
@@ -83,7 +84,7 @@ namespace Omni.Asteria{
             if(!floorMarked){LastSkip="street materials do not write the floor stencil";return;}
             var data=camera.GetUniversalAdditionalCameraData();
             if(data==null||data.scriptableRenderer==null){return;}
-            this.halfWidth=stripHalfWidth;this.length=stripLength;this.roughness=floorRoughness;
+            this.halfWidth=floorHalfWidth;this.floorStart=floorStart;this.floorEnd=floorEnd;this.roughness=floorRoughness;
             data.scriptableRenderer.EnqueuePass(this.pass);
             EnqueuedCount++;
         }
@@ -114,7 +115,7 @@ namespace Omni.Asteria{
         /// <summary>床の画素の印（Stencil）を取り出し、カメラの色を複製し、深度と印を読みながら床へ反射を足して書き戻す Render Graph のパス。</summary>
         private sealed class Pass:ScriptableRenderPass{
             private readonly AsteriaStreetSsr owner;
-            private sealed class PassData{public TextureHandle Source;public TextureHandle Depth;public TextureHandle FloorMask;public Material Material;public Vector4 Params;public Vector4 Floor;}
+            private sealed class PassData{public TextureHandle Source;public TextureHandle Depth;public TextureHandle FloorMask;public Material Material;public Vector4 Params;public Vector4 Floor;public float FloorStart;}
 
             public Pass(AsteriaStreetSsr owner){
                 this.owner=owner;
@@ -156,7 +157,7 @@ namespace Omni.Asteria{
                 using(var builder=renderGraph.AddRasterRenderPass<PassData>("Asteria Street SSR",out var data)){
                     data.Source=copy;data.Depth=depthAttachment;data.FloorMask=floorMask;data.Material=s.material;
                     data.Params=new Vector4(s.Steps,s.MaxDistance,s.Thickness,s.DebugMode);
-                    data.Floor=new Vector4(s.halfWidth,s.length,s.roughness,s.FloorTolerance);
+                    data.Floor=new Vector4(s.halfWidth,s.floorEnd,s.roughness,s.FloorTolerance);data.FloorStart=s.floorStart;
                     builder.UseTexture(copy,AccessFlags.Read);
                     builder.UseTexture(data.Depth,AccessFlags.Read);
                     builder.UseTexture(floorMask,AccessFlags.Read);
@@ -166,6 +167,7 @@ namespace Omni.Asteria{
                         d.Material.SetTexture(FloorMaskId,d.FloorMask);
                         d.Material.SetVector(ParamsId,d.Params);
                         d.Material.SetVector(FloorId,d.Floor);
+                        d.Material.SetFloat(FloorStartId,d.FloorStart);
                         Blitter.BlitTexture(ctx.cmd,d.Source,new Vector4(1,1,0,0),d.Material,ReflectionPass);
                     });
                 }

@@ -13,7 +13,7 @@ namespace Omni.Asteria.Tests{
             this.manifest=AsteriaVoiceManifest.Parse(File.ReadAllText("Assets/Omni/Development/Asteria/Audio/Voice/AsteriaVoiceManifest.json"));
         }
 
-        /// <summary>ショットは 0 秒から始まり、隙間も重なりもなく続き、物語の長さ（594 秒）で終わる。どれも長さが正。</summary>
+        /// <summary>ショットは 0 秒から始まり、隙間も重なりもなく続き、物語の長さ（639 秒。D1 の終わり 594 秒の後に D2 の 45 秒）で終わる。どれも長さが正。</summary>
         [Test]
         public void ShotsCoverTheWholeStoryWithoutGaps(){
             var shots=AsteriaStoryTimeline.All;
@@ -67,12 +67,14 @@ namespace Omni.Asteria.Tests{
                         // 注視点は表面より内側でなければよい（半径 0 は惑星の中心の向きへ向く指定。AngularPan と組む）
                         else if(p.C!=0){Assert.That(p.C,Is.GreaterThanOrEqualTo(6.5e6),shot.Name+": 惑星の中に注視点がある");}
                     }
-                    if(p.Kind!=AsteriaStoryPointKind.ShipLocal&&p.Kind!=AsteriaStoryPointKind.MoonOffset&&p.Kind!=AsteriaStoryPointKind.SwarmLocal&&p.Kind!=AsteriaStoryPointKind.RelayLocal){Assert.That(Math.Abs(p.A),Is.LessThanOrEqualTo(90),shot.Name+": 緯度");}
+                    if(p.Kind!=AsteriaStoryPointKind.ShipLocal&&p.Kind!=AsteriaStoryPointKind.MoonOffset&&p.Kind!=AsteriaStoryPointKind.SwarmLocal&&p.Kind!=AsteriaStoryPointKind.RelayLocal&&p.Kind!=AsteriaStoryPointKind.StreetLocal){Assert.That(Math.Abs(p.A),Is.LessThanOrEqualTo(90),shot.Name+": 緯度");}
                 }
                 Assert.That(shot.Fov,Is.InRange(20,120),shot.Name);
                 if(shot.CameraFrom.Kind==AsteriaStoryPointKind.ShipLocal){Assert.That(shot.CameraTo.Kind,Is.EqualTo(AsteriaStoryPointKind.ShipLocal),shot.Name);}
                 if(shot.CameraFrom.Kind==AsteriaStoryPointKind.SwarmLocal){Assert.That(shot.CameraTo.Kind,Is.EqualTo(AsteriaStoryPointKind.SwarmLocal),shot.Name);}
                 if(shot.CameraFrom.Kind==AsteriaStoryPointKind.RelayLocal){Assert.That(shot.CameraTo.Kind,Is.EqualTo(AsteriaStoryPointKind.RelayLocal),shot.Name);}
+                if(shot.CameraFrom.Kind==AsteriaStoryPointKind.StreetLocal){Assert.That(shot.CameraTo.Kind,Is.EqualTo(AsteriaStoryPointKind.StreetLocal),shot.Name);}
+                Assert.That(shot.MoveStart,Is.InRange(0,1),shot.Name);Assert.That(shot.MoveEnd,Is.GreaterThan(shot.MoveStart),shot.Name);Assert.That(shot.MoveEnd,Is.LessThanOrEqualTo(1),shot.Name);
                 if(shot.CameraFrom.Kind==AsteriaStoryPointKind.MoonSurface||shot.CameraFrom.Kind==AsteriaStoryPointKind.MoonSunSurface){Assert.That((shot.CameraTo.Kind,shot.CameraTo.Index),Is.EqualTo((shot.CameraFrom.Kind,shot.CameraFrom.Index)),shot.Name);}
                 if(shot.FovTo>0){Assert.That(shot.FovTo,Is.InRange(0.5,shot.Fov),shot.Name+": 視野角を絞る");Assert.That(shot.FovStart,Is.InRange(0,0.95),shot.Name);}
                 if(shot.CameraFrom.Kind==AsteriaStoryPointKind.MoonOffset){Assert.That((shot.CameraTo.Kind,shot.CameraTo.Index),Is.EqualTo((shot.CameraFrom.Kind,shot.CameraFrom.Index)),shot.Name);}
@@ -126,10 +128,47 @@ namespace Omni.Asteria.Tests{
             Assert.That(Mode("C3 着陸"),Is.EqualTo(AsteriaLanderMode.Pad));
             Assert.That(Mode("C4 "),Is.EqualTo(AsteriaLanderMode.Pad));
             Assert.That(Mode("D1 "),Is.EqualTo(AsteriaLanderMode.Pad));
+            Assert.That(Mode("D2 "),Is.EqualTo(AsteriaLanderMode.Pad),"降りる間も着陸艇は発着台に駐機したまま");
             AsteriaVoiceLine separation=this.manifest.Lines.First(l=>l.Id=="B2-1"),landing=this.manifest.Lines.First(l=>l.Id=="C3-5");
             Assert.That(AsteriaStoryTimeline.SeparationStart,Is.EqualTo(separation.Start).Within(1.0),"係留解除は B2-1 の頃");
             Assert.That(AsteriaStoryTimeline.TouchdownTime,Is.LessThan(landing.Start),"着陸の確認の前に接地する");
             Assert.That(AsteriaStoryTimeline.LandingStart,Is.EqualTo(AsteriaStoryTimeline.ShotAt(AsteriaStoryTimeline.LandingStart,out _).Start).Within(1e-9),"降下の開始はショットの頭");
+        }
+
+        /// <summary>
+        /// D2「夜の街へ」（Docs/Plans/AsteriaNightStreet.md「決定案」の降りる台本）: D1 の終わり（594 秒）から 45 秒。夜の通りの局所座標で、発着台の上の目の高さ（900 + 1.7 m）から
+        /// 床の目の高さ（1.7 m）へ、3〜41 秒に smoothstep で降りる（最大の速さ 約 35.5 m/s）。視線は最初の 6 秒で D1 の終わりの空から通りの先の目の高さへ振る
+        /// （着いたときは水平）。新しい台詞は無い（声の台詞はすべて D2 より前に終わる）。視線の先は計画書の案の北端 260 m から 150 m へ変えた（AsteriaStoryTimeline.DescentLookNorth）。
+        /// </summary>
+        [Test]
+        public void D2DescendsFromThePadToTheStreetWithoutLines(){
+            AsteriaStoryShot d1=AsteriaStoryTimeline.All.First(x=>x.Name.StartsWith("D1 ",StringComparison.Ordinal));
+            AsteriaStoryShot d2=AsteriaStoryTimeline.All.First(x=>x.Name.StartsWith("D2 ",StringComparison.Ordinal));
+            Assert.That(d1.End,Is.EqualTo(AsteriaStoryTimeline.EndingTime));
+            Assert.That(AsteriaStoryTimeline.EndingTime,Is.EqualTo(594));
+            Assert.That(d2.Start,Is.EqualTo(594));Assert.That(d2.End,Is.EqualTo(639));Assert.That(d2.End,Is.EqualTo(AsteriaStoryTimeline.Duration));
+            Assert.That(d2.CameraFrom.Kind,Is.EqualTo(AsteriaStoryPointKind.StreetLocal));
+            Assert.That((d2.CameraFrom.A,d2.CameraFrom.C,d2.CameraTo.A,d2.CameraTo.C),Is.EqualTo((0.0,AsteriaStoryTimeline.DescentStandNorth,0.0,AsteriaStoryTimeline.DescentStandNorth)),"昇降台に立って垂直に降りる");
+            // 立つ所は台の上（北の縁の内側）で、発着台の開口の縁より内側（降り始めに開口の壁を抜けない）
+            Assert.That(AsteriaStoryTimeline.DescentStandNorth,Is.LessThan(AsteriaElevatorModel.PlatformSize/2));
+            Assert.That(AsteriaStoryTimeline.DescentStandNorth,Is.LessThan(AsteriaElevatorModel.OpeningSize/2));
+            Assert.That(AsteriaStoryTimeline.DescentStandNorth,Is.GreaterThan(AsteriaElevatorModel.PlatformSize/2-0.2),"縁の近く（台の板が隠すのは俯角 83° より下だけ）");
+            Assert.That(d2.CameraFrom.B,Is.EqualTo(AsteriaStoryTimeline.PadAltitude+1.7).Within(1e-9));
+            Assert.That(d2.CameraTo.B,Is.EqualTo(1.7).Within(1e-9));
+            Assert.That(AsteriaStoryTimeline.EyeHeight,Is.EqualTo(AsteriaFreeCameraModel.EyeHeight),"着いた姿勢が歩行の目の高さと同じ");
+            Assert.That(d2.MoveStart*d2.Length,Is.EqualTo(3).Within(1e-9));
+            Assert.That(d2.MoveEnd*d2.Length,Is.EqualTo(41).Within(1e-9));
+            // smoothstep の最大の速さ = 1.5 × 距離 / 時間
+            double peak=1.5*(d2.CameraFrom.B-d2.CameraTo.B)/((d2.MoveEnd-d2.MoveStart)*d2.Length);
+            Assert.That(peak,Is.EqualTo(35.5).Within(0.1),"最大の速さ（m/s）");
+            Assert.That(d2.AngularPan,Is.True);Assert.That(d2.PanStart,Is.EqualTo(0));Assert.That(d2.PanEnd*d2.Length,Is.EqualTo(6).Within(1e-9));
+            Assert.That(d2.TargetFrom.Kind,Is.EqualTo(d1.TargetTo.Kind),"視線は D1 の終わりから");
+            Assert.That((d2.TargetFrom.A,d2.TargetFrom.B,d2.TargetFrom.C),Is.EqualTo((d1.TargetTo.A,d1.TargetTo.B,d1.TargetTo.C)));
+            Assert.That(d2.TargetTo.Kind,Is.EqualTo(AsteriaStoryPointKind.StreetLocal));
+            Assert.That((d2.TargetTo.A,d2.TargetTo.B,d2.TargetTo.C),Is.EqualTo((0.0,1.7,AsteriaStoryTimeline.DescentLookNorth)),"通りの先の目の高さ（着いたときは水平）");
+            Assert.That(AsteriaStoryTimeline.DescentLookNorth,Is.InRange(60.0,AsteriaWalkArea.NorthEnd),"切れ端の北端より先、歩ける区間の中");
+            Assert.That(d2.Sun,Is.EqualTo(AsteriaStorySun.Night));
+            foreach(AsteriaVoiceLine line in this.manifest.Lines){Assert.That(line.End,Is.LessThanOrEqualTo(AsteriaStoryTimeline.EndingTime),line.Id+" は D2 より前に終わる");}
         }
 
         /// <summary>主星の時刻は、着陸（C4）で昼、日没（D1）で夕暮れ。最初は昼。</summary>
@@ -137,6 +176,7 @@ namespace Omni.Asteria.Tests{
         public void SunFollowsTheStory(){
             Assert.That(AsteriaStoryTimeline.ShotAt(0,out _).Sun,Is.EqualTo(AsteriaStorySun.Day));
             Assert.That(AsteriaStoryTimeline.ShotAt(560,out _).Sun,Is.EqualTo(AsteriaStorySun.Dusk));
+            Assert.That(AsteriaStoryTimeline.ShotAt(AsteriaStoryTimeline.EndingTime,out _).Sun,Is.EqualTo(AsteriaStorySun.Night),"D2 は夜（暗転の黒の間に替える）");
             Assert.That(AsteriaStoryTimeline.All.Count(s=>s.Sun!=AsteriaStorySun.Keep),Is.GreaterThanOrEqualTo(3));
         }
     }

@@ -14,9 +14,14 @@ namespace Omni.Asteria.Tests{
     public sealed class AsteriaLineLightSectorsTests{
         private const string ContractPath="Assets/Omni/Development/Tests/EditMode/Asteria/AsteriaLineLightsContract.compute";
         private const double PlanetRadius=6500000.0;
+        private LineLightSettingsScope settings;
+
+        // AsteriaLineLights の設定は静的（Play 中の street:lights・sector:* の計測で変わったまま残りうる）なので、試験の前に既定へ戻し、後で元へ戻す
+        [SetUp]public void SetUp(){this.settings=new LineLightSettingsScope();}
+        [TearDown]public void TearDown(){this.settings?.Dispose();this.settings=null;}
 
         /// <summary>
-        /// 実験の切れ端（AsteriaStreetStrip.BuildScene）と同じ並びの光源（60 m あたり 64 本: 誘導線 7.5 m × 8 × 2、破線 2 m × 16、壁の線 7.5 m × 8 × 4）を s の向きへ copies 回繰り返した、通りの局所の線分。
+        /// E1〜E3 の実験の切れ端（60 m・光源 64 本。本番の通り AsteriaStreet に置き換えて削除した）と同じ並びの光源（60 m あたり 64 本: 誘導線 7.5 m × 8 × 2、破線 2 m × 16、壁の線 7.5 m × 8 × 4）を s の向きへ copies 回繰り返した、通りの局所の線分。
         /// </summary>
         internal static List<(Vector3 A,Vector3 B,float Radius,float Range,Vector3 Radiance)> StripLights(int copies,float rangeScale=1f){
             var list=new List<(Vector3,Vector3,float,float,Vector3)>();
@@ -42,12 +47,12 @@ namespace Omni.Asteria.Tests{
             return list;
         }
 
-        /// <summary>局所の線分を、原点 origin・回転 rotation の通りに置いた天体座標の光源にする（倍精度で回す。AsteriaStreetStrip.LocalToBody と同じ）。</summary>
+        /// <summary>局所の線分を、原点 origin・回転 rotation の通りに置いた天体座標の光源にする（倍精度で回す。AsteriaStreetFrame.ToBody と同じ）。</summary>
         internal static List<AsteriaLineLight> ToBody(List<(Vector3 A,Vector3 B,float Radius,float Range,Vector3 Radiance)> local,double ox,double oy,double oz,Quaternion rotation){
             var lights=new List<AsteriaLineLight>(local.Count);
             foreach(var l in local){
-                AsteriaStreetStrip.RotateDouble(rotation,l.A.x,l.A.y,l.A.z,out double ax,out double ay,out double az);
-                AsteriaStreetStrip.RotateDouble(rotation,l.B.x,l.B.y,l.B.z,out double bx,out double by,out double bz);
+                AsteriaStreetFrame.RotateDouble(rotation,l.A.x,l.A.y,l.A.z,out double ax,out double ay,out double az);
+                AsteriaStreetFrame.RotateDouble(rotation,l.B.x,l.B.y,l.B.z,out double bx,out double by,out double bz);
                 lights.Add(new AsteriaLineLight(ox+ax,oy+ay,oz+az,ox+bx,oy+by,oz+bz,l.Radius,l.Range,l.Radiance));
             }
             return lights;
@@ -365,8 +370,9 @@ namespace Omni.Asteria.Tests{
         }
 
         /// <summary>
-        /// 描画の HLSL（GPU）: 光源 512 本（切れ端 × 8）を惑星の大きさの座標の傾いた通りに置き、区画の一覧（既定）と全光源（検証の参照）で同じ画素を評価すると、
-        /// 区画の境・端・光源の密な中ほどのどの画素でも値が一致する（和の順が同じなので丸めも同じ）。C# の式（全光源）とも一致する。
+        /// 描画の HLSL（GPU）: 光源 512 本（切れ端 × 8）を惑星の大きさの座標の傾いた通りに置き、区画の一覧（まとめない）と全光源（検証の参照）で同じ画素を評価すると、
+        /// 区画の境・端・光源の密な中ほどのどの画素でも値が一致する（区画の中は床の高さの光源が先なので和の順は全光源と違うが、丸めの差は相対 1e-6 以下）。C# の式（全光源）とも一致する。
+        /// まとめた区画の一覧（元の光源の後ろの項目を指す）も GPU で評価し、同じ一覧を回す C# の式と一致する（Shader がまとめた項目を正しく読む）。
         /// </summary>
         [Test]
         public void ShaderSectorListsMatchAllLightsOnA512LightStreet(){
@@ -380,7 +386,7 @@ namespace Omni.Asteria.Tests{
             AsteriaLineLightSectorTable table=AsteriaLineLightSectors.Build(lights,ox,oy,oz,Tilted,20f,256);
             Assert.AreEqual(0,table.Dropped,"上限 256 では捨てない（区画の届きうる光源は最大 "+table.MaxCandidates+" 本）");
             // カメラは通りの局所 (0, 1.7, 180)。画素・法線・視線は天体座標の軸のカメラ相対
-            AsteriaStreetStrip.RotateDouble(Tilted,0.0,1.7,180.0,out double cx,out double cy,out double cz);
+            AsteriaStreetFrame.RotateDouble(Tilted,0.0,1.7,180.0,out double cx,out double cy,out double cz);
             var cameraLocal=new Vector3(0f,1.7f,180f);
             var originRel=new Vector3((float)(ox-(ox+cx)),(float)(oy-(oy+cy)),(float)(oz-(oz+cz)));
             List<(Vector3 Position,Vector3 Normal,Vector3 View,float Roughness)> localPixels=Pixels(table);
@@ -403,7 +409,194 @@ namespace Omni.Asteria.Tests{
                 if(reference.x>1e-3f){lit++;}
             }
             Assert.Greater(lit,pixels.Count/2,"比べた画素の半分以上に光がある");
-            Debug.Log(FormattableString.Invariant($"[AsteriaLineLightSectorsTests] pixels={pixels.Count} lit={lit} sectors={table.SectorCount} maxCandidates={table.MaxCandidates} mean={table.MeanCount:0.#} worst GPU-vs-C# relative={worstReference:0.######}"));
+            // まとめた区画の一覧（自動の上限）
+            AsteriaLineLightSectorTable merged=AsteriaLineLightSectors.Build(lights,ox,oy,oz,Tilted,20f,AsteriaLineLightSectors.AutoCapacity,true);
+            Assert.Greater(merged.MergedCount,0);
+            Vector4[] mergedGpu=AsteriaLineLightsTests.EvaluateTable(shader,pixels,merged,originRel,Tilted,false);
+            float worstMerged=0f;
+            for(int i=0;i<pixels.Count;i++){
+                int sector=merged.SectorOf(localPixels[i].Position.z);
+                Vector3 expected=sector<0?Vector3.zero:Sum(merged,merged.Sector(sector),localPixels[i].Position,localPixels[i].Normal,localPixels[i].View,localPixels[i].Roughness);
+                float gpu=mergedGpu[i*2].x+mergedGpu[i*2+1].x;
+                Assert.AreEqual(expected.x,gpu,2e-3f*Mathf.Max(1f,expected.x),"まとめた一覧: GPU と C# の式 画素 "+localPixels[i].Position);
+                worstMerged=Mathf.Max(worstMerged,Mathf.Abs(expected.x-gpu)/Mathf.Max(1f,expected.x));
+            }
+            Debug.Log(FormattableString.Invariant($"[AsteriaLineLightSectorsTests] pixels={pixels.Count} lit={lit} sectors={table.SectorCount} maxCandidates={table.MaxCandidates} mean={table.MeanCount:0.#} worst GPU-vs-C# relative={worstReference:0.######} merged maxCandidates={merged.MaxCandidates} worst={worstMerged:0.######}"));
+        }
+
+        /// <summary>
+        /// 上限の自動（AutoCapacity）: 上限は区画に届く項目の数の最大になり、捨てる光源は 0。区画の一覧は十分に大きい固定の上限（512）と同じ。
+        /// まとめたときも、上限はまとめた後の最大で、捨てる光源は 0。
+        /// </summary>
+        [Test]
+        public void AutoCapacityKeepsEveryReachingLightWithoutDropping(){
+            List<AsteriaLineLight> lights=ToBody(StripLights(8),0,0,0,Quaternion.identity);
+            AsteriaLineLightSectorTable auto=AsteriaLineLightSectors.Build(lights,0,0,0,Quaternion.identity,20f,AsteriaLineLightSectors.AutoCapacity);
+            AsteriaLineLightSectorTable big=AsteriaLineLightSectors.Build(lights,0,0,0,Quaternion.identity,20f,512);
+            Assert.AreEqual(big.MaxCandidates,auto.Capacity,"自動の上限 = 区画に届く光源の最大");
+            Assert.Greater(auto.Capacity,64,"512 本の通りでは既定だった 64 を超える区画がある（固定の 64 なら捨てていた）");
+            Assert.AreEqual(0,auto.Dropped);
+            Assert.AreEqual(0,auto.OverfullSectors);
+            for(int j=0;j<auto.SectorCount;j++){CollectionAssert.AreEqual(big.Sector(j),auto.Sector(j),"区画 "+j);}
+            AsteriaLineLightSectorTable mergedAuto=AsteriaLineLightSectors.Build(lights,0,0,0,Quaternion.identity,20f,AsteriaLineLightSectors.AutoCapacity,true);
+            Assert.AreEqual(mergedAuto.MaxCandidates,mergedAuto.Capacity);
+            Assert.AreEqual(0,mergedAuto.Dropped);
+            Assert.Throws<ArgumentOutOfRangeException>(()=>AsteriaLineLightSectors.Build(lights,0,0,0,Quaternion.identity,20f,-1));
+        }
+
+        /// <summary>
+        /// まとめ: 同じ直線上で続く同じ光源の線分（誘導線・壁の線の 7.5 m × 8 × 繰り返し）は、区画ごとにその区画へ届く連続した部分を 1 本の項目にする。
+        /// 区画の一覧の光源の集合（元の光源 + まとめた項目が覆う元の光源）は、まとめない一覧と同じで、欠けも重複もない。まとめた項目の端点は最初の始点と最後の終点。
+        /// 間の空いた破線・色や半径の違う線はまとめない。区画の本数は大きく減る。
+        /// まとめた一覧の光（C# の式）は、まとめない全光源の光に近い（違いは範囲の窓を 1 回で掛けること・届く距離の打ち切りだけ）。
+        /// </summary>
+        [Test]
+        public void MergingJoinsCollinearRunsPerSectorWithoutLosingAnyLight(){
+            var local=StripLights(8);
+            List<AsteriaLineLight> lights=ToBody(local,0,0,0,Quaternion.identity);
+            AsteriaLineLightSectorTable plain=AsteriaLineLightSectors.Build(lights,0,0,0,Quaternion.identity,20f,AsteriaLineLightSectors.AutoCapacity);
+            AsteriaLineLightSectorTable merged=AsteriaLineLightSectors.Build(lights,0,0,0,Quaternion.identity,20f,AsteriaLineLightSectors.AutoCapacity,true);
+            Assert.AreEqual(plain.LightCount,merged.LightCount,"元の光源の数は変わらない");
+            Assert.AreEqual(plain.SectorCount,merged.SectorCount);
+            Assert.Greater(merged.MergedCount,0);
+            for(int m=0;m<merged.MergedCount;m++){
+                int entry=merged.LightCount+m;
+                int[] pieces=merged.MergedPieces[m];
+                Assert.GreaterOrEqual(pieces.Length,2);
+                Assert.AreEqual((Vector3)merged.LocalA[pieces[0]],(Vector3)merged.LocalA[entry],"まとめた項目の始点 = 最初の始点");
+                Assert.AreEqual((Vector3)merged.LocalB[pieces[pieces.Length-1]],(Vector3)merged.LocalB[entry],"まとめた項目の終点 = 最後の終点");
+                for(int k=0;k<pieces.Length;k++){
+                    Assert.AreEqual(merged.Radiance[pieces[0]],merged.Radiance[pieces[k]],"同じ放射輝度だけ");
+                    Assert.AreEqual(merged.LocalB[pieces[0]].w,merged.LocalB[pieces[k]].w,"同じ半径だけ");
+                    if(k>0){Assert.AreEqual(0f,((Vector3)merged.LocalB[pieces[k-1]]-(Vector3)merged.LocalA[pieces[k]]).magnitude,1e-3f,"続く線分だけ");}
+                    Assert.Greater(((Vector3)merged.LocalB[pieces[k]]-(Vector3)merged.LocalA[pieces[k]]).magnitude,5f,"破線（2 m）はまとめない");
+                }
+            }
+            int plainMax=0;
+            for(int j=0;j<merged.SectorCount;j++){
+                var expected=new HashSet<int>(plain.Sector(j));
+                var covered=new List<int>();
+                foreach(int i in merged.Sector(j)){
+                    if(i<merged.LightCount){covered.Add(i);}
+                    else{covered.AddRange(merged.MergedPieces[i-merged.LightCount]);}
+                }
+                Assert.AreEqual(expected.Count,covered.Count,"区画 "+j+" の元の光源の数（重複なし）");
+                CollectionAssert.AreEquivalent(expected,covered,"区画 "+j+" はまとめない一覧と同じ光源を覆う");
+                AssertFloorFirstAndAscending(merged,j);
+                plainMax=Math.Max(plainMax,plain.Counts[j]);
+            }
+            Assert.Less(merged.MaxCandidates*3,plainMax,"区画の本数が 1/3 未満に減る（誘導線・壁の線が各 1 本になり、破線が残る）");
+            // 光: まとめた一覧と全光源（まとめない）の差
+            // 範囲の窓を線分ごとでなく 1 回で掛けるので、遠い部分の減衰が弱まり、まとめた光は少し明るい（窓の無い物理の積分に近づく向き）。
+            // 許す差: 画素ごとに 5% 以内、平均 2% 以内（この並びの実測は最大 2.8%・平均 0.84%。画での判断は計画書「線光源の届く距離と区画のまとめ」）
+            float worst=0f,sumRelative=0f;int lit=0;
+            foreach(var px in Pixels(plain)){
+                Vector3 all=Sum(plain,null,px.Position,px.Normal,px.View,px.Roughness);
+                int sector=merged.SectorOf(px.Position.z);
+                Vector3 m=sector<0?Vector3.zero:Sum(merged,merged.Sector(sector),px.Position,px.Normal,px.View,px.Roughness);
+                if(all.x<1e-2f){continue;}
+                lit++;
+                float relative=Mathf.Abs(m.x-all.x)/all.x;
+                worst=Mathf.Max(worst,relative);sumRelative+=relative;
+                Assert.AreEqual(all.x,m.x,0.05f*all.x,"まとめた光は全光源の 5% 以内 "+px.Position+" n="+px.Normal);
+            }
+            Assert.Greater(lit,100);
+            Assert.Less(sumRelative/lit,0.02f,"まとめた光と全光源の差の平均は 2% 以内");
+            // 区画の境: 両側の区画はまとめた線分の長さが違うが、拡散は届く距離の球の中だけを積分するので、境の ±1 mm で光が跳ばない（床の継ぎ目の線にならない）
+            float worstJump=0f;
+            for(int j=1;j<merged.SectorCount;j++){
+                float boundary=merged.StartS+j*merged.SectorLength;
+                if(boundary<0f||boundary>480f){continue;}
+                var camera=new Vector3(0f,1.7f,boundary-15f);
+                foreach(var (x,y,n,rough) in new[]{(-8.05f,0f,Vector3.up,0.05f),(-3f,0f,Vector3.up,0.3f),(5f,0f,Vector3.up,0.3f),(-12f,1f,Vector3.right,0.55f),(12f,3.3f,Vector3.left,0.2f)}){
+                    var before=new Vector3(x,y,boundary-0.001f);var after=new Vector3(x,y,boundary+0.001f);
+                    Vector3 b0=Sum(merged,merged.Sector(merged.SectorOf(before.z)),before,n,(camera-before).normalized,rough);
+                    Vector3 b1=Sum(merged,merged.Sector(merged.SectorOf(after.z)),after,n,(camera-after).normalized,rough);
+                    Assert.AreNotEqual(merged.SectorOf(before.z),merged.SectorOf(after.z));
+                    // 2 mm の間の光の変化そのもの（線の端の近くでは物理的に変わる）は、まとめない全光源の変化と比べる。まとめで増えた跳びだけを見る
+                    Vector3 p0=Sum(plain,null,before,n,(camera-before).normalized,rough);
+                    Vector3 p1=Sum(plain,null,after,n,(camera-after).normalized,rough);
+                    float jump=Mathf.Abs((b1.x-b0.x)-(p1.x-p0.x))/Mathf.Max(p0.x,1e-3f);
+                    worstJump=Mathf.Max(worstJump,jump);
+                    Assert.Less(jump,2e-3f,"区画の境 s = "+boundary+" の ±1 mm（"+x+", "+y+"）で、まとめた光が全光源の変化より跳ばない");
+                }
+            }
+            Debug.Log(FormattableString.Invariant($"[AsteriaLineLightSectorsTests] merge: plainMax={plainMax} mergedMax={merged.MaxCandidates} merged={merged.MergedCount} lit={lit} worst relative={worst:0.#####} mean relative={sumRelative/lit:0.#####} worst boundary jump={worstJump:0.######}"));
+        }
+
+        /// <summary>
+        /// まとめの対照: 端点を共有して同じ直線上に続いても、放射輝度・半径・届く距離・種類のどれかが違えばまとめない。1 mm を超えて離れた線分・折れた線分もまとめない。
+        /// </summary>
+        [Test]
+        public void MergingRequiresTheSameLightOnOneStraightLine(){
+            var orange=new Vector3(12f,5f,1f);
+            var cases=new List<(string Label,AsteriaLineLight Second)>{
+                ("同じ",new AsteriaLineLight(-8,0.08,7.5,-8,0.08,15,0.06f,40f,orange,AsteriaLineLightKind.FloorGuide)),
+                ("色",new AsteriaLineLight(-8,0.08,7.5,-8,0.08,15,0.06f,40f,orange*0.5f,AsteriaLineLightKind.FloorGuide)),
+                ("半径",new AsteriaLineLight(-8,0.08,7.5,-8,0.08,15,0.05f,40f,orange,AsteriaLineLightKind.FloorGuide)),
+                ("届く距離",new AsteriaLineLight(-8,0.08,7.5,-8,0.08,15,0.06f,20f,orange,AsteriaLineLightKind.FloorGuide)),
+                ("種類",new AsteriaLineLight(-8,0.08,7.5,-8,0.08,15,0.06f,40f,orange,AsteriaLineLightKind.FloorEdge)),
+                ("2 mm の隙間",new AsteriaLineLight(-8,0.08,7.502,-8,0.08,15,0.06f,40f,orange,AsteriaLineLightKind.FloorGuide)),
+                ("折れ",new AsteriaLineLight(-8,0.08,7.5,-7,0.08,15,0.06f,40f,orange,AsteriaLineLightKind.FloorGuide)),
+            };
+            foreach(var c in cases){
+                var lights=new List<AsteriaLineLight>{new AsteriaLineLight(-8,0.08,0,-8,0.08,7.5,0.06f,40f,orange,AsteriaLineLightKind.FloorGuide),c.Second};
+                AsteriaLineLightSectorTable table=AsteriaLineLightSectors.Build(lights,0,0,0,Quaternion.identity,20f,AsteriaLineLightSectors.AutoCapacity,true);
+                Assert.AreEqual(c.Label=="同じ"?1:0,table.MergedCount,c.Label);
+            }
+        }
+
+        /// <summary>
+        /// Fail Closed（区画の一覧を作れない）: 光源の s の範囲が区画の数の上限（4,096）を超える置き方では、区画の一覧を作れない。
+        /// そのとき例外を毎カメラ投げず（null の一覧を参照しない）、光を足さず（count 0）、理由を FailReason に残す。警告は作り直したとき 1 回だけ。
+        /// 光源を置き直せば元へ戻る。
+        /// </summary>
+        [Test]
+        public void SectorTableBuildFailureFailsClosedOnEveryCamera(){
+            var farApart=new List<AsteriaLineLight>{
+                new AsteriaLineLight(0,0.1,0,0,0.1,7.5,0.06f,40f,Vector3.one),
+                new AsteriaLineLight(0,0.1,100000,0,0.1,100007.5,0.06f,40f,Vector3.one),
+            };
+            Assert.Throws<InvalidOperationException>(()=>AsteriaLineLightSectors.Build(farApart,0,0,0,Quaternion.identity,20f,AsteriaLineLightSectors.AutoCapacity),"区画の数が上限を超える置き方");
+            try{
+                AsteriaLineLights.SetLights(farApart,0,0,0,Quaternion.identity);
+                UnityEngine.TestTools.LogAssert.Expect(LogType.Warning,new System.Text.RegularExpressions.Regex("区画の一覧を作れない"));
+                for(int frame=0;frame<3;frame++){
+                    Assert.DoesNotThrow(()=>AsteriaLineLights.BeginCamera(true,0,1.7,0),"カメラ "+frame);
+                    Assert.AreEqual(0,AsteriaLineLights.Uploaded,"光を足さない（カメラ "+frame+"）");
+                    Assert.AreEqual(0f,Shader.GetGlobalVector("_AsteriaLineLightsParams").x);
+                    StringAssert.Contains("sector table build failed",AsteriaLineLights.FailReason);
+                    Assert.IsNull(AsteriaLineLights.Table);
+                }
+                StringAssert.Contains("sector table build failed",AsteriaLineLights.Describe());
+                AsteriaLineLights.SetLights(ToBody(StripLights(1),0,0,0,Quaternion.identity),0,0,0,Quaternion.identity);
+                AsteriaLineLights.BeginCamera(true,0,1.7,0);
+                Assert.IsNull(AsteriaLineLights.FailReason,"置き直せば光を足す");
+                Assert.AreEqual(64,AsteriaLineLights.Uploaded);
+            }finally{AsteriaLineLights.Clear();}
+        }
+    }
+
+    /// <summary>
+    /// 試験の間だけ AsteriaLineLights の静的な設定（使う光源の数・区画の長さ・上限・まとめ・全光源の参照・診断）を既定にし、終わったら元の値へ戻す。
+    /// Play 中の計測（street:lights・sector:*・merge:*）が変えた値に試験が左右されず、試験が Editor の状態を変えたまま残さないため。
+    /// </summary>
+    internal sealed class LineLightSettingsScope:IDisposable{
+        private readonly int limit,capacity,debugMode,probeIndex;
+        private readonly float sectorLength;
+        private readonly bool merge,referenceAll;
+
+        public LineLightSettingsScope(){
+            this.limit=AsteriaLineLights.Limit;this.capacity=AsteriaLineLights.SectorCapacity;this.sectorLength=AsteriaLineLights.SectorLength;
+            this.merge=AsteriaLineLights.MergeCollinear;this.referenceAll=AsteriaLineLights.ReferenceAllLights;
+            this.debugMode=AsteriaLineLights.DebugMode;this.probeIndex=AsteriaLineLights.ProbeIndex;
+            AsteriaLineLights.ResetSettings();
+        }
+
+        public void Dispose(){
+            AsteriaLineLights.Limit=this.limit;AsteriaLineLights.SectorCapacity=this.capacity;AsteriaLineLights.SectorLength=this.sectorLength;
+            AsteriaLineLights.MergeCollinear=this.merge;AsteriaLineLights.ReferenceAllLights=this.referenceAll;
+            AsteriaLineLights.DebugMode=this.debugMode;AsteriaLineLights.ProbeIndex=this.probeIndex;
         }
     }
 }

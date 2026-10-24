@@ -14,6 +14,14 @@
 
 // キットの外装の反射率の上限（都市の壁の albedo 0.52〜0.55 と同じ尺度。AsteriaKitCatalogBuilder.AlbedoGain の倍率で明るくなる縁の飽和を抑える）。
 static const float AsteriaKitFacadeAlbedoCap = 0.9;
+// 夜の通りのトリムシートの外装（Kind 3・y = 6、頂点の Tag = −1）: 反射率を夜の汚れた金属として沈める。目標画（Blender~/street_lookdev.py の夜の外装）は 0.35 倍だが、
+// そちらは金属の外装で拡散が弱い。拡散と誘電体の鏡面だけのこの Shader で 0.35 倍にすると、線光源に照らされた外装が目標画より明るい灰白になった（目視で比べて 0.15 倍）。
+// 窓などの発光はキットの材質（AsteriaKitTrim、灯りの強さ w = 4）と同じ明るさにする（通りの材質の w は 1）。
+static const float AsteriaStreetTrimTone = 0.15;
+static const float AsteriaStreetTrimGlow = 4.0;
+// 段 0 の箱（Tag = −2）のシートの平均への倍率。シート全体の平均は、外装が実際に使う帯（壁の帯と屋根の帯）の遠景の平均より明るい（ほかの帯の発光を含む）ので、
+// 段 0 と段 1 の通りの領域の平均の輝度が揃うよう、段 1 の入口の距離（高さ 1,450 m、北を俯角 78° で見る）の float の画像で較正した（倍率 1 と 0.47 の 2 点から線形に求めた値。Docs/Plans/AsteriaNightStreet.md）。
+static const float AsteriaStreetTrimAverageGain = 0.2;
 
 CBUFFER_START(UnityPerMaterial)
     // x = 種類（0 トラスのリング、1 軌道都市、2 名所、3 移民船）、y = トラスの区切りの間隔(m)（移民船では 1 ならパレットの色見本、0 なら 8 m 周期のタイル）、z = 幅(m)、w = 灯りの強さ
@@ -175,7 +183,8 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     }
     // 移民船のタイル（y = 0、UV 1 = 8 m）とキットのトリムシート（y = 1）: 法線マップ（接空間、OpenGL の +Y）。接線を持たない頂点（長さ 0）は揺らさない。
     // 移民船の Palette（y = 1）は法線マップを持たず、既定の bump（平ら）なので変わらない。深度・法線のパス（DepthNormals）は頂点の法線のまま。
-    if (_AsteriaStructure.x > 2.5 && _AsteriaStructure.y < 1.5 && dot(input.tangentWS.xyz, input.tangentWS.xyz) > 0.25)
+    // 夜の通りのトリムシートの外装（street、Tag = −1）も同じトリムシートの法線マップを使う（UV はシート上）。
+    if (((_AsteriaStructure.x > 2.5 && _AsteriaStructure.y < 1.5) || (street && input.part.y < -0.5 && input.part.y > -1.5)) && dot(input.tangentWS.xyz, input.tangentWS.xyz) > 0.25)
     {
         float2 normalUv = _AsteriaStructure.y > 0.5 ? uv : uv * 0.125;
         float3 tangentNormal = UnpackNormal(SAMPLE_TEXTURE2D_GRAD(_ShipNormalMap, sampler_ShipNormalMap, normalUv, ddx(normalUv), ddy(normalUv)));
@@ -227,12 +236,15 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     }
     else if (street)
     {
-        // 夜の地上の通り（Kind 3・y = 6。Docs/Plans/AsteriaNightStreet.md）。_AsteriaStructure.z = 粗さ、w = 発光の強さ。頂点の Tag（UV1.y）= 1 は発光の線（色は UV2 の rgb）。レーザー（y = 5、下の y > 4.5 の分岐）に取られないよう、この分岐は先に置く。
+        // 夜の地上の通り（Kind 3・y = 6。Docs/Plans/AsteriaNightStreet.md）。_AsteriaStructure.z = 粗さ、w = 発光の強さ。レーザー（y = 5、下の y > 4.5 の分岐）に取られないよう、この分岐は先に置く。
+        // 頂点（AsteriaStreetSurface）: Tag（UV1.y）= 1 は発光の線（色は UV2 の rgb）、−1 はキットのトリムシートの外装（UV0 がシート上）、−2 はシートの平均（段 0 の箱）、0 は面
+        // （UV2.a ≥ 1 なら塗り: UV2.rgb = 反射率、UV2.a − 1 = 粗さ。UV2.a = 0 なら材質の色と粗さ）。物体の局所座標は通りの局所座標（床の上面が y = 0）。
         // 面の照明は下の isSurface（地表の構造物と同じ）と、線光源（AsteriaLineLights）。
         roughness = _AsteriaStructure.z;
         specular = 0.0;
-        // 床（法線が通りの上向き）: 粗さのむら（水たまり。street:wet:on）を使えるようにする。床の鏡面を画面空間の反射（AsteriaStreetSsr）が受け持つときは、下で線光源の鏡面を足さない。
-        streetFloor = dot(n, _AsteriaStreetCol1.xyz) > 0.95;
+        // 床（法線が通りの上向きで、床の上面の高さにある塗りでない面）: 粗さのむら（水たまり。street:wet:on）を使えるようにする。
+        // 床の鏡面を画面空間の反射（AsteriaStreetSsr）が受け持つときは、下で線光源の鏡面を足さない（SSR は床の材質の画素の印で床を決めるので、床の上に置いた設備の上面・屋根は床にしない）。
+        streetFloor = dot(n, _AsteriaStreetCol1.xyz) > 0.95 && objectPosition.y < 0.005 && abs(input.part.y) < 0.5 && extra.a < 0.5;
         if (streetFloor)
         {
             roughness = AsteriaStreetFloorRoughness(objectPosition.xz, roughness);
@@ -242,6 +254,37 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
             albedo = 0.0;
             lightColor = extra.rgb;
             lights = 1.0;
+        }
+        else if (input.part.y < -0.5)
+        {
+            // トリムシートの外装（都市の外装と同じテクスチャ。材質 AsteriaStreetWall に AsteriaKitTrim と同じテクスチャを入れる）。
+            // Tag = −2 は段 0 の建物の箱: シート全体の平均（最も粗い mip）の色と発光（遠景で外装の平均の明るさに揃え、段 1 へ替わるときの明るさの跳びを抑える）。
+            float4 trimBase, trimOrm;
+            float3 trimEmission;
+            if (input.part.y < -1.5)
+            {
+                trimBase = SAMPLE_TEXTURE2D_LOD(_ShipBaseMap, sampler_ShipBaseMap, float2(0.5, 0.5), 16.0);
+                trimOrm = SAMPLE_TEXTURE2D_LOD(_ShipOrmMap, sampler_ShipOrmMap, float2(0.5, 0.5), 16.0);
+                trimEmission = SAMPLE_TEXTURE2D_LOD(_ShipEmissionMap, sampler_ShipEmissionMap, float2(0.5, 0.5), 16.0).rgb;
+                trimBase.rgb *= AsteriaStreetTrimAverageGain;
+                trimEmission *= AsteriaStreetTrimAverageGain;
+            }
+            else
+            {
+                trimBase = SAMPLE_TEXTURE2D_GRAD(_ShipBaseMap, sampler_ShipBaseMap, uv, ddx(uv), ddy(uv));
+                trimOrm = SAMPLE_TEXTURE2D_GRAD(_ShipOrmMap, sampler_ShipOrmMap, uv, ddx(uv), ddy(uv));
+                trimEmission = SAMPLE_TEXTURE2D_GRAD(_ShipEmissionMap, sampler_ShipEmissionMap, uv, ddx(uv), ddy(uv)).rgb;
+            }
+            albedo = min(trimBase.rgb, AsteriaKitFacadeAlbedoCap) * AsteriaStreetTrimTone * lerp(1.0, 0.35, trimOrm.b);
+            occlusion = lerp(1.0, trimOrm.r, 0.9);
+            roughness = max(trimOrm.g, 0.08);
+            lightColor = trimEmission * AsteriaStreetTrimGlow;
+            lights = max(trimEmission.r, max(trimEmission.g, trimEmission.b)) > 0.001 ? 1.0 : 0.0;
+        }
+        else if (extra.a > 0.5)
+        {
+            albedo = extra.rgb;
+            roughness = saturate(extra.a - 1.0);
         }
     }
     else if (_AsteriaStructure.x > 2.5 && _AsteriaStructure.y > 4.5)

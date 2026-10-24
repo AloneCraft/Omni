@@ -31,6 +31,11 @@ namespace Omni.Asteria{
         /// （Quaternion.FromToRotation(上, 主星の向き) で回した X・Z）。
         /// </summary>
         RelayLocal,
+        /// <summary>
+        /// 夜の通りの局所座標 (x m = 東、y m = 床からの高さ、s m = 北)。原点は発着台の中心の真下の床（AsteriaStreetFrame。名所の塔の Site から求める）。
+        /// 位置は台本の PadLatitude ではなく発着台のメッシュの式（AsteriaLandmarkModel.PadNorthOffset）による。
+        /// </summary>
+        StreetLocal,
     }
 
     /// <summary>位置の指定 1 つ。A、B、C の意味は種類による。</summary>
@@ -48,6 +53,7 @@ namespace Omni.Asteria{
         public static AsteriaStoryPoint Relay(double x,double y,double z)=>new(AsteriaStoryPointKind.RelayLocal,x,y,z);
         public static AsteriaStoryPoint MoonSurface(int index,double latitude,double longitude,double height)=>new(AsteriaStoryPointKind.MoonSurface,latitude,longitude,height,index);
         public static AsteriaStoryPoint MoonSunSurface(int index,double latitude,double longitude,double height)=>new(AsteriaStoryPointKind.MoonSunSurface,latitude,longitude,height,index);
+        public static AsteriaStoryPoint Street(double x,double y,double s)=>new(AsteriaStoryPointKind.StreetLocal,x,y,s);
     }
 
     /// <summary>
@@ -78,18 +84,42 @@ namespace Omni.Asteria{
         public double PanStart;
         /// <summary>向き直りを終える所（ショットの進み具合 0..1。省略は 1）。ズームを伴うときは、視野が狭まる前に向きを合わせるため、ズームの終わりより早く終える。</summary>
         public double PanEnd=1;
+        /// <summary>
+        /// カメラ（と位置の補間の注視点）が動く区間（ショットの進み具合 0..1）。MoveStart より前は始点に止まり、MoveEnd より後は終点に止まる（間は smoothstep）。
+        /// 既定（0..1）はショット全体で動く。
+        /// </summary>
+        public double MoveStart,MoveEnd=1;
         /// <summary>このショットでの着陸艇の扱い。</summary>
         public AsteriaLanderMode Lander;
         public double Length=>this.End-this.Start;
     }
 
     /// <summary>
-    /// 物語のショットの並び（台詞の章 A1〜D1 に合わせた約 591 秒。Docs/Plans/AsteriaDesign.md の物語の長さ）。純粋なデータと時刻の検索だけで、世界の座標へは解かない。
+    /// 物語のショットの並び（台詞の章 A1〜D1 に合わせた約 591 秒と、台詞の無い D2 の 45 秒。Docs/Plans/AsteriaDesign.md の物語の長さ、
+    /// Docs/Plans/AsteriaNightStreet.md「決定案」の降りる台本）。純粋なデータと時刻の検索だけで、世界の座標へは解かない。
     /// 章ごとの内容は声の台詞（Audio/Voice）に沿う: 船、ブラックホールの空、スウォーム、北極へのビーム、ノクティス、イシュア、アステリア、着陸艇の分離とリング、
-    /// 大気圏、都市、峡谷、列車、スパイアと着陸、地上、日没。
+    /// 大気圏、都市、峡谷、列車、スパイアと着陸、地上、日没。D2 は発着台の昇降台で夜の通りへ降り、着いたら自由歩行へ渡す（BGM だけ）。
     /// </summary>
     public static class AsteriaStoryTimeline{
-        public const double Duration=594;
+        /// <summary>物語の全体の長さ（秒。D2 の終わり。ここで物語を止めて自由カメラを歩行にする）。</summary>
+        public const double Duration=639;
+        /// <summary>D1（日没）の終わり = エンディングの暗転とタイトルの基準の時刻（秒。AsteriaStoryDirector.EndingFade）。D2 はここから始まる。</summary>
+        public const double EndingTime=594;
+        /// <summary>D2 の中の、降り始め・着く時刻（D2 の頭からの秒）と、視線を通りの北端へ振り終える時刻。</summary>
+        public const double DescentStartSeconds=3,DescentEndSeconds=41,DescentPanSeconds=6;
+        /// <summary>
+        /// D2 の視線の先: 通りの局所 s（北、m）の目の高さ。計画書の案は歩ける区間の北端（260 m）だったが、いまの通りの切れ端（s = 0〜60 m）は昇降台の真下にあり、
+        /// 北端を見ると切れ端が視野の下端より下に外れて、高さ 約 45 m より下でしか見えなかった（撮影の並びで確認）。150 m を見ると、台の板に隠れない高さ（約 640 m）から下で
+        /// 切れ端が視野に入る。着いたときは目の高さなので水平。本番の通り（s = 640 m まで建物が並ぶ）に置き換えたら見直す。
+        /// </summary>
+        public const double DescentLookNorth=150;
+        /// <summary>
+        /// D2 でカメラが立つ所: 昇降台の北の縁から 0.15 m 内側（通りの局所 s、m。x = 0）。台の中心に立つと、俯角 26° より下は台の板で隠れ、見下ろす通りが見えない
+        /// （縁から 0.15 m なら板が隠すのは俯角 85° より下だけ）。発着台の開口の縁（3.55 m）より内側なので、降り始めに開口の壁を抜けない。着いたらここから歩行を始める。
+        /// </summary>
+        public const double DescentStandNorth=3.35;
+        /// <summary>目の高さ（m。AsteriaFreeCameraModel.EyeHeight と同じ）。</summary>
+        public const double EyeHeight=1.7;
         /// <summary>着陸艇が降りる位置の、発着台の中心からの南へのずれ（緯度°。約 10 m）。着陸艇が降りる位置の緯度は 名所の塔の発着台の緯度 0.2610° からこれを引く。</summary>
         public const double LanderSouthDegrees=0.00009;
         /// <summary>名所の塔の発着台（高さ 900 m、直径 40 m）の中心の緯度・経度・基準半径からの高さ。乗員が立つ所。</summary>
@@ -144,6 +174,17 @@ namespace Omni.Asteria{
                 shot.FovTo=1.6;shot.FovStart=8.0/24.0;
                 return shot;
             }
+            // D2: 昇降台で夜の通りへ降りる（D1 の後の暗転の黒の間に主星を夜へ替える）。台の北の縁に立ち、0〜3 秒は止まり、3〜41 秒で発着台の上（地面 + 900 m の上の目の高さ）から
+            // 通りの床の目の高さへ smoothstep で降り（最大 約 35.5 m/s）、41〜45 秒は止まる。視線は D1 の終わりの北東の空から最初の 6 秒で通りの先（s = 150 m の目の高さ）へ振り、
+            // 降りる間はそこを見続ける（最後は目の高さで水平）。台は AsteriaStoryDirector がカメラの高さに合わせて動かす
+            AsteriaStoryShot D2(AsteriaStoryPoint d1Target){
+                const double start=EndingTime,length=45;
+                AsteriaStoryShot shot=S("D2 夜の街へ",start,start+length,AsteriaStoryPoint.Street(0,PadAltitude+EyeHeight,DescentStandNorth),AsteriaStoryPoint.Street(0,EyeHeight,DescentStandNorth),
+                    d1Target,AsteriaStoryPoint.Street(0,EyeHeight,DescentLookNorth),65,AsteriaStorySun.Night);
+                shot.MoveStart=DescentStartSeconds/length;shot.MoveEnd=DescentEndSeconds/length;
+                shot.AngularPan=true;shot.PanStart=0;shot.PanEnd=DescentPanSeconds/length;
+                return shot;
+            }
             AsteriaStoryShot B2(){
                 AsteriaStoryShot shot=S("B2 着陸艇の分離とリングの通過",229,271,Sh(45,-6,-85),Sh(45,-60,-85),Sh(0,-40,-56),P(0,0,0),60);
                 shot.AngularPan=true;shot.PanStart=0.3;shot.PanEnd=0.75;
@@ -173,13 +214,14 @@ namespace Omni.Asteria{
                 S("C3 着陸（発着台の脇）",490,505,X(PadLat-LanderSouth,PadLon-0.00026,PadAltitude+3.2),X(PadLat-LanderSouth,PadLon-0.00026,PadAltitude+3.2),X(PadLat-LanderSouth,PadLon,PadAltitude+12),X(PadLat-LanderSouth,PadLon,PadAltitude+12),55),
                 // C4: 発着台の上（ヘルメット越し）、D: 日没
                 S("C4 発着台に立つ",505,554,H(PadLat,TowerLon,PadHeight),H(PadLat,TowerLon,PadHeight),H(PadLat+0.010,TowerLon-0.006,PadHeight+30),H(PadLat+0.010,TowerLon+0.006,PadHeight+30),65,AsteriaStorySun.Day),
-                S("D1 日没の空（東の赤い円）",554,Duration,H(PadLat,TowerLon,PadHeight),H(PadLat,TowerLon,PadHeight),H(PadLat+0.004,TowerLon+0.012,PadHeight+250),H(PadLat+0.004,TowerLon+0.012,PadHeight+450),65,AsteriaStorySun.Dusk),
+                S("D1 日没の空（東の赤い円）",554,EndingTime,H(PadLat,TowerLon,PadHeight),H(PadLat,TowerLon,PadHeight),H(PadLat+0.004,TowerLon+0.012,PadHeight+250),H(PadLat+0.004,TowerLon+0.012,PadHeight+450),65,AsteriaStorySun.Dusk),
+                D2(H(PadLat+0.004,TowerLon+0.012,PadHeight+450)),
             };
             foreach(AsteriaStoryShot shot in shots){
                 string n=shot.Name;
                 shot.Lander=n.StartsWith("A1")||n.StartsWith("A2")?AsteriaLanderMode.Docked
                     :n.StartsWith("B2")?AsteriaLanderMode.Separating
-                    :n.StartsWith("C3 着陸")||n.StartsWith("C4")||n.StartsWith("D1")?AsteriaLanderMode.Pad
+                    :n.StartsWith("C3 着陸")||n.StartsWith("C4")||n.StartsWith("D1")||n.StartsWith("D2")?AsteriaLanderMode.Pad
                     :n.StartsWith("B3")||n.StartsWith("B4")||n.StartsWith("B5")||n.StartsWith("C1")||n.StartsWith("C2")||n.StartsWith("C3 ")?AsteriaLanderMode.Chase
                     :AsteriaLanderMode.None;
             }

@@ -62,17 +62,38 @@ namespace Omni.Asteria.Tests{
             for(int i=0;i<2000;i++){Assert.That(mono[i],Is.EqualTo(0.5f*(stereo[i*2]+stereo[i*2+1])).Within(1e-6f));}
         }
 
-        /// <summary>エンディングの暗転: 終わりの 6 秒前までは 0、終わりで 1、途中は単調に増える。</summary>
+        /// <summary>
+        /// エンディングの暗転: D1 の終わり（EndingTime）の 6 秒前までは 0、D1 の終わりで 1、途中は単調に増える。既定（案 B）は 3 秒黒のまま、その後 3 秒で 0 へ下がり（D2 の降下が見える）、
+        /// 物語の終わり（D2 の後）は 0。案 A は黒を置かずに下がる。
+        /// </summary>
         [Test]
-        public void EndingFadeRisesMonotonicallyOverTheLastSixSeconds(){
-            double end=AsteriaStoryTimeline.Duration;
+        public void EndingFadeRisesToBlackAtTheEndOfD1AndOpensOnTheEpilogue(){
+            double end=AsteriaStoryTimeline.EndingTime;
+            Assert.That(AsteriaStoryDirector.EndingStyle,Is.EqualTo(AsteriaStoryDirector.AsteriaEndingStyle.TitleThenEpilogue),"既定は案 B");
             Assert.That(AsteriaStoryDirector.EndingFade(0),Is.EqualTo(0));
             Assert.That(AsteriaStoryDirector.EndingFade(end-AsteriaStoryDirector.EndingFadeSeconds),Is.EqualTo(0));
             Assert.That(AsteriaStoryDirector.EndingFade(end),Is.EqualTo(1));
-            Assert.That(AsteriaStoryDirector.EndingFade(end+100),Is.EqualTo(1));
             double previous=0;
             for(double t=end-8;t<=end;t+=0.25){double f=AsteriaStoryDirector.EndingFade(t);Assert.That(f,Is.GreaterThanOrEqualTo(previous));previous=f;}
             Assert.That(AsteriaStoryDirector.EndingTitleSeconds,Is.LessThan(AsteriaStoryDirector.EndingFadeSeconds),"タイトルは暗転の途中から");
+            // 案 B: 黒を 3 秒置き、3 秒で明るくする（D2 の降り始めは 3 秒後なので、降下は明るくなりながら始まる）
+            Assert.That(AsteriaStoryDirector.EndingFade(end+AsteriaStoryDirector.EndingHoldSeconds),Is.EqualTo(1));
+            Assert.That(AsteriaStoryDirector.EndingFade(end+AsteriaStoryDirector.EndingHoldSeconds+AsteriaStoryDirector.EpilogueFadeInSeconds),Is.EqualTo(0));
+            Assert.That(AsteriaStoryDirector.EndingFade(AsteriaStoryTimeline.Duration),Is.EqualTo(0),"物語の終わり（歩行へ渡る）は暗転なし");
+            Assert.That(AsteriaStoryDirector.EndingFade(AsteriaStoryTimeline.Duration+100),Is.EqualTo(0));
+            previous=1;
+            for(double t=end;t<=end+10;t+=0.25){double f=AsteriaStoryDirector.EndingFade(t);Assert.That(f,Is.LessThanOrEqualTo(previous));previous=f;}
+            Assert.That(AsteriaStoryTimeline.DescentStartSeconds,Is.GreaterThanOrEqualTo(AsteriaStoryDirector.EndingHoldSeconds),"黒の間は降り始めない");
+            // タイトル: D1 の終わりの 4 秒前から出て、黒の間の最後の 1 秒で消える
+            Assert.That(AsteriaStoryDirector.EndingTitleAlpha(end-AsteriaStoryDirector.EndingTitleSeconds),Is.EqualTo(0));
+            Assert.That(AsteriaStoryDirector.EndingTitleAlpha(end),Is.EqualTo(1));
+            Assert.That(AsteriaStoryDirector.EndingTitleAlpha(end+AsteriaStoryDirector.EndingHoldSeconds-AsteriaStoryDirector.EndingTitleOutSeconds),Is.EqualTo(1));
+            Assert.That(AsteriaStoryDirector.EndingTitleAlpha(end+AsteriaStoryDirector.EndingHoldSeconds),Is.EqualTo(0),"明るくなる前に消える");
+            // 案 A: タイトルなし、黒を置かない
+            var a=AsteriaStoryDirector.AsteriaEndingStyle.NoTitle;
+            Assert.That(AsteriaStoryDirector.EndingFade(end,a),Is.EqualTo(1));
+            Assert.That(AsteriaStoryDirector.EndingFade(end+AsteriaStoryDirector.EpilogueFadeInSeconds,a),Is.EqualTo(0));
+            for(double t=end-8;t<=end+5;t+=0.25){Assert.That(AsteriaStoryDirector.EndingTitleAlpha(t,a),Is.EqualTo(0));}
         }
 
         [Test]

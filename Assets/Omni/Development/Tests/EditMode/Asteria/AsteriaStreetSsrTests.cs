@@ -183,12 +183,12 @@ namespace Omni.Asteria.Tests{
                 Assert.IsFalse(ssr.Enabled,"既定は無効");
                 Assert.IsFalse(ssr.WetVariation,"粗さのむらも既定は無効");
                 Shader.SetGlobalVector(SsrId,new Vector4(1f,0f,0f,0f));
-                ssr.BeginCamera(null,false,12f,60f,0.05f,true);
+                ssr.BeginCamera(null,false,12f,0f,60f,0.05f,true);
                 Assert.AreEqual(0f,Shader.GetGlobalVector(SsrId).x,"無効: forward が足す");
                 ssr.Enabled=true;ssr.WetVariation=true;
                 int enqueued=AsteriaStreetSsr.EnqueuedCount;
                 Shader.SetGlobalVector(SsrId,new Vector4(1f,0f,0f,0f));
-                ssr.BeginCamera(null,false,12f,60f,0.05f,true);
+                ssr.BeginCamera(null,false,12f,0f,60f,0.05f,true);
                 Vector4 global=Shader.GetGlobalVector(SsrId);
                 Assert.AreEqual(0f,global.x,"カメラが無い: パスを足さず、forward が足す");
                 Assert.AreEqual(1f,global.y,"粗さのむらの印");
@@ -220,14 +220,14 @@ namespace Omni.Asteria.Tests{
 
                 AsteriaLineLights.DebugMode=0;
                 int count=AsteriaStreetSsr.EnqueuedCount;
-                ssr.BeginCamera(camera,true,12f,60f,0.05f,true);
+                ssr.BeginCamera(camera,true,12f,0f,60f,0.05f,true);
                 Assert.AreEqual(count+1,AsteriaStreetSsr.EnqueuedCount,"対照: 診断なし・印あり = パスを足す");
 
                 foreach(int mode in new[]{1,2,3,4,5,6,7,8}){
                     AsteriaLineLights.DebugMode=mode;
                     count=AsteriaStreetSsr.EnqueuedCount;
                     Shader.SetGlobalVector(SsrId,new Vector4(1f,0f,0f,0f));
-                    ssr.BeginCamera(camera,true,12f,60f,0.05f,true);
+                    ssr.BeginCamera(camera,true,12f,0f,60f,0.05f,true);
                     Assert.AreEqual(count,AsteriaStreetSsr.EnqueuedCount,"診断 "+mode+": パスを足さない");
                     Assert.AreEqual(0f,Shader.GetGlobalVector(SsrId).x,"診断 "+mode+": forward が床の鏡面を足す");
                 }
@@ -235,7 +235,7 @@ namespace Omni.Asteria.Tests{
                 AsteriaLineLights.DebugMode=0;
                 count=AsteriaStreetSsr.EnqueuedCount;
                 Shader.SetGlobalVector(SsrId,new Vector4(1f,0f,0f,0f));
-                ssr.BeginCamera(camera,true,12f,60f,0.05f,false);
+                ssr.BeginCamera(camera,true,12f,0f,60f,0.05f,false);
                 Assert.AreEqual(count,AsteriaStreetSsr.EnqueuedCount,"印を書かない材質: パスを足さない");
                 Assert.AreEqual(0f,Shader.GetGlobalVector(SsrId).x,"印を書かない材質: forward が床の鏡面を足す");
             }finally{
@@ -253,7 +253,7 @@ namespace Omni.Asteria.Tests{
             var wall=AssetDatabase.LoadAssetAtPath<Material>(WallMaterialPath);
             Assert.That(floor,Is.Not.Null,FloorMaterialPath);
             Assert.That(wall,Is.Not.Null,WallMaterialPath);
-            Assert.IsTrue(AsteriaStreetStrip.MarksFloorStencil(floor,wall),"床と壁の材質の _AsteriaStencilRef・_AsteriaStencilWriteMask（AsteriaSceneBuilder が ConfigureFloorStencil で書く）");
+            Assert.IsTrue(AsteriaStreet.MarksFloorStencil(floor,wall),"床と壁の材質の _AsteriaStencilRef・_AsteriaStencilWriteMask（AsteriaSceneBuilder が ConfigureFloorStencil で書く）");
         }
 
         [Test]
@@ -263,19 +263,19 @@ namespace Omni.Asteria.Tests{
             var floor=new Material(shader);
             var wall=new Material(shader);
             try{
-                Assert.IsFalse(AsteriaStreetStrip.MarksFloorStencil(floor,wall),"既定（何も書かない）");
-                Assert.IsFalse(AsteriaStreetStrip.MarksFloorStencil(null,wall));
-                AsteriaStreetStrip.ConfigureFloorStencil(floor,wall);
-                Assert.IsTrue(AsteriaStreetStrip.MarksFloorStencil(floor,wall));
+                Assert.IsFalse(AsteriaStreet.MarksFloorStencil(floor,wall),"既定（何も書かない）");
+                Assert.IsFalse(AsteriaStreet.MarksFloorStencil(null,wall));
+                AsteriaStreet.ConfigureFloorStencil(floor,wall);
+                Assert.IsTrue(AsteriaStreet.MarksFloorStencil(floor,wall));
                 // 壁が bit を消さない（導線の帯が床の印を残す）設定は不可
-                wall.SetFloat(AsteriaStreetStrip.StencilWriteMaskProperty,0f);
-                Assert.IsFalse(AsteriaStreetStrip.MarksFloorStencil(floor,wall),"壁が消さない");
-                AsteriaStreetStrip.ConfigureFloorStencil(floor,wall);
-                floor.SetFloat(AsteriaStreetStrip.StencilWriteMaskProperty,0f);
-                Assert.IsFalse(AsteriaStreetStrip.MarksFloorStencil(floor,wall),"床が立てない");
+                wall.SetFloat(AsteriaStreet.StencilWriteMaskProperty,0f);
+                Assert.IsFalse(AsteriaStreet.MarksFloorStencil(floor,wall),"壁が消さない");
+                AsteriaStreet.ConfigureFloorStencil(floor,wall);
+                floor.SetFloat(AsteriaStreet.StencilWriteMaskProperty,0f);
+                Assert.IsFalse(AsteriaStreet.MarksFloorStencil(floor,wall),"床が立てない");
                 // 印の設定を持たない Shader の材質
                 var plain=new Material(Shader.Find("Hidden/Omni/Asteria/StreetSsr"));
-                try{Assert.IsFalse(AsteriaStreetStrip.MarksFloorStencil(plain,wall),"印の設定を持たない");}finally{Object.DestroyImmediate(plain);}
+                try{Assert.IsFalse(AsteriaStreet.MarksFloorStencil(plain,wall),"印の設定を持たない");}finally{Object.DestroyImmediate(plain);}
             }finally{
                 Object.DestroyImmediate(floor);Object.DestroyImmediate(wall);
             }

@@ -3,7 +3,7 @@
 //
 // 方式（Radial の契約: 自己中心の Radial は視線の向きを保つので、物理空間のまっすぐな光線は画面上でも透視投影の直線になる）:
 //  - 床の画素: 視線と通りの床の平面の交点（物理のカメラ相対、天体座標の軸）。次の 2 つを両方満たす画素だけを床とみなす。
-//      (1) Stencil の印（床の材質が立て、壁と導線の発光の帯の材質が消す bit。AsteriaStreetStrip.FloorStencilBit）。床の上 3 cm に貼った発光の帯は、深度では距離に依らず床と分けられない（視線が浅いほど差が距離に比例して開く）ので、画素ごとの印で除く。
+//      (1) Stencil の印（床の材質が立て、壁と導線の発光の帯の材質が消す bit。AsteriaStreet.FloorStencilBit）。床の上 3 cm に貼った発光の帯は、深度では距離に依らず床と分けられない（視線が浅いほど差が距離に比例して開く）ので、画素ごとの印で除く。
 //      (2) 深度バッファから物理へ戻した距離（OmniRadialScreenToPhysicalCameraRelative）が合う（印を書かない物が床の上に描かれた画素を除く）。
 //  - 反射の光線 P + t R を画面上の直線として等間隔（画素）に進み、各点の「光線の写像後の深度」（OmniRadialScreenToMappedCameraRelative → VP）と深度バッファを比べる。
 //    当たり候補は二分探索で詰め、物理の距離で厚さを確かめる。床の高さ（端点が床の上 0.25 m 以内）への当たりは採らない。
@@ -46,8 +46,10 @@ Shader "Hidden/Omni/Asteria/StreetSsr"
             float4 _AsteriaLandmarkGlow;
             // x = 段数の上限、y = 光線の最大の長さ（m）、z = 厚さ（m）、w = 診断（0 = 通常）
             float4 _StreetSsrParams;
-            // x = 床の半幅（m）、y = 床の長さ（m）、z = 床の材質の粗さ（むらを使わないとき）、w = 床の位置の許容（相対）
+            // x = 床の半幅（m）、y = 床の北の端の s（m）、z = 床の材質の粗さ（むらを使わないとき）、w = 床の位置の許容（相対）
             float4 _StreetSsrFloor;
+            // 床の南の端の s（m。通りの原点 O より南へ伸びる床）
+            float _StreetSsrFloorStart;
 
             static const int SsrRefineSteps = 6;
 
@@ -159,7 +161,7 @@ Shader "Hidden/Omni/Asteria/StreetSsr"
                     }
                     position = viewDirection * distanceToFloor;
                     float3 planeOffset = position - originRel;
-                    if (abs(dot(_AsteriaStreetCol0.xyz, planeOffset)) > _StreetSsrFloor.x || dot(_AsteriaStreetCol2.xyz, planeOffset) < 0.0 || dot(_AsteriaStreetCol2.xyz, planeOffset) > _StreetSsrFloor.y)
+                    if (abs(dot(_AsteriaStreetCol0.xyz, planeOffset)) > _StreetSsrFloor.x || dot(_AsteriaStreetCol2.xyz, planeOffset) < _StreetSsrFloorStart || dot(_AsteriaStreetCol2.xyz, planeOffset) > _StreetSsrFloor.y)
                     {
                         return half4(debug > 0 ? black : scene, 1);
                     }
@@ -183,7 +185,7 @@ Shader "Hidden/Omni/Asteria/StreetSsr"
                 }
                 float3 offset = position - originRel;
                 float3 local = float3(dot(_AsteriaStreetCol0.xyz, offset), dot(up, offset), dot(_AsteriaStreetCol2.xyz, offset));
-                bool insideStrip = abs(local.x) <= _StreetSsrFloor.x && local.z >= 0.0 && local.z <= _StreetSsrFloor.y;
+                bool insideStrip = abs(local.x) <= _StreetSsrFloor.x && local.z >= _StreetSsrFloorStart && local.z <= _StreetSsrFloor.y;
                 float distanceToPoint = length(position);
                 // 深度バッファの面が、この床の点か（壁・機械・ribbon の手前の物は、距離が合わない）。
                 // 自己中心では「深度から戻した距離 − 床の平面の交点の距離」、そうでなければ「床の平面からの高さ」。
@@ -358,7 +360,7 @@ Shader "Hidden/Omni/Asteria/StreetSsr"
             ENDHLSL
         }
 
-        // 床の画素の印の取り出し: 深度アタッチメント（読み取りだけ）の Stencil が床の bit（AsteriaStreetStrip.FloorStencilBit = 1）の画素を 1 にする。
+        // 床の画素の印の取り出し: 深度アタッチメント（読み取りだけ）の Stencil が床の bit（AsteriaStreet.FloorStencilBit = 1）の画素を 1 にする。
         // RenderGraph は、同じ深度を「アタッチメント」と「テクスチャ」で同じパスに使えないので、メインのパスとは別に描く（R8 の全画面、費用はほぼ 0）。
         Pass
         {
