@@ -699,6 +699,21 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 残作業: 生成器（Assets/Omni/Core/Editor/Manager/Hlsl）で、varyingを `omniDepthPositionOS.w` と同じweightで同次化し、fragmentで除算する。並行作業による生成済み `LitForwardPass.hlsl` の未コミット変更（検証モードの削除）の扱いを先に決める。
 - 受入: Lightmaps.unityで、Game ViewのStandardとRadial（自己中心）、Scene Viewの主観と標準が、描画対象画素で同一画面になること。
 
+### RADIAL-HANDWRITTEN-VARYING-001: 手書き Radial シェーダーの varying 補間
+
+- 観測（2026-10-24、Game View、Asteria の夜の通り。`Tools/Invoke-Asteria.ps1` の `streetview:10.5:<高さ>:0:60:-5` → `snap:`）: 壁の外装の張り出し帯・パネルの目地・ルーバーが、カメラを上下へ動かすと、平らな壁の途中で折れたり傾いたりする。配管・光の帯・柱の輪郭は動かない。
+- 原因（実験で確認）: `AsteriaStructurePass.hlsl` が UV と `extra` を写像後の clip-W で補間していた。頂点で `uv * positionOS.w`、fragment で `uv / positionOS.w` に変えた一時版では、同じ視点で目地が直線に戻り、パネルとルーバーが矩形になった（輪郭は前後で同じ）。変換器（RadialGenerator）の出力ではなく、手書きシェーダーの未補正である（URP Lit は生成器が補正する）。
+- 状態: Asteria のシェーダーは修正していない（シーンを書き直す予定のため。一時版は戻した）。
+- 他の手書きシェーダーの点検（2026-10-24、コードの読み取りのみ。実行・撮影はしていない。誤差の大きさは「三角形内の w の比 − 1」から求めた見積もりで実測ではない）:
+  - 修正済み（2026-10-25）: `SolarSystem/Shaders/SolarRing.shader`（uv を `* w`、`/ w`）と `SolarBodyLit.shader`（uv・normalWS・normalOS を同じ方法で、視線は `OmniRadialReconstructLogicalViewDirection` で画素ごとに復元。DepthNormals の法線は未修正）。SolarSystem（Radial、Scene BRG、時刻固定）の同じ視点で前後を撮り、差分は予測した箇所（土星の環を斜めに見た環の帯の線、地球の近接の雲と照り返し）に集中した。目視では Asteria のような明確な線の折れの解消は確認できず、差は小さい（平均差は環の斜め視 0.25/255、地球の近接 2.6/255）。Scene BRG の sidecar は Play の開始時に作り直されるため、シェーダー変更後は Play を入れ直さないと前後が同一画像になる（byte 同一で確認）。最初の撮影は露出の順応の途中で、全体の明るさが変わる（土星の near 視）ため前後の比較から除いた。
+  - 実害が出うる（近接時、未修正）: `CosmicScale` の `CosmicSpacetimeGrid.shader`（`plane` の方眼線）と `CosmicOpaquePass` の `uv`（Earth の `_BaseMap`）。
+  - 理論上の未補正だが、VG 地形の三角形が約 4 px（`TargetPixels=4`）で実害は小さい見込み: `EarthToMoon` の `EarthTerrainVG`・`LunarTerrainVG`（`cellOS`・`shadowWS`・`trueWS` が模様と影の座標）、`Moon/MoonTerrain`、`SolarTerrainLit`。地平線付近や親 Cell 表示中は三角形が粗くなる。
+  - 補正済みで問題なし: `PomSpike`（位置だけから全部を再計算）、CosmicScale の殻・軌道線・点群・星雲星、`LunarRockLit`（面ごとに定数）。
+  - 潜在リスク: `VirtualGeometry` の `RadialScaledPlane`（意図的に巨大・低ポリ。視線の補間のみ）、`BallLit`（kind 0/1 でテクスチャかボール光を使うと約 21 km の三角形で uv が滑る）。
+  - 未点検: `SolarMinorBodyPoints`、`SolarOrbitLines`、`MoonSliceProbe`、Shader Graph（`CosmicEarth` ほか `Shaders/Graphs/`）。
+  - 直し方の候補: fragment で `objectPosition = positionOS.xyz / positionOS.w` から作り直す（`cellOS`、`shadowWS`、`OmniRadialReconstructPhysicalWorldPosition`、`OmniRadialReconstructLogicalViewDirection`）。作り直せない uv・法線は `* w` と `/ w`。
+- 残作業: 手書きシェーダーの UV・面で変化する varying を同次化する共通関数を `RadialInject.hlsl` に置くかを決め、各シェーダーを点検する。規約は `OmniUniversalInvariants.md`（手書き Radial シェーダーの項）。新しい手書きシェーダーの追加時に、カメラを上下に動かした前後比較で直線の保持を確かめる。
+
 ### RADIAL-SAFE-003: 安全域のグリッドと辺の深度
 
 - 状態: Radial時、グリッドとラベルの深度は写像していない論理ビュー深度のまま、写像後の投影へ入っている。安全域の辺は、写像後の両端点を結ぶ弦の深度になる。面は2026-09-23にシーンのcamera packetへ統一済み。

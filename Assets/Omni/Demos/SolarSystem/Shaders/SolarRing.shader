@@ -110,7 +110,8 @@ Shader "Omni/SolarSystem/SolarRing"
                 // 上の層は+Y(北)向き、下の層は−Y向きの法線を持つ。
                 output.layerSign = input.normalOS.y >= 0.0 ? 1.0 : -1.0;
                 output.positionOS = SolarInvariantDepthPosition(positionOS);
-                output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
+                // uvは写像後のclip-Wではなく物理clip-Wで補間する(positionOS.wを掛け、fragmentで割る。Docs/OmniUniversalInvariants.md「手書きRadialシェーダー」)。
+                output.uv = TRANSFORM_TEX(input.uv, _BaseMap) * output.positionOS.w;
                 return output;
             }
 
@@ -123,7 +124,7 @@ Shader "Omni/SolarSystem/SolarRing"
                 uint body = (uint)(_SolarBody.x + 0.5);
                 float3 unitPosition = input.positionOS.xyz / input.positionOS.w;
                 float3 positionLocal = unitPosition * (2.0 * _SolarRadii.xyz);
-                half4 ring = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
+                half4 ring = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv / max(input.positionOS.w, 1.0e-30));
                 float3 sunLocal = _SolarSun[body].xyz;
                 float irradiance = _SolarSun[body].w;
                 // 太陽側の面は反射(cos)、反対側の面は透過光(弱い)。環の面の法線は赤道面の北(Y)。

@@ -107,7 +107,6 @@ Shader "Omni/SolarSystem/SolarBodyLit"
                 float4 positionCS : SV_POSITION;
                 float2 uv         : TEXCOORD0;
                 float3 normalWS   : TEXCOORD1;
-                float3 logicalViewDirectionWS : TEXCOORD2;
                 float4 positionOS : TEXCOORD3;
                 float3 normalOS   : TEXCOORD4;
             };
@@ -119,23 +118,24 @@ Shader "Omni/SolarSystem/SolarBodyLit"
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
 
                 float3 positionOS = input.positionOS.xyz;
-                float3 trueWS = TransformObjectToWorld(positionOS);
                 if (OmniRadialUsesLogicalTransform())
                 {
                     output.positionCS = SolarInvariantLogicalClip(positionOS);
                     // 照明へはJacobian変形後ではなく、元のLogical/World基底を渡します。
                     output.normalWS = OmniRadialObjectToLogicalNormal(input.normalOS);
-                    output.logicalViewDirectionWS = OmniGetLogicalViewDirection(positionOS);
                 }
                 else
                 {
                     output.positionCS = SolarInvariantObjectClip(positionOS);
                     output.normalWS = TransformObjectToWorldNormal(input.normalOS);
-                    output.logicalViewDirectionWS = GetWorldSpaceNormalizeViewDir(trueWS);
                 }
                 output.positionOS = SolarInvariantDepthPosition(positionOS);
-                output.normalOS = input.normalOS;
-                output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
+                // uv・normalWS・normalOSは、写像後のclip-Wではなく物理clip-Wで補間する(positionOS.wを掛け、fragmentで割る。
+                // Docs/OmniUniversalInvariants.md「手書きRadialシェーダー」)。視線は補間せず、fragmentで物理位置から求める。
+                float weight = output.positionOS.w;
+                output.normalWS *= weight;
+                output.normalOS = input.normalOS * weight;
+                output.uv = TRANSFORM_TEX(input.uv, _BaseMap) * weight;
                 return output;
             }
 
@@ -150,9 +150,12 @@ Shader "Omni/SolarSystem/SolarBodyLit"
                 // 単位直径の球のobject座標(半径0.5)を、直径(2a, 2c, 2b)でスケールした天体固定座標(メートル)。
                 float3 unitPosition = input.positionOS.xyz / input.positionOS.w;
                 float3 positionLocal = unitPosition * (2.0 * _SolarRadii.xyz);
-                float3 normalWS = normalize(input.normalWS);
-                float3 viewWS = normalize(input.logicalViewDirectionWS);
-                half4 baseMap = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
+                float weight = max(input.positionOS.w, 1.0e-30);
+                float2 uv = input.uv / weight;
+                float3 normalWS = normalize(input.normalWS / weight);
+                float3 normalOS = input.normalOS / weight;
+                float3 viewWS = normalize(OmniRadialReconstructLogicalViewDirection(input.positionOS));
+                half4 baseMap = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv);
                 float3 albedo = baseMap.rgb * _BaseColor.rgb;
                 float3 color;
 
@@ -168,7 +171,7 @@ Shader "Omni/SolarSystem/SolarBodyLit"
                     if (kind == 4)
                     {
                         // 実形状のメッシュ: 単位直径の物体空間の法線を、直径(2a, 2c, 2b)のスケールの逆転置で天体固定座標へ。
-                        normalLocal = normalize(input.normalOS / (2.0 * _SolarRadii.xyz));
+                        normalLocal = normalize(normalOS / (2.0 * _SolarRadii.xyz));
                     }
                     float3 sunLocal = _SolarSun[body].xyz;
                     float irradiance = _SolarSun[body].w;
@@ -193,8 +196,8 @@ Shader "Omni/SolarSystem/SolarBodyLit"
                     float rim = 0;
                     if (kind == 2)
                     {
-                        float land = SAMPLE_TEXTURE2D(_LandMask, sampler_LandMask, input.uv).r;
-                        cloud = saturate(SAMPLE_TEXTURE2D(_CloudMap, sampler_CloudMap, input.uv).r * _SolarEarth.y);
+                        float land = SAMPLE_TEXTURE2D(_LandMask, sampler_LandMask, uv).r;
+                        cloud = saturate(SAMPLE_TEXTURE2D(_CloudMap, sampler_CloudMap, uv).r * _SolarEarth.y);
                         // 霞(大気のレイリー散乱の光路輝度)。昼の反射率の画像は大気を含まず、海がほぼ黒になるため、screen合成で足します。
                         float3 haze = float3(0.02, 0.045, 0.12) * _SolarEarth.x;
                         surfaceAlbedo = 1.0 - (1.0 - surfaceAlbedo) * (1.0 - haze);
@@ -208,7 +211,7 @@ Shader "Omni/SolarSystem/SolarBodyLit"
                             * saturate(dot(normalWS, sunWS)) * _SolarEarth.w, 6.0);
                         // 夜側の街明かり(昼夜境界より夜側、雲の下では弱める)。
                         float night = smoothstep(0.08, -0.12, sunCosine) * (1.0 - cloud * 0.8);
-                        emission = SAMPLE_TEXTURE2D(_NightMap, sampler_NightMap, input.uv).rgb * _SolarEarth.z * night;
+                        emission = SAMPLE_TEXTURE2D(_NightMap, sampler_NightMap, uv).rgb * _SolarEarth.z * night;
                         // 大気の縁の青い輝き(薄い近似)。
                         rim = pow(1.0 - saturate(dot(normalWS, viewWS)), 4.0) * saturate(sunCosine + 0.15);
                     }
