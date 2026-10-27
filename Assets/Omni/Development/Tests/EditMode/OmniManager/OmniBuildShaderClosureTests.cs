@@ -162,6 +162,41 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void RuntimeLookupAssembliesFiltersOnlyLookupReasons()
+        {
+            const string meshName = "VirtualGeometry/Universal Render Pipeline/Lit";
+            const string solarName = "Omni/SolarSystem/SelectedMinor";
+            Shader mesh = Shader.Find(meshName);
+            Shader solar = Shader.Find(solarName);
+            Assert.IsNotNull(mesh, meshName);
+            Assert.IsNotNull(solar, solarName);
+            var allNames = new HashSet<string>(OmniRuntimeShaderLookups.All.Select(x => x.AssemblyName), StringComparer.Ordinal);
+            var defaultClosure = OmniBuildShaderClosure.Compute(new OmniBuildShaderRequest());
+            var allClosure = OmniBuildShaderClosure.Compute(new OmniBuildShaderRequest { RuntimeLookupAssemblies = allNames });
+            Assert.AreEqual(KeepReason(defaultClosure, mesh), KeepReason(allClosure, mesh));
+            StringAssert.StartsWith("runtime-lookup:", KeepReason(defaultClosure, mesh));
+            var empty = new OmniBuildShaderRequest { RuntimeLookupAssemblies = new HashSet<string>(StringComparer.Ordinal) };
+            var emptyClosure = OmniBuildShaderClosure.Compute(empty);
+            Assert.AreEqual(OmniBuildShaderClosure.Decision.Strip, emptyClosure.Classify(mesh), KeepReason(emptyClosure, mesh));
+            Assert.AreEqual(OmniBuildShaderClosure.Decision.Strip, emptyClosure.Classify(solar), KeepReason(emptyClosure, solar));
+            var solarRequest = new OmniBuildShaderRequest { RuntimeLookupAssemblies = new HashSet<string>(StringComparer.Ordinal) { "Omni.SolarSystem.Runtime" } };
+            var solarClosure = OmniBuildShaderClosure.Compute(solarRequest);
+            Assert.AreEqual("runtime-lookup:Omni.SolarSystem.Runtime", KeepReason(solarClosure, solar));
+            Assert.AreEqual(OmniBuildShaderClosure.Decision.Strip, solarClosure.Classify(mesh), KeepReason(solarClosure, mesh));
+
+            // 選択外の宣言でも、明示 keep と Scene 参照は独立した理由として保持する。
+            empty.KeepShader(mesh, "test");
+            Assert.AreEqual("extra:test", KeepReason(OmniBuildShaderClosure.Compute(empty), mesh));
+            (string scene, _) = CreatePrefabOverrideScenes(mesh, Shader.Find(UrpSimpleLit));
+            var sceneRequest = new OmniBuildShaderRequest { RuntimeLookupAssemblies = new HashSet<string>(StringComparer.Ordinal) };
+            sceneRequest.ScenePaths.Add(scene);
+            Assert.AreEqual("scene", KeepReason(OmniBuildShaderClosure.Compute(sceneRequest), mesh));
+            var rootRequest = new OmniBuildShaderRequest { RuntimeLookupAssemblies = new HashSet<string>(StringComparer.Ordinal) };
+            rootRequest.ExtraRootAssetPaths.Add(TemporaryFolder + "/Source.mat");
+            Assert.AreEqual("scene", KeepReason(OmniBuildShaderClosure.Compute(rootRequest), mesh));
+        }
+
+        [Test]
         public void IsSettingsInPlayer()
         {
             {

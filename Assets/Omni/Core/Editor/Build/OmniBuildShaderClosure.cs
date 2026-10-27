@@ -27,6 +27,9 @@ namespace Omni.Editor.Build
         /// <summary>Player に入れる Scene（ステージした Scene を含む）。</summary>
         public readonly List<string> ScenePaths = new List<string>();
 
+        /// <summary>実行時 Shader 宣言を採用するアセンブリ名。null は全宣言、空集合は宣言を採用しない。</summary>
+        public HashSet<string> RuntimeLookupAssemblies;
+
         /// <summary>Scene 以外で Player の依存になる資産（例: WebGPU 用に差し替える月の定義）。</summary>
         public readonly List<string> ExtraRootAssetPaths = new List<string>();
 
@@ -225,6 +228,11 @@ namespace Omni.Editor.Build
             // 4. 実行時に名前で探す Shader と、呼び出し側が理由つきで足した Shader
             foreach (OmniRuntimeShaderLookups.Lookup lookup in OmniRuntimeShaderLookups.All)
             {
+                if (request.RuntimeLookupAssemblies != null && !request.RuntimeLookupAssemblies.Contains(lookup.AssemblyName))
+                {
+                    continue;
+                }
+
                 Shader found = Shader.Find(lookup.ShaderName);
                 if (found == null)
                 {
