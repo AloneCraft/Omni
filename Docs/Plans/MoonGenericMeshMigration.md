@@ -1,0 +1,97 @@
+# Moon2 の汎用メッシュ VG 化と視点の揺れ修正
+
+## 背景
+
+2026-10-27、ユーザーが本計画の実装を承認した。対象は `G:/Unity/6.6/Omni`。
+Moon は Surface 版の比較対象として維持し、同じフォルダへ Moon2 を追加する。
+最初の受入環境は Editor の Game View。Moon / Moon2 の画像と動画をユーザーが確認した後にだけ横展開する。
+
+## 変更前に確認した挙動
+
+- `PlanetHeightTerrainSource` は `PlanetCellSelector` で選び、共有格子 page の instance を描く。
+- `IVirtualGeometryDrawable` は描画の共通入口だが、選択・生成・常駐の全面統合は未実装。
+- Moon の周回は `TrySampleHeight(..., spacing=0)` の全帯域高さを追従する。描画は帯域制限と三角形補間を使う。
+- 変更前の周回は現在時刻の高さを確認してから時刻を進め、Apply は移動先の取得に失敗すると以前の高さを使っていた。
+- これらはコード上の事実であり、今回の視点の揺れとの因果関係は再現・計測が必要。
+- connected archive の GPU ロードは未受入のため拒否される。この拒否だけを解除して使用しない。
+
+## 過去設計から引き継ぐ仕様
+
+`VirtualGeometryCommonClusterContract.md` の可変数 group、準備後の原子的置換、粗い被覆の維持、世代と描画完了を使う寿命管理を引き継ぐ。
+`VirtualGeometryArchiveConnections.md` の境界 identity と canonical 座標を引き継ぐ。既存の共通 float frame の CPU 受入を、異なる局所原点や GPU の受入へ一般化しない。
+
+## 目的
+
+- 全球から地表 1 cm まで、現在の月の形状・質感・照明・HUD・経路を維持する。
+- Moon2 は通常モデルと共通の cluster 階層・LOD・page 常駐・資源寿命を使う。
+- 地表付近の揺れを再現し、カメラ・地形・frame 間隔を区別して原因を修正する。
+
+## 非目的
+
+最初の節目では SolarSystem、EarthToMoon、CosmicScale の資産や既定経路を変更しない。
+地球の新しい地形表現、全惑星の最細部の事前生成、予算の自動拡大は行わない。
+
+## 提案設計
+
+惑星は標高・ノイズ・変位を評価する geometry producer とする。局所 mesh、安定した ID/世代、bounds/error、置換 group と page の準備状態を共通 VG へ渡す。共通選択器は cube 面や XY を持たない。
+静的資産と実行時生成の双方が、同じ group の選択・常駐・描画寿命管理を使う。実行時の生成は Editor の native meshoptimizer を要求しない。
+Logical 原点と canonical 境界を保持し、局所化は Logical 差分後に行う。隣接 group の準備完了前は被覆を交換せず、描画完了前に slot を再利用しない。
+接地用には描画に対応する局所三角形と準備状態・世代を問い合わせる。静的 mesh の Import 設定と既存資産形式を維持する。
+
+Moon2 は Moon とカメラ・経路・HUD を共用する。データと材質設定の正本を共有し、実行時資源の所有を分離する。Forward / Depth / DepthNormals、Radial、色 tile、変位・POM の契約を揃える。
+
+変更前後の提示は A（変更前Moon）、B（視点修正後Surface版Moon）、C（汎用版Moon2）の3構成とする。同じ姿勢・解像度・照明の画像、差分、同一区間の動画と視点/地面/LOD/frame時間を対応付ける。画像保存による計測負荷は画像なしの対照実行と区別する。
+
+視点の修正は再現結果に基づく。候補姿勢と高さの準備を先に確認し、準備済みの組だけを反映する。描画との高さ不整合が原因なら、保護された接地 mesh に対応する高さを使う。位置の平滑化だけで隠さない。
+
+## 影響範囲
+
+共通 VG の生成・選択・常駐 adapter、惑星 producer、Moon の周回・streaming・scene builder・受入ツール、対応テスト。既存変更は作業前 snapshot で区別する。
+
+## 移行手順
+
+1. 現ソースの hash と変更前 snapshot を保存する。
+2. 揺れの変更前記録を取得し、独立した原因を切り分ける。
+3. 汎用供給契約と非惑星 fixture のテストを追加する。
+4. Moon2 の生成・描画・接地を接続し、確認した視点の原因を最小修正する。
+5. Editor で matched capture と実周回の動画を提示する。
+6. ユーザー確認後、SolarSystem → EarthToMoon の Earth/Moon → CosmicScale の Moon/Earth の順に移行する。
+7. Windows、WebGPU は Editor の受入後、それぞれ独立して検証する。
+
+## テスト計画
+
+経由点、30 m 以下の下降、2 m/10 cm/1 cm、水平移動、上昇、loop、pause/restart、取得待ちを調べる。
+汎用 mesh は不規則な三角形と可変数 group、未準備、予算不足、取消、退避/再読込、複数 camera、世代更新、描画中の保持を検査する。
+境界は同/異 LOD、cube 面、角、巨大原点を、座標・接続構造・GPU 画像に分けて評価する。
+Moon と Moon2 の同じ姿勢・解像度・照明で color/depth と実周回を比較する。対象画素の存在を確認する。
+Moon/VG/Streaming の対象テストから開始し、共通基盤の変更後に関連全体へ広げる。CPU/GPU 時間、frame ばらつき、常駐量、待ちを比較する。
+
+## リスクと対策
+
+別チャットと同じ checkout/Editor を共有する。未コミット変更を維持し、外部編集 batch と既存 protocol-v2 を使う。Editor の idle 表示だけで排他確保とみなさない。
+全帯域高さと描画 mesh の差、候補時刻の取得待ち、LOD、frame 負荷は別の仮説として実験する。
+CPU 契約の成功だけで GPU、画像、Player を合格にしない。結果・XML・画像・動画・hash は Run ID で対応付ける。
+
+## 実装状態と受入残件
+
+姿勢と高さの候補をまとめて公開する処理と、固定した接地meshから高さを取得する処理を追加した。接地frameの中心を描画と同じ変位後の原点へ修正し、標高入力の準備前に高さ0のframeを作成しないようにした。入力待ちのまま準備済みとされたframeでは、4,485頂点のfloat位置が2,130種類に潰れる事象を観測した。
+
+修正後の固定姿勢・地表1cm試験では、同じCameraの描画後に記録した準備済み69frameで視点XYZ/地面高さの変動0、足元LOD30、接地高さと描画mesh高さの差0を確認した。通常周回と変更前後の動画も記録したが、PNG保存の負荷と画像なしの計測を区別する。通し周回の完了だけで全区間の揺れ解消や性能向上とは判定しない。最新資料は `TestResults/MoonGenericMesh/B7-fixed-foot-after-render-20261027/` と `Comparison-AB8-20261027/` にある。
+
+汎用供給契約、可変入力のcut、既存page streamingへの接続、Moon用adapterをAssetsへ統合した。通常meshと動的sourceの両方を `VirtualGeometryGroupSelection` へ接続し、通常mesh側の複数consumerを持つDAGと動的source側のlazyな置換graphを同じ選択器で扱う。惑星のquad間隔はサンプリング密度の選択値であり、幾何誤差の保証に読み替えない。
+
+境界の共有頂点と明示indexの基盤は `VirtualGeometrySharedVertexConnections.md` に従う。Moon2では内部頂点の局所float位置と共有境界のLogical正本を分け、境界は同じcanonical GPU slotを参照する。惑星producerは2:1のcutと16種類の辺分割patternを供給し、接続三角形で粗い辺を置き換える。regular部分のroot/leafが同じ三角形を表す場合はindex範囲とplaceholder頂点を共有する。一般の不規則meshへ格子規則を強制しない。
+
+共有位置・材質座標の原点はLogical差分とhi/lowの局所差分で対応させる。公開cutがLODを決め、接地用の三角形は同じCamera・公開世代のGPU位置から返す。接続page内部で別のLODへ切り替える構成は拒否する。sourceのepoch途中変更は既存GPU poolへ流し込まず、新source instanceをConfigureして旧poolのGPU完了後に交換する。in-place hot updateは未実装。
+
+境界入力も含めてmesh pageの準備状態を判定し、初回は準備済みrootの被覆から公開する。公開済みcutと準備中cutを保持し、GPU転送予算を複数frameに分けても同じ準備を作り直さない。新しいcanonical frameを予算内で確保できなければ旧cutを維持する。canonical slotとframeの退役は全Cameraの完了sequenceを待つ。
+
+Moon2 sceneは生成済みで、共有境界版のGPU fixtureと同じLogical姿勢・解像度のMoon対照画像を取得した。全球・1cm足元に加えて斜視・30m・2m・10cmを保存したが、30m/2mは汎用側の細部準備前に採取が終わっており、見た目一致の証拠には扱わない。深度、実周回動画、安定ソースの関連全回帰と実シーンの性能受入は継続中。記録の完了だけで見た目や動作の一致を合格にしない。結果とsource hashは `TestResults/MoonGenericMesh/` のRun IDで対応付ける。
+
+3072slot・4485頂点/slotの同条件で、接続poolの内部位置12B/属性16Bと共有境界表を測定する。canonicalのCPU slot表と変換scratchは使用数に応じて確保し、固定GPU容量を増やさない。小さいfixtureでは参照表の固定費が勝って容量が増える場合があり、cold作成、準備済み公開の再利用、描画CPU/GPU、実シーンの標高生成を別の計時範囲として報告する。数値は `ConnectedIntegration-20261028` の測定条件と結果に属し、他の惑星の合格基準へ流用しない。
+
+## 合意状態
+
+2026-10-27の継続指定により、共有化の容量と資源作成時間の改善をMoon2組込みと同時に進める。位置のLogical正本・描画位置・GPU完了前の保持を維持し、公開位置だけのGPU表、既存VGと同じ八面体法線、領域ごとのUV範囲での適応圧縮を使う。UV範囲を共有できない属性や定数/広範囲UVはfloatを維持する。領域ごとの独立した位置量子化は導入しない。位置の局所化に重複していたLogical差分を除き、同一の準備済み世代/原点の資源再利用を検討する。cold作成と再利用の時間は分けて測定する。
+
+ユーザーは計画全文の実装を明示承認済み。Moon の見た目の確認は未実施であり、横展開の開始条件は未充足。
