@@ -81,59 +81,34 @@ namespace VirtualizedGeometry{
             if(isPageResident==null){throw new ArgumentNullException(nameof(isPageResident));}
             if(page.Nodes.Length==0||page.RootNodeIndices.Length!=page.MaterialCount){throw new InvalidDataException("Page has no valid hierarchy roots.");}
             VirtualGeometryPageCodec.ValidateHierarchy(page);
-            int nodeCount=page.Nodes.Length;
-            var order=new int[nodeCount];
-            for(int i=0;i<order.Length;i++){order[i]=i;}
-            Array.Sort(order,(left,right)=>{
-                int comparison=page.Nodes[right].Level.CompareTo(page.Nodes[left].Level);
-                return comparison!=0?comparison:left.CompareTo(right);
-            });
-            var isRoot=new bool[nodeCount];
-            foreach(uint root in page.RootNodeIndices){if(root!=uint.MaxValue){isRoot[root]=true;}}
-            var refine=new bool[nodeCount];
-            var feedback=new List<VirtualGeometryPageFeedback>();
-            foreach(int index in order){
-                VirtualGeometryHierarchyNode node=page.Nodes[index];
-                bool reached=true;
-                for(uint i=0;i<node.ClusterCount&&reached;i++){
-                    int consumer=page.Clusters[node.FirstCluster+i].Parent;
-                    if(consumer>=0&&!refine[consumer]){reached=false;}
-                }
-                bool inputsResident=node.ChildCount>0;
-                for(uint i=0;i<node.ChildCount&&inputsResident;i++){
-                    inputsResident=isPageResident(page.Nodes[page.GroupLinks[node.FirstChild+i]].PageId);
-                }
-                bool wasRefined=previouslyRefined!=null&&previouslyRefined.Contains(index);
-                float threshold=context.TargetErrorPixels*(wasRefined?1f-context.Hysteresis:1f+context.Hysteresis);
-                float screenError=CalculateScreenError(node,context);
-                bool wantsRefinement=node.ChildCount>0&&screenError>threshold;
-                if(reached){
-                    if(isRoot[index]){feedback.Add(new VirtualGeometryPageFeedback(node.PageId,screenError,false));}
-                    if(wantsRefinement){
-                        // 入力を出力するgroupのpageの優先度は、それを必要とするgroupのscreen errorに揃える。
-                        // 誤差は消費者>=生産者なので、現在のcutが依存するpageは入力側の要求より低くならない。
-                        for(uint i=0;i<node.ChildCount;i++){
-                            uint producerPage=page.Nodes[page.GroupLinks[node.FirstChild+i]].PageId;
-                            feedback.Add(new VirtualGeometryPageFeedback(producerPage,screenError,!isPageResident(producerPage)));
-                        }
-                    }
-                }
-                refine[index]=reached&&wantsRefinement&&inputsResident;
+            var graph=new PageGraph(page,context,isPageResident);
+            var cut=VirtualGeometryGroupSelection.Select(graph,context.TargetErrorPixels,context.Hysteresis,previouslyRefined);
+            return new VirtualGeometryLodSelectionResult(cut.Groups,cut.Outputs,cut.Refined,graph.FeedbackItems);
+        }
+
+        /// <summary>既存assetのDAGを共通選択器へ渡す。page ABIとclusterの生産者/消費者を変えない。</summary>
+        private sealed class PageGraph:IVirtualGeometryGroupGraph{
+            private readonly VirtualGeometryPage page;
+            private readonly VirtualGeometryLodSelectionContext context;
+            private readonly Func<uint,bool> resident;
+            private readonly bool[] roots;
+            public readonly List<VirtualGeometryPageFeedback> FeedbackItems=new List<VirtualGeometryPageFeedback>();
+            public IReadOnlyList<int> CoarseToFine{get;}
+            public PageGraph(VirtualGeometryPage page,VirtualGeometryLodSelectionContext context,Func<uint,bool> resident){
+                this.page=page;this.context=context;this.resident=resident;
+                var order=new int[page.Nodes.Length];for(int i=0;i<order.Length;i++){order[i]=i;}
+                Array.Sort(order,(left,right)=>{int comparison=page.Nodes[right].Level.CompareTo(page.Nodes[left].Level);return comparison!=0?comparison:left.CompareTo(right);});
+                CoarseToFine=order;roots=new bool[page.Nodes.Length];foreach(uint root in page.RootNodeIndices){if(root!=uint.MaxValue){roots[root]=true;}}
             }
-            var selectedNodes=new SortedSet<int>();
-            var selectedClusters=new List<int>();
-            var refinedNodes=new List<int>();
-            for(int index=0;index<nodeCount;index++){if(refine[index]){refinedNodes.Add(index);}}
-            for(int clusterIndex=0;clusterIndex<page.Clusters.Length;clusterIndex++){
-                VirtualGeometryCluster cluster=page.Clusters[clusterIndex];
-                bool consumerRefined=cluster.Parent<0||refine[cluster.Parent];
-                int producer=checked((int)cluster.ChildStart);
-                if(!consumerRefined||refine[producer]){continue;}
-                if(!isPageResident(page.Nodes[producer].PageId)){throw new InvalidDataException("A selected hierarchy node is not resident and has no valid fallback.");}
-                selectedNodes.Add(producer);
-                selectedClusters.Add(clusterIndex);
-            }
-            return new VirtualGeometryLodSelectionResult(new List<int>(selectedNodes),selectedClusters,refinedNodes,feedback);
+            public int OutputCount(int group)=>(int)page.Nodes[group].ClusterCount;
+            public int OutputId(int group,int output)=>(int)page.Nodes[group].FirstCluster+output;
+            public int Consumer(int group,int output)=>page.Clusters[OutputId(group,output)].Parent;
+            public int InputCount(int group)=>(int)page.Nodes[group].ChildCount;
+            public int Input(int group,int input)=>(int)page.GroupLinks[page.Nodes[group].FirstChild+input];
+            public bool IsRoot(int group)=>roots[group];
+            public bool IsResident(int group)=>resident(page.Nodes[group].PageId);
+            public float ScreenError(int group)=>CalculateScreenError(page.Nodes[group],context);
+            public void Feedback(int group,float priority,bool missing)=>FeedbackItems.Add(new VirtualGeometryPageFeedback(page.Nodes[group].PageId,priority,missing));
         }
 
         private static float MaximumScale(Matrix4x4 matrix){
