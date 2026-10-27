@@ -66,8 +66,8 @@ namespace Omni.SolarSystem{
                 if(!this.m_Volume.profile.TryGet(out this.m_Adjustments)){return;}
                 this.m_Adjustments.postExposure.overrideState=true;
             }
-            SolarBody target=this.m_Director.Lighting.Target;
-            this.TargetEv=this.ComputeTarget(target);
+            SolarBody target=this.m_Director.SelectedBody??this.m_Director.Lighting.Target;
+            this.TargetEv=this.m_Director.TryCatalogMinorExposure(out float minorEv)?minorEv:this.ComputeTarget(target);
             double time=this.m_Director.Clock.TtSeconds;
             if(!this.m_Settled||Math.Abs(time-this.m_LastTime)>1){this.CurrentEv=this.TargetEv;this.m_Settled=true;}
             else{this.CurrentEv=Step(this.CurrentEv,this.TargetEv,MaxStepEv);}

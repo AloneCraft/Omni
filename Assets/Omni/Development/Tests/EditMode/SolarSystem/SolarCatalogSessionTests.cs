@@ -1,0 +1,60 @@
+using System;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using Omni.Exploration;
+using Omni.SolarSystem.Ephemeris;
+using Omni.SolarSystem.Exploration;
+using Omni.SolarSystem.Exploration.Ui;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Omni.SolarSystem.Tests{
+    /// <summary>実SMB1と詳細32のID/検索、および共通Viewを検査するUnity候補。UI Toolkitイベント/API経路の検査は実OSキー入力・操作受入を証明しない。</summary>
+    public sealed class SolarCatalogSessionTests{
+        private static SolarExplorationCatalog Catalog()=>SolarExplorationCatalog.Create(File.ReadAllBytes(Path.Combine(Application.dataPath,"Omni/Demos/SolarSystem/Data/MinorBodies.bytes")));
+        [Test] public void FullCatalogCountsAndMinorIdentityRemainStableAcrossProfiles(){
+            SolarExplorationCatalog catalog=Catalog();Assert.That(catalog.Count,Is.EqualTo(47381));
+            var sedna=catalog.Search("Sedna",100).First();
+            using(var session=new ExplorationSession(catalog)){
+                foreach(ExplorationProfile profile in Enum.GetValues(typeof(ExplorationProfile))){
+                    session.SetProfile(profile);session.SetQuery(sedna.Id.Value);
+                    Assert.That(session.Page.Items.Any(target=>target.Id==sedna.Id),Is.True);
+                    Assert.That(session.Select(sedna.Id),Is.True);Assert.That(session.Current.Id,Is.EqualTo(sedna.Id));
+                }
+                session.SetQuery(string.Empty);session.SetProfile(ExplorationProfile.Representative);Assert.That(session.Page.TotalMatches,Is.EqualTo(10));
+                session.SetProfile(ExplorationProfile.Standard);Assert.That(session.Page.TotalMatches,Is.EqualTo(32));
+                session.SetProfile(ExplorationProfile.Full);Assert.That(session.Page.TotalMatches,Is.EqualTo(47381));
+                Assert.That(session.Current.Id,Is.EqualTo(sedna.Id));
+            }
+        }
+        [Test] public void EveryCatalogIdCanBeSelectedFromTheRepresentativeProfile(){
+            SolarExplorationCatalog catalog=Catalog();using(var session=new ExplorationSession(catalog)){
+                int selected=0;
+                foreach(ExplorationTarget target in catalog.All){Assert.That(session.Select(target.Id),Is.True);Assert.That(session.Current.Id,Is.EqualTo(target.Id));selected++;}
+                Assert.That(selected,Is.EqualTo(47381));Assert.That(session.Profile,Is.EqualTo(ExplorationProfile.Representative));
+            }
+        }
+        [Test] public void AllDetailedIdsResolveToTheirOriginalNavigatorBody(){
+            SolarExplorationCatalog catalog=Catalog();
+            foreach(SolarBody body in SolarBodies.All){Assert.That(SolarCatalogNavigator.TryBody(catalog.Get(SolarExplorationCatalog.IdOf(body)),out SolarBody resolved),Is.True);Assert.That(resolved,Is.EqualTo(body));}
+            Assert.That(SolarCatalogNavigator.TryBody(catalog.Search("Sedna",100).First(),out _),Is.False);
+        }
+        [Test] public void TargetButtonsUseReadableThemeHeightAndSurviveSelectionOnlyChanges(){
+            using(var session=new ExplorationSession(Catalog()))using(var view=new SolarCatalogView(session)){
+                session.SetProfile(ExplorationProfile.Full);
+                Assert.That(view.Root.Query<Button>().ToList().Count(button=>button.name.StartsWith("catalog-target-",StringComparison.Ordinal)),Is.EqualTo(32));
+                ExplorationTargetId visibleId=session.Page.Items[0].Id;
+                Button row=view.Root.Q<Button>("catalog-target-"+visibleId.Value);
+                Assert.That(row,Is.Not.Null);
+                foreach(int percent in new[]{100,125,150}){
+                    SolarCatalogTheme.Apply(view.Root,percent);
+                    Assert.That(row.style.fontSize.value.value,Is.EqualTo(20*percent/100f));
+                    Assert.That(row.style.minHeight.value.value,Is.EqualTo(44*percent/100f));
+                }
+                Assert.That(session.Select(visibleId),Is.True);
+                Assert.That(view.Root.Q<Button>("catalog-target-"+visibleId.Value),Is.SameAs(row),"選択状態の変更だけでは対象行を作り直さない");
+            }
+        }
+    }
+}

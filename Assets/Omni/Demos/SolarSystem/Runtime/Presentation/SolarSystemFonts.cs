@@ -3,10 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 namespace Omni.SolarSystem{
-    /// <summary>
-    /// HUD のフォント。デスクトップは同梱フォントを使わず OS の日本語フォントを選び、無ければ日本語を選べなくして英語にします（豆腐を出さない Fail Closed）。
-    /// Web（WebGPU）はブラウザの OS フォントを Unity から読めず、フォントも同梱しないため、HUD は英語のみです（日本語は選べません）。
-    /// </summary>
+    /// <summary>SolarSystem HUDは同梱Noto Sans CJK JPと動的SDFを使い、WebGPUもOSに依存せず日本語を表示する。</summary>
     public static class SolarSystemFonts{
         /// <summary>優先順の日本語フォント名（Windows: Yu Gothic UI/Yu Gothic/Meiryo、macOS: Hiragino、Linux: Noto Sans CJK JP など）。</summary>
         public static readonly string[] JapaneseCandidates={
@@ -39,14 +36,24 @@ namespace Omni.SolarSystem{
         public static bool JapaneseAvailable=>Japanese!=null;
 
         private static Font ResolveJapanese(){
+            Font bundled=Resources.Load<Font>("SolarSystem/NotoSansCJKjp-Regular");
+            if(bundled!=null){return bundled;}
             if(Application.platform==RuntimePlatform.WebGLPlayer){return null;}
             string name=ChooseJapanese(Font.GetOSInstalledFontNames());
             return name!=null?Font.CreateDynamicFontFromOSFont(name,DefaultSize):null;
         }
 
-        /// <summary>言語に合うフォント。英語は Unity 内蔵の LegacyRuntime.ttf、日本語は <see cref="Japanese"/>（無ければ内蔵）。</summary>
+        private static UnityEngine.TextCore.Text.FontAsset s_HudAsset;
+        /// <summary>同梱原本から必要な字形を動的に追加する。検索欄の日本語も固定部分集合に制限しない。</summary>
+        public static UnityEngine.UIElements.FontDefinition DefinitionFor(SolarLanguage language){
+            if(s_HudAsset==null){s_HudAsset=Resources.Load<UnityEngine.TextCore.Text.FontAsset>("SolarSystem/HudFont");}
+            // 子Material/Atlasも保存された資産を参照する。Scene/Play終了で子だけ破棄される動的生成cacheは持たない。
+            return s_HudAsset!=null?UnityEngine.UIElements.FontDefinition.FromSDFFont(s_HudAsset):UnityEngine.UIElements.FontDefinition.FromFont(For(language));
+        }
+
+        /// <summary>日英とも同じ同梱原本を使う。欠落時だけUnity内蔵フォントへ戻る。</summary>
         public static Font For(SolarLanguage language){
-            if(language==SolarLanguage.Japanese&&Japanese!=null){return Japanese;}
+            if(Japanese!=null){return Japanese;}
             return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         }
     }

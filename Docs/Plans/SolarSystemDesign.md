@@ -9,25 +9,32 @@ Solar System は、太陽・8 惑星・月と 19 の衛星・準惑星 3 つ(ケ
 ## 構成
 
 - asmdef は 3 つ。`Omni.SolarSystem.Ephemeris`(`Runtime/Ephemeris`、`noEngineReferences`、倍精度の暦だけ)、`Omni.SolarSystem.Runtime`(`Runtime`)、`Omni.SolarSystem.Editor`(`Editor`)。テストは `Assets/Omni/Development/Tests/EditMode/SolarSystem`(`Omni.SolarSystem.Tests`)。
-- Scene は `SolarSystemSceneBuilder.Build()` が役割 ID(`SolarSystemGeneratedRole`)ごとの差分で生成・更新する(GUID を保つ。MenuItem は持たない)。`LogicalWorld`(Logical Transform、原点 = 太陽中心)の直下に 32 天体と `Main Camera`、土星の子に環(Unity Transform の葉)。ルートに `SolarSystem Director`、`SolarSystem Shading`(照明と影の入力)、`SolarSystem HUD`、`Post Process`(Directional Light は使わない)。保存する初期姿勢は 2026-09-26 00:00 UTC の暦で、Play 開始時に Director が起動時刻へ置き直す。
+- Scene は `SolarSystemSceneBuilder.Build()` が役割 ID(`SolarSystemGeneratedRole`)ごとの差分で生成・更新する(GUID を保つ。MenuItem は持たない)。`LogicalWorld`(Logical Transform、原点 = 太陽中心)の直下に 32 天体と `Main Camera`、土星の子に環(Unity Transform の葉)。ルートに `SolarSystem Director`、`SolarSystem Shading`(照明と影の入力)、`SolarSystem HUD`、`Post Process`(Directional Light は使わない)。保存する初期姿勢は 2026-09-26 00:00 UTC の暦で、Play 開始時に天体を起動時刻へ置き直し、カメラは保存された位置と向きを初期値として読み込む。
 - 1 フレームの処理は `SolarSystemDirector.Update`(実行順 −100)が一括で行う: 時計 → 暦 → 天体の Logical 位置と姿勢の書き込み → カメラ → 照明の対象(見かけ最大の天体、露出用)。その後に `SolarSystemShading`(実行順 −90、ExecuteAlways)が天体ごとの太陽方向・放射照度・掩蔽体を shader の global 配列へ書く。ラベルは HUD の `LateUpdate`。
 - Logical と倍精度の変換は `SolarSystemScalarConversion`(`EarthToMoonScalarConversion` と同じ規約を小数ビット数で一般化し、回転成分は float を経由せず小数 126 bit へ丸める)。内部実装との一致をテストで固定する。
 
+- 共通カタログUIはSceneBuilderが既存HUD上のSolarCatalogRuntimeHostへ配線する。プログラムの選択同期だけでは移動しない。天体ボタンの確定は全体表示と地表・安全な近景を切り替える（操作の正本はSolarSystemScalableExploration）。接近8秒・降下14秒（読み込み待ちによる進行減速は別）。起動時の天体相対位置への再配置はしない。明示preset/tour起動は従来の操作として適用する。
+
 ## データと出典
 
-- テクスチャはすべて NASA の配布物。取得元は `ExternalData/SolarSystem/sources.json`(URL、資料ページ、帰属、sha256)、生成物は `derived.manifest.json`(加工条件、sha256、検証値)。元データは `Tools/Get-SolarSystemOriginal.py` で `ExternalData/SolarSystem/Originals/`(Git 管理外)へ取得・検証し、`Tools/PrepareSolarSystemTextures.py` で `Textures/` へ生成する。規約は全天体共通の正距円筒(画素中心、u=0.5 が経度 0、東へ u が増える、上が北)。
+- 天体画像は NASA・USGS・ESA の資料を加工する。取得元・利用条件・帰属・sha256 は `ExternalData/SolarSystem/sources.json`、加工条件は `derived.manifest.json` に記録する。原本は `ExternalData/SolarSystem/Originals/`(Git 管理外)。全天体共通の正距円筒(画素中心、u=0.5 が経度 0、東へ u が増える、上が北)へ変換する。
+- **配布条件**: OMEGA を維持し、デモと派生データは非営利限定で配布する(2026-10-25 のユーザー判断)。[ESA Space Science Archives Terms](https://www.cosmos.esa.int/web/esdc/terms-and-conditions) と [CC BY-NC 3.0 IGO](https://creativecommons.org/licenses/by-nc/3.0/igo/) に従い、出典・改変表示・ライセンスリンクを保持する。商用利用前は ESA (data.licences@esa.int) の承認が必要。デモ ZIP の `LICENSE.md` は専用の `Packaging/DEMO-LICENSE.md`、`CORE-LICENSE.md` と同梱 Core は従来の商用ライセンスを維持する。Core・Samples の商用利用権と、第三者素材の元のライセンスによる独立した権利は変更しない。
 
-| 天体 | 元データ | 加工 |
+| 天体 | 現在の元データ | 加工 |
 | --- | --- | --- |
-| 地球 | EarthToMoon の `EarthDay8k.jpg`(昼)・`EarthNight8k.jpg`(街明かり)・`EarthLandMask8k.png`(陸海)・`EarthClouds8k.png`(雲)を参照で再利用 | 取り込み設定には触れない。霞は shader で足す |
-| 月 | SVS 4720 の LROC カラー 16384 px 版(`Textures/Moon.jpg`、8192 px、PlanetSurface の 4k 版と同じ向きで相関 0.9996) | 縮小のみ |
-| 水星 | MESSENGER 全球モザイク PIA15063(6132×3066、単色) | 極の未撮影域を行平均で埋めて 4096×2048 |
-| 金星 | NASA 3D Resources の Magellan レーダー図 1440×720 | 2048×1024 |
-| 木星 | Cassini PIA07782(3601×1801、両端含む格子登録) | 画素中心 4096×2048 |
-| 火星・太陽・土星と環・天王星・海王星 | NASA 3D モデル(VTAD の glb)の内蔵テクスチャ | 下記の再投影 |
+| 地球 | EarthToMoon の昼・夜・陸海・雲の画像を参照で共用 | 取り込み設定は維持。霞は shader で足す |
+| 月 | NASA/GSFC/ASU、SVS 4720、Hapke 正規化 LROC | 球は 8192 px、地表色は 16-bit sRGB 16k から生成 |
+| 水星 | USGS MESSENGER 全球カラーモザイク v3 の 750 nm、`mercury-usgs-messenger-colour665` | 線形 I/F から灰褐色へ表示変換。PIA15063・形態用 250 m・LOI は現行色の原本ではない |
+| 金星 | USGS Magellan Fresnel 反射率 4641 m | 最初の列 −180°、反射率 = DN × 0.005 − 0.005、DN=0 は欠測。緯度の中央値を補正し欠測を埋める。可視光画像ではない |
+| 火星 | ESA Mars Express OMEGA 1.08 µm | 観測帯の縞を減らし、反射率から表示用の色相を作る。Viking 彩色・VTAD は現行色の原本ではない。CC BY-NC 3.0 IGO |
+| タイタン | NASA/JPL-Caltech/Univ. Arizona、Cassini ISS PIA22770、938 nm 正規アルベド | 最初の列 0°から共通の経度規約へ巻き、表示用の色に変換 |
+| 木星 | NASA/JPL/Space Science Institute、Cassini PIA07782 | 両端を含む格子を画素中心の 4096×2048 へ |
+| 太陽・土星と環・天王星・海王星 | NASA VTAD 3D モデルの内蔵画像 | モデル UV から再投影 |
+| 衛星・ケレス・冥王星・カロン | USGS 探査機モザイク、一部 VTAD、冥王星・カロンの New Horizons Bond アルベド | 陰影除去は下記の 14 天体。Bond は撮影域の低周波の基準。未撮影域は推定 |
 
-- VTAD の glb の内蔵アトラスは立方体展開(4×3)で、モデルの系統ごとに写像が違うことを実測で確かめた。火星(2034 頂点の系統)はアトラスが gnomonic の立方体マップで、面の軸をメッシュから求めて変換する。Viking 図(NASA 3D Resources)との 2 次元相関が gnomonic で最大(0.59、緯度倍率 1.00、経度 180° ずれ、鏡像なし)。太陽と土星(1649 頂点の系統)はアトラスがモデルのメッシュ UV に焼かれていて(gnomonic にすると帯が 90° 周期で波打つ)、中心からの光線とメッシュの交点の UV で再投影する(`Tools/SolarSystemReprojection.py`)。天王星と海王星は内蔵の正距円筒をメッシュ UV で通す。環は土星モデルの環ストリップ(4096×16、u = 半径、内縁 1.232・外縁 2.331 赤道半径をメッシュから当てはめた値)。
-- 再投影器は合成データの自己テスト(`--self-test`、往復誤差 0.5 texel 未満)と、木星(Cassini 図との鏡像なし)、火星(Viking 図との相関・経度)、金星(Maxwell 山の経度)の検査を通らなければ生成を止める。
+- VTAD の立方体アトラスはモデル系統で写像が違う。太陽・土星はメッシュ UV に焼かれた画像を光線とメッシュの交点で再投影する(`Tools/SolarSystemReprojection.py`)。天王星・海王星は内蔵の正距円筒を使用する。環は土星モデルのストリップ(4096×16、u=半径、内縁 1.232・外縁 2.331 赤道半径)。
+- 再投影器の合成自己テスト、木星の Cassini 図・旧火星の Viking 図との相関検査は、初期生成経路の検査であり、現行 OMEGA/Fresnel の検証済み証拠にはしない。
+- **生成元の扱い**: 以前のテクスチャは git 履歴から取得する。記録中の `PrepareSolarSystemBestMaps.py` は現存せず、これを再現手順にはしない。現行の水星・火星は `PrepareSolarSystemAlbedoGlobes.py`、タイタン・金星は `PrepareSolarSystemShadingFreeGlobes.py`、陰影除去は `PrepareSolarSystemDeshadedGlobes.py`。Tools はローカル専用で新規 clone に含まれない。
 - 暦と自転の表は `Tools/GenerateSolarSystemModelData.py` が一次資料から生成する(`Runtime/Ephemeris/*.g.cs`、手で編集しない): JPL「Approximate Positions of the Major Planets」の Table 1(`https://ssd.jpl.nasa.gov/planets/approx_pos.html`、`txt/p_elem_t1.txt` は 404)、NAIF `pck00011.tpc`(IAU WGCCRE 2015)。月は JPL Horizons の地心ベクトル(1800〜2050 年、6 時間刻み)へ当てはめた三角級数で、`Tools/FitSolarSystemMoonSeries.py` が `MoonSeriesTable.g.cs` を生成する(入力は `ExternalData/SolarSystem/Originals/Horizons/` にキャッシュ、Git 管理外)。
 - テストの正解値は `Tools/Get-SolarSystemHorizonsReference.py` で JPL Horizons API から取り、`Data/horizons-reference.json` に固定する(日心・地心の J2000 黄道ベクトル 450 件、太陽直下点 27 件)。
 
@@ -74,6 +81,9 @@ Solar System は、太陽・8 惑星・月と 19 の衛星・準惑星 3 つ(ケ
 
 ## カメラと操作
 
+- 連続探索と着陸では、実Game Cameraの有効な描画cutをNavigationReady、全生成仕事の完了をSettledとして分け、次LODの生成待ちだけでカメラを加減速させない。詳細は [SolarSystemContinuousExploration.md](SolarSystemContinuousExploration.md)。
+- HUDはEarthToMoonの固定ピクセル方式に合わせ、通常文字/ボタン18px以上・ボタン高38px・幅と高さの非縮小を保つ。下部操作は横スクロール、ツアー開始と中断は右下固定、天体リストと情報欄は縦スクロールとする。
+
 - `RadialCamera` は製品の写像（Smooth Log、S = 1。線形域は無い）で、論理 near 3 cm(M = 10)、far は `Scalar.MaxValue`(太陽系全体)。透視投影、FOV 50°。
 - 自由飛行(WASD/QE、右ドラッグで視点、ヨー軸は黄道北、ホイールで速度係数 ×1.65、Shift ×8)。速度は最寄りの天体の表面までの高度 × 係数(既定 0.5)。数字キー 1〜8(水星〜海王星)・9(月)・0(太陽)で 2.5 秒かけて移動し(距離は対数、方向は球面線形で天体に対して補間)、到着後は追従する。到着位置は赤道半径の 4 倍(土星は 7 倍)、昼側を位相角 25°・黄道から 10° 上で見る。Esc で自由飛行へ戻る。Shift+0 は太陽全体、Shift+1〜8 はその惑星の軌道全体(遠日点距離 a(1+e) の円)が画面に収まる遠景へ同じ補間で移動し、到着後は太陽を追従する(HUD の Overview の行も同じ)。遠景は黄道から 55° 上、方位は今のカメラの方位を保ち、縦横の狭い方の半画角に 1.15 倍の余白で収める。実寸なので遠景では惑星は画素未満になり、点のマーカーとラベルで位置を示す。
 - 軌道線(既定で表示、O キーと HUD の「Orbit lines」で切り替え): 各天体の現在の要素で固定した楕円(惑星は日心で地球は地球月系の重心の軌道、月は地心)を `SolarSystemEphemeris.Orbit` から取り、ラベルと同じく中心天体とカメラの差を Logical で求めてから倍精度で点を足して透視投影し、UI Toolkit の Painter2D で HUD の下層に描く(`SolarSystemOrbitProjection`)。天体の位置は楕円の現在の離心近点角の点と一致する(同じ要素・同じ式、テストで固定)。点は 1 周 360 等分に加え、現在位置の前後で刻みを半分ずつ 44 段細かくする(等分だけでは地球の軌道の弦が地球半径より大きく外れる)。カメラの後ろは近接面で切り、手前の天体の円板に隠れる点で線を切る。3D の線を使わないのは、天文単位の座標を float の頂点にできず、Radial の描画経路に線の検証がないため。黄道面の近くから見ると、他の惑星の軌道は画面を横切る線として見える。
@@ -81,7 +91,7 @@ Solar System は、太陽・8 惑星・月と 19 の衛星・準惑星 3 つ(ケ
 - 全天体について中心から赤道半径 × 1.02 より内側へ入らない。追従していない状態で天体が近づくと押し出される。
 - 操作(2026-10-02 の作り替え後): 左クリックで天体を選択(情報パネルが開く)、選択中の天体のクリック・ダブルクリック・F でその天体へ移動して追従、空クリックで選択を解除。左ドラッグ(6 画素以上動かす)で追従中の天体のまわりを周回し(黄道北まわりのヨーとカメラの右軸まわりのピッチ、極の 1° 以内へは入らない)、ホイールは追従中は天体との距離(1 段あたり 1.2 倍、表面には入らない)、自由飛行中は移動速度の係数。右ドラッグは見回し(位置は変えない)、右クリックも選択。Tab / Shift+Tab は選択中(無ければ追従中)の惑星系の衛星を順に選んで移動(衛星の無い天体は木星系)、Home は太陽、Esc は選択があれば選択だけを外し無ければ追従を解除、H は UI を隠す、F3 は技術情報オーバーレイ、M は音楽のミュート、`,` `.` は時間倍率、`/` 逆行、Space 停止、Backspace 現在時刻、L ラベル、O 軌道線、数字キー 1〜8 惑星・9 月・0 太陽(選択も変わる)。選択は `SolarSystemPicking`(天体の中心の画面位置を中心に、見かけの半径(最小 14 画素)の円板の内側、重なれば手前、UI がポインタを覆っているときや画面の外は Unavailable で空クリック Miss と区別)。入力の読み取り中に `JumpTo` すると直後の `Update` が積まれた要求を消すので、ジャンプは入力スナップショットへ入れる。
 - HUD(UI Toolkit を C# で組む): 上に日時・倍率・状態・FPS、右に情報パネル(質量・平均半径・平均密度・表面重力・脱出速度・自転周期(逆行を明記)・軌道要素(長半径・離心率・傾き・周期)と基準面・中心からの距離と速さ・暦のモデルと典型誤差。計算は `SolarSystemBodyInfo`)とボタン(移動・軌道の遠景・惑星系の遠景・閉じる)、下に時間操作と表示の切り替え(ラベル・軌道線・音楽・言語・技術情報)、太陽・惑星の段、選択中の惑星系の衛星の段。惑星系の遠景は惑星と衛星の軌道全体(遠点距離の円)が画面に収まる位置へ移動する。F3 の技術情報はカメラを float32 で持ったときの誤差(太陽原点で 2^(floor(log2 d)−23) の半分、海王星付近で約 ±260 km)、Logical の分解能 2⁻³² m ≈ 0.23 nm、太陽からの距離、BRG の状態。
-- 言語とフォント: 文言は `SolarSystemStrings`(日英、完全性は `SolarSystemInteractionTests` で検査)を通し、既定は実行環境の言語(Editor は Editor の言語、Player は OS の言語、`OmniL10n.IsJapaneseEnvironment`)、`solar-lang=ja|en`(起動引数・URL クエリ)で上書き。同梱フォントは使わず `SolarSystemFonts` が OS の日本語フォント(Yu Gothic UI / Yu Gothic / Meiryo、Hiragino、Noto Sans CJK JP など)を選び、無ければ日本語を選べなくして英語にする(豆腐を出さない)。Web(WebGPU)はブラウザの OS フォントを読めずフォントも同梱しないため英語のみ(言語ボタンも出さない)。BGM は `Audio/claimed_by_the_void_loop.mp3` をループ再生し、最初の入力の後に鳴らす(ブラウザの自動再生制限)。`solar-music=0` で無効。
+- 言語とフォント: 文言は `SolarSystemStrings`(日英、完全性は `SolarSystemInteractionTests` で検査)を通し、既定は実行環境の言語(Editor は Editor の言語、Player は OS の言語、`OmniL10n.IsJapaneseEnvironment`)、`solar-lang=ja|en`(起動引数・URL クエリ)で上書き。`SolarSystemFonts` は同梱 Noto Sans CJK JP Regular（SIL OFL 1.1、原本とライセンスを保持）から動的SDFを作り、日本語と英語をEditor/Windows/WebGPUで表示する。言語はプルダウンで切り替える。BGM は `Audio/claimed_by_the_void_loop.mp3` をループ再生し、最初の入力の後に鳴らす(ブラウザの自動再生制限)。`solar-music=0` で無効。
 - 衛星のラベルとマーカーは、親から 28 画素以上離れたとき、または惑星系を選択・追従しているときだけ出し、衛星の軌道線は見かけの半径が 12 画素以上のときだけ描く。
 
 ## 名場面と自動ツアー
@@ -102,7 +112,7 @@ Solar System は、太陽・8 惑星・月と 19 の衛星・準惑星 3 つ(ケ
 
 - 暦の Editor なしの評価: `python Tools/Invoke-SolarSystemOfflineEphemeris.py`(Unity 同梱の .NET 8 で `Runtime/Ephemeris` を直接コンパイルし、惑星・月・衛星の Horizons との誤差、衛星の同期自転、接触楕円を表示)。
 - データ: `python Tools/Get-SolarSystemOriginal.py [--verify-only]`、`python -B Tools/PrepareSolarSystemTextures.py [--self-test]`、`python -B Tools/GenerateSolarSystemModelData.py`、`python -B Tools/Get-SolarSystemHorizonsReference.py [--refresh]`、`python -B Tools/FitSolarSystemMoonSeries.py`、`python -B Tools/FitSolarSystemSatelliteElements.py --emit`(衛星は Horizons から約 100 万行を取得し数十分かかる)。
-- Editor(`Tools/Invoke-SolarSystem.ps1`、`Temp/SolarSystem/request.txt`): `build`、`validate`(読み取り専用の検査: 階層・直径・材質・カメラ・照明・Build Settings 未登録・テクスチャの sha256 と NASA 出典)、`test`(`Omni.SolarSystem.Tests` と `OmniProductSceneLayoutTests.ProductDemoScenesAreAllowListedAndStandardShadersStayInVerification`、結果 XML は `Logs/SolarSystem/Tests/last.xml`)、`open`、`play`、`stop`、`status`(時計・カメラの Logical raw 値)、`epoch:`、`timescale:`、`jump:`、`free`、`pose:`、`labels:`、`shots`/`shot:<Id>`(受入ショット)、`sweep:<天体>`(輪郭の調査)、`grab:`、`gameview-rect`。
+- Editor(`Tools/Invoke-SolarSystem.ps1`、`Temp/SolarSystem/request.txt`): `build`、`validate`(読み取り専用の検査: 階層・直径・材質・カメラ・照明・Build Settings 未登録・テクスチャの sha256 と出典記録)、`test`(`Omni.SolarSystem.Tests` と `OmniProductSceneLayoutTests.ProductDemoScenesAreAllowListedAndStandardShadersStayInVerification`、結果 XML は `Logs/SolarSystem/Tests/last.xml`)、`open`、`play`、`stop`、`status`(時計・カメラの Logical raw 値)、`epoch:`、`timescale:`、`jump:`、`free`、`pose:`、`labels:`、`shots`/`shot:<Id>`(受入ショット)、`sweep:<天体>`(輪郭の調査)、`grab:`、`gameview-rect`。
 - 受入ショット(`SolarSystemShots`): 各天体を赤道半径の 3 倍・太陽を背にして撮り、黒背景・ポストエフェクトなしの線形値で円板の中心と等価半径を投影の予測と比べる(中心 3 px、半径は極半径比 −3%〜+3%。背景だけの画像は不合格)。R1 は環が開いた 2017-10-15 の土星、C1 は高度 0.1 赤道半径の木星。
 - 実入力(`Tools/Invoke-SolarSystemEditorInput.ps1 -UnityPid <PID> [-MarsButtonX -MarsButtonY]`): Game View へ Editor の焦点(`focus-verification-game-view`)と子ウィンドウの OS 焦点を与え、SendInput で操作し、`status` の前後を比べる。Input System はキーを生入力のスキャンコードで識別し、マウスの移動量を相対移動から取るので(観測)、キーはスキャンコード付き、右ドラッグとホバーは相対移動で送る。共通の `Tools/Invoke-OmniUserQaInput.ps1` も 2026-09-27 に同じ送り方へ直した(Play 中の SolarSystem で数字キー 5 のジャンプと右ドラッグの視点回転が届くことを確認)。結果は `TestResults/SolarSystem/EditorInput/<RunId>/result.json`。
 - Player: `Tools/Build-SolarSystemPlayer.ps1 -Target Windows|WebGPU` が複製プロジェクト(`F:\Unity\OmniE2BuildWin`、`F:\Unity\OmniE2Build`)を同期してバッチモードで `SolarSystemPlayerBuilder` を呼ぶ(Windows は D3D12 と PC High だけ、WebGPU は WebGPU 単独・Brotli と展開のフォールバック・Mobile High・200 MB 未満、Scene で使わないシェーダーを外し、BRG sidecar と SSAO の cache を照合)。受入は `node Tools/Invoke-SolarSystemPlayer.mjs`(shots・static・tour、`Logs/SolarSystem/Player/<RunId>/`)と `node Tools/Invoke-SolarSystemBrowser.mjs`(`Logs/SolarSystem/WebGPU/<RunId>/`)。
@@ -117,7 +127,6 @@ Solar System は、太陽・8 惑星・月と 19 の衛星・準惑星 3 つ(ケ
 - 自転と公転(`python Tools/Invoke-SolarSystemOfflineEphemeris.py rates`): 29 天体の自転周期が公表値と 1% 以内(天王星の衛星は IAU の北極の取り方で符号が逆、海王星は IAU 現行値 15.97 時間、フォボスは 1 周期の平均)、惑星・月・衛星 27 個の公転周期ぶんの累積角が 360°(±0.3%、月は 1°)。時間倍率は時計の段(1 秒/秒・1 日/時・1 分/秒・10 分/秒・1 時間/秒・1 日/秒…)から選び、名場面の木星系・土星系は 10 分/秒(木星の自転が約 1 分)、地球と月は 1 時間/秒(地球の自転が 24 秒、1 日/秒は 360.9856°/日が画面の更新と重なり止まって見える)。
 - WebGPU(Chrome、NVIDIA Lovelace、1280x720、`Logs/SolarSystem/WebGPU/chrome-2026-10-01T18-41-27-033Z/`): 出力 47 MB(200 MB 未満)、ショット 35・名場面 11・大きさ比較 3 組がすべて合格、NaN/Inf 0、コンソールのエラー 0、静止 1000 フレームの平均 8.33 ms(画面の更新周期で頭打ち)。
 - クリーン import(`Tools/Invoke-OmniCleanImportAcceptance.ps1`、URP テンプレートの新規プロジェクトへ配布パッケージ 1312 資産を取り込み): コンパイルエラー 0、欠落した参照 0、Hub の Smoke 成功、SolarSystem の Smoke(Scene を開き 600 フレーム再生、Director 開始・29 天体・BRG Active 30 件・Play 後のエラー 0)成功。最初の実行で、Earth と Moon の材質が削除済みの旧テクスチャを `_MainTex` に残して「欠落した参照」になっていたのを見つけ、ビルダーが `_BaseMap` と同じ画像で上書きするよう直した(開発プロジェクトでは見えない不具合)。
-- 未対応: Third-Party Notices の EarthToMoon 側の抜け(GEBCO、Poly Haven、Black Marble、別作業)。
 - 地球の海: 昼の画像(EarthDay8k、Blue Marble)は大気を除いた地表の反射率で、海はほぼ黒い。宇宙から見た海が青いのは大気のレイリー散乱の光路輝度なので、`SolarBodyLit` が線形の (0.02, 0.045, 0.12) を screen 合成で足す。海面には太陽の照り返し(Blinn-Phong、フレネル反射率 0.02、指数 4000、上限 6)、陸海マスクで陸は照り返さない。
 
 ## 小天体・準惑星・高解像度の表面(2026-10-08)
@@ -127,9 +136,9 @@ Solar System は、太陽・8 惑星・月と 19 の衛星・準惑星 3 つ(ケ
 - **カロン**: 冥王星の赤道面の円軌道(半長軸 19,596 km)で、向きは冥王星の経度 0° の方向(同期自転、IAU の本初子午線の定義)。冥王星 = 重心 − μ·r(μ = GM_カロン/(GM_冥王星+GM_カロン) = 0.1085、約 2,126 km)、カロン = 冥王星 + r。Horizons のカロンとの差: 向き 1.2〜1.6°(約 500 km)、距離 3 km 以内。情報パネルの誤差は 700 km と出す。
 - **小天体の層との重なり**: 小天体の表(`MinorBodies.bytes`、再生成しない)に冥王星・カロン・ケレスの行が残るので、`SolarMinorBodySystem` が `look.w = 1` で隠す(点も軌道線も描かず、選べない)。冥王星の衛星(ニクス、ヒドラ…)の親は詳しく描く冥王星の中心。
 - **ラベル**: 準惑星と名高い小惑星・TNO 14 個(エリス、ハウメア、マケマケ、ゴンゴン、クワオアー、オルクス、セドナ、アロコス、ベスタ、パラス、ヒギエア、ジュノー、エロス、ヘクトル)の名前を、`SolarMinorBodySystem.TryScreenPoint` の位置へ控えめな色で出す(全小天体の投影は毎フレームやらない)。
-- **高解像度の表面**: Io・Europa・Ganymede・Callisto・Iapetus・Rhea・Tethys・Dione・Enceladus・Triton・Mercury・Mars・Pluto・Charon・Ceres・Moon を USGS Astropedia / NASA SVS の最高解像度の全球地図から作り直した(8192 px の JPEG q95 4:4:4、`PrepareSolarSystemBestMaps.py`)。経度は USGS ラベルの CenterLongitude で巻く(u_demo = u_map − 中心/360、鏡像なし)。色の元画像の無い天体は白黒の地図のまま、既存の色画像があれば色比(ratio)や元の色(detail)を使う。冥王星・カロン・ケレスは想定のアルベド色を掛け、冥王星とカロンの撮影されていない南側(約 1/3)は縁を引き伸ばして平均の色調へ緩め、フラクタルの雑音を足した**推定**で埋める。Titan・Venus・ガス惑星・天王星系の衛星は公開地図に良いものが無く従来のまま。
-- **画質の選択**: 元の画像は落とさず、品質設定の `QualitySettings.globalTextureMipmapLimit`(`SolarSystemDirector.TextureQuality`、0 = 最高、1〜3 で 1/2、1/4、1/8)で GPU が持つ最大のミップを選ぶ。HUD のボタン「画像: 最高」が循環する。取り込みの最大は 16384(元画像が上限を兼ねる)、WebGL は 2048。終了時に起動時の値へ戻す。
-- **近づく演出**(`SolarSystemApproach`、パネルの「降りる」ボタン、名場面 ApproachMars・ApproachGanymede、自動化 `approach:<Body>`): 画像の 1 テクセルが画面の 1 画素を超えて拡大されない高さで止まる。高さ = (2πR ÷ 読み込まれた画像の幅) ÷ (2·tan(視野/2) ÷ 画面の高さ)。画像の幅は `texture.width >> globalTextureMipmapLimit`、視野と画面の高さは今のカメラの値で、降下の途中で品質を変えると止まる高さが追従する。実測(1920×1080、視野 50°): 火星 3,016 km(8192 px)、品質 1 で 6,033 km、品質 2 で 12,066 km。月 1,543 km、冥王星 1,055 km、ケレス 480 km、カロン 538 km。経路は太陽の側(昼の面)から位相角 70°→32°、仰角 30°→8° で回り込み、距離は対数で 16 秒かけて縮める。操作で外れる。
+- **高解像度の表面**: 現在の色は上表と `SolarSystemSurfaceData.md` を正本とする。画像処理による陰影除去は Callisto・Ganymede・Europa・Rhea・Dione・Tethys・Enceladus・Iapetus・Triton・Ceres・Ariel・Titania・Pluto・Charon の 14 天体。Umbriel・Oberon・Miranda は緯度補正済み anisotropy がしきい値 0.2 未満のため据え置く。Io・Mimas・Phobos・Deimos はこの処理に含めない。冥王星・カロンの Bond アルベドは撮影域の低周波へ使い、未撮影の南側は推定である。
+- **画質の選択**: 元の画像は落とさず、品質設定の `QualitySettings.globalTextureMipmapLimit`(`SolarSystemDirector.TextureQuality`、0 = 最高、1〜3 で 1/2、1/4、1/8)で GPU が持つ最大のミップを選ぶ。HUD の画像品質プルダウンで選ぶ。取り込みの最大は 16384(元画像が上限を兼ねる)、WebGL は 2048。終了時に起動時の値へ戻す。
+- **近づく演出**(`SolarSystemApproach`、天体再確定による安全な近景への移動、名場面 ApproachMars・ApproachGanymede、自動化 `approach:<Body>`): 画像の 1 テクセルが画面の 1 画素を超えて拡大されない高さで止まる。高さ = (2πR ÷ 読み込まれた画像の幅) ÷ (2·tan(視野/2) ÷ 画面の高さ)。画像の幅は `texture.width >> globalTextureMipmapLimit`、視野と画面の高さは今のカメラの値で、降下の途中で品質を変えると止まる高さが追従する。実測(1920×1080、視野 50°): 火星 3,016 km(8192 px)、品質 1 で 6,033 km、品質 2 で 12,066 km。月 1,543 km、冥王星 1,055 km、ケレス 480 km、カロン 538 km。経路は太陽の側(昼の面)から位相角 70°→32°、仰角 30°→8° で回り込み、距離は対数で 8 秒かけて縮める。操作で外れる。
 - **新しい名場面**: AsteroidBelt(太陽の 11 天文単位上空、仰角 64°、視野 55°、1 秒 = 1 か月)、KuiperBelt(110 天文単位上空、1 秒 = 1 年)、PlutoSystem(冥王星の惑星系の遠景)、ApproachMars、ApproachGanymede。大きさ比較に Dwarfs(準惑星・衛星・月・水星の 8 天体)を足した。
 
 ## 地表(軌道から地上数 m まで、2026-10-22。M1 = 月)
@@ -140,15 +149,16 @@ NASA Eyes on the Solar System のように、天体を選んで飛び、ホイ�
 - **メッシュ球との切替**: 高度 < 10R で地形を有効にし(Warm)、メッシュ球を地面の最も低い所より内側へ縮めて両方描く(地形が届いた所は深度で地形が勝ち、穴も z-fighting も出ない)。6 面のルート・描いた Cell・照明の入力が 10 フレーム揃ったら、メッシュ球を描かない(Near)。14R より遠ざかる・大きさ比較・対象の変更で、メッシュ球を先に出してから地形を外す。照明の入力(`_SolarShadingValid`)が無い間は、地形だけにしない(Fail Closed。地形の shader は診断色)。
 - **照明**: `SolarTerrainLit`(`.vgshader`)は、天体固定座標の `_SolarSun[天体]`・食・屈折光(`SolarShading.hlsl`、`SolarBodyLit` の拡散と同じ式)だけを使い、Radial のラスタ位置と物理の照明を混ぜない。地形の物体空間は Cell の原点からの差。色は Cell ごとのタイル(`_SolarTerrainTiles`、Material ごと。Moon の `_MoonTiles` のような global は使わない)。
 - **カメラ**(`SolarSystemCameraController`): 地形の天体では、ホイールが地面からの高度を対数で変え(1.25 倍/段)、下限は目の高さ。最低高度・周回の角度・移動の速さを地面基準にする(地面がまだ届かない所は、取りうる最大の半径で止める)。高度 < 1R では天体固定座標でカメラを保持し(天体と一緒に回る。1.5R で解除)、地面が足元で流れない。上の向きは鉛直。
-- **入口**: HUD の「着陸」ボタン(地表のある天体を選んだとき)、`SolarSystemDirector.BeginLanding`(自動化 `land:<Body>[:lat:lon]`)。軌道から目の高さまで 20 秒で降り、地形の読み込みが追いつくまで(`ISolarSurfaceProbe.Settled`)進みを 15% に遅くする。地面の近くでは、小天体の点と軌道線を隠す(巨大な距離を圧縮した描画が空に筋になるため)。
+- **入口**: 天体ボタンの再確定（地表対応の同一対象では全体表示と地表を交互に選ぶ）、`SolarSystemDirector.BeginLanding`(自動化 `land:<Body>[:lat:lon]`)。軌道から目の高さまで 14 秒で降り、現在描画するcutが有効でない間(`ISolarSurfaceProbe.NavigationReady`)は進みを15%へ連続的に遅くする。将来LODの生成待ちと分け、観察の完了には`Settled`を使う。地面の近くでは、小天体の点と軌道線を隠す(巨大な距離を圧縮した描画が空に筋になるため)。
 - **露出**: 地面の近く(< 1R)では、露出に地表の色の平均反射率(`SolarSurfaceDefinition.MeanAlbedo`。月は LROC の画像の線形の平均 0.51)を使う(表の月の反射率 0.12 のままだと、約 2 EV 持ち上がって地面が白く飛ぶ)。
+- **色と着陸地点**: 地表の色(と遠景の球のテクスチャ)は**陰影を除いた反射率**を使う(地形の陰影は VG の地形と照明が描く。色に影があると二重になり、地上 2 m で影の 1 画素に降りると画面全体が暗くなる)。月は Hapke 正規化の LROC、水星は MESSENGER の全球カラーモザイク 750 nm、火星は OMEGA 1.08 µm(色相は反射率から)。陰影の無い地図が公開されていない天体の球のテクスチャは、画像処理で陰影を除く(`Tools/PrepareSolarSystemDeshadedGlobes.py`)。着陸地点は、色の元画像で足元と周りが全球平均に近い候補(`SolarSurfaceLandingSites.g.cs`)から、太陽高度 12〜45° で理想の地点に近いものを `SolarLandingSiteChooser` が選ぶ。元データ・手順・検証の数値は `SolarSystemSurfaceData.md` の「色は陰影の無い反射率」。
 - **検証**: EditMode(`SolarSurfaceTests`)と、batch の Play 確認(`SolarSystemSurfacePlayCheck`: 月を 12R から地上 2 m まで 10 段階と着陸。結果は `TestResults/SolarSystem/surface-play*/`)。保存した Scene の RadialCamera が有効であること(`DemoSceneRadialCameraTests`。無効だと遠方が Camera の far で切られ何も描かれない。fbdd4d21 の正規化で 5 シーンが無効になっていた)。
 - **Player の受入(2026-10-24、月・水星・火星)**: Windows(D3D12・PC High)と WebGPU(Chrome・Mobile High、pool 935)の両方で、3 天体とも 12R〜地上 2 m の 10 段階と着陸(地面からの高度が目の高さ 2 m で終わる)が合格。天体は起動引数 `-solar-surface-body <名前>`(WebGL は URL の `?solar-surface-body=<名前>`、既定は月)で指定し、report.json にも天体名を書く。`Tools/Invoke-SolarSurfaceAcceptance.ps1 -Platform Windows|WebGPU -Bodies Moon,Mercury,Mars` がビルド・pack の配置(Windows は `StreamingAssets/SolarSurfaces/<天体>`、WebGPU はページの隣の `SolarSurfaces/<天体>`、Range の 206 のみ)・受入を通しで流す(`Invoke-SolarSurfaceBrowser.mjs --body`)。`SolarSystemPlayerBuilder` は Player の間だけ Forward+・Depth Priming 無効・VG feature ありにし、pack(.otp)が出力に入ったら失敗にする。SSAO は共有 resource を Omni の shader へ接続し、WebGPU 版のようにコンパイル待ちで同期が止まる Renderer は cache を明示的に揃える。判定の「描画」の割合(20% 以上)は、画面の大半を地面が占める 1R より近い段階だけ。遠い・小さい円板の段階(12R・4R・2R)は明るい画素(0.3% 以上)と地形の状態で見る(軌道線の太さや小さい天体で割合が変わるため)。ビルドは長く(Windows は約 50 分〜1 時間、WebGPU も同程度)メモリを大きく使うので、他の Editor が動く間は始めず、動作中に 90% で止める(別セッションの Editor と重なって止まった実績がある)。
 
 ## 既知の制限
 
 - 月の級数と衛星の暦は Horizons の DE 暦への当てはめで、惑星摂動・衛星どうしの摂動の小さな項は含まない(誤差は上記、最大でもイアペトス 2.3 千 km・エンケラドス 0.9 千 km)。デモ全体の有効範囲は 1900〜2050 年(端で時間が止まる)。
-- ガス惑星と太陽の模様の経度は任意(木星の大赤斑も実際には移動する)。水星の図は単色。ミマスの極の向きは画像の上を北と仮定している。
+- ガス惑星と太陽の模様の経度は任意(木星の大赤斑も実際には移動する)。水星の色は 750 nm 反射率に灰褐色を掛けたもので自然色写真ではない。ミマスの極の向きは画像の上を北と仮定している。
 - 影は掩蔽(日食・月食・衛星の影、半影つき)・土星の環と本体の影・月の屈折光まで。環の厚み・惑星の大気による影の縁のぼけ・複数回の反射は描かない。大きさ比較の間は暦の影を出さない(一様な照明)。
 - 高い時間倍率では自転や公転が 1 フレームで大きく進み、車輪の逆回りのように見える(1 日/秒以上)。
 - 2026 年の土星は春分(2025 年)の直後で環がほぼ真横を向き、暗く細く見える(正しい挙動)。

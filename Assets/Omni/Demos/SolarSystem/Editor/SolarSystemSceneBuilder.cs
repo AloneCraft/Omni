@@ -145,6 +145,7 @@ namespace Omni.SolarSystem.Editor{
             ConfigureSurface(scene,world,director,shading);
             ConfigureHud(scene,director);
             int minorBodies=ConfigureMinorBodies(scene,director);
+            ConfigureCatalogRuntimeHost(scene,director);
             ConfigureMusic(scene,director);
             ConfigurePostProcess(scene,shading);
             int swept=Sweep(world);
@@ -304,6 +305,15 @@ namespace Omni.SolarSystem.Editor{
             Material lines=ShaderMaterial(Folder+"/Materials/OrbitLines.mat","OrbitLines",OrbitLinesShaderPath);
             system.Configure(table,points,lines,director);EditorUtility.SetDirty(system);
             return count;
+        }
+
+        private static void ConfigureCatalogRuntimeHost(Scene scene,SolarSystemDirector director){
+            TextAsset table=Load<TextAsset>(MinorBodiesPath);
+            if(table==null){throw new FileNotFoundException("全カタログの表がありません。",MinorBodiesPath);}
+            GameObject g=RootObject(scene,"SolarSystem HUD");
+            var host=g.GetComponent<Omni.SolarSystem.Exploration.Ui.SolarCatalogRuntimeHost>();
+            if(host==null){host=g.AddComponent<Omni.SolarSystem.Exploration.Ui.SolarCatalogRuntimeHost>();}
+            host.Configure(table,director);EditorUtility.SetDirty(host);
         }
 
         private static void ConfigureHud(Scene scene,SolarSystemDirector director){

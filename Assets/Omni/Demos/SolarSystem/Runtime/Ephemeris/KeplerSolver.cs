@@ -2,27 +2,45 @@ using System;
 
 namespace Omni.SolarSystem.Ephemeris{
     /// <summary>
-    /// 楕円軌道の Kepler 方程式 M = E − e·sin E を Newton 法で解きます（ラジアン）。
-    /// 初期値 E₀ = M + e·sin M、|ΔE| &lt; 1e-14 で打ち切り、16 回で収束しなければ例外にします（Fail Closed）。
-    /// 対象は太陽系の惑星と月（e &lt; 0.25）で、通常 5 回以内に収束します。
+    /// 楕円軌道の Kepler 方程式 M = E − e sin E を解く。SMB1 の高離心率も含む 0 ≤ e &lt; 1 が対象。
+    /// 導関数は常に正なので解を [0,π] に囲み、安全な Newton ステップ以外は二分して有限に収束させる。
     /// </summary>
     public static class KeplerSolver{
-        public const int MaximumIterations=16;
+        // Newton の採用範囲を bracket の中央半分に制限するため、毎回の区間幅は最大 3/4。
+        // π*(3/4)^128 < 3.2e-16 であり、初期区間全体でも角度許容誤差 1e-14 より狭くなる。
+        public const int MaximumIterations=128;
         public const double Tolerance=1e-14;
 
-        /// <summary>平均近点角 M（ラジアン、任意の範囲）から離心近点角 E（M と同じ周回の範囲）を返します。</summary>
+        /// <summary>平均近点角 M（ラジアン、有限値）から同じ周回の離心近点角 E を返す。e ≥ 1 は未対応として拒否する。</summary>
         public static double SolveEccentricAnomaly(double meanAnomaly,double eccentricity){
             if(double.IsNaN(meanAnomaly)||double.IsInfinity(meanAnomaly)){throw new ArgumentOutOfRangeException(nameof(meanAnomaly));}
             if(!(eccentricity>=0&&eccentricity<1)){throw new ArgumentOutOfRangeException(nameof(eccentricity),"楕円軌道（0 ≤ e < 1）だけを扱います。");}
-            double turns=Math.Round(meanAnomaly/(2*Math.PI));
-            double reduced=meanAnomaly-turns*2*Math.PI;
-            double anomaly=reduced+eccentricity*Math.Sin(reduced);
+            if(eccentricity==0||meanAnomaly==0){return meanAnomaly;}
+            double reduced=Math.IEEERemainder(meanAnomaly,2*Math.PI),origin=meanAnomaly-reduced;
+            double sign=reduced<0?-1:1,m=Math.Abs(reduced),low=0,high=Math.PI;
+            if(m==0||m==Math.PI){return origin+sign*m;}
+            // 高e/近点付近では線形解と立方近似の小さい側を初期値にする。どちらも解の正当性には使わない。
+            double anomaly=eccentricity<.8?m+eccentricity*Math.Sin(m):
+                Math.Min(Math.PI,Math.Min(m/(1-eccentricity),Math.Pow(6*m/eccentricity,1.0/3)));
             for(int iteration=0;iteration<MaximumIterations;iteration++){
-                double delta=(anomaly-eccentricity*Math.Sin(anomaly)-reduced)/(1-eccentricity*Math.Cos(anomaly));
-                anomaly-=delta;
-                if(Math.Abs(delta)<Tolerance){return anomaly+turns*2*Math.PI;}
+                double halfSin=Math.Sin(anomaly*.5);
+                double derivative=(1-eccentricity)+2*eccentricity*halfSin*halfSin;
+                double residual=(1-eccentricity)*anomaly+eccentricity*AngleMinusSin(anomaly)-m;
+                if(Math.Abs(residual)<=Tolerance*derivative){return origin+sign*anomaly;}
+                if(residual>0){high=anomaly;}else{low=anomaly;}
+                if(high-low<=Tolerance){return origin+sign*(low+(high-low)*.5);}
+                double next=anomaly-residual/derivative;
+                double quarter=(high-low)*.25;
+                anomaly=next>low+quarter&&next<high-quarter?next:low+(high-low)*.5;
             }
-            throw new ArithmeticException(FormattableString.Invariant($"Kepler 方程式が収束しません: M={meanAnomaly:R}, e={eccentricity:R}"));
+            throw new ArithmeticException(FormattableString.Invariant($"Kepler の区間収束に失敗しました: M={meanAnomaly:R}, e={eccentricity:R}"));
+        }
+
+        // 近放物線/近点で E-sin(E) の桁落ちを避ける。|E|<0.1 の打切り誤差は 1e-27 未満。
+        private static double AngleMinusSin(double angle){
+            if(Math.Abs(angle)>=.1){return angle-Math.Sin(angle);}
+            double x2=angle*angle;
+            return angle*x2*(1.0/6+x2*(-1.0/120+x2*(1.0/5040+x2*(-1.0/362880+x2*(1.0/39916800+x2*(-1.0/6227020800))))));
         }
 
         /// <summary>

@@ -50,11 +50,15 @@ namespace Omni.SolarSystem{
         private SolarBody m_Target=SolarBody.Earth;
         private Double3 m_Offset,m_TravelStartOffset,m_TravelEndOffset;
         private Q m_TravelStartRotation;
-        private double m_TravelElapsed;
+        private double m_TravelElapsed,m_TravelDuration=TravelSeconds;
         private double m_SpeedFactor=DefaultSpeedFactor;
 
         /// <summary>最低高度（赤道半径に対する比）。天体表面へ入らないよう、全天体で |C−P| ≥ R(1+比) を保ちます（地形の天体は地面基準、<see cref="Surface"/>）。</summary>
         public double MinimumAltitudeFraction{get;set;}=0.02;
+        /// <summary>探索開始後は巨大惑星の雲頂近傍まで許す。固体地表の接地とは区別する。</summary>
+        public bool CloudApproachEnabled{get;set;}
+        private double AltitudeFloor(SolarBody body)=>this.CloudApproachEnabled&&
+            (body==SolarBody.Jupiter||body==SolarBody.Saturn||body==SolarBody.Uranus||body==SolarBody.Neptune)?0.0001:this.MinimumAltitudeFraction;
         /// <summary>
         /// 地表（VG の地形）の問い合わせ口。地形が有効な天体では、ズーム・移動の速さ・最低高度を地面からの高度で決め、目の高さまで降りられます。
         /// null（または地形の無い天体）なら従来どおり。
@@ -81,7 +85,10 @@ namespace Omni.SolarSystem{
 
         public void Place(L.Vector3 position,Q rotation){this.m_Position=position;this.m_Rotation=Normalize(rotation);this.m_Mode=Mode.Free;this.m_BodyLocked=false;}
         /// <summary>位置と操作モードを変えずに向きだけを設定します（受入の固定ショットで天体の縁を画面に入れるため）。</summary>
-        public void SetRotation(Q rotation){this.m_Rotation=Normalize(rotation);}
+        public void SetRotation(Q rotation){
+            this.m_Rotation=Normalize(rotation);
+            if(this.m_BodyLocked&&this.Frames!=null){this.StoreLocal(this.m_Target);}
+        }
 
         /// <summary>カメラの状態（位置・向き・追従・速度係数）。大きさ比較から戻るときに復元します。移動中は途中の位置で自由飛行にします。</summary>
         public readonly struct State{
@@ -205,6 +212,12 @@ namespace Omni.SolarSystem{
             return this.TryGroundRadius(body,offset,out double ground)?offset.Length-ground:offset.Length-bodies.Radius(body);
         }
 
+        /// <summary>現在の位置・姿勢を保ったまま、選択天体を周回中心へ引き継ぐ。移動中の手動操作にも使う。</summary>
+        public void FollowFromCurrent(SolarBody target,IBodyState bodies){
+            this.m_Target=target;this.m_Offset=SolarSystemMath.Difference(this.m_Position,bodies.Position(target));
+            this.m_Mode=Mode.Follow;this.m_BodyLocked=false;
+        }
+
         /// <summary>追従中の天体のまわりを周回します。ヨーは黄道北まわり、ピッチはカメラの右軸まわりで、天体を向いたまま回ります。</summary>
         public void Orbit(Vector2 delta,IBodyState bodies){
             if(delta==Vector2.zero||this.m_Mode!=Mode.Follow){return;}
@@ -252,7 +265,7 @@ namespace Omni.SolarSystem{
                 double altitude=Math.Max(eye,length-ground);
                 wanted=ground+Math.Max(eye,altitude*Math.Pow(ZoomStep,-steps));
             }else{
-                double minimum=bodies.Radius(this.m_Target)*(1+this.MinimumAltitudeFraction);
+                double minimum=bodies.Radius(this.m_Target)*(1+this.AltitudeFloor(this.m_Target));
                 wanted=Math.Max(minimum,length*Math.Pow(ZoomStep,-steps));
             }
             this.m_Offset=this.m_Offset*(wanted/Math.Max(length,1e-9));
@@ -308,7 +321,9 @@ namespace Omni.SolarSystem{
         private void BeginTravel(SolarBody target,IBodyState bodies){this.TravelTo(target,ArrivalOffset(target,bodies),bodies);}
 
         /// <summary>天体からのオフセット endOffset へ移動し、到着後はその天体を追従します。</summary>
-        public void TravelTo(SolarBody target,Double3 endOffset,IBodyState bodies){
+        public void TravelTo(SolarBody target,Double3 endOffset,IBodyState bodies,double duration=TravelSeconds){
+            if(!double.IsFinite(duration)||duration<=0){throw new ArgumentOutOfRangeException(nameof(duration));}
+            this.m_TravelDuration=duration;
             this.m_BodyLocked=false;
             this.m_TravelStartOffset=SolarSystemMath.Difference(this.m_Position,bodies.Position(target));
             this.m_TravelEndOffset=endOffset;
@@ -318,7 +333,7 @@ namespace Omni.SolarSystem{
 
         private void UpdateTravel(double dt,IBodyState bodies,bool userLooked){
             this.m_TravelElapsed+=dt;
-            double t=SolarSystemMath.SmoothStep(this.m_TravelElapsed/TravelSeconds);
+            double t=SolarSystemMath.SmoothStep(this.m_TravelElapsed/this.m_TravelDuration);
             double startDistance=Math.Max(this.m_TravelStartOffset.Length,1);
             double endDistance=this.m_TravelEndOffset.Length;
             // 距離は対数で、方向は球面線形で補間し、天体（移動中）に対する相対位置として置きます。
@@ -327,10 +342,10 @@ namespace Omni.SolarSystem{
             this.m_Offset=direction*distance;
             this.m_Position=SolarSystemMath.Add(bodies.Position(this.m_Target),SolarSystemMath.Vector(this.m_Offset));
             if(!userLooked){
-                double lookT=SolarSystemMath.SmoothStep(Math.Min(1,this.m_TravelElapsed/(TravelSeconds*0.4)));
+                double lookT=SolarSystemMath.SmoothStep(Math.Min(1,this.m_TravelElapsed/(this.m_TravelDuration*0.4)));
                 this.m_Rotation=Normalize(Q.Slerp(this.m_TravelStartRotation,LookAt(-this.m_Offset),(float)lookT));
             }
-            if(this.m_TravelElapsed>=TravelSeconds){this.m_Mode=Mode.Follow;}
+            if(this.m_TravelElapsed>=this.m_TravelDuration){this.m_Mode=Mode.Follow;}
         }
 
         /// <summary>到着位置（天体からのオフセット、メートル）。昼側を位相角 25°・黄道面から 10° 上で見る、半径の4倍（土星は環が入る7倍）。太陽は現在の方向のまま4倍。</summary>
@@ -383,7 +398,7 @@ namespace Omni.SolarSystem{
             foreach(SolarBody body in SolarBodies.All){
                 Double3 delta=SolarSystemMath.Difference(position,bodies.Position(body));
                 // 地形の天体は地面 + 目の高さ、他は赤道半径の球 ×(1 + 比)。
-                double minimum=this.TryGroundRadius(body,delta,out double ground)?ground+this.Surface.EyeHeightMeters:bodies.Radius(body)*(1+this.MinimumAltitudeFraction);
+                double minimum=this.TryGroundRadius(body,delta,out double ground)?ground+this.Surface.EyeHeightMeters:bodies.Radius(body)*(1+this.AltitudeFloor(body));
                 double length=delta.Length;
                 if(length>=minimum){continue;}
                 Double3 normal=length>0?delta*(1/length):new Double3(0,1,0);

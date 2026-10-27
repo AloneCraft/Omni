@@ -1,0 +1,97 @@
+using System;
+using Omni.Exploration;
+using Omni.SolarSystem.Ephemeris;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Omni.SolarSystem.Exploration.Ui{
+    /// <summary>SolarSystem HUDの同じUIDocumentへ共通Viewを明示mountする。編集時は選択sessionだけでDirectorへ操作を送らない。</summary>
+    [ExecuteAlways,DisallowMultipleComponent,RequireComponent(typeof(SolarSystemHud),typeof(UIDocument))]
+    public sealed class SolarCatalogRuntimeHost:MonoBehaviour{
+        [SerializeField]private TextAsset m_Table;
+        [SerializeField]private SolarSystemDirector m_Director;
+        private SolarSystemHud m_Hud;
+        private SolarExplorationCatalog m_Catalog;
+        private ExplorationSession m_Session;
+        private SolarCatalogView m_View;
+        private readonly SolarCatalogViewState m_ViewState=new SolarCatalogViewState();
+        private bool m_Playing;
+        private int m_LastBody=int.MinValue,m_LastMinor=int.MinValue;
+        private IVisualElementScheduledItem m_Poll;
+        public IExplorationSession Session=>this.m_Session;
+        public VisualElement Root=>this.m_View?.Root;
+
+        /// <summary>既存MinorBodies.bytesと同じUIDocumentのHUD/Directorを指定する。SceneBuilderが生成Sceneへ参照を保存する。</summary>
+        public void Configure(TextAsset table,SolarSystemDirector director){
+            if(table==null||director==null){throw new ArgumentNullException(table==null?nameof(table):nameof(director));}
+            this.Release();this.m_Table=table;this.m_Director=director;this.Initialize();
+        }
+        private void OnEnable(){this.Initialize();}
+        private void OnDisable(){this.Release();}
+        private void Initialize(){
+            if(!this.isActiveAndEnabled||this.m_Session!=null||this.m_Table==null||this.m_Director==null){return;}
+            this.m_Hud=this.GetComponent<SolarSystemHud>();
+            if(this.m_Hud==null||this.GetComponent<UIDocument>()==null){return;}
+            this.m_Playing=Application.isPlaying;
+            this.m_Catalog=SolarExplorationCatalog.Create(this.m_Table.bytes);
+            this.m_Session=new ExplorationSession(this.m_Catalog,this.m_Playing?new SolarCatalogNavigator(this.m_Director,this.CaptureDirectorSelection,this.m_Catalog):null);
+            this.m_LastBody=int.MinValue;this.m_LastMinor=int.MinValue;
+            this.m_Hud.CatalogRootChanged+=this.Attach;
+            this.Attach();this.Poll();
+        }
+        private void Attach(){
+            if(this.m_Session==null||this.m_Hud==null){return;}
+            this.SetTextInputActive(false);
+            this.m_Poll?.Pause();this.m_Poll=null;
+            this.m_View?.Dispose();this.m_View=null;
+            VisualElement mount=this.m_Hud.CatalogMountRoot;
+            if(mount==null){return;}
+            this.m_View=new SolarCatalogView(this.m_Session,this.m_ViewState);
+            this.m_View.TextInputFocusChanged+=this.SetTextInputActive;
+            this.m_View.Root.style.position=Position.Absolute;this.m_View.Root.style.left=42;this.m_View.Root.style.top=190;
+            this.m_View.Root.style.bottom=SolarSystemHud.FooterHeight+12;
+            mount.Add(this.m_View.Root);this.m_Hud.SetCatalogPanelActive(true);
+            this.FitLayout();
+            this.m_Poll=this.m_View.Root.schedule.Execute(this.Poll).Every(100);
+        }
+        private void Update(){
+            if(this.m_Session==null){this.Initialize();return;}
+            if(this.m_Playing!=Application.isPlaying){this.Release();this.Initialize();}
+        }
+        private void Poll(){
+            if(this.m_Session==null){return;}
+            this.FitLayout();
+            if(this.m_Playing&&this.m_Director!=null&&this.m_Director.Started){
+                this.SetTextInputActive(this.m_View!=null&&this.m_View.TextInputFocused);
+                int body=this.m_Director.SelectedBody.HasValue?(int)this.m_Director.SelectedBody.Value:-1;
+                int minor=this.m_Director.MinorBodies?.Selected??-1;
+                if(body!=this.m_LastBody||minor!=this.m_LastMinor){
+                    this.m_LastBody=body;this.m_LastMinor=minor;
+                    ExplorationTargetId id=body>=0?SolarExplorationCatalog.IdOf((SolarBody)body):minor>=0&&minor<this.m_Catalog.MinorTable.Count?this.m_Catalog.MinorId(minor):default;
+                    this.m_Session.Select(id);
+                }
+            }
+            this.m_Session.RefreshNavigation();
+        }
+        /// <summary>非UI領域の左ドラッグで、現在選択した小天体の周回を開始する。</summary>
+        public bool BeginSelectedMinorOrbit(){
+            ExplorationTarget target=this.m_Session?.Current;
+            return target!=null&&target.MinorRow>=0&&this.m_Director!=null&&this.m_Director.BeginCatalogMinorOrbit(this.m_Catalog,target);
+        }
+        private void CaptureDirectorSelection(){if(this.m_Director==null){return;}this.m_LastBody=this.m_Director.SelectedBody.HasValue?(int)this.m_Director.SelectedBody.Value:-1;this.m_LastMinor=this.m_Director.MinorBodies?.Selected??-1;}
+        private void FitLayout(){
+            if(this.m_View==null||this.m_Hud==null){return;}
+            float width=this.m_Hud.CatalogMountRoot?.resolvedStyle.width??float.NaN;
+            if(float.IsFinite(width)){this.m_View.Root.style.maxWidth=Math.Max(0,width-84);}
+            this.m_View.Root.style.top=this.m_Hud.CatalogTopInset;
+            this.m_View.Root.style.bottom=this.m_Hud.CatalogBottomInset;
+        }
+        private void SetTextInputActive(bool active){if(this.m_Director!=null){this.m_Director.SetCatalogTextInputActive(this,this.m_Playing&&active);}}
+        private void Release(){
+            this.m_Poll?.Pause();this.m_Poll=null;
+            this.SetTextInputActive(false);
+            if(this.m_Hud!=null){this.m_Hud.CatalogRootChanged-=this.Attach;this.m_Hud.SetCatalogPanelActive(false);}
+            this.m_View?.Dispose();this.m_View=null;this.m_Session?.Dispose();this.m_Session=null;this.m_Catalog=null;
+        }
+    }
+}

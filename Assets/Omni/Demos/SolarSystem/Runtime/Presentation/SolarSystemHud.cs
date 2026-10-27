@@ -45,11 +45,8 @@ namespace Omni.SolarSystem{
         private static readonly Color MoonOrbitColor=new Color(0.75f,0.8f,0.85f,0.3f);
         private Label m_Time,m_Scale,m_Status,m_Fps,m_Warning,m_PanelTitle,m_PanelKind,m_TechText;
         private Button m_PauseButton;
-        private Button m_TextureButton;
-        /// <summary>情報パネルの「降りる」。詳しく描く天体（太陽以外）を選んだときだけ出す（小天体は表面の画像が無い）。</summary>
-        private Button m_ApproachButton;
-        /// <summary>情報パネルの「着陸」。地表（VG の地形）のある天体を選んだときだけ出す。</summary>
-        private Button m_LandButton;
+        private Toggle m_LabelsToggle,m_OrbitsToggle,m_MusicToggle,m_ExplorationTourToggle;
+        private DropdownField m_LanguageDropdown,m_TextureDropdown;
         private static readonly string[] TextureLevelIds={"texture.level0","texture.level1","texture.level2","texture.level3"};
         private readonly VisualElement[] m_Markers=new VisualElement[SolarBodies.Count];
         private readonly Label[] m_Names=new Label[SolarBodies.Count];
@@ -57,7 +54,7 @@ namespace Omni.SolarSystem{
         private readonly SolarSystemLabelPlacement[] m_Placements=new SolarSystemLabelPlacement[SolarBodies.Count];
         private double m_NextUpdate,m_NextPanelUpdate;
         private float m_SmoothedFrameSeconds;
-        private bool m_Built,m_LanguageResolved;
+        private bool m_Built,m_LanguageResolved,m_EditLanguageResolved;
         private static readonly Color Accent=new Color(0.4f,0.88f,0.86f);
         private static readonly Color MinorLabelColor=new Color(0.55f,0.68f,0.78f,0.9f);
         private static readonly Color ButtonColor=new Color(0.08f,0.16f,0.2f);
@@ -79,7 +76,10 @@ namespace Omni.SolarSystem{
         /// <summary>衛星の軌道線を描く、軌道の見かけの半径（画素）の下限。これより小さいと親の円板の中に潰れます。</summary>
         public const float SatelliteOrbitMinimumRadiusPixels=12;
         /// <summary>左の天体ツリーの左端と幅（画素）。F3 の技術情報はこの右に置きます。</summary>
-        private const float TreeLeft=42,TreeWidth=300;
+        private const float TreeLeft=42,TreeWidth=380;
+        /// <summary>EarthToMoonHudLayoutと同じ固定ピクセル寸法。ウィンドウ幅不足で文字や操作領域を縮めない。</summary>
+        public const int MinimumFontSize=18;
+        public const float ButtonHeight=38,FooterHeight=132,PresetsHeight=56;
         /// <summary>天体ツリーの開閉の印のボタンの幅、印と名前の間の空き、それを合わせた名前の左の位置（画素）。</summary>
         private const float ToggleWidth=24,SlotWidth=30,NameIndent=SlotWidth,SatelliteNameIndent=48;
         /// <summary>天体ツリーのボタンの幅（惑星・衛星・点）。惑星の行は衛星の数の表示も並ぶので、少し狭くします。</summary>
@@ -88,11 +88,41 @@ namespace Omni.SolarSystem{
         private const string ExpandMark="+",CollapseMark="-";
 
         public void Configure(SolarSystemDirector director){this.m_Director=director;}
+        private bool m_CatalogPanelActive;
+        public event Action CatalogRootChanged;
+        public VisualElement CatalogMountRoot=>this.m_Ui;
+        /// <summary>名場面と計測欄を含む、現在の上部UIの下端。</summary>
+        public float CatalogTopInset{get{float value=this.m_TopBlock?.layout.yMax??float.NaN;return float.IsFinite(value)&&value>0?value+12:190;}}
+        /// <summary>名場面一覧の開閉を含む、現在の下部UIの高さ。</summary>
+        public float CatalogBottomInset{get{float value=this.m_Bottom?.layout.height??float.NaN;return float.IsFinite(value)&&value>0?value+12:FooterHeight+12;}}
+        /// <summary>共通catalog hostのmount中だけ、旧ツリー/情報パネルを隠す。SceneやCameraは変更しない。</summary>
+        public void SetCatalogPanelActive(bool active){
+            this.m_CatalogPanelActive=active;
+            if(this.m_Tree!=null){this.m_Tree.style.display=active?DisplayStyle.None:DisplayStyle.Flex;}
+            if(this.m_Panel!=null){
+                if(active){this.m_Panel.style.display=DisplayStyle.None;}
+                else if(this.m_Director!=null&&this.m_Director.Started){this.UpdatePanel(UnityEngine.Time.realtimeSinceStartupAsDouble);}
+            }
+        }
         /// <summary>HUD のルート要素（受入・テストが要素を調べるため）。</summary>
         public VisualElement Root=>this.m_Root;
 
+        /// <summary>SolarSystem HUD の操作部品（内部の入力要素を含む）にキーボードフォーカスがある間、視点・時間のショートカットを抑止します。</summary>
+        public bool KeyboardInputActive{
+            get{
+                VisualElement focused=this.m_Root?.panel?.focusController?.focusedElement as VisualElement;
+                if(focused==null||!this.m_Root.Contains(focused)){return false;}
+                // Dropdown を開く field とその内部要素も対象にし、別 HUD のフォーカスは所有しません。
+                for(VisualElement element=focused;element!=null&&element!=this.m_Root;element=element.parent){
+                    if(element is Button||element is TextField||element is DropdownField||element is Toggle){return true;}
+                }
+                return false;
+            }
+        }
+
+
         private void OnEnable(){this.m_Built=false;this.Build();}
-        private void OnDisable(){this.m_Root=null;this.m_Built=false;}
+        private void OnDisable(){this.m_Root=null;this.m_Ui=null;this.m_Built=false;this.CatalogRootChanged?.Invoke();}
 
         /// <summary>言語を切り替えて HUD を作り直します（フォントも切り替わります）。</summary>
         public void SetLanguage(SolarLanguage language){
@@ -105,11 +135,11 @@ namespace Omni.SolarSystem{
             UIDocument document=this.GetComponent<UIDocument>();
             if(document==null||this.m_Director==null){return;}
             // 編集中は Update が動かないので、言語はここで決めます（再生中の起動時の決め方と同じ規則。引数は再生中だけ読みます）。
-            if(!Application.isPlaying){SolarSystemStrings.Language=SolarSystemStrings.Resolve(null,Omni.Localization.OmniL10n.IsJapaneseEnvironment(),SolarSystemFonts.JapaneseAvailable);}
+            if(!Application.isPlaying&&!this.m_EditLanguageResolved){this.m_EditLanguageResolved=true;SolarSystemStrings.Language=SolarSystemStrings.Resolve(null,Omni.Localization.OmniL10n.IsJapaneseEnvironment(),SolarSystemFonts.JapaneseAvailable);}
             this.m_Root=document.rootVisualElement;if(this.m_Root==null){return;}
             this.m_Root.Clear();this.m_Root.pickingMode=PickingMode.Ignore;
-            Omni.OmniHudTooltip.Attach(this.m_Root,fontSize:13);
-            this.m_Root.style.unityFont=SolarSystemFonts.For(SolarSystemStrings.Language);
+            Omni.OmniHudTooltip.Attach(this.m_Root,fontSize:MinimumFontSize);
+            this.m_Root.style.unityFontDefinition=SolarSystemFonts.DefinitionFor(SolarSystemStrings.Language);
             this.m_Root.style.color=new Color(0.9f,0.94f,0.97f);
             this.m_OrbitLayer=Layer();this.m_Root.Add(this.m_OrbitLayer);
             for(int i=0;i<this.m_OrbitLines.Length;i++){this.m_OrbitLines[i]=new List<Vector2>();}
@@ -139,10 +169,12 @@ namespace Omni.SolarSystem{
             this.m_Ui.style.position=Position.Absolute;this.m_Ui.style.left=0;this.m_Ui.style.top=0;this.m_Ui.style.right=0;this.m_Ui.style.bottom=0;
             this.m_Root.Add(this.m_Ui);
             this.BuildTop();this.BuildPanel();this.BuildTech();this.BuildBottom();this.BuildTree();
+            this.SyncControls();
             this.m_Built=true;
             this.m_TreeAnchor=null;
             this.RefreshBodyButtons();
             if(!Application.isPlaying){this.ShowEditStatus();}
+            this.SetCatalogPanelActive(this.m_CatalogPanelActive);this.CatalogRootChanged?.Invoke();
         }
 
         private static VisualElement Layer(){
@@ -153,14 +185,14 @@ namespace Omni.SolarSystem{
 
         private void BuildTop(){
             VisualElement top=new VisualElement{pickingMode=PickingMode.Ignore};
-            top.style.position=Position.Absolute;top.style.left=42;top.style.top=30;this.m_Ui.Add(top);
+            top.style.position=Position.Absolute;top.style.left=42;top.style.right=498;top.style.top=30;this.m_Ui.Add(top);
             this.m_TopBlock=top;
             // 上のブロックの高さが変わったら天体ツリーを合わせる（Update が止まる編集中も）。
             top.RegisterCallback<GeometryChangedEvent>(e=>this.UpdateTreeLayout());
             Label brand=Text("O M N I   /   S O L A R   S Y S T E M",16);brand.style.color=Accent;top.Add(brand);
             top.Add(Text(SolarSystemStrings.Get("app.title"),34));
-            top.Add(Text(SolarSystemStrings.Get("app.credit"),13));
-            this.m_Hint=Text(SolarSystemStrings.Get("hint.start"),14);this.m_Hint.style.marginTop=14;this.m_Hint.style.color=new Color(1f,0.92f,0.6f);top.Add(this.m_Hint);
+            Label credit=Text(SolarSystemStrings.Get("app.credit"),13);credit.style.whiteSpace=WhiteSpace.Normal;top.Add(credit);
+            this.m_Hint=Text(SolarSystemStrings.Get("hint.start"),14);this.m_Hint.style.marginTop=14;this.m_Hint.style.whiteSpace=WhiteSpace.Normal;this.m_Hint.style.color=new Color(1f,0.92f,0.6f);top.Add(this.m_Hint);
             // 名場面の見出しと説明（流している間だけ出す）。
             this.m_Scene=new VisualElement{pickingMode=PickingMode.Ignore};this.m_Scene.style.marginTop=14;this.m_Scene.style.maxWidth=520;this.m_Scene.style.display=DisplayStyle.None;
             this.m_SceneTitle=Text("",20);this.m_SceneTitle.style.color=Accent;this.m_Scene.Add(this.m_SceneTitle);
@@ -172,7 +204,7 @@ namespace Omni.SolarSystem{
             this.m_MeasureText=Text("",14);this.m_MeasureText.style.whiteSpace=WhiteSpace.Normal;this.m_MeasurePanel.Add(this.m_MeasureText);
             top.Add(this.m_MeasurePanel);
             VisualElement right=new VisualElement{pickingMode=PickingMode.Ignore};
-            right.style.position=Position.Absolute;right.style.right=42;right.style.top=30;right.style.alignItems=Align.FlexEnd;this.m_Ui.Add(right);
+            right.style.position=Position.Absolute;right.style.right=42;right.style.top=30;right.style.width=440;right.style.alignItems=Align.FlexEnd;this.m_Ui.Add(right);
             this.m_Time=Text("",22);right.Add(this.m_Time);
             this.m_Scale=Text("",15);this.m_Scale.style.color=Accent;right.Add(this.m_Scale);
             this.m_Status=Text("",13);this.m_Status.style.unityTextAlign=TextAnchor.UpperRight;this.m_Status.style.whiteSpace=WhiteSpace.Normal;right.Add(this.m_Status);
@@ -185,23 +217,27 @@ namespace Omni.SolarSystem{
         /// <summary>右の情報パネル（選択した天体）。ポインタを覆うので、パネルの上ではクリックと視点操作を止めます。</summary>
         private void BuildPanel(){
             this.m_Panel=new VisualElement();
-            this.m_Panel.style.position=Position.Absolute;this.m_Panel.style.right=42;this.m_Panel.style.top=190;this.m_Panel.style.width=380;
+            this.m_Panel.style.position=Position.Absolute;this.m_Panel.style.right=42;this.m_Panel.style.top=190;this.m_Panel.style.width=440;
+            this.m_Panel.style.bottom=FooterHeight+12;this.m_Panel.style.overflow=Overflow.Hidden;this.m_Panel.style.flexShrink=0;
             this.m_Panel.style.paddingLeft=14;this.m_Panel.style.paddingRight=14;this.m_Panel.style.paddingTop=10;this.m_Panel.style.paddingBottom=12;
             this.m_Panel.style.backgroundColor=new Color(0.015f,0.025f,0.04f,0.88f);SetRadius(this.m_Panel,6);
             this.m_Panel.style.display=DisplayStyle.None;
             this.m_PanelTitle=Text("",24);this.m_Panel.Add(this.m_PanelTitle);
             this.m_PanelKind=Text("",13);this.m_PanelKind.style.color=Accent;this.m_Panel.Add(this.m_PanelKind);
-            this.m_PanelRows=new VisualElement{pickingMode=PickingMode.Ignore};this.m_PanelRows.style.marginTop=8;this.m_Panel.Add(this.m_PanelRows);
-            VisualElement buttons=Row();buttons.style.marginTop=10;this.m_Panel.Add(buttons);
-            this.AddButton(buttons,SolarSystemStrings.Get("panel.go"),()=>{if(this.m_Director.SelectedBody.HasValue){this.m_Director.GoTo(this.m_Director.SelectedBody.Value);}},84);
+            var details=new ScrollView(ScrollViewMode.Vertical);details.style.flexGrow=1;details.style.flexShrink=1;details.style.flexBasis=0;details.style.minHeight=0;
+            this.m_Panel.Add(details);
+            this.m_PanelRows=new VisualElement{pickingMode=PickingMode.Ignore};this.m_PanelRows.style.marginTop=8;details.Add(this.m_PanelRows);
+            VisualElement primary=Row();primary.style.flexWrap=Wrap.NoWrap;primary.style.flexShrink=0;primary.style.marginTop=10;this.m_Panel.Add(primary);
+            this.m_NamedButtons["explorePlanet"]=this.AddButton(primary,"探索",()=>{var s=this.m_Director.SelectedBody;if(s.HasValue&&s.Value>=SolarBody.Mercury&&s.Value<=SolarBody.Neptune&&s.Value!=SolarBody.Moon){this.m_Director.ExplorePlanet(s.Value);}},84);
+            this.AddButton(primary,SolarSystemStrings.Get("panel.close"),()=>this.m_Director.Select(null),72);
+            var actions=new ScrollView(ScrollViewMode.Horizontal){verticalScrollerVisibility=ScrollerVisibility.Hidden};
+            actions.style.height=64;actions.style.minHeight=64;actions.style.maxHeight=64;actions.style.flexShrink=0;this.m_Panel.Add(actions);
+            VisualElement buttons=Row();buttons.style.flexWrap=Wrap.NoWrap;buttons.style.flexShrink=0;actions.Add(buttons);
             this.AddButton(buttons,SolarSystemStrings.Get("panel.orbitView"),()=>{
                 SolarBody? s=this.m_Director.SelectedBody;if(!s.HasValue){return;}
                 this.m_Director.ShowOverview(SolarBodies.IsSatellite(s.Value)?SolarBodies.Parent(s.Value):s.Value);
             },112);
             this.AddButton(buttons,SolarSystemStrings.Get("panel.systemView"),()=>{if(this.m_Director.SelectedBody.HasValue){this.m_Director.ShowSystemOverview(this.m_Director.SelectedBody.Value);}},124);
-            this.m_ApproachButton=this.AddButton(buttons,SolarSystemStrings.Get("panel.approach"),()=>{SolarBody? s=this.m_Director.SelectedBody;if(s.HasValue&&s.Value!=SolarBody.Sun&&this.m_Director.LoadedTextureWidth(s.Value)>0){this.m_Director.BeginApproach(s.Value);}},84);
-            this.m_LandButton=this.AddButton(buttons,SolarSystemStrings.Get("panel.land"),()=>{SolarBody? s=this.m_Director.SelectedBody;if(s.HasValue&&this.m_Director.CanLand(s.Value)){this.m_Director.BeginLanding(s.Value);}},84);
-            this.AddButton(buttons,SolarSystemStrings.Get("panel.close"),()=>this.m_Director.Select(null),72);
             this.m_Ui.Add(this.m_Panel);
         }
 
@@ -221,6 +257,7 @@ namespace Omni.SolarSystem{
             VisualElement bottom=this.m_Bottom;
             bottom.style.position=Position.Absolute;bottom.style.left=0;bottom.style.right=0;bottom.style.bottom=0;
             bottom.style.paddingLeft=42;bottom.style.paddingRight=42;bottom.style.paddingTop=10;bottom.style.paddingBottom=10;
+            bottom.style.height=FooterHeight+(this.m_PresetsOpen?PresetsHeight:0);bottom.style.flexShrink=0;bottom.style.overflow=Overflow.Hidden;
             bottom.style.backgroundColor=new Color(0.015f,0.025f,0.04f,0.85f);
             this.m_Ui.Add(bottom);
             bottom.RegisterCallback<GeometryChangedEvent>(e=>{
@@ -228,26 +265,51 @@ namespace Omni.SolarSystem{
                 this.m_Director.BottomOccludedFraction=height>0?bottom.layout.height/height:0;
                 // 天体ツリーは下のバーの上端まで伸ばす（バーの高さは言語や幅で変わる）。
                 if(this.m_Tree!=null){this.m_Tree.style.bottom=bottom.layout.height+12;}
+                if(this.m_Panel!=null){this.m_Panel.style.bottom=bottom.layout.height+12;}
             });
-            VisualElement controls=Row();bottom.Add(controls);
+            // 固定寸法のボタンを横へ並べ、狭幅では縮小せず横スクロールで全操作へ到達する。
+            var controlsView=new ScrollView(ScrollViewMode.Horizontal){verticalScrollerVisibility=ScrollerVisibility.Hidden};controlsView.style.height=60;controlsView.style.minHeight=60;controlsView.style.maxHeight=60;controlsView.style.flexShrink=0;
+            controlsView.style.marginRight=350;
+            bottom.Add(controlsView);
+            VisualElement controls=Row();controls.style.flexWrap=Wrap.NoWrap;controls.style.flexShrink=0;controlsView.Add(controls);
             this.AddButton(controls,SolarSystemStrings.Get("time.slower"),()=>this.m_Director.Clock.Slower(),96);
             this.m_PauseButton=this.AddButton(controls,SolarSystemStrings.Get("time.pause"),()=>this.m_Director.Clock.TogglePause(),80);
             this.AddButton(controls,SolarSystemStrings.Get("time.faster"),()=>this.m_Director.Clock.Faster(),96);
             this.AddButton(controls,SolarSystemStrings.Get("time.reverse"),()=>this.m_Director.Clock.ToggleReverse(),80);
             this.AddButton(controls,SolarSystemStrings.Get("time.now"),()=>this.m_Director.SetEpoch(DateTime.UtcNow),64);
             VisualElement gap=new VisualElement();gap.style.width=24;controls.Add(gap);
-            this.AddButton(controls,SolarSystemStrings.Get("toggle.labels"),()=>this.m_Director.LabelsVisible=!this.m_Director.LabelsVisible,84);
-            this.AddButton(controls,SolarSystemStrings.Get("toggle.orbits"),()=>this.m_Director.OrbitsVisible=!this.m_Director.OrbitsVisible,96);
-            this.AddButton(controls,SolarSystemStrings.Get("toggle.music"),()=>this.m_Director.MusicMuted=!this.m_Director.MusicMuted,72);
-            this.m_NamedButtons["language"]=this.AddButton(controls,SolarSystemStrings.Get("toggle.language"),()=>this.SetLanguage(SolarSystemStrings.Language==SolarLanguage.Japanese?SolarLanguage.English:SolarLanguage.Japanese),120);
-            if(Application.platform==RuntimePlatform.WebGLPlayer){this.m_NamedButtons["language"].style.display=DisplayStyle.None;}
-            this.m_TextureButton=this.AddButton(controls,"",()=>this.m_Director.CycleTextureQuality(),132);
-            this.m_TextureButton.tooltip=SolarSystemStrings.Get("tip.toggle.texture");
+            this.m_LabelsToggle=this.AddStateToggle(controls,"toggle.labels",this.m_Director.LabelsVisible,value=>this.m_Director.LabelsVisible=value,120);
+            this.m_OrbitsToggle=this.AddStateToggle(controls,"toggle.orbits",this.m_Director.OrbitsVisible,value=>this.m_Director.OrbitsVisible=value,150);
+            this.m_MusicToggle=this.AddStateToggle(controls,"toggle.music",!this.m_Director.MusicMuted,value=>this.m_Director.MusicMuted=!value,110);
+            var languages=new List<string>{SolarSystemStrings.Get("language.english"),SolarSystemStrings.Get("language.japanese")};
+            this.m_LanguageDropdown=new DropdownField(SolarSystemStrings.Get("setting.language"),languages,(int)SolarSystemStrings.Language){name="solar-language",tooltip=SolarSystemStrings.Get("tip.toggle.language")};
+            this.StyleField(this.m_LanguageDropdown,260);controls.Add(this.m_LanguageDropdown);
+            this.m_LanguageDropdown.RegisterValueChangedCallback(e=>{
+                int index=this.m_LanguageDropdown.choices.IndexOf(e.newValue);
+                if(index>=0){this.SetLanguage((SolarLanguage)index);}
+            });
+            var qualities=new List<string>();foreach(string id in TextureLevelIds){qualities.Add(SolarSystemStrings.Get(id));}
+            this.m_TextureDropdown=new DropdownField(SolarSystemStrings.Get("setting.texture"),qualities,this.m_Director.TextureQuality){name="solar-texture-quality",tooltip=SolarSystemStrings.Get("tip.toggle.texture")};
+            this.StyleField(this.m_TextureDropdown,260);controls.Add(this.m_TextureDropdown);
+            this.m_TextureDropdown.RegisterValueChangedCallback(e=>{
+                int index=this.m_TextureDropdown.choices.IndexOf(e.newValue);
+                if(index>=0){this.m_Director.TextureQuality=index;}
+            });
             this.AddButton(controls,SolarSystemStrings.Get("toggle.tech"),()=>this.m_Director.TechVisible=!this.m_Director.TechVisible,96);
             this.m_NamedButtons["measure"]=this.AddButton(controls,SolarSystemStrings.Get("toggle.measure"),()=>{if(this.m_Director.MeasureActive){this.m_Director.CancelMeasure();}else{this.m_Director.BeginMeasure();}},84);
             this.m_NamedButtons["compare"]=this.AddButton(controls,SolarSystemStrings.Get("toggle.compare"),()=>this.m_Director.CycleCompare(),96);
-            this.m_NamedButtons["presets"]=this.AddButton(controls,SolarSystemStrings.Get("preset.title"),()=>{this.m_PresetsOpen=!this.m_PresetsOpen;this.m_PresetRow.style.display=this.m_PresetsOpen?DisplayStyle.Flex:DisplayStyle.None;},96);
-            this.m_PresetRow=Row();this.m_PresetRow.style.marginTop=4;this.m_PresetRow.style.display=this.m_PresetsOpen?DisplayStyle.Flex:DisplayStyle.None;bottom.Add(this.m_PresetRow);
+            this.m_NamedButtons["presets"]=this.AddButton(controls,SolarSystemStrings.Get("preset.title"),()=>{
+                this.m_PresetsOpen=!this.m_PresetsOpen;this.m_PresetRow.style.display=this.m_PresetsOpen?DisplayStyle.Flex:DisplayStyle.None;
+                bottom.style.height=FooterHeight+(this.m_PresetsOpen?PresetsHeight:0);
+            },96);
+            var navigation=Row();navigation.style.position=Position.Absolute;navigation.style.right=42;navigation.style.top=10;navigation.style.flexWrap=Wrap.NoWrap;
+            bottom.Add(navigation);
+            this.m_ExplorationTourToggle=this.AddStateToggle(navigation,"toggle.explorationTour",this.m_Director.ExplorationTourRunning,value=>{
+                if(value){this.m_Director.BeginExplorationTour();}else{this.m_Director.StopExploration();}
+            },240);
+            var presets=new ScrollView(ScrollViewMode.Horizontal);presets.contentContainer.style.flexDirection=FlexDirection.Row;presets.contentContainer.style.flexWrap=Wrap.NoWrap;
+            this.m_PresetRow=presets;this.m_PresetRow.style.height=PresetsHeight;this.m_PresetRow.style.minHeight=PresetsHeight;this.m_PresetRow.style.maxHeight=PresetsHeight;this.m_PresetRow.style.flexShrink=0;
+            this.m_PresetRow.style.display=this.m_PresetsOpen?DisplayStyle.Flex:DisplayStyle.None;bottom.Add(this.m_PresetRow);
             Label presetTitle=Text(SolarSystemStrings.Get("preset.title"),12);presetTitle.style.width=150;this.m_PresetRow.Add(presetTitle);
             this.m_PresetButtons.Clear();
             foreach(SolarPreset preset in SolarSystemPresets.All){
@@ -257,7 +319,7 @@ namespace Omni.SolarSystem{
                 this.m_PresetButtons.Add(presetButton);
             }
             Label help=Text(SolarSystemStrings.Get("help.line"),12);
-            help.style.marginTop=4;help.style.whiteSpace=WhiteSpace.NoWrap;bottom.Add(help);
+            help.style.marginTop=4;help.style.whiteSpace=WhiteSpace.Normal;bottom.Add(help);
         }
 
         /// <summary>左の天体ツリーの外枠を作ります。一覧は <see cref="RebuildTree"/> が入れます。</summary>
@@ -355,19 +417,19 @@ namespace Omni.SolarSystem{
             },ToggleWidth);
         }
 
-        /// <summary>詳しく描く天体のボタン。押すと移動します。</summary>
+        /// <summary>詳しく描く天体のボタン。選択だけを変え、移動は明示ボタンから開始する。</summary>
         private Button AddTreeBodyButton(VisualElement row,SolarBody body,float width){
             SolarBody captured=body;
-            Button button=this.AddButton(row,SolarSystemStrings.BodyName(body),()=>this.m_Director.GoTo(captured),width);
+            Button button=this.AddButton(row,SolarSystemStrings.BodyName(body),()=>this.m_Director.Select(captured),width);
             this.m_BodyButtons[(int)body]=button;
             return button;
         }
 
-        /// <summary>点で描く小天体のボタン。押すと、その系の遠景へ移動して情報パネルを出します。</summary>
+        /// <summary>点で描く小天体のボタン。選択だけを変えて情報パネルを出す。</summary>
         private Button AddPointButton(VisualElement row,string name,float width){
             string captured=name;
             string id="minor."+name;
-            Button button=this.AddButton(row,SolarSystemStrings.Get(id),()=>this.m_Director.SelectMinorBody(captured),width);
+            Button button=this.AddButton(row,SolarSystemStrings.Get(id),()=>this.m_Director.SelectMinorBodyOnly(captured),width);
             button.style.color=MinorLabelColor;
             this.m_MinorButtons.Add((name,button));
             return button;
@@ -391,7 +453,7 @@ namespace Omni.SolarSystem{
 
         private static VisualElement TreeRow(float indent){
             var row=new VisualElement();
-            row.style.flexDirection=FlexDirection.Row;row.style.alignItems=Align.Center;row.style.marginLeft=indent;row.style.marginTop=3;
+            row.style.flexDirection=FlexDirection.Row;row.style.alignItems=Align.Center;row.style.marginLeft=indent;row.style.marginTop=3;row.style.flexShrink=0;
             return row;
         }
 
@@ -452,14 +514,43 @@ namespace Omni.SolarSystem{
 
         // 1280 幅（WebGPU の受入解像度）では1行に収まらないので折り返します。
         private static VisualElement Row(){var row=new VisualElement();row.style.flexDirection=FlexDirection.Row;row.style.flexWrap=Wrap.Wrap;row.style.alignItems=Align.Center;return row;}
-        private static Label Text(string value,int size){var label=new Label(value);label.style.fontSize=size;label.pickingMode=PickingMode.Ignore;label.style.whiteSpace=WhiteSpace.NoWrap;return label;}
+        private static Label Text(string value,int size){var label=new Label(value);label.style.fontSize=Math.Max(MinimumFontSize,size);label.style.flexShrink=0;label.pickingMode=PickingMode.Ignore;label.style.whiteSpace=WhiteSpace.NoWrap;return label;}
         private Button AddButton(VisualElement row,string title,Action action,float width){
             // 編集中は操作を無効にします（天体の移動などは Director が Play 中にしか動けないため）。
-            var button=new Button(action){text=title,tooltip=SolarSystemStrings.TooltipFor(title)};button.focusable=false;button.tabIndex=-1;button.SetEnabled(Application.isPlaying);
-            button.style.width=width;button.style.height=28;button.style.marginRight=6;button.style.fontSize=12;
+            var button=new Button(action){text=title,tooltip=SolarSystemStrings.TooltipFor(title)};button.focusable=true;button.tabIndex=0;button.SetEnabled(Application.isPlaying);
+            float fixedWidth=width<=ToggleWidth?width:Mathf.Ceil(width*1.35f);
+            button.style.width=fixedWidth;button.style.minWidth=fixedWidth;button.style.maxWidth=fixedWidth;
+            button.style.height=ButtonHeight;button.style.minHeight=ButtonHeight;button.style.maxHeight=ButtonHeight;
+            button.style.flexGrow=0;button.style.flexShrink=0;button.style.whiteSpace=WhiteSpace.NoWrap;
+            button.style.marginRight=6;button.style.fontSize=MinimumFontSize;
             button.style.backgroundColor=ButtonColor;button.style.color=Color.white;
             row.Add(button);return button;
         }
+        /// <summary>現在値を表す HUD のチェック欄。初期化と外部状態の同期では操作イベントを発火させません。</summary>
+        private Toggle AddStateToggle(VisualElement row,string id,bool value,Action<bool> changed,float width){
+            string title=SolarSystemStrings.Get(id);
+            var toggle=new Toggle(title){name="solar-"+id,tooltip=SolarSystemStrings.TooltipFor(title)};
+            toggle.SetValueWithoutNotify(value);this.StyleField(toggle,width);row.Add(toggle);
+            toggle.RegisterValueChangedCallback(e=>changed(e.newValue));return toggle;
+        }
+
+        private void StyleField(VisualElement field,float width){
+            field.SetEnabled(Application.isPlaying);field.style.width=width;field.style.minWidth=width;field.style.maxWidth=width;
+            field.style.height=ButtonHeight;field.style.minHeight=ButtonHeight;field.style.maxHeight=ButtonHeight;
+            field.style.flexGrow=0;field.style.flexShrink=0;field.style.marginRight=12;field.style.fontSize=MinimumFontSize;
+            Label label=field.Q<Label>();if(label!=null){label.style.minWidth=0;label.style.fontSize=MinimumFontSize;label.style.flexShrink=0;}
+        }
+
+        /// <summary>キー・ツアー完了・外部設定から変化した状態を、再入やツアー再開なしで UI に反映します。</summary>
+        private void SyncControls(){
+            this.m_LabelsToggle?.SetValueWithoutNotify(this.m_Director.LabelsVisible);
+            this.m_OrbitsToggle?.SetValueWithoutNotify(this.m_Director.OrbitsVisible);
+            this.m_MusicToggle?.SetValueWithoutNotify(!this.m_Director.MusicMuted);
+            this.m_ExplorationTourToggle?.SetValueWithoutNotify(this.m_Director.ExplorationTourRunning);
+            if(this.m_LanguageDropdown!=null){this.m_LanguageDropdown.SetValueWithoutNotify(this.m_LanguageDropdown.choices[(int)SolarSystemStrings.Language]);}
+            if(this.m_TextureDropdown!=null){this.m_TextureDropdown.SetValueWithoutNotify(this.m_TextureDropdown.choices[this.m_Director.TextureQuality]);}
+        }
+
         private static void SetBorder(VisualElement element,float width,Color color){
             element.style.borderLeftWidth=width;element.style.borderRightWidth=width;element.style.borderTopWidth=width;element.style.borderBottomWidth=width;
             element.style.borderLeftColor=color;element.style.borderRightColor=color;element.style.borderTopColor=color;element.style.borderBottomColor=color;
@@ -479,6 +570,7 @@ namespace Omni.SolarSystem{
                 this.m_Built=false;
             }
             if(this.m_Root==null||this.m_Root.childCount==0||!this.m_Built){this.Build();if(this.m_Root==null){return;}}
+            this.SyncControls();
             float delta=UnityEngine.Time.unscaledDeltaTime;
             if(delta>0&&float.IsFinite(delta)){this.m_SmoothedFrameSeconds=this.m_SmoothedFrameSeconds<=0?delta:Mathf.Lerp(this.m_SmoothedFrameSeconds,delta,1-Mathf.Exp(-delta/0.5f));}
             this.UpdateMeasure();
@@ -486,12 +578,12 @@ namespace Omni.SolarSystem{
             if(now<this.m_NextUpdate){return;}
             this.m_NextUpdate=now+0.1;
             this.m_Ui.style.display=this.m_Director.UiHidden?DisplayStyle.None:DisplayStyle.Flex;
-            if(this.m_Director.AnyInputSeen&&this.m_Hint!=null){this.m_Hint.style.display=DisplayStyle.None;}
+            // 初回ポインタ入力で案内を消しても、その高さを残し、直下の惑星ボタンをポインタの下で動かさない。
+            if(this.m_Hint!=null){this.m_Hint.style.visibility=this.m_Director.AnyInputSeen?Visibility.Hidden:Visibility.Visible;}
             SolarSystemClock clock=this.m_Director.Clock;
             this.m_Time.text=clock.Utc.ToString("yyyy-MM-dd  HH:mm:ss 'UTC'",CultureInfo.InvariantCulture);
             this.m_Scale.text=SolarSystemStrings.Format("time.scale",ScaleText(clock.ScaleLabel));
             this.m_PauseButton.text=SolarSystemStrings.Get(clock.Paused?"time.play":"time.pause");
-            this.m_TextureButton.text=SolarSystemStrings.Format("toggle.texture",SolarSystemStrings.Get(TextureLevelIds[this.m_Director.TextureQuality]));
             SolarSystemCameraController camera=this.m_Director.CameraController;
             double altitude=camera.SurfaceAltitude(camera.Position,this.m_Director,out SolarBody nearest);
             string mode=camera.CurrentMode switch{
@@ -521,13 +613,12 @@ namespace Omni.SolarSystem{
         }
 
         private void UpdatePanel(double now){
+            if(this.m_CatalogPanelActive){this.m_Panel.style.display=DisplayStyle.None;return;}
             SolarBody? selected=this.m_Director.SelectedBody;
             SolarMinorBodySystem minor=this.m_Director.MinorBodies;
             if(!selected.HasValue&&minor!=null&&minor.Selected>=0){this.UpdateMinorPanel(now,minor);return;}
             if(!selected.HasValue){this.m_Panel.style.display=DisplayStyle.None;return;}
             this.m_Panel.style.display=DisplayStyle.Flex;
-            this.m_ApproachButton.style.display=selected.Value!=SolarBody.Sun&&this.m_Director.LoadedTextureWidth(selected.Value)>0?DisplayStyle.Flex:DisplayStyle.None;
-            this.m_LandButton.style.display=this.m_Director.CanLand(selected.Value)?DisplayStyle.Flex:DisplayStyle.None;
             if(now<this.m_NextPanelUpdate){return;}
             this.m_NextPanelUpdate=now+0.25;
             SolarBody body=selected.Value;
@@ -566,8 +657,6 @@ namespace Omni.SolarSystem{
         /// <summary>小天体（全衛星・準惑星・小惑星・TNO）の情報。物理量は表にあるものだけで、位置は概算（要素と誤差の説明つき）。</summary>
         private void UpdateMinorPanel(double now,SolarMinorBodySystem minor){
             this.m_Panel.style.display=DisplayStyle.Flex;
-            this.m_ApproachButton.style.display=DisplayStyle.None;
-            this.m_LandButton.style.display=DisplayStyle.None;
             if(now<this.m_NextPanelUpdate){return;}
             this.m_NextPanelUpdate=now+0.25;
             SolarMinorBodyTable.Row row=minor.Table[minor.Selected];
@@ -670,7 +759,7 @@ namespace Omni.SolarSystem{
         }
 
         /// <summary>ポインタが UI（パネル・ボタン）の上にあるかを Director へ伝えます（視点操作・クリック・ホイールを止める）。</summary>
-        private void UpdatePointerOverUi(){
+        public void UpdatePointerOverUi(){
             Mouse mouse=Mouse.current;
             if(mouse==null){this.m_Director.PointerOverUi=false;return;}
             Vector2 position=mouse.position.ReadValue();
@@ -756,6 +845,9 @@ namespace Omni.SolarSystem{
             Vector2 unit=RuntimePanelUtils.ScreenToPanel(this.m_Root.panel,new Vector2(pixelRect.x+1000,Screen.height-pixelRect.yMax+1000))-origin;
             Vector2 scale=unit/1000f;
             var text=new System.Text.StringBuilder(FormattableString.Invariant($"screen={Screen.width}x{Screen.height}"));
+            text.Append(FormattableString.Invariant($" hudRoot={this.m_Root.layout.width:0}x{this.m_Root.layout.height:0} clockFont={this.m_Time.resolvedStyle.fontSize:0} footerHeight={this.m_Bottom.layout.height:0}"));
+            Button sample=this.m_BodyButtons[(int)SolarBody.Earth];
+            if(sample!=null){text.Append(FormattableString.Invariant($" planetFont={sample.resolvedStyle.fontSize:0} planetButton={sample.layout.width:0}x{sample.layout.height:0}"));}
             var entries=new List<KeyValuePair<string,Button>>(this.m_NamedButtons);
             entries.Add(new KeyValuePair<string,Button>("mars",this.m_BodyButtons[(int)SolarBody.Mars]));
             entries.Add(new KeyValuePair<string,Button>("earth",this.m_BodyButtons[(int)SolarBody.Earth]));

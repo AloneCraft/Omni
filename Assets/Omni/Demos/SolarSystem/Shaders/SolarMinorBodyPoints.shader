@@ -1,8 +1,9 @@
 // SolarSystem の小天体（全衛星・準惑星・小惑星・TNO）を、画面に向いた小さな円で描きます（1 天体 = 1 インスタンス、6 頂点）。
 // 大きさは見かけの半径（画素）と最小の大きさの大きい方、明るさは見かけの等級（衛星はアルベドと大きさ）から。加算で重ね、深度は書きません。
-// 位置と Radial の写像は Common/SolarMinorBodies.hlsl。カメラのすぐ近くの天体は SolarMinorBodySystem が球で描くので、ここでは消します。
+// 位置と Radial の写像は Common/SolarMinorBodies.hlsl。選択した手続き小天体は、近景 mesh submit が成立した camera だけ円板を抑止します。
 Shader "Hidden/Omni/SolarSystem/SolarMinorBodyPoints"
 {
+    Properties { [HideInInspector] _SolarSelectedMinorRow("Submitted selected row",Float)=-1 }
     SubShader
     {
         Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Transparent" "Queue" = "Transparent+10" }
@@ -23,6 +24,7 @@ Shader "Hidden/Omni/SolarSystem/SolarMinorBodyPoints"
 
             // x = 近くの天体を球で描く距離（メートル、これより近い点は消す）
             float4 _SolarMinorNear;
+            float _SolarSelectedMinorRow;
 
             struct Varyings
             {
@@ -58,7 +60,7 @@ Shader "Hidden/Omni/SolarSystem/SolarMinorBodyPoints"
                 uint kind = (uint)body.look.x;
                 output.color = _SolarMinorKindColor[kind].rgb * brightness;
                 // 詳しく描く天体（冥王星、カロン、ケレス）と重なる行は描かない。
-                if (distanceMeters < _SolarMinorNear.x || body.look.w > 0.5f)
+                if (distanceMeters < _SolarMinorNear.x || body.look.w > 0.5f || (_SolarSelectedMinorRow >= 0.0 && instanceID == (uint)_SolarSelectedMinorRow))
                 {
                     output.color = 0;
                     clip = float4(0, 0, -1, 1);

@@ -5,6 +5,11 @@ Shader "Omni/SolarSystem/SolarTerrainLit"
 {
     Properties
     {
+        [HideInInspector] _SolarGlobalMap("Global colour", 2D) = "white" {}
+        [HideInInspector] _NightMap("Night Lights (Earth)", 2D) = "black" {}
+        [HideInInspector] _LandMask("Land Mask (Earth)", 2D) = "black" {}
+        [HideInInspector] _CloudMap("Clouds (Earth)", 2D) = "black" {}
+        [HideInInspector] _SolarEarth("Earth (haze, cloud, night, glint)", Vector) = (1, 0.85, 1.5, 1)
         [MainColor] _BaseColor("Color", Color) = (1,1,1,1)
         [HideInInspector] _SolarBody("Body (index, kind, refracted)", Vector) = (0, 0, 0, 0)
         // Radial ワープ用プロパティ(MaterialPropertyBlock で上書きされる)。宣言が無いと上書きが静かに無視されます。

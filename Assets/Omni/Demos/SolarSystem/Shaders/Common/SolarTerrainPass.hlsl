@@ -2,7 +2,7 @@
 // 使う側は Core.hlsl → RadialInject.hlsl → SolarDepthInvariance.hlsl → SolarShading.hlsl → このファイルの順に読み、
 // パスを SOLAR_TERRAIN_PASS_FORWARD / SOLAR_TERRAIN_PASS_DEPTH_ONLY / SOLAR_TERRAIN_PASS_DEPTH_NORMALS のどれかで define する。
 // 物体空間は Cell の原点からの差(天体固定座標の軸、メートル)。天体固定座標の位置は、VG が Cell ごとに書く Cell の原点(_PlanetCellUp = xyz 方向、w 距離)に
-// 物体空間の位置を足した点。照明は SolarBodyLit の拡散(kind 0)と同じ式で、天体固定座標の _SolarSun[天体] と食(SolarSunVisibility)・屈折光だけを使う
+// 物体空間の位置を足した点。照明は SolarBodyLit の拡散および地球と同じ式で、天体固定座標の _SolarSun[天体] と食(SolarSunVisibility)・屈折光、物理視線と太陽方向を使う
 // (URP のライト・Radial のラスタ位置は使わない)。照明の入力が無い(_SolarShadingValid が 0、放射照度が 0 以下・非有限)ときは診断色を出す(Fail Closed)。
 // 深度を書く 3 つのパスは SolarDepthInvariance の precise 関数で、クリップ座標と SV_Depth を一致させる(Depth Priming の穴を防ぐ)。
 #ifndef SOLAR_TERRAIN_PASS_INCLUDED
@@ -11,11 +11,17 @@
 // 全パスで同じ配置(BRG は UnityPerMaterial の大きさが違う描画を拒否する)。
 CBUFFER_START(UnityPerMaterial)
     float4 _BaseColor;
-    // x = 天体の添字(SolarBody)、y = 種類(0 = 拡散)、z = 屈折光を受けるか(月)。
+    float4 _SolarGlobalMap_ST;
+    float4 _SolarEarth;
+    // x = 天体の添字(SolarBody)、y = 種類(0 = タイル、1 = global、2 = 地球)、z = 屈折光を受けるか(月)。
     float4 _SolarBody;
 CBUFFER_END
 
 // Cell ごとの色のタイル(BC1 の Texture2DArray)。天体ごとに SolarSurfaceController が Material に置く。
+TEXTURE2D(_SolarGlobalMap); SAMPLER(sampler_SolarGlobalMap);
+TEXTURE2D(_NightMap); SAMPLER(sampler_NightMap);
+TEXTURE2D(_LandMask); SAMPLER(sampler_LandMask);
+TEXTURE2D(_CloudMap); SAMPLER(sampler_CloudMap);
 TEXTURE2D_ARRAY(_SolarTerrainTiles); SAMPLER(sampler_SolarTerrainTiles);
 // SolarSystemShading が照明の配列を書いたフレームで 1。0 なら照明の入力が無い。
 float _SolarShadingValid;
@@ -68,12 +74,18 @@ SolarTerrainVaryings SolarTerrainVertex(SolarTerrainAttributes input)
     output.positionOS = SolarInvariantDepthPosition(positionOS);
     output.uv = input.uv;
     output.normalOS = normalOS;
+    output.uv *= output.positionOS.w;
+    output.normalOS *= output.positionOS.w;
+    output.normalWS *= output.positionOS.w;
     return output;
 }
 
 void SolarTerrainFragment(SolarTerrainVaryings input, out half4 outputColor : SV_Target, out float outputDepth : SV_Depth)
 {
     UNITY_SETUP_INSTANCE_ID(input);
+    input.uv /= max(input.positionOS.w, 1.0e-30f);
+    input.normalOS /= max(input.positionOS.w, 1.0e-30f);
+    input.normalWS /= max(input.positionOS.w, 1.0e-30f);
 #if defined(SOLAR_TERRAIN_PASS_FORWARD)
     uint body = (uint)(_SolarBody.x + 0.5);
     float3 objectPosition = input.positionOS.xyz / input.positionOS.w;
@@ -92,7 +104,15 @@ void SolarTerrainFragment(SolarTerrainVaryings input, out half4 outputColor : SV
     {
         // 色: 届いたタイルから。届くまでは(祖先のタイルがあればそれで、無ければ)中間の灰色。偽の画像で埋めない。
         float3 albedo = float3(0.18, 0.18, 0.18);
-        if (_PlanetTileSlice.x > -0.5)
+        float2 globalUv = 0;
+        if (_SolarBody.y > 0.5)
+        {
+            float3 directionLocal = normalize(positionLocal);
+            globalUv = float2(atan2(directionLocal.z, directionLocal.x) / 6.28318530718 + 0.5, asin(clamp(directionLocal.y, -1.0, 1.0)) / 3.14159265359 + 0.5);
+            globalUv = globalUv * _SolarGlobalMap_ST.xy + _SolarGlobalMap_ST.zw;
+            albedo = SAMPLE_TEXTURE2D(_SolarGlobalMap, sampler_SolarGlobalMap, globalUv).rgb;
+        }
+        else if (_PlanetTileSlice.x > -0.5)
         {
             float2 tileUv = input.uv * _PlanetTileMap.xy + _PlanetTileMap.zw;
             // slice は float のまま渡す(D3D12 で (uint) の動的な値が別の slice に化けた。Moon デモで確認)。
@@ -106,7 +126,31 @@ void SolarTerrainFragment(SolarTerrainVaryings input, out half4 outputColor : SV
         float diffuse = saturate(sunCosine) * visibility;
         float3 refractedLight = SOLAR_REFRACTED_TINT * (SOLAR_REFRACTED_BRIGHTNESS * refracted * (1.0 - visibility) * saturate(sunCosine));
         float3 ambient = float3(0.015, 0.016, 0.02);
-        color = albedo * (irradiance * (diffuse + refractedLight) + ambient);
+        float3 emission = 0;
+        float glint = 0;
+        float rim = 0;
+        if (_SolarBody.y > 1.5)
+        {
+            float land = SAMPLE_TEXTURE2D(_LandMask, sampler_LandMask, globalUv).r;
+            float cloud = saturate(SAMPLE_TEXTURE2D(_CloudMap, sampler_CloudMap, globalUv).r * _SolarEarth.y);
+            float3 haze = float3(0.02, 0.045, 0.12) * _SolarEarth.x;
+            albedo = 1.0 - (1.0 - albedo) * (1.0 - haze);
+            albedo = lerp(albedo, float3(0.92, 0.93, 0.95), cloud);
+            float water = saturate(1.0 - land) * (1.0 - cloud);
+            // 球と同じ物理視線を描画中のカメラごとに再構成する。
+            float3 viewWS = normalize(OmniRadialReconstructLogicalViewDirection(input.positionOS));
+            float3 normalWS = normalize(input.normalWS);
+            float3 sunWS = _SolarSunWorld[body].xyz;
+            float3 halfVector = normalize(sunWS + viewWS);
+            float exponent = 4000.0;
+            glint = min(water * 0.02 * (exponent + 2.0) / (2.0 * 3.14159265) * pow(saturate(dot(normalWS, halfVector)), exponent)
+                * saturate(dot(normalWS, sunWS)) * _SolarEarth.w, 6.0);
+            float night = smoothstep(0.08, -0.12, sunCosine) * (1.0 - cloud * 0.8);
+            emission = SAMPLE_TEXTURE2D(_NightMap, sampler_NightMap, globalUv).rgb * _SolarEarth.z * night;
+            rim = pow(1.0 - saturate(dot(normalWS, viewWS)), 4.0) * saturate(sunCosine + 0.15);
+        }
+        color = albedo * (irradiance * (diffuse + refractedLight) + ambient) + irradiance * visibility * glint
+            + emission + float3(0.10, 0.24, 0.60) * (irradiance * rim * 0.35 * _SolarEarth.x);
     }
     outputColor = half4(color, 1);
 #elif defined(SOLAR_TERRAIN_PASS_DEPTH_NORMALS)

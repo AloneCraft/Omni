@@ -12,6 +12,7 @@
         "Omni.SolarSystem.Runtime",
         "Omni.SolarSystem.Surface",
         "Omni.Experimental.VirtualGeometry.Streaming",
+        "Omni.Streaming.Core",
         "Omni.SolarSystem.Editor",
         "Omni.Celestial.Core",
         "Omni.Sequencer.Runtime",

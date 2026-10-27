@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Omni.SolarSystem.Ephemeris;
 
 namespace Omni.SolarSystem{
@@ -18,13 +19,35 @@ namespace Omni.SolarSystem{
         bool TryGroundRadius(SolarBody body,Double3 direction,out double radius);
         /// <summary>地面に立つときの目の高さ(メートル)。ズームの下限。</summary>
         double EyeHeightMeters{get;}
+        /// <summary>現在描く地形cutが有効で、カメラを進められるか。将来のLODを作るキューの有無とは分ける。</summary>
+        bool NavigationReady{get;}
         /// <summary>
-        /// 地形が落ち着いているか(未取得・未生成の Cell が無い)。着陸の降下は、落ち着くまで進みを遅くする（読み込みが追いつくのを待つ）。
+        /// 地形が落ち着いているか(未取得・未生成の Cell が無い)。観察の完了に使い、生成キューだけで降下速度を変えない。
         /// 地形が有効でない天体は true。
         /// </summary>
         bool Settled{get;}
         /// <summary>地表に描く色の平均反射率(線形)。地面の近くの露出に使う（球の画像と地表の色で明るさの基準が違う天体があるため）。</summary>
         double MeanAlbedo(SolarBody body);
+        /// <summary>
+        /// 着陸地点の候補(天体固定座標の単位方向)。足元も周りも色の反射率が全球平均に近い地点だけ(着陸の最後は色の 1 画素の内側に入るので、暗い画素を避ける)。
+        /// 無ければ null か空(従来の理想の地点を使う)。選び方は <see cref="SolarLandingSiteChooser"/>。
+        /// </summary>
+        IReadOnlyList<Double3> LandingSites(SolarBody body);
+    }
+
+    /// <summary>SolarSystemの現在の描画cutと将来の生成仕事を区別する。セル不足・描画欠落をキュー待ちと混同しない。</summary>
+    public readonly struct SolarSurfaceReadiness{
+        public readonly bool Validated,RootsReady;
+        public readonly int Drawn,Unavailable,Pending,DescribeFailed;
+        public readonly long Dropped;
+        public SolarSurfaceReadiness(bool validated,bool rootsReady,int drawn,int unavailable,int pending,long dropped=0,int describeFailed=0){
+            this.Validated=validated;this.RootsReady=rootsReady;this.Drawn=drawn;this.Unavailable=unavailable;
+            this.Pending=pending;this.Dropped=dropped;this.DescribeFailed=describeFailed;
+        }
+        /// <summary>描画cutの完全性が進行の条件。未表示の次LODを作っているだけなら進める。</summary>
+        public bool NavigationReady=>this.Validated&&this.RootsReady&&this.Drawn>0&&this.Unavailable==0&&this.Pending>=0&&this.Dropped==0&&this.DescribeFailed==0;
+        /// <summary>近景を観察し終える前には、描画cutに加えて生成仕事の完了を確認する。</summary>
+        public bool Settled=>this.NavigationReady&&this.Pending==0;
     }
 
     /// <summary>天体固定座標から Unity 座標(LogicalWorld の軸)への回転(倍精度)。地表の近くでカメラを天体と一緒に回すのに使う。</summary>

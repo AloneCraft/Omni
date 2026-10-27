@@ -68,30 +68,32 @@ namespace Omni.SolarSystem.Editor{
             if(EditorUserBuildSettings.activeBuildTarget!=BuildTarget.WebGL){
                 throw new InvalidOperationException("ビルド対象が WebGL ではありません（現在: "+EditorUserBuildSettings.activeBuildTarget+"）。-buildTarget WebGL で起動してください。");
             }
-            bool automatic=PlayerSettings.GetUseDefaultGraphicsAPIs(BuildTarget.WebGL);
-            GraphicsDeviceType[] apis=PlayerSettings.GetGraphicsAPIs(BuildTarget.WebGL);
-            WebGLCompressionFormat compression=PlayerSettings.WebGL.compressionFormat;
-            bool fallback=PlayerSettings.WebGL.decompressionFallback;
-            int maximumMemory=PlayerSettings.WebGL.maximumMemorySize;
-            try{
-                PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.WebGL,false);
-                PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL,new[]{GraphicsDeviceType.WebGPU});
-                GraphicsDeviceType[] applied=PlayerSettings.GetGraphicsAPIs(BuildTarget.WebGL);
-                if(PlayerSettings.GetUseDefaultGraphicsAPIs(BuildTarget.WebGL)||applied.Length!=1||applied[0]!=GraphicsDeviceType.WebGPU){
-                    throw new InvalidOperationException("WebGPU 単独の設定を適用できませんでした。");
+            using(var diskRestore=SolarWebGpuSettingsRestore.Capture(Path.GetFullPath(Path.Combine(Application.dataPath,"..")))){
+                bool automatic=PlayerSettings.GetUseDefaultGraphicsAPIs(BuildTarget.WebGL);
+                GraphicsDeviceType[] apis=PlayerSettings.GetGraphicsAPIs(BuildTarget.WebGL);
+                WebGLCompressionFormat compression=PlayerSettings.WebGL.compressionFormat;
+                bool fallback=PlayerSettings.WebGL.decompressionFallback;
+                int maximumMemory=PlayerSettings.WebGL.maximumMemorySize;
+                try{
+                    PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.WebGL,false);
+                    PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL,new[]{GraphicsDeviceType.WebGPU});
+                    GraphicsDeviceType[] applied=PlayerSettings.GetGraphicsAPIs(BuildTarget.WebGL);
+                    if(PlayerSettings.GetUseDefaultGraphicsAPIs(BuildTarget.WebGL)||applied.Length!=1||applied[0]!=GraphicsDeviceType.WebGPU){
+                        throw new InvalidOperationException("WebGPU 単独の設定を適用できませんでした。");
+                    }
+                    PlayerSettings.WebGL.compressionFormat=WebGLCompressionFormat.Brotli;
+                    PlayerSettings.WebGL.decompressionFallback=true;
+                    PlayerSettings.WebGL.maximumMemorySize=4096;
+                    Action restore=RestrictQuality("WebGL",WebGpuQualityLevel);
+                    try{return Build(WebGpuOutput,WebGpuOutput,BuildTarget.WebGL,BuildTargetGroup.WebGL,WebGpuSizeLimitBytes);}
+                    finally{restore();}
+                }finally{
+                    PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL,apis);
+                    PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.WebGL,automatic);
+                    PlayerSettings.WebGL.compressionFormat=compression;
+                    PlayerSettings.WebGL.decompressionFallback=fallback;
+                    PlayerSettings.WebGL.maximumMemorySize=maximumMemory;
                 }
-                PlayerSettings.WebGL.compressionFormat=WebGLCompressionFormat.Brotli;
-                PlayerSettings.WebGL.decompressionFallback=true;
-                PlayerSettings.WebGL.maximumMemorySize=4096;
-                Action restore=RestrictQuality("WebGL",WebGpuQualityLevel);
-                try{return Build(WebGpuOutput,WebGpuOutput,BuildTarget.WebGL,BuildTargetGroup.WebGL,WebGpuSizeLimitBytes);}
-                finally{restore();}
-            }finally{
-                PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL,apis);
-                PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.WebGL,automatic);
-                PlayerSettings.WebGL.compressionFormat=compression;
-                PlayerSettings.WebGL.decompressionFallback=fallback;
-                PlayerSettings.WebGL.maximumMemorySize=maximumMemory;
             }
         }
 
@@ -108,6 +110,7 @@ namespace Omni.SolarSystem.Editor{
         }
 
         private static string Build(string location,string folder,BuildTarget target,BuildTargetGroup group,long sizeLimit){
+            Dictionary<string,byte[]> notices=ReadDistributionNotices();
             PrepareScene();
             if(Directory.Exists(folder)){Directory.Delete(folder,true);}
             Debug.Log(LogPrefix+target+" のビルドを始めます。出力="+location);
@@ -120,7 +123,7 @@ namespace Omni.SolarSystem.Editor{
                 // デモのカメラは Forward+ の Renderer だけを使うので、ビルドの間だけ Forward の Renderer も Forward+ にする(OmniForwardPlusOnlyBuildScope)。
                 using(OmniForwardPlusOnlyBuildScope.Begin(target,new[]{SolarSystemSceneBuilder.ScenePath}))
                 using(OmniBuildShaderScope.Begin(CreateShaderRequest(target))){
-                    report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{SolarSystemSceneBuilder.ScenePath},locationPathName=location,target=target,targetGroup=group,options=BuildOptions.None});
+                    report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{SolarSystemSceneBuilder.ScenePath},locationPathName=location,target=target,targetGroup=group,options=BuildOptions.DetailedBuildReport});
                 }
             }finally{Building=false;}
             if(report.summary.result!=BuildResult.Succeeded){
@@ -128,14 +131,51 @@ namespace Omni.SolarSystem.Editor{
             }
             s_Renderers.Clear();
             // 地表の pack(.otp、月は約 31 MB)は Player に入れない（Windows は StreamingAssets/SolarSurfaces/<天体>、WebGPU はページの隣の SolarSurfaces/<天体> へ、ビルドの後で置く）。
-            // 複製プロジェクトの Assets/StreamingAssets/MoonPacks が入ったままだとビルドに混ざるので、混ざっていたら失敗にする。
+            // 共有projectの他デモのpackも自動コピーされる。配布物だけから除外し、未知・埋込み・hash不一致のpackは成功にしない。
+            // StreamingAssets はUnityが一括コピーする。地表packは外部配信なので、埋込みが無いことを確認して配布用のlooseコピーだけを除く。
+            foreach(PackedAssets packed in report.packedAssets){
+                foreach(PackedAssetInfo info in packed.contents){
+                    if(string.Equals(Path.GetExtension(info.sourceAssetPath),".otp",StringComparison.OrdinalIgnoreCase)){
+                        throw new InvalidOperationException("Playerデータ本体に外部packが埋め込まれています: "+info.sourceAssetPath);
+                    }
+                }
+            }
+            int excluded=SolarBuildPackFilter.ExcludeCopiedPacks(Path.GetFullPath(Path.Combine(Application.dataPath,"..")),folder);
+            Debug.Log(LogPrefix+"配布出力から外部packのコピーを除外: "+excluded+"件（元Assetsは変更しません）。");
             string[] packs=Directory.GetFiles(folder,"*.otp",SearchOption.AllDirectories);
             if(packs.Length>0){throw new InvalidOperationException("出力に pack(.otp)が入っています(Player に入れない約束): "+packs[0]+" ほか "+(packs.Length-1)+" 件。複製プロジェクトの Assets/StreamingAssets を空にしてからビルドしてください。");}
+            WriteDistributionNotices(folder,notices);
             long total=FolderBytes(folder);
             File.WriteAllText(Path.Combine(folder,"build-report.json"),Describe(report,target,total,sizeLimit),new UTF8Encoding(false));
             string result=target+" のビルドに成功しました。出力の合計="+(total/1048576.0).ToString("F1",System.Globalization.CultureInfo.InvariantCulture)+"MB";
             if(sizeLimit>0&&total>=sizeLimit){throw new InvalidOperationException(result+"。上限（"+sizeLimit/1048576+"MB）を超えています。内訳は "+folder+"/build-report.json。");}
             return result;
+        }
+
+        /// <summary>SolarSystem Player の Windows/WebGPU 共通の配布通知を、ビルド開始前に読み取ります。Core の商用条件は変更しません。</summary>
+        private static Dictionary<string,byte[]> ReadDistributionNotices(){
+            // 複製ビルドは Packaging を同期しない場合があるので、正本を環境変数で明示できます。
+            string root=Environment.GetEnvironmentVariable("OMNI_SOLAR_DEMO_LEGAL_ROOT");
+            if(string.IsNullOrEmpty(root)){root=Path.GetFullPath(Path.Combine(Application.dataPath,".."));}
+            var sources=new Dictionary<string,string>{
+                {"DEMO-LICENSE.md","Packaging/DEMO-LICENSE.md"},
+                {"CORE-LICENSE.md","LICENSE.md"},
+                {"Third-Party Notices.md","Assets/Omni/Core/Documentation/Third-Party Notices.md"},
+                {"Third-Party Notices.txt","Assets/Omni/Core/Third-Party Notices.txt"},
+                {"NotoSansCJKJP-LICENSE.txt","Assets/Omni/Demos/SolarSystem/Resources/SolarSystem/LICENSE.txt"},
+            };
+            var result=new Dictionary<string,byte[]>();
+            foreach(var item in sources){
+                string path=Path.Combine(root,item.Value);
+                if(!File.Exists(path)){throw new FileNotFoundException("配布通知の正本がありません。複製ビルドでは OMNI_SOLAR_DEMO_LEGAL_ROOT に正本プロジェクトを指定してください。",path);}
+                result.Add(item.Key,File.ReadAllBytes(path));
+            }
+            return result;
+        }
+
+        /// <summary>Player の実行ファイル/ページの隣に NC ライセンスと出典を置き、配布時にも保持します。</summary>
+        private static void WriteDistributionNotices(string folder,Dictionary<string,byte[]> notices){
+            foreach(var item in notices){File.WriteAllBytes(Path.Combine(folder,item.Key),item.Value);}
         }
 
         /// <summary>
@@ -186,11 +226,13 @@ namespace Omni.SolarSystem.Editor{
         internal static bool Building{get;private set;}
 
         /// <summary>残すシェーダーの計算（OmniBuildShaderScope）へ渡す入力です。Scene の依存、対象ビルドの URP 資産、シェーダー自身の宣言から使うシェーダーを集めます。</summary>
-        private static OmniBuildShaderRequest CreateShaderRequest(BuildTarget target){
+        internal static OmniBuildShaderRequest CreateShaderRequest(BuildTarget target){
             // Terrainは置かず実行時にも作らないので、Terrain細部・草のShaderは残さない。理由の無いHidden/と、移行前から手書きで
             // 残していたURP Lit/Unlitなども残さない(EarthToMoonと同じ。理由はEarthToMoonPlayerBuilder.CreateShaderRequest)。
             var request=new OmniBuildShaderRequest{Label="SolarSystemビルド",Target=target,SkipTerrainDetailShadersWhenNoDetails=true,StripUnclassifiedHidden=true};
+            request.RuntimeLookupAssemblies=new HashSet<string>(StringComparer.Ordinal){"Omni.SolarSystem.Runtime"};
             request.ScenePaths.Add(SolarSystemSceneBuilder.ScenePath);
+            request.ExtraRootAssetPaths.Add(SolarSystemHudFontBuilder.AssetPath);
             return request;
         }
 

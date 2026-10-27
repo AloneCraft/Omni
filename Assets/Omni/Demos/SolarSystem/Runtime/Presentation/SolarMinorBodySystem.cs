@@ -1,5 +1,6 @@
 using System;
 using Omni.SolarSystem.Ephemeris;
+using Omni.SolarSystem.Exploration;
 using UnityEngine;
 using UnityEngine.Rendering;
 using L=Omni.Logical;
@@ -53,6 +54,57 @@ namespace Omni.SolarSystem{
         };
 
         private SolarMinorBodyTable m_Rows;
+        private SolarExplorationCatalog m_SelectedCatalog;
+        private SolarSelectedMinorRenderer m_SelectedRenderer;
+        private string m_SelectedFailure="Unavailable",m_SelectedCamera="";private bool m_SelectedSubmitted;
+        private int m_SelectedFrame=-1,m_SelectedSnapshotFrame=-1;
+        private static readonly int SelectedRowId=Shader.PropertyToID("_SolarSelectedMinorRow");
+        /// <summary>選択小天体の直近の近景 submit 拒否理由。GPU描画可否ではない。</summary>
+        public string SelectedNearFailure=>this.m_SelectedFailure;
+        /// <summary>直近のcameraでのAPI submit。GPU可視性は表さない。</summary>
+        public bool SelectedNearSubmitted=>this.m_SelectedSubmitted;
+        private ulong m_SelectedEvaluationSequence;
+        /// <summary>camera描画評価ごとに進む診断連番。frame内の再Renderで古い受付結果を再利用しないために使う。</summary>
+        public ulong SelectedNearEvaluationSequence=>this.m_SelectedEvaluationSequence;
+        /// <summary>直近のsubmitを評価したCamera EntityId。</summary>
+        public string SelectedNearCamera=>this.m_SelectedCamera;
+        /// <summary>直近の評価と取得済み camera snapshot の Unity frame。GPU結果ではない。</summary>
+        public int SelectedNearFrame=>this.m_SelectedFrame;
+        public int SelectedNearSnapshotFrame=>this.m_SelectedSnapshotFrame;
+#if UNITY_EDITOR
+        // SolarSystem 所有Playの因果撮影専用。非serializedで、Playerには存在しない。
+        private string m_CausalOwner,m_CausalCamera;
+        private ulong m_CausalScene;private int m_CausalRow=-1;
+        private bool m_CausalHidden;
+        private double m_CausalExpires;
+        private void ClearCausalMask(){this.m_CausalOwner=null;this.m_CausalCamera=null;this.m_CausalRow=-1;this.m_CausalHidden=false;}
+        private bool CausalIdentity()=>this.m_CausalOwner!=null&&this.isActiveAndEnabled&&
+            this.gameObject.scene.handle.GetRawData()==this.m_CausalScene&&this.Selected==this.m_CausalRow&&
+            this.m_Director!=null&&this.m_Director.MinorBodies==this&&this.m_Director.Started&&this.m_Director.Clock.Paused&&
+            this.m_Director.RenderCamera!=null&&this.m_Director.RenderCamera.GetEntityId().ToString()==this.m_CausalCamera&&
+            Time.realtimeSinceStartupAsDouble<=this.m_CausalExpires;
+        // reflection固定入口。0 acquire、1 hide、2 show、3 release、4 heartbeat。
+        private bool CausalMaskLease(string owner,ulong scene,string camera,int row,int action){
+            if(action==0){
+                if(string.IsNullOrEmpty(owner)||this.m_CausalOwner!=null||!this.m_SelectedSubmitted||
+                    this.m_SelectedFrame!=Time.frameCount||this.m_SelectedSnapshotFrame!=Time.frameCount||this.m_SelectedCamera!=camera||
+                    this.gameObject.scene.handle.GetRawData()!=scene||this.Selected!=row)return false;
+                this.m_CausalOwner=owner;this.m_CausalScene=scene;this.m_CausalCamera=camera;this.m_CausalRow=row;
+                this.m_CausalHidden=false;this.m_CausalExpires=Time.realtimeSinceStartupAsDouble+40;
+                if(!this.CausalIdentity()){this.ClearCausalMask();return false;}return true;
+            }
+            if(this.m_CausalOwner!=owner||this.m_CausalScene!=scene||this.m_CausalCamera!=camera||this.m_CausalRow!=row)return false;
+            if(action==3){this.ClearCausalMask();return true;}
+            if(!this.CausalIdentity()){this.ClearCausalMask();return false;}
+            if(action==1)this.m_CausalHidden=true;else if(action==2)this.m_CausalHidden=false;else if(action!=4)return false;
+            this.m_CausalExpires=Time.realtimeSinceStartupAsDouble+40;return true;
+        }
+        private bool CausalMaskFor(Camera camera){
+            if(this.m_CausalOwner==null)return false;
+            if(!this.CausalIdentity()){this.ClearCausalMask();return false;}
+            return this.m_CausalHidden&&camera!=null&&camera.GetEntityId().ToString()==this.m_CausalCamera;
+        }
+#endif
         private BodyGpu[] m_Bodies;
         private float[] m_Anomalies;
         private readonly Vector4[] m_Parents=new Vector4[ParentSlotCount];
@@ -66,6 +118,19 @@ namespace Omni.SolarSystem{
         public int Count=>this.m_Rows?.Count??0;
         /// <summary>選んでいる小天体の行（−1 は無し）。詳しく描く天体を選ぶと解除されます（<see cref="SolarSystemDirector.Select"/>）。</summary>
         public int Selected{get;set;}=-1;
+        /// <summary>選択描画と同じ正本から位置を解決する。移動取消で表示露出を解除しない。</summary>
+        internal bool TrySelectedPosition(out L.Vector3 center){
+            center=default;
+            if(!this.isActiveAndEnabled||!this.m_DataReady||this.Selected<0||this.Selected>=this.Count||this.m_Table==null||
+                this.m_Director==null||!this.m_Director.Started||this.m_Director.Clock==null||this.m_Director.Simulation==null){return false;}
+            try{
+                if(this.m_SelectedCatalog==null){this.m_SelectedCatalog=SolarExplorationCatalog.Create(this.m_Table.bytes);}
+                var target=this.m_SelectedCatalog.Get(this.m_SelectedCatalog.MinorId(this.Selected));
+                return SolarMinorPositionResolver.MatchesRenderedTable(this.m_SelectedCatalog,target,this.m_Rows)&&
+                    SolarMinorPositionResolver.TryPosition(this.m_SelectedCatalog,target,this.m_Director.Clock.TtSeconds,this.m_Director.Position,out center);
+            }catch(Exception error){this.m_SelectedFailure="SelectedPosition: "+error.Message;center=default;return false;}
+        }
+
         /// <summary>クリックで選べる範囲（描画の画素、点の中心から）。詳しく描く天体の最小の半径（SolarSystemPicking.MinimumRadiusPixels）と同じ。</summary>
         public const float PickRadiusPixels=SolarSystemPicking.MinimumRadiusPixels;
 
@@ -86,9 +151,8 @@ namespace Omni.SolarSystem{
         }
 
         private void OnEnable(){
-            RenderPipelineManager.beginCameraRendering+=this.OnBeginCameraRendering;
             if(this.m_Director!=null){this.m_Director.MinorBodies=this;}
-            if(this.m_Table==null){return;}
+            if(this.m_Table==null){RenderPipelineManager.beginCameraRendering+=this.OnBeginCameraRendering;return;}
             this.m_Rows=SolarMinorBodyTable.Read(this.m_Table.bytes);
             int count=this.m_Rows.Count;
             this.m_Bodies=new BodyGpu[count];
@@ -112,11 +176,19 @@ namespace Omni.SolarSystem{
             this.m_ParentBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,ParentSlotCount,16);
             this.m_BodyBuffer.SetData(this.m_Bodies);
             this.m_Block=new MaterialPropertyBlock();this.m_FineLines=new MaterialPropertyBlock();this.m_CoarseLines=new MaterialPropertyBlock();
+            try{this.m_SelectedRenderer=new SolarSelectedMinorRenderer(()=>this!=null&&this.isActiveAndEnabled&&this.Selected>=0&&this.m_Director!=null&&this.m_Director.Started&&this.m_Director.MinorBodiesVisible&&!this.m_Director.CompareActive);}catch(Exception e){this.m_SelectedFailure="RendererInit: "+e.Message;}
+            // ExternalDrawPaths 登録が Core camera callback の購読を確立してから、この描画を購読する。
+            RenderPipelineManager.beginCameraRendering+=this.OnBeginCameraRendering;
         }
 
         private void OnDisable(){
+#if UNITY_EDITOR
+            this.ClearCausalMask();
+#endif
             RenderPipelineManager.beginCameraRendering-=this.OnBeginCameraRendering;
             this.m_DataReady=false;
+            try{this.m_SelectedRenderer?.Dispose();}catch(Exception e){this.m_SelectedFailure="RendererDispose: "+e.Message;}
+            this.m_SelectedRenderer=null;this.m_SelectedCatalog=null;this.m_SelectedSubmitted=false;this.m_SelectedCamera="";this.m_SelectedFrame=-1;this.m_SelectedSnapshotFrame=-1;
             this.m_BodyBuffer?.Release();this.m_BodyBuffer=null;
             this.m_AnomalyBuffer?.Release();this.m_AnomalyBuffer=null;
             this.m_ParentBuffer?.Release();this.m_ParentBuffer=null;
@@ -241,9 +313,28 @@ namespace Omni.SolarSystem{
             this.m_DataReady=true;
         }
 
+        private bool TrySubmitSelected(Camera camera){
+            this.m_SelectedSubmitted=false;this.m_SelectedCamera=camera!=null?camera.GetEntityId().ToString():"";this.m_SelectedFrame=Time.frameCount;this.m_SelectedSnapshotFrame=-1;
+            if(this.m_SelectedRenderer==null){this.m_SelectedFailure="RendererUnavailable";return false;}
+            if(this.Selected<0||this.Selected>=this.m_Rows.Count){this.m_SelectedRenderer.ClearTarget();this.m_SelectedFailure="NoSelection";return false;}
+            if(this.m_Director==null||!this.m_Director.Started||this.m_Director.Clock==null||this.m_Director.Simulation==null||this.m_Table==null){this.m_SelectedFailure="SimulationUnavailable";return false;}
+            try{
+                if(this.m_SelectedCatalog==null)this.m_SelectedCatalog=SolarExplorationCatalog.Create(this.m_Table.bytes);
+                var target=this.m_SelectedCatalog.Get(this.m_SelectedCatalog.MinorId(this.Selected));
+                if(!SolarMinorPositionResolver.MatchesRenderedTable(this.m_SelectedCatalog,target,this.m_Rows)||
+                    !SolarMinorPositionResolver.TryPosition(this.m_SelectedCatalog,target,this.m_Director.Clock.TtSeconds,this.m_Director.Position,out var center)){
+                    this.m_SelectedRenderer.ClearTarget();this.m_SelectedFailure="SelectionResolveUnavailable";return false;
+                }
+                bool submitted=this.m_SelectedRenderer.TrySubmit(target,center,camera,this.m_Director.Clock.TtSeconds,this.m_Rows[this.Selected].Albedo,this.m_Director.Simulation,this.m_Director.Lighting,this.gameObject.layer);
+                this.m_SelectedFailure=this.m_SelectedRenderer.LastFailure;this.m_SelectedSnapshotFrame=this.m_SelectedRenderer.LastSnapshotFrame;this.m_SelectedSubmitted=submitted;return submitted;
+            }catch(Exception e){this.m_SelectedFailure="SelectionResolve: "+e.Message;return false;}
+        }
+
         private void Render(Camera camera){
+            // Hidden/Compareや描画拒否も評価として数え、未評価と区別する。
+            unchecked{this.m_SelectedEvaluationSequence++;}
             // 大きさ比較の間は天体を実寸で一列に並べ替えているので、実際の位置の小天体の点は意味を持たない（軌道線と同じく出さない）。
-            if(!this.m_Director.MinorBodiesVisible||this.m_Director.CompareActive){return;}
+            if(!this.m_Director.MinorBodiesVisible||this.m_Director.CompareActive){this.m_SelectedSubmitted=false;this.m_SelectedFailure="HiddenOrComparison";this.m_SelectedCamera=camera!=null?camera.GetEntityId().ToString():"";this.m_SelectedFrame=Time.frameCount;this.m_SelectedSnapshotFrame=-1;return;}
             float tanHalf=Mathf.Tan(camera.fieldOfView*0.5f*Mathf.Deg2Rad);
             var view=new Vector4(tanHalf,camera.pixelHeight,this.m_MinPointPixels,this.m_PointBrightness);
             foreach(MaterialPropertyBlock block in new[]{this.m_Block,this.m_FineLines,this.m_CoarseLines}){
@@ -254,6 +345,17 @@ namespace Omni.SolarSystem{
                 block.SetVectorArray(KindColorId,KindColors);
             }
             this.m_Block.SetVector(NearId,Vector4.zero);
+            // 元の点を消すのは、このcameraで近景meshのsubmitが成立した場合だけ。
+            int selectedRow;
+#if UNITY_EDITOR
+            if(this.CausalMaskFor(camera)){
+                // Aで成立した同rowの点抑止を保持し、Bではmeshだけを提出しない。他row/軌道線/Shader globalは変更しない。
+                selectedRow=this.Selected;this.m_SelectedSubmitted=false;this.m_SelectedFailure="CausalMasked";
+                this.m_SelectedCamera=camera.GetEntityId().ToString();this.m_SelectedFrame=Time.frameCount;this.m_SelectedSnapshotFrame=-1;
+            }else
+#endif
+            selectedRow=this.TrySubmitSelected(camera)?this.Selected:-1;
+            this.m_Block.SetFloat(SelectedRowId,selectedRow);
             this.m_FineLines.SetVector(OrbitLinesId,new Vector4(FineOrbitSegments,this.m_OrbitStrength,0,0));
             this.m_CoarseLines.SetVector(OrbitLinesId,new Vector4(CoarseOrbitSegments,this.m_OrbitStrength,this.m_FineCount,0));
             var bounds=new Bounds(Vector3.zero,Vector3.one*1e30f);

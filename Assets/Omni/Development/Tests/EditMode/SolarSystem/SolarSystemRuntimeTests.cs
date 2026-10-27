@@ -359,3 +359,47 @@ namespace Omni.SolarSystem.Tests{
         }
     }
 }
+
+namespace Omni.SolarSystem.Tests{
+    /// <summary>地形待ちの速度連続性と、連続探索の境界条件を保護する。</summary>
+    public sealed class SolarContinuousExplorationTests{
+        [Test]
+        public void ReadinessChangesDoNotInstantlyReplaceTheVelocity(){
+            var clock=new SolarLandingProgress();clock.Advance(.01,false);
+            Assert.That(clock.Rate,Is.InRange(.95,1));clock.Advance(10,false);
+            clock.Advance(.01,true);Assert.That(clock.Rate,Is.InRange(.15,.17));
+        }
+        private static double Progress(int fps){
+            var clock=new SolarLandingProgress();
+            for(int i=0;i<fps*8;i++){clock.Advance(1.0/fps,i<fps||i>=3*fps&&i<4*fps||i>=5*fps);}
+            return clock.Elapsed;
+        }
+        [Test]
+        public void TheSameReadyScheduleHasTheSameProgressAt30And120Fps(){Assert.That(Progress(30),Is.EqualTo(Progress(120)).Within(1e-10));}
+        [Test]
+        public void InvalidFrameTimesFailClosed(){Assert.Throws<ArgumentOutOfRangeException>(()=>new SolarLandingProgress().Advance(double.NaN,true));}
+        [Test]
+        public void ContinuousTravelHasStationaryEndpoints(){
+            Assert.That(SolarSystemDirector.ExplorationEase(0),Is.EqualTo(0));Assert.That(SolarSystemDirector.ExplorationEase(1),Is.EqualTo(1));
+            double epsilon=1e-4;
+            Assert.That(SolarSystemDirector.ExplorationEase(epsilon)/epsilon,Is.LessThan(1e-6));
+            Assert.That((1-SolarSystemDirector.ExplorationEase(1-epsilon))/epsilon,Is.LessThan(1e-6));
+        }
+        [Test]
+        public void InterplanetaryWeightsReserveTimeAtBothEnds(){
+            double d=4e12,t=1.0/180;
+            Assert.That(SolarSystemDirector.ExplorationTransferWeight(0,d),Is.EqualTo(0));
+            Assert.That(SolarSystemDirector.ExplorationTransferWeight(1,d),Is.EqualTo(1));
+            Assert.That(d*SolarSystemDirector.ExplorationTransferWeight(t,d),Is.LessThan(1000));
+            Assert.That(d*(1-SolarSystemDirector.ExplorationTransferWeight(1-t,d)),Is.LessThan(1000));
+            double previous=0;for(int i=1;i<=180;i++){double w=SolarSystemDirector.ExplorationTransferWeight(i/180.0,d);Assert.That(w,Is.GreaterThanOrEqualTo(previous));previous=w;}
+        }
+
+        [Test]
+        public void CloudExplorationDoesNotDeclareASolidSurface(){
+            foreach(var body in new[]{SolarBody.Jupiter,SolarBody.Saturn,SolarBody.Uranus,SolarBody.Neptune}){
+                Assert.That(Omni.SolarSystem.Surface.SolarSurfaceCatalog.TryGet(body,out _),Is.False);
+            }
+        }
+    }
+}

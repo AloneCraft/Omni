@@ -17,10 +17,12 @@ namespace Omni.SolarSystem.Surface{
     public sealed class SolarSurfaceStreaming:IDisposable{
         public const int ConcurrentRequests=4;
         public const int MemoryBudgetMegabytes=64,DiskCacheMegabytes=256;
+        public const string ContentArgument="solar-content=";
         /// <summary>起動引数・URL のクエリで、地表の pack の親の場所を上書きする(その下の天体名のフォルダを読む)。</summary>
         public const string LocationArgument="solar-surfaces=";
 
         private readonly List<PackCatalog> m_HeightCatalogs=new List<PackCatalog>();
+        private SolarContentSource m_ContentSource;
         private SolarSurfaceStreaming(){}
 
         public StreamingHost Host{get;private set;}
@@ -31,6 +33,8 @@ namespace Omni.SolarSystem.Surface{
 
         public static SolarSurfaceStreaming Create(SolarSurfaceDefinition definition){
             if(definition==null){throw new ArgumentNullException(nameof(definition));}
+            string content=SolarSystemDirector.FindArgumentValue(ContentArgument,Environment.GetCommandLineArgs(),Application.absoluteURL);
+            if(content!=null){return Create(definition,content);}
             var result=new SolarSurfaceStreaming();
             var pool=new ArrayBufferPool();
             string location=ResolveLocation(definition);
@@ -77,6 +81,59 @@ namespace Omni.SolarSystem.Surface{
             result.Host=new StreamingHost(config);
             result.FrameBudget=StreamingDefaults.DefaultFrameBudget();
             return result;
+        }
+
+        /// <summary>content.json を明示したときだけ、pack を検証済み chunk から読む。テストでもこの入口を使う。</summary>
+        public static SolarSurfaceStreaming Create(SolarSurfaceDefinition definition,string contentManifestLocation){
+            if(definition==null){throw new ArgumentNullException(nameof(definition));}
+            if(string.IsNullOrWhiteSpace(contentManifestLocation)){throw new ArgumentException("A content manifest location is required.",nameof(contentManifestLocation));}
+            string location=ResolveContentLocation(contentManifestLocation);
+            var result=new SolarSurfaceStreaming{Location=location,IsHttp=Uri.TryCreate(location,UriKind.Absolute,out Uri uri)&&
+                (uri.Scheme==Uri.UriSchemeHttp||uri.Scheme==Uri.UriSchemeHttps)};
+            var pool=new ArrayBufferPool();
+            var names=new string[definition.FaceCount*2];
+            var heights=new int[definition.FaceCount];
+            var albedos=new int[definition.FaceCount];
+            for(int face=0;face<definition.FaceCount;face++){
+                heights[face]=face*2;albedos[face]=face*2+1;
+                names[heights[face]]=definition.Body+"/"+definition.HeightPackName(face);
+                names[albedos[face]]=definition.Body+"/"+definition.AlbedoPackName(face);
+            }
+            var content=new SolarContentSource(location,names);
+            result.m_ContentSource=content;
+            try{
+                var catalog=new PackSetCatalog();
+                for(int face=0;face<definition.FaceCount;face++){
+                    var height=new PackCatalog(content,pool,heights[face]);
+                    result.m_HeightCatalogs.Add(height);
+                    catalog.Add(definition.HeightLayer,face,height);
+                    catalog.Add(definition.AlbedoLayer,face,new PackCatalog(content,pool,albedos[face]));
+                }
+                IContentStore store=new MemoryStore(32L*1024*1024);
+                try{
+                    FileStore disk=StreamingDefaults.CreateDiskStore("SolarSystem-"+definition.Body,DiskCacheMegabytes*1024L*1024L,pool);
+                    store=new TieredStore((MemoryStore)store,disk);
+                }catch(Exception error){Debug.LogWarning("[SolarSurface] The disk cache is unavailable: "+error.Message);}
+                result.Options.MaximumInFlightRequests=Math.Min(result.Options.MaximumInFlightRequests,ConcurrentRequests);
+                var config=new StreamingHostConfig{Catalog=catalog,Source=content,Store=store,Options=result.Options,Pool=pool};
+                config.Decoders.Add(new CellHeightGridDecoder());
+                config.Decoders.Add(new ImageTileDecoder(definition.AlbedoTileSize*definition.AlbedoTileSize));
+                result.Host=new StreamingHost(config);
+                result.FrameBudget=StreamingDefaults.DefaultFrameBudget();
+                return result;
+            }catch{content.Dispose();throw;}
+        }
+
+        private static string ResolveContentLocation(string value){
+            string location=value.Trim();
+            if((location.StartsWith("./",StringComparison.Ordinal)||location.StartsWith("../",StringComparison.Ordinal))&&!string.IsNullOrEmpty(Application.absoluteURL)){
+                location=new Uri(new Uri(Application.absoluteURL),location).AbsoluteUri;
+            }
+            const string streamingAssets="StreamingAssets/";
+            if(location.StartsWith(streamingAssets,StringComparison.OrdinalIgnoreCase)){
+                location=Application.streamingAssetsPath.TrimEnd('/','\\')+"/"+location.Substring(streamingAssets.Length);
+            }
+            return location;
         }
 
         /// <summary>
@@ -132,6 +189,8 @@ namespace Omni.SolarSystem.Surface{
         public void Dispose(){
             this.Host?.Dispose();
             this.Host=null;
+            this.m_ContentSource?.Dispose();
+            this.m_ContentSource=null;
         }
     }
 }

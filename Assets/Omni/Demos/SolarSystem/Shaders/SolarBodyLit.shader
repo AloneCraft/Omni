@@ -359,6 +359,7 @@ Shader "Omni/SolarSystem/SolarBodyLit"
                     output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 }
                 output.positionOS = SolarInvariantDepthPosition(input.positionOS.xyz);
+                output.normalWS *= output.positionOS.w;
                 return output;
             }
 
@@ -368,7 +369,7 @@ Shader "Omni/SolarSystem/SolarBodyLit"
                 out float outputDepth : SV_Depth)
             {
                 UNITY_SETUP_INSTANCE_ID(input);
-                outputColor = half4(normalize(input.normalWS) * 0.5 + 0.5, 0);
+                outputColor = half4(normalize(input.normalWS / max(input.positionOS.w, 1.0e-30f)) * 0.5 + 0.5, 0);
                 outputDepth = SolarInvariantFragmentDepth(input.positionOS, input.positionCS.z);
             }
             ENDHLSL

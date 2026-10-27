@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using NUnit.Framework;
@@ -15,6 +16,38 @@ namespace Omni.SolarSystem.Tests{
     /// </summary>
     public sealed class SolarSurfaceTests{
         private const double Radius=1737400,Hmax=11000,Ground=Radius+500,Eye=2;
+
+        [TestCase(0)]
+        [TestCase(4)]
+        [TestCase(1024)]
+        public void FutureRefinementDoesNotBrakeACompleteVisibleCut(int pending){
+            var readiness=new SolarSurfaceReadiness(true,true,200,0,pending);
+            Assert.That(readiness.NavigationReady,Is.True,"次LODの仕事だけでカメラを加減速させない");
+            Assert.That(readiness.Settled,Is.EqualTo(pending==0),"観察の完了は生成仕事が終わってから");
+        }
+
+        [TestCase(false,true,200,0,0,0)]
+        [TestCase(true,false,200,0,0,0)]
+        [TestCase(true,true,0,0,0,0)]
+        [TestCase(true,true,200,1,0,0)]
+        [TestCase(true,true,200,0,1,0)]
+        [TestCase(true,true,200,0,0,1)]
+        public void AnUnavailableOrIncompleteCutCannotAuthorizeDescent(bool validated,bool roots,int drawn,int unavailable,int dropped,int describeFailed){
+            var readiness=new SolarSurfaceReadiness(validated,roots,drawn,unavailable,0,dropped,describeFailed);
+            Assert.That(readiness.NavigationReady,Is.False);
+            Assert.That(readiness.Settled,Is.False);
+        }
+
+        [Test]
+        public void AlternatingFutureWorkDoesNotModulateTheNavigationClock(){
+            var clock=new SolarLandingProgress();
+            for(int frame=0;frame<120;frame++){
+                var readiness=new SolarSurfaceReadiness(true,true,200,0,frame%2==0?4:0);
+                clock.Advance(1.0/30,readiness.NavigationReady);
+            }
+            Assert.That(clock.Elapsed,Is.EqualTo(4).Within(1e-12));
+            Assert.That(clock.Rate,Is.EqualTo(1));
+        }
 
         // ---- 切替の状態機械 ----
 
@@ -106,8 +139,10 @@ namespace Omni.SolarSystem.Tests{
             public bool TryGroundRadius(SolarBody body,Double3 direction,out double radius){radius=this.GroundRadius;return !double.IsNaN(this.GroundRadius);}
             public double EyeHeightMeters=>Eye;
             public bool IsSettled=true;
+            public bool NavigationReady=>this.Active;
             public bool Settled=>this.IsSettled;
             public double MeanAlbedo(SolarBody body)=>0.5;
+            public System.Collections.Generic.IReadOnlyList<Double3> LandingSites(SolarBody body)=>null;
             // 天体固定座標の Y 軸まわりの回転。
             public Matrix3 BodyToWorld(SolarBody body){
                 double c=Math.Cos(this.AngleRadians),s=Math.Sin(this.AngleRadians);
@@ -267,6 +302,113 @@ namespace Omni.SolarSystem.Tests{
             }
         }
 
+        // ---- 着陸地点の選び方 ----
+
+        // 太陽が +X の天体で、赤道上の経度 lon(度)の地点。太陽高度 = 90° − lon(赤道上)。
+        private static Double3 Equator(double longitudeDegrees,double latitudeDegrees=0){
+            double lat=latitudeDegrees*Math.PI/180,lon=longitudeDegrees*Math.PI/180;
+            return new Double3(Math.Cos(lat)*Math.Cos(lon),Math.Sin(lat),Math.Cos(lat)*Math.Sin(lon));
+        }
+
+        [Test]
+        public void TheChooserTakesTheSiteNearestTheIdealOneInsideTheSunElevationWindow(){
+            Double3 sun=new Double3(1,0,0);
+            Double3 ideal=Equator(65);                                    // 太陽高度 25°
+            var sites=new List<Double3>{
+                Equator(85),                                              // 太陽高度 5°(窓の外。理想に近くても選ばない)
+                Equator(10),Equator(40),                                  // 80°・50°(窓の外)
+                Equator(72),                                              // 18°(窓の中、理想から 7°)
+                Equator(66,3),                                            // 24° 付近(窓の中、理想から約 3.2°)
+            };
+            Double3 chosen=SolarLandingSiteChooser.Choose(sites,sun,ideal,SolarSystemDirector.LandingSunElevationDegrees);
+            Assert.That(Double3.Dot(chosen,sites[4]),Is.EqualTo(1).Within(1e-9),"窓の中で理想に最も近い候補");
+            Assert.That(chosen.Length,Is.EqualTo(1).Within(1e-9),"単位方向");
+        }
+
+        [Test]
+        public void TheChooserPrefersTheSmallerSunElevationErrorAtTheSameDistance(){
+            Double3 sun=new Double3(1,0,0);
+            Double3 ideal=Equator(63);                                     // 太陽高度 27°
+            // 理想から同じ角距離(5°)で、一方は太陽高度 22°(目標の 25° から 3°)、一方は 32°(7°)。
+            Double3 near=Equator(68),far=Equator(58);
+            double nearElevation=Math.Asin(Double3.Dot(near,sun))*180/Math.PI,farElevation=Math.Asin(Double3.Dot(far,sun))*180/Math.PI;
+            Assert.That(Math.Abs(nearElevation-25),Is.LessThan(Math.Abs(farElevation-25)));
+            Double3 chosen=SolarLandingSiteChooser.Choose(new List<Double3>{far,near},sun,ideal,25);
+            Assert.That(Double3.Dot(chosen,near),Is.EqualTo(1).Within(1e-9));
+        }
+
+        [Test]
+        public void TheChooserFallsBackToTheIdealSiteWhenThereIsNoUsableCandidate(){
+            Double3 sun=new Double3(1,0,0),ideal=Equator(65);
+            Assert.That(SolarLandingSiteChooser.Choose(null,sun,ideal,25),Is.EqualTo(ideal));
+            Assert.That(SolarLandingSiteChooser.Choose(new List<Double3>(),sun,ideal,25),Is.EqualTo(ideal));
+            Assert.That(SolarLandingSiteChooser.Choose(new List<Double3>{Equator(88),Equator(5)},sun,ideal,25),Is.EqualTo(ideal),"全て太陽高度の窓の外");
+            Assert.That(SolarLandingSiteChooser.Choose(new List<Double3>{Equator(70)},new Double3(0,0,0),ideal,25),Is.EqualTo(ideal),"太陽の向きが無い");
+        }
+
+        [TestCase(SolarBody.Moon)]
+        [TestCase(SolarBody.Mercury)]
+        [TestCase(SolarBody.Mars)]
+        public void TheLandingSiteTablesAreWellFormedAndSpreadOverTheBody(SolarBody body){
+            Assert.That(SolarSurfaceCatalog.TryGet(body,out SolarSurfaceDefinition definition),Is.True);
+            double[] table=definition.LandingSites;
+            Assert.That(table,Is.Not.Null);
+            Assert.That(table.Length%2,Is.EqualTo(0));
+            int count=table.Length/2;
+            Assert.That(count,Is.GreaterThanOrEqualTo(400),"候補の数");
+            var quadrants=new int[8];
+            var seen=new HashSet<(int,int)>();
+            for(int i=0;i<count;i++){
+                double latitude=table[2*i],longitude=table[2*i+1];
+                Assert.That(Math.Abs(latitude),Is.LessThanOrEqualTo(72.01),"緯度");
+                Assert.That(longitude,Is.InRange(-180.0,180.0),"経度");
+                Assert.That(seen.Add(((int)Math.Round(latitude*1000),(int)Math.Round(longitude*1000))),Is.True,"重複した候補");
+                quadrants[(latitude>=0?0:4)+(int)Math.Min(3,Math.Floor((longitude+180)/90))]++;
+            }
+            foreach(int n in quadrants){Assert.That(n,Is.GreaterThan(count/40),"南北・経度 90° ごとの 8 つの区画のどれにも候補がある");}
+        }
+
+        /// <summary>
+        /// 候補の足元の画素が、色の元画像でも全球平均の 0.55〜1.8 倍(火星は 0.45〜2.1 倍)に入ること(生成の条件の、±1〜2 画素ずらした点の範囲と同じ。平均も生成と同じ cos 緯度の重みの値)。全候補を見る。
+        /// 元画像(Build/SolarSurfaces/_prepared、Git 管理外)が無い環境、または表を作った元画像と違う(sha256 が違う)ときは判定できない。
+        /// </summary>
+        [TestCase(SolarBody.Moon)]
+        [TestCase(SolarBody.Mercury)]
+        [TestCase(SolarBody.Mars)]
+        public void EveryLandingSiteSitsOnAPixelNearTheBodyAverage(SolarBody body){
+            SolarSurfaceCatalog.TryGet(body,out SolarSurfaceDefinition definition);
+            (double meanLuminance,string sha)=body switch{
+                SolarBody.Moon=>(SolarSurfaceLandingSites.MoonMeanLuminance,SolarSurfaceLandingSites.MoonSourceSha256),
+                SolarBody.Mercury=>(SolarSurfaceLandingSites.MercuryMeanLuminance,SolarSurfaceLandingSites.MercurySourceSha256),
+                _=>(SolarSurfaceLandingSites.MarsMeanLuminance,SolarSurfaceLandingSites.MarsSourceSha256),
+            };
+            string folder=Path.GetFullPath(Path.Combine(Application.dataPath,"..","Build/SolarSurfaces/_prepared"));
+            string name=body.ToString().ToLowerInvariant()+"-albedo";
+            if(!File.Exists(Path.Combine(folder,name+".json"))){Assert.Inconclusive("焼く前の色の画像がありません(Tools/PrepareSolarSurfaces.py --albedo): "+folder);}
+            string json=File.ReadAllText(Path.Combine(folder,name+".json"));
+            if(!json.Contains(sha)){Assert.Inconclusive("色の元画像が表を作ったときと違います(Tools/GenerateSolarSurfaceLandingSites.py で作り直す)。");}
+            int Int(string key){var m=System.Text.RegularExpressions.Regex.Match(json,@""""+key+@""":\s*(\d+)");return m.Success?int.Parse(m.Groups[1].Value):0;}
+            int width=Int("width"),height=Int("height"),channels=Int("channels");if(channels==0){channels=3;}
+            var binary=System.Text.RegularExpressions.Regex.Match(json,@"""binary"":\s*""([^""]+)""");
+            string path=Path.Combine(folder,binary.Success?binary.Groups[1].Value:name+".rgb8");
+            if(width<2||height<2||!File.Exists(path)){Assert.Inconclusive("色の元画像が読めません: "+path);}
+            int count=definition.LandingSites.Length/2;
+            var pixel=new byte[3];
+            double Linear(byte value)=>Math.Pow(value/255.0,2.2);
+            using(var stream=File.OpenRead(path)){
+                for(int i=0;i<count;i++){
+                    double latitude=definition.LandingSites[2*i],longitude=definition.LandingSites[2*i+1];
+                    int column=(((int)Math.Floor((longitude+180)/360*width))%width+width)%width,row=Math.Min(height-1,Math.Max(0,(int)Math.Floor((90-latitude)/180*height)));
+                    stream.Seek(((long)row*width+column)*channels,SeekOrigin.Begin);
+                    Assert.That(stream.Read(pixel,0,channels),Is.EqualTo(channels));
+                    double luminance=channels==1?Linear(pixel[0]):0.2126*Linear(pixel[0])+0.7152*Linear(pixel[1])+0.0722*Linear(pixel[2]);
+                    // 火星は帯が広い(生成の LIMITS: 1.5 km の陰影の無い反射率で、本物の暗い地域を全部は外さない)。
+                    (double low,double high)=body==SolarBody.Mars?(0.45,2.1):(0.55,1.8);
+                    Assert.That(luminance/meanLuminance,Is.InRange(low,high),body+" の候補 "+i+" ("+latitude+","+longitude+")");
+                }
+            }
+        }
+
         // ---- 地表の定義 ----
 
         [Test]
@@ -291,10 +433,10 @@ namespace Omni.SolarSystem.Tests{
             Assert.That(SolarSurfaceCatalog.TryGet(SolarBody.Moon,out _),Is.True);
             Assert.That(SolarSurfaceCatalog.TryGet(SolarBody.Mercury,out _),Is.True,"水星は高さと色の pack を焼き、Play 確認を通した");
             Assert.That(SolarSurfaceCatalog.TryGet(SolarBody.Mars,out _),Is.True,"火星も高さと色の pack を焼き、Play 確認を通した");
-            Assert.That(SolarSurfaceCatalog.TryGet(SolarBody.Venus,out _),Is.False,"定義の無い天体には降りられない");
+            Assert.That(SolarSurfaceCatalog.TryGet(SolarBody.Venus,out var venus),Is.True);Assert.That(venus.LocalTerrain,Is.True,"Venusの近景は説明付き手続き地形");
             int count=0;
             foreach(SolarSurfaceDefinition definition in SolarSurfaceCatalog.All){Assert.That(definition.Ready,Is.True);count++;}
-            Assert.That(count,Is.EqualTo(3));
+            Assert.That(count,Is.EqualTo(5));
             Assert.That(new System.Collections.Generic.List<SolarSurfaceDefinition>(SolarSurfaceCatalog.Pending),Is.Empty,"pack がそろっていない定義を残さない(色の元データが決まるまで Ready=false にしておく)");
         }
 
@@ -326,6 +468,14 @@ namespace Omni.SolarSystem.Tests{
             Assert.That(moon.EditorLocation,Does.StartWith("Build/SolarSurfaces/"));
         }
 
+        // manifest の source を別オブジェクトとして読む。ファイル全体の Contains では、説明文の旧 ID を誤って一致と扱ってしまう。
+        [Serializable]
+        private sealed class PackSource{public string id,sha256;}
+        [Serializable]
+        private sealed class PackManifest{public PackSource source;}
+        [Serializable]
+        private sealed class PreparedSource{public string sourceId,sourceSha256;}
+
         /// <summary>焼いた pack(Build/SolarSurfaces/&lt;天体&gt;、Git 管理外)が manifest と定義に合うこと。pack が無い環境(焼いていない)では判定できない。</summary>
         [TestCase(SolarBody.Moon)]
         [TestCase(SolarBody.Mercury)]
@@ -353,6 +503,14 @@ namespace Omni.SolarSystem.Tests{
             string albedoPath=Path.Combine(folder,"manifest-albedo.json");
             if(!File.Exists(albedoPath)){return;}
             string albedo=File.ReadAllText(albedoPath);
+            PackManifest colourManifest=JsonUtility.FromJson<PackManifest>(albedo);
+            Assert.That(colourManifest.source,Is.Not.Null,"色の元データの記録がありません");
+            Assert.That(colourManifest.source.id,Is.EqualTo(moon.AlbedoSourceId),"古い元画像で焼いた色の pack です");
+            string preparedPath=Path.GetFullPath(Path.Combine(Application.dataPath,"..","Build/SolarSurfaces/_prepared",body.ToString().ToLowerInvariant()+"-albedo.json"));
+            if(!File.Exists(preparedPath)){Assert.Inconclusive("色の元データの照合に必要な prepared JSON がありません: "+preparedPath);}
+            PreparedSource prepared=JsonUtility.FromJson<PreparedSource>(File.ReadAllText(preparedPath));
+            Assert.That(prepared.sourceId,Is.EqualTo(moon.AlbedoSourceId));
+            Assert.That(colourManifest.source.sha256,Is.EqualTo(prepared.sourceSha256),"色の元データの SHA-256 が焼成時と違います");
             StringAssert.Contains("\"maximumLevel\": "+moon.AlbedoMaximumLevel,albedo,"色の pack の階層が定義と違う");
             StringAssert.Contains("\"tileSize\": "+moon.AlbedoTileSize,albedo);
             for(int face=0;face<moon.FaceCount;face++){

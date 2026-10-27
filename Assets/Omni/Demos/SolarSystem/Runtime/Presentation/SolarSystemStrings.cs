@@ -9,7 +9,7 @@ namespace Omni.SolarSystem{
     /// <summary>
     /// HUD の文言表（日英）。HUD が画面に出す文字列はすべてこの表の ID を通し、表にない文字列は出しません
     /// （完全性は EditMode テストで検査: 全 ID に日英、{n} の並びが一致、HUD のソースの参照 ID が表にある）。
-    /// 言語は <see cref="Resolve"/>: 起動引数・URL クエリ solar-lang=ja|en、無ければ実行環境の言語（Editor は Editor の言語、Player は OS の言語、Web は英語のみ）。日本語のフォントが無い環境では英語にします。
+    /// 言語は <see cref="Resolve"/>: 起動引数・URL クエリ solar-lang=ja|en、無ければ実行環境の言語（Editor は Editor の言語、Player は OS の言語）。日本語のフォントが無い環境では英語にします。
     /// </summary>
     public static class SolarSystemStrings{
         public const string LanguageArgument="solar-lang=";
@@ -30,7 +30,7 @@ namespace Omni.SolarSystem{
         public static readonly string[] TooltipIds={
             "panel.go","panel.orbitView","panel.systemView","panel.approach","panel.land","panel.close",
             "time.slower","time.pause","time.play","time.faster","time.reverse","time.now",
-            "toggle.labels","toggle.orbits","toggle.music","toggle.language","toggle.tech","toggle.measure","toggle.compare","preset.title",
+            "toggle.labels","toggle.orbits","toggle.music","toggle.language","toggle.tech","toggle.measure","toggle.compare","toggle.explorationTour","preset.title",
         };
 
         /// <summary>ボタンの題（今の言語）から、そのボタンのマウスオーバー説明を返す（無ければ null）。</summary>
@@ -109,7 +109,7 @@ namespace Omni.SolarSystem{
             Add("preset.PlutoSystem.name","Pluto and Charon","冥王星とカロン");
             Add("preset.PlutoSystem.text","Pluto and Charon lock their faces to each other and circle a point 2,100 km above Pluto's surface every 6.39 days. The south of both maps is unimaged and shown as an estimate (1 hour per second).","冥王星とカロンは同じ面を向け合い、冥王星の表面から 2,100 km 上の点のまわりを 6.39 日で回ります。両方の地図の南側は撮影されておらず、推定で描いています（1 秒 = 1 時間）。");
             Add("preset.ApproachMars.name","Descend to the Mars map","火星の地図まで降りる");
-            Add("preset.ApproachMars.text","Circle down from the sunlit side until one texel of the 8192-pixel Viking map covers one screen pixel, then stop: closer would only magnify it (about 16 seconds).","太陽の側から回り込んで降り、バイキングの 8192 画素の地図の 1 テクセルが画面の 1 画素に等しくなる高さで止まります。これより近づくと画像を引き伸ばすだけです（約 16 秒）。");
+            Add("preset.ApproachMars.text","Circle down from the sunlit side until one texel of the OMEGA-derived albedo map covers one screen pixel, then stop: closer would only magnify it (about 16 seconds).","太陽の側から回り込んで降り、OMEGA 由来の反射率地図の 1 テクセルが画面の 1 画素に等しくなる高さで止まります。これより近づくと画像を引き伸ばすだけです（約 16 秒）。");
             Add("preset.ApproachGanymede.name","Descend to Ganymede","ガニメデまで降りる");
             Add("preset.ApproachGanymede.text","Descend until one texel of the Voyager/Galileo mosaic covers one screen pixel and stop there. The stop height follows the texture quality setting (about 16 seconds).","ボイジャーとガリレオのモザイクの 1 テクセルが画面の 1 画素に等しくなる高さまで降りて止まります。止まる高さは画像の品質設定に従います（約 16 秒）。");
             Add("preset.EarthMoonSystem.text","The Moon's orbit at true scale: 384,000 km, about 30 Earth diameters. Earth spins once in 24 s, the Moon circles it in 11 minutes (1 hour per second).","実寸の月の公転: 38万4千 km、地球の直径の約30倍。地球は24秒で1回転、月は11分で1周します（1秒で1時間）。");
@@ -134,7 +134,7 @@ namespace Omni.SolarSystem{
             Add("compare.Moons.text","Ganymede (5,268 km) and Titan (5,150 km) are larger than Mercury (4,879 km).","ガニメデ（5,268 km）とタイタン（5,150 km）は水星（4,879 km）より大きい衛星です。");
             // 画面の見出し
             Add("app.title","REAL SCALE","実寸の太陽系");
-            Add("app.credit","JPL ephemeris  ·  IAU rotation  ·  NASA imagery","JPL 暦  ·  IAU 自転  ·  NASA 画像");
+            Add("app.credit","JPL/IAU  ·  NASA/USGS  ·  ESA/OMEGA: CC BY-NC 3.0 IGO  ·  non-commercial demo","JPL/IAU  ·  NASA/USGS  ·  ESA/OMEGA: CC BY-NC 3.0 IGO  ·  非営利限定デモ");
             // 時間
             Add("time.scale","TIME  {0}","時間  {0}");
             Add("time.slower","<<  Slower","<<  遅く");Add("time.faster","Faster  >>","速く  >>");
@@ -146,6 +146,10 @@ namespace Omni.SolarSystem{
             // 切り替え
             Add("toggle.labels","Labels","ラベル");Add("toggle.orbits","Orbit lines","軌道線");Add("toggle.music","Music","音楽");
             Add("toggle.language","日本語 / English","English / 日本語");Add("toggle.tech","Tech","技術情報");
+            Add("setting.language","Language","言語");Add("language.english","English","English");Add("language.japanese","日本語","日本語");
+            Add("setting.texture","Image quality","画像品質");
+            Add("toggle.explorationTour","8-planet tour","8惑星ツアー");
+            Add("tip.toggle.explorationTour","Start the eight-planet tour when checked. Uncheck to stop; completion clears the check.","チェックすると8惑星ツアーを開始します。外すと中止し、ツアー終了時にもチェックが外れます。");
             // 状態
             // 左の天体ツリー（太陽系 ▸ 惑星 ▸ 衛星）。
             Add("tree.title","Solar System","太陽系");
@@ -167,9 +171,9 @@ namespace Omni.SolarSystem{
             Add("status.fps","{0} FPS  ·  {1} ms","{0} FPS  ·  {1} ms");
             Add("status.edit","Edit mode  ·  press Play to run","編集中  ·  再生すると動きます");
             // 操作の説明
-            Add("help.line","Click select  ·  drag orbit  ·  wheel zoom  ·  right-drag look  ·  WASD/QE free flight  ·  F go  ·  Tab satellites  ·  Home Sun  ·  Esc clear  ·  H hide UI  ·  F3 tech  ·  , . time  ·  Space pause",
-                "クリック 選択  ·  ドラッグ 周回  ·  ホイール ズーム  ·  右ドラッグ 見回し  ·  WASD/QE 自由飛行  ·  F 移動  ·  Tab 衛星  ·  Home 太陽  ·  Esc 解除  ·  H UI非表示  ·  F3 技術情報  ·  , . 時間  ·  Space 停止");
-            Add("hint.start","Click a planet or moon to select it. Drag to orbit, wheel to zoom.","惑星や衛星をクリックで選択。ドラッグで周回、ホイールでズーム。");
+            Add("help.line","Arrows focus  ·  Space confirm  ·  body button: overview / surface  ·  drag orbit selected body  ·  wheel zoom  ·  right-drag look  ·  WASD/QE flight  ·  Esc clear  ·  H hide UI  ·  F3 tech",
+                "矢印 フォーカス  ·  Space 確定  ·  天体ボタン 全体／地表切替  ·  ドラッグ 選択天体の周回  ·  ホイール ズーム  ·  右ドラッグ 見回し  ·  WASD/QE 移動  ·  Esc 解除  ·  H UI非表示  ·  F3 技術情報");
+            Add("hint.start","Confirm a body button to alternate overview and surface / safe close view. Drag outside UI to orbit the selected body.","天体ボタンを確定するたびに全体と地表・安全な近景を切替。UI以外の左ドラッグで選択天体を周回。");
             // 情報パネル
             Add("panel.kind.star","Star","恒星");Add("panel.kind.planet","Planet","惑星");Add("panel.kind.moon","Moon","衛星");Add("panel.kind.dwarf","Dwarf planet","準惑星");
             Add("panel.mass","Mass","質量");Add("panel.radius","Mean radius","平均半径");Add("panel.density","Mean density","平均密度");
@@ -222,7 +226,7 @@ namespace Omni.SolarSystem{
             Add("tip.toggle.compare","Cycle the size comparison between bodies.","天体の大きさ比較を切り替えます。");
             Add("tip.preset.title","Open the list of ready-made scenes (camera, time and display settings in one).","名場面（カメラ・時間・表示をまとめた設定）の一覧を開きます。");
             Add("tip.preset.apply","Jump to this scene.","この名場面へ移ります。");
-            Add("tip.toggle.texture","Cycle the surface image quality (Full, 1/2, 1/4, 1/8). Lower is faster to load and uses less memory.","地表の画像の品質（最高・1/2・1/4・1/8）を切り替えます。下げると読み込みが速く、メモリも減ります。");
+            Add("tip.toggle.texture","Choose the surface image quality (Full, 1/2, 1/4, 1/8). Lower is faster to load and uses less memory.","地表の画像の品質（最高・1/2・1/4・1/8）を切り替えます。下げると読み込みが速く、メモリも減ります。");
             // 単位
             Add("unit.day","{0} d","{0} 日");Add("unit.kg","{0} kg","{0} kg");Add("unit.density","{0} g/cm³","{0} g/cm³");Add("unit.gravity","{0} m/s²","{0} m/s²");
             Add("unit.kms","{0} km/s","{0} km/s");

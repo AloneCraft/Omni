@@ -3095,6 +3095,7 @@ GameObject:
   - component: {fileID: 1000821275}
   - component: {fileID: 1000821274}
   - component: {fileID: 1000821273}
+  - component: {fileID: 1000821277}
   m_Layer: 0
   m_Name: SolarSystem HUD
   m_TagString: Untagged
@@ -3166,6 +3167,20 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1000821277
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1000821272}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e0047167dfbca824091753fbd6bcb2c1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.SolarSystem.Runtime::Omni.SolarSystem.Exploration.Ui.SolarCatalogRuntimeHost
+  m_Table: {fileID: 4900000, guid: bb3b13e54a974d141bba00aa88f82b2d, type: 3}
+  m_Director: {fileID: 1343781258}
 --- !u!1 &1051663865
 GameObject:
   m_ObjectHideFlags: 0
@@ -5075,6 +5090,7 @@ MonoBehaviour:
   m_Shading: {fileID: 657606634}
   m_Rig: {fileID: 1448365481}
   m_TerrainMaterial: {fileID: 2100000, guid: 9c75c0e1089461e4b8c4fb21e6fb687c, type: 2}
+  m_EarthHeights: {fileID: 4900000, guid: 4709dcdeac2701112cf4c4ca40e6721b, type: 3}
 --- !u!114 &1933576205
 MonoBehaviour:
   m_ObjectHideFlags: 0

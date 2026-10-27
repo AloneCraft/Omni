@@ -15,6 +15,8 @@ namespace Omni.SolarSystem.Surface{
         /// 色の元データが決まっていない天体を、半端な状態で降りられるようにしないための印。
         /// </summary>
         public bool Ready{get;set;}=true;
+        /// <summary>packではなく既存ローカル格子/手続き高さと全球色画像を使う地形。</summary>
+        public bool LocalTerrain{get;set;}
         /// <summary>高さの基準半径(m)。pack の高さはこの球からの標高。</summary>
         public double ReferenceRadiusMeters{get;set;}
         /// <summary>標高の絶対値の上界(m)。地面が分からない所の安全側の半径と、メッシュ球の縮小に使う。</summary>
@@ -24,6 +26,8 @@ namespace Omni.SolarSystem.Surface{
         /// <summary>pack の名前の書式({0} = 面の番号 0〜5)。</summary>
         public string HeightPackFormat{get;set;}
         public string AlbedoPackFormat{get;set;}
+        /// <summary>色の元データの ID。古い別の元画像で焼いた pack を定義どおりの色として扱わないため、焼成と受入で照合する。</summary>
+        public string AlbedoSourceId{get;set;}
         /// <summary>高さの量子化の刻み(m)。int16 で ±32767·刻み を表せる範囲に標高が収まること。全 pack で共通。</summary>
         public float HeightStepMeters{get;set;}=0.5f;
         public int PackMaximumLevel{get;set;}
@@ -51,6 +55,11 @@ namespace Omni.SolarSystem.Surface{
         /// (線形の平均 0.51。実際の月の平均反射率 0.12 を 4 倍ほど明るく正規化した画像)。
         /// </summary>
         public double MeanAlbedo{get;set;}=0.3;
+        /// <summary>
+        /// 着陸地点の候補: 緯度, 経度, 緯度, 経度, …(度、天体固定座標、東経が正)。色の元画像で足元も周りも反射率が全球平均に近い所だけを選んだもの
+        /// (<see cref="SolarSurfaceLandingSites"/>、Tools/GenerateSolarSurfaceLandingSites.py)。null なら従来の理想の地点。
+        /// </summary>
+        public double[] LandingSites{get;set;}
         /// <summary>地形を有効にする高度と、メッシュ球へ戻す高度(赤道半径に対する比。間はヒステリシス)。</summary>
         public double WarmAltitudeRadii{get;set;}=10;
         public double CoolAltitudeRadii{get;set;}=14;
@@ -76,8 +85,22 @@ namespace Omni.SolarSystem.Surface{
     /// <summary>地表の定義の一覧。月・水星・火星(M2 で天体ごとに足す。高さは天体ごとの元データから焼いた pack、docs/Plans/SolarSystemSurfaceData.md)。</summary>
     public static class SolarSurfaceCatalog{
         private static readonly Dictionary<SolarBody,SolarSurfaceDefinition> s_Definitions=new Dictionary<SolarBody,SolarSurfaceDefinition>{
+
+            [SolarBody.Earth]=new SolarSurfaceDefinition{
+                Body=SolarBody.Earth,LocalTerrain=true,ReferenceRadiusMeters=6371000,HeightMaximumMeters=20000,
+                MaximumLevel=26,TargetPixels=4f,MeanAlbedo=0.3,
+                // 既存GEBCO08で正の陸標高を確認した候補。昼側・斜光の候補を選ぶ。
+                LandingSites=new double[]{36,138,-4,138,-6,145,-20,-68,30,90,46,10,-3,37,45,100,40,-105,-15,-47,-25,135},
+                Credits="Earth: existing GEBCO08 2880x1440 land elevation; sea level clamped to 0. NASA global colour. Fine geometry is limited by the source grid.",
+            },
+            [SolarBody.Venus]=new SolarSurfaceDefinition{
+                Body=SolarBody.Venus,LocalTerrain=true,ReferenceRadiusMeters=6051800,HeightMaximumMeters=12000,
+                MaximumLevel=26,TargetPixels=4f,MeanAlbedo=0.3,
+                Credits="Venus: existing Magellan-derived global reflectivity colour; near-ground relief is procedural, not measured topography. Atmosphere is omitted in this surface visualisation.",
+            },
             [SolarBody.Moon]=new SolarSurfaceDefinition{
                 Body=SolarBody.Moon,
+                AlbedoSourceId="moon-lroc-svs4720-16k",
                 // LOLA の基準半径。高さは LRO LOLA LDEM_64(473.8 m/px)から焼いた階層 0〜6 の pack(Tools/PrepareSolarSurfaces.py と SolarSurfacePackBuilder、
                 // Build/SolarSurfaces/Moon)。色は NASA SVS 4720 の LROC WAC カラー 16k(667 m/画素、階層 5 で 1 画素 = 1 Cell 画素)から焼いた階層 0〜5(それより深い Cell は階層 5 の色を引き継ぐ)。
                 ReferenceRadiusMeters=1737400,HeightMaximumMeters=11000,
@@ -86,15 +109,17 @@ namespace Omni.SolarSystem.Surface{
                 MaximumLevel=26,TargetPixels=4f,
                 DetailAmplitudeMeters=30,DetailHurst=0.87,DetailSeed=20261019u,
                 RegolithWavelengthMeters=1.0,RegolithAmplitudeMeters=0.05,RegolithHurst=0.8,MinimumWavelengthMeters=0.0026,RegolithSeed=71u,
-                ReceivesRefractedLight=true,MeanAlbedo=0.5,
+                ReceivesRefractedLight=true,MeanAlbedo=0.5,LandingSites=SolarSurfaceLandingSites.Moon,
                 EditorLocation="Build/SolarSurfaces/Moon",PlayerLocation="StreamingAssets/SolarSurfaces/Moon",WebLocation="../SolarSurfaces/Moon",
                 Credits="Moon surface — height: NASA LRO LOLA; color: NASA LRO LROC (public domain).",
             },
             [SolarBody.Mercury]=new SolarSurfaceDefinition{
                 Body=SolarBody.Mercury,
+                AlbedoSourceId="mercury-usgs-messenger-colour665",
                 // 高さ: USGS MESSENGER Global DEM 665 m v2(基準球 2439.4 km、標高 -5382〜+4497 m)から階層 6(1 quad 約 0.94 km)まで焼く。
-                // 色: USGS MESSENGER MDIS 全球モザイク 250 m(単色 750 nm)を 468 m/画素(階層 6)に縮め、自然な灰褐色の係数をかけた(平均の反射率 0.112)。
-                // 高さ 173 MB + 色 273 MB を焼き、Play 確認(12R〜地上 2 m と着陸)を通したので Ready。細部・砂は月と同じ手続き(種だけ変える)。
+                // 色: 陰影の少ない反射率 — USGS MESSENGER MDIS 全球カラーモザイク v3 の 750 nm(各地点で最も低い入射角の画像を測光補正、665 m)を平均 0.12 の線形に合わせて
+                // 自然な灰褐色の係数をかけた(輝度の平均 0.113)。斜光の形態用モザイクや LOI(入射角 約 45°)より影が少ない。地形の陰影は VG の地形と照明が描く(色に影があると二重になり、影の画素に降りると真っ暗になる)。
+                // 細部・砂は月と同じ手続き(種だけ変える)。
                 Ready=true,
                 ReferenceRadiusMeters=2439400,HeightMaximumMeters=6000,
                 HeightPackFormat="mercury-height-f{0}.otp",AlbedoPackFormat="mercury-albedo-f{0}.otp",
@@ -102,14 +127,17 @@ namespace Omni.SolarSystem.Surface{
                 MaximumLevel=26,TargetPixels=4f,
                 DetailAmplitudeMeters=30,DetailHurst=0.87,DetailSeed=20261024u,
                 RegolithWavelengthMeters=1.0,RegolithAmplitudeMeters=0.05,RegolithHurst=0.8,MinimumWavelengthMeters=0.0026,RegolithSeed=72u,
-                ReceivesRefractedLight=false,MeanAlbedo=0.11,
+                ReceivesRefractedLight=false,MeanAlbedo=0.113,LandingSites=SolarSurfaceLandingSites.Mercury,
                 EditorLocation="Build/SolarSurfaces/Mercury",PlayerLocation="StreamingAssets/SolarSurfaces/Mercury",WebLocation="../SolarSurfaces/Mercury",
-                Credits="Mercury surface — height: USGS MESSENGER Global DEM 665m v2 (NASA/JHUAPL/Carnegie/ASU, USGS Astrogeology).",
+                Credits="Mercury surface — height: USGS MESSENGER Global DEM 665m v2; color: MESSENGER MDIS global colour mosaic v3, 750 nm (NASA/JHUAPL/Carnegie, USGS Astrogeology).",
             },
             [SolarBody.Mars]=new SolarSurfaceDefinition{
                 Body=SolarBody.Mars,
+                AlbedoSourceId="mars-esa-omega-albedo-r1080",
                 // 高さ: MGS MOLA MEGDR の平均半径(64 ppd、926 m/画素)を基準球 3396 km からの高さにしたもの(扁平を含む。範囲 -23218〜+21341 m)から階層 6(1 quad 約 1.30 km)まで焼く。
-                // 範囲が 0.5 m 刻みの int16(±16.4 km)を超えるので刻みは 1 m。色: USGS/NASA Ames の Viking MDIM 2.1 彩色モザイク 1 km(芸術的な彩色、平均の反射率 0.164)から階層 5(1 画素 約 1.30 km、元と等倍)まで。
+                // 範囲が 0.5 m 刻みの int16(±16.4 km)を超えるので刻みは 1 m。色: 陰影の無い反射率 — ESA Mars Express OMEGA の 1.08 µm 反射率(1.48 km、CC BY-NC 3.0 IGO =
+                // 非営利のデモとして使う)から縦縞を除き、可視の平均 0.16 に合わせ、色相は反射率から決めたもの
+                // (暗い地域は灰褐色、明るい地域は赤褐色、高緯度の明るい所は極冠の白。Viking 彩色は暗い地域を青灰色に塗っているので使わない)。階層 5(1 画素 約 1.30 km)まで。
                 // 大気(霞・空の色)は M4。細部・砂は月と同じ手続き(種だけ変える)。
                 Ready=true,
                 ReferenceRadiusMeters=3396000,HeightMaximumMeters=24000,HeightStepMeters=1f,
@@ -118,9 +146,9 @@ namespace Omni.SolarSystem.Surface{
                 MaximumLevel=26,TargetPixels=4f,
                 DetailAmplitudeMeters=30,DetailHurst=0.87,DetailSeed=20261025u,
                 RegolithWavelengthMeters=1.0,RegolithAmplitudeMeters=0.05,RegolithHurst=0.8,MinimumWavelengthMeters=0.0026,RegolithSeed=73u,
-                ReceivesRefractedLight=false,MeanAlbedo=0.164,
+                ReceivesRefractedLight=false,MeanAlbedo=0.16,LandingSites=SolarSurfaceLandingSites.Mars,
                 EditorLocation="Build/SolarSurfaces/Mars",PlayerLocation="StreamingAssets/SolarSurfaces/Mars",WebLocation="../SolarSurfaces/Mars",
-                Credits="Mars surface — height: NASA MGS MOLA (PDS MEGDR); color: USGS/NASA Ames Viking MDIM 2.1 colorized mosaic (artistic colorization).",
+                Credits="Mars surface — height: NASA MGS MOLA (PDS MEGDR); albedo: ESA/Mars Express/OMEGA (PI J.-P. Bibring), ESA PSA, Ody et al. 2012 (CC BY-NC 3.0 IGO).",
             },
         };
 

@@ -2,7 +2,9 @@
     "name": "Omni.SolarSystem.Editor",
     "rootNamespace": "Omni.SolarSystem.Editor",
     "references": [
+        "Omni.Exploration.Core",
         "Omni.SolarSystem.Runtime",
+        "Omni.Streaming.Core",
         "Omni.Streaming.Formats",
         "Omni.Streaming.Unity",
         "Omni.Experimental.VirtualGeometry.Streaming",
@@ -17,7 +19,8 @@
         "UnityEngine.TestRunner",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime",
-        "Unity.RenderPipelines.Universal.Editor"
+        "Unity.RenderPipelines.Universal.Editor",
+        "Omni.Converter"
     ],
     "includePlatforms": [
         "Editor"

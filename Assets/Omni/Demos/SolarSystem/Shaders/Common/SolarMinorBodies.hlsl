@@ -1,7 +1,8 @@
 // SolarSystem の小天体の層（全衛星・準惑星・小惑星・TNO）の共通部分。点（SolarMinorBodyPoints）と軌道線（SolarOrbitLines）が使います。
 // 天体ごとの楕円（Unity 軸・メートル・親の中心から、SolarMinorBodySystem が毎フレーム書く）と平均近点角から位置を求め、
 // 太陽中心の位置（float）に共有カメラの packet の OriginRelative（world 原点 − 写像の中心）を指数表現で足して、Radial の写像へ通します。
-// 遠い天体の点と線だけを描くので、太陽中心の float の丸め（50 au で約 1 km）は画面では見えません。カメラのすぐ近くの天体は C# が別に球で描きます。
+// 遠景の点・軌道線用の float 経路で、選択天体の近景位置精度は保証しません。
+// 選択した手続き小天体の近景は SolarSelectedMinorRenderer が Logical 位置から別に描きます。
 #ifndef OMNI_SOLAR_MINOR_BODIES_INCLUDED
 #define OMNI_SOLAR_MINOR_BODIES_INCLUDED
 

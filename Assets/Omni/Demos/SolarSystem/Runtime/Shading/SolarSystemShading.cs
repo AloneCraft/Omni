@@ -30,6 +30,12 @@ namespace Omni.SolarSystem{
         /// <summary>照明の配列を書いたか(_SolarShadingValid)。無効の間、地表の shader は照明を作らず診断色を出し、地表は有効にしない(Fail Closed)。</summary>
         public bool Valid{get;private set;}
 
+        /// <summary>編集 Scene の選択小天体描画が現在の設定を読む。既定値への代用は行わない。</summary>
+        public bool TryGetEditLighting(out double intensity,out double compensation){
+            intensity=this.m_IntensityAt1Au;compensation=this.m_ExposureCompensation;
+            return !Application.isPlaying&&this.isActiveAndEnabled&&double.IsFinite(intensity)&&intensity>0&&double.IsFinite(compensation);
+        }
+
         /// <summary>検証用: 影（掩蔽・環の影・屈折光）を切った画面を撮り、影ありと比べるための切り替え。通常は影あり。</summary>
         public static void SetShadowsOff(bool off){Shader.SetGlobalFloat(ShadowsOffId,off?1f:0f);}
         /// <summary>SolarSystemSceneBuilder が同じ Scene の Director を設定します。</summary>

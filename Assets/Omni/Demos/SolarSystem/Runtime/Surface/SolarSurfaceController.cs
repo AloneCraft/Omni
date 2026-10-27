@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using Omni.SolarSystem.Ephemeris;
 using Omni.Streaming.Unity;
 using UnityEngine;
+using UnityEngine.Rendering;
 using VirtualGeometry.Streaming;
 using VirtualGeometry.World;
 using L=Omni.Logical;
@@ -24,6 +26,58 @@ namespace Omni.SolarSystem.Surface{
         [SerializeField]private SolarSystemShading m_Shading;
         [SerializeField]private GameObject m_Rig;
         [SerializeField]private Material m_TerrainMaterial;
+        [SerializeField]private TextAsset m_EarthHeights;
+        /// <summary>Sceneの地球標高を設定する。SolarSystemLiveCheckの準備処理が既存GEBCO08資産を配線する。</summary>
+        public void ConfigureEarthHeights(TextAsset heights){this.m_EarthHeights=heights;}
+
+
+
+#if UNITY_EDITOR
+        // 専用 Editor 検証の間だけ、このインスタンスに未受入定義を注入する。
+        private SolarSurfaceDefinition m_EditorValidationDefinition;
+        private object m_EditorValidationOwner;
+
+        /// <summary>Play 中の停止済み Controller にだけ未受入定義を設定する。カタログは変更しない。</summary>
+        public IDisposable SetEditorValidationDefinition(SolarSurfaceDefinition definition){
+            if(!Application.isPlaying||this.m_Definition!=null||this.m_Switch.State!=SolarSurfaceState.Far){throw new InvalidOperationException("Validation injection requires a Far controller in Play mode.");}
+            if(definition==null||definition.Ready||definition.Body!=SolarBody.Europa||definition.LocalTerrain){throw new ArgumentException("Expected the pending streamed Europa definition.",nameof(definition));}
+            if(this.m_EditorValidationDefinition!=null){throw new InvalidOperationException("Validation definition already installed.");}
+            if(SolarSurfaceCatalog.TryGetForBake(definition.Body,out _)){throw new InvalidOperationException("Validation body must not exist in the catalog.");}
+            this.m_EditorValidationDefinition=definition;this.m_EditorValidationOwner=new object();
+            this.m_LandingSites.Remove(definition.Body);
+            return new EditorValidationLease(this,this.m_EditorValidationOwner);
+        }
+
+        private sealed class EditorValidationLease:IDisposable{
+            private SolarSurfaceController m_Controller;private readonly object m_Owner;
+            public EditorValidationLease(SolarSurfaceController controller,object owner){this.m_Controller=controller;this.m_Owner=owner;}
+            public void Dispose(){
+                if(this.m_Controller==null){return;}
+                this.m_Controller.ClearEditorValidationDefinition(this.m_Owner);this.m_Controller=null;
+            }
+        }
+        private void ClearEditorValidationDefinition(object owner){
+            if(!ReferenceEquals(owner,this.m_EditorValidationOwner)){return;}
+            if(this.m_Definition!=null||this.m_Switch.State!=SolarSurfaceState.Far){throw new InvalidOperationException("Stop the session and reach Far before clearing.");}
+            this.InvalidateEditorValidationDefinition();
+        }
+        private void InvalidateEditorValidationDefinition(){
+            if(this.m_EditorValidationDefinition!=null){this.m_LandingSites.Remove(this.m_EditorValidationDefinition.Body);}
+            this.m_EditorValidationDefinition=null;this.m_EditorValidationOwner=null;
+        }
+#endif
+        private bool TryDefinition(SolarBody body,out SolarSurfaceDefinition definition){
+#if UNITY_EDITOR
+            if(this.m_EditorValidationDefinition!=null&&this.m_EditorValidationDefinition.Body==body){definition=this.m_EditorValidationDefinition;return true;}
+#endif
+            return SolarSurfaceCatalog.TryGet(body,out definition);
+        }
+        private IEnumerable<SolarSurfaceDefinition> Definitions(){
+            foreach(SolarSurfaceDefinition definition in SolarSurfaceCatalog.All){yield return definition;}
+#if UNITY_EDITOR
+            if(this.m_EditorValidationDefinition!=null){yield return this.m_EditorValidationDefinition;}
+#endif
+        }
 
         private readonly SolarSurfaceSwitch m_Switch=new SolarSurfaceSwitch();
         private PlanetHeightTerrainSource m_Terrain;
@@ -41,6 +95,10 @@ namespace Omni.SolarSystem.Surface{
         private SolarSurfaceState m_LastLoggedState=SolarSurfaceState.Far;
         // 地面の近くでは小天体の点と軌道線を隠す(巨大な距離を圧縮した描画が、空に筋になって流れる)。元の表示は戻すとき復元する。
         private bool m_HidingOverlays,m_SavedOrbits,m_SavedMinorBodies;
+        private SolarSurfaceReadiness m_NavigationReadiness;
+        private int m_NavigationFrame=-1000;
+        private Camera m_NavigationCamera;
+        private SolarSurfaceDefinition m_NavigationDefinition;
 
         public SolarSurfaceState State=>this.m_Switch.State;
         public SolarBody? ActiveBody=>this.m_Switch.Body;
@@ -57,6 +115,7 @@ namespace Omni.SolarSystem.Surface{
 
         private void OnEnable(){
             if(!Application.isPlaying){return;}
+            RenderPipelineManager.endCameraRendering+=this.ObserveNavigationCut;
             if(this.m_Rig!=null){
                 this.m_Terrain=this.m_Rig.GetComponent<PlanetHeightTerrainSource>();
                 this.m_RigPose=this.m_Rig.GetComponent<L.Transform>();
@@ -71,10 +130,15 @@ namespace Omni.SolarSystem.Surface{
         }
 
         private void OnDisable(){
+            RenderPipelineManager.endCameraRendering-=this.ObserveNavigationCut;
+            this.m_NavigationFrame=-1000;
             if(!Application.isPlaying){return;}
             if(this.m_Director!=null&&this.m_Director.CameraController.Surface==(ISolarSurfaceProbe)this){this.m_Director.CameraController.Surface=null;}
             this.EndSession();
             this.m_Switch.Reset();
+#if UNITY_EDITOR
+            this.InvalidateEditorValidationDefinition();
+#endif
             if(this.m_HidingOverlays&&this.m_Director!=null){this.m_Director.OrbitsVisible=this.m_SavedOrbits;this.m_Director.MinorBodiesVisible=this.m_SavedMinorBodies;this.m_HidingOverlays=false;}
         }
 
@@ -122,7 +186,7 @@ namespace Omni.SolarSystem.Surface{
             altitudeRadii=double.PositiveInfinity;definition=null;
             SolarSystemCameraController camera=this.m_Director.CameraController;
             SolarBody? best=null;
-            foreach(SolarSurfaceDefinition candidate in SolarSurfaceCatalog.All){
+            foreach(SolarSurfaceDefinition candidate in this.Definitions()){
                 if(camera.CurrentMode!=SolarSystemCameraController.Mode.Free&&camera.Target!=candidate.Body){continue;}
                 double radius=this.m_Director.Radius(candidate.Body);
                 double altitude=(SolarSystemMath.Difference(camera.Position,this.m_Director.Position(candidate.Body)).Length-radius)/radius;
@@ -132,10 +196,11 @@ namespace Omni.SolarSystem.Surface{
         }
 
         private bool BeginSession(SolarBody body){
-            if(!SolarSurfaceCatalog.TryGet(body,out SolarSurfaceDefinition definition)){return false;}
+            if(!this.TryDefinition(body,out SolarSurfaceDefinition definition)){return false;}
             if(this.m_TerrainMaterial==null){this.Fail(body,"地形の Material がありません。");return false;}
             try{
                 this.m_Definition=definition;this.m_Validated=null;
+                if(definition.LocalTerrain){return this.BeginLocalSession(definition);}
                 this.m_Streaming=SolarSurfaceStreaming.Create(definition);
                 this.m_Connector.Connect(this.m_Terrain,this.m_Streaming.Host,definition.HeightLayer,definition.PackMaximumLevel);
                 this.m_Tiles=new CellTileCache(definition.TileCacheSlices,definition.AlbedoTileSize);
@@ -169,6 +234,47 @@ namespace Omni.SolarSystem.Surface{
             }
         }
 
+        // Earth/Venusも描画と接地は同じ高さ供給元を使う。架空のpackを作らない。
+        private bool BeginLocalSession(SolarSurfaceDefinition definition){
+            double radius=definition.ReferenceRadiusMeters;
+            if(definition.Body==SolarBody.Earth){
+                if(this.m_EarthHeights==null){throw new InvalidOperationException("Earth GEBCO08 height data is not configured");}
+                byte[] bytes=this.m_EarthHeights.bytes;
+                if(bytes.Length!=2880*1440*4){throw new InvalidOperationException("Earth height grid size mismatch");}
+                float[] heights=new float[2880*1440];Buffer.BlockCopy(bytes,0,heights,0,bytes.Length);
+                for(int i=0;i<heights.Length;i++){heights[i]=Math.Max(0,heights[i]);}
+                this.m_Heights=new PlanetEquirectangularHeightProvider(heights,2880,1440,radius);
+            }else{
+                // Venusのこの近景は説明付きの手続き地形。実測DEMとして扱わない。
+                this.m_Heights=new PlanetAmplifiedHeightProvider(new SolarLevelHeight(),radius,200000,1800,0.87,0.1,20261025u);
+            }
+            this.m_Material=new Material(this.m_TerrainMaterial){name="Solar local surface "+definition.Body};
+            bool earth=definition.Body==SolarBody.Earth;
+            this.m_Material.SetVector(SolarBodyId,new Vector4((int)definition.Body,earth?2:1,0,0));
+            var renderer=this.m_Director.Bodies[(int)definition.Body].GetComponent<MeshRenderer>();
+            Material globe=renderer!=null?renderer.sharedMaterial:null;
+            Texture map=globe!=null?globe.GetTexture("_BaseMap"):null;
+            if(map==null){throw new InvalidOperationException("Global colour map unavailable: "+definition.Body);}
+            this.m_Material.SetTexture("_SolarGlobalMap",map);
+            if(earth){
+                this.m_Material.SetTextureScale("_SolarGlobalMap",globe.GetTextureScale("_BaseMap"));
+                this.m_Material.SetTextureOffset("_SolarGlobalMap",globe.GetTextureOffset("_BaseMap"));
+                this.m_Material.SetColor("_BaseColor",globe.GetColor("_BaseColor"));
+                // SolarSystem の地球では球と局所地形が同じ地図・大気設定を参照する。
+                foreach(string property in new[]{"_LandMask","_CloudMap","_NightMap"}){
+                    Texture texture=globe.GetTexture(property);
+                    if(texture==null){throw new InvalidOperationException("Earth map unavailable: "+property);}
+                    this.m_Material.SetTexture(property,texture);
+                }
+                this.m_Material.SetVector("_SolarEarth",globe.GetVector("_SolarEarth"));
+            }
+            this.m_Terrain.Material=this.m_Material;this.m_Terrain.BuildMillisecondsPerFrame=4f;
+            this.m_Terrain.Configure(this.m_Heights,(float)radius,definition.MaximumLevel,definition.TargetPixels);
+            this.m_Validated=true;this.ApplyPose();this.m_Rig.SetActive(true);
+            Debug.Log("[SolarSurface] "+definition.Credits);
+            return true;
+        }
+
         private void Validate(){
             bool? valid=this.m_Streaming.ValidateHeights(this.m_Definition,out string reason);
             if(valid==null){return;}
@@ -186,6 +292,7 @@ namespace Omni.SolarSystem.Surface{
         }
 
         private void EndSession(){
+            this.m_NavigationFrame=-1000;this.m_NavigationCamera=null;this.m_NavigationDefinition=null;
             if(this.m_Rig!=null){this.m_Rig.SetActive(false);}
             if(this.m_Connector!=null){this.m_Connector.Disconnect();}
             // StreamingBehaviour.Attach は前の host を破棄する。
@@ -215,7 +322,7 @@ namespace Omni.SolarSystem.Surface{
         private void ApplyMesh(){
             SolarBody? shrink=this.m_Switch.MeshShrunk?this.m_Switch.Body:null;
             if(this.m_ShrunkBody.HasValue&&this.m_ShrunkBody!=shrink){this.SetMesh(this.m_ShrunkBody.Value,true,1.0);this.m_ShrunkBody=null;}
-            if(!shrink.HasValue||!SolarSurfaceCatalog.TryGet(shrink.Value,out SolarSurfaceDefinition definition)){return;}
+            if(!shrink.HasValue||!this.TryDefinition(shrink.Value,out SolarSurfaceDefinition definition)){return;}
             Double3 radii=SolarSystemEphemeris.RadiiMeters(shrink.Value);
             double largest=Math.Max(radii.X,Math.Max(radii.Y,radii.Z));
             double factor=(definition.ReferenceRadiusMeters-definition.HeightMaximumMeters)/largest;
@@ -235,17 +342,46 @@ namespace Omni.SolarSystem.Surface{
         }
 
         // ---- ISolarSurfaceProbe ----
-        public bool CanLand(SolarBody body)=>SolarSurfaceCatalog.TryGet(body,out _);
-        public double MeanAlbedo(SolarBody body)=>SolarSurfaceCatalog.TryGet(body,out SolarSurfaceDefinition definition)?definition.MeanAlbedo:0.3;
+        public bool CanLand(SolarBody body)=>this.TryDefinition(body,out _);
+        public double MeanAlbedo(SolarBody body)=>this.TryDefinition(body,out SolarSurfaceDefinition definition)?definition.MeanAlbedo:0.3;
+        // Scene Viewの後に変わる共有診断値をUpdateで直接読まず、実Game Cameraの描画終了時に保存する。
+        private void ObserveNavigationCut(ScriptableRenderContext context,Camera camera){
+            if(this.m_Director==null||camera!=this.m_Director.RenderCamera||this.m_Terrain==null){return;}
+            bool fresh=this.m_Terrain.LastSelectFrame==Time.frameCount;
+            this.m_NavigationReadiness=new SolarSurfaceReadiness(
+                fresh&&this.m_Definition!=null&&this.m_Validated==true&&this.m_Terrain.isActiveAndEnabled,
+                this.TerrainReady(),this.m_Terrain.LastDrawnCells,this.m_Terrain.LastNotReadyCells,
+                this.m_Terrain.PendingGeneration,this.m_Terrain.DroppedClusters,this.m_Terrain.LastDescribeFailedCells);
+            this.m_NavigationCamera=camera;this.m_NavigationDefinition=this.m_Definition;this.m_NavigationFrame=Time.frameCount;
+        }
+        /// <summary>直近の実Game Cameraの描画cut。Camera置換・地表セッション変更・描画停止後は古い値を使わない。</summary>
+        public SolarSurfaceReadiness Readiness=>this.m_Director!=null&&this.m_NavigationCamera==this.m_Director.RenderCamera&&
+            this.m_Definition!=null&&this.m_NavigationDefinition==this.m_Definition&&Time.frameCount>=this.m_NavigationFrame&&Time.frameCount-this.m_NavigationFrame<=1?this.m_NavigationReadiness:default;
+        public bool NavigationReady=>this.Readiness.NavigationReady;
         public bool Settled{get{
             if(this.m_Definition==null||this.m_Terrain==null||!this.m_Terrain.isActiveAndEnabled){return true;}
             // 要求した Cell の生成待ち（高さ・pool の slot 待ち）が無く、選んだ Cell に未準備のものが無い。
-            return this.m_Terrain.LastNotReadyCells==0&&this.m_Terrain.PendingGeneration==0;
+            return this.Readiness.Settled;
         }}
+        // 着陸地点の候補(緯度・経度の度 → 天体固定座標の単位方向)。天体ごとに一度だけ作る。
+        private readonly Dictionary<SolarBody,Double3[]> m_LandingSites=new Dictionary<SolarBody,Double3[]>();
+        public IReadOnlyList<Double3> LandingSites(SolarBody body){
+            if(this.m_LandingSites.TryGetValue(body,out Double3[] cached)){return cached;}
+            Double3[] sites=null;
+            if(this.TryDefinition(body,out SolarSurfaceDefinition definition)&&definition.LandingSites!=null&&definition.LandingSites.Length>=2){
+                sites=new Double3[definition.LandingSites.Length/2];
+                for(int i=0;i<sites.Length;i++){
+                    double latitude=definition.LandingSites[2*i]*Math.PI/180,longitude=definition.LandingSites[2*i+1]*Math.PI/180;
+                    sites[i]=new Double3(Math.Cos(latitude)*Math.Cos(longitude),Math.Sin(latitude),Math.Cos(latitude)*Math.Sin(longitude));
+                }
+            }
+            this.m_LandingSites[body]=sites;
+            return sites;
+        }
         public bool IsSurfaceBody(SolarBody body)=>this.m_Definition!=null&&this.m_Definition.Body==body&&this.m_Validated==true&&this.m_Switch.TerrainActive;
 
         public bool TryGroundRadius(SolarBody body,Double3 direction,out double radius){
-            if(!SolarSurfaceCatalog.TryGet(body,out SolarSurfaceDefinition definition)){radius=0;return false;}
+            if(!this.TryDefinition(body,out SolarSurfaceDefinition definition)){radius=0;return false;}
             radius=definition.ReferenceRadiusMeters+definition.HeightMaximumMeters;
             if(this.m_Heights==null||this.m_Definition!=definition){return false;}
             double length=direction.Length;
@@ -255,5 +391,13 @@ namespace Omni.SolarSystem.Surface{
             radius=definition.ReferenceRadiusMeters+height;
             return true;
         }
+    }
+}
+
+namespace Omni.SolarSystem.Surface{
+    /// <summary>Venusの説明付き手続き地形の基準面。実測標高を意味しない。</summary>
+    internal sealed class SolarLevelHeight:VirtualGeometry.World.IThreadSafePlanetHeightProvider{
+        public double MaximumAbsoluteHeightMeters=>0;
+        public double SampleHeightMeters(double x,double y,double z,double spacingMeters)=>0;
     }
 }

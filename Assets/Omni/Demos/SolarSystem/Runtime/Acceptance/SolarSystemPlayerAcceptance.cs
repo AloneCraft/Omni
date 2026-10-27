@@ -2,6 +2,12 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using Omni.Exploration;
+using Omni.SolarSystem.Exploration;
+using Omni.SolarSystem.Exploration.Ui;
+using UnityEngine.UIElements;
 using System.Runtime.InteropServices;
 using Omni.SolarSystem.Ephemeris;
 using UnityEngine;
@@ -53,6 +59,20 @@ namespace Omni.SolarSystem{
             public string shadowNote="";
         }
 
+        /// <summary>catalog modeのUI操作・同camera描画受付・PNG receipt。OS入力/GPU品質/HTTP配信は別Gate。</summary>
+        [Serializable] public sealed class CatalogTargetSummary{
+            public string name,id,cameraId,nearCamera,nearFailure,poseBefore,poseAtCapture,renderedPoseRaw,file,evidence="API selection; UI Toolkit Space KeyDown/KeyUp dispatch activation; explicit same-camera render; no OS input or GPU quality claim";
+            public int row,renderedRow=-1,selectionCallbacks,selectionTrickle,frameCallbacks,frameTrickle,renderFrame=-1,nearFrame=-1,snapshotFrame=-1,width,height,nanCount;
+            public double ttSeconds,renderedTt,distance,expectedDistance,angleDegrees;
+            public ulong evaluationSequenceBefore,evaluationSequenceAtRender;
+            // 互換フィールド: 現在の Land API が実行不可で旧ボタンが存在しないことを表す。descriptor の将来能力とは別。
+            public bool minorActiveAtRender,landDisabled,arrived,nearSubmitted,captured,passed;
+        }
+        [Serializable] public sealed class CatalogSummary{
+            public int expectedFullCount=47381,fullCount;public bool completed;
+            public string evidence="Full catalog and selections from API; target activation via UI Toolkit Space keyboard dispatch and same-camera rendered PNG. Streaming HTTP and OS input unrun.";
+            public List<CatalogTargetSummary> targets=new List<CatalogTargetSummary>();
+        }
         [Serializable]
         public sealed class Report{
             public string runId="",modes="",platform="",graphicsDeviceType="",graphicsDeviceName="",unityVersion="",qualityLevel="",renderPipeline="";
@@ -61,6 +81,7 @@ namespace Omni.SolarSystem{
             public double totalAllocatedMegabytes,totalReservedMegabytes;
             public string brgBackendState="";
             public int brgResidentInstances;
+            public CatalogSummary catalog;
             public List<ShotSummary> shots=new List<ShotSummary>();
             public List<FrameSummary> frames=new List<FrameSummary>();
             public List<string> errors=new List<string>();
@@ -103,6 +124,7 @@ namespace Omni.SolarSystem{
                     else if(mode=="presets"){yield return this.Presets(director);}
                     else if(mode=="compare"){yield return this.Compare(director);}
                     else if(mode=="measure"){yield return this.Measure(director);}
+                    else if(mode=="catalog"){yield return this.Catalog(director);}
                     else if(mode=="static"){yield return this.Static(director);}
                     else if(mode=="tour"){yield return this.Tour(director);}
                     else{this.Fail("未知のモードです: "+mode);}
@@ -243,6 +265,107 @@ namespace Omni.SolarSystem{
             director.CancelMeasure();
         }
 
+        private bool CatalogCheck(bool condition,string message){if(!condition)this.Fail("catalog: "+message);return condition;}
+        // callbacks は Space 確定後の session Changed 数、trickle は root の KeyDown 到達数。
+        private bool CatalogUi(VisualElement root,Button button,IExplorationSession session,out int callbacks,out int trickle){
+            int changed=0,reached=0;callbacks=0;trickle=0;
+            if(!this.CatalogCheck(root?.panel!=null&&button?.panel==root.panel&&button.enabledInHierarchy,"attached enabled Button required"))return false;
+            EventCallback<KeyDownEvent> observe=evt=>{if(evt.target==button&&evt.keyCode==KeyCode.Space)reached++;};Action notification=()=>changed++;
+            root.RegisterCallback(observe,TrickleDown.TrickleDown);session.Changed+=notification;
+            try{using(var evt=KeyDownEvent.GetPooled(Event.KeyboardEvent("space"))){evt.target=button;button.SendEvent(evt);}}
+            catch(Exception e){this.Fail("catalog: UI dispatch failed: "+e.Message);return false;}
+            finally{using(var evt=KeyUpEvent.GetPooled(Event.KeyboardEvent("space"))){evt.target=button;button.SendEvent(evt);}root.UnregisterCallback(observe,TrickleDown.TrickleDown);session.Changed-=notification;callbacks=changed;trickle=reached;}
+            return this.CatalogCheck(changed==1&&reached==1,"Space dispatch must reach root and notify session once");
+        }
+        /// <summary>SolarSystem Playerの既存panelを使い、全件・Sedna/ErisのFrame到着と同cameraの提出PNGを保存する。</summary>
+        private IEnumerator Catalog(SolarSystemDirector director){
+            var evidence=new CatalogSummary();this.m_Report.catalog=evidence;
+            SolarCatalogRuntimeHost host=null;double deadline=Time.realtimeSinceStartupAsDouble+30;
+            while(Time.realtimeSinceStartupAsDouble<=deadline){
+                var hosts=FindObjectsByType<SolarCatalogRuntimeHost>(FindObjectsInactive.Exclude);
+                if(hosts.Length==1&&hosts[0].Session!=null&&hosts[0].Root?.panel!=null){host=hosts[0];break;}yield return null;
+            }
+            if(!this.CatalogCheck(host!=null&&host.gameObject.scene==director.gameObject.scene,"unique runtime catalog panel unavailable"))yield break;
+            var session=host.Session;var root=host.Root;var camera=director.RenderCamera;var minor=director.MinorBodies;
+            if(!this.CatalogCheck(camera!=null&&minor!=null&&director.CameraPose!=null&&!director.CompareActive,"render owner unavailable"))yield break;
+            string hostId=host.GetEntityId().ToString(),cameraId=camera.GetEntityId().ToString(),minorId=minor.GetEntityId().ToString();
+            Func<bool> identity=()=>host!=null&&host.GetEntityId().ToString()==hostId&&ReferenceEquals(host.Session,session)&&ReferenceEquals(host.Root,root)&&root.panel!=null&&
+                director!=null&&director.Started&&director.RenderCamera==camera&&camera!=null&&camera.GetEntityId().ToString()==cameraId&&director.MinorBodies==minor&&minor!=null&&minor.isActiveAndEnabled&&minor.GetEntityId().ToString()==minorId;
+            var profile=root.Q<DropdownField>("catalog-profile");var query=root.Q<TextField>("catalog-query");
+            if(!this.CatalogCheck(profile?.panel==root.panel&&query?.panel==root.panel&&profile.choices.Count>(int)ExplorationProfile.Full,"catalog controls unavailable"))yield break;
+            bool paused=director.Clock.Paused,visible=director.MinorBodiesVisible;director.Clock.SetPaused(true);director.MinorBodiesVisible=true;
+            try{
+                query.value="";profile.value=profile.choices[(int)ExplorationProfile.Full];yield return null;
+                if(!this.CatalogCheck(identity()&&session.Query==""&&session.Profile==ExplorationProfile.Full,"Full Dropdown/TextField callbacks did not update session"))yield break;
+                evidence.fullCount=session.Page.TotalMatches;
+                if(!this.CatalogCheck(evidence.fullCount==evidence.expectedFullCount,"Full target count differs: "+evidence.fullCount))yield break;
+                foreach(string name in new[]{"Sedna","Eris"}){
+                    if(!this.CatalogCheck(identity(),"owner changed before target query"))yield break;
+                    query.value=name;yield return null;
+                    if(!this.CatalogCheck(identity()&&session.Query==name,"query TextField callback failed"))yield break;
+                    var found=session.Page.Items.Where(t=>Regex.IsMatch(t.Name,"(?<![A-Za-z])"+name+"(?![A-Za-z])",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant)).ToArray();
+                    if(!this.CatalogCheck(found.Length==1&&found[0].MinorRow>=0&&found[0].LegacyBody<0,"canonical query row unavailable: "+name))yield break;
+                    var target=found[0];var summary=new CatalogTargetSummary{name=name,id=target.Id.Value,row=target.MinorRow,cameraId=cameraId};evidence.targets.Add(summary);
+                    summary.poseBefore=JsonUtility.ToJson(director.CameraPose);
+                    if(!this.CatalogCheck(session.Select(default)&&session.Select(target.Id),"API setup selection failed"))yield break;
+                    if(!this.CatalogCheck(session.Current?.Id==target.Id&&JsonUtility.ToJson(director.CameraPose)==summary.poseBefore,"selection changed pose or wrong target selected"))yield break;
+                    summary.landDisabled=new[]{"frame","approach","land","back","forward","cancel"}.All(command=>root.Q<Button>("catalog-command-"+command)==null)&&!session.CanExecute(ExplorationCommand.Land);
+                    if(!this.CatalogCheck(summary.landDisabled,"minor Land must be disabled"))yield break;
+                    if(!this.CatalogUi(root,root.Q<Button>("catalog-target-"+target.Id.Value),session,out summary.frameCallbacks,out summary.frameTrickle))yield break;
+                    if(!this.CatalogCheck(director.CatalogMinorNavigationActive&&director.CatalogMinorNavigationRow==target.MinorRow&&JsonUtility.ToJson(director.CameraPose)==summary.poseBefore,"Frame did not begin minor navigation without synchronous teleport"))yield break;
+                    double tt=director.Clock.TtSeconds;deadline=Time.realtimeSinceStartupAsDouble+30;
+                    while(identity()&&director.CatalogNavigationMoving&&Time.realtimeSinceStartupAsDouble<=deadline){yield return null;}
+                    if(!this.CatalogCheck(identity()&&director.CatalogMinorNavigationActive&&!director.CatalogNavigationMoving&&director.CatalogMinorNavigationRow==target.MinorRow&&session.Current?.Id==target.Id&&minor.Selected==target.MinorRow&&director.Clock.Paused&&director.Clock.TtSeconds==tt&&string.IsNullOrEmpty(director.CatalogMinorNavigationFailure),"Frame owner/target/TT changed or did not arrive"))yield break;
+                    if(!this.CatalogCheck(minor.Table!=null&&target.MinorRow<minor.Table.Count,"render table unavailable"))yield break;
+                    var row=minor.Table[target.MinorRow];
+                    // Sedna/Erisは太陽を親に持つ。任意minor親へ推測で拡張しない。
+                    if(!this.CatalogCheck((row.Parent<0||row.Parent==(int)SolarBody.Sun)&&row.Name==target.Name&&row.Radius==target.RadiusMeters,"render row identity/parent mismatch"))yield break;
+                    var offset=SolarMinorBodyTable.Position(row,tt).SwapYZ;
+                    var center=SolarSystemMath.Add(director.Position(SolarBody.Sun),SolarSystemMath.Vector(offset));
+                    var relative=SolarSystemMath.Difference(director.CameraPose.LocalPosition,center);
+                    summary.distance=relative.Length;summary.expectedDistance=Math.Max(target.RadiusMeters*4,SolarMinorNavigation.MinimumDistance(target.RadiusMeters));
+                    if(!this.CatalogCheck(director.CameraPose.LocalRotation.TryToFloat4(out float qx,out float qy,out float qz,out float qw),"camera rotation unavailable"))yield break;
+                    var f=new Quaternion(qx,qy,qz,qw)*Vector3.forward;var forward=new Double3(f.x,f.y,f.z).Normalized;
+                    summary.angleDegrees=Math.Acos(Math.Clamp(Double3.Dot(forward,-relative.Normalized),-1,1))*180/Math.PI;
+                    summary.arrived=relative.IsFinite&&Math.Abs(summary.distance-summary.expectedDistance)<=Math.Max(.02,summary.expectedDistance*1e-8)&&summary.angleDegrees<=.1&&JsonUtility.ToJson(director.CameraPose)!=summary.poseBefore;
+                    if(!this.CatalogCheck(summary.arrived,"Frame endpoint distance/aim mismatch"))yield break;
+                    summary.poseAtCapture=JsonUtility.ToJson(director.CameraPose);summary.ttSeconds=tt;
+                    yield return this.CaptureCatalog(director,summary);
+                    summary.passed=summary.captured&&summary.nanCount==0&&summary.minorActiveAtRender&&summary.evaluationSequenceAtRender>summary.evaluationSequenceBefore&&summary.nearSubmitted&&summary.nearFrame==summary.renderFrame&&summary.snapshotFrame==summary.renderFrame&&summary.nearCamera==summary.cameraId&&string.IsNullOrEmpty(summary.nearFailure)&&summary.renderedRow==summary.row&&summary.renderedTt==summary.ttSeconds&&summary.renderedPoseRaw==summary.poseAtCapture&&summary.landDisabled&&summary.arrived;
+                    if(!this.CatalogCheck(identity()&&session.Current?.Id==target.Id&&minor.Selected==target.MinorRow&&director.Clock.TtSeconds==tt&&JsonUtility.ToJson(director.CameraPose)==summary.poseAtCapture&&summary.passed,"capture same-camera/frame or target state unavailable"))yield break;
+                }
+                evidence.completed=evidence.targets.Count==2&&evidence.targets.All(x=>x.passed);
+            }finally{if(director!=null&&director.RenderCamera==camera&&director.MinorBodies==minor){director.CancelCatalogNavigation();director.Clock.SetPaused(paused);director.MinorBodiesVisible=visible;}}
+        }
+        private IEnumerator CaptureCatalog(SolarSystemDirector director,CatalogTargetSummary summary){
+            Camera camera=director.RenderCamera;SolarMinorBodySystem renderOwner=director.MinorBodies;float[] visible=null;
+            int width=Application.platform==RuntimePlatform.WebGLPlayer?1280:1920,height=Application.platform==RuntimePlatform.WebGLPlayer?720:1080;
+            Action<ScriptableRenderContext,Camera> ended=(_,rendered)=>{
+                if(summary.renderFrame>=0||rendered!=camera||camera.targetTexture==null||camera.targetTexture.name!="SolarSystemAcceptance")return;
+                var minor=director.MinorBodies;summary.renderFrame=Time.frameCount;
+                if(minor==null||minor!=renderOwner)return;summary.evaluationSequenceAtRender=minor.SelectedNearEvaluationSequence;summary.minorActiveAtRender=minor.isActiveAndEnabled;summary.renderedRow=minor.Selected;summary.renderedTt=director.Clock.TtSeconds;summary.renderedPoseRaw=JsonUtility.ToJson(director.CameraPose);summary.nearSubmitted=minor.SelectedNearSubmitted;summary.nearFrame=minor.SelectedNearFrame;
+                summary.snapshotFrame=minor.SelectedNearSnapshotFrame;summary.nearCamera=minor.SelectedNearCamera;summary.nearFailure=minor.SelectedNearFailure;
+            };
+            RenderPipelineManager.endCameraRendering+=ended;
+            try{
+                // 同一frame内の先行natural render診断を、この明示RT描画のreceiptに使わない。
+                yield return this.Render(camera,width,height,false,values=>visible=values,()=>summary.evaluationSequenceBefore=renderOwner!=null?renderOwner.SelectedNearEvaluationSequence:0);
+            }
+            finally{RenderPipelineManager.endCameraRendering-=ended;}
+            if(visible==null)yield break;
+            var png=new Texture2D(width,height,TextureFormat.RGBA32,false);
+            try{
+                var encoded=new Color32[width*height];
+                for(int i=0;i<encoded.Length;i++){
+                    float r=visible[i*3],g=visible[i*3+1],b=visible[i*3+2];
+                    if(!IsFinite(r)||!IsFinite(g)||!IsFinite(b)){summary.nanCount++;encoded[i]=new Color32(0,0,0,255);continue;}
+                    encoded[i]=new Color32(Encode(r),Encode(g),Encode(b),255);
+                }
+                png.SetPixels32(encoded);png.Apply(false);summary.width=width;summary.height=height;summary.file="catalog-"+summary.name+".png";
+                this.Publish(summary.file,png.EncodeToPNG());summary.captured=true;
+            }finally{Destroy(png);}
+        }
+
         private IEnumerator Static(SolarSystemDirector director){
             foreach(string id in StaticShots){
                 Pose(director,SolarSystemShots.Resolve(id));
@@ -320,7 +443,7 @@ namespace Omni.SolarSystem{
             }
         }
 
-        private IEnumerator Render(Camera camera,int width,int height,bool metric,Action<float[]> done){
+        private IEnumerator Render(Camera camera,int width,int height,bool metric,Action<float[]> done,Action beforeRender=null){
             var target=new RenderTexture(width,height,24,RenderTextureFormat.ARGBHalf,RenderTextureReadWrite.Linear){name="SolarSystemAcceptance"};
             RenderTexture previous=camera.targetTexture;CameraClearFlags flags=camera.clearFlags;Color background=camera.backgroundColor;
             var data=camera.GetComponent<UniversalAdditionalCameraData>();bool post=data!=null&&data.renderPostProcessing;
@@ -330,7 +453,7 @@ namespace Omni.SolarSystem{
                     if(data!=null){data.renderPostProcessing=false;}
                 }
                 camera.targetTexture=target;
-                try{camera.Render();}finally{
+                try{beforeRender?.Invoke();camera.Render();}finally{
                     camera.targetTexture=previous;camera.clearFlags=flags;camera.backgroundColor=background;
                     if(data!=null){data.renderPostProcessing=post;}
                 }
