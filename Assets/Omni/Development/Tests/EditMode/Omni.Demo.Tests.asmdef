@@ -2,6 +2,7 @@
     "name": "Omni.Demo.Tests",
     "rootNamespace": "Omni",
     "references": [
+        "Omni.Exploration.Core",
         "Omni.CosmicScale.Runtime",
         "Omni.CosmicScale.Editor",
         "Omni.EarthToMoon.Runtime",
