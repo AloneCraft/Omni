@@ -136,7 +136,9 @@ namespace VirtualGeometry.World{
             Vector3 up=g.Frame.ApproximateOrigin.normalized;
             block.SetVector("_PlanetCellUp",new Vector4(up.x,up.y,up.z,radius+g.Frame.HeightShift));
             block.SetVector("_PlanetCellQuad",new Vector4(Quad(g.Key.Level),0,0,0));block.SetVector("_PlanetCellRef",Vector4.zero);
-            properties?.WriteProperties(in g.Key,1,block);
+            var group=Describe(id);float priority=frame.ScreenError(in group);
+            if(!float.IsFinite(priority)||priority<0){priority=0;}
+            properties?.WriteProperties(in g.Key,priority,block);
             pose=new VirtualGeometryInstancePose(world,cull,planet.CullSpace);return true;
         }
         public bool IsVisible(int id,in VirtualGeometryGeometryView view){

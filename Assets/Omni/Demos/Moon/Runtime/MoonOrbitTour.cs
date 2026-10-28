@@ -256,6 +256,8 @@ namespace Omni.Moon{
         public MoonWaypoint? ManualPose{get;set;}
         public float Speed{get=>this.speed;set=>this.speed=Mathf.Max(0.05f,value);}
         public double Elapsed=>this.elapsed;
+        /// <summary>受入観測用: 自動経路が周回して確定した回数。Seek や手動姿勢では増やさない。</summary>
+        public long CompletedLoops{get;private set;}
         public string PhaseName{get;private set;}="";
         public int PhaseIndex{get;private set;}
         public double AltitudeMeters{get;private set;}
@@ -333,6 +335,7 @@ namespace Omni.Moon{
                 this.WaitingForTerrain=true;
                 if(!this.Paused){this.WaitedSeconds+=dt;}
             }else{
+                if(this.loop&&!this.ManualPose.HasValue&&preparedSeconds<this.elapsed){this.CompletedLoops++;}
                 this.elapsed=preparedSeconds;this.groundHeight=preparedGround;
                 this.committedContact=this.candidateContact;
                 this.Apply(in prepared,preparedSeconds);

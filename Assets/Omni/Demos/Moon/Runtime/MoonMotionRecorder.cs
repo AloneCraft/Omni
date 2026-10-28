@@ -23,7 +23,23 @@ namespace Omni.Moon{
         private string output;
         private double started,nextCapture,lastFlush;
         private int captures;
-        private bool observedEnd;
+        private long initialCompletedLoops;
+        private StreamWriter startupWriter;
+        private double nextStartup;
+        private long previousUploads,previousTextured;
+        [Serializable] private sealed class StartupSummary{
+            public double initializeStarted=-1,streamingFactorySeconds=-1,geometryConfigureSeconds=-1,recorderStartedSeconds=-1;
+            public double firstSubmittedGeometry=-1,firstGpuColor=-1,firstTexturedProperties=-1;
+            public bool gpuColorAlreadyObservedAtConfigure,texturedPropertiesAlreadyObservedAtConfigure;
+            public bool diskCacheActive,initialColorPrefetchConfigured;
+            public double initialColorInterestInactive=-1;
+            public int rootColorResidentWhenInactive=-1;
+        }
+        [Serializable] private sealed class StartupSample{
+            public int frame,drawn,published,complete,colorCache;public long uploads,exact,ancestor,missing;
+            public double seconds;public string connectionWait;
+        }
+        private readonly StartupSummary startup=new StartupSummary();
         private bool captureImages;
         private double endSeconds;
         private bool probeSurface;
@@ -45,6 +61,23 @@ namespace Omni.Moon{
             this.writer=new StreamWriter(Path.Combine(directory,"motion.csv"),false,new System.Text.UTF8Encoding(false),65536);
             this.writer.WriteLine("frame,realtime,delta,route,phase,altitude,latitude,longitude,ground,x,y,z,waiting,pace,targetLevel,deepestLevel,pending,selected,drawn,notReady,starved,capture,hudMeasureMs,generationMs,selectionMs,meshHeight,meshLevel,groundWait,pinned,qx,qy,qz,qw,logicalX,logicalY,logicalZ,geometryAllocationBytes,canonicalAllocationBytes,indexAllocationBytes,retainedCpuPayloadBytes,boundaryVertices,indexPatterns,resourceCreationCpuMs,indexCreationCpuMs,completeGroups,publishedGroups,connectionWaitReason,publicationMs,reusedPreparedBoundaryVertices");
             this.started=Time.realtimeSinceStartupAsDouble;this.nextCapture=this.started;this.lastFlush=this.started;
+            this.initialCompletedLoops=route.CompletedLoops;
+            this.startup.diskCacheActive=streaming.Streaming.Disk!=null;
+            this.startup.initialColorPrefetchConfigured=streaming.Settings==null||streaming.Settings.InitialColorPrefetch;
+            this.startup.initializeStarted=streaming.InitializeStarted;
+            if(streaming.InitializeStarted>=0){
+                this.startup.streamingFactorySeconds=streaming.StreamingFactoryCompleted>=0?streaming.StreamingFactoryCompleted-streaming.InitializeStarted:-1;
+                this.startup.geometryConfigureSeconds=streaming.GeometryConfigureCompleted>=0?streaming.GeometryConfigureCompleted-streaming.InitializeStarted:-1;
+                this.startup.recorderStartedSeconds=this.started-streaming.InitializeStarted;
+            }
+            var tiles=streaming.Tiles;
+            this.previousUploads=tiles?.Cache.Uploads??0;
+            this.previousTextured=(tiles?.ExactTiles??0)+(tiles?.AncestorTiles??0);
+            this.startup.gpuColorAlreadyObservedAtConfigure=this.previousUploads>0;
+            this.startup.texturedPropertiesAlreadyObservedAtConfigure=this.previousTextured>0;
+            if(this.startup.gpuColorAlreadyObservedAtConfigure){this.startup.firstGpuColor=this.startup.recorderStartedSeconds;}
+            if(this.startup.texturedPropertiesAlreadyObservedAtConfigure){this.startup.firstTexturedProperties=this.startup.recorderStartedSeconds;}
+            this.startupWriter=new StreamWriter(Path.Combine(directory,"startup.jsonl"),false,new System.Text.UTF8Encoding(false),8192);
             this.recordedCamera=route.GetComponent<Camera>();RenderPipelineManager.endCameraRendering+=this.OnCameraRendered;
         }
 
@@ -156,6 +189,35 @@ namespace Omni.Moon{
             }
         }
 
+        // 描画経路に副作用を加えず、受入 recorder のみが既存カウンターを読む。
+        private void ObserveStartup(double now,MoonGeometrySurface terrain,VirtualizedGeometry.VirtualGeometryGeometryRenderer generic){
+            if(this.startup.initializeStarted<0){return;}
+            double elapsed=now-this.startup.initializeStarted;
+            if(this.startup.initialColorPrefetchConfigured&&this.startup.initialColorInterestInactive<0&&!this.setup.InitialColorRequestsActive){
+                this.startup.initialColorInterestInactive=elapsed;
+                int resident=0;
+                for(int face=0;face<MoonDefinition.FaceCount;face++){
+                    var key=Omni.Streaming.StreamKey.Root(MoonDefinition.AlbedoLayer,face);
+                    if(this.setup.Streaming.Host.GetState(in key)==Omni.Streaming.PayloadState.Resident){resident++;}
+                }
+                this.startup.rootColorResidentWhenInactive=resident;
+            }
+            var tiles=this.setup.Tiles;
+            long uploads=tiles?.Cache.Uploads??0,exact=tiles?.ExactTiles??0,ancestor=tiles?.AncestorTiles??0;
+            if(this.startup.firstSubmittedGeometry<0&&terrain!=null&&terrain.LastDrawnCells>0){this.startup.firstSubmittedGeometry=elapsed;}
+            if(this.startup.firstGpuColor<0&&uploads>this.previousUploads){this.startup.firstGpuColor=elapsed;}
+            if(this.startup.firstTexturedProperties<0&&exact+ancestor>this.previousTextured){this.startup.firstTexturedProperties=elapsed;}
+            this.previousUploads=uploads;this.previousTextured=exact+ancestor;
+            if(elapsed<=30&&now>=this.nextStartup){
+                this.nextStartup=now+.5;
+                var row=new StartupSample{frame=Time.frameCount,seconds=elapsed,drawn=terrain?.LastDrawnCells??-1,
+                    published=generic?.PublishedGroupCount??-1,complete=generic?.CompleteGroupCount??-1,
+                    colorCache=tiles?.Cache.Count??-1,uploads=uploads,exact=exact,ancestor=ancestor,missing=tiles?.MissingTiles??0,
+                    connectionWait=(generic?.Source as VirtualGeometry.World.PlanetMeshGeometrySource)?.ConnectionWaitReason??""};
+                this.startupWriter.WriteLine(JsonUtility.ToJson(row));
+            }
+        }
+
         private void LateUpdate(){
             if(this.writer!=null&&Time.realtimeSinceStartupAsDouble-this.started>900){this.Failure="The camera/tour did not complete within 900 seconds.";this.Complete=true;this.Close();}
         }
@@ -173,6 +235,7 @@ namespace Omni.Moon{
                 position.X.TryToDouble(out double x);position.Y.TryToDouble(out double y);position.Z.TryToDouble(out double z);
                 double ground=GroundField!=null?(double)GroundField.GetValue(this.tour):double.NaN;
                 var terrain=this.setup!=null?this.setup.Geometry:null;
+                this.ObserveStartup(now,terrain,generic);
                 double meshHeight=double.NaN;int meshLevel=-1;
                 if(this.probeSurface&&terrain!=null&&this.tour.AltitudeMeters<30){
                     double3 n=MoonTourMath.Direction(this.tour.LatitudeDegrees,this.tour.LongitudeDegrees);
@@ -227,14 +290,18 @@ namespace Omni.Moon{
                     if(now-this.readyStarted>=this.fixedDuration){this.Complete=true;this.Close();return;}
                 }
                 if(now-this.lastFlush>=1){this.writer.Flush();this.lastFlush=now;}
-                if(this.tour.Elapsed>=MoonOrbitTour.Duration-0.05){this.observedEnd=true;}
-                if(this.observedEnd&&this.tour.Elapsed<1){this.Complete=true;this.Close();}
+                if(this.tour.CompletedLoops>this.initialCompletedLoops){this.Complete=true;this.Close();return;}
                 if(this.endSeconds>0&&this.tour.Elapsed>=this.endSeconds){this.Complete=true;this.Close();}
                 if(now-this.started>900){this.Failure="The tour did not complete within 900 seconds.";this.Complete=true;this.Close();}
             }catch(Exception error){this.Failure=error.ToString();this.Complete=true;this.Close();}
         }
 
-        private void Close(){RenderPipelineManager.endCameraRendering-=this.OnCameraRendered;this.writer?.Dispose();this.writer=null;this.balanceWriter?.Dispose();this.balanceWriter=null;}
+        private void Close(){
+            RenderPipelineManager.endCameraRendering-=this.OnCameraRendered;
+            if(this.writer!=null){try{File.WriteAllText(Path.Combine(this.output,"startup.json"),JsonUtility.ToJson(this.startup,true));}catch(Exception error){Debug.LogWarning("Moon startup summary unavailable: "+error.Message);}}
+            this.writer?.Dispose();this.writer=null;this.balanceWriter?.Dispose();this.balanceWriter=null;
+            this.startupWriter?.Dispose();this.startupWriter=null;
+        }
         private void OnDestroy(){this.Close();}
     }
 }

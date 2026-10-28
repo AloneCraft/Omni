@@ -17,6 +17,7 @@ namespace Omni.Moon{
         [SerializeField,Min(1)] private int concurrentRequests=4;
         [SerializeField,Min(1)] private int memoryBudgetMegabytes=64;
         [SerializeField] private bool useDiskCache=true;
+        [SerializeField,HideInInspector] private bool initialColorPrefetch=true;
         [SerializeField,Min(1)] private int diskCacheMegabytes=256;
         /// <summary>擬似回線: 最初のバイトまでの遅延(秒)と帯域(Mbit/s)。0 は加えない。デモで遅い回線を再現する。</summary>
         [SerializeField,Min(0)] private float simulatedLatencySeconds;
@@ -31,6 +32,7 @@ namespace Omni.Moon{
         public int MemoryBudgetMegabytes=>this.memoryBudgetMegabytes;
         public bool LaneQuery{get=>this.laneQuery;set=>this.laneQuery=value;}
         public bool UseDiskCache=>this.useDiskCache;
+        public bool InitialColorPrefetch=>this.initialColorPrefetch;
         public int DiskCacheMegabytes=>this.diskCacheMegabytes;
         public float SimulatedLatencySeconds{get=>this.simulatedLatencySeconds;set=>this.simulatedLatencySeconds=Mathf.Max(0,value);}
         public float SimulatedMegabitsPerSecond{get=>this.simulatedMegabitsPerSecond;set=>this.simulatedMegabitsPerSecond=Mathf.Max(0,value);}

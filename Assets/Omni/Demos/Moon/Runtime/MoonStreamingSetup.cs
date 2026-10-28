@@ -18,6 +18,9 @@ namespace Omni.Moon{
         [SerializeField] private Material material;
 
         private MoonStreaming streaming;
+        private MoonInitialColorInterest initialColorInterest;
+        private bool initialColorComplete;
+        public bool InitialColorRequestsActive=>this.initialColorInterest!=null;
         private PlanetHeightTerrainSource terrain;
         private VirtualizedGeometry.VirtualGeometryGeometryRenderer genericRenderer;
         private MoonGeometrySurface geometry;
@@ -52,6 +55,10 @@ namespace Omni.Moon{
         private bool detailCompensate=true;
         private float detailMinimumWeight=MoonDefinition.DetailMinimumWeight;
 
+        // Moon/Moon2 受入観測用。値は Unity 起動後の単調時刻で、未到達は -1。
+        public double InitializeStarted{get;private set;}=-1;
+        public double StreamingFactoryCompleted{get;private set;}=-1;
+        public double GeometryConfigureCompleted{get;private set;}=-1;
         public MoonStreaming Streaming=>this.streaming;
         public PlanetHeightTerrainSource Terrain=>this.terrain;
         public MoonGeometrySurface Geometry=>this.geometry;
@@ -106,12 +113,15 @@ namespace Omni.Moon{
 
         public void Initialize(){
             if(this.streaming!=null){return;}
+            this.InitializeStarted=Time.realtimeSinceStartupAsDouble;
             Debug.Log("[Moon] Initializing streaming ("+(this.settings!=null?this.settings.ResolveBaseLocation():"default settings")+")");
             this.terrain=this.GetComponent<PlanetHeightTerrainSource>();
             this.genericRenderer=this.GetComponent<VirtualizedGeometry.VirtualGeometryGeometryRenderer>();
             if(this.terrain==null&&this.genericRenderer==null){Debug.LogError("[Moon] A terrain or generic geometry renderer is required on "+this.name,this);return;}
             MoonStreamingSettings active=this.settings!=null?this.settings:ScriptableObject.CreateInstance<MoonStreamingSettings>();
             this.streaming=MoonStreaming.Create(active);
+            this.StreamingFactoryCompleted=Time.realtimeSinceStartupAsDouble;
+            this.StartInitialColorInterest();
             StreamingBehaviour driver=this.GetComponent<StreamingBehaviour>();
             if(driver==null){driver=this.gameObject.AddComponent<StreamingBehaviour>();}
             driver.Attach(this.streaming.Host,this.streaming.FrameBudget);
@@ -193,6 +203,21 @@ namespace Omni.Moon{
                 this.genericRenderer.Configure(producer,this.material,MoonDefinition.PoolCapacity,targetPixels,maximumDrawGroups:MoonDefinition.DrawSlots);
                 this.geometry=new MoonGenericGeometry(producer,this.genericRenderer);
             }
+            this.GeometryConfigureCompleted=Time.realtimeSinceStartupAsDouble;
+        }
+
+        private void StartInitialColorInterest(){
+            if(this.isActiveAndEnabled&&this.streaming!=null&&(this.settings==null||this.settings.InitialColorPrefetch)&&!this.initialColorComplete&&this.initialColorInterest==null){
+                this.initialColorInterest=new MoonInitialColorInterest(this.streaming.Host);
+            }
+        }
+
+        private void OnEnable(){this.StartInitialColorInterest();}
+        private void OnDisable(){this.initialColorInterest?.Dispose();this.initialColorInterest=null;}
+        private void Update(){
+            if(this.initialColorInterest!=null&&this.initialColorInterest.Update()){
+                this.initialColorComplete=true;this.initialColorInterest=null;
+            }
         }
 
         private readonly System.Collections.Generic.Dictionary<int,Vector4> sourceVectors=new System.Collections.Generic.Dictionary<int,Vector4>();
@@ -205,6 +230,7 @@ namespace Omni.Moon{
             public ScopedCellProperties(MoonStreamingSetup owner,IPlanetCellPropertySource inner){this.owner=owner;this.inner=inner;}
             public void WriteProperties(in PlanetCellKey key,float priority,MaterialPropertyBlock block){
                 this.inner.WriteProperties(in key,priority,block);
+                this.owner.initialColorInterest?.RecordGeometryRequest();
                 block.SetVector("_MoonMeshToMaterial",Vector4.zero);block.SetVector("_MoonMeshToMaterialLow",Vector4.zero);
                 if(this.owner.tileCache!=null){block.SetTexture(TilesId,this.owner.tileCache.Texture);}
                 block.SetTexture(PomHeightId,this.owner.pomTexture!=null?this.owner.pomTexture:Texture2D.blackTexture);
@@ -281,6 +307,7 @@ namespace Omni.Moon{
         }
 
         private void OnDestroy(){
+            this.initialColorInterest?.Dispose();this.initialColorInterest=null;
             this.WriteSourceVector(PomParamsId,Vector4.zero);
             this.WriteSourceVector(DetailParamsId,Vector4.zero);
             this.WriteSourceVector(PomParams4Id,Vector4.zero);

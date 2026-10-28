@@ -14,6 +14,40 @@ namespace VirtualGeometry.World.Tests{
             public bool TryBeginFrame(in VirtualGeometryClusterView view,Transform transform,out PlanetPlacementFrame frame){frame=default;return false;}
             public bool Describe(in PlanetPlacementFrame frame,in PlanetCellFrame cell,out Matrix4x4 world,out Matrix4x4 cull,MaterialPropertyBlock properties){world=cull=Matrix4x4.identity;return false;}
         }
+        private sealed class PropertyCapture:IPlanetCellPropertySource{
+            public PlanetCellKey Key;public float Priority;public int Calls;
+            public void WriteProperties(in PlanetCellKey key,float priority,MaterialPropertyBlock block){Key=key;Priority=priority;Calls++;}
+        }
+        private sealed class SuccessfulPlacement:IPlanetPlacement{
+            public bool UsesProperties=>true;
+            public bool TryBeginFrame(in VirtualGeometryClusterView view,Transform transform,out PlanetPlacementFrame frame){frame=default;return false;}
+            public bool Describe(in PlanetPlacementFrame frame,in PlanetCellFrame cell,out Matrix4x4 world,out Matrix4x4 cull,MaterialPropertyBlock properties){world=Matrix4x4.Translate(Vector3.right);cull=Matrix4x4.Translate(Vector3.up);return true;}
+        }
+        private sealed class PendingGrid:IPlanetCellHeightSource{
+            public PlanetCellHeightStatus TryGetRingHeights(in PlanetCellKey key,float priority,double[] ringHeights,double[] shadingHeights,out bool hasShading){hasShading=false;return PlanetCellHeightStatus.Pending;}
+        }
+        [Test]
+        public void PlacedCellPropertiesReceiveViewErrorWithoutChangingPlacementOrPreparingHeight(){
+            var properties=new PropertyCapture();var pending=new PendingGrid();
+            using(var source=new PlanetMeshGeometrySource(PlanetZeroHeightProvider.Instance,pending,properties,new SuccessfulPlacement(),1737400,30,key=>2)){
+                var key=PlanetCellKey.Root(0).Child(0);int id=source.IdFor(in key);var group=source.Describe(id);var origin=group.Origin;
+                var eye=L.Vector3.Zero;var cull=new VirtualGeometryCullSpace(Vector3.zero,new Plane[6],Matrix4x4.identity,0.1f,false);
+                var planet=new PlanetPlacementFrame(in eye,Matrix4x4.identity,Vector3.zero,1,cull);
+                var low=new VirtualGeometryGeometryView(in eye,Matrix4x4.identity,cull,1,0.25f,0.1f,true,planet);
+                var high=new VirtualGeometryGeometryView(in eye,Matrix4x4.identity,cull,1,4,0.1f,true,planet);
+                var block=new MaterialPropertyBlock();
+                Assert.That(source.TryPlace(id,in low,block,out var first),Is.True);
+                Assert.That(properties.Key,Is.EqualTo(key));Assert.That(properties.Priority,Is.EqualTo(low.ScreenError(in group)).Within(0.0001f));
+                Assert.That(properties.Priority,Is.EqualTo(0.5f).Within(0.0001f));
+                Assert.That(source.TryPlace(id,in high,block,out var second),Is.True);
+                Assert.That(properties.Calls,Is.EqualTo(2));Assert.That(properties.Key,Is.EqualTo(key));
+                Assert.That(properties.Priority,Is.EqualTo(high.ScreenError(in group)).Within(0.0001f));Assert.That(properties.Priority,Is.EqualTo(8f).Within(0.0001f));
+                Assert.That(first.ObjectToWorld,Is.EqualTo(Matrix4x4.Translate(Vector3.right)));Assert.That(second.ObjectToWorld,Is.EqualTo(first.ObjectToWorld));
+                Assert.That(first.ObjectToCull,Is.EqualTo(Matrix4x4.Translate(Vector3.up)));Assert.That(second.ObjectToCull,Is.EqualTo(first.ObjectToCull));
+                Assert.That(source.Describe(id).Origin,Is.EqualTo(origin));Assert.That(source.Prepare(id,0.5f),Is.False);
+                Assert.Throws<InvalidOperationException>(()=>source.ReadAsync(id,System.Threading.CancellationToken.None));
+            }
+        }
         private static PlanetMeshGeometrySource Source()=>new PlanetMeshGeometrySource(PlanetZeroHeightProvider.Instance,null,null,new Placement(),1737400,30,key=>1);
         [Test]
         public void ReusingARegularTopologyDoesNotDuplicateTheSameLeafAndRootIndexLists(){

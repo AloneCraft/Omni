@@ -94,7 +94,7 @@ Moon2 sceneは生成済み。固定2mで公開が9領域/LOD1に留まる問題�
 
 固定2mの色比較はLogical位置・姿勢・解像度が同一で、対象地形を描画している。別途、同じCameraのVG描画後に色と深度を同一frameで取得し、両方式のview/projection行列が一致することを確認した。共通地形1,385,031画素のrender-eye深度相対差は中央値2.16e-7、99百分位0.000724だが、1%を超える133画素を含み、最大差0.4783を保持する。Radial有効時の値を物理的なメートルと読み替えず、画素完全一致や全視点の同等性を合格としない。
 
-安定した作業ソースでVG 834件成功・1件明示除外、Moon 86件成功、Streaming 260件成功を確認した。基盤コミット候補単独のC#隔離コンパイルは別に確認し、候補単独のGPU/Shader受入とは区別する。実シーンの性能受入とユーザーによる見た目の確認は残っている。結果・XML・source hashは `TestResults/MoonGenericMesh/ConnectedIntegration-20261028/balance-stall-20261028/`、3面動画は同階層の `T2-T3-T4-comparison-20261028/route-aligned-tour.mp4` に対応付ける。
+安定した作業ソースでVG 835件成功・1件明示除外、Moon 87件成功、Streaming 260件成功を確認した。基盤コミット候補単独のC#隔離コンパイルは別に確認し、候補単独のGPU/Shader受入とは区別する。実シーンの性能受入とユーザーによる見た目の確認は残っている。結果・XML・source hashは `TestResults/MoonGenericMesh/ConnectedIntegration-20261028/balance-stall-20261028/`、3面動画は同階層の `T2-T3-T4-comparison-20261028/route-aligned-tour.mp4` に対応付ける。
 
 3072slot・4485頂点/slotの同条件で、接続poolの内部位置12B/属性16Bと共有境界表を測定する。canonicalのCPU slot表と変換scratchは使用数に応じて確保し、固定GPU容量を増やさない。小さいfixtureでは参照表の固定費が勝って容量が増える場合があり、cold作成、準備済み公開の再利用、描画CPU/GPU、実シーンの標高生成を別の計時範囲として報告する。数値は `ConnectedIntegration-20261028` の測定条件と結果に属し、他の惑星の合格基準へ流用しない。
 
@@ -107,3 +107,16 @@ Moon2 sceneは生成済み。固定2mで公開が9領域/LOD1に留まる問題�
 動画route27.5秒付近の旧Genericは最深LOD0、Surfaceと修正後GenericはLOD4だった。修正後Genericの元画像には色タイルGPU0枚・upload0・exact/ancestor/none=0/0/33624を記録しており、色画像未到着時の灰色fallbackである。旧Genericには同時点で色タイル10枚が到着していた。旧版は修正前の比較資料であり、採用候補ではない。
 
 別の固定route27.5秒で60秒静止する比較では、両方式のLogical位置・姿勢・高度が一致し、45秒以降の画像でGeneric128枚、Surface94枚の色タイル到着を確認した。地形画素unionの平均RGB絶対差は0.379/255だった。ただし、移動中の色配信の追従は未解決であり、静止して到着を待った結果をその受入へ流用しない。高さ要求と色要求の優先度差は原因候補で、runtimeの要求状態を区別するまでは確定原因としない。記録は `UserVisualReview-20261029` に保全する。
+
+
+## 色要求と初期表示の現行処理
+
+表示セルの材質要求には、固定値1ではなく同じViewで計算した画面誤差を渡す。非有限・負値は既存geometry controllerと同じ0へ正規化する。接地の強制優先度や取得予算は変えない。実TryPlaceを通す回帰は修正前20成功/1失敗、修正後21成功で、配置・Logical原点・高さ未準備時の拒否も維持した。
+
+初回は実際の色root6面だけを通常の優先度1で先行要求し、地形公開後まで色要求を待つ依存を除く。描画要求と6面のCPU Residentが揃ったら所有interestを解放し、disable/destroyでも解放する。GPUへの配置と実際の色propertiesは従来の描画経路だけで行い、Exact/Ancestor/MissingやReadyを先行取得から偽装しない。非表示設定initialColorPrefetchは検証時の切替に使い、既定は有効である。
+
+同一コード・ディスクキャッシュなし・順序を入れ替えた各3回のEditor実行では、初期化からの最初のgeometry submission中央値は無効1.222秒/有効1.178秒、色properties観測は無効2.865秒/有効1.324秒。各条件の幅と全6runはStartupBenchmark/summary.jsonに残す。少数のローカル測定であり、プロセス起動全体、HTTP、冷えたOSキャッシュ、Windows/WebGPUの速度へ一般化しない。約2.5秒の保存画像では、無効側は色画像なし、有効側は月面の色画像を表示していた。
+
+周回観測は終点直前0.05秒の描画を必要とせず、成功した自動経路のCompletedLoops増分で終了する。Seekや手動姿勢では増やさず、C7の短い自然周回で自動終了を確認した。1frameで複数周を飛び越すケースの正確な周回数は未検証。観測はInitializeの段階時刻・geometry submission・sourceの色counterを記録し、GPU画素と区別する。
+
+T5は全14段階と1cmの準備済み24frameで接地高さ差0を記録し、最初のloopをCSVで確認した。ただし旧recorderが終点判定を逃し、所有Playを手動停止したためformal recorder結果はUnavailableである。これを自動完走Passedへ書き換えない。見た目の最終受入と横展開条件は引き続き未充足。
