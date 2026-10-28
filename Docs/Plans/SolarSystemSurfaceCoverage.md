@@ -6,7 +6,7 @@
 
 ## 現状の観察
 
-- `SolarSurfaceCatalog` の実行時定義はEarth、Venus、Moon、Mercury、Mars。Earth/Venusはローカル格子／手続き、他3体はpackを利用する。
+- `SolarSurfaceCatalog` の実行時定義は既存5体、画像推定14体、手続き推定5体の計24体。EarthとVenusおよび追加手続き5体はローカル供給元、残り17体は外部packを利用する。実形状3体は別のmesh接地経路へ接続する。
 - 14体の画像推定高さと陰影除去済み色画像は実体・来歴を照合済み。高さの尺度は未校正、観測域マスクは不明であり、実測DEMではない。
 - 元metadataの基準半径は全14体でdescriptorと一致する。IAUの三軸半径のaとは10体で異なる。Ceresは17,600 m、Iapetusは11,200 m小さい。これは基準球と三軸半径の比較結果であり、元データの誤りを実証したものではない。
 - 既存Earth、Moon、Mercury、Marsも地形資料の基準球とIAU三軸半径を分ける。`SolarSurfaceStreaming` はpackとDefinitionの基準半径の一致を検査する。
@@ -35,11 +35,17 @@ Moon2の汎用VGを他デモへ移植すること、archive v7 GPUやDirectStora
 
 元のf32高さを変更せず、元metadataの基準半径をpackとDefinitionへ一致させる。IAUのaへ基準球を置換したり、半径差を高さへ足したり、振幅を再調整したりしない。生成時に仮定した半径・入射角60度・未校正・coverage Unknownを来歴へ残す。
 
-既存のheight/albedo bakerと供給元を使う。source解像度から焼成上限を選び、量子化誤差と絶対高さの保守上界を検査する。既存Europa入力は現descriptorと高さhash・色のsource hashが一致するため再利用する。新定義は最初Pendingとし、既存Editor検証用の明示スコープで1体ずつ検証する。常用カタログへの昇格とPlayer/WebGPU受入を別に記録する。
+既存のheight/albedo bakerと供給元を使う。source解像度から焼成上限を選び、量子化誤差と絶対高さの保守上界を検査する。既存Europa入力は現descriptorと高さhash・色のsource hashが一致するため再利用する。新定義は最初Pendingとし、Editor検証用の明示スコープで1体ずつ検証してから通常カタログへ加える。Readyは供給元を通常使用できる定義の印であり、画像推定の実測精度や実行時配信成功を保証しない。Player/WebGPUの受入は別に記録する。
 
 ### 手続き5体
 
 Io/Titan/Miranda/Umbriel/Oberonは標高を実測としない。既存ローカル地形の方法を使い、IDに由来する安定seedと明示した上界を持たせる。色は既存全球画像を使い、描画と接地は同じ手続き供給元を使う。本文・UIの地形説明を手続き推定とする。
+
+これらの5体はReadyの値にかかわらずpack焼成の対象にしない。Earth/Venusの既存焼成入口の互換性は維持する。実行時のReadyと焼成入力の有無を混同しない。
+
+### 外部配信
+
+streamed17体には各12pack、計204 OTPが必要。Player本体へpackを埋め込まず、明示したcontent manifestから最大4MiBのchunkとして読む。新しいmanifestを作る際は既存出力を上書きせず、全chunk・論理file・入力packのhashと必要パスの閉包を照合する。分割データのローカル照合、HTTP/CORS、Windows Player、WebGPUの描画・着陸は別の受入とする。
 
 ### 実形状3体
 

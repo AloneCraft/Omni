@@ -153,6 +153,8 @@ namespace Omni.SolarSystem.Exploration.Ui{
             ExplorationTarget current=this.session.Current;
             this.name.text=current==null?Text("対象を選んでください","Select a target"):DisplayName(current);
             this.details.text=current==null?string.Empty:Kind(current)+"\n"+(current.EstimatedRadius?Text("推定半径 ","Estimated radius "):Text("半径 ","Radius "))+current.RadiusMeters.ToString("G6",CultureInfo.InvariantCulture)+" m";
+            if(current!=null&&current.LegacyBody>=0&&current.SurfaceEvidence==SurfaceEvidence.ImageEstimated)this.details.text+="\n"+Text("地形: 画像からの推定（実測・校正済みではありません）","Terrain: image estimate (not measured or calibrated)");
+            if(current!=null&&current.LegacyBody>=0&&current.SurfaceEvidence==SurfaceEvidence.Procedural)this.details.text+="\n"+Text("地形: 手続きによる推定（実測ではありません）","Terrain: procedural estimate (not measured)");
             if(current!=null&&current.MinorRow>=0){if(current.SurfaceEvidence==SurfaceEvidence.Procedural)this.details.text+="\n"+Text("形状: 手続きによる推定","Shape: procedural estimate");this.details.text+="\n"+Text("地表への降下・着陸は未対応です。","Surface descent and landing are unavailable.");}
             this.movement.text=this.session.Moving?Text("移動中","Moving"):string.Empty;
             if(this.session.NavigationNotice!=null){this.movement.text=Text("移動できません（データや操作環境を確認してください）","Navigation unavailable: check data and host");}

@@ -40,6 +40,23 @@ namespace Omni.SolarSystem.Tests{
             foreach(SolarBody body in SolarBodies.All){Assert.That(SolarCatalogNavigator.TryBody(catalog.Get(SolarExplorationCatalog.IdOf(body)),out SolarBody resolved),Is.True);Assert.That(resolved,Is.EqualTo(body));}
             Assert.That(SolarCatalogNavigator.TryBody(catalog.Search("Sedna",100).First(),out _),Is.False);
         }
+        [TestCase(SolarLanguage.Japanese, "地形: 画像からの推定（実測・校正済みではありません）", "地形: 手続きによる推定（実測ではありません）")]
+        [TestCase(SolarLanguage.English, "Terrain: image estimate (not measured or calibrated)", "Terrain: procedural estimate (not measured)")]
+        public void SelectionShowsEvidenceInTheVisibleDetails(SolarLanguage language,string image,string procedural){
+            var previous=SolarSystemStrings.Language;
+            try{
+                SolarSystemStrings.Language=language;
+                using(var session=new ExplorationSession(Catalog()))using(var view=new SolarCatalogView(session)){
+                    bool Has(string text)=>view.Root.Query<Label>().ToList().Any(label=>label.text!=null&&label.text.Contains(text));
+                    Assert.That(session.Select(SolarExplorationCatalog.IdOf(SolarBody.Europa)),Is.True);
+                    Assert.That(Has(image),Is.True);Assert.That(Has(procedural),Is.False);
+                    Assert.That(session.Select(SolarExplorationCatalog.IdOf(SolarBody.Io)),Is.True);
+                    Assert.That(Has(procedural),Is.True);Assert.That(Has(image),Is.False);
+                    Assert.That(session.Select(SolarExplorationCatalog.IdOf(SolarBody.Earth)),Is.True);
+                    Assert.That(Has(procedural)||Has(image),Is.False);
+                }
+            }finally{SolarSystemStrings.Language=previous;}
+        }
         [Test] public void TargetButtonsUseReadableThemeHeightAndSurviveSelectionOnlyChanges(){
             using(var session=new ExplorationSession(Catalog()))using(var view=new SolarCatalogView(session)){
                 session.SetProfile(ExplorationProfile.Full);

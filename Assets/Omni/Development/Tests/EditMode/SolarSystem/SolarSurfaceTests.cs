@@ -436,21 +436,48 @@ namespace Omni.SolarSystem.Tests{
             Assert.That(SolarSurfaceCatalog.TryGet(SolarBody.Venus,out var venus),Is.True);Assert.That(venus.LocalTerrain,Is.True,"Venusの近景は説明付き手続き地形");
             int count=0;
             foreach(SolarSurfaceDefinition definition in SolarSurfaceCatalog.All){Assert.That(definition.Ready,Is.True);count++;}
-            Assert.That(count,Is.EqualTo(5));
+            Assert.That(count,Is.EqualTo(24),"既存5体と受入後の推定19体");
             var pending=new System.Collections.Generic.List<SolarSurfaceDefinition>(SolarSurfaceCatalog.Pending);
-            Assert.That(pending.Count,Is.EqualTo(14),"未受入の画像推定14体は着陸可能な定義から分離する");
+            Assert.That(pending.Count,Is.EqualTo(0));
+            var promoted=new System.Collections.Generic.List<SolarSurfaceDefinition>();
+            foreach(var definition in SolarSurfaceCatalog.All)if(definition.Body!=SolarBody.Earth&&definition.Body!=SolarBody.Venus&&definition.Body!=SolarBody.Moon&&definition.Body!=SolarBody.Mercury&&definition.Body!=SolarBody.Mars)promoted.Add(definition);
             var seen=new System.Collections.Generic.HashSet<SolarBody>();
-            foreach(var definition in pending){
+            foreach(var definition in promoted){
                 Assert.That(seen.Add(definition.Body),Is.True);
-                Assert.That(definition.Ready,Is.False);
-                Assert.That(definition.LocalTerrain,Is.False);
-                Assert.That(SolarSurfaceCatalog.TryGet(definition.Body,out _),Is.False);
+                Assert.That(definition.Ready,Is.True);
+                Assert.That(SolarSurfaceCatalog.TryGet(definition.Body,out _),Is.True);
                 Assert.That(SolarSurfaceCatalog.TryGetForBake(definition.Body,out var candidate),Is.True);
                 Assert.That(candidate,Is.SameAs(definition));
-                Assert.That(definition.Credits,Does.Contain("ImageEstimated").And.Contain("coverage Unknown"));
                 Assert.That(definition.ReferenceRadiusMeters,Is.GreaterThan(0));
                 Assert.That(definition.HeightMaximumMeters,Is.LessThanOrEqualTo(32767.0*definition.HeightStepMeters));
+                if(definition.Body==SolarBody.Io||definition.Body==SolarBody.Titan||definition.Body==SolarBody.Miranda||definition.Body==SolarBody.Umbriel||definition.Body==SolarBody.Oberon){
+                    Assert.That(definition.LocalTerrain,Is.True);
+                    Assert.That(definition.Credits,Does.Contain("ProceduralEstimated").And.Contain("not measured topography"));
+                    Assert.That(definition.HeightMaximumMeters,Is.GreaterThan(0));
+                    Assert.That(definition.AlbedoSourceId,Is.Null,"既存全球Materialの_BaseMapを使い、pack source IDは作らない");
+                    Assert.That(definition.DetailSeed,Is.EqualTo(unchecked((uint)(int)definition.Body)));
+                    Assert.That(definition.MaximumLevel,Is.EqualTo(26));Assert.That(definition.TargetPixels,Is.EqualTo(4f));Assert.That(definition.TileCacheSlices,Is.EqualTo(768));
+                }else{
+                    Assert.That(definition.LocalTerrain,Is.False);
+                    Assert.That(definition.Credits,Does.Contain("ImageEstimated").And.Contain("coverage Unknown"));
+                }
             }
+            Assert.That(promoted.FindAll(d=>d.LocalTerrain).Count,Is.EqualTo(5));
+            Assert.That(promoted.FindAll(d=>!d.LocalTerrain).Count,Is.EqualTo(14));
+            // Ready は公開可否であり、procedural local が焼成入力を持つという意味ではない。
+            // 存在しない準備先を渡し、入出力や bake より先に拒否されることを確かめる。
+            string missing=Path.Combine(Path.GetTempPath(),"solar-missing-"+Guid.NewGuid().ToString("N"));
+            foreach(SolarBody body in new[]{SolarBody.Io,SolarBody.Titan,SolarBody.Miranda,SolarBody.Umbriel,SolarBody.Oberon}){
+                Assert.That(SolarSurfaceCatalog.TryGet(body,out var definition),Is.True);
+                Assert.Throws<InvalidOperationException>(()=>Omni.SolarSystem.Editor.SolarSurfacePackBuilder.BuildHeights(definition,0,missing,missing),body.ToString());
+                Assert.Throws<InvalidOperationException>(()=>Omni.SolarSystem.Editor.SolarSurfacePackBuilder.BuildAlbedo(definition,0,missing,missing),body.ToString());
+            }
+            foreach(SolarBody body in new[]{SolarBody.Earth,SolarBody.Venus}){
+                Assert.That(SolarSurfaceCatalog.TryGet(body,out var definition),Is.True);
+                Assert.Throws<FileNotFoundException>(()=>Omni.SolarSystem.Editor.SolarSurfacePackBuilder.BuildHeights(definition,0,missing,missing),body.ToString());
+                Assert.Throws<FileNotFoundException>(()=>Omni.SolarSystem.Editor.SolarSurfacePackBuilder.BuildAlbedo(definition,0,missing,missing),body.ToString());
+            }
+
         }
 
         [Test]

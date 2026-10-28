@@ -11,8 +11,8 @@ namespace Omni.SolarSystem.Surface{
     public sealed class SolarSurfaceDefinition{
         public SolarBody Body{get;set;}
         /// <summary>
-        /// 高さと色の pack がそろい、受入を通っているか。false の天体は実行時に地表を持たない(降りられない)が、pack の焼成(Editor)からは引ける。
-        /// 色の元データが決まっていない天体を、半端な状態で降りられるようにしないための印。
+        /// 地表供給元を通常使用できる定義か。false は焼成・専用検証には使えても通常実行では使わない。
+        /// 推定地形の実測精度や実行時の配信成功を保証する値ではない。
         /// </summary>
         public bool Ready{get;set;}=true;
         /// <summary>packではなく既存ローカル格子/手続き高さと全球色画像を使う地形。</summary>
@@ -158,6 +158,14 @@ namespace Omni.SolarSystem.Surface{
             {
                 if (definition.Ready) throw new InvalidOperationException("Estimated surface candidates must remain pending.");
                 if (s_Definitions.ContainsKey(definition.Body)) throw new InvalidOperationException("Duplicate Solar surface definition.");
+                definition.Ready=true; // 検証済みの提供元を公開。推定地形の精度保証ではない。
+                s_Definitions.Add(definition.Body, definition);
+            }
+            foreach (SolarSurfaceDefinition definition in SolarProceduralSurfaceDefinitions.CreateAll())
+            {
+                if (definition.Ready || !definition.LocalTerrain) throw new InvalidOperationException("Procedural candidates must remain pending and local.");
+                if (s_Definitions.ContainsKey(definition.Body)) throw new InvalidOperationException("Duplicate Solar surface definition.");
+                definition.Ready=true; // 検証済みの提供元を公開。推定地形の精度保証ではない。
                 s_Definitions.Add(definition.Body, definition);
             }
         }

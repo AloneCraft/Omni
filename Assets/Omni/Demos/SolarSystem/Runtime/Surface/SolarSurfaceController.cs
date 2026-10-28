@@ -37,12 +37,16 @@ namespace Omni.SolarSystem.Surface{
         private SolarSurfaceDefinition m_EditorValidationDefinition;
         private object m_EditorValidationOwner;
 
+        private static bool IsPendingStreamedEditorBody(SolarBody body)=>body==SolarBody.Europa||body==SolarBody.Ganymede||body==SolarBody.Callisto||body==SolarBody.Enceladus||body==SolarBody.Tethys||body==SolarBody.Dione||body==SolarBody.Rhea||body==SolarBody.Iapetus||body==SolarBody.Ariel||body==SolarBody.Titania||body==SolarBody.Triton||body==SolarBody.Ceres||body==SolarBody.Pluto||body==SolarBody.Charon;
+        private static bool IsPendingLocalEditorBody(SolarBody body)=>body==SolarBody.Io||body==SolarBody.Titan||body==SolarBody.Miranda||body==SolarBody.Umbriel||body==SolarBody.Oberon;
         /// <summary>Play 中の停止済み Controller にだけ未受入定義を設定する。カタログは変更しない。</summary>
         public IDisposable SetEditorValidationDefinition(SolarSurfaceDefinition definition){
             if(!Application.isPlaying||this.m_Definition!=null||this.m_Switch.State!=SolarSurfaceState.Far){throw new InvalidOperationException("Validation injection requires a Far controller in Play mode.");}
-            if(definition==null||definition.Ready||definition.LocalTerrain||(definition.Body!=SolarBody.Europa&&definition.Body!=SolarBody.Ganymede&&definition.Body!=SolarBody.Callisto&&definition.Body!=SolarBody.Enceladus&&definition.Body!=SolarBody.Tethys&&definition.Body!=SolarBody.Dione&&definition.Body!=SolarBody.Rhea&&definition.Body!=SolarBody.Iapetus&&definition.Body!=SolarBody.Ariel&&definition.Body!=SolarBody.Titania&&definition.Body!=SolarBody.Triton&&definition.Body!=SolarBody.Ceres&&definition.Body!=SolarBody.Pluto&&definition.Body!=SolarBody.Charon)){throw new ArgumentException("Expected a pending streamed image-estimated definition.",nameof(definition));}
+            bool streamed=definition!=null&&!definition.LocalTerrain&&IsPendingStreamedEditorBody(definition.Body);
+            bool local=definition!=null&&definition.LocalTerrain&&IsPendingLocalEditorBody(definition.Body);
+            if(definition==null||definition.Ready||(!streamed&&!local)){throw new ArgumentException("Expected a whitelisted pending streamed or local definition.",nameof(definition));}
             if(this.m_EditorValidationDefinition!=null){throw new InvalidOperationException("Validation definition already installed.");}
-            if(!SolarSurfaceCatalog.TryGetForBake(definition.Body,out var pending)||pending==null||pending.Ready||pending.LocalTerrain||SolarSurfaceCatalog.TryGet(definition.Body,out _)){throw new InvalidOperationException("Validation body must have a pending streamed catalog definition.");}
+            if(!SolarSurfaceCatalog.TryGetForBake(definition.Body,out var pending)||pending==null||pending.Ready||pending.LocalTerrain!=definition.LocalTerrain||SolarSurfaceCatalog.TryGet(definition.Body,out _)){throw new InvalidOperationException("Validation body must match a pending catalog definition type.");}
             this.m_EditorValidationDefinition=definition;this.m_EditorValidationOwner=new object();
             this.m_LandingSites.Remove(definition.Body);
             return new EditorValidationLease(this,this.m_EditorValidationOwner);
@@ -245,8 +249,9 @@ namespace Omni.SolarSystem.Surface{
                 for(int i=0;i<heights.Length;i++){heights[i]=Math.Max(0,heights[i]);}
                 this.m_Heights=new PlanetEquirectangularHeightProvider(heights,2880,1440,radius);
             }else{
-                // Venusのこの近景は説明付きの手続き地形。実測DEMとして扱わない。
-                this.m_Heights=new PlanetAmplifiedHeightProvider(new SolarLevelHeight(),radius,200000,1800,0.87,0.1,20261025u);
+                // Venusと追加5体の近景は説明付きの手続き地形。実測DEMとして扱わない。
+                uint seed=definition.Body==SolarBody.Venus?20261025u:definition.DetailSeed;
+                this.m_Heights=new PlanetAmplifiedHeightProvider(new SolarLevelHeight(),radius,200000,1800,0.87,0.1,seed);
             }
             this.m_Material=new Material(this.m_TerrainMaterial){name="Solar local surface "+definition.Body};
             bool earth=definition.Body==SolarBody.Earth;

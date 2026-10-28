@@ -78,13 +78,23 @@ namespace Omni.SolarSystem.Editor{
         /// </summary>
         public static string BuildAlbedo(SolarBody body,int maximumLevel,string outputRoot){
             if(!SolarSurfaceCatalog.TryGetForBake(body,out SolarSurfaceDefinition definition)){throw new InvalidOperationException(body+" の地表の定義がありません。");}
-            string folderOfPrepared=s_PreparedFolder??ProjectPath(PreparedFolder);
+            if(definition.LocalTerrain&&definition.Body!=SolarBody.Earth&&definition.Body!=SolarBody.Venus){throw new InvalidOperationException(body+" は LocalTerrain のため pack を焼きません。");}
+            return BuildAlbedo(definition,maximumLevel,outputRoot,s_PreparedFolder??ProjectPath(PreparedFolder));
+        }
+
+        /// <summary>Editor明示入口の一body候補用。実行時catalogやコマンドラインを変更せず既存bakerを使う。</summary>
+        public static string BuildAlbedo(SolarSurfaceDefinition definition,int maximumLevel,string outputRoot,string preparedFolder){
+            if(definition==null){throw new ArgumentNullException(nameof(definition));}
+            if(definition.LocalTerrain&&definition.Body!=SolarBody.Earth&&definition.Body!=SolarBody.Venus){throw new InvalidOperationException(definition.Body+" は LocalTerrain のため pack を焼きません。");}
+            SolarBody body=definition.Body;
+            string folderOfPrepared=preparedFolder;
             string stem=Path.Combine(folderOfPrepared,body.ToString().ToLowerInvariant()+"-albedo");
             if(!File.Exists(stem+".json")){
                 throw new FileNotFoundException("準備した色の画像がありません(python -E -P Tools/PrepareSolarSurfaces.py "+body.ToString().ToLowerInvariant()+" --albedo): "+stem+".json");
             }
             PreparedAlbedo info=JsonUtility.FromJson<PreparedAlbedo>(File.ReadAllText(stem+".json",Encoding.UTF8));
             if(info==null||info.width<2||info.height<2||string.IsNullOrEmpty(info.binary)){throw new InvalidDataException("準備した色の情報が不正です: "+stem+".json");}
+            if(info.sourceId!=definition.AlbedoSourceId){throw new InvalidDataException("色の元データが定義と違います: "+info.sourceId+" / "+definition.AlbedoSourceId);}
             int channels=info.channels==0?3:info.channels;
             if(channels!=1&&channels!=3){throw new InvalidDataException("色の画像のチャンネル数 "+channels+" は扱えません。");}
             float[] tint=channels==1?(info.tint!=null&&info.tint.Length==3?info.tint:new[]{1f,1f,1f}):null;
@@ -217,7 +227,16 @@ namespace Omni.SolarSystem.Editor{
 
         public static string BuildHeights(SolarBody body,int maximumLevel,string outputRoot){
             if(!SolarSurfaceCatalog.TryGetForBake(body,out SolarSurfaceDefinition definition)){throw new InvalidOperationException(body+" の地表の定義がありません。");}
-            PlanetEquirectangularHeightProvider heights=LoadPrepared(body,definition,out PreparedHeight info);
+            if(definition.LocalTerrain&&definition.Body!=SolarBody.Earth&&definition.Body!=SolarBody.Venus){throw new InvalidOperationException(body+" は LocalTerrain のため pack を焼きません。");}
+            return BuildHeights(definition,maximumLevel,outputRoot,s_PreparedFolder??ProjectPath(PreparedFolder));
+        }
+
+        /// <summary>Editor明示入口の一body候補用。明示preparedから既存格子readerとheight bakerへ渡す。</summary>
+        public static string BuildHeights(SolarSurfaceDefinition definition,int maximumLevel,string outputRoot,string preparedFolder){
+            if(definition==null){throw new ArgumentNullException(nameof(definition));}
+            if(definition.LocalTerrain&&definition.Body!=SolarBody.Earth&&definition.Body!=SolarBody.Venus){throw new InvalidOperationException(definition.Body+" は LocalTerrain のため pack を焼きません。");}
+            SolarBody body=definition.Body;
+            PlanetEquirectangularHeightProvider heights=LoadPrepared(body,definition,preparedFolder,out PreparedHeight info);
             string folder=Path.Combine(outputRoot,body.ToString());
             Directory.CreateDirectory(folder);
             var timer=Stopwatch.StartNew();
@@ -249,8 +268,8 @@ namespace Omni.SolarSystem.Editor{
         }
 
         /// <summary>準備した格子を読む。半径・刻みで収まる範囲・格子の大きさが定義と合わなければ失敗する。</summary>
-        private static PlanetEquirectangularHeightProvider LoadPrepared(SolarBody body,SolarSurfaceDefinition definition,out PreparedHeight info){
-            string stem=Path.Combine(s_PreparedFolder??ProjectPath(PreparedFolder),body.ToString().ToLowerInvariant()+"-height");
+        private static PlanetEquirectangularHeightProvider LoadPrepared(SolarBody body,SolarSurfaceDefinition definition,string preparedFolder,out PreparedHeight info){
+            string stem=Path.Combine(preparedFolder,body.ToString().ToLowerInvariant()+"-height");
             if(!File.Exists(stem+".json")||!File.Exists(stem+".f32")){
                 throw new FileNotFoundException("準備した高さの格子がありません(python -E -P Tools/PrepareSolarSurfaces.py "+body.ToString().ToLowerInvariant()+"): "+stem+".json/.f32");
             }
