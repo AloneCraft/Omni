@@ -658,7 +658,7 @@ namespace Omni.SolarSystem{
         }
 
         private void UpdateTour(bool activity){
-            int next=this.m_Tour.Update(UnityEngine.Time.realtimeSinceStartupAsDouble,activity);
+            int next=this.m_Tour.Update(UnityEngine.Time.realtimeSinceStartupAsDouble,activity,this.ExplorationRunning);
             if(next>=0){this.ApplyPreset(SolarSystemPresets.All[next]);}
         }
 

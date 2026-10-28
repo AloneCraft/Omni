@@ -29,6 +29,8 @@ namespace Omni.Exploration{
         ExplorationProfile Profile{get;}
         string Query{get;}
         ExplorationPage Page{get;}
+        /// <summary>ページ外を含む既知対象を参照し、状態を変更しない。</summary>
+        bool TryGetTarget(ExplorationTargetId id,out ExplorationTarget target);
         bool Moving{get;}
         bool CanBack{get;}
         bool CanForward{get;}
@@ -64,6 +66,7 @@ namespace Omni.Exploration{
         public bool Moving=>!this.disposed&&this.navigator!=null&&this.navigator.Moving;
         public bool CanBack=>this.cursor>0;
         public bool CanForward=>this.cursor+1<this.history.Count;
+        public bool TryGetTarget(ExplorationTargetId id,out ExplorationTarget target){this.RequireActive();return this.byId.TryGetValue(id,out target);}
         public ExplorationSession(IExplorationCatalog catalog,IExplorationNavigator navigator=null,int pageSize=32){
             if(catalog==null){throw new ArgumentNullException(nameof(catalog));}
             if(pageSize<1||pageSize>100){throw new ArgumentOutOfRangeException(nameof(pageSize));}

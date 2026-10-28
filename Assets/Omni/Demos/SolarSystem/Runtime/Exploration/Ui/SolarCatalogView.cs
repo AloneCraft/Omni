@@ -10,6 +10,11 @@ namespace Omni.SolarSystem.Exploration.Ui{
     /// <summary>各hostが個別に持つ表示倍率。共有PanelSettingsやSceneへ保存しない。</summary>
     public sealed class SolarCatalogViewState{
         public int UiPercent{get;private set;}=100;
+        private readonly HashSet<ExplorationTargetId> collapsed=new HashSet<ExplorationTargetId>();
+        public bool ContextCollapsed{get;private set;}
+        public bool IsCollapsed(ExplorationTargetId id)=>this.collapsed.Contains(id);
+        public void Toggle(ExplorationTargetId id){if(!this.collapsed.Remove(id))this.collapsed.Add(id);}
+        public void ToggleContext(){this.ContextCollapsed=!this.ContextCollapsed;}
         public void SetPercent(int percent){if(percent!=100&&percent!=125&&percent!=150){throw new ArgumentOutOfRangeException(nameof(percent));}this.UiPercent=percent;}
     }
 
@@ -42,10 +47,14 @@ namespace Omni.SolarSystem.Exploration.Ui{
         private readonly TextField query;
         private readonly DropdownField profile,scale;
         private readonly VisualElement rows;
+        private readonly ScrollView results;
         private readonly Label pageLabel,name,details,movement;
         private readonly Dictionary<ExplorationTargetId,Button> targetButtons=new Dictionary<ExplorationTargetId,Button>();
         private readonly List<ExplorationTargetId> rowIds=new List<ExplorationTargetId>();
         private bool spaceHeld;
+        private string treeSignature="";
+        private SolarLanguage renderedLanguage;
+        private IVisualElementScheduledItem languagePoll;
         private readonly Button previous,next;
         private bool disposed;
         public event Action<bool> TextInputFocusChanged;
@@ -63,8 +72,8 @@ namespace Omni.SolarSystem.Exploration.Ui{
             this.profile=new DropdownField(new List<string>{Text("代表","Highlights"),Text("詳細","Detailed"),Text("全件","All")},(int)session.Profile){name="catalog-profile"};this.profile.style.flexGrow=1;settings.Add(this.profile);
             this.scale=new DropdownField(new List<string>{"100%","125%","150%"},this.state.UiPercent==100?0:this.state.UiPercent==125?1:2){name="catalog-scale"};settings.Add(this.scale);
             this.query=new TextField{name="catalog-query",label=Text("検索","Search")};this.Root.Add(this.query);
-            var list=new ScrollView(ScrollViewMode.Vertical);list.AddToClassList("catalog-results");this.Root.Add(list);
-            this.rows=new VisualElement();list.Add(this.rows);
+            this.results=new ScrollView(ScrollViewMode.Vertical);this.results.AddToClassList("catalog-results");this.Root.Add(this.results);
+            this.rows=new VisualElement();this.results.Add(this.rows);
             var pages=Row();this.Root.Add(pages);
             this.previous=new Button(()=>session.SetPage(Math.Max(0,session.Page.Offset-session.Page.PageSize))){text=Text("前の一覧","Previous"),name="catalog-page-back"};pages.Add(this.previous);
             this.next=new Button(()=>session.SetPage(session.Page.Offset+session.Page.PageSize)){text=Text("次の一覧","Next"),name="catalog-page-next"};pages.Add(this.next);
@@ -77,11 +86,12 @@ namespace Omni.SolarSystem.Exploration.Ui{
             this.query.RegisterCallback<FocusInEvent>(evt=>this.TextInputFocusChanged?.Invoke(true));
             this.query.RegisterCallback<FocusOutEvent>(evt=>this.TextInputFocusChanged?.Invoke(false));
             this.profile.RegisterValueChangedCallback(evt=>session.SetProfile((ExplorationProfile)this.profile.index));
-            this.scale.RegisterValueChangedCallback(evt=>{this.state.SetPercent(this.scale.index==0?100:this.scale.index==1?125:150);SolarCatalogTheme.Apply(this.Root,this.state.UiPercent);});
+            this.scale.RegisterValueChangedCallback(evt=>{this.state.SetPercent(this.scale.index==0?100:this.scale.index==1?125:150);this.Render();});
             this.Root.RegisterCallback<KeyUpEvent>(evt=>{if(evt.keyCode==KeyCode.Space){this.spaceHeld=false;}},TrickleDown.TrickleDown);
             this.Root.RegisterCallback<FocusOutEvent>(evt=>{if(evt.relatedTarget is not VisualElement next||!this.Root.Contains(next)){this.spaceHeld=false;}});
             this.Root.RegisterCallback<PointerDownEvent>(evt=>evt.StopPropagation());this.Root.RegisterCallback<PointerUpEvent>(evt=>evt.StopPropagation());this.Root.RegisterCallback<WheelEvent>(evt=>evt.StopPropagation());
             this.session.Changed+=this.Render;this.Render();
+            this.languagePoll=this.Root.schedule.Execute(()=>{if(!this.disposed&&this.renderedLanguage!=SolarSystemStrings.Language)this.Render();}).Every(100);
         }
         private static VisualElement Row(){var row=new VisualElement();row.style.flexDirection=FlexDirection.Row;row.style.flexWrap=Wrap.Wrap;row.style.flexShrink=0;return row;}
         private void BindTargetInput(Button button,ExplorationTargetId id){
@@ -100,7 +110,7 @@ namespace Omni.SolarSystem.Exploration.Ui{
                     evt.direction==NavigationMoveEvent.Direction.Down||evt.direction==NavigationMoveEvent.Direction.Right?1:0;
                 if(step==0){return;}evt.StopImmediatePropagation();
                 int index=this.rowIds.IndexOf(id),next=Math.Clamp(index+step,0,this.rowIds.Count-1);
-                if(index>=0&&next!=index){this.targetButtons[this.rowIds[next]].Focus();}
+                if(index>=0&&next!=index){Button target=this.targetButtons[this.rowIds[next]];target.Focus();this.results.ScrollTo(target);}
             },TrickleDown.TrickleDown);
         }
         private static string DisplayName(ExplorationTarget target)=>target.LegacyBody>=0&&target.LegacyBody<SolarBodies.Count?SolarSystemStrings.BodyName((SolarBody)target.LegacyBody):target.Name;
@@ -109,16 +119,31 @@ namespace Omni.SolarSystem.Exploration.Ui{
         }
         private void Render(){
             if(this.disposed){return;}
+            this.renderedLanguage=SolarSystemStrings.Language;
             this.query.SetValueWithoutNotify(this.session.Query);this.profile.SetValueWithoutNotify(this.profile.choices[(int)this.session.Profile]);
-            bool sameRows=this.rowIds.Count==this.session.Page.Items.Count;
-            for(int i=0;sameRows&&i<this.rowIds.Count;i++){sameRows=this.rowIds[i]==this.session.Page.Items[i].Id;}
-            if(!sameRows){
-                this.rows.Clear();this.rowIds.Clear();this.targetButtons.Clear();this.spaceHeld=false;
-                foreach(ExplorationTarget target in this.session.Page.Items){
-                    ExplorationTarget captured=target;
-                    var button=new Button(()=>this.session.ActivateTarget(captured.Id)){text=DisplayName(target),name="catalog-target-"+target.Id.Value};
-                    button.style.unityTextAlign=TextAnchor.MiddleLeft;button.style.whiteSpace=WhiteSpace.Normal;button.style.flexShrink=0;
-                    this.BindTargetInput(button,target.Id);this.rowIds.Add(target.Id);this.targetButtons.Add(target.Id,button);this.rows.Add(button);
+            bool searching=this.session.Query.Length>0;
+            var flat=new List<(SolarCatalogHierarchy.Node node,int depth)>();
+            void Append(SolarCatalogHierarchy.Node node,int depth){flat.Add((node,depth));if(searching||!this.state.IsCollapsed(node.Target.Id)){foreach(var child in node.Children)Append(child,depth+1);}}
+            if(this.session.Page.Items.Count>0&&(searching||!this.state.ContextCollapsed))Append(SolarCatalogHierarchy.Build(this.session,SolarExplorationCatalog.IdOf(SolarBody.Sun)),0);
+            var signature=new System.Text.StringBuilder().Append(searching).Append('|').Append(this.state.ContextCollapsed).Append('|').Append(SolarSystemStrings.Language).Append('|').Append(this.state.UiPercent);
+            foreach(var item in flat)signature.Append('|').Append(item.node.Target.Id.Value).Append(':').Append(item.depth).Append(':').Append(item.node.Children.Count).Append(':').Append(this.state.IsCollapsed(item.node.Target.Id));
+            string key=signature.ToString();
+            if(this.treeSignature!=key){
+                string focusedName=(this.Root.panel?.focusController.focusedElement as VisualElement)?.name;
+                this.treeSignature=key;this.rows.Clear();this.rowIds.Clear();this.targetButtons.Clear();
+                var header=new Button(()=>{if(!searching){this.state.ToggleContext();this.Render();}}){name="catalog-galactic-context",focusable=false,text=(searching||!this.state.ContextCollapsed?"▾ ":"▸ ")+Text("銀河系中心のブラックホール","Galactic Centre Black Hole")};
+                header.style.unityTextAlign=TextAnchor.MiddleLeft;header.style.whiteSpace=WhiteSpace.Normal;this.rows.Add(header);
+                foreach(var item in flat){
+                    var target=item.node.Target;var row=Row();row.style.marginLeft=Math.Min(item.depth+1,12)*16;row.style.flexWrap=Wrap.NoWrap;
+                    if(item.node.Children.Count>0){
+                        var toggle=new Button(()=>{if(!searching){this.state.Toggle(target.Id);this.Render();}}){name="catalog-expand-"+target.Id.Value,focusable=false,text=searching||!this.state.IsCollapsed(target.Id)?"▾":"▸"};toggle.style.width=44*this.state.UiPercent/100f;toggle.style.maxWidth=44*this.state.UiPercent/100f;toggle.style.flexShrink=0;row.Add(toggle);
+                    }else{var slot=new VisualElement{name="catalog-expand-placeholder",pickingMode=PickingMode.Ignore,focusable=false};slot.style.width=44*this.state.UiPercent/100f;slot.style.minWidth=44*this.state.UiPercent/100f;slot.style.maxWidth=44*this.state.UiPercent/100f;slot.style.flexShrink=0;row.Add(slot);}
+                    var button=new Button(()=>this.session.ActivateTarget(target.Id)){text=DisplayName(target),name="catalog-target-"+target.Id.Value};
+                    button.style.unityTextAlign=TextAnchor.MiddleLeft;button.style.whiteSpace=WhiteSpace.Normal;button.style.flexShrink=1;button.style.flexGrow=1;
+                    this.BindTargetInput(button,target.Id);this.rowIds.Add(target.Id);this.targetButtons.Add(target.Id,button);row.Add(button);this.rows.Add(row);
+                }
+                if(!string.IsNullOrEmpty(focusedName)&&focusedName.StartsWith("catalog-target-",StringComparison.Ordinal)){
+                    var restore=this.rows.Q<Button>(focusedName);if(restore!=null){restore.Focus();this.results.ScrollTo(restore);}
                 }
             }
             foreach(var entry in this.targetButtons){entry.Value.style.backgroundColor=this.session.Current?.Id==entry.Key?SolarCatalogTheme.Selected:new Color(.06f,.12f,.16f);}
@@ -134,6 +159,6 @@ namespace Omni.SolarSystem.Exploration.Ui{
             else if(this.session.LastActivationAction==ExplorationAction.Approach){this.movement.text+=Text(" 安全な近景（着陸ではありません）"," Safe close view (no landing)");}
             SolarCatalogTheme.Apply(this.Root,this.state.UiPercent);
         }
-        public void Dispose(){if(this.disposed){return;}this.disposed=true;this.session.Changed-=this.Render;this.TextInputFocusChanged=null;this.Root.RemoveFromHierarchy();}
+        public void Dispose(){if(this.disposed){return;}this.disposed=true;this.languagePoll?.Pause();this.languagePoll=null;this.session.Changed-=this.Render;this.TextInputFocusChanged=null;this.Root.RemoveFromHierarchy();}
     }
 }

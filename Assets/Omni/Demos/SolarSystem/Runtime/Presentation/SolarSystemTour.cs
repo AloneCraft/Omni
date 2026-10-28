@@ -18,9 +18,9 @@ namespace Omni.SolarSystem{
         public SolarSystemTour(int presetCount,double now){this.m_Count=Math.Max(1,presetCount);this.m_LastActivity=now;}
         public bool Running=>this.m_Running;
 
-        /// <summary>時刻 now（実時間の秒）で呼びます。名場面を切り替えるときは、その番号を返します（切り替えなければ -1）。</summary>
-        public int Update(double now,bool activity){
-            if(activity){this.m_LastActivity=now;this.m_Running=false;return -1;}
+        /// <summary>時刻 now（実時間の秒）で呼ぶ。明示探索中は名場面へ割り込まず、探索終了後から無入力時間を数える。切替時は番号、切替なしは -1。</summary>
+        public int Update(double now,bool activity,bool exploration=false){
+            if(activity||exploration){this.m_LastActivity=now;this.m_Running=false;return -1;}
             if(!this.m_Running){
                 if(now-this.m_LastActivity<IdleSeconds){return -1;}
                 this.m_Running=true;this.m_NextChange=now;
