@@ -437,7 +437,20 @@ namespace Omni.SolarSystem.Tests{
             int count=0;
             foreach(SolarSurfaceDefinition definition in SolarSurfaceCatalog.All){Assert.That(definition.Ready,Is.True);count++;}
             Assert.That(count,Is.EqualTo(5));
-            Assert.That(new System.Collections.Generic.List<SolarSurfaceDefinition>(SolarSurfaceCatalog.Pending),Is.Empty,"pack がそろっていない定義を残さない(色の元データが決まるまで Ready=false にしておく)");
+            var pending=new System.Collections.Generic.List<SolarSurfaceDefinition>(SolarSurfaceCatalog.Pending);
+            Assert.That(pending.Count,Is.EqualTo(14),"未受入の画像推定14体は着陸可能な定義から分離する");
+            var seen=new System.Collections.Generic.HashSet<SolarBody>();
+            foreach(var definition in pending){
+                Assert.That(seen.Add(definition.Body),Is.True);
+                Assert.That(definition.Ready,Is.False);
+                Assert.That(definition.LocalTerrain,Is.False);
+                Assert.That(SolarSurfaceCatalog.TryGet(definition.Body,out _),Is.False);
+                Assert.That(SolarSurfaceCatalog.TryGetForBake(definition.Body,out var candidate),Is.True);
+                Assert.That(candidate,Is.SameAs(definition));
+                Assert.That(definition.Credits,Does.Contain("ImageEstimated").And.Contain("coverage Unknown"));
+                Assert.That(definition.ReferenceRadiusMeters,Is.GreaterThan(0));
+                Assert.That(definition.HeightMaximumMeters,Is.LessThanOrEqualTo(32767.0*definition.HeightStepMeters));
+            }
         }
 
         [Test]

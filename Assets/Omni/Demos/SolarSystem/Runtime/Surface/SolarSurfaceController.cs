@@ -40,9 +40,9 @@ namespace Omni.SolarSystem.Surface{
         /// <summary>Play 中の停止済み Controller にだけ未受入定義を設定する。カタログは変更しない。</summary>
         public IDisposable SetEditorValidationDefinition(SolarSurfaceDefinition definition){
             if(!Application.isPlaying||this.m_Definition!=null||this.m_Switch.State!=SolarSurfaceState.Far){throw new InvalidOperationException("Validation injection requires a Far controller in Play mode.");}
-            if(definition==null||definition.Ready||definition.Body!=SolarBody.Europa||definition.LocalTerrain){throw new ArgumentException("Expected the pending streamed Europa definition.",nameof(definition));}
+            if(definition==null||definition.Ready||definition.LocalTerrain||(definition.Body!=SolarBody.Europa&&definition.Body!=SolarBody.Ganymede&&definition.Body!=SolarBody.Callisto&&definition.Body!=SolarBody.Enceladus&&definition.Body!=SolarBody.Tethys&&definition.Body!=SolarBody.Dione&&definition.Body!=SolarBody.Rhea&&definition.Body!=SolarBody.Iapetus&&definition.Body!=SolarBody.Ariel&&definition.Body!=SolarBody.Titania&&definition.Body!=SolarBody.Triton&&definition.Body!=SolarBody.Ceres&&definition.Body!=SolarBody.Pluto&&definition.Body!=SolarBody.Charon)){throw new ArgumentException("Expected a pending streamed image-estimated definition.",nameof(definition));}
             if(this.m_EditorValidationDefinition!=null){throw new InvalidOperationException("Validation definition already installed.");}
-            if(SolarSurfaceCatalog.TryGetForBake(definition.Body,out _)){throw new InvalidOperationException("Validation body must not exist in the catalog.");}
+            if(!SolarSurfaceCatalog.TryGetForBake(definition.Body,out var pending)||pending==null||pending.Ready||pending.LocalTerrain||SolarSurfaceCatalog.TryGet(definition.Body,out _)){throw new InvalidOperationException("Validation body must have a pending streamed catalog definition.");}
             this.m_EditorValidationDefinition=definition;this.m_EditorValidationOwner=new object();
             this.m_LandingSites.Remove(definition.Body);
             return new EditorValidationLease(this,this.m_EditorValidationOwner);

@@ -152,6 +152,16 @@ namespace Omni.SolarSystem.Surface{
             },
         };
 
+        static SolarSurfaceCatalog()
+        {
+            foreach (SolarSurfaceDefinition definition in SolarEstimatedSurfaceDefinitions.CreateAll())
+            {
+                if (definition.Ready) throw new InvalidOperationException("Estimated surface candidates must remain pending.");
+                if (s_Definitions.ContainsKey(definition.Body)) throw new InvalidOperationException("Duplicate Solar surface definition.");
+                s_Definitions.Add(definition.Body, definition);
+            }
+        }
+
         /// <summary>実行時に使える(pack がそろった)天体の定義。</summary>
         public static bool TryGet(SolarBody body,out SolarSurfaceDefinition definition)=>s_Definitions.TryGetValue(body,out definition)&&definition.Ready;
         /// <summary>pack がまだそろっていない天体も含めて引く(焼成用)。</summary>
