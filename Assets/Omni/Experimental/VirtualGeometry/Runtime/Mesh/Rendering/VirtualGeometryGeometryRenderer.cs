@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using UnityEngine;
+using Unity.Profiling;
 
 namespace VirtualizedGeometry{
     /// <summary>
@@ -10,6 +11,7 @@ namespace VirtualizedGeometry{
     /// </summary>
     [DisallowMultipleComponent]
     public sealed partial class VirtualGeometryGeometryRenderer:MonoBehaviour,IVirtualGeometryDrawableProvider{
+        private static readonly ProfilerMarker CutSelectMarker=new ProfilerMarker("VG.Provider.CutSelect");
         private IVirtualGeometryGeometrySource source;
         private VirtualGeometryGeometryPool pool;
         private Material material,resolved;
@@ -90,7 +92,7 @@ namespace VirtualizedGeometry{
             }
             if(!source.TryBeginFrame(in view,this.transform,out VirtualGeometryGeometryView frame)){return;}
             long started=Stopwatch.GetTimestamp();
-            state.Cut.Select(source,in frame,pool,targetPixels,0.1f,this.maximumSelected);
+            using(CutSelectMarker.Auto()){state.Cut.Select(source,in frame,pool,targetPixels,0.1f,this.maximumSelected);}
             if(pool.Connected!=null&&source is IVirtualGeometryConnectedMeshSource connected){CollectConnected(camera,state,in frame,connected,output,started);return;}
             int used=0,deepest=-1;
             foreach(int id in state.Cut.Selected){

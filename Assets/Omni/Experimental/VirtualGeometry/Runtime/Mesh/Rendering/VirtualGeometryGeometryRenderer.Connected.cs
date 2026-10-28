@@ -2,10 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using UnityEngine;
+using Unity.Profiling;
 using L=Omni.Logical;
 
 namespace VirtualizedGeometry{
     public sealed partial class VirtualGeometryGeometryRenderer{
+        private static readonly ProfilerMarker PublicationMarker=new ProfilerMarker("VG.Provider.Publication");
+        private static readonly ProfilerMarker PlacementMarker=new ProfilerMarker("VG.Provider.Placement");
         private sealed partial class CameraState{
             internal VirtualGeometryConnectedPool.Lease Publication,PendingPublication;
             internal VirtualGeometryConnectedPool.Frame SharedFrame,PendingFrame;
@@ -42,6 +45,7 @@ namespace VirtualizedGeometry{
         private void CollectConnected(Camera camera,CameraState state,in VirtualGeometryGeometryView frame,IVirtualGeometryConnectedMeshSource connected,List<IVirtualGeometryDrawable> output,long started){
             if(camera.cameraType==CameraType.Game){CompleteGroupCount=state.Cut.Complete.Count;PublishedGroupCount=state.Publication?.Cut.Groups.Length??0;}
             var requested=state.Publication==null?source.Roots:state.Cut.Complete;
+            using(PublicationMarker.Auto()){
             if(connected.TryPrepareCut(requested,pool,pool.CpuVertices,state.PendingPublication?.Cut??state.Publication?.Cut,out var plan)&&
                 connected.TrySharedFrame(in frame,state.PendingSharedState??state.SharedState,out var sharedState,out var origin)){
                 bool unchanged=state.Publication!=null&&state.Publication.Cut.SamePublication(plan)&&VirtualGeometrySharedVertexPool.Same(in state.SharedFrame.Origin,in origin);
@@ -65,7 +69,9 @@ namespace VirtualizedGeometry{
                     }
                 }
             }
+            }
             state.PublishedVisible.Clear();state.Offsets.Clear();int used=0,deepest=-1;var counts=new Dictionary<VirtualGeometryGpuPage,int>();
+            using(PlacementMarker.Auto()){
             if(state.Publication!=null){foreach(var region in state.Publication.Cut.Regions){
                 int group=region.Group;var description=source.Describe(group);
                 var groupOrigin=description.Origin;var sharedOrigin=state.SharedFrame.Origin;
@@ -84,6 +90,7 @@ namespace VirtualizedGeometry{
                 state.Offsets[group]=(drawable.Properties.GetVector("_VGSharedFrameOffsetHigh"),drawable.Properties.GetVector("_VGSharedFrameOffsetLow"));
                 counts.TryGetValue(page,out int count);counts[page]=count+1;
             }}
+            }
             for(int i=used;i<state.Alive;i++){state.Items[i].Active=false;}state.Alive=used;state.Frame=Time.frameCount;
             state.Projection=frame.CullSpace.ViewProjection;state.Position=frame.CullSpace.CameraPosition;
             foreach(var pair in counts){pair.Key.RequireVisibleIndexBudget(this,checked(pair.Value*pair.Key.VisibleIndexCapacity),128*1024*1024/4);}
