@@ -81,6 +81,21 @@ namespace VirtualGeometry.World{
         public PlanetCellSelector Selector=>this.selector;
         /// <summary>直近の選択で選んだ Cell(<see cref="SkipDraw"/> で描かずに飛ばした Cell と、まだ描けない Cell を含む。描いた数は <see cref="LastDrawnCells"/>)。</summary>
         public IReadOnlyList<PlanetCellKey> LastSelected=>this.output;
+        /// <summary>指定Cameraの直近の選択。別のScene Viewの選択をGame Viewの観測へ混ぜない。</summary>
+        public IReadOnlyList<PlanetCellKey> SelectedForCamera(Camera camera){
+            return this.drawSet!=null&&camera!=null&&this.drawSet.TryGetExisting(camera,out var state)?state.Output:Array.Empty<PlanetCellKey>();
+        }
+        /// <summary>直近の選択で選んだ Cell のうち、最も深い階層(選んだ Cell が無ければ −1)。カメラが近づいたとき、細かい Cell が追いついたかの判定に使う(毎 frame 呼べる)。</summary>
+        public int DeepestSelectedLevel{
+            get{
+                int deepest=-1;
+                for(int i=0;i<this.output.Count;i++){
+                    int level=this.output[i].Level;
+                    if(level>deepest){deepest=level;}
+                }
+                return deepest;
+            }
+        }
         public int UsedSlots=>this.slotByKey.Count;
         /// <summary>slot が足りず、退避できる Cell も無かったために生成できなかった要求の累計。</summary>
         /// <summary>
@@ -269,6 +284,7 @@ namespace VirtualGeometry.World{
             long selectStart=Stopwatch.GetTimestamp();
             this.TouchPinned();
             this.selector.Select(in selectionView,this,state.History,this.output,state.Scratch);
+            state.Output.Clear();state.Output.AddRange(this.output);
             // 今回の細分化を次の frame の履歴にする(2つの集合を入れ替えて使い回す)。
             HashSet<PlanetCellKey> refined=state.Scratch;state.Scratch=state.History;state.History=refined;
             long selectEnd=Stopwatch.GetTimestamp();

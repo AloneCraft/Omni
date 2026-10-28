@@ -20,7 +20,7 @@ TEXTURE2D_ARRAY(_MoonTiles); SAMPLER(sampler_MoonTiles);
 
 // xyz = 太陽へ向かう向き(Logical の世界軸)、w = 強さ。
 float4 _MoonSun;
-// 診断の表示(MoonPlayCheck が書く。0 = 通常)。1 = 照明なしの色、2 = 法線、3 = slice の番号、4 = 法線と太陽の内積、5 = 視線、6 = タイルを使わず元の画像、7 = タイルと元の画像の差(×4)、8 = POM の交点の高さ、9 = POM の重み・座標系・有効。
+// 診断の表示(MoonPlayCheck が書く。0 = 通常)。1 = 照明なしの色、2 = 法線、3 = slice の番号、4 = 法線と太陽の内積、5 = 視線、6 = タイルを使わず元の画像、7 = タイルと元の画像の差(×4)、8 = POM の交点の高さ、9 = POM の重み・座標系・有効、10 = メッシュより細かい凹凸の高さ、11 = その傾きと層の有効。
 float _MoonDebugView;
 // 診断(6、7)の元の equirectangular 画像。MoonPlayCheck が global に置く。
 TEXTURE2D(_MoonDebugEquirect); SAMPLER(sampler_MoonDebugEquirect);
@@ -31,8 +31,51 @@ float4 _PlanetCellUp;
 float4 _PlanetTileSlice;
 float4 _PlanetTileMap;
 
+// _PlanetCellQuad.x = この Cell の quad の弧長(VG が書く。メッシュの帯域制限の間隔)。
+float4 _PlanetCellQuad;
+// メッシュより細かい凹凸: 形(CPU の PlanetAmplifiedHeightProvider)の 2 層の、Cell の原点の格子(MoonCellProperties が書く。並びは PlanetGradientNoise.hlsl)。
+float4 _PlanetNoise0A, _PlanetNoise0B, _PlanetNoise0C, _PlanetNoise0D;
+float4 _PlanetNoise1A, _PlanetNoise1B, _PlanetNoise1C, _PlanetNoise1D;
+// x = 有効(0/1)、y = 頂点の法線が弱めた勾配も補う(0/1)、z = noise の球の半径(m)、w = 評価する octave の重みの下限。MoonStreamingSetup が書く。
+float4 _MoonDetailParams;
+
+// 形と同じ関数の GPU 版(メッシュより細かい凹凸。POM と陰影が使う)。POM が使うので、その前に置く。
+#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetGradientNoise.hlsl"
+// 共有VGの描画原点と、既存のCellの材質原点の対応。Surfaceはw=0で従来の式を使う。
+float4 _MoonMeshToMaterial;
+float4 _MoonMeshToMaterialLow;
+float3 MoonGeometryPosition(float3 materialPosition)
+{
+    if(_MoonMeshToMaterial.w<0.5) return materialPosition;
+    precise float3 low=materialPosition-_MoonMeshToMaterialLow.xyz;
+    precise float3 common=low-_MoonMeshToMaterial.xyz;
+    return common;
+}
+float3 MoonMaterialPosition(float3 geometryPosition)
+{
+    if(_MoonMeshToMaterial.w<0.5) return geometryPosition;
+    precise float3 high=geometryPosition+_MoonMeshToMaterial.xyz;
+    precise float3 material=high+_MoonMeshToMaterialLow.xyz;
+    return material;
+}
 // 地面の POM(高さテクスチャを光線で追跡し、交点で色・陰影・深度を作る)。_PlanetCellUp を読むので、その宣言の後に置く。
 #include "Assets/Omni/Demos/Moon/Shaders/Common/MoonPom.hlsl"
+
+// メッシュが表せない短い波長の凹凸(形と同じ関数)の、高さ(m)と地面に沿った勾配(物体空間)。陰影の法線に使う(ForwardLit だけ)。
+// 足す octave は Cell の quad で決まり(メッシュが落とした分。頂点の法線が弱めた分も補う)、画素の大きさの 2〜4 倍の波長で消す(LOD は距離から。画面微分は使わない)。
+// 位置(深度)へは POM が同じ帯域を入れる(MoonPomTrace。頂点の法線が弱めた分の補いは陰影だけ)。
+float3 MoonDetailGradient(float3 positionOS, float3 normalOS, out float detailHeight)
+{
+    detailHeight = 0.0;
+    float3 gradient = 0.0;
+    if (_MoonDetailParams.x < 0.5)
+        return gradient;
+    float pixelMeters = MoonPixelFootprint(positionOS, MoonPomCameraDistance(positionOS));
+    float3 local = PlanetNoiseLocalMeters(positionOS, _PlanetCellUp.xyz, _PlanetCellUp.w, _MoonDetailParams.z);
+    PlanetNoiseAccumulate(_PlanetNoise0A, _PlanetNoise0B, _PlanetNoise0C, _PlanetNoise0D, local, _PlanetCellQuad.x, pixelMeters, _MoonDetailParams.y, _MoonDetailParams.w, 0.0, detailHeight, gradient);
+    PlanetNoiseAccumulate(_PlanetNoise1A, _PlanetNoise1B, _PlanetNoise1C, _PlanetNoise1D, local, _PlanetCellQuad.x, pixelMeters, _MoonDetailParams.y, _MoonDetailParams.w, 0.0, detailHeight, gradient);
+    return gradient - normalOS * dot(gradient, normalOS);
+}
 
 struct MoonAttributes
 {
@@ -77,6 +120,9 @@ MoonVaryings MoonTerrainVertex(MoonAttributes input)
     output.positionOS = MoonInvariantDepthPosition(positionOS);
     output.uv = input.uv;
     output.normalOS = normalOS;
+    output.uv *= output.positionOS.w;
+    output.normalOS *= output.positionOS.w;
+    output.normalWS *= output.positionOS.w;
     return output;
 }
 
@@ -106,15 +152,20 @@ float3 MoonShade(float3 albedo, float3 normalWS, float3 viewWS, float sunVisibil
 void MoonTerrainFragment(MoonVaryings input, out half4 outputColor : SV_Target, out float outputDepth : SV_Depth)
 {
     UNITY_SETUP_INSTANCE_ID(input);
+    input.uv /= max(input.positionOS.w, 1.0e-30f);
+    input.normalOS /= max(input.positionOS.w, 1.0e-30f);
+    input.normalWS /= max(input.positionOS.w, 1.0e-30f);
     // 3 つのパスとも同じ入力で POM を追跡する(交点が違うと、Depth Priming の ZTest Equal で穴になる)。POM が無効なら面の点のまま。
-    float3 objectPosition = input.positionOS.xyz / input.positionOS.w;
+    float3 objectPosition = MoonMaterialPosition(input.positionOS.xyz / input.positionOS.w);
     MoonPomResult pom = MoonPomTrace(objectPosition, input.normalOS);
 #if defined(MOON_PASS_FORWARD)
     // 天体の局所の方向: Cell の原点(方向 × 距離)に物体空間の位置を足した点から。照明の法線は頂点の法線(起伏の面)。
     float3 direction = normalize(_PlanetCellUp.xyz * _PlanetCellUp.w + objectPosition);
-    float3 normalOS = pom.normalOS;
+    float detailHeight;
+    float3 detailSlope = MoonDetailGradient(pom.hitOS, pom.normalOS, detailHeight);
+    float3 normalOS = normalize(pom.normalOS - detailSlope);
     float3 normalWS = OmniRadialUsesLogicalTransform() ? OmniRadialObjectToLogicalNormal(normalOS) : TransformObjectToWorldNormal(normalOS);
-    float3 viewWS = OmniRadialUsesLogicalTransform() ? OmniRadialReconstructLogicalViewDirection(input.positionOS) : GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(objectPosition));
+    float3 viewWS = OmniRadialUsesLogicalTransform() ? OmniRadialReconstructLogicalViewDirection(input.positionOS) : GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(MoonGeometryPosition(objectPosition)));
     // 色: 届いたタイルから。届くまでは(祖先のタイルがあればそれで、無ければ)中間の灰色。偽の画像で埋めない。
     float3 albedo = float3(0.18, 0.18, 0.18);
     if (_PlanetTileSlice.x > -0.5)
@@ -139,6 +190,8 @@ void MoonTerrainFragment(MoonVaryings input, out half4 outputColor : SV_Target, 
         else if (mode == 7) color = abs(albedo - SAMPLE_TEXTURE2D(_MoonDebugEquirect, sampler_MoonDebugEquirect, MoonUvFromDirection(direction)).rgb) * 4;
         else if (mode == 8) color = pom.active ? pom.relief.xxx : float3(0.5, 0.0, 0.5);   // POM の交点の高さ(1 = 面)。紫 = POM が効いていない画素
         else if (mode == 9) color = float3(pom.weight, _MoonPomPhase.w, _MoonPomParams.x);   // r = 距離の重み、g = Cell の座標系が届いている、b = 有効
+        else if (mode == 10) color = saturate(0.5 + detailHeight / max(_PlanetCellQuad.x, 1.0e-6)).xxx;   // メッシュより細かい凹凸の高さ(quad の長さで ±0.5)
+        else if (mode == 11) color = float3(saturate(length(detailSlope) * 4.0), _PlanetNoise0B.w > 0.5 ? 1 : 0, _PlanetNoise1B.w > 0.5 ? 1 : 0);   // r = 足した傾き、g/b = 層が有効
     }
     outputColor = half4(color, 1);
 #elif defined(MOON_PASS_DEPTH_NORMALS)
@@ -147,7 +200,7 @@ void MoonTerrainFragment(MoonVaryings input, out half4 outputColor : SV_Target, 
     outputColor = input.positionCS.z;
 #endif
     // 深度は交点から(色だけ POM にして深度を面のままにしない)。POM が無効な画素は従来どおり頂点の補間した位置。
-    outputDepth = MoonInvariantFragmentDepth(pom.active ? float4(pom.hitOS, 1.0) : input.positionOS, input.positionCS.z);
+    outputDepth = MoonInvariantFragmentDepth(pom.active ? float4(MoonGeometryPosition(pom.hitOS), 1.0) : input.positionOS, input.positionCS.z);
 }
 
 #endif

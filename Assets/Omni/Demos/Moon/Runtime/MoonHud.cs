@@ -106,13 +106,18 @@ namespace Omni.Moon{
             MoonOrbitTour t=this.tour;
             if(t!=null){
                 this.text.Append("Phase ").Append(t.PhaseIndex+1).Append('/').Append(MoonOrbitTour.Route.Length-1).Append("  ").Append(t.PhaseName).Append('\n');
-                this.text.Append("Altitude ").Append(FormatDistance(t.AltitudeMeters)).Append("   Lat ").Append(t.LatitudeDegrees.ToString("0.0")).Append("  Lon ").Append(t.LongitudeDegrees.ToString("0.0")).Append('\n');
+                // 低い区間(地形の高さを足す区間)の高度は地面から、高い区間は月の平均半径から測る。
+                this.text.Append(t.AltitudeMeters<MoonOrbitTour.GroundSamplingAltitudeMeters?"Height above ground ":"Altitude (above mean radius) ").Append(FormatDistance(t.AltitudeMeters))
+                    .Append("   Lat ").Append(t.LatitudeDegrees.ToString("0.0")).Append("  Lon ").Append(t.LongitudeDegrees.ToString("0.0")).Append('\n');
+                this.text.Append("Distance to ground at view centre ");
+                if(t.TryMeasureViewCenter(out double viewDistance,out double pixelMeters)){this.text.Append(FormatDistance(viewDistance)).Append("   (1 pixel = ").Append(FormatDistance(pixelMeters)).Append(")\n");}
+                else{this.text.Append("-- (sky, horizon or terrain data not ready)\n");}
                 if(t.WaitingForTerrain){this.text.Append("Waiting for terrain data (holding the orbit)\n");}
             }
             MoonStreamingSetup s=this.setup;
             if(s!=null&&s.Initialized){
                 StreamingStats stats=s.Streaming.Host.GetStats();
-                var terrain=s.Terrain;
+                var terrain=s.Geometry;
                 this.text.Append("Cells drawn ").Append(terrain!=null?terrain.LastDrawnCells:0).Append("   waiting ").Append(terrain!=null?terrain.LastNotReadyCells:0).Append('\n');
                 this.text.Append("Height tiles: ").Append(stats.Resident).Append(" resident, ").Append(stats.Pending).Append(" pending, ").Append(stats.Failed).Append(" failed\n");
                 StreamedCellTileSource tiles=s.Tiles;
@@ -133,7 +138,9 @@ namespace Omni.Moon{
         private static string FormatDistance(double meters){
             if(meters>=1000){return (meters/1000.0).ToString(meters>=100000?"0":"0.0")+" km";}
             if(meters>=1){return meters.ToString("0.0")+" m";}
-            return (meters*100).ToString("0.0")+" cm";
+            if(meters>=0.01){return (meters*100).ToString("0.0")+" cm";}
+            if(meters>=0.001){return (meters*1000).ToString("0.0")+" mm";}
+            return (meters*1000000).ToString("0.0")+" um";
         }
     }
 }

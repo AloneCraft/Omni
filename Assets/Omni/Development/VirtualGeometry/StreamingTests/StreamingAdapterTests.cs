@@ -658,5 +658,66 @@ namespace VirtualGeometry.Streaming.Tests{
             Assert.That(heights.PinnedCount,Is.EqualTo(0),"not queried for more than PinFrames frames");
             heights.Dispose();
         }
+
+        // 焼いた階層より細かい Cell の高さは、格子点の前後で傾きが連続する(双三次)。双一次だと格子点ごとに傾きが跳び、遠くの丘の陰影が四角いモザイクになる
+        // (Moon の Editor・Player で、LOLA の分解能の格子ごとの四角い明暗として見えた)。格子点では焼いた値を通る。
+        [Test]
+        public void HeightsFinerThanTheBakedLevelHaveNoSlopeKinksAtTheGridNodes(){
+            List<byte[]> packs=BakeAllFaces(2,5);
+            var clock=new ManualClock();
+            StreamingHost host=MakeHost(packs,clock,0.0);
+            var heights=new StreamedCellHeightSource(host,5,2);
+            var provider=new StreamedPlanetHeightProvider(heights,12000);
+            var h=new double[67*67];var s=new double[67*67];
+            var deep=new PlanetCellKey(0,3,new PlanetCellCoordinate(2,0),new PlanetCellCoordinate(2,0));
+            PlanetCellHeightStatus status=PlanetCellHeightStatus.Pending;
+            for(int frame=0;frame<4000&&status==PlanetCellHeightStatus.Pending;frame++){
+                status=heights.TryGetRingHeights(in deep,1f,h,s,out _);
+                heights.PublishInterest(frame);host.Tick(FrameBudget.Unlimited);clock.AdvanceMilliseconds(2);
+            }
+            Assert.That(status,Is.EqualTo(PlanetCellHeightStatus.NotProvided));
+            // 階層 2 の Cell (1, 1) の中の格子点 (i, 32) を、u の向きに ±δ ずらした 2 点と、隣の格子点 3 つでの高さ。
+            double Height(double gridU){
+                CubeGridMap.DirectionFromCell(0,2,1,1,gridU/64.0,32.0/64.0,out double x,out double y,out double z);
+                double value=provider.SampleHeightMeters(x,y,z,0);
+                Assert.That(double.IsNaN(value),Is.False,"u="+gridU);
+                return value;
+            }
+            const int node=20;
+            double nodeValue=Height(node);
+            double secondDifference=Math.Abs(Height(node+1)-2*nodeValue+Height(node-1));
+            Assert.That(secondDifference,Is.GreaterThan(0.5),"the test only means something where the terrain curves between nodes (bilinear would kink by this much)");
+            const double delta=0.01;
+            double slopeBefore=(nodeValue-Height(node-delta))/delta,slopeAfter=(Height(node+delta)-nodeValue)/delta;
+            Assert.That(Math.Abs(slopeAfter-slopeBefore),Is.LessThan(0.05*secondDifference),"slope jump per grid unit across the node (bilinear: the whole second difference)");
+        }
+
+        // 接地の問い合わせのように、Cell を作らずに高さを読む利用者は RequestGridAt で格子を確保し続けられる。呼ばなければ PinFrames 後に手放され、高さが読めなくなる
+        // (Windows の Player の 367 fps で、Moon の周回が地形待ちのまま止まった原因。Cell を作り終えると問い合わせが止まり、確保が更新されない)。
+        [Test]
+        public void ReadersKeepTheGridUnderAPointPinnedWithRequestGridAt(){
+            List<byte[]> packs=BakeAllFaces(2,5);
+            var clock=new ManualClock();
+            StreamingHost host=MakeHost(packs,clock,0.0);
+            var heights=new StreamedCellHeightSource(host,5,2){PinFrames=20};
+            var provider=new StreamedPlanetHeightProvider(heights,11000);
+            CubeGridMap.DirectionFromCell(0,2,1,2,0.3,0.6,out double x,out double y,out double z);
+            int frame=0;
+            PlanetCellHeightStatus status=PlanetCellHeightStatus.Pending;
+            for(;frame<300&&status!=PlanetCellHeightStatus.Ready;frame++){
+                status=heights.RequestGridAt(x,y,z,1f);
+                heights.PublishInterest(frame);host.Tick(FrameBudget.Unlimited);clock.AdvanceMilliseconds(2);
+            }
+            Assert.That(status,Is.EqualTo(PlanetCellHeightStatus.Ready),"the grid under the point arrives and is pinned");
+            Assert.That(double.IsFinite(provider.SampleHeightMeters(x,y,z,0)),Is.True,"the height under the point can be read");
+            for(int i=0;i<60;i++,frame++){
+                Assert.That(heights.RequestGridAt(x,y,z,1f),Is.EqualTo(PlanetCellHeightStatus.Ready));
+                heights.PublishInterest(frame);host.Tick(FrameBudget.Unlimited);clock.AdvanceMilliseconds(2);
+            }
+            Assert.That(double.IsFinite(provider.SampleHeightMeters(x,y,z,0)),Is.True,"kept while requested every frame (60 > PinFrames)");
+            for(int i=0;i<30;i++,frame++){heights.PublishInterest(frame);host.Tick(FrameBudget.Unlimited);clock.AdvanceMilliseconds(2);}
+            Assert.That(double.IsNaN(provider.SampleHeightMeters(x,y,z,0)),Is.True,"released once nobody asks for PinFrames frames");
+            heights.Dispose();
+        }
     }
 }

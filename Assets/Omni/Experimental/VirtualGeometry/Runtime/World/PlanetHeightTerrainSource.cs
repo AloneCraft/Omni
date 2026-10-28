@@ -17,7 +17,7 @@ namespace VirtualGeometry.World{
     /// Cell の選択・退避・配置は <see cref="PlanetLayerSource"/>。高さの供給元は <see cref="Configure"/> で渡す(Scene には保存しない)。
     /// </summary>
     [ExecuteAlways]
-    public sealed class PlanetHeightTerrainSource:PlanetLayerSource{
+    public sealed partial class PlanetHeightTerrainSource:PlanetLayerSource{
         [SerializeField,Min(1)] private float radius=1737400;
         // 中心の方向の地表の高さの絶対値がこれ以上の Cell は、原点を地表の高さまで持ち上げる(頂点の高さ方向の成分を小さく保つ)。
         [SerializeField,Min(0)] private float heightShiftThreshold=1024f;
@@ -102,7 +102,7 @@ namespace VirtualGeometry.World{
             this.Rebuild();
         }
 
-        public float HeightShiftThreshold=>this.heightShiftThreshold;
+        public float HeightShiftThreshold{get=>this.heightShiftThreshold;set=>this.heightShiftThreshold=Mathf.Max(0f,value);}
 
         protected override void OnEnable(){
             base.OnEnable();

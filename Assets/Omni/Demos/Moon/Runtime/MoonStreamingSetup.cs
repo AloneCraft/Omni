@@ -19,6 +19,9 @@ namespace Omni.Moon{
 
         private MoonStreaming streaming;
         private PlanetHeightTerrainSource terrain;
+        private VirtualizedGeometry.VirtualGeometryGeometryRenderer genericRenderer;
+        private MoonGeometrySurface geometry;
+        private IPlanetCellPropertySource cellProperties;
         private StreamedTerrainConnector connector;
         private IPlanetHeightProvider heights;
         private CellTileCache tileCache;
@@ -27,27 +30,66 @@ namespace Omni.Moon{
         private static readonly int PomParamsId=Shader.PropertyToID("_MoonPomParams");
         private static readonly int PomParams2Id=Shader.PropertyToID("_MoonPomParams2");
         private static readonly int PomParams3Id=Shader.PropertyToID("_MoonPomParams3");
+        private static readonly int PomFineHeightId=Shader.PropertyToID("_MoonPomHeightFine");
+        private static readonly int PomMicroHeightId=Shader.PropertyToID("_MoonPomHeightMicro");
+        private static readonly int PomParams4Id=Shader.PropertyToID("_MoonPomParams4");
+        private static readonly int PomParams5Id=Shader.PropertyToID("_MoonPomParams5");
+        private static readonly int PomParams6Id=Shader.PropertyToID("_MoonPomParams6");
         private bool pomSelfShadow=true;
-        private Texture2D pomTexture;
+        private Texture2D pomTexture,pomFineTexture,pomMicroTexture;
+        private bool pomFineEnabled=true;
+        private float pomFineDepth=MoonDefinition.PomFineDepthMeters,pomMicroDepth=MoonDefinition.PomMicroDepthMeters;
+        private int pomFineSteps=MoonDefinition.PomFineSteps;
+        private float pomMinimumLod=MoonDefinition.PomMinimumLod;
         private bool pomEnabled=true;
+        private bool displacement;
+        private float displacementRange=(float)MoonDefinition.DisplacementRangeMeters;
         private float pomDepth=MoonDefinition.PomDepthMeters;
         private int pomSteps=MoonDefinition.PomSteps;
+        private float pomResidualPixelScale=MoonDefinition.PomResidualPixelScale;
+        private static readonly int DetailParamsId=Shader.PropertyToID("_MoonDetailParams");
+        private bool detailEnabled=true;
+        private bool detailCompensate=true;
+        private float detailMinimumWeight=MoonDefinition.DetailMinimumWeight;
 
         public MoonStreaming Streaming=>this.streaming;
         public PlanetHeightTerrainSource Terrain=>this.terrain;
+        public MoonGeometrySurface Geometry=>this.geometry;
         public StreamedCellHeightSource HeightSource=>this.connector!=null?this.connector.Source:null;
         public IPlanetHeightProvider Heights=>this.heights;
         public CellTileCache TileCache=>this.tileCache;
         public StreamedCellTileSource Tiles=>this.connector!=null?this.connector.Tiles:null;
         public MoonStreamingSettings Settings=>this.settings;
-        public bool Initialized=>this.streaming!=null;
+        public bool Initialized=>this.streaming!=null&&this.geometry!=null;
         /// <summary>地面の POM が有効か(高さテクスチャがあるときだけ true になりうる)。検査で有無を切り替える。</summary>
         public bool PomEnabled{get=>this.pomEnabled&&this.pomTexture!=null;set{this.pomEnabled=value;this.WritePomParameters();}}
         public bool PomAvailable=>this.pomTexture!=null;
+        /// <summary>細層・微層(目の高さ 1 cm の足元の細部)が有効か。検査で有無を切り替える。層のテクスチャが無ければ、有効にしても足されない。</summary>
+        public bool PomFineEnabled{get=>this.pomFineEnabled&&(this.pomFineTexture!=null||this.pomMicroTexture!=null);set{this.pomFineEnabled=value;this.WritePomParameters();}}
+        public bool PomFineAvailable=>this.pomFineTexture!=null&&this.pomMicroTexture!=null;
+        /// <summary>細層・微層の深さ(m)。検査で変える(0 でその層だけ切る)。</summary>
+        public float PomFineDepth{get=>this.pomFineDepth;set{this.pomFineDepth=Mathf.Max(0f,value);this.WritePomParameters();}}
+        public float PomMicroDepth{get=>this.pomMicroDepth;set{this.pomMicroDepth=Mathf.Max(0f,value);this.WritePomParameters();}}
+        /// <summary>粗層の LOD の下限(ミップ 1 段 = 2 倍ぼかす)。粗層の mm 級の高さ(実物の土より急)を均して、足元で斑点・筋にならないようにする。</summary>
+        public float PomMinimumLod{get=>this.pomMinimumLod;set{this.pomMinimumLod=Mathf.Clamp(value,0f,8f);this.WritePomParameters();}}
+        /// <summary>細層・微層の追跡の層数(粗層の命中点の先を、この層数で刻む)。検査で変える。</summary>
+        public int PomFineSteps{get=>this.pomFineSteps;set{this.pomFineSteps=Mathf.Clamp(value,4,128);this.WritePomParameters();}}
         /// <summary>POM の深さ(m)。検査で変える。</summary>
         public float PomDepth{get=>this.pomDepth;set{this.pomDepth=Mathf.Max(0,value);this.WritePomParameters();}}
+        /// <summary>粗層が Cell の頂点の本物の高さ(ディスプレースメント)か。起動時に決まる(Cell の頂点を作り直すので、実行中は替えない)。</summary>
+        public bool Displacement=>this.displacement;
+        /// <summary>ディスプレースメントの山谷の差(m)。起動引数 -moonDisplaceRange、URL の moon-displace-range で替えられる(実寸は <see cref="MoonDefinition.PomPhysicalRangeMeters"/>)。</summary>
+        public float DisplacementRange=>this.displacementRange;
         public bool PomSelfShadow{get=>this.pomSelfShadow;set{this.pomSelfShadow=value;this.WritePomParameters();}}
         public int PomSteps{get=>this.pomSteps;set{this.pomSteps=Mathf.Clamp(value,8,256);this.WritePomParameters();}}
+        /// <summary>POM の変位に入れる、メッシュが落とした帯域の最短の波長を決める画素の倍率(大きいほどなめらかな帯域だけ)。検査で変える。</summary>
+        public float PomResidualPixelScale{get=>this.pomResidualPixelScale;set{this.pomResidualPixelScale=Mathf.Max(1f,value);this.WritePomParameters();}}
+        /// <summary>メッシュより細かい凹凸(形と同じ関数の、メッシュが落とした octave を画素の法線へ足す)が有効か。検査で有無を切り替える。</summary>
+        public bool DetailEnabled{get=>this.detailEnabled;set{this.detailEnabled=value;this.WriteDetailParameters();}}
+        /// <summary>頂点の法線(2 quad 幅の中心差分)が弱めた、メッシュに入っている octave の勾配も補うか。</summary>
+        public bool DetailCompensate{get=>this.detailCompensate;set{this.detailCompensate=value;this.WriteDetailParameters();}}
+        /// <summary>評価する octave の重みの下限(0〜1)。メッシュにほぼ入っている octave を省いて負荷を抑える。</summary>
+        public float DetailMinimumWeight{get=>this.detailMinimumWeight;set{this.detailMinimumWeight=Mathf.Clamp01(value);this.WriteDetailParameters();}}
 
         public void Configure(MoonStreamingSettings streamingSettings,Material terrainMaterial){
             this.settings=streamingSettings;this.material=terrainMaterial;
@@ -66,7 +108,8 @@ namespace Omni.Moon{
             if(this.streaming!=null){return;}
             Debug.Log("[Moon] Initializing streaming ("+(this.settings!=null?this.settings.ResolveBaseLocation():"default settings")+")");
             this.terrain=this.GetComponent<PlanetHeightTerrainSource>();
-            if(this.terrain==null){Debug.LogError("[Moon] PlanetHeightTerrainSource is missing on "+this.name,this);return;}
+            this.genericRenderer=this.GetComponent<VirtualizedGeometry.VirtualGeometryGeometryRenderer>();
+            if(this.terrain==null&&this.genericRenderer==null){Debug.LogError("[Moon] A terrain or generic geometry renderer is required on "+this.name,this);return;}
             MoonStreamingSettings active=this.settings!=null?this.settings:ScriptableObject.CreateInstance<MoonStreamingSettings>();
             this.streaming=MoonStreaming.Create(active);
             StreamingBehaviour driver=this.GetComponent<StreamingBehaviour>();
@@ -77,64 +120,173 @@ namespace Omni.Moon{
             driver.BackgroundPump=true;
             this.connector=this.GetComponent<StreamedTerrainConnector>();
             if(this.connector==null){this.connector=this.gameObject.AddComponent<StreamedTerrainConnector>();}
-            this.connector.Connect(this.terrain,this.streaming.Host,MoonDefinition.HeightLayer,MoonDefinition.PackMaximumLevel);
+            if(this.terrain!=null){this.connector.Connect(this.terrain,this.streaming.Host,MoonDefinition.HeightLayer,MoonDefinition.PackMaximumLevel);}
+            else{this.connector.Connect(this.streaming.Host,MoonDefinition.HeightLayer,MoonDefinition.PackMaximumLevel);}
 
             // 色のタイル: GPU の Texture2DArray に置き、shader の global(_MoonTiles)にする。Cell ごとの slice と変換は Cell の draw の値として渡る。
             this.tileCache=new CellTileCache(MoonDefinition.TileCacheSlices,MoonDefinition.AlbedoTileSize);
             Shader.SetGlobalTexture(TilesId,this.tileCache.Texture);
             this.connector.ConnectTiles(this.streaming.Host,MoonDefinition.AlbedoLayer,MoonDefinition.AlbedoMaximumLevel,this.tileCache,MoonDefinition.AlbedoBorder);
 
-            // 地面の POM: 高さテクスチャ(生のバイト列から作る)と、Cell ごとの座標系。テクスチャが無ければ POM は無効(shader の _MoonPomParams.x = 0)。
-            this.CreatePomTexture();
-            this.terrain.CellProperties=new MoonCellProperties(this.terrain.CellProperties,MoonDefinition.PomPeriodMeters);
-            this.WritePomParameters();
-
             var streamed=new StreamedPlanetHeightProvider(this.connector.Source,MoonDefinition.HeightMaximumMeters);
             // 実データの帯域の限界(2 quad の波長)より短い細部を足す。さらに波長 1 m 以下の砂。
             double cutoff=2*MoonDefinition.QuadArcMeters(MoonDefinition.PackMaximumLevel);
             var detail=new PlanetAmplifiedHeightProvider(streamed,MoonDefinition.RadiusMeters,cutoff,MoonDefinition.DetailAmplitudeMeters,MoonDefinition.DetailHurst,
                 MoonDefinition.MinimumWavelengthMeters,MoonDefinition.DetailSeed);
-            this.heights=new PlanetAmplifiedHeightProvider(detail,MoonDefinition.RadiusMeters,MoonDefinition.RegolithWavelengthMeters,MoonDefinition.RegolithAmplitudeMeters,
-                MoonDefinition.RegolithHurst,MoonDefinition.MinimumWavelengthMeters,MoonDefinition.RegolithSeed);
-            if(this.material!=null){this.terrain.Material=this.material;}
-            this.terrain.BuildMillisecondsPerFrame=4f;
+            var regolith=new PlanetAmplifiedHeightProvider(detail,MoonDefinition.RadiusMeters,MoonDefinition.RegolithWavelengthMeters,MoonDefinition.RegolithAmplitudeMeters,
+                MoonDefinition.RegolithHurst,MoonDefinition.RegolithMinimumWavelengthMeters,MoonDefinition.RegolithSeed);
+            this.heights=regolith;
+            this.displacement=ResolveDisplacement();
+            this.displacementRange=ResolveDisplacementRange();
+            // ディスプレースメントでは、POM(細層・微層・自己影・谷の暗さ)は既定で使わない。-moonPomWithDisplacement / URL の moon-pom=1 で、変位と POM を一緒に使う。
+            bool pomRequested=Array.IndexOf(Environment.GetCommandLineArgs(),"-moonPomWithDisplacement")>=0||MoonWebQuery.Get("moon-pom")=="1";
+            if(this.displacement){
+                if(!pomRequested){this.pomEnabled=false;}
+                TextAsset coarse=Resources.Load<TextAsset>(MoonDefinition.PomHeightResource);
+                if(coarse!=null){
+                    try{
+                        this.heights=new MoonPomDisplacementProvider(regolith,new MoonPomHeightField(coarse.bytes,MoonDefinition.PomTextureSize),MoonDefinition.PomPeriodMeters,this.displacementRange);
+                    }catch(Exception error){
+                        Debug.LogError("[Moon] The displacement is unavailable ("+error.Message+"); falling back to POM.");
+                        this.displacement=false;
+                    }
+                }else{
+                    this.displacement=false;
+                }
+            }
+
+            // 地面の POM: 高さテクスチャ(生のバイト列から作る)と、Cell ごとの座標系。テクスチャが無ければ POM は無効(shader の _MoonPomParams.x = 0)。
+            // メッシュより細かい凹凸: 形と同じ 2 層の、メッシュの間隔では表せない octave を shader が画素ごとに足す(Cell ごとの格子の原点を書く)。
+            this.CreatePomTexture();
+            this.cellProperties=new ScopedCellProperties(this,new MoonCellProperties(this.connector.Tiles,MoonDefinition.PomPeriodMeters,detail,regolith));
+            if(this.terrain!=null){this.terrain.CellProperties=this.cellProperties;}
+            this.WritePomParameters();
+            this.WriteDetailParameters();
+            if(this.terrain!=null){
+                if(this.material!=null){this.terrain.Material=this.material;}
+                this.terrain.BuildMillisecondsPerFrame=4f;
+                this.terrain.HeightShiftThreshold=MoonDefinition.HeightShiftThresholdMeters;
+            }
             // Web 版の確認用: URL の moon-pixels=N で Cell の目標の画素数(大きいほど粗い)を替えられる(欠けの発生率と Cell 数・階層の関係を調べる)。
             float targetPixels=MoonDefinition.TargetPixels;
             string pixels=MoonWebQuery.Get("moon-pixels");
             if(!string.IsNullOrEmpty(pixels)&&float.TryParse(pixels,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float parsed)&&parsed>=1f&&parsed<=64f){targetPixels=parsed;}
 // Web 版の確認用: URL の moon-occlusion=0 / moon-frustum=0 で、GPU のオクルージョンカリング / 視錐台カリングを切る(Cell が 1 フレームだけ消える原因の切り分け)。
-            if(MoonWebQuery.Get("moon-occlusion")=="0"){this.terrain.EnableOcclusionCulling=false;}
-            if(MoonWebQuery.Get("moon-frustum")=="0"){this.terrain.EnableFrustumCulling=false;}
-            this.terrain.Configure(this.heights,(float)MoonDefinition.RadiusMeters,MoonDefinition.MaximumLevel,targetPixels);
+            // Web 版の確認用(描画コストの切り分け): moon-pom=0 で地面の POM、moon-pom-fine=0 で細層・微層、moon-detail=0 でメッシュより細かい凹凸、
+            // moon-pom-steps=N で粗層の追跡の層数、moon-pom-fine-steps=N で細層・微層の層数を替える。
+            if(MoonWebQuery.Get("moon-pom")=="0"){this.PomEnabled=false;}
+            if(MoonWebQuery.Get("moon-pom-fine")=="0"){this.PomFineEnabled=false;}
+            if(MoonWebQuery.Get("moon-detail")=="0"){this.DetailEnabled=false;}
+            if(int.TryParse(MoonWebQuery.Get("moon-pom-steps"),out int webPomSteps)){this.PomSteps=webPomSteps;}
+            if(int.TryParse(MoonWebQuery.Get("moon-pom-fine-steps"),out int webFineSteps)){this.PomFineSteps=webFineSteps;}
+            if(this.terrain!=null){
+                if(MoonWebQuery.Get("moon-occlusion")=="0"){this.terrain.EnableOcclusionCulling=false;}
+                if(MoonWebQuery.Get("moon-frustum")=="0"){this.terrain.EnableFrustumCulling=false;}
+                this.terrain.Configure(this.heights,(float)MoonDefinition.RadiusMeters,MoonDefinition.MaximumLevel,targetPixels);
+                this.geometry=new MoonSurfaceGeometry(this.terrain);
+            }else{
+                var placement=this.GetComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>();
+                var producer=new PlanetMeshGeometrySource(this.heights,this.connector.Source,this.cellProperties,placement,(float)MoonDefinition.RadiusMeters,
+                    MoonDefinition.MaximumLevel,key=>(float)MoonDefinition.QuadArcMeters(key.Level));
+                producer.EnsureCanonicalHeight=(x,y,z,priority)=>this.connector.Source.RequestGridAt(x,y,z,priority)==PlanetCellHeightStatus.Ready;
+                producer.MaximumPublicationRegions=MoonDefinition.DrawSlots;
+                this.genericRenderer.Configure(producer,this.material,MoonDefinition.PoolCapacity,targetPixels,maximumDrawGroups:MoonDefinition.DrawSlots);
+                this.geometry=new MoonGenericGeometry(producer,this.genericRenderer);
+            }
+        }
+
+        private readonly System.Collections.Generic.Dictionary<int,Vector4> sourceVectors=new System.Collections.Generic.Dictionary<int,Vector4>();
+        private void WriteSourceVector(int id,Vector4 value){this.sourceVectors[id]=value;Shader.SetGlobalVector(id,value);}
+
+        /// <summary>同時に存在するMoon/Moon2のtile cacheと材質設定が、globalの上書きで混ざることを防ぐ。</summary>
+        private sealed class ScopedCellProperties:IPlanetCellPropertySource{
+            private readonly MoonStreamingSetup owner;
+            private readonly IPlanetCellPropertySource inner;
+            public ScopedCellProperties(MoonStreamingSetup owner,IPlanetCellPropertySource inner){this.owner=owner;this.inner=inner;}
+            public void WriteProperties(in PlanetCellKey key,float priority,MaterialPropertyBlock block){
+                this.inner.WriteProperties(in key,priority,block);
+                block.SetVector("_MoonMeshToMaterial",Vector4.zero);block.SetVector("_MoonMeshToMaterialLow",Vector4.zero);
+                if(this.owner.tileCache!=null){block.SetTexture(TilesId,this.owner.tileCache.Texture);}
+                block.SetTexture(PomHeightId,this.owner.pomTexture!=null?this.owner.pomTexture:Texture2D.blackTexture);
+                block.SetTexture(PomFineHeightId,this.owner.pomFineTexture!=null?this.owner.pomFineTexture:Texture2D.blackTexture);
+                block.SetTexture(PomMicroHeightId,this.owner.pomMicroTexture!=null?this.owner.pomMicroTexture:Texture2D.blackTexture);
+                foreach(var parameter in this.owner.sourceVectors){block.SetVector(parameter.Key,parameter.Value);}
+            }
+        }
+
+        private static float ResolveDisplacementRange(){
+            float range=(float)MoonDefinition.DisplacementRangeMeters;
+            string[] arguments=Environment.GetCommandLineArgs();
+            int index=Array.IndexOf(arguments,"-moonDisplaceRange");
+            string text=index>=0&&index+1<arguments.Length?arguments[index+1]:MoonWebQuery.Get("moon-displace-range");
+            if(!string.IsNullOrEmpty(text)&&float.TryParse(text,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float parsed)&&parsed>0f&&parsed<=1f){range=parsed;}
+            return range;
+        }
+
+        // ディスプレースメントにするか: 起動引数 -moonDisplace / -moonPomOnly、URL の moon-displace=0/1、なければ既定。
+        private static bool ResolveDisplacement(){
+            string[] arguments=Environment.GetCommandLineArgs();
+            if(Array.IndexOf(arguments,"-moonPomOnly")>=0){return false;}
+            if(Array.IndexOf(arguments,"-moonDisplace")>=0){return true;}
+            string query=MoonWebQuery.Get("moon-displace");
+            if(query=="1"){return true;}
+            if(query=="0"){return false;}
+            return MoonDefinition.DisplacementDefault;
         }
 
         private void CreatePomTexture(){
-            TextAsset bytes=Resources.Load<TextAsset>(MoonDefinition.PomHeightResource);
-            if(bytes==null){Shader.SetGlobalTexture(PomHeightId,Texture2D.blackTexture);return;}
-            int size=MoonDefinition.PomTextureSize;
-            var texture=new Texture2D(size,size,TextureFormat.RHalf,true,true){name="MoonPomHeight",wrapMode=TextureWrapMode.Repeat,filterMode=FilterMode.Trilinear,anisoLevel=1};
+            this.pomTexture=LoadPomTexture(MoonDefinition.PomHeightResource,MoonDefinition.PomTextureSize,"MoonPomHeight",PomHeightId);
+            // 細層・微層(無ければその層だけ無効。粗層は必須)。
+            this.pomFineTexture=LoadPomTexture(MoonDefinition.PomFineHeightResource,MoonDefinition.PomFineTextureSize,"MoonPomHeightFine",PomFineHeightId);
+            this.pomMicroTexture=LoadPomTexture(MoonDefinition.PomMicroHeightResource,MoonDefinition.PomMicroTextureSize,"MoonPomHeightMicro",PomMicroHeightId);
+        }
+
+        // Resources の生のバイト列(RHalf、ミップ全段)から、繰り返す高さテクスチャを作って global にする。無い・形式が合わないときは null(global は黒)。
+        private static Texture2D LoadPomTexture(string resource,int size,string textureName,int globalId){
+            TextAsset bytes=Resources.Load<TextAsset>(resource);
+            if(bytes==null){Shader.SetGlobalTexture(globalId,Texture2D.blackTexture);return null;}
+            var texture=new Texture2D(size,size,TextureFormat.RHalf,true,true){name=textureName,wrapMode=TextureWrapMode.Repeat,filterMode=FilterMode.Trilinear,anisoLevel=1};
             try{
                 texture.LoadRawTextureData(bytes.GetData<byte>());
             }catch(Exception error){
-                Debug.LogError("[Moon] The POM height texture does not match the expected format ("+error.Message+"); POM is disabled.");
-                Destroy(texture);Shader.SetGlobalTexture(PomHeightId,Texture2D.blackTexture);return;
+                Debug.LogError("[Moon] The POM height texture '"+resource+"' does not match the expected format ("+error.Message+"); the layer is disabled.");
+                Destroy(texture);Shader.SetGlobalTexture(globalId,Texture2D.blackTexture);return null;
             }
             texture.Apply(false,true);
-            this.pomTexture=texture;
-            Shader.SetGlobalTexture(PomHeightId,texture);
+            Shader.SetGlobalTexture(globalId,texture);
+            return texture;
         }
 
         // x = 有効(0/1)、y = 深さ(m)、z/w = 深さを 0 に落とす距離の開始/終了(m)。params2: x = 最大層数、y = 周期(m)、z = テクスチャの画素数、w = 谷の暗さ。
+        // params3: x = 自己影、y = メッシュが落とした帯域のうち POM に入れる octave の振幅の下限(画素の大きさの倍率)、z = POM に入れる帯域の最短の波長の画素の倍率。
+        // params4: 細層の深さ(m)・微層の深さ(m)(無い層は 0)、細層・微層の粗層に対する倍率(周期が整数分の 1)。
+        // params5: 細層のフェードの開始・終了(目からの距離 m)、微層のフェードの開始・終了。
+        // params6: 細層・微層のテクスチャの画素数。
         private void WritePomParameters(){
             bool on=this.pomEnabled&&this.pomTexture!=null;
-            Shader.SetGlobalVector(PomParamsId,new Vector4(on?1f:0f,this.pomDepth,MoonDefinition.PomFadeStartMeters,MoonDefinition.PomFadeEndMeters));
-            Shader.SetGlobalVector(PomParams2Id,new Vector4(this.pomSteps,(float)MoonDefinition.PomPeriodMeters,MoonDefinition.PomTextureSize,MoonDefinition.PomCavity));
-            Shader.SetGlobalVector(PomParams3Id,new Vector4(this.pomSelfShadow?1f:0f,0,0,0));
+            // ディスプレースメントでは、粗層の高さは頂点の本物の高さ(実寸)なので、自己影・谷の暗さ・残りの帯域の法線は実寸の山谷の差で測る。追跡(視差)は shader が省く(params3.w)。
+            float depth=this.displacement?this.displacementRange:this.pomDepth;
+            this.WriteSourceVector(PomParamsId,new Vector4(on?1f:0f,depth,MoonDefinition.PomFadeStartMeters,MoonDefinition.PomFadeEndMeters));
+            this.WriteSourceVector(PomParams2Id,new Vector4(this.pomSteps,(float)MoonDefinition.PomPeriodMeters,MoonDefinition.PomTextureSize,MoonDefinition.PomCavity));
+            this.WriteSourceVector(PomParams3Id,new Vector4(this.pomSelfShadow?1f:0f,MoonDefinition.PomResidualMinimumAmplitudePixels,this.pomResidualPixelScale,this.displacement?1f:0f));
+            float fine=this.pomFineEnabled&&this.pomFineTexture!=null?this.pomFineDepth:0f,micro=this.pomFineEnabled&&this.pomMicroTexture!=null?this.pomMicroDepth:0f;
+            this.WriteSourceVector(PomParams4Id,new Vector4(fine,micro,MoonDefinition.PomFineScale,MoonDefinition.PomMicroScale));
+            this.WriteSourceVector(PomParams5Id,new Vector4(MoonDefinition.PomFineFadeStartMeters,MoonDefinition.PomFineFadeEndMeters,MoonDefinition.PomMicroFadeStartMeters,MoonDefinition.PomMicroFadeEndMeters));
+            this.WriteSourceVector(PomParams6Id,new Vector4(MoonDefinition.PomFineTextureSize,MoonDefinition.PomMicroTextureSize,this.pomFineSteps,this.displacement?0f:this.pomMinimumLod));
+        }
+
+        // x = 有効(0/1)、y = 頂点の法線が弱めた勾配も補うか(0/1)、z = noise を評価する球の半径(m)、w = 評価する octave の重みの下限。
+        private void WriteDetailParameters(){
+            this.WriteSourceVector(DetailParamsId,new Vector4(this.detailEnabled?1f:0f,this.detailCompensate?1f:0f,(float)MoonDefinition.RadiusMeters,this.detailMinimumWeight));
         }
 
         private void OnDestroy(){
-            Shader.SetGlobalVector(PomParamsId,Vector4.zero);
+            this.WriteSourceVector(PomParamsId,Vector4.zero);
+            this.WriteSourceVector(DetailParamsId,Vector4.zero);
+            this.WriteSourceVector(PomParams4Id,Vector4.zero);
             if(this.pomTexture!=null){Destroy(this.pomTexture);this.pomTexture=null;}
+            if(this.pomFineTexture!=null){Destroy(this.pomFineTexture);this.pomFineTexture=null;}
+            if(this.pomMicroTexture!=null){Destroy(this.pomMicroTexture);this.pomMicroTexture=null;}
             this.streaming?.Dispose();
             this.streaming=null;
             this.tileCache?.Dispose();

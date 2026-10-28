@@ -33,6 +33,58 @@ namespace Omni.Moon.Tests{
             Assert.That(maxPitch-minPitch,Is.GreaterThanOrEqualTo(60),"several viewing angles");
         }
 
+        // 目の高さ 1 cm まで近づき、そこから 20 m まで上がるまで、水平にほとんど動かない(経路の速さは高度と連動しないので、水平に動くと 1 cm では地面が流れ去る)。
+        [Test]
+        public void TheRouteCrawlsToOneCentimeterWithoutMovingAcrossTheGround(){
+            double minimum=double.MaxValue;
+            foreach(MoonWaypoint point in MoonOrbitTour.Route){minimum=Math.Min(minimum,point.AltitudeMeters);}
+            Assert.That(minimum,Is.LessThanOrEqualTo(0.011),"the lowest eye height");
+            int ground=Array.FindIndex(MoonOrbitTour.Route,p=>p.Name=="Ground"),rise=Array.FindIndex(MoonOrbitTour.Route,p=>p.Name=="Rise");
+            Assert.That(ground,Is.GreaterThan(0));Assert.That(rise,Is.GreaterThan(ground));
+            MoonWaypoint start=MoonOrbitTour.Route[ground];
+            // 1 度 ≈ 30 km。1e-5 度 ≈ 0.3 m。接地(2 m)から上昇の 20 m まで、水平の差は 1e-5 度未満(約 30 cm)。
+            for(double seconds=start.Seconds;seconds<=MoonOrbitTour.Route[rise].Seconds;seconds+=0.5){
+                MoonWaypoint at=MoonTourMath.Evaluate(MoonOrbitTour.Route,seconds,out _);
+                Assert.That(Math.Abs(at.LatitudeDegrees-start.LatitudeDegrees),Is.LessThan(1e-5),"latitude at "+seconds);
+                Assert.That(Math.Abs(at.LongitudeDegrees-start.LongitudeDegrees),Is.LessThan(1e-5),"longitude at "+seconds);
+            }
+        }
+
+        [Test]
+        public void TheNearPlaneFollowsTheAltitudeDownToATenthOfAMillimeter(){
+            Assert.That(MoonOrbitTour.NearMeters(0.01),Is.EqualTo(1e-4).Within(1e-12),"1 cm: the floor");
+            Assert.That(MoonOrbitTour.NearMeters(0.0),Is.EqualTo(1e-4).Within(1e-12));
+            Assert.That(MoonOrbitTour.NearMeters(2.0),Is.EqualTo(0.02).Within(1e-12));
+            Assert.That(MoonOrbitTour.NearMeters(1000.0),Is.EqualTo(10.0).Within(1e-9));
+            // 足元(目の下 1 cm の地面)が near より手前にならない: near は目の高さより十分小さい。
+            Assert.That(MoonOrbitTour.NearMeters(0.01),Is.LessThan(0.01*0.05));
+        }
+
+        [Test]
+        public void TheTargetLevelMakesAQuadFourPixelsAtTheEyeHeight(){
+            const double projection=691.6;
+            int onTheGround=MoonTourMath.TargetLevel(0.01,4,projection,MoonDefinition.MaximumLevel);
+            Assert.That(onTheGround,Is.EqualTo(MoonDefinition.MaximumLevel),"1 cm needs the finest level the demo allows (L29-L30)");
+            Assert.That(MoonDefinition.QuadArcMeters(onTheGround)*projection/0.01,Is.LessThanOrEqualTo(4.0),"at L30 a quad is about 2.7 px at 1 cm (L26 was 44 px)");
+            int two=MoonTourMath.TargetLevel(2.0,4,projection,MoonDefinition.MaximumLevel);
+            Assert.That(MoonDefinition.QuadArcMeters(two)*projection/2.0,Is.LessThanOrEqualTo(4.0));
+            Assert.That(MoonDefinition.QuadArcMeters(two-1)*projection/2.0,Is.GreaterThan(4.0),"the shallowest level that reaches the target");
+            Assert.That(MoonTourMath.TargetLevel(1e5,4,projection,MoonDefinition.MaximumLevel),Is.LessThan(8));
+            Assert.That(MoonTourMath.TargetLevel(1.0e-12,4,projection,MoonDefinition.MaximumLevel),Is.EqualTo(MoonDefinition.MaximumLevel),"clamped");
+            Assert.That(MoonTourMath.TargetLevel(0,4,projection,MoonDefinition.MaximumLevel),Is.EqualTo(MoonDefinition.MaximumLevel));
+        }
+
+        [Test]
+        public void TheTourSlowsDownTheMoreTheFineCellsLagButNeverStops(){
+            Assert.That(MoonTourMath.PaceRate(-3),Is.EqualTo(1.0));
+            Assert.That(MoonTourMath.PaceRate(0),Is.EqualTo(1.0));
+            Assert.That(MoonTourMath.PaceRate(1),Is.EqualTo(1.0));
+            Assert.That(MoonTourMath.PaceRate(2),Is.LessThan(1.0));
+            Assert.That(MoonTourMath.PaceRate(3),Is.EqualTo(MoonTourMath.PaceRate(2)));
+            Assert.That(MoonTourMath.PaceRate(6),Is.LessThan(MoonTourMath.PaceRate(3)));
+            for(int lag=-5;lag<=40;lag++){Assert.That(MoonTourMath.PaceRate(lag),Is.GreaterThan(0.1),"never stops: lag "+lag);}
+        }
+
         [Test]
         public void EvaluationHitsTheWaypointsAndStaysInsideOutside(){
             foreach(MoonWaypoint point in MoonOrbitTour.Route){
@@ -123,6 +175,142 @@ namespace Omni.Moon.Tests{
             Assert.Throws<ArgumentOutOfRangeException>(()=>MoonDefinition.HeightPackName(6));
             Assert.That(MoonDefinition.QuadArcMeters(4),Is.EqualTo(Math.PI*0.5*MoonDefinition.RadiusMeters/16/64).Within(1e-9));
             Assert.That(MoonDefinition.QuadArcMeters(26),Is.LessThan(0.01),"millimeter-class quads at the deepest level");
+            // 目の高さ 1 cm(1 画素 約 0.0145 mm)で quad が 4 画素以下: 0.058 mm 以下。
+            Assert.That(MoonDefinition.QuadArcMeters(MoonDefinition.MaximumLevel),Is.LessThan(5.8e-5),"the level cap reaches the eye height of 1 cm");
+        }
+
+        // 離れるとき(上昇)は、細かい Cell を待たない(待つと進みが frame ごとに 1 と 0.4 の間で跳んで、動きがガタついた)。下降のときだけ待つ。
+        [Test]
+        public void OnlyADescentWaitsForTheCellsToRefine(){
+            var route=MoonOrbitTour.Route;
+            double Second(string name){foreach(var point in route){if(point.Name==name){return point.Seconds;}}throw new InvalidOperationException(name);}
+            Assert.That(MoonTourMath.IsDescending(route,Second("Descent")+3,0.25),Is.True,"coming down");
+            Assert.That(MoonTourMath.IsDescending(route,Second("Close")+3,0.25),Is.True,"coming down to the feet");
+            Assert.That(MoonTourMath.IsDescending(route,Second("Crawl look")+3,0.25),Is.False,"rising at the feet");
+            Assert.That(MoonTourMath.IsDescending(route,Second("Crawl")+1,0.25),Is.False,"level at 1 cm");
+            Assert.That(MoonTourMath.IsDescending(route,Second("Rise")-4,0.25),Is.False,"rising");
+        }
+
+        [Test]
+        public void ThePaceIsSmoothedAndNeverOvershoots(){
+            double pace=1;
+            double previous=pace;
+            // 目標が毎 frame 1 と 0.15 を交互に入れ替わっても、1 frame(1/60 秒)の変化は小さく、0.15〜1 の範囲に収まる。
+            double worstStep=0;
+            for(int frame=0;frame<600;frame++){
+                double target=frame%2==0?1.0:0.15;
+                pace=MoonTourMath.SmoothPace(pace,target,1.0/60.0,0.3);
+                worstStep=Math.Max(worstStep,Math.Abs(pace-previous));previous=pace;
+                Assert.That(pace,Is.InRange(0.15,1.0));
+            }
+            // 平滑なしでは 1 frame に 0.85(1 と 0.15 の差)跳ぶ。時定数 0.3 秒・60 fps では 1 frame に最大 0.85×(1−e^(−1/18)) ≈ 0.046 で、跳びの 6% 以下。
+            Assert.That(worstStep,Is.LessThan(0.05),"the speed no longer jumps between the levels from frame to frame");
+            Assert.That(MoonTourMath.SmoothPace(0.5,1.0,0.0,0.3),Is.EqualTo(0.5),"no time, no change");
+            double settled=0.15;
+            for(int frame=0;frame<600;frame++){settled=MoonTourMath.SmoothPace(settled,1.0,1.0/60.0,0.3);}
+            Assert.That(settled,Is.EqualTo(1.0).Within(1e-3),"it reaches a steady target");
+        }
+
+        // HUD の計測(画面中央の視線が地面に当たるまでの距離)。
+        private static double3 Forward(double pitchDegrees){
+            // 視点は +X 軸上(上 = +X)。水平は +Y、pitch は下向き。
+            double p=pitchDegrees*Math.PI/180.0;
+            return new double3(-Math.Sin(p),Math.Cos(p),0);
+        }
+
+        [Test]
+        public void ViewDistanceToAFlatGroundIsHeightOverSineOfPitch(){
+            double radius=MoonDefinition.RadiusMeters;
+            double3 eye=new double3(radius+5.0+1.7,0,0);
+            bool Ground(double3 direction,out double height){height=5.0;return true;}
+            foreach(double pitch in new[]{10.0,30.0,60.0,90.0}){
+                Assert.That(MoonTourMath.TraceGround(eye,Forward(pitch),radius,Ground,2.0e5,out double distance),Is.True,"pitch "+pitch);
+                Assert.That(distance,Is.EqualTo(1.7/Math.Sin(pitch*Math.PI/180.0)).Within(0.02),"pitch "+pitch);
+            }
+            // 1 cm の高さでも、1 画素より小さい誤差で当たる。
+            double3 low=new double3(radius+5.0+0.01,0,0);
+            Assert.That(MoonTourMath.TraceGround(low,Forward(60),radius,Ground,2.0e5,out double lowDistance),Is.True);
+            Assert.That(lowDistance,Is.EqualTo(0.01/Math.Sin(60*Math.PI/180.0)).Within(2e-4));
+        }
+
+        [Test]
+        public void ViewDistanceIsUnavailableForSkyAndMissingTerrain(){
+            double radius=MoonDefinition.RadiusMeters;
+            double3 eye=new double3(radius+1.7,0,0);
+            bool Ground(double3 direction,out double height){height=0;return true;}
+            Assert.That(MoonTourMath.TraceGround(eye,Forward(-10),radius,Ground,2.0e5,out _),Is.False,"looking up never hits");
+            bool Missing(double3 direction,out double height){height=0;return false;}
+            Assert.That(MoonTourMath.TraceGround(eye,Forward(30),radius,Missing,2.0e5,out _),Is.False,"terrain data that has not arrived is unavailable, not zero");
+        }
+
+        [Test]
+        public void ViewDistanceToTheSphereFromHighAbove(){
+            double radius=MoonDefinition.RadiusMeters;
+            double3 eye=new double3(radius+5.0e6,0,0);
+            Assert.That(MoonTourMath.RaySphere(eye,Forward(90),radius,out double down),Is.True);
+            Assert.That(down,Is.EqualTo(5.0e6).Within(1e-3));
+            Assert.That(MoonTourMath.RaySphere(eye,Forward(0),radius,out _),Is.False,"a horizontal ray from far above misses the limb");
+            Assert.That(MoonTourMath.RaySphere(eye,Forward(-45),radius,out _),Is.False,"looking away");
+        }
+    }
+
+    /// <summary>
+    /// POM の高さテクスチャ(粗層・細層・微層)の資産(<c>MoonPomHeightBuilder</c> が作る生のバイト列)が、決めた形式・範囲で、周期的に継ぎ目なく繋がること
+    /// (継ぎ目があると、層の周期ごとに線が見える)。
+    /// </summary>
+    public sealed class MoonPomHeightResourceTests{
+        private static float[] Level0(string resource,int size){
+            TextAsset asset=Resources.Load<TextAsset>(resource);
+            Assert.That(asset,Is.Not.Null,resource+" is missing (run Window/Omni Development/Moon/Build POM Height (fine layers))");
+            byte[] bytes=asset.bytes;
+            // RHalf、ミップ全段つき(合計 = size²·2·(4/3) バイト、端数は各ミップの切り上げ)。先頭がミップ 0。
+            Assert.That(bytes.Length,Is.GreaterThanOrEqualTo(size*size*2),resource+" holds at least the base level");
+            var values=new float[size*size];
+            for(int i=0;i<values.Length;i++){values[i]=math.f16tof32((ushort)(bytes[2*i]|(bytes[2*i+1]<<8)));}
+            return values;
+        }
+
+        [TestCase(MoonDefinition.PomHeightResource,MoonDefinition.PomTextureSize)]
+        [TestCase(MoonDefinition.PomFineHeightResource,MoonDefinition.PomFineTextureSize)]
+        [TestCase(MoonDefinition.PomMicroHeightResource,MoonDefinition.PomMicroTextureSize)]
+        public void EachLayerIsNormalizedAndTilesWithoutASeam(string resource,int size){
+            float[] h=Level0(resource,size);
+            double sum=0;float minimum=float.MaxValue,maximum=float.MinValue;
+            foreach(float v in h){sum+=v;minimum=Math.Min(minimum,v);maximum=Math.Max(maximum,v);}
+            Assert.That(minimum,Is.GreaterThanOrEqualTo(0f));Assert.That(maximum,Is.LessThanOrEqualTo(1f));
+            Assert.That(maximum-minimum,Is.GreaterThan(0.9f),"normalized to the full range (0.1% clipped at both ends)");
+            double mean=sum/h.Length;
+            Assert.That(mean,Is.InRange(0.3,0.9),"most of the surface is near the top and craters dig down (a 'dig only' height field)");
+            // 継ぎ目: 端(列 0 と列 size−1、行 0 と行 size−1)の隣り合う画素の差が、内部の隣り合う画素の差と同程度。
+            double inside=0,seamX=0,seamY=0;int n=0;
+            for(int y=0;y<size;y++){
+                for(int x=0;x<size-1;x++){inside+=Math.Abs(h[y*size+x+1]-h[y*size+x]);n++;}
+                seamX+=Math.Abs(h[y*size]-h[y*size+size-1]);
+            }
+            for(int x=0;x<size;x++){seamY+=Math.Abs(h[x]-h[(size-1)*size+x]);}
+            inside/=n;seamX/=size;seamY/=size;
+            Assert.That(seamX,Is.LessThan(inside*3+1e-3),resource+": left/right edge seam "+seamX+" vs inside "+inside);
+            Assert.That(seamY,Is.LessThan(inside*3+1e-3),resource+": top/bottom edge seam "+seamY+" vs inside "+inside);
+        }
+
+        // 小石(土から突き出て、頂が面に届く凸)が入っている: 面に届く高さ(0.99 以上)の画素が、クレーターと起伏だけのときの上端の 0.1% より多く(実測 0.55%)、全体の数%以内。
+        [Test]
+        public void TheCoarseLayerHasPebblesThatReachTheSurface(){
+            float[] h=Level0(MoonDefinition.PomHeightResource,MoonDefinition.PomTextureSize);
+            int top=0;
+            foreach(float value in h){if(value>=0.99f){top++;}}
+            double fraction=(double)top/h.Length;
+            Assert.That(fraction,Is.InRange(0.003,0.03),"pebble tops reach the surface plane (a layer without pebbles has about 0.1% there)");
+        }
+
+        [Test]
+        public void TheFineLayersAreDifferentPatternsFromTheCoarseOne(){
+            float[] coarse=Level0(MoonDefinition.PomHeightResource,MoonDefinition.PomTextureSize);
+            float[] fine=Level0(MoonDefinition.PomFineHeightResource,MoonDefinition.PomFineTextureSize);
+            Assert.That(coarse.Length,Is.EqualTo(fine.Length));
+            double difference=0;
+            for(int i=0;i<coarse.Length;i++){difference+=Math.Abs(coarse[i]-fine[i]);}
+            Assert.That(difference/coarse.Length,Is.GreaterThan(0.05),"a different seed and content, not a copy");
         }
     }
 

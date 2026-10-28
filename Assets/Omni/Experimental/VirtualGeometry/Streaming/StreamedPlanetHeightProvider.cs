@@ -83,7 +83,7 @@ namespace VirtualGeometry.Streaming{
     }
 
     /// <summary>
-    /// ストリーミングで確保した(<see cref="StreamedCellHeightSource.TryGetPinned"/>)階層 MaximumLevel の Cell の格子から、方向の高さを双一次補間で返す。
+    /// ストリーミングで確保した(<see cref="StreamedCellHeightSource.TryGetPinned"/>)階層 MaximumLevel の Cell の格子から、方向の高さを双三次補間で返す。
     /// 焼いた階層より細かい Cell を作る供給元として、<see cref="PlanetAmplifiedHeightProvider"/> の基(basis)に使う: 焼いた分解能までは実データ、その先は増幅ノイズ。
     /// 確保した格子の外(まだ届いていない・手放した)の方向は NaN を返し、Cell は作られない(偽の高さで埋めない)。
     /// 確保した格子は作られた後に変わらず、別 thread から読んでよい。補間は格子点で格子の値そのものになる。
@@ -142,7 +142,10 @@ namespace VirtualGeometry.Streaming{
         }
 
         // 格子点 (i, j)(0〜cellQuads)は、外の 1 周を含む配列では (i+1, j+1)。i、j は −1〜cellQuads+1 の外周も使える。
-        private static double Interpolate(CellHeightGrid grid,double gu,double gv){
+        // 双三次(Catmull-Rom)で補間する: 双一次だと格子点(焼いた分解能 = 1 quad)ごとに傾きが跳び、遠くの丘の陰影が四角いモザイクになる。
+        // Catmull-Rom は格子点でその値を通り、傾きが連続する(隣の Cell とは外周の 1 周で同じ格子点を共有するので、境界でも連続する)。
+        // 4×4 の参照が外周の外へ出る端(i0 が cellQuads 以上、または −1 以下)では、外周の端の値で止める。
+        internal static double Interpolate(CellHeightGrid grid,double gu,double gv,bool shading=false){
             int quads=PlanetLayerSource.CellQuads;
             int side=grid.Side;
             int i0=(int)Math.Floor(gu),j0=(int)Math.Floor(gv);
@@ -152,9 +155,22 @@ namespace VirtualGeometry.Streaming{
             if(j0<-1){j0=-1;}
             double fu=gu-i0,fv=gv-j0;
             double step=grid.Step;
-            double h00=grid.Heights[(j0+1)*side+(i0+1)]*step,h10=grid.Heights[(j0+1)*side+(i0+2)]*step;
-            double h01=grid.Heights[(j0+2)*side+(i0+1)]*step,h11=grid.Heights[(j0+2)*side+(i0+2)]*step;
-            return (h00*(1-fu)+h10*fu)*(1-fv)+(h01*(1-fu)+h11*fu)*fv;
+            short[] values=shading&&grid.HasShading?grid.Shading:grid.Heights;
+            Span<double> row=stackalloc double[4];
+            for(int dj=0;dj<4;dj++){
+                int jj=Math.Min(Math.Max(j0-1+dj,-1),quads+1)+1;
+                double p0=values[jj*side+Math.Min(Math.Max(i0-1,-1),quads+1)+1]*step;
+                double p1=values[jj*side+Math.Min(Math.Max(i0,-1),quads+1)+1]*step;
+                double p2=values[jj*side+Math.Min(Math.Max(i0+1,-1),quads+1)+1]*step;
+                double p3=values[jj*side+Math.Min(Math.Max(i0+2,-1),quads+1)+1]*step;
+                row[dj]=CatmullRom(p0,p1,p2,p3,fu);
+            }
+            return CatmullRom(row[0],row[1],row[2],row[3],fv);
+        }
+
+        private static double CatmullRom(double p0,double p1,double p2,double p3,double t){
+            double t2=t*t,t3=t2*t;
+            return 0.5*((2*p1)+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t2+(-p0+3*p1-3*p2+p3)*t3);
         }
     }
 }

@@ -55,6 +55,15 @@ namespace VirtualGeometry.World{
         public double Hurst{get;}
         public double MinimumWavelengthMeters{get;}
         public int Octaves=>this.octaves;
+        /// <summary>noise を評価する球の半径(m)と、octave の seed の元(GPU 版 PlanetGradientNoise.hlsl へ同じ値を渡すため)。</summary>
+        public double RadiusMeters=>this.radius;
+        public uint Seed{get;}
+        /// <summary>増幅前の高さ。形を保ったまま、増幅層の陰影を画素側へ分離するための読み取り口。</summary>
+        public IPlanetHeightProvider Basis=>this.basis;
+        /// <summary>octave k の波長(m)、振幅(m)、seed。</summary>
+        public double OctaveWavelength(int k)=>this.wavelengths[k];
+        public double OctaveAmplitude(int k)=>this.amplitudes[k];
+        public uint OctaveSeed(int k)=>this.seeds[k];
         /// <summary>複数のスレッドから同時に呼べるか（基の供給元も含めて）。</summary>
         public bool IsThreadSafe=>this.basis is IThreadSafePlanetHeightProvider safe&&(!(safe is PlanetAmplifiedHeightProvider amplified)||amplified.IsThreadSafe);
         /// <summary>細部の項の絶対値の上界(m)。</summary>
@@ -69,7 +78,7 @@ namespace VirtualGeometry.World{
             if(!(cutoffAmplitudeMeters>=0)||double.IsInfinity(cutoffAmplitudeMeters)){throw new ArgumentOutOfRangeException(nameof(cutoffAmplitudeMeters));}
             if(!(hurst>0&&hurst<=1.5)){throw new ArgumentOutOfRangeException(nameof(hurst));}
             if(!(minimumWavelengthMeters>0)||minimumWavelengthMeters>cutoffWavelengthMeters){throw new ArgumentOutOfRangeException(nameof(minimumWavelengthMeters));}
-            this.basis=basis;this.radius=radiusMeters;
+            this.basis=basis;this.radius=radiusMeters;this.Seed=seed;
             this.CutoffWavelengthMeters=cutoffWavelengthMeters;this.CutoffAmplitudeMeters=cutoffAmplitudeMeters;this.Hurst=hurst;this.MinimumWavelengthMeters=minimumWavelengthMeters;
             int count=1+(int)Math.Floor(Math.Log(cutoffWavelengthMeters/minimumWavelengthMeters,2.0)+1e-9);
             this.octaves=count;

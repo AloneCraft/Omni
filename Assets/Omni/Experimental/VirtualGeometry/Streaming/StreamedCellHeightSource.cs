@@ -28,7 +28,7 @@ namespace VirtualGeometry.Streaming{
     /// (深い Cell を作る供給元が、同じ格子から補間するため)。届いていなければ Pending。
     /// 宣言は <see cref="PublishInterest"/> が行う(毎 frame、描画の後に呼ぶ)。直近 <see cref="InterestFrames"/> frame に問い合わせのあった Cell だけを宣言し続ける。
     /// </summary>
-    public sealed class StreamedCellHeightSource:IPlanetCellHeightSource,IDisposable{
+    public sealed partial class StreamedCellHeightSource:IPlanetGridHeightSource,IDisposable{
         private struct Want{public float Priority;public int Frame;}
 
         private readonly StreamingHost host;
@@ -41,6 +41,7 @@ namespace VirtualGeometry.Streaming{
         private sealed class Pin{public PayloadLease Lease;public int Frame;}
         private readonly Dictionary<StreamKey,Pin> pins=new Dictionary<StreamKey,Pin>();
         private readonly ConcurrentDictionary<StreamKey,CellHeightGrid> pinnedGrids=new ConcurrentDictionary<StreamKey,CellHeightGrid>();
+        private readonly int[] faceOrder=new int[CubeSphere.FaceCount];
 
         /// <summary>この frame 数より古い問い合わせは、宣言から外す。</summary>
         public int InterestFrames=2;
@@ -116,6 +117,24 @@ namespace VirtualGeometry.Streaming{
             return PlanetCellHeightStatus.Pending;
         }
 
+        /// <summary>
+        /// 単位方向 (x, y, z) の下の、階層 MaximumLevel の格子を確保する(確保済みなら使った frame を更新する)。Cell を作らずに高さを読む利用者
+        /// (接地の問い合わせ、カメラの経路の地面など)が、読む前に毎 frame 呼ぶ。確保は Cell を作るときの問い合わせでしか更新されないので、
+        /// 呼ばないと、作り終えた Cell の下の格子は <see cref="PinFrames"/> frame 後に手放され、読めなくなる(fps が高いほど早い)。
+        /// 届いていなければ取得を宣言して Pending。main thread から呼ぶ。
+        /// </summary>
+        public PlanetCellHeightStatus RequestGridAt(double x,double y,double z,float priority){
+            int[] faces=this.faceOrder;
+            if(CubeGridMap.FacesNearestFirst(x,y,z,faces)==0){return PlanetCellHeightStatus.Unavailable;}
+            int face=faces[0];
+            int quads=PlanetLayerSource.CellQuads;
+            if(!CubeGridMap.TryExtendedGrid(x,y,z,face,this.maximumLevel,quads,out double gridU,out double gridV)){return PlanetCellHeightStatus.Unavailable;}
+            long last=(1L<<this.maximumLevel)-1;
+            long cellX=Math.Min(last,Math.Max(0,(long)Math.Floor(gridU/quads))),cellY=Math.Min(last,Math.Max(0,(long)Math.Floor(gridV/quads)));
+            var key=new StreamKey(this.layer,face,this.maximumLevel,(uint)cellX,(uint)cellY);
+            return this.EnsurePinned(in key,priority);
+        }
+
         /// <summary>確保(pin)してある格子。別 thread から読んでよい(格子は作られた後に変わらない)。</summary>
         public bool TryGetPinned(in StreamKey key,out CellHeightGrid grid)=>this.pinnedGrids.TryGetValue(key,out grid);
 
@@ -159,7 +178,7 @@ namespace VirtualGeometry.Streaming{
             this.interest.Dispose();
             this.wants.Clear();
             foreach(Pin pin in this.pins.Values){pin.Lease.Dispose();}
-            this.pins.Clear();this.pinnedGrids.Clear();
+            this.pins.Clear();this.pinnedGrids.Clear();this.variableRings.Clear();
         }
     }
 
@@ -178,19 +197,24 @@ namespace VirtualGeometry.Streaming{
         public StreamedCellTileSource Tiles=>this.tiles;
 
         public void Connect(PlanetHeightTerrainSource terrain,StreamingHost host,uint layer,int maximumLevel){
-            this.Disconnect();
+            this.Connect(host,layer,maximumLevel);
             this.terrain=terrain??throw new ArgumentNullException(nameof(terrain));
-            this.source=new StreamedCellHeightSource(host,layer,maximumLevel);
             terrain.CellHeights=this.source;
+        }
+
+        /// <summary>Moon2の汎用mesh供給元へ、Surfaceを生成せず同じ高さstreamを接続する。</summary>
+        public void Connect(StreamingHost host,uint layer,int maximumLevel){
+            this.Disconnect();
+            this.source=new StreamedCellHeightSource(host,layer,maximumLevel);
             UnityEngine.Rendering.RenderPipelineManager.endContextRendering+=this.OnEndContextRendering;
         }
 
         /// <summary>Cell ごとの色のタイルを接続する(<see cref="Connect"/> の後)。タイルは cache の slice に置かれ、cache の Texture2DArray が shader の global になる想定。</summary>
         public StreamedCellTileSource ConnectTiles(StreamingHost host,uint layer,int maximumLevel,CellTileCache cache,int border){
-            if(this.terrain==null){throw new InvalidOperationException("Connect the terrain first.");}
+            if(this.source==null){throw new InvalidOperationException("Connect the height source first.");}
             this.tiles?.Dispose();
             this.tiles=new StreamedCellTileSource(host,layer,maximumLevel,cache,border);
-            this.terrain.CellProperties=this.tiles;
+            if(this.terrain!=null){this.terrain.CellProperties=this.tiles;}
             return this.tiles;
         }
 
