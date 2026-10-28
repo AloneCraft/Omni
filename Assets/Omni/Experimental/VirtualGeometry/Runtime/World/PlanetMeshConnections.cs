@@ -26,8 +26,8 @@ namespace VirtualGeometry.World{
         private bool PrepareBoundary(Group group,float priority){
             if(group.CanonicalBoundary.Count==Quads*4){return true;}
             bool ready=true;
-            for(int y=0;y<=Quads;y++){for(int x=0;x<=Quads;x++){
-                if(x!=0&&x!=Quads&&y!=0&&y!=Quads){continue;}
+            // 同じ順序で境界だけ走査し、未準備の頂点はこれまでどおり再要求する。
+            for(int y=0;y<=Quads;y++){int step=y==0||y==Quads?1:Quads;for(int x=0;x<=Quads;x+=step){
                 int index=y*Side+x;if(group.CanonicalBoundary.ContainsKey(index)){continue;}
                 var key=PlanetSharedVertexKey.Create(in group.Key,Quads,x,y);
                 if(TryCanonical(in key,out var vertex,priority)){group.CanonicalBoundary.Add(index,vertex);}else{ready=false;}
