@@ -9,6 +9,7 @@ namespace VirtualizedGeometry{
     public sealed partial class VirtualGeometryGeometryRenderer{
         private static readonly ProfilerMarker PublicationMarker=new ProfilerMarker("VG.Provider.Publication");
         private static readonly ProfilerMarker PlacementMarker=new ProfilerMarker("VG.Provider.Placement");
+        private static readonly ProfilerMarker CanonicalPrepareMarker=new ProfilerMarker("VG.Provider.CanonicalPrepare");
         private sealed partial class CameraState{
             internal VirtualGeometryConnectedPool.Lease Publication,PendingPublication;
             internal VirtualGeometryConnectedPool.Frame SharedFrame,PendingFrame;
@@ -59,7 +60,7 @@ namespace VirtualizedGeometry{
                         if(state.PendingPublication!=null&&state.PendingFrame==null){state.PendingPublication.Dispose();state.PendingPublication=null;state.PendingSharedState=null;}
                     }
                     if(state.PendingPublication!=null){
-                        bool prepared=state.PendingFrame.Prepare(state.PendingPublication,pool.CanonicalBudget);pool.ConsumeCanonicalBudget(state.PendingFrame.LastUploadBytes);
+                        bool prepared;using(CanonicalPrepareMarker.Auto()){prepared=state.PendingFrame.Prepare(state.PendingPublication,pool.CanonicalBudget);}pool.ConsumeCanonicalBudget(state.PendingFrame.LastUploadBytes);
                         if(prepared){
                             pool.Connected.Apply(state.PendingPublication,pool.Slot,pool.CpuVertices);
                             state.Publication?.Dispose();if(state.SharedFrame!=null&&!ReferenceEquals(state.SharedFrame,state.PendingFrame)){state.SharedFrame.Dispose();}
