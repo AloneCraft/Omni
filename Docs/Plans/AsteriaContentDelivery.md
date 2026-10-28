@@ -79,7 +79,7 @@ Asteria.exe -content-mode embedded           # (配信ありのビルドでも�
 
 ## 未確認・次の段
 
-- **キットのバンドル化**: `Assets/Omni/Development/Asteria/Kit` は別セッション(Asteria シーンのノーマルマップ細部作成)が作り込み中のため、置き場所・GUID が確定するまで触らない。手順: ① 確定後に `AsteriaContent.Plan()` へキットのテクスチャ・メッシュ・マテリアルのグループ(`Asteria.Kit.*`、ラベル `asteria-kit`)を足す。② Scene の `m_KitCatalog` を参照している 3 つの部品(ringDetail・landmarks・city)は、ビルド中の Scene のコピーから参照を外して、読み込み後に `Configure` し直す(各部品が遅れて渡されても動くかの確認が先。Awake／Start で使うなら配信待ちのゲートを使う)。③ ティア(`AsteriaKitTierScope`)の範囲とバンドルの範囲を一致させる。
+- **キットのバンドル化**: 未実装。旧並行セッションは統合済みで、今回の統合作業では `Assets/Omni/Development/Asteria/Kit` の配置・GUIDを維持し、バンドル化を開始しない。将来の手順: ① 置き場所・GUIDを確認後、`AsteriaContent.Plan()` へキットのテクスチャ・メッシュ・マテリアルのグループ(`Asteria.Kit.*`、ラベル `asteria-kit`)を足す。② Scene の `m_KitCatalog` を参照している 3 つの部品(ringDetail・landmarks・city)は、ビルド中の Scene のコピーから参照を外して、読み込み後に `Configure` し直す(各部品が遅れて渡されても動くかの確認が先。Awake／Start で使うなら配信待ちのゲートを使う)。③ ティア(`AsteriaKitTierScope`)の範囲とバンドルの範囲を一致させる。
 - **船(Ship、36 MB)・BGM**: 同様に後続。
 - **Scene 自体のバンドル化**: 上の設計判断 1。実験していない。
 - **共通バンドルの版管理**: 複数デモが同じ共通バンドルを参照するときのカタログの組み方(共通を別カタログにして各デモが `LoadContentCatalogAsync` する案)。実装していない。
