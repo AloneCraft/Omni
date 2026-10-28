@@ -23,6 +23,15 @@ namespace VirtualGeometry.World.Tests{
             public bool TryBeginFrame(in VirtualGeometryClusterView view,Transform transform,out PlanetPlacementFrame frame){frame=default;return false;}
             public bool Describe(in PlanetPlacementFrame frame,in PlanetCellFrame cell,out Matrix4x4 world,out Matrix4x4 cull,MaterialPropertyBlock properties){world=Matrix4x4.Translate(Vector3.right);cull=Matrix4x4.Translate(Vector3.up);return true;}
         }
+        private sealed class FlatHeight:IPlanetHeightProvider{
+            public double MaximumAbsoluteHeightMeters=>0;
+            public double SampleHeightMeters(double unitX,double unitY,double unitZ,double spacingMeters)=>0;
+        }
+        private sealed class ReadyResidency:IVirtualGeometryGeometryResidency{
+            public bool IsReady(int id)=>true;
+            public void Request(int id,float priority){}
+            public void Touch(int id,float priority){}
+        }
         private sealed class PendingGrid:IPlanetCellHeightSource{
             public PlanetCellHeightStatus TryGetRingHeights(in PlanetCellKey key,float priority,double[] ringHeights,double[] shadingHeights,out bool hasShading){hasShading=false;return PlanetCellHeightStatus.Pending;}
         }
@@ -46,6 +55,47 @@ namespace VirtualGeometry.World.Tests{
                 Assert.That(first.ObjectToCull,Is.EqualTo(Matrix4x4.Translate(Vector3.up)));Assert.That(second.ObjectToCull,Is.EqualTo(first.ObjectToCull));
                 Assert.That(source.Describe(id).Origin,Is.EqualTo(origin));Assert.That(source.Prepare(id,0.5f),Is.False);
                 Assert.Throws<InvalidOperationException>(()=>source.ReadAsync(id,System.Threading.CancellationToken.None));
+            }
+        }
+        [Test]
+        public void PreparedRootCutKeepsEveryBoundaryConnectionAndReusesItsPublication(){
+            using(var source=new PlanetMeshGeometrySource(new FlatHeight(),null,null,new Placement(),1737400,30,key=>1)){
+                var payloads=new Dictionary<int,VirtualGeometryPackedVertex[]>();
+                foreach(int id in source.Roots){
+                    Assert.That(source.Prepare(id,1),Is.True);
+                    var read=source.ReadAsync(id,System.Threading.CancellationToken.None);
+                    Assert.That(read.IsCompleted,Is.True,"Flat non-thread-safe heights should use synchronous CPU payload generation.");
+                    var payload=read.GetAwaiter().GetResult();Assert.That(payload.Vertices,Is.Not.Null);Assert.That(payload.Vertices.Length,Is.GreaterThan(0));payloads.Add(id,payload.Vertices);
+                }
+                var residency=new ReadyResidency();var selected=new List<int>(source.Roots);
+                System.Func<int,VirtualGeometryPackedVertex[]> payloadFor=id=>payloads[id];
+                long allocatedBefore=GC.GetAllocatedBytesForCurrentThread();var clock=System.Diagnostics.Stopwatch.StartNew();
+                bool ready=source.TryPrepareCut(selected,residency,payloadFor,null,out var cut);clock.Stop();
+                long allocated=GC.GetAllocatedBytesForCurrentThread()-allocatedBefore;
+                TestContext.WriteLine("ROOT_CUT_DIAGNOSTIC elapsedMs="+clock.Elapsed.TotalMilliseconds.ToString("R",System.Globalization.CultureInfo.InvariantCulture)+" allocatedBytes="+(allocated>0?allocated.ToString():"unavailable"));
+                Assert.That(ready,Is.True);
+                Assert.That(cut.Regions.Length,Is.EqualTo(6));
+                for(int i=0;i<cut.Regions.Length;i++){
+                    var region=cut.Regions[i];int id=selected[i];Assert.That(region.Group,Is.EqualTo(id));Assert.That(region.Connections.Length,Is.EqualTo(256));
+                    var cell=source.KeyFor(id);var seen=new HashSet<int>();
+                    foreach(var connection in region.Connections){
+                        int index=connection.LocalIndex;Assert.That(seen.Add(index),Is.True);
+                        int x=index%65,y=index/65;Assert.That(x==0||x==64||y==0||y==64,Is.True);
+                        var key=PlanetSharedVertexKey.Create(in cell,64,x,y);Assert.That(source.TryCanonical(in key,out var expected),Is.True);
+                        Assert.That(connection.Vertex.Id,Is.EqualTo(expected.Id));Assert.That(connection.Vertex.Revision,Is.EqualTo(expected.Revision));
+                        Assert.That(connection.Vertex.Position,Is.EqualTo(expected.Position));
+                    }
+                }
+                Assert.That(source.TryPrepareCut(selected,residency,id=>payloads[id],cut,out var repeated),Is.True);
+                Assert.That(cut.SamePublication(repeated),Is.True);
+                for(int i=0;i<cut.Regions.Length;i++){
+                    var before=cut.Regions[i].Connections;var after=repeated.Regions[i].Connections;
+                    Assert.That(after.Length,Is.EqualTo(before.Length));
+                    for(int j=0;j<before.Length;j++){
+                        Assert.That(after[j].LocalIndex,Is.EqualTo(before[j].LocalIndex));
+                        Assert.That(after[j].Vertex.Position,Is.EqualTo(before[j].Vertex.Position));
+                    }
+                }
             }
         }
         private static PlanetMeshGeometrySource Source()=>new PlanetMeshGeometrySource(PlanetZeroHeightProvider.Instance,null,null,new Placement(),1737400,30,key=>1);

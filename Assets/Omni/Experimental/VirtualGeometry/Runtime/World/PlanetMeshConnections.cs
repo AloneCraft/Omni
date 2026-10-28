@@ -114,11 +114,13 @@ namespace VirtualGeometry.World{
                 }
             }
             void Add(int localIndex,int gridQuads,int x,int y,Vector3 normal,Vector2 uv,Vector3 original){
-                var key=PlanetSharedVertexKey.Create(in group.Key,gridQuads,x,y);
                 VirtualGeometrySharedVertex vertex;
                 if(gridQuads==Quads&&group.CanonicalBoundary.TryGetValue(localIndex,out var prepared)){vertex=prepared;}
-                else if(adjacentBoundaryScratch.TryGetValue(BoundaryIdentity(in key),out var retained)){vertex=retained;ReusedPreparedBoundaryVertices++;}
-                else if(!TryCanonical(in key,out vertex)){ready=false;return;}
+                else{
+                    var key=PlanetSharedVertexKey.Create(in group.Key,gridQuads,x,y);
+                    if(adjacentBoundaryScratch.TryGetValue(BoundaryIdentity(in key),out var retained)){vertex=retained;ReusedPreparedBoundaryVertices++;}
+                    else if(!TryCanonical(in key,out vertex)){ready=false;return;}
+                }
                 var absolute=vertex.Position;
                 if(!L.Vector3.TrySubtract(in absolute,in group.Frame.Origin,out var relative)||!relative.TryToFloat3(out Unity.Mathematics.float3 local)){ready=false;return;}
                 padding=Math.Max(padding,Vector3.Distance(local,original));connections.Add(new VirtualGeometryVertexConnection(localIndex,in vertex,normal,uv));
