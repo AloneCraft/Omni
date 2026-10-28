@@ -19,6 +19,7 @@
 | 領域 | コマンド |
 | --- | --- |
 | EditMode全般 | `run-editmode-tests` |
+| SolarSystemの対象確定・フォーカス・連続移動・周回・日英文言とフォント・外部pack配布除外 | `run-solarsystem-interaction-tests`。RuntimeのUIイベントと自然フレームはPlay中に `Omni.SolarSystem.Editor.SolarInteractionProbe.Start()` を呼ぶ。`TestResults/SolarInteraction/runtime-<UTC>/result.json` が正本で、実OS入力・Playerとは別のGate |
 | 実形状の粗大三角形と近平面のGPU回帰、元materialとMPBからPickingへのopt-in伝搬 | `run-editmode-tests:Omni.Editor.Manager.Tests.LogDepthGpuTests.RealMimasCrossing_OptInKeepsTargetAndTrueNearFarClip` と `run-editmode-tests:Omni.Editor.Manager.Tests.OmniSelfCenteredRadialGpuPickerTests.ConservativeDepthMaterialAndMpb`。前者は所有RTで両Picking shaderのID・空画素・真near/far外を比較し、実SceneView入力とは分ける |
 | 観測の前提ゲートの判定（偽の環境で履歴上の空振りが全て Unavailable になること、0 件・名前の不一致、マーカー行、`observation-preconditions`、入力到達ログ `pointer-log-*` の判定と購読の寿命） | `run-editmode-tests:Omni.Editor.Manager.Tests.OmniObservationPreconditionsTests`、`run-editmode-tests:Omni.Editor.Manager.Tests.OmniOpenEditorAutomationTests`、`run-editmode-tests:Omni.Editor.Manager.Tests.OmniInputDeliveryLogTests`（偽のイベントを自前の EditorWindow へ送る。有効な入力到達ログのセッションがあるときは、止めずに失敗する）。PowerShell 側の解釈と集計は Editor 不要の `powershell -NoProfile -ExecutionPolicy Bypass -File Tools/Test-OmniObservationOutcome.ps1`（終了コード 0 で合格） |
 | 検証側（`OmniVerification.Tests`）の名前指定 | `run-verification-tests:<完全修飾名>`（`run-editmode-tests:` はManager側のテスト専用。Scene単位の検証はこちらで1クラスずつ実行する） |

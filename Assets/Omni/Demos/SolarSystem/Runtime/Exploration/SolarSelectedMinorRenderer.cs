@@ -17,6 +17,8 @@ namespace Omni.SolarSystem.Exploration{
         private readonly Camera sceneCamera;private readonly EntityId sceneCameraId;
         private readonly IDisposable lease;private readonly MaterialPropertyBlock block=new MaterialPropertyBlock();
         private Mesh mesh;private Material material;private ExplorationTargetId meshId;private double meshRadius;private bool disposed;
+        /// <summary>所有中の登録 lease 数。Core 側の登録台帳の件数ではない。</summary>
+        public static int OwnedLeaseCount{get;private set;}
         /// <summary>直近の拒否理由。submitはGPU可視性の証明ではない。</summary>
         public string LastFailure{get;private set;}="NotSubmitted";
         /// <summary>直近の処理結果。Submitted はAPI受付でありGPU描画結果ではない。</summary>
@@ -37,6 +39,7 @@ namespace Omni.SolarSystem.Exploration{
                 try{return wantsCameraPacket==null||wantsCameraPacket()?(sceneCameraId!=EntityId.None?ExternalDrawRequirements.CameraPacket|ExternalDrawRequirements.SceneViewContent:ExternalDrawRequirements.CameraPacket):ExternalDrawRequirements.None;}
                 catch{return ExternalDrawRequirements.None;}
             });
+            OwnedLeaseCount++;
         }
         /// <summary>実cameraに1 meshを提出する。成功時だけcallerは同cameraの点を抑止できる。</summary>
         public bool TrySubmit(ExplorationTarget target,in L.Vector3 center,Camera camera,double ttSeconds,double albedo,SolarSystemSimulation simulation,SolarSystemLighting lighting,int layer){
@@ -116,7 +119,7 @@ namespace Omni.SolarSystem.Exploration{
         /// <summary>所有 mesh / material / camera packet lease を解放する。</summary>
         public void Dispose(){
             if(disposed)return;disposed=true;
-            try{lease?.Dispose();}
+            try{lease?.Dispose();OwnedLeaseCount--;}
             finally{try{ReleaseObject(mesh);}finally{mesh=null;ReleaseObject(material);material=null;LastStatus="Disposed";LastFailure="Disposed";}}
         }
     }
