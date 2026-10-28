@@ -290,8 +290,8 @@ namespace Omni.Logical
             return EvaluateBounds(in boundsPose, in sourceLocalBounds, out safety);
         }
 
-        // native 行列の平行移動は使用しない。列長は GPU skin input の scale を表すという
-        // 未検証の仮説に基づく実験候補であり、Logical basis 自体は正規化しない。
+        // D3D12のAndroid/Mech 21 Rendererで、GPU入力basisとrootBoneの正規化列の対応を観測した。
+        // nativeの列長だけを補正し、Logical raw値と正本basisは変えない。他backendの保証へ拡張しない。
         private bool TryGetNativeBoneColumnScales(SkinnedMeshRenderer renderer, out Vector3 nativeScale)
         {
             nativeScale = default;
