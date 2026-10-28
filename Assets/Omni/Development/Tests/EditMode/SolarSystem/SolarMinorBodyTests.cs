@@ -50,6 +50,31 @@ namespace Omni.SolarSystem.Tests{
             Check(table,"Nereid",true,new Double3(-2083548108,22470263,-118178897),0.1,"海王星中心・黄道（距離の比）");
         }
 
+        [Test]
+        public void ZeroRowBinaryTableIsAccepted(){
+            Assert.That(SolarMinorBodyTable.Read(BinaryHeader(0,true)).Count,Is.Zero);
+        }
+
+        [Test]
+        public void TruncatedLargeDeclarationDoesNotAllocateTheDeclaredTable(){
+            // 破損入力は最初に拒否し、行数上限内でも宣言だけで数十MBを確保しない。
+            Assert.Throws<EndOfStreamException>(()=>SolarMinorBodyTable.Read(BinaryHeader(1,false)));
+            byte[] input=BinaryHeader(1000000,false);
+            long before=GC.GetAllocatedBytesForCurrentThread();
+            Assert.Throws<EndOfStreamException>(()=>SolarMinorBodyTable.Read(input));
+            long allocated=GC.GetAllocatedBytesForCurrentThread()-before;
+            Assert.That(allocated,Is.LessThan(1024L*1024),"A truncated SMB1 header must fail before allocating the declared rows.");
+        }
+
+        private static byte[] BinaryHeader(int count,bool withNameLength){
+            using var stream=new MemoryStream();
+            using(var writer=new BinaryWriter(stream,System.Text.Encoding.UTF8,true)){
+                writer.Write(new byte[]{(byte)'S',(byte)'M',(byte)'B',(byte)'1'});writer.Write(1);writer.Write(count);
+                if(withNameLength){writer.Write(0);}
+            }
+            return stream.ToArray();
+        }
+
         private static void Check(SolarMinorBodyTable table,string name,bool moon,Double3 reference,double limit,string frame){
             int index=Enumerable.Range(0,table.Count).First(i=>table[i].Name==name&&table[i].IsMoon==moon);
             Double3 position=SolarMinorBodyTable.Position(table[index],Seconds);

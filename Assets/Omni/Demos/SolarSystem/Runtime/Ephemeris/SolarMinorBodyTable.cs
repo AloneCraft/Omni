@@ -3,7 +3,7 @@ using System.IO;
 using System.Text;
 
 namespace Omni.SolarSystem.Ephemeris{
-    /// <summary>小天体の種類（<c>Tools/GenerateSolarSystemMinorBodies.py</c> の KIND_* と同じ値）。</summary>
+    /// <summary>小天体データ（Data/MinorBodies.bytes、SMB1形式）に保存する種類。</summary>
     public enum SolarMinorBodyKind:byte{
         Moon=0,
         DwarfPlanet=1,
@@ -36,10 +36,12 @@ namespace Omni.SolarSystem.Ephemeris{
             public readonly Double3 FrameX,FrameZ;
             public readonly double Radius,Albedo,AbsoluteMagnitude;
             public readonly string Name;
-            internal Row(SolarMinorBodyKind kind,int flags,int parent,double[] elements,Double3 frameX,Double3 frameZ,double radius,double albedo,double h,string name){
+            internal Row(SolarMinorBodyKind kind,int flags,int parent,double[] elements,Double3 frameX,Double3 frameZ,double radius,double albedo,double h,string name)
+                :this(kind,flags,parent,elements,0,frameX,frameZ,radius,albedo,h,name){}
+            internal Row(SolarMinorBodyKind kind,int flags,int parent,double[] elements,int offset,Double3 frameX,Double3 frameZ,double radius,double albedo,double h,string name){
                 this.Kind=kind;this.Flags=flags;this.Parent=parent;
-                this.SemiMajorAxis=elements[0];this.Eccentricity=elements[1];this.Inclination=elements[2];this.AscendingNode=elements[3];
-                this.ArgumentOfPeriapsis=elements[4];this.MeanAnomalyAtJ2000=elements[5];this.MeanMotion=elements[6];this.PeriapsisRate=elements[7];this.NodeRate=elements[8];
+                this.SemiMajorAxis=elements[offset];this.Eccentricity=elements[offset+1];this.Inclination=elements[offset+2];this.AscendingNode=elements[offset+3];
+                this.ArgumentOfPeriapsis=elements[offset+4];this.MeanAnomalyAtJ2000=elements[offset+5];this.MeanMotion=elements[offset+6];this.PeriapsisRate=elements[offset+7];this.NodeRate=elements[offset+8];
                 this.FrameX=frameX;this.FrameZ=frameZ;this.Radius=radius;this.Albedo=albedo;this.AbsoluteMagnitude=h;this.Name=name;
             }
             public bool HasEstimatedRadius=>(this.Flags&FlagEstimatedRadius)!=0;
@@ -62,11 +64,13 @@ namespace Omni.SolarSystem.Ephemeris{
             if(version!=1){throw new InvalidDataException("MinorBodies.bytes の版 "+version+" は読めません。");}
             int count=reader.ReadInt32();
             if(count<0||count>1000000){throw new InvalidDataException("MinorBodies.bytes の天体数が不正です: "+count);}
+            // 切断された入力の宣言行数だけで大きな一時配列を確保しない（ヘッダ12、固定行120、名前長4バイト）。
+            if(12L+count*120L+4>data.LongLength){throw new EndOfStreamException();}
             var kinds=new byte[count];var flags=new byte[count];var nameOffsets=new uint[count];var parents=new int[count];
-            var elements=new double[count][];var frames=new Double3[count*2];var physical=new double[count*3];
+            var elements=new double[count*9];var frames=new Double3[count*2];var physical=new double[count*3];
             for(int i=0;i<count;i++){
                 kinds[i]=reader.ReadByte();flags[i]=reader.ReadByte();reader.ReadInt16();nameOffsets[i]=reader.ReadUInt32();parents[i]=reader.ReadInt32();
-                var e=new double[9];for(int k=0;k<9;k++){e[k]=reader.ReadDouble();}elements[i]=e;
+                for(int k=0;k<9;k++){elements[i*9+k]=reader.ReadDouble();}
                 frames[i*2]=new Double3(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
                 frames[i*2+1]=new Double3(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
                 for(int k=0;k<3;k++){physical[i*3+k]=reader.ReadSingle();}
@@ -79,7 +83,7 @@ namespace Omni.SolarSystem.Ephemeris{
                 int offset=(int)nameOffsets[i];
                 int length=names[offset]|(names[offset+1]<<8);
                 string name=Encoding.UTF8.GetString(names,offset+2,length);
-                rows[i]=new Row((SolarMinorBodyKind)kinds[i],flags[i],parents[i],elements[i],frames[i*2].Normalized,frames[i*2+1].Normalized,physical[i*3],physical[i*3+1],physical[i*3+2],name);
+                rows[i]=new Row((SolarMinorBodyKind)kinds[i],flags[i],parents[i],elements,i*9,frames[i*2].Normalized,frames[i*2+1].Normalized,physical[i*3],physical[i*3+1],physical[i*3+2],name);
             }
             return new SolarMinorBodyTable(rows);
         }

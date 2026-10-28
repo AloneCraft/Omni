@@ -951,3 +951,13 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 成功した通常ユーザー環境2実行は、各10段階で実GPU on/off描画寄与・同frame receipt・mesh Hit・地表2mへの着地を通過した。これはMimasの技術的Gateであり、OS入力、Moon2の外観、最新Moon初回表示のPlayer速度、近景の質感品質を受入済みにはしない。
 
 証拠の正本は `TestResults/SolarCompletion/20261028/ExistingSolarPlayerAudit/findings.json`、`thread-comparison.json`、`normal-context-comparison.json`、`LifetimeAudit/dump-summary.json`。保存済みPlayerのlineageとSHA、再現用CLI、正確な検証範囲は同フォルダの `findings.md` にある。新しいbuildやDLL差替え、描画設定の恒久変更、失敗結果の非表示はしていない。次の調査では実行環境・device client mode・BRG再構築/readbackのどの境界が影響するかを、独立した条件として確認する。
+
+## SolarSystem: 初期小天体解析の割当削減（2026-10-29）
+
+SMB1 readerは9個の軌道要素を行ごとの配列ではなく連続配列で読み、既存Row constructor・公開API・入力形式・物理値を維持する。切断された大きい宣言行数は固定レコード長を検査して配列確保より先にEndOfStreamExceptionで拒否する。
+
+- 同じ47,353行の全公開Row fieldと2時点の全位置はbit一致。40個の有効／破損fixtureは外部結果または例外型一致。
+- .NET 10の温まったRead1回の割当観測値は20,015,984→18,500,688 bytes。速度の比較ではなく、Editor／Player／HTTPの最初の有効pixel時刻は未受入。
+- 実際のSolarMinorBodyTestsクラス4メソッドを限定consoleで実行。旧readerは3Passed/1Failed（切断100万行のheaderだけで約90MBを確保）、修正readerは4Passed。Unity EditModeの実行結果とは分ける。通常のsolarsystem-interactionフィルターにも同クラスを追加した。
+
+証拠は TestResults/SolarCompletion/20261029-Resume/MinorReaderGate/v2/result.json と MinorReaderGate/NUnitAdoption/{red,green,result}.json。HUD重複構築の別候補は未適用。新しいPlayerビルドは節目にまとめ、保存済みWebGPUを使った起動画面観測と最新コードの受入を混同しない。
