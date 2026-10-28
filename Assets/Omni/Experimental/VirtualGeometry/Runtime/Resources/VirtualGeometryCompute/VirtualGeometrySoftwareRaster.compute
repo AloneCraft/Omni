@@ -197,7 +197,7 @@ void Resolve(uint3 id:SV_DispatchThreadID)
     float determinant=dot(r0,i0);
     float3 b=(i0*ndc.x+i1*ndc.y+i2)/determinant;
     b/=max(b.x+b.y+b.z,1e-20);
-    float3 normal=normalize(DecodeNormal(v0.normal)*b.x+DecodeNormal(v1.normal)*b.y+DecodeNormal(v2.normal)*b.z);
+    float3 normal=normalize(DecodeNormal(_SwVertices[v0*_SwVertexWords+2u])*b.x+DecodeNormal(_SwVertices[v1*_SwVertexWords+2u])*b.y+DecodeNormal(_SwVertices[v2*_SwVertexWords+2u])*b.z);
     float3 world=normalize(mul((float3x3)instance.ObjectToWorld,normal));
     float diffuse=saturate(dot(world,normalize(float3(0.4,0.8,0.4))))*0.8+0.2;
     uint level=(uint)(saturate(diffuse)*255.0);
