@@ -335,7 +335,10 @@ namespace Omni.SolarSystem.Surface{
             if(bodies==null||(int)body>=bodies.Length||bodies[(int)body]==null){return;}
             SolarSystemBody target=bodies[(int)body];
             var renderer=target.GetComponent<MeshRenderer>();
-            if(renderer!=null&&renderer.enabled!=visible){renderer.enabled=visible;}
+            if(renderer!=null&&renderer.enabled!=visible){
+                renderer.enabled=visible;
+                Omni.BatchRendering.RadialSceneBatchRendererService.NotifyRendererVisibilityChanged(renderer);
+            }
             Double3 radii=SolarSystemEphemeris.RadiiMeters(body);
             target.Pose.LocalScale=SolarSystemMath.Vector(radii.X*2*scale,radii.Z*2*scale,radii.Y*2*scale);
             target.Pose.SyncUnityTransform();

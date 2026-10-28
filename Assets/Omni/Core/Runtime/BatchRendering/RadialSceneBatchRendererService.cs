@@ -700,6 +700,12 @@ namespace Omni.BatchRendering
 #endif
         }
 
+        /// <summary>Scene自動収集されたRendererのenabled変更を、次の安全な更新境界でresidentへ反映します。</summary>
+        public static void NotifyRendererVisibilityChanged(MeshRenderer renderer)
+        {
+            RequestResidentVisibilityUpdate(renderer);
+        }
+
         /// <summary>
         /// Renderer.enabledの変更を対象residentだけへ通知します。
         /// Runtime生成物ではRegisterから得たHandleのMarkDirty(Visibility)がこの入口を使います。
