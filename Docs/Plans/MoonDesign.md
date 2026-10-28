@@ -105,7 +105,7 @@
 - POM は 1 画素あたり最大 128 層 × 2 回(DepthOnly と ForwardLit)追跡する。テクスチャ 1 回の読み込み/層に対し、手続きの勾配ノイズは octave 数倍の演算になる。
 - ミップで遠方の帯域制限が自動で効く(手続きは octave の重みを手で付ける必要がある)。
 - WebGPU: `SAMPLE_TEXTURE2D_LOD` をループ内で使う(画面微分に依存しない)。RHalf(r16float)は WebGPU の基本機能で filterable。R32F(スパイクの形式)は拡張が要るので使わない。R16 unorm も拡張が要るので使わない。
-- 参照は MonoBehaviour/ScriptableObject の参照ではなく Resources にした。`MoonStreamingSettings` が `MoonStreaming.cs` の中にあり、ファイル名と一致しないため、Unity が資産の m_Script を結べない(`MoonStreamingSettings.asset` の `m_Script: {fileID: 0}`、`LoadAssetAtPath<MoonStreamingSettings>` が null)。既存の不具合で、今回は直していない(Play の最初の初期化は「default settings」で動き、2 回目で値が入る)。
+- POM の高さバイト列は Resources から読み、実行時に Texture2D を生成する。`MoonStreamingSettings` は同名の独立した C# ファイルに定義され、設定 asset は有効な MonoScript 参照を持つ。Editor で Scene 再読み込みを無効にした場合は、Awake より設定の復元が遅れる場合に備え、Start でも未初期化時だけ初期化する。
 
 中身(実寸 m の高さ場を作ってから 0〜1 に正規化): 半径 3〜16 cm の小クレーター 600 個(累積数 ∝ r⁻²、深さ/直径 ≈ 0.18 × 風化 0.4〜1、縁の盛り上がり)+ 周期的な勾配ノイズ(波長 4 mm〜0.5 m、Hurst 0.55)。実寸の山谷の差は 8.8 cm、深さは `MoonDefinition.PomDepthMeters` = 6 cm に縮めて使う(浅い視線で探索が長くなりすぎないように)。
 
