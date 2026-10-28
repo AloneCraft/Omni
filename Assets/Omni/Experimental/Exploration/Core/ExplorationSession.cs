@@ -29,6 +29,8 @@ namespace Omni.Exploration{
         ExplorationProfile Profile{get;}
         string Query{get;}
         ExplorationPage Page{get;}
+        /// <summary>現在の条件に一致する全対象。条件変更まで同じ読み取り専用スナップショット。</summary>
+        IReadOnlyList<ExplorationTarget> Matches{get;}
         /// <summary>ページ外を含む既知対象を参照し、状態を変更しない。</summary>
         bool TryGetTarget(ExplorationTargetId id,out ExplorationTarget target);
         bool Moving{get;}
@@ -63,6 +65,7 @@ namespace Omni.Exploration{
         public ExplorationProfile Profile{get;private set;}=ExplorationProfile.Representative;
         public string Query{get;private set;}=string.Empty;
         public ExplorationPage Page{get;private set;}
+        public IReadOnlyList<ExplorationTarget> Matches{get;private set;}
         public bool Moving=>!this.disposed&&this.navigator!=null&&this.navigator.Moving;
         public bool CanBack=>this.cursor>0;
         public bool CanForward=>this.cursor+1<this.history.Count;
@@ -72,23 +75,24 @@ namespace Omni.Exploration{
             if(pageSize<1||pageSize>100){throw new ArgumentOutOfRangeException(nameof(pageSize));}
             this.navigator=navigator;this.pageSize=pageSize;
             foreach(ExplorationTarget target in catalog.All){this.byId.Add(target.Id,target);this.all.Add(target);}
-            this.RebuildPage();this.capabilities=this.Capabilities();
+            this.RebuildMatches();this.RebuildPage();this.capabilities=this.Capabilities();
         }
         public void SetProfile(ExplorationProfile profile){
             if(!Enum.IsDefined(typeof(ExplorationProfile),profile)){throw new ArgumentOutOfRangeException(nameof(profile));}
-            this.RequireActive();if(this.Profile==profile){return;}this.Profile=profile;this.offset=0;this.RebuildPage();this.Notify();
+            this.RequireActive();if(this.Profile==profile){return;}this.Profile=profile;this.offset=0;this.RebuildMatches();this.RebuildPage();this.Notify();
         }
-        public void SetQuery(string query){this.RequireActive();query=(query??string.Empty).Trim();if(this.Query==query){return;}this.Query=query;this.offset=0;this.RebuildPage();this.Notify();}
+        public void SetQuery(string query){this.RequireActive();query=(query??string.Empty).Trim();if(this.Query==query){return;}this.Query=query;this.offset=0;this.RebuildMatches();this.RebuildPage();this.Notify();}
         public void SetPage(int offset){this.RequireActive();if(offset<0){throw new ArgumentOutOfRangeException(nameof(offset));}this.offset=offset;this.RebuildPage();this.Notify();}
-        private bool Matches(ExplorationTarget target){
+        private bool MatchesTarget(ExplorationTarget target){
             if(this.Query.Length>0){return target.SearchName.IndexOf(this.Query,StringComparison.OrdinalIgnoreCase)>=0||target.Id.Value.IndexOf(this.Query,StringComparison.OrdinalIgnoreCase)>=0;}
             return this.Profile==ExplorationProfile.Full||this.Profile==ExplorationProfile.Standard&&target.LegacyBody>=0||this.Profile==ExplorationProfile.Representative&&target.Representative;
         }
+        private void RebuildMatches(){var result=new List<ExplorationTarget>();foreach(var target in this.all){if(this.MatchesTarget(target))result.Add(target);}this.Matches=result.AsReadOnly();}
         private void RebuildPage(){
-            int total=0;foreach(ExplorationTarget target in this.all){if(this.Matches(target)){total++;}}
+            int total=this.Matches.Count;
             this.offset=total==0?0:Math.Min(this.offset,((total-1)/this.pageSize)*this.pageSize);
             int index=0;var items=new List<ExplorationTarget>(this.pageSize);
-            foreach(ExplorationTarget target in this.all){if(!this.Matches(target)){continue;}if(index++>=this.offset&&items.Count<this.pageSize){items.Add(target);}}
+            foreach(ExplorationTarget target in this.Matches){if(index++>=this.offset&&items.Count<this.pageSize){items.Add(target);}}
             this.Page=new ExplorationPage(items,total,this.offset,this.pageSize);
         }
         /// <summary>空IDは選択解除。未知IDは拒否する。profile外の既知IDも選べる。</summary>

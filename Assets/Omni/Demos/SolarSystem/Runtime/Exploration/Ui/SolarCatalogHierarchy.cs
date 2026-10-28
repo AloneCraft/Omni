@@ -11,11 +11,17 @@ namespace Omni.SolarSystem.Exploration.Ui{
         }
         public static Node Build(IExplorationSession session,ExplorationTargetId sun){
             if(session==null)throw new ArgumentNullException(nameof(session));
+            return Build(session,sun,session.Page.Items);
+        }
+        /// <summary>指定対象と必要な祖先から表示用階層を作る。</summary>
+        public static Node Build(IExplorationSession session,ExplorationTargetId sun,IReadOnlyList<ExplorationTarget> targets){
+            if(session==null)throw new ArgumentNullException(nameof(session));
+            if(targets==null)throw new ArgumentNullException(nameof(targets));
             if(!session.TryGetTarget(sun,out var rootTarget))throw new InvalidOperationException("Sun is absent from catalog.");
             var ordered=new List<ExplorationTargetId>();var nodes=new Dictionary<ExplorationTargetId,Node>();
             void Add(ExplorationTarget target){if(!nodes.ContainsKey(target.Id)){nodes.Add(target.Id,new Node{Target=target});ordered.Add(target.Id);}}
             Add(rootTarget);
-            foreach(var item in session.Page.Items){
+            foreach(var item in targets){
                 var trail=new List<ExplorationTarget>();var seen=new HashSet<ExplorationTargetId>();var current=item;
                 while(current!=null&&current.Id!=sun&&seen.Add(current.Id)){
                     trail.Add(current);

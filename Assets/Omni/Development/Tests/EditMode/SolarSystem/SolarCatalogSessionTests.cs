@@ -74,20 +74,29 @@ namespace Omni.SolarSystem.Tests{
                 }
             }finally{SolarSystemStrings.Language=previous;}
         }
-        [Test] public void TargetButtonsUseReadableThemeHeightAndSurviveSelectionOnlyChanges(){
+        [Test] public void AllTargetsAreAvailableWithoutCreatingOneButtonPerTarget(){
             using(var session=new ExplorationSession(Catalog()))using(var view=new SolarCatalogView(session)){
                 session.SetProfile(ExplorationProfile.Full);
-                Assert.That(view.Root.Query<Button>().ToList().Count(button=>button.name.StartsWith("catalog-target-",StringComparison.Ordinal)),Is.EqualTo(32));
-                ExplorationTargetId visibleId=session.Page.Items[0].Id;
-                Button row=view.Root.Q<Button>("catalog-target-"+visibleId.Value);
-                Assert.That(row,Is.Not.Null);
-                foreach(int percent in new[]{100,125,150}){
-                    SolarCatalogTheme.Apply(view.Root,percent);
-                    Assert.That(row.style.fontSize.value.value,Is.EqualTo(20*percent/100f));
-                    Assert.That(row.style.minHeight.value.value,Is.EqualTo(44*percent/100f));
-                }
-                Assert.That(session.Select(visibleId),Is.True);
-                Assert.That(view.Root.Q<Button>("catalog-target-"+visibleId.Value),Is.SameAs(row),"選択状態の変更だけでは対象行を作り直さない");
+                var list=view.Root.Q<ListView>("catalog-results");var matches=session.Matches;
+                Assert.That(matches.Count,Is.EqualTo(47381));
+                Assert.That(list.itemsSource.Count,Is.GreaterThanOrEqualTo(matches.Count));
+                Assert.That(view.Root.Q<Button>("catalog-page-next"),Is.Null);
+                Assert.That(view.Root.Query<Button>().ToList().Count(button=>button.name.StartsWith("catalog-target-",StringComparison.Ordinal)),Is.LessThan(100));
+                Assert.That(session.Select(matches[32].Id),Is.True);Assert.That(session.Matches,Is.SameAs(matches));
+                session.SetPage(32);Assert.That(session.Matches,Is.SameAs(matches));
+            }
+        }
+        [Test] public void RebindingARowUpdatesItsTargetAndSelection(){
+            using(var session=new ExplorationSession(Catalog()))using(var view=new SolarCatalogView(session)){
+                session.SetProfile(ExplorationProfile.Full);var list=view.Root.Q<ListView>("catalog-results");
+                var rows=list.itemsSource.Cast<ValueTuple<SolarCatalogHierarchy.Node,int>>().ToArray();
+                var element=list.makeItem();list.bindItem(element,0);
+                var button=element.Q<Button>("catalog-target-"+rows[0].Item1.Target.Id.Value);Assert.That(button,Is.Not.Null);
+                Assert.That(session.Select(rows[32].Item1.Target.Id),Is.True);
+                list.unbindItem(element,0);list.bindItem(element,32);
+                Assert.That(element.Q<Button>("catalog-target-"+rows[32].Item1.Target.Id.Value),Is.SameAs(button));
+                Assert.That(button.style.backgroundColor.value,Is.EqualTo(SolarCatalogTheme.Selected));
+                Assert.That(button.style.minHeight.value.value,Is.EqualTo(44));
             }
         }
     }

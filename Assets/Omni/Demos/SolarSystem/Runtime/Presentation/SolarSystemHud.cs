@@ -114,7 +114,7 @@ namespace Omni.SolarSystem{
                 if(focused==null||!this.m_Root.Contains(focused)){return false;}
                 // Dropdown を開く field とその内部要素も対象にし、別 HUD のフォーカスは所有しません。
                 for(VisualElement element=focused;element!=null&&element!=this.m_Root;element=element.parent){
-                    if(element is Button||element is TextField||element is DropdownField||element is Toggle){return true;}
+                    if(element is Button||element is TextField||element is DropdownField||element is Toggle||element is BaseVerticalCollectionView){return true;}
                 }
                 return false;
             }

@@ -123,6 +123,7 @@ namespace Omni.SolarSystem.Tests{
             using(var session=new ExplorationSession(catalog,pageSize:32)){
                 session.SetProfile(ExplorationProfile.Full);session.Select(new ExplorationTargetId("id:100"));
                 Assert.That(session.Page.Items.Count,Is.EqualTo(32));Assert.That(session.Page.TotalMatches,Is.EqualTo(101));
+                Assert.That(session.Matches.Count,Is.EqualTo(101));Assert.That(session.Matches[32].Id.Value,Is.EqualTo("id:32"));
                 session.SetPage(999);Assert.That(session.Page.Offset,Is.EqualTo(96));Assert.That(session.Page.Items.Count,Is.EqualTo(5));
                 session.SetQuery("no match");Assert.That(session.Page.TotalMatches,Is.Zero);Assert.That(session.Page.Offset,Is.Zero);
                 Assert.That(session.Current.Id.Value,Is.EqualTo("id:100"));
