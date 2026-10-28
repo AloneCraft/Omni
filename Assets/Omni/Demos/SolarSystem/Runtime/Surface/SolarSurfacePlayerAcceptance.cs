@@ -103,6 +103,7 @@ namespace Omni.SolarSystem.Surface{
             public double projectedCenterX,projectedCenterY,projectedRadiusPixels;
             public bool projectedVisible;
             public int stateSampleFrame=-1,readbackCompletedFrame=-1,lastSelectFrame=-1,offRenderFrame=-1,offCallbacks,isolatedLayer=-1;
+            public int readbackOnCompletedFrame=-1,readbackOffCompletedFrame=-1;public bool readbackOnFailed,readbackOffFailed;
             public string captureOnId="",captureOffId="",captureTargetId="",offFile="",maskFile="",captureFailure="";
             public double contributionPercent;public bool captureRestored;
             public bool farBrgRebuild,brgCaptureSameGeneration,brgRestoreConfirmed;
@@ -413,12 +414,24 @@ namespace Omni.SolarSystem.Surface{
                         (Omni.BatchRendering.RadialSceneBatchRendererService.LastRebuildReasons&Omni.BatchRendering.RadialSceneBatchRebuildReason.ExplicitRequest)!=0);
                     summary.captureRestored=camera.targetTexture==previous&&camera.cullingMask==oldMask&&targetObject.layer==oldLayer&&summary.brgModeBefore==summary.brgModeAfter&&summary.sceneBefore==summary.sceneAfter&&summary.targetPoseBefore!="Unavailable"&&summary.targetPoseBefore==summary.targetPoseAfter&&summary.brgRestoreConfirmed;
                 }
-                var a=UnityEngine.Rendering.AsyncGPUReadback.Request(on,0,TextureFormat.RGBA32);
-                var b=UnityEngine.Rendering.AsyncGPUReadback.Request(off,0,TextureFormat.RGBA32);
+                // A readback result is valid only in its completion frame. Copy each result before waiting for its partner.
+                Color32[] onPixels=null,offPixels=null;bool onDone=false,offDone=false;string onError="",offError="";
+                UnityEngine.Rendering.AsyncGPUReadback.Request(on,0,TextureFormat.RGBA32,request=>{
+                    summary.readbackOnCompletedFrame=Time.frameCount;
+                    try{summary.readbackOnFailed=request.hasError;if(!request.hasError)onPixels=request.GetData<Color32>().ToArray();}
+                    catch(Exception error){summary.readbackOnFailed=true;onError=error.Message;}
+                    finally{onDone=true;}
+                });
+                UnityEngine.Rendering.AsyncGPUReadback.Request(off,0,TextureFormat.RGBA32,request=>{
+                    summary.readbackOffCompletedFrame=Time.frameCount;
+                    try{summary.readbackOffFailed=request.hasError;if(!request.hasError)offPixels=request.GetData<Color32>().ToArray();}
+                    catch(Exception error){summary.readbackOffFailed=true;offError=error.Message;}
+                    finally{offDone=true;}
+                });
                 double deadline=Time.realtimeSinceStartupAsDouble+30;
-                while(!a.done||!b.done){if(Time.realtimeSinceStartupAsDouble>deadline){summary.captureFailure="on/off readback timeout";yield break;}yield return null;}
-                if(a.hasError||b.hasError){summary.captureFailure="on/off readback failed";yield break;}
-                done(a.GetData<Color32>().ToArray(),b.GetData<Color32>().ToArray());
+                while(!onDone||!offDone){if(Time.realtimeSinceStartupAsDouble>deadline){summary.captureFailure="on/off readback timeout";yield break;}yield return null;}
+                if(summary.readbackOnFailed||summary.readbackOffFailed){summary.captureFailure="on/off readback failed: on="+summary.readbackOnFailed+" "+onError+"; off="+summary.readbackOffFailed+" "+offError;yield break;}
+                done(onPixels,offPixels);
             }finally{on.Release();Destroy(on);off.Release();Destroy(off);}
         }
 

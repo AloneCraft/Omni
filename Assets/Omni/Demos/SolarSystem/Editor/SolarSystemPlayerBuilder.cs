@@ -29,6 +29,7 @@ namespace Omni.SolarSystem.Editor{
         /// <summary>null以外なら、WindowsのPlayerをこのexeのパスへ出します(開発用の実測censusが、通常のPlayerを上書きしないために使います)。</summary>
         internal static string WindowsOutputOverride{get;set;}
         public const long WebGpuSizeLimitBytes=200L*1024*1024;
+        internal const WebGLCompressionFormat WebGpuCompression=WebGLCompressionFormat.Gzip;
         /// <summary>WebGPU 版の品質（Forward+ の Mobile High）。WebGL の対象には品質レベルが全部（Mobile High と PC High）入り、URP はその和でシェーダーの組み合わせを残すため、ビルドの間だけこの段だけにします。</summary>
         public const string WebGpuQualityLevel="Mobile High";
         /// <summary>Windows 版の品質（PC High、Forward+）。他の品質の URP 資産のシェーダーの組み合わせを入れないため、ビルドの間だけこの段だけにします。</summary>
@@ -81,7 +82,7 @@ namespace Omni.SolarSystem.Editor{
                     if(PlayerSettings.GetUseDefaultGraphicsAPIs(BuildTarget.WebGL)||applied.Length!=1||applied[0]!=GraphicsDeviceType.WebGPU){
                         throw new InvalidOperationException("WebGPU 単独の設定を適用できませんでした。");
                     }
-                    PlayerSettings.WebGL.compressionFormat=WebGLCompressionFormat.Brotli;
+                    PlayerSettings.WebGL.compressionFormat=WebGpuCompression;
                     PlayerSettings.WebGL.decompressionFallback=true;
                     PlayerSettings.WebGL.maximumMemorySize=4096;
                     Action restore=RestrictQuality("WebGL",WebGpuQualityLevel);

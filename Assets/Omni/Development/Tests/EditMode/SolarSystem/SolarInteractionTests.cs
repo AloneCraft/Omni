@@ -134,8 +134,8 @@ namespace Omni.SolarSystem.Tests{
         }
 
         [Test] public void WebGpuDiskRestorePreservesOtherChanges(){
-            const string before="  - m_BuildTarget: WebGLSupport\n    m_APIs: 0b000000i\n    m_Automatic: 0\n  webGLCompressionFormat: 1\n  webGLDecompressionFallback: 0\n  webGLMaximumMemorySize: 2048\n  unrelated: old\n";
-            string current=before.Replace("0b000000i","1c000000i").Replace("webGLCompressionFormat: 1","webGLCompressionFormat: 0")
+            const string before="  - m_BuildTarget: WebGLSupport\n    m_APIs: 0b000000i\n    m_Automatic: 0\n  webGLCompressionFormat: 0\n  webGLDecompressionFallback: 0\n  webGLMaximumMemorySize: 2048\n  unrelated: old\n";
+            string current=before.Replace("0b000000i","1c000000i").Replace("webGLCompressionFormat: 0","webGLCompressionFormat: 1")
                 .Replace("webGLDecompressionFallback: 0","webGLDecompressionFallback: 1").Replace("webGLMaximumMemorySize: 2048","webGLMaximumMemorySize: 4096").Replace("unrelated: old","unrelated: new");
             var original=Omni.SolarSystem.Editor.SolarWebGpuSettingsRestore.ReadValues(before);
             Assert.That(Omni.SolarSystem.Editor.SolarWebGpuSettingsRestore.RestoreText(current,original),Is.EqualTo(before.Replace("unrelated: old","unrelated: new")));

@@ -19,7 +19,7 @@ namespace Omni.SolarSystem.Editor{
             @"(?m)(?<=^  webGLMaximumMemorySize: )[^\r\n]+",
         };
         // Unity 6000.6.6f1: GraphicsDeviceType.WebGPU = 28, little-endian Int32.
-        private static readonly string[] Temporary={"1c000000i","0","0","1","4096"};
+        private static readonly string[] Temporary={"1c000000i","0",((int)SolarSystemPlayerBuilder.WebGpuCompression).ToString(System.Globalization.CultureInfo.InvariantCulture),"1","4096"};
         private static readonly UTF8Encoding Utf8=new UTF8Encoding(false,true);
 
         private SolarWebGpuSettingsRestore(string projectRoot){
