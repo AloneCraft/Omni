@@ -160,6 +160,12 @@ namespace VirtualGeometry.World{
             return true;
         }
 
+        // 共有境界producerも同じ固定小数点の三角関数を使う。入力はπのdyadic係数。
+        internal static bool TryDyadicTangent(BigInteger numerator,int shift,out LogicalScalar tangent){
+            tangent=default;
+            return TryFromFraction(numerator,shift,out LogicalScalar fraction)&&LogicalScalar.TryMultiply(in fraction,LogicalMath.Pi,out LogicalScalar angle)&&TryTangent(in angle,out tangent);
+        }
+
         // 中心の面の座標の正接 tan(π·n/2^(L+2))、n=2x+1−2^L。
         private static bool TryCenterTangent(in PlanetCellCoordinate coordinate,int level,out LogicalScalar tangent){
             tangent=default;

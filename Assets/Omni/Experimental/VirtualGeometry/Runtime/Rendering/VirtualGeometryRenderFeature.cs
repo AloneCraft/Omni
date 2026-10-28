@@ -127,6 +127,9 @@ namespace VirtualizedGeometry{
             private static readonly int VerticesId=Shader.PropertyToID("_VGVertices");
             private static readonly int VerticesPackedId=Shader.PropertyToID("_VGVerticesPacked");
             private static readonly int VertexFormatId=Shader.PropertyToID("_VGVertexFormat");
+            private static readonly int SharedPositionWordsId=Shader.PropertyToID("_VGSharedPositionWords");
+            private static readonly int CanonicalPositionWordsId=Shader.PropertyToID("_VGCanonicalPositionWords");
+            private static readonly int SharedAttributeWordsId=Shader.PropertyToID("_VGSharedAttributeWords");
             private static readonly int PositionMinId=Shader.PropertyToID("_VGPositionMin");
             private static readonly int PositionExtentId=Shader.PropertyToID("_VGPositionExtent");
             private static readonly int UvRangeId=Shader.PropertyToID("_VGUvRange");
@@ -137,14 +140,18 @@ namespace VirtualizedGeometry{
             internal static void ReleaseDummyVertexBuffers(){
                 dummyFullVertices?.Dispose();dummyFullVertices=null;dummyPackedVertices?.Dispose();dummyPackedVertices=null;dummyClusters?.Dispose();dummyClusters=null;dummyPageTable?.Dispose();dummyPageTable=null;
             }
-            private static void SetVertexProperties(MaterialPropertyBlock properties,GraphicsBuffer vertices,bool compressed,Vector4 minimum,Vector4 extent,Vector4 uvRange,bool packed=false,GraphicsBuffer clusters=null,GraphicsBuffer pageTable=null){
+            private static void SetVertexProperties(MaterialPropertyBlock properties,GraphicsBuffer vertices,bool compressed,Vector4 minimum,Vector4 extent,Vector4 uvRange,bool packed=false,GraphicsBuffer clusters=null,GraphicsBuffer pageTable=null,GraphicsBuffer sharedPositions=null){
                 if(dummyFullVertices==null){dummyFullVertices=new GraphicsBuffer(GraphicsBuffer.Target.Structured,1,VirtualGeometryPackedVertex.Stride);}
                 if(dummyPackedVertices==null){dummyPackedVertices=new GraphicsBuffer(GraphicsBuffer.Target.Structured,1,4);}
                 if(dummyClusters==null){dummyClusters=new GraphicsBuffer(GraphicsBuffer.Target.Structured,1,48);}
                 if(dummyPageTable==null){dummyPageTable=new GraphicsBuffer(GraphicsBuffer.Target.Structured,1,16);}
-                properties.SetBuffer(VerticesId,compressed?dummyFullVertices:vertices);
+                bool shared=sharedPositions!=null;
+                properties.SetBuffer(VerticesId,compressed||shared?dummyFullVertices:vertices);
                 properties.SetBuffer(VerticesPackedId,compressed?vertices:dummyPackedVertices);
-                properties.SetInt(VertexFormatId,packed?2:(compressed?1:0));
+                properties.SetInt(VertexFormatId,shared?3:packed?2:(compressed?1:0));
+                properties.SetBuffer(SharedPositionWordsId,shared?sharedPositions:dummyPackedVertices);
+                properties.SetBuffer(SharedAttributeWordsId,shared?vertices:dummyPackedVertices);
+                properties.SetBuffer(CanonicalPositionWordsId,dummyPackedVertices);
                 properties.SetBuffer(VertexClustersId,packed?clusters:dummyClusters);properties.SetBuffer(PageTableVertexId,packed?pageTable:dummyPageTable);
                 properties.SetVector(PositionMinId,minimum);properties.SetVector(PositionExtentId,extent);properties.SetVector(UvRangeId,uvRange);
             }
@@ -276,6 +283,7 @@ namespace VirtualizedGeometry{
                 public bool Compressed;public Vector4 VertexMinimum,VertexExtent,VertexUv;
                 // 符号化したまま置いた pool(版 6)を描くとき、頂点の shader が引く cluster の表と page table。
                 public bool Packed;public BufferHandle Clusters,PageTable;
+                public bool Shared,Anchored;public BufferHandle SharedPositions,CanonicalPositions;
             }
 
             /// <summary>
@@ -312,7 +320,7 @@ namespace VirtualizedGeometry{
             private bool PassesGate(IVirtualGeometryDrawable instance,Plane[] planes,in VirtualGeometryClusterView view,out VirtualGeometryGpuPage page,out VirtualGeometryDrawPlacement placed){
                 page=null;placed=default;
                 if(instance==null||!instance.IsAlive||(this.camera.cullingMask&(1<<instance.Layer))==0||!instance.TryGetDrawPage(this.camera,out page)){return false;}
-                return instance.TryPlace(this.camera,in view,planes,out placed);
+                return instance.TryPlace(this.camera,in view,planes,out placed)&&(!page.VerticesAnchored||(placed.CanonicalPositions!=null&&placed.CanonicalPositions.IsValid()));
             }
 
             private static float MaximumScaleOf(Matrix4x4 matrix){
@@ -347,7 +355,7 @@ namespace VirtualizedGeometry{
 
             private DrawData AcquireDraw(){
                 if(this.drawCount==this.drawItems.Count){this.drawItems.Add(new DrawData());}
-                DrawData item=this.drawItems[this.drawCount++];item.Compressed=false;item.Packed=false;
+                DrawData item=this.drawItems[this.drawCount++];item.Compressed=false;item.Packed=false;item.Shared=false;
                 return item;
             }
             private DrawData AcquireDeferredDraw(){
@@ -376,7 +384,8 @@ namespace VirtualizedGeometry{
 
             // properties: draw ごとに値が変わるbuffer類を毎回上書きする。applyShared: 光源・環境光・反射・巻き順など、同じ値の間は再設定が要らない値を今回設定するか。
             private static void ExecuteDraw(DrawData input,RasterGraphContext context,MaterialPropertyBlock properties,bool applyShared){
-                SetVertexProperties(properties,(GraphicsBuffer)input.Vertices,input.Compressed,input.VertexMinimum,input.VertexExtent,input.VertexUv,input.Packed,input.Packed?(GraphicsBuffer)input.Clusters:null,input.Packed?(GraphicsBuffer)input.PageTable:null);
+                SetVertexProperties(properties,(GraphicsBuffer)input.Vertices,input.Compressed,input.VertexMinimum,input.VertexExtent,input.VertexUv,input.Packed,input.Packed?(GraphicsBuffer)input.Clusters:null,input.Packed?(GraphicsBuffer)input.PageTable:null,input.Shared?(GraphicsBuffer)input.SharedPositions:null);
+                if(input.Anchored){properties.SetInt(VertexFormatId,4);properties.SetBuffer(CanonicalPositionWordsId,(GraphicsBuffer)input.CanonicalPositions);}
                 properties.SetBuffer(IndicesId,(GraphicsBuffer)input.Indices);
                 properties.SetBuffer("_VGDrawArguments",(GraphicsBuffer)input.Arguments);properties.SetInt("_VGDrawCommand",input.ArgumentsOffset/16);
                 if(applyShared){
@@ -464,6 +473,8 @@ namespace VirtualizedGeometry{
                             DrawData item=items[i];
                             if(this.declaredOwners.Add(item.Owner)){
                                 builder.UseBuffer(item.Vertices,AccessFlags.Read);
+                                if(item.Shared){builder.UseBuffer(item.SharedPositions,AccessFlags.Read);}
+                                if(item.Anchored){builder.UseBuffer(item.CanonicalPositions,AccessFlags.Read);}
                                 if(item.Packed){builder.UseBuffer(item.Clusters,AccessFlags.Read);builder.UseBuffer(item.PageTable,AccessFlags.Read);}
                                 // 階層選択を使うmeshのindex・argumentsは項目(instance×camera)ごとに別のbufferなので、下で個別に宣言する。
                                 if(item.Selection==null){builder.UseBuffer(item.Indices,AccessFlags.Read);builder.UseBuffer(item.Arguments,AccessFlags.Read);}

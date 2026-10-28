@@ -11,6 +11,12 @@ struct VGPackedVertex
     float2 uv;
 };
 StructuredBuffer<VGPackedVertex> _VGVertices;
+// Shared positions and corner attributes use scalar words, avoiding platform-specific float3 struct padding.
+StructuredBuffer<uint> _VGSharedPositionWords;
+StructuredBuffer<uint> _VGSharedAttributeWords;
+StructuredBuffer<uint> _VGCanonicalPositionWords;
+float4 _VGSharedFrameOffsetHigh;
+float4 _VGSharedFrameOffsetLow;
 // ビルド済みmeshの圧縮した頂点(VirtualGeometryCompressedVertex)。1 word ずつの配列で、1 頂点は 4 または 5 word:
 //   word 0,1 = 位置(_VGPositionMin から _VGPositionExtent の範囲の中で 21 bit ずつ)、word 2 = 法線(八面体 16 bit ずつ)、
 //   _VGUvRange.w が 1 なら word 3 = UV(_VGUvRange.xy から幅 _VGUvRange.z の範囲の中で 16 bit ずつ、x が下位)で 4 word、0 なら word 3,4 = UV の float で 5 word。
@@ -99,6 +105,40 @@ VGPackedVertex VGLoadSegmentVertex(uint reference)
 VGPackedVertex VGLoadPackedVertex(uint drawIndex)
 {
     uint vertexIndex=_VGIndices[drawIndex];
+    if(_VGVertexFormat==4)
+    {
+        uint at=vertexIndex*4u;
+        uint reference=_VGSharedAttributeWords[at+3u];
+        uint position=(reference&0x7FFFFFFFu)*3u;
+        VGPackedVertex anchored;
+        if((reference&0x80000000u)!=0u)
+        {
+            anchored.position=asfloat(uint3(_VGCanonicalPositionWords[position],_VGCanonicalPositionWords[position+1u],_VGCanonicalPositionWords[position+2u]));
+        }
+        else
+        {
+            precise float3 local=asfloat(uint3(_VGSharedPositionWords[position],_VGSharedPositionWords[position+1u],_VGSharedPositionWords[position+2u]));
+            precise float3 low=local+_VGSharedFrameOffsetLow.xyz;
+            precise float3 common=low+_VGSharedFrameOffsetHigh.xyz;
+            anchored.position=common;
+        }
+        anchored.normal=VGDecodeOctahedral(_VGSharedAttributeWords[at]);
+        anchored.uv=asfloat(uint2(_VGSharedAttributeWords[at+1u],_VGSharedAttributeWords[at+2u]));
+        return anchored;
+    }
+    if(_VGVertexFormat==3)
+    {
+        bool packedUv=_VGUvRange.w>0.5;
+        uint stride=packedUv?3u:4u;
+        uint at=vertexIndex*stride;
+        uint position=_VGSharedAttributeWords[at+stride-1u]*3u;
+        VGPackedVertex sharedVertex;
+        sharedVertex.position=asfloat(uint3(_VGSharedPositionWords[position],_VGSharedPositionWords[position+1u],_VGSharedPositionWords[position+2u]));
+        sharedVertex.normal=VGDecodeOctahedral(_VGSharedAttributeWords[at]);
+        uint uv=_VGSharedAttributeWords[at+1u];
+        sharedVertex.uv=packedUv?_VGUvRange.xy+_VGUvRange.z*(float2(uv&0xFFFFu,uv>>16)/65535.0):asfloat(uint2(uv,_VGSharedAttributeWords[at+2u]));
+        return sharedVertex;
+    }
     if(_VGVertexFormat==0)
     {
         return _VGVertices[vertexIndex];

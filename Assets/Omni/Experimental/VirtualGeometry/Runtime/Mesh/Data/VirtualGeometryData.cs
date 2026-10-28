@@ -159,6 +159,8 @@ namespace VirtualizedGeometry{
 
     /// <summary>検証済みページのCPU表現。ランタイムは必要ページだけをこの単位で読み込む。</summary>
     public sealed class VirtualGeometryPage{
+        /// <summary>独立archive接続の正本。存在するときはstream codec v7で保存する。</summary>
+        public VirtualGeometryConnection Connection{get;}
         public VirtualGeometryPackedVertex[] Vertices{get;}
         public uint[] Indices{get;}
         public VirtualGeometryCluster[] Clusters{get;}
@@ -180,7 +182,8 @@ namespace VirtualizedGeometry{
             this.Bounds=bounds;
         }
 
-        public VirtualGeometryPage(VirtualGeometryPackedVertex[] vertices,uint[] indices,VirtualGeometryCluster[] clusters,VirtualGeometryHierarchyNode[] nodes,uint[] groupLinks,uint[] rootNodeIndices,int materialCount,Bounds bounds){
+        public VirtualGeometryPage(VirtualGeometryPackedVertex[] vertices,uint[] indices,VirtualGeometryCluster[] clusters,VirtualGeometryHierarchyNode[] nodes,uint[] groupLinks,uint[] rootNodeIndices,int materialCount,Bounds bounds,VirtualGeometryConnection connection=null){
+            this.Connection=connection;
             this.Vertices=vertices??throw new ArgumentNullException(nameof(vertices));
             this.Indices=indices??throw new ArgumentNullException(nameof(indices));
             this.Clusters=clusters??throw new ArgumentNullException(nameof(clusters));

@@ -15,6 +15,9 @@ namespace VirtualizedGeometry{
         // 動的な頂点の pool を使う page(地形の Cell)で、この instance の頂点の先頭(pool の頂点 buffer の番号)と、動的な cluster の bounds の表の位置(Cell の番号)。
         public int VertexBase;
         public int BoundsBase;
+        public GraphicsBuffer CanonicalPositions;
+        // 最大頂点移動量(object 空間)。cluster の視錐台・遮蔽判定を変形後も保守的にする。
+        public float BoundsPadding;
         public float NearPlane;
         public float MaximumScale;
         public bool OcclusionAllowed;

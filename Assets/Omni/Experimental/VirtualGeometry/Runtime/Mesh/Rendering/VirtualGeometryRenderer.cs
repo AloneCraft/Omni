@@ -415,14 +415,19 @@ namespace VirtualizedGeometry{
             return result;
         }
 
-        internal static VirtualGeometryGpuPage Load(VirtualGeometryPage page){
+        internal static VirtualGeometryGpuPage Load(VirtualGeometryPage page)=>LoadCore(page,null,null);
+
+        private static VirtualGeometryGpuPage LoadCore(VirtualGeometryPage page,GraphicsBuffer sharedAttributes,GraphicsBuffer sharedPositions){
             if(page==null){throw new ArgumentNullException(nameof(page));}
+            if(page.Connection!=null){throw new NotSupportedException("Connected geometry requires a connected publication host; GPU integration is not accepted yet.");}
             if(page.Indices.Length==0||page.Clusters.Length==0){throw new InvalidDataException("Page has no drawable triangles.");}
             // 全部を常駐させる形式。全 asset の上限に収まらなければ作らない(全部か無しか)。
             VirtualGeometryVertexCompression.GetUvRange(page.Vertices,out Vector2 uvMinimum,out float uvExtent);
             bool uvPacked=VirtualGeometryVertexCompression.CanPackUv(uvExtent);
-            long allBytes=(long)page.Vertices.Length*VirtualGeometryVertexCompression.VertexBytes(uvPacked)+(long)page.Indices.Length*sizeof(uint);
-            if(!VirtualGeometryGpuBudget.TryReserve(allBytes,allBytes,out long reservedBytes)){
+            bool shared=sharedAttributes!=null;
+            long allBytes=shared?0:(long)page.Vertices.Length*VirtualGeometryVertexCompression.VertexBytes(uvPacked)+(long)page.Indices.Length*sizeof(uint);
+            long reservedBytes=0;
+            if(allBytes>0&&!VirtualGeometryGpuBudget.TryReserve(allBytes,allBytes,out reservedBytes)){
                 throw new InvalidOperationException("GPU geometry の全体の上限("+VirtualGeometryGpuBudget.LimitBytes/1048576+" MiB)に、この asset(約 "+allBytes/1048576+" MiB)が収まりません(確保済み "+VirtualGeometryGpuBudget.ReservedBytes/1048576+" MiB)。");
             }
             VirtualGeometryGpuPage result=new VirtualGeometryGpuPage();
@@ -431,14 +436,20 @@ namespace VirtualizedGeometry{
                 result.MaterialCount=page.MaterialCount;
                 result.NodeCount=page.Nodes.Length;result.NodeLevels=ReadLevels(page.Nodes);
                 result.SetVertexRange(page.Bounds);result.SetUvRange(uvMinimum,uvExtent);
-                result.VertexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(page.Vertices.Length*result.VertexWords),4);
-                result.IndexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,page.Indices.Length,sizeof(uint));
+                if(shared){
+                    result.VertexBuffer=sharedAttributes;result.ownsVertexBuffer=false;result.VerticesCompressed=false;result.SharedPositionWords=sharedPositions;
+                    result.sharedIndexTemplate=VirtualGeometrySharedIndexTemplates.Acquire(page.Indices);result.IndexBuffer=result.sharedIndexTemplate.Buffer;
+                }else{
+                    result.VertexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(page.Vertices.Length*result.VertexWords),4);
+                    result.IndexBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,page.Indices.Length,sizeof(uint));
+                }
                 result.ClusterBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,page.Clusters.Length,VirtualGeometryCluster.Stride);
                 result.ArgumentsBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Raw|GraphicsBuffer.Target.IndirectArguments,Mathf.Max(1,page.MaterialCount*4),sizeof(uint));
-                var compressed=new uint[checked(page.Vertices.Length*result.VertexWords)];
-                VirtualGeometryVertexCompression.EncodeWords(page.Vertices,0,page.Vertices.Length,result.VertexMinimum,result.VertexExtent,result.VertexUvPacked,result.UvMinimum,result.UvExtent,compressed);
-                result.VertexBuffer.SetData(compressed);
-                result.IndexBuffer.SetData(page.Indices);
+                if(!shared){
+                    var compressed=new uint[checked(page.Vertices.Length*result.VertexWords)];
+                    VirtualGeometryVertexCompression.EncodeWords(page.Vertices,0,page.Vertices.Length,result.VertexMinimum,result.VertexExtent,result.VertexUvPacked,result.UvMinimum,result.UvExtent,compressed);
+                    result.VertexBuffer.SetData(compressed);result.IndexBuffer.SetData(page.Indices);
+                }
                 result.ClusterBuffer.SetData(page.Clusters);
                 if(page.Nodes.Length>0){
                     VirtualGeometryMaterialRange[] ranges=BuildMaterialRanges(page,out int visibleCapacity);
@@ -575,7 +586,8 @@ namespace VirtualizedGeometry{
         public void Dispose(){
             this.DisposeStreaming();this.ReleaseGpuBudget();
             if(this.ownsVertexBuffer){this.VertexBuffer?.Dispose();}this.VertexBuffer=null;this.DynamicBoundsBuffer=null;
-            if(!this.PackedPool){this.IndexBuffer?.Dispose();}
+            if(this.sharedIndexTemplate!=null){this.sharedIndexTemplate.Dispose();this.sharedIndexTemplate=null;}
+            else if(!this.PackedPool){this.IndexBuffer?.Dispose();}
             this.IndexBuffer=null;
             this.LegacyDebugBuffer?.Dispose();this.LegacyDebugBuffer=null;this.ClusterBuffer?.Dispose();this.ClusterBuffer=null;
             this.NodeBuffer?.Dispose();this.NodeBuffer=null;this.GroupLinkBuffer?.Dispose();this.GroupLinkBuffer=null;this.LevelNodeBuffer?.Dispose();this.ChunkBuffer?.Dispose();this.ChunkBuffer=null;this.LevelNodeBuffer=null;this.LevelStartBuffer?.Dispose();this.LevelStartBuffer=null;

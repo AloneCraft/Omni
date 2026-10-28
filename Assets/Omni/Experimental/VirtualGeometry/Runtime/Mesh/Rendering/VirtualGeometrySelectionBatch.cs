@@ -25,7 +25,7 @@ namespace VirtualizedGeometry{
         // 動的な頂点の pool を使う page: この instance の頂点の先頭(可視 index へ足す)と、動的な cluster の bounds の表の位置。
         public uint VertexBase;
         public uint BoundsBase;
-        public uint Reserved0;
+        public float BoundsPadding;
         public uint Reserved1;
 
         public void SetPlane(int index,Vector4 value){

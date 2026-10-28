@@ -23,4 +23,9 @@ namespace VirtualGeometry.World{
         /// </summary>
         PlanetCellHeightStatus TryGetRingHeights(in PlanetCellKey key,float priority,double[] ringHeights,double[] shadingHeights,out bool hasShading);
     }
+
+    /// <summary>Cellの物理的な範囲と格子の分解能を分け、N=8/16/64のhalo全体を供給する契約。</summary>
+    public interface IPlanetGridHeightSource:IPlanetCellHeightSource{
+        PlanetCellHeightStatus TryGetRingHeights(in PlanetCellFrame frame,int gridQuads,float priority,double[] ringHeights,double[] shadingHeights,out bool hasShading);
+    }
 }

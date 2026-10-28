@@ -43,6 +43,8 @@ namespace VirtualizedGeometry{
         }
 
         private static VirtualGeometryGpuPage CreateStreaming(VirtualGeometryStreamMetadata metadata,IVirtualGeometryPageStore store,VirtualGeometryStreamingSettings settings){
+            // CPU接続集合の原子的公開を個別Rendererで迂回させない。GPUの集合公開・退役受入後に統合する。
+            if(metadata.Connection!=null){throw new NotSupportedException("Connected archives require a connected publication host; GPU integration is not accepted yet.");}
             // 版 6 の archive は、page を符号化したまま 1 本の pool へ置ける(頂点と index を別々に持たない)。固定幅の pool(復号して置く)は、版 4 の archive と、比較用の指定。
             bool packed=metadata.FormatVersion>=6&&VirtualGeometryDiagnostics.PackedGpuPool;
             metadata.PackedPool=packed;
@@ -67,7 +69,8 @@ namespace VirtualizedGeometry{
                 result.NodeCount=metadata.Nodes.Length;result.PageCount=metadata.Pages.Length;result.NodeLevels=ReadLevels(metadata.Nodes);
                 int slots=result.StreamingController.SlotCount;result.poolSlots=slots;result.initialPoolSlots=slots;
                 result.PackedPool=packed;
-                result.SetVertexRange(metadata.Bounds);
+                metadata.GetPositionRange(out Vector3 positionMinimum,out Vector3 positionExtent);
+                result.VertexMinimum=positionMinimum;result.VertexExtent=positionExtent;
                 if(packed){
                     // UV を格子で持つかは archive の中身で決まっている(診断用の固定の影響を受けない)。
                     result.SetPackedUvRange(metadata.UvMinimum,metadata.UvExtent);

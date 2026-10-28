@@ -71,7 +71,7 @@ struct VGInstance
     // 動的な頂点の pool を使う page(地形の Cell)で、この instance の頂点の先頭(頂点 buffer の番号)と、cluster の bounds の表の位置(Cell の番号)。
     uint VertexBase;
     uint BoundsBase;
-    uint Reserved0;
+    float BoundsPadding;
     uint Reserved1;
 };
 #define VG_FLAG_ACTIVE 1u
@@ -138,6 +138,7 @@ static float4x4 _VGObjectToWorld;
 static float _VGMaximumScale;
 static uint _VGVertexBase;
 static uint _VGBoundsBase;
+static float _VGBoundsPadding;
 static float _VGTargetErrorPixels;
 static float _VGHysteresis;
 static int _VGFrustumEnabled;
@@ -159,6 +160,7 @@ uint LoadInstance(uint slot)
     _VGMaximumScale=instance.MaximumScale;
     _VGVertexBase=instance.VertexBase;
     _VGBoundsBase=instance.BoundsBase;
+    _VGBoundsPadding=instance.BoundsPadding;
     _VGNearPlane=instance.NearPlane;
     _VGTargetErrorPixels=instance.TargetErrorPixels;
     _VGHysteresis=instance.Hysteresis;
@@ -173,7 +175,7 @@ void ClusterSphere(uint clusterIndex,VGCluster cluster,out float3 center,out flo
     if(_VGDynamicClusters != 0)
     {
         float4 sphere=_VGDynamicBounds[_VGBoundsBase*_VGDynamicClusters+(clusterIndex%_VGDynamicClusters)];
-        center=sphere.xyz;radius=sphere.w;
+        center=sphere.xyz;radius=sphere.w+_VGBoundsPadding;
         return;
     }
     center=cluster.BoundsCenter;radius=cluster.BoundsRadius;

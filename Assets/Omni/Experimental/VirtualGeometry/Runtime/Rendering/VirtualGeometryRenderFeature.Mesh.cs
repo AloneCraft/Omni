@@ -16,6 +16,7 @@ namespace VirtualizedGeometry{
             private static readonly int PhaseId=Shader.PropertyToID("_VGPhase");
             private static readonly int VisibleCapacityId=Shader.PropertyToID("_VGVisibleCapacity");
             private static readonly int RowStateId=Shader.PropertyToID("_VGRowState");
+            private readonly Dictionary<GraphicsBuffer,BufferHandle> canonicalImports=new Dictionary<GraphicsBuffer,BufferHandle>();
             private static readonly int TotalsId=Shader.PropertyToID("_VGTotals");
             private static readonly int VisibleListId=Shader.PropertyToID("_VGVisibleList");
             private static readonly int ListCapacityId=Shader.PropertyToID("_VGListCapacity");
@@ -343,6 +344,7 @@ namespace VirtualizedGeometry{
                 flags|=((uint)instance.DebugView&15u)<<8;
                 target.Flags=flags;
                 target.VertexBase=(uint)placed.VertexBase;target.BoundsBase=(uint)placed.BoundsBase;
+                target.BoundsPadding=placed.BoundsPadding;
             }
 
             // ビルド済みmesh(VirtualGeometryRenderer)ごとに、階層選択・描画・feedbackの項目を足す。passは呼び出し側がまとめて出す。
@@ -352,6 +354,7 @@ namespace VirtualizedGeometry{
                 // 描く instance: MonoBehaviour の renderer と、供給元(地形など)が camera ごとに差し込む軽量な instance。
                 // prepass の段(先行 depth・normals を書く構成)は、供給元の instance だけを、遮蔽の判定なしで、VG の深度の pass で描く(ビルド済み mesh は prepass を使う構成では Proxy へ戻す)。
                 bool prepass=this.prepassStage;
+                this.canonicalImports.Clear();
                 List<IVirtualGeometryDrawable> candidates=this.drawableCandidates;candidates.Clear();
                 IReadOnlyList<VirtualGeometryRenderer> renderers=VirtualGeometryRenderRegistry.Renderers;
                 if(!prepass){for(int r=0;r<renderers.Count;r++){candidates.Add(renderers[r]);}}
@@ -374,6 +377,7 @@ namespace VirtualizedGeometry{
                     MeshFrame frame=this.meshFrames[frameIndex];
                     VirtualGeometryGpuPage page=frame.Page;
                     BufferHandle vertices=graph.ImportBuffer(page.VertexBuffer);
+                    BufferHandle sharedPositions=page.VerticesShared?graph.ImportBuffer(page.SharedPositionWords):default;
                     // 符号化したまま置いた pool は、頂点と index が同じ buffer(1 回だけ import する)。
                     BufferHandle sourceIndices=page.PackedPool?vertices:graph.ImportBuffer(page.IndexBuffer);
                     VirtualGeometrySelectionBatch batch=null;BatchPassData data=null;
@@ -420,6 +424,9 @@ namespace VirtualizedGeometry{
                             item.Debug=debugHandle;
                             item.Vertices=vertices;item.Indices=drawIndices;item.Arguments=arguments;
                             item.Compressed=page.VerticesCompressed;item.VertexMinimum=page.VertexMinimum;item.VertexExtent=page.VertexExtent;item.VertexUv=page.VertexUv;
+                            item.Shared=page.VerticesShared;item.SharedPositions=sharedPositions;
+                            item.Anchored=page.VerticesAnchored;item.CanonicalPositions=default;
+                            if(item.Anchored&&!this.canonicalImports.TryGetValue(placed.CanonicalPositions,out item.CanonicalPositions)){item.CanonicalPositions=graph.ImportBuffer(placed.CanonicalPositions);this.canonicalImports.Add(placed.CanonicalPositions,item.CanonicalPositions);}
                             item.Packed=page.PackedPool&&data!=null;if(item.Packed){item.Clusters=data.Clusters;item.PageTable=data.PageTable;}
                             if(placed.VertexScale!=Vector3.zero){
                                 Vector3 scale=placed.VertexScale;
@@ -434,6 +441,7 @@ namespace VirtualizedGeometry{
                                 later.Owner=item.Owner;later.Page=item.Page;later.Selection=item.Selection;later.Properties=item.Properties;later.Material=item.Material;later.Pass=item.Pass;later.Lighting=item.Lighting;
                                 later.Debug=item.Debug;later.Vertices=item.Vertices;later.Indices=item.Indices;later.Arguments=item.Arguments;later.ObjectToWorld=item.ObjectToWorld;later.InvertCulling=item.InvertCulling;
                                 later.Compressed=item.Compressed;later.VertexMinimum=item.VertexMinimum;later.VertexExtent=item.VertexExtent;later.VertexUv=item.VertexUv;later.Packed=item.Packed;later.Clusters=item.Clusters;later.PageTable=item.PageTable;
+                                later.Shared=item.Shared;later.SharedPositions=item.SharedPositions;later.Anchored=item.Anchored;later.CanonicalPositions=item.CanonicalPositions;
                                 later.ArgumentsOffset=(batch.RowCount+row)*4*sizeof(uint);
                             }
                         }

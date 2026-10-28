@@ -7,7 +7,7 @@ namespace VirtualizedGeometry{
     /// ビルド済みmeshの頂点を GPU に置くときの圧縮形式(元は 32 byte)。位置は asset 全体の境界の中で 21 bit ずつ(約 200 万分割)、法線は八面体で 16 bit ずつ。
     /// UV は asset 全体の UV の範囲(最小と幅)が <see cref="VirtualGeometryVertexCompression.MaximumPackedUvExtent"/> 以下なら、その範囲の中で 16 bit ずつに詰めて頂点を 16 byte にする。
     /// 範囲が広い(タイルしている)か、範囲を持たない archive は float のまま 20 byte。どちらの形かは asset ごとに決まり、GPU の buffer は 1 word ずつの配列(1 頂点が 4 または 5 word)。
-    /// 簡略化は元の頂点を選ぶだけで新しい位置を作らないので、頂点を 1 回だけ量子化すれば、どの段の cluster でも同じ位置になり、段の境目で割れない。
+    /// 同じ格子を参照する残存頂点は各段で同じ位置になる。独立archiveの格子一致やLOD境界の辺保持は、別の接続契約が必要。
     /// 変換前の頂点(<see cref="VirtualGeometryPackedVertex"/>)は変換データ・CPU 側でそのまま持ち、GPU へ上げるときだけ圧縮する。
     /// </summary>
     [StructLayout(LayoutKind.Sequential,Pack=4)]
@@ -142,10 +142,9 @@ namespace VirtualizedGeometry{
 
         public static Vector3 DecodePosition(in VirtualGeometryCompressedVertex vertex,Vector3 minimum,Vector3 extent){
             ulong packed=((ulong)vertex.PositionHigh<<32)|vertex.PositionLow;
-            float x=(packed&PositionMask)/PositionMaximum;
-            float y=((packed>>PositionBits)&PositionMask)/PositionMaximum;
-            float z=((packed>>(PositionBits*2))&PositionMask)/PositionMaximum;
-            return new Vector3(minimum.x+extent.x*x,minimum.y+extent.y*y,minimum.z+extent.z*z);
+            // ulongの除算とuintの除算を別々の式にすると、Monoの中間精度でpayload復号とbitが異なる。
+            // 整数を取り出した後は、可変幅payloadと同じ復元式へ集約する。
+            return DequantizePosition((uint)(packed&PositionMask),(uint)((packed>>PositionBits)&PositionMask),(uint)((packed>>(PositionBits*2))&PositionMask),minimum,extent);
         }
 
         public static Vector3 DecodeNormal(uint packed){
@@ -166,7 +165,7 @@ namespace VirtualizedGeometry{
             return (ulong)(normalized*PositionMaximum+0.5f);
         }
 
-        private static uint EncodeNormal(Vector3 normal){
+        internal static uint EncodeNormal(Vector3 normal){
             float length=Mathf.Abs(normal.x)+Mathf.Abs(normal.y)+Mathf.Abs(normal.z);
             if(length<=1e-20f){return Pack(0f,0f);}
             float x=normal.x/length,y=normal.y/length;

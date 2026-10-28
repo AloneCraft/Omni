@@ -14,6 +14,7 @@ namespace VirtualizedGeometry{
 
         public static byte[] Write(VirtualGeometryPage page){
             if(page==null){throw new ArgumentNullException(nameof(page));}
+            if(page.Connection!=null){throw new InvalidDataException("Connected geometry must use the version 7 streaming archive; single-page storage would lose its contract.");}
             ValidateForWrite(page);
             int vertexOffset=HeaderSize;
             int indexOffset=checked(vertexOffset+page.Vertices.Length*VirtualGeometryPackedVertex.Stride);

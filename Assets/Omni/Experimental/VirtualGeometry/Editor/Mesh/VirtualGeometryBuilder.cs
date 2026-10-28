@@ -71,6 +71,8 @@ namespace VirtualizedGeometry.Editor{
 
         public VirtualGeometryBuildSettings Clone(){return (VirtualGeometryBuildSettings)this.MemberwiseClone();}
         public bool GenerateStreamingPages=true;
+        /// <summary>任意指定。共通local格子と全生成LODで維持する外部archive接続鎖。</summary>
+        public VirtualGeometryConnection Connection{get;set;}
         public int MaxTrianglesPerCluster{get=>this.maxTrianglesPerCluster;set=>this.maxTrianglesPerCluster=value;}
         public bool GenerateHierarchy{get=>this.generateHierarchy;set=>this.generateHierarchy=value;}
         public int HierarchyFanout{get=>this.hierarchyFanout;set=>this.hierarchyFanout=value;}
@@ -174,7 +176,11 @@ namespace VirtualizedGeometry.Editor{
             if(settings==null){throw new ArgumentNullException(nameof(settings));}
             ValidateSettings(settings);
             ValidateAttributes(input);buildCancellation.ThrowIfCancellationRequested();buildProgress?.Invoke(0.1f);
-            Vector3[] positions=QuantizePositions(input.Positions,settings.PositionQuantizationBits,out float quantizationError);
+            if(settings.Connection!=null){
+                if(!settings.GenerateHierarchy||settings.PositionQuantizationBits!=settings.Connection.BuilderBits){throw new ArgumentException("Connection requires a hierarchy and its declared builder grid bits.");}
+                settings.Connection.ValidateInput(input.Positions,input.SubmeshIndices);
+            }
+            Vector3[] positions=QuantizePositions(input.Positions,settings.PositionQuantizationBits,out float quantizationError,settings.Connection);
             VirtualGeometryMeshInput working=new VirtualGeometryMeshInput(positions,input.Normals,input.UV,input.SubmeshIndices);
             Bounds bounds=CalculateBounds(positions);
             List<VirtualGeometryBuildDiagnostic> diagnostics=new List<VirtualGeometryBuildDiagnostic>();
@@ -210,6 +216,9 @@ namespace VirtualizedGeometry.Editor{
             int stalledChainCount=0;
             int maximumLevel=0;
             HashSet<Vector3> materialSeams=CollectMaterialSeams(triangles,positions);
+            if(settings.Connection!=null){for(int b=0;b<settings.Connection.BoundaryCount;b++){
+                var boundary=settings.Connection.Boundary(b);for(int i=0;i<boundary.Count;i++){materialSeams.Add(positions[boundary.Vertex(i)]);}
+            }}
             for(int material=0;material<input.SubmeshIndices.Length;material++){
                 buildCancellation.ThrowIfCancellationRequested();buildProgress?.Invoke(0.35f+0.5f*material/input.SubmeshIndices.Length);
                 List<int> currentNodes=new List<int>();
@@ -257,7 +266,14 @@ namespace VirtualizedGeometry.Editor{
                         stalledChainCount+" material roots stopped above one cluster because simplification made no progress."));
                 }
             }
-            VirtualGeometryPage page=new VirtualGeometryPage(vertices,indices.ToArray(),clusters.ToArray(),nodes.ToArray(),links.ToArray(),roots,input.SubmeshIndices.Length,bounds);
+            if(settings.Connection!=null){
+                var rootIndices=new List<uint>();foreach(uint root in roots){if(root==uint.MaxValue){continue;}var node=nodes[(int)root];
+                    for(uint c=0;c<node.ClusterCount;c++){var cluster=clusters[(int)(node.FirstCluster+c)];for(uint i=0;i<cluster.IndexCount;i++){rootIndices.Add(indices[(int)(cluster.FirstIndex+i)]);}}
+                }
+                settings.Connection.ValidateRepresentation(vertices,null,rootIndices.ToArray());
+                if(rootIndices.Count/3>settings.Connection.MaximumRootTriangles){throw new InvalidOperationException("Connected root exceeds the explicit triangle budget.");}
+            }
+            VirtualGeometryPage page=new VirtualGeometryPage(vertices,indices.ToArray(),clusters.ToArray(),nodes.ToArray(),links.ToArray(),roots,input.SubmeshIndices.Length,bounds,settings.Connection);
             buildCancellation.ThrowIfCancellationRequested();buildProgress?.Invoke(0.9f);
             return new VirtualGeometryBuildOutput(page,diagnostics.ToArray(),inputTriangleCount,triangles.Count);
         }
@@ -290,7 +306,7 @@ namespace VirtualizedGeometry.Editor{
                 List<int[]> groups=PartitionByAdjacency(order,fanout,clusters,indices);
                 var results=new SimplifiedGroup[groups.Count];
                 List<int> inputPlay=play;
-                // 残りが 1 つの group だけなら、隣り合う group がないので、group の外周(メッシュの開いた縁)は固定しない。別 material と共有する位置だけは固定する。
+                // 通常meshの最後のgroupは開いた縁を解放する。material境界と明示したarchive接続鎖は維持する。
                 bool onlyGroup=groups.Count==1;
                 RunParallel(groups.Count,group=>{
                     results[group]=SimplifyGroup(groups[group],settings,vertices,meshBounds,indices,clusters,materialSeams,onlyGroup);
@@ -537,11 +553,13 @@ namespace VirtualizedGeometry.Editor{
                 }else{
                     locks=CreateBoundaryLocks(vertices,representation);
                 }
+                if(settings.Connection!=null){foreach(uint index in representation){if(materialSeams.Contains(vertices[index].Position)){locks.Add(index);}}}
                 if(LevelStatsSink!=null){lockedCount=locks.Count;usedCount=new HashSet<uint>(representation).Count;}
                 int sourceTriangles=representation.Length/3;
                 int targetTriangles=Math.Max(1,Mathf.FloorToInt(sourceTriangles*settings.SimplificationRatio));
                 if(targetTriangles>=sourceTriangles){targetTriangles=sourceTriangles-1;}
                 MeshOptimizerSimplifyResult simplified=SimplifyWithPruning(vertices,representation,locks,targetTriangles);
+                settings.Connection?.ValidateRepresentation(vertices,representation,simplified.Indices);
                 if(simplified.Indices.Length<representation.Length&&simplified.Indices.Length>0){
                     representation=SortByBisection(simplified.Indices,vertices,settings.MaxTrianglesPerCluster,out clusterSizes);
                     parentError=childError+simplified.Error;
@@ -813,13 +831,13 @@ namespace VirtualizedGeometry.Editor{
             }
         }
 
-        private static Vector3[] QuantizePositions(Vector3[] source,int bits,out float maximumError){
+        private static Vector3[] QuantizePositions(Vector3[] source,int bits,out float maximumError,VirtualGeometryConnection connection=null){
             Vector3[] result=(Vector3[])source.Clone();
             maximumError=0;
             if(bits==0){return result;}
             Bounds bounds=CalculateBounds(source);
             float levels=(1<<bits)-1;
-            Vector3 min=bounds.min;Vector3 size=bounds.size;
+            Vector3 min=connection==null?bounds.min:connection.Minimum;Vector3 size=connection==null?bounds.size:connection.Extent;
             for(int i=0;i<result.Length;i++){
                 Vector3 point=source[i];
                 Vector3 quantized=new Vector3(
