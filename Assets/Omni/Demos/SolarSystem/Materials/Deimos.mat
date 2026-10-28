@@ -45,6 +45,7 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _OmniRadialConservativeDepth: 1
     - _RadialGlobal_EyeRelativeExponent: 0
     - _RadialGlobal_LinearRadius: 10
     - _RadialGlobal_Log2ViewScale: 0

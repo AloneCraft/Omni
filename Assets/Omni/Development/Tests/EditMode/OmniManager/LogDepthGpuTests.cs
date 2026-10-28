@@ -13,6 +13,77 @@ namespace Omni.Editor.Manager.Tests
     /// <summary>実GPUで最前面と背後の層、粗い交差面のピクセル深度を検証します。</summary>
     public sealed class LogDepthGpuTests
     {
+        // The source is exactly Mimas face 5343 and the recorded diagnostic camera basis.
+        // CommandBuffer/RT are owned in memory; no SceneView, focus, host input, or scene mutation.
+        [Test]
+        public void RealMimasCrossing_OptInKeepsTargetAndTrueNearFarClip()
+        {
+            Assert.That(SystemInfo.graphicsDeviceType,Is.Not.EqualTo(GraphicsDeviceType.Null));
+            Omni.Logical.SceneViewRenderContext unavailable=default;
+            var notReady=Omni.Editor.Overlay.OmniSelfCenteredRadialGpuPicker.TryPickDetailed(null,in unavailable,new Vector2(float.NaN,0));
+            Assert.That(notReady.Status,Is.EqualTo(Omni.Editor.Overlay.OmniSelfCenteredRadialGpuPicker.PickStatus.NotReady),"Unavailable is not an empty-pixel Miss");
+            Mesh source=AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Omni/Demos/SolarSystem/Meshes/Mimas.asset");
+            Assert.That(source,Is.Not.Null);var vertices=source.vertices;var triangles=source.triangles;
+            const int face=5343;Assert.That(triangles.Length,Is.GreaterThan(face*3+2));
+            double[] eye={-33537.04177758054,147567.47746868336,124558.41857810004};
+            double[] right={.19574490850487503,.6581368794212075,-.7270074136575824};
+            double[] up={.006172773371286078,.7405073299793387,.6720199490249953};
+            double[] forward={.9806353808822166,-.13603213092960803,.14088800442875413};
+            double[] scale={415600,381200,393400};var p=new Vector3[3];
+            for(int i=0;i<3;i++){
+                var v=vertices[triangles[face*3+i]];double x=v.x*scale[0]-eye[0],y=v.y*scale[1]-eye[1],z=v.z*scale[2]-eye[2];
+                p[i]=new Vector3((float)(x*right[0]+y*right[1]+z*right[2]),(float)(x*up[0]+y*up[1]+z*up[2]),(float)(x*forward[0]+y*forward[1]+z*forward[2]));
+            }
+            Assert.That(p[0].z,Is.LessThan(0));Assert.That(p[1].z,Is.GreaterThan(0));Assert.That(p[2].z,Is.GreaterThan(0));
+            Color32? firstId=null;
+            foreach(bool generic in new[]{false,true}){
+                var off=RenderMimasPicking(p,generic,false,.3f,1000);
+                var on=RenderMimasPicking(p,generic,true,.3f,1000);
+                int center=45*160+80,empty=85*160+80;
+                Assert.That(off[center].r,Is.LessThan(16),"original raster clip drops target at center");
+                Assert.That(on[center].r,Is.GreaterThan(200),"opt-in picking target ID");
+                if(firstId.HasValue)Assert.That(on[center],Is.EqualTo(firstId.Value),"same target ID for material and generic picker shaders");else firstId=on[center];
+                Assert.That(on[empty].r,Is.LessThan(16),"empty ray remains a miss");
+                foreach(float distance in new[]{.001f,100f}){
+                    var outside=new[]{new Vector3(-1,-1,distance),new Vector3(0,1,distance),new Vector3(1,-1,distance)};
+                    var clipped=RenderMimasPicking(outside,generic,true,.3f,4f);
+                    Assert.That(clipped[center].r,Is.LessThan(16),"true near/far clipping");
+                }
+            }
+        }
+        private static Color32[] RenderMimasPicking(Vector3[] positions,bool generic,bool optIn,float near,float far)
+        {
+            Shader shader=Shader.Find(generic?"Hidden/Omni/RadialGpuPicker":"Omni/SolarSystem/SolarBodyLit");
+            Assert.That(shader,Is.Not.Null);Assert.That(ShaderUtil.ShaderHasError(shader),Is.False);
+            var material=new Material(shader){hideFlags=HideFlags.HideAndDontSave};
+            var mesh=new Mesh{hideFlags=HideFlags.HideAndDontSave};mesh.vertices=positions;mesh.triangles=new[]{0,1,2};
+            var target=new RenderTexture(160,90,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear);
+            var readback=new Texture2D(160,90,TextureFormat.RGBA32,false,true);var command=new CommandBuffer();
+            var previous=RenderTexture.active;bool previousAsync=ShaderUtil.allowAsyncCompilation;int oldDiagnostic=Shader.GetGlobalInt("_OmniRadialDiagnosticEnabled");var oldOrtho=Shader.GetGlobalVector("unity_OrthoParams");var oldId=Shader.GetGlobalVector("_SelectionID");
+            var oldV=Shader.GetGlobalMatrix("unity_MatrixV");var oldP=Shader.GetGlobalMatrix("glstate_matrix_projection");var oldVP=Shader.GetGlobalMatrix("unity_MatrixVP");
+            try{
+                ShaderUtil.allowAsyncCompilation=false;
+                target.Create();Matrix4x4 projection=Matrix4x4.Perspective(50,160f/90f,near,far),gpu=GL.GetGPUProjectionMatrix(projection,true),view=Matrix4x4.Scale(new Vector3(1,1,-1));
+                command.SetRenderTarget(target);command.SetViewport(new Rect(0,0,160,90));command.SetViewProjectionMatrices(view,projection);
+                command.SetGlobalMatrix("unity_MatrixV",view);command.SetGlobalMatrix("glstate_matrix_projection",gpu);command.SetGlobalMatrix("unity_MatrixVP",gpu*view);
+                command.SetGlobalInt("_OmniRadialDiagnosticEnabled",0);command.SetGlobalVector("unity_OrthoParams",Vector4.zero);command.SetGlobalVector("_SelectionID",Vector4.one);command.ClearRenderTarget(true,true,Color.black,1);
+                var block=new MaterialPropertyBlock();block.SetVector("_SelectionID",Vector4.one);block.SetFloat("_OmniRadialConservativeDepth",optIn?1:0);
+                block.SetMatrix("_OmniPickerProjection",gpu);block.SetMatrix("_OmniPickerViewProjection",gpu*view);
+                block.SetFloat("_RadialGlobal_UseRadialTransform",1);block.SetFloat("_RadialGlobal_Mode",0);block.SetFloat("_RadialGlobal_RadialScale",1);block.SetFloat("_RadialGlobal_Log2ViewScale",Mathf.Log(10,2));
+                block.SetVector("_RadialGlobal_RadialTransformRelative",Vector4.zero);block.SetVector("_RadialGlobal_RadialTransformExponents",Vector4.zero);
+                block.SetVector("_RadialGlobal_RadialTransformBasisRow0",new Vector4(1,0,0,0));block.SetVector("_RadialGlobal_RadialTransformBasisRow1",new Vector4(0,1,0,0));block.SetVector("_RadialGlobal_RadialTransformBasisRow2",new Vector4(0,0,1,0));
+                block.SetFloat("_RadialGlobal_UseRigidAnchor",0);block.SetVector("_RadialGlobal_EyeRelative",Vector4.zero);block.SetFloat("_RadialGlobal_EyeRelativeExponent",0);
+                block.SetVector("_RadialGlobal_ViewRow0",new Vector4(1,0,0,0));block.SetVector("_RadialGlobal_ViewRow1",new Vector4(0,1,0,0));block.SetVector("_RadialGlobal_ViewRow2",new Vector4(0,0,-1,0));
+                material.SetInt("_OmniPickerCull",0);material.SetInt("_OmniPickerZTest",(int)CompareFunction.LessEqual);
+                int pass=generic?0:material.FindPass("ScenePickingPass");Assert.That(pass,Is.GreaterThanOrEqualTo(0));
+                command.DrawMesh(mesh,Matrix4x4.identity,material,0,pass,block);Graphics.ExecuteCommandBuffer(command);RenderTexture.active=target;
+                readback.ReadPixels(new Rect(0,0,160,90),0,0);readback.Apply();return readback.GetPixels32();
+            }finally{
+                ShaderUtil.allowAsyncCompilation=previousAsync;Shader.SetGlobalInt("_OmniRadialDiagnosticEnabled",oldDiagnostic);Shader.SetGlobalVector("unity_OrthoParams",oldOrtho);Shader.SetGlobalVector("_SelectionID",oldId);Shader.SetGlobalMatrix("unity_MatrixV",oldV);Shader.SetGlobalMatrix("glstate_matrix_projection",oldP);Shader.SetGlobalMatrix("unity_MatrixVP",oldVP);
+                RenderTexture.active=previous;command.Dispose();target.Release();Object.DestroyImmediate(target);Object.DestroyImmediate(readback);Object.DestroyImmediate(material);Object.DestroyImmediate(mesh);
+            }
+        }
+
         private enum DiagnosticRenderState
         {
             Normal,

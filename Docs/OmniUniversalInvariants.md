@@ -59,6 +59,7 @@
 - Forward（Forward+ ではない）の Camera では、Unity 標準カリングへ渡す Renderer Bounds に非ワープ（物理）の範囲も和集合で含める（`RadialGlobalRenderSystem.ResolveIncludeUnwarpedCullingVolume`）。Forward の追加ライトは、Unity が Bounds とライトの範囲の重なりで決める物体ごとの一覧で渡るため、ワープ後の Bounds だけだと物理位置のライトと重ならず一覧が空になり、追加ライトが当たらない（RENDER-FWD-LIGHT-001）。シェーダー側で一覧を迂回する案（`_AdditionalLightsCount.x` は物体ごとの上限で可視ライト数ではなく、配列の使われていない部分に古いライトが残る）は採らない。
 - URP Forward（Forward+ ではない）は追加ライトを物体ごとの一覧で渡し、BRG の物体はそれを読めない。Forward の Renderer で描く Game／Scene View の Camera がある間は Scene BRG を使わず Legacy で描く（Fail Closed。`RadialSceneBatchRendererService` の Forward 判定、描画直前にも確認する）。Legacy の Radial は保守 Bounds を使うので、Forward の物体ごとの Reflection Probe と Light Probe の選択は標準とずれる。Radial で標準と同じ照明を求める Scene は Forward+ の Renderer を使う。
 - Renderer 抑止、BRG 所有、visible packet、GPU 画像は別の観測点である。画像比較の前に対象が実際に描画されていることを確認する。
+- fragment深度を全対象passで書くshaderだけが、能力Tagと既定offの `_OmniRadialConservativeDepth` で保守的raster深度へopt-inできる。真のnear/far範囲とdepthはfragmentで判定し、可視・Depth・DepthNormals・両Picking経路へ同じ実効material/MPB値を渡す。Shadow等の非対応passへ無条件適用しない。詳細は [SolarMeshConservativeRasterDepth](Plans/SolarMeshConservativeRasterDepth.md)。
 - Sceneの自動収集対象の `MeshRenderer.enabled` を実行時に変更する所有者は、`RadialSceneBatchRendererService.NotifyRendererVisibilityChanged` でresident可視性の更新を通知する。明示登録の対象は既存handleの `MarkDirty(Visibility)` を使う。通知だけのために登録・解除して所有権や自動収集の扱いを変えない。
 - キャッシュの正本、version stamp、lease、resident slot と generation、復元条件は [OmniRenderCacheCoherencyArchitecture](Plans/OmniRenderCacheCoherencyArchitecture.md) を正本とする。
 

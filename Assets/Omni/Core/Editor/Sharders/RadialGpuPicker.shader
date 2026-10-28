@@ -3,6 +3,7 @@ Shader "Hidden/Omni/RadialGpuPicker"
     Properties
     {
         _SelectionID("Selection ID", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _OmniRadialConservativeDepth("Conservative Radial Depth", Float) = 0
         [HideInInspector] _OmniPickerZTest("Picker ZTest", Float) = 4
         [HideInInspector] _OmniPickerCull("Picker Cull", Float) = 2
         [HideInInspector] _RadialGlobal_RadialScale("Radial Scale", Float) = 1
@@ -47,6 +48,10 @@ Shader "Hidden/Omni/RadialGpuPicker"
             #define OMNI_RADIAL_DEPTH_PROJECTION _OmniPickerProjection
             #define OMNI_RADIAL_PICKER_PROJECTION 1
             #include "../../Runtime/Sharders/RadialInject.hlsl"
+            #include "../../Runtime/Sharders/RadialConservativeDepth.hlsl"
+            float _OmniRadialConservativeDepth;
+            #define OMNI_PICKING_RASTER_CLIP(value) OmniConservativeRasterClip(value, _OmniRadialConservativeDepth)
+            #define OMNI_PICKING_FRAGMENT_DEPTH(position, raster) OmniConservativeFragmentDepth(position, raster, _OmniRadialConservativeDepth)
             #include "../../Runtime/Sharders/RadialPickingPass.hlsl"
             ENDHLSL
         }

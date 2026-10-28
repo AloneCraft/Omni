@@ -178,6 +178,7 @@ namespace Omni.SolarSystem.Editor{
             int kind=body==SolarBody.Sun?1:body==SolarBody.Earth?2:SolarBodies.HasRealShape(body)?4:0;
             // z: 月は地球の大気で屈折した光を本影へ足す（皆既月食の赤銅色）。
             material.SetVector("_SolarBody",new Vector4((int)body,kind,body==SolarBody.Moon?1f:0f,0));
+            material.SetFloat("_OmniRadialConservativeDepth",SolarBodies.HasRealShape(body)?1f:0f);
             // Mesh ローカル軸（X=本初子午線、Y=北極、Z=東経90°）ごとの半径 (a, c, b)。
             material.SetVector("_SolarRadii",new Vector4((float)radii.X,(float)radii.Z,(float)radii.Y,0));
             Texture2D bodyTexture=Load<Texture2D>(BodyTexturePath(body));

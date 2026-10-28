@@ -2,6 +2,13 @@
 #ifndef OMNI_RADIAL_PICKING_PASS_INCLUDED
 #define OMNI_RADIAL_PICKING_PASS_INCLUDED
 
+#ifndef OMNI_PICKING_RASTER_CLIP
+#define OMNI_PICKING_RASTER_CLIP(value) (value)
+#endif
+#ifndef OMNI_PICKING_FRAGMENT_DEPTH
+#define OMNI_PICKING_FRAGMENT_DEPTH(position, raster) OmniRadialResolveFragmentDepth(position, raster)
+#endif
+
 float _ObjectId;
 float _PassValue;
 float4 _SelectionID;
@@ -36,6 +43,7 @@ OmniPickingVaryings OmniPickingVert(OmniPickingAttributes input)
             OmniRadialObjectToCameraRelative(input.positionOS.xyz))
         : TransformObjectToHClip(input.positionOS.xyz);
 #endif
+    output.positionCS = OMNI_PICKING_RASTER_CLIP(output.positionCS);
     output.positionOS = OmniRadialDepthPosition(input.positionOS.xyz);
     return output;
 }
@@ -50,7 +58,7 @@ void OmniPickingSelectionFrag(
     clip(OmniRadialLabelVisibleValue() - 0.5);
 #endif
     color = float4(_ObjectId, _PassValue, 1, 1);
-    depth = OmniRadialResolveFragmentDepth(
+    depth = OMNI_PICKING_FRAGMENT_DEPTH(
         input.positionOS, input.positionCS.z);
 }
 
@@ -67,7 +75,7 @@ void OmniPickingPickFrag(
     // Entity selection ID を解決します。非DOTS variantではURPが
     // unity_SelectionIDを_SelectionIDへ定義するため、GameObject Pickingも同じ式です。
     color = unity_SelectionID;
-    depth = OmniRadialResolveFragmentDepth(
+    depth = OMNI_PICKING_FRAGMENT_DEPTH(
         input.positionOS, input.positionCS.z);
 }
 

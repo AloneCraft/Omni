@@ -149,6 +149,7 @@ namespace Omni.Editor.Overlay
         private struct DrawItem
         {
             public Material Material;
+            public Material SourceMaterial;
             public int SubMesh;
             public int Pass;
         }
@@ -209,6 +210,20 @@ namespace Omni.Editor.Overlay
         private static readonly Dictionary<EntityId, PickerResources> s_Resources = new();
         private static readonly Dictionary<EntityId, HoverMaskResources> s_HoverMaskResources = new();
         private static MaterialPropertyBlock s_Block;
+        private static readonly int s_ConservativeDepthId = Shader.PropertyToID("_OmniRadialConservativeDepth");
+        private static readonly MaterialPropertyBlock s_SourceProperties = new MaterialPropertyBlock();
+        // Submesh block replaces renderer block if nonempty, as in Unity's Renderer property-block contract.
+        internal static float ResolveConservativeDepth(Renderer renderer, Material source, int subMesh)
+        {
+            if (renderer == null || source == null || !source.HasProperty(s_ConservativeDepthId) ||
+                !string.Equals(Omni.Converter.OmniUrpSubshader.Tag(source.shader, "OmniRadialConservativeDepth", ""), "True", StringComparison.OrdinalIgnoreCase)) return 0f;
+            s_SourceProperties.Clear();renderer.GetPropertyBlock(s_SourceProperties, subMesh);
+            if (s_SourceProperties.isEmpty) renderer.GetPropertyBlock(s_SourceProperties);
+            float value = s_SourceProperties.HasFloat(s_ConservativeDepthId)
+                ? s_SourceProperties.GetFloat(s_ConservativeDepthId) : source.GetFloat(s_ConservativeDepthId);
+            return float.IsFinite(value) && value > 0.5f ? 1f : 0f;
+        }
+
         private static CommandBuffer s_Command;
         private static RenderTexture s_Target;
         private static Texture2D s_Readback;
@@ -767,6 +782,7 @@ namespace Omni.Editor.Overlay
                 for (int itemIndex = entry.ItemStart; itemIndex < itemEnd; itemIndex++)
                 {
                     DrawItem item = s_DrawItems[itemIndex];
+                    block.SetFloat(s_ConservativeDepthId, ResolveConservativeDepth(renderer, item.SourceMaterial, item.SubMesh));
                     pickingMaterialCount++;
                     command.DrawMesh(
                         entry.Mesh, objectMatrix, item.Material,
@@ -1403,6 +1419,7 @@ namespace Omni.Editor.Overlay
                     for (int itemIndex = entry.ItemStart; itemIndex < itemEnd; itemIndex++)
                     {
                         DrawItem item = s_DrawItems[itemIndex];
+                        s_Block.SetFloat(s_ConservativeDepthId, ResolveConservativeDepth(renderer, item.SourceMaterial, item.SubMesh));
                         pickingMaterialCount++;
                         s_Command.DrawMesh(
                             entry.Mesh, objectMatrix, item.Material,
@@ -1607,6 +1624,7 @@ namespace Omni.Editor.Overlay
                     s_DrawItems.Add(new DrawItem
                     {
                         Material = pickingMaterial,
+                        SourceMaterial = materials[subMesh],
                         SubMesh = subMesh,
                         Pass = pass,
                     });

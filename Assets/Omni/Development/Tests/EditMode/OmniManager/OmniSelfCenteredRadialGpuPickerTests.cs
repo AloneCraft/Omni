@@ -19,6 +19,38 @@ namespace Omni.Editor.Manager.Tests
     public sealed class OmniSelfCenteredRadialGpuPickerTests
     {
         [Test]
+        public void ConservativeDepthMaterialAndMpb()
+        {
+            Shader shader = Shader.Find("Omni/SolarSystem/SolarBodyLit");
+            Shader other = Shader.Find("Hidden/Omni/RadialGpuPicker");
+            Assert.That(shader, Is.Not.Null);Assert.That(other, Is.Not.Null);
+            var owner = new GameObject("depth-optin-test");
+            var renderer = owner.AddComponent<MeshRenderer>();
+            var material = new Material(shader);var untagged = new Material(other);
+            try
+            {
+                renderer.sharedMaterial=material;
+                const string name = "_OmniRadialConservativeDepth";
+                material.SetFloat(name,0f);
+                Assert.That(OmniSelfCenteredRadialGpuPicker.ResolveConservativeDepth(renderer,material,0),Is.Zero);
+                material.SetFloat(name,1f);
+                Assert.That(OmniSelfCenteredRadialGpuPicker.ResolveConservativeDepth(renderer,material,0),Is.EqualTo(1f));
+                var global = new MaterialPropertyBlock();global.SetFloat(name,0f);renderer.SetPropertyBlock(global);
+                Assert.That(OmniSelfCenteredRadialGpuPicker.ResolveConservativeDepth(renderer,material,0),Is.Zero);
+                var perMaterial = new MaterialPropertyBlock();perMaterial.SetFloat(name,1f);renderer.SetPropertyBlock(perMaterial,0);
+                Assert.That(OmniSelfCenteredRadialGpuPicker.ResolveConservativeDepth(renderer,material,0),Is.EqualTo(1f));
+                untagged.SetFloat(name,1f);
+                Assert.That(OmniSelfCenteredRadialGpuPicker.ResolveConservativeDepth(renderer,untagged,0),Is.Zero,"shader must declare capability");
+                foreach(string body in new[]{"Phobos","Deimos","Mimas"}){
+                    var asset=AssetDatabase.LoadAssetAtPath<Material>("Assets/Omni/Demos/SolarSystem/Materials/"+body+".mat");
+                    Assert.That(asset,Is.Not.Null);Assert.That(asset.GetFloat(name),Is.EqualTo(1f),body);
+                }
+                var sphere=AssetDatabase.LoadAssetAtPath<Material>("Assets/Omni/Demos/SolarSystem/Materials/Earth.mat");
+                Assert.That(sphere,Is.Not.Null);Assert.That(sphere.GetFloat(name),Is.Zero);
+            }
+            finally{Object.DestroyImmediate(material);Object.DestroyImmediate(untagged);Object.DestroyImmediate(owner);}
+        }
+        [Test]
         public void DepthConvention_Dx12ReversedZ_UsesShaderLabLessEqualAndFarClear()
         {
             OmniSelfCenteredRadialGpuPicker.ResolveDepthConventionForTesting(
