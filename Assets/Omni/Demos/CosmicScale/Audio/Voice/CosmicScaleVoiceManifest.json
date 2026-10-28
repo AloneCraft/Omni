@@ -3,7 +3,7 @@
  "engine": "VOICEVOX ENGINE 0.25.2",
  "speaker": "青山龍星 ノーマル (id 13)",
  "credit": "VOICEVOX:青山龍星",
- "scriptSha256": "4e361256f188d2420a8b6b20ce7164b0b2707a190427be1be74196143461217b",
+ "scriptSha256": "41cadb6f54d06f6e4d29aba27fa9c3691f59973f470feca27f8c48026c3fb6af",
  "totalSeconds": 332.4,
  "lines": [
   {
@@ -180,13 +180,13 @@
    "stage": "SoccerBall",
    "p": 0.8438,
    "start": 81.402,
-   "seconds": 3.04,
+   "seconds": 2.923,
    "room": 6.098,
    "speedScale": 1.0,
    "ja": "地平線が曲がり、月は球になります。",
-   "voice": "地平線が曲がり、月は球になります。",
+   "voice": "地平線が曲がり、つきわきゅうになります。",
    "file": "c07g-Horizon.ogg",
-   "sha256": "fd07d846078f56d37f2cb4f76d37a2547d405bbd31744faa97f1fe29c7261e41"
+   "sha256": "8dfa692cf1618f6d25a5b54cd752833f1c78d5dac4385547b72c38a59607570a"
   },
   {
    "id": "c08-Moon",

@@ -17,7 +17,7 @@
     { "id": "c07d-Sand", "stage": "SoccerBall", "p": 0.4271, "ja": "足元は砂です。粒の凹凸は、ミリからセンチ。" },
     { "id": "c07e-Craters", "stage": "SoccerBall", "p": 0.5469, "ja": "ボールは小さくなり、足跡ほどの凹みや、小さなクレーターが見えてきます。" },
     { "id": "c07f-Mountains", "stage": "SoccerBall", "p": 0.7083, "ja": "数キロの丘と、クレーターの壁。月の実測の標高です。" },
-    { "id": "c07g-Horizon", "stage": "SoccerBall", "p": 0.8438, "ja": "地平線が曲がり、月は球になります。" },
+    { "id": "c07g-Horizon", "stage": "SoccerBall", "p": 0.8438, "ja": "地平線が曲がり、月は球になります。", "voice": "地平線が曲がり、つきわきゅうになります。" },
     { "id": "c08-Moon", "stage": "Moon", "p": 0.05, "ja": "月。直径は約3,475キロ。地球のただ一つの衛星です。" },
     { "id": "c09-Earth", "stage": "Earth", "p": 0.08, "ja": "地球。直径は約1万2,700キロ。私たちの惑星です。" },
     { "id": "c10-Neptune", "stage": "Neptune", "p": 0.08, "ja": "海王星。太陽系で最も速い風が吹く、氷の巨大惑星です。" },
