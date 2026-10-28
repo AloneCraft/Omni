@@ -73,6 +73,8 @@ namespace Omni.SolarSystem{
             public string evidence="Full catalog and selections from API; target activation via UI Toolkit Space keyboard dispatch and same-camera rendered PNG. Streaming HTTP and OS input unrun.";
             public List<CatalogTargetSummary> targets=new List<CatalogTargetSummary>();
         }
+        [Serializable] public sealed class StressItem{public string id="",meshHash="";public int row,meshCount,materialCount,ownedLeases,frames;public double distance,expectedDistance,wallSeconds;public bool arrived,landDisabled,submitted;public ulong beforeRenderSequence,afterRenderSequence;public string renderEvidence="",renderFailure="";}
+        [Serializable] public sealed class StressSummary{public string evidence="API selection and Frame; natural frames; owned lease count is not Core registry count; no OS input";public int expected=100;public double tt;public bool completed,cleanup,restoreAttempted,restorePassed;public string restoreError="",initialSelection="",restoredSelection="",initialQuery="",restoredQuery="",initialProfile="",restoredProfile="";public int initialPage,restoredPage,initialMeshes,restoredMeshes,initialMaterials,restoredMaterials,initialLeases,restoredLeases;public bool initialPaused,restoredPaused,initialVisible,restoredVisible;public List<StressItem> targets=new List<StressItem>();}
         [Serializable]
         public sealed class Report{
             public string runId="",modes="",platform="",graphicsDeviceType="",graphicsDeviceName="",unityVersion="",qualityLevel="",renderPipeline="";
@@ -82,6 +84,7 @@ namespace Omni.SolarSystem{
             public string brgBackendState="";
             public int brgResidentInstances;
             public CatalogSummary catalog;
+            public StressSummary stress;
             public List<ShotSummary> shots=new List<ShotSummary>();
             public List<FrameSummary> frames=new List<FrameSummary>();
             public List<string> errors=new List<string>();
@@ -125,6 +128,7 @@ namespace Omni.SolarSystem{
                     else if(mode=="compare"){yield return this.Compare(director);}
                     else if(mode=="measure"){yield return this.Measure(director);}
                     else if(mode=="catalog"){yield return this.Catalog(director);}
+                    else if(mode=="stress"){yield return this.CatalogStress(director);}
                     else if(mode=="static"){yield return this.Static(director);}
                     else if(mode=="tour"){yield return this.Tour(director);}
                     else{this.Fail("未知のモードです: "+mode);}
@@ -336,6 +340,127 @@ namespace Omni.SolarSystem{
                 }
                 evidence.completed=evidence.targets.Count==2&&evidence.targets.All(x=>x.passed);
             }finally{if(director!=null&&director.RenderCamera==camera&&director.MinorBodies==minor){director.CancelCatalogNavigation();director.Clock.SetPaused(paused);director.MinorBodiesVisible=visible;}}
+        }
+        private static string StressMeshHash(Mesh mesh){
+            using(var hash=System.Security.Cryptography.SHA256.Create()){
+                using(var buffer=new MemoryStream())using(var writer=new BinaryWriter(buffer)){
+                    foreach(var v in mesh.vertices){writer.Write(v.x);writer.Write(v.y);writer.Write(v.z);}
+                    foreach(int index in mesh.triangles)writer.Write(index);
+                    writer.Flush();return BitConverter.ToString(hash.ComputeHash(buffer.ToArray())).Replace("-","");
+                }
+            }
+        }
+        private static int StressMeshCount()=>Resources.FindObjectsOfTypeAll<Mesh>().Count(m=>m!=null&&m.name.StartsWith("Solar procedural minor ",StringComparison.Ordinal));
+        private static int StressMaterialCount()=>Resources.FindObjectsOfTypeAll<Material>().Count(m=>m!=null&&m.name=="Solar selected minor (owned)");
+        private IEnumerator CatalogStress(SolarSystemDirector director){
+            double until=Time.realtimeSinceStartupAsDouble+30;SolarCatalogRuntimeHost host=null;
+            while(Time.realtimeSinceStartupAsDouble<until){var hosts=FindObjectsByType<SolarCatalogRuntimeHost>(FindObjectsInactive.Exclude);if(hosts.Length==1&&hosts[0].Session!=null){host=hosts[0];break;}yield return null;}
+            if(host==null||director==null||director.Clock==null){this.Fail("stress: initial state unavailable");yield break;}
+            yield return null;yield return null;
+            var session=host.Session;string id=session.Current?.Id.Value??"",query=session.Query,profile=session.Profile.ToString();int page=session.Page.Offset;
+            bool paused=director.Clock.Paused,visible=director.MinorBodiesVisible;int meshes=StressMeshCount(),materials=StressMaterialCount(),leases=SolarSelectedMinorRenderer.OwnedLeaseCount;
+            IEnumerator run=this.CatalogStressRun(director);
+            while(true){
+                bool moved;object current=null;
+                try{moved=run.MoveNext();if(moved)current=run.Current;}
+                catch(Exception e){this.Fail("stress: unexpected failure: "+e.Message);moved=false;}
+                if(!moved)break;
+                yield return current;
+            }
+            try{(run as IDisposable)?.Dispose();}catch(Exception e){this.Fail("stress: iterator cleanup failed: "+e.Message);}
+            var result=this.m_Report.stress;
+            if(result==null){this.Fail("stress: missing result");yield break;}
+            result.initialSelection=id;result.initialQuery=query;result.initialProfile=profile;result.initialPage=page;result.initialPaused=paused;result.initialVisible=visible;result.initialMeshes=meshes;result.initialMaterials=materials;result.initialLeases=leases;
+            yield return null;yield return null;
+            result.restoreAttempted=true;
+            if(host==null||host.Session!=session||director==null||director.Clock==null){result.restoreError="host/session/director unavailable after restore";}
+            else{
+                result.restoredSelection=session.Current?.Id.Value??"";result.restoredQuery=session.Query;result.restoredProfile=session.Profile.ToString();result.restoredPage=session.Page.Offset;
+                result.restoredPaused=director.Clock.Paused;result.restoredVisible=director.MinorBodiesVisible;result.restoredMeshes=StressMeshCount();result.restoredMaterials=StressMaterialCount();result.restoredLeases=SolarSelectedMinorRenderer.OwnedLeaseCount;
+                result.restorePassed=result.restoreError==""&&result.restoredSelection==id&&result.restoredQuery==query&&result.restoredProfile==profile&&result.restoredPage==page&&result.restoredPaused==paused&&result.restoredVisible==visible&&result.restoredMeshes==meshes&&result.restoredLeases==leases;
+            }
+            if(!result.restorePassed){result.completed=false;this.Fail("stress: post-restore receipt failed: "+result.restoreError);}
+        }
+        private IEnumerator CatalogStressRun(SolarSystemDirector director){
+            var result=new StressSummary();this.m_Report.stress=result;
+            SolarCatalogRuntimeHost host=null;double until=Time.realtimeSinceStartupAsDouble+30;
+            while(Time.realtimeSinceStartupAsDouble<until){var hosts=FindObjectsByType<SolarCatalogRuntimeHost>(FindObjectsInactive.Exclude);if(hosts.Length==1&&hosts[0].Session!=null){host=hosts[0];break;}yield return null;}
+            if(host==null||director.MinorBodies==null||director.RenderCamera==null){this.Fail("stress: host/camera unavailable");yield break;}
+            var session=host.Session;var minor=director.MinorBodies;var camera=director.RenderCamera;
+            bool paused=director.Clock.Paused,visible=director.MinorBodiesVisible;var previous=session.Current?.Id??default;
+            var priorProfile=session.Profile;string priorQuery=session.Query;int priorOffset=session.Page.Offset;
+            RenderTexture previousTarget=camera.targetTexture,ownedTarget=null;
+            director.Clock.SetPaused(true);director.MinorBodiesVisible=true;result.tt=director.Clock.TtSeconds;
+            try{
+                if(Application.isBatchMode){
+                    ownedTarget=new RenderTexture(1280,720,24,RenderTextureFormat.ARGB32){name="SolarCatalogStressOwned"};
+                    ownedTarget.Create();if(!ownedTarget.IsCreated())throw new InvalidOperationException("stress render target unavailable");
+                    camera.targetTexture=ownedTarget;
+                }
+                session.SetQuery("");session.SetProfile(ExplorationProfile.Full);
+                var targets=new List<ExplorationTarget>();
+                for(int offset=0;offset<session.Page.TotalMatches&&targets.Count<100;offset+=session.Page.PageSize){
+                    session.SetPage(offset);
+                    foreach(var t in session.Page.Items){
+                        if(t.LegacyBody>=0||t.MinorRow<0||t.SurfaceEvidence!=SurfaceEvidence.Procedural||t.Kind!=ExplorationTargetKind.SmallBody)continue;
+                        var row=minor.Table[t.MinorRow];if(row.Parent>=0&&row.Parent!=(int)SolarBody.Sun)continue;
+                        targets.Add(t);if(targets.Count==100)break;
+                    }
+                }
+                if(targets.Count!=100){this.Fail("stress: fewer than 100 eligible small bodies");yield break;}
+                if(!session.Select(default)){this.Fail("stress: baseline clear failed");yield break;}
+                yield return null;yield return null;
+                int leaseBaseline=SolarSelectedMinorRenderer.OwnedLeaseCount;
+                if(leaseBaseline<1){this.Fail("stress: no owned renderer lease");yield break;}
+                targets.Add(targets[0]);string firstHash=null;
+                foreach(var target in targets){
+                    var item=new StressItem{id=target.Id.Value,row=target.MinorRow};result.targets.Add(item);
+                    if(host==null||host.Session!=session||director.RenderCamera!=camera||director.MinorBodies!=minor||director.Clock.TtSeconds!=result.tt||!session.Select(target.Id)||session.CanExecute(ExplorationCommand.Land)||!session.Execute(ExplorationCommand.Frame)){
+                        this.Fail("stress: selection/frame or ownership failed: "+item.id);yield break;
+                    }
+                    item.landDisabled=true;int startFrame=Time.frameCount;double start=Time.realtimeSinceStartupAsDouble;until=start+30;
+                    while(director.CatalogNavigationMoving&&Time.realtimeSinceStartupAsDouble<until&&Time.frameCount-startFrame<30000)yield return null;
+                    item.frames=Time.frameCount-startFrame;
+                    item.wallSeconds=Time.realtimeSinceStartupAsDouble-start;
+                    if(director.CatalogNavigationMoving||item.frames<2||item.wallSeconds<2.45||director.CatalogMinorNavigationRow!=item.row||session.Current?.Id!=target.Id||director.Clock.TtSeconds!=result.tt||!string.IsNullOrEmpty(director.CatalogMinorNavigationFailure)){
+                        this.Fail("stress: navigation timeout/state: "+item.id);yield break;
+                    }
+                    var row=minor.Table[target.MinorRow];var offset=SolarMinorBodyTable.Position(row,result.tt).SwapYZ;
+                    var center=SolarSystemMath.Add(director.Position(SolarBody.Sun),SolarSystemMath.Vector(offset));
+                    var relative=SolarSystemMath.Difference(director.CameraPose.LocalPosition,center);item.distance=relative.Length;
+                    item.expectedDistance=Math.Max(target.RadiusMeters*4,SolarMinorNavigation.MinimumDistance(target.RadiusMeters));
+                    item.arrived=relative.IsFinite&&Math.Abs(item.distance-item.expectedDistance)<=Math.Max(.02,item.expectedDistance*1e-8);
+                    until=Time.realtimeSinceStartupAsDouble+10;ulong seq=minor.SelectedNearEvaluationSequence;
+                    item.beforeRenderSequence=seq;
+                    item.renderEvidence=Application.isBatchMode?"Owned RenderTexture and explicit camera.Render in batchmode; API submission, not image or OS input acceptance":"Natural camera render; API submission, not image or OS input acceptance";
+                    while(Time.realtimeSinceStartupAsDouble<until&&(!minor.SelectedNearSubmitted||minor.SelectedNearEvaluationSequence<=seq||minor.SelectedNearCamera!=camera.GetEntityId().ToString())){
+                        // Batchmode does not present a Game View; drive the real render callback on an owned target.
+                        if(ownedTarget!=null)camera.Render();
+                        yield return null;
+                    }
+                    item.afterRenderSequence=minor.SelectedNearEvaluationSequence;item.renderFailure=minor.SelectedNearFailure;
+                    item.submitted=minor.SelectedNearSubmitted&&minor.SelectedNearEvaluationSequence>seq&&minor.SelectedNearCamera==camera.GetEntityId().ToString();
+                    // Destroy is deferred; count after a natural frame.
+                    yield return null;
+                    var meshes=Resources.FindObjectsOfTypeAll<Mesh>().Where(m=>m!=null&&m.name.StartsWith("Solar procedural minor ",StringComparison.Ordinal)).ToArray();
+                    item.meshCount=meshes.Length;item.materialCount=Resources.FindObjectsOfTypeAll<Material>().Count(m=>m!=null&&m.name=="Solar selected minor (owned)");item.ownedLeases=SolarSelectedMinorRenderer.OwnedLeaseCount;
+                    if(!item.arrived||!item.submitted||item.meshCount!=1||item.materialCount!=1||item.ownedLeases!=leaseBaseline||meshes[0].name!="Solar procedural minor "+item.id){this.Fail("stress: arrival/draw/resource mismatch: "+item.id);yield break;}
+                    if(result.targets.Count==1||result.targets.Count==101){item.meshHash=StressMeshHash(meshes[0]);if(firstHash==null)firstHash=item.meshHash;else if(item.meshHash!=firstHash){this.Fail("stress: revisit mesh differs");yield break;}}
+                }
+                if(!session.Select(default)){this.Fail("stress: final clear failed");yield break;}
+                director.CancelCatalogNavigation();if(ownedTarget!=null)camera.Render();yield return null;yield return null;
+                result.cleanup=Resources.FindObjectsOfTypeAll<Mesh>().All(m=>m==null||!m.name.StartsWith("Solar procedural minor ",StringComparison.Ordinal))&&SolarSelectedMinorRenderer.OwnedLeaseCount==leaseBaseline;
+                if(!result.cleanup){this.Fail("stress: final mesh/lease cleanup failed");yield break;}
+                result.completed=result.targets.Count==101&&result.targets[0].id==result.targets[100].id;
+            }finally{
+                try{if(director==null||director.MinorBodies!=minor||director.RenderCamera!=camera||host==null||host.Session!=session)throw new InvalidOperationException("owner changed before restore");director.CancelCatalogNavigation();if(!session.Select(previous))throw new InvalidOperationException("selection restore rejected");session.SetQuery(priorQuery);session.SetProfile(priorProfile);session.SetPage(priorOffset);director.Clock.SetPaused(paused);director.MinorBodiesVisible=visible;if(ownedTarget!=null)camera.Render();}
+                catch(Exception e){result.restoreError=e.ToString();result.completed=false;this.Fail("stress: restore failed: "+e.Message);}
+                if(ownedTarget!=null){
+                    if(camera!=null&&camera.targetTexture==ownedTarget)camera.targetTexture=previousTarget;
+                    else{result.restoreError="stress render target ownership changed";result.completed=false;this.Fail(result.restoreError);}
+                    ownedTarget.Release();Destroy(ownedTarget);
+                }
+            }
         }
         private IEnumerator CaptureCatalog(SolarSystemDirector director,CatalogTargetSummary summary){
             Camera camera=director.RenderCamera;SolarMinorBodySystem renderOwner=director.MinorBodies;float[] visible=null;
