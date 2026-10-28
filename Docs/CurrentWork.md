@@ -940,3 +940,14 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 状態: 一度観測されたが、現在は再現手順を確立できていません。
 - 影響: 最初のHierarchy操作がviewport rebuild制限で拒否される可能性があります。
 - 次の確認: Domain Reload直後の実入力経路で再現を先に確立し、通常のF／ダブルクリックと区別します。
+
+## SolarSystem: Windows/D3D12 の batch Player における native 失敗（2026-10-29）
+
+保存済み IL2CPP Player の Mimas 自動地表受入に、原因未確定の native 失敗がある。初回表示改善、Editor のメモリ増加、OS 入力の受入とは分けて扱う。
+
+- 同じ実行時40ファイルのSHA-256を固定した新規8実行で、制限された自動実行環境の既定条件は3 Failed / 1 Passed、同環境の `-force-gfx-direct` は2 Passed、通常Windowsユーザー環境の既定条件は2 Passedだった。後の成功は失敗の修正証拠ではない。
+- 実ログの既定device clientは `kGfxThreadingModeNonThreaded`、Direct指定は `kGfxThreadingModeDirect`。単純な並列対非並列と解釈せず、起動コンテキストも含む未確定の差として保持する。製品の標準設定は変更していない。
+- 取得した2dumpはD3D12Core内のアクセス違反と、80070057後のUnityPlayer内breakpointで例外siteが異なる。共通の下位UnityPlayer呼出列はあるが、内部symbols不足でC#のBRG退役処理へ対応付けられていない。
+- 成功した通常ユーザー環境2実行は、各10段階で実GPU on/off描画寄与・同frame receipt・mesh Hit・地表2mへの着地を通過した。これはMimasの技術的Gateであり、OS入力、Moon2の外観、最新Moon初回表示のPlayer速度、近景の質感品質を受入済みにはしない。
+
+証拠の正本は `TestResults/SolarCompletion/20261028/ExistingSolarPlayerAudit/findings.json`、`thread-comparison.json`、`normal-context-comparison.json`、`LifetimeAudit/dump-summary.json`。保存済みPlayerのlineageとSHA、再現用CLI、正確な検証範囲は同フォルダの `findings.md` にある。新しいbuildやDLL差替え、描画設定の恒久変更、失敗結果の非表示はしていない。次の調査では実行環境・device client mode・BRG再構築/readbackのどの境界が影響するかを、独立した条件として確認する。
