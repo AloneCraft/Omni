@@ -35,6 +35,14 @@ namespace Omni.SolarSystem{
         IReadOnlyList<Double3> LandingSites(SolarBody body);
     }
 
+    /// <summary>静的実mesh専用の三値。従来の安全上界を返すprobe boolは変更しない。</summary>
+    public enum SolarMeshGroundStatus{Hit,Miss,Unavailable}
+    public interface ISolarMeshSurfaceProbe{
+        bool IsMeshBody(SolarBody body);
+        SolarMeshGroundStatus SampleMesh(SolarBody body,Double3 localDirection,out double radius);
+        bool TryMeshUpperBound(SolarBody body,out double radius);
+    }
+
     /// <summary>SolarSystemの現在の描画cutと将来の生成仕事を区別する。セル不足・描画欠落をキュー待ちと混同しない。</summary>
     public readonly struct SolarSurfaceReadiness{
         public readonly bool Validated,RootsReady;

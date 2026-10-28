@@ -127,7 +127,10 @@ namespace Omni.SolarSystem{
             if(this.Frames==null){throw new InvalidOperationException("天体固定座標の回転（Frames）がありません。");}
             Double3 direction=localDirection.Normalized;
             double ground=bodies.Radius(target);
-            if(this.Surface!=null){this.Surface.TryGroundRadius(target,direction,out ground);}
+            if(this.Surface is ISolarMeshSurfaceProbe mesh&&mesh.IsMeshBody(target)){
+                mesh.SampleMesh(target,direction,out ground);
+                if(!(ground>0)||double.IsNaN(ground)||double.IsInfinity(ground))return;
+            }else if(this.Surface!=null){this.Surface.TryGroundRadius(target,direction,out ground);}
             Matrix3 toWorld=this.Frames.BodyToWorld(target);
             this.m_Target=target;this.m_Mode=Mode.Follow;
             this.m_Offset=toWorld*(direction*(ground+Math.Max(0,altitude)));
@@ -145,6 +148,7 @@ namespace Omni.SolarSystem{
 
         public void Update(SolarSystemInputSnapshot input,IBodyState bodies){
             if(bodies==null){throw new ArgumentNullException(nameof(bodies));}
+            if(this.m_Mode==Mode.Follow&&this.Surface is ISolarMeshSurfaceProbe mesh&&mesh.IsMeshBody(this.m_Target)&&!mesh.TryMeshUpperBound(this.m_Target,out _)&&!input.Release)return;
             double dt=Math.Max(0,(double)input.DeltaTime);
             // 天体と一緒に回っている間は、前のフレームの天体固定座標の配置から、今の天体の向きでの位置と向きを作り直してから操作を加えます。
             if(this.m_BodyLocked&&this.m_Mode==Mode.Follow&&this.Frames!=null){this.RestoreLocal(bodies);}
@@ -199,7 +203,13 @@ namespace Omni.SolarSystem{
         /// </summary>
         public bool TryGroundRadius(SolarBody body,Double3 offset,out double ground){
             ground=0;
-            if(this.Surface==null||this.Frames==null||!this.Surface.IsSurfaceBody(body)){return false;}
+            if(this.Surface==null||this.Frames==null){return false;}
+            if(this.Surface is ISolarMeshSurfaceProbe mesh&&mesh.IsMeshBody(body)){
+                Double3 meshLocal=this.Frames.BodyToWorld(body).Transposed*offset;
+                mesh.SampleMesh(body,meshLocal,out ground);
+                return ground>0&&!double.IsNaN(ground)&&!double.IsInfinity(ground);
+            }
+            if(!this.Surface.IsSurfaceBody(body)){return false;}
             Double3 local=this.Frames.BodyToWorld(body).Transposed*offset;
             double length=local.Length;
             if(!(length>0)){return false;}
@@ -209,6 +219,11 @@ namespace Omni.SolarSystem{
 
         /// <summary>天体 body の表面からの高度（地形の天体は地面から、他は赤道半径の球から）。</summary>
         public double AltitudeAbove(SolarBody body,Double3 offset,IBodyState bodies){
+            if(this.Surface is ISolarMeshSurfaceProbe mesh&&mesh.IsMeshBody(body)){
+                if(this.Frames==null)return double.NaN;
+                var status=mesh.SampleMesh(body,this.Frames.BodyToWorld(body).Transposed*offset,out double radius);
+                return status==SolarMeshGroundStatus.Hit&&radius>0&&double.IsFinite(radius)?offset.Length-radius:double.NaN;
+            }
             return this.TryGroundRadius(body,offset,out double ground)?offset.Length-ground:offset.Length-bodies.Radius(body);
         }
 
@@ -221,6 +236,7 @@ namespace Omni.SolarSystem{
         /// <summary>追従中の天体のまわりを周回します。ヨーは黄道北まわり、ピッチはカメラの右軸まわりで、天体を向いたまま回ります。</summary>
         public void Orbit(Vector2 delta,IBodyState bodies){
             if(delta==Vector2.zero||this.m_Mode!=Mode.Follow){return;}
+            if(this.Surface is ISolarMeshSurfaceProbe mesh&&mesh.IsMeshBody(this.m_Target)&&!mesh.TryMeshUpperBound(this.m_Target,out _))return;
             // 距離は倍精度で保ち（float の長さだと周回のたびに数 m ずつずれる）、向きだけを float で回します。
             double length=this.m_Offset.Length;
             if(!(length>0)){return;}
@@ -258,6 +274,7 @@ namespace Omni.SolarSystem{
         /// </summary>
         public void Zoom(float steps,IBodyState bodies){
             if(this.m_Mode!=Mode.Follow||steps==0){return;}
+            if(this.Surface is ISolarMeshSurfaceProbe mesh&&mesh.IsMeshBody(this.m_Target)&&!mesh.TryMeshUpperBound(this.m_Target,out _))return;
             double length=this.m_Offset.Length;
             double wanted;
             if(this.TryGroundRadius(this.m_Target,this.m_Offset,out double ground)){
@@ -397,8 +414,16 @@ namespace Omni.SolarSystem{
         private L.Vector3 KeepOutsideBodies(L.Vector3 position,IBodyState bodies){
             foreach(SolarBody body in SolarBodies.All){
                 Double3 delta=SolarSystemMath.Difference(position,bodies.Position(body));
-                // 地形の天体は地面 + 目の高さ、他は赤道半径の球 ×(1 + 比)。
-                double minimum=this.TryGroundRadius(body,delta,out double ground)?ground+this.Surface.EyeHeightMeters:bodies.Radius(body)*(1+this.AltitudeFloor(body));
+                // 対象meshが未知なら停止。他の静的canonical meshは正規化とIAU尺度から保守上界を得る。
+                bool unknownMesh=this.Surface is ISolarMeshSurfaceProbe mesh&&mesh.IsMeshBody(body)&&!mesh.TryMeshUpperBound(body,out _);
+                double minimum;
+                if(unknownMesh){
+                    if(this.m_Mode!=Mode.Free&&body==this.m_Target)return this.m_Position;
+                    if(!SolarMeshSafetyBounds.TryCanonicalUpper(SolarSystemEphemeris.RadiiMeters(body),out double upper))return this.m_Position;
+                    minimum=upper+this.Surface.EyeHeightMeters;
+                }else{
+                    minimum=this.TryGroundRadius(body,delta,out double ground)?ground+this.Surface.EyeHeightMeters:bodies.Radius(body)*(1+this.AltitudeFloor(body));
+                }
                 double length=delta.Length;
                 if(length>=minimum){continue;}
                 Double3 normal=length>0?delta*(1/length):new Double3(0,1,0);

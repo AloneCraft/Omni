@@ -28,6 +28,36 @@ namespace Omni.SolarSystem.Tests{
             public double Radius(SolarBody body)=>1e6;
         }
 
+        private sealed class MeshProbe:ISolarSurfaceProbe,ISolarMeshSurfaceProbe,ISolarBodyFrames{
+            public SolarMeshGroundStatus Status=SolarMeshGroundStatus.Hit;public bool BoundAvailable=true;
+            public bool IsMeshBody(SolarBody body)=>body==SolarBody.Phobos;
+            public SolarMeshGroundStatus SampleMesh(SolarBody body,Double3 direction,out double radius){radius=this.Status==SolarMeshGroundStatus.Hit?1000:1100;return this.Status;}
+            public bool TryMeshUpperBound(SolarBody body,out double radius){radius=this.BoundAvailable?1100:double.NaN;return this.BoundAvailable;}
+            public bool CanLand(SolarBody body)=>this.BoundAvailable;
+            public bool IsSurfaceBody(SolarBody body)=>this.BoundAvailable&&this.IsMeshBody(body);
+            public bool TryGroundRadius(SolarBody body,Double3 direction,out double radius)=>this.SampleMesh(body,direction,out radius)==SolarMeshGroundStatus.Hit;
+            public double EyeHeightMeters=>2;public bool NavigationReady=>this.BoundAvailable;public bool Settled=>true;
+            public double MeanAlbedo(SolarBody body)=>.3;
+            public System.Collections.Generic.IReadOnlyList<Double3> LandingSites(SolarBody body)=>null;
+            public Matrix3 BodyToWorld(SolarBody body)=>new Matrix3(1,0,0,0,1,0,0,0,1);
+        }
+        [Test] public void MeshMissDoesNotBecomeMeasuredAltitudeAndReleaseWorksWhenUnavailable(){
+            var bodies=new Bodies();var probe=new MeshProbe();var camera=new SolarSystemCameraController{Surface=probe,Frames=probe};
+            var offset=new Double3(0,0,-1200);
+            Assert.That(camera.AltitudeAbove(SolarBody.Phobos,offset,bodies),Is.EqualTo(200).Within(1e-9));
+            foreach(var status in new[]{SolarMeshGroundStatus.Miss,SolarMeshGroundStatus.Unavailable}){
+                probe.Status=status;
+                Assert.That(camera.TryGroundRadius(SolarBody.Phobos,offset,out double safety),Is.True);
+                Assert.That(safety,Is.EqualTo(1100),"安全床には上界を使用する");
+                Assert.That(double.IsNaN(camera.AltitudeAbove(SolarBody.Phobos,offset,bodies)),Is.True,"上界を実測高度として表示しない");
+            }
+            camera.PlaceRelative(SolarBody.Phobos,new Double3(0,0,-4e6),bodies);
+            var position=camera.Position;var rotation=camera.Rotation;probe.BoundAvailable=false;
+            camera.Update(new SolarSystemInputSnapshot{Release=true,DeltaTime=0},bodies);
+            Assert.That(camera.CurrentMode,Is.EqualTo(SolarSystemCameraController.Mode.Free));
+            Assert.That(camera.Position,Is.EqualTo(position));Assert.That(camera.Rotation,Is.EqualTo(rotation));
+        }
+
         [Test] public void RetargetAndLongApproachKeepExactStartingPose(){
             var bodies=new Bodies();var camera=new SolarSystemCameraController();
             var start=SolarSystemMath.Vector(9e11,2e6,-3e6);var rotation=Quaternion.Euler(12,25,3);

@@ -136,15 +136,15 @@ namespace Omni.SolarSystem.Surface{
         private static void Launch(){
             if(Application.isEditor){return;}
             if(string.IsNullOrEmpty(ReadOption("solar-surface-acceptance"))){return;}
+            string body=ReadOption("solar-surface-body");
+            SolarBody parsed=SolarBody.Moon;
+            if(!string.IsNullOrEmpty(body)&&!Enum.TryParse(body,true,out parsed)){Debug.LogError(LogPrefix+"天体名が分かりません: "+body);Application.Quit(2);return;}
+            string output=ReadOption("solar-output");
+            if(SolarBodies.HasRealShape(parsed)){SolarMeshPlayerAcceptance.StartPlayerValidation(parsed,output);return;}
             var host=new GameObject("SolarSurfacePlayerAcceptance");
             DontDestroyOnLoad(host);
             var acceptance=host.AddComponent<SolarSurfacePlayerAcceptance>();
-            acceptance.m_Output=ReadOption("solar-output");
-            string body=ReadOption("solar-surface-body");
-            if(!string.IsNullOrEmpty(body)){
-                if(!Enum.TryParse(body,true,out SolarBody parsed)){Debug.LogError(LogPrefix+"天体名が分かりません: "+body);Application.Quit(2);return;}
-                acceptance.m_Body=parsed;
-            }
+            acceptance.m_Output=output;acceptance.m_Body=parsed;
         }
 
         private IEnumerator Start(){

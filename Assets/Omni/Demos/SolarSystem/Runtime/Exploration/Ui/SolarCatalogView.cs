@@ -51,7 +51,7 @@ namespace Omni.SolarSystem.Exploration.Ui{
         private readonly Label pageLabel,name,details,movement;
         private readonly Dictionary<ExplorationTargetId,Button> targetButtons=new Dictionary<ExplorationTargetId,Button>();
         private readonly List<ExplorationTargetId> rowIds=new List<ExplorationTargetId>();
-        private bool spaceHeld;
+        private bool spaceHeld,landingFailed;
         private string treeSignature="";
         private SolarLanguage renderedLanguage;
         private IVisualElementScheduledItem languagePoll;
@@ -61,6 +61,8 @@ namespace Omni.SolarSystem.Exploration.Ui{
         public VisualElement Root{get;}
         private static bool Japanese=>SolarSystemStrings.Language==SolarLanguage.Japanese;
         private static string Text(string ja,string en)=>Japanese?ja:en;
+        /// <summary>所有hostが検出した着陸失敗を、選択や入力を変えずに表示する。</summary>
+        public void SetLandingFailure(bool failed){if(this.disposed||this.landingFailed==failed)return;this.landingFailed=failed;this.Render();}
         public bool TextInputFocused{
             get{VisualElement focused=this.Root.panel?.focusController.focusedElement as VisualElement;return focused!=null&&(focused==this.query||this.query.Contains(focused));}
         }
@@ -157,7 +159,8 @@ namespace Omni.SolarSystem.Exploration.Ui{
             if(current!=null&&current.LegacyBody>=0&&current.SurfaceEvidence==SurfaceEvidence.Procedural)this.details.text+="\n"+Text("地形: 手続きによる推定（実測ではありません）","Terrain: procedural estimate (not measured)");
             if(current!=null&&current.MinorRow>=0){if(current.SurfaceEvidence==SurfaceEvidence.Procedural)this.details.text+="\n"+Text("形状: 手続きによる推定","Shape: procedural estimate");this.details.text+="\n"+Text("地表への降下・着陸は未対応です。","Surface descent and landing are unavailable.");}
             this.movement.text=this.session.Moving?Text("移動中","Moving"):string.Empty;
-            if(this.session.NavigationNotice!=null){this.movement.text=Text("移動できません（データや操作環境を確認してください）","Navigation unavailable: check data and host");}
+            if(this.landingFailed){this.movement.text=Text("着陸できませんでした（地表の接触を確認できません）","Landing failed: surface contact unavailable");}
+            else if(this.session.NavigationNotice!=null){this.movement.text=Text("移動できません（データや操作環境を確認してください）","Navigation unavailable: check data and host");}
             else if(this.session.LastActivationAction==ExplorationAction.Approach){this.movement.text+=Text(" 安全な近景（着陸ではありません）"," Safe close view (no landing)");}
             SolarCatalogTheme.Apply(this.Root,this.state.UiPercent);
         }

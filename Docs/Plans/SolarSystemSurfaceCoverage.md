@@ -10,7 +10,7 @@
 - 14体の画像推定高さと陰影除去済み色画像は実体・来歴を照合済み。高さの尺度は未校正、観測域マスクは不明であり、実測DEMではない。
 - 元metadataの基準半径は全14体でdescriptorと一致する。IAUの三軸半径のaとは10体で異なる。Ceresは17,600 m、Iapetusは11,200 m小さい。これは基準球と三軸半径の比較結果であり、元データの誤りを実証したものではない。
 - 既存Earth、Moon、Mercury、Marsも地形資料の基準球とIAU三軸半径を分ける。`SolarSurfaceStreaming` はpackとDefinitionの基準半径の一致を検査する。
-- Phobos/Deimos/Mimasは実三角形メッシュを保持する。球地形用の `ApplyMesh` を適用してはならない。純粋samplerと世代付きsessionの候補はCPU検証済みだが、製品・描画・着陸は未接続。
+- Phobos/Deimos/Mimasは実三角形メッシュを保持し、同じgeometryとLogical尺度の世代付きsessionで接地する。球地形用の `ApplyMesh` は適用しない。Editor D3D12で3体の各10段階と2m着陸・状態復元を確認済みで、Player/WebGPUの受入は別工程。
 - 既存ビルドによるMoon/Mercury/Marsの別origin HTTP200配信、各10段階と2 m着陸は成功。これは現在の新ソース全体のPlayer受入ではない。
 
 ## 過去設計から引き継ぐ仕様
@@ -51,7 +51,7 @@ streamed17体には各12pack、計204 OTPが必要。Player本体へpackを埋�
 
 元のMeshFilterが参照する頂点・indexと、Logical直径尺度 `(2a,2c,2b)` を照合し、同じ三角形からメートル単位のsamplerを構築する。絶対位置をfloatへ足さない。mesh/scale/世代・所有者が変われば無効化する。地形用リグ・sphere pack・縮小処理へ混ぜない。
 
-CPUのHit/Miss/Unavailable、保守上界、描画の進行・対象画素、着陸完了を分ける。Renderer.enabledだけからreadyを作らず、BRG抑止を考慮する。既存のprobe boolは安全上界を返す場合があり、精密Hitの証明に使わない。まずPhobos一体で同一geometryと接地を検証し、その後2体へ広げる。未検証の間は正常な着陸完了を報告しない。
+CPUのHit/Miss/Unavailable、保守上界、描画の進行・対象画素、着陸完了を分ける。Renderer.enabledだけからreadyを作らず、BRG抑止を考慮する。既存のprobe boolは安全上界を返す場合があり、精密Hitの証明に使わない。実高度の表示と着陸終端はactual Hitを必須とする。接地を確認できない着陸は現在の視点を維持してFreeへ有限に復帰し、現在の着陸動作の失敗だけを一覧へ日英で表示する。
 
 静的な実形状の物理readyは、検証した同一geometry・pose・世代と実際のHitに基づく。毎フレームのGPU可視性を物理readyの条件にしない。視線を外しただけで物理移動を停止しないためである。描画との同一性と対象画素は別の受入で照合する。現在の3体の頂点は静的とし、形状の明示的な変更、mesh・尺度・Scene・所有世代の変更はsessionを無効化する。
 

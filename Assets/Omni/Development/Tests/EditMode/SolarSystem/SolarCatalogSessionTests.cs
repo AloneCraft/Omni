@@ -57,6 +57,23 @@ namespace Omni.SolarSystem.Tests{
                 }
             }finally{SolarSystemStrings.Language=previous;}
         }
+        [TestCase(SolarLanguage.Japanese,"着陸できませんでした（地表の接触を確認できません）")]
+        [TestCase(SolarLanguage.English,"Landing failed: surface contact unavailable")]
+        public void LandingFailureShowsAndClearsWithoutChangingSelection(SolarLanguage language,string notice){
+            var previous=SolarSystemStrings.Language;
+            try{
+                SolarSystemStrings.Language=language;
+                using(var session=new ExplorationSession(Catalog()))using(var view=new SolarCatalogView(session)){
+                    var id=SolarExplorationCatalog.IdOf(SolarBody.Phobos);Assert.That(session.Select(id),Is.True);
+                    view.SetLandingFailure(true);
+                    Assert.That(view.Root.Query<Label>().ToList().Any(label=>label.text==notice),Is.True);
+                    Assert.That(session.Current.Id,Is.EqualTo(id));
+                    view.SetLandingFailure(false);
+                    Assert.That(view.Root.Query<Label>().ToList().Any(label=>label.text==notice),Is.False);
+                    Assert.That(session.Current.Id,Is.EqualTo(id));
+                }
+            }finally{SolarSystemStrings.Language=previous;}
+        }
         [Test] public void TargetButtonsUseReadableThemeHeightAndSurviveSelectionOnlyChanges(){
             using(var session=new ExplorationSession(Catalog()))using(var view=new SolarCatalogView(session)){
                 session.SetProfile(ExplorationProfile.Full);

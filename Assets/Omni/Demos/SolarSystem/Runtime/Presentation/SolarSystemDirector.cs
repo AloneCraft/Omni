@@ -86,6 +86,7 @@ namespace Omni.SolarSystem{
         public double LandingRate=>this.m_LandingProgress.Rate;
         /// <summary>着陸を始めてからの進み（秒）。現在の描画cutが不足する間は <see cref="LandingWaitSpeed"/> へ連続的に減速する。</summary>
         public double LandingElapsedSeconds=>this.m_LandingElapsed;
+        public string LandingFailure{get;private set;}
         /// <summary>着陸の所要時間（秒。地形が落ち着いている間は実時間）。</summary>
         public const double LandingSeconds=14;
         /// <summary>地形（高さ・色）が追いついていない間の、着陸の進む速さ（倍）。止めはしない（データが来なくても固まらない）。</summary>
@@ -537,6 +538,7 @@ namespace Omni.SolarSystem{
         /// 地面の高さが届いていない間は、地面が取りうる最大の高さより下へは降りません（カメラの最低高度）。
         /// </summary>
         public void BeginLanding(SolarBody body,double? latitudeDegrees=null,double? longitudeDegrees=null){
+            this.LandingFailure=null;
             if(!this.CanLand(body)){throw new InvalidOperationException("地表のない天体には着陸できません: "+body);}
             this.ClearPresetView(preserveFov:true);
             this.Select(body);
@@ -594,7 +596,17 @@ namespace Omni.SolarSystem{
             Double3 cameraUp=(up*Math.Cos(pitch)+east*Math.Sin(pitch)).Normalized;
             this.m_CameraController.PlaceOnSurface(this.m_LandingBody,direction,altitude,forward,cameraUp,this);
             this.m_CameraController.SetRotation(Q.Slerp(this.m_LandingStartRotation,this.m_CameraController.Rotation,(float)ExplorationEase(Math.Min(1,t/.2))));
-            if(t>=1){this.m_LandingStart=double.NaN;}
+            if(t>=1){
+                if(this.m_CameraController.Surface is ISolarMeshSurfaceProbe mesh&&mesh.IsMeshBody(this.m_LandingBody)){
+                    Double3 offset=SolarSystemMath.Difference(this.m_CameraController.Position,this.Position(this.m_LandingBody));
+                    Double3 local=this.BodyToWorld(this.m_LandingBody).Transposed*offset;
+                    var status=mesh.SampleMesh(this.m_LandingBody,local,out double ground);
+                    double clearance=offset.Length-ground;
+                    if(status!=SolarMeshGroundStatus.Hit||!this.m_CameraController.Surface.IsSurfaceBody(this.m_LandingBody)||!this.m_CameraController.Surface.NavigationReady||double.IsNaN(clearance)||double.IsInfinity(clearance)||Math.Abs(clearance-eye)>.5){this.LandingFailure="Mesh landing contact unavailable";this.m_CameraController.Place(this.m_CameraController.Position,this.m_CameraController.Rotation);this.ClearPresetView(preserveFov:true);return;}
+                    this.LandingFailure=null;
+                }
+                this.m_LandingStart=double.NaN;
+            }
         }
 
         /// <summary>

@@ -71,6 +71,10 @@ namespace Omni.SolarSystem.Exploration.Ui{
                     this.m_Session.Select(id);
                 }
             }
+            bool landingFailed=this.m_Playing&&this.m_Director!=null&&this.m_Session.LastActivationAction==ExplorationAction.Land&&
+                SolarCatalogNavigator.TryBody(this.m_Session.Current,out SolarBody target)&&this.m_Director.SelectedBody==target&&
+                !string.IsNullOrEmpty(this.m_Director.LandingFailure);
+            this.m_View?.SetLandingFailure(landingFailed);
             this.m_Session.RefreshNavigation();
         }
         /// <summary>非UI領域の左ドラッグで、現在選択した小天体の周回を開始する。</summary>

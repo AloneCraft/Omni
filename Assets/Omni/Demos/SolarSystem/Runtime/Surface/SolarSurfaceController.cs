@@ -17,7 +17,7 @@ namespace Omni.SolarSystem.Surface{
     /// カメラには <see cref="ISolarSurfaceProbe"/> として地面の高さを答える(地面までのズーム、地面基準の最低高度)。
     /// </summary>
     [DefaultExecutionOrder(-95)]
-    public sealed class SolarSurfaceController:MonoBehaviour,ISolarSurfaceProbe{
+    public sealed class SolarSurfaceController:MonoBehaviour,ISolarSurfaceProbe,ISolarMeshSurfaceProbe{
         public const double EyeHeight=2.0;
         private static readonly int SolarBodyId=Shader.PropertyToID("_SolarBody");
         private static readonly int TilesId=Shader.PropertyToID("_SolarTerrainTiles");
@@ -84,6 +84,54 @@ namespace Omni.SolarSystem.Surface{
         }
 
         private readonly SolarSurfaceSwitch m_Switch=new SolarSurfaceSwitch();
+        private readonly Dictionary<SolarBody,SolarMeshSourceSnapshot> m_MeshSessions=new Dictionary<SolarBody,SolarMeshSourceSnapshot>();
+        private readonly Dictionary<SolarBody,MeshFailure> m_MeshFailures=new Dictionary<SolarBody,MeshFailure>();
+        private long m_MeshRevision=1;
+        // 失敗した静的入力が同じ間は高価な作成を繰り返さない。明示 invalidation や参照・尺度・bounds・scene の変更で再試行する。
+        private struct MeshStamp{
+            public SolarSystemBody Body;public SolarBody BodyId;public L.Transform Pose;public MeshFilter Filter;public MeshRenderer Renderer;public Mesh Mesh;public Transform Parent;
+            public L.Vector3 Scale;public Bounds Bounds;public int Vertices,Submeshes;public bool Readable;public ulong Scene;public long Revision;
+            public static MeshStamp Capture(SolarSystemBody body,long revision){
+                var stamp=new MeshStamp{Body=body,Revision=revision};if(body==null)return stamp;
+                stamp.Parent=body.transform.parent;stamp.Scene=body.gameObject.scene.handle.GetRawData();stamp.BodyId=body.Body;stamp.Pose=body.Pose;
+                if(stamp.Pose!=null)stamp.Scale=stamp.Pose.LocalScale;
+                stamp.Filter=body.GetComponent<MeshFilter>();stamp.Renderer=body.GetComponent<MeshRenderer>();stamp.Mesh=stamp.Filter!=null?stamp.Filter.sharedMesh:null;
+                if(stamp.Mesh!=null){stamp.Vertices=stamp.Mesh.vertexCount;stamp.Submeshes=stamp.Mesh.subMeshCount;stamp.Bounds=stamp.Mesh.bounds;stamp.Readable=stamp.Mesh.isReadable;}
+                return stamp;
+            }
+            public bool Same(MeshStamp x)=>this.Body==x.Body&&this.BodyId==x.BodyId&&this.Pose==x.Pose&&this.Readable==x.Readable&&this.Filter==x.Filter&&this.Renderer==x.Renderer&&this.Mesh==x.Mesh&&this.Parent==x.Parent&&this.Scale.Equals(x.Scale)&&this.Bounds.Equals(x.Bounds)&&this.Vertices==x.Vertices&&this.Submeshes==x.Submeshes&&this.Scene==x.Scene&&this.Revision==x.Revision;
+        }
+        private sealed class MeshFailure{public MeshStamp Stamp;public string Reason;}
+        internal string MeshFailureReason(SolarBody body)=>this.m_MeshFailures.TryGetValue(body,out var failure)?failure.Reason:null;
+        // 静的meshの所有側がin-place編集する場合は編集前に必ず呼ぶ。
+        internal void InvalidateMeshGeometry(SolarBody body){if(this.m_MeshSessions.TryGetValue(body,out var session)){session.Dispose();this.m_MeshSessions.Remove(body);}this.m_MeshFailures.Remove(body);this.m_MeshRevision++;}
+        private SolarMeshSourceSnapshot MeshSession(SolarBody body){
+            if(!SolarBodies.HasRealShape(body)||!Application.isPlaying||this.m_Director==null||!this.m_Director.Started)return null;
+            if(this.m_MeshSessions.TryGetValue(body,out var cached)){
+                if(cached.IsCurrent(this.m_MeshRevision))return cached;
+                cached.Dispose();this.m_MeshSessions.Remove(body);
+            }
+            var bodies=this.m_Director.Bodies;var source=bodies!=null&&(int)body>=0&&(int)body<bodies.Length?bodies[(int)body]:null;
+            var stamp=MeshStamp.Capture(source,this.m_MeshRevision);
+            if(this.m_MeshFailures.TryGetValue(body,out var failure)&&failure.Stamp.Same(stamp))return null;
+            if(source==null||source.Body!=body){this.m_MeshFailures[body]=new MeshFailure{Stamp=stamp,Reason="Body mesh owner unavailable or mismatched"};return null;}
+            try{var created=SolarMeshSourceSnapshot.Create(source,this.m_MeshRevision);this.m_MeshSessions.Add(body,created);this.m_MeshFailures.Remove(body);return created;}
+            catch(Exception error){this.m_MeshFailures[body]=new MeshFailure{Stamp=stamp,Reason=error.GetType().Name+": "+error.Message};return null;}
+        }
+        public bool IsMeshBody(SolarBody body)=>SolarBodies.HasRealShape(body);
+        internal SolarMeshSourceSnapshot MeshDiagnostic(SolarBody body)=>this.MeshSession(body);
+        public bool TryMeshUpperBound(SolarBody body,out double radius){
+            radius=double.NaN;var session=this.MeshSession(body);if(session!=null&&session.TryUpperBound(this.m_MeshRevision,out radius))return true;
+            var bodies=this.m_Director!=null?this.m_Director.Bodies:null;
+            if(bodies!=null&&(int)body>=0&&(int)body<bodies.Length&&bodies[(int)body]!=null&&bodies[(int)body].Body==body&&SolarMeshSourceSnapshot.TryBoundsUpper(bodies[(int)body],out radius))return true;
+            radius=double.NaN;return false;
+        }
+        public SolarMeshGroundStatus SampleMesh(SolarBody body,Double3 direction,out double radius){
+            radius=double.NaN;var session=this.MeshSession(body);if(session==null){this.TryMeshUpperBound(body,out radius);return SolarMeshGroundStatus.Unavailable;}
+            var status=session.Sample(this.m_MeshRevision,direction,out radius);
+            if(status!=MeshGroundResult.Hit&&!session.TryUpperBound(this.m_MeshRevision,out radius))radius=double.NaN;
+            return status==MeshGroundResult.Hit?SolarMeshGroundStatus.Hit:status==MeshGroundResult.Miss?SolarMeshGroundStatus.Miss:SolarMeshGroundStatus.Unavailable;
+        }
         private PlanetHeightTerrainSource m_Terrain;
         private L.Transform m_RigPose;
         private StreamingBehaviour m_Driver;
@@ -139,6 +187,7 @@ namespace Omni.SolarSystem.Surface{
             if(!Application.isPlaying){return;}
             if(this.m_Director!=null&&this.m_Director.CameraController.Surface==(ISolarSurfaceProbe)this){this.m_Director.CameraController.Surface=null;}
             this.EndSession();
+            foreach(var meshSession in this.m_MeshSessions.Values)meshSession.Dispose();this.m_MeshSessions.Clear();this.m_MeshFailures.Clear();this.m_MeshRevision++;
             this.m_Switch.Reset();
 #if UNITY_EDITOR
             this.InvalidateEditorValidationDefinition();
@@ -350,7 +399,7 @@ namespace Omni.SolarSystem.Surface{
         }
 
         // ---- ISolarSurfaceProbe ----
-        public bool CanLand(SolarBody body)=>this.TryDefinition(body,out _);
+        public bool CanLand(SolarBody body)=>SolarBodies.HasRealShape(body)?this.MeshSession(body)!=null:this.TryDefinition(body,out _);
         public double MeanAlbedo(SolarBody body)=>this.TryDefinition(body,out SolarSurfaceDefinition definition)?definition.MeanAlbedo:0.3;
         // Scene Viewの後に変わる共有診断値をUpdateで直接読まず、実Game Cameraの描画終了時に保存する。
         private void ObserveNavigationCut(ScriptableRenderContext context,Camera camera){
@@ -365,7 +414,7 @@ namespace Omni.SolarSystem.Surface{
         /// <summary>直近の実Game Cameraの描画cut。Camera置換・地表セッション変更・描画停止後は古い値を使わない。</summary>
         public SolarSurfaceReadiness Readiness=>this.m_Director!=null&&this.m_NavigationCamera==this.m_Director.RenderCamera&&
             this.m_Definition!=null&&this.m_NavigationDefinition==this.m_Definition&&Time.frameCount>=this.m_NavigationFrame&&Time.frameCount-this.m_NavigationFrame<=1?this.m_NavigationReadiness:default;
-        public bool NavigationReady=>this.Readiness.NavigationReady;
+        public bool NavigationReady=>this.m_Director!=null&&SolarBodies.HasRealShape(this.m_Director.CameraController.Target)?this.MeshSession(this.m_Director.CameraController.Target)!=null:this.Readiness.NavigationReady;
         public bool Settled{get{
             if(this.m_Definition==null||this.m_Terrain==null||!this.m_Terrain.isActiveAndEnabled){return true;}
             // 要求した Cell の生成待ち（高さ・pool の slot 待ち）が無く、選んだ Cell に未準備のものが無い。
@@ -386,9 +435,10 @@ namespace Omni.SolarSystem.Surface{
             this.m_LandingSites[body]=sites;
             return sites;
         }
-        public bool IsSurfaceBody(SolarBody body)=>this.m_Definition!=null&&this.m_Definition.Body==body&&this.m_Validated==true&&this.m_Switch.TerrainActive;
+        public bool IsSurfaceBody(SolarBody body)=>SolarBodies.HasRealShape(body)?this.MeshSession(body)!=null:this.m_Definition!=null&&this.m_Definition.Body==body&&this.m_Validated==true&&this.m_Switch.TerrainActive;
 
         public bool TryGroundRadius(SolarBody body,Double3 direction,out double radius){
+            if(SolarBodies.HasRealShape(body))return this.SampleMesh(body,direction,out radius)==SolarMeshGroundStatus.Hit;
             if(!this.TryDefinition(body,out SolarSurfaceDefinition definition)){radius=0;return false;}
             radius=definition.ReferenceRadiusMeters+definition.HeightMaximumMeters;
             if(this.m_Heights==null||this.m_Definition!=definition){return false;}
