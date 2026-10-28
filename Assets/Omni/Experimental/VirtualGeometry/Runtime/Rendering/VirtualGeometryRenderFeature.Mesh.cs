@@ -365,17 +365,14 @@ namespace VirtualizedGeometry{
                 var providerView=new VirtualGeometryClusterView(this.camera,cameraPosition,planes,projectionScale,nearPlane,this.camera.orthographic,viewProjection);
                 IReadOnlyList<IVirtualGeometryDrawableProvider> providers=VirtualGeometryDrawableProviders.All;
                 using(ProviderMarker.Auto()){for(int p=0;p<providers.Count;p++){providers[p].CollectDrawables(this.camera,in providerView,candidates);}}
-                this.meshFrameCount=0;this.indexedTerrainCount=0;
-                if(candidates.Count==0){return;}
+                if(candidates.Count==0||this.selectionShader==null){return;}
                 int orthographic=0;if(this.camera.orthographic){orthographic=1;}
                 var view=new VirtualGeometryClusterView(this.camera,cameraPosition,planes,projectionScale,nearPlane,this.camera.orthographic,viewProjection);
+                this.meshFrameCount=0;
                 using(GateMarker.Auto()){
                 for(int rendererIndex=0;rendererIndex<candidates.Count;rendererIndex++){
                     IVirtualGeometryDrawable instance=candidates[rendererIndex];
                     if(!this.PassesGate(instance,planes,in view,out VirtualGeometryGpuPage page,out VirtualGeometryDrawPlacement placed)){continue;}
-                    if(instance is IVirtualGeometryIndexedTerrain terrain){this.CollectIndexedTerrain(terrain,in placed,lightData,depthNormals);continue;}
-                    // 共有index地形は専用cullを持つ。汎用mesh選択shaderの有無でprepassごと除外しない。
-                    if(this.selectionShader==null){continue;}
                     MeshFrame frame=this.AcquireFrame(page);
                     page.LastDrawFrame=Time.frameCount;
                     frame.Instances.Add(instance);frame.Placed.Add(placed);
