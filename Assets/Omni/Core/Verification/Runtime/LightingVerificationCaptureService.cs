@@ -2057,6 +2057,7 @@ namespace Omni.Verification
             public Color[] DepthPixels { get; private set; }
             public Color[] NormalPixels { get; private set; }
             public bool WasCaptured { get; private set; }
+            internal bool WasRecorded => capturePass.Executed;
             public Matrix4x4 ProjectionMatrix => capturePass.ProjectionMatrix;
             public Matrix4x4 ViewMatrix => capturePass.ViewMatrix;
             public Vector3 CameraPosition => capturePass.CameraPosition;
@@ -2071,7 +2072,7 @@ namespace Omni.Verification
             public Omni.Rendering.Radial.ViewSnapshot RadialSnapshot => capturePass.RadialSnapshot;
             public Matrix4x4 GpuProjectionMatrix => capturePass.GpuProjectionMatrix;
 
-            public CameraInputCaptureSession(Camera camera, int captureWidth, int captureHeight)
+            public CameraInputCaptureSession(Camera camera, int captureWidth, int captureHeight, RenderPassEvent captureEvent = RenderPassEvent.AfterRenderingOpaques)
             {
                 targetCamera = camera != null
                     ? camera
@@ -2083,21 +2084,29 @@ namespace Omni.Verification
                     throw new InvalidOperationException(
                         "Hidden/OmniVerification/LightingInputs shader is unavailable.");
 
-                material = new Material(shader)
+                try
                 {
-                    hideFlags = HideFlags.HideAndDontSave
-                };
-                int depthPass = material.FindPass("Depth");
-                int normalsPass = material.FindPass("Normals");
-                if (depthPass < 0 || normalsPass < 0)
-                    throw new InvalidOperationException(
-                        "Lighting input diagnostics shader is missing a required pass.");
-
-                depthTarget = CreateTarget("Lighting Verification Depth Input");
-                normalsTarget = CreateTarget("Lighting Verification Normals Input");
-                capturePass = new CameraInputCapturePass(
-                    material, depthPass, normalsPass, depthTarget, normalsTarget);
-                RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
+                    material = new Material(shader)
+                    {
+                        hideFlags = HideFlags.HideAndDontSave
+                    };
+                    int depthPass = material.FindPass("Depth");
+                    int normalsPass = material.FindPass("Normals");
+                    if (depthPass < 0 || normalsPass < 0)
+                        throw new InvalidOperationException("Lighting input diagnostics shader is missing a required pass.");
+                    depthTarget = CreateTarget("Lighting Verification Depth Input");
+                    normalsTarget = CreateTarget("Lighting Verification Normals Input");
+                    capturePass = new CameraInputCapturePass(material, depthPass, normalsPass, depthTarget, normalsTarget, captureEvent);
+                    RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
+                }
+                catch
+                {
+                    RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+                    try { depthTarget?.Release(); } catch (Exception error) { Debug.LogException(error); }
+                    try { normalsTarget?.Release(); } catch (Exception error) { Debug.LogException(error); }
+                    try { if (material != null) UnityEngine.Object.DestroyImmediate(material); } catch (Exception error) { Debug.LogException(error); }
+                    throw;
+                }
             }
 
             public void Dispose()
@@ -2197,14 +2206,14 @@ namespace Omni.Verification
                 int captureDepthPass,
                 int captureNormalsPass,
                 RTHandle captureDepthTarget,
-                RTHandle captureNormalsTarget)
+                RTHandle captureNormalsTarget, RenderPassEvent captureEvent)
             {
                 material = captureMaterial;
                 depthPass = captureDepthPass;
                 normalsPass = captureNormalsPass;
                 depthTarget = captureDepthTarget;
                 normalsTarget = captureNormalsTarget;
-                renderPassEvent = RenderPassEvent.AfterRenderingOpaques;
+                renderPassEvent = captureEvent;
                 ConfigureInput(
                     ScriptableRenderPassInput.Depth |
                     ScriptableRenderPassInput.Normal);
