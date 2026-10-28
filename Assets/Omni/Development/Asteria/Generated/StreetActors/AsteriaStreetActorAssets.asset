@@ -1,0 +1,81 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 88c03ff317368f843bb4ecc72d6c1181, type: 3}
+  m_Name: AsteriaStreetActorAssets
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaStreetActorAssets
+  android:
+    preparedPrefab: {fileID: 9129397099668249516, guid: 3dfd336e35e6cdb4c981d6375d91808f, type: 3}
+    animatorPath: Geometry/SKM_Robot3_Full
+    idle: {fileID: 7400000, guid: bce831b0c4eec5f4b9a4a5a367aac75e, type: 2}
+    walkInPlace: {fileID: 7400000, guid: 6bb48eae83c2424479020a0fce716e44, type: 2}
+    litMaterials:
+    - {fileID: 2100000, guid: 70d34ffee756db347a18012100a099f5, type: 2}
+    radialMaterials:
+    - {fileID: 2100000, guid: 70d34ffee756db347a18012100a099f5, type: 2}
+    normalization:
+      sourceModelPath: Assets/Omni/Development/LocalAssets/Fab/Android/SKM_Robot3_Full.fbx
+      sourceModelGuid: b0d64f8fd2515e648acc2b19ac2addb4
+      sourceModelSha256: 5A7B21ED9FC90FD83369111D268909444260405FC5A9D4DCB2FA046801A7438A
+      sourceRootRotation: {x: 0, y: 0, z: 0, w: 1}
+      sourceRootScale: {x: 1, y: 1, z: 1}
+      sourceRootPosition: {x: 0, y: 0, z: 0}
+      sourceFrameBoundsMin: {x: -0.55318874, y: -0.0010747313, z: -0.11399993}
+      sourceFrameBoundsMax: {x: 0.55318874, y: 1.7800913, z: 0.2782943}
+      sourceHeightMeters: 1.7811661
+      targetHeightMeters: 2.1
+      wrapperUniformScale: 1.1790029
+      wrapperFootOffsetMeters: 0.0012671114
+    idleBinding:
+      totalBindings: 870
+      reboundBindings: 860
+      droppedRootPoseBindings: 10
+      unmatchedBindings: 0
+    walkBinding:
+      totalBindings: 870
+      reboundBindings: 860
+      droppedRootPoseBindings: 10
+      unmatchedBindings: 0
+  mech:
+    preparedPrefab: {fileID: 1839956300051956843, guid: 2e9a476597902cf4d8901154ef90dcaf, type: 3}
+    animatorPath: Geometry/SK_MPMECH_LOD0
+    idle: {fileID: 7400000, guid: aea31acb64f688049b34210f896b6794, type: 2}
+    walkInPlace: {fileID: 7400000, guid: a10782f97dde1b64bb9c824b94b87d0b, type: 2}
+    litMaterials:
+    - {fileID: 2100000, guid: 73ecb6dcdad6e86449e37e40e6d239c8, type: 2}
+    - {fileID: 2100000, guid: 8d5f36b5b7ffca0409ed2d62bed7fca4, type: 2}
+    radialMaterials:
+    - {fileID: 2100000, guid: 73ecb6dcdad6e86449e37e40e6d239c8, type: 2}
+    - {fileID: 2100000, guid: 8d5f36b5b7ffca0409ed2d62bed7fca4, type: 2}
+    normalization:
+      sourceModelPath: Assets/Omni/Development/LocalAssets/Fab/Mech/SK_MPMECH_LOD0.fbx
+      sourceModelGuid: 0c1ca23261125a543af27fea0b9aac28
+      sourceModelSha256: F13B7C5081FDCD3B140A6772727FA8F8225ABEF1B4AD32853AB60AB6066202AB
+      sourceRootRotation: {x: -0.7071068, y: 0, z: -0, w: 0.7071068}
+      sourceRootScale: {x: 1, y: 1, z: 1}
+      sourceRootPosition: {x: -0, y: 0, z: 0}
+      sourceFrameBoundsMin: {x: -2.2547233, y: 0.000004172325, z: -1.1850879}
+      sourceFrameBoundsMax: {x: 2.2547233, y: 3.7369866, z: 0.53724533}
+      sourceHeightMeters: 3.7369823
+      targetHeightMeters: 3.7
+      wrapperUniformScale: 0.9901037
+      wrapperFootOffsetMeters: -0.0000041310345
+    idleBinding:
+      totalBindings: 920
+      reboundBindings: 910
+      droppedRootPoseBindings: 10
+      unmatchedBindings: 0
+    walkBinding:
+      totalBindings: 920
+      reboundBindings: 910
+      droppedRootPoseBindings: 10
+      unmatchedBindings: 0
+  sourceContractsSha256: 98E0C6059DE9C888C3D1A7FD72BA89190B399F20458E083EED0EE5F04E94C61B

@@ -1,0 +1,33 @@
+{
+  "scope": "Asteria Street Android/Mech local implementation",
+  "inputs": [
+    {
+      "path": "Assets/Omni/Development/LocalAssets/Fab/Android/SKM_Robot3_Full.fbx",
+      "sha256": "5a7b21ed9fc90fd83369111d268909444260405fc5a9d4dcb2fa046801a7438a",
+      "bytes": 2028384,
+      "guid": "b0d64f8fd2515e648acc2b19ac2addb4"
+    },
+    {
+      "path": "Assets/Omni/Development/LocalAssets/Fab/Android/SKM_Robot3_Full.fbx.meta",
+      "sha256": "5ec980c7be0e94504da2eace6877078368af897417ca593569fad1be34f871b3",
+      "bytes": 3063,
+      "guid": "b0d64f8fd2515e648acc2b19ac2addb4"
+    },
+    {
+      "path": "Assets/Omni/Development/LocalAssets/Fab/Mech/SK_MPMECH_LOD0.fbx",
+      "sha256": "f13b7c5081fdcd3b140a6772727fa8f8225abef1b4ad32853ab60ab6066202ab",
+      "bytes": 4494384,
+      "guid": "0c1ca23261125a543af27fea0b9aac28"
+    },
+    {
+      "path": "Assets/Omni/Development/LocalAssets/Fab/Mech/SK_MPMECH_LOD0.fbx.meta",
+      "sha256": "e29c1d8729b6138ec2c0c1156c50cd00efd57891284147a9a5f9c7238f17ed8a",
+      "bytes": 3063,
+      "guid": "0c1ca23261125a543af27fea0b9aac28"
+    }
+  ],
+  "generated": "Assets/Omni/Development/Asteria/Generated/StreetActors",
+  "reconstruction": "Restore owned FBX files and their exact importer meta to these project-relative paths before importing the generated Actor prefabs. Inputs remain excluded by LocalAssets policy.",
+  "localPreservationReceipt": "TestResults/SolarCompletion/20261028/ActorCommitInventory/ExternalInputs/receipt.json",
+  "limits": "Source inputs are not embedded in the generated prefabs. This manifest is not a redistribution of source models or proof of visual acceptance."
+}

@@ -5,9 +5,10 @@ Shader "Omni/Asteria/AsteriaStructure"
 {
     Properties
     {
+        // Kind4 Actor: y=PBR maps有り、z=map無し粗さ、w=emission倍率。UV1/UV2は使いません。
         _AsteriaStructure("Kind, Bay (m), Width (m), Lights", Vector) = (0, 4000, 24000, 1)
         _AsteriaStructureColor("Base Albedo (linear)", Vector) = (0.42, 0.43, 0.46, 1)
-        // 移民船（Kind = 3）のテクスチャ。BaseColor（sRGB）、ORM（R = AO、G = 粗さ、B = 金属度）、発光、法線（接空間、OpenGL の +Y）。Kind が 3 でなければ使わない。
+        // 移民船（Kind = 3）のテクスチャ。BaseColor（sRGB）、ORM（R = AO、G = 粗さ、B = 金属度）、発光、法線（接空間、OpenGL の +Y）。Kind 3 と Kind 4 Actor が使う。ActorはUV0無倍率。
         [NoScaleOffset] _ShipBaseMap("Ship Base Color", 2D) = "white" {}
         [NoScaleOffset] _ShipOrmMap("Ship ORM", 2D) = "white" {}
         [NoScaleOffset] _ShipEmissionMap("Ship Emission", 2D) = "black" {}

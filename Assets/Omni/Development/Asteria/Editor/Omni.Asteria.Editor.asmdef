@@ -12,6 +12,7 @@
         "Omni.ContentDelivery.Editor",
         "Unity.Addressables.Editor",
         "Omni.Editor",
+        "Omni.Converter",
         "UnityEditor.TestRunner",
         "UnityEngine.TestRunner",
         "Unity.RenderPipelines.Core.Runtime",

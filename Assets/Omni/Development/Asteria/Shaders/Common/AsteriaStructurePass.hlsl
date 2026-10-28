@@ -24,7 +24,8 @@ static const float AsteriaStreetTrimGlow = 4.0;
 static const float AsteriaStreetTrimAverageGain = 0.2;
 
 CBUFFER_START(UnityPerMaterial)
-    // x = 種類（0 トラスのリング、1 軌道都市、2 名所、3 移民船）、y = トラスの区切りの間隔(m)（移民船では 1 ならパレットの色見本、0 なら 8 m 周期のタイル）、z = 幅(m)、w = 灯りの強さ
+    // x = 種類（0 トラスのリング、1 軌道都市、2 名所、3 移民船、4 輸入Actor）、y = トラスの区切りの間隔(m)（移民船では 1 ならパレットの色見本、0 なら 8 m 周期のタイル）、z = 幅(m)、w = 灯りの強さ
+    // Kind4: y=ORM/Normal有り(1)/無し(0)、z=map無し粗さ、w=emission倍率。UV0は無倍率。
     float4 _AsteriaStructure;
     // rgb = 下地の反射率（リニア）、a = 未使用
     float4 _AsteriaStructureColor;
@@ -91,9 +92,15 @@ AsteriaStructureVaryings AsteriaStructureVertex(AsteriaStructureAttributes input
         output.tangentWS.w = input.tangent.w;
     }
     output.positionOS = AsteriaInvariantDepthPosition(positionOS);
-    output.uv = input.uv;
-    output.part = input.part;
-    output.extra = input.extra;
+    // 深度と同じ同次重みで、面の模様と陰影も物理の透視補間へ揃える。
+    float weight = output.positionOS.w;
+    output.normalWS *= weight;
+    output.tangentWS *= weight;
+    output.uv = input.uv * weight;
+    // Kind4の輸入ActorはUV1/UV2をAsteriaのTagに使いません。GPU skin入力はrootBone packetのままです。
+    bool actor = _AsteriaStructure.x > 3.5 && _AsteriaStructure.x < 4.5;
+    output.part = actor ? 0.0 : input.part * weight;
+    output.extra = actor ? 0.0 : input.extra * weight;
     return output;
 }
 
@@ -142,16 +149,36 @@ float3 AsteriaSafeNormalize(float3 v, float3 fallback)
     return d > 1e-12 ? v * rsqrt(d) : fallback;
 }
 
+#if defined(ASTERIA_PASS_FORWARD)
+// AsteriaShadingのCameraPlanetはLogical world軸のeye-centerです（惑星/LogicalWorldはidentity回転）。
+// 既存Common helperはNativeでabsolute worldを足すため、Actorだけnative eyeを一度引いてから合成します。
+float3 AsteriaActorPlanetPosition(float3 positionOS)
+{
+    if (OmniRadialUsesLogicalTransform())
+        return AsteriaPlanetPosition(positionOS);
+    return _AsteriaCameraPlanet.xyz + (TransformObjectToWorld(positionOS) - GetCameraPositionWS());
+}
+#endif
+
 void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputColor : SV_Target, out float outputDepth : SV_Depth)
 {
-    if (_AsteriaStructure.x > 2.5 && _AsteriaStructure.y > 3.5 && _AsteriaStructure.y < 4.5 && AsteriaPlasmaDiscard(input.positionCS))
+    bool actor = _AsteriaStructure.x > 3.5 && _AsteriaStructure.x < 4.5;
+    // CameraPlanetを解決できないActorの照明/深度を成功表示しません。
+    if (actor && _AsteriaCameraPlanet.w < 0.5) discard;
+    if (!actor && _AsteriaStructure.x > 2.5 && _AsteriaStructure.y > 3.5 && _AsteriaStructure.y < 4.5 && AsteriaPlasmaDiscard(input.positionCS))
     {
         discard;
     }
     UNITY_SETUP_INSTANCE_ID(input);
+    float inverseWeight = rcp(max(input.positionOS.w, 1.0e-30f));
+    input.normalWS *= inverseWeight;
+    input.tangentWS *= inverseWeight;
+    input.uv *= inverseWeight;
+    input.part *= inverseWeight;
+    input.extra *= inverseWeight;
 #if defined(ASTERIA_PASS_FORWARD)
     float3 objectPosition = input.positionOS.xyz / input.positionOS.w;
-    float3 planet = AsteriaPlanetPosition(objectPosition);
+    float3 planet = actor ? AsteriaActorPlanetPosition(objectPosition) : AsteriaPlanetPosition(objectPosition);
     float2 uv = input.uv;
     float footprint = max(length(ddx(uv)), length(ddy(uv)));
     float bay = _AsteriaStructure.y;
@@ -163,8 +190,8 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     float roughness = 0.5;
     // キットの地表の構造物（Kind 3、y = 1、頂点の |Tag| > 0.4）: 都市の外装（Tag = ±世代の素材の明るさ 0.55 以上）と副塔（AsteriaKitInstance.SurfaceTag）。
     // リング（AsteriaKitInstance.OrbitTag = 0.25）は含めず、軌道の照明（惑星の影）のまま。
-    bool kitFacade = _AsteriaStructure.x > 2.5 && _AsteriaStructure.y > 0.5 && _AsteriaStructure.y < 1.5 && abs(input.part.y) > 0.4;
-    bool street = _AsteriaStructure.x > 2.5 && _AsteriaStructure.y > 5.5 && _AsteriaStructure.y < 6.5;
+    bool kitFacade = !actor && _AsteriaStructure.x > 2.5 && _AsteriaStructure.y > 0.5 && _AsteriaStructure.y < 1.5 && abs(input.part.y) > 0.4;
+    bool street = !actor && _AsteriaStructure.x > 2.5 && _AsteriaStructure.y > 5.5 && _AsteriaStructure.y < 6.5;
     bool streetFloor = false;
     float3 l = normalize(_AsteriaSunDirection.xyz);
     float3 n = normalize(input.normalWS);
@@ -184,9 +211,9 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     // 移民船のタイル（y = 0、UV 1 = 8 m）とキットのトリムシート（y = 1）: 法線マップ（接空間、OpenGL の +Y）。接線を持たない頂点（長さ 0）は揺らさない。
     // 移民船の Palette（y = 1）は法線マップを持たず、既定の bump（平ら）なので変わらない。深度・法線のパス（DepthNormals）は頂点の法線のまま。
     // 夜の通りのトリムシートの外装（street、Tag = −1）も同じトリムシートの法線マップを使う（UV はシート上）。
-    if (((_AsteriaStructure.x > 2.5 && _AsteriaStructure.y < 1.5) || (street && input.part.y < -0.5 && input.part.y > -1.5)) && dot(input.tangentWS.xyz, input.tangentWS.xyz) > 0.25)
+    if (((actor && _AsteriaStructure.y > 0.5) || (!actor && _AsteriaStructure.x > 2.5 && _AsteriaStructure.y < 1.5) || (street && input.part.y < -0.5 && input.part.y > -1.5)) && dot(input.tangentWS.xyz, input.tangentWS.xyz) > 0.25)
     {
-        float2 normalUv = _AsteriaStructure.y > 0.5 ? uv : uv * 0.125;
+        float2 normalUv = (actor || _AsteriaStructure.y > 0.5) ? uv : uv * 0.125;
         float3 tangentNormal = UnpackNormal(SAMPLE_TEXTURE2D_GRAD(_ShipNormalMap, sampler_ShipNormalMap, normalUv, ddx(normalUv), ddy(normalUv)));
         float3 tangentDir = AsteriaSafeNormalize(input.tangentWS.xyz - n * dot(n, input.tangentWS.xyz), cross(n, float3(0.0, 1.0, 0.0)));
         float3 bitangentDir = cross(n, tangentDir) * input.tangentWS.w;
@@ -203,7 +230,23 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     float flood = 0.0;
     float exhaustPlume = 0.0;
     float3 groundLights = 0.0;
-    if (_AsteriaStructure.x < 0.5 && mechanical)
+    if (actor)
+    {
+        // Kind4: UV0の輸入PBR入力。y=1はORM/Normal有り、y=0は既存Mechのscalar fallback。
+        // UV1/UV2、建物のawake、世代のalbedo補正、噴射炎へは接続しません。
+        float4 actorBase = SAMPLE_TEXTURE2D_GRAD(_ShipBaseMap, sampler_ShipBaseMap, uv, ddx(uv), ddy(uv));
+        float3 actorOrm = float3(1.0, _AsteriaStructure.z, 0.0);
+        if (_AsteriaStructure.y > 0.5)
+            actorOrm = SAMPLE_TEXTURE2D_GRAD(_ShipOrmMap, sampler_ShipOrmMap, uv, ddx(uv), ddy(uv)).rgb;
+        metal = saturate(actorOrm.b);
+        albedo = actorBase.rgb * _AsteriaStructureColor.rgb * lerp(1.0, 0.35, metal);
+        occlusion = saturate(actorOrm.r);
+        roughness = max(saturate(actorOrm.g), 0.08);
+        specular = lerp(0.25, 1.0, metal);
+        lightColor = SAMPLE_TEXTURE2D_GRAD(_ShipEmissionMap, sampler_ShipEmissionMap, uv, ddx(uv), ddy(uv)).rgb;
+        lights = 1.0;
+    }
+    else if (_AsteriaStructure.x < 0.5 && mechanical)
     {
         // 機械の部材（Tag 1）: 鋼の色むら（パネルごと）と目地の陰。基材の弦材の塗りは使わない（部材の位置が本物の弦材になるため）。
         albedo = _AsteriaStructureColor.rgb * mechanicalTone * (1.0 - 0.45 * mechanicalGroove);
@@ -583,7 +626,7 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     float lightsOn;
     AsteriaBlackHoleLighting bh = AsteriaBlackHoleLight(planet);
     float3 blackHole;
-    bool isSurface = (_AsteriaStructure.x > 1.5 && _AsteriaStructure.x < 2.5) || kitFacade || street;
+    bool isSurface = (_AsteriaStructure.x > 1.5 && _AsteriaStructure.x < 2.5) || kitFacade || street || actor;
     if (isSurface)
     {
         float3 up = normalize(planet);
@@ -607,7 +650,7 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
         ? OmniRadialReconstructLogicalViewDirection(input.positionOS)
         : GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(objectPosition));
     // Radial の変換が無い経路では光源（天体座標のカメラ相対）と画素の位置の基準が合わないので、光を足さない（Fail Closed）。
-    if (street && input.part.y < 0.5 && OmniRadialUsesAnyTransform())
+    if ((actor || (street && input.part.y < 0.5)) && OmniRadialUsesAnyTransform())
     {
         // 線光源の拡散と鏡面（誘電体。F0 = 0.04 に Schlick）。光源が無ければ何も足さない（もっともらしい光を推測で足さない）。
         float3 relativePosition = OmniRadialObjectToLogicalCameraRelative(objectPosition);
@@ -645,7 +688,8 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     }
     // 灯りは夜に点く（昼の明るさに埋もれる分は弱める）。名所の窓と金の縁は、昼はほぼ消す（窓の白い四角に見えるため）。
     // 人工の灯りは、どれも目の順応の補償（AsteriaLightsExposure）を掛けます。
-    float daylightLights = exhaustPlume > 0.5 ? 1.0 : (isSurface ? 0.03 : 0.15);
+    // Actorの入力emissionは昼も維持し、共通の目の順応補償だけを掛けます（unitsの実画面受入は別Gate）。
+    float daylightLights = (actor || exhaustPlume > 0.5) ? 1.0 : (isSurface ? 0.03 : 0.15);
     float lightsExposure = AsteriaLightsExposure();
     color += lightColor * _AsteriaStructure.w * lights * lerp(daylightLights, 1.0, lightsOn) * lightsExposure;
     // 名所の照らし上げ（夜だけ。暖かい白の投光）

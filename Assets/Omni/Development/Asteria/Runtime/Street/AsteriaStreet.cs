@@ -31,6 +31,11 @@ namespace Omni.Asteria{
         [SerializeField]private AsteriaShading m_Shading;
         [SerializeField]private Material m_FloorMaterial;
         [SerializeField]private Material m_WallMaterial;
+        [SerializeField]private AsteriaStreetActorAssets m_ActorAssets;
+        [SerializeField]private Quaternion m_AndroidFacingCorrection=Quaternion.identity;
+        [SerializeField]private Quaternion m_MechFacingCorrection=Quaternion.identity;
+        [SerializeField]private bool m_FacingValidated;
+        [SerializeField]private bool m_ActorsEnabled;
 
         private sealed class Owner{public GameObject Object;public MeshRenderer Renderer;public RadialBatchInstanceHandle Handle;}
 
@@ -46,6 +51,10 @@ namespace Omni.Asteria{
         private static readonly int ProbeBId=Shader.PropertyToID("_AsteriaStreetProbeB");
         private readonly AsteriaStreetSsr ssr=new();
         private readonly AsteriaStreetBudget budget=new(PrepareMilliseconds);
+        private readonly AsteriaStreetActorCollection actorCollection=new();
+        [NonSerialized]private bool actorCollectionConfigured;
+        [NonSerialized]private bool diagnosticFacingConfigured,diagnosticActorsEnabled,resumeShownOnEnable;
+        [NonSerialized]private Quaternion diagnosticAndroidCorrection,diagnosticMechCorrection;
         private AsteriaStreetLayout layout;
         private AsteriaStreetLayers layers;
         private AsteriaStreetTier[] tiers;
@@ -129,6 +138,72 @@ namespace Omni.Asteria{
         /// <summary>層の作成の状態（診断・試験）。</summary>
         public AsteriaStreetLayerBuild Build(AsteriaStreetLayer layer)=>this.builds[(int)layer];
         public AsteriaStreetLayers Layers=>this.layers;
+        public AsteriaStreetActorAssets ActorAssets=>this.m_ActorAssets;
+        public bool ActorFacingValidated=>this.m_FacingValidated;
+        public bool ActorsEnabled=>this.m_ActorsEnabled;
+        /// <summary>Automationから確認済みIDの Idle/WalkInPlace を切り替えます。</summary>
+        public bool PlayActor(string id,AsteriaStreetActorMotion motion)=>this.actorCollection.Play(id,motion);
+        /// <summary>保存済み設定と診断overrideを区別して、Graph/finite/raw状態を返します。</summary>
+        public string DescribeActors()=>FormattableString.Invariant($"facingValidated={this.m_FacingValidated} enabled={this.m_ActorsEnabled} diagnosticFacing={this.diagnosticFacingConfigured} diagnosticEnabled={this.diagnosticActorsEnabled}\n")+this.actorCollection.Describe();
+
+        /// <summary>実PBRで前後確認済みの補正だけを保存します。AsteriaSceneBuilderがStreetへ配線します。</summary>
+        public void ConfigureValidatedActors(AsteriaStreetActorAssets assets,Quaternion androidCorrection,Quaternion mechCorrection,bool enabled){
+            ValidateActorFacing(assets,androidCorrection,mechCorrection);
+            this.SetActorAssets(assets);
+            this.m_AndroidFacingCorrection=androidCorrection;
+            this.m_MechFacingCorrection=mechCorrection;
+            this.m_FacingValidated=true;
+            this.m_ActorsEnabled=enabled;
+            if(enabled&&this.shown&&this.isActiveAndEnabled){this.ShowActors();}
+        }
+
+        /// <summary>未確認の方向を試す診断専用設定です。保存済み補正や検証済みフラグへ昇格しません。</summary>
+        public void ConfigureActors(AsteriaStreetActorAssets assets,Quaternion androidCorrection,Quaternion mechCorrection){
+            if(assets!=this.m_ActorAssets){throw new ArgumentException("診断にはStreetへ接続済みのactor SOを使います。");}
+            ValidateActorFacing(assets,androidCorrection,mechCorrection);
+            this.actorCollection.DestroyAll();this.actorCollectionConfigured=false;
+            this.diagnosticAndroidCorrection=androidCorrection;
+            this.diagnosticMechCorrection=mechCorrection;
+            this.diagnosticFacingConfigured=true;this.diagnosticActorsEnabled=false;
+        }
+
+        /// <summary>SO参照を接続します。資産交換時には過去のFacing検証と診断設定を引き継ぎません。</summary>
+        public void SetActorAssets(AsteriaStreetActorAssets assets){
+            this.actorCollection.DestroyAll();this.actorCollectionConfigured=false;
+            this.m_ActorAssets=assets;this.m_FacingValidated=false;this.m_ActorsEnabled=false;
+            this.diagnosticFacingConfigured=false;this.diagnosticActorsEnabled=false;
+        }
+
+        /// <summary>保存済み確認値、または明示diagnostic configureに限り14体を表示します。</summary>
+        public void ShowActors(){
+            if(!this.shown||!this.isActiveAndEnabled){throw new InvalidOperationException("有効なStreetでstreet:onを先に実行してください。");}
+            if(!this.m_FacingValidated&&!this.diagnosticFacingConfigured){throw new InvalidOperationException("Facing未確認です。診断時だけstreet:actors:configure:<androidYawDeg>:<mechYawDeg>を先に実行してください。");}
+            if(!this.actorCollectionConfigured){
+                Quaternion android=this.diagnosticFacingConfigured?this.diagnosticAndroidCorrection:this.m_AndroidFacingCorrection;
+                Quaternion mech=this.diagnosticFacingConfigured?this.diagnosticMechCorrection:this.m_MechFacingCorrection;
+                ValidateActorFacing(this.m_ActorAssets,android,mech);
+                this.actorCollection.Configure(this.m_ActorAssets,LogicalFacing(android),LogicalFacing(mech),true);
+                this.actorCollectionConfigured=true;
+            }
+            this.actorCollection.Show(this.site,this.frame);
+            if(this.diagnosticFacingConfigured){this.diagnosticActorsEnabled=true;}else{this.m_ActorsEnabled=true;}
+        }
+
+        /// <summary>明示offでは自動表示の要求も解除します。Street.Hideは要求を保持して非表示にします。</summary>
+        public void HideActors(){this.m_ActorsEnabled=false;this.diagnosticActorsEnabled=false;this.actorCollection.Hide();}
+
+        private static void ValidateActorFacing(AsteriaStreetActorAssets assets,Quaternion android,Quaternion mech){
+            if(assets==null||assets.android==null||assets.mech==null){throw new ArgumentException("Android/Mech actor SOが必要です。");}
+            LogicalFacing(android);LogicalFacing(mech);
+        }
+
+        private static L.Quaternion LogicalFacing(Quaternion value){
+            if(!L.Quaternion.TryFromFloat4(value.x,value.y,value.z,value.w,out L.Quaternion raw)||
+               !L.Quaternion.TryNormalize(raw,out L.Quaternion normalized)){
+                throw new ArgumentException("Street actorのFacing correctionが無効です。");
+            }
+            return normalized;
+        }
 
         public void Configure(AsteriaShading shading,Material floor,Material wall){
             this.m_Shading=shading;this.m_FloorMaterial=floor;this.m_WallMaterial=wall;
@@ -157,6 +232,7 @@ namespace Omni.Asteria{
         /// <summary>通りを置いて線光源を有効にする（既に置いていれば何もしない）。段 0 はここで作り、すぐ描く。</summary>
         public void Show(){
             if(this.shown){return;}
+            if(!this.isActiveAndEnabled){throw new InvalidOperationException("無効なStreetは表示できません。");}
             if(this.m_Shading==null||this.m_FloorMaterial==null||this.m_WallMaterial==null){
                 throw new InvalidOperationException("AsteriaStreet の参照が不足しています。AsteriaSceneBuilder を実行してください。");
             }
@@ -185,11 +261,16 @@ namespace Omni.Asteria{
             this.shown=true;
             RenderPipelineManager.beginCameraRendering+=this.OnBeginCamera;
             this.Tick();
+            try{
+                if(this.diagnosticFacingConfigured?this.diagnosticActorsEnabled:this.m_ActorsEnabled&&this.m_FacingValidated){this.ShowActors();}
+            }catch{this.Hide();throw;}
         }
 
         /// <summary>片付けて光を止める。メッシュは <see cref="DiscardDelayFrames"/> フレーム後に破棄する（解除と同じフレームに破棄しない。その間に置き直せば使い回す）。</summary>
         public void Hide(){
+            this.resumeShownOnEnable=false;
             if(!this.shown){return;}
+            this.actorCollection.Hide();
             RenderPipelineManager.beginCameraRendering-=this.OnBeginCamera;
             this.shown=false;
             this.controller.ReleaseAll();
@@ -211,6 +292,7 @@ namespace Omni.Asteria{
         }
 
         private void Update(){
+            this.actorCollection.Tick(Time.deltaTime);
             if(this.shown){this.Tick();}
             else if(this.discardPending&&Time.frameCount-this.hiddenAtFrame>=DiscardDelayFrames){this.DestroyAll();this.discardPending=false;}
         }
@@ -429,6 +511,7 @@ namespace Omni.Asteria{
             var b=new System.Text.StringBuilder();
             b.Append(FormattableString.Invariant($"tier={this.Tier} desired={this.DesiredTier} forced={this.ForcedTier} pixels={(this.Pixels>1e8?"inside":this.Pixels.ToString("0.#",System.Globalization.CultureInfo.InvariantCulture))} distance={(double.IsInfinity(this.Distance)?-1:this.Distance):0.#}m transitions={this.Transitions} failure={this.LastFailure} prefetch={this.Prefetch}"));
             b.Append(FormattableString.Invariant($" shownTriangles={this.TriangleCount} tierTriangles={this.TierTriangles(0)}/{this.TierTriangles(1)}/{this.TierTriangles(2)} residentMB={this.ResidentBytes/1048576.0:0.0} tier0BuildMs={this.Tier0BuildMilliseconds:0.0} prepareMs last={this.LastPrepareMilliseconds:0.00} max={this.MaxPrepareMilliseconds:0.00} registered last={this.LastRegistered} max={this.MaxRegistered} showMs create={this.LastShowCreateMilliseconds:0.00} register={this.LastShowRegisterMilliseconds:0.00} max={this.MaxShowMilliseconds:0.00} hideMaxMs={this.MaxHideMilliseconds:0.00} discardMaxMs={this.MaxDiscardMilliseconds:0.00} ownerMaxMs={this.MaxOwnerMilliseconds:0.00}"));
+            b.Append(FormattableString.Invariant($" actorAssets={(this.m_ActorAssets!=null)} actorFacingValidated={this.m_FacingValidated} actorEnabled={this.m_ActorsEnabled} actorDiagnostic={this.diagnosticFacingConfigured} actorCount={this.actorCollection.Count}"));
             if(this.layout!=null){b.Append(FormattableString.Invariant($" buildings={this.layout.Buildings.Count} facadeSkipped={this.layout.FacadeSkipped}"));}
             b.AppendLine();
             for(int i=0;i<LayerCount;i++){
@@ -444,9 +527,24 @@ namespace Omni.Asteria{
             if(this.shown){RenderPipelineManager.beginCameraRendering-=this.OnBeginCamera;}
             this.shown=false;
             this.controller?.ReleaseAll();
+            this.actorCollection.Dispose();
             this.DestroyAll();
             AsteriaLineLights.Clear();
             this.ssr.Release();
+        }
+
+        private void OnDisable(){
+            // Update停止中は30フレームの期限を監視できないため、Graphとactor rootを即時解放します。
+            bool wasShown=this.shown;
+            this.Hide();
+            this.actorCollection.DestroyAll();
+            this.resumeShownOnEnable=wasShown;
+        }
+
+        private void OnEnable(){
+            if(!this.resumeShownOnEnable){return;}
+            this.resumeShownOnEnable=false;
+            this.Show();
         }
     }
 }

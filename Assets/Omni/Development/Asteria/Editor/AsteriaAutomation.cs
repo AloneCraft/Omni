@@ -258,6 +258,18 @@ namespace Omni.Asteria.Editor{
 
         internal static string Execute(string text){
             if(text=="status"){return Status();}
+            if(text=="buildactorassets"){AsteriaStreetActorAssetBuilder.BuildActorAssets();return AsteriaStreetActorAssetBuilder.Describe();}
+            if(text=="upgradeactorscenelighting"){AsteriaStreetActorAssetBuilder.UpgradeActorSceneLightingInPlace();return AsteriaStreetActorAssetBuilder.Describe();}
+            if(text=="prepareactorradial"){AsteriaStreetActorAssetBuilder.PrepareRadialMaterialVariants();return AsteriaStreetActorAssetBuilder.Describe();}
+            if(text=="actorassetsstatus"){return AsteriaStreetActorAssetBuilder.Describe();}
+            if(text=="wireactorassets"){
+                if(SceneManager.sceneCount!=1||SceneManager.GetActiveScene().path!=AsteriaSceneBuilder.ScenePath)throw new InvalidOperationException("Sole Asteria scene required.");
+                var streets=UnityEngine.Object.FindObjectsByType<AsteriaStreet>(FindObjectsInactive.Include);
+                if(streets.Length!=1)throw new InvalidOperationException("Exactly one AsteriaStreet required.");
+                AsteriaSceneBuilder.ConfigureStreetActors(streets[0]);
+                if(!EditorApplication.isPlaying)EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+                return streets[0].DescribeActors();
+            }
             if(text=="refresh"){
                 AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
                 return "refreshed; compiling="+EditorApplication.isCompiling;
@@ -819,6 +831,18 @@ namespace Omni.Asteria.Editor{
             if(street==null){throw new InvalidOperationException("AsteriaStreet がありません。build で Scene を作り直してください。");}
             if(argument=="on"){street.Show();}
             else if(argument=="off"){street.Hide();}
+            else if(argument=="actors:on"){street.ShowActors();}
+            else if(argument=="actors:off"){street.HideActors();}
+            else if(argument.StartsWith("actors:configure:",StringComparison.Ordinal)){
+                string[] facing=argument.Substring("actors:configure:".Length).Split(':');
+                if(facing.Length!=2){throw new ArgumentException("street:actors:configure:<androidYawDeg>:<mechYawDeg> です。");}
+                street.ConfigureActors(street.ActorAssets,Quaternion.Euler(0,(float)Number(facing[0]),0),Quaternion.Euler(0,(float)Number(facing[1]),0));
+            }
+            else if(argument.StartsWith("actors:play:",StringComparison.Ordinal)){
+                string[] play=argument.Substring("actors:play:".Length).Split(':');
+                if(play.Length!=2||!Enum.TryParse(play[1],true,out AsteriaStreetActorMotion motion))throw new ArgumentException("street:actors:play:<actorId>:<Idle|WalkInPlace> です。");
+                if(!street.PlayActor(play[0],motion))throw new ArgumentException("actor ID が見つかりません: "+play[0]);
+            }
             else if(argument=="tier:auto"){street.ForcedTier=-1;}
             else if(argument.StartsWith("tier:",StringComparison.Ordinal)){street.ForcedTier=Mathf.Clamp((int)Number(argument.Substring(5)),0,AsteriaStreetLayout.TierCount-1);}
             else if(argument=="prefetch:on"||argument=="prefetch:off"){street.Prefetch=argument=="prefetch:on";}
@@ -855,7 +879,8 @@ namespace Omni.Asteria.Editor{
             else if(argument.StartsWith("benchlights:",StringComparison.Ordinal)){StartBenchLights((int)Number(argument.Substring(12)));return "benchlights started frames="+argument.Substring(12)+" -> "+BenchPath;}
             else if(argument.StartsWith("bench:",StringComparison.Ordinal)){StartBench((int)Number(argument.Substring(6)));return "bench started frames="+argument.Substring(6)+" -> "+BenchPath;}
             else if(argument.StartsWith("benchab:",StringComparison.Ordinal)){string[] ab=argument.Substring(8).Split(':');StartBenchAb((int)Number(ab[0]),ab.Length>1?(int)Number(ab[1]):0);return "benchab started frames="+ab[0]+" -> "+BenchPath;}
-            else if(argument!="status"){throw new ArgumentException("street:on|off|status|tier:<auto|0..2>|prefetch:on|off|descent:<秒>[:up]|record:<秒>|ssr:...|wet:on|off の形式で指定します: "+argument);}
+            else if(argument!="status"&&argument!="actors:status"){throw new ArgumentException("street:on|off|status|tier:<auto|0..2>|prefetch:on|off|descent:<秒>[:up]|record:<秒>|ssr:...|wet:on|off の形式で指定します: "+argument);}
+            if(argument=="actors:status")return street.DescribeActors();
             return FormattableString.Invariant($"street shown={street.Shown} origin=heroTowerSite(0,{street.OriginSiteY:0.####},{street.OriginSiteZ:0.##})m lights={street.LightCount} uploaded={AsteriaLineLights.Uploaded} dropped={AsteriaLineLights.Dropped} residents={Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount} screen={Screen.width}x{Screen.height} fov={(Camera.main!=null?Camera.main.fieldOfView:0f):0.##}\n")+street.Describe()+street.DescribeRanges()+"\n"+AsteriaLineLights.Describe()+"\n"+street.Ssr.Status();
         }
 

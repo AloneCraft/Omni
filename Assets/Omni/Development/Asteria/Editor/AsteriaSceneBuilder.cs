@@ -22,6 +22,17 @@ namespace Omni.Asteria.Editor{
     public static class AsteriaSceneBuilder{
         public const string Folder="Assets/Omni/Development/Asteria";
         public const string ScenePath=Folder+"/Asteria.unity";
+        // 実PBRで両actorの正面を確認した補正。Core描画やRGB全受入を意味しません。
+        private static readonly Quaternion? ValidatedAndroidFacing=Quaternion.identity,ValidatedMechFacing=Quaternion.identity;
+
+        /// <summary>既存Streetへactor設定だけを接続します。Sceneの生成や保存は行いません。</summary>
+        public static void ConfigureStreetActors(AsteriaStreet street){
+            AsteriaStreetActorAssets assets=AssetDatabase.LoadAssetAtPath<AsteriaStreetActorAssets>(Folder+"/Generated/StreetActors/AsteriaStreetActorAssets.asset");
+            if(assets!=null&&ValidatedAndroidFacing.HasValue&&ValidatedMechFacing.HasValue){
+                street.ConfigureValidatedActors(assets,ValidatedAndroidFacing.Value,ValidatedMechFacing.Value,true);
+            }else{street.SetActorAssets(assets);}
+            if(!Application.isPlaying)EditorUtility.SetDirty(street);
+        }
         /// <summary>移民船の待機軌道の位置（緯度・経度、度）。初期のカメラ（北緯 10°・東経 10°）から見える昼側。</summary>
         public const double ShipLatitude=8,ShipLongitude=14;
         public const string SurfaceShaderPath=Folder+"/Shaders/AsteriaSurface.shader";
@@ -210,7 +221,8 @@ namespace Omni.Asteria.Editor{
             }
             // 床の画素の印（床が Stencil の bit を立て、壁と導線の帯が消す。画面空間の反射が、床と導線の帯を分けるのに使う）
             AsteriaStreet.ConfigureFloorStencil(streetFloor,streetWall);
-            street.Configure(shading,streetFloor,streetWall);EditorUtility.SetDirty(street);
+            street.Configure(shading,streetFloor,streetWall);
+            ConfigureStreetActors(street);EditorUtility.SetDirty(street);
             // 着陸艇（全長 18 m。物語の進行が位置を与える。名所と同じ材質の部位 11〜15）
             L.Transform landerPose=Child(worldObject.transform,"Lander",L.Vector3.Zero,L.Quaternion.Identity);
             var lander=landerPose.GetComponent<AsteriaLander>();if(lander==null){lander=landerPose.gameObject.AddComponent<AsteriaLander>();}
