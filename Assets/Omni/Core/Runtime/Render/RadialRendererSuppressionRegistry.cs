@@ -38,6 +38,7 @@ namespace Omni
         EditorBoundary = 1 << 0,
         CameraCompatibility = 1 << 1,
         Diagnostics = 1 << 2,
+        FiniteSkinned = 1 << 3,
     }
 
     /// <summary>
@@ -222,7 +223,11 @@ namespace Omni
             {
                 Renderer = renderer,
                 OriginalForceRenderingOff = ResolveBaseForceRenderingOff(
-                    renderer, renderer.forceRenderingOff),
+                    renderer,
+                    RadialGlobalRenderSystem.ResolveCameraScopedBaseForceRenderingOff(
+                        renderer,
+                        Omni.Logical.RenderProxyRegistry.ResolveBaseForceRenderingOff(
+                            renderer, renderer.forceRenderingOff))),
                 Generation = s_NextTransientGeneration,
                 Owners = owner,
             };
@@ -242,6 +247,14 @@ namespace Omni
                 !ReferenceEquals(entry.Renderer, lease.Renderer) ||
                 (entry.Owners & lease.Owner) == 0)
             {
+                return;
+            }
+
+            // 破棄済みRendererにはUnity native propertyを書けない。entity id再利用前に
+            // 全ownerの記録を捨て、後続の古いleaseは世代照合で無効にする。
+            if (entry.Renderer == null)
+            {
+                s_TransientEntries.Remove(lease.RendererEntityId);
                 return;
             }
 

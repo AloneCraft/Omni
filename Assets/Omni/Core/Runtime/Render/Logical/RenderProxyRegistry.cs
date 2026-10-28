@@ -349,6 +349,39 @@ namespace Omni.Logical
             return true;
         }
 
+        /// <summary>明示opt-in骨格のrootBone Bounds評価を使い、world Boundsだけを所有します。</summary>
+        internal static bool TryPrepareFiniteSkinned(
+            SkinnedMeshRenderer source, Camera camera, in Omni.Logical.PhysicalSafetyResult safety,
+            out Renderer renderTarget)
+        {
+            renderTarget = source;
+            if (source == null || camera == null ||
+                !Omni.Logical.FiniteSkinnedPresentation.TryGetOwner(source, out _)) return false;
+            s_LastResults[source] = safety;
+            if (!SupportsPoseMaterials(source.sharedMaterials))
+            {
+                RejectFiniteSkinned(source, "The opted-in skin material does not support RadialTransform.");
+                return false;
+            }
+            // Skinned localBoundsはrootBone空間です。Renderer GO逆変換のlocal overrideを所有しません。
+            RadialRendererBoundsRegistry.Restore(source);
+            ProxyRecord record = EnsureBoundsRecord(source);
+            if (record == null || !SynchronizeCullingBounds(record, camera))
+            {
+                RejectFiniteSkinned(source, "The opted-in skin could not apply finite world culling Bounds.");
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>不成立の明示骨格経路を、誤った原点描画へfallbackさせず診断付きで隔離します。</summary>
+        internal static void RejectFiniteSkinned(SkinnedMeshRenderer source, string reason)
+        {
+            if (source == null) return;
+            s_LastResults[source] = new Omni.Logical.PhysicalSafetyResult(false, reason, default, default, default);
+            EnsureUnsupportedRecord(source, reason);
+        }
+
         /// <summary>直近の安全域判定を取得します。</summary>
         public static bool TryGetLastResult(
             Renderer source,out Omni.Logical.PhysicalSafetyResult result)
@@ -556,7 +589,7 @@ namespace Omni.Logical
         private static bool SynchronizeCullingBounds(
             ProxyRecord record,Camera camera)
         {
-            if(record.Source is not MeshRenderer meshRenderer)
+            if(record.Source is not MeshRenderer && record.Source is not SkinnedMeshRenderer)
             {
                 return false;
             }
@@ -587,7 +620,7 @@ namespace Omni.Logical
                     CullingBoundsResyncDistance*CullingBoundsResyncDistance&&
                 (record.AppliedWorldExtent-worldExtent).sqrMagnitude<=
                     CullingBoundsResyncDistance*CullingBoundsResyncDistance&&
-                BoundsContainsBounds(meshRenderer.bounds,in desiredWorldBounds))
+                BoundsContainsBounds(record.Source.bounds,in desiredWorldBounds))
             {
                 record.LastSynchronizedFrame=Time.renderedFrameCount;
                 return true;
@@ -596,7 +629,7 @@ namespace Omni.Logical
             if(!record.WorldBoundsOwnershipCaptured)
             {
                 CaptureWorldBoundsOwnership(
-                    meshRenderer,
+                    record.Source,
                     out record.OriginalWorldBounds,
                     out record.OriginalWorldBoundsWasCustom);
                 record.WorldBoundsOwnershipCaptured=true;
@@ -606,12 +639,12 @@ namespace Omni.Logical
             // 1e12位置・1e9 scale程度でも数十km単位の丸め誤差になります。
             // Renderer.boundsのworld-space custom BoundsならTransform精度から独立し、
             // Unity native cullingへ意図したカメラ中心AABBをそのまま渡せます。
-            meshRenderer.bounds=desiredWorldBounds;
-            Bounds appliedWorldBounds=meshRenderer.bounds;
+            record.Source.bounds=desiredWorldBounds;
+            Bounds appliedWorldBounds=record.Source.bounds;
             if(!BoundsContainsBounds(in appliedWorldBounds,in desiredWorldBounds))
             {
                 RestoreWorldBoundsOwnership(
-                    meshRenderer,
+                    record.Source,
                     in record.OriginalWorldBounds,
                     record.OriginalWorldBoundsWasCustom);
                 record.WorldBoundsOwnershipCaptured=false;
@@ -902,12 +935,13 @@ namespace Omni.Logical
                     record.Source,
                     record.SourceForceRenderingOff);
 
-                if(record.BoundsOverridden&&record.Source is MeshRenderer meshRenderer&&
+                if(record.BoundsOverridden&&
+                    (record.Source is MeshRenderer || record.Source is SkinnedMeshRenderer)&&
                     record.WorldBoundsOwnershipCaptured&&
-                    meshRenderer.bounds.Equals(record.AppliedWorldBounds))
+                    record.Source.bounds.Equals(record.AppliedWorldBounds))
                 {
                     RestoreWorldBoundsOwnership(
-                        meshRenderer,
+                        record.Source,
                         in record.OriginalWorldBounds,
                         record.OriginalWorldBoundsWasCustom);
                 }

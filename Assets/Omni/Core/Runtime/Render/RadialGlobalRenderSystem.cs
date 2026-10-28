@@ -381,6 +381,7 @@ namespace Omni
         private static readonly HashSet<Renderer> s_PreciseIdentityMpbRevalidationTargets = new();
         private static readonly List<Renderer> s_FastTargetScratch = new();
         private static readonly HashSet<Renderer> s_CollectedSources=new();
+        private static readonly List<Renderer> s_FiniteSkinnedTargetScratch = new();
         private static readonly Dictionary<Renderer,Omni.Logical.IRenderPoseProvider> s_PoseProviders=new();
         private static readonly HashSet<Renderer> s_NoPoseProviderTargets = new();
         private static readonly List<MonoBehaviour> s_PoseProviderScratch = new();
@@ -1836,6 +1837,22 @@ namespace Omni
                 ClassifyRadialTargetPath(r);
             }
 
+            // DontSaveの専用runtime actorだけを明示登録から補完します。一般Skinnedは変更しません。
+            s_FiniteSkinnedTargetScratch.Clear();
+            Omni.Logical.FiniteSkinnedPresentation.AppendRenderers(s_FiniteSkinnedTargetScratch);
+            foreach (Renderer r in s_FiniteSkinnedTargetScratch)
+            {
+                if (r == null || !r.gameObject.activeInHierarchy || s_WarpExcluded.Contains(r) ||
+                    !UsesRadialShader(r) || s_Targets.Contains(r)) continue;
+                s_Targets.Add(r);
+                s_CollectedSources.Add(r);
+                RegisterPoseProvider(r);
+                EnableObjectMotionVectors(r);
+                CacheRadialTargetClassification(r);
+                ClassifyRadialTargetPath(r);
+            }
+            s_FiniteSkinnedTargetScratch.Clear();
+
             // 今回の収集で精密な経路に残らなかった VFX の番号を外し、代理の値を通常へ戻します。
             RadialVfxAnchorTable.EndRefresh();
             RadialIndexedRendererCulling.Rebuild(s_FastUnityTransformTargets);
@@ -2946,6 +2963,18 @@ namespace Omni
                 return false;
             }
 
+            // opt-in骨格はproviderの成功/失敗に関係なくrootBone Boundsを毎回評価する。
+            // 併用はFiniteSkinnedPresentationが明示拒否し、default safetyを渡さない。
+            if (renderer is SkinnedMeshRenderer finiteSkin &&
+                Omni.Logical.FiniteSkinnedPresentation.TryGetOwner(renderer, out var finiteOwner))
+            {
+                bool resolved = finiteOwner.TryResolveState(finiteSkin, out pose, out safety);
+                hasPrecomputedSafety = resolved;
+                if (!resolved) Omni.Logical.RenderProxyRegistry.RejectFiniteSkinned(
+                    finiteSkin, "The opted-in skin could not resolve draw pose and rootBone Bounds.");
+                return resolved;
+            }
+
             if (!s_PoseProviders.TryGetValue(renderer, out Omni.Logical.IRenderPoseProvider provider) &&
                 !s_NoPoseProviderTargets.Contains(renderer))
             {
@@ -3411,6 +3440,7 @@ namespace Omni
                 }
                 catch
                 {
+                    Omni.Logical.FiniteSkinnedPresentation.RestoreDefaultSuppression();
                     // callback途中の例外ではcamera別/共有Boundsとpacketを残さずAuthoring値へ戻します。
                     RestoreCameraScopedBounds();
                     RestoreAllFastUnityTransformState();
@@ -3433,6 +3463,7 @@ namespace Omni
         private static void OnBeginCameraRenderingCore(
             ScriptableRenderContext context, Camera camera, bool useOrderedCommandBuffer)
         {
+            Omni.Logical.FiniteSkinnedPresentation.RestoreDefaultSuppression();
             // 「どの層が何件消したか」の集計をフレーム境界で確定させます。Preview/Reflection
             // カメラで早期returnする前に呼ぶことで、描画されるフレームでは必ず1回通ります。
             using (OmniPerformanceMarkers.RadialCameraFrameReset.Auto())
@@ -3994,10 +4025,11 @@ namespace Omni
 
                 EnsureRuntimeMaterialInstances(r);
                 bool rendererIdentity = s_IdentityWarp.Contains(r);
+                bool finiteSkinned = Omni.Logical.FiniteSkinnedPresentation.TryGetOwner(r, out var finiteOwner);
                 // Logical姿勢の合成と有限Bounds準備より先に、完全に配布済みの遠景だけを止める。
                 // 既にProxyを使っている対象はカメラ追従Boundsを更新する必要があるため省略しない。
                 bool canUseFarFieldCache =
-                    !rendererIdentity &&
+                    !finiteSkinned && !rendererIdentity &&
                     !useConservativeRadialBounds &&
                     !logicalContext.IsActive && hasCameraRelativeFrame && hasCacheCenter;
                 if (canUseFarFieldCache &&
@@ -4021,7 +4053,24 @@ namespace Omni
                 Omni.Logical.PhysicalSafetyResult safetyResult;
                 bool prepared;
                 bool usesCachedSafeResult=false;
-                if (nativeIdentity || rendererIdentity)
+                if (finiteSkinned && !identity && !rendererIdentity &&
+                    sharedPacket.Enabled && hasCameraRelativeFrame && hasCacheCenter)
+                {
+                    prepared = Omni.Logical.RenderProxyRegistry.TryPrepareFiniteSkinned(
+                        (SkinnedMeshRenderer)r, camera, in cachedSafety, out renderTarget);
+                    safetyResult = cachedSafety;
+                    if (prepared) finiteOwner.RevealForRadialCamera((SkinnedMeshRenderer)r);
+                }
+                else if (finiteSkinned && finiteOwner.RequiresFinitePresentation)
+                {
+                    // Standard/恒等のnative描画へ原点presentationをそのまま見せません。
+                    Omni.Logical.RenderProxyRegistry.RejectFiniteSkinned((SkinnedMeshRenderer)r,
+                        "The opted-in far skin requires a Radial camera and cannot use native identity rendering.");
+                    prepared = false;
+                    renderTarget = r;
+                    safetyResult = cachedSafety;
+                }
+                else if (nativeIdentity || rendererIdentity)
                 {
                     // driverを持たないUnity標準表示と恒等の印を持つRendererでは、GPU頂点も実Transformのままです。
                     // Radial表示が残したカメラ追従custom Boundsを使うと、Far要求と選択が
@@ -4790,6 +4839,7 @@ namespace Omni
             ScriptableRenderContext context, Camera camera)
         {
             using var cleanupScope = OmniPerformanceMarkers.RadialCameraCleanup.Auto();
+            Omni.Logical.FiniteSkinnedPresentation.RestoreDefaultSuppression();
             RadialIndexedRendererCulling.EndCamera(camera);
             // 透明/Local ParticleのBoundsはsorting中心もCamera固有で、Particleの自動Boundsを
             // 描画間に止めてはいけないため、通常の差分scopeと違って毎Camera終了時に戻します。

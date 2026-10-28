@@ -105,6 +105,7 @@ namespace Omni.Logical
         // 回転は論理姿勢のままです（VFX のカメラ正対の計算が使うため）。シリアライズしません。
         [NonSerialized] private bool m_HasPresentationPlaceholder;
         [NonSerialized] private global::UnityEngine.Vector3 m_PresentationPlaceholderWorldPosition;
+        [NonSerialized] private object m_PresentationPlaceholderOwner;
 
         // 正本ではない Transform への外部書き込みを検出した警告も 1 度だけ出します。
         private bool m_NeutralizedPoseWriteWarningShown;
@@ -834,6 +835,8 @@ namespace Omni.Logical
         /// </summary>
         internal void SetPresentationPlaceholder(global::UnityEngine.Vector3 worldPosition)
         {
+            // 既存VFX等のlegacy writerを優先します。opt-in ownerは失効を観測して退きます。
+            m_PresentationPlaceholderOwner = null;
             if (m_HasPresentationPlaceholder && m_PresentationPlaceholderWorldPosition == worldPosition &&
                 IsPresentationPlaceholderApplied())
             {
@@ -844,9 +847,32 @@ namespace Omni.Logical
             SyncUnityTransform(checkInvariant: false);
         }
 
+        /// <summary>他のpresentation ownerを奪わず、専用表示rootの所有権を取得または維持します。</summary>
+        internal bool TryAcquirePresentationPlaceholder(object owner, global::UnityEngine.Vector3 worldPosition)
+        {
+            if (owner == null || m_HasPresentationPlaceholder &&
+                !ReferenceEquals(m_PresentationPlaceholderOwner, owner)) return false;
+            SetPresentationPlaceholder(worldPosition);
+            m_PresentationPlaceholderOwner = owner;
+            return true;
+        }
+
+        /// <summary>指定ownerが現在のpresentationを所有しているかを返します。</summary>
+        internal bool IsPresentationPlaceholderOwnedBy(object owner) =>
+            owner != null && m_HasPresentationPlaceholder && ReferenceEquals(m_PresentationPlaceholderOwner, owner);
+
+        /// <summary>取得したownerだけがpresentationを解放します。後から来たlegacy writerには作用しません。</summary>
+        internal bool TryReleasePresentationPlaceholder(object owner)
+        {
+            if (!IsPresentationPlaceholderOwnedBy(owner)) return false;
+            ClearPresentationPlaceholder();
+            return true;
+        }
+
         /// <summary><see cref="SetPresentationPlaceholder"/> を解除し、通常の代理値へ戻します。</summary>
         internal void ClearPresentationPlaceholder()
         {
+            m_PresentationPlaceholderOwner = null;
             if (!m_HasPresentationPlaceholder)
             {
                 return;
