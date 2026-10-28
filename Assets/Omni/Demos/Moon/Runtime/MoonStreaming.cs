@@ -92,7 +92,8 @@ namespace Omni.Moon{
             result.Catalog=catalog;
             result.Memory=new MemoryStore(settings.MemoryBudgetMegabytes*1024L*1024L);
             IContentStore store=result.Memory;
-            if(settings.UseDiskCache){
+            // ローカルpackは既に永続化済み。二重の小ファイルI/Oを避け、通信・擬似回線だけをdisk cacheへ通す。
+            if(settings.UseDiskCache&&(http||result.Impaired!=null)){
                 try{
                     result.Disk=StreamingDefaults.CreateDiskStore("Moon",settings.DiskCacheMegabytes*1024L*1024L,pool);
                     store=new TieredStore(result.Memory,result.Disk);

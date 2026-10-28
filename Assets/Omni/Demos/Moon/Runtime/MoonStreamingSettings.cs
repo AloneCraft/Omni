@@ -31,6 +31,7 @@ namespace Omni.Moon{
         public int ConcurrentRequests=>this.concurrentRequests;
         public int MemoryBudgetMegabytes=>this.memoryBudgetMegabytes;
         public bool LaneQuery{get=>this.laneQuery;set=>this.laneQuery=value;}
+        /// <summary>HTTP配信・擬似回線の内容を永続cacheへ保存する。通常のローカルpackは直接読み、重複保存しない。</summary>
         public bool UseDiskCache=>this.useDiskCache;
         public bool InitialColorPrefetch=>this.initialColorPrefetch;
         public int DiskCacheMegabytes=>this.diskCacheMegabytes;

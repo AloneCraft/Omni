@@ -336,20 +336,23 @@ namespace Omni.Moon.Tests{
         [TearDown]
         public void TearDown(){if(Directory.Exists(this.folder)){Directory.Delete(this.folder,true);}}
 
-        private MoonStreamingSettings Settings(float latency=0f){
+        private MoonStreamingSettings Settings(float latency=0f,bool useDiskCache=false){
             var settings=ScriptableObject.CreateInstance<MoonStreamingSettings>();
             settings.BaseLocation=this.folder;
             var so=new SerializedObject(settings);
-            so.FindProperty("useDiskCache").boolValue=false;
+            so.FindProperty("useDiskCache").boolValue=useDiskCache;
             so.ApplyModifiedPropertiesWithoutUndo();
             settings.SimulatedLatencySeconds=latency;
             return settings;
         }
 
-        [Test]
-        public void HeightsArriveFromLocalPacksThroughTheRealProfile(){
-            MoonStreamingSettings settings=this.Settings();
+        [TestCase(false)]
+        [TestCase(true)]
+        public void HeightsArriveFromLocalPacksThroughTheRealProfile(bool useDiskCache){
+            MoonStreamingSettings settings=this.Settings(useDiskCache:useDiskCache);
+            bool diskActive;
             using(MoonStreaming streaming=MoonStreaming.Create(settings)){
+                diskActive=streaming.Disk!=null;
                 Assert.That(streaming.IsHttp,Is.False);
                 Assert.That(streaming.Impaired,Is.Null);
                 var source=new StreamedCellHeightSource(streaming.Host,MoonDefinition.HeightLayer,1);
@@ -367,6 +370,21 @@ namespace Omni.Moon.Tests{
                 source.Dispose();
             }
             UnityEngine.Object.DestroyImmediate(settings);
+            Assert.That(diskActive,Is.False,"local packs are already persistent backing; no duplicate file cache");
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DiskCacheRemainsAvailableForRemoteOrSimulatedSources(bool http){
+            MoonStreamingSettings settings=this.Settings(http?0f:.05f,true);
+            if(http){settings.BaseLocation="https://example.invalid/moon";}
+            try{
+                using(MoonStreaming streaming=MoonStreaming.Create(settings)){
+                    Assert.That(streaming.IsHttp,Is.EqualTo(http));
+                    Assert.That(streaming.Disk,Is.Not.Null);
+                    Assert.That(streaming.Host.Store.RequiresVerification,Is.True);
+                }
+            }finally{UnityEngine.Object.DestroyImmediate(settings);}
         }
 
         [Test]

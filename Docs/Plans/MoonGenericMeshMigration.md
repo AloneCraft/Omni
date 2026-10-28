@@ -120,3 +120,17 @@ Moon2 sceneは生成済み。固定2mで公開が9領域/LOD1に留まる問題�
 周回観測は終点直前0.05秒の描画を必要とせず、成功した自動経路のCompletedLoops増分で終了する。Seekや手動姿勢では増やさず、C7の短い自然周回で自動終了を確認した。1frameで複数周を飛び越すケースの正確な周回数は未検証。観測はInitializeの段階時刻・geometry submission・sourceの色counterを記録し、GPU画素と区別する。
 
 T5は全14段階と1cmの準備済み24frameで接地高さ差0を記録し、最初のloopをCSVで確認した。ただし旧recorderが終点判定を逃し、所有Playを手動停止したためformal recorder結果はUnavailableである。これを自動完走Passedへ書き換えない。見た目の最終受入と横展開条件は引き続き未充足。
+
+
+## ローカルpackの永続化と初期表示
+
+通常のローカルpackは、そのpack自体を永続的な入力として直接読む。設定useDiskCacheが有効でも、HTTPでも擬似回線でもない場合は追加のFileStoreを作らず、MemoryStoreと元packを使う。HTTP配信と擬似回線では既存のディスクcache設定・内容ID検証・予算を維持する。保存済みcacheの削除や設定assetの自動保存は行わない。
+
+同じコンパイル済みコードでprefetchを有効に保ち、disk on/off/off/on/on/off各3回のEditor比較では、初回geometry submission中央値はcacheあり2.378秒、なし1.132秒、色propertiesは2.420秒/1.253秒だった。StreamingFactoryの中央値は.130秒/.000350秒。StartupBenchmark/disk-summary.jsonに全run・幅を保持する。OS cacheやプロセス起動全体は統制しておらず、HTTP/Windows/WebGPUの速度へ一般化しない。
+
+この条件比較を根拠に、同一ローカル入力の重複したディスク保存を省く。キャッシュ内の個別処理が遅延に占める割合は未計測であり、FileStoreの一般的な性能不良とは断定しない。
+
+
+修正適用後、設定assetを変更しない通常起動3回では初回geometry中央値1.229秒（1.187–1.982秒）、色properties1.405秒（1.337–2.099秒）だった。全runで実Disk=false、6root Resident後の先読みinterest解放を確認した。通常設定のままroute27.9秒付近でLOD4と色画像195枚を表示しており、以前の色0やT6のLOD2と区別する。LocalPackCacheCandidate/default-summary.jsonとL01-defaultの実PNGが対応する。Moon全90件はRed89/1からGreen90/0へ変わった。
+
+T6はキャッシュありの旧profileで全14段階を832.562秒、3677frame、1951PNGで自然完走し、準備済みLOD30の33frame（1cm16frame）で接地高さ差0を記録した。待機1681frameとメモリpeak72.99%を保持し、性能や見た目の合格とはしない。最終profileの冒頭比較はsurface-vs-generic-default-startup.mp4（共通route1.2–34.5秒）で、T6全行程動画と混同しない。
