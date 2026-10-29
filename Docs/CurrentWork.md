@@ -973,3 +973,11 @@ gzip fallback配信の読み込み表示終了は1回5.2605秒、同じ保存済
 初期cameraの保存絶対姿勢は現行設計と最新ユーザー回答どおり維持する。開始天体へ再配置する候補は不採用で、時刻差による初期視界の変化を読み込み不具合と混同しない。Rootの小天体reader変更604fae03はUnity既存参照集合でEphemeris23sourceと選択test class1sourceの隔離compileも成功したが、実Editor/Tundraまたは再build済みPlayerとは区別する。
 
 証拠は TestResults/SolarCompletion/20261029-Resume/web-startup-summary.json、各WebStartup*/startup.json、ServerCompressionCandidate/applied.json、ReaderAdoption/UnityReferenceCompile/result.json。
+
+## Moon2の色・凹凸の受入とSolar初回表示の切り分け（2026-10-29）
+
+修正後のSurface／汎用メッシュ2方式比較動画について、ユーザーが「色と凹凸は問題ない」と確認した。現在の汎用メッシュの色・凹凸は受入済み。時間方向の揺れ、滑らかさ、厳密な同姿勢、性能や他Sceneへの横展開は、この外観確認から受入済みと推定しない。記録は TestResults/SolarCompletion/20261029-Resume/user-visual-acceptance.json。
+
+保存済みSolar WebGPUを別のcompositor観測器で取得し、710件のframe metadataと38画像を保存した。ナビゲーション要求から約6.102秒の画像にUnityロゴ、7.501秒に空のcanvas、8.883秒にHUDと保存位置からの星空を確認。読み込み表示終了は3.539秒。これは保存sample間の表示遷移であり、正確なfirst pixelやOS画面表示、惑星／地表の表示受入ではない。以前のPNG撮影と観測器が異なるため性能の前後比較には使わない。
+
+metadataはUnix秒として妥当で単調、受信までの遅れ中央値8.861ms。NVIDIA実adapter、fallback=false、console error 0、物理メモリ最大51.99%。所有browserの終了とsocket／server closeを確認した。起動cameraはユーザーの最新回答どおり保存位置・向きを維持する。新buildやEditor起動は行わず、次にsplashとscene初期化／初描画の時間を切り分ける。証拠は CompositorPhaseAudit/{audit,root-image-review}.json（同じ20261029-Resume配下）。
