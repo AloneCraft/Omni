@@ -989,3 +989,12 @@ Unity 6000.6.6f1の標準EditMode実行で、SolarMinorBodyTestsの4件がPassed
 起動時に同梱Inference EngineパッケージがStandaloneのSENTIS_ANALYTICS_ENABLEDを除去したため、実行全体の保全監視はUnavailableとなった。観測した1行差分だけを実行直前のバイトへ戻し、全保全入力の一致を確認した。MCP設定も元の全バイトへ復元し、一時診断コードは撤去済み。生の監視結果は書き換えず、4件のPassedを別の受入記録に残した。
 
 証拠はTestResults/SolarCompletion/20261029-Resume/UnityPureGateCandidate/PureGate04/{tests.xml,accepted-scope-after-restoration.json}。描画なし環境のVGカーネル初期化エラーと終了時の割当警告は未解決の診断課題であり、4件の成功をEditor全体の正常性へ拡張しない。MCP設定停止時にもAI relayの起動ログがあるため、過去のメモリ増加をMCP起因と断定しない。
+
+
+## SolarSystem: 最新Windows版のビルドと小天体描画（2026-10-29）
+
+今回限りのビルドに伴う保存許可を受け、既存Editorで最新Windows版のビルドが505.239秒で成功した。ビルド直前と終了後の全ProjectSettingsのSHA-256は一致した。
+
+新しいDirect3D12版をRTX4060Tiで実行し、47,381件のカタログとSedna／ErisのUI選択・到着・GPU画像を確認した。エラー0、所有Playerの終了コード0。これはUI Toolkitイベントと実描画の限定受入で、実OS入力・厳密なfirst visible pixel・cold startの速度改善は含まない。firstFrameSeconds=12.016は受入処理のStart時刻である。
+
+Windowsビルドの記録はTestResults/SolarCompletion/20261029-Resume/FinalBuildApproved/windows-command-result.json、実行結果はLogs/SolarSystem/Player/d3d12-2026-10-29T10-24-20-743Z/summary.json。過去の中断結果を成功で上書きしない。最新WebGPUのビルドと確認は別工程として扱う。
