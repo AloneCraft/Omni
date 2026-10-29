@@ -998,3 +998,12 @@ Unity 6000.6.6f1の標準EditMode実行で、SolarMinorBodyTestsの4件がPassed
 新しいDirect3D12版をRTX4060Tiで実行し、47,381件のカタログとSedna／ErisのUI選択・到着・GPU画像を確認した。エラー0、所有Playerの終了コード0。これはUI Toolkitイベントと実描画の限定受入で、実OS入力・厳密なfirst visible pixel・cold startの速度改善は含まない。firstFrameSeconds=12.016は受入処理のStart時刻である。
 
 Windowsビルドの記録はTestResults/SolarCompletion/20261029-Resume/FinalBuildApproved/windows-command-result.json、実行結果はLogs/SolarSystem/Player/d3d12-2026-10-29T10-24-20-743Z/summary.json。過去の中断結果を成功で上書きしない。最新WebGPUのビルドと確認は別工程として扱う。
+
+
+## SolarSystem: 最新WebGPU版のビルドと設定復元（2026-10-29）
+
+最新WebGPU版のビルド成功を確認した。出力24ファイルは111,989,928 bytesで200MiB上限内。今回の開始後に観測したSolarSystem C#125ファイルは終了時も一致した。最新WebGPUのブラウザ実行・入力・描画と厳密な初回pixelは、ビルド成功から受入済みと推定しない。
+
+元のStandaloneWindows64へ戻し、Scene clean・Play停止・コンパイル/更新停止を確認した。ProjectSettings39ファイルはビルド前の保存済み基準と厳密一致。接続設定m_Enabledの1行差分だけをEditor内の値とdisk両方で復元した。今回の手動予約4件を解除し、既存Editorは保持した。ライセンス認証自体の解決を示す証拠ではない。
+
+20:00以降はユーザーが今回のビルド終了確認と設定復元まで継続を許可し、その範囲を完了した。証拠はTestResults/SolarCompletion/20261029-Resume/FinalBuildApproved/{final-result,final-settings-verification,unity-connect-restoration,web-reservations-released}.json。新しいビルド・別機能開発・WebGPU実行確認は追加していない。
