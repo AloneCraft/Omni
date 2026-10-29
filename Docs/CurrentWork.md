@@ -961,3 +961,15 @@ SMB1 readerは9個の軌道要素を行ごとの配列ではなく連続配列�
 - 実際のSolarMinorBodyTestsクラス4メソッドを限定consoleで実行。旧readerは3Passed/1Failed（切断100万行のheaderだけで約90MBを確保）、修正readerは4Passed。Unity EditModeの実行結果とは分ける。通常のsolarsystem-interactionフィルターにも同クラスを追加した。
 
 証拠は TestResults/SolarCompletion/20261029-Resume/MinorReaderGate/v2/result.json と MinorReaderGate/NUnitAdoption/{red,green,result}.json。HUD重複構築の別候補は未適用。新しいPlayerビルドは節目にまとめ、保存済みWebGPUを使った起動画面観測と最新コードの受入を混同しない。
+
+## SolarSystem: 保存済みWebGPUの初回画面と配信条件（2026-10-29）
+
+headless Chrome155／NVIDIA実adapter・fallback=falseで、保存済みWebGPUの起動画面を観測した。UIの直前はUnity splash、次の撮影にはHUDと保存位置からの星空がある。960×600 canvasのUIタイトル初出は、撮影要求・返却の間の待ちを含み約7.94～11.77秒の範囲。これは厳密な最初のpixel時刻、最初の惑星表示、OS入力、最新C#の受入ではない。
+
+gzip fallback配信の読み込み表示終了は1回5.2605秒、同じ保存済み成果をContent-Encoding:gzipと適切なWasm MIMEで配信した観測2回は2.7331／3.4216秒。実UI撮影の範囲は重なるため、UI初出が速くなったとはまだ結論しない。OS／driver cacheと外部負荷は未制御。固定追加比較の最後は接続先ファイルの生成中ロックで未計測、別Runの待機期限切れもchild未起動のUnavailableとして残す。成功だけを集計して対照2回へ数えない。
+
+既存のTools/Serve-UnityWebBuild.pyは全.unitywebをBrotliと決めていたが、現成果はgzip magicを持つ。小さい先頭判定でgzip／既知Unity Brotli markerだけへ対応ヘッダーを送り、未知／未圧縮／404へ推測のEncodingを付けない修正を適用。9個の実HTTPケースでgzip本文の厳密一致・展開、MIME、no-store、query、未知・404を確認、所有server終了も確認した。Brotliはmarker dispatchだけでdecode未受入。Toolsは明示的なignore対象のためforce-addせず、変更前後・差分・hashをServerCompressionCandidate/applied.json以下へ保全。
+
+初期cameraの保存絶対姿勢は現行設計と最新ユーザー回答どおり維持する。開始天体へ再配置する候補は不採用で、時刻差による初期視界の変化を読み込み不具合と混同しない。Rootの小天体reader変更604fae03はUnity既存参照集合でEphemeris23sourceと選択test class1sourceの隔離compileも成功したが、実Editor/Tundraまたは再build済みPlayerとは区別する。
+
+証拠は TestResults/SolarCompletion/20261029-Resume/web-startup-summary.json、各WebStartup*/startup.json、ServerCompressionCandidate/applied.json、ReaderAdoption/UnityReferenceCompile/result.json。
