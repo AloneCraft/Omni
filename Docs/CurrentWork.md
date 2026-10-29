@@ -981,3 +981,11 @@ gzip fallback配信の読み込み表示終了は1回5.2605秒、同じ保存済
 保存済みSolar WebGPUを別のcompositor観測器で取得し、710件のframe metadataと38画像を保存した。ナビゲーション要求から約6.102秒の画像にUnityロゴ、7.501秒に空のcanvas、8.883秒にHUDと保存位置からの星空を確認。読み込み表示終了は3.539秒。これは保存sample間の表示遷移であり、正確なfirst pixelやOS画面表示、惑星／地表の表示受入ではない。以前のPNG撮影と観測器が異なるため性能の前後比較には使わない。
 
 metadataはUnix秒として妥当で単調、受信までの遅れ中央値8.861ms。NVIDIA実adapter、fallback=false、console error 0、物理メモリ最大51.99%。所有browserの終了とsocket／server closeを確認した。起動cameraはユーザーの最新回答どおり保存位置・向きを維持する。新buildやEditor起動は行わず、次にsplashとscene初期化／初描画の時間を切り分ける。証拠は CompositorPhaseAudit/{audit,root-image-review}.json（同じ20261029-Resume配下）。
+
+## SolarSystem: 小天体readerの実Unity受入（2026-10-29）
+
+Unity 6000.6.6f1の標準EditMode実行で、SolarMinorBodyTestsの4件がPassed、失敗・Skipは0。最新のTundra成功を確認し、対象C#とMinorBodies.bytesは実行中・前後で一致した。描画なしのデータ処理Gateであり、Player・入力・描画・初回表示の受入は含まない。
+
+起動時に同梱Inference EngineパッケージがStandaloneのSENTIS_ANALYTICS_ENABLEDを除去したため、実行全体の保全監視はUnavailableとなった。観測した1行差分だけを実行直前のバイトへ戻し、全保全入力の一致を確認した。MCP設定も元の全バイトへ復元し、一時診断コードは撤去済み。生の監視結果は書き換えず、4件のPassedを別の受入記録に残した。
+
+証拠はTestResults/SolarCompletion/20261029-Resume/UnityPureGateCandidate/PureGate04/{tests.xml,accepted-scope-after-restoration.json}。描画なし環境のVGカーネル初期化エラーと終了時の割当警告は未解決の診断課題であり、4件の成功をEditor全体の正常性へ拡張しない。MCP設定停止時にもAI relayの起動ログがあるため、過去のメモリ増加をMCP起因と断定しない。
