@@ -21,6 +21,7 @@ namespace Omni.SolarSystem.Surface{
         public const double EyeHeight=2.0;
         private static readonly int SolarBodyId=Shader.PropertyToID("_SolarBody");
         private static readonly int TilesId=Shader.PropertyToID("_SolarTerrainTiles");
+        private static readonly int GlobalMapFallbackId=Shader.PropertyToID("_SolarGlobalMapFallback");
 
         [SerializeField]private SolarSystemDirector m_Director;
         [SerializeField]private SolarSystemShading m_Shading;
@@ -268,6 +269,11 @@ namespace Omni.SolarSystem.Surface{
                 // 天体ごとの値は Material に置く(global にしない: 天体ごとにタイルの配列が違う)。
                 this.m_Material=new Material(this.m_TerrainMaterial){name=this.m_TerrainMaterial.name+" ("+body+")"};
                 this.m_Material.SetVector(SolarBodyId,new Vector4((int)body,0,definition.ReceivesRefractedLight?1:0,0));
+                SolarSystemBody sphereOwner=this.m_Director.Bodies!=null&&(int)body>=0&&(int)body<this.m_Director.Bodies.Length?this.m_Director.Bodies[(int)body]:null;
+                MeshRenderer sphereRenderer=sphereOwner!=null&&sphereOwner.Body==body?sphereOwner.GetComponent<MeshRenderer>():null;
+                if(!ConfigureStreamedGlobalMapFallback(body,definition,this.m_Material,sphereOwner,sphereRenderer,out string fallbackReason)&&HasSphereMapFallbackContract(body)){
+                    Debug.LogWarning("[SolarSurface] "+body+" sphere-map fallback is disabled ("+fallbackReason+"); streamed terrain will use resident tiles or the legacy gray albedo while no tile is available.");
+                }
                 this.m_Material.SetTexture(TilesId,this.m_Tiles.Texture);
                 this.m_Terrain.Material=this.m_Material;
                 this.m_Terrain.BuildMillisecondsPerFrame=4f;
@@ -285,6 +291,51 @@ namespace Omni.SolarSystem.Surface{
                 this.Fail(body,error.Message);
                 return false;
             }
+        }
+
+        /// <summary>既存の球 BaseMap を未resident tileの表示に使う対象body。source IDはbody別に固定する。</summary>
+        private static bool TryGetSphereMapFallbackSource(SolarBody body,out string sourceId){
+            switch(body){
+                case SolarBody.Mercury:sourceId="mercury-usgs-messenger-colour665";return true;
+                case SolarBody.Mars:sourceId="mars-esa-omega-albedo-r1080";return true;
+                case SolarBody.Moon:sourceId="moon-lroc-svs4720-16k";return true;
+                case SolarBody.Europa:sourceId="europa-deshaded-dfd760d0bab63326";return true;
+                case SolarBody.Ganymede:sourceId="ganymede-deshaded-7a5496b4622d";return true;
+                case SolarBody.Callisto:sourceId="callisto-deshaded-9c8c4dc8b920";return true;
+                case SolarBody.Enceladus:sourceId="enceladus-deshaded-c1ce1913d5be";return true;
+                case SolarBody.Tethys:sourceId="tethys-deshaded-53ac9a12af8e";return true;
+                case SolarBody.Dione:sourceId="dione-deshaded-875fb69b19fb";return true;
+                default:sourceId=null;return false;
+            }
+        }
+        internal static bool HasSphereMapFallbackContract(SolarBody body)=>TryGetSphereMapFallbackSource(body,out _);
+        private static bool IsWhiteFallbackTint(Color color)=>Mathf.Abs(color.r-1f)<=1e-4f&&Mathf.Abs(color.g-1f)<=1e-4f&&Mathf.Abs(color.b-1f)<=1e-4f;
+        private static bool IsFinite(float value)=>!float.IsNaN(value)&&!float.IsInfinity(value);
+        internal static bool ConfigureStreamedGlobalMapFallback(SolarBody body,SolarSurfaceDefinition definition,Material terrainMaterial,SolarSystemBody sphereOwner,MeshRenderer sphereRenderer,out string unavailableReason){
+            unavailableReason=null;
+            if(terrainMaterial==null||!terrainMaterial.HasProperty("_SolarGlobalMapFallback")){unavailableReason="terrain material lacks _SolarGlobalMapFallback";return false;}
+            terrainMaterial.SetFloat(GlobalMapFallbackId,0f);
+            if(!TryGetSphereMapFallbackSource(body,out string expectedSourceId)){unavailableReason="body is outside the verified fallback scope";return false;}
+            if(definition==null||definition.Body!=body||definition.LocalTerrain||!string.Equals(definition.AlbedoSourceId,expectedSourceId,StringComparison.Ordinal)){unavailableReason="surface definition/source ID does not match the body contract";return false;}
+            if(sphereOwner==null||sphereOwner.Body!=body||sphereRenderer==null||sphereRenderer.gameObject!=sphereOwner.gameObject){unavailableReason="sphere renderer owner does not match the target body";return false;}
+            if(!terrainMaterial.HasProperty("_SolarGlobalMap")||!terrainMaterial.HasProperty("_BaseColor")){unavailableReason="terrain material lacks required map or tint property";return false;}
+            Material globeMaterial=sphereRenderer.sharedMaterial;
+            if(globeMaterial==null||globeMaterial.shader==null||!string.Equals(globeMaterial.shader.name,"Omni/SolarSystem/SolarBodyLit",StringComparison.Ordinal)||!globeMaterial.HasProperty("_BaseMap")||!globeMaterial.HasProperty("_BaseColor")){unavailableReason="sphere material shader or required properties do not match the fallback contract";return false;}
+            Texture map=globeMaterial.GetTexture("_BaseMap");
+            if(map==null){unavailableReason="sphere _BaseMap is missing";return false;}
+            if(!(map is Texture2D map2D)){unavailableReason="sphere _BaseMap is not a Texture2D";return false;}
+            if(!string.Equals(map2D.name,body.ToString(),StringComparison.Ordinal)){unavailableReason="sphere _BaseMap name does not match the target body";return false;}
+            if(map2D.wrapModeU!=TextureWrapMode.Repeat||map2D.wrapModeV!=TextureWrapMode.Clamp){unavailableReason="sphere _BaseMap wrap modes do not match the equirectangular map contract";return false;}
+            Vector2 mapScale=globeMaterial.GetTextureScale("_BaseMap"),mapOffset=globeMaterial.GetTextureOffset("_BaseMap");
+            if(!IsFinite(mapScale.x)||!IsFinite(mapScale.y)||!IsFinite(mapOffset.x)||!IsFinite(mapOffset.y)){unavailableReason="sphere _BaseMap scale/offset is non-finite";return false;}
+            if(Mathf.Abs(mapScale.x-1f)>1e-6f||Mathf.Abs(mapScale.y-1f)>1e-6f||Mathf.Abs(mapOffset.x)>1e-6f||Mathf.Abs(mapOffset.y)>1e-6f){unavailableReason="sphere _BaseMap scale/offset is not identity";return false;}
+            // _BaseColor multiplies resident tile pixels too. Only use the fallback while both materials are white.
+            if(!IsWhiteFallbackTint(globeMaterial.GetColor("_BaseColor"))||!IsWhiteFallbackTint(terrainMaterial.GetColor("_BaseColor"))){unavailableReason="sphere or terrain _BaseColor is not white";return false;}
+            terrainMaterial.SetTexture("_SolarGlobalMap",map2D);
+            terrainMaterial.SetTextureScale("_SolarGlobalMap",mapScale);
+            terrainMaterial.SetTextureOffset("_SolarGlobalMap",mapOffset);
+            terrainMaterial.SetFloat(GlobalMapFallbackId,1f);
+            return true;
         }
 
         // Earth/Venusも描画と接地は同じ高さ供給元を使う。架空のpackを作らない。

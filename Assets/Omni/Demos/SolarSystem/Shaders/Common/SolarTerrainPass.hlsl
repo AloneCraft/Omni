@@ -15,6 +15,7 @@ CBUFFER_START(UnityPerMaterial)
     float4 _SolarEarth;
     // x = 天体の添字(SolarBody)、y = 種類(0 = タイル、1 = global、2 = 地球)、z = 屈折光を受けるか(月)。
     float4 _SolarBody;
+    float _SolarGlobalMapFallback; // Approved streamed sphere maps only; a resident tile always wins.
 CBUFFER_END
 
 // Cell ごとの色のタイル(BC1 の Texture2DArray)。天体ごとに SolarSurfaceController が Material に置く。
@@ -102,10 +103,15 @@ void SolarTerrainFragment(SolarTerrainVaryings input, out half4 outputColor : SV
     }
     else
     {
-        // 色: 届いたタイルから。届くまでは(祖先のタイルがあればそれで、無ければ)中間の灰色。偽の画像で埋めない。
+        // 色: Resident tile を最優先。許可済みstreamed bodyだけ、未着 tileを球の既存global mapで補う。fallbackも無ければ従来の中間灰色。
         float3 albedo = float3(0.18, 0.18, 0.18);
         float2 globalUv = 0;
-        if (_SolarBody.y > 0.5)
+        bool sampleGlobalMap = _SolarBody.y > 0.5;
+        if (!sampleGlobalMap && _SolarGlobalMapFallback > 0.5 && _PlanetTileSlice.x <= -0.5)
+        {
+            sampleGlobalMap = true;
+        }
+        if (sampleGlobalMap)
         {
             float3 directionLocal = normalize(positionLocal);
             globalUv = float2(atan2(directionLocal.z, directionLocal.x) / 6.28318530718 + 0.5, asin(clamp(directionLocal.y, -1.0, 1.0)) / 3.14159265359 + 0.5);
