@@ -118,6 +118,31 @@ namespace VirtualizedGeometry{
             return FindCachedPass(material,DepthOnlyPassName,depthOnlyPasses);
         }
 
+        // 新規paired route専用。未接続なので既存描画とindexed terrainは従来どおり。
+        [System.Flags] internal enum PairedRequirements { None=0, Depth=1, Normals=2 }
+        internal readonly struct PairedPasses{
+            public readonly int Forward,Depth,Normals;
+            public PairedPasses(int forward,int depth,int normals){Forward=forward;Depth=depth;Normals=normals;}
+        }
+        /// <summary>opt-inと認証済みshaderを明示し、必要passが全てある場合だけ返す。描画自体は行わない。</summary>
+        internal static bool TryResolvePairedSource(Material source,bool optedIn,Shader approvedShader,PairedRequirements required,out PairedPasses passes,out string reason){
+            passes=new PairedPasses(-1,-1,-1);reason=null;
+            if(!optedIn){reason="paired route is not enabled";return false;}
+            if((required&~(PairedRequirements.Depth|PairedRequirements.Normals))!=0){reason="unknown requirements";return false;}
+            if(source==null||source.shader==null||approvedShader==null||source.shader!=approvedShader){reason="material or approved shader mismatch";return false;}
+            if(!source.shader.isSupported){reason="shader unsupported";return false;}
+            if(source.renderQueue>2500){reason="transparent material";return false;}
+            int forward=source.FindPass(PassName);
+            int depth=(required&PairedRequirements.Depth)!=0?source.FindPass(DepthOnlyPassName):-1;
+            int normals=(required&PairedRequirements.Normals)!=0?source.FindPass(DepthNormalsPassName):-1;
+            if(forward<0||!source.GetShaderPassEnabled(PassName)||
+                ((required&PairedRequirements.Depth)!=0&&(depth<0||!source.GetShaderPassEnabled(DepthOnlyPassName)))||
+                ((required&PairedRequirements.Normals)!=0&&(normals<0||!source.GetShaderPassEnabled(DepthNormalsPassName)))){
+                reason="required VG pass missing or disabled";return false;
+            }
+            passes=new PairedPasses(forward,depth,normals);return true;
+        }
+
         /// <summary>VG の影の pass(元の ShadowCaster から作った pass)。無ければ −1。</summary>
         public static int FindShadowCasterPass(Material material){
             if(material==null){return -1;}
