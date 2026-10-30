@@ -7,11 +7,43 @@ using NUnit.Framework;
 using Omni.SolarSystem.Ephemeris;
 using UnityEngine;
 using UnityEngine.UIElements;
+using UnityEngine.InputSystem;
 using L=Omni.Logical;
 using Q=UnityEngine.Quaternion;
 using V=UnityEngine.Vector3;
 
 namespace Omni.SolarSystem.Tests{
+    /// <summary>録画UIの復帰入力を試験用デバイスで検証する。実OS入力の受入ではない。</summary>
+    public sealed class SolarTourRecordingInputTests:InputTestFixture{
+        private GameObject owner;
+        private SolarSystemHud hud;
+        private Keyboard keyboard;
+        private Mouse mouse;
+        private static readonly System.Reflection.BindingFlags Flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+        private void SetState(string name,bool value)=>typeof(SolarSystemHud).GetField(name,Flags).SetValue(this.hud,value);
+        private bool State(string name)=>(bool)typeof(SolarSystemHud).GetField(name,Flags).GetValue(this.hud);
+        private bool Read()=>(bool)typeof(SolarSystemHud).GetMethod("HandleMenuInput",Flags).Invoke(this.hud,null);
+
+        public override void Setup(){
+            base.Setup();this.keyboard=InputSystem.AddDevice<Keyboard>();this.mouse=InputSystem.AddDevice<Mouse>();
+            this.owner=new GameObject("Tour recording input test");
+            var director=this.owner.AddComponent<SolarSystemDirector>();this.hud=this.owner.AddComponent<SolarSystemHud>();this.hud.Configure(director);
+            this.SetState("m_TourRecordingHidden",true);this.SetState("m_TourInputReleaseGate",true);
+        }
+        public override void TearDown(){UnityEngine.Object.DestroyImmediate(this.owner);base.TearDown();}
+
+        [TestCase(true)] [TestCase(false)]
+        public void WakeInputIsConsumedUntilRelease(bool useKeyboard){
+            var button=useKeyboard?(UnityEngine.InputSystem.Controls.ButtonControl)this.keyboard.wKey:this.mouse.leftButton;
+            this.Press(button);Assert.That(this.Read(),Is.True);Assert.That(this.State("m_TourRecordingHidden"),Is.True,"開始時の押下では復帰しない");
+            this.Release(button);Assert.That(this.Read(),Is.True);
+            this.Set(this.mouse.delta,new Vector2(15,4));Assert.That(this.Read(),Is.True);Assert.That(this.State("m_TourRecordingHidden"),Is.True,"マウス移動だけでは復帰しない");
+            this.Press(button);Assert.That(this.Read(),Is.True);Assert.That(this.State("m_TourRecordingHidden"),Is.False);
+            InputSystem.Update();Assert.That(this.Read(),Is.True,"押し続けている間は遮断する");
+            this.Release(button);Assert.That(this.Read(),Is.True,"解放フレームも遮断する");
+            InputSystem.Update();Assert.That(this.Read(),Is.False,"次の入力から通常操作へ戻る");
+        }
+    }
     /// <summary>
     /// 操作と表示の純粋な部分の検査: 文言表（日英）の完全性、フォントの選択、クリックでの天体の選択（Hit/Miss/Unavailable）、
     /// 周回・ズーム、天体の物理量（既知値）。画面と実入力は Tools/Invoke-SolarSystemEditorInput.ps1 で確かめます。

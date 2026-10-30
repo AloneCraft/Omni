@@ -64,7 +64,7 @@ namespace Omni.SolarSystem.Editor{
                     Need(new[]{"frame","approach","land","back","forward","cancel"}.All(x=>root.Q<Button>("catalog-command-"+x)==null),"Legacy controls absent");
                     Need(hud.Root.Q<Toggle>("solar-toggle.labels")!=null&&hud.Root.Q<Toggle>("solar-toggle.orbits")!=null&&hud.Root.Q<Toggle>("solar-toggle.music")!=null,"Label orbit music use checkboxes");
                     Need(hud.Root.Q<DropdownField>("solar-language")!=null&&hud.Root.Q<DropdownField>("solar-texture-quality")!=null,"Language and quality use dropdowns");
-                    Need(hud.Root.Q<Toggle>("solar-toggle.explorationTour")!=null,"Tour uses one checkbox");
+                    Need(hud.Root.Q<Button>("solar-button.explorationTour")!=null,"Tour uses a button");
                     phase=1;phaseStart=EditorApplication.timeSinceStartup;Save();return;
                 }
                 if(phase==1){
@@ -97,10 +97,12 @@ namespace Omni.SolarSystem.Editor{
                 }
                 if(phase==4){
                     if(EditorApplication.timeSinceStartup-phaseStart<.5){return;}
-                    var tour=hud.Root.Q<Toggle>("solar-toggle.explorationTour");director.RenderCamera.fieldOfView=37;before=director.CameraController.Position;tour.value=true;
-                    Need(director.ExplorationTourRunning,"Tour checkbox starts tour");
+                    var tour=hud.Root.Q<Button>("solar-button.explorationTour");director.RenderCamera.fieldOfView=37;before=director.CameraController.Position;tour.Focus();
+                    using(var submit=NavigationSubmitEvent.GetPooled(EventModifiers.None))tour.SendEvent(submit);
+                    Need(director.ExplorationTourRunning,"Tour button starts tour");
+                    Need(hud.CatalogMountRoot.style.display.value==DisplayStyle.None,"Tour start hides controls");
                     Need(director.RenderCamera.fieldOfView==37&&director.CameraController.Position.Equals(before),"Tour starts at current position and custom FOV");
-                    tour.value=false;Need(!director.ExplorationRunning,"Tour checkbox stops tour");
+                    director.StopExploration();Need(!director.ExplorationRunning,"Tour stops");
                     director.Clock.SetScale(0);session.SetProfile(ExplorationProfile.Full);session.SetQuery("Eris");
                     var minor=session.Page.Items.First(x=>x.MinorRow>=0&&x.Name=="Eris");
                     Need(session.ActivateTarget(minor.Id),"Eris activation is available");

@@ -44,14 +44,15 @@ namespace Omni.SolarSystem{
         private static readonly Color OrbitColor=new Color(0.4f,0.88f,0.86f,0.38f);
         private static readonly Color MoonOrbitColor=new Color(0.75f,0.8f,0.85f,0.3f);
         private Label m_Time,m_Scale,m_Status,m_Fps,m_Warning,m_PanelTitle,m_PanelKind,m_TechText;
-        private Button m_PauseButton,m_MenuButton;
+        private Button m_PauseButton,m_MenuButton,m_ExplorationTourButton;
         private VisualElement m_MenuShield,m_MenuButtons;
         private ScrollView m_MenuPanel;
         private readonly VisualElement[] m_MenuPanels=new VisualElement[3];
         private int m_MenuSection=-1;
         private bool m_MenuOpen;
         private int m_MenuDismissFrame=-1;
-        private Toggle m_LabelsToggle,m_OrbitsToggle,m_MusicToggle,m_ExplorationTourToggle;
+        private Toggle m_LabelsToggle,m_OrbitsToggle,m_MusicToggle;
+        private bool m_TourRecordingHidden,m_TourInputReleaseGate;
         private Omni.OmniHudTooltip m_Tooltip;
         private DropdownField m_LanguageDropdown,m_TextureDropdown;
         private static readonly string[] TextureLevelIds={"texture.level0","texture.level1","texture.level2","texture.level3"};
@@ -336,9 +337,14 @@ namespace Omni.SolarSystem{
             this.m_NamedButtons["presets"]=this.AddButton(explore,SolarSystemStrings.Get("preset.title"),()=>{
                 this.m_PresetsOpen=!this.m_PresetsOpen;this.m_PresetRow.style.display=this.m_PresetsOpen?DisplayStyle.Flex:DisplayStyle.None;
             },90);
-            this.m_ExplorationTourToggle=this.AddStateToggle(explore,"toggle.explorationTour",this.m_Director.ExplorationTourRunning,value=>{
-                if(value){this.m_Director.BeginExplorationTour();}else{this.m_Director.StopExploration();}
-            },240);
+            this.m_ExplorationTourButton=this.AddButton(explore,SolarSystemStrings.Get("toggle.explorationTour"),()=>{
+                if(this.m_Director.ExplorationTourRunning){this.m_Director.StopExploration();return;}
+                this.m_Director.BeginExplorationTour();
+                this.m_TourRecordingHidden=true;this.m_TourInputReleaseGate=true;
+                (this.m_Root.panel?.focusController?.focusedElement as VisualElement)?.Blur();
+                this.ApplyRecordingVisibility();
+            },90);
+            this.m_ExplorationTourButton.name="solar-button.explorationTour";
             var presets=new ScrollView(ScrollViewMode.Vertical);presets.style.position=Position.Absolute;presets.style.right=12;presets.style.bottom=FooterHeight+24;presets.style.width=260;presets.style.height=300;presets.style.backgroundColor=ButtonColor;
             this.m_PresetRow=presets;this.m_PresetRow.style.flexShrink=0;
             this.m_PresetRow.style.display=this.m_PresetsOpen?DisplayStyle.Flex:DisplayStyle.None;this.m_Ui.Add(this.m_PresetRow);
@@ -422,6 +428,15 @@ namespace Omni.SolarSystem{
         }
         /// <summary>入力採取前にEscを消費し、天体選択解除との同時発生を防ぐ。</summary>
         internal bool HandleMenuInput(){
+            if(this.m_TourRecordingHidden||this.m_TourInputReleaseGate){
+                Keyboard keyboard=Keyboard.current;Mouse mouse=Mouse.current;
+                bool held=keyboard?.anyKey.isPressed==true||mouse!=null&&(mouse.leftButton.isPressed||mouse.rightButton.isPressed||mouse.middleButton.isPressed||mouse.forwardButton.isPressed||mouse.backButton.isPressed);
+                bool pressed=keyboard?.anyKey.wasPressedThisFrame==true||mouse!=null&&(mouse.leftButton.wasPressedThisFrame||mouse.rightButton.wasPressedThisFrame||mouse.middleButton.wasPressedThisFrame||mouse.forwardButton.wasPressedThisFrame||mouse.backButton.wasPressedThisFrame);
+                // 開始入力と復帰入力は解放まで遮断し、移動・選択・時間操作へ伝えない。
+                if(this.m_TourInputReleaseGate){if(!held)this.m_TourInputReleaseGate=false;return true;}
+                if(this.m_TourRecordingHidden&&pressed){this.m_TourRecordingHidden=false;this.m_TourInputReleaseGate=true;this.ApplyRecordingVisibility();}
+                return true;
+            }
             if(this.m_Director.UiHidden&&this.m_MenuOpen)this.SetMenuOpen(false);
             bool block=this.m_MenuOpen||this.m_MenuDismissFrame==Time.frameCount;
             if(this.m_MenuOpen&&Keyboard.current?.escapeKey.wasPressedThisFrame==true)this.SetMenuOpen(false);
@@ -650,7 +665,7 @@ namespace Omni.SolarSystem{
             this.m_LabelsToggle?.SetValueWithoutNotify(this.m_Director.LabelsVisible);
             this.m_OrbitsToggle?.SetValueWithoutNotify(this.m_Director.OrbitsVisible);
             this.m_MusicToggle?.SetValueWithoutNotify(!this.m_Director.MusicMuted);
-            this.m_ExplorationTourToggle?.SetValueWithoutNotify(this.m_Director.ExplorationTourRunning);
+            if(this.m_ExplorationTourButton!=null){this.m_ExplorationTourButton.text=SolarSystemStrings.Get(this.m_Director.ExplorationTourRunning?"tour.stop":"toggle.explorationTour");}
             if(this.m_LanguageDropdown!=null){this.m_LanguageDropdown.SetValueWithoutNotify(this.m_LanguageDropdown.choices[(int)SolarSystemStrings.Language]);}
             if(this.m_TextureDropdown!=null){this.m_TextureDropdown.SetValueWithoutNotify(this.m_TextureDropdown.choices[this.m_Director.TextureQuality]);}
         }
@@ -661,6 +676,17 @@ namespace Omni.SolarSystem{
         }
         private static void SetRadius(VisualElement element,float radius){
             element.style.borderTopLeftRadius=radius;element.style.borderTopRightRadius=radius;element.style.borderBottomLeftRadius=radius;element.style.borderBottomRightRadius=radius;
+        }
+
+        /// <summary>録画中だけ各表示レイヤーを隠し、個別設定と H の状態は変更しない。</summary>
+        private void ApplyRecordingVisibility(){
+            if(this.m_Ui!=null)this.m_Ui.style.display=this.m_Director.UiHidden||this.m_TourRecordingHidden?DisplayStyle.None:DisplayStyle.Flex;
+            if(this.m_MeasureLayer!=null)this.m_MeasureLayer.style.display=this.m_TourRecordingHidden?DisplayStyle.None:DisplayStyle.Flex;
+            if(this.m_Tooltip!=null)this.m_Tooltip.Label.style.display=this.m_TourRecordingHidden?DisplayStyle.None:DisplayStyle.Flex;
+            if(this.m_TourRecordingHidden){
+                if(this.m_LabelLayer!=null)this.m_LabelLayer.style.display=DisplayStyle.None;
+                if(this.m_OrbitLayer!=null)this.m_OrbitLayer.style.display=DisplayStyle.None;
+            }
         }
 
         private void Update(){
@@ -676,7 +702,8 @@ namespace Omni.SolarSystem{
             }
             if(this.m_Root==null||this.m_Root.childCount==0||!this.m_Built){this.Build();if(this.m_Root==null){return;}}
             this.SyncControls();
-            this.m_Ui.style.display=this.m_Director.UiHidden?DisplayStyle.None:DisplayStyle.Flex;
+            if(this.m_TourRecordingHidden&&!this.m_Director.ExplorationTourRunning){this.m_TourRecordingHidden=false;}
+            this.ApplyRecordingVisibility();
             float delta=UnityEngine.Time.unscaledDeltaTime;
             if(delta>0&&float.IsFinite(delta)){this.m_SmoothedFrameSeconds=this.m_SmoothedFrameSeconds<=0?delta:Mathf.Lerp(this.m_SmoothedFrameSeconds,delta,1-Mathf.Exp(-delta/0.5f));}
             this.UpdateMeasure();
@@ -815,7 +842,7 @@ namespace Omni.SolarSystem{
             if(this.m_Director==null||!this.m_Director.Started){if(this.m_LabelLayer!=null){this.m_LabelLayer.style.display=DisplayStyle.None;}return;}
             this.UpdatePointerOverUi();
             this.UpdateOrbits();
-            bool show=this.m_Director.LabelsVisible;
+            bool show=this.m_Director.LabelsVisible&&!this.m_TourRecordingHidden;
             this.m_LabelLayer.style.display=show?DisplayStyle.Flex:DisplayStyle.None;
             if(!show){return;}
             Camera camera=this.m_Director.RenderCamera;
@@ -872,7 +899,7 @@ namespace Omni.SolarSystem{
             Vector2 position=mouse.position.ReadValue();
             Vector2 panelPosition=RuntimePanelUtils.ScreenToPanel(this.m_Root.panel,new Vector2(position.x,Screen.height-position.y));
             VisualElement picked=this.m_Root.panel.Pick(panelPosition);
-            this.m_Director.PointerOverUi=!this.m_Director.UiHidden&&picked!=null&&picked!=this.m_Root;
+            this.m_Director.PointerOverUi=!this.m_Director.UiHidden&&!this.m_TourRecordingHidden&&picked!=null&&picked!=this.m_Root;
         }
 
         /// <summary>
@@ -892,7 +919,7 @@ namespace Omni.SolarSystem{
         }
 
         private void UpdateOrbits(){
-            bool show=this.m_Director.OrbitsVisible&&!this.m_Director.CompareActive;
+            bool show=this.m_Director.OrbitsVisible&&!this.m_Director.CompareActive&&!this.m_TourRecordingHidden;
             this.m_OrbitLayer.style.display=show?DisplayStyle.Flex:DisplayStyle.None;
             Camera camera=this.m_Director.RenderCamera;
             if(!show||camera==null){return;}

@@ -156,7 +156,8 @@ namespace Omni.SolarSystem{
             Add("setting.language","Language","言語");Add("language.english","English","English");Add("language.japanese","日本語","日本語");
             Add("setting.texture","Image quality","画像品質");
             Add("toggle.explorationTour","8-planet tour","8惑星ツアー");
-            Add("tip.toggle.explorationTour","Start the eight-planet tour when checked. Uncheck to stop; completion clears the check.","チェックすると8惑星ツアーを開始します。外すと中止し、ツアー終了時にもチェックが外れます。");
+            Add("tip.toggle.explorationTour","Start the tour and hide the interface. Press a key or click to show it while the tour continues; use Stop tour to end it.","ツアーを開始して画面の操作・説明を隠します。キーまたはクリックで表示を戻してもツアーは続き、停止ボタンで中止できます。");
+            Add("tour.stop","Stop tour","ツアー停止");
             // 状態
             // 左の天体ツリー（太陽系 ▸ 惑星 ▸ 衛星）。
             Add("tree.title","Solar System","太陽系");
