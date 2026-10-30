@@ -34,7 +34,7 @@ namespace Omni.SolarSystem.Tests{
             s.SetProfile(ExplorationProfile.Full);
             var state=new SolarCatalogViewState();
             using var view=new SolarCatalogView(s,state);
-            bool Has(string id)=>view.Root.Q<ListView>("catalog-results").itemsSource.Cast<ValueTuple<SolarCatalogHierarchy.Node,int>>().Any(row=>row.Item1.Target.Id.Value==id);
+            bool Has(string id)=>Enumerable.Range(0,view.Root.Q<TreeView>("catalog-results").itemsSource.Count).Select(i=>view.Root.Q<TreeView>("catalog-results").GetItemDataForIndex<ValueTuple<SolarCatalogHierarchy.Node,int>>(i)).Any(row=>row.Item1.Target.Id.Value==id);
             Assert.That(Has("naif:301"),Is.True);
             state.Toggle(Id("naif:399"));s.SetPage(0);
             Assert.That(Has("naif:301"),Is.False);

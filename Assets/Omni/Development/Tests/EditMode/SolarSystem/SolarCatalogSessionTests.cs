@@ -51,8 +51,8 @@ namespace Omni.SolarSystem.Tests{
                     session.SetProfile(ExplorationProfile.Standard);
                     string Description(SolarBody body){
                         var id=SolarExplorationCatalog.IdOf(body);state.ToggleDetail(id);
-                        var list=view.Root.Q<ListView>("catalog-results");
-                        var rows=list.itemsSource.Cast<ValueTuple<SolarCatalogHierarchy.Node,int>>().ToArray();
+                        var list=view.Root.Q<TreeView>("catalog-results");
+                        var rows=Enumerable.Range(0,list.itemsSource.Count).Select(i=>list.GetItemDataForIndex<ValueTuple<SolarCatalogHierarchy.Node,int>>(i)).ToArray();
                         int index=Array.FindIndex(rows,row=>row.Item1.Target.Id==id);
                         var element=list.makeItem();list.bindItem(element,index);
                         return element.Q<Label>("catalog-description-"+id.Value).text;
@@ -84,7 +84,7 @@ namespace Omni.SolarSystem.Tests{
         [Test] public void CatalogShowsDetailsOnDemandAndCountsOnlyDuringSearch(){
             var state=new SolarCatalogViewState();
             using(var session=new ExplorationSession(Catalog()))using(var view=new SolarCatalogView(session,state)){
-                var list=view.Root.Q<ListView>("catalog-results");var rows=list.itemsSource.Cast<ValueTuple<SolarCatalogHierarchy.Node,int>>().ToArray();
+                var list=view.Root.Q<TreeView>("catalog-results");var rows=Enumerable.Range(0,list.itemsSource.Count).Select(i=>list.GetItemDataForIndex<ValueTuple<SolarCatalogHierarchy.Node,int>>(i)).ToArray();
                 var id=SolarExplorationCatalog.IdOf(SolarBody.Earth);int index=Array.FindIndex(rows,row=>row.Item1.Target.Id==id);
                 var element=list.makeItem();list.bindItem(element,index);
                 Assert.That(element.Q<Label>("catalog-description-"+id.Value).style.display.value,Is.EqualTo(DisplayStyle.None));
@@ -102,7 +102,7 @@ namespace Omni.SolarSystem.Tests{
                 using(var view=new SolarCatalogView(session,state)){state.ToggleDetail(id);}
                 using(var view=new SolarCatalogView(session,state)){
                     Assert.That(state.ExpandedDetail,Is.EqualTo(id));
-                    var list=view.Root.Q<ListView>("catalog-results");var rows=list.itemsSource.Cast<ValueTuple<SolarCatalogHierarchy.Node,int>>().ToArray();
+                    var list=view.Root.Q<TreeView>("catalog-results");var rows=Enumerable.Range(0,list.itemsSource.Count).Select(i=>list.GetItemDataForIndex<ValueTuple<SolarCatalogHierarchy.Node,int>>(i)).ToArray();
                     int index=Array.FindIndex(rows,row=>row.Item1.Target.Id==id);var element=list.makeItem();list.bindItem(element,index);
                     Assert.That(element.Q<Label>("catalog-description-"+id.Value).style.display.value,Is.EqualTo(DisplayStyle.Flex));
                     list.unbindItem(element,index);list.bindItem(element,0);
@@ -131,7 +131,7 @@ namespace Omni.SolarSystem.Tests{
                     var id=SolarExplorationCatalog.IdOf(SolarBody.Sun);Button button=null;
                     deadline=UnityEditor.EditorApplication.timeSinceStartup+5;
                     while(button==null&&UnityEditor.EditorApplication.timeSinceStartup<deadline){SolarSystemHudEditModeTests.UpdateRuntimePanels();UnityEditor.EditorApplication.QueuePlayerLoopUpdate();UnityEditorInternal.InternalEditorUtility.RepaintAllViews();yield return null;button=view.Root.Q<Button>("catalog-detail-"+id.Value);}
-                    Assert.That(button,Is.Not.Null,"root="+view.Root.worldBound+" list="+view.Root.Q<ListView>("catalog-results").worldBound);button.Focus();yield return null;
+                    Assert.That(button,Is.Not.Null,"root="+view.Root.worldBound+" list="+view.Root.Q<TreeView>("catalog-results").worldBound);button.Focus();yield return null;
                     void Key(EventType type){using(var evt=type==EventType.KeyDown?KeyDownEvent.GetPooled(new Event{type=type,keyCode=KeyCode.Space}):null){if(evt!=null)button.SendEvent(evt);}if(type==EventType.KeyUp)using(var evt=KeyUpEvent.GetPooled(new Event{type=type,keyCode=KeyCode.Space}))button.SendEvent(evt);}
                     Key(EventType.KeyDown);Assert.That(state.ExpandedDetail,Is.EqualTo(id));
                     Key(EventType.KeyDown);Assert.That(state.ExpandedDetail,Is.EqualTo(id),"キーリピートで閉じない");
@@ -142,18 +142,32 @@ namespace Omni.SolarSystem.Tests{
                 }
             }finally{if(host!=null)UnityEngine.Object.DestroyImmediate(host);if(panel!=null)UnityEngine.Object.DestroyImmediate(panel);if(target!=null){target.Release();UnityEngine.Object.DestroyImmediate(target);}}
         }
+        [Test] public void TreeExpansionSyncsStateWithoutSelecting(){
+            using(var session=new ExplorationSession(Catalog()))using(var view=new SolarCatalogView(session)){
+                session.SetProfile(ExplorationProfile.Standard);
+                var tree=view.Root.Q<TreeView>("catalog-results");var mars=SolarExplorationCatalog.IdOf(SolarBody.Mars);
+                int index=Enumerable.Range(0,tree.itemsSource.Count).First(i=>tree.GetItemDataForIndex<ValueTuple<SolarCatalogHierarchy.Node,int>>(i).Item1.Target.Id==mars);
+                var row=tree.makeItem();tree.bindItem(row,index);var button=row.Q<Button>("catalog-target-"+mars.Value);
+                int id=tree.GetIdForIndex(index);Assert.That(tree.IsExpanded(id),Is.True);
+                tree.CollapseItem(id);
+                Assert.That(tree.IsExpanded(id),Is.False);Assert.That(session.Current,Is.Null);
+                tree.ExpandItem(id);
+                Assert.That(tree.IsExpanded(id),Is.True);Assert.That(session.Current,Is.Null);
+                Assert.That(row.Query<Button>().ToList().Any(b=>(b.name??"").StartsWith("catalog-expand-")),Is.False);
+            }
+        }
         [Test] public void CatalogUsesFixedScaleWithoutScaleSelector(){
             using(var session=new ExplorationSession(Catalog()))using(var view=new SolarCatalogView(session)){
                 Assert.That(view.Root.Q<DropdownField>("catalog-scale"),Is.Null);
                 Assert.That(view.Root.Q<DropdownField>("catalog-profile"),Is.Not.Null);
                 Assert.That(view.Root.style.width.value.value,Is.EqualTo(380));
-                Assert.That(view.Root.Q<ListView>("catalog-results").style.minHeight.value.value,Is.EqualTo(88));
+                Assert.That(view.Root.Q<TreeView>("catalog-results").style.minHeight.value.value,Is.EqualTo(88));
             }
         }
         [Test] public void AllTargetsAreAvailableWithoutCreatingOneButtonPerTarget(){
             using(var session=new ExplorationSession(Catalog()))using(var view=new SolarCatalogView(session)){
                 session.SetProfile(ExplorationProfile.Full);
-                var list=view.Root.Q<ListView>("catalog-results");var matches=session.Matches;
+                var list=view.Root.Q<TreeView>("catalog-results");var matches=session.Matches;
                 Assert.That(matches.Count,Is.EqualTo(47381));
                 Assert.That(list.itemsSource.Count,Is.GreaterThanOrEqualTo(matches.Count));
                 Assert.That(view.Root.Q<Button>("catalog-page-next"),Is.Null);
@@ -164,8 +178,8 @@ namespace Omni.SolarSystem.Tests{
         }
         [Test] public void RebindingARowUpdatesItsTargetAndSelection(){
             using(var session=new ExplorationSession(Catalog()))using(var view=new SolarCatalogView(session)){
-                session.SetProfile(ExplorationProfile.Full);var list=view.Root.Q<ListView>("catalog-results");
-                var rows=list.itemsSource.Cast<ValueTuple<SolarCatalogHierarchy.Node,int>>().ToArray();
+                session.SetProfile(ExplorationProfile.Full);var list=view.Root.Q<TreeView>("catalog-results");
+                var rows=Enumerable.Range(0,list.itemsSource.Count).Select(i=>list.GetItemDataForIndex<ValueTuple<SolarCatalogHierarchy.Node,int>>(i)).ToArray();
                 var element=list.makeItem();list.bindItem(element,0);
                 var button=element.Q<Button>("catalog-target-"+rows[0].Item1.Target.Id.Value);Assert.That(button,Is.Not.Null);
                 Assert.That(session.Select(rows[32].Item1.Target.Id),Is.True);

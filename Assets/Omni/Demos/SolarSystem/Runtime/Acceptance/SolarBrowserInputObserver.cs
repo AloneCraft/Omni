@@ -67,9 +67,9 @@ namespace Omni.SolarSystem{
             state.frame=Time.frameCount;state.time=Time.realtimeSinceStartupAsDouble;state.screenWidth=Screen.width;state.screenHeight=Screen.height;state.earth=Bounds(earth);state.moon=Bounds(moon);
             var outer=root as ScrollView;state.catalogViewport=new RectData();
             if(outer!=null&&outer.panel==panel){Rect r=outer.contentViewport.worldBound;var pickedOuter=panel.Pick(r.center);state.catalogViewport=new RectData{x=r.x,y=r.y,width=r.width,height=r.height,pick=pickedOuter!=null&&(pickedOuter==outer||outer.Contains(pickedOuter))};state.catalogScrollOffset=outer.verticalScroller.value;}
-            var results=root.Q<ListView>("catalog-results")?.Q<ScrollView>();state.resultsViewport=new RectData();
+            var results=root.Q<TreeView>("catalog-results")?.Q<ScrollView>();state.resultsViewport=new RectData();
             if(results!=null&&results.panel==panel){Rect vr=results.contentViewport.worldBound;var vp=panel.Pick(vr.center);state.resultsViewport=new RectData{x=vr.x,y=vr.y,width=vr.width,height=vr.height,pick=vp!=null&&(vp==results||results.Contains(vp))};state.scrollOffset=results.verticalScroller.value;}
-            var list=root.Q<ListView>("catalog-results");state.matches=session.Matches.Count;state.visibleRows=list?.itemsSource?.Count??0;state.materializedButtons=0;state.firstVisibleId="";state.lastVisibleId="";
+            var list=root.Q<TreeView>("catalog-results");state.matches=session.Matches.Count;state.visibleRows=list?.itemsSource?.Count??0;state.materializedButtons=0;state.firstVisibleId="";state.lastVisibleId="";
             float firstY=float.PositiveInfinity,lastY=float.NegativeInfinity;
             if(list!=null)foreach(var button in list.Query<Button>().ToList()){
                 if(!(button.name??"").StartsWith("catalog-target-",StringComparison.Ordinal))continue;

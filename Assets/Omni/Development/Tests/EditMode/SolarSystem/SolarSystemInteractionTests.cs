@@ -80,12 +80,12 @@ namespace Omni.SolarSystem.Tests{
                     while(UnityEditor.EditorApplication.timeSinceStartup<deadline){
                         SolarSystemHudEditModeTests.UpdateRuntimePanels();UnityEditor.EditorApplication.QueuePlayerLoopUpdate();UnityEditorInternal.InternalEditorUtility.RepaintAllViews();yield return null;
                         var bounds=hud.Root?.Q("solar-time-bar")?.worldBound??default;
-                        var listBounds=catalog.Root.Q<ListView>("catalog-results")?.worldBound??default;
+                        var listBounds=catalog.Root.Q<TreeView>("catalog-results")?.worldBound??default;
                         var catalogBounds=catalog.Root.worldBound;
                         if(float.IsFinite(bounds.yMax)&&bounds.height>0&&float.IsFinite(listBounds.yMax)&&listBounds.width>0&&listBounds.height>0&&float.IsFinite(catalogBounds.yMax)&&catalogBounds.height>0)break;
                     }
                     var root=hud.Root;Assert.That(root,Is.Not.Null);
-                    var list=catalog.Root.Q<ListView>("catalog-results");
+                    var list=catalog.Root.Q<TreeView>("catalog-results");
                     Assert.That(root.Q<ScrollView>("catalog-details"),Is.Null);
                     Assert.That(float.IsFinite(list.worldBound.yMax)&&float.IsFinite(catalog.Root.worldBound.yMax),Is.True,"レイアウトが期限内に確定すること: list="+list.worldBound+" catalog="+catalog.Root.worldBound);
                     Assert.That(list.worldBound.xMax,Is.LessThanOrEqualTo(catalog.Root.worldBound.xMax));

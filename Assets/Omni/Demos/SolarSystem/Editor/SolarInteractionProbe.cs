@@ -111,6 +111,31 @@ namespace Omni.SolarSystem.Editor{
                     Need(!director.CatalogMinorNavigationActive&&director.TryCatalogMinorExposure(out float stoppedEv)&&Math.Abs(selectedEv-stoppedEv)<.000001f,"Minor exposure survives navigation cancellation");
                     director.MinorBodies.Selected=-1;
                     Need(!director.TryCatalogMinorExposure(out _),"Cleared rendered selection releases minor exposure");
+                    session.SetProfile(ExplorationProfile.Standard);session.SetQuery("");
+                    var tree=root.Q<TreeView>("catalog-results");var mars=SolarExplorationCatalog.IdOf(SolarBody.Mars);
+                    int index=Enumerable.Range(0,tree.itemsSource.Count).First(i=>tree.GetItemDataForIndex<(SolarCatalogHierarchy.Node node,int depth)>(i).node.Target.Id==mars);
+                    tree.ScrollToItem(index);phase=5;phaseStart=EditorApplication.timeSinceStartup;Save();return;
+                }
+                if(phase==5){
+                    if(EditorApplication.timeSinceStartup-phaseStart<.5)return;
+                    var tree=root.Q<TreeView>("catalog-results");var mars=SolarExplorationCatalog.IdOf(SolarBody.Mars);
+                    int index=Enumerable.Range(0,tree.itemsSource.Count).First(i=>tree.GetItemDataForIndex<(SolarCatalogHierarchy.Node node,int depth)>(i).node.Target.Id==mars);
+                    var button=ButtonFor(mars);Need(button!=null,"Mars row is materialized");button.Focus();
+                    int id=tree.GetIdForIndex(index);var selected=session.Current?.Id;before=director.CameraController.Position;
+                    using(var evt=NavigationMoveEvent.GetPooled(NavigationMoveEvent.Direction.Left,EventModifiers.None))button.SendEvent(evt);
+                    Need(!tree.IsExpanded(id),"Left collapses Mars through attached UI event");
+                    Need(session.Current?.Id==selected&&director.CameraController.Position.Equals(before),"Collapse preserves target and camera");
+                    phase=6;phaseStart=EditorApplication.timeSinceStartup;Save();return;
+                }
+                if(phase==6){
+                    if(EditorApplication.timeSinceStartup-phaseStart<.2)return;
+                    var tree=root.Q<TreeView>("catalog-results");var mars=SolarExplorationCatalog.IdOf(SolarBody.Mars);
+                    int index=Enumerable.Range(0,tree.itemsSource.Count).First(i=>tree.GetItemDataForIndex<(SolarCatalogHierarchy.Node node,int depth)>(i).node.Target.Id==mars);
+                    var button=ButtonFor(mars);Need(button!=null,"Collapsed Mars row is materialized");
+                    int id=tree.GetIdForIndex(index);var selected=session.Current?.Id;before=director.CameraController.Position;
+                    using(var evt=NavigationMoveEvent.GetPooled(NavigationMoveEvent.Direction.Right,EventModifiers.None))button.SendEvent(evt);
+                    Need(tree.IsExpanded(id),"Right expands Mars through attached UI event");
+                    Need(session.Current?.Id==selected&&director.CameraController.Position.Equals(before),"Tree arrows preserve target and camera");
                     report.status="Passed";Finish();
                 }
             }catch(Exception e){report.status="Failed";report.error=e.ToString();Finish();}

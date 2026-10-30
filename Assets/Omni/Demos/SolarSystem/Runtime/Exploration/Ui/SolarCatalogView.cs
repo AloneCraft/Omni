@@ -52,7 +52,9 @@ namespace Omni.SolarSystem.Exploration.Ui{
         private readonly SolarCatalogViewState state;
         private readonly TextField query;
         private readonly DropdownField profile;
-        private readonly ListView results;
+        private readonly TreeView results;
+        private readonly Dictionary<ExplorationTargetId,int> treeIds=new Dictionary<ExplorationTargetId,int>();
+        private bool syncingTree;
         private readonly Button context;
         private readonly Label countLabel,movement;
         private IVisualElementScheduledItem layoutPoll;
@@ -82,7 +84,7 @@ namespace Omni.SolarSystem.Exploration.Ui{
             this.query.labelElement.style.minWidth=78;this.query.labelElement.style.width=78;
             this.context=new Button(()=>{if(this.session.Query.Length==0){this.state.ToggleContext();this.Render();}}){name="catalog-galactic-context",focusable=false};this.context.style.unityTextAlign=TextAnchor.MiddleLeft;this.context.style.whiteSpace=WhiteSpace.Normal;this.Root.Add(this.context);
             this.context.style.backgroundColor=new Color(.06f,.12f,.16f);this.context.style.color=SolarCatalogTheme.Accent;
-            this.results=new ListView{itemsSource=this.visibleRows,virtualizationMethod=CollectionVirtualizationMethod.DynamicHeight,selectionType=SelectionType.None,name="catalog-results"};
+            this.results=new TreeView{virtualizationMethod=CollectionVirtualizationMethod.DynamicHeight,selectionType=SelectionType.None,name="catalog-results"};
             this.results.style.minWidth=0;
             var resultsScroll=this.results.Q<ScrollView>();
             resultsScroll.verticalScrollerVisibility=ScrollerVisibility.Hidden;resultsScroll.horizontalScrollerVisibility=ScrollerVisibility.Hidden;
@@ -97,6 +99,14 @@ namespace Omni.SolarSystem.Exploration.Ui{
             this.Root.RegisterCallback<KeyUpEvent>(evt=>{if(evt.keyCode==KeyCode.Space){this.spaceHeld=false;}},TrickleDown.TrickleDown);
             this.Root.RegisterCallback<FocusOutEvent>(evt=>{if(evt.relatedTarget is not VisualElement next||!this.Root.Contains(next)){this.spaceHeld=false;}});
             this.Root.RegisterCallback<PointerDownEvent>(evt=>evt.StopPropagation());this.Root.RegisterCallback<PointerUpEvent>(evt=>evt.StopPropagation());this.Root.RegisterCallback<WheelEvent>(evt=>evt.StopPropagation());
+            this.results.itemExpandedChanged+=change=>{
+                if(this.syncingTree)return;
+                var item=this.results.GetItemDataForId<(SolarCatalogHierarchy.Node node,int depth)>(change.id);
+                if(this.session.Query.Length>0){this.syncingTree=true;this.results.ExpandItem(change.id);this.syncingTree=false;return;}
+                if(this.state.IsCollapsed(item.node.Target.Id)==change.isExpanded)this.state.Toggle(item.node.Target.Id);
+                this.RefreshVisibleRows();this.renderedRevision=this.state.Revision;
+                if(!this.state.ExpandedDetail.IsEmpty&&!this.visibleRows.Exists(row=>row.node.Target.Id==this.state.ExpandedDetail))this.state.CloseDetail();
+            };
             this.session.Changed+=this.Render;this.Render();
             var viewport=((ScrollView)this.Root).contentViewport;
             viewport.RegisterCallback<GeometryChangedEvent>(evt=>this.FitResults());
@@ -119,17 +129,17 @@ namespace Omni.SolarSystem.Exploration.Ui{
             float height=label.layout.height;return float.IsFinite(height)&&height>0?height:24;
         }
         private sealed class VirtualRow{
-            public VisualElement Root;public Button Toggle,Target,Detail;public Label Description;public int Index=-1;public ExplorationTargetId Id;
+            public VisualElement Root;public Button Target,Detail;public Label Description;public int Index=-1;public ExplorationTargetId Id;
         }
         private VisualElement MakeRow(){
-            var row=new VirtualRow{Root=new VisualElement(),Toggle=new Button(),Target=new Button(),Detail=new Button(),Description=new Label()};
+            var row=new VirtualRow{Root=new VisualElement(),Target=new Button(),Detail=new Button(),Description=new Label()};
             row.Detail.style.width=44;row.Detail.style.minWidth=44;row.Detail.style.maxWidth=44;row.Detail.style.height=44;row.Detail.style.paddingLeft=0;row.Detail.style.paddingRight=0;row.Detail.style.alignItems=Align.Center;row.Detail.style.justifyContent=Justify.Center;
             var icon=new Label("i"){pickingMode=PickingMode.Ignore,name="detail-icon"};icon.style.width=18;icon.style.height=18;icon.style.borderTopWidth=1;icon.style.borderBottomWidth=1;icon.style.borderLeftWidth=1;icon.style.borderRightWidth=1;icon.style.borderTopLeftRadius=9;icon.style.borderTopRightRadius=9;icon.style.borderBottomLeftRadius=9;icon.style.borderBottomRightRadius=9;icon.style.unityTextAlign=TextAnchor.MiddleCenter;icon.style.fontSize=14;row.Detail.Add(icon);
             void DetailBorder(bool active){var color=active?SolarCatalogTheme.Accent:new Color(.06f,.12f,.16f);row.Detail.style.borderTopColor=color;row.Detail.style.borderBottomColor=color;row.Detail.style.borderLeftColor=color;row.Detail.style.borderRightColor=color;}
             row.Detail.RegisterCallback<MouseEnterEvent>(evt=>DetailBorder(true));row.Detail.RegisterCallback<MouseLeaveEvent>(evt=>DetailBorder(row.Detail.panel?.focusController.focusedElement==row.Detail));
             row.Detail.RegisterCallback<FocusInEvent>(evt=>DetailBorder(true));row.Detail.RegisterCallback<FocusOutEvent>(evt=>DetailBorder(false));
             row.Root.userData=row;
-            var header=Row();header.style.flexWrap=Wrap.NoWrap;header.Add(row.Toggle);header.Add(row.Target);header.Add(row.Detail);
+            var header=Row();header.style.flexWrap=Wrap.NoWrap;header.Add(row.Target);header.Add(row.Detail);
             row.Root.Add(header);row.Root.Add(row.Description);
             row.Description.style.whiteSpace=WhiteSpace.Normal;row.Description.style.paddingLeft=12;row.Description.style.paddingRight=12;
             void ToggleDetail(){if(row.Index<0)return;var id=row.Id;this.state.ToggleDetail(id);this.results.RefreshItems();this.results.schedule.Execute(()=>{if(!this.disposed)this.results.Q<Button>("catalog-detail-"+id.Value)?.Focus();});}
@@ -142,17 +152,13 @@ namespace Omni.SolarSystem.Exploration.Ui{
                 if(evt.keyCode==KeyCode.Space&&!this.spaceHeld&&row.Index>=0){this.spaceHeld=true;ToggleDetail();}
             },TrickleDown.TrickleDown);
             row.Detail.RegisterCallback<KeyUpEvent>(evt=>{if(evt.keyCode==KeyCode.Space){this.spaceHeld=false;evt.StopImmediatePropagation();}},TrickleDown.TrickleDown);
-            row.Toggle.focusable=false;row.Toggle.clicked+=()=>{if(row.Index>=0&&this.session.Query.Length==0){this.state.Toggle(row.Id);this.Render();}};
             row.Target.clicked+=()=>{if(row.Index>=0)this.session.ActivateTarget(row.Id);};
             row.Target.style.unityTextAlign=TextAnchor.MiddleLeft;row.Target.style.whiteSpace=WhiteSpace.Normal;row.Target.style.flexShrink=1;row.Target.style.flexGrow=1;
             this.BindTargetInput(row);return row.Root;
         }
         private void BindRow(VisualElement element,int index){
-            var row=(VirtualRow)element.userData;var item=this.visibleRows[index];var target=item.node.Target;row.Index=index;row.Id=target.Id;
-            float scale=this.state.UiPercent/100f;row.Root.style.marginLeft=Math.Min(item.depth+1,12)*16*scale;
-            row.Toggle.name="catalog-expand-"+target.Id.Value;row.Toggle.style.width=44*scale;row.Toggle.style.minWidth=44*scale;row.Toggle.style.maxWidth=44*scale;row.Toggle.style.flexShrink=0;
-            row.Toggle.style.visibility=item.node.Children.Count>0?Visibility.Visible:Visibility.Hidden;
-            row.Toggle.text=this.session.Query.Length>0||!this.state.IsCollapsed(target.Id)?"▼":"▶";
+            var row=(VirtualRow)element.userData;var item=this.results.GetItemDataForIndex<(SolarCatalogHierarchy.Node node,int depth)>(index);var target=item.node.Target;row.Index=index;row.Id=target.Id;
+            row.Root.style.marginLeft=0;
             row.Detail.name="catalog-detail-"+target.Id.Value;
             bool expanded=this.state.ExpandedDetail==target.Id;
             row.Detail.tooltip=expanded?Text("詳細を閉じる","Hide details"):Text("詳細を表示","Show details");
@@ -179,12 +185,28 @@ namespace Omni.SolarSystem.Exploration.Ui{
             button.RegisterCallback<FocusOutEvent>(evt=>{button.style.borderTopColor=Color.clear;button.style.borderBottomColor=Color.clear;});
             button.RegisterCallback<FocusInEvent>(evt=>{button.style.borderTopColor=SolarCatalogTheme.Accent;button.style.borderBottomColor=SolarCatalogTheme.Accent;});
             button.RegisterCallback<NavigationMoveEvent>(evt=>{
-                int step=evt.direction==NavigationMoveEvent.Direction.Up||evt.direction==NavigationMoveEvent.Direction.Left?-1:
-                    evt.direction==NavigationMoveEvent.Direction.Down||evt.direction==NavigationMoveEvent.Direction.Right?1:0;
-                if(step==0){return;}evt.StopImmediatePropagation();
-                if(this.visibleRows.Count==0)return;int index=row.Index,next=Math.Clamp(index+step,0,this.visibleRows.Count-1);
-                if(index>=0&&next!=index){var id=this.visibleRows[next].node.Target.Id;this.results.ScrollToItem(next);this.results.schedule.Execute(()=>{if(this.disposed)return;var target=this.results.Q<Button>("catalog-target-"+id.Value);target?.Focus();});}
+                int index=row.Index;if(index<0)return;
+                var direction=evt.direction;int next=index;
+                if(direction==NavigationMoveEvent.Direction.Left||direction==NavigationMoveEvent.Direction.Right){
+                    evt.StopImmediatePropagation();int id=this.results.GetIdForIndex(index);
+                    var item=this.results.GetItemDataForIndex<(SolarCatalogHierarchy.Node node,int depth)>(index);
+                    bool expanded=this.results.IsExpanded(id);
+                    if(direction==NavigationMoveEvent.Direction.Left){
+                        if(expanded&&item.node.Children.Count>0&&this.session.Query.Length==0)this.results.CollapseItem(id);
+                        else for(int i=index-1;i>=0;i--)if(this.visibleRows[i].depth<item.depth){next=i;break;}
+                    }else if(item.node.Children.Count>0){if(!expanded)this.results.ExpandItem(id);else next=Math.Min(index+1,this.visibleRows.Count-1);}
+                }else{
+                    int step=direction==NavigationMoveEvent.Direction.Up?-1:direction==NavigationMoveEvent.Direction.Down?1:0;
+                    if(step==0)return;evt.StopImmediatePropagation();next=Math.Clamp(index+step,0,this.visibleRows.Count-1);
+                }
+                var targetId=this.visibleRows[next].node.Target.Id;this.results.ScrollToItem(next);
+                this.results.schedule.Execute(()=>{if(!this.disposed)this.results.Q<Button>("catalog-target-"+targetId.Value)?.Focus();});
             },TrickleDown.TrickleDown);
+        }
+        /// <summary>TreeView が管理する表示順を、行フォーカスの移動に使用する。</summary>
+        private void RefreshVisibleRows(){
+            this.visibleRows.Clear();
+            for(int i=0;i<this.results.itemsSource.Count;i++)this.visibleRows.Add(this.results.GetItemDataForIndex<(SolarCatalogHierarchy.Node node,int depth)>(i));
         }
         private static string DisplayName(ExplorationTarget target)=>target.LegacyBody>=0&&target.LegacyBody<SolarBodies.Count?SolarSystemStrings.BodyName((SolarBody)target.LegacyBody):target.Name;
         private static string Kind(ExplorationTarget target){
@@ -199,8 +221,24 @@ namespace Omni.SolarSystem.Exploration.Ui{
             bool rowsChanged=matchesChanged||this.renderedRevision!=this.state.Revision;
             if(rowsChanged){
                 this.renderedMatches=this.session.Matches;this.renderedRevision=this.state.Revision;this.visibleRows.Clear();
-                void Append(SolarCatalogHierarchy.Node node,int depth){this.visibleRows.Add((node,depth));if(searching||!this.state.IsCollapsed(node.Target.Id)){foreach(var child in node.Children)Append(child,depth+1);}}
-                if(this.session.Matches.Count>0&&(searching||!this.state.ContextCollapsed))Append(SolarCatalogHierarchy.Build(this.session,SolarExplorationCatalog.IdOf(SolarBody.Sun),this.session.Matches),0);
+                this.syncingTree=true;
+                try{
+                    var roots=new List<TreeViewItemData<(SolarCatalogHierarchy.Node node,int depth)>>();
+                    TreeViewItemData<(SolarCatalogHierarchy.Node node,int depth)> Build(SolarCatalogHierarchy.Node node,int depth){
+                        if(!this.treeIds.TryGetValue(node.Target.Id,out int id)){id=this.treeIds.Count+1;this.treeIds.Add(node.Target.Id,id);}
+                        var children=new List<TreeViewItemData<(SolarCatalogHierarchy.Node node,int depth)>>();
+                        foreach(var child in node.Children)children.Add(Build(child,depth+1));
+                        return new TreeViewItemData<(SolarCatalogHierarchy.Node node,int depth)>(id,(node,depth),children);
+                    }
+                    if(this.session.Matches.Count>0&&(searching||!this.state.ContextCollapsed))roots.Add(Build(SolarCatalogHierarchy.Build(this.session,SolarExplorationCatalog.IdOf(SolarBody.Sun),this.session.Matches),0));
+                    this.results.SetRootItems(roots);this.results.ExpandAll();
+                    void Restore(TreeViewItemData<(SolarCatalogHierarchy.Node node,int depth)> item){
+                        foreach(var child in item.children)Restore(child);
+                        if(!searching&&this.state.IsCollapsed(item.data.node.Target.Id))this.results.CollapseItem(item.id,false,false);
+                    }
+                    foreach(var root in roots)Restore(root);
+                    this.results.RefreshItems();this.RefreshVisibleRows();
+                }finally{this.syncingTree=false;}
                 if(!this.state.ExpandedDetail.IsEmpty&&!this.visibleRows.Exists(row=>row.node.Target.Id==this.state.ExpandedDetail))this.state.CloseDetail();
             }
             this.context.text=(searching||!this.state.ContextCollapsed?"▼ ":"▶ ")+Text("銀河系中心のブラックホール","Galactic Centre Black Hole");
