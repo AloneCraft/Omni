@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Omni.SolarSystem{
     /// <summary>
     /// SolarSystem の BGM（claimed_by_the_void_loop.mp3 をループ再生）。M キーまたは HUD の「音楽」でミュート、起動引数・URL クエリ solar-music=0 で無効にします。
-    /// ブラウザの自動再生制限のため、最初の入力（キー・マウス）があるまで鳴らしません。
+    /// Webではブラウザの自動再生制限のため、最初の入力があるまで鳴らしません。
     /// </summary>
     [RequireComponent(typeof(AudioSource))]
     public sealed class SolarSystemMusic:MonoBehaviour{
@@ -32,7 +32,8 @@ namespace Omni.SolarSystem{
         private void Update(){
             if(!Application.isPlaying||this.m_Source==null||this.m_Disabled||this.m_Director==null){return;}
             this.m_Source.mute=this.m_Director.MusicMuted;
-            if(!this.m_Source.isPlaying&&this.m_Director.AnyInputSeen){this.m_Source.Play();}
+            bool gestureRequired=Application.platform==RuntimePlatform.WebGLPlayer&&!Application.isEditor;
+            if(!this.m_Source.isPlaying&&(!gestureRequired||this.m_Director.AnyInputSeen)){this.m_Source.Play();}
         }
     }
 }

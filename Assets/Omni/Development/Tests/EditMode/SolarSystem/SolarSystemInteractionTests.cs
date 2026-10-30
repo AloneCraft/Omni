@@ -16,6 +16,11 @@ namespace Omni.SolarSystem.Tests{
     /// 周回・ズーム、天体の物理量（既知値）。画面と実入力は Tools/Invoke-SolarSystemEditorInput.ps1 で確かめます。
     /// </summary>
     public sealed class SolarSystemInteractionTests{
+        [TestCase("0",true)] [TestCase("off",true)] [TestCase("false",true)] [TestCase("1",false)]
+        public void MusicDisableArgumentControlsOptOut(string value,bool disabled){
+            Assert.That(SolarSystemMusic.IsDisabledByArguments(new[]{"solar-music="+value},""),Is.EqualTo(disabled));
+            Assert.That(SolarSystemMusic.IsDisabledByArguments(Array.Empty<string>(),"https://example.invalid/?solar-music="+value),Is.EqualTo(disabled));
+        }
         private static readonly string[] HudSources={
             "Assets/Omni/Demos/SolarSystem/Runtime/Presentation/SolarSystemHud.cs",
         };

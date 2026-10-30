@@ -700,6 +700,9 @@ namespace Omni.SolarSystem{
 
         private SolarSystemInputSnapshot ReadInput(){
             var input=new SolarSystemInputSnapshot();
+            // Webの音声開始条件はUIの入力消費より先に観測し、タッチも含める。
+            Keyboard activityKeyboard=Keyboard.current;Mouse activityMouse=Mouse.current;Touchscreen activityTouch=Touchscreen.current;
+            if(activityKeyboard?.anyKey.isPressed==true||activityMouse!=null&&(activityMouse.leftButton.wasPressedThisFrame||activityMouse.rightButton.wasPressedThisFrame||activityMouse.middleButton.wasPressedThisFrame)||activityTouch?.primaryTouch.press.wasPressedThisFrame==true){this.AnyInputSeen=true;}
             if(this.m_InputHud==null){this.m_InputHud=UnityEngine.Object.FindAnyObjectByType<SolarSystemHud>();}
             if(this.m_InputCatalogHost==null){this.m_InputCatalogHost=UnityEngine.Object.FindAnyObjectByType<Omni.SolarSystem.Exploration.Ui.SolarCatalogRuntimeHost>();}
             this.m_InputHud?.UpdatePointerOverUi();
