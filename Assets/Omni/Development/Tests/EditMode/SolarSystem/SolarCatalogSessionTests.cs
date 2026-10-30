@@ -46,14 +46,21 @@ namespace Omni.SolarSystem.Tests{
             var previous=SolarSystemStrings.Language;
             try{
                 SolarSystemStrings.Language=language;
-                using(var session=new ExplorationSession(Catalog()))using(var view=new SolarCatalogView(session)){
-                    bool Has(string text)=>view.Root.Query<Label>().ToList().Any(label=>label.text!=null&&label.text.Contains(text));
-                    Assert.That(session.Select(SolarExplorationCatalog.IdOf(SolarBody.Europa)),Is.True);
-                    Assert.That(Has(image),Is.True);Assert.That(Has(procedural),Is.False);
-                    Assert.That(session.Select(SolarExplorationCatalog.IdOf(SolarBody.Io)),Is.True);
-                    Assert.That(Has(procedural),Is.True);Assert.That(Has(image),Is.False);
-                    Assert.That(session.Select(SolarExplorationCatalog.IdOf(SolarBody.Earth)),Is.True);
-                    Assert.That(Has(procedural)||Has(image),Is.False);
+                var state=new SolarCatalogViewState();
+                using(var session=new ExplorationSession(Catalog()))using(var view=new SolarCatalogView(session,state)){
+                    session.SetProfile(ExplorationProfile.Standard);
+                    string Description(SolarBody body){
+                        var id=SolarExplorationCatalog.IdOf(body);state.ToggleDetail(id);
+                        var list=view.Root.Q<ListView>("catalog-results");
+                        var rows=list.itemsSource.Cast<ValueTuple<SolarCatalogHierarchy.Node,int>>().ToArray();
+                        int index=Array.FindIndex(rows,row=>row.Item1.Target.Id==id);
+                        var element=list.makeItem();list.bindItem(element,index);
+                        return element.Q<Label>("catalog-description-"+id.Value).text;
+                    }
+                    Assert.That(Description(SolarBody.Europa),Does.Contain(image));
+                    Assert.That(Description(SolarBody.Io),Does.Contain(procedural));
+                    Assert.That(Description(SolarBody.Earth),Does.Not.Contain(image).And.Not.Contain(procedural));
+                    Assert.That(session.Current,Is.Null);
                 }
             }finally{SolarSystemStrings.Language=previous;}
         }
@@ -73,6 +80,75 @@ namespace Omni.SolarSystem.Tests{
                     Assert.That(session.Current.Id,Is.EqualTo(id));
                 }
             }finally{SolarSystemStrings.Language=previous;}
+        }
+        [Test] public void CatalogShowsDetailsOnDemandAndCountsOnlyDuringSearch(){
+            var state=new SolarCatalogViewState();
+            using(var session=new ExplorationSession(Catalog()))using(var view=new SolarCatalogView(session,state)){
+                var list=view.Root.Q<ListView>("catalog-results");var rows=list.itemsSource.Cast<ValueTuple<SolarCatalogHierarchy.Node,int>>().ToArray();
+                var id=SolarExplorationCatalog.IdOf(SolarBody.Earth);int index=Array.FindIndex(rows,row=>row.Item1.Target.Id==id);
+                var element=list.makeItem();list.bindItem(element,index);
+                Assert.That(element.Q<Label>("catalog-description-"+id.Value).style.display.value,Is.EqualTo(DisplayStyle.None));
+                state.ToggleDetail(id);list.bindItem(element,index);
+                Assert.That(element.Q<Label>("catalog-description-"+id.Value).style.display.value,Is.EqualTo(DisplayStyle.Flex));
+                Assert.That(element.Q<Label>("catalog-description-"+id.Value).text,Does.Contain(" m"));
+                Assert.That(session.Current,Is.Null);
+                session.SetQuery("Mercury");Assert.That(state.ExpandedDetail.IsEmpty,Is.True);
+                Assert.That(view.Root.Q<Label>("catalog-count").style.display.value,Is.EqualTo(DisplayStyle.Flex));
+            }
+        }
+        [Test] public void ExpandedDetailSurvivesViewReattachAndClosesWhenAncestorIsFolded(){
+            var state=new SolarCatalogViewState();var id=SolarExplorationCatalog.IdOf(SolarBody.Earth);
+            using(var session=new ExplorationSession(Catalog())){
+                using(var view=new SolarCatalogView(session,state)){state.ToggleDetail(id);}
+                using(var view=new SolarCatalogView(session,state)){
+                    Assert.That(state.ExpandedDetail,Is.EqualTo(id));
+                    var list=view.Root.Q<ListView>("catalog-results");var rows=list.itemsSource.Cast<ValueTuple<SolarCatalogHierarchy.Node,int>>().ToArray();
+                    int index=Array.FindIndex(rows,row=>row.Item1.Target.Id==id);var element=list.makeItem();list.bindItem(element,index);
+                    Assert.That(element.Q<Label>("catalog-description-"+id.Value).style.display.value,Is.EqualTo(DisplayStyle.Flex));
+                    list.unbindItem(element,index);list.bindItem(element,0);
+                    Assert.That(element.Q<Label>("catalog-description-"+rows[0].Item1.Target.Id.Value).style.display.value,Is.EqualTo(DisplayStyle.None));
+                    state.Toggle(SolarExplorationCatalog.IdOf(SolarBody.Sun));session.SetPage(0);
+                    Assert.That(state.ExpandedDetail.IsEmpty,Is.True);Assert.That(session.Current,Is.Null);
+                }
+            }
+        }
+        [UnityEngine.TestTools.UnityTest] public System.Collections.IEnumerator DetailSpaceDoesNotRepeatOrSubmitTwice(){
+            GameObject host=null;PanelSettings panel=null;RenderTexture target=null;
+            try{
+                target=new RenderTexture(1280,720,0);target.Create();
+                var source=UnityEditor.AssetDatabase.LoadAssetAtPath<PanelSettings>("Assets/Omni/Demos/SolarSystem/UI/SolarSystemPanel.asset");
+                panel=UnityEngine.Object.Instantiate(source);panel.targetTexture=target;
+                host=new GameObject("Catalog detail input test"){hideFlags=HideFlags.HideAndDontSave};
+                var document=host.AddComponent<PanelRenderer>();document.panelSettings=panel; UnityEngine.UIElements.VisualElement panelRoot=null;document.RegisterUIReloadCallback((renderer,root,version)=>panelRoot=root);
+                double deadline=UnityEditor.EditorApplication.timeSinceStartup+5;
+                while((panelRoot==null||panelRoot.panel==null)&&UnityEditor.EditorApplication.timeSinceStartup<deadline){SolarSystemHudEditModeTests.UpdateRuntimePanels();yield return null;}
+                Assert.That(panelRoot.panel,Is.Not.Null);
+                // EditMode の一時パネルは Game View の Screen 寸法へ依存させない。
+                panelRoot.style.width=1280;panelRoot.style.height=720;
+                var state=new SolarCatalogViewState();
+                using(var session=new ExplorationSession(Catalog()))using(var view=new SolarCatalogView(session,state)){
+                    view.Root.style.height=600;panelRoot.Add(view.Root);
+                    var id=SolarExplorationCatalog.IdOf(SolarBody.Sun);Button button=null;
+                    deadline=UnityEditor.EditorApplication.timeSinceStartup+5;
+                    while(button==null&&UnityEditor.EditorApplication.timeSinceStartup<deadline){SolarSystemHudEditModeTests.UpdateRuntimePanels();UnityEditor.EditorApplication.QueuePlayerLoopUpdate();UnityEditorInternal.InternalEditorUtility.RepaintAllViews();yield return null;button=view.Root.Q<Button>("catalog-detail-"+id.Value);}
+                    Assert.That(button,Is.Not.Null,"root="+view.Root.worldBound+" list="+view.Root.Q<ListView>("catalog-results").worldBound);button.Focus();yield return null;
+                    void Key(EventType type){using(var evt=type==EventType.KeyDown?KeyDownEvent.GetPooled(new Event{type=type,keyCode=KeyCode.Space}):null){if(evt!=null)button.SendEvent(evt);}if(type==EventType.KeyUp)using(var evt=KeyUpEvent.GetPooled(new Event{type=type,keyCode=KeyCode.Space}))button.SendEvent(evt);}
+                    Key(EventType.KeyDown);Assert.That(state.ExpandedDetail,Is.EqualTo(id));
+                    Key(EventType.KeyDown);Assert.That(state.ExpandedDetail,Is.EqualTo(id),"キーリピートで閉じない");
+                    using(var submit=NavigationSubmitEvent.GetPooled(EventModifiers.None))button.SendEvent(submit);
+                    Assert.That(state.ExpandedDetail,Is.EqualTo(id),"標準 Submit で二重実行しない");
+                    Key(EventType.KeyUp);Key(EventType.KeyDown);Assert.That(state.ExpandedDetail.IsEmpty,Is.True);
+                    Assert.That(session.Current,Is.Null);Key(EventType.KeyUp);
+                }
+            }finally{if(host!=null)UnityEngine.Object.DestroyImmediate(host);if(panel!=null)UnityEngine.Object.DestroyImmediate(panel);if(target!=null){target.Release();UnityEngine.Object.DestroyImmediate(target);}}
+        }
+        [Test] public void CatalogUsesFixedScaleWithoutScaleSelector(){
+            using(var session=new ExplorationSession(Catalog()))using(var view=new SolarCatalogView(session)){
+                Assert.That(view.Root.Q<DropdownField>("catalog-scale"),Is.Null);
+                Assert.That(view.Root.Q<DropdownField>("catalog-profile"),Is.Not.Null);
+                Assert.That(view.Root.style.width.value.value,Is.EqualTo(380));
+                Assert.That(view.Root.Q<ListView>("catalog-results").style.minHeight.value.value,Is.EqualTo(88));
+            }
         }
         [Test] public void AllTargetsAreAvailableWithoutCreatingOneButtonPerTarget(){
             using(var session=new ExplorationSession(Catalog()))using(var view=new SolarCatalogView(session)){

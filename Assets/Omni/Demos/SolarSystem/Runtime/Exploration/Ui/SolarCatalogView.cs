@@ -7,16 +7,18 @@ using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace Omni.SolarSystem.Exploration.Ui{
-    /// <summary>各hostが個別に持つ表示倍率。共有PanelSettingsやSceneへ保存しない。</summary>
+    /// <summary>各hostが個別に持つカタログの展開状態。表示倍率は100%に固定する。</summary>
     public sealed class SolarCatalogViewState{
         public int UiPercent{get;private set;}=100;
         private readonly HashSet<ExplorationTargetId> collapsed=new HashSet<ExplorationTargetId>();
         public int Revision{get;private set;}
+        public ExplorationTargetId ExpandedDetail{get;private set;}
+        public void ToggleDetail(ExplorationTargetId id){this.ExpandedDetail=this.ExpandedDetail==id?default:id;}
+        public void CloseDetail(){this.ExpandedDetail=default;}
         public bool ContextCollapsed{get;private set;}
         public bool IsCollapsed(ExplorationTargetId id)=>this.collapsed.Contains(id);
         public void Toggle(ExplorationTargetId id){if(!this.collapsed.Remove(id))this.collapsed.Add(id);this.Revision++;}
         public void ToggleContext(){this.ContextCollapsed=!this.ContextCollapsed;this.Revision++;}
-        public void SetPercent(int percent){if(percent!=100&&percent!=125&&percent!=150){throw new ArgumentOutOfRangeException(nameof(percent));}this.UiPercent=percent;}
     }
 
     /// <summary>文字を縮小しない共通テーマ。寸法は20/18/28、操作高さ44を倍率へ反映する。</summary>
@@ -27,17 +29,17 @@ namespace Omni.SolarSystem.Exploration.Ui{
             float scale=percent/100f;
             root.style.color=new Color(.91f,.95f,.98f);root.style.backgroundColor=Background;
             root.style.paddingLeft=12*scale;root.style.paddingRight=12*scale;root.style.paddingTop=12*scale;root.style.paddingBottom=12*scale;
-            root.style.width=380*scale;root.style.maxWidth=new Length(100,LengthUnit.Percent);root.style.minWidth=0;
+            root.style.width=380*scale;root.style.minWidth=0;
             root.style.unityFontDefinition=SolarSystemFonts.DefinitionFor(SolarSystemStrings.Language);
             root.Query<TextField>().ForEach(field=>{
                 VisualElement input=field.Q(className:"unity-base-text-field__input");
                 if(input!=null){input.style.backgroundColor=new Color(.06f,.12f,.16f);input.style.color=new Color(.91f,.95f,.98f);}
             });
             root.Query<VisualElement>().ForEach(element=>{
-                element.style.fontSize=(element.ClassListContains("catalog-heading")?28:element.ClassListContains("catalog-small")?18:20)*scale;
+                element.style.fontSize=(element.name=="detail-icon"?14:element.ClassListContains("catalog-heading")?28:element.ClassListContains("catalog-small")?18:20)*scale;
                 if(element is Button||element is TextField||element is DropdownField){element.style.minHeight=44*scale;element.style.flexShrink=0;}
                 if(element is Button){element.style.minWidth=44*scale;element.style.paddingLeft=10*scale;element.style.paddingRight=10*scale;}
-                if(element.ClassListContains("catalog-results")){element.style.height=220*scale;element.style.minHeight=88*scale;element.style.flexGrow=0;element.style.flexShrink=0;}
+                if(element.ClassListContains("catalog-results")){element.style.minHeight=88*scale;element.style.flexShrink=0;}
             });
         }
     }
@@ -45,12 +47,15 @@ namespace Omni.SolarSystem.Exploration.Ui{
     /// <summary>Runtime/編集Game/SceneView共通のUI Toolkit View。Sceneやカメラを持たず、明示commandだけをsessionへ渡す。</summary>
     public sealed class SolarCatalogView:IDisposable{
         private readonly IExplorationSession session;
+        private Func<ExplorationTarget,bool> canLandTarget;
+        internal Func<ExplorationTarget,bool> CanLandTarget{get=>this.canLandTarget;set{this.canLandTarget=value;this.Render();}}
         private readonly SolarCatalogViewState state;
         private readonly TextField query;
-        private readonly DropdownField profile,scale;
+        private readonly DropdownField profile;
         private readonly ListView results;
         private readonly Button context;
-        private readonly Label countLabel,name,details,movement;
+        private readonly Label countLabel,movement;
+        private IVisualElementScheduledItem layoutPoll;
         private readonly List<(SolarCatalogHierarchy.Node node,int depth)> visibleRows=new List<(SolarCatalogHierarchy.Node,int)>();
         private IReadOnlyList<ExplorationTarget> renderedMatches;
         private int renderedRevision=-1,renderedPercent;
@@ -69,38 +74,74 @@ namespace Omni.SolarSystem.Exploration.Ui{
         }
         public SolarCatalogView(IExplorationSession session,SolarCatalogViewState state=null){
             this.session=session??throw new ArgumentNullException(nameof(session));this.state=state??new SolarCatalogViewState();
-            this.Root=new ScrollView(ScrollViewMode.Vertical){name="solar-catalog-view"};this.Root.style.flexDirection=FlexDirection.Column;
-            var heading=new Label(Text("太陽系を探す","Explore the Solar System"));heading.AddToClassList("catalog-heading");this.Root.Add(heading);
+            this.Root=new ScrollView(ScrollViewMode.Vertical){name="solar-catalog-view",horizontalScrollerVisibility=ScrollerVisibility.Hidden,verticalScrollerVisibility=ScrollerVisibility.Hidden};this.Root.style.flexDirection=FlexDirection.Column;
+            this.Root.style.maxWidth=new Length(100,LengthUnit.Percent);
             var settings=Row();this.Root.Add(settings);
             this.profile=new DropdownField(new List<string>{Text("代表","Highlights"),Text("詳細","Detailed"),Text("全件","All")},(int)session.Profile){name="catalog-profile"};this.profile.style.flexGrow=1;settings.Add(this.profile);
-            this.scale=new DropdownField(new List<string>{"100%","125%","150%"},this.state.UiPercent==100?0:this.state.UiPercent==125?1:2){name="catalog-scale"};settings.Add(this.scale);
             this.query=new TextField{name="catalog-query",label=Text("検索","Search")};this.Root.Add(this.query);
+            this.query.labelElement.style.minWidth=78;this.query.labelElement.style.width=78;
             this.context=new Button(()=>{if(this.session.Query.Length==0){this.state.ToggleContext();this.Render();}}){name="catalog-galactic-context",focusable=false};this.context.style.unityTextAlign=TextAnchor.MiddleLeft;this.context.style.whiteSpace=WhiteSpace.Normal;this.Root.Add(this.context);
+            this.context.style.backgroundColor=new Color(.06f,.12f,.16f);this.context.style.color=SolarCatalogTheme.Accent;
             this.results=new ListView{itemsSource=this.visibleRows,virtualizationMethod=CollectionVirtualizationMethod.DynamicHeight,selectionType=SelectionType.None,name="catalog-results"};
+            this.results.style.minWidth=0;
+            var resultsScroll=this.results.Q<ScrollView>();
+            resultsScroll.verticalScrollerVisibility=ScrollerVisibility.Hidden;resultsScroll.horizontalScrollerVisibility=ScrollerVisibility.Hidden;
             this.results.AddToClassList("catalog-results");this.results.makeItem=this.MakeRow;this.results.bindItem=this.BindRow;this.results.unbindItem=(element,index)=>{var row=(VirtualRow)element.userData;row.Index=-1;};this.Root.Add(this.results);
-            this.countLabel=new Label();this.countLabel.AddToClassList("catalog-small");this.Root.Add(this.countLabel);
-            var info=new ScrollView(ScrollViewMode.Vertical);info.style.maxHeight=190;info.style.flexShrink=1;this.Root.Add(info);
-            this.name=new Label(Text("対象を選んでください","Select a target"));this.name.AddToClassList("catalog-heading");info.Add(this.name);
-            this.details=new Label();this.details.AddToClassList("catalog-small");this.details.style.whiteSpace=WhiteSpace.Normal;info.Add(this.details);
+            this.countLabel=new Label{name="catalog-count"};this.countLabel.AddToClassList("catalog-small");this.Root.Add(this.countLabel);
             this.movement=new Label();this.movement.AddToClassList("catalog-small");this.Root.Add(this.movement);
+            this.movement.style.whiteSpace=WhiteSpace.Normal;
             this.query.RegisterValueChangedCallback(evt=>session.SetQuery(evt.newValue));
             this.query.RegisterCallback<FocusInEvent>(evt=>this.TextInputFocusChanged?.Invoke(true));
             this.query.RegisterCallback<FocusOutEvent>(evt=>this.TextInputFocusChanged?.Invoke(false));
             this.profile.RegisterValueChangedCallback(evt=>session.SetProfile((ExplorationProfile)this.profile.index));
-            this.scale.RegisterValueChangedCallback(evt=>{this.state.SetPercent(this.scale.index==0?100:this.scale.index==1?125:150);this.Render();});
             this.Root.RegisterCallback<KeyUpEvent>(evt=>{if(evt.keyCode==KeyCode.Space){this.spaceHeld=false;}},TrickleDown.TrickleDown);
             this.Root.RegisterCallback<FocusOutEvent>(evt=>{if(evt.relatedTarget is not VisualElement next||!this.Root.Contains(next)){this.spaceHeld=false;}});
             this.Root.RegisterCallback<PointerDownEvent>(evt=>evt.StopPropagation());this.Root.RegisterCallback<PointerUpEvent>(evt=>evt.StopPropagation());this.Root.RegisterCallback<WheelEvent>(evt=>evt.StopPropagation());
             this.session.Changed+=this.Render;this.Render();
+            var viewport=((ScrollView)this.Root).contentViewport;
+            viewport.RegisterCallback<GeometryChangedEvent>(evt=>this.FitResults());
+            this.results.RegisterCallback<GeometryChangedEvent>(evt=>this.FitResults());
+            this.countLabel.RegisterCallback<GeometryChangedEvent>(evt=>this.FitResults());this.movement.RegisterCallback<GeometryChangedEvent>(evt=>this.FitResults());
+            this.layoutPoll=this.Root.schedule.Execute(this.FitResults).Every(100);
             this.languagePoll=this.Root.schedule.Execute(()=>{if(!this.disposed&&this.renderedLanguage!=SolarSystemStrings.Language)this.Render();}).Every(100);
         }
         private static VisualElement Row(){var row=new VisualElement();row.style.flexDirection=FlexDirection.Row;row.style.flexWrap=Wrap.Wrap;row.style.flexShrink=0;return row;}
+        private void FitResults(){
+            if(this.disposed||this.Root is not ScrollView view)return;
+            float height=view.contentViewport.layout.height,y=this.results.layout.y;
+            if(!float.IsFinite(height)||!float.IsFinite(y)||height<=0)return;
+            float reserved=VisibleHeight(this.countLabel)+VisibleHeight(this.movement);
+            float available=Math.Max(88,height-y-reserved-16);
+            if(!float.IsFinite(this.results.layout.height)||Math.Abs(this.results.layout.height-available)>.5f)this.results.style.height=available;
+        }
+        private static float VisibleHeight(Label label){
+            if(label.style.display.value==DisplayStyle.None)return 0;
+            float height=label.layout.height;return float.IsFinite(height)&&height>0?height:24;
+        }
         private sealed class VirtualRow{
-            public VisualElement Root;public Button Toggle,Target;public int Index=-1;public ExplorationTargetId Id;
+            public VisualElement Root;public Button Toggle,Target,Detail;public Label Description;public int Index=-1;public ExplorationTargetId Id;
         }
         private VisualElement MakeRow(){
-            var row=new VirtualRow{Root=Row(),Toggle=new Button(),Target=new Button()};
-            row.Root.userData=row;row.Root.style.flexWrap=Wrap.NoWrap;row.Root.Add(row.Toggle);row.Root.Add(row.Target);
+            var row=new VirtualRow{Root=new VisualElement(),Toggle=new Button(),Target=new Button(),Detail=new Button(),Description=new Label()};
+            row.Detail.style.width=44;row.Detail.style.minWidth=44;row.Detail.style.maxWidth=44;row.Detail.style.height=44;row.Detail.style.paddingLeft=0;row.Detail.style.paddingRight=0;row.Detail.style.alignItems=Align.Center;row.Detail.style.justifyContent=Justify.Center;
+            var icon=new Label("i"){pickingMode=PickingMode.Ignore,name="detail-icon"};icon.style.width=18;icon.style.height=18;icon.style.borderTopWidth=1;icon.style.borderBottomWidth=1;icon.style.borderLeftWidth=1;icon.style.borderRightWidth=1;icon.style.borderTopLeftRadius=9;icon.style.borderTopRightRadius=9;icon.style.borderBottomLeftRadius=9;icon.style.borderBottomRightRadius=9;icon.style.unityTextAlign=TextAnchor.MiddleCenter;icon.style.fontSize=14;row.Detail.Add(icon);
+            void DetailBorder(bool active){var color=active?SolarCatalogTheme.Accent:new Color(.06f,.12f,.16f);row.Detail.style.borderTopColor=color;row.Detail.style.borderBottomColor=color;row.Detail.style.borderLeftColor=color;row.Detail.style.borderRightColor=color;}
+            row.Detail.RegisterCallback<MouseEnterEvent>(evt=>DetailBorder(true));row.Detail.RegisterCallback<MouseLeaveEvent>(evt=>DetailBorder(row.Detail.panel?.focusController.focusedElement==row.Detail));
+            row.Detail.RegisterCallback<FocusInEvent>(evt=>DetailBorder(true));row.Detail.RegisterCallback<FocusOutEvent>(evt=>DetailBorder(false));
+            row.Root.userData=row;
+            var header=Row();header.style.flexWrap=Wrap.NoWrap;header.Add(row.Toggle);header.Add(row.Target);header.Add(row.Detail);
+            row.Root.Add(header);row.Root.Add(row.Description);
+            row.Description.style.whiteSpace=WhiteSpace.Normal;row.Description.style.paddingLeft=12;row.Description.style.paddingRight=12;
+            void ToggleDetail(){if(row.Index<0)return;var id=row.Id;this.state.ToggleDetail(id);this.results.RefreshItems();this.results.schedule.Execute(()=>{if(!this.disposed)this.results.Q<Button>("catalog-detail-"+id.Value)?.Focus();});}
+            row.Detail.clicked+=ToggleDetail;
+            // Space は押下ごとに一回だけ実行し、標準 Submit による二重実行を防ぐ。
+            row.Detail.RegisterCallback<NavigationSubmitEvent>(evt=>evt.StopImmediatePropagation(),TrickleDown.TrickleDown);
+            row.Detail.RegisterCallback<KeyDownEvent>(evt=>{
+                if(evt.keyCode!=KeyCode.Space&&evt.keyCode!=KeyCode.Return&&evt.keyCode!=KeyCode.KeypadEnter)return;
+                evt.StopImmediatePropagation();
+                if(evt.keyCode==KeyCode.Space&&!this.spaceHeld&&row.Index>=0){this.spaceHeld=true;ToggleDetail();}
+            },TrickleDown.TrickleDown);
+            row.Detail.RegisterCallback<KeyUpEvent>(evt=>{if(evt.keyCode==KeyCode.Space){this.spaceHeld=false;evt.StopImmediatePropagation();}},TrickleDown.TrickleDown);
             row.Toggle.focusable=false;row.Toggle.clicked+=()=>{if(row.Index>=0&&this.session.Query.Length==0){this.state.Toggle(row.Id);this.Render();}};
             row.Target.clicked+=()=>{if(row.Index>=0)this.session.ActivateTarget(row.Id);};
             row.Target.style.unityTextAlign=TextAnchor.MiddleLeft;row.Target.style.whiteSpace=WhiteSpace.Normal;row.Target.style.flexShrink=1;row.Target.style.flexGrow=1;
@@ -112,6 +153,14 @@ namespace Omni.SolarSystem.Exploration.Ui{
             row.Toggle.name="catalog-expand-"+target.Id.Value;row.Toggle.style.width=44*scale;row.Toggle.style.minWidth=44*scale;row.Toggle.style.maxWidth=44*scale;row.Toggle.style.flexShrink=0;
             row.Toggle.style.visibility=item.node.Children.Count>0?Visibility.Visible:Visibility.Hidden;
             row.Toggle.text=this.session.Query.Length>0||!this.state.IsCollapsed(target.Id)?"▼":"▶";
+            row.Detail.name="catalog-detail-"+target.Id.Value;
+            bool expanded=this.state.ExpandedDetail==target.Id;
+            row.Detail.tooltip=expanded?Text("詳細を閉じる","Hide details"):Text("詳細を表示","Show details");
+            row.Detail.style.backgroundColor=expanded?new Color(.08f,.24f,.27f):new Color(.06f,.12f,.16f);
+            var icon=row.Detail.Q<Label>("detail-icon");var iconColor=expanded?SolarCatalogTheme.Accent:new Color(.8f,.88f,.91f);icon.style.color=iconColor;icon.style.borderTopColor=iconColor;icon.style.borderBottomColor=iconColor;icon.style.borderLeftColor=iconColor;icon.style.borderRightColor=iconColor;
+            row.Description.name="catalog-description-"+target.Id.Value;
+            row.Description.style.display=expanded?DisplayStyle.Flex:DisplayStyle.None;
+            row.Description.text=expanded?this.Describe(target):string.Empty;
             row.Target.name="catalog-target-"+target.Id.Value;row.Target.text=DisplayName(target);
             row.Target.style.backgroundColor=this.session.Current?.Id==target.Id?SolarCatalogTheme.Selected:new Color(.06f,.12f,.16f);
             row.Target.style.borderTopColor=Color.clear;row.Target.style.borderBottomColor=Color.clear;
@@ -152,23 +201,33 @@ namespace Omni.SolarSystem.Exploration.Ui{
                 this.renderedMatches=this.session.Matches;this.renderedRevision=this.state.Revision;this.visibleRows.Clear();
                 void Append(SolarCatalogHierarchy.Node node,int depth){this.visibleRows.Add((node,depth));if(searching||!this.state.IsCollapsed(node.Target.Id)){foreach(var child in node.Children)Append(child,depth+1);}}
                 if(this.session.Matches.Count>0&&(searching||!this.state.ContextCollapsed))Append(SolarCatalogHierarchy.Build(this.session,SolarExplorationCatalog.IdOf(SolarBody.Sun),this.session.Matches),0);
+                if(!this.state.ExpandedDetail.IsEmpty&&!this.visibleRows.Exists(row=>row.node.Target.Id==this.state.ExpandedDetail))this.state.CloseDetail();
             }
             this.context.text=(searching||!this.state.ContextCollapsed?"▼ ":"▶ ")+Text("銀河系中心のブラックホール","Galactic Centre Black Hole");
             this.countLabel.text=this.session.Matches.Count==0?Text("見つかりませんでした","No matching targets"):string.Format(CultureInfo.InvariantCulture,Text("{0} 件","{0} targets"),this.session.Matches.Count);
+            this.countLabel.style.display=searching||this.session.Matches.Count==0?DisplayStyle.Flex:DisplayStyle.None;
             if(rowsChanged||languageChanged||this.renderedPercent!=this.state.UiPercent){this.renderedPercent=this.state.UiPercent;this.results.RefreshItems();if(matchesChanged&&this.visibleRows.Count>0)this.results.ScrollToItem(0);}
-            else this.results.Query<Button>().ForEach(button=>{if(button.name!=null&&button.name.StartsWith("catalog-target-",StringComparison.Ordinal)){var row=button.parent?.userData as VirtualRow;if(row!=null)button.style.backgroundColor=this.session.Current?.Id==row.Id?SolarCatalogTheme.Selected:new Color(.06f,.12f,.16f);}});
-            ExplorationTarget current=this.session.Current;
-            this.name.text=current==null?Text("対象を選んでください","Select a target"):DisplayName(current);
-            this.details.text=current==null?string.Empty:Kind(current)+"\n"+(current.EstimatedRadius?Text("推定半径 ","Estimated radius "):Text("半径 ","Radius "))+current.RadiusMeters.ToString("G6",CultureInfo.InvariantCulture)+" m";
-            if(current!=null&&current.LegacyBody>=0&&current.SurfaceEvidence==SurfaceEvidence.ImageEstimated)this.details.text+="\n"+Text("地形: 画像からの推定（実測・校正済みではありません）","Terrain: image estimate (not measured or calibrated)");
-            if(current!=null&&current.LegacyBody>=0&&current.SurfaceEvidence==SurfaceEvidence.Procedural)this.details.text+="\n"+Text("地形: 手続きによる推定（実測ではありません）","Terrain: procedural estimate (not measured)");
-            if(current!=null&&current.MinorRow>=0){if(current.SurfaceEvidence==SurfaceEvidence.Procedural)this.details.text+="\n"+Text("形状: 手続きによる推定","Shape: procedural estimate");this.details.text+="\n"+Text("地表への降下・着陸は未対応です。","Surface descent and landing are unavailable.");}
+            else this.results.Query<Button>().ForEach(button=>{if(button.name!=null&&button.name.StartsWith("catalog-target-",StringComparison.Ordinal)){var row=button.parent?.parent?.userData as VirtualRow;if(row!=null)button.style.backgroundColor=this.session.Current?.Id==row.Id?SolarCatalogTheme.Selected:new Color(.06f,.12f,.16f);}});
+            this.results.Query<VisualElement>().ForEach(element=>{if(element.userData is VirtualRow row&&row.Index>=0&&row.Id==this.state.ExpandedDetail&&this.session.TryGetTarget(row.Id,out var target))row.Description.text=this.Describe(target);});
             this.movement.text=this.session.Moving?Text("移動中","Moving"):string.Empty;
             if(this.landingFailed){this.movement.text=Text("着陸できませんでした（地表の接触を確認できません）","Landing failed: surface contact unavailable");}
             else if(this.session.NavigationNotice!=null){this.movement.text=Text("移動できません（データや操作環境を確認してください）","Navigation unavailable: check data and host");}
             else if(this.session.LastActivationAction==ExplorationAction.Approach){this.movement.text+=Text(" 安全な近景（着陸ではありません）"," Safe close view (no landing)");}
+            this.movement.style.display=this.movement.text.Length==0?DisplayStyle.None:DisplayStyle.Flex;
             SolarCatalogTheme.Apply(this.Root,this.state.UiPercent);
         }
-        public void Dispose(){if(this.disposed){return;}this.disposed=true;this.languagePoll?.Pause();this.languagePoll=null;this.session.Changed-=this.Render;this.TextInputFocusChanged=null;this.Root.RemoveFromHierarchy();}
+        private string Describe(ExplorationTarget current){
+            string description=DisplayName(current)+"\n"+Kind(current)+"\n"+(current.EstimatedRadius?Text("推定半径 ","Estimated radius "):Text("半径 ","Radius "))+current.RadiusMeters.ToString("G6",CultureInfo.InvariantCulture)+" m";
+            if(current.LegacyBody>=0&&current.SurfaceEvidence==SurfaceEvidence.ImageEstimated)description+="\n"+Text("地形: 画像からの推定（実測・校正済みではありません）","Terrain: image estimate (not measured or calibrated)");
+            if(current.LegacyBody>=0&&current.SurfaceEvidence==SurfaceEvidence.Procedural)description+="\n"+Text("地形: 手続きによる推定（実測ではありません）","Terrain: procedural estimate (not measured)");
+            if(current.SurfaceEvidence==SurfaceEvidence.MeasuredHeight)description+="\n"+Text("地形: 観測に基づく標高データ","Terrain: measured elevation data");
+            if(current.SurfaceEvidence==SurfaceEvidence.MeasuredShape)description+="\n"+Text("形状: 観測に基づく形状データ","Shape: measured shape data");
+            if(current.SurfaceEvidence==SurfaceEvidence.None)description+="\n"+Text("地形データ: なし","Terrain data: none");
+            if(current.MinorRow>=0){if(current.SurfaceEvidence==SurfaceEvidence.Procedural)description+="\n"+Text("形状: 手続きによる推定","Shape: procedural estimate");description+="\n"+Text("地表への降下・着陸は未対応です。","Surface descent and landing are unavailable.");}
+            else if(this.CanLandTarget!=null)description+="\n"+(this.CanLandTarget(current)?Text("地表への降下・着陸: 利用可能","Surface descent and landing: available"):Text("地表への降下・着陸: 利用不可","Surface descent and landing: unavailable"));
+            else description+="\n"+Text("地表への降下・着陸: 判定できません","Surface descent and landing: availability unknown");
+            return description;
+        }
+        public void Dispose(){if(this.disposed){return;}this.disposed=true;this.languagePoll?.Pause();this.languagePoll=null;this.session.Changed-=this.Render;this.TextInputFocusChanged=null;this.layoutPoll?.Pause();this.Root.RemoveFromHierarchy();}
     }
 }

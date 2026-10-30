@@ -134,6 +134,13 @@ namespace Omni.SolarSystem{
             Add("compare.Moons.text","Ganymede (5,268 km) and Titan (5,150 km) are larger than Mercury (4,879 km).","ガニメデ（5,268 km）とタイタン（5,150 km）は水星（4,879 km）より大きい衛星です。");
             // 画面の見出し
             Add("app.title","REAL SCALE","実寸の太陽系");
+            Add("app.brand","OMNI/SOLAR SYSTEM","OMNI/SOLAR SYSTEM");
+            Add("menu.title","Menu","メニュー");Add("menu.display","Display","表示");Add("menu.explore","Explore","探索");Add("menu.help","Help","ヘルプ");
+            Add("menu.controls","Controls","操作");Add("menu.guide","Controls","操作ガイド");Add("menu.about","About this demo","このデモについて");
+            Add("guide.select","Select a body\nClick or Space: alternate overview and surface / safe close view.","天体選択\nクリック／Space確定：全体と地表・安全な近景を切替。");
+            Add("guide.camera","Camera\nLeft drag: orbit · Wheel: zoom · Right drag: look · WASD/QE: move · Esc: clear.","視点操作\n左ドラッグ：周回／ホイール：ズーム／右ドラッグ：見回し／WASD・QE：移動／Esc：解除。");
+            Add("guide.time","Time\nSpace outside UI: pause/play · , and .: slower/faster · /: reverse · Backspace: now.","時間操作\nUI以外のSpace：停止・再生／, と .：遅く・速く／/：逆行／Backspace：現在。");
+            Add("guide.display","Display\nH: hide UI · L: labels · O: orbits · M: music · F3: technical information.","表示切替\nH：UI非表示／L：ラベル／O：軌道線／M：音楽／F3：技術情報。");
             Add("app.credit","JPL/IAU  ·  NASA/USGS  ·  ESA/OMEGA: CC BY-NC 3.0 IGO  ·  non-commercial demo","JPL/IAU  ·  NASA/USGS  ·  ESA/OMEGA: CC BY-NC 3.0 IGO  ·  非営利限定デモ");
             // 時間
             Add("time.scale","TIME  {0}","時間  {0}");

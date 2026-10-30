@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Omni.SolarSystem.Ephemeris;
 using UnityEngine;
+using UnityEngine.UIElements;
 using L=Omni.Logical;
 using Q=UnityEngine.Quaternion;
 using V=UnityEngine.Vector3;
@@ -20,6 +21,83 @@ namespace Omni.SolarSystem.Tests{
         public void MusicDisableArgumentControlsOptOut(string value,bool disabled){
             Assert.That(SolarSystemMusic.IsDisabledByArguments(new[]{"solar-music="+value},""),Is.EqualTo(disabled));
             Assert.That(SolarSystemMusic.IsDisabledByArguments(Array.Empty<string>(),"https://example.invalid/?solar-music="+value),Is.EqualTo(disabled));
+        }
+        /// <summary>専用の一時panelで日英・3解像度を描画する。実OS入力の受入とは区別する。</summary>
+        [UnityEngine.TestTools.UnityTest]
+        public System.Collections.IEnumerator CompactHudKeepsMenuAndTimeBarInsideViewport(){
+            SolarLanguage previous=SolarSystemStrings.Language;
+            string output=Path.GetFullPath("Temp/SolarHudAcceptance");Directory.CreateDirectory(output);
+            foreach(var language in new[]{SolarLanguage.English,SolarLanguage.Japanese})foreach(var size in new[]{new Vector2Int(1280,720),new Vector2Int(1920,1080),new Vector2Int(2560,1440)}){
+                GameObject host=null;UnityEngine.UIElements.PanelSettings panel=null;RenderTexture target=null;
+                try{
+                    target=new RenderTexture(size.x,size.y,0,RenderTextureFormat.ARGB32);target.Create();
+                    var source=UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.UIElements.PanelSettings>("Assets/Omni/Demos/SolarSystem/UI/SolarSystemPanel.asset");
+                    panel=UnityEngine.Object.Instantiate(source);panel.targetTexture=target;
+                    host=new GameObject("Solar HUD isolated acceptance"){hideFlags=HideFlags.HideAndDontSave};
+                    var document=host.AddComponent<UnityEngine.UIElements.PanelRenderer>();document.panelSettings=panel; UnityEngine.UIElements.VisualElement panelRoot=null;document.RegisterUIReloadCallback((renderer,root,version)=>panelRoot=root);
+                    double attachDeadline=UnityEditor.EditorApplication.timeSinceStartup+5;
+                    while((panelRoot==null||panelRoot.panel==null)&&UnityEditor.EditorApplication.timeSinceStartup<attachDeadline){SolarSystemHudEditModeTests.UpdateRuntimePanels();UnityEditor.EditorApplication.QueuePlayerLoopUpdate();yield return null;}
+                    Assert.That(panelRoot.panel,Is.Not.Null,"一時PanelRendererがpanelへ接続されること");
+                    // EditModeではGame ViewのScreen寸法へ依存せず、検証対象のviewportを明示する。
+                    panelRoot.style.width=size.x;panelRoot.style.height=size.y;
+                    var director=host.AddComponent<SolarSystemDirector>();var hud=host.AddComponent<SolarSystemHud>();hud.Configure(director);hud.SetLanguage(language);
+                    var catalog=host.AddComponent<Omni.SolarSystem.Exploration.Ui.SolarCatalogRuntimeHost>();
+                    catalog.Configure(UnityEditor.AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Omni/Demos/SolarSystem/Data/MinorBodies.bytes"),director);
+                    Assert.That(catalog.Session.Select(Omni.SolarSystem.Exploration.SolarExplorationCatalog.IdOf(SolarBody.Earth)),Is.True);
+                    double deadline=UnityEditor.EditorApplication.timeSinceStartup+5;
+                    while(UnityEditor.EditorApplication.timeSinceStartup<deadline){
+                        SolarSystemHudEditModeTests.UpdateRuntimePanels();UnityEditor.EditorApplication.QueuePlayerLoopUpdate();UnityEditorInternal.InternalEditorUtility.RepaintAllViews();yield return null;
+                        var bounds=hud.Root?.Q("solar-time-bar")?.worldBound??default;
+                        var listBounds=catalog.Root.Q<ListView>("catalog-results")?.worldBound??default;
+                        var catalogBounds=catalog.Root.worldBound;
+                        if(float.IsFinite(bounds.yMax)&&bounds.height>0&&float.IsFinite(listBounds.yMax)&&listBounds.width>0&&listBounds.height>0&&float.IsFinite(catalogBounds.yMax)&&catalogBounds.height>0)break;
+                    }
+                    var root=hud.Root;Assert.That(root,Is.Not.Null);
+                    var list=catalog.Root.Q<ListView>("catalog-results");
+                    Assert.That(root.Q<ScrollView>("catalog-details"),Is.Null);
+                    Assert.That(float.IsFinite(list.worldBound.yMax)&&float.IsFinite(catalog.Root.worldBound.yMax),Is.True,"レイアウトが期限内に確定すること: list="+list.worldBound+" catalog="+catalog.Root.worldBound);
+                    Assert.That(list.worldBound.xMax,Is.LessThanOrEqualTo(catalog.Root.worldBound.xMax));
+                    Assert.That(list.worldBound.yMax,Is.GreaterThan(catalog.Root.worldBound.yMax-80),"天体一覧はパネル下端まで伸びる");
+                    catalog.Session.SetQuery("Earth");
+                    for(int i=0;i<5;i++){SolarSystemHudEditModeTests.UpdateRuntimePanels();UnityEditor.EditorApplication.QueuePlayerLoopUpdate();UnityEditorInternal.InternalEditorUtility.RepaintAllViews();yield return null;}
+                    Assert.That(((ScrollView)catalog.Root).verticalScroller.resolvedStyle.display,Is.EqualTo(DisplayStyle.None),"検索件数の表示でも外側に余分なスクロールバーを出さない");
+                    catalog.Session.SetQuery(string.Empty);
+                    var overlay=root.Q("solar-menu-overlay");var labels=root.Q("solar-body-labels");
+                    Assert.That(overlay.style.display.value,Is.EqualTo(UnityEngine.UIElements.DisplayStyle.None));
+                    Assert.That(labels.style.display.value,Is.EqualTo(UnityEngine.UIElements.DisplayStyle.None),"Director未起動のラベルは表示しない");
+                    Assert.That(root.Q<UnityEngine.UIElements.Label>("solar-brand").text,Is.EqualTo("OMNI/SOLAR SYSTEM"));
+                    var bar=root.Q("solar-time-bar").worldBound;
+                    Assert.That(float.IsFinite(bar.x),Is.True);Assert.That(bar.xMin,Is.GreaterThanOrEqualTo(0));Assert.That(bar.xMax,Is.LessThanOrEqualTo(size.x+1));
+                    Action<string> capture=suffix=>{
+                        var pixels=new Texture2D(size.x,size.y,TextureFormat.RGBA32,false);var active=RenderTexture.active;
+                        try{RenderTexture.active=target;pixels.ReadPixels(new Rect(0,0,size.x,size.y),0,0);pixels.Apply();File.WriteAllBytes(Path.Combine(output,language+"-"+size.x+"-"+suffix+".png"),pixels.EncodeToPNG());}
+                        finally{RenderTexture.active=active;UnityEngine.Object.DestroyImmediate(pixels);}
+                    };
+                    capture("closed");
+                    Assert.That(bar.yMax,Is.EqualTo(size.y-12).Within(1),"root="+root.worldBound+" layout="+root.layout+" bar="+bar+" layout="+root.Q("solar-time-bar").layout+" parent="+root.Q("solar-time-bar").parent.worldBound);
+                    var button=root.Q<UnityEngine.UIElements.Button>("solar-menu-button");
+                    var latePanel=new Button{text="late mounted control"};latePanel.style.position=Position.Absolute;latePanel.style.left=50;latePanel.style.top=100;latePanel.style.width=120;latePanel.style.height=44;hud.CatalogMountRoot.Add(latePanel);
+                    button.Focus();yield return null;
+                    using(var submit=UnityEngine.UIElements.NavigationSubmitEvent.GetPooled(EventModifiers.None))button.SendEvent(submit);
+                    for(int i=0;i<5;i++){SolarSystemHudEditModeTests.UpdateRuntimePanels();UnityEditor.EditorApplication.QueuePlayerLoopUpdate();yield return null;}
+                    Assert.That(overlay.style.display.value,Is.EqualTo(UnityEngine.UIElements.DisplayStyle.Flex));
+                    Assert.That(root.panel.Pick(latePanel.worldBound.center),Is.SameAs(overlay),"後からmountされたUIもメニュー背景で覆う");
+                    var menu=root.Q("solar-menu").worldBound;Assert.That(float.IsFinite(menu.x),Is.True);Assert.That(menu.xMin,Is.GreaterThanOrEqualTo(0));Assert.That(menu.xMax,Is.LessThanOrEqualTo(size.x));Assert.That(menu.yMax,Is.LessThanOrEqualTo(size.y));
+                    Assert.That(root.Q<UnityEngine.UIElements.DropdownField>("solar-language"),Is.Not.Null);Assert.That(root.Q("solar-guide"),Is.Not.Null);Assert.That(root.Q("solar-about"),Is.Not.Null);
+                    capture("open");
+                    var controlsButton=root.Q<Button>("solar-controls-button");controlsButton.Focus();yield return null;
+                    using(var submit=NavigationSubmitEvent.GetPooled(EventModifiers.None))controlsButton.SendEvent(submit);
+                    Assert.That(root.Q("solar-guide").style.display.value,Is.EqualTo(DisplayStyle.Flex));
+                    var aboutButton=root.Q<Button>("solar-about-button");aboutButton.Focus();yield return null;
+                    using(var submit=NavigationSubmitEvent.GetPooled(EventModifiers.None))aboutButton.SendEvent(submit);
+                    Assert.That(root.Q("solar-about").style.display.value,Is.EqualTo(DisplayStyle.Flex));
+                    using(var cancel=NavigationCancelEvent.GetPooled(EventModifiers.None))button.SendEvent(cancel);
+                    Assert.That(overlay.style.display.value,Is.EqualTo(UnityEngine.UIElements.DisplayStyle.None));
+                }finally{
+                    if(host!=null)UnityEngine.Object.DestroyImmediate(host);if(panel!=null)UnityEngine.Object.DestroyImmediate(panel);
+                    if(target!=null){target.Release();UnityEngine.Object.DestroyImmediate(target);}SolarSystemStrings.Language=previous;
+                }
+            }
         }
         private static readonly string[] HudSources={
             "Assets/Omni/Demos/SolarSystem/Runtime/Presentation/SolarSystemHud.cs",

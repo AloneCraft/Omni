@@ -10,32 +10,95 @@ namespace Omni.SolarSystem.Tests{
     /// Play 中の動き（値の更新・操作）は Tools/Invoke-SolarSystemEditorInput.ps1 と Player の受入で確かめます。
     /// </summary>
     public sealed class SolarSystemHudEditModeTests{
+        /// <summary>EditMode の一時 runtime panel を実描画と同じ更新経路で進める。OS 入力の検証とは別である。</summary>
+        internal static void UpdateRuntimePanels(){
+            typeof(VisualElement).Assembly.GetType("UnityEngine.UIElements.UIElementsRuntimeUtility").GetMethod("UpdatePanels").Invoke(null,null);
+        }
         [Test]
         public void EditModeShowsTheStaticHudWithDisabledControls(){
             var go=new GameObject("SolarSystemHud EditMode");
             var directorGo=new GameObject("SolarSystemDirector EditMode");
             var panel=ScriptableObject.CreateInstance<PanelSettings>();
             try{
-                var document=go.AddComponent<UIDocument>();
+                var document=go.AddComponent<PanelRenderer>();
                 document.panelSettings=panel;
                 var director=directorGo.AddComponent<SolarSystemDirector>();
                 var hud=go.AddComponent<SolarSystemHud>();
                 hud.Configure(director);
                 // 編集中の OnEnable で Build が走るよう、有効化し直します（Configure の後に組まれる）。
                 hud.enabled=false;hud.enabled=true;
+                UpdateRuntimePanels();
 
                 VisualElement root=hud.Root;
                 Assert.That(root,Is.Not.Null,"編集中も HUD のルートが組まれる");
                 var buttons=root.Query<Button>().ToList();
                 Assert.That(buttons.Count,Is.GreaterThan(20),"天体ツリー・下バー・情報パネルのボタンがある");
                 Assert.That(buttons.Any(b=>b.text==SolarSystemStrings.BodyName(SolarBody.Earth)),Is.True,"天体ツリーに地球がある");
-                Assert.That(buttons.All(b=>!b.enabledSelf),Is.True,"編集中は操作ボタンが無効");
+                Assert.That(root.Q("solar-time-controls").Query<Button>().ToList().All(b=>!b.enabledSelf),Is.True,"編集中は時間操作が無効");
                 Assert.That(root.Query<Label>().ToList().Any(l=>l.text==SolarSystemStrings.Get("status.edit")),Is.True,"状態は編集中の固定の文言");
             }finally{
                 Object.DestroyImmediate(go);
                 Object.DestroyImmediate(directorGo);
                 Object.DestroyImmediate(panel);
             }
+        }
+
+        [UnityEngine.TestTools.UnityTest]
+        public System.Collections.IEnumerator ReloadAndReenableKeepOneHudAndCatalogSession(){
+            var go=new GameObject("HUD lifecycle acceptance");
+            var panel=Object.Instantiate(UnityEditor.AssetDatabase.LoadAssetAtPath<PanelSettings>("Assets/Omni/Demos/SolarSystem/UI/SolarSystemPanel.asset"));
+            var clone=Object.Instantiate(panel);
+            try{
+                var renderer=go.AddComponent<PanelRenderer>();renderer.panelSettings=panel;
+                var hud=go.AddComponent<SolarSystemHud>();
+                var director=go.AddComponent<SolarSystemDirector>();hud.Configure(director);
+                var host=go.AddComponent<Omni.SolarSystem.Exploration.Ui.SolarCatalogRuntimeHost>();
+                host.Configure(UnityEditor.AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Omni/Demos/SolarSystem/Data/MinorBodies.bytes"),director);
+                double deadline=UnityEditor.EditorApplication.timeSinceStartup+5;
+                while(hud.Root==null&&UnityEditor.EditorApplication.timeSinceStartup<deadline){UpdateRuntimePanels();UnityEditor.EditorApplication.QueuePlayerLoopUpdate();yield return null;}
+                Assert.That(hud.Root,Is.Not.Null,"Director 後設定でも初回構築する");
+                var session=host.Session;session.SetQuery("Earth");
+                hud.Root.Q<Button>("solar-menu-button").Focus();yield return null;
+                using(var submit=NavigationSubmitEvent.GetPooled(EventModifiers.None)){hud.Root.Q<Button>("solar-menu-button").SendEvent(submit);}
+                Assert.That(hud.Root.Q("solar-menu-overlay").style.display.value,Is.EqualTo(DisplayStyle.Flex),"メニューを開いてから再構築を検証する");
+                foreach(var language in new[]{SolarLanguage.English,SolarLanguage.Japanese,SolarLanguage.English}){
+                    hud.SetLanguage(language);Assert.That(host.Session,Is.SameAs(session));Assert.That(session.Query,Is.EqualTo("Earth"));
+                    Assert.That(hud.Root.Query<Label>("solar-brand").ToList().Count,Is.EqualTo(1));
+                    Assert.That(hud.Root.Q("solar-menu-overlay").style.display.value,Is.EqualTo(DisplayStyle.Flex));
+                }
+                var previousBottom=hud.Root.Q("solar-time-bar");
+                hud.enabled=false;Assert.That(hud.Root,Is.Null);Assert.That(host.Root,Is.Null);
+                using(var geometry=GeometryChangedEvent.GetPooled(Rect.zero,new Rect(0,0,1280,112))){previousBottom.SendEvent(geometry);}
+                UpdateRuntimePanels();yield return null;
+                hud.enabled=true;UpdateRuntimePanels();yield return null;
+                Assert.That(hud.Root,Is.Not.Null);Assert.That(host.Session,Is.SameAs(session));Assert.That(host.Root,Is.Not.Null);
+                // Scene/Play の表示パネル交換では UI バージョンが変わらず、リロード通知が来ないことがある。
+                var preservedRoot=hud.Root;var previousParent=preservedRoot.parent;
+                preservedRoot.RemoveFromHierarchy();Assert.That(hud.Root,Is.Null);Assert.That(host.Root,Is.Null);
+                previousParent.Add(preservedRoot);UpdateRuntimePanels();yield return null;
+                Assert.That(hud.Root,Is.SameAs(preservedRoot));Assert.That(host.Session,Is.SameAs(session));Assert.That(host.Root,Is.Not.Null);
+                renderer.enabled=false;yield return null;renderer.enabled=true;UpdateRuntimePanels();yield return null;
+                renderer.panelSettings=clone;UpdateRuntimePanels();yield return null;renderer.panelSettings=panel;UpdateRuntimePanels();yield return null;
+                Assert.That(hud.Root,Is.Not.Null);Assert.That(host.Session,Is.SameAs(session));Assert.That(session.Query,Is.EqualTo("Earth"));
+                Assert.That(hud.Root.Query<Label>("solar-brand").ToList().Count,Is.EqualTo(1));
+                Assert.That(hud.Root.Query<TextField>("catalog-query").ToList().Count,Is.EqualTo(1));
+            }finally{Object.DestroyImmediate(go);Object.DestroyImmediate(clone);Object.DestroyImmediate(panel);}
+        }
+
+        [Test]
+        public void HudGenerationIsIdempotentAndRejectsConflictingRenderers(){
+            var go=new GameObject("HUD migration acceptance");var panel=ScriptableObject.CreateInstance<PanelSettings>();var other=ScriptableObject.CreateInstance<PanelSettings>();
+            try{
+                var document=go.AddComponent<UIDocument>();document.panelSettings=panel;document.sortingOrder=7;
+                var renderer=Omni.SolarSystem.Editor.SolarSystemSceneBuilder.ConfigureHudRenderer(go,panel);
+                Assert.That(go.GetComponent<UIDocument>(),Is.Null);Assert.That(renderer.panelSettings,Is.SameAs(panel));Assert.That(renderer.sortingOrder,Is.EqualTo(7));
+                Assert.That(Omni.SolarSystem.Editor.SolarSystemSceneBuilder.ConfigureHudRenderer(go,panel),Is.SameAs(renderer));
+                Assert.That(go.GetComponents<PanelRenderer>().Length,Is.EqualTo(1));
+                // 旧 Document と新 Renderer が併存する移行途中でも設定を黙って捨てない。
+                var duplicate=go.AddComponent<UIDocument>();duplicate.panelSettings=other;
+                Assert.Throws<System.InvalidOperationException>(()=>Omni.SolarSystem.Editor.SolarSystemSceneBuilder.ConfigureHudRenderer(go,panel));
+                Assert.That(duplicate.panelSettings,Is.SameAs(other));
+            }finally{Object.DestroyImmediate(go);Object.DestroyImmediate(panel);Object.DestroyImmediate(other);}
         }
     }
 }

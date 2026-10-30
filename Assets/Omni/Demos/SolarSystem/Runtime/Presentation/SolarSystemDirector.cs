@@ -706,6 +706,7 @@ namespace Omni.SolarSystem{
             if(this.m_InputHud==null){this.m_InputHud=UnityEngine.Object.FindAnyObjectByType<SolarSystemHud>();}
             if(this.m_InputCatalogHost==null){this.m_InputCatalogHost=UnityEngine.Object.FindAnyObjectByType<Omni.SolarSystem.Exploration.Ui.SolarCatalogRuntimeHost>();}
             this.m_InputHud?.UpdatePointerOverUi();
+            if(this.m_InputHud?.HandleMenuInput()==true){this.m_LeftDown=false;this.m_RightDown=false;this.m_RightLook=false;return input;}
             bool uiKeyboard=this.CatalogTextInputActive||this.m_InputHud?.KeyboardInputActive==true;
             Keyboard k=uiKeyboard?null:Keyboard.current;Mouse m=Mouse.current;
             if(k!=null){

@@ -319,16 +319,72 @@ namespace Omni.SolarSystem.Editor{
 
         private static void ConfigureHud(Scene scene,SolarSystemDirector director){
             GameObject g=RootObject(scene,"SolarSystem HUD");
-            var document=g.GetComponent<UIDocument>();if(document==null){document=g.AddComponent<UIDocument>();}
             PanelSettings panel=AssetDatabase.LoadAssetAtPath<PanelSettings>(PanelPath);
             if(panel==null){
                 panel=ScriptableObject.CreateInstance<PanelSettings>();panel.name="SolarSystemPanel";
                 panel.scaleMode=PanelScaleMode.ConstantPixelSize;panel.scale=1f;panel.referenceResolution=new Vector2Int(1920,1080);
                 AssetDatabase.CreateAsset(panel,PanelPath);
             }
-            document.panelSettings=panel;
+            var document=ConfigureHudRenderer(g,panel);
             var hud=g.GetComponent<SolarSystemHud>();if(hud==null){hud=g.AddComponent<SolarSystemHud>();}
             hud.Configure(director);EditorUtility.SetDirty(hud);EditorUtility.SetDirty(document);
+        }
+
+        /// <summary>HUD だけの構成を冪等に移行する。通常生成と既存 Scene の移行で同じ処理を使う。</summary>
+        public static PanelRenderer ConfigureHudRenderer(GameObject owner,PanelSettings fallback){
+            var legacy=owner.GetComponent<UIDocument>();
+            PanelSettings panel=legacy!=null&&legacy.panelSettings!=null?legacy.panelSettings:fallback;
+            var renderers=owner.GetComponents<PanelRenderer>();
+            PanelRenderer target=null;
+            foreach(var renderer in renderers){
+                if(renderer.panelSettings==null){continue;}
+                if(target!=null&&(target.panelSettings!=renderer.panelSettings||target.visualTreeAsset!=renderer.visualTreeAsset||target.sortingOrder!=renderer.sortingOrder)){
+                    throw new InvalidOperationException("HUD PanelRenderer settings conflict; scene was not saved.");
+                }
+                target=renderer;
+            }
+            if(legacy==null&&target!=null){panel=target.panelSettings;}
+            if(legacy!=null&&target!=null&&(target.panelSettings!=panel||target.visualTreeAsset!=legacy.visualTreeAsset||target.sortingOrder!=legacy.sortingOrder)){
+                throw new InvalidOperationException("HUD UIDocument and PanelRenderer settings conflict; scene was not saved.");
+            }
+            if(panel==null){throw new InvalidOperationException("SolarSystem HUD PanelSettings is missing.");}
+            if(legacy!=null&&legacy.sortingOrder!=Mathf.RoundToInt(legacy.sortingOrder)){
+                throw new InvalidOperationException("Fractional HUD sorting order cannot be migrated without loss.");
+            }
+            if(target==null){target=renderers.Length>0?renderers[0]:owner.AddComponent<PanelRenderer>();}
+            target.panelSettings=panel;
+            if(legacy!=null){
+                target.visualTreeAsset=legacy.visualTreeAsset;target.sortingOrder=Mathf.RoundToInt(legacy.sortingOrder);target.enabled=legacy.enabled;
+                // Unity 6.6 の共通する空間設定も保持する。型が一致する公開プロパティだけをコピーする。
+                foreach(string name in new[]{"position","worldSpaceSizeMode","worldSpaceSize","pivotReferenceSize","pivot"}){
+                    var source=typeof(UIDocument).GetProperty(name);var destination=typeof(PanelRenderer).GetProperty(name);
+                    if(source!=null&&destination!=null&&destination.CanWrite&&source.PropertyType==destination.PropertyType){destination.SetValue(target,source.GetValue(legacy));}
+                }
+                UnityEngine.Object.DestroyImmediate(legacy);
+            }
+            foreach(var renderer in renderers){if(renderer!=target){UnityEngine.Object.DestroyImmediate(renderer);}}
+            EditorUtility.SetDirty(target);return target;
+        }
+
+        /// <summary>既存 SolarSystem の HUD だけを移行して保存する。メッシュや材質は再生成しない。</summary>
+        public static string MigrateHudPanelRenderer(){
+            if(EditorApplication.isPlaying||EditorApplication.isCompiling){throw new InvalidOperationException("Stop Play and compilation before migration.");}
+            Scene scene=SceneManager.GetSceneByPath(ScenePath);Scene previous=SceneManager.GetActiveScene();bool opened=false;
+            if(!scene.IsValid()||!scene.isLoaded){scene=EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Additive);opened=true;}
+            try{
+                if(scene.isDirty){throw new InvalidOperationException("SolarSystem has unsaved changes; migration did not save them.");}
+                var hud=scene.GetRootGameObjects().SelectMany(g=>g.GetComponentsInChildren<SolarSystemHud>(true)).Single();
+                string backup="Logs/SolarSystem/Backups/HudPanel-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff",CultureInfo.InvariantCulture)+".unity";
+                Directory.CreateDirectory(Path.GetDirectoryName(backup));File.Copy(ScenePath,backup);
+                ConfigureHudRenderer(hud.gameObject,AssetDatabase.LoadAssetAtPath<PanelSettings>(PanelPath));
+                hud.Configure(UnityEngine.Object.FindObjectsByType<SolarSystemDirector>(FindObjectsInactive.Include).Single(d=>d.gameObject.scene==scene));
+                EditorSceneManager.MarkSceneDirty(scene);
+                if(!EditorSceneManager.SaveScene(scene)){throw new InvalidOperationException("Could not save migrated SolarSystem HUD.");}
+                return "SolarSystem HUD migrated to one PanelRenderer. backup="+backup;
+            }finally{
+                if(previous.IsValid()&&previous.isLoaded){SceneManager.SetActiveScene(previous);}
+                if(opened&&!scene.isDirty){EditorSceneManager.CloseScene(scene,true);}
+            }
         }
 
         /// <summary>
