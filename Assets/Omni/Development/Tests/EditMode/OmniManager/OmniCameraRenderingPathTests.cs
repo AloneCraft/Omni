@@ -57,6 +57,39 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void UsesForwardPerObjectLightsBeforeThePipelineIsCreated()
+        {
+            // 割り当てた直後の Asset は、URP が Pipeline を作るまで Renderer 配列が1要素のまま。既定の Renderer が
+            // 2番目だと URP の scriptableRenderer は配列の外を引く（Play 開始直後の BRG の Tick で起きた例外）。
+            var forward = ScriptableObject.CreateInstance<UniversalRendererData>();
+            var forwardPlus = ScriptableObject.CreateInstance<UniversalRendererData>();
+            var pipeline = ScriptableObject.CreateInstance<UniversalRenderPipelineAsset>();
+            try
+            {
+                forward.renderingMode = RenderingMode.Forward;
+                forwardPlus.renderingMode = RenderingMode.ForwardPlus;
+                var serialized = new SerializedObject(pipeline);
+                SerializedProperty list = serialized.FindProperty("m_RendererDataList");
+                list.arraySize = 2;
+                list.GetArrayElementAtIndex(0).objectReferenceValue = forwardPlus;
+                list.GetArrayElementAtIndex(1).objectReferenceValue = forward;
+                serialized.FindProperty("m_DefaultRendererIndex").intValue = 1;
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+                QualitySettings.renderPipeline = pipeline;
+                Assert.That(pipeline.renderers.Length, Is.LessThan(pipeline.rendererDataList.Length));
+
+                Assert.That(OmniCameraRenderingPath.UsesForwardPerObjectLights(m_CameraObject.GetComponent<Camera>()), Is.True);
+            }
+            finally
+            {
+                QualitySettings.renderPipeline = m_Previous;
+                Object.DestroyImmediate(pipeline);
+                Object.DestroyImmediate(forward);
+                Object.DestroyImmediate(forwardPlus);
+            }
+        }
+
+        [Test]
         public void ForwardCameraIncludesTheUnwarpedCullingVolume()
         {
             Camera camera = m_CameraObject.GetComponent<Camera>();

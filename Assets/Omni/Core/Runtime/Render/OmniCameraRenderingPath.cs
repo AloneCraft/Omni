@@ -37,7 +37,11 @@ namespace Omni
 
             if (renderer == null)
             {
-                renderer = pipeline.scriptableRenderer;
+                // 割り当て直後で URP がまだ Pipeline を作っていない間は、Asset の Renderer 配列が Renderer データより短い。
+                // scriptableRenderer はその配列を既定の番号で直接引くので範囲外になる。GetRenderer は配列を作り直してから返す。
+                renderer = pipeline.renderers.Length < pipeline.rendererDataList.Length
+                    ? pipeline.GetRenderer(-1)
+                    : pipeline.scriptableRenderer;
             }
 
             if (renderer == null)
