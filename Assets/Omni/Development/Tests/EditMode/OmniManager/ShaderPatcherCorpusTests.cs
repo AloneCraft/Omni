@@ -359,6 +359,11 @@ namespace Omni.Editor.Manager.Tests
             var shader = AssetDatabase.LoadAssetAtPath<UnityEngine.Shader>(converterPath);
             Assert.IsNotNull(shader);
             var material = new UnityEngine.Material(shader);
+            // CompilePass は Shader.globalRenderPipeline で選ばれた SubShader の Pass 番号を使う。URP が描画した後と同じ
+            // タグにして URP 用 SubShader の全 Pass を対象にする（タグが空の場合は
+            // ImportedDecalGraphValidation_DoesNotDependOnTheActivePipelineTag が確かめる）。
+            string previousPipeline = UnityEngine.Shader.globalRenderPipeline;
+            UnityEngine.Shader.globalRenderPipeline = "UniversalPipeline";
             try
             {
                 var passNames = new List<string>();
@@ -379,6 +384,7 @@ namespace Omni.Editor.Manager.Tests
             }
             finally
             {
+                UnityEngine.Shader.globalRenderPipeline = previousPipeline;
                 UnityEngine.Object.DestroyImmediate(material);
             }
         }
@@ -617,18 +623,11 @@ namespace Omni.Editor.Manager.Tests
                             }
                             UnityEngine.Shader imported = AssetDatabase.LoadAssetAtPath<UnityEngine.Shader>(importedPath);
                             Assert.IsNotNull(imported, "missing Shaderではなくimport済みfallback Shaderを検査します");
-                            var fallbackMaterial = new UnityEngine.Material(imported);
-                            try
-                            {
-                                importedHasProjectorPass = fallbackMaterial.FindPass("DBufferProjector") >= 0 ||
-                                    fallbackMaterial.FindPass("DecalProjectorForwardEmissive") >= 0 ||
-                                    fallbackMaterial.FindPass("DecalScreenSpaceProjector") >= 0 ||
-                                    fallbackMaterial.FindPass("DecalGBufferProjector") >= 0;
-                            }
-                            finally
-                            {
-                                UnityEngine.Object.DestroyImmediate(fallbackMaterial);
-                            }
+                            importedHasProjectorPass =
+                                Converter.OmniUrpSubshader.FindPass(imported, "DBufferProjector") >= 0 ||
+                                Converter.OmniUrpSubshader.FindPass(imported, "DecalProjectorForwardEmissive") >= 0 ||
+                                Converter.OmniUrpSubshader.FindPass(imported, "DecalScreenSpaceProjector") >= 0 ||
+                                Converter.OmniUrpSubshader.FindPass(imported, "DecalGBufferProjector") >= 0;
                         });
                 }
                 finally
@@ -703,7 +702,7 @@ namespace Omni.Editor.Manager.Tests
             try
             {
                 snapshot.PassNames = ReadDecalPassNames(sourceMaterial);
-                Assert.GreaterOrEqual(sourceMaterial.FindPass("DBufferProjector"), 0,
+                Assert.GreaterOrEqual(Converter.OmniUrpSubshader.FindPass(sourceMaterial.shader, "DBufferProjector"), 0,
                     "packageの正例がProjector Passを持つことを先に確認します");
             }
             finally
@@ -714,12 +713,10 @@ namespace Omni.Editor.Manager.Tests
             return snapshot;
         }
 
-        private static string[] ReadDecalPassNames(UnityEngine.Material material)
-        {
-            var names = new string[material.passCount];
-            for (int i = 0; i < names.Length; i++) names[i] = material.GetPassName(i);
-            return names;
-        }
+        // Material.passCount／GetPassName は Shader.globalRenderPipeline で選ばれた SubShader を見るため、
+        // URP がまだ描画していない batchmode では Fallback の名前の無い Pass になる。URP 用 SubShader を直接読む。
+        private static string[] ReadDecalPassNames(UnityEngine.Material material) =>
+            Converter.OmniUrpSubshader.PassNames(material.shader);
 
         private static void AssertDecalSnapshotPreserved(DecalGeneratedSnapshot before, bool requireSameGraphBytes)
         {
