@@ -321,6 +321,17 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 残り: 対象範囲の画素が VFX 由来であること（ID mask など）はまだ確かめていない。VFX-012 のように受け側の床も対象範囲に写る Case では、粒子があっても床の画素だけで一致しうる。
 - Guardrail: 目視用の機能を回帰の撮影と同居させるときは、撮影前に必ず回帰の配置へ戻す。背景だけに近い画像を合格証拠にしない。
 
+### SPEEDTREE-BRG-001: SpeedTree の風を使う Shader は Scene BRG で描けない（まとめ描き対応はしないと決定、2026-11-03）
+
+- 症状: Fantasy Kingdom（公式サンプル）の SpeedTree 9 の木（`CustomTree.shadergraph`、SpeedTree9 の風を使う）を Scene BRG の対象にすると、DOTS 版が「Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata」でコンパイルできない。標準モードでも起きる（`20261103-r64c-speedtree-result`）。
+- 原因: Omni の `RadialInject.hlsl` と、Unity の `SpeedTree8Wind.hlsl`／`SpeedTree9Wind.hlsl`（com.unity.shadergraph）が、どちらも `UNITY_DOTS_INSTANCING_START(UserPropertyMetadata)` を宣言する。Shader Graph と URP Lit は `MaterialPropertyMetadata` を使うので、Omni が無ければ重ならない。
+- 名前は変えられない（実測）: Omni の入っていない新規 URP 17.6.0 プロジェクトで、BRG の物ごとの色（赤）が使われるのは `MaterialPropertyMetadata` と `UserPropertyMetadata` の一覧だけで、独自の名前の一覧では Material の色（青）のままだった（`20261103-r65c-brg-block-name-result`）。
+- 決定: SpeedTree の風を使う物を Scene BRG（まとめ描き）で描く対応はしない。理由は次の 2 つ。
+  - 名前を変えられないので、Unity の風の部品の写しを作って Omni の一覧へ統合する必要があり、URP／Shader Graph の版ごとに作り直しになる。
+  - 木ごとに毎フレーム 22 組の風の値（Unity が MeshRenderer へ書き込む）を BRG へ送る仕組みが別に要る。
+- 方針: SpeedTree の風を使う物は、1 つずつ描く経路（MeshRenderer、対数 Shader は使う）で描く。近距離では標準と Omni で木と影が同じに描かれることを確認した（`20261103-r64d-speedtree-result`）。木が多くて遅いと測れたときに再検討する。
+- 残り: BRG 用の形でコンパイルできない Shader、または外から物ごとの値を受ける Shader の物を自動で 1 つずつ描く経路へ回すこと（未実装）。Play 中に `RadialSceneBatchRendererExclusion` 付きの LOD が BRG 候補に戻る問題（未調査）。1e21 での木の画像確認（未実施）。
+
 ### RENDER-FWD-LIGHT-001: Forward + RadialCamera で追加ライトが Radial Lit に当たらなかった（解決、2026-10-08）
 
 - 症状: 回帰の VFX-012（Isolation/Omni_Test_VfxDecal）が Forward で、受け面の球が暗い（最大輝度 7）。Forward+ では 255。10-01 の撮影では Forward も明るかった。DEP-001 と SCL-001 の失敗も同じ原因で、直した後に合格した。
