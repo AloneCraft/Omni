@@ -330,7 +330,9 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   - 名前を変えられないので、Unity の風の部品の写しを作って Omni の一覧へ統合する必要があり、URP／Shader Graph の版ごとに作り直しになる。
   - 木ごとに毎フレーム 22 組の風の値（Unity が MeshRenderer へ書き込む）を BRG へ送る仕組みが別に要る。
 - 方針: SpeedTree の風を使う物は、1 つずつ描く経路（MeshRenderer、対数 Shader は使う）で描く。近距離では標準と Omni で木と影が同じに描かれることを確認した（`20261103-r64d-speedtree-result`）。木が多くて遅いと測れたときに再検討する。
-- 残り: BRG 用の形でコンパイルできない Shader、または外から物ごとの値を受ける Shader の物を自動で 1 つずつ描く経路へ回すこと（未実装）。Play 中に `RadialSceneBatchRendererExclusion` 付きの LOD が BRG 候補に戻る問題（未調査）。1e21 での木の画像確認（未実施）。
+- 修正（2026-11-03、候補 Core r66）: `RadialSceneBatchRendererExclusion` の印は、GameObject を一時的に非アクティブにした間だけ外れていた（`isActiveAndEnabled`）。そのため、木を非表示にすると木が Scene BRG の候補へ戻り、sidecar の無い Material で Activation が止まった（`20261103-r64d-speedtree-result`）。部品の `enabled` で判定する形にし、`OmniRenderingModeTests.SceneBrgExclusion_MarkerStaysEffectiveWhileTheObjectIsInactive` を追加（Omni 本体で合格、`20261103-r66-marker-unit-result`、OmniRenderingModeTests 11/11）。
+- 確認（Fantasy Kingdom の専用コピー、Core r66、木 3 本は印付き、`20261103-r64e-speedtree-result`）: 標準と Omni 変換後が近距離でほぼ同じ絵（木の画素差 59320 対 59526、影 25789 対 26164）。木と一緒にカメラも 1e21 へ移すと、Omni の近距離と 1e21 の差は 4 画素（>16）で、木も影も出る（影を切ると差 0、木を消すと差 0）。
+- 残り: 印を付けなくても、BRG 用の形でコンパイルできない Shader（SpeedTree 9 の Shader Graph など名前の違うもの）の物を自動で 1 つずつ描く経路へ回すこと（未実装。現在の自動除外は URP 付属の SpeedTree 7／8 の名前の完全一致だけ。Editor で判断するだけでは Player に届かないので、判断結果を manifest へ持たせる設計が要る）。
 
 ### RENDER-FWD-LIGHT-001: Forward + RadialCamera で追加ライトが Radial Lit に当たらなかった（解決、2026-10-08）
 

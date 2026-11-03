@@ -175,6 +175,36 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
+        /// 除外の印は、GameObjectを一時的に非アクティブにしても有効のままです。外れると、非表示にした間に
+        /// そのRendererがScene BRGの候補へ戻り、sidecarの無いMaterialでActivationが止まります。
+        /// 印のコンポーネントを無効にしたときだけ、除外は外れます。
+        /// </summary>
+        [Test]
+        public void SceneBrgExclusion_MarkerStaysEffectiveWhileTheObjectIsInactive()
+        {
+            var owner = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            try
+            {
+                var renderer = owner.GetComponent<MeshRenderer>();
+                var marker = owner.AddComponent<RadialSceneBatchRendererExclusion>();
+                Assert.That(RadialSceneBatchRendererExclusion.IsExcluded(renderer), Is.True);
+
+                owner.SetActive(false);
+                Assert.That(RadialSceneBatchRendererExclusion.IsExcluded(renderer), Is.True,
+                    "a deactivated object keeps its exclusion");
+
+                owner.SetActive(true);
+                marker.enabled = false;
+                Assert.That(RadialSceneBatchRendererExclusion.IsExcluded(renderer), Is.False,
+                    "a disabled marker does not exclude");
+            }
+            finally
+            {
+                Object.DestroyImmediate(owner);
+            }
+        }
+
+        /// <summary>
         /// 自動で付けたRadialCameraは保存するSceneへ書きません（DontSaveInEditor）。保存済みの無効な
         /// RadialCameraを自動で有効にした分は、保存の間だけ無効へ戻し、保存後に有効へ戻します。
         /// </summary>

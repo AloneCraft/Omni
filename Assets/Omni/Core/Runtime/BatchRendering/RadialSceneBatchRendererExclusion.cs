@@ -67,8 +67,11 @@ namespace Omni.BatchRendering
 
             // 通常の地形にはマーカーがありません。存在確認専用APIで、
             // Editor Playのmissing-component診断オブジェクトを要求しません。
+            // 印の有効は、Rendererの構成として判定します。isActiveAndEnabledだと、GameObjectを一時的に
+            // 非アクティブにした間だけ除外が外れ、Scene BRGの候補へ戻ってsidecarの無いMaterialで
+            // Activationが止まります（SpeedTreeの木を非表示にしたとき）。
             if (!renderer.TryGetComponent(out RadialSceneBatchRendererExclusion marker) ||
-                !marker.isActiveAndEnabled)
+                !marker.enabled)
             {
                 // マーカーが無くても、外部のMaterialPropertyBlock（Animatorがmaterial.*を書く等）を
                 // 持つRendererはBRGで表現できないので、そのRendererだけ通常のMeshRenderer経路へ残します。
