@@ -14,7 +14,7 @@ using UnityEngine.Rendering.Universal;
 
 namespace Omni.Converter{
     /// <summary>
-    /// Material参照を複製せず、永続Material自身のShaderを安全に切り替えます。
+    /// 書込可能なMaterialはShaderを切り替え、読取専用のMaterialは管理用の写しへ参照を切り替えます。
     /// 解析と変更を分離し、対象が1件でも不正なら書き込み前に停止します。
     /// </summary>
     public static class OmniMaterialShaderSwitchService{
@@ -1081,14 +1081,20 @@ namespace Omni.Converter{
         }
 
         /// <summary>
-        /// Fullscreen Shader Graphの埋込みMaterial（FullScreenPassが参照する既定Material）かを返します。
-        /// Graphの中のsub-assetなのでShaderを書き換えられず、管理Materialの写しへ参照を差し替えます。
+        /// Shader Graphがインポート時に作る既定Materialかを返します。
+        /// メモリ上でShaderを変更しても再インポートで戻るため、管理Materialへ参照を差し替えます。
         /// </summary>
+        public static bool IsEmbeddedShaderGraphMaterial(Material material,string path){
+            return material!=null&&!string.IsNullOrEmpty(path)&&
+                path.StartsWith("Assets/",StringComparison.OrdinalIgnoreCase)&&
+                string.Equals(Path.GetExtension(path),".shadergraph",StringComparison.OrdinalIgnoreCase)&&
+                string.Equals(AssetDatabase.GetAssetPath(material),path,StringComparison.OrdinalIgnoreCase)&&
+                AssetDatabase.IsSubAsset(material);
+        }
+
+        /// <summary>Fullscreen Shader Graphの既定Materialを判定する既存APIです。</summary>
         public static bool IsEmbeddedFullscreenGraphMaterial(Material material,string path){
-            if(material==null||string.IsNullOrEmpty(path)||
-                !path.StartsWith("Assets/",StringComparison.OrdinalIgnoreCase)||
-                !string.Equals(Path.GetExtension(path),".shadergraph",StringComparison.OrdinalIgnoreCase)||
-                AssetDatabase.LoadMainAssetAtPath(path)==material){
+            if(!IsEmbeddedShaderGraphMaterial(material,path)){
                 return false;
             }
             try{
@@ -1127,12 +1133,12 @@ namespace Omni.Converter{
                     continue;
                 }
 
-                // Package内のMaterialは読取専用で、Material VariantはShaderを親から受け継ぐため
+                // Graph内の既定MaterialとPackage内のMaterialは読取専用で、VariantはShaderを親から受け継ぐため
                 // Variant自身のShaderを変えられません（Shader Graph埋込みMaterialを親に持つ等、
-                // 親も書き換えられないことが多い）。どちらもその場では差し替えず、組込みMaterialと
+                // 親も書き換えられないことが多い）。これらはその場では差し替えず、組込みMaterialと
                 // 同じ管理Material（Assets/Radial配下の写し）を作って参照だけを差し替えます。
                 if(path.StartsWith("Packages/",StringComparison.OrdinalIgnoreCase)||material.isVariant||
-                    IsEmbeddedFullscreenGraphMaterial(material,path)){
+                    IsEmbeddedShaderGraphMaterial(material,path)){
                     if(TryResolveManagedTarget(material,allowUserGeneration,
                             out Shader managedTarget,out string managedReason)){
                         plan.BuiltInItems.Add(new BuiltInPlanItem{

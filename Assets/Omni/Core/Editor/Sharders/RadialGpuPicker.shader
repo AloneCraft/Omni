@@ -50,8 +50,8 @@ Shader "Hidden/Omni/RadialGpuPicker"
             #include "../../Runtime/Sharders/RadialInject.hlsl"
             #include "../../Runtime/Sharders/RadialConservativeDepth.hlsl"
             float _OmniRadialConservativeDepth;
-            #define OMNI_PICKING_RASTER_CLIP(value) OmniConservativeRasterClip(value, _OmniRadialConservativeDepth)
-            #define OMNI_PICKING_FRAGMENT_DEPTH(position, raster) OmniConservativeFragmentDepth(position, raster, _OmniRadialConservativeDepth)
+            #define OMNI_PICKING_RASTER_CLIP(value) OmniRadialRasterClip(value, _OmniRadialConservativeDepth)
+            #define OMNI_PICKING_FRAGMENT_DEPTH(position, raster) OmniRadialResolveFragmentDepth(position, raster, _OmniRadialConservativeDepth)
             #include "../../Runtime/Sharders/RadialPickingPass.hlsl"
             ENDHLSL
         }

@@ -51,7 +51,7 @@ namespace Omni.Editor.Manager.Hlsl
                     "                output.vertex = vertexInput.positionCS;",
                     "                output.vertex = vertexInput.positionCS;\n" +
                     "                output.omniDepthPositionOS =\n" +
-                    "                    OmniRadialDepthPosition(input.positionOS.xyz);",
+                    "                    OmniRadialInvariantDepthPosition(input.positionOS.xyz);",
                     ref matches) ||
                 !ReplaceOne(ref text,
                     "            half4 frag(Varyings input) : SV_Target",
@@ -101,7 +101,7 @@ namespace Omni.Editor.Manager.Hlsl
                     "                output.worldSpacePosition = mul(UNITY_MATRIX_M, input.positionOS);",
                     "                output.worldSpacePosition = float4(_OmniRadialTrueWS, 1.0f);\n" +
                     "                output.omniDepthPositionOS =\n" +
-                    "                    OmniRadialDepthPosition(input.positionOS.xyz);",
+                    "                    OmniRadialInvariantDepthPosition(input.positionOS.xyz);",
                     ref matches) ||
                 !ReplaceOne(ref text,
                     "                float4 dist : TEXCOORD1;",

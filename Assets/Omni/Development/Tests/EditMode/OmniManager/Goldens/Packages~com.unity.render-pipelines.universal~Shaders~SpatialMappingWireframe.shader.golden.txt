@@ -80,7 +80,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/SpatialMappingW
                 output.projectionSpaceVertex = vertexInput.positionCS;
                 output.worldSpacePosition = float4(_OmniRadialTrueWS, 1.0f);
                 output.omniDepthPositionOS =
-                    OmniRadialDepthPosition(input.positionOS.xyz);
+                    OmniRadialInvariantDepthPosition(input.positionOS.xyz);
 
                 return output;
             }

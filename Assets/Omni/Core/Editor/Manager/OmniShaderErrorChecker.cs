@@ -128,9 +128,9 @@ namespace Omni.Editor.Manager
             for (int i = 0; i < materialGuids.Length; i++)
             {
                 string materialPath = AssetDatabase.GUIDToAssetPath(materialGuids[i]);
-                // ShaderGraph 内部のPreview Materialも t:Material で列挙されるが、
-                // それはグラフ自身が保持する編集用subassetであり、シーンが使う材質ではない。
-                // これを含めると、古いテンプレートGraphが自分自身を「参照済み」と誤判定する。
+                // ShaderGraph 内部のPreview Materialも t:Material で列挙される。
+                // Graph自身のsubassetから自分自身を「参照済み」と数えない。
+                // 切替が作る管理Material（.mat）から、生成Graphの参照を収集する。
                 if (materialPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
                     continue;
                 Material material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);

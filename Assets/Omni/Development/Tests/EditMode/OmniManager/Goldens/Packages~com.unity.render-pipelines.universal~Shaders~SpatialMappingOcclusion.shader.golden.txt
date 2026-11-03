@@ -77,7 +77,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/SpatialMappingO
                 VertexPositionInputs vertexInput = GetVertexPositionInputs(input.positionOS.xyz);
                 output.vertex = vertexInput.positionCS;
                 output.omniDepthPositionOS =
-                    OmniRadialDepthPosition(input.positionOS.xyz);
+                    OmniRadialInvariantDepthPosition(input.positionOS.xyz);
 
                 return output;
             }

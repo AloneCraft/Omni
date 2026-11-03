@@ -574,7 +574,7 @@ namespace Omni.Editor.Manager.Radial
                 "    output.positionCS = OmniRadialUsesLogicalTransform()",
                 "        ? OmniRadialCameraRelativeToHClip(OmniRadialObjectToCameraRelative(input.positionOS.xyz))",
                 "        : TransformObjectToHClip(input.positionOS.xyz);",
-                "    output.depthPositionOS = OmniRadialDepthPosition(input.positionOS.xyz);",
+                "    output.depthPositionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz);",
                 "    return output;",
                 "}",
                 "",

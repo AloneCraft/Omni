@@ -60,8 +60,20 @@ namespace Omni.Logical
             internal Bounds OriginalWorldBounds;
             internal bool OriginalWorldBoundsWasCustom;
             internal bool WorldBoundsOwnershipCaptured;
+            internal bool ShadowPlaceholderAcquired;
+            internal Omni.Logical.Transform ShadowLogical;
+            internal global::UnityEngine.Vector3 ShadowPlaceholderPivot;
+            internal int ShadowPlaceholderDepth;
             internal int LastSynchronizedFrame=-1;
         }
+
+        /// <summary>影用の物理位置代理を所有する識別子です。他のpresentation ownerを奪いません。</summary>
+        private static readonly object s_ShadowPlaceholderOwner=new object();
+
+        /// <summary>影用の代理を保持しているレコード。Cameraごとの準備の最後に階層順で置き直します。</summary>
+        private static readonly List<ProxyRecord> s_ShadowPlaceholderRecords=new();
+        private static readonly System.Comparison<ProxyRecord> s_ShadowPlaceholderDepthOrder=
+            (left,right)=>left.ShadowPlaceholderDepth.CompareTo(right.ShadowPlaceholderDepth);
 
         private sealed class ColliderRecord
         {
@@ -342,7 +354,7 @@ namespace Omni.Logical
             ProxyRecord record=EnsureBoundsRecord(source);
             if(record!=null)
             {
-                SynchronizeCullingBounds(record,camera);
+                SynchronizeCullingBounds(record,camera,pose);
             }
 
             renderTarget=source;
@@ -366,7 +378,8 @@ namespace Omni.Logical
             // Skinned localBoundsはrootBone空間です。Renderer GO逆変換のlocal overrideを所有しません。
             RadialRendererBoundsRegistry.Restore(source);
             ProxyRecord record = EnsureBoundsRecord(source);
-            if (record == null || !SynchronizeCullingBounds(record, camera))
+            Omni.Logical.RenderPose.TryResolve(source.transform, out Omni.Logical.RenderPose skinPose);
+            if (record == null || !SynchronizeCullingBounds(record, camera, skinPose))
             {
                 RejectFiniteSkinned(source, "The opted-in skin could not apply finite world culling Bounds.");
                 return false;
@@ -587,7 +600,7 @@ namespace Omni.Logical
         /// カメラ中心の有限箱へ差し替え、CPU標準カリングから欠落しないようにします。
         /// </remarks>
         private static bool SynchronizeCullingBounds(
-            ProxyRecord record,Camera camera)
+            ProxyRecord record,Camera camera,in Omni.Logical.RenderPose pose)
         {
             if(record.Source is not MeshRenderer && record.Source is not SkinnedMeshRenderer)
             {
@@ -606,9 +619,75 @@ namespace Omni.Logical
             global::UnityEngine.Vector3 boundsCenter=ClampToCullingBoundsRange(cameraPosition);
             global::UnityEngine.Vector3 worldExtent=ResolveWorldExtent();
             var desiredWorldBounds=new Bounds(boundsCenter,worldExtent*2.0f);
+            // 影を落とす追加ライト(Spot/Point)は光の錐台でcasterをカリングします。カメラ中心の箱だけだと、
+            // 実位置(camera + 相対位置)にあるcasterが落ちるので、その物理位置の箱も和集合へ含めます(SHADOW-HUGE-001)。
+            bool shadowedAdditionalLights=Omni.RadialGlobalRenderSystem.HasShadowedAdditionalLightForBounds();
+            bool hasPhysicalPivot=false;
+            global::UnityEngine.Vector3 physicalPivot=default;
+            if(shadowedAdditionalLights&&
+                Omni.Logical.RenderPose.TryResolve(camera.transform,out Omni.Logical.RenderPose cameraPose)&&
+                Omni.Logical.Position3.TryDifference(pose.Position,cameraPose.Position,out Omni.Logical.Vector3 relative)&&
+                relative.TryToFloat3(out Unity.Mathematics.float3 relativeFloat))
+            {
+                var physicalCenter=cameraPosition+new global::UnityEngine.Vector3(relativeFloat.x,relativeFloat.y,relativeFloat.z);
+                if(IsFinite(physicalCenter)&&
+                    Mathf.Max(Mathf.Abs(physicalCenter.x),Mathf.Max(Mathf.Abs(physicalCenter.y),Mathf.Abs(physicalCenter.z)))<=MaxCullingBoundsCenterMagnitude)
+                {
+                    // 元のRenderer境界の広がり(最低でも既定半径)を持たせます。
+                    global::UnityEngine.Vector3 physicalExtent=worldExtent;
+                    if(record.WorldBoundsOwnershipCaptured&&IsFinite(record.OriginalWorldBounds.extents))
+                    {
+                        physicalExtent=global::UnityEngine.Vector3.Max(worldExtent,record.OriginalWorldBounds.extents);
+                    }
+                    desiredWorldBounds.Encapsulate(new Bounds(physicalCenter,physicalExtent*2.0f));
+                    hasPhysicalPivot=true;
+                    physicalPivot=physicalCenter;
+                }
+            }
             if(!IsFinite(desiredWorldBounds.center)||!IsFinite(desiredWorldBounds.extents))
             {
                 return false;
+            }
+
+            // 追加ライトの影のcaster culling（CullingResults.GetShadowCasterBounds）は、Renderer.boundsのworld
+            // custom Boundsも、巨大なlocalBoundsも参照せず、Unity Transformの位置から作ったAABBを使います
+            // （実測: customを6000mにしても、Transformが代理位置のままだと影のcasterが0件）。影を落とす追加ライトが
+            // あるMeshRendererだけは、Unity Transformを描画Cameraの物理位置（camera + 相対位置）へ代理として置き、
+            // localBoundsで保守Boundsを渡します。描画はLogicalのpacketで行うため、Transformの代理位置は描画位置に影響しません。
+            // 安全域内の対象はTransformが実値なので代理を持ちません（Transform側も代理を適用しません）。
+            if(shadowedAdditionalLights&&hasPhysicalPivot&&record.Source is MeshRenderer&&
+                record.Source.TryGetComponent(out Omni.Logical.Transform shadowLogical)&&
+                shadowLogical.IsPoseNeutralizedForFiniteProxy)
+            {
+                if(record.BoundsOverridden&&record.WorldBoundsOwnershipCaptured)
+                {
+                    RestoreWorldBoundsOwnership(
+                        record.Source,
+                        in record.OriginalWorldBounds,
+                        record.OriginalWorldBoundsWasCustom);
+                    record.WorldBoundsOwnershipCaptured=false;
+                    record.BoundsOverridden=false;
+                }
+
+                if(shadowLogical.TryAcquirePresentationPlaceholder(s_ShadowPlaceholderOwner,physicalPivot))
+                {
+                    if(!record.ShadowPlaceholderAcquired)
+                    {
+                        record.ShadowPlaceholderAcquired=true;
+                        s_ShadowPlaceholderRecords.Add(record);
+                    }
+                    record.ShadowLogical=shadowLogical;
+                    record.ShadowPlaceholderPivot=physicalPivot;
+                    if(RadialRendererBoundsRegistry.TryApply(record.Source,in desiredWorldBounds))
+                    {
+                        record.LastSynchronizedFrame=Time.renderedFrameCount;
+                        return true;
+                    }
+                }
+            }
+            else
+            {
+                ReleaseShadowPlaceholder(record);
             }
 
             // カメラがResyncDistance以内にとどまっている間は書き直しません。判定は必ず
@@ -949,7 +1028,67 @@ namespace Omni.Logical
 
             record.BoundsOverridden=false;
             record.WorldBoundsOwnershipCaptured=false;
+            // 代理を残すと、Scene保存やRadial解除の後もUnity Transformがcamera相対の値のまま残ります。
+            ReleaseShadowPlaceholder(record);
             ReleaseColliders(record.Colliders);
+        }
+
+        private static void ReleaseShadowPlaceholder(ProxyRecord record)
+        {
+            if(!record.ShadowPlaceholderAcquired)
+            {
+                return;
+            }
+
+            record.ShadowPlaceholderAcquired=false;
+            s_ShadowPlaceholderRecords.Remove(record);
+            if(record.ShadowLogical!=null)
+            {
+                record.ShadowLogical.TryReleasePresentationPlaceholder(s_ShadowPlaceholderOwner);
+            }
+            record.ShadowLogical=null;
+        }
+
+        /// <summary>
+        /// 現Cameraの準備で置いた影用の代理を、階層の浅い順に確かめて置き直します。
+        /// </summary>
+        /// <remarks>
+        /// 代理はworld位置で指定しますが、Unityの子Transformは親の代理が後から動くと一緒にずれます。
+        /// 準備の順序は階層順ではないため、複数Cameraや移動中は子のcasterが親の移動量だけ外れていました。
+        /// 浅い順に処理すると、各対象を確かめる時点で祖先の位置が確定しています。
+        /// </remarks>
+        internal static void ReassertShadowPlaceholders()
+        {
+            if(s_ShadowPlaceholderRecords.Count==0)
+            {
+                return;
+            }
+
+            for(int i=0;i<s_ShadowPlaceholderRecords.Count;i++)
+            {
+                ProxyRecord record=s_ShadowPlaceholderRecords[i];
+                int depth=0;
+                if(record.ShadowLogical!=null)
+                {
+                    for(global::UnityEngine.Transform t=record.ShadowLogical.transform.parent;t!=null;t=t.parent)
+                    {
+                        depth++;
+                    }
+                }
+                record.ShadowPlaceholderDepth=depth;
+            }
+            s_ShadowPlaceholderRecords.Sort(s_ShadowPlaceholderDepthOrder);
+
+            for(int i=0;i<s_ShadowPlaceholderRecords.Count;i++)
+            {
+                ProxyRecord record=s_ShadowPlaceholderRecords[i];
+                Omni.Logical.Transform logical=record.ShadowLogical;
+                if(logical!=null&&logical.IsPresentationPlaceholderOwnedBy(s_ShadowPlaceholderOwner)&&
+                    !logical.IsPresentationPlaceholderApplied())
+                {
+                    logical.TryAcquirePresentationPlaceholder(s_ShadowPlaceholderOwner,record.ShadowPlaceholderPivot);
+                }
+            }
         }
 
         private static void CaptureWorldBoundsOwnership(

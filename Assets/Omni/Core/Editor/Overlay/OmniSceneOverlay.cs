@@ -469,6 +469,9 @@ namespace Omni.Editor.Overlay
         [NonSerialized]
         private VisualElement m_PanelContent;
 
+        [NonSerialized]
+        private bool m_StartupRollPending;
+
         /// <summary>
         /// ツールバーの "SS" を押した時点で中身を出します（collapsed のピル化を防ぎます）。
         /// </summary>
@@ -477,6 +480,8 @@ namespace Omni.Editor.Overlay
             base.OnCreated();
             collapsed = false;
             displayedChanged += OnDisplayedChanged;
+            m_StartupRollPending = true;
+            EditorApplication.delayCall += ResetRestoredWorldRoll;
             if (containerWindow is SceneView sceneView)
             {
                 SynchronizeDisplayState(sceneView, ResolveIntendedDisplay(displayed));
@@ -486,6 +491,8 @@ namespace Omni.Editor.Overlay
         /// <inheritdoc />
         public override void OnWillBeDestroyed()
         {
+            EditorApplication.delayCall -= ResetRestoredWorldRoll;
+            m_StartupRollPending = false;
             if (containerWindow is SceneView sceneView)
             {
                 // SetNavigatorOverlayVisible(false)は使いません。それはOverlay.displayed=falseを
@@ -498,6 +505,24 @@ namespace Omni.Editor.Overlay
 
             displayedChanged -= OnDisplayedChanged;
             base.OnWillBeDestroyed();
+        }
+
+        /// <summary>レイアウト復元後に、このViewの保存姿勢を一度だけ正規化します。</summary>
+        private void ResetRestoredWorldRoll()
+        {
+            if (!m_StartupRollPending)
+            {
+                return;
+            }
+
+            m_StartupRollPending = false;
+            if (containerWindow is SceneView sceneView &&
+                ResolveIntendedDisplay(displayed) &&
+                OmniEditorSettings.instance.LookRotationBasis == OmniLookRotationBasis.World &&
+                !Omni.Logical.SceneViewViewportController.TryResetWorldLookRoll(sceneView))
+            {
+                Debug.LogWarning("Omni: 復元した Scene View のロールを正規化できませんでした。");
+            }
         }
 
         /// <summary>

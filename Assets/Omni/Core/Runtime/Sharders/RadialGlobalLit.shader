@@ -186,7 +186,7 @@ Shader "Omni/RadialGlobalLit"
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
 
                 float3 positionOS = input.positionOS.xyz;
-                output.trueWS = TransformObjectToWorld(positionOS);
+                output.trueWS = OmniRadialShadowPhysicalPosition(positionOS);
 
                 if (OmniRadialUsesLogicalTransform())
                 {
@@ -212,7 +212,7 @@ Shader "Omni/RadialGlobalLit"
                 output.logicalViewDirectionWS = OmniRadialUsesLogicalTransform()
                     ? OmniGetLogicalViewDirection(positionOS)
                     : GetWorldSpaceNormalizeViewDir(output.trueWS);
-                output.positionOS = OmniRadialDepthPosition(positionOS);
+                output.positionOS = OmniRadialInvariantDepthPosition(positionOS);
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 output.lightmapUV = input.lightmapUV;
                 return output;
@@ -357,8 +357,9 @@ Shader "Omni/RadialGlobalLit"
                 UNITY_SETUP_INSTANCE_ID(input);
                 Varyings output = (Varyings)0;
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
-                // ShadowCaster は実座標のまま焼く。camera-relative Radialは適用しない。
-                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                // ShadowCaster はRadial写像を掛けず、影受けと同じ物理world位置で焼く。
+                output.positionCS = TransformWorldToHClip(
+                    OmniRadialShadowPhysicalPosition(input.positionOS.xyz));
                 output.uv = input.uv;
                 return output;
             }
@@ -440,7 +441,7 @@ Shader "Omni/RadialGlobalLit"
                         OmniRadialObjectToCameraRelative(input.positionOS.xyz))
                     : TransformObjectToHClip(input.positionOS.xyz);
                 output.uv = input.uv;
-                output.positionOS = OmniRadialDepthPosition(input.positionOS.xyz);
+                output.positionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz);
                 return output;
             }
 
@@ -544,7 +545,7 @@ Shader "Omni/RadialGlobalLit"
                         input.tangentOS.w);
                 }
                 output.uv = input.uv;
-                output.positionOS = OmniRadialDepthPosition(input.positionOS.xyz);
+                output.positionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz);
                 return output;
             }
 

@@ -66,7 +66,7 @@ namespace Omni.Editor.Manager.Hlsl
             if (!ReplaceOne(ref text,
                     "    VertexPositionInputs Attributes = GetVertexPositionInputs(v.positionOS.xyz);",
                     "    VertexPositionInputs Attributes = GetVertexPositionInputs(v.positionOS.xyz);\n" +
-                    "    o.omniDepthPositionOS = OmniRadialDepthPosition(v.positionOS.xyz);\n" +
+                    "    o.omniDepthPositionOS = OmniRadialInvariantDepthPosition(v.positionOS.xyz);\n" +
                     "    o.omniLogicalViewDirectionWS =\n" +
                     "        OmniRadialObjectToLogicalViewDirection(v.positionOS.xyz);", ref matches))
                 return Fail("TerrainLit vertex position anchor changed.");
@@ -110,6 +110,15 @@ namespace Omni.Editor.Manager.Hlsl
                     "        IN.omniDepthPositionOS, IN.clipPos.z);", ref matches))
                 return Fail("TerrainLit forward fragment setup changed.");
 
+            // ShadowCasterはRadial写像を掛けず、caster位置だけを影受けと同じ物理world位置へ揃えます。
+            if (!ReplaceOne(ref text,
+                    "    float3 positionWS = TransformObjectToWorld(v.position.xyz);\n" +
+                    "    float3 normalWS = TransformObjectToWorldNormal(v.normalOS);",
+                    "    float3 positionWS = OmniRadialShadowPhysicalPosition(v.position.xyz);\n" +
+                    "    float3 normalWS = OmniRadialUsesAnyTransform()\n" +
+                    "        ? OmniRadialObjectToLogicalNormal(v.normalOS)\n" +
+                    "        : TransformObjectToWorldNormal(v.normalOS);", ref matches))
+                return Fail("TerrainLit shadow caster position anchor changed.");
             if (!ReplaceOne(ref text,
                     "    o.clipPos = clipPos;\n\n" +
                     "    o.texcoord = v.texcoord;",
@@ -121,7 +130,7 @@ namespace Omni.Editor.Manager.Hlsl
                     "    o.clipPos = TransformObjectToHClip(v.position.xyz);\n" +
                     "    o.texcoord = v.texcoord;",
                     "    o.clipPos = TransformObjectToHClip(v.position.xyz);\n" +
-                    "    o.omniDepthPositionOS = OmniRadialDepthPosition(v.position.xyz);\n" +
+                    "    o.omniDepthPositionOS = OmniRadialInvariantDepthPosition(v.position.xyz);\n" +
                     "    o.texcoord = v.texcoord;", ref matches))
                 return Fail("TerrainLit depth vertex anchor changed.");
             if (!ReplaceOne(ref text,
@@ -159,7 +168,7 @@ namespace Omni.Editor.Manager.Hlsl
             if (!ReplaceOne(ref text,
                     "    o.clipPos = attributes.positionCS;\n    return o;",
                     "    o.clipPos = attributes.positionCS;\n" +
-                    "    o.omniDepthPositionOS = OmniRadialDepthPosition(v.positionOS.xyz);\n" +
+                    "    o.omniDepthPositionOS = OmniRadialInvariantDepthPosition(v.positionOS.xyz);\n" +
                     "    return o;", ref matches))
                 return Fail("TerrainLit depth-normals vertex anchor changed.");
             if (!ReplaceOne(ref text,

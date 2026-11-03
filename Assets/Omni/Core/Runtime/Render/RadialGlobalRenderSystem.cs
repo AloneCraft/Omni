@@ -1527,6 +1527,7 @@ namespace Omni
                 return;
             }
 
+            RenderPipelineManager.beginContextRendering += OnBeginContextRendering;
             RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
             RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
             Camera.onPreCull += OnCameraPreCull;
@@ -3424,6 +3425,15 @@ namespace Omni
             return !hasScriptableRenderPipeline;
         }
 
+        /// <summary>
+        /// 影を落とす追加ライトの判定はフレーム単位でキャッシュしますが、Edit Mode（Scene View の再描画）では
+        /// <see cref="Time.frameCount"/> が進まず、ライトを置く前の判定が残り続けます。描画のたびに捨てて作り直します。
+        /// </summary>
+        private static void OnBeginContextRendering(ScriptableRenderContext context, System.Collections.Generic.List<Camera> cameras)
+        {
+            s_AdditionalShadowLightFrame = -1;
+        }
+
         private static void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
         {
             PrepareCamera(context, camera, useOrderedCommandBuffer: true);
@@ -4059,7 +4069,11 @@ namespace Omni
                     prepared = Omni.Logical.RenderProxyRegistry.TryPrepareFiniteSkinned(
                         (SkinnedMeshRenderer)r, camera, in cachedSafety, out renderTarget);
                     safetyResult = cachedSafety;
-                    if (prepared) finiteOwner.RevealForRadialCamera((SkinnedMeshRenderer)r);
+                    if (prepared)
+                    {
+                        finiteOwner.RevealForRadialCamera((SkinnedMeshRenderer)r);
+                        finiteOwner.PlaceForAdditionalLightShadows(camera);
+                    }
                 }
                 else if (finiteSkinned && finiteOwner.RequiresFinitePresentation)
                 {
@@ -4225,6 +4239,7 @@ namespace Omni
                     t.SetSplatMaterialPropertyBlock(s_Block);
                     materialPropertyBlockWriteCount++;
                 }
+                bool authoredTerrainFoliage = t.drawTreesAndFoliage;
                 if (!identity && !terrainIdentity && t.drawTreesAndFoliage)
                 {
                     s_CameraTerrainFoliage.Add((t, true));
@@ -4264,6 +4279,8 @@ namespace Omni
                     continue;
                 }
 
+                RadialTerrainVegetationBackend.SetCameraVisibility(t, camera, authoredTerrainFoliage);
+
                 bool hasTerrainSafety = TryGetTerrainSafety(
                     t,
                     out Omni.Logical.PhysicalSafetyResult terrainSafety);
@@ -4275,13 +4292,25 @@ namespace Omni
                         continue;
                     }
 
+                    Transform terrainPatchPoseSource =
+                        RadialTerrainVegetationBackend.TryGetPoseSource(patchRenderer, out Transform vegetationPoseSource)
+                            ? vegetationPoseSource : t.transform;
+                    Omni.Logical.PhysicalSafetyResult patchSafety = terrainSafety;
+                    bool hasPatchSafety = hasTerrainSafety;
+                    if (vegetationPoseSource != null &&
+                        Omni.Logical.RenderProxyRegistry.TryGetLocalBounds(patchRenderer, out Bounds vegetationBounds) &&
+                        Omni.Logical.RenderPose.TryResolve(terrainPatchPoseSource, out Omni.Logical.RenderPose vegetationPose))
+                    {
+                        patchSafety = Omni.Logical.PhysicalSafety.Evaluate(in vegetationPose, in vegetationBounds);
+                        hasPatchSafety = true;
+                    }
                     using (OmniPerformanceMarkers.RadialPropertyBlock.Auto())
                     {
                         patchRenderer.GetPropertyBlock(s_Block);
                         WriteWarpParameters(s_Block, in parameters);
                         if (hasCacheCenter &&
                             Omni.Logical.RenderPose.TryResolve(
-                                t.transform, out Omni.Logical.RenderPose patchPose))
+                                terrainPatchPoseSource, out Omni.Logical.RenderPose patchPose))
                         {
                             WriteCameraScopedRadialTransform(
                                 s_Block,
@@ -4306,8 +4335,8 @@ namespace Omni
                         boundsBuildCount++;
                         ApplyConservativeRadialCullingBounds(
                             patchRenderer,
-                            in terrainSafety,
-                            hasTerrainSafety && hasCacheCenter,
+                            in patchSafety,
+                            hasPatchSafety && hasCacheCenter,
                             in logicalCacheCenter,
                             hasMappedEyeDistance,
                             mappedEyeDistance,
@@ -4321,6 +4350,9 @@ namespace Omni
 
                 s_TerrainPatchRenderers.Clear();
             }
+
+            // 影用の代理は親子の準備順に依存してずれるため、culling前に階層順で確定させます。
+            Omni.Logical.RenderProxyRegistry.ReassertShadowPlaceholders();
 
             if (useConservativeRadialBounds)
             {
@@ -4345,7 +4377,64 @@ namespace Omni
         /// 重ならず、一覧が空になって追加ライトが当たりません（RENDER-FWD-LIGHT-001）。
         /// </summary>
         internal static bool ResolveIncludeUnwarpedCullingVolume(bool requestedBySource, Camera camera) =>
-            requestedBySource || OmniCameraRenderingPath.UsesForwardPerObjectLights(camera);
+            requestedBySource || OmniCameraRenderingPath.UsesForwardPerObjectLights(camera) ||
+            HasShadowedAdditionalLight();
+
+        private static int s_AdditionalShadowLightFrame = -1;
+        private static bool s_HasShadowedAdditionalLight;
+        private static readonly System.Collections.Generic.List<Light> s_ShadowedAdditionalLights = new();
+
+        /// <summary>
+        /// 影を落とすSpot／Point Lightの物理的な影響範囲を<paramref name="bounds"/>へ含めます。BRGのgroup-levelの
+        /// Boundsがcamera近傍だけだと、光の錐台と交わらずcasterのLight viewが呼ばれません。
+        /// </summary>
+        internal static void EncapsulateShadowedAdditionalLights(ref Bounds bounds, Camera camera)
+        {
+            if (camera == null || !HasShadowedAdditionalLight()) return;
+            for (int i = 0; i < s_ShadowedAdditionalLights.Count; i++)
+            {
+                Light light = s_ShadowedAdditionalLights[i];
+                if (light == null || !RadialLightProxy.TryGetPhysicalPosition(light.transform, camera, out Vector3 position)) continue;
+                float range = light.range;
+                if (!float.IsFinite(range) || range <= 0.0f || range > 1.0e6f) continue;
+                bounds.Encapsulate(new Bounds(position, Vector3.one * (range * 2.0f)));
+            }
+        }
+
+        /// <summary>
+        /// 影を落とすSpot／Point Lightがあるかを、フレームごとに一度だけ調べます。追加ライトの影は光の錐台で
+        /// casterをカリングするため、Rendererのboundsがワープ後（camera近傍）だけだと実位置のcasterが落ちます
+        /// （SHADOW-HUGE-001）。該当時は非ワープの実位置範囲もboundsへ含めます。
+        /// </summary>
+        internal static bool HasShadowedAdditionalLightForBounds() => HasShadowedAdditionalLight();
+
+        /// <summary>フレーム単位の判定キャッシュを捨てます（同じフレーム内でLightを足し外しするテストの接合点）。</summary>
+        internal static void InvalidateShadowedAdditionalLightCache()
+        {
+            s_AdditionalShadowLightFrame = -1;
+            s_ShadowedAdditionalLights.Clear();
+        }
+
+        private static bool HasShadowedAdditionalLight()
+        {
+            int frame = Time.frameCount;
+            if (s_AdditionalShadowLightFrame == frame) return s_HasShadowedAdditionalLight;
+            s_AdditionalShadowLightFrame = frame;
+            s_HasShadowedAdditionalLight = false;
+            s_ShadowedAdditionalLights.Clear();
+            Light[] lights = UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
+            for (int i = 0; i < lights.Length; i++)
+            {
+                Light light = lights[i];
+                if (light != null && light.enabled && light.shadows != LightShadows.None &&
+                    (light.type == LightType.Spot || light.type == LightType.Point))
+                {
+                    s_HasShadowedAdditionalLight = true;
+                    s_ShadowedAdditionalLights.Add(light);
+                }
+            }
+            return s_HasShadowedAdditionalLight;
+        }
 
         internal static bool IsRendererLayerVisibleToCamera(Camera camera, Renderer renderer)
         {

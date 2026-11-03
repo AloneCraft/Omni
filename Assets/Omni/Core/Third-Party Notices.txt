@@ -16,13 +16,13 @@ License reference: https://unity.com/legal/licenses/unity-companion-license
 The package license notice is included at:
 Assets/Omni/Core/Documentation/Licenses/com.unity.render-pipelines.universal-LICENSE.md
 
-Other Unity and NASA-derived assets
+Other Unity, NASA, USGS and ESA-derived assets
 -----------------------------------
 
 See Assets/Omni/Core/Documentation/Third-Party Notices.md for the file-level Unity
 sample inventory, NASA lunar-data sources, the Earth imagery (NASA Blue Marble and
 Black Marble, GEBCO elevation) and Poly Haven (CC0) textures of the Earth to Moon
-demo, the NASA planetary imagery and
+demo, the NASA / USGS / ESA planetary imagery and
 JPL / NAIF model data used by the Solar System demo, the reused Earth and Moon
 imagery, the published size figures (facts with citations) and the CC0
 background music ("Cosmic Navigation" by Synth-thetic, OpenGameArt) of the Cosmic
@@ -32,3 +32,54 @@ Hierarchy derived from the Yale Bright Star Catalog (public domain) and the 2MAS
 Redshift Survey (Huchra et al. 2012) obtained from NASA HEASARC,
 processing records and disclaimers.
 
+Solar System demo: non-commercial distribution and ESA / OMEGA
+-------------------------------------------------------------
+
+The Demo and its derived datasets are distributed for non-commercial use
+only. The Demo ZIP supplies its separate LICENSE.md (source:
+Packaging/DEMO-LICENSE.md). CORE-LICENSE.md and the embedded Core retain
+the Omni Commercial License. Core/Samples commercial rights are unchanged.
+Third-party material retains its own upstream license and independent rights.
+
+Mars imagery and surface albedo tiles/packs derive from OMEGA 1.08 um:
+ALBEDO_R1080_EQU_MAP.IMG, MEX-M-OMEGA-5-DDR-GLOBAL-MAPS-V1.0.
+Credit: ESA, J. Carter (Mars Express OMEGA); ESA/Mars Express/OMEGA
+(PI J.-P. Bibring, IAS); Ody et al. (2012), JGR Planets 117,
+https://doi.org/10.1029/2012JE004117
+Archive: https://psa.esa.int/
+Product: https://www.cosmos.esa.int/web/psa/mars-maps
+ESA terms: https://www.cosmos.esa.int/web/esdc/terms-and-conditions
+License: CC BY-NC 3.0 IGO (non-commercial only)
+https://creativecommons.org/licenses/by-nc/3.0/igo/
+Legal code: https://creativecommons.org/licenses/by-nc/3.0/igo/legalcode.en
+Commercial use needs prior ESA authorisation: data.licences@esa.int.
+
+Changes: albedo decoding, missing-data fill, orbital-stripe reduction,
+display exposure and albedo-based false colour, resampling, JPEG encoding
+and colour tile/pack baking. AloneCraft's changes to OMEGA-derived imagery
+and data are also offered under CC BY-NC 3.0 IGO. Retain credits, license
+links and modification notices when sharing. No ESA endorsement is implied.
+Viking colour and VTAD are not the current Mars colour sources.
+
+Mercury: NASA/JHUAPL/Carnegie, MESSENGER MDIS WAC global colour mosaic v3,
+750 nm; USGS Astrogeology; Becker et al. (2009), Hawkins et al. (2009).
+Earlier PIA15063 and LOI products are not the current colour source.
+https://astrogeology.usgs.gov/search/map/mercury_messenger_mdis_global_color_mosaic_665m
+
+Venus: NASA/JPL Magellan Fresnel reflectivity; Ford & Pettengill (1992),
+Pettengill et al. (1992); USGS Astrogeology.
+https://astrogeology.usgs.gov/search/map/venus_magellan_fresnel_reflectivity_global_4641m
+
+Titan: NASA/JPL-Caltech/Univ. Arizona, Cassini ISS PIA22770,
+"Titan Mosaic: The Surface Under the Haze", 938 nm normal albedo.
+https://science.nasa.gov/photojournal/titan-mosaic-the-surface-under-the-haze/
+
+Pluto/Charon: NASA/JHUAPL/SwRI New Horizons LORRI; Buratti et al. (2017),
+Icarus 287; PDS SBN, nh_pluto_bond.img and nh_charon_bond.img.
+Bond albedo supplies low frequencies in imaged regions; the unimaged
+south remains an estimate.
+https://pdssbn.astro.umd.edu/holdings/pds4-nh_derived-v4.0/plutosystem_geophysics/albedo/
+
+Older textures can be obtained from git history. The recorded
+PrepareSolarSystemBestMaps.py is absent and is not a reproduction path.
+Current processing and full per-body credits are in Third-Party Notices.md.

@@ -69,7 +69,7 @@ Shader "Omni/Radial/Diagnostics/UnsupportedConversion"
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
                 output.positionCS = GetVertexPositionInputs(input.positionOS.xyz).positionCS;
-                output.depthPositionOS = OmniRadialDepthPosition(input.positionOS.xyz);
+                output.depthPositionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz);
                 return output;
             }
 

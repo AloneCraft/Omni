@@ -172,7 +172,7 @@ namespace Omni.Converter
             }
 
             // 一般の Graph は Vertex の Position へ注入します。物理照明の約束（OMNI_RADIAL_SHADERGRAPH_PATH）を確かめた
-            // URP の Lit／Unlit の SubTarget だけを通し、それ以外（Canvas・UI、2D の Sprite、Six-way、Terrain Lit、URP 以外の Target）は
+            // URP の Lit／Unlit／Six-Way／Terrain Lit の SubTarget を通し、それ以外（Canvas・UI、2D の Sprite、URP 以外の Target）は
             // 理由付きで止めます（Fail Closed。もっともらしいが根拠のない描画を出さない）。
             if (!TryValidateGeneralSubTargets(text, out string subTargetReason))
                 throw new InvalidDataException($"{subTargetReason}: {destinationGraphPath}");
@@ -426,7 +426,7 @@ namespace Omni.Converter
         }
 
         /// <summary>
-        /// Decal GraphのAlphaを恒等Custom Functionへ通し、Postgraphの
+        /// Decal Graphの有効なfragment出力を型に合う恒等Custom Functionへ通し、Postgraphの
         /// ShaderPassDecal.hlslより前にRadialWarpNode.hlslをincludeさせます。
         /// Projector cubeへ通常Mesh用の頂点warpは入れず、scene depth復元の差し替えと、
         /// cubeのclip zのfar面への固定（RadialWarpNode.hlslのmacro）だけを行うDecal専用経路です。
@@ -704,53 +704,33 @@ namespace Omni.Converter
         }
 
         private static string InjectDecalAlphaFunction(
-            string rootJson,
-            DecalAlphaContract contract,
-            StableIds stableIds,
-            List<string> newObjects)
+            string rootJson, DecalAlphaContract contract, StableIds stableIds, List<string> newObjects)
         {
-
-            string alphaBlockId = contract.BlockId;
-            int alphaBlockSlot = contract.SlotNumber;
-            int alphaSourceCount = CountInputEdges(
-                rootJson, alphaBlockId, alphaBlockSlot);
-
-            string alphaSourceNode = null;
-            int alphaSourceSlot = 0;
-            bool hasAlphaSource = alphaSourceCount == 1 && TryGetInputSource(
-                rootJson,
-                alphaBlockId,
-                alphaBlockSlot,
-                out alphaSourceNode,
-                out alphaSourceSlot);
-            float alphaDefault = contract.Value;
-
-            if (alphaSourceCount == 1)
-                rootJson = RemoveInputEdges(rootJson, alphaBlockId, alphaBlockSlot);
+            string blockId = contract.BlockId;
+            int blockSlot = contract.SlotNumber;
+            int sourceCount = CountInputEdges(rootJson, blockId, blockSlot);
+            string sourceNode = null;
+            int sourceSlot = 0;
+            bool hasSource = sourceCount == 1 && TryGetInputSource(rootJson, blockId, blockSlot, out sourceNode, out sourceSlot);
+            if (sourceCount == 1) rootJson = RemoveInputEdges(rootJson, blockId, blockSlot);
             string functionNode = stableIds.For("decal-function-node");
             string inputSlot = stableIds.For("decal-function-input-slot");
             string outputSlot = stableIds.For("decal-function-output-slot");
-            newObjects.Add(BuildFloatInputSlot(
-                inputSlot, 0, "OriginalAlpha", alphaDefault, stageCapability: 2));
-            newObjects.Add(BuildVector1OutputSlot(
-                outputSlot, 1, "Out", stageCapability: 2));
-            newObjects.Add(BuildCFNNode(
-                functionNode,
-                PRESERVE_DECAL_ALPHA_FUNCTION_NAME,
-                new[] { inputSlot, outputSlot }));
-
+            if (contract.Port.IsNormal)
+            {
+                newObjects.Add(BuildDecalNormalInputSlot(inputSlot, contract.Port.InputName, contract.NormalSlotJson));
+                newObjects.Add(BuildVector3OutputSlot(outputSlot, 1, "Out", stageCapability: 2));
+            }
+            else
+            {
+                newObjects.Add(BuildFloatInputSlot(inputSlot, 0, contract.Port.InputName, contract.Value, stageCapability: 2));
+                newObjects.Add(BuildVector1OutputSlot(outputSlot, 1, "Out", stageCapability: 2));
+            }
+            newObjects.Add(BuildCFNNode(functionNode, contract.Port.FunctionName, new[] { inputSlot, outputSlot }));
             rootJson = InjectIdRefs(rootJson, "\"m_Nodes\"", new[] { functionNode });
             var edges = new StringBuilder();
-            if (hasAlphaSource)
-            {
-                AddEdge(
-                    edges,
-                    alphaSourceNode,
-                    alphaSourceSlot,
-                    functionNode,
-                    0);
-            }
-            AddEdge(edges, functionNode, 1, alphaBlockId, alphaBlockSlot);
+            if (hasSource) AddEdge(edges, sourceNode, sourceSlot, functionNode, 0);
+            AddEdge(edges, functionNode, 1, blockId, blockSlot);
             return InjectEdges(rootJson, edges.ToString());
         }
 
@@ -759,6 +739,8 @@ namespace Omni.Converter
             internal string BlockId;
             internal int SlotNumber;
             internal float Value;
+            internal string NormalSlotJson;
+            internal DecalFragmentPort Port;
             internal string FunctionId;
         }
 
@@ -798,6 +780,8 @@ namespace Omni.Converter
         {
             "UnityEditor.Rendering.Universal.ShaderGraph.UniversalLitSubTarget",
             "UnityEditor.Rendering.Universal.ShaderGraph.UniversalUnlitSubTarget",
+            "UnityEditor.Rendering.Universal.ShaderGraph.UniversalSixWaySubTarget",
+            "UnityEditor.Rendering.Universal.ShaderGraph.UniversalTerrainLitSubTarget",
         };
 
         /// <summary>
@@ -868,13 +852,11 @@ namespace Omni.Converter
             foreach (JsonObject item in objects)
             {
                 string id = ReadStringField(item.json, "m_ObjectId");
-                Require(!string.IsNullOrEmpty(id) && !byId.ContainsKey(id),
-                    "has missing or duplicate object IDs");
+                Require(!string.IsNullOrEmpty(id) && !byId.ContainsKey(id), "has missing or duplicate object IDs");
                 byId.Add(id, item.json);
             }
             string root = objects[0].json;
-            Require(Regex.IsMatch(root, "\"m_Edges\"\\s*:\\s*\\["),
-                "has no supported edge array");
+            Require(Regex.IsMatch(root, "\"m_Edges\"\\s*:\\s*\\["), "has no supported edge array");
             string Resolve(string id, string reason)
             {
                 Require(!string.IsNullOrEmpty(id) && byId.ContainsKey(id), reason);
@@ -884,105 +866,90 @@ namespace Omni.Converter
             List<string> targets = GetArrayObjects(root, "m_ActiveTargets");
             Require(targets.Count == 1, "requires exactly one active URP Decal target");
             string target = Resolve(ReadStringField(targets[0], "m_Id"), "has an invalid active target");
-            Require(HasFieldValue(target, "m_Type", "UnityEditor.Rendering.Universal.ShaderGraph.UniversalTarget"),
-                "active target is not URP");
+            Require(HasFieldValue(target, "m_Type", "UnityEditor.Rendering.Universal.ShaderGraph.UniversalTarget"), "active target is not URP");
             string subTarget = Resolve(ReadNestedId(target, "m_ActiveSubTarget"), "has an invalid active subtarget");
-            Require(HasFieldValue(subTarget, "m_Type",
-                "UnityEditor.Rendering.Universal.ShaderGraph.UniversalDecalSubTarget"),
-                "active subtarget is not URP Decal");
-            string decalData = ReadObjectField(subTarget, "m_DecalData");
-            // URPはBaseColor/Emissionを使わないGraphのAlphaを生成しません。その枝へのCFN注入は無効です。
-            Require(Regex.IsMatch(decalData, "\"(?:affectsAlbedo|affectsEmission)\"\\s*:\\s*true\\b"),
-                "Alpha is not active; Affect BaseColor or Affect Emission is required");
+            Require(HasFieldValue(subTarget, "m_Type", "UnityEditor.Rendering.Universal.ShaderGraph.UniversalDecalSubTarget"), "active subtarget is not URP Decal");
+            DecalFragmentPort port = SelectDecalFragmentPort(ReadObjectField(subTarget, "m_DecalData"), path);
+            string label = port.Label;
 
-            var alphaBlocks = new List<string>();
+            var blocks = new List<string>();
             var functions = new List<string>();
             foreach (JsonObject item in objects)
             {
                 if (HasFieldValue(item.json, "m_Type", "UnityEditor.ShaderGraph.BlockNode") &&
-                    HasFieldValue(item.json, "m_SerializedDescriptor", "SurfaceDescription.Alpha"))
-                    alphaBlocks.Add(item.json);
+                    HasFieldValue(item.json, "m_SerializedDescriptor", port.Descriptor)) blocks.Add(item.json);
                 if (HasFieldValue(item.json, "m_Type", "UnityEditor.ShaderGraph.CustomFunctionNode") &&
-                    HasFieldValue(item.json, "m_FunctionName", PRESERVE_DECAL_ALPHA_FUNCTION_NAME))
-                    functions.Add(item.json);
+                    (HasFieldValue(item.json, "m_FunctionName", PRESERVE_DECAL_ALPHA_FUNCTION_NAME) ||
+                     HasFieldValue(item.json, "m_FunctionName", PRESERVE_DECAL_NORMAL_FUNCTION_NAME))) functions.Add(item.json);
             }
-            Require(alphaBlocks.Count == 1, "requires exactly one SurfaceDescription.Alpha block");
+            Require(blocks.Count == 1, "requires exactly one " + port.Descriptor + " block");
             Require(functions.Count <= 1, "contains duplicate Radial decal functions");
-            string alpha = alphaBlocks[0];
-            string alphaId = ReadStringField(alpha, "m_ObjectId");
-            Require(CountIdReferences(root, "m_Nodes", alphaId) == 1, "Alpha is not uniquely registered");
-            Require(CountIdReferences(ReadObjectField(root, "m_FragmentContext"), "m_Blocks", alphaId) == 1,
-                "Alpha is not in the fragment context");
-            List<string> alphaSlots = GetArrayObjects(alpha, "m_Slots");
-            Require(alphaSlots.Count == 1, "Alpha slot shape is unsupported");
-            string alphaSlot = Resolve(ReadStringField(alphaSlots[0], "m_Id"), "Alpha slot is missing");
-            Require(IsDecalScalarSlot(alphaSlot, slotType: 0), "Alpha slot is not a fragment scalar input");
-            int alphaSlotNumber = ReadSlotNumber(alphaSlot);
-            Require(alphaSlotNumber >= 0, "Alpha slot number is invalid");
-            Require(TryReadFiniteSlotValue(alphaSlot, out float alphaValue), "Alpha slot value is not finite or is missing");
+            string block = blocks[0];
+            string blockId = ReadStringField(block, "m_ObjectId");
+            Require(CountIdReferences(root, "m_Nodes", blockId) == 1, label + " is not uniquely registered");
+            Require(CountIdReferences(ReadObjectField(root, "m_FragmentContext"), "m_Blocks", blockId) == 1, label + " is not in the fragment context");
+            List<string> blockSlots = GetArrayObjects(block, "m_Slots");
+            Require(blockSlots.Count == 1, label + " slot shape is unsupported");
+            string blockSlot = Resolve(ReadStringField(blockSlots[0], "m_Id"), label + " slot is missing");
+            Require(IsDecalValueSlot(blockSlot, 0, port.IsNormal), label + " slot is not a fragment input of the required type");
+            int slotNumber = ReadSlotNumber(blockSlot);
+            Require(slotNumber >= 0, label + " slot number is invalid");
+            float scalarValue = 0;
+            Vector3 normalValue = default;
+            Require(port.IsNormal ? TryReadFiniteDecalNormal(blockSlot, out normalValue) : TryReadFiniteSlotValue(blockSlot, out scalarValue), label + " slot value is not finite or is missing");
 
             string functionId = functions.Count == 1 ? ReadStringField(functions[0], "m_ObjectId") : null;
             if (functions.Count == 1)
             {
                 string function = functions[0];
-                Require(CountIdReferences(root, "m_Nodes", functionId) == 1,
-                    "Radial decal function is not uniquely registered");
-                Require(IsFunction(function, PRESERVE_DECAL_ALPHA_FUNCTION_NAME) &&
-                    HasNumericFieldValue(function, "m_SourceType", 0), "Radial decal function source is unsupported");
+                Require(CountIdReferences(root, "m_Nodes", functionId) == 1, "Radial decal function is not uniquely registered");
+                Require(IsFunction(function, port.FunctionName) && HasNumericFieldValue(function, "m_SourceType", 0), "Radial decal function source is unsupported");
                 List<string> slots = GetArrayObjects(function, "m_Slots");
                 Require(slots.Count == 2, "Radial decal function slot shape is unsupported");
                 string input = Resolve(ReadStringField(slots[0], "m_Id"), "Radial decal input slot is missing");
                 string output = Resolve(ReadStringField(slots[1], "m_Id"), "Radial decal output slot is missing");
-                Require(IsDecalScalarSlot(input, 0) && ReadSlotNumber(input) == 0 &&
-                    HasFieldValue(input, "m_ShaderOutputName", "OriginalAlpha") &&
-                    TryReadFiniteSlotValue(input, out _), "Radial decal input slot is unsupported");
-                Require(IsDecalScalarSlot(output, 1) && ReadSlotNumber(output) == 1 &&
+                bool finiteInput = port.IsNormal ? TryReadFiniteDecalNormal(input, out _) : TryReadFiniteSlotValue(input, out _);
+                Require(IsDecalValueSlot(input, 0, port.IsNormal) && ReadSlotNumber(input) == 0 &&
+                    HasFieldValue(input, "m_ShaderOutputName", port.InputName) && finiteInput, "Radial decal input slot is unsupported");
+                Require(!port.IsNormal || DecalNormalBindingMatches(blockSlot, input), "Radial decal input changed the original normal binding");
+                Require(IsDecalValueSlot(output, 1, port.IsNormal) && ReadSlotNumber(output) == 1 &&
                     HasFieldValue(output, "m_ShaderOutputName", "Out"), "Radial decal output slot is unsupported");
-                Require(CountInputEdges(root, alphaId, alphaSlotNumber) == 1 &&
-                    TryGetInputSource(root, alphaId, alphaSlotNumber, out string alphaSource, out int sourceSlot) &&
-                    alphaSource == functionId && sourceSlot == 1,
-                    "Radial decal function does not connect to Alpha");
+                Require(CountInputEdges(root, blockId, slotNumber) == 1 &&
+                    TryGetInputSource(root, blockId, slotNumber, out string sourceId, out int sourceSlot) &&
+                    sourceId == functionId && sourceSlot == 1, "Radial decal function does not connect to " + label);
                 foreach (string edge in GetArrayObjects(root, "m_Edges"))
                 {
                     if (GetEdgeNodeId(edge, "m_OutputSlot") == functionId)
-                        Require(GetEdgeSlotId(edge, "m_OutputSlot") == 1 &&
-                            GetEdgeNodeId(edge, "m_InputSlot") == alphaId &&
-                            GetEdgeSlotId(edge, "m_InputSlot") == alphaSlotNumber,
-                            "Radial decal function has unsupported output connections");
+                        Require(GetEdgeSlotId(edge, "m_OutputSlot") == 1 && GetEdgeNodeId(edge, "m_InputSlot") == blockId &&
+                            GetEdgeSlotId(edge, "m_InputSlot") == slotNumber, "Radial decal function has unsupported output connections");
                 }
                 ValidateSource(functionId, 0, "Radial decal input");
             }
-            else
-            {
-                Require(!requireInjection, "has no connected Radial decal function");
-            }
-            ValidateSource(alphaId, alphaSlotNumber, "Alpha");
-            return new DecalAlphaContract { BlockId = alphaId, SlotNumber = alphaSlotNumber,
-                Value = alphaValue, FunctionId = functionId };
+            else Require(!requireInjection, "has no connected Radial decal function");
+            ValidateSource(blockId, slotNumber, label);
+            return new DecalAlphaContract { BlockId = blockId, SlotNumber = slotNumber,
+                Value = scalarValue, NormalSlotJson = blockSlot, Port = port, FunctionId = functionId };
 
-            void ValidateSource(string nodeId, int slotNumber, string label)
+            void ValidateSource(string nodeId, int inputNumber, string inputLabel)
             {
                 int count = 0;
                 foreach (string edge in GetArrayObjects(root, "m_Edges"))
                 {
                     if (GetEdgeNodeId(edge, "m_InputSlot") != nodeId) continue;
-                    Require(++count == 1 && GetEdgeSlotId(edge, "m_InputSlot") == slotNumber,
-                        label + " has multiple or unsupported input edges");
+                    Require(++count == 1 && GetEdgeSlotId(edge, "m_InputSlot") == inputNumber, inputLabel + " has multiple or unsupported input edges");
                     string sourceId = GetEdgeNodeId(edge, "m_OutputSlot");
-                    string source = Resolve(sourceId, label + " source node is missing");
-                    Require(sourceId != nodeId && sourceId != alphaId &&
-                        CountIdReferences(root, "m_Nodes", sourceId) == 1,
-                        label + " source node is invalid or not registered");
+                    string source = Resolve(sourceId, inputLabel + " source node is missing");
+                    Require(sourceId != nodeId && sourceId != blockId && CountIdReferences(root, "m_Nodes", sourceId) == 1,
+                        inputLabel + " source node is invalid or not registered");
                     bool found = false;
                     foreach (string reference in GetArrayObjects(source, "m_Slots"))
                     {
-                        string slot = Resolve(ReadStringField(reference, "m_Id"), label + " source slot is missing");
+                        string slot = Resolve(ReadStringField(reference, "m_Id"), inputLabel + " source slot is missing");
                         if (ReadSlotNumber(slot) != GetEdgeSlotId(edge, "m_OutputSlot")) continue;
-                        Require(!found && HasNumericFieldValue(slot, "m_SlotType", 1),
-                            label + " source slot is not a unique output");
+                        Require(!found && HasNumericFieldValue(slot, "m_SlotType", 1), inputLabel + " source slot is not a unique output");
                         found = true;
                     }
-                    Require(found, label + " source output is missing");
+                    Require(found, inputLabel + " source output is missing");
                 }
             }
         }

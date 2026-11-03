@@ -223,7 +223,7 @@ namespace Omni.Editor.Manager.AiConversion
         {
             try
             {
-                string path = SafePath(guid, ResultFileName);
+                string path = FileSystemPath(SafePath(guid, ResultFileName));
                 return path != null && File.Exists(path) ? File.GetLastWriteTimeUtc(path) : (DateTime?)null;
             }
             catch (Exception)
@@ -240,7 +240,7 @@ namespace Omni.Editor.Manager.AiConversion
         {
             try
             {
-                string path = SafePath(guid, ResultFileName);
+                string path = FileSystemPath(SafePath(guid, ResultFileName));
                 if (path == null || !File.Exists(path)) return false;
                 string archived = Path.Combine(Path.GetDirectoryName(path), "result." + attempt + ".json");
                 if (File.Exists(archived)) File.Delete(archived);
@@ -304,8 +304,8 @@ namespace Omni.Editor.Manager.AiConversion
 
                 string snapshotDirectory = SnapshotDirectory(guid, attempt);
                 string filesDirectory = Path.Combine(snapshotDirectory, "files");
-                if (Directory.Exists(snapshotDirectory)) Directory.Delete(snapshotDirectory, true);
-                Directory.CreateDirectory(filesDirectory);
+                if (Directory.Exists(FileSystemPath(snapshotDirectory))) Directory.Delete(FileSystemPath(snapshotDirectory), true);
+                Directory.CreateDirectory(FileSystemPath(filesDirectory));
 
                 var created = new OmniAiSnapshotManifest
                 {
@@ -316,9 +316,9 @@ namespace Omni.Editor.Manager.AiConversion
                 {
                     string absolute = ToAbsolute(path);
                     var entry = new OmniAiSnapshotEntry { path = path };
-                    if (File.Exists(absolute))
+                    if (File.Exists(FileSystemPath(absolute)))
                     {
-                        byte[] bytes = File.ReadAllBytes(absolute);
+                        byte[] bytes = File.ReadAllBytes(FileSystemPath(absolute));
                         entry.sha256 = Sha256Hex(bytes);
                         WriteAllBytesAtomic(Path.Combine(filesDirectory, path.Replace('/', Path.DirectorySeparatorChar)), bytes);
                     }
@@ -496,7 +496,7 @@ namespace Omni.Editor.Manager.AiConversion
                         continue;
                     }
 
-                    string copy = Path.Combine(filesDirectory, item.Path.Replace('/', Path.DirectorySeparatorChar));
+                    string copy = FileSystemPath(Path.Combine(filesDirectory, item.Path.Replace('/', Path.DirectorySeparatorChar)));
                     if (!File.Exists(copy))
                     {
                         report.Failed.Add(item.Path);
@@ -531,6 +531,7 @@ namespace Omni.Editor.Manager.AiConversion
 
         private static string HashOf(string absolutePath)
         {
+            absolutePath = FileSystemPath(absolutePath);
             if (absolutePath == null || !File.Exists(absolutePath)) return OmniAiSnapshotManifest.Absent;
             return Sha256Hex(File.ReadAllBytes(absolutePath));
         }
@@ -538,6 +539,7 @@ namespace Omni.Editor.Manager.AiConversion
         /// <summary>一時ファイルへ書いてから置き換える（書きかけのファイルを残さない）。フォルダが無ければ作る。</summary>
         internal static void WriteAllBytesAtomic(string path, byte[] bytes)
         {
+            path = FileSystemPath(path);
             string directory = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
             string temp = path + ".tmp-" + Guid.NewGuid().ToString("N");
@@ -551,7 +553,7 @@ namespace Omni.Editor.Manager.AiConversion
             {
                 if (File.Exists(temp))
                 {
-                    try { File.Delete(temp); } catch (Exception) { /* 次の書き込みで上書きされる一時ファイル */ }
+                    try { File.Delete(temp); } catch (Exception) { /* 後始末の失敗で、元の書込例外を隠さない。 */ }
                 }
             }
         }
@@ -576,6 +578,7 @@ namespace Omni.Editor.Manager.AiConversion
             if (path == null) return null;
             try
             {
+                path = FileSystemPath(path);
                 if (!File.Exists(path)) return null;
                 string text = File.ReadAllText(path, new UTF8Encoding(false));
                 if (string.IsNullOrWhiteSpace(text)) return null;
@@ -588,6 +591,20 @@ namespace Omni.Editor.Manager.AiConversion
         }
 
         private string SafePath(string guid, string fileName) => IsValidGuid(guid) ? Path.Combine(DirectoryFor(guid), fileName) : null;
+
+        /// <summary>
+        /// Windowsの退避階層とatomic一時名がMAX_PATHを超えても、同じ保存形式で読み書きする。
+        /// 公開するプロジェクト相対パスやGUID別の配置は変更せず、検証済みパスのファイルI/O境界だけで拡張する。
+        /// </summary>
+        private static string FileSystemPath(string path)
+        {
+            if (path == null || Path.DirectorySeparatorChar != '\\' || path.StartsWith(@"\\?\", StringComparison.Ordinal))
+                return path;
+            string absolute = Path.GetFullPath(path);
+            return absolute.StartsWith(@"\\", StringComparison.Ordinal)
+                ? @"\\?\UNC\" + absolute.Substring(2)
+                : @"\\?\" + absolute;
+        }
 
         private string SnapshotPath(string guid, int attempt, string fileName) =>
             IsValidGuid(guid) ? Path.Combine(SnapshotDirectory(guid, attempt), fileName) : null;

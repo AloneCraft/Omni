@@ -433,6 +433,92 @@ namespace Omni.Logical
                 "カリング用Boundsが巨大化すると、Unityネイティブへ有限なAABBを渡す目的を失います。");
         }
 
+        [Test]
+        public void ShadowPlaceholder_ReassertsChildrenAfterParentsAndIsReleasedByRestore()
+        {
+            // 影を落とす追加ライトがあると、安全域外のMeshRendererのUnity Transformを描画Cameraの物理位置へ
+            // 代理として置きます（SHADOW-HUGE-001）。代理はworld位置なので、Unityの子は親の代理が後から動くとずれます。
+            var lightObject=new GameObject("Shadow placeholder spot");
+            this.m_CreatedObjects.Add(lightObject);
+            Light spot=lightObject.AddComponent<Light>();
+            spot.type=LightType.Spot;
+            spot.shadows=LightShadows.Hard;
+            try
+            {
+                Omni.RadialGlobalRenderSystem.InvalidateShadowedAdditionalLightCache();
+                Assert.That(Omni.RadialGlobalRenderSystem.HasShadowedAdditionalLightForBounds(),Is.True);
+
+                // RadialCameraを持つ安全域外のCameraはnative位置が原点proxyなので、代理はLogical差分そのものになります。
+                Camera camera=this.CreateCamera("Shadow placeholder camera",global::UnityEngine.Vector3.zero);
+                camera.gameObject.AddComponent<Omni.RadialCamera>();
+                Omni.Logical.Transform cameraLogical=AddLogical(camera.transform,1.0e5);
+                Renderer parent=this.CreateSphere("Shadow placeholder parent",new global::UnityEngine.Vector3(10.0f,0.0f,20.0f),2.0f);
+                Omni.Logical.Transform parentLogical=AddLogical(parent.transform,1.0e5);
+                Renderer child=this.CreateSphere("Shadow placeholder child",global::UnityEngine.Vector3.zero,1.0f);
+                child.transform.SetParent(parent.transform,false);
+                child.transform.localPosition=new global::UnityEngine.Vector3(3.0f,0.0f,0.0f);
+                AddLogical(child.transform,0.0);
+                Assert.That(parentLogical.IsPoseNeutralizedForFiniteProxy,Is.True);
+
+                Assert.That(this.TryPrepareTarget(parent,camera,out Renderer _),Is.True);
+                Assert.That(this.TryPrepareTarget(child,camera,out Renderer _),Is.True);
+                AssertNear(parent.transform.position,new global::UnityEngine.Vector3(10.0f,0.0f,20.0f));
+                AssertNear(child.transform.position,new global::UnityEngine.Vector3(16.0f,0.0f,20.0f));
+
+                {
+                    //準備が子→親の順でも、置き直しの後は子が自分の物理位置にあることのテスト
+                    Assert.That(Omni.Logical.Scalar.TryFromDouble(4.0,out Omni.Logical.Scalar step),Is.True);
+                    Assert.That(Omni.Logical.Vector3.TryAdd(
+                        cameraLogical.LocalPosition,
+                        new Omni.Logical.Vector3(step,Omni.Logical.Scalar.Zero,Omni.Logical.Scalar.Zero),
+                        out Omni.Logical.Vector3 moved),Is.True);
+                    cameraLogical.LocalPosition=moved;
+                    cameraLogical.SyncUnityTransform();
+                    Assert.That(this.TryPrepareTarget(child,camera,out Renderer _),Is.True);
+                    Assert.That(this.TryPrepareTarget(parent,camera,out Renderer _),Is.True);
+                    Assert.That(
+                        global::UnityEngine.Vector3.Distance(child.transform.position,new global::UnityEngine.Vector3(12.0f,0.0f,20.0f)),
+                        Is.GreaterThan(1.0f),
+                        "前提: 子を先に置くと、後から動いた親の分だけ子がずれます。");
+                    Omni.Logical.RenderProxyRegistry.ReassertShadowPlaceholders();
+                    AssertNear(parent.transform.position,new global::UnityEngine.Vector3(6.0f,0.0f,20.0f));
+                    AssertNear(child.transform.position,new global::UnityEngine.Vector3(12.0f,0.0f,20.0f));
+                }
+                {
+                    //復元で代理を解放し、Unity Transformが通常の代理値（実倍率）へ戻ることのテスト
+                    Omni.Logical.RenderProxyRegistry.RestoreAll();
+                    Assert.That(parent.transform.lossyScale.x,Is.EqualTo(2.0f).Within(1.0e-3f));
+                    Assert.That(parent.transform.position.x,Is.GreaterThan(5.0e4f));
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(lightObject);
+                Omni.RadialGlobalRenderSystem.InvalidateShadowedAdditionalLightCache();
+            }
+        }
+
+        private static Omni.Logical.Transform AddLogical(global::UnityEngine.Transform target,double offsetX)
+        {
+            Omni.Logical.Transform logical=target.gameObject.AddComponent<Omni.Logical.Transform>();
+            Assert.That(logical.CaptureFromTransform(target),Is.True);
+            Assert.That(Omni.Logical.Scalar.TryFromDouble(offsetX,out Omni.Logical.Scalar x),Is.True);
+            Assert.That(Omni.Logical.Vector3.TryAdd(
+                logical.LocalPosition,
+                new Omni.Logical.Vector3(x,Omni.Logical.Scalar.Zero,Omni.Logical.Scalar.Zero),
+                out Omni.Logical.Vector3 position),Is.True);
+            logical.LocalPosition=position;
+            logical.SyncUnityTransform();
+            return logical;
+        }
+
+        private static void AssertNear(global::UnityEngine.Vector3 actual,global::UnityEngine.Vector3 expected)
+        {
+            Assert.That(
+                global::UnityEngine.Vector3.Distance(actual,expected),Is.LessThan(1.0e-2f),
+                "actual="+actual.ToString("F3")+" expected="+expected.ToString("F3"));
+        }
+
         private bool TryPrepareTarget(Renderer source,Camera camera,out Renderer target)
         {
             target=null;

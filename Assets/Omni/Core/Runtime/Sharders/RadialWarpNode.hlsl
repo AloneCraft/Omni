@@ -52,6 +52,25 @@
 #define OMNI_RADIAL_SHADERGRAPH_PROPERTIES 1
 #include "RadialInject.hlsl"
 
+// Graph の ShadowCaster は Radial 写像を掛けませんが、caster 位置は影受けと同じ
+// OmniRadialShadowPhysicalPosition に揃えます。Shader Graph の Varyings.hlsl（Postgraph）は
+// GetVertexPositionInputs().positionWS から shadow clip 位置を作るため、このCustom Function
+// includeより後の呼出しだけを差し替えます。Graph 内の World 位置ノードは変えません。
+#if defined(SHADERPASS) && (SHADERPASS == SHADERPASS_SHADOWCASTER) && defined(UNIVERSAL_PIPELINE_CORE_INCLUDED)
+VertexPositionInputs OmniRadialShadowVertexPositionInputs(float3 positionOS)
+{
+    VertexPositionInputs inputs = GetVertexPositionInputs(positionOS);
+    inputs.positionWS = OmniRadialShadowPhysicalPosition(positionOS);
+    inputs.positionVS = TransformWorldToView(inputs.positionWS);
+    inputs.positionCS = TransformWorldToHClip(inputs.positionWS);
+    float4 ndc = inputs.positionCS * 0.5f;
+    inputs.positionNDC.xy = float2(ndc.x, ndc.y * _ProjectionParams.x) + ndc.w;
+    inputs.positionNDC.zw = inputs.positionCS.zw;
+    return inputs;
+}
+#define GetVertexPositionInputs(positionOS) OmniRadialShadowVertexPositionInputs(positionOS)
+#endif
+
 #if defined(OMNI_RADIAL_DECAL_PROJECTOR)
 float3 OmniRadialDecalComputeWorldSpacePosition(
     float2 positionSS,
@@ -223,7 +242,7 @@ void RadialPreserveFullscreenColor_half(half3 OriginalColor, out half3 Out)
     Out = OriginalColor;
 }
 
-// Decal Graphへこのincludeを保持させるための意味保存ノードです。Alpha値自体は
+// Decal Graphへこのincludeを保持させる意味保存ノードです。Alpha・MAOSAlpha・Normal値は
 // 一切変更せず、Projector passで上のdepth逆変換macroと、頂点clip zをfar面へ固定するmacroを
 // 有効にすることだけが目的です。
 void RadialPreserveDecalAlpha_float(float OriginalAlpha, out float Out)
@@ -234,6 +253,17 @@ void RadialPreserveDecalAlpha_float(float OriginalAlpha, out float Out)
 void RadialPreserveDecalAlpha_half(half OriginalAlpha, out half Out)
 {
     Out = OriginalAlpha;
+}
+
+// NormalBlendを使わないNormal専用Graphでも、元の接空間法線の値と接続を保ちます。
+void RadialPreserveDecalNormal_float(float3 OriginalNormal, out float3 Out)
+{
+    Out = OriginalNormal;
+}
+
+void RadialPreserveDecalNormal_half(half3 OriginalNormal, out half3 Out)
+{
+    Out = OriginalNormal;
 }
 
 // camera-relative Radial投影はUnity標準のworld->clip経路と比べ、rigid anchorの
@@ -279,6 +309,103 @@ static float _OmniRadialGraphFragmentLogicalViewDirectionValid;
 #undef OMNI_RADIAL_SHADERGRAPH_PROPERTIES
 
 #if defined(OMNI_RADIAL_GRAPH_FRAGMENT_DEPTH)
+// 物理surface属性だけを深度と同じ同次重みで運びます。ラスタ位置、Screen Position、
+// instance/stereo ID、意味が任意のCustom Interpolatorには触れません。
+// 客観表示・正投影・rigid・StandardではOmniRadialDepthPositionがw=1を返すため恒等です。
+Varyings OmniRadialGraphScaleSurfaceVaryings(Varyings input, float weight)
+{
+    if (weight == 1.0f)
+        return input;
+#if defined(VARYINGS_NEED_SIX_WAY_DIFFUSE_GI_DATA)
+    // Six-Way の物理 GI も、position・normal と同じ同次重みで往復させます。
+    input.diffuseGIData0 *= weight;
+    input.diffuseGIData1 *= weight;
+    input.diffuseGIData2 *= weight;
+#endif
+#if defined(TERRAIN_DEFAULT_TEXTURE) && defined(_NORMALMAP) && !defined(ENABLE_TERRAIN_PERPIXEL_NORMAL)
+    // URP TerrainPassDefine の専用構造体。xyzは物理法線、wは既存頂点フックが渡すLogical視線。
+    input.normalViewDir *= weight;
+    input.tangentViewDir *= weight;
+    input.bitangentViewDir *= weight;
+#endif
+#if defined(VARYINGS_NEED_POSITION_WS)
+    input.positionWS *= weight;
+#endif
+#if defined(VARYINGS_NEED_NORMAL_WS)
+    input.normalWS *= weight;
+#endif
+#if defined(VARYINGS_NEED_TANGENT_WS)
+    input.tangentWS *= weight;
+#endif
+#if defined(VARYINGS_NEED_TEXCOORD0)
+    input.texCoord0 *= weight;
+#endif
+#if defined(VARYINGS_NEED_TEXCOORD1)
+    input.texCoord1 *= weight;
+#endif
+#if defined(VARYINGS_NEED_TEXCOORD2)
+    input.texCoord2 *= weight;
+#endif
+#if defined(VARYINGS_NEED_TEXCOORD3)
+    input.texCoord3 *= weight;
+#endif
+#if defined(VARYINGS_NEED_TEXCOORD4)
+    input.texCoord4 *= weight;
+#endif
+#if defined(VARYINGS_NEED_TEXCOORD5)
+    input.texCoord5 *= weight;
+#endif
+#if defined(VARYINGS_NEED_TEXCOORD6)
+    input.texCoord6 *= weight;
+#endif
+#if defined(VARYINGS_NEED_TEXCOORD7)
+    input.texCoord7 *= weight;
+#endif
+#if defined(VARYINGS_NEED_COLOR)
+    input.color *= weight;
+#endif
+// URPのLit Forwardが生成する照明varying。キーワードだけではDepth/Unlitにfieldが存在しない。
+#if (SHADERPASS == SHADERPASS_FORWARD)
+    #if defined(LIGHTMAP_ON)
+        input.staticLightmapUV *= weight;
+    #else
+        input.sh *= weight;
+    #endif
+    #if defined(DYNAMICLIGHTMAP_ON)
+        input.dynamicLightmapUV *= weight;
+    #endif
+    #if defined(USE_APV_PROBE_OCCLUSION)
+        input.probeOcclusion *= weight;
+    #endif
+#endif
+#if defined(VARYINGS_NEED_FOG_AND_VERTEX_LIGHT)
+    // fogはfragmentの物理positionWSで評価する。頂点照明だけを物理補間する。
+    input.fogFactorAndVertexLight.yzw *= weight;
+#endif
+#if (defined(VARYINGS_NEED_SHADOWCOORD) || defined(VARYINGS_NEED_SHADOW_COORD)) && \
+    defined(REQUIRES_VERTEX_SHADOW_COORD_INTERPOLATOR) && \
+    !(defined(_MAIN_LIGHT_SHADOWS_SCREEN) && !defined(_SURFACE_TYPE_TRANSPARENT))
+    input.shadowCoord *= weight;
+#endif
+    return input;
+}
+
+// 各fragment invocationでwrapperが設定します。深度用varyingは既に同次化されており、
+// 二重に掛けません。法線・接線も復元後にURPが通常どおり正規化します。
+static float _OmniRadialGraphFragmentSurfaceWeight = 1.0f;
+
+PackedVaryings OmniRadialGraphPackVaryings(Varyings input)
+{
+    return PackVaryings(OmniRadialGraphScaleSurfaceVaryings(
+        input, _OmniRadialGraphDepthPositionOS.w));
+}
+
+Varyings OmniRadialGraphUnpackVaryings(PackedVaryings input)
+{
+    return OmniRadialGraphScaleSurfaceVaryings(UnpackVaryings(input),
+        rcp(max(_OmniRadialGraphFragmentSurfaceWeight, 1.0e-30f)));
+}
+
 // このincludeはGraph Includesとして、Varyings・PackedVaryingsの宣言の後、URPのpass include
 // （PBRForwardPass、UnlitPass、DepthOnlyPass、DepthNormalsOnlyPass、SelectionPickingPass）より前に展開されます。
 // `#pragma vertex vert` / `#pragma fragment frag` が指す入口をここで定義し、後から展開されるURPの
@@ -317,6 +444,7 @@ half4 OmniRadialGraphFrag(PackedVaryings packedInput) : SV_TARGET;
 
 half4 frag(OmniRadialGraphDepthVaryings input, out float outputDepth : SV_Depth) : SV_TARGET
 {
+    _OmniRadialGraphFragmentSurfaceWeight = input.depthPositionOS.w;
     half4 color = OmniRadialGraphFrag(input.packed);
     outputDepth = OmniRadialGraphFragmentDepth(input);
     return color;
@@ -326,6 +454,9 @@ half4 frag(OmniRadialGraphDepthVaryings input, out float outputDepth : SV_Depth)
 void OmniRadialGraphFrag(
     PackedVaryings packedInput
     , out half4 outColor : SV_Target0
+#if defined(VARYINGS_NEED_SIX_WAY_DIFFUSE_GI_DATA)
+    , bool frontFace : FRONT_FACE_SEMANTIC
+#endif
 #ifdef _WRITE_RENDERING_LAYERS
     , out uint outRenderingLayers : SV_Target1
 #endif
@@ -334,14 +465,21 @@ void OmniRadialGraphFrag(
 void frag(
     OmniRadialGraphDepthVaryings input
     , out half4 outColor : SV_Target0
+#if defined(VARYINGS_NEED_SIX_WAY_DIFFUSE_GI_DATA)
+    , bool frontFace : FRONT_FACE_SEMANTIC
+#endif
 #ifdef _WRITE_RENDERING_LAYERS
     , out uint outRenderingLayers : SV_Target1
 #endif
     , out float outputDepth : SV_Depth)
 {
+    _OmniRadialGraphFragmentSurfaceWeight = input.depthPositionOS.w;
     OmniRadialGraphFrag(
         input.packed
         , outColor
+#if defined(VARYINGS_NEED_SIX_WAY_DIFFUSE_GI_DATA)
+        , frontFace
+#endif
 #ifdef _WRITE_RENDERING_LAYERS
         , outRenderingLayers
 #endif
@@ -352,6 +490,10 @@ void frag(
 
 #define vert OmniRadialGraphVert
 #define frag OmniRadialGraphFrag
+// helper本体と深度wrapper内のUnpackは元の関数を使い、後続URP passの入口だけを包みます。
+// この条件はShadow/Meta/Fullscreen/Decal（Mesh/Projector）には成立しません。
+#define PackVaryings(input) OmniRadialGraphPackVaryings(input)
+#define UnpackVaryings(input) OmniRadialGraphUnpackVaryings(input)
 #endif
 
 // Graphのfragmentが見る位置（Position、Screen Position）は物理（Logical）値ですが、

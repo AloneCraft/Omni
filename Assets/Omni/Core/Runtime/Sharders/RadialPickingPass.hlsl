@@ -33,18 +33,17 @@ OmniPickingVaryings OmniPickingVert(OmniPickingAttributes input)
     OmniPickingVaryings output = (OmniPickingVaryings)0;
     UNITY_TRANSFER_INSTANCE_ID(input, output);
 #if defined(OMNI_RADIAL_PICKER_PROJECTION)
-    output.positionCS = OmniRadialUsesLogicalTransform()
+    precise float4 positionCS = OmniRadialUsesLogicalTransform()
         ? mul(_OmniPickerProjection, float4(OmniRadialCameraRelativeToView(
             OmniRadialObjectToCameraRelative(input.positionOS.xyz)), 1.0f))
         : mul(_OmniPickerViewProjection, mul(unity_ObjectToWorld, input.positionOS));
 #else
-    output.positionCS = OmniRadialUsesLogicalTransform()
-        ? OmniRadialCameraRelativeToHClip(
-            OmniRadialObjectToCameraRelative(input.positionOS.xyz))
-        : TransformObjectToHClip(input.positionOS.xyz);
+    precise float4 positionCS = OmniRadialUsesLogicalTransform()
+        ? OmniRadialInvariantLogicalClip(input.positionOS.xyz)
+        : OmniRadialInvariantObjectClip(input.positionOS.xyz);
 #endif
-    output.positionCS = OMNI_PICKING_RASTER_CLIP(output.positionCS);
-    output.positionOS = OmniRadialDepthPosition(input.positionOS.xyz);
+    output.positionCS = OMNI_PICKING_RASTER_CLIP(positionCS);
+    output.positionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz);
     return output;
 }
 

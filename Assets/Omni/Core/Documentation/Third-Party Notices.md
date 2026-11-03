@@ -40,27 +40,26 @@ Copyright © Unity Technologies ApS.
 
 NASAの名称や識別標章は、NASAによるOmniの承認を意味しません。
 
-## NASA planetary imagery, models and JPL / NAIF data (Solar System demo)
+## NASA / USGS / ESA imagery and JPL / NAIF data (Solar System demo)
 
-SolarSystemデモの天体画像と形状は、次のNASAの公開資料を加工したものです。取得元URL、SHA-256、加工内容と検証値は`ExternalData/SolarSystem/sources.json`と`ExternalData/SolarSystem/derived.manifest.json`に記録されています（`Tools/Get-SolarSystemOriginal.py`、`Tools/PrepareSolarSystemTextures.py`、`Tools/PrepareSolarSystemSatellites.py`で再生成できます）。
+SolarSystem デモは NASA・USGS・ESA の資料を描画用に加工しています。取得元・sha256・加工記録は `ExternalData/SolarSystem/sources.json` と `derived.manifest.json` にあります。デモと派生データは非営利限定で配布し、Core と Samples の商用ライセンスは維持します。デモ ZIP の `LICENSE.md` が専用条件、`CORE-LICENSE.md` が同梱 Core の条件です。各第三者素材の元のライセンスによる独立した権利は保持されます。
 
-- Sun, Saturn and Saturn's rings, Uranus, Neptune, Jupiter, Mars and 19 satellites (Phobos, Deimos, Io, Europa, Ganymede, Callisto, Mimas, Enceladus, Tethys, Dione, Rhea, Titan, Iapetus, Miranda, Ariel, Umbriel, Titania, Oberon, Triton): NASA Visualization Technology Applications and Development (VTAD) 3D models（<https://science.nasa.gov/3d-resources/>）。Mimas、Phobos、Deimosは形状も使います。Phobos、Deimosの形状はNASA/JPL-Caltechの資料に基づきます。
-- Mercury: NASA/Johns Hopkins University Applied Physics Laboratory/Carnegie Institution of Washington (MESSENGER, PIA15063)
-- Venus: NASA/JPL-Caltech, Magellan radar mosaic (NASA 3D Resources)
-- Jupiter: NASA/JPL/Space Science Institute (Cassini, PIA07782)
-- Earth（EarthToMoonデモの資産を共用）: NASA Earth Observatory, Blue Marble: Next Generation (Reto Stöckli)の昼・雲の画像、NASA Earth Observatory images by Joshua Stevens, using Suomi NPP VIIRS data from Miguel Román, NASA's Goddard Space Flight Center（Black Marble 2016）の夜の画像、およびGEBCO（General Bathymetric Chart of the Oceans）に基づく陸海マスク
-- Io, Europa, Ganymede, Callisto, Iapetus, Rhea, Tethys, Dione, Enceladus, Triton, Mercury, Mars, Pluto, Charon, Ceres（高解像度化したテクスチャ）: USGS Astrogeology Science Center（Astropedia、<https://planetarymaps.usgs.gov/mosaic/>）が公開するNASAの探査機画像のグローバルモザイク（Voyager、Galileo SSI、Cassini ISS、MESSENGER MDIS、Viking Orbiter、New Horizons LORRI/MVIC、Dawn Framing Camera）。米国政府の著作物です。8192 px幅のJPEG（ケレスは元の7383 px）に加工し（色の元画像がない天体は白黒のまま。冥王星・カロン・ケレスは白黒の地図へ想定のアルベド色を掛け、冥王星とカロンの撮影されていない南側は推定で埋めています）、正確な元ファイル、SHA-256、加工内容は`ExternalData/SolarSystem/sources.json`と`derived.manifest.json`にあります（`Tools/PrepareSolarSystemBestMaps.py`）。
-- Moon: NASA/Goddard Space Flight Center/Arizona State University, LROC WAC color mosaic（CGI Moon Kit、SVS 4720、<https://svs.gsfc.nasa.gov/4720/>）の16384 px版を8192 px幅のJPEGにしたもの（`Textures/Moon.jpg`、PlanetSurfaceの4k版と同じ向き）。Moonの形状・地形データは上の「NASA lunar data」を参照
+- **Mars / 火星**: ESA, J. Carter (Mars Express OMEGA); ESA/Mars Express/OMEGA (PI J.-P. Bibring, IAS); Ody et al. (2012), JGR Planets 117, [doi:10.1029/2012JE004117](https://doi.org/10.1029/2012JE004117)。[ESA Planetary Science Archive](https://psa.esa.int/) / [Mars maps](https://www.cosmos.esa.int/web/psa/mars-maps)、`MEX-M-OMEGA-5-DDR-GLOBAL-MAPS-V1.0`、`ALBEDO_R1080_EQU_MAP.IMG` (1.08 µm)。[ESA Archive Terms](https://www.cosmos.esa.int/web/esdc/terms-and-conditions) と [CC BY-NC 3.0 IGO](https://creativecommons.org/licenses/by-nc/3.0/igo/) ([legal code](https://creativecommons.org/licenses/by-nc/3.0/igo/legalcode.en))。**非営利のみ**。商用利用は ESA (data.licences@esa.int) の事前承認が必要です。球テクスチャと色タイル・pack は、反射率の復号、欠測補間、観測帯の縞の低減、明るさ調整、反射率からの偽色、リサンプリング、JPEG 化、タイル焼成を行った派生物です。OMEGA 由来画像・データの AloneCraft による改変部分も CC BY-NC 3.0 IGO で提供します。出典・ライセンスリンク・改変表示を保持してください。Viking 彩色と VTAD は現在の火星の色の原本ではありません。
+- **Mercury / 水星**: NASA/JHUAPL/Carnegie Institution of Washington, MESSENGER MDIS WAC global colour mosaic v3 (750 nm); USGS Astrogeology; Becker et al. (2009), Hawkins et al. (2009)。[USGS 全球カラーモザイク](https://astrogeology.usgs.gov/search/map/mercury_messenger_mdis_global_color_mosaic_665m)。測光補正済み I/F を線形で読み、欠測を補い、表示用の灰褐色を掛けています。PIA15063・形態用 250 m・LOI 166 m は現行色の原本ではありません。
+- **Venus / 金星**: NASA/JPL Magellan; Ford & Pettengill (1992), JGR 97; Pettengill et al. (1992); USGS Astrogeology。[Fresnel Reflectivity 4641 m](https://astrogeology.usgs.gov/search/map/venus_magellan_fresnel_reflectivity_global_4641m)。高度計由来の反射率を表示用に変換し、緯度の中央値をそろえ欠測を補間しています。可視光写真や SAR レーダーの陰影画像ではありません。
+- **Titan / タイタン**: NASA/JPL-Caltech/Univ. Arizona, Cassini ISS, [PIA22770 “Titan Mosaic: The Surface Under the Haze”](https://science.nasa.gov/photojournal/titan-mosaic-the-surface-under-the-haze/)。938 nm の正規アルベドを経度 0°始まりから共通経度へ巻き、表示用の色へ変換しています。
+- **Pluto / Charon**: NASA/JHUAPL/SwRI, New Horizons LORRI; Buratti et al. (2017), Icarus 287。[PDS Small Bodies Node, New Horizons derived data / plutosystem_geophysics/albedo](https://pdssbn.astro.umd.edu/holdings/pds4-nh_derived-v4.0/plutosystem_geophysics/albedo/)。`nh_pluto_bond.img` (5.01 km/画素) と `nh_charon_bond.img` (2.51 km/画素) の Bond アルベドを撮影域の低周波の基準とし、モザイクから陰影を減らした細部を重ねます。未撮影の南側は推定であり実測ではありません。
+- **Jupiter / 木星**: NASA/JPL/Space Science Institute, Cassini PIA07782。
+- **Sun, Saturn and its rings, Uranus, Neptune, initial satellite textures / shapes**: [NASA VTAD 3D Resources](https://science.nasa.gov/3d-resources/)。Mimas・Phobos・Deimos は形状も使用し、Phobos・Deimos の形状は NASA/JPL-Caltech に基づきます。VTAD は初期画像の出典であり、反射率資料へ差し替えた天体の現行色を表すものではありません。
+- **USGS 高解像度モザイク**: USGS Astrogeology Science Center、[planetary maps](https://planetarymaps.usgs.gov/mosaic/)。Io・Europa・Ganymede・Callisto・Iapetus・Rhea・Tethys・Dione・Enceladus・Triton・Pluto・Charon・Ceres などの NASA 探査機画像 (Voyager、Galileo SSI、Cassini ISS、New Horizons、Dawn FC)。陰影除去の適用は Callisto・Ganymede・Europa・Rhea・Dione・Tethys・Enceladus・Iapetus・Triton・Ceres・Ariel・Titania・Pluto・Charon の 14 天体。Umbriel・Oberon・Miranda はしきい値判定で据え置き、Io は含めません。暗い画素の色相は全球平均へ寄せ、高さは単一画像からの推定です。
+- **Earth / 地球**: EarthToMoon と共用の NASA Earth Observatory Blue Marble: Next Generation (Reto Stöckli)、Black Marble 2016 (Joshua Stevens, Suomi NPP VIIRS / Miguel Román, NASA GSFC)、GEBCO に基づく陸海マスク。詳細は上記を参照してください。
+- **Moon / 月**: NASA/GSFC/ASU, LROC WAC Hapke-normalised colour mosaic、[CGI Moon Kit / SVS 4720](https://svs.gsfc.nasa.gov/4720/)、visualiser Ernie Wright (USRA)。球は 8192 px JPEG、地表色は 16-bit sRGB 16k から生成します。地形は上の NASA lunar data を参照してください。
 
-軌道と自転の計算には、次の値を使っています。
+現行の反射率生成器は `Tools/PrepareSolarSystemAlbedoGlobes.py` (水星・火星)、`PrepareSolarSystemShadingFreeGlobes.py` (タイタン・金星)、`PrepareSolarSystemDeshadedGlobes.py` (上記 14 天体)、地表 pack の前処理は `PrepareSolarSurfaces.py`。以前のテクスチャは git 履歴から取得します。記録中の `PrepareSolarSystemBestMaps.py` は現存せず、そのスクリプトによる再生成はできません。Tools はローカル専用で新規 clone に含まれません。
 
-- JPL Solar System DynamicsのKeplerian Elements for Approximate Positions of the Major Planets（E. M. Standish、Table 1）
-- NAIF generic PCK `pck00011.tpc`（IAU WGCCRE 2015、Archinal et al. 2018）と`gm_de440.tpc`（質量のGM値、DE440）
-- 月と19衛星の位置は、JPL Horizons System（<https://ssd.jpl.nasa.gov/horizons/>）の暦に当てた三角級数と歳差楕円（`Tools/FitSolarSystemMoonSeries.py`、`Tools/FitSolarSystemSatelliteElements.py`）です。精度は設計書（`Docs/Plans/SolarSystemDesign.md`）に記録しています。
-- 土星の環の寸法: NASA NSSDC Planetary Fact Sheet（Saturn Ring Fact Sheet）
-- 冥王星系の重心とケレスの日心位置は、JPL Horizons System（<https://ssd.jpl.nasa.gov/horizons/>）の太陽中心ベクトル（冥王星系の重心 = 9、ケレス = 2000001）に1年ごとの窓で当てた歳差つきケプラー楕円です（`Tools/FitSolarSystemDwarfElements.py`）。カロンは冥王星の赤道面の円軌道（半長軸19,596 km、Brozović et al. 2015）で、同期自転の向きは冥王星の経度0°です。冥王星・カロン・ケレスの自転と半径はNAIF `pck00011.tpc`、GMは`gm_de440.tpc`です。
+軌道・自転は JPL Solar System Dynamics (E. M. Standish, Table 1)、NAIF `pck00011.tpc` (IAU WGCCRE 2015, Archinal et al. 2018) と `gm_de440.tpc` (DE440)、[JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) の暦への当てはめに基づきます。土星の環の寸法は NASA NSSDC Saturn Ring Fact Sheet。ケレスと冥王星系重心は Horizons 日心ベクトル、カロンの半長軸 19,596 km は Brozović et al. (2015) を使用します。
 
-これらの画像とデータは描画用に加工したもので、科学的な解析には元のデータを使ってください。NASA、JPLの名称や識別標章は、NASAによるOmniの承認を意味しません。
+これらは科学解析用の元データではありません。NASA・USGS・JPL・ESA と各研究者の名称や識別標章は、それらによる Omni の承認を意味しません。
 
 ## Cosmic Scale demo
 

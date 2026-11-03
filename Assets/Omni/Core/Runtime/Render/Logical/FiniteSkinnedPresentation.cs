@@ -217,6 +217,31 @@ namespace Omni.Logical
                     pair.Value.RestoreDefaultSuppression(pair.Key);
         }
 
+        /// <summary>影用の専用root配置を許すCameraからの距離（m）。骨行列のfloat精度を保つための上限です。</summary>
+        private const float ShadowPlacementMaxDistance = 1.0e4f;
+
+        /// <summary>
+        /// 影を落とす追加ライト（Spot／Point）がある間だけ、専用rootのnative位置を描画Cameraの物理位置
+        /// （native Camera位置 + Logical相対位置）へ置きます。それ以外は原点に戻します。
+        /// </summary>
+        /// <remarks>
+        /// URPは追加ライトの影のcasterを、Unity Transformの位置で光の錐台と照合します。rootが原点
+        /// （安全域外ではnative Cameraの位置）のままだと、Spotの円錐がCameraを含まない限り影から外れます
+        /// （SHADOW-HUGE-001）。描画はrootBone基準のskin頂点とLogical姿勢を使うため、rootの平行移動は
+        /// 描画位置を変えません。<see cref="Update"/>が毎フレーム原点へ戻すので、Cameraごとに置き直します。
+        /// </remarks>
+        internal void PlaceForAdditionalLightShadows(Camera camera)
+        {
+            if (!IsReady || camera == null || !m_Logical.IsPoseNeutralizedForFiniteProxy) return;
+            global::UnityEngine.Vector3 pivot = global::UnityEngine.Vector3.zero;
+            if (RadialGlobalRenderSystem.HasShadowedAdditionalLightForBounds() &&
+                RadialLightProxy.TryGetPhysicalPosition(transform, camera, out global::UnityEngine.Vector3 physical) &&
+                (physical - camera.transform.position).sqrMagnitude <=
+                    ShadowPlacementMaxDistance * ShadowPlacementMaxDistance)
+                pivot = physical;
+            m_Logical.TryAcquirePresentationPlaceholder(this, pivot);
+        }
+
         internal void RevealForRadialCamera(SkinnedMeshRenderer renderer)
         {
             if (!IsReady || renderer == null) return;

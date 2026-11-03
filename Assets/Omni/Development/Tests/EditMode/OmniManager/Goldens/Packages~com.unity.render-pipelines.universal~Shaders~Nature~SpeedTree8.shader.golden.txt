@@ -233,6 +233,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTre
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Input.hlsl"
+#include "Assets/Omni/Core/Runtime/Sharders/RadialShadowCasterHooks.hlsl"
             #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Passes.hlsl"
             ENDHLSL
         }

@@ -186,7 +186,10 @@ namespace Omni.Editor.Manager.Hlsl
             if (depth.Failed)
                 return depth;
 
-            return HlslRadialSurfaceUvRewrite.Apply(depth.Text, normalized);
+            MaterializeResult surface = HlslRadialSurfaceUvRewrite.Apply(depth.Text, normalized);
+            if (surface.Failed)
+                return surface;
+            return HlslRadialSurfaceNormalRewrite.Apply(surface.Text, normalized);
         }
 
         /// <summary>

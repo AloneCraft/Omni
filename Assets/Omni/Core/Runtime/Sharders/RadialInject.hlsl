@@ -10,6 +10,7 @@
 #define OMNI_RADIAL_INJECT_INCLUDED
 
 #include "RadialWarp.hlsl"
+#include "RadialDepthEncoding.hlsl"
 
 // Vertex hookと専用Pass sidecarが共有するinvocation-local値です。SpeedTreeのように
 // Forward/ShadowCasterが同じHLSLを共有する場合も宣言自体は必要ですが、ShadowCasterでは
@@ -957,6 +958,22 @@ float3 OmniRadialObjectToLogicalCameraRelative(float3 positionOS)
     return differenceMantissa * exp2(clamp(differenceExponent, -80.0f, 80.0f));
 }
 
+// ShadowCaster・影受け・PBRが共有する物理world位置の正本です。URPのshadow行列と
+// _WorldSpaceCameraPosはnative Camera基準の線形空間なので、Logicalのobject-eye差分へ
+// native Camera位置を足します。安全域内では従来のTransformObjectToWorldと同じ点、
+// 安全域外（native Cameraは原点proxy、ObjectのUnity Transformは代理値）では
+// camera-relative位置になり、caster・receiver・shadow行列が同じ空間を共有します。
+// Radial写像（対数圧縮）は掛けません。
+float3 OmniRadialShadowPhysicalPosition(float3 positionOS)
+{
+    if (!OmniRadialUsesAnyTransform())
+    {
+        return TransformObjectToWorld(positionOS);
+    }
+
+    return OmniRadialObjectToLogicalCameraRelative(positionOS) + _WorldSpaceCameraPos;
+}
+
 // 物理ライティング用の object -> eye 方向です。ラスタ用の mapped 相対値を
 // 再利用せず、LogicalTransform の仮数・指数と camera packet を同じ指数へ揃えて
 // 差分を取ります。これにより、対数写像で圧縮された画面位置が PBR の視線方向へ
@@ -1019,8 +1036,23 @@ float3 OmniRadialCameraRelativeToView(float3 cameraRelative)
 
 float4 OmniRadialCameraRelativeToHClip(float3 cameraRelative)
 {
-    return mul(UNITY_MATRIX_P,
+    precise float4 positionCS = mul(UNITY_MATRIX_P,
         float4(OmniRadialCameraRelativeToView(cameraRelative), 1.0f));
+    return positionCS;
+}
+
+// 全depth passで同じ演算順を保持する。native clipは頂点フック定義前のUnity関数を使う。
+float4 OmniRadialInvariantLogicalClip(float3 positionOS)
+{
+    precise float4 positionCS = OmniRadialCameraRelativeToHClip(
+        OmniRadialObjectToCameraRelative(positionOS));
+    return positionCS;
+}
+
+float4 OmniRadialInvariantObjectClip(float3 positionOS)
+{
+    precise float4 positionCS = TransformObjectToHClip(positionOS);
+    return positionCS;
 }
 
 // 元の三角形の透視補間を復元するため、論理eye相対位置を仮数・指数で保持します。
@@ -1172,7 +1204,7 @@ float3 OmniRadialReconstructPhysicalWorldPosition(
 {
     float3 positionOS = homogeneousPositionOS.xyz /
         max(homogeneousPositionOS.w, 1.0e-30f);
-    return TransformObjectToWorld(positionOS);
+    return OmniRadialShadowPhysicalPosition(positionOS);
 }
 
 // warp後のclip座標に対して、頂点で正規化したview方向を補間すると、曲面上では
@@ -1190,21 +1222,66 @@ float3 OmniRadialReconstructLogicalViewDirection(
 #define OMNI_RADIAL_DEPTH_PROJECTION UNITY_MATRIX_P
 #endif
 
+float4 OmniRadialInvariantDepthPosition(float3 positionOS)
+{
+    precise float4 depthPosition = OmniRadialDepthPosition(positionOS);
+    return depthPosition;
+}
+
+// 明示的opt-inだけを保守化する。observer/ortho/rigid/深度診断無効時は既存clipを使う。
+bool OmniRadialConservativeDepthActive(float optIn)
+{
+    if (!(optIn > 0.5f) || !OmniRadialUsesLogicalTransform() ||
+        unity_OrthoParams.w > 0.5f || OmniRadialUseRigidAnchorValue() > 0.5f ||
+        !OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_DEPTH_WRITE) ||
+        OmniRadialCurveValue().y < -0.5f)
+        return false;
+    RadialMapSample eye = OmniRadialEyeSample();
+    return dot(eye.mappedRelative, eye.mappedRelative) <= 1.0e-12f;
+}
+
+// ResolveFragmentDepthの同じopt-inと対にする。視線を保持するx/y/wは変更しない。
+float4 OmniRadialRasterClip(float4 originalClip, float optIn)
+{
+    if (OmniRadialConservativeDepthActive(optIn))
+        originalClip.z = 0.5f * originalClip.w;
+    return originalClip;
+}
+
 // SV_POSITION.zへ比率を掛けず、現在のGPU投影からraw depthを直接符号化します。
-float OmniRadialResolveFragmentDepth(float4 depthPositionOS, float rasterDepth)
+// true clipと最終深度は必ず同じpreciseな投影値を共有する。
+float OmniRadialResolveFragmentDepth(float4 depthPositionOS, float rasterDepth, float optIn)
 {
     if (!OmniRadialUsesLogicalTransform() ||
         !OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_DEPTH_WRITE))
         return rasterDepth;
-    float3 positionOS = depthPositionOS.xyz / max(depthPositionOS.w, 1.0e-30f);
-    float3 view = OmniRadialCameraRelativeToView(OmniRadialObjectToCameraRelative(positionOS));
+    bool conservative = OmniRadialConservativeDepthActive(optIn);
+    if (conservative && (!(depthPositionOS.w > 0.0f) || !all(isfinite(depthPositionOS))))
+        clip(-1.0f);
+    precise float3 positionOS = depthPositionOS.xyz / max(depthPositionOS.w, 1.0e-30f);
+    precise float3 view = OmniRadialCameraRelativeToView(OmniRadialObjectToCameraRelative(positionOS));
     clip(-view.z);
-    float4 projected = mul(OMNI_RADIAL_DEPTH_PROJECTION, float4(view, 1.0f));
-    float depth = projected.z / projected.w;
-#if !defined(UNITY_REVERSED_Z)
-    depth = (depth - UNITY_NEAR_CLIP_VALUE) / (1.0f - UNITY_NEAR_CLIP_VALUE);
+    precise float4 projected = mul(OMNI_RADIAL_DEPTH_PROJECTION, float4(view, 1.0f));
+    if (conservative)
+    {
+        // clip(0)は残るため、eye plane/NaN/Infinityは除算の前に明示的に拒否する。
+        if (!(projected.w > 0.0f) || !all(isfinite(projected))) clip(-1.0f);
+#if defined(UNITY_REVERSED_Z)
+        clip(projected.z);
+#else
+        clip(projected.z - UNITY_NEAR_CLIP_VALUE * projected.w);
 #endif
-    return saturate(depth);
+        clip(projected.w - projected.z);
+    }
+    precise float depth = OmniRadialEncodeProjectedDepth(projected);
+    return depth;
+}
+
+// 公開済みの2引数APIは通常clipを維持する。
+float OmniRadialResolveFragmentDepth(float4 depthPositionOS, float rasterDepth)
+{
+    precise float depth = OmniRadialResolveFragmentDepth(depthPositionOS, rasterDepth, 0.0f);
+    return depth;
 }
 
 float3 OmniRadialObjectToLogicalNormal(float3 normalOS)

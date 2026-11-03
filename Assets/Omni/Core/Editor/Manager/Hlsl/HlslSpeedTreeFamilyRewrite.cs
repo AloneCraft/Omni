@@ -127,7 +127,7 @@ namespace Omni.Editor.Manager.Hlsl
         private static HlslRewriteRules.RuleResult ApplySpeedTree7Vertex(
             string source, bool billboard)
         {
-            if (source.Contains("output.omniDepthPositionOS = OmniRadialDepthPosition(input.vertex.xyz);", StringComparison.Ordinal))
+            if (source.Contains("output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.vertex.xyz);", StringComparison.Ordinal))
                 return new HlslRewriteRules.RuleResult { Text = source };
 
             string text = source;
@@ -135,7 +135,7 @@ namespace Omni.Editor.Manager.Hlsl
             if (!ReplaceAll(ref text,
                     "    VertexPositionInputs vertexInput = GetVertexPositionInputs(input.vertex.xyz);",
                     "    VertexPositionInputs vertexInput = GetVertexPositionInputs(input.vertex.xyz);\n" +
-                    "    output.omniDepthPositionOS = OmniRadialDepthPosition(input.vertex.xyz);",
+                    "    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.vertex.xyz);",
                     3, ref matches))
                 return Fail("SpeedTree7 vertex position anchors changed.");
             ReplaceAllOptional(ref text,
@@ -189,7 +189,7 @@ namespace Omni.Editor.Manager.Hlsl
             if (!ReplaceAll(ref text,
                     "    VertexPositionInputs vertexInput = GetVertexPositionInputs(input.vertex.xyz);",
                     "    VertexPositionInputs vertexInput = GetVertexPositionInputs(input.vertex.xyz);\n" +
-                    "    output.omniDepthPositionOS = OmniRadialDepthPosition(input.vertex.xyz);",
+                    "    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.vertex.xyz);",
                     3, ref matches))
                 return Fail("SpeedTree8 vertex position anchors changed.");
             ReplaceAllOptional(ref text,

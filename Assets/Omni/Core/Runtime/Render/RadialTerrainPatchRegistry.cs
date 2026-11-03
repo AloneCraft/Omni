@@ -256,6 +256,8 @@ namespace Omni
                 }
             }
 
+            if (terrain.TryGetComponent(out RadialTerrainVegetationBinding binding) && binding.enabled)
+                RadialTerrainVegetationBackend.TryPrepare(terrain, destination, out _);
             return destination.Count > countBefore;
         }
 
@@ -762,6 +764,7 @@ namespace Omni
 
         private static void DestroyPatches(TerrainRecord record)
         {
+            if (record != null) RadialTerrainVegetationBackend.Release(record.Terrain);
             if (record == null)
             {
                 return;

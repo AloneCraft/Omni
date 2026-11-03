@@ -157,6 +157,14 @@ namespace Omni.Editor.Manager.Radial
             "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ObjectMotionVectors.hlsl";
         private static readonly string RadialObjectMotionVectorsInclude =
             OmniProductPaths.Combine("Runtime/Sharders/RadialObjectMotionVectors.hlsl");
+        private const string UrpShadowCasterPassInclude =
+            "Packages/com.unity.render-pipelines.universal/Shaders/ShadowCasterPass.hlsl";
+        private static readonly string RadialShadowCasterPassInclude =
+            OmniProductPaths.Combine("Runtime/Sharders/RadialShadowCasterPass.hlsl");
+        private static readonly string RadialShadowCasterHooksInclude =
+            OmniProductPaths.Combine("Runtime/Sharders/RadialShadowCasterHooks.hlsl");
+        private const string UrpCoreInclude =
+            "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl";
 
         // ── 結果 ────────────────────────────────────────────────────
 
@@ -220,6 +228,11 @@ namespace Omni.Editor.Manager.Radial
             internal readonly List<PassDiagnostic> Diagnostics = new List<PassDiagnostic>();
             /// <summary>別シェーダーを名前で参照していて、変換が届かない箇所。</summary>
             internal readonly List<string> UnreachableReferences = new List<string>();
+            /// <summary>
+            /// 元シェーダー基準でしか解決できない入れ子includeを論理パスへ直した複製（生成先の論理パスと内容）。
+            /// <see cref="OmniShaderGenerator"/> が生成物と一緒に書き出します。
+            /// </summary>
+            internal readonly List<KeyValuePair<string, string>> NestedIncludeSidecars = new List<KeyValuePair<string, string>>();
         }
 
         // ── 入口 ────────────────────────────────────────────────────
@@ -274,6 +287,7 @@ namespace Omni.Editor.Manager.Radial
             AddPassFileForkEdits(source, doc, sourceDir, fs, profile, edits);
             AddVertexHookEdits(source, doc, sourceDir, graph, profile, edits, result);
             AddInjectedMotionVectorIncludeEdits(source, doc, sourceDir, fs, edits, result);
+            AddInjectedShadowCasterIncludeEdits(source, doc, edits, result);
             AddPropertiesEdit(source, doc, edits, result.InjectedCount > 0);
             AddScenePickingPassEdits(sourcePath, doc, profile, edits, result);
 
@@ -705,6 +719,115 @@ namespace Omni.Editor.Manager.Radial
         }
 
         /// <summary>
+        /// Radial頂点フックを注入したSubShaderのShadowCaster Passだけ、URP標準の
+        /// ShadowCasterPass.hlslを、影受けと同じ物理world位置でcasterを焼くhelperへ差し替えます。
+        /// ShadowCasterにRadial写像は掛けません。安全域外でUnity Transformがproxyになったとき、
+        /// 標準helperのTransformObjectToWorldだけがproxy空間に残り、影が消えたり別の場所へ
+        /// 落ちたりするためです。相対includeはAddRelativeIncludeEditsが同じ引用符範囲を
+        /// 編集するため対象外とし、元の標準helperを維持します。
+        /// </summary>
+        private static void AddInjectedShadowCasterIncludeEdits(
+            string source, ShaderLabDocument doc, List<Edit> edits, PatchResult result)
+        {
+            foreach (SubShaderNode sub in doc.Shader.SubShaders)
+            {
+                if (!HasInjectedSubShader(result, sub.Index)) continue;
+                foreach (PassNode pass in sub.Passes)
+                {
+                    if (!string.Equals(pass.LightMode?.Trim(), "ShadowCaster",
+                            StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    foreach (ProgramNode program in pass.Programs)
+                    {
+                        HlslScanResult scan = HlslDirectiveScanner.Scan(
+                            source, program.Body.Start, program.Body.End, null, EmptySymbols);
+                        bool replaced = false;
+                        foreach (HlslInclude inc in scan.Includes)
+                        {
+                            if (!inc.RawPath.StartsWith("Packages/", StringComparison.OrdinalIgnoreCase) ||
+                                !string.Equals(HlslIncludeResolver.Normalize(inc.RawPath),
+                                    UrpShadowCasterPassInclude, StringComparison.OrdinalIgnoreCase))
+                                continue;
+
+                            int q = source.IndexOf('"', inc.LineStart);
+                            if (q < 0 || q >= inc.LineEnd) continue;
+                            int q2 = source.IndexOf('"', q + 1);
+                            if (q2 < 0 || q2 >= inc.LineEnd) continue;
+                            edits.Add(Edit.Replace(q + 1, q2, RadialShadowCasterPassInclude));
+                            replaced = true;
+                        }
+
+                        if (replaced) continue;
+                        AddShadowCasterHooksEdit(source, program, scan, edits);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// 独自ShaderのShadowCaster passが本文で直接 <c>TransformObjectToWorld</c> / <c>GetVertexPositionInputs</c> を呼ぶ場合、
+        /// Core.hlslの直後へ <c>RadialShadowCasterHooks.hlsl</c> を挿入し、casterを影受けと同じ物理位置へ揃えます。
+        /// 別のHLSLファイルの中の呼出しは差し替えられないので、その場合は何も挿入しません（診断対象）。
+        /// </summary>
+        private static void AddShadowCasterHooksEdit(
+            string source, ProgramNode program, HlslScanResult scan, List<Edit> edits)
+        {
+            string body = source.Substring(program.Body.Start, program.Body.Length);
+            if (body.IndexOf(RadialShadowCasterHooksInclude, StringComparison.Ordinal) >= 0) return;
+
+            // SpeedTreeのShadowCasterは、共有のPassファイル（SHADOW_CASTER分岐）の中で位置を作ります。
+            // そのファイルのincludeの直前（Input経由でCore.hlslが読まれた後）へフックを入れ、分岐内の
+            // GetVertexPositionInputsを物理位置版へ差し替えます。
+            foreach (HlslInclude inc in scan.Includes)
+            {
+                string file = inc.RawPath.Replace('\\', '/');
+                int slash = file.LastIndexOf('/');
+                if (slash >= 0) file = file.Substring(slash + 1);
+                if (!file.StartsWith("SpeedTree", StringComparison.OrdinalIgnoreCase) ||
+                    !file.EndsWith("Passes.hlsl", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                edits.Add(Edit.Insert(inc.LineStart, "#include \"" + RadialShadowCasterHooksInclude + "\"\n"));
+                return;
+            }
+
+            if (body.IndexOf("TransformObjectToWorld(", StringComparison.Ordinal) < 0 &&
+                body.IndexOf("GetVertexPositionInputs(", StringComparison.Ordinal) < 0)
+                return;
+
+            foreach (HlslInclude inc in scan.Includes)
+            {
+                if (!inc.RawPath.StartsWith("Packages/", StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(HlslIncludeResolver.Normalize(inc.RawPath), UrpCoreInclude,
+                        StringComparison.OrdinalIgnoreCase))
+                    continue;
+                // 呼出しがCore.hlslより前にあると、マクロが効かない。後ろにあるものだけを対象にする。
+                int firstCall = IndexOfFirstCall(source, inc.LineEnd, program.Body.End);
+                if (firstCall < 0) return;
+                edits.Add(Edit.Insert(inc.LineEnd, "\n#include \"" + RadialShadowCasterHooksInclude + "\""));
+                return;
+            }
+        }
+
+        private static int IndexOfFirstCall(string source, int from, int to)
+        {
+            int a = source.IndexOf("TransformObjectToWorld(", from, Math.Max(0, to - from), StringComparison.Ordinal);
+            int b = source.IndexOf("GetVertexPositionInputs(", from, Math.Max(0, to - from), StringComparison.Ordinal);
+            if (a < 0) return b;
+            if (b < 0) return a;
+            return Math.Min(a, b);
+        }
+
+        private static bool HasInjectedSubShader(PatchResult result, int subShaderIndex)
+        {
+            foreach (PassDiagnostic diagnostic in result.Diagnostics)
+                if (diagnostic.Outcome == InjectionOutcome.Injected &&
+                    diagnostic.SubShaderIndex == subShaderIndex)
+                    return true;
+            return false;
+        }
+
+        /// <summary>
         /// 実際にRadial頂点フックを注入したMotionVectors/XRMotionVectors Passだけ、URP標準の
         /// ObjectMotionVectors.hlslをcamera-relative対応helperへ差し替えます。Shadow/Metaや
         /// 非URP、未注入passには触れません。
@@ -818,6 +941,19 @@ namespace Omni.Editor.Manager.Radial
                                        HlslIncludeGraph graph, RadialPipelineProfile profile,
                                        List<Edit> edits, PatchResult result)
         {
+            // R1: SubShader が URP 以外のパイプライン（HDRP 等）を明示しています。URP では Unity がこの
+            //     SubShader を選ばないため、対応範囲外として無言で通します。include を辿ると URP の
+            //     プロジェクトに無いパッケージ（例: UnityToon.shader の HDRP 用 SubShader）で未解決の
+            //     エラーになります。Tag の無い SubShader は従来どおり include の到達先で判定します。
+            string pipelineTag = sub.Tags?.Find("RenderPipeline");
+            if (!string.IsNullOrWhiteSpace(pipelineTag) &&
+                !string.Equals(pipelineTag.Trim(), "UniversalPipeline", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(pipelineTag.Trim(), "UniversalRenderPipeline", StringComparison.OrdinalIgnoreCase))
+            {
+                result.Diagnostics.Add(Diag(sub, pass, InjectionOutcome.NotUrpPass));
+                return;
+            }
+
             // R2: LightMode による除外。CST から厳密に読むので、コメントの "// Pass" や
             //     Stencil{Pass Replace} に釣られることはありません。
             string lightMode = pass.LightMode;

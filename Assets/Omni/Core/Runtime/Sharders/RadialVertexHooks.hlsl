@@ -36,20 +36,19 @@ float4 OmniWarpObjectToHClip(float3 positionOS)
 {
     if (!OmniRadialUsesAnyTransform())
     {
-        return TransformObjectToHClip(positionOS);
+        return OmniRadialInvariantObjectClip(positionOS);
     }
 
-    return OmniRadialCameraRelativeToHClip(
-        OmniRadialObjectToCameraRelative(positionOS));
+    return OmniRadialInvariantLogicalClip(positionOS);
 }
 
 VertexPositionInputs OmniGetVertexPositionInputs(float3 positionOS)
 {
-    _OmniRadialTrueWS = TransformObjectToWorld(positionOS);
+    _OmniRadialTrueWS = OmniRadialShadowPhysicalPosition(positionOS);
     _OmniRadialHasSample = 0.0f;
 #if defined(OMNI_RADIAL_GRAPH_FRAGMENT_DEPTH)
     // Graphの画素ごとの深度の元（RadialWarpNodeのvertがvaryingへ写す）。頂点変形後の位置です。
-    precise float4 depthPositionOS = OmniRadialDepthPosition(positionOS);
+    precise float4 depthPositionOS = OmniRadialInvariantDepthPosition(positionOS);
     _OmniRadialGraphDepthPositionOS = depthPositionOS;
 #endif
 

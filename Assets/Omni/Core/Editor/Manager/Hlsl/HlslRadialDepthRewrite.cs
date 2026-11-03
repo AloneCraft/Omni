@@ -26,7 +26,7 @@ namespace Omni.Editor.Manager.Hlsl
             const string varyingDeclaration =
                 "float4 omniDepthPositionOS : TEXCOORD13;";
             const string vertexAssignment =
-                "output.omniDepthPositionOS = OmniRadialDepthPosition(";
+                "output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(";
             const string fragmentResolve =
                 "OmniRadialResolveFragmentDepth(input.omniDepthPositionOS";
 
@@ -54,7 +54,7 @@ namespace Omni.Editor.Manager.Hlsl
                 source = Replace(source, @"float4\s+positionCS\s*:\s*SV_POSITION;",
                     "float4 positionCS : SV_POSITION;\n    float4 omniDepthPositionOS : TEXCOORD13;");
                 source = Replace(source, @"return output;",
-                    "output.omniDepthPositionOS = OmniRadialDepthPosition(" + position + ");\n    return output;");
+                    "output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(" + position + ");\n    return output;");
                 if (fragment == "DepthOnlyFragment")
                     source = Replace(source, @"half DepthOnlyFragment\(Varyings input\) : SV_TARGET",
                         "half DepthOnlyFragment(Varyings input, out float outputDepth : SV_Depth) : SV_TARGET");
@@ -137,7 +137,7 @@ namespace Omni.Editor.Manager.Hlsl
 
             string position = depthOnly ? "input.position.xyz" : "input.positionOS.xyz";
             string vertexAnchor =
-                "output.omniDepthPositionOS = OmniRadialDepthPosition(" + position + ");";
+                "output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(" + position + ");";
             const string fragmentAnchor =
                 "outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z);";
             if (Count(source, vertexAnchor) != 1 || Count(source, fragmentAnchor) != 1)

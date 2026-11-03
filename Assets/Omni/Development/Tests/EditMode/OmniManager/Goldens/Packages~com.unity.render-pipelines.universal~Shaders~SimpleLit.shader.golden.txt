@@ -224,7 +224,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/SimpleLit"
             // -------------------------------------
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/SimpleLitInput.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/ShadowCasterPass.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialShadowCasterPass.hlsl"
             ENDHLSL
         }
 

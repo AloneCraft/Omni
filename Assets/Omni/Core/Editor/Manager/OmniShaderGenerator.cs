@@ -365,6 +365,15 @@ namespace Omni.Editor.Manager
                     return true;
                 }
 
+                foreach (KeyValuePair<string, string> nested in result.NestedIncludeSidecars)
+                {
+                    if (!IsGeneratedTextUpToDate(Path.GetFullPath(nested.Key), nested.Value))
+                    {
+                        reason = OmniL10n.Tr("Nested include sidecar is missing or stale: {0}", nested.Key);
+                        return true;
+                    }
+                }
+
                 if (IsGeneratedTextUpToDate(dstFull, result.Text)) return false;
 
                 reason = OmniL10n.Tr(
@@ -496,6 +505,15 @@ namespace Omni.Editor.Manager
                 }
 
                 ReportDiagnostics(srcPath, result);
+                foreach (KeyValuePair<string, string> nested in result.NestedIncludeSidecars)
+                {
+                    EnsureDir(nested.Key);
+                    if (WriteGeneratedText(nested.Key, nested.Value))
+                    {
+                        AssetDatabase.ImportAsset(nested.Key, ImportAssetOptions.ForceUpdate);
+                    }
+                }
+
                 EnsureDir(dstPath);
 
                 if (WriteGeneratedText(dstPath, result.Text))
@@ -550,12 +568,24 @@ namespace Omni.Editor.Manager
             string srcPath,
             RadialPipelineProfile profile)
         {
-            return OmniShaderPatcher.Patch(
+            var fileSystem = new UnityShaderFileSystem();
+            OmniShaderPatcher.PatchResult patched = OmniShaderPatcher.Patch(
                 sourceText,
                 srcPath,
                 GetUniqueShaderName(srcPath),
-                new UnityShaderFileSystem(),
+                fileSystem,
                 profile);
+            if (patched != null && !string.IsNullOrEmpty(patched.Text))
+            {
+                // 複製先ではメインのシェーダーのフォルダが変わるため、元のフォルダ基準でしか解決できない
+                // 入れ子includeは、論理パスへ直した複製（sidecar）へ差し替える。
+                HlslShaderRelativeIncludeFork.Result nested =
+                    HlslShaderRelativeIncludeFork.Apply(patched.Text, srcPath, fileSystem);
+                patched.Text = nested.Text;
+                patched.NestedIncludeSidecars.AddRange(nested.Sidecars);
+            }
+
+            return patched;
         }
 
         /// <summary>

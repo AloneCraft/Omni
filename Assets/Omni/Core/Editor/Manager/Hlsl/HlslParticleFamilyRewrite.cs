@@ -253,7 +253,7 @@ namespace Omni.Editor.Manager.Hlsl
 
             if (!ReplaceOne(ref text,
                     "    return output;",
-                    "    output.omniDepthPositionOS = OmniRadialDepthPosition(input.positionOS.xyz);\n" +
+                    "    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz);\n" +
                     "    return output;",
                     out count))
                 return Fail("Particle vertex depth transport anchor changed.");
@@ -301,7 +301,7 @@ namespace Omni.Editor.Manager.Hlsl
                 return Fail("Particle DepthOnly vertex position anchor changed.");
             matches += count;
             if (!ReplaceOne(ref text, "    return output;",
-                    "    output.omniDepthPositionOS = OmniRadialDepthPosition(input.vertex.xyz);\n" +
+                    "    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.vertex.xyz);\n" +
                     "    return output;", out count))
                 return Fail("Particle DepthOnly vertex anchor changed.");
             matches += count;
@@ -345,7 +345,7 @@ namespace Omni.Editor.Manager.Hlsl
                 return Fail("Particle DepthNormals vertex position anchor changed.");
             matches += count;
             if (!ReplaceOne(ref text, "    return output;",
-                    "    output.omniDepthPositionOS = OmniRadialDepthPosition(input.vertex.xyz);\n" +
+                    "    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.vertex.xyz);\n" +
                     "    return output;", out count))
                 return Fail("Particle DepthNormals vertex depth anchor changed.");
             matches += count;

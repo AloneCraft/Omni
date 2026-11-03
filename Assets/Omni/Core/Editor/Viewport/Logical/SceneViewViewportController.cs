@@ -881,6 +881,20 @@ namespace Omni.Logical
             return TryMoveCamera(sceneView, logicalCameraPosition, levelRotation);
         }
 
+        /// <summary>復元した視線と論理eyeを保ち、画面のロールだけをworld-upへ揃えます。</summary>
+        internal static bool TryResetWorldLookRoll(SceneView sceneView)
+        {
+            if (sceneView == null ||
+                !TryGetCameraPosition(sceneView, out Omni.Logical.Position3 logicalCameraPosition) ||
+                !TryResolveOverlayHiddenUprightRotation(
+                    sceneView.rotation, out global::UnityEngine.Quaternion uprightRotation))
+            {
+                return false;
+            }
+
+            return TryMoveCamera(sceneView, logicalCameraPosition, uprightRotation);
+        }
+
         /// <summary>
         /// Omniオーバーレイの表示状態を切り替えます。論理視点と
         /// <c>cameraDistance</c>を保ったまま物理状態を再構築します。

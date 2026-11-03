@@ -778,9 +778,11 @@ namespace Omni.BatchRendering
             // beginCameraRenderingで、そのviewの近傍へgroup-level culling proxyを移します。
             // 1e18の固定BoundsはDirectional Shadowの投影範囲を汚染し、native/BRG双方の
             // 影を消すため、Camera非依存の巨大Boundsへ戻してはいけません。
-            m_Group.SetGlobalBounds(ResolveGlobalCullingProxyBounds(
+            Bounds globalBounds = ResolveGlobalCullingProxyBounds(
                 camera.transform.position,
-                camera.nearClipPlane));
+                camera.nearClipPlane);
+            RadialGlobalRenderSystem.EncapsulateShadowedAdditionalLights(ref globalBounds, camera);
+            m_Group.SetGlobalBounds(globalBounds);
 
             BatchID createdBatchId = BatchID.Null;
             int slot;

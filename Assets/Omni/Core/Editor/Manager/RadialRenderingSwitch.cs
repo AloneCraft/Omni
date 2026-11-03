@@ -785,6 +785,12 @@ namespace Omni.Editor.Manager
                     FailureStage.SceneMutation,materialResult.Reason,rollbackSucceeded);
             }
 
+            // 木・mesh detailは、元のPrefabとMaterialを変えずにRadial版のMaterialをBindingへ保持します。
+            // 変換できない素材は診断として出し、その素材の植生だけを描きません（切替は止めません）。
+            OmniTerrainVegetationBinder.Result vegetation = OmniTerrainVegetationBinder.Apply();
+            foreach (string diagnostic in vegetation.Diagnostics)
+                Debug.LogWarning("[RadialSwitch] " + diagnostic);
+
             State completedState = Scan();
             // 件数はMaterialの単位で数えます。1つのMaterialを複数のRendererが使うとスロットの方が多くなるので、
             // スロットの数は混ぜずに別に示します。
@@ -1089,6 +1095,9 @@ namespace Omni.Editor.Manager
             }
 
             RestoreStandardRendererResources();
+            OmniTerrainVegetationBinder.Remove();
+            // 標準切替後にRadial側の一時パッチを残すとNative Terrainが非表示のままになります。
+            RadialTerrainPatchRegistry.ReleaseAll();
             OmniGuidManifest.SaveResult manifestResult = PersistBestEffortManifest();
             Undo.CollapseUndoOperations(undoGroup);
             return Succeeded(completedState, manifestResult);

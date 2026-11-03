@@ -1319,6 +1319,12 @@ namespace Omni.Logical
         public void OnAfterDeserialize()
         {
             m_WasDeserialized = true;
+            // Hot Reloadはprivateな有効フラグも復元しますが、readonlyなLogical値の
+            // 派生キャッシュは復元しません。再計算前の値を安全域判定へ渡さないよう、
+            // serialization callbackではUnity APIや通知を呼ばず有効性だけを落とします。
+            m_HasWorldCoreCache = false;
+            m_HasWorldScaleCache = false;
+            m_HasParentCache = false;
         }
 
         private void OnEnable()

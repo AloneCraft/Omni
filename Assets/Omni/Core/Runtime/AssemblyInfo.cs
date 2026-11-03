@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("Omni.Manager")]
 [assembly: InternalsVisibleTo("Omni.Galaxy.Editor")]
 [assembly: InternalsVisibleTo("Omni.Galaxy.Runtime")]
+[assembly: InternalsVisibleTo("Omni.SolarSystem.Runtime")]
 [assembly: InternalsVisibleTo("Omni.BatchRendering.Runtime")]
 [assembly: InternalsVisibleTo("Omni.Editor")]
 [assembly: InternalsVisibleTo("Omni.Development.PomSpike.Editor")]

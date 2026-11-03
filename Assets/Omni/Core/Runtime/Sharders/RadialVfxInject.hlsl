@@ -21,18 +21,27 @@ bool OmniVfxUsesPresentationWarp()
     if (!OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_GEOMETRY))
         return false;
 #if defined(VFX_PASSDEPTH) && defined(VFX_PASSDEPTH_SHADOW)
-    if (VFX_PASSDEPTH == VFX_PASSDEPTH_SHADOW) return false;
+    #if VFX_PASSDEPTH == VFX_PASSDEPTH_SHADOW
+    return false;
+    #endif
 #endif
 #if defined(SHADERPASS)
-    // Shadow/Metaはlight viewであり、Camera依存warpの対象外です。
+    // URPのVFXはSHADERPASSを未定義の記号（SHADERPASS_SHADOWS等）として渡す場合があります。
+    // HLSLの式へ展開せず、プリプロセッサで確定します。Shadow/Metaはcamera依存warpの対象外です。
     #if defined(SHADERPASS_SHADOWS)
-        if (SHADERPASS == SHADERPASS_SHADOWS) return false;
+        #if SHADERPASS == SHADERPASS_SHADOWS
+        return false;
+        #endif
     #endif
     #if defined(SHADERPASS_SHADOWCASTER)
-        if (SHADERPASS == SHADERPASS_SHADOWCASTER) return false;
+        #if SHADERPASS == SHADERPASS_SHADOWCASTER
+        return false;
+        #endif
     #endif
     #if defined(SHADERPASS_META)
-        if (SHADERPASS == SHADERPASS_META) return false;
+        #if SHADERPASS == SHADERPASS_META
+        return false;
+        #endif
     #endif
 #endif
     return _OmniRadialCamera_State.x > 0.5f;

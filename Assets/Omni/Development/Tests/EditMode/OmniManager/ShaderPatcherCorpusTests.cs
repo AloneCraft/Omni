@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -429,7 +430,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>Alphaが無効、または参照が壊れたGraphは書換え前に拒否します。</summary>
-        [TestCase("inactive", "Alpha is not active")]
+        [TestCase("inactive", "has no active supported fragment output")]
         [TestCase("missing-slot", "Alpha slot")]
         [TestCase("missing-fragment-block", "fragment context")]
         [TestCase("invalid-source", "Alpha source")]
@@ -500,7 +501,7 @@ namespace Omni.Editor.Manager.Tests
                 "\"affectsAlbedo\":true", "\"affectsAlbedo\":false"), invalidSource =>
             {
                 LogAssert.Expect(UnityEngine.LogType.Error,
-                    new Regex(@"\[RadialConverter\][\s\S]*System\.IO\.InvalidDataException:[\s\S]*Alpha is not active"));
+                    new Regex(@"\[RadialConverter\][\s\S]*System\.IO\.InvalidDataException:[\s\S]*has no active supported fragment output"));
                 Assert.IsNull(Converter.RadialMaterialConverter.ConvertShaderGraphForTests(
                     invalidSource, destination));
                 CollectionAssert.AreEqual(before, File.ReadAllBytes(destination));
@@ -1059,6 +1060,205 @@ namespace Omni.Editor.Manager.Tests
             Assert.AreEqual(0, Count(result.Text, standard),
                 "Litの注入済みMotionVectors passにURP標準helperが残っています");
         }
+
+        /// <summary>
+        /// 注入済みSubShaderのShadowCaster passは、影受けと同じ物理world位置でcasterを焼く
+        /// helperを参照します。標準helperのままだと、安全域外でUnity Transformがproxyになったときに
+        /// casterだけがproxy空間に残り、影が消えるか別の場所へ落ちます。
+        /// </summary>
+        [Test]
+        public void Patcher_ReplacesInjectedShadowCasterInclude()
+        {
+            const string path = "Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader";
+            const string standard =
+                "Packages/com.unity.render-pipelines.universal/Shaders/ShadowCasterPass.hlsl";
+            const string radial = "Assets/Omni/Core/Runtime/Sharders/RadialShadowCasterPass.hlsl";
+            string source = ReadSource(path);
+            Assert.IsNotNull(source, path + " が見つかりません");
+            int sourceCount = Count(source, standard);
+            Assert.Greater(sourceCount, 0, "前提: LitにURP標準ShadowCaster helperが必要です");
+
+            OmniShaderPatcher.PatchResult result = OmniShaderGenerator.PatchText(source, path);
+
+            Assert.Greater(result.InjectedCount, 0, "前提: Litへ頂点フックが注入されていません");
+            Assert.AreEqual(sourceCount, Count(result.Text, radial),
+                "注入済みShadowCaster passが物理位置helperへ接続されていません");
+            Assert.AreEqual(0, Count(result.Text, standard),
+                "Litの注入済みShadowCaster passにURP標準helperが残っています");
+        }
+        /// <summary>
+        /// 独自ShaderのShadowCaster passが本文で TransformObjectToWorld を直接呼ぶ場合、Core.hlslの直後に
+        /// 影用の物理位置フックを挿入します。Forward passには挿入しません。
+        /// </summary>
+        [Test]
+        public void Patcher_InsertsShadowCasterHooksIntoCustomShadowCasterPass()
+        {
+            const string core = "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl";
+            const string hooks = "Assets/Omni/Core/Runtime/Sharders/RadialShadowCasterHooks.hlsl";
+            string source =
+                "Shader \"Test/CustomShadow\" { SubShader { Tags { \"RenderPipeline\" = \"UniversalPipeline\" }\n" +
+                "Pass { Name \"Forward\" Tags { \"LightMode\" = \"UniversalForward\" }\n" +
+                "HLSLPROGRAM\n" +
+                "#pragma vertex vert\n" +
+                "#pragma fragment frag\n" +
+                "#include \"" + core + "\"\n" +
+                "struct A { float4 positionOS : POSITION; }; struct V { float4 positionCS : SV_POSITION; };\n" +
+                "V vert(A i) { V o; o.positionCS = TransformObjectToHClip(i.positionOS.xyz); return o; }\n" +
+                "half4 frag(V i) : SV_Target { return 1; }\n" +
+                "ENDHLSL\n" +
+                "}\n" +
+                "Pass { Name \"ShadowCaster\" Tags { \"LightMode\" = \"ShadowCaster\" }\n" +
+                "HLSLPROGRAM\n" +
+                "#pragma vertex vert\n" +
+                "#pragma fragment frag\n" +
+                "#include \"" + core + "\"\n" +
+                "struct A { float4 positionOS : POSITION; }; struct V { float4 positionCS : SV_POSITION; };\n" +
+                "V vert(A i) { V o; float3 wp = TransformObjectToWorld(i.positionOS.xyz); o.positionCS = TransformWorldToHClip(wp); return o; }\n" +
+                "half4 frag(V i) : SV_Target { return 0; }\n" +
+                "ENDHLSL\n" +
+                "}\n" +
+                "} }\n";
+
+            OmniShaderPatcher.PatchResult result = OmniShaderGenerator.PatchText(source, "Assets/Tests/CustomShadow.shader");
+
+            Assert.Greater(result.InjectedCount, 0, "前提: Forward passへ頂点フックが注入されること");
+            Assert.AreEqual(1, Count(result.Text, hooks), "ShadowCaster passにだけ物理位置フックを入れます");
+            int casterPass = result.Text.IndexOf("Name \"ShadowCaster\"", StringComparison.Ordinal);
+            Assert.Greater(result.Text.IndexOf(hooks, StringComparison.Ordinal), casterPass, "フックはShadowCaster passの中");
+        }
+
+        /// <summary>
+        /// URP以外のパイプラインを明示したSubShader（UnityToon.shaderのHDRP用など）は、URPでは選ばれないため
+        /// 対象外として通し、URPに無いパッケージのincludeを未解決エラーにしません。URP用SubShaderは変換します。
+        /// </summary>
+        [Test]
+        public void Patcher_SkipsSubShaderTaggedForAnotherPipeline()
+        {
+            const string core = "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl";
+            string Pass(string include) =>
+                "Pass { Name \"Forward\"\nHLSLPROGRAM\n#pragma vertex vert\n#pragma fragment frag\n" +
+                "#include \"Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl\"\n" +
+                "#include \"" + include + "\"\n" +
+                "struct A { float4 positionOS : POSITION; }; struct V { float4 positionCS : SV_POSITION; };\n" +
+                "V vert(A i) { V o; float3 wp = TransformObjectToWorld(i.positionOS.xyz); o.positionCS = TransformWorldToHClip(wp); return o; }\n" +
+                "half4 frag(V i) : SV_Target { return 0; }\nENDHLSL\n}\n";
+            string source =
+                "Shader \"Tests/MultiPipeline\" {\n" +
+                "SubShader { Tags { \"RenderPipeline\"=\"HDRenderPipeline\" }\n" +
+                Pass("Packages/com.unity.render-pipelines.high-definition/Runtime/Material/Material.hlsl") + "}\n" +
+                "SubShader { Tags { \"RenderPipeline\" = \"UniversalPipeline\" }\n" + Pass(core) + "}\n" +
+                "}\n";
+
+            OmniShaderPatcher.PatchResult result = OmniShaderGenerator.PatchText(source, "Assets/Tests/MultiPipeline.shader");
+
+            var hdrp = result.Diagnostics.Where(d => d.SubShaderIndex == 0).ToList();
+            Assert.IsNotEmpty(hdrp, "前提: HDRP用SubShaderのPassが診断に出ること");
+            Assert.That(hdrp.All(d => d.Outcome == OmniShaderPatcher.InjectionOutcome.NotUrpPass), Is.True,
+                "HDRP用SubShaderは対象外として通します: " + string.Join("; ", hdrp));
+            Assert.That(result.Diagnostics.Any(d => d.IsError), Is.False, "未解決includeのエラーを出しません");
+            Assert.That(result.Diagnostics.Any(d => d.SubShaderIndex == 1 && d.Outcome == OmniShaderPatcher.InjectionOutcome.Injected),
+                Is.True, "URP用SubShaderは従来どおり変換します: " + string.Join("; ", result.Diagnostics));
+        }
+
+        /// <summary>
+        /// SpeedTreeのShadowCaster passは、共有Passファイルの SHADOW_CASTER 分岐で位置を作ります。
+        /// そのPassファイルのincludeの直前へ影用の物理位置フックを挿入し、casterを影受けと同じ位置へ揃えます。
+        /// </summary>
+        [Test]
+        public void Patcher_InsertsShadowCasterHooksBeforeSpeedTreePassFile()
+        {
+            const string path = "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8.shader";
+            const string hooks = "Assets/Omni/Core/Runtime/Sharders/RadialShadowCasterHooks.hlsl";
+            string source = ReadSource(path);
+            Assert.IsNotNull(source, path + " が見つかりません");
+
+            OmniShaderPatcher.PatchResult result = OmniShaderGenerator.PatchText(source, path);
+
+            Assert.AreEqual(1, Count(result.Text, hooks), "ShadowCaster passにだけフックを入れます");
+            int casterPass = result.Text.IndexOf("Name \"ShadowCaster\"", StringComparison.Ordinal);
+            int hooksIndex = result.Text.IndexOf(hooks, StringComparison.Ordinal);
+            int passFileIndex = result.Text.IndexOf("SpeedTree8Passes.hlsl", hooksIndex, StringComparison.Ordinal);
+            Assert.Greater(hooksIndex, casterPass, "フックはShadowCaster passの中");
+            Assert.Greater(passFileIndex, hooksIndex, "フックはPassファイルのincludeより前");
+        }
+
+        /// <summary>
+        /// SpeedTreeのShadowCasterへフックを入れた生成物が、実際にコンパイルできることを確認します。
+        /// </summary>
+        [Test]
+        public void GeneratedSpeedTreeShaders_CompileWithShadowHooks()
+        {
+            string[] sources =
+            {
+                "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8.shader",
+                "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7.shader",
+                "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7Billboard.shader",
+            };
+            foreach (string source in sources)
+            {
+                string generated = Converter.RadialMaterialConverter.GetOmniOutputPath(source);
+                UnityEngine.Shader shader = AssetDatabase.LoadAssetAtPath<UnityEngine.Shader>(generated);
+                Assert.IsNotNull(shader, generated + " がありません。Generate All SRP Shaders を実行してください");
+                StringAssert.Contains("RadialShadowCasterHooks.hlsl", File.ReadAllText(Path.GetFullPath(generated)));
+                Assert.IsFalse(ShaderUtil.ShaderHasError(shader), generated + " がコンパイルエラーです");
+            }
+        }
+
+        /// <summary>
+        /// ShadowCasterへ影用の物理位置フックを挿入した独自Shaderの生成物が、実際にコンパイルできることを確認します
+        /// （フックのマクロとRadialInject.hlslの取り込み順の誤りは、文字列の検査では見つかりません）。
+        /// </summary>
+        [Test]
+        public void GeneratedCustomShadowCasterShader_CompilesWithShadowHooks()
+        {
+            const string folder = "Assets/Omni/Development/Tests/Temp";
+            const string path = folder + "/CustomShadowCompile.shader";
+            string source =
+                "Shader \"Omni/Tests/CustomShadowCompile\" { SubShader { Tags { \"RenderPipeline\" = \"UniversalPipeline\" }\n" +
+                "Pass { Name \"Forward\" Tags { \"LightMode\" = \"UniversalForward\" }\n" +
+                "HLSLPROGRAM\n" +
+                "#pragma vertex vert\n" +
+                "#pragma fragment frag\n" +
+                "#include \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl\"\n" +
+                "struct A { float4 positionOS : POSITION; }; struct V { float4 positionCS : SV_POSITION; };\n" +
+                "V vert(A i) { V o; o.positionCS = TransformObjectToHClip(i.positionOS.xyz); return o; }\n" +
+                "half4 frag(V i) : SV_Target { return half4(1, 1, 1, 1); }\n" +
+                "ENDHLSL\n" +
+                "}\n" +
+                "Pass { Name \"ShadowCaster\" Tags { \"LightMode\" = \"ShadowCaster\" }\n" +
+                "ZWrite On ZTest LEqual ColorMask 0\n" +
+                "HLSLPROGRAM\n" +
+                "#pragma vertex vert\n" +
+                "#pragma fragment frag\n" +
+                "#include \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl\"\n" +
+                "struct A { float4 positionOS : POSITION; }; struct V { float4 positionCS : SV_POSITION; };\n" +
+                "V vert(A i) { V o; float3 wp = TransformObjectToWorld(i.positionOS.xyz); o.positionCS = TransformWorldToHClip(wp); return o; }\n" +
+                "half4 frag(V i) : SV_Target { return 0; }\n" +
+                "ENDHLSL\n" +
+                "}\n" +
+                "} }\n";
+
+            string generated = null;
+            try
+            {
+                Directory.CreateDirectory(Path.GetFullPath(folder));
+                File.WriteAllText(Path.GetFullPath(path), source);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+
+                generated = OmniShaderGenerator.Generate(path);
+                Assert.IsFalse(string.IsNullOrEmpty(generated), "独自Shaderの生成に失敗しました");
+                UnityEngine.Shader shader = AssetDatabase.LoadAssetAtPath<UnityEngine.Shader>(generated);
+                Assert.IsNotNull(shader, generated);
+                StringAssert.Contains("RadialShadowCasterHooks.hlsl", File.ReadAllText(Path.GetFullPath(generated)));
+                Assert.IsFalse(ShaderUtil.ShaderHasError(shader), "ShadowCasterフックを入れた生成物がコンパイルエラーです");
+            }
+            finally
+            {
+                if (!string.IsNullOrEmpty(generated)) AssetDatabase.DeleteAsset(generated);
+                AssetDatabase.DeleteAsset(path);
+            }
+        }
+
         /// <summary>
         /// 現行schemaの生成ShaderGraphを再注入しても、内容が変化しないことを確認します。
         /// </summary>

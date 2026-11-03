@@ -32,6 +32,7 @@ Shader "Hidden/Omni/RadialBoundaryFace"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "../../Runtime/Sharders/RadialWarp.hlsl"
+            #include "../../Runtime/Sharders/RadialDepthEncoding.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;
@@ -107,12 +108,8 @@ Shader "Hidden/Omni/RadialBoundaryFace"
                     ? RadialMapRelativeExponent(raw, 0.0f,
                         _BoundaryCurve.x, _BoundaryCurve.y, _BoundaryCurve.z, _BoundaryCurve.w)
                     : raw;
-                float4 projected = ProjectBoundaryCameraRelative(mapped, _BoundaryVP);
-                depth = projected.z / projected.w;
-#if !defined(UNITY_REVERSED_Z)
-                depth = (depth - UNITY_NEAR_CLIP_VALUE) / (1.0f - UNITY_NEAR_CLIP_VALUE);
-#endif
-                depth = saturate(depth);
+                precise float4 projected = ProjectBoundaryCameraRelative(mapped, _BoundaryVP);
+                depth = OmniRadialEncodeProjectedDepth(projected);
                 color = _Color;
             }
             ENDHLSL

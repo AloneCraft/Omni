@@ -436,7 +436,7 @@ namespace Omni.Editor.Manager
                 reason="Read-only Material outside Assets.";
                 return false;
             }
-            if(OmniMaterialShaderSwitchService.IsEmbeddedFullscreenGraphMaterial(material,path))
+            if(OmniMaterialShaderSwitchService.IsEmbeddedShaderGraphMaterial(material,path))
                 return true; // 管理Materialの写しへ参照を差し替えて切り替える。
             if(!string.Equals(Path.GetExtension(path),".mat",StringComparison.OrdinalIgnoreCase)||
                 AssetDatabase.LoadMainAssetAtPath(path)!=material)
