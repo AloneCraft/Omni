@@ -1,0 +1,18 @@
+{
+  "OmniRelease": {
+    "environment": "6.6.8",
+    "unity": "6000.6.8f1",
+    "revision": "237b6593792b",
+    "urp": "17.6.0",
+    "representative": "grass",
+    "compatibility": false
+  },
+  "UnityUpgrade": {
+    "environment": "6.7.0b7",
+    "unity": "6000.7.0b7",
+    "revision": "74fb57f88838",
+    "urp": "17.7.0",
+    "representative": "grass",
+    "compatibility": true
+  }
+}

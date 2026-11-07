@@ -1,0 +1,14 @@
+{
+  "corpus": "G:/Unity/6.3/SampleProjects",
+  "package": "F:/OmniDistribution/Omni-0.1.0.tgz",
+  "editor": "G:/Unity/Editors/6000.6.8f1/Editor/Unity.exe",
+  "licenseEvidence": "F:/OmniAcceptanceHost/unity-license-ready.txt",
+  "bgo": "F:/OmniAcceptanceHost/AcceptedBackgroundOps/BackgroundOps.exe",
+  "bgoState": "F:/CodexBackgroundOps",
+  "transport": "file",
+  "mailbox": "F:/CodexBackgroundOps",
+  "memoryGuard": "G:/AI/Skills/MachineMemoryGuard/MemoryGuard.py",
+  "temp": "F:/CodexTemp",
+  "results": "F:/OmniAcceptanceResults",
+  "urpContents": "F:/OmniAcceptanceHost/urp-17.6.0"
+}

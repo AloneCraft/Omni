@@ -1,0 +1,89 @@
+# クリーン取得からの Core 受入
+
+## 反復の台帳と実行前の計画
+
+新Runは `runtime/Tools/SampleProjectAcceptance` と `runtime/corpus/_maintenance` に実行コードを複製し、`runtime-manifest.json` で照合した保存版workerを起動する。再開も保存版を使う。候補tgzと外部入力は従来の指紋で照合する。Python・Unity等の実行環境は外部前提として保持する。
+
+既存記録の索引を作る場合は `python -B Tools/SampleProjectAcceptance/workflow.py --case <案件JSON> --discover <Runルート...> --output-case <新しい案件JSON> --output <新しいレポートJSON>` を使う。時刻で発見したRunは全て所属未確認として登録し、人または既存の対応記録で照合してからConfirmedへ変更する。元Runは変更しない。画像・ログの診断分類はヒントとして扱う。
+
+受入全体の経過時間Cは案件の `acceptanceStarted` から完了判定までとする。`chatStarted` からの準備時間、正式実行A、修正完成から回帰終了までのBを別に記録する。基準は今回の11月3日21:31／11月5日08:23 JST。2倍の改善は10倍達成に数えない。
+
+`Tools/SampleProjectAcceptance/case.example.json` を案件専用にコピーし、所属Run、対象範囲、issue、証拠、実験の仮説・入力指紋・操作・次の判断を記録する。所属が照合できたRunに `membership: Confirmed` を付ける。時刻だけで見つけたRunは `Unverified` とする。実行時間の和と重複除外時間を分け、記録外時間を調査時間と断定しない。`completedAt` は実際の受入終了後に記録する。
+
+```powershell
+# Unity、BGOを起動せず既存証拠を読む。既存出力の上書きは拒否する。
+./Tools/Invoke-OmniAcceptance.ps1 -ReportOnly -CaseFile <案件JSON> -ReportOutput <新しい出力JSON> -Python C:/Python314/python.exe
+# 実行予定と再利用理由を表示する。外部入力は検査するがUnityを起動しない。
+./Tools/Invoke-OmniAcceptance.ps1 -Profile OmniRelease -Config <ホストJSON> -RunId <ID> -Sha256 <SHA> -Full -PlanOnly
+```
+
+issueの証拠は `{ "path": "...", "sha256": "..." }` のリストを `evidence` に登録する。工程は `reproduction, regression, product, package, ordinary, restoration, render, player`。再現時に不合格を期待する証拠だけ `expected: Failed` を指定できる。製品・package工程には対応する `productSha256`／`packageSha256` も記録する。これらは残作業を決める索引であり、正式受入は元の全工程を必要とする。異なるscopeや未完了区間の比較では10倍達成を判定しない。
+
+同一Runの `-Resume` は合格済みsamples/playerをサンプル単位で再利用する。`sample-progress.json`、証拠ディレクトリ、Playerへ渡すAssets/Packages/ProjectSettingsを照合する。証拠・入力変更時は停止し、失敗項目には新しいattemptを作る。旧形式Runは従来通り実行する。候補や環境、入力、ハーネスが異なる場合は新Runが必要。
+
+画像の分類は `-ImageManifest <JSON> -ImageOutput <新しいフォルダ>` で実行する。manifestの `pairs` に一意な `id`、`reference`、`actual`、各SHA (`referenceSha256`, `actualSha256`)、`visibility` と `visibilitySha256`、専用不変条件の `invariantOutcome` を記録する。visibility JSONは同じ画像SHAと正の `referenceSubjectPixels`／`actualSubjectPixels` を持つ必要がある。初期許容差は0。変更する場合は `channelTolerance`、`allowedChangedFraction`、`toleranceReason` を明示する。対象画素・専用条件は実際のfixtureで検証した証拠から設定する。
+
+出力は撮影不能、不一致率10%以上、1%以上、1%未満の失敗、許容内、完全一致に分かれ、各組の基準・今回・差分画像と `summary.csv` を保存する。Pillowが必要。これは実画像比較であり、合成画像による制御テストの成功を製品受入へ広げない。
+
+制御検証は `python -B Tools/SampleProjectAcceptance/test_iteration.py` と既存の `test_accept.py` を実行する。持続Editor、クリーン導入方式の変更、並列化は実Unityの失敗検出・復元・所有Job終了・時間比較を確認してから採用する。旧版の受入はその版のコードと設定を固定して再実行し、新版の実装へ自動追従させない。
+
+Omni のチェックアウトを Unity で開かず、同梱の `Tools/Invoke-OmniAcceptance.ps1` から開始する。候補は正式エクスポーターで作った Core `.tgz` とし、エクスポート時に控えた SHA-256 を指定する。試験用のプロジェクトには版別コーパスの `Assets`、`Packages`、`ProjectSettings` をコピーする。既存の `Library`、生成済みの Omni 作業コピー、別 Run の結果は使わない。
+
+この手順は配布候補を受け入れる入口です。日常の修正では [段階別の検証規約](Verification.md#段階別の検証規約)に従い、コード、生成済みシェーダー、変換器のうち変更に近い狭い工程から確認します。
+
+| 依頼 | プロファイル | 開始点 |
+|---|---|---|
+| Omni の新しいバージョンを受入 | `OmniRelease` | 前回合格した環境の組を確認し、変更箇所に近い少数のサンプルから実行 |
+| Unity の新しいバージョンへの対応を受入 | `UnityUpgrade` | Editor 完全版・revision・解決された URP の内容、変換器のコンパイル境界を先に確認 |
+
+[版別定義](../Tools/SampleProjectAcceptance/profiles.json)の値は、現在準備済みのコーパスを指す。サポート表や正式合格記録としては扱わない。`OmniRelease` の実行前に、前回の合格証跡と同じ Editor・revision・URP を選ぶ。異なる場合は、版別コーパスと定義を合わせてから実行する。
+
+## 外部入力と起動
+
+全件実行前の明示的な先行Gateは `-Full -FirstSamples grass,outline` のように指定する。対象集合は維持し、その先行集合が不合格または判定不能なら残りを `notRun` として保留する。Resumeでは合格済みサンプルを照合して再利用し、失敗した先行集合を再確認する。順序と先行集合も入力指紋に含める。
+
+[設定例](../Tools/SampleProjectAcceptance/config.example.json)を作業用にコピーし、絶対パスを設定する。Unity のライセンスは事前に対象ホストで有効化し、`licenseEvidence` に準備済みであることを示すローカルファイルを指定する。ライセンス自体や認証情報は保存しない。最初の Unity 起動結果で利用できることを確かめる。`urpContents` は対象プロファイルの照合用 URP パッケージ原本とし、表示版が同じ場合も解決先の内容全体を照合する。埋め込み・ローカル版を使う場合も意図した原本を別に指定する。
+
+`corpus` は既存の `G:\Unity\6.3\SampleProjects` のように、`source/<版>/<サンプル>`、`_maintenance/profiles.json`、`samples.json`、既存ランナーと依存スクリプトがある場所を指定する。配布できない素材の取得とコーパスの準備は外部入力とする。`bgo` には受入済み隔離描画 protocol を認識する CLI を指定し、単一の共有 state、登録済み mailbox、MemoryGuard を使う。旧 BGO85 CLI は protocol 応答を保持できないため、この受入入口には使えない。F 移行済みの環境では F の共有 state と作業領域を使う。`results` と `temp` は作成済みの専用出力ルートとする。
+
+```powershell
+$sha = (Get-FileHash -Algorithm SHA256 F:\OmniDistribution\Omni-0.1.0.tgz).Hash
+.\Tools\Invoke-OmniAcceptance.ps1 -Profile OmniRelease -Config F:\OmniAcceptanceHost\release.json -RunId release-001 -Sha256 $sha -Preflight
+.\Tools\Invoke-OmniAcceptance.ps1 -Profile OmniRelease -Config F:\OmniAcceptanceHost\release.json -RunId release-001 -Sha256 $sha -Samples grass,fantasy
+.\Tools\Invoke-OmniAcceptance.ps1 -Profile UnityUpgrade -Config F:\OmniAcceptanceHost\upgrade.json -RunId upgrade-001 -Sha256 $sha -Preflight
+.\Tools\Invoke-OmniAcceptance.ps1 -Profile UnityUpgrade -Config F:\OmniAcceptanceHost\upgrade.json -RunId upgrade-001 -Sha256 $sha
+```
+
+`-Preflight` は入力、候補 SHA、共有 BGO の隔離描画 protocol、MemoryGuard の確認までで、Unity は起動しない。通常実行は隔離 desktop の `C/isolated-desktop` と GPU 排他を要求し、worker も自身の Running 状態と隔離・GPU の保留を照合する。protocol が未対応なら Unity 起動前に停止し、A/cli への fallback はしない。protocol の応答は実 Unity／GPU の非干渉・終了保証の受入証跡ではないので、実行経路が受入済みであることを別途確認する。Python が PATH にない場合は `-Python` で実行ファイルを指定する。実行中の他のジョブは操作しない。通信は `transport` で指定する。登録済み mailbox を使う `file` と、同じ共有 state への名前付きパイプを使う `pipe` を選べる。通信断時は台帳で元ジョブの終端を確認してから新しい Run ID を使う。
+
+## 工程と証跡
+
+1. **環境**。Unity の起動ログから完全版と revision、Editor から解決済み URP の版・パス・由来を記録する。UnityUpgrade では変換器の asmdef 制約とロードされたアセンブリを照合する。現行の単一共有変換器はこのコンパイル境界を満たさず、この段階で止まる。ゼロ・複数・未対応時の案内を実機で検証できる製品側の公開導線も未整備であり、判定不能のまま後続を許可しない。
+2. **代表シェーダーと復元**。Terrain Lit、SpeedTree 7 のメッシュ・ビルボード、SpeedTree 8、BakedLit、粒子3種、SSAO／GTAO を候補 Core で生成する。URP 用 SubShader を明示して全 Pass の頂点・フラグメントをコンパイルし、SSAO と GTAO はキーワードを分けて確認する。パス名・段階・キーワード・診断を残し、元 Material と Shader の参照が復元されることを調べる。
+3. **小規模描画**。URP Lit の専用シーンで霧と太陽影を有効にし、標準近距離・Omni 近距離・100m・共通論理座標 `1e21` を撮影する。標準100mも比較用に撮影する。対象あり・非表示の対照画像で RGB の最大チャンネル差が16を超える画素を数え、対象が描かれたことを先に確かめる。標準近距離では太陽影を切った画像、標準100mでは霧を切った画像も撮り、それぞれ同じ指標の画素が16を超えて変わることを確かめる（標準とOmniが一致しても、両方で影や霧が欠けていれば合格にしない）。標準と Omni の対応比較および Omni 近距離と巨大座標では、同じ指標の画素が0を合格条件とする。この専用試験は実サンプルの Terrain、LOD、ビルボード描画を代替しない。
+4. **サンプル**。明示 `-Samples` はその集合のみを確認する。`-Full` を付けた新しい Run ID で全変換対象を走らせる。標準・導入後・変換・再変換・標準復元・再適用を別々の Editor 起動で確認し、既存の版別ランナーの工程を使う。画像は全サンプルで標準との一致を判定する（`sample_visual.py`、閾値は `visual-policy.json`）。導入後（標準）の画像を基準に、変換・再変換・再適用・標準復元の画像でRGBの最大チャンネル差が16を超える画素が0.1%以下なら一致とする。標準の2回の起動（標準・導入後）で画像が食い違う場面、背景だけの場面、撮影できるCameraが無い場面は判定不能とし、合格に数えない。判定不能は `visual-policy.json` の `agreements` に理由・合意者・日付を記録した場合だけ許す。不一致を合意で合格に変えることはできない。fixture専用の判定（outlineの水色画素）がある場合は両方の合格を要する。各サンプルの結果は `visual-parity.json`、サンプルごとの試行の履歴は Run 直下の `sample-attempts.json` に追記する。Pillowは不要。復元後はシーン別の Material・Shader・Queue・keyword の観測を導入直後と比較し、差があれば停止する。Terrain の materialTemplate もこの観測に含める。Omni が Terrain の植生を一部だけ準備した警告（`[Omni] Terrain vegetation was partially prepared`）はエラーとして扱う。Grass は各工程の設定・Material・Shader の GUID を記録し、復元と再適用まで揃わなければ合格にしない。この記録は Grass の実描画や Player 動作の証明には代用しない。
+5. **Player**。`-Full` の全サンプル工程に合格してから、保存済みの変換状態とハッシュが一致する専用コピーで Player をビルドして起動する。既存の Player ハーネスの完了結果、カメラ、画像、エラーを確認する。Build の Scene 一覧は、サンプル工程の開始時に退避した元の `EditorBuildSettings.asset`（SHA-256 付き）から戻し、実行中のコーパスからは読まない。Editor の標準撮影で Game Camera が無かった Scene（Loader 等）だけは、Player でも読込とエラー0を確認し、画像を求めない。Omni の Build 準備 API が見つからない場合はビルドせずに失敗とする。
+
+`-Samples` と `-Full` を省くと工程3まで実行する。`-StopAfter shaders` のように指定するとその工程までで止まり、残りは `NotRun` とする。再開時は同じ候補と対象範囲で `-Resume` を指定し、`-StopAfter` を後の工程に変更または省略できる。指定工程が選択範囲外の場合は拒否する。`player` まで実行するには `-Full` が必要である。ただし `-Samples base,grass,outline -WithPlayer` のように指定すると、その集合だけで Player まで進む先行確認になる。これはリリースの証拠にはならない（正式な Player 受入は `-Full`）。`-StopAfter` は工程の選択であり、Unity の非干渉や GPU を使用しないことの保証ではない。現行の代表 Shader 工程も Direct3D を使うため、共有 BGO の描画経路が未受入の環境では実行しない。
+
+途中で失敗したら後続は `NotRun` として残る。結果の正本は `<results>/<RunId>/report.json` で、工程別ディレクトリに環境観測、ログ、画像、Player の記録がある。`-Resume` は候補・Editor・URP 原本・コーパス入力・ランナー・ハーネス・選択サンプルの指紋と、合格済み工程の証跡ハッシュをすべて照合する。失敗工程の再実行は新しい専用コピーを使う。入力を更新した場合は新しい Run ID を使う。
+
+制御部分は Unity を起動せずに `python -B Tools/SampleProjectAcceptance/test_accept.py` と `test_visual.py` で確認できる。実行ログがない組合せや Pass は未検証として記録する。
+
+開始前に、この Windows ユーザーの Omni の EditorPrefs を確認する。言語の自動設定（`Omni.L10n.Locale_*` が空）以外の Omni の設定が残っていれば開始しない。EditorPrefs の値と Python の版は入力指紋に含める。
+
+## 候補の受取証とリリース判定
+
+書き出した署名済み tgz と `Omni-<ver>.package-manifest.json` を `Distribution/<ver>/` へ写し（このフォルダーは README 以外 git に入れない）、同じ checkout で `python -B Tools/SampleProjectAcceptance/provenance.py make Distribution/<ver>/com.omni.rendering-<ver>.tgz --manifest Distribution/<ver>/Omni-<ver>.package-manifest.json --output Distribution/<ver>/receipt.json` を実行する。正式 Run の `-Config` の `package` にもこの tgz を指定し、受入品と配布品を同じファイルにする。受取証には tgz の SHA-256、署名の有無、package.json に Unity が書いた git の revision、HEAD、Core の元ファイル（`Assets/Omni/Core` と `Packaging/packages.json`）に未コミットの変更が無いかを残す。
+
+リリースの可否は `python -B Tools/SampleProjectAcceptance/verdict.py --scope <scope.json> --results <results> --catalog <コーパスの samples.json>` で出す（見本は `release-scope.example.json`）。R1〜R12 の12項目がすべて Passed のときだけ `releasable` になる。次の場合は不可とする。
+
+- 署名が無い、元ファイルに未コミットの変更があった、revision と HEAD が違う、正式 Run の候補が違う（R1）
+- 正式 Run が Full でない、対象がカタログより少ない、工程の証拠が合格後に変わった、判定したハーネスがコミット済みの版と違う（R2〜R5）
+- 同じ候補 SHA の Run を範囲表に列挙していない、または失敗した試行を environment／harness として理由付きで分類していない。製品の失敗は分類で消せない（R5）
+- 標準との画像一致または Player の判定が Passed でないサンプルがある（R6、R8）
+- 機能 fixture、範囲の合意、clean import、UI の1回確認、文書の確認に、証拠ファイルと SHA-256 が無い（R7、R9〜R12）
+
+制御試験は `test_verdict.py`。配布の CI（`.github/workflows/release.yml`）は現在も Core を作り直す。受入品は git に入れないため CI からは見えない。Release へ受入品を載せる方法（CI では Core を作らず、判定後に手元から Release へ添付する等）は未決定である。
+
+実行中の Run の進み具合は `python -B Tools/SampleProjectAcceptance/progress.py <results>/<RunId>` で出す（BGO の照会はしない）。合格・失敗・判定不能・実行中・未実行の件数、画像判定の内訳、この Run のサンプル1件あたりの中央値から求めた残り時間を表示する。Player は、その Run で1件終わるまで未計測と表示する。

@@ -1,0 +1,18 @@
+{
+  "_comment": "verdict.py の入力の見本。実リリースでは複製して値を埋める。手入力の欄は証拠ファイルと SHA-256 を必ず付ける。",
+  "receipt": "Distribution/0.1.0/receipt.json",
+  "archive": "Distribution/0.1.0/com.omni.rendering-0.1.0.tgz",
+  "formalRun": "TestResults/SampleProjects/<results>/<F の Run ID>",
+  "runs": ["同じ候補 SHA で流した他の Run（D や中断した F）をすべて列挙する"],
+  "classifiedFailures": [
+    {"run": "<Run ID>", "sample": "<sample>", "stage": "samples|player", "kind": "environment|harness",
+     "reason": "製品の不具合ではない根拠"}
+  ],
+  "manual": {
+    "R7": {"evidence": "<機能fixtureの結果または既知の制限の合意記録>", "sha256": "", "recordedBy": "", "recordedAt": "", "summary": ""},
+    "R9": {"evidence": "<範囲の合意記録（HDRP/BiRP Scene、conv2d・convdef・ecs、Grass）>", "sha256": "", "recordedBy": "", "recordedAt": ""},
+    "R10": {"evidence": "<clean-import.json>", "sha256": "", "recordedBy": "", "recordedAt": ""},
+    "R11": {"evidence": "<Manager UI で変換と復元をした手順と結果>", "sha256": "", "recordedBy": "", "recordedAt": ""},
+    "R12": {"evidence": "<README と CHANGELOG の確認記録>", "sha256": "", "recordedBy": "", "recordedAt": ""}
+  }
+}

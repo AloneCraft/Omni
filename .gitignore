@@ -176,11 +176,19 @@ __pycache__/
 /qa/
 /QA_WORKFLOW.md
 /ExploratoryDebugging/
-/Tools/
+/Tools/*
+!/Tools/Invoke-OmniAcceptance.ps1
+# Acceptance harness (Docs/CoreAcceptance.md). Python caches stay ignored by __pycache__/ above.
+!/Tools/SampleProjectAcceptance/
 
 # Release packaging output (Packaging/build_packages.py)
 /dist/
 /Packaging/**/__pycache__/
+
+# Accepted, signed Core archives with their export manifest and receipt (Docs/CoreAcceptance.md).
+# The shipped files are kept locally and never versioned; only the folder's README is.
+/Distribution/*
+!/Distribution/README.md
 
 # 生成可能なものはgitで管理しない（例外は Docs/OmniUniversalInvariants.md の「生成物」節）。
 # 録画の出力と、Recorder の package sample（再取り込み可能）および手元専用の録画コード。

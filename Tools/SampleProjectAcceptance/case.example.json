@@ -1,0 +1,50 @@
+{
+  "id": "omni-urp-release",
+  "chatStarted": "2026-11-03T21:31:00+09:00",
+  "acceptanceStarted": "2026-11-05T08:23:00+09:00",
+  "scope": {
+    "unity": "6000.6.8f1",
+    "revision": "237b6593792b",
+    "urp": "17.6.0",
+    "samples": 29,
+    "editor": true,
+    "player": true,
+    "features": ["Terrain", "SpeedTree", "Grass", "Shader", "Particle", "ShaderGraph", "SSAO", "Fog", "Shadow", "Depth"],
+    "scopeEvidence": "Docs/Plans/OmniUrp668ReleaseAcceptance.md"
+  },
+  "runs": [],
+  "cycles": [],
+  "activities": [],
+  "issues": [
+    {
+      "id": "grass-reference-protection",
+      "symptom": "Dirtyなしの永続参照、外部参照、未解決GUID/fileIDと欠損subassetを区別する",
+      "experiments": [],
+      "evidence": {},
+      "actions": {
+        "reproduction": "失敗条件を再現する既存XMLと入力指紋を登録する",
+        "regression": "GrassLoadedReferenceCheckTestsの4件と関連する境界回帰を確認する",
+        "product": "修正対象の製品ソースhashと回帰証拠を照合する",
+        "package": "正式exportしたtgzを固定し、製品反映を照合する",
+        "ordinary": "Manager通常入口の検出・登録・生成・適用・再変換・復元・再適用を確認する",
+        "restoration": "元アセットと参照、生成物残留を照合する",
+        "render": "対象あり・なしの対照と近距離・100m・共通1e21画像を確認する",
+        "player": "同じ候補でPlayerをビルドして実動作を確認する"
+      }
+    },
+    {
+      "id": "material-restoration",
+      "symptom": "元データ・ユーザー編集・keyword・改行形式の復元",
+      "experiments": [],
+      "evidence": {},
+      "actions": {"reproduction": "既存のMaterialRecoveryTestsと修正前の失敗記録を結ぶ"}
+    },
+    {
+      "id": "grass-interrupted-restore",
+      "symptom": "拒否後のRestoreRequestedから通常再試行できない",
+      "experiments": [],
+      "evidence": {},
+      "actions": {"reproduction": "Run469の再現XMLを結ぶ", "regression": "復旧修正の製品回帰、競合編集保持、再試行・再中断を確認する"}
+    }
+  ]
+}
