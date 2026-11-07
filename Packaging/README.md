@@ -1,6 +1,6 @@
 # Packaging
 
-Omni の配布物（GitHub Releases 用）を作り、検査するスクリプトです。GitHub Actions（`.github/workflows/release.yml`）もローカルも、同じスクリプトを使います。Python 3.9 以降の標準ライブラリだけで動きます（Windows、Linux）。
+Omni の配布物（GitHub Releases 用）を作り、検査するスクリプトです。Release は手元で `publish_accepted_release.py` が作り、CI（`.github/workflows/release.yml`）はタグなどの検査だけを行います。Python 3.9 以降の標準ライブラリだけで動きます（Windows、Linux）。
 
 ## 配布物
 
@@ -49,7 +49,7 @@ Unity 6.3 以降の Package Manager は、tarball パッケージの署名を確
 - **出力**: 署名した tgz が `TestResults/Distribution/com.omni.rendering-<ver>.tgz`、署名前の tgz が同じ場所の `….unsigned.tgz`。`Omni-<ver>.package-manifest.json` に `signed`、`signingOrganizationId`、`unsignedPackageSha256` が入り、`packageSha256` は署名後の値になる。
 - **署名後の検証**: 署名した tgz の全ファイルの内容（sha256）が、署名前と一致し、署名のファイル（`.attestation.p7m`）がちょうど1つ増えただけであることを確かめる。`Samples~` や `Localization~` などが落ちていれば失敗にする。例外は `package.json` だけで、`Client.Pack` が整形し直したうえで、最上位の末尾に git の情報（`repository` の `url`・`type`・`revision`。プロジェクトの git から Unity が自動で付ける）を足す（2026-10-13 実測）。この「整形し直しと末尾への追加」だけを許し、既存の値の変更・削除や途中への挿入は失敗にする。署名に失敗した tgz は `Temp/OmniSign/last-rejected-signed.tgz` に残る（原因の調査用）。
 - **署名したら**: Package Manager の作成者欄に、組織名が出る（`package.json` には個人名を入れない: `author` は禁止）。
-- **GitHub Actions のリリース**（Python 製）は署名しない。署名つきを Release へ載せる場合は、メニューの出力を使う（別の判断事項）。
+- **Release へ載せる Core**: 受入に合格したメニューの出力（署名済み）そのもの。`Distribution/<ver>/` に置き（git に入れない）、下の「リリースの手順」で手元から載せる（2026-11-07 決定）。
 
 ## Unity での検査
 
@@ -62,24 +62,23 @@ Unity -batchmode -projectPath work/validate-packages -runTests -testPlatform Edi
 ```
 
 - `packages`: 空のプロジェクトに Core と Samples の `.tgz` を `file:` 依存で入れる（`Add package from tarball` と同じ解決）。テストは、コンパイルエラーが無いこと、Package Manager が `com.omni.rendering` をバージョンつきで認識すること、Omni のアセンブリが読み込めること、Hub の Scene が開けること、開発メニュー（`Window/Omni Development/`）が登録されていないこと（`DevelopmentMenusAreNotRegistered`）、Samples の依存と一覧、`Quick Start` の取り込みを確かめる。
-- `demo`: `Omni.Demo-<ver>.zip` を展開したプロジェクトを開き、デモの Scene が missing script なしで開けることを確かめる。
+- `demo`: `Omni.Demo-<ver>.zip` を展開したプロジェクトを開き、デモの S## リリースの手順
 
-## GitHub Actions
+CI では Core を作らない。配る Core は、受入に合格した署名済みの tgz そのものである（作り直すと受入の証拠と別のファイルになる）。
 
-タグ（`v*`）の push だけで動く。
+1. 署名済みの tgz、書き出しの記録、受取証を `Distribution/<ver>/` に置き、正式受入とリリース判定まで済ませる（[Docs/CoreAcceptance.md](../Docs/CoreAcceptance.md)）。
+2. 受取証のコミットから Core の元ファイル（`Assets/Omni/Core`、`Packaging/packages.json`）を変えていないコミットにタグを付けて push する。CI（`.github/workflows/release.yml`）がタグ・Unity の版・CHANGELOG・Packaging の単体テストを検査する。
+3. 手元で `python -B Packaging/publish_accepted_release.py --tag v<ver> --scope <scope.json> --results <results> --catalog <コーパスの samples.json>` を実行する（何もアップロードしない試運転）。
+   - リリース判定（`verdict.py`）が releasable でなければ止まる。
+   - タグと受取証のコミットで Core の元ファイルが違えば止まる。
+   - タグを別の場所へ `git worktree` で取り出し（LFS は手元のキャッシュから `Assets/Omni/**`）、Samples と Demo を作る。Demo には受入品の Core を入れる。
+   - `validate_packages.py` で3つを検査し、`SHA256SUMS.txt` と説明文を作る。
+4. 同じ命令に `--create-draft` を付けると、下書きの Release を作って4つのファイルを載せる。GitHub で中身を確かめる。
+5. `--publish` を付けると、下書きのファイルが手元で組んだものと一致することを確かめてから公開する。
 
-```
-validate ─ build ─┬─ validate-static ─┐
-                  └─ validate-unity ──┴─ release（タグの push のときだけ）
-```
+`validate-unity`（Unity での CI 検査）は行わない。Unity での確認は、受入の clean import（R10）と UI の1回確認（R11）で行う。説明文の「Validation」はその前提で書く。
 
-- `validate`: タグの形式、Unity のバージョン（最低版が開発環境の版より新しくないこと）、正式版なら CHANGELOG の節、同じタグの Release が無いこと、Packaging の単体テスト。
-- `build`: Git LFS は `Assets/Omni/**` だけを取り（帯域の節約）、`build_packages.py all` で3つを作る。
-- `validate-static`: `validate_packages.py`（構造、JSON、名前とバージョンの一致、禁止パス、LFS ポインタ、個人名、`.meta` と GUID、asmdef の参照、開発メニューが `#if OMNI_DEVELOPMENT` の外で登録されていないこと、Samples の依存、デモが Unity プロジェクトの形であること）。
-- `validate-unity`: 上の「Unity での検査」を `game-ci/unity-test-runner` で `packages` と `demo` の2つ実行する。ライセンスの Secrets がある場合だけ実行し（ある場合は必須）、無い場合は行わずに、Release の説明に「CI の Unity 検査は省略した」と明記する。
-- `release`: すべて通ったときだけ、下書きの Release に全ての配布物を載せてから公開する。失敗したら下書きを消す（空の Release を残さない）。権限 `contents: write` はこの job だけ。
-
-`workflow_dispatch`（手動）は配布物を作って検査するだけで、Release は作らない。試験用のタグ（例: `v0.0.0-test`）で動かすと、プレリリースの Release ができる（不要なら Releases から削除する）。
+ Release ができる（不要なら Releases から削除する）。
 
 ### Secrets
 

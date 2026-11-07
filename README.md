@@ -33,7 +33,7 @@ Samples は、Core と同じバージョンのものを入れてください。
 
 ## 配布物を作る（開発者向け）
 
-配布物は `Packaging/` のスクリプトで作ります。GitHub Actions もローカルも同じスクリプトです。
+配布物は `Packaging/` のスクリプトで作ります。
 
 ```bash
 python Packaging/build_packages.py all --version 0.1.0 --out dist     # Core、Samples、デモのプロジェクトを作る
@@ -49,7 +49,7 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-タグを push すると、`.github/workflows/release.yml` が配布物を作って検査し、すべて通ったときだけ GitHub Release を作ります（途中で失敗したら Release は作りません）。バージョンは Git のタグだけから決まります。リリースの前に `CHANGELOG.md` へ `## [0.1.0]` の節を足してください。
+配る Core は受入に合格した署名済みのファイルそのもので、`Distribution/<version>/` に置きます（git には入れません）。タグを push すると `.github/workflows/release.yml` がタグと CHANGELOG を検査し、Release は手元で `Packaging/publish_accepted_release.py` が作ります（手順は `Packaging/README.md` の「リリースの手順」）。バージョンは Git のタグだけから決まります。リリースの前に `CHANGELOG.md` へ `## [0.1.0]` の節を足してください。
 
 #### 必要な GitHub Secrets
 

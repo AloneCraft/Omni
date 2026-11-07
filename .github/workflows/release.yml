@@ -1,7 +1,9 @@
-name: Release
+name: Release checks
 
-# タグ(v*)の push だけで動く。通常の push では Release を作らない。
-# 手動実行(workflow_dispatch)は、配布物を作って検査するだけで、Release は作らない(試験用)。
+# タグ(v*)の push で、タグ・Unity のバージョン・CHANGELOG・Packaging の単体テストだけを検査する。
+# CI では Core を作らない。配る Core は受入に合格した署名済みのファイルそのもので、git に入れず
+# Distribution/<version>/ に置く。Release は手元で Packaging/publish_accepted_release.py が作る
+# (リリース判定 verdict.py が releasable のときだけ。Docs/CoreAcceptance.md)。
 on:
   push:
     tags:
@@ -9,11 +11,10 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag name to build and validate (e.g. v0.1.0-test). No release is created.'
+        description: 'Tag name to check (e.g. v0.1.0-test).'
         required: true
         type: string
 
-# 既定は読み取りだけ。Release を作る job だけが contents: write を持つ。
 permissions:
   contents: read
 
@@ -53,177 +54,4 @@ jobs:
           if gh release view "$OMNI_TAG" >/dev/null 2>&1; then
             echo "::error::A release for $OMNI_TAG already exists."
             exit 1
-          fi
-
-  # 2. Core / Samples / Demo を作る(同じ Packaging/build_packages.py を使う)
-  build:
-    needs: validate
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          lfs: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      # LFS は配布物に入るものだけを取る(帯域の節約)。
-      - name: Fetch Git LFS files used by the packages
-        run: |
-          git lfs install --local
-          git lfs pull --include="Assets/Omni/**"
-      - name: Build Core, Samples and Demo project
-        run: python Packaging/build_packages.py all --tag "$OMNI_TAG" --out dist
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dist
-          path: dist/
-          if-no-files-found: error
-          retention-days: 7
-
-  # 3. Unity を使わない構造の検査
-  validate-static:
-    needs: [validate, build]
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          lfs: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - uses: actions/download-artifact@v4
-        with:
-          name: dist
-          path: dist
-      - name: Validate package structure
-        run: python Packaging/validate_packages.py --dir dist --tag "$OMNI_TAG"
-
-  # Unity のライセンスの Secrets があるか(値は出力しない)。無ければ Unity の検査は行わず、Release の説明にそう書く。
-  unity-config:
-    runs-on: ubuntu-24.04
-    outputs:
-      has_license: ${{ steps.detect.outputs.has_license }}
-    steps:
-      - id: detect
-        env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
-        run: |
-          if [ -n "$UNITY_LICENSE" ] || [ -n "$UNITY_SERIAL" ]; then
-            echo "has_license=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_license=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Unity license secrets are not configured: the Unity validation is skipped for this run (see README.md)."
-          fi
-
-  # 4. Unity での検査: Package Manager での導入・コンパイル・Samples の取り込み・デモのプロジェクトを開く
-  #    Secrets があるときは必須(失敗したら Release を作らない)。無いときは行わない。
-  validate-unity:
-    needs: [validate, build, unity-config]
-    if: needs.unity-config.outputs.has_license == 'true'
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: true
-      matrix:
-        kind: [packages, demo]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          lfs: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - uses: actions/download-artifact@v4
-        with:
-          name: dist
-          path: dist
-      - name: Make the validation project
-        run: python Packaging/make_validation_project.py ${{ matrix.kind }} --dist dist --tag "$OMNI_TAG" --out work/validate
-      - name: Check that Unity license secrets exist
-        env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-        run: |
-          if [ -z "$UNITY_LICENSE" ] && [ -z "$UNITY_SERIAL" ]; then
-            echo "::error::Unity license secrets are not configured (UNITY_LICENSE or UNITY_SERIAL, with UNITY_EMAIL and UNITY_PASSWORD). See README.md."
-            exit 1
-          fi
-      - name: Run the Unity validation tests
-        uses: game-ci/unity-test-runner@v4
-        env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-        with:
-          # demo は展開したプロジェクトの中。Unity のバージョンは ProjectVersion.txt と同じ値(validate job が取り出す)。
-          projectPath: ${{ matrix.kind == 'demo' && format('work/validate/Omni.Demo-{0}', needs.validate.outputs.version) || 'work/validate' }}
-          unityVersion: ${{ needs.validate.outputs.unity }}
-          testMode: editmode
-          customParameters: -assemblyNames Omni.PackageValidation.Tests
-          githubToken: ${{ secrets.GITHUB_TOKEN }}
-          checkName: Unity validation (${{ matrix.kind }})
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: unity-validation-${{ matrix.kind }}
-          path: artifacts/
-          if-no-files-found: ignore
-          retention-days: 7
-
-  # 5. すべて通ったときだけ Release を作る(タグの push のときだけ)
-  release:
-    if: >-
-      ${{ always() && github.event_name == 'push'
-      && needs.validate.result == 'success' && needs.build.result == 'success'
-      && needs.validate-static.result == 'success'
-      && (needs.validate-unity.result == 'success' || needs.validate-unity.result == 'skipped') }}
-    needs: [validate, build, validate-static, unity-config, validate-unity]
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          lfs: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - uses: actions/download-artifact@v4
-        with:
-          name: dist
-          path: dist
-      - name: Write release notes
-        env:
-          UNITY_VALIDATION: ${{ needs.validate-unity.result }}
-        run: python Packaging/release_notes.py --tag "$OMNI_TAG" --dist dist --repo "$GITHUB_REPOSITORY" --out release-notes.md --unity-validation "$UNITY_VALIDATION"
-      - name: Create the release as a draft with all assets
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.validate.outputs.version }}
-          PRERELEASE: ${{ needs.validate.outputs.prerelease }}
-        run: |
-          flags="--draft --verify-tag"
-          if [ "$PRERELEASE" = "true" ]; then flags="$flags --prerelease"; fi
-          gh release create "$OMNI_TAG" $flags \
-            --title "Omni v$VERSION" \
-            --notes-file release-notes.md \
-            "dist/Omni-$VERSION.tgz" \
-            "dist/Omni.Samples-$VERSION.tgz" \
-            "dist/Omni.Demo-$VERSION.zip" \
-            dist/SHA256SUMS.txt
-      - name: Publish the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release edit "$OMNI_TAG" --draft=false
-      # 公開できなかったときに、空や不完全な下書きを残さない。
-      - name: Remove the draft if publishing failed
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ "$(gh release view "$OMNI_TAG" --json isDraft --jq .isDraft 2>/dev/null)" = "true" ]; then
-            gh release delete "$OMNI_TAG" --yes
           fi

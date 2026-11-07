@@ -84,6 +84,6 @@ $sha = (Get-FileHash -Algorithm SHA256 F:\OmniDistribution\Omni-0.1.0.tgz).Hash
 - 標準との画像一致または Player の判定が Passed でないサンプルがある（R6、R8）
 - 機能 fixture、範囲の合意、clean import、UI の1回確認、文書の確認に、証拠ファイルと SHA-256 が無い（R7、R9〜R12）
 
-制御試験は `test_verdict.py`。配布の CI（`.github/workflows/release.yml`）は現在も Core を作り直す。受入品は git に入れないため CI からは見えない。Release へ受入品を載せる方法（CI では Core を作らず、判定後に手元から Release へ添付する等）は未決定である。
+制御試験は `test_verdict.py`。CI（`.github/workflows/release.yml`）は Core を作らず、タグなどの検査だけを行う。Release は、判定が releasable になった後に手元で `Packaging/publish_accepted_release.py` が作る（手順は `Packaging/README.md` の「リリースの手順」）。
 
 実行中の Run の進み具合は `python -B Tools/SampleProjectAcceptance/progress.py <results>/<RunId>` で出す（BGO の照会はしない）。合格・失敗・判定不能・実行中・未実行の件数、画像判定の内訳、この Run のサンプル1件あたりの中央値から求めた残り時間を表示する。Player は、その Run で1件終わるまで未計測と表示する。
