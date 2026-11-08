@@ -153,6 +153,17 @@ namespace Omni.Editor.Manager
         [MenuItem("Window/Omni Development/Export Omni Package (UPM + Demos)")]
         public static void ExportMenu()
         {
+            ExportSignedMenu(includeDemos:true);
+        }
+
+        [MenuItem("Window/Omni Development/Export Omni Core (Signed UPM)")]
+        private static void ExportCoreMenu()
+        {
+            ExportSignedMenu(includeDemos:false);
+        }
+
+        private static void ExportSignedMenu(bool includeDemos)
+        {
             if(s_SigningJob!=null)
             {
                 Debug.LogWarning("Omni: パッケージの署名が進行中です。終わってからもう一度実行してください。");
@@ -172,26 +183,26 @@ namespace Omni.Editor.Manager
             {
                 return;
             }
-            string exported=ExportWithRevertOffer();
+            string exported=ExportWithRevertOffer(includeDemos);
             if(exported==null)
             {
                 return;
             }
             Debug.Log(exported);
-            BeginSigning(organizationId);
+            BeginSigning(organizationId,includeDemos);
         }
 
         /// <summary>書き出します。Radial の生成物を参照する資産があれば、標準へ戻して再実行するかを尋ねます。中止なら null です。</summary>
-        private static string ExportWithRevertOffer()
+        private static string ExportWithRevertOffer(bool includeDemos)
         {
             try
             {
-                return Export();
+                return Export(includeDemos);
             }
             catch(InvalidOperationException exception)
             {
                 Debug.LogError(exception.Message);
-                int radialReferences=CountRadialReferenceViolations();
+                int radialReferences=CountRadialReferenceViolations(includeDemos);
                 if(radialReferences==0)
                 {
                     return null;
@@ -209,7 +220,7 @@ namespace Omni.Editor.Manager
                 AssetDatabase.SaveAssets();
                 AssetDatabase.Refresh();
                 Debug.Log("Omni: 標準へ戻しました: "+result);
-                return Export();
+                return Export(includeDemos);
             }
         }
 
@@ -307,7 +318,7 @@ namespace Omni.Editor.Manager
 
         private static SigningJob s_SigningJob;
 
-        private static void BeginSigning(string organizationId)
+        private static void BeginSigning(string organizationId,bool includeDemos)
         {
             string outputDirectory=Path.GetFullPath("TestResults/Distribution");
             string packagePath=Path.Combine(outputDirectory,OmniProductPaths.PackageName+"-"+ProductVersion+".tgz");
@@ -316,7 +327,7 @@ namespace Omni.Editor.Manager
                 OrganizationId=organizationId,
                 PackagePath=packagePath,
                 UnsignedPath=Path.Combine(outputDirectory,OmniProductPaths.PackageName+"-"+ProductVersion+".unsigned.tgz"),
-                DemosPath=Path.Combine(outputDirectory,"Omni-Demos-"+ProductVersion+".unitypackage"),
+                DemosPath=includeDemos?Path.Combine(outputDirectory,"Omni-Demos-"+ProductVersion+".unitypackage"):null,
                 ManifestPath=Path.Combine(outputDirectory,"Omni-"+ProductVersion+".package-manifest.json"),
                 WorkDirectory=Path.GetFullPath("Temp/OmniSign/"+DateTime.Now.ToString("yyyyMMdd-HHmmss")),
             };
@@ -397,16 +408,17 @@ namespace Omni.Editor.Manager
             string message="署名つきのパッケージを書き出しました（署名した組織: "+job.OrganizationId+"）。\n\n"+
                 "出力先:\n"+Path.GetDirectoryName(job.PackagePath)+"\n\n"+
                 "・署名つき（配布する）: "+Path.GetFileName(job.PackagePath)+"\n"+
-                "・署名前（照合用）: "+Path.GetFileName(job.UnsignedPath)+"\n"+
-                "・デモ: "+Path.GetFileName(job.DemosPath)+"（署名の対象外）";
+                "・署名前（照合用）: "+Path.GetFileName(job.UnsignedPath);
+            if(job.DemosPath!=null)
+            {
+                message+="\n・デモ: "+Path.GetFileName(job.DemosPath)+"（署名の対象外）";
+            }
             if(job.PackageJsonNote!=null)
             {
                 message+="\n\n"+(job.PackageJsonNote.Length>300?job.PackageJsonNote.Substring(0,300)+"…":job.PackageJsonNote);
             }
-            if(EditorUtility.DisplayDialog("Omni: パッケージを署名つきで書き出しました",message,"出力先のフォルダを開く","閉じる"))
-            {
-                EditorUtility.RevealInFinder(job.PackagePath);
-            }
+            EditorUtility.RevealInFinder(job.PackagePath);
+            EditorUtility.DisplayDialog("Omni: パッケージを署名つきで書き出しました",message,"閉じる");
         }
 
         /// <summary>署名した tgz を検証し、配布する tgz として置きます。成功なら null、失敗なら理由を返します。</summary>
@@ -811,9 +823,9 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>直近の書き出しの違反一覧にある、Radial の生成物を参照する資産の件数です。</summary>
-        private static int CountRadialReferenceViolations()
+        private static int CountRadialReferenceViolations(bool includeDemos)
         {
-            string report=Path.GetFullPath("TestResults/Distribution/Omni-"+ProductVersion+".dependency-violations.txt");
+            string report=Path.Combine(Path.GetFullPath("TestResults/Distribution"),DependencyReportName(includeDemos));
             return File.Exists(report)
                 ? File.ReadLines(report).Count(line=>line.StartsWith("References a generated Radial asset",StringComparison.Ordinal))
                 : 0;
@@ -821,16 +833,24 @@ namespace Omni.Editor.Manager
 
         public static string Export()
         {
+            return Export(includeDemos:true);
+        }
+
+        private static string DependencyReportName(bool includeDemos) =>
+            "Omni-"+ProductVersion+(includeDemos?"":"-Core")+".dependency-violations.txt";
+
+        private static string Export(bool includeDemos)
+        {
             string projectRoot=Path.GetFullPath(".");
             string outputDirectory=Path.GetFullPath("TestResults/Distribution");
             Directory.CreateDirectory(outputDirectory);
 
             List<Entry> package=CollectPackageEntries(projectRoot);
             List<Entry> samples=CollectSampleEntries(projectRoot);
-            List<Entry> demos=CollectDemoEntries(projectRoot);
+            List<Entry> demos=includeDemos?CollectDemoEntries(projectRoot):new List<Entry>();
 
             var violations=new List<string>();
-            ValidatePaths(package.Concat(demos).Select(entry=>entry.SourceAssetPath).ToArray());
+            ValidatePaths(package.Concat(demos).Select(entry=>entry.SourceAssetPath).ToArray(),includeDemos);
             ValidateSecrets(samples.Select(entry=>entry.SourceAssetPath).ToArray());
             var packageSet=new HashSet<string>(package.Select(entry=>entry.SourceAssetPath),StringComparer.Ordinal);
             var sampleSet=new HashSet<string>(samples.Select(entry=>entry.SourceAssetPath),StringComparer.Ordinal);
@@ -848,14 +868,17 @@ namespace Omni.Editor.Manager
 
             string packagePath=Path.Combine(outputDirectory,OmniProductPaths.PackageName+"-"+ProductVersion+".tgz");
             string demosPath=Path.Combine(outputDirectory,"Omni-Demos-"+ProductVersion+".unitypackage");
-            string reportPath=Path.Combine(outputDirectory,"Omni-"+ProductVersion+".dependency-violations.txt");
+            string reportPath=Path.Combine(outputDirectory,DependencyReportName(includeDemos));
 
             // 個人名・利用者のフォルダの検査は、書き出す本文（読み替え後）に対して行う。
             WritePackageTgz(package.Concat(samples).ToList(),packagePath,violations);
-            WriteDemosUnityPackage(demos,demosPath,violations);
+            if(includeDemos)
+            {
+                WriteDemosUnityPackage(demos,demosPath,violations);
+            }
 
             long packageBytes=new FileInfo(packagePath).Length;
-            long demosBytes=new FileInfo(demosPath).Length;
+            long demosBytes=includeDemos?new FileInfo(demosPath).Length:0;
             if(packageBytes>PackageSizeLimitBytes)
             {
                 violations.Add($"Package exceeds the UPM size limit: {packageBytes} > {PackageSizeLimitBytes}");
@@ -866,7 +889,10 @@ namespace Omni.Editor.Manager
             {
                 // 検査に通らなかった出力を配布物として残さない。
                 File.Delete(packagePath);
-                File.Delete(demosPath);
+                if(includeDemos)
+                {
+                    File.Delete(demosPath);
+                }
                 throw new InvalidOperationException(
                     $"Distribution check failed: {violations.Count} violation(s). First: "+
                     violations[0]+". See "+reportPath);
@@ -877,7 +903,7 @@ namespace Omni.Editor.Manager
                 productVersion=ProductVersion,
                 unityVersion=Application.unityVersion,
                 packageSha256=ComputeHash(packagePath),
-                demosSha256=ComputeHash(demosPath),
+                demosSha256=includeDemos?ComputeHash(demosPath):null,
                 packageBytes=packageBytes,
                 demosBytes=demosBytes,
                 packageFiles=package.Concat(samples).Select(entry=>entry.Target).OrderBy(path=>path,StringComparer.Ordinal).ToArray(),
@@ -886,9 +912,13 @@ namespace Omni.Editor.Manager
             File.WriteAllText(
                 Path.Combine(outputDirectory,"Omni-"+ProductVersion+".package-manifest.json"),
                 JsonUtility.ToJson(manifest,true)+"\n",new UTF8Encoding(false));
-            return $"Omni distribution exported: package={packagePath} ({packageBytes} bytes, files={package.Count+samples.Count}, " +
-                $"sha256={manifest.packageSha256}), demos={demosPath} ({demosBytes} bytes, files={demos.Count}, " +
-                $"sha256={manifest.demosSha256}), signed=false";
+            string result=$"Omni distribution exported: package={packagePath} ({packageBytes} bytes, files={package.Count+samples.Count}, " +
+                $"sha256={manifest.packageSha256})";
+            if(includeDemos)
+            {
+                result+=$", demos={demosPath} ({demosBytes} bytes, files={demos.Count}, sha256={manifest.demosSha256})";
+            }
+            return result+", signed=false";
         }
 
         // ── 収録範囲 ──────────────────────────────────────────────
@@ -1117,7 +1147,7 @@ namespace Omni.Editor.Manager
             }
         }
 
-        private static void ValidatePaths(string[] paths)
+        private static void ValidatePaths(string[] paths,bool includeDemos)
         {
             ValidateSecrets(paths);
             string[] denied=
@@ -1147,7 +1177,10 @@ namespace Omni.Editor.Manager
             Require(paths,DevelopmentSourceRoot+"/"+OmniConversionGuaranteeTable.RelativePath);
             Require(paths,"Assets/Omni/Core/Verification/Hub.unity");
             Require(paths,"Assets/Omni/Core/Verification/Functions/FunctionsVerification.unity");
-            Require(paths,"Assets/Omni/Demos/EarthToMoon/EarthToMoon.unity");
+            if(includeDemos)
+            {
+                Require(paths,"Assets/Omni/Demos/EarthToMoon/EarthToMoon.unity");
+            }
         }
 
         /// <summary>
