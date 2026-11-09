@@ -1,0 +1,10 @@
+{
+  "initial23": "Failed before any source mutation: broad hook had two occurrences. Main hash unchanged.",
+  "retry01": "Failed before any source mutation: still matched the entire file. The line-ending explanation was a rejected hypothesis, not the cause.",
+  "retry02": "Exact CameraEyeSample function scope validated before write; one source function and one archive member changed; succeeded.",
+  "rejectedDirectChanges": [
+    "Local EyeSample variable: warning remained.",
+    "Whole RadialMapSample zero initialization: warning remained."
+  ],
+  "acceptedDirectChange": "Explicit known centered-eye sample, with mapped/direction/scales zero and log2Distance=-126, preserves original semantics. Current-Core comparison24 confirms the actual one-function implementation."
+}

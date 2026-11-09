@@ -1,0 +1,265 @@
+{
+    "passed": true,
+    "inputsRestored": true,
+    "packageUnchanged": true,
+    "gpuEqual": true,
+    "selectionVerified": true,
+    "failure": "",
+    "phases": [
+        {
+            "name": "current-core",
+            "warpHash": "94166eee5da7720de3b09415536524e64aee4a836b06ad11416c747f335dca98",
+            "injectHash": "90c683b2f2a7d7c349c9cd980c583a0afa480a353b5e460ebc93d03894de5bcf",
+            "diagnostics": [
+                {
+                    "message": "Output value 'vert' is not completely initialized",
+                    "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                    "severity": "Warning",
+                    "line": 102
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                    "severity": "Warning",
+                    "line": 121
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                    "severity": "Warning",
+                    "line": 128
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                    "severity": "Warning",
+                    "line": 140
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                    "severity": "Warning",
+                    "line": 154
+                },
+                {
+                    "message": "'mul': implicit truncation of vector type",
+                    "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                    "severity": "Warning",
+                    "line": 157
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                    "severity": "Warning",
+                    "line": 157
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                    "severity": "Warning",
+                    "line": 158
+                }
+            ],
+            "samples": [
+                {
+                    "mode": 1.0,
+                    "eye": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0,
+                        "w": 0.0
+                    },
+                    "field0": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0,
+                        "w": -126.0
+                    },
+                    "field1": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0,
+                        "w": 0.0
+                    },
+                    "field2": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0,
+                        "w": 1.0
+                    },
+                    "selection": {
+                        "x": 1.0,
+                        "y": 0.0,
+                        "z": 0.0,
+                        "w": 0.0
+                    }
+                },
+                {
+                    "mode": 1.0,
+                    "eye": {
+                        "x": 3.0,
+                        "y": -2.0,
+                        "z": 5.0,
+                        "w": 4.0
+                    },
+                    "field0": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0,
+                        "w": -126.0
+                    },
+                    "field1": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0,
+                        "w": 0.0
+                    },
+                    "field2": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0,
+                        "w": 1.0
+                    },
+                    "selection": {
+                        "x": 1.0,
+                        "y": 3.0,
+                        "z": -2.0,
+                        "w": 5.0
+                    }
+                },
+                {
+                    "mode": 0.0,
+                    "eye": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0,
+                        "w": 0.0
+                    },
+                    "field0": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0,
+                        "w": -126.0
+                    },
+                    "field1": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0,
+                        "w": 0.0
+                    },
+                    "field2": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0,
+                        "w": 1.0
+                    },
+                    "selection": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0,
+                        "w": 0.0
+                    }
+                },
+                {
+                    "mode": 0.0,
+                    "eye": {
+                        "x": 3.0,
+                        "y": -2.0,
+                        "z": 5.0,
+                        "w": 4.0
+                    },
+                    "field0": {
+                        "x": 3.2307288646698,
+                        "y": -2.1538193225860596,
+                        "z": 5.384548187255859,
+                        "w": 6.623963356018066
+                    },
+                    "field1": {
+                        "x": 0.48666423559188843,
+                        "y": -0.3244428336620331,
+                        "z": 0.8111070990562439,
+                        "w": -3.8931024074554443
+                    },
+                    "field2": {
+                        "x": -6.109750747680664,
+                        "y": 0.0,
+                        "z": 0.0,
+                        "w": 1.0
+                    },
+                    "selection": {
+                        "x": 0.0,
+                        "y": 3.0,
+                        "z": -2.0,
+                        "w": 5.0
+                    }
+                },
+                {
+                    "mode": -1.0,
+                    "eye": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0,
+                        "w": 0.0
+                    },
+                    "field0": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0,
+                        "w": -126.0
+                    },
+                    "field1": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0,
+                        "w": 0.0
+                    },
+                    "field2": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0,
+                        "w": 1.0
+                    },
+                    "selection": {
+                        "x": -1.0,
+                        "y": 0.0,
+                        "z": 0.0,
+                        "w": 0.0
+                    }
+                },
+                {
+                    "mode": -1.0,
+                    "eye": {
+                        "x": 3.0,
+                        "y": -2.0,
+                        "z": 5.0,
+                        "w": 4.0
+                    },
+                    "field0": {
+                        "x": 48.0,
+                        "y": -32.0,
+                        "z": 80.0,
+                        "w": 6.623963356018066
+                    },
+                    "field1": {
+                        "x": 0.48666423559188843,
+                        "y": -0.3244428336620331,
+                        "z": 0.8111070990562439,
+                        "w": 0.0
+                    },
+                    "field2": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 0.0,
+                        "w": 1.0
+                    },
+                    "selection": {
+                        "x": -1.0,
+                        "y": 3.0,
+                        "z": -2.0,
+                        "w": 5.0
+                    }
+                }
+            ]
+        }
+    ]
+}

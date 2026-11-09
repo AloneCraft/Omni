@@ -1,0 +1,5 @@
+{
+  "purpose": "Qualify actual candidate3807, not a temporary experimental source: real generated Grass all2 passes must retain exactly the8 native warnings, new EyeSample warning absent. All9 GPU fields for6 inputs equal saved original22; verify selected state inputs, package bytes, helper and full input restoration.",
+  "difference": "Adopted only CameraEyeSample function, leaving per-object EyeSample unchanged. New candidate tar differs from9847 only in RadialInject.hlsl. No full Manager/scenes/Player repeated.",
+  "baselineSha256": "3c5974bb54df66d9a2b089bc118fe8ea1cbb4c88b5d36cc5386667f81ed7d536"
+}
