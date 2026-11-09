@@ -102,6 +102,14 @@ Moon の既定は地形変位で、粗層の高さを `MoonPomDisplacementProvid
 
 ## 地面の POM(視差オクルージョンマッピング)
 
+POM 有効時の各層の設定は `MoonDefinition` に置く。高さテクスチャは `MoonStreamingSetup` が Resources から読む。
+
+| 層 | 周期 | 深さ | 距離フェード |
+| --- | --- | --- | --- |
+| 粗層 | 2.048 m | 3 cm | 12〜40 m |
+| 細層 | 64 mm | 1 mm | 0.8〜2.5 m |
+| 微層 | 4 mm | 0.1 mm | 5〜20 cm |
+
 目的: 地面の近く(目の高さ 0.3〜30 m)で、頂点が表せない細部を足して平坦に見えるのを直す。根拠は `Docs/Plans/PomSpike.md`(Radial 下でも成立。方式 2 = 論理視線で追跡し、交点から `OmniRadialResolveFragmentDepth` で SV_Depth を書く)。
 
 ### 高さの出どころ: 小さな高さテクスチャ(手続きノイズを shader に置かない)
