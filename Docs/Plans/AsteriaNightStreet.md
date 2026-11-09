@@ -590,7 +590,7 @@ EditMode テスト `AsteriaStreetSsrTests` 8 件: 反射の光線の位置の式
 
 **目の高さで目標画（`final5`）と並べた差**（`Logs/Asteria/Shots/20261024-101534/look1_street.png`・`20261024-101541/look1_machines.png`・`20261024-101549/look1_equip.png`、SSR あり `20261024-101642/look1_street_ssr.png`。目標画の区画の始点は s = −24 m なので、視点は s を +12 m ずらした）: 構図（建物の列・アーチの並び・配管・ゲート・リフト・ドック・動力の箱の位置）は合う。足りない所:
 1. 濡れた床の映り込み: SSR（`street:ssr:on`）の既定が無効のままで、無効では床に物の姿が映らない（線光源の筋だけ）。有効にすると目標画に近いが、目標画より鏡に近い（粗さのむら・ぼけが弱い）。
-2. 昇降台の柱 4 本（`AsteriaLandmarks` の材質）が夜の目の高さで白く明るく写り、構図の手前を塞ぐ。D2 の撮影の「地面の上を遠くへ伸びる白い太い線」も同じ柱と推定（`e4_h80_tiers_grid.png` の左上の背景の画にも同じ白い帯がある）。
+2. 2026-10-24 の修正で、昇降台の柱 4 本から塔の夜間投光用の頂点マーカー（UV2.y = −1）を外した。柱が目の高さで白く明るく写る問題への対処で、`AsteriaElevatorTests.PillarsAreNotFloodlitLikeTheTower` がマーカーの分離を検査する。
 3. 外装・設備の面が目標画より明るい灰色で、明暗の差が弱い（目標画は暗い金属に光の線が際立つ）。貨物の箱は目標画より鮮やかな黄。
 4. 霞（体積の霧）が無い。人・機械（アンドロイド・メック・円盤の動き・搬送・ドローン・吊りアーム・壁の点検機）が無い（段 3・E5 の範囲）。
 5. 手すり・支柱・床の格子の細部（段 3 の目の窓）が無い。
@@ -647,7 +647,7 @@ Windows、D3D12、Editor の Play、Game View 1920x1080、post off、`sun:night`
 - 実験の残骸: 切れ端 `AsteriaStreetStrip` は 2026-10-24 に本番の通り `AsteriaStreet` へ置き換えて削除した。残るのは `AsteriaStreetSsr` の `Shader.Find`（Player に入らず Fail Closed になる）。実験の残骸を製品のコードに残さない。
 - 自由歩行・D2（2026-10-23）: Player ビルド・Web では未実行。物語の長さ（594 → 639 秒）で影響を受ける受入: (1) Windows Player の smoke（`AsteriaPlayerSmoke`）のエンディングは基準を `EndingTime` へ替えたので同じ画（`07_ending`・`07b_ending_title`）を撮る見込み。報告の行「ending after the end」は「ending after D1」になり値が変わる（594.5 秒で active=True・ended=False）。`07c_descent`・`07d_walk` を足した。BGM の消え際は 588〜594 秒から 633〜639 秒へ移ったので `07_ending` の `musicGain` は下がらない。(2) Web（`AsteriaWebEntry` の `PlayFrom(0)`）の通しは 639 秒で歩行に入る。エンディングのタイトルは物語の終わり（639 秒）ではなく 590〜597 秒に出る。`Capture-AsteriaWeb.mjs` の通しの確認は 640 秒より長く流す。D2 で通りの切れ端（線光源の `StructuredBuffer`）が Web で初めて描かれ、fragment で読めない環境は光を足さない（Fail Closed、未検証）。`AsteriaWebProbe` は物語を使わないので影響なし。(3) EditMode は `AsteriaStoryTimelineTests`・`AsteriaAmbientSynthTests` を新しい長さへ直した。(4) エンディングの既定は案 B（ユーザーの決定）なので、Player の smoke の `07b_ending_title` はタイトルを確かめる項目のまま。案 A へ替えると『黒地だけ』を確かめる項目に替え、Web の通しのタイトルの項目も同じく替える。
 - 自由歩行の障害物は、昇降台の柱 4 本と通りの壁際の設備の外接箱（`AsteriaStreetLayout.WalkSolids`。2026-10-24）。止まっている機械（段 3）は次の弾。降下の間の CPU の跳び（Editor の最大 72〜99 ms。基準の最大 70 ms）と D2 の頭（通りを置く・主星を夜へ替える）の 82 ms のフレームは Player で測り直す。
-- 降下の画面に、地面の上を遠くへ伸びる白い太い線が写る（高さ 900〜40 m）。2026-10-24 の観測: 目の高さで昇降台の柱 4 本が夜でも白く明るく写る（`look1_street.png`）。白い線はこの柱と推定（通りを置かない背景の画 `Logs/Asteria/Shots/e4_h80_tiers_grid.png` の左上にも同じ白い帯がある。柱を消して確かめてはいない）。柱の材質（`AsteriaLandmarks`）を暗くするか柱を消して、白い線が消えるかを確かめる（未実施）。
+- D2 の降下中（高さ 900〜40 m）には地面の上に白い帯が写った。街路を配置していない背景画像（`Logs/Asteria/Shots/e4_h80_tiers_grid.png`）にも同様の帯があり、帯の原因はこの記録では確定していない。
 - Windows Player での E4 の受入が未実施: 33 ms 超のフレーム、Prepare の初回の重さ（Play に入って最初の作成が項目 23 ms・メッシュ化 98〜160 ms。仮説: Mono の JIT。IL2CPP で消えるかは未確認）、Prepare の 3 ms 超が 6/1,791 フレーム（最長 10.4 ms）残ること。Player の降下の自動実行 `-asteria-street-descent`（E4 の設計の手順 6）は未実装。
 - 段 3（目の窓の細部・手すり・支柱）、動くもの（E5）、霞が未着手。アンドロイドとメックは Fab 資産を扱わない決定のため、動くものの代わりの形は未決定。
 - E3 の 120 m・1 km の視点は、通りの画素の判定を直した後に測り直していない。WebGPU での通りの確認も未実施。
