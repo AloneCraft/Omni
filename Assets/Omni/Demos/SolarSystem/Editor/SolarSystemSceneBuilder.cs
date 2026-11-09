@@ -285,6 +285,8 @@ namespace Omni.SolarSystem.Editor{
             GameObject owner=RootObject(scene,"SolarSystem Surface");
             var surface=owner.GetComponent<Omni.SolarSystem.Surface.SolarSurfaceController>();if(surface==null){surface=owner.AddComponent<Omni.SolarSystem.Surface.SolarSurfaceController>();}
             surface.Configure(director,shading,g,material);EditorUtility.SetDirty(surface);
+            var dustAsset=AssetDatabase.LoadAssetAtPath<UnityEngine.VFX.VisualEffectAsset>(SolarMarsDustAuthoring.AssetPath);
+            if(dustAsset!=null){SolarMarsDustAuthoring.Install(director,surface,dustAsset);}
         }
 
         /// <summary>撤去した生成物（役割 ID が id のルート）を Scene から削除します。</summary>

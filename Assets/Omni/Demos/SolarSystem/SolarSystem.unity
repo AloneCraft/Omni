@@ -5102,6 +5102,7 @@ GameObject:
   - component: {fileID: 1933576206}
   - component: {fileID: 1933576205}
   - component: {fileID: 1933576204}
+  - component: {fileID: 1933576207}
   m_Layer: 0
   m_Name: SolarSystem Surface
   m_TagString: Untagged
@@ -5154,6 +5155,24 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1933576207
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1933576203}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 14aeca17305493f4789837c5974bcd63, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.SolarSystem.Surface::Omni.SolarSystem.Surface.SolarMarsDust
+  m_Director: {fileID: 1343781258}
+  m_Surface: {fileID: 1933576204}
+  m_Asset: {fileID: 8926484042661614526, guid: a4ff8df884e25a84d88a460087129982, type: 3}
+  m_MetersPerUnit: 500
+  m_Opacity: 0.035
+  m_LocalWind: {x: 0.006, y: 0, z: 0.001}
 --- !u!1 &1936337780
 GameObject:
   m_ObjectHideFlags: 0

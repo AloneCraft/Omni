@@ -1,0 +1,12 @@
+{
+    "generator": "Omni.SolarSystem.Editor.SolarMarsDustAuthoring",
+    "asset": "Assets/Omni/Demos/SolarSystem/VFX/SolarMarsDust.vfx",
+    "assetGuid": "a4ff8df884e25a84d88a460087129982",
+    "textureGuid": "2dfc4ca9a7fe92642b37c6d35a38f15a",
+    "dependencyHash": "ba557e6649bd3e836757ea1e4c9638d8",
+    "metresPerUnit": "500",
+    "capacity": 2048,
+    "renderShaders": 1,
+    "patchedShaders": 1,
+    "seed": 20261025
+}
