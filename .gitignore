@@ -20,6 +20,7 @@
 /[Ll]ogs/
 /[Uu]ser[Ss]ettings/
 *.log
+/Assets/Omni/Development/Asteria/Blender~/build_street_kit.log.err
 *.bak
 *.bak.meta
 
