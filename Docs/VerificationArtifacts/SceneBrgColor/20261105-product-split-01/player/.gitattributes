@@ -1,3 +1,4 @@
 # 失敗した Player ビルドの受領記録は台帳の SHA-256 と同じバイト列で保持する。
 /build03/process.json -text
 /build-policy04/process.json -text
+/build-policy04/comparison.json -text
