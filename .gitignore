@@ -224,3 +224,9 @@ __pycache__/
 # Fab assets (standard license) copied locally for verification; never versioned. Originals live under G:\Fab.
 /Assets/Omni/Development/LocalAssets/
 /Assets/Omni/Development/LocalAssets.meta
+
+# Grass 観測08のチャンク別生スナップショットはローカルに保持する。
+/Docs/VerificationArtifacts/GrassIndirect/20261105-culling-observation08/native/grass-before-prototype.json
+/Docs/VerificationArtifacts/GrassIndirect/20261105-culling-observation08/native/grass-after-prototype.json
+/Docs/VerificationArtifacts/GrassIndirect/20261105-culling-observation08/radial/grass-before-prototype.json
+/Docs/VerificationArtifacts/GrassIndirect/20261105-culling-observation08/radial/grass-after-prototype.json
