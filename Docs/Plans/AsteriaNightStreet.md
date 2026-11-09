@@ -601,7 +601,7 @@ EditMode テスト `AsteriaStreetSsrTests` 8 件: 反射の光線の位置の式
 - 計測の中断: 作業中に 2 回、別のセッションの強制 Domain Reload（`ForceSynchronousImport | ForceDomainReload`）が Play 中に起きた。Scene が外れて BRG が Disabled になり、その間の計測（SSR の 1 回分など）は捨て、Play に入り直して測り直した。
 - Editor のフレーム時間: 降下の記録で 33 ms を超えたフレームは多数（例 317/1,715、101/1,791）。切り替えのフレームとは関係せず、Editor の CPU が 22〜30 ms あるので、この目安は Player で判定する。
 - 再測定していないもの: E3 の 120 m・1 km の視点（通りの画素の判定を直す前は 0 画素。直した後の測り直しは未実施）。
-- 未着手: 段 3（目の窓の細部・手すり・支柱）、動くもの（E5。アンドロイド・メックは Fab 資産を扱わない決定により当面対象外）、霞、Windows Player での確認、WebGPU。
+- 未着手: 段 3（目の窓の細部・手すり・支柱）と霞。Android／Mech のローカル実装と残る受入範囲は [Actor契約](AsteriaStreetActors.md) を参照。通りの Windows Player と WebGPU での確認は未実施。
 - `AsteriaStructurePass.hlsl` を変えた後の Scene BRG の sidecar は再生成していない（材質のプロパティとパスは変えておらず、実描画で外装を確認した）。最終受入の前に確認する。
 
 ### Radial 無効の経路と大気 off の白飛びの観測（2026-10-23）
