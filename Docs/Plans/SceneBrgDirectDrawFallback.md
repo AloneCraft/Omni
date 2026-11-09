@@ -30,10 +30,12 @@
    - Editor の `IsEligible`（`RadialSceneBrgEditorIntegration.cs`、`OmniLightProbeSpaceValidator.cs`）も同じ判定を使い、候補の数え方を揃える。
 4. **既存の名前による除外は残す**（SpeedTree 7／8 の完全一致）。manifest がまだ無いときの速い道として。
 
-## 確かめること（実装の前に、小さな実験で）
-- 実験 A: 専用コピーの `CustomTree` の sidecar Material を取り出し、`DOTS_INSTANCING_ON` を有効にして `ShaderUtil.CompilePass` すると、上のエラーが再現するか。
-  - 再現しないなら、この設計の判定が使えないので、判定の方法を決め直す（例: 実行時に Unity が出すエラーを使う方法は不可。静的な include の走査へ切り替える）。
-- 実験 B: 全 Pass のコンパイルにかかる時間。1 Material あたりと、`fantasy` 全体（Material 数十）。重ければ `DependencyHash` の再利用と、BRG が実際に使う Pass だけ（ForwardLit、ShadowCaster、DepthOnly、DepthNormals）に絞る。
+## 判定方法の実測と採用条件
+- 実験Aで CustomTree の10 Passを検査して指定の重複バッファ宣言エラーを捕捉し、対照のURP Litの11 PassではErrorがなかった。保存済み診断は後続Passにも残るため、この記録だけから各Passの新規エラー件数は断定しない。
+- 実験Bは Fantasy の44保存Material中、準備可能な29件で測定した。15件の準備不能は合格に含めない。同一の初期ShaderCacheで全Pass 296呼出し35.986秒、指定4種116呼出し19.584秒だったが、両測定は `Unavailable`、比較全体は `Failed`。準備時間を含まず完全なコールド計測でもないため、性能受入には使わない。診断消去ありの再利用値は失敗検出も失う。
+- 実験Cで、診断保持時の初回・再検査はいずれも検出し、診断を消去した後だけ見逃すことを確認。
+- ユーザー判断により、全Pass検査とDependencyHash再利用を採用。Pass制限は採用しない。
+- 証跡: `TestResults/SampleProjects/20261103-brg-directdraw-stage1-01-result`、`20261103-brg-directdraw-stage1-b01-result`、`20261103-brg-directdraw-stage1-c01-result`。
 
 ## テスト
 - Unit（Runtime）: manifest の `DirectDraw` entry が resolve されず、`IsDirectDraw(source)` が true を返す。シリアライズの往復。
