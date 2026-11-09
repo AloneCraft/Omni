@@ -18,7 +18,8 @@ namespace Omni.Editor.Tests
         // 2026-09-26にSolarSystem、2026-10-03にCosmicScaleとその2つ目のCosmicHierarchy、2026-10-06に3つ目のCosmicEvents(いずれもBuild Settings未登録)を並存するデモとして追加しました。
         // 2026-10-19にMoon(月の高さのストリーミング。Build Settings未登録)を並存するデモとして追加しました。
         private static readonly string DemoScene=OmniProductDemo.ScenePath;
-        private static readonly string[] AllowedDemoScenes={DemoScene,OmniProductDemo.SolarSystemScenePath,OmniProductDemo.CosmicScaleScenePath,OmniProductDemo.CosmicHierarchyScenePath,OmniProductDemo.CosmicEventsScenePath,OmniProductDemo.MoonScenePath};
+        // Moon2はMoonの汎用mesh VG版の比較Scene。既存のBuild Settingsには追加しない。
+        private static readonly string[] AllowedDemoScenes={DemoScene,OmniProductDemo.SolarSystemScenePath,OmniProductDemo.CosmicScaleScenePath,OmniProductDemo.CosmicHierarchyScenePath,OmniProductDemo.CosmicEventsScenePath,OmniProductDemo.MoonScenePath,"Assets/Omni/Demos/Moon/Moon2.unity"};
         // Build Settingsの正本（2026-09-29決定）: 先頭が製品デモ、続いてTerminalが実行時にロードする4 Scene。
         private static readonly string[] BuildScenes={
             DemoScene,
