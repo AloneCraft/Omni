@@ -77,6 +77,7 @@ namespace Omni.Asteria.Editor{
                     "Omni.Asteria.Tests.AsteriaStreetActorConfigurationTests.DiagnosticConfigurationDoesNotPromoteSavedFacing",
                     "Omni.Asteria.Tests.AsteriaStreetActorConfigurationTests.ReconnectingAssetsInvalidatesSavedFacingAndEnableRequest",
                     "Omni.Asteria.Tests.AsteriaStreetActorConfigurationTests.InvalidFacingLeavesPreviouslyValidatedConfigurationIntact"});return;}
+                if(text=="test-kit-budget"){RunSelectedTests(new[]{"Omni.Asteria.Tests.AsteriaKitAssetTests.TierScopeAppliesTheBudgetAndRestoresEverything"});return;}
                 if(text=="shots"){BeginShots(StandardShots);return;}
                 if(text.StartsWith("shot:",StringComparison.Ordinal)){BeginShots(new[]{text.Substring(5)});return;}
                 if(text.StartsWith("snap:",StringComparison.Ordinal)){BeginShots(new[]{text.Substring(5)+":0:0:0:0"},true);return;}
