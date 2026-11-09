@@ -1,0 +1,78 @@
+{
+  "status": "ValidCausalObservationOnly",
+  "taskId": "4e03c0321fa440b4b5a22d9ffb7751ca",
+  "matrixAndPlaneMaximumDifferences": {
+    "view": 0.0,
+    "projection": 0.0,
+    "gpuVP": 0.0,
+    "culling": 0.0,
+    "planes": 0.0
+  },
+  "nativeActiveCount": 9,
+  "radialActiveCount": 9,
+  "nativeVisibleCount": 5,
+  "radialVisibleCount": 5,
+  "nativeGpuInstances": 647100,
+  "radialGpuInstances": 26423,
+  "rows": [
+    {
+      "id": 118,
+      "samePosition": true,
+      "sameBounds": true,
+      "nativeCapacity": 249674,
+      "radialCapacity": 249674,
+      "nativeGpuInstances": 61046,
+      "radialGpuInstances": 0,
+      "nativeCameraChunk": false,
+      "radialCameraChunk": false
+    },
+    {
+      "id": 119,
+      "samePosition": true,
+      "sameBounds": true,
+      "nativeCapacity": 249413,
+      "radialCapacity": 249413,
+      "nativeGpuInstances": 205029,
+      "radialGpuInstances": 0,
+      "nativeCameraChunk": false,
+      "radialCameraChunk": false
+    },
+    {
+      "id": 134,
+      "samePosition": true,
+      "sameBounds": true,
+      "nativeCapacity": 247608,
+      "radialCapacity": 247608,
+      "nativeGpuInstances": 117964,
+      "radialGpuInstances": 11643,
+      "nativeCameraChunk": true,
+      "radialCameraChunk": true
+    },
+    {
+      "id": 135,
+      "samePosition": true,
+      "sameBounds": true,
+      "nativeCapacity": 237311,
+      "radialCapacity": 237311,
+      "nativeGpuInstances": 227027,
+      "radialGpuInstances": 14780,
+      "nativeCameraChunk": false,
+      "radialCameraChunk": false
+    },
+    {
+      "id": 151,
+      "samePosition": true,
+      "sameBounds": true,
+      "nativeCapacity": 210235,
+      "radialCapacity": 210235,
+      "nativeGpuInstances": 36034,
+      "radialGpuInstances": 0,
+      "nativeCameraChunk": false,
+      "radialCameraChunk": false
+    }
+  ],
+  "fact": "CPU scene/camera/culling/instance generation observations match; massive loss occurs before forward vertex shading, in Compute output.",
+  "hypothesis": "Native physical projected chunk depth is compared to mapped depth texture; camera-relative depth conversion experiment required to prove causal correction.",
+  "allInputsRestored": true,
+  "sourceUnchanged": true
+}

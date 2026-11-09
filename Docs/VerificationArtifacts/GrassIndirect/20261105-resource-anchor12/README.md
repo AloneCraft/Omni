@@ -1,0 +1,7 @@
+# Grass の明示資源登録とLogicalアンカー
+
+専用コピーのnative生成・破棄に明示的な登録/解除を接続し、名前や全資源探索、private reflectionに依存せず256組のMaterial/Computeを所有者から取得した。二重登録を拒否し、一時的な登録の追加と二重Disposeで元の件数へ戻ることを確認した。Camera packetは既存のExternalDrawPathsへ参加して受け取り、独自writerは追加していない。
+
+既存DrawTransform.TryCreateによるLogical差の仮数/指数を使うアンカー経路で草151,395画素・影23,021画素。反復、非表示復帰、元Shader復帰はRGB差16超0。共通1e21を値へ加えた符号化アンカーは通常値と同じになり、GPU画像のRGB差も0だった。
+
+この1e21はアンカーパラメータだけの合成検査であり、SceneやPhysicsを巨大座標へ移した成功ではない。正規生成・Playerへの統合も未実施。次の実Scene移動でnative Camera入力の空間を調べる。

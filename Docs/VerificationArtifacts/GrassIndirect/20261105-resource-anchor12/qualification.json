@@ -1,0 +1,21 @@
+{
+  "status": "PassedIsolatedExplicitResourceAndAnchorBoundary",
+  "productIntegration": "NotRun",
+  "taskId": "2816f1dbc50c4dbfbfa43a724ebf2bf9",
+  "registeredDistinctMaterialComputePairs": 256,
+  "duplicateRejected": true,
+  "temporaryRegistrationAndDoubleDisposePreserveCount": true,
+  "anchorBindCount": 2304,
+  "syntheticCommon1e21EncodedPacketEqual": true,
+  "syntheticCommon1e21RgbDifferentPixels": 0,
+  "visiblePixelsAbove2": 151395,
+  "grassShadowPixelsAbove2": 23021,
+  "repeatReturnAndOriginalReturnPixelsAbove16": [
+    0,
+    0,
+    0
+  ],
+  "sourceUnchanged": true,
+  "allInputsRestored": true,
+  "limits": "Synthetic common offset tests encoded Logical anchor and GPU image only. Actual scene/physics huge shift, multiple Cameras, regular generator/Player not accepted."
+}

@@ -1,0 +1,43 @@
+{
+  "status": "PassedIsolatedActualCommonHugeStaticRendering",
+  "taskId": "85d49223f4404c99a7f8f3d8443bd0fc",
+  "productIntegration": "NotRun",
+  "cameraAndOwnerCommonRawOffset": "Verified1e21 on all7 authored scene roots",
+  "cpuCompute": {
+    "before": {
+      "nativeCameraPosition": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "visibleChunks": 2,
+      "gpuInstances": 322851
+    },
+    "after": {
+      "nativeCameraPosition": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "visibleChunks": 5,
+      "gpuInstances": 642196
+    }
+  },
+  "nativeCameraInputHugeRgbDifferentPixels": 170424,
+  "logicalDerivedCameraInputHugeRgbDifferentPixels": 0,
+  "hugeVisiblePixelsAbove2": 152512,
+  "hugeGrassShadowPixelsAbove2": 24493,
+  "hugeReturnAbove16": 0,
+  "nearReturnRgbDifference": 0,
+  "rawLogicalPositionsRestored": true,
+  "fog": true,
+  "sunShadowStrength": 1,
+  "sourceUnchanged": true,
+  "allInputsRestored": true,
+  "limits": [
+    "Frozen-time static rendering, no active native physics/input qualification",
+    "Translation-only authored controller/self-centered D3D12",
+    "No production generation/Player/multiple Camera/Observer acceptance"
+  ],
+  "reuse": "Qualified12 resource registration/duplicate/dispose/synthetic anchor;16 omits those repeated loops and original\u2192forward\u2192depth bisection."
+}

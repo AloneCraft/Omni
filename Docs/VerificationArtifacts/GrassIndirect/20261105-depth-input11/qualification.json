@@ -1,0 +1,30 @@
+{
+  "status": "PassedIsolatedNearDepthInputCorrection",
+  "productIntegration": "NotRun",
+  "taskId": "e3036f611b50417489bc5e2cb4d0ccb3",
+  "coreSha256": "9847a6e71a34f5e29c6d912857dfe25cb8dd8282eee202d0911d08b5247cf7c0",
+  "beforeVertexPatchGpuInstances": 26423,
+  "forwardOnlyGpuInstances": 26423,
+  "depthCorrectedGpuInstances": 642196,
+  "bindingCount": 768,
+  "grassVisiblePixelsAbove2": 151396,
+  "grassShadowPixelsAbove2": 23020,
+  "repeatPixelsAbove16": 0,
+  "visibilityReturnPixelsAbove16": 0,
+  "originalShaderReturnPixelsAbove16": 0,
+  "fog": true,
+  "sunShadowStrength": 1,
+  "allInputsRestored": true,
+  "sourceUnchanged": true,
+  "fact": "Mapped raw scene depth decoded along the sample ray and encoded with native physical projection restores Compute output and actual Grass/shadow images while preserving original occlusion predicate and physical bias.",
+  "limits": [
+    "D3D12 reversed-Z/self-centered finite native-world prototype",
+    "Native reference is different process/time; no strict cross-process RGB match claimed",
+    "Logical giant anchors, general camera/observer/custom projection/dynamic history/production generation remain unverified"
+  ],
+  "previousAttempts": {
+    "09": "Abandoned, owner/compiler connection loss. Native phase qualified; Radial not observed.",
+    "10": "Failed: valid GPU recovery/all+shadow-off images, but normal-work deadline terminated before final controls. Preserved.",
+    "11": "Only Editor phase budget transition changed; shader and runtime algorithm unchanged. All controls and restoration completed."
+  }
+}
