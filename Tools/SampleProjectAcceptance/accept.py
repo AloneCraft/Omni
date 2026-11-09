@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import threading
 from datetime import datetime, timezone
 
@@ -135,6 +136,28 @@ def restore_build_settings(saved, proof, project):
     if not snapshot.is_file() or harness.sha(snapshot) != entry["sha256"]:
         raise RuntimeError(f"Authored build settings snapshot changed: {snapshot}")
     shutil.copyfile(snapshot, Path(project) / BUILD_SETTINGS)
+
+
+def require_grass_environment_profile(package, profile, urp_sha256):
+    """Reject a known unqualified Core before launching the Grass sample; Unity still checks the live identity."""
+    name = "package/Editor/Manager/NativeDraw/Grass/Data~/environment-profiles.json"
+    with tarfile.open(package, "r:gz") as archive:
+        members = [member for member in archive if member.name == name]
+        if len(members) != 1 or not members[0].isfile() or members[0].size > 1024 * 1024:
+            raise ValueError("Core must contain one regular Grass environment profile catalog")
+        with archive.extractfile(members[0]) as stream:
+            catalog = json.load(stream)
+    if (not isinstance(catalog, dict) or catalog.get("schema") != "grass-environment-v1"
+            or not isinstance(catalog.get("profiles"), list)):
+        raise ValueError("Core Grass environment profile catalog is invalid")
+    unity = f"{profile['unity']} ({profile['revision']})"
+    matches = [entry for entry in catalog["profiles"] if isinstance(entry, dict)
+               and entry.get("qualified") is True and entry.get("editorVersion") == profile["unity"]
+               and entry.get("editorFullVersion") == unity and entry.get("urpVersion") == profile["urp"]
+               and entry.get("urpContentSha256") == urp_sha256]
+    if len(matches) != 1:
+        raise ValueError(f"Core has {len(matches)} qualified Grass profiles for Unity {unity}, "
+                         f"URP {profile['urp']} SHA-256 {urp_sha256}; exactly one is required")
 
 
 def grass_standard_player_input(project):
@@ -698,6 +721,8 @@ class Execution:
         return observed
 
     def sample(self, run, name):
+        if name == "grass":
+            require_grass_environment_profile(self.package, self.profile, self.inputs["urpSha256"])
         project = self.new_project(run, name)
         steps = (("baseline", "Baseline"), ("installed", "Installed"), ("convert", "Convert"),
                  ("repeat", "Convert"), ("restore", "Restore"), ("reenter", "Convert"))

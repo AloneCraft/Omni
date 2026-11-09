@@ -1,7 +1,10 @@
+import io
+import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest import mock
@@ -10,6 +13,40 @@ from types import SimpleNamespace
 import accept
 import progress
 import run
+
+
+GRASS_PROFILE = {"unity": "6000.6.8f1", "revision": "237b6593792b", "urp": "17.6.0"}
+GRASS_URP_SHA = "a" * 64
+QUALIFIED_GRASS = {"id": "6000.6-urp17.6", "qualified": True, "editorVersion": GRASS_PROFILE["unity"],
+                   "editorFullVersion": "6000.6.8f1 (237b6593792b)", "urpVersion": GRASS_PROFILE["urp"],
+                   "urpContentSha256": GRASS_URP_SHA}
+
+
+def write_grass_profile_archive(package, entries):
+    body = json.dumps({"schema": "grass-environment-v1", "profiles": entries}).encode()
+    member = tarfile.TarInfo("package/Editor/Manager/NativeDraw/Grass/Data~/environment-profiles.json")
+    member.size = len(body)
+    with tarfile.open(package, "w:gz") as archive:
+        archive.addfile(member, io.BytesIO(body))
+
+
+class GrassQualificationTests(unittest.TestCase):
+    def test_frozen_core_requires_one_matching_qualified_profile_before_grass_launch(self):
+        qualified = QUALIFIED_GRASS
+        with tempfile.TemporaryDirectory() as directory:
+            package = Path(directory) / "Omni.tgz"
+            worker = SimpleNamespace(package=package, profile=GRASS_PROFILE, inputs={"urpSha256": GRASS_URP_SHA},
+                                     new_project=mock.Mock())
+            for entries, count in (([], 0), ([{**qualified, "qualified": False}], 0),
+                                   ([{**qualified, "urpContentSha256": "b" * 64}], 0),
+                                   ([qualified, {**qualified, "id": "another"}], 2)):
+                with self.subTest(entries=entries):
+                    write_grass_profile_archive(package, entries)
+                    with self.assertRaisesRegex(ValueError, f"{count} qualified Grass profiles"):
+                        accept.Execution.sample(worker, Path(directory), "grass")
+                    worker.new_project.assert_not_called()
+            write_grass_profile_archive(package, [qualified])
+            accept.require_grass_environment_profile(package, GRASS_PROFILE, GRASS_URP_SHA)
 
 
 class ImageDependencyIdentityTests(unittest.TestCase):
@@ -135,7 +172,13 @@ class GrassLifecycleTests(unittest.TestCase):
     def executor(self, name, outcome, recorded):
         instance = object.__new__(accept.Execution)
         instance.config = {"corpus": Path("corpus")}
-        instance.profile = {}
+        instance.profile = GRASS_PROFILE
+        if name == "grass":
+            folder = tempfile.TemporaryDirectory()
+            self.addCleanup(folder.cleanup)
+            instance.package = Path(folder.name) / "Omni.tgz"
+            instance.inputs = {"urpSha256": GRASS_URP_SHA}
+            write_grass_profile_archive(instance.package, [QUALIFIED_GRASS])
         instance.new_project = lambda run, sample: Path("owned-project")
         instance.install = lambda *args: None
         instance.unity = mock.Mock(return_value={"exitCode": 0, "compileErrors": [], "processId": 17})
