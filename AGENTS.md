@@ -39,6 +39,10 @@ You are a professional assistant. You must conduct all interactions, explanation
 
 ### 実行環境と根拠
 
+- 「Omni の新しいバージョンを作ったので受入テストして」は `Tools/Invoke-OmniAcceptance.ps1 -Profile OmniRelease` を使う。候補 Core の SHA-256 を固定し、前回合格した Unity／URP で変更に近い回帰から始める。
+- 「Unity の新しいバージョンに対応するため受入テストして」は同じコマンドの `-Profile UnityUpgrade` を使う。Editor の完全版、解決済み URP の版と実体、変換器の自動選択とコンパイル境界を確認する。適合がゼロまたは複数の場合の停止と、共通 Editor の未対応案内の実証も必要。
+- [配布 Core の受入手順](Docs/CoreAcceptance.md)に従い、環境 → 代表シェーダーと復元 → 小規模描画 → 全サンプル・Player の順で進める。前の工程が失敗したら後続は未実行として残す。
+
 - 現在の前提環境は Unity `6000.6.6f1`、URP `17.6.0`、Input System `1.20.0`、Unity Test Framework／NUnit である。バージョンや検証導線を変更する前には `ProjectSettings/ProjectVersion.txt`、`Packages/manifest.json`、対象スクリプトを確認する。
 - デバッグに必要な場合は、まず `Docs/README.md`、`Docs/OmniUniversalInvariants.md` を読み、検証を行うときだけ `Docs/Verification.md` を読む。これらは現行の入口、共通制約、検証導線の正本である。
 
