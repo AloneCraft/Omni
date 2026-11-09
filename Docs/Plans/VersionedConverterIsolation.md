@@ -23,6 +23,10 @@ adapter の回帰クラスは `Omni.Editor.Manager.Tests.VersionedShaderConverte
 
 コンパイル条件と変換の認定条件を分ける。Unity 組み込みの `UNITY_6000_6_8` は数値部の条件であり、`f1`、Editor revision、URP の実体は変換開始時に照合する。C# の `#if` は Shader／HLSL 資産のインポートやコンパイルには適用されない。配布する版別の変換入力と、Unity がインポートまたはコンパイルする Shader 資産を区別し、対象外の版の資産がエラーを起こさないことを実際のパッケージ導入で確認する。
 
+## 版別変換器と共通入口の契約
+
+`IVersionedShaderConverter` は `IShaderSourceAccess` を介して論理パスの入力を読み、ファイルには書き込まない。共通入口へ返す `ShaderConversionResult` には変換本文、Pass ごとの判定と診断、固定機能の判定、未到達参照、入れ子 include の sidecar を含める。`ShaderPassDiagnostic` の文字列表現は既存の診断表示を維持する。
+
 ## リリース時の検証状況の公開
 
 配布物のリリースノートに、対応を表明する環境と、案内対象に含める未認定の環境を表で記載する。行の単位は Unity Editor の完全版と解決済み URP の版の組み合わせとし、使用する変換器 ID または代表フォルダー、実施した試験範囲、判定、確認日、証跡を示す。証跡には配布候補の SHA-256、Run ID、Editor revision、依存パッケージの内容 fingerprint を対応付ける。
