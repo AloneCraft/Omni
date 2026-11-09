@@ -9,13 +9,16 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import struct
 import sys
+import zlib
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 import accept  # noqa: E402
 import provenance  # noqa: E402
+import sample_visual  # noqa: E402
 
 HARNESS = ("accept.py", "profiles.json", "run.py", "SampleAcceptance.cs", "SamplePlayerAcceptance.cs",
            "RepresentativeAcceptance.cs", "sample_visual.py", "visual-policy.json")
@@ -154,6 +157,31 @@ def editor_evidence_problems(run, evidence, roster, expected_scenes):
     return scene_problems, visual_problems
 
 
+def verify_representative_images(proof):
+    report = read(proof / "render.json")
+    if not isinstance(report, dict) or report.get("passed") is not True or report.get("errors") != []:
+        raise ValueError("Representative render report is not a clean pass")
+
+    def capture(name):
+        image = sample_visual.decode_png(proof / (name + ".png"))
+        if image[:2] != (256, 256):
+            raise ValueError(f"{name} has unexpected dimensions: {image[:2]}")
+        return image
+
+    standard_near, standard_far = "01-standard-near", "reference-standard-100m"
+    omni_near, omni_far, omni_huge = "02-omni-near", "03-omni-100m", "04-omni-1e21"
+    images = {name: capture(name) for name in (standard_near, standard_far, omni_near, omni_far, omni_huge)}
+    controls = [(name, name + "-target-off") for name in images]
+    controls.extend((name, name + "-shadow-off") for name in (standard_near, omni_near))
+    controls.extend((name, name + "-fog-off") for name in (standard_far, omni_far))
+    for name, control in controls:
+        if sample_visual.differing_fraction(images[name], capture(control), 16) <= 16 / (256 * 256):
+            raise ValueError(f"{control} did not prove a visible contribution")
+    for first, second in ((standard_near, omni_near), (standard_far, omni_far), (omni_near, omni_huge)):
+        if sample_visual.differing_fraction(images[first], images[second], 16) != 0:
+            raise ValueError(f"{first} / {second} differs beyond the representative render threshold")
+
+
 def verify_player_execution(proof, expected, without_camera, step="build", grass_mode=None):
     require_scene_paths(read(proof / (step + ".json"))["scenes"], expected, "Build")
     filename = "player-check.json" if step == "build" else "standard-player-check.json"
@@ -234,6 +262,13 @@ def evaluate(scope, results, catalog, repo=REPO):
         stage_problems.append("Formal run did not record EditorPrefs")
     for key, stage in (("R2", "environment"), ("R3", "shaders"), ("R4", "render")):
         found = [p for p in stage_problems if p.startswith(stage)]
+        if stage == "render" and not found and not harness_problems:
+            try:
+                profile = read(HERE / "profiles.json")["OmniRelease"]
+                evidence = Path(stages[stage]["evidence"]) / "results" / profile["representative"]
+                verify_representative_images(accept.inside(evidence.resolve(), run))
+            except (OSError, ValueError, RuntimeError, TypeError, KeyError, struct.error, zlib.error) as error:
+                found.append(f"Representative image evidence is invalid: {error}")
         row(key, not found and not harness_problems, found + harness_problems or f"{stage} passed")
 
     roster = sorted(item["name"] for item in read(catalog)["samples"] if item["role"] == "convert")

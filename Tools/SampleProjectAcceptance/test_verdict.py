@@ -57,12 +57,13 @@ def write_player(folder, scenes, step="build", radial=None):
             write_pixel_png(prefix.with_name(prefix.name + phase + ".png"), value)
 
 
-def write_pixel_png(path, value):
+def write_pixel_png(path, value, size=1):
     def chunk(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
-    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
-                     + chunk(b"IDAT", zlib.compress(bytes((0, value, value, value)))) + chunk(b"IEND", b""))
+    row = b"\0" + bytes((value,)) * (size * 3)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
+                     + chunk(b"IDAT", zlib.compress(row * size)) + chunk(b"IEND", b""))
 
 
 class Fixture:
@@ -121,6 +122,16 @@ class Fixture:
                 grass = proof / "results/grass"
                 write_player(grass, ["Assets/grass-review.unity", "Assets/grass.unity"], "build-standard", radial=False)
                 write(grass / "grass-player-pair.json", {"outcome": "Passed"})
+            elif stage == "render":
+                folder = proof / "results/grass"
+                write(folder / "render.json", {"passed": True, "errors": []})
+                for name in ("01-standard-near", "reference-standard-100m", "02-omni-near",
+                             "03-omni-100m", "04-omni-1e21"):
+                    write_pixel_png(folder / (name + ".png"), 200, size=256)
+                    write_pixel_png(folder / (name + "-target-off.png"), 0, size=256)
+                for name in ("01-standard-near-shadow-off", "02-omni-near-shadow-off",
+                             "reference-standard-100m-fog-off", "03-omni-100m-fog-off"):
+                    write_pixel_png(folder / (name + ".png"), 100, size=256)
             else:
                 write(proof / "ok.json", {})
             stages[stage] = {"status": "Passed", "evidence": str(proof), "sha256": accept.digest_tree(proof)}
@@ -164,8 +175,32 @@ class VerdictTests(unittest.TestCase):
         self.assertIn("R5", self.failed(self.fixture.judge()))
 
     def test_changed_evidence_fails(self):
-        (self.fixture.run / "render-1" / "ok.json").write_text("{\"x\":1}", encoding="utf-8")
+        (self.fixture.run / "render-1" / "results/grass/render.json").write_text("{\"x\":1}", encoding="utf-8")
         self.assertIn("R4", self.failed(self.fixture.judge()))
+
+    def test_representative_pass_summary_requires_originals_and_controls(self):
+        run = self.fixture.run
+        proof = run / "render-1"
+        folder = proof / "results/grass"
+
+        def judge():
+            report = accept.read(run / "report.json")
+            report["stages"]["render"]["sha256"] = accept.digest_tree(proof)
+            write(run / "report.json", report)
+            return self.fixture.judge()["requirements"]["R4"]
+
+        self.assertEqual(judge()["outcome"], "Passed")
+        (folder / "reference-standard-100m.png").unlink()
+        self.assertEqual(judge()["outcome"], "Failed")
+        write_pixel_png(folder / "reference-standard-100m.png", 200, size=256)
+        write_pixel_png(folder / "04-omni-1e21-target-off.png", 200, size=256)
+        self.assertEqual(judge()["outcome"], "Failed")
+        write_pixel_png(folder / "04-omni-1e21-target-off.png", 0, size=256)
+        write_pixel_png(folder / "03-omni-100m-fog-off.png", 200, size=256)
+        self.assertEqual(judge()["outcome"], "Failed")
+        write_pixel_png(folder / "03-omni-100m-fog-off.png", 100, size=256)
+        write_pixel_png(folder / "03-omni-100m.png", 250, size=256)
+        self.assertEqual(judge()["outcome"], "Failed")
 
     def test_visual_unavailable_and_player_failure_block(self):
         write(self.fixture.run / "samples-1/results/grass/visual-parity.json", {"outcome": "Unavailable"})
