@@ -759,7 +759,7 @@ namespace Omni.Converter{
             details?.Add(detail);
         }
 
-        /// <summary>中断後、現在の内容が元ファイルと改行以外一致する場合だけ復元を完了する。</summary>
+        /// <summary>中断後、現在の内容が元ファイルと一致し、差が既知の保存形式だけの場合に復元を完了する。</summary>
         public static Result RecoverInterruptedRestore(Material material){
             try{
                 OmniMaterialShaderMappingStore store=GetStore(false);
