@@ -264,6 +264,12 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 ## 後続レンダリング対応
 
 
+### SHADOW-HUGE-001 の限定観測（2026-11-01）
+
+- 専用コピーの PlayMode では、立方体の影が近距離で761画素、共通 `1e21` 移動後で762画素だった。近距離で Standard／Omni native／Scene BRG の影マスクの IoU は1.0。元記録はローカルの `TestResults/SampleProjects/20261101-r6-shadow-acceptance3-result`。
+- Spot 80° の対照では、近距離・`1e5`・`1e21`・安全域内への復帰で親の影は1101画素、子の影は421画素だった。元記録は `TestResults/SampleProjects/20261101-r36-sideeffects-result`。これは当時の候補と専用コピーでの観測である。
+- 代理位置の所有・親子順・復元の現行契約は[共通不変条件](OmniUniversalInvariants.md)を参照する。
+
 ### LIGHT-FAR-001: native Camera の far より遠い Spot／Point light が、Radial で写る遠方の物を照らさない（2026-11-02 の限定観測）
 
 - Fact（`TestResults/SampleProjects/20261102-r43-twocam-farlight-result`）: Camera 正面の 30m・1e3m・1e5m・1e7m に、Camera を向いた板とその手前の Light（範囲は板の大きさの 1.6 倍）を置いた。板は全距離で Radial により写る（約 52200 画素）。Camera の far は 1000m（near 0.0143m）。30m と 1e3m（Light は 736m）では Light が `CullingResults.visibleLights` に入り、板が照らされる（Spot 18922／8286 画素、Point 43230／14627 画素）。1e5m と 1e7m では Light が visibleLights から外れ、照明は 0 画素。
