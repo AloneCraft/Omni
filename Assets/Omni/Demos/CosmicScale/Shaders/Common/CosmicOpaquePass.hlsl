@@ -57,7 +57,7 @@ CosmicVaryings CosmicOpaqueVertex(CosmicAttributes input)
 #endif
     if (OmniRadialUsesLogicalTransform())
     {
-        output.positionCS = CosmicInvariantLogicalClip(positionOS);
+        output.positionCS = OmniRadialInvariantLogicalClip(positionOS);
 #if defined(COSMIC_PASS_DEPTH_NORMALS)
         RadialMapSample mapSample = OmniRadialObjectSample(positionOS);
         output.normalWS = OmniRadialObjectToMappedNormal(positionOS, normalOS, mapSample);
@@ -67,13 +67,15 @@ CosmicVaryings CosmicOpaqueVertex(CosmicAttributes input)
     }
     else
     {
-        output.positionCS = CosmicInvariantObjectClip(positionOS);
+        output.positionCS = OmniRadialInvariantObjectClip(positionOS);
         output.normalWS = TransformObjectToWorldNormal(normalOS);
     }
-    output.positionOS = CosmicInvariantDepthPosition(positionOS);
-    output.uv = input.uv;
+    output.positionOS = OmniRadialInvariantDepthPosition(positionOS);
+    float weight = output.positionOS.w;
+    output.normalWS *= weight;
+    output.uv = input.uv * weight;
 #if defined(COSMIC_SURFACE_FROM_NORMAL) || defined(COSMIC_SURFACE_MESH_NORMAL) || defined(COSMIC_SURFACE_FROM_CELL)
-    output.normalOS = normalOS;
+    output.normalOS = normalOS * weight;
 #endif
     return output;
 }
@@ -133,6 +135,13 @@ float3 CosmicSurfaceColor(CosmicSurface s);
 void CosmicOpaqueFragment(CosmicVaryings input, out half4 outputColor : SV_Target, out float outputDepth : SV_Depth)
 {
     UNITY_SETUP_INSTANCE_ID(input);
+    // 深度と同じ物理面の補間へ戻してから、模様と法線を評価する。
+    float inverseWeight = rcp(max(input.positionOS.w, 1.0e-30f));
+    input.uv *= inverseWeight;
+    input.normalWS *= inverseWeight;
+#if defined(COSMIC_SURFACE_FROM_NORMAL) || defined(COSMIC_SURFACE_MESH_NORMAL) || defined(COSMIC_SURFACE_FROM_CELL)
+    input.normalOS *= inverseWeight;
+#endif
 #if defined(COSMIC_PASS_FORWARD)
     float3 objectPosition = input.positionOS.xyz / input.positionOS.w;
     CosmicSurface s;
@@ -191,7 +200,7 @@ void CosmicOpaqueFragment(CosmicVaryings input, out half4 outputColor : SV_Targe
 #else
     outputColor = input.positionCS.z;
 #endif
-    outputDepth = CosmicInvariantFragmentDepth(input.positionOS, input.positionCS.z);
+    outputDepth = OmniRadialResolveFragmentDepth(input.positionOS, input.positionCS.z);
 }
 
 #endif

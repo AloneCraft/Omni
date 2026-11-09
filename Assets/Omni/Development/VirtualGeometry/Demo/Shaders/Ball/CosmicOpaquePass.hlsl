@@ -57,7 +57,7 @@ CosmicVaryings CosmicOpaqueVertex(CosmicAttributes input)
 #endif
     if (OmniRadialUsesLogicalTransform())
     {
-        output.positionCS = CosmicInvariantLogicalClip(positionOS);
+        output.positionCS = OmniRadialInvariantLogicalClip(positionOS);
 #if defined(COSMIC_PASS_DEPTH_NORMALS)
         RadialMapSample mapSample = OmniRadialObjectSample(positionOS);
         output.normalWS = OmniRadialObjectToMappedNormal(positionOS, normalOS, mapSample);
@@ -67,14 +67,16 @@ CosmicVaryings CosmicOpaqueVertex(CosmicAttributes input)
     }
     else
     {
-        output.positionCS = CosmicInvariantObjectClip(positionOS);
+        output.positionCS = OmniRadialInvariantObjectClip(positionOS);
         output.normalWS = TransformObjectToWorldNormal(normalOS);
     }
-    output.positionOS = CosmicInvariantDepthPosition(positionOS);
+    output.positionOS = OmniRadialInvariantDepthPosition(positionOS);
     output.cameraRelative = OmniRadialUsesLogicalTransform() ? OmniRadialObjectToLogicalCameraRelative(positionOS) : TransformObjectToWorld(positionOS) - _WorldSpaceCameraPos;
     output.uv = input.uv;
+    output.uv *= output.positionOS.w;
+    output.normalWS *= output.positionOS.w;
 #if defined(COSMIC_SURFACE_FROM_NORMAL) || defined(COSMIC_SURFACE_MESH_NORMAL)
-    output.normalOS = normalOS;
+    output.normalOS = normalOS * output.positionOS.w;
 #endif
     return output;
 }
@@ -99,6 +101,11 @@ float3 CosmicSurfaceColor(CosmicSurface s);
 void CosmicOpaqueFragment(CosmicVaryings input, out half4 outputColor : SV_Target, out float outputDepth : SV_Depth)
 {
     UNITY_SETUP_INSTANCE_ID(input);
+    input.uv /= max(input.positionOS.w, 1.0e-30f);
+    input.normalWS /= max(input.positionOS.w, 1.0e-30f);
+#if defined(COSMIC_SURFACE_FROM_NORMAL) || defined(COSMIC_SURFACE_MESH_NORMAL)
+    input.normalOS /= max(input.positionOS.w, 1.0e-30f);
+#endif
 #if defined(COSMIC_PASS_FORWARD)
     float3 objectPosition = input.positionOS.xyz / input.positionOS.w;
     CosmicSurface s;
@@ -124,7 +131,9 @@ void CosmicOpaqueFragment(CosmicVaryings input, out half4 outputColor : SV_Targe
     s.normalWS = OmniRadialUsesLogicalTransform() ? OmniRadialObjectToLogicalNormal(s.normalOS) : normalize(input.normalWS);
     s.uv = input.uv;
 #endif
-    s.cameraRelative = input.cameraRelative;
+    s.cameraRelative = OmniRadialUsesLogicalTransform()
+        ? OmniRadialObjectToLogicalCameraRelative(objectPosition)
+        : OmniRadialReconstructPhysicalWorldPosition(input.positionOS) - _WorldSpaceCameraPos;
     s.viewWS = OmniRadialUsesLogicalTransform() ? OmniRadialReconstructLogicalViewDirection(input.positionOS) : GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(objectPosition));
     float3 dx = ddx(s.unitPosition), dy = ddy(s.unitPosition);
     s.footprint = max(sqrt(max(dot(dx, dx), dot(dy, dy))), 1e-7);
@@ -144,7 +153,7 @@ void CosmicOpaqueFragment(CosmicVaryings input, out half4 outputColor : SV_Targe
 #else
     outputColor = input.positionCS.z;
 #endif
-    outputDepth = CosmicInvariantFragmentDepth(input.positionOS, input.positionCS.z);
+    outputDepth = OmniRadialResolveFragmentDepth(input.positionOS, input.positionCS.z);
 }
 
 #endif

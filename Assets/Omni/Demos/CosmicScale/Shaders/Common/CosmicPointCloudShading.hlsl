@@ -138,7 +138,7 @@ CosmicCloudVaryings CosmicCloudVertex(CosmicCloudAttributes input)
             galaxyWeight = maximum;
         }
     }
-    float4 clip = OmniRadialUsesLogicalTransform() ? CosmicInvariantLogicalClip(center) : CosmicInvariantObjectClip(center);
+    float4 clip = OmniRadialUsesLogicalTransform() ? OmniRadialInvariantLogicalClip(center) : OmniRadialInvariantObjectClip(center);
     float distancePc = max(length(CosmicGlowEyeObjectSpace() - center) * _CosmicP0.x, 1e-6);
     float apparent = input.data.x + 5.0 * log10(distancePc) - 5.0;
     float reference = clamp(_CosmicP0.y + 5.0 * _CosmicPointExposure.x - 5.0 + _CosmicP1.x, _CosmicP1.y, _CosmicP1.z);
@@ -213,7 +213,7 @@ CosmicCloudVaryings CosmicCloudVertex(CosmicCloudAttributes input)
     output.positionCS = clip;
     output.corner = input.uv;
     output.colorIntensity = float4(input.color.rgb, peak * _CosmicP0.w);
-    output.depthOS = CosmicInvariantDepthPosition(center);
+    output.depthOS = OmniRadialInvariantDepthPosition(center);
     output.shape = float4(glare, shapeWeight, morphology, shapeFraction);
     return output;
 }
@@ -264,7 +264,7 @@ void CosmicCloudFragment(CosmicCloudVaryings input, out half4 outputColor : SV_T
     float point_ = core + halo + glareLight;
     float light = lerp(point_, CosmicGalaxyShape(input.corner, input.shape, input.orientation), input.shape.y);
     outputColor = half4(input.colorIntensity.rgb * (input.colorIntensity.a * light), 0);
-    outputDepth = CosmicInvariantFragmentDepth(input.depthOS, input.positionCS.z);
+    outputDepth = OmniRadialResolveFragmentDepth(input.depthOS, input.positionCS.z);
 }
 
 #endif

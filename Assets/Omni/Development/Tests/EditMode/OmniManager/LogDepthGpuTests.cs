@@ -1074,3 +1074,362 @@ namespace Omni.Editor.Manager.Tests
         }
     }
 }
+
+namespace Omni.Editor.Manager.Tests
+{
+    /// <summary>実際の手書きShaderで、距離の異なる頂点を持つ面の模様と法線が自己中心Radialでも物理面に固定されることを確認します。</summary>
+    public sealed class HandwrittenRadialVaryingGpuTests
+    {
+        private const int Size = 384;
+        private const string Folder = "Temp/OmniHandwrittenRadialVarying";
+        private const string Shaders = "Assets/Omni/Demos/CosmicScale/Shaders/";
+        private readonly List<string> solarArrayWarnings = new List<string>();
+        private readonly HashSet<string> existingBrgAssets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        [SetUp]
+        public void BeginWarningObservation()
+        {
+            solarArrayWarnings.Clear();
+            existingBrgAssets.Clear();
+            if (Directory.Exists("Assets/Radial/BRG"))
+                foreach (string file in Directory.GetFiles("Assets/Radial/BRG", "*", SearchOption.AllDirectories))
+                    if (!file.EndsWith(".meta", StringComparison.OrdinalIgnoreCase)) existingBrgAssets.Add(file.Replace('\\', '/'));
+            Application.logMessageReceived += ObserveSolarArrayWarning;
+        }
+
+        [TearDown]
+        public void EndWarningObservation()
+        {
+            Application.logMessageReceived -= ObserveSolarArrayWarning;
+            // 検査前から存在する生成物は保ち、この検査で増えたsidecarだけをUnity APIで削除する。
+            if (Directory.Exists("Assets/Radial/BRG"))
+                foreach (string file in Directory.GetFiles("Assets/Radial/BRG", "*", SearchOption.AllDirectories))
+                {
+                    string path = file.Replace('\\', '/');
+                    if (!path.EndsWith(".meta", StringComparison.OrdinalIgnoreCase) && !existingBrgAssets.Contains(path))
+                        Assert.That(AssetDatabase.DeleteAsset(path), Is.True, path);
+                }
+            Assert.That(solarArrayWarnings, Is.Empty, "検査がSolarの配列の容量を変更してはいけません。");
+        }
+
+        private void ObserveSolarArrayWarning(string message, string stackTrace, LogType type)
+        {
+            if (type == LogType.Warning && message.Contains("Property (_SolarSun)")) solarArrayWarnings.Add(message);
+        }
+
+        [TestCase("Assets/Omni/Demos/EarthToMoon/Shaders/EarthTerrainVG.shader", false)]
+        [TestCase("Assets/Omni/Demos/EarthToMoon/Shaders/LunarTerrainVG.shader", false)]
+        [TestCase("Assets/Omni/Demos/Moon/Shaders/MoonTerrain.shader", false)]
+        [TestCase("Assets/Omni/Demos/SolarSystem/Shaders/SolarTerrainLit.shader", false)]
+        [TestCase("Assets/Omni/Development/VirtualGeometry/Shaders/RadialScaledPlane.shader", false)]
+        [TestCase("Assets/Omni/Development/VirtualGeometry/Demo/Shaders/BallLit.shader", false)]
+        [TestCase("Assets/Omni/Development/Asteria/Shaders/AsteriaStructure.shader", false)]
+        [TestCase("Assets/Omni/Development/Asteria/Shaders/AsteriaStructure.shader", true)]
+        public void TerrainAndBallShadingMatchesPhysicalSurface(string path, bool baselineControl)
+        {
+            Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(path);
+            Assert.That(shader, Is.Not.Null, path);
+            bool async = ShaderUtil.allowAsyncCompilation;
+            ShaderUtil.allowAsyncCompilation = false;
+            if (baselineControl)
+            {
+                // UVの補正だけを外した対照を作り、歪みを検出できる検査であることを確かめる。
+                // 資産を書き換えずにコンパイルするので、Scene BRGや他の検証へ古い版を残さない。
+                string include = "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaStructurePass.hlsl";
+                string legacy = File.ReadAllText(include)
+                    .Replace("output.uv = input.uv * weight;", "output.uv = input.uv;")
+                    .Replace("input.uv *= inverseWeight;", "");
+                string source = File.ReadAllText(path).Replace("Shader \"Omni/Asteria/AsteriaStructure\"", "Shader \"Hidden/Omni/Tests/AsteriaBeforeVaryingFix\"")
+                    .Replace("#include \"" + include + "\"", legacy);
+                shader = ShaderUtil.CreateShaderAsset(source);
+                Assert.That(ShaderUtil.ShaderHasError(shader), Is.False);
+            }
+            var material = new Material(shader);
+            Mesh mesh = CreateQuad(false);
+            Texture2D emission = null;
+            // BallLitの球は頂点位置と法線が同じ放射方向であることが入力契約。
+            // 無関係な模型用法線を使うとStandardの頂点法線とRadialの球面法線が別の面になる。
+            if (path.EndsWith("/BallLit.shader", StringComparison.Ordinal))
+                mesh.normals = Array.ConvertAll(mesh.vertices, vertex => vertex.normalized);
+            try
+            {
+                material.SetColor("_BaseColor", Color.white);
+                material.SetColor("_EmissionColor", Color.gray);
+                material.SetFloat("_Smoothness", 0.3f);
+                material.SetVector("_SolarBody", Vector4.zero);
+                material.SetVector("_SolarRadii", Vector4.one);
+                material.SetVector("_CosmicBody", Vector4.zero);
+                material.SetVector("_CosmicP3", Vector4.zero);
+                if (path.EndsWith("/AsteriaStructure.shader", StringComparison.Ordinal))
+                {
+                    // 同じ実Shaderを、照明の変動を持たない発光パネルとして観測する。
+                    // UVの線が折れる元の症状を、露出や街の光源の変動と分離する。
+                    material.SetVector("_AsteriaStructure", new Vector4(3, 1, 0, 1));
+                    material.SetVector("_AsteriaStructureColor", Vector4.zero);
+                    emission = new Texture2D(8, 8, TextureFormat.RGBA32, false, true);
+                    emission.filterMode = FilterMode.Bilinear;
+                    var pixels = new Color[64];
+                    for (int y = 0; y < 8; y++)
+                        for (int x = 0; x < 8; x++) pixels[y * 8 + x] = new Color(x / 7f, y / 7f, (x % 2), 1);
+                    emission.SetPixels(pixels);
+                    emission.Apply();
+                    material.SetTexture("_ShipEmissionMap", emission);
+                    mesh.uv = new[] { Vector2.zero, Vector2.right, Vector2.one, Vector2.up };
+                }
+                int pass = material.FindPass("ForwardLit");
+                Assert.That(pass, Is.GreaterThanOrEqualTo(0), path);
+                ShaderUtil.CompilePass(material, pass, true);
+                Directory.CreateDirectory(Folder);
+                foreach (float height in new[] { -0.25f, 0.25f })
+                {
+                Matrix4x4 model = Matrix4x4.TRS(new Vector3(0.15f, -height, 2.4f), Quaternion.Euler(0, 55, 0), Vector3.one);
+                string label = Path.GetFileNameWithoutExtension(path) + (baselineControl ? "_before" : "");
+                Color32[] standard = Render(material, mesh, model, pass, 0, false, label, height);
+                Color32[] radial = Render(material, mesh, model, pass, 0, true, label, height);
+                long sum = 0;
+                int covered = 0;
+                for (int i = 0; i < standard.Length; i++)
+                {
+                    Color32 a = standard[i], b = radial[i];
+                    if (Math.Max(a.r, Math.Max(a.g, a.b)) > 8) covered++;
+                    sum += Math.Abs(a.r - b.r) + Math.Abs(a.g - b.g) + Math.Abs(a.b - b.b);
+                }
+                double mean = sum / (Size * Size * 3.0 * 255);
+                string evidence = $"{label} height={height} covered={covered} mean={mean:R}";
+                File.AppendAllText(Folder + "/metrics.txt", evidence + Environment.NewLine);
+                Assert.That(covered, Is.GreaterThan(500), evidence + ": 対象面が写っていません");
+                if (baselineControl) Assert.That(mean, Is.GreaterThan(0.003), evidence + ": 元の補間の歪みを検出できません");
+                else Assert.That(mean, Is.LessThan(0.003), evidence);
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(mesh);
+                Object.DestroyImmediate(material);
+                if (emission != null) Object.DestroyImmediate(emission);
+                if (baselineControl) Object.DestroyImmediate(shader);
+                ShaderUtil.allowAsyncCompilation = async;
+            }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ChangedHandwrittenShadersCompileEveryPass(bool surfaceKeywords)
+        {
+            string[] paths = {
+                Shaders + "CosmicPlanetLit.shader", Shaders + "CosmicMicroLit.shader", Shaders + "CosmicSpacetimeGrid.shader",
+                Shaders + "CosmicGasGiant.shader", Shaders + "CosmicMoonTerrain.shader", Shaders + "CosmicStarSurface.shader",
+                "Assets/Omni/Demos/EarthToMoon/Shaders/EarthTerrainVG.shader",
+                "Assets/Omni/Demos/EarthToMoon/Shaders/LunarTerrainVG.shader",
+                "Assets/Omni/Demos/Moon/Shaders/MoonTerrain.shader",
+                "Assets/Omni/Demos/SolarSystem/Shaders/SolarTerrainLit.shader",
+                "Assets/Omni/Demos/SolarSystem/Shaders/SolarBodyLit.shader",
+                "Assets/Omni/Demos/SolarSystem/Shaders/SolarRing.shader",
+                "Assets/Omni/Development/VirtualGeometry/Shaders/RadialScaledPlane.shader",
+                "Assets/Omni/Development/VirtualGeometry/Demo/Shaders/BallLit.shader",
+                "Assets/Omni/Development/Asteria/Shaders/AsteriaStructure.shader"
+            };
+            bool async = ShaderUtil.allowAsyncCompilation;
+            ShaderUtil.allowAsyncCompilation = false;
+            try
+            {
+                foreach (string path in paths)
+                {
+                    Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(path);
+                    Assert.That(shader, Is.Not.Null, path);
+                    var material = new Material(shader);
+                    try
+                    {
+                        if (surfaceKeywords)
+                            foreach (string keyword in new[] { "_NORMALMAP", "_ALPHATEST_ON" })
+                            {
+                                var local = shader.keywordSpace.FindKeyword(keyword);
+                                if (local.isValid) material.SetKeyword(local, true);
+                            }
+                        for (int pass = 0; pass < material.passCount; pass++) ShaderUtil.CompilePass(material, pass, true);
+                        var errors = new List<string>();
+                        foreach (var message in ShaderUtil.GetShaderMessages(shader))
+                            if (message.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error)
+                                errors.Add(message.file + ":" + message.line + " " + message.message);
+                        Assert.That(errors, Is.Empty, path + " " + string.Join(" | ", errors));
+                        // 実行時にScene BRGが使うsidecarも最新の元Shaderから作り、全passのDOTS variantを確認する。
+                        Assert.That(Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration.TryEnsureBrgShader(
+                            shader, out Shader brg, out string reason), Is.True, path + ": " + reason);
+                        var keywords = new List<string>(material.shaderKeywords) { "DOTS_INSTANCING_ON" };
+                        var subshader = ShaderUtil.GetShaderData(brg).GetSubshader(0);
+                        var original = ShaderUtil.GetShaderData(shader).GetSubshader(0);
+                        Assert.That(subshader.PassCount, Is.EqualTo(original.PassCount), path + ": BRGがpassを落としています。");
+                        for (int pass = 0; pass < subshader.PassCount; pass++)
+                        {
+                            Assert.That(subshader.GetPass(pass).Name, Is.EqualTo(original.GetPass(pass).Name), path);
+                            foreach (var stage in new[] { UnityEditor.Rendering.ShaderType.Vertex, UnityEditor.Rendering.ShaderType.Fragment })
+                            {
+                                var compiled = subshader.GetPass(pass).CompileVariant(stage, keywords.ToArray(),
+                                    UnityEditor.Rendering.ShaderCompilerPlatform.D3D, BuildTarget.StandaloneWindows64);
+                                Assert.That(compiled.Success, Is.True, path + " BRG " + subshader.GetPass(pass).Name + " " + stage + ": " +
+                                    string.Join(" | ", Array.ConvertAll(compiled.Messages, message => message.message)));
+                            }
+                        }
+                    }
+                    finally { Object.DestroyImmediate(material); }
+                }
+            }
+            finally { ShaderUtil.allowAsyncCompilation = async; }
+        }
+
+        [TestCase("CosmicPlanetLit", 3, false)]
+        [TestCase("CosmicMicroLit", 2, false)]
+        [TestCase("CosmicSpacetimeGrid", 0, true)]
+        public void SurfaceMatchesStandardAtDifferentEyeHeights(string name, int debug, bool grid)
+        {
+            Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(Shaders + name + ".shader");
+            Assert.That(shader, Is.Not.Null);
+            bool async = ShaderUtil.allowAsyncCompilation;
+            ShaderUtil.allowAsyncCompilation = false;
+            var material = new Material(shader);
+            Mesh mesh = CreateQuad(grid);
+            try
+            {
+                material.SetVector("_CosmicBody", Vector4.zero);
+                material.SetVector("_CosmicP0", new Vector4(0.3f, 0.7f, 1, 1));
+                material.SetVector("_CosmicP1", new Vector4(0.1f, 12, 0.1f, 0.05f));
+                material.SetVector("_CosmicP2", new Vector4(3, 1, 8, 1));
+                material.SetVector("_CosmicP3", new Vector4(1, 0, 0, 0));
+                if (!grid) material.SetVector("_CosmicP3", Vector4.zero);
+                int pass = material.FindPass("ForwardLit");
+                Assert.That(pass, Is.GreaterThanOrEqualTo(0));
+                ShaderUtil.CompilePass(material, pass, true);
+                Assert.That(ShaderUtil.ShaderHasError(shader), Is.False, name);
+                Directory.CreateDirectory(Folder);
+                foreach (float height in new[] { -0.25f, 0.25f })
+                {
+                    Matrix4x4 model = Matrix4x4.TRS(new Vector3(0.15f, -height, 2.4f),
+                        grid ? Quaternion.Euler(70, 15, 0) : Quaternion.Euler(0, 55, 0), Vector3.one);
+                    Color32[] standard = Render(material, mesh, model, pass, debug, false, name, height);
+                    Color32[] radial = Render(material, mesh, model, pass, debug, true, name, height);
+                    long sum = 0;
+                    int covered = 0;
+                    for (int i = 0; i < standard.Length; i++)
+                    {
+                        Color32 a = standard[i], b = radial[i];
+                        if (Math.Max(a.r, Math.Max(a.g, a.b)) > 8) covered++;
+                        sum += Math.Abs(a.r - b.r) + Math.Abs(a.g - b.g) + Math.Abs(a.b - b.b);
+                    }
+                    double mean = sum / (Size * Size * 3.0 * 255);
+                    string evidence = $"{name} height={height} covered={covered} mean={mean:R}";
+                    File.AppendAllText(Folder + "/metrics.txt", evidence + Environment.NewLine);
+                    Assert.That(covered, Is.GreaterThan(500), evidence + ": 対象面が写っていません");
+                    Assert.That(mean, Is.LessThan(0.003), evidence);
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(mesh);
+                Object.DestroyImmediate(material);
+                ShaderUtil.allowAsyncCompilation = async;
+            }
+        }
+
+        private static Mesh CreateQuad(bool grid)
+        {
+            var mesh = new Mesh();
+            mesh.vertices = grid
+                ? new[] { new Vector3(-0.9f, 0, -0.9f), new Vector3(0.9f, 0, -0.9f), new Vector3(0.9f, 0, 0.9f), new Vector3(-0.9f, 0, 0.9f) }
+                : new[] { new Vector3(-0.9f, -0.9f, 0), new Vector3(0.9f, -0.9f, 0), new Vector3(0.9f, 0.9f, 0), new Vector3(-0.9f, 0.9f, 0) };
+            mesh.uv = new[] { Vector2.zero, new Vector2(1f / 256, 0), Vector2.one / 256, new Vector2(0, 1f / 256) };
+            mesh.normals = new[] { new Vector3(-0.6f, -0.3f, -1).normalized, new Vector3(0.6f, -0.3f, -1).normalized,
+                new Vector3(0.6f, 0.3f, -1).normalized, new Vector3(-0.6f, 0.3f, -1).normalized };
+            mesh.triangles = new[] { 0, 2, 1, 0, 3, 2 };
+            return mesh;
+        }
+
+        private static Color32[] Render(Material material, Mesh mesh, Matrix4x4 model, int pass,
+            int debug, bool radial, string label, float height)
+        {
+            var target = new RenderTexture(Size, Size, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+            var readback = new Texture2D(Size, Size, TextureFormat.RGBA32, false, true);
+            var command = new CommandBuffer();
+            RenderTexture previous = RenderTexture.active;
+            var vectors = new Dictionary<string, Vector4>();
+            foreach (string key in new[] { "unity_OrthoParams", "_CosmicTime", "_WorldSpaceCameraPos", "_MoonSun",
+                "_MainLightPosition", "_MainLightColor", "_CosmicKeyLight", "_PlanetTileSlice", "_PlanetCellUp",
+                "_AsteriaSunColor", "_AsteriaSunDirection", "_AsteriaLandmarkGlow", "_AsteriaCameraPlanet" })
+                vectors.Add(key, Shader.GetGlobalVector(key));
+            var matrices = new Dictionary<string, Matrix4x4>();
+            foreach (string key in new[] { "unity_MatrixV", "glstate_matrix_projection", "unity_MatrixVP" })
+                matrices.Add(key, Shader.GetGlobalMatrix(key));
+            float previousDebug = Shader.GetGlobalFloat("_CosmicDebugView");
+            Vector4[] previousState = Shader.GetGlobalVectorArray("_CosmicState") ?? Array.Empty<Vector4>();
+            Vector4[] previousSun = Shader.GetGlobalVectorArray("_SolarSun") ?? Array.Empty<Vector4>();
+            try
+            {
+                target.Create();
+                Matrix4x4 projection = Matrix4x4.Perspective(55, 1, 0.01f, 100);
+                Matrix4x4 view = Matrix4x4.Scale(new Vector3(1, 1, -1));
+                command.SetRenderTarget(target);
+                command.SetViewport(new Rect(0, 0, Size, Size));
+                command.SetViewProjectionMatrices(view, projection);
+                command.ClearRenderTarget(true, true, Color.black, 1);
+                command.SetGlobalVector("unity_OrthoParams", Vector4.zero);
+                command.SetGlobalVector("_WorldSpaceCameraPos", Vector4.zero);
+                command.SetGlobalVector("_CosmicTime", new Vector4(1, 0, 0, 0));
+                command.SetGlobalFloat("_CosmicDebugView", debug);
+                Vector4 sun = new Vector4(0.2f, 0.4f, -1, 1);
+                command.SetGlobalVector("_MoonSun", sun);
+                command.SetGlobalVector("_CosmicKeyLight", sun);
+                command.SetGlobalVector("_MainLightPosition", sun);
+                command.SetGlobalVector("_MainLightColor", Vector4.one);
+                command.SetGlobalVector("_PlanetTileSlice", new Vector4(-1, 0, 0, 0));
+                command.SetGlobalVector("_PlanetCellUp", new Vector4(0, 0, -1, 10));
+                command.SetGlobalVector("_AsteriaSunColor", Vector4.one);
+                command.SetGlobalVector("_AsteriaSunDirection", new Vector4(0, -1, 0, 0));
+                command.SetGlobalVector("_AsteriaLandmarkGlow", Vector4.one);
+                command.SetGlobalVector("_AsteriaCameraPlanet", new Vector4(0, 10, 0, 1));
+                // SolarShading.hlslの_SolarSun[32]と同じ容量を使う。Unityのglobal配列は初回設定後に拡張できない。
+                var suns = new Vector4[32];
+                for (int i = 0; i < suns.Length; i++) suns[i] = sun;
+                command.SetGlobalVectorArray("_SolarSun", suns);
+                var states = new Vector4[64];
+                states[0] = Vector4.one;
+                command.SetGlobalVectorArray("_CosmicState", states);
+                var block = new MaterialPropertyBlock();
+                block.SetFloat("_RadialGlobal_UseRadialTransform", radial ? 1 : 0);
+                block.SetFloat("_RadialGlobal_Mode", 0);
+                block.SetFloat("_RadialGlobal_RadialScale", 1);
+                block.SetFloat("_RadialGlobal_Log2ViewScale", 3.321928f);
+                block.SetVector("_RadialGlobal_RadialTransformRelative", model.GetColumn(3));
+                block.SetVector("_RadialGlobal_RadialTransformExponents", Vector4.zero);
+                block.SetVector("_RadialGlobal_EyeRelative", Vector4.zero);
+                block.SetFloat("_RadialGlobal_EyeRelativeExponent", 0);
+                for (int row = 0; row < 3; row++)
+                {
+                    block.SetVector("_RadialGlobal_RadialTransformBasisRow" + row, model.GetRow(row));
+                    block.SetVector("_RadialGlobal_RadialTransformNormalRow" + row, model.GetRow(row));
+                }
+                block.SetVector("_RadialGlobal_ViewRow0", new Vector4(1, 0, 0, 0));
+                block.SetVector("_RadialGlobal_ViewRow1", new Vector4(0, 1, 0, 0));
+                block.SetVector("_RadialGlobal_ViewRow2", new Vector4(0, 0, -1, 0));
+                command.DrawMesh(mesh, model, material, 0, pass, block);
+                Graphics.ExecuteCommandBuffer(command);
+                RenderTexture.active = target;
+                readback.ReadPixels(new Rect(0, 0, Size, Size), 0, 0);
+                readback.Apply();
+                File.WriteAllBytes($"{Folder}/{label}_{height}_{(radial ? "radial" : "standard")}.png", readback.EncodeToPNG());
+                return readback.GetPixels32();
+            }
+            finally
+            {
+                foreach (var pair in vectors) Shader.SetGlobalVector(pair.Key, pair.Value);
+                foreach (var pair in matrices) Shader.SetGlobalMatrix(pair.Key, pair.Value);
+                Shader.SetGlobalFloat("_CosmicDebugView", previousDebug);
+                Shader.SetGlobalVectorArray("_CosmicState", previousState.Length > 0 ? previousState : new Vector4[64]);
+                Shader.SetGlobalVectorArray("_SolarSun", previousSun.Length > 0 ? previousSun : new Vector4[32]);
+                RenderTexture.active = previous;
+                command.Dispose();
+                target.Release();
+                Object.DestroyImmediate(target);
+                Object.DestroyImmediate(readback);
+            }
+        }
+    }
+}

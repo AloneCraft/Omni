@@ -214,7 +214,7 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
 
                 if (OmniRadialUsesLogicalTransform())
                 {
-                    output.positionCS = E2InvariantLogicalClip(positionOS);
+                    output.positionCS = OmniRadialInvariantLogicalClip(positionOS);
                     // PBRへはJacobian変形後ではなく、元のLogical/World基底を渡します。
                     output.normalWS = OmniRadialObjectToLogicalNormal(input.normalOS);
                     output.tangentWS = float4(
@@ -223,7 +223,7 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
                 }
                 else
                 {
-                    output.positionCS = E2InvariantObjectClip(positionOS);
+                    output.positionCS = OmniRadialInvariantObjectClip(positionOS);
                     output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                     output.tangentWS = float4(
                         TransformObjectToWorldDir(input.tangentOS.xyz),
@@ -234,7 +234,9 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
                     ? OmniGetLogicalViewDirection(positionOS)
                     : GetWorldSpaceNormalizeViewDir(output.trueWS);
                 output.shadowWS = OmniRadialObjectToLogicalCameraRelative(positionOS);
-                output.positionOS = E2InvariantDepthPosition(positionOS);
+                output.positionOS = OmniRadialInvariantDepthPosition(positionOS);
+                output.normalWS *= output.positionOS.w;
+                output.tangentWS *= output.positionOS.w;
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 output.cellOS = positionOS;
                 return output;
@@ -246,6 +248,14 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
                 out float outputDepth : SV_Depth)
             {
                 UNITY_SETUP_INSTANCE_ID(input);
+                input.cellOS = input.positionOS.xyz / max(input.positionOS.w, 1.0e-30f);
+                input.trueWS = OmniRadialReconstructPhysicalWorldPosition(input.positionOS);
+                input.shadowWS = OmniRadialObjectToLogicalCameraRelative(input.cellOS);
+                input.logicalViewDirectionWS = OmniRadialUsesLogicalTransform()
+                    ? OmniRadialReconstructLogicalViewDirection(input.positionOS)
+                    : GetWorldSpaceNormalizeViewDir(input.trueWS);
+                input.normalWS /= max(input.positionOS.w, 1.0e-30f);
+                input.tangentWS /= max(input.positionOS.w, 1.0e-30f);
                 float3 cellDirection = normalize(_PlanetCellUp.xyz * _PlanetCellUp.w + input.cellOS);
                 float2 uv = E2MoonUvFromDirection(cellDirection);
                 half4 baseMap = SamplePlanetAlbedo(uv);
@@ -342,7 +352,7 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
                     outputColor = float4(saturate(lunar.craterCoverage / 6.0), lunar.valid * 0.25, 0, 1);
                 if (_E2LunarDebug > 2.5)
                     outputColor = float4(lunar.valid, 0, 0, 1);
-                outputDepth = E2InvariantFragmentDepth(
+                outputDepth = OmniRadialResolveFragmentDepth(
                     input.positionOS, input.positionCS.z);
             }
             ENDHLSL
@@ -491,14 +501,15 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
                 if (OmniRadialUsesLogicalTransform())
                 {
-                    output.positionCS = E2InvariantLogicalClip(input.positionOS.xyz);
+                    output.positionCS = OmniRadialInvariantLogicalClip(input.positionOS.xyz);
                 }
                 else
                 {
-                    output.positionCS = E2InvariantObjectClip(input.positionOS.xyz);
+                    output.positionCS = OmniRadialInvariantObjectClip(input.positionOS.xyz);
                 }
                 output.uv = input.uv;
-                output.positionOS = E2InvariantDepthPosition(input.positionOS.xyz);
+                output.positionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz);
+                output.uv *= output.positionOS.w;
                 return output;
             }
 
@@ -508,12 +519,13 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
                 out float outputDepth : SV_Depth)
             {
                 UNITY_SETUP_INSTANCE_ID(input);
+                input.uv /= max(input.positionOS.w, 1.0e-30f);
                 #ifdef _ALPHATEST_ON
                 half4 baseMap = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
                 clip(baseMap.a - _Cutoff);
                 #endif
                 outputColor = input.positionCS.z;
-                outputDepth = E2InvariantFragmentDepth(
+                outputDepth = OmniRadialResolveFragmentDepth(
                     input.positionOS, input.positionCS.z);
             }
             ENDHLSL
@@ -584,7 +596,7 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
                 {
                     RadialMapSample sample =
                         OmniRadialObjectSample(input.positionOS.xyz);
-                    output.positionCS = E2InvariantLogicalClip(input.positionOS.xyz);
+                    output.positionCS = OmniRadialInvariantLogicalClip(input.positionOS.xyz);
                     output.normalWS = OmniRadialObjectToMappedNormal(
                         input.positionOS.xyz, input.normalOS, sample);
                     output.tangentWS = float4(
@@ -594,14 +606,17 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
                 }
                 else
                 {
-                    output.positionCS = E2InvariantObjectClip(input.positionOS.xyz);
+                    output.positionCS = OmniRadialInvariantObjectClip(input.positionOS.xyz);
                     output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                     output.tangentWS = float4(
                         TransformObjectToWorldDir(input.tangentOS.xyz),
                         input.tangentOS.w);
                 }
                 output.uv = input.uv;
-                output.positionOS = E2InvariantDepthPosition(input.positionOS.xyz);
+                output.positionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz);
+                output.uv *= output.positionOS.w;
+                output.normalWS *= output.positionOS.w;
+                output.tangentWS *= output.positionOS.w;
                 return output;
             }
 
@@ -611,6 +626,9 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
                 out float outputDepth : SV_Depth)
             {
                 UNITY_SETUP_INSTANCE_ID(input);
+                input.uv /= max(input.positionOS.w, 1.0e-30f);
+                input.normalWS /= max(input.positionOS.w, 1.0e-30f);
+                input.tangentWS /= max(input.positionOS.w, 1.0e-30f);
                 #ifdef _ALPHATEST_ON
                 half4 baseMap = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
                 clip(baseMap.a - _Cutoff);
@@ -628,7 +646,7 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
                 #endif
 
                 outputColor = half4(normalWS * 0.5 + 0.5, 0);
-                outputDepth = E2InvariantFragmentDepth(
+                outputDepth = OmniRadialResolveFragmentDepth(
                     input.positionOS, input.positionCS.z);
             }
             ENDHLSL

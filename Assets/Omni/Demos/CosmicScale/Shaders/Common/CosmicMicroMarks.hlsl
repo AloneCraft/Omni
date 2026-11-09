@@ -43,7 +43,7 @@ struct CosmicMarksVaryings
 
 float4 CosmicMarksClip(float3 positionOS)
 {
-    return OmniRadialUsesLogicalTransform() ? CosmicInvariantLogicalClip(positionOS) : CosmicInvariantObjectClip(positionOS);
+    return OmniRadialUsesLogicalTransform() ? OmniRadialInvariantLogicalClip(positionOS) : OmniRadialInvariantObjectClip(positionOS);
 }
 
 float CosmicMarksRule(float pixels, float a, float b)
@@ -157,7 +157,7 @@ CosmicMarksVaryings CosmicMarksVertex(CosmicMarksAttributes input)
         if (kind == 4) visibility *= CosmicMarksFieldLineVisibility(anchor, eyeOS);
     }
     output.positionCS = clip;
-    output.depthOS = CosmicInvariantDepthPosition(anchor);
+    output.depthOS = OmniRadialInvariantDepthPosition(anchor);
     output.color = float4(input.color.rgb * visibility, visibility * (kind == 4 ? 0.3 : 1.0));
     return output;
 }
@@ -179,7 +179,7 @@ void CosmicMarksFragment(CosmicMarksVaryings input, out half4 outputColor : SV_T
         intensity = saturate(1.0 - s * s);
     }
     outputColor = half4(input.color.rgb * intensity, saturate(input.color.a * intensity));
-    outputDepth = CosmicInvariantFragmentDepth(input.depthOS, input.positionCS.z);
+    outputDepth = OmniRadialResolveFragmentDepth(input.depthOS, input.positionCS.z);
 }
 
 #endif

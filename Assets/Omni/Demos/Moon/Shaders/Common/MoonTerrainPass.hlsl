@@ -104,7 +104,7 @@ MoonVaryings MoonTerrainVertex(MoonAttributes input)
     float3 normalOS = input.normalOS;
     if (OmniRadialUsesLogicalTransform())
     {
-        output.positionCS = MoonInvariantLogicalClip(positionOS);
+        output.positionCS = OmniRadialInvariantLogicalClip(positionOS);
 #if defined(MOON_PASS_DEPTH_NORMALS)
         RadialMapSample mapSample = OmniRadialObjectSample(positionOS);
         output.normalWS = OmniRadialObjectToMappedNormal(positionOS, normalOS, mapSample);
@@ -114,10 +114,10 @@ MoonVaryings MoonTerrainVertex(MoonAttributes input)
     }
     else
     {
-        output.positionCS = MoonInvariantObjectClip(positionOS);
+        output.positionCS = OmniRadialInvariantObjectClip(positionOS);
         output.normalWS = TransformObjectToWorldNormal(normalOS);
     }
-    output.positionOS = MoonInvariantDepthPosition(positionOS);
+    output.positionOS = OmniRadialInvariantDepthPosition(positionOS);
     output.uv = input.uv;
     output.normalOS = normalOS;
     output.uv *= output.positionOS.w;
@@ -200,7 +200,7 @@ void MoonTerrainFragment(MoonVaryings input, out half4 outputColor : SV_Target, 
     outputColor = input.positionCS.z;
 #endif
     // 深度は交点から(色だけ POM にして深度を面のままにしない)。POM が無効な画素は従来どおり頂点の補間した位置。
-    outputDepth = MoonInvariantFragmentDepth(pom.active ? float4(MoonGeometryPosition(pom.hitOS), 1.0) : input.positionOS, input.positionCS.z);
+    outputDepth = OmniRadialResolveFragmentDepth(pom.active ? float4(MoonGeometryPosition(pom.hitOS), 1.0) : input.positionOS, input.positionCS.z);
 }
 
 #endif

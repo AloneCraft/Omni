@@ -55,8 +55,8 @@ CosmicShellVaryings CosmicShellVertex(CosmicShellAttributes input)
     // 求めるので、積分の始点と範囲は変わりません。
     if (CosmicIsObserverPass() && _CosmicP3.x > 0.5 && _CosmicP0.w < 0.5) positionOS *= _CosmicP3.z;
 #endif
-    output.positionCS = OmniRadialUsesLogicalTransform() ? CosmicInvariantLogicalClip(positionOS) : CosmicInvariantObjectClip(positionOS);
-    output.positionOS = CosmicInvariantDepthPosition(positionOS);
+    output.positionCS = OmniRadialUsesLogicalTransform() ? OmniRadialInvariantLogicalClip(positionOS) : OmniRadialInvariantObjectClip(positionOS);
+    output.positionOS = OmniRadialInvariantDepthPosition(positionOS);
     output.eyeOS = CosmicEyeObjectSpace();
 #if defined(COSMIC_SHELL_HIDE_ENCLOSING_IN_OBSERVER)
     // 観察者の目で、主カメラが殻（単位直径の球）の中にあるときは、頂点を 1 点に潰します（面積 0 の三角形は画素を描かない）。
@@ -114,17 +114,17 @@ void CosmicShellFragment(CosmicShellVaryings input, out half4 outputColor : SV_T
 #if defined(COSMIC_SHELL_DEPTH_FROM_HIT)
     // 当たった点の深度（手前の不透明の天体との前後を正しくする。土星の環が土星の手前と奥で隠れ方を変える）。
     if (g_CosmicShellHitDistance >= 0.0)
-        outputDepth = CosmicInvariantFragmentDepth(float4(ray.origin + ray.direction * g_CosmicShellHitDistance, 1), input.positionCS.z);
+        outputDepth = OmniRadialResolveFragmentDepth(float4(ray.origin + ray.direction * g_CosmicShellHitDistance, 1), input.positionCS.z);
     else
-        outputDepth = CosmicInvariantFragmentDepth(input.positionOS, input.positionCS.z);
+        outputDepth = OmniRadialResolveFragmentDepth(input.positionOS, input.positionCS.z);
 #elif defined(COSMIC_SHELL_CENTER_DEPTH)
     // 境界の球の中心と同じ距離にある、この画素の視線上の点の深度（ブラックホール。球の中にある隣の天体を上書きしないため）。
     // 中心そのものの深度（奥行き z）を全画素に使うと、画面の横にある大きな球（カメラからほぼ真横の中心）では z がほぼ 0 で
     // 深度が最も手前になり、ずっと手前の天体の上に円盤が描かれていました（太陽の段で、はくちょう座A がポルックスの上に出た）。
     float3 centerDistancePoint = ray.origin + ray.direction * length(ray.origin);
-    outputDepth = CosmicInvariantFragmentDepth(float4(centerDistancePoint, 1), input.positionCS.z);
+    outputDepth = OmniRadialResolveFragmentDepth(float4(centerDistancePoint, 1), input.positionCS.z);
 #else
-    outputDepth = CosmicInvariantFragmentDepth(input.positionOS, input.positionCS.z);
+    outputDepth = OmniRadialResolveFragmentDepth(input.positionOS, input.positionCS.z);
 #endif
 }
 

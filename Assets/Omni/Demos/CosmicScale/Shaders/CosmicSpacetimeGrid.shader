@@ -84,8 +84,8 @@ Shader "Omni/CosmicScale/CosmicSpacetimeGrid"
                 UNITY_VERTEX_INPUT_INSTANCE_ID
                 float4 positionCS : SV_POSITION;
                 float4 positionOS : TEXCOORD0;
-                // xy = 揺らす前の面の位置（方眼の線）、z = 歪みの強さ（−1..1）。
-                float3 plane : TEXCOORD1;
+                // 歪みの強さを深度と同じ同次重みで運ぶ。面のxz座標はpositionOSから復元できる。
+                float strain : TEXCOORD1;
             };
 
             // 重力波の位相（rad）と振幅（合体の瞬間に 1）。tRet = その点に今届いている波が出た時刻（イベントの秒）。
@@ -126,9 +126,9 @@ Shader "Omni/CosmicScale/CosmicSpacetimeGrid"
                 float h = amplitude * cos(2.0 * angle - phase) * pow(inner / max(r, inner), 0.6);
                 float well = _CosmicP1.w * inner / (r + inner);
                 p.y += _CosmicP1.x * h - well;
-                output.positionCS = OmniRadialUsesLogicalTransform() ? CosmicInvariantLogicalClip(p) : CosmicInvariantObjectClip(p);
-                output.positionOS = CosmicInvariantDepthPosition(p);
-                output.plane = float3(input.positionOS.xz, h);
+                output.positionCS = OmniRadialUsesLogicalTransform() ? OmniRadialInvariantLogicalClip(p) : OmniRadialInvariantObjectClip(p);
+                output.positionOS = OmniRadialInvariantDepthPosition(p);
+                output.strain = h * output.positionOS.w;
                 return output;
             }
 
@@ -137,20 +137,22 @@ Shader "Omni/CosmicScale/CosmicSpacetimeGrid"
                 UNITY_SETUP_INSTANCE_ID(input);
                 float fade = CosmicFade();
                 if (fade <= 0.001) discard;
-                float2 q = input.plane.xy * max(_CosmicP1.y, 1.0);
+                float inverseWeight = rcp(max(input.positionOS.w, 1.0e-30f));
+                float2 plane = input.positionOS.xz * inverseWeight;
+                float2 q = plane * max(_CosmicP1.y, 1.0);
                 float2 d = abs(frac(q + 0.5) - 0.5);
                 float2 w = max(fwidth(q), 1e-6);
                 float2 line2 = 1.0 - smoothstep(0.5, 1.5, d / w);
                 float stroke = max(line2.x, line2.y);
                 // ます目が画面で細かくなりすぎたら消します（遠くで面が一様に光らないように）。
                 float density = smoothstep(0.35, 0.12, max(w.x, w.y));
-                float r = length(input.plane.xy);
+                float r = length(plane);
                 float edge = 1.0 - smoothstep(0.75, 1.0, r);
-                float strain = saturate(abs(input.plane.z) * 1.5);
+                float strain = saturate(abs(input.strain * inverseWeight) * 1.5);
                 float glow = stroke * density * edge * (0.3 + 0.7 * strain);
                 if (glow <= 0.001) discard;
                 outputColor = half4(_CosmicP0.rgb * (_CosmicP0.w * glow * fade), 0);
-                outputDepth = CosmicInvariantFragmentDepth(input.positionOS, input.positionCS.z);
+                outputDepth = OmniRadialResolveFragmentDepth(input.positionOS, input.positionCS.z);
             }
             ENDHLSL
         }

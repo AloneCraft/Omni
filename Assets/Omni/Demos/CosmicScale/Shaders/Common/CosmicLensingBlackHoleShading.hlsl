@@ -139,7 +139,7 @@ void CosmicLensFragment(CosmicShellVaryings input, out half4 outputColor : SV_Ta
     float3 dx = ddx(ray.direction), dy = ddy(ray.direction);
     ray.pixelAngle = max(sqrt(max(dot(dx, dx), dot(dy, dy))), 1e-6);
     ray.screenUV = input.positionCS.xy / _ScaledScreenParams.xy;
-    float centerDepth = CosmicInvariantFragmentDepth(float4(0, 0, 0, 1), input.positionCS.z);
+    float centerDepth = OmniRadialResolveFragmentDepth(float4(0, 0, 0, 1), input.positionCS.z);
     outputColor = half4(CosmicLensShade(ray, centerDepth) * fade);
     outputDepth = centerDepth;
 }

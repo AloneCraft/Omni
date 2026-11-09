@@ -99,7 +99,7 @@ float3 CosmicNebulaStarPosition(uint model, float3 origin, float3 direction, flo
 
 float4 CosmicNebulaStarsClip(float3 positionOS)
 {
-    return OmniRadialUsesLogicalTransform() ? CosmicInvariantLogicalClip(positionOS) : CosmicInvariantObjectClip(positionOS);
+    return OmniRadialUsesLogicalTransform() ? OmniRadialInvariantLogicalClip(positionOS) : OmniRadialInvariantObjectClip(positionOS);
 }
 
 // 描画中のカメラから見た、物体の球（半径 0.5）の見かけの半径（画素）。中心と 3 つの軸の端を写した距離の最大で近似します
@@ -167,7 +167,7 @@ CosmicNebulaStarsVaryings CosmicNebulaStarsVertex(CosmicNebulaStarsAttributes in
             float extent = radius + 0.5;
             clip.xy += input.shape.xy * (2.0 * extent) / _ScaledScreenParams.xy * clip.w;
             output.positionCS = clip;
-            output.depthOS = CosmicInvariantDepthPosition(positionOS);
+            output.depthOS = OmniRadialInvariantDepthPosition(positionOS);
             output.corner = input.shape.xy * (extent / radius);
             output.color = energy / (COSMIC_NEBULA_STAR_KERNEL * radius * radius);
         }
@@ -181,7 +181,7 @@ void CosmicNebulaStarsFragment(CosmicNebulaStarsVaryings input, out half4 output
     float r2 = dot(input.corner, input.corner);
     if (r2 >= 1.0) discard;
     outputColor = half4(input.color * exp(-4.5 * r2), 0.0);
-    outputDepth = CosmicInvariantFragmentDepth(input.depthOS, input.positionCS.z);
+    outputDepth = OmniRadialResolveFragmentDepth(input.depthOS, input.positionCS.z);
 }
 
 #endif

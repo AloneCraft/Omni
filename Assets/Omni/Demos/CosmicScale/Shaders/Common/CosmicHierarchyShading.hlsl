@@ -25,8 +25,8 @@ CosmicOrbitVaryings CosmicOrbitVertex(CosmicMeshAttributes input)
     CosmicOrbitVaryings output = (CosmicOrbitVaryings)0;
     UNITY_TRANSFER_INSTANCE_ID(input, output);
     float3 positionOS = input.positionOS.xyz;
-    output.positionCS = OmniRadialUsesLogicalTransform() ? CosmicInvariantLogicalClip(positionOS) : CosmicInvariantObjectClip(positionOS);
-    output.positionOS = CosmicInvariantDepthPosition(positionOS);
+    output.positionCS = OmniRadialUsesLogicalTransform() ? OmniRadialInvariantLogicalClip(positionOS) : OmniRadialInvariantObjectClip(positionOS);
+    output.positionOS = OmniRadialInvariantDepthPosition(positionOS);
     return output;
 }
 
@@ -52,7 +52,7 @@ void CosmicOrbitFragment(CosmicOrbitVaryings input, out half4 outputColor : SV_T
     float trail = 0.3 + 0.7 * exp(-behind * 5.0);
     if (stroke * size <= 0.001) discard;
     outputColor = half4(_CosmicP0.rgb * (_CosmicP0.w * stroke * size * trail * fade), 0);
-    outputDepth = CosmicInvariantFragmentDepth(input.positionOS, input.positionCS.z);
+    outputDepth = OmniRadialResolveFragmentDepth(input.positionOS, input.positionCS.z);
 }
 
 // ── 光点 ──
@@ -89,7 +89,7 @@ CosmicGlowVaryings CosmicGlowVertex(CosmicMeshAttributes input)
     CosmicGlowVaryings output = (CosmicGlowVaryings)0;
     UNITY_TRANSFER_INSTANCE_ID(input, output);
     float3 center = float3(0, 0, 0);
-    float4 clip = OmniRadialUsesLogicalTransform() ? CosmicInvariantLogicalClip(center) : CosmicInvariantObjectClip(center);
+    float4 clip = OmniRadialUsesLogicalTransform() ? OmniRadialInvariantLogicalClip(center) : OmniRadialInvariantObjectClip(center);
     // 天体の円板の見かけの半径（画素）。物体空間は単位直径の球なので、半径 0.5 と視点までの距離から求めます。
     float distanceOS = length(CosmicGlowEyeObjectSpace());
     float angularRadius = asin(saturate(0.5 / max(distanceOS, 0.5)));
@@ -108,7 +108,7 @@ CosmicGlowVaryings CosmicGlowVertex(CosmicMeshAttributes input)
     clip.xy += corner * (2.0 * quadPixels) / _ScaledScreenParams.xy * clip.w;
     output.positionCS = clip;
     output.corner = corner;
-    output.depthOS = CosmicInvariantDepthPosition(center);
+    output.depthOS = OmniRadialInvariantDepthPosition(center);
     return output;
 }
 
@@ -128,7 +128,7 @@ void CosmicGlowFragment(CosmicGlowVaryings input, out half4 outputColor : SV_Tar
         light = max(pow(1.0 + r2 / rc2, -1.5) - edge, 0.0) / (1.0 - edge) * (1.0 - r2);
     }
     outputColor = half4(_CosmicP0.rgb * (_CosmicP0.w * light * fade), 0);
-    outputDepth = CosmicInvariantFragmentDepth(input.depthOS, input.positionCS.z);
+    outputDepth = OmniRadialResolveFragmentDepth(input.depthOS, input.positionCS.z);
 }
 
 #endif

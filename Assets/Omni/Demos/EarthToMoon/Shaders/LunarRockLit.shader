@@ -198,7 +198,7 @@ Shader "Omni/EarthToMoon/LunarRockLit"
 
                 if (OmniRadialUsesLogicalTransform())
                 {
-                    output.positionCS = E2InvariantLogicalClip(positionOS);
+                    output.positionCS = OmniRadialInvariantLogicalClip(positionOS);
                     // PBRへはJacobian変形後ではなく、元のLogical/World基底を渡します。
                     output.normalWS = OmniRadialObjectToLogicalNormal(input.normalOS);
                     output.tangentWS = float4(
@@ -207,7 +207,7 @@ Shader "Omni/EarthToMoon/LunarRockLit"
                 }
                 else
                 {
-                    output.positionCS = E2InvariantObjectClip(positionOS);
+                    output.positionCS = OmniRadialInvariantObjectClip(positionOS);
                     output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                     output.tangentWS = float4(
                         TransformObjectToWorldDir(input.tangentOS.xyz),
@@ -218,7 +218,7 @@ Shader "Omni/EarthToMoon/LunarRockLit"
                     ? OmniGetLogicalViewDirection(positionOS)
                     : GetWorldSpaceNormalizeViewDir(output.trueWS);
                 output.shadowWS = OmniRadialObjectToLogicalCameraRelative(positionOS);
-                output.positionOS = E2InvariantDepthPosition(positionOS);
+                output.positionOS = OmniRadialInvariantDepthPosition(positionOS);
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 return output;
             }
@@ -322,7 +322,7 @@ Shader "Omni/EarthToMoon/LunarRockLit"
                     outputColor = float4(saturate(lunar.craterCoverage / 6.0), lunar.valid * 0.25, 0, 1);
                 if (_E2LunarDebug > 2.5)
                     outputColor = float4(lunar.valid, 0, 0, 1);
-                outputDepth = E2InvariantFragmentDepth(
+                outputDepth = OmniRadialResolveFragmentDepth(
                     input.positionOS, input.positionCS.z);
             }
             ENDHLSL
@@ -471,14 +471,14 @@ Shader "Omni/EarthToMoon/LunarRockLit"
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
                 if (OmniRadialUsesLogicalTransform())
                 {
-                    output.positionCS = E2InvariantLogicalClip(input.positionOS.xyz);
+                    output.positionCS = OmniRadialInvariantLogicalClip(input.positionOS.xyz);
                 }
                 else
                 {
-                    output.positionCS = E2InvariantObjectClip(input.positionOS.xyz);
+                    output.positionCS = OmniRadialInvariantObjectClip(input.positionOS.xyz);
                 }
                 output.uv = input.uv;
-                output.positionOS = E2InvariantDepthPosition(input.positionOS.xyz);
+                output.positionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz);
                 return output;
             }
 
@@ -493,7 +493,7 @@ Shader "Omni/EarthToMoon/LunarRockLit"
                 clip(baseMap.a - _Cutoff);
                 #endif
                 outputColor = input.positionCS.z;
-                outputDepth = E2InvariantFragmentDepth(
+                outputDepth = OmniRadialResolveFragmentDepth(
                     input.positionOS, input.positionCS.z);
             }
             ENDHLSL
@@ -564,7 +564,7 @@ Shader "Omni/EarthToMoon/LunarRockLit"
                 {
                     RadialMapSample sample =
                         OmniRadialObjectSample(input.positionOS.xyz);
-                    output.positionCS = E2InvariantLogicalClip(input.positionOS.xyz);
+                    output.positionCS = OmniRadialInvariantLogicalClip(input.positionOS.xyz);
                     output.normalWS = OmniRadialObjectToMappedNormal(
                         input.positionOS.xyz, input.normalOS, sample);
                     output.tangentWS = float4(
@@ -574,14 +574,14 @@ Shader "Omni/EarthToMoon/LunarRockLit"
                 }
                 else
                 {
-                    output.positionCS = E2InvariantObjectClip(input.positionOS.xyz);
+                    output.positionCS = OmniRadialInvariantObjectClip(input.positionOS.xyz);
                     output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                     output.tangentWS = float4(
                         TransformObjectToWorldDir(input.tangentOS.xyz),
                         input.tangentOS.w);
                 }
                 output.uv = input.uv;
-                output.positionOS = E2InvariantDepthPosition(input.positionOS.xyz);
+                output.positionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz);
                 return output;
             }
 
@@ -608,7 +608,7 @@ Shader "Omni/EarthToMoon/LunarRockLit"
                 #endif
 
                 outputColor = half4(normalWS * 0.5 + 0.5, 0);
-                outputDepth = E2InvariantFragmentDepth(
+                outputDepth = OmniRadialResolveFragmentDepth(
                     input.positionOS, input.positionCS.z);
             }
             ENDHLSL

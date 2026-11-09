@@ -2,7 +2,7 @@
 // RadialMoonGrid と同じ頂点経路と格子(1m、10cm、1cm)だが、格子の座標を「物体空間の位置 − 試験点の物体空間の位置」× 倍率(float のまま)で作る。
 // 物体空間は単位の平面(座標 ±0.5)なので、試験点の近くの座標の float の刻みは S·2^-25(S=10^6 m で約 3cm)。格子の崩れと深度の揺れが出る(原因の内訳は未測定。
 // 細かく分けても減らなかったので、三角形の補間の精度ではなく、頂点の位置の精度と推定している)。
-// ZClip False: 視点より大きい三角形は、写像後のクリップ座標の近クリップで手前が切り落とされる。深度は画素ごとに SV_Depth へ書くので、近クリップは要らない。
+// 粗い三角形の候補保持と真near/farの判定は、表示・PickingともCoreの同じopt-inを使う。
 Shader "Omni/Development/VirtualGeometry/RadialScaledPlane"
 {
     Properties
@@ -16,6 +16,7 @@ Shader "Omni/Development/VirtualGeometry/RadialScaledPlane"
         // 1 なら、照明も格子もなしで _FlatTint だけを出す(検証用)。
         _FlatColor("Flat Color (debug)", Float) = 0
         _FlatTint("Flat Tint (debug)", Color) = (0.5, 0.5, 0.5, 1)
+        [HideInInspector] _OmniRadialConservativeDepth("Conservative fragment depth", Float) = 1
         // Radial ワープ用プロパティ(MaterialPropertyBlock で上書きされる。宣言が無いと上書きが黙って無視される)。
         [HideInInspector] _RadialGlobal_RadialScale("_RadialGlobal_RadialScale", Float) = 1
         [HideInInspector] _RadialGlobal_Mode("_RadialGlobal_Mode", Float) = 2
@@ -45,6 +46,7 @@ Shader "Omni/Development/VirtualGeometry/RadialScaledPlane"
             "RenderType" = "Opaque"
             "UniversalMaterialType" = "Lit"
             "OmniRadial" = "True"
+            "OmniRadialConservativeDepth" = "True"
         }
 
         Pass
@@ -55,7 +57,6 @@ Shader "Omni/Development/VirtualGeometry/RadialScaledPlane"
             Cull Back
             ZTest LEqual
             ZWrite On
-            ZClip False
 
             HLSLPROGRAM
             #pragma vertex LitPassVertex
@@ -89,6 +90,7 @@ Shader "Omni/Development/VirtualGeometry/RadialScaledPlane"
                 float  _Smoothness;
                 float  _FlatColor;
                 float4 _FlatTint;
+                float  _OmniRadialConservativeDepth;
             CBUFFER_END
 
             struct Attributes
@@ -124,11 +126,9 @@ Shader "Omni/Development/VirtualGeometry/RadialScaledPlane"
 
                 if (OmniRadialUsesLogicalTransform())
                 {
-                    float3 mappedPosition = OmniRadialObjectToCameraRelative(positionOS);
-                    output.positionCS = OmniRadialCameraRelativeToHClip(mappedPosition);
-                    // 近クリップを、ZClip False（WebGPU では効かない回がある）に頼らず避ける: ラスタの z を near と far の間の定数にする。
-                    // 画素ごとの深度は OmniRadialResolveFragmentDepth が物体空間の位置から求めて SV_Depth へ書くので、頂点の z は使われない（w > 0 の頂点だけが対象）。
-                    if (output.positionCS.w > 0.0f) { output.positionCS.z = output.positionCS.w * 0.5f; }
+                    // 粗い平面の候補保持と真near/farのfragment判定を同じCore契約にする。
+                    output.positionCS = OmniRadialRasterClip(
+                        OmniRadialInvariantLogicalClip(positionOS), _OmniRadialConservativeDepth);
                     output.normalWS = OmniRadialObjectToLogicalNormal(input.normalOS);
                 }
                 else
@@ -140,9 +140,11 @@ Shader "Omni/Development/VirtualGeometry/RadialScaledPlane"
                 output.logicalViewDirectionWS = OmniRadialUsesLogicalTransform()
                     ? OmniGetLogicalViewDirection(positionOS)
                     : GetWorldSpaceNormalizeViewDir(output.trueWS);
-                output.positionOS = OmniRadialDepthPosition(positionOS);
+                output.positionOS = OmniRadialInvariantDepthPosition(positionOS);
                 output.uv = input.uv;
                 output.lightmapUV = input.lightmapUV;
+                output.normalWS *= output.positionOS.w;
+                output.lightmapUV *= output.positionOS.w;
                 return output;
             }
 
@@ -164,10 +166,12 @@ Shader "Omni/Development/VirtualGeometry/RadialScaledPlane"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
 
+                outputDepth = OmniRadialResolveFragmentDepth(
+                    input.positionOS, input.positionCS.z, _OmniRadialConservativeDepth);
+
                 if (_FlatColor > 0.5f)
                 {
                     outputColor = half4(_FlatTint.rgb, 1);
-                    outputDepth = OmniRadialResolveFragmentDepth(input.positionOS, input.positionCS.z);
                     return;
                 }
 
@@ -186,6 +190,12 @@ Shader "Omni/Development/VirtualGeometry/RadialScaledPlane"
                     albedo = lerp(albedo, (half3)_GridColor.rgb, (half)grid);
                 }
 
+                input.trueWS = OmniRadialReconstructPhysicalWorldPosition(input.positionOS);
+                input.logicalViewDirectionWS = OmniRadialUsesLogicalTransform()
+                    ? OmniRadialReconstructLogicalViewDirection(input.positionOS)
+                    : GetWorldSpaceNormalizeViewDir(input.trueWS);
+                input.normalWS /= max(input.positionOS.w, 1.0e-30f);
+                input.lightmapUV /= max(input.positionOS.w, 1.0e-30f);
                 half3 normalWS = normalize(input.normalWS);
 
                 InputData inputData = (InputData)0;
@@ -207,8 +217,59 @@ Shader "Omni/Development/VirtualGeometry/RadialScaledPlane"
                 half4 finalColor = UniversalFragmentPBR(inputData, surfaceData);
                 finalColor.rgb = MixFog(finalColor.rgb, inputData.fogCoord);
                 outputColor = finalColor;
-                outputDepth = OmniRadialResolveFragmentDepth(input.positionOS, input.positionCS.z);
             }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "ScenePickingPass"
+            Tags { "LightMode" = "Picking" }
+            Cull Off ZWrite On ZTest LEqual
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex OmniPickingVert
+            #pragma fragment OmniPickingPickFrag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
+            CBUFFER_START(UnityPerMaterial)
+                float4 _BaseColor;
+                float4 _GridColor;
+                float4 _GridOriginOS;
+                float  _ObjectScale;
+                float  _Smoothness;
+                float  _FlatColor;
+                float4 _FlatTint;
+                float  _OmniRadialConservativeDepth;
+            CBUFFER_END
+            #define OMNI_PICKING_RASTER_CLIP(value) OmniRadialRasterClip(value, _OmniRadialConservativeDepth)
+            #define OMNI_PICKING_FRAGMENT_DEPTH(position, raster) OmniRadialResolveFragmentDepth(position, raster, _OmniRadialConservativeDepth)
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialPickingPass.hlsl"
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "SceneSelectionPass"
+            Tags { "LightMode" = "SceneSelectionPass" }
+            Cull Off ZWrite On ZTest LEqual
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex OmniPickingVert
+            #pragma fragment OmniPickingSelectionFrag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
+            CBUFFER_START(UnityPerMaterial)
+                float4 _BaseColor;
+                float4 _GridColor;
+                float4 _GridOriginOS;
+                float  _ObjectScale;
+                float  _Smoothness;
+                float  _FlatColor;
+                float4 _FlatTint;
+                float  _OmniRadialConservativeDepth;
+            CBUFFER_END
+            #define OMNI_PICKING_RASTER_CLIP(value) OmniRadialRasterClip(value, _OmniRadialConservativeDepth)
+            #define OMNI_PICKING_FRAGMENT_DEPTH(position, raster) OmniRadialResolveFragmentDepth(position, raster, _OmniRadialConservativeDepth)
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialPickingPass.hlsl"
             ENDHLSL
         }
     }
