@@ -39,3 +39,10 @@ SolarSystem Camera/Surface/Presentation/Editor計測とテスト、共通VG予�
 
 ## 未決事項
 実測による待機時間内訳と改善率は検証結果で確定する。PlayerはEditorとは別経路として記録する。
+
+## 追加改善の計画
+選択・移動先確定時点から先行準備を始める妥協案は [SolarSystemSelectionPrewarm.md](SolarSystemSelectionPrewarm.md) にまとめる。親fallbackで進行を許可する移動判定の変更はこの案の実装範囲に含めない。
+
+高さ配列から頂点・法線を生成するJob System＋Burst化は [SolarSystemTerrainJobsBurst.md](SolarSystemTerrainJobsBurst.md) に実装・採否結果を保存した。基底入力準備・noise・頂点組立・回収を分離し、2026-10-31 の全8惑星の同条件比較ではLegacy 126.407秒 / CPU243.344秒、Job＋Burst 124.139秒 / CPU147.141秒で完走した。BurstなしのJobは不採用。Job＋Burstは必須準備待ちとCPUに効果があるが、水星近接frameの回帰が残るため既定はLegacyを維持する。局所bounds・可視優先・段階的進行はbackendと独立して使用する。
+
+後続の近接フレーム比較と未検証範囲は [SolarSystemStreamingFrameStalls.md](SolarSystemStreamingFrameStalls.md) を参照する。局所標高範囲の設計は [SolarSystemVisibleHeightBounds.md](SolarSystemVisibleHeightBounds.md) に記録する。
