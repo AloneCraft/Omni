@@ -305,3 +305,10 @@ __pycache__/
 /Docs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/radial-near/radial-near-terrain-shadow-return.png
 /Docs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/radial-near/radial-near-terrain-tree-1.png
 /Docs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/radial-near/radial-near-terrain-tree-2.png
+
+# Scene BRG の対照と Player 08 の重複画像は失敗記録とともにローカルに保持する。
+/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/controls/radial-far-native-trees-off.png
+/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/controls/radial-near-native-trees-off.png
+/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-import-state08/player/scene-0.png
+/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-import-state08/player/scene-0-shadow-only.png
+/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-import-state08/player/scene-0-trees-off.png
