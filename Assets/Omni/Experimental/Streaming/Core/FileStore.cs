@@ -11,6 +11,7 @@ namespace Omni.Streaming{
     /// 保存の失敗(容量不足・書き込み禁止など)は黙って捨てる(キャッシュなので)。<see cref="Failures"/> で数える。
     /// </summary>
     public sealed class FileStore:IContentStore{
+        public StreamingTraceContext Diagnostics{get;set;}
         private sealed class Item{public long Size;public long Access;}
         private readonly string directory;
         private readonly long budgetBytes;
@@ -21,7 +22,8 @@ namespace Omni.Streaming{
         private long accessCounter;
 
         /// <param name="changed">ファイルを書いた・消した後に呼ぶ(WebGL でファイルシステムの保存を促す、など。呼び手が間引く)。</param>
-        public FileStore(string directory,long budgetBytes,BufferPool pool,Action changed=null){
+        public FileStore(string directory,long budgetBytes,BufferPool pool,Action changed=null,StreamingTraceContext diagnostics=null){
+            this.Diagnostics=diagnostics;
             if(string.IsNullOrEmpty(directory)){throw new ArgumentException("A directory is required.",nameof(directory));}
             if(budgetBytes<0){throw new ArgumentOutOfRangeException(nameof(budgetBytes));}
             this.directory=directory;this.budgetBytes=budgetBytes;this.pool=pool??throw new ArgumentNullException(nameof(pool));this.changed=changed;
@@ -42,6 +44,7 @@ namespace Omni.Streaming{
         }
 
         private void Scan(){
+            using var trace=this.Diagnostics?.Measure(StreamingPhase.CacheScan)??default;
             var found=new List<KeyValuePair<DateTime,KeyValuePair<ContentId,long>>>();
             foreach(string sub in System.IO.Directory.EnumerateDirectories(this.directory)){
                 foreach(string file in System.IO.Directory.EnumerateFiles(sub)){
@@ -64,9 +67,12 @@ namespace Omni.Streaming{
             this.Trim();
         }
 
+        /// <summary>worker開始前に取得する索引snapshot。以後のdisk操作は同じworkerだけが行う。</summary>
+        public List<KeyValuePair<ContentId,long>> SnapshotInventory(){var items=new List<KeyValuePair<ContentId,long>>(this.index.Count);foreach(var item in this.index)items.Add(new KeyValuePair<ContentId,long>(item.Key,item.Value.Size));return items;}
         public bool Contains(in ContentId id)=>this.index.ContainsKey(id);
 
         public bool TryGet(in ContentId id,out PooledBuffer buffer){
+            using var trace=this.Diagnostics?.Measure(StreamingPhase.CacheRead,default,id)??default;
             buffer=null;
             if(!this.index.TryGetValue(id,out Item item)){return false;}
             string path=this.PathOf(in id);
@@ -90,6 +96,7 @@ namespace Omni.Streaming{
         }
 
         public void Put(in ContentId id,PooledBuffer buffer){
+            using var trace=this.Diagnostics?.Measure(StreamingPhase.CacheWrite,default,id,buffer?.Length??0)??default;
             if(buffer==null){throw new ArgumentNullException(nameof(buffer));}
             if(this.index.TryGetValue(id,out Item existing)){existing.Access=++this.accessCounter;return;}
             if(buffer.Length>this.budgetBytes){return;}
@@ -141,6 +148,7 @@ namespace Omni.Streaming{
         }
 
         private void Trim(){
+            using var trace=this.Diagnostics?.Measure(StreamingPhase.CacheTrim)??default;
             if(this.used<=this.budgetBytes){return;}
             var order=new List<KeyValuePair<ContentId,Item>>(this.index);
             order.Sort((a,b)=>a.Value.Access.CompareTo(b.Value.Access));
@@ -157,6 +165,7 @@ namespace Omni.Streaming{
     /// (ローカルの SSD や IndexedDB 上のファイルでは小さな範囲の読みは短い。遅い保存先は別の取得元にする)。
     /// </summary>
     public sealed class FileByteSource:IByteSource{
+        public StreamingTraceContext Diagnostics{get;set;}
         private readonly List<string> paths=new List<string>();
 
         public ByteSourceInfo Info=>new ByteSourceInfo("file",true);
@@ -168,6 +177,7 @@ namespace Omni.Streaming{
         }
 
         public IByteRequest Begin(in ByteLocation location,BufferPool pool){
+            using var trace=this.Diagnostics?.Measure(StreamingPhase.LocalRead,default,default,location.Length,location)??default;
             if(location.Container<0||location.Container>=this.paths.Count){return CompletedByteRequest.Failure("unknown container "+location.Container);}
             string path=this.paths[location.Container];
             try{

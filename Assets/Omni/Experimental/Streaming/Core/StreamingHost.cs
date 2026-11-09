@@ -12,6 +12,7 @@ namespace Omni.Streaming{
         public StreamingOptions Options;
         public IClock Clock;
         public BufferPool Pool;
+        public StreamingTraceContext Diagnostics;
     }
 
     /// <summary>利用者が展開済みの中身を使っている間、host に追い出されないための参照。使い終わったら Dispose する(2回呼んでも1回分)。</summary>
@@ -132,6 +133,7 @@ namespace Omni.Streaming{
             public bool Terminal;
             public Transfer Transfer;
             public PooledBuffer Arrived;
+            public IByteRequest StoreRead;
             public RefPayload Resident;
         }
 
@@ -171,6 +173,8 @@ namespace Omni.Streaming{
         }
 
         // ---- 状態 ----
+        private readonly StreamingTraceContext diagnostics;
+        public StreamingTraceContext Diagnostics=>this.diagnostics;
         private readonly ICatalog catalog;
         private readonly IByteSource source;
         private readonly IContentStore store;
@@ -205,6 +209,7 @@ namespace Omni.Streaming{
 
         public StreamingHost(StreamingHostConfig config){
             if(config==null){throw new ArgumentNullException(nameof(config));}
+            this.diagnostics=config.Diagnostics;
             this.catalog=config.Catalog??throw new ArgumentException("Catalog is required.",nameof(config));
             this.source=config.Source??throw new ArgumentException("Source is required.",nameof(config));
             this.options=(config.Options??StreamingOptions.Default).Clone();
@@ -276,6 +281,14 @@ namespace Omni.Streaming{
             this.concurrency=info.PreferredConcurrency>0?Math.Min(info.PreferredConcurrency,maximumInFlightRequests):maximumInFlightRequests;
         }
 
+        /// <summary>Hostを単独所有するthreadで資源上限を変更する。進行中の取得とleaseは保持する。</summary>
+        public void SetResourceLimits(long decodedBytes,long inFlightBytes,int requests){
+            if(decodedBytes<0)throw new ArgumentOutOfRangeException(nameof(decodedBytes));
+            if(inFlightBytes<0)throw new ArgumentOutOfRangeException(nameof(inFlightBytes));
+            if(requests<1)throw new ArgumentOutOfRangeException(nameof(requests));
+            this.options.DecodedMemoryBudget=decodedBytes;this.options.MaximumInFlightBytes=inFlightBytes;this.SetConcurrency(requests);
+        }
+
         public PayloadState GetState(in StreamKey key)=>this.records.TryGetValue(key,out Record record)?record.State:PayloadState.Unknown;
 
         /// <summary>失敗の理由(Failed のキー)。無ければ null。</summary>
@@ -296,10 +309,12 @@ namespace Omni.Streaming{
         /// 借りている lease の中身は、返されるまで生きる。取得中の要求は、結果が来ても採用しない。
         /// </summary>
         public void Invalidate(in StreamKey key){
+            if(this.diagnostics!=null)this.diagnostics.Generation++;
             if(this.records.TryGetValue(key,out Record record)){this.Reset(record);}
         }
 
         public void InvalidateAll(){
+            if(this.diagnostics!=null)this.diagnostics.Generation++;
             foreach(Record record in this.records.Values){this.Reset(record);}
         }
 
@@ -309,7 +324,7 @@ namespace Omni.Streaming{
         /// </summary>
         public bool DeliverContent(in ContentId id,PooledBuffer buffer){
             if(buffer==null){throw new ArgumentNullException(nameof(buffer));}
-            if(this.options.VerifyIntegrity&&ContentId.Compute(buffer.ReadOnlyMemory.Span)!=id){this.stats.IntegrityFailures++;return false;}
+            if(this.options.VerifyIntegrity&&this.ComputeId(buffer,id)!=id){this.stats.IntegrityFailures++;return false;}
             this.store.Put(in id,buffer);
             this.stats.Delivered++;
             return true;
@@ -365,8 +380,11 @@ namespace Omni.Streaming{
         public void Tick(FrameBudget budget){
             if(this.disposed){return;}
             this.tick++;
+            if(this.diagnostics!=null)this.diagnostics.Tick=this.tick;
+            using var trace=this.diagnostics?.Measure(StreamingPhase.Tick)??default;
             long now=this.clock.Ticks;
-            this.catalog.Pump();
+            if(this.store is IAsyncContentStore asyncStore)asyncStore.Pump();
+            using(this.diagnostics?.Measure(StreamingPhase.Catalog)??default)this.catalog.Pump();
             this.MergeInterests();
             if(this.observer!=null&&this.wantedChanged){this.NotifyObserver();}
             this.EvaluateWanted(now);
@@ -379,6 +397,7 @@ namespace Omni.Streaming{
         }
 
         private void MergeInterests(){
+            using var trace=this.diagnostics?.Measure(StreamingPhase.MergeInterests)??default;
             this.previousWanted.Clear();this.previousWanted.AddRange(this.wanted);
             this.wanted.Clear();this.wantedChanged=false;
             long current=this.tick;
@@ -417,12 +436,14 @@ namespace Omni.Streaming{
         }
 
         private void NotifyObserver(){
+            using var trace=this.diagnostics?.Measure(StreamingPhase.NotifyInterest)??default;
             this.observerKeys.Clear();
             for(int i=0;i<this.wanted.Count;i++){this.observerKeys.Add(this.wanted[i].Key);}
             try{this.observer.InterestChanged(this.observerKeys);}catch(Exception error){this.ReportInternalError(error);}
         }
 
         private void EvaluateWanted(long now){
+            using var trace=this.diagnostics?.Measure(StreamingPhase.EvaluateWanted)??default;
             this.candidates.Clear();this.decodeQueue.Clear();
             for(int i=0;i<this.wanted.Count;i++){
                 Record record=this.wanted[i];
@@ -441,6 +462,7 @@ namespace Omni.Streaming{
                         break;
                 }
                 if(record.Transfer!=null){continue;}
+                if(record.StoreRead!=null){this.decodeQueue.Add(record);continue;}
                 if(record.Arrived!=null){record.State=PayloadState.Pending;this.decodeQueue.Add(record);continue;}
                 if(!record.HasEntry){
                     CatalogLookup result=this.catalog.Lookup(in record.Key,out CatalogEntry entry);
@@ -469,6 +491,7 @@ namespace Omni.Streaming{
 
         // ---- 取得 ----
         private void ScheduleFetches(long now){
+            using var trace=this.diagnostics?.Measure(StreamingPhase.ScheduleFetches)??default;
             if(this.candidates.Count==0){return;}
             var used=new HashSet<Record>();
             for(int i=0;i<this.candidates.Count&&this.transfers.Count<this.concurrency;i++){
@@ -512,6 +535,7 @@ namespace Omni.Streaming{
                 foreach(Member member in transfer.Members){member.Offset-=start;}
                 transfer.StartedTicks=now;
                 try{
+                    using var fetchTrace=this.diagnostics?.Measure(StreamingPhase.BeginFetch,seed.Key,seed.Entry.Id,(int)length,transfer.Location)??default;
                     transfer.Request=this.source.Begin(in transfer.Location,this.pool);
                     if(transfer.Request==null){throw new InvalidOperationException("The source returned no request.");}
                 }catch(Exception error){
@@ -557,6 +581,7 @@ namespace Omni.Streaming{
         }
 
         private void PollTransfers(long now){
+            using var trace=this.diagnostics?.Measure(StreamingPhase.PollTransfers)??default;
             for(int t=this.transfers.Count-1;t>=0;t--){
                 Transfer transfer=this.transfers[t];
                 IByteRequest request=transfer.Request;
@@ -644,7 +669,7 @@ namespace Omni.Streaming{
             foreach(Member member in transfer.Members){
                 PooledBuffer slice=buffer.Slice((int)member.Offset,member.Length);
                 try{
-                    if(this.options.VerifyIntegrity&&ContentId.Compute(slice.ReadOnlyMemory.Span)!=member.Id){
+                    if(this.options.VerifyIntegrity&&this.ComputeId(slice,member.Id)!=member.Id){
                         this.stats.IntegrityFailures++;
                         foreach(Record record in member.Waiters){
                             if(record.Transfer!=transfer){continue;}
@@ -652,7 +677,7 @@ namespace Omni.Streaming{
                         }
                         continue;
                     }
-                    this.store.Put(in member.Id,slice);
+                    using(this.diagnostics?.Measure(StreamingPhase.StorePut,default,member.Id,slice.Length)??default)this.store.Put(in member.Id,slice);
                     foreach(Record record in member.Waiters){
                         if(record.Transfer!=transfer){continue;}
                         record.Transfer=null;
@@ -673,6 +698,7 @@ namespace Omni.Streaming{
 
         // ---- 展開 ----
         private void DecodeReady(FrameBudget budget,long now){
+            using var trace=this.diagnostics?.Measure(StreamingPhase.DecodeReady)??default;
             // 取得が終わったばかりの(Arrived を持つ)レコードも、展開の対象にする。
             for(int i=0;i<this.wanted.Count;i++){
                 Record record=this.wanted[i];
@@ -690,12 +716,14 @@ namespace Omni.Streaming{
                 PooledBuffer buffer=record.Arrived;
                 bool owned=false;
                 if(buffer==null){
-                    if(!this.store.TryGet(in record.Entry.Id,out buffer)){
+                    int stored=this.TryGetStored(record,out buffer);
+                    if(stored==0)continue;
+                    if(stored==1){
                         // ストアから消えた: 最初から取り直す。
                         record.HasEntry=true;record.State=PayloadState.Unknown;
                         continue;
                     }
-                    if(this.options.VerifyIntegrity&&this.store.RequiresVerification&&ContentId.Compute(buffer.ReadOnlyMemory.Span)!=record.Entry.Id){
+                    if(this.options.VerifyIntegrity&&this.store.RequiresVerification&&this.ComputeId(buffer,record.Entry.Id,record.Key)!=record.Entry.Id){
                         // 保存先で壊れた中身: 渡さずに捨て、取り直す(ネットワークから取った中身は新しく検証してから入る)。
                         this.stats.IntegrityFailures++;
                         buffer.Release();
@@ -717,6 +745,7 @@ namespace Omni.Streaming{
                     }
                     IDecodedPayload payload;
                     try{
+                        using var decodeTrace=this.diagnostics?.Measure(StreamingPhase.Decode,record.Key,record.Entry.Id,buffer.Length)??default;
                         payload=decoder.Decode(buffer.ReadOnlyMemory,in record.Key);
                     }catch(Exception error){
                         this.stats.DecodeFailures++;
@@ -739,6 +768,26 @@ namespace Omni.Streaming{
             }
         }
 
+        private ContentId ComputeId(PooledBuffer buffer,ContentId expected,StreamKey key=default){
+            using var trace=this.diagnostics?.Measure(StreamingPhase.Verify,key,expected,buffer.Length)??default;
+            return ContentId.Compute(buffer.ReadOnlyMemory.Span);
+        }
+        private int TryGetStored(Record record,out PooledBuffer buffer){
+            using var trace=this.diagnostics?.Measure(StreamingPhase.StoreGet,record.Key,record.Entry.Id)??default;
+            if(this.store is IAsyncContentStore asyncStore){
+                buffer=null;
+                if(record.StoreRead==null){
+                    if(asyncStore.PendingReads+this.transfers.Count>=this.concurrency)return 0;
+                    record.StoreRead=asyncStore.BeginRead(in record.Entry.Id);
+                }
+                if(!record.StoreRead.IsDone)return 0;
+                var request=record.StoreRead;record.StoreRead=null;
+                if(request.IsSuccess)buffer=request.TakeResult();else request.Cancel();
+                return buffer==null?1:2;
+            }
+            return this.store.TryGet(in record.Entry.Id,out buffer)?2:1;
+        }
+
         private void FailTerminal(Record record,string error){
             record.Terminal=true;record.Error=error;record.State=PayloadState.Failed;
             record.Arrived?.Release();record.Arrived=null;
@@ -750,6 +799,7 @@ namespace Omni.Streaming{
 
         /// <summary>展開済みの合計が予算(と、これから足す extra)を超えるあいだ、今フレーム欲しがられておらず lease も無いものを、触れたのが古い順に外す。</summary>
         private void Evict(long extra){
+            using var trace=this.diagnostics?.Measure(StreamingPhase.Evict)??default;
             long budget=this.options.DecodedMemoryBudget;
             if(budget<=0||this.decodedBytes+extra<=budget){return;}
             var victims=new List<Record>();
@@ -767,6 +817,7 @@ namespace Omni.Streaming{
         }
 
         private void Prune(){
+            using var trace=this.diagnostics?.Measure(StreamingPhase.Prune)??default;
             long limit=this.tick-this.options.RecordRetentionTicks;
             List<StreamKey> remove=null;
             foreach(KeyValuePair<StreamKey,Record> pair in this.records){
@@ -782,6 +833,7 @@ namespace Omni.Streaming{
 
         private void Reset(Record record){
             record.Transfer=null;
+            record.StoreRead?.Cancel();record.StoreRead=null;
             record.Arrived?.Release();record.Arrived=null;
             RefPayload payload=record.Resident;record.Resident=null;
             payload?.Release();

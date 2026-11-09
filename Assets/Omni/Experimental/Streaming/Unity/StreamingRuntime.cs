@@ -69,6 +69,7 @@ namespace Omni.Streaming.Unity{
     /// </summary>
     [DefaultExecutionOrder(-100)]
     public sealed class StreamingBehaviour:MonoBehaviour{
+        private static readonly global::Unity.Profiling.ProfilerMarker TickMarker=new global::Unity.Profiling.ProfilerMarker("Omni.Streaming.Tick");
         private StreamingHost host;
         private FrameBudget budget=new FrameBudget(3.0);
         private float lastUpdateTime=-1000f,lastPumpAt=-1000f,nextLogAt;
@@ -124,6 +125,7 @@ namespace Omni.Streaming.Unity{
 
         // host を 1 回進めて(通信・展開・保存の要求)、かかった時間(ms)を返す。
         private double TimedTick(){
+            using var measure=TickMarker.Auto();
             this.watch.Restart();
             this.host?.Tick(this.budget);
             FileSystemSync.Flush();

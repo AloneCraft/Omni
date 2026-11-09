@@ -162,7 +162,7 @@ namespace Omni.Streaming{
         public void AdvanceSeconds(double seconds){this.Ticks+=(long)(seconds*1000000.0);}
     }
 
-    /// <summary>1回の Tick が使える CPU 時間と展開数の上限。始めた展開は途中で止めないので、超過は最大で展開1件分。</summary>
+    /// <summary>1回のTickでデコードを追加開始するCPU時間と件数の目安。開始済み1件は中断しない。取得・検証・store・関心処理を含むTick全体の上限ではない。</summary>
     public readonly struct FrameBudget{
         public readonly double CpuMilliseconds;
         public readonly int MaximumDecodes;

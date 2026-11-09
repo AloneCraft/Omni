@@ -11,7 +11,7 @@ namespace Omni.Streaming{
         private readonly Dictionary<ContentId,LinkedListNode<Entry>> map=new Dictionary<ContentId,LinkedListNode<Entry>>();
         // 先頭が最近、末尾が最も古い。
         private readonly LinkedList<Entry> order=new LinkedList<Entry>();
-        private readonly long budgetBytes;
+        private long budgetBytes;
         private long used;
 
         public MemoryStore(long budgetBytes){
@@ -19,6 +19,12 @@ namespace Omni.Streaming{
             this.budgetBytes=budgetBytes;
         }
 
+        /// <summary>所有threadから予算を変更する。既存leaseは維持する。</summary>
+        public void SetBudget(long bytes){
+            if(bytes<0)throw new ArgumentOutOfRangeException(nameof(bytes));
+            this.budgetBytes=bytes;
+            while(this.used>bytes&&this.order.Last!=null)this.RemoveNode(this.order.Last);
+        }
         public long UsedBytes=>this.used;
         public int Count=>this.map.Count;
         public long Evictions{get;private set;}
