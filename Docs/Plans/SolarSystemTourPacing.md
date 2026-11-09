@@ -45,4 +45,6 @@ SolarSystem Camera/Surface/Presentation/Editor計測とテスト、共通VG予�
 
 高さ配列から頂点・法線を生成するJob System＋Burst化は [SolarSystemTerrainJobsBurst.md](SolarSystemTerrainJobsBurst.md) に実装・採否結果を保存した。基底入力準備・noise・頂点組立・回収を分離し、2026-10-31 の全8惑星の同条件比較ではLegacy 126.407秒 / CPU243.344秒、Job＋Burst 124.139秒 / CPU147.141秒で完走した。BurstなしのJobは不採用。Job＋Burstは必須準備待ちとCPUに効果があるが、水星近接frameの回帰が残るため既定はLegacyを維持する。局所bounds・可視優先・段階的進行はbackendと独立して使用する。
 
+可視生成を優先する自動探索では、停止中は同じ世代の必須予約をポーリングし、準備が整うと最新姿勢から予定区間のサンプルを再評価する。必須区間が未準備の間、または可視生成が残る間は、任意の地形・色タイル先読みを取り消す。手動操作はその都度、入力方向から経路を評価する。
+
 後続の近接フレーム比較と未検証範囲は [SolarSystemStreamingFrameStalls.md](SolarSystemStreamingFrameStalls.md) を参照する。局所標高範囲の設計は [SolarSystemVisibleHeightBounds.md](SolarSystemVisibleHeightBounds.md) に記録する。
