@@ -10,6 +10,7 @@ SampleProjects の Grass は通常の Renderer ではなく、独自の CPU 選�
 - `OmniShaderPatcher` の `UnsupportedNoHookCallSite` は、URPでも既存マクロの呼出しがないPassを拒否する。Grassはworld位置を自前で構成して `mul(UNITY_MATRIX_VP, ...)` へ渡す。普通のobject頂点を受け取る関数へそのまま置換できない。
 - 標準とOmniのView・Projection・GPU VP・Culling・6平面、CPU active9/visible5、対象5チャンクの位置・Bounds・生成数は一致した。Compute後の描画数だけ647,100から26,423へ減る。
 - 元のComputeは通常投影のchunkDepthと、写像された `_CameraDepthTexture` を同じraw深度と仮定して比較する。頂点写像だけでは草約1,959画素、影0のまま。
+- [標準描画の基準05](../VerificationArtifacts/GrassIndirect/20261105-native-baseline05/README.md)は草・影それぞれの非表示対照を持つ単一Sceneの観測であり、対数変換後や全対象の合格ではない。候補と入力の識別情報および代表画像を保存し、残りの原画像と生データは元Runに保持する。
 - 同一プロセスで、Forward写像を保持したままsceneDepthを逆写像して通常投影のraw深度へ戻すと、Compute出力が642,196へ回復した。草151,396画素、影23,020画素、反復・非表示復帰・元Shader復帰は各差16超0。遮蔽条件、物理raw深度bias、影・霧を保持した。
 - 正本の生データは `Docs/VerificationArtifacts/GrassIndirect/20261105-culling-observation08` と `20261105-depth-input11`。標準参考は別プロセス・別時刻であり、厳密な色一致を証明していない。
 - 明示的なnative生成/破棄hookで256組のMaterial/Computeを登録し、重複拒否と一時登録の二重Disposeを確認した。既存DrawTransform.TryCreateを使うアンカー経路で草151,395画素・影23,021画素。合成1e21の相対packetとGPU RGBが一致した（20261105-resource-anchor12）。これは実Scene移動やPhysicsの成功ではない。

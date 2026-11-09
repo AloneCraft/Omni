@@ -1,0 +1,5 @@
+{
+  "purpose": "Use the exact proven normal-work launcher and first complete real normal work through frame3, then connect the native capture; record pause/frame/capture/warm stages.",
+  "delta": "04 ended at90s without images; do not increase timeout or change product. Preserve failed04. Reuse exact SceneCatalog source and output markers, only replace normal completion with capture startup.",
+  "scope": "One source Scene; no full suites, package changes or Player rebuild."
+}

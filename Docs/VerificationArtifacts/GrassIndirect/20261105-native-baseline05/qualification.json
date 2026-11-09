@@ -1,0 +1,21 @@
+{
+  "status": "QualifiedNativeBaselineOnly",
+  "taskId": "a6d7727f66364188be8fb9f73f2eabe7",
+  "job": "Succeeded; exit0",
+  "visibilityPixelsAbove2": 149830,
+  "isolatedGrassShadowPixelsAbove2": 23750,
+  "repeatPixelsAbove16": 0,
+  "returnPixelsAbove16": 0,
+  "fog": true,
+  "sunShadowStrength": 1,
+  "runtimeMaterialClones": 256,
+  "allInputsRestored": true,
+  "sourceUnchanged": true,
+  "visualInspection": "All/no-Grass-shadows/Grass-hidden PNGs individually inspected; actual Grass and independently changing shadows confirmed.",
+  "notProven": [
+    "Converted Grass rendering",
+    "General Grass LOD/compute depth occlusion",
+    "All corpus acceptance"
+  ],
+  "supersedesAsBaseline": "NativePlayer03 raw record retained; first-all image byte-identical to hidden control, disqualified as stable rendering baseline."
+}
