@@ -13,7 +13,7 @@ SolarSystemDesign、SolarSystemSurfaceData、SolarSystemLiveVerificationとOmniU
 ## 提案設計
 現在位置・姿勢を始点として、離脱3秒、惑星間移動4秒、接近7秒、観察1秒（太陽付近から全8惑星は基準117秒、準備待ちは別）の状態機械で接続する。位置は両端へ時間を配る重みとC2補間、姿勢は区間開始時に終点を確定したQuaternion補間を使う。暦のepochを固定し、終了時に元の停止状態へ戻す。時間を圧縮した案内経路であり、物理船の速度・加速度ではない。手動操作で中断できる。
 
-`NavigationReady`は、直近の実Game Cameraの検証済み描画cut（root準備、描画数>0、未準備Cell・配置失敗・欠けたclusterが0）。Camera置換・地表セッション変更・描画停止後の古い値は使わない。`Settled`はそれに加えて生成キューも空の状態。`ISolarSurfaceMotion`を使う地表では、着陸と探索の進行時計を、`MotionObservationReady`の観測を前提に予定経路の必要Cell・色の準備済み区間から許可された量だけ進める。対応しないsurfaceでは既存の進行条件を使う。`MotionObservationReady`は描画数が0でも将来経路を評価できる。観察へ入ると降下の予測予約を解除し、現在の`NavigationReady`が成立している時間を観察時計へ加える。離脱に不要な予測仕事を含むSettledの完了は要求しない。キュー総件数だけでは加減速させない。先読みと画素基準の詳細は [SolarSurfacePredictiveStreaming](SolarSurfacePredictiveStreaming.md) を参照する。地面の高さが未知の場合の上界と地中へ入らない契約は維持する。
+`NavigationReady`は、直近の実Game Cameraの検証済み描画cut（root準備、描画数>0、未準備Cell・配置失敗・欠けたclusterが0）。Camera置換・地表セッション変更・描画停止後の古い値は使わない。`Settled`はそれに加えて生成キューも空の状態。`ISolarSurfaceMotion`を使う地表では、着陸と探索の進行時計を、`MotionObservationReady`の観測を前提に予定経路の必要Cell・色の準備済み区間から許可された量だけ進める。`ISolarSurfaceMotion` に対応しない地表の降下では `NavigationReady` が成立するまで降下時計を止める。離脱はこの待機条件を要求しない。`MotionObservationReady`は描画数が0でも将来経路を評価できる。観察へ入ると降下の予測予約を解除し、現在の`NavigationReady`が成立している時間を観察時計へ加える。離脱に不要な予測仕事を含むSettledの完了は要求しない。キュー総件数だけでは加減速させない。先読みと画素基準の詳細は [SolarSurfacePredictiveStreaming](SolarSurfacePredictiveStreaming.md) を参照する。地面の高さが未知の場合の上界と地中へ入らない契約は維持する。
 
 HUDは固定ピクセル方式で、通常文字18px以上・ボタン高38pxを保つ。左下に時間操作、右下に探索操作を配置し、幅不足時は各列を横スクロールする。右上の「表示」「操作」「about」でメニュー内容を切り替える。カタログの一覧は左パネル下端まで縦スクロールし、選択天体の詳細は一覧行の中で展開する。共通カタログは文字20/補助18px、操作高さ44px、倍率100%固定を使う。EditorのGame Viewが描画画像自体を拡縮表示する倍率は、PlayerのUI寸法と分けて検証する。
 
