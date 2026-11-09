@@ -39,6 +39,12 @@ Run ID に候補 SHA、Editor 完全版、解決された URP の実体、試験
 
 樹木描画の条件をそろえた比較例は [2026-11-05 の撮影・比較](VerificationArtifacts/SceneBrgColor/20261105-product-split-01/README.md) にあります。標準と Omni の描画差は同じ距離の画像で測ります。木の描画寄与は全表示と影のみ、影の寄与は影のみと木・影なしの画像を比較します。描画画像、モーション履歴、カメラ状態、シェーダーコンパイルの結果は別々に記録します。
 
+## Editor 起動時に試験が進まない場合
+
+同じ Editor・プロジェクト・起動引数で、まず一覧の書き出しなどの通常処理を確認します。初期化、`Start`、`Update`、出力、終了を分けて観測し、起動時例外と `EditorApplication.isPaused` も確認します。
+
+2026-11-05 の Grass 検証用コピー（Unity 6000.6.8f1／URP 17.6.0）では、即時 Play の試行で Search の起動時例外と frame 1 の停止を観測しました。同じ入口で `EditorApplication.delayCall` により Play を予約した試行 `20261105-startup-work-04-deferred` は、Search 初期化後に Play へ入り、frame 3 の通常出力と終了コード 0、入力復元を記録しました。適用範囲はこの環境の起動と通常処理です。元記録はローカルの `Artifacts/SceneCatalog/startup-work-report.json` に保管します。
+
 ## 通常のGate
 
 変更経路に最も近い短時間Gateを先に実行します。利用可能なコマンドは `Tools/Invoke-OmniOpenEditorCommand.ps1` のValidateScriptを正本とします。代表例は次のとおりです。
