@@ -55,7 +55,7 @@ namespace Omni.Editor.Manager.Tests
                 Is.Not.Empty,
                 "Assets配下のEditorアセンブリを列挙できませんでした。");
 
-            foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+            foreach (Assembly assembly in UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies())
             {
                 if (!projectEditorAssemblyNames.Contains(assembly.GetName().Name))
                 {

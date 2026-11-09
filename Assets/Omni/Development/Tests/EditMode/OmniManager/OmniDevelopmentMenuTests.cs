@@ -78,7 +78,7 @@ namespace Omni.Editor.Manager.Tests
                 .ToHashSet(StringComparer.Ordinal);
 
             var registered = new HashSet<string>(StringComparer.Ordinal);
-            foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+            foreach (Assembly assembly in UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies())
             {
                 if (!assemblyNames.Contains(assembly.GetName().Name))
                 {
