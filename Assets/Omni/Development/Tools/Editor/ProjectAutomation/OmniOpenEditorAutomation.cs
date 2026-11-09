@@ -6975,8 +6975,7 @@ public static class OmniOpenEditorAutomation
                 "Realtime shadow verification camera requires RadialCamera.");
 
         Light light = UnityEngine.Object.FindObjectsByType<Light>(
-                FindObjectsInactive.Include,
-                FindObjectsSortMode.None)
+                FindObjectsInactive.Include)
             .Single(candidate =>
                 candidate.gameObject.scene == scene &&
                 candidate.name == "Realtime Directional Shadow Light");
@@ -7249,8 +7248,7 @@ public static class OmniOpenEditorAutomation
                 " Remote", StringComparison.Ordinal)),
         };
         Light light = UnityEngine.Object.FindObjectsByType<Light>(
-                FindObjectsInactive.Include,
-                FindObjectsSortMode.None)
+                FindObjectsInactive.Include)
             .Single(candidate =>
                 candidate.gameObject.scene == scene &&
                 candidate.name == "Terminal Isolation Directional Light");
