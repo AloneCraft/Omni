@@ -16,7 +16,7 @@
 `Assets/Omni/Demos/Moon/`
 - `Runtime/`: `MoonDefinition`(定数)、`MoonStreamingSettings`/`MoonStreaming`(設定と組み立て)、`MoonStreamingSetup`(月の GameObject に接続)、`MoonWebProbe`(Web 版だけ、状態を 1 秒ごとにコンソールへ)、`MoonWebQuery`(Web 版の URL のクエリ `moon-packs`・`moon-lane` で取得元とレーンを上書き。取得元は `./`・`../` の相対 URL も可)、`MoonSun`、`MoonOrbitTour`(台本と内挿 `MoonTourMath`)、`MoonHud`。
 - `Editor/`: `MoonPackBuilder`(LOLA → 6 面の高さの pack)、`MoonAlbedoPackBuilder`(LROC → 6 面の色の pack)、`MoonSceneBuilder`(`Moon.unity`)、`MoonPlayerBuilder`(WebGPU の Player。pack は含めず相対 URL にする)、`MoonPlayCheck`(batch で Play し、周回の主な段階を撮って通信・Cell・タイルを記録。`-moonDebugViews` で診断の表示)、`MoonAlbedoPackCheck`(色の pack のタイルと元の画像の比較)。メニュー `Window/Omni Development/Moon/…`、batch は `-executeMethod`。
-- `Shaders/`: `MoonTerrain.shader` + `.vgshader`(VG 用に複製される)、`Common/MoonDepthInvariance.hlsl`、`Common/MoonTerrainPass.hlsl`。深度の不変条件は CosmicScale の複製(デモ間でコードを共有しない)。照明は `_MoonSun`(URP のライトの位置は使わない)。
+- `Shaders/`: `MoonTerrain.shader` + `.vgshader`(VG 用に複製される)、`Common/MoonDepthInvariance.hlsl`、`Common/MoonTerrainPass.hlsl`。深度の不変条件は Core の RadialInject.hlsl に共有し、MoonDepthInvariance.hlsl は既存の custom shader 用の互換委譲とする。照明は `_MoonSun`(URP のライトの位置は使わない)。
 - `Configuration/MoonStreamingSettings.asset`、`Materials/MoonTerrain.mat`、`Moon.unity`。
 
 ランタイム側(このデモの外): `Assets/Omni/Experimental/Streaming/`(Core・Formats・Unity)、`Assets/Omni/Experimental/VirtualGeometry/Streaming/`(`CellHeightGrid`、`StreamedCellHeightSource`、`StreamedPlanetHeightProvider`、`CellHeightPackBaker`、`StreamedTerrainConnector`、色: `CellTileCache`、`StreamedCellTileSource`、`CellAlbedoPackBaker`)。VG 本体には `PlanetCellMeshBuilder.BuildFromHeights/GridDirections`、`IPlanetCellHeightSource`(`PlanetHeightTerrainSource.CellHeights`)を足した。
