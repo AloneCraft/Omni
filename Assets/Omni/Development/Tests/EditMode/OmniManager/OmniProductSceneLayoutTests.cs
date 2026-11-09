@@ -210,8 +210,8 @@ namespace Omni.Editor.Tests
                 "Samples was split into Experimental (DotsRadial) and Development/Distribution (UrpPackageSamples).");
             string experimental=Path.GetFullPath("Assets/Omni/Experimental");
             Assert.That(Directory.GetDirectories(experimental)
-                .Select(Path.GetFileName),Is.EquivalentTo(new[] { "DotsRadial", "Streaming", "VirtualGeometry" }),
-                "Streaming は Omni.Streaming(ストリーミング基盤。2026-10-19 追加、Docs/Plans/StreamingRuntime.md)。");
+                .Select(Path.GetFileName),Is.EquivalentTo(new[] { "DotsRadial", "Exploration", "Streaming", "VirtualGeometry" }),
+                "Exploration は Omni.Exploration.Core（共通探索ID/カタログ/履歴、Docs/Plans/SolarSystemScalableExploration.md）。Streaming は Omni.Streaming（Docs/Plans/StreamingRuntime.md）。");
             string distribution=Path.GetFullPath("Assets/Omni/Development/Distribution");
             Assert.That(Directory.GetDirectories(distribution)
                 .Select(Path.GetFileName),Is.EquivalentTo(new[] { "PackageSamples", "UrpPackageSamples" }));
