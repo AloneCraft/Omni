@@ -1714,6 +1714,10 @@ public static class OmniOpenEditorAutomation
                     TestMode.EditMode,
                     new[]
                     {
+                        "Omni.Editor.Manager.Tests.RadialLodGroupPresentationTests",
+                        "Omni.Editor.Manager.Tests.RadialCameraPhysicalOriginTests",
+                        "Omni.Editor.Manager.Tests.RadialSplitProjectionTests",
+                        "Omni.Editor.Manager.Tests.RadialGlobalRenderSystemTests",
                         "Omni.Editor.Manager.Tests.RadialSharedUnityTransformFastPathTests." +
                         "CameraLayerMask_RejectsUnrelatedRendererBeforePreciseWork",
                         "Omni.Editor.Manager.Tests.RadialSharedUnityTransformFastPathTests." +
