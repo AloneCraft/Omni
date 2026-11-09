@@ -1,0 +1,5 @@
+# 候補の検証記録は台帳の SHA-256 と同じバイト列で保持する。
+/exported.json -text
+/export-comparison.json -text
+/targeted-tests.xml -text
+/test-reuse-qualification.json -text

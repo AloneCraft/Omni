@@ -1,0 +1,17 @@
+{
+  "sha256": "aff87e4f3526c924f83250885532d0a1358f011055772399242d78db4632109a",
+  "previousSha256": "1d2d5d11a0e031b03d39eac0aae4122aa0ec1dc6141b6f6d1980671f294d0647",
+  "changedPackageFiles": [
+    "package/Editor/Build/OmniBrgDirectDrawShaderPolicy.cs",
+    "package/Editor/Build/OmniBrgDirectDrawShaderPolicy.cs.meta",
+    "package/Editor/Build/OmniShaderBuildPolicy.cs"
+  ],
+  "runtimeHlslAndConverterUnchanged": true,
+  "targetedTests": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-directdraw-main-gate-02-result\\targeted-tests.xml",
+  "targetedTestCount": 16,
+  "testExecutionInfrastructure": "Unavailable after XML completion; independently qualified complete test observations",
+  "reuseQualification": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-directdraw-main-gate-02-result\\reuse-qualification.json",
+  "exportGate": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-directdraw-finalize-export-03-result\\comparison.json",
+  "player": "NotRun",
+  "officialPackageReplaced": false
+}
