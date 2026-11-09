@@ -97,6 +97,8 @@ Run ID に候補 SHA、Editor 完全版、解決された URP の実体、試験
 | Galaxy相互作用 | `run-galaxy-interaction-regression-tests`（Scene View の操作テスト。Galaxy 本体は2026-10-13に削除済みで、Scene は不要） |
 | Logical 数学（Scalar／Position3／Vector3／Quaternion）の丸め・範囲外・変換を、BigInteger の厳密オラクルと突き合わせる（Unity Editor を使わないオフライン検証） | `powershell -NoProfile -ExecutionPolicy Bypass -File Tools/LogicalMathCheck/Run.ps1`。守備範囲、期待値の作り方、失敗検出力の実演は次の「Logical 数学の高精度オラクル」を参照する |
 
+SolarSystem の Player は地表 `.otp` を外部配信し、Player本体へ同梱しません。共有projectの `StreamingAssets` はUnityが一括コピーするため、ビルド後に `BuildReport.packedAssets` の埋込みが無いことと全入力packのlooseコピーのhash一致を確認し、所有する出力内のコピーだけを除きます。元Assetsを移動・削除せず、除外前のパス・サイズ・SHA-256は `external-packs-excluded.csv` に永続化します。未知・不足・重複・hash不一致・再解析pathは失敗とし、出力 `.otp` ゼロのガードも維持します。Windowsの外部地表packを別途配置する際はこの配布除外の後に行います。
+
 描画統合回帰の Case、Scene、結果状態と保証境界は [RenderingRegression.md](RenderingRegression.md) を参照します。`Unsupported` と `NotRun` は Passed に集約しません。
 
 コマンド追加・削除時はこの表を更新する前に、実際のValidateScriptと自動化テストを照合します。
