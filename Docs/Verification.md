@@ -4,6 +4,8 @@
 
 Grass の開始前拒否と要求状態の回帰は `run-editmode-tests:Omni.Editor.Manager.Tests.GrassSwitchPreflightTests`。実 Grass の生成・描画・復元・Player の受入は別途必要です。
 
+Radial 深度統合の非入力 Gate は `run-radial-depth-unification-tests`。Core と変換器、描画・深度・Picking の契約を既存の EditMode フィルターで確認する。実 OS 入力を含む Scene View 操作や製品 Player の結果は別に記録する。
+
 ## 証拠の原則
 
 - 内部状態、GPU画像、実入力、選択結果、性能値は別の観測です。一つの成功から他を推定しません。
