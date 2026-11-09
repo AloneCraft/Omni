@@ -51,3 +51,14 @@
 3. Build.cs の振り分けと Editor の `IsEligible` の統一、テスト。
 4. Editor の判定（コンパイル確認）と fixture テスト。
 5. 新しい候補 Core を書き出し、12 サンプル受入と SpeedTree（印なし）を確認。
+
+
+## PlayerでのDirectDraw専用Graphのvariant処理
+
+Shader Graphでは通常RadialとBRGが同じShaderを参照する。DirectDraw entryのsidecar参照をnullにしても、通常描画が使うShader内部のDOTS版は残る。BRGを保つためのKeepAll設定で、その不適合版もPlayerビルドへ入る場合がある。
+
+Build前処理では保存済みmanifestから、DirectDrawのSource Graphであり、非DirectDraw entryのBRG Shaderとして必要とされていないAssetパスだけを求める。そのGraphを公開APIで正規再Importし、依存ハッシュが変われば古い判定でビルドを続けない。Import時は呼出元の`Shader.globalRenderPipeline`を維持する。ここだけURPへ切り替えると、ファイル内容・meta・依存一覧が不変でもGraph自身の依存hashが変わることを3条件で確認した。PassのURP選択はコンパイル検査のscopeで行い、Importのscopeへ混ぜない。Shader列挙時はAssetパスで照合し、そのGraphのDOTS_INSTANCING_ONだけを除外する。通常版、手書きShader、未知Shader、正常BRGが必要とするGraphは残す。通常のShaderコンパイルErrorを成功表示で上書きしない。
+
+診断だけを消すAPIは使わない。DependencyHashとDirectDraw判定を保存した後の正規再Importでビルドが古い失敗programを持ち越さないようにし、同じ不適合版を再検査したときには実際のErrorを再検出できることを要求する。DirectDrawと正常BRGが同じGraphを必要とする混在は一括除外しない。その保護で残る不適合variantの問題は別条件として扱い、正常BRGを落として解決にしない。
+
+限定実験07では通常24・正常control DOTS20を保持して対象DOTS20を除外し、Build Error0、依存hash不変、その後の不適合再検出と全入力復元を確認した。これは少数variantのAssetBundle実験であり、製品のPlayer受入を代替しない。製品実装の限定Main Gateと新候補Player Gateの結果は工程別に記録する。
