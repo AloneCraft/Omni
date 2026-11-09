@@ -4403,14 +4403,26 @@ MonoBehaviour:
   generationBudget: 32
   enableFrustumCulling: 1
   enableOcclusionCulling: 1
+  lodBudgetMode: 0
+  lodBudgetSignals: 7
+  indexedTerrain: 0
+  gpuTerrainRecords: 0
+  geomorph: 0
   targetPixels: 2
   hysteresis: 0.1
   maximumLevel: 16
   skirtQuads: 2
   horizonCulling: 1
+  errorMetric: 1
+  minimumGrazingSine: 0.1
+  gpuGenerationShader: {fileID: 0}
+  maximumGpuInFlightCells: 256
+  packedTerrain: 0
+  exactTerrainSlots: 1024
   radius: 1737400
   heightShiftThreshold: 1024
   buildMillisecondsPerFrame: 4
+  gridQuads: 64
   workerCount: 6
 --- !u!114 &1448365484
 MonoBehaviour:

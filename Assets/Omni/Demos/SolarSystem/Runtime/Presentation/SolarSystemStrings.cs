@@ -63,6 +63,11 @@ namespace Omni.SolarSystem{
         private static Dictionary<string,(string en,string ja)> Build(){
             var t=new Dictionary<string,(string,string)>();
             void Add(string id,string en,string ja)=>t.Add(id,(en,ja));
+            Add("stream.wait","Preparing surface ahead — slowing movement","移動先の地表を生成中：移動速度を調整しています");
+            Add("stream.capacity","Surface preparation reached its memory budget","移動先の地表準備がメモリ予算に達しています");
+            Add("stream.failed","Surface data could not be prepared","移動先の地表データを準備できませんでした");
+            Add("tour.failed","The tour stopped because the surface could not be prepared.","地表の準備を完了できなかったため、ツアーを停止しました。");
+            Add("stream.unavailable","Waiting for a valid surface view","地表の視点情報を確認しています");
             // 天体名
             Add("body.Sun","Sun","太陽");Add("body.Mercury","Mercury","水星");Add("body.Venus","Venus","金星");Add("body.Earth","Earth","地球");Add("body.Moon","Moon","月");
             Add("body.Mars","Mars","火星");Add("body.Phobos","Phobos","フォボス");Add("body.Deimos","Deimos","ダイモス");

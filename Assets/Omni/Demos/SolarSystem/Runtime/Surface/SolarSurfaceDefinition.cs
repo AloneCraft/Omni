@@ -40,6 +40,10 @@ namespace Omni.SolarSystem.Surface{
         /// <summary>VG の Cell の階層の上限と目標の画素。</summary>
         public int MaximumLevel{get;set;}
         public float TargetPixels{get;set;}=4f;
+        /// <summary>元データの赤道上の1画素の長さ(m)。焼成タイルや常駐祖先の分解能とは独立。0は未知。</summary>
+        public double SourceAlbedoMeters{get;set;}
+        public double SourceHeightMeters{get;set;}
+
         /// <summary>実データの帯域より細かい細部(増幅): 振幅(m)、Hurst 指数、種。遮断波長は焼いた階層の 2 quad。</summary>
         public double DetailAmplitudeMeters{get;set;}
         public double DetailHurst{get;set;}
@@ -152,6 +156,18 @@ namespace Omni.SolarSystem.Surface{
             },
         };
 
+        private static void ConfigureSourceResolution(SolarSurfaceDefinition d){
+            switch(d.Body){
+                case SolarBody.Mars:d.SourceAlbedoMeters=1480;d.SourceHeightMeters=926;return;
+                case SolarBody.Mercury:d.SourceAlbedoMeters=665;d.SourceHeightMeters=665;return;
+                case SolarBody.Moon:d.SourceAlbedoMeters=667;d.SourceHeightMeters=473.8;return;
+                case SolarBody.Earth:d.SourceAlbedoMeters=2*Math.PI*d.ReferenceRadiusMeters/8192;d.SourceHeightMeters=2*Math.PI*d.ReferenceRadiusMeters/2880;return;
+            }
+            int width=d.Body switch{SolarBody.Ariel=>2048,SolarBody.Ceres=>7383,SolarBody.Iapetus=>5760,SolarBody.Miranda=>1024,SolarBody.Oberon=>2048,SolarBody.Titania=>2048,SolarBody.Umbriel=>1024,_=>8192};
+            d.SourceAlbedoMeters=2*Math.PI*d.ReferenceRadiusMeters/width;
+            // 画像から推定した高さに、独立した実測DEMの精度を与えない。
+            d.SourceHeightMeters=d.LocalTerrain?0:d.SourceAlbedoMeters;
+        }
         static SolarSurfaceCatalog()
         {
             foreach (SolarSurfaceDefinition definition in SolarEstimatedSurfaceDefinitions.CreateAll())
@@ -168,6 +184,7 @@ namespace Omni.SolarSystem.Surface{
                 definition.Ready=true; // 検証済みの提供元を公開。推定地形の精度保証ではない。
                 s_Definitions.Add(definition.Body, definition);
             }
+            foreach(var definition in s_Definitions.Values)ConfigureSourceResolution(definition);
         }
 
         /// <summary>実行時に使える(pack がそろった)天体の定義。</summary>

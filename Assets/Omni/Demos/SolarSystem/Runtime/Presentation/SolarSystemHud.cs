@@ -726,7 +726,9 @@ namespace Omni.SolarSystem{
                 +SolarSystemStrings.Format("status.sunlight",SolarSystemStrings.BodyName(this.m_Director.Lighting.Target),
                     (this.m_Director.Lighting.TargetDistance/PlanetEphemeris.AstronomicalUnitMeters).ToString("0.000",CultureInfo.InvariantCulture));
             this.m_Fps.text=this.m_SmoothedFrameSeconds>0?SolarSystemStrings.Format("status.fps",(1/this.m_SmoothedFrameSeconds).ToString("0.0",CultureInfo.InvariantCulture),(this.m_SmoothedFrameSeconds*1000).ToString("0.0",CultureInfo.InvariantCulture)):"";
-            this.m_Warning.text=clock.RangeLimited?SolarSystemStrings.Get("warn.range")
+            this.m_Warning.text=camera.Surface is ISolarSurfaceMotion motion&&!string.IsNullOrEmpty(motion.MotionStatus)?SolarSystemStrings.Get(motion.MotionStatus)
+                :!string.IsNullOrEmpty(this.m_Director.ExplorationFailure)?SolarSystemStrings.Get("tour.failed")
+                :clock.RangeLimited?SolarSystemStrings.Get("warn.range")
                 :Omni.BatchRendering.OmniForwardLightingNotice.IsActive?Omni.BatchRendering.OmniForwardLightingNotice.Text(SolarSystemStrings.Language==SolarLanguage.Japanese):"";
             this.RefreshBodyButtons();
             this.UpdateScene();

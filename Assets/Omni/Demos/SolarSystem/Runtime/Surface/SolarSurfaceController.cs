@@ -17,7 +17,7 @@ namespace Omni.SolarSystem.Surface{
     /// カメラには <see cref="ISolarSurfaceProbe"/> として地面の高さを答える(地面までのズーム、地面基準の最低高度)。
     /// </summary>
     [DefaultExecutionOrder(-95)]
-    public sealed class SolarSurfaceController:MonoBehaviour,ISolarSurfaceProbe,ISolarMeshSurfaceProbe{
+    public sealed partial class SolarSurfaceController:MonoBehaviour,ISolarSurfaceProbe,ISolarMeshSurfaceProbe{
         public const double EyeHeight=2.0;
         private static readonly int SolarBodyId=Shader.PropertyToID("_SolarBody");
         private static readonly int TilesId=Shader.PropertyToID("_SolarTerrainTiles");
@@ -171,6 +171,11 @@ namespace Omni.SolarSystem.Surface{
             RenderPipelineManager.endCameraRendering+=this.ObserveNavigationCut;
             if(this.m_Rig!=null){
                 this.m_Terrain=this.m_Rig.GetComponent<PlanetHeightTerrainSource>();
+                if(this.m_Terrain!=null){
+                    this.m_Terrain.VisibleGenerationFirst=true;
+                    // 近接frameの反復比較が未合格の間はLegacyを既定とする。Jobsは明示指定で検証できる。
+                    if(Application.platform==RuntimePlatform.WindowsEditor){this.ProgressiveExplorationEnabled=true;this.m_Terrain.UseLocalHeightBounds=true;this.m_Terrain.CpuBuildBackend=PlanetCpuBuildBackend.Legacy;}
+                }
                 this.m_RigPose=this.m_Rig.GetComponent<L.Transform>();
                 this.m_Rig.SetActive(false);
                 // ストリーミングの部品は実行時に付ける(クラス名とファイル名が違い、Scene に保存すると MonoScript が引けない)。
@@ -183,9 +188,10 @@ namespace Omni.SolarSystem.Surface{
         }
 
         private void OnDisable(){
+            this.CancelPrewarm();
             RenderPipelineManager.endCameraRendering-=this.ObserveNavigationCut;
             this.m_NavigationFrame=-1000;
-            if(!Application.isPlaying){return;}
+            if(!Application.isPlaying&&this.m_Definition==null&&this.m_Streaming==null&&this.m_MeshSessions.Count==0&&!this.m_HidingOverlays)return;
             if(this.m_Director!=null&&this.m_Director.CameraController.Surface==(ISolarSurfaceProbe)this){this.m_Director.CameraController.Surface=null;}
             this.EndSession();
             foreach(var meshSession in this.m_MeshSessions.Values)meshSession.Dispose();this.m_MeshSessions.Clear();this.m_MeshFailures.Clear();this.m_MeshRevision++;
@@ -198,6 +204,8 @@ namespace Omni.SolarSystem.Surface{
 
         private void Update(){
             if(!Application.isPlaying||this.m_Director==null||!this.m_Director.Started||this.m_Rig==null||this.m_Terrain==null){return;}
+            this.m_Prewarm.Poll();
+            if(this.m_PrewarmInterest!=null&&this.m_Validated==true&&this.SurfaceRootsReady()){this.m_PrewarmInterest.Dispose();this.m_PrewarmInterest=null;}
             SolarBody? candidate=this.Candidate(out double altitudeRadii,out SolarSurfaceDefinition candidateDefinition);
             bool shadingValid=this.m_Shading!=null&&this.m_Shading.isActiveAndEnabled&&this.m_Shading.Valid;
             bool ready=this.TerrainReady();
@@ -207,7 +215,7 @@ namespace Omni.SolarSystem.Surface{
             this.m_Switch.Step(new SolarSurfaceSwitch.Input(candidate,altitudeRadii,warm,cool,ready,shadingValid,this.m_Director.CompareActive||this.Failure!=null&&candidate==this.FailedBody));
 
             if(this.m_Switch.TerrainActive&&this.m_Definition==null){
-                if(!this.BeginSession(this.m_Switch.Body.Value)){this.m_Switch.Reset();}
+                if(this.BeginSession(this.m_Switch.Body.Value)==SolarSurfaceSessionStart.Failed){this.m_Switch.Reset();}
             }
             if(this.m_Definition!=null){
                 this.ApplyPose();
@@ -249,13 +257,21 @@ namespace Omni.SolarSystem.Surface{
             return best;
         }
 
-        private bool BeginSession(SolarBody body){
-            if(!this.TryDefinition(body,out SolarSurfaceDefinition definition)){return false;}
-            if(this.m_TerrainMaterial==null){this.Fail(body,"地形の Material がありません。");return false;}
+        private SolarSurfaceSessionStart BeginSession(SolarBody body){
+            if(!this.TryDefinition(body,out SolarSurfaceDefinition definition)){return SolarSurfaceSessionStart.Failed;}
+            if(this.m_TerrainMaterial==null){this.Fail(body,"地形の Material がありません。");return SolarSurfaceSessionStart.Failed;}
+            var take=this.TakePrewarm(definition,out var prepared);
+            if(take==SolarPrewarmTake.Pending)return SolarSurfaceSessionStart.Pending;
             try{
                 this.m_Definition=definition;this.m_Validated=null;
-                if(definition.LocalTerrain){return this.BeginLocalSession(definition);}
-                this.m_Streaming=SolarSurfaceStreaming.Create(definition);
+                if(definition.LocalTerrain){this.m_PreparedHeights=prepared?.Heights;return this.BeginLocalSession(definition)?SolarSurfaceSessionStart.Started:SolarSurfaceSessionStart.Failed;}
+                this.m_Streaming=prepared?.Streaming;
+                if(this.m_Streaming==null){
+                    var verification=string.IsNullOrEmpty(this.PrewarmCacheRoot)?null:SolarSurfaceStreaming.CaptureLocal(definition,this.PrewarmCacheRoot);
+                    if(verification!=null){this.m_Streaming=SolarSurfaceStreaming.CreateLocal(verification);this.m_Streaming.Promote(verification);}
+                    else this.m_Streaming=SolarSurfaceStreaming.Create(definition);
+                }
+                this.m_PrewarmInterest=prepared?.Interest;
                 this.m_Connector.Connect(this.m_Terrain,this.m_Streaming.Host,definition.HeightLayer,definition.PackMaximumLevel);
                 this.m_Tiles=new CellTileCache(definition.TileCacheSlices,definition.AlbedoTileSize);
                 this.m_Connector.ConnectTiles(this.m_Streaming.Host,definition.AlbedoLayer,definition.AlbedoMaximumLevel,this.m_Tiles,definition.AlbedoBorder);
@@ -277,6 +293,7 @@ namespace Omni.SolarSystem.Surface{
                 this.m_Material.SetTexture(TilesId,this.m_Tiles.Texture);
                 this.m_Terrain.Material=this.m_Material;
                 this.m_Terrain.BuildMillisecondsPerFrame=4f;
+                this.ConfigureSurfaceDetails(definition);
                 this.m_Terrain.Configure(this.m_Heights,(float)radius,definition.MaximumLevel,definition.TargetPixels);
                 this.m_Driver.Attach(this.m_Streaming.Host,this.m_Streaming.FrameBudget);
                 this.m_Driver.BackgroundPump=true;
@@ -284,12 +301,12 @@ namespace Omni.SolarSystem.Surface{
                 // ここで pool を 1 回だけ確保する(非アクティブの間に全部を設定してから有効にする)。
                 this.m_Rig.SetActive(true);
                 Debug.Log("[SolarSurface] "+body+": streaming from "+this.m_Streaming.Location);
-                return true;
+                return SolarSurfaceSessionStart.Started;
             }catch(Exception error){
                 Debug.LogException(error);
-                this.EndSession();
+                prepared?.Dispose();this.EndSession();
                 this.Fail(body,error.Message);
-                return false;
+                return SolarSurfaceSessionStart.Failed;
             }
         }
 
@@ -341,7 +358,8 @@ namespace Omni.SolarSystem.Surface{
         // Earth/Venusも描画と接地は同じ高さ供給元を使う。架空のpackを作らない。
         private bool BeginLocalSession(SolarSurfaceDefinition definition){
             double radius=definition.ReferenceRadiusMeters;
-            if(definition.Body==SolarBody.Earth){
+            if(this.m_PreparedHeights!=null){this.m_Heights=this.m_PreparedHeights;this.m_PreparedHeights=null;}
+            else if(definition.Body==SolarBody.Earth){
                 if(this.m_EarthHeights==null){throw new InvalidOperationException("Earth GEBCO08 height data is not configured");}
                 byte[] bytes=this.m_EarthHeights.bytes;
                 if(bytes.Length!=2880*1440*4){throw new InvalidOperationException("Earth height grid size mismatch");}
@@ -374,6 +392,7 @@ namespace Omni.SolarSystem.Surface{
                 this.m_Material.SetVector("_SolarEarth",globe.GetVector("_SolarEarth"));
             }
             this.m_Terrain.Material=this.m_Material;this.m_Terrain.BuildMillisecondsPerFrame=4f;
+            this.ConfigureSurfaceDetails(definition);
             this.m_Terrain.Configure(this.m_Heights,(float)radius,definition.MaximumLevel,definition.TargetPixels);
             this.m_Validated=true;this.ApplyPose();this.m_Rig.SetActive(true);
             Debug.Log("[SolarSurface] "+definition.Credits);
@@ -397,12 +416,16 @@ namespace Omni.SolarSystem.Surface{
         }
 
         private void EndSession(){
+            this.ReleaseProgressiveContact();
+            this.CancelMotion();
             this.m_NavigationFrame=-1000;this.m_NavigationCamera=null;this.m_NavigationDefinition=null;
             if(this.m_Rig!=null){this.m_Rig.SetActive(false);}
             if(this.m_Connector!=null){this.m_Connector.Disconnect();}
             // StreamingBehaviour.Attach は前の host を破棄する。
             if(this.m_Driver!=null){this.m_Driver.BackgroundPump=false;this.m_Driver.Attach(null,this.m_Driver.Budget);}
-            this.m_Streaming=null;
+            this.m_PrewarmInterest?.Dispose();this.m_PrewarmInterest=null;
+            this.m_Streaming?.Dispose();this.m_Streaming=null;this.m_PreparedHeights=null;
+            if(this.m_Terrain!=null)this.m_Terrain.CellProperties=null;
             this.m_Tiles?.Dispose();this.m_Tiles=null;
             if(this.m_Material!=null){Destroy(this.m_Material);this.m_Material=null;}
             this.m_Heights=null;this.m_Definition=null;this.m_Validated=null;
@@ -410,9 +433,12 @@ namespace Omni.SolarSystem.Surface{
 
         // 地形の準備: 高さの pack が定義と一致し、6 面のルートの Cell ができ、描いた Cell がある。
         private bool TerrainReady(){
+            return this.SurfaceRootsReady()&&this.m_Terrain.LastDrawnCells>0;
+        }
+        private bool SurfaceRootsReady(){
             if(this.m_Definition==null||this.m_Validated!=true||!this.m_Terrain.isActiveAndEnabled){return false;}
             for(int face=0;face<6;face++){if(!this.m_Terrain.IsReady(PlanetCellKey.Root(face))){return false;}}
-            return this.m_Terrain.LastDrawnCells>0;
+            return true;
         }
 
         // Director が天体へ書いたのと同じ暦の値で、リグの Logical の位置と姿勢を書く(倍率 1)。
@@ -458,7 +484,7 @@ namespace Omni.SolarSystem.Surface{
             bool fresh=this.m_Terrain.LastSelectFrame==Time.frameCount;
             this.m_NavigationReadiness=new SolarSurfaceReadiness(
                 fresh&&this.m_Definition!=null&&this.m_Validated==true&&this.m_Terrain.isActiveAndEnabled,
-                this.TerrainReady(),this.m_Terrain.LastDrawnCells,this.m_Terrain.LastNotReadyCells,
+                this.SurfaceRootsReady(),this.m_Terrain.LastDrawnCells,this.m_Terrain.LastNotReadyCells,
                 this.m_Terrain.PendingGeneration,this.m_Terrain.DroppedClusters,this.m_Terrain.LastDescribeFailedCells);
             this.m_NavigationCamera=camera;this.m_NavigationDefinition=this.m_Definition;this.m_NavigationFrame=Time.frameCount;
         }
@@ -489,6 +515,7 @@ namespace Omni.SolarSystem.Surface{
         public bool IsSurfaceBody(SolarBody body)=>SolarBodies.HasRealShape(body)?this.MeshSession(body)!=null:this.m_Definition!=null&&this.m_Definition.Body==body&&this.m_Validated==true&&this.m_Switch.TerrainActive;
 
         public bool TryGroundRadius(SolarBody body,Double3 direction,out double radius){
+            using var measure=SolarExecutionMarkers.Ground.Auto();
             if(SolarBodies.HasRealShape(body))return this.SampleMesh(body,direction,out radius)==SolarMeshGroundStatus.Hit;
             if(!this.TryDefinition(body,out SolarSurfaceDefinition definition)){radius=0;return false;}
             radius=definition.ReferenceRadiusMeters+definition.HeightMaximumMeters;
@@ -497,6 +524,10 @@ namespace Omni.SolarSystem.Surface{
             if(!(length>0)){return false;}
             double height=this.m_Heights.SampleHeightMeters(direction.X/length,direction.Y/length,direction.Z/length,0.05);
             if(double.IsNaN(height)||double.IsInfinity(height)){return false;}
+            if(this.ProgressiveExplorationEnabled&&this.m_Director.ExplorationRunning&&this.m_ContactDefinition==definition){
+                if(!this.TryProgressiveGround(direction*(1/length),out double meshHeight))return false;
+                height=Math.Max(height,meshHeight);
+            }
             radius=definition.ReferenceRadiusMeters+height;
             return true;
         }
@@ -505,8 +536,9 @@ namespace Omni.SolarSystem.Surface{
 
 namespace Omni.SolarSystem.Surface{
     /// <summary>Venusの説明付き手続き地形の基準面。実測標高を意味しない。</summary>
-    internal sealed class SolarLevelHeight:VirtualGeometry.World.IThreadSafePlanetHeightProvider{
+    internal sealed class SolarLevelHeight:VirtualGeometry.World.IThreadSafePlanetHeightProvider,VirtualGeometry.World.IPlanetHeightBoundsSource{
         public double MaximumAbsoluteHeightMeters=>0;
+        public bool TryGetHeightRange(in VirtualGeometry.World.PlanetCellFrame frame,double spacing,out double minimum,out double maximum){minimum=maximum=0;return true;}
         public double SampleHeightMeters(double x,double y,double z,double spacingMeters)=>0;
     }
 }

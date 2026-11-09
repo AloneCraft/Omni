@@ -367,7 +367,7 @@ namespace Omni.SolarSystem.Tests{
         public void ReadinessChangesDoNotInstantlyReplaceTheVelocity(){
             var clock=new SolarLandingProgress();clock.Advance(.01,false);
             Assert.That(clock.Rate,Is.InRange(.95,1));clock.Advance(10,false);
-            clock.Advance(.01,true);Assert.That(clock.Rate,Is.InRange(.15,.17));
+            clock.Advance(.01,true);Assert.That(clock.Rate,Is.InRange(0,.02));
         }
         private static double Progress(int fps){
             var clock=new SolarLandingProgress();

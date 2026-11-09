@@ -2,6 +2,12 @@ using System.Collections.Generic;
 using Omni.SolarSystem.Ephemeris;
 
 namespace Omni.SolarSystem{
+    /// <summary>地表実装への依存を増やさず、選択と移動意図を先行準備へ伝える任意境界。</summary>
+    public interface ISolarSurfacePrewarm{
+        void SelectPrewarm(SolarBody? body);
+        void SetPrewarmArrival(SolarBody body,Double3 localDirection);
+        void CancelPrewarm();
+    }
     /// <summary>
     /// 地表(VG の地形)を持つ天体の、地面の高さの問い合わせ口。カメラ(<see cref="SolarSystemCameraController"/>)はこれだけを見て、
     /// 地形の天体では「地面からの高度」でズーム・速度・最低高度を決める。実装は Omni.SolarSystem.Surface(SolarSurfaceController)。
@@ -22,7 +28,7 @@ namespace Omni.SolarSystem{
         /// <summary>現在描く地形cutが有効で、カメラを進められるか。将来のLODを作るキューの有無とは分ける。</summary>
         bool NavigationReady{get;}
         /// <summary>
-        /// 地形が落ち着いているか(未取得・未生成の Cell が無い)。観察の完了に使い、生成キューだけで降下速度を変えない。
+        /// 地形が落ち着いているか(未取得・未生成の Cell が無い)。観察の完了に使う。移動は別のISolarSurfaceMotionで予定経路の準備状況を評価する。
         /// 地形が有効でない天体は true。
         /// </summary>
         bool Settled{get;}
@@ -53,7 +59,9 @@ namespace Omni.SolarSystem{
             this.Pending=pending;this.Dropped=dropped;this.DescribeFailed=describeFailed;
         }
         /// <summary>描画cutの完全性が進行の条件。未表示の次LODを作っているだけなら進める。</summary>
-        public bool NavigationReady=>this.Validated&&this.RootsReady&&this.Drawn>0&&this.Unavailable==0&&this.Pending>=0&&this.Dropped==0&&this.DescribeFailed==0;
+        public bool NavigationReady=>this.MotionObservationReady&&this.Drawn>0;
+        /// <summary>画面外で描画数が0でも、未準備・失敗のない新しい観測なら将来経路を評価できる。</summary>
+        public bool MotionObservationReady=>this.Validated&&this.RootsReady&&this.Unavailable==0&&this.Pending>=0&&this.Dropped==0&&this.DescribeFailed==0;
         /// <summary>近景を観察し終える前には、描画cutに加えて生成仕事の完了を確認する。</summary>
         public bool Settled=>this.NavigationReady&&this.Pending==0;
     }

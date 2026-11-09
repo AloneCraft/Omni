@@ -20,9 +20,9 @@ namespace Omni.SolarSystem.Tests{
         [TestCase(0)]
         [TestCase(4)]
         [TestCase(1024)]
-        public void FutureRefinementDoesNotBrakeACompleteVisibleCut(int pending){
+        public void VisibleCutCompletenessIsIndependentOfFutureRefinement(int pending){
             var readiness=new SolarSurfaceReadiness(true,true,200,0,pending);
-            Assert.That(readiness.NavigationReady,Is.True,"次LODの仕事だけでカメラを加減速させない");
+            Assert.That(readiness.NavigationReady,Is.True,"現在の描画完全性と経路の移動許可は別の契約");
             Assert.That(readiness.Settled,Is.EqualTo(pending==0),"観察の完了は生成仕事が終わってから");
         }
 
@@ -39,7 +39,7 @@ namespace Omni.SolarSystem.Tests{
         }
 
         [Test]
-        public void AlternatingFutureWorkDoesNotModulateTheNavigationClock(){
+        public void VisibleReadinessAloneDoesNotMeasureTheRequiredFutureRegion(){
             var clock=new SolarLandingProgress();
             for(int frame=0;frame<120;frame++){
                 var readiness=new SolarSurfaceReadiness(true,true,200,0,frame%2==0?4:0);

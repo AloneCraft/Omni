@@ -114,6 +114,9 @@ namespace Omni.SolarSystem.Surface{
             public int readinessDrawn,readinessUnavailable,readinessPending,readinessDescribeFailed;
             public long readinessDropped;
             public double waitedSeconds;
+            public string cameraLogicalPosition="",cameraRotation="",motionStatus="";
+            public double requestedSpeed,appliedSpeed,motionRate,predictionHorizonSeconds,readyMotionSeconds,nadirSourcePixelsEstimate,generationLatencySeconds;
+            public int requiredDetailStage,predictionOwnedCells,predictionCapacity;
             public bool timedOut,passed;
             public string note="";
             public string file="";
@@ -244,10 +247,21 @@ namespace Omni.SolarSystem.Surface{
                 summary.readinessDrawn=readiness.Drawn;summary.readinessUnavailable=readiness.Unavailable;
                 summary.readinessPending=readiness.Pending;summary.readinessDropped=readiness.Dropped;summary.readinessDescribeFailed=readiness.DescribeFailed;
                 summary.navigationReady=readiness.NavigationReady;summary.settled=readiness.Settled;
+                // 撮影を行った同じrender callbackで、移動要求と実際に適用した速度を対応付ける。
+                summary.cameraLogicalPosition=camera.Position.ToString();summary.cameraRotation=camera.Rotation.ToString("R");
+                summary.requestedSpeed=camera.RequestedSpeed;summary.appliedSpeed=camera.LastSpeed;summary.motionRate=surface.Rate;
+                summary.motionStatus=surface.MotionStatus??"";summary.predictionHorizonSeconds=surface.HorizonSeconds;summary.readyMotionSeconds=surface.ReadyMotionSeconds;
+                summary.requiredDetailStage=surface.RequiredDetailStage;
+                if(SolarSurfaceCatalog.TryGet(this.m_Body,out var definition)){
+                    // 真下を見た場合の推定値。斜面の実際の拡大率はShaderの画素微分で決める。
+                    double projection=height/(2*Math.Tan(renderCamera.fieldOfView*Math.PI/360));
+                    summary.nadirSourcePixelsEstimate=definition.SourceAlbedoMeters*projection/Math.Max(.001,summary.groundAltitudeMeters);
+                }
                 var t=surface.Terrain;
                 if(t!=null&&t.isActiveAndEnabled){
                     summary.lastSelectFrame=t.LastSelectFrame;summary.drawnCells=t.LastDrawnCells;summary.notReadyCells=t.LastNotReadyCells;summary.pendingCells=t.PendingGeneration;summary.builtCells=t.BuiltCells;
                     summary.poolUsed=t.UsedSlots;summary.poolCapacity=t.PoolCapacity;summary.starvedRequests=t.StarvedRequests;
+                    summary.predictionOwnedCells=t.PredictionOwnedCells;summary.predictionCapacity=t.PredictionCapacity;summary.generationLatencySeconds=t.LastPredictionLatencySeconds;
                 }
             },summary,!expectNear);
             summary.readbackCompletedFrame=Time.frameCount;

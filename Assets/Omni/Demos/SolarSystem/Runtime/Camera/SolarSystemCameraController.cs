@@ -146,7 +146,72 @@ namespace Omni.SolarSystem{
             double Radius(SolarBody body);
         }
 
+        private SolarSystemCameraController m_PredictionCamera;
+        private float m_PendingZoom;
+        private Vector2 m_PendingOrbit;
+        private bool m_ManualMotionActive;
+        public double RequestedSpeed{get;private set;}
+        /// <summary>UIの要求経路と予測を分離し、停止中も同じ移動意図を先読みする。</summary>
         public void Update(SolarSystemInputSnapshot input,IBodyState bodies){
+            if(!(this.Surface is ISolarSurfaceMotion motion)||input.DeltaTime<=0||input.Jump.HasValue||input.Release){
+                if(input.Jump.HasValue||input.Release){if(input.Release)(this.Surface as ISolarSurfacePrewarm)?.CancelPrewarm();this.CancelPendingSurfaceInput();motionReset();}
+                this.UpdateUnconstrained(input,bodies);return;
+            }
+            if(this.m_Mode==Mode.Follow){
+                if(input.Scroll!=0&&Math.Sign(input.Scroll)!=Math.Sign(this.m_PendingZoom))this.m_PendingZoom=0;
+                this.m_PendingZoom+=input.Scroll;
+                if(input.OrbitDelta!=Vector2.zero&&Vector2.Dot(input.OrbitDelta,this.m_PendingOrbit)<0)this.m_PendingOrbit=Vector2.zero;
+                this.m_PendingOrbit+=input.OrbitDelta;
+                input.Scroll=this.m_PendingZoom;input.OrbitDelta=this.m_PendingOrbit;
+            }
+            double dt=input.DeltaTime;
+            if(this.m_Mode!=Mode.Travel&&input.Move.sqrMagnitude<1e-8f&&input.Scroll==0&&input.OrbitDelta==Vector2.zero){
+                this.UpdateUnconstrained(input,bodies);this.LastSpeed=0;this.RequestedSpeed=0;
+                if(this.m_ManualMotionActive){motion.CancelMotion();this.m_ManualMotionActive=false;}
+                return;
+            }
+            this.m_ManualMotionActive=true;
+            SolarBody body=this.m_Target;
+            if(this.m_Mode==Mode.Free)this.SurfaceAltitude(this.m_Position,bodies,out body);
+            if(this.m_PredictionCamera==null)this.m_PredictionCamera=(SolarSystemCameraController)this.MemberwiseClone();
+            SolarMotionPose Sample(double seconds){
+                var prediction=this.m_PredictionCamera;prediction.CopyPredictionState(this);
+                var future=input;future.DeltaTime=(float)seconds;
+                future.LookDelta=input.LookDelta;
+                future.Scroll=input.Scroll*(float)Math.Clamp(seconds/dt,0,1);
+                future.OrbitDelta=input.OrbitDelta*(float)Math.Clamp(seconds/dt,0,4);
+                prediction.UpdateUnconstrained(future,bodies);
+                return new SolarMotionPose(prediction.Position,prediction.Rotation);
+            }
+            var start=Sample(0);var wanted=Sample(dt);
+            this.RequestedSpeed=SolarSystemMath.Difference(wanted.Position,start.Position).Length/dt;
+            double allowed=motion.AdvanceMotion(body,dt,Sample),fraction=Math.Clamp(allowed/dt,0,1);
+            var accepted=input;accepted.DeltaTime=(float)allowed;accepted.Scroll*=(float)fraction;accepted.OrbitDelta*=(float)fraction;
+            this.UpdateUnconstrained(accepted,bodies);
+            this.m_PendingZoom-=accepted.Scroll;this.m_PendingOrbit-=accepted.OrbitDelta;
+            this.LastSpeed=this.RequestedSpeed*fraction;
+            void motionReset(){(this.Surface as ISolarSurfaceMotion)?.CancelMotion();}
+        }
+        private void CopyPredictionState(SolarSystemCameraController source){this.m_Position=source.m_Position;this.m_Rotation=source.m_Rotation;this.m_Mode=source.m_Mode;this.m_Target=source.m_Target;this.m_Offset=source.m_Offset;this.m_TravelStartOffset=source.m_TravelStartOffset;this.m_TravelEndOffset=source.m_TravelEndOffset;this.m_TravelStartRotation=source.m_TravelStartRotation;this.m_TravelElapsed=source.m_TravelElapsed;this.m_TravelDuration=source.m_TravelDuration;this.m_SpeedFactor=source.m_SpeedFactor;this.m_BodyLocked=source.m_BodyLocked;this.m_LocalOffset=source.m_LocalOffset;this.m_LocalRotation=source.m_LocalRotation;this.Surface=source.Surface;this.Frames=source.Frames;this.CloudApproachEnabled=source.CloudApproachEnabled;this.MinimumAltitudeFraction=source.MinimumAltitudeFraction;}
+        /// <summary>Directorの自動経路も手動と同じ地表生成ゲートを通す。</summary>
+        public double AdvanceSurfacePath(SolarBody body,double dt,Func<double,SolarMotionPose> sample){
+            this.CancelPendingSurfaceInput();
+            double allowed=this.Surface is ISolarSurfaceMotion motion?motion.AdvanceMotion(body,dt,sample):dt;
+            if(dt>0){this.RequestedSpeed=SolarSystemMath.Difference(sample(dt).Position,sample(0).Position).Length/dt;this.LastSpeed=SolarSystemMath.Difference(sample(allowed).Position,sample(0).Position).Length/dt;}
+            return allowed;
+        }
+        /// <summary>自動経路への切替で、未消化の手動入力だけを取り消す。経路の進行時計はリセットしない。</summary>
+        public void CancelPendingSurfaceInput(){this.m_PendingZoom=0;this.m_PendingOrbit=Vector2.zero;this.m_ManualMotionActive=false;}
+        /// <summary>PlaceOnSurfaceと同じ境界計算で将来姿勢を返す。実カメラ・モードを書き換えない。</summary>
+        public SolarMotionPose PreviewOnSurface(SolarBody body,Double3 direction,double altitude,Double3 forward,Double3 up,IBodyState bodies){
+            direction=direction.Normalized;double ground=bodies.Radius(body);
+            if(this.Surface!=null)this.Surface.TryGroundRadius(body,direction,out ground);
+            Matrix3 frame=this.Frames.BodyToWorld(body);
+            var position=SolarSystemMath.Add(bodies.Position(body),SolarSystemMath.Vector(frame*(direction*(ground+Math.Max(0,altitude)))));
+            var rotation=Q.LookRotation(SolarSystemMath.ToVector3((frame*forward).Normalized),SolarSystemMath.ToVector3((frame*up).Normalized));
+            return new SolarMotionPose(position,rotation);
+        }
+        private void UpdateUnconstrained(SolarSystemInputSnapshot input,IBodyState bodies){
             if(bodies==null){throw new ArgumentNullException(nameof(bodies));}
             if(this.m_Mode==Mode.Follow&&this.Surface is ISolarMeshSurfaceProbe mesh&&mesh.IsMeshBody(this.m_Target)&&!mesh.TryMeshUpperBound(this.m_Target,out _)&&!input.Release)return;
             double dt=Math.Max(0,(double)input.DeltaTime);
@@ -340,6 +405,7 @@ namespace Omni.SolarSystem{
         /// <summary>天体からのオフセット endOffset へ移動し、到着後はその天体を追従します。</summary>
         public void TravelTo(SolarBody target,Double3 endOffset,IBodyState bodies,double duration=TravelSeconds){
             if(!double.IsFinite(duration)||duration<=0){throw new ArgumentOutOfRangeException(nameof(duration));}
+            (this.Surface as ISolarSurfacePrewarm)?.SetPrewarmArrival(target,this.Frames!=null?this.Frames.BodyToWorld(target).Transposed*endOffset:endOffset);
             this.m_TravelDuration=duration;
             this.m_BodyLocked=false;
             this.m_TravelStartOffset=SolarSystemMath.Difference(this.m_Position,bodies.Position(target));

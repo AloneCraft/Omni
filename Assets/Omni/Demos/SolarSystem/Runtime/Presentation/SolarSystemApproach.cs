@@ -100,7 +100,8 @@ namespace Omni.SolarSystem{
         public SolarBody ExplorationBody=>this.m_ExplorationBody;
         public string ExplorationStage=>this.m_ExplorationPhase.ToString();
         public double ExplorationProgressSeconds=>this.m_ExplorationElapsed;
-        public const double ExplorationTransitSeconds=6,ExplorationDescentSeconds=14,ExplorationDepartureSeconds=8,ExplorationObservationSeconds=2;
+        // 太陽から全8惑星を回る基準尺は117秒。準備待ち時間は計測結果で別に扱う。
+        public const double ExplorationTransitSeconds=4,ExplorationDescentSeconds=7,ExplorationDepartureSeconds=3,ExplorationObservationSeconds=1;
 
         /// <summary>全8惑星のツアーを現在位置から開始する。操作で中断できる。</summary>
         public void BeginExplorationTour(){this.BeginExploration((SolarBody[])ExplorationPlanets.Clone());}
@@ -112,11 +113,15 @@ namespace Omni.SolarSystem{
         /// <summary>現在の視点を保持して自動探索を終了する。</summary>
         public void StopExploration(){
             if(!this.ExplorationRunning){return;}
+            (this.m_CameraController.Surface as ISolarSurfacePrewarm)?.CancelPrewarm();
             this.ExplorationRunning=false;this.m_Clock.SetPaused(this.m_ExplorationPreviousPaused);
+            (this.m_CameraController.Surface as ISolarSurfaceMotion)?.CancelMotion();
             this.m_Lighting.ForcedTarget=null;
         }
 
         private void BeginExploration(SolarBody[] plan){
+            this.m_CameraController.CancelPendingSurfaceInput();
+            (this.m_CameraController.Surface as ISolarSurfaceMotion)?.CancelMotion();
             this.StopExploration();this.ClearPresetView(preserveFov:true);
             this.m_CameraController.CloudApproachEnabled=true;this.m_ExplorationPlan=plan;this.m_ExplorationIndex=0;this.ExplorationVisited=0;this.ExplorationFailure=null;
             this.m_ExplorationPreviousPaused=this.m_Clock.Paused;this.m_Clock.SetPaused(true);this.ExplorationRunning=true;
@@ -142,6 +147,7 @@ namespace Omni.SolarSystem{
         private void BeginExplorationTransfer(){
             this.m_ExplorationBody=this.m_ExplorationPlan[this.m_ExplorationIndex];this.Select(this.m_ExplorationBody);
             this.m_ExplorationDirection=this.ExplorationLocalDirection(this.m_ExplorationBody);
+            (this.m_CameraController.Surface as ISolarSurfacePrewarm)?.SetPrewarmArrival(this.m_ExplorationBody,this.m_ExplorationDirection);
             Double3 offset=this.BodyToWorld(this.m_ExplorationBody)*(this.m_ExplorationDirection*(9*this.Radius(this.m_ExplorationBody)));
             this.m_ExplorationStart=this.m_CameraController.Position;
             this.m_ExplorationEnd=SolarSystemMath.Add(this.Position(this.m_ExplorationBody),SolarSystemMath.Vector(offset));
@@ -165,6 +171,19 @@ namespace Omni.SolarSystem{
             this.m_ExplorationElapsed=0;this.m_ExplorationProgress.Reset();
         }
 
+        private SolarMotionPose SampleExplorationRadial(double seconds,bool departing){
+            double duration=departing?ExplorationDepartureSeconds:ExplorationDescentSeconds;
+            double progress=Math.Clamp(seconds/duration,0,1),ease=ExplorationEase(progress);
+            double altitude=Math.Exp(Math.Log(this.m_ExplorationStartAltitude)*(1-ease)+Math.Log(this.m_ExplorationEndAltitude)*ease);
+            Matrix3 frame=this.BodyToWorld(this.m_ExplorationBody);Double3 up=this.m_ExplorationDirection,east=Double3.Cross(new Double3(0,1,0),up).Normalized;
+            var offset=frame*(up*(this.m_ExplorationGround+altitude));
+            var position=SolarSystemMath.Add(this.Position(this.m_ExplorationBody),SolarSystemMath.Vector(offset));
+            double pitch=(departing?8+82*ease:90-82*ExplorationEase(Math.Clamp((progress-.55)/.45,0,1)))*Math.PI/180;
+            Q rotation;
+            if(departing){var end=Q.LookRotation(SolarSystemMath.ToVector3(-(frame*up)),SolarSystemMath.ToVector3(frame*east));rotation=Q.Slerp(this.m_ExplorationStartRotation,end,(float)ease);}
+            else{var end=Q.LookRotation(SolarSystemMath.ToVector3(frame*(east*Math.Cos(pitch)-up*Math.Sin(pitch))),SolarSystemMath.ToVector3(frame*(up*Math.Cos(pitch)+east*Math.Sin(pitch))));rotation=Q.Slerp(this.m_ExplorationStartRotation,end,(float)ExplorationEase(Math.Min(1,progress/.2)));}
+            return new SolarMotionPose(position,rotation);
+        }
         private double ExplorationGroundRadius(SolarBody body,Double3 localDirection){
             double ground=this.Radius(body);
             if(this.CanLand(body)){this.m_CameraController.Surface.TryGroundRadius(body,localDirection,out ground);}
@@ -192,7 +211,7 @@ namespace Omni.SolarSystem{
             ISolarSurfaceProbe surface=this.m_CameraController.Surface;
             bool ready=!this.CanLand(body)||(surface!=null&&surface.IsSurfaceBody(body)&&surface.NavigationReady);
             if(this.m_ExplorationPhase==ExplorationPhase.Observe){
-                if(ready&&(!this.CanLand(body)||surface.Settled)){this.m_ExplorationElapsed+=dt;}
+                if(ready){this.m_ExplorationElapsed+=dt;}
                 if(this.m_ExplorationElapsed>=ExplorationObservationSeconds){
                     this.ExplorationVisited++;
                     if(this.m_ExplorationIndex+1==this.m_ExplorationPlan.Length){this.StopExploration();return;}
@@ -202,7 +221,12 @@ namespace Omni.SolarSystem{
             }
             bool departing=this.m_ExplorationPhase==ExplorationPhase.Depart;
             double duration=departing?ExplorationDepartureSeconds:ExplorationDescentSeconds;
-            this.m_ExplorationElapsed+=this.m_ExplorationProgress.Advance(dt,departing||ready);
+            this.m_ExplorationElapsed+=surface is ISolarSurfaceMotion
+                ?this.m_CameraController.AdvanceSurfacePath(body,dt,seconds=>this.SampleExplorationRadial(this.m_ExplorationElapsed+seconds,departing))
+                :this.m_ExplorationProgress.Advance(dt,departing||ready);
+            if(surface is ISolarSurfaceMotionFailure motionSurface&&!string.IsNullOrEmpty(motionSurface.MotionFailure)){
+                this.ExplorationFailure=motionSurface.MotionFailure;this.StopExploration();return;
+            }
             double progress=Math.Clamp(this.m_ExplorationElapsed/duration,0,1),ease=ExplorationEase(progress);
             double altitude=Math.Exp(Math.Log(this.m_ExplorationStartAltitude)*(1-ease)+Math.Log(this.m_ExplorationEndAltitude)*ease);
             double actualGround=this.ExplorationGroundRadius(body,this.m_ExplorationDirection);
@@ -226,7 +250,7 @@ namespace Omni.SolarSystem{
                 if(departing){
                     if(this.ExplorationVisited>0){this.m_ExplorationIndex++;}
                     this.BeginExplorationTransfer();
-                }else{this.m_ExplorationPhase=ExplorationPhase.Observe;this.m_ExplorationElapsed=0;}
+                }else{this.m_ExplorationPhase=ExplorationPhase.Observe;this.m_ExplorationElapsed=0;(surface as ISolarSurfaceMotion)?.CancelMotion();}
             }
         }
 
