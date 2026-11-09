@@ -58,7 +58,7 @@ namespace Omni.SolarSystem.Editor{
         /// <summary>Scene に保存する初期姿勢の時刻。Play 開始時は SolarSystemDirector が現在時刻（または指定時刻）へ置き直します。</summary>
         public static readonly DateTime BuildEpochUtc=new DateTime(2026,9,26,0,0,0,DateTimeKind.Utc);
         /// <summary>球の分割数（経度 × 緯度）。Radial の頂点ごとの写像で巨大な球が折れて見えないよう細かくします。</summary>
-        public const int SphereLongitudeSegments=512,SphereLatitudeSegments=256;
+        public const int SphereLongitudeSegments=1024,SphereLatitudeSegments=512;
         public const int RingAngularSegments=512,RingRadialSegments=16;
         /// <summary>太陽の発光の強さ（HDR 倍率）。4 では ACES で黄色一色に飽和して模様が消えたため、Bloom（しきい値1）がわずかに掛かる程度にします。</summary>
         public const float SunEmission=1.6f;
