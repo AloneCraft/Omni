@@ -36,6 +36,8 @@ Run ID に候補 SHA、Editor 完全版、解決された URP の実体、試験
 
 投影分離のカメラ状態は `Omni.Editor.Manager.Tests.RadialSplitProjectionTests` の7件で確認します。`run-editmode-tests:Omni.Editor.Manager.Tests.RadialSplitProjectionTests` で単独実行でき、`run-camera-combination-regression-tests` にも含まれます。自動投影の所有・復元、カメラA→B→A、独自投影・正投影・包含しない視錐台の既存経路への復帰を対象とします。実際の影・深度・画像の受入は別に確認します。
 
+樹木描画の条件をそろえた比較例は [2026-11-05 の撮影・比較](VerificationArtifacts/SceneBrgColor/20261105-product-split-01/README.md) にあります。標準と Omni の描画差は同じ距離の画像で測ります。木の描画寄与は全表示と影のみ、影の寄与は影のみと木・影なしの画像を比較します。描画画像、モーション履歴、カメラ状態、シェーダーコンパイルの結果は別々に記録します。
+
 ## 通常のGate
 
 変更経路に最も近い短時間Gateを先に実行します。利用可能なコマンドは `Tools/Invoke-OmniOpenEditorCommand.ps1` のValidateScriptを正本とします。代表例は次のとおりです。
