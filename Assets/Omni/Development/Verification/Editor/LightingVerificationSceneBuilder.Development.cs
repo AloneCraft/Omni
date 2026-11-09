@@ -322,8 +322,7 @@ namespace Omni.Verification.Editor
             int cellCount = GetSerializedDictionaryCount(bakingSet, "cellDescs");
             int scenarioCount = GetSerializedDictionaryCount(bakingSet, "scenarios");
             int probeVolumeCount = Object.FindObjectsByType<ProbeVolume>(
-                FindObjectsInactive.Include,
-                FindObjectsSortMode.None).Count(volume =>
+                FindObjectsInactive.Include).Count(volume =>
                     volume != null &&
                     string.Equals(
                         volume.gameObject.scene.path,
