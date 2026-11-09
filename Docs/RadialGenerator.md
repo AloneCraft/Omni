@@ -8,6 +8,7 @@ Radial Generatorは、Unity Shader、ShaderGraph、MaterialをOmni Radial描画�
 
 - source Shader、ShaderGraph、Material、Scene参照がauthoring正本です。
 - generated Shader、sidecar、generated Materialは派生物です。派生物だけを直接修正する前に、generator、manifest、変換規約を確認します。
+- 対数シェーダーの不具合を再現したら、最初の修正実験では対象の生成済み Shader または生成 HLSL を一時的に直接編集します。同じ描画条件で修正前後を比較し、仮説を裏づける結果を得てから、同じ修正を変換器に反映します。正規の生成経路で実験用の編集を置き換え、同じ再現手順で症状の解消を確認します。
 - 再生成後もGUID、Scene・Prefab参照、RenderQueue、Keywords、Pass、Propertiesを保持します。保持できない変換は成功扱いにしません。
 - source解決、生成先、manifest、Material適用の責務を別々に扱い、片方の成功だけで全変換成功を主張しません。
 - GUID manifestの正本は`ProjectSettings/Omni/Generated.manifest.json`です。既存の`Assets/Radial/Generated.manifest.json`は新正本が無い初回だけ読み、以後は書き込みません。補助メタデータ保存の保留と、生成トランザクションに必須の保存失敗を区別します。

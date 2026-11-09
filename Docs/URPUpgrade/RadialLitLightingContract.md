@@ -15,7 +15,7 @@ URP 標準 Shader の生成結果だけを修正して対応してはならな�
 | 直接保守する設定 | `ProjectSettings/QualitySettings.asset`、`Assets/Settings/PC/PC_High.asset`、`Assets/Settings/PC/PC_High_Renderer.asset` | 実行時に Camera が選ぶ URP Renderer | Quality level の URP Asset 参照を空にしない。設定復旧を生成処理で代替しない。 |
 | 直接保守する検証 fixture | `Assets/Omni/Core/Verification/Editor/LightingVerificationSceneBuilder.cs`、`Assets/Omni/Core/Verification/Runtime/LightingVerificationCaptureService.cs` | Lighting Verification Scene、capture PNG、metrics | テスト fixture の変更は製品描画の修正と混同せず、何を観測するかを維持する。 |
 
-`Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl`（`OmniGeneratedAssetPaths.UserHlslRoot` の下。追跡しない生成物）は、URP 標準 source に生成ルールを適用した結果である。生成済みファイルを直接編集してはならない。例外が必要なら、先に生成器へ同じ変更を表せるかを検討し、再生成後も失われないことを検証する。
+`Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl`（`OmniGeneratedAssetPaths.UserHlslRoot` の下。追跡しない生成物）は、URP 標準 source に生成ルールを適用した結果である。照明不具合の仮説検証では、この生成 HLSL など、症状が出ている生成物を一時的に直接編集する。変換器への反映と再生成後の再検証は [Radial Shader Generator](../RadialGenerator.md#正本と生成物) の手順に従う。
 
 ## 維持する照明契約
 

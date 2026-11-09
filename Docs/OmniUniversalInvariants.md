@@ -67,7 +67,7 @@
 
 ## 生成物
 
-- Shader、Material、VFX、Shader Graph の生成物は生成元、manifest、変換規約から再生成できる状態を維持する。生成済み資産だけを先に直さない。
+- Shader、Material、VFX、Shader Graph の生成物は生成元、manifest、変換規約から再生成できる状態を維持する。対数シェーダーの不具合調査では、[Radial Shader Generator の手順](RadialGenerator.md#正本と生成物)に従って一時編集で仮説を検証し、恒久修正を変換器に反映する。
 - 再生成後も GUID、Scene／Material 参照、RenderQueue、Keywords、Pass、Properties を保持する。変換経路と命名は [RadialGenerator](RadialGenerator.md) を正本とする。
 - 生成元から再生成できるもの（Radial 変換の出力、録画・動画、package sample の取り込み、ログ、テスト結果、ビルド出力）は git で管理せず、`.gitignore` に入れる。
 - Radial 変換の出力（`Assets/Radial`）は追跡しないが、GUID 台帳（`ProjectSettings/Omni/Generated.manifest.json`）は追跡する。追跡中の `.mat`／`.unity` が生成物を GUID で参照してよいのは、その GUID が台帳に載っているときだけ（`GeneratedShaderReferenceTests`）。出力先は元の根を写す（Assets 由来は `Assets/Radial/User`・`Project`、Packages 由来は `Assets/Radial/Packages`。`RadialMaterialConverter.GetOmniOutputPath`）。
