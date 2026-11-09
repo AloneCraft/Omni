@@ -575,9 +575,9 @@ namespace Omni.CosmicScale{
                 this.m_FrustumShape=shape;
             }
             if(this.m_FaceMaterial==null&&this.m_ModelMaterial!=null&&this.m_ModelMaterial.shader!=null){
-                // 面だけ深度テストあり（不透明の天体より奥の面は隠れる）・内側から見て表（外側は裏面で消える）・明滅。線とカメラの模型は常に手前のまま。
+                // 視野の注記は地形に埋めない。面も線と同じく常に手前へ描く（深度は書かない）。巻き順と明滅は保つ。
                 this.m_FaceMaterial=new Material(this.m_ModelMaterial.shader){name="CosmicObserverFrustumFaces",hideFlags=HideFlags.DontSave};
-                this.m_FaceMaterial.SetFloat("_ZTest",(float)UnityEngine.Rendering.CompareFunction.LessEqual);
+                this.m_FaceMaterial.SetFloat("_ZTest",(float)UnityEngine.Rendering.CompareFunction.Always);
                 this.m_FaceMaterial.SetFloat("_Cull",(float)UnityEngine.Rendering.CullMode.Back);
                 this.m_FaceMaterial.SetFloat("_Pulse",FacePulse);
                 this.m_FaceMaterial.SetColor(ColorId,Color.white);

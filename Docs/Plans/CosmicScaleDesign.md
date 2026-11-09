@@ -1,5 +1,7 @@
 # Cosmic Scale デモ設計
 
+俯瞰の視錐台は位置関係を示す注記であり、線・半透明の面とも地形の深度で隠さない（`ZTest Always`、`ZWrite Off`）。面の裏面カリングと明滅は維持する。2026-10-25 のユーザー指示により、面だけを地形の奥で隠していた設定を変更した。
+
 ## 範囲
 
 Cosmic Scale は、陽子から観測可能な宇宙まで、カメラがほぼ真後ろへ後退し続けて天体の大きさの違いを見せるデモである。Scene は `Assets/Omni/Demos/CosmicScale/CosmicScale.unity`。Omni を知らない Unity 開発者に「cm の細部から 10²⁷ m までを、ひとつの Logical 空間と 1 台の RadialCamera で途切れずに描ける」ことを一目で伝えるのが目的である。Scene、Runtime/Editor asmdef、テストが実装状態の根拠であり、本書は構造と運用上の制約だけを記載する。
