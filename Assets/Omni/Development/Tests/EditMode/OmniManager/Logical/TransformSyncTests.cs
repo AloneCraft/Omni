@@ -1,4 +1,5 @@
 using Omni.Editor.Manager.Tests;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Omni.Core;
@@ -34,6 +35,35 @@ namespace Omni.Logical
             }
 
             OmniL10n.SetLocale(m_PreviousLocale);
+        }
+
+        [Test]
+        public void OnAfterDeserialize_MissingWorldCachePayload_RecomputesBeforeNativeSync()
+        {
+            m_Target = new GameObject("Reloaded Logical pose without a Renderer");
+            Omni.Logical.Transform logical = m_Target.AddComponent<Omni.Logical.Transform>();
+            Omni.Logical.Vector3 expectedPosition = Vector("2e18", "0", "0");
+            Omni.Logical.Vector3 expectedScale = Vector("9.4607304725808e20", "9.4607304725808e20", "9.4607304725808e20");
+            logical.LocalPosition = expectedPosition;
+            logical.LocalScale = expectedScale;
+            Assert.That(logical.TryGetWorldAffine(out _, out _), Is.True);
+
+            // Hot Reloadはprivateなキャッシュ管理値を保持しても、Unityがserializeできない
+            // readonlyな計算結果は保持しません。その部分状態だけを再現し、公開結果を検証します。
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            typeof(Omni.Logical.Transform).GetField("m_WorldCoreCachePosition", flags)!
+                .SetValue(logical, default(Omni.Logical.Position3));
+            typeof(Omni.Logical.Transform).GetField("m_WorldCoreCacheBasis", flags)!
+                .SetValue(logical, default(Omni.Logical.Matrix3x3));
+
+            logical.OnAfterDeserialize();
+            logical.SyncUnityTransform();
+
+            Assert.That(logical.IsUnityTransformPlaceholder, Is.True);
+            Assert.That(m_Target.transform.localPosition, Is.EqualTo(global::UnityEngine.Vector3.zero));
+            Assert.That(m_Target.transform.localScale, Is.EqualTo(global::UnityEngine.Vector3.one));
+            Assert.That(logical.LocalPosition, Is.EqualTo(expectedPosition));
+            Assert.That(logical.LocalScale, Is.EqualTo(expectedScale));
         }
 
         [Test]
