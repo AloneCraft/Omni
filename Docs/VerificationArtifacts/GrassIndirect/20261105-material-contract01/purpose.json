@@ -1,0 +1,6 @@
+{
+  "purpose": "Reproduce missing Scene Grass Material, qualify native Forward/Shadow Shader, prove existing external-source registration includes it, and observe separate canonical unsupported projection. Reuse the Terrain metadata reader in the same Editor launch.",
+  "delta": "New distinct native Grass observation. No product/source/peer-copy edits. Native sources preserved and owned F copy restored.",
+  "notAcceptance": "No Grass rendering or whole-corpus success claim; original Player08 runtime failure remains unchanged.",
+  "coreSha256": "9847a6e71a34f5e29c6d912857dfe25cb8dd8282eee202d0911d08b5247cf7c0"
+}

@@ -7,6 +7,7 @@ SampleProjects の Grass は通常の Renderer ではなく、独自の CPU 選�
 ## 現状の観察
 
 - `OmniMaterialShaderSwitchService.CollectLoadedSceneMaterials` は登録済み `OmniExternalMaterialSources` を列挙するが、Grass の ScriptableObject が持つMaterialの自動登録はない。実Sceneで登録前の欠落と登録後の列挙を観測済み。
+  [収集・未対応診断の観測01](../VerificationArtifacts/GrassIndirect/20261105-material-contract01/comparison.json)は候補Coreと入力を固定し、登録解除と入力復元も記録した。描画や製品受入は未実行。
 - `OmniShaderPatcher` の `UnsupportedNoHookCallSite` は、URPでも既存マクロの呼出しがないPassを拒否する。Grassはworld位置を自前で構成して `mul(UNITY_MATRIX_VP, ...)` へ渡す。普通のobject頂点を受け取る関数へそのまま置換できない。
 - 標準とOmniのView・Projection・GPU VP・Culling・6平面、CPU active9/visible5、対象5チャンクの位置・Bounds・生成数は一致した。Compute後の描画数だけ647,100から26,423へ減る。
 - 元のComputeは通常投影のchunkDepthと、写像された `_CameraDepthTexture` を同じraw深度と仮定して比較する。[頂点写像だけの過去の直接変更06・07](../VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/README.md)では草約1,959画素、影0のままで、初期化を30描画フレームまで増やしても欠落が残り製品修正として採用しなかった。後続の観測は以下に記す。

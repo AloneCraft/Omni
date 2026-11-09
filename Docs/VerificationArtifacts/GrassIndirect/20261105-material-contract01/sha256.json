@@ -1,0 +1,11 @@
+{
+  "comparison.json": "86a0dfbee54a8284cfda7d880d037bdc0da2df860fc5e53d9955a10e7b4103ca",
+  "fixture-sha256.json": "918c86fb71e96649321f7e15701cb778010ea42d5254f522e5428e8abfff2c5a",
+  "grass-material-contract.json": "80fd4c768e27fb5cf0eac4337b888f25ead1c7fc93b314f94a0e762a51d3494a",
+  "GrassMaterialContract.cs": "608e0d78a0155910d7337867901e4227643ca6d40298acc6063c0f80e6138db3",
+  "material-contract.log": "a04380744f35d364cd3fd5fc2ac1000aa5f0d81f62de321c4fdb3bce6dbda7f9",
+  "material-contract.process.json": "c77a52edbf7b8f9d74106dccd9b4a7be4b9c2a3bd0e4a8903624a1934d938ff1",
+  "purpose.json": "333cb4dbaac5be8e0554a5f703d17004f36612335a76dd6bf7436eb17c4a9e43",
+  "terrain-inventory.json": "84b11a16c9b553724be29bea4a359882efbdc2b20167b411f4628b6f2586a229",
+  "TerrainSampleInventory.cs": "3682672036d019019e268edefe366b650d7b40c03235834fcfb0d67cb1c08c54"
+}

@@ -1,0 +1,102 @@
+{
+  "status": "PassedObservation",
+  "productAcceptance": "NotRun",
+  "coreSha256": "9847a6e71a34f5e29c6d912857dfe25cb8dd8282eee202d0911d08b5247cf7c0",
+  "scope": "Native Grass Material collection, explicit canonical preparation and Terrain metadata only. No rendering or whole-corpus acceptance claim.",
+  "upstream": "Player08 build passed; its original runtime observer failure remains Failed. This independent Grass boundary observation does not depend on that observer.",
+  "sourceInputSha256": "d781b7c4415b7dff0929f4e6a2dea5c6a08d13b49481243f83a946f8f55b9567",
+  "execution": {
+    "exitCode": 0,
+    "started": "2026-11-05T11:13:35.725478+00:00",
+    "ended": "2026-11-05T11:16:27.048140+00:00",
+    "log": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-grass-material-contract-01-result\\results\\grass\\material-contract.log",
+    "compileErrors": [],
+    "tundraSuccessCount": 1,
+    "lastTundraSuccess": 183323,
+    "lastCompileError": -1,
+    "args": [
+      "G:\\Unity\\Editors\\6000.6.8f1\\Editor\\Unity.exe",
+      "-batchmode",
+      "-projectPath",
+      "F:\\CodexTemp\\OmniSampleAcceptance\\20261105-grass-material-contract01",
+      "-logFile",
+      "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-grass-material-contract-01-result\\results\\grass\\material-contract.log",
+      "-job-worker-count",
+      "4",
+      "-background-job-worker-count",
+      "2",
+      "-acceptanceOutput",
+      "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-grass-material-contract-01-result\\results\\grass",
+      "-acceptanceStep",
+      "material-contract",
+      "-force-d3d12",
+      "-executeMethod",
+      "GrassMaterialContract.Run",
+      "-grassReport",
+      "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-grass-material-contract-01-result\\grass-material-contract.json",
+      "-terrainScene",
+      "Assets/GrassInstancer/Scenes/SampleScene.unity",
+      "-terrainReport",
+      "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-grass-material-contract-01-result\\terrain-inventory.json"
+    ]
+  },
+  "observation": {
+    "observationPassed": true,
+    "baselineOmitted": true,
+    "registeredIncluded": true,
+    "registrationDisposed": true,
+    "unityVersion": "6000.6.8f1",
+    "material": "Assets/GrassInstancer/Materials/GrassInstance.mat",
+    "sourceShader": "Assets/GrassInstancer/Shaders/GrassBillboardIndirect.shader",
+    "failure": "",
+    "passNames": [
+      "ForwardLit",
+      "ShadowCaster"
+    ],
+    "nativeShaderErrors": [],
+    "diagnosticReasons": [
+      "Assets/GrassInstancer/Materials/GrassInstance.mat: 生成された Radial Shader が Radial の契約（_RadialGlobal_UseRadialTransform）を宣言していません。Unlit/GrassBlillboardIndirect のどの Pass にも、Omni はワープを注入できませんでした。[OmniShaderGen] の診断か、Shaders タブの AI 変換依頼を確認してください。"
+    ],
+    "hardIssues": [],
+    "controllers": 1,
+    "materials": 1,
+    "preparedItems": 0,
+    "diagnosticItems": 1,
+    "materialShaderUnchanged": true,
+    "productAcceptance": "NotRun: this is a collection/unsupported-conversion observation, not rendering acceptance."
+  },
+  "terrain": {
+    "scene": "Assets/GrassInstancer/Scenes/SampleScene.unity",
+    "error": "",
+    "terrains": [
+      {
+        "hierarchy": "TerrainGroup_0/Terrain_0_0_15ff4740-1a43-4b90-aa0b-6c123e827ea2",
+        "active": true,
+        "enabled": true,
+        "dataAsset": "Assets/GrassInstancer/Terrain/Terrain_0_0_15ff4740-1a43-4b90-aa0b-6c123e827ea2.asset",
+        "drawTreesAndFoliage": true,
+        "treeDistance": 5000.0,
+        "treeBillboardDistance": 50.0,
+        "treeCrossFadeLength": 5.0,
+        "treeMaximumFullLODCount": 50,
+        "treeCount": 0,
+        "detailPrototypeCount": 0,
+        "invalidTreePrototypeReferences": 0,
+        "treePrototypes": []
+      }
+    ]
+  },
+  "resolvedUrp": {
+    "version": "17.6.0",
+    "depth": 0,
+    "source": "builtin",
+    "dependencies": {
+      "com.unity.render-pipelines.core": "17.6.0",
+      "com.unity.shadergraph": "17.6.0",
+      "com.unity.render-pipelines.universal-config": "17.6.0"
+    }
+  },
+  "sourceUnchangedBeforeRestore": true,
+  "allInputsRestored": true,
+  "sourceUnchanged": true
+}

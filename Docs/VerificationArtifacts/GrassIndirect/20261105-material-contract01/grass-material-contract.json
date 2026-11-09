@@ -1,0 +1,25 @@
+{
+    "observationPassed": true,
+    "baselineOmitted": true,
+    "registeredIncluded": true,
+    "registrationDisposed": true,
+    "unityVersion": "6000.6.8f1",
+    "material": "Assets/GrassInstancer/Materials/GrassInstance.mat",
+    "sourceShader": "Assets/GrassInstancer/Shaders/GrassBillboardIndirect.shader",
+    "failure": "",
+    "passNames": [
+        "ForwardLit",
+        "ShadowCaster"
+    ],
+    "nativeShaderErrors": [],
+    "diagnosticReasons": [
+        "Assets/GrassInstancer/Materials/GrassInstance.mat: 生成された Radial Shader が Radial の契約（_RadialGlobal_UseRadialTransform）を宣言していません。Unlit/GrassBlillboardIndirect のどの Pass にも、Omni はワープを注入できませんでした。[OmniShaderGen] の診断か、Shaders タブの AI 変換依頼を確認してください。"
+    ],
+    "hardIssues": [],
+    "controllers": 1,
+    "materials": 1,
+    "preparedItems": 0,
+    "diagnosticItems": 1,
+    "materialShaderUnchanged": true,
+    "productAcceptance": "NotRun: this is a collection/unsupported-conversion observation, not rendering acceptance."
+}

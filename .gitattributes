@@ -178,3 +178,6 @@ Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/07/GrassWorld
 # Grass 標準描画基準05も原本の記録ハッシュを保持する。
 Docs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/README.md -text
 Docs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/*.json -text
+
+# Grass Material観測01の識別情報と原記録のハッシュを保持する。
+Docs/VerificationArtifacts/GrassIndirect/20261105-material-contract01/*.json -text
