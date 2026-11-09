@@ -332,3 +332,20 @@ __pycache__/
 /Docs/VerificationArtifacts/GrassIndirect/20261106-scene-binding28/scene-binding.json
 /Docs/VerificationArtifacts/GrassIndirect/20261106-scene-binding28/sha256.json
 /Docs/VerificationArtifacts/GrassIndirect/20261106-scene-binding28/tracked-restoration.json
+
+# Grass 検証の撮影進行マーカーと、要約・代表コードに重複する生記録はローカルに保持する。
+/Docs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/captures/bootstrap.json
+/Docs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/captures/capture-started.json
+/Docs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/captures/native-grass.json
+/Docs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/captures/warm-progress.json
+/Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/06/native-grass.json
+/Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/07/native-grass.json
+/Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/06/GrassWorldClip.hlsl
+/Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/bootstrap.json
+/Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/capture-started.json
+/Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/warm-progress.json
+/Docs/VerificationArtifacts/GrassIndirect/20261105-actual-huge16/captures/actual-huge-phase-started.json
+/Docs/VerificationArtifacts/GrassIndirect/20261105-actual-huge16/captures/capture-started.json
+/Docs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/bootstrap.json
+/Docs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/capture-started.json
+/Docs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/warm-progress.json
