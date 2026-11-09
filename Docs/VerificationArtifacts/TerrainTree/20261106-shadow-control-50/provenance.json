@@ -1,0 +1,44 @@
+{
+  "candidateSha256": "57942df02f18fd5f0a8f89d1057092ab198f7916bfc005158418736e423b70ab",
+  "run": "20261106-terrain-shadow-control-50",
+  "scope": "one Terrain tree; independent shadow contrast; native and radial captured in distinct processes at potentially different wind times; not LOD transitions, Player or full acceptance",
+  "metrics": {
+    "nativeVersusRadial": {
+      "rgbOver16": 69689,
+      "maxRgb": 150,
+      "rgbaDifferent": 70370
+    },
+    "radialNearVersusHuge": {
+      "rgbOver16": 0,
+      "maxRgb": 0,
+      "rgbaDifferent": 0
+    }
+  },
+  "files": {
+    "comparison.json": "e30855062343d67ab61b8275412a7b223f39dc4c1245b536c4f71b5262c0b397",
+    "native-near/native-near-terrain-shadow-off-no-tree.png": "4703a1c02d64135ca5f581e7f25592e9180f95f1951ccc8a5252f6503fe7fc72",
+    "native-near/native-near-terrain-shadow-off-tree.png": "1a8983f0edb6dd2ddc09535dd09b37e26c9fe4a3930ad3c8d3f102131dc8533e",
+    "native-near/native-near-terrain-shadow-return.png": "7add1157485a56c2688596da136e45bf1f934a4bc1ef5765003a7227e462416e",
+    "native-near/native-near-terrain-tree-0.png": "7add1157485a56c2688596da136e45bf1f934a4bc1ef5765003a7227e462416e",
+    "native-near/native-near-terrain-tree-1.png": "4703a1c02d64135ca5f581e7f25592e9180f95f1951ccc8a5252f6503fe7fc72",
+    "native-near/native-near-terrain-tree-2.png": "7add1157485a56c2688596da136e45bf1f934a4bc1ef5765003a7227e462416e",
+    "native-near/native-near-terrain-tree.json": "b0c51555e640c0a90cc90576e3cbdedd696c69f12d08464f4ec921185c36038c",
+    "native-near/results.xml": "b964595ea4c64755208980a009de733d4ac1f2a9f07e03c112ec0e2eef72cdca",
+    "radial-huge/radial-huge-terrain-shadow-off-no-tree.png": "4df8e09482670ea2c95a91b33abf8addbe4fa025d6e64f440f33afbdea87ffc2",
+    "radial-huge/radial-huge-terrain-shadow-off-tree.png": "56cfdd5b9ac04ccc3b74b2b84961a5ce47b0fc12b60c7eb10447adafb6fc7a79",
+    "radial-huge/radial-huge-terrain-shadow-return.png": "a53f54ce417927d0abbd1b6ccaed0462e9b7e08c8dd0da4b6cf0c55eb92a6a83",
+    "radial-huge/radial-huge-terrain-tree-0.png": "a53f54ce417927d0abbd1b6ccaed0462e9b7e08c8dd0da4b6cf0c55eb92a6a83",
+    "radial-huge/radial-huge-terrain-tree-1.png": "4df8e09482670ea2c95a91b33abf8addbe4fa025d6e64f440f33afbdea87ffc2",
+    "radial-huge/radial-huge-terrain-tree-2.png": "a53f54ce417927d0abbd1b6ccaed0462e9b7e08c8dd0da4b6cf0c55eb92a6a83",
+    "radial-huge/radial-huge-terrain-tree.json": "0857d1f388fe548a30f3720a043a663af4199775333c06542c3512de9db0af9b",
+    "radial-huge/results.xml": "308d821d78d2115ffded41b843df1a060b99c3c54a4bb8bb68b71c3da737f2b9",
+    "radial-near/radial-near-terrain-shadow-off-no-tree.png": "4df8e09482670ea2c95a91b33abf8addbe4fa025d6e64f440f33afbdea87ffc2",
+    "radial-near/radial-near-terrain-shadow-off-tree.png": "56cfdd5b9ac04ccc3b74b2b84961a5ce47b0fc12b60c7eb10447adafb6fc7a79",
+    "radial-near/radial-near-terrain-shadow-return.png": "a53f54ce417927d0abbd1b6ccaed0462e9b7e08c8dd0da4b6cf0c55eb92a6a83",
+    "radial-near/radial-near-terrain-tree-0.png": "a53f54ce417927d0abbd1b6ccaed0462e9b7e08c8dd0da4b6cf0c55eb92a6a83",
+    "radial-near/radial-near-terrain-tree-1.png": "4df8e09482670ea2c95a91b33abf8addbe4fa025d6e64f440f33afbdea87ffc2",
+    "radial-near/radial-near-terrain-tree-2.png": "a53f54ce417927d0abbd1b6ccaed0462e9b7e08c8dd0da4b6cf0c55eb92a6a83",
+    "radial-near/radial-near-terrain-tree.json": "ced2ba6f887cb542d27a99eb32f880406cdeb1c9ff07ee6d37ae70797edf768f",
+    "radial-near/results.xml": "308d821d78d2115ffded41b843df1a060b99c3c54a4bb8bb68b71c3da737f2b9"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "candidateSha256": "57942df02f18fd5f0a8f89d1057092ab198f7916bfc005158418736e423b70ab",
+  "run": "20261106-terrain-pass-gpu-48",
+  "scope": "one authored Terrain pine; no isolated shadow-only test, LOD transitions or Player",
+  "nearVersusHugeRgbaDifferent": 0,
+  "files": {
+    "comparison.json": "3d40522e474726c5acaae8996ea1ba97b5c3a0c4ddaea8567e2dd9ca5698c94d",
+    "native-near/native-near-terrain-tree-0.png": "7add1157485a56c2688596da136e45bf1f934a4bc1ef5765003a7227e462416e",
+    "native-near/native-near-terrain-tree-1.png": "4703a1c02d64135ca5f581e7f25592e9180f95f1951ccc8a5252f6503fe7fc72",
+    "native-near/native-near-terrain-tree-2.png": "7add1157485a56c2688596da136e45bf1f934a4bc1ef5765003a7227e462416e",
+    "native-near/native-near-terrain-tree.json": "57fcc5d286d0477ad133af7cc56a593b37d802ad1da4460e5d10e0222c897bf5",
+    "native-near/results.xml": "8a5f0c1856efdca8a2a818385bebd377d1746be2caa7e0015f3694b62147435c",
+    "radial-huge/radial-huge-terrain-tree-0.png": "a53f54ce417927d0abbd1b6ccaed0462e9b7e08c8dd0da4b6cf0c55eb92a6a83",
+    "radial-huge/radial-huge-terrain-tree-1.png": "4df8e09482670ea2c95a91b33abf8addbe4fa025d6e64f440f33afbdea87ffc2",
+    "radial-huge/radial-huge-terrain-tree-2.png": "a53f54ce417927d0abbd1b6ccaed0462e9b7e08c8dd0da4b6cf0c55eb92a6a83",
+    "radial-huge/radial-huge-terrain-tree.json": "58c6bf4308dbd75ed70019d6accc1a615859f406383eba8393e9f6c8d7efca8f",
+    "radial-huge/results.xml": "de6d43394130ab4218c81fceb1696b1336218358762c0a68d3ad4c132ba72d7f",
+    "radial-near/radial-near-terrain-tree-0.png": "a53f54ce417927d0abbd1b6ccaed0462e9b7e08c8dd0da4b6cf0c55eb92a6a83",
+    "radial-near/radial-near-terrain-tree-1.png": "4df8e09482670ea2c95a91b33abf8addbe4fa025d6e64f440f33afbdea87ffc2",
+    "radial-near/radial-near-terrain-tree-2.png": "a53f54ce417927d0abbd1b6ccaed0462e9b7e08c8dd0da4b6cf0c55eb92a6a83",
+    "radial-near/radial-near-terrain-tree.json": "a1f1d466615013f2a46f46edfc7e8c2386b63095ca4449b5708eaad64810928c",
+    "radial-near/results.xml": "de6d43394130ab4218c81fceb1696b1336218358762c0a68d3ad4c132ba72d7f"
+  }
+}
