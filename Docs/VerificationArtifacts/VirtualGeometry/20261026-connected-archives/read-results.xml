@@ -1,0 +1,102 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<test-run passed="99" failed="0">
+  <test-case name="not loaded component is not published" result="Passed" />
+  <test-case name="missing neighbor root suppresses whole component" result="Passed" />
+  <test-case name="all roots publish together" result="Passed" />
+  <test-case name="independent disk roots preserve all edge segments and four-way corner" result="Passed" />
+  <test-case name="root publication reads requested root ranges only" result="Passed" />
+  <test-case name="leaf/root mixed publication mask 0" result="Passed" />
+  <test-case name="decoded directed boundary geometry mask 0" result="Passed" />
+  <test-case name="leaf/root mixed publication mask 1" result="Passed" />
+  <test-case name="decoded directed boundary geometry mask 1" result="Passed" />
+  <test-case name="leaf/root mixed publication mask 2" result="Passed" />
+  <test-case name="decoded directed boundary geometry mask 2" result="Passed" />
+  <test-case name="leaf/root mixed publication mask 3" result="Passed" />
+  <test-case name="decoded directed boundary geometry mask 3" result="Passed" />
+  <test-case name="leaf/root mixed publication mask 4" result="Passed" />
+  <test-case name="decoded directed boundary geometry mask 4" result="Passed" />
+  <test-case name="leaf/root mixed publication mask 5" result="Passed" />
+  <test-case name="decoded directed boundary geometry mask 5" result="Passed" />
+  <test-case name="leaf/root mixed publication mask 6" result="Passed" />
+  <test-case name="decoded directed boundary geometry mask 6" result="Passed" />
+  <test-case name="leaf/root mixed publication mask 7" result="Passed" />
+  <test-case name="decoded directed boundary geometry mask 7" result="Passed" />
+  <test-case name="leaf/root mixed publication mask 8" result="Passed" />
+  <test-case name="decoded directed boundary geometry mask 8" result="Passed" />
+  <test-case name="leaf/root mixed publication mask 9" result="Passed" />
+  <test-case name="decoded directed boundary geometry mask 9" result="Passed" />
+  <test-case name="leaf/root mixed publication mask 10" result="Passed" />
+  <test-case name="decoded directed boundary geometry mask 10" result="Passed" />
+  <test-case name="leaf/root mixed publication mask 11" result="Passed" />
+  <test-case name="decoded directed boundary geometry mask 11" result="Passed" />
+  <test-case name="leaf/root mixed publication mask 12" result="Passed" />
+  <test-case name="decoded directed boundary geometry mask 12" result="Passed" />
+  <test-case name="leaf/root mixed publication mask 13" result="Passed" />
+  <test-case name="decoded directed boundary geometry mask 13" result="Passed" />
+  <test-case name="leaf/root mixed publication mask 14" result="Passed" />
+  <test-case name="decoded directed boundary geometry mask 14" result="Passed" />
+  <test-case name="leaf/root mixed publication mask 15" result="Passed" />
+  <test-case name="decoded directed boundary geometry mask 15" result="Passed" />
+  <test-case name="detail eviction falls back atomically to root" result="Passed" />
+  <test-case name="actual file re-read restores leaf representation" result="Passed" />
+  <test-case name="neighbor retirement suppresses component" result="Passed" />
+  <test-case name="neighbor root re-read restores connected component" result="Passed" />
+  <test-case name="all v7 pages CRC checked and CPU decoded" result="Passed" />
+  <test-case name="existing DAG selector component error=0 unavailableModulo=0" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="existing DAG selector component error=0 unavailableModulo=3" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="existing DAG selector component error=0 unavailableModulo=7" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="existing DAG selector component error=0.1 unavailableModulo=0" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="existing DAG selector component error=0.1 unavailableModulo=3" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="existing DAG selector component error=0.1 unavailableModulo=7" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="existing DAG selector component error=0.5 unavailableModulo=0" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="existing DAG selector component error=0.5 unavailableModulo=3" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="existing DAG selector component error=0.5 unavailableModulo=7" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="existing DAG selector component error=1 unavailableModulo=0" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="existing DAG selector component error=1 unavailableModulo=3" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="existing DAG selector component error=1 unavailableModulo=7" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="existing DAG selector component error=2 unavailableModulo=0" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="existing DAG selector component error=2 unavailableModulo=3" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="existing DAG selector component error=2 unavailableModulo=7" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="existing DAG selector component error=4 unavailableModulo=0" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="existing DAG selector component error=4 unavailableModulo=3" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="existing DAG selector component error=4 unavailableModulo=7" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="existing DAG selector component error=16 unavailableModulo=0" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="existing DAG selector component error=16 unavailableModulo=3" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="existing DAG selector component error=16 unavailableModulo=7" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="existing DAG selector component error=64 unavailableModulo=0" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="existing DAG selector component error=64 unavailableModulo=3" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="existing DAG selector component error=64 unavailableModulo=7" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="existing DAG selector component error=1E+09 unavailableModulo=0" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="existing DAG selector component error=1E+09 unavailableModulo=3" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="existing DAG selector component error=1E+09 unavailableModulo=7" result="Passed" />
+  <test-case name="intermediate and resident-fallback cuts preserve directed external edges" result="Passed" />
+  <test-case name="nontrivial intermediate LOD cuts were actually selected" result="Passed" />
+  <test-case name="saved old v6 archive retains legacy position contract" result="Passed" />
+  <test-case name="saved v6 root decodes using new reader" result="Passed" />
+</test-run>

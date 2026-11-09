@@ -1,0 +1,121 @@
+CPU_ONLY; cached/buffered filesystem; no cold-cache claim; 2026-10-26T02:57:49.1730438Z
+PASS diagnostic triangle distance interior plane control
+PASS diagnostic triangle distance vertex control
+PASS diagnostic triangle distance edge control
+PASS stored same-asset decoded page/LOD positions agree patch-000.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 0
+GRID patch0 rawBoundsMin=-1,-0.7071068286895752,-0.7071068286895752 rawBoundsSize=0.2928931713104248,0.7071068286895752,0.7071068286895752 step16Axis=4.469263330975082E-06,1.0789758562168572E-05,1.0789758562168572E-05 codecStep21Axis=1.396624185190376E-07,3.3717498126861756E-07,3.3717498126861756E-07 rootLevel=8
+PASS stored same-asset decoded page/LOD positions agree patch-001.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 1
+PASS stored same-asset decoded page/LOD positions agree patch-002.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 2
+PASS stored same-asset decoded page/LOD positions agree patch-003.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 3
+PASS stored same-asset decoded page/LOD positions agree patch-004.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 4
+PASS stored same-asset decoded page/LOD positions agree patch-005.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 5
+PASS stored same-asset decoded page/LOD positions agree patch-006.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 6
+PASS stored same-asset decoded page/LOD positions agree patch-007.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 7
+PASS stored same-asset decoded page/LOD positions agree patch-008.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 8
+PASS stored same-asset decoded page/LOD positions agree patch-009.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 9
+PASS stored same-asset decoded page/LOD positions agree patch-010.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 10
+PASS stored same-asset decoded page/LOD positions agree patch-011.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 11
+PASS stored same-asset decoded page/LOD positions agree patch-012.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 12
+PASS stored same-asset decoded page/LOD positions agree patch-013.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 13
+PASS stored same-asset decoded page/LOD positions agree patch-014.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 14
+PASS stored same-asset decoded page/LOD positions agree patch-015.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 15
+PASS stored same-asset decoded page/LOD positions agree patch-016.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 16
+PASS stored same-asset decoded page/LOD positions agree patch-017.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 17
+PASS stored same-asset decoded page/LOD positions agree patch-018.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 18
+PASS stored same-asset decoded page/LOD positions agree patch-019.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 19
+PASS stored same-asset decoded page/LOD positions agree patch-020.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 20
+PASS stored same-asset decoded page/LOD positions agree patch-021.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 21
+PASS stored same-asset decoded page/LOD positions agree patch-022.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 22
+PASS stored same-asset decoded page/LOD positions agree patch-023.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 23
+PASS stored same-asset decoded page/LOD positions agree patch-024.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 24
+PASS stored same-asset decoded page/LOD positions agree patch-025.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 25
+PASS stored same-asset decoded page/LOD positions agree patch-026.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 26
+PASS stored same-asset decoded page/LOD positions agree patch-027.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 27
+PASS stored same-asset decoded page/LOD positions agree patch-028.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 28
+PASS stored same-asset decoded page/LOD positions agree patch-029.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 29
+PASS stored same-asset decoded page/LOD positions agree patch-030.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 30
+PASS stored same-asset decoded page/LOD positions agree patch-031.vg
+PASS memory same-asset compressed page/LOD positions agree
+PASS source vertex indexing retained patch 31
+PASS all generated UV IDs resolve to saved and decoded positions
+PASS topologically shared raw samples bit-exact before builder
+PASS pure generic splitter without quantization leaves all input positions unchanged
+PASS LOD uses same quantized source positions; removal is separate
+PASS observed boundary-to-root-surface deviations within reported root geometric-error bounds
+PASS independent bounds quantization introduces main inter-asset error before LOD
+PASS disabling builder quantization reduces cross-asset discrepancy without fixing codec grid contract
+STAGE_CROSS raw=0 split16=1.3715416019166453E-05 lod16=1.3715416019166453E-05 decoded16=1.3681473377285858E-05 decodedBuilderGridOff=4.888547591028617E-07 rawMismatch=0 splitMismatch=2388 lodMismatch=2388 decodedMismatch=4770 gridOffMismatch=4768 cornerKeys=18 rawCornerDelta=0
+STAGE_DISPLACEMENT rawToPureSplitMax=0 rawToSplit16Max=1.0670729750375841E-05 splitToLodMax=0 lodToDecodedMax=3.816559456248789E-07 max16GridDiagonal=2.1579719075460296E-05 max21GridDiagonal=6.743562526543346E-07 rootBoundaryMissing=5722 rawBoundarySamples=9216
+LOD_GEOMETRY maxBoundaryToRootSurface=0.008142344990012115 atEarthRadiusMeters=51874.879931367184 maxRatioToReportedRootError=0.19317726240849023 note=retained-position-zero-does-not-mean-zero-approximation-error
+WORST edge=E00000000BF3504F33F3504F3:BF3504F3000000003F3504F3:59 patches=6,7 radius1Meters=1.3681473377285858E-05 radiusEarthMeters=87.1646668866882 radius1e12Meters=13681473.377285859 originTranslationDoesNotChangeNormalizedDelta=true
+PASS memory same-asset compressed page/LOD positions agree
+PASS A/B decoded UV identity mapping covers every source vertex without collisions
+PASS A/B connected input welds only exactly coincident shared samples
+PASS A/B single asset seam spans general clusters without LOD position divergence
+AB_SINGLE_ASSET vertices=9409 triangles=18432 weldedShared=97 seamSharedAcrossClusters=38 splitToLodDelta=0 codecDisplacement=3.47551816394645E-07 seamSamplesRemovedAtRoot=95 note=removedInternalSeamIsNotAnExternalCrack
+PASS existing intentional border-unlocking LOD reduction 64,4
+PASS existing intentional border-unlocking LOD reduction 128,8
+DIAG elapsedMs=4267 no large archives written; generated patches processed sequentially
+RESULT passed=112 failed=0 processPeakWorkingSet=84824064 managedNow=14518624 processCpuMs=6703.125

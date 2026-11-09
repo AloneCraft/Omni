@@ -1,0 +1,71 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<test-run passed="68" failed="0">
+  <test-case name="sphere all source identities decoded 0" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 0" result="Passed" />
+  <test-case name="sphere all source identities decoded 1" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 1" result="Passed" />
+  <test-case name="sphere all source identities decoded 2" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 2" result="Passed" />
+  <test-case name="sphere all source identities decoded 3" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 3" result="Passed" />
+  <test-case name="sphere all source identities decoded 4" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 4" result="Passed" />
+  <test-case name="sphere all source identities decoded 5" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 5" result="Passed" />
+  <test-case name="sphere all source identities decoded 6" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 6" result="Passed" />
+  <test-case name="sphere all source identities decoded 7" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 7" result="Passed" />
+  <test-case name="sphere all source identities decoded 8" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 8" result="Passed" />
+  <test-case name="sphere all source identities decoded 9" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 9" result="Passed" />
+  <test-case name="sphere all source identities decoded 10" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 10" result="Passed" />
+  <test-case name="sphere all source identities decoded 11" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 11" result="Passed" />
+  <test-case name="sphere all source identities decoded 12" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 12" result="Passed" />
+  <test-case name="sphere all source identities decoded 13" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 13" result="Passed" />
+  <test-case name="sphere all source identities decoded 14" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 14" result="Passed" />
+  <test-case name="sphere all source identities decoded 15" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 15" result="Passed" />
+  <test-case name="sphere all source identities decoded 16" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 16" result="Passed" />
+  <test-case name="sphere all source identities decoded 17" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 17" result="Passed" />
+  <test-case name="sphere all source identities decoded 18" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 18" result="Passed" />
+  <test-case name="sphere all source identities decoded 19" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 19" result="Passed" />
+  <test-case name="sphere all source identities decoded 20" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 20" result="Passed" />
+  <test-case name="sphere all source identities decoded 21" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 21" result="Passed" />
+  <test-case name="sphere all source identities decoded 22" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 22" result="Passed" />
+  <test-case name="sphere all source identities decoded 23" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 23" result="Passed" />
+  <test-case name="sphere all source identities decoded 24" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 24" result="Passed" />
+  <test-case name="sphere all source identities decoded 25" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 25" result="Passed" />
+  <test-case name="sphere all source identities decoded 26" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 26" result="Passed" />
+  <test-case name="sphere all source identities decoded 27" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 27" result="Passed" />
+  <test-case name="sphere all source identities decoded 28" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 28" result="Passed" />
+  <test-case name="sphere all source identities decoded 29" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 29" result="Passed" />
+  <test-case name="sphere all source identities decoded 30" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 30" result="Passed" />
+  <test-case name="sphere all source identities decoded 31" result="Passed" />
+  <test-case name="sphere decoded root directed boundary edges 31" result="Passed" />
+  <test-case name="all independent sphere archive positions bit-identical" result="Passed" />
+  <test-case name="all 9216 outer samples retained in roots separately from position agreement" result="Passed" />
+  <test-case name="all eighteen multi-archive corners covered" result="Passed" />
+  <test-case name="closed sphere connection manifest pairs every reversed chain" result="Passed" />
+</test-run>

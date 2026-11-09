@@ -1,0 +1,11 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<test-run passed="8" failed="0">
+  <test-case name="Logical huge origin addition" result="Passed" />
+  <test-case name="Logical raw subtraction before finite conversion" result="Passed" />
+  <test-case name="1e24 origin preserves 2^-10 local delta" result="Passed" />
+  <test-case name="Logical raw local difference equals original exact offset" result="Passed" />
+  <test-case name="1e24 Logical normalization preserves entire connected archive bytes patch 0" result="Passed" />
+  <test-case name="1e24 Logical normalization preserves entire connected archive bytes patch 1" result="Passed" />
+  <test-case name="1e24 Logical normalization preserves entire connected archive bytes patch 2" result="Passed" />
+  <test-case name="1e24 Logical normalization preserves entire connected archive bytes patch 3" result="Passed" />
+</test-run>

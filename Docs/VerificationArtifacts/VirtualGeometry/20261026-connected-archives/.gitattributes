@@ -1,0 +1,10 @@
+# 保全台帳と同じバイト列でCPU接続検証の原記録を保持する。
+/Report.md -text
+/completion.json -text
+/baseline-diagnostic.txt -text
+/suite-results.xml -text
+/read-results.xml -text
+/sphere-read-results.xml -text
+/stream-results.xml -text
+/logical-results.xml -text
+/compatibility-results.xml -text

@@ -1,0 +1,33 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<test-run passed="30" failed="0">
+  <test-case name="controllers do not expose unloaded component" result="Passed" />
+  <test-case name="all controller roots copied and decoded before publication" result="Passed" />
+  <test-case name="v7 evicted cache page actually reread archive 0" result="Passed" />
+  <test-case name="v7 controller retired detail pages 0" result="Passed" />
+  <test-case name="v7 pinned root remains resident 0" result="Passed" />
+  <test-case name="three-submission simulated retirement safe 0" result="Passed" />
+  <test-case name="CPU pool cache and transfer budgets respected 0" result="Passed" />
+  <test-case name="only requested payload ranges read 0" result="Passed" />
+  <test-case name="v7 evicted cache page actually reread archive 1" result="Passed" />
+  <test-case name="v7 controller retired detail pages 1" result="Passed" />
+  <test-case name="v7 pinned root remains resident 1" result="Passed" />
+  <test-case name="three-submission simulated retirement safe 1" result="Passed" />
+  <test-case name="CPU pool cache and transfer budgets respected 1" result="Passed" />
+  <test-case name="only requested payload ranges read 1" result="Passed" />
+  <test-case name="v7 evicted cache page actually reread archive 2" result="Passed" />
+  <test-case name="v7 controller retired detail pages 2" result="Passed" />
+  <test-case name="v7 pinned root remains resident 2" result="Passed" />
+  <test-case name="three-submission simulated retirement safe 2" result="Passed" />
+  <test-case name="CPU pool cache and transfer budgets respected 2" result="Passed" />
+  <test-case name="only requested payload ranges read 2" result="Passed" />
+  <test-case name="v7 evicted cache page actually reread archive 3" result="Passed" />
+  <test-case name="v7 controller retired detail pages 3" result="Passed" />
+  <test-case name="v7 pinned root remains resident 3" result="Passed" />
+  <test-case name="three-submission simulated retirement safe 3" result="Passed" />
+  <test-case name="CPU pool cache and transfer budgets respected 3" result="Passed" />
+  <test-case name="only requested payload ranges read 3" result="Passed" />
+  <test-case name="retired controller neighbor suppresses entire component" result="Passed" />
+  <test-case name="replacement controller cannot publish before root reload" result="Passed" />
+  <test-case name="replacement controller real root reload restores component" result="Passed" />
+  <test-case name="external edges checked throughout real CPU controller transitions" result="Passed" />
+</test-run>

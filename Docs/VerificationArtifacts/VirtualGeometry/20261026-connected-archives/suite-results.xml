@@ -1,0 +1,36 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<test-run passed="33" failed="0">
+  <test-case name="VirtualGeometryConnectionTests.IndependentBuildAndCodec_PreserveBoundaryEdgesAtLeafAndRoot" result="Passed" />
+  <test-case name="VirtualGeometryConnectionTests.Publication_MissingRootSuppressesComponentAndMissingDetailFallsBack" result="Passed" />
+  <test-case name="VirtualGeometryConnectionTests.InvalidContractsAndOverBudgetRoots_AreRejected" result="Passed" />
+  <test-case name="VirtualGeometryConnectionTests.OrdinaryMeshes_KeepVersion6AndTheirCoarseReduction" result="Passed" />
+  <test-case name="VirtualGeometryConnectionTests.ConnectedGeometry_CannotBypassPublicationThroughIndividualGpuLoad" result="Passed" />
+  <test-case name="VirtualGeometryPayloadCoderTests.EveryClusterTriangle_ReturnsWithinTheQuantizationSteps" result="Passed" />
+  <test-case name="VirtualGeometryPayloadCoderTests.SameSourceVertex_DecodesToTheSameValueInEveryPage" result="Passed" />
+  <test-case name="VirtualGeometryPayloadCoderTests.Archive_IsMuchSmallerThanTheRawVerticesAndIndices" result="Passed" />
+  <test-case name="VirtualGeometryPayloadCoderTests.DescriptorCounts_MatchTheDecodedPage" result="Passed" />
+  <test-case name="VirtualGeometryPayloadCoderTests.WideUvRange_KeepsFloatUvExactly" result="Passed" />
+  <test-case name="VirtualGeometryPayloadCoderTests.SomeClustersUseTheFiveBitDeltaIndex" result="Passed" />
+  <test-case name="VirtualGeometryPayloadCoderTests.DeltaIndexCheckpointThatDisagrees_IsRejected" result="Passed" />
+  <test-case name="VirtualGeometryPayloadCoderTests.Version4Archive_StillReads" result="Passed" />
+  <test-case name="VirtualGeometryPayloadCoderTests.CorruptedHeaderWithAValidCrc_IsRejected" result="Passed" />
+  <test-case name="VirtualGeometryVertexCompressionTests.Position_RoundTripsWithinOneQuantizationStep" result="Passed" />
+  <test-case name="VirtualGeometryVertexCompressionTests.Uv_PackedInTheAssetRange_RoundTripsWithinOneStep" result="Passed" />
+  <test-case name="VirtualGeometryVertexCompressionTests.Uv_OutOfPackableRange_StaysFloat" result="Passed" />
+  <test-case name="VirtualGeometryVertexCompressionTests.SamePosition_AlwaysEncodesToTheSameBits" result="Passed" />
+  <test-case name="VirtualGeometryVertexCompressionTests.BoundsCorners_StayInsideTheRangeAfterQuantization" result="Passed" />
+  <test-case name="VirtualGeometryVertexCompressionTests.Normal_RoundTripsInEveryHemisphere" result="Passed" />
+  <test-case name="VirtualGeometryVertexCompressionTests.Uv_IsStoredWithoutLoss" result="Passed" />
+  <test-case name="VirtualGeometryVertexCompressionTests.VertexStrides_MatchTheShaderStructs" result="Passed" />
+  <test-case name="VirtualGeometryHierarchyTests.ScreenError_HandlesProjectionScaleAndCameraInsideBoundsConservatively" result="Passed" />
+  <test-case name="VirtualGeometryHierarchyTests.Selection_FallsBackToTheCoarseGroupWhenAnyInputPageIsMissing" result="Passed" />
+  <test-case name="VirtualGeometryHierarchyTests.Selection_RejectsAGroupThatListsItselfAsAnInput" result="Passed" />
+  <test-case name="VirtualGeometryHierarchyTests.Selection_UsesHysteresisWithoutBreakingTheCut" result="Passed" />
+  <test-case name="VirtualGeometryHierarchyTests.Build_CreatesAnAcyclicDagWithDeterministicBytes" result="Passed" />
+  <test-case name="VirtualGeometryHierarchyTests.Build_RegroupsEachLevelSoTheOutputsOfOneGroupFeedDifferentGroups" result="Passed" />
+  <test-case name="VirtualGeometryHierarchyTests.Selection_NeverLeavesAHoleOrOverlapsAcrossCamerasAndResidency" result="Passed" />
+  <test-case name="VirtualGeometryHierarchyTests.Build_KeepsClustersCompactAndBoundsEnclosingOnThinSurfaces" result="Passed" />
+  <test-case name="VirtualGeometryHierarchyTests.Build_QuantizesPositionsOnceAndKeepsSharedVertexIdsAcrossClusters" result="Passed" />
+  <test-case name="ordinary border reduction 64" result="Passed" />
+  <test-case name="ordinary border reduction 128" result="Passed" />
+</test-run>

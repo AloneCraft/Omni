@@ -1,0 +1,91 @@
+{
+  "status": "PassedCpuWithinExplicitConnectionContract",
+  "branch": "0.1.0",
+  "head": "27ce45848d14d47ed933a43ff6a1b878f8263a09",
+  "results": [
+    {
+      "mode": "suite",
+      "passed": 33,
+      "failed": 0,
+      "log": "final-suite.log",
+      "xml": "suite-results.xml"
+    },
+    {
+      "mode": "read",
+      "passed": 99,
+      "failed": 0,
+      "log": "final-read.log",
+      "xml": "read-results.xml"
+    },
+    {
+      "mode": "sphere-read",
+      "passed": 68,
+      "failed": 0,
+      "log": "final-sphere-read.log",
+      "xml": "sphere-read-results.xml"
+    },
+    {
+      "mode": "stream",
+      "passed": 30,
+      "failed": 0,
+      "log": "final-stream.log",
+      "xml": "stream-results.xml"
+    },
+    {
+      "mode": "logical",
+      "passed": 8,
+      "failed": 0,
+      "log": "final-logical.log",
+      "xml": "logical-results.xml"
+    },
+    {
+      "mode": "compatibility",
+      "passed": 32,
+      "failed": 0,
+      "log": "final-compatibility.log",
+      "xml": "compatibility-results.xml"
+    }
+  ],
+  "cpuChecksPassed": 270.0,
+  "cpuChecksFailed": 0.0,
+  "baselineDiagnostic": {
+    "passed": 112,
+    "failed": 0
+  },
+  "originalNegativeSeams": {
+    "passed": 2,
+    "exit": 1,
+    "expectedFailed": 2
+  },
+  "repack": {
+    "monoX86Mismatches": 0,
+    "verticesEach": 265,
+    "dotnetX64Mismatches": 0
+  },
+  "sphere": {
+    "maximumInputBoundaryDisplacementEarthMeters": 170.15456613606293,
+    "archives": 32,
+    "comparisons": 4776,
+    "multiArchiveCorners": 18,
+    "rootMissing": 0,
+    "maxPositionDifference": 0,
+    "boundarySamples": 9216,
+    "resolution": 96,
+    "positionMismatches": 0
+  },
+  "gpu": {
+    "accepted": false,
+    "executed": false,
+    "individualConnectedLoadRejected": true
+  },
+  "editor": {
+    "operated": false,
+    "externalFailureReadOnly": true,
+    "started": false,
+    "ourEditorRevalidationRun": false
+  },
+  "oldExperimentHashesUnchanged": true,
+  "commonArchiveSha256": "68B99EF7BDEB8C643BBBBE8BFCE1FE24E88FC1400C75041EE90390CD01759E6B",
+  "commitOrPush": false,
+  "scope": "Common finite local frame and grid; declared static boundary chains; existing CPU DAG cuts; host retains page lifetime"
+}

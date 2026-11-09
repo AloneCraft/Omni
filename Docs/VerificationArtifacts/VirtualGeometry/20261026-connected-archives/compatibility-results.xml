@@ -1,0 +1,35 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<test-run passed="32" failed="0">
+  <test-case name="ordinary v6 bytes match saved original archive patch 0" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 1" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 2" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 3" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 4" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 5" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 6" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 7" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 8" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 9" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 10" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 11" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 12" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 13" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 14" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 15" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 16" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 17" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 18" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 19" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 20" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 21" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 22" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 23" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 24" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 25" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 26" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 27" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 28" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 29" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 30" result="Passed" />
+  <test-case name="ordinary v6 bytes match saved original archive patch 31" result="Passed" />
+</test-run>
