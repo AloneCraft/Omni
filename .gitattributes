@@ -188,3 +188,7 @@ Docs/VerificationArtifacts/GrassIndirect/20261106-registry-binding29/*.json -tex
 # Grass環境識別32・登録観測33の原記録ハッシュを保持する。
 Docs/VerificationArtifacts/GrassIndirect/20261106-urp-parity32/*.json -text
 Docs/VerificationArtifacts/GrassIndirect/20261106-native-registration33/*.json -text
+
+# 深度入力診断11の標準対照は原本のSHA-256を保持する。
+Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/native-reference/comparison.json -text whitespace=cr-at-eol
+Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/native-reference/native-grass.json -text
