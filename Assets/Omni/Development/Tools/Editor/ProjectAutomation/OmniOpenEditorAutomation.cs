@@ -659,6 +659,18 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "build-decal-fragment-coverage")
+            {
+                WriteResponse(id, true, Omni.Verification.Editor.DecalVerificationSceneBuilder.BuildFragmentCoverage());
+                return;
+            }
+
+            if (command == "build-sixway-verification")
+            {
+                WriteResponse(id, true, Omni.Verification.Editor.SixWayVerificationSceneBuilder.Build());
+                return;
+            }
+
             if (command == "run-decal-brg-rebuild-test")
             {
                 StartTests(id, "decal-brg-rebuild-editmode",
