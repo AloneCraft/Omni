@@ -1,5 +1,9 @@
 # Omni 検証
 
+手書き inline Pass の深度書換えと未検証診断の回帰は `run-editmode-tests:Omni.Editor.Manager.Tests.RadialInlineDepthTests`。変換と診断の単体確認であり、実画像・影・対象表示や Player の受入とは別です。
+
+Grass の開始前拒否と要求状態の回帰は `run-editmode-tests:Omni.Editor.Manager.Tests.GrassSwitchPreflightTests`。実 Grass の生成・描画・復元・Player の受入は別途必要です。
+
 ## 証拠の原則
 
 - 内部状態、GPU画像、実入力、選択結果、性能値は別の観測です。一つの成功から他を推定しません。
