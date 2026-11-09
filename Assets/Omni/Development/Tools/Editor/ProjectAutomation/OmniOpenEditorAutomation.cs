@@ -628,6 +628,7 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests",
                         "Omni.Editor.Manager.Tests.HandwrittenRadialVaryingGpuTests",
                         "Omni.Editor.Manager.Tests.GraphRadialContractTests",
+                        "Omni.Editor.Manager.Tests.RadialDepthTargetTests",
                         "Omni.Editor.Manager.Tests.UpstreamContractTests" });
                 return;
             }
