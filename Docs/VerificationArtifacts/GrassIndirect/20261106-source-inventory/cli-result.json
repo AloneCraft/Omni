@@ -1,0 +1,25 @@
+{
+  "results": [
+    {
+      "name": "known",
+      "passed": true,
+      "exitCode": 0,
+      "stdout": "Planned 11 files; dependency=bfe6628cf802b0c34b29c3c78d0787e992fadae73f92e8478fcbdab09c94539f\n",
+      "stderr": ""
+    },
+    {
+      "name": "unknown",
+      "passed": true,
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "System.InvalidOperationException: Grass source file inventory differs from the selected profile.\n   at Omni.NativeDraw.Generation.GrassIndirectPlan.Build(String sourceRoot, String outputRoot, String sourceProfile, IReadOnlyDictionary`2 fingerprints, IReadOnlyDictionary`2 inputs, IReadOnlyDictionary`2 templates)\n   at PlanCommand.Main(String[] args)\n"
+    },
+    {
+      "name": "unsafe",
+      "passed": true,
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "System.InvalidOperationException: Unsafe Grass asset path: Assets/../Outside/.omni-directory-check\n   at Omni.NativeDraw.Generation.GrassIndirectPlan.ValidateAssetPath(String path)\n   at Omni.NativeDraw.Generation.GrassIndirectPlan.Resolve(String projectRoot, String assetPath)\n   at Omni.NativeDraw.Generation.GrassIndirectPlan.ResolveDirectory(String projectRoot, String directory)\n   at Omni.NativeDraw.Generation.GrassIndirectPlan.ReadSourceInventory(String projectRoot, String sourceRoot)\n   at PlanCommand.Main(String[] args)\n"
+    }
+  ]
+}
