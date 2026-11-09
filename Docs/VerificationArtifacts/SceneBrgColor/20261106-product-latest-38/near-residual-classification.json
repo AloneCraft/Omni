@@ -39,7 +39,7 @@
     "omni": "02-omni-near.png",
     "native_shadow": "controls/radial-near-native-shadow-only.png",
     "omni_shadow": "controls/radial-near-shadow-only.png",
-    "native_off": "controls/radial-near-native-trees-off.png",
+    "native_off": "controls/radial-near-trees-off.png",
     "omni_off": "controls/radial-near-trees-off.png"
   }
 }
