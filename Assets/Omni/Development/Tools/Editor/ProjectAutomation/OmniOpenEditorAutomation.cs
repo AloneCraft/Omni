@@ -8992,7 +8992,7 @@ public static class OmniOpenEditorAutomation
 
     private static string GetEditorBrgStrippingMode()
     {
-        foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+        foreach (Assembly assembly in UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies())
         {
             Type type = assembly.GetType(
                 "UnityEditor.Rendering.EditorGraphicsSettings", false);
