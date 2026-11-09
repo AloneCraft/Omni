@@ -42,12 +42,22 @@ class Fixture:
         self.receipt = self.root / "receipt.json"
         write(self.receipt, {"packageSha256": self.sha, "signed": True, "sourceClean": True,
                              "packageRevision": "abc", "commit": "abc"})
+        self.inventory = self.root / "scope-inventory.json"
+        write(self.inventory, {"samples": [
+            {"name": n, "scenes": [
+                {"path": f"Assets/{n}.unity", "staticHarnessSceneSelected": True},
+                {"path": f"Assets/{n}-review.unity", "staticHarnessSceneSelected": True,
+                 "pipelineScope": "HistoricalPipelineExclusionRequiresReview"},
+                {"path": f"Assets/{n}-excluded.unity", "staticHarnessSceneSelected": False}
+            ]} for n in SAMPLES
+        ]})
         self.run = self.make_run("formal")
         evidence = self.root / "manual.txt"
         evidence.write_text("ok", encoding="utf-8")
         manual = {key: {"evidence": str(evidence), "sha256": verdict.sha_file(evidence),
                         "recordedBy": "user", "recordedAt": "2026-11-07"} for key in verdict.MANUAL}
         self.scope = {"receipt": str(self.receipt), "archive": str(self.archive), "formalRun": str(self.run),
+                      "sceneInventory": {"path": str(self.inventory), "sha256": verdict.sha_file(self.inventory)},
                       "runs": [], "classifiedFailures": [], "manual": manual}
 
     def make_run(self, name, attempts=()):
@@ -63,6 +73,12 @@ class Fixture:
             elif stage == "player":
                 for sample in SAMPLES:
                     write(proof / "results" / sample / "player-check.json", {"outcome": "Passed"})
+                    write(proof / "results" / sample / "build.json",
+                          {"scenes": [f"Assets/{sample}-review.unity", f"Assets/{sample}.unity"]})
+                grass = proof / "results/grass"
+                write(grass / "build-standard.json", {"scenes": ["Assets/grass-review.unity", "Assets/grass.unity"]})
+                for name in ("standard-player-check.json", "grass-player-pair.json"):
+                    write(grass / name, {"outcome": "Passed"})
             else:
                 write(proof / "ok.json", {})
             stages[stage] = {"status": "Passed", "evidence": str(proof), "sha256": accept.digest_tree(proof)}
@@ -115,6 +131,62 @@ class VerdictTests(unittest.TestCase):
         failed = self.failed(self.fixture.judge())
         self.assertIn("R6", failed)
         self.assertIn("R8", failed)
+
+    def test_player_resume_resolves_and_revalidates_reused_evidence(self):
+        run = self.fixture.run
+        previous = run / "player-1/results/base"
+        current = run / "player-2"
+        fresh = current / "results/grass"
+        write(fresh / "player-check.json", {"outcome": "Passed"})
+        write(fresh / "build.json", {"scenes": ["Assets/grass.unity", "Assets/grass-review.unity"]})
+        write(fresh / "build-standard.json", {"scenes": ["Assets/grass.unity", "Assets/grass-review.unity"]})
+        write(fresh / "standard-player-check.json", {"outcome": "Passed"})
+        write(fresh / "grass-player-pair.json", {"outcome": "Passed"})
+        mapping = {"base": str(previous), "grass": str(fresh)}
+        reuse = {"status": "Passed", "evidence": str(previous), "sha256": accept.digest_tree(previous)}
+        write(current / "reused/base.json", reuse)
+
+        def judge(mapping):
+            write(current / "sample-evidence.json", mapping)
+            report = accept.read(run / "report.json")
+            report["stages"]["player"] = {"status": "Passed", "evidence": str(current),
+                                          "sha256": accept.digest_tree(current)}
+            write(run / "report.json", report)
+            return self.fixture.judge()["requirements"]["R8"]["outcome"]
+
+        self.assertEqual(judge(mapping), "Passed")
+        write(fresh / "grass-player-pair.json", {"outcome": "Unavailable"})
+        self.assertEqual(judge(mapping), "Failed")
+        write(fresh / "grass-player-pair.json", {"outcome": "Passed"})
+        self.assertEqual(judge({"base": str(previous)}), "Failed")
+        self.assertEqual(judge({**mapping, "base": str(self.fixture.root)}), "Failed")
+        write(current / "reused/base.json", {**reuse, "evidence": str(fresh)})
+        self.assertEqual(judge(mapping), "Failed")
+        write(current / "reused/base.json", reuse)
+        write(previous / "player-check.json", {"outcome": "Passed", "changed": True})
+        self.assertEqual(judge(mapping), "Failed")
+
+    def test_player_scene_inventory_checks_membership_and_duplicates(self):
+        run = self.fixture.run
+        proof = run / "player-1"
+        build = proof / "results/base/build.json"
+        base = "Assets/base.unity"
+        review = "Assets/base-review.unity"
+        for scenes, outcome in (([base, review], "Passed"), ([review, base], "Passed"),
+                                ([base], "Failed"), ([base, review, "Assets/extra.unity"], "Failed"),
+                                ([base, review, base], "Failed")):
+            with self.subTest(scenes=scenes):
+                write(build, {"scenes": scenes})
+                report = accept.read(run / "report.json")
+                report["stages"]["player"]["sha256"] = accept.digest_tree(proof)
+                write(run / "report.json", report)
+                self.assertEqual(self.fixture.judge()["requirements"]["R8"]["outcome"], outcome)
+        write(build, {"scenes": [base, review]})
+        report = accept.read(run / "report.json")
+        report["stages"]["player"]["sha256"] = accept.digest_tree(proof)
+        write(run / "report.json", report)
+        self.fixture.inventory.write_text("{}", encoding="utf-8")
+        self.assertIn("R8", self.failed(self.fixture.judge()))
 
     def test_unsigned_or_dirty_candidate_blocks(self):
         write(self.fixture.receipt, {"packageSha256": self.fixture.sha, "signed": False, "sourceClean": False,

@@ -14,6 +14,8 @@ import threading
 from datetime import datetime, timezone
 
 import run as harness
+import zlib
+
 import sample_visual
 
 
@@ -71,6 +73,7 @@ def inspect_visual_safely(runner, directory, check):
 
 
 NO_CAMERA_VARIABLE = "OMNI_ACCEPT_NO_CAMERA_SCENES"
+GRASS_PLAYER_VARIABLE = "OMNI_ACCEPT_GRASS_PLAYER"
 BUILD_SETTINGS = "ProjectSettings/EditorBuildSettings.asset"
 NO_CAMERA_NOTE = "Unavailable: no active Game camera"
 MANAGER_WINDOW_LAYOUT = re.compile(r"Omni\.Editor\.Manager\.OmniManagerWindow[xywhz]_h[0-9]+")
@@ -134,6 +137,22 @@ def restore_build_settings(saved, proof, project):
     shutil.copyfile(snapshot, Path(project) / BUILD_SETTINGS)
 
 
+def grass_standard_player_input(project):
+    project = Path(project).resolve()
+    standard = project.with_name(project.name + "-standard")
+    if standard.resolve() != standard or not all((standard / folder).is_dir() for folder in INPUT_DIRS):
+        raise RuntimeError(f"Grass standard Player input is missing: {standard}")
+    return {"path": str(standard), "phase": "restore", "sha256": digest_tree(standard, INPUT_DIRS)}
+
+
+def verify_grass_standard_player_input(saved, project):
+    standard = saved.get("standard")
+    if not isinstance(standard, dict):
+        raise RuntimeError("Grass standard Player input is missing; rerun the samples stage")
+    if standard != grass_standard_player_input(project):
+        raise RuntimeError(f"Grass standard Player input changed: {standard.get('path')}")
+
+
 def expected_without_camera(proof):
     """Scenes whose Standard Editor capture found no active Game camera (for example loaders)."""
     return sorted(scene["path"] for scene in read(Path(proof) / "installed.json")["scenes"]
@@ -141,7 +160,46 @@ def expected_without_camera(proof):
                                                        for note in scene.get("captureNotes", [])))
 
 
-def inspect_player(result, step, without_camera):
+def inspect_grass_player(output, scenes, grass_mode=None):
+    observed = False
+    for index, scene in enumerate(scenes):
+        prefix = f"scene-{index}.grass-"
+        path = output / (prefix + "controls.json")
+        if not path.is_file():
+            continue
+        observed = True
+        try:
+            receipt = read(path)
+            camera = read(output / f"scene-{index}.camera.json")
+            if not isinstance(receipt, dict) or receipt.get("scene") != scene or receipt.get("camera") != camera["camera"]:
+                return "Unavailable", f"Grass control identity is unavailable: {scene}"
+            if receipt.get("restored") is not True:
+                return "Failed", f"Grass settings were not restored: {scene}"
+            radial = grass_mode != "standard"
+            if grass_mode and (receipt.get("radialCamera") is not radial or not receipt.get("captureState")):
+                return "Unavailable", f"Grass Player camera mode or capture state is unproven: {scene}"
+            if (receipt.get("captured") is not True or type(receipt.get("readyDraws")) is not int
+                    or receipt["readyDraws"] <= 0 or type(receipt.get("depthWidth")) is not int
+                    or receipt["depthWidth"] <= 4 or type(receipt.get("generatedBindings")) is not int
+                    or (receipt["generatedBindings"] <= 0 if radial else receipt["generatedBindings"] != 0)):
+                return "Unavailable", f"Grass readiness is unproven: {scene}: {receipt.get('reason', '')}"
+            on, repeat, shadow_off, grass_off, returned = (
+                sample_visual.decode_png(output / (prefix + phase + ".png"))
+                for phase in ("on", "repeat", "shadow-off", "grass-off", "return")
+            )
+            difference = sample_visual.differing_fraction
+            if difference(on, repeat, 16) or difference(on, returned, 16):
+                return "Unavailable", f"Grass captures did not stabilize or recover: {scene}"
+            if not difference(shadow_off, grass_off, 16) or not difference(on, shadow_off, 16):
+                return "Unavailable", f"Grass body or shadow has no proven contribution: {scene}"
+        except (OSError, ValueError, KeyError, TypeError, zlib.error) as error:
+            return "Unavailable", f"Grass capture evidence is incomplete: {scene}: {error}"
+    if not observed:
+        return "Unavailable", "No Grass Player control evidence was captured"
+    return "Passed", "Grass body, shadow, stability and restoration verified"
+
+
+def inspect_player(result, step, without_camera, require_grass=False, grass_mode=None):
     """Corpus Player rules, except that a scene the Editor saw without a camera must load with no errors."""
     result = Path(result)
     build_process, build_report, output = (result / (step + ".process.json"), result / (step + ".json"),
@@ -157,6 +215,8 @@ def inspect_player(result, step, without_camera):
     scenes = record["scenes"]
     if record["result"] != "Succeeded" or record["errors"] or not scenes:
         return "Failed", "Build result is not a clean success"
+    if grass_mode and record.get("radialPreparation") is not (grass_mode == "radial"):
+        return "Failed", f"Grass {grass_mode} build selected the wrong preparation mode"
     if read(output / "process.json")["exitCode"] != 0:
         return "Failed", "Player exited with a non-zero code"
     if not (output / "completed.json").is_file():
@@ -183,7 +243,38 @@ def inspect_player(result, step, without_camera):
             return "Failed", f"Scene {scene} has no capture camera"
         if not capture.is_file() or not capture.stat().st_size:
             return "Unavailable", f"Scene {scene} capture is missing"
+    if require_grass:
+        return inspect_grass_player(output, scenes, grass_mode)
     return "Passed", f"{len(scenes)} scene(s) loaded; {len(without_camera)} without a camera by design"
+
+
+def compare_grass_player_pair(directory):
+    try:
+        standard, radial = (read(directory / (step + ".json")) for step in ("build-standard", "build"))
+        if (standard["scenes"] != radial["scenes"] or standard.get("radialPreparation") is not False
+                or radial.get("radialPreparation") is not True):
+            return {"outcome": "Failed", "reason": "Grass build scenes or rendering modes do not match the intended pair"}
+        outputs = (directory / "build-standard-player", directory / "build-player")
+        controls = [sorted(output.glob("scene-*.grass-controls.json")) for output in outputs]
+        if not all(len(files) == 1 for files in controls) or controls[0][0].name != controls[1][0].name:
+            return {"outcome": "Unavailable", "reason": "The paired Grass Scene could not be identified"}
+        native, converted = (read(files[0]) for files in controls)
+        if (not native.get("captureState") or any(native.get(field) != converted.get(field)
+                                                for field in ("scene", "camera", "captureState"))):
+            return {"outcome": "Unavailable", "reason": "Grass scene, camera or capture state differs"}
+        policy = sample_visual.load_policy()
+        prefix = controls[0][0].name.removesuffix("controls.json")
+        fractions = {}
+        for phase in ("on", "shadow-off", "grass-off"):
+            images = (sample_visual.decode_png(output / (prefix + phase + ".png")) for output in outputs)
+            fractions[phase] = sample_visual.differing_fraction(*images, policy["channelThreshold"])
+        passed = max(fractions.values()) <= policy["maxDifferentFraction"]
+        return {"outcome": "Passed" if passed else "Failed", "differentFractions": fractions,
+                "reason": "Grass Player images match" if passed else "Grass Player images differ beyond visual policy",
+                "scene": native["scene"], "channelThreshold": policy["channelThreshold"],
+                "maxDifferentFraction": policy["maxDifferentFraction"]}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, zlib.error) as error:
+        return {"outcome": "Unavailable", "reason": f"Grass Player pair evidence is incomplete: {error}"}
 
 
 def combine_visual(fixture, parity):
@@ -297,6 +388,32 @@ def require_isolated_worker(status, run_id, pid):
     if not re.fullmatch(r"Global\\BgoJob-[0-9a-fA-F]{32}", task.get("jobName", "")):
         raise RuntimeError("Worker's BGO job identity is unavailable")
     return task
+
+
+class SharedInfrastructureError(RuntimeError):
+    """An acceptance prerequisite failed outside the sample's product checks."""
+
+
+def require_process_isolation(path, process):
+    try:
+        receipt = read(path)
+        if not isinstance(receipt, dict):
+            raise ValueError("Expected an isolation receipt object")
+        if not isinstance(process, dict):
+            raise ValueError("Expected a process receipt object")
+        verify_unity_isolation(receipt, process.get("processId"),
+                               os.environ.get("OMNI_ACCEPT_BGO_JOB"), process.get("processStartFileTimeUtc"))
+    except (OSError, ValueError, RuntimeError) as error:
+        raise SharedInfrastructureError(f"Cannot establish process isolation: {path}: {error}") from error
+
+
+def check_process_isolation(path, error_path, process, failed):
+    if error_path.is_file():
+        raise SharedInfrastructureError(f"Process isolation check failed: {error_path}")
+    # An ordinary failure can occur before the probe runs. An existing receipt
+    # still needs to match the process, even if the process subsequently failed.
+    if not failed or path.is_file():
+        require_process_isolation(path, process)
 
 
 def verify_unity_isolation(receipt, process_id, expected_job, process_start):
@@ -459,10 +576,18 @@ def guard_call(config, *args):
 
 
 def memory_ready(config):
-    status = guard_call(config, "--status")
-    if (not status.get("healthy") or not status.get("lastStatus", {}).get("codingActive")
-            or status.get("currentUsedPercent", 100) >= 80):
-        raise RuntimeError("MemoryGuard must be healthy and codingActive with memory below 80%")
+    try:
+        status = guard_call(config, "--status")
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        raise SharedInfrastructureError(f"Cannot read MemoryGuard status: {error}") from error
+    if not isinstance(status, dict) or not isinstance(status.get("lastStatus"), dict):
+        raise SharedInfrastructureError("MemoryGuard returned a malformed status object")
+    used_percent = status.get("currentUsedPercent")
+    if type(used_percent) not in (int, float) or not 0 <= used_percent <= 100:
+        raise SharedInfrastructureError("MemoryGuard returned an invalid memory percentage")
+    if (status.get("healthy") is not True or status["lastStatus"].get("codingActive") is not True
+            or used_percent >= 80):
+        raise SharedInfrastructureError("MemoryGuard must be healthy and codingActive with memory below 80%")
 
 
 @contextlib.contextmanager
@@ -536,19 +661,25 @@ class Execution:
 
     def unity(self, run, name, project, step, method=None, extra=()):
         memory_ready(self.config)
-        result = harness.unity(run, name, project, step, method, extra,
-                               temp_root=self.temp, editor=self.config["editor"])
+        try:
+            result = harness.unity(run, name, project, step, method, extra,
+                                   temp_root=self.temp, editor=self.config["editor"])
+        except harness.MemoryPrerequisiteError as error:
+            raise SharedInfrastructureError(str(error)) from error
         log = Path(result["log"]).read_text(encoding="utf-8", errors="replace")
-        if (result["exitCode"] != 0 or result["compileErrors"]
-                or result["lastCompileError"] >= 0
-                or (step == "import" and result["lastTundraSuccess"] < 0)):
-            raise RuntimeError(f"{name}/{step} failed: {result['log']}")
+        failed = (result["exitCode"] != 0 or result["compileErrors"]
+                  or result["lastCompileError"] >= 0
+                  or (step == "import" and result["lastTundraSuccess"] < 0))
         if method:
-            isolation = run / 'results' / name / (step + '-isolation.json')
-            verify_unity_isolation(read(isolation), result.get('processId'), os.environ.get('OMNI_ACCEPT_BGO_JOB'), result.get('processStartFileTimeUtc'))
+            directory = run / "results" / name
+            check_process_isolation(directory / (step + "-isolation.json"),
+                                    directory / (step + "-isolation-error.txt"), result, failed)
+        if failed:
+            raise RuntimeError(f"{name}/{step} failed: {result['log']}")
         signature = self.profile["unity"] + " (" + self.profile["revision"] + ")"
         if signature not in log:
             raise RuntimeError(f"Expected Editor {signature}: {result['log']}")
+        return result
 
     def install(self, run, name, project, representative=False):
         harness.install_core(project, self.package)
@@ -573,16 +704,30 @@ class Execution:
         directory = run / "results" / name
         # The baseline step rewrites the scene list; keep the verified authored copy for the Player build.
         build_settings = snapshot_build_settings(project, directory)
+        grass_process = None
         for step, method in steps:
             if step == "installed":
                 self.install(run, name, project)
             if name == "grass" and step == "convert":
-                self.unity(run, name, project, "grass-lifecycle", "GrassLifecycle")
+                grass_process = self.unity(run, name, project, "grass-lifecycle", "GrassLifecycle",
+                                           ("-acceptanceGrassStandardSnapshot", "1"))
             elif name != "grass" or step in ("baseline", "installed"):
                 self.unity(run, name, project, step, method)
             if name == "grass" and step in ("baseline", "installed"):
                 self.sample_runner.record_grass_material(project, directory, step)
-            if self.sample_runner.inspect_stage(directory, step, self.profile) != "Passed":
+            stage_profile = self.profile
+            if grass_process is not None:
+                # Grass records the resolved package directly; the corpus adapter injects
+                # its urpVersion field only into the ordinary single-stage entry point.
+                report = self.inspect_identity(directory, step)
+                if report.get("step") != step:
+                    raise RuntimeError(f"Grass lifecycle report does not match {step}: {directory}")
+                stage_profile = None
+                # The corpus inspector expects a per-stage receipt. Every Grass phase
+                # points to the same already-verified Editor process and isolation proof.
+                harness.write(directory / (step + ".process.json"),
+                              {**grass_process, "processReceipt": "grass-lifecycle.process.json"})
+            if self.sample_runner.inspect_stage(directory, step, stage_profile) != "Passed":
                 raise RuntimeError(f"Failed acceptance observations: {directory / (step + '.json')}")
             if step == "restore":
                 verify_restored_materials(read(directory / "installed.json"), read(directory / "restore.json"))
@@ -608,32 +753,71 @@ class Execution:
         harness.write(directory / "visual-check.json", visual)
         if visual["outcome"] != "Passed":
             return visual
-        harness.write(directory / "player-input.json", {"path": str(project), "sha256": digest_tree(project, INPUT_DIRS),
-                                                         "buildSettings": build_settings})
+        saved = {"path": str(project), "sha256": digest_tree(project, INPUT_DIRS), "buildSettings": build_settings}
+        if name == "grass":
+            saved["standard"] = grass_standard_player_input(project)
+        harness.write(directory / "player-input.json", saved)
         return visual
 
-    def build_player(self, run, name, project, without_camera=()):
-        self.unity(run, name, project, "build", "Build", ("-acceptanceBuildOrder", "authored"))
+    def build_player(self, run, name, project, without_camera=(), step="build"):
+        self.unity(run, name, project, step, "Build", ("-acceptanceBuildOrder", "authored"))
         memory_ready(self.config)
+        grass_mode = ("standard" if step == "build-standard" else "radial") if name == "grass" else None
         # The Player inherits this environment; only scenes the Editor saw without a Game camera are listed.
-        previous = os.environ.get(NO_CAMERA_VARIABLE)
-        os.environ[NO_CAMERA_VARIABLE] = ";".join(sorted(without_camera))
+        overrides = {NO_CAMERA_VARIABLE: ";".join(sorted(without_camera)),
+                     GRASS_PLAYER_VARIABLE: "standard" if grass_mode == "standard" else "1" if grass_mode else "0"}
+        previous = {key: os.environ.get(key) for key in overrides}
+        os.environ.update(overrides)
         try:
-            harness.player(run, name, project, "build", temp_root=self.temp)
+            harness.player(run, name, project, step, temp_root=self.temp)
         finally:
-            if previous is None:
-                os.environ.pop(NO_CAMERA_VARIABLE, None)
-            else:
-                os.environ[NO_CAMERA_VARIABLE] = previous
+            for key, value in previous.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
         directory = run / "results" / name
-        player = directory / "build-player"
+        player = directory / (step + "-player")
         process = read(player / "process.json")
-        verify_unity_isolation(read(player / "player-isolation.json"), process.get("processId"), os.environ.get("OMNI_ACCEPT_BGO_JOB"), process.get("processStartFileTimeUtc"))
-        outcome, reason = inspect_player(directory, "build", set(without_camera))
-        harness.write(directory / "player-check.json", {"outcome": outcome, "reason": reason,
+        check_process_isolation(player / "player-isolation.json", player / "isolation-error.txt",
+                                process, process["exitCode"] != 0)
+        outcome, reason = inspect_player(directory, step, set(without_camera), require_grass=name == "grass", grass_mode=grass_mode)
+        check = "player-check.json" if step == "build" else "standard-player-check.json"
+        harness.write(directory / check, {"outcome": outcome, "reason": reason,
                                                         "expectedWithoutCamera": sorted(without_camera)})
-        if outcome != "Passed":
-            raise RuntimeError(f"Player evidence is {outcome} ({reason}): {directory}")
+        return outcome, reason
+
+    def player_sample(self, run, name, sample_proof):
+        saved = read(sample_proof / "player-input.json")
+        source = inside(Path(saved["path"]).resolve(), self.temp)
+        if digest_tree(source, INPUT_DIRS) != saved["sha256"]:
+            raise RuntimeError(f"Player input changed after the sample gate: {source}")
+        inputs = [("build", name, saved)]
+        if name == "grass":
+            verify_grass_standard_player_input(saved, source)
+            inputs.insert(0, ("build-standard", name + "-standard", saved["standard"]))
+        outcomes = []
+        without_camera = expected_without_camera(sample_proof)
+        for step, folder_name, entry in inputs:
+            project = self.temp / run.name / folder_name
+            origin = Path(entry["path"])
+            for folder in INPUT_DIRS:
+                shutil.copytree(filesystem_path(origin / folder), filesystem_path(project / folder))
+            if digest_tree(project, INPUT_DIRS) != entry["sha256"]:
+                raise RuntimeError(f"Player input changed while copying: {origin}")
+            restore_build_settings(saved, sample_proof, project)
+            outcome, reason = self.build_player(run, name, project, without_camera, step)
+            outcomes.append((outcome, reason))
+        for blocked in ("Failed", "Unavailable"):
+            for outcome, reason in outcomes:
+                if outcome == blocked:
+                    return outcome, reason
+        if name == "grass":
+            directory = run / "results" / name
+            comparison = compare_grass_player_pair(directory)
+            harness.write(directory / "grass-player-pair.json", comparison)
+            return comparison["outcome"], comparison["reason"]
+        return outcomes[0]
 
     def stage(self, stage):
         if stage in ("samples", "player"):
@@ -667,11 +851,17 @@ class Execution:
         unavailable_visual = {}
         evidence_by_sample = {}
         not_run = []
+        infrastructure_failure = None
+        progress_path = run / "corpus-execution.json"
         first = getattr(getattr(self, "args", None), "first_samples", []) or []
-        for name in self.names:
+        for index, name in enumerate(self.names):
             if name not in first and any(key in first for key in (*failures, *unavailable_visual)):
                 not_run.append(name)
                 continue
+            remaining = self.names[index + 1:]
+            # A broker cancellation may terminate this worker before the stage report is written.
+            harness.write(progress_path, {"stage": stage, "activeSample": name,
+                                          "notRun": not_run + remaining})
             try:
                 saved_checkpoint = load_sample_checkpoint(self.run, stage, name, self.temp)
                 if saved_checkpoint:
@@ -692,17 +882,18 @@ class Execution:
                     proof = Path(read(self.run / "report.json")["stages"]["samples"]["evidence"])
                     manifest = proof / "sample-evidence.json"
                     sample_proof = Path(read(manifest)[name]) if manifest.is_file() else proof / "results" / name
-                    saved = read(sample_proof / "player-input.json")
-                    source = inside(Path(saved["path"]).resolve(), self.temp)
-                    if digest_tree(source, INPUT_DIRS) != saved["sha256"]:
-                        raise RuntimeError(f"Player input changed after the sample gate: {source}")
-                    project = self.temp / run.name / name
-                    for folder in INPUT_DIRS:
-                        shutil.copytree(filesystem_path(source / folder), filesystem_path(project / folder))
-                    restore_build_settings(saved, sample_proof, project)
-                    self.build_player(run, name, project, expected_without_camera(sample_proof))
-                    save_sample_checkpoint(self.run, stage, name, run / "results" / name)
-                    evidence_by_sample[name] = str(run / "results" / name)
+                    outcome, reason = self.player_sample(run, name, sample_proof)
+                    if outcome == "Unavailable" and name == "grass":
+                        unavailable_visual[name] = {"outcome": outcome, "reason": reason}
+                    elif outcome != "Passed":
+                        raise RuntimeError(f"Player evidence is {outcome} ({reason}): {run / 'results' / name}")
+                    else:
+                        save_sample_checkpoint(self.run, stage, name, run / "results" / name)
+                        evidence_by_sample[name] = str(run / "results" / name)
+            except SharedInfrastructureError as error:
+                infrastructure_failure = str(error)
+                failures[name] = infrastructure_failure
+                not_run.extend(remaining)
             except Exception as error:
                 # One sample's unexpected error must not discard the other samples' results.
                 failures[name] = f"{type(error).__name__}: {error}"
@@ -711,11 +902,16 @@ class Execution:
             record_sample_attempt(self.run, stage, name, outcome,
                                   failures.get(name) or (unavailable_visual.get(name) or {}).get("reason", ""),
                                   run / "results" / name)
+            if infrastructure_failure is not None:
+                break
+        harness.write(progress_path, {"stage": stage, "activeSample": None, "notRun": not_run})
         harness.write(run / "sample-evidence.json", evidence_by_sample)
         if failures:
             result = {"status": "Failed", "evidence": str(run), "failures": failures}
-            if not_run:
+            if not_run or infrastructure_failure is not None:
                 result["notRun"] = not_run
+            if infrastructure_failure is not None:
+                result["infrastructureFailure"] = infrastructure_failure
             if unavailable_visual:
                 result["visual"] = unavailable_visual
             return result
@@ -766,6 +962,8 @@ def load_sample_checkpoint(run, stage, name, temp):
         project = inside(Path(saved["path"]).resolve(), temp.resolve())
         if not project.is_dir() or digest_tree(project, INPUT_DIRS) != saved["sha256"]:
             raise RuntimeError(f"Sample input changed: {stage}/{name}")
+        if name == "grass":
+            verify_grass_standard_player_input(read(proof / "player-input.json"), project)
     return entry
 
 

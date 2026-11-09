@@ -206,6 +206,10 @@ def prepare(run, name, work_root=None):
     return project
 
 
+class MemoryPrerequisiteError(RuntimeError):
+    """The system-wide memory limit was exceeded immediately before launch."""
+
+
 def unity(run, name, project, step, method=None, extra=(), *, temp_root=None, editor=None):
     result = run / 'results' / name
     result.mkdir(parents=True, exist_ok=True)
@@ -214,7 +218,7 @@ def unity(run, name, project, step, method=None, extra=(), *, temp_root=None, ed
         return json.loads(receipt.read_text(encoding='utf-8'))
     load = memory_load()
     if load >= 80:
-        raise RuntimeError(f'Memory prerequisite not met: {load}% >= 80%; no Unity started')
+        raise MemoryPrerequisiteError(f'Memory prerequisite not met: {load}% >= 80%; no Unity started')
     log = result / f'{step}.log'
     args = [str(editor or UNITY), '-batchmode', '-projectPath', str(project), '-logFile', str(log),
             '-job-worker-count', '4', '-background-job-worker-count', '2',

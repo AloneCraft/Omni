@@ -3,6 +3,10 @@
   "receipt": "Distribution/0.1.0/receipt.json",
   "archive": "Distribution/0.1.0/com.omni.rendering-0.1.0.tgz",
   "formalRun": "TestResults/SampleProjects/<results>/<F の Run ID>",
+  "sceneInventory": {
+    "path": "TestResults/AcceptanceIteration/release-scope-live-875/scope-inventory.json",
+    "sha256": "b4a8fc01c290e0ffa82adbacab609b28b27c9c95ce15ba913dabea1af93f27a2"
+  },
   "runs": ["同じ候補 SHA で流した他の Run（D や中断した F）をすべて列挙する"],
   "classifiedFailures": [
     {"run": "<Run ID>", "sample": "<sample>", "stage": "samples|player", "kind": "environment|harness",

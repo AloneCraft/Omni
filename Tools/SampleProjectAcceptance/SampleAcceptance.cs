@@ -129,6 +129,17 @@ public static class SampleAcceptance
     public static void AssertAcceptanceIsolation()
     {
         if (Environment.GetEnvironmentVariable("OMNI_ACCEPT_ISOLATION_REQUIRED") != "1") return;
+        try { CheckAcceptanceIsolation(); }
+        catch (Exception error)
+        {
+            Directory.CreateDirectory(Output);
+            File.WriteAllText(Path.Combine(Output, Step + "-isolation-error.txt"), error.ToString());
+            throw;
+        }
+    }
+
+    private static void CheckAcceptanceIsolation()
+    {
         string name = Environment.GetEnvironmentVariable("OMNI_ACCEPT_BGO_JOB");
         if (string.IsNullOrWhiteSpace(name)) throw new InvalidOperationException("BGO job identity is missing.");
         IntPtr job = OpenJobObject(4, false, name);
@@ -501,6 +512,8 @@ public static class SampleAcceptance
             if (report.errors.Count != 0 || record.missingScripts != 0 || record.shaderErrors.Count != 0 ||
                 (phase == "restore" && record.enabledRadialCameras != 0))
                 throw new InvalidOperationException("Grass lifecycle observations failed at " + phase);
+            if (phase == "restore" && Arg("-acceptanceGrassStandardSnapshot") == "1")
+                SnapshotGrassStandardProject();
             if (index == GrassPhases.Length - 1) { FinishGrassLifecycle(null); return; }
             SessionState.SetInt(GrassSession, index + 1);
             if (phase == "restore") EditorUtility.RequestScriptReload();
@@ -513,6 +526,44 @@ public static class SampleAcceptance
             FinishGrassLifecycle(error);
         }
         finally { Application.logMessageReceived -= callback; }
+    }
+
+    static void SnapshotGrassStandardProject()
+    {
+        var project = new DirectoryInfo(Application.dataPath).Parent;
+        string snapshot = project.FullName + "-standard";
+        if (Path.DirectorySeparatorChar == '\\')
+        {
+            snapshot = WindowsExtendedPath(snapshot);
+        }
+        if (Directory.Exists(snapshot) || File.Exists(snapshot))
+            throw new IOException("Grass standard snapshot already exists: " + snapshot);
+        foreach (string input in new[] { "Assets", "Packages", "ProjectSettings" })
+        {
+            string source = Path.Combine(project.FullName, input);
+            if (Path.DirectorySeparatorChar == '\\') source = WindowsExtendedPath(source);
+            CopyGrassProjectInputs(source, Path.Combine(snapshot, input));
+        }
+    }
+
+    static string WindowsExtendedPath(string path) => path.StartsWith(@"\\", StringComparison.Ordinal)
+        ? @"\\?\UNC\" + path.Substring(2) : @"\\?\" + path;
+
+    static void CopyGrassProjectInputs(string source, string destination)
+    {
+        if ((File.GetAttributes(source) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("Grass snapshot cannot follow a reparse point: " + source);
+        Directory.CreateDirectory(destination);
+        foreach (string file in Directory.EnumerateFiles(source))
+        {
+            if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Grass snapshot cannot follow a reparse point: " + file);
+            File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
+        }
+        foreach (string child in Directory.EnumerateDirectories(source))
+        {
+            CopyGrassProjectInputs(child, Path.Combine(destination, Path.GetFileName(child)));
+        }
     }
 
     [Serializable] class GrassBindingReceipt
@@ -694,10 +745,11 @@ public static class SampleAcceptance
         // 変換済みの複製には必ずOmniが入っている。準備APIが見つからないまま準備を省いてビルドしない。
         if (preparation == null)
         { throw new InvalidOperationException("Omni build preparation API is missing; the Player would be built without Radial preparation"); }
+        bool radial;
         {
             preparation.GetMethod("Prepare", BindingFlags.Public | BindingFlags.Static).Invoke(null, new object[] { paths });
             object[] radialScope = { paths, null };
-            bool radial = (bool)preparation.GetMethod("RequiresRadial", BindingFlags.Public | BindingFlags.Static).Invoke(null, radialScope);
+            radial = (bool)preparation.GetMethod("RequiresRadial", BindingFlags.Public | BindingFlags.Static).Invoke(null, radialScope);
             if (radial)
             {
                 // Managerの全体生成と同じ公開入口。batchmodeでは遅延準備を待たず、全Build Sceneを明示準備する。
@@ -711,9 +763,9 @@ public static class SampleAcceptance
         var summary = report.summary;
         File.WriteAllText(Path.Combine(Output, Step + ".json"), JsonUtility.ToJson(new BuildRecord
         { result = summary.result.ToString(), errors = summary.totalErrors, warnings = summary.totalWarnings,
-          executable = executable, scenes = paths }, true));
+          executable = executable, scenes = paths, radialPreparation = radial }, true));
         EditorApplication.Exit(summary.result == BuildResult.Succeeded && summary.totalErrors == 0 ? 0 : 1);
     }
     [Serializable] public class BuildRecord
-    { public string result; public int errors; public int warnings; public string executable; public string[] scenes; }
+    { public string result; public int errors; public int warnings; public string executable; public string[] scenes; public bool radialPreparation; }
 }

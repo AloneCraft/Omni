@@ -26,6 +26,31 @@ def latest(run, prefix):
     return folders[-1] if folders else None
 
 
+def active_sample(run, samples, names, attempts):
+    if samples is None or not (samples / "corpus-execution.json").is_file():
+        return None, None
+    marker = samples / "corpus-execution.json"
+    record = read(marker)
+    name = record.get("activeSample")
+    if record.get("stage") != "samples" or name not in names:
+        return None, None
+    observed = marker.stat().st_mtime
+    # If the worker recorded an outcome after the marker, the sample had finished
+    # before the worker updated the marker for the next sample.
+    if any(row.get("at") and datetime.fromisoformat(row["at"]).timestamp() >= observed
+           for row in attempts if row["stage"] == "samples" and row["sample"] == name):
+        return None, None
+    broker = run / "broker-result.json"
+    if broker.is_file():
+        task = read(broker).get("task") or {}
+        start, end = task.get("startedAt"), task.get("endedAt")
+        if (task.get("status") in ("Cancelled", "Abandoned", "Failed", "TimedOut")
+                and start and end
+                and datetime.fromisoformat(start).timestamp() <= observed <= datetime.fromisoformat(end).timestamp()):
+            return name, task
+    return name, None
+
+
 def summarize(run):
     run = Path(run)
     report = read(run / "report.json")
@@ -33,16 +58,23 @@ def summarize(run):
     attempts = read(run / "sample-attempts.json") if (run / "sample-attempts.json").is_file() else []
     outcome = {row["sample"]: row["outcome"] for row in attempts if row["stage"] == "samples"}
     samples = latest(run, "samples")
-    totals, running, visual = [], None, {"scenes": 0, "passed": 0, "failed": 0, "unavailable": 0}
+    active, interruption = active_sample(run, samples, names, attempts)
+    if active is not None:
+        outcome.pop(active, None)
+    totals, running, visual = [], active, {"scenes": 0, "passed": 0, "failed": 0, "unavailable": 0}
     finished_samples = set()
     for name in names:
         folder = samples / "results" / name if samples else None
         receipts = [folder / (step + ".process.json") for step in STEPS] if folder else []
         present = [path for path in receipts if path.is_file()]
-        if len(present) == len(STEPS) or name in outcome:
+        if name != active and (len(present) == len(STEPS) or name in outcome):
             finished_samples.add(name)
             if len(present) == len(STEPS):
-                totals.append(sum(seconds(read(path)) for path in present))
+                durations = {}
+                for path in present:
+                    receipt = read(path)
+                    durations[receipt.get("processReceipt", path.name)] = seconds(receipt)
+                totals.append(sum(durations.values()))
         elif present and running is None:
             running = name
         parity = folder / "visual-parity.json" if folder else None
@@ -56,15 +88,20 @@ def summarize(run):
     left = len(names) - len(finished_samples)
     player = latest(run, "player")
     unmeasured = [] if player and any(player.glob("results/*/build-player/process.json")) else ["player"]
+    stages = {stage: entry.get("status") for stage, entry in report["stages"].items()}
+    if interruption is not None:
+        stages["samples"] = "Interrupted"
     return {
         "at": datetime.now(timezone.utc).isoformat(), "runId": run.name,
         "candidateSha256": report["inputs"].get("packageSha256"),
-        "stages": {stage: entry.get("status") for stage, entry in report["stages"].items()},
+        "stages": stages,
         "progress": {"passed": counts["Passed"], "failed": counts["Failed"], "unavailable": counts["Unavailable"],
                      "finishedWithoutVerdict": len(finished_samples) - len(outcome),
-                     "running": running, "notRun": not_run},
+                     "running": running if interruption is None else None,
+                     "interrupted": active if interruption is not None else None, "notRun": not_run},
+        "interruption": interruption,
         "visual": visual,
-        "remaining": {"execution": None if median is None else round(median * left / 60),
+        "remaining": {"execution": None if median is None or interruption else round(median * left / 60),
                       "unit": "minutes", "basis": "this Run's median per-sample time x samples left",
                       "medianSampleSeconds": median, "unmeasured": unmeasured},
         "failures": {row["sample"]: row["reason"][:200] for row in attempts

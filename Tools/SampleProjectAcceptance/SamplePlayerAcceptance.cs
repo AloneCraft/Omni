@@ -5,6 +5,8 @@ using System.IO;
 using System.Linq;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Reflection;
+using UnityEngine.Rendering;
 using System.Text;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -105,6 +107,170 @@ public sealed class SamplePlayerAcceptance : MonoBehaviour
     static readonly HashSet<string> ExpectedNoCamera = new HashSet<string>(
         (Environment.GetEnvironmentVariable("OMNI_ACCEPT_NO_CAMERA_SCENES") ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries),
         StringComparer.Ordinal);
+    [Serializable] sealed class GrassControlReceipt
+    {
+        public string scene, camera, reason;
+        public int readyDraws, depthWidth, generatedBindings;
+        public bool restored, captured, radialCamera;
+        public GrassCaptureState captureState;
+    }
+
+    [Serializable] sealed class GrassCaptureState
+    {
+        public Vector3 position;
+        public Quaternion rotation;
+        public float fieldOfView, aspect, nearClip, farClip, fogDensity, fogStart, fogEnd;
+        public float focalLength, orthographicSize;
+        public Vector2 sensorSize, lensShift;
+        public Color fogColor;
+        public bool fog, physical, orthographic;
+        public string fogMode, gateFit;
+        public string[] lights;
+    }
+
+    const string GrassControllerType = "Acetix.Grass.GrassInstancerController";
+    const BindingFlags GrassFields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+    IEnumerator CaptureGrassControls(int index, string scene, Camera camera, RenderPipeline.StandardRequest request, bool standard)
+    {
+        var controllers = SceneManager.GetActiveScene().GetRootGameObjects()
+            .SelectMany(root => root.GetComponentsInChildren<MonoBehaviour>())
+            .Where(item => item != null && item.GetType().FullName == GrassControllerType && item.isActiveAndEnabled)
+            .ToArray();
+        if (controllers.Length == 0) yield break;
+        string prefix = Path.Combine(output, "scene-" + index + ".grass-");
+        var receipt = new GrassControlReceipt { scene = scene, camera = camera.name, reason = "Grass controls did not complete." };
+        float timeScale = Time.timeScale;
+        object settings = null;
+        FieldInfo shadowField = null, windField = null;
+        float windSetting = 0f;
+        int windId = Shader.PropertyToID("agr_windStrength");
+        float globalWind = Shader.GetGlobalFloat(windId);
+        try
+        {
+            if (controllers.Length != 1)
+            {
+                receipt.reason = "Expected exactly one active native Grass controller in the scene.";
+                yield break;
+            }
+            var controller = controllers[0];
+            Type type = controller.GetType();
+            object currentSettings = type.GetField("_settings", GrassFields)?.GetValue(controller);
+            FieldInfo shadows = currentSettings?.GetType().GetField("CastShadows", GrassFields);
+            FieldInfo wind = currentSettings?.GetType().GetField("WindStrength", GrassFields);
+            FieldInfo visible = type.GetField("_visibleInstancers", GrassFields);
+            FieldInfo depth = type.GetField("_cameraDepthTexture", GrassFields);
+            if (shadows?.FieldType != typeof(bool) || !(shadows.GetValue(currentSettings) is true) ||
+                wind?.FieldType != typeof(float) || visible == null || depth == null)
+            {
+                receipt.reason = "Grass draw observations or the original shadow-enabled settings are unavailable.";
+                yield break;
+            }
+            settings = currentSettings;
+            shadowField = shadows;
+            windSetting = (float)wind.GetValue(currentSettings);
+            windField = wind;
+            receipt.radialCamera = camera.GetComponents<Behaviour>().Any(component => component != null &&
+                component.isActiveAndEnabled && component.GetType().FullName == "Omni.RadialCamera");
+            if (receipt.radialCamera == standard)
+            {
+                receipt.reason = "Selected Grass camera does not match the expected rendering mode.";
+                yield break;
+            }
+            var drawType = AppDomain.CurrentDomain.GetAssemblies()
+                .Select(assembly => assembly.GetType("Omni.Generated.GrassIndirect.DrawResources", false))
+                .FirstOrDefault(candidate => candidate != null);
+            var bindings = drawType?.GetField("bindings", BindingFlags.Static | BindingFlags.NonPublic);
+            wind.SetValue(currentSettings, 0f);
+            Shader.SetGlobalFloat(windId, 0f);
+            Time.timeScale = 0f;
+            float deadline = Time.realtimeSinceStartup + 10f;
+            int readyFrames = 0;
+            while (readyFrames < 3 && Time.realtimeSinceStartup < deadline)
+            {
+                RenderPipeline.SubmitRenderRequest(camera, request);
+                yield return null;
+                receipt.readyDraws = (visible.GetValue(controller) as ICollection)?.Count ?? 0;
+                receipt.depthWidth = (depth.GetValue(controller) as Texture)?.width ?? 0;
+                receipt.generatedBindings = (bindings?.GetValue(null) as ICollection)?.Count ?? 0;
+                readyFrames = receipt.readyDraws > 0 && receipt.depthWidth > 4 &&
+                    (standard ? receipt.generatedBindings == 0 : receipt.generatedBindings > 0)
+                    ? readyFrames + 1 : 0;
+            }
+            if (readyFrames < 3)
+            {
+                receipt.reason = "Grass did not reach drawable state with camera depth.";
+                yield break;
+            }
+            receipt.captureState = new GrassCaptureState { position = camera.transform.position, rotation = camera.transform.rotation,
+                fieldOfView = camera.fieldOfView, aspect = camera.aspect, nearClip = camera.nearClipPlane, farClip = camera.farClipPlane,
+                physical = camera.usePhysicalProperties, orthographic = camera.orthographic,
+                focalLength = camera.focalLength, orthographicSize = camera.orthographicSize, sensorSize = camera.sensorSize,
+                lensShift = camera.lensShift, gateFit = camera.gateFit.ToString(),
+                fog = RenderSettings.fog, fogMode = RenderSettings.fogMode.ToString(), fogDensity = RenderSettings.fogDensity,
+                fogStart = RenderSettings.fogStartDistance, fogEnd = RenderSettings.fogEndDistance, fogColor = RenderSettings.fogColor,
+                lights = SceneManager.GetActiveScene().GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Light>())
+                    .Where(light => light.isActiveAndEnabled)
+                    .Select(light => FormattableString.Invariant($"{light.name}|{light.type}|{light.intensity:R}|{light.color.ToString("G9")}|{light.shadows}|{light.shadowStrength:R}|{light.transform.position.ToString("G9")}|{light.transform.rotation.ToString("G9")}"))
+                    .OrderBy(value => value, StringComparer.Ordinal).ToArray() };
+            string[] phases = { "on", "repeat", "shadow-off", "grass-off", "return" };
+            foreach (string phase in phases)
+            {
+                if (phase == "shadow-off") shadows.SetValue(currentSettings, false);
+                if (phase == "grass-off") controller.enabled = false;
+                if (phase == "return")
+                {
+                    controller.enabled = true;
+                    shadows.SetValue(currentSettings, true);
+                }
+                for (int frame = 0; frame < 5; frame++)
+                {
+                    RenderPipeline.SubmitRenderRequest(camera, request);
+                    yield return null;
+                }
+                if (!Equals(wind.GetValue(currentSettings), 0f) || Shader.GetGlobalFloat(windId) != 0f)
+                {
+                    receipt.reason = "Grass wind changed during the fixed-wind controls.";
+                    yield break;
+                }
+                RenderPipeline.SubmitRenderRequest(camera, request);
+                WriteGrassCapture(request.destination, prefix + phase + ".png");
+            }
+            receipt.captured = true;
+            receipt.reason = "";
+        }
+        finally
+        {
+            shadowField?.SetValue(settings, true);
+            foreach (var controller in controllers) controller.enabled = true;
+            windField?.SetValue(settings, windSetting);
+            Shader.SetGlobalFloat(windId, globalWind);
+            Time.timeScale = timeScale;
+            receipt.restored = controllers.All(controller => controller.enabled) &&
+                (shadowField == null || shadowField.GetValue(settings) is true) && Time.timeScale == timeScale &&
+                (windField == null || Equals(windField.GetValue(settings), windSetting)) && Shader.GetGlobalFloat(windId) == globalWind;
+            File.WriteAllText(prefix + "controls.json", JsonUtility.ToJson(receipt, true));
+        }
+    }
+
+    static void WriteGrassCapture(RenderTexture target, string path)
+    {
+        RenderTexture previous = RenderTexture.active;
+        var pixels = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
+        try
+        {
+            RenderTexture.active = target;
+            pixels.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+            pixels.Apply();
+            File.WriteAllBytes(path, pixels.EncodeToPNG());
+        }
+        finally
+        {
+            RenderTexture.active = previous;
+            Destroy(pixels);
+        }
+    }
+
     IEnumerator Start()
     {
         Directory.CreateDirectory(output);
@@ -119,15 +285,31 @@ public sealed class SamplePlayerAcceptance : MonoBehaviour
         for (int i = 0; i < SceneManager.sceneCountInBuildSettings; i++)
         {
             errors.Clear();
-            yield return SceneManager.LoadSceneAsync(i);
+            string path = SceneUtility.GetScenePathByBuildIndex(i);
+            Scene active = SceneManager.GetActiveScene();
+            // Reuse the authored startup scene when it is already the first scene to verify.
+            if (i != 0 || !active.isLoaded || active.buildIndex != i || !StringComparer.Ordinal.Equals(active.path, path))
+            {
+                yield return SceneManager.LoadSceneAsync(i);
+            }
             yield return null;
+            active = SceneManager.GetActiveScene();
+            if (!active.isLoaded || active.buildIndex != i || !StringComparer.Ordinal.Equals(active.path, path))
+            {
+                File.WriteAllLines(Path.Combine(output, "scene-" + i + ".errors.txt"), new[]
+                {
+                    $"Expected loaded build scene {i} ({path}); observed {active.buildIndex} ({active.path})."
+                });
+                failed++;
+                continue;
+            }
             Camera[] screenCameras = Camera.allCameras.Where(c => IsBaseGameCamera(c) && c.targetTexture == null).ToArray();
             Camera camera = screenCameras.Contains(Camera.main) ? Camera.main : screenCameras.FirstOrDefault();
-            bool expectedNoCamera = camera == null && ExpectedNoCamera.Contains(SceneUtility.GetScenePathByBuildIndex(i));
+            bool expectedNoCamera = camera == null && ExpectedNoCamera.Contains(path);
             RenderTexture originalTarget = camera != null ? camera.targetTexture : null;
             File.WriteAllText(Path.Combine(output, "scene-" + i + ".camera.json"),
                 JsonUtility.ToJson(new CaptureCameraRecord
-                { scene = SceneUtility.GetScenePathByBuildIndex(i), camera = camera != null ? camera.name : "",
+                { scene = path, camera = camera != null ? camera.name : "",
                   selection = "MainScreenBaseCameraOrFirstActiveScreenBaseGameCamera", baseCameraCount = Camera.allCameras.Count(IsBaseGameCamera), screenBaseCameraCount = screenCameras.Length, expectedNoCamera = expectedNoCamera }, true));
             var target = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32);
             // 自動描画を止めるbatch Playerでも、VFX/historyを実際の描画frameで進める。
@@ -161,10 +343,12 @@ public sealed class SamplePlayerAcceptance : MonoBehaviour
                 Destroy(pixels);
                 camera.targetTexture = originalTarget;
             }
+            string grassMode = Environment.GetEnvironmentVariable("OMNI_ACCEPT_GRASS_PLAYER");
+            if (camera != null && (grassMode == "1" || grassMode == "standard"))
+                yield return CaptureGrassControls(i, path, camera, request, grassMode == "standard");
             target.Release();
             Destroy(target);
             yield return null;
-            string path = SceneUtility.GetScenePathByBuildIndex(i);
             File.WriteAllLines(Path.Combine(output, "scene-" + i + ".errors.txt"), errors);
             Debug.Log("[SAMPLE-PLAYER] " + path + " errors=" + errors.Count);
             if (errors.Count != 0) { failed++; }

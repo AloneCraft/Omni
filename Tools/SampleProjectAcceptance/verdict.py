@@ -59,6 +59,80 @@ def harness_committed(repo=REPO):
     return problems
 
 
+def expected_player_scenes(inventory_pin, roster):
+    data = Path(inventory_pin["path"]).read_bytes()
+    if hashlib.sha256(data).hexdigest() != inventory_pin["sha256"]:
+        raise ValueError("Scene inventory SHA-256 differs from the release scope")
+
+    expected = {}
+    for sample in json.loads(data)["samples"]:
+        name = sample["name"]
+        if name in expected:
+            raise ValueError(f"Scene inventory repeats sample {name}")
+        paths = set()
+        for scene in sample["scenes"]:
+            selected = scene["staticHarnessSceneSelected"]
+            if type(selected) is not bool:
+                raise ValueError(f"{name}: invalid staticHarnessSceneSelected value")
+            if selected:
+                path = scene["path"]
+                if not isinstance(path, str) or not path or path in paths:
+                    raise ValueError(f"{name}: invalid or duplicate Scene {path!r}")
+                paths.add(path)
+        if not paths:
+            raise ValueError(f"{name}: no Scenes selected in the inventory")
+        expected[name] = paths
+    if set(expected) != set(roster):
+        raise ValueError("Scene inventory does not match the release roster")
+    return expected
+
+
+def require_player_scenes(proof, expected, step="build"):
+    scenes = read(proof / (step + ".json"))["scenes"]
+    if not isinstance(scenes, list) or any(not isinstance(scene, str) for scene in scenes):
+        raise ValueError("Build Scene list is malformed")
+    found = set(scenes)
+    if len(found) != len(scenes):
+        raise ValueError("Build Scene list contains duplicate paths")
+    if found != expected:
+        raise ValueError(f"Build Scene scope differs: missing={sorted(expected - found)}, extra={sorted(found - expected)}")
+
+
+def player_evidence_problems(run, evidence, roster, expected_scenes):
+    manifest = evidence / "sample-evidence.json"
+    try:
+        mapping = read(manifest) if manifest.is_file() else None
+        if manifest.is_file() and (not isinstance(mapping, dict) or set(mapping) != set(roster)):
+            return ["Player sample-evidence.json does not match the release roster"]
+    except (OSError, ValueError) as error:
+        return [f"Player evidence manifest is unreadable: {error}"]
+
+    problems = []
+    for name in roster:
+        try:
+            fresh = (evidence / "results" / name).resolve()
+            proof = accept.inside(Path(mapping[name]).resolve() if mapping is not None else fresh, run)
+            if proof != fresh:
+                reuse = read(evidence / "reused" / (name + ".json"))
+                if (not isinstance(reuse, dict) or reuse.get("status") != "Passed"
+                        or Path(reuse["evidence"]).resolve() != proof or not proof.is_dir()
+                        or accept.digest_tree(proof) != reuse.get("sha256")):
+                    raise ValueError("Reused Player evidence does not match its checkpoint")
+            require_player_scenes(proof, expected_scenes[name])
+            check = read(proof / "player-check.json")
+            if not isinstance(check, dict) or check.get("outcome") != "Passed":
+                raise ValueError("Player check is not Passed")
+            if name == "grass":
+                require_player_scenes(proof, expected_scenes[name], "build-standard")
+                for receipt in ("standard-player-check.json", "grass-player-pair.json"):
+                    check = read(proof / receipt)
+                    if not isinstance(check, dict) or check.get("outcome") != "Passed":
+                        raise ValueError(f"Grass {receipt} is not Passed")
+        except (OSError, ValueError, RuntimeError, TypeError, KeyError) as error:
+            problems.append(f"{name}: {error}")
+    return problems
+
+
 def evaluate(scope, results, catalog, repo=REPO):
     rows = {}
 
@@ -139,11 +213,13 @@ def evaluate(scope, results, catalog, repo=REPO):
     player_problems = [p for p in stage_problems if p.startswith("player")]
     player_entry = stages.get("player", {})
     if player_entry.get("status") == "Passed":
-        evidence = Path(player_entry["evidence"])
-        for name in roster:
-            check = evidence / "results" / name / "player-check.json"
-            if not check.is_file() or read(check).get("outcome") != "Passed":
-                player_problems.append(f"{name}: Player check is not Passed")
+        try:
+            expected_scenes = expected_player_scenes(scope["sceneInventory"], roster)
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            player_problems.append(f"Scene inventory is unavailable or invalid: {error}")
+        else:
+            player_problems.extend(player_evidence_problems(
+                run, Path(player_entry["evidence"]), roster, expected_scenes))
     row("R8", not player_problems, player_problems or f"{len(roster)} Players passed")
 
     for key, label in MANUAL.items():

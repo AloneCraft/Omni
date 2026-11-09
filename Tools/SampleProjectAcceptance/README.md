@@ -37,6 +37,12 @@ manifest指定を上書きするembedded URP/Shader Graph/VFXパッケージは�
 
 ## 観測と制約
 
+Grass は標準復元側と対数再適用側を通常の Windows Player として別々にビルドします。各 Player では固定した風設定で、草の描画・カメラ深度・想定した描画モードを確認し、草と影ありの2枚、草あり・影なし、草と影なし、復帰後の画像を保存します。影は草あり同士、草本体は影なし同士で比較します。対象の寄与や安定を観測できなければ判定不能とし、状態の復元不一致は失敗とします。
+
+Grass のサンプル工程は、標準復元の Scene と Asset を保存し、再適用へ進む前に `Assets`、`Packages`、`ProjectSettings` を専用コピーの隣へ退避します。`player-input.json` に復元側と再適用側の SHA-256 を記録し、同じ Run の再開と Player 工程で照合します。`Library` は退避範囲外です。両 Player で同じ Scene、カメラ、霧、照明を照合したうえで、草と影あり、影なし、草なしの3組を既存の画像許容値で比較し、`grass-player-pair.json` に記録します。草なし同士の比較にも地表が含まれるため、地表自体の寄与は独立した対照で確認します。
+
+通常の個別サンプルのエラーは記録して次へ進みます。明示した先行サンプルの判定、または MemoryGuard や実行プロセスの隔離証跡など共通の前提が成立しない場合は後続を保留します。共通前提による停止は工程結果の `infrastructureFailure` と `notRun` に記録します。ブローカーがワーカーを取り消した場合は、`broker-result.json` の終端状態と、その工程の `corpus-execution.json` に残る最後の対象・未着手一覧を照合します。この一覧は当該実行の途中記録で、対象の合格や実行中を示しません。
+
 - `broker.json`はプロセス調停の結果、`execution.json`は要求した段階の実行結果、Scene別JSONは観測事実。未実行、0件、撮影失敗を合格に数えない。
 - Standardへの切替と、パッケージの削除やプロジェクトのリセットを同じ操作と見なさない。ここでは製品の公開切替APIを使う。
 - Editor画像と背景実行のWindows Player画像は、URPの`RenderPipeline.SubmitRenderRequest`（`StandardRequest`、描画先はRenderTexture）で撮る。Camera.Renderの直接呼出しは使わない（2026-11-02）。Playerは実行中のCameraへ4秒間frameごとに描画要求を出してから撮る。描画要求に対応しないCameraはUnavailableとして記録する。空の画像は受入不能と記録する。実OS入力や可視ウィンドウの操作試験の代用とはしない。Editor batchmodeのVFX画像だけでVFXを受け入れない。

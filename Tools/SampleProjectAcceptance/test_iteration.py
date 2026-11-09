@@ -168,12 +168,59 @@ class SampleCheckpointTests(unittest.TestCase):
             for name in accept.INPUT_DIRS:
                 (project / name).mkdir()
                 (project / name / "file").write_bytes(b"source")
+            standard = project.with_name(project.name + "-standard")
+            for name in accept.INPUT_DIRS:
+                (standard / name).mkdir(parents=True)
+                (standard / name / "file").write_bytes(b"standard")
+            player_input = {"path": str(project), "standard": {"path": str(standard), "phase": "restore",
+                            "sha256": accept.digest_tree(standard, accept.INPUT_DIRS)}}
+            accept.harness.write(proof / "player-input.json", player_input)
             accept.save_sample_checkpoint(run, "samples", "grass", proof, project)
             saved = accept.load_sample_checkpoint(run, "samples", "grass", root / "temp")
             self.assertEqual(proof, Path(saved["evidence"]))
+            standard_asset = standard / "Assets/file"
+            standard_asset.write_bytes(b"changed")
+            with self.assertRaisesRegex(RuntimeError, "Grass standard Player input changed"):
+                accept.load_sample_checkpoint(run, "samples", "grass", root / "temp")
+            standard_asset.write_bytes(b"standard")
             (project / "Assets/file").write_bytes(b"changed")
             with self.assertRaisesRegex(RuntimeError, "input changed"):
                 accept.load_sample_checkpoint(run, "samples", "grass", root / "temp")
+
+    def test_grass_resume_rejects_a_checkpoint_without_the_standard_snapshot(self):
+        with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as folder:
+            root = Path(folder).resolve()
+            run, project = root / "run", root / "temp" / "grass"
+            project.mkdir(parents=True)
+            proof = run / "attempt"; proof.mkdir(parents=True)
+            accept.harness.write(proof / "player-input.json", {"path": str(project)})
+            accept.save_sample_checkpoint(run, "samples", "grass", proof, project)
+            with self.assertRaisesRegex(RuntimeError, "Grass standard Player input is missing"):
+                accept.load_sample_checkpoint(run, "samples", "grass", root / "temp")
+
+    def test_grass_player_builds_restored_and_reentered_inputs_separately(self):
+        with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as folder:
+            root = Path(folder).resolve()
+            executor = object.__new__(accept.Execution)
+            executor.temp = root / "temp"
+            source = executor.temp / "samples/grass"
+            proof = root / "proof"
+            for project, value in ((source, "radial"), (source.with_name("grass-standard"), "standard")):
+                for name in accept.INPUT_DIRS:
+                    (project / name).mkdir(parents=True)
+                (project / "Assets/mode").write_text(value, encoding="utf-8")
+            accept.harness.write(proof / "player-input.json", {
+                "path": str(source), "sha256": accept.digest_tree(source, accept.INPUT_DIRS),
+                "standard": accept.grass_standard_player_input(source), "buildSettings": None})
+            accept.harness.write(proof / "installed.json", {"scenes": []})
+            attempts = []
+            def build(run, name, project, without_camera, step):
+                attempts.append((step, (project / "Assets/mode").read_text(encoding="utf-8")))
+                return "Passed", "build complete"
+            executor.build_player = build
+            with mock.patch.object(accept, "compare_grass_player_pair", return_value={"outcome": "Failed", "reason": "image difference"}):
+                self.assertEqual(executor.player_sample(root / "player", "grass", proof), ("Failed", "image difference"))
+            self.assertEqual(attempts, [("build-standard", "standard"), ("build", "radial")])
 
     def test_evidence_tampering_and_missing_proof_are_rejected(self):
         with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as folder:

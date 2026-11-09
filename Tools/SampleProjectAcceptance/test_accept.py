@@ -8,6 +8,7 @@ from unittest import mock
 from types import SimpleNamespace
 
 import accept
+import progress
 import run
 
 
@@ -137,8 +138,8 @@ class GrassLifecycleTests(unittest.TestCase):
         instance.profile = {}
         instance.new_project = lambda run, sample: Path("owned-project")
         instance.install = lambda *args: None
-        instance.unity = mock.Mock()
-        instance.inspect_identity = lambda *args: None
+        instance.unity = mock.Mock(return_value={"exitCode": 0, "compileErrors": [], "processId": 17})
+        instance.inspect_identity = mock.Mock(side_effect=lambda directory, step: {"step": step, "urp": "17.6.0"})
         def record(project, directory, step):
             recorded.append(step)
         def inspect(directory):
@@ -157,11 +158,33 @@ class GrassLifecycleTests(unittest.TestCase):
     def test_grass_records_each_phase_and_requires_complete_receipts(self):
         recorded = []
         instance, read = self.executor("grass", "Passed", recorded)
-        with mock.patch.object(accept, "read", side_effect=read), mock.patch.object(accept.harness, "write"), mock.patch.object(accept, "digest_tree", return_value="hash"):
+        directory = Path("run/results/grass")
+        receipts = {}
+        def inspect_stage(folder, step, profile):
+            if step in ("baseline", "installed"):
+                return "Passed" if profile is instance.profile else "Failed"
+            receipt = receipts.get(folder / (step + ".process.json"), {})
+            if (receipt.get("processReceipt") != "grass-lifecycle.process.json" or
+                    receipt.get("processId") != 17 or profile is not None):
+                return "Failed"
+            return "Passed"
+        instance.sample_runner.inspect_stage = inspect_stage
+        with mock.patch.object(accept, "read", side_effect=read), mock.patch.object(accept.harness, "write", side_effect=receipts.__setitem__), mock.patch.object(accept, "digest_tree", return_value="hash"):
             instance.sample(Path("run"), "grass")
         self.assertEqual(recorded, ["baseline", "installed"])
-        self.assertEqual([call.args[-2:] for call in instance.unity.call_args_list],
+        self.assertEqual([call.args[3:5] for call in instance.unity.call_args_list],
                          [("baseline", "Baseline"), ("installed", "Installed"), ("grass-lifecycle", "GrassLifecycle")])
+        self.assertEqual(("-acceptanceGrassStandardSnapshot", "1"), instance.unity.call_args.args[5])
+        self.assertEqual([call.args for call in instance.inspect_identity.call_args_list],
+                         [(directory, step) for step in ("baseline", "installed", "convert", "repeat", "restore", "reenter")])
+
+    def test_wrong_grass_phase_report_cannot_use_shared_receipt(self):
+        instance, read = self.executor("grass", "Passed", [])
+        instance.inspect_identity.side_effect = lambda directory, step: {"step": "restore"}
+        with mock.patch.object(accept, "read", side_effect=read), mock.patch.object(accept.harness, "write") as write:
+            with self.assertRaisesRegex(RuntimeError, "Grass lifecycle report does not match convert"):
+                instance.sample(Path("run"), "grass")
+            write.assert_not_called()
 
     def test_missing_grass_receipt_stops_before_player_input(self):
         recorded = []
@@ -169,7 +192,7 @@ class GrassLifecycleTests(unittest.TestCase):
         with mock.patch.object(accept, "read", side_effect=read), mock.patch.object(accept.harness, "write") as write, mock.patch.object(accept, "digest_tree", return_value="hash"):
             with self.assertRaisesRegex(RuntimeError, "Grass material lifecycle is Unavailable"):
                 instance.sample(Path("run"), "grass")
-            write.assert_not_called()
+            self.assertNotIn("player-input.json", [call.args[0].name for call in write.call_args_list])
         self.assertEqual(recorded, ["baseline", "installed"])
 
     def test_other_samples_do_not_enter_grass_gate(self):
@@ -178,6 +201,20 @@ class GrassLifecycleTests(unittest.TestCase):
         with mock.patch.object(accept, "read", side_effect=read), mock.patch.object(accept.harness, "write"), mock.patch.object(accept, "digest_tree", return_value="hash"):
             instance.sample(Path("run"), "base")
         self.assertEqual(recorded, [])
+
+    def test_progress_counts_one_grass_lifecycle_process(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            directory = root / "samples-fixture/results/grass"
+            run.write(root / "report.json", {"inputs": {"requested": ["grass"]}, "stages": {}})
+            receipt = {"started": "2026-11-09T00:00:00+00:00", "ended": "2026-11-09T00:00:10+00:00"}
+            for step in ("baseline", "import", "installed"):
+                run.write(directory / (step + ".process.json"), receipt)
+            run.write(directory / "grass-lifecycle.process.json", receipt)
+            for step in ("convert", "repeat", "restore", "reenter"):
+                run.write(directory / (step + ".process.json"),
+                          {**receipt, "processReceipt": "grass-lifecycle.process.json"})
+            self.assertEqual(progress.summarize(root)["remaining"]["medianSampleSeconds"], 40.0)
 
 
 class WithPlayerTests(unittest.TestCase):
@@ -238,6 +275,50 @@ class PlayerInspectionTests(unittest.TestCase):
                 (output / f"scene-{index}.png").write_bytes(b"png")
         return accept.inspect_player(result, "build", set(expected))
 
+    def test_grass_requires_visible_body_shadow_and_restored_state(self):
+        scene = "Assets/Grass.unity"
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.assertEqual(self.player(folder, [scene], ["Main Camera"])[0], "Passed")
+            def inspect():
+                return accept.inspect_player(root, "build", set(), require_grass=True)[0]
+            self.assertEqual(inspect(), "Unavailable")
+            path = root / "build-player/scene-0.grass-controls.json"
+            receipt = {"scene": scene, "camera": "Main Camera", "restored": True,
+                       "captured": True, "readyDraws": 4, "depthWidth": 1280, "generatedBindings": 4}
+            run.write(path, receipt)
+            def pixels(body=100, shadow=50, repeat=50, returned=50):
+                return [(1, 1, bytes((value,) * 3)) for value in (shadow, repeat, body, 0, returned)]
+            for images, outcome in ((pixels(), "Passed"), (pixels(body=0), "Unavailable"),
+                                    (pixels(body=50), "Unavailable"), (pixels(repeat=0), "Unavailable"),
+                                    (pixels(returned=0), "Unavailable")):
+                with mock.patch.object(accept.sample_visual, "decode_png", side_effect=images):
+                    self.assertEqual(inspect(), outcome)
+            run.write(path, {**receipt, "restored": False})
+            self.assertEqual(inspect(), "Failed")
+
+    def test_grass_player_pair_reports_image_difference_and_rejects_mismatched_camera(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            scene = "Assets/Grass.unity"
+            for step, radial in (("build-standard", False), ("build", True)):
+                run.write(root / (step + ".json"), {"scenes": [scene], "radialPreparation": radial})
+                run.write(root / (step + "-player") / "scene-0.grass-controls.json",
+                          {"scene": scene, "camera": "Main Camera", "captureState": [1, 2, 3]})
+            black = (1, 1, bytes(3))
+            white = (1, 1, bytes([255] * 3))
+            with mock.patch.object(accept.sample_visual, "decode_png", return_value=black):
+                self.assertEqual(accept.compare_grass_player_pair(root)["outcome"], "Passed")
+            def pixels(path):
+                return white if path.parent.name == "build-player" and path.name.endswith("-on.png") else black
+            with mock.patch.object(accept.sample_visual, "decode_png", side_effect=pixels):
+                result = accept.compare_grass_player_pair(root)
+                self.assertEqual(result["outcome"], "Failed")
+                self.assertEqual(result["differentFractions"], {"on": 1.0, "shadow-off": 0.0, "grass-off": 0.0})
+            run.write(root / "build-player/scene-0.grass-controls.json",
+                      {"scene": scene, "camera": "Main Camera", "captureState": [1, 2, 4]})
+            self.assertEqual(accept.compare_grass_player_pair(root)["outcome"], "Unavailable")
+
     def test_camera_less_loader_passes_only_when_editor_expected_it(self):
         scenes = ["Assets/Loader.unity", "Assets/Main.unity"]
         with tempfile.TemporaryDirectory() as folder:
@@ -285,6 +366,91 @@ class EditorPrefsTests(unittest.TestCase):
 
 
 class SampleIsolationTests(unittest.TestCase):
+    def test_memory_increase_after_first_check_stops_before_launch(self):
+        with tempfile.TemporaryDirectory() as folder:
+            instance = accept.Execution.__new__(accept.Execution)
+            instance.run = instance.temp = Path(folder)
+            instance.config = {"editor": Path("Unity.exe")}
+            instance.names = ["grass", "base"]
+            instance.args = SimpleNamespace(first_samples=[])
+            instance.sample_runner = SimpleNamespace(load_harness=lambda *_: None)
+            instance.sample = lambda stage, name: instance.unity(stage, name, instance.temp, "baseline", "Baseline")
+
+            with mock.patch.object(accept, "memory_ready") as ready, mock.patch.object(run, "memory_load", return_value=80), \
+                    mock.patch.object(run.subprocess, "Popen") as launch:
+                result = instance.sample_stage("samples")
+
+            ready.assert_called_once()
+            launch.assert_not_called()
+            self.assertEqual(result["notRun"], ["base"])
+            self.assertIn("80% >= 80%", result["infrastructureFailure"])
+
+    def test_editor_nonzero_isolation_failure_stops_later_samples(self):
+        with tempfile.TemporaryDirectory() as folder:
+            instance = accept.Execution.__new__(accept.Execution)
+            instance.run = instance.temp = Path(folder)
+            instance.config = {"editor": Path("Unity.exe")}
+            instance.names = ["grass", "base"]
+            instance.args = SimpleNamespace(first_samples=[])
+            instance.sample_runner = SimpleNamespace(load_harness=lambda *_: None)
+            instance.sample = lambda stage, name: instance.unity(stage, name, instance.temp, "baseline", "Baseline")
+            log = instance.run / "unity.log"
+            log.write_text("", encoding="utf-8")
+
+            def editor(stage, name, *_args, **_kwargs):
+                output = stage / "results" / name
+                output.mkdir(parents=True)
+                (output / "baseline-isolation-error.txt").write_text("Input desktop access denied", encoding="utf-8")
+                return {"exitCode": 1, "log": str(log), "compileErrors": [], "lastCompileError": -1}
+
+            with mock.patch.object(accept, "memory_ready"), mock.patch.object(run, "unity", side_effect=editor) as launch:
+                result = instance.sample_stage("samples")
+
+            launch.assert_called_once()
+            self.assertEqual(result["notRun"], ["base"])
+            self.assertIn("baseline-isolation-error.txt", result["infrastructureFailure"])
+
+    def test_editor_compile_failure_without_isolation_observation_is_sample_failure(self):
+        with tempfile.TemporaryDirectory() as folder:
+            instance = accept.Execution.__new__(accept.Execution)
+            instance.run = instance.temp = Path(folder)
+            instance.config = {"editor": Path("Unity.exe")}
+            log = instance.run / "unity.log"
+            log.write_text("error CS0001", encoding="utf-8")
+            result = {"exitCode": 1, "log": str(log), "compileErrors": ["error CS0001"], "lastCompileError": 0}
+            with mock.patch.object(accept, "memory_ready"), mock.patch.object(run, "unity", return_value=result):
+                with self.assertRaises(RuntimeError) as raised:
+                    instance.unity(instance.run, "grass", instance.temp, "baseline", "Baseline")
+            self.assertNotIsInstance(raised.exception, accept.SharedInfrastructureError)
+
+    def test_progress_distinguishes_cancelled_sample_and_new_attempt(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            samples = root / "samples-active"
+            report = {"inputs": {"requested": ["grass", "base"]},
+                      "stages": {"samples": {"status": "NotRun"}}}
+            run.write(root / "report.json", report)
+            run.write(samples / "corpus-execution.json",
+                      {"stage": "samples", "activeSample": "grass", "notRun": ["base"]})
+            broker = root / "broker-result.json"
+            run.write(broker, {"task": {"status": "Cancelled", "reason": "memory pressure",
+                                        "startedAt": "2001-01-01T00:00:00+00:00",
+                                        "endedAt": "2099-01-01T00:00:00+00:00"}})
+
+            cancelled = progress.summarize(root)
+            self.assertEqual(cancelled["progress"]["interrupted"], "grass")
+            self.assertIsNone(cancelled["progress"]["running"])
+            self.assertEqual(cancelled["progress"]["notRun"], 1)
+            self.assertEqual(cancelled["interruption"]["reason"], "memory pressure")
+            self.assertIsNone(cancelled["remaining"]["execution"])
+
+            run.write(broker, {"task": {"status": "Cancelled", "reason": "older attempt",
+                                        "startedAt": "1999-01-01T00:00:00+00:00",
+                                        "endedAt": "2000-01-01T00:00:00+00:00"}})
+            active = progress.summarize(root)
+            self.assertIsNone(active["progress"]["interrupted"])
+            self.assertEqual(active["progress"]["running"], "grass")
+
     def test_unexpected_error_fails_one_sample_and_history_keeps_every_attempt(self):
         with tempfile.TemporaryDirectory() as folder:
             instance = object.__new__(accept.Execution)
@@ -304,6 +470,71 @@ class SampleIsolationTests(unittest.TestCase):
             history = accept.read(Path(folder) / "sample-attempts.json")
             self.assertEqual([(row["sample"], row["outcome"]) for row in history],
                              [("crashes", "Failed"), ("later", "Unavailable")])
+
+    def test_shared_failure_stops_corpus_and_records_remaining_samples(self):
+        with tempfile.TemporaryDirectory() as folder:
+            instance = accept.Execution.__new__(accept.Execution)
+            instance.run = instance.temp = Path(folder)
+            instance.names = ["grass", "base"]
+            instance.args = SimpleNamespace(first_samples=[])
+            instance.sample_runner = SimpleNamespace(load_harness=lambda *_: None)
+            instance.sample = mock.Mock(side_effect=accept.SharedInfrastructureError("isolation missing"))
+
+            result = instance.sample_stage("samples")
+
+            instance.sample.assert_called_once()
+            self.assertEqual("Failed", result["status"])
+            self.assertEqual(["base"], result["notRun"])
+            self.assertIn("isolation missing", result["infrastructureFailure"])
+            progress_record = accept.read(Path(result["evidence"]) / "corpus-execution.json")
+            self.assertEqual(["base"], progress_record["notRun"])
+
+    def test_interrupted_worker_leaves_active_sample_and_unstarted_tail(self):
+        with tempfile.TemporaryDirectory() as folder:
+            instance = accept.Execution.__new__(accept.Execution)
+            instance.run = instance.temp = Path(folder)
+            instance.names = ["grass", "base"]
+            instance.args = SimpleNamespace(first_samples=[])
+            instance.sample_runner = SimpleNamespace(load_harness=lambda *_: None)
+            instance.sample = mock.Mock(side_effect=SystemExit(2))
+
+            with self.assertRaises(SystemExit):
+                instance.sample_stage("samples")
+
+            progress_path = next(instance.run.glob("samples-*/corpus-execution.json"))
+            self.assertEqual({"stage": "samples", "activeSample": "grass", "notRun": ["base"]},
+                             accept.read(progress_path))
+            self.assertFalse((instance.run / "sample-attempts.json").exists())
+
+    def test_non_object_isolation_inputs_are_shared_infrastructure_failures(self):
+        with tempfile.TemporaryDirectory() as folder:
+            receipt = Path(folder) / "isolation.json"
+            for value in (None, []):
+                with self.subTest(value=value):
+                    run.write(receipt, value)
+                    with self.assertRaises(accept.SharedInfrastructureError):
+                        accept.require_process_isolation(receipt, {})
+                    run.write(receipt, {})
+                    with self.assertRaises(accept.SharedInfrastructureError):
+                        accept.require_process_isolation(receipt, value)
+
+    def test_malformed_memory_guard_status_is_shared_infrastructure_failure(self):
+        valid = {"healthy": True, "lastStatus": {"codingActive": True}, "currentUsedPercent": 50}
+        invalid = (None, [], {**valid, "lastStatus": None}, {**valid, "lastStatus": []},
+                   {**valid, "currentUsedPercent": None}, {**valid, "currentUsedPercent": "50"},
+                   {**valid, "currentUsedPercent": True}, {**valid, "currentUsedPercent": -1})
+        for value in invalid:
+            with self.subTest(value=value), mock.patch.object(accept, "guard_call", return_value=value):
+                with self.assertRaises(accept.SharedInfrastructureError):
+                    accept.memory_ready({})
+        with mock.patch.object(accept, "guard_call", return_value=valid):
+            accept.memory_ready({})
+
+    def test_missing_isolation_receipt_is_shared_infrastructure_failure(self):
+        with tempfile.TemporaryDirectory() as folder:
+            receipt = Path(folder) / "missing-isolation.json"
+            with self.assertRaisesRegex(accept.SharedInfrastructureError, "missing-isolation"):
+                accept.require_process_isolation(receipt, {})
 
     def test_unexpected_stage_error_is_recorded_as_failed(self):
         report = {"stages": {name: {"status": "NotRun"} for name in accept.STAGES}}
