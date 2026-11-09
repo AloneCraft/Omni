@@ -174,7 +174,10 @@ namespace Omni.Asteria{
                 yield return this.Capture(name,scatter,null);
                 story.Stop();
             }
+            // D2 が残した変更（夜の通り・降りた昇降台・夜の主星・歩行）を戻す。戻さないと、続く 13_spire 以降の撮影と計測が、通りを置いたまま・台を下ろしたまま・主星を夜のまま行われる
+            if(story!=null){story.RestoreStage();}
             free?.ExitWalk();
+            this.report.AppendLine(FormattableString.Invariant($"restore street={(streetObject!=null&&streetObject.Shown)} elevator={(elevator!=null?elevator.ElevatorHeight:-1):0.##}m top={(elevator!=null?elevator.ElevatorTopHeight:-1):0.##}m subsolar={(shading!=null?shading.SubsolarPoint.ToString("0.###",CultureInfo.InvariantCulture):"none")} walking={free!=null&&free.Walking} storyActive={(story!=null&&story.Active)}"));
             // 副塔（キット）: 中央の塔から東へ約 33 km、高度 8 km から西を見る
             if(landmarks!=null&&free!=null){
                 AsteriaFrames.BodyFromLatLon(0,0.3,out double sx0,out double sy0,out double sz0);

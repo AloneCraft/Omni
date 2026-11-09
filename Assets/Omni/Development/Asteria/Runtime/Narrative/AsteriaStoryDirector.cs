@@ -11,7 +11,8 @@ namespace Omni.Asteria{
     /// 同じ種類の始点と終点は、その種類の値（緯度・経度・高さ、局所の座標）を補間する（緯度・経度の補間は地表に沿う弧になり、惑星の中を突き抜けない）。
     /// 種類が違うときは、世界の座標を直線で補間する。
     /// D2（夜の通りの局所座標のショット）では、発着台の昇降台（AsteriaLandmarks）をカメラの目の高さに合わせて動かし、夜の通り（AsteriaStreet）を置く。
-    /// 物語の終わり（AsteriaStoryTimeline.Duration）で止め、自由カメラを夜の通りの歩行（D2 の終わりの姿勢: s = 3.2 m、x = 0、北向き）にする。
+    /// 物語の終わり（AsteriaStoryTimeline.Duration）で止め、自由カメラを夜の通りの歩行（D2 の終わりの姿勢: s = <see cref="AsteriaStoryTimeline.DescentStandNorth"/> m、x = 0、北向き）にする。
+    /// D2 が舞台に残した変更（通り・昇降台・主星）は <see cref="RestoreStage"/> で D2 の前へ戻す（<see cref="AsteriaStoryStage"/>）。
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class AsteriaStoryDirector:MonoBehaviour{
@@ -56,7 +57,7 @@ namespace Omni.Asteria{
         // 夜の通りの枠（D2）・昇降台・夜の通り（Scene の参照ではなく実行時に探す。無ければ D2 は位置を解けず、台・通りを出さない）
         private AsteriaLandmarks landmarks;
         private AsteriaStreet street;
-        private bool streetShownByStory,streetWarned;
+        private AsteriaStoryStage stage;
 
         /// <summary>物語が進んでいるか。</summary>
         public bool Active=>this.active;
@@ -111,7 +112,7 @@ namespace Omni.Asteria{
             if(time>=AsteriaStoryTimeline.Duration){
                 this.ended=true;this.Stop();
                 // D2 の終わりの姿勢（台の北の縁の目の高さ、北向き水平）のまま歩行へ渡す
-                if(this.m_FreeCamera!=null&&!this.m_FreeCamera.EnterWalk(AsteriaStoryTimeline.DescentStandNorth,0,0)){Debug.LogWarning("[Asteria] 物語の終わりに歩行へ入れません（名所の塔の Site がありません）。");}
+                if(this.m_FreeCamera!=null&&!this.m_FreeCamera.EnterWalk(AsteriaStoryTimeline.DescentStandNorth,0,0)){Debug.LogWarning("[Asteria] 物語の終わりに歩行へ入れません: "+this.m_FreeCamera.LastWalkRefusal);}
             }
         }
 
@@ -125,6 +126,7 @@ namespace Omni.Asteria{
                 this.lastShot=shot;
                 if(shot.Sun!=AsteriaStorySun.Keep){
                     var sun=shot.Sun==AsteriaStorySun.Day?AsteriaTimeOfDay.Day:shot.Sun==AsteriaStorySun.Dusk?AsteriaTimeOfDay.Dusk:AsteriaTimeOfDay.Night;
+                    this.Stage.BeforeSunChange(shot.CameraFrom.Kind==AsteriaStoryPointKind.StreetLocal);
                     this.m_Shading.SetTimeOfDay(sun,SunLatitude,SunLongitude,true);
                 }
             }
@@ -148,7 +150,7 @@ namespace Omni.Asteria{
                 // 通りの上（歩行と同じ軸。D2 の終わりの姿勢が歩行の最初の姿勢と一致する）
                 up=new Vector3((float)streetFrame.UpX,(float)streetFrame.UpY,(float)streetFrame.UpZ);
             }
-            this.UpdateStreetScene(street,cx,cy,cz);
+            this.UpdateStreetScene(street,cx,cy,cz);   // D2 の通り・昇降台（舞台に残る変更は RestoreStage で戻す）
             if(shot.CameraFrom.Kind==AsteriaStoryPointKind.ShipLocal&&this.m_Ship!=null){up=this.m_Ship.transform.rotation*Vector3.up;}
             if(shot.CameraFrom.Kind==AsteriaStoryPointKind.RelayLocal&&this.m_Relay!=null){
                 // 中継の上は主星の向き（視線とほぼ平行）なので、上は板の面の中の Z 軸にする（視線が上と平行になって向きが定まらないのを避ける）
@@ -190,29 +192,62 @@ namespace Omni.Asteria{
         }
 
         /// <summary>
-        /// D2 の間は、昇降台の上面をカメラの目の高さ − 1.7 m に置き（発着台の上面と床の上 3 cm で止める）、夜の通りを置く（物語が置いたものだけ、D2 より前へ戻ると片付ける）。
+        /// D2 の間は、昇降台の上面をカメラの目の高さ − 1.7 m に置き（発着台の上面と <see cref="AsteriaElevatorModel.BottomClearance"/> = 8 cm で止める）、夜の通りを置く（物語が置いたものだけ、D2 より前へ戻ると片付ける）。
         /// D2 より前のショットでは、台を上（発着台の開口を埋める位置）へ戻す。
         /// </summary>
         private void UpdateStreetScene(bool d2,double cx,double cy,double cz){
-            if(this.TryStreetFrame(out AsteriaStreetFrame frame)&&this.landmarks!=null&&this.landmarks.ElevatorAvailable){
-                if(d2){
-                    frame.ToLocal(cx,cy,cz,out _,out double eye,out _);
-                    this.landmarks.SetElevatorHeight(AsteriaElevatorModel.PlatformHeightForEye(eye,this.landmarks.ElevatorTopHeight));
-                }else{
-                    this.landmarks.SetElevatorHeight(this.landmarks.ElevatorTopHeight);
+            double eye=double.NaN;
+            if(d2&&this.TryStreetFrame(out AsteriaStreetFrame frame)){frame.ToLocal(cx,cy,cz,out _,out eye,out _);}
+            this.Stage.Update(d2,eye);
+        }
+
+        private AsteriaStoryStage Stage=>this.stage??=new AsteriaStoryStage(new StageTarget(this));
+
+        /// <summary>
+        /// D2 が舞台に残した変更を D2 の前へ戻す: 昇降台を上へ、物語が置いた夜の通りを片付け、主星を D2 の前の位置へ、歩行をやめる。
+        /// 物語が止まっていても呼べる（Player の撮影が D2 の後に別の場面を撮る前に呼ぶ。通りを置いたまま・台を下ろしたまま・主星を夜のまま撮らないため）。
+        /// 進行中なら止める。昇降台は常に上へ戻す。通りと主星は、D2 を通っていなければ変えない（<see cref="AsteriaStoryStage.Restore"/>）。
+        /// </summary>
+        public void RestoreStage(){
+            if(this.active){this.Stop();}
+            this.m_FreeCamera?.ExitWalk();
+            this.m_FreeCamera?.Release();
+            this.Stage.Restore();
+            this.ended=false;
+            // 次の PlayFrom が、今のショットの副作用（主星・通り）をもう一度評価する
+            this.lastShot=null;
+        }
+
+        /// <summary>D2 の舞台（通り・昇降台・主星）への口の実装。</summary>
+        private sealed class StageTarget:IAsteriaStoryStageTarget{
+            private readonly AsteriaStoryDirector director;
+            public StageTarget(AsteriaStoryDirector director){this.director=director;}
+            private AsteriaStreet Street{
+                get{
+                    if(this.director.street==null){this.director.street=FindAnyObjectByType<AsteriaStreet>();}
+                    return this.director.street;
                 }
             }
-            if(this.street==null){this.street=FindAnyObjectByType<AsteriaStreet>();}
-            if(this.street==null){return;}
-            if(d2&&!this.street.Shown){
-                try{this.street.Show();this.streetShownByStory=true;}
-                catch(InvalidOperationException e){
-                    if(!this.streetWarned){this.streetWarned=true;Debug.LogWarning("[Asteria] D2 で夜の通りを置けません: "+e.Message);}
+            private AsteriaLandmarks Landmarks{
+                get{
+                    this.director.TryStreetFrame(out _);   // landmarks を探す
+                    return this.director.landmarks;
                 }
-            }else if(!d2&&this.streetShownByStory){
-                this.streetShownByStory=false;
-                if(this.street.Shown){this.street.Hide();}
             }
+            public bool StreetShown=>this.Street!=null&&this.Street.Shown;
+            public void ShowStreet(){
+                if(this.Street==null){throw new InvalidOperationException("AsteriaStreet がありません。");}
+                this.Street.Show();
+            }
+            public void HideStreet(){this.Street?.Hide();}
+            public bool ElevatorAvailable=>this.director.TryStreetFrame(out _)&&this.Landmarks!=null&&this.Landmarks.ElevatorAvailable;
+            public double ElevatorTopHeight=>this.Landmarks!=null?this.Landmarks.ElevatorTopHeight:0;
+            public void SetElevatorHeight(double height){this.Landmarks?.SetElevatorHeight(height);}
+            public Vector2 SubsolarPoint{
+                get=>this.director.m_Shading.SubsolarPoint;
+                set=>this.director.m_Shading.SetSubsolarPoint(value.x,value.y,true);
+            }
+            public void Warn(string message)=>Debug.LogWarning(message);
         }
 
         // ───────────────────────── エンディング ─────────────────────────
