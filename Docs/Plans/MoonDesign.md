@@ -8,7 +8,7 @@
 VGのクラスタ移行は [共有indexの実装設計](VirtualGeometryIndexedTerrain.md) に従う。共通側は共有インデックスと N=8/16/64 に対応している。Moon のストリーミング地形と Cell ごとの色タイルでの切り替えは別途検証する。Moonの `GridQuads` は64、共有indexはOFFを維持し、材質担当との調整・同条件の写真と動画・接地確認を経てから切り替える。CosmicScaleでのネイティブ成功をMoonの受入結果とは扱わない。
 
 - 月 1 つ。VG の地形(`PlanetHeightTerrainSource`)で描き、球のメッシュを持たない。位置・姿勢は Logical、描画の配置は `OmniPlanetPlacement`。
-- 色も pack から届く(Cell ごとの BC1 タイル、階層 0〜4、1 タイル 128 画素 + 余白 2)。タイルは GPU の `Texture2DArray`(768 slice)に置き、Cell の draw の値(`_PlanetTileSlice`、`_PlanetTileMap`)で shader に渡す。自分のタイルが届くまでは最も近い祖先のタイル、無ければ灰色(偽の画像で埋めない)。pack より深い階層は階層 4 のタイルを拡大して使う(細部は shader の手続きの細部が受け持つ)。
+- 色も pack から届く(Cell ごとの BC1 タイル、階層 0〜4、1 タイル 128 画素 + 余白 2)。タイルは GPU の `Texture2DArray`(768 slice)に置き、Cell の draw の値(`_PlanetTileSlice`、`_PlanetTileMap`)で shader に渡す。自分のタイルが届くまでは最も近い祖先のタイル、無ければ灰色(偽の画像で埋めない)。pack より深い階層は階層 4 のタイルを拡大して使う(地表の細かな凹凸は下の「地面の POM」を参照)。
 - 高さは pack(`.otp`)から届く。実データの階層(`MoonDefinition.PackMaximumLevel` = 4、1 quad ≈ 2.7 km)より細かい階層は、増幅ノイズ(波長 5 km 付近の細部、波長 1 m 以下の砂)で作る(CosmicScale の月と同じ規則)。
 - 近接時の最大地形階層は `MoonDefinition.MaximumLevel = 30`。高さのシフト閾値は `HeightShiftThresholdMeters = 0` とし、Cell 原点を地表高へ寄せる。周回カメラの Logical near は `MoonOrbitTour.NearMeters` で求め、0.1 mm と高度の 1% の大きい方を使う。
 - カメラは台本(`MoonOrbitTour`、約 3 分)で、全球 → 斜め/極 → 降下 → 接地 → 上昇 → 遠景、と距離(5,000 km〜2 m)と俯角(6〜90°)を変えて回る。地面に近い区間は、地形の高さが届くまで時刻を止めて待つ(偽の地面を作らない)。
@@ -89,7 +89,7 @@ VGのクラスタ移行は [共有indexの実装設計](VirtualGeometryIndexedTe
 
 ## 未了(正直な状態)
 
-- **色の解像度**: 色の細部は LROC 4k(約 11 画素/度)で頭打ち。テクセルが画素より小さくなるまでの詳細化は、より細かい元(LROC 16k = 953 MB)の取得(ユーザーの承認が要る)と、階層 5 以上の色タイルが要る。今の地面に近い区間は、色が拡大されて平坦に見え、手続きの色の細部と POM はまだ無い。
+- **色の解像度**: 色の細部は LROC 4k(約 11 画素/度)で頭打ち。テクセルが画素より小さくなるまでの詳細化は、より細かい元(LROC 16k = 953 MB)の取得(ユーザーの承認が要る)と、階層 5 以上の色タイルが要る。今の地面に近い区間は、色が拡大されて平坦に見え、色タイルの解像度はこのままで、POM は地表の凹凸と陰影を補う。
 - **POM**: 実装済み(下の「地面の POM」)。Player・WebGPU・実 GPU の時間は未測定。
 - **WebGPU 実機**: ローカルと公開サイト(GitHub Pages)での通し再生は確認済み(「WebGPU の確認」「公開」)。Firefox・Safari、キャッシュが効かなかった 1 回の原因(syncfs の直列化後は再発していないが、原因とは確定していない)、遅い回線での接地の待ちは未了。Pages で Chrome の HTTP キャッシュが同時 Range 要求と干渉して失敗する件は未対策(「公開」)。
 - **公開**: 済み(2026-10-19、下の「公開」)。Actions は未設定。
