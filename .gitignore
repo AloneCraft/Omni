@@ -268,3 +268,13 @@ __pycache__/
 /Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/07/05-radial-original-return.png
 /Docs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/captures/01b-native-all-repeat.png
 /Docs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/captures/04-native-return.png
+
+# Grass 深度・アンカー・巨大座標の反復／復帰画像は原本をローカルに保持する。
+/Docs/VerificationArtifacts/GrassIndirect/20261105-actual-huge16/captures/06-huge-return.png
+/Docs/VerificationArtifacts/GrassIndirect/20261105-actual-huge16/captures/07-near-return.png
+/Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/00-radial-original-grass.png
+/Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/01b-native-all-repeat.png
+/Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/04-native-return.png
+/Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/05-radial-original-return.png
+/Docs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/01b-native-all-repeat.png
+/Docs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/04-native-return.png
