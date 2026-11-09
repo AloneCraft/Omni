@@ -9,7 +9,7 @@ Solar System は、太陽・8 惑星・月と 19 の衛星・準惑星 3 つ(ケ
 ## 構成
 
 - asmdef は 3 つ。`Omni.SolarSystem.Ephemeris`(`Runtime/Ephemeris`、`noEngineReferences`、倍精度の暦だけ)、`Omni.SolarSystem.Runtime`(`Runtime`)、`Omni.SolarSystem.Editor`(`Editor`)。テストは `Assets/Omni/Development/Tests/EditMode/SolarSystem`(`Omni.SolarSystem.Tests`)。
-- Scene は `SolarSystemSceneBuilder.Build()` が役割 ID(`SolarSystemGeneratedRole`)ごとの差分で生成・更新する(GUID を保つ。MenuItem は持たない)。`LogicalWorld`(Logical Transform、原点 = 太陽中心)の直下に 32 天体と `Main Camera`、土星の子に環(Unity Transform の葉)。ルートに `SolarSystem Director`、`SolarSystem Shading`(照明と影の入力)、`SolarSystem HUD`、`Post Process`(Directional Light は使わない)。保存する初期姿勢は 2026-09-26 00:00 UTC の暦で、Play 開始時に天体を起動時刻へ置き直し、カメラは保存された位置と向きを初期値として読み込む。
+- Scene は `SolarSystemSceneBuilder.Build()` が役割 ID(`SolarSystemGeneratedRole`)ごとの差分で生成・更新する(GUID を保つ。MenuItem は持たない)。`LogicalWorld`(Logical Transform、原点 = 太陽中心)の直下に 32 天体と `Main Camera`、土星の子に環(Unity Transform の葉)。ルートに `SolarSystem Director`、`SolarSystem Shading`(照明と影の入力)、`SolarSystem HUD`、`Post Process`(Directional Light は使わない)。生成時の天体姿勢は 2026-09-26 00:00 UTC の暦で、Play 開始時に天体を起動時刻へ置き直す。通常起動では太陽を選び、太陽中心から3半径の位置へカメラを置く。明示presetはその後に適用する。
 - 1 フレームの処理は `SolarSystemDirector.Update`(実行順 −100)が一括で行う: 時計 → 暦 → 天体の Logical 位置と姿勢の書き込み → カメラ → 照明の対象(見かけ最大の天体、露出用)。その後に `SolarSystemShading`(実行順 −90、ExecuteAlways)が天体ごとの太陽方向・放射照度・掩蔽体を shader の global 配列へ書く。ラベルは HUD の `LateUpdate`。
 - Logical と倍精度の変換は `SolarSystemScalarConversion`(`EarthToMoonScalarConversion` と同じ規約を小数ビット数で一般化し、回転成分は float を経由せず小数 126 bit へ丸める)。内部実装との一致をテストで固定する。
 
