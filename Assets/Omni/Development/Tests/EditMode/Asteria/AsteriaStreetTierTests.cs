@@ -133,7 +133,7 @@ namespace Omni.Asteria.Tests{
         [Test]
         public void FirstTickDrawsTierZeroWhileUpperTiersArePrepared(){
             var rig=new Rig(tier0Only:true);
-            // 上の段の層に項目を 1 つずつ入れる（Prepare の Step で 1 つずつ進む）
+            // Rig は項目を入れていない: 段 0 の層だけ作り終えてあり、上の段の層は項目が空のまま未完了（tier0Only）。Prepare の Step を数回受けると作り終わる
             rig.Controller.Tick(1e9);
             Assert.AreEqual(0,rig.Controller.Level,"最初の Tick は段 0");
             Assert.IsTrue(rig.Tiers[0].IsShown);

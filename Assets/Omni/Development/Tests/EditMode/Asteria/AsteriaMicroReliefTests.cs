@@ -74,7 +74,7 @@ namespace Omni.Asteria.Tests{
             for(int i=0;i<n;i++){
                 Direction(random,out double x,out double y,out double z);
                 // 地表で 0.1 m 離れた点（接線方向。単位方向を 0.1/半径 だけ動かす）
-                double tx=-y,ty=x,tz=0;
+                double tx=-y,ty=x;
                 double tl=Math.Sqrt(tx*tx+ty*ty);
                 if(tl<1e-6){continue;}
                 double step=0.1/Radius;
