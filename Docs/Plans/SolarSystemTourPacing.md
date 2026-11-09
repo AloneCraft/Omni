@@ -47,6 +47,8 @@ SolarSystem Camera/Surface/Presentation/Editor計測とテスト、共通VG予�
 
 地形の可視生成優先モードでは、現在の要求を優先順位とスロットの最終利用フレームで並べる。描画の細分化が残る間は低優先度の遠方生成を後回しにし、世代やスロット版が変わった作業、または需要から外れた作業を取り消す。入力ワーカーの同時実行数と Native 側の投入数は別々に制限する。
 
+Native の生成経路では、入力ワーカーが基底の高さとノイズの入力を準備し、対応する増幅ノイズと頂点組立を Native 側へ渡す。結果の回収時は、要求の世代とスロット版が現在も一致するものだけを採用する。
+
 可視生成を優先する自動探索では、停止中は同じ世代の必須予約をポーリングし、準備が整うと最新姿勢から予定区間のサンプルを再評価する。必須区間が未準備の間、または可視生成が残る間は、任意の地形・色タイル先読みを取り消す。手動操作はその都度、入力方向から経路を評価する。
 
 後続の近接フレーム比較と未検証範囲は [SolarSystemStreamingFrameStalls.md](SolarSystemStreamingFrameStalls.md) を参照する。局所標高範囲の設計は [SolarSystemVisibleHeightBounds.md](SolarSystemVisibleHeightBounds.md) に記録する。
