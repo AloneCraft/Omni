@@ -1233,6 +1233,12 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "run-moon-tests")
+            {
+                StartTests(id, "moon-editmode", new[] { "Omni.Moon.Tests" }, TestMode.EditMode);
+                return;
+            }
+
             if (command == "run-streaming-tests")
             {
                 // ストリーミングのランタイム（Omni.Streaming.Tests）、VG との接続（Omni.Development.VirtualGeometry.Streaming.Tests）、Moon デモ（Omni.Moon.Tests）。
