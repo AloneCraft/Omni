@@ -1,0 +1,13 @@
+{
+  "allStartInputHashesMatch": true,
+  "restoredFiles": [
+    "Assets/Radial/BRG.meta",
+    "Assets/Radial/BRG/Editor.meta",
+    "Assets/Radial/BRG/Editor/RadialBrgMaterialManifest.asset",
+    "Assets/Radial/BRG/Editor/RadialBrgMaterialManifest.asset.meta",
+    "Assets/Radial/BRG/Materials.meta",
+    "Assets/Radial/BRG/Shaders.meta"
+  ],
+  "reason": "Final seed reset removed six pre-existing BRG preparation files from the earlier red test. Restored their exact pre-run bytes from the run backup; retained original raw restoration failure and audit.",
+  "fileCount": 2109
+}

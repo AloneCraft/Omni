@@ -1,0 +1,214 @@
+{
+  "testCases": [
+    {
+      "name": "SpeedTreeObservationTests.Native",
+      "result": "Passed"
+    },
+    {
+      "name": "SpeedTreeObservationTests.Radial",
+      "result": "Passed"
+    }
+  ],
+  "allInputsRestored": true,
+  "compileErrors": {
+    "native": [],
+    "radial": []
+  },
+  "shaderErrors": {
+    "native": [],
+    "radial": []
+  },
+  "candidateShadowStateEqualsNativeNear": {
+    "shadowMatrices": false,
+    "cascadeSpheres": true,
+    "shadowRadii": true,
+    "shadowParams": true,
+    "renderProjection": true
+  },
+  "features": {
+    "near-native-original": [
+      "HeightFog",
+      "CubeMapFog",
+      "ScreenSpaceAmbientOcclusion"
+    ],
+    "near-split": [
+      "HeightFog",
+      "CubeMapFog",
+      "ScreenSpaceAmbientOcclusion"
+    ],
+    "far-split": [
+      "HeightFog",
+      "CubeMapFog",
+      "ScreenSpaceAmbientOcclusion"
+    ],
+    "huge-split": [
+      "HeightFog",
+      "CubeMapFog",
+      "ScreenSpaceAmbientOcclusion"
+    ]
+  },
+  "sceneObservations": {
+    "radialCamera": true,
+    "exclusionMarkers": 0,
+    "directDrawTreeEntries": 4,
+    "logicalRoots": 6,
+    "logicalNames": "Ground|Sun|Main Camera|Tree_TreePine_VarA|Tree_BigHeroTree_01|Tree_SmallTreeRound_01",
+    "near-brgActive": true,
+    "near-brgResidents": 1,
+    "near-suppressedTreeRenderers": 0,
+    "near-treesVisible": 31032,
+    "far-brgActive": true,
+    "far-brgResidents": 1,
+    "far-suppressedTreeRenderers": 0,
+    "far-treesVisible": 27060,
+    "huge-brgActive": true,
+    "huge-brgResidents": 1,
+    "huge-suppressedTreeRenderers": 0,
+    "huge-treesVisible": 31032,
+    "rawRestored": true
+  },
+  "comparisons": {
+    "near-native-original vs near-all": {
+      "size": [
+        960,
+        540
+      ],
+      "rgbaChanged": 7620,
+      "rgbOver16": 44,
+      "maxChannelDelta": 53,
+      "meanAbsoluteRgbDelta": 0.015549125514403293
+    },
+    "near-native-original vs near-split": {
+      "size": [
+        960,
+        540
+      ],
+      "rgbaChanged": 2198,
+      "rgbOver16": 0,
+      "maxChannelDelta": 4,
+      "meanAbsoluteRgbDelta": 0.0016229423868312758
+    },
+    "near-split vs huge-split": {
+      "size": [
+        960,
+        540
+      ],
+      "rgbaChanged": 0,
+      "rgbOver16": 0,
+      "maxChannelDelta": 0,
+      "meanAbsoluteRgbDelta": 0.0
+    },
+    "near-native-original vs far-split": {
+      "size": [
+        960,
+        540
+      ],
+      "rgbaChanged": 518337,
+      "rgbOver16": 221340,
+      "maxChannelDelta": 158,
+      "meanAbsoluteRgbDelta": 18.612265946502056
+    },
+    "near-all vs near-split": {
+      "size": [
+        960,
+        540
+      ],
+      "rgbaChanged": 5908,
+      "rgbOver16": 44,
+      "maxChannelDelta": 53,
+      "meanAbsoluteRgbDelta": 0.014250257201646091
+    },
+    "near-all vs near-radial-return": {
+      "size": [
+        960,
+        540
+      ],
+      "rgbaChanged": 0,
+      "rgbOver16": 0,
+      "maxChannelDelta": 0,
+      "meanAbsoluteRgbDelta": 0.0
+    },
+    "near-split vs near-split-trees-off": {
+      "size": [
+        960,
+        540
+      ],
+      "rgbaChanged": 33534,
+      "rgbOver16": 28078,
+      "maxChannelDelta": 160,
+      "meanAbsoluteRgbDelta": 4.413776363168724
+    },
+    "far-all vs far-split": {
+      "size": [
+        960,
+        540
+      ],
+      "rgbaChanged": 3409,
+      "rgbOver16": 1,
+      "maxChannelDelta": 17,
+      "meanAbsoluteRgbDelta": 0.003631687242798354
+    },
+    "far-all vs far-radial-return": {
+      "size": [
+        960,
+        540
+      ],
+      "rgbaChanged": 0,
+      "rgbOver16": 0,
+      "maxChannelDelta": 0,
+      "meanAbsoluteRgbDelta": 0.0
+    },
+    "far-split vs far-split-trees-off": {
+      "size": [
+        960,
+        540
+      ],
+      "rgbaChanged": 28276,
+      "rgbOver16": 25499,
+      "maxChannelDelta": 125,
+      "meanAbsoluteRgbDelta": 3.4155240483539093
+    },
+    "huge-all vs huge-split": {
+      "size": [
+        960,
+        540
+      ],
+      "rgbaChanged": 5908,
+      "rgbOver16": 44,
+      "maxChannelDelta": 53,
+      "meanAbsoluteRgbDelta": 0.014250257201646091
+    },
+    "huge-all vs huge-radial-return": {
+      "size": [
+        960,
+        540
+      ],
+      "rgbaChanged": 0,
+      "rgbOver16": 0,
+      "maxChannelDelta": 0,
+      "meanAbsoluteRgbDelta": 0.0
+    },
+    "huge-split vs huge-split-trees-off": {
+      "size": [
+        960,
+        540
+      ],
+      "rgbaChanged": 33534,
+      "rgbOver16": 28078,
+      "maxChannelDelta": 160,
+      "meanAbsoluteRgbDelta": 4.413776363168724
+    }
+  },
+  "historicalReference": {
+    "standardNearToNewStandardNear": {
+      "rgbOver16": 0,
+      "maxChannelDelta": 1,
+      "rgbChanged": 67
+    },
+    "standard100mToCandidate100m": {
+      "rgbOver16": 0,
+      "maxChannelDelta": 10,
+      "rgbChanged": 272
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "runId": "20261106-tree-product-latest-38",
+  "coreSha256": "3807bf5be85ae31c120e6a9d74d8c01169105d85fdb83a65aecf92f778f45366",
+  "sourceResult": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261106-tree-product-latest-38-result",
+  "editor": "6000.6.6f1",
+  "urp": "17.6.0",
+  "graphicsApi": "Direct3D12",
+  "captureApi": "RenderPipeline.SubmitRenderRequest(StandardRequest)",
+  "scope": "One Fantasy Kingdom scene; not SpeedTree 7/8, all samples, XR, or general performance",
+  "files": {
+    "01-standard-near.png": "537f58aba63c3069736b6c4999b381351d9d1da1d26ea61b6a067f2360e0bdd2",
+    "02-omni-near.png": "f0b78ecccf719236349945774a96eb9c64015c6787eff8ce0e79f1384a2f8bb0",
+    "03-omni-100m.png": "34997298e06dc4d5c6a7853cb0e60c11b9f101cbc1f226022e28cde2c2c24cd9",
+    "04-omni-common-1e21.png": "f0b78ecccf719236349945774a96eb9c64015c6787eff8ce0e79f1384a2f8bb0",
+    "05-standard-100m-reference.png": "997b10501e249373ea6ad78c6da4d23c7915731f5c811afb6d67a11bf946e792",
+    "comparison.json": "fac5db2ebe0cd9859154a8b27b96d355496ce0394d43cd578bfc5b81c26c7a0c",
+    "controls/radial-far-native-shadow-only.png": "8ade956108f40bdc53e2d338ed5922a1ad781b8fb8bfb12bd37c43e40990a95d",
+    "controls/radial-far-native-trees-off.png": "fe739e8416196d80e58366d766a9bb311e62863988044165fe982754688a9682",
+    "controls/radial-far-shadow-only.png": "f82f91be6cb5e225116f5b5dbbfb2d1676a3a3d9b53e5a675874b73ba0900f93",
+    "controls/radial-far-trees-off.png": "fe739e8416196d80e58366d766a9bb311e62863988044165fe982754688a9682",
+    "controls/radial-huge-shadow-only.png": "a9d7d5f3bd2cff04bd06cdbb6e8a1784a1feb19e383f90f1e3e93d8528ea87f5",
+    "controls/radial-huge-trees-off.png": "65014eef80de29145f5a7692d32a0b4a5e4d134c0570ef540edfaa5b3d393cd8",
+    "controls/radial-near-native-shadow-only.png": "5bf30badee8e3a2f4d0b4da355f1d4a7017a2c2b88b7ca34e46dca09fadc6c73",
+    "controls/radial-near-native-trees-off.png": "65014eef80de29145f5a7692d32a0b4a5e4d134c0570ef540edfaa5b3d393cd8",
+    "controls/radial-near-shadow-only.png": "a9d7d5f3bd2cff04bd06cdbb6e8a1784a1feb19e383f90f1e3e93d8528ea87f5",
+    "controls/radial-near-trees-off.png": "65014eef80de29145f5a7692d32a0b4a5e4d134c0570ef540edfaa5b3d393cd8",
+    "radial-state.json": "04c555abcf47965d26a143dfde75cc2fb8891f982a084f3c7a0f56d2dc522eb7",
+    "render-comparison.json": "245cd9b2a5869fc7dc690216c4f881becf2496ed1efc90c260720c8ede1ffe90",
+    "results.xml": "c25a4210b6850d86b791cc2881647571c11ae21130a3de878bed7b85ec025100"
+  }
+}

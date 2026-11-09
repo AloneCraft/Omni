@@ -62,3 +62,11 @@ Build前処理では保存済みmanifestから、DirectDrawのSource Graphであ
 診断だけを消すAPIは使わない。DependencyHashとDirectDraw判定を保存した後の正規再Importでビルドが古い失敗programを持ち越さないようにし、同じ不適合版を再検査したときには実際のErrorを再検出できることを要求する。DirectDrawと正常BRGが同じGraphを必要とする混在は一括除外しない。その保護で残る不適合variantの問題は別条件として扱い、正常BRGを落として解決にしない。
 
 限定実験07では通常24・正常control DOTS20を保持して対象DOTS20を除外し、Build Error0、依存hash不変、その後の不適合再検出と全入力復元を確認した。これは少数variantのAssetBundle実験であり、製品のPlayer受入を代替しない。製品実装の限定Main Gateと新候補Player Gateの結果は工程別に記録する。
+
+## 描画証跡と適用範囲
+
+- 表示の追検証（2026-11-04、霧・太陽の修正時点）: 木と影の存在数は標準対Omniの誤差ではない。色差の原因はFullscreen霧Materialの切替漏れだった。FullScreenPassRendererFeature.passMaterialを収集し、太陽のcascadeに必要な物理Boundsも要求する修正を加えた。当時の影・霧あり４条件では、近距離65・100mで1・巨大座標450画素（RGB差>16）の境界残差を記録した。[当時の画像・測定・根拠](../VerificationArtifacts/SceneBrgColor/20261104/README.md)。
+- 巨大座標の追検証（2026-11-04）: LODGroupの参照点・sizeへCamera相対のLogical位置・大きさを描画中だけ渡し、Cameraは既存placeholder所有権APIで有限な物理原点を保持する。強制LODやLogical正本の直接上書きは採用しない。修正候補の限定EditMode9/9・PlayMode2/2と全入力復元を確認し、Omni近距離対巨大座標はRGBA全画素一致。標準対Omniは近距離44・100mで1・巨大座標44画素（RGB差>16）の境界差が残る。起動時Time.timeは標準とOmniで異なるため、標準対Omniの残差は別途切り分ける。[固定保存画像・測定](../VerificationArtifacts/SceneBrgColor/20261104-edge13/README.md)。
+- 物理影投影を分離した候補では、同じ標準画像を基準に近距離のRGB差>16が44画素から0画素へ減った。[診断28の4条件と差分位置](../VerificationArtifacts/SceneBrgColor/20261104-edge28/README.md)。
+- 後続の候補 `3807bf…` では、霧・SSAO・太陽影を維持し、同一プロセス・同時刻で撮影した標準近距離とOmni近距離のRGB差>16は０画素、最大差４、標準100mとの同条件比較は０画素、最大差３だった。Omni近距離と共通 `1e21` はRGBA全画素一致した。木と影の存在は別の非表示対照で確認した。[４条件の画像と限定結果](../VerificationArtifacts/SceneBrgColor/20261106-product-latest-38/README.md)。この候補の撮影後、現行sourceの `RadialLodGroupPresentation.cs` は変わっており、画像を現行Core全体の受入とは扱えない。Terrainの地面にも別の差が残っているため、現行候補の再撮影・Player・全サンプルは未完了。
+- 小規模Playerの限定結果（2026-11-05）: 候補 `9847a6e71a34f5e29c6d912857dfe25cb8dd8282eee202d0911d08b5247cf7c0` をUnity6000.6.8f1／URP17.6.0で準備・変換・ビルド・実行し、1シーン失敗0、Build Error0・Warning40、実行時Shader Error0、DirectDraw4件、木3本と影の独立対照、全入力復元を確認。SpeedTree9の限定試験であり7/8・全サンプル・LOD受入とは分ける。[当時の原画像と結果](../VerificationArtifacts/SceneBrgColor/20261105-product-split-01/README.md)。

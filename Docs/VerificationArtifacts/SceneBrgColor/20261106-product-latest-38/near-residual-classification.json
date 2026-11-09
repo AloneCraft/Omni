@@ -1,0 +1,45 @@
+{
+  "scope": "Per-pixel comparison of near output and aligned shadow-only/trees-off diagnostic controls. Overlap is not causal proof.",
+  "counts": {
+    "rgba": 2064,
+    "rgb": 2064,
+    "alpha": 0,
+    "alpha_only": 0,
+    "max_1": 2017,
+    "max_3": 2,
+    "max_2": 44,
+    "max_4": 1,
+    "same_location_shadow_only_diff": 5
+  },
+  "channelsChanged": {
+    "r": 1285,
+    "g": 643,
+    "b": 381,
+    "a": 0
+  },
+  "rgbOver2Pixels": [
+    [
+      494,
+      227,
+      3
+    ],
+    [
+      494,
+      228,
+      4
+    ],
+    [
+      400,
+      245,
+      3
+    ]
+  ],
+  "inputs": {
+    "native": "01-standard-near.png",
+    "omni": "02-omni-near.png",
+    "native_shadow": "controls/radial-near-native-shadow-only.png",
+    "omni_shadow": "controls/radial-near-shadow-only.png",
+    "native_off": "controls/radial-near-native-trees-off.png",
+    "omni_off": "controls/radial-near-trees-off.png"
+  }
+}

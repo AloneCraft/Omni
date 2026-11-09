@@ -1,0 +1,26 @@
+{
+  "run": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-edge-13-product-result",
+  "images": {
+    "01-standard-near.png": {
+      "source": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-edge-13-product-result\\native\\captures\\native-near-all.png",
+      "sha256": "1df973dcd9b19274840d9f01a8aa4960922f5025ad66636d9e62850eb0bcefcd"
+    },
+    "02-omni-near.png": {
+      "source": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-edge-13-product-result\\radial\\captures\\radial-near-all.png",
+      "sha256": "240c960a253b1a1c94fc639c96b6973683fe08d063398b98f769a8de6fcdab33"
+    },
+    "03-omni-far-100m.png": {
+      "source": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-edge-13-product-result\\radial\\captures\\radial-far-all.png",
+      "sha256": "a816b49442baab0a5e27410aa711f3cdac2e976eaadc3766dced7094d7e912b3"
+    },
+    "04-omni-huge-1e21.png": {
+      "source": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-edge-13-product-result\\radial\\captures\\radial-huge-all.png",
+      "sha256": "240c960a253b1a1c94fc639c96b6973683fe08d063398b98f769a8de6fcdab33"
+    },
+    "reference-standard-far-100m.png": {
+      "source": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-edge-13-product-result\\native\\captures\\native-far-all.png",
+      "sha256": "3eb05c6e3707e717cd9980654c98c22727ce22068ffb2164f002b0428d69aaa8"
+    }
+  },
+  "sourceCoreSha256": "a9b8fba0090c2d91a95b34beb465552e2a530c89f958902ceb69f5a29b2e5ef9"
+}

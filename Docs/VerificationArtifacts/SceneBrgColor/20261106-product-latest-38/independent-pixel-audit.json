@@ -1,0 +1,62 @@
+{
+  "standard_near_vs_omni_near": {
+    "rgbOver16": 0,
+    "rgbOver2": 3,
+    "maxRgbDifference": 4,
+    "rgbaDifferent": 2064
+  },
+  "standard_100m_vs_omni_100m": {
+    "rgbOver16": 0,
+    "rgbOver2": 2,
+    "maxRgbDifference": 3,
+    "rgbaDifferent": 163
+  },
+  "standard_near_vs_huge": {
+    "rgbOver16": 0,
+    "rgbOver2": 3,
+    "maxRgbDifference": 4,
+    "rgbaDifferent": 2064
+  },
+  "omni_near_vs_huge": {
+    "rgbOver16": 0,
+    "rgbOver2": 0,
+    "maxRgbDifference": 0,
+    "rgbaDifferent": 0
+  },
+  "near_tree_presence": {
+    "rgbOver16": 23168,
+    "rgbOver2": 26688,
+    "maxRgbDifference": 160,
+    "rgbaDifferent": 29521
+  },
+  "near_shadow_presence": {
+    "rgbOver16": 6959,
+    "rgbOver2": 7691,
+    "maxRgbDifference": 70,
+    "rgbaDifferent": 7898
+  },
+  "far_tree_presence": {
+    "rgbOver16": 22628,
+    "rgbOver2": 23922,
+    "maxRgbDifference": 125,
+    "rgbaDifferent": 25226
+  },
+  "far_shadow_presence": {
+    "rgbOver16": 4249,
+    "rgbOver2": 5003,
+    "maxRgbDifference": 49,
+    "rgbaDifferent": 5131
+  },
+  "huge_tree_presence": {
+    "rgbOver16": 23168,
+    "rgbOver2": 26688,
+    "maxRgbDifference": 160,
+    "rgbaDifferent": 29521
+  },
+  "huge_shadow_presence": {
+    "rgbOver16": 6959,
+    "rgbOver2": 7691,
+    "maxRgbDifference": 70,
+    "rgbaDifferent": 7898
+  }
+}

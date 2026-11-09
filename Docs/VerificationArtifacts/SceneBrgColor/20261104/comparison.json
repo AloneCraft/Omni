@@ -1,0 +1,392 @@
+{
+  "status": "ColorAndDirectionalShadowFixVerifiedWithResidualBoundaryDifferences",
+  "runId": "20261104-tree-color-09-final",
+  "permanentDirectory": "G:\\Unity\\6.6\\Omni\\Docs\\VerificationArtifacts\\SceneBrgColor\\20261104",
+  "candidate": {
+    "baseline": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261103-brg-directdraw-stage3-core\\dist\\Omni-0.1.0.tgz",
+    "baselineSha256": "1ca049e1e193244f7d936a79ea26a40daaf1dc4d3772b6033ade6e81f26546d0",
+    "candidate": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final\\dist\\Omni-0.1.0.tgz",
+    "sha256": "432cc848518596a75c61f6497ce32ce9df2d78258e5e704fd982789d34b5b0b4",
+    "changedFiles": [
+      {
+        "path": "package/Converter/OmniMaterialShaderSwitchService.cs",
+        "before": "e4c17feb2f888b2a6c952a44903b75b6fa520f9cef8b6bfe09c7229d908eb8fa",
+        "after": "8057043d72d69387dc2f7ec344159db535dede017f30d88d41ad05c56e7ea510"
+      },
+      {
+        "path": "package/Runtime/Render/RadialGlobalRenderSystem.cs",
+        "before": "a468ae8480d62b0fd9b1874c63dfbb84edd97b35baaa23747074eda1ceed4a20",
+        "after": "68463bbdc35b7a2f544c7d5edf41ce2c42e9fa6d83ce10e225ed6485a5b764b7"
+      }
+    ],
+    "officialCoreReplaced": false
+  },
+  "comparisons": {
+    "beforeOriginalNear": {
+      "reference": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-02-result\\native\\captures\\native-near-all.png",
+      "actual": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-02-result\\radial\\captures\\radial-near-all.png",
+      "totalPixels": 518400,
+      "pixelsOver2": 253740,
+      "pixelsOver16": 46925,
+      "percentOver16": 9.051890432098766,
+      "meanAbsoluteRgb": [
+        1.6621122685185186,
+        3.481078317901235,
+        5.891618441358025
+      ],
+      "meanAbsoluteChannel": 3.678269675925926,
+      "maxChannelDifference": 48,
+      "over16Outside2PixelReferenceBoundary": 8767
+    },
+    "afterOriginalNear": {
+      "reference": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\native\\captures\\native-original-near-all.png",
+      "actual": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\radial\\captures\\radial-original-near-all.png",
+      "totalPixels": 518400,
+      "pixelsOver2": 2661,
+      "pixelsOver16": 43,
+      "percentOver16": 0.008294753086419753,
+      "meanAbsoluteRgb": [
+        0.044153163580246915,
+        0.01705439814814815,
+        0.009239969135802469
+      ],
+      "meanAbsoluteChannel": 0.023482510288065844,
+      "maxChannelDifference": 37,
+      "over16Outside2PixelReferenceBoundary": 0
+    },
+    "near": {
+      "reference": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\native\\captures\\native-near-all.png",
+      "actual": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\radial\\captures\\radial-near-all.png",
+      "totalPixels": 518400,
+      "pixelsOver2": 1809,
+      "pixelsOver16": 65,
+      "percentOver16": 0.01253858024691358,
+      "meanAbsoluteRgb": [
+        0.031373456790123454,
+        0.012935956790123456,
+        0.006512345679012346
+      ],
+      "meanAbsoluteChannel": 0.016940586419753087,
+      "maxChannelDifference": 48,
+      "over16Outside2PixelReferenceBoundary": 0
+    },
+    "far": {
+      "reference": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\native\\captures\\native-far-all.png",
+      "actual": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\radial\\captures\\radial-far-all.png",
+      "totalPixels": 518400,
+      "pixelsOver2": 248,
+      "pixelsOver16": 1,
+      "percentOver16": 0.00019290123456790125,
+      "meanAbsoluteRgb": [
+        0.006525848765432099,
+        0.0030864197530864196,
+        0.0015625
+      ],
+      "meanAbsoluteChannel": 0.0037249228395061728,
+      "maxChannelDifference": 17,
+      "over16Outside2PixelReferenceBoundary": 0
+    },
+    "huge": {
+      "reference": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\native\\captures\\native-near-all.png",
+      "actual": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\radial\\captures\\radial-huge-all.png",
+      "totalPixels": 518400,
+      "pixelsOver2": 2791,
+      "pixelsOver16": 450,
+      "percentOver16": 0.08680555555555555,
+      "meanAbsoluteRgb": [
+        0.13388310185185184,
+        0.12108989197530864,
+        0.14387152777777779
+      ],
+      "meanAbsoluteChannel": 0.13294817386831276,
+      "maxChannelDifference": 149,
+      "over16Outside2PixelReferenceBoundary": 0
+    }
+  },
+  "tests": [
+    {
+      "name": "Omni.Editor.Manager.Tests.OmniCameraRenderingPathTests.ForwardCameraIncludesTheUnwarpedCullingVolume",
+      "result": "Passed",
+      "xml": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\scope-results.xml"
+    },
+    {
+      "name": "Omni.Editor.Manager.Tests.OmniCameraRenderingPathTests.UsesForwardPerObjectLights",
+      "result": "Passed",
+      "xml": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\scope-results.xml"
+    },
+    {
+      "name": "Omni.Editor.Manager.Tests.OmniCameraRenderingPathTests.UsesForwardPerObjectLightsBeforeThePipelineIsCreated",
+      "result": "Passed",
+      "xml": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\scope-results.xml"
+    },
+    {
+      "name": "Omni.Editor.Manager.Tests.OmniMaterialShaderSwitchServiceTests.ApplyAndRevert_KeepMaterialReferenceAndPreservePostApplyEdits",
+      "result": "Passed",
+      "xml": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\scope-results.xml"
+    },
+    {
+      "name": "Omni.Editor.Manager.Tests.OmniMaterialShaderSwitchServiceTests.CollectLoadedSceneMaterials_FullscreenPassScope(True)",
+      "result": "Passed",
+      "xml": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\scope-results.xml"
+    },
+    {
+      "name": "Omni.Editor.Manager.Tests.OmniMaterialShaderSwitchServiceTests.CollectLoadedSceneMaterials_FullscreenPassScope(False)",
+      "result": "Passed",
+      "xml": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\scope-results.xml"
+    },
+    {
+      "name": "Omni.Editor.Manager.Tests.RadialGlobalRenderSystemTests.ResolveIncludeUnwarpedCullingVolume_DirectionalShadowState",
+      "result": "Passed",
+      "xml": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\scope-results.xml"
+    },
+    {
+      "name": "SpeedTreeObservationTests.Native",
+      "result": "Passed",
+      "xml": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\native\\results.xml"
+    },
+    {
+      "name": "SpeedTreeObservationTests.Radial",
+      "result": "Passed",
+      "xml": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\radial\\results.xml"
+    }
+  ],
+  "compilation": [
+    {
+      "log": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\results\\scope\\green.log",
+      "lastErrorCs": -1,
+      "lastTundraBuildSuccess": 57050,
+      "noCSharpErrors": true,
+      "tundraSuccessAfterCs": true
+    },
+    {
+      "log": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\results\\scope\\green.stdout.log",
+      "lastErrorCs": -1,
+      "lastTundraBuildSuccess": -1,
+      "noCSharpErrors": true,
+      "tundraSuccessAfterCs": false
+    },
+    {
+      "log": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\results\\speedtree\\build.log",
+      "lastErrorCs": -1,
+      "lastTundraBuildSuccess": 21537,
+      "noCSharpErrors": true,
+      "tundraSuccessAfterCs": true
+    },
+    {
+      "log": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\results\\speedtree\\build.stdout.log",
+      "lastErrorCs": -1,
+      "lastTundraBuildSuccess": -1,
+      "noCSharpErrors": true,
+      "tundraSuccessAfterCs": false
+    },
+    {
+      "log": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\results\\speedtree\\convert.log",
+      "lastErrorCs": -1,
+      "lastTundraBuildSuccess": 21582,
+      "noCSharpErrors": true,
+      "tundraSuccessAfterCs": true
+    },
+    {
+      "log": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\results\\speedtree\\convert.stdout.log",
+      "lastErrorCs": -1,
+      "lastTundraBuildSuccess": -1,
+      "noCSharpErrors": true,
+      "tundraSuccessAfterCs": false
+    },
+    {
+      "log": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\results\\speedtree\\native.log",
+      "lastErrorCs": -1,
+      "lastTundraBuildSuccess": 21827,
+      "noCSharpErrors": true,
+      "tundraSuccessAfterCs": true
+    },
+    {
+      "log": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\results\\speedtree\\native.stdout.log",
+      "lastErrorCs": -1,
+      "lastTundraBuildSuccess": -1,
+      "noCSharpErrors": true,
+      "tundraSuccessAfterCs": false
+    },
+    {
+      "log": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\results\\speedtree\\radial.log",
+      "lastErrorCs": -1,
+      "lastTundraBuildSuccess": 21795,
+      "noCSharpErrors": true,
+      "tundraSuccessAfterCs": true
+    },
+    {
+      "log": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\results\\speedtree\\radial.stdout.log",
+      "lastErrorCs": -1,
+      "lastTundraBuildSuccess": -1,
+      "noCSharpErrors": true,
+      "tundraSuccessAfterCs": false
+    },
+    {
+      "log": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\results\\speedtree\\restore.log",
+      "lastErrorCs": -1,
+      "lastTundraBuildSuccess": 21580,
+      "noCSharpErrors": true,
+      "tundraSuccessAfterCs": true
+    },
+    {
+      "log": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\results\\speedtree\\restore.stdout.log",
+      "lastErrorCs": -1,
+      "lastTundraBuildSuccess": -1,
+      "noCSharpErrors": true,
+      "tundraSuccessAfterCs": false
+    },
+    {
+      "log": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\results\\speedtree\\standard.log",
+      "lastErrorCs": -1,
+      "lastTundraBuildSuccess": 21515,
+      "noCSharpErrors": true,
+      "tundraSuccessAfterCs": true
+    },
+    {
+      "log": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\results\\speedtree\\standard.stdout.log",
+      "lastErrorCs": -1,
+      "lastTundraBuildSuccess": -1,
+      "noCSharpErrors": true,
+      "tundraSuccessAfterCs": false
+    }
+  ],
+  "presenceControls": {
+    "native": {
+      "radialCamera": false,
+      "exclusionMarkers": 0,
+      "directDrawTreeEntries": 4,
+      "logicalRoots": 6,
+      "logicalNames": "Ground|Sun|Main Camera|Tree_TreePine_VarA|Tree_BigHeroTree_01|Tree_SmallTreeRound_01",
+      "original-near-brgActive": true,
+      "original-near-brgResidents": 1,
+      "original-near-suppressedTreeRenderers": 0,
+      "original-near-treesVisible": 59320,
+      "original-near-shadowPixels": 25789,
+      "near-brgActive": true,
+      "near-brgResidents": 1,
+      "near-suppressedTreeRenderers": 0,
+      "near-treesVisible": 31055,
+      "near-shadowPixels": 14875,
+      "far-brgActive": true,
+      "far-brgResidents": 1,
+      "far-suppressedTreeRenderers": 0,
+      "far-treesVisible": 27063,
+      "far-shadowPixels": 11500,
+      "rawRestored": true
+    },
+    "omni": {
+      "radialCamera": true,
+      "exclusionMarkers": 0,
+      "directDrawTreeEntries": 4,
+      "logicalRoots": 6,
+      "logicalNames": "Ground|Sun|Main Camera|Tree_TreePine_VarA|Tree_BigHeroTree_01|Tree_SmallTreeRound_01",
+      "original-near-brgActive": true,
+      "original-near-brgResidents": 1,
+      "original-near-suppressedTreeRenderers": 0,
+      "original-near-treesVisible": 59315,
+      "original-near-shadowPixels": 25747,
+      "near-brgActive": true,
+      "near-brgResidents": 1,
+      "near-suppressedTreeRenderers": 0,
+      "near-treesVisible": 31045,
+      "near-shadowPixels": 14863,
+      "far-brgActive": true,
+      "far-brgResidents": 1,
+      "far-suppressedTreeRenderers": 0,
+      "far-treesVisible": 27060,
+      "far-shadowPixels": 11481,
+      "huge-brgActive": true,
+      "huge-brgResidents": 1,
+      "huge-suppressedTreeRenderers": 0,
+      "huge-treesVisible": 31045,
+      "huge-shadowPixels": 14889,
+      "rawRestored": true
+    }
+  },
+  "features": [
+    {
+      "name": "HeightFog",
+      "material": "HeightFogOriginal_FreeCam",
+      "shader": "Shader Graphs/HeightFog",
+      "shaderPath": "Assets/Radial/User/ThirdParty/FantasyKingdom/Scripts/Fog/HeightFog.shadergraph",
+      "active": true
+    },
+    {
+      "name": "CubeMapFog",
+      "material": "CubeFogOriginal_FreeCam",
+      "shader": "Shader Graphs/URP_FogShader",
+      "shaderPath": "Assets/Radial/User/ThirdParty/FantasyKingdom/Scripts/Fog/URP_FogShader.shadergraph",
+      "active": true
+    },
+    {
+      "name": "ScreenSpaceAmbientOcclusion",
+      "material": "",
+      "shader": "",
+      "shaderPath": "",
+      "active": true
+    }
+  ],
+  "images": [
+    {
+      "file": "01-standard-near.png",
+      "source": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\native\\captures\\native-near-all.png",
+      "sha256": "69afe192237ba49310fba009d11698324d995ae5153cefa19ad92df9fd789dc6"
+    },
+    {
+      "file": "02-omni-near.png",
+      "source": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\radial\\captures\\radial-near-all.png",
+      "sha256": "a77a3d1833f8f3f92f34916580658982c6f3e965d9c3a092652a872a801364b1"
+    },
+    {
+      "file": "03-omni-far-100m.png",
+      "source": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\radial\\captures\\radial-far-all.png",
+      "sha256": "a816b49442baab0a5e27410aa711f3cdac2e976eaadc3766dced7094d7e912b3"
+    },
+    {
+      "file": "04-omni-huge-1e21.png",
+      "source": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\radial\\captures\\radial-huge-all.png",
+      "sha256": "9d3873e07558c5fb5559c3d3aae6c296e71a6b212f90a16ac23d0da35a897400"
+    },
+    {
+      "file": "reference-standard-far-100m.png",
+      "source": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\native\\captures\\native-far-all.png",
+      "sha256": "3eb05c6e3707e717cd9980654c98c22727ce22068ffb2164f002b0428d69aaa8"
+    },
+    {
+      "file": "reference-standard-original-near.png",
+      "source": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\native\\captures\\native-original-near-all.png",
+      "sha256": "5cdb80fbf0a93674939e6b574159c3a09150c2c4e8b2a85ee36ca3e51e5039f7"
+    },
+    {
+      "file": "before-omni-original-near.png",
+      "source": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-02-result\\radial\\captures\\radial-near-all.png",
+      "sha256": "3fae562e99c2b25bdecfcc2102b74f91253b936e0ee3586015778a64b81e1514"
+    },
+    {
+      "file": "after-omni-original-near.png",
+      "source": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-color-09-final-result\\radial\\captures\\radial-original-near-all.png",
+      "sha256": "58277f656b0807d1395d8f695fb618b5a102dabf8c2cfdd1f2b4d1f35fea1b3e"
+    }
+  ],
+  "restoration": {
+    "allStartInputHashesMatch": true,
+    "restoredFiles": [
+      "Assets/Radial/BRG.meta",
+      "Assets/Radial/BRG/Editor.meta",
+      "Assets/Radial/BRG/Editor/RadialBrgMaterialManifest.asset",
+      "Assets/Radial/BRG/Editor/RadialBrgMaterialManifest.asset.meta",
+      "Assets/Radial/BRG/Materials.meta",
+      "Assets/Radial/BRG/Shaders.meta"
+    ],
+    "reason": "Final seed reset removed six pre-existing BRG preparation files from the earlier red test. Restored their exact pre-run bytes from the run backup; retained original raw restoration failure and audit.",
+    "fileCount": 2109
+  },
+  "unverified": [
+    "Root cause of residual near/huge boundary-pixel differences",
+    "SpeedTree Player build",
+    "Mass-tree performance and automatic LOD/billboard transitions",
+    "Previously reported full Manager failures outside this issue"
+  ],
+  "mainEditorLaunched": false,
+  "fullTestSuiteRerun": false
+}

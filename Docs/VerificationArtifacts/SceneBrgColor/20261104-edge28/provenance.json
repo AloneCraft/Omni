@@ -1,0 +1,22 @@
+{
+  "run": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-edge-28-split-projection-scene-f-layout01-result",
+  "candidateSha256": "8590f8f41ba0cfd0346877463a41f7d9b20ae2e674f37d7c050a5f42000e9bd8",
+  "images": {
+    "01-standard-near.png": {
+      "source": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-edge-28-split-projection-scene-f-layout01-result\\radial\\captures\\radial-near-native-original.png",
+      "sha256": "a5d2f822eaeffde0d1c26b9002852cfe1042f43afbb2d1fbacdfdfeda5f09c7b"
+    },
+    "02-omni-near.png": {
+      "source": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-edge-28-split-projection-scene-f-layout01-result\\radial\\captures\\radial-near-split.png",
+      "sha256": "a8d3757e519cbf74b73464416b7c1fa3d135f3e5094737fa68a68ee68cbb7070"
+    },
+    "03-omni-far-100m.png": {
+      "source": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-edge-28-split-projection-scene-f-layout01-result\\radial\\captures\\radial-far-split.png",
+      "sha256": "9a593356bcc827b69eb7b2a8bbf7bdf06f6783f32486b9fe340c803526c70906"
+    },
+    "04-omni-huge-1e21.png": {
+      "source": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-edge-28-split-projection-scene-f-layout01-result\\radial\\captures\\radial-huge-split.png",
+      "sha256": "a8d3757e519cbf74b73464416b7c1fa3d135f3e5094737fa68a68ee68cbb7070"
+    }
+  }
+}
