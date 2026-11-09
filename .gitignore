@@ -250,3 +250,6 @@ __pycache__/
 /Docs/VerificationArtifacts/SceneBrgColor/20261104-edge13/native-state.json
 /Docs/VerificationArtifacts/SceneBrgColor/20261104-edge13/radial-state.json
 /Docs/VerificationArtifacts/SceneBrgColor/20261106-product-latest-38/radial-state.json
+
+# Scene BRG 観測28の詳細描画状態はローカルに保持する。
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge28/radial-state.json
