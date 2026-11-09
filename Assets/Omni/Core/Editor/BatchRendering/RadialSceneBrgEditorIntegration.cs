@@ -3333,6 +3333,8 @@ namespace Omni.Editor.BatchRendering
             if (renderer == null || EditorUtility.IsPersistent(renderer) ||
                 (!allowPreviewScene &&
                  EditorSceneManager.IsPreviewScene(renderer.gameObject.scene))) return false;
+            // 保存対象外の生成 Renderer は素材判定とその除外診断の対象にしません。
+            if (HasDontSaveInHierarchy(renderer.transform)) return false;
             bool explicitlyRegistered =
                 RadialBatchRendererRegistry.TryGetValues(renderer, out _);
             if (!explicitlyRegistered &&
@@ -3342,7 +3344,7 @@ namespace Omni.Editor.BatchRendering
                 return false;
             }
 
-            return !HasDontSaveInHierarchy(renderer.transform);
+            return true;
         }
 
         private static bool HasDontSaveInHierarchy(Transform transform)

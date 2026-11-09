@@ -156,6 +156,8 @@ namespace Omni.NativeDraw.Generation
 
             string controller = Decode(inputs["Scripts/GrassInstancerController.cs"]);
             controller = ReplaceOnce(controller, "_cameraDepthTexture = Shader.GetGlobalTexture(\"_CameraDepthTexture\");",
+                "Camera currentCamera = Camera.current;\n            if (!" + BridgeType +
+                ".AcceptsDepth(transform, _cam, currentCamera)) return;\n            " +
                 "Texture depthTexture = Shader.GetGlobalTexture(\"_CameraDepthTexture\");");
             controller = ReplaceOnce(controller, "if (_cameraDepthTexture.width == 4 && _cameraDepthTexture.height == 4)\n" +
                 "            {\n                return;",
@@ -163,6 +165,10 @@ namespace Omni.NativeDraw.Generation
                 "            {\n                _cameraDepthTexture = null;\n                return;");
             controller = ReplaceOnce(controller, "instancer.SetCameraDepthTexture(_cameraDepthTexture);",
                 "instancer.SetCameraDepthTexture(depthTexture);");
+            const string depthBinding = "            foreach (GrassInstancer instancer in _instancers)\n" +
+                "            {\n                instancer.SetCameraDepthTexture(depthTexture);";
+            controller = ReplaceOnce(controller, depthBinding,
+                "            " + BridgeType + ".Apply(transform, _cam, currentCamera);\n" + depthBinding);
             controller = ReplaceOnce(controller, "Vector3 cameraPosition = _cam.transform.position;",
                 "Vector3 cameraPosition = " + BridgeType + ".NativeCameraPosition(transform, _cam);");
             controller = ReplaceOnce(controller,
@@ -172,8 +178,7 @@ namespace Omni.NativeDraw.Generation
                 "Plane[] planes = " + BridgeType + ".NativeFrustumPlanes(transform, _cam);");
             const string renderEnd = "            }\n        }\n\n        void Update()";
             controller = ReplaceOnce(controller, renderEnd,
-                "            }\n            _cameraDepthTexture = depthTexture;\n            " +
-                BridgeType + ".Apply(transform, _cam, Camera.current);\n        }\n\n        void Update()");
+                "            }\n            _cameraDepthTexture = depthTexture;\n        }\n\n        void Update()");
             controller = StampCompilationIdentity(controller, "public class GrassInstancerController : MonoBehaviour\n    {", "GrassInstancerController");
             Add(changes, sourceRoot + "/Scripts/GrassInstancerController.cs", inputs["Scripts/GrassInstancerController.cs"], Encode(controller));
 

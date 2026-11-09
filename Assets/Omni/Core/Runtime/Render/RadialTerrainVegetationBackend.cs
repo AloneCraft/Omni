@@ -216,7 +216,9 @@ namespace Omni
                     root.transform.localScale = new Vector3(instance.widthScale, instance.heightScale, instance.widthScale);
                     var renderers = new Dictionary<Renderer, Renderer>();
                     var groups = new List<(LODGroup Source, GameObject Destination)>();
-                    CloneTreeNode(record, prefab.transform, root.transform, root.transform, renderers, groups);
+                    // Unity Terrain leaves the draw distance of root LODGroup trees to the LODGroup.
+                    Transform treeDistanceAnchor = prefab.TryGetComponent<LODGroup>(out _) ? null : root.transform;
+                    CloneTreeNode(record, prefab.transform, root.transform, treeDistanceAnchor, renderers, groups);
                     foreach (var entry in groups)
                     {
                         LODGroup group = CloneTreeLods(entry.Source, entry.Destination, renderers);

@@ -106,6 +106,12 @@ namespace Omni.Editor.Manager.Tests
             CreateRenderer(target, targetMaterial, HideFlags.None);
             CreateRenderer(target, dontSaveMaterial, HideFlags.DontSaveInEditor);
             CreateRenderer(other, otherSceneMaterial, HideFlags.None);
+            var inspectedMaterials = new HashSet<Material>();
+            RadialSceneBatchRendererExclusion.RegisterUnmappedSceneMaterial((_, _, material) =>
+            {
+                inspectedMaterials.Add(material);
+                return false;
+            });
 
             HashSet<Material> result =
                 RadialSceneBrgEditorIntegration.CollectSceneMaterialsForTests(target);
@@ -113,6 +119,8 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(result.Contains(targetMaterial), Is.True);
             Assert.That(result.Contains(otherSceneMaterial), Is.False);
             Assert.That(result.Contains(dontSaveMaterial), Is.False);
+            Assert.That(inspectedMaterials, Does.Contain(targetMaterial));
+            Assert.That(inspectedMaterials, Does.Not.Contain(dontSaveMaterial));
         }
 
         /// <summary>RoomScreensのAnimator対象Rendererへ除外マーカーを保存します。</summary>

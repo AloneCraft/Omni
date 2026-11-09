@@ -103,6 +103,10 @@ namespace Omni.Generated.GrassIndirect
             ConvertedOwner(owner) == null ? GeometryUtility.CalculateFrustumPlanes(camera) :
                 GeometryUtility.CalculateFrustumPlanes(camera.projectionMatrix * NativeCameraView(owner, camera));
 
+        // A converted owner's depth texture and physical projection must belong to the same camera.
+        public static bool AcceptsDepth(Transform owner, Camera expectedCamera, Camera currentCamera) =>
+            expectedCamera != null && (currentCamera == expectedCamera || ConvertedOwner(owner) == null);
+
         public static void Apply(Transform owner, Camera expectedCamera, Camera currentCamera)
         {
             if (expectedCamera == null || expectedCamera != currentCamera || ConvertedOwner(owner) == null) return;
