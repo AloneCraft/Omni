@@ -60,17 +60,19 @@ namespace Omni.Asteria{
         public double WalkS=>this.walk!=null?this.walkS:0;
 
         /// <summary>
-        /// 歩行に入る: 通りの局所 (x, s) に、方位 yaw（通りの北 0・東 +、ラジアン）・仰角 pitch で立つ。(x, s) は範囲へ収め、障害物の内側なら縁へ出す。
+        /// 歩行に入る: 通りの局所 (x, s) に、方位 yaw（通りの北 0・東 +、ラジアン）・仰角 pitch で立つ。(x, s) は範囲へ収め、障害物の内側なら最も近い歩ける所へ出す
+        /// （<see cref="AsteriaWalkArea.Settle"/>）。歩ける所が無ければ入らず（状態を変えず）false（<see cref="AsteriaWalkArea.LastSettleFailure"/> に理由が残る）。
         /// </summary>
-        public void EnterWalk(AsteriaWalkArea area,double x,double s,double yaw,double pitch){
+        public bool EnterWalk(AsteriaWalkArea area,double x,double s,double yaw,double pitch){
             if(area==null){throw new ArgumentNullException(nameof(area));}
             if(!double.IsFinite(yaw)||!double.IsFinite(pitch)){throw new ArgumentException("向きが不正です。");}
+            if(!area.Settle(ref x,ref s)){return false;}
             this.walk=area;
             this.walkX=x;this.walkS=s;
-            area.Settle(ref this.walkX,ref this.walkS);
             this.Yaw=Wrap(yaw);
             this.Pitch=Math.Clamp(pitch,-PitchLimit,PitchLimit);
             this.PlaceWalker();
+            return true;
         }
 
         /// <summary>歩行をやめて飛行へ戻る（位置と向きはそのまま。次の Step から高さに比例した速さで飛ぶ）。</summary>
@@ -99,8 +101,9 @@ namespace Omni.Asteria{
             if(!(r>0)||!double.IsFinite(r)){throw new ArgumentException("位置が不正です。");}
             if(this.walk!=null){
                 AsteriaStreetFrame frame=this.walk.Frame;
-                frame.ToLocal(x,y,z,out this.walkX,out _,out this.walkS);
-                this.walk.Settle(ref this.walkX,ref this.walkS);
+                frame.ToLocal(x,y,z,out double localX,out _,out double localS);
+                // 歩ける所が見つからなければ位置は動かさない（今の歩ける所のまま。向きだけ引き継ぐ）
+                if(this.walk.Settle(ref localX,ref localS)){this.walkX=localX;this.walkS=localS;}
                 frame.DirectionToLocal(forwardX,forwardY,forwardZ,out double fe,out double fu,out double fn);
                 this.Pitch=Math.Clamp(Math.Asin(Math.Clamp(fu,-1,1)),-PitchLimit,PitchLimit);
                 this.Yaw=(fe==0&&fn==0)?this.Yaw:Math.Atan2(fe,fn);

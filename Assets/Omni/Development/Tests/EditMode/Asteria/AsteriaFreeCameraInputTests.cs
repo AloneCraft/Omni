@@ -42,6 +42,53 @@ namespace Omni.Asteria.Tests{
             this.Release(key);
         }
 
+        /// <summary>惑星の中心の子に視点を置き、通りの範囲と「通りが置かれているか」の問い合わせを与えた自由カメラを作る。</summary>
+        private AsteriaFreeCamera CreateFree(Func<bool> streetPresence,out AsteriaStreetFrame frame,out GameObject eye,out AsteriaFreeCameraModel model,out double ground){
+            AsteriaWorld world=AsteriaWorld.Parse(File.ReadAllText(AsteriaWorld.AssetPath));
+            frame=AsteriaWalkTests.RealFrame(world,out ground);
+            this.center=new GameObject("AsteriaFreeCameraInputCenter");
+            L.Transform centerPose=this.center.AddComponent<L.Transform>();
+            centerPose.LocalPosition=AsteriaMath.Vector(0.0,0.0,0.0);
+            centerPose.LocalRotation=L.Quaternion.Identity;
+            centerPose.LocalScale=L.Vector3.One;
+            eye=new GameObject("AsteriaFreeCameraInputEye");
+            L.Transform eyePose=eye.AddComponent<L.Transform>();
+            eyePose.LocalRotation=L.Quaternion.Identity;
+            eyePose.LocalScale=L.Vector3.One;
+            eye.transform.SetParent(this.center.transform,false);
+            AsteriaFreeCamera free=this.center.AddComponent<AsteriaFreeCamera>();
+            double g=ground;
+            model=new AsteriaFreeCameraModel(world.PlanetRadius,AsteriaLayout.CentralCityRadius,(x,y,z)=>g,(x,y,z)=>0);
+            free.ConfigureForTests(model,eyePose,AsteriaWalkArea.ForStreet(frame),streetPresence);
+            return free;
+        }
+
+        /// <summary>
+        /// 夜の通りが置かれていないとき（置いていない・片付けた）は、キー 3 で歩行に入らず（見えない障害物で止まらない）、理由を残す。通りを置けば入れる。
+        /// 歩行中に通りが無くなれば、次の入力で飛行へ戻る。
+        /// </summary>
+        [Test]
+        public void KeyThreeDoesNotWalkWithoutTheStreetAndWalkingEndsWhenItIsRemoved(){
+            bool street=false;
+            AsteriaFreeCamera free=this.CreateFree(()=>street,out AsteriaStreetFrame frame,out GameObject eye,out AsteriaFreeCameraModel model,out _);
+            this.Tap(this.keyboard.digit3Key,free,1.0/60);
+            Assert.That(free.Walking,Is.False,"通りが無いときは歩行に入らない");
+            Assert.That(free.LastWalkRefusal,Is.Not.Null.And.Not.Empty,"入れなかった理由を残す");
+            Assert.That(free.EnterWalk(0,0,0),Is.False,"API でも入らない（物語・walk:on と同じ経路）");
+
+            street=true;
+            this.Tap(this.keyboard.digit3Key,free,1.0/60);
+            Assert.That(free.Walking,Is.True,"通りを置けば入れる");
+            Assert.That(free.LastWalkRefusal,Is.Null,"入れたら理由は消える");
+
+            street=false;
+            this.Press(this.keyboard.wKey);
+            free.ProcessInput(this.keyboard,this.mouse,1.0);
+            this.Release(this.keyboard.wKey);
+            Assert.That(free.Walking,Is.False,"通りが片付けられたら飛行へ戻る（見えない障害物で止めない）");
+            Assert.That(free.LastWalkRefusal,Is.Not.Null.And.Not.Empty,"やめた理由を残す");
+        }
+
         [Test]
         public void KeyThreeWalksAndKeyOneReturnsToFlight(){
             AsteriaWorld world=AsteriaWorld.Parse(File.ReadAllText(AsteriaWorld.AssetPath));
@@ -58,7 +105,7 @@ namespace Omni.Asteria.Tests{
             eye.transform.SetParent(this.center.transform,false);
             var free=this.center.AddComponent<AsteriaFreeCamera>();
             var model=new AsteriaFreeCameraModel(world.PlanetRadius,AsteriaLayout.CentralCityRadius,(x,y,z)=>ground,(x,y,z)=>0);
-            free.ConfigureForTests(model,eyePose,AsteriaWalkArea.ForStreet(frame));
+            free.ConfigureForTests(model,eyePose,AsteriaWalkArea.ForStreet(frame),()=>true);   // 夜の通りが置かれている
 
             // 3: 通りの原点（s = 0、x = 0）の目の高さに北向きで立つ
             this.Tap(this.keyboard.digit3Key,free,1.0/60);

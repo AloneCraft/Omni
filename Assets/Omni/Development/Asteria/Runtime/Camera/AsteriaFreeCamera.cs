@@ -8,7 +8,7 @@ namespace Omni.Asteria{
     /// <summary>
     /// 自由カメラ（物語の後の探検、M3）。Asteria.unity の FreeCamera（惑星の中心の Logical Transform、回転なし）に付き、Main Camera を動かします。
     /// キー: W/S 前後、A/D 左右、E/Space 上、Q/左 Ctrl 下、左 Shift で 4 倍、右ボタンを押しながらマウスで見回し、ホイールで速さの倍率。
-    /// 1・2 で名所の塔の空中通路へ（飛行に戻る）、3 で夜の通りの歩行へ（通りの原点 s = 0・x = 0、北向き）。歩行の間は上下の入力が効かず、ホイールの倍率は 0.5〜2。
+    /// 1・2 で名所の塔の空中通路へ（飛行に戻る）、3 で夜の通りの歩行へ（通りの原点 s = 0・x = 0、北向き。通りが置かれているときだけ。置かれていなければ入らず <see cref="LastWalkRefusal"/> に残す）。歩行の間は上下の入力が効かず、ホイールの倍率は 0.5〜2。
     /// 入力があるフレームだけ動かし、入力が無いフレームはカメラの姿勢に触れない（撮影の自動化や物語の進行がカメラを置いても、次の入力で引き継ぐ）。
     /// 計算は AsteriaFreeCameraModel（高さに比例した速度、中央都市区の外は高度 20 km の下限。歩行は AsteriaWalkArea の範囲と障害物）。
     /// </summary>
@@ -31,6 +31,11 @@ namespace Omni.Asteria{
         private bool m_Engaged;
         private double m_SpeedScale=1,m_WalkScale=1;
         private AsteriaWalkArea m_WalkArea;
+        private AsteriaStreet m_Street;
+        private Func<bool> m_StreetPresence;
+
+        /// <summary>直近の歩行に入れなかった理由・歩行をやめた理由（記録。入れたら null）。</summary>
+        public string LastWalkRefusal{get;private set;}
 
         /// <summary>計算の状態（Play 中、Start の後）。</summary>
         public AsteriaFreeCameraModel Model=>this.m_Model;
@@ -63,9 +68,21 @@ namespace Omni.Asteria{
                 });
         }
 
-        /// <summary>試験用: Start（Scene の参照と地形）の代わりに、計算の状態・視点・歩ける範囲を与える。</summary>
-        internal void ConfigureForTests(AsteriaFreeCameraModel model,L.Transform viewer,AsteriaWalkArea walkArea){
-            this.m_Model=model;this.m_Viewer=viewer;this.m_WalkArea=walkArea;
+        /// <summary>試験用: Start（Scene の参照と地形）の代わりに、計算の状態・視点・歩ける範囲・夜の通りが置かれているかの問い合わせを与える（省略すると Scene の AsteriaStreet を探す）。</summary>
+        internal void ConfigureForTests(AsteriaFreeCameraModel model,L.Transform viewer,AsteriaWalkArea walkArea,Func<bool> streetPresence=null){
+            this.m_Model=model;this.m_Viewer=viewer;this.m_WalkArea=walkArea;this.m_StreetPresence=streetPresence;
+        }
+
+        /// <summary>
+        /// 夜の通りが置かれているか。歩行の障害物（<see cref="AsteriaStreetLayout.WalkSolids"/>）は通りの設備の配置から決まるので、通りが無い（置いていない・片付けた）ときに歩くと、
+        /// 何も見えない所で見えない障害物に止められる。そのため通りが無いときは歩行に入らず、歩行中に通りが無くなれば飛行へ戻る。
+        /// </summary>
+        public bool StreetPresent{
+            get{
+                if(this.m_StreetPresence!=null){return this.m_StreetPresence();}
+                if(this.m_Street==null){this.m_Street=FindAnyObjectByType<AsteriaStreet>();}
+                return this.m_Street!=null&&this.m_Street.Shown;
+            }
         }
 
         private void Update(){
@@ -77,6 +94,11 @@ namespace Omni.Asteria{
         /// </summary>
         internal void ProcessInput(Keyboard keyboard,Mouse mouse,double dt){
             if(this.m_Model==null){return;}
+            if(this.Walking&&!this.StreetPresent){
+                // 通りが片付けられた（street:off、物語の片付け）: 見えない障害物で止められないよう、飛行へ戻る
+                this.ExitWalk();this.m_Engaged=false;
+                this.LastWalkRefusal="夜の通りが片付けられたので歩行をやめました。";
+            }
             if(keyboard==null&&mouse==null){this.m_Engaged=false;return;}
             Vector3 move=Vector3.zero;
             double boost=1;
@@ -179,11 +201,24 @@ namespace Omni.Asteria{
 
         /// <summary>
         /// 夜の通りの歩行に入る: 通りの局所 s（北、m）・x（東、m）に、方位 yawRadians（通りの北 0・東 +）・仰角 pitchRadians で立つ（目の高さは床 + 1.7 m）。
-        /// 範囲の外・障害物の内側は寄せる。Play 中で通りの枠が作れなければ false。
+        /// 範囲の外・障害物の内側は寄せる。入れなければ false で、状態は変えず、理由を <see cref="LastWalkRefusal"/> に残す:
+        /// Play 中で通りの枠が作れない、夜の通りが置かれていない（<see cref="StreetPresent"/>）、歩ける所が無い。
         /// </summary>
         public bool EnterWalk(double s,double x,double yawRadians,double pitchRadians=0){
-            if(this.m_Model==null||!this.TryGetWalkArea(out AsteriaWalkArea area)){return false;}
-            this.m_Model.EnterWalk(area,x,s,yawRadians,pitchRadians);
+            if(this.m_Model==null){return false;}
+            if(!this.StreetPresent){
+                this.LastWalkRefusal="夜の通りが置かれていないので歩行に入れません（street:on か物語の D2 で置いてから）。";
+                return false;
+            }
+            if(!this.TryGetWalkArea(out AsteriaWalkArea area)){
+                this.LastWalkRefusal="通りの枠を作れません（名所の塔の Site がありません）。";
+                return false;
+            }
+            if(!this.m_Model.EnterWalk(area,x,s,yawRadians,pitchRadians)){
+                this.LastWalkRefusal=area.LastSettleFailure;
+                return false;
+            }
+            this.LastWalkRefusal=null;
             this.m_Engaged=true;
             this.Apply();
             return true;

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
 using UnityEngine;
@@ -151,6 +152,169 @@ namespace Omni.Asteria.Tests{
             Assert.That(open.WalkX,Is.EqualTo(AsteriaWalkArea.HalfWidth).Within(1e-9),"s = 0 の東は設備が無く壁の手前まで");
             // どの障害物も歩ける範囲（|x| ≤ 12）の中に掛かる（壁から 0.5 m 以内の物は入れていない）
             foreach(AsteriaWalkBox b in street.Obstacles){Assert.That(Math.Min(Math.Abs(b.MinX),Math.Abs(b.MaxX)),Is.LessThan(AsteriaWalkArea.HalfWidth),"範囲に掛かる障害物だけ");}
+        }
+
+        // ───────────────────────── Settle（入る・引き継ぐときに歩ける所へ寄せる） ─────────────────────────
+
+        /// <summary>広げる前の箱（x0..x1、s0..s1。通りの局所）だけを障害物にした範囲。</summary>
+        private AsteriaWalkArea Boxes(params (double X0,double X1,double S0,double S1)[] raw){
+            var boxes=new List<AsteriaWalkBox>();
+            foreach((double x0,double x1,double s0,double s1) in raw){boxes.Add(new AsteriaWalkBox(x0,x1,s0,s1));}
+            return new AsteriaWalkArea(this.frame,boxes);
+        }
+
+        /// <summary>
+        /// 壁際の設備（壁 x = ±12.5 m から始まる箱）を 0.5 m 広げた外縁は壁の外（x = ±13.0 m）になる。範囲へ収めた x = −12 から最も近い縁はその外縁だが、そこは歩ける所ではない。
+        /// 寄せ先は歩ける所（範囲の中で、どの箱の外）の中で最も近い所になる。
+        /// </summary>
+        [Test]
+        public void SettleNextToTheWallDoesNotPickTheOutOfRangeEdge(){
+            AsteriaWalkArea area=this.Boxes((-12.5,-10.75,10,11.5));   // 広げると x −13.0..−10.25、s 9.5..12.0
+            double x=-12,s=10.5;
+            Assert.That(area.IsFree(x,s),Is.False,"前提: 箱の内側");
+            Assert.That(area.Settle(ref x,ref s),Is.True);
+            Assert.That(area.IsFree(x,s),Is.True,"寄せ先は歩ける所: ("+x+", "+s+")");
+            Assert.That(Math.Abs(x),Is.LessThanOrEqualTo(AsteriaWalkArea.HalfWidth),"壁の外へ出さない");
+            Assert.That(x,Is.EqualTo(-12).Within(1e-12));Assert.That(s,Is.EqualTo(9.5).Within(1e-12),"最も近い歩ける所は箱の南の縁");
+            Assert.That(area.LastSettleFailure,Is.Null);
+        }
+
+        /// <summary>
+        /// 広げた箱どうしが重なる（元の箱の隙間 0.6 m < 2 × 0.5 m）と、前の箱の縁へ出した位置が後の箱の中になる。
+        /// 二つの箱の間の段差（A の南の縁 s = 4.5 が B の東の縁 x = 4.2 の外へ出る角）のうち最も近い歩ける所 (4.2, 4.5) へ出る。
+        /// </summary>
+        [Test]
+        public void SettleLeavesAClusterOfOverlappingObstacles(){
+            AsteriaWalkArea area=this.Boxes((1.2,4.1,5.0,6.5),(1.9,3.7,2.2,4.4));   // 広げると 0.7..4.6 × 4.5..7.0 と 1.4..4.2 × 1.7..4.9
+            double x=2.9,s=4.6;
+            Assert.That(area.Settle(ref x,ref s),Is.True);
+            Assert.That(area.IsFree(x,s),Is.True,"寄せ先は歩ける所: ("+x+", "+s+")");
+            Assert.That(x,Is.EqualTo(4.2).Within(1e-12));Assert.That(s,Is.EqualTo(4.5).Within(1e-12));
+        }
+
+        /// <summary>範囲の角を箱が覆っていても、範囲の端と箱の縁を使って歩ける所へ出る（距離は 1.5 m）。</summary>
+        [Test]
+        public void SettleAtTheCornerOfTheRangeFindsAFreePoint(){
+            AsteriaWalkArea area=this.Boxes((11,12.5,259,260.5));   // 広げると x 10.5..13.0、s 258.5..261.0
+            double x=12,s=260;
+            Assert.That(area.Settle(ref x,ref s),Is.True);
+            Assert.That(area.IsFree(x,s),Is.True,"("+x+", "+s+")");
+            Assert.That(Math.Sqrt((x-12)*(x-12)+(s-260)*(s-260)),Is.EqualTo(1.5).Within(1e-12));
+        }
+
+        /// <summary>
+        /// 乱数で重ねた箱（1〜4 個）の中の点は、寄せた後に必ず歩ける所になり、距離も最小（同じ範囲の歩ける所の乱数標本のどれよりも遠くない）。
+        /// 以前の「最も近い縁へ順に出す」方式は、後の箱の縁が前の箱の中・壁の外に当たり、歩ける所にならない例が多数ある。
+        /// </summary>
+        [Test]
+        public void SettleAlwaysEndsOnTheNearestFreePointForRandomOverlappingObstacles(){
+            var random=new System.Random(20261024);
+            int settled=0,failedBecauseNothingFree=0;
+            for(int i=0;i<1500;i++){
+                var raw=new List<(double,double,double,double)>();
+                int count=random.Next(1,5);
+                for(int k=0;k<count;k++){
+                    double x0=Math.Round(random.NextDouble()*16-11,1),w=Math.Round(1+random.NextDouble()*2.5,1);
+                    double s0=Math.Round(random.NextDouble()*8,1),h=Math.Round(1+random.NextDouble()*2.5,1);
+                    raw.Add((x0,x0+w,s0,s0+h));
+                }
+                AsteriaWalkArea area=this.Boxes(raw.ToArray());
+                double px=Math.Round(random.NextDouble()*24-12,2),ps=Math.Round(random.NextDouble()*10,2);
+                if(area.IsFree(px,ps)){continue;}
+                double x=px,s=ps;
+                if(!area.Settle(ref x,ref s)){failedBecauseNothingFree++;continue;}
+                settled++;
+                Assert.That(area.IsFree(x,s),Is.True,"例 "+i+": ("+px+", "+ps+") → ("+x+", "+s+")");
+                double distance=Math.Sqrt((x-px)*(x-px)+(s-ps)*(s-ps));
+                for(int k=0;k<400;k++){
+                    double qx=px+(random.NextDouble()*2-1)*6,qs=ps+(random.NextDouble()*2-1)*6;
+                    if(!area.IsFree(qx,qs)){continue;}
+                    double qd=Math.Sqrt((qx-px)*(qx-px)+(qs-ps)*(qs-ps));
+                    Assert.That(qd,Is.GreaterThanOrEqualTo(distance-1e-9),"例 "+i+": 標本 ("+qx+", "+qs+") の方が近い");
+                }
+            }
+            Assert.That(settled,Is.GreaterThan(100),"十分な数の箱の内側の例を試した");
+            Assert.That(failedBecauseNothingFree,Is.EqualTo(0),"この大きさの箱の塊では必ず出られる");
+        }
+
+        /// <summary>通りの標準の範囲（壁際の設備を含む）で、範囲の中のどの点も、寄せた後は歩ける所になる（0.25 m 格子）。</summary>
+        [Test]
+        public void SettleOnTheStreetAreaAlwaysEndsOnAFreePoint(){
+            AsteriaWalkArea street=AsteriaWalkArea.ForStreet(this.frame);
+            int inside=0;
+            for(double x=-AsteriaWalkArea.HalfWidth;x<=AsteriaWalkArea.HalfWidth;x+=0.25){
+                for(double s=AsteriaWalkArea.SouthEnd;s<=AsteriaWalkArea.NorthEnd;s+=0.25){
+                    if(street.IsFree(x,s)){continue;}
+                    inside++;
+                    double rx=x,rs=s;
+                    Assert.That(street.Settle(ref rx,ref rs),Is.True,"("+x+", "+s+")");
+                    Assert.That(street.IsFree(rx,rs),Is.True,"("+x+", "+s+") → ("+rx+", "+rs+")");
+                }
+            }
+            Assert.That(inside,Is.GreaterThan(1000),"設備の内側の点を試した");
+            Assert.That(street.SettleFailureCount,Is.EqualTo(0));
+        }
+
+        /// <summary>
+        /// 重なる箱の塊の中から寄せた位置から歩いても、どの歩も箱の中に入らない（Move は歩ける所から始めれば歩ける所に留まる）。
+        /// </summary>
+        [Test]
+        public void MoveFromASettledPointNeverEntersOverlappingObstacles(){
+            var random=new System.Random(77);
+            for(int i=0;i<150;i++){
+                var raw=new List<(double,double,double,double)>();
+                int count=random.Next(2,5);
+                for(int k=0;k<count;k++){
+                    double x0=Math.Round(random.NextDouble()*16-11,1),w=Math.Round(1+random.NextDouble()*2.5,1);
+                    double s0=Math.Round(random.NextDouble()*8,1),h=Math.Round(1+random.NextDouble()*2.5,1);
+                    raw.Add((x0,x0+w,s0,s0+h));
+                }
+                AsteriaWalkArea area=this.Boxes(raw.ToArray());
+                double x=random.NextDouble()*20-10,s=random.NextDouble()*10;
+                Assert.That(area.Settle(ref x,ref s),Is.True);
+                for(int step=0;step<300;step++){
+                    double angle=random.NextDouble()*Math.PI*2,distance=random.NextDouble()*0.25*3;
+                    area.Move(ref x,ref s,Math.Sin(angle)*distance,Math.Cos(angle)*distance);
+                    Assert.That(area.IsFree(x,s),Is.True,"例 "+i+" 歩 "+step+": ("+x+", "+s+")");
+                }
+            }
+        }
+
+        /// <summary>
+        /// 歩ける所が無ければ（範囲全体が箱に覆われている）Fail Closed: Settle は false で位置を動かさず、理由と回数を残す。
+        /// 歩行に入ろうとしても入らず（状態を変えない）、歩行中の引き継ぎでも位置は動かない。
+        /// </summary>
+        [Test]
+        public void SettleFailsClosedWhenNothingIsWalkable(){
+            AsteriaWalkArea area=this.Boxes((-13,13,-16,261));   // 広げると範囲全体を覆う
+            double x=3.25,s=40.5;
+            Assert.That(area.Settle(ref x,ref s),Is.False);
+            Assert.That(x,Is.EqualTo(3.25));Assert.That(s,Is.EqualTo(40.5),"動かさない");
+            Assert.That(area.LastSettleFailure,Is.Not.Null.And.Not.Empty);
+            Assert.That(area.SettleFailureCount,Is.EqualTo(1));
+
+            AsteriaFreeCameraModel m=this.Model();
+            Assert.That(m.EnterWalk(area,3.25,40.5,0,0),Is.False,"歩ける所が無ければ歩行に入らない");
+            Assert.That(m.Walking,Is.False);
+            Assert.That(area.SettleFailureCount,Is.EqualTo(2));
+        }
+
+        /// <summary>
+        /// 重なって連鎖する箱の塊が上限（<see cref="AsteriaWalkArea.MaxSettleCluster"/>）を超える所では、寄せ先を探さず Fail Closed にする。
+        /// 歩行中の引き継ぎ（SyncFrom）でその中へ置かれても、位置は今の歩ける所のまま動かない。
+        /// </summary>
+        [Test]
+        public void SyncIntoAnOversizedObstacleClusterKeepsThePosition(){
+            var raw=new List<(double,double,double,double)>();
+            for(int k=0;k<AsteriaWalkArea.MaxSettleCluster+2;k++){raw.Add((-3,3,40+0.1*k,41+0.1*k));}   // 広げると互いに重なる連鎖
+            AsteriaWalkArea area=this.Boxes(raw.ToArray());
+            AsteriaFreeCameraModel m=this.Model();
+            Assert.That(m.EnterWalk(area,8,10,0,0),Is.True,"塊の外から入る");
+            this.frame.ToBody(0,1.7,41,out double bx,out double by,out double bz);
+            m.SyncFrom(bx,by,bz,this.frame.EastX,this.frame.EastY,this.frame.EastZ);
+            Assert.That(m.WalkX,Is.EqualTo(8).Within(1e-6));Assert.That(m.WalkS,Is.EqualTo(10).Within(1e-6),"寄せられないので動かさない");
+            Assert.That(m.Yaw/Deg,Is.EqualTo(90).Within(1e-3),"向きは引き継ぐ");
+            Assert.That(area.SettleFailureCount,Is.EqualTo(1));
         }
 
         /// <summary>目の高さは常に床 + 1.7 m（歩く・見回す・上下の入力・斜めの入力の間）。</summary>

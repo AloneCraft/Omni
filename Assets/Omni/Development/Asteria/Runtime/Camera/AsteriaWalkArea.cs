@@ -71,23 +71,69 @@ namespace Omni.Asteria{
             return true;
         }
 
-        /// <summary>(x, s) を歩ける所へ寄せる（範囲へ収め、障害物の内側なら最も近い縁へ出す）。入るとき・引き継ぐときに使う。</summary>
-        public void Settle(ref double x,ref double s){
-            if(!double.IsFinite(x)){x=0;}
-            if(!double.IsFinite(s)){s=0;}
-            x=Math.Clamp(x,-HalfWidth,HalfWidth);
-            s=Math.Clamp(s,SouthEnd,NorthEnd);
-            foreach(AsteriaWalkBox b in this.obstacles){
-                if(!b.Contains(x,s)){continue;}
-                double left=x-b.MinX,right=b.MaxX-x,south=s-b.MinS,north=b.MaxS-s;
-                double m=Math.Min(Math.Min(left,right),Math.Min(south,north));
-                if(m==left){x=b.MinX;}else if(m==right){x=b.MaxX;}else if(m==south){s=b.MinS;}else{s=b.MaxS;}
+        /// <summary>直近の <see cref="Settle"/> が歩ける所を見つけられなかった理由（成功なら null）。</summary>
+        public string LastSettleFailure{get;private set;}
+        /// <summary><see cref="Settle"/> が歩ける所を見つけられなかった回数（Fail Closed の記録）。</summary>
+        public int SettleFailureCount{get;private set;}
+        /// <summary>寄せ先を探すときに連鎖して重なる障害物の数の上限（これを超える塊は寄せ先を探さず Fail Closed にする）。</summary>
+        public const int MaxSettleCluster=128;
+
+        /// <summary>
+        /// (x, s) を歩ける所（<see cref="IsFree"/>）へ寄せる。範囲へ収め、障害物の内側なら、歩ける所のうち最も近い点へ出す
+        /// （壁際の設備の外縁は壁の外になりうるし、広げた箱どうしは重なりうるので、障害物の最も近い縁が歩ける所とは限らない。縁・範囲の端の交点を含めて、歩ける所だけを選ぶ）。
+        /// 入るとき・引き継ぐときに使う。歩ける所が見つからなければ false を返し、x・s は動かさない（Fail Closed。<see cref="LastSettleFailure"/> に残す）。
+        /// </summary>
+        public bool Settle(ref double x,ref double s){
+            double px=double.IsFinite(x)?x:0,ps=double.IsFinite(s)?s:0;
+            px=Math.Clamp(px,-HalfWidth,HalfWidth);
+            ps=Math.Clamp(ps,SouthEnd,NorthEnd);
+            if(this.IsFree(px,ps)||this.TryNearestFree(px,ps,out px,out ps)){
+                x=px;s=ps;this.LastSettleFailure=null;
+                return true;
             }
+            this.SettleFailureCount++;
+            this.LastSettleFailure=FormattableString.Invariant($"歩ける所が見つかりません（x = {x:0.###}, s = {s:0.###}）。");
+            return false;
+        }
+
+        /// <summary>
+        /// (px, ps)（範囲の中で障害物の内側）から最も近い歩ける所。歩ける領域は軸にそろった長方形で囲まれるので、最も近い点は
+        /// 「px または ps をそのままに、障害物の縁・範囲の端へ出した点」か「縁と縁の交点」のどれか。(px, ps) を含む障害物と、それに連鎖して重なる障害物の縁だけを候補にする。
+        /// </summary>
+        private bool TryNearestFree(double px,double ps,out double bestX,out double bestS){
+            bestX=px;bestS=ps;
+            var cluster=new List<AsteriaWalkBox>();
+            foreach(AsteriaWalkBox b in this.obstacles){if(b.Contains(px,ps)){cluster.Add(b);}}
+            // 重なる障害物を連鎖して加える（内部が重なるものだけ。縁が接するだけの箱は歩ける境になる）
+            for(int i=0;i<cluster.Count;i++){
+                AsteriaWalkBox c=cluster[i];
+                foreach(AsteriaWalkBox b in this.obstacles){
+                    if(b.MinX<c.MaxX&&b.MaxX>c.MinX&&b.MinS<c.MaxS&&b.MaxS>c.MinS&&!cluster.Contains(b)){cluster.Add(b);}
+                }
+                if(cluster.Count>MaxSettleCluster){return false;}
+            }
+            var xs=new List<double>{px,-HalfWidth,HalfWidth};
+            var ss=new List<double>{ps,SouthEnd,NorthEnd};
+            foreach(AsteriaWalkBox b in cluster){xs.Add(b.MinX);xs.Add(b.MaxX);ss.Add(b.MinS);ss.Add(b.MaxS);}
+            double best=double.PositiveInfinity;
+            bool found=false;
+            double fx=px,fs=ps;
+            void Try(double cx,double cs){
+                double d=(cx-px)*(cx-px)+(cs-ps)*(cs-ps);
+                if(d<best&&this.IsFree(cx,cs)){best=d;fx=cx;fs=cs;found=true;}
+            }
+            foreach(double cs in ss){Try(px,cs);}
+            foreach(double cx in xs){
+                Try(cx,ps);
+                foreach(double cs in ss){Try(cx,cs);}
+            }
+            bestX=fx;bestS=fs;
+            return found;
         }
 
         /// <summary>
         /// (x, s) から (dx, ds) m 進む。1 歩 MaxSubstep 以下に分け、各歩で東西を動かして範囲へ収め、障害物に入ったら入った側の縁で止める。続けて南北も同じ。
-        /// 前提: (x, s) は歩ける所（<see cref="Settle"/> の後）。
+        /// 前提: (x, s) は歩ける所（<see cref="Settle"/> が true を返した後）。
         /// </summary>
         public void Move(ref double x,ref double s,double dx,double ds){
             if(!double.IsFinite(dx)||!double.IsFinite(ds)){return;}
