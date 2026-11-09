@@ -531,7 +531,7 @@ EditMode テスト `AsteriaStreetSsrTests` 8 件: 反射の光線の位置の式
 - `AsteriaWalkArea.Settle` は、障害物の内側にある開始位置を、歩行範囲内かつ全障害物の外側にある最も近い候補へ寄せる。候補には重なった障害物の縁と歩行範囲の端の交点も含める。候補がなければ位置を保ち、`LastSettleFailure` と `SettleFailureCount` に記録する。`EnterWalk` は歩行への移行を拒否し、`SyncFrom` は元の位置を保つ。重なった障害物からの移動と、歩行可能な位置を確保できない場合の状態保持は `AsteriaWalkTests` で検査する。
 - キー 3・`walk:on`・物語の終わりの歩行は、夜の通りが置かれているときだけ入る（置かれていなければ入らず `AsteriaFreeCamera.LastWalkRefusal` に理由を残す。歩行中に通りが片付けられたら次の入力で飛行へ戻る）。通りが無いまま歩くと、何も見えない所で見えない障害物（`WalkSolids`）に止められるため。2026-10-24 の Play 確認記録: 通りなしの `walk:on` は例外で拒否、`street:on` の後は入れ、`street:off` の後は飛行へ戻る。試験: `AsteriaFreeCameraInputTests.KeyThreeDoesNotWalkWithoutTheStreetAndWalkingEndsWhenItIsRemoved`。
 
-**残り**: Player ビルド・Web では未実行（受入の影響は「残る課題」）。通りの VO（E4）は 2026-10-24 に段 0〜2 を実装した（「通りの本実装 第 1 弾」）。動くもの（E5）は未着手。壁際の設備の外接箱は本番の通りの `AsteriaStreetLayout.WalkSolids` として足した（`AsteriaWalkTests.StreetEquipmentStopsTheWalker`）。D2 の視線の先 s = 150 m は切れ端に合わせて決めた値で、本番の通りでの見直しは済んでいる（上記の D2 の記録を参照）。
+**残り**: Player ビルド・Web では未実行（受入の影響は「残る課題」）。通りの VO（E4）は 2026-10-24 に段 0〜2 を実装した（「通りの本実装 第 1 弾」）。動くもの（E5）の Android／Mech はローカル実装済みで、残る受入範囲は [俳優の仕様](AsteriaStreetActors.md) を参照。壁際の設備の外接箱は本番の通りの `AsteriaStreetLayout.WalkSolids` として足した（`AsteriaWalkTests.StreetEquipmentStopsTheWalker`）。D2 の視線の先 s = 150 m は切れ端に合わせて決めた値で、本番の通りでの見直しは済んでいる（上記の D2 の記録を参照）。
 
 ### 通りの本実装 第 1 弾: 段 0〜2 と静止した設備（2026-10-24。作業ツリーにあり未コミット）
 
