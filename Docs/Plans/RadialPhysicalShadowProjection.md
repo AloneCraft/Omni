@@ -74,6 +74,6 @@ Runtimeの104ソースのC#コンパイル、Terrain・SpeedTree 7/8・BakedLit�
 
 ## 100 m の葉の輪郭を切り分けた対照
 
-2026-11-04 の Fantasy Kingdom の専用コピーで、Unity 6000.6.6f1／URP 17.6.0／D3D12、960×540 の画像を比較した。物理影投影を分離した診断31（候補 SHA-256 `ae67be06dd809363f28b68db35bba56e2ca6fafc6a44f82997e58eb9231a9935`）では、標準100 mとのRGB差が16を超える画素は4、最大差は97だった。自己中心の透視描画で葉の頂点のラスタ位置と透視補間も物理側へ切り替えた診断34（候補 SHA-256 `ce1f799a116f95bd91299528c9ee82cc24e6d06cb2807bf3f8170bd0803220f1`）では、同じ比較で0画素、最大差3だった。両診断の標準100 m画像は同じSHA-256だった。
+2026-11-04 の Fantasy Kingdom の専用コピーで、Unity 6000.6.6f1／URP 17.6.0／D3D12、960×540 の画像を比較した。物理影投影を分離した診断31（候補 SHA-256 `ae67be06dd809363f28b68db35bba56e2ca6fafc6a44f82997e58eb9231a9935`）では、標準100 mとのRGB差が16を超える画素は4、最大差は97だった。自己中心の透視描画で葉の頂点のラスタ位置と透視補間も物理側へ切り替えた診断34（候補 SHA-256 `ce1f799a116f95bd91299528c9ee82cc24e6d06cb2807bf3f8170bd0803220f1`）では、同じ比較で0画素、最大差3だった。両診断の標準100 m画像は同じSHA-256だった。 当時の代表画像と同じSHA-256の収録先は、[標準100 m](../VerificationArtifacts/SceneBrgColor/20261105-product-split-01/05-standard-100m-reference.png)、[診断31のOmni 100 m](../VerificationArtifacts/SceneBrgColor/20261104-edge28/03-omni-far-100m.png)、[診断34のOmni 100 m](../VerificationArtifacts/SceneBrgColor/20261105-product-split-01/03-omni-100m.png)。
 
 元の画像、比較JSON、実行記録はローカルの `Docs/VerificationArtifacts/SceneBrgColor/20261104-edge31` と `20261104-edge34` に保管する。この対照の範囲は当時の候補とシーンに限る。
