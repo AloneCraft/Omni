@@ -312,3 +312,8 @@ __pycache__/
 /Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-import-state08/player/scene-0.png
 /Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-import-state08/player/scene-0-shadow-only.png
 /Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-import-state08/player/scene-0-trees-off.png
+
+# Scene BRG の試験38で代表対照と一致した画像はローカルに保持する。
+/Docs/VerificationArtifacts/SceneBrgColor/20261106-product-latest-38/controls/radial-huge-shadow-only.png
+/Docs/VerificationArtifacts/SceneBrgColor/20261106-product-latest-38/controls/radial-huge-trees-off.png
+/Docs/VerificationArtifacts/SceneBrgColor/20261106-product-latest-38/controls/radial-near-native-trees-off.png
