@@ -109,9 +109,9 @@ VGのクラスタ移行は [共有indexの実装設計](VirtualGeometryIndexedTe
 - WebGPU: `SAMPLE_TEXTURE2D_LOD` をループ内で使う(画面微分に依存しない)。RHalf(r16float)は WebGPU の基本機能で filterable。R32F(スパイクの形式)は拡張が要るので使わない。R16 unorm も拡張が要るので使わない。
 - POM の高さバイト列は Resources から読み、実行時に Texture2D を生成する。`MoonStreamingSettings` は同名の独立した C# ファイルに定義され、設定 asset は有効な MonoScript 参照を持つ。Editor で Scene 再読み込みを無効にした場合は、Awake より設定の復元が遅れる場合に備え、Start でも未初期化時だけ初期化する。
 
-中身(実寸 m の高さ場を作ってから 0〜1 に正規化): 半径 3〜16 cm の小クレーター 600 個(累積数 ∝ r⁻²、深さ/直径 ≈ 0.18 × 風化 0.4〜1、縁の盛り上がり)+ 周期的な勾配ノイズ(波長 4 mm〜0.5 m、Hurst 0.55)。実寸の山谷の差は 8.8 cm、深さは `MoonDefinition.PomDepthMeters` = 6 cm に縮めて使う(浅い視線で探索が長くなりすぎないように)。
+中身(実寸 m の高さ場を作ってから 0〜1 に正規化): 半径 3〜16 cm の小クレーター 600 個(累積数 ∝ r⁻²、深さ/直径 ≈ 0.18 × 風化 0.4〜1、縁の盛り上がり)+ 周期的な勾配ノイズ(波長 4 mm〜0.5 m、Hurst 0.55)。実寸の山谷の差は 8.8 cm、深さは `MoonDefinition.PomDepthMeters` = 3 cm に縮めて使う。
 
-**物理的に整合した細部ではない(正直な位置づけ)**: Moon の砂の増幅(`RegolithAmplitudeMeters` = 5 cm @ 波長 1 m、Hurst 0.8)のうち、頂点の間隔より細かい残差(`ResidualDetailMeters`)は、目の高さの近景で数 mm 以下で、視差としてはほぼ見えない(`ParallaxMeasure` の測定とも矛盾しない)。見える凹凸にするため、頂点側の増幅とは別に、cm〜10 cm 規模の小クレーターを足した「デザイン上の追加の起伏」である。CPU の地面の高さ(接地・`TrySampleHeight`)には入らない。差は面からの凹みだけ(最大 6 cm)で、凸は作らない(頂点の bounds の外に出さない)。平均で約 2.3 cm(1 − 平均の高さ 0.62 の 6 cm 分)面より沈むが、距離フェードで 0 に戻るので段は出ない。
+**物理的に整合した細部ではない(正直な位置づけ)**: Moon の砂の増幅(`RegolithAmplitudeMeters` = 5 cm @ 波長 1 m、Hurst 0.8)のうち、頂点の間隔より細かい残差(`ResidualDetailMeters`)は、目の高さの近景で数 mm 以下で、視差としてはほぼ見えない(`ParallaxMeasure` の測定とも矛盾しない)。見える凹凸にするため、頂点側の増幅とは別に、cm〜10 cm 規模の小クレーターを足した「デザイン上の追加の起伏」である。CPU の地面の高さ(接地・`TrySampleHeight`)には入らない。差は面からの凹みだけ(最大 3 cm)で、凸は作らない(頂点の bounds の外に出さない)。平均で約 1.1 cm(1 − 平均の高さ 0.62 の 3 cm 分)面より沈むが、距離フェードで 0 に戻るので段は出ない。
 
 ### Cell に合わせた座標(基準点を使わない)
 
@@ -143,7 +143,7 @@ VGのクラスタ移行は [共有indexの実装設計](VirtualGeometryIndexedTe
 - SSAO(DepthNormals の法線は面のまま)、他の影(ShadowCaster)との相互作用。
 - 目の高さ 0.3 m 未満(near 平面との関係)と、地面の近くの別のカメラ(Scene View)。
 - 高さテクスチャの繰り返し(周期 2.048 m)の見え方: 最大のクレーターを半径 16 cm に抑えて目立たなくしたが、遠くから見た規則性は未評価。
-- 深さ 6 cm・距離 12〜40 m・谷の暗さ 0.5 は、見た目で決めた初期値(`MoonDefinition.Pom*`、`-moonPomDepth`)。調整の余地がある。
+- 粗層の視差追跡が有効な場合、深さ 3 cm・距離 12〜40 m・谷の暗さ 0.5 は、見た目で決めた初期値(`MoonDefinition.Pom*`、`-moonPomDepth`)。調整の余地がある。
 - 縮尺が 1 でない惑星(`transform` のスケール)での深さの単位。Moon は 1 を仮定。
 
 検査用の引数(`MoonPlayCheck`): `-moonGround`(姿勢を固定して 7 か所を撮る。`-moonPose a,b` で選ぶ)、`-moonPom off`、`-moonPomDepth <m>`、`-moonPomSteps <n>`、`-moonPomShadow off`、`-moonRadial off`、`-moonView <mode>`(8 = 交点の高さ、9 = 重み・座標系・有効)、`-moonBackground magenta`(穴の検出)、`-moonOut <folder>`。実行: `Tools/Invoke-MoonBatch.ps1 -Method Omni.Moon.Editor.MoonPlayCheck.RunCommandLine -LogName <名> -moonGround …`。
