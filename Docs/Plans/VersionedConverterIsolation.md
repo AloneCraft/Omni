@@ -27,6 +27,8 @@ adapter の回帰クラスは `Omni.Editor.Manager.Tests.VersionedShaderConverte
 
 `IVersionedShaderConverter` は `IShaderSourceAccess` を介して論理パスの入力を読み、ファイルには書き込まない。共通入口へ返す `ShaderConversionResult` には変換本文、Pass ごとの判定と診断、固定機能の判定、未到達参照、入れ子 include の sidecar を含める。`ShaderPassDiagnostic` の文字列表現は既存の診断表示を維持する。
 
+`VersionedConverterCatalog<T>` は候補と実装を対で登録し、解除ハンドルは対応する登録だけを取り除く。選択のたびに現環境と登録を照合し、適合する認定候補が一つのときだけ実装を返す。これは登録・選択部品の契約であり、製品の変換入口への接続や個々の候補の認定は別に確認する。
+
 ## リリース時の検証状況の公開
 
 配布物のリリースノートに、対応を表明する環境と、案内対象に含める未認定の環境を表で記載する。行の単位は Unity Editor の完全版と解決済み URP の版の組み合わせとし、使用する変換器 ID または代表フォルダー、実施した試験範囲、判定、確認日、証跡を示す。証跡には配布候補の SHA-256、Run ID、Editor revision、依存パッケージの内容 fingerprint を対応付ける。
