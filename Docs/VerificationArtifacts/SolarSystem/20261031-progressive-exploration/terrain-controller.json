@@ -1,0 +1,16 @@
+{
+  "id": "2",
+  "testcasecount": "135",
+  "result": "Passed",
+  "total": "135",
+  "passed": "135",
+  "failed": "0",
+  "inconclusive": "0",
+  "skipped": "0",
+  "asserts": "0",
+  "engine-version": "3.5.0.0",
+  "clr-version": "4.0.30319.42000",
+  "start-time": "2026-10-31 14:45:43Z",
+  "end-time": "2026-10-31 14:46:10Z",
+  "duration": "27.6980635"
+}

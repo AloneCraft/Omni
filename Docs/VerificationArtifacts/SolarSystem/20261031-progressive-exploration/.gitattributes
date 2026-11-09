@@ -1,0 +1,11 @@
+# 元の検証記録のバイト列を保持する。
+/analysis.json -text
+/source-snapshot.json -text
+/terrain-results.xml -text
+/terrain-controller.json -text
+/legacy-report.txt -text
+/jobs-report.txt -text
+/legacy-complete.json -text
+/jobs-complete.json -text
+/legacy-owner.json -text
+/jobs-owner.json -text

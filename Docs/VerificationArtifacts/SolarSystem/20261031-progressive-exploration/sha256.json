@@ -1,0 +1,18 @@
+{
+  "source": "TestResults/SolarSystem/jobs-burst-implementation",
+  "note": "別実行の画像・地形テストに数値測定のソース指紋を流用しない",
+  "files": {
+    "analysis.json": "5a2fd5f82ff62df2c497491d1b040ba5e09988f62481df8a5b6b9eb208412397",
+    "source-snapshot.json": "f19e3e632ac51132bd8511482aa3c59116e79ec3b9271cd558ae2aff434a5f39",
+    "terrain-results.xml": "fbdbd0c2ffc7414a7a3999e5c9cd9e2b9e6045723c5f540cff11d6fddea77265",
+    "terrain-controller.json": "a91aea2adbf7129b17c54871f1a2a97cb31ba5618061d891194cafe4264b0692",
+    "legacy-near.png": "867f793032af64739beab456e7baaa205cf7b62adec9ca290608b0599965488e",
+    "jobs-near.png": "9805ee145eebf76eeed4e8d7642e48b90b0ef07def4f25acf23b1d3fd98936ba",
+    "legacy-report.txt": "34f4ea364b314a2a6efa74fa7fc9da02db779e87f866dd303a179a097fe6a73d",
+    "jobs-report.txt": "7ff13e8efbf3dfea7fea0a316bbba279f11f262f722cc919a79f0e29baf14efb",
+    "legacy-complete.json": "8322f0881a3494e2a87b5dfb012fde3e0d372d5fa224de13b23b046b06731284",
+    "jobs-complete.json": "db6e534909061128495db117a5f9e079d58b3eb54120fcca0f0bb7bcb9a26065",
+    "legacy-owner.json": "3855f54fdba22b09adc1ca34aacbe6457b2404185b6c2482f45db4dbcd25846d",
+    "jobs-owner.json": "fd2e9002454a527e2192058f69e0f35e4c9076a7940b2874bcf2393b3681533d"
+  }
+}

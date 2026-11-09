@@ -1,0 +1,12 @@
+Solar surface play check  2026-10-31 23:48:49
+graphics: Direct3D12  NVIDIA GeForce RTX 4060 Ti  epoch 2026-09-26T00:00:00.0000000Z
+
+[step 0] Mercury-near  waited=35.7 s
+  surface: state=Near body=Mercury failure=none  altitude(ground)=2.001 m  locked=True
+  terrain: drawn=289 notReady=0 pending=1796 inFlight=0 built=1657 fromHeightSource=244 failed=0 pool=3072/3072 starved=0 levels=3:3,4:4,5:4,6:12,7:11,8:25,9:16,10:3,11:15,12:9,13:19,14:23,15:7,16:10,17:21,18:10,19:3,20:22,21:8,23:1,24:63
+  lighting: lat=29.05 lon=-22.29 sunElevation=23.4 sunAzimuthFromView=14 ev(current/target)=1.06/1.06 irradiance=2.928 albedoUsedForExposure=0.113
+  groundBand: meanLuminance=152.9 rgb=(153,153,153)
+  image: lit=66.6%  magenta=0.00%  meanLuminance(lit)=159.0  -> G:\Unity\6.6\Omni\TestResults\SolarSystem\jobs-burst-implementation\quality-mercury-legacy\step-00-Mercury-near.png
+Exploration visited=1 expected=1 failure=
+
+result: exploration finished (exit 0)
