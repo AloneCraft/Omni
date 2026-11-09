@@ -21,7 +21,7 @@ HUDは固定ピクセル方式で、通常文字18px以上・ボタン高38pxを
 
 計測はcapture frameと同じ行にカメラLogical raw、相対変位、姿勢差、高度、進行速度、地形準備、LOD待ち、実時間を記録する。固定30fps撮影と実行性能を区別する。自然なフレーム間隔で画像を保存せずに比較した過去の結果と、待機・テンポの改善計画は [太陽系ツアーの計画](SolarSystemTourPacing.md) を参照する。
 ## 影響範囲
-SolarSystem Runtime/Presentation、Camera、Surface、HUD、Editor撮影器、関連テスト、Toolsとこの設計書。共通VGとMoonデモは変更しない。
+SolarSystem Runtime/Presentation、Camera、Surface、HUD、Editor撮影器、関連テスト、Toolsとこの設計書。共通VGの描画契約とMoonデモは維持する。SolarSystemが明示的に利用する必須区間予約は、共通 VG の `PlanetLayerSource` と色タイルの `CellTiles` が提供する。予約の開始・監視・取消は SolarSystem の地表コントローラーが行う。
 ## 移行手順
 既存変更をbaseline保存しSHAを記録→オフライン再現/コンパイル→診断の先行導入と既存着陸計測→最小修正比較→連続探索統合→回帰/描画→動画。
 ## テスト計画
