@@ -26,11 +26,11 @@ namespace Omni.Moon{
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Install(){
             if(Application.platform!=RuntimePlatform.WebGLPlayer){return;}
-            MoonStreamingSetup found=Object.FindFirstObjectByType<MoonStreamingSetup>();
+            MoonStreamingSetup found=Object.FindAnyObjectByType<MoonStreamingSetup>();
             if(found==null){return;}
             var probe=new GameObject("Moon Web Probe").AddComponent<MoonWebProbe>();
             probe.setup=found;
-            probe.tour=Object.FindFirstObjectByType<MoonOrbitTour>();
+            probe.tour=Object.FindAnyObjectByType<MoonOrbitTour>();
             DontDestroyOnLoad(probe.gameObject);
         }
 
