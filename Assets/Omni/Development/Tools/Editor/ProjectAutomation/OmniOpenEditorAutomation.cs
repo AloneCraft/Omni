@@ -1222,6 +1222,14 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if(command=="run-terrain-jobs-regression-tests"){
+                StartTests(id,"terrain-jobs",new[]{"Omni.Development.VirtualGeometry.Tests","Omni.Development.VirtualGeometry.Streaming.Tests"},TestMode.EditMode,new[]{
+                    "VirtualGeometry.Omni.Tests.PlanetCellJobsTests","VirtualGeometry.Omni.Tests.PlanetCellMeshBuilderHeightsTests",
+                    "VirtualGeometry.Omni.Tests.PlanetTerrainContactTests","VirtualGeometry.World.Tests.GeometrySourceContractTests",
+                    "VirtualGeometry.World.Tests.PreparedBoundaryPublicationTests","VirtualGeometry.World.Tests.ConnectedPlanetMeshTests",
+                    "VirtualGeometry.World.Tests.PlanetGpuHeightTerrainSourceTests","VirtualGeometry.World.Tests.PlanetRequiredPredictionTests","VirtualGeometry.Omni.Tests.PlanetHeightBoundsTests","VirtualGeometry.Streaming.Tests.StreamedHeightBoundsTests","VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests"});return;
+            }
+
             if (command == "run-virtual-geometry-tests")
             {
                 // VGのEditModeテスト全体（VO層、Cellの選択・座標、月・平面の精度シーンの配置と測定）。
