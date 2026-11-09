@@ -584,17 +584,20 @@ RadialMapSample OmniRadialEyeSample()
 
     // +1は自己中心Orbit残差、-1は設定元Camera基準の比較表示です。
     // 比較では対象だけをF(P-C)へ圧縮し、Scene ViewのEye差分E-Cは線形のまま引きます。
-    if (eyeMode > 0.5f)
-        return RadialSampleRelativeExponent(float3(0, 0, 0), 0, 1, 2, 10, 0);
+    RadialMapSample result = (RadialMapSample)0;
+    result.log2Distance = -126.0f;
     if (eyeMode < -0.5f)
-        return RadialSampleRelativeExponent(
+    {
+        result = RadialSampleRelativeExponent(
             eyeMantissa, eyeExponent, 1, OMNI_RADIAL_MODE_IDENTITY, 10, 0);
-
-    float4 curve = OmniRadialCurveValue();
-    return RadialSampleRelativeExponent(
-        eyeMantissa,
-        eyeExponent,
-        curve.x, curve.y, curve.z, curve.w);
+    }
+    else if (!(eyeMode > 0.5f))
+    {
+        float4 curve = OmniRadialCurveValue();
+        result = RadialSampleRelativeExponent(
+            eyeMantissa, eyeExponent, curve.x, curve.y, curve.z, curve.w);
+    }
+    return result;
 }
 
 // OmniRadialEyeSampleと同じ分岐を、camera packetの値だけで作ります。
@@ -782,6 +785,7 @@ RadialMapSample OmniRadialObjectSample(float3 positionOS)
 {
     float3 relativeMantissa;
     float relativeExponent;
+    float4 curve;
     if (OmniRadialUsesSharedUnityTransform())
     {
         // ordinary float-safe objectだけがこの分岐へ来ます。native Unity Transformの
@@ -795,29 +799,24 @@ RadialMapSample OmniRadialObjectSample(float3 positionOS)
             0.0f,
             relativeMantissa,
             relativeExponent);
-        OmniRadialApplyPresentationEye(relativeMantissa, relativeExponent);
-        return RadialSampleRelativeExponent(
-            relativeMantissa,
-            relativeExponent,
-            OmniRadialCameraCurveValue().x,
-            OmniRadialCameraCurveValue().y,
-            OmniRadialCameraCurveValue().z,
-            OmniRadialCameraCurveValue().w);
+        curve = OmniRadialCameraCurveValue();
     }
-
-    float3 localMantissa = mul(OmniRadialBasis(), positionOS);
-    float4 exponents = OmniRadialTransformExponentsValue();
-    float3 centerMantissa;
-    float centerExponent;
-    OmniRadialCenterRelative(centerMantissa, centerExponent);
-    RadialAddExponentVectors(
-        centerMantissa,
-        centerExponent,
-        localMantissa,
-        exponents.y,
-        relativeMantissa,
-        relativeExponent);
-    float4 curve = OmniRadialCurveValue();
+    else
+    {
+        float3 localMantissa = mul(OmniRadialBasis(), positionOS);
+        float4 exponents = OmniRadialTransformExponentsValue();
+        float3 centerMantissa;
+        float centerExponent;
+        OmniRadialCenterRelative(centerMantissa, centerExponent);
+        RadialAddExponentVectors(
+            centerMantissa,
+            centerExponent,
+            localMantissa,
+            exponents.y,
+            relativeMantissa,
+            relativeExponent);
+        curve = OmniRadialCurveValue();
+    }
     OmniRadialApplyPresentationEye(relativeMantissa, relativeExponent);
     return RadialSampleRelativeExponent(
         relativeMantissa,
@@ -1292,6 +1291,7 @@ float OmniRadialResolveFragmentDepth(float4 depthPositionOS, float rasterDepth)
 
 float3 OmniRadialObjectToLogicalNormal(float3 normalOS)
 {
+    float3 result;
     if (OmniRadialUsesCameraFacingLabel())
     {
         float3 anchorMantissa;
@@ -1299,14 +1299,18 @@ float3 OmniRadialObjectToLogicalNormal(float3 normalOS)
         float3x3 billboardBasis;
         OmniRadialCameraFacingLabelFrame(
             anchorMantissa, anchorExponent, billboardBasis);
-        return OmniRadialSafeNormalize(
+        result = OmniRadialSafeNormalize(
             OmniRadialInverseTransposeDirection(billboardBasis, normalOS),
             normalOS);
     }
 
-    return OmniRadialUsesSharedUnityTransform()
-        ? TransformObjectToWorldNormal(normalOS)
-        : normalize(mul(OmniRadialNormalBasis(), normalOS));
+    else
+    {
+        result = OmniRadialUsesSharedUnityTransform()
+            ? TransformObjectToWorldNormal(normalOS)
+            : normalize(mul(OmniRadialNormalBasis(), normalOS));
+    }
+    return result;
 }
 
 float3 OmniRadialObjectToLogicalDirection(float3 directionOS)
