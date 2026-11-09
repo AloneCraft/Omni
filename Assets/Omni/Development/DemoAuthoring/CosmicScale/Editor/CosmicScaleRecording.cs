@@ -68,7 +68,7 @@ namespace Omni.CosmicScale.Development{
 
         private static void Start(string name,bool raw,string vvc){
             if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中に要求してください。");}
-            s_Director=UnityEngine.Object.FindFirstObjectByType<CosmicScaleDirector>();
+            s_Director=UnityEngine.Object.FindAnyObjectByType<CosmicScaleDirector>();
             if(s_Director==null||!s_Director.Started){throw new InvalidOperationException("CosmicScale Director が再生されていません。");}
             RecorderControllerSettings settings=CreateSettings(name,raw,vvc);
             s_Director.InputSuppressed=true;
