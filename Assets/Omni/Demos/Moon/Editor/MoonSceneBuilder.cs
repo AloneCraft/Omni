@@ -78,7 +78,7 @@ namespace Omni.Moon.Editor{
             camera.orthographic=false;camera.fieldOfView=55;camera.nearClipPlane=0.3f;camera.farClipPlane=1000;
             camera.allowHDR=false;camera.allowMSAA=false;
             var data=cameraObject.AddComponent<UniversalAdditionalCameraData>();
-            data.SetRenderer(0);data.renderPostProcessing=false;data.antialiasing=AntialiasingMode.None;
+            data.SetRenderer(0);data.renderPostProcessing=true;data.antialiasing=AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             cameraObject.AddComponent<L.Transform>();
             var radial=cameraObject.AddComponent<RadialCamera>();
             radial.nearClip=L.ScalarField.FromString("0.05");radial.farClip=L.Scalar.MaxValue;

@@ -184,6 +184,11 @@ namespace Omni.Moon.Editor{
             var renderer=ScriptableObject.CreateInstance<UniversalRendererData>();
             AssetDatabase.CreateAsset(renderer,TemporaryFolder+"/MoonRenderer.asset");
             renderer.renderingMode=RenderingMode.ForwardPlus;renderer.depthPrimingMode=DepthPrimingMode.Disabled;renderer.copyDepthMode=CopyDepthMode.AfterOpaques;
+            // 後処理(SMAA・FXAA は後処理の最終パス)の shader の資源。新しく作った Renderer が null のまま Player に入ると、アンチエイリアスが効かない。
+            if(renderer.postProcessData==null){
+                renderer.postProcessData=AssetDatabase.LoadAssetAtPath<PostProcessData>("Packages/com.unity.render-pipelines.universal/Runtime/Data/PostProcessData.asset");
+            }
+            if(renderer.postProcessData==null){throw new InvalidOperationException("ビルド用の Renderer に後処理の資源(PostProcessData)がありません。アンチエイリアスが効きません。");}
             VirtualGeometryRendererSetup.EnsureFeature(renderer);
             foreach(ScriptableRendererFeature feature in renderer.rendererFeatures){
                 if(feature!=null&&feature.GetType().Name=="ScreenSpaceAmbientOcclusion"){throw new InvalidOperationException("ビルド用の Renderer に SSAO が入っています。");}
