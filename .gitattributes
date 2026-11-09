@@ -167,3 +167,10 @@ Assets/Omni/Demos/PlanetSurface/Data/lola-5760x2880-meters.bytes lfs
 
 # Acceptance harness: the corpus runner patches these files by exact LF text; keep LF on checkout.
 /Tools/SampleProjectAcceptance/** text eol=lf
+
+# Grass 直接変更06/07の原本ハッシュを復元後も維持する。
+Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/README.md -text
+Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/sha256.json -text
+Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/06/*.json -text
+Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/07/*.json -text
+Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/07/GrassWorldClip.hlsl -text

@@ -1,0 +1,15 @@
+{
+  "status": "NotAcceptedAsProductFix",
+  "rawControlSuccessPreserved": true,
+  "grassVisiblePixels": 1959,
+  "grassShadowPixels": 0,
+  "nativeBaselineVisiblePixels": 149830,
+  "nativeBaselineShadowPixels": 23750,
+  "repeatedPixelsAbove16": 0,
+  "originalShaderReturnPixelsAbove16": 0,
+  "allInputsRestored": true,
+  "sourceUnchanged": true,
+  "decision": "Forward vertex mapping has a measurable partial effect; geometry and isolated Grass shadows remain missing. No converter/product code adoption.",
+  "hypothesis": "CPU/Compute camera/frustum/raw-depth contracts may disagree with mapped rendering; actual diagnostic buffer/camera observations are needed.",
+  "initializationDecision": "30 warm frames and150 physics updates did not restore missing Grass/shadows; extra warmup alone rejected as sufficient explanation."
+}

@@ -1,0 +1,6 @@
+{
+  "purpose": "Discriminate initialization timing from remaining coordinate/compute failure. Direct06 spent first render compiling and advanced only1 warm frame, versus Native05 with932. Keep exact same projection HLSL and all controls; require at least30 actual render/update frames before freeze and record physics ticks.",
+  "delta": "Only warmup observation minimum actual rendered frames1\u219230, plus passive FixedUpdate count. Not a product wait-time fix.",
+  "expectedDecision": "If large geometry/shadow absence remains, reject short initialization as sufficient cause and proceed to CPU/Compute depth observations. If restored, investigate native lifecycle readiness before changing coordinate code.",
+  "notRun": "Product implementation, converter changes, full corpus."
+}

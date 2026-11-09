@@ -1,0 +1,5 @@
+{
+  "purpose": "First isolated direct-HLSL change: add native-world-to-mapped clip only to Grass forward vertex path; physical ShadowCaster/Fog/lighting/native vendor sources preserved. Compare native Grass versus private prototype in the same converted scene/process and reverse to original.",
+  "delta": "Native05 now has stable actual visibility149830/shadow23750 and repeat/return0. Reuse the confirmed normal-work startup and camera-depth warmup. No product generator or core changes.",
+  "limitations": "Near ordinary float-safe native-world path only. Compute depth occlusion, general observers, fragment depth, huge logical per-draw anchor and production integration remain separate."
+}
