@@ -15,7 +15,7 @@ public static class Logical128MigrationBridge
     {
         string work = Path.GetFullPath("Library/Logical128Migration");
         var plan = JsonUtility.FromJson<Plan>(File.ReadAllText(Path.Combine(work, "plan.json")));
-        var generator = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType("Omni.Editor.State.LogicalPrecisionCodeGenerator")).First(t => t != null);
+        var generator = UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies().Select(a => a.GetType("Omni.Editor.State.LogicalPrecisionCodeGenerator")).First(t => t != null);
         File.WriteAllText(Path.Combine(work, "limbs128.cs"), (string)generator.GetMethod("GenerateLimbs", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { 128 }));
         File.WriteAllText(Path.Combine(work, "constants128.cs"), (string)generator.GetMethod("GenerateMathConstants", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { 128, 32 }));
         foreach (var move in plan.Moves)
@@ -106,7 +106,7 @@ public static class Logical128MigrationBridge
 
     private static object InvokeStatic(string typeName, string methodName)
     {
-        Type type = AppDomain.CurrentDomain.GetAssemblies()
+        Type type = UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies()
             .Select(assembly => assembly.GetType(typeName))
             .FirstOrDefault(candidate => candidate != null)
             ?? throw new TypeLoadException(typeName);
