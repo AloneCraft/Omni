@@ -20,6 +20,8 @@
 /[Ll]ogs/
 /[Uu]ser[Ss]ettings/
 *.log
+*.bak
+*.bak.meta
 
 # By default unity supports Blender asset imports, *.blend1 blender files do not need to be committed to version control.
 *.blend1
@@ -149,6 +151,11 @@ InitTestScene*.unity*
 /Artifacts/NativeDraw/
 /Artifacts/SceneCatalog/
 /.git-pointer.bak
+
+# Keep review images and summaries, but leave raw measurement streams and candidate archives local.
+/Docs/VerificationArtifacts/**/*.jsonl
+/Docs/VerificationArtifacts/**/*.tgz
+/Docs/VerificationArtifacts/**/motion/motion-sample-*.bin
 
 # Earth to Moon用NASAデータの取得元と中間生成物は再取得・再生成可能。
 # 出典・ハッシュ・加工条件を記録するmanifest.jsonだけをバージョン管理する。
