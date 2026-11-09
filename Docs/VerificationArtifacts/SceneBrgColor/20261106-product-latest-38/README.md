@@ -25,6 +25,8 @@ Fantasy Kingdom の木３本と BRG 地面を、Unity 6000.6.6f1 / URP 17.6.0 / 
 
 対象の有無を別途確認した。木を表示した画像と木の見た目だけを除いた画像の RGB差 > 2 は、近距離 26,688、100m 23,922、巨大座標 26,688 画素。木の影を残した画像と木・影なしの対照との差は、それぞれ 7,691、5,003、7,691 画素。これらは描画対象の存在を確かめる値で、標準との差ではない。近距離の代表対照は[影のみ](controls/radial-near-shadow-only.png)と[木・影なし](controls/radial-near-trees-off.png)。全条件の原画像は元Runとともにローカル保管した。[独立したPNG再計算](independent-pixel-audit.json)を参照。
 
+近距離の残差分類に使った[標準の影のみの対照](controls/radial-near-native-shadow-only.png)も収録する。標準と Omni の木・影なし対照は SHA-256 が同じため、[共通の画像](controls/radial-near-trees-off.png)を参照する。
+
 100 m の代表対照は、標準の[影のみ](controls/radial-far-native-shadow-only.png)と[木・影なし](controls/radial-far-native-trees-off.png)、Omni の[影のみ](controls/radial-far-shadow-only.png)と[木・影なし](controls/radial-far-trees-off.png)。
 
 候補 Core SHA-256: `3807bf5be85ae31c120e6a9d74d8c01169105d85fdb83a65aecf92f778f45366`。専用コピーのシーン準備・変換は成功し、`SpeedTreeObservationTests.Radial` は PlayMode 1/1 合格。専用コピーの入力復元は一致した。[実行結果](comparison.json)、[結果XML](results.xml)を保存した。描画時状態（radial-state.json）は元Runとともにローカル保管した。正式 Core の置き換えはしていない。
