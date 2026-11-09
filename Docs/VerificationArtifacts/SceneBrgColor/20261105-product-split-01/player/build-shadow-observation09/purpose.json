@@ -1,0 +1,11 @@
+{
+  "status": "Ready",
+  "purpose": "Only fix the Player fixture shadow observation: preserve CPU shader-global value as diagnostic, require the explicitly configured live directional sun and actual shadow-only versus hidden image contrast. Candidate Core and all generation/conversion/Player build fixtures unchanged.",
+  "upstream": {
+    "Player08": "Build/convert/PlayerBuild Passed, build errors0; runtime Failed on CPU Shader.GetGlobalVector=0 despite actual shadowPixels19104; preserve failure.",
+    "MainTargeted17": "Passed exact candidate sources, same Main Editor/URP"
+  },
+  "candidateSha256": "9847a6e71a34f5e29c6d912857dfe25cb8dd8282eee202d0911d08b5247cf7c0",
+  "reuse": "No Main/full/representative shader suite repeated. Reuse native owned F Library and unchanged current Core. Regenerate required scene after mandatory source restoration.",
+  "acceptance": "Normal Player exit0; completed scenes1 failed0; 3 roots; independent tree/shadow contrasts each>1000; configuredSunActive and strength>0; split1; restored Renderer flags; no runtime Shader errors; source and input restoration."
+}

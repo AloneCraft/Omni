@@ -1,0 +1,19 @@
+{
+  "accept.py": "5a6e0c80ec4ffc3f5db8488ad6251cfc862f893a104da6c03e044067bb6a844c",
+  "dist\\Omni-0.1.0.tgz": "9847a6e71a34f5e29c6d912857dfe25cb8dd8282eee202d0911d08b5247cf7c0",
+  "exported.json": "56b5330dfa424848c59f2c60e3a12f08a6afd9fcf180a4aa2e6fa7f7c3e49b53",
+  "launch.py": "a2c85b5f0c4729544102e336177a20eb0faa0de09de75c7121f56c3ac7e87abf",
+  "PlayerTreeContrast.cs": "40bfa3a4845ee82da516046110f8700ab8d7778b6671a6407a2953979fe91bd0",
+  "preflight\\compiler.log": "7703510c23648e4d3e190b831c2f807a98efaf8355128d634c8346c9ac8b17b1",
+  "preflight\\compiler.rsp": "9168d22ce78c1fb5daa8a8de009bd55e7287efae53e4f66d6fec934de9355263",
+  "preflight\\PlayerTreeContrast.dll": "5548c149d53626d72dc8b7fb298c34f6173e35b5d081eb51cc2aa53612c5a03e",
+  "preflight\\receipt.json": "5561df8814bfb9a5db6a2c16cf1e7673be36ea7c728137ffaf2aebbb84f9ee89",
+  "purpose.json": "232471a6487a9ac96a86c0bae2943bb6517948d1c83fe43a89ad3cc0a5737f6d",
+  "run-body.py": "3487fc4221664905b5062ec9bd7534af6e939e8296525720f49b1468bfa487ed",
+  "run.py": "658e10eaf2393fdb2ef6df83e84fe5483be78dc3e3a951216969a6223cc6c293",
+  "SampleAcceptance.cs": "c71103aa118d637c8ffff949197a70fad9700cf6760814435e4b7af5b3f76d92",
+  "SamplePlayerAcceptance.cs": "7ddf0667848b5c3f689aea4b6816110f4ab74c7e4d45b9cf284c28eb8191b474",
+  "spec.json": "333df59b8eb86440f3ca3d10b932b37b8bc5c0b0bced57d0783f98a1ae4da1cb",
+  "SpeedTreePlayerBuild.cs": "9bb0df4a1eb2e4617e472166fa24ff39fdafe2621411e3390f9fd0779d307f1d",
+  "SpeedTreeStage.cs": "f85f15f60f0509c883b3dbc8ae060c0aa17c3573e8b7a24d81e50a796ddd6964"
+}

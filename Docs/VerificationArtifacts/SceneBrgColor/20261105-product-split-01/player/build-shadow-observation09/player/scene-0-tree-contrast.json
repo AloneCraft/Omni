@@ -1,0 +1,10 @@
+{
+    "trees": 3,
+    "visibleTreePixels": 81273,
+    "shadowPixels": 19104,
+    "shadowStrength": 1.0,
+    "cpuObservedShaderShadowStrength": 0.0,
+    "splitProjectionEnabled": 1.0,
+    "configuredSunActive": true,
+    "restored": true
+}

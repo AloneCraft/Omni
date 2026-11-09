@@ -1,0 +1,7 @@
+{
+    "scene": "Assets/OmniAcceptance/SpeedTree/SpeedTreeStage.unity",
+    "camera": "Main Camera",
+    "selection": "MainScreenBaseCameraOrFirstActiveScreenBaseGameCamera",
+    "baseCameraCount": 1,
+    "screenBaseCameraCount": 1
+}

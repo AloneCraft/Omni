@@ -1,0 +1,17 @@
+{
+    "step": "build",
+    "outcome": "Built",
+    "reason": "",
+    "conversionErrors": 0,
+    "treeRenderers": 14,
+    "logicalTransforms": 6,
+    "directDrawTreeEntries": 0,
+    "bodyCompleted": true,
+    "expectedBrgCompileErrors": [],
+    "unexpectedErrors": [],
+    "treeShaders": [
+        "Shader Graphs/CustomTree"
+    ],
+    "errors": [],
+    "warnings": []
+}
