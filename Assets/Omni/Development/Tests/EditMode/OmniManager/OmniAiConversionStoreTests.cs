@@ -35,7 +35,11 @@ namespace Omni.Editor.Manager.Tests
         [TearDown]
         public void TearDown()
         {
-            if (m_Root != null && Directory.Exists(m_Root)) Directory.Delete(m_Root, true);
+            if (m_Root != null && Directory.Exists(m_Root))
+            {
+                string cleanup = Path.DirectorySeparatorChar == '\\' ? @"\\?\" + Path.GetFullPath(m_Root) : m_Root;
+                Directory.Delete(cleanup, true);
+            }
         }
 
         private void WriteProject(string relative, string text)
@@ -218,6 +222,33 @@ namespace Omni.Editor.Manager.Tests
             OmniAiSnapshotManifest loaded = m_Store.LoadManifest(Guid, 1);
             Assert.IsNotNull(loaded);
             Assert.AreEqual(3, loaded.files.Count);
+        }
+
+        [Test]
+        public void Snapshot_LongBackupPath_RestoresOriginalBytes()
+        {
+            // 元のShaderは通常の長さでも、GUID別の退避階層とatomic一時名でMAX_PATHを超える。
+            string relative = "Assets/LongBackup";
+            string copy;
+            do
+            {
+                relative += "/NestedFolder";
+                copy = Path.Combine(m_Store.SnapshotDirectory(Guid, 1), "files", relative, "Source.shader");
+            } while (copy.Length <= 280);
+            relative += "/Source.shader";
+            Assert.Less(m_Store.ToAbsolute(relative).Length, 240, "The source itself must remain below MAX_PATH.");
+            WriteProject(relative, "original shader bytes");
+
+            bool created = m_Store.TryCreateSnapshot(Guid, 1, new[] { relative }, out var manifest, out string error);
+            Assert.IsTrue(created, error);
+            Assert.IsNotNull(manifest);
+            WriteProject(relative, "edited by AI");
+            m_Store.RecordAiOutput(Guid, 1);
+            OmniAiRestoreReport restored = m_Store.Restore(Guid, 1);
+            Assert.IsEmpty(restored.Failed);
+            CollectionAssert.Contains(restored.Restored, relative);
+            Assert.AreEqual("original shader bytes", ReadProject(relative));
+            Assert.IsTrue(m_Store.TryCreateSnapshot(Guid, 1, new[] { relative }, out _, out error), error);
         }
 
         [Test]
