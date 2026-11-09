@@ -412,7 +412,6 @@ internal static class OmniModuleRenderDiagnostics
                     .Append(" use=").Append(block.GetFloat("_RadialGlobal_UseRadialTransform").ToString("F1"))
                     .Append(" mode=").Append(block.GetFloat("_RadialGlobal_Mode").ToString("F1"))
                     .Append(" shader=").Append(terrain.materialTemplate != null ? terrain.materialTemplate.shader.name : "null")
-                    .Append(" materialType=").Append(terrain.materialType)
                     .Append(" instanced=").Append(terrain.drawInstanced)
                     .Append(" bounds=").Append(terrain.terrainData != null ? terrain.terrainData.bounds.size.ToString("F1") : "none");
             }
