@@ -317,3 +317,8 @@ __pycache__/
 /Docs/VerificationArtifacts/SceneBrgColor/20261106-product-latest-38/controls/radial-huge-shadow-only.png
 /Docs/VerificationArtifacts/SceneBrgColor/20261106-product-latest-38/controls/radial-huge-trees-off.png
 /Docs/VerificationArtifacts/SceneBrgColor/20261106-product-latest-38/controls/radial-near-native-trees-off.png
+
+# Scene BRG 試験13の代表原画像と一致する画像は元Runとともにローカルに保持する。
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge13/03-omni-far-100m.png
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge13/reference-standard-far-100m.png
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge13/04-omni-huge-1e21.png
