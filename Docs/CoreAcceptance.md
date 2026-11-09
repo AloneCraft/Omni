@@ -76,6 +76,8 @@ $sha = (Get-FileHash -Algorithm SHA256 F:\OmniDistribution\Omni-0.1.0.tgz).Hash
 
 途中で失敗したら後続は `NotRun` として残る。結果の正本は `<results>/<RunId>/report.json` で、工程別ディレクトリに環境観測、ログ、画像、Player の記録がある。`-Resume` は候補・Editor・URP 原本・コーパス入力・ランナー・ハーネス・選択サンプルの指紋と、合格済み工程の証跡ハッシュをすべて照合する。失敗工程の再実行は新しい専用コピーを使う。入力を更新した場合は新しい Run ID を使う。
 
+Grass は、固定した Core の同梱台帳に Editor の完全版、解決済み URP の版と内容 SHA-256 が一致する認定項目が１件あることを、サンプル用 Unity の起動前に確認する。０件・複数件は Grass の失敗として記録する。認定項目がある場合も、通常 Manager が実行時の環境を照合し、生成・描画・復元を受入工程で確認する。
+
 制御部分は Unity を起動せずに `python -B Tools/SampleProjectAcceptance/test_accept.py` と `test_visual.py` で確認できる。実行ログがない組合せや Pass は未検証として記録する。
 
 開始前に、この Windows ユーザーの Omni の EditorPrefs を確認する。Unity が保存する Omni Manager のウィンドウ配置の5項目（`x`、`y`、`w`、`h`、`z`）は判定と入力指紋から除外する。それ以外の Omni の設定は、言語の自動設定（`Omni.L10n.Locale_*` が空）のみ許可し、入力指紋に Python の版と共に含める。
