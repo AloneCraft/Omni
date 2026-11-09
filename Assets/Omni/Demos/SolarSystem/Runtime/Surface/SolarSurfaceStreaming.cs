@@ -14,7 +14,7 @@ namespace Omni.SolarSystem.Surface{
     /// (デモ間でコードを共有しない方針なので写した)。場所が URL なら <see cref="HttpByteSource"/>(WebGL も同じ)、フォルダなら <see cref="FileByteSource"/>。
     /// ストアはメモリ(LRU)とディスク(persistentDataPath、WebGL は IndexedDB)の 2 段。ディスクの場所は天体ごと("SolarSystem-" + 天体名)。
     /// </summary>
-    public sealed class SolarSurfaceStreaming:IDisposable{
+    public sealed partial class SolarSurfaceStreaming:IDisposable{
         public const int ConcurrentRequests=4;
         public const int MemoryBudgetMegabytes=64,DiskCacheMegabytes=256;
         public const string ContentArgument="solar-content=";
@@ -23,13 +23,15 @@ namespace Omni.SolarSystem.Surface{
 
         private readonly List<PackCatalog> m_HeightCatalogs=new List<PackCatalog>();
         private SolarContentSource m_ContentSource;
-        private SolarSurfaceStreaming(){}
+        private MemoryStore m_Memory;
+        private SolarTrackedByteSource m_Tracked;
+        private SolarSurfaceStreaming(StreamingOptions options=null){this.Options=options??StreamingDefaults.Options();}
 
         public StreamingHost Host{get;private set;}
         public string Location{get;private set;}
         public bool IsHttp{get;private set;}
         public FrameBudget FrameBudget{get;private set;}
-        public readonly StreamingOptions Options=StreamingDefaults.Options();
+        public readonly StreamingOptions Options;
 
         public static SolarSurfaceStreaming Create(SolarSurfaceDefinition definition){
             if(definition==null){throw new ArgumentNullException(nameof(definition));}
@@ -57,7 +59,7 @@ namespace Omni.SolarSystem.Surface{
                     heights[face]=fileSource.Add(Path.Combine(location,definition.HeightPackName(face)));
                     albedos[face]=fileSource.Add(Path.Combine(location,definition.AlbedoPackName(face)));
                 }
-                source=fileSource;
+                source=result.m_Tracked=new SolarTrackedByteSource(fileSource);
             }
             var catalog=new PackSetCatalog();
             for(int face=0;face<heights.Length;face++){
@@ -66,7 +68,8 @@ namespace Omni.SolarSystem.Surface{
                 catalog.Add(definition.HeightLayer,face,height);
                 catalog.Add(definition.AlbedoLayer,face,new PackCatalog(source,pool,albedos[face]));
             }
-            IContentStore store=new MemoryStore(MemoryBudgetMegabytes*1024L*1024L);
+            result.m_Memory=new MemoryStore(MemoryBudgetMegabytes*1024L*1024L);
+            IContentStore store=result.m_Memory;
             try{
                 FileStore disk=StreamingDefaults.CreateDiskStore("SolarSystem-"+definition.Body,DiskCacheMegabytes*1024L*1024L,pool);
                 store=new TieredStore((MemoryStore)store,disk);
@@ -109,7 +112,8 @@ namespace Omni.SolarSystem.Surface{
                     catalog.Add(definition.HeightLayer,face,height);
                     catalog.Add(definition.AlbedoLayer,face,new PackCatalog(content,pool,albedos[face]));
                 }
-                IContentStore store=new MemoryStore(32L*1024*1024);
+                result.m_Memory=new MemoryStore(32L*1024*1024);
+                IContentStore store=result.m_Memory;
                 try{
                     FileStore disk=StreamingDefaults.CreateDiskStore("SolarSystem-"+definition.Body,DiskCacheMegabytes*1024L*1024L,pool);
                     store=new TieredStore((MemoryStore)store,disk);
@@ -191,6 +195,10 @@ namespace Omni.SolarSystem.Surface{
             this.Host=null;
             this.m_ContentSource?.Dispose();
             this.m_ContentSource=null;
+            this.m_Tracked?.Dispose();this.m_Tracked=null;
+            this.m_LocalIo?.Dispose();this.m_LocalIo=null;
+            this.m_Memory?.Clear();this.m_Memory=null;
+            this.m_HeightCatalogs.Clear();
         }
     }
 }
