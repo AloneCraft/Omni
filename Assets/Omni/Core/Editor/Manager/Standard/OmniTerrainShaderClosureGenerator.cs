@@ -23,7 +23,7 @@ namespace Omni.Editor.Manager
     public sealed class TerrainShaderClosureResult
     {
         /// <summary>生成スキーマの版です。URP 由来の参照契約を変えた場合に更新します。</summary>
-        public const string CurrentSchemaVersion = "omni-terrain-radial-closure-v3";
+        public const string CurrentSchemaVersion = "omni-terrain-radial-closure-v4";
 
         internal TerrainShaderClosureResult(
             TerrainShaderClosureStatus status,
@@ -476,6 +476,11 @@ namespace Omni.Editor.Manager
                     terrainLitPassSource = rewritten;
                 }
 
+                if (spec.SourcePath == TerrainLitSourcePath || spec.SourcePath == TerrainLitBaseSourcePath)
+                {
+                    rewritten = RemoveRedundantTerrainPickingAlphaTestPragma(rewritten);
+                }
+
                 artifacts.Add(new StagedArtifact(
                     spec.Id,
                     spec.SourcePath,
@@ -518,6 +523,30 @@ namespace Omni.Editor.Manager
             }
 
             return Array.Empty<string>();
+        }
+
+        private static string RemoveRedundantTerrainPickingAlphaTestPragma(string source)
+        {
+            const string alphaTestPragma = @"#pragma[ \t]+multi_compile_fragment[ \t]+__[ \t]+_ALPHATEST_ON";
+            if (!ShaderLabParser.TryParse(source, out ShaderLabDocument document, out _, out _) ||
+                document.Shader == null)
+            {
+                return source;
+            }
+
+            foreach (ProgramNode include in document.Shader.IncludeBlocks)
+            {
+                // Only an unconditional shader-wide declaration applies to every copied pass.
+                if (include.Kind == ProgramKind.HlslInclude &&
+                    Regex.IsMatch(include.Body.Of(source), @"\A\s*" + alphaTestPragma + @"\s*\z"))
+                {
+                    return Regex.Replace(source,
+                        @"(?m)^[ \t]*" + alphaTestPragma +
+                        @"[ \t]*\r?\n(?=[ \t]*#pragma vertex OmniTerrainPickingVert\b)", string.Empty);
+                }
+            }
+
+            return source;
         }
 
         private static bool TryInlineTerrainBaseSceneViewPasses(

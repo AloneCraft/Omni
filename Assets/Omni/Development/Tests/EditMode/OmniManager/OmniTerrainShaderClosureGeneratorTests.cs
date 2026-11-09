@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Omni.Converter;
 
@@ -134,6 +135,8 @@ namespace Omni.Editor.Manager.Tests
                 "TerrainLit は同一 Shader を UsePass 参照してはいけません。");
             StringAssert.Contains("Name \"ScenePickingPass\"", terrainLit);
             StringAssert.Contains("ClipHoles(input.uv);", terrainLit);
+            Assert.That(Regex.Matches(terrainLit, @"#pragma multi_compile_fragment __ _ALPHATEST_ON\b").Count,
+                Is.EqualTo(1), "TerrainLit の Picking は共通ブロックの穴キーワードを継承する。");
             StringAssert.Contains("#pragma multi_compile_local _ _NORMALMAP", terrainLit);
             StringAssert.Contains("#pragma multi_compile_local_fragment _ _MASKMAP", terrainLit);
             StringAssert.DoesNotContain(
@@ -145,6 +148,8 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("Name \"ScenePickingPass\"", terrainBase);
             StringAssert.Contains("Name \"SceneSelectionPass\"", terrainBase);
             StringAssert.Contains("ClipHoles(input.uv);", terrainBase);
+            Assert.That(Regex.Matches(terrainBase, @"#pragma multi_compile_fragment __ _ALPHATEST_ON\b").Count,
+                Is.EqualTo(1), "TerrainLitBase の Picking は移植先の穴キーワードを継承する。");
             StringAssert.DoesNotContain(OmniTerrainShaderClosureGenerator.NativeTerrainPickingReference, terrainBase);
             StringAssert.DoesNotContain(
                 OmniTerrainShaderClosureGenerator.NativeTerrainSelectionReference,
