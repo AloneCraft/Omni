@@ -633,12 +633,6 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
-            if(command=="run-solarsystem-interaction-tests"){
-                StartTests(id,"solarsystem-interaction",new[]{"Omni.Demo.Tests"},TestMode.EditMode,
-                    new[]{"Omni.SolarSystem.Tests.ExplorationSessionTests","Omni.SolarSystem.Tests.SolarCatalogSessionTests","Omni.SolarSystem.Tests.SolarInteractionTests","Omni.SolarSystem.Tests.SolarMinorBodyTests","Omni.SolarSystem.Tests.SolarMinorNavigationTests","Omni.SolarSystem.Tests.SolarSystemInteractionTests","Omni.SolarSystem.Tests.SolarCatalogHierarchyTests","Omni.SolarSystem.Tests.SolarTourPriorityTests","Omni.SolarSystem.Tests.SolarTourRecordingInputTests","Omni.SolarSystem.Tests.SolarSurfaceTests.OnlyBodiesWithAFinishedDefinitionCanBeLandedOn","SolarSurfaceVisibilityTests","SolarSurfaceContributionTests"});
-                return;
-            }
-
             if (command == "run-editmode-tests")
             {
                 StartEditModeTests(id, ManagerEditModeSuiteKey, new[] { "Omni.Manager.Tests" });
