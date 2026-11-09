@@ -11,6 +11,7 @@
 - `Logical` の演算の丸め・範囲外・失敗条件は、各 API の XML コメントが実装と一致していなければならない。食い違いを見つけたら、実装が正しい場合は挙動を変えずに XML を直し、呼び出し元が守る契約は `Omni.Logical.LogicalAssert`（`UNITY_ASSERTIONS` が定義された Editor と Development Build でだけ検査し、リリースでは呼び出しごと除去される）で検出する。検査は違反をアサーションログで知らせるだけで、例外を投げず、戻り値と制御フローを変えない（検査の有無で結果が変わらない）。`Logical` の数学のソースは、Unity の外の `Tools/LogicalMathCheck`（Unity の管理アセンブリを参照するが Unity のエンジンは無く、`UNITY_ASSERTIONS` を定義しない）でもそのままコンパイルできる状態を保つ。
 - Camera／View ごとの投影、Near、比較表示、キャッシュ状態は分離する。View A の処理後に View B を処理しても、A を再描画した結果は A 自身の状態だけから復元できる。
 - Standard と Radial の座標変換、深度、Culling、Shadow、Picking は同じ空間契約を満たす。ある描画経路だけが正しく見えることは、全経路の正しさを示さない。
+- Radial 対応の影 caster と receiver は同じ物理座標系を使う。`OmniRadialShadowPhysicalPosition` は Logical の object-eye 差分に native Camera 位置を加え、写像後のラスタ位置を物理影へ混ぜない。共通の巨大移動前後を比較する場合は、相対配置・光源・時刻・描画条件を揃え、影の on/off 対照で対象の寄与を確認する。
 
 ## 描画と照明
 
