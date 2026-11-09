@@ -1,5 +1,7 @@
 # Omni 検証
 
+Git から取得した環境で配布 Core を試す場合は、[クリーン取得からの Core 受入](CoreAcceptance.md)を参照してください。
+
 手書き inline Pass の深度書換えと未検証診断の回帰は `run-editmode-tests:Omni.Editor.Manager.Tests.RadialInlineDepthTests`。変換と診断の単体確認であり、実画像・影・対象表示や Player の受入とは別です。
 
 Grass の開始前拒否と要求状態の回帰は `run-editmode-tests:Omni.Editor.Manager.Tests.GrassSwitchPreflightTests`。実 Grass の生成・描画・復元・Player の受入は別途必要です。
