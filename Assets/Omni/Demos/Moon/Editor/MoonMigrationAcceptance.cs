@@ -26,8 +26,8 @@ namespace Omni.Moon.Editor{
             if(SessionState.GetBool(Prefix+"active",false)){
                 if(EditorApplication.isPlaying){
                     if(recorder==null){
-                        var tour=UnityEngine.Object.FindFirstObjectByType<MoonOrbitTour>();
-                        var setup=UnityEngine.Object.FindFirstObjectByType<MoonStreamingSetup>();
+                        var tour=UnityEngine.Object.FindAnyObjectByType<MoonOrbitTour>();
+                        var setup=UnityEngine.Object.FindAnyObjectByType<MoonStreamingSetup>();
                         if(tour!=null&&setup!=null&&setup.Initialized){
                             recorder=new GameObject("Moon migration motion observer").AddComponent<MoonMotionRecorder>();
                             double start=SessionState.GetFloat(Prefix+"start",0);if(start>0){tour.Seek(start);}

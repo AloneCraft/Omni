@@ -19,7 +19,7 @@ namespace Omni.Moon.Editor{
             foreach(var item in saved){if(string.IsNullOrEmpty(item.path)||UnityEngine.SceneManagement.SceneManager.GetSceneByPath(item.path).isDirty){throw new InvalidOperationException("Open scenes must be saved and clean.");}}
             try{
                 var scene=EditorSceneManager.OpenScene(MoonSceneBuilder.ScenePath,OpenSceneMode.Single);
-                var setup=UnityEngine.Object.FindFirstObjectByType<MoonStreamingSetup>();
+                var setup=UnityEngine.Object.FindAnyObjectByType<MoonStreamingSetup>();
                 if(setup==null){throw new InvalidOperationException("The source Moon scene has no streaming setup.");}
                 var surface=setup.GetComponent<PlanetHeightTerrainSource>();
                 if(surface==null){throw new InvalidOperationException("The source Moon scene is not the Surface reference.");}
