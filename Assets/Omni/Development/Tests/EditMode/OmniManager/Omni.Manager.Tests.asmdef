@@ -3,6 +3,7 @@
     "rootNamespace": "Omni.Editor.Manager.Tests",
     "references": [
         "Omni.Manager",
+        "Omni.VersionedConversion",
         "Omni.ShaderManufacturing",
         "Omni.ProjectMaintenance",
         "Omni.Converter",
@@ -22,7 +23,8 @@
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.VisualEffectGraph.Runtime",
-        "Unity.Cinemachine"
+        "Unity.Cinemachine",
+        "Omni.SkinnedTestHarness"
     ],
     "includePlatforms": [
         "Editor"

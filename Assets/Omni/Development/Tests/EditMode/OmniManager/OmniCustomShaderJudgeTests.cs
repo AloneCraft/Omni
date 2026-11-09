@@ -371,7 +371,7 @@ namespace Omni.Editor.Manager.Tests
         {
             OmniShaderPatcher.PatchResult patched = OmniShaderGenerator.PatchText(shaderText, "Assets/Judge/Inline.shader");
             var report = new OmniJudgeReport();
-            OmniCustomShaderJudge.EvaluatePasses(shaderText, patched, report);
+            OmniCustomShaderJudge.EvaluatePasses(shaderText, VersionedShaderConverter.ToContract(patched), report);
             return report;
         }
 

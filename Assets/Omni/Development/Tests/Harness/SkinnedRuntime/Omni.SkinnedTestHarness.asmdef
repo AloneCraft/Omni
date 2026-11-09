@@ -1,0 +1,14 @@
+{
+    "name": "Omni.SkinnedTestHarness",
+    "rootNamespace": "Omni.Development.TestHarness",
+    "references": [
+        "Radial.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "noEngineReferences": false
+}
