@@ -230,3 +230,11 @@ __pycache__/
 /Docs/VerificationArtifacts/GrassIndirect/20261105-culling-observation08/native/grass-after-prototype.json
 /Docs/VerificationArtifacts/GrassIndirect/20261105-culling-observation08/radial/grass-before-prototype.json
 /Docs/VerificationArtifacts/GrassIndirect/20261105-culling-observation08/radial/grass-after-prototype.json
+
+# Grass 観測11・12・16の詳細スナップショットはローカルに保持する。
+/Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/grass-before-prototype.json
+/Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/grass-after-prototype.json
+/Docs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/grass-before-prototype.json
+/Docs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/grass-after-prototype.json
+/Docs/VerificationArtifacts/GrassIndirect/20261105-actual-huge16/captures/grass-before-prototype.json
+/Docs/VerificationArtifacts/GrassIndirect/20261105-actual-huge16/captures/grass-after-prototype.json
