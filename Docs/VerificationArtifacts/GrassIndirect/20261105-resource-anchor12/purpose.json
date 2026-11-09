@@ -1,0 +1,6 @@
+{
+  "purpose": "Replace diagnostic private-field binding and global resource searches with explicit constructor/disposal registration, then exercise existing Logical DrawTransform on anchored Grass HLSL.",
+  "delta": "Depth correction math and native draw/cull/shadow algorithms unchanged. Native source copy receives explicit register/dispose/Apply hooks; Shader gets switchable owner anchor. Near pipeline reference, anchored controls, synthetic common1e21 packet invariance in same process.",
+  "acceptance": "Exactly256 distinct Material/Compute pairs for expected owner, duplicate registration rejected, temporary registration and idempotent disposal preserve count. Active camera bindings nonzero, grass/shadow controls stable, synthetic common offset packet and RGB image identical, normal exit/input restoration.",
+  "notProven": "Synthetic offset does not move actual Scene or physics; full huge Scene, multiple camera and production generation still require separate gates."
+}
