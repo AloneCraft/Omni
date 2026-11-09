@@ -166,7 +166,7 @@ namespace Omni.Asteria.Tests{
             Assert.That((d2.TargetFrom.A,d2.TargetFrom.B,d2.TargetFrom.C),Is.EqualTo((d1.TargetTo.A,d1.TargetTo.B,d1.TargetTo.C)));
             Assert.That(d2.TargetTo.Kind,Is.EqualTo(AsteriaStoryPointKind.StreetLocal));
             Assert.That((d2.TargetTo.A,d2.TargetTo.B,d2.TargetTo.C),Is.EqualTo((0.0,1.7,AsteriaStoryTimeline.DescentLookNorth)),"通りの先の目の高さ（着いたときは水平）");
-            Assert.That(AsteriaStoryTimeline.DescentLookNorth,Is.InRange(60.0,AsteriaWalkArea.NorthEnd),"切れ端の北端より先、歩ける区間の中");
+            Assert.That(AsteriaStoryTimeline.DescentLookNorth,Is.InRange(60.0,AsteriaWalkArea.NorthEnd),"昇降台の真下（s = 0〜60 m）より先、歩ける区間の中（通りは s = 640 m まで建物が並ぶ）");
             Assert.That(d2.Sun,Is.EqualTo(AsteriaStorySun.Night));
             foreach(AsteriaVoiceLine line in this.manifest.Lines){Assert.That(line.End,Is.LessThanOrEqualTo(AsteriaStoryTimeline.EndingTime),line.Id+" は D2 より前に終わる");}
         }

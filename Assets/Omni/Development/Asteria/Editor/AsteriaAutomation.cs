@@ -1041,13 +1041,14 @@ namespace Omni.Asteria.Editor{
 
         /// <summary>
         /// 物語の進行の操作（story:&lt;秒&gt; = その時刻のカメラの姿勢を置く（声は鳴らさない。撮影の確認用）、story:play:&lt;秒&gt; = その時刻から語りと一緒に始める、
-        /// story:off = 止める、story:status = 状態）。Play 中だけ。
+        /// story:off = 止める、story:restore = D2 が残した通り・昇降台・主星・歩行を D2 の前へ戻す、story:status = 状態）。Play 中だけ。
         /// </summary>
         private static string Story(string argument){
             if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中だけ実行できます（play を先に実行してください）。");}
             AsteriaStoryDirector story=UnityEngine.Object.FindAnyObjectByType<AsteriaStoryDirector>();
             if(story==null){throw new InvalidOperationException("AsteriaStoryDirector がありません。build を実行してください。");}
             if(argument=="off"){story.Stop();}
+            else if(argument=="restore"){story.RestoreStage();}
             else if(argument.StartsWith("play:",StringComparison.Ordinal)){
                 if(!story.PlayFrom(Number(argument.Substring(5)))){throw new InvalidOperationException("物語を始められません（声の manifest か参照が不足）。");}
             }
@@ -1060,7 +1061,12 @@ namespace Omni.Asteria.Editor{
                 Vector3 f=storyCamera.transform.forward;
                 pose=FormattableString.Invariant($" camera=({qx:0},{qy:0},{qz:0}) forward=({f.x:0.####},{f.y:0.####},{f.z:0.####}) fov={storyCamera.fieldOfView:0.###}");
             }
-            return FormattableString.Invariant($"story active={story.Active} shot={story.CurrentShotName}")+pose;
+            // 舞台（D2 が残す通り・昇降台・主星）の状態。story:off の後に残る値と、story:restore の後に戻る値を見る
+            AsteriaStreet stageStreet=UnityEngine.Object.FindAnyObjectByType<AsteriaStreet>();
+            AsteriaLandmarks stageLandmarks=UnityEngine.Object.FindAnyObjectByType<AsteriaLandmarks>();
+            AsteriaFreeCamera stageFree=UnityEngine.Object.FindAnyObjectByType<AsteriaFreeCamera>();
+            string stage=FormattableString.Invariant($" stage street={(stageStreet!=null&&stageStreet.Shown)} elevator={(stageLandmarks!=null?stageLandmarks.ElevatorHeight:double.NaN):0.##}m top={(stageLandmarks!=null?stageLandmarks.ElevatorTopHeight:double.NaN):0.##}m subsolar=({(storyShading!=null?storyShading.SubsolarPoint.x:float.NaN):0.###},{(storyShading!=null?storyShading.SubsolarPoint.y:float.NaN):0.###}) walking={(stageFree!=null&&stageFree.Walking)}");
+            return FormattableString.Invariant($"story active={story.Active} ended={story.Ended} shot={story.CurrentShotName}")+stage+pose;
         }
 
         private static string FlyStatus(AsteriaFreeCameraModel m){
@@ -1079,13 +1085,13 @@ namespace Omni.Asteria.Editor{
             AsteriaFreeCamera free=UnityEngine.Object.FindAnyObjectByType<AsteriaFreeCamera>();
             if(free==null||free.Model==null){throw new InvalidOperationException("AsteriaFreeCamera がありません。");}
             if(argument=="on"){
-                if(!free.EnterWalk(0,0,0)){throw new InvalidOperationException("通りの枠を作れません（名所の塔の Site がありません）。");}
+                if(!free.EnterWalk(0,0,0)){throw new InvalidOperationException("歩行に入れません: "+free.LastWalkRefusal);}
             }
             else if(argument=="off"){free.ExitWalk();}
             else if(argument!="status"){
                 string[] p=argument.Split(':');
                 if(p.Length!=3){throw new ArgumentException("walk:<s>:<x>:<方位°> の形式で指定します: "+argument);}
-                if(!free.EnterWalk(Number(p[0]),Number(p[1]),Number(p[2])*Math.PI/180)){throw new InvalidOperationException("通りの枠を作れません（名所の塔の Site がありません）。");}
+                if(!free.EnterWalk(Number(p[0]),Number(p[1]),Number(p[2])*Math.PI/180)){throw new InvalidOperationException("歩行に入れません: "+free.LastWalkRefusal);}
             }
             AsteriaFreeCameraModel m=free.Model;
             return FormattableString.Invariant($"walk walking={m.Walking} scale={free.SpeedScale:0.###} ")+FlyStatus(m);
