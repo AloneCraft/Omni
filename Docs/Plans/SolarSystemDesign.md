@@ -80,6 +80,7 @@ Solar System は、太陽・8 惑星・月と 19 の衛星・準惑星 3 つ(ケ
 - 太陽円板の可視率は、円板の重なり面積(角半径 r₁ の太陽円板のうち、角半径 r₂ の掩蔽体に隠されない割合)。分離なら 1、掩蔽体が太陽を覆えば 0(皆既)、小さければ金環、重なりの途中は半影。複数の掩蔽体は積で合成する。CPU の参照実装は `SolarShadingModel.DiscVisibleFraction`、HLSL は `SolarDiscVisibleFraction`(同じ式)。2027-08-02 の皆既日食(地表に本影と広い半影)と 2028-12-31 の皆既月食(月が地球の本影の中)を暦から再現するテストで固定している。
 - 強さは既存の圧縮した逆二乗 I = I₁AU·(1AU/d)^(2(1−c))、I₁AU = 2、c = 0.75(`SolarSystemLighting.IntensityFor`、海王星で地球の約 0.18 倍)。拡散光は albedo × I × max(N·L, 0) × 可視率 + 弱い環境光。`SolarSystemLighting` は照明の対象(見かけが最大の天体、露出と状態表示用)の選択に残す。
 - 環は近景のVG実メッシュ、中景の球面法線を復元する2D粒、遠景の `SolarRing` で構成する。同じ固定fieldの断面積と半径をmipへ集約し、共通の球面反射・透過を評価する。土星(回転楕円体)の本影は維持する。自由飛行、Game View編集、Scene Viewは専用Travel状態に依存しない。生成・境界・検証は `SaturnRingDistanceRendering.md` を参照する。
+- 環の近景は、Play 中は `SolarSystemDirector` が実際の描画カメラに送る。編集時の Game View と Scene View は、それぞれのプレビューが対象カメラへ近景を送る。各経路の撮影と受入はカメラごとに扱う。
 - 土星の近景案内は前半15秒の環と後半15秒のガス内部で構成する。7〜11秒は環面から24 mの高度を30 m/sで通過し、18秒に見かけの雲頂を通過する。経路の境界は [環の距離別描画](SaturnRingDistanceRendering.md)、雲頂通過後は [ガス惑星内部の描画](GasGiantInteriorRendering.md) を参照する。
 - 土星の環へ自由飛行で近づく場合は、環の近景領域までの残距離に応じて手前から減速する。近景領域から60 km以内では、距離に応じて土星の回転をカメラの位置と向きへ滑らかに反映する。
 - 土星本体への環の影: `SolarBodyLit` が、太陽へ向かう光線が環の面(Mesh ローカルの Y=0)を横切る位置を環の内縁 0・外縁 1 の座標にし(`SolarRingCoordinate`、CPU は `SolarShadingModel.RingCoordinate`)、環の画像(`_RingMap`、`SaturnRing.png` のアルファ)の不透明度だけ太陽光を弱める。土星の材質の `_SolarRing`(x=内縁、y=外縁、z=1)がこの影を有効にする。
