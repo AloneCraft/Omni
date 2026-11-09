@@ -15,6 +15,7 @@ import build_packages  # noqa: E402
 import check_release  # noqa: E402
 import release_notes  # noqa: E402
 import validate_packages as vp  # noqa: E402
+import validate_demo_sample  # noqa: E402
 
 
 class VersionTests(unittest.TestCase):
@@ -126,6 +127,16 @@ class MinimumUnityBuildTests(unittest.TestCase):
     def tearDown(self):
         self._folder.cleanup()
 
+    def test_core_archive_declares_cloth_required_by_skinned_presentation(self):
+        repo = FakeRepository(os.path.join(self.folder, 'repo'))
+        repo.config['core']['dependencies'] = op.load_config()['core']['dependencies']
+        versions = op.manifest_versions(op.repo_root())
+        repo._write('Packages/manifest.json', json.dumps({'dependencies': versions}))
+        os.makedirs(self.out)
+        with contextlib.redirect_stdout(io.StringIO()):
+            archive = build_packages.build_core(repo.root, repo.config, '0.1.0', self.out, 0)
+        self.assertEqual(package_json_of(archive)['dependencies'].get('com.unity.modules.cloth'), '1.0.0')
+
     def test_packages_keep_the_minimum_when_the_development_editor_is_newer(self):
         repo = FakeRepository(os.path.join(self.folder, 'repo'), project_unity='6000.6.4f1', minimum_unity='6000.6.0f1')
         for tgz in repo.build(self.out):
@@ -183,6 +194,276 @@ class MinimumUnityBuildTests(unittest.TestCase):
         self.assertIn('open the folder with Unity 6000.6.4f1', notes)
 
 
+class InstallableDemoSampleTests(unittest.TestCase):
+    def setUp(self):
+        self._folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self._folder.cleanup)
+        self.repo = FakeRepository(os.path.join(self._folder.name, 'repo'))
+        self.repo._write('Packages/manifest.json', '{"dependencies":{"com.unity.test-framework":"1.8.0"}}')
+        self.repo._write('Packaging/sample-license.md', 'Non-commercial sample license')
+        self.repo._write('Packaging/sample-notice.txt', 'Third-party notices')
+        self.repo._asset('Assets/Omni/Demos', None, '5')
+        self.repo._asset('Assets/Omni/Demos/Scene.unity',
+                         'Assets/Omni/Demos/Scene.unity\nAssets/Omni/Experimental/Streaming/Code.cs\n', '6')
+        self.repo._asset('Assets/Omni/Experimental/Streaming', None, '7')
+        self.repo._asset('Assets/Omni/Experimental/Streaming/Code.cs', 'class Code {}', '8')
+        self.repo.config['demoSample'] = {
+            'name': 'com.omni.rendering.demo-samples', 'displayName': 'Omni Demo Samples',
+            'description': 'Separate demo sample', 'keywords': ['samples'],
+            'sampleName': 'Omni Demo', 'source': 'Assets/Omni/Demos',
+            'supportRoots': [{'source': 'Assets/Omni/Experimental/Streaming', 'folder': 'Streaming'}],
+            'dependencies': ['com.unity.test-framework'], 'license': 'LicenseRef-Omni-Demo-NonCommercial',
+            'licenseFile': 'Packaging/sample-license.md',
+            'noticeFiles': {'Third-Party Notices.txt': 'Packaging/sample-notice.txt'},
+        }
+        self.out = os.path.join(self._folder.name, 'dist')
+        os.makedirs(self.out)
+        self.core, _ = self.repo.build(os.path.join(self._folder.name, 'accepted-core'))
+        self.core_sha = op.sha256_file(self.core)
+
+    def build_sample(self, expected=None):
+        return build_packages.build_installable_demo(
+            self.repo.root, self.repo.config, '0.1.0', self.out, 0,
+            self.core, expected or self.core_sha)
+
+    def test_real_sample_dependencies_reach_package_manifest(self):
+        self.repo.config['demoSample']['dependencies'] = op.load_config()['demoSample']['dependencies']
+        versions = op.manifest_versions(op.repo_root())
+        self.repo._write('Packages/manifest.json', json.dumps({'dependencies': versions}))
+        with quiet():
+            path = self.build_sample()
+        manifest = package_json_of(path)
+        self.assertEqual(manifest['dependencies'].get('com.unity.modules.unitywebrequest'), '1.0.0')
+        self.assertEqual(manifest['dependencies'].get('com.omni.rendering'), '0.1.0')
+
+    def test_sample_validation_checks_exact_core_and_notices(self):
+        with quiet():
+            path = self.build_sample()
+        report = validate_demo_sample.validate(self.core, path, self.repo.root, self.repo.config, '0.1.0')
+        self.assertEqual(report.errors, [])
+        self.repo._write('Assets/Omni/Core/Runtime/A.txt', 'changed core')
+        changed_core, _ = self.repo.build(os.path.join(self._folder.name, 'changed-core'))
+        report = validate_demo_sample.validate(changed_core, path, self.repo.root, self.repo.config, '0.1.0')
+        self.assertTrue(any('SHA-256 differs' in e for e in report.errors), report.errors)
+        self.repo._write('Packaging/sample-notice.txt', 'changed notice')
+        report = validate_demo_sample.validate(self.core, path, self.repo.root, self.repo.config, '0.1.0')
+        self.assertTrue(any('notice differs' in e for e in report.errors), report.errors)
+
+    def test_separate_package_uses_installed_core_and_preserves_sample_assets(self):
+        with quiet():
+            path = self.build_sample()
+        with tarfile.open(path, 'r:gz') as archive:
+            names = set(archive.getnames())
+            manifest = json.load(archive.extractfile('package/package.json'))
+            self.assertEqual(manifest['dependencies']['com.omni.rendering'], '0.1.0')
+            self.assertEqual(manifest['dependencies']['com.unity.test-framework'], '1.8.0')
+            self.assertEqual(manifest['samples'][0]['path'], 'Samples~/Demo')
+            identity = json.load(archive.extractfile('package/core-identity.json'))
+            self.assertEqual(identity['sha256'], self.core_sha)
+            self.assertIn('package/Samples~/Demo/Dependencies/Streaming/Code.cs.meta', names)
+            self.assertIn(b'guid: ' + b'8' * 32,
+                          archive.extractfile('package/Samples~/Demo/Dependencies/Streaming/Code.cs.meta').read())
+            self.assertNotIn('package/Runtime/A.txt', names)
+            text = archive.extractfile('package/Samples~/Demo/Demos/Scene.unity').read().decode('utf-8')
+            self.assertIn('Assets/Samples/Omni Demo Samples/0.1.0/Omni Demo/Demos/Scene.unity', text)
+            self.assertIn('Assets/Samples/Omni Demo Samples/0.1.0/Omni Demo/Dependencies/Streaming/Code.cs', text)
+            self.assertIn(b'Non-commercial', archive.extractfile('package/LICENSE.md').read())
+
+    def test_explicit_development_source_is_not_packaged(self):
+        probe = 'Assets/Omni/Demos/PrivateProbe.cs'
+        self.repo._asset(probe, '// G:\\private local diagnostic', '9')
+        self.repo.config['demoSample']['excludeAssets'] = [probe]
+        with quiet():
+            path = self.build_sample()
+        with tarfile.open(path, 'r:gz') as archive:
+            names = set(archive.getnames())
+            self.assertNotIn('package/Samples~/Demo/Demos/PrivateProbe.cs', names)
+            self.assertNotIn('package/Samples~/Demo/Demos/PrivateProbe.cs.meta', names)
+            self.assertIn('package/Samples~/Demo/Demos/Scene.unity', names)
+
+    def test_unknown_or_unsafe_exclusion_refuses_to_create_archive(self):
+        for value in ('Assets/Omni/Demos/Missing.cs', 'Assets/Omni/Demos/../Core/A.cs',
+                      'Assets/Omni/Demos/Scene.unity'):
+            with self.subTest(value=value):
+                self.repo.config['demoSample']['excludeAssets'] = [value]
+                with self.assertRaises(op.PackagingError):
+                    self.build_sample()
+                self.assertEqual(os.listdir(self.out), [])
+
+    def test_support_readme_rewrite_preserves_document_and_removes_local_path(self):
+        asset = 'Assets/Omni/Experimental/Streaming/README.md'
+        self.repo._asset(asset, 'Source: G:\\private\\repo. Experimental API.', 'a')
+        self.repo.config['demoSample']['documentRewrites'] = [
+            {'asset': asset, 'old': 'G:\\private\\repo', 'new': 'the upstream repository'}]
+        with quiet():
+            path = self.build_sample()
+        with tarfile.open(path, 'r:gz') as archive:
+            body = archive.extractfile('package/Samples~/Demo/Dependencies/Streaming/README.md').read().decode('utf-8')
+            self.assertEqual(body, 'Source: the upstream repository. Experimental API.')
+
+    def test_stale_or_non_readme_rewrite_is_rejected(self):
+        asset = 'Assets/Omni/Experimental/Streaming/README.md'
+        self.repo._asset(asset, 'Source: local', 'a')
+        for item in ({'asset': asset, 'old': 'missing', 'new': 'safe'},
+                     {'asset': 'Assets/Omni/Experimental/Streaming/Code.cs', 'old': 'class', 'new': 'other'}):
+            with self.subTest(item=item):
+                self.repo.config['demoSample']['documentRewrites'] = [item]
+                with self.assertRaises(op.PackagingError):
+                    self.build_sample()
+                self.assertEqual(os.listdir(self.out), [])
+
+    def test_missing_sample_license_refuses_to_create_archive(self):
+        self.repo.config['demoSample']['licenseFile'] = 'Packaging/missing.md'
+        with self.assertRaises(op.PackagingError):
+            self.build_sample()
+        self.assertEqual(os.listdir(self.out), [])
+
+    def test_wrong_core_hash_refuses_to_create_archive(self):
+        with self.assertRaises(op.PackagingError):
+            self.build_sample(expected='0' * 64)
+        self.assertEqual(os.listdir(self.out), [])
+
+    def test_different_core_version_refuses_to_create_archive(self):
+        with self.assertRaises(op.PackagingError):
+            build_packages.build_installable_demo(
+                self.repo.root, self.repo.config, '0.2.0', self.out, 0, self.core, self.core_sha)
+        self.assertEqual(os.listdir(self.out), [])
+
+    def test_invalid_asset_does_not_leave_partial_archive(self):
+        self.repo._write('Assets/Omni/Demos/Scene.unity',
+                         'version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 3\n')
+        with self.assertRaises(op.PackagingError):
+            self.build_sample()
+        self.assertEqual(os.listdir(self.out), [])
+
+    def test_overlapping_support_roots_are_rejected(self):
+        self.repo.config['demoSample']['supportRoots'].append(
+            {'source': 'Assets/Omni/Experimental/Streaming/Nested', 'folder': 'Nested'})
+        with self.assertRaises(op.PackagingError):
+            self.build_sample()
+        self.assertEqual(os.listdir(self.out), [])
+
+    def test_existing_archive_is_never_overwritten(self):
+        path = os.path.join(self.out, 'Omni.DemoSamples-0.1.0.tgz')
+        with open(path, 'wb') as handle:
+            handle.write(b'previous')
+        with self.assertRaises(op.PackagingError):
+            self.build_sample()
+        with open(path, 'rb') as handle:
+            self.assertEqual(handle.read(), b'previous')
+
+
+class DemoLicenseTests(unittest.TestCase):
+    """小さな偽プロジェクトで、NC デモと商用 Core のライセンス境界を検証する。"""
+
+    def setUp(self):
+        self._folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self._folder.cleanup)
+        self.repo = FakeRepository(os.path.join(self._folder.name, 'repo'))
+        self.repo.config['demo']['dependencies'] = []
+        self.repo._write('Packaging/packages.json', json.dumps(self.repo.config))
+        self.out = os.path.join(self._folder.name, 'dist')
+        self.original_root = op.repo_root()
+        sources = ['LICENSE.md', self.repo.config['demo']['licenseFile']]
+        sources += list(self.repo.config['demo']['noticeFiles'].values())
+        for relative in sources:
+            with open(os.path.join(self.original_root, relative), encoding='utf-8') as handle:
+                self.repo._write(relative, handle.read())
+        self.repo._asset('Assets/Omni/Core/Runtime/A.asmdef', '{"name":"Test.Core"}', 'a')
+        self.repo._asset('Assets/Omni/Demos', None, '5')
+        for index in range(3):
+            self.repo._asset('Assets/Omni/Demos/Scene%d.unity' % index, '%YAML 1.1\n', str(index + 6))
+
+    def build(self):
+        core, _ = self.repo.build(self.out)
+        with contextlib.redirect_stdout(io.StringIO()):
+            return build_packages.build_demo(self.repo.root, self.repo.config, '0.1.0', self.out, 0, core)
+
+    def test_demo_manifest_declares_module_required_by_solar_content(self):
+        self.repo.config['demo']['dependencies'] = op.load_config()['demo']['dependencies']
+        versions = op.manifest_versions(op.repo_root())
+        self.repo._write('Packages/manifest.json', json.dumps({'dependencies': versions}))
+        path = self.build()
+        with zipfile.ZipFile(path) as archive:
+            manifest = json.loads(archive.read('Omni.Demo-0.1.0/Packages/manifest.json'))
+        self.assertEqual(manifest['dependencies'].get('com.unity.modules.unitywebrequest'), '1.0.0')
+
+    def test_demo_validation_rejects_duplicate_assemblies_without_hiding_references(self):
+        self.repo._asset('Assets/Omni/Demos/One.asmdef',
+                         '{"name":"Demo.Shared","references":["Missing.Assembly"]}', 'b')
+        self.repo._asset('Assets/Omni/Demos/Two.asmdef',
+                         '{"name":"Demo.Shared","references":[]}', 'c')
+        self.build()
+        with self.repo.patch_root(), quiet():
+            report = vp.validate(self.out, 'v0.1.0')
+        self.assertTrue(any('duplicate assembly Demo.Shared' in e for e in report.errors), report.errors)
+        self.assertTrue(any('Missing.Assembly' in e for e in report.errors), report.errors)
+
+    def test_archive_has_nc_demo_license_and_original_core_license_and_credits(self):
+        path = self.build()
+        prefix = 'Omni.Demo-0.1.0/'
+        with zipfile.ZipFile(path) as archive:
+            self.assertIn(b'Non-Commercial', archive.read(prefix + 'LICENSE.md'))
+            with open(os.path.join(self.repo.root, 'LICENSE.md'), 'rb') as handle:
+                self.assertEqual(archive.read(prefix + 'CORE-LICENSE.md'), handle.read())
+            for name in ('LICENSE.md', 'Third-Party Notices.md', 'Third-Party Notices.txt', 'README.md'):
+                text = archive.read(prefix + name).decode('utf-8')
+                self.assertIn('OMEGA', text, name)
+                self.assertIn('https://creativecommons.org/licenses/by-nc/3.0/igo/', text, name)
+                self.assertIn('https://www.cosmos.esa.int/web/esdc/terms-and-conditions', text, name)
+        for name in ('Omni-0.1.0.tgz', 'Omni.Samples-0.1.0.tgz'):
+            self.assertEqual(package_json_of(os.path.join(self.out, name))['license'], self.repo.config['license'])
+        with self.repo.patch_root():
+            self.assertEqual(vp.validate(self.out, 'v0.1.0').errors, [])
+
+    def test_missing_source_license_or_notice_stops_before_creating_zip(self):
+        core, _ = self.repo.build(self.out)
+        for relative in [self.repo.config['demo']['licenseFile'], *self.repo.config['demo']['noticeFiles'].values()]:
+            source = os.path.join(self.repo.root, relative)
+            with open(source, 'rb') as handle:
+                data = handle.read()
+            os.remove(source)
+            try:
+                with self.assertRaises(op.PackagingError):
+                    build_packages.build_demo(self.repo.root, self.repo.config, '0.1.0', self.out, 0, core)
+                self.assertFalse(os.path.exists(os.path.join(self.out, 'Omni.Demo-0.1.0.zip')))
+            finally:
+                with open(source, 'wb') as handle:
+                    handle.write(data)
+
+    def test_core_license_cannot_be_used_as_the_demo_license(self):
+        self.repo.config['demo']['licenseFile'] = 'LICENSE.md'
+        with self.assertRaises(op.PackagingError):
+            self.build()
+
+    def test_missing_nc_declaration_is_rejected(self):
+        self.repo.config['demo'].pop('license')
+        with self.assertRaises(op.PackagingError):
+            self.build()
+
+    def test_validator_rejects_missing_or_stale_legal_documents(self):
+        path = self.build()
+        prefix = 'Omni.Demo-0.1.0/'
+        with zipfile.ZipFile(path) as archive:
+            original = {name: archive.read(name) for name in archive.namelist()}
+        for name in ('LICENSE.md', 'CORE-LICENSE.md', 'Third-Party Notices.md', 'Third-Party Notices.txt'):
+            for replacement in (None, b'stale notice'):
+                with self.subTest(name=name, replacement=replacement):
+                    buffer = io.BytesIO()
+                    with zipfile.ZipFile(buffer, 'w') as archive:
+                        for key, data in original.items():
+                            if key == prefix + name:
+                                if replacement is None:
+                                    continue
+                                data = replacement
+                            archive.writestr(key, data)
+                    buffer.seek(0)
+                    report = vp.Report()
+                    with zipfile.ZipFile(buffer) as archive:
+                        vp.validate_demo_licenses(archive, prefix, self.repo.root, self.repo.config, report)
+                    self.assertTrue(any(name in error for error in report.errors), report.errors)
+
+
 class ChangelogTests(unittest.TestCase):
     TEXT = '# Changelog\n\n## [0.2.0]\n\n- b\n\n## [0.1.0]\n\n- a\n- c\n'
 
@@ -198,6 +479,33 @@ class ChangelogTests(unittest.TestCase):
 
 class ValidatorTests(unittest.TestCase):
     CONFIG = op.load_config()
+
+    def test_signed_core_attestation_does_not_require_a_unity_meta(self):
+        report = vp.Report()
+        files = {
+            'package/.attestation.p7m': (3, b'sig'),
+            'package/Runtime/.attestation.p7m': (3, b'sig'),
+        }
+        vp.check_common_files(files, 'package/', self.CONFIG, report, 'core')
+        self.assertEqual(report.errors, [
+            'core: missing .meta for package/Runtime/.attestation.p7m',
+        ])
+
+    def test_duplicate_assembly_names_cannot_hide_missing_references(self):
+        report = vp.Report()
+        files = {
+            'package/one/A.asmdef': (0, b'{"name":"Shared", "references":["Missing.Assembly"]}'),
+            'package/two/B.asmdef': (0, b'{"name":"Shared", "references":[]}'),
+        }
+        vp.asmdef_check(files, 'package/', report, 'demo')
+        self.assertTrue(any('duplicate assembly' in e and 'Shared' in e for e in report.errors), report.errors)
+        self.assertTrue(any('Missing.Assembly' in e for e in report.errors), report.errors)
+
+    def test_assembly_with_missing_name_is_invalid(self):
+        report = vp.Report()
+        files = {'package/Bad.asmdef': (0, b'{"references":[]}')}
+        vp.asmdef_check(files, 'package/', report, 'demo')
+        self.assertTrue(any('assembly name' in e for e in report.errors), report.errors)
 
     def test_version_mismatch_is_reported(self):
         report = vp.Report()
@@ -232,6 +540,22 @@ class ValidatorTests(unittest.TestCase):
         files = {'package/a.meta': (1, meta), 'package/b.meta': (1, meta)}
         vp.check_common_files(files, 'package/', self.CONFIG, report, 'core', check_meta=False)
         self.assertTrue(any('duplicate guid' in e for e in report.errors))
+
+    def test_nested_tilde_folders_do_not_require_meta_but_normal_assets_do(self):
+        report = vp.Report()
+        files = {
+            'package/Editor/Manager/Grass/Data~/source-profiles.json': (2, b'{}'),
+            'package/Editor/Manager/Grass/Data~/nested/asset.json': (2, b'{}'),
+            'package/Samples~/Example/scene.unity': (1, b'x'),
+            'package/Editor/Data~backup/asset.json': (2, b'{}'),
+            'package/Runtime/asset~': (1, b'x'),
+        }
+        vp.check_common_files(files, 'package/', self.CONFIG, report, 'core')
+        missing = [error for error in report.errors if 'missing .meta' in error]
+        self.assertEqual(set(missing), {
+            'core: missing .meta for package/Editor/Data~backup/asset.json',
+            'core: missing .meta for package/Runtime/asset~',
+        })
 
     def test_personal_names_are_reported(self):
         report = vp.Report()

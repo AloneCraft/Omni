@@ -87,5 +87,5 @@ Unity のライセンスは Secrets に置く（コミットしない）。`UNIT
 ## Asset Store へ移すとき
 
 - `Packaging/packages.json` の `core` の収録範囲が、そのまま Asset Store 用の `.unitypackage` の元になる（パッケージ名・`package.json` の形はそのまま使える）。
-- Asset Store では Samples とデモを別の配布物にする場合、`samples`／`demo` の定義を変えるだけで済む。
+- Asset Store 用と別配布サンプルを分ける場合は、`samples`／`demo` の収録定義に加え、コード・アセンブリ・素材・ライセンスの依存関係を整理する。`Samples~` に置くだけではパッケージから分離されない。別配布サンプルは Omni 導入済みプロジェクトへの追加と実動作を確認する。現行 Demo の切り分けと依存関係の検証は未完了である（[配布方針](../Distribution/README.md)）。
 - Asset Store の審査は、外部由来の資産と Unity の同梱サンプルを嫌う。`validate_packages.py` と `OmniDistributionPackageBuilder` は、取り込んだサンプルの複製・個人名・外部の資産を検査している。

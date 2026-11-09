@@ -59,13 +59,6 @@ namespace Omni.Editor.Manager
         {
         };
 
-        // UPM の Samples タブへ出す例の元（フォルダ名、元のフォルダ、表示名、説明）。配布物では Samples~/<名前> になります。
-        private static readonly string[][] s_Samples =
-        {
-            new[]{"QuickStart", "Assets/Omni/Development/Distribution/PackageSamples/QuickStart",
-                  "Quick Start", "A small scene that shows Omni: bodies from a 2 m sphere to a star-sized sphere one light year away, in one scene."},
-        };
-
         private static readonly string[] s_ProductFiles=
         {
             "Third-Party Notices.txt",
@@ -847,23 +840,19 @@ namespace Omni.Editor.Manager
             Directory.CreateDirectory(outputDirectory);
 
             List<Entry> package=CollectPackageEntries(projectRoot);
-            List<Entry> samples=CollectSampleEntries(projectRoot);
             List<Entry> demos=includeDemos?CollectDemoEntries(projectRoot):new List<Entry>();
 
             var violations=new List<string>();
             ValidatePaths(package.Concat(demos).Select(entry=>entry.SourceAssetPath).ToArray(),includeDemos);
-            ValidateSecrets(samples.Select(entry=>entry.SourceAssetPath).ToArray());
             var packageSet=new HashSet<string>(package.Select(entry=>entry.SourceAssetPath),StringComparer.Ordinal);
-            var sampleSet=new HashSet<string>(samples.Select(entry=>entry.SourceAssetPath),StringComparer.Ordinal);
             var demoSet=new HashSet<string>(demos.Select(entry=>entry.SourceAssetPath),StringComparer.Ordinal);
             // 代わりの Scene の元は、本体の資産の代わりに入るので、本体の一部として許す。
             var packageAllowed=new HashSet<string>(packageSet,StringComparer.Ordinal);
             packageAllowed.UnionWith(package.Where(entry=>entry.DependencyAssetPath!=null)
                 .Select(entry=>entry.DependencyAssetPath));
             violations.AddRange(CollectDependencyViolations(package,packageAllowed,null,"package"));
-            violations.AddRange(CollectDependencyViolations(samples,packageAllowed,sampleSet,"samples"));
             violations.AddRange(CollectDependencyViolations(demos,packageAllowed,demoSet,"demos"));
-            string[] allPaths=packageSet.Concat(sampleSet).Concat(demoSet).OrderBy(path=>path,StringComparer.Ordinal).ToArray();
+            string[] allPaths=packageSet.Concat(demoSet).OrderBy(path=>path,StringComparer.Ordinal).ToArray();
             violations.AddRange(CollectStandardStateViolations(allPaths));
             violations.AddRange(CollectImportedSampleViolations(allPaths));
 
@@ -872,10 +861,10 @@ namespace Omni.Editor.Manager
             string reportPath=Path.Combine(outputDirectory,DependencyReportName(includeDemos));
 
             // 個人名・利用者のフォルダの検査は、書き出す本文（読み替え後）に対して行う。
-            WritePackageTgz(package.Concat(samples).ToList(),packagePath,violations);
+            WritePackageTgz(package,packagePath,violations);
             if(includeDemos)
             {
-                WriteDemosUnityPackage(demos,demosPath,violations);
+                WriteDemosUnityPackage(demos,demosPath,violations,projectRoot);
             }
 
             long packageBytes=new FileInfo(packagePath).Length;
@@ -907,13 +896,13 @@ namespace Omni.Editor.Manager
                 demosSha256=includeDemos?ComputeHash(demosPath):null,
                 packageBytes=packageBytes,
                 demosBytes=demosBytes,
-                packageFiles=package.Concat(samples).Select(entry=>entry.Target).OrderBy(path=>path,StringComparer.Ordinal).ToArray(),
+                packageFiles=package.Select(entry=>entry.Target).OrderBy(path=>path,StringComparer.Ordinal).ToArray(),
                 demoFiles=demos.Select(entry=>entry.Target).OrderBy(path=>path,StringComparer.Ordinal).ToArray(),
             };
             File.WriteAllText(
                 Path.Combine(outputDirectory,"Omni-"+ProductVersion+".package-manifest.json"),
                 JsonUtility.ToJson(manifest,true)+"\n",new UTF8Encoding(false));
-            string result=$"Omni distribution exported: package={packagePath} ({packageBytes} bytes, files={package.Count+samples.Count}, " +
+            string result=$"Omni distribution exported: package={packagePath} ({packageBytes} bytes, files={package.Count}, " +
                 $"sha256={manifest.packageSha256})";
             if(includeDemos)
             {
@@ -984,28 +973,10 @@ namespace Omni.Editor.Manager
             entries.RemoveAll(entry=>entry.IsFolder&&!folderHasFile.Contains(entry.Target));
         }
 
-        /// <summary>UPM の Samples タブへ出す例（Samples~/&lt;名前&gt;）。</summary>
-        private static List<Entry> CollectSampleEntries(string projectRoot)
-        {
-            var entries=new List<Entry>();
-            for(int index=0;index<s_Samples.Length;index++)
-            {
-                string name=s_Samples[index][0];
-                string source=s_Samples[index][1];
-                if(!Directory.Exists(Path.Combine(projectRoot,source)))
-                {
-                    throw new DirectoryNotFoundException("Sample source is missing (run build-package-sample-scenes): "+source);
-                }
-                var seen=new HashSet<string>(StringComparer.Ordinal);
-                CollectTree(projectRoot,source,entries,seen,
-                    assetPath=>"Samples~/"+name+assetPath.Substring(source.Length));
-            }
-            RemoveEmptyFolders(entries);
-            return entries;
-        }
-
         private static List<Entry> CollectDemoEntries(string projectRoot)
         {
+            // 原本が無いデモを出荷しない。通知は依存検査の Asset 一覧へ混ぜず、tar に明示追加する。
+            ReadDemoLegalFiles(projectRoot);
             var entries=new List<Entry>();
             var seen=new HashSet<string>(StringComparer.Ordinal);
             if(!Directory.Exists(Path.Combine(projectRoot,DemoSourceRoot)))
@@ -1396,6 +1367,7 @@ namespace Omni.Editor.Manager
             builder.Append("  \"displayName\": \"Omni\",\n");
             builder.Append("  \"version\": \"").Append(ProductVersion).Append("\",\n");
             builder.Append("  \"unity\": \"6000.6\",\n");
+            builder.Append("  \"unityRelease\": \"0f1\",\n");
             // Packaging/packages.json の license と同じ（LICENSE.md はパッケージの直下へ入れます）。
             builder.Append("  \"license\": \"SEE LICENSE IN LICENSE.md\",\n");
             builder.Append("  \"description\": \"Omni holds positions and orientations in Logical coordinates, from very small scales to astronomical ones, and projects them to finite display coordinates for the Scene View, Game View, Player and GPU.\",\n");
@@ -1407,16 +1379,7 @@ namespace Omni.Editor.Manager
                     .Append(s_PackageDependencies[index][1]).Append('"')
                     .Append(index<s_PackageDependencies.Length-1?",\n":"\n");
             }
-            builder.Append("  },\n");
-            builder.Append("  \"samples\": [\n");
-            for(int index=0;index<s_Samples.Length;index++)
-            {
-                builder.Append("    { \"displayName\": \"").Append(s_Samples[index][2])
-                    .Append("\", \"description\": \"").Append(s_Samples[index][3])
-                    .Append("\", \"path\": \"Samples~/").Append(s_Samples[index][0]).Append("\" }")
-                    .Append(index<s_Samples.Length-1?",\n":"\n");
-            }
-            builder.Append("  ]\n");
+            builder.Append("  }\n");
             builder.Append("}\n");
             return builder.ToString();
         }
@@ -1436,8 +1399,40 @@ namespace Omni.Editor.Manager
             }
         }
 
-        private static void WriteDemosUnityPackage(List<Entry> entries,string outputPath,List<string> violations)
+        /// <summary>デモだけに適用する NC ライセンスと出典を、リポジトリ内の正本から読みます。</summary>
+        private static Dictionary<string,byte[]> ReadDemoLegalFiles(string projectRoot)
         {
+            string[][] sources=
+            {
+                new[]{"DEMO-LICENSE.md","Packaging/DEMO-LICENSE.md"},
+                new[]{"CORE-LICENSE.md","LICENSE.md"},
+                new[]{"Third-Party Notices.md","Assets/Omni/Core/Documentation/Third-Party Notices.md"},
+                new[]{"Third-Party Notices.txt","Assets/Omni/Core/Third-Party Notices.txt"},
+            };
+            var result=new Dictionary<string,byte[]>(StringComparer.Ordinal);
+            foreach(string[] item in sources)
+            {
+                string source=Path.Combine(projectRoot,item[1]);
+                if(!File.Exists(source))
+                {
+                    throw new FileNotFoundException("Required demo license or notice is missing: "+item[1],source);
+                }
+                result.Add(DemoSampleRoot+"/"+item[0],File.ReadAllBytes(source));
+            }
+            return result;
+        }
+
+        private static void WriteDemosUnityPackage(List<Entry> entries,string outputPath,List<string> violations,string projectRoot)
+        {
+            // 原本欠落や取り込み先の重複では、既存の archive を切り詰める前に失敗する。
+            Dictionary<string,byte[]> legalFiles=ReadDemoLegalFiles(projectRoot);
+            foreach(string target in legalFiles.Keys)
+            {
+                if(entries.Any(entry=>string.Equals(entry.Target,target,StringComparison.OrdinalIgnoreCase)))
+                {
+                    throw new InvalidDataException("Demo license or notice target already exists: "+target);
+                }
+            }
             using(FileStream file=File.Create(outputPath))
             using(var gzip=new GZipStream(file,System.IO.Compression.CompressionLevel.Optimal))
             {
@@ -1467,6 +1462,16 @@ namespace Omni.Editor.Manager
                     }
                     tar.AddFile(guid+"/asset.meta",entry.MetaFullPath);
                     tar.AddFile(guid+"/pathname",Encoding.UTF8.GetBytes(entry.Target));
+                }
+                // 実 Assets や .meta を生成せず、GUID/asset・asset.meta・pathname を archive にだけ足す。
+                foreach(var item in legalFiles.OrderBy(pair=>pair.Key,StringComparer.Ordinal))
+                {
+                    string meta=BuildFileMeta(item.Key);
+                    string guid=meta.Split('\n').Single(line=>line.StartsWith("guid: ",StringComparison.Ordinal))
+                        .Substring("guid: ".Length).Trim();
+                    tar.AddFile(guid+"/asset",item.Value);
+                    tar.AddFile(guid+"/asset.meta",Encoding.ASCII.GetBytes(meta));
+                    tar.AddFile(guid+"/pathname",Encoding.UTF8.GetBytes(item.Key));
                 }
                 tar.Finish();
             }

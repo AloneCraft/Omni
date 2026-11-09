@@ -126,6 +126,9 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("\"name\": \"com.omni.rendering\"", json);
             StringAssert.Contains("\"displayName\": \"Omni\"", json);
             StringAssert.Contains("\"version\": \"0.1.0\"", json);
+            StringAssert.Contains("\"unity\": \"6000.6\"", json);
+            StringAssert.Contains("\"unityRelease\": \"0f1\"", json);
+            StringAssert.DoesNotContain("\"samples\"", json);
             StringAssert.DoesNotContain("author", json);
             StringAssert.DoesNotContain("kazuh", json);
         }

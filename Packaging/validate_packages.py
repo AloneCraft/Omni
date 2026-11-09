@@ -86,7 +86,8 @@ def check_common_files(files, root_prefix, config, report, label, check_meta=Tru
                 report.error('%s: duplicate guid %s: %s and %s' % (label, guid, guids[guid], name))
             else:
                 guids[guid] = name
-        elif check_meta and '~' not in rel.split('/')[0] and not rel.startswith(('Samples~/', 'Documentation~/')):
+        elif check_meta and not (label == 'core' and rel == '.attestation.p7m') and not any(
+                part.endswith('~') for part in rel.split('/')[:-1]):
             if name + '.meta' not in names:
                 report.error('%s: missing .meta for %s' % (label, name))
     return guids
@@ -95,6 +96,7 @@ def check_common_files(files, root_prefix, config, report, label, check_meta=Tru
 def asmdef_check(files, root_prefix, report, label, extra_known=()):
     """package 内の asmdef の参照が解決できるか。"""
     asmdefs = {}
+    definitions = []
     guid_to_name = {}
     for name, (size, data) in files.items():
         if name.endswith('.asmdef'):
@@ -103,14 +105,22 @@ def asmdef_check(files, root_prefix, report, label, extra_known=()):
             except ValueError:
                 report.error('%s: invalid asmdef JSON: %s' % (label, name))
                 continue
-            asmdefs[definition.get('name')] = (name, definition)
+            assembly = definition.get('name') if isinstance(definition, dict) else None
+            if not isinstance(assembly, str) or not assembly.strip():
+                report.error('%s: invalid assembly name in %s' % (label, name))
+                continue
+            if assembly in asmdefs or assembly in extra_known:
+                report.error('%s: duplicate assembly %s in %s' % (label, assembly, name))
+            else:
+                asmdefs[assembly] = name
+            definitions.append((assembly, name, definition))
             meta = files.get(name + '.meta')
             if meta:
                 guid = op.read_meta_guid(meta[1])
                 if guid:
-                    guid_to_name[guid] = definition.get('name')
+                    guid_to_name[guid] = assembly
     known = set(asmdefs) | set(extra_known)
-    for name, (path, definition) in asmdefs.items():
+    for name, path, definition in definitions:
         for reference in definition.get('references', []):
             if reference.startswith('GUID:'):
                 if reference[5:] not in guid_to_name and not reference[5:].startswith('0000'):
@@ -155,6 +165,36 @@ def validate_package_json(data, expected_name, expected_version, config, report,
     if config.get('license') and package.get('license') != config['license']:
         report.error('%s: package.json license %r != %r (packages.json license)' % (label, package.get('license'), config['license']))
     return package
+
+
+def validate_demo_licenses(archive, folder, root, config, report):
+    """デモ専用 NC ライセンスと Core の商用ライセンス・出典通知が実体まで一致するか確認する。"""
+    cfg = config['demo']
+    if cfg.get('license') != 'LicenseRef-Omni-Demo-NonCommercial' or not cfg.get('licenseFile'):
+        report.error('demo: a separate non-commercial license must be declared in packages.json.')
+        return
+    sources = {'LICENSE.md': cfg['licenseFile'], 'CORE-LICENSE.md': 'LICENSE.md'}
+    notices = cfg.get('noticeFiles', {})
+    for name in ('Third-Party Notices.md', 'Third-Party Notices.txt'):
+        if name not in notices:
+            report.error('demo: required notice is not declared: %s' % name)
+    sources.update(notices)
+    for name, source_path in sources.items():
+        try:
+            actual = archive.read(folder + name)
+        except KeyError:
+            report.error('demo: required license or notice is missing: %s' % name)
+            continue
+        path = os.path.join(root, source_path)
+        if not os.path.isfile(path):
+            report.error('demo: license or notice source is missing: %s' % source_path)
+        elif actual != op.read_file(path):
+            report.error('demo: license or notice differs from its declared source: %s' % name)
+    try:
+        if archive.read(folder + 'LICENSE.md') == archive.read(folder + 'CORE-LICENSE.md'):
+            report.error('demo: the demo license must differ from the Core commercial license.')
+    except KeyError:
+        pass  # 欠落は上で報告済み。
 
 
 def validate(directory, tag, out_report=None):
@@ -249,8 +289,7 @@ def validate(directory, tag, out_report=None):
                 report.error('demo: entry outside %s: %s' % (folder, name))
                 break
         rel_names = [n[len(folder):] for n in names if n.startswith(folder)]
-        if config.get('license') and 'LICENSE.md' not in rel_names:
-            report.error('demo: LICENSE.md is missing (packages.json declares a license)')
+        validate_demo_licenses(archive, folder, root, config, report)
         for top in ('Assets/', 'Packages/', 'ProjectSettings/'):
             if not any(n.startswith(top) for n in rel_names):
                 report.error('demo: %s is missing (not a Unity project)' % top)
@@ -296,12 +335,6 @@ def validate(directory, tag, out_report=None):
         shared = set(demo_guids) & set(core_guids)
         if shared:
             report.error('GUIDs shared between demo and core: %s' % sorted(shared)[:3])
-        for name in rel_names:
-            if name.startswith(demo_root) and name.endswith('.asmdef'):
-                try:
-                    json.loads(archive.read(folder + name).decode('utf-8-sig'))
-                except ValueError:
-                    report.error('demo: invalid asmdef %s' % name)
         for name in names:
             if name.endswith(('.cs', '.shader', '.hlsl')):
                 head = archive.read(name)
@@ -309,18 +342,10 @@ def validate(directory, tag, out_report=None):
                     report.error('demo: Git LFS pointer: %s' % name)
                     break
         check_development_menus({name: (0, archive.read(name)) for name in names if name.endswith('.cs')}, report, 'demo')
-        # Demo 内のコードが Core の asmdef だけを参照すること(Demo の asmdef と Core と Unity)。
-        demo_asm = {}
-        for name in names:
-            if name.endswith('.asmdef'):
-                definition = json.loads(archive.read(name).decode('utf-8-sig'))
-                demo_asm[definition['name']] = definition
-        known = set(demo_asm) | core_asm
-        for asm_name, definition in demo_asm.items():
-            for reference in definition.get('references', []):
-                if reference.startswith('GUID:') or reference in known or reference.startswith(UNITY_ASSEMBLY_PREFIXES):
-                    continue
-                report.error('demo: %s references unknown assembly %s' % (asm_name, reference))
+        # Demo 内と Core の assembly を合わせて照合し、重複も拒否する。
+        asm_files = {name: (0, archive.read(name)) for name in names
+                     if name.endswith(('.asmdef', '.asmdef.meta'))}
+        asmdef_check(asm_files, folder, report, 'demo', core_asm)
 
     if out_report:
         with open(out_report, 'w', encoding='utf-8') as handle:

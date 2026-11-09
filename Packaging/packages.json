@@ -66,8 +66,77 @@
       }
     ]
   },
+  "demoSample": {
+    "name": "com.omni.rendering.demo-samples",
+    "displayName": "Omni Demo Samples",
+    "description": "Optional non-commercial Omni demonstration samples for an existing Omni installation.",
+    "keywords": [
+      "samples",
+      "rendering"
+    ],
+    "sampleName": "Omni Demo",
+    "source": "Assets/Omni/Demos",
+    "supportRoots": [
+      {
+        "source": "Assets/Omni/Experimental/VirtualGeometry",
+        "folder": "VirtualGeometry"
+      },
+      {
+        "source": "Assets/Omni/Experimental/Streaming",
+        "folder": "Streaming"
+      },
+      {
+        "source": "Assets/Omni/Experimental/Exploration/Core",
+        "folder": "Exploration"
+      }
+    ],
+    "dependencies": [
+      "com.unity.inputsystem",
+      "com.unity.timeline",
+      "com.unity.cinemachine",
+      "com.unity.visualeffectgraph",
+      "com.unity.render-pipelines.universal",
+      "com.unity.ugui",
+      "com.unity.burst",
+      "com.unity.mathematics",
+      "com.unity.test-framework",
+      "com.unity.modules.unitywebrequest"
+    ],
+    "excludeAssets": [
+      "Assets/Omni/Demos/SolarSystem/Editor/SolarContentHttpProbe.cs",
+      "Assets/Omni/Demos/SolarSystem/Editor/SolarEuropaProviderGate.cs",
+      "Assets/Omni/Demos/SolarSystem/Editor/SolarEuropaRenderGate.cs",
+      "Assets/Omni/Demos/SolarSystem/Editor/SolarEuropaHttpLeafProbe.cs",
+      "Assets/Omni/Demos/SolarSystem/Editor/SolarMinorUiMovementProbe.cs",
+      "Assets/Omni/Demos/SolarSystem/Editor/SolarSceneViewMinorProbe.cs",
+      "Assets/Omni/Demos/SolarSystem/Editor/SolarSceneViewNavigationProbe.cs",
+      "Assets/Omni/Demos/SolarSystem/Editor/SolarSceneViewUiRenderProbe.cs",
+      "Assets/Omni/Demos/SolarSystem/Editor/SolarUiMountProbeCandidate.cs",
+      "Assets/Omni/Demos/SolarSystem/Editor/SolarSystemAutomation.cs",
+      "Assets/Omni/Demos/SolarSystem/Editor/SolarEuropaLandingGate.cs"
+    ],
+    "documentRewrites": [
+      {
+        "asset": "Assets/Omni/Experimental/VirtualGeometry/README.md",
+        "old": "G:\\Unity\\6.6\\VirtualGeometry",
+        "new": "VirtualGeometry project"
+      }
+    ],
+    "license": "LicenseRef-Omni-Demo-NonCommercial",
+    "licenseFile": "Packaging/DEMO-LICENSE.md",
+    "noticeFiles": {
+      "Third-Party Notices.md": "Assets/Omni/Core/Documentation/Third-Party Notices.md",
+      "Third-Party Notices.txt": "Assets/Omni/Core/Third-Party Notices.txt"
+    }
+  },
   "demo": {
     "displayName": "Omni Demo",
+    "license": "LicenseRef-Omni-Demo-NonCommercial",
+    "licenseFile": "Packaging/DEMO-LICENSE.md",
+    "noticeFiles": {
+      "Third-Party Notices.md": "Assets/Omni/Core/Documentation/Third-Party Notices.md",
+      "Third-Party Notices.txt": "Assets/Omni/Core/Third-Party Notices.txt"
+    },
     "source": "Assets/Omni/Demos",
     "projectTemplate": "Packaging/demo-project",
     "dependencies": [
@@ -76,7 +145,8 @@
       "com.unity.cinemachine",
       "com.unity.visualeffectgraph",
       "com.unity.render-pipelines.universal",
-      "com.unity.ugui"
+      "com.unity.ugui",
+      "com.unity.modules.unitywebrequest"
     ]
   },
   "limits": {

@@ -2,7 +2,9 @@
 
 Copyright (c) 2026 AloneCraft. All rights reserved.
 
-Omni (the Unity packages `com.omni.rendering` and `com.omni.rendering.samples`, the Omni Demo project, and all source code, shaders, assets and documentation they contain) is proprietary software. No license is granted except as stated here or in a separate written agreement with the copyright holder.
+Omni (the Unity packages `com.omni.rendering` and `com.omni.rendering.samples`, and all source code, shaders, assets and documentation they contain) is proprietary software. No license is granted except as stated here or in a separate written agreement with the copyright holder.
+
+The Omni Demo project and its derived datasets are governed separately by `Packaging/DEMO-LICENSE.md` (shipped as `LICENSE.md` in the Demo ZIP). That distribution is for non-commercial use only and includes ESA/Mars Express/OMEGA data under CC BY-NC 3.0 IGO. The Core package embedded in the Demo retains this commercial license, also supplied as `CORE-LICENSE.md` in the Demo ZIP. The Demo restriction does not change the commercial rights granted here for the Core and Samples packages.
 
 ## Permitted use
 

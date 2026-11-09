@@ -8,6 +8,7 @@
   Omni-<ver>.tgz                 Core。Unity Package Manager へ入れる UPM パッケージ(com.omni.rendering)
   Omni.Samples-<ver>.tgz         Samples。Core に依存する別の UPM パッケージ(com.omni.rendering.samples)
   Omni.Demo-<ver>.zip            デモを入れた Unity プロジェクト(Core の .tgz を同梱して file: で参照する)
+  Omni.DemoSamples-<ver>.tgz     既存 Core に依存する別配布サンプル(要 demoSample 設定、all には含めない)
   SHA256SUMS.txt / release-manifest.json
 
 バージョンはGitのタグだけから決まる。Git LFS のポインタが残っていたら失敗する(git lfs pull が必要)。
@@ -17,8 +18,10 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
+import tarfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import omni_pkg as op  # noqa: E402
@@ -65,7 +68,7 @@ def package_json(cfg_pkg, version, unity, unity_release, dependencies, repositor
     return (json.dumps(data, indent=2, ensure_ascii=False) + '\n').encode('utf-8')
 
 
-def text_for(entry, config, demo_root, rewrite_code, package_name):
+def text_for(entry, config, demo_root, rewrite_code, package_name, extra_rewrites=(), exact_rewrites=()):
     """書き出す本文。読み替えが要らない/バイナリなら None(元のファイルをそのまま書く)。"""
     ext = os.path.splitext(entry.target)[1].lower()
     if ext not in config['textExtensions']:
@@ -80,6 +83,12 @@ def text_for(entry, config, demo_root, rewrite_code, package_name):
     rewritten = text
     if rewrite_code or ext not in config['codeExtensions']:
         rewritten = op.rewrite_paths(text, demo_root, package_name)
+        for source, target in extra_rewrites:
+            rewritten = rewritten.replace(source, target)
+        for source, target in exact_rewrites:
+            if rewritten.count(source) != 1:
+                raise op.PackagingError('demoSample document rewrite source is missing or ambiguous: %s' % entry.source_asset)
+            rewritten = rewritten.replace(source, target)
     for marker in config['personalMarkers']:
         if marker in rewritten:
             raise op.PackagingError('Personal name or user folder ("%s") in shipped text: %s' % (marker, entry.source_asset))
@@ -88,10 +97,10 @@ def text_for(entry, config, demo_root, rewrite_code, package_name):
     return (b'\xef\xbb\xbf' if bom else b'') + rewritten.encode('utf-8')
 
 
-def write_entry(writer, prefix, entry, config, demo_root, rewrite_code, package_name, meta_name=None):
+def write_entry(writer, prefix, entry, config, demo_root, rewrite_code, package_name, meta_name=None, extra_rewrites=(), exact_rewrites=()):
     name = prefix + entry.target
     if not entry.is_folder:
-        data = text_for(entry, config, demo_root, rewrite_code, package_name)
+        data = text_for(entry, config, demo_root, rewrite_code, package_name, extra_rewrites, exact_rewrites)
         if data is not None:
             writer.add_bytes(name, data)
         else:
@@ -107,7 +116,8 @@ def common_files(root, out_dir_files):
     for name in ('CHANGELOG.md', 'LICENSE.md', 'LICENSE', 'LICENSE.txt'):
         path = os.path.join(root, name)
         if os.path.isfile(path):
-            result.append((name, open(path, 'rb').read()))
+            with open(path, 'rb') as handle:
+                result.append((name, handle.read()))
     return result
 
 
@@ -200,9 +210,185 @@ def build_samples(root, config, version, out_dir, epoch):
     return path
 
 
+def build_installable_demo(root, config, version, out_dir, epoch, core_tgz, expected_core_sha256):
+    """Build an independent sample package that depends on the installed Core."""
+    cfg = config.get('demoSample')
+    if not isinstance(cfg, dict):
+        raise op.PackagingError('demoSample configuration is required.')
+    if not op.PACKAGE_NAME.fullmatch(cfg.get('name', '')):
+        raise op.PackagingError('demoSample package name is invalid.')
+    if cfg.get('license') != 'LicenseRef-Omni-Demo-NonCommercial':
+        raise op.PackagingError('demoSample requires its separate non-commercial license.')
+    for key in ('displayName', 'sampleName'):
+        value = cfg.get(key)
+        if not isinstance(value, str) or not value.strip() or any(c in value for c in '/\\<>:"|?*\r\n') or value in ('.', '..'):
+            raise op.PackagingError('demoSample %s is invalid.' % key)
+
+    def source_path(value):
+        if not isinstance(value, str) or not value or os.path.isabs(value) or '\\' in value or ':' in value:
+            raise op.PackagingError('demoSample source path is invalid.')
+        if any(part in ('', '.', '..') for part in value.split('/')):
+            raise op.PackagingError('demoSample source path is invalid: %s' % value)
+        candidate = os.path.realpath(os.path.join(root, value))
+        if os.path.commonpath((os.path.realpath(root), candidate)) != os.path.realpath(root):
+            raise op.PackagingError('demoSample source escapes the project: %s' % value)
+        return candidate
+
+    legal = {'LICENSE.md': cfg.get('licenseFile')}
+    notices = cfg.get('noticeFiles')
+    if not isinstance(notices, dict) or not notices:
+        raise op.PackagingError('demoSample third-party notices are required.')
+    for name, source in notices.items():
+        if (not isinstance(name, str) or os.path.basename(name) != name or
+                name in legal or name in ('README.md', 'package.json', 'core-identity.json') or name.endswith('.meta')):
+            raise op.PackagingError('demoSample notice name is invalid or duplicated.')
+        legal[name] = source
+    legal_data = {}
+    for name, source in legal.items():
+        path = source_path(source)
+        if not os.path.isfile(path):
+            raise op.PackagingError('demoSample license or notice is missing: %s' % source)
+        legal_data[name] = op.read_file(path)
+
+    core_name = config['core']['name']
+    if (not isinstance(expected_core_sha256, str) or not re.fullmatch(r'[0-9a-f]{64}', expected_core_sha256)
+            or not core_tgz or not os.path.isfile(core_tgz) or op.sha256_file(core_tgz) != expected_core_sha256):
+        raise op.PackagingError('demoSample Core archive or SHA-256 is invalid.')
+    try:
+        with tarfile.open(core_tgz, 'r:gz') as archive:
+            manifests = [item for item in archive.getmembers() if item.name == 'package/package.json' and item.isfile()]
+            if len(manifests) != 1 or manifests[0].size > 1024 * 1024:
+                raise op.PackagingError('demoSample Core package manifest is missing or ambiguous.')
+            core_manifest = json.load(archive.extractfile(manifests[0]))
+    except (OSError, ValueError, tarfile.TarError) as error:
+        raise op.PackagingError('demoSample Core archive is invalid.') from error
+    if not isinstance(core_manifest, dict) or core_manifest.get('name') != core_name or core_manifest.get('version') != version:
+        raise op.PackagingError('demoSample Core package identity does not match the sample.')
+
+    _, unity, release = op.minimum_unity_version(config)
+    versions = op.manifest_versions(root)
+    dependencies = dependencies_for(cfg.get('dependencies', []), versions)
+    dependencies[core_name] = version
+    sample_root = 'Assets/Samples/%s/%s/%s' % (cfg['displayName'], version, cfg['sampleName'])
+    source = cfg.get('source')
+    source_path(source)
+    if source != op.DEMO_DEVELOPMENT_ROOT:
+        raise op.PackagingError('demoSample source must be the configured demo root.')
+    entries, seen = [], set()
+    op.collect_tree(root, source, lambda asset: 'Samples~/Demo/Demos' + asset[len(source):], entries, seen)
+    # 開発専用の C# は明示列挙したものだけを除外し、typo や範囲外は拒否する。
+    excluded = cfg.get('excludeAssets', [])
+    if not isinstance(excluded, list):
+        raise op.PackagingError('demoSample excludeAssets must be a list.')
+    excluded_set = set()
+    available = {entry.source_asset: entry for entry in entries}
+    for asset in excluded:
+        source_path(asset)
+        if (not asset.startswith(source + '/') or not asset.endswith('.cs') or
+                asset in excluded_set or asset not in available or available[asset].is_folder):
+            raise op.PackagingError('demoSample exclusion is invalid, duplicated or missing: %s' % asset)
+        excluded_set.add(asset)
+    entries[:] = [entry for entry in entries if entry.source_asset not in excluded_set]
+    rewrites = []
+    folders, origins = set(), []
+    for item in cfg.get('supportRoots', []):
+        if not isinstance(item, dict):
+            raise op.PackagingError('demoSample support root is invalid.')
+        origin, folder = item.get('source'), item.get('folder')
+        source_path(origin)
+        if not origin.startswith('Assets/Omni/Experimental/') or not isinstance(folder, str) or not re.fullmatch(r'[A-Za-z0-9_-]+', folder) or folder in folders:
+            raise op.PackagingError('demoSample support root is invalid or duplicated.')
+        if any(origin == previous or origin.startswith(previous + '/') or previous.startswith(origin + '/') for previous in origins):
+            raise op.PackagingError('demoSample support roots overlap.')
+        folders.add(folder)
+        origins.append(origin)
+        dest = 'Samples~/Demo/Dependencies/' + folder
+        op.collect_tree(root, origin, lambda asset, s=origin, d=dest: d + asset[len(s):], entries, seen)
+        rewrites.append((origin, sample_root + '/Dependencies/' + folder))
+    # 利用上の説明を残し、明示された README の特定文字列だけを置き換える。
+    document_items = cfg.get('documentRewrites', [])
+    if not isinstance(document_items, list):
+        raise op.PackagingError('demoSample documentRewrites must be a list.')
+    available = {entry.source_asset: entry for entry in entries}
+    document_rewrites = {}
+    for item in document_items:
+        if not isinstance(item, dict):
+            raise op.PackagingError('demoSample document rewrite is invalid.')
+        asset, old, new = item.get('asset'), item.get('old'), item.get('new')
+        source_path(asset)
+        if (not any(asset.startswith(origin + '/') for origin in origins) or
+                os.path.basename(asset) != 'README.md' or asset not in available or available[asset].is_folder or
+                asset in document_rewrites or not isinstance(old, str) or not isinstance(new, str) or
+                not old or not new or old == new or len(old) > 4096 or len(new) > 4096 or
+                any(c in old + new for c in '\x00\r\n')):
+            raise op.PackagingError('demoSample document rewrite is invalid: %s' % asset)
+        document_rewrites[asset] = [(old, new)]
+    op.remove_empty_folders(entries)
+    if len({e.target for e in entries}) != len(entries):
+        raise op.PackagingError('demoSample asset paths collide.')
+    path = os.path.join(out_dir, 'Omni.DemoSamples-%s.tgz' % version)
+    temporary = path + '.tmp'
+    if os.path.exists(path) or os.path.exists(temporary):
+        raise op.PackagingError('demoSample output already exists.')
+    writer = op.TarGzWriter(temporary, epoch)
+    try:
+        try:
+            for entry in sorted(entries, key=lambda e: e.target):
+                write_entry(writer, 'package/', entry, config, sample_root + '/Demos', True, core_name,
+                            extra_rewrites=rewrites, exact_rewrites=document_rewrites.get(entry.source_asset, ()))
+            sample = [{'displayName': cfg['sampleName'], 'description': cfg['description'], 'path': 'Samples~/Demo'}]
+            writer.add_bytes('package/package.json', package_json(cfg, version, unity, release, dependencies,
+                             config.get('repository'), sample, cfg['license']))
+            writer.add_bytes('package/package.json.meta', deterministic_meta(cfg['name'], 'package.json'))
+            identity = {'name': core_name, 'version': version, 'sha256': expected_core_sha256}
+            writer.add_bytes('package/core-identity.json', (json.dumps(identity, indent=2) + '\n').encode('utf-8'))
+            writer.add_bytes('package/core-identity.json.meta', deterministic_meta(cfg['name'], 'core-identity.json'))
+            readme = ('# %s\n\nInstall Omni Core %s in the existing project, add this package, '
+                      'then import the sample from its Package Manager Samples tab. '
+                      'Check the Core archive SHA-256 in core-identity.json against the accepted release. '
+                      'The sample is non-commercial; see LICENSE.md and the third-party notices.\n'
+                      % (cfg['displayName'], version)).encode('utf-8')
+            writer.add_bytes('package/README.md', readme)
+            writer.add_bytes('package/README.md.meta', deterministic_meta(cfg['name'], 'README.md'))
+            for name, data in legal_data.items():
+                writer.add_bytes('package/' + name, data)
+                writer.add_bytes('package/' + name + '.meta', deterministic_meta(cfg['name'], name))
+        finally:
+            writer.close()
+        if op.sha256_file(core_tgz) != expected_core_sha256:
+            raise op.PackagingError('demoSample Core archive changed during packaging.')
+        # Do not replace an archive another process may have created after the initial check.
+        try:
+            os.link(temporary, path)
+        except OSError as error:
+            raise op.PackagingError('demoSample output could not be created without replacing an existing file.') from error
+        os.unlink(temporary)
+    except BaseException:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+        raise
+    return path
+
+
 def build_demo(root, config, version, out_dir, epoch, core_tgz):
     cfg = config['demo']
     core = config['core']
+    # デモは NC、同梱 Core は商用ライセンスを維持する。欠落時は ZIP を開く前に止める。
+    if cfg.get('license') != 'LicenseRef-Omni-Demo-NonCommercial' or not cfg.get('licenseFile'):
+        raise op.PackagingError('demo: a separate non-commercial license must be declared in packages.json.')
+    legal_sources = {'LICENSE.md': cfg['licenseFile'], 'CORE-LICENSE.md': 'LICENSE.md'}
+    notices = cfg.get('noticeFiles', {})
+    if not all(name in notices for name in ('Third-Party Notices.md', 'Third-Party Notices.txt')):
+        raise op.PackagingError('demo: both third-party notices must be declared in packages.json.')
+    legal_sources.update(notices)
+    legal_files = {}
+    for name, source_path in legal_sources.items():
+        path = os.path.join(root, source_path)
+        if not os.path.isfile(path):
+            raise op.PackagingError('demo: required license or notice is missing: %s' % source_path)
+        legal_files[name] = op.read_file(path)
+    if legal_files['LICENSE.md'] == legal_files['CORE-LICENSE.md']:
+        raise op.PackagingError('demo: the demo license must differ from the Core commercial license.')
     if not core_tgz or not os.path.isfile(core_tgz):
         raise op.PackagingError('The demo project embeds the Core package. Build it first or pass --core-tgz.')
     full_unity, unity, release = op.unity_version(root)
@@ -228,7 +414,7 @@ def build_demo(root, config, version, out_dir, epoch, core_tgz):
                 for name in sorted(files):
                     full = os.path.join(current, name)
                     rel = os.path.relpath(full, template).replace('\\', '/')
-                    if rel in ('ProjectSettings/ProjectVersion.txt', 'Packages/manifest.json'):
+                    if rel in ('ProjectSettings/ProjectVersion.txt', 'Packages/manifest.json', 'README.md') or rel in legal_files:
                         continue  # 生成するもの
                     writer.add_file(folder + rel, full)
         writer.add_bytes(folder + 'ProjectSettings/ProjectVersion.txt',
@@ -248,14 +434,19 @@ def build_demo(root, config, version, out_dir, epoch, core_tgz):
                   'and choose **Logarithmic Rendering**: Omni generates the logarithmic shaders for this project and switches the '
                   'materials. Choose **Standard Rendering** to switch back.\n'
                   '4. Press Play.\n\n'
-                  'The Omni package (%s) is installed from `Packages/%s`.\n'
+                  'The Omni package (%s) is installed from `Packages/%s`.\n\n'
+                  '**Non-commercial demo and derived datasets only.** See `LICENSE.md`. '
+                  'The embedded Core package retains its commercial license (`CORE-LICENSE.md`).\n\n'
+                  'Mars imagery: ESA, J. Carter; ESA/Mars Express/OMEGA (PI J.-P. Bibring, IAS), Ody et al. (2012). '
+                  'Adapted from the [ESA Planetary Science Archive](https://psa.esa.int/), '
+                  'under [CC BY-NC 3.0 IGO](https://creativecommons.org/licenses/by-nc/3.0/igo/) and '
+                  '[ESA archive terms](https://www.cosmos.esa.int/web/esdc/terms-and-conditions). '
+                  'Changes: missing-data fill, stripe reduction, albedo-based false colour, resampling and tile baking. '
+                  'See `Third-Party Notices.md` and `Third-Party Notices.txt` for full credits.\n'
                   % (version, unity, full_unity, version, core['name'], tgz_name)).encode('utf-8')
         writer.add_bytes(folder + 'README.md', readme)
-        license_path = os.path.join(root, 'LICENSE.md')
-        if config.get('license'):
-            if not os.path.isfile(license_path):
-                raise op.PackagingError('packages.json declares a license, but LICENSE.md is missing.')
-            writer.add_file(folder + 'LICENSE.md', license_path)
+        for name, data in legal_files.items():
+            writer.add_bytes(folder + name, data)
     finally:
         writer.close()
     op.log('demo: %s (%d bytes, %d entries)' % (path, os.path.getsize(path), len(entries)))
@@ -279,12 +470,13 @@ def write_manifest(out_dir, version, files):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('target', choices=['core', 'samples', 'demo', 'all'])
+    parser.add_argument('target', choices=['core', 'samples', 'demo', 'demo-samples', 'all'])
     parser.add_argument('--tag', default=os.environ.get('GITHUB_REF_NAME') or os.environ.get('OMNI_TAG'),
                         help='Gitのタグ(v0.1.0)。バージョンの唯一の元。')
     parser.add_argument('--version', help='タグの代わりにバージョンを直接指定(ローカル用)。')
     parser.add_argument('--out', default='dist')
     parser.add_argument('--core-tgz', help='demo だけを作るときの Core の .tgz。')
+    parser.add_argument('--core-sha256', help='demo-samples が対象とする受入済み Core の SHA-256。')
     parser.add_argument('--epoch', type=int, default=int(os.environ.get('SOURCE_DATE_EPOCH', '0')))
     args = parser.parse_args(argv)
 
@@ -305,6 +497,8 @@ def main(argv=None):
             built.append(build_samples(root, config, version, out_dir, args.epoch))
         if args.target in ('demo', 'all'):
             built.append(build_demo(root, config, version, out_dir, args.epoch, core_tgz))
+        if args.target == 'demo-samples':
+            built.append(build_installable_demo(root, config, version, out_dir, args.epoch, core_tgz, args.core_sha256))
         if args.target == 'all':
             write_manifest(out_dir, version, built)
         op.log('version %s' % version)
