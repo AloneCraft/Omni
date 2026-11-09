@@ -263,6 +263,13 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 ## 後続レンダリング対応
 
+
+### LIGHT-FAR-001: native Camera の far より遠い Spot／Point light が、Radial で写る遠方の物を照らさない（2026-11-02 の限定観測）
+
+- Fact（`TestResults/SampleProjects/20261102-r43-twocam-farlight-result`）: Camera 正面の 30m・1e3m・1e5m・1e7m に、Camera を向いた板とその手前の Light（範囲は板の大きさの 1.6 倍）を置いた。板は全距離で Radial により写る（約 52200 画素）。Camera の far は 1000m（near 0.0143m）。30m と 1e3m（Light は 736m）では Light が `CullingResults.visibleLights` に入り、板が照らされる（Spot 18922／8286 画素、Point 43230／14627 画素）。1e5m と 1e7m では Light が visibleLights から外れ、照明は 0 画素。
+- 原因（推定）: Unity は Light を Logical の物理位置（camera 相対）で native Camera の錐台（far 1000m）と照合する。遠方の物は Radial の写像で far 内に描かれるが、Light は写像されないため錐台外として除外される。
+- Fact（`TestResults/SampleProjects/20261102-r52-farcull-result`、製品は変えずテスト側だけの実験）: Omni の Camera 準備の後に `Camera.cullingMatrix` の far を 1e9m へ広げても（投影は変えない）、1e5m・1e7m の Light は visibleLights から外れたままで照明 0 画素。30m・1e3m の値は広げない場合と同一。Unity の Light の取捨は cullingMatrix の far だけでは決まらない（Camera の farClipPlane 等が関与と推定）ため、「culling の範囲を広げる」だけでは直らない。
+
 ### LOGSWITCH-001: 「プロジェクト全体」→「対数」の画面が標準と違う（Cockpitは解決、残りは範囲を特定済み）
 
 - 状態: 2026-10-03。新しくコピーした4 Sceneと URP Package Samples 18 Scene を、標準2回・対数1回の固定撮影（Play開始から15秒、時間を止めて撮る）で比べた。差は画素の平均差で、標準どうしの差と比べる。
