@@ -162,6 +162,9 @@ InitTestScene*.unity*
 /Docs/VerificationArtifacts/GrassIndirect/20261105-material-contract01/material-contract.process.json
 /Docs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/native-render.process.json
 
+# 独立コンパイルの応答ファイルは実行環境に依存するためローカルに保管する。
+/Docs/VerificationArtifacts/GrassIndirect/20261106-source-identity-restore/installed-editor-csc.rsp
+
 # Scene BRG の樹木 Player 試行08・09の実行プロセス生記録はローカル保管する。
 /Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-import-state08/player/process.json
 /Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-import-state08/results/speedtree/build.process.json
