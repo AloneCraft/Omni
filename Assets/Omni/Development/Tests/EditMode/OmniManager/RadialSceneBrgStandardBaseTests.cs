@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using NUnit.Framework;
+using Omni.BatchRendering;
 using Omni.Converter;
 using Omni.Editor.BatchRendering;
 using UnityEditor;
@@ -178,6 +179,19 @@ namespace Omni.Editor.Manager.Tests
                 return null;
             });
             m_GeneratorReplaced = true;
+
+            bool standardPrepared = RadialSceneBrgEditorIntegration.TryEnsureLoadedSceneSidecarsForTests(
+                false, out RadialSceneBrgPreparationFailure standardFailure, requireRadial: false);
+            Assert.That(standardPrepared, Is.True, standardFailure?.ToString());
+            Assert.That(calls, Is.Zero, "標準描画では元ShaderのRadial生成器を呼びません。");
+            var manifest = AssetDatabase.LoadAssetAtPath<RadialBrgMaterialManifest>(
+                "Assets/Radial/BRG/Editor/RadialBrgMaterialManifest.asset");
+            Assert.That(manifest, Is.Not.Null);
+            Assert.That(manifest.IsDirectDraw(source), Is.True);
+            Assert.That(manifest.TryGetDirectDrawReason(null, new[] { source }, out string directReason), Is.True);
+            Assert.That(directReason, Is.Empty, "予定された標準描画の選択に失敗診断はありません。");
+            Assert.That(RadialSceneBrgEditorIntegration.TryValidateLoadedPlayManifest(
+                manifest, out string standardPlayReason, requireRadial: false), Is.True, standardPlayReason);
 
             bool first = RadialSceneBrgEditorIntegration.TryEnsureLoadedSceneSidecarsForTests(
                 false, out RadialSceneBrgPreparationFailure firstFailure);

@@ -1751,6 +1751,9 @@ public static class OmniOpenEditorAutomation
                     new[]
                     {
                         "Omni.BatchRendering.Tests.OmniLightProbeSpaceTests",
+                        "Omni.BatchRendering.Tests.RadialBrgDirectDrawTests",
+                        "Omni.BatchRendering.Tests.RadialBrgSceneManifestTests",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests.DirectDraw_MixedSlotsRetainNativeAcrossReactivation",
                         "Omni.Editor.Manager.Tests.OmniLightProbeSpaceValidatorTests",
                         "Omni.Editor.Manager.Tests.OmniAdaptiveProbeVolumeSpaceTests",
                         "Omni.BatchRendering.Tests.RadialSceneResidentStateIndexTests",

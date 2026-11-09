@@ -2,7 +2,7 @@
 
 ## 解決したいこと
 - 印（`RadialSceneBatchRendererExclusion`）を付けなくても、Scene BRG（まとめ描き）で描けない Material の物を、自動で 1 つずつ描く経路（native Radial MeshRenderer、対数 Shader は使う）へ回す。
-- 今の自動除外は、URP 付属の SpeedTree 7／8 の Shader 名の完全一致だけ（`RadialSceneBatchRendererExclusion.s_SrpBatcherIncompatibleShaderNames`）。SpeedTree 9 の Shader Graph（Fantasy Kingdom の `CustomTree`）のように名前の違うものは、BRG 用の sidecar を作れずに Activation が止まる（`Activation blocked: ... BRG sidecar is missing`）。
+- 実装前の自動除外は、URP 付属の SpeedTree 7／8 の Shader 名の完全一致だけだった（`RadialSceneBatchRendererExclusion.s_SrpBatcherIncompatibleShaderNames`）。SpeedTree 9 の Shader Graph（Fantasy Kingdom の `CustomTree`）のように名前の違うものは、BRG 用の形のコンパイルが失敗していた。
 - 経緯: `SPEEDTREE-BRG-001`（`Docs/CurrentWork.md`）。
 
 ## 失敗の条件（これで判定する）
@@ -14,7 +14,9 @@
 1. **manifest の entry に「1 つずつ描き」の印を持たせる**（`RadialBrgMaterialManifestEntry`）。
    - 新しい保存項目: `m_DirectDraw`（bool）と `m_DirectDrawReason`（string、コンパイラの最初のエラー行）。
    - `DirectDraw` の entry は sidecar が null でよい。元 Material はそのまま entry に残す。
-   - manifest は Resources に入り Player ビルドへ同梱される（`ResourceName`）ので、判断が Player にも届く。
+   - 準備時にDirectDrawと判定したentryはsidecar参照をnullにする。既存entryに参照が残っていても、Scene埋め込み時に外す。失敗したBRG ShaderをPlayerの依存へ追加しない。
+   - Editor の manifest から、ビルド時に各 Scene の `RadialBrgSceneManifest` へ entry を埋め込む。Player はロードされた複数 Scene の entry を統合する。`ResourceName` は旧資産の移行名であり、Player への受け渡し経路ではない。
+   - `DirectDraw`、理由、依存Hash、sidecar の対応が衝突した Scene は統合を失敗させる。null sidecar の `DirectDraw` entry は有効。
 2. **Editor の sidecar 準備で、BRG 用の形をコンパイルして確かめる**（`RadialSceneBrgEditorIntegration.TryEnsureLoadedSceneSidecars` の、sidecar を作った後）。
    - sidecar Material の各 Pass を `DOTS_INSTANCING_ON` で `ShaderUtil.CompilePass` し、`ShaderUtil.GetShaderMessages` に Error があれば `DirectDraw` にする。
    - 結果は `DependencyHash`（既存、元 Material・BRG Shader・基礎 Shader から計算）をキーに使い、変わらない間は再コンパイルしない（`IsEntryCurrent`）。
@@ -22,7 +24,7 @@
 3. **実行時（Editor の Play と Player 共通）の扱い**（`RadialSceneBatchBackend.Build.cs`）
    - Renderer を評価する前（resident を取得する前）に、その Renderer の全 slot の Material を manifest で引き、1 つでも `DirectDraw` ならその Renderer を所有せず、通常の経路に残す。
    - 1 回だけ Log を出す（`LogNativeExclusionOnce` と同じ形）。
-   - `DirectDraw` でも sidecar も無い Material は、従来どおり Activation を止める（Fail Closed を保つ）。
+   - `DirectDraw` 判定がなく sidecar も無い Material は、従来どおり Activation を止める（Fail Closed を保つ）。
    - Editor の `IsEligible`（`RadialSceneBrgEditorIntegration.cs`、`OmniLightProbeSpaceValidator.cs`）も同じ判定を使い、候補の数え方を揃える。
 4. **既存の名前による除外は残す**（SpeedTree 7／8 の完全一致）。manifest がまだ無いときの速い道として。
 
