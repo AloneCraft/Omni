@@ -41,6 +41,8 @@ Omni は、広い尺度の空間を Logical 座標で保持し、Unity の有限
 | Earth to Moon デモの仕様と検証 | [Plans/EarthToMoonQualityGate.md](Plans/EarthToMoonQualityGate.md) |
 | Earth to Moon デモの設計 | [Plans/EarthToMoonDesign.md](Plans/EarthToMoonDesign.md) |
 | Solar System デモ | [Plans/SolarSystemDesign.md](Plans/SolarSystemDesign.md) |
+| 土星の輪のVG・2D粒・透過テクスチャと連続反射 | [Plans/SaturnRingDistanceRendering.md](Plans/SaturnRingDistanceRendering.md) |
+| 火星の砂塵VFX・Logical巨大化比較 | [SolarMarsDust.md](SolarMarsDust.md) |
 | Cosmic Scale デモ（陽子から観測可能な宇宙まで） | [Plans/CosmicScaleDesign.md](Plans/CosmicScaleDesign.md) |
 | Cosmic Hierarchy（同じデモの2つ目の Scene、入れ子の階層） | [Plans/CosmicHierarchyDesign.md](Plans/CosmicHierarchyDesign.md) |
 | Asteria デモ（人工惑星、移民船の到着から地上まで。M0 の段階） | [Plans/AsteriaDesign.md](Plans/AsteriaDesign.md) |
