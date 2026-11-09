@@ -259,3 +259,12 @@ __pycache__/
 /Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/evidence/full-run-comparison.json
 /Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/motion/run-comparison.json
 /Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build03/comparison.json
+
+# Grass 基準05・直接実験06/07で代表画像と一致する重複画像はローカルに保持する。
+/Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/06/00-radial-original-grass.png
+/Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/06/03-native-grass-off.png
+/Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/06/05-radial-original-return.png
+/Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/07/03-native-grass-off.png
+/Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/07/05-radial-original-return.png
+/Docs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/captures/01b-native-all-repeat.png
+/Docs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/captures/04-native-return.png
