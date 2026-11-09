@@ -124,7 +124,7 @@ POM 有効時の各層の設定は `MoonDefinition` に置く。高さテクス�
 - WebGPU: `SAMPLE_TEXTURE2D_LOD` をループ内で使う(画面微分に依存しない)。RHalf(r16float)は WebGPU の基本機能で filterable。R32F(スパイクの形式)は拡張が要るので使わない。R16 unorm も拡張が要るので使わない。
 - POM の高さバイト列は Resources から読み、実行時に Texture2D を生成する。`MoonStreamingSettings` は同名の独立した C# ファイルに定義され、設定 asset は有効な MonoScript 参照を持つ。Editor で Scene 再読み込みを無効にした場合は、Awake より設定の復元が遅れる場合に備え、Start でも未初期化時だけ初期化する。
 
-中身(実寸 m の高さ場を作ってから 0〜1 に正規化): 半径 3〜16 cm の小クレーター 600 個(累積数 ∝ r⁻²、深さ/直径 ≈ 0.18 × 風化 0.4〜1、縁の盛り上がり)+ 周期的な勾配ノイズ(波長 4 mm〜0.5 m、Hurst 0.55)。実寸の山谷の差は 8.8 cm、深さは `MoonDefinition.PomDepthMeters` = 3 cm に縮めて使う。
+中身(実寸 m の高さ場を作ってから 0〜1 に正規化): 半径 3〜16 cm の小クレーター 600 個(累積数 ∝ r⁻²、深さ/直径 ≈ 0.18 × 風化 0.4〜1、縁の盛り上がり)+ 周期的な勾配ノイズ(波長 4 mm〜0.5 m、Hurst 0.55)。正規化前の山谷の差は 8.76 cm（`MoonDefinition.PomPhysicalRangeMeters`）。粗層の視差追跡に使う深さは `PomDepthMeters` の 3 cm とし、元の高さ場の範囲とは区別する。
 
 **物理的に整合した細部ではない(正直な位置づけ)**: Moon の砂の増幅(`RegolithAmplitudeMeters` = 5 cm @ 波長 1 m、Hurst 0.8)のうち、頂点の間隔より細かい残差(`ResidualDetailMeters`)は、目の高さの近景で数 mm 以下で、視差としてはほぼ見えない(`ParallaxMeasure` の測定とも矛盾しない)。見える凹凸にするため、頂点側の増幅とは別に、cm〜10 cm 規模の小クレーターを足した「デザイン上の追加の起伏」である。CPU の地面の高さ(接地・`TrySampleHeight`)には入らない。差は面からの凹みだけ(最大 3 cm)で、凸は作らない(頂点の bounds の外に出さない)。平均で約 1.1 cm(1 − 平均の高さ 0.62 の 3 cm 分)面より沈むが、距離フェードで 0 に戻るので段は出ない。
 
