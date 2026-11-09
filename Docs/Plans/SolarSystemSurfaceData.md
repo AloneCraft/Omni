@@ -1,4 +1,4 @@
-# SolarSystem 地表データ(M2 の元データ選定、2026-10-24)
+# SolarSystem 地表データ(M2 の元データと利用条件)
 
 SolarSystem の地表(軌道から地上数 m まで)は、天体ごとに高さの pack(`.otp`)と色の pack を VG の球地形へ供給する。
 設計は [SolarSystemDesign.md](SolarSystemDesign.md) の「地表」の節、計画は `~/.claude/plans/pool-phobos-solarsystem-universesandbox-merry-crayon.md`(M2)。
@@ -57,7 +57,7 @@ pack の容量(高さ+色)は半径によらず、L4 ≈ 31 MB、L5 ≈ 125 MB�
 - **月の色(済み)**: NASA SVS 4720 の 16k(`lroc_color_16bit_srgb_16k.tif`、承認の後に `--only moon-lroc-svs4720-16k` で取得、sha256 は sources.json の記録と一致)→ `Tools/PrepareSolarSurfaces.py moon --albedo --check`(Moon デモの 4k との相関 0.9982、鏡像 0.498、平均の明るさ 0.514)→
   `SolarSurfacePackBuilder.BuildAlbedo`(`-solarSurfaceAlbedoLevel=5`)で階層 0〜5 を焼いた。6 面 68.3 MB(1 面 11.9 MB)、85 秒。元の画像が 667 m/画素で階層 5 の 1 画素(666 m)と等倍なので、階層 6 は焼かない(情報が増えず容量が 4 倍になる)。深い Cell は階層 5 の色を引き継ぐ。
   manifest は層ごと(`manifest-height.json`、`manifest-albedo.json`)。月の pack は高さ 195 MB + 色 68 MB = 263 MB。画面(orbit-0.3R)は以前の L4 より、クレーターの縁や噴出物の筋が細かく見える。
-- **他の天体(未了)**: 水星・金星・ケレス・火星・地球は、上の表の元データを承認の後に取得する(火星と地球はサイズと利用条件を先に確認)。
+- **他の天体**: 水星・火星の採用データは下記。金星・ケレス・地球の地形 pack は、取得条件と実データを確認して段階的に追加する。
 - **実行の注意**: batch の Unity は、別の Editor がメモリを大きく使っている間(80% 以上)は始めない。メモリ逼迫の間は D3D12 の「Unrecoverable GPU device error」が出て Editor が落ちた(メモリが空いてからの再実行は通った)。
 
 ## 月の色(候補と判断、2026-10-24)
@@ -75,55 +75,67 @@ pack の容量(高さ+色)は半径によらず、L4 ≈ 31 MB、L5 ≈ 125 MB�
 
 階層 5(666 m/画素)より細かい色は、今の VG の増幅(足元の細部)がシェーダー側の細部で補う。
 
-## 水星(2026-10-24)
+## 水星の採用データ
 
-- **高さ(取得・変換済み、焼成中)**: USGS MESSENGER Global DEM 665 m v2(`Mercury_Messenger_USGS_DEM_Global_665m_v2.tif`、530,934,581 B、承認の後に `--only mercury-usgs-messenger-dem665` で取得、sha256 `defce776…cbea`)。
-  int16、23040×11520、64 px/deg、`高さ = DN × 0.5 m`(基準球 2439.4 km)、最初の列が経度 0°(東向き正)。Pillow が読めない符号つき 16 ビットなので `PrepareSolarSurfaces.py` に非圧縮 TIFF の strip の読み取りを足した。
-  確認: 範囲 -5382〜+4497 m(公表の最低・最高と一致)、最低点は 27.6°N 57.0°E(Rachmaninoff 盆地、文献の 27.6°N 57.6°E と一致。経度の向きと 180° のずれが無いことの確認)。階層 6(1 quad 約 0.94 km)まで焼く(665 m より粗い)。
-  利用条件: USGS Astropedia、Access constraints なし、Use constraints「Please cite authors」。出典: USGS Astrogeology / NASA / JHUAPL / Carnegie / ASU、Becker et al. 2016(LPSC 47)。
-- **水星の結果(2026-10-24、済み)**: 高さ L6 は 6 面 173 MB(75 秒)、色 L6 は 6 面 273 MB(240 秒、1 ファイル 47.8 MB)、合計 446 MB。色は承認の後、手元の 250 m 単色モザイクを使った
-  (既存のデモ画像との相関 0.9924、半周ずらすと 0.145、DEM との位置合わせは 0 画素のずれで最良、平均の反射率 0.112)。batch Play 確認(`-surfaceBody Mercury`)が合格(12R〜地上 2 m の 10 段階と着陸、最後の高度 2 m、診断色 0%、未準備 0)。水星は `Ready=true`。
-  水星の Windows・WebGPU の Player 受入は、月と合わせて M2 のまとまりの後に取り直す(Player の受入は今は月だけの作り)。
-- **色の候補(参考、決定は上の結果)**: 水星の定義は最初 `Ready=false` にしていた。候補:
+- **高さ**: USGS MESSENGER Global DEM 665 m v2、530,934,581 B。int16、23040×11520、64 px/deg、`高さ = DN × 0.5 m`、基準球 2439.4 km、最初の列 0°、東向き正。範囲 −5382〜+4497 m、Rachmaninoff 盆地の位置で向きを確認した。出典は NASA/JHUAPL/Carnegie/ASU、USGS Astrogeology、Becker et al. (2016)。
+- **色**: `mercury-usgs-messenger-colour665`、MESSENGER MDIS 全球カラーモザイク v3 の 750 nm。PIA15063・形態用 250 m 単色・LOI 166 m は現行色の原本ではない。変換は下記「色は陰影の無い反射率」。
+- **pack の照合**: 高さ L6・色 L6。2026-10-25 の照合時点で `Build/SolarSurfaces/Mercury/manifest-albedo.json` の source は旧 `mercury-usgs-messenger-loi166` であり、現行定義の colour665 と不一致だった。再焼成後に source.id / sha256 を照合し、現在の入力で受入を取り直す。以前の容量・Play 合格を colour665 の証拠にしない。
 
-  | 候補 | 画素・間隔 | サイズ | 条件・出典 | 判断 |
-  |---|---|---|---|---|
-  | USGS MESSENGER MDIS 全球モザイク 250 m(単色 750 nm、`Mercury_MESSENGER_mosaic_global_250m_2013.tif`、sources.json の `mercury-usgs-messenger-250m`) | 61324×30662、8 ビット、250 m/画素 | 1,880,562,441 B(**取得済み**、sha256 検証済み) | USGS Astropedia、Use constraints「Please cite authors」。出典: MESSENGER Team / ASU / USGS(NASA の資料) | **推奨**: 新しい取得は要らない。階層 6(468 m/画素)に十分細かい。単色なので、水星の自然な色味(わずかに赤みのある灰色)の固定の色をかけて色にする |
-  | USGS MESSENGER MDIS MD3 全球カラー 665 m | 23040×11520、8 ビット 3 バンド | 760 MB | Access constraints なし、Use constraints「Please cite authors」。1000/750/430 nm を R/G/B に割り当てた**偽色**(強調) | 自然色ではない。色味の変化(地質の違い)を足したいときだけ(第 2 段) |
-  | USGS MESSENGER MDIS Enhanced Color 全球 665 m | 23040×11520、8 ビット 3 バンド | 759 MB | 同上。主成分分析と帯域比による**強調色** | 同上 |
+## 火星の採用データ
 
-  色 pack(階層 6)の容量は約 285 MB(焼いた結果は 273 MB)。
+- **高さ**: NASA MGS MOLA Science Team (Smith et al.) / PDS Geosciences Node、MOLA MEGDR V2.0 の平均半径 `MEGR`、64 px/deg、926 m/画素。北・南 × 東経 0〜180°・180〜360°の 4 タイル、530,841,600 B。16 ビット符号つき MSB、`半径 = DN + 3,396,000 m`、planetocentric、東向き正。扁平を地形に含めるため areoid 標高ではなく半径を使う。基準球 3,396 km、刻み 1 m、変換範囲約 −23〜+22 km。
+- **色**: ESA Mars Express OMEGA 1.08 µm (`mars-esa-omega-albedo-r1080`)。Viking の芸術的彩色は表示の色相・輝度に使わず、向きの比較資料として保持する。高さ L6・色 L5。現在の OMEGA 色 pack の source.id / sha256 を照合して受入を判定する。
+- **配布条件**: OMEGA を維持し、デモと派生データ(球テクスチャ、準備済み反射率、色タイル・pack)を非営利限定で配布する(2026-10-25 のユーザー判断)。[ESA Archive Terms](https://www.cosmos.esa.int/web/esdc/terms-and-conditions) と [CC BY-NC 3.0 IGO](https://creativecommons.org/licenses/by-nc/3.0/igo/) に従い、改変表示・出典・ライセンスリンクを保持する。商用利用前は ESA (data.licences@esa.int) の承認が必要。Core・Samples の商用ライセンスと、各素材の元のライセンスによる権利は変更しない。
 
-## 火星(2026-10-24、済み)
+## 色変更後の受入と配布
 
-- **結果**: 5 件(合計 567.5 MB)を承認の後に `--only` で 1 件ずつ取得し、sha256 を `sources.json` に記録した。高さは 4 タイルを 1 枚にして `PrepareSolarSurfaces.py mars` で変換(範囲 -23,218〜+21,341 m、最高点 17.4°N 226.6°E = オリンポス山、北極側 -19,794 m が南極側 -13,725 m より低い = 実際の南北の差と同じ向き)、
-  色は `PrepareSolarSurfaces.py mars --albedo --check`(デモの既存の火星画像との相関 0.944、鏡像 0.19、半周 0.10、上下反転 0.17。別の画像なので月・水星より低く、下限は 0.9)。
-  焼成: 高さ L6 は 6 面 154.9 MB(68 秒、刻み 1 m)、色 L5 は 6 面 68.3 MB(53 秒)、合計 223 MB。batch Play 確認(`-surfaceBody Mars`)が合格(12R〜地上 2 m の 10 段階と着陸、最後の高度 2 m、診断色 0%)、EditMode 139/139。火星は `Ready=true`。
-  観察(未確認): 月以外(水星・火星)の着陸の最後の画面が暗い(平均の明るさ 29〜45。月は約 120)。着陸地点は太陽高度約 25° で、前景が影になる傾きの地形に当たっていた(火星の画面では遠くの斜面だけが明るい)。着陸地点の選び方か露出の追従の問題かは、今後確かめる。
-  大気(霞・空の色)は M4、Windows・WebGPU の Player 受入は M2 のまとまりの後。
-- **調査の記録(承認を求めたときの内容)**:
+旧水星・Viking 火星彩色での Windows / WebGPU / Play 合格を現在の色の受入にはしない。source.id / sha256 と pack を照合し、`Tools/Invoke-SolarSurfaceAcceptance.ps1` の Run ID ごとに降下 10 段階・着陸・地上 2 m の画像を対応付ける。
 
-階層 6 の 1 quad は約 1.30 km(高さ)、色の 1 画素は階層 5 で約 1.30 km、階層 6 で約 650 m。
+色 pack の面積平均ミップ (`SolarSurfacePackBuilder.ColorPyramid`、`CellAlbedoPackBaker.Options.LevelSampler`) は遠い階層のエイリアシングを抑える。元画像の影を除く処理とは別であり、両方を確認する。
 
-- **高さ**: MGS MOLA MEGDR の「平均半径」(`MEGR`)64 pixel/degree(926 m/画素、`MEGDR V2.0`)、NASA PDS Geosciences Node。4 タイル(北緯 0〜90°・南緯 0〜-90° × 東経 0〜180°・180〜360°)、1 タイル 132,710,400 B(HTTP HEAD で確認)、**合計 530,841,600 B(506.2 MiB)**。
-  16 ビット符号つき(MSB)、`半径 = DN + 3,396,000 m`、planetocentric、経度は東向き正。標高(areoid 基準)ではなく**半径**を使うのは、火星の扁平(極の半径が赤道より約 20 km 短い)を高さに含め、メッシュ球との切替で極付近が跳ばないようにするため。
-  基準球を 3,396 km にすると標高の範囲は約 -23〜+22 km で、0.5 m の刻みの int16(±16.4 km)に収まらないので、火星の刻みは 1.0 m(±32.8 km)にする(実測の範囲は変換の後に確認する)。
-  利用条件: NASA の PDS のデータ(米国政府の著作物)。出典: NASA MGS MOLA Science Team(Smith et al.)、PDS Geosciences Node。
-  より細かい 128 pixel/degree(463 m)もあるが、階層 6(1.30 km)には 926 m で足りる。
-- **色**: USGS Astropedia「Mars Viking Colorized Global Mosaic」の **1 km の JPEG**(`mars_viking_mdim21_clrmosaic_1km.jpg`、約 21340×10670、**36,708,552 B**(HTTP HEAD で確認))。
-  利用条件: Access constraints「Public domain」、Use constraints「None」。出典: USGS Astrogeology Science Center / NASA Ames(Viking Orbiter の MDIM 2.1 に、NASA Ames が Viking の色を重ねた)。**芸術的な彩色であり、自然色ではない**(USGS の説明)。
-  中央経度 0°・東向き正なので、最初の列は経度 -180°(私たちの規約と同じ)。
-  フル解像度(232 m)は **12,742,411,029 B(約 11.9 GiB)**で大きすぎるので使わない(階層 6 の色にも 650 m で足りる)。手元の単色 MDIM 2.1(232 m、4.25 GB、未取得)も使わない。
-- **容量の見込み**: 高さ L6 約 195 MB + 色 L5 約 71 MB(1 km の元画像は階層 5 に等倍、階層 6 は 1.5 倍の引き伸ばしで容量が 4 倍になる)で約 270 MB。
-- **取得の対象(承認が要る)**: 合計 567.5 MB。高さ 4 タイル(`mars-mola-megr90n000gb`、`-megr90n180gb`、`-megr00n000gb`、`-megr00n180gb`)と色 1 件(`mars-usgs-viking-mdim21-colour-1km`)。`sources.json` に `approval=required` で登録済み。
+アプリと別サイトから配信する pack にもライセンスと出典通知を付ける。`Tools/WriteSolarSurfaceNotices.py` で `Build/SolarSurfaces/<Body>/` に配布用通知を生成し、Pages では pack と一緒に公開する。元の pack manifest の source は保持する。Player 出力にも `DEMO-LICENSE.md` と Third-Party Notices を同梱する。
 
-## Player 受入の結果(2026-10-24、月・水星・火星)
+## 色は陰影の無い反射率(2026-10-24〜25)
 
-- **Windows**(D3D12、RTX 4060 Ti): 3 天体とも 10/10 段階合格、着陸の最後の高度 2.000 m(月 35.1 秒、水星 29.7 秒、火星 31.0 秒)、エラー 0。pack 合計 932 MB(月 263 + 水星 446 + 火星 223)を `StreamingAssets/SolarSurfaces/<天体>` に置いた。
-- **WebGPU**(Chrome、NVIDIA、Mobile High): 3 天体とも合格、着陸の最後の高度 2 m(月 42.8 秒、水星 41.4 秒、火星 43.5 秒)、コンソールのエラー 0、pack は Range の 206 のみ(月 412 件、水星 505 件、火星 355 件、404・416 は 0)、pool は 935/935、ビルドは pack 抜きで約 92 MB。
-  初回の WebGPU では水星の orbit-4R が「描画 20% 以上」で落ちた(小さい天体の円板が画面の約 8%)。画像は正しかったので、判定を 1R より近い段階だけに限り、ビルドし直して 3 天体とも通した。
-- **観察(未対応)**: ①水星・火星の着陸の最後の画面が暗い(平均の明るさ 29〜45。月は約 120)。②水星の軌道からの画面で日向側にごま塩状のざらつき。色 pack の焼成が Cell の画素ごとに 1 点しか色を拾わず、面積で平均していない(遠い階層で情報を落とす)ためと推定。
-  → **修正済み(2026-10-24)**: 原因はエイリアシングと確定(元画像を先に 16 分の 1 に面積平均して焼くとざらつきが消える実験、円板内の細かい凹凸の強さ 33.6 → 16.4)。
-  焼成に元画像の 2×2 平均のミップを足し(`SolarSurfacePackBuilder.ColorPyramid`、`CellAlbedoPackBaker.Options.LevelSampler`)、階層の画素の大きさに合うミップを引くようにした(階層が深く元の画素より細かい所は従来と同じ 1 点の補間)。
-  結果: 水星の軌道 4R の凹凸の強さ 33.6 → 13.5(ざらつきが消えた)、月は 1 画素あたり平均 0.13 の差で変わらず。色を焼き直し(水星 L6 273 MB、月 L5 68 MB、火星 L5 68 MB、サイズは同じ)、
-  EditMode 141/141・VG Streaming 48/48、Windows・WebGPU の受入を新しい pack で取り直して月・水星・火星とも合格(Player の作り直しは不要)。
+- **原因(確定)**: 着陸の最後の画面が暗かったのは、色の元画像に地形の影が焼き込まれていたため。地上 2 m では見える地面のほぼ全部が色の 1 画素の内側に入り、
+  その画素が影の画素(全球平均の約 0.2 倍)だと画面全体が暗くなる。露出とシェーダーは原因ではない(`TestResults/SolarSystem/dark-landing-analysis/synthesis.md`)。
+  地形の陰影は VG の地形と照明が描くので、色に影があると二重になる。色には**陰影を除いた反射率**を使う。
+- **陰影の量の目安**: 高域の勾配の構造テンソルの一貫性(区画ごとの中央値。0 = 向きの偏り無し)。`Tools/RemoveShadingFromMosaic.py` の `anisotropy`。
+  以前の月 0.06〜0.10、水星の形態用モザイク 0.36・LOI 0.27・全球カラー 0.19 は**緯度未補正の測定**であり、現行のしきい値へ流用しない。
+  現在は東西勾配を cos(緯度) で割る。原本フル解像度の正本は `TestResults/SolarSystem/shading-validation/anisotropy.json` の `corrected`。
+  月 0.1253、据え置く Umbriel 0.0531・Oberon 0・Miranda 0.1506、処理する 14 天体 0.2507〜0.5156 (2026-10-25) に基づき、しきい値 `MINIMUM_ANISOTROPY=0.2` を維持する。
+  これは原本の分類であり再生成後の品質の合格値ではない。再生成の完了と画質は別に判定する。
+- **水星**: USGS MESSENGER MDIS 全球カラーモザイク v3 の 750 nm(`mercury-usgs-messenger-colour665`、797,507,691 B、各緯度で最も低い入射角の画像を測光補正)。
+  8 ビットは I/F の線形の伸張なので線形として読み、欠測を埋め、平均 0.12 の線形に合わせて灰褐色の係数をかける(輝度の平均 0.113、定義の `MeanAlbedo`)。極の近くは太陽が常に低く陰影が残る。
+- **火星**: ESA Mars Express OMEGA の 1.08 µm 反射率(`mars-esa-omega-albedo-r1080`、CC BY-NC 3.0 IGO、**デモと派生データの非営利限定配布を利用者が承認**)。
+  縦縞(軌道ごとの較正の差)を除き、可視の平均 0.16 に合わせる。色相は反射率から決める(暗い地域は灰褐色、明るい地域は赤褐色、高緯度の明るい所は極冠の白)。
+  Viking 彩色は暗い地域やヘラスを青灰色に塗っている(芸術的な彩色)ので色相に使わない。拡大すると OMEGA の観測帯ごとの四角い明るさのむらが残る(縞の除去では消えない)。
+- **着陸地点**: 色の元画像で足元と周りが全球平均に近い候補を `Tools/GenerateSolarSurfaceLandingSites.py` で選び(`SolarSurfaceLandingSites.g.cs`、各 1500 点)、
+  `SolarLandingSiteChooser` が太陽高度 12〜45° の候補から理想の地点に近いものを選ぶ。元画像の sha256 が変わったら表を作り直す(EditMode の照合テストは Inconclusive になる)。
+- **遠景の球のテクスチャ**: 地表と同じ元データから作る(水星・火星: `Tools/PrepareSolarSystemAlbedoGlobes.py`)。陰影の無い元データがある天体は差し替えた
+  (`Tools/PrepareSolarSystemShadingFreeGlobes.py`): タイタン = Cassini ISS 938 nm 正規アルベド PIA22770、金星 = Magellan 高度計の Fresnel 反射率
+  (放射角の補正が無いので緯度ごとの中央値をそろえ、欠測はなめらかに埋める。照明の陰影を含まない物質の性質で、可視の色ではない)。
+- **陰影の無い地図が公開されていない天体**(Callisto・Ganymede・Europa・Rhea・Dione・Tethys・Enceladus・Iapetus・Triton・Ceres・Ariel・Titania・Pluto・Charon の 14 天体): 画像処理で陰影を除く
+  (`Tools/PrepareSolarSystemDeshadedGlobes.py`、手法は `Tools/RemoveShadingFromMosaic.py` の冒頭)。区画ごとに光の方位を推定し、太陽の向きに平行な周波数の
+  余分なパワーだけを Wiener で弱め、陰影の無い所の模様を戻し、影の画素を周りで埋める。除いた陰影から高さ(区画より細かい尺度、入射角 60° と仮定した目安)も解き、
+  `Build/SolarSurfaces/_shape-from-shading/<天体>-height.f32` に置く(まだ描画には使っていない)。冥王星・カロンは New Horizons のボンドアルベド地図を低い周波数の正解にする。
+  Umbriel・Oberon・Miranda は補正済み anisotropy が 0.2 未満のため原本を維持する。Io・Mimas・Phobos・Deimos はこの処理に含めない。
+  色相は元のままではなく、`trust = L/(L+0.25×面積平均L)` で元の RGB/輝度と全球平均を混ぜ、暗い画素ほど平均へ寄せる。
+  原本は `TestResults/SolarSystem/speckle/old-globes/` に保持して sha256 を照合する。既存行は高さ JSON の sourceSha256、以後は manifest の deshade.inputSha256 を根拠とし、原本欠落時は二重処理を拒否する。
+  1 天体単位でテクスチャ・高さ・manifest を一時生成して置換し、古い validation を除去する。元の幅を hop の倍数へ伸縮しない。
+- **合成検証**: `python -B Tools/ValidateShadingRemovalOnMoon.py --width 1024 --directions 8`。
+  月の実測 LROC 反射率と LOLA 高さから Tycho 周辺 (43.3°S, 11.4°W) を接平面近似で合成する。入射角 70°、光の向き 0〜315°を 45°刻みの 8 方向。
+  2026-10-25 の最終受入は `TestResults/SolarSystem/shading-validation/sign-gates-20261025-151159/report.json` を正本とする。
+  `synthetic=true`、8 方向、`passed=true`、全 `checks=true`。`algorithmSha256` は `cb12a69d8cd1...`、`validatorSha256` は `2874975fceba...` で、受入時の現行ファイルと一致することを確認した。
+
+  | 指標 (8 方向) | 最小〜最大 | 平均 |
+  | --- | --- | --- |
+  | 対数輝度誤差の標準偏差の低減 | 53.58〜55.93% | 54.72% |
+  | 推定光方向の誤差が 90°未満の区画率 | 67.03〜82.42% | 72.94% |
+  | 推定高さと正解の細部高さの相関 | 0.231〜0.372 | 0.299 |
+
+  report の `shadingRmsBefore` / `residualRms` は実装上 `std` であり、この表も標準偏差の比である。全 8 方向の高さ相関が正で、出力・指標の全数が有限、全方向で反射率相関が改善したことをゲートで確認する。
+  本体の別の自己検査 (`python -B Tools/RemoveShadingFromMosaic.py --self-test`) は、既知光 8 方向 × クレーター中心を含む 18 区画 = 144 判定で符号がすべて正解。同日の独立検証では、意図的に光方向を 180°反転した実装を FAIL と判定した。軸の反対称性だけで合格させない。
+  再実行は `--output TestResults/SolarSystem/shading-validation/<新しいRunId>` で別の結果を保存し、実行コードと report の SHA-256、有限値・全方向で正の高さ相関などのゲートを照合する。
+  これは**合成入力**での結果であり、実モザイクの地形が正しいことを示さない。以前の単発実験の signed height・方向精度の数値は廃止し、現行の根拠に使用しない。
+  単一画像では反射率と地形を一意に分離できず、山地では光の向きが逆になり、太陽方向の反射率の細部も弱まる。絶対高度・低周波高さは復元しない。極域 (およそ ±85°より外) は reflect 境界補間による向きの反転があり、信頼できる高さとは扱わない。

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "policy": "Original downloads for the SolarSystem demo (not versioned; see Originals/.gitignore). Every file is distributed by NASA / JPL / NAIF or by the USGS Astrogeology Science Center (Astropedia / planetarymaps.usgs.gov, NASA mission data processed by the USGS). use=texture files are processed into Assets/Omni/Demos/SolarSystem/Textures by Tools/PrepareSolarSystemTextures.py; use=validation files are only used to check the reprojection and are never shipped; use=model-data files are parsed by Tools/GenerateSolarSystemModelData.py into generated C# tables. sha256 is recorded on first verified download and checked afterwards (volatile=true: HTML pages whose markup may change; a mismatch is reported as a warning and the generator validates the parsed table instead).",
+  "policy": "Original SolarSystem downloads (not versioned; see Originals/.gitignore) from NASA / JPL / NAIF, USGS and ESA Planetary Science Archive. Current albedo includes MESSENGER colour665, Mars OMEGA, Cassini ISS PIA22770, Magellan Fresnel reflectivity and New Horizons Bond albedo. Earlier sources are retained for provenance or orientation checks (currentRole / supersededBy). Per-body processing is recorded in derived.manifest.json; there is no universal generator. Tools are local-only and absent from new clones. use=validation inputs are not shipped; use=model-data inputs generate C# tables. sha256 is recorded on approved download and checked afterwards (volatile HTML: warn and validate parsed tables). redistributable=true only permits redistribution under the entry licence and restrictions; it never implies commercialUse=true. ESA OMEGA and its adaptations use CC BY-NC 3.0 IGO. The Demo and AloneCraft demo-derived datasets are non-commercial only under Packaging/DEMO-LICENSE.md; Core/Samples commercial licensing and independent upstream rights are unchanged.",
   "root": "ExternalData/SolarSystem/Originals",
   "files": [
     {
@@ -14,7 +14,9 @@
       "attribution": "NASA/Johns Hopkins University Applied Physics Laboratory/Carnegie Institution of Washington (MESSENGER, PIA15063)",
       "redistributable": true,
       "sha256": "23002643befb2ff5cca895b0154241b1e4cb02b7f2d97911d8ac970e9461466c",
-      "bytes": 18825470
+      "bytes": 18825470,
+      "currentRole": "Legacy source retained for provenance or orientation checks; not current display albedo",
+      "supersededBy": "mercury-usgs-messenger-colour665"
     },
     {
       "id": "venus-magellan",
@@ -27,7 +29,9 @@
       "attribution": "NASA/JPL-Caltech, stitched from Magellan radar imagery (JPL/Caltech planetary maps)",
       "redistributable": true,
       "sha256": "e395bced59e95339efbdd002d4a0bbbf81fe323a6694f3a4039120560c80e789",
-      "bytes": 1166974
+      "bytes": 1166974,
+      "currentRole": "Legacy source retained for provenance or orientation checks; not current display albedo",
+      "supersededBy": "venus-usgs-magellan-fresnel4641"
     },
     {
       "id": "jupiter-cassini-pia07782",
@@ -66,7 +70,9 @@
       "attribution": "NASA/JPL-Caltech, Mars 3D model",
       "redistributable": true,
       "sha256": "0d27fc65fe3e6a5847cf0cd3a5c951538afdd49bd0513607d8a70e8ab1d8d7ac",
-      "bytes": 4032148
+      "bytes": 4032148,
+      "currentRole": "Legacy source retained for provenance or orientation checks; not current display albedo",
+      "supersededBy": "mars-esa-omega-albedo-r1080"
     },
     {
       "id": "saturn-vtad",
@@ -589,7 +595,9 @@
       "attribution": "USGS Astrogeology / NASA/JHUAPL/Carnegie (MESSENGER MDIS), Mercury global mosaic 250m",
       "redistributable": true,
       "sha256": "720938d9a403803b016e88d22d58cddbbf4fe8cb99f652c90f19b5a1bc946c76",
-      "bytes": 1880562441
+      "bytes": 1880562441,
+      "currentRole": "Legacy source retained for provenance or orientation checks; not current display albedo",
+      "supersededBy": "mercury-usgs-messenger-colour665"
     },
     {
       "id": "mars-usgs-viking-mdim21-232m",
@@ -602,7 +610,9 @@
       "attribution": "USGS Astrogeology / NASA (Viking Orbiter), Mars MDIM 2.1 global mosaic 232m",
       "redistributable": true,
       "sha256": "1342e51f10cb0f0763bb54ca68b4c2de4bc2add27c73a95239c409414e43376b",
-      "bytes": 4247470869
+      "bytes": 4247470869,
+      "currentRole": "Legacy source retained for provenance or orientation checks; not current display albedo",
+      "supersededBy": "mars-esa-omega-albedo-r1080"
     },
     {
       "id": "pluto-usgs-newhorizons-300m",
@@ -774,7 +784,164 @@
       "bytes": 36708552,
       "format": "JPEG (YCbCr), 1 km/px equirectangular (GeoTransform x0 -10670000, 1000 m/px; Mars sphere 3396190 m; central meridian 0, longitude positive east, so column 0 = longitude -180), about 21340x10670",
       "bytesVerifiedBy": "HTTP HEAD Content-Length; sha256 is recorded on the first approved download",
-      "sha256": "fdfcd335559c3dc67052b7e8a9565d850e336ac0d1f3ea7f5eb7826ffb44ecb2"
+      "sha256": "fdfcd335559c3dc67052b7e8a9565d850e336ac0d1f3ea7f5eb7826ffb44ecb2",
+      "currentRole": "Legacy source retained for provenance or orientation checks; not current display albedo",
+      "supersededBy": "mars-esa-omega-albedo-r1080"
+    },
+    {
+      "id": "mercury-usgs-messenger-loi166",
+      "provider": "usgs",
+      "use": "surface-albedo",
+      "approval": "required",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Mercury_MESSENGER_MDIS_Basemap_LOI_Mosaic_Global_166m.tif",
+      "landingPage": "https://astrogeology.usgs.gov/search/map/mercury_messenger_mdis_basemap_loi_global_mosaic_166m",
+      "path": "USGS/Mercury_MESSENGER_MDIS_Basemap_LOI_Mosaic_Global_166m.tif",
+      "license": "US-Government-Work (USGS Astropedia; NASA MESSENGER MDIS). Access constraints: none; use constraint: please cite authors",
+      "attribution": "Applied Coherent Technology Corporation; NASA/JHUAPL/ASU/Carnegie Science (MESSENGER MDIS Basemap LOI, MESS-H-MDIS-5-RDR-LOI-V1.0); USGS Astrogeology",
+      "redistributable": true,
+      "bytes": 4247471083,
+      "format": "8-bit single band GeoTIFF, 92160x46080, 256 px/deg (166 m/px), simple cylindrical, longitude -180..180 east positive; low-incidence 750 nm reflectance (I/F stretched 0.005..~0.2), photometrically normalized (Kaasalainen-Shkuratov) - an albedo-oriented basemap without the oblique-light shading of the morphology mosaic",
+      "bytesVerifiedBy": "HTTP HEAD Content-Length; sha256 is recorded on the first approved download",
+      "sha256": "8ce6dc7e57e727af8d2f07bbf7b929ba29081d15399ede7311cbc5cb2c9c398a",
+      "currentRole": "Legacy source retained for provenance or orientation checks; not current display albedo",
+      "supersededBy": "mercury-usgs-messenger-colour665"
+    },
+    {
+      "id": "mars-esa-omega-albedo-r1080",
+      "url": "https://archives.esac.esa.int/psa/ftp/MARS-EXPRESS/OMEGA/MEX-M-OMEGA-5-DDR-GLOBAL-MAPS-V1.0/DATA/ALBEDO/ALBEDO_R1080_EQU_MAP.IMG",
+      "path": "ESA/OMEGA/ALBEDO_R1080_EQU_MAP.IMG",
+      "bytes": 207360000,
+      "format": "int16 LSB, 14400x7200, simple cylindrical (-180..180 E, 90..-90 N), 40 px/deg (1.48 km/px); albedo = DN*1.4522365285e-5 + 0.52414565669 (I/F / cos i at 1.08 um, Lambertian), missing -32768",
+      "provider": "esa",
+      "use": "surface-albedo",
+      "approval": "required",
+      "landingPage": "https://www.cosmos.esa.int/web/psa/mars-maps",
+      "license": "CC BY-NC 3.0 IGO; ESA Space Science Archives Terms; non-commercial only. Commercial use needs prior ESA authorisation (data.licences@esa.int).",
+      "attribution": "ESA, J. Carter (Mars Express OMEGA); ESA/Mars Express/OMEGA (PI J.-P. Bibring, IAS); downloaded from the ESA Planetary Science Archive (https://psa.esa.int); Ody et al. 2012, JGR Planets 117, doi:10.1029/2012JE004117",
+      "redistributable": true,
+      "commercialUse": false,
+      "bytesVerifiedBy": "HTTP HEAD Content-Length; sha256 is recorded on the first approved download",
+      "sha256": "3fc99ad4190ba509492e2d2435f561c37f87251a96d037b596526e45c801e9c5",
+      "licenseUrl": "https://creativecommons.org/licenses/by-nc/3.0/igo/",
+      "termsUrl": "https://www.cosmos.esa.int/web/esdc/terms-and-conditions",
+      "redistributionRestrictions": [
+        "Non-commercial use and redistribution only",
+        "Retain attribution, licence link and identify modifications",
+        "Commercial use requires prior ESA authorisation; no endorsement implied"
+      ]
+    },
+    {
+      "id": "mars-esa-omega-albedo-r1080-label",
+      "url": "https://archives.esac.esa.int/psa/ftp/MARS-EXPRESS/OMEGA/MEX-M-OMEGA-5-DDR-GLOBAL-MAPS-V1.0/DATA/ALBEDO/ALBEDO_R1080_EQU_MAP.LBL",
+      "path": "ESA/OMEGA/ALBEDO_R1080_EQU_MAP.LBL",
+      "bytes": 4530,
+      "format": "PDS3 label",
+      "provider": "esa",
+      "use": "surface-albedo",
+      "approval": "required",
+      "landingPage": "https://www.cosmos.esa.int/web/psa/mars-maps",
+      "license": "CC BY-NC 3.0 IGO; ESA Space Science Archives Terms; non-commercial only. Commercial use needs prior ESA authorisation (data.licences@esa.int).",
+      "attribution": "ESA, J. Carter (Mars Express OMEGA); ESA/Mars Express/OMEGA (PI J.-P. Bibring, IAS); downloaded from the ESA Planetary Science Archive (https://psa.esa.int); Ody et al. 2012, JGR Planets 117, doi:10.1029/2012JE004117",
+      "redistributable": true,
+      "commercialUse": false,
+      "bytesVerifiedBy": "HTTP HEAD Content-Length; sha256 is recorded on the first approved download",
+      "sha256": "29090cdd36641eefe2af8a251483a16fb93be077e2ad61625a5df1714ae2a122",
+      "licenseUrl": "https://creativecommons.org/licenses/by-nc/3.0/igo/",
+      "termsUrl": "https://www.cosmos.esa.int/web/esdc/terms-and-conditions",
+      "redistributionRestrictions": [
+        "Non-commercial use and redistribution only",
+        "Retain attribution, licence link and identify modifications",
+        "Commercial use requires prior ESA authorisation; no endorsement implied"
+      ]
+    },
+    {
+      "id": "mercury-usgs-messenger-colour665",
+      "provider": "usgs",
+      "use": "surface-albedo",
+      "approval": "required",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Mercury_MESSENGER_ClrMosaic_global_665m_v3.tif",
+      "landingPage": "https://astrogeology.usgs.gov/search/map/mercury_messenger_mdis_global_color_mosaic_665m",
+      "path": "USGS/Mercury_MESSENGER_ClrMosaic_global_665m_v3.tif",
+      "license": "US-Government-Work (USGS Astropedia; NASA MESSENGER MDIS). Access constraints: public domain; use constraint: please cite authors",
+      "attribution": "NASA/JHUAPL/Carnegie Institution of Washington (MESSENGER MDIS WAC global color mosaic v3); USGS Astrogeology; Becker et al. 2009 (Eos 90, P21A-1189), Hawkins et al. 2009 (SPIE 7441)",
+      "redistributable": true,
+      "bytes": 797507691,
+      "format": "8-bit 3-band GeoTIFF, 23054x11527, 64 px/deg (665 m/px), equirectangular -180..180 east positive; bands R=1000 nm, G=750 nm, B=430 nm, photometrically corrected I/F linearly stretched (G: 0.0193207..0.161358); images at low emission and near-minimum solar incidence for each latitude",
+      "bytesVerifiedBy": "HTTP HEAD Content-Length; sha256 is recorded on the first approved download",
+      "sha256": "dfd0af2895bc91b028576359b2a0da6c86b5381619fd8e6d58d7d62876362032"
+    },
+    {
+      "id": "titan-cassini-iss-pia22770",
+      "provider": "nasa",
+      "url": "https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia22/pia22770/PIA22770.tif",
+      "landingPage": "https://pds-rings.seti.org/press_releases/pages/PIA22xxx/PIA22770.html",
+      "path": "NASA/PIA22770.tif",
+      "bytes": 10946022,
+      "format": "TIFF 5760x2880, 16 px/deg, global mosaic of normal albedo at 938 nm (Cassini ISS, 9,873 images, haze removed by radiative transfer, seamless); first column longitude 0 deg, east positive, row 0 north",
+      "license": "NASA/JPL image use policy (Photojournal): free use with credit",
+      "attribution": "NASA/JPL-Caltech/Univ. Arizona (Cassini ISS), PIA22770 'Titan Mosaic: The Surface Under the Haze'",
+      "approval": "required",
+      "use": "albedo",
+      "bytesVerifiedBy": "HTTP HEAD Content-Length; sha256 is recorded on the first approved download",
+      "redistributable": true,
+      "sha256": "63cb2442772dd9256ac24c1026f341bc827d527707e7a4b8dc4eb51cfb229ec4",
+      "firstLongitudeDegrees": 0.0,
+      "longitudePositive": "east",
+      "row0": "north"
+    },
+    {
+      "id": "pluto-nh-bond-albedo",
+      "provider": "nasa",
+      "url": "https://pdssbn.astro.umd.edu/holdings/pds4-nh_derived-v4.0/plutosystem_geophysics/albedo/nh_pluto_bond.img",
+      "landingPage": "https://pdssbn.astro.umd.edu/holdings/pds4-nh_derived-v4.0/plutosystem_geophysics/albedo/",
+      "path": "PDS/nh_pluto_bond.img",
+      "bytes": 1043000,
+      "format": "uint8 1490x700 (lines), equirectangular 4.1389 px/deg (5.01 km/px), first column longitude 0 (central meridian 180), east positive, rows from 90N to about 79S; bolometric Bond albedo = DN/255, missing 0",
+      "license": "NASA PDS public data (New Horizons derived data, PDS Small Bodies Node)",
+      "attribution": "NASA/JHUAPL/SwRI New Horizons LORRI; Buratti et al. 2017 (Icarus 287), PDS SBN pds4-nh_derived-v4.0 plutosystem_geophysics",
+      "approval": "required",
+      "use": "albedo",
+      "bytesVerifiedBy": "HTTP HEAD Content-Length; sha256 is recorded on the first approved download",
+      "redistributable": true,
+      "sha256": "9b24754d34594e4c0dc74c6b07b2aa10b983fbd18dcaa35c6cad1f4b56fc7594"
+    },
+    {
+      "id": "charon-nh-bond-albedo",
+      "provider": "nasa",
+      "url": "https://pdssbn.astro.umd.edu/holdings/pds4-nh_derived-v4.0/plutosystem_geophysics/albedo/nh_charon_bond.img",
+      "landingPage": "https://pdssbn.astro.umd.edu/holdings/pds4-nh_derived-v4.0/plutosystem_geophysics/albedo/",
+      "path": "PDS/nh_charon_bond.img",
+      "bytes": 1062600,
+      "format": "uint8 1518x700 (lines), equirectangular 4.2167 px/deg (2.51 km/px), first column longitude -180 (central meridian 0), east positive, rows from 90N to about 76S; bolometric Bond albedo = DN/255, missing 0",
+      "license": "NASA PDS public data (New Horizons derived data, PDS Small Bodies Node)",
+      "attribution": "NASA/JHUAPL/SwRI New Horizons LORRI; Buratti et al. 2017 (Icarus 287), PDS SBN pds4-nh_derived-v4.0 plutosystem_geophysics",
+      "approval": "required",
+      "use": "albedo",
+      "bytesVerifiedBy": "HTTP HEAD Content-Length; sha256 is recorded on the first approved download",
+      "redistributable": true,
+      "sha256": "7e58c10961d1721bc2912e7cd48254f54abf22f1e09351aa5cdc80845f1fab11"
+    },
+    {
+      "id": "venus-usgs-magellan-fresnel4641",
+      "provider": "usgs",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Venus_Magellan_FresnelReflectivity_Global_4641m.tif",
+      "landingPage": "https://astrogeology.usgs.gov/search/map/venus_magellan_fresnel_reflectivity_global_4641m",
+      "path": "USGS/Venus_Magellan_FresnelReflectivity_Global_4641m.tif",
+      "bytes": 33600332,
+      "format": "8-bit GeoTIFF about 8193x4097, global equirectangular, Magellan altimeter Fresnel reflectivity (not corrected for emission angle, roughness or slope), 0 = no data; first column longitude -180 deg, east positive, row 0 north; reflectivity = DN*0.005 - 0.005 (valid DN only)",
+      "license": "US-Government-Work (USGS Astropedia; NASA Magellan). Access: public domain; please cite authors",
+      "attribution": "NASA/JPL Magellan; Ford & Pettengill 1992 (JGR 97); Pettengill et al. 1992; USGS Astrogeology",
+      "approval": "required",
+      "use": "albedo",
+      "bytesVerifiedBy": "HTTP HEAD Content-Length; sha256 is recorded on the first approved download",
+      "redistributable": true,
+      "sha256": "eb0973cd313bafa5c7c352d62ffe49ca9162ff212f44104c0f34058dfa517318",
+      "firstLongitudeDegrees": -180.0,
+      "longitudePositive": "east",
+      "row0": "north",
+      "dnScale": 0.005,
+      "dnOffset": -0.005,
+      "noDataDN": 0
     }
   ]
 }
