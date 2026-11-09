@@ -1,7 +1,6 @@
-// 土星の環の描画。Radial(対数圧縮)に対応した半透明シェーダーで、keywordは使いません。
-// 環のMeshは土星の子(単位直径の球と同じ座標系)で、上下2層(Cull Back)。照明は土星の太陽方向(SolarShading.hlsl)で、
-// 太陽側の面は反射、反対側の面は透過光だけにし、土星の本影が環へ落ちます(楕円体の影の円筒)。
-// パス構造・Radial契約・BRG用の約束は、SolarBodyLitと同じです(UnityPerMaterialは同一、頂点関数は1引数)。
+// 土星の遠景円環。固定粒fieldの断面積・半径のmipと球面法線分布を使う。
+// 近中景と同じ投影径の重みで寄与を分け、平面法線のcosを粒の反射に流用しない。
+// 土星の本影とLogical/Radial深度の契約は維持する。
 Shader "Omni/SolarSystem/SolarRing"
 {
     Properties
@@ -46,6 +45,8 @@ Shader "Omni/SolarSystem/SolarRing"
             "OmniRadial" = "True"
         }
 
+
+
         Pass
         {
             Name "ForwardLit"
@@ -65,9 +66,7 @@ Shader "Omni/SolarSystem/SolarRing"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
             #include "Assets/Omni/Demos/SolarSystem/Shaders/Common/SolarDepthInvariance.hlsl"
             #include "Assets/Omni/Demos/SolarSystem/Shaders/Common/SolarShading.hlsl"
-
-            TEXTURE2D(_BaseMap);   SAMPLER(sampler_BaseMap);
-
+            #include "Assets/Omni/Demos/Shared/Shaders/SaturnRingIce.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
                 float4 _BaseColor;
@@ -75,6 +74,15 @@ Shader "Omni/SolarSystem/SolarRing"
                 float4 _SolarRadii;
                 float4 _SolarRing;
             CBUFFER_END
+            #include "Assets/Omni/Demos/SolarSystem/Shaders/Common/SolarRingGeometry.hlsl"
+
+            TEXTURE2D(_BaseMap);   SAMPLER(sampler_BaseMap);
+            TEXTURE2D(_SaturnRingParticleAtlas); SAMPLER(sampler_SaturnRingParticleAtlas);
+            float4 _SaturnRingParticleStatistics;float _SaturnRingDebug,_SaturnDebugExposure;
+            // Explicit owned capture only; zero leaves ordinary/debug rendering unchanged.
+            float _SaturnRingFarProbe;
+
+
 
             struct Attributes
             {
@@ -98,18 +106,18 @@ Shader "Omni/SolarSystem/SolarRing"
                 UNITY_SETUP_INSTANCE_ID(input);
                 Varyings output = (Varyings)0;
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
-                float3 positionOS = input.positionOS.xyz;
+                float3 positionOS = RingAdaptivePosition(input.positionOS.xyz,input.uv);
                 if (OmniRadialUsesLogicalTransform())
                 {
-                    output.positionCS = SolarInvariantLogicalClip(positionOS);
+                    output.positionCS = OmniRadialInvariantLogicalClip(positionOS);
                 }
                 else
                 {
-                    output.positionCS = SolarInvariantObjectClip(positionOS);
+                    output.positionCS = OmniRadialInvariantObjectClip(positionOS);
                 }
                 // 上の層は+Y(北)向き、下の層は−Y向きの法線を持つ。
                 output.layerSign = input.normalOS.y >= 0.0 ? 1.0 : -1.0;
-                output.positionOS = SolarInvariantDepthPosition(positionOS);
+                output.positionOS = OmniRadialInvariantDepthPosition(positionOS);
                 // uvは写像後のclip-Wではなく物理clip-Wで補間する(positionOS.wを掛け、fragmentで割る。Docs/OmniUniversalInvariants.md「手書きRadialシェーダー」)。
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap) * output.positionOS.w;
                 return output;
@@ -127,10 +135,25 @@ Shader "Omni/SolarSystem/SolarRing"
                 half4 ring = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv / max(input.positionOS.w, 1.0e-30));
                 float3 sunLocal = _SolarSun[body].xyz;
                 float irradiance = _SolarSun[body].w;
-                // 太陽側の面は反射(cos)、反対側の面は透過光(弱い)。環の面の法線は赤道面の北(Y)。
-                float signedCosine = sunLocal.y * input.layerSign;
-                float reflected = saturate(signedCosine);
-                float transmitted = saturate(-signedCosine) * _SolarRing.x;
+                float3 eyeOS=RingEyeObjectPosition();
+                float3 eyeLocal=eyeOS*(2*_SolarRadii.xyz);
+                float3 delta=positionLocal-eyeLocal;
+                float distance=max(length(delta),.001);
+                float3 viewDir=-delta/distance;
+                float radius=length(positionLocal.xz);
+                float band=radius<74658000||radius>136780000?0:radius<92000000?.3:radius<117580000?1:radius<122170000?.025:.65;
+                band*=.8+.2*sin(radius/15000);
+                float projection=.5*_ScreenParams.y*abs(unity_CameraProjection._m11);
+                float2 grainData=SAMPLE_TEXTURE2D(_SaturnRingParticleAtlas,sampler_SaturnRingParticleAtlas,positionLocal.xz/256).rg;
+                float effectiveRadius=grainData.r>1e-5?grainData.g/grainData.r:_SaturnRingParticleStatistics.y;
+                float pixels=2*effectiveRadius*sqrt(band)*projection/distance;
+                float detail=smoothstep(.3,1.5,pixels);
+                float atlas=grainData.r;
+                // minificationで同じ断面積の平均へ収束する。粒が未解像のため画素位置の個粒一致は主張しない。
+                float tau=atlas*band;
+                float alpha=OmniSaturnFarCoverage(tau,abs(viewDir.y),detail);
+                if(abs(_SaturnRingFarProbe)<.5)clip(alpha-1e-5);
+                float3 sphereLight=OmniSaturnRingSphereMean(normalize(sunLocal),viewDir);
                 // 土星(回転楕円体)の本影。楕円体を単位球へ正規化して、太陽へ向かう光線が球に入るかを見る。
                 float3 radii = _SolarRadii.xyz;
                 float3 p = positionLocal / radii;
@@ -138,10 +161,16 @@ Shader "Omni/SolarSystem/SolarRing"
                 float closest = -dot(p, d) / dot(d, d);
                 float axisDistance = length(cross(p, d)) / length(d);
                 float shadow = (closest > 0.0 && _SolarShadowsOff < 0.5) ? smoothstep(1.0, 1.0 - 0.003, axisDistance) : 0.0;
-                float lit = (reflected + transmitted) * (1.0 - shadow);
-                float3 color = ring.rgb * _BaseColor.rgb * (irradiance * lit + 0.015);
-                outputColor = half4(color, ring.a * _SolarRing.y);
-                outputDepth = SolarInvariantFragmentDepth(input.positionOS, input.positionCS.z);
+                float3 color = sphereLight * _BaseColor.rgb * (irradiance * .6 * (1.0-shadow));
+                if(_SaturnRingDebug>.5)color=float3(.4,.15,1)*exp2(-_SaturnDebugExposure);
+                outputColor = half4(color, alpha * _SolarRing.y);
+                if(_SaturnRingFarProbe < -.5)discard;
+                if(_SaturnRingFarProbe > .5){
+                    float3 probe=_SaturnRingFarProbe<1.5?float3(detail,alpha,abs(viewDir.y)):
+                        _SaturnRingFarProbe<2.5?float3(detail,distance/100000,atlas*band*10):float3(1,1,1);
+                    outputColor=half4(probe,1);
+                }
+                outputDepth = OmniRadialResolveFragmentDepth(input.positionOS, input.positionCS.z);
             }
             ENDHLSL
         }
@@ -156,11 +185,31 @@ Shader "Omni/SolarSystem/SolarRing"
 
             HLSLPROGRAM
             #pragma target 4.5
-            #pragma vertex OmniPickingVert
-            #pragma fragment OmniPickingPickFrag
+            #pragma vertex RingAdaptivePickingVert
+            #pragma fragment RingAdaptivePickFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
+            CBUFFER_START(UnityPerMaterial)
+                float4 _BaseMap_ST;
+                float4 _BaseColor;
+                float4 _SolarBody;
+                float4 _SolarRadii;
+                float4 _SolarRing;
+            CBUFFER_END
+            #include "Assets/Omni/Demos/SolarSystem/Shaders/Common/SolarRingGeometry.hlsl"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialPickingPass.hlsl"
+            OmniPickingVaryings RingAdaptivePickingVert(OmniPickingAttributes input){
+                UNITY_SETUP_INSTANCE_ID(input);
+                input.positionOS.xyz=RingAdaptivePosition(input.positionOS.xyz,RingPickingMeshUV(input.positionOS.xyz));
+                return OmniPickingVert(input);
+            }
+            void RingAdaptivePickFrag(OmniPickingVaryings input,out half4 color:SV_Target,out float depth:SV_Depth){
+                RingPickingDomain(input.positionOS);OmniPickingPickFrag(input,color,depth);
+            }
+            void RingAdaptiveSelectionFrag(OmniPickingVaryings input,out half4 color:SV_Target,out float depth:SV_Depth){
+                RingPickingDomain(input.positionOS);OmniPickingSelectionFrag(input,color,depth);
+            }
+
             ENDHLSL
         }
 
@@ -174,11 +223,31 @@ Shader "Omni/SolarSystem/SolarRing"
 
             HLSLPROGRAM
             #pragma target 4.5
-            #pragma vertex OmniPickingVert
-            #pragma fragment OmniPickingSelectionFrag
+            #pragma vertex RingAdaptivePickingVert
+            #pragma fragment RingAdaptiveSelectionFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
+            CBUFFER_START(UnityPerMaterial)
+                float4 _BaseMap_ST;
+                float4 _BaseColor;
+                float4 _SolarBody;
+                float4 _SolarRadii;
+                float4 _SolarRing;
+            CBUFFER_END
+            #include "Assets/Omni/Demos/SolarSystem/Shaders/Common/SolarRingGeometry.hlsl"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialPickingPass.hlsl"
+            OmniPickingVaryings RingAdaptivePickingVert(OmniPickingAttributes input){
+                UNITY_SETUP_INSTANCE_ID(input);
+                input.positionOS.xyz=RingAdaptivePosition(input.positionOS.xyz,RingPickingMeshUV(input.positionOS.xyz));
+                return OmniPickingVert(input);
+            }
+            void RingAdaptivePickFrag(OmniPickingVaryings input,out half4 color:SV_Target,out float depth:SV_Depth){
+                RingPickingDomain(input.positionOS);OmniPickingPickFrag(input,color,depth);
+            }
+            void RingAdaptiveSelectionFrag(OmniPickingVaryings input,out half4 color:SV_Target,out float depth:SV_Depth){
+                RingPickingDomain(input.positionOS);OmniPickingSelectionFrag(input,color,depth);
+            }
+
             ENDHLSL
         }
     }

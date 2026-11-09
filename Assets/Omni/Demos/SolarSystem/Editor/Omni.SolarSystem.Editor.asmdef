@@ -2,6 +2,7 @@
     "name": "Omni.SolarSystem.Editor",
     "rootNamespace": "Omni.SolarSystem.Editor",
     "references": [
+        "Omni.Experimental.VirtualGeometry.Editor",
         "Omni.Exploration.Core",
         "Omni.SolarSystem.Runtime",
         "Omni.Streaming.Core",

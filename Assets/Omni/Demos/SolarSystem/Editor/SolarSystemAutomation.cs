@@ -56,6 +56,8 @@ namespace Omni.SolarSystem.Editor{
             if(!File.Exists(Request)){return;}
             string text=File.ReadAllText(Request).Trim();File.Delete(Request);
             try{
+                if(text=="saturn-ring-test"){RunTests("Omni.SolarSystem.Tests.SaturnRingDistanceTests");return;}
+                if(text=="saturn-ring-gpu-test"){RunTests("Omni.SolarSystem.Tests.SaturnRingReflectionGpuTests;Omni.SolarSystem.Tests.SaturnRingFreeCameraGpuTests");return;}
                 if(text=="test"){RunTests();return;}
                 if(text.StartsWith("shot:",StringComparison.Ordinal)){BeginShots(new[]{text.Substring(5)});return;}
                 if(text=="shots"){BeginShots(SolarSystemShots.All.Select(s=>s.Id).ToArray());return;}
@@ -70,6 +72,7 @@ namespace Omni.SolarSystem.Editor{
         private static void Write(string body){Directory.CreateDirectory(Path.GetDirectoryName(Response));File.WriteAllText(Response,body);}
 
         internal static string Execute(string text){
+            if(text=="saturn-ring-build"){return SolarSaturnRingAuthoring.Build();}
             if(text=="build"){return SolarSystemSceneBuilder.Build();}
             if(text=="validate"){return SolarSystemValidation.Run();}
             if(text=="status"){return Status();}
@@ -390,10 +393,11 @@ namespace Omni.SolarSystem.Editor{
 
         // ─────────────────────────── テスト ───────────────────────────
 
-        private static void RunTests(){
+        private static void RunTests(string selected=null){
             var api=ScriptableObject.CreateInstance<TestRunnerApi>();
             var callbacks=new TestCallbacks(api);
             api.RegisterCallbacks(callbacks);
+            if(selected!=null){api.Execute(new ExecutionSettings(new Filter{testMode=TestMode.EditMode,assemblyNames=new[]{"Omni.Demo.Tests"},testNames=selected.Split(';')}));return;}
             api.Execute(new ExecutionSettings(
                 new Filter{testMode=TestMode.EditMode,assemblyNames=new[]{"Omni.Demo.Tests"},testNames=new[]{"Omni.SolarSystem.Tests"}},
                 new Filter{testMode=TestMode.EditMode,testNames=RelatedTests}));
