@@ -127,8 +127,8 @@ namespace Omni.Moon.Editor{
             if(!started){
                 if(waitingSince<0){waitingSince=EditorApplication.timeSinceStartup;}
                 var active=UnityEngine.SceneManagement.SceneManager.GetActiveScene();
-                var foundSetup=UnityEngine.Object.FindFirstObjectByType<MoonStreamingSetup>();
-                var foundTour=UnityEngine.Object.FindFirstObjectByType<MoonOrbitTour>();
+                var foundSetup=UnityEngine.Object.FindAnyObjectByType<MoonStreamingSetup>();
+                var foundTour=UnityEngine.Object.FindAnyObjectByType<MoonOrbitTour>();
                 Heartbeat("waiting for the scene objects  scene='"+active.path+"' roots="+active.rootCount+" setup="+(foundSetup!=null)+" initialized="+(foundSetup!=null&&foundSetup.Initialized)+
                     " enabled="+(foundSetup!=null&&foundSetup.isActiveAndEnabled)+" tour="+(foundTour!=null));
                 // Enter Play Mode Options で Scene を再読み込みしない設定だと、Awake が呼ばれないことがある。初期化は冪等なので、ここで呼ぶ。
@@ -193,8 +193,8 @@ namespace Omni.Moon.Editor{
 
         private static bool Initialize(){
             if(HasArgument("-moonDebugViews")){ProbeTimes=DebugProbeTimes;ProbeModes=DebugProbeModes;Shader.SetGlobalTexture("_MoonDebugEquirect",UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>(MoonAlbedoPackBuilder.LrocPath));}
-            setup=UnityEngine.Object.FindFirstObjectByType<MoonStreamingSetup>();
-            tour=UnityEngine.Object.FindFirstObjectByType<MoonOrbitTour>();
+            setup=UnityEngine.Object.FindAnyObjectByType<MoonStreamingSetup>();
+            tour=UnityEngine.Object.FindAnyObjectByType<MoonOrbitTour>();
             camera=tour!=null?tour.GetComponent<Camera>():null;
             if(setup==null||tour==null||camera==null||!setup.Initialized){return false;}
             if(HasArgument("-moonGround")){
