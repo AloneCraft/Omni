@@ -1,3 +1,5 @@
+using System.Collections;
+using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -151,6 +153,26 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(m_Renderer.forceRenderingOff, Is.True);
             RadialRendererSuppressionRegistry.ReleaseTransient(other);
             Assert.That(m_Renderer.forceRenderingOff, Is.False);
+        }
+
+        [Test]
+        public void DestroyedRenderer_ReleaseWithAnotherOwner_RemovesTransientRecord()
+        {
+            RadialRendererTransientSuppressionLease finite =
+                RadialRendererSuppressionRegistry.AcquireTransient(
+                    m_Renderer, RadialTransientSuppressionOwner.FiniteSkinned);
+            RadialRendererTransientSuppressionLease other =
+                RadialRendererSuppressionRegistry.AcquireTransient(
+                    m_Renderer, RadialTransientSuppressionOwner.Diagnostics);
+            Object.DestroyImmediate(m_Renderer);
+
+            Assert.DoesNotThrow(() => RadialRendererSuppressionRegistry.ReleaseTransient(finite));
+            Assert.DoesNotThrow(() => RadialRendererSuppressionRegistry.ReleaseTransient(other));
+            FieldInfo field = typeof(RadialRendererSuppressionRegistry).GetField(
+                "s_TransientEntries", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(field, Is.Not.Null);
+            Assert.That(((IDictionary)field.GetValue(null)).Count, Is.Zero,
+                "破棄済みRendererのmanaged keyを保持しません。");
         }
 
         [Test]
