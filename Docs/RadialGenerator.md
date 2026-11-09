@@ -80,6 +80,10 @@ ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接
 ### 深度（SV_Depth）
 - 画素ごとの写像した深度を書くのは、Forward・Unlit・DepthOnly・DepthNormals・DepthNormalsOnly と、Scene の選択・Picking の Pass だけ（`RadialWarpNode.hlsl` がURPの vert/frag を包む）。ShadowCaster・Meta・MotionVectors・GBuffer・2D の Pass には入らない。
 
+### 面の属性の補間
+
+自己中心の透視 Radial では、深度 wrapper を持つ mesh pass の `PackVaryings`／`UnpackVaryings` 境界で物理 surface 属性を深度と同じ同次重みで運びます（`RadialWarpNode.hlsl`）。Position から生成する模様も、元の面の位置を参照します。Screen Position・instance/stereo ID・任意の Custom Interpolator はこの補正に混ぜません。正投影・客観表示・剛体アンカー等で深度の重みが 1 の経路は恒等です。Shadow／Meta／Fullscreen／Decal は専用の投影契約を維持します。GPU の補間の確認は `GraphRadialContractTests`、実際の変換済み Graph の pass と API ごとのコンパイルは `LogDepthGpuTests` で行います。
+
 ### 視線（View Direction）: 写しの中で自動で差し替え、直せない使い方は警告
 - URP が Graph へ渡す視線（`IN.*ViewDirection`）は、Radial では論理視線にならない（写像後の world 位置から求めた方向になり、球の法線との内積 `mu` がほぼ 0）。URP の `BuildSurfaceDescriptionInputs` が Radial のマクロ置換より前に展開されるため、`RadialWarpNode.hlsl` のフックでは直せない（2026-10-07、実装して確認）。そのまま使うと、球の縁の減光・大気の縁など `mu` に依存する式がずれる（地球で全体が青く明るくなり、ガス惑星でコントラストが約 0.65 倍になった）。
 - そこで変換器は、**生成する写しの Graph の中で**視線を作るノードを差し替える（元の Graph は変えない。`OmniShaderGraphViewDirection.cs`）:
@@ -113,6 +117,10 @@ ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接
 変換できないShader（固定機能の色の計算を使うもの、Built-in専用など）は、利用者が登録表 `OmniRadialShaderSubstitutes`（Create > Omni > Radial Shader Substitutes）で代わりのURP Shaderを指定できます。Materialを切り替えるときだけ代わりのShaderからRadial版を生成し、元のShaderとそのファイルは変えません（標準へ戻すと元のShaderへ戻る）。代わりのShaderは元の全Propertyを同じ名前・同じ型で宣言し、`Hidden/` 以外の名前で、通常の検証を通らなければなりません。表どうしが食い違う、Propertyが足りないなどの場合は理由を出して変換しません（`OmniRadialShaderSubstitutes.TryGetSubstitute`、`RadialMaterialPreparationService`）。
 
 1つの三角形が、写像が大きく曲がる範囲（論理距離で約 1/M より先）までまたがる面（例: Unity標準のPlaneを50倍した床、三角形1つが約50 m）は、頂点ごとの写像では被覆と深度が崩れ、近くの物体を覆うことがあります。こうした面は分割して作ります（`LogDepthGpuTests` の巨大床の診断、DEP-003/004）。
+
+### 手書き inline Pass の深度
+
+通常の URP 手書き Pass に頂点フックが入り、頂点入力・出力、clip 位置への代入、fragment の形が一意に解析できる場合、生成器は空き `TEXCOORD` を使って object 位置を運び、fragment で共通の `OmniRadialResolveFragmentDepth` を使います。既存の深度出力、マクロや条件分岐などで安全に判断できない inline Pass は書き換えず、`UnsupportedInlineDepthUnverified` の診断を出します。この診断はその Pass の描画が正しいことを示しません。include 内にある関数や対象外 Pass はこの inline 判定だけでは評価しないため、別の変換・描画証拠が必要です。
 
 ## 変換保証
 
