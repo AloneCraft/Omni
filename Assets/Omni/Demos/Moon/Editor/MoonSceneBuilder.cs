@@ -24,7 +24,9 @@ namespace Omni.Moon.Editor{
         public const string ThemePath="Assets/Omni/Core/Runtime/UI/UnityDefaultRuntimeTheme.tss";
         public const string LrocPath="Assets/Omni/Demos/PlanetSurface/Textures/LrocGlobal4k.png";
 
+#if OMNI_DEVELOPMENT
         [MenuItem("Window/Omni Development/Moon/Build Moon Scene")]
+#endif
         private static void BuildFromMenu(){
             if(!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()){return;}
             Build();

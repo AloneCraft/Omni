@@ -58,7 +58,9 @@ namespace Omni.Moon.Editor{
             }finally{UnityEngine.Object.DestroyImmediate(texture);}
         }
 
+#if OMNI_DEVELOPMENT
         [MenuItem("Window/Omni Development/Moon/Build Albedo Packs")]
+#endif
         private static void BuildFromMenu(){
             Debug.Log(Build(MoonPackBuilder.DefaultOutput,MoonDefinition.AlbedoMaximumLevel));
             AssetDatabase.Refresh();
