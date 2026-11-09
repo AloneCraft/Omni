@@ -1,0 +1,81 @@
+{
+  "scope": "Recalculation of existing original PNGs; no Unity execution or new product acceptance.",
+  "images": {
+    "original_standard_near": {
+      "path": "Docs/VerificationArtifacts/SceneBrgColor/20261104/01-standard-near.png",
+      "sha256": "69afe192237ba49310fba009d11698324d995ae5153cefa19ad92df9fd789dc6"
+    },
+    "original_omni_near": {
+      "path": "Docs/VerificationArtifacts/SceneBrgColor/20261104/02-omni-near.png",
+      "sha256": "a77a3d1833f8f3f92f34916580658982c6f3e965d9c3a092652a872a801364b1"
+    },
+    "original_omni_huge": {
+      "path": "Docs/VerificationArtifacts/SceneBrgColor/20261104/04-omni-huge-1e21.png",
+      "sha256": "9d3873e07558c5fb5559c3d3aae6c296e71a6b212f90a16ac23d0da35a897400"
+    },
+    "candidate13_omni_near": {
+      "path": "Docs/VerificationArtifacts/SceneBrgColor/20261104-edge13/02-omni-near.png",
+      "sha256": "240c960a253b1a1c94fc639c96b6973683fe08d063398b98f769a8de6fcdab33"
+    },
+    "candidate13_omni_huge": {
+      "path": "Docs/VerificationArtifacts/SceneBrgColor/20261104-edge13/02-omni-near.png",
+      "sha256": "240c960a253b1a1c94fc639c96b6973683fe08d063398b98f769a8de6fcdab33",
+      "localOriginal": "Docs/VerificationArtifacts/SceneBrgColor/20261104-edge13/04-omni-huge-1e21.png",
+      "note": "同じ SHA-256 の収録済み近距離画像を参照する。巨大座標の原画像はローカルに保存。"
+    },
+    "product_standard_near": {
+      "path": "Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/01-standard-near.png",
+      "sha256": "537f58aba63c3069736b6c4999b381351d9d1da1d26ea61b6a067f2360e0bdd2"
+    },
+    "product_omni_near": {
+      "path": "Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/02-omni-near.png",
+      "sha256": "f0b78ecccf719236349945774a96eb9c64015c6787eff8ce0e79f1384a2f8bb0"
+    },
+    "product_omni_huge": {
+      "path": "Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/04-omni-common-1e21.png",
+      "sha256": "f0b78ecccf719236349945774a96eb9c64015c6787eff8ce0e79f1384a2f8bb0"
+    }
+  },
+  "comparisons": {
+    "original_standard_near__original_omni_huge": {
+      "rgb_over_16": 450,
+      "max_rgb_difference": 149,
+      "rgba_different": 126120
+    },
+    "original_omni_near__original_omni_huge": {
+      "rgb_over_16": 435,
+      "max_rgb_difference": 149,
+      "rgba_different": 124992
+    },
+    "candidate13_omni_near__candidate13_omni_huge": {
+      "rgb_over_16": 0,
+      "max_rgb_difference": 0,
+      "rgba_different": 0
+    },
+    "original_standard_near__product_standard_near": {
+      "rgb_over_16": 628,
+      "max_rgb_difference": 149,
+      "rgba_different": 2689
+    },
+    "product_standard_near__product_omni_near": {
+      "rgb_over_16": 0,
+      "max_rgb_difference": 4,
+      "rgba_different": 2064
+    },
+    "product_standard_near__product_omni_huge": {
+      "rgb_over_16": 0,
+      "max_rgb_difference": 4,
+      "rgba_different": 2064
+    },
+    "product_omni_near__product_omni_huge": {
+      "rgb_over_16": 0,
+      "max_rgb_difference": 0,
+      "rgba_different": 0
+    }
+  },
+  "limitations": [
+    "Separate process/time for original and candidate13 standard captures.",
+    "One Fantasy Kingdom scene; not SpeedTree 7/8, all sample scenes, or general LOD/billboard performance."
+  ],
+  "localAuditSha256": "aecf7be62c521600ab4fafcf8ebde1db5b7c37a070feb5ac3a4613a31048278e"
+}
