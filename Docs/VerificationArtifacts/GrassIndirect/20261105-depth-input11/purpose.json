@@ -1,0 +1,7 @@
+{
+  "purpose": "Complete hidden/shadow/reversal controls after10 had shader-binding and GPU recovery but was stopped by the normal-work60s watchdog. No Shader, compute input, vendor/Capture runtime changes.",
+  "delta": "Editor watchdog now transitions once at actual frame3 runtime-catalog completion to its own finite60s capture phase; BGO overall240s unchanged. No rolling extension or automatic pause resume.",
+  "previousFact": "Same-process forward-only26423 GPU instances, depth input corrected642196. Actual all/shadow-off PNGs exist; no final receipt due deadline. Raw10 remains Failed.",
+  "reuse": "Native09 exact shader/runtime/source/Core control; only phase selection and Editor deadline observation differ.",
+  "acceptance": "All visible/hidden/shadow/reversal controls and receipt, per-camera active binding, normal exit, all inputs/source hashes restored. No product adoption or whole corpus acceptance from incomplete evidence."
+}
