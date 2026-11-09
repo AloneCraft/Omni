@@ -26,6 +26,10 @@ Windows Editorの初回全8完走と、Mercury / Venus / Earth / Marsの観測�
 
 品質は別の固定15fps・1920×1080実行で水星の接近・地上画像を確認した（`quality-mercury-legacy` / `quality-mercury-jobs`）。対象近接frameのnotReady / droppedClusters / describeFailedは両方0、地上高度約2.001m、明らかな空画像・診断色・穴は見つからなかった。到着時の描画セル数はLegacy289 / Job＋Burst479で、非同期な細分化の進み方は同一ではない。pending生成が残ることを失敗と扱わず、全理想cutが到着時点で完成したとは主張しない。
 
+## I/O 改善前の後続比較（2026-11-01）
+
+同日の退避改善後は、全８惑星の自然 dt で Legacy 126.293 秒、Jobs＋Burst 131.688 秒。CPU は削減したが、水星近接 frame の悪化条件と実時間の増加が残った。[性能・別実行の品質画像・地形 Gate](../VerificationArtifacts/SolarSystem/20261101-burst-comparison/README.md)は過去の候補条件に限定し、現在の候補の合格には使わない。
+
 ## 後続のローカル I/O と backend 判断（2026-11-01）
 
 後続の Windows Editor 向け記録は、有界ローカル I/O を採用し、既定 backend を Legacy、Jobs＋Burst を明示指定とした。機能回帰211件と地形回帰145件は別実行で成功したが、性能受入は `Unavailable`。候補の識別範囲と未検証条件は[判断と試験の証跡](../VerificationArtifacts/SolarSystem/20261101-streaming-decision/README.md)を参照する。

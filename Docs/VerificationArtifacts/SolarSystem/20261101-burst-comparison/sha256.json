@@ -1,0 +1,16 @@
+{
+  "source": "TestResults/SolarSystem/burst-close-frame/resume-20261101-0433",
+  "note": "性能、画像、地形Gateは別実行。画像とGateに性能Runのソース指紋を流用しない",
+  "files": {
+    "acceptance-analysis.json": "82912472664c31386f389abffb59ded6d13edac935be8a31177b2b23f8b6cfc5",
+    "quality-verification.json": "3e4a6cc5e774ead26435962bbb7078ca1bac38fea433f4073af6f2d5f10e614b",
+    "source-mercury-forward.json": "325cdf0145f3476c11bb2fed207217fe4f7d35d8540fb1ef9418306ffac1a7c9",
+    "source-mercury-reverse.json": "16d48ce972ac9646392ddfed87861f75d1cfcd8da6274143c2333ed276eb7ec5",
+    "source-all-eight.json": "5d9f4d06834de996faf1ef8393f340d1cb911a96750705ad11f21a466c0489fb",
+    "terrain-gate-145.xml": "e3da7c79c483b275cda2281cc630e4838304f7d787e29dc290a9725bd2920e16",
+    "legacy-mercury.png": "6443aa5d3580c1b89787137333afb0d260d0ea42a69a1f224fa928e8f6f0e5d3",
+    "jobs-mercury.png": "cd79e2298566a820a12cd1576fe5952708461100e4f23ae8beba1f5d878ac943",
+    "legacy-mars.png": "6b47dea8d78542a750dac25500d8942ad3e200cd6ccdbc4096256f28e5ead3ae",
+    "jobs-mars.png": "ea9220f1c1447e1321911ef5a9f3f60f4c1603c5ae336824fccb8cd77531948d"
+  }
+}

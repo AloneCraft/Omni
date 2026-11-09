@@ -1,0 +1,7 @@
+# 元の比較・試験記録のバイト列を保持する。
+/acceptance-analysis.json -text
+/quality-verification.json -text
+/source-mercury-forward.json -text
+/source-mercury-reverse.json -text
+/source-all-eight.json -text
+/terrain-gate-145.xml -text

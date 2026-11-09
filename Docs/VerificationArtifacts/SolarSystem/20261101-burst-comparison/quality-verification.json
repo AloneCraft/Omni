@@ -1,0 +1,225 @@
+{
+  "legacy": {
+    "receipt": {
+      "id": "142aa58c7393479a86dc4940f33c3472",
+      "body": "Neptune",
+      "reason": "exploration finished",
+      "exitCode": 0,
+      "videoFrames": 1852,
+      "nativeOwners": 0,
+      "nativePayloadBytes": 0,
+      "terrainWorkerRequests": 0,
+      "sceneRestored": true,
+      "peakMemoryPercent": 67
+    },
+    "images": [
+      {
+        "file": "step-00-Mercury-near.png",
+        "size": [
+          1920,
+          1080
+        ],
+        "sha256": "6443aa5d3580c1b89787137333afb0d260d0ea42a69a1f224fa928e8f6f0e5d3",
+        "manuallyViewed": true
+      },
+      {
+        "file": "step-01-Venus-near.png",
+        "size": [
+          1920,
+          1080
+        ],
+        "sha256": "6f73a7684aba9b2d9128fdcf24fd55def1d60afd6fdc7ddcf51176f4f32ad268",
+        "manuallyViewed": true
+      },
+      {
+        "file": "step-02-Earth-near.png",
+        "size": [
+          1920,
+          1080
+        ],
+        "sha256": "031280a4bbe1a8f7b0f6f963900c2b0471d3830ee9c29e406bf4f1363543fa5d",
+        "manuallyViewed": true
+      },
+      {
+        "file": "step-03-Mars-near.png",
+        "size": [
+          1920,
+          1080
+        ],
+        "sha256": "6b47dea8d78542a750dac25500d8942ad3e200cd6ccdbc4096256f28e5ead3ae",
+        "manuallyViewed": true
+      },
+      {
+        "file": "step-04-Jupiter-near.png",
+        "size": [
+          1920,
+          1080
+        ],
+        "sha256": "42efec47a74ed9c433d96fde86bb9e85bb9b17d1e3a8d640e043a6fca7c1c8ba",
+        "manuallyViewed": true
+      },
+      {
+        "file": "step-05-Saturn-near.png",
+        "size": [
+          1920,
+          1080
+        ],
+        "sha256": "77aec624bedf7569ac70b9977e71dbbdc9dd56cb67e62ce646aace204ffdef64",
+        "manuallyViewed": true
+      },
+      {
+        "file": "step-06-Uranus-near.png",
+        "size": [
+          1920,
+          1080
+        ],
+        "sha256": "c1ec56cc81ea84d75b24191c2d71036f3568d4c42db5b71f4101f1509b16d23b",
+        "manuallyViewed": true
+      },
+      {
+        "file": "step-07-Neptune-near.png",
+        "size": [
+          1920,
+          1080
+        ],
+        "sha256": "00677b1116544dc5c531b2d76e8939f2e78a63ecbacedf4cc8b61740aa60b850",
+        "manuallyViewed": true
+      }
+    ],
+    "videoMotionRows": 1852,
+    "observeSafetyMax": {
+      "notReady": 0,
+      "droppedClusters": 0,
+      "describeFailed": 0
+    },
+    "magentaPercent": [
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00"
+    ],
+    "allSurfaceFailuresNone": true,
+    "nativeAndWorkersClean": true,
+    "sceneRestored": true,
+    "fixedRate": 15,
+    "performanceComparison": false
+  },
+  "default": {
+    "receipt": {
+      "id": "598eae23203e4c5383ac157791d5ac5c",
+      "body": "Neptune",
+      "reason": "exploration finished",
+      "exitCode": 0,
+      "videoFrames": 1873,
+      "nativeOwners": 0,
+      "nativePayloadBytes": 0,
+      "terrainWorkerRequests": 0,
+      "sceneRestored": true,
+      "peakMemoryPercent": 70
+    },
+    "images": [
+      {
+        "file": "step-00-Mercury-near.png",
+        "size": [
+          1920,
+          1080
+        ],
+        "sha256": "cd79e2298566a820a12cd1576fe5952708461100e4f23ae8beba1f5d878ac943",
+        "manuallyViewed": true
+      },
+      {
+        "file": "step-01-Venus-near.png",
+        "size": [
+          1920,
+          1080
+        ],
+        "sha256": "137b1713b1adb76cf608dbde5f7153f3c3d6efc20e9bbcc5b00fb47e329147aa",
+        "manuallyViewed": true
+      },
+      {
+        "file": "step-02-Earth-near.png",
+        "size": [
+          1920,
+          1080
+        ],
+        "sha256": "24ee5aedf3ab16e70f74075b4ed64736c4ec61c55fe9cf1ecc2bf4736f93800a",
+        "manuallyViewed": true
+      },
+      {
+        "file": "step-03-Mars-near.png",
+        "size": [
+          1920,
+          1080
+        ],
+        "sha256": "ea9220f1c1447e1321911ef5a9f3f60f4c1603c5ae336824fccb8cd77531948d",
+        "manuallyViewed": true
+      },
+      {
+        "file": "step-04-Jupiter-near.png",
+        "size": [
+          1920,
+          1080
+        ],
+        "sha256": "1d8df405eb4f15d903798cfd0858b4778e7ad17fc6243cd3bfc13b8f26ac3828",
+        "manuallyViewed": true
+      },
+      {
+        "file": "step-05-Saturn-near.png",
+        "size": [
+          1920,
+          1080
+        ],
+        "sha256": "7543b2e87f9801fc41bd7afe4cad8f69fe3db92132cb335d1528782a17ddd096",
+        "manuallyViewed": true
+      },
+      {
+        "file": "step-06-Uranus-near.png",
+        "size": [
+          1920,
+          1080
+        ],
+        "sha256": "70604476f220b5ee36c214753df9d6ce310e99e4df681032a41e3c00bd67112e",
+        "manuallyViewed": true
+      },
+      {
+        "file": "step-07-Neptune-near.png",
+        "size": [
+          1920,
+          1080
+        ],
+        "sha256": "df9b3f7d588455846d4a0e4b6c40af9b44c0c63833ea0b30cf32d3e369efd5aa",
+        "manuallyViewed": true
+      }
+    ],
+    "videoMotionRows": 1873,
+    "observeSafetyMax": {
+      "notReady": 0,
+      "droppedClusters": 0,
+      "describeFailed": 0
+    },
+    "magentaPercent": [
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00",
+      "0.00"
+    ],
+    "allSurfaceFailuresNone": true,
+    "nativeAndWorkersClean": true,
+    "sceneRestored": true,
+    "fixedRate": 15,
+    "performanceComparison": false
+  },
+  "visualAssessment": {
+    "solidPlanets": "Terrain/ocean visible in both backends; no new conspicuous holes or magenta observed. Mars has visible transitions in baseline. Asynchronous refinement differs, so pixel equality is not a criterion.",
+    "gasPlanets": "Close-ups contain dither/column-like existing representations in both backends; this comparison does not certify realistic gas visuals.",
+    "scope": "Windows shared Editor D3D12, 1920x1080, fixed15fps, separate app cache. Native result equality is verified by the 145-case gate; images alone do not prove terrain residency."
+  }
+}

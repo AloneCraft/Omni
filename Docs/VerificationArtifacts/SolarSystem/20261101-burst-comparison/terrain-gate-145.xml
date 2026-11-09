@@ -1,0 +1,1022 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="145" result="Passed" total="145" passed="145" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-10-31 19:48:53Z" end-time="2026-10-31 19:49:32Z" duration="39.1429792">
+  <test-suite type="TestSuite" id="1000" name="Omni" fullname="Omni" runstate="Runnable" testcasecount="6367" result="Passed" start-time="2026-10-31 19:48:53Z" end-time="2026-10-31 19:49:32Z" duration="39.142979" total="145" passed="145" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="EditMode" />
+    </properties>
+    <test-suite type="Assembly" id="2521" name="Omni.Development.VirtualGeometry.Streaming.Tests.dll" fullname="G:/Unity/6.6/Omni/Library/ScriptAssemblies/Omni.Development.VirtualGeometry.Streaming.Tests.dll" runstate="Runnable" testcasecount="72" result="Passed" start-time="2026-10-31 19:48:53Z" end-time="2026-10-31 19:48:55Z" duration="1.644240" total="16" passed="16" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="53928" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <test-suite type="TestSuite" id="2522" name="VirtualGeometry" fullname="VirtualGeometry" runstate="Runnable" testcasecount="72" result="Passed" start-time="2026-10-31 19:48:53Z" end-time="2026-10-31 19:48:55Z" duration="1.546029" total="16" passed="16" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="2523" name="Streaming" fullname="VirtualGeometry.Streaming" runstate="Runnable" testcasecount="72" result="Passed" start-time="2026-10-31 19:48:54Z" end-time="2026-10-31 19:48:55Z" duration="1.448791" total="16" passed="16" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestSuite" id="2524" name="Tests" fullname="VirtualGeometry.Streaming.Tests" runstate="Runnable" testcasecount="72" result="Passed" start-time="2026-10-31 19:48:54Z" end-time="2026-10-31 19:48:55Z" duration="1.348177" total="16" passed="16" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-suite type="TestFixture" id="2445" name="CellAlbedoStreamingTests" fullname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" classname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" runstate="Runnable" testcasecount="12" result="Passed" start-time="2026-10-31 19:48:54Z" end-time="2026-10-31 19:48:54Z" duration="0.565417" total="12" passed="12" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="2452" name="ACellWithoutItsOwnTileFallsBackToTheNearestResidentAncestor" fullname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests.ACellWithoutItsOwnTileFallsBackToTheNearestResidentAncestor" methodname="ACellWithoutItsOwnTileFallsBackToTheNearestResidentAncestor" classname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" runstate="Runnable" seed="21834135" result="Passed" start-time="2026-10-31 19:48:54Z" end-time="2026-10-31 19:48:54Z" duration="0.219448" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2451" name="ADeeperCellUsesItsAncestorsTileMagnified" fullname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests.ADeeperCellUsesItsAncestorsTileMagnified" methodname="ADeeperCellUsesItsAncestorsTileMagnified" classname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" runstate="Runnable" seed="524164510" result="Passed" start-time="2026-10-31 19:48:54Z" end-time="2026-10-31 19:48:54Z" duration="0.027664" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2446" name="ALevelSamplerIsAskedOncePerLevelAndStandsInForTheSampler" fullname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests.ALevelSamplerIsAskedOncePerLevelAndStandsInForTheSampler" methodname="ALevelSamplerIsAskedOncePerLevelAndStandsInForTheSampler" classname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" runstate="Runnable" seed="34759125" result="Passed" start-time="2026-10-31 19:48:54Z" end-time="2026-10-31 19:48:54Z" duration="0.009032" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2450" name="ATileThatJustArrivedIsNotHandedOutInTheFrameItWasPlacedAndIsUsedFromTheNext" fullname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests.ATileThatJustArrivedIsNotHandedOutInTheFrameItWasPlacedAndIsUsedFromTheNext" methodname="ATileThatJustArrivedIsNotHandedOutInTheFrameItWasPlacedAndIsUsedFromTheNext" classname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" runstate="Runnable" seed="723548956" result="Passed" start-time="2026-10-31 19:48:54Z" end-time="2026-10-31 19:48:54Z" duration="0.029323" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2447" name="BakedTilesHaveTheRightShapeAndMatchTheSampler" fullname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests.BakedTilesHaveTheRightShapeAndMatchTheSampler" methodname="BakedTilesHaveTheRightShapeAndMatchTheSampler" classname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" runstate="Runnable" seed="1453518164" result="Passed" start-time="2026-10-31 19:48:54Z" end-time="2026-10-31 19:48:54Z" duration="0.009327" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2455" name="DrawableCutCanUseAnUploadedRootBeforeItsFineTileArrives" fullname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests.DrawableCutCanUseAnUploadedRootBeforeItsFineTileArrives" methodname="DrawableCutCanUseAnUploadedRootBeforeItsFineTileArrives" classname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" runstate="Runnable" seed="755799703" result="Passed" start-time="2026-10-31 19:48:54Z" end-time="2026-10-31 19:48:54Z" duration="0.029803" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2453" name="InterestExpiresWhenNothingAsksAnymore" fullname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests.InterestExpiresWhenNothingAsksAnymore" methodname="InterestExpiresWhenNothingAsksAnymore" classname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" runstate="Runnable" seed="579490531" result="Passed" start-time="2026-10-31 19:48:54Z" end-time="2026-10-31 19:48:54Z" duration="0.025719" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2454" name="InvalidArgumentsAreRejected" fullname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests.InvalidArgumentsAreRejected" methodname="InvalidArgumentsAreRejected" classname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" runstate="Runnable" seed="918617003" result="Passed" start-time="2026-10-31 19:48:54Z" end-time="2026-10-31 19:48:54Z" duration="0.003919" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2457" name="RequiredColorSetCanExceedOptionalAllowanceAndWaitsForGpuUpload" fullname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests.RequiredColorSetCanExceedOptionalAllowanceAndWaitsForGpuUpload" methodname="RequiredColorSetCanExceedOptionalAllowanceAndWaitsForGpuUpload" classname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" runstate="Runnable" seed="1604962038" result="Passed" start-time="2026-10-31 19:48:54Z" end-time="2026-10-31 19:48:54Z" duration="0.010244" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2456" name="ReservedColorsCanFinishWithoutRepeatingTheGeometryToTileMapping" fullname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests.ReservedColorsCanFinishWithoutRepeatingTheGeometryToTileMapping" methodname="ReservedColorsCanFinishWithoutRepeatingTheGeometryToTileMapping" classname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" runstate="Runnable" seed="89995998" result="Passed" start-time="2026-10-31 19:48:54Z" end-time="2026-10-31 19:48:54Z" duration="0.023957" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2448" name="TheBorderHoldsTheNeighborsColorSoCellsMeetWithoutASeam" fullname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests.TheBorderHoldsTheNeighborsColorSoCellsMeetWithoutASeam" methodname="TheBorderHoldsTheNeighborsColorSoCellsMeetWithoutASeam" classname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" runstate="Runnable" seed="719158427" result="Passed" start-time="2026-10-31 19:48:54Z" end-time="2026-10-31 19:48:54Z" duration="0.005191" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2449" name="TilesArriveSlicesAreAssignedAndTheMapSelectsTheCellsInnerRegion" fullname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests.TilesArriveSlicesAreAssignedAndTheMapSelectsTheCellsInnerRegion" methodname="TilesArriveSlicesAreAssignedAndTheMapSelectsTheCellsInnerRegion" classname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" runstate="Runnable" seed="285317127" result="Passed" start-time="2026-10-31 19:48:54Z" end-time="2026-10-31 19:48:54Z" duration="0.031814" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="2477" name="StreamedHeightBoundsTests" fullname="VirtualGeometry.Streaming.Tests.StreamedHeightBoundsTests" classname="VirtualGeometry.Streaming.Tests.StreamedHeightBoundsTests" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-10-31 19:48:54Z" end-time="2026-10-31 19:48:55Z" duration="0.684161" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="2478" name="ASubpixelCellDoesNotInheritTheWholeSourcePixelsHeightRange" fullname="VirtualGeometry.Streaming.Tests.StreamedHeightBoundsTests.ASubpixelCellDoesNotInheritTheWholeSourcePixelsHeightRange" methodname="ASubpixelCellDoesNotInheritTheWholeSourcePixelsHeightRange" classname="VirtualGeometry.Streaming.Tests.StreamedHeightBoundsTests" runstate="Runnable" seed="1038768316" result="Passed" start-time="2026-10-31 19:48:54Z" end-time="2026-10-31 19:48:54Z" duration="0.001482" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2480" name="LocalBezierRangesContainTheExactCpuSamplerWithoutNewRequests" fullname="VirtualGeometry.Streaming.Tests.StreamedHeightBoundsTests.LocalBezierRangesContainTheExactCpuSamplerWithoutNewRequests" methodname="LocalBezierRangesContainTheExactCpuSamplerWithoutNewRequests" classname="VirtualGeometry.Streaming.Tests.StreamedHeightBoundsTests" runstate="Runnable" seed="477249833" result="Passed" start-time="2026-10-31 19:48:54Z" end-time="2026-10-31 19:48:55Z" duration="0.333330" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2479" name="RestrictedBezierRangesContainCubicExtremaPixelEdgesAndHalo" fullname="VirtualGeometry.Streaming.Tests.StreamedHeightBoundsTests.RestrictedBezierRangesContainCubicExtremaPixelEdgesAndHalo" methodname="RestrictedBezierRangesContainCubicExtremaPixelEdgesAndHalo" classname="VirtualGeometry.Streaming.Tests.StreamedHeightBoundsTests" runstate="Runnable" seed="1301407722" result="Passed" start-time="2026-10-31 19:48:55Z" end-time="2026-10-31 19:48:55Z" duration="0.071101" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2481" name="UnloadedAndCubeBoundaryRangesRemainUnknown" fullname="VirtualGeometry.Streaming.Tests.StreamedHeightBoundsTests.UnloadedAndCubeBoundaryRangesRemainUnknown" methodname="UnloadedAndCubeBoundaryRangesRemainUnknown" classname="VirtualGeometry.Streaming.Tests.StreamedHeightBoundsTests" runstate="Runnable" seed="1854099076" result="Passed" start-time="2026-10-31 19:48:55Z" end-time="2026-10-31 19:48:55Z" duration="0.272942" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+    <test-suite type="Assembly" id="3687" name="Omni.Development.VirtualGeometry.Tests.dll" fullname="G:/Unity/6.6/Omni/Library/ScriptAssemblies/Omni.Development.VirtualGeometry.Tests.dll" runstate="Runnable" testcasecount="960" result="Passed" start-time="2026-10-31 19:48:55Z" end-time="2026-10-31 19:49:32Z" duration="37.421947" total="129" passed="129" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="53928" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <test-suite type="TestSuite" id="3693" name="VirtualGeometry" fullname="VirtualGeometry" runstate="Runnable" testcasecount="852" result="Passed" start-time="2026-10-31 19:48:55Z" end-time="2026-10-31 19:49:32Z" duration="37.415534" total="129" passed="129" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="3696" name="Omni" fullname="VirtualGeometry.Omni" runstate="Runnable" testcasecount="191" result="Passed" start-time="2026-10-31 19:48:55Z" end-time="2026-10-31 19:49:26Z" duration="30.555399" total="61" passed="61" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestSuite" id="3697" name="Tests" fullname="VirtualGeometry.Omni.Tests" runstate="Runnable" testcasecount="191" result="Passed" start-time="2026-10-31 19:48:55Z" end-time="2026-10-31 19:49:26Z" duration="30.456035" total="61" passed="61" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-suite type="TestFixture" id="3605" name="PlanetCellJobsTests" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" testcasecount="40" result="Passed" start-time="2026-10-31 19:48:55Z" end-time="2026-10-31 19:49:20Z" duration="24.456736" total="40" passed="40" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="3648" name="DisableRetiresOldTerrainRequestsBeforePoolReuse" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.DisableRetiresOldTerrainRequestsBeforePoolReuse" methodname="DisableRetiresOldTerrainRequestsBeforePoolReuse" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="80923784" result="Passed" start-time="2026-10-31 19:48:55Z" end-time="2026-10-31 19:48:55Z" duration="0.052313" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-suite type="ParameterizedMethod" id="3614" name="FrameQueueIsBoundedAndRejectsCancelledGenerations" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.FrameQueueIsBoundedAndRejectsCancelledGenerations" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-10-31 19:48:55Z" end-time="2026-10-31 19:48:56Z" duration="0.064728" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties />
+                <test-case id="3612" name="FrameQueueIsBoundedAndRejectsCancelledGenerations(False)" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.FrameQueueIsBoundedAndRejectsCancelledGenerations(False)" methodname="FrameQueueIsBoundedAndRejectsCancelledGenerations" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="877427281" result="Passed" start-time="2026-10-31 19:48:56Z" end-time="2026-10-31 19:48:56Z" duration="0.007376" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="3613" name="FrameQueueIsBoundedAndRejectsCancelledGenerations(True)" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.FrameQueueIsBoundedAndRejectsCancelledGenerations(True)" methodname="FrameQueueIsBoundedAndRejectsCancelledGenerations" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="1745511579" result="Passed" start-time="2026-10-31 19:48:56Z" end-time="2026-10-31 19:48:56Z" duration="0.010455" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+              </test-suite>
+              <test-case id="3615" name="FrameWorkerFailureRemainsObservableAndDoesNotLeak" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.FrameWorkerFailureRemainsObservableAndDoesNotLeak" methodname="FrameWorkerFailureRemainsObservableAndDoesNotLeak" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="351307854" result="Passed" start-time="2026-10-31 19:48:56Z" end-time="2026-10-31 19:48:56Z" duration="0.015449" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3621" name="HeldNativeJobsDoNotConsumeManagedInputWorkerSlots" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.HeldNativeJobsDoNotConsumeManagedInputWorkerSlots" methodname="HeldNativeJobsDoNotConsumeManagedInputWorkerSlots" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="1675260497" result="Passed" start-time="2026-10-31 19:48:56Z" end-time="2026-10-31 19:48:56Z" duration="0.029664" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-suite type="ParameterizedMethod" id="3642" name="InvalidHeightNeverPublishesVertices" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.InvalidHeightNeverPublishesVertices" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-10-31 19:48:56Z" end-time="2026-10-31 19:48:56Z" duration="0.061818" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties />
+                <test-case id="3639" name="InvalidHeightNeverPublishesVertices(double.NaN)" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.InvalidHeightNeverPublishesVertices(double.NaN)" methodname="InvalidHeightNeverPublishesVertices" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="1266234711" result="Passed" start-time="2026-10-31 19:48:56Z" end-time="2026-10-31 19:48:56Z" duration="0.011609" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="3640" name="InvalidHeightNeverPublishesVertices(double.PositiveInfinity)" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.InvalidHeightNeverPublishesVertices(double.PositiveInfinity)" methodname="InvalidHeightNeverPublishesVertices" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="1594555452" result="Passed" start-time="2026-10-31 19:48:56Z" end-time="2026-10-31 19:48:56Z" duration="0.014655" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="3641" name="InvalidHeightNeverPublishesVertices(double.NegativeInfinity)" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.InvalidHeightNeverPublishesVertices(double.NegativeInfinity)" methodname="InvalidHeightNeverPublishesVertices" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="1509157082" result="Passed" start-time="2026-10-31 19:48:56Z" end-time="2026-10-31 19:48:56Z" duration="0.014646" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+              </test-suite>
+              <test-suite type="ParameterizedMethod" id="3638" name="NativeJobMatchesReferenceVerticesBoundsAndExtrema" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.NativeJobMatchesReferenceVerticesBoundsAndExtrema" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-10-31 19:48:56Z" end-time="2026-10-31 19:48:59Z" duration="3.408007" total="6" passed="6" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties />
+                <test-case id="3632" name="NativeJobMatchesReferenceVerticesBoundsAndExtrema(8,False)" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.NativeJobMatchesReferenceVerticesBoundsAndExtrema(8,False)" methodname="NativeJobMatchesReferenceVerticesBoundsAndExtrema" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="257204029" result="Passed" start-time="2026-10-31 19:48:56Z" end-time="2026-10-31 19:48:56Z" duration="0.550158" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="3633" name="NativeJobMatchesReferenceVerticesBoundsAndExtrema(16,False)" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.NativeJobMatchesReferenceVerticesBoundsAndExtrema(16,False)" methodname="NativeJobMatchesReferenceVerticesBoundsAndExtrema" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="1985691457" result="Passed" start-time="2026-10-31 19:48:56Z" end-time="2026-10-31 19:48:57Z" duration="0.556206" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="3634" name="NativeJobMatchesReferenceVerticesBoundsAndExtrema(64,False)" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.NativeJobMatchesReferenceVerticesBoundsAndExtrema(64,False)" methodname="NativeJobMatchesReferenceVerticesBoundsAndExtrema" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="1261822785" result="Passed" start-time="2026-10-31 19:48:57Z" end-time="2026-10-31 19:48:57Z" duration="0.605967" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="3635" name="NativeJobMatchesReferenceVerticesBoundsAndExtrema(8,True)" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.NativeJobMatchesReferenceVerticesBoundsAndExtrema(8,True)" methodname="NativeJobMatchesReferenceVerticesBoundsAndExtrema" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="1827447271" result="Passed" start-time="2026-10-31 19:48:57Z" end-time="2026-10-31 19:48:58Z" duration="0.553114" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="3636" name="NativeJobMatchesReferenceVerticesBoundsAndExtrema(16,True)" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.NativeJobMatchesReferenceVerticesBoundsAndExtrema(16,True)" methodname="NativeJobMatchesReferenceVerticesBoundsAndExtrema" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="194855818" result="Passed" start-time="2026-10-31 19:48:58Z" end-time="2026-10-31 19:48:58Z" duration="0.550802" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="3637" name="NativeJobMatchesReferenceVerticesBoundsAndExtrema(64,True)" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.NativeJobMatchesReferenceVerticesBoundsAndExtrema(64,True)" methodname="NativeJobMatchesReferenceVerticesBoundsAndExtrema" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="1498325682" result="Passed" start-time="2026-10-31 19:48:58Z" end-time="2026-10-31 19:48:59Z" duration="0.571353" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+              </test-suite>
+              <test-suite type="ParameterizedMethod" id="3628" name="NativeNoiseMatchesReferenceWithLayerOrderAndPixelShading" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.NativeNoiseMatchesReferenceWithLayerOrderAndPixelShading" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-10-31 19:48:59Z" end-time="2026-10-31 19:49:06Z" duration="6.488958" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties />
+                <test-case id="3626" name="NativeNoiseMatchesReferenceWithLayerOrderAndPixelShading(False)" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.NativeNoiseMatchesReferenceWithLayerOrderAndPixelShading(False)" methodname="NativeNoiseMatchesReferenceWithLayerOrderAndPixelShading" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="1489708465" result="Passed" start-time="2026-10-31 19:48:59Z" end-time="2026-10-31 19:49:03Z" duration="3.460352" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="3627" name="NativeNoiseMatchesReferenceWithLayerOrderAndPixelShading(True)" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.NativeNoiseMatchesReferenceWithLayerOrderAndPixelShading(True)" methodname="NativeNoiseMatchesReferenceWithLayerOrderAndPixelShading" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="2102305929" result="Passed" start-time="2026-10-31 19:49:03Z" end-time="2026-10-31 19:49:06Z" duration="3.023407" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+              </test-suite>
+              <test-case id="3629" name="NativeNoiseMetadataRejectsInvalidRangeWithoutAllocating" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.NativeNoiseMetadataRejectsInvalidRangeWithoutAllocating" methodname="NativeNoiseMetadataRejectsInvalidRangeWithoutAllocating" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="1725457815" result="Passed" start-time="2026-10-31 19:49:06Z" end-time="2026-10-31 19:49:06Z" duration="0.000996" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3630" name="NativeTwentyFourRequestBatchStaysInsideSixteenMiB" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.NativeTwentyFourRequestBatchStaysInsideSixteenMiB" methodname="NativeTwentyFourRequestBatchStaysInsideSixteenMiB" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="201330795" result="Passed" start-time="2026-10-31 19:49:06Z" end-time="2026-10-31 19:49:06Z" duration="0.007924" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-suite type="ParameterizedMethod" id="3624" name="PreparedSamplingReusesBasisAndPreservesEveryVertex" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.PreparedSamplingReusesBasisAndPreservesEveryVertex" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-10-31 19:49:06Z" end-time="2026-10-31 19:49:11Z" duration="5.688470" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties />
+                <test-case id="3622" name="PreparedSamplingReusesBasisAndPreservesEveryVertex(False)" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.PreparedSamplingReusesBasisAndPreservesEveryVertex(False)" methodname="PreparedSamplingReusesBasisAndPreservesEveryVertex" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="1909002866" result="Passed" start-time="2026-10-31 19:49:06Z" end-time="2026-10-31 19:49:09Z" duration="3.187915" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="3623" name="PreparedSamplingReusesBasisAndPreservesEveryVertex(True)" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.PreparedSamplingReusesBasisAndPreservesEveryVertex(True)" methodname="PreparedSamplingReusesBasisAndPreservesEveryVertex" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="1347735819" result="Passed" start-time="2026-10-31 19:49:09Z" end-time="2026-10-31 19:49:11Z" duration="2.494924" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+              </test-suite>
+              <test-case id="3611" name="PreparedSphereAdoptsTheCurrentHeightOnTheCallingThread" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.PreparedSphereAdoptsTheCurrentHeightOnTheCallingThread" methodname="PreparedSphereAdoptsTheCurrentHeightOnTheCallingThread" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="690378776" result="Passed" start-time="2026-10-31 19:49:11Z" end-time="2026-10-31 19:49:11Z" duration="0.001505" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3631" name="ProviderTaskPreparesBasisThenReturnsNativeNoisePayload" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.ProviderTaskPreparesBasisThenReturnsNativeNoisePayload" methodname="ProviderTaskPreparesBasisThenReturnsNativeNoisePayload" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="1258599033" result="Passed" start-time="2026-10-31 19:49:11Z" end-time="2026-10-31 19:49:11Z" duration="0.076883" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3652" name="RecordActualKernelExecutionSeparatelyFromScheduling" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.RecordActualKernelExecutionSeparatelyFromScheduling" methodname="RecordActualKernelExecutionSeparatelyFromScheduling" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="542008100" result="Passed" start-time="2026-10-31 19:49:11Z" end-time="2026-10-31 19:49:18Z" duration="6.568420" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3625" name="RecordPreparedSamplingExecution" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.RecordPreparedSamplingExecution" methodname="RecordPreparedSamplingExecution" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="1624024167" result="Passed" start-time="2026-10-31 19:49:18Z" end-time="2026-10-31 19:49:19Z" duration="0.904169" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3645" name="RecycledUploadBuffersNeverOverwriteContactGeometry" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.RecycledUploadBuffersNeverOverwriteContactGeometry" methodname="RecycledUploadBuffersNeverOverwriteContactGeometry" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="1360570183" result="Passed" start-time="2026-10-31 19:49:19Z" end-time="2026-10-31 19:49:19Z" duration="0.119909" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3643" name="RetiredLeaseStaysOwnedUntilCompletionIsCollected" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.RetiredLeaseStaysOwnedUntilCompletionIsCollected" methodname="RetiredLeaseStaysOwnedUntilCompletionIsCollected" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="766380998" result="Passed" start-time="2026-10-31 19:49:19Z" end-time="2026-10-31 19:49:19Z" duration="0.009916" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-suite type="ParameterizedMethod" id="3619" name="SamplingCancellationStopsWithinTheNextRow" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.SamplingCancellationStopsWithinTheNextRow" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-10-31 19:49:19Z" end-time="2026-10-31 19:49:19Z" duration="0.011573" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties />
+                <test-case id="3617" name="SamplingCancellationStopsWithinTheNextRow(False)" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.SamplingCancellationStopsWithinTheNextRow(False)" methodname="SamplingCancellationStopsWithinTheNextRow" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="1755578133" result="Passed" start-time="2026-10-31 19:49:19Z" end-time="2026-10-31 19:49:19Z" duration="0.001753" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="3618" name="SamplingCancellationStopsWithinTheNextRow(True)" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.SamplingCancellationStopsWithinTheNextRow(True)" methodname="SamplingCancellationStopsWithinTheNextRow" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="2053581595" result="Passed" start-time="2026-10-31 19:49:19Z" end-time="2026-10-31 19:49:19Z" duration="0.004030" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+              </test-suite>
+              <test-case id="3650" name="TaskAdapterDoesNotKeepDisposedNativeWorkPending" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.TaskAdapterDoesNotKeepDisposedNativeWorkPending" methodname="TaskAdapterDoesNotKeepDisposedNativeWorkPending" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="441300482" result="Passed" start-time="2026-10-31 19:49:19Z" end-time="2026-10-31 19:49:19Z" duration="0.050419" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3649" name="TaskAdapterReturnsPreparedPayloadAndCancelsOldOwner" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.TaskAdapterReturnsPreparedPayloadAndCancelsOldOwner" methodname="TaskAdapterReturnsPreparedPayloadAndCancelsOldOwner" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="360240011" result="Passed" start-time="2026-10-31 19:49:19Z" end-time="2026-10-31 19:49:19Z" duration="0.030131" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3647" name="TerrainProviderUsesNativeNoiseAndMatchesGpuReadback" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.TerrainProviderUsesNativeNoiseAndMatchesGpuReadback" methodname="TerrainProviderUsesNativeNoiseAndMatchesGpuReadback" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="2081308721" result="Passed" start-time="2026-10-31 19:49:19Z" end-time="2026-10-31 19:49:19Z" duration="0.132452" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3646" name="TerrainReadyArraysUseSamePoolAndPublishOnlyCompletedJobs" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.TerrainReadyArraysUseSamePoolAndPublishOnlyCompletedJobs" methodname="TerrainReadyArraysUseSamePoolAndPublishOnlyCompletedJobs" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="1244198710" result="Passed" start-time="2026-10-31 19:49:19Z" end-time="2026-10-31 19:49:19Z" duration="0.129044" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3651" name="UnsupportedNativeLayerCountUsesTheExistingTaskFallback" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.UnsupportedNativeLayerCountUsesTheExistingTaskFallback" methodname="UnsupportedNativeLayerCountUsesTheExistingTaskFallback" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="1775896279" result="Passed" start-time="2026-10-31 19:49:19Z" end-time="2026-10-31 19:49:19Z" duration="0.031507" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3616" name="ViewChangeCancelsObsoleteWorkerAndPublishesOnlyTheNewView" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.ViewChangeCancelsObsoleteWorkerAndPublishesOnlyTheNewView" methodname="ViewChangeCancelsObsoleteWorkerAndPublishesOnlyTheNewView" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="1623161575" result="Passed" start-time="2026-10-31 19:49:19Z" end-time="2026-10-31 19:49:19Z" duration="0.046413" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3620" name="VisibleWorkerQueueCompletesThirtyTwoCellsWithoutAnotherRenderTick" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.VisibleWorkerQueueCompletesThirtyTwoCellsWithoutAnotherRenderTick" methodname="VisibleWorkerQueueCompletesThirtyTwoCellsWithoutAnotherRenderTick" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="1481103022" result="Passed" start-time="2026-10-31 19:49:19Z" end-time="2026-10-31 19:49:19Z" duration="0.030782" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-suite type="ParameterizedMethod" id="3610" name="WorkerSphereFramesPreserveEveryLogicalAndFloatField" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.WorkerSphereFramesPreserveEveryLogicalAndFloatField" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-10-31 19:49:19Z" end-time="2026-10-31 19:49:20Z" duration="0.383979" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties />
+                <test-case id="3606" name="WorkerSphereFramesPreserveEveryLogicalAndFloatField(0)" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.WorkerSphereFramesPreserveEveryLogicalAndFloatField(0)" methodname="WorkerSphereFramesPreserveEveryLogicalAndFloatField" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="1755808834" result="Passed" start-time="2026-10-31 19:49:19Z" end-time="2026-10-31 19:49:19Z" duration="0.089509" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="3607" name="WorkerSphereFramesPreserveEveryLogicalAndFloatField(12)" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.WorkerSphereFramesPreserveEveryLogicalAndFloatField(12)" methodname="WorkerSphereFramesPreserveEveryLogicalAndFloatField" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="1559237184" result="Passed" start-time="2026-10-31 19:49:19Z" end-time="2026-10-31 19:49:20Z" duration="0.092984" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="3608" name="WorkerSphereFramesPreserveEveryLogicalAndFloatField(26)" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.WorkerSphereFramesPreserveEveryLogicalAndFloatField(26)" methodname="WorkerSphereFramesPreserveEveryLogicalAndFloatField" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="116363294" result="Passed" start-time="2026-10-31 19:49:20Z" end-time="2026-10-31 19:49:20Z" duration="0.093041" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="3609" name="WorkerSphereFramesPreserveEveryLogicalAndFloatField(94)" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.WorkerSphereFramesPreserveEveryLogicalAndFloatField(94)" methodname="WorkerSphereFramesPreserveEveryLogicalAndFloatField" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="1002524986" result="Passed" start-time="2026-10-31 19:49:20Z" end-time="2026-10-31 19:49:20Z" duration="0.090809" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+              </test-suite>
+              <test-case id="3644" name="WrongRingDimensionsDoNotAllocate" fullname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests.WrongRingDimensionsDoNotAllocate" methodname="WrongRingDimensionsDoNotAllocate" classname="VirtualGeometry.Omni.Tests.PlanetCellJobsTests" runstate="Runnable" seed="2115553560" result="Passed" start-time="2026-10-31 19:49:20Z" end-time="2026-10-31 19:49:20Z" duration="0.000767" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="3653" name="PlanetCellMeshBuilderHeightsTests" fullname="VirtualGeometry.Omni.Tests.PlanetCellMeshBuilderHeightsTests" classname="VirtualGeometry.Omni.Tests.PlanetCellMeshBuilderHeightsTests" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-10-31 19:49:20Z" end-time="2026-10-31 19:49:21Z" duration="0.836115" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="3654" name="BuildFromHeightsIsBitIdenticalToBuild" fullname="VirtualGeometry.Omni.Tests.PlanetCellMeshBuilderHeightsTests.BuildFromHeightsIsBitIdenticalToBuild" methodname="BuildFromHeightsIsBitIdenticalToBuild" classname="VirtualGeometry.Omni.Tests.PlanetCellMeshBuilderHeightsTests" runstate="Runnable" seed="1936000031" result="Passed" start-time="2026-10-31 19:49:20Z" end-time="2026-10-31 19:49:20Z" duration="0.420670" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3655" name="BuildFromHeightsIsBitIdenticalToBuildWithShadingHeights" fullname="VirtualGeometry.Omni.Tests.PlanetCellMeshBuilderHeightsTests.BuildFromHeightsIsBitIdenticalToBuildWithShadingHeights" methodname="BuildFromHeightsIsBitIdenticalToBuildWithShadingHeights" classname="VirtualGeometry.Omni.Tests.PlanetCellMeshBuilderHeightsTests" runstate="Runnable" seed="2041997321" result="Passed" start-time="2026-10-31 19:49:20Z" end-time="2026-10-31 19:49:21Z" duration="0.350390" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3656" name="GridDirectionsAreTheDirectionsBuildAsksAbout" fullname="VirtualGeometry.Omni.Tests.PlanetCellMeshBuilderHeightsTests.GridDirectionsAreTheDirectionsBuildAsksAbout" methodname="GridDirectionsAreTheDirectionsBuildAsksAbout" classname="VirtualGeometry.Omni.Tests.PlanetCellMeshBuilderHeightsTests" runstate="Runnable" seed="110586895" result="Passed" start-time="2026-10-31 19:49:21Z" end-time="2026-10-31 19:49:21Z" duration="0.046966" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3657" name="NonFiniteHeightsFailAndWrongSizesAreRejected" fullname="VirtualGeometry.Omni.Tests.PlanetCellMeshBuilderHeightsTests.NonFiniteHeightsFailAndWrongSizesAreRejected" methodname="NonFiniteHeightsFailAndWrongSizesAreRejected" classname="VirtualGeometry.Omni.Tests.PlanetCellMeshBuilderHeightsTests" runstate="Runnable" seed="1433247621" result="Passed" start-time="2026-10-31 19:49:21Z" end-time="2026-10-31 19:49:21Z" duration="0.001324" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="3664" name="PlanetHeightBoundsTests" fullname="VirtualGeometry.Omni.Tests.PlanetHeightBoundsTests" classname="VirtualGeometry.Omni.Tests.PlanetHeightBoundsTests" runstate="Runnable" testcasecount="7" result="Passed" start-time="2026-10-31 19:49:21Z" end-time="2026-10-31 19:49:22Z" duration="1.471213" total="7" passed="7" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="3669" name="EquirectangularMipRangesContainDenseSamplesAtPolesAndLongitudeSeams" fullname="VirtualGeometry.Omni.Tests.PlanetHeightBoundsTests.EquirectangularMipRangesContainDenseSamplesAtPolesAndLongitudeSeams" methodname="EquirectangularMipRangesContainDenseSamplesAtPolesAndLongitudeSeams" classname="VirtualGeometry.Omni.Tests.PlanetHeightBoundsTests" runstate="Runnable" seed="1678819344" result="Passed" start-time="2026-10-31 19:49:21Z" end-time="2026-10-31 19:49:21Z" duration="0.056156" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3670" name="EquirectangularRangesShrinkBelowOneSourceTexel" fullname="VirtualGeometry.Omni.Tests.PlanetHeightBoundsTests.EquirectangularRangesShrinkBelowOneSourceTexel" methodname="EquirectangularRangesShrinkBelowOneSourceTexel" classname="VirtualGeometry.Omni.Tests.PlanetHeightBoundsTests" runstate="Runnable" seed="337283033" result="Passed" start-time="2026-10-31 19:49:21Z" end-time="2026-10-31 19:49:21Z" duration="0.000826" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3671" name="LocalBoundsReduceFalsePositiveSelectionForANarrowSurfaceView" fullname="VirtualGeometry.Omni.Tests.PlanetHeightBoundsTests.LocalBoundsReduceFalsePositiveSelectionForANarrowSurfaceView" methodname="LocalBoundsReduceFalsePositiveSelectionForANarrowSurfaceView" classname="VirtualGeometry.Omni.Tests.PlanetHeightBoundsTests" runstate="Runnable" seed="1925164280" result="Passed" start-time="2026-10-31 19:49:21Z" end-time="2026-10-31 19:49:21Z" duration="0.207097" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[global selected=516, local selected=4
+]]></output>
+              </test-case>
+              <test-suite type="ParameterizedMethod" id="3668" name="LocalNoiseBoundsContainEveryRenderedVertexIncludingSkirts" fullname="VirtualGeometry.Omni.Tests.PlanetHeightBoundsTests.LocalNoiseBoundsContainEveryRenderedVertexIncludingSkirts" classname="VirtualGeometry.Omni.Tests.PlanetHeightBoundsTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-10-31 19:49:21Z" end-time="2026-10-31 19:49:22Z" duration="1.198932" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties />
+                <test-case id="3665" name="LocalNoiseBoundsContainEveryRenderedVertexIncludingSkirts(8)" fullname="VirtualGeometry.Omni.Tests.PlanetHeightBoundsTests.LocalNoiseBoundsContainEveryRenderedVertexIncludingSkirts(8)" methodname="LocalNoiseBoundsContainEveryRenderedVertexIncludingSkirts" classname="VirtualGeometry.Omni.Tests.PlanetHeightBoundsTests" runstate="Runnable" seed="1904172853" result="Passed" start-time="2026-10-31 19:49:21Z" end-time="2026-10-31 19:49:21Z" duration="0.053386" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="3666" name="LocalNoiseBoundsContainEveryRenderedVertexIncludingSkirts(16)" fullname="VirtualGeometry.Omni.Tests.PlanetHeightBoundsTests.LocalNoiseBoundsContainEveryRenderedVertexIncludingSkirts(16)" methodname="LocalNoiseBoundsContainEveryRenderedVertexIncludingSkirts" classname="VirtualGeometry.Omni.Tests.PlanetHeightBoundsTests" runstate="Runnable" seed="2102726960" result="Passed" start-time="2026-10-31 19:49:21Z" end-time="2026-10-31 19:49:21Z" duration="0.073150" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="3667" name="LocalNoiseBoundsContainEveryRenderedVertexIncludingSkirts(64)" fullname="VirtualGeometry.Omni.Tests.PlanetHeightBoundsTests.LocalNoiseBoundsContainEveryRenderedVertexIncludingSkirts(64)" methodname="LocalNoiseBoundsContainEveryRenderedVertexIncludingSkirts" classname="VirtualGeometry.Omni.Tests.PlanetHeightBoundsTests" runstate="Runnable" seed="341687195" result="Passed" start-time="2026-10-31 19:49:21Z" end-time="2026-10-31 19:49:22Z" duration="1.068777" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+              </test-suite>
+              <test-case id="3672" name="UnknownLocalRangeKeepsOriginalBoundsExactly" fullname="VirtualGeometry.Omni.Tests.PlanetHeightBoundsTests.UnknownLocalRangeKeepsOriginalBoundsExactly" methodname="UnknownLocalRangeKeepsOriginalBoundsExactly" classname="VirtualGeometry.Omni.Tests.PlanetHeightBoundsTests" runstate="Runnable" seed="1801110964" result="Passed" start-time="2026-10-31 19:49:22Z" end-time="2026-10-31 19:49:22Z" duration="0.000953" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="3673" name="PlanetTerrainContactTests" fullname="VirtualGeometry.Omni.Tests.PlanetTerrainContactTests" classname="VirtualGeometry.Omni.Tests.PlanetTerrainContactTests" runstate="Runnable" testcasecount="10" result="Passed" start-time="2026-10-31 19:49:22Z" end-time="2026-10-31 19:49:26Z" duration="3.589820" total="10" passed="10" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="3680" name="AmplifiedDetailIsDeterministicBandLimitedAndBounded" fullname="VirtualGeometry.Omni.Tests.PlanetTerrainContactTests.AmplifiedDetailIsDeterministicBandLimitedAndBounded" methodname="AmplifiedDetailIsDeterministicBandLimitedAndBounded" classname="VirtualGeometry.Omni.Tests.PlanetTerrainContactTests" runstate="Runnable" seed="16792880" result="Passed" start-time="2026-10-31 19:49:22Z" end-time="2026-10-31 19:49:22Z" duration="0.000576" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3674" name="BallOnAPlaneTouchesWithThePoleVertex" fullname="VirtualGeometry.Omni.Tests.PlanetTerrainContactTests.BallOnAPlaneTouchesWithThePoleVertex" methodname="BallOnAPlaneTouchesWithThePoleVertex" classname="VirtualGeometry.Omni.Tests.PlanetTerrainContactTests" runstate="Runnable" seed="2141751554" result="Passed" start-time="2026-10-31 19:49:22Z" end-time="2026-10-31 19:49:22Z" duration="0.043554" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3675" name="BallOnASlopeStopsAtTheTangentHeight" fullname="VirtualGeometry.Omni.Tests.PlanetTerrainContactTests.BallOnASlopeStopsAtTheTangentHeight" methodname="BallOnASlopeStopsAtTheTangentHeight" classname="VirtualGeometry.Omni.Tests.PlanetTerrainContactTests" runstate="Runnable" seed="1243529572" result="Passed" start-time="2026-10-31 19:49:22Z" end-time="2026-10-31 19:49:22Z" duration="0.125950" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3676" name="BallOnBumpsStopsAtTheFirstContact" fullname="VirtualGeometry.Omni.Tests.PlanetTerrainContactTests.BallOnBumpsStopsAtTheFirstContact" methodname="BallOnBumpsStopsAtTheFirstContact" classname="VirtualGeometry.Omni.Tests.PlanetTerrainContactTests" runstate="Runnable" seed="1374772219" result="Passed" start-time="2026-10-31 19:49:22Z" end-time="2026-10-31 19:49:23Z" duration="0.400475" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3679" name="CellVerticesFollowTheGpuFormula" fullname="VirtualGeometry.Omni.Tests.PlanetTerrainContactTests.CellVerticesFollowTheGpuFormula" methodname="CellVerticesFollowTheGpuFormula" classname="VirtualGeometry.Omni.Tests.PlanetTerrainContactTests" runstate="Runnable" seed="1490244987" result="Passed" start-time="2026-10-31 19:49:23Z" end-time="2026-10-31 19:49:23Z" duration="0.001952" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3677" name="ConcaveBodyIsStoppedByATerrainPeak" fullname="VirtualGeometry.Omni.Tests.PlanetTerrainContactTests.ConcaveBodyIsStoppedByATerrainPeak" methodname="ConcaveBodyIsStoppedByATerrainPeak" classname="VirtualGeometry.Omni.Tests.PlanetTerrainContactTests" runstate="Runnable" seed="1221506994" result="Passed" start-time="2026-10-31 19:49:23Z" end-time="2026-10-31 19:49:23Z" duration="0.022930" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3681" name="ContactRegionPinsTheCellLevel" fullname="VirtualGeometry.Omni.Tests.PlanetTerrainContactTests.ContactRegionPinsTheCellLevel" methodname="ContactRegionPinsTheCellLevel" classname="VirtualGeometry.Omni.Tests.PlanetTerrainContactTests" runstate="Runnable" seed="2113019516" result="Passed" start-time="2026-10-31 19:49:23Z" end-time="2026-10-31 19:49:26Z" duration="2.979765" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3682" name="DescentPathHoldsEveryAncestorChildren" fullname="VirtualGeometry.Omni.Tests.PlanetTerrainContactTests.DescentPathHoldsEveryAncestorChildren" methodname="DescentPathHoldsEveryAncestorChildren" classname="VirtualGeometry.Omni.Tests.PlanetTerrainContactTests" runstate="Runnable" seed="540842875" result="Passed" start-time="2026-10-31 19:49:26Z" end-time="2026-10-31 19:49:26Z" duration="0.002738" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3683" name="LocatorFindsTheCellThatContainsTheDirection" fullname="VirtualGeometry.Omni.Tests.PlanetTerrainContactTests.LocatorFindsTheCellThatContainsTheDirection" methodname="LocatorFindsTheCellThatContainsTheDirection" classname="VirtualGeometry.Omni.Tests.PlanetTerrainContactTests" runstate="Runnable" seed="219714195" result="Passed" start-time="2026-10-31 19:49:26Z" end-time="2026-10-31 19:49:26Z" duration="0.002086" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3678" name="MoonCellVerticesLieOnTheSphere" fullname="VirtualGeometry.Omni.Tests.PlanetTerrainContactTests.MoonCellVerticesLieOnTheSphere" methodname="MoonCellVerticesLieOnTheSphere" classname="VirtualGeometry.Omni.Tests.PlanetTerrainContactTests" runstate="Runnable" seed="126997622" result="Passed" start-time="2026-10-31 19:49:26Z" end-time="2026-10-31 19:49:26Z" duration="0.002316" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+          </test-suite>
+        </test-suite>
+        <test-suite type="TestSuite" id="3694" name="World" fullname="VirtualGeometry.World" runstate="Runnable" testcasecount="661" result="Passed" start-time="2026-10-31 19:49:26Z" end-time="2026-10-31 19:49:32Z" duration="6.760956" total="68" passed="68" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="SetUpFixture" id="3457" name="Tests" fullname="VirtualGeometry.World.Tests.WorldGpuSubmissionFrames" classname="VirtualGeometry.World.Tests.WorldGpuSubmissionFrames" runstate="Runnable" testcasecount="661" result="Passed" start-time="2026-10-31 19:49:26Z" end-time="2026-10-31 19:49:32Z" duration="6.754026" total="68" passed="68" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-suite type="TestFixture" id="2678" name="ConnectedPlanetMeshTests" fullname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests" classname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests" runstate="Runnable" testcasecount="22" result="Passed" start-time="2026-10-31 19:49:26Z" end-time="2026-10-31 19:49:28Z" duration="2.000053" total="22" passed="22" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="2699" name="ACoarseFaceBoundaryAndTwoFineNeighborsReferenceEverySameBoundarySegment" fullname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests.ACoarseFaceBoundaryAndTwoFineNeighborsReferenceEverySameBoundarySegment" methodname="ACoarseFaceBoundaryAndTwoFineNeighborsReferenceEverySameBoundarySegment" classname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests" runstate="Runnable" seed="1691593946" result="Passed" start-time="2026-10-31 19:49:26Z" end-time="2026-10-31 19:49:27Z" duration="1.377259" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2700" name="CanonicalMoonCoordinatesAgreeAcrossFacesAndStayWithinTheLogicalPrecisionBudget" fullname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests.CanonicalMoonCoordinatesAgreeAcrossFacesAndStayWithinTheLogicalPrecisionBudget" methodname="CanonicalMoonCoordinatesAgreeAcrossFacesAndStayWithinTheLogicalPrecisionBudget" classname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests" runstate="Runnable" seed="19970757" result="Passed" start-time="2026-10-31 19:49:27Z" end-time="2026-10-31 19:49:27Z" duration="0.113053" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-suite type="ParameterizedMethod" id="2698" name="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain" fullname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests.EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain" classname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests" runstate="Runnable" testcasecount="16" result="Passed" start-time="2026-10-31 19:49:27Z" end-time="2026-10-31 19:49:28Z" duration="0.277227" total="16" passed="16" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties />
+                <test-case id="2682" name="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(0)" fullname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests.EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(0)" methodname="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain" classname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests" runstate="Runnable" seed="323683223" result="Passed" start-time="2026-10-31 19:49:27Z" end-time="2026-10-31 19:49:27Z" duration="0.017152" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="2683" name="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(1)" fullname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests.EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(1)" methodname="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain" classname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests" runstate="Runnable" seed="1251347447" result="Passed" start-time="2026-10-31 19:49:27Z" end-time="2026-10-31 19:49:27Z" duration="0.013889" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="2684" name="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(2)" fullname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests.EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(2)" methodname="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain" classname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests" runstate="Runnable" seed="1017559911" result="Passed" start-time="2026-10-31 19:49:27Z" end-time="2026-10-31 19:49:27Z" duration="0.013876" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="2685" name="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(3)" fullname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests.EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(3)" methodname="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain" classname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests" runstate="Runnable" seed="2141148869" result="Passed" start-time="2026-10-31 19:49:27Z" end-time="2026-10-31 19:49:27Z" duration="0.014041" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="2686" name="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(4)" fullname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests.EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(4)" methodname="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain" classname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests" runstate="Runnable" seed="91433366" result="Passed" start-time="2026-10-31 19:49:27Z" end-time="2026-10-31 19:49:27Z" duration="0.013365" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="2687" name="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(5)" fullname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests.EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(5)" methodname="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain" classname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests" runstate="Runnable" seed="227747206" result="Passed" start-time="2026-10-31 19:49:27Z" end-time="2026-10-31 19:49:27Z" duration="0.014028" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="2688" name="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(6)" fullname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests.EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(6)" methodname="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain" classname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests" runstate="Runnable" seed="1694078031" result="Passed" start-time="2026-10-31 19:49:27Z" end-time="2026-10-31 19:49:27Z" duration="0.013687" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="2689" name="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(7)" fullname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests.EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(7)" methodname="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain" classname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests" runstate="Runnable" seed="1765592946" result="Passed" start-time="2026-10-31 19:49:27Z" end-time="2026-10-31 19:49:27Z" duration="0.050850" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="2690" name="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(8)" fullname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests.EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(8)" methodname="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain" classname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests" runstate="Runnable" seed="511463153" result="Passed" start-time="2026-10-31 19:49:27Z" end-time="2026-10-31 19:49:27Z" duration="0.012739" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="2691" name="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(9)" fullname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests.EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(9)" methodname="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain" classname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests" runstate="Runnable" seed="759133426" result="Passed" start-time="2026-10-31 19:49:27Z" end-time="2026-10-31 19:49:27Z" duration="0.013372" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="2692" name="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(10)" fullname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests.EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(10)" methodname="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain" classname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests" runstate="Runnable" seed="1107356265" result="Passed" start-time="2026-10-31 19:49:27Z" end-time="2026-10-31 19:49:27Z" duration="0.013225" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="2693" name="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(11)" fullname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests.EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(11)" methodname="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain" classname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests" runstate="Runnable" seed="1696051845" result="Passed" start-time="2026-10-31 19:49:27Z" end-time="2026-10-31 19:49:27Z" duration="0.013402" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="2694" name="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(12)" fullname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests.EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(12)" methodname="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain" classname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests" runstate="Runnable" seed="93825253" result="Passed" start-time="2026-10-31 19:49:27Z" end-time="2026-10-31 19:49:28Z" duration="0.013546" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="2695" name="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(13)" fullname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests.EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(13)" methodname="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain" classname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests" runstate="Runnable" seed="208185198" result="Passed" start-time="2026-10-31 19:49:28Z" end-time="2026-10-31 19:49:28Z" duration="0.013768" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="2696" name="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(14)" fullname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests.EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(14)" methodname="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain" classname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests" runstate="Runnable" seed="802032368" result="Passed" start-time="2026-10-31 19:49:28Z" end-time="2026-10-31 19:49:28Z" duration="0.013420" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="2697" name="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(15)" fullname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests.EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain(15)" methodname="EveryBoundaryPatternHasOneCoverageAndItsExpectedOpenEdgeChain" classname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests" runstate="Runnable" seed="342588676" result="Passed" start-time="2026-10-31 19:49:28Z" end-time="2026-10-31 19:49:28Z" duration="0.013854" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+              </test-suite>
+              <test-case id="2701" name="MissingCanonicalHeightCannotPublishAZeroHeightFallback" fullname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests.MissingCanonicalHeightCannotPublishAZeroHeightFallback" methodname="MissingCanonicalHeightCannotPublishAZeroHeightFallback" classname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests" runstate="Runnable" seed="1675923288" result="Passed" start-time="2026-10-31 19:49:28Z" end-time="2026-10-31 19:49:28Z" duration="0.040556" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2679" name="PlacedCellPropertiesReceiveViewErrorWithoutChangingPlacementOrPreparingHeight" fullname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests.PlacedCellPropertiesReceiveViewErrorWithoutChangingPlacementOrPreparingHeight" methodname="PlacedCellPropertiesReceiveViewErrorWithoutChangingPlacementOrPreparingHeight" classname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests" runstate="Runnable" seed="1546213918" result="Passed" start-time="2026-10-31 19:49:28Z" end-time="2026-10-31 19:49:28Z" duration="0.010192" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2680" name="PreparedRootCutKeepsEveryBoundaryConnectionAndReusesItsPublication" fullname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests.PreparedRootCutKeepsEveryBoundaryConnectionAndReusesItsPublication" methodname="PreparedRootCutKeepsEveryBoundaryConnectionAndReusesItsPublication" classname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests" runstate="Runnable" seed="1016876171" result="Passed" start-time="2026-10-31 19:49:28Z" end-time="2026-10-31 19:49:28Z" duration="0.070958" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[ROOT_CUT_DIAGNOSTIC elapsedMs=14.4219 allocatedBytes=unavailable
+]]></output>
+              </test-case>
+              <test-case id="2681" name="ReusingARegularTopologyDoesNotDuplicateTheSameLeafAndRootIndexLists" fullname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests.ReusingARegularTopologyDoesNotDuplicateTheSameLeafAndRootIndexLists" methodname="ReusingARegularTopologyDoesNotDuplicateTheSameLeafAndRootIndexLists" classname="VirtualGeometry.World.Tests.ConnectedPlanetMeshTests" runstate="Runnable" seed="1505151561" result="Passed" start-time="2026-10-31 19:49:28Z" end-time="2026-10-31 19:49:28Z" duration="0.009126" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="2714" name="GeometrySourceContractTests" fullname="VirtualGeometry.World.Tests.GeometrySourceContractTests" classname="VirtualGeometry.World.Tests.GeometrySourceContractTests" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-10-31 19:49:28Z" end-time="2026-10-31 19:49:28Z" duration="0.021564" total="6" passed="6" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="2718" name="AFailedReceiptDoesNotAuthorizeResourceReuse" fullname="VirtualGeometry.World.Tests.GeometrySourceContractTests.AFailedReceiptDoesNotAuthorizeResourceReuse" methodname="AFailedReceiptDoesNotAuthorizeResourceReuse" classname="VirtualGeometry.World.Tests.GeometrySourceContractTests" runstate="Runnable" seed="354201073" result="Passed" start-time="2026-10-31 19:49:28Z" end-time="2026-10-31 19:49:28Z" duration="0.001362" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2717" name="AllCameraReceiptsMustCompleteBeforeResourcesAreReleased" fullname="VirtualGeometry.World.Tests.GeometrySourceContractTests.AllCameraReceiptsMustCompleteBeforeResourcesAreReleased" methodname="AllCameraReceiptsMustCompleteBeforeResourcesAreReleased" classname="VirtualGeometry.World.Tests.GeometrySourceContractTests" runstate="Runnable" seed="1218763359" result="Passed" start-time="2026-10-31 19:49:28Z" end-time="2026-10-31 19:49:28Z" duration="0.001452" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2720" name="AnIrregularTriangleUsesTheExistingMeshPageCodec" fullname="VirtualGeometry.World.Tests.GeometrySourceContractTests.AnIrregularTriangleUsesTheExistingMeshPageCodec" methodname="AnIrregularTriangleUsesTheExistingMeshPageCodec" classname="VirtualGeometry.World.Tests.GeometrySourceContractTests" runstate="Runnable" seed="422724403" result="Passed" start-time="2026-10-31 19:49:28Z" end-time="2026-10-31 19:49:28Z" duration="0.004228" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2715" name="AReplacementWithFiveInputsPublishesOnlyAfterEveryInputIsReady" fullname="VirtualGeometry.World.Tests.GeometrySourceContractTests.AReplacementWithFiveInputsPublishesOnlyAfterEveryInputIsReady" methodname="AReplacementWithFiveInputsPublishesOnlyAfterEveryInputIsReady" classname="VirtualGeometry.World.Tests.GeometrySourceContractTests" runstate="Runnable" seed="1834119500" result="Passed" start-time="2026-10-31 19:49:28Z" end-time="2026-10-31 19:49:28Z" duration="0.008257" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2716" name="BudgetPressureAndANewEpochKeepTheCompleteParent" fullname="VirtualGeometry.World.Tests.GeometrySourceContractTests.BudgetPressureAndANewEpochKeepTheCompleteParent" methodname="BudgetPressureAndANewEpochKeepTheCompleteParent" classname="VirtualGeometry.World.Tests.GeometrySourceContractTests" runstate="Runnable" seed="57937287" result="Passed" start-time="2026-10-31 19:49:28Z" end-time="2026-10-31 19:49:28Z" duration="0.000513" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2719" name="ExplicitDrainAndALateCallbackReleaseTheResourcesOnlyOnce" fullname="VirtualGeometry.World.Tests.GeometrySourceContractTests.ExplicitDrainAndALateCallbackReleaseTheResourcesOnlyOnce" methodname="ExplicitDrainAndALateCallbackReleaseTheResourcesOnlyOnce" classname="VirtualGeometry.World.Tests.GeometrySourceContractTests" runstate="Runnable" seed="746422539" result="Passed" start-time="2026-10-31 19:49:28Z" end-time="2026-10-31 19:49:28Z" duration="0.000296" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="3140" name="PlanetGpuHeightTerrainSourceTests" fullname="VirtualGeometry.World.Tests.PlanetGpuHeightTerrainSourceTests" classname="VirtualGeometry.World.Tests.PlanetGpuHeightTerrainSourceTests" runstate="Runnable" testcasecount="10" result="Passed" start-time="2026-10-31 19:49:28Z" end-time="2026-10-31 19:49:31Z" duration="3.406594" total="10" passed="10" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="3145" name="ContactMovesOntoGpuGeometryAndThenUsesIdenticalCpuVertices" fullname="VirtualGeometry.World.Tests.PlanetGpuHeightTerrainSourceTests.ContactMovesOntoGpuGeometryAndThenUsesIdenticalCpuVertices" methodname="ContactMovesOntoGpuGeometryAndThenUsesIdenticalCpuVertices" classname="VirtualGeometry.World.Tests.PlanetGpuHeightTerrainSourceTests" runstate="Runnable" seed="331287379" result="Passed" start-time="2026-10-31 19:49:28Z" end-time="2026-10-31 19:49:28Z" duration="0.413241" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3143" name="EightQuadTerrainMatchesTheCpuProvider" fullname="VirtualGeometry.World.Tests.PlanetGpuHeightTerrainSourceTests.EightQuadTerrainMatchesTheCpuProvider" methodname="EightQuadTerrainMatchesTheCpuProvider" classname="VirtualGeometry.World.Tests.PlanetGpuHeightTerrainSourceTests" runstate="Runnable" seed="1696987040" result="Passed" start-time="2026-10-31 19:49:28Z" end-time="2026-10-31 19:49:29Z" duration="0.449814" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[GPU terrain n=8 pixelShading=False maximumPositionQuads=1.29872847519878E-06 maximumNormalDegrees=0
+GPU terrain n=8 pixelShading=True maximumPositionQuads=1.29872847519878E-06 maximumNormalDegrees=0
+]]></output>
+              </test-case>
+              <test-case id="3146" name="PackedContactMovesOntoGpuGeometryAndThenUsesIdenticalCpuVertices" fullname="VirtualGeometry.World.Tests.PlanetGpuHeightTerrainSourceTests.PackedContactMovesOntoGpuGeometryAndThenUsesIdenticalCpuVertices" methodname="PackedContactMovesOntoGpuGeometryAndThenUsesIdenticalCpuVertices" classname="VirtualGeometry.World.Tests.PlanetGpuHeightTerrainSourceTests" runstate="Runnable" seed="30725973" result="Passed" start-time="2026-10-31 19:49:29Z" end-time="2026-10-31 19:49:29Z" duration="0.287426" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3141" name="PackedEightQuadTerrainMatchesTheCpuProvider" fullname="VirtualGeometry.World.Tests.PlanetGpuHeightTerrainSourceTests.PackedEightQuadTerrainMatchesTheCpuProvider" methodname="PackedEightQuadTerrainMatchesTheCpuProvider" classname="VirtualGeometry.World.Tests.PlanetGpuHeightTerrainSourceTests" runstate="Runnable" seed="187025988" result="Passed" start-time="2026-10-31 19:49:29Z" end-time="2026-10-31 19:49:29Z" duration="0.448124" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[GPU terrain n=8 pixelShading=False maximumPositionQuads=9.3287916775362E-05 maximumNormalDegrees=0
+GPU terrain n=8 pixelShading=True maximumPositionQuads=9.3287916775362E-05 maximumNormalDegrees=0
+]]></output>
+              </test-case>
+              <test-case id="3142" name="PackedSixteenQuadTerrainMatchesTheCpuProvider" fullname="VirtualGeometry.World.Tests.PlanetGpuHeightTerrainSourceTests.PackedSixteenQuadTerrainMatchesTheCpuProvider" methodname="PackedSixteenQuadTerrainMatchesTheCpuProvider" classname="VirtualGeometry.World.Tests.PlanetGpuHeightTerrainSourceTests" runstate="Runnable" seed="1161655401" result="Passed" start-time="2026-10-31 19:49:29Z" end-time="2026-10-31 19:49:30Z" duration="0.544693" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[GPU terrain n=16 pixelShading=False maximumPositionQuads=0.000176502924853713 maximumNormalDegrees=0
+GPU terrain n=16 pixelShading=True maximumPositionQuads=0.000176502924853713 maximumNormalDegrees=0
+]]></output>
+              </test-case>
+              <test-case id="3150" name="PendingGpuInputKeepsTheParentAndDoesNotGenerateAPlaceholder" fullname="VirtualGeometry.World.Tests.PlanetGpuHeightTerrainSourceTests.PendingGpuInputKeepsTheParentAndDoesNotGenerateAPlaceholder" methodname="PendingGpuInputKeepsTheParentAndDoesNotGenerateAPlaceholder" classname="VirtualGeometry.World.Tests.PlanetGpuHeightTerrainSourceTests" runstate="Runnable" seed="1155700609" result="Passed" start-time="2026-10-31 19:49:30Z" end-time="2026-10-31 19:49:30Z" duration="0.329525" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3148" name="RebuildingDuringAPackedDispatchDoesNotPublishTheOldCells" fullname="VirtualGeometry.World.Tests.PlanetGpuHeightTerrainSourceTests.RebuildingDuringAPackedDispatchDoesNotPublishTheOldCells" methodname="RebuildingDuringAPackedDispatchDoesNotPublishTheOldCells" classname="VirtualGeometry.World.Tests.PlanetGpuHeightTerrainSourceTests" runstate="Runnable" seed="1046636703" result="Passed" start-time="2026-10-31 19:49:30Z" end-time="2026-10-31 19:49:30Z" duration="0.228197" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3147" name="RebuildingDuringATerrainDispatchDoesNotPublishTheOldCells" fullname="VirtualGeometry.World.Tests.PlanetGpuHeightTerrainSourceTests.RebuildingDuringATerrainDispatchDoesNotPublishTheOldCells" methodname="RebuildingDuringATerrainDispatchDoesNotPublishTheOldCells" classname="VirtualGeometry.World.Tests.PlanetGpuHeightTerrainSourceTests" runstate="Runnable" seed="721447120" result="Passed" start-time="2026-10-31 19:49:30Z" end-time="2026-10-31 19:49:31Z" duration="0.228347" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3144" name="SixteenQuadTerrainMatchesTheCpuProvider" fullname="VirtualGeometry.World.Tests.PlanetGpuHeightTerrainSourceTests.SixteenQuadTerrainMatchesTheCpuProvider" methodname="SixteenQuadTerrainMatchesTheCpuProvider" classname="VirtualGeometry.World.Tests.PlanetGpuHeightTerrainSourceTests" runstate="Runnable" seed="591079587" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:31Z" duration="0.443150" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[GPU terrain n=16 pixelShading=False maximumPositionQuads=3.68248497148216E-06 maximumNormalDegrees=0.01978234
+GPU terrain n=16 pixelShading=True maximumPositionQuads=3.68248497148216E-06 maximumNormalDegrees=0
+]]></output>
+              </test-case>
+              <test-case id="3149" name="UnsupportedHeightUsesCpuAndReportsTheMissingContract" fullname="VirtualGeometry.World.Tests.PlanetGpuHeightTerrainSourceTests.UnsupportedHeightUsesCpuAndReportsTheMissingContract" methodname="UnsupportedHeightUsesCpuAndReportsTheMissingContract" classname="VirtualGeometry.World.Tests.PlanetGpuHeightTerrainSourceTests" runstate="Runnable" seed="1013501102" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:31Z" duration="0.027438" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="3394" name="PlanetRequiredPredictionTests" fullname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests" classname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests" runstate="Runnable" testcasecount="21" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:31Z" duration="0.367041" total="21" passed="21" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="3406" name="ACompletedBudgetedCutIsReadyEvenWhenFinerSelectionWasLimited" fullname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests.ACompletedBudgetedCutIsReadyEvenWhenFinerSelectionWasLimited" methodname="ACompletedBudgetedCutIsReadyEvenWhenFinerSelectionWasLimited" classname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests" runstate="Runnable" seed="1712324790" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:31Z" duration="0.017569" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3414" name="AFullPoolCanAdmitANewPathBeforeGpuRetiresTheObsoleteReservation" fullname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests.AFullPoolCanAdmitANewPathBeforeGpuRetiresTheObsoleteReservation" methodname="AFullPoolCanAdmitANewPathBeforeGpuRetiresTheObsoleteReservation" classname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests" runstate="Runnable" seed="549099509" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:31Z" duration="0.063164" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-suite type="ParameterizedMethod" id="3413" name="ANewOrResumedCameraSelectionIsProtectedBeforeItsFirstFinish" fullname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests.ANewOrResumedCameraSelectionIsProtectedBeforeItsFirstFinish" classname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:31Z" duration="0.009911" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties />
+                <test-case id="3411" name="ANewOrResumedCameraSelectionIsProtectedBeforeItsFirstFinish(False)" fullname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests.ANewOrResumedCameraSelectionIsProtectedBeforeItsFirstFinish(False)" methodname="ANewOrResumedCameraSelectionIsProtectedBeforeItsFirstFinish" classname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests" runstate="Runnable" seed="1881883373" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:31Z" duration="0.003066" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="3412" name="ANewOrResumedCameraSelectionIsProtectedBeforeItsFirstFinish(True)" fullname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests.ANewOrResumedCameraSelectionIsProtectedBeforeItsFirstFinish(True)" methodname="ANewOrResumedCameraSelectionIsProtectedBeforeItsFirstFinish" classname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests" runstate="Runnable" seed="884342252" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:31Z" duration="0.001488" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+              </test-suite>
+              <test-case id="3417" name="ARequiredReservationCreatedAfterGpuOfferCancelsItsReleaseAtCompletion" fullname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests.ARequiredReservationCreatedAfterGpuOfferCancelsItsReleaseAtCompletion" methodname="ARequiredReservationCreatedAfterGpuOfferCancelsItsReleaseAtCompletion" classname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests" runstate="Runnable" seed="1661540674" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:31Z" duration="0.007036" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3405" name="AResidentContactLeafCannotHideItsMissingParentAndSiblingCut" fullname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests.AResidentContactLeafCannotHideItsMissingParentAndSiblingCut" methodname="AResidentContactLeafCannotHideItsMissingParentAndSiblingCut" classname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests" runstate="Runnable" seed="920919844" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:31Z" duration="0.004003" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-suite type="ParameterizedMethod" id="3397" name="BatchedEvictionPreservesGreedyOrderAndExposesParents" fullname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests.BatchedEvictionPreservesGreedyOrderAndExposesParents" classname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:31Z" duration="0.067511" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties />
+                <test-case id="3395" name="BatchedEvictionPreservesGreedyOrderAndExposesParents(False)" fullname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests.BatchedEvictionPreservesGreedyOrderAndExposesParents(False)" methodname="BatchedEvictionPreservesGreedyOrderAndExposesParents" classname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests" runstate="Runnable" seed="409716177" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:31Z" duration="0.028442" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="3396" name="BatchedEvictionPreservesGreedyOrderAndExposesParents(True)" fullname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests.BatchedEvictionPreservesGreedyOrderAndExposesParents(True)" methodname="BatchedEvictionPreservesGreedyOrderAndExposesParents" classname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests" runstate="Runnable" seed="1572640295" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:31Z" duration="0.024892" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+              </test-suite>
+              <test-case id="3415" name="GpuTrackingDoesNotTurnImpossibleCapacityIntoAnEndlessTemporaryWait" fullname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests.GpuTrackingDoesNotTurnImpossibleCapacityIntoAnEndlessTemporaryWait" methodname="GpuTrackingDoesNotTurnImpossibleCapacityIntoAnEndlessTemporaryWait" classname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests" runstate="Runnable" seed="990831698" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:31Z" duration="0.003909" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3407" name="ImpossibleReservationDoesNotAllocateAPartialSiblingGroup" fullname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests.ImpossibleReservationDoesNotAllocateAPartialSiblingGroup" methodname="ImpossibleReservationDoesNotAllocateAPartialSiblingGroup" classname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests" runstate="Runnable" seed="1990939841" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:31Z" duration="0.003987" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3409" name="OptionalPredictionCannotEvictARequiredCompletedCut" fullname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests.OptionalPredictionCannotEvictARequiredCompletedCut" methodname="OptionalPredictionCannotEvictARequiredCompletedCut" classname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests" runstate="Runnable" seed="160674040" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:31Z" duration="0.012828" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3401" name="PollingAnAdmittedReservationCompletesItsEntireClosureWithoutSelectingANewCut" fullname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests.PollingAnAdmittedReservationCompletesItsEntireClosureWithoutSelectingANewCut" methodname="PollingAnAdmittedReservationCompletesItsEntireClosureWithoutSelectingANewCut" classname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests" runstate="Runnable" seed="1287690079" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:31Z" duration="0.014952" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3402" name="PollingCancelledOrRebuiltReservationsCannotAuthorizeMovementOrRequestOldCells" fullname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests.PollingCancelledOrRebuiltReservationsCannotAuthorizeMovementOrRequestOldCells" methodname="PollingCancelledOrRebuiltReservationsCannotAuthorizeMovementOrRequestOldCells" classname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests" runstate="Runnable" seed="298958716" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:31Z" duration="0.007162" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3400" name="ReadyLeavesDoNotHideMissingAncestorsOrSiblingDependencies" fullname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests.ReadyLeavesDoNotHideMissingAncestorsOrSiblingDependencies" methodname="ReadyLeavesDoNotHideMissingAncestorsOrSiblingDependencies" classname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests" runstate="Runnable" seed="1653260668" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:31Z" duration="0.056582" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3410" name="RebuildingThePoolInvalidatesThePreviousPathReservation" fullname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests.RebuildingThePoolInvalidatesThePreviousPathReservation" methodname="RebuildingThePoolInvalidatesThePreviousPathReservation" classname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests" runstate="Runnable" seed="1848046480" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:31Z" duration="0.012970" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3408" name="RepeatedReservationKeepsItsIdentityAndCancellationPreservesResidentData" fullname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests.RepeatedReservationKeepsItsIdentityAndCancellationPreservesResidentData" methodname="RepeatedReservationKeepsItsIdentityAndCancellationPreservesResidentData" classname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests" runstate="Runnable" seed="1246228335" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:31Z" duration="0.011758" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3416" name="RequiredCellsAreExcludedFromGpuRetirementOffers" fullname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests.RequiredCellsAreExcludedFromGpuRetirementOffers" methodname="RequiredCellsAreExcludedFromGpuRetirementOffers" classname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests" runstate="Runnable" seed="325915877" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:31Z" duration="0.011722" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3398" name="RequiredPathUsesAvailablePoolBeyondTheOptionalTenPercent" fullname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests.RequiredPathUsesAvailablePoolBeyondTheOptionalTenPercent" methodname="RequiredPathUsesAvailablePoolBeyondTheOptionalTenPercent" classname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests" runstate="Runnable" seed="1231977970" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:31Z" duration="0.012354" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3403" name="ResidentParentProbeIsReadyWithoutGeneratingTheMissingIdealCut" fullname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests.ResidentParentProbeIsReadyWithoutGeneratingTheMissingIdealCut" methodname="ResidentParentProbeIsReadyWithoutGeneratingTheMissingIdealCut" classname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests" runstate="Runnable" seed="1933263311" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:31Z" duration="0.006220" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3404" name="ResidentParentProbeWaitsForTheExactContactPath" fullname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests.ResidentParentProbeWaitsForTheExactContactPath" methodname="ResidentParentProbeWaitsForTheExactContactPath" classname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests" runstate="Runnable" seed="1073773949" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:31Z" duration="0.009136" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3399" name="VisibleSchedulingRequestsAncestorsBeforeDeepLeavesAndStillCompletesTheSameCut" fullname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests.VisibleSchedulingRequestsAncestorsBeforeDeepLeavesAndStillCompletesTheSameCut" methodname="VisibleSchedulingRequestsAncestorsBeforeDeepLeavesAndStillCompletesTheSameCut" classname="VirtualGeometry.World.Tests.PlanetRequiredPredictionTests" runstate="Runnable" seed="863393883" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:31Z" duration="0.012718" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="3441" name="PreparedBoundaryPublicationTests" fullname="VirtualGeometry.World.Tests.PreparedBoundaryPublicationTests" classname="VirtualGeometry.World.Tests.PreparedBoundaryPublicationTests" runstate="Runnable" testcasecount="9" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:32Z" duration="0.949642" total="9" passed="9" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-suite type="ParameterizedMethod" id="3448" name="APreparedFineBoundaryRemainsAvailableAfterMemoAndNativeInputEviction" fullname="VirtualGeometry.World.Tests.PreparedBoundaryPublicationTests.APreparedFineBoundaryRemainsAvailableAfterMemoAndNativeInputEviction" classname="VirtualGeometry.World.Tests.PreparedBoundaryPublicationTests" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-10-31 19:49:31Z" end-time="2026-10-31 19:49:32Z" duration="0.743353" total="6" passed="6" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties />
+                <test-case id="3442" name="APreparedFineBoundaryRemainsAvailableAfterMemoAndNativeInputEviction(0)" fullname="VirtualGeometry.World.Tests.PreparedBoundaryPublicationTests.APreparedFineBoundaryRemainsAvailableAfterMemoAndNativeInputEviction(0)" methodname="APreparedFineBoundaryRemainsAvailableAfterMemoAndNativeInputEviction" classname="VirtualGeometry.World.Tests.PreparedBoundaryPublicationTests" runstate="Runnable" seed="1913603443" result="Passed" start-time="2026-10-31 19:49:32Z" end-time="2026-10-31 19:49:32Z" duration="0.192859" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="3443" name="APreparedFineBoundaryRemainsAvailableAfterMemoAndNativeInputEviction(1)" fullname="VirtualGeometry.World.Tests.PreparedBoundaryPublicationTests.APreparedFineBoundaryRemainsAvailableAfterMemoAndNativeInputEviction(1)" methodname="APreparedFineBoundaryRemainsAvailableAfterMemoAndNativeInputEviction" classname="VirtualGeometry.World.Tests.PreparedBoundaryPublicationTests" runstate="Runnable" seed="122471642" result="Passed" start-time="2026-10-31 19:49:32Z" end-time="2026-10-31 19:49:32Z" duration="0.108097" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="3444" name="APreparedFineBoundaryRemainsAvailableAfterMemoAndNativeInputEviction(2)" fullname="VirtualGeometry.World.Tests.PreparedBoundaryPublicationTests.APreparedFineBoundaryRemainsAvailableAfterMemoAndNativeInputEviction(2)" methodname="APreparedFineBoundaryRemainsAvailableAfterMemoAndNativeInputEviction" classname="VirtualGeometry.World.Tests.PreparedBoundaryPublicationTests" runstate="Runnable" seed="438541817" result="Passed" start-time="2026-10-31 19:49:32Z" end-time="2026-10-31 19:49:32Z" duration="0.109917" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="3445" name="APreparedFineBoundaryRemainsAvailableAfterMemoAndNativeInputEviction(3)" fullname="VirtualGeometry.World.Tests.PreparedBoundaryPublicationTests.APreparedFineBoundaryRemainsAvailableAfterMemoAndNativeInputEviction(3)" methodname="APreparedFineBoundaryRemainsAvailableAfterMemoAndNativeInputEviction" classname="VirtualGeometry.World.Tests.PreparedBoundaryPublicationTests" runstate="Runnable" seed="1919480389" result="Passed" start-time="2026-10-31 19:49:32Z" end-time="2026-10-31 19:49:32Z" duration="0.077218" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="3446" name="APreparedFineBoundaryRemainsAvailableAfterMemoAndNativeInputEviction(4)" fullname="VirtualGeometry.World.Tests.PreparedBoundaryPublicationTests.APreparedFineBoundaryRemainsAvailableAfterMemoAndNativeInputEviction(4)" methodname="APreparedFineBoundaryRemainsAvailableAfterMemoAndNativeInputEviction" classname="VirtualGeometry.World.Tests.PreparedBoundaryPublicationTests" runstate="Runnable" seed="1989654777" result="Passed" start-time="2026-10-31 19:49:32Z" end-time="2026-10-31 19:49:32Z" duration="0.118513" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="3447" name="APreparedFineBoundaryRemainsAvailableAfterMemoAndNativeInputEviction(5)" fullname="VirtualGeometry.World.Tests.PreparedBoundaryPublicationTests.APreparedFineBoundaryRemainsAvailableAfterMemoAndNativeInputEviction(5)" methodname="APreparedFineBoundaryRemainsAvailableAfterMemoAndNativeInputEviction" classname="VirtualGeometry.World.Tests.PreparedBoundaryPublicationTests" runstate="Runnable" seed="59088138" result="Passed" start-time="2026-10-31 19:49:32Z" end-time="2026-10-31 19:49:32Z" duration="0.121087" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+              </test-suite>
+              <test-case id="3450" name="FixedCompleteCut_WaitsForBalanceChildrenAndPublishesAfterSupply" fullname="VirtualGeometry.World.Tests.PreparedBoundaryPublicationTests.FixedCompleteCut_WaitsForBalanceChildrenAndPublishesAfterSupply" methodname="FixedCompleteCut_WaitsForBalanceChildrenAndPublishesAfterSupply" classname="VirtualGeometry.World.Tests.PreparedBoundaryPublicationTests" runstate="Runnable" seed="469787771" result="Passed" start-time="2026-10-31 19:49:32Z" end-time="2026-10-31 19:49:32Z" duration="0.116729" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[wait=balance-page:F5/L0/0,0 requested=14,15,16,17,18,19,20,21 ready=0,1,2,3,4,5,6,7,8,9,10,11,12,13 vertices=0,1,2,3,4,5,6,7,8,9,10,11,12,13
+ready-without-vertices wait=balance-page:F5/L0/0,0 ready=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21 vertices=0,1,2,3,4,5,6,7,8,9,10,11,12,13
+pass=0 success=True wait= requested=14,15,16,17,18,19,20,21 ready=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21 vertices=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21
+complete=1,2,3,4,5,7,8,9,10,11,12,13 old=0,1,2,3,4,5 published=1,2,4,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21
+]]></output>
+              </test-case>
+              <test-case id="3449" name="MissingFineBoundaryCannotPublishOrMutateThePreparedCoarseCut" fullname="VirtualGeometry.World.Tests.PreparedBoundaryPublicationTests.MissingFineBoundaryCannotPublishOrMutateThePreparedCoarseCut" methodname="MissingFineBoundaryCannotPublishOrMutateThePreparedCoarseCut" classname="VirtualGeometry.World.Tests.PreparedBoundaryPublicationTests" runstate="Runnable" seed="1130217405" result="Passed" start-time="2026-10-31 19:49:32Z" end-time="2026-10-31 19:49:32Z" duration="0.059860" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="3451" name="Prepare_PropagatesPriorityToBoundaryInputAndReusesPreparedData" fullname="VirtualGeometry.World.Tests.PreparedBoundaryPublicationTests.Prepare_PropagatesPriorityToBoundaryInputAndReusesPreparedData" methodname="Prepare_PropagatesPriorityToBoundaryInputAndReusesPreparedData" classname="VirtualGeometry.World.Tests.PreparedBoundaryPublicationTests" runstate="Runnable" seed="1393703669" result="Passed" start-time="2026-10-31 19:49:32Z" end-time="2026-10-31 19:49:32Z" duration="0.011584" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[VG EditMode SRP submission frames=34
+Saving results to: C:/Users/kazuh/AppData/LocalLow/DefaultCompany/Omni\TestResults.xml
+]]></output>
+              </test-case>
+            </test-suite>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>
