@@ -36,7 +36,7 @@ float4 PomInvariantClip(float3 positionOS)
 
 float4 PomInvariantDepthPosition(float3 positionOS)
 {
-    precise float4 depthPosition = OmniRadialDepthPosition(positionOS);
+    precise float4 depthPosition = OmniRadialInvariantDepthPosition(positionOS);
     return depthPosition;
 }
 
