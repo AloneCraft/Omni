@@ -94,6 +94,12 @@ VGのクラスタ移行は [共有indexの実装設計](VirtualGeometryIndexedTe
 - **公開**: 済み(2026-10-19、下の「公開」)。Actions は未設定。
 - HUD の見た目の確認と、Windows Player ビルドでの確認。
 
+## 粗層の地形変位と視差の切り替え
+
+Moon の既定は地形変位で、粗層の高さを `MoonPomDisplacementProvider` から Cell の頂点と接地に使う。山谷の既定範囲は 3 cm（`MoonDefinition.DisplacementRangeMeters`）。このモードの既定では POM を無効にする。
+
+`-moonPomOnly` または URL の `moon-displace=0` は地形変位を無効にし、POM の経路を使う。地形変位を使う状態で `-moonPomWithDisplacement` または URL の `moon-pom=1` を指定すると POM も併用する。以下の POM の説明は視差を有効にした場合の契約である。
+
 ## 地面の POM(視差オクルージョンマッピング)
 
 目的: 地面の近く(目の高さ 0.3〜30 m)で、頂点が表せない細部を足して平坦に見えるのを直す。根拠は `Docs/Plans/PomSpike.md`(Radial 下でも成立。方式 2 = 論理視線で追跡し、交点から `OmniRadialResolveFragmentDepth` で SV_Depth を書く)。
