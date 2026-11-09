@@ -568,6 +568,8 @@ EditMode テスト `AsteriaStreetSsrTests` 8 件: 反射の光線の位置の式
 - 段 0 の箱の帯の平均は、トリムシートが 4096 px であることを前提に mip の段を 9 に固定していた。シートは取り込みの最大サイズで大きさが変わる（Editor・2gb 4096、1gb 2048、web 1024。`AsteriaKitTierScope`。`AsteriaStreetWall.mat` が参照する `T_AsteriaTrim_*.png` は同じ画像）ので、web・1gb では 1 行が複数の帯になり、隣の帯が混ざっていた。帯の平均を `Shaders/Common/AsteriaStreetTrimBand.hlsl`（`AsteriaTrimBandAverage`）へ移し、mip の段を画像の実寸から求める（`log2(高さ / 8)`: 4096 で 9、2048 で 8、1024 で 7）。壁・屋根の倍率（1.0・1.6）と明るさの跳びの計測（0.76〜1.14）は 4096 の画像での値で、4096 では修正の前後で画素が一致する。
 - 再現と確認: 試験 `AsteriaTrimBandTests`（帯ごとに色の違う 8 帯のシートを 4096・2048・1024・512 px で作り、製品の HLSL 関数を compute で評価）。修正前（固定 9）は 2048・1024・512 と上限の試験が失敗（帯 0 の r が期待 0.083 のところ 0.247・0.329・0.369）、4096 だけ通った。修正後は 4 つとも通る。描画: Editor の Play（大気 off・post off・夜・`street:tier:0`・`streetview:0:2290:100:0:75`、4096 のシート）で、修正前の固定 9 と画素が完全に一致（最大差 0）。段を 7 に替えると 10,414 画素が変わるので、この経路は描かれている。
 
+- `AsteriaStoryStage.Restore` は昇降台を記録に依らず上へ戻す（D2 を通っていなくても）。説明（`Restore`・`RestoreStage`）は「何も変えない」と書いていたので、コードに合わせて直した: 台の既定の位置は上で、`Update` も D2 の外では毎フレーム上へ置くため（記録を持たせると、D2 の外で台を上へ置く既存の挙動と食い違う）。通りと主星は記録がある時だけ戻す。試験を `RestoreWithoutPassingThroughD2LeavesTheStreetAndTheSunButParksThePlatformAtTheTop` へ改名し、台が上へ戻ることを検証する（改名前は台を検証していなかった。旧説明の「台も変えない」を検証すると 500 → 899.5 で失敗する）。
+
 **GPU 時間（本番の光源の数）**（Windows、D3D12、Editor の Play、Game View 1920x1080、大気 off・post off、視点 `streetview:0:1.7:2:0:5`（視野角 60°、通りが画面の 98%）。計測の前後に他のプロセスの 3D エンジンの使用率を見て 0.1〜0.2% のときの値。`benchlights`・`benchab` は 24 フレームごとに A/B を交互に 720 フレーム）:
 
 | 測ったこと | 結果 |
