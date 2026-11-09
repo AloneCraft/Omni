@@ -7610,8 +7610,7 @@ public static class OmniOpenEditorAutomation
         MeshRenderer sourceReceiver = ResolveTerminalShadowReceiver(scene, camera);
         bool originalSourceReceiverEnabled = sourceReceiver.enabled;
         MeshRenderer[] sceneRenderers = UnityEngine.Object.FindObjectsByType<MeshRenderer>(
-                FindObjectsInactive.Include,
-                FindObjectsSortMode.None)
+                FindObjectsInactive.Include)
             .Where(renderer => renderer != null && renderer.gameObject.scene == scene)
             .ToArray();
         UnityEngine.Rendering.ShadowCastingMode[] originalSceneCasterModes = sceneRenderers
@@ -7633,8 +7632,7 @@ public static class OmniOpenEditorAutomation
                 ? receiver.sharedMaterial.shader.name
                 : "<null>";
         MeshRenderer[] sourceCasters = UnityEngine.Object.FindObjectsByType<MeshRenderer>(
-                FindObjectsInactive.Exclude,
-                FindObjectsSortMode.None)
+                FindObjectsInactive.Exclude)
             .Where(renderer =>
                 renderer != null &&
                 renderer.gameObject.scene == scene &&
@@ -7673,8 +7671,7 @@ public static class OmniOpenEditorAutomation
                 out standardCasterMaterial);
         }
         Light[] sceneLights = UnityEngine.Object.FindObjectsByType<Light>(
-                FindObjectsInactive.Include,
-                FindObjectsSortMode.None)
+                FindObjectsInactive.Include)
             .Where(light => light != null && light.gameObject.scene.IsValid())
             .ToArray();
         LightShadows[] originalLightShadows = sceneLights
