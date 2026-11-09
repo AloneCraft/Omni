@@ -10,6 +10,7 @@ VGのクラスタ移行は [共有indexの実装設計](VirtualGeometryIndexedTe
 - 月 1 つ。VG の地形(`PlanetHeightTerrainSource`)で描き、球のメッシュを持たない。位置・姿勢は Logical、描画の配置は `OmniPlanetPlacement`。
 - 色も pack から届く(Cell ごとの BC1 タイル、階層 0〜4、1 タイル 128 画素 + 余白 2)。タイルは GPU の `Texture2DArray`(768 slice)に置き、Cell の draw の値(`_PlanetTileSlice`、`_PlanetTileMap`)で shader に渡す。自分のタイルが届くまでは最も近い祖先のタイル、無ければ灰色(偽の画像で埋めない)。pack より深い階層は階層 4 のタイルを拡大して使う(細部は shader の手続きの細部が受け持つ)。
 - 高さは pack(`.otp`)から届く。実データの階層(`MoonDefinition.PackMaximumLevel` = 4、1 quad ≈ 2.7 km)より細かい階層は、増幅ノイズ(波長 5 km 付近の細部、波長 1 m 以下の砂)で作る(CosmicScale の月と同じ規則)。
+- 近接時の最大地形階層は `MoonDefinition.MaximumLevel = 30`。高さのシフト閾値は `HeightShiftThresholdMeters = 0` とし、Cell 原点を地表高へ寄せる。周回カメラの Logical near は `MoonOrbitTour.NearMeters` で求め、0.1 mm と高度の 1% の大きい方を使う。
 - カメラは台本(`MoonOrbitTour`、約 3 分)で、全球 → 斜め/極 → 降下 → 接地 → 上昇 → 遠景、と距離(5,000 km〜2 m)と俯角(6〜90°)を変えて回る。地面に近い区間は、地形の高さが届くまで時刻を止めて待つ(偽の地面を作らない)。
 - 取得元は設定(`MoonStreamingSettings`)で決める: URL なら HTTP の Range、フォルダならファイル。ストアはメモリ + ディスク(persistentDataPath。ブラウザでは IndexedDB を背にしたファイルシステム)。擬似回線(遅延・帯域)を HUD のボタンで切り替えられる。
 
