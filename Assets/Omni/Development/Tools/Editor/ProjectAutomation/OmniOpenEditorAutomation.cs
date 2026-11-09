@@ -614,6 +614,20 @@ public static class OmniOpenEditorAutomation
                 WriteResponse(id, true, Omni.Editor.LogDepthVerificationBuilder.Build());
                 return;
             }
+            if (command == "run-radial-depth-unification-tests")
+            {
+                // 所有RT・変換器・深度契約のGate。実OS入力runnerを必要とするScene View操作は別Gate。
+                StartTests(id, "radial-depth-unification", new[] { "Omni.Manager.Tests", "Omni.Demo.Tests", "Omni.Asteria.Tests" }, TestMode.EditMode,
+                    new[] { "Omni.Editor.Manager.Tests.LogDepthRegressionTests", "Omni.Editor.Manager.Tests.LogDepthGpuTests",
+                        "Omni.Editor.Manager.Tests.OmniSelfCenteredRadialGpuPickerTests",
+                        "Omni.Logical.LinearReferenceMeshRendererSelfCenteredPickingTests", "Omni.Logical.RenderPoseTests",
+                        "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests", "Omni.Editor.Manager.Tests.VersionedShaderConverterTests", "Omni.Editor.Manager.Tests.HandwrittenRadialVaryingGpuTests",
+                        "Omni.Editor.Manager.Tests.GraphRadialContractTests", "Omni.Editor.Manager.Tests.UpstreamContractTests",
+                        "Omni.Editor.Manager.Tests.RadialDepthTargetTests", "Omni.SolarSystem.Tests.SolarSystemShadingTests",
+                        "Omni.CosmicScale.Tests.CosmicScaleShaderTests", "Omni.Asteria.Tests.AsteriaStreetDepthGateTests" });
+                return;
+            }
+
             if (command == "run-log-depth-tests")
             {
                 // コンパイル失敗は StartTests の開始の前提が Unavailable（ScriptCompilationFailed）として返します。
