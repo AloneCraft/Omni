@@ -73,6 +73,7 @@ namespace Omni.SolarSystem.Editor{
 
         internal static string Execute(string text){
             if(text=="saturn-ring-build"){return SolarSaturnRingAuthoring.Build();}
+            if(text=="migrate-hud-panel-renderer"){return SolarSystemSceneBuilder.MigrateHudPanelRenderer();}
             if(text=="sceneview-catalog-show"||text=="sceneview-catalog-status")return SolarCatalogSceneViewCommands.Execute(text);
             if(text=="build"){return SolarSystemSceneBuilder.Build();}
             if(text=="validate"){return SolarSystemValidation.Run();}
