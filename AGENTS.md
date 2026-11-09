@@ -48,6 +48,7 @@ You are a professional assistant. You must conduct all interactions, explanation
 - Radial の有効／無効、Game View／Scene View／Player、Renderer／BRG、Depth／Shadow／Culling／Picking は、同じ空間契約を満たさなければならない。ある経路だけが正しく見えることを全体の正しさの証拠にしない。
 - Lighting では Radial のラスタ位置と物理 Lighting Data を暗黙に混在させない。Physical Lighting Data を注入できない Lit 経路は Fail Closed とし、もっともらしいが根拠のない照明結果を出さない。
 - Shader、Material、VFX、Shader Graph の変更では、生成済み資産だけを直接直す前に、生成器、manifest、変換規約を確認する。再生成後も GUID、Scene 参照、Material の RenderQueue、Keywords、Pass、プロパティを保持する。
+- 対数シェーダーの不具合は、症状を再現した後、最初の修正実験として対象の生成済みシェーダーまたは生成 HLSL を一時的に直接編集する。同じ条件で修正前後を比較して仮説を確かめ、効果を確認できた変更を変換器に反映する。正規の経路で再生成し、同じ再現手順で修正が効くことを確認する。
 
 ### 入力・Picking・BRG の契約
 
@@ -62,6 +63,8 @@ You are a professional assistant. You must conduct all interactions, explanation
 - Galaxy StillCapture などの状態復元では、先に `SetActive` を完了し、最後に親から順に Logical の raw 値を復元する。見た目の一致だけで raw 精度が維持されたとは判断しない。
 
 ### コンパイル・テスト・切り分け
+
+- 日常の変更と不具合修正は、共有 `AI_RULES.md` が案内する段階別検証規約に従う。Omni での各工程と証拠は [段階別の検証規約](Docs/Verification.md#段階別の検証規約)を参照する。共通原因で代表工程が失敗した候補は後続を `NotRun` とし、全件受入を保留する。
 
 - Unity コンパイルの成功を `isCompiling == false` や `scriptCompilationFailed=False` だけで判定しない。変更後の最新 `Tundra build success` が、最新の `error CS` より後にあることを確認する。
 - 開いているEditorへ外部から複数ファイルを変更する場合は、1つのパッチまたは `begin-external-edit-batch` / `end-external-edit-batch:<token>` で論理変更をまとめる。ファイルごとにRefresh・コンパイル・テストを実行しない。
