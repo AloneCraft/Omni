@@ -1,0 +1,121 @@
+# GPU描画とslot退避の寿命契約
+
+## 背景と現在の観察
+
+承認済みG2とGPU描画recordの接続に、GPU利用中のslotを再利用しない不変条件を具体化する。既存メッシュの `VirtualGeometryGpuPage.RecordFeedback` は描画後の同一queueへreadbackを置き、その完了をsubmission完了として扱う。地形の既存 `GpuResidencyReaders` は選択snapshotの間だけ全poolを保護する仕組みであり、連続する描画へそのまま転用しない。
+
+## 目的と非目的
+
+CPUが全選択集合を読み戻して参照数を更新する方式を採用しない。GPUは描画で使ったslotとmorph親の使用frameを保持し、CPUが提示した有限数の退避候補を照合する。CPUへの返答は候補のslot/世代/予約番号/結果だけに限定する。共通部分は数値のslot・世代・epochで扱い、面・XY・子4つを必須にしない。親・接地・生成中slotを候補から外す条件は供給元adapterが持つ。
+
+この部品の成功を、全階層controller・通常RenderFeature・水密な継ぎ目・実画面の受入とは扱わない。
+
+## 提案する状態と順序
+
+slot identityはgeneration/epochの8 B、使用状態はlastUsedFrame/reservedGeneration/reservationSerial/epochの16 Bとする。frame番号と予約番号は0を無効とし、同じepochで巻き戻さない。枯渇時は、粗い被覆を維持して新しいepochへ作り直す。
+
+1. 各viewの描画で使ったslotとmorph親をGPUでmarkする。同じframeの複数viewは最大frameを共有する。別epoch・世代のmarkは受理しない。
+2. 全cameraの描画commandを置いた後、CPUが選んだ候補をGPUで検査する。現在のidentity/ready、最近の使用frame、既存予約を照合する。
+3. 承認時はreservedGeneration/serialを記録してready=0にし、以後の選択から新しい参照が生まれないようにする。metadata差分が同じ世代のreadyを書き戻しても、予約中は0を維持する。
+4. 同じqueueのreadbackが完了してから、CPUはpool/slot世代、接地・親・CPU側の新しい使用を再検査する。条件が保たれているslotだけを解放する。単なる選択computeの完了を描画完了と扱わない。
+5. 取消ではepoch・generation・予約番号の3つをGPUで照合し、現在の供給元が要求するready（0または同じgeneration）を戻す。古い取消で新世代や新予約を解除しない。
+
+GPUの使用frameが照合時のframeより新しい場合も退避しない。未使用slotだけを探す全CPU走査ではなく、固定数の候補窓を進め、足りなければ全体のLOD予算を粗くして既存の被覆を維持する。
+
+## geometry差分との統合
+
+寿命管理を使うGPU表では、geometry差分と同時にidentityを更新する。新しいgeneration/epochでは古い予約と使用情報を初期化する。同じgenerationで予約中ならreadyを復活させない。従来の寿命管理なしの検証経路と、追跡ありの経路を区別する。追跡を省いた経路を通常のGPU描画の安全性の証拠にしない。
+
+buffer所有者は描画と退避照合の完了まで旧poolを保持する。Rebuild/無効化で旧callbackが新poolへ結果を書かない。CPUの解放とGPU予約取消は、失敗した場合にslotが再利用されない側へ倒す。
+
+## 影響範囲と検証
+
+共通GPU使用/予約kernel、geometry patchの追跡付き適用、対応するC#契約、Worldの描画・供給元adapterを段階的に接続する。Scene・Moon/Solar材質・既定値は変えない。
+
+実GPUで、複数viewの使用、親の使用、hot/future frameの拒否、未準備/世代/epoch違い、予約の冪等性、古い取消の拒否、metadata転送によるready復活の禁止、新世代の初期化を検証する。実Layerで完了前の再利用がないことと、完了後に容量が回復することも確認してから通常描画へ接続する。
+
+## 合意範囲と未了事項
+
+「子が揃うまで親を残す」「描画中のslotを再利用しない」「全cut readbackを通常frameへ残さない」という承認済み移行の具体化である。ユーザーの継続指示に従って実装・測定する。既存メッシュのpage controllerを地形の四分木へ置き換える変更は含めない。全階層controller、Frame末の統合、供給元の候補管理、描画bufferの保持が揃うまでは、移行完了としない。
+
+## pool buffer自体の保持
+
+既存の生成lease所有者へ、buffer読取りの保持tokenを追加する。OnDisable/Rebuildで旧poolをretireしても、生成の書込み数と保持token数の両方が0になるまで頂点・bounds・圧縮storageをDisposeしない。tokenは取得した旧所有者だけを参照し、二重Disposeでは何もしない。retire後に新しいtokenを取得できない。
+
+このtokenが保証するのはbufferの存続だけであり、slotの再書込み・CPU接地昇格・退避を許可するものではない。slot保護は前節のGPU予約と供給元adapter、描画後queueの完了確認を併用する。通常描画のcallerが完了後にtokenを返す接続が揃うまで、新経路は既定にしない。
+
+## GPU予約の実装と確認済み範囲
+
+共通の使用/予約/取消Graphとkernelを適用した。Unity D3D12の対象4件（複数view、予約とmetadata、保持frame、異常入力）が成功し、全VG721成功・失敗0・計測skip1、streaming249成功だった。65 slotでworkgroup境界と末尾canaryを含め、GPU参照count/epochの不正、重複候補、古い世代/serialを検査した。実sourceのGPU生成→CPU接地→追跡付きgeometry差分→GPU record→使用markも成功した。根拠は `TestResults/Geomorph/20261025-135846/gpu-slot-lifetime-unity-evidence.json` と対応XML。
+
+この時点ではqueryを試験Graphの末尾へ置いている。実RenderFeatureの全camera後の配置や、sourceのslot解放を受け入れた結果ではない。shaderのDXC cs_6_0/FXC cs_5_0は、使用/予約7entryとgeometry差分6entryをwarning-as-errorでコンパイルした。
+
+旧poolのbuffer保持は生成lease所有者へ接続した。対象5件と既存生成lease21件が成功し、適用後の全VG726成功・失敗0・計測skip1、streaming249成功を確認した。実LayerのRebuildと破棄で、旧bufferが保持中に有効であり、token返却時に解放され、新poolは古いtokenに影響されないことを圧縮/従来poolで検査した。結果は `gpu-pool-retention-unity-evidence.json`。各drawのtoken取得とGPU完了後返却を自動接続した結果ではない。
+
+## 供給元の退避候補と完了の接続
+
+実LayerごとにGPU描画の追跡所有者を1つに限定し、全viewで同じGPU表を使う。追跡中は既存CPUの自動退避を止め、容量不足の要求は次frameへ残す。有限の走査窓を進め、root・接地/接地経路・割当済みの子を持つ親・生成中/未準備・現在frameで使用したslotを候補から外す。候補のslot世代と最後のCPU使用frameをsnapshotする。
+
+GPU queryの同一queue readback完了後に、packet全体のepoch/serial/件数/各slot/世代/結果/承認数を先に検査する。部分的に正しい返答を先に解放しない。GPU承認だけでは解放せず、CPU使用frameの変更、接地・親子・生成状態、pool所有者を再検査する。再検査を通るslotだけを既存ReleaseSlotへ渡す。CPUで保護された予約は現在のready世代で取消し、取消完了まで次batchを開始しない。不正readbackではCPU解放せず全候補の取消へ進む。
+
+Rebuild/無効化では旧所有者を無効化する。古い返答で新poolへ変更しない。追跡所有者は旧poolのbuffer保持tokenを持ち、query/取消を含む全GPU作業の完了後にだけ閉じる。完了前の閉鎖や未処理batchを拒否する。通常RenderFeatureのend-context dispatcherへの接続は、このadapterの実GPU試験の後に行う。
+
+予約番号は追跡所有者を同じpool内で交換しても巻き戻さず、Layer/poolで単調に増やす。上限ではGPU退避を拒否し、pool epochの再構築まで再利用しない。旧trackerの返答は参照所有者も照合して拒否する。
+
+## 供給元adapterの確認結果
+
+`PlanetLayerSource.GpuRetirement` を適用し、対象14件が成功した。GPUの候補照合とCPUの再検査を接続し、実GPUでは未使用slotの解放・新世代での再利用、使用中slotの保護、返答待ちのCPU使用に伴う実GPUの取消とready復元を確認した。root/親/未準備の除外、有限の走査窓、後半entryだけが不正な返答での部分解放禁止、readback失敗、接地/新しい子、取消の件数不正、旧poolの返答、追跡所有者の交換とserial上限も検査した。CPU条件の決定的試験と実GPUの3状況を区別し、GPU試験を画像の穴率の証拠には使わない。
+
+現行の全VG740成功・失敗0・計測skip1、streaming249成功。全体XMLでも追加14件の実行を照合した。正本は `TestResults/Geomorph/20261025-135846/gpu-retirement-source-unity-evidence.json` と対応XMLである。実装後の予約番号修正のhashと、最初の適用hashの両方を残した。
+
+通常RenderFeatureからの取得/返却、全camera後のend-context dispatcher、GPU階層controller、描画用batch資源の保持は未了である。また、生成待ちのまま不要になった未ready slotの取消方針はcontrollerへ接続して測定する。現在の候補は生成中slotを安全側で除外するため、その結果だけで全working setの退避・容量回復を保証したとはしない。
+
+## 永続するpool表所有者とend-context dispatcher
+
+実Layerごとの `PlanetGpuTerrainPool` がgeometry/ready/identity/use/safetyのGPU表と退避tracker、旧頂点/bounds/圧縮storageへの保持を所有する。cameraごとのGraphへ同じ表をimportし、geometry差分の転送、使用mark、退避queryで同じ世代を共有する。転送用入力bufferはstatus readbackまで保持し、成功したrevisionだけをsourceへackする。所有者専用のconsumer IDはsource側で既存IDとの衝突を避けて取得する。
+
+dispatcherはRenderPipelineManagerのbegin/endContextRenderingへ接続する。context番号を単調に進め、各cameraのGraphはその番号で使用をmarkする。全cameraを処理したend-contextで、同じGPU queueへ有限個の退避/取消queryと完了readbackを記録する。通常frameで全cutをCPUへ戻さない。frame番号が尽きた場合は巻き戻さず新しいpoolへ移る。
+
+Dispose/Source Rebuildでは新しい利用を止める。最後に記録したwork番号を覆うend-contextのreadbackが完了し、差分/退避/取消callbackもすべて終わってからtrackerを閉じ、表と入力bufferを解放する。前のcontextの完了で、後のcontextで使用した資源を解放しない。描画専用batch/record資源は別のview所有者が同じ完了契約へ乗せる。通常描画への配線とそのview所有者は別途接続する。
+
+この工程では実source→差分転送→GPU使用→end-context退避→CPU再検査を所有者経由で検査する。単独Graphのqueue試験と実SRPのend-context到達を区別して記録する。個々のquery/readback失敗は理由を保持して退避を停止し、不正な返答で資源を解放しない。
+
+所有者そのものを破棄する場合は、最後のwork番号を覆うGPU完了と全callbackを確認してから表全体を破棄する。この場合だけ、未処理予約をGPU表と一緒に放棄してtrackerを閉じる。表を残して通常利用を続ける取消とは区別する。破棄中に届いた退避返答ではCPU slotを新しく解放しない。
+
+Application終了・EditorのbeforeAssemblyReloadでは、既存のGPU生成dispatchと同じ終了専用のdrainを行う。先に新しい利用とCPUへの退避反映を止め、提出済みの差分/退避通知を完了させる。最後のworkのfenceが未提出なら同じqueueへ記録してから完了を待ち、表とtrackerを解放する。通常frame/通常OnDisableへ同期待ちを持ち込まない。callerがGraphを実行せず放棄した場合は別途記録失敗として扱い、提出済みGPU作業の完了と混同しない。
+
+## pool所有者・dispatcherの実装と対象検証
+
+`PlanetGpuTerrainPool` は永続GPU表、専用consumer、転送入力、sourceの保持tokenを所有する。camera Graphへ同じ表をimportして差分を反映し、全camera後のdispatcherが退避/取消とwork番号付き完了通知を記録する。Source Rebuild/Disposeの後に来た返答では新しくCPU slotを解放しない。最後のworkを覆う通知と全callbackが終わってから表ごと破棄する。通常frameの同期待ちと全cut readbackは追加しない。
+
+所有者の対象6件が成功した。既存consumerとのID衝突回避、未使用所有者の解放、共有表での退避/使用保護/取消、Rebuild中の保持、GraphのPassData再利用と後続work、実SRPでのcamera終了→end-context提出→source退避、提出済みworkの終了時drainを含む。通常RenderFeatureからこの所有者とview保持を使う配線は、後述の明示指定へ進めた。32pxのSRP requestはイベント順序とqueue完了の試験であり、地形画像の受入ではない。
+
+初回の単独取消試験では、初回の差分/退避/fence通知は戻った後に取消/fenceの2件が未完了になった。待機期限は15秒のまま、同じ記録済みqueryの後に実SRP描画を提出すると完了した。全体の初回は731成功・14失敗・skip1で、既存GPU試験の完了通知タイムアウトに集中した。前面化操作後の既存record試験2件は0.243秒で成功した。描画提出・Editor更新頻度・他GPU負荷のどれが支配的かは完全には切り分けておらず、前面化だけを唯一の根本原因とはしない。失敗XMLを保存し、実SRP試験と全体再実行を別に残す。
+
+### EditMode GPU試験の描画提出
+
+全体回帰では前面化の短い試験が成功しても、その後に再び完了通知の待ちが延びた。UIの前面状態だけを受入条件にしない。WorldのEditMode試験中に限り、preview sceneの非表示Camera（cullingMask=0）から小さなStandardRequestを定期提出する共通driverを追加する。SRPの実context/submitを通す。さらに、Editorのswapchain presentを待たず記録済みcommandをdriverへ提出するGL.Flushを検証driverで呼ぶ。完了の同期待ちは追加しない。通常Runtime・ユーザーCamera・保存Scene・GPU待機期限は変更しない。このdriverのある試験結果を、描画負荷やframe時間の測定へ流用しない。
+
+共通driverを含む実行ではWorldの552件成功・失敗0・計測skip1、streaming249成功だった。driverのSRP提出は174 frame。全体は749成功・1失敗・skip1で、失敗は別作業で追加中のarchive境界接続の再符号化assertだった。実行中にその2ソースの更新も検出したため、全体を現在のworktreeの最終受入とはしない。ソース/DLL指紋の前後比較と失敗XMLを保存し、担当へ連絡済みである。正本は `TestResults/Geomorph/20261025-135846/gpu-terrain-pool-unity-evidence.json`。以前の740件全成功はその段階の証拠であり、今回の全体成功を意味しない。
+
+view専用batch/anchor/frontier資源の保持と待機中work数の上限は下記の実装・対象検証へ進めた。通常Feature配線は明示指定で接続済み。未了の接続はGPU全階層制御、辺・角の解決、実デモの画像・動画・性能・WebGPUである。記録したGraph自体を実行せず放棄した場合の回収は、下記のview保持と回収fenceへ進めた。通常描画へ配線する段階では、その失敗通知も必ず接続する。
+
+## view資源の保持と待機workの上限
+
+`PlanetIndexedBatch` のDisposeはretireとして扱い、描画保持tokenがある間は全bufferを解放しない。描画保持がなくなり診断readbackだけ残る場合は、引数bufferだけを診断完了まで保持する。新しいUpload/保持はretire後に拒否する。view専用anchor/frontier等は `PlanetGpuViewResources` がbatchとまとめて所有し、viewの保持tokenをpoolのwork番号へ渡す。poolの完了通知がそのworkを覆ってからtokenを返す。後のviewを古い通知で解放しない。
+
+poolの未完了context fenceは通常2個までとする。2個ある間は新しいview準備を、理由を返して拒否する。callerは現在viewの粗い被覆を維持し、新しいview資源を無制限に確保しない。拒否ではwork番号・GPU表・転送状態を変更しない。同じcontext内の複数cameraは末尾のfenceを共有する。Graph記録失敗からの回収fenceだけは1個を追加可能とし、新しい描画は止める。
+
+完了callbackは一度だけ状態を遷移させるoperationとして管理する。破棄/記録失敗で表全体を放棄する場合は、後続の実fenceが旧workを覆った後に、通知が記録だけで実行されなかったoperationを取消せる。既にGPUへ提出された可能性のある入力はそのfenceまで保持する。遅れて来たcallbackは一度だけの遷移により無視する。単に期限を延ばして回収しない。
+
+検証は、保持中のbatch Dispose/診断、複数view、異なるworkの解放順、上限到達時の無変更拒否、完了後の再開、実行されず放棄したGraphの回収を実GPUで行う。通常RenderFeatureの配線はこの契約を確認後に続ける。
+
+retireしたviewの最後の実fenceが診断commandも覆った後は、未到達の診断callbackの保持も解除できる。遅れた診断callbackは破棄済みbatchを変更しない。readback自体が失敗した場合はGPU完了の証明として扱わず、入力・view資源を保持したまま理由を返す。
+
+### view保持の実GPU検証結果
+
+追加5件は、保持中の破棄、二重所有の拒否、診断通知との完了順、未完了context上限2個と再開、放棄Graphの後続fence回収をすべて成功した。既存pool所有者6件と診断4件も成功。全VGは756成功・失敗0・計測skip1（429.853秒）、World内は557成功・失敗0・skip1、streamingは249成功だった。追跡した350入力のソース/DLL指紋は実行前後で同一。以前のarchive境界assert失敗は、今回の入力では再現していない。根拠は `TestResults/Geomorph/20261025-135846/gpu-view-lifetime-unity-evidence.json` と対応XML。通常RenderFeatureへの接続と映像・性能・WebGPUの受入を完了したという意味ではない。
+
+active描画からprimary/親の使用参照を作るGPU passも実poolの試験へ接続した。現在の全体結果は759成功・失敗0・skip1、streaming249成功。通常描画の呼出し元も明示指定へ接続した。具体的な境界と証跡は [GPU描画record](VirtualGeometryGpuDrawRecords.md) を参照する。
+
+`GpuTerrainRecords` の通常Feature試験でDepth/Forward、2 cameraの共有pool、圧縮/非圧縮、無効化/新epoch再構築、従来描画への切替を確認した。共有indexのOFFまたは材質/供給元の非対応時は所有者をretireしてCPU退避の占有を解消する。最後のfence前にはbufferを解放しない。全VG760成功・失敗0・skip1。詳細は [共有index描画](VirtualGeometryIndexedTerrain.md) と `gpu-render-connection-unity-evidence.json`。全階層GPU選択と外側のGraph実行放棄通知の接続は残る。
