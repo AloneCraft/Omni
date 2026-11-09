@@ -41,6 +41,26 @@ namespace VirtualGeometry.World{
             return cells*PlanarGridPage.IndicesPerCell;
         }
 
+        internal static long VisibleIndicesFor(long cells,VirtualGeometryGridLayout layout)=>cells*layout.SlotIndexCount;
+
+        internal static int RequiredVisibleIndices(int selectionBudget,int contactCells,VirtualGeometryGridLayout layout)=>
+            (int)Math.Min(VisibleIndicesFor(MaximumSelectableCells(selectionBudget,contactCells),layout),int.MaxValue);
+
+        internal static int MaximumDrawableCells(int visibleIndexLimit,VirtualGeometryGridLayout layout){
+            long byIndices=visibleIndexLimit/layout.SlotIndexCount;
+            long byList=VirtualGeometrySelectionBatch.VisibleListLimit/PlanarGridPage.ClusterCountFor(layout);
+            return (int)Math.Max(0,Math.Min(byIndices,byList));
+        }
+
+        internal static int ClampSelectionBudget(int selectionBudget,int visibleIndexLimit,int contactCells,VirtualGeometryGridLayout layout){
+            int drawable=MaximumDrawableCells(visibleIndexLimit,layout),target=Math.Max(16,selectionBudget),budget=target;
+            if(MaximumSelectableCells(budget,contactCells)<=drawable){return budget;}
+            budget=Math.Clamp((int)((drawable-4-contactCells)/1.25),16,target);
+            while(budget>16&&MaximumSelectableCells(budget,contactCells)>drawable){budget--;}
+            while(budget<target&&MaximumSelectableCells(budget+1,contactCells)<=drawable){budget++;}
+            return budget;
+        }
+
         /// <summary>選択の上限 selectionBudget の選択を、穴なく描くのに要る可視 index の容量(int の上限で打ち切る)。</summary>
         public static int RequiredVisibleIndices(int selectionBudget,int contactCells=0){
             return (int)Math.Min(VisibleIndicesFor(MaximumSelectableCells(selectionBudget,contactCells)),int.MaxValue);
@@ -76,6 +96,13 @@ namespace VirtualGeometry.World{
             int limit=VisibleIndexLimit();
             int budget=ClampSelectionBudget(selectionBudget,limit,contactCells);
             if(page!=null){page.RequireVisibleIndexBudget(owner,RequiredVisibleIndices(budget,contactCells),limit);}
+            return budget;
+        }
+
+        internal static int Apply(object owner,int selectionBudget,VirtualGeometryGpuPage page,int contactCells,VirtualGeometryGridLayout layout){
+            int limit=VisibleIndexLimit();
+            int budget=ClampSelectionBudget(selectionBudget,limit,contactCells,layout);
+            if(page!=null){page.RequireVisibleIndexBudget(owner,RequiredVisibleIndices(budget,contactCells,layout),limit);}
             return budget;
         }
     }

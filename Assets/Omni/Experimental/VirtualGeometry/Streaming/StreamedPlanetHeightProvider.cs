@@ -88,7 +88,7 @@ namespace VirtualGeometry.Streaming{
     /// 確保した格子の外(まだ届いていない・手放した)の方向は NaN を返し、Cell は作られない(偽の高さで埋めない)。
     /// 確保した格子は作られた後に変わらず、別 thread から読んでよい。補間は格子点で格子の値そのものになる。
     /// </summary>
-    public sealed class StreamedPlanetHeightProvider:IThreadSafePlanetHeightProvider{
+    public sealed partial class StreamedPlanetHeightProvider:IThreadSafePlanetHeightProvider,IPlanetGpuHeightInputSource{
         private readonly StreamedCellHeightSource source;
         private readonly double maximumHeight;
 

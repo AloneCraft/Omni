@@ -32,6 +32,15 @@ namespace VirtualGeometry.World{
         public int RingSide=>this.ring;
         /// <summary>直近の <see cref="Build"/> が求めた高さの数(診断用)。</summary>
         public int LastSamples{get;private set;}
+        /// <summary>計測専用。高さサンプルと純粋な格子/組立の時間を混ぜない。</summary>
+        public bool MeasureTimings{get;set;}
+        public bool UsePreparedSampling{get;set;}
+        public long LastGridTicks{get;private set;}
+        public long LastSampleTicks{get;private set;}
+        public long LastAssembleTicks{get;private set;}
+        private long Clock()=>this.MeasureTimings?System.Diagnostics.Stopwatch.GetTimestamp():0;
+        private void ResetTiming(){this.LastGridTicks=0;this.LastSampleTicks=0;this.LastAssembleTicks=0;}
+
 
         public PlanetCellMeshBuilder(int cellQuads){
             if(cellQuads<1){throw new ArgumentOutOfRangeException(nameof(cellQuads));}
@@ -82,6 +91,7 @@ namespace VirtualGeometry.World{
         // 格子(外の 1 周を含む RingSide²)の各点の、球面上の相対位置(rx, ry, rz)と単位方向(nx, ny, nz)を求める。SpherePoint と同じ式。
         // 格子の角度の差の正接は行と列ごとに 1 回だけ求める。
         private void ComputeGrid(in PlanetCellFrame frame,double radius){
+            using var measure=PlanetTerrainGenerationMarkers.Grid.Auto();
             PlanetCellKey key=frame.Key;
             double quadAngle=Math.PI*0.5*Math.Pow(2.0,-key.Level)/this.cellQuads;
             double half=this.cellQuads*0.5;
@@ -118,6 +128,14 @@ namespace VirtualGeometry.World{
             this.ComputeGrid(in frame,radius);
             Array.Copy(this.nx,x,count);Array.Copy(this.ny,y,count);Array.Copy(this.nz,z,count);
         }
+        /// <summary>managed供給元の基底だけをworkerで取得し、noiseと組立の数値計算をJobへ渡す。</summary>
+        public PlanetNativeHeightInputs PrepareNativeInputs(in PlanetCellFrame frame,double radius,IPlanetHeightProvider heights,double spacing,System.Threading.CancellationToken cancellation=default){
+            this.ResetTiming();long mark=this.Clock();var prepared=PlanetPreparedHeightSampler.TryCreate(heights,spacing);if(prepared==null||!prepared.SupportsNative)return null;
+            this.LastSampleTicks=this.Clock()-mark;mark=this.Clock();this.ComputeGrid(in frame,radius);this.LastGridTicks=this.Clock()-mark;mark=this.Clock();
+            int count=this.ring*this.ring;bool hasShading=heights is IPlanetShadingHeightProvider;var h=new double[count];var s=new double[hasShading?count:0];
+            prepared.SampleBasisBatch(this.nx,this.ny,this.nz,count,hasShading,h,s,cancellation);
+            var result=prepared.Snapshot(h,s);this.LastSampleTicks+=this.Clock()-mark;this.LastSamples=count*(hasShading?2:1);return result.Layers.Length<=128&&result.Octaves.Length<=256?result:null;
+        }
 
         /// <summary>
         /// Cell の頂点を vertices[offset..offset+<see cref="SlotVertexCount"/>) に書く。spacing は帯域制限に使うメッシュの間隔(この階層の quad の弧長)。
@@ -125,29 +143,37 @@ namespace VirtualGeometry.World{
         /// 高さが有限でなければ false(その Cell は描かない)。
         /// </summary>
         public bool Build(in PlanetCellFrame frame,double radius,IPlanetHeightProvider heights,double spacing,float skirtDepth,Vector4 faceRange,
-            VirtualGeometryPackedVertex[] vertices,int offset,out Vector4 bounds,out double minimumHeight,out double maximumHeight){
+            VirtualGeometryPackedVertex[] vertices,int offset,out Vector4 bounds,out double minimumHeight,out double maximumHeight,System.Threading.CancellationToken cancellation=default){
             bounds=default;minimumHeight=double.PositiveInfinity;maximumHeight=double.NegativeInfinity;
             if(heights==null){throw new ArgumentNullException(nameof(heights));}
             if(vertices==null||offset<0||offset+this.SlotVertexCount>vertices.Length){throw new ArgumentOutOfRangeException(nameof(vertices));}
-            this.ComputeGrid(in frame,radius);
+            this.ResetTiming();long mark=this.Clock();this.ComputeGrid(in frame,radius);this.LastGridTicks=this.Clock()-mark;mark=this.Clock();
             var shading=heights as IPlanetShadingHeightProvider;
+            var prepared=this.UsePreparedSampling?PlanetPreparedHeightSampler.TryCreate(heights,spacing):null;
             int samples=0;
             int count=this.ring*this.ring;
+            cancellation.ThrowIfCancellationRequested();
+            if(prepared!=null)prepared.SampleBatch(this.nx,this.ny,this.nz,count,shading!=null,this.heightScratch,this.shadingScratch,cancellation);
+            using(PlanetTerrainGenerationMarkers.LegacySamples.Auto())
             for(int index=0;index<count;index++){
+                if((index&63)==0)cancellation.ThrowIfCancellationRequested();
                 double dx=this.nx[index],dy=this.ny[index],dz=this.nz[index];
-                double h=heights.SampleHeightMeters(dx,dy,dz,spacing);
+                double h,s=0;
+                if(prepared!=null){h=this.heightScratch[index];s=this.shadingScratch[index];}
+                else h=heights.SampleHeightMeters(dx,dy,dz,spacing);
                 samples++;
                 if(double.IsNaN(h)||double.IsInfinity(h)){return false;}
                 this.heightScratch[index]=h;
                 if(shading!=null){
-                    double s=shading.SampleShadingHeightMeters(dx,dy,dz,spacing);
+                    if(prepared==null)s=shading.SampleShadingHeightMeters(dx,dy,dz,spacing);
                     samples++;
                     if(double.IsNaN(s)||double.IsInfinity(s)){return false;}
                     this.shadingScratch[index]=s;
                 }
             }
-            this.LastSamples=samples;
-            return this.Assemble(in frame,shading!=null,skirtDepth,faceRange,vertices,offset,out bounds,out minimumHeight,out maximumHeight);
+            this.LastSamples=samples;this.LastSampleTicks=this.Clock()-mark;mark=this.Clock();
+            bool ok=this.Assemble(in frame,shading!=null,skirtDepth,faceRange,vertices,offset,out bounds,out minimumHeight,out maximumHeight);
+            this.LastAssembleTicks=this.Clock()-mark;return ok;
         }
 
         /// <summary>
@@ -163,6 +189,7 @@ namespace VirtualGeometry.World{
             bool hasShading=shadingHeights.Length>0;
             if(hasShading&&shadingHeights.Length!=count){throw new ArgumentException("shadingHeights must be empty or hold RingSide² values.",nameof(shadingHeights));}
             if(vertices==null||offset<0||offset+this.SlotVertexCount>vertices.Length){throw new ArgumentOutOfRangeException(nameof(vertices));}
+            this.ResetTiming();long mark=this.Clock();
             for(int index=0;index<count;index++){
                 double h=heights[index];
                 if(double.IsNaN(h)||double.IsInfinity(h)){return false;}
@@ -173,14 +200,16 @@ namespace VirtualGeometry.World{
                     this.shadingScratch[index]=s;
                 }
             }
-            this.ComputeGrid(in frame,radius);
+            this.LastSampleTicks=this.Clock()-mark;mark=this.Clock();this.ComputeGrid(in frame,radius);this.LastGridTicks=this.Clock()-mark;mark=this.Clock();
             this.LastSamples=0;
-            return this.Assemble(in frame,hasShading,skirtDepth,faceRange,vertices,offset,out bounds,out minimumHeight,out maximumHeight);
+            bool ok=this.Assemble(in frame,hasShading,skirtDepth,faceRange,vertices,offset,out bounds,out minimumHeight,out maximumHeight);
+            this.LastAssembleTicks=this.Clock()-mark;return ok;
         }
 
         // 格子の球面上の点(ComputeGrid)と高さ(heightScratch、shadingScratch)から、頂点・skirt・bounds を作る。
         private bool Assemble(in PlanetCellFrame frame,bool hasShading,float skirtDepth,Vector4 faceRange,
             VirtualGeometryPackedVertex[] vertices,int offset,out Vector4 bounds,out double minimumHeight,out double maximumHeight){
+            using var measure=PlanetTerrainGenerationMarkers.Assemble.Auto();
             bounds=default;minimumHeight=double.PositiveInfinity;maximumHeight=double.NegativeInfinity;
             CenterDirection(in frame,out double ux,out double uy,out double uz);
             double shift=frame.HeightShift;

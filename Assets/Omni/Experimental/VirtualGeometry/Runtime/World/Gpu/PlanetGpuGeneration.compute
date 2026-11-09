@@ -1,0 +1,180 @@
+#pragma kernel Generate
+#pragma kernel Pack
+#include "../../../Shaders/PlanetPackedTerrainVertex.hlsl"
+#include "PlanetGpuCubicHeight.hlsl"
+#include "PlanetGpuNoiseDelta.hlsl"
+#include "../../../Shaders/PlanetGpuSmallAngle.hlsl"
+struct Task{uint4 identity,patches,noise;float4 sphere,height,faceRange;};
+struct Octave{uint4 xy,zSeedFlags;float4 fractionAmplitude,parameters;};
+struct Vertex{float3 position,normal;float2 uv;};
+struct Result{uint4 identity;float4 bounds,heightRange;};
+StructuredBuffer<Task> _Tasks;
+StructuredBuffer<PlanetGpuCubicPatch> _Patches;
+StructuredBuffer<Octave> _Octaves;
+RWStructuredBuffer<Vertex> _Vertices;
+RWStructuredBuffer<float4> _ClusterBounds;
+RWStructuredBuffer<Result> _Results;
+uint _TaskCount,_PatchCount,_OctaveCount,_PoolSlots,_GridQuads,_CompactOutput,_OutputVertexSlots;
+// vec3配列のpaddingに依存させずscalar配列にする。高さ範囲・陰影差を含めN=16で15,992 B。
+groupshared float Geometry[1083],Shading[1083],Positions[1071],GeometryHeight[361],ShadingDelta[361];
+groupshared float OffsetU[19],OffsetV[19];
+groupshared uint Invalid;
+float3 G(uint i){i*=3;return float3(Geometry[i],Geometry[i+1],Geometry[i+2]);}
+float3 S(uint i){i*=3;return float3(Shading[i],Shading[i+1],Shading[i+2]);}
+float3 P(uint i){i*=3;return float3(Positions[i],Positions[i+1],Positions[i+2]);}
+void StoreRing(uint i,float3 g,float3 s){i*=3;Geometry[i]=g.x;Geometry[i+1]=g.y;Geometry[i+2]=g.z;Shading[i]=s.x;Shading[i+1]=s.y;Shading[i+2]=s.z;}
+void StorePosition(uint i,float3 p){i*=3;Positions[i]=p.x;Positions[i+1]=p.y;Positions[i+2]=p.z;}
+void Axes(uint face,out float3 normal,out float3 u,out float3 v)
+{
+    if(face==0){normal=float3(1,0,0);u=float3(0,0,1);v=float3(0,1,0);}
+    else if(face==1){normal=float3(-1,0,0);u=float3(0,0,-1);v=float3(0,1,0);}
+    else if(face==2){normal=float3(0,1,0);u=float3(1,0,0);v=float3(0,0,1);}
+    else if(face==3){normal=float3(0,-1,0);u=float3(1,0,0);v=float3(0,0,-1);}
+    else if(face==4){normal=float3(0,0,1);u=float3(-1,0,0);v=float3(0,1,0);}
+    else{normal=float3(0,0,-1);u=float3(1,0,0);v=float3(0,1,0);}
+}
+void SpherePoint(Task task,int2 ring,out float3 offset,out float3 direction,out float3 center)
+{
+    float3 normal,u,v;Axes(task.identity.w,normal,u,v);
+    float3 p0=normal+task.sphere.x*u+task.sphere.y*v,delta=OffsetU[ring.x]*u+OffsetV[ring.y]*v,q=p0+delta;
+    float l0=length(p0),l=length(q),correction=(2*dot(p0,delta)+dot(delta,delta))/(l*l0*(l0+l));
+    offset=(delta/l-p0*correction)*task.sphere.z;direction=q/l;center=p0/l0;
+}
+bool Basis(uint first,uint count,int2 ij,float2 delta,out float value)
+{
+    value=0;if(count==0){return true;}uint found=0;
+    [loop]for(uint k=0;k<count;k++){PlanetGpuCubicPatch p=_Patches[first+k];if(PlanetCubicContains(p,ij)){value=PlanetCubicHeight(p,delta);found++;}}
+    return found==1&&PlanetGpuFinite(value);
+}
+bool Heights(Task task,int2 ij,float3 sphereOffset,out float geometry,out float shading)
+{
+    float2 local=float2(ij)-task.identity.z*.5;geometry=0;shading=0;
+    if(!Basis(task.patches.x,task.patches.y,ij,local,geometry)){return false;}
+    if(task.patches.w==0){shading=geometry;}else if(!Basis(task.patches.z,task.patches.w,ij,local,shading)){return false;}
+    [loop]for(uint k=0;k<task.noise.y;k++){
+        Octave octave=_Octaves[task.noise.x+k];float change;
+        if(!(octave.parameters.x>0)||!PlanetGpuFinite(octave.parameters.x)||octave.fractionAmplitude.w<0||!PlanetGpuFinite(octave.fractionAmplitude.w)||
+            octave.zSeedFlags.w==0||(octave.zSeedFlags.w&~3u)!=0||
+            !PlanetGpuNoiseDifference(octave.xy.xy,octave.xy.zw,octave.zSeedFlags.xy,octave.zSeedFlags.z,octave.fractionAmplitude.xyz,sphereOffset*octave.parameters.x,change)){return false;}
+        change*=octave.fractionAmplitude.w;if((octave.zSeedFlags.w&1u)!=0){geometry+=change;}if((octave.zSeedFlags.w&2u)!=0){shading+=change;}
+    }
+    return PlanetGpuFinite(geometry)&&PlanetGpuFinite(shading);
+}
+void Include(float3 p,inout float3 low,inout float3 high){low=min(low,p);high=max(high,p);}
+uint ClusterVertex(uint cluster,uint member,uint n)
+{
+    uint across=n/8,side=n+1,grid=across*across;
+    if(cluster<grid){return ((cluster/across)*8+member/9)*side+(cluster%across)*8+member%9;}
+    uint local=cluster-grid,edge=local/across,t=(local%across)*8+member%9;
+    if(member>=9){return side*side+edge*side+t;}
+    uint i=edge==1?n:edge==3?0:t,j=edge==0?0:edge==2?n:t;return j*side+i;
+}
+[numthreads(64,1,1)]
+void Generate(uint3 group:SV_GroupID,uint lane:SV_GroupIndex)
+{
+    if(group.x>=_TaskCount){return;}Task task=_Tasks[group.x];uint n=task.identity.z,side=n+1,ring=n+3,grid=side*side,slotVertices=side*(n+5);
+    bool valid=(n==8||n==16)&&n==_GridQuads&&task.identity.x<_PoolSlots&&(_CompactOutput!=0?group.x:task.identity.x)<_OutputVertexSlots&&task.identity.y!=0&&task.identity.w<6&&task.noise.z!=0&&
+        task.patches.x<=_PatchCount&&task.patches.y<=_PatchCount-task.patches.x&&task.patches.z<=_PatchCount&&task.patches.w<=_PatchCount-task.patches.z&&
+        task.noise.x<=_OctaveCount&&task.noise.y<=_OctaveCount-task.noise.x&&PlanetGpuFinite(task.sphere)&&PlanetGpuFinite(task.height)&&PlanetGpuFinite(task.faceRange)&&
+        task.sphere.z>0&&task.sphere.w>0&&task.height.w>=0;
+    if(!valid){if(lane==0){Result failed=(Result)0;failed.identity=uint4(task.identity.xy,1,task.noise.z);failed.heightRange.zw=float2(task.noise.w&65535u,task.noise.w>>16);_Results[group.x]=failed;}return;}
+    if(lane==0){Invalid=0;}
+    if(lane<ring){float angle=(float(lane)-1-n*.5)*task.sphere.w,t=PlanetTanDisplacement(angle);OffsetU[lane]=t*(1+task.sphere.x*task.sphere.x)/(1-task.sphere.x*t);OffsetV[lane]=t*(1+task.sphere.y*task.sphere.y)/(1-task.sphere.y*t);}
+    GroupMemoryBarrierWithGroupSync();
+    for(uint index=lane;index<ring*ring;index+=64){
+        int2 r=int2(index%ring,index/ring),ij=r-1;float3 offset,direction,center;SpherePoint(task,r,offset,direction,center);float gh,sh;
+        if(!Heights(task,ij,offset,gh,sh)){InterlockedOr(Invalid,2);gh=sh=0;}
+        // 共通の中心差を除いた位置で法線を作る。微小なquadを大きな定数へ足してから引かない。
+        float3 g=offset*(1+(task.height.x+task.height.y+gh)/task.sphere.z)+gh*center,s=offset*(1+(task.height.x+task.height.z+sh)/task.sphere.z);
+        StoreRing(index,g,s);GeometryHeight[index]=task.height.x+task.height.y+gh;ShadingDelta[index]=sh;
+        if(!PlanetGpuFinite(g)||!PlanetGpuFinite(s)||!PlanetGpuFinite(GeometryHeight[index])){InterlockedOr(Invalid,2);}
+    }
+    GroupMemoryBarrierWithGroupSync();
+    for(uint vertex=lane;vertex<slotVertices;vertex+=64){
+        uint i,j;bool skirt=vertex>=grid;
+        if(!skirt){i=vertex%side;j=vertex/side;}else{uint e=(vertex-grid)/side,t=(vertex-grid)%side;i=e==1?n:e==3?0:t;j=e==0?0:e==2?n:t;}
+        uint sample=(j+1)*ring+i+1;float spacing=task.sphere.z*task.sphere.w;
+        float3 offset,direction,center;SpherePoint(task,int2(i+1,j+1),offset,direction,center);
+        float3 du=(S(sample+1)-S(sample-1))/spacing,dv=(S(sample+ring)-S(sample-ring))/spacing;
+        float hu=(ShadingDelta[sample+1]-ShadingDelta[sample-1])/spacing,hv=(ShadingDelta[sample+ring]-ShadingDelta[sample-ring])/spacing;
+        // cross(dv+hv*center,du+hu*center)を展開し、大きな高さ勾配どうしの相殺を避ける。
+        float3 normal=cross(dv,du)+hv*cross(center,du)+hu*cross(dv,center);
+        float size=length(normal);if(!(size>0)||!PlanetGpuFinite(size)){InterlockedOr(Invalid,4);normal=float3(0,1,0);}else{normal/=size;}
+        float3 position=G(sample)+task.height.y*center;if(skirt){position-=direction*task.height.w;}
+        if(!PlanetGpuFinite(position)){InterlockedOr(Invalid,2);}StorePosition(vertex,position);
+        Vertex output;output.position=position;output.normal=normal;output.uv=task.faceRange.xy+float2(i,j)*(task.faceRange.z/n);
+        _Vertices[(_CompactOutput!=0?group.x:task.identity.x)*slotVertices+vertex]=output;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    uint across=n/8,gridClusters=across*across,clusters=gridClusters+4*across;
+    if(lane<clusters){
+        float3 low=3.402823e38,high=-3.402823e38;
+        uint members=lane<gridClusters?81:18;for(uint boundMember=0;boundMember<members;boundMember++){Include(P(ClusterVertex(lane,boundMember,n)),low,high);}
+        float3 center=(low+high)*.5;float radiusSquared=0;for(uint radiusMember=0;radiusMember<members;radiusMember++){float3 d=P(ClusterVertex(lane,radiusMember,n))-center;radiusSquared=max(radiusSquared,dot(d,d));}
+        float4 bound=float4(center,sqrt(radiusSquared));if(!PlanetGpuFinite(bound)){InterlockedOr(Invalid,8);}_ClusterBounds[task.identity.x*clusters+lane]=bound;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if(lane==0){float3 low=3.402823e38,high=-3.402823e38;for(uint i=0;i<slotVertices;i++){Include(P(i),low,high);}
+        Result result=(Result)0;result.identity=uint4(task.identity.xy,Invalid,task.noise.z);result.bounds=float4((low+high)*.5,length((high-low)*.5));
+        float hmin=3.402823e38,hmax=-3.402823e38;for(uint j=0;j<side;j++){for(uint i=0;i<side;i++){float h=GeometryHeight[(j+1)*ring+i+1];hmin=min(hmin,h);hmax=max(hmax,h);}}result.heightRange=float4(hmin,hmax,task.noise.w&65535u,task.noise.w>>16);
+        if(!PlanetGpuFinite(result.bounds)){result.identity.z|=8;}_Results[group.x]=result;}
+}
+
+struct StorageRecord{float4 minimum,extent,faceRange;uint4 control;};
+struct PackedCompletion{Result result;StorageRecord storage;};
+RWStructuredBuffer<uint> _PackedWords;
+RWStructuredBuffer<StorageRecord> _Storage;
+RWStructuredBuffer<PackedCompletion> _Completions;
+groupshared float4 PackMinimum,PackExtent;
+groupshared uint PackInvalid,PackEnabled;
+// Generateの後に同じqueueへ投入する。出力先は未readyのlease所有slotだけ。
+[numthreads(64,1,1)]
+void Pack(uint3 group:SV_GroupID,uint lane:SV_GroupIndex)
+{
+    if(group.x>=_TaskCount){return;}
+    Task task=_Tasks[group.x];Result result=_Results[group.x];
+    uint n=task.identity.z,slotVertices=(n+1)*(n+5),slot=task.identity.x;
+    bool valid=result.identity.z==0&&all(result.identity.xy==task.identity.xy)&&result.identity.w==task.noise.z&&
+        _CompactOutput==1&&group.x<_OutputVertexSlots&&slot<_PoolSlots&&(n==8||n==16)&&n==_GridQuads&&task.faceRange.z>=0;
+    if(lane==0){
+        PackEnabled=valid?1:0;PackInvalid=valid?0:16;PackMinimum=0;PackExtent=0;
+        if(valid){
+            float3 low=3.402823e38,high=-3.402823e38;
+            for(uint i=0;i<slotVertices;i++){Include(_Vertices[group.x*slotVertices+i].position,low,high);}
+            float3 extent=high-low;
+            // 正のextentを必ず次のfloatへ広げる。low+extent<highはfast-mathの再結合で
+            // extent<high-lowへ変換され得るので、丸めで外れたmaxを囲む条件に使わない。
+            extent=asfloat(asuint(extent)+uint3(extent.x>0?1:0,extent.y>0?1:0,extent.z>0?1:0));
+            PackMinimum=float4(low,0);PackExtent=float4(extent,0);
+        }
+    }
+    GroupMemoryBarrierWithGroupSync();
+    PlanetPackedTerrainBounds quant;quant.minimum=PackMinimum;quant.extent=PackExtent;
+    for(uint vertex=lane;PackEnabled!=0&&vertex<slotVertices;vertex+=64){
+        Vertex source=_Vertices[group.x*slotVertices+vertex];PlanetPackedTerrainVertex packed;
+        if(!PlanetPackTerrain(source.position,source.normal,quant,0,packed)){
+            uint reason=any(source.position<quant.minimum.xyz)||any(source.position>quant.minimum.xyz+quant.extent.xyz)?32u:16u;
+            InterlockedOr(PackInvalid,reason);
+        }
+        else{uint at=(slot*slotVertices+vertex)*3;_PackedWords[at]=packed.a;_PackedWords[at+1]=packed.b;_PackedWords[at+2]=packed.c;}
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if(lane==0){
+        PackedCompletion completion=(PackedCompletion)0;completion.result=result;completion.result.identity.z|=PackInvalid;
+        float scale=max(abs(PackMinimum.x)+PackExtent.x,max(abs(PackMinimum.y)+PackExtent.y,abs(PackMinimum.z)+PackExtent.z));
+        float padding=length(PackExtent.xyz)/65535.0f+scale*4e-7f+1e-30f;
+        if(!PlanetPackedBoundsValid(quant)||!PlanetGpuFinite(padding)||!PlanetGpuFinite(result.bounds.w+padding)){completion.result.identity.z|=16;}
+        uint across=n/8,clusters=across*across+4*across;
+        // boundsは非圧縮位置から求めた球。圧縮誤差とdecode丸めの上界を半径へ足す。
+        if(completion.result.identity.z==0){
+            for(uint c=0;c<clusters;c++){float4 bound=_ClusterBounds[slot*clusters+c];bound.w+=padding;
+                if(!PlanetGpuFinite(bound)){completion.result.identity.z|=16;}_ClusterBounds[slot*clusters+c]=bound;}
+            completion.result.bounds.w+=padding;
+        }
+        if(completion.result.identity.z==0){
+            StorageRecord record;record.minimum=PackMinimum;record.extent=PackExtent;record.faceRange=task.faceRange;record.control=uint4(slot*slotVertices*3,1,task.identity.y,task.noise.z);
+            _Storage[slot]=record;completion.storage=record;
+        }
+        _Completions[group.x]=completion;
+    }
+}

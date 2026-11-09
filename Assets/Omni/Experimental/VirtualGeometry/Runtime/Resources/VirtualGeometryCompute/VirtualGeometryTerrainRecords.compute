@@ -1,0 +1,112 @@
+#pragma kernel Reset
+#pragma kernel Write
+#pragma kernel Finalize
+#pragma kernel Commit
+#pragma kernel ClearActive
+#include "../../../Shaders/PlanetGpuAnchor.hlsl"
+#include "../../../Shaders/PlanetGpuFinite.hlsl"
+#include "../../../Shaders/PlanetClusterRecord.hlsl"
+
+struct PlanetRecordNode{PlanetGpuKey key;uint slot;uint generation;uint anchor;uint reserved;};
+struct PlanetDrawAnchor{PlanetGpuAnchor sphere;float4 fromDrawShift;float4 direction;};
+struct PlanetSlotGeometry{float4 bounds;float4 metrics;float4 parentOffset;uint4 identity;};
+struct PlanetExactOrigin{float4 fromDraw;uint4 identity;};
+StructuredBuffer<PlanetRecordNode> _RecordCut;
+StructuredBuffer<PlanetDrawAnchor> _RecordAnchors;
+StructuredBuffer<PlanetSlotGeometry> _RecordGeometry;
+StructuredBuffer<uint> _RecordReady;
+StructuredBuffer<float4> _RecordMorph;
+StructuredBuffer<PlanetExactOrigin> _RecordExact;
+RWStructuredBuffer<PlanetClusterRecord> _RecordCandidate;
+RWStructuredBuffer<uint> _RecordState;
+RWStructuredBuffer<PlanetClusterRecord> _RecordActive;
+RWStructuredBuffer<uint> _RecordActiveSlots;
+RWStructuredBuffer<uint> _RecordActiveState;
+uint _RecordCapacity,_RecordInputCapacity,_RecordPoolCapacity,_RecordAnchorCount,_RecordExactCapacity;
+uint _RecordEpoch,_RecordView,_RecordCutStamp,_RecordAnchorRevision;
+uint _RecordGridQuads,_RecordSlotVertices,_RecordShape,_RecordMaximumLevel;
+
+// state[0..15]は選択/priority/stamp、[16..19]だけがrecordの公開状態。
+void RecordFault(uint flag){uint ignored;InterlockedOr(_RecordState[16],flag,ignored);}
+float RecordLength(float3 value){float m=max(abs(value.x),max(abs(value.y),abs(value.z)));return m>0?m*sqrt(dot(value/m,value/m)):0;}
+bool RecordGeometryFinite(PlanetSlotGeometry value){return PlanetGpuFinite(value.bounds)&&value.bounds.w>=0&&PlanetGpuFinite(value.metrics)&&value.metrics.y>0&&value.metrics.z==0&&value.metrics.w>=0&&value.metrics.w<=3&&floor(value.metrics.w)==value.metrics.w&&PlanetGpuFinite(value.parentOffset)&&value.parentOffset.w==0;}
+[numthreads(1,1,1)]
+void Reset(uint3 id:SV_DispatchThreadID)
+{
+    uint flags=0u,count=_RecordState[5];
+    if(_RecordState[6]!=1u||(_RecordState[0]&103u)!=0u){flags|=1u;}
+    if(_RecordCapacity==0u||count>min(_RecordCapacity,_RecordInputCapacity)||_RecordPoolCapacity==0u||_RecordPoolCapacity>16777216u||_RecordAnchorCount==0u||
+       (_RecordGridQuads!=8u&&_RecordGridQuads!=16u&&_RecordGridQuads!=64u)||_RecordSlotVertices!=(_RecordGridQuads+1u)*(_RecordGridQuads+5u)||_RecordShape>1u||_RecordMaximumLevel>94u){flags|=2u;}
+    if(_RecordEpoch==0u||_RecordView==0u||_RecordCutStamp==0u||_RecordAnchorRevision==0u||
+       _RecordState[12]!=_RecordEpoch||_RecordState[13]!=_RecordView||_RecordState[14]!=_RecordCutStamp||_RecordState[15]!=_RecordAnchorRevision){flags|=128u;}
+    _RecordState[16]=flags;_RecordState[17]=0u;_RecordState[18]=0u;_RecordState[19]=count;
+}
+[numthreads(64,1,1)]
+void Write(uint3 id:SV_DispatchThreadID)
+{
+    uint i=id.x;if(i>=_RecordState[19]||i>=_RecordCapacity){return;}
+    // 初期headerの異常だけでなく、同じdispatchの失敗も全候補の非公開へ集約する。
+    if(_RecordState[16]!=0u){return;}
+    PlanetRecordNode node=_RecordCut[i];
+    if(node.slot>=_RecordPoolCapacity||node.generation==0u||node.reserved!=0u){RecordFault(4u);return;}
+    PlanetSlotGeometry geometry=_RecordGeometry[node.slot];
+    if(geometry.identity.x!=node.generation||geometry.identity.y!=_RecordEpoch||_RecordReady[node.slot]!=node.generation){RecordFault(4u);return;}
+    if(!RecordGeometryFinite(geometry)){RecordFault(64u);return;}
+    if(node.anchor>=_RecordAnchorCount||!PlanetKeyCanonical(node.key)||PlanetKeyLevel(node.key)>_RecordMaximumLevel){RecordFault(8u);return;}
+    PlanetDrawAnchor anchor=_RecordAnchors[node.anchor];
+    if(!PlanetKeyContains(anchor.sphere.key,node.key)||PlanetKeyLevel(node.key)-PlanetKeyLevel(anchor.sphere.key)>10u||!PlanetGpuFinite(anchor.fromDrawShift)||
+       !PlanetGpuFinite(anchor.direction)||anchor.direction.w!=0||!any(anchor.direction.xyz!=0)||!PlanetGpuFinite(anchor.sphere.tangentRadiusAngle)||anchor.sphere.tangentRadiusAngle.z<=0){RecordFault(8u);return;}
+    float4 morph=_RecordMorph[i];uint flags=(uint)geometry.metrics.w;
+    if(!PlanetGpuFinite(morph)||any(morph<0)||any(morph>1)||((flags&3u)!=0u&&any(morph!=0))){RecordFault(64u);return;}
+    float3 origin;
+    if((flags&1u)!=0u){
+        if(node.slot>=_RecordExactCapacity){RecordFault(16u);return;}
+        PlanetExactOrigin exact=_RecordExact[node.slot];
+        if(exact.identity.x!=node.generation||exact.identity.y!=_RecordEpoch||exact.identity.z!=_RecordView||exact.identity.w!=_RecordAnchorRevision||
+           !PlanetGpuFinite(exact.fromDraw)||exact.fromDraw.w!=0){RecordFault(16u);return;}
+        // CPUのLogical差のfloatをそのまま書く。cameraとの差へ戻して再計算しない。
+        origin=exact.fromDraw.xyz;
+    }else if(_RecordShape==0u){
+        float3 sphereOffset,direction,fromCamera;
+        if(!PlanetAnchorCenter(anchor.sphere,node.key,sphereOffset,direction,fromCamera)){RecordFault(8u);return;}
+        float factor=1+geometry.metrics.x/anchor.sphere.tangentRadiusAngle.z;
+        origin=anchor.fromDrawShift.xyz+sphereOffset*factor+anchor.direction.xyz*(geometry.metrics.x-anchor.fromDrawShift.w);
+    }else{
+        if(PlanetKeyFace(node.key)!=2u){RecordFault(8u);return;}
+        uint depth=PlanetKeyLevel(node.key)-PlanetKeyLevel(anchor.sphere.key),mask=(1u<<depth)-1u;
+        float2 fraction=(float2(node.key.x.x&mask,node.key.y.x&mask)+.5f)*exp2(-float(depth))-.5f;
+        float width=anchor.sphere.tangentRadiusAngle.z*exp2(-float(PlanetKeyLevel(anchor.sphere.key)));
+        origin=anchor.fromDrawShift.xyz+float3(fraction.x*width,geometry.metrics.x-anchor.fromDrawShift.w,fraction.y*width);
+    }
+    PlanetClusterRecord record=(PlanetClusterRecord)0;record.originPadding=float4(origin,0);record.morph=morph;record.morphOffsetFace.w=float(PlanetKeyFace(node.key));
+    if(any(morph>0)){
+        if(PlanetKeyLevel(node.key)==0u||geometry.identity.z==0u||geometry.identity.z-1u>=_RecordPoolCapacity){RecordFault(32u);return;}
+        uint parentSlot=geometry.identity.z-1u;PlanetSlotGeometry parent=_RecordGeometry[parentSlot];
+        if(parent.identity.x!=geometry.identity.w||parent.identity.y!=_RecordEpoch||geometry.identity.w==0u||_RecordReady[parentSlot]!=geometry.identity.w||!RecordGeometryFinite(parent)){RecordFault(32u);return;}
+        float largest=max(max(morph.x,morph.y),max(morph.z,morph.w));
+        record.originPadding.w=largest*(RecordLength(parent.bounds.xyz+geometry.parentOffset.xyz-geometry.bounds.xyz)+geometry.bounds.w+parent.bounds.w);
+        uint quadrant=(node.key.x.x&1u)|((node.key.y.x&1u)<<1u);
+        record.morphInfo=float4(float(parentSlot),float(_RecordGridQuads),float(_RecordSlotVertices),float(quadrant+1u));record.morphOffsetFace.xyz=geometry.parentOffset.xyz;
+    }
+    if(!PlanetGpuFinite(record.originPadding)){RecordFault(64u);return;}
+    _RecordCandidate[i]=record;uint ignored;InterlockedAdd(_RecordState[17],1u,ignored);
+}
+[numthreads(1,1,1)]
+void Finalize(uint3 id:SV_DispatchThreadID)
+{
+    _RecordState[18]=_RecordState[16]==0u&&_RecordState[17]==_RecordState[19]?1u:0u;
+}
+[numthreads(64,1,1)]
+void Commit(uint3 id:SV_DispatchThreadID)
+{
+    if(_RecordState[18]!=1u){return;}uint i=id.x,count=_RecordState[19];
+    if(i==0u){_RecordActiveState[0]=count;_RecordActiveState[1]=_RecordEpoch;_RecordActiveState[2]=_RecordView;_RecordActiveState[3]=_RecordCutStamp;_RecordActiveState[4]=_RecordAnchorRevision;_RecordActiveState[5]=1u;}
+    if(i<count&&i<_RecordCapacity){_RecordActive[i]=_RecordCandidate[i];_RecordActiveSlots[i]=_RecordCut[i].slot;}
+}
+[numthreads(64,1,1)]
+void ClearActive(uint3 id:SV_DispatchThreadID)
+{
+    // 新しいcamera/frameのtransient出力を先に空へする。その後、同じviewの粗い被覆を先に公開する。
+    uint i=id.x;if(i<6u){_RecordActiveState[i]=0u;}
+    if(i<_RecordCapacity){_RecordActive[i]=(PlanetClusterRecord)0;_RecordActiveSlots[i]=0u;}
+}

@@ -38,10 +38,10 @@ namespace VirtualizedGeometry.Editor{
         /// <param name="text">元のShaderLabソース(.shaderまたはShader Graphの生成コード)。</param>
         /// <param name="sourceAssetPath">相対includeの基準になるasset path。生成コードではnull。</param>
         /// <param name="resolvePhysical">"Assets/…"や"Packages/…"のasset pathを実ファイルのpathへ変換する。</param>
-        public static VirtualGeometryShaderConversion Convert(string text,string sourceAssetPath,Func<string,string> resolvePhysical){
+        public static VirtualGeometryShaderConversion Convert(string text,string sourceAssetPath,Func<string,string> resolvePhysical,bool indexedTerrain=false){
             var result=new VirtualGeometryShaderConversion();
             try{
-                result.Source=ConvertCore(text,sourceAssetPath,resolvePhysical,result);
+                result.Source=ConvertCore(text,sourceAssetPath,resolvePhysical,result,indexedTerrain);
             }catch(ShaderConversionException error){
                 result.Source=null;result.Error=error.Message;
             }
@@ -52,7 +52,7 @@ namespace VirtualizedGeometry.Editor{
             public ShaderConversionException(string message):base(message){}
         }
 
-        private static string ConvertCore(string text,string sourceAssetPath,Func<string,string> resolvePhysical,VirtualGeometryShaderConversion result){
+        private static string ConvertCore(string text,string sourceAssetPath,Func<string,string> resolvePhysical,VirtualGeometryShaderConversion result,bool indexedTerrain){
             string sourceDirectory=null;
             if(!string.IsNullOrEmpty(sourceAssetPath)){sourceDirectory=Path.GetDirectoryName(sourceAssetPath).Replace('\\','/');}
             text=AbsolutizeIncludes(text,sourceDirectory);
@@ -63,9 +63,11 @@ namespace VirtualizedGeometry.Editor{
             Block forward=SelectForwardPass(text,blocks,programs);
             var conversions=new List<KeyValuePair<Block,string>>();
             conversions.Add(new KeyValuePair<Block,string>(forward,ConvertPass(text,forward,PassName,programs,resolvePhysical,result)));
+            if(indexedTerrain){conversions.Add(new KeyValuePair<Block,string>(forward,ConvertPass(text,forward,PassName+"Terrain",programs,resolvePhysical,result,true)));}
             foreach(KeyValuePair<Block,string> extra in FindExtraPasses(text,forward,blocks,programs)){
                 try{
                     conversions.Add(new KeyValuePair<Block,string>(extra.Key,ConvertPass(text,extra.Key,extra.Value,programs,resolvePhysical,result)));
+                    if(indexedTerrain){conversions.Add(new KeyValuePair<Block,string>(extra.Key,ConvertPass(text,extra.Key,extra.Value+"Terrain",programs,resolvePhysical,result,true)));}
                 }catch(ShaderConversionException error){
                     result.Warnings.Add(extra.Value+": "+error.Message);
                 }
@@ -83,7 +85,7 @@ namespace VirtualizedGeometry.Editor{
         }
 
         // pass 1 つを、頂点入力だけ VG の buffer へ差し替え、Name と LightMode を passName にした複製にする。
-        private static string ConvertPass(string text,Block pass,string passName,List<Program> programs,Func<string,string> resolvePhysical,VirtualGeometryShaderConversion result){
+        private static string ConvertPass(string text,Block pass,string passName,List<Program> programs,Func<string,string> resolvePhysical,VirtualGeometryShaderConversion result,bool indexedTerrain=false){
             Program program=ProgramIn(pass,programs);
             if(program.Kind!="HLSLPROGRAM"){throw new ShaderConversionException(passName+" の元のpassがHLSLPROGRAMではありません(CGPROGRAMはBuilt-in Render Pipeline用のため非対応)。");}
             string programText=text.Substring(program.Start,program.End-program.Start);
@@ -107,7 +109,7 @@ namespace VirtualizedGeometry.Editor{
             string returnType=function.Groups[1].Value;string attributesType=function.Groups[2].Value;string returnSemantic=function.Groups[3].Value.Trim();
             Match structure=Regex.Match(expanded,"\\bstruct\\s+"+Regex.Escape(attributesType)+"\\s*\\{(.*?)\\}\\s*;",RegexOptions.Singleline);
             if(!structure.Success){throw new ShaderConversionException("vertex入力struct "+attributesType+" の定義が見つかりません。");}
-            string adapter=BuildAdapter(structure.Groups[1].Value,attributesType,returnType,returnSemantic,vertexName);
+            string adapter=BuildAdapter(structure.Groups[1].Value,attributesType,returnType,returnSemantic,vertexName,indexedTerrain);
 
             string vgProgram=programText;
             vgProgram=Regex.Replace(vgProgram,"#pragma\\s+vertex\\s+\\w+","#pragma vertex VGVertex");
@@ -189,25 +191,26 @@ namespace VirtualizedGeometry.Editor{
         }
 
         /// <summary>struct本体を1行ずつ代入文へ変換する。前処理行は残し、field宣言はsemanticに応じたVG頂点値を入れる。</summary>
-        private static string BuildAdapter(string body,string attributesType,string returnType,string returnSemantic,string vertexName){
+        private static string BuildAdapter(string body,string attributesType,string returnType,string returnSemantic,string vertexName,bool indexedTerrain){
             var code=new StringBuilder();
+            if(indexedTerrain){code.Append("            #define VG_TERRAIN_INDEXED 1\n");}
             code.Append("            #include \"").Append(VertexInputInclude).Append("\"\n");
             code.Append("            void VGFillAttributes(VGVertexData vg,out ").Append(attributesType).Append(" attributes)\n            {\n");
             code.Append("                attributes=(").Append(attributesType).Append(")0;\n");
-            var field=new Regex("^\\s*(?:(?:linear|centroid|nointerpolation|noperspective|sample|precise)\\s+)*(\\w+)\\s+(\\w+)\\s*:\\s*(\\w+)\\s*;");
+            var field=new Regex("(?:^|(?<=;))\\s*(?:(?:linear|centroid|nointerpolation|noperspective|sample|precise)\\s+)*(\\w+)\\s+(\\w+)\\s*:\\s*(\\w+)\\s*;");
             foreach(string raw in body.Split('\n')){
                 string line=StripComment(raw).Trim();
                 if(line.Length==0){continue;}
                 if(line.StartsWith("#",StringComparison.Ordinal)){code.Append(line).Append('\n');continue;}
-                Match match=field.Match(line);
-                if(!match.Success){continue;}
-                string assignment=Assignment(match.Groups[1].Value,match.Groups[2].Value,match.Groups[3].Value);
-                if(assignment!=null){code.Append("                ").Append(assignment).Append('\n');}
+                foreach(Match match in field.Matches(line)){
+                    string assignment=Assignment(match.Groups[1].Value,match.Groups[2].Value,match.Groups[3].Value);
+                    if(assignment!=null){code.Append("                ").Append(assignment).Append('\n');}
+                }
             }
             code.Append("            }\n");
-            code.Append("            ").Append(returnType).Append(" VGVertex(uint vgVertexId:SV_VertexID)").Append(returnSemantic).Append("\n            {\n");
+            code.Append("            ").Append(returnType).Append(" VGVertex(uint vgVertexId:SV_VertexID").Append(indexedTerrain?",uint vgInstanceId:SV_InstanceID)":")").Append(returnSemantic).Append("\n            {\n");
             code.Append("                ").Append(attributesType).Append(" attributes;\n");
-            code.Append("                VGFillAttributes(VGLoadVertexData(vgVertexId),attributes);\n");
+            code.Append(indexedTerrain?"                VGFillAttributes(VGLoadTerrainVertexData(vgVertexId,vgInstanceId),attributes);\n":"                VGFillAttributes(VGLoadVertexData(vgVertexId),attributes);\n");
             code.Append("                return ").Append(vertexName).Append("(attributes);\n            }\n");
             return code.ToString();
         }

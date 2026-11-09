@@ -1,0 +1,39 @@
+#pragma kernel KeyParity
+#pragma kernel LookupParity
+#pragma kernel ChildrenParity
+#include "../../../../Experimental/VirtualGeometry/Shaders/PlanetGpuChildren.hlsl"
+struct Query {PlanetGpuKey key;PlanetGpuKey other;uint4 operation;};
+struct Answer {PlanetGpuKey child;PlanetGpuKey parent;uint4 flags;};
+StructuredBuffer<Query> _Queries;
+RWStructuredBuffer<Answer> _Answers;
+RWStructuredBuffer<uint4> _LookupAnswers;
+struct ChildrenAnswer {uint4 slots;uint4 flags;};
+RWStructuredBuffer<ChildrenAnswer> _ChildrenAnswers;
+uint _QueryCount;
+[numthreads(64,1,1)]
+void KeyParity(uint3 id:SV_DispatchThreadID)
+{
+    if(id.x>=_QueryCount){return;}
+    Query q=_Queries[id.x];Answer result;
+    bool child=PlanetKeyChild(q.key,q.operation.x,result.child),parent=PlanetKeyParent(q.key,result.parent);
+    uint flags=(PlanetKeyCanonical(q.key)?1u:0u)|(child?2u:0u)|(parent?4u:0u)|(PlanetKeyContains(q.key,q.other)?8u:0u);
+    result.flags=uint4(flags,PlanetKeyHash(q.key),PlanetKeyFace(q.key),PlanetKeyLevel(q.key));_Answers[id.x]=result;
+}
+[numthreads(64,1,1)]
+void LookupParity(uint3 id:SV_DispatchThreadID)
+{
+    if(id.x>=_QueryCount){return;}
+    PlanetGpuResidentEntry entry;uint probes;
+    uint status=PlanetLookup(_Queries[id.x].key,entry,probes);
+    _LookupAnswers[id.x]=uint4(status,entry.slot,entry.generation,probes);
+}
+[numthreads(64,1,1)]
+void ChildrenParity(uint3 id:SV_DispatchThreadID)
+{
+    if(id.x>=_QueryCount){return;}
+    Query q=_Queries[id.x];PlanetGpuChildren children=PlanetInspectChildren(q.key);
+    PlanetGpuResidentEntry parent;uint probes;uint parentState=PlanetLookup(q.key,parent,probes);
+    ChildrenAnswer result;result.slots=children.slots;
+    result.flags=uint4(children.missing,children.invalid,children.requests,PlanetDecideSplit(parentState,PlanetKeyLevel(q.key),q.operation.y,q.operation.z!=0u,q.operation.w!=0u,children));
+    _ChildrenAnswers[id.x]=result;
+}

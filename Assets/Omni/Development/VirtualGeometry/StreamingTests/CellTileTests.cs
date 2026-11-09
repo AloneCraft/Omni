@@ -144,6 +144,41 @@ namespace VirtualGeometry.Streaming.Tests{
             Assert.Throws<ArgumentOutOfRangeException>(()=>new CellTileCache(0,8));
             Assert.Throws<ArgumentOutOfRangeException>(()=>new CellTileCache(2,6));
         }
+
+        [Test]
+        public void RequiredReservationKeepsFreeSlicesForTilesThatHaveNotArrived(){
+            this.cache=new CellTileCache(2,8);
+            var a=new StreamKey(2,0,1,0,0);var b=new StreamKey(2,0,1,1,0);
+            Assert.That(this.cache.TryReserveRequired(new HashSet<StreamKey>{a,b},10),Is.True);
+            Assert.That(this.cache.CanStorePrediction(10),Is.False,"far prefetch cannot consume the reserved free slices");
+            int slice=this.cache.Store(in a,Tile(8,1),10);
+            Assert.That(this.cache.TryGetSlice(in a,10,out _),Is.False,"required data still waits for GPU upload");
+            this.cache.Apply();Assert.That(this.cache.TryGetSlice(in a,10,out _),Is.True);Assert.That(this.cache.IsUploaded(slice),Is.True);
+        }
+
+        [Test]
+        public void RequiredTilesSurviveOptionalEvictionAndBecomeReclaimableOnCancel(){
+            this.cache=new CellTileCache(2,8);
+            var a=new StreamKey(2,0,1,0,0);var b=new StreamKey(2,0,1,1,0);var c=new StreamKey(2,0,1,0,1);
+            this.cache.Store(in a,Tile(8,1),1);this.cache.Store(in b,Tile(8,2),1);this.cache.Apply();
+            Assert.That(this.cache.TryReserveRequired(new HashSet<StreamKey>{a,b},10),Is.True);
+            Assert.That(this.cache.ReleaseUnusedPrediction(in a,10),Is.False);Assert.That(this.cache.CanStorePrediction(10),Is.False);
+            Assert.That(this.cache.Store(in c,Tile(8,3),10),Is.EqualTo(-1));
+            this.cache.CancelRequiredReservation();Assert.That(this.cache.Store(in c,Tile(8,3),10),Is.GreaterThanOrEqualTo(0));
+        }
+
+        [Test]
+        public void FailedColorAdmissionKeepsThePreviousReservationAndProtectsPendingUploads(){
+            this.cache=new CellTileCache(2,8);
+            var a=new StreamKey(2,0,1,0,0);var b=new StreamKey(2,0,1,1,0);var c=new StreamKey(2,0,1,0,1);
+            this.cache.Store(in a,Tile(8,1),1);this.cache.Apply();
+            Assert.That(this.cache.TryReserveRequired(new HashSet<StreamKey>{a},10),Is.True);
+            this.cache.Store(in b,Tile(8,2),10);
+            Assert.That(this.cache.TryReserveRequired(new HashSet<StreamKey>{a,c},10),Is.False);
+            Assert.That(this.cache.RequiredReservationTemporarilyBlocked,Is.True);
+            Assert.That(this.cache.ReleaseUnusedPrediction(in a,20),Is.False,"failed admission must not replace the existing reservation");
+            this.cache.Apply();Assert.That(this.cache.TryReserveRequired(new HashSet<StreamKey>{a,c},20),Is.True);
+        }
     }
 
     public sealed class CellAlbedoStreamingTests{
@@ -371,6 +406,42 @@ namespace VirtualGeometry.Streaming.Tests{
                 Assert.Throws<ArgumentNullException>(()=>new StreamedCellTileSource(rig.Host,2,0,null,Border));
                 Assert.Throws<ArgumentOutOfRangeException>(()=>new StreamedCellTileSource(rig.Host,2,40,rig.Cache,Border));
                 Assert.Throws<ArgumentOutOfRangeException>(()=>new StreamedCellTileSource(rig.Host,2,0,rig.Cache,rig.Cache.TileSize));
+            }
+        }
+
+        [Test]
+        public void DrawableCutCanUseAnUploadedRootBeforeItsFineTileArrives(){
+            using(var rig=new Rig(2,latency:.003)){
+                var root=PlanetCellKey.Root(0);var roots=new List<PlanetCellKey>{root};var status=rig.Tiles.ReserveRequired(roots);
+                for(int frame=1;frame<600&&status!=PlanetCellHeightStatus.Ready;frame++){rig.Frames(frame,1);status=rig.Tiles.RefreshRequired();}
+                Assert.That(status,Is.EqualTo(PlanetCellHeightStatus.Ready));rig.Tiles.CancelRequiredPrediction();
+                var leaf=KeyOf(0,8,123,100);Assert.That(rig.Tiles.CheckDrawableCut(new[]{leaf}),Is.EqualTo(PlanetCellHeightStatus.Ready));
+                Assert.That(rig.Cache.Uploads,Is.EqualTo(1),"the existing uploaded root is sufficient; fine data has not been fetched");
+            }
+        }
+
+        [Test]
+        public void ReservedColorsCanFinishWithoutRepeatingTheGeometryToTileMapping(){
+            using(var rig=new Rig(2,latency:.003)){
+                var keys=new List<PlanetCellKey>{KeyOf(0,2,1,2),KeyOf(1,2,2,1)};
+                var status=rig.Tiles.ReserveRequired(keys);Assert.That(status,Is.EqualTo(PlanetCellHeightStatus.Pending));
+                for(int frame=1;frame<600&&status!=PlanetCellHeightStatus.Ready;frame++){rig.Frames(frame,1);status=rig.Tiles.RefreshRequired();}
+                Assert.That(status,Is.EqualTo(PlanetCellHeightStatus.Ready));Assert.That(rig.Tiles.RequiredCount,Is.EqualTo(2));Assert.That(rig.Tiles.RequiredMissing,Is.Zero);
+                rig.Tiles.CancelRequiredPrediction();Assert.That(rig.Tiles.RequiredCount,Is.Zero);
+            }
+        }
+
+        [Test]
+        public void RequiredColorSetCanExceedOptionalAllowanceAndWaitsForGpuUpload(){
+            using(var rig=new Rig(1)){
+                var keys=new List<PlanetCellKey>();
+                for(int face=0;face<3;face++){for(int child=0;child<4;child++){keys.Add(PlanetCellKey.Root(face).Child(child));}}
+                Assert.That(keys.Count,Is.GreaterThan(rig.Cache.Capacity/10));
+                var status=rig.Tiles.ReserveRequired(keys);Assert.That(status,Is.EqualTo(PlanetCellHeightStatus.Pending));
+                for(int frame=1;frame<600&&status!=PlanetCellHeightStatus.Ready;frame++){rig.Frames(frame,1);status=rig.Tiles.ReserveRequired(keys);}
+                Assert.That(status,Is.EqualTo(PlanetCellHeightStatus.Ready));Assert.That(rig.Tiles.RequiredBudgetLimited,Is.False);
+                Assert.That(rig.Tiles.RequiredCount,Is.EqualTo(12));Assert.That(rig.Tiles.RequiredMissing,Is.Zero);
+                rig.Tiles.CancelRequiredPrediction();Assert.That(rig.Tiles.RequiredCount,Is.Zero);
             }
         }
     }

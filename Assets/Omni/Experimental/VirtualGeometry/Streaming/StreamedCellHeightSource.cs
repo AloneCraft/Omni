@@ -63,6 +63,14 @@ namespace VirtualGeometry.Streaming{
 
         public int MaximumLevel=>this.maximumLevel;
         public uint Layer=>this.layer;
+        /// <summary>予測Cellの元データの取得失敗を、未到着と区別する。新しい要求やpinは作らない。</summary>
+        public PlanetCellHeightStatus PredictionStatus(in PlanetCellKey key){
+            var ancestor=key;while(ancestor.Level>this.maximumLevel)ancestor=ancestor.Parent();
+            if(!CellKeyMap.TryToStreamKey(this.layer,in ancestor,out var streamKey))return PlanetCellHeightStatus.Unavailable;
+            var state=this.host.GetState(streamKey);
+            if(state==PayloadState.Failed||state==PayloadState.Unavailable||state==PayloadState.Absent)return PlanetCellHeightStatus.Unavailable;
+            return state==PayloadState.Resident?PlanetCellHeightStatus.Ready:PlanetCellHeightStatus.Pending;
+        }
 
         public PlanetCellHeightStatus TryGetRingHeights(in PlanetCellKey key,float priority,double[] ringHeights,double[] shadingHeights,out bool hasShading){
             hasShading=false;
@@ -175,6 +183,7 @@ namespace VirtualGeometry.Streaming{
         }
 
         public void Dispose(){
+            this.coarseHeightRanges.Clear();
             this.interest.Dispose();
             this.wants.Clear();
             foreach(Pin pin in this.pins.Values){pin.Lease.Dispose();}

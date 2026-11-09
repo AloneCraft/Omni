@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 
 [assembly:InternalsVisibleTo("Omni.Development.VirtualGeometry.Tests")]
 [assembly:InternalsVisibleTo("Omni.Development.VirtualGeometry.Editor")]
+[assembly:InternalsVisibleTo("Omni.SolarSystem.Runtime")]
 
 // ビルド済みmeshは、元Materialのshader名に "VirtualGeometry/" を付けた同梱shaderを実行時に名前で探す(VirtualGeometryMaterials)。
 // Sceneの依存に現れないので、開発用ビルドのShader間引きに残させる。

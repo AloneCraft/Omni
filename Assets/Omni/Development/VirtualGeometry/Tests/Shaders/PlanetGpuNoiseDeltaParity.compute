@@ -1,0 +1,14 @@
+#pragma kernel Evaluate
+#include "../../../../Experimental/VirtualGeometry/Runtime/World/Gpu/PlanetGpuNoiseDelta.hlsl"
+struct Query{uint4 xy;uint4 zSeed;float4 fraction;float4 delta;};
+StructuredBuffer<Query> _Queries;
+RWStructuredBuffer<float2> _Results;
+uint _Count;
+[numthreads(64,1,1)]
+void Evaluate(uint3 id:SV_DispatchThreadID)
+{
+    if(id.x>=_Count){return;}
+    Query q=_Queries[id.x];float difference;
+    bool valid=PlanetGpuNoiseDifference(q.xy.xy,q.xy.zw,q.zSeed.xy,q.zSeed.z,q.fraction.xyz,q.delta.xyz,difference);
+    _Results[id.x]=float2(difference,valid?1:0);
+}

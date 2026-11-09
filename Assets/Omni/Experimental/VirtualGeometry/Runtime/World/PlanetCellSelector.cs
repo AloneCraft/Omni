@@ -26,6 +26,14 @@ namespace VirtualGeometry.World{
         bool TryGetBounds(in PlanetCellKey key,out Vector3 offset,out float radius);
     }
 
+    /// <summary>Cell の細かさを決める誤差の定義(Docs/Plans/VirtualGeometryNaniteMigration.md の E1 / E2)。</summary>
+    public enum PlanetErrorMetric{
+        /// <summary>画面上の quad の一辺(px)。従来。視線と地面の角度は見ない。</summary>
+        QuadSize=0,
+        /// <summary>quad の一辺に sqrt(視線と地面のなす角の正弦)を掛ける。斜めに見る地面の奥行き方向の縮みを、半分だけ見込む。</summary>
+        ProjectedArea=1
+    }
+
     /// <summary>
     /// 選択に使う視点。カメラの位置は惑星のローカル座標の Logical で持ち、Cell との差を Logical で取ってから float にする
     /// (惑星が大きくても、カメラの近くの小さな Cell の判定が潰れない)。
@@ -88,6 +96,7 @@ namespace VirtualGeometry.World{
         private readonly List<PlanetCellKey> scratch=new List<PlanetCellKey>();
         private readonly LogicalScalar logicalRadius;
         private readonly PlanetHeightShiftProvider heightShift;
+        public PlanetHeightRangeProvider HeightRange{get;set;}
         private readonly bool plane;
 
         public float Radius{get;}
@@ -99,7 +108,22 @@ namespace VirtualGeometry.World{
         public float SkirtQuads{get;}
         /// <summary>画面上の quad の大きさの目標(px)。</summary>
         public float TargetPixels{get;set;}=2f;
+        /// <summary>手続き細部の元データ間隔(m)。0なら従来の画面誤差だけを使う。</summary>
+        public float ProceduralSourceMeters{get;set;}
+        /// <summary>元の1画素が1〜2画素へ拡大する間、形状の目標間隔を段階的に狭める。</summary>
+        public float ResolveTargetPixels(float error,int level){
+            if(!(this.ProceduralSourceMeters>0)||!(error>0))return this.TargetPixels;
+            float pixels=error*this.ProceduralSourceMeters/this.QuadArc(level);
+            float t=Mathf.Clamp01(pixels-1f);t=t*t*(3f-2f*t);
+            return Mathf.Lerp(this.TargetPixels,Mathf.Min(this.TargetPixels,1f/(1f+this.Hysteresis)),t);
+        }
+        /// <summary>直近の選択で、葉数予算のため細分化できなかった枝数。</summary>
+        public int LastBudgetLimitedRefinements{get;private set;}
         public float Hysteresis{get;set;}=0.1f;
+        /// <summary>誤差の定義。既定は <see cref="PlanetErrorMetric.QuadSize"/>(従来どおり)。</summary>
+        public PlanetErrorMetric ErrorMetric{get;set;}=PlanetErrorMetric.QuadSize;
+        /// <summary><see cref="PlanetErrorMetric.ProjectedArea"/> で、視線と地面のなす角の正弦の下限。1 なら <see cref="PlanetErrorMetric.QuadSize"/> と同じ。</summary>
+        public float MinimumGrazingSine{get;set;}=0.1f;
         /// <summary>
         /// 1 回の選択で選ぶ Cell（葉）の数の上限（0 は無制限）。細分化は、これを超えるなら行わず（その Cell を描いて子を要求しない）、必要な Cell の集合が pool の容量を超えて
         /// 細分化の要求が割り当てられないまま固まるのを避ける（WebGPU の pool は 935 スロットで、平面の遠方が階層 7 で固まった: README の WebGPU の節）。
@@ -175,14 +199,27 @@ namespace VirtualGeometry.World{
                 this.frames.Add(key,frame);
                 return frame;
             }
+            using(FrameCreateMarker.Auto()){
             if(!PlanetCellFrame.TryCreate(in key,in this.logicalRadius,out frame)){throw new InvalidOperationException("Cell の中心を求められません: "+key);}
+            }
+            return this.AdoptSphereFrame(in frame);
+        }
+        internal bool TryGetCachedFrame(in PlanetCellKey key,out PlanetCellFrame frame)=>this.frames.TryGetValue(key,out frame);
+        // 球面の純計算だけをworkerで作り、高さproviderとcacheはmain threadで確定する。
+        internal PlanetCellFrame AdoptSphereFrame(in PlanetCellFrame sphere){
+            var key=sphere.Key;
+            if(this.frames.TryGetValue(key,out var cached))return cached;
+            var frame=sphere;
+            using(FrameShiftMarker.Auto()){
             if(this.heightShift!=null&&this.heightShift(in frame,out float shift)&&shift!=0f&&Mathf.Abs(shift)<this.Radius&&frame.TryWithHeightShift(shift,out PlanetCellFrame lifted)){
                 frame=lifted;
+            }
             }
             if(this.frames.Count>=FrameCacheLimit){this.frames.Clear();}
             this.frames.Add(key,frame);
             return frame;
         }
+        private static readonly Unity.Profiling.ProfilerMarker FrameCreateMarker=new Unity.Profiling.ProfilerMarker("Omni.Terrain.Frame.LogicalCreate"),FrameShiftMarker=new Unity.Profiling.ProfilerMarker("Omni.Terrain.Frame.HeightShift");
 
         /// <summary>Cell の原点(地表の高さまで持ち上げた点)からの相対位置 offset の点の、カメラからの相対位置(惑星のローカル座標の向き)。</summary>
         public Vector3 FromCamera(in PlanetSelectionView view,in PlanetCellKey key,Vector3 offset){
@@ -197,6 +234,7 @@ namespace VirtualGeometry.World{
         /// Cell の解析的な bounds。中心は Cell の原点からの相対位置。粗い階層は <see cref="SampledBounds"/>、細かい階層は <see cref="FrameBounds"/>。
         /// </summary>
         public void Bounds(in PlanetCellKey key,out Vector3 offset,out float radius){
+            if(!this.plane&&key.Level>=3&&this.TryLocalHeightBounds(in key,out offset,out radius))return;
             if(this.plane){
                 this.PlaneBounds(in key,out offset,out radius);
                 return;
@@ -206,6 +244,15 @@ namespace VirtualGeometry.World{
             }else{
                 this.SampledBounds(in key,out offset,out radius);
             }
+        }
+        private bool TryLocalHeightBounds(in PlanetCellKey key,out Vector3 offset,out float radius){
+            offset=default;radius=0;if(this.HeightRange==null)return false;var frame=this.Frame(in key);
+            if(!this.HeightRange(in frame,out double low,out double high)||!PlanetHeightBounds.Valid(low,high)||low< -this.Radius*.5||high>this.Radius*.5)return false;
+            double skirt=this.SkirtDepth(key.Level),center=(low+high-skirt)*.5-frame.HeightShift,angle=PlanetHeightBounds.AngularRadius(key.Level),outer=this.Radius+high;
+            double extent=outer*angle+(high-low+skirt)*.5+outer*(1-Math.Cos(angle));
+            // 相対位置のfloat丸めと方向の正規化誤差も含める。
+            extent+=1e-4+(Math.Abs(center)+extent)*1e-6;offset=frame.ApproximateOrigin.normalized*(float)center;radius=(float)extent;
+            return float.IsFinite(radius)&&radius>=0;
         }
 
         /// <summary>
@@ -266,7 +313,7 @@ namespace VirtualGeometry.World{
             if(residency==null){throw new ArgumentNullException(nameof(residency));}
             if(output==null){throw new ArgumentNullException(nameof(output));}
             if(refined==null){throw new ArgumentNullException(nameof(refined));}
-            output.Clear();refined.Clear();this.selected.Clear();this.queue.Clear();
+            output.Clear();refined.Clear();this.selected.Clear();this.queue.Clear();this.LastBudgetLimitedRefinements=0;
             double cameraX=0,cameraY=0,cameraZ=0;
             this.cameraDoubleValid=view.CameraLocal.X.TryToDouble(out cameraX)&&view.CameraLocal.Y.TryToDouble(out cameraY)&&view.CameraLocal.Z.TryToDouble(out cameraZ);
             if(this.cameraDoubleValid){this.cameraDouble=new Unity.Mathematics.double3(cameraX,cameraY,cameraZ);}
@@ -293,10 +340,12 @@ namespace VirtualGeometry.World{
                     }
                     continue;
                 }
-                if(this.WithinSelectionBudget()&&this.TryRefine(in key,residency,candidate.Priority)){
+                bool withinBudget=this.WithinSelectionBudget();
+                if(withinBudget&&this.TryRefine(in key,residency,candidate.Priority)){
                     refined.Add(key);
                     for(int child=0;child<4;child++){this.Consider(key.Child(child),in view,residency,previouslyRefined);}
                 }else{
+                    if(!withinBudget)this.LastBudgetLimitedRefinements++;
                     this.selected.Add(key);
                 }
             }
@@ -367,10 +416,11 @@ namespace VirtualGeometry.World{
                 if(key.Level<contact){this.PushQueue(new Candidate(in key,float.MaxValue,true));}else{this.selected.Add(key);}
                 return;
             }
-            float error=this.ScreenError(in view,key.Level,center,radius);
+            float error=this.ScreenError(in view,in key,center,radius);
             bool wasRefined=previouslyRefined!=null&&previouslyRefined.Contains(key);
-            float threshold=this.TargetPixels*(1f+this.Hysteresis);
-            if(wasRefined){threshold=this.TargetPixels*(1f-this.Hysteresis);}
+            float target=this.ResolveTargetPixels(error,key.Level);
+            float threshold=target*(1f+this.Hysteresis);
+            if(wasRefined){threshold=target*(1f-this.Hysteresis);}
             if(key.Level<this.MaximumLevel&&error>threshold){this.PushQueue(new Candidate(in key,error,false));}else{this.selected.Add(key);}
         }
 
@@ -417,7 +467,7 @@ namespace VirtualGeometry.World{
                     // 接地の領域の Cell は、領域の階層より細かくしない。
                     int contact=this.ContactLevel(center,radius);
                     if(contact>=0&&key.Level>=contact){continue;}
-                    float error=this.ScreenError(in view,key.Level,center,radius);
+                    float error=this.ScreenError(in view,in key,center,radius);
                     // 隣との階層差を縮める細分化は、上限の 1.25 倍まで許す（細分化の本体は上限を守り、バランスの分だけ余裕を持たせる）。
                     if(!this.WithinBalanceBudget()||!this.TryRefine(in key,residency,error)){continue;}
                     this.selected.Remove(key);refined.Add(key);changed=true;
@@ -464,6 +514,18 @@ namespace VirtualGeometry.World{
             center=this.FromCameraFast(in view,in key,offset);
         }
 
+        /// <summary>予測選択へ、生成に実際に使ったCell原点を同期する。boundsと原点の基準がずれないよう差分cacheも失効する。</summary>
+        public void SetResidentFrame(in PlanetCellFrame frame){
+            if(this.frames.TryGetValue(frame.Key,out var existing)&&existing.Origin.Equals(frame.Origin)&&existing.HeightShift==frame.HeightShift)return;
+            if(this.frames.Count>=FrameCacheLimit){this.frames.Clear();this.originDoubles.Clear();}
+            this.frames[frame.Key]=frame;this.originDoubles.Remove(frame.Key);
+        }
+
+        /// <summary>Cell の原点のカメラからの相対位置(<see cref="Select"/> を呼んだ後の同じ frame で、速い経路で求める。geomorph の寄せる割合の計算用)。</summary>
+        public Vector3 OriginFromCamera(in PlanetSelectionView view,in PlanetCellKey key){
+            return this.FromCameraFast(in view,in key,Vector3.zero);
+        }
+
         // FromCamera と同じ値を、Cell の原点の double を使って速く求める(階層が細かすぎる、または double にできないときは FromCamera)。
         private Vector3 FromCameraFast(in PlanetSelectionView view,in PlanetCellKey key,Vector3 offset){
             if(this.cameraDoubleValid&&key.Level<=FastLevelLimit){
@@ -486,8 +548,32 @@ namespace VirtualGeometry.World{
             return false;
         }
 
+        /// <summary>
+        /// 画面上の誤差(px)。<see cref="ErrorMetric"/> が <see cref="PlanetErrorMetric.QuadSize"/> なら quad の一辺、
+        /// <see cref="PlanetErrorMetric.ProjectedArea"/> なら、一辺に sqrt(視線と地面のなす角の正弦)を掛けた値(斜めに見る地面の奥行き方向の縮みを、半分だけ見込む)。
+        /// </summary>
+        public float ScreenError(in PlanetSelectionView view,in PlanetCellKey key,Vector3 center,float radius){
+            if(this.ErrorMetric==PlanetErrorMetric.QuadSize){return this.ScreenError(in view,key.Level,center,radius,null);}
+            Vector3 up=this.plane?Vector3.up:this.Frame(in key).ApproximateOrigin.normalized;
+            return this.ScreenError(in view,key.Level,center,radius,up);
+        }
+
+        /// <summary>
+        /// 同じ地表点を共有するCellのmorph用の誤差。surfaceNormalはその点の単位球面法線。
+        /// E2でも親Cell中心の法線を使わず、同じ点・同じ階層なら同じ誤差になる。
+        /// </summary>
+        public float PointScreenError(in PlanetSelectionView view,int level,Vector3 center,Vector3 surfaceNormal){
+            Vector3? up=this.ErrorMetric==PlanetErrorMetric.ProjectedArea?surfaceNormal:(Vector3?)null;
+            return this.ScreenError(in view,level,center,0f,up);
+        }
+
         /// <summary>画面上の quad の大きさ(px)。center はカメラからの相対位置。</summary>
         public float ScreenError(in PlanetSelectionView view,int level,Vector3 center,float radius){
+            return this.ScreenError(in view,level,center,radius,null);
+        }
+
+        // up が null でなければ、視線と地面のなす角の正弦で誤差を縮める(<see cref="PlanetErrorMetric.ProjectedArea"/>)。写像(Display)と正射影では縮めない。
+        private float ScreenError(in PlanetSelectionView view,int level,Vector3 center,float radius,Vector3? up){
             float arc=this.QuadArc(level);
             if(view.Orthographic){return arc*view.MaximumScale*view.ProjectionScale;}
             // 圧縮した空間を別のカメラ（俯瞰）から見るときは、写像後の距離と大きさで求める（実距離では、画面での大きさが合わない）。
@@ -497,7 +583,13 @@ namespace VirtualGeometry.World{
             }
             float distance=Mathf.Max(view.NearPlane,center.magnitude*view.MaximumScale-radius*view.MaximumScale);
             // VO の選択（VirtualObjectSelector）と同じ尺度の式を使う（画面上の大きさ = 長さ × 射影の倍率 ÷ 距離）
-            return global::Omni.VirtualObject.VirtualObjectSelector.LinearScreenSize(arc*view.MaximumScale,distance,view.ProjectionScale);
+            float error=global::Omni.VirtualObject.VirtualObjectSelector.LinearScreenSize(arc*view.MaximumScale,distance,view.ProjectionScale);
+            if(up.HasValue){
+                // 地面から視線までの高さ ÷ 近い側の距離 = 視線と地面のなす角の正弦(平らな地面)。下限で、地平線近くの無限の細分化を止める。
+                float sine=Mathf.Abs(Vector3.Dot(center,up.Value))*view.MaximumScale/distance;
+                error*=Mathf.Sqrt(Mathf.Clamp(sine,this.MinimumGrazingSine,1f));
+            }
+            return error;
         }
 
         /// <summary>視錐台の外、または惑星の地平線の向こうにあるか。center はカメラからの相対位置。</summary>

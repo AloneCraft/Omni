@@ -1,0 +1,35 @@
+#pragma kernel Build
+
+struct UsageGeometry{float4 bounds;float4 metrics;float4 parentOffset;uint4 identity;};
+StructuredBuffer<uint> _UsageSlots;
+StructuredBuffer<uint> _UsageActiveState;
+StructuredBuffer<UsageGeometry> _UsageGeometry;
+RWStructuredBuffer<uint2> _UsageReferences;
+RWStructuredBuffer<uint> _UsageState;
+uint _UsageCapacity,_UsagePoolCapacity,_UsageEpoch,_UsageView,_UsageAnchorRevision;
+
+[numthreads(64,1,1)]
+void Build(uint3 id:SV_DispatchThreadID){
+    uint i=id.x,count=_UsageActiveState[0];
+    bool valid=_UsageActiveState[1]==_UsageEpoch&&_UsageActiveState[2]==_UsageView&&_UsageActiveState[3]!=0u&&
+        _UsageActiveState[4]==_UsageAnchorRevision&&_UsageActiveState[5]==1u&&count<=_UsageCapacity;
+    if(i==0u){_UsageState[0]=valid?2u*count:0u;_UsageState[1]=valid?_UsageEpoch:0u;}
+    if(i>=_UsageCapacity){return;}
+    uint2 primary=uint2(0xffffffffu,0u),parent=primary;
+    if(valid&&i<count){
+        uint slot=_UsageSlots[i];
+        if(slot<_UsagePoolCapacity){
+            uint4 identity=_UsageGeometry[slot].identity;
+            if(identity.x!=0u&&identity.y==_UsageEpoch){
+                primary=uint2(slot,identity.x);
+                if(identity.z==0u&&identity.w==0u){parent=primary;}
+                else if(identity.z>0u&&identity.z<=_UsagePoolCapacity&&identity.z!=slot+1u&&identity.w!=0u){
+                    uint parentSlot=identity.z-1u;uint4 parentIdentity=_UsageGeometry[parentSlot].identity;
+                    if(parentIdentity.x==identity.w&&parentIdentity.y==_UsageEpoch){parent=uint2(parentSlot,identity.w);}
+                }
+            }
+        }
+    }
+    // 不正参照はMarkのSafetyへ伝え、部分的に妥当でも退避を止める。未使用tailはcount外。
+    _UsageReferences[2u*i]=primary;_UsageReferences[2u*i+1u]=parent;
+}

@@ -18,6 +18,12 @@ namespace VirtualizedGeometry{
         public static int LastDrawItems;
         /// <summary>直近の camera の記録の状況(Player の受入の確認用)。</summary>
         public static string LastRecordInfo="";
+        /// <summary>直近の土星opt-in graphの選択記録数と、同じcutを消費したprepass/forward項目数。</summary>
+        public static int LastPairedSelections,LastPairedPrepassDraws,LastPairedForwardDraws;
+        // 明示的な撮影要求だけが使う永続RT。RenderGraph解放後のglobal textureを読み戻さない。
+        internal static Camera MotionEvidenceCamera;
+        internal static RTHandle MotionEvidenceTarget;
+        internal static int LastPairedMotionDraws;
         /// <summary>直近の主光源の影で、描いた cascade の数、選択した項目の数、描画の項目の数。0 のままなら、影の pass が何も描いていない。</summary>
         public static int LastShadowCascades,LastShadowSelectItems,LastShadowDrawItems;
         /// <summary>影の段が最後に記録を打ち切った理由(記録できたときは空)。</summary>

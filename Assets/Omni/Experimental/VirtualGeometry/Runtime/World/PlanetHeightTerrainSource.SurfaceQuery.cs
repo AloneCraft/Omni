@@ -16,11 +16,11 @@ namespace VirtualGeometry.World{
             PlanetCellFrame frame=this.Selector.Frame(in key);
             ReadOnlySpan<double> input=default;
             if(this.cellHeights!=null){
-                PlanetCellHeightStatus status=this.cellHeights.TryGetRingHeights(in key,float.MaxValue*0.5f,this.ringHeights,this.ringShading,out _);
+                PlanetCellHeightStatus status=this.ReadCellHeightInput(in key,float.MaxValue*0.5f,out _);
                 if(status==PlanetCellHeightStatus.Pending||status==PlanetCellHeightStatus.Unavailable){return false;}
                 if(status==PlanetCellHeightStatus.Ready){input=this.ringHeights;}
             }
-            return PlanetMeshSurfaceSampler.TrySample(in frame,this.radius,CellQuads,this.heights,input,in point,out height,this.Selector.QuadArc(level));
+            return PlanetMeshSurfaceSampler.TrySample(in frame,this.radius,this.GridQuads,this.heights,input,in point,out height,this.Selector.QuadArc(level));
         }
     }
 }

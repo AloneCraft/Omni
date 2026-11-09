@@ -1,0 +1,71 @@
+#pragma kernel Reset
+#pragma kernel Validate
+#pragma kernel Apply
+#pragma kernel Seal
+#pragma kernel ValidateTracked
+#pragma kernel ApplyTracked
+
+struct SlotGeometry{float4 bounds;float4 metrics;float4 parentOffset;uint4 identity;};
+struct GeometryPatch{uint slot;uint ready;SlotGeometry geometry;};
+StructuredBuffer<uint> _GeometryPatch;
+RWStructuredBuffer<SlotGeometry> _GeometryValues;
+RWStructuredBuffer<uint> _GeometryReady;
+RWStructuredBuffer<uint> _GeometryStatus;
+RWStructuredBuffer<uint> _GeometrySelectionState;
+RWStructuredBuffer<uint2> _GeometryIdentity;
+RWStructuredBuffer<uint4> _GeometryLifetimeUse;
+StructuredBuffer<uint> _GeometryLifetimeSafety;
+uint _GeometryCount,_GeometryCapacity,_GeometryEpoch,_GeometryInitialize;
+// 転送は18 uint。CPUの72 B packetのoffsetを明示し、混在structのGPU配列layoutへ依存しない。
+GeometryPatch LoadPatch(uint i){
+    uint b=i*18u;GeometryPatch p;p.slot=_GeometryPatch[b];p.ready=_GeometryPatch[b+1u];
+    p.geometry.bounds=asfloat(uint4(_GeometryPatch[b+2u],_GeometryPatch[b+3u],_GeometryPatch[b+4u],_GeometryPatch[b+5u]));
+    p.geometry.metrics=asfloat(uint4(_GeometryPatch[b+6u],_GeometryPatch[b+7u],_GeometryPatch[b+8u],_GeometryPatch[b+9u]));
+    p.geometry.parentOffset=asfloat(uint4(_GeometryPatch[b+10u],_GeometryPatch[b+11u],_GeometryPatch[b+12u],_GeometryPatch[b+13u]));
+    p.geometry.identity=uint4(_GeometryPatch[b+14u],_GeometryPatch[b+15u],_GeometryPatch[b+16u],_GeometryPatch[b+17u]);return p;
+}
+
+bool Finite4(float4 value){return all((asuint(value)&0x7fffffffu)<0x7f800000u);}
+void Fault(uint flag){uint ignored;InterlockedOr(_GeometryStatus[0],flag,ignored);}
+[numthreads(1,1,1)]
+void Reset(uint3 id:SV_DispatchThreadID){
+    uint fault=_GeometryEpoch==0u||_GeometryCapacity==0u||_GeometryCount>_GeometryCapacity||_GeometrySelectionState[12]!=_GeometryEpoch?1u:0u;
+    if(_GeometryInitialize!=0u&&_GeometryCount!=_GeometryCapacity){fault|=1u;}
+    _GeometryStatus[0]=fault;_GeometryStatus[1]=0u;_GeometryStatus[2]=_GeometryEpoch;_GeometryStatus[3]=_GeometryCount;
+}
+void ValidateEntry(uint i,bool tracked){
+    if(tracked&&(_GeometryLifetimeSafety[2]!=_GeometryEpoch||_GeometryLifetimeSafety[3]!=0x56474c46u)){Fault(64u);return;}
+    if(i>=_GeometryCount){return;}GeometryPatch p=LoadPatch(i);SlotGeometry g=p.geometry;
+    if(p.slot>=_GeometryCapacity||(i>0u&&_GeometryPatch[(i-1u)*18u]>=p.slot)||(_GeometryInitialize!=0u&&p.slot!=i)){Fault(2u);return;}
+    if(tracked&&all(_GeometryIdentity[p.slot]==g.identity.xy)&&_GeometryLifetimeUse[p.slot].w!=_GeometryEpoch){Fault(64u);return;}
+    if(g.identity.x==0u){
+        if(p.ready!=0u||any(g.identity!=0u)||any(g.bounds!=0)||any(g.metrics!=0)||any(g.parentOffset!=0)){Fault(4u);}return;
+    }
+    if(g.identity.y!=_GeometryEpoch||(p.ready!=0u&&p.ready!=g.identity.x)){Fault(4u);}
+    if(!Finite4(g.bounds)||g.bounds.w<0||!Finite4(g.metrics)||g.metrics.y<=0||g.metrics.z!=0||g.metrics.w<0||g.metrics.w>3||g.metrics.w!=floor(g.metrics.w)||!Finite4(g.parentOffset)||g.parentOffset.w!=0){Fault(8u);}
+    if(g.identity.z==0u){if(g.identity.w!=0u||any(g.parentOffset!=0)){Fault(16u);}}
+    else if(g.identity.z>_GeometryCapacity||g.identity.z==p.slot+1u||g.identity.w==0u){Fault(16u);}
+}
+[numthreads(64,1,1)]
+void Validate(uint3 id:SV_DispatchThreadID){ValidateEntry(id.x,false);}
+[numthreads(64,1,1)]
+void ValidateTracked(uint3 id:SV_DispatchThreadID){ValidateEntry(id.x,true);}
+[numthreads(64,1,1)]
+void Apply(uint3 id:SV_DispatchThreadID){
+    uint i=id.x;if(i>=_GeometryCount||_GeometryStatus[0]!=0u){return;}GeometryPatch p=LoadPatch(i);
+    _GeometryValues[p.slot]=p.geometry;_GeometryReady[p.slot]=p.ready;uint ignored;InterlockedAdd(_GeometryStatus[1],1u,ignored);
+}
+[numthreads(64,1,1)]
+void ApplyTracked(uint3 id:SV_DispatchThreadID){
+    uint i=id.x;if(i>=_GeometryCount||_GeometryStatus[0]!=0u){return;}GeometryPatch p=LoadPatch(i);uint2 next=p.geometry.identity.xy;
+    uint4 use=_GeometryLifetimeUse[p.slot];
+    if(any(_GeometryIdentity[p.slot]!=next)){use=uint4(0u,0u,0u,_GeometryEpoch);_GeometryLifetimeUse[p.slot]=use;}
+    _GeometryIdentity[p.slot]=next;_GeometryValues[p.slot]=p.geometry;
+    _GeometryReady[p.slot]=p.geometry.identity.x!=0u&&use.y==p.geometry.identity.x?0u:p.ready;
+    uint ignored;InterlockedAdd(_GeometryStatus[1],1u,ignored);
+}
+[numthreads(1,1,1)]
+void Seal(uint3 id:SV_DispatchThreadID){
+    if(_GeometryStatus[1]!=_GeometryCount){_GeometryStatus[0]|=32u;}
+    if(_GeometryStatus[0]!=0u){_GeometrySelectionState[0]|=32u;_GeometrySelectionState[6]=0u;_GeometrySelectionState[7]=0u;}
+}

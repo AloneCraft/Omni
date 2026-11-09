@@ -30,6 +30,7 @@ namespace VirtualizedGeometry{
         private DrawPass pass;
         private DrawPass prepass;
         private DrawPass shadowPass;
+        private DrawPass.PairedMotionPass motionPass;
         /// <summary>
         /// VG の面を prepass に描くので、一緒に使える URP の Renderer Feature(型の名前)。SSAO(深度と法線)、Decal(DBuffer は prepass の後)、
         /// Render Objects・Full Screen Pass(VG の面の前後関係に依らない)。Decal の Rendering Layers は VG の面に書かないので、VG の面には layer を指定した Decal が付かない。
@@ -51,8 +52,9 @@ namespace VirtualizedGeometry{
             if(this.depthCopyShader==null){this.depthCopyShader=Shader.Find("Hidden/Universal Render Pipeline/CopyDepth");}
             if(this.depthCopyShader!=null){this.depthCopy=new CopyDepthPass(RenderPassEvent.AfterRenderingOpaques,this.depthCopyShader);}
             this.pass=new DrawPass(this.selectionShader,this.depthCopy,false);
-            this.prepass=new DrawPass(null,null,true);
+            this.prepass=new DrawPass(this.selectionShader,null,true);
             this.shadowPass=new DrawPass(this.selectionShader,null,false,true);
+            this.motionPass=new DrawPass.PairedMotionPass();
         }
 
         public override void OnCameraPreCull(ScriptableRenderer renderer,in CameraData cameraData){
@@ -100,6 +102,10 @@ namespace VirtualizedGeometry{
             if(anyProvider&&this.prepass!=null){this.prepass.Setup(camera,renderer);renderer.EnqueuePass(this.prepass);}
             if(this.shadowPass!=null&&VirtualGeometryRenderRegistry.Renderers.Count>0){this.shadowPass.Setup(camera,renderer);renderer.EnqueuePass(this.shadowPass);}
             this.pass.Setup(camera,renderer);renderer.EnqueuePass(this.pass);
+            if(this.motionPass!=null){
+                var providers=VirtualGeometryDrawableProviders.All;
+                for(int i=0;i<providers.Count;i++)if(providers[i] is IVirtualGeometryMotionProvider motion&&motion.WantsMotionFor(camera)){renderer.EnqueuePass(this.motionPass);break;}
+            }
         }
 
         /// <summary>VirtualGeometrySelect.compute の SelectClusters kernel が束ねる buffer の数(instance の表、cluster、node、material の範囲、page の常駐、細分化の状態、選択の印、引数、出力位置、見え方、統計)。</summary>
@@ -266,11 +272,12 @@ namespace VirtualizedGeometry{
 
 
             private sealed class DrawData{
+                public DrawData Snapshot(){return (DrawData)this.MemberwiseClone();}
                 // 同じbufferを複数のdrawで使うとき、passに1回だけ宣言するための所有者(供給元×cameraの状態)。
                 public object Owner;
                 // ビルド済みmeshの項目だけ持つ(実行時生成clusterでは null)。
                 public VirtualGeometryGpuPage Page;public VirtualGeometrySelectionBatch Selection;public BufferHandle Debug;
-                public Material Material;public int Pass;
+                public Material Material;public Shader PairedApproved;public int Pass;public bool Motion;
                 public BufferHandle Vertices;
                 public BufferHandle Indices;
                 public BufferHandle Arguments;
@@ -509,6 +516,9 @@ namespace VirtualizedGeometry{
             private void Record(RenderGraph graph,ContextContainer frameData){
                 if(this.shadowStage){this.RecordShadows(graph,frameData);return;}
                 if(this.camera==null){return;}
+                this.pairedGraph=frameData.GetOrCreate<PairedGraph>();
+                if(this.pairedGraph.Camera!=null&&this.pairedGraph.Camera!=this.camera){throw new System.InvalidOperationException("VG paired graph camera mismatch");}
+                this.pairedGraph.Camera=this.camera;
                 UniversalResourceData resources=frameData.Get<UniversalResourceData>();
                 RenderTextureDescriptor cameraDescriptor=frameData.Get<UniversalCameraData>().cameraTargetDescriptor;
                 int width=cameraDescriptor.width;int height=cameraDescriptor.height;
@@ -538,12 +548,16 @@ namespace VirtualizedGeometry{
                 float nearPlane=Mathf.Max(1e-5f,this.camera.nearClipPlane);
                 // 手順1: ビルド済みmesh(VirtualGeometryRenderer)と供給元(地形など)の instance ごとに、選択・描画・feedbackの項目を集める(forwardの段だけ。passはまだ作らない)。
                 this.CollectRenderers(graph,screenSize,hzbSize,viewProjection,planes,projectionScale,nearPlane,reversedZ,textureYSign,cameraPosition,lightData,normals);
-                VirtualGeometryDiagnostics.LastDrawItems=this.drawCount;
-                VirtualGeometryDiagnostics.LastRecordInfo="camera="+this.camera.name+" selectionShader="+(this.selectionShader!=null)+" renderers="+VirtualGeometryRenderRegistry.Renderers.Count+" meshFrames="+this.meshFrameCount+" batches="+this.batchCount+" draws="+this.drawCount+" deferredDraws="+this.deferredDrawCount+" hzbShader="+(VirtualGeometryClusterShaders.Hzb!=null);
+                VirtualGeometryDiagnostics.LastDrawItems=this.drawCount+2*this.indexedTerrainCount;
+                VirtualGeometryDiagnostics.LastPairedSelections=this.pairedGraph.Selections;
+                VirtualGeometryDiagnostics.LastPairedPrepassDraws=this.pairedGraph.PrepassDraws;
+                VirtualGeometryDiagnostics.LastPairedForwardDraws=this.pairedGraph.ForwardDraws;
+                VirtualGeometryDiagnostics.LastRecordInfo="camera="+this.camera.name+" selectionShader="+(this.selectionShader!=null)+" renderers="+VirtualGeometryRenderRegistry.Renderers.Count+" meshFrames="+this.meshFrameCount+" batches="+this.batchCount+" draws="+this.drawCount+" terrainBatches="+this.indexedTerrainCount+" deferredDraws="+this.deferredDrawCount+" hzbShader="+(VirtualGeometryClusterShaders.Hzb!=null);
                 // 手順2: 集めた項目を、一定数ずつ1 passにまとめて出す。順序は 選択 → 描画 → feedback(描画は選択の結果を、feedbackは選択のrequest bufferを読む)。
                 this.EmitBatchPasses(graph,0,this.batchCount);
-                bool drewVirtual=this.drawCount>0;
+                bool drewVirtual=this.drawCount>0||this.indexedTerrainCount>0;
                 this.EmitDrawPasses(graph,resources,this.drawItems,this.drawCount,depthTarget,normalsTarget,normals,this.prepassStage?"Virtual Geometry Prepass":"Virtual Geometry Draw",VirtualGeometryDiagnostics.Draw);
+                this.EmitIndexedTerrain(graph,resources,depthTarget,normalsTarget,normals);
                 // 2 パス目: 1 パス目の描画を含む深度から HZB を作り、1 パス目で描かなかった cluster のうち見えるものを描く(VG 同士・自己遮蔽も効く)。
                 if(!this.prepassStage&&this.deferredDrawCount>0){
                     TextureHandle laterHzb=this.RecordHzb(graph,resources,screenSize,hzbSize,hzbWidth,hzbHeight,VirtualGeometryDiagnostics.HzbDeferred);

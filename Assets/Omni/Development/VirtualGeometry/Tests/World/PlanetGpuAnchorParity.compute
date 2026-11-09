@@ -1,0 +1,24 @@
+#pragma kernel AnchorParity
+#pragma kernel SmallAngleProbe
+#include "../../../../Experimental/VirtualGeometry/Shaders/PlanetGpuAnchor.hlsl"
+struct AnchorQuery {PlanetGpuAnchor anchor;PlanetGpuKey child;};
+struct AnchorAnswer {float4 sphereOffset;float4 direction;float4 fromCamera;};
+StructuredBuffer<AnchorQuery> _AnchorQueries;
+RWStructuredBuffer<AnchorAnswer> _AnchorAnswers;
+uint _AnchorQueryCount;
+[numthreads(64,1,1)]
+void AnchorParity(uint3 id:SV_DispatchThreadID)
+{
+    if(id.x>=_AnchorQueryCount){return;}
+    AnchorQuery query=_AnchorQueries[id.x];float3 offset,direction,eye;
+    bool valid=PlanetAnchorCenter(query.anchor,query.child,offset,direction,eye);
+    AnchorAnswer result;result.sphereOffset=float4(offset,valid?1:0);result.direction=float4(direction,0);result.fromCamera=float4(eye,0);_AnchorAnswers[id.x]=result;
+}
+RWStructuredBuffer<float4> _SmallAngleAnswers;
+[numthreads(64,1,1)]
+void SmallAngleProbe(uint3 id:SV_DispatchThreadID)
+{
+    if(id.x>=52){return;}
+    float angle=0.1*exp2(-4.0*(id.x%26));if(id.x>=26){angle=-angle;}
+    _SmallAngleAnswers[id.x]=float4(angle,tan(angle),PlanetTanDisplacement(angle),0);
+}

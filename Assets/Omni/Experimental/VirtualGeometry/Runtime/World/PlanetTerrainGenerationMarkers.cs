@@ -1,0 +1,14 @@
+using Unity.Profiling;
+namespace VirtualGeometry.World{
+    /// <summary>Profiler TimelineとSolarSystemの画像なし集計が共用する処理境界。待機時間は別の要求台帳で計る。</summary>
+    public static class PlanetTerrainGenerationMarkers{
+        public static readonly string[] Names={"Omni.Terrain.Input.ReadRing","Omni.Terrain.Cpu.Grid","Omni.Terrain.Cpu.SampleOrValidate","Omni.Terrain.Height.PrepareBands","Omni.Terrain.Height.Basis","Omni.Terrain.Height.ShadingBasis","Omni.Terrain.Height.Detail","Omni.Terrain.Cpu.Assemble","Omni.Terrain.Worker.Execute","Omni.Terrain.Worker.Collect","Omni.Terrain.Gpu.StoreSlot","Omni.Terrain.Gpu.Dispatch","Omni.Terrain.Selection.Required","Omni.Terrain.Selection.Visible","Omni.Terrain.Color.Reserve","Omni.Terrain.Color.Upload","Omni.Terrain.Color.Publish","Omni.Terrain.Selection.Flush","Omni.Terrain.Selection.Optional","Omni.Terrain.Job.InputCopySchedule","Omni.Terrain.Job.Recover","Omni.Terrain.Selection.RequiredPoll","Omni.Terrain.Allocation.Required","Omni.Terrain.Allocation.Protection","Omni.Terrain.Selection.DrawableCut","Omni.Terrain.Job.InputCopy","Omni.Terrain.Job.Schedule","Omni.Terrain.Job.OutputCopy","Omni.Terrain.Job.CpuBounds"};
+        public static readonly ProfilerMarker Input=new ProfilerMarker(Names[0]),Grid=new ProfilerMarker(Names[1]),LegacySamples=new ProfilerMarker(Names[2]),PrepareBands=new ProfilerMarker(Names[3]),Basis=new ProfilerMarker(Names[4]),ShadingBasis=new ProfilerMarker(Names[5]),Detail=new ProfilerMarker(Names[6]),Assemble=new ProfilerMarker(Names[7]),Worker=new ProfilerMarker(Names[8]),Collect=new ProfilerMarker(Names[9]),Store=new ProfilerMarker(Names[10]),Dispatch=new ProfilerMarker(Names[11]),Required=new ProfilerMarker(Names[12]),Visible=new ProfilerMarker(Names[13]);
+        public static readonly ProfilerMarker ColorReserve=new ProfilerMarker(Names[14]),ColorUpload=new ProfilerMarker(Names[15]),ColorPublish=new ProfilerMarker(Names[16]),Flush=new ProfilerMarker(Names[17]);
+        public static readonly ProfilerMarker Optional=new ProfilerMarker(Names[18]),InputCopySchedule=new ProfilerMarker(Names[19]),Recover=new ProfilerMarker(Names[20]);
+        public static readonly ProfilerMarker RequiredPoll=new ProfilerMarker("Omni.Terrain.Selection.RequiredPoll");
+        public static readonly ProfilerMarker RequiredAllocation=new ProfilerMarker("Omni.Terrain.Allocation.Required"),RequiredProtection=new ProfilerMarker("Omni.Terrain.Allocation.Protection");
+        public static readonly ProfilerMarker DrawableCut=new ProfilerMarker("Omni.Terrain.Selection.DrawableCut");
+        public static readonly ProfilerMarker NativeCopy=new ProfilerMarker("Omni.Terrain.Job.InputCopy"),Schedule=new ProfilerMarker("Omni.Terrain.Job.Schedule"),RecoverCopy=new ProfilerMarker("Omni.Terrain.Job.OutputCopy"),RecoverBounds=new ProfilerMarker("Omni.Terrain.Job.CpuBounds");
+    }
+}

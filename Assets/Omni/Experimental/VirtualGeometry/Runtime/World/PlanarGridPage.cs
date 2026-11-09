@@ -24,15 +24,22 @@ namespace VirtualGeometry.World{
         /// 格子 CellQuads² quad × 6 と、4 辺の skirt(CellQuads quad × 両面 12)。
         /// </summary>
         public const int IndicesPerCell=CellQuads*CellQuads*6+4*CellQuads*12;
+        private static readonly VirtualGeometryGridLayout defaultLayout=new VirtualGeometryGridLayout(CellQuads,ClusterQuads);
 
         // cluster ごとの、使う頂点(重複なし)の番号。bounds の計算に使う。
-        private static int[][] clusterVertices;
+        private static readonly Dictionary<int,int[][]> clusterVertices=new Dictionary<int,int[][]>();
 
-        private static int[][] ClusterVertices(){
-            if(clusterVertices!=null){return clusterVertices;}
-            var layout=new VirtualGeometryGridLayout(CellQuads,ClusterQuads);
-            int perSide=CellQuads/ClusterQuads;
-            var result=new List<int[]>(ClusterCount);
+        internal static int ClusterCountFor(VirtualGeometryGridLayout layout){
+            if(layout==null||layout.ClusterQuads!=ClusterQuads||(layout.CellQuads!=8&&layout.CellQuads!=16&&layout.CellQuads!=64)){throw new System.ArgumentException("Grid must use 8, 16 or 64 quads, with 8-quad clusters.",nameof(layout));}
+            int perSide=layout.CellQuads/ClusterQuads;
+            return perSide*perSide+4*perSide;
+        }
+
+        private static int[][] ClusterVertices(VirtualGeometryGridLayout layout){
+            int count=ClusterCountFor(layout);
+            if(clusterVertices.TryGetValue(layout.CellQuads,out var cached)){return cached;}
+            int perSide=layout.CellQuads/ClusterQuads;
+            var result=new List<int[]>(count);
             for(int cy=0;cy<perSide;cy++){
                 for(int cx=0;cx<perSide;cx++){
                     var list=new List<int>((ClusterQuads+1)*(ClusterQuads+1));
@@ -49,8 +56,8 @@ namespace VirtualGeometry.World{
                     result.Add(list.ToArray());
                 }
             }
-            clusterVertices=result.ToArray();
-            return clusterVertices;
+            int[][] built=result.ToArray();clusterVertices.Add(layout.CellQuads,built);
+            return built;
         }
 
         /// <summary>
@@ -58,7 +65,12 @@ namespace VirtualGeometry.World{
         /// result は <see cref="ClusterCount"/> 個以上。球は cluster の頂点の箱の中心を中心とし、全頂点を含む。
         /// </summary>
         public static void ComputeClusterBounds(VirtualGeometryPackedVertex[] vertices,int offset,Vector4[] result){
-            int[][] clusters=ClusterVertices();
+            ComputeClusterBounds(vertices,offset,result,defaultLayout);
+        }
+
+        internal static void ComputeClusterBounds(VirtualGeometryPackedVertex[] vertices,int offset,Vector4[] result,VirtualGeometryGridLayout layout){
+            int[][] clusters=ClusterVertices(layout);
+            if(vertices==null||offset<0||offset>vertices.Length-layout.SlotVertexCount||result==null||result.Length<clusters.Length){throw new System.ArgumentException("Grid vertices or bounds capacity is insufficient.");}
             for(int c=0;c<clusters.Length;c++){
                 int[] members=clusters[c];
                 Vector3 min=new Vector3(float.PositiveInfinity,float.PositiveInfinity,float.PositiveInfinity);
@@ -94,7 +106,11 @@ namespace VirtualGeometry.World{
         /// (Layer ごとに 1 つ。pool の buffer は Layer が持ち、この page は解放しない)。
         /// </summary>
         public static VirtualGeometryGpuPage CreateDynamic(GraphicsBuffer poolVertices,GraphicsBuffer clusterBounds){
-            VirtualGeometryGpuPage page=VirtualGeometryGpuPage.LoadDynamic(Create(),poolVertices,clusterBounds,ClusterCount);
+            return CreateDynamic(poolVertices,clusterBounds,defaultLayout);
+        }
+
+        internal static VirtualGeometryGpuPage CreateDynamic(GraphicsBuffer poolVertices,GraphicsBuffer clusterBounds,VirtualGeometryGridLayout layout){
+            VirtualGeometryGpuPage page=VirtualGeometryGpuPage.LoadDynamic(Create(layout),poolVertices,clusterBounds,ClusterCountFor(layout));
             page.AssetBuilderVersion=VirtualGeometryMeshAsset.IndependentCutBuilderVersion;
             return page;
         }
@@ -104,7 +120,12 @@ namespace VirtualGeometry.World{
 
         /// <summary>単位格子の page を組む。</summary>
         public static VirtualGeometryPage Create(){
-            var layout=new VirtualGeometryGridLayout(CellQuads,ClusterQuads);
+            return Create(defaultLayout);
+        }
+
+        internal static VirtualGeometryPage Create(VirtualGeometryGridLayout layout){
+            ClusterCountFor(layout);
+            int CellQuads=layout.CellQuads;
             int side=CellQuads+1;
             var vertices=new VirtualGeometryPackedVertex[layout.SlotVertexCount];
             for(int j=0;j<side;j++){

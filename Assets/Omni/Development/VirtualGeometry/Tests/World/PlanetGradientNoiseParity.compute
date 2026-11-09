@@ -1,0 +1,41 @@
+// PlanetGradientNoise.hlsl(GPU)と PlanetGradientNoise(CPU)の一致の検査(PlanetGradientNoiseParityTests)。
+#pragma kernel RawNoise
+#pragma kernel LayerDetail
+
+#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetGradientNoise.hlsl"
+
+// RawNoise: 1 件 3 つの float4 = (x の 24 ビット × 2, y の 24 ビット × 2)、(z の 24 ビット × 2, seed の下位 16, 上位 16)、(端数 t.xyz, 0)。
+// LayerDetail: 1 件 8 つの float4 = 層の A, B, C, D、(物体空間の点 xyz, 原点の距離)、(原点の方向 xyz, 半径)、(quad, 画素, 補正, 0)、(未使用)。
+StructuredBuffer<float4> _Input;
+RWStructuredBuffer<float4> _Output;
+uint _Count;
+
+[numthreads(64, 1, 1)]
+void RawNoise(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _Count)
+        return;
+    float4 a = _Input[id.x * 3 + 0];
+    float4 b = _Input[id.x * 3 + 1];
+    float4 t = _Input[id.x * 3 + 2];
+    uint seed = (uint)b.z | ((uint)b.w << 16);
+    float3 gradient;
+    float value = PlanetNoiseSample(PlanetNoiseDecode(a.x, a.y), PlanetNoiseDecode(a.z, a.w), PlanetNoiseDecode(b.x, b.y), seed, t.xyz, gradient);
+    _Output[id.x] = float4(value, gradient);
+}
+
+[numthreads(64, 1, 1)]
+void LayerDetail(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _Count)
+        return;
+    uint o = id.x * 8;
+    float4 position = _Input[o + 4];
+    float4 frame = _Input[o + 5];
+    float4 parameters = _Input[o + 6];
+    float3 local = PlanetNoiseLocalMeters(position.xyz, frame.xyz, position.w, frame.w);
+    float height = 0.0;
+    float3 gradient = 0.0;
+    PlanetNoiseAccumulate(_Input[o + 0], _Input[o + 1], _Input[o + 2], _Input[o + 3], local, parameters.x, parameters.y, parameters.z, 0.0, 0.0, height, gradient);
+    _Output[id.x] = float4(height, gradient);
+}

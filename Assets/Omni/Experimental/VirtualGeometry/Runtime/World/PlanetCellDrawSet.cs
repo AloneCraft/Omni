@@ -55,8 +55,11 @@ namespace VirtualGeometry.World{
             public readonly List<PlanetCellKey> Output=new List<PlanetCellKey>();
             public readonly List<Cell> Cells=new List<Cell>();
             public int Alive;
+            public IVirtualGeometryDrawable Aggregate;
             // 直近に作った frame と視点(同じなら選択をやり直さない)。
             public int LastFrame=-1;
+            // cutの公開はFlushRequestsより前。初回/休止復帰でもFinishを待たず退避から保護する。
+            public int SelectionFrame=-1;
             public Vector3 LastPosition;
             public Matrix4x4 LastViewProjection;
         }
@@ -72,9 +75,20 @@ namespace VirtualGeometry.World{
             return state;
         }
 
+        /// <summary>直近に描画した全Cameraのcutを、移動先の予約による退避から保護する。</summary>
+        public void CollectRecentSelection(HashSet<PlanetCellKey> keys,int oldestFrame){
+            foreach(var pair in this.cameras){
+                if(pair.Key!=null&&(pair.Value.LastFrame>=oldestFrame||pair.Value.SelectionFrame>=oldestFrame)){keys.UnionWith(pair.Value.Output);}
+            }
+        }
+
         /// <summary>同じ frame・同じ視点で選択済みなら、その Cell を output へ足して true。</summary>
         public bool TryReuse(CameraState state,in VirtualGeometryClusterView view,List<IVirtualGeometryDrawable> output){
             if(state.LastFrame!=Time.frameCount||state.LastPosition!=view.CameraPosition||state.LastViewProjection!=view.ViewProjection){return false;}
+            if(state.Aggregate!=null){
+                if(!state.Aggregate.IsAlive){return false;}
+                output.Add(state.Aggregate);return true;
+            }
             for(int i=0;i<state.Alive;i++){output.Add(state.Cells[i]);}
             return true;
         }
@@ -86,7 +100,9 @@ namespace VirtualGeometry.World{
         }
 
         /// <summary>この frame に使った Cell の数が決まった。使わなかった分は生きていない印にする。</summary>
-        public void Finish(CameraState state,int used,in VirtualGeometryClusterView view){
+        public void Finish(CameraState state,int used,in VirtualGeometryClusterView view,IVirtualGeometryDrawable aggregate=null){
+            if(aggregate!=null){used=0;}
+            state.Aggregate=aggregate;
             for(int i=used;i<state.Alive;i++){state.Cells[i].Active=false;}
             state.Alive=used;
             state.LastFrame=Time.frameCount;state.LastPosition=view.CameraPosition;state.LastViewProjection=view.ViewProjection;
@@ -110,6 +126,8 @@ namespace VirtualGeometry.World{
             }
             this.cameras.Clear();
         }
+
+        public void Invalidate(){foreach(var state in this.cameras.Values){state.LastFrame=-1;}}
 
         public bool TryGetExisting(Camera camera,out CameraState state)=>this.cameras.TryGetValue(camera,out state);
 

@@ -1,0 +1,183 @@
+#pragma kernel Reset
+#pragma kernel Evaluate
+#pragma kernel LocalScan
+#pragma kernel BlockScan
+#pragma kernel Scatter
+#pragma kernel Finalize
+#pragma kernel GenerateHints
+#pragma kernel PackRound
+#include "../../../Shaders/PlanetGpuFinite.hlsl"
+#include "../../../Shaders/PlanetGpuResidency.hlsl"
+
+struct PlanetFrontierNode {PlanetGpuKey key;uint slot;uint generation;uint anchor;uint reserved;};
+struct PlanetSplitRequest {PlanetGpuKey parent;uint missingMask;uint anchor;uint epoch;uint reserved;};
+struct PlanetEvaluation {uint4 slots;uint4 generations;uint eligible;uint requests;uint reserved0;uint reserved1;};
+StructuredBuffer<PlanetFrontierNode> _PlanetInputCut;
+StructuredBuffer<uint> _PlanetSplitHints;
+RWStructuredBuffer<PlanetEvaluation> _PlanetEvaluations;
+RWStructuredBuffer<uint2> _PlanetLocalPrefixes;
+RWStructuredBuffer<uint2> _PlanetBlockSums;
+RWStructuredBuffer<uint2> _PlanetBlockOffsets;
+RWStructuredBuffer<PlanetFrontierNode> _PlanetOutputCut;
+RWStructuredBuffer<PlanetSplitRequest> _PlanetRequests;
+// status,eligible,accepted,rawRequests,writtenRequests,candidateCount,canPublish,dispatchGroups
+RWStructuredBuffer<uint> _PlanetSelectionState;
+uint _PlanetInputCount;
+uint _PlanetOutputCapacity;
+uint _PlanetLeafBudget;
+uint _PlanetRequestCapacity;
+uint _PlanetAnchorCount;
+uint _PlanetMaximumLevel;
+
+void PlanetSelectionStatus(uint flag){uint ignored;InterlockedOr(_PlanetSelectionState[0],flag,ignored);}
+bool PlanetCapacityValid(){return _PlanetInputCount<=min(_PlanetOutputCapacity,_PlanetLeafBudget)&&_PlanetMaximumLevel<=94u;}
+[numthreads(1,1,1)]
+void Reset(uint3 id:SV_DispatchThreadID)
+{
+    [unroll]for(uint i=0u;i<8u;i++){_PlanetSelectionState[i]=0u;}
+    if(!PlanetCapacityValid()){_PlanetSelectionState[0]=2u;}
+}
+[numthreads(64,1,1)]
+void Evaluate(uint3 id:SV_DispatchThreadID)
+{
+    uint i=id.x;if(i>=_PlanetInputCount||!PlanetCapacityValid()){return;}
+    PlanetFrontierNode node=_PlanetInputCut[i];uint hint=_PlanetSplitHints[i];
+    PlanetEvaluation e=(PlanetEvaluation)0;
+    PlanetGpuResidentEntry entry;uint probes;uint state=PlanetLookup(node.key,entry,probes);
+    if(state!=2u||entry.slot!=node.slot||entry.generation!=node.generation||node.reserved!=0u||node.anchor>=_PlanetAnchorCount||PlanetKeyLevel(node.key)>94u||(hint&~7u)!=0u)
+    {PlanetSelectionStatus(1u);_PlanetEvaluations[i]=e;return;}
+    if((hint&3u)!=3u||(hint&4u)!=0u||PlanetKeyLevel(node.key)>=_PlanetMaximumLevel){_PlanetEvaluations[i]=e;return;}
+    bool allReady=true;
+    [unroll]for(uint c=0u;c<4u;c++)
+    {
+        PlanetGpuKey key;PlanetKeyChild(node.key,c,key);state=PlanetLookup(key,entry,probes);
+        if(state!=2u){allReady=false;}
+        if(state==0u||state==3u){e.requests|=1u<<c;}
+        if(state==4u){PlanetSelectionStatus(16u);}
+        e.slots[c]=entry.slot;e.generations[c]=entry.generation;
+    }
+    e.eligible=allReady?1u:0u;_PlanetEvaluations[i]=e;
+}
+groupshared uint2 planetScan[256];
+[numthreads(256,1,1)]
+void LocalScan(uint3 dispatch:SV_DispatchThreadID,uint3 group:SV_GroupID,uint3 thread:SV_GroupThreadID)
+{
+    if(!PlanetCapacityValid()){return;}
+    uint i=dispatch.x,t=thread.x;uint2 own=uint2(0u,0u);
+    if(i<_PlanetInputCount){PlanetEvaluation e=_PlanetEvaluations[i];own=uint2(e.eligible,e.requests!=0u?1u:0u);}
+    planetScan[t]=own;GroupMemoryBarrierWithGroupSync();
+    [unroll]for(uint offset=1u;offset<256u;offset<<=1u)
+    {
+        uint2 add=uint2(0u,0u);if(t>=offset){add=planetScan[t-offset];}
+        GroupMemoryBarrierWithGroupSync();planetScan[t]+=add;GroupMemoryBarrierWithGroupSync();
+    }
+    if(i<_PlanetInputCount){_PlanetLocalPrefixes[i]=planetScan[t]-own;}
+    if(t==255u){_PlanetBlockSums[group.x]=planetScan[t];}
+}
+[numthreads(1,1,1)]
+void BlockScan(uint3 id:SV_DispatchThreadID)
+{
+    if(!PlanetCapacityValid()){return;}
+    uint2 sum=uint2(0u,0u);uint blocks=(_PlanetInputCount+255u)/256u;
+    [loop]for(uint b=0u;b<blocks;b++){_PlanetBlockOffsets[b]=sum;sum+=_PlanetBlockSums[b];}
+    uint accepted=min(sum.x,(min(_PlanetOutputCapacity,_PlanetLeafBudget)-_PlanetInputCount)/3u);
+    _PlanetSelectionState[1]=sum.x;_PlanetSelectionState[2]=accepted;
+    _PlanetSelectionState[3]=sum.y;_PlanetSelectionState[4]=min(sum.y,_PlanetRequestCapacity);
+    _PlanetSelectionState[5]=_PlanetInputCount+3u*accepted;
+    if(sum.y>_PlanetRequestCapacity){PlanetSelectionStatus(8u);}
+}
+[numthreads(64,1,1)]
+void Scatter(uint3 id:SV_DispatchThreadID)
+{
+    uint i=id.x;if(i>=_PlanetInputCount||!PlanetCapacityValid()){return;}
+    PlanetFrontierNode node=_PlanetInputCut[i];PlanetEvaluation e=_PlanetEvaluations[i];
+    uint2 prefix=_PlanetLocalPrefixes[i]+_PlanetBlockOffsets[i/256u];uint accepted=_PlanetSelectionState[2];
+    bool split=e.eligible!=0u&&prefix.x<accepted;
+    uint destination=i+3u*min(prefix.x,accepted),count=split?4u:1u;
+    if(destination>_PlanetOutputCapacity||count>_PlanetOutputCapacity-destination){PlanetSelectionStatus(4u);return;}
+    if(split)
+    {
+        [unroll]for(uint c=0u;c<4u;c++)
+        {
+            PlanetFrontierNode child=node;PlanetKeyChild(node.key,c,child.key);child.slot=e.slots[c];child.generation=e.generations[c];
+            _PlanetOutputCut[destination+c]=child;
+        }
+    }
+    else{_PlanetOutputCut[destination]=node;}
+    if(e.requests!=0u&&prefix.y<_PlanetRequestCapacity)
+    {
+        PlanetSplitRequest request;request.parent=node.key;request.missingMask=e.requests;request.anchor=node.anchor;request.epoch=_PlanetPoolEpoch;request.reserved=0u;
+        _PlanetRequests[prefix.y]=request;
+    }
+}
+[numthreads(1,1,1)]
+void Finalize(uint3 id:SV_DispatchThreadID)
+{
+    bool valid=(_PlanetSelectionState[0]&103u)==0u;
+    _PlanetSelectionState[6]=valid?1u:0u;
+    _PlanetSelectionState[7]=valid?(_PlanetSelectionState[5]+63u)/64u:0u;
+}
+
+struct PlanetSelectionSample{float4 centerRadius,upQuad,displayPositionScale,displayRadii;uint4 control;};
+StructuredBuffer<PlanetSelectionSample> _PlanetSamples;
+RWStructuredBuffer<uint> _PlanetGeneratedHints;
+RWStructuredBuffer<uint4> _PlanetDecisions;
+RWStructuredBuffer<uint> _PlanetSnapshotStatus;
+RWStructuredBuffer<uint> _PlanetResultWords;
+float4 _PlanetProjection,_PlanetThreshold,_PlanetCameraCull;
+float4 _PlanetPhysicalPlanes[6],_PlanetViewerPlanes[6];
+float4x4 _PlanetLocalToCull;
+float _PlanetHorizonDistance;
+uint _PlanetPhysicalPlaneCount,_PlanetViewerPlaneCount,_PlanetRequestBase,_PlanetDecisionBase;
+float PlanetSelectionLength(float3 v){float m=max(abs(v.x),max(abs(v.y),abs(v.z)));return m>0?m*sqrt(dot(v/m,v/m)):0;}
+[numthreads(64,1,1)]
+void GenerateHints(uint3 id:SV_DispatchThreadID)
+{
+    uint i=id.x;if(i>=_PlanetInputCount){return;}PlanetSelectionSample nodeSample=_PlanetSamples[i];
+    uint control=nodeSample.control.x,hint=control&6u;bool visible=true;float error=0;
+    bool valid=PlanetGpuFinite(nodeSample.centerRadius)&&PlanetGpuFinite(nodeSample.upQuad)&&nodeSample.centerRadius.w>=0&&nodeSample.upQuad.w>0&&
+        any(nodeSample.upQuad.xyz!=0)&&(control&~14u)==0&&nodeSample.control.y<=1&&nodeSample.control.z==i&&nodeSample.control.w==0;
+    if(_PlanetSnapshotStatus[0]!=0||_PlanetSnapshotStatus[1]!=0){PlanetSelectionStatus(64u);valid=false;}
+    if(nodeSample.control.y!=0){
+        valid=valid&&PlanetGpuFinite(nodeSample.displayPositionScale)&&PlanetGpuFinite(nodeSample.displayRadii)&&nodeSample.displayPositionScale.w>0&&
+            nodeSample.displayRadii.x>=0&&nodeSample.displayRadii.y>=0&&nodeSample.displayRadii.z>0;
+        [loop]for(uint vp=0;vp<_PlanetViewerPlaneCount;vp++){if(dot(_PlanetViewerPlanes[vp].xyz,nodeSample.displayPositionScale.xyz)+_PlanetViewerPlanes[vp].w< -nodeSample.displayRadii.x){visible=false;}}
+    }
+    float3 center=nodeSample.centerRadius.xyz;float radius=nodeSample.centerRadius.w;
+    float3 cullCenter=_PlanetCameraCull.xyz+mul(_PlanetLocalToCull,float4(center,0)).xyz;
+    float cullRadius=radius*_PlanetProjection.x;
+    if(!PlanetGpuFinite(cullCenter)||!PlanetGpuFinite(cullRadius)){valid=false;}
+    [loop]for(uint pp=0;pp<_PlanetPhysicalPlaneCount;pp++){if(dot(_PlanetPhysicalPlanes[pp].xyz,cullCenter)+_PlanetPhysicalPlanes[pp].w< -cullRadius){visible=false;}}
+    if(_PlanetHorizonDistance>=0&&PlanetSelectionLength(center)-radius>_PlanetHorizonDistance){visible=false;}
+    if(valid){
+        if(_PlanetThreshold.z!=0){error=nodeSample.upQuad.w*_PlanetProjection.x*_PlanetProjection.y;}
+        else if(nodeSample.control.y!=0){float distance=max(nodeSample.displayRadii.z,PlanetSelectionLength(nodeSample.displayPositionScale.xyz)-nodeSample.displayRadii.y);error=nodeSample.upQuad.w*nodeSample.displayPositionScale.w*_PlanetProjection.y/distance;}
+        else{
+            float distance=max(_PlanetProjection.z,PlanetSelectionLength(center)*_PlanetProjection.x-radius*_PlanetProjection.x);
+            error=nodeSample.upQuad.w*_PlanetProjection.x*_PlanetProjection.y/distance;
+            if(_PlanetThreshold.w!=0){float sine=abs(dot(center,nodeSample.upQuad.xyz))*_PlanetProjection.x/distance;error*=sqrt(clamp(sine,_PlanetProjection.w,1));}
+        }
+        if(!PlanetGpuFinite(error)||error<0){valid=false;error=0;}
+    }
+    if(!valid){PlanetSelectionStatus(32u);visible=false;error=0;}
+    float threshold=_PlanetThreshold.x*((control&8u)!=0?1-_PlanetThreshold.y:1+_PlanetThreshold.y);
+    if(valid&&visible&&error>threshold){hint|=1u;}
+    _PlanetGeneratedHints[i]=hint;_PlanetDecisions[i]=uint4(asuint(error),hint,visible?1u:0u,i);
+}
+void PlanetPackKey(uint at,PlanetGpuKey key)
+{
+    _PlanetResultWords[at]=key.x.x;_PlanetResultWords[at+1]=key.x.y;_PlanetResultWords[at+2]=key.x.z;
+    _PlanetResultWords[at+3]=key.y.x;_PlanetResultWords[at+4]=key.y.y;_PlanetResultWords[at+5]=key.y.z;_PlanetResultWords[at+6]=key.meta;_PlanetResultWords[at+7]=key.reserved;
+}
+// 接続検証用のbounded readback。通常描画の全cut readbackはcontroller接続時に外す。
+[numthreads(64,1,1)]
+void PackRound(uint3 id:SV_DispatchThreadID)
+{
+    uint i=id.x;
+    if(i<8){_PlanetResultWords[i]=_PlanetSelectionState[i];}
+    if(i==0){_PlanetResultWords[8]=_PlanetSnapshotStatus[0];_PlanetResultWords[9]=_PlanetSnapshotStatus[1];_PlanetResultWords[10]=_PlanetPoolEpoch;_PlanetResultWords[11]=_PlanetInputCount;
+        _PlanetResultWords[12]=_PlanetOutputCapacity;_PlanetResultWords[13]=_PlanetRequestCapacity;_PlanetResultWords[14]=_PlanetDecisionBase;_PlanetResultWords[15]=0x56475244u;}
+    if(i<_PlanetSelectionState[5]&&i<_PlanetOutputCapacity){PlanetFrontierNode node=_PlanetOutputCut[i];uint at=16+i*12;PlanetPackKey(at,node.key);_PlanetResultWords[at+8]=node.slot;_PlanetResultWords[at+9]=node.generation;_PlanetResultWords[at+10]=node.anchor;_PlanetResultWords[at+11]=node.reserved;}
+    if(i<_PlanetSelectionState[4]&&i<_PlanetRequestCapacity){PlanetSplitRequest request=_PlanetRequests[i];uint at=_PlanetRequestBase+i*12;PlanetPackKey(at,request.parent);_PlanetResultWords[at+8]=request.missingMask;_PlanetResultWords[at+9]=request.anchor;_PlanetResultWords[at+10]=request.epoch;_PlanetResultWords[at+11]=request.reserved;}
+    if(i<_PlanetInputCount){uint at=_PlanetDecisionBase+i*4;uint4 decision=_PlanetDecisions[i];_PlanetResultWords[at]=decision.x;_PlanetResultWords[at+1]=decision.y;_PlanetResultWords[at+2]=decision.z;_PlanetResultWords[at+3]=decision.w;}
+}

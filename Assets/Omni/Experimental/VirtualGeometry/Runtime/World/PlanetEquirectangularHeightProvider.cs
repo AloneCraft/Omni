@@ -9,7 +9,7 @@ namespace VirtualGeometry.World{
     /// (粗い Cell が細かい起伏を拾って遠景がちらつかない。間隔 0 は元の格子の双線形補間)。
     /// 値は呼び出し側が持つ配列から作り(コピーする)、作った後は変えない。スレッドから同時に呼んでよい。
     /// </summary>
-    public sealed class PlanetEquirectangularHeightProvider:IThreadSafePlanetHeightProvider{
+    public sealed partial class PlanetEquirectangularHeightProvider:IThreadSafePlanetHeightProvider{
         private readonly float[][] levels;
         private readonly int[] widths,heights;
         private readonly double radius;

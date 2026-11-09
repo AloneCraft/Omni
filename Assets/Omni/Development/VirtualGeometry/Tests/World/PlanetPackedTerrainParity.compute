@@ -1,0 +1,16 @@
+#pragma kernel PackedParity
+#include "../../../../Experimental/VirtualGeometry/Shaders/PlanetPackedTerrainVertex.hlsl"
+struct PackedQuery {float3 position;uint flags;float4 normal;PlanetPackedTerrainBounds bounds;};
+struct PackedAnswer {PlanetPackedTerrainVertex packed;uint valid;float4 position;float4 normal;};
+StructuredBuffer<PackedQuery> _PackedQueries;
+RWStructuredBuffer<PackedAnswer> _PackedAnswers;
+uint _PackedQueryCount;
+[numthreads(64,1,1)]
+void PackedParity(uint3 id:SV_DispatchThreadID)
+{
+    if(id.x>=_PackedQueryCount){return;}
+    PackedQuery q=_PackedQueries[id.x];PackedAnswer answer=(PackedAnswer)0;
+    bool valid=PlanetPackTerrain(q.position,q.normal.xyz,q.bounds,q.flags,answer.packed);
+    if(valid){float3 position,normal;valid=PlanetUnpackTerrain(answer.packed,q.bounds,position,normal);answer.position=float4(position,0);answer.normal=float4(normal,0);}
+    answer.valid=valid?1u:0u;_PackedAnswers[id.x]=answer;
+}

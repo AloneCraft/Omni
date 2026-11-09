@@ -29,10 +29,11 @@ namespace VirtualGeometry.World{
     }
 
     /// <summary>どこも高さ 0 の球。</summary>
-    public sealed class PlanetZeroHeightProvider:IThreadSafePlanetHeightProvider{
+    public sealed class PlanetZeroHeightProvider:IThreadSafePlanetHeightProvider,IPlanetHeightBoundsSource{
         public static readonly PlanetZeroHeightProvider Instance=new PlanetZeroHeightProvider();
         public double MaximumAbsoluteHeightMeters=>0;
         public double SampleHeightMeters(double unitX,double unitY,double unitZ,double spacingMeters)=>0;
+        public bool TryGetHeightRange(in PlanetCellFrame frame,double spacing,out double minimum,out double maximum){minimum=maximum=0;return true;}
     }
 
     /// <summary>
@@ -42,7 +43,7 @@ namespace VirtualGeometry.World{
     /// 帯域制限: 波長 λ の octave の重みは、λ がメッシュの間隔の 4 倍以上で 1、2 倍以下で 0、その間は滑らかにつなぐ(細かい Cell ほど octave が増える)。
     /// noise は球面上の点 R·方向 の座標で評価し、格子の番号は 64 ビットの整数で持つ(半径 10^9 m・波長 1 mm でも番号が潰れない)。
     /// </summary>
-    public sealed class PlanetAmplifiedHeightProvider:IPlanetShadingHeightProvider,IThreadSafePlanetHeightProvider{
+    public sealed partial class PlanetAmplifiedHeightProvider:IPlanetShadingHeightProvider,IThreadSafePlanetHeightProvider{
         private readonly IPlanetHeightProvider basis;
         private readonly double radius;
         private readonly int octaves;

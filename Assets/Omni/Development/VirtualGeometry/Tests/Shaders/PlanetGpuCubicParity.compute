@@ -1,0 +1,13 @@
+#pragma kernel Evaluate
+#include "../../../../Experimental/VirtualGeometry/Runtime/World/Gpu/PlanetGpuCubicHeight.hlsl"
+StructuredBuffer<PlanetGpuCubicPatch> _Patches;
+StructuredBuffer<int4> _Queries;
+RWStructuredBuffer<float2> _Results;
+uint _Count;
+[numthreads(64,1,1)]
+void Evaluate(uint3 id:SV_DispatchThreadID)
+{
+    if(id.x>=_Count){return;}
+    int4 q=_Queries[id.x];PlanetGpuCubicPatch p=_Patches[q.x];
+    _Results[id.x]=float2(PlanetCubicHeight(p,float2(q.yz)-q.w*.5),PlanetCubicContains(p,q.yz)?1:0);
+}

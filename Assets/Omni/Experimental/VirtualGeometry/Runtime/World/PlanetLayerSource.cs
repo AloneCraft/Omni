@@ -16,9 +16,11 @@ namespace VirtualGeometry.World{
     /// Cell の原点と GPU に渡す値は Logical 精度で求める(<see cref="PlanetCellFrame"/>)。頂点の誤差は惑星の大きさではなく Cell の大きさに比例する。
     /// </summary>
     [ExecuteAlways]
-    public abstract class PlanetLayerSource:VirtualGeometryClusterSource,IPlanetCellResidency,IVirtualGeometryDrawableProvider,PlanetCellDrawSet.IOwner,global::Omni.Logical.INavigationBoundsSource{
+    public abstract partial class PlanetLayerSource:VirtualGeometryClusterSource,IPlanetCellResidency,IVirtualGeometryDrawableProvider,PlanetCellDrawSet.IOwner,global::Omni.Logical.INavigationBoundsSource{
         public const int CellQuads=64;
         public const int ClusterQuads=8;
+        /// <summary>選択・pool・生成で共通の格子。既存Layerは64、CPU高さの地形だけ移行時に変更できる。</summary>
+        protected virtual int GeometryGridQuads=>CellQuads;
         /// <summary>選べる最大の階層。Cell の中心の値を Logical で正確に作れる範囲(<see cref="PlanetCellFrame.MaximumLevel"/>)。</summary>
         public const int GpuMaximumLevel=PlanetCellFrame.MaximumLevel;
 
@@ -27,6 +29,22 @@ namespace VirtualGeometry.World{
         [SerializeField,Range(0,GpuMaximumLevel)] private int maximumLevel=16;
         [SerializeField,Min(0)] private float skirtQuads=2;
         [SerializeField] private bool horizonCulling=true;
+
+        [SerializeField] private PlanetErrorMetric errorMetric=PlanetErrorMetric.ProjectedArea;
+        [SerializeField,Range(0.01f,1f)] private float minimumGrazingSine=0.1f;
+
+        /// <summary>Cell の細かさを決める誤差の定義(E1 / E2。既定は E2 = <see cref="PlanetErrorMetric.ProjectedArea"/>。<c>Docs/Plans/VirtualGeometryNaniteMigration.md</c>)。起動引数 <c>-vgErrorMetric quad|area</c> が優先する(検証用)。</summary>
+        public PlanetErrorMetric ErrorMetric{get=>this.errorMetric;set{this.errorMetric=value;if(this.selector!=null){this.selector.ErrorMetric=this.ResolveErrorMetric();}}}
+
+        private PlanetErrorMetric ResolveErrorMetric(){
+            string[] arguments=Environment.GetCommandLineArgs();
+            for(int i=0;i+1<arguments.Length;i++){
+                if(arguments[i]!="-vgErrorMetric"){continue;}
+                if(arguments[i+1]=="area"){return PlanetErrorMetric.ProjectedArea;}
+                if(arguments[i+1]=="quad"){return PlanetErrorMetric.QuadSize;}
+            }
+            return this.errorMetric;
+        }
 
         private PlanetCellSelector selector;
         private readonly Dictionary<PlanetCellKey,int> slotByKey=new Dictionary<PlanetCellKey,int>();
@@ -76,7 +94,10 @@ namespace VirtualGeometry.World{
             return size>0f&&!float.IsNaN(size)&&!float.IsInfinity(size);
         }
 
-        public float TargetPixels{get=>this.targetPixels;set{this.targetPixels=value;if(this.selector!=null){this.selector.TargetPixels=value;}}}
+        public float TargetPixels{get=>this.targetPixels;set{this.targetPixels=value;if(this.selector!=null){this.selector.TargetPixels=this.EffectiveTargetPixels;}this.drawSet?.Invalidate();}}
+        private float proceduralSourceMeters;
+        /// <summary>元標高画素の間隔。0は手続き細部分割を使わない。</summary>
+        public float ProceduralSourceMeters{get=>this.proceduralSourceMeters;set{this.proceduralSourceMeters=Mathf.Max(0,value);if(this.selector!=null)this.selector.ProceduralSourceMeters=this.proceduralSourceMeters;this.drawSet?.Invalidate();}}
         public int MaximumLevel=>this.maximumLevel;
         public PlanetCellSelector Selector=>this.selector;
         /// <summary>直近の選択で選んだ Cell(<see cref="SkipDraw"/> で描かずに飛ばした Cell と、まだ描けない Cell を含む。描いた数は <see cref="LastDrawnCells"/>)。</summary>
@@ -123,7 +144,7 @@ namespace VirtualGeometry.World{
         private void ApplySelectionBudget(){
             if(this.selector==null){return;}
             int wanted=Mathf.Max(16,(int)(this.PoolCapacity*this.selectedBudgetFraction));
-            this.selector.MaximumSelectedCells=PlanetCellDrawBudget.Apply(this,wanted,this.dynamicPage,this.pinned.Count);
+            this.selector.MaximumSelectedCells=PlanetCellDrawBudget.Apply(this,wanted,this.dynamicPage,this.pinned.Count,this.Layout);
         }
 
         /// <summary>
@@ -186,14 +207,16 @@ namespace VirtualGeometry.World{
         }
 
         protected override VirtualGeometryGridLayout CreateLayout(){
-            return new VirtualGeometryGridLayout(CellQuads,ClusterQuads);
+            return new VirtualGeometryGridLayout(this.GeometryGridQuads,ClusterQuads);
         }
 
         protected override void OnEnable(){
             base.OnEnable();
             if(this.Layout==null){return;}
+            this.ResetLodBudget();this.ResetPrediction();this.ResetGenerationDemand();
             this.selector=this.CreateSelector(Mathf.Min(this.maximumLevel,GpuMaximumLevel),this.skirtQuads);
-            this.selector.TargetPixels=this.targetPixels;this.selector.Hysteresis=this.hysteresis;
+            this.selector.TargetPixels=this.targetPixels;this.selector.Hysteresis=this.hysteresis;this.selector.ProceduralSourceMeters=this.proceduralSourceMeters;
+            this.selector.ErrorMetric=this.ResolveErrorMetric();this.selector.MinimumGrazingSine=this.minimumGrazingSine;
             this.selector.ContactRegions=this.contactRegions;
             this.CollectDrawDiagnostics=Application.isEditor;
             this.ApplySelectionBudget();
@@ -216,11 +239,16 @@ namespace VirtualGeometry.World{
         /// Cell の選択を作る。既定は半径 <see cref="Radius"/> の球(Cell の原点を持ち上げる高さは <see cref="TryCellHeightShift"/>)。
         /// </summary>
         private PlanetCellSelector CreateSelector(int maximumLevel,float skirtQuads){
-            return new PlanetCellSelector(this.Radius,this.SelectionAmplitude,CellQuads,maximumLevel,skirtQuads,this.ProvideHeightShift);
+            return new PlanetCellSelector(this.Radius,this.SelectionAmplitude,this.Layout.CellQuads,maximumLevel,skirtQuads,this.ProvideHeightShift){HeightRange=this.TryCellHeightRange};
         }
+        protected virtual bool TryCellHeightRange(in PlanetCellFrame frame,out double minimum,out double maximum){minimum=maximum=0;return false;}
 
         protected override void OnDisable(){
-            VirtualGeometryDrawableProviders.Remove(this);
+            VirtualGeometryDrawableProviders.Remove(this);this.ResetPrediction();
+            this.ClearGpuRetirementTracking();
+            this.ClearGpuGeometryJournals();
+            this.ClearGpuResidencyMirrors();
+            this.ClearIndexedStates();
             this.drawSet?.Clear();this.drawSet=null;
             this.dynamicPage?.Dispose();this.dynamicPage=null;this.resolvedMaterial=null;this.resolvedPass=-1;
             this.slotByKey.Clear();this.requests.Clear();this.output.Clear();
@@ -259,7 +287,7 @@ namespace VirtualGeometry.World{
             }
             if(this.dynamicPage==null){
                 if(this.PoolVertices==null||this.ClusterBounds==null){this.drawError="cell pool がありません。";return false;}
-                try{this.dynamicPage=PlanarGridPage.CreateDynamic(this.PoolVertices,this.ClusterBounds);}
+                try{this.dynamicPage=PlanarGridPage.CreateDynamic(this.PoolVertices,this.ClusterBounds,this.Layout);}
                 catch(Exception error){this.drawError=error.Message;return false;}
                 // page を作った時点で、選択の上限に合う描画の容量を page へ伝える(OnEnable の時点では page が無い)。
                 this.ApplySelectionBudget();
@@ -272,6 +300,7 @@ namespace VirtualGeometry.World{
         void IVirtualGeometryDrawableProvider.CollectDrawables(Camera camera,in VirtualGeometryClusterView view,List<IVirtualGeometryDrawable> drawables){
             if(this.selector==null||camera==null||this.IsUnsupported(camera)){return;}
             if(!this.TryPrepareDraw()){return;}
+            this.PrepareLodBudget(Time.frameCount,Time.unscaledDeltaTime);
             PlanetCellDrawSet.CameraState state=this.drawSet.GetState(camera);
             if(this.drawSet.TryReuse(state,in view,drawables)){return;}
             IPlanetPlacement current=this.placement;
@@ -283,8 +312,12 @@ namespace VirtualGeometry.World{
                 frame.CullSpace.Planes,view.ProjectionScale,frame.CullSpace.NearPlane,view.Orthographic,this.horizonCulling,frame.Display);
             long selectStart=Stopwatch.GetTimestamp();
             this.TouchPinned();
-            this.selector.Select(in selectionView,this,state.History,this.output,state.Scratch);
-            state.Output.Clear();state.Output.AddRange(this.output);
+            this.BeginVisibleGenerationDemand();
+            try{using(PlanetTerrainGenerationMarkers.Visible.Auto())this.selector.Select(in selectionView,this,state.History,this.output,state.Scratch);}
+            finally{this.collectingVisibleGeneration=false;}
+            foreach(var visibleKey in this.output){this.predictionOwned.Remove(visibleKey);}
+            state.Output.Clear();state.Output.AddRange(this.output);state.SelectionFrame=Time.frameCount;
+            this.PrepareMorph();
             // 今回の細分化を次の frame の履歴にする(2つの集合を入れ替えて使い回す)。
             HashSet<PlanetCellKey> refined=state.Scratch;state.Scratch=state.History;state.History=refined;
             long selectEnd=Stopwatch.GetTimestamp();
@@ -294,6 +327,10 @@ namespace VirtualGeometry.World{
             long describeTicks=0;long propertyTicks=0;
             int notReady=0;int describeFailed=0;int skipped=0;
             int slotVertexCount=this.Layout.SlotVertexCount;
+            IVirtualGeometryDrawable aggregate=null;
+            bool indexed=this.TryCollectIndexed(camera,current,in frame,in selectionView,drawables,out aggregate,out used,out notReady,out skipped,out describeTicks,out propertyTicks);
+            if(!indexed&&this.PackedVertexStorageActive){this.drawError="Packed terrain requires a valid indexed batch: "+IndexedTerrainReason;this.drawSet.Finish(state,0,in view,null);this.LastNotReadyCells=this.output.Count;this.LastDrawnCells=0;return;}
+            if(!indexed){
             for(int i=0;i<this.output.Count;i++){
                 if(!this.slotByKey.TryGetValue(this.output[i],out int slot)||!this.IsReady(slot)){notReady++;continue;}
                 if(this.SkipDraw(slot)){skipped++;continue;}
@@ -305,17 +342,20 @@ namespace VirtualGeometry.World{
                 describeTicks+=describeEnd-describeStart;
                 if(!described){describeFailed++;continue;}
                 this.WriteCellProperties(block,slot,in this.cellFrames[slot]);
+                this.WriteMorph(block,slot,in selectionView);
                 propertyTicks+=Stopwatch.GetTimestamp()-describeEnd;
                 // 頂点は pool の slot から(頂点の位置は Cell の原点からの相対位置で、倍率は掛けない)。cluster の bounds も slot の表から。
                 VirtualGeometryDrawPlacement placed=PlanetCellDrawSet.MakePlacement(objectToWorld,objectToCull,in frame,block,Vector3.zero);
                 placed.VertexBase=slot*slotVertexCount;placed.BoundsBase=slot;
+                placed.BoundsPadding=this.MorphBoundsPadding(slot);
                 cell.Placed=placed;cell.Active=true;
                 used++;
                 drawables.Add(cell);
                 this.OnCellDrawn(slot,in this.cellFrames[slot]);
             }
-            this.drawSet.Finish(state,used,in view);
-            if(this.CollectDrawDiagnostics){this.RequestDrawDiagnostics(camera);}
+            }
+            this.drawSet.Finish(state,used,in view,aggregate);
+            if(this.CollectDrawDiagnostics&&!indexed){this.RequestDrawDiagnostics(camera);}
             long prepareEnd=Stopwatch.GetTimestamp();
             double toMilliseconds=1000.0/Stopwatch.Frequency;
             this.LastSelectMilliseconds=(float)((selectEnd-selectStart)*toMilliseconds);
@@ -326,13 +366,15 @@ namespace VirtualGeometry.World{
             this.LastNotReadyCells=notReady;this.LastDescribeFailedCells=describeFailed;
             if(this.CollectCameraDiagnostics){
                 this.cameraDiagnostics[camera.name]="selected="+this.output.Count+" drawn="+used+" notReady="+notReady+" skipped="+skipped+" levels="+this.DescribeSelectedLevels()+" altitude="+selectionView.CameraAltitude.ToString("R")+" projection="+view.ProjectionScale.ToString("R")+" cone="+(frame.CullSpace.Planes!=null&&frame.CullSpace.Planes.Length>0&&frame.CullSpace.Planes[0].distance<1e29f)+
-                    " budget="+this.selector.MaximumSelectedCells+" droppedClusters="+this.DroppedClusters+" demandIndices="+this.DemandedIndices+" visibleIndexCapacity="+this.VisibleIndexCapacityForDiagnostics+
-                    " selectMs="+((selectEnd-selectStart)*1000.0/Stopwatch.Frequency).ToString("0.0")+" flushMs="+((flushEnd-selectEnd)*1000.0/Stopwatch.Frequency).ToString("0.0")+" prepareMs="+((prepareEnd-flushEnd)*1000.0/Stopwatch.Frequency).ToString("0.0");
+                    " budget="+this.selector.MaximumSelectedCells+this.DescribeDrawDiagnostics(camera,indexed)+
+                    " selectMs="+((selectEnd-selectStart)*1000.0/Stopwatch.Frequency).ToString("0.0")+" flushMs="+((flushEnd-selectEnd)*1000.0/Stopwatch.Frequency).ToString("0.0")+" prepareMs="+((prepareEnd-flushEnd)*1000.0/Stopwatch.Frequency).ToString("0.0")+
+                    " indexed="+(aggregate!=null)+" indexedReason="+this.IndexedTerrainReason+" geomorph="+this.Geomorph+" morphed="+this.LastMorphedCells+" unmorphable="+this.LastUnmorphableCells+
+                    " basePixels="+this.TargetPixels.ToString("R")+" effectivePixels="+this.selector.TargetPixels.ToString("R")+" lodMultiplier="+this.LodBudgetMultiplier.ToString("R")+" lodBudget="+this.ActiveLodBudgetMode;
             }
             this.LastDrawnCells=used;this.LastSkippedCells=skipped;
             this.LastDescribeMilliseconds=(float)(describeTicks*toMilliseconds);
             this.LastPropertiesMilliseconds=(float)(propertyTicks*toMilliseconds);
-            if(Time.frameCount%120==0){this.drawSet.Sweep();}
+            if(Time.frameCount%120==0){this.drawSet.Sweep();this.SweepIndexedStates();}
         }
 
         // 描画の共有 buffer の溢れ(穴)を、120 frame ごとに 1 回、非同期に読み戻す。読み戻しは 1 回に 1 つ。
@@ -451,8 +493,10 @@ namespace VirtualGeometry.World{
         /// 領域が画面に入る前（月が遠く、視錐台の外）でも、入った時点で領域の階層まで降りられる。1 つの領域でおよそ 階層数 × 4 の slot を使う。
         /// </param>
         public void SetContactRegions(IReadOnlyList<PlanetContactRegion> regions,bool prefetch=false){
+            this.contactPrefetchEnabled=prefetch;
             this.contactRegions.Clear();
             if(regions!=null){this.contactRegions.AddRange(regions);}
+            this.MarkPinnedGpuResidencyDirty();
             this.pinned.Clear();this.pinnedPath.Clear();
             if(this.selector!=null){this.selector.ContactRegions=this.contactRegions;}
             for(int r=0;r<this.contactRegions.Count;r++){
@@ -469,9 +513,12 @@ namespace VirtualGeometry.World{
             if(this.pinnedPath.Count>this.PoolCapacity/4){this.pinnedPath.Clear();}
             // 領域の Cell は選択の上限の外なので、その分の描画の容量を足す。
             this.ApplySelectionBudget();
+            this.MarkPinnedGpuResidencyDirty();
         }
 
         public IReadOnlyList<PlanetContactRegion> ContactRegions=>this.contactRegions;
+        private bool contactPrefetchEnabled;
+        public bool ContactPrefetchEnabled=>this.contactPrefetchEnabled&&this.contactRegions.Count>0;
         /// <summary>接地の領域の Cell と、降りる道（<see cref="SetContactRegions"/> の prefetch）がすべて生成済みか。周囲の先読みは含まない。</summary>
         public bool ContactRegionsReady{
             get{
@@ -485,7 +532,7 @@ namespace VirtualGeometry.World{
         // 接地の領域の Cell と降りる道を、毎 frame 使ったことにし、無ければ生成を要求する(選択の外でも退避させない)。祖先は、子が割り当てられている間は退避されない。
         private void TouchPinned(){
             foreach(PlanetCellKey key in this.pinned){
-                if(this.slotByKey.ContainsKey(key)){this.Touch(in key);}else{this.Request(in key,float.MaxValue*0.5f);}
+                if(this.slotByKey.TryGetValue(key,out int slot)){this.RequestCpuGeneration(slot);this.Touch(in key);}else{this.Request(in key,float.MaxValue*0.5f);}
             }
             foreach(PlanetCellKey key in this.pinnedPath){
                 if(this.slotByKey.ContainsKey(key)){this.Touch(in key);}else{this.Request(in key,float.MaxValue*0.25f);}
@@ -512,10 +559,11 @@ namespace VirtualGeometry.World{
         }
 
         public bool IsReady(in PlanetCellKey key){
-            return this.slotByKey.TryGetValue(key,out int slot)&&this.IsReady(slot);
+            return this.slotByKey.TryGetValue(key,out int slot)&&this.IsReady(slot)&&(!this.pinned.Contains(key)||this.IsCpuGeometryReady(slot));
         }
 
         public void Request(in PlanetCellKey key,float priority){
+            this.ObserveVisibleGeneration(in key);
             if(this.slotByKey.ContainsKey(key)){return;}
             if(this.requests.TryGetValue(key,out float existing)&&existing>=priority){return;}
             this.requests[key]=priority;
@@ -533,30 +581,58 @@ namespace VirtualGeometry.World{
         protected int SlotTouchedFrame(int slot){return this.touchedFrame[slot];}
 
         public void Touch(in PlanetCellKey key){
+            this.ObserveVisibleGeneration(in key);
             if(this.slotByKey.TryGetValue(key,out int slot)){this.touchedFrame[slot]=Time.frameCount;}
         }
 
         // 要求を優先度の高い順に slot へ割り当て、生成を予約する。1 frame に割り当てる数は生成予算の数倍まで。
         private void FlushRequests(){
+            using var measure=PlanetTerrainGenerationMarkers.Flush.Auto();
             if(this.requests.Count==0||this.keyBySlot==null){return;}
+            this.flushingRequests=true;this.requiredProtectionCached=false;this.evictionCandidatesBuilt=false;
+            try{this.FlushRequestBatch();}
+            finally{this.flushingRequests=false;this.requiredProtectionCached=false;this.evictionCandidatesBuilt=false;this.evictionCandidates.Clear();}
+        }
+        private bool flushingRequests,requiredProtectionCached;
+        private static readonly Unity.Profiling.ProfilerMarker FlushFrameMarker=new Unity.Profiling.ProfilerMarker("Omni.Terrain.Allocation.Frame"),FlushAllocateMarker=new Unity.Profiling.ProfilerMarker("Omni.Terrain.Allocation.Slot"),FlushSubmitMarker=new Unity.Profiling.ProfilerMarker("Omni.Terrain.Allocation.Submit"),EvictMarker=new Unity.Profiling.ProfilerMarker("Omni.Terrain.Allocation.Evict");
+        protected virtual void BeginRequestFramePreparation(IReadOnlyList<KeyValuePair<PlanetCellKey,float>> requests,int limit){}
+        protected virtual bool TryGetRequestFrame(in PlanetCellKey key,out PlanetCellFrame frame){frame=this.selector.Frame(in key);return true;}
+        private void FlushRequestBatch(){
             this.requestOrder.Clear();this.requestOrder.AddRange(this.requests);this.requests.Clear();
             this.requestOrder.Sort((a,b)=>b.Value.CompareTo(a.Value));
             int limit=this.GenerationBudget*4;
+            this.BeginRequestFramePreparation(this.requestOrder,limit);
             for(int i=0;i<this.requestOrder.Count&&i<limit;i++){
                 PlanetCellKey key=this.requestOrder[i].Key;
                 if(this.slotByKey.ContainsKey(key)){continue;}
-                PlanetCellFrame frame=this.selector.Frame(in key);
-                if(!this.TryAllocateSlot(out int slot)){
+                PlanetCellFrame frame;using(FlushFrameMarker.Auto())if(!this.TryGetRequestFrame(in key,out frame)){this.requests[key]=this.requestOrder[i].Value;continue;}
+                bool predicted=this.requestOrder[i].Value<0;
+                int slot;
+                using(FlushAllocateMarker.Auto()){
+                if(predicted&&this.requiredWanted.Contains(key)){
+                    if(!this.PredictionEnabled)continue;
+                    if(!this.TryAllocateRequired(out slot)){
+                        // 保護集合と空きはこの同期batch中に変わらない。同じ容量失敗を後続セルでも繰り返さない。
+                        this.DeferRequestsForGpuResidency(i);break;
+                    }
+                }else if(predicted){
+                    if(!this.PredictionEnabled||!this.predictionWanted.Contains(key)||!this.TryAllocatePrediction(out slot))continue;
+                    this.predictionOwned.Add(key);
+                }else if(!this.TryAllocateSlot(out slot)){
+                    if(this.DeferRequestsForGpuResidency(i)){break;}
                     if(!this.TryEvict()||!this.TryAllocateSlot(out slot)){
                         this.StarvedRequests+=this.requestOrder.Count-i;
                         this.WarnStarved();
                         break;
                     }
                 }
+                }
+                using(FlushSubmitMarker.Auto()){
                 this.slotByKey.Add(key,slot);this.keyBySlot[slot]=key;this.used[slot]=true;this.touchedFrame[slot]=Time.frameCount;
                 this.actualValid[slot]=false;this.slotVersion[slot]=++this.versionCounter;
                 this.cellFrames[slot]=frame;
                 this.RequestGeneration(slot);
+                }
             }
         }
 
@@ -572,18 +648,61 @@ namespace VirtualGeometry.World{
 
         // 今 frame に使っておらず、子の slot も持たない Cell のうち、最も長く使っていないものを返す。root は返さない。
         private bool TryEvict(){
+            using var measure=EvictMarker.Auto();
+            if(this.GpuResidencyReaders>0||this.gpuRetirementTracker!=null){return false;}
             int best=-1;int oldest=int.MaxValue;int frame=Time.frameCount;
+            if(this.flushingRequests){best=this.FindBatchEviction(frame);}
+            else{
             for(int slot=0;slot<this.used.Length;slot++){
                 if(!this.used[slot]||this.touchedFrame[slot]>=frame){continue;}
                 PlanetCellKey key=this.keyBySlot[slot];
-                if(key.Level==0||this.HasAllocatedChild(in key)){continue;}
+                if(key.Level==0||this.requiredWanted.Contains(key)||this.HasAllocatedChild(in key)){continue;}
                 if(this.touchedFrame[slot]<oldest){oldest=this.touchedFrame[slot];best=slot;}
             }
+            }
             if(best<0){return false;}
+            this.predictionOwned.Remove(this.keyBySlot[best]);
             this.slotByKey.Remove(this.keyBySlot[best]);this.used[best]=false;
             this.ReleaseSlot(best);
             this.Evictions++;
+            if(this.flushingRequests&&this.evictionCandidatesBuilt){var parent=this.keyBySlot[best].Parent();if(this.slotByKey.TryGetValue(parent,out int parentSlot))this.OfferEviction(parentSlot,frame);}
             return true;
+        }
+
+        private readonly struct EvictionCandidate{
+            public readonly int Slot,Touched,Version;
+            public EvictionCandidate(int slot,int touched,int version){this.Slot=slot;this.Touched=touched;this.Version=version;}
+        }
+        private readonly List<EvictionCandidate> evictionCandidates=new List<EvictionCandidate>();
+        private bool evictionCandidatesBuilt;
+        private static bool EarlierEviction(EvictionCandidate a,EvictionCandidate b)=>a.Touched<b.Touched||(a.Touched==b.Touched&&a.Slot<b.Slot);
+        private bool CanEvictOrdinary(int slot,int frame){
+            if(!this.used[slot]||this.touchedFrame[slot]>=frame)return false;
+            var key=this.keyBySlot[slot];return key.Level>0&&!this.requiredWanted.Contains(key)&&!this.HasAllocatedChild(in key);
+        }
+        private void OfferEviction(int slot,int frame){
+            if(!this.CanEvictOrdinary(slot,frame))return;
+            var value=new EvictionCandidate(slot,this.touchedFrame[slot],this.slotVersion[slot]);
+            int index=this.evictionCandidates.Count;this.evictionCandidates.Add(value);
+            while(index>0){int parent=(index-1)/2;var other=this.evictionCandidates[parent];if(!EarlierEviction(value,other))break;this.evictionCandidates[index]=other;index=parent;}
+            this.evictionCandidates[index]=value;
+        }
+        private EvictionCandidate PopEviction(){
+            var result=this.evictionCandidates[0];int last=this.evictionCandidates.Count-1;var value=this.evictionCandidates[last];this.evictionCandidates.RemoveAt(last);
+            if(last==0)return result;
+            int index=0;
+            while(index*2+1<last){int child=index*2+1;if(child+1<last&&EarlierEviction(this.evictionCandidates[child+1],this.evictionCandidates[child]))child++;if(!EarlierEviction(this.evictionCandidates[child],value))break;this.evictionCandidates[index]=this.evictionCandidates[child];index=child;}
+            this.evictionCandidates[index]=value;return result;
+        }
+        private int FindBatchEviction(int frame){
+            if(!this.evictionCandidatesBuilt){this.evictionCandidates.Clear();for(int slot=0;slot<this.used.Length;slot++)this.OfferEviction(slot,frame);this.evictionCandidatesBuilt=true;}
+            while(this.evictionCandidates.Count>0){
+                var candidate=this.PopEviction();int slot=candidate.Slot;
+                if(this.slotVersion[slot]!=candidate.Version||!this.CanEvictOrdinary(slot,frame))continue;
+                if(this.touchedFrame[slot]!=candidate.Touched){this.OfferEviction(slot,frame);continue;}
+                return slot;
+            }
+            return -1;
         }
 
         private bool HasAllocatedChild(in PlanetCellKey key){

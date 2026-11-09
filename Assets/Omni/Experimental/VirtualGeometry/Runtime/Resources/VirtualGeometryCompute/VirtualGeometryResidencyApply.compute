@@ -1,0 +1,36 @@
+#pragma kernel ResetPatch
+#pragma kernel ValidatePatch
+#pragma kernel ApplyPatch
+#include "../../../Shaders/PlanetGpuResidencyTypes.hlsl"
+struct PlanetResidentPatchEntry {PlanetGpuResidentEntry entry;uint index;};
+StructuredBuffer<PlanetResidentPatchEntry> _PlanetResidentPatch;
+RWStructuredBuffer<PlanetGpuResidentEntry> _PlanetMutableTable;
+RWStructuredBuffer<uint> _PlanetPatchStatus;
+uint _PlanetPatchCount;
+uint _PlanetMutableCapacity;
+uint _PlanetPatchEpoch;
+uint _PlanetPatchSlotCapacity;
+[numthreads(1,1,1)]
+void ResetPatch(uint3 id:SV_DispatchThreadID)
+{
+    uint patches,patchStride,entries,entryStride;
+    _PlanetResidentPatch.GetDimensions(patches,patchStride);_PlanetMutableTable.GetDimensions(entries,entryStride);
+    _PlanetPatchStatus[0]=(_PlanetPatchCount>patches||_PlanetMutableCapacity>entries||_PlanetMutableCapacity<2u||(_PlanetMutableCapacity&(_PlanetMutableCapacity-1u))!=0u||_PlanetPatchEpoch==0u||_PlanetPatchSlotCapacity==0u)?1u:0u;
+}
+[numthreads(64,1,1)]
+void ValidatePatch(uint3 id:SV_DispatchThreadID)
+{
+    uint i=id.x;if(i>=_PlanetPatchCount||_PlanetPatchStatus[0]!=0u){return;}
+    PlanetResidentPatchEntry patch=_PlanetResidentPatch[i];uint fault=0u;
+    if(patch.index>=_PlanetMutableCapacity){fault|=2u;}
+    if(i>0u){if(_PlanetResidentPatch[i-1u].index>=patch.index){fault|=4u;}}
+    if(patch.entry.occupied>1u){fault|=8u;}
+    if(patch.entry.occupied==1u){if(!PlanetKeyCanonical(patch.entry.key)||patch.entry.generation==0u||patch.entry.epoch!=_PlanetPatchEpoch||patch.entry.slot>=_PlanetPatchSlotCapacity){fault|=8u;}}
+    if(fault!=0u){uint ignored;InterlockedOr(_PlanetPatchStatus[0],fault,ignored);}
+}
+[numthreads(64,1,1)]
+void ApplyPatch(uint3 id:SV_DispatchThreadID)
+{
+    uint i=id.x;if(i>=_PlanetPatchCount||_PlanetPatchStatus[0]!=0u){return;}
+    PlanetResidentPatchEntry patch=_PlanetResidentPatch[i];_PlanetMutableTable[patch.index]=patch.entry;
+}

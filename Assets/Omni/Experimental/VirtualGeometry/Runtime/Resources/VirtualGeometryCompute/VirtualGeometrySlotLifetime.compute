@@ -1,0 +1,76 @@
+#pragma kernel Initialize
+#pragma kernel BeginFrame
+#pragma kernel Mark
+#pragma kernel ResetQuery
+#pragma kernel ValidateQuery
+#pragma kernel Reserve
+#pragma kernel Cancel
+
+StructuredBuffer<uint2> _LifetimeIdentity;
+RWStructuredBuffer<uint> _LifetimeReady;
+RWStructuredBuffer<uint4> _LifetimeUse;
+RWStructuredBuffer<uint> _LifetimeSafety;
+StructuredBuffer<uint2> _LifetimeReferences;
+StructuredBuffer<uint> _LifetimeReferenceState;
+StructuredBuffer<uint4> _LifetimeOffers;
+RWStructuredBuffer<uint> _LifetimeReplies;
+uint _LifetimeCapacity,_LifetimeEpoch,_LifetimeFrame,_LifetimeRetainFrames,_LifetimeCount,_LifetimeReferenceCapacity,_LifetimeSerial,_LifetimeCancel;
+void Unsafe(uint flag){uint ignored;InterlockedOr(_LifetimeSafety[0],flag,ignored);}
+void QueryFault(uint flag){uint ignored;InterlockedOr(_LifetimeReplies[0],flag,ignored);}
+[numthreads(64,1,1)]
+void Initialize(uint3 id:SV_DispatchThreadID){
+    uint i=id.x;if(i<_LifetimeCapacity){_LifetimeUse[i]=uint4(0u,0u,0u,_LifetimeEpoch);}
+    if(i==0u){_LifetimeSafety[0]=_LifetimeEpoch==0u||_LifetimeCapacity==0u?1u:0u;_LifetimeSafety[1]=0u;_LifetimeSafety[2]=_LifetimeEpoch;_LifetimeSafety[3]=0x56474c46u;}
+}
+[numthreads(1,1,1)]
+void BeginFrame(uint3 id:SV_DispatchThreadID){
+    if(_LifetimeEpoch==0u||_LifetimeFrame==0u||_LifetimeSafety[3]!=0x56474c46u||_LifetimeSafety[2]!=_LifetimeEpoch||_LifetimeFrame<_LifetimeSafety[1]){Unsafe(1u);return;}
+    // 既存の安全性エラーは次frameで黙って消さず、poolの再初期化まで退避を止める。
+    _LifetimeSafety[1]=_LifetimeFrame;
+}
+[numthreads(64,1,1)]
+void Mark(uint3 id:SV_DispatchThreadID){
+    uint i=id.x,count=_LifetimeReferenceState[0];
+    if(_LifetimeReferenceState[1]!=_LifetimeEpoch||count>_LifetimeReferenceCapacity||_LifetimeFrame==0u||_LifetimeSafety[1]!=_LifetimeFrame||_LifetimeSafety[2]!=_LifetimeEpoch||_LifetimeSafety[3]!=0x56474c46u){Unsafe(2u);return;}
+    if(i>=count){return;}uint2 reference=_LifetimeReferences[i];
+    if(reference.x>=_LifetimeCapacity||reference.y==0u){Unsafe(4u);return;}uint2 identity=_LifetimeIdentity[reference.x];uint4 use=_LifetimeUse[reference.x];
+    if(identity.x!=reference.y||identity.y!=_LifetimeEpoch||use.w!=_LifetimeEpoch||use.y==reference.y){Unsafe(8u);return;}
+    uint ignored;InterlockedMax(_LifetimeUse[reference.x].x,_LifetimeFrame,ignored);
+}
+[numthreads(1,1,1)]
+void ResetQuery(uint3 id:SV_DispatchThreadID){
+    _LifetimeReplies[0]=_LifetimeEpoch==0u||_LifetimeSerial==0u||_LifetimeCount>_LifetimeCapacity||_LifetimeFrame==0u?1u:0u;
+    _LifetimeReplies[1]=0u;_LifetimeReplies[2]=_LifetimeEpoch;_LifetimeReplies[3]=_LifetimeSerial;
+}
+[numthreads(64,1,1)]
+void ValidateQuery(uint3 id:SV_DispatchThreadID){
+    uint i=id.x;if(i>=_LifetimeCount){return;}uint4 offer=_LifetimeOffers[i];
+    if(offer.x>=_LifetimeCapacity||offer.y==0u||offer.w!=0u||(i>0u&&_LifetimeOffers[i-1u].x>=offer.x)||
+       (_LifetimeCancel==0u&&offer.z!=0u)||(_LifetimeCancel!=0u&&offer.z!=0u&&offer.z!=offer.y)){QueryFault(2u);}
+}
+void Reply(uint i,uint4 offer,uint result){uint b=4u+i*4u;_LifetimeReplies[b]=offer.x;_LifetimeReplies[b+1u]=offer.y;_LifetimeReplies[b+2u]=_LifetimeSerial;_LifetimeReplies[b+3u]=result;}
+[numthreads(64,1,1)]
+void Reserve(uint3 id:SV_DispatchThreadID){
+    uint i=id.x;if(i>=_LifetimeCount){return;}uint4 offer=_LifetimeOffers[i];
+    if(_LifetimeReplies[0]!=0u){Reply(i,offer,6u);return;}
+    if(_LifetimeSafety[0]!=0u||_LifetimeSafety[1]!=_LifetimeFrame||_LifetimeSafety[2]!=_LifetimeEpoch||_LifetimeSafety[3]!=0x56474c46u){Reply(i,offer,6u);return;}
+    uint2 identity=_LifetimeIdentity[offer.x];uint4 use=_LifetimeUse[offer.x];
+    if(identity.x!=offer.y||identity.y!=_LifetimeEpoch||use.w!=_LifetimeEpoch){Reply(i,offer,4u);return;}
+    if(use.y!=0u){
+        if(use.y==offer.y&&use.z==_LifetimeSerial){Reply(i,offer,1u);uint ignored;InterlockedAdd(_LifetimeReplies[1],1u,ignored);return;}
+        Reply(i,offer,5u);return;
+    }
+    if(_LifetimeReady[offer.x]!=offer.y){Reply(i,offer,3u);return;}
+    if(use.x!=0u&&(use.x>_LifetimeFrame||_LifetimeFrame-use.x<=_LifetimeRetainFrames)){Reply(i,offer,2u);return;}
+    _LifetimeUse[offer.x]=uint4(use.x,offer.y,_LifetimeSerial,_LifetimeEpoch);_LifetimeReady[offer.x]=0u;
+    Reply(i,offer,1u);uint ignored;InterlockedAdd(_LifetimeReplies[1],1u,ignored);
+}
+[numthreads(64,1,1)]
+void Cancel(uint3 id:SV_DispatchThreadID){
+    uint i=id.x;if(i>=_LifetimeCount){return;}uint4 offer=_LifetimeOffers[i];
+    if(_LifetimeReplies[0]!=0u){Reply(i,offer,6u);return;}uint2 identity=_LifetimeIdentity[offer.x];uint4 use=_LifetimeUse[offer.x];
+    if(identity.x!=offer.y||identity.y!=_LifetimeEpoch||use.w!=_LifetimeEpoch){Reply(i,offer,4u);return;}
+    if(use.y!=offer.y||use.z!=_LifetimeSerial){Reply(i,offer,8u);return;}
+    _LifetimeUse[offer.x]=uint4(use.x,0u,0u,_LifetimeEpoch);_LifetimeReady[offer.x]=offer.z;
+    Reply(i,offer,7u);uint ignored;InterlockedAdd(_LifetimeReplies[1],1u,ignored);
+}

@@ -91,6 +91,7 @@ namespace VirtualizedGeometry{
         private readonly Dictionary<IVirtualGeometryDrawable,int> slots=new Dictionary<IVirtualGeometryDrawable,int>();
         private readonly Stack<int> freeSlots=new Stack<int>();
         private int nextSlot;
+        private bool pairedLifetime;
         private readonly long fixedBytes;
         private long bytes;
         public long Bytes=>this.fixedBytes+this.bytes+(this.DebugBuffer!=null?(long)this.DebugBuffer.count*16:0);
@@ -120,6 +121,7 @@ namespace VirtualizedGeometry{
         /// 返す slot の並びは instances の並びと同じ。破棄された instance の slot は先に空ける。
         /// </summary>
         public void AssignSlots(List<IVirtualGeometryDrawable> instances,int[] slotOutput){
+            foreach(var instance in instances){if(instance is IVirtualGeometryPairedDrawable){pairedLifetime=true;}}
             List<IVirtualGeometryDrawable> dead=null;
             foreach(var pair in this.slots){if(!pair.Key.IsAlive){dead??=new List<IVirtualGeometryDrawable>();dead.Add(pair.Key);}}
             if(dead!=null){foreach(var key in dead){this.freeSlots.Push(this.slots[key]);this.slots.Remove(key);}}
@@ -149,7 +151,7 @@ namespace VirtualizedGeometry{
         /// <summary>slot 数(2 の冪へ切り上げ)に合わせて、instance ごとに並ぶ buffer を作り直す。</summary>
         private void Allocate(int needed){
             int capacity=Math.Max(1,Mathf.NextPowerOfTwo(needed));
-            this.DisposeSlotBuffers();
+            if(pairedLifetime&&this.Instances!=null){this.RetireSlotBuffers();}else{this.DisposeSlotBuffers();}
             this.Capacity=capacity;
             this.VisibleCapacity=this.WantedVisibleCapacity(capacity);
             long rows=(long)capacity*this.MaterialCount;
@@ -265,6 +267,14 @@ namespace VirtualizedGeometry{
             });
         }
 
+        // pairedの旧世代は、その世代を読むGPU workが完了するまで保持する。
+        private void RetireSlotBuffers(){
+            var buffers=new[]{Instances,VisibleIndexBuffer,ArgumentsBuffer,RowStateBuffer,RefinementStateBuffer,SelectionFlagsBuffer,
+                ClusterOutputBuffer,ClusterOutputBBuffer,ClusterVisibleBuffer,CullingStatisticsBuffer,VisibleListBuffer,CopyArgsBuffer,DebugBuffer};
+            Instances=null;VisibleIndexBuffer=null;ArgumentsBuffer=null;RowStateBuffer=null;RefinementStateBuffer=null;SelectionFlagsBuffer=null;
+            ClusterOutputBuffer=null;ClusterOutputBBuffer=null;ClusterVisibleBuffer=null;CullingStatisticsBuffer=null;VisibleListBuffer=null;CopyArgsBuffer=null;DebugBuffer=null;
+            VirtualGeometryRetiredResources.Retire(()=>{foreach(var buffer in buffers){buffer?.Dispose();}});
+        }
         private void DisposeSlotBuffers(){
             this.Instances?.Dispose();this.Instances=null;this.VisibleIndexBuffer?.Dispose();this.VisibleIndexBuffer=null;
             this.ArgumentsBuffer?.Dispose();this.ArgumentsBuffer=null;this.RowStateBuffer?.Dispose();this.RowStateBuffer=null;

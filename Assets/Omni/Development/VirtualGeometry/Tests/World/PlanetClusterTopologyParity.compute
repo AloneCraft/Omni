@@ -1,0 +1,20 @@
+#pragma kernel Verify
+#pragma kernel VerifySelected
+#include "../../../../Experimental/VirtualGeometry/Shaders/PlanetClusterTopology.hlsl"
+StructuredBuffer<uint4> _Queries; // n, encoded cluster, local vertex, unused
+RWStructuredBuffer<uint> _Results;
+uint _Count;
+[numthreads(64,1,1)]
+void Verify(uint3 id:SV_DispatchThreadID)
+{
+    if(id.x>=_Count){return;}
+    uint4 q=_Queries[id.x];
+    _Results[id.x]=PlanetClusterPoolVertex(q.x,q.y,q.z);
+}
+[numthreads(64,1,1)]
+void VerifySelected(uint3 id:SV_DispatchThreadID)
+{
+    if(id.x>=_Count){return;}
+    uint4 q=_Queries[id.x];
+    _Results[id.x]=PlanetClusterSelectedPoolVertex(q.x,q.y,q.z,q.w);
+}

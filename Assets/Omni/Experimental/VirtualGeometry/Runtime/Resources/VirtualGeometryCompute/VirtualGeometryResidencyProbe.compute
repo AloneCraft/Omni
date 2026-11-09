@@ -1,0 +1,41 @@
+#pragma kernel ResetReady
+#pragma kernel ValidateReady
+#pragma kernel ApplyReady
+#pragma kernel Lookup
+#include "../../../Shaders/PlanetGpuResidency.hlsl"
+struct ReadyPatch{uint slot,generation;};
+struct LookupResult{uint4 identity,status;};
+StructuredBuffer<ReadyPatch> _ReadyPatch;
+RWStructuredBuffer<uint> _MutableReady;
+RWStructuredBuffer<uint> _SnapshotStatus;
+StructuredBuffer<PlanetGpuKey> _Queries;
+RWStructuredBuffer<LookupResult> _LookupResults;
+uint _ReadyPatchCount,_QueryCount;
+[numthreads(1,1,1)]
+void ResetReady(uint3 id:SV_DispatchThreadID)
+{
+    uint count,stride,capacity;_ReadyPatch.GetDimensions(count,stride);_MutableReady.GetDimensions(capacity,stride);
+    _SnapshotStatus[1]=_ReadyPatchCount>count||_PlanetReadyCapacity>capacity?1u:0u;
+}
+[numthreads(64,1,1)]
+void ValidateReady(uint3 id:SV_DispatchThreadID)
+{
+    uint i=id.x;if(i>=_ReadyPatchCount){return;}ReadyPatch patch=_ReadyPatch[i];uint fault=0;
+    if(patch.slot>=_PlanetReadyCapacity){fault|=2u;}
+    if(i>0&&_ReadyPatch[i-1].slot>=patch.slot){fault|=4u;}
+    if(fault!=0){InterlockedOr(_SnapshotStatus[1],fault);}
+}
+[numthreads(64,1,1)]
+void ApplyReady(uint3 id:SV_DispatchThreadID)
+{
+    uint i=id.x;if(i>=_ReadyPatchCount||_SnapshotStatus[0]!=0||_SnapshotStatus[1]!=0){return;}
+    ReadyPatch patch=_ReadyPatch[i];_MutableReady[patch.slot]=patch.generation;
+}
+[numthreads(64,1,1)]
+void Lookup(uint3 id:SV_DispatchThreadID)
+{
+    uint i=id.x;if(i>=_QueryCount){return;}LookupResult result=(LookupResult)0;PlanetGpuResidentEntry entry;uint probes;
+    uint state=PlanetLookup(_Queries[i],entry,probes);result.identity=uint4(state,entry.slot,entry.generation,probes);
+    result.status=uint4(_SnapshotStatus[0],_SnapshotStatus[1],_PlanetPoolEpoch,0);
+    _LookupResults[i]=result;
+}

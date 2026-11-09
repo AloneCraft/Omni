@@ -1,0 +1,85 @@
+#pragma kernel Reset
+#pragma kernel Cull
+#include "../../../Shaders/PlanetClusterRecord.hlsl"
+
+// 選択済みslotは重複せず、CPU側で親フォールバックを解決済みであること。
+StructuredBuffer<uint> _SelectedSlots;
+StructuredBuffer<PlanetClusterRecord> _CellRecords;
+StructuredBuffer<float4> _ClusterBounds;
+RWStructuredBuffer<uint> _VisibleClusters;
+RWByteAddressBuffer _DrawArguments;
+uint _SelectedCount;
+uint _GridClusterCount;
+uint _ClustersPerCell;
+uint _FrustumEnabled;
+uint _CullDispatchWidth;
+float4x4 _AnchorToCull;
+float4 _CullPlanes[6];
+float _MaximumScale;
+
+[numthreads(1,1,1)]
+void Reset(uint3 id:SV_DispatchThreadID)
+{
+    // Indexed indirectは5 uint。両drawともstartInstance=0、一覧の範囲はdraw側の定数で選ぶ。
+    _DrawArguments.Store4(0,uint4(384u,0u,0u,0u));
+    _DrawArguments.Store(16,0u);
+    _DrawArguments.Store4(20,uint4(96u,0u,0u,0u));
+    _DrawArguments.Store(36,0u);
+}
+
+[numthreads(64,1,1)]
+void Cull(uint3 id:SV_DispatchThreadID)
+{
+    uint candidate=id.x+id.y*_CullDispatchWidth;
+    if(candidate>=_SelectedCount*_ClustersPerCell){return;}
+    uint ordinal=candidate/_ClustersPerCell,cluster=candidate%_ClustersPerCell;
+    uint slot=_SelectedSlots[ordinal];
+    PlanetClusterRecord record=_CellRecords[ordinal];
+    uint poolCluster=slot*_ClustersPerCell+cluster;
+    float4 bounds=_ClusterBounds[poolCluster];
+    float3 center=mul(_AnchorToCull,float4(bounds.xyz+record.originPadding.xyz,1.0)).xyz;
+    float radius=(bounds.w+record.originPadding.w)*_MaximumScale;
+    if(_FrustumEnabled!=0u)
+    {
+        [unroll]for(uint p=0u;p<6u;p++)
+        {
+            if(dot(_CullPlanes[p].xyz,center)+_CullPlanes[p].w < -radius){return;}
+        }
+    }
+    bool grid=cluster<_GridClusterCount;
+    uint command=grid?0u:1u,offset;
+    _DrawArguments.InterlockedAdd(command*20u+4u,1u,offset);
+    // 上限は候補数そのもの。CPUはこの2領域の和以上を確保する。
+    // 原子的な追加は各candidateにつき最大1回なので、無言の切り捨ては要らない。
+    uint region=grid?0u:_SelectedCount*_GridClusterCount;
+    // 可視一覧は選択表の行を持つ。pool slotは選択表から解決し、recordも同じ行を読む。
+    _VisibleClusters[region+offset]=candidate;
+}
+
+#pragma kernel CullGpuCut
+
+// GPUで確定した同じviewのrecord。cut stampは待機中の旧cutも許すが、view/epoch/anchor revisionは一致を要求する。
+StructuredBuffer<uint> _ActiveCutState;
+uint _GpuSelectedCapacity,_GpuRequiredEpoch,_GpuRequiredView,_GpuRequiredAnchors;
+[numthreads(64,1,1)]
+void CullGpuCut(uint3 id:SV_DispatchThreadID)
+{
+    uint selected=_ActiveCutState[0];
+    if(_ActiveCutState[5]!=1u||selected>_GpuSelectedCapacity||_ActiveCutState[1]!=_GpuRequiredEpoch||_ActiveCutState[2]!=_GpuRequiredView||
+       _ActiveCutState[3]==0u||_ActiveCutState[4]!=_GpuRequiredAnchors){return;}
+    uint candidate=id.x+id.y*_CullDispatchWidth;
+    if(candidate>=selected*_ClustersPerCell){return;}
+    uint ordinal=candidate/_ClustersPerCell,cluster=candidate%_ClustersPerCell;
+    uint slot=_SelectedSlots[ordinal];PlanetClusterRecord record=_CellRecords[ordinal];
+    float4 bounds=_ClusterBounds[slot*_ClustersPerCell+cluster];
+    float3 center=mul(_AnchorToCull,float4(bounds.xyz+record.originPadding.xyz,1)).xyz;
+    float radius=(bounds.w+record.originPadding.w)*_MaximumScale;
+    if(_FrustumEnabled!=0u){
+        [unroll]for(uint p=0u;p<6u;p++){if(dot(_CullPlanes[p].xyz,center)+_CullPlanes[p].w< -radius){return;}}
+    }
+    bool grid=cluster<_GridClusterCount;uint command=grid?0u:1u,offset;
+    _DrawArguments.InterlockedAdd(command*20u+4u,1u,offset);
+    // capacity基準なので、CPUへselectedを戻してskirt開始位置を変える必要がない。
+    uint region=grid?0u:_GpuSelectedCapacity*_GridClusterCount;
+    _VisibleClusters[region+offset]=candidate;
+}

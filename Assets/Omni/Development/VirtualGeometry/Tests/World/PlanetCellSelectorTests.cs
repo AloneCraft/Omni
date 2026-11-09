@@ -293,6 +293,30 @@ namespace VirtualGeometry.World.Tests{
             }
         }
 
+        [Test]
+        public void AResidentHeightShiftInvalidatesThePredictedOriginDifference(){
+            var selector=Create(0);var view=View(new Vector3(0,0,Radius*4),false);
+            selector.Select(in view,new Residency(),new HashSet<PlanetCellKey>(),new List<PlanetCellKey>(),new HashSet<PlanetCellKey>());
+            var key=PlanetCellKey.Root(0);var frame=selector.Frame(in key);
+            Vector3 before=selector.OriginFromCamera(in view,in key);
+            Assert.That(frame.TryWithHeightShift(100,out var lifted),Is.True);
+            selector.SetResidentFrame(in lifted);
+            Assert.That(selector.Frame(in key).Origin,Is.EqualTo(lifted.Origin));
+            Vector3 after=selector.OriginFromCamera(in view,in key);
+            Assert.That((after-before).magnitude,Is.EqualTo(100).Within(.01));
+        }
+
+        [Test]
+        public void SourcePixelExpansionRefinesOnlyTheOptedInSelector(){
+            var selector=Create(8);selector.TargetPixels=4;selector.Hysteresis=0;
+            float source=selector.QuadArc(4);selector.ProceduralSourceMeters=source;
+            Assert.That(selector.ResolveTargetPixels(1,4),Is.EqualTo(4).Within(1e-5));
+            Assert.That(selector.ResolveTargetPixels(1.5f,4),Is.EqualTo(2.5f).Within(1e-5));
+            Assert.That(selector.ResolveTargetPixels(2,4),Is.EqualTo(1).Within(1e-5));
+            selector.ProceduralSourceMeters=0;
+            Assert.That(selector.ResolveTargetPixels(2,4),Is.EqualTo(4).Within(1e-5));
+        }
+
         private static void AssertCovers(List<PlanetCellKey> cells){
             var set=new HashSet<PlanetCellKey>(cells);
             Assert.That(set.Count,Is.EqualTo(cells.Count),"同じ Cell が2回選ばれています。");

@@ -1,0 +1,48 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using UnityEngine;
+using VirtualizedGeometry;
+namespace VirtualGeometry.World{
+    public sealed partial class PlanetMeshGeometrySource{
+        /// <summary>明示指定のみ。providerの基底準備Taskも、完了後に共通数値Jobへ接続する。</summary>
+        private PlanetCpuBuildBackend cpuBuildBackend;
+        public PlanetCpuBuildBackend CpuBuildBackend{get=>this.cpuBuildBackend;set{if(value==this.cpuBuildBackend)return;this.cpuBuildBackend=value;this.epoch++;this.PumpNativeReads();}}
+        private sealed class NativeRead{
+            public int Epoch;public PlanetCellFrame Frame;public double[] Height,Shading;public CancellationTokenSource Cancellation;public PlanetCellNativeBuild Lease;
+            public Task<PlanetNativeHeightInputs> Preparation;public PlanetNativeHeightInputs Noise;public bool Burst;
+            public readonly TaskCompletionSource<VirtualGeometryPagePayload> Completion=new TaskCompletionSource<VirtualGeometryPagePayload>(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+        private readonly List<NativeRead> nativeReads=new List<NativeRead>();
+        private Task<VirtualGeometryPagePayload> ReadNative(in PlanetCellFrame frame,double[] height,double[] shading,CancellationTokenSource cancellation){
+            var read=new NativeRead{Epoch=this.epoch,Frame=frame,Height=height,Shading=shading,Cancellation=cancellation,Burst=this.CpuBuildBackend==PlanetCpuBuildBackend.Jobs};this.nativeReads.Add(read);PlanetCellNativeBuild.RegisterPump(this.PumpNativeReads);this.PumpNativeReads();return read.Completion.Task;
+        }
+        private Task<VirtualGeometryPagePayload> ReadNativeProvider(PlanetCellFrame frame,CancellationTokenSource cancellation){
+            var read=new NativeRead{Epoch=this.epoch,Frame=frame,Cancellation=cancellation,Burst=this.CpuBuildBackend==PlanetCpuBuildBackend.Jobs};var token=cancellation.Token;double spacing=this.Quad(frame.Key.Level);
+            read.Preparation=Task.Run(()=>{token.ThrowIfCancellationRequested();var builder=workerBuilder??(workerBuilder=new PlanetCellMeshBuilder(64));return builder.PrepareNativeInputs(in frame,this.radius,this.heights,spacing,token);},token);
+            this.nativeReads.Add(read);PlanetCellNativeBuild.RegisterPump(this.PumpNativeReads);this.PumpNativeReads();return read.Completion.Task;
+        }
+        private void PumpNativeReads(){
+            foreach(var read in this.nativeReads.ToArray()){
+                bool terminal=false;
+                try{
+                    if(this.disposed||read.Epoch!=this.epoch||read.Cancellation.IsCancellationRequested||read.Lease!=null&&read.Lease.IsDisposed){read.Cancellation.Cancel();read.Lease?.Retire();read.Completion.TrySetCanceled();if(read.Preparation!=null&&!read.Preparation.IsCompleted)continue;if(read.Preparation?.IsFaulted==true)_=read.Preparation.Exception;terminal=true;continue;}
+                    if(read.Preparation!=null){
+                        if(!read.Preparation.IsCompleted)continue;
+                        read.Noise=read.Preparation.GetAwaiter().GetResult();read.Preparation=null;
+                        if(read.Noise==null)throw new InvalidOperationException("Native provider snapshot unavailable");read.Height=read.Noise.Heights;read.Shading=read.Noise.Shading;
+                    }
+                    if(read.Lease==null&&PlanetCellNativeBuild.CanAllocate){float quad=this.Quad(read.Frame.Key.Level);PlanetCellSelector.FaceRange(in read.Frame.Key,out float s,out float t,out float size);read.Lease=new PlanetCellNativeBuild(in read.Frame,64,this.radius,read.Height,read.Shading??Array.Empty<double>(),quad*2,new Vector4(s,t,size,0),read.Burst,read.Noise);read.Height=null;read.Shading=null;read.Noise=null;}
+                    if(read.Lease!=null&&read.Lease.IsCompleted){
+                        if(read.Lease.TryCollect(out var vertices,out var result)&&result.Ok!=0)read.Completion.TrySetResult(new VirtualGeometryPagePayload(vertices,Array.Empty<uint>()));
+                        else read.Completion.TrySetException(new InvalidOperationException("Native geometry input invalid"));
+                        read.Lease.Dispose();terminal=true;
+                    }
+                }catch(Exception error){read.Lease?.Retire();read.Completion.TrySetException(error);terminal=true;}
+                finally{if(terminal){read.Cancellation.Dispose();read.Height=null;read.Shading=null;read.Noise=null;read.Preparation=null;this.nativeReads.Remove(read);}}
+            }
+            if(this.nativeReads.Count==0)PlanetCellNativeBuild.UnregisterPump(this.PumpNativeReads);
+        }
+    }
+}

@@ -17,6 +17,10 @@ StructuredBuffer<uint> _VGSharedAttributeWords;
 StructuredBuffer<uint> _VGCanonicalPositionWords;
 float4 _VGSharedFrameOffsetHigh;
 float4 _VGSharedFrameOffsetLow;
+#if defined(VG_TERRAIN_INDEXED)
+#include "PlanetTerrainStorage.hlsl"
+#endif
+#include "PlanetMorph.hlsl"
 // ビルド済みmeshの圧縮した頂点(VirtualGeometryCompressedVertex)。1 word ずつの配列で、1 頂点は 4 または 5 word:
 //   word 0,1 = 位置(_VGPositionMin から _VGPositionExtent の範囲の中で 21 bit ずつ)、word 2 = 法線(八面体 16 bit ずつ)、
 //   _VGUvRange.w が 1 なら word 3 = UV(_VGUvRange.xy から幅 _VGUvRange.z の範囲の中で 16 bit ずつ、x が下位)で 4 word、0 なら word 3,4 = UV の float で 5 word。
@@ -55,6 +59,14 @@ struct VGVertexData
     float2 uv0;
     uint vertexId;
 };
+
+#if defined(VG_TERRAIN_INDEXED)
+#include "PlanetIndexedVertex.hlsl"
+VGVertexData VGLoadTerrainVertexData(uint vertexId,uint instanceId)
+{
+    return PlanetLoadIndexedVertex(vertexId,instanceId);
+}
+#endif
 
 float3 VGOctahedralToNormal(float2 e)
 {
@@ -141,7 +153,7 @@ VGPackedVertex VGLoadPackedVertex(uint drawIndex)
     }
     if(_VGVertexFormat==0)
     {
-        return _VGVertices[vertexIndex];
+        return PlanetMorphVertex(_VGVertices[vertexIndex],vertexIndex);
     }
     if(_VGVertexFormat==2)
     {

@@ -310,20 +310,20 @@ namespace VirtualizedGeometry{
 
             private void ImportBatch(BatchPassData data,RenderGraph graph,VirtualGeometryGpuPage page,VirtualGeometrySelectionBatch batch){
                 data.Batch=batch;data.Page=page;data.Capacity=batch.Capacity;
-                data.InstanceBuffer=graph.ImportBuffer(batch.Instances);
-                data.PageTable=graph.ImportBuffer(page.PageTableBuffer);data.Requests=graph.ImportBuffer(batch.FeedbackBuffer);
-                data.CullingStatistics=graph.ImportBuffer(batch.CullingStatisticsBuffer);data.Debug=graph.ImportBuffer(batch.DebugBuffer);
-                data.GroupLinks=graph.ImportBuffer(page.GroupLinkBuffer);data.LevelNodes=graph.ImportBuffer(page.LevelNodeBuffer);data.Chunks=graph.ImportBuffer(page.ChunkBuffer);data.LevelStarts=page.LevelStarts;data.MaximumLevel=page.MaximumLevel;data.TopMinimumLevel=page.TopMinimumLevel;data.LevelStartBuffer=graph.ImportBuffer(page.LevelStartBuffer);
-                data.ClusterOutput=graph.ImportBuffer(batch.ClusterOutputBuffer);data.ClusterOutputB=graph.ImportBuffer(batch.ClusterOutputBBuffer);data.ClusterVisible=graph.ImportBuffer(batch.ClusterVisibleBuffer);
-                data.SourceIndices=graph.ImportBuffer(page.IndexBuffer);data.Clusters=graph.ImportBuffer(page.ClusterBuffer);data.Nodes=graph.ImportBuffer(page.NodeBuffer);
-                data.MaterialRanges=graph.ImportBuffer(page.MaterialRangeBuffer);data.PageResidency=graph.ImportBuffer(page.PageResidencyBuffer);
-                data.VisibleIndices=graph.ImportBuffer(batch.VisibleIndexBuffer);data.RefinementState=graph.ImportBuffer(batch.RefinementStateBuffer);
-                data.SelectionFlags=graph.ImportBuffer(batch.SelectionFlagsBuffer);data.Arguments=graph.ImportBuffer(batch.ArgumentsBuffer);
-                data.RowState=graph.ImportBuffer(batch.RowStateBuffer);data.Totals=graph.ImportBuffer(batch.TotalsBuffer);
+                data.InstanceBuffer=this.ImportSurfaceBuffer(graph,batch.Instances);
+                data.PageTable=this.ImportSurfaceBuffer(graph,page.PageTableBuffer);data.Requests=this.ImportSurfaceBuffer(graph,batch.FeedbackBuffer);
+                data.CullingStatistics=this.ImportSurfaceBuffer(graph,batch.CullingStatisticsBuffer);data.Debug=this.ImportSurfaceBuffer(graph,batch.DebugBuffer);
+                data.GroupLinks=this.ImportSurfaceBuffer(graph,page.GroupLinkBuffer);data.LevelNodes=this.ImportSurfaceBuffer(graph,page.LevelNodeBuffer);data.Chunks=this.ImportSurfaceBuffer(graph,page.ChunkBuffer);data.LevelStarts=page.LevelStarts;data.MaximumLevel=page.MaximumLevel;data.TopMinimumLevel=page.TopMinimumLevel;data.LevelStartBuffer=this.ImportSurfaceBuffer(graph,page.LevelStartBuffer);
+                data.ClusterOutput=this.ImportSurfaceBuffer(graph,batch.ClusterOutputBuffer);data.ClusterOutputB=this.ImportSurfaceBuffer(graph,batch.ClusterOutputBBuffer);data.ClusterVisible=this.ImportSurfaceBuffer(graph,batch.ClusterVisibleBuffer);
+                data.SourceIndices=this.ImportSurfaceBuffer(graph,page.IndexBuffer);data.Clusters=this.ImportSurfaceBuffer(graph,page.ClusterBuffer);data.Nodes=this.ImportSurfaceBuffer(graph,page.NodeBuffer);
+                data.MaterialRanges=this.ImportSurfaceBuffer(graph,page.MaterialRangeBuffer);data.PageResidency=this.ImportSurfaceBuffer(graph,page.PageResidencyBuffer);
+                data.VisibleIndices=this.ImportSurfaceBuffer(graph,batch.VisibleIndexBuffer);data.RefinementState=this.ImportSurfaceBuffer(graph,batch.RefinementStateBuffer);
+                data.SelectionFlags=this.ImportSurfaceBuffer(graph,batch.SelectionFlagsBuffer);data.Arguments=this.ImportSurfaceBuffer(graph,batch.ArgumentsBuffer);
+                data.RowState=this.ImportSurfaceBuffer(graph,batch.RowStateBuffer);data.Totals=this.ImportSurfaceBuffer(graph,batch.TotalsBuffer);
                 data.Shader=this.selectionShader;data.ResetKernel=this.resetKernel;data.RefineKernel=this.refineKernel;data.RefineTopKernel=this.refineTopKernel;data.SelectKernel=this.selectKernel;
                 data.ScanKernel=this.scanKernel;data.AssignKernel=this.assignKernel;data.FinalizeKernel=this.finalizeKernel;data.CopyKernel=this.copyKernel;data.CopyListKernel=this.copyListKernel;data.DeferredKernel=this.deferredKernel;
                 data.IndexPacked=page.IndexPacked;data.PackedPool=page.PackedPool;
-                data.VisibleList=graph.ImportBuffer(batch.VisibleListBuffer);data.CopyArgs=graph.ImportBuffer(batch.CopyArgsBuffer);data.VisibleListCapacity=batch.VisibleListCapacity;
+                data.VisibleList=this.ImportSurfaceBuffer(graph,batch.VisibleListBuffer);data.CopyArgs=this.ImportSurfaceBuffer(graph,batch.CopyArgsBuffer);data.VisibleListCapacity=batch.VisibleListCapacity;
                 data.Streaming=page.IsStreaming?1:0;
                 data.CanUseIndependentCut=page.CanUseIndependentCut;
                 data.MaterialCount=page.MaterialCount;data.NodeCount=page.NodeCount;data.PageCount=page.PageCount;data.ClusterCount=batch.ClusterCount;
@@ -365,28 +365,46 @@ namespace VirtualizedGeometry{
                 var providerView=new VirtualGeometryClusterView(this.camera,cameraPosition,planes,projectionScale,nearPlane,this.camera.orthographic,viewProjection);
                 IReadOnlyList<IVirtualGeometryDrawableProvider> providers=VirtualGeometryDrawableProviders.All;
                 using(ProviderMarker.Auto()){for(int p=0;p<providers.Count;p++){providers[p].CollectDrawables(this.camera,in providerView,candidates);}}
-                if(candidates.Count==0||this.selectionShader==null){return;}
+                this.meshFrameCount=0;this.indexedTerrainCount=0;
+                if(candidates.Count==0){return;}
                 int orthographic=0;if(this.camera.orthographic){orthographic=1;}
                 var view=new VirtualGeometryClusterView(this.camera,cameraPosition,planes,projectionScale,nearPlane,this.camera.orthographic,viewProjection);
-                this.meshFrameCount=0;
                 using(GateMarker.Auto()){
                 for(int rendererIndex=0;rendererIndex<candidates.Count;rendererIndex++){
                     IVirtualGeometryDrawable instance=candidates[rendererIndex];
                     if(!this.PassesGate(instance,planes,in view,out VirtualGeometryGpuPage page,out VirtualGeometryDrawPlacement placed)){continue;}
+                    if(instance is IVirtualGeometryIndexedTerrain terrain){this.CollectIndexedTerrain(terrain,in placed,lightData,depthNormals);continue;}
+                    bool paired=instance is IVirtualGeometryPairedDrawable;
+                    if(paired&&!PairedMaterial(instance)){continue;}
+                    if(prepass&&!paired){continue;}
+                    if(paired&&!prepass&&this.pairedGraph.Surfaces.ContainsKey(page)){continue;}
+                    // 共有index地形は専用cullを持つ。汎用mesh選択shaderの有無でprepassごと除外しない。
+                    if(this.selectionShader==null){continue;}
                     MeshFrame frame=this.AcquireFrame(page);
                     page.LastDrawFrame=Time.frameCount;
                     frame.Instances.Add(instance);frame.Placed.Add(placed);
                 }
+                }
+                if(!prepass){
+                    foreach(var surface in this.pairedGraph.Surfaces.Values){
+                        foreach(var frozen in surface){
+                            if(!VirtualGeometryMaterials.TryResolvePairedSource(frozen.Material,true,frozen.PairedApproved,
+                                VirtualGeometryMaterials.PairedRequirements.Depth|VirtualGeometryMaterials.PairedRequirements.Normals,out var passes,out _)){continue;}
+                            if(this.drawCount==this.drawItems.Count){this.drawItems.Add(null);}
+                            var item=frozen.Snapshot();item.Pass=passes.Forward;this.drawItems[this.drawCount++]=item;
+                            this.pairedGraph.ForwardDraws++;
+                        }
+                    }
                 }
                 bool hzbAvailable=!prepass&&VirtualGeometryClusterShaders.Hzb!=null;
                 using(PageMarker.Auto()){
                 for(int frameIndex=0;frameIndex<this.meshFrameCount;frameIndex++){
                     MeshFrame frame=this.meshFrames[frameIndex];
                     VirtualGeometryGpuPage page=frame.Page;
-                    BufferHandle vertices=graph.ImportBuffer(page.VertexBuffer);
-                    BufferHandle sharedPositions=page.VerticesShared?graph.ImportBuffer(page.SharedPositionWords):default;
+                    BufferHandle vertices=this.ImportSurfaceBuffer(graph,page.VertexBuffer);
+                    BufferHandle sharedPositions=page.VerticesShared?this.ImportSurfaceBuffer(graph,page.SharedPositionWords):default;
                     // 符号化したまま置いた pool は、頂点と index が同じ buffer(1 回だけ import する)。
-                    BufferHandle sourceIndices=page.PackedPool?vertices:graph.ImportBuffer(page.IndexBuffer);
+                    BufferHandle sourceIndices=page.PackedPool?vertices:this.ImportSurfaceBuffer(graph,page.IndexBuffer);
                     VirtualGeometrySelectionBatch batch=null;BatchPassData data=null;
                     if(page.HasHierarchy){
                         batch=page.GetBatch(this.camera,false);
@@ -397,12 +415,13 @@ namespace VirtualizedGeometry{
                         batch.SetDebug(anyDebug);
                         data=this.AcquireBatch();
                         this.ImportBatch(data,graph,page,batch);
+                        if(frame.Instances.Count>0&&frame.Instances[0] is IVirtualGeometryPairedDrawable){this.pairedGraph.Selections++;}
                         data.ScreenSize=screenSize;data.HzbSize=hzbSize;data.ReversedZ=reversedZ;data.TextureYSign=textureYSign;
                         data.ProjectionScale=projectionScale;data.Orthographic=orthographic;
                         data.RequestCapacity=page.RequestCapacity;
                         for(int i=0;i<frame.Instances.Count;i++){
                             IVirtualGeometryDrawable instance=frame.Instances[i];VirtualGeometryDrawPlacement placed=frame.Placed[i];
-                            bool occlusion=instance.EnableOcclusionCulling&&placed.OcclusionAllowed&&hzbAvailable;
+                            bool occlusion=!(instance is IVirtualGeometryPairedDrawable)&&instance.EnableOcclusionCulling&&placed.OcclusionAllowed&&hzbAvailable;
                             if(occlusion){data.AnyOcclusion=true;}
                             FillInstance(ref data.Instances[frame.Slots[i]],instance,in placed,this.planeVectors,occlusion);
                         }
@@ -411,7 +430,7 @@ namespace VirtualizedGeometry{
                     BufferHandle debugHandle;
                     // 同じ buffer を別の handle で import し直すと RenderGraph が別の resource として扱い、選択の書き込みと描画の読み取りの依存を見失う。batch の handle をそのまま使う。
                     if(batch!=null){drawIndices=data.VisibleIndices;arguments=data.Arguments;debugHandle=data.Debug;}
-                    else{arguments=graph.ImportBuffer(page.ArgumentsBuffer);debugHandle=graph.ImportBuffer(page.LegacyDebugBuffer);}
+                    else{arguments=this.ImportSurfaceBuffer(graph,page.ArgumentsBuffer);debugHandle=this.ImportSurfaceBuffer(graph,page.LegacyDebugBuffer);}
                     for(int i=0;i<frame.Instances.Count;i++){
                         IVirtualGeometryDrawable instance=frame.Instances[i];VirtualGeometryDrawPlacement placed=frame.Placed[i];
                         int layer=instance.Layer;
@@ -423,17 +442,17 @@ namespace VirtualizedGeometry{
                         bool twoPhase=batch!=null&&(data.Instances[slot].Flags&VirtualGeometryInstanceData.Occlusion)!=0;
                         for(int materialSlot=0;materialSlot<page.MaterialCount;materialSlot++){
                             if(!instance.TryResolveDrawMaterial(materialSlot,out Material drawMaterial,out int drawPass)){continue;}
-                            if(prepass){drawPass=VirtualGeometryMaterials.FindDepthPass(drawMaterial,depthNormals);if(drawPass<0){continue;}}
+                            if(prepass){drawPass=depthNormals?drawMaterial.FindPass(VirtualGeometryMaterials.DepthNormalsPassName):drawMaterial.FindPass(VirtualGeometryMaterials.DepthOnlyPassName);if(drawPass<0){continue;}}
                             DrawData item=this.AcquireDraw();
                             item.Owner=page;item.Page=page;item.Selection=batch;item.Properties=placed.Properties;
                             instance.MarkVirtualDrawn();
-                            item.Material=drawMaterial;item.Pass=drawPass;item.Lighting=lighting;
+                            item.Material=drawMaterial;item.Motion=instance is IVirtualGeometryMotionDrawable;item.PairedApproved=(instance as IVirtualGeometryPairedDrawable)?.ApprovedShader;item.Pass=drawPass;item.Lighting=lighting;
                             item.Debug=debugHandle;
                             item.Vertices=vertices;item.Indices=drawIndices;item.Arguments=arguments;
                             item.Compressed=page.VerticesCompressed;item.VertexMinimum=page.VertexMinimum;item.VertexExtent=page.VertexExtent;item.VertexUv=page.VertexUv;
                             item.Shared=page.VerticesShared;item.SharedPositions=sharedPositions;
                             item.Anchored=page.VerticesAnchored;item.CanonicalPositions=default;
-                            if(item.Anchored&&!this.canonicalImports.TryGetValue(placed.CanonicalPositions,out item.CanonicalPositions)){item.CanonicalPositions=graph.ImportBuffer(placed.CanonicalPositions);this.canonicalImports.Add(placed.CanonicalPositions,item.CanonicalPositions);}
+                            if(item.Anchored&&!this.canonicalImports.TryGetValue(placed.CanonicalPositions,out item.CanonicalPositions)){item.CanonicalPositions=this.ImportSurfaceBuffer(graph,placed.CanonicalPositions);this.canonicalImports.Add(placed.CanonicalPositions,item.CanonicalPositions);}
                             item.Packed=page.PackedPool&&data!=null;if(item.Packed){item.Clusters=data.Clusters;item.PageTable=data.PageTable;}
                             if(placed.VertexScale!=Vector3.zero){
                                 Vector3 scale=placed.VertexScale;
@@ -442,6 +461,11 @@ namespace VirtualizedGeometry{
                             item.ObjectToWorld=objectToWorld;item.InvertCulling=objectToWorld.determinant<0;
                             int row=slot*page.MaterialCount+materialSlot;
                             item.ArgumentsOffset=row*4*sizeof(uint);
+                            if(prepass&&instance is IVirtualGeometryPairedDrawable){
+                                if(!this.pairedGraph.Surfaces.TryGetValue(page,out var surfaces)){surfaces=new List<DrawData>();this.pairedGraph.Surfaces.Add(page,surfaces);}
+                                surfaces.Add(item.Snapshot());
+                                this.pairedGraph.PrepassDraws++;
+                            }
                             if(twoPhase){
                                 // 2 パス目の描画(1 パス目の描画のあと、今フレームの深度から作った HZB で見えると判った cluster)。同じ material・Properties・光源で、引数の行だけ違う。
                                 DrawData later=this.AcquireDeferredDraw();

@@ -1,0 +1,11 @@
+#pragma kernel Verify
+#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetNoiseShading.hlsl"
+float4 _TestPosition;
+float4 _TestDirection;
+RWStructuredBuffer<float4> _Result;
+[numthreads(1,1,1)]
+void Verify(uint3 id:SV_DispatchThreadID)
+{
+    float3 normal=VGPlanetNoiseShadingNormal(_TestDirection.xyz,_TestDirection.xyz,_TestPosition.xyz,_TestPosition.w);
+    _Result[0]=float4(normal,1);
+}

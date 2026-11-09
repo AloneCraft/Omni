@@ -1,0 +1,100 @@
+#pragma kernel Initialize
+#pragma kernel ResetHistogram
+#pragma kernel Histogram
+#pragma kernel ChooseDigit
+#pragma kernel ScanTies
+#pragma kernel ScanTieBlocks
+#pragma kernel Filter
+#pragma kernel RestoreTotals
+
+// 既存frontierの48 B ABI。独立shaderにし、旧8 word state契約を変更しない。
+struct PlanetEvaluation{uint4 slots;uint4 generations;uint eligible;uint requests;uint reserved0;uint reserved1;};
+StructuredBuffer<uint4> _PriorityDecisions;
+RWStructuredBuffer<PlanetEvaluation> _PriorityEvaluations;
+RWStructuredBuffer<uint> _PriorityState;
+RWStructuredBuffer<uint> _PriorityHistogram;
+RWStructuredBuffer<uint2> _PriorityPrefixes;
+RWStructuredBuffer<uint2> _PriorityBlockSums;
+RWStructuredBuffer<uint2> _PriorityBlockOffsets;
+uint _PriorityCount,_PriorityMode,_PriorityShift;
+
+bool Eligible(PlanetEvaluation e){return _PriorityMode==0u?e.eligible!=0u:e.requests!=0u;}
+uint ErrorKey(uint i){return _PriorityDecisions[i].x&0x7fffffffu;}
+void Fault(){uint ignored;InterlockedOr(_PriorityState[0],4u,ignored);}
+// state[8]=境界のbit prefix、[9]=境界内の残り順位、[10,11]=filter前の総数。
+[numthreads(1,1,1)]
+void Initialize(uint3 id:SV_DispatchThreadID)
+{
+    if(_PriorityMode==0u){_PriorityState[10]=_PriorityState[1];_PriorityState[11]=_PriorityState[3];}
+    _PriorityState[8]=0u;_PriorityState[9]=_PriorityMode==0u?_PriorityState[2]:_PriorityState[4];
+}
+[numthreads(16,1,1)]
+void ResetHistogram(uint3 id:SV_DispatchThreadID){_PriorityHistogram[id.x]=0u;}
+groupshared uint histogram[16];
+[numthreads(256,1,1)]
+void Histogram(uint3 dispatch:SV_DispatchThreadID,uint3 thread:SV_GroupThreadID)
+{
+    uint t=thread.x,i=dispatch.x;
+    if(t<16u){histogram[t]=0u;}GroupMemoryBarrierWithGroupSync();
+    // 範囲外のlaneも両barrierを通る。UAVの値による早期returnを入れない。
+    if(i<_PriorityCount&&_PriorityState[9]!=0u){
+        PlanetEvaluation e=_PriorityEvaluations[i];uint key=ErrorKey(i);
+        uint mask=_PriorityShift==28u?0u:0xffffffffu<<(_PriorityShift+4u);
+        if(Eligible(e)&&(key&mask)==_PriorityState[8]){uint ignored;InterlockedAdd(histogram[(key>>_PriorityShift)&15u],1u,ignored);}
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if(t<16u){uint ignored;InterlockedAdd(_PriorityHistogram[t],histogram[t],ignored);}
+}
+[numthreads(1,1,1)]
+void ChooseDigit(uint3 id:SV_DispatchThreadID)
+{
+    uint remaining=_PriorityState[9];if(remaining==0u){return;}
+    [unroll]for(int digit=15;digit>=0;digit--){
+        uint count=_PriorityHistogram[digit];
+        if(remaining>count){remaining-=count;}
+        else{_PriorityState[8]|=(uint)digit<<_PriorityShift;_PriorityState[9]=remaining;return;}
+    }
+    Fault();
+}
+groupshared uint2 scan[256];
+[numthreads(256,1,1)]
+void ScanTies(uint3 dispatch:SV_DispatchThreadID,uint3 group:SV_GroupID,uint3 thread:SV_GroupThreadID)
+{
+    uint i=dispatch.x,t=thread.x;uint2 own=uint2(0u,0u);
+    if(i<_PriorityCount){PlanetEvaluation e=_PriorityEvaluations[i];uint key=ErrorKey(i);if(Eligible(e)){own=uint2(key>_PriorityState[8]?1u:0u,key==_PriorityState[8]?1u:0u);}}
+    scan[t]=own;GroupMemoryBarrierWithGroupSync();
+    [unroll]for(uint offset=1u;offset<256u;offset<<=1u){
+        uint2 add=uint2(0u,0u);if(t>=offset){add=scan[t-offset];}
+        GroupMemoryBarrierWithGroupSync();scan[t]+=add;GroupMemoryBarrierWithGroupSync();
+    }
+    if(i<_PriorityCount){_PriorityPrefixes[i]=scan[t]-own;}
+    if(t==255u){_PriorityBlockSums[group.x]=scan[t];}
+}
+[numthreads(1,1,1)]
+void ScanTieBlocks(uint3 id:SV_DispatchThreadID)
+{
+    uint2 sum=uint2(0u,0u);uint blocks=(_PriorityCount+255u)/256u;
+    [loop]for(uint b=0u;b<blocks;b++){_PriorityBlockOffsets[b]=sum;sum+=_PriorityBlockSums[b];}
+    uint accepted=_PriorityMode==0u?_PriorityState[2]:_PriorityState[4];
+    if(accepted==0u){_PriorityState[9]=0u;return;}
+    if(sum.x>accepted||accepted-sum.x>sum.y){Fault();_PriorityState[9]=0u;return;}
+    _PriorityState[9]=accepted-sum.x;
+}
+[numthreads(64,1,1)]
+void Filter(uint3 id:SV_DispatchThreadID)
+{
+    uint i=id.x;if(i>=_PriorityCount){return;}
+    PlanetEvaluation e=_PriorityEvaluations[i];uint key=ErrorKey(i);
+    uint accepted=_PriorityMode==0u?_PriorityState[2]:_PriorityState[4];
+    uint2 prefix=_PriorityPrefixes[i]+_PriorityBlockOffsets[i/256u];
+    bool keep=accepted!=0u&&(key>_PriorityState[8]||(key==_PriorityState[8]&&prefix.y<_PriorityState[9]));
+    if(_PriorityMode==0u){e.eligible=Eligible(e)&&keep?1u:0u;}
+    else if(!keep){e.requests=0u;}
+    _PriorityEvaluations[i]=e;
+}
+[numthreads(1,1,1)]
+void RestoreTotals(uint3 id:SV_DispatchThreadID)
+{
+    // 既存prefix/scatterをfilter後に計算し直してから、診断はfilter前の総数へ戻す。
+    _PriorityState[1]=_PriorityState[10];_PriorityState[3]=_PriorityState[11];
+}

@@ -31,6 +31,7 @@ namespace VirtualGeometry.World{
         private int epoch=1;
         [ThreadStatic] private static PlanetCellMeshBuilder workerBuilder;
         private bool disposed;
+        public bool UsePreparedSampling{get;set;}=true;
         private readonly HashSet<int> forcedRefinement=new HashSet<int>();
         private readonly List<int> protectedGroups=new List<int>();
         public IReadOnlyList<int> ProtectedGroups=>protectedGroups;
@@ -107,19 +108,24 @@ namespace VirtualGeometry.World{
             }
             group.Prepared=false;
             CancellationTokenSource linked=CancellationTokenSource.CreateLinkedTokenSource(cancellation,shutdown.Token);
+            bool preparedSampling=this.UsePreparedSampling;
+            if(grid!=null&&this.CpuBuildBackend!=PlanetCpuBuildBackend.Legacy&&PlanetCellNativeBuild.PlatformSupported)return this.ReadNative(in frame,grid,shading,linked);
+            bool threadSafe=heights is IThreadSafePlanetHeightProvider&&(!(heights is PlanetAmplifiedHeightProvider amplified)||amplified.IsThreadSafe);
+            if(grid==null&&preparedSampling&&this.CpuBuildBackend!=PlanetCpuBuildBackend.Legacy&&PlanetCellNativeBuild.PlatformSupported&&threadSafe&&PlanetPreparedHeightSampler.TryCreate(heights,Quad(frame.Key.Level))?.SupportsNative==true)return this.ReadNativeProvider(frame,linked);
             VirtualGeometryPagePayload Build(){
                 try{
                     linked.Token.ThrowIfCancellationRequested();
                     var builder=workerBuilder??(workerBuilder=new PlanetCellMeshBuilder(64));var vertices=new VirtualGeometryPackedVertex[builder.SlotVertexCount];
+                    builder.UsePreparedSampling=preparedSampling;
                     float quad=Quad(frame.Key.Level);PlanetCellSelector.FaceRange(in frame.Key,out float s,out float t,out float size);
                     bool ok=grid!=null?builder.BuildFromHeights(in frame,radius,grid,shading??Array.Empty<double>(),quad*2,new Vector4(s,t,size,0),vertices,0,out _,out _,out _):
-                        builder.Build(in frame,radius,heights,quad,quad*2,new Vector4(s,t,size,0),vertices,0,out _,out _,out _);
+                        builder.Build(in frame,radius,heights,quad,quad*2,new Vector4(s,t,size,0),vertices,0,out _,out _,out _,linked.Token);
                     linked.Token.ThrowIfCancellationRequested();
                     if(!ok){throw new InvalidOperationException("The geometry input became unavailable during generation.");}
                     return new VirtualGeometryPagePayload(vertices,Array.Empty<uint>());
                 }finally{linked.Dispose();}
             }
-            if(Application.platform==RuntimePlatform.WebGLPlayer||(grid==null&&!(heights is IThreadSafePlanetHeightProvider))){return Task.FromResult(Build());}
+            if(Application.platform==RuntimePlatform.WebGLPlayer||(grid==null&&!threadSafe)){return Task.FromResult(Build());}
             return Task.Run(Build);
         }
         private float Quad(int level)=>radius*(Mathf.PI*0.5f)*Mathf.Pow(2,-level)/64;
@@ -175,6 +181,6 @@ namespace VirtualGeometry.World{
             if(!Prepare(id,float.MaxValue*0.5f)){return false;}Group g=groups[id];
             return PlanetMeshSurfaceSampler.TrySample(in g.Frame,radius,64,heights,g.HasGrid?ringScratch:Array.Empty<double>(),in point,out height,Quad(level));
         }
-        public void Dispose(){if(disposed){return;}disposed=true;shutdown.Cancel();Interlocked.Increment(ref epoch);}
+        public void Dispose(){if(disposed){return;}disposed=true;shutdown.Cancel();Interlocked.Increment(ref epoch);this.PumpNativeReads();}
     }
 }
