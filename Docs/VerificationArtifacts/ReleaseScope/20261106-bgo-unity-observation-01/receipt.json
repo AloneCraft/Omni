@@ -1,0 +1,17 @@
+{
+    "unityVersion": "6000.6.8f1",
+    "fullEditorVersion": "6000.6.8f1 (237b6593792b)",
+    "runId": "8a349ba3dc4a41babe3c3af6b1d48cc7",
+    "processId": 50740,
+    "processStartUtc": "2026-11-06T06:09:05.1241612Z",
+    "threadId": 50196,
+    "graphicsApi": "Direct3D12",
+    "graphicsDevice": "NVIDIA GeForce RTX 4060 Ti",
+    "targetPixels": 1352,
+    "backgroundPixels": 4096,
+    "changedPixels": 1352,
+    "shaderError": false,
+    "threadDesktop": "BgoRender_8cb156946e7f4141a45c2e4c7910f513",
+    "inputDesktop": "Default",
+    "insideJob": true
+}
