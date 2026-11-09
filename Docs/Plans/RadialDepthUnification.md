@@ -44,7 +44,7 @@ precise の伝搬と生成器の文字列 anchor を同時に確認する。生�
 
 ## 検証の範囲
 
-過去の Run ID `20261030-core` の実行記録はローカルの `TestResults/RadialDepthUnification/20261030-core/REPORT.md` と結果 XML／JSON に保管する。この記録の最小 Player は深度検査用であり、製品シーン全体や実 OS 入力の検証とは区別する。
+2026-10-30 の Run ID `20261030-core` では、深度統合専用 EditMode Gate 274 件、SolarSystem の回帰 302 件、Mimas・Phobos・Deimos の BRG 描画と着陸、Windows／WebGPU の深度検査用最小 Player が成功した。 過去の Run ID `20261030-core` の実行記録はローカルの `TestResults/RadialDepthUnification/20261030-core/REPORT.md` と結果 XML／JSON に保管する。この記録の最小 Player は深度検査用であり、製品シーン全体や実 OS 入力の検証とは区別する。
 
 ## 合意状態
 
