@@ -1,39 +1,109 @@
-"""Run the actual scene selection method independently of the Unity Editor."""
-import subprocess
-import sys
-from pathlib import Path
+"""Run the actual C# scene exclusion method independently of the Unity Editor."""
 
-root = Path(__file__).resolve().parents[2]
-out = root / 'TestResults/SampleProjects/20261106-scene-scope-contract-01'
-out.mkdir(parents=True, exist_ok=False)
-source = (root / 'Tools/SampleProjectAcceptance/SampleAcceptance.cs').read_text(encoding='utf-8')
-start = source.index('    static string Exclusion(string path)')
-end = source.index('\n    static void Run(string mode)', start)
-method = source[start:end]
-probe = '''using System;
-class Test {
-''' + method + '''
-static int Main() {
-  string[] userScenes = {
+import argparse
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+from verdict import expected_release_scenes
+
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+SAMPLE_SCENES = (
     "Assets/Samples/HDRPFeatureExampleScene.unity", "Assets/Samples/TerrainHDRP.unity",
-    "Assets/HDRP/Scene.unity", "Assets/BiRP/Scene.unity", "Assets/Samples/Normal.unity"
-  };
-  foreach (string path in userScenes)
-    if (Exclusion(path) != null) throw new Exception("Sample scene was excluded: " + path);
-  foreach (string path in new[] { "Assets/OmniAcceptance/generated.unity", "Assets/BuildTools/generated.unity", "Assets/Radial/generated.unity" })
-    if (Exclusion(path) == null) throw new Exception("Generated fixture was included: " + path);
-  Console.WriteLine("Passed: sample scene names remain eligible; known generated fixtures are excluded");
-  return 0;
+    "Assets/HDRP/Scene.unity", "Assets/BiRP/Scene.unity", "Assets/Samples/Normal.unity",
+)
+GENERATED_SCENES = (
+    "Assets/OmniAcceptance/generated.unity", "Assets/BuildTools/generated.unity", "Assets/Radial/generated.unity",
+)
+
+
+def newest_net9_installation(parent):
+    versions = [path for path in parent.glob("9.0.*") if path.is_dir() and path.name[4:].isdigit()]
+    if not versions:
+        raise FileNotFoundError(f"No .NET 9 installation in {parent}")
+    return max(versions, key=lambda path: int(path.name[4:]))
+
+
+def release_scenes(catalog_path):
+    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    roster = [item["name"] for item in catalog["samples"] if item["role"] == "convert"]
+    scope = json.loads((HERE / "release-scope.example.json").read_text(encoding="utf-8"))
+    pin = scope["sceneInventory"]
+    return expected_release_scenes({**pin, "path": ROOT / pin["path"]}, roster)
+
+
+def probe_source(scenes):
+    source = (HERE / "SampleAcceptance.cs").read_text(encoding="utf-8")
+    start = source.index("    static string Exclusion(string path)")
+    end = source.index("\n    static void Run(string mode)", start)
+    selected = ",\n".join(f"        ({json.dumps(sample)}, {json.dumps(path)})" for sample, path in scenes)
+    excluded = ", ".join(map(json.dumps, GENERATED_SCENES))
+    return f"""using System;
+class Test {{
+{source[start:end]}
+    static int Main() {{
+        foreach (var (sample, path) in new (string, string)[] {{
+{selected}
+        }})
+            if (Exclusion(path) != null) throw new Exception($"Sample scene was excluded: {{sample}}/{{path}}");
+        foreach (string path in new[] {{ {excluded} }})
+            if (Exclusion(path) == null) throw new Exception($"Generated fixture was included: {{path}}");
+        Console.WriteLine("Passed: {len(scenes)} expected sample scene entries and {len(GENERATED_SCENES)} generated fixture controls");
+        return 0;
+    }}
 }}
-'''
-(out / 'Probe.cs').write_text(probe, encoding='utf-8')
-refs = Path(r'C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\9.0.16\ref\net9.0')
-dotnet = r'C:\Program Files\dotnet\dotnet.exe'
-csc = r'C:\Program Files\dotnet\sdk\9.0.314\Roslyn\bincore\csc.dll'
-args = ['-nologo', '-nostdlib+', '-target:exe', '-out:"' + str(out / 'probe.dll') + '"']
-args += ['-reference:"' + str(p) + '"' for p in refs.glob('*.dll')]
-args += ['"' + str(out / 'Probe.cs') + '"']
-(out / 'compile.rsp').write_text('\n'.join(args), encoding='utf-8')
-(out / 'probe.runtimeconfig.json').write_text('{"runtimeOptions":{"tfm":"net9.0","framework":{"name":"Microsoft.NETCore.App","version":"9.0.0"}}}', encoding='utf-8')
-subprocess.run([dotnet, csc, '@' + str(out / 'compile.rsp')], check=True, creationflags=subprocess.CREATE_NO_WINDOW)
-sys.exit(subprocess.run([dotnet, str(out / 'probe.dll')], creationflags=subprocess.CREATE_NO_WINDOW).returncode)
+"""
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--release-catalog", type=Path, help="Also check every scene in the SHA-pinned release scope")
+    args = parser.parse_args()
+
+    executable = shutil.which("dotnet")
+    if not executable:
+        raise FileNotFoundError("dotnet was not found on PATH")
+    dotnet = Path(executable).resolve()
+    sdk = newest_net9_installation(dotnet.parent / "sdk")
+    targeting_pack = newest_net9_installation(dotnet.parent / "packs/Microsoft.NETCore.App.Ref")
+    compiler = sdk / "Roslyn/bincore/csc.dll"
+    refs = sorted((targeting_pack / "ref/net9.0").glob("*.dll"))
+    if not compiler.is_file() or not refs:
+        raise FileNotFoundError("The .NET 9 Roslyn compiler or reference assemblies are missing")
+
+    scenes = [("regression", path) for path in SAMPLE_SCENES]
+    if args.release_catalog:
+        scope = release_scenes(args.release_catalog)
+        scenes.extend((sample, path) for sample, paths in sorted(scope.items()) for path in sorted(paths))
+        print(f"Pinned release scope: {len(scope)} samples, {sum(map(len, scope.values()))} scenes", flush=True)
+
+    results = ROOT / "TestResults/SampleProjects"
+    results.mkdir(parents=True, exist_ok=True)
+    out = Path(tempfile.mkdtemp(prefix="scene-scope-contract-", dir=results))
+    print(f"Scene scope evidence: {out}", flush=True)
+    source = out / "Probe.cs"
+    source.write_text(probe_source(scenes), encoding="utf-8")
+    library = out / "probe.dll"
+    flags = ["-nologo", "-nostdlib+", "-target:exe", f'-out:"{library}"']
+    flags.extend(f'-reference:"{path}"' for path in refs)
+    flags.append(f'"{source}"')
+    response = out / "compile.rsp"
+    response.write_text("\n".join(flags), encoding="utf-8")
+    (out / "probe.runtimeconfig.json").write_text(json.dumps({"runtimeOptions": {
+        "tfm": "net9.0", "framework": {"name": "Microsoft.NETCore.App", "version": "9.0.0"},
+    }}), encoding="utf-8")
+    with (out / "compile.log").open("wb") as log:
+        subprocess.run([dotnet, compiler, f"@{response}"], stdout=log, stderr=subprocess.STDOUT, check=True,
+                       creationflags=subprocess.CREATE_NO_WINDOW)
+    completed = subprocess.run([dotnet, library], capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+    (out / "probe.log").write_bytes(completed.stdout + completed.stderr)
+    print((completed.stdout + completed.stderr).decode("utf-8", errors="replace"), end="")
+    return completed.returncode
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

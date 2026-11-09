@@ -3,8 +3,8 @@
 make:   after export-omni-package (or the signed menu export), record the archive SHA-256, the export
         manifest, the git revision Unity wrote into package.json, HEAD and whether the Core sources
         were clean. Run it in the same checkout right after the export.
-verify: check a receipt against an archive. A release (R1) requires signed=true, a clean source tree,
-        and the revision read from the archive's package.json to agree with the receipt and commit.
+verify: check a receipt against an archive. A release (R1) requires signed=true, an attestation file,
+        a clean source tree, and a package.json revision that agrees with the receipt and commit.
 """
 import argparse
 import hashlib
@@ -15,6 +15,7 @@ import tarfile
 
 REPO = Path(__file__).resolve().parents[2]
 SOURCE_PATHS = ("Assets/Omni/Core", "Packaging/packages.json")
+ATTESTATION = ".attestation.p7m"
 
 
 def sha(path):
@@ -25,12 +26,28 @@ def sha(path):
     return digest.hexdigest()
 
 
+def read_package_json(tar):
+    member = tar.getmember("package/package.json")
+    if not member.isfile():
+        raise ValueError("Archive package.json is not a regular file")
+    return json.loads(tar.extractfile(member).read().decode("utf-8-sig"))
+
+
 def package_json(archive):
     with tarfile.open(archive, "r:gz") as tar:
-        member = tar.getmember("package/package.json")
-        if not member.isfile():
-            raise ValueError("Archive package.json is not a regular file")
-        return json.loads(tar.extractfile(member).read().decode("utf-8-sig"))
+        return read_package_json(tar)
+
+
+def attestation_problem(tar):
+    members = [member for member in tar.getmembers() if member.name.rsplit("/", 1)[-1] == ATTESTATION]
+    if len(members) != 1:
+        return f"Archive must contain exactly one {ATTESTATION} (found {len(members)})"
+    member = members[0]
+    if member.name.removeprefix("./") not in (ATTESTATION, f"package/{ATTESTATION}"):
+        return f"Archive {ATTESTATION} is outside the package root"
+    if not member.isfile() or member.size == 0:
+        return f"Archive {ATTESTATION} must be a nonempty regular file"
+    return None
 
 
 def git(repo, *args):
@@ -43,8 +60,11 @@ def make(archive, manifest, repo=REPO):
     digest = sha(archive)
     if exported.get("packageSha256") != digest:
         raise ValueError("Export manifest does not describe this archive")
+    with tarfile.open(archive, "r:gz") as tar:
+        package = read_package_json(tar)
+        if exported.get("signed") is True and (problem := attestation_problem(tar)):
+            raise ValueError(problem)
     dirty = [line for line in git(repo, "status", "--porcelain", "--", *SOURCE_PATHS).splitlines() if line]
-    package = package_json(archive)
     return {
         "receiptVersion": 1,
         "archive": archive.name, "packageSha256": digest, "bytes": archive.stat().st_size,
@@ -73,7 +93,10 @@ def verify(receipt, archive, release=False):
     if not recorded_revision or recorded_revision != receipt.get("commit"):
         problems.append("package.json revision does not match the recorded commit")
     try:
-        package = package_json(archive)
+        with tarfile.open(archive, "r:gz") as tar:
+            package = read_package_json(tar)
+            if problem := attestation_problem(tar):
+                problems.append(problem)
     except (OSError, tarfile.TarError, ValueError, KeyError) as error:
         problems.append(f"Cannot read archive package.json: {error}")
     else:

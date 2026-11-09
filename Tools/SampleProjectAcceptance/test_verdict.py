@@ -20,13 +20,14 @@ def write(path, data):
     path.write_text(json.dumps(data), encoding="utf-8")
 
 
-def archive(path, revision="abc"):
+def archive(path, revision="abc", attestations=(("package/.attestation.p7m", b"test attestation"),)):
     body = json.dumps({"name": "com.omni.rendering", "version": "0.1.0",
                        "repository": {"revision": revision}}).encode()
     with tarfile.open(path, "w:gz") as tar:
-        info = tarfile.TarInfo("package/package.json")
-        info.size = len(body)
-        tar.addfile(info, io.BytesIO(body))
+        for name, content in (("package/package.json", body), *attestations):
+            info = tarfile.TarInfo(name)
+            info.size = len(content)
+            tar.addfile(info, io.BytesIO(content))
 
 
 class Fixture:
@@ -259,6 +260,25 @@ class VerdictTests(unittest.TestCase):
 
 
 class ReceiptTests(unittest.TestCase):
+    def test_release_requires_one_nonempty_archive_attestation(self):
+        attestation = "package/.attestation.p7m"
+        invalid = ((), ((attestation, b""),), ((attestation, b"one"), (attestation, b"two")),
+                   (("package/Runtime/.attestation.p7m", b"misplaced"),))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "a.tgz"
+            manifest = Path(folder) / "m.json"
+            for entries in invalid:
+                with self.subTest(entries=entries):
+                    archive(path, attestations=entries)
+                    receipt = {"packageSha256": provenance.sha(path), "signed": True, "sourceClean": True,
+                               "packageRevision": "abc", "commit": "abc"}
+                    self.assertEqual(provenance.verify(receipt, path), [])
+                    self.assertTrue(any(".attestation.p7m" in problem
+                                        for problem in provenance.verify(receipt, path, release=True)))
+                    write(manifest, receipt)
+                    with self.assertRaisesRegex(ValueError, r"\.attestation\.p7m"):
+                        provenance.make(path, manifest)
+
     def test_receipt_requires_matching_archive(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "a.tgz"
