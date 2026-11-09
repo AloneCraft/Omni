@@ -30,7 +30,7 @@ Unity `6000.6.6f1`、URP `17.6.0`、Direct3D12、960×540。`RenderPipeline.Subm
 
 3本の木と地面上の影は原画像でも確認しています。BRGの地面1件と通常描画の木が混在し、除外マーカー0、DirectDraw判定4件、木Rendererの抑止0です。標準とOmniのカスケード球は一致し、影行列の最大差は近距離`8.94e-8`、100m`5.96e-8`でした。
 
-候補CoreのSHA-256は`1d2d5d11a0e031b03d39eac0aae4122aa0ec1dc6141b6f6d1980671f294d0647`です。[candidate/Omni-0.1.0.tgz](candidate/Omni-0.1.0.tgz)を保存し、正式版の置き換えはしていません。[provenance.json](provenance.json)に実行環境・元の結果・BGOジョブを、[comparison-audit.json](comparison-audit.json)に元PNGからの再計算を、[sha256.json](sha256.json)に保存物のハッシュを記録しています。
+候補CoreのSHA-256は`1d2d5d11a0e031b03d39eac0aae4122aa0ec1dc6141b6f6d1980671f294d0647`です。候補アーカイブ `candidate/Omni-0.1.0.tgz` はローカルに保管し、Git には含めず、正式版の置き換えはしていません。[provenance.json](provenance.json)に実行環境・元の結果・BGOジョブを、[comparison-audit.json](comparison-audit.json)に元PNGからの再計算を、[sha256.json](sha256.json)に保存物のハッシュを記録しています。
 
 Mainのコンパイル・書き出し、代表Shader147段階の生成・コンパイルと参照復元、カメラ状態EditMode5/5、PlayMode`SpeedTreeObservationTests.Radial` 1/1の証跡を`evidence`に保存しています。専用作業コピーのAssets・Packages・ProjectSettingsは全入力ハッシュが復元されています。147段階は147件のUnityテストという意味ではありません。
 
