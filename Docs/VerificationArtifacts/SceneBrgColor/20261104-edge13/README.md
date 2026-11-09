@@ -4,6 +4,8 @@
 
 ![標準・Omni近距離・100m・巨大座標の比較](comparison-4-conditions.png)
 
+原画像: [標準近距離](01-standard-near.png)、[Omni近距離](02-omni-near.png)、[標準100m](../20261104/reference-standard-far-100m.png)、[Omni 100m](../20261104/03-omni-far-100m.png)。100m画像は別保存先の追跡済みファイルとSHA-256が一致し、巨大座標画像はOmni近距離とバイト単位で一致する。元Runの画像はローカルに保持する。
+
 ## 実行条件と観測結果
 
 Unity 6000.6.6f1、URP 17.6.0、DX12、Linear、960×540。Fantasy Kingdomの木3本、地面、強度1.5のDirectional LightとSoft Shadowを使用した。FullscreenのHeightFog、CubeMapFog、SSAOは有効。Unity標準のRenderSettings.fogは元設定どおりfalseであり、霧の表示はFullscreen featureが担当する。元Materialの風キーワードを保持し、LODはUnityの自動選択を使用した。ForceLODは使っていない。撮影はRenderPipeline.SubmitRenderRequest(StandardRequest)による。
