@@ -47,7 +47,7 @@ Radial のラスタ位置と、SSAO・照明が必要とする物理位置・物
 
 ### 影の物理空間と可視検証
 
-ShadowCaster と Meta は表示カメラの Radial 投影で変形せず、物理空間のまま扱う。Lighting Verification の Reflection Probes fixture は、Standard と Omni の各 ground-shadow receiver/caster について、caster の影を有効・無効にした HDR capture を比較する。
+ShadowCaster と Meta は表示カメラの Radial 投影で変形せず、物理空間のまま扱う。Radial 対応経路の caster と receiver は同じ物理座標規約を使い、`OmniRadialShadowPhysicalPosition` は Logical の object-eye 差分に native Camera 位置を加える。詳細と比較条件は[共通不変条件](../OmniUniversalInvariants.md)を参照する。Lighting Verification の Reflection Probes fixture は、Standard と Omni の各 ground-shadow receiver/caster について、caster の影を有効・無効にした HDR capture を比較する。
 
 この fixture では、反射用の天井を可視のまま残しつつ、ground-shadow 専用 fixture に光が届くよう天井の shadow casting を無効化する。これは製品の影を無効化する変更ではなく、影の有無を検出できる検証条件である。URP 更新後も「影が存在する」ことを、画像だけでなく receiver の物理 bounds 内の darkening metrics で確認する。
 
@@ -57,7 +57,7 @@ ShadowCaster と Meta は表示カメラの Radial 投影で変形せず、物�
 | --- | --- | --- | --- |
 | Reflection | `input.omniDepthPositionOS` から fragment ごとに Logical view direction を再構成する。補間済み view direction を反射入力に戻さない。 | `RadialInject.hlsl`、`HlslRewriteRules.cs` | 生成 Lit pass の二箇所が再構成関数を使うこと。金属材質でカメラ移動時の環境反射の方向を確認する。 |
 | SSAO | 物理面の位置・深度から AO を再構成する。Radial の表示座標を AO の物理深度として扱わない。 | `HlslRadialDepthRewrite.cs`、`RadialInject.hlsl` | SSAO 有効・無効の両方を Standard/Radial で capture し、depth input diagnostics と併せて確認する。 |
-| Ground shadow | ShadowCaster を物理空間で維持し、Lighting Verification で影の有無を shadow on/off 比較で測る。 | `LightingVerificationSceneBuilder.cs`、`LightingVerificationCaptureService.cs` | Standard と Omni の双方で、対象 receiver の mask 内に有意な darkening があること。 |
+| Ground shadow | ShadowCaster と receiver を同じ物理座標規約で扱い、Lighting Verification で影の有無を shadow on/off 比較で測る。 | `LightingVerificationSceneBuilder.cs`、`LightingVerificationCaptureService.cs` | Standard と Omni の双方で、対象 receiver の mask 内に有意な darkening があること。 |
 | マゼンタ表示 | PC High Quality level が `PC_High.asset` を URP Asset として参照し、その既定 renderer が `PC_High_Renderer.asset` であること。 | `QualitySettings.asset`、`PC_High.asset` | `customRenderPipeline` が空でないこと。Legacy、BRG、Scene View の各 capture で shader unsupported のマゼンタがないこと。 |
 | URP 17.6 の Particle anchor | URP が Particle vertex input を wrapper 関数へ変更しても、新旧の明示的な anchor 候補だけを受け入れる。 | `HlslParticleFamilyRewrite.cs` | 新 URP source で expected anchor が一意に一致すること。未知の形は変換せず失敗すること。 |
 | URP 17.6 の SSR 追加 | URP 本体が追加した SSR properties/keywords を、Omni の変換が不必要に削除・書換えない。 | generator と shader golden | 差分が URP 本体由来であることを確認してから golden を再採取する。golden 更新だけで表示回帰を解決済みとしない。 |
