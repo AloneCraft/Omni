@@ -2,10 +2,12 @@
 import io
 import json
 from pathlib import Path
+import struct
 import tarfile
 import tempfile
 import unittest
 from unittest import mock
+import zlib
 
 import accept
 import provenance
@@ -43,6 +45,24 @@ def write_player(folder, scenes, step="build", radial=None):
         (output / f"scene-{index}.png").write_bytes(b"synthetic capture receipt")
     check = "player-check.json" if step == "build" else "standard-player-check.json"
     write(folder / check, {"outcome": "Passed", "expectedWithoutCamera": []})
+    if radial is not None:
+        prefix = output / "scene-0.grass-"
+        write(prefix.with_name(prefix.name + "controls.json"), {
+            "scene": scenes[0], "camera": "Main Camera", "captureState": [1, 2, 3],
+            "radialCamera": radial, "restored": True, "captured": True,
+            "readyDraws": 4, "depthWidth": 1280, "generatedBindings": 4 if radial else 0,
+        })
+        for phase, value in (("on", 200), ("repeat", 200), ("shadow-off", 100),
+                             ("grass-off", 0), ("return", 200)):
+            write_pixel_png(prefix.with_name(prefix.name + phase + ".png"), value)
+
+
+def write_pixel_png(path, value):
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+                     + chunk(b"IDAT", zlib.compress(bytes((0, value, value, value)))) + chunk(b"IEND", b""))
 
 
 class Fixture:
@@ -166,6 +186,29 @@ class VerdictTests(unittest.TestCase):
         requirement = self.fixture.judge()["requirements"]["R8"]
         self.assertEqual(requirement["outcome"], "Failed")
         self.assertTrue(any("did not report completion" in reason for reason in requirement["detail"]))
+
+    def test_grass_player_pass_summary_requires_raw_controls_and_matching_pair(self):
+        run = self.fixture.run
+        evidence = run / "player-1"
+        radial = evidence / "results/grass/build-player"
+        controls = radial / "scene-0.grass-controls.json"
+        receipt = accept.read(controls)
+
+        def judge():
+            report = accept.read(run / "report.json")
+            report["stages"]["player"]["sha256"] = accept.digest_tree(evidence)
+            write(run / "report.json", report)
+            return self.fixture.judge()["requirements"]["R8"]
+
+        self.assertEqual(judge()["outcome"], "Passed")
+        controls.unlink()
+        self.assertIn("No Grass Player control evidence", " ".join(judge()["detail"]))
+        write(controls, {**receipt, "restored": False})
+        self.assertIn("Grass settings were not restored", " ".join(judge()["detail"]))
+        write(controls, receipt)
+        for phase in ("on", "repeat", "return"):
+            write_pixel_png(radial / f"scene-0.grass-{phase}.png", 250)
+        self.assertIn("Grass Player images differ", " ".join(judge()["detail"]))
 
     def test_player_camera_exception_requires_editor_observation(self):
         run = self.fixture.run

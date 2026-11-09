@@ -162,7 +162,8 @@ def verify_player_execution(proof, expected, without_camera, step="build", grass
         raise ValueError(f"{filename} is not Passed")
     if check.get("expectedWithoutCamera") != without_camera:
         raise ValueError(f"{filename} camera exceptions differ from the Editor observations")
-    outcome, reason = accept.inspect_player(proof, step, without_camera, grass_mode=grass_mode)
+    outcome, reason = accept.inspect_player(proof, step, without_camera, require_grass=grass_mode is not None,
+                                            grass_mode=grass_mode)
     if outcome != "Passed":
         raise ValueError(f"{step} Player execution is {outcome}: {reason}")
 
@@ -186,6 +187,9 @@ def player_evidence_problems(run, evidence, editor_evidence, roster, expected_sc
                 pair = read(proof / "grass-player-pair.json")
                 if not isinstance(pair, dict) or pair.get("outcome") != "Passed":
                     raise ValueError("Grass Player pair is not Passed")
+                comparison = accept.compare_grass_player_pair(proof)
+                if comparison["outcome"] != "Passed":
+                    raise ValueError(comparison["reason"])
         except (OSError, ValueError, RuntimeError, TypeError, KeyError) as error:
             problems.append(f"{name}: {error}")
     return problems
