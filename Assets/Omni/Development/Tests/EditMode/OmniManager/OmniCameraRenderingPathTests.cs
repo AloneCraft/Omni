@@ -99,11 +99,16 @@ namespace Omni.Editor.Manager.Tests
             cameraData.SetRenderer(3);
             Assert.That(RadialGlobalRenderSystem.ResolveIncludeUnwarpedCullingVolume(false, camera), Is.True);
 
-            // Forward+ はクラスタで引くので、ソースの要求だけに従う。
+            // Forward+の照明一覧はクラスタで引きますが、影付きライトのcasterは物理Boundsも必要です。
+            bool hasShadowedLight=System.Array.Exists(
+                Object.FindObjectsByType<Light>(),
+                light=>light.enabled&&light.shadows!=LightShadows.None&&
+                    (light.type==LightType.Directional||light.type==LightType.Point||light.type==LightType.Spot));
+            RadialGlobalRenderSystem.InvalidateShadowedAdditionalLightCache();
             cameraData.SetRenderer(4);
-            Assert.That(RadialGlobalRenderSystem.ResolveIncludeUnwarpedCullingVolume(false, camera), Is.False);
+            Assert.That(RadialGlobalRenderSystem.ResolveIncludeUnwarpedCullingVolume(false, camera), Is.EqualTo(hasShadowedLight));
             Assert.That(RadialGlobalRenderSystem.ResolveIncludeUnwarpedCullingVolume(true, camera), Is.True);
-            Assert.That(RadialGlobalRenderSystem.ResolveIncludeUnwarpedCullingVolume(false, null), Is.False);
+            Assert.That(RadialGlobalRenderSystem.ResolveIncludeUnwarpedCullingVolume(false, null), Is.EqualTo(hasShadowedLight));
         }
     }
 }
