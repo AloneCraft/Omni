@@ -69,7 +69,14 @@ class Fixture:
             proof = run / (stage + "-1")
             if stage == "samples":
                 for sample in SAMPLES:
-                    write(proof / "results" / sample / "visual-parity.json", {"outcome": "Passed"})
+                    folder = proof / "results" / sample
+                    write(folder / "visual-parity.json", {"outcome": "Passed"})
+                    for step in verdict.EDITOR_SCENE_STEPS:
+                        write(folder / (step + ".json"), {"scenes": [
+                            {"path": f"Assets/{sample}.unity"},
+                            {"path": f"Assets/{sample}-review.unity", "exclusion": ""},
+                            {"path": "Assets/OmniAcceptance/fixture.unity", "exclusion": "verification/generated asset"},
+                        ]})
             elif stage == "player":
                 for sample in SAMPLES:
                     write(proof / "results" / sample / "player-check.json", {"outcome": "Passed"})
@@ -198,6 +205,46 @@ class VerdictTests(unittest.TestCase):
         report["inputs"]["requested"] = ["base"]
         report["inputs"]["full"] = False
         write(self.fixture.run / "report.json", report)
+        self.assertIn("R5", self.failed(self.fixture.judge()))
+
+    def test_editor_scene_inventory_checks_every_phase(self):
+        run = self.fixture.run
+        evidence = run / "samples-1"
+        proof = evidence / "results/base"
+        base = {"path": "Assets/base.unity"}
+        review = {"path": "Assets/base-review.unity"}
+        for step in verdict.EDITOR_SCENE_STEPS:
+            for scenes in ([base], [base, review, base], [base, review, {"path": "Assets/extra.unity"}],
+                           [base, {**review, "exclusion": "historical exclusion"}]):
+                with self.subTest(step=step, scenes=scenes):
+                    path = proof / (step + ".json")
+                    original = path.read_bytes()
+                    write(path, {"scenes": scenes})
+                    report = accept.read(run / "report.json")
+                    report["stages"]["samples"]["sha256"] = accept.digest_tree(evidence)
+                    write(run / "report.json", report)
+                    requirements = self.fixture.judge()["requirements"]
+                    self.assertEqual(requirements["R5"]["outcome"], "Failed")
+                    self.assertTrue(any(f"base/{step}:" in detail for detail in requirements["R5"]["detail"]))
+                    self.assertEqual(requirements["R8"]["outcome"], "Passed")
+                    path.write_bytes(original)
+
+    def test_editor_scene_inventory_checks_reused_proof(self):
+        run = self.fixture.run
+        previous = run / "samples-1/results/base"
+        evidence = run / "samples-2"
+        grass = run / "samples-1/results/grass"
+        mapping = {"base": str(previous), "grass": str(grass)}
+        write(evidence / "sample-evidence.json", mapping)
+        for name, proof in (("base", previous), ("grass", grass)):
+            write(evidence / "reused" / (name + ".json"), {
+                "status": "Passed", "evidence": str(proof), "sha256": accept.digest_tree(proof)})
+        report = accept.read(run / "report.json")
+        report["stages"]["samples"] = {"status": "Passed", "evidence": str(evidence),
+                                       "sha256": accept.digest_tree(evidence)}
+        write(run / "report.json", report)
+        self.assertTrue(self.fixture.judge()["releasable"])
+        write(previous / "restore.json", {"scenes": [{"path": "Assets/base.unity"}]})
         self.assertIn("R5", self.failed(self.fixture.judge()))
 
     def test_different_harness_blocks(self):

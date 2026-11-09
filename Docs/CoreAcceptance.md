@@ -88,6 +88,7 @@ $sha = (Get-FileHash -Algorithm SHA256 F:\OmniDistribution\Omni-0.1.0.tgz).Hash
 
 - 署名が無い、元ファイルに未コミットの変更があった、revision と HEAD が違う、正式 Run の候補が違う（R1）
 - 正式 Run が Full でない、対象がカタログより少ない、工程の証拠が合格後に変わった、判定したハーネスがコミット済みの版と違う（R2〜R5）
+- Editor の導入前・導入直後・変換・再変換・復元・再適用の各工程、または Player のビルド対象が、固定した Scene 台帳と一致しない（R5、R8）
 - 同じ候補 SHA の Run を範囲表に列挙していない、または失敗した試行を environment／harness として理由付きで分類していない。製品の失敗は分類で消せない（R5）
 - 標準との画像一致または Player の判定が Passed でないサンプルがある（R6、R8）
 - 機能 fixture、範囲の合意、clean import、UI の1回確認、文書の確認に、証拠ファイルと SHA-256 が無い（R7、R9〜R12）

@@ -24,6 +24,7 @@ MANUAL = {"R7": "feature fixture (Terrain/SpeedTree/Grass) passed or agreed limi
           "R10": "clean import into a new project", "R11": "one Manager UI round trip",
           "R12": "README/CHANGELOG match the tested scope and known limitations"}
 FAILURE_KINDS = ("environment", "harness")
+EDITOR_SCENE_STEPS = ("baseline", "installed", "convert", "repeat", "restore", "reenter")
 
 
 def read(path):
@@ -59,7 +60,7 @@ def harness_committed(repo=REPO):
     return problems
 
 
-def expected_player_scenes(inventory_pin, roster):
+def expected_release_scenes(inventory_pin, roster):
     data = Path(inventory_pin["path"]).read_bytes()
     if hashlib.sha256(data).hexdigest() != inventory_pin["sha256"]:
         raise ValueError("Scene inventory SHA-256 differs from the release scope")
@@ -87,37 +88,85 @@ def expected_player_scenes(inventory_pin, roster):
     return expected
 
 
-def require_player_scenes(proof, expected, step="build"):
-    scenes = read(proof / (step + ".json"))["scenes"]
+def require_scene_paths(scenes, expected, label):
     if not isinstance(scenes, list) or any(not isinstance(scene, str) for scene in scenes):
-        raise ValueError("Build Scene list is malformed")
+        raise ValueError(f"{label} Scene list is malformed")
     found = set(scenes)
     if len(found) != len(scenes):
-        raise ValueError("Build Scene list contains duplicate paths")
+        raise ValueError(f"{label} Scene list contains duplicate paths")
     if found != expected:
-        raise ValueError(f"Build Scene scope differs: missing={sorted(expected - found)}, extra={sorted(found - expected)}")
+        raise ValueError(f"{label} Scene scope differs: missing={sorted(expected - found)}, extra={sorted(found - expected)}")
+
+
+def evidence_mapping(evidence, roster):
+    manifest = evidence / "sample-evidence.json"
+    if not manifest.is_file():
+        return None
+    mapping = read(manifest)
+    if not isinstance(mapping, dict) or set(mapping) != set(roster):
+        raise ValueError("sample-evidence.json does not match the release roster")
+    return mapping
+
+
+def sample_proof(run, evidence, name, mapping):
+    fresh = (evidence / "results" / name).resolve()
+    proof = accept.inside(Path(mapping[name]).resolve() if mapping is not None else fresh, run)
+    if proof != fresh:
+        reuse = read(evidence / "reused" / (name + ".json"))
+        if (not isinstance(reuse, dict) or reuse.get("status") != "Passed"
+                or Path(reuse["evidence"]).resolve() != proof or not proof.is_dir()
+                or accept.digest_tree(proof) != reuse.get("sha256")):
+            raise ValueError("Reused evidence does not match its checkpoint")
+    return proof
+
+
+def editor_evidence_problems(run, evidence, roster, expected_scenes):
+    try:
+        mapping = evidence_mapping(evidence, roster)
+    except (OSError, ValueError) as error:
+        problem = f"Editor evidence manifest is invalid: {error}"
+        return [problem], [problem]
+
+    scene_problems, visual_problems = [], []
+    for name in roster:
+        try:
+            proof = sample_proof(run, evidence, name, mapping)
+        except (OSError, ValueError, RuntimeError, TypeError, KeyError) as error:
+            scene_problems.append(f"{name}: {error}")
+            visual_problems.append(f"{name}: {error}")
+            continue
+        if expected_scenes is not None:
+            for step in EDITOR_SCENE_STEPS:
+                try:
+                    scenes = read(proof / (step + ".json"))["scenes"]
+                    if not isinstance(scenes, list) or any(not isinstance(scene, dict) for scene in scenes):
+                        raise ValueError("Scene list is malformed")
+                    require_scene_paths([scene["path"] for scene in scenes if not scene.get("exclusion")],
+                                        expected_scenes[name], "Editor")
+                except (OSError, ValueError, TypeError, KeyError) as error:
+                    scene_problems.append(f"{name}/{step}: {error}")
+        try:
+            parity = read(proof / "visual-parity.json")
+            if not isinstance(parity, dict) or parity.get("outcome") != "Passed":
+                raise ValueError("Standard parity is not Passed")
+        except (OSError, ValueError) as error:
+            visual_problems.append(f"{name}: {error}")
+    return scene_problems, visual_problems
+
+
+def require_player_scenes(proof, expected, step="build"):
+    require_scene_paths(read(proof / (step + ".json"))["scenes"], expected, "Build")
 
 
 def player_evidence_problems(run, evidence, roster, expected_scenes):
-    manifest = evidence / "sample-evidence.json"
     try:
-        mapping = read(manifest) if manifest.is_file() else None
-        if manifest.is_file() and (not isinstance(mapping, dict) or set(mapping) != set(roster)):
-            return ["Player sample-evidence.json does not match the release roster"]
+        mapping = evidence_mapping(evidence, roster)
     except (OSError, ValueError) as error:
-        return [f"Player evidence manifest is unreadable: {error}"]
-
+        return [f"Player evidence manifest is invalid: {error}"]
     problems = []
     for name in roster:
         try:
-            fresh = (evidence / "results" / name).resolve()
-            proof = accept.inside(Path(mapping[name]).resolve() if mapping is not None else fresh, run)
-            if proof != fresh:
-                reuse = read(evidence / "reused" / (name + ".json"))
-                if (not isinstance(reuse, dict) or reuse.get("status") != "Passed"
-                        or Path(reuse["evidence"]).resolve() != proof or not proof.is_dir()
-                        or accept.digest_tree(proof) != reuse.get("sha256")):
-                    raise ValueError("Reused Player evidence does not match its checkpoint")
+            proof = sample_proof(run, evidence, name, mapping)
             require_player_scenes(proof, expected_scenes[name])
             check = read(proof / "player-check.json")
             if not isinstance(check, dict) or check.get("outcome") != "Passed":
@@ -195,28 +244,29 @@ def evaluate(scope, results, catalog, repo=REPO):
             item = classified.get((other.name, attempt["sample"], attempt["stage"]))
             if item is None or item.get("kind") not in FAILURE_KINDS or not item.get("reason"):
                 unexplained.append(f"{other.name}/{attempt['stage']}/{attempt['sample']} {attempt['outcome']} is unclassified or product")
-    visual_problems = []
+    expected_scenes, inventory_problem = None, None
+    try:
+        expected_scenes = expected_release_scenes(scope["sceneInventory"], roster)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        inventory_problem = f"Scene inventory is unavailable or invalid: {error}"
     samples_entry = stages.get("samples", {})
     if samples_entry.get("status") == "Passed":
-        evidence = Path(samples_entry["evidence"])
-        mapping = read(evidence / "sample-evidence.json") if (evidence / "sample-evidence.json").is_file() else {}
-        for name in roster:
-            folder = Path(mapping.get(name, evidence / "results" / name))
-            parity = folder / "visual-parity.json"
-            if not parity.is_file() or read(parity).get("outcome") != "Passed":
-                visual_problems.append(f"{name}: Standard parity is not Passed")
+        if inventory_problem:
+            sample_problems.append(inventory_problem)
+        editor_problems, visual_problems = editor_evidence_problems(
+            run, Path(samples_entry["evidence"]), roster, expected_scenes)
+        sample_problems.extend(editor_problems)
     else:
-        visual_problems.append("samples stage did not pass")
-    row("R5", not sample_problems and not unexplained, sample_problems + unexplained or f"{len(roster)} samples passed")
+        visual_problems = ["samples stage did not pass"]
+    row("R5", not sample_problems and not unexplained,
+        sample_problems + unexplained or f"{len(roster)} samples matched the inventory in every Editor phase")
     row("R6", not visual_problems, visual_problems or "every sample matches Standard (or agreed Unavailable)")
 
     player_problems = [p for p in stage_problems if p.startswith("player")]
     player_entry = stages.get("player", {})
     if player_entry.get("status") == "Passed":
-        try:
-            expected_scenes = expected_player_scenes(scope["sceneInventory"], roster)
-        except (OSError, ValueError, KeyError, TypeError) as error:
-            player_problems.append(f"Scene inventory is unavailable or invalid: {error}")
+        if inventory_problem:
+            player_problems.append(inventory_problem)
         else:
             player_problems.extend(player_evidence_problems(
                 run, Path(player_entry["evidence"]), roster, expected_scenes))
