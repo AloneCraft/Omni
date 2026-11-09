@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="9" result="Passed" total="9" passed="9" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-11-04 00:02:18Z" end-time="2026-11-04 00:02:20Z" duration="1.2423715">
+  <test-suite type="TestSuite" id="1000" name="Universal3DSample" fullname="Universal3DSample" runstate="Runnable" testcasecount="55" result="Passed" start-time="2026-11-04 00:02:18Z" end-time="2026-11-04 00:02:20Z" duration="1.242372" total="9" passed="9" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="EditMode" />
+    </properties>
+    <test-suite type="Assembly" id="1068" name="Omni.Manager.Tests.dll" fullname="D:/CodexTemp/OmniSampleAcceptance/20261104-tree-color-04-fix/fantasy/Library/ScriptAssemblies/Omni.Manager.Tests.dll" runstate="Runnable" testcasecount="55" result="Passed" start-time="2026-11-04 00:02:18Z" end-time="2026-11-04 00:02:20Z" duration="1.233744" total="9" passed="9" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="30212" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <test-suite type="TestSuite" id="1069" name="Omni" fullname="Omni" runstate="Runnable" testcasecount="55" result="Passed" start-time="2026-11-04 00:02:18Z" end-time="2026-11-04 00:02:20Z" duration="1.231640" total="9" passed="9" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="1070" name="Editor" fullname="Omni.Editor" runstate="Runnable" testcasecount="55" result="Passed" start-time="2026-11-04 00:02:18Z" end-time="2026-11-04 00:02:20Z" duration="1.229513" total="9" passed="9" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestSuite" id="1071" name="Manager" fullname="Omni.Editor.Manager" runstate="Runnable" testcasecount="55" result="Passed" start-time="2026-11-04 00:02:18Z" end-time="2026-11-04 00:02:20Z" duration="1.228144" total="9" passed="9" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-suite type="SetUpFixture" id="1061" name="Tests" fullname="Omni.Editor.Manager.Tests.PrivatePipelineFixture" classname="Omni.Editor.Manager.Tests.PrivatePipelineFixture" runstate="Runnable" testcasecount="55" result="Passed" start-time="2026-11-04 00:02:18Z" end-time="2026-11-04 00:02:20Z" duration="1.226264" total="9" passed="9" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-suite type="TestFixture" id="1005" name="OmniCameraRenderingPathTests" fullname="Omni.Editor.Manager.Tests.OmniCameraRenderingPathTests" classname="Omni.Editor.Manager.Tests.OmniCameraRenderingPathTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-11-04 00:02:19Z" end-time="2026-11-04 00:02:19Z" duration="0.050332" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties />
+                <test-case id="1008" name="ForwardCameraIncludesTheUnwarpedCullingVolume" fullname="Omni.Editor.Manager.Tests.OmniCameraRenderingPathTests.ForwardCameraIncludesTheUnwarpedCullingVolume" methodname="ForwardCameraIncludesTheUnwarpedCullingVolume" classname="Omni.Editor.Manager.Tests.OmniCameraRenderingPathTests" runstate="Runnable" seed="1782134358" result="Passed" start-time="2026-11-04 00:02:19Z" end-time="2026-11-04 00:02:19Z" duration="0.026914" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="1006" name="UsesForwardPerObjectLights" fullname="Omni.Editor.Manager.Tests.OmniCameraRenderingPathTests.UsesForwardPerObjectLights" methodname="UsesForwardPerObjectLights" classname="Omni.Editor.Manager.Tests.OmniCameraRenderingPathTests" runstate="Runnable" seed="745022781" result="Passed" start-time="2026-11-04 00:02:19Z" end-time="2026-11-04 00:02:19Z" duration="0.000752" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="1007" name="UsesForwardPerObjectLightsBeforeThePipelineIsCreated" fullname="Omni.Editor.Manager.Tests.OmniCameraRenderingPathTests.UsesForwardPerObjectLightsBeforeThePipelineIsCreated" methodname="UsesForwardPerObjectLightsBeforeThePipelineIsCreated" classname="Omni.Editor.Manager.Tests.OmniCameraRenderingPathTests" runstate="Runnable" seed="1464728708" result="Passed" start-time="2026-11-04 00:02:19Z" end-time="2026-11-04 00:02:19Z" duration="0.009779" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+              </test-suite>
+              <test-suite type="TestFixture" id="1009" name="OmniMaterialShaderSwitchServiceTests" fullname="Omni.Editor.Manager.Tests.OmniMaterialShaderSwitchServiceTests" classname="Omni.Editor.Manager.Tests.OmniMaterialShaderSwitchServiceTests" runstate="Runnable" testcasecount="49" result="Passed" start-time="2026-11-04 00:02:19Z" end-time="2026-11-04 00:02:19Z" duration="0.762574" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties />
+                <test-case id="1010" name="ApplyAndRevert_KeepMaterialReferenceAndPreservePostApplyEdits" fullname="Omni.Editor.Manager.Tests.OmniMaterialShaderSwitchServiceTests.ApplyAndRevert_KeepMaterialReferenceAndPreservePostApplyEdits" methodname="ApplyAndRevert_KeepMaterialReferenceAndPreservePostApplyEdits" classname="Omni.Editor.Manager.Tests.OmniMaterialShaderSwitchServiceTests" runstate="Runnable" seed="1377729883" result="Passed" start-time="2026-11-04 00:02:19Z" end-time="2026-11-04 00:02:19Z" duration="0.499220" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-suite type="ParameterizedMethod" id="1059" name="CollectLoadedSceneMaterials_FullscreenPassScope" fullname="Omni.Editor.Manager.Tests.OmniMaterialShaderSwitchServiceTests.CollectLoadedSceneMaterials_FullscreenPassScope" classname="Omni.Editor.Manager.Tests.OmniMaterialShaderSwitchServiceTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-11-04 00:02:19Z" end-time="2026-11-04 00:02:19Z" duration="0.211703" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+                  <properties />
+                  <test-case id="1057" name="CollectLoadedSceneMaterials_FullscreenPassScope(True)" fullname="Omni.Editor.Manager.Tests.OmniMaterialShaderSwitchServiceTests.CollectLoadedSceneMaterials_FullscreenPassScope(True)" methodname="CollectLoadedSceneMaterials_FullscreenPassScope" classname="Omni.Editor.Manager.Tests.OmniMaterialShaderSwitchServiceTests" runstate="Runnable" seed="817338117" result="Passed" start-time="2026-11-04 00:02:19Z" end-time="2026-11-04 00:02:19Z" duration="0.099059" asserts="0">
+                    <properties>
+                      <property name="retryIteration" value="0" />
+                      <property name="repeatIteration" value="0" />
+                    </properties>
+                  </test-case>
+                  <test-case id="1058" name="CollectLoadedSceneMaterials_FullscreenPassScope(False)" fullname="Omni.Editor.Manager.Tests.OmniMaterialShaderSwitchServiceTests.CollectLoadedSceneMaterials_FullscreenPassScope(False)" methodname="CollectLoadedSceneMaterials_FullscreenPassScope" classname="Omni.Editor.Manager.Tests.OmniMaterialShaderSwitchServiceTests" runstate="Runnable" seed="227833625" result="Passed" start-time="2026-11-04 00:02:19Z" end-time="2026-11-04 00:02:19Z" duration="0.105352" asserts="0">
+                    <properties>
+                      <property name="retryIteration" value="0" />
+                      <property name="repeatIteration" value="0" />
+                    </properties>
+                  </test-case>
+                </test-suite>
+              </test-suite>
+              <test-suite type="TestFixture" id="1062" name="RadialCameraPhysicalOriginTests" fullname="Omni.Editor.Manager.Tests.RadialCameraPhysicalOriginTests" classname="Omni.Editor.Manager.Tests.RadialCameraPhysicalOriginTests" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-11-04 00:02:19Z" end-time="2026-11-04 00:02:19Z" duration="0.025677" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties />
+                <test-case id="1063" name="Origin_PreservesLowCoordinatesAndRestoresOwnedPresentation" fullname="Omni.Editor.Manager.Tests.RadialCameraPhysicalOriginTests.Origin_PreservesLowCoordinatesAndRestoresOwnedPresentation" methodname="Origin_PreservesLowCoordinatesAndRestoresOwnedPresentation" classname="Omni.Editor.Manager.Tests.RadialCameraPhysicalOriginTests" runstate="Runnable" seed="1543987861" result="Passed" start-time="2026-11-04 00:02:19Z" end-time="2026-11-04 00:02:19Z" duration="0.016770" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+              </test-suite>
+              <test-suite type="TestFixture" id="1064" name="RadialGlobalRenderSystemTests" fullname="Omni.Editor.Manager.Tests.RadialGlobalRenderSystemTests" classname="Omni.Editor.Manager.Tests.RadialGlobalRenderSystemTests" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-11-04 00:02:19Z" end-time="2026-11-04 00:02:19Z" duration="0.007935" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties />
+                <test-case id="1065" name="ResolveIncludeUnwarpedCullingVolume_DirectionalShadowState" fullname="Omni.Editor.Manager.Tests.RadialGlobalRenderSystemTests.ResolveIncludeUnwarpedCullingVolume_DirectionalShadowState" methodname="ResolveIncludeUnwarpedCullingVolume_DirectionalShadowState" classname="Omni.Editor.Manager.Tests.RadialGlobalRenderSystemTests" runstate="Runnable" seed="799658360" result="Passed" start-time="2026-11-04 00:02:19Z" end-time="2026-11-04 00:02:19Z" duration="0.001173" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+              </test-suite>
+              <test-suite type="TestFixture" id="1066" name="RadialLodGroupPresentationTests" fullname="Omni.Editor.Manager.Tests.RadialLodGroupPresentationTests" classname="Omni.Editor.Manager.Tests.RadialLodGroupPresentationTests" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-11-04 00:02:19Z" end-time="2026-11-04 00:02:20Z" duration="0.013818" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties />
+                <test-case id="1067" name="ApplyAndRestore_PreserveLogicalPoseAndAuthoringAcrossCameras" fullname="Omni.Editor.Manager.Tests.RadialLodGroupPresentationTests.ApplyAndRestore_PreserveLogicalPoseAndAuthoringAcrossCameras" methodname="ApplyAndRestore_PreserveLogicalPoseAndAuthoringAcrossCameras" classname="Omni.Editor.Manager.Tests.RadialLodGroupPresentationTests" runstate="Runnable" seed="50516588" result="Passed" start-time="2026-11-04 00:02:19Z" end-time="2026-11-04 00:02:20Z" duration="0.007080" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                  <output><![CDATA[Saving results to: C:/Users/kazuh/AppData/LocalLow/DefaultCompany/Universal3DSample\TestResults.xml
+]]></output>
+                </test-case>
+              </test-suite>
+            </test-suite>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

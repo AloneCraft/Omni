@@ -1,0 +1,30 @@
+{
+  "exitCode": 0,
+  "started": "2026-11-04T00:03:44.824779+00:00",
+  "ended": "2026-11-04T00:03:59.618505+00:00",
+  "log": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-edge-13-product-result\\results\\speedtree\\restore.log",
+  "compileErrors": [],
+  "tundraSuccessCount": 1,
+  "lastTundraSuccess": 21585,
+  "lastCompileError": -1,
+  "args": [
+    "C:\\Program Files\\Unity\\Hub\\Editor\\6000.6.6f1\\Editor\\Unity.exe",
+    "-batchmode",
+    "-projectPath",
+    "D:\\CodexTemp\\OmniSampleAcceptance\\20261104-tree-color-04-fix\\fantasy",
+    "-logFile",
+    "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-edge-13-product-result\\results\\speedtree\\restore.log",
+    "-job-worker-count",
+    "4",
+    "-background-job-worker-count",
+    "2",
+    "-acceptanceOutput",
+    "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261104-tree-edge-13-product-result\\results\\speedtree",
+    "-acceptanceStep",
+    "restore",
+    "-force-d3d12",
+    "-quit",
+    "-executeMethod",
+    "SpeedTreeStage.Restore"
+  ]
+}
