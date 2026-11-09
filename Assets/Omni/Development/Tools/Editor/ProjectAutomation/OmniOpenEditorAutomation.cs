@@ -1267,6 +1267,26 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            const string filteredVirtualGeometryPrefix = "run-virtual-geometry-tests:";
+            if (command.StartsWith(filteredVirtualGeometryPrefix, StringComparison.Ordinal))
+            {
+                string testName = command.Substring(filteredVirtualGeometryPrefix.Length).Trim();
+                if (!testName.StartsWith("VirtualGeometry.", StringComparison.Ordinal) ||
+                    !IsValidAbortActiveTestRequestId(testName))
+                {
+                    WriteResponse(id, false, "Invalid VirtualGeometry EditMode test name.");
+                    return;
+                }
+
+                StartTests(
+                    id,
+                    "virtual-geometry-editmode-filtered",
+                    new[] { "Omni.Development.VirtualGeometry.Tests" },
+                    TestMode.EditMode,
+                    new[] { testName });
+                return;
+            }
+
             if (command == "run-moon-tests")
             {
                 StartTests(id, "moon-editmode", new[] { "Omni.Moon.Tests" }, TestMode.EditMode);
