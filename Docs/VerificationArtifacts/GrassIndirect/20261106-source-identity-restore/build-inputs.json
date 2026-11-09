@@ -1,0 +1,13 @@
+{
+  "sourceSha256": {
+    "G:\\Unity\\6.6\\Omni\\Tools\\NativeDrawAdapters\\Grass\\GrassIndirectPlan.cs": "eb981db5c829b56f658ae71062417ec59946de95c131a7ea2aae89d68b7ecff6",
+    "G:\\Unity\\6.6\\Omni\\Tools\\NativeDrawAdapters\\Grass\\GrassSourceIdentity.cs": "8ac69f44f4a024795d48946415fa0d6324e0acc1f02173a13d85c861d080e8f1",
+    "G:\\Unity\\6.6\\Omni\\Tools\\NativeDrawAdapters\\Grass\\GrassEnvironmentSelection.cs": "03e9cf990d2cbd8ab022a1c0a65a8c4e43ca62a85251af84ff1c42f180377151",
+    "G:\\Unity\\6.6\\Omni\\Tools\\NativeDrawAdapters\\Grass\\GrassPackageDigest.cs": "6f53ef497863c22dcf2b7adbb53dd93a2752b0be8f8ae9cdbeebea0646fe262e",
+    "G:\\Unity\\6.6\\Omni\\Tools\\NativeDrawAdapters\\Grass\\PlanCommand.cs": "66a88368c959f20175bf8c09836b2ec798e3e0f04c5fa1452851cb7f8235a708",
+    "G:\\Unity\\6.6\\Omni\\Tools\\NativeDrawAdapters\\Grass\\Tests\\Program.cs": "f7ca68d992359b72e45be6e90327c212e56320ec64e7cc81c3e78da255d7a9c6"
+  },
+  "compilerSha256": "c60b9ab07f8462b53bb4eaa0072f4d53dcffab421af654cf302b111979e25371",
+  "editor": "G:\\Unity\\Editors\\6000.6.8f1\\Editor",
+  "scope": "Standalone planner, not Main Unity compilation or product acceptance."
+}
