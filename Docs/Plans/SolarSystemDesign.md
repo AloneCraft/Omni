@@ -15,6 +15,7 @@ Solar System は、太陽・8 惑星・月と 19 の衛星・準惑星 3 つ(ケ
 
 - Play停止中のGame Viewは既存のHUDとカタログで天体を表示し、表示区分を選択できる。選択時にカメラが夜側にある場合は太陽方向の成分を反転して昼側を見せ、その後の周回・ズームは手動で調整できる。編集時の選択や視点はPlay開始時の天体を変更しない。表示設定と大きさ比較は一時プレビューとし、比較は保存・Play開始・Scene終了時に天体とカメラの元の姿勢を戻す。大きさ比較中は `SolarSystemShading` が天体を同じ向き・強さで照らし、比較終了後は通常の太陽光の計算へ戻る。
 - HUD は `SolarSystemPanel` を使い、`PanelRenderer` の UI リロード通知で現在のルートに構築する。ルート交換時は古いルートを解放して HUD とカタログを接続し直す。無効化時は通知とルートの監視を解除する。再読み込みと再有効化で HUD とカタログセッションが重複しないことは `SolarSystemHudEditModeTests.ReloadAndReenableKeepOneHudAndCatalogSession` が検査する。
+- 既存シーンの HUD だけを移行する場合は Editor 自動操作の `migrate-hud-panel-renderer` を使う。移行前にシーンをバックアップし、通常のシーン生成と同じ `ConfigureHudRenderer` で HUD を構成する。通常生成では `SolarCatalogRuntimeHost` を同じ HUD に接続する。
 - 共通カタログUIはSceneBuilderが既存HUD上のSolarCatalogRuntimeHostへ配線する。プログラムの選択同期だけでは移動しない。天体ボタンの確定は全体表示と地表・安全な近景を切り替える（操作の正本はSolarSystemScalableExploration）。接近8秒・降下14秒（読み込み待ちによる進行減速は別）。通常起動では上記の太陽基準の初期位置を使い、明示preset/tourは指定時に適用する。
 
 ## データと出典
