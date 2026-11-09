@@ -13,7 +13,7 @@ Solar System は、太陽・8 惑星・月と 19 の衛星・準惑星 3 つ(ケ
 - 1 フレームの処理は `SolarSystemDirector.Update`(実行順 −100)が一括で行う: 時計 → 暦 → 天体の Logical 位置と姿勢の書き込み → カメラ → 照明の対象(見かけ最大の天体、露出用)。その後に `SolarSystemShading`(実行順 −90、ExecuteAlways)が天体ごとの太陽方向・放射照度・掩蔽体を shader の global 配列へ書く。ラベルは HUD の `LateUpdate`。
 - Logical と倍精度の変換は `SolarSystemScalarConversion`(`EarthToMoonScalarConversion` と同じ規約を小数ビット数で一般化し、回転成分は float を経由せず小数 126 bit へ丸める)。内部実装との一致をテストで固定する。
 
-- 共通カタログUIはSceneBuilderが既存HUD上のSolarCatalogRuntimeHostへ配線する。プログラムの選択同期だけでは移動しない。天体ボタンの確定は全体表示と地表・安全な近景を切り替える（操作の正本はSolarSystemScalableExploration）。接近8秒・降下14秒（読み込み待ちによる進行減速は別）。起動時の天体相対位置への再配置はしない。明示preset/tour起動は従来の操作として適用する。
+- 共通カタログUIはSceneBuilderが既存HUD上のSolarCatalogRuntimeHostへ配線する。プログラムの選択同期だけでは移動しない。天体ボタンの確定は全体表示と地表・安全な近景を切り替える（操作の正本はSolarSystemScalableExploration）。接近8秒・降下14秒（読み込み待ちによる進行減速は別）。通常起動では上記の太陽基準の初期位置を使い、明示preset/tourは指定時に適用する。
 
 ## データと出典
 
