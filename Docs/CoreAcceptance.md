@@ -74,7 +74,7 @@ $sha = (Get-FileHash -Algorithm SHA256 F:\OmniDistribution\Omni-0.1.0.tgz).Hash
 
 `-Samples` と `-Full` を省くと工程3まで実行する。`-StopAfter shaders` のように指定するとその工程までで止まり、残りは `NotRun` とする。再開時は同じ候補と対象範囲で `-Resume` を指定し、`-StopAfter` を後の工程に変更または省略できる。指定工程が選択範囲外の場合は拒否する。`player` まで実行するには `-Full` が必要である。ただし `-Samples base,grass,outline -WithPlayer` のように指定すると、その集合だけで Player まで進む先行確認になる。これはリリースの証拠にはならない（正式な Player 受入は `-Full`）。`-StopAfter` は工程の選択であり、Unity の非干渉や GPU を使用しないことの保証ではない。現行の代表 Shader 工程も Direct3D を使うため、共有 BGO の描画経路が未受入の環境では実行しない。
 
-途中で失敗したら後続は `NotRun` として残る。結果の正本は `<results>/<RunId>/report.json` で、工程別ディレクトリに環境観測、ログ、画像、Player の記録がある。`-Resume` は候補・Editor・URP 原本・コーパス入力・ランナー・ハーネス・選択サンプルの指紋と、合格済み工程の証跡ハッシュをすべて照合する。失敗工程の再実行は新しい専用コピーを使う。入力を更新した場合は新しい Run ID を使う。
+対象固有の失敗・判定不能は対象別に記録し、同じ工程内の独立した後続対象を続行する。共通の隔離・メモリ監視などの障害で後続の結果を信頼できない場合や、明示した先行 Gate が通らない場合は、理由と未実行対象を記録する。失敗した工程に依存する後続工程は `NotRun` として残る。結果の正本は `<results>/<RunId>/report.json` で、`sample-attempts.json` と工程別の `corpus-execution.json` を合わせて対象別の試行と中断範囲を照合する。`-Resume` は候補・Editor・URP 原本・コーパス入力・ランナー・ハーネス・選択サンプルの指紋と、合格済み工程の証跡ハッシュを照合する。失敗工程の再実行は新しい専用コピーを使う。入力を更新した場合は新しい Run ID を使う。
 
 Grass は、固定した Core の同梱台帳に Editor の完全版、解決済み URP の版と内容 SHA-256 が一致する認定項目が１件あることを、サンプル用 Unity の起動前に確認する。０件・複数件は Grass の失敗として記録する。認定項目がある場合も、通常 Manager が実行時の環境を照合し、生成・描画・復元を受入工程で確認する。
 
