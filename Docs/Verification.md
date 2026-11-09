@@ -99,6 +99,8 @@ Run ID に候補 SHA、Editor 完全版、解決された URP の実体、試験
 
 SolarSystem の Player は地表 `.otp` を外部配信し、Player本体へ同梱しません。共有projectの `StreamingAssets` はUnityが一括コピーするため、ビルド後に `BuildReport.packedAssets` の埋込みが無いことと全入力packのlooseコピーのhash一致を確認し、所有する出力内のコピーだけを除きます。元Assetsを移動・削除せず、除外前のパス・サイズ・SHA-256は `external-packs-excluded.csv` に永続化します。未知・不足・重複・hash不一致・再解析pathは失敗とし、出力 `.otp` ゼロのガードも維持します。Windowsの外部地表packを別途配置する際はこの配布除外の後に行います。
 
+SolarSystem の WebGPU ビルド後は、ディスク上の `ProjectSettings.asset` から WebGL の API 一覧・自動選択、圧縮形式、展開フォールバック、最大メモリの5値だけを復元します。各値が記録した元値または既知の一時値であることを確認し、他の設定変更を保持します。
+
 描画統合回帰の Case、Scene、結果状態と保証境界は [RenderingRegression.md](RenderingRegression.md) を参照します。`Unsupported` と `NotRun` は Passed に集約しません。
 
 コマンド追加・削除時はこの表を更新する前に、実際のValidateScriptと自動化テストを照合します。
