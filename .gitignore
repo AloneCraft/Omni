@@ -210,6 +210,16 @@ __pycache__/
 !/Tools/Invoke-OmniAcceptance.ps1
 # Acceptance harness (Docs/CoreAcceptance.md). Python caches stay ignored by __pycache__/ above.
 !/Tools/SampleProjectAcceptance/
+# Standalone versioned converter checks. Keep other native draw tools and build outputs local.
+!/Tools/VersionedConversionTests/
+/Tools/VersionedConversionTests/*
+!/Tools/VersionedConversionTests/Program.cs
+!/Tools/VersionedConversionTests/VersionedConversionTests.csproj
+!/Tools/NativeDrawAdapters/
+/Tools/NativeDrawAdapters/*
+!/Tools/NativeDrawAdapters/Grass/
+/Tools/NativeDrawAdapters/Grass/*
+!/Tools/NativeDrawAdapters/Grass/GrassPackageDigest.cs
 
 # Release packaging output (Packaging/build_packages.py)
 /dist/
