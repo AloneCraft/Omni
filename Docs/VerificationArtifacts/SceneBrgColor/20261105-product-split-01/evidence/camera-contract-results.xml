@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="5" result="Passed" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-11-05 05:59:46Z" end-time="2026-11-05 05:59:46Z" duration="0.074566">
+  <test-suite type="TestSuite" id="1000" name="Omni" fullname="Omni" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-11-05 05:59:46Z" end-time="2026-11-05 05:59:46Z" duration="0.074566" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="EditMode" />
+    </properties>
+    <test-suite type="Assembly" id="1012" name="Omni.Manager.Tests.dll" fullname="F:/CodexTemp/OmniSampleAcceptance/20261105-dev-ssao-gtao/project/Library/ScriptAssemblies/Omni.Manager.Tests.dll" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-11-05 05:59:46Z" end-time="2026-11-05 05:59:46Z" duration="0.063738" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="64412" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <test-suite type="TestSuite" id="1013" name="Omni" fullname="Omni" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-11-05 05:59:46Z" end-time="2026-11-05 05:59:46Z" duration="0.062502" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="1014" name="Editor" fullname="Omni.Editor" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-11-05 05:59:46Z" end-time="2026-11-05 05:59:46Z" duration="0.061815" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestSuite" id="1015" name="Manager" fullname="Omni.Editor.Manager" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-11-05 05:59:46Z" end-time="2026-11-05 05:59:46Z" duration="0.061243" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-suite type="TestSuite" id="1016" name="Tests" fullname="Omni.Editor.Manager.Tests" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-11-05 05:59:46Z" end-time="2026-11-05 05:59:46Z" duration="0.060558" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-suite type="TestFixture" id="1006" name="RadialSplitProjectionTests" fullname="Omni.Editor.Manager.Tests.RadialSplitProjectionTests" classname="Omni.Editor.Manager.Tests.RadialSplitProjectionTests" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-11-05 05:59:46Z" end-time="2026-11-05 05:59:46Z" duration="0.058161" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties />
+                <test-case id="1007" name="AutomaticProjection_PreservesMappedDepthAndRestoresAuthoredCamera" fullname="Omni.Editor.Manager.Tests.RadialSplitProjectionTests.AutomaticProjection_PreservesMappedDepthAndRestoresAuthoredCamera" methodname="AutomaticProjection_PreservesMappedDepthAndRestoresAuthoredCamera" classname="Omni.Editor.Manager.Tests.RadialSplitProjectionTests" runstate="Runnable" seed="204847086" result="Passed" start-time="2026-11-05 05:59:46Z" end-time="2026-11-05 05:59:46Z" duration="0.027402" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="1011" name="CameraA_B_A_UsesIndependentDepthRowsAndRestoration" fullname="Omni.Editor.Manager.Tests.RadialSplitProjectionTests.CameraA_B_A_UsesIndependentDepthRowsAndRestoration" methodname="CameraA_B_A_UsesIndependentDepthRowsAndRestoration" classname="Omni.Editor.Manager.Tests.RadialSplitProjectionTests" runstate="Runnable" seed="1233797825" result="Passed" start-time="2026-11-05 05:59:46Z" end-time="2026-11-05 05:59:46Z" duration="0.004175" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="1008" name="CustomProjection_IsDeclinedWithoutChangingItsMatrixOrClipValues" fullname="Omni.Editor.Manager.Tests.RadialSplitProjectionTests.CustomProjection_IsDeclinedWithoutChangingItsMatrixOrClipValues" methodname="CustomProjection_IsDeclinedWithoutChangingItsMatrixOrClipValues" classname="Omni.Editor.Manager.Tests.RadialSplitProjectionTests" runstate="Runnable" seed="1100772228" result="Passed" start-time="2026-11-05 05:59:46Z" end-time="2026-11-05 05:59:46Z" duration="0.001322" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="1009" name="NarrowPhysicalFrustum_KeepsMappedCullingAndExistingRestoration" fullname="Omni.Editor.Manager.Tests.RadialSplitProjectionTests.NarrowPhysicalFrustum_KeepsMappedCullingAndExistingRestoration" methodname="NarrowPhysicalFrustum_KeepsMappedCullingAndExistingRestoration" classname="Omni.Editor.Manager.Tests.RadialSplitProjectionTests" runstate="Runnable" seed="1936051837" result="Passed" start-time="2026-11-05 05:59:46Z" end-time="2026-11-05 05:59:46Z" duration="0.000662" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="1010" name="OrthographicProjection_KeepsItsOriginalProjection" fullname="Omni.Editor.Manager.Tests.RadialSplitProjectionTests.OrthographicProjection_KeepsItsOriginalProjection" methodname="OrthographicProjection_KeepsItsOriginalProjection" classname="Omni.Editor.Manager.Tests.RadialSplitProjectionTests" runstate="Runnable" seed="231882567" result="Passed" start-time="2026-11-05 05:59:46Z" end-time="2026-11-05 05:59:46Z" duration="0.001108" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                  <output><![CDATA[Saving results to: C:/Users/kazuh/AppData/LocalLow/DefaultCompany/Omni\TestResults.xml
+Saving results to: C:/Users/kazuh/AppData/LocalLow/DefaultCompany/Omni\TestResults.xml
+]]></output>
+                </test-case>
+              </test-suite>
+            </test-suite>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

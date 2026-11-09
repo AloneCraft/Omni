@@ -1,0 +1,184 @@
+{
+  "createdAt": "2026-11-05T15:35:59.717188+09:00",
+  "method": "Read original PNG bytes only; no image correction or editing. Thresholds use the maximum per-channel absolute difference in 8-bit samples. Visible-tree control is all versus shadow-only; shadows remain enabled. Shadow control is shadow-only versus trees-off.",
+  "stages": [
+    {
+      "stage": "near",
+      "visibleTrees": {
+        "rgbPixelsOver2": 26688,
+        "rgbPixelsOver16": 23168,
+        "rgbaDifferent": 29521,
+        "maximumRgbDifference": 160,
+        "meanAbsoluteRgbDifference": 3.913632973251029
+      },
+      "shadows": {
+        "rgbPixelsOver2": 7691,
+        "rgbPixelsOver16": 6959,
+        "rgbaDifferent": 7898,
+        "maximumRgbDifference": 70,
+        "meanAbsoluteRgbDifference": 0.6041769547325103
+      },
+      "time": 0.07906918972730637,
+      "cameraLogicalPosition": "(0, 10, -26)",
+      "renderNear": 0.30000001192092896,
+      "renderFar": 1000.0,
+      "splitProjection": {
+        "x": 1.0,
+        "y": 1.0,
+        "z": 0.00035572052001953125,
+        "w": 0.35574203729629517
+      },
+      "shadowStrength": 1.0,
+      "features": [
+        {
+          "name": "HeightFog",
+          "material": "HeightFogOriginal_FreeCam",
+          "shader": "Shader Graphs/HeightFog",
+          "shaderPath": "Assets/Radial/User/ThirdParty/FantasyKingdom/Scripts/Fog/HeightFog.shadergraph",
+          "active": true
+        },
+        {
+          "name": "CubeMapFog",
+          "material": "CubeFogOriginal_FreeCam",
+          "shader": "Shader Graphs/URP_FogShader",
+          "shaderPath": "Assets/Radial/User/ThirdParty/FantasyKingdom/Scripts/Fog/URP_FogShader.shadergraph",
+          "active": true
+        },
+        {
+          "name": "ScreenSpaceAmbientOcclusion",
+          "material": "",
+          "shader": "",
+          "shaderPath": "",
+          "active": true
+        }
+      ],
+      "nativeComparison": {
+        "rgbPixelsOver2": 3,
+        "rgbPixelsOver16": 0,
+        "rgbaDifferent": 2064,
+        "maximumRgbDifference": 4,
+        "meanAbsoluteRgbDifference": 0.0015181327160493827
+      },
+      "cascadeSphereMaxDifference": 0.0,
+      "shadowMatrixMaxDifference": 8.940696716308594e-08
+    },
+    {
+      "stage": "far",
+      "visibleTrees": {
+        "rgbPixelsOver2": 23922,
+        "rgbPixelsOver16": 22628,
+        "rgbaDifferent": 25226,
+        "maximumRgbDifference": 125,
+        "meanAbsoluteRgbDifference": 3.1685956790123457
+      },
+      "shadows": {
+        "rgbPixelsOver2": 5003,
+        "rgbPixelsOver16": 4249,
+        "rgbaDifferent": 5131,
+        "maximumRgbDifference": 49,
+        "meanAbsoluteRgbDifference": 0.2699729938271605
+      },
+      "time": 0.07906918972730637,
+      "cameraLogicalPosition": "(0, 14.2378292083740234375, -93.80525970458984375)",
+      "renderNear": 0.30000001192092896,
+      "renderFar": 1000.0,
+      "splitProjection": {
+        "x": 1.0,
+        "y": 1.0,
+        "z": 0.00037556886672973633,
+        "w": 0.3755449056625366
+      },
+      "shadowStrength": 1.0,
+      "features": [
+        {
+          "name": "HeightFog",
+          "material": "HeightFogOriginal_FreeCam",
+          "shader": "Shader Graphs/HeightFog",
+          "shaderPath": "Assets/Radial/User/ThirdParty/FantasyKingdom/Scripts/Fog/HeightFog.shadergraph",
+          "active": true
+        },
+        {
+          "name": "CubeMapFog",
+          "material": "CubeFogOriginal_FreeCam",
+          "shader": "Shader Graphs/URP_FogShader",
+          "shaderPath": "Assets/Radial/User/ThirdParty/FantasyKingdom/Scripts/Fog/URP_FogShader.shadergraph",
+          "active": true
+        },
+        {
+          "name": "ScreenSpaceAmbientOcclusion",
+          "material": "",
+          "shader": "",
+          "shaderPath": "",
+          "active": true
+        }
+      ],
+      "nativeComparison": {
+        "rgbPixelsOver2": 2,
+        "rgbPixelsOver16": 0,
+        "rgbaDifferent": 163,
+        "maximumRgbDifference": 3,
+        "meanAbsoluteRgbDifference": 0.00013374485596707818
+      },
+      "cascadeSphereMaxDifference": 0.0,
+      "shadowMatrixMaxDifference": 5.960464477539063e-08
+    },
+    {
+      "stage": "huge",
+      "visibleTrees": {
+        "rgbPixelsOver2": 26688,
+        "rgbPixelsOver16": 23168,
+        "rgbaDifferent": 29521,
+        "maximumRgbDifference": 160,
+        "meanAbsoluteRgbDifference": 3.913632973251029
+      },
+      "shadows": {
+        "rgbPixelsOver2": 7691,
+        "rgbPixelsOver16": 6959,
+        "rgbaDifferent": 7898,
+        "maximumRgbDifference": 70,
+        "meanAbsoluteRgbDifference": 0.6041769547325103
+      },
+      "time": 0.07906918972730637,
+      "cameraLogicalPosition": "(1000000000000000000000, 10, -26)",
+      "renderNear": 0.30000001192092896,
+      "renderFar": 1000.0,
+      "splitProjection": {
+        "x": 1.0,
+        "y": 1.0,
+        "z": 0.00035572052001953125,
+        "w": 0.35574203729629517
+      },
+      "shadowStrength": 1.0,
+      "features": [
+        {
+          "name": "HeightFog",
+          "material": "HeightFogOriginal_FreeCam",
+          "shader": "Shader Graphs/HeightFog",
+          "shaderPath": "Assets/Radial/User/ThirdParty/FantasyKingdom/Scripts/Fog/HeightFog.shadergraph",
+          "active": true
+        },
+        {
+          "name": "CubeMapFog",
+          "material": "CubeFogOriginal_FreeCam",
+          "shader": "Shader Graphs/URP_FogShader",
+          "shaderPath": "Assets/Radial/User/ThirdParty/FantasyKingdom/Scripts/Fog/URP_FogShader.shadergraph",
+          "active": true
+        },
+        {
+          "name": "ScreenSpaceAmbientOcclusion",
+          "material": "",
+          "shader": "",
+          "shaderPath": "",
+          "active": true
+        }
+      ]
+    }
+  ],
+  "hugeVersusNear": {
+    "rgbPixelsOver2": 0,
+    "rgbPixelsOver16": 0,
+    "rgbaDifferent": 0,
+    "maximumRgbDifference": 0,
+    "meanAbsoluteRgbDifference": 0.0
+  }
+}

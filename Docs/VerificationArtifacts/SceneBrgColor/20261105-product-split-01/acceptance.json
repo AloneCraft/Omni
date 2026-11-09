@@ -1,0 +1,240 @@
+{
+  "runId": "20261105-tree-product-split-01",
+  "coreSha256": "1d2d5d11a0e031b03d39eac0aae4122aa0ec1dc6141b6f6d1980671f294d0647",
+  "updatedAt": "2026-11-05T20:14:51.974524+09:00",
+  "stages": {
+    "runtimeSourceCompile": {
+      "status": "Passed",
+      "sources": 104
+    },
+    "shaderRepresentatives": {
+      "status": "Passed",
+      "compiledStages": 147
+    },
+    "cameraContracts": {
+      "status": "Passed",
+      "tests": 5
+    },
+    "mainCompileExport": {
+      "status": "Passed",
+      "exitCode": 0,
+      "coreHashUnchanged": true
+    },
+    "productFourConditionRender": {
+      "status": "Passed",
+      "fullname": "SpeedTreeObservationTests.Radial",
+      "tests": 1,
+      "allInputsRestored": true
+    },
+    "productMotionHistory": {
+      "status": "Passed",
+      "taskId": "743b016aac3e4e3680469a7f3564d71e",
+      "fullname": "SpeedTreeMotionObservationTests.ProductCameraHistory",
+      "tests": 1,
+      "allInputsRestored": true,
+      "nonFiniteDepthOrMotionPixels": 0,
+      "movingForegroundPixels": 63236,
+      "returnMaxVectorError": 0,
+      "interleavedCameraMaxVectorError": 0
+    },
+    "player": {
+      "status": "Failed",
+      "stage": "Build shader compilation",
+      "runId": "20261105-tree-product-player-clean-03",
+      "taskId": "b2d2dd6543e343779d2603050a4d514b",
+      "environment": {
+        "unity": "6000.6.8f1",
+        "urp": "17.6.0"
+      },
+      "unityReportedBuildResult": "Succeeded",
+      "unexpectedBuildShaderErrors": 1,
+      "reason": "CustomTree DOTS_INSTANCING_ON / _WIND_SHARED: duplicate UnityDOTSInstancing_UserPropertyMetadata buffer. A Succeeded BuildReport does not override compiler errors.",
+      "directDrawEntries": 4,
+      "brgStrippingBefore": 0,
+      "brgStrippingAfter": 0,
+      "playerRuntime": "NotRun",
+      "allInputsRestored": true,
+      "sourceUnchanged": true,
+      "evidence": "player/build03"
+    },
+    "fullSamples": {
+      "status": "NotRun",
+      "note": "Different candidate hashes in the peer corpus ledger are not counted as acceptance of this Core."
+    },
+    "nativeShaderControl": {
+      "status": "Passed",
+      "runId": "20261105-native-tree-dots-urp-probe-02",
+      "taskId": "fec38d1284f44af6a633082da2c806c8",
+      "coreInstalled": false,
+      "namedUrpPassCount": 10,
+      "dotsDeclared": true,
+      "dotsKeywordEnabled": true,
+      "normalErrors": 0,
+      "dotsErrors": 0,
+      "keepAllBefore": 0,
+      "keepAllAfter": 0,
+      "pipelineRestored": true,
+      "allInputsRestored": true,
+      "scope": "Native control only; not candidate Player acceptance. Probe01 shader result is Inconclusive because only fallback pass was selected; its separate Terrain metadata is valid."
+    },
+    "convertedShaderControl": {
+      "status": "PassedAsReproduction",
+      "candidateCore": "1d2d5d11a0e031b03d39eac0aae4122aa0ec1dc6141b6f6d1980671f294d0647",
+      "sourceGraph": "Assets/ThirdParty/FantasyKingdom/Shaders/CustomTree.shadergraph",
+      "convertedGraph": "Assets/Radial/User/ThirdParty/FantasyKingdom/Shaders/CustomTree.shadergraph",
+      "normalErrors": 0,
+      "dotsDuplicateMetadataObserved": true,
+      "namedUrpPassCount": 10,
+      "windPreserved": true,
+      "coreInstalled": true,
+      "sourceUnchanged": true,
+      "allInputsRestored": true,
+      "scope": "One private material/cube via public canonical converter only. Same Graph is used by regular and BRG paths; no Player runtime success."
+    },
+    "buildPolicyPrototype": {
+      "status": "PassedLimitedExperiment",
+      "runId": "20261105-directdraw-bundle-reimport-regression-07",
+      "taskId": "2af22f5a7a43418687d13767147f2552",
+      "normalVariantsKept": 24,
+      "targetDotsExcluded": 20,
+      "controlDotsKept": 20,
+      "buildErrors": 0,
+      "namedUrpPassCount": 10,
+      "dependencyHashUnchanged": true,
+      "badDotsDetectedAgain": true,
+      "diagnosticClearingApiUsed": false,
+      "allInputsRestored": true,
+      "scope": "Sampled variant AssetBundle only. Production build policy and full Player remain separate gates."
+    },
+    "directDrawBuildPolicyTargetedTests": {
+      "testObservation": "Passed",
+      "tests": 16,
+      "execution": "Unavailable after XML completion; original task not Passed",
+      "source7AfterHashesUnchanged": true,
+      "fixtureShaderAndMaterialRemoved": true,
+      "qualification": "candidate/directdraw-policy-02/test-reuse-qualification.json",
+      "resultXml": "candidate/directdraw-policy-02/targeted-tests.xml"
+    },
+    "directDrawBuildPolicyExport": {
+      "status": "Passed",
+      "task": "a4718caece0442da971522b20feb44d0",
+      "coreSha256": "aff87e4f3526c924f83250885532d0a1358f011055772399242d78db4632109a",
+      "receipt": "candidate/directdraw-policy-02/exported.json",
+      "runtimeHlslAndConverterUnchanged": true
+    },
+    "playerPolicy04": {
+      "status": "Failed",
+      "coreSha256": "aff87e4f3526c924f83250885532d0a1358f011055772399242d78db4632109a",
+      "task": "8dd5d05563014d5f91f491f784a6b3cf",
+      "build": "Passed",
+      "convert": "Passed",
+      "playerBuild": "Failed",
+      "playerRuntime": "NotRun",
+      "sourceUnchanged": true,
+      "allInputsRestored": true,
+      "reason": "Real BuildPlayer preprocessing: CustomTree shader dependency hash changed across ForceSynchronousImport|ForceUpdate; production guard correctly refused saved verdict. Root cause under observation.",
+      "receipt": "player/build-policy04/comparison.json"
+    },
+    "graphImportHashObservation05": {
+      "status": "Passed",
+      "task": "7910b3081a5a41faa5584f553e1b22f5",
+      "conditions": 3,
+      "sourceSubsetFiles": 87,
+      "sourceSubsetBytes": 69995807,
+      "allInputsRestored": true,
+      "sourceSubsetUnchanged": true,
+      "fact": "Empty-to-URP import changes Graph dependency hash; empty-to-empty and URP-to-URP stable. Dependency paths and file/meta bytes unchanged.",
+      "artifacts": "player/import-hash05"
+    },
+    "productImportStateAB06": {
+      "status": "Passed",
+      "task": "bce8acf7622d43c59e0e295c10555f5d",
+      "baseline": "Actual old policy reproduced hash guard failure",
+      "candidate": "Private one-helper patch; caller pipeline and hash preserved; normal24, targetDOTS0, removedDOTS20, controlDOTS20, buildError0, normal programs compiled, actual bad-DOTS error redetected",
+      "allInputsRestored": true,
+      "sourceSubsetUnchanged": true,
+      "scope": "Limited sampled AssetBundle and actual-policy unit fixture; product Main and Player are separate gates",
+      "artifacts": "player/import-state-ab06"
+    },
+    "mainImportStateGate07": {
+      "status": "Unavailable",
+      "task": "a2e3fa31a91a4c8b99541a90de6e474e",
+      "sourceApplied": true,
+      "compile": "Tundra1/errorCS0",
+      "tests": "NotRun; no XML",
+      "sampledMemory": 85.742,
+      "ownedUnityStopped": true
+    },
+    "isolatedExactMain17Gate09": {
+      "status": "Passed",
+      "task": "8ec9ebf6615d48f08a9e8a1668b5c086",
+      "tests": 17,
+      "unity": "6000.6.6f1",
+      "urp": "17.6.0",
+      "testFramework": "1.8.0",
+      "inputSystem": "1.20.0",
+      "coreSha256": "9847a6e71a34f5e29c6d912857dfe25cb8dd8282eee202d0911d08b5247cf7c0",
+      "sourceCoreSha256": "8d8a150f71afdd9cfce4a1706e18f495141b51442e4b7a9b3839143607661cb9",
+      "exactCurrentTestSourceHashes": true,
+      "normalUnityExit": true,
+      "allInputsRestored": true,
+      "scope": "Same exact Core + four classes17 in isolated small Main-version project. Unrelated Main assets excluded; not full-project integration or whole Manager.",
+      "artifacts": "candidate/import-state-03"
+    },
+    "playerImportState08": {
+      "status": "Failed",
+      "task": "08f064681c2e4a7faf0652088c654906",
+      "coreSha256": "9847a6e71a34f5e29c6d912857dfe25cb8dd8282eee202d0911d08b5247cf7c0",
+      "build": "Passed",
+      "convert": "Passed",
+      "playerBuild": "Passed",
+      "playerBuildErrors": 0,
+      "playerBuildWarnings": 40,
+      "playerRuntime": "Failed",
+      "actualTreePixels": 81273,
+      "actualShadowPixels": 19104,
+      "splitProjectionEnabled": 1,
+      "rendererFlagsRestored": true,
+      "failure": "CPU Shader.GetGlobalVector shadow strength was0 outside rendering; image contains actual independent tree/shadow contrast. Original auto failure retained. Configured sun + image contrast observer correction is a separate run.",
+      "allInputsRestored": true,
+      "sourceUnchanged": true,
+      "scope": "Small one-scene SpeedTree9 Player; not SpeedTree7/8/whole corpus.",
+      "artifacts": "player/build-import-state08"
+    },
+    "playerShadowObservation09": {
+      "status": "Passed",
+      "task": "fabee22057c644838d88b30300aefc08",
+      "coreSha256": "9847a6e71a34f5e29c6d912857dfe25cb8dd8282eee202d0911d08b5247cf7c0",
+      "editor": "6000.6.8f1",
+      "urp": "17.6.0",
+      "normalJobExitCode": 0,
+      "buildStages": [
+        "build",
+        "convert",
+        "playerBuild",
+        "playerRuntime"
+      ],
+      "playerBuildErrors": 0,
+      "playerBuildWarnings": 40,
+      "playerSceneCount": 1,
+      "playerFailedScenes": 0,
+      "runtimeShaderErrors": [],
+      "contrast": {
+        "trees": 3,
+        "visibleTreePixels": 81273,
+        "shadowPixels": 19104,
+        "shadowStrength": 1.0,
+        "cpuObservedShaderShadowStrength": 0.0,
+        "splitProjectionEnabled": 1.0,
+        "configuredSunActive": true,
+        "restored": true
+      },
+      "allInputsRestored": true,
+      "sourceUnchanged": true,
+      "artifacts": "player/build-shadow-observation09",
+      "scope": "Actual small one-scene SpeedTree9 Player with valid BRG ground and DirectDraw4. Not7/8/all samples or full-project integration.",
+      "previousFailureRetained": "player/build-import-state08"
+    }
+  },
+  "exportReceiptMeaning": "candidate/exported.json preserves the state at export time; later stage results are recorded here and in the original per-stage reports."
+}

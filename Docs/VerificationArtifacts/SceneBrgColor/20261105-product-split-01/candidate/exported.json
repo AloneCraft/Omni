@@ -1,0 +1,8 @@
+{
+  "sha256": "1d2d5d11a0e031b03d39eac0aae4122aa0ec1dc6141b6f6d1980671f294d0647",
+  "sourceCoreSha256": "f61ceaa2017f16aa6f85806332120ee92c99d285f7c2a285abd8850750eb98be",
+  "exporter": "Packaging/build_packages.py core --version 0.1.0",
+  "sourceGate": "../20261105-split-source-representatives-result/comparison.json",
+  "cameraUnitGate": "../20261105-split-camera-contract-tests-result/comparison.json",
+  "productPathRendering": "NotRun"
+}

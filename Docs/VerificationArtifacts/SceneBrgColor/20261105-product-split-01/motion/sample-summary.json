@@ -1,0 +1,50 @@
+[
+  {
+    "file": "motion-sample-0.json",
+    "width": 480,
+    "height": 270,
+    "foreground": 63236,
+    "invalidDepth": 0,
+    "invalidMotion": 0
+  },
+  {
+    "file": "motion-sample-1.json",
+    "width": 480,
+    "height": 270,
+    "foreground": 63236,
+    "invalidDepth": 0,
+    "invalidMotion": 0
+  },
+  {
+    "file": "motion-sample-100.json",
+    "width": 480,
+    "height": 270,
+    "foreground": 63192,
+    "invalidDepth": 0,
+    "invalidMotion": 0
+  },
+  {
+    "file": "motion-sample-101.json",
+    "width": 480,
+    "height": 270,
+    "foreground": 63192,
+    "invalidDepth": 0,
+    "invalidMotion": 0
+  },
+  {
+    "file": "motion-sample-102.json",
+    "width": 480,
+    "height": 270,
+    "foreground": 63192,
+    "invalidDepth": 0,
+    "invalidMotion": 0
+  },
+  {
+    "file": "motion-sample-2.json",
+    "width": 480,
+    "height": 270,
+    "foreground": 63236,
+    "invalidDepth": 0,
+    "invalidMotion": 0
+  }
+]

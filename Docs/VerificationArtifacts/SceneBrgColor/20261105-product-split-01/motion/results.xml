@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="1" result="Passed" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-11-05 06:52:05Z" end-time="2026-11-05 06:52:14Z" duration="8.9641198">
+  <test-suite type="TestSuite" id="1007" name="Universal3DSample" fullname="Universal3DSample" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-11-05 06:52:05Z" end-time="2026-11-05 06:52:14Z" duration="8.964120" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="PlayMode" />
+    </properties>
+    <test-suite type="Assembly" id="1010" name="Omni.SpeedTreeObservation.PlayModeTests.dll" fullname="F:/CodexTemp/OmniSampleAcceptance/20261104-tree-color-04-fix/fantasy/Library/ScriptAssemblies/Omni.SpeedTreeObservation.PlayModeTests.dll" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-11-05 06:52:05Z" end-time="2026-11-05 06:52:14Z" duration="8.955986" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="65372" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="PlayMode" />
+        <property name="EditorOnly" value="False" />
+      </properties>
+      <test-suite type="TestFixture" id="1008" name="SpeedTreeMotionObservationTests" fullname="SpeedTreeMotionObservationTests" classname="SpeedTreeMotionObservationTests" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-11-05 06:52:05Z" end-time="2026-11-05 06:52:14Z" duration="8.954070" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-case id="1009" name="ProductCameraHistory" fullname="SpeedTreeMotionObservationTests.ProductCameraHistory" methodname="ProductCameraHistory" classname="SpeedTreeMotionObservationTests" runstate="Runnable" seed="1723507132" result="Passed" start-time="2026-11-05 06:52:05Z" end-time="2026-11-05 06:52:14Z" duration="8.939401" asserts="0">
+          <properties>
+            <property name="_JOINTYPE" value="UnityCombinatorial" />
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+          <output><![CDATA[The GPU Resident Drawer requires the "BatchRendererGroup Variants" setting to be "Keep All". The current setting will cause errors when building a player because all DOTS instancing shaders will be stripped. To fix, modify Graphics settings and set "BatchRendererGroup Variants" to "Keep All".
+[Omni] GPU オクルージョンカリングが有効ですが、Radial ワープとは併用できません。カリングは実座標の境界ボックスで判定する一方、深度バッファはワープ後の値のため、linearRadius の外側にある物が『隠れている』と誤判定されて消えます（近づくと突然現れる症状）。URP アセット "Desktop" の GPU オクルージョンカリングを無効にしてください。
+[Omni][Scene BRG] LOD0 uses DirectDraw: Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata and remains on the native Radial renderer path. rendererEntityId=1099511652787, backendGeneration=0.
+[Omni][Scene BRG] LOD1 uses DirectDraw: Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata and remains on the native Radial renderer path. rendererEntityId=1099511652786, backendGeneration=0.
+[Omni][Scene BRG] LOD2 uses DirectDraw: Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata and remains on the native Radial renderer path. rendererEntityId=1099511652785, backendGeneration=0.
+[Omni][Scene BRG] LOD3 uses DirectDraw: Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata and remains on the native Radial renderer path. rendererEntityId=1099511652784, backendGeneration=0.
+[Omni][Scene BRG] LOD0 uses DirectDraw: Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata and remains on the native Radial renderer path. rendererEntityId=1099511652799, backendGeneration=0.
+[Omni][Scene BRG] LOD1 uses DirectDraw: Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata and remains on the native Radial renderer path. rendererEntityId=1099511652798, backendGeneration=0.
+[Omni][Scene BRG] LOD2 uses DirectDraw: Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata and remains on the native Radial renderer path. rendererEntityId=1099511652797, backendGeneration=0.
+[Omni][Scene BRG] LOD3 uses DirectDraw: Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata and remains on the native Radial renderer path. rendererEntityId=1099511652796, backendGeneration=0.
+[Omni][Scene BRG] LOD4 uses DirectDraw: Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata and remains on the native Radial renderer path. rendererEntityId=1099511652795, backendGeneration=0.
+[Omni][Scene BRG] LOD0 uses DirectDraw: Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata and remains on the native Radial renderer path. rendererEntityId=1099511652770, backendGeneration=0.
+[Omni][Scene BRG] LOD1 uses DirectDraw: Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata and remains on the native Radial renderer path. rendererEntityId=1099511652769, backendGeneration=0.
+[Omni][Scene BRG] LOD2 uses DirectDraw: Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata and remains on the native Radial renderer path. rendererEntityId=1099511652768, backendGeneration=0.
+[Omni][Scene BRG] LOD3 uses DirectDraw: Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata and remains on the native Radial renderer path. rendererEntityId=1099511652767, backendGeneration=0.
+[Omni][Scene BRG] LOD4 uses DirectDraw: Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata and remains on the native Radial renderer path. rendererEntityId=1099511652766, backendGeneration=0.
+The GPU Resident Drawer requires the "BatchRendererGroup Variants" setting to be "Keep All". The current setting will cause errors when building a player because all DOTS instancing shaders will be stripped. To fix, modify Graphics settings and set "BatchRendererGroup Variants" to "Keep All".
+Saving results to: C:/Users/kazuh/AppData/LocalLow/DefaultCompany/Universal3DSample\TestResults.xml
+]]></output>
+        </test-case>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>
