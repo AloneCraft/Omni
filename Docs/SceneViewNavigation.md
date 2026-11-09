@@ -11,6 +11,7 @@
 - Domain Reload、Scene Reload、Scene View破棄、明示的Camera置換では、古いViewまたはScene世代の比較状態を再利用しません。
 - UI Panel、Toolbar、Overlayが入力点を覆う場合、その入力はScene操作として処理しません。
 - Overlayを非表示にすると進行中のOmni操作とpointer captureを終了し、Unity標準Scene Viewとしてscreen-upをworld-up基準へ正規化します。Logical eye、視線方向、ピッチ、ヨー、zoom、RadialCamera選択、RMB回転基準は維持し、再表示時も非表示前のロールは復元しません。
+- Scene Viewと有効なOverlayの復元時、RMB回転基準がワールド固定なら、Logical eye・視線方向・zoomを維持してロールだけをworld-up基準に一度正規化します。ビュー固定とロール固定の復元姿勢は変更しません。
 
 ## Scene 切替後の条件付き復帰
 

@@ -270,6 +270,30 @@ namespace Omni.Logical
         }
 
         [Test]
+        public void ResetWorldLookRoll_PreservesLogicalEyeForwardAndZoom()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            OmniViewStateRegistry.GetOrCreate(m_SceneView).SceneViewMode = SceneViewWarpMode.Radial;
+            var rotation = global::UnityEngine.Quaternion.Euler(26f, 160f, 37f);
+            Omni.Logical.Position3 requested = CreatePosition(50_000_000f, -20_000_000f, 30_000_000f);
+            Assert.That(Omni.Logical.SceneViewViewportController.TryMoveCamera(m_SceneView, requested, rotation), Is.True);
+            Assert.That(Omni.Logical.SceneViewViewportController.TryGetCameraPosition(m_SceneView, out var before), Is.True);
+            var forward = rotation * global::UnityEngine.Vector3.forward;
+            var expectedUp = global::UnityEngine.Vector3.ProjectOnPlane(global::UnityEngine.Vector3.up, forward).normalized;
+            float size = m_SceneView.size;
+            float distance = m_SceneView.cameraDistance;
+
+            Assert.That(Omni.Logical.SceneViewViewportController.TryResetWorldLookRoll(m_SceneView), Is.True);
+            Assert.That(Omni.Logical.SceneViewViewportController.TryGetCameraPosition(m_SceneView, out var after), Is.True);
+            AssertPositionEqual(before, after);
+            Assert.That(global::UnityEngine.Vector3.Angle(m_SceneView.rotation * global::UnityEngine.Vector3.forward, forward), Is.LessThan(0.001f));
+            Assert.That(global::UnityEngine.Vector3.Angle(m_SceneView.rotation * global::UnityEngine.Vector3.up, expectedUp), Is.LessThan(0.001f));
+            Assert.That(m_SceneView.size, Is.EqualTo(size));
+            Assert.That(m_SceneView.cameraDistance, Is.EqualTo(distance));
+        }
+
+        [Test]
         public void ResetWorldLookPitch_PreservesLogicalEyeAndLevelsPitchAndRoll()
         {
             CreateHiddenSceneView();
