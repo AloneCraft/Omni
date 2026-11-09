@@ -74,6 +74,33 @@ namespace Omni.Asteria.Tests{
             foreach(AsteriaWalkBox b in feet){Assert.That(b.MaxX-b.MinX,Is.EqualTo(AsteriaElevatorModel.PillarSize).Within(1e-6));}
         }
 
+        /// <summary>
+        /// 柱は名所の塔の照らし上げ（頂点の UV2.y = −1 の印）を受けない。受けると夜に足元から白く明るく写り、D2 の降下で通りの上を白い太い線が斜めに伸びた。
+        /// 柱の頂点の UV2.y は 0（照らさない・暗くしない）、同じ kit の塔の頂点は −1（照らす）のまま。
+        /// </summary>
+        [Test]
+        public void PillarsAreNotFloodlitLikeTheTower(){
+            float padAlt=(float)this.world.Node("lander","landingPad").Number("altitude");
+            float py=AsteriaLandmarkModel.PadNorthOffset(this.world);
+            Mesh mesh=AsteriaLandmarkModel.HeroTowers(this.world).Build("ElevatorPillarFloodTest",0);
+            try{
+                Vector3[] v=mesh.vertices;
+                var extras=new System.Collections.Generic.List<Vector4>();
+                mesh.GetUVs(2,extras);
+                Assert.That(extras.Count,Is.EqualTo(v.Length));
+                float top=padAlt-AsteriaElevatorModel.PadThickness;
+                int pillarVertices=0,floodedOthers=0;
+                for(int i=0;i<v.Length;i++){
+                    bool pillar=Mathf.Abs(Mathf.Abs(v[i].x)-AsteriaElevatorModel.PillarOffset)<=AsteriaElevatorModel.PillarSize/2+1e-3f
+                        &&Mathf.Abs(Mathf.Abs(v[i].z-py)-AsteriaElevatorModel.PillarOffset)<=AsteriaElevatorModel.PillarSize/2+1e-3f&&v[i].y<top-1f;
+                    if(pillar){pillarVertices++;Assert.That(extras[i].y,Is.EqualTo(0f),"柱の頂点 "+i+" は照らさない");}
+                    else if(extras[i].y==-1f){floodedOthers++;}
+                }
+                Assert.That(pillarVertices,Is.GreaterThanOrEqualTo(4*24),"柱 4 本の頂点（箱 1 つ 24 頂点）");
+                Assert.That(floodedOthers,Is.GreaterThan(0),"塔は照らし上げのまま");
+            }finally{UnityEngine.Object.DestroyImmediate(mesh);}
+        }
+
         /// <summary>台の上の高さ: 発着台の上面（地表の丸みで 226² / 2R 下がる）から原点 O の Site の高さを引いた値（約 899.95 m）。目の高さから台の高さへの写像は両端で止まる。</summary>
         [Test]
         public void PlatformHeightsMatchThePadTopAndTheFloor(){

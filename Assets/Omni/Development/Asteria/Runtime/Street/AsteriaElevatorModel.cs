@@ -18,7 +18,7 @@ namespace Omni.Asteria{
         public const float OpeningSize=7.1f;
         /// <summary>発着台の板の厚さ（m。AsteriaLandmarkModel.HeroTowers の円柱の高さ）。</summary>
         public const float PadThickness=4f;
-        /// <summary>下に着いたときの台の上面の、通りの床からの高さ（m。床と、床の上 3 cm の導線の発光の帯と同じ面に重ねない）。</summary>
+        /// <summary>下に着いたときの台の上面の、通りの床からの高さ（m。床と、床の上 2 cm の導線の発光の帯と同じ面に重ねない）。</summary>
         public const double BottomClearance=0.08;
 
         /// <summary>柱 4 本の外接箱（通りの局所 x・s、広げる前）。歩行の障害物の元。</summary>
@@ -33,14 +33,20 @@ namespace Omni.Asteria{
 
         /// <summary>
         /// 柱 4 本（名所の塔の Site の局所。発着台の中心は北 padNorth m、柱は地面 y = 0 から発着台の下面 padAltitude − PadThickness まで）を kit へ加える。
+        /// 柱は夜の通りの設備なので、名所の塔の照らし上げ（kit の Occlusion = −1 の印。AsteriaStructurePass.hlsl の flood）を受けない: 受けると、足元から
+        /// 約 300 m の高さまで投光で白く明るく写り（暗い金属の反射率 0.09 でも夜の露出の補償で）、D2 の降下で通りの上を斜めに伸びる白い太い線になった（昼は暗い）。
+        /// kit の UV2 の状態（Occlusion・OcclusionGround・Seed）は柱の間だけ 0（暗くせず、照らさない）にして、元へ戻す。
         /// </summary>
         public static void AddPillars(AsteriaMeshKit kit,float padNorth,float padAltitude){
             float top=padAltitude-PadThickness;
+            float occlusion=kit.Occlusion,ground=kit.OcclusionGround,seed=kit.Seed;
+            kit.Occlusion=0f;kit.OcclusionGround=0f;kit.Seed=0f;
             foreach(int sx in new[]{-1,1}){
                 foreach(int ss in new[]{-1,1}){
                     kit.Box(new Vector3(sx*PillarOffset,top/2,padNorth+ss*PillarOffset),new Vector3(PillarSize,top,PillarSize),AsteriaPart.Dark);
                 }
             }
+            kit.Occlusion=occlusion;kit.OcclusionGround=ground;kit.Seed=seed;
         }
 
         /// <summary>
