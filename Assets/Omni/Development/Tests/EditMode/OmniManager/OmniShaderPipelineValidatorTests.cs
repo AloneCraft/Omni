@@ -76,6 +76,10 @@ namespace Omni.Editor.Manager.Tests
             Assert.AreEqual(1, patched.FixedFunctionConvertedPasses);
             Assert.IsTrue(OmniShaderPipelineValidator.TryValidateText(
                 FixedFunctionStencilSource, path, patched, out string error), error);
+            Assert.IsTrue(OmniShaderPipelineValidator.TryValidateContract(
+                FixedFunctionStencilSource, path, VersionedShaderConverter.ToContract(patched), out string contractError), contractError);
+            Assert.IsFalse(OmniShaderPipelineValidator.TryValidateContract(
+                FixedFunctionStencilSource, path, null, out _), "結果がない場合は変換前検証を通してはいけません。");
 
             string output = patched.Text;
             StringAssert.Contains("Shader \"Omni/Radial/SharedAssets/Shaders/HLSL/StencilOnly\"", output);
