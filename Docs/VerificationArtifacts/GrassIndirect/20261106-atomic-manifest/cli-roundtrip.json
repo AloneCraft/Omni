@@ -1,0 +1,40 @@
+{
+  "status": "Passed",
+  "results": [
+    {
+      "name": "plan",
+      "passed": true,
+      "exitCode": 0,
+      "stdout": "Planned 11 files; dependency=bfe6628cf802b0c34b29c3c78d0787e992fadae73f92e8478fcbdab09c94539f\n",
+      "stderr": ""
+    },
+    {
+      "name": "apply-1",
+      "passed": true,
+      "exitCode": 0,
+      "stdout": "apply completed. Unity import and serialized reference preparation are separate.\n",
+      "stderr": ""
+    },
+    {
+      "name": "restore-1",
+      "passed": true,
+      "exitCode": 0,
+      "stdout": "restore completed. Unity import and serialized reference preparation are separate.\n",
+      "stderr": ""
+    },
+    {
+      "name": "apply-2",
+      "passed": true,
+      "exitCode": 0,
+      "stdout": "apply completed. Unity import and serialized reference preparation are separate.\n",
+      "stderr": ""
+    },
+    {
+      "name": "restore-2",
+      "passed": true,
+      "exitCode": 0,
+      "stdout": "restore completed. Unity import and serialized reference preparation are separate.\n",
+      "stderr": ""
+    }
+  ]
+}

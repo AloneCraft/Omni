@@ -1,0 +1,175 @@
+{
+  "scope": "Pure generation/transaction controls; shader and Player acceptance NotRun",
+  "results": [
+    {
+      "name": "PackageDigest_MatchesIndependentFixtureAndDetectsChanges",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "PackageDigest_OrdersDirectoryBeforeSiblingMeta",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "PackageDigest_OrdersPunctuationAsWindowsPath",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "EnvironmentSelection_RequiresOneQualifiedExactIdentity",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "SourceIdentity_KnownAndInstalledSourcesAreRecognized",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "SourceIdentity_RejectsChangedAddedAndWrongProfile",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "SourceIdentity_RejectsPartiallyRestoredInstalledSource",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "SourceIdentity_RejectsManifestForDifferentSourceRoot",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "SourceIdentity_RejectsManifestForDifferentFingerprints",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "KnownSource_DeterministicPlanAndBridgeHooks",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "UnknownSource_IsRejectedBeforeMutation",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "ApplyAndRepeatedApply_RestoreExactOriginalBytesAndMeta",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "InstalledState_RejectsMissingOrEditedGeneratedAssetsWithoutWrites",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "InstalledState_RejectsChangedSerializedReferencesWithoutWrites",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "ConcurrentSourceEdit_RejectsAllWrites",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "ConcurrentGeneratedEdit_RejectsWholeRestore",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "WriteFailure_RollsBackChangedNativeCodeAndCreatedAssets",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "ManifestJsonRoundtrip_RestoresInstallation",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "UnityJsonEmptyOriginalStrings_PreserveNewFileOwnership",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "CorruptManifest_IsRejected",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "ManifestProfileChange_IsRejected",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "DuplicateManifestPath_IsRejected",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "PreexistingMatchingOutput_IsNotAdopted",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "DirectoryAtOutput_RejectsAllWrites",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "OrphanMetadata_IsNotAdopted",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "ImportedMetadata_RoundtripPreservesSourceGuid",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "EditedImportedMetadata_RejectsWholeRestore",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "RestoreWriteFailure_RollsBackInstallation",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "SerializedReferenceAsset_RestoresExactBytes",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "SerializedJournal_IsDurableBeforeEditAndRestoresAfterCommit",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "SerializedJournal_ConflictsAndFailedPersistencePreserveEvidence",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "UnrelatedNewAsset_PreservesSharedFolderGuid",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "OutputTraversal_IsRejected",
+      "passed": true,
+      "error": ""
+    },
+    {
+      "name": "ContentChange_InvalidatesDependencyIdentity",
+      "passed": true,
+      "error": ""
+    }
+  ]
+}
