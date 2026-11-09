@@ -49,8 +49,10 @@ ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接
 - Shader Graph は出どころ（プロジェクト・URP・ほかのパッケージ）によらず、一般の注入器（`OmniShaderGraphInjector`）で利用者の環境に生成します（Assets 由来は `Assets/Radial/User/...`、Packages 由来は `Assets/Radial/Packages/<パッケージ名>/...`。追跡しない）。
   - 例: URP 同梱の AutodeskInteractive・SpeedTree8_PBRLit・SpeedTree9_URP。
   - URP 同梱の手書き `.shader`（17本。Terrain Lit の閉包4本を含む）と Decal Graph も、同じく対数への切替の準備の段で利用者の環境に生成します（同梱はしません）。元のShaderと生成物の対応は、`OmniStandardUrpSources` の一覧と出力先の規則で決まります（`OmniShaderCatalogResolver`）。生成物は、切替の準備のたびに現在の変換規則で作り直します（内容が同じなら書き込まず、判定はEditorのセッションにつき1回です）。
-- 一般の注入（Vertex の Position）は、物理照明の約束を確かめた URP の Lit／Unlit の SubTarget だけを通します。それ以外は理由付きで止めます（`OmniShaderGraphInjector.TryValidateGeneralSubTargets`）。
-  - 止めるもの: Canvas・UI、2D の Sprite、Six-way、Terrain Lit、URP 以外の Target だけの Graph。
+- 一般の注入（Vertex の Position）の判定リストには URP の Lit／Unlit／Six-Way／Terrain Lit が含まれます。それ以外は理由付きで止めます（`OmniShaderGraphInjector.TryValidateGeneralSubTargets`）。
+  - 止めるもの: Canvas・UI、2D の Sprite、URP 以外の Target だけの Graph。
+  - Six-Way: `diffuseGIData0`〜`2` は物理 surface 属性と同じ同次重みで扱います。表裏・光源・深度の検証シーンは別にあり、変換判定だけで実描画や Player の合格にはしません。
+  - Terrain Lit: 実装の判定リストには含まれますが、既存 `GraphRadialContractTests` は拒否とリストからの除外を期待しています。この不一致を解消して実環境を確認するまで、対応済みとも拒否済みとも扱いません。
   - 専用の経路: Fullscreen と Decal。
   - Fullscreen: 頂点は変換しません。Scene Depth ノード（と Custom Function の `SampleSceneDepth`）は、写像後の深度を物理の深度へ戻して返します。Depth Write を有効にした Graph は、深度のブロック（Eye／Linear01／Raw）の手前に `RadialFullscreenDepth` を挟み、Graph が書く物理の深度を写像後の深度へ直します。写像は視線の向きを保つので、画面の位置はそのままです。「当たらない」画素の印（Eye の 1e20 m 以上、Linear01 の 1 以上、Raw の far）はそのまま書きます。見本は `Assets/Omni/Core/Verification/Functions/Shaders/GraphSamples/DepthMarch.unity`（`Documentation/ShaderGraphSamples.md`）。
   - Decal: 有効な URP Decal SubTarget が 1 つの Graph では、構成に応じて実際に生成される `Alpha`、`MAOSAlpha`、`NormalAlpha`、または `NormalTS` の出力へ、型に合う恒等 Custom Function を接続します。元の式・既定値と BaseColor／Emission／Normal／MAOS の有効設定を維持し、未接続 Normal の入力型・座標空間も保持します。色・発光を使わない構成でも既存の Projector 深度復元へ接続します。有効出力がない・参照や型が壊れている場合は書き換え前に停止します。実効果と Scene／Player の受入は RenderingCoverage の検証で確認します。
@@ -69,7 +71,9 @@ ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接
 | URP Fullscreen | できる（専用の経路） | 頂点は変換しない。Scene Depth は物理の深度へ戻す。Depth Write は `RadialFullscreenDepth` で写像後へ直す。BaseColor の入力が 2 本以上、深度ブロックが無い、は止まる | 同 `:490-660` |
 | URP Decal | できる（専用の経路） | Projector の Pass は頂点を写像しない。立方体の clip z だけを far 面へ固定する（M が大きいと、写像後のシーン深度が物理距離の立方体より奥になり、URP 固定の ZTest Greater が全面で落ちるため。体積の内外は復元位置の clip で判定される）。視点 E が写像中心 C から離れている間（客観の比較表示、E≠C の Observer）は、写像が視線方向を保たず物理の立方体が写像後の床を覆わないため、立方体を画面全体の四角形として描き、復元の目の項は camera packet から読む（Decal の Material は MPB が届かず目が既定 0 のため）。Decal の有効な SubTarget は1つ。構成ごとに生成される Alpha／MAOSAlpha／NormalAlpha／NormalTS を選び、元の式・既定値・Normal の入力型と座標空間を維持する。有効出力がない場合は書き換え前に止まる。Projector の Pass が無い Graph は止まる | `OmniShaderGraphInjector.TryValidateDecalProjectorGraph`、`OmniShaderGraphInjector.DecalFragment.cs`、`RadialMaterialConverter.cs` |
 | TextMeshPro の URP Graph | できる | Lit は論理視線を注入し、Unlit は注入しない | `OmniShaderPipelineValidatorTests.OfficialTmpUrpShaderGraph_...` |
-| Canvas・UI・2D の Sprite・Six-Way・Terrain Lit の SubTarget | できない | 物理照明の約束を確かめていない。`ShaderGraph uses a URP SubTarget whose Radial lighting contract is not verified (<名前>)` で止まる | 同 `:175-178,823-828`、`GraphRadialContractTests.UnverifiedUrpSubTargets_AreRejectedWithTheirName` |
+| URP Six-Way | 判定で許可 | 物理 surface 属性と同じ重みで GI データを扱う。実描画・Player は別途確認する | `OmniShaderGraphInjector.SupportedGeneralSubTargets`、`RadialWarpNode.hlsl` |
+| URP Terrain Lit | 未認定 | 判定リストは許可するが、既存回帰は拒否を期待しており不一致。実行・原因確認が必要 | `OmniShaderGraphInjector.SupportedGeneralSubTargets`、`GraphRadialContractTests` |
+| Canvas・UI・2D の Sprite の SubTarget | 判定で拒否 | 未確認の SubTarget 名を含む理由で止める | `OmniShaderGraphInjector.TryValidateGeneralSubTargets` |
 | URP の SubTarget が無い Graph（HDRP・Built-in・VFX だけの Target） | できない | `ShaderGraph has no URP SubTarget that Omni can make Radial` で止まる。URP 以外の RenderPipeline タグは `OmniShaderPipelineValidator` でも止まる | 同 `:812-816`、`OmniShaderPipelineValidator.cs:49-60` |
 | Sub Graph（`.shadersubgraph`）単体 | 単体では変換しない | 親の Graph を変換するときに、親の中で使われる。単体は走査の対象外 | `RadialMaterialConverter.cs:61-76` |
 | VFX Graph（`.vfx`） | Shader Graph の変換とは別の仕組み | 生成した Shader を取り込みフックで直す | 「VFX Graph」の節 |
