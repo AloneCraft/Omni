@@ -10,7 +10,7 @@ Unity／URP の版ごとに変換器の実装をコピーし、検証済みの�
 
 [選択・catalog・digest の制御結果](../VerificationArtifacts/VersionedConversion/20261108-versioned-current-controls-781/result.json)と[個別項目の原記録](../VerificationArtifacts/VersionedConversion/20261108-versioned-current-controls-781/test-output.txt)では、固定したソースと合成パッケージを用いた .NET 単独試験44件が成功した。記録には試験入力の SHA-256 を含む。Unity import、実 URP の観測、通常の変換入口と catalog の接続、正式受入はこの試験の対象外である。
 
-adapter の回帰クラスは `Omni.Editor.Manager.Tests.VersionedShaderConverterTests`。対象だけを選ぶ場合は `run-editmode-tests:Omni.Editor.Manager.Tests.VersionedShaderConverterTests` を使う。
+adapter の回帰クラスは `Omni.Editor.Manager.Tests.VersionedShaderConverterTests`。対象だけを選ぶ場合は `run-editmode-tests:Omni.Editor.Manager.Tests.VersionedShaderConverterTests` を使う。 実 URP Lit と不正構文を入力に、旧入口と版別 adapter の変換本文・解析結果・照明と固定機能の判定・Pass 診断の表示を照合する。入れ子 include の合成入力では、変換本文に加え、空でない sidecar に必要な include が残ることを検査する。
 
 ## 提案設計
 
