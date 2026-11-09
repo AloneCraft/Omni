@@ -18,7 +18,7 @@ SampleProjects の Grass は通常の Renderer ではなく、独自の CPU 選�
 
 ## 過去設計から引き継ぐ仕様
 
-`RadialPhysicalShadowProjection.md` の物理Camera/影とmapped raster/depthの分離、Camera Component単位のpacket所有権、履歴と復元を維持する。`SceneBrgDirectDrawFallback.md` のDirectDrawはBRG登録を避ける判断であり、任意のComputeやShaderを自動で正しくする判断にはしない。外部描画は `ExternalDrawPaths.Register` に参加し、独自の共有Camera packet writerを追加しない。
+物理Camera/影とmapped raster/depthの分離、Camera Component単位のpacket所有権、履歴と復元を維持する。物理影と画面投影の代表観測は[製品4条件の証跡](../VerificationArtifacts/SceneBrgColor/20261105-product-split-01/README.md)、Camera単位の状態は[共通不変条件](../OmniUniversalInvariants.md)を参照する。`SceneBrgDirectDrawFallback.md` のDirectDrawはBRG登録を避ける判断であり、任意のComputeやShaderを自動で正しくする判断にはしない。外部描画は `ExternalDrawPaths.Register` に参加し、独自の共有Camera packet writerを追加しない。
 
 ## 目的
 
