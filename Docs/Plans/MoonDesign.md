@@ -101,6 +101,8 @@ Moon の既定は地形変位で、粗層の高さを `MoonPomDisplacementProvid
 
 `-moonPomOnly` または URL の `moon-displace=0` は地形変位を無効にし、POM の経路を使う。地形変位を使う状態で `-moonPomWithDisplacement` または URL の `moon-pom=1` を指定すると POM も併用する。以下の POM の説明は視差を有効にした場合の契約である。
 
+地形変位に使う山谷の差は、起動引数 `-moonDisplaceRange <m>` または URL の `moon-displace-range=<m>` で指定できる。指定できる範囲は 0 m より大きく 1 m 以下で、範囲外や数値として読めない場合は既定の 3 cm を使う。
+
 ## 地面の POM(視差オクルージョンマッピング)
 
 `MoonPomMapping` は着地点（緯度 −43.28°、経度 −11.38°）を基準とした等角の立体射影で、粗層の高さテクスチャの座標を求める。基準点での粗層の周期は 2.048 m。
