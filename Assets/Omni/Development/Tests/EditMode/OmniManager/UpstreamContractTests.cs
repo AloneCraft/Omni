@@ -92,9 +92,11 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 Regex.Matches(
                     picking,
-                    @"depth\s*=\s*OmniRadialResolveFragmentDepth\s*\(").Count,
+                    @"depth\s*=\s*OMNI_PICKING_FRAGMENT_DEPTH\s*\(").Count,
                 Is.EqualTo(2),
                 "PickingとSceneSelectionの両方が表示と同じ深度補正を使う必要があります。");
+            StringAssert.Contains("#define OMNI_PICKING_FRAGMENT_DEPTH(position, raster) OmniRadialResolveFragmentDepth(position, raster)",picking,
+                "通常深度と明示的Conservativeの双方を同じCore入口へ接続すること。");
             StringAssert.Contains("color = unity_SelectionID;", picking,
                 "Entities Graphics Pickingはunity_EntityIdからEntityごとのselection IDを返す必要があります。");
         }

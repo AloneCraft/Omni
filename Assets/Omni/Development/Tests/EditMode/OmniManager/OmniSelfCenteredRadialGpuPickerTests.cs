@@ -19,6 +19,26 @@ namespace Omni.Editor.Manager.Tests
     public sealed class OmniSelfCenteredRadialGpuPickerTests
     {
         [Test]
+        public void ScaledPlaneConservativeDefaultAndMpbAreSharedWithPicker()
+        {
+            Shader shader=AssetDatabase.LoadAssetAtPath<Shader>("Assets/Omni/Development/VirtualGeometry/Shaders/RadialScaledPlane.shader");
+            Assert.That(shader,Is.Not.Null);
+            var owner=new GameObject("plane-depth-optin-test");
+            var renderer=owner.AddComponent<MeshRenderer>();
+            var material=new Material(shader);
+            try
+            {
+                renderer.sharedMaterial=material;
+                Assert.That(OmniSelfCenteredRadialGpuPicker.ResolveConservativeDepth(renderer,material,0),Is.EqualTo(1f),
+                    "The plane's existing conservative raster default must reach the generic picker.");
+                var block=new MaterialPropertyBlock();block.SetFloat("_OmniRadialConservativeDepth",0f);renderer.SetPropertyBlock(block);
+                Assert.That(OmniSelfCenteredRadialGpuPicker.ResolveConservativeDepth(renderer,material,0),Is.Zero);
+                block.SetFloat("_OmniRadialConservativeDepth",1f);renderer.SetPropertyBlock(block);
+                Assert.That(OmniSelfCenteredRadialGpuPicker.ResolveConservativeDepth(renderer,material,0),Is.EqualTo(1f));
+            }
+            finally{Object.DestroyImmediate(material);Object.DestroyImmediate(owner);}
+        }
+        [Test]
         public void ConservativeDepthMaterialAndMpb()
         {
             Shader shader = Shader.Find("Omni/SolarSystem/SolarBodyLit");
