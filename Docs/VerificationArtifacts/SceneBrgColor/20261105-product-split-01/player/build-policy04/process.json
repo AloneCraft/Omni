@@ -1,0 +1,29 @@
+{
+  "exitCode": 1,
+  "started": "2026-11-05T09:52:11.204790+00:00",
+  "ended": "2026-11-05T09:53:36.994990+00:00",
+  "log": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-tree-product-player-policy-04-result\\results\\speedtree\\player-build.log",
+  "compileErrors": [],
+  "tundraSuccessCount": 3,
+  "lastTundraSuccess": 435404,
+  "lastCompileError": -1,
+  "args": [
+    "G:\\Unity\\Editors\\6000.6.8f1\\Editor\\Unity.exe",
+    "-batchmode",
+    "-projectPath",
+    "F:\\CodexTemp\\OmniSampleAcceptance\\20261105-player03",
+    "-logFile",
+    "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-tree-product-player-policy-04-result\\results\\speedtree\\player-build.log",
+    "-job-worker-count",
+    "4",
+    "-background-job-worker-count",
+    "2",
+    "-acceptanceOutput",
+    "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-tree-product-player-policy-04-result\\results\\speedtree",
+    "-acceptanceStep",
+    "player-build",
+    "-force-d3d12",
+    "-executeMethod",
+    "SpeedTreePlayerBuild.Run"
+  ]
+}
