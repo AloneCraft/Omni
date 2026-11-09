@@ -1,0 +1,42 @@
+{
+    "stages": [
+        {
+            "stage": "near",
+            "treePixels": 31039,
+            "shadowPixels": 7691,
+            "hasNativeReference": true,
+            "native": {
+                "rgbOver16": 0,
+                "rgbaDifferent": 2064,
+                "maximumRgbDifference": 4
+            }
+        },
+        {
+            "stage": "far",
+            "treePixels": 27062,
+            "shadowPixels": 5003,
+            "hasNativeReference": true,
+            "native": {
+                "rgbOver16": 0,
+                "rgbaDifferent": 163,
+                "maximumRgbDifference": 3
+            }
+        },
+        {
+            "stage": "huge",
+            "treePixels": 31039,
+            "shadowPixels": 7691,
+            "hasNativeReference": false,
+            "native": {
+                "rgbOver16": 0,
+                "rgbaDifferent": 0,
+                "maximumRgbDifference": 0
+            }
+        }
+    ],
+    "hugeVersusNear": {
+        "rgbOver16": 0,
+        "rgbaDifferent": 0,
+        "maximumRgbDifference": 0
+    }
+}

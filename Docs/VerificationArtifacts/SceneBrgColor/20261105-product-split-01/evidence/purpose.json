@@ -1,0 +1,6 @@
+{
+  "purpose": "Verify four requested rendering conditions using the actual packaged product projection producer, without experimental camera or shader-global mutation.",
+  "delta": "Use the applied source and official exporter candidate. Retain same-process standard references, keep fog/SSAO/sun shadows active, and measure tree and shadow presence with separate hidden and shadow-only controls.",
+  "acceptance": "One fully-qualified PlayMode case passes, all three stages visibly draw trees and shadows, standard near and100m RGB differences >16 are zero, Omni near/1e21 RGBA match exactly, all disposable inputs restored.",
+  "held": "No full Manager suite, full corpus or Player build in this gate."
+}
