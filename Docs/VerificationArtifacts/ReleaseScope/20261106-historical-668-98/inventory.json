@@ -1,0 +1,1334 @@
+{
+  "scope": "Historical 29-sample evidence only; not a final scene inventory or applicability decision",
+  "reportPath": "G:\\Unity\\6.3\\SampleProjects\\_maintenance\\runs\\20261105-668-f-full-05\\report.json",
+  "reportSha256": "53d2faa15cb87ae9e79a0a13c927dabc1317542063efe5cfdb7027169b59c2b4",
+  "historicalPackageSha256": "3aaa7fb51117d3869736a9f1879c60394cd04fbaac92666f27396da6d236a485",
+  "targetUnity": "6000.6.8f1",
+  "targetUrp": "17.6.0",
+  "finalPackageSha256": null,
+  "samples": [
+    {
+      "sample": "base",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "a4df2a79a1c4b74f3a2e52525b9bb05855d5560f2b95f35c31447d09d5063c6e",
+      "historicalScenes": [
+        {
+          "path": "Assets/Scenes/Cockpit/CockpitScene.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Scenes/Cockpit/Scenes/ShipSetup.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Scenes/Garden/GardenScene.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Scenes/Oasis/OasisScene.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Scenes/Terminal/TerminalScene.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "cinemachine",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "edb55e13de715111f91962d64d395e8bc6b56ee6ed99f530d519c649c53bec34",
+      "historicalScenes": [
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/2D Samples/2D Fighters.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/2D Samples/2D Platformer/2D Platformer.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/2D Samples/CameraMagnets.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Brain Update Modes.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ClearShot.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Cutscene.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/EarlyLookAtCustomBlend.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FlyAround.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FreeLook Deoccluder.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FreeLook on Spherical Surface.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Impulse Wave.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Lock-on Target.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/MixingCamera.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/PerspectiveToOrthoCustomBlend.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Portals.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/RunningRace.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/SplitScreenCar.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ThirdPersonWithAimMode.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ThirdPersonWithRoadieRun.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "cmnosprite",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "5adb606e9c1b11dc0dce85881c9168d31f5376d8819382ae4607c393de132b28",
+      "historicalScenes": [
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/2D Samples/2D Fighters.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Brain Update Modes.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ClearShot.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Cutscene.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/EarlyLookAtCustomBlend.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FlyAround.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FreeLook Deoccluder.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FreeLook on Spherical Surface.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Impulse Wave.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Lock-on Target.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/MixingCamera.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/PerspectiveToOrthoCustomBlend.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Portals.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/RunningRace.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/SplitScreenCar.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ThirdPersonWithAimMode.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ThirdPersonWithRoadieRun.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "cmnosprite660",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "dd9b97c5b5b46924d876ee2cc30518fa5f71d64842b7af325bff7547b4bba6ef",
+      "historicalScenes": [
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/2D Samples/2D Fighters.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Brain Update Modes.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ClearShot.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Cutscene.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/EarlyLookAtCustomBlend.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FlyAround.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FreeLook Deoccluder.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FreeLook on Spherical Surface.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Impulse Wave.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Lock-on Target.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/MixingCamera.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/PerspectiveToOrthoCustomBlend.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Portals.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/RunningRace.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/SplitScreenCar.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ThirdPersonWithAimMode.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ThirdPersonWithRoadieRun.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "convdecal",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "ee2c04ac294a73215b9165507315c25767093beae87511ea5c63126dcab1f51e",
+      "historicalScenes": [
+        {
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/3D Skybox/3DSkybox.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/MixedFOV/MixedFOV.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/SplitScreen/SplitScreen.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/BlobShadow/BlobShadow.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/PaintSplat/PaintSplat.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/ProxyLighting/ProxyLighting.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/LensFlares/LensFlareShowroom.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/LensFlares/SunFlare.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Lighting/Reflection Probes/Reflection Probes.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/AmbientOcclusion/AmbientOcclusion.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/BlitToRTHandle/BlitToRTHandle.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/DepthBlit/DepthBlit.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/DistortTunnel/DistortTunnel.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/GlitchEffect/GlitchEffect.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/KeepFrame/KeepFrame.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/OcclusionEffect/OcclusionEffect.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/TrailEffect/TrailEffect.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Shaders/Lit/Lit.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "convfplus",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "de47f8a8dc3433f8964f7b869d835c92881348a9eb40fa292c75be5de2095b29",
+      "historicalScenes": [
+        {
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "convfwd",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "ea50c56bc054ad02de33de230758393477715ab8ea3a85ff1fd547219c0a4835",
+      "historicalScenes": [
+        {
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "convlarge",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "25bdae516eccb9a2c96f85b2dd9ff3a281f4a709d72f56b650a10ba1907a1484",
+      "historicalScenes": [
+        {
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "convrg",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "032946d74f41e4de34d4cfc6bd118a93d5f27e47971e907db827bd3a2155b823",
+      "historicalScenes": [
+        {
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "convssao",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "68987e2d5116ff1e9953068661f408074af67a272c06b9f036fb86754f8542cf",
+      "historicalScenes": [
+        {
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/3D Skybox/3DSkybox.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/MixedFOV/MixedFOV.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/SplitScreen/SplitScreen.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/BlobShadow/BlobShadow.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/PaintSplat/PaintSplat.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/ProxyLighting/ProxyLighting.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/LensFlares/LensFlareShowroom.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/LensFlares/SunFlare.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Lighting/Reflection Probes/Reflection Probes.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/AmbientOcclusion/AmbientOcclusion.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/BlitToRTHandle/BlitToRTHandle.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/DepthBlit/DepthBlit.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/DistortTunnel/DistortTunnel.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/GlitchEffect/GlitchEffect.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/KeepFrame/KeepFrame.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/OcclusionEffect/OcclusionEffect.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/TrailEffect/TrailEffect.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Shaders/Lit/Lit.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "convsss",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "43473376df9a030e110172e68cf1a4350713714088a68fbead2c5a1a05ddfafb",
+      "historicalScenes": [
+        {
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "convsssfp",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "3dd15d3c26e5d37d82e192de2e412ed91611b7c1505087d8be6d24baf82a125d",
+      "historicalScenes": [
+        {
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "convsssfwd",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "f9bce95db234a1bcc42dc5cd2587a777bee128b76829fb3c0a31f7cd0d33a55a",
+      "historicalScenes": [
+        {
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "convsssoff",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "4a3704472b2f0093c5507dc5f5451d9395c3d082b207ff5ec929299a4355bad7",
+      "historicalScenes": [
+        {
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "convxr",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "bf2eb666c4fa404bf536b87a85ed979795b98c3e7480946e3722ac942327c467",
+      "historicalScenes": [
+        {
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "duotone",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "1486edb564ff4a041a65e823bbd7ef0a81d5629ee6b2587c61e654a3bda6d7fb",
+      "historicalScenes": [
+        {
+          "path": "Assets/Duotone/Basic.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Duotone/Color.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Duotone/Statue.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Duotone/VFX.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "fantasy",
+      "historicalConversion": "Failed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "f00eaab2f9db222d94d2222eadf86f0e25b56353c4b013d0babc4f32246f9572",
+      "historicalScenes": [
+        {
+          "path": "Assets/ThirdParty/FantasyKingdom/Art/FX/VFX_Files/VFXTestScene.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ThirdParty/FantasyKingdom/Scenes/Demo.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ThirdParty/FantasyKingdom/Scenes/Loader.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ThirdParty/FantasyKingdom/Scenes/SampleScene.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "grass",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "7ad27e3fae440c90b709f7eb3ea48688c4ba6fef301098c8c53ee19a6e04b795",
+      "historicalScenes": [
+        {
+          "path": "Assets/GrassInstancer/Scenes/SampleScene.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "mml",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "ccceda3323265f46093ba0bd64b7ff66ce3339ba874cc696cd9fe7fe079f061e",
+      "historicalScenes": [
+        {
+          "path": "Assets/ThirdParty/MeasuredMaterialLibraryURP/Measured Materials Library/URP/Sample Scenes/AllMaterialsScene.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ThirdParty/MeasuredMaterialLibraryURP/Measured Materials Library/URP/Sample Scenes/IndividualMaterialScene.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "outline",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "d1f7816578b022bd2bbd431e7eb5524e9271a4bffe81aec21ab7499617a945e9",
+      "historicalScenes": [
+        {
+          "path": "Assets/ThirdParty/PerObjectOutlineRenderGraph/Scenes/SampleScene.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "rsuv",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "b3ffebd1fd8bc9cff42e59df0c0f851ef6d0bd3618fce72c084020fb4a39b3ef",
+      "historicalScenes": [
+        {
+          "path": "Assets/Samples/Universal Render Pipeline/17.6.0/Renderer Shader User Value Samples/Scenes/Agora.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal Render Pipeline/17.6.0/Renderer Shader User Value Samples/Scenes/LookDev.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "shadergraph",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "7e1afc62ca0c6225402101d40511c410eeb9f12e09b92e7ae8a4a74ab86bfa24",
+      "historicalScenes": [
+        {
+          "path": "Assets/Samples/Shader Graph/17.6.0/FeatureExamples/Scenes/BiRPFeatureExamplesScene.unity",
+          "exclusion": "sample explicitly targets another pipeline"
+        },
+        {
+          "path": "Assets/Samples/Shader Graph/17.6.0/FeatureExamples/Scenes/HDRPFeatureExampleScene.unity",
+          "exclusion": "sample explicitly targets another pipeline"
+        },
+        {
+          "path": "Assets/Samples/Shader Graph/17.6.0/FeatureExamples/Scenes/URPFeatureExamplesScene.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Shader Graph/17.6.0/ParticleShaders/HDRP_Particles_Shaders.unity",
+          "exclusion": "sample explicitly targets another pipeline"
+        },
+        {
+          "path": "Assets/Samples/Shader Graph/17.6.0/ParticleShaders/URP_Particles_Shaders.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Shader Graph/17.6.0/ProductionReady/Scenes/HDRPProductionReadyShaders.unity",
+          "exclusion": "sample explicitly targets another pipeline"
+        },
+        {
+          "path": "Assets/Samples/Shader Graph/17.6.0/ProductionReady/Scenes/URPProductionReadyShaders.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Shader Graph/17.6.0/Terrain/Scenes/TerrainHDRP.unity",
+          "exclusion": "sample explicitly targets another pipeline"
+        },
+        {
+          "path": "Assets/Samples/Shader Graph/17.6.0/Terrain/Scenes/TerrainURP.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Shader Graph/17.6.0/UGUIShaders/Scenes/UISampleScene.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "shadingrate",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "8eef160705a95d3dd1ceaa6d5bb8bd4267670589a29c035d0177759d17109e61",
+      "historicalScenes": [
+        {
+          "path": "Assets/ThirdParty/ShadingRateDemo/Scenes/LOD.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/ThirdParty/ShadingRateDemo/Scenes/MDI-Demo.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "toon",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "60c4fab001f3229389ecf5fa1c95dea0fe9b0945c658986a848d0956fbe3bb49",
+      "historicalScenes": [
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/AngelRing/AngelRing.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/BoxProjection/BoxProjection.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/Cube_HardEdge/Cube_HardEdge.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/EmissiveAnimation/EmissiveAnimation.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/KageBall/KageBall.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/LightAndShadows/LightAndShadows.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/LightAndShadows_BakedLight/LightAndShadows_BakedLight.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/MatCapMask/MatCapMask.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/Mirror/MirrorTest.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/NormalMap/NormalMap.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/PointLightTest/PointLightTest.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/SceneLights Hi-Cut_Filter Test/SceneLights Hi-Cut_Filter Test.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/ShaderBall/ShaderBall.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/UnityChan/UnityChan.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/UnityChan_CelLook/UnityChan_CelLook.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/UnityChan_Emissive/UnityChan_Emissive.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/UnityChan_Firefly/UnityChan_Firefly.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/UnityChan_LightCulling/UnityChan_LightCulling.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "urp",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "805829b79ef7735d3a206c6f4e6330e59e1f0105cb432f2db333a3e8fa0de799",
+      "historicalScenes": [
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/3D Skybox/3DSkybox.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/MixedFOV/MixedFOV.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/SplitScreen/SplitScreen.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/BlobShadow/BlobShadow.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/PaintSplat/PaintSplat.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/ProxyLighting/ProxyLighting.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/LensFlares/LensFlareShowroom.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/LensFlares/SunFlare.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Lighting/Reflection Probes/Reflection Probes.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/AmbientOcclusion/AmbientOcclusion.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/BlitToRTHandle/BlitToRTHandle.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/DepthBlit/DepthBlit.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/DistortTunnel/DistortTunnel.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/GlitchEffect/GlitchEffect.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/KeepFrame/KeepFrame.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/OcclusionEffect/OcclusionEffect.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/TrailEffect/TrailEffect.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Shaders/Lit/Lit.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "urpfog",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "21cbfa8a3199f8fbe0551fac72ace5a5cf99261683cfa53f2c63393c774faf8c",
+      "historicalScenes": [
+        {
+          "path": "Assets/URPFog/Scenes/SampleScene.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/URPFog/Scenes/TransparentScene.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "vfx",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "900b69fb329e0feacc8f759612567ecfddc60e67723ae96b5904744f54ded89b",
+      "historicalScenes": [
+        {
+          "path": "Assets/Samples/Visual Effect Graph/17.6.0/VFXLearningTemplates/Scenes/HDRP_VFX_Learning_Templates.unity",
+          "exclusion": "sample explicitly targets another pipeline"
+        },
+        {
+          "path": "Assets/Samples/Visual Effect Graph/17.6.0/VFXLearningTemplates/Scenes/URP_VFX_Learning_Templates.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "volumetric",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "3b8161406af0c1a3aa0f4f9d9879c44a3fe75d33da1a679c3b80bfa3657f2892",
+      "historicalScenes": [
+        {
+          "path": "Assets/VolumetricTests/Scenes/VolumetricFog_Orthographic.unity",
+          "exclusion": ""
+        },
+        {
+          "path": "Assets/VolumetricTests/Scenes/VolumetricFog_Perspective.unity",
+          "exclusion": ""
+        }
+      ]
+    },
+    {
+      "sample": "water",
+      "historicalConversion": "Passed",
+      "historicalPlayer": "Unavailable",
+      "finalCandidateConversion": "NotRun",
+      "finalCandidatePlayer": "NotRun",
+      "scopeDisposition": "Unresolved; reconcile with current source and authored pipeline",
+      "historicalBaselineSha256": "1b4232c64a95122cb3fcc295f4cce0e2d2e5c6cd974f162d0e79361a40089d97",
+      "historicalScenes": [
+        {
+          "path": "Assets/Samples/URP Water System/3.0.0/Water Effects Buffers/WaterEffectBuffers.unity",
+          "exclusion": ""
+        }
+      ]
+    }
+  ]
+}

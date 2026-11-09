@@ -1,0 +1,2639 @@
+{
+  "scope": "Static build list and GUIDs; Player execution is NotRun",
+  "sourceInventorySha256": "d72672442551878c7fb26930cbdf574f885244e47e1816121de2dde818e98667",
+  "samples": [
+    {
+      "sample": "base",
+      "status": "Observed",
+      "buildSettingsSha256": "743e527c6e73fe9471a7b0b6e7b76c2b2b16a2171fa9118fb81e8274ee7fe745",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/Scenes/Cockpit/CockpitScene.unity",
+          "guid": "b78a0ca5d851e4ddf993dcc6feab56d0",
+          "metaGuid": "b78a0ca5d851e4ddf993dcc6feab56d0",
+          "guidMatches": true,
+          "sceneSha256": "20f52db9f94b13de5b1dc27d9e75770a302c694a74407f4f009adfc0f2008400",
+          "metaSha256": "d8f6ecb3322b3e61ac4866013a005e8cec135a70f14908ef935d21c09f7d05f0"
+        },
+        {
+          "index": 1,
+          "enabled": true,
+          "path": "Assets/Scenes/Garden/GardenScene.unity",
+          "guid": "81e71078978223e4c8ffbf973484c9c5",
+          "metaGuid": "81e71078978223e4c8ffbf973484c9c5",
+          "guidMatches": true,
+          "sceneSha256": "c86dcd6be5e5201024e17be2f4ec44b042d0cc6dbb6ac20aa2087563b4733a24",
+          "metaSha256": "44c1487aa4b973655478d488ee3416ac38be2fdaf7f4d66c8131393173b0f63b"
+        },
+        {
+          "index": 2,
+          "enabled": true,
+          "path": "Assets/Scenes/Oasis/OasisScene.unity",
+          "guid": "9fa2ba603a3424f9bafa4119f837f2bc",
+          "metaGuid": "9fa2ba603a3424f9bafa4119f837f2bc",
+          "guidMatches": true,
+          "sceneSha256": "801405e9de7b4e37461dc8bb515cf75bd5f3345d9d29ccbea7258ee62600a49d",
+          "metaSha256": "b8e2db31a11f2c53c11ee149ab44b8905b1b2b853dba7d6884f7b08bb9d1d6ec"
+        },
+        {
+          "index": 3,
+          "enabled": true,
+          "path": "Assets/Scenes/Terminal/TerminalScene.unity",
+          "guid": "4496a3dbb8d263043a4460bac5382ac5",
+          "metaGuid": "4496a3dbb8d263043a4460bac5382ac5",
+          "guidMatches": true,
+          "sceneSha256": "da57be39138d8e7011aaab5a662078035df057ad7744c00de0ddbdbe92c9c103",
+          "metaSha256": "d241ca7df948dd991c53b9c0a0539d3ef446d1657de42b3d4face77ef179a7db"
+        }
+      ]
+    },
+    {
+      "sample": "cinemachine",
+      "status": "Observed",
+      "buildSettingsSha256": "cdba40b1ea020adb8d953223f4a7237972a6df16ac3cdb1cedb82df9e885a09c",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/2D Samples/2D Fighters.unity",
+          "guid": "e5f5ea43970d64fd4ba247ad73f2dc9d",
+          "metaGuid": "e5f5ea43970d64fd4ba247ad73f2dc9d",
+          "guidMatches": true,
+          "sceneSha256": "5844b279b75f0becb9aad57589cc3686453e3322758dc2c5fa0af32cfb8b6349",
+          "metaSha256": "50faf58a3040537159e0312d822148931506c21832df96728e16137409f5e705"
+        },
+        {
+          "index": 1,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/2D Samples/2D Platformer/2D Platformer.unity",
+          "guid": "c1eab68f08020dd4bbfd5b532ea257a0",
+          "metaGuid": "c1eab68f08020dd4bbfd5b532ea257a0",
+          "guidMatches": true,
+          "sceneSha256": "d3de4b881367121258c66b93e85c595bb22bb44d03233de7fa53afcad70a8506",
+          "metaSha256": "5e6e7b880c32a52d08f30b0ebdcf4a65acd1bfd8c16ed2d7a803f803b837754a"
+        },
+        {
+          "index": 2,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/2D Samples/CameraMagnets.unity",
+          "guid": "a6a1f32effde74f99a75a21b4ccae493",
+          "metaGuid": "a6a1f32effde74f99a75a21b4ccae493",
+          "guidMatches": true,
+          "sceneSha256": "7c6acff03a848dafd22d8c9d99485b6f6673388d4fa3fa609e467ef4f5ebfa40",
+          "metaSha256": "09dfe0f5d2457a2cca393fb80037bd4aa6e8427cfc0e4f3764ca31be07d861d3"
+        },
+        {
+          "index": 3,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Brain Update Modes.unity",
+          "guid": "b650d2f163fd2e24cbb94d43c37cc8ef",
+          "metaGuid": "b650d2f163fd2e24cbb94d43c37cc8ef",
+          "guidMatches": true,
+          "sceneSha256": "48133a468481295f23f8b8d6c09f94d20a78099ee12eb9ff6e6e49911a0fb667",
+          "metaSha256": "8fb67890e2cefd8d00654b0de990227c284ce39bb2846d6d5cedbb1b7ad04eb3"
+        },
+        {
+          "index": 4,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ClearShot.unity",
+          "guid": "1a3dd341d5189479e82f47c12b97bb16",
+          "metaGuid": "1a3dd341d5189479e82f47c12b97bb16",
+          "guidMatches": true,
+          "sceneSha256": "da34034790a2b05df6c368b4f47e2d2b75ca24a6791c4978dfdb8bda88d369f0",
+          "metaSha256": "af8bd5f40c47360300b39489a7bf95444be93b73107b099d5d2bbb1436478f6f"
+        },
+        {
+          "index": 5,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Cutscene.unity",
+          "guid": "9bc26477942687f41b51df397272e2b8",
+          "metaGuid": "9bc26477942687f41b51df397272e2b8",
+          "guidMatches": true,
+          "sceneSha256": "84633f32c80fd689ba53190f5229e4d99c8bcf2e932f89a7f707f658a0416e4c",
+          "metaSha256": "71dfd44577fa399e4f29b8e6eaa0f921c0424f38cae8ac47ff06d5146c4c8e9b"
+        },
+        {
+          "index": 6,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/EarlyLookAtCustomBlend.unity",
+          "guid": "94248086d638fc941b256c4632768b67",
+          "metaGuid": "94248086d638fc941b256c4632768b67",
+          "guidMatches": true,
+          "sceneSha256": "43b39f420e51900812df05536be28be810208c7d14accffe2f6ea5f92ce4d211",
+          "metaSha256": "cff66064764c748d3f4ca2f0bf4f6fe91569eb9fb74e137db828c37dc52efa78"
+        },
+        {
+          "index": 7,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FlyAround.unity",
+          "guid": "434259b236a4d1a449fb55c46da8640d",
+          "metaGuid": "434259b236a4d1a449fb55c46da8640d",
+          "guidMatches": true,
+          "sceneSha256": "52d6fdc52e56d94e26ae085ada498da14b20c11c7909f837f35f365522b8f024",
+          "metaSha256": "843cddebaf096ce326bd3eb36f8edf6c6cdc905e212c97feade461d24108a8e0"
+        },
+        {
+          "index": 8,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FreeLook Deoccluder.unity",
+          "guid": "bfeacd1ee4d9548088f511187a26e202",
+          "metaGuid": "bfeacd1ee4d9548088f511187a26e202",
+          "guidMatches": true,
+          "sceneSha256": "ccea8ba7694a7adb908b309c8421886dfadb899e550db7c21f73539b9181d34c",
+          "metaSha256": "bf7da63fc0458be0925581a264d110b797a6b08a9f38abfb6e88dac78ffc39f1"
+        },
+        {
+          "index": 9,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FreeLook on Spherical Surface.unity",
+          "guid": "d44947ca7415b4847b5233cda7b33857",
+          "metaGuid": "d44947ca7415b4847b5233cda7b33857",
+          "guidMatches": true,
+          "sceneSha256": "03798d1c38e6ca25b398569cf2999587618dbc91e6fa6e2f7a7bf1d4720c4ba9",
+          "metaSha256": "276b229f24d06025ac0e2fdc3f4fc6f0151513e401952a4e061b02690b4c0ca0"
+        },
+        {
+          "index": 10,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Impulse Wave.unity",
+          "guid": "dc1915d470ac445e5a8802ef795f3f82",
+          "metaGuid": "dc1915d470ac445e5a8802ef795f3f82",
+          "guidMatches": true,
+          "sceneSha256": "d337ee70d810400d67a463d44410c7b27219c0f3f937e817171aa8e50dd755cd",
+          "metaSha256": "503a7df784ea9b2ca41e320f16d5190711be53b3d0284c8ca40fcf20695e1554"
+        },
+        {
+          "index": 11,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Lock-on Target.unity",
+          "guid": "783c9fbf55d5840e29956295885dd09c",
+          "metaGuid": "783c9fbf55d5840e29956295885dd09c",
+          "guidMatches": true,
+          "sceneSha256": "591c3f5a563fd5a566049a50df729e14614e83baec540e870ae2a68f717d7fc6",
+          "metaSha256": "9736b0aad53dc503498886237e4a62becd587f318bbac463b3d580f20ebaafb5"
+        },
+        {
+          "index": 12,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/MixingCamera.unity",
+          "guid": "17432b745f575bc4db568a4941f2ca8b",
+          "metaGuid": "17432b745f575bc4db568a4941f2ca8b",
+          "guidMatches": true,
+          "sceneSha256": "700f6c35464969741c076d0c4f9ff94075766d4f082439f4bc7b16dac6b3cab7",
+          "metaSha256": "c41ecd475e180a38c5099d7aadf26e00bbe348d196a7945c6b558e99b33a3383"
+        },
+        {
+          "index": 13,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/PerspectiveToOrthoCustomBlend.unity",
+          "guid": "1dee4a973cb5fa64fae8fe879447f36a",
+          "metaGuid": "1dee4a973cb5fa64fae8fe879447f36a",
+          "guidMatches": true,
+          "sceneSha256": "52e393665b1c5e21678d6ea49cb04eccbdabe46c48cc32bfa4018c118a8b275c",
+          "metaSha256": "bfb9033ab520fc316820e6cf8c96e00d8a4bccbbd04fa1499867171791208e7a"
+        },
+        {
+          "index": 14,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Portals.unity",
+          "guid": "e644003c5c5f8024ca8c80df9b37e28f",
+          "metaGuid": "e644003c5c5f8024ca8c80df9b37e28f",
+          "guidMatches": true,
+          "sceneSha256": "4d6b19f9a862b6e93d5b6d5aa2498930c62968c109c8f37d45676cf1d4c9ece7",
+          "metaSha256": "a3d798be7acd176f48efa1b5a416a8e7a4c0fddc113ebbff8a57f0f3f7443feb"
+        },
+        {
+          "index": 15,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/RunningRace.unity",
+          "guid": "7892859b465654880a1f6cfcb522b62c",
+          "metaGuid": "7892859b465654880a1f6cfcb522b62c",
+          "guidMatches": true,
+          "sceneSha256": "7b4c6ce6f4f1ceb277d0be607dd8aadb85aff95db33e000a131670c428db7c50",
+          "metaSha256": "9b50ea1ddf7f3638ebbb74837622745907fcf8f740aa0ab90a9d34568366d221"
+        },
+        {
+          "index": 16,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/SplitScreenCar.unity",
+          "guid": "ce55d503fab1c1a438c23c5717b834f0",
+          "metaGuid": "ce55d503fab1c1a438c23c5717b834f0",
+          "guidMatches": true,
+          "sceneSha256": "e5bfef14de1f9611a90f646d04075eafbfe9db283e4aff8289efd28c236bba46",
+          "metaSha256": "f23f0bd14306549918832b8564af6ca1516e82c5e8e017f637b1795eb11004d1"
+        },
+        {
+          "index": 17,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ThirdPersonWithAimMode.unity",
+          "guid": "ec37fdd5b9855a34da58742be58a2591",
+          "metaGuid": "ec37fdd5b9855a34da58742be58a2591",
+          "guidMatches": true,
+          "sceneSha256": "fe9db6a2f39214d3fc643a82080b70ab5348851d8f5b953ae850762d1903a26b",
+          "metaSha256": "255795eb2ff90e4385609a2bee8ce300f5347d7851e24643d6e5fc9f91e859cb"
+        },
+        {
+          "index": 18,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ThirdPersonWithRoadieRun.unity",
+          "guid": "5c0817c13dcee9a489ef55dc4912493c",
+          "metaGuid": "5c0817c13dcee9a489ef55dc4912493c",
+          "guidMatches": true,
+          "sceneSha256": "ad7e9e910bccece272075c1a95a72d885592ae32cbeca8c8a29f35441d5a8b69",
+          "metaSha256": "9947e3edf1ff12aeb56b0fea86be030c208c22b4ae5b1c294c63ed356be0a07d"
+        }
+      ]
+    },
+    {
+      "sample": "cmnosprite",
+      "status": "Observed",
+      "buildSettingsSha256": "9881892e9f9b18cbfc7aaa5e0b71fda0cabe55e0343ad46e1d1f570185a97bd6",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/2D Samples/2D Fighters.unity",
+          "guid": "e5f5ea43970d64fd4ba247ad73f2dc9d",
+          "metaGuid": "e5f5ea43970d64fd4ba247ad73f2dc9d",
+          "guidMatches": true,
+          "sceneSha256": "5844b279b75f0becb9aad57589cc3686453e3322758dc2c5fa0af32cfb8b6349",
+          "metaSha256": "50faf58a3040537159e0312d822148931506c21832df96728e16137409f5e705"
+        },
+        {
+          "index": 1,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Brain Update Modes.unity",
+          "guid": "b650d2f163fd2e24cbb94d43c37cc8ef",
+          "metaGuid": "b650d2f163fd2e24cbb94d43c37cc8ef",
+          "guidMatches": true,
+          "sceneSha256": "48133a468481295f23f8b8d6c09f94d20a78099ee12eb9ff6e6e49911a0fb667",
+          "metaSha256": "8fb67890e2cefd8d00654b0de990227c284ce39bb2846d6d5cedbb1b7ad04eb3"
+        },
+        {
+          "index": 2,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ClearShot.unity",
+          "guid": "1a3dd341d5189479e82f47c12b97bb16",
+          "metaGuid": "1a3dd341d5189479e82f47c12b97bb16",
+          "guidMatches": true,
+          "sceneSha256": "da34034790a2b05df6c368b4f47e2d2b75ca24a6791c4978dfdb8bda88d369f0",
+          "metaSha256": "af8bd5f40c47360300b39489a7bf95444be93b73107b099d5d2bbb1436478f6f"
+        },
+        {
+          "index": 3,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Cutscene.unity",
+          "guid": "9bc26477942687f41b51df397272e2b8",
+          "metaGuid": "9bc26477942687f41b51df397272e2b8",
+          "guidMatches": true,
+          "sceneSha256": "84633f32c80fd689ba53190f5229e4d99c8bcf2e932f89a7f707f658a0416e4c",
+          "metaSha256": "71dfd44577fa399e4f29b8e6eaa0f921c0424f38cae8ac47ff06d5146c4c8e9b"
+        },
+        {
+          "index": 4,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/EarlyLookAtCustomBlend.unity",
+          "guid": "94248086d638fc941b256c4632768b67",
+          "metaGuid": "94248086d638fc941b256c4632768b67",
+          "guidMatches": true,
+          "sceneSha256": "43b39f420e51900812df05536be28be810208c7d14accffe2f6ea5f92ce4d211",
+          "metaSha256": "cff66064764c748d3f4ca2f0bf4f6fe91569eb9fb74e137db828c37dc52efa78"
+        },
+        {
+          "index": 5,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FlyAround.unity",
+          "guid": "434259b236a4d1a449fb55c46da8640d",
+          "metaGuid": "434259b236a4d1a449fb55c46da8640d",
+          "guidMatches": true,
+          "sceneSha256": "52d6fdc52e56d94e26ae085ada498da14b20c11c7909f837f35f365522b8f024",
+          "metaSha256": "843cddebaf096ce326bd3eb36f8edf6c6cdc905e212c97feade461d24108a8e0"
+        },
+        {
+          "index": 6,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FreeLook Deoccluder.unity",
+          "guid": "bfeacd1ee4d9548088f511187a26e202",
+          "metaGuid": "bfeacd1ee4d9548088f511187a26e202",
+          "guidMatches": true,
+          "sceneSha256": "ccea8ba7694a7adb908b309c8421886dfadb899e550db7c21f73539b9181d34c",
+          "metaSha256": "bf7da63fc0458be0925581a264d110b797a6b08a9f38abfb6e88dac78ffc39f1"
+        },
+        {
+          "index": 7,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FreeLook on Spherical Surface.unity",
+          "guid": "d44947ca7415b4847b5233cda7b33857",
+          "metaGuid": "d44947ca7415b4847b5233cda7b33857",
+          "guidMatches": true,
+          "sceneSha256": "03798d1c38e6ca25b398569cf2999587618dbc91e6fa6e2f7a7bf1d4720c4ba9",
+          "metaSha256": "276b229f24d06025ac0e2fdc3f4fc6f0151513e401952a4e061b02690b4c0ca0"
+        },
+        {
+          "index": 8,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Impulse Wave.unity",
+          "guid": "dc1915d470ac445e5a8802ef795f3f82",
+          "metaGuid": "dc1915d470ac445e5a8802ef795f3f82",
+          "guidMatches": true,
+          "sceneSha256": "d337ee70d810400d67a463d44410c7b27219c0f3f937e817171aa8e50dd755cd",
+          "metaSha256": "503a7df784ea9b2ca41e320f16d5190711be53b3d0284c8ca40fcf20695e1554"
+        },
+        {
+          "index": 9,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Lock-on Target.unity",
+          "guid": "783c9fbf55d5840e29956295885dd09c",
+          "metaGuid": "783c9fbf55d5840e29956295885dd09c",
+          "guidMatches": true,
+          "sceneSha256": "591c3f5a563fd5a566049a50df729e14614e83baec540e870ae2a68f717d7fc6",
+          "metaSha256": "9736b0aad53dc503498886237e4a62becd587f318bbac463b3d580f20ebaafb5"
+        },
+        {
+          "index": 10,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/MixingCamera.unity",
+          "guid": "17432b745f575bc4db568a4941f2ca8b",
+          "metaGuid": "17432b745f575bc4db568a4941f2ca8b",
+          "guidMatches": true,
+          "sceneSha256": "700f6c35464969741c076d0c4f9ff94075766d4f082439f4bc7b16dac6b3cab7",
+          "metaSha256": "c41ecd475e180a38c5099d7aadf26e00bbe348d196a7945c6b558e99b33a3383"
+        },
+        {
+          "index": 11,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/PerspectiveToOrthoCustomBlend.unity",
+          "guid": "1dee4a973cb5fa64fae8fe879447f36a",
+          "metaGuid": "1dee4a973cb5fa64fae8fe879447f36a",
+          "guidMatches": true,
+          "sceneSha256": "52e393665b1c5e21678d6ea49cb04eccbdabe46c48cc32bfa4018c118a8b275c",
+          "metaSha256": "bfb9033ab520fc316820e6cf8c96e00d8a4bccbbd04fa1499867171791208e7a"
+        },
+        {
+          "index": 12,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Portals.unity",
+          "guid": "e644003c5c5f8024ca8c80df9b37e28f",
+          "metaGuid": "e644003c5c5f8024ca8c80df9b37e28f",
+          "guidMatches": true,
+          "sceneSha256": "4d6b19f9a862b6e93d5b6d5aa2498930c62968c109c8f37d45676cf1d4c9ece7",
+          "metaSha256": "a3d798be7acd176f48efa1b5a416a8e7a4c0fddc113ebbff8a57f0f3f7443feb"
+        },
+        {
+          "index": 13,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/RunningRace.unity",
+          "guid": "7892859b465654880a1f6cfcb522b62c",
+          "metaGuid": "7892859b465654880a1f6cfcb522b62c",
+          "guidMatches": true,
+          "sceneSha256": "7b4c6ce6f4f1ceb277d0be607dd8aadb85aff95db33e000a131670c428db7c50",
+          "metaSha256": "9b50ea1ddf7f3638ebbb74837622745907fcf8f740aa0ab90a9d34568366d221"
+        },
+        {
+          "index": 14,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/SplitScreenCar.unity",
+          "guid": "ce55d503fab1c1a438c23c5717b834f0",
+          "metaGuid": "ce55d503fab1c1a438c23c5717b834f0",
+          "guidMatches": true,
+          "sceneSha256": "e5bfef14de1f9611a90f646d04075eafbfe9db283e4aff8289efd28c236bba46",
+          "metaSha256": "f23f0bd14306549918832b8564af6ca1516e82c5e8e017f637b1795eb11004d1"
+        },
+        {
+          "index": 15,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ThirdPersonWithAimMode.unity",
+          "guid": "ec37fdd5b9855a34da58742be58a2591",
+          "metaGuid": "ec37fdd5b9855a34da58742be58a2591",
+          "guidMatches": true,
+          "sceneSha256": "fe9db6a2f39214d3fc643a82080b70ab5348851d8f5b953ae850762d1903a26b",
+          "metaSha256": "255795eb2ff90e4385609a2bee8ce300f5347d7851e24643d6e5fc9f91e859cb"
+        },
+        {
+          "index": 16,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ThirdPersonWithRoadieRun.unity",
+          "guid": "5c0817c13dcee9a489ef55dc4912493c",
+          "metaGuid": "5c0817c13dcee9a489ef55dc4912493c",
+          "guidMatches": true,
+          "sceneSha256": "ad7e9e910bccece272075c1a95a72d885592ae32cbeca8c8a29f35441d5a8b69",
+          "metaSha256": "9947e3edf1ff12aeb56b0fea86be030c208c22b4ae5b1c294c63ed356be0a07d"
+        }
+      ]
+    },
+    {
+      "sample": "cmnosprite660",
+      "status": "Observed",
+      "buildSettingsSha256": "9881892e9f9b18cbfc7aaa5e0b71fda0cabe55e0343ad46e1d1f570185a97bd6",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/2D Samples/2D Fighters.unity",
+          "guid": "e5f5ea43970d64fd4ba247ad73f2dc9d",
+          "metaGuid": "e5f5ea43970d64fd4ba247ad73f2dc9d",
+          "guidMatches": true,
+          "sceneSha256": "5844b279b75f0becb9aad57589cc3686453e3322758dc2c5fa0af32cfb8b6349",
+          "metaSha256": "50faf58a3040537159e0312d822148931506c21832df96728e16137409f5e705"
+        },
+        {
+          "index": 1,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Brain Update Modes.unity",
+          "guid": "b650d2f163fd2e24cbb94d43c37cc8ef",
+          "metaGuid": "b650d2f163fd2e24cbb94d43c37cc8ef",
+          "guidMatches": true,
+          "sceneSha256": "48133a468481295f23f8b8d6c09f94d20a78099ee12eb9ff6e6e49911a0fb667",
+          "metaSha256": "8fb67890e2cefd8d00654b0de990227c284ce39bb2846d6d5cedbb1b7ad04eb3"
+        },
+        {
+          "index": 2,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ClearShot.unity",
+          "guid": "1a3dd341d5189479e82f47c12b97bb16",
+          "metaGuid": "1a3dd341d5189479e82f47c12b97bb16",
+          "guidMatches": true,
+          "sceneSha256": "da34034790a2b05df6c368b4f47e2d2b75ca24a6791c4978dfdb8bda88d369f0",
+          "metaSha256": "af8bd5f40c47360300b39489a7bf95444be93b73107b099d5d2bbb1436478f6f"
+        },
+        {
+          "index": 3,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Cutscene.unity",
+          "guid": "9bc26477942687f41b51df397272e2b8",
+          "metaGuid": "9bc26477942687f41b51df397272e2b8",
+          "guidMatches": true,
+          "sceneSha256": "84633f32c80fd689ba53190f5229e4d99c8bcf2e932f89a7f707f658a0416e4c",
+          "metaSha256": "71dfd44577fa399e4f29b8e6eaa0f921c0424f38cae8ac47ff06d5146c4c8e9b"
+        },
+        {
+          "index": 4,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/EarlyLookAtCustomBlend.unity",
+          "guid": "94248086d638fc941b256c4632768b67",
+          "metaGuid": "94248086d638fc941b256c4632768b67",
+          "guidMatches": true,
+          "sceneSha256": "43b39f420e51900812df05536be28be810208c7d14accffe2f6ea5f92ce4d211",
+          "metaSha256": "cff66064764c748d3f4ca2f0bf4f6fe91569eb9fb74e137db828c37dc52efa78"
+        },
+        {
+          "index": 5,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FlyAround.unity",
+          "guid": "434259b236a4d1a449fb55c46da8640d",
+          "metaGuid": "434259b236a4d1a449fb55c46da8640d",
+          "guidMatches": true,
+          "sceneSha256": "52d6fdc52e56d94e26ae085ada498da14b20c11c7909f837f35f365522b8f024",
+          "metaSha256": "843cddebaf096ce326bd3eb36f8edf6c6cdc905e212c97feade461d24108a8e0"
+        },
+        {
+          "index": 6,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FreeLook Deoccluder.unity",
+          "guid": "bfeacd1ee4d9548088f511187a26e202",
+          "metaGuid": "bfeacd1ee4d9548088f511187a26e202",
+          "guidMatches": true,
+          "sceneSha256": "ccea8ba7694a7adb908b309c8421886dfadb899e550db7c21f73539b9181d34c",
+          "metaSha256": "bf7da63fc0458be0925581a264d110b797a6b08a9f38abfb6e88dac78ffc39f1"
+        },
+        {
+          "index": 7,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FreeLook on Spherical Surface.unity",
+          "guid": "d44947ca7415b4847b5233cda7b33857",
+          "metaGuid": "d44947ca7415b4847b5233cda7b33857",
+          "guidMatches": true,
+          "sceneSha256": "03798d1c38e6ca25b398569cf2999587618dbc91e6fa6e2f7a7bf1d4720c4ba9",
+          "metaSha256": "276b229f24d06025ac0e2fdc3f4fc6f0151513e401952a4e061b02690b4c0ca0"
+        },
+        {
+          "index": 8,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Impulse Wave.unity",
+          "guid": "dc1915d470ac445e5a8802ef795f3f82",
+          "metaGuid": "dc1915d470ac445e5a8802ef795f3f82",
+          "guidMatches": true,
+          "sceneSha256": "d337ee70d810400d67a463d44410c7b27219c0f3f937e817171aa8e50dd755cd",
+          "metaSha256": "503a7df784ea9b2ca41e320f16d5190711be53b3d0284c8ca40fcf20695e1554"
+        },
+        {
+          "index": 9,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Lock-on Target.unity",
+          "guid": "783c9fbf55d5840e29956295885dd09c",
+          "metaGuid": "783c9fbf55d5840e29956295885dd09c",
+          "guidMatches": true,
+          "sceneSha256": "591c3f5a563fd5a566049a50df729e14614e83baec540e870ae2a68f717d7fc6",
+          "metaSha256": "9736b0aad53dc503498886237e4a62becd587f318bbac463b3d580f20ebaafb5"
+        },
+        {
+          "index": 10,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/MixingCamera.unity",
+          "guid": "17432b745f575bc4db568a4941f2ca8b",
+          "metaGuid": "17432b745f575bc4db568a4941f2ca8b",
+          "guidMatches": true,
+          "sceneSha256": "700f6c35464969741c076d0c4f9ff94075766d4f082439f4bc7b16dac6b3cab7",
+          "metaSha256": "c41ecd475e180a38c5099d7aadf26e00bbe348d196a7945c6b558e99b33a3383"
+        },
+        {
+          "index": 11,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/PerspectiveToOrthoCustomBlend.unity",
+          "guid": "1dee4a973cb5fa64fae8fe879447f36a",
+          "metaGuid": "1dee4a973cb5fa64fae8fe879447f36a",
+          "guidMatches": true,
+          "sceneSha256": "52e393665b1c5e21678d6ea49cb04eccbdabe46c48cc32bfa4018c118a8b275c",
+          "metaSha256": "bfb9033ab520fc316820e6cf8c96e00d8a4bccbbd04fa1499867171791208e7a"
+        },
+        {
+          "index": 12,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Portals.unity",
+          "guid": "e644003c5c5f8024ca8c80df9b37e28f",
+          "metaGuid": "e644003c5c5f8024ca8c80df9b37e28f",
+          "guidMatches": true,
+          "sceneSha256": "4d6b19f9a862b6e93d5b6d5aa2498930c62968c109c8f37d45676cf1d4c9ece7",
+          "metaSha256": "a3d798be7acd176f48efa1b5a416a8e7a4c0fddc113ebbff8a57f0f3f7443feb"
+        },
+        {
+          "index": 13,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/RunningRace.unity",
+          "guid": "7892859b465654880a1f6cfcb522b62c",
+          "metaGuid": "7892859b465654880a1f6cfcb522b62c",
+          "guidMatches": true,
+          "sceneSha256": "7b4c6ce6f4f1ceb277d0be607dd8aadb85aff95db33e000a131670c428db7c50",
+          "metaSha256": "9b50ea1ddf7f3638ebbb74837622745907fcf8f740aa0ab90a9d34568366d221"
+        },
+        {
+          "index": 14,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/SplitScreenCar.unity",
+          "guid": "ce55d503fab1c1a438c23c5717b834f0",
+          "metaGuid": "ce55d503fab1c1a438c23c5717b834f0",
+          "guidMatches": true,
+          "sceneSha256": "e5bfef14de1f9611a90f646d04075eafbfe9db283e4aff8289efd28c236bba46",
+          "metaSha256": "f23f0bd14306549918832b8564af6ca1516e82c5e8e017f637b1795eb11004d1"
+        },
+        {
+          "index": 15,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ThirdPersonWithAimMode.unity",
+          "guid": "ec37fdd5b9855a34da58742be58a2591",
+          "metaGuid": "ec37fdd5b9855a34da58742be58a2591",
+          "guidMatches": true,
+          "sceneSha256": "fe9db6a2f39214d3fc643a82080b70ab5348851d8f5b953ae850762d1903a26b",
+          "metaSha256": "255795eb2ff90e4385609a2bee8ce300f5347d7851e24643d6e5fc9f91e859cb"
+        },
+        {
+          "index": 16,
+          "enabled": true,
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ThirdPersonWithRoadieRun.unity",
+          "guid": "5c0817c13dcee9a489ef55dc4912493c",
+          "metaGuid": "5c0817c13dcee9a489ef55dc4912493c",
+          "guidMatches": true,
+          "sceneSha256": "ad7e9e910bccece272075c1a95a72d885592ae32cbeca8c8a29f35441d5a8b69",
+          "metaSha256": "9947e3edf1ff12aeb56b0fea86be030c208c22b4ae5b1c294c63ed356be0a07d"
+        }
+      ]
+    },
+    {
+      "sample": "convdecal",
+      "status": "Observed",
+      "buildSettingsSha256": "703dd68b7235dac8da47d1747b68413e1b97760edf3c7a8fe1ab85943baf28d0",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "guid": "84130d3f0a02d424ebe075ec07585ef1",
+          "metaGuid": "84130d3f0a02d424ebe075ec07585ef1",
+          "guidMatches": true,
+          "sceneSha256": "8906776f455ae3b7c378443780f5e52a52b879cda4d0053c8c532dc83da4b084",
+          "metaSha256": "bd823669a42fbb55c65a4b556b4d44343d71ace9615e29a1c31e733e2954632f"
+        },
+        {
+          "index": 1,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "guid": "649c9fc6423ff2849bb37df1ac6c012f",
+          "metaGuid": "649c9fc6423ff2849bb37df1ac6c012f",
+          "guidMatches": true,
+          "sceneSha256": "d91e1363a2e53a3d980c2b2e98808da00d1704af217cc80f9c33d06a519f04b3",
+          "metaSha256": "3c512da5cfd90b5d03c8fafc8c83272eb2e59d391765a60c32c13a67029daa38"
+        },
+        {
+          "index": 2,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "guid": "3625a9e51bafb084d889ffde45e3a8f0",
+          "metaGuid": "3625a9e51bafb084d889ffde45e3a8f0",
+          "guidMatches": true,
+          "sceneSha256": "1e9e0c09609fb9978e050e19fab3751e3304c69cdc21785d85358d29012b645b",
+          "metaSha256": "8e057e56f6088a54e8d113390975da0f6ea97b24430cad3c9dd092d342bfe7e7"
+        },
+        {
+          "index": 3,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "guid": "bc7ad78bd770830448a3353e3d44f41b",
+          "metaGuid": "bc7ad78bd770830448a3353e3d44f41b",
+          "guidMatches": true,
+          "sceneSha256": "26013b2d02f715bd4b8642e25a433ad079a99271adb26d6704c5bf4e5f037cb7",
+          "metaSha256": "30b8921cb8ec0ec1b1980e1ea4443711dcf8b75353ca6fe4f4b7bdb3a35cb3b3"
+        },
+        {
+          "index": 4,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "guid": "c9ca59df29266064aa4e4ed2511863f3",
+          "metaGuid": "c9ca59df29266064aa4e4ed2511863f3",
+          "guidMatches": true,
+          "sceneSha256": "1202969ef4b97c6b456c4b5eba4a811561b5b108d5727d3db60b9a1f6480396d",
+          "metaSha256": "39d29bb04e4525f4c22beeb164d15fd03189946ea32bd51ce417e881c72a9db9"
+        },
+        {
+          "index": 5,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "guid": "9ffd6dbb4386a2a418bf99526c9744e6",
+          "metaGuid": "9ffd6dbb4386a2a418bf99526c9744e6",
+          "guidMatches": true,
+          "sceneSha256": "2d225ce4898181b1ba0dfd0ed7f081c9edfacd0c5ee31083f80b4d4a8359b526",
+          "metaSha256": "6a2d219a795e2ea05bab22bb237210a17364de766ebcabf34f155a48014be852"
+        },
+        {
+          "index": 6,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "guid": "a06de2668e5751c46b1a227ca804bd6a",
+          "metaGuid": "a06de2668e5751c46b1a227ca804bd6a",
+          "guidMatches": true,
+          "sceneSha256": "5f1c4f32c14147019ae696a513f12e6ea042c56fcf8d32cc4996a8617b0ca71a",
+          "metaSha256": "6c5c9c73239c9774b09ef68be71f3ab5219bc68343070331f8d10421c0d82a87"
+        },
+        {
+          "index": 7,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "guid": "97eacab3362e5dc40aedf982701dc8ea",
+          "metaGuid": "97eacab3362e5dc40aedf982701dc8ea",
+          "guidMatches": true,
+          "sceneSha256": "3dc491b10eac92e8127cb748d5d7e5a39e0b664e83eaaba8073fef6362d963ac",
+          "metaSha256": "e5b377173bc0c1f296c1714aa43143d2b3a819f640549f2a6ff4322e4fdf4bc6"
+        },
+        {
+          "index": 8,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/3D Skybox/3DSkybox.unity",
+          "guid": "8781056d0ad464ffd85d0927f3bf4f76",
+          "metaGuid": "8781056d0ad464ffd85d0927f3bf4f76",
+          "guidMatches": true,
+          "sceneSha256": "ad4cb856a4353649c1d7b6ee16645e3aa75baccdbc6d9ba27242ab2cd04f505e",
+          "metaSha256": "d31bfb0d3b59f7711dc8c28990635721db883aff73224ae1c19077a7d7766c12"
+        },
+        {
+          "index": 9,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/MixedFOV/MixedFOV.unity",
+          "guid": "48080bb42ca764d16b01109d0a6133cf",
+          "metaGuid": "48080bb42ca764d16b01109d0a6133cf",
+          "guidMatches": true,
+          "sceneSha256": "cc3f2aa41ae563aa9d2b205ebda5cb59146ae283bea98d3b51709449f618b1ed",
+          "metaSha256": "6ace98269de6afeaf48cccb3d45d905c304ceaaa95d33fbcc9d37001e6fe614d"
+        },
+        {
+          "index": 10,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/SplitScreen/SplitScreen.unity",
+          "guid": "2e377123eac7e443ebe0e7374f21089a",
+          "metaGuid": "2e377123eac7e443ebe0e7374f21089a",
+          "guidMatches": true,
+          "sceneSha256": "c1d40ec31d007bdb31512c25375f4d66358692d48333a01a516f30a899796b71",
+          "metaSha256": "fd3e3eacc1600a4dc30d7ac837533a2ff7edb7dbfcc512790da83b5034574af8"
+        },
+        {
+          "index": 11,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/BlobShadow/BlobShadow.unity",
+          "guid": "832b612270b1a491f928d291976e83ac",
+          "metaGuid": "832b612270b1a491f928d291976e83ac",
+          "guidMatches": true,
+          "sceneSha256": "21632821f76f851c199eb8e7beb277ec17a66d3459d2fa582f892873f07609a5",
+          "metaSha256": "8b1fcf2ee47b55481bf8a298e80509754d793a9d9b86ef4462ea245777e99985"
+        },
+        {
+          "index": 12,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/PaintSplat/PaintSplat.unity",
+          "guid": "43da964a9f8d64b21bcfe5ecded1f664",
+          "metaGuid": "43da964a9f8d64b21bcfe5ecded1f664",
+          "guidMatches": true,
+          "sceneSha256": "cf684f99d8fa92121d2da8f5cca2642f149f28ec05771dd30bc393e387c2a0fb",
+          "metaSha256": "96b9577c9ded936afd607a42d15edd0464b2af502d9735f3f76ee43ee3bd4d38"
+        },
+        {
+          "index": 13,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/ProxyLighting/ProxyLighting.unity",
+          "guid": "659563019daea4e96a00a9c2b3861a95",
+          "metaGuid": "659563019daea4e96a00a9c2b3861a95",
+          "guidMatches": true,
+          "sceneSha256": "a17b491c80e9a9a5d57f9d685d4fdb4ff48a654f578dd48c18668980d33a4faa",
+          "metaSha256": "fc58fcd07402a1858c0d5a377a5316256ece380c8b93adb2095fcd5cd17b7984"
+        },
+        {
+          "index": 14,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/LensFlares/LensFlareShowroom.unity",
+          "guid": "768da1bbc4be4424f9b06e5cd2ebc062",
+          "metaGuid": "768da1bbc4be4424f9b06e5cd2ebc062",
+          "guidMatches": true,
+          "sceneSha256": "d97696f452336ff088bf5f630045820262f1001feb18265cfa013159472952ce",
+          "metaSha256": "62fa52e57f2e75b3d271ec51a48acd4de9910b699e36ecb50a9498236e505a3e"
+        },
+        {
+          "index": 15,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/LensFlares/SunFlare.unity",
+          "guid": "65fbe97037fe7420aa67ea3b2f6c0ffa",
+          "metaGuid": "65fbe97037fe7420aa67ea3b2f6c0ffa",
+          "guidMatches": true,
+          "sceneSha256": "f7e5c0cc6f801ea107f560257c91d72b79202e4ea8088a674f4c13f407b3a572",
+          "metaSha256": "52dc41b5abb01f7c50bc75c76948407a6647e91a4967c95623ca5df0bc9de0e2"
+        },
+        {
+          "index": 16,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Lighting/Reflection Probes/Reflection Probes.unity",
+          "guid": "537f82bd8b740da42a12b70d28fc59eb",
+          "metaGuid": "537f82bd8b740da42a12b70d28fc59eb",
+          "guidMatches": true,
+          "sceneSha256": "49956a38660b0c017f20840fe478e6f4750d800fb94af319169b1cc5bf5d7f0a",
+          "metaSha256": "8c8c803d9ca6d0956240a9129c1aa1a807c2c14f19c029fbddf154b25a2583bc"
+        },
+        {
+          "index": 17,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/AmbientOcclusion/AmbientOcclusion.unity",
+          "guid": "0c9c65f795fc8496e84c9d55eab12246",
+          "metaGuid": "0c9c65f795fc8496e84c9d55eab12246",
+          "guidMatches": true,
+          "sceneSha256": "60f2b100ec8409b56445285db9c050f72907c394695599b008b052d190cbedf6",
+          "metaSha256": "f9a383f6d9ddc970b52da34ab7f45d0acb672151cc5d6fb1c45d6ad77f80e08b"
+        },
+        {
+          "index": 18,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/BlitToRTHandle/BlitToRTHandle.unity",
+          "guid": "8da0dc751e2a2d34e939aa822adfd0cd",
+          "metaGuid": "8da0dc751e2a2d34e939aa822adfd0cd",
+          "guidMatches": true,
+          "sceneSha256": "91185afb584f8cb1557b3a9ce546a2299b05d882e0a447f1e3d103855e86853a",
+          "metaSha256": "5156611214392c7eda78fa91bbffe64895b90e11fe29b351bbf076d8080067ff"
+        },
+        {
+          "index": 19,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/DepthBlit/DepthBlit.unity",
+          "guid": "568375e52467c6448a7d68fc68188c34",
+          "metaGuid": "568375e52467c6448a7d68fc68188c34",
+          "guidMatches": true,
+          "sceneSha256": "b5c8945d7770d8f58057f9959957b44db1ccd16b822df95a7b0910569f783997",
+          "metaSha256": "1508a0f4f962224ffe0e5d9a8da77b405df3544d2b7160ea0740200f52c97fc2"
+        },
+        {
+          "index": 20,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/DistortTunnel/DistortTunnel.unity",
+          "guid": "cfc03c34f2f0daf4aa2bb33758c1a34c",
+          "metaGuid": "cfc03c34f2f0daf4aa2bb33758c1a34c",
+          "guidMatches": true,
+          "sceneSha256": "82716d5445b1ba5f22c6884a46c8eab8689c346d08caad7ef32fc320e3dd9719",
+          "metaSha256": "c74533b87829e730c770282595d09adb8e69435d55f11fb6d0ed5b192fab8dd1"
+        },
+        {
+          "index": 21,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/GlitchEffect/GlitchEffect.unity",
+          "guid": "c0e9be82721bd47f6a4027845a5d4c21",
+          "metaGuid": "c0e9be82721bd47f6a4027845a5d4c21",
+          "guidMatches": true,
+          "sceneSha256": "3cb7e2cba13640553a7e10a24ac0f155a6282b012ee61f458ff3aad2ce12f4eb",
+          "metaSha256": "3c7398148805186bfa82ac89efaf5de21603cdd4520fe67b053ee81efa2d46ac"
+        },
+        {
+          "index": 22,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/KeepFrame/KeepFrame.unity",
+          "guid": "c06589f423b034431a4fbad7456d5847",
+          "metaGuid": "c06589f423b034431a4fbad7456d5847",
+          "guidMatches": true,
+          "sceneSha256": "c7fcdeb2d224d93f3b058ede551356b8ebe841c06aeb6e7c6326ca1e3a01d51d",
+          "metaSha256": "3787484707f23324e2403f9fd0af14ef5f42c7665ed93a1576d1575cd5bdb5d8"
+        },
+        {
+          "index": 23,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/OcclusionEffect/OcclusionEffect.unity",
+          "guid": "8bb340c741f534f148e47e0b59a901f4",
+          "metaGuid": "8bb340c741f534f148e47e0b59a901f4",
+          "guidMatches": true,
+          "sceneSha256": "b7f56e613ec08b8849e03c44f472ec8d67ebfd237567023a2479678a3351cc86",
+          "metaSha256": "8b679e0b73bb85b396a8eb51988b530ea3d8d6424e48223f7c06044b94870fef"
+        },
+        {
+          "index": 24,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/TrailEffect/TrailEffect.unity",
+          "guid": "1fd32d0ab3fe14c7581a8eef40473fba",
+          "metaGuid": "1fd32d0ab3fe14c7581a8eef40473fba",
+          "guidMatches": true,
+          "sceneSha256": "b7c97b87b578776d821e2ee2d80af768420673a07676576ccf2d73172ce41d09",
+          "metaSha256": "815a76fe8a317df57b3a10678b87840078ff8e3a2e151454b66e8907fa3544aa"
+        },
+        {
+          "index": 25,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Shaders/Lit/Lit.unity",
+          "guid": "9acd9e0559b154c41b9864a33e171300",
+          "metaGuid": "9acd9e0559b154c41b9864a33e171300",
+          "guidMatches": true,
+          "sceneSha256": "caaee6c7ed99c8dd243357beba679e23740133f4897fafb277d60531acde8025",
+          "metaSha256": "140bb006ff6b2ab95a84b184010912216122368d7a23f38b03856761f1e1df99"
+        }
+      ]
+    },
+    {
+      "sample": "convfplus",
+      "status": "Observed",
+      "buildSettingsSha256": "434f497662559e08caf81cae471ef701d00013394312d54c544a7fb2251da713",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "guid": "84130d3f0a02d424ebe075ec07585ef1",
+          "metaGuid": "84130d3f0a02d424ebe075ec07585ef1",
+          "guidMatches": true,
+          "sceneSha256": "8906776f455ae3b7c378443780f5e52a52b879cda4d0053c8c532dc83da4b084",
+          "metaSha256": "bd823669a42fbb55c65a4b556b4d44343d71ace9615e29a1c31e733e2954632f"
+        },
+        {
+          "index": 1,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "guid": "649c9fc6423ff2849bb37df1ac6c012f",
+          "metaGuid": "649c9fc6423ff2849bb37df1ac6c012f",
+          "guidMatches": true,
+          "sceneSha256": "d91e1363a2e53a3d980c2b2e98808da00d1704af217cc80f9c33d06a519f04b3",
+          "metaSha256": "3c512da5cfd90b5d03c8fafc8c83272eb2e59d391765a60c32c13a67029daa38"
+        },
+        {
+          "index": 2,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "guid": "3625a9e51bafb084d889ffde45e3a8f0",
+          "metaGuid": "3625a9e51bafb084d889ffde45e3a8f0",
+          "guidMatches": true,
+          "sceneSha256": "1e9e0c09609fb9978e050e19fab3751e3304c69cdc21785d85358d29012b645b",
+          "metaSha256": "8e057e56f6088a54e8d113390975da0f6ea97b24430cad3c9dd092d342bfe7e7"
+        },
+        {
+          "index": 3,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "guid": "bc7ad78bd770830448a3353e3d44f41b",
+          "metaGuid": "bc7ad78bd770830448a3353e3d44f41b",
+          "guidMatches": true,
+          "sceneSha256": "26013b2d02f715bd4b8642e25a433ad079a99271adb26d6704c5bf4e5f037cb7",
+          "metaSha256": "30b8921cb8ec0ec1b1980e1ea4443711dcf8b75353ca6fe4f4b7bdb3a35cb3b3"
+        },
+        {
+          "index": 4,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "guid": "c9ca59df29266064aa4e4ed2511863f3",
+          "metaGuid": "c9ca59df29266064aa4e4ed2511863f3",
+          "guidMatches": true,
+          "sceneSha256": "1202969ef4b97c6b456c4b5eba4a811561b5b108d5727d3db60b9a1f6480396d",
+          "metaSha256": "39d29bb04e4525f4c22beeb164d15fd03189946ea32bd51ce417e881c72a9db9"
+        },
+        {
+          "index": 5,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "guid": "9ffd6dbb4386a2a418bf99526c9744e6",
+          "metaGuid": "9ffd6dbb4386a2a418bf99526c9744e6",
+          "guidMatches": true,
+          "sceneSha256": "2d225ce4898181b1ba0dfd0ed7f081c9edfacd0c5ee31083f80b4d4a8359b526",
+          "metaSha256": "6a2d219a795e2ea05bab22bb237210a17364de766ebcabf34f155a48014be852"
+        },
+        {
+          "index": 6,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "guid": "a06de2668e5751c46b1a227ca804bd6a",
+          "metaGuid": "a06de2668e5751c46b1a227ca804bd6a",
+          "guidMatches": true,
+          "sceneSha256": "5f1c4f32c14147019ae696a513f12e6ea042c56fcf8d32cc4996a8617b0ca71a",
+          "metaSha256": "6c5c9c73239c9774b09ef68be71f3ab5219bc68343070331f8d10421c0d82a87"
+        },
+        {
+          "index": 7,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "guid": "97eacab3362e5dc40aedf982701dc8ea",
+          "metaGuid": "97eacab3362e5dc40aedf982701dc8ea",
+          "guidMatches": true,
+          "sceneSha256": "3dc491b10eac92e8127cb748d5d7e5a39e0b664e83eaaba8073fef6362d963ac",
+          "metaSha256": "e5b377173bc0c1f296c1714aa43143d2b3a819f640549f2a6ff4322e4fdf4bc6"
+        }
+      ]
+    },
+    {
+      "sample": "convfwd",
+      "status": "Observed",
+      "buildSettingsSha256": "434f497662559e08caf81cae471ef701d00013394312d54c544a7fb2251da713",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "guid": "84130d3f0a02d424ebe075ec07585ef1",
+          "metaGuid": "84130d3f0a02d424ebe075ec07585ef1",
+          "guidMatches": true,
+          "sceneSha256": "8906776f455ae3b7c378443780f5e52a52b879cda4d0053c8c532dc83da4b084",
+          "metaSha256": "bd823669a42fbb55c65a4b556b4d44343d71ace9615e29a1c31e733e2954632f"
+        },
+        {
+          "index": 1,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "guid": "649c9fc6423ff2849bb37df1ac6c012f",
+          "metaGuid": "649c9fc6423ff2849bb37df1ac6c012f",
+          "guidMatches": true,
+          "sceneSha256": "d91e1363a2e53a3d980c2b2e98808da00d1704af217cc80f9c33d06a519f04b3",
+          "metaSha256": "3c512da5cfd90b5d03c8fafc8c83272eb2e59d391765a60c32c13a67029daa38"
+        },
+        {
+          "index": 2,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "guid": "3625a9e51bafb084d889ffde45e3a8f0",
+          "metaGuid": "3625a9e51bafb084d889ffde45e3a8f0",
+          "guidMatches": true,
+          "sceneSha256": "1e9e0c09609fb9978e050e19fab3751e3304c69cdc21785d85358d29012b645b",
+          "metaSha256": "8e057e56f6088a54e8d113390975da0f6ea97b24430cad3c9dd092d342bfe7e7"
+        },
+        {
+          "index": 3,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "guid": "bc7ad78bd770830448a3353e3d44f41b",
+          "metaGuid": "bc7ad78bd770830448a3353e3d44f41b",
+          "guidMatches": true,
+          "sceneSha256": "26013b2d02f715bd4b8642e25a433ad079a99271adb26d6704c5bf4e5f037cb7",
+          "metaSha256": "30b8921cb8ec0ec1b1980e1ea4443711dcf8b75353ca6fe4f4b7bdb3a35cb3b3"
+        },
+        {
+          "index": 4,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "guid": "c9ca59df29266064aa4e4ed2511863f3",
+          "metaGuid": "c9ca59df29266064aa4e4ed2511863f3",
+          "guidMatches": true,
+          "sceneSha256": "1202969ef4b97c6b456c4b5eba4a811561b5b108d5727d3db60b9a1f6480396d",
+          "metaSha256": "39d29bb04e4525f4c22beeb164d15fd03189946ea32bd51ce417e881c72a9db9"
+        },
+        {
+          "index": 5,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "guid": "9ffd6dbb4386a2a418bf99526c9744e6",
+          "metaGuid": "9ffd6dbb4386a2a418bf99526c9744e6",
+          "guidMatches": true,
+          "sceneSha256": "2d225ce4898181b1ba0dfd0ed7f081c9edfacd0c5ee31083f80b4d4a8359b526",
+          "metaSha256": "6a2d219a795e2ea05bab22bb237210a17364de766ebcabf34f155a48014be852"
+        },
+        {
+          "index": 6,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "guid": "a06de2668e5751c46b1a227ca804bd6a",
+          "metaGuid": "a06de2668e5751c46b1a227ca804bd6a",
+          "guidMatches": true,
+          "sceneSha256": "5f1c4f32c14147019ae696a513f12e6ea042c56fcf8d32cc4996a8617b0ca71a",
+          "metaSha256": "6c5c9c73239c9774b09ef68be71f3ab5219bc68343070331f8d10421c0d82a87"
+        },
+        {
+          "index": 7,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "guid": "97eacab3362e5dc40aedf982701dc8ea",
+          "metaGuid": "97eacab3362e5dc40aedf982701dc8ea",
+          "guidMatches": true,
+          "sceneSha256": "3dc491b10eac92e8127cb748d5d7e5a39e0b664e83eaaba8073fef6362d963ac",
+          "metaSha256": "e5b377173bc0c1f296c1714aa43143d2b3a819f640549f2a6ff4322e4fdf4bc6"
+        }
+      ]
+    },
+    {
+      "sample": "convlarge",
+      "status": "Observed",
+      "buildSettingsSha256": "434f497662559e08caf81cae471ef701d00013394312d54c544a7fb2251da713",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "guid": "84130d3f0a02d424ebe075ec07585ef1",
+          "metaGuid": "84130d3f0a02d424ebe075ec07585ef1",
+          "guidMatches": true,
+          "sceneSha256": "8906776f455ae3b7c378443780f5e52a52b879cda4d0053c8c532dc83da4b084",
+          "metaSha256": "bd823669a42fbb55c65a4b556b4d44343d71ace9615e29a1c31e733e2954632f"
+        },
+        {
+          "index": 1,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "guid": "649c9fc6423ff2849bb37df1ac6c012f",
+          "metaGuid": "649c9fc6423ff2849bb37df1ac6c012f",
+          "guidMatches": true,
+          "sceneSha256": "d91e1363a2e53a3d980c2b2e98808da00d1704af217cc80f9c33d06a519f04b3",
+          "metaSha256": "3c512da5cfd90b5d03c8fafc8c83272eb2e59d391765a60c32c13a67029daa38"
+        },
+        {
+          "index": 2,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "guid": "3625a9e51bafb084d889ffde45e3a8f0",
+          "metaGuid": "3625a9e51bafb084d889ffde45e3a8f0",
+          "guidMatches": true,
+          "sceneSha256": "1e9e0c09609fb9978e050e19fab3751e3304c69cdc21785d85358d29012b645b",
+          "metaSha256": "8e057e56f6088a54e8d113390975da0f6ea97b24430cad3c9dd092d342bfe7e7"
+        },
+        {
+          "index": 3,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "guid": "bc7ad78bd770830448a3353e3d44f41b",
+          "metaGuid": "bc7ad78bd770830448a3353e3d44f41b",
+          "guidMatches": true,
+          "sceneSha256": "26013b2d02f715bd4b8642e25a433ad079a99271adb26d6704c5bf4e5f037cb7",
+          "metaSha256": "30b8921cb8ec0ec1b1980e1ea4443711dcf8b75353ca6fe4f4b7bdb3a35cb3b3"
+        },
+        {
+          "index": 4,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "guid": "c9ca59df29266064aa4e4ed2511863f3",
+          "metaGuid": "c9ca59df29266064aa4e4ed2511863f3",
+          "guidMatches": true,
+          "sceneSha256": "1202969ef4b97c6b456c4b5eba4a811561b5b108d5727d3db60b9a1f6480396d",
+          "metaSha256": "39d29bb04e4525f4c22beeb164d15fd03189946ea32bd51ce417e881c72a9db9"
+        },
+        {
+          "index": 5,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "guid": "9ffd6dbb4386a2a418bf99526c9744e6",
+          "metaGuid": "9ffd6dbb4386a2a418bf99526c9744e6",
+          "guidMatches": true,
+          "sceneSha256": "2d225ce4898181b1ba0dfd0ed7f081c9edfacd0c5ee31083f80b4d4a8359b526",
+          "metaSha256": "6a2d219a795e2ea05bab22bb237210a17364de766ebcabf34f155a48014be852"
+        },
+        {
+          "index": 6,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "guid": "a06de2668e5751c46b1a227ca804bd6a",
+          "metaGuid": "a06de2668e5751c46b1a227ca804bd6a",
+          "guidMatches": true,
+          "sceneSha256": "5f1c4f32c14147019ae696a513f12e6ea042c56fcf8d32cc4996a8617b0ca71a",
+          "metaSha256": "6c5c9c73239c9774b09ef68be71f3ab5219bc68343070331f8d10421c0d82a87"
+        },
+        {
+          "index": 7,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "guid": "97eacab3362e5dc40aedf982701dc8ea",
+          "metaGuid": "97eacab3362e5dc40aedf982701dc8ea",
+          "guidMatches": true,
+          "sceneSha256": "3dc491b10eac92e8127cb748d5d7e5a39e0b664e83eaaba8073fef6362d963ac",
+          "metaSha256": "e5b377173bc0c1f296c1714aa43143d2b3a819f640549f2a6ff4322e4fdf4bc6"
+        }
+      ]
+    },
+    {
+      "sample": "convrg",
+      "status": "Observed",
+      "buildSettingsSha256": "434f497662559e08caf81cae471ef701d00013394312d54c544a7fb2251da713",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "guid": "84130d3f0a02d424ebe075ec07585ef1",
+          "metaGuid": "84130d3f0a02d424ebe075ec07585ef1",
+          "guidMatches": true,
+          "sceneSha256": "8906776f455ae3b7c378443780f5e52a52b879cda4d0053c8c532dc83da4b084",
+          "metaSha256": "bd823669a42fbb55c65a4b556b4d44343d71ace9615e29a1c31e733e2954632f"
+        },
+        {
+          "index": 1,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "guid": "649c9fc6423ff2849bb37df1ac6c012f",
+          "metaGuid": "649c9fc6423ff2849bb37df1ac6c012f",
+          "guidMatches": true,
+          "sceneSha256": "d91e1363a2e53a3d980c2b2e98808da00d1704af217cc80f9c33d06a519f04b3",
+          "metaSha256": "3c512da5cfd90b5d03c8fafc8c83272eb2e59d391765a60c32c13a67029daa38"
+        },
+        {
+          "index": 2,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "guid": "3625a9e51bafb084d889ffde45e3a8f0",
+          "metaGuid": "3625a9e51bafb084d889ffde45e3a8f0",
+          "guidMatches": true,
+          "sceneSha256": "1e9e0c09609fb9978e050e19fab3751e3304c69cdc21785d85358d29012b645b",
+          "metaSha256": "8e057e56f6088a54e8d113390975da0f6ea97b24430cad3c9dd092d342bfe7e7"
+        },
+        {
+          "index": 3,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "guid": "bc7ad78bd770830448a3353e3d44f41b",
+          "metaGuid": "bc7ad78bd770830448a3353e3d44f41b",
+          "guidMatches": true,
+          "sceneSha256": "26013b2d02f715bd4b8642e25a433ad079a99271adb26d6704c5bf4e5f037cb7",
+          "metaSha256": "30b8921cb8ec0ec1b1980e1ea4443711dcf8b75353ca6fe4f4b7bdb3a35cb3b3"
+        },
+        {
+          "index": 4,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "guid": "c9ca59df29266064aa4e4ed2511863f3",
+          "metaGuid": "c9ca59df29266064aa4e4ed2511863f3",
+          "guidMatches": true,
+          "sceneSha256": "1202969ef4b97c6b456c4b5eba4a811561b5b108d5727d3db60b9a1f6480396d",
+          "metaSha256": "39d29bb04e4525f4c22beeb164d15fd03189946ea32bd51ce417e881c72a9db9"
+        },
+        {
+          "index": 5,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "guid": "9ffd6dbb4386a2a418bf99526c9744e6",
+          "metaGuid": "9ffd6dbb4386a2a418bf99526c9744e6",
+          "guidMatches": true,
+          "sceneSha256": "2d225ce4898181b1ba0dfd0ed7f081c9edfacd0c5ee31083f80b4d4a8359b526",
+          "metaSha256": "6a2d219a795e2ea05bab22bb237210a17364de766ebcabf34f155a48014be852"
+        },
+        {
+          "index": 6,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "guid": "a06de2668e5751c46b1a227ca804bd6a",
+          "metaGuid": "a06de2668e5751c46b1a227ca804bd6a",
+          "guidMatches": true,
+          "sceneSha256": "5f1c4f32c14147019ae696a513f12e6ea042c56fcf8d32cc4996a8617b0ca71a",
+          "metaSha256": "6c5c9c73239c9774b09ef68be71f3ab5219bc68343070331f8d10421c0d82a87"
+        },
+        {
+          "index": 7,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "guid": "97eacab3362e5dc40aedf982701dc8ea",
+          "metaGuid": "97eacab3362e5dc40aedf982701dc8ea",
+          "guidMatches": true,
+          "sceneSha256": "3dc491b10eac92e8127cb748d5d7e5a39e0b664e83eaaba8073fef6362d963ac",
+          "metaSha256": "e5b377173bc0c1f296c1714aa43143d2b3a819f640549f2a6ff4322e4fdf4bc6"
+        }
+      ]
+    },
+    {
+      "sample": "convssao",
+      "status": "Observed",
+      "buildSettingsSha256": "703dd68b7235dac8da47d1747b68413e1b97760edf3c7a8fe1ab85943baf28d0",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "guid": "84130d3f0a02d424ebe075ec07585ef1",
+          "metaGuid": "84130d3f0a02d424ebe075ec07585ef1",
+          "guidMatches": true,
+          "sceneSha256": "8906776f455ae3b7c378443780f5e52a52b879cda4d0053c8c532dc83da4b084",
+          "metaSha256": "bd823669a42fbb55c65a4b556b4d44343d71ace9615e29a1c31e733e2954632f"
+        },
+        {
+          "index": 1,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "guid": "649c9fc6423ff2849bb37df1ac6c012f",
+          "metaGuid": "649c9fc6423ff2849bb37df1ac6c012f",
+          "guidMatches": true,
+          "sceneSha256": "d91e1363a2e53a3d980c2b2e98808da00d1704af217cc80f9c33d06a519f04b3",
+          "metaSha256": "3c512da5cfd90b5d03c8fafc8c83272eb2e59d391765a60c32c13a67029daa38"
+        },
+        {
+          "index": 2,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "guid": "3625a9e51bafb084d889ffde45e3a8f0",
+          "metaGuid": "3625a9e51bafb084d889ffde45e3a8f0",
+          "guidMatches": true,
+          "sceneSha256": "1e9e0c09609fb9978e050e19fab3751e3304c69cdc21785d85358d29012b645b",
+          "metaSha256": "8e057e56f6088a54e8d113390975da0f6ea97b24430cad3c9dd092d342bfe7e7"
+        },
+        {
+          "index": 3,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "guid": "bc7ad78bd770830448a3353e3d44f41b",
+          "metaGuid": "bc7ad78bd770830448a3353e3d44f41b",
+          "guidMatches": true,
+          "sceneSha256": "26013b2d02f715bd4b8642e25a433ad079a99271adb26d6704c5bf4e5f037cb7",
+          "metaSha256": "30b8921cb8ec0ec1b1980e1ea4443711dcf8b75353ca6fe4f4b7bdb3a35cb3b3"
+        },
+        {
+          "index": 4,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "guid": "c9ca59df29266064aa4e4ed2511863f3",
+          "metaGuid": "c9ca59df29266064aa4e4ed2511863f3",
+          "guidMatches": true,
+          "sceneSha256": "1202969ef4b97c6b456c4b5eba4a811561b5b108d5727d3db60b9a1f6480396d",
+          "metaSha256": "39d29bb04e4525f4c22beeb164d15fd03189946ea32bd51ce417e881c72a9db9"
+        },
+        {
+          "index": 5,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "guid": "9ffd6dbb4386a2a418bf99526c9744e6",
+          "metaGuid": "9ffd6dbb4386a2a418bf99526c9744e6",
+          "guidMatches": true,
+          "sceneSha256": "2d225ce4898181b1ba0dfd0ed7f081c9edfacd0c5ee31083f80b4d4a8359b526",
+          "metaSha256": "6a2d219a795e2ea05bab22bb237210a17364de766ebcabf34f155a48014be852"
+        },
+        {
+          "index": 6,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "guid": "a06de2668e5751c46b1a227ca804bd6a",
+          "metaGuid": "a06de2668e5751c46b1a227ca804bd6a",
+          "guidMatches": true,
+          "sceneSha256": "5f1c4f32c14147019ae696a513f12e6ea042c56fcf8d32cc4996a8617b0ca71a",
+          "metaSha256": "6c5c9c73239c9774b09ef68be71f3ab5219bc68343070331f8d10421c0d82a87"
+        },
+        {
+          "index": 7,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "guid": "97eacab3362e5dc40aedf982701dc8ea",
+          "metaGuid": "97eacab3362e5dc40aedf982701dc8ea",
+          "guidMatches": true,
+          "sceneSha256": "3dc491b10eac92e8127cb748d5d7e5a39e0b664e83eaaba8073fef6362d963ac",
+          "metaSha256": "e5b377173bc0c1f296c1714aa43143d2b3a819f640549f2a6ff4322e4fdf4bc6"
+        },
+        {
+          "index": 8,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/3D Skybox/3DSkybox.unity",
+          "guid": "8781056d0ad464ffd85d0927f3bf4f76",
+          "metaGuid": "8781056d0ad464ffd85d0927f3bf4f76",
+          "guidMatches": true,
+          "sceneSha256": "ad4cb856a4353649c1d7b6ee16645e3aa75baccdbc6d9ba27242ab2cd04f505e",
+          "metaSha256": "d31bfb0d3b59f7711dc8c28990635721db883aff73224ae1c19077a7d7766c12"
+        },
+        {
+          "index": 9,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/MixedFOV/MixedFOV.unity",
+          "guid": "48080bb42ca764d16b01109d0a6133cf",
+          "metaGuid": "48080bb42ca764d16b01109d0a6133cf",
+          "guidMatches": true,
+          "sceneSha256": "cc3f2aa41ae563aa9d2b205ebda5cb59146ae283bea98d3b51709449f618b1ed",
+          "metaSha256": "6ace98269de6afeaf48cccb3d45d905c304ceaaa95d33fbcc9d37001e6fe614d"
+        },
+        {
+          "index": 10,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/SplitScreen/SplitScreen.unity",
+          "guid": "2e377123eac7e443ebe0e7374f21089a",
+          "metaGuid": "2e377123eac7e443ebe0e7374f21089a",
+          "guidMatches": true,
+          "sceneSha256": "c1d40ec31d007bdb31512c25375f4d66358692d48333a01a516f30a899796b71",
+          "metaSha256": "fd3e3eacc1600a4dc30d7ac837533a2ff7edb7dbfcc512790da83b5034574af8"
+        },
+        {
+          "index": 11,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/BlobShadow/BlobShadow.unity",
+          "guid": "832b612270b1a491f928d291976e83ac",
+          "metaGuid": "832b612270b1a491f928d291976e83ac",
+          "guidMatches": true,
+          "sceneSha256": "21632821f76f851c199eb8e7beb277ec17a66d3459d2fa582f892873f07609a5",
+          "metaSha256": "8b1fcf2ee47b55481bf8a298e80509754d793a9d9b86ef4462ea245777e99985"
+        },
+        {
+          "index": 12,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/PaintSplat/PaintSplat.unity",
+          "guid": "43da964a9f8d64b21bcfe5ecded1f664",
+          "metaGuid": "43da964a9f8d64b21bcfe5ecded1f664",
+          "guidMatches": true,
+          "sceneSha256": "cf684f99d8fa92121d2da8f5cca2642f149f28ec05771dd30bc393e387c2a0fb",
+          "metaSha256": "96b9577c9ded936afd607a42d15edd0464b2af502d9735f3f76ee43ee3bd4d38"
+        },
+        {
+          "index": 13,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/ProxyLighting/ProxyLighting.unity",
+          "guid": "659563019daea4e96a00a9c2b3861a95",
+          "metaGuid": "659563019daea4e96a00a9c2b3861a95",
+          "guidMatches": true,
+          "sceneSha256": "a17b491c80e9a9a5d57f9d685d4fdb4ff48a654f578dd48c18668980d33a4faa",
+          "metaSha256": "fc58fcd07402a1858c0d5a377a5316256ece380c8b93adb2095fcd5cd17b7984"
+        },
+        {
+          "index": 14,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/LensFlares/LensFlareShowroom.unity",
+          "guid": "768da1bbc4be4424f9b06e5cd2ebc062",
+          "metaGuid": "768da1bbc4be4424f9b06e5cd2ebc062",
+          "guidMatches": true,
+          "sceneSha256": "d97696f452336ff088bf5f630045820262f1001feb18265cfa013159472952ce",
+          "metaSha256": "62fa52e57f2e75b3d271ec51a48acd4de9910b699e36ecb50a9498236e505a3e"
+        },
+        {
+          "index": 15,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/LensFlares/SunFlare.unity",
+          "guid": "65fbe97037fe7420aa67ea3b2f6c0ffa",
+          "metaGuid": "65fbe97037fe7420aa67ea3b2f6c0ffa",
+          "guidMatches": true,
+          "sceneSha256": "f7e5c0cc6f801ea107f560257c91d72b79202e4ea8088a674f4c13f407b3a572",
+          "metaSha256": "52dc41b5abb01f7c50bc75c76948407a6647e91a4967c95623ca5df0bc9de0e2"
+        },
+        {
+          "index": 16,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Lighting/Reflection Probes/Reflection Probes.unity",
+          "guid": "537f82bd8b740da42a12b70d28fc59eb",
+          "metaGuid": "537f82bd8b740da42a12b70d28fc59eb",
+          "guidMatches": true,
+          "sceneSha256": "49956a38660b0c017f20840fe478e6f4750d800fb94af319169b1cc5bf5d7f0a",
+          "metaSha256": "8c8c803d9ca6d0956240a9129c1aa1a807c2c14f19c029fbddf154b25a2583bc"
+        },
+        {
+          "index": 17,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/AmbientOcclusion/AmbientOcclusion.unity",
+          "guid": "0c9c65f795fc8496e84c9d55eab12246",
+          "metaGuid": "0c9c65f795fc8496e84c9d55eab12246",
+          "guidMatches": true,
+          "sceneSha256": "60f2b100ec8409b56445285db9c050f72907c394695599b008b052d190cbedf6",
+          "metaSha256": "f9a383f6d9ddc970b52da34ab7f45d0acb672151cc5d6fb1c45d6ad77f80e08b"
+        },
+        {
+          "index": 18,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/BlitToRTHandle/BlitToRTHandle.unity",
+          "guid": "8da0dc751e2a2d34e939aa822adfd0cd",
+          "metaGuid": "8da0dc751e2a2d34e939aa822adfd0cd",
+          "guidMatches": true,
+          "sceneSha256": "91185afb584f8cb1557b3a9ce546a2299b05d882e0a447f1e3d103855e86853a",
+          "metaSha256": "5156611214392c7eda78fa91bbffe64895b90e11fe29b351bbf076d8080067ff"
+        },
+        {
+          "index": 19,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/DepthBlit/DepthBlit.unity",
+          "guid": "568375e52467c6448a7d68fc68188c34",
+          "metaGuid": "568375e52467c6448a7d68fc68188c34",
+          "guidMatches": true,
+          "sceneSha256": "b5c8945d7770d8f58057f9959957b44db1ccd16b822df95a7b0910569f783997",
+          "metaSha256": "1508a0f4f962224ffe0e5d9a8da77b405df3544d2b7160ea0740200f52c97fc2"
+        },
+        {
+          "index": 20,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/DistortTunnel/DistortTunnel.unity",
+          "guid": "cfc03c34f2f0daf4aa2bb33758c1a34c",
+          "metaGuid": "cfc03c34f2f0daf4aa2bb33758c1a34c",
+          "guidMatches": true,
+          "sceneSha256": "82716d5445b1ba5f22c6884a46c8eab8689c346d08caad7ef32fc320e3dd9719",
+          "metaSha256": "c74533b87829e730c770282595d09adb8e69435d55f11fb6d0ed5b192fab8dd1"
+        },
+        {
+          "index": 21,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/GlitchEffect/GlitchEffect.unity",
+          "guid": "c0e9be82721bd47f6a4027845a5d4c21",
+          "metaGuid": "c0e9be82721bd47f6a4027845a5d4c21",
+          "guidMatches": true,
+          "sceneSha256": "3cb7e2cba13640553a7e10a24ac0f155a6282b012ee61f458ff3aad2ce12f4eb",
+          "metaSha256": "3c7398148805186bfa82ac89efaf5de21603cdd4520fe67b053ee81efa2d46ac"
+        },
+        {
+          "index": 22,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/KeepFrame/KeepFrame.unity",
+          "guid": "c06589f423b034431a4fbad7456d5847",
+          "metaGuid": "c06589f423b034431a4fbad7456d5847",
+          "guidMatches": true,
+          "sceneSha256": "c7fcdeb2d224d93f3b058ede551356b8ebe841c06aeb6e7c6326ca1e3a01d51d",
+          "metaSha256": "3787484707f23324e2403f9fd0af14ef5f42c7665ed93a1576d1575cd5bdb5d8"
+        },
+        {
+          "index": 23,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/OcclusionEffect/OcclusionEffect.unity",
+          "guid": "8bb340c741f534f148e47e0b59a901f4",
+          "metaGuid": "8bb340c741f534f148e47e0b59a901f4",
+          "guidMatches": true,
+          "sceneSha256": "b7f56e613ec08b8849e03c44f472ec8d67ebfd237567023a2479678a3351cc86",
+          "metaSha256": "8b679e0b73bb85b396a8eb51988b530ea3d8d6424e48223f7c06044b94870fef"
+        },
+        {
+          "index": 24,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/TrailEffect/TrailEffect.unity",
+          "guid": "1fd32d0ab3fe14c7581a8eef40473fba",
+          "metaGuid": "1fd32d0ab3fe14c7581a8eef40473fba",
+          "guidMatches": true,
+          "sceneSha256": "b7c97b87b578776d821e2ee2d80af768420673a07676576ccf2d73172ce41d09",
+          "metaSha256": "815a76fe8a317df57b3a10678b87840078ff8e3a2e151454b66e8907fa3544aa"
+        },
+        {
+          "index": 25,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Shaders/Lit/Lit.unity",
+          "guid": "9acd9e0559b154c41b9864a33e171300",
+          "metaGuid": "9acd9e0559b154c41b9864a33e171300",
+          "guidMatches": true,
+          "sceneSha256": "caaee6c7ed99c8dd243357beba679e23740133f4897fafb277d60531acde8025",
+          "metaSha256": "140bb006ff6b2ab95a84b184010912216122368d7a23f38b03856761f1e1df99"
+        }
+      ]
+    },
+    {
+      "sample": "convsss",
+      "status": "Observed",
+      "buildSettingsSha256": "434f497662559e08caf81cae471ef701d00013394312d54c544a7fb2251da713",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "guid": "84130d3f0a02d424ebe075ec07585ef1",
+          "metaGuid": "84130d3f0a02d424ebe075ec07585ef1",
+          "guidMatches": true,
+          "sceneSha256": "8906776f455ae3b7c378443780f5e52a52b879cda4d0053c8c532dc83da4b084",
+          "metaSha256": "bd823669a42fbb55c65a4b556b4d44343d71ace9615e29a1c31e733e2954632f"
+        },
+        {
+          "index": 1,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "guid": "649c9fc6423ff2849bb37df1ac6c012f",
+          "metaGuid": "649c9fc6423ff2849bb37df1ac6c012f",
+          "guidMatches": true,
+          "sceneSha256": "d91e1363a2e53a3d980c2b2e98808da00d1704af217cc80f9c33d06a519f04b3",
+          "metaSha256": "3c512da5cfd90b5d03c8fafc8c83272eb2e59d391765a60c32c13a67029daa38"
+        },
+        {
+          "index": 2,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "guid": "3625a9e51bafb084d889ffde45e3a8f0",
+          "metaGuid": "3625a9e51bafb084d889ffde45e3a8f0",
+          "guidMatches": true,
+          "sceneSha256": "1e9e0c09609fb9978e050e19fab3751e3304c69cdc21785d85358d29012b645b",
+          "metaSha256": "8e057e56f6088a54e8d113390975da0f6ea97b24430cad3c9dd092d342bfe7e7"
+        },
+        {
+          "index": 3,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "guid": "bc7ad78bd770830448a3353e3d44f41b",
+          "metaGuid": "bc7ad78bd770830448a3353e3d44f41b",
+          "guidMatches": true,
+          "sceneSha256": "26013b2d02f715bd4b8642e25a433ad079a99271adb26d6704c5bf4e5f037cb7",
+          "metaSha256": "30b8921cb8ec0ec1b1980e1ea4443711dcf8b75353ca6fe4f4b7bdb3a35cb3b3"
+        },
+        {
+          "index": 4,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "guid": "c9ca59df29266064aa4e4ed2511863f3",
+          "metaGuid": "c9ca59df29266064aa4e4ed2511863f3",
+          "guidMatches": true,
+          "sceneSha256": "1202969ef4b97c6b456c4b5eba4a811561b5b108d5727d3db60b9a1f6480396d",
+          "metaSha256": "39d29bb04e4525f4c22beeb164d15fd03189946ea32bd51ce417e881c72a9db9"
+        },
+        {
+          "index": 5,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "guid": "9ffd6dbb4386a2a418bf99526c9744e6",
+          "metaGuid": "9ffd6dbb4386a2a418bf99526c9744e6",
+          "guidMatches": true,
+          "sceneSha256": "2d225ce4898181b1ba0dfd0ed7f081c9edfacd0c5ee31083f80b4d4a8359b526",
+          "metaSha256": "6a2d219a795e2ea05bab22bb237210a17364de766ebcabf34f155a48014be852"
+        },
+        {
+          "index": 6,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "guid": "a06de2668e5751c46b1a227ca804bd6a",
+          "metaGuid": "a06de2668e5751c46b1a227ca804bd6a",
+          "guidMatches": true,
+          "sceneSha256": "5f1c4f32c14147019ae696a513f12e6ea042c56fcf8d32cc4996a8617b0ca71a",
+          "metaSha256": "6c5c9c73239c9774b09ef68be71f3ab5219bc68343070331f8d10421c0d82a87"
+        },
+        {
+          "index": 7,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "guid": "97eacab3362e5dc40aedf982701dc8ea",
+          "metaGuid": "97eacab3362e5dc40aedf982701dc8ea",
+          "guidMatches": true,
+          "sceneSha256": "3dc491b10eac92e8127cb748d5d7e5a39e0b664e83eaaba8073fef6362d963ac",
+          "metaSha256": "e5b377173bc0c1f296c1714aa43143d2b3a819f640549f2a6ff4322e4fdf4bc6"
+        }
+      ]
+    },
+    {
+      "sample": "convsssfp",
+      "status": "Observed",
+      "buildSettingsSha256": "434f497662559e08caf81cae471ef701d00013394312d54c544a7fb2251da713",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "guid": "84130d3f0a02d424ebe075ec07585ef1",
+          "metaGuid": "84130d3f0a02d424ebe075ec07585ef1",
+          "guidMatches": true,
+          "sceneSha256": "8906776f455ae3b7c378443780f5e52a52b879cda4d0053c8c532dc83da4b084",
+          "metaSha256": "bd823669a42fbb55c65a4b556b4d44343d71ace9615e29a1c31e733e2954632f"
+        },
+        {
+          "index": 1,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "guid": "649c9fc6423ff2849bb37df1ac6c012f",
+          "metaGuid": "649c9fc6423ff2849bb37df1ac6c012f",
+          "guidMatches": true,
+          "sceneSha256": "d91e1363a2e53a3d980c2b2e98808da00d1704af217cc80f9c33d06a519f04b3",
+          "metaSha256": "3c512da5cfd90b5d03c8fafc8c83272eb2e59d391765a60c32c13a67029daa38"
+        },
+        {
+          "index": 2,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "guid": "3625a9e51bafb084d889ffde45e3a8f0",
+          "metaGuid": "3625a9e51bafb084d889ffde45e3a8f0",
+          "guidMatches": true,
+          "sceneSha256": "1e9e0c09609fb9978e050e19fab3751e3304c69cdc21785d85358d29012b645b",
+          "metaSha256": "8e057e56f6088a54e8d113390975da0f6ea97b24430cad3c9dd092d342bfe7e7"
+        },
+        {
+          "index": 3,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "guid": "bc7ad78bd770830448a3353e3d44f41b",
+          "metaGuid": "bc7ad78bd770830448a3353e3d44f41b",
+          "guidMatches": true,
+          "sceneSha256": "26013b2d02f715bd4b8642e25a433ad079a99271adb26d6704c5bf4e5f037cb7",
+          "metaSha256": "30b8921cb8ec0ec1b1980e1ea4443711dcf8b75353ca6fe4f4b7bdb3a35cb3b3"
+        },
+        {
+          "index": 4,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "guid": "c9ca59df29266064aa4e4ed2511863f3",
+          "metaGuid": "c9ca59df29266064aa4e4ed2511863f3",
+          "guidMatches": true,
+          "sceneSha256": "1202969ef4b97c6b456c4b5eba4a811561b5b108d5727d3db60b9a1f6480396d",
+          "metaSha256": "39d29bb04e4525f4c22beeb164d15fd03189946ea32bd51ce417e881c72a9db9"
+        },
+        {
+          "index": 5,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "guid": "9ffd6dbb4386a2a418bf99526c9744e6",
+          "metaGuid": "9ffd6dbb4386a2a418bf99526c9744e6",
+          "guidMatches": true,
+          "sceneSha256": "2d225ce4898181b1ba0dfd0ed7f081c9edfacd0c5ee31083f80b4d4a8359b526",
+          "metaSha256": "6a2d219a795e2ea05bab22bb237210a17364de766ebcabf34f155a48014be852"
+        },
+        {
+          "index": 6,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "guid": "a06de2668e5751c46b1a227ca804bd6a",
+          "metaGuid": "a06de2668e5751c46b1a227ca804bd6a",
+          "guidMatches": true,
+          "sceneSha256": "5f1c4f32c14147019ae696a513f12e6ea042c56fcf8d32cc4996a8617b0ca71a",
+          "metaSha256": "6c5c9c73239c9774b09ef68be71f3ab5219bc68343070331f8d10421c0d82a87"
+        },
+        {
+          "index": 7,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "guid": "97eacab3362e5dc40aedf982701dc8ea",
+          "metaGuid": "97eacab3362e5dc40aedf982701dc8ea",
+          "guidMatches": true,
+          "sceneSha256": "3dc491b10eac92e8127cb748d5d7e5a39e0b664e83eaaba8073fef6362d963ac",
+          "metaSha256": "e5b377173bc0c1f296c1714aa43143d2b3a819f640549f2a6ff4322e4fdf4bc6"
+        }
+      ]
+    },
+    {
+      "sample": "convsssfwd",
+      "status": "Observed",
+      "buildSettingsSha256": "434f497662559e08caf81cae471ef701d00013394312d54c544a7fb2251da713",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "guid": "84130d3f0a02d424ebe075ec07585ef1",
+          "metaGuid": "84130d3f0a02d424ebe075ec07585ef1",
+          "guidMatches": true,
+          "sceneSha256": "8906776f455ae3b7c378443780f5e52a52b879cda4d0053c8c532dc83da4b084",
+          "metaSha256": "bd823669a42fbb55c65a4b556b4d44343d71ace9615e29a1c31e733e2954632f"
+        },
+        {
+          "index": 1,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "guid": "649c9fc6423ff2849bb37df1ac6c012f",
+          "metaGuid": "649c9fc6423ff2849bb37df1ac6c012f",
+          "guidMatches": true,
+          "sceneSha256": "d91e1363a2e53a3d980c2b2e98808da00d1704af217cc80f9c33d06a519f04b3",
+          "metaSha256": "3c512da5cfd90b5d03c8fafc8c83272eb2e59d391765a60c32c13a67029daa38"
+        },
+        {
+          "index": 2,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "guid": "3625a9e51bafb084d889ffde45e3a8f0",
+          "metaGuid": "3625a9e51bafb084d889ffde45e3a8f0",
+          "guidMatches": true,
+          "sceneSha256": "1e9e0c09609fb9978e050e19fab3751e3304c69cdc21785d85358d29012b645b",
+          "metaSha256": "8e057e56f6088a54e8d113390975da0f6ea97b24430cad3c9dd092d342bfe7e7"
+        },
+        {
+          "index": 3,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "guid": "bc7ad78bd770830448a3353e3d44f41b",
+          "metaGuid": "bc7ad78bd770830448a3353e3d44f41b",
+          "guidMatches": true,
+          "sceneSha256": "26013b2d02f715bd4b8642e25a433ad079a99271adb26d6704c5bf4e5f037cb7",
+          "metaSha256": "30b8921cb8ec0ec1b1980e1ea4443711dcf8b75353ca6fe4f4b7bdb3a35cb3b3"
+        },
+        {
+          "index": 4,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "guid": "c9ca59df29266064aa4e4ed2511863f3",
+          "metaGuid": "c9ca59df29266064aa4e4ed2511863f3",
+          "guidMatches": true,
+          "sceneSha256": "1202969ef4b97c6b456c4b5eba4a811561b5b108d5727d3db60b9a1f6480396d",
+          "metaSha256": "39d29bb04e4525f4c22beeb164d15fd03189946ea32bd51ce417e881c72a9db9"
+        },
+        {
+          "index": 5,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "guid": "9ffd6dbb4386a2a418bf99526c9744e6",
+          "metaGuid": "9ffd6dbb4386a2a418bf99526c9744e6",
+          "guidMatches": true,
+          "sceneSha256": "2d225ce4898181b1ba0dfd0ed7f081c9edfacd0c5ee31083f80b4d4a8359b526",
+          "metaSha256": "6a2d219a795e2ea05bab22bb237210a17364de766ebcabf34f155a48014be852"
+        },
+        {
+          "index": 6,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "guid": "a06de2668e5751c46b1a227ca804bd6a",
+          "metaGuid": "a06de2668e5751c46b1a227ca804bd6a",
+          "guidMatches": true,
+          "sceneSha256": "5f1c4f32c14147019ae696a513f12e6ea042c56fcf8d32cc4996a8617b0ca71a",
+          "metaSha256": "6c5c9c73239c9774b09ef68be71f3ab5219bc68343070331f8d10421c0d82a87"
+        },
+        {
+          "index": 7,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "guid": "97eacab3362e5dc40aedf982701dc8ea",
+          "metaGuid": "97eacab3362e5dc40aedf982701dc8ea",
+          "guidMatches": true,
+          "sceneSha256": "3dc491b10eac92e8127cb748d5d7e5a39e0b664e83eaaba8073fef6362d963ac",
+          "metaSha256": "e5b377173bc0c1f296c1714aa43143d2b3a819f640549f2a6ff4322e4fdf4bc6"
+        }
+      ]
+    },
+    {
+      "sample": "convsssoff",
+      "status": "Observed",
+      "buildSettingsSha256": "434f497662559e08caf81cae471ef701d00013394312d54c544a7fb2251da713",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "guid": "84130d3f0a02d424ebe075ec07585ef1",
+          "metaGuid": "84130d3f0a02d424ebe075ec07585ef1",
+          "guidMatches": true,
+          "sceneSha256": "8906776f455ae3b7c378443780f5e52a52b879cda4d0053c8c532dc83da4b084",
+          "metaSha256": "bd823669a42fbb55c65a4b556b4d44343d71ace9615e29a1c31e733e2954632f"
+        },
+        {
+          "index": 1,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "guid": "649c9fc6423ff2849bb37df1ac6c012f",
+          "metaGuid": "649c9fc6423ff2849bb37df1ac6c012f",
+          "guidMatches": true,
+          "sceneSha256": "d91e1363a2e53a3d980c2b2e98808da00d1704af217cc80f9c33d06a519f04b3",
+          "metaSha256": "3c512da5cfd90b5d03c8fafc8c83272eb2e59d391765a60c32c13a67029daa38"
+        },
+        {
+          "index": 2,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "guid": "3625a9e51bafb084d889ffde45e3a8f0",
+          "metaGuid": "3625a9e51bafb084d889ffde45e3a8f0",
+          "guidMatches": true,
+          "sceneSha256": "1e9e0c09609fb9978e050e19fab3751e3304c69cdc21785d85358d29012b645b",
+          "metaSha256": "8e057e56f6088a54e8d113390975da0f6ea97b24430cad3c9dd092d342bfe7e7"
+        },
+        {
+          "index": 3,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "guid": "bc7ad78bd770830448a3353e3d44f41b",
+          "metaGuid": "bc7ad78bd770830448a3353e3d44f41b",
+          "guidMatches": true,
+          "sceneSha256": "26013b2d02f715bd4b8642e25a433ad079a99271adb26d6704c5bf4e5f037cb7",
+          "metaSha256": "30b8921cb8ec0ec1b1980e1ea4443711dcf8b75353ca6fe4f4b7bdb3a35cb3b3"
+        },
+        {
+          "index": 4,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "guid": "c9ca59df29266064aa4e4ed2511863f3",
+          "metaGuid": "c9ca59df29266064aa4e4ed2511863f3",
+          "guidMatches": true,
+          "sceneSha256": "1202969ef4b97c6b456c4b5eba4a811561b5b108d5727d3db60b9a1f6480396d",
+          "metaSha256": "39d29bb04e4525f4c22beeb164d15fd03189946ea32bd51ce417e881c72a9db9"
+        },
+        {
+          "index": 5,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "guid": "9ffd6dbb4386a2a418bf99526c9744e6",
+          "metaGuid": "9ffd6dbb4386a2a418bf99526c9744e6",
+          "guidMatches": true,
+          "sceneSha256": "2d225ce4898181b1ba0dfd0ed7f081c9edfacd0c5ee31083f80b4d4a8359b526",
+          "metaSha256": "6a2d219a795e2ea05bab22bb237210a17364de766ebcabf34f155a48014be852"
+        },
+        {
+          "index": 6,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "guid": "a06de2668e5751c46b1a227ca804bd6a",
+          "metaGuid": "a06de2668e5751c46b1a227ca804bd6a",
+          "guidMatches": true,
+          "sceneSha256": "5f1c4f32c14147019ae696a513f12e6ea042c56fcf8d32cc4996a8617b0ca71a",
+          "metaSha256": "6c5c9c73239c9774b09ef68be71f3ab5219bc68343070331f8d10421c0d82a87"
+        },
+        {
+          "index": 7,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "guid": "97eacab3362e5dc40aedf982701dc8ea",
+          "metaGuid": "97eacab3362e5dc40aedf982701dc8ea",
+          "guidMatches": true,
+          "sceneSha256": "3dc491b10eac92e8127cb748d5d7e5a39e0b664e83eaaba8073fef6362d963ac",
+          "metaSha256": "e5b377173bc0c1f296c1714aa43143d2b3a819f640549f2a6ff4322e4fdf4bc6"
+        }
+      ]
+    },
+    {
+      "sample": "convxr",
+      "status": "Observed",
+      "buildSettingsSha256": "434f497662559e08caf81cae471ef701d00013394312d54c544a7fb2251da713",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "guid": "84130d3f0a02d424ebe075ec07585ef1",
+          "metaGuid": "84130d3f0a02d424ebe075ec07585ef1",
+          "guidMatches": true,
+          "sceneSha256": "8906776f455ae3b7c378443780f5e52a52b879cda4d0053c8c532dc83da4b084",
+          "metaSha256": "bd823669a42fbb55c65a4b556b4d44343d71ace9615e29a1c31e733e2954632f"
+        },
+        {
+          "index": 1,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "guid": "649c9fc6423ff2849bb37df1ac6c012f",
+          "metaGuid": "649c9fc6423ff2849bb37df1ac6c012f",
+          "guidMatches": true,
+          "sceneSha256": "d91e1363a2e53a3d980c2b2e98808da00d1704af217cc80f9c33d06a519f04b3",
+          "metaSha256": "3c512da5cfd90b5d03c8fafc8c83272eb2e59d391765a60c32c13a67029daa38"
+        },
+        {
+          "index": 2,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "guid": "3625a9e51bafb084d889ffde45e3a8f0",
+          "metaGuid": "3625a9e51bafb084d889ffde45e3a8f0",
+          "guidMatches": true,
+          "sceneSha256": "1e9e0c09609fb9978e050e19fab3751e3304c69cdc21785d85358d29012b645b",
+          "metaSha256": "8e057e56f6088a54e8d113390975da0f6ea97b24430cad3c9dd092d342bfe7e7"
+        },
+        {
+          "index": 3,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "guid": "bc7ad78bd770830448a3353e3d44f41b",
+          "metaGuid": "bc7ad78bd770830448a3353e3d44f41b",
+          "guidMatches": true,
+          "sceneSha256": "26013b2d02f715bd4b8642e25a433ad079a99271adb26d6704c5bf4e5f037cb7",
+          "metaSha256": "30b8921cb8ec0ec1b1980e1ea4443711dcf8b75353ca6fe4f4b7bdb3a35cb3b3"
+        },
+        {
+          "index": 4,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "guid": "c9ca59df29266064aa4e4ed2511863f3",
+          "metaGuid": "c9ca59df29266064aa4e4ed2511863f3",
+          "guidMatches": true,
+          "sceneSha256": "1202969ef4b97c6b456c4b5eba4a811561b5b108d5727d3db60b9a1f6480396d",
+          "metaSha256": "39d29bb04e4525f4c22beeb164d15fd03189946ea32bd51ce417e881c72a9db9"
+        },
+        {
+          "index": 5,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "guid": "9ffd6dbb4386a2a418bf99526c9744e6",
+          "metaGuid": "9ffd6dbb4386a2a418bf99526c9744e6",
+          "guidMatches": true,
+          "sceneSha256": "2d225ce4898181b1ba0dfd0ed7f081c9edfacd0c5ee31083f80b4d4a8359b526",
+          "metaSha256": "6a2d219a795e2ea05bab22bb237210a17364de766ebcabf34f155a48014be852"
+        },
+        {
+          "index": 6,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "guid": "a06de2668e5751c46b1a227ca804bd6a",
+          "metaGuid": "a06de2668e5751c46b1a227ca804bd6a",
+          "guidMatches": true,
+          "sceneSha256": "5f1c4f32c14147019ae696a513f12e6ea042c56fcf8d32cc4996a8617b0ca71a",
+          "metaSha256": "6c5c9c73239c9774b09ef68be71f3ab5219bc68343070331f8d10421c0d82a87"
+        },
+        {
+          "index": 7,
+          "enabled": true,
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "guid": "97eacab3362e5dc40aedf982701dc8ea",
+          "metaGuid": "97eacab3362e5dc40aedf982701dc8ea",
+          "guidMatches": true,
+          "sceneSha256": "3dc491b10eac92e8127cb748d5d7e5a39e0b664e83eaaba8073fef6362d963ac",
+          "metaSha256": "e5b377173bc0c1f296c1714aa43143d2b3a819f640549f2a6ff4322e4fdf4bc6"
+        }
+      ]
+    },
+    {
+      "sample": "duotone",
+      "status": "Observed",
+      "buildSettingsSha256": "eacdf42e4f629ff2d3368b1c3f5c175acd8704c968aca797477053bbd1a5b681",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/Duotone/Basic.unity",
+          "guid": "da7c367d4cf36cb4484c3b7feef09aa6",
+          "metaGuid": "da7c367d4cf36cb4484c3b7feef09aa6",
+          "guidMatches": true,
+          "sceneSha256": "b92d22e6e9bd80e675f05129f8ba32f78a35fd4650079a7fbc16f0832ff038de",
+          "metaSha256": "ec1f6d79139ff449ff8e26b3a0078f247760ca5c8de9db1cf7d0e744accfa913"
+        },
+        {
+          "index": 1,
+          "enabled": true,
+          "path": "Assets/Duotone/Color.unity",
+          "guid": "1b47476b440ab394d9ff09aaa892ba4b",
+          "metaGuid": "1b47476b440ab394d9ff09aaa892ba4b",
+          "guidMatches": true,
+          "sceneSha256": "b9af9e31028a197b30b3afe33de4c2bf60145b72e3e34f1a7521ae5a61238495",
+          "metaSha256": "1d9969ded3e3692e6fd371d6372eccbcd028ce3d0ee297f98ce974fbec4318bd"
+        },
+        {
+          "index": 2,
+          "enabled": true,
+          "path": "Assets/Duotone/Statue.unity",
+          "guid": "fdd0851763b48a84486407cc6d090c18",
+          "metaGuid": "fdd0851763b48a84486407cc6d090c18",
+          "guidMatches": true,
+          "sceneSha256": "082fa2bf0a4a8e4b1bcacafc2cf2d89b986223ceaf46bba692e3ed2bb78d7596",
+          "metaSha256": "7ff398e3dd2fde682ec653ba9d877661ec60c2c535c75ce861df234672d97261"
+        },
+        {
+          "index": 3,
+          "enabled": true,
+          "path": "Assets/Duotone/VFX.unity",
+          "guid": "8bfb405894ffcf1419a15d1389af3571",
+          "metaGuid": "8bfb405894ffcf1419a15d1389af3571",
+          "guidMatches": true,
+          "sceneSha256": "9672f7694a81a858bfec45a9e9b108b28812193903c0ac7ff41e720a7addf0f4",
+          "metaSha256": "49fe3e2155d011eac33b01263b663fab6c04d7087e8ba49dbc62e59103e39ec4"
+        }
+      ]
+    },
+    {
+      "sample": "fantasy",
+      "status": "Observed",
+      "buildSettingsSha256": "0e804a3019128092e518d80efad9365d902b94eb71b03677f908f4a8730b634f",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/ThirdParty/FantasyKingdom/Art/FX/VFX_Files/VFXTestScene.unity",
+          "guid": "cae5a90a86cdcf940b582b41ed01006b",
+          "metaGuid": "cae5a90a86cdcf940b582b41ed01006b",
+          "guidMatches": true,
+          "sceneSha256": "930df5dad319a1932734a79d4c40dec990346cefec093e1eceb95edb5e545534",
+          "metaSha256": "790b1e13cd2b235aaaae1fa569363e4527f18a7972571408b59ea1b3950be334"
+        },
+        {
+          "index": 1,
+          "enabled": true,
+          "path": "Assets/ThirdParty/FantasyKingdom/Scenes/Demo.unity",
+          "guid": "23d8661265deed742959416ea58475f7",
+          "metaGuid": "23d8661265deed742959416ea58475f7",
+          "guidMatches": true,
+          "sceneSha256": "4488e35225b8e9ba085def56d9c6788b7113dc40156397730984f330f8675cf7",
+          "metaSha256": "5bb74810b009ec80e07244af42124cd852f58260d2a8741a1612a17f3814408a"
+        },
+        {
+          "index": 2,
+          "enabled": true,
+          "path": "Assets/ThirdParty/FantasyKingdom/Scenes/SampleScene.unity",
+          "guid": "50ea44414c177c948af0a3beec3131b1",
+          "metaGuid": "50ea44414c177c948af0a3beec3131b1",
+          "guidMatches": true,
+          "sceneSha256": "0bae00c5bcfb386418fe01360ed3ce43c06ac6ad0b22622815f233b7b2f40e8b",
+          "metaSha256": "42e98215da4d29c074c6db69cf283a866d44b7cb0eb14cb85d524336d24274da"
+        }
+      ]
+    },
+    {
+      "sample": "grass",
+      "status": "Observed",
+      "buildSettingsSha256": "c4bea13fa7fc2e336ff1b3f2a422b1b876f30bbd171d92e65ba50f0c7cee7313",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/GrassInstancer/Scenes/SampleScene.unity",
+          "guid": "99c9720ab356a0642a771bea13969a05",
+          "metaGuid": "99c9720ab356a0642a771bea13969a05",
+          "guidMatches": true,
+          "sceneSha256": "b0d130687b601bd4326f1fd586b35923d86e86802567c40f95914fc7900c5199",
+          "metaSha256": "baf1a15df993d52223ce52daa6bf340fd183fb7e5c3c173ed76fd7f614d6e7f0"
+        }
+      ]
+    },
+    {
+      "sample": "mml",
+      "status": "Observed",
+      "buildSettingsSha256": "5214bc0ab340390ed7283d2565b1189be816fb26b9da83bec0f31d7439376da9",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/ThirdParty/MeasuredMaterialLibraryURP/Measured Materials Library/URP/Sample Scenes/AllMaterialsScene.unity",
+          "guid": "fb7166a85bb6da94a92b682b1f3a8088",
+          "metaGuid": "fb7166a85bb6da94a92b682b1f3a8088",
+          "guidMatches": true,
+          "sceneSha256": "b3c4cb48d0a0db38d3d805dabc4c0aac7da83233f9e956d4c0921863362eba77",
+          "metaSha256": "046ddeb3d7689cdc3245244d4a950e4211c41a9d02664646b63e625689621bf0"
+        },
+        {
+          "index": 1,
+          "enabled": true,
+          "path": "Assets/ThirdParty/MeasuredMaterialLibraryURP/Measured Materials Library/URP/Sample Scenes/IndividualMaterialScene.unity",
+          "guid": "3b549185869940d45a98659f366cc87c",
+          "metaGuid": "3b549185869940d45a98659f366cc87c",
+          "guidMatches": true,
+          "sceneSha256": "da25b91387a5217fb9c71d1d3c646e8e7f5d68b49eda5ef76f198c66899f9608",
+          "metaSha256": "b9f3278c73ff49176e518a4ebf3694314608abc4456592d6f2121c323925084a"
+        }
+      ]
+    },
+    {
+      "sample": "outline",
+      "status": "Observed",
+      "buildSettingsSha256": "32e312d02fbb2eab8b4066086e903e2b83e3d1e251ec2449f2f817f9be9784a0",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/ThirdParty/PerObjectOutlineRenderGraph/Scenes/SampleScene.unity",
+          "guid": "99c9720ab356a0642a771bea13969a05",
+          "metaGuid": "99c9720ab356a0642a771bea13969a05",
+          "guidMatches": true,
+          "sceneSha256": "db7bcad8d680202041b34602118dd33f9702b071afce510c3dd587a40024769a",
+          "metaSha256": "baf1a15df993d52223ce52daa6bf340fd183fb7e5c3c173ed76fd7f614d6e7f0"
+        }
+      ]
+    },
+    {
+      "sample": "rsuv",
+      "status": "Observed",
+      "buildSettingsSha256": "01b554f3184020bc4459defdcfb54fb76e62ef26790bb0c85bf53a8a6d48c15d",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/Samples/Universal Render Pipeline/17.6.0/Renderer Shader User Value Samples/Scenes/Agora.unity",
+          "guid": "4760627bc6393c1438677399c6690f99",
+          "metaGuid": "4760627bc6393c1438677399c6690f99",
+          "guidMatches": true,
+          "sceneSha256": "1c45d84ce5da987b6354b55afdc61bbbca2dd163d92e4b4a61bbbcecb1c89c64",
+          "metaSha256": "333b8cef8c4524024cf196efebaac650d0ab7ad97048debbb94cb0c56dfd3762"
+        },
+        {
+          "index": 1,
+          "enabled": true,
+          "path": "Assets/Samples/Universal Render Pipeline/17.6.0/Renderer Shader User Value Samples/Scenes/LookDev.unity",
+          "guid": "871e4c503606f0342b232a04060dd955",
+          "metaGuid": "871e4c503606f0342b232a04060dd955",
+          "guidMatches": true,
+          "sceneSha256": "c29e83db8c83b0f7d78d1134fd3ae3bd79830d429b8cbe043bd3752de8ab7210",
+          "metaSha256": "6959b47e375556860e3bbc6295d2ed34e4013b5211ef10652c707fc088536753"
+        }
+      ]
+    },
+    {
+      "sample": "shadergraph",
+      "status": "Observed",
+      "buildSettingsSha256": "f3bb5a1b87e09534c00d3b03842146e4859e9c6acda264e72c4a0b3fa5f20197",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/Samples/Shader Graph/17.6.0/FeatureExamples/Scenes/URPFeatureExamplesScene.unity",
+          "guid": "f2c18ae0b9bfc9144bd2c396b2cc4caa",
+          "metaGuid": "f2c18ae0b9bfc9144bd2c396b2cc4caa",
+          "guidMatches": true,
+          "sceneSha256": "ccef9fbc0e5477c59fb06889db19022c4357d7fe77b420f0bce66a2509b25900",
+          "metaSha256": "6367ff6d9f0626ea2642fed550ccd121cb337136ba9efcd35081e5aede5938f2"
+        },
+        {
+          "index": 1,
+          "enabled": true,
+          "path": "Assets/Samples/Shader Graph/17.6.0/ParticleShaders/URP_Particles_Shaders.unity",
+          "guid": "06f77a5d2d1a0274ea8ba6c85fd8b148",
+          "metaGuid": "06f77a5d2d1a0274ea8ba6c85fd8b148",
+          "guidMatches": true,
+          "sceneSha256": "5eca21756fd91ddde7c6e3f08c47ebadcdfe242c1db64711b3da8d5024ad6fae",
+          "metaSha256": "e1cd9316c417699a28144cbae9a02b4620f1493a00e4004d5811295138456ab5"
+        },
+        {
+          "index": 2,
+          "enabled": true,
+          "path": "Assets/Samples/Shader Graph/17.6.0/ProductionReady/Scenes/URPProductionReadyShaders.unity",
+          "guid": "dfbc8f4b16e6f8a458e6acd8cc62bbcc",
+          "metaGuid": "dfbc8f4b16e6f8a458e6acd8cc62bbcc",
+          "guidMatches": true,
+          "sceneSha256": "e63020e8bd1b3db73a7e8498303ac1f89fadeb4ed7cf65c37954c239dcc330ee",
+          "metaSha256": "99eb5e4f72b6682dc8f3c8ccf0623d9006d4d47c9d539e9d94c335794ddc14d6"
+        },
+        {
+          "index": 3,
+          "enabled": true,
+          "path": "Assets/Samples/Shader Graph/17.6.0/Terrain/Scenes/TerrainURP.unity",
+          "guid": "97e4f1426f336d24caeecfc7f2f23d4b",
+          "metaGuid": "97e4f1426f336d24caeecfc7f2f23d4b",
+          "guidMatches": true,
+          "sceneSha256": "575699533e4d49b658ffe4f25332523e2f1b95aab214bb40a7971803eab9b3fc",
+          "metaSha256": "5fe025dbf84ff6e0bfa30a7bdd7ccc1e6bf3cf639daec315cbc2455558dbb863"
+        },
+        {
+          "index": 4,
+          "enabled": true,
+          "path": "Assets/Samples/Shader Graph/17.6.0/UGUIShaders/Scenes/UISampleScene.unity",
+          "guid": "65260c6756bcc0a40a7dac8d3d3966b9",
+          "metaGuid": "65260c6756bcc0a40a7dac8d3d3966b9",
+          "guidMatches": true,
+          "sceneSha256": "3fd11e8240fc8987a4796641600f46e0240d1550959bcccfb2cd868a5a88df27",
+          "metaSha256": "e0fb9185e3142fe5cd17f899acd09e44d573b63fd2ab8f5e19af2e58aa37985a"
+        }
+      ]
+    },
+    {
+      "sample": "shadingrate",
+      "status": "Observed",
+      "buildSettingsSha256": "2784d901197454c8722d8e935f8f0d4dac83e5fc5cb86192da4c32d016c1a876",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/ThirdParty/ShadingRateDemo/Scenes/LOD.unity",
+          "guid": "40ec3cf54e52b4b14817d5ed705a372f",
+          "metaGuid": "40ec3cf54e52b4b14817d5ed705a372f",
+          "guidMatches": true,
+          "sceneSha256": "f759a7550bb4dc5032ae298ab53e0cc47d0f182c9aa8a8dfb2179ecfc416b4a9",
+          "metaSha256": "b8b930696f0ee9733efbb876111fa85140b0adda68a32962643605be0b063280"
+        },
+        {
+          "index": 1,
+          "enabled": true,
+          "path": "Assets/ThirdParty/ShadingRateDemo/Scenes/MDI-Demo.unity",
+          "guid": "b0e43d2ce65dde641a09ca70c5fead04",
+          "metaGuid": "b0e43d2ce65dde641a09ca70c5fead04",
+          "guidMatches": true,
+          "sceneSha256": "b60c86e6e11223ee3f641ee81fddccfdfb5a435edbe33a4fea99d6534570567f",
+          "metaSha256": "41d88b3f5fa28042e751d098fe97f935fddf091a56e65dca360a2f45964ebb9d"
+        }
+      ]
+    },
+    {
+      "sample": "toon",
+      "status": "Observed",
+      "buildSettingsSha256": "f757a5441dba5a5c3b69a8c1f47fc1d8091d5f9784fa4db601fde95427956d18",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/AngelRing/AngelRing.unity",
+          "guid": "c24086d9a98047e0942e8833fb4c9213",
+          "metaGuid": "c24086d9a98047e0942e8833fb4c9213",
+          "guidMatches": true,
+          "sceneSha256": "2a8c12b9ea0e5eb689c36419763ae59a2f62b255628db1acb9784157672b3282",
+          "metaSha256": "ea408269de5f2feaf3f52dd297432bb27458387f5cb8271c9f58cdd4cb08eb77"
+        },
+        {
+          "index": 1,
+          "enabled": true,
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/BoxProjection/BoxProjection.unity",
+          "guid": "6e471ed006d9491e9dde5d9963fbae86",
+          "metaGuid": "6e471ed006d9491e9dde5d9963fbae86",
+          "guidMatches": true,
+          "sceneSha256": "6d62c63cd2fb986464a8c225eee14c915a5b0449bca45218e9461092fc2af04c",
+          "metaSha256": "8fb19e8fb0a33ecb6cb0164bec233b10585d1a07a3edf1051e587bc143880fe3"
+        },
+        {
+          "index": 2,
+          "enabled": true,
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/Cube_HardEdge/Cube_HardEdge.unity",
+          "guid": "26d7b7fc97994621b455b0a15f718b73",
+          "metaGuid": "26d7b7fc97994621b455b0a15f718b73",
+          "guidMatches": true,
+          "sceneSha256": "ccd8ccbf5f92a76393980040cb66c3fcb37392b6849a01a7d2719f7b514284d0",
+          "metaSha256": "6494bd2609187cccd1766ef09b56a51fc6341e5f6ca7774820c9088b1e99a178"
+        },
+        {
+          "index": 3,
+          "enabled": true,
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/EmissiveAnimation/EmissiveAnimation.unity",
+          "guid": "78a2ca88832c4e838052ce8e7b6436da",
+          "metaGuid": "78a2ca88832c4e838052ce8e7b6436da",
+          "guidMatches": true,
+          "sceneSha256": "6bfc2fdee89fe37af04e7355ffa6f2c6f4fb74062f42b130acbe21aa0aea4917",
+          "metaSha256": "835eff8d3d353e257a2a31e75e3f3139b3e8b311fdb8fc720a6cf7bca6418357"
+        },
+        {
+          "index": 4,
+          "enabled": true,
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/KageBall/KageBall.unity",
+          "guid": "84e407fe6ccc4b6291f02236f927d15e",
+          "metaGuid": "84e407fe6ccc4b6291f02236f927d15e",
+          "guidMatches": true,
+          "sceneSha256": "10c438db1ff024f3fbea9db3439383d187df762d0171c3add4ed8ac582d50e6d",
+          "metaSha256": "5c3e19b22ca9dee90ed4da7f9318d8976ed86b4c040f2415ce474e98ec7a554b"
+        },
+        {
+          "index": 5,
+          "enabled": true,
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/LightAndShadows/LightAndShadows.unity",
+          "guid": "330dfaaf05df42d389985f9ebaecf095",
+          "metaGuid": "330dfaaf05df42d389985f9ebaecf095",
+          "guidMatches": true,
+          "sceneSha256": "f6f58de70edd5527f38c9897dd1f5b970febaacb0c715cabf195451729740c59",
+          "metaSha256": "e474c24277263eef555af3500e98ed99e55b32c6485f48cd3dd6408b5ae3ef01"
+        },
+        {
+          "index": 6,
+          "enabled": true,
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/LightAndShadows_BakedLight/LightAndShadows_BakedLight.unity",
+          "guid": "cb9cd012102546509011eec8aa6f7d26",
+          "metaGuid": "cb9cd012102546509011eec8aa6f7d26",
+          "guidMatches": true,
+          "sceneSha256": "86405f39b654e147a77859c1fbc5dbd327eae0c32baa9b3047649d8b05c522e4",
+          "metaSha256": "b4a5e8c098771a87c999e3dbe19c34dccc46909f6c448caac878c3cab2559ba2"
+        },
+        {
+          "index": 7,
+          "enabled": true,
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/MatCapMask/MatCapMask.unity",
+          "guid": "d52835c5a06d483e9fb9f920344112b7",
+          "metaGuid": "d52835c5a06d483e9fb9f920344112b7",
+          "guidMatches": true,
+          "sceneSha256": "a32c713b79bfefcb2a77aad87b13f1fcd0b505de14b1f42830db719dfd83da63",
+          "metaSha256": "66a83672ed355646d224f0625bb5e2211a8f91f026c5522524e6bc3086b8b609"
+        },
+        {
+          "index": 8,
+          "enabled": true,
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/Mirror/MirrorTest.unity",
+          "guid": "8e8190a88fc14c63bfd0533ebee7efd9",
+          "metaGuid": "8e8190a88fc14c63bfd0533ebee7efd9",
+          "guidMatches": true,
+          "sceneSha256": "87f1de31f206c32f8c2a404d5e703275791ae488c895ea1e4b55ce07d4253661",
+          "metaSha256": "e17f87f9d3b118e30474875907cb75a54dd51d098ffe1f99ff9e3c7ea38048e3"
+        },
+        {
+          "index": 9,
+          "enabled": true,
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/NormalMap/NormalMap.unity",
+          "guid": "b08adbe797f04343b28ddafefbf6719b",
+          "metaGuid": "b08adbe797f04343b28ddafefbf6719b",
+          "guidMatches": true,
+          "sceneSha256": "06aafaa5dfb0ca4aa09884a1935d3b101322e67c8cf0ca3cb60c29b07fe0d56e",
+          "metaSha256": "454c0bba897a6aa5e0d9e139150e92681a1b8caeadae8ff1e210a9848801f099"
+        },
+        {
+          "index": 10,
+          "enabled": true,
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/PointLightTest/PointLightTest.unity",
+          "guid": "3fd1bd19f29d41b3938f1bc8d4b702e7",
+          "metaGuid": "3fd1bd19f29d41b3938f1bc8d4b702e7",
+          "guidMatches": true,
+          "sceneSha256": "22b7020ac0388c2445f2ac15735bbb46ef40324cb077ae35011f47c01597e855",
+          "metaSha256": "1dc26ea47de1fbcba7606efd18490808d689e4d1b8956c31edf3663ade57a5e7"
+        },
+        {
+          "index": 11,
+          "enabled": true,
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/SceneLights Hi-Cut_Filter Test/SceneLights Hi-Cut_Filter Test.unity",
+          "guid": "8cf67b5156354863a2bac9b3c9b8f30c",
+          "metaGuid": "8cf67b5156354863a2bac9b3c9b8f30c",
+          "guidMatches": true,
+          "sceneSha256": "1fa9629c388230014eb1b224412eceae78ac6848d7aa7ca525347c26c698c941",
+          "metaSha256": "7b40cd4962f64da9f77835bf4a56320571564898cfe5fb7e22631260e3d3815f"
+        },
+        {
+          "index": 12,
+          "enabled": true,
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/ShaderBall/ShaderBall.unity",
+          "guid": "ca770347e2c945bcb2a16a2cd2ef000f",
+          "metaGuid": "ca770347e2c945bcb2a16a2cd2ef000f",
+          "guidMatches": true,
+          "sceneSha256": "a4d6598170473b4514eb5fdf44bb72f5357f6f3e8a91b504b2beea0621517600",
+          "metaSha256": "df8dd490fa6a1aff8ba36eeb4b2a3ff73044460c6c25246aa64209f57c1c89b8"
+        },
+        {
+          "index": 13,
+          "enabled": true,
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/UnityChan/UnityChan.unity",
+          "guid": "02a6b7208fdf49cb80a1a498925989df",
+          "metaGuid": "02a6b7208fdf49cb80a1a498925989df",
+          "guidMatches": true,
+          "sceneSha256": "3425e3ee1cdd339e90067e7d1dd2b07faa480d91bf228251498192ee686357c1",
+          "metaSha256": "35d15bf4848a546102ffedaf15226e4cd6c0b6c9ae28b9c738582f84e504ed2f"
+        },
+        {
+          "index": 14,
+          "enabled": true,
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/UnityChan_CelLook/UnityChan_CelLook.unity",
+          "guid": "17e8b8cecf3143a6952f6dc32d6b2b03",
+          "metaGuid": "17e8b8cecf3143a6952f6dc32d6b2b03",
+          "guidMatches": true,
+          "sceneSha256": "c9d26b416a95b7c30fc835e289a730dcec902b1d408ff0abb9539f901713a4e4",
+          "metaSha256": "67ab69791d71690012471ddb96fce90722483d0643d4f2ebd8c5273be486f545"
+        },
+        {
+          "index": 15,
+          "enabled": true,
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/UnityChan_Emissive/UnityChan_Emissive.unity",
+          "guid": "2ab68ef98809431e931ad545caa8b847",
+          "metaGuid": "2ab68ef98809431e931ad545caa8b847",
+          "guidMatches": true,
+          "sceneSha256": "c2193d3713fd078b69334e80b90e3dbfe6bb406843b178bfa8018cc4ca739102",
+          "metaSha256": "94b0f5bc01eaf89dac2219ea6e77cb8a2608cff0782322436d7a484d74e5edf9"
+        },
+        {
+          "index": 16,
+          "enabled": true,
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/UnityChan_Firefly/UnityChan_Firefly.unity",
+          "guid": "3ca21401b0a1439188d445956244f86b",
+          "metaGuid": "3ca21401b0a1439188d445956244f86b",
+          "guidMatches": true,
+          "sceneSha256": "a076e93af316a8beecdc5a6d600c0a61691bcd165e576560b2db783fa32a5a69",
+          "metaSha256": "db07ae3c0935060aade99b8021c7dd00a7619ef66844ada421b9b5f07d402dfe"
+        },
+        {
+          "index": 17,
+          "enabled": true,
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/UnityChan_LightCulling/UnityChan_LightCulling.unity",
+          "guid": "c7bca689aba34555bd96d1f82c7defbe",
+          "metaGuid": "c7bca689aba34555bd96d1f82c7defbe",
+          "guidMatches": true,
+          "sceneSha256": "feed221ee3f4b17274160add358f1da5bcebdda0d4010ea0fbf3c2cbbd3ff45f",
+          "metaSha256": "11597bdf4af481e6e2458cdb34a137233da664a809040fb47c75bfc4f19959a1"
+        }
+      ]
+    },
+    {
+      "sample": "urp",
+      "status": "Observed",
+      "buildSettingsSha256": "36f2f835d80202d465adf7cb460e0c67f48e93244a50f687305a35ba4c5803c0",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/3D Skybox/3DSkybox.unity",
+          "guid": "8781056d0ad464ffd85d0927f3bf4f76",
+          "metaGuid": "8781056d0ad464ffd85d0927f3bf4f76",
+          "guidMatches": true,
+          "sceneSha256": "ad4cb856a4353649c1d7b6ee16645e3aa75baccdbc6d9ba27242ab2cd04f505e",
+          "metaSha256": "d31bfb0d3b59f7711dc8c28990635721db883aff73224ae1c19077a7d7766c12"
+        },
+        {
+          "index": 1,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/MixedFOV/MixedFOV.unity",
+          "guid": "48080bb42ca764d16b01109d0a6133cf",
+          "metaGuid": "48080bb42ca764d16b01109d0a6133cf",
+          "guidMatches": true,
+          "sceneSha256": "cc3f2aa41ae563aa9d2b205ebda5cb59146ae283bea98d3b51709449f618b1ed",
+          "metaSha256": "6ace98269de6afeaf48cccb3d45d905c304ceaaa95d33fbcc9d37001e6fe614d"
+        },
+        {
+          "index": 2,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/SplitScreen/SplitScreen.unity",
+          "guid": "2e377123eac7e443ebe0e7374f21089a",
+          "metaGuid": "2e377123eac7e443ebe0e7374f21089a",
+          "guidMatches": true,
+          "sceneSha256": "c1d40ec31d007bdb31512c25375f4d66358692d48333a01a516f30a899796b71",
+          "metaSha256": "fd3e3eacc1600a4dc30d7ac837533a2ff7edb7dbfcc512790da83b5034574af8"
+        },
+        {
+          "index": 3,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/BlobShadow/BlobShadow.unity",
+          "guid": "832b612270b1a491f928d291976e83ac",
+          "metaGuid": "832b612270b1a491f928d291976e83ac",
+          "guidMatches": true,
+          "sceneSha256": "21632821f76f851c199eb8e7beb277ec17a66d3459d2fa582f892873f07609a5",
+          "metaSha256": "8b1fcf2ee47b55481bf8a298e80509754d793a9d9b86ef4462ea245777e99985"
+        },
+        {
+          "index": 4,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/PaintSplat/PaintSplat.unity",
+          "guid": "43da964a9f8d64b21bcfe5ecded1f664",
+          "metaGuid": "43da964a9f8d64b21bcfe5ecded1f664",
+          "guidMatches": true,
+          "sceneSha256": "cf684f99d8fa92121d2da8f5cca2642f149f28ec05771dd30bc393e387c2a0fb",
+          "metaSha256": "96b9577c9ded936afd607a42d15edd0464b2af502d9735f3f76ee43ee3bd4d38"
+        },
+        {
+          "index": 5,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/ProxyLighting/ProxyLighting.unity",
+          "guid": "659563019daea4e96a00a9c2b3861a95",
+          "metaGuid": "659563019daea4e96a00a9c2b3861a95",
+          "guidMatches": true,
+          "sceneSha256": "a17b491c80e9a9a5d57f9d685d4fdb4ff48a654f578dd48c18668980d33a4faa",
+          "metaSha256": "fc58fcd07402a1858c0d5a377a5316256ece380c8b93adb2095fcd5cd17b7984"
+        },
+        {
+          "index": 6,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/LensFlares/LensFlareShowroom.unity",
+          "guid": "768da1bbc4be4424f9b06e5cd2ebc062",
+          "metaGuid": "768da1bbc4be4424f9b06e5cd2ebc062",
+          "guidMatches": true,
+          "sceneSha256": "d97696f452336ff088bf5f630045820262f1001feb18265cfa013159472952ce",
+          "metaSha256": "62fa52e57f2e75b3d271ec51a48acd4de9910b699e36ecb50a9498236e505a3e"
+        },
+        {
+          "index": 7,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/LensFlares/SunFlare.unity",
+          "guid": "65fbe97037fe7420aa67ea3b2f6c0ffa",
+          "metaGuid": "65fbe97037fe7420aa67ea3b2f6c0ffa",
+          "guidMatches": true,
+          "sceneSha256": "f7e5c0cc6f801ea107f560257c91d72b79202e4ea8088a674f4c13f407b3a572",
+          "metaSha256": "52dc41b5abb01f7c50bc75c76948407a6647e91a4967c95623ca5df0bc9de0e2"
+        },
+        {
+          "index": 8,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Lighting/Reflection Probes/Reflection Probes.unity",
+          "guid": "537f82bd8b740da42a12b70d28fc59eb",
+          "metaGuid": "537f82bd8b740da42a12b70d28fc59eb",
+          "guidMatches": true,
+          "sceneSha256": "49956a38660b0c017f20840fe478e6f4750d800fb94af319169b1cc5bf5d7f0a",
+          "metaSha256": "8c8c803d9ca6d0956240a9129c1aa1a807c2c14f19c029fbddf154b25a2583bc"
+        },
+        {
+          "index": 9,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/AmbientOcclusion/AmbientOcclusion.unity",
+          "guid": "0c9c65f795fc8496e84c9d55eab12246",
+          "metaGuid": "0c9c65f795fc8496e84c9d55eab12246",
+          "guidMatches": true,
+          "sceneSha256": "60f2b100ec8409b56445285db9c050f72907c394695599b008b052d190cbedf6",
+          "metaSha256": "f9a383f6d9ddc970b52da34ab7f45d0acb672151cc5d6fb1c45d6ad77f80e08b"
+        },
+        {
+          "index": 10,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/BlitToRTHandle/BlitToRTHandle.unity",
+          "guid": "8da0dc751e2a2d34e939aa822adfd0cd",
+          "metaGuid": "8da0dc751e2a2d34e939aa822adfd0cd",
+          "guidMatches": true,
+          "sceneSha256": "91185afb584f8cb1557b3a9ce546a2299b05d882e0a447f1e3d103855e86853a",
+          "metaSha256": "5156611214392c7eda78fa91bbffe64895b90e11fe29b351bbf076d8080067ff"
+        },
+        {
+          "index": 11,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/DepthBlit/DepthBlit.unity",
+          "guid": "568375e52467c6448a7d68fc68188c34",
+          "metaGuid": "568375e52467c6448a7d68fc68188c34",
+          "guidMatches": true,
+          "sceneSha256": "b5c8945d7770d8f58057f9959957b44db1ccd16b822df95a7b0910569f783997",
+          "metaSha256": "1508a0f4f962224ffe0e5d9a8da77b405df3544d2b7160ea0740200f52c97fc2"
+        },
+        {
+          "index": 12,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/DistortTunnel/DistortTunnel.unity",
+          "guid": "cfc03c34f2f0daf4aa2bb33758c1a34c",
+          "metaGuid": "cfc03c34f2f0daf4aa2bb33758c1a34c",
+          "guidMatches": true,
+          "sceneSha256": "82716d5445b1ba5f22c6884a46c8eab8689c346d08caad7ef32fc320e3dd9719",
+          "metaSha256": "c74533b87829e730c770282595d09adb8e69435d55f11fb6d0ed5b192fab8dd1"
+        },
+        {
+          "index": 13,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/GlitchEffect/GlitchEffect.unity",
+          "guid": "c0e9be82721bd47f6a4027845a5d4c21",
+          "metaGuid": "c0e9be82721bd47f6a4027845a5d4c21",
+          "guidMatches": true,
+          "sceneSha256": "3cb7e2cba13640553a7e10a24ac0f155a6282b012ee61f458ff3aad2ce12f4eb",
+          "metaSha256": "3c7398148805186bfa82ac89efaf5de21603cdd4520fe67b053ee81efa2d46ac"
+        },
+        {
+          "index": 14,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/KeepFrame/KeepFrame.unity",
+          "guid": "c06589f423b034431a4fbad7456d5847",
+          "metaGuid": "c06589f423b034431a4fbad7456d5847",
+          "guidMatches": true,
+          "sceneSha256": "c7fcdeb2d224d93f3b058ede551356b8ebe841c06aeb6e7c6326ca1e3a01d51d",
+          "metaSha256": "3787484707f23324e2403f9fd0af14ef5f42c7665ed93a1576d1575cd5bdb5d8"
+        },
+        {
+          "index": 15,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/OcclusionEffect/OcclusionEffect.unity",
+          "guid": "8bb340c741f534f148e47e0b59a901f4",
+          "metaGuid": "8bb340c741f534f148e47e0b59a901f4",
+          "guidMatches": true,
+          "sceneSha256": "b7f56e613ec08b8849e03c44f472ec8d67ebfd237567023a2479678a3351cc86",
+          "metaSha256": "8b679e0b73bb85b396a8eb51988b530ea3d8d6424e48223f7c06044b94870fef"
+        },
+        {
+          "index": 16,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/TrailEffect/TrailEffect.unity",
+          "guid": "1fd32d0ab3fe14c7581a8eef40473fba",
+          "metaGuid": "1fd32d0ab3fe14c7581a8eef40473fba",
+          "guidMatches": true,
+          "sceneSha256": "b7c97b87b578776d821e2ee2d80af768420673a07676576ccf2d73172ce41d09",
+          "metaSha256": "815a76fe8a317df57b3a10678b87840078ff8e3a2e151454b66e8907fa3544aa"
+        },
+        {
+          "index": 17,
+          "enabled": true,
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Shaders/Lit/Lit.unity",
+          "guid": "9acd9e0559b154c41b9864a33e171300",
+          "metaGuid": "9acd9e0559b154c41b9864a33e171300",
+          "guidMatches": true,
+          "sceneSha256": "caaee6c7ed99c8dd243357beba679e23740133f4897fafb277d60531acde8025",
+          "metaSha256": "140bb006ff6b2ab95a84b184010912216122368d7a23f38b03856761f1e1df99"
+        }
+      ]
+    },
+    {
+      "sample": "urpfog",
+      "status": "Observed",
+      "buildSettingsSha256": "ab766f7c782819a973c80e7063fa3187909db44481385a7ac42182b958e7c0c1",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/URPFog/Scenes/SampleScene.unity",
+          "guid": "99c9720ab356a0642a771bea13969a05",
+          "metaGuid": "99c9720ab356a0642a771bea13969a05",
+          "guidMatches": true,
+          "sceneSha256": "a6a269e871d01e95ec8579d522a16c4478d6688e418655414b15e7c9659ffe60",
+          "metaSha256": "baf1a15df993d52223ce52daa6bf340fd183fb7e5c3c173ed76fd7f614d6e7f0"
+        },
+        {
+          "index": 1,
+          "enabled": true,
+          "path": "Assets/URPFog/Scenes/TransparentScene.unity",
+          "guid": "ffcec479f87cb9e478c09e8e6bd0854e",
+          "metaGuid": "ffcec479f87cb9e478c09e8e6bd0854e",
+          "guidMatches": true,
+          "sceneSha256": "b1d06d9ed57cbaab7c3155c3965ab105036e1cff114d5c983a29d1c0aab6fc85",
+          "metaSha256": "839a871b7961114b75118efeacd3adf1450107c802d52bf1a1e415ea773e64c9"
+        }
+      ]
+    },
+    {
+      "sample": "vfx",
+      "status": "Observed",
+      "buildSettingsSha256": "5fac737a7581849f87cef7d8f7022139d2d9acd6bb8cf602e46f39dd28b719af",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/Samples/Visual Effect Graph/17.6.0/VFXLearningTemplates/Scenes/URP_VFX_Learning_Templates.unity",
+          "guid": "84154a0bc034cba4faed1a9772976246",
+          "metaGuid": "84154a0bc034cba4faed1a9772976246",
+          "guidMatches": true,
+          "sceneSha256": "256f65f3699563aedf23149ce105c68ae3fb106203904e593a22be1aac0a30cc",
+          "metaSha256": "1cbbd7cf3a9d98bd99a01b179c399c362b5d7ba2884d34b8d97887127af24986"
+        }
+      ]
+    },
+    {
+      "sample": "volumetric",
+      "status": "Observed",
+      "buildSettingsSha256": "341a5230fd366978e3001951b50570bf57f656c3774decf0a4d4ae70716f3bc7",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/VolumetricTests/Scenes/VolumetricFog_Orthographic.unity",
+          "guid": "bd8b1f9345667ac4d8c85acc7ead6061",
+          "metaGuid": "bd8b1f9345667ac4d8c85acc7ead6061",
+          "guidMatches": true,
+          "sceneSha256": "786926cb347a942bc257b4b6500112b4e60992731a7bb8eb51f8a0bbdb7303c5",
+          "metaSha256": "a0f464b7a5608699055e5704b1ab526f634944c471651a89ab88f767f437b8c1"
+        },
+        {
+          "index": 1,
+          "enabled": true,
+          "path": "Assets/VolumetricTests/Scenes/VolumetricFog_Perspective.unity",
+          "guid": "016e3a89334a0704bb62cf632726c7a0",
+          "metaGuid": "016e3a89334a0704bb62cf632726c7a0",
+          "guidMatches": true,
+          "sceneSha256": "862981b21bc8b4c2605b78fa2357c7af78c1a79c26e6d26c7a6274d48e312d1e",
+          "metaSha256": "07d015e26d72f2f414df60f5e72a943468da5be09f8b72b08ee5226c3ad30b0b"
+        }
+      ]
+    },
+    {
+      "sample": "water",
+      "status": "Observed",
+      "buildSettingsSha256": "cee44cc4424a58d52ae3f97b1198e9c2d0adf77aaccdf45e14fb8c899ad3da89",
+      "scenes": [
+        {
+          "index": 0,
+          "enabled": true,
+          "path": "Assets/Samples/URP Water System/3.0.0/Water Effects Buffers/WaterEffectBuffers.unity",
+          "guid": "5590da8dd643848ecb3eb5dc47320ee8",
+          "metaGuid": "5590da8dd643848ecb3eb5dc47320ee8",
+          "guidMatches": true,
+          "sceneSha256": "de029a0f5e9d495a5ecef49e2466fb5228a9fab2011aa007a7df1a3349cf5cd6",
+          "metaSha256": "e28e99a0f27f060768e60b7c030c2c13b3abee5f8fd83351bcb10bed717da00e"
+        }
+      ]
+    }
+  ]
+}

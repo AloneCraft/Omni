@@ -1,0 +1,256 @@
+{
+  "scope": "Existing cache meta matches only; lockfile hash does not prove cache resolution, transitive references or pipeline applicability",
+  "directInventorySha256": "b2d6e4573d0f477dde7fe722ba8e8947ae0a18b255c4f47d4ba9107c0e96cb5d",
+  "scenes": [
+    {
+      "sample": "shadergraph",
+      "scene": "Assets/Samples/Shader Graph/17.6.0/FeatureExamples/Scenes/BiRPFeatureExamplesScene.unity",
+      "sceneSha256": "d0971425e7904fe64dd5c702fbe82cad4a852a516c991d6f2bf561ea64cad2b6",
+      "packageLockSha256": "41b6ac3ed38e8e0019fd294b84269c3d3fbf819125017e6f2b19d9cb700cf46b",
+      "references": [
+        {
+          "guid": "0000000000000000e000000000000000",
+          "matches": [],
+          "status": "unresolved or ambiguous"
+        },
+        {
+          "guid": "0000000000000000f000000000000000",
+          "matches": [],
+          "status": "unresolved or ambiguous"
+        }
+      ]
+    },
+    {
+      "sample": "shadergraph",
+      "scene": "Assets/Samples/Shader Graph/17.6.0/FeatureExamples/Scenes/HDRPFeatureExampleScene.unity",
+      "sceneSha256": "6cd02b8d6275e7eaaf4f3d9b4f777c0d684a32962509e4958c64723a5dea1c2c",
+      "packageLockSha256": "41b6ac3ed38e8e0019fd294b84269c3d3fbf819125017e6f2b19d9cb700cf46b",
+      "references": [
+        {
+          "guid": "0000000000000000e000000000000000",
+          "matches": [],
+          "status": "unresolved or ambiguous"
+        },
+        {
+          "guid": "441482e8936e35048a1dffac814e3ef8",
+          "matches": [],
+          "status": "unresolved or ambiguous"
+        },
+        {
+          "guid": "4a16e48f43111624e97012bdf696b6ae",
+          "matches": [],
+          "status": "unresolved or ambiguous"
+        },
+        {
+          "guid": "ad4b31af47b1de44092698d2dc6a4f55",
+          "matches": [],
+          "status": "unresolved or ambiguous"
+        },
+        {
+          "guid": "bcce1d882ad78594e96df95e83512585",
+          "matches": [],
+          "status": "unresolved or ambiguous"
+        }
+      ]
+    },
+    {
+      "sample": "shadergraph",
+      "scene": "Assets/Samples/Shader Graph/17.6.0/ParticleShaders/HDRP_Particles_Shaders.unity",
+      "sceneSha256": "792995ffca5c8e71883db0014131a6ed4d909d3096d7e171c87f73f86b505cad",
+      "packageLockSha256": "41b6ac3ed38e8e0019fd294b84269c3d3fbf819125017e6f2b19d9cb700cf46b",
+      "references": [
+        {
+          "guid": "0000000000000000e000000000000000",
+          "matches": [],
+          "status": "unresolved or ambiguous"
+        },
+        {
+          "guid": "172515602e62fb746b5d573b38a5fe58",
+          "matches": [
+            {
+              "cachePath": "Library/PackageCache/com.unity.render-pipelines.core@74b1c5924895/Runtime/Volume/Volume.cs",
+              "metaSha256": "8c0638aebb71f29a4d5f853c4c09529dec38f9a91178007a7f6dc8f7eae86d0a",
+              "assetSha256": "a58c9f8cf59582159c081c6f545784fbe2fc78b662771817447f85099571cf59"
+            }
+          ],
+          "status": "unique cache match"
+        },
+        {
+          "guid": "23c1ce4fb46143f46bc5cb5224c934f6",
+          "matches": [],
+          "status": "unresolved or ambiguous"
+        },
+        {
+          "guid": "441482e8936e35048a1dffac814e3ef8",
+          "matches": [],
+          "status": "unresolved or ambiguous"
+        },
+        {
+          "guid": "6ac3409e28fabc040bc1336655b89d18",
+          "matches": [
+            {
+              "cachePath": "Library/PackageCache/com.unity.visualeffectgraph@7204a6b6bf9d/Samples~/VFXLearningTemplates/Scenes/URP_VFX_Learning_Templates/LightingData.asset",
+              "metaSha256": "5e6e9c59a33192948e13d737699141b16fff54e5a0b7c9e576d4932ce959f674",
+              "assetSha256": "1f399f55cb12ac114b1d225e0714372892024cde070968c2bf9f8ff83a525a74"
+            }
+          ],
+          "status": "unique cache match"
+        },
+        {
+          "guid": "6b3a26967d81c0b4ebbc262a6e57d2a7",
+          "matches": [
+            {
+              "cachePath": "Library/PackageCache/com.unity.visualeffectgraph@7204a6b6bf9d/Samples~/VFXLearningTemplates/Scenes/URP_Lighting_Settings.lighting",
+              "metaSha256": "909ab2d79158ba7646c543b1e5bcf3b9ddb2e9b215e79c60a8b0c7160ee6de31",
+              "assetSha256": "459ba177e87316c85be7cf14338d02c6ee866657d34a7521bfab335868c3e400"
+            }
+          ],
+          "status": "unique cache match"
+        },
+        {
+          "guid": "7a68c43fe1f2a47cfa234b5eeaa98012",
+          "matches": [],
+          "status": "unresolved or ambiguous"
+        }
+      ]
+    },
+    {
+      "sample": "shadergraph",
+      "scene": "Assets/Samples/Shader Graph/17.6.0/ProductionReady/Scenes/HDRPProductionReadyShaders.unity",
+      "sceneSha256": "3475f3664ab5e54adb727028c1d0328907ffe008366dfd380d63fd8fbac03cf9",
+      "packageLockSha256": "41b6ac3ed38e8e0019fd294b84269c3d3fbf819125017e6f2b19d9cb700cf46b",
+      "references": [
+        {
+          "guid": "0000000000000000e000000000000000",
+          "matches": [],
+          "status": "unresolved or ambiguous"
+        },
+        {
+          "guid": "172515602e62fb746b5d573b38a5fe58",
+          "matches": [
+            {
+              "cachePath": "Library/PackageCache/com.unity.render-pipelines.core@74b1c5924895/Runtime/Volume/Volume.cs",
+              "metaSha256": "8c0638aebb71f29a4d5f853c4c09529dec38f9a91178007a7f6dc8f7eae86d0a",
+              "assetSha256": "a58c9f8cf59582159c081c6f545784fbe2fc78b662771817447f85099571cf59"
+            }
+          ],
+          "status": "unique cache match"
+        },
+        {
+          "guid": "23c1ce4fb46143f46bc5cb5224c934f6",
+          "matches": [],
+          "status": "unresolved or ambiguous"
+        },
+        {
+          "guid": "441482e8936e35048a1dffac814e3ef8",
+          "matches": [],
+          "status": "unresolved or ambiguous"
+        },
+        {
+          "guid": "7a68c43fe1f2a47cfa234b5eeaa98012",
+          "matches": [],
+          "status": "unresolved or ambiguous"
+        },
+        {
+          "guid": "94e8c7d345857324c86224e799f9883e",
+          "matches": [
+            {
+              "cachePath": "Library/PackageCache/com.unity.shadergraph@807b608040c3/Samples~/ProductionReady/Environment/Decals/DecalWaterCaustics.shadergraph",
+              "metaSha256": "7f5863b445dc9560ea97a2a9919776498ed92dcea6bdf983ad8190801e1cab5c",
+              "assetSha256": "447c0ef4f8259124f936cc13bee6a6c467e0910eb1e24668761445436505bf61"
+            }
+          ],
+          "status": "unique cache match"
+        },
+        {
+          "guid": "ccb856833d228344ca1a5694af1771b2",
+          "matches": [
+            {
+              "cachePath": "Library/PackageCache/com.unity.shadergraph@807b608040c3/Samples~/ProductionReady/Environment/Decals/DecalWaterWetness.shadergraph",
+              "metaSha256": "a3dc116fe01e38a80f538a3e2271488e7beea9a4bc1f8353e6707327baeff945",
+              "assetSha256": "650a9a34eb74b437a63f4a1c88809b183f7eec2910dc9e88ae8528b7b318d0be"
+            }
+          ],
+          "status": "unique cache match"
+        },
+        {
+          "guid": "d0ef8dc2c2eabfa4e8cb77be57a837c0",
+          "matches": [],
+          "status": "unresolved or ambiguous"
+        },
+        {
+          "guid": "f19d9143a39eb3b46bc4563e9889cfbd",
+          "matches": [],
+          "status": "unresolved or ambiguous"
+        }
+      ]
+    },
+    {
+      "sample": "shadergraph",
+      "scene": "Assets/Samples/Shader Graph/17.6.0/Terrain/Scenes/TerrainHDRP.unity",
+      "sceneSha256": "8353469d9e4182a2a9b4d1c4e1c7d2d4a0ec3e0d29f5f3eab3baa8fe7fb0e375",
+      "packageLockSha256": "41b6ac3ed38e8e0019fd294b84269c3d3fbf819125017e6f2b19d9cb700cf46b",
+      "references": [
+        {
+          "guid": "0000000000000000e000000000000000",
+          "matches": [],
+          "status": "unresolved or ambiguous"
+        },
+        {
+          "guid": "172515602e62fb746b5d573b38a5fe58",
+          "matches": [
+            {
+              "cachePath": "Library/PackageCache/com.unity.render-pipelines.core@74b1c5924895/Runtime/Volume/Volume.cs",
+              "metaSha256": "8c0638aebb71f29a4d5f853c4c09529dec38f9a91178007a7f6dc8f7eae86d0a",
+              "assetSha256": "a58c9f8cf59582159c081c6f545784fbe2fc78b662771817447f85099571cf59"
+            }
+          ],
+          "status": "unique cache match"
+        },
+        {
+          "guid": "23c1ce4fb46143f46bc5cb5224c934f6",
+          "matches": [],
+          "status": "unresolved or ambiguous"
+        },
+        {
+          "guid": "441482e8936e35048a1dffac814e3ef8",
+          "matches": [],
+          "status": "unresolved or ambiguous"
+        },
+        {
+          "guid": "7a68c43fe1f2a47cfa234b5eeaa98012",
+          "matches": [],
+          "status": "unresolved or ambiguous"
+        }
+      ]
+    },
+    {
+      "sample": "vfx",
+      "scene": "Assets/Samples/Visual Effect Graph/17.6.0/VFXLearningTemplates/Scenes/HDRP_VFX_Learning_Templates.unity",
+      "sceneSha256": "8de84c2acfb0cfbf8202b0c1a1bac055aae3fd60fa47b984567b11911e6cd60b",
+      "packageLockSha256": "41b6ac3ed38e8e0019fd294b84269c3d3fbf819125017e6f2b19d9cb700cf46b",
+      "references": [
+        {
+          "guid": "0000000000000000e000000000000000",
+          "matches": [],
+          "status": "unresolved or ambiguous"
+        },
+        {
+          "guid": "7a68c43fe1f2a47cfa234b5eeaa98012",
+          "matches": [],
+          "status": "unresolved or ambiguous"
+        },
+        {
+          "guid": "b8a2ad55d1c27094ca00d8cd6e901219",
+          "matches": [],
+          "status": "unresolved or ambiguous"
+        },
+        {
+          "guid": "d0ef8dc2c2eabfa4e8cb77be57a837c0",
+          "matches": [],
+          "status": "unresolved or ambiguous"
+        }
+      ]
+    }
+  ]
+}

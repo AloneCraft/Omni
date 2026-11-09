@@ -1,0 +1,1689 @@
+{
+  "scope": "Static source inventory only; no Unity import, pipeline applicability or Player execution",
+  "catalogSha256": "5580876f3e639cb3f432dc07f0973f3c9d3ace36f1cfd806ed7537cba6de8f97",
+  "historicalInventorySha256": "ca67ce2d645cd32ae22cc1619f7664c5c3101e58686b4acbb899a047dc7f3bb9",
+  "samples": [
+    {
+      "sample": "base",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\base",
+      "sceneCount": 5,
+      "scenes": [
+        {
+          "path": "Assets/Scenes/Cockpit/CockpitScene.unity",
+          "sha256": "20f52db9f94b13de5b1dc27d9e75770a302c694a74407f4f009adfc0f2008400"
+        },
+        {
+          "path": "Assets/Scenes/Cockpit/Scenes/ShipSetup.unity",
+          "sha256": "c9d1d31e9d4a34113c28d362daaf628aa5f2e4ea57770ef904a5bdbc55de8122"
+        },
+        {
+          "path": "Assets/Scenes/Garden/GardenScene.unity",
+          "sha256": "c86dcd6be5e5201024e17be2f4ec44b042d0cc6dbb6ac20aa2087563b4733a24"
+        },
+        {
+          "path": "Assets/Scenes/Oasis/OasisScene.unity",
+          "sha256": "801405e9de7b4e37461dc8bb515cf75bd5f3345d9d29ccbea7258ee62600a49d"
+        },
+        {
+          "path": "Assets/Scenes/Terminal/TerminalScene.unity",
+          "sha256": "da57be39138d8e7011aaab5a662078035df057ad7744c00de0ddbdbe92c9c103"
+        }
+      ],
+      "buildSettingsSha256": "743e527c6e73fe9471a7b0b6e7b76c2b2b16a2171fa9118fb81e8274ee7fe745",
+      "buildScenePaths": [
+        "Assets/Scenes/Cockpit/CockpitScene.unity",
+        "Assets/Scenes/Garden/GardenScene.unity",
+        "Assets/Scenes/Oasis/OasisScene.unity",
+        "Assets/Scenes/Terminal/TerminalScene.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "cinemachine",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\cinemachine",
+      "sceneCount": 19,
+      "scenes": [
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/2D Samples/2D Fighters.unity",
+          "sha256": "5844b279b75f0becb9aad57589cc3686453e3322758dc2c5fa0af32cfb8b6349"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/2D Samples/2D Platformer/2D Platformer.unity",
+          "sha256": "d3de4b881367121258c66b93e85c595bb22bb44d03233de7fa53afcad70a8506"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/2D Samples/CameraMagnets.unity",
+          "sha256": "7c6acff03a848dafd22d8c9d99485b6f6673388d4fa3fa609e467ef4f5ebfa40"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Brain Update Modes.unity",
+          "sha256": "48133a468481295f23f8b8d6c09f94d20a78099ee12eb9ff6e6e49911a0fb667"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ClearShot.unity",
+          "sha256": "da34034790a2b05df6c368b4f47e2d2b75ca24a6791c4978dfdb8bda88d369f0"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Cutscene.unity",
+          "sha256": "84633f32c80fd689ba53190f5229e4d99c8bcf2e932f89a7f707f658a0416e4c"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/EarlyLookAtCustomBlend.unity",
+          "sha256": "43b39f420e51900812df05536be28be810208c7d14accffe2f6ea5f92ce4d211"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FlyAround.unity",
+          "sha256": "52d6fdc52e56d94e26ae085ada498da14b20c11c7909f837f35f365522b8f024"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FreeLook Deoccluder.unity",
+          "sha256": "ccea8ba7694a7adb908b309c8421886dfadb899e550db7c21f73539b9181d34c"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FreeLook on Spherical Surface.unity",
+          "sha256": "03798d1c38e6ca25b398569cf2999587618dbc91e6fa6e2f7a7bf1d4720c4ba9"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Impulse Wave.unity",
+          "sha256": "d337ee70d810400d67a463d44410c7b27219c0f3f937e817171aa8e50dd755cd"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Lock-on Target.unity",
+          "sha256": "591c3f5a563fd5a566049a50df729e14614e83baec540e870ae2a68f717d7fc6"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/MixingCamera.unity",
+          "sha256": "700f6c35464969741c076d0c4f9ff94075766d4f082439f4bc7b16dac6b3cab7"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/PerspectiveToOrthoCustomBlend.unity",
+          "sha256": "52e393665b1c5e21678d6ea49cb04eccbdabe46c48cc32bfa4018c118a8b275c"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Portals.unity",
+          "sha256": "4d6b19f9a862b6e93d5b6d5aa2498930c62968c109c8f37d45676cf1d4c9ece7"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/RunningRace.unity",
+          "sha256": "7b4c6ce6f4f1ceb277d0be607dd8aadb85aff95db33e000a131670c428db7c50"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/SplitScreenCar.unity",
+          "sha256": "e5bfef14de1f9611a90f646d04075eafbfe9db283e4aff8289efd28c236bba46"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ThirdPersonWithAimMode.unity",
+          "sha256": "fe9db6a2f39214d3fc643a82080b70ab5348851d8f5b953ae850762d1903a26b"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ThirdPersonWithRoadieRun.unity",
+          "sha256": "ad7e9e910bccece272075c1a95a72d885592ae32cbeca8c8a29f35441d5a8b69"
+        }
+      ],
+      "buildSettingsSha256": "cdba40b1ea020adb8d953223f4a7237972a6df16ac3cdb1cedb82df9e885a09c",
+      "buildScenePaths": [
+        "Assets/Samples/Cinemachine/6.6.0/2D Samples/2D Fighters.unity",
+        "Assets/Samples/Cinemachine/6.6.0/2D Samples/2D Platformer/2D Platformer.unity",
+        "Assets/Samples/Cinemachine/6.6.0/2D Samples/CameraMagnets.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/Brain Update Modes.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/ClearShot.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/Cutscene.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/EarlyLookAtCustomBlend.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/FlyAround.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/FreeLook Deoccluder.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/FreeLook on Spherical Surface.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/Impulse Wave.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/Lock-on Target.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/MixingCamera.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/PerspectiveToOrthoCustomBlend.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/Portals.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/RunningRace.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/SplitScreenCar.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/ThirdPersonWithAimMode.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/ThirdPersonWithRoadieRun.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "cmnosprite",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\cmnosprite",
+      "sceneCount": 17,
+      "scenes": [
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/2D Samples/2D Fighters.unity",
+          "sha256": "5844b279b75f0becb9aad57589cc3686453e3322758dc2c5fa0af32cfb8b6349"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Brain Update Modes.unity",
+          "sha256": "48133a468481295f23f8b8d6c09f94d20a78099ee12eb9ff6e6e49911a0fb667"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ClearShot.unity",
+          "sha256": "da34034790a2b05df6c368b4f47e2d2b75ca24a6791c4978dfdb8bda88d369f0"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Cutscene.unity",
+          "sha256": "84633f32c80fd689ba53190f5229e4d99c8bcf2e932f89a7f707f658a0416e4c"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/EarlyLookAtCustomBlend.unity",
+          "sha256": "43b39f420e51900812df05536be28be810208c7d14accffe2f6ea5f92ce4d211"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FlyAround.unity",
+          "sha256": "52d6fdc52e56d94e26ae085ada498da14b20c11c7909f837f35f365522b8f024"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FreeLook Deoccluder.unity",
+          "sha256": "ccea8ba7694a7adb908b309c8421886dfadb899e550db7c21f73539b9181d34c"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FreeLook on Spherical Surface.unity",
+          "sha256": "03798d1c38e6ca25b398569cf2999587618dbc91e6fa6e2f7a7bf1d4720c4ba9"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Impulse Wave.unity",
+          "sha256": "d337ee70d810400d67a463d44410c7b27219c0f3f937e817171aa8e50dd755cd"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Lock-on Target.unity",
+          "sha256": "591c3f5a563fd5a566049a50df729e14614e83baec540e870ae2a68f717d7fc6"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/MixingCamera.unity",
+          "sha256": "700f6c35464969741c076d0c4f9ff94075766d4f082439f4bc7b16dac6b3cab7"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/PerspectiveToOrthoCustomBlend.unity",
+          "sha256": "52e393665b1c5e21678d6ea49cb04eccbdabe46c48cc32bfa4018c118a8b275c"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Portals.unity",
+          "sha256": "4d6b19f9a862b6e93d5b6d5aa2498930c62968c109c8f37d45676cf1d4c9ece7"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/RunningRace.unity",
+          "sha256": "7b4c6ce6f4f1ceb277d0be607dd8aadb85aff95db33e000a131670c428db7c50"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/SplitScreenCar.unity",
+          "sha256": "e5bfef14de1f9611a90f646d04075eafbfe9db283e4aff8289efd28c236bba46"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ThirdPersonWithAimMode.unity",
+          "sha256": "fe9db6a2f39214d3fc643a82080b70ab5348851d8f5b953ae850762d1903a26b"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ThirdPersonWithRoadieRun.unity",
+          "sha256": "ad7e9e910bccece272075c1a95a72d885592ae32cbeca8c8a29f35441d5a8b69"
+        }
+      ],
+      "buildSettingsSha256": "9881892e9f9b18cbfc7aaa5e0b71fda0cabe55e0343ad46e1d1f570185a97bd6",
+      "buildScenePaths": [
+        "Assets/Samples/Cinemachine/6.6.0/2D Samples/2D Fighters.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/Brain Update Modes.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/ClearShot.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/Cutscene.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/EarlyLookAtCustomBlend.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/FlyAround.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/FreeLook Deoccluder.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/FreeLook on Spherical Surface.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/Impulse Wave.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/Lock-on Target.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/MixingCamera.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/PerspectiveToOrthoCustomBlend.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/Portals.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/RunningRace.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/SplitScreenCar.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/ThirdPersonWithAimMode.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/ThirdPersonWithRoadieRun.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "cmnosprite660",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\cmnosprite660",
+      "sceneCount": 17,
+      "scenes": [
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/2D Samples/2D Fighters.unity",
+          "sha256": "5844b279b75f0becb9aad57589cc3686453e3322758dc2c5fa0af32cfb8b6349"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Brain Update Modes.unity",
+          "sha256": "48133a468481295f23f8b8d6c09f94d20a78099ee12eb9ff6e6e49911a0fb667"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ClearShot.unity",
+          "sha256": "da34034790a2b05df6c368b4f47e2d2b75ca24a6791c4978dfdb8bda88d369f0"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Cutscene.unity",
+          "sha256": "84633f32c80fd689ba53190f5229e4d99c8bcf2e932f89a7f707f658a0416e4c"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/EarlyLookAtCustomBlend.unity",
+          "sha256": "43b39f420e51900812df05536be28be810208c7d14accffe2f6ea5f92ce4d211"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FlyAround.unity",
+          "sha256": "52d6fdc52e56d94e26ae085ada498da14b20c11c7909f837f35f365522b8f024"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FreeLook Deoccluder.unity",
+          "sha256": "ccea8ba7694a7adb908b309c8421886dfadb899e550db7c21f73539b9181d34c"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FreeLook on Spherical Surface.unity",
+          "sha256": "03798d1c38e6ca25b398569cf2999587618dbc91e6fa6e2f7a7bf1d4720c4ba9"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Impulse Wave.unity",
+          "sha256": "d337ee70d810400d67a463d44410c7b27219c0f3f937e817171aa8e50dd755cd"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Lock-on Target.unity",
+          "sha256": "591c3f5a563fd5a566049a50df729e14614e83baec540e870ae2a68f717d7fc6"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/MixingCamera.unity",
+          "sha256": "700f6c35464969741c076d0c4f9ff94075766d4f082439f4bc7b16dac6b3cab7"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/PerspectiveToOrthoCustomBlend.unity",
+          "sha256": "52e393665b1c5e21678d6ea49cb04eccbdabe46c48cc32bfa4018c118a8b275c"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/Portals.unity",
+          "sha256": "4d6b19f9a862b6e93d5b6d5aa2498930c62968c109c8f37d45676cf1d4c9ece7"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/RunningRace.unity",
+          "sha256": "7b4c6ce6f4f1ceb277d0be607dd8aadb85aff95db33e000a131670c428db7c50"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/SplitScreenCar.unity",
+          "sha256": "e5bfef14de1f9611a90f646d04075eafbfe9db283e4aff8289efd28c236bba46"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ThirdPersonWithAimMode.unity",
+          "sha256": "fe9db6a2f39214d3fc643a82080b70ab5348851d8f5b953ae850762d1903a26b"
+        },
+        {
+          "path": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ThirdPersonWithRoadieRun.unity",
+          "sha256": "ad7e9e910bccece272075c1a95a72d885592ae32cbeca8c8a29f35441d5a8b69"
+        }
+      ],
+      "buildSettingsSha256": "9881892e9f9b18cbfc7aaa5e0b71fda0cabe55e0343ad46e1d1f570185a97bd6",
+      "buildScenePaths": [
+        "Assets/Samples/Cinemachine/6.6.0/2D Samples/2D Fighters.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/Brain Update Modes.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/ClearShot.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/Cutscene.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/EarlyLookAtCustomBlend.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/FlyAround.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/FreeLook Deoccluder.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/FreeLook on Spherical Surface.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/Impulse Wave.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/Lock-on Target.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/MixingCamera.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/PerspectiveToOrthoCustomBlend.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/Portals.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/RunningRace.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/SplitScreenCar.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/ThirdPersonWithAimMode.unity",
+        "Assets/Samples/Cinemachine/6.6.0/3D Samples/ThirdPersonWithRoadieRun.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "convdecal",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\convdecal",
+      "sceneCount": 26,
+      "scenes": [
+        {
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "sha256": "8906776f455ae3b7c378443780f5e52a52b879cda4d0053c8c532dc83da4b084"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "sha256": "d91e1363a2e53a3d980c2b2e98808da00d1704af217cc80f9c33d06a519f04b3"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "sha256": "1e9e0c09609fb9978e050e19fab3751e3304c69cdc21785d85358d29012b645b"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "sha256": "26013b2d02f715bd4b8642e25a433ad079a99271adb26d6704c5bf4e5f037cb7"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "sha256": "1202969ef4b97c6b456c4b5eba4a811561b5b108d5727d3db60b9a1f6480396d"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "sha256": "5f1c4f32c14147019ae696a513f12e6ea042c56fcf8d32cc4996a8617b0ca71a"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "sha256": "2d225ce4898181b1ba0dfd0ed7f081c9edfacd0c5ee31083f80b4d4a8359b526"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "sha256": "3dc491b10eac92e8127cb748d5d7e5a39e0b664e83eaaba8073fef6362d963ac"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/3D Skybox/3DSkybox.unity",
+          "sha256": "ad4cb856a4353649c1d7b6ee16645e3aa75baccdbc6d9ba27242ab2cd04f505e"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/MixedFOV/MixedFOV.unity",
+          "sha256": "cc3f2aa41ae563aa9d2b205ebda5cb59146ae283bea98d3b51709449f618b1ed"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/SplitScreen/SplitScreen.unity",
+          "sha256": "c1d40ec31d007bdb31512c25375f4d66358692d48333a01a516f30a899796b71"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/BlobShadow/BlobShadow.unity",
+          "sha256": "21632821f76f851c199eb8e7beb277ec17a66d3459d2fa582f892873f07609a5"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/PaintSplat/PaintSplat.unity",
+          "sha256": "cf684f99d8fa92121d2da8f5cca2642f149f28ec05771dd30bc393e387c2a0fb"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/ProxyLighting/ProxyLighting.unity",
+          "sha256": "a17b491c80e9a9a5d57f9d685d4fdb4ff48a654f578dd48c18668980d33a4faa"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/LensFlares/LensFlareShowroom.unity",
+          "sha256": "d97696f452336ff088bf5f630045820262f1001feb18265cfa013159472952ce"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/LensFlares/SunFlare.unity",
+          "sha256": "f7e5c0cc6f801ea107f560257c91d72b79202e4ea8088a674f4c13f407b3a572"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Lighting/Reflection Probes/Reflection Probes.unity",
+          "sha256": "49956a38660b0c017f20840fe478e6f4750d800fb94af319169b1cc5bf5d7f0a"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/AmbientOcclusion/AmbientOcclusion.unity",
+          "sha256": "60f2b100ec8409b56445285db9c050f72907c394695599b008b052d190cbedf6"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/BlitToRTHandle/BlitToRTHandle.unity",
+          "sha256": "91185afb584f8cb1557b3a9ce546a2299b05d882e0a447f1e3d103855e86853a"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/DepthBlit/DepthBlit.unity",
+          "sha256": "b5c8945d7770d8f58057f9959957b44db1ccd16b822df95a7b0910569f783997"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/DistortTunnel/DistortTunnel.unity",
+          "sha256": "82716d5445b1ba5f22c6884a46c8eab8689c346d08caad7ef32fc320e3dd9719"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/GlitchEffect/GlitchEffect.unity",
+          "sha256": "3cb7e2cba13640553a7e10a24ac0f155a6282b012ee61f458ff3aad2ce12f4eb"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/KeepFrame/KeepFrame.unity",
+          "sha256": "c7fcdeb2d224d93f3b058ede551356b8ebe841c06aeb6e7c6326ca1e3a01d51d"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/OcclusionEffect/OcclusionEffect.unity",
+          "sha256": "b7f56e613ec08b8849e03c44f472ec8d67ebfd237567023a2479678a3351cc86"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/TrailEffect/TrailEffect.unity",
+          "sha256": "b7c97b87b578776d821e2ee2d80af768420673a07676576ccf2d73172ce41d09"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Shaders/Lit/Lit.unity",
+          "sha256": "caaee6c7ed99c8dd243357beba679e23740133f4897fafb277d60531acde8025"
+        }
+      ],
+      "buildSettingsSha256": "703dd68b7235dac8da47d1747b68413e1b97760edf3c7a8fe1ab85943baf28d0",
+      "buildScenePaths": [
+        "Assets/ConversionTests/Scenes/Decals.unity",
+        "Assets/ConversionTests/Scenes/LargeWorld.unity",
+        "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+        "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+        "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+        "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+        "Assets/ConversionTests/Scenes/SSAO.unity",
+        "Assets/ConversionTests/Scenes/XRTest.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/3D Skybox/3DSkybox.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/MixedFOV/MixedFOV.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/SplitScreen/SplitScreen.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/BlobShadow/BlobShadow.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/PaintSplat/PaintSplat.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/ProxyLighting/ProxyLighting.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/LensFlares/LensFlareShowroom.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/LensFlares/SunFlare.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Lighting/Reflection Probes/Reflection Probes.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/AmbientOcclusion/AmbientOcclusion.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/BlitToRTHandle/BlitToRTHandle.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/DepthBlit/DepthBlit.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/DistortTunnel/DistortTunnel.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/GlitchEffect/GlitchEffect.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/KeepFrame/KeepFrame.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/OcclusionEffect/OcclusionEffect.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/TrailEffect/TrailEffect.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Shaders/Lit/Lit.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "convfplus",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\convfplus",
+      "sceneCount": 8,
+      "scenes": [
+        {
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "sha256": "8906776f455ae3b7c378443780f5e52a52b879cda4d0053c8c532dc83da4b084"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "sha256": "d91e1363a2e53a3d980c2b2e98808da00d1704af217cc80f9c33d06a519f04b3"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "sha256": "1e9e0c09609fb9978e050e19fab3751e3304c69cdc21785d85358d29012b645b"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "sha256": "26013b2d02f715bd4b8642e25a433ad079a99271adb26d6704c5bf4e5f037cb7"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "sha256": "1202969ef4b97c6b456c4b5eba4a811561b5b108d5727d3db60b9a1f6480396d"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "sha256": "5f1c4f32c14147019ae696a513f12e6ea042c56fcf8d32cc4996a8617b0ca71a"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "sha256": "2d225ce4898181b1ba0dfd0ed7f081c9edfacd0c5ee31083f80b4d4a8359b526"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "sha256": "3dc491b10eac92e8127cb748d5d7e5a39e0b664e83eaaba8073fef6362d963ac"
+        }
+      ],
+      "buildSettingsSha256": "434f497662559e08caf81cae471ef701d00013394312d54c544a7fb2251da713",
+      "buildScenePaths": [
+        "Assets/ConversionTests/Scenes/Decals.unity",
+        "Assets/ConversionTests/Scenes/LargeWorld.unity",
+        "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+        "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+        "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+        "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+        "Assets/ConversionTests/Scenes/SSAO.unity",
+        "Assets/ConversionTests/Scenes/XRTest.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "convfwd",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\convfwd",
+      "sceneCount": 8,
+      "scenes": [
+        {
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "sha256": "8906776f455ae3b7c378443780f5e52a52b879cda4d0053c8c532dc83da4b084"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "sha256": "d91e1363a2e53a3d980c2b2e98808da00d1704af217cc80f9c33d06a519f04b3"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "sha256": "1e9e0c09609fb9978e050e19fab3751e3304c69cdc21785d85358d29012b645b"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "sha256": "26013b2d02f715bd4b8642e25a433ad079a99271adb26d6704c5bf4e5f037cb7"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "sha256": "1202969ef4b97c6b456c4b5eba4a811561b5b108d5727d3db60b9a1f6480396d"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "sha256": "5f1c4f32c14147019ae696a513f12e6ea042c56fcf8d32cc4996a8617b0ca71a"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "sha256": "2d225ce4898181b1ba0dfd0ed7f081c9edfacd0c5ee31083f80b4d4a8359b526"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "sha256": "3dc491b10eac92e8127cb748d5d7e5a39e0b664e83eaaba8073fef6362d963ac"
+        }
+      ],
+      "buildSettingsSha256": "434f497662559e08caf81cae471ef701d00013394312d54c544a7fb2251da713",
+      "buildScenePaths": [
+        "Assets/ConversionTests/Scenes/Decals.unity",
+        "Assets/ConversionTests/Scenes/LargeWorld.unity",
+        "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+        "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+        "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+        "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+        "Assets/ConversionTests/Scenes/SSAO.unity",
+        "Assets/ConversionTests/Scenes/XRTest.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "convlarge",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\convlarge",
+      "sceneCount": 8,
+      "scenes": [
+        {
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "sha256": "8906776f455ae3b7c378443780f5e52a52b879cda4d0053c8c532dc83da4b084"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "sha256": "d91e1363a2e53a3d980c2b2e98808da00d1704af217cc80f9c33d06a519f04b3"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "sha256": "1e9e0c09609fb9978e050e19fab3751e3304c69cdc21785d85358d29012b645b"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "sha256": "26013b2d02f715bd4b8642e25a433ad079a99271adb26d6704c5bf4e5f037cb7"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "sha256": "1202969ef4b97c6b456c4b5eba4a811561b5b108d5727d3db60b9a1f6480396d"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "sha256": "5f1c4f32c14147019ae696a513f12e6ea042c56fcf8d32cc4996a8617b0ca71a"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "sha256": "2d225ce4898181b1ba0dfd0ed7f081c9edfacd0c5ee31083f80b4d4a8359b526"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "sha256": "3dc491b10eac92e8127cb748d5d7e5a39e0b664e83eaaba8073fef6362d963ac"
+        }
+      ],
+      "buildSettingsSha256": "434f497662559e08caf81cae471ef701d00013394312d54c544a7fb2251da713",
+      "buildScenePaths": [
+        "Assets/ConversionTests/Scenes/Decals.unity",
+        "Assets/ConversionTests/Scenes/LargeWorld.unity",
+        "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+        "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+        "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+        "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+        "Assets/ConversionTests/Scenes/SSAO.unity",
+        "Assets/ConversionTests/Scenes/XRTest.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "convrg",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\convrg",
+      "sceneCount": 8,
+      "scenes": [
+        {
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "sha256": "8906776f455ae3b7c378443780f5e52a52b879cda4d0053c8c532dc83da4b084"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "sha256": "d91e1363a2e53a3d980c2b2e98808da00d1704af217cc80f9c33d06a519f04b3"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "sha256": "1e9e0c09609fb9978e050e19fab3751e3304c69cdc21785d85358d29012b645b"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "sha256": "26013b2d02f715bd4b8642e25a433ad079a99271adb26d6704c5bf4e5f037cb7"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "sha256": "1202969ef4b97c6b456c4b5eba4a811561b5b108d5727d3db60b9a1f6480396d"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "sha256": "5f1c4f32c14147019ae696a513f12e6ea042c56fcf8d32cc4996a8617b0ca71a"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "sha256": "2d225ce4898181b1ba0dfd0ed7f081c9edfacd0c5ee31083f80b4d4a8359b526"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "sha256": "3dc491b10eac92e8127cb748d5d7e5a39e0b664e83eaaba8073fef6362d963ac"
+        }
+      ],
+      "buildSettingsSha256": "434f497662559e08caf81cae471ef701d00013394312d54c544a7fb2251da713",
+      "buildScenePaths": [
+        "Assets/ConversionTests/Scenes/Decals.unity",
+        "Assets/ConversionTests/Scenes/LargeWorld.unity",
+        "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+        "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+        "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+        "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+        "Assets/ConversionTests/Scenes/SSAO.unity",
+        "Assets/ConversionTests/Scenes/XRTest.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "convssao",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\convssao",
+      "sceneCount": 26,
+      "scenes": [
+        {
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "sha256": "8906776f455ae3b7c378443780f5e52a52b879cda4d0053c8c532dc83da4b084"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "sha256": "d91e1363a2e53a3d980c2b2e98808da00d1704af217cc80f9c33d06a519f04b3"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "sha256": "1e9e0c09609fb9978e050e19fab3751e3304c69cdc21785d85358d29012b645b"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "sha256": "26013b2d02f715bd4b8642e25a433ad079a99271adb26d6704c5bf4e5f037cb7"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "sha256": "1202969ef4b97c6b456c4b5eba4a811561b5b108d5727d3db60b9a1f6480396d"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "sha256": "5f1c4f32c14147019ae696a513f12e6ea042c56fcf8d32cc4996a8617b0ca71a"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "sha256": "2d225ce4898181b1ba0dfd0ed7f081c9edfacd0c5ee31083f80b4d4a8359b526"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "sha256": "3dc491b10eac92e8127cb748d5d7e5a39e0b664e83eaaba8073fef6362d963ac"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/3D Skybox/3DSkybox.unity",
+          "sha256": "ad4cb856a4353649c1d7b6ee16645e3aa75baccdbc6d9ba27242ab2cd04f505e"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/MixedFOV/MixedFOV.unity",
+          "sha256": "cc3f2aa41ae563aa9d2b205ebda5cb59146ae283bea98d3b51709449f618b1ed"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/SplitScreen/SplitScreen.unity",
+          "sha256": "c1d40ec31d007bdb31512c25375f4d66358692d48333a01a516f30a899796b71"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/BlobShadow/BlobShadow.unity",
+          "sha256": "21632821f76f851c199eb8e7beb277ec17a66d3459d2fa582f892873f07609a5"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/PaintSplat/PaintSplat.unity",
+          "sha256": "cf684f99d8fa92121d2da8f5cca2642f149f28ec05771dd30bc393e387c2a0fb"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/ProxyLighting/ProxyLighting.unity",
+          "sha256": "a17b491c80e9a9a5d57f9d685d4fdb4ff48a654f578dd48c18668980d33a4faa"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/LensFlares/LensFlareShowroom.unity",
+          "sha256": "d97696f452336ff088bf5f630045820262f1001feb18265cfa013159472952ce"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/LensFlares/SunFlare.unity",
+          "sha256": "f7e5c0cc6f801ea107f560257c91d72b79202e4ea8088a674f4c13f407b3a572"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Lighting/Reflection Probes/Reflection Probes.unity",
+          "sha256": "49956a38660b0c017f20840fe478e6f4750d800fb94af319169b1cc5bf5d7f0a"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/AmbientOcclusion/AmbientOcclusion.unity",
+          "sha256": "60f2b100ec8409b56445285db9c050f72907c394695599b008b052d190cbedf6"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/BlitToRTHandle/BlitToRTHandle.unity",
+          "sha256": "91185afb584f8cb1557b3a9ce546a2299b05d882e0a447f1e3d103855e86853a"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/DepthBlit/DepthBlit.unity",
+          "sha256": "b5c8945d7770d8f58057f9959957b44db1ccd16b822df95a7b0910569f783997"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/DistortTunnel/DistortTunnel.unity",
+          "sha256": "82716d5445b1ba5f22c6884a46c8eab8689c346d08caad7ef32fc320e3dd9719"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/GlitchEffect/GlitchEffect.unity",
+          "sha256": "3cb7e2cba13640553a7e10a24ac0f155a6282b012ee61f458ff3aad2ce12f4eb"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/KeepFrame/KeepFrame.unity",
+          "sha256": "c7fcdeb2d224d93f3b058ede551356b8ebe841c06aeb6e7c6326ca1e3a01d51d"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/OcclusionEffect/OcclusionEffect.unity",
+          "sha256": "b7f56e613ec08b8849e03c44f472ec8d67ebfd237567023a2479678a3351cc86"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/TrailEffect/TrailEffect.unity",
+          "sha256": "b7c97b87b578776d821e2ee2d80af768420673a07676576ccf2d73172ce41d09"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Shaders/Lit/Lit.unity",
+          "sha256": "caaee6c7ed99c8dd243357beba679e23740133f4897fafb277d60531acde8025"
+        }
+      ],
+      "buildSettingsSha256": "703dd68b7235dac8da47d1747b68413e1b97760edf3c7a8fe1ab85943baf28d0",
+      "buildScenePaths": [
+        "Assets/ConversionTests/Scenes/Decals.unity",
+        "Assets/ConversionTests/Scenes/LargeWorld.unity",
+        "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+        "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+        "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+        "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+        "Assets/ConversionTests/Scenes/SSAO.unity",
+        "Assets/ConversionTests/Scenes/XRTest.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/3D Skybox/3DSkybox.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/MixedFOV/MixedFOV.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/SplitScreen/SplitScreen.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/BlobShadow/BlobShadow.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/PaintSplat/PaintSplat.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/ProxyLighting/ProxyLighting.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/LensFlares/LensFlareShowroom.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/LensFlares/SunFlare.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Lighting/Reflection Probes/Reflection Probes.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/AmbientOcclusion/AmbientOcclusion.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/BlitToRTHandle/BlitToRTHandle.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/DepthBlit/DepthBlit.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/DistortTunnel/DistortTunnel.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/GlitchEffect/GlitchEffect.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/KeepFrame/KeepFrame.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/OcclusionEffect/OcclusionEffect.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/TrailEffect/TrailEffect.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Shaders/Lit/Lit.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "convsss",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\convsss",
+      "sceneCount": 8,
+      "scenes": [
+        {
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "sha256": "8906776f455ae3b7c378443780f5e52a52b879cda4d0053c8c532dc83da4b084"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "sha256": "d91e1363a2e53a3d980c2b2e98808da00d1704af217cc80f9c33d06a519f04b3"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "sha256": "1e9e0c09609fb9978e050e19fab3751e3304c69cdc21785d85358d29012b645b"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "sha256": "26013b2d02f715bd4b8642e25a433ad079a99271adb26d6704c5bf4e5f037cb7"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "sha256": "1202969ef4b97c6b456c4b5eba4a811561b5b108d5727d3db60b9a1f6480396d"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "sha256": "5f1c4f32c14147019ae696a513f12e6ea042c56fcf8d32cc4996a8617b0ca71a"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "sha256": "2d225ce4898181b1ba0dfd0ed7f081c9edfacd0c5ee31083f80b4d4a8359b526"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "sha256": "3dc491b10eac92e8127cb748d5d7e5a39e0b664e83eaaba8073fef6362d963ac"
+        }
+      ],
+      "buildSettingsSha256": "434f497662559e08caf81cae471ef701d00013394312d54c544a7fb2251da713",
+      "buildScenePaths": [
+        "Assets/ConversionTests/Scenes/Decals.unity",
+        "Assets/ConversionTests/Scenes/LargeWorld.unity",
+        "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+        "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+        "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+        "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+        "Assets/ConversionTests/Scenes/SSAO.unity",
+        "Assets/ConversionTests/Scenes/XRTest.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "convsssfp",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\convsssfp",
+      "sceneCount": 8,
+      "scenes": [
+        {
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "sha256": "8906776f455ae3b7c378443780f5e52a52b879cda4d0053c8c532dc83da4b084"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "sha256": "d91e1363a2e53a3d980c2b2e98808da00d1704af217cc80f9c33d06a519f04b3"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "sha256": "1e9e0c09609fb9978e050e19fab3751e3304c69cdc21785d85358d29012b645b"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "sha256": "26013b2d02f715bd4b8642e25a433ad079a99271adb26d6704c5bf4e5f037cb7"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "sha256": "1202969ef4b97c6b456c4b5eba4a811561b5b108d5727d3db60b9a1f6480396d"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "sha256": "5f1c4f32c14147019ae696a513f12e6ea042c56fcf8d32cc4996a8617b0ca71a"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "sha256": "2d225ce4898181b1ba0dfd0ed7f081c9edfacd0c5ee31083f80b4d4a8359b526"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "sha256": "3dc491b10eac92e8127cb748d5d7e5a39e0b664e83eaaba8073fef6362d963ac"
+        }
+      ],
+      "buildSettingsSha256": "434f497662559e08caf81cae471ef701d00013394312d54c544a7fb2251da713",
+      "buildScenePaths": [
+        "Assets/ConversionTests/Scenes/Decals.unity",
+        "Assets/ConversionTests/Scenes/LargeWorld.unity",
+        "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+        "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+        "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+        "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+        "Assets/ConversionTests/Scenes/SSAO.unity",
+        "Assets/ConversionTests/Scenes/XRTest.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "convsssfwd",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\convsssfwd",
+      "sceneCount": 8,
+      "scenes": [
+        {
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "sha256": "8906776f455ae3b7c378443780f5e52a52b879cda4d0053c8c532dc83da4b084"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "sha256": "d91e1363a2e53a3d980c2b2e98808da00d1704af217cc80f9c33d06a519f04b3"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "sha256": "1e9e0c09609fb9978e050e19fab3751e3304c69cdc21785d85358d29012b645b"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "sha256": "26013b2d02f715bd4b8642e25a433ad079a99271adb26d6704c5bf4e5f037cb7"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "sha256": "1202969ef4b97c6b456c4b5eba4a811561b5b108d5727d3db60b9a1f6480396d"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "sha256": "5f1c4f32c14147019ae696a513f12e6ea042c56fcf8d32cc4996a8617b0ca71a"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "sha256": "2d225ce4898181b1ba0dfd0ed7f081c9edfacd0c5ee31083f80b4d4a8359b526"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "sha256": "3dc491b10eac92e8127cb748d5d7e5a39e0b664e83eaaba8073fef6362d963ac"
+        }
+      ],
+      "buildSettingsSha256": "434f497662559e08caf81cae471ef701d00013394312d54c544a7fb2251da713",
+      "buildScenePaths": [
+        "Assets/ConversionTests/Scenes/Decals.unity",
+        "Assets/ConversionTests/Scenes/LargeWorld.unity",
+        "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+        "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+        "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+        "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+        "Assets/ConversionTests/Scenes/SSAO.unity",
+        "Assets/ConversionTests/Scenes/XRTest.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "convsssoff",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\convsssoff",
+      "sceneCount": 8,
+      "scenes": [
+        {
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "sha256": "8906776f455ae3b7c378443780f5e52a52b879cda4d0053c8c532dc83da4b084"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "sha256": "d91e1363a2e53a3d980c2b2e98808da00d1704af217cc80f9c33d06a519f04b3"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "sha256": "1e9e0c09609fb9978e050e19fab3751e3304c69cdc21785d85358d29012b645b"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "sha256": "26013b2d02f715bd4b8642e25a433ad079a99271adb26d6704c5bf4e5f037cb7"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "sha256": "1202969ef4b97c6b456c4b5eba4a811561b5b108d5727d3db60b9a1f6480396d"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "sha256": "5f1c4f32c14147019ae696a513f12e6ea042c56fcf8d32cc4996a8617b0ca71a"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "sha256": "2d225ce4898181b1ba0dfd0ed7f081c9edfacd0c5ee31083f80b4d4a8359b526"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "sha256": "3dc491b10eac92e8127cb748d5d7e5a39e0b664e83eaaba8073fef6362d963ac"
+        }
+      ],
+      "buildSettingsSha256": "434f497662559e08caf81cae471ef701d00013394312d54c544a7fb2251da713",
+      "buildScenePaths": [
+        "Assets/ConversionTests/Scenes/Decals.unity",
+        "Assets/ConversionTests/Scenes/LargeWorld.unity",
+        "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+        "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+        "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+        "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+        "Assets/ConversionTests/Scenes/SSAO.unity",
+        "Assets/ConversionTests/Scenes/XRTest.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "convxr",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\convxr",
+      "sceneCount": 8,
+      "scenes": [
+        {
+          "path": "Assets/ConversionTests/Scenes/Decals.unity",
+          "sha256": "8906776f455ae3b7c378443780f5e52a52b879cda4d0053c8c532dc83da4b084"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "sha256": "d91e1363a2e53a3d980c2b2e98808da00d1704af217cc80f9c33d06a519f04b3"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+          "sha256": "1e9e0c09609fb9978e050e19fab3751e3304c69cdc21785d85358d29012b645b"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+          "sha256": "26013b2d02f715bd4b8642e25a433ad079a99271adb26d6704c5bf4e5f037cb7"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+          "sha256": "1202969ef4b97c6b456c4b5eba4a811561b5b108d5727d3db60b9a1f6480396d"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "sha256": "5f1c4f32c14147019ae696a513f12e6ea042c56fcf8d32cc4996a8617b0ca71a"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+          "sha256": "2d225ce4898181b1ba0dfd0ed7f081c9edfacd0c5ee31083f80b4d4a8359b526"
+        },
+        {
+          "path": "Assets/ConversionTests/Scenes/XRTest.unity",
+          "sha256": "3dc491b10eac92e8127cb748d5d7e5a39e0b664e83eaaba8073fef6362d963ac"
+        }
+      ],
+      "buildSettingsSha256": "434f497662559e08caf81cae471ef701d00013394312d54c544a7fb2251da713",
+      "buildScenePaths": [
+        "Assets/ConversionTests/Scenes/Decals.unity",
+        "Assets/ConversionTests/Scenes/LargeWorld.unity",
+        "Assets/ConversionTests/Scenes/RenderGraphTint.unity",
+        "Assets/ConversionTests/Scenes/RenderPath2D.unity",
+        "Assets/ConversionTests/Scenes/RenderPath3D.unity",
+        "Assets/ConversionTests/Scenes/ScreenSpaceShadows.unity",
+        "Assets/ConversionTests/Scenes/SSAO.unity",
+        "Assets/ConversionTests/Scenes/XRTest.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "duotone",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\duotone",
+      "sceneCount": 4,
+      "scenes": [
+        {
+          "path": "Assets/Duotone/Basic.unity",
+          "sha256": "b92d22e6e9bd80e675f05129f8ba32f78a35fd4650079a7fbc16f0832ff038de"
+        },
+        {
+          "path": "Assets/Duotone/Color.unity",
+          "sha256": "b9af9e31028a197b30b3afe33de4c2bf60145b72e3e34f1a7521ae5a61238495"
+        },
+        {
+          "path": "Assets/Duotone/Statue.unity",
+          "sha256": "082fa2bf0a4a8e4b1bcacafc2cf2d89b986223ceaf46bba692e3ed2bb78d7596"
+        },
+        {
+          "path": "Assets/Duotone/VFX.unity",
+          "sha256": "9672f7694a81a858bfec45a9e9b108b28812193903c0ac7ff41e720a7addf0f4"
+        }
+      ],
+      "buildSettingsSha256": "eacdf42e4f629ff2d3368b1c3f5c175acd8704c968aca797477053bbd1a5b681",
+      "buildScenePaths": [
+        "Assets/Duotone/Basic.unity",
+        "Assets/Duotone/Color.unity",
+        "Assets/Duotone/Statue.unity",
+        "Assets/Duotone/VFX.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "fantasy",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\fantasy",
+      "sceneCount": 4,
+      "scenes": [
+        {
+          "path": "Assets/ThirdParty/FantasyKingdom/Art/FX/VFX_Files/VFXTestScene.unity",
+          "sha256": "930df5dad319a1932734a79d4c40dec990346cefec093e1eceb95edb5e545534"
+        },
+        {
+          "path": "Assets/ThirdParty/FantasyKingdom/Scenes/Demo.unity",
+          "sha256": "4488e35225b8e9ba085def56d9c6788b7113dc40156397730984f330f8675cf7"
+        },
+        {
+          "path": "Assets/ThirdParty/FantasyKingdom/Scenes/Loader.unity",
+          "sha256": "f1d6d70579ec85dda05903653dfd665d54ecc32b510610c8d95906b81ed85833"
+        },
+        {
+          "path": "Assets/ThirdParty/FantasyKingdom/Scenes/SampleScene.unity",
+          "sha256": "0bae00c5bcfb386418fe01360ed3ce43c06ac6ad0b22622815f233b7b2f40e8b"
+        }
+      ],
+      "buildSettingsSha256": "0e804a3019128092e518d80efad9365d902b94eb71b03677f908f4a8730b634f",
+      "buildScenePaths": [
+        "Assets/ThirdParty/FantasyKingdom/Art/FX/VFX_Files/VFXTestScene.unity",
+        "Assets/ThirdParty/FantasyKingdom/Scenes/Demo.unity",
+        "Assets/ThirdParty/FantasyKingdom/Scenes/SampleScene.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "grass",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\grass",
+      "sceneCount": 1,
+      "scenes": [
+        {
+          "path": "Assets/GrassInstancer/Scenes/SampleScene.unity",
+          "sha256": "b0d130687b601bd4326f1fd586b35923d86e86802567c40f95914fc7900c5199"
+        }
+      ],
+      "buildSettingsSha256": "c4bea13fa7fc2e336ff1b3f2a422b1b876f30bbd171d92e65ba50f0c7cee7313",
+      "buildScenePaths": [
+        "Assets/GrassInstancer/Scenes/SampleScene.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "mml",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\mml",
+      "sceneCount": 2,
+      "scenes": [
+        {
+          "path": "Assets/ThirdParty/MeasuredMaterialLibraryURP/Measured Materials Library/URP/Sample Scenes/AllMaterialsScene.unity",
+          "sha256": "b3c4cb48d0a0db38d3d805dabc4c0aac7da83233f9e956d4c0921863362eba77"
+        },
+        {
+          "path": "Assets/ThirdParty/MeasuredMaterialLibraryURP/Measured Materials Library/URP/Sample Scenes/IndividualMaterialScene.unity",
+          "sha256": "da25b91387a5217fb9c71d1d3c646e8e7f5d68b49eda5ef76f198c66899f9608"
+        }
+      ],
+      "buildSettingsSha256": "5214bc0ab340390ed7283d2565b1189be816fb26b9da83bec0f31d7439376da9",
+      "buildScenePaths": [
+        "Assets/ThirdParty/MeasuredMaterialLibraryURP/Measured Materials Library/URP/Sample Scenes/AllMaterialsScene.unity",
+        "Assets/ThirdParty/MeasuredMaterialLibraryURP/Measured Materials Library/URP/Sample Scenes/IndividualMaterialScene.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "outline",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\outline",
+      "sceneCount": 1,
+      "scenes": [
+        {
+          "path": "Assets/ThirdParty/PerObjectOutlineRenderGraph/Scenes/SampleScene.unity",
+          "sha256": "db7bcad8d680202041b34602118dd33f9702b071afce510c3dd587a40024769a"
+        }
+      ],
+      "buildSettingsSha256": "32e312d02fbb2eab8b4066086e903e2b83e3d1e251ec2449f2f817f9be9784a0",
+      "buildScenePaths": [
+        "Assets/ThirdParty/PerObjectOutlineRenderGraph/Scenes/SampleScene.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "rsuv",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\rsuv",
+      "sceneCount": 2,
+      "scenes": [
+        {
+          "path": "Assets/Samples/Universal Render Pipeline/17.6.0/Renderer Shader User Value Samples/Scenes/Agora.unity",
+          "sha256": "1c45d84ce5da987b6354b55afdc61bbbca2dd163d92e4b4a61bbbcecb1c89c64"
+        },
+        {
+          "path": "Assets/Samples/Universal Render Pipeline/17.6.0/Renderer Shader User Value Samples/Scenes/LookDev.unity",
+          "sha256": "c29e83db8c83b0f7d78d1134fd3ae3bd79830d429b8cbe043bd3752de8ab7210"
+        }
+      ],
+      "buildSettingsSha256": "01b554f3184020bc4459defdcfb54fb76e62ef26790bb0c85bf53a8a6d48c15d",
+      "buildScenePaths": [
+        "Assets/Samples/Universal Render Pipeline/17.6.0/Renderer Shader User Value Samples/Scenes/Agora.unity",
+        "Assets/Samples/Universal Render Pipeline/17.6.0/Renderer Shader User Value Samples/Scenes/LookDev.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "shadergraph",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\shadergraph",
+      "sceneCount": 10,
+      "scenes": [
+        {
+          "path": "Assets/Samples/Shader Graph/17.6.0/FeatureExamples/Scenes/BiRPFeatureExamplesScene.unity",
+          "sha256": "d0971425e7904fe64dd5c702fbe82cad4a852a516c991d6f2bf561ea64cad2b6"
+        },
+        {
+          "path": "Assets/Samples/Shader Graph/17.6.0/FeatureExamples/Scenes/HDRPFeatureExampleScene.unity",
+          "sha256": "6cd02b8d6275e7eaaf4f3d9b4f777c0d684a32962509e4958c64723a5dea1c2c"
+        },
+        {
+          "path": "Assets/Samples/Shader Graph/17.6.0/FeatureExamples/Scenes/URPFeatureExamplesScene.unity",
+          "sha256": "ccef9fbc0e5477c59fb06889db19022c4357d7fe77b420f0bce66a2509b25900"
+        },
+        {
+          "path": "Assets/Samples/Shader Graph/17.6.0/ParticleShaders/HDRP_Particles_Shaders.unity",
+          "sha256": "792995ffca5c8e71883db0014131a6ed4d909d3096d7e171c87f73f86b505cad"
+        },
+        {
+          "path": "Assets/Samples/Shader Graph/17.6.0/ParticleShaders/URP_Particles_Shaders.unity",
+          "sha256": "5eca21756fd91ddde7c6e3f08c47ebadcdfe242c1db64711b3da8d5024ad6fae"
+        },
+        {
+          "path": "Assets/Samples/Shader Graph/17.6.0/ProductionReady/Scenes/HDRPProductionReadyShaders.unity",
+          "sha256": "3475f3664ab5e54adb727028c1d0328907ffe008366dfd380d63fd8fbac03cf9"
+        },
+        {
+          "path": "Assets/Samples/Shader Graph/17.6.0/ProductionReady/Scenes/URPProductionReadyShaders.unity",
+          "sha256": "e63020e8bd1b3db73a7e8498303ac1f89fadeb4ed7cf65c37954c239dcc330ee"
+        },
+        {
+          "path": "Assets/Samples/Shader Graph/17.6.0/Terrain/Scenes/TerrainHDRP.unity",
+          "sha256": "8353469d9e4182a2a9b4d1c4e1c7d2d4a0ec3e0d29f5f3eab3baa8fe7fb0e375"
+        },
+        {
+          "path": "Assets/Samples/Shader Graph/17.6.0/Terrain/Scenes/TerrainURP.unity",
+          "sha256": "575699533e4d49b658ffe4f25332523e2f1b95aab214bb40a7971803eab9b3fc"
+        },
+        {
+          "path": "Assets/Samples/Shader Graph/17.6.0/UGUIShaders/Scenes/UISampleScene.unity",
+          "sha256": "3fd11e8240fc8987a4796641600f46e0240d1550959bcccfb2cd868a5a88df27"
+        }
+      ],
+      "buildSettingsSha256": "f3bb5a1b87e09534c00d3b03842146e4859e9c6acda264e72c4a0b3fa5f20197",
+      "buildScenePaths": [
+        "Assets/Samples/Shader Graph/17.6.0/FeatureExamples/Scenes/URPFeatureExamplesScene.unity",
+        "Assets/Samples/Shader Graph/17.6.0/ParticleShaders/URP_Particles_Shaders.unity",
+        "Assets/Samples/Shader Graph/17.6.0/ProductionReady/Scenes/URPProductionReadyShaders.unity",
+        "Assets/Samples/Shader Graph/17.6.0/Terrain/Scenes/TerrainURP.unity",
+        "Assets/Samples/Shader Graph/17.6.0/UGUIShaders/Scenes/UISampleScene.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "shadingrate",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\shadingrate",
+      "sceneCount": 2,
+      "scenes": [
+        {
+          "path": "Assets/ThirdParty/ShadingRateDemo/Scenes/LOD.unity",
+          "sha256": "f759a7550bb4dc5032ae298ab53e0cc47d0f182c9aa8a8dfb2179ecfc416b4a9"
+        },
+        {
+          "path": "Assets/ThirdParty/ShadingRateDemo/Scenes/MDI-Demo.unity",
+          "sha256": "b60c86e6e11223ee3f641ee81fddccfdfb5a435edbe33a4fea99d6534570567f"
+        }
+      ],
+      "buildSettingsSha256": "2784d901197454c8722d8e935f8f0d4dac83e5fc5cb86192da4c32d016c1a876",
+      "buildScenePaths": [
+        "Assets/ThirdParty/ShadingRateDemo/Scenes/LOD.unity",
+        "Assets/ThirdParty/ShadingRateDemo/Scenes/MDI-Demo.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "toon",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\toon",
+      "sceneCount": 18,
+      "scenes": [
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/AngelRing/AngelRing.unity",
+          "sha256": "2a8c12b9ea0e5eb689c36419763ae59a2f62b255628db1acb9784157672b3282"
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/BoxProjection/BoxProjection.unity",
+          "sha256": "6d62c63cd2fb986464a8c225eee14c915a5b0449bca45218e9461092fc2af04c"
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/Cube_HardEdge/Cube_HardEdge.unity",
+          "sha256": "ccd8ccbf5f92a76393980040cb66c3fcb37392b6849a01a7d2719f7b514284d0"
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/EmissiveAnimation/EmissiveAnimation.unity",
+          "sha256": "6bfc2fdee89fe37af04e7355ffa6f2c6f4fb74062f42b130acbe21aa0aea4917"
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/KageBall/KageBall.unity",
+          "sha256": "10c438db1ff024f3fbea9db3439383d187df762d0171c3add4ed8ac582d50e6d"
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/LightAndShadows/LightAndShadows.unity",
+          "sha256": "f6f58de70edd5527f38c9897dd1f5b970febaacb0c715cabf195451729740c59"
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/LightAndShadows_BakedLight/LightAndShadows_BakedLight.unity",
+          "sha256": "86405f39b654e147a77859c1fbc5dbd327eae0c32baa9b3047649d8b05c522e4"
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/MatCapMask/MatCapMask.unity",
+          "sha256": "a32c713b79bfefcb2a77aad87b13f1fcd0b505de14b1f42830db719dfd83da63"
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/Mirror/MirrorTest.unity",
+          "sha256": "87f1de31f206c32f8c2a404d5e703275791ae488c895ea1e4b55ce07d4253661"
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/NormalMap/NormalMap.unity",
+          "sha256": "06aafaa5dfb0ca4aa09884a1935d3b101322e67c8cf0ca3cb60c29b07fe0d56e"
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/PointLightTest/PointLightTest.unity",
+          "sha256": "22b7020ac0388c2445f2ac15735bbb46ef40324cb077ae35011f47c01597e855"
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/SceneLights Hi-Cut_Filter Test/SceneLights Hi-Cut_Filter Test.unity",
+          "sha256": "1fa9629c388230014eb1b224412eceae78ac6848d7aa7ca525347c26c698c941"
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/ShaderBall/ShaderBall.unity",
+          "sha256": "a4d6598170473b4514eb5fdf44bb72f5357f6f3e8a91b504b2beea0621517600"
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/UnityChan/UnityChan.unity",
+          "sha256": "3425e3ee1cdd339e90067e7d1dd2b07faa480d91bf228251498192ee686357c1"
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/UnityChan_CelLook/UnityChan_CelLook.unity",
+          "sha256": "c9d26b416a95b7c30fc835e289a730dcec902b1d408ff0abb9539f901713a4e4"
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/UnityChan_Emissive/UnityChan_Emissive.unity",
+          "sha256": "c2193d3713fd078b69334e80b90e3dbfe6bb406843b178bfa8018cc4ca739102"
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/UnityChan_Firefly/UnityChan_Firefly.unity",
+          "sha256": "a076e93af316a8beecdc5a6d600c0a61691bcd165e576560b2db783fa32a5a69"
+        },
+        {
+          "path": "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/UnityChan_LightCulling/UnityChan_LightCulling.unity",
+          "sha256": "feed221ee3f4b17274160add358f1da5bcebdda0d4010ea0fbf3c2cbbd3ff45f"
+        }
+      ],
+      "buildSettingsSha256": "f757a5441dba5a5c3b69a8c1f47fc1d8091d5f9784fa4db601fde95427956d18",
+      "buildScenePaths": [
+        "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/AngelRing/AngelRing.unity",
+        "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/BoxProjection/BoxProjection.unity",
+        "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/Cube_HardEdge/Cube_HardEdge.unity",
+        "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/EmissiveAnimation/EmissiveAnimation.unity",
+        "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/KageBall/KageBall.unity",
+        "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/LightAndShadows/LightAndShadows.unity",
+        "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/LightAndShadows_BakedLight/LightAndShadows_BakedLight.unity",
+        "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/MatCapMask/MatCapMask.unity",
+        "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/Mirror/MirrorTest.unity",
+        "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/NormalMap/NormalMap.unity",
+        "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/PointLightTest/PointLightTest.unity",
+        "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/SceneLights Hi-Cut_Filter Test/SceneLights Hi-Cut_Filter Test.unity",
+        "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/ShaderBall/ShaderBall.unity",
+        "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/UnityChan/UnityChan.unity",
+        "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/UnityChan_CelLook/UnityChan_CelLook.unity",
+        "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/UnityChan_Emissive/UnityChan_Emissive.unity",
+        "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/UnityChan_Firefly/UnityChan_Firefly.unity",
+        "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/UnityChan_LightCulling/UnityChan_LightCulling.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "urp",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\urp",
+      "sceneCount": 18,
+      "scenes": [
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/3D Skybox/3DSkybox.unity",
+          "sha256": "ad4cb856a4353649c1d7b6ee16645e3aa75baccdbc6d9ba27242ab2cd04f505e"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/MixedFOV/MixedFOV.unity",
+          "sha256": "cc3f2aa41ae563aa9d2b205ebda5cb59146ae283bea98d3b51709449f618b1ed"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/SplitScreen/SplitScreen.unity",
+          "sha256": "c1d40ec31d007bdb31512c25375f4d66358692d48333a01a516f30a899796b71"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/BlobShadow/BlobShadow.unity",
+          "sha256": "21632821f76f851c199eb8e7beb277ec17a66d3459d2fa582f892873f07609a5"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/PaintSplat/PaintSplat.unity",
+          "sha256": "cf684f99d8fa92121d2da8f5cca2642f149f28ec05771dd30bc393e387c2a0fb"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/ProxyLighting/ProxyLighting.unity",
+          "sha256": "a17b491c80e9a9a5d57f9d685d4fdb4ff48a654f578dd48c18668980d33a4faa"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/LensFlares/LensFlareShowroom.unity",
+          "sha256": "d97696f452336ff088bf5f630045820262f1001feb18265cfa013159472952ce"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/LensFlares/SunFlare.unity",
+          "sha256": "f7e5c0cc6f801ea107f560257c91d72b79202e4ea8088a674f4c13f407b3a572"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Lighting/Reflection Probes/Reflection Probes.unity",
+          "sha256": "49956a38660b0c017f20840fe478e6f4750d800fb94af319169b1cc5bf5d7f0a"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/AmbientOcclusion/AmbientOcclusion.unity",
+          "sha256": "60f2b100ec8409b56445285db9c050f72907c394695599b008b052d190cbedf6"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/BlitToRTHandle/BlitToRTHandle.unity",
+          "sha256": "91185afb584f8cb1557b3a9ce546a2299b05d882e0a447f1e3d103855e86853a"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/DepthBlit/DepthBlit.unity",
+          "sha256": "b5c8945d7770d8f58057f9959957b44db1ccd16b822df95a7b0910569f783997"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/DistortTunnel/DistortTunnel.unity",
+          "sha256": "82716d5445b1ba5f22c6884a46c8eab8689c346d08caad7ef32fc320e3dd9719"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/GlitchEffect/GlitchEffect.unity",
+          "sha256": "3cb7e2cba13640553a7e10a24ac0f155a6282b012ee61f458ff3aad2ce12f4eb"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/KeepFrame/KeepFrame.unity",
+          "sha256": "c7fcdeb2d224d93f3b058ede551356b8ebe841c06aeb6e7c6326ca1e3a01d51d"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/OcclusionEffect/OcclusionEffect.unity",
+          "sha256": "b7f56e613ec08b8849e03c44f472ec8d67ebfd237567023a2479678a3351cc86"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/TrailEffect/TrailEffect.unity",
+          "sha256": "b7c97b87b578776d821e2ee2d80af768420673a07676576ccf2d73172ce41d09"
+        },
+        {
+          "path": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Shaders/Lit/Lit.unity",
+          "sha256": "caaee6c7ed99c8dd243357beba679e23740133f4897fafb277d60531acde8025"
+        }
+      ],
+      "buildSettingsSha256": "36f2f835d80202d465adf7cb460e0c67f48e93244a50f687305a35ba4c5803c0",
+      "buildScenePaths": [
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/3D Skybox/3DSkybox.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/MixedFOV/MixedFOV.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/SplitScreen/SplitScreen.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/BlobShadow/BlobShadow.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/PaintSplat/PaintSplat.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/ProxyLighting/ProxyLighting.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/LensFlares/LensFlareShowroom.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/LensFlares/SunFlare.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Lighting/Reflection Probes/Reflection Probes.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/AmbientOcclusion/AmbientOcclusion.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/BlitToRTHandle/BlitToRTHandle.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/DepthBlit/DepthBlit.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/DistortTunnel/DistortTunnel.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/GlitchEffect/GlitchEffect.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/KeepFrame/KeepFrame.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/OcclusionEffect/OcclusionEffect.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/TrailEffect/TrailEffect.unity",
+        "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Shaders/Lit/Lit.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "urpfog",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\urpfog",
+      "sceneCount": 2,
+      "scenes": [
+        {
+          "path": "Assets/URPFog/Scenes/SampleScene.unity",
+          "sha256": "a6a269e871d01e95ec8579d522a16c4478d6688e418655414b15e7c9659ffe60"
+        },
+        {
+          "path": "Assets/URPFog/Scenes/TransparentScene.unity",
+          "sha256": "b1d06d9ed57cbaab7c3155c3965ab105036e1cff114d5c983a29d1c0aab6fc85"
+        }
+      ],
+      "buildSettingsSha256": "ab766f7c782819a973c80e7063fa3187909db44481385a7ac42182b958e7c0c1",
+      "buildScenePaths": [
+        "Assets/URPFog/Scenes/SampleScene.unity",
+        "Assets/URPFog/Scenes/TransparentScene.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "vfx",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\vfx",
+      "sceneCount": 2,
+      "scenes": [
+        {
+          "path": "Assets/Samples/Visual Effect Graph/17.6.0/VFXLearningTemplates/Scenes/HDRP_VFX_Learning_Templates.unity",
+          "sha256": "8de84c2acfb0cfbf8202b0c1a1bac055aae3fd60fa47b984567b11911e6cd60b"
+        },
+        {
+          "path": "Assets/Samples/Visual Effect Graph/17.6.0/VFXLearningTemplates/Scenes/URP_VFX_Learning_Templates.unity",
+          "sha256": "256f65f3699563aedf23149ce105c68ae3fb106203904e593a22be1aac0a30cc"
+        }
+      ],
+      "buildSettingsSha256": "5fac737a7581849f87cef7d8f7022139d2d9acd6bb8cf602e46f39dd28b719af",
+      "buildScenePaths": [
+        "Assets/Samples/Visual Effect Graph/17.6.0/VFXLearningTemplates/Scenes/URP_VFX_Learning_Templates.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "volumetric",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\volumetric",
+      "sceneCount": 2,
+      "scenes": [
+        {
+          "path": "Assets/VolumetricTests/Scenes/VolumetricFog_Orthographic.unity",
+          "sha256": "786926cb347a942bc257b4b6500112b4e60992731a7bb8eb51f8a0bbdb7303c5"
+        },
+        {
+          "path": "Assets/VolumetricTests/Scenes/VolumetricFog_Perspective.unity",
+          "sha256": "862981b21bc8b4c2605b78fa2357c7af78c1a79c26e6d26c7a6274d48e312d1e"
+        }
+      ],
+      "buildSettingsSha256": "341a5230fd366978e3001951b50570bf57f656c3774decf0a4d4ae70716f3bc7",
+      "buildScenePaths": [
+        "Assets/VolumetricTests/Scenes/VolumetricFog_Orthographic.unity",
+        "Assets/VolumetricTests/Scenes/VolumetricFog_Perspective.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    },
+    {
+      "sample": "water",
+      "project": "G:\\Unity\\6.3\\SampleProjects\\source\\6.6.8\\water",
+      "sceneCount": 1,
+      "scenes": [
+        {
+          "path": "Assets/Samples/URP Water System/3.0.0/Water Effects Buffers/WaterEffectBuffers.unity",
+          "sha256": "de029a0f5e9d495a5ecef49e2466fb5228a9fab2011aa007a7df1a3349cf5cd6"
+        }
+      ],
+      "buildSettingsSha256": "cee44cc4424a58d52ae3f97b1198e9c2d0adf77aaccdf45e14fb8c899ad3da89",
+      "buildScenePaths": [
+        "Assets/Samples/URP Water System/3.0.0/Water Effects Buffers/WaterEffectBuffers.unity"
+      ],
+      "buildSceneMissing": [],
+      "addedSinceHistorical": [],
+      "missingSinceHistorical": [],
+      "applicability": "Unresolved",
+      "runtime": "NotRun"
+    }
+  ]
+}

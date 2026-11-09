@@ -1,0 +1,60 @@
+{
+  "historicalInventorySha256": "ca67ce2d645cd32ae22cc1619f7664c5c3101e58686b4acbb899a047dc7f3bb9",
+  "currentInventorySha256": "d72672442551878c7fb26930cbdf574f885244e47e1816121de2dde818e98667",
+  "scenes": [
+    {
+      "sample": "shadergraph",
+      "scene": "Assets/Samples/Shader Graph/17.6.0/FeatureExamples/Scenes/BiRPFeatureExamplesScene.unity",
+      "sceneSha256": "d0971425e7904fe64dd5c702fbe82cad4a852a516c991d6f2bf561ea64cad2b6",
+      "historicalReason": "sample explicitly targets another pipeline",
+      "inBuildSettings": false,
+      "buildSettingsSha256": "f3bb5a1b87e09534c00d3b03842146e4859e9c6acda264e72c4a0b3fa5f20197",
+      "currentDisposition": "Unresolved: filename and build-list absence do not prove applicability"
+    },
+    {
+      "sample": "shadergraph",
+      "scene": "Assets/Samples/Shader Graph/17.6.0/FeatureExamples/Scenes/HDRPFeatureExampleScene.unity",
+      "sceneSha256": "6cd02b8d6275e7eaaf4f3d9b4f777c0d684a32962509e4958c64723a5dea1c2c",
+      "historicalReason": "sample explicitly targets another pipeline",
+      "inBuildSettings": false,
+      "buildSettingsSha256": "f3bb5a1b87e09534c00d3b03842146e4859e9c6acda264e72c4a0b3fa5f20197",
+      "currentDisposition": "Unresolved: filename and build-list absence do not prove applicability"
+    },
+    {
+      "sample": "shadergraph",
+      "scene": "Assets/Samples/Shader Graph/17.6.0/ParticleShaders/HDRP_Particles_Shaders.unity",
+      "sceneSha256": "792995ffca5c8e71883db0014131a6ed4d909d3096d7e171c87f73f86b505cad",
+      "historicalReason": "sample explicitly targets another pipeline",
+      "inBuildSettings": false,
+      "buildSettingsSha256": "f3bb5a1b87e09534c00d3b03842146e4859e9c6acda264e72c4a0b3fa5f20197",
+      "currentDisposition": "Unresolved: filename and build-list absence do not prove applicability"
+    },
+    {
+      "sample": "shadergraph",
+      "scene": "Assets/Samples/Shader Graph/17.6.0/ProductionReady/Scenes/HDRPProductionReadyShaders.unity",
+      "sceneSha256": "3475f3664ab5e54adb727028c1d0328907ffe008366dfd380d63fd8fbac03cf9",
+      "historicalReason": "sample explicitly targets another pipeline",
+      "inBuildSettings": false,
+      "buildSettingsSha256": "f3bb5a1b87e09534c00d3b03842146e4859e9c6acda264e72c4a0b3fa5f20197",
+      "currentDisposition": "Unresolved: filename and build-list absence do not prove applicability"
+    },
+    {
+      "sample": "shadergraph",
+      "scene": "Assets/Samples/Shader Graph/17.6.0/Terrain/Scenes/TerrainHDRP.unity",
+      "sceneSha256": "8353469d9e4182a2a9b4d1c4e1c7d2d4a0ec3e0d29f5f3eab3baa8fe7fb0e375",
+      "historicalReason": "sample explicitly targets another pipeline",
+      "inBuildSettings": false,
+      "buildSettingsSha256": "f3bb5a1b87e09534c00d3b03842146e4859e9c6acda264e72c4a0b3fa5f20197",
+      "currentDisposition": "Unresolved: filename and build-list absence do not prove applicability"
+    },
+    {
+      "sample": "vfx",
+      "scene": "Assets/Samples/Visual Effect Graph/17.6.0/VFXLearningTemplates/Scenes/HDRP_VFX_Learning_Templates.unity",
+      "sceneSha256": "8de84c2acfb0cfbf8202b0c1a1bac055aae3fd60fa47b984567b11911e6cd60b",
+      "historicalReason": "sample explicitly targets another pipeline",
+      "inBuildSettings": false,
+      "buildSettingsSha256": "5fac737a7581849f87cef7d8f7022139d2d9acd6bb8cf602e46f39dd28b719af",
+      "currentDisposition": "Unresolved: filename and build-list absence do not prove applicability"
+    }
+  ]
+}
