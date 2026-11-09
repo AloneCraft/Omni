@@ -1,0 +1,13 @@
+{
+  "purpose": "Use the pure planner and clean version66 templates to generate11 real files in the owned copy; Unity-import and compile all2 Shader passes, query4 native Compute kernels, change persistent Material/Compute references, restore tracked source/assets/Unity-created metadata exactly. No PlayMode rendering, Player, Manager suite or source corpus mutation.",
+  "previousDifference": "Previous20 stopped before Shader checks: Unity JsonUtility replaced absent original null fields by empty strings. Normalize only Existed=false with both fields empty, preserving the distinction from an existing empty file. New local control passes; no Shader/runtime template changes.",
+  "passConditions": [
+    "Newer Tundra success than any error CS",
+    "2+ Shader passes and4 Compute kernels, compiler Error0",
+    "Persistent reference changes recorded with original bytes",
+    "Manifest-based tracked restoration matches originals",
+    "Full private input restoration and source unchanged"
+  ],
+  "renderStatus": "NotRun; conditional on passing this earlier gate",
+  "coreSha256": "9847a6e71a34f5e29c6d912857dfe25cb8dd8282eee202d0911d08b5247cf7c0"
+}

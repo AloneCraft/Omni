@@ -1,0 +1,105 @@
+{
+  "files": [
+    {
+      "path": "Assets/GrassInstancer/Materials/GrassInstance.mat",
+      "originalMatched": true
+    },
+    {
+      "path": "Assets/GrassInstancer/Scripts/Far sparse grass.asset",
+      "originalMatched": true
+    },
+    {
+      "path": "Assets/GrassInstancer/Scripts/GrassInstancer.cs",
+      "originalMatched": true
+    },
+    {
+      "path": "Assets/GrassInstancer/Scripts/GrassInstancerController.cs",
+      "originalMatched": true
+    },
+    {
+      "path": "Assets/Radial.meta",
+      "originalMatched": true
+    },
+    {
+      "path": "Assets/Radial/User.meta",
+      "originalMatched": true
+    },
+    {
+      "path": "Assets/Radial/User/Grass.meta",
+      "originalMatched": true
+    },
+    {
+      "path": "Assets/Radial/User/Grass/DrawResources.cs",
+      "originalMatched": true
+    },
+    {
+      "path": "Assets/Radial/User/Grass/DrawResources.cs.meta",
+      "originalMatched": true
+    },
+    {
+      "path": "Assets/Radial/User/Grass/GrassBillboardIndirect.shader",
+      "originalMatched": true
+    },
+    {
+      "path": "Assets/Radial/User/Grass/GrassBillboardIndirect.shader.meta",
+      "originalMatched": true
+    },
+    {
+      "path": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+      "originalMatched": true
+    },
+    {
+      "path": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl.meta",
+      "originalMatched": true
+    },
+    {
+      "path": "Assets/Radial/User/Grass/GrassDefines.hlsl",
+      "originalMatched": true
+    },
+    {
+      "path": "Assets/Radial/User/Grass/GrassDefines.hlsl.meta",
+      "originalMatched": true
+    },
+    {
+      "path": "Assets/Radial/User/Grass/GrassPhysicalDepth.hlsl",
+      "originalMatched": true
+    },
+    {
+      "path": "Assets/Radial/User/Grass/GrassPhysicalDepth.hlsl.meta",
+      "originalMatched": true
+    },
+    {
+      "path": "Assets/Radial/User/Grass/GrassRenderer.compute",
+      "originalMatched": true
+    },
+    {
+      "path": "Assets/Radial/User/Grass/GrassRenderer.compute.meta",
+      "originalMatched": true
+    },
+    {
+      "path": "Assets/Radial/User/Grass/GrassWorldClip.hlsl",
+      "originalMatched": true
+    },
+    {
+      "path": "Assets/Radial/User/Grass/GrassWorldClip.hlsl.meta",
+      "originalMatched": true
+    },
+    {
+      "path": "Assets/Radial/User/Grass/noise.hlsl",
+      "originalMatched": true
+    },
+    {
+      "path": "Assets/Radial/User/Grass/noise.hlsl.meta",
+      "originalMatched": true
+    },
+    {
+      "path": "Assets/Radial/User/Grass/quaternion-matrix-utils.hlsl",
+      "originalMatched": true
+    },
+    {
+      "path": "Assets/Radial/User/Grass/quaternion-matrix-utils.hlsl.meta",
+      "originalMatched": true
+    }
+  ],
+  "retainedSharedFolderMetadata": []
+}

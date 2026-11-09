@@ -1,0 +1,44 @@
+{
+  "schema": "grass-native-source-v1",
+  "scope": "Source identity only; environment/render acceptance is separate.",
+  "profiles": {
+    "6000.6-urp17.6": {
+      "Scripts/Camera/FlyCamera.cs": "1bfe5f752fe90a6bdc3175dd9a161ce2c870098d542e5783f4c93b9e85d704f3",
+      "Scripts/Chunk.cs": "1453b864595402dc5cd030edcf81228b90720c4e6247212fca8b457264850553",
+      "Scripts/Events/AbstractDataEventBus.cs": "4d676a1eabaa701baf6d1825e725a964a26268138374bd5da4b8c31cac229f0a",
+      "Scripts/Events/AbstractEventBus.cs": "adb035ac049c54df2d4167fd9df153934a34d8bf6cf68f2dd920bc06d6370f8f",
+      "Scripts/GrassInstancer.cs": "3f8e065544a8e1e93f5614bdcf20786e2bafdda9413aafe95b22342bfd418dd1",
+      "Scripts/GrassInstancerCollider.cs": "149c8a57d94c205631c3cb246ea2af7976a6874abd3d3fecb559cb8cd7e89e5c",
+      "Scripts/GrassInstancerController.cs": "07be253d748c5d68aae2a8ec468bab53df3210cacf70ee25fcd80c18bb771929",
+      "Scripts/GrassInstancerEventBus.cs": "7fb687db13519038716255bf1be81b8eec0fd74c636e38a0f88c6010411eb415",
+      "Scripts/GrassInstancerSettings.cs": "684b78a6e66d92ee7a5fb1f7c32967138c271a2afb402afdb574ccc97a6f0dff",
+      "Scripts/GrassUtils.cs": "a543ab3b8e9db7f44df8705f4f04999752ac130bb51e8b81825ce11f9826cbf3",
+      "Scripts/InstancerState.cs": "c547f904e7ad238843fc795077419061006137dd36e79f242f3560d90d40f929",
+      "Shaders/GrassBillboardIndirect.shader": "c0781f3227d1fb029dd145e84b19d5ef21b73fb3fd4212d4483716687ebe1be6",
+      "Shaders/GrassBillboardPass.hlsl": "8148badbcdaf6c88454e9be2a2581d30704edff765288e534a781021c90ca699",
+      "Shaders/GrassDefines.hlsl": "0e7df703d9caef0661f1bc8d62e3b3c90f80e447fe50048841d71f6015f35457",
+      "Shaders/GrassRenderer.compute": "8f0745f3a4e9238a906e91c3b93417445532da711e5e0d1c1acbc00299473298",
+      "Shaders/noise.hlsl": "b59a93a12bcc91af0b9cc6438182be5a26dc81fbafd3a7850033ba0bc62d2e6d",
+      "Shaders/quaternion-matrix-utils.hlsl": "2bab360dcb5becbb3486e21cffd9fb9195964ef37ff46c43f719692156a51ed8"
+    },
+    "6000.7-urp17.7": {
+      "Scripts/Camera/FlyCamera.cs": "1bfe5f752fe90a6bdc3175dd9a161ce2c870098d542e5783f4c93b9e85d704f3",
+      "Scripts/Chunk.cs": "1453b864595402dc5cd030edcf81228b90720c4e6247212fca8b457264850553",
+      "Scripts/Events/AbstractDataEventBus.cs": "4d676a1eabaa701baf6d1825e725a964a26268138374bd5da4b8c31cac229f0a",
+      "Scripts/Events/AbstractEventBus.cs": "adb035ac049c54df2d4167fd9df153934a34d8bf6cf68f2dd920bc06d6370f8f",
+      "Scripts/GrassInstancer.cs": "3f8e065544a8e1e93f5614bdcf20786e2bafdda9413aafe95b22342bfd418dd1",
+      "Scripts/GrassInstancerCollider.cs": "149c8a57d94c205631c3cb246ea2af7976a6874abd3d3fecb559cb8cd7e89e5c",
+      "Scripts/GrassInstancerController.cs": "07be253d748c5d68aae2a8ec468bab53df3210cacf70ee25fcd80c18bb771929",
+      "Scripts/GrassInstancerEventBus.cs": "7fb687db13519038716255bf1be81b8eec0fd74c636e38a0f88c6010411eb415",
+      "Scripts/GrassInstancerSettings.cs": "684b78a6e66d92ee7a5fb1f7c32967138c271a2afb402afdb574ccc97a6f0dff",
+      "Scripts/GrassUtils.cs": "a543ab3b8e9db7f44df8705f4f04999752ac130bb51e8b81825ce11f9826cbf3",
+      "Scripts/InstancerState.cs": "c547f904e7ad238843fc795077419061006137dd36e79f242f3560d90d40f929",
+      "Shaders/GrassBillboardIndirect.shader": "c0781f3227d1fb029dd145e84b19d5ef21b73fb3fd4212d4483716687ebe1be6",
+      "Shaders/GrassBillboardPass.hlsl": "8148badbcdaf6c88454e9be2a2581d30704edff765288e534a781021c90ca699",
+      "Shaders/GrassDefines.hlsl": "0e7df703d9caef0661f1bc8d62e3b3c90f80e447fe50048841d71f6015f35457",
+      "Shaders/GrassRenderer.compute": "8f0745f3a4e9238a906e91c3b93417445532da711e5e0d1c1acbc00299473298",
+      "Shaders/noise.hlsl": "b59a93a12bcc91af0b9cc6438182be5a26dc81fbafd3a7850033ba0bc62d2e6d",
+      "Shaders/quaternion-matrix-utils.hlsl": "2bab360dcb5becbb3486e21cffd9fb9195964ef37ff46c43f719692156a51ed8"
+    }
+  }
+}

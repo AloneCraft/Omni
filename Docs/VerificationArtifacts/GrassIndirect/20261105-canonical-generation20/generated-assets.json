@@ -1,0 +1,184 @@
+{
+    "passed": true,
+    "failure": "",
+    "unity": "6000.6.8f1",
+    "sourceProfile": "6000.6-urp17.6",
+    "dependencyHash": "29234a46c74d731739ce55a515d76f2e6cd21033c620ee4c0680ce12e419b2b1",
+    "compiledPasses": 2,
+    "computeKernels": 4,
+    "preparedSettings": 1,
+    "preparedMaterials": 1,
+    "trackedMetadata": 12,
+    "diagnosticsBefore": [
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "use of potentially uninitialized variable (OmniRadialCameraEyeSample)",
+            "pass": -1
+        },
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "Output value 'vert' is not completely initialized",
+            "pass": -1
+        },
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "implicit truncation of vector type",
+            "pass": -1
+        },
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "implicit truncation of vector type",
+            "pass": -1
+        },
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "implicit truncation of vector type",
+            "pass": -1
+        },
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "implicit truncation of vector type",
+            "pass": -1
+        },
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "'mul': implicit truncation of vector type",
+            "pass": -1
+        },
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "implicit truncation of vector type",
+            "pass": -1
+        },
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "implicit truncation of vector type",
+            "pass": -1
+        }
+    ],
+    "diagnosticsAfter": [
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "use of potentially uninitialized variable (OmniRadialCameraEyeSample)",
+            "pass": 0
+        },
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "Output value 'vert' is not completely initialized",
+            "pass": 0
+        },
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "implicit truncation of vector type",
+            "pass": 0
+        },
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "implicit truncation of vector type",
+            "pass": 0
+        },
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "implicit truncation of vector type",
+            "pass": 0
+        },
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "implicit truncation of vector type",
+            "pass": 0
+        },
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "'mul': implicit truncation of vector type",
+            "pass": 0
+        },
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "implicit truncation of vector type",
+            "pass": 0
+        },
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "implicit truncation of vector type",
+            "pass": 0
+        },
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "use of potentially uninitialized variable (OmniRadialCameraEyeSample)",
+            "pass": 1
+        },
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "Output value 'vert' is not completely initialized",
+            "pass": 1
+        },
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "implicit truncation of vector type",
+            "pass": 1
+        },
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "implicit truncation of vector type",
+            "pass": 1
+        },
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "implicit truncation of vector type",
+            "pass": 1
+        },
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "implicit truncation of vector type",
+            "pass": 1
+        },
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "'mul': implicit truncation of vector type",
+            "pass": 1
+        },
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "implicit truncation of vector type",
+            "pass": 1
+        },
+        {
+            "scope": "Shader",
+            "severity": "Warning",
+            "message": "implicit truncation of vector type",
+            "pass": 1
+        }
+    ],
+    "kernels": [
+        "ChunkBeforeRender:1,1,1",
+        "ChunkRender:32,1,1",
+        "InitChunkInstanceCount:32,1,1",
+        "InitInstanceTransforms:32,1,1"
+    ]
+}

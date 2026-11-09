@@ -1,0 +1,23 @@
+{
+  "scope": "Canonical planner using real native source and non-diagnostic templates; standalone C# compilation only. Unity import, Shader/Compute and rendering remain NotRun.",
+  "profiles": {
+    "6000.6-urp17.6": {
+      "plannedFiles": 11,
+      "runtimeCompilerExitCode": 0,
+      "compilerEditor": "6000.6.8f1",
+      "runtimeCompilerScope": "Both generated source sets use the same6000.6.8 frozen runtime references; this is not67 environment acceptance.",
+      "dependencyHash": "bfe6628cf802b0c34b29c3c78d0787e992fadae73f92e8478fcbdab09c94539f",
+      "allNativeFileAndMetaBytesRestored": true,
+      "sourceUnchanged": true
+    },
+    "6000.7-urp17.7": {
+      "plannedFiles": 11,
+      "runtimeCompilerExitCode": 0,
+      "compilerEditor": "6000.6.8f1",
+      "runtimeCompilerScope": "Both generated source sets use the same6000.6.8 frozen runtime references; this is not67 environment acceptance.",
+      "dependencyHash": "6e4d8f79227a77cccab824621ef9ed2a3f0307038160b7ab237744b3be32416f",
+      "allNativeFileAndMetaBytesRestored": true,
+      "sourceUnchanged": true
+    }
+  }
+}
