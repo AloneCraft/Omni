@@ -2,8 +2,10 @@ using System.Collections.Generic;
 using Omni.BatchRendering;
 using Omni.Converter;
 using Omni.Localization;
+using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -33,12 +35,12 @@ namespace Omni.Editor.BatchRendering
         }
 
         /// <summary>
-        /// 元Sceneを保存せず、Build Pipeline内のSceneコピーだけへManifestを追加します。対数を使わないPlayer Build
-        /// （<see cref="OmniBuildRadialScope"/>）ではScene BRGを使わないので、何もしません（PlayerはLegacyの描画のまま）。
+        /// 元Sceneを保存せず、Build Pipeline内のSceneコピーだけへManifestを追加します。
+        /// 標準PlayerはLegacy描画を使い、標準Editor Playでは既に準備されたEditor用Manifestを使います。
         /// </summary>
         public void OnProcessScene(Scene scene, BuildReport report)
         {
-            if (OmniBuildRadialScope.IsStandardPlayerBuild(report))
+            if (OmniBuildRadialScope.IsStandardPlayerBuild(report) || UsesStandardEditorPlayManifest(scene, report))
             {
                 return;
             }
@@ -63,6 +65,42 @@ namespace Omni.Editor.BatchRendering
             SceneManager.MoveGameObjectToScene(owner, scene);
             RadialBrgSceneManifest manifest = owner.AddComponent<RadialBrgSceneManifest>();
             manifest.InitializeForBuild(entries, CollectStaticBatchRanges(scene));
+        }
+
+        internal static bool IsEditorPlaySceneProcessing(bool hasBuildReport, bool playRequested, bool buildInProgress)
+        {
+            // nullのreportは直接呼出しでも起こり、ビルド中にはコンテンツビルドも含まれます。
+            return !hasBuildReport && playRequested && !buildInProgress;
+        }
+
+        private static bool UsesStandardEditorPlayManifest(Scene scene, BuildReport report)
+        {
+            if (!IsEditorPlaySceneProcessing(report != null, EditorApplication.isPlayingOrWillChangePlaymode,
+                    BuildPipeline.isBuildingPlayer) ||
+                !scene.IsValid() || !scene.isLoaded || EditorSceneManager.IsPreviewScene(scene) ||
+                RadialSceneBrgEditorIntegration.LoadedScenesContainEnabledRadialCamera())
+            {
+                return false;
+            }
+
+            // 処理中のSceneコピーも直接確認します。先行するManagerの処理がCameraを追加することがあります。
+            return !SceneContainsEnabledRadialCamera(scene);
+        }
+
+        internal static bool SceneContainsEnabledRadialCamera(Scene scene)
+        {
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                foreach (RadialCamera camera in root.GetComponentsInChildren<RadialCamera>())
+                {
+                    if (camera.isActiveAndEnabled && camera.TryGetComponent<Camera>(out _))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         private static List<RadialBrgSceneManifest.StaticBatchRange> CollectStaticBatchRanges(Scene scene)
