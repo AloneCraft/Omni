@@ -8,7 +8,7 @@ Unity／URP の版ごとに変換器の実装をコピーし、検証済みの�
 
 共通の入力・結果・診断契約と選択部品は `Assets/Omni/Core/Editor/VersionedConversion` にあり、版別 adapter は `Assets/Omni/Core/Editor/Manager/Radial/6.6.8f1` にある。通常の Shader 生成は候補 adapter を直接使う。catalog による自動選択、版別アセンブリの独立、実環境での認定は検証計画に残る。
 
-[選択・catalog・digest の制御結果](../VerificationArtifacts/VersionedConversion/20261108-versioned-current-controls-781/result.json)では、固定したソースと合成パッケージを用いた .NET 単独試験44件が成功した。記録には試験入力の SHA-256 を含む。Unity import、実 URP の観測、通常の変換入口と catalog の接続、正式受入はこの試験の対象外である。
+[選択・catalog・digest の制御結果](../VerificationArtifacts/VersionedConversion/20261108-versioned-current-controls-781/result.json)と[個別項目の原記録](../VerificationArtifacts/VersionedConversion/20261108-versioned-current-controls-781/test-output.txt)では、固定したソースと合成パッケージを用いた .NET 単独試験44件が成功した。記録には試験入力の SHA-256 を含む。Unity import、実 URP の観測、通常の変換入口と catalog の接続、正式受入はこの試験の対象外である。
 
 adapter の回帰クラスは `Omni.Editor.Manager.Tests.VersionedShaderConverterTests`。対象だけを選ぶ場合は `run-editmode-tests:Omni.Editor.Manager.Tests.VersionedShaderConverterTests` を使う。
 

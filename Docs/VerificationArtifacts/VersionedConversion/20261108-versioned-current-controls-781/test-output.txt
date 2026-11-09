@@ -1,0 +1,45 @@
+PASS folder f2
+PASS folder f1
+PASS prerelease rejected
+PASS noncanonical folder rejected
+PASS full Editor revision parsed
+PASS full Editor version mismatch rejected
+PASS full Editor revision missing rejected
+PASS malformed Editor revision rejected
+PASS exact match
+PASS revision hex case ignored
+PASS different revision rejected
+PASS missing revision rejected
+PASS invalid revision rejected
+PASS candidate without revision rejected
+PASS unknown patch
+PASS missing dependency
+PASS missing dependency identified
+PASS missing URP
+PASS wrong version
+PASS version mismatch explained
+PASS wrong content
+PASS content mismatch explained
+PASS ambiguous despite manual request
+PASS wrong manual request
+PASS unqualified
+PASS unqualified reason explained
+PASS duplicate package
+PASS duplicate identifier
+PASS two patches in one Unity line rejected
+PASS independent Unity lines allowed
+PASS missing suffix in folder
+PASS empty catalog rejected
+PASS registered converter selected
+PASS catalog rechecks revision
+PASS catalog duplicate fails closed
+PASS dispose removes only its registration
+PASS catalog rechecks changed environment
+PASS catalog empty after disposal
+PASS package digest independent reference
+PASS package digest agrees with Grass profile algorithm
+PASS package digest repeatable
+PASS package content change detected
+PASS package file addition detected
+PASS missing package directory rejected
+PASSED 44

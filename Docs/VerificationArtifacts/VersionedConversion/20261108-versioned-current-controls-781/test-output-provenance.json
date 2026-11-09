@@ -1,0 +1,6 @@
+{
+  "source": "TestResults/SampleProjects/20261108-versioned-current-controls-781/test.log",
+  "sha256": "4053305dd57392f196154e9a360f365db6f82fed5a92401a5a0019bd5c06fcfb",
+  "count": 44,
+  "scope": "Original standalone control output; not Unity import, actual URP selection, or release acceptance."
+}
