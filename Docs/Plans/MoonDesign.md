@@ -5,6 +5,8 @@
 
 ## 範囲
 
+VGのクラスタ移行は [共有indexの実装設計](VirtualGeometryIndexedTerrain.md) に従う。共通側は共有インデックスと N=8/16/64 に対応している。Moon のストリーミング地形と Cell ごとの色タイルでの切り替えは別途検証する。Moonの `GridQuads` は64、共有indexはOFFを維持し、材質担当との調整・同条件の写真と動画・接地確認を経てから切り替える。CosmicScaleでのネイティブ成功をMoonの受入結果とは扱わない。
+
 - 月 1 つ。VG の地形(`PlanetHeightTerrainSource`)で描き、球のメッシュを持たない。位置・姿勢は Logical、描画の配置は `OmniPlanetPlacement`。
 - 色も pack から届く(Cell ごとの BC1 タイル、階層 0〜4、1 タイル 128 画素 + 余白 2)。タイルは GPU の `Texture2DArray`(768 slice)に置き、Cell の draw の値(`_PlanetTileSlice`、`_PlanetTileMap`)で shader に渡す。自分のタイルが届くまでは最も近い祖先のタイル、無ければ灰色(偽の画像で埋めない)。pack より深い階層は階層 4 のタイルを拡大して使う(細部は shader の手続きの細部が受け持つ)。
 - 高さは pack(`.otp`)から届く。実データの階層(`MoonDefinition.PackMaximumLevel` = 4、1 quad ≈ 2.7 km)より細かい階層は、増幅ノイズ(波長 5 km 付近の細部、波長 1 m 以下の砂)で作る(CosmicScale の月と同じ規則)。
