@@ -1,0 +1,7 @@
+# Preserve the exact fixture bytes referenced by SHA-256.
+20261105-actual-huge16/GrassWorldClip.hlsl -text whitespace=cr-at-eol
+20261105-actual-huge16/instrument.py -text whitespace=cr-at-eol
+20261105-depth-input11/GrassWorldClip.hlsl -text whitespace=cr-at-eol
+20261105-depth-input11/instrument.py -text whitespace=cr-at-eol
+20261105-resource-anchor12/GrassWorldClip.hlsl -text whitespace=cr-at-eol
+20261105-resource-anchor12/instrument.py -text whitespace=cr-at-eol
