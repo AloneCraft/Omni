@@ -100,10 +100,10 @@ namespace Omni.Converter
                 return false;
             }
 
-            // 生成器は Hidden/ の Shader を内部用として生成しないので、理由を出して止めます。
+            // 明示的な代替Shaderの登録は、通常の利用者object Shaderより厳しく非Hiddenの名前を要求します。
             if (first.name.StartsWith("Hidden/", StringComparison.OrdinalIgnoreCase))
             {
-                reason = "Radial Shader substitute " + first.name + " is Hidden/, which Omni does not generate: " +
+                reason = "Radial Shader substitute " + first.name + " is Hidden/; explicit substitute registries require a non-internal name: " +
                     found[0].Registry + ".";
                 return false;
             }

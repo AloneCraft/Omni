@@ -84,6 +84,7 @@ namespace Omni.Editor.Manager
             // 本体が使う組込みモジュール（空のプロジェクトでは入っていない）。Packaging/packages.json と同じにする。
             new[]{"com.unity.modules.terrain","1.0.0"},
             new[]{"com.unity.modules.physics","1.0.0"},
+            new[]{"com.unity.modules.cloth","1.0.0"},
             new[]{"com.unity.modules.particlesystem","1.0.0"},
             new[]{"com.unity.modules.director","1.0.0"},
             new[]{"com.unity.modules.screencapture","1.0.0"},

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Text;
 using Omni.Converter;
 using Omni.Localization;
@@ -17,6 +17,8 @@ namespace Omni.Editor.Manager
         {
             RadialMaterialPreparationService.RegisterShaderGenerator(
                 OmniShaderGenerator.Generate);
+            RadialMaterialPreparationService.RegisterShaderPatchExclusion(
+                OmniMaterialScanner.IsShaderPatchExcluded);
             Omni.Editor.Build.OmniSsaoResourceAdapter.RegisterGenerator(OmniShaderGenerator.GenerateSsao);
             Omni.Editor.Build.OmniScreenSpaceShadowsAdapter.RegisterGenerator(
                 OmniShaderGenerator.GenerateScreenSpaceShadows);

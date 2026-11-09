@@ -502,8 +502,7 @@ namespace Omni.Editor.Diagnostics
                 state.ConnectionWireEnabled = false;
                 foreach (MeshRenderer renderer in
                          UnityEngine.Object.FindObjectsByType<MeshRenderer>(
-                             FindObjectsInactive.Exclude,
-                             FindObjectsSortMode.None))
+                             FindObjectsInactive.Exclude))
                 {
                     rendererStates[renderer] = (
                         renderer.enabled,

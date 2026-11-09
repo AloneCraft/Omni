@@ -1,0 +1,161 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using DrawTransform = Omni.Rendering.Radial.DrawTransform;
+
+namespace Omni.Generated.GrassIndirect
+{
+    // Generated together with the checked native source hooks. No Editor dependency or packet writer.
+    public static class DrawResources
+    {
+        private sealed class Binding : IDisposable
+        {
+            internal readonly Transform Owner;
+            internal readonly Material Material;
+            internal readonly ComputeShader Compute;
+            internal readonly Matrix4x4 NativeWorldToOwner;
+            private bool disposed;
+
+            internal Binding(Transform owner, Material material, ComputeShader compute)
+            {
+                Owner = owner;
+                Material = material;
+                Compute = compute;
+                NativeWorldToOwner = owner.worldToLocalMatrix;
+            }
+
+            public void Dispose()
+            {
+                if (disposed) return;
+                disposed = true;
+                bindings.Remove(this);
+                if (bindings.Count == 0)
+                {
+                    packetRegistration?.Dispose();
+                    packetRegistration = null;
+                }
+            }
+        }
+
+        private const string AnchorProperty = "_OmniGrass_AnchorEnabled";
+        private static readonly List<Binding> bindings = new List<Binding>();
+        private static IDisposable packetRegistration;
+
+        public static IDisposable Register(Transform owner, Material material, ComputeShader compute)
+        {
+            if (owner == null || material == null || compute == null)
+                throw new ArgumentNullException("Grass owner, Material and Compute must be explicit.");
+            foreach (var item in bindings)
+                if (item.Material == material || item.Compute == compute)
+                    throw new InvalidOperationException("Grass draw resource is already registered.");
+            if (packetRegistration == null)
+                packetRegistration = ExternalDrawPaths.Register(Requirements);
+            var binding = new Binding(owner, material, compute);
+            bindings.Add(binding);
+            return binding;
+        }
+
+        private static ExternalDrawRequirements Requirements()
+        {
+            foreach (var item in bindings)
+                if (IsConverted(item)) return ExternalDrawRequirements.CameraPacket;
+            return ExternalDrawRequirements.None;
+        }
+
+        private static bool IsConverted(Binding item) =>
+            item.Material != null && item.Material.HasProperty(AnchorProperty);
+
+        private static Binding ConvertedOwner(Transform owner)
+        {
+            foreach (var item in bindings)
+                if (item.Owner == owner && IsConverted(item)) return item;
+            return null;
+        }
+
+        public static Vector3 NativeCameraPosition(Transform owner, Camera camera)
+        {
+            if (camera == null) throw new ArgumentNullException(nameof(camera));
+            var binding = ConvertedOwner(owner);
+            if (binding == null) return camera.transform.position;
+            Matrix4x4 native = binding.NativeWorldToOwner.inverse;
+            // The source ABI stores native world positions. Its initial translation-only frame is retained.
+            if (!UnitBasis(native) ||
+                !DrawTransform.TryCreate(owner, owner, out var ownerBasis) ||
+                !UnitBasis(ownerBasis))
+                throw new InvalidOperationException("Grass native input requires a translation-only owner frame.");
+            if (!DrawTransform.TryCreate(owner, camera.transform, out var relative))
+                throw new InvalidOperationException("Grass Logical Camera difference is unavailable.");
+            Vector3 position = (Vector3)native.GetColumn(3) +
+                relative.RelativePositionMantissa * Mathf.Pow(2, relative.RelativePositionExponent);
+            if (!Finite(position)) throw new InvalidOperationException("Grass native Camera difference is not finite.");
+            return position;
+        }
+
+        public static Matrix4x4 NativeCameraView(Transform owner, Camera camera)
+        {
+            if (ConvertedOwner(owner) == null) return camera.worldToCameraMatrix;
+            return Matrix4x4.Scale(new Vector3(1, 1, -1)) *
+                Matrix4x4.TRS(NativeCameraPosition(owner, camera), camera.transform.rotation, Vector3.one).inverse;
+        }
+
+        public static Plane[] NativeFrustumPlanes(Transform owner, Camera camera) =>
+            ConvertedOwner(owner) == null ? GeometryUtility.CalculateFrustumPlanes(camera) :
+                GeometryUtility.CalculateFrustumPlanes(camera.projectionMatrix * NativeCameraView(owner, camera));
+
+        public static void Apply(Transform owner, Camera expectedCamera, Camera currentCamera)
+        {
+            if (expectedCamera == null || expectedCamera != currentCamera || ConvertedOwner(owner) == null) return;
+            Vector4 state = Shader.GetGlobalVector("_OmniRadialCamera_State");
+            Vector4 split = Shader.GetGlobalVector("_RadialGlobal_SplitProjection");
+            Vector4 eye = Shader.GetGlobalVector("_OmniRadialCamera_EyeRelative");
+            bool active = state.x > 0.5f;
+            if (active && (split.x <= 0.5f || eye.sqrMagnitude > 1e-12f || expectedCamera.orthographic ||
+                expectedCamera.stereoEnabled || !SystemInfo.usesReversedZBuffer ||
+                SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D12))
+                throw new InvalidOperationException("Grass depth adapter requires self-centered D3D12 reversed-Z split projection.");
+            Vector4 curve = Shader.GetGlobalVector("_OmniRadialCamera_Curve");
+            Vector4 viewRow = Shader.GetGlobalVector("_OmniRadialCamera_ViewRow2");
+            Vector4 physicalRow = GL.GetGPUProjectionMatrix(expectedCamera.projectionMatrix, false).GetRow(2);
+            if (!Omni.Logical.RenderPose.TryResolve(owner, out var ownerPose) ||
+                !Omni.Logical.RenderPose.TryResolve(expectedCamera.transform, out var cameraPose) ||
+                !DrawTransform.TryCreate(cameraPose.Position, ownerPose, out var anchor))
+                throw new InvalidOperationException("Grass Logical draw anchor is unavailable.");
+            foreach (var item in bindings)
+            {
+                if (item.Owner != owner || !IsConverted(item)) continue;
+                item.Compute.SetVector("_OmniGrass_State", active ? state : Vector4.zero);
+                item.Compute.SetVector("_OmniGrass_Curve", curve);
+                item.Compute.SetVector("_OmniGrass_ViewRow2", viewRow);
+                item.Compute.SetVector("_OmniGrass_PhysicalRow", physicalRow);
+                item.Compute.SetVector("_OmniGrass_MappedRow", split);
+                item.Material.SetFloat(AnchorProperty, 1);
+                item.Material.SetMatrix("_OmniGrass_NativeWorldToOwner", item.NativeWorldToOwner);
+                Vector3 relative = anchor.RelativePositionMantissa;
+                item.Material.SetVector("_OmniGrass_AnchorRelative", new Vector4(relative.x, relative.y, relative.z, anchor.RelativePositionExponent));
+                item.Material.SetVector("_OmniGrass_AnchorExponents", new Vector4(anchor.BasisExponent, 0, 0, 0));
+                item.Material.SetVector("_OmniGrass_AnchorBasis0", anchor.BasisRow0);
+                item.Material.SetVector("_OmniGrass_AnchorBasis1", anchor.BasisRow1);
+                item.Material.SetVector("_OmniGrass_AnchorBasis2", anchor.BasisRow2);
+            }
+        }
+
+        private static bool UnitBasis(Matrix4x4 matrix) =>
+            Vector3.Distance(matrix.MultiplyVector(Vector3.right), Vector3.right) <= 1e-6f &&
+            Vector3.Distance(matrix.MultiplyVector(Vector3.up), Vector3.up) <= 1e-6f &&
+            Vector3.Distance(matrix.MultiplyVector(Vector3.forward), Vector3.forward) <= 1e-6f;
+
+        private static bool UnitBasis(DrawTransform transform)
+        {
+            float scale = Mathf.Pow(2, transform.BasisExponent);
+            return Vector3.Distance((Vector3)transform.BasisRow0 * scale, Vector3.right) <= 1e-6f &&
+                Vector3.Distance((Vector3)transform.BasisRow1 * scale, Vector3.up) <= 1e-6f &&
+                Vector3.Distance((Vector3)transform.BasisRow2 * scale, Vector3.forward) <= 1e-6f;
+        }
+
+        private static bool Finite(Vector3 value) =>
+            !float.IsNaN(value.x) && !float.IsInfinity(value.x) &&
+            !float.IsNaN(value.y) && !float.IsInfinity(value.y) &&
+            !float.IsNaN(value.z) && !float.IsInfinity(value.z);
+    }
+}

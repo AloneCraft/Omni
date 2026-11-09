@@ -273,7 +273,7 @@ namespace Omni.BatchRendering
             return false;
         }
 
-        private static void LogNativeExclusionOnce(MeshRenderer renderer, string cause)
+        internal static void LogNativeExclusionOnce(MeshRenderer renderer, string cause)
         {
             ulong entityId = EntityId.ToULong(renderer.GetEntityId());
             if (!s_ExternalPropertyBlockLogged.Add(entityId))

@@ -67,8 +67,9 @@ float3 OmniRadialScreenShadowsWorldPosition(
     if (!OmniRadialScreenEnabled())
         return ComputeWorldSpacePosition(positionSS, depth, inverseViewProjection);
 
-    float4 mappedViewH = mul(UNITY_MATRIX_I_P, ComputeClipSpacePosition(positionSS, depth));
-    float3 mappedView = mappedViewH.xyz / mappedViewH.w;
+    float3 mappedView = OmniRadialResolveMappedView(UNITY_MATRIX_I_P,
+        ComputeClipSpacePosition(positionSS, depth),
+        OmniRadialRawDepthFromNdc(depth), OmniRadialMappedProjectionDepthRow(), OmniRadialSplitProjectionEnabled());
     float3 mappedCameraRelative =
         _OmniRadialCamera_ViewRow0.xyz * mappedView.x +
         _OmniRadialCamera_ViewRow1.xyz * mappedView.y +

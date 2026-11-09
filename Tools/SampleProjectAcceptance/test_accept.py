@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -8,6 +9,38 @@ from types import SimpleNamespace
 
 import accept
 import run
+
+
+class ImageDependencyIdentityTests(unittest.TestCase):
+    def test_dependency_change_changes_identity_but_cache_does_not(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "PIL"
+            root.mkdir()
+            init = root / "__init__.py"
+            init.write_text("package", encoding="utf-8")
+            image = root / "Image.py"
+            image.write_text("first", encoding="utf-8")
+            fake = SimpleNamespace(__file__=str(init), __version__="test", Image=object())
+            with mock.patch.dict(sys.modules, {"PIL": fake}):
+                original = accept.image_dependency_identity()
+                cache = root / "__pycache__"
+                cache.mkdir()
+                (cache / "Image.pyc").write_bytes(b"cache")
+                self.assertEqual(original, accept.image_dependency_identity())
+                image.write_text("second", encoding="utf-8")
+                self.assertNotEqual(original, accept.image_dependency_identity())
+                self.assertEqual(original["status"], "Available")
+
+    def test_missing_pillow_is_recorded_as_unavailable(self):
+        original_import = __import__
+
+        def missing(name, *args, **kwargs):
+            if name == "PIL":
+                raise ModuleNotFoundError("No module named 'PIL'", name="PIL")
+            return original_import(name, *args, **kwargs)
+
+        with mock.patch("builtins.__import__", side_effect=missing):
+            self.assertEqual(accept.image_dependency_identity(), {"status": "Unavailable"})
 
 
 class StageTests(unittest.TestCase):
@@ -104,7 +137,7 @@ class GrassLifecycleTests(unittest.TestCase):
         instance.profile = {}
         instance.new_project = lambda run, sample: Path("owned-project")
         instance.install = lambda *args: None
-        instance.unity = lambda *args: None
+        instance.unity = mock.Mock()
         instance.inspect_identity = lambda *args: None
         def record(project, directory, step):
             recorded.append(step)
@@ -126,7 +159,9 @@ class GrassLifecycleTests(unittest.TestCase):
         instance, read = self.executor("grass", "Passed", recorded)
         with mock.patch.object(accept, "read", side_effect=read), mock.patch.object(accept.harness, "write"), mock.patch.object(accept, "digest_tree", return_value="hash"):
             instance.sample(Path("run"), "grass")
-        self.assertEqual(recorded, ["baseline", "installed", "convert", "repeat", "restore", "reenter"])
+        self.assertEqual(recorded, ["baseline", "installed"])
+        self.assertEqual([call.args[-2:] for call in instance.unity.call_args_list],
+                         [("baseline", "Baseline"), ("installed", "Installed"), ("grass-lifecycle", "GrassLifecycle")])
 
     def test_missing_grass_receipt_stops_before_player_input(self):
         recorded = []
@@ -135,7 +170,7 @@ class GrassLifecycleTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Grass material lifecycle is Unavailable"):
                 instance.sample(Path("run"), "grass")
             write.assert_not_called()
-        self.assertEqual(len(recorded), 6)
+        self.assertEqual(recorded, ["baseline", "installed"])
 
     def test_other_samples_do_not_enter_grass_gate(self):
         recorded = []
@@ -232,6 +267,15 @@ class PlayerInspectionTests(unittest.TestCase):
 
 
 class EditorPrefsTests(unittest.TestCase):
+    def test_manager_layout_is_excluded_but_product_preferences_are_retained(self):
+        for field in "xywhz":
+            self.assertFalse(accept.is_acceptance_editor_pref(
+                f"Omni.Editor.Manager.OmniManagerWindow{field}_h2324818654"))
+        for name in ("Omni.L10n.Locale_h1", "Omni.RenderingModeAutoApply.Enabled_h2",
+                     "Omni.Editor.Manager.OmniManagerWindowMode_h3",
+                     "Omni.Editor.Manager.OmniManagerWindowx_h3_suffix"):
+            self.assertTrue(accept.is_acceptance_editor_pref(name))
+
     def test_only_the_automatic_locale_is_default(self):
         accept.require_default_editor_prefs({})
         accept.require_default_editor_prefs({"Omni.L10n.Locale_h1": ""})

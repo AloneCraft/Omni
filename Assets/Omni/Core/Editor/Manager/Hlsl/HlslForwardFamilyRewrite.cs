@@ -25,6 +25,10 @@ namespace Omni.Editor.Manager.Hlsl
 
         private static HlslRewriteRules.RuleResult ApplySimpleLit(string source)
         {
+            if (source.Contains("#if USE_VERTEX_SHADOW_COORD_INTERPOLATOR", StringComparison.Ordinal) &&
+                source.Contains("ShadowCoordInterpolatorAvailable()", StringComparison.Ordinal))
+                return ApplyUrp177SimpleLit(source);
+
             const string completionMarker =
                 "inputData.positionWS = omniFragmentPositionWSTrue;";
             if (source.Contains(completionMarker, StringComparison.Ordinal) &&
@@ -127,6 +131,59 @@ namespace Omni.Editor.Manager.Hlsl
             return new HlslRewriteRules.RuleResult { Text = text, MatchCount = matches };
         }
 
+        private static HlslRewriteRules.RuleResult ApplyUrp177SimpleLit(string source)
+        {
+            if (source.Contains("inputData.positionWS = omniFragmentPositionWSTrue;", StringComparison.Ordinal) &&
+                source.Contains("OmniGetLogicalVertexNormalInputs(", StringComparison.Ordinal) &&
+                source.Contains("SampleProbeSHVertex(_OmniRadialTrueWS,", StringComparison.Ordinal) &&
+                source.Contains("OmniGetFragmentShadowCoordTrue(", StringComparison.Ordinal))
+                return new HlslRewriteRules.RuleResult { Text = source };
+
+            var included = HlslRewriteRules.InsertShadowSpaceInclude(source);
+            if (included.Failed) return included;
+            string text = included.Text;
+            int matches = included.MatchCount;
+            var edits = new (string Before, string After, int Count)[]
+            {
+                ("    inputData.positionWS = input.positionWS;",
+                 "    float3 omniFragmentPositionWSTrue = OmniRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS);\n    inputData.positionWS = omniFragmentPositionWSTrue;", 1),
+                ("half3(input.normalWS.w, input.tangentWS.w, input.bitangentWS.w)",
+                 "(half3)OmniRadialReconstructLogicalViewDirection(input.omniDepthPositionOS)", 1),
+                ("GetWorldSpaceNormalizeViewDir(inputData.positionWS)",
+                 "(half3)OmniRadialReconstructLogicalViewDirection(input.omniDepthPositionOS)", 1),
+                ("ShadowCoordInterpolatorAvailable() ? input.shadowCoord : TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent())",
+                 "OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS, IsSurfaceTypeTransparent())", 1),
+                ("MainLightShadowsAvailable() ? TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent())",
+                 "MainLightShadowsAvailable() ? OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS, IsSurfaceTypeTransparent())", 1),
+                ("GetVertexNormalInputs(input.normalOS, input.tangentOS)",
+                 "OmniGetLogicalVertexNormalInputs(input.normalOS, input.tangentOS)", 1),
+                ("output.positionWS.xyz = vertexInput.positionWS;",
+                 "output.positionWS.xyz = _OmniRadialTrueWS;", 1),
+                ("GetWorldSpaceViewDir(vertexInput.positionWS)",
+                 "(half3)OmniGetLogicalViewDirection(input.positionOS.xyz)", 1),
+                ("SampleProbeSHVertex(vertexInput.positionWS, output.normalWS.xyz, GetWorldSpaceNormalizeViewDir(vertexInput.positionWS)",
+                 "SampleProbeSHVertex(_OmniRadialTrueWS, output.normalWS.xyz, (half3)OmniGetLogicalViewDirection(input.positionOS.xyz)", 2),
+                ("VertexLighting(vertexInput.positionWS, normalInput.normalWS)",
+                 "VertexLighting(_OmniRadialTrueWS, normalInput.normalWS)", 1),
+                ("GetShadowCoord(vertexInput, IsSurfaceTypeTransparent())",
+                 "OmniGetShadowCoordTrue(vertexInput, IsSurfaceTypeTransparent())", 1),
+            };
+            foreach (var edit in edits)
+            {
+                int count = 0;
+                int start = 0;
+                while ((start = text.IndexOf(edit.Before, start, StringComparison.Ordinal)) >= 0)
+                {
+                    count++;
+                    start += edit.Before.Length;
+                }
+                if (count != edit.Count) return Fail("URP 17.7 SimpleLit anchor mismatch: " + edit.Before);
+                text = text.Replace(edit.Before, edit.After);
+                matches += count;
+            }
+            return new HlslRewriteRules.RuleResult { Text = text, MatchCount = matches };
+        }
+
         private static HlslRewriteRules.RuleResult ApplyBakedLit(string source)
         {
             const string completionMarker =
@@ -190,7 +247,20 @@ namespace Omni.Editor.Manager.Hlsl
                 return Fail("BakedLit normal anchor changed.");
             matches += count;
 
-            if (!ReplaceOne(ref text,
+            bool useDistanceFog = text.Contains("ShaderLibrary/DistanceFog.hlsl", StringComparison.Ordinal);
+            if (useDistanceFog)
+            {
+                // 17.7 uses explicit vertex SH branches with and without APV probe occlusion.
+                const string native = "SampleProbeSHVertex(vertexInput.positionWS, output.normalWS.xyz, GetWorldSpaceNormalizeViewDir(vertexInput.positionWS)";
+                const string physical = "SampleProbeSHVertex(_OmniRadialTrueWS, output.normalWS.xyz, output.omniLogicalViewDirectionWS";
+                if (!ReplaceOne(ref text, native + ", output.probeOcclusion);",
+                        physical + ", output.probeOcclusion);", out count))
+                    return Fail("BakedLit URP 17.7 APV SH anchor changed.");
+                matches += count;
+                if (!ReplaceOne(ref text, native + ");", physical + ");", out count))
+                    return Fail("BakedLit URP 17.7 vertex SH anchor changed.");
+            }
+            else if (!ReplaceOne(ref text,
                     "    OUTPUT_SH4(vertexInput.positionWS, output.normalWS.xyz, GetWorldSpaceNormalizeViewDir(vertexInput.positionWS), output.vertexSH, output.probeOcclusion);",
                     "    OUTPUT_SH4(_OmniRadialTrueWS, output.normalWS.xyz, output.omniLogicalViewDirectionWS, output.vertexSH, output.probeOcclusion);",
                     out count))
@@ -205,6 +275,23 @@ namespace Omni.Editor.Manager.Hlsl
                     out count))
                 return Fail("BakedLit debug/APV physical inputs anchor changed.");
             matches += count;
+
+            if (useDistanceFog)
+            {
+                if (!ReplaceOne(ref text, "    giParams.positionWS = input.positionWS;",
+                        "    giParams.positionWS = inputData.positionWS;", out count))
+                    return Fail("BakedLit URP 17.7 fragment APV position anchor changed.");
+                matches += count;
+                if (!ReplaceOne(ref text, "    giParams.viewDirWS = input.viewDirWS;",
+                        "    giParams.viewDirWS = inputData.viewDirectionWS;", out count))
+                    return Fail("BakedLit URP 17.7 fragment APV view anchor changed.");
+                matches += count;
+                if (!ReplaceOne(ref text, "BlendDistanceFog(finalColor.rgb, input.positionCS)",
+                        "BlendDistanceFogFromEyeDepth(finalColor.rgb, -TransformWorldToView(inputData.positionWS).z)",
+                        out count))
+                    return Fail("BakedLit URP 17.7 distance fog anchor changed.");
+                matches += count;
+            }
 
             return new HlslRewriteRules.RuleResult { Text = text, MatchCount = matches };
         }

@@ -46,4 +46,76 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("#include_with_pragmas \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl\"",patched.Text);
         }
     }
+    public sealed class RadialInlineDepthTests
+    {
+        private const string Source = @"Shader ""DepthFixture"" {
+SubShader { Pass { HLSLPROGRAM
+#pragma vertex vert
+#pragma fragment frag
+#include ""Assets/Omni/Core/Runtime/Sharders/RadialVertexInject.hlsl""
+struct Attributes { float4 positionOS : POSITION; };
+struct Varyings { float4 positionHCS : SV_POSITION; };
+Varyings vert(Attributes IN) {
+    Varyings OUT;
+    OUT.positionHCS = TransformObjectToHClip(IN.positionOS.xyz);
+    return OUT;
+}
+half4 frag() : SV_Target { return 1; }
+ENDHLSL
+} } }";
+
+        [Test]
+        public void InlineDepth_RewritesOnceAndRecognizesItsOwnOutput()
+        {
+            string result = HlslInlineDepthRewrite.Apply(Source);
+            Assert.That(result, Does.Contain("OmniRadialInvariantDepthPosition(IN.positionOS.xyz)"));
+            Assert.That(result, Does.Contain("OmniRadialResolveFragmentDepth(omniDepthInput.omniCustomDepthOS"));
+            Assert.That(HlslInlineDepthRewrite.FindUnverified(Source, result), Is.Empty);
+            Assert.That(HlslInlineDepthRewrite.Apply(result), Is.EqualTo(result));
+            Assert.That(HlslInlineDepthRewrite.FindUnverified(result, result), Is.Empty);
+        }
+
+        [TestCase("macro")]
+        [TestCase("position")]
+        [TestCase("existing-depth")]
+        [TestCase("marker")]
+        public void InlineDepth_ReportsUnverifiedInsteadOfPretendingToRewrite(string kind)
+        {
+            string source = Source;
+            if (kind == "macro") source = source.Replace("struct Varyings", "#define EXTRA float4 hidden : TEXCOORD0;\nstruct Varyings")
+                .Replace("float4 positionHCS : SV_POSITION;", "float4 positionHCS : SV_POSITION; EXTRA");
+            if (kind == "position") source = source.Replace("return OUT;", "IN.positionOS.xyz += float3(1,0,0); return OUT;");
+            if (kind == "existing-depth") source = source.Replace("frag() : SV_Target", "frag(out float other : SV_Depth) : SV_Target");
+            if (kind == "marker") source = source.Replace("float4 positionHCS : SV_POSITION;", "float4 positionHCS : SV_POSITION; float4 omniCustomDepthOS : TEXCOORD7; // OmniRadialResolveFragmentDepth\n");
+            string result = HlslInlineDepthRewrite.Apply(source);
+            Assert.That(result, Is.EqualTo(source));
+            Assert.That(HlslInlineDepthRewrite.FindUnverified(source, result).Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void InlineDepth_IncludeOnlyPassIsNotClaimedByInlineAnalysis()
+        {
+            const string source = "Shader \"IncludeOnly\" { SubShader { Pass { HLSLPROGRAM\n" +
+                "#pragma vertex vert\n#pragma fragment frag\n#include \"RadialVertexInject.hlsl\"\n" +
+                "#include \"OtherPass.hlsl\"\nENDHLSL\n} } }";
+            Assert.That(HlslInlineDepthRewrite.FindUnverified(source, source), Is.Empty);
+        }
+
+        [Test]
+        public void InlineDepth_DiagnosticSurvivesVersionBoundary()
+        {
+            var result = new OmniShaderPatcher.PatchResult();
+            result.Diagnostics.Add(new OmniShaderPatcher.PassDiagnostic {
+                SubShaderIndex = 1, PassIndex = 2, PassLabel = "Forward",
+                Outcome = OmniShaderPatcher.InjectionOutcome.UnsupportedInlineDepthUnverified,
+                Detail = "Unverified depth"
+            });
+            var contract = VersionedShaderConverter.ToContract(result);
+            Assert.That(contract.Diagnostics.Count, Is.EqualTo(1));
+            Assert.That(contract.Diagnostics[0].Outcome.ToString(), Is.EqualTo("UnsupportedInlineDepthUnverified"));
+            Assert.That(contract.Diagnostics[0].IsNoteworthy, Is.True);
+            Assert.That(contract.Diagnostics[0].PassLabel, Is.EqualTo("Forward"));
+        }
+    }
+
 }

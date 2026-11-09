@@ -194,6 +194,8 @@ namespace Omni.Editor.Manager.Hlsl
         internal TextSpan ReturnTypeSpan;
         internal TextSpan NameSpan;
         internal readonly List<ParamDecl> Params = new List<ParamDecl>();
+        internal bool ParameterListUnderstood;
+        internal TextSpan ReturnSemanticSpan;
         internal TextSpan OpenBrace;
         internal TextSpan CloseBrace;
         /// <summary><see cref="AssignStmt"/> / <see cref="DirectiveSyntaxNode"/> / <see cref="OpaqueSpanNode"/> のみ。</summary>

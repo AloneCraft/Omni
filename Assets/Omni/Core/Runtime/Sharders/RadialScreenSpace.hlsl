@@ -6,6 +6,7 @@
 #define OMNI_RADIAL_SCREEN_SPACE_INCLUDED
 
 #include "RadialWarp.hlsl"
+#include "RadialDepthEncoding.hlsl"
 
 float4 _OmniRadialCamera_State;
 float4 _OmniRadialCamera_Curve;

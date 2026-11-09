@@ -42,7 +42,7 @@ namespace Omni.BatchRendering
 
                     foreach (RadialBrgMaterialManifestEntry entry in sceneManifest.Entries)
                     {
-                        if (entry?.SourceMaterial == null || entry.SidecarMaterial == null)
+                        if (entry?.SourceMaterial == null || (!entry.DirectDraw && entry.SidecarMaterial == null))
                         {
                             reason = OmniL10n.Tr(
                                 "Scene BRG manifest contains an invalid entry: {0}.",
@@ -54,7 +54,9 @@ namespace Omni.BatchRendering
                                 entry.SourceMaterial,
                                 out RadialBrgMaterialManifestEntry existing))
                         {
-                            if (existing.SidecarMaterial != entry.SidecarMaterial ||
+                            if (existing.DirectDraw != entry.DirectDraw ||
+                                (entry.DirectDraw && existing.DirectDrawReason != entry.DirectDrawReason) ||
+                                existing.SidecarMaterial != entry.SidecarMaterial ||
                                 !string.Equals(
                                     existing.DependencyHash,
                                     entry.DependencyHash,

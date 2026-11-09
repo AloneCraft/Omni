@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using Omni.Converter.Guarantees;
 using Omni.Localization;
@@ -14,6 +14,20 @@ namespace Omni.Converter
     public static class RadialMaterialPreparationService
     {
         private static Func<string, string> s_ShaderGenerator;
+        private static Func<string, bool> s_ShaderPatchExclusion;
+
+        /// <summary>全描画Passが変換不要であることを解析する上位パッチャの判定を登録します。</summary>
+        public static void RegisterShaderPatchExclusion(Func<string, bool> exclusion)
+        {
+            s_ShaderPatchExclusion = exclusion;
+        }
+
+        /// <summary>名前ではなく、登録済みのPass解析が変換不要を証明した場合だけtrueです。</summary>
+        public static bool IsShaderPatchExcluded(Shader shader)
+        {
+            return shader != null && s_ShaderPatchExclusion != null &&
+                s_ShaderPatchExclusion(AssetDatabase.GetAssetPath(shader));
+        }
         // 現在の変換規則で作り直した、保証表の対象の元の資産パス。Editorのセッション（ドメイン）ごとに1回だけ行い、
         // 生成に成功したときだけ足します（失敗した元を作り直し済みと数えると、古い生成物がそのまま使われるため）。
         private static readonly System.Collections.Generic.HashSet<string> s_RefreshedStandardSources =
@@ -408,6 +422,11 @@ namespace Omni.Converter
 
             string radialShaderPath=RadialMaterialConverter.GetOmniOutputPath(shaderPath);
             radialShader=LoadShader(radialShaderPath);
+            // UPMの削除中に再importされたGraphは、同じGUIDのHLSLが復帰しても
+            // 無効なShaderを返すことがあります。生成可能な経路で既存の検証付き再生成へ渡します。
+            bool invalidImportedGraph = allowUserGeneration && radialShader != null &&
+                radialShaderPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase) &&
+                !RadialMaterialConverter.TryValidateImportedShaderGraph(radialShaderPath, false, out _);
             // 旧い注入規約で生成されたDecal Graph（Radialのper-object propertyを宣言しない等）は
             // そのまま使わず、現行の注入器で作り直す。
             bool outdatedDecal=radialShader!=null&&
@@ -416,7 +435,7 @@ namespace Omni.Converter
             // 判定を記録します（生成物があるだけでは、どの変換器で作ったかが分からないため）。
             bool classified=allowUserGeneration&&OmniConversionRuleRegistry.TryClassify(shaderPath,out _);
             bool refreshClassified=classified&&NeedsRefresh(shaderPath);
-            if(regenerateUserShader||radialShader==null||outdatedDecal||refreshClassified)
+            if(regenerateUserShader||radialShader==null||invalidImportedGraph||outdatedDecal||refreshClassified)
             {
                 if(!allowUserGeneration)
                 {

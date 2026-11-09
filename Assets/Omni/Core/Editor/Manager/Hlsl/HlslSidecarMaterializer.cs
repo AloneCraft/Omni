@@ -218,7 +218,28 @@ namespace Omni.Editor.Manager.Hlsl
                 };
             }
 
-            return new MaterializeResult { Text = rewritten.Text };
+            string output = rewritten.Text;
+            string include = HlslSsaoFamilyRewrite.CommonInclude;
+            if (rewritten.MatchCount > 0 && HlslSsaoFamilyRewrite.UsesModernGtao(materialized.Text))
+            {
+                if (!output.Contains(include, StringComparison.Ordinal))
+                {
+                    return new MaterializeResult
+                    {
+                        Failed = true,
+                        FailureReason = OmniL10n.Tr("Could not find the GTAO shared include in {0}", logicalPath),
+                    };
+                }
+                MaterializeResult common = Materialize(HlslSsaoFamilyRewrite.CommonSourcePath, fs);
+                if (common.Failed)
+                    return common;
+                HlslRewriteRules.RuleResult gtao = HlslSsaoFamilyRewrite.ApplyModernCommon(common.Text);
+                if (gtao.Failed)
+                    return new MaterializeResult { Failed = true, FailureReason = gtao.FailureReason };
+                // このfragmentだけが物理空間の共通実装を使う。パッケージ原本は保持する。
+                output = output.Replace(include, gtao.Text);
+            }
+            return new MaterializeResult { Text = output };
         }
 
         /// <summary>

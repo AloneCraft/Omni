@@ -42,6 +42,19 @@ float4 OmniWarpObjectToHClip(float3 positionOS)
     return OmniRadialInvariantLogicalClip(positionOS);
 }
 
+// 診断候補: 自己中心の透視投影では標準rayのclip xy/wと物理透視補間を使う。
+// 製品採用前に全depth/Picking経路と境界GPU試験を揃える。
+bool OmniRadialGraphPhysicalPerspectiveRaster()
+{
+#if defined(OMNI_RADIAL_GRAPH_FRAGMENT_DEPTH)
+    return (_RadialGlobal_SplitProjection.x > 0.5f && _RadialGlobal_SplitProjection.y > 0.5f) && OmniRadialUsesAnyTransform() && unity_OrthoParams.w < 0.5f &&
+        OmniRadialUseRigidAnchorValue() < 0.5f && !OmniRadialCameraEyeOffCenter() &&
+        !OmniRadialUsesCameraFacingLabel();
+#else
+    return false;
+#endif
+}
+
 VertexPositionInputs OmniGetVertexPositionInputs(float3 positionOS)
 {
     _OmniRadialTrueWS = OmniRadialShadowPhysicalPosition(positionOS);
@@ -49,6 +62,8 @@ VertexPositionInputs OmniGetVertexPositionInputs(float3 positionOS)
 #if defined(OMNI_RADIAL_GRAPH_FRAGMENT_DEPTH)
     // Graphの画素ごとの深度の元（RadialWarpNodeのvertがvaryingへ写す）。頂点変形後の位置です。
     precise float4 depthPositionOS = OmniRadialInvariantDepthPosition(positionOS);
+    if (OmniRadialGraphPhysicalPerspectiveRaster())
+        depthPositionOS = float4(positionOS, 1.0f);
     _OmniRadialGraphDepthPositionOS = depthPositionOS;
 #endif
 
@@ -68,6 +83,13 @@ VertexPositionInputs OmniGetVertexPositionInputs(float3 positionOS)
     o.positionWS = cameraRelative;
     o.positionVS = OmniRadialCameraRelativeToView(cameraRelative);
     o.positionCS = OmniRadialCameraRelativeToHClip(cameraRelative);
+    if (OmniRadialGraphPhysicalPerspectiveRaster())
+    {
+        float4 physicalCS = TransformWorldToHClip(_OmniRadialTrueWS);
+        // mappedClip / s として、視点面上でも w/w の0除算を使わない。
+        o.positionCS = float4(physicalCS.xy,
+            o.positionCS.z * exp2(-sample.log2TangentialScale), physicalCS.w);
+    }
 
 #if defined(OMNI_RADIAL_SHADERGRAPH_PATH)
     // GraphのpositionWSはPBR/SH/Probeへ渡す物理値にする一方、positionCSは同じ頂点で

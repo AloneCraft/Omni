@@ -1,9 +1,10 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using Omni.Converter;
 using Omni.Editor.Manager.Radial;
 using Omni.Localization;
+using Omni.VersionedConversion;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
@@ -347,7 +348,7 @@ namespace Omni.Editor.Manager
             foreach(KeyValuePair<Material,UsageRecord> pair in usageMap)
             {
                 if(pair.Key!=null)
-                    entries.Add(CreateEntry(pair.Key,pair.Value));
+                    entries.Add(CreateEntry(pair.Key,pair.Value,includeProjectDiagnostic:false));
             }
 
             Sort(entries);
@@ -463,15 +464,17 @@ namespace Omni.Editor.Manager
                 entry.RadialState!=RadialVersionState.ManualConflict;
         }
 
-        private static MaterialEntry CreateEntry(Material material,UsageRecord usage)
+        private static MaterialEntry CreateEntry(Material material,UsageRecord usage,
+            bool includeProjectDiagnostic=true)
         {
-            return CreateEntry(material,usage,ignoreLedger:false);
+            return CreateEntry(material,usage,ignoreLedger:false,includeProjectDiagnostic:includeProjectDiagnostic);
         }
 
         /// <param name="ignoreLedger">切替台帳の記録を無いものとして分類します。台帳と食い違う
         /// 記録は次の切替で<see cref="OmniMaterialShaderSwitchService.ReconcileLedger"/>が整理するため、
         /// 表示は整理後と同じ分類にします（走査は書き込みをしません）。</param>
-        private static MaterialEntry CreateEntry(Material material,UsageRecord usage,bool ignoreLedger)
+        private static MaterialEntry CreateEntry(Material material,UsageRecord usage,
+            bool ignoreLedger,bool includeProjectDiagnostic)
         {
             string materialPath=AssetDatabase.GetAssetPath(material);
             Shader shader=material.shader;
@@ -520,7 +523,8 @@ namespace Omni.Editor.Manager
                 return entry;
             }
 
-            if(OmniMaterialShaderSwitchService.TryGetManagedDiagnostic(
+            // Project表示では台帳上の診断も表示する。Sceneでは実際に参照する管理Materialだけを数える。
+            if(includeProjectDiagnostic&&OmniMaterialShaderSwitchService.TryGetManagedDiagnostic(
                     material,out Material managedDiagnostic,out Shader originalShader,
                     out string sourceDiagnosticReason))
             {
@@ -546,7 +550,7 @@ namespace Omni.Editor.Manager
             {
                 if(conflict)
                 {
-                    MaterialEntry reconciled=CreateEntry(material,usage,ignoreLedger:true);
+                    MaterialEntry reconciled=CreateEntry(material,usage,ignoreLedger:true,includeProjectDiagnostic:includeProjectDiagnostic);
                     reconciled.RestoreDetail=string.IsNullOrEmpty(reconciled.RestoreDetail)
                         ?StaleLedgerDetail
                         :reconciled.RestoreDetail+" / "+StaleLedgerDetail;
@@ -770,9 +774,11 @@ namespace Omni.Editor.Manager
                 reason="変換不要・対象外: Skyboxは物体頂点のRadial変換対象ではありません。";
                 return true;
             }
-            if(material.shader!=null&&material.shader.name.StartsWith("Hidden/",StringComparison.Ordinal))
+            if(material.shader!=null&&material.shader.name.StartsWith("Hidden/",StringComparison.Ordinal)&&
+                (!string.Equals(Path.GetExtension(shaderPath),".shader",StringComparison.OrdinalIgnoreCase)||
+                 OmniShaderGenerator.ShouldSkipHiddenShader(shaderPath)))
             {
-                // 生成器も Hidden/ のShaderは内部用として生成しません。診断として出し続けず、対象外にします。
+                // 生成器と同じ判定を使い、利用者の実証済みobject passを名前だけで対象外にしません。
                 reason="変換不要・対象外: 内部用の Hidden/ Shader は Omni が変換しません。";
                 return true;
             }
@@ -825,6 +831,11 @@ namespace Omni.Editor.Manager
             return cached.Length>0;
         }
 
+        internal static bool IsShaderPatchExcluded(string shaderPath)
+        {
+            return TryGetShaderPatchExclusion(shaderPath, out _);
+        }
+
         private static bool ComputeShaderPatchExclusion(string shaderPath,out string reason)
         {
             reason=string.Empty;
@@ -848,18 +859,20 @@ namespace Omni.Editor.Manager
                 if(!string.Equals(extension,".shader",StringComparison.OrdinalIgnoreCase))
                     return false;
 
-                OmniShaderPatcher.PatchResult patch=OmniShaderGenerator.PatchText(source,shaderPath);
+                // Fullscreen 判定は版別変換の共通結果を使い、旧 patcher 内部型に依存しない。
+                ShaderConversionResult patch=new VersionedShaderConverter().Patch(source,shaderPath,
+                    OmniShaderGenerator.GetUniqueShaderName(shaderPath),new UnityShaderFileSystem());
                 int fullscreenPasses=0;
                 for(int index=0;index<patch.Diagnostics.Count;index++)
                 {
-                    OmniShaderPatcher.InjectionOutcome outcome=patch.Diagnostics[index].Outcome;
-                    if(outcome==OmniShaderPatcher.InjectionOutcome.SkippedFullscreenPass)
+                    ShaderPassOutcome outcome=patch.Diagnostics[index].Outcome;
+                    if(outcome==ShaderPassOutcome.SkippedFullscreenPass)
                     {
                         fullscreenPasses++;
                         continue;
                     }
-                    if(outcome==OmniShaderPatcher.InjectionOutcome.SkippedByLightMode||
-                        outcome==OmniShaderPatcher.InjectionOutcome.SkippedNoProgram)
+                    if(outcome==ShaderPassOutcome.SkippedByLightMode||
+                        outcome==ShaderPassOutcome.SkippedNoProgram)
                         continue;
                     // BuiltinRP、2D、UI、独自Passを推測で除外しない。
                     return false;

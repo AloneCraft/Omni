@@ -58,7 +58,7 @@ namespace Omni.Observer
             m_VirtualCamera.OutputChannel = m_Channel;
             m_Brain.ChannelMask = m_Channel;
 
-            CinemachineBrain[] brains = FindObjectsByType<CinemachineBrain>(FindObjectsSortMode.None);
+            CinemachineBrain[] brains = FindObjectsByType<CinemachineBrain>();
             for (int i = 0; i < brains.Length; i++)
             {
                 CinemachineBrain other = brains[i];

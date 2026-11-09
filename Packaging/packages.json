@@ -32,6 +32,7 @@
       "com.unity.ugui",
       "com.unity.modules.terrain",
       "com.unity.modules.physics",
+      "com.unity.modules.cloth",
       "com.unity.modules.particlesystem",
       "com.unity.modules.director",
       "com.unity.modules.screencapture",

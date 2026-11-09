@@ -586,6 +586,14 @@ namespace Omni.BatchRendering
             }
 
             m_MeshByResident[resident] = source.Mesh;
+            if (source.Renderer.isPartOfStaticBatch)
+            {
+                m_StaticBatchResidents.Add(resident);
+            }
+            else
+            {
+                m_StaticBatchResidents.Remove(resident);
+            }
             Bounds localBounds = CreateResidentLocalBounds(in source);
             m_LocalBoundsCenter[resident] = localBounds.center;
             m_LocalBoundsExtents[resident] = localBounds.extents;
@@ -623,7 +631,10 @@ namespace Omni.BatchRendering
             Bounds localBounds = CreateResidentLocalBounds(in source);
             m_LocalBoundsCenter[resident] = localBounds.center;
             m_LocalBoundsExtents[resident] = localBounds.extents;
-            m_StaticFlags[resident] = renderer.gameObject.isStatic ? (byte)1 : (byte)0;
+            if (renderer.isPartOfStaticBatch)
+            {
+                m_StaticBatchResidents.Add(resident);
+            }
             m_Instances[resident] =
                 CreateInstanceData(renderer, localBounds, objectToWorld);
             m_RendererByResident[resident] = renderer;
@@ -832,7 +843,7 @@ namespace Omni.BatchRendering
             m_LocalBoundsCenter[resident] = default;
             m_LocalBoundsExtents[resident] = default;
             m_Instances[resident] = default;
-            m_StaticFlags[resident] = default;
+            m_StaticBatchResidents.Remove(resident);
             m_TransformChangedResidents[resident] = default;
             m_RendererByResident[resident] = null;
             m_MeshByResident[resident] = null;

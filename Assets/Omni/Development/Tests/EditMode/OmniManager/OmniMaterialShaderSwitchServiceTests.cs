@@ -1,3 +1,5 @@
+using UnityEngine.Rendering.Universal;
+using UnityEngine.Rendering;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -5,6 +7,7 @@ using System.Text;
 using NUnit.Framework;
 using Omni.Converter;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests
@@ -232,6 +235,8 @@ namespace Omni.Editor.Manager.Tests
             string path=AssetDatabase.GetAssetPath(material);
             string fullPath=Path.GetFullPath(path);
             byte[] original=File.ReadAllBytes(fullPath);
+            // GetColor may hydrate default properties without modifying the saved file.
+            material.GetColor("_BaseColor");
             EntityId id=material.GetEntityId();
             GameObject owner=GameObject.CreatePrimitive(PrimitiveType.Cube);
             Renderer renderer=owner.GetComponent<Renderer>();
@@ -434,6 +439,7 @@ namespace Omni.Editor.Manager.Tests
             Material material=CreateStaleMaterial("OtherSessionRoundTrip",UndeclaredKeyword,out _);
             string path=AssetDatabase.GetAssetPath(material);
             Color originalColor=material.GetColor("_BaseColor");
+            byte[] originalBytes=File.ReadAllBytes(Path.GetFullPath(path));
 
             Assert.That(OmniMaterialShaderSwitchService.Apply(
                 OmniMaterialShaderSwitchService.Analyze(new[] { material })).Succeeded,Is.True);
@@ -449,9 +455,40 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(reverted.Succeeded,Is.True,reverted.Reason);
             Assert.That(material.shader,Is.SameAs(this.m_Source),"Shaderの参照が壊れていない");
             AssertColor(material.GetColor("_BaseColor"),originalColor);
+            Assert.That(File.ReadAllBytes(Path.GetFullPath(path)),Is.EqualTo(originalBytes));
             Material saved=AssetDatabase.LoadAssetAtPath<Material>(path);
             Assert.That(saved.shader,Is.SameAs(this.m_Source));
+            Assert.That(InvalidKeywords(saved),Does.Contain(UndeclaredKeyword),"Editor再起動後も元の未宣言keywordを保存する");
             Assert.That(OmniMaterialShaderSwitchService.IsApplied(material),Is.False);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ApplyAndRevert_KeywordEditPreservesOriginalUndeclaredKeyword(bool anotherSession)
+        {
+            const string UndeclaredKeyword="_OMNI_TEST_KEYWORD_THE_SHADER_DOES_NOT_DECLARE";
+            OmniShaderCatalogResolver.ResetForTests();
+            Shader radialLit=RadialTestShaders.Load("Shaders/Lit.shader");
+            OmniShaderCatalogResolver.SetPairForTests(this.m_Source,radialLit);
+            Material material=CreateStaleMaterial("KeywordEditedRoundTrip",UndeclaredKeyword,out _);
+            string path=AssetDatabase.GetAssetPath(material);
+            Assert.That(OmniMaterialShaderSwitchService.Apply(
+                OmniMaterialShaderSwitchService.Analyze(new[] { material })).Succeeded,Is.True);
+            var entry=this.m_Store.Entries[0];
+            Assert.That(System.Array.IndexOf(entry.AppliedKeywords,"_ALPHATEST_ON"),Is.LessThan(0));
+            material.SetFloat("_AlphaClip",1f);
+            material.EnableKeyword("_ALPHATEST_ON");
+            EditorUtility.SetDirty(material);
+            AssetDatabase.SaveAssets();
+            Assert.That(material.IsKeywordEnabled("_ALPHATEST_ON"),Is.True);
+            if(anotherSession) entry.OriginalStateSession="another-editor-session";
+            OmniMaterialShaderSwitchService.Result reverted=OmniMaterialShaderSwitchService.RevertAll(false);
+            Assert.That(reverted.Succeeded,Is.True,reverted.Reason);
+            AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceUpdate);
+            Material saved=AssetDatabase.LoadAssetAtPath<Material>(path);
+            Assert.That(saved.shader,Is.SameAs(this.m_Source));
+            Assert.That(saved.IsKeywordEnabled("_ALPHATEST_ON"),Is.True,"適用中に追加したkeywordを維持する");
+            Assert.That(InvalidKeywords(saved),Does.Contain(UndeclaredKeyword),"元からあった未宣言keywordも維持する");
         }
 
         [Test]
@@ -526,6 +563,100 @@ namespace Omni.Editor.Manager.Tests
                     OmniMaterialShaderSwitchService.RevertAll(false);
                 Object.DestroyImmediate(first);
                 Object.DestroyImmediate(second);
+            }
+        }
+
+        [Test]
+        public void SceneRestore_PreservesDiagnosticReferencedByAnUnloadedScene()
+        {
+            using var scenes = new DiagnosticScenePair(TestRoot);
+            Shader unsupported=Shader.Find("Legacy Shaders/Diffuse");
+            Assert.That(unsupported,Is.Not.Null);
+            Material original=CreateMaterial("SharedBetweenScenes",unsupported);
+            Renderer first=scenes.AddRenderer(scenes.First,original);
+            Renderer second=scenes.AddRenderer(scenes.Second,original);
+
+            OmniMaterialShaderSwitchService.Result applied=OmniMaterialShaderSwitchService.Apply(
+                OmniMaterialShaderSwitchService.Analyze(new[]{original}));
+            Assert.That(applied.Succeeded,Is.True,applied.Reason);
+            Material diagnostic=first.sharedMaterial;
+            Assert.That(diagnostic,Is.Not.SameAs(original));
+            Assert.That(second.sharedMaterial,Is.SameAs(diagnostic));
+            scenes.SaveAndUnloadSecond();
+
+            OmniMaterialShaderSwitchService.Result restored=OmniMaterialShaderSwitchService.RevertLoadedScenes(false);
+            Assert.That(restored.Succeeded,Is.True,restored.Reason);
+            Assert.That(first.sharedMaterial,Is.SameAs(original));
+            Assert.That(OmniMaterialShaderSwitchService.TryGetManagedDiagnostic(original,out _,out _,out _),Is.True);
+            Assert.That(RadialRenderingSwitch.RemainingRadialMaterialPaths(
+                OmniMaterialScanner.ScanUsedInActiveScene()),Does.Not.Contain(AssetDatabase.GetAssetPath(original)));
+            Assert.That(scenes.ReopenSecond().sharedMaterial,Is.SameAs(diagnostic));
+            Assert.That(RadialRenderingSwitch.RemainingRadialMaterialPaths(
+                OmniMaterialScanner.ScanUsedInActiveScene()),Does.Contain(AssetDatabase.GetAssetPath(original)));
+            Assert.That(this.m_Store.DiagnosticReplacements,Has.Count.EqualTo(1));
+
+            restored=OmniMaterialShaderSwitchService.RevertLoadedScenes(false);
+            Assert.That(restored.Succeeded,Is.True,restored.Reason);
+            Assert.That(scenes.Second.GetRootGameObjects()[0].GetComponent<Renderer>().sharedMaterial,
+                Is.SameAs(original));
+            scenes.SaveBoth();
+            Assert.That(OmniMaterialShaderSwitchService.RevertAll(false).Succeeded,Is.True);
+            Assert.That(this.m_Store.DiagnosticReplacements,Is.Empty);
+        }
+
+        private sealed class DiagnosticScenePair:System.IDisposable
+        {
+            private readonly string firstPath;
+            private readonly string secondPath;
+            internal UnityEngine.SceneManagement.Scene First { get; }
+            internal UnityEngine.SceneManagement.Scene Second { get; private set; }
+
+            internal DiagnosticScenePair(string folder)
+            {
+                this.firstPath=folder+"/First.unity";
+                this.secondPath=folder+"/Second.unity";
+                this.First=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Additive);
+                this.Second=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Additive);
+            }
+
+            internal Renderer AddRenderer(UnityEngine.SceneManagement.Scene scene,Material material)
+            {
+                GameObject obj=GameObject.CreatePrimitive(PrimitiveType.Cube);
+                UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(obj,scene);
+                Renderer renderer=obj.GetComponent<Renderer>();
+                renderer.sharedMaterial=material;
+                return renderer;
+            }
+
+            internal void SaveBoth()
+            {
+                Assert.That(EditorSceneManager.SaveScene(this.First,this.firstPath),Is.True);
+                Assert.That(EditorSceneManager.SaveScene(this.Second,this.secondPath),Is.True);
+            }
+
+            internal void SaveAndUnloadSecond()
+            {
+                this.SaveBoth();
+                Assert.That(EditorSceneManager.CloseScene(this.Second,true),Is.True);
+            }
+
+            internal Renderer ReopenSecond()
+            {
+                this.Second=EditorSceneManager.OpenScene(this.secondPath,OpenSceneMode.Additive);
+                return this.Second.GetRootGameObjects()[0].GetComponent<Renderer>();
+            }
+
+            public void Dispose()
+            {
+                if(this.Second.IsValid()&&this.Second.isLoaded){
+                    EditorSceneManager.CloseScene(this.Second,true);
+                }
+                if(this.First.IsValid()&&this.First.isLoaded){
+                    EditorSceneManager.CloseScene(this.First,true);
+                }
+                AssetDatabase.DeleteAsset(this.secondPath);
+                AssetDatabase.DeleteAsset(this.firstPath);
+                OmniMaterialShaderSwitchService.RevertAll(false);
             }
         }
 
@@ -856,6 +987,73 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(plan.BuiltInItems,Has.Count.EqualTo(1));
                 Assert.That(plan.BuiltInItems[0].OriginalMaterial,Is.SameAs(package));
                 Assert.That(plan.BuiltInItems[0].TargetShader,Is.SameAs(this.m_Target));
+            }
+        }
+
+        [TestCase("Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8_PBRLit.shadergraph","Lit")]
+        [TestCase("Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/GraphTemplates/Fullscreen Basic URP.shadergraph","Fullscreen")]
+        public void ApplyAndRevert_ImportedGraphMaterialSurvivesSourceReimport(string template,string label)
+        {
+            const string graphRoot="Assets/Omni/Development/Tests/Temp/ImportedGraphMaterials";
+            AssetDatabase.DeleteAsset(graphRoot);
+            EnsureFolder(graphRoot);
+            string graphPath=graphRoot+"/"+label+".shadergraph";
+            Assert.That(AssetDatabase.CopyAsset(template,graphPath),Is.True,template);
+            AssetDatabase.ImportAsset(graphPath,ImportAssetOptions.ForceSynchronousImport);
+            Material embedded=null;
+            foreach(Object asset in AssetDatabase.LoadAllAssetsAtPath(graphPath))
+            {
+                if(asset is Material material)
+                {
+                    embedded=material;
+                    break;
+                }
+            }
+            Assert.That(embedded,Is.Not.Null,graphPath);
+            Assert.That(AssetDatabase.IsSubAsset(embedded),Is.True);
+            Assert.That(AssetDatabase.GetAssetPath(embedded.shader),Is.EqualTo(graphPath));
+            OmniShaderCatalogResolver.SetPairForTests(embedded.shader,this.m_Target);
+            GameObject first=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            GameObject second=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Renderer firstRenderer=first.GetComponent<Renderer>();
+            Renderer secondRenderer=second.GetComponent<Renderer>();
+            firstRenderer.sharedMaterial=embedded;
+            secondRenderer.sharedMaterial=embedded;
+            string managedPath=string.Empty;
+            try
+            {
+                OmniMaterialShaderSwitchService.Result applied=OmniMaterialShaderSwitchService.Apply(
+                    OmniMaterialShaderSwitchService.Analyze(new[] { embedded }));
+                Assert.That(applied.Succeeded,Is.True,applied.Reason);
+                Material managed=firstRenderer.sharedMaterial;
+                Assert.That(managed,Is.Not.SameAs(embedded),"Importerの既定Materialをその場で変更してはいけません。");
+                managedPath=AssetDatabase.GetAssetPath(managed);
+                Assert.That(Path.GetExtension(managedPath),Is.EqualTo(".mat"));
+                Assert.That(secondRenderer.sharedMaterial,Is.SameAs(managed),"共有参照は一つの管理Materialへ置き換えます。");
+                Assert.That(AssetDatabase.GetAssetPath(embedded.shader),Is.EqualTo(graphPath));
+                string reason;
+                Assert.That(OmniMaterialScanner.TryGetWritableProjectMaterial(embedded,graphPath,out reason),Is.True,reason);
+                AssetDatabase.SaveAssets();
+                AssetDatabase.ImportAsset(graphPath,ImportAssetOptions.ForceUpdate|ImportAssetOptions.ForceSynchronousImport);
+                AssetDatabase.ImportAsset(managedPath,ImportAssetOptions.ForceUpdate|ImportAssetOptions.ForceSynchronousImport);
+                Material reloaded=AssetDatabase.LoadAssetAtPath<Material>(managedPath);
+                Assert.That(reloaded.shader,Is.SameAs(this.m_Target),"再読込後も変換先Shaderを維持します。");
+                Assert.That(firstRenderer.sharedMaterial,Is.SameAs(reloaded));
+                OmniMaterialShaderSwitchService.Result reverted=OmniMaterialShaderSwitchService.RevertLoadedScenes(false);
+                Assert.That(reverted.Succeeded,Is.True,reverted.Reason);
+                Assert.That(AssetDatabase.GetAssetPath(firstRenderer.sharedMaterial),Is.EqualTo(graphPath));
+                Assert.That(AssetDatabase.GetAssetPath(firstRenderer.sharedMaterial.shader),Is.EqualTo(graphPath));
+                Assert.That(secondRenderer.sharedMaterial,Is.SameAs(firstRenderer.sharedMaterial));
+            }
+            finally
+            {
+                Object.DestroyImmediate(first);
+                Object.DestroyImmediate(second);
+                if(!string.IsNullOrEmpty(managedPath))
+                {
+                    AssetDatabase.DeleteAsset(managedPath);
+                }
+                AssetDatabase.DeleteAsset(graphRoot);
             }
         }
 
@@ -1437,6 +1635,132 @@ namespace Omni.Editor.Manager.Tests
                 }
             }
             return names;
+        }
+
+        /// <summary>固有のFeature型名に依存せず、公開/非公開/配列のMaterial参照を走査する試験用Feature。</summary>
+        public sealed class CustomFeature : ScriptableRendererFeature
+        {
+            public Material primary;
+            [SerializeField] private Material[] m_Additional;
+            public void SetAdditional(Material material) { m_Additional = new[] { material }; }
+            public override void Create() { }
+            public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData data) { }
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void LoadedSceneScope_IncludesOnlyActiveCustomFeatureMaterials(bool active)
+        {
+            var owned = new List<Object>();
+            var previousQuality = QualitySettings.renderPipeline;
+            var previousDefault = GraphicsSettings.defaultRenderPipeline;
+            try
+            {
+                var pipeline = ScriptableObject.CreateInstance<UniversalRenderPipelineAsset>();
+                var renderer = ScriptableObject.CreateInstance<UniversalRendererData>();
+                var feature = ScriptableObject.CreateInstance<CustomFeature>();
+                var primary = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+                var additional = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                owned.AddRange(new Object[] { pipeline, renderer, feature, primary, additional });
+                feature.primary = primary;
+                feature.SetAdditional(additional);
+                feature.SetActive(active);
+                renderer.rendererFeatures.Add(feature);
+                using (var serialized = new SerializedObject(pipeline))
+                {
+                    var renderers = serialized.FindProperty("m_RendererDataList");
+                    renderers.arraySize = 1;
+                    renderers.GetArrayElementAtIndex(0).objectReferenceValue = renderer;
+                    serialized.ApplyModifiedPropertiesWithoutUndo();
+                }
+                GraphicsSettings.defaultRenderPipeline = pipeline;
+                QualitySettings.renderPipeline = pipeline;
+                HashSet<Material> collected = OmniMaterialShaderSwitchService.CollectLoadedSceneMaterials();
+                Assert.That(collected.Contains(primary), Is.EqualTo(active), "Custom Feature primary Material scope");
+                Assert.That(collected.Contains(additional), Is.EqualTo(active), "Serialized private array Material scope");
+                Assert.That(collected.Contains(null), Is.False);
+            }
+            finally
+            {
+                QualitySettings.renderPipeline = previousQuality;
+                GraphicsSettings.defaultRenderPipeline = previousDefault;
+                for (int index = owned.Count - 1; index >= 0; index--)
+                {
+                    Object.DestroyImmediate(owned[index]);
+                }
+            }
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void CollectLoadedSceneMaterials_FullscreenPassScope(bool active)
+        {
+            var owned=new List<Object>();
+            var previousQuality=QualitySettings.renderPipeline;
+            var previousDefault=UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline;
+            try
+            {
+                var pipeline=ScriptableObject.CreateInstance<UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset>();
+                owned.Add(pipeline);
+                var serialized=new SerializedObject(pipeline);
+                var renderers=serialized.FindProperty("m_RendererDataList");
+                Assert.That(renderers,Is.Not.Null);
+                renderers.arraySize=2;
+                var expected=new List<Material>();
+                var excluded=new List<Material>();
+                for(int index=0;index<2;index++)
+                {
+                    var renderer=ScriptableObject.CreateInstance<UnityEngine.Rendering.Universal.UniversalRendererData>();
+                    owned.Add(renderer);
+                    renderers.GetArrayElementAtIndex(index).objectReferenceValue=renderer;
+                    foreach(bool enabled in new[] { true,false })
+                    {
+                        var material=new Material(this.m_Source);
+                        owned.Add(material);
+                        var feature=ScriptableObject.CreateInstance<UnityEngine.Rendering.Universal.FullScreenPassRendererFeature>();
+                        owned.Add(feature);
+                        feature.passMaterial=material;
+                        feature.SetActive(active&&enabled);
+                        renderer.rendererFeatures.Add(feature);
+                        if(active&&enabled)
+                        {
+                            expected.Add(material);
+                        }
+                        else
+                        {
+                            excluded.Add(material);
+                        }
+                    }
+                    var empty=ScriptableObject.CreateInstance<UnityEngine.Rendering.Universal.FullScreenPassRendererFeature>();
+                    owned.Add(empty);
+                    empty.SetActive(true);
+                    renderer.rendererFeatures.Add(empty);
+                }
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+                UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline=pipeline;
+                QualitySettings.renderPipeline=pipeline;
+
+                HashSet<Material> collected=OmniMaterialShaderSwitchService.CollectLoadedSceneMaterials();
+                foreach(Material material in expected)
+                {
+                    Assert.That(collected.Contains(material),Is.True,
+                        "Scene switching must include depth-dependent fullscreen effects.");
+                }
+                foreach(Material material in excluded)
+                {
+                    Assert.That(collected.Contains(material),Is.False);
+                }
+                Assert.That(collected.Contains(null),Is.False);
+            }
+            finally
+            {
+                QualitySettings.renderPipeline=previousQuality;
+                UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline=previousDefault;
+                for(int index=owned.Count-1;index>=0;index--)
+                {
+                    Object.DestroyImmediate(owned[index]);
+                }
+            }
         }
 
         [Test]

@@ -5,6 +5,7 @@ using System.Text;
 using Omni.Editor.Manager.Radial;
 using Omni.Editor.Manager.Hlsl;
 using Omni.Editor.Manager.ShaderLab;
+using Omni.VersionedConversion;
 using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
@@ -72,9 +73,9 @@ namespace Omni.Editor.Manager
             {
                 string fullPath = Omni.Converter.UnityAssetPathResolver.GetFullPath(shaderPath);
                 string source = File.ReadAllText(fullPath);
-                OmniShaderPatcher.PatchResult patched =
-                    OmniShaderGenerator.PatchText(source, shaderPath);
-                return TryValidateText(source, shaderPath, patched, out error);
+                ShaderConversionResult patched =
+                    OmniShaderGenerator.PatchForGeneration(source, shaderPath);
+                return TryValidateContract(source, shaderPath, patched, out error);
             }
             catch (Exception ex)
             {
@@ -120,9 +121,9 @@ namespace Omni.Editor.Manager
                 for (int i = 0; i < sources.Count; i++)
                 {
                     SourceText source = sources[i];
-                    OmniShaderPatcher.PatchResult patched =
-                        OmniShaderGenerator.PatchText(source.Text, source.Path);
-                    if (!TryValidateText(
+                    ShaderConversionResult patched =
+                        OmniShaderGenerator.PatchForGeneration(source.Text, source.Path);
+                    if (!TryValidateContract(
                             source.Text, source.Path, patched, out string error))
                     {
                         errors.Add(error);
@@ -142,9 +143,17 @@ namespace Omni.Editor.Manager
             string source,
             string sourcePath,
             OmniShaderPatcher.PatchResult patched,
+            out string error) => TryValidateContract(source, sourcePath, VersionedShaderConverter.ToContract(patched), out error);
+
+        /// <summary>版別変換結果の共通契約から Shader の安全性を判定します。</summary>
+        internal static bool TryValidateContract(
+            string source,
+            string sourcePath,
+            ShaderConversionResult patched,
             out string error)
         {
             error = null;
+            source = OmniFixedFunctionShaderConversion.TranslateKnownUrpSample(source);
             ShaderLabDocument document = null;
             string parseError = "Patch result is unavailable.";
             int parseOffset = -1;
@@ -266,27 +275,7 @@ namespace Omni.Editor.Manager
         /// </summary>
         internal static bool IsFixedFunctionOnly(ShaderLabDocument document)
         {
-            if (document?.Shader == null || document.Shader.IncludeBlocks.Count > 0) return false;
-            bool hasPass = false;
-            for (int s = 0; s < document.Shader.SubShaders.Count; s++)
-            {
-                SubShaderNode subShader = document.Shader.SubShaders[s];
-                if (subShader.Programs.Count > 0 || subShader.IncludeBlocks.Count > 0) return false;
-                for (int i = 0; i < subShader.Leaves.Count; i++)
-                {
-                    if (string.Equals(subShader.Leaves[i].Keyword, "UsePass", StringComparison.OrdinalIgnoreCase))
-                        return false;
-                }
-
-                for (int p = 0; p < subShader.Passes.Count; p++)
-                {
-                    PassNode pass = subShader.Passes[p];
-                    if (pass.Programs.Count > 0 || pass.IncludeBlocks.Count > 0) return false;
-                    hasPass = true;
-                }
-            }
-
-            return hasPass;
+            return OmniFixedFunctionShaderConversion.IsFixedFunctionOnly(document);
         }
 
         private static int CountPasses(ShaderLabDocument document)
@@ -444,18 +433,18 @@ namespace Omni.Editor.Manager
             return false;
         }
 
-        private static bool HasUrpReachability(OmniShaderPatcher.PatchResult patched)
+        private static bool HasUrpReachability(ShaderConversionResult patched)
         {
             if (patched.InjectedCount > 0) return true;
             for (int i = 0; i < patched.Diagnostics.Count; i++)
             {
                 switch (patched.Diagnostics[i].Outcome)
                 {
-                    case OmniShaderPatcher.InjectionOutcome.SkippedFullscreenPass:
-                    case OmniShaderPatcher.InjectionOutcome.FailedNoGuardReached:
-                    case OmniShaderPatcher.InjectionOutcome.FailedIncompleteIncludeGraph:
-                    case OmniShaderPatcher.InjectionOutcome.UnsupportedNoHookCallSite:
-                    case OmniShaderPatcher.InjectionOutcome.ConflictingHookRedefinition:
+                    case ShaderPassOutcome.SkippedFullscreenPass:
+                    case ShaderPassOutcome.FailedNoGuardReached:
+                    case ShaderPassOutcome.FailedIncompleteIncludeGraph:
+                    case ShaderPassOutcome.UnsupportedNoHookCallSite:
+                    case ShaderPassOutcome.ConflictingHookRedefinition:
                         return true;
                 }
             }

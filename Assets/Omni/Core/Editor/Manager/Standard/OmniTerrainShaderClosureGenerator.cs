@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using Omni.Converter;
 using Omni.Editor.Manager.Radial;
 using Omni.Editor.Manager.ShaderLab;
+using Omni.VersionedConversion;
 using UnityEditor;
 using UnityEngine;
 
@@ -21,7 +23,7 @@ namespace Omni.Editor.Manager
     public sealed class TerrainShaderClosureResult
     {
         /// <summary>生成スキーマの版です。URP 由来の参照契約を変えた場合に更新します。</summary>
-        public const string CurrentSchemaVersion = "omni-terrain-radial-closure-v1";
+        public const string CurrentSchemaVersion = "omni-terrain-radial-closure-v3";
 
         internal TerrainShaderClosureResult(
             TerrainShaderClosureStatus status,
@@ -393,16 +395,15 @@ namespace Omni.Editor.Manager
                 { NativeTerrainAddShaderName, generatedNames[TerrainLitAddSourcePath] },
                 { NativeTerrainBaseShaderName, generatedNames[TerrainLitBaseSourcePath] },
                 { NativeTerrainBasemapGenShaderName, generatedNames[TerrainLitBasemapGenSourcePath] },
-                { NativeTerrainPickingReference, generatedNames[TerrainLitSourcePath] + "/ScenePickingPass" },
-                { NativeTerrainSelectionReference, generatedNames[TerrainLitSourcePath] + "/SceneSelectionPass" },
             };
 
+            string terrainLitPassSource = null;
             for (int i = 0; i < s_SourceSpecs.Length; i++)
             {
                 SourceSpec spec = s_SourceSpecs[i];
                 string source = sourceByPath[spec.SourcePath];
-                OmniShaderPatcher.PatchResult patch = OmniShaderGenerator.PatchText(
-                    source, spec.SourcePath, RadialPipelineProfile.Universal);
+                ShaderConversionResult patch = OmniShaderGenerator.PatchForGeneration(
+                    source, spec.SourcePath);
                 if (!patch.Parsed)
                 {
                     diagnostics.Add(spec.SourcePath + ": ShaderLab 解析に失敗しました。");
@@ -430,9 +431,10 @@ namespace Omni.Editor.Manager
                     // TerrainLit 自身が生成済み ScenePickingPass を持つため、自分自身への
                     // UsePass は Unity の FallBack chain エラーになります。Native の UsePass を
                     // 削除し、同一 SubShader 内のローカル pass を唯一の Picking 実装にします。
-                    if (!TryRemoveUsePassReference(
+                    if (!TryReplaceUsePassReference(
                             patched,
                             NativeTerrainPickingReference,
+                            string.Empty,
                             out string withoutNativePicking))
                     {
                         diagnostics.Add(spec.SourcePath + ": Native Terrain Picking UsePass が見つかりません。");
@@ -440,7 +442,23 @@ namespace Omni.Editor.Manager
                         return false;
                     }
 
-                    patched = withoutNativePicking;
+                    // 地表パッチは描画時に TerrainLayer からキーワードを選びます。
+                    // Material アセットにキーワードが保存されていない場合も Player に残します。
+                    patched = Regex.Replace(
+                        withoutNativePicking,
+                        @"(?m)^([ \t]*#pragma[ \t]+)shader_feature_local(_fragment)?[ \t]+(_NORMALMAP|_MASKMAP)(?=[ \t]*(?://[^\r\n]*)?\r?$)",
+                        "$1multi_compile_local$2 _ $3");
+                }
+                else if (string.Equals(spec.SourcePath, TerrainLitBaseSourcePath, StringComparison.Ordinal))
+                {
+                    // Base が TerrainLit の UsePass に依存すると、TerrainLit の BaseMapShader
+                    // 依存と循環する。同じ実装を Base 内へ置き、選択描画を保持する。
+                    if (!TryInlineTerrainBaseSceneViewPasses(terrainLitPassSource, patched, out patched))
+                    {
+                        diagnostics.Add(spec.SourcePath + ": Terrain の Picking／Selection パスを配置できません。");
+                        result = CreateFailure(TerrainShaderClosureStatus.PatchFailed, fingerprint, missing, diagnostics);
+                        return false;
+                    }
                 }
 
                 IReadOnlyCollection<string> requiredReferences = GetRequiredReferences(spec.SourcePath);
@@ -451,6 +469,11 @@ namespace Omni.Editor.Manager
                         string.Join(", ", missingReferences));
                     result = CreateFailure(TerrainShaderClosureStatus.MissingDependency, fingerprint, missing, diagnostics);
                     return false;
+                }
+
+                if (string.Equals(spec.SourcePath, TerrainLitSourcePath, StringComparison.Ordinal))
+                {
+                    terrainLitPassSource = rewritten;
                 }
 
                 artifacts.Add(new StagedArtifact(
@@ -494,16 +517,38 @@ namespace Omni.Editor.Manager
                 };
             }
 
-            if (string.Equals(sourcePath, TerrainLitBaseSourcePath, StringComparison.Ordinal))
+            return Array.Empty<string>();
+        }
+
+        private static bool TryInlineTerrainBaseSceneViewPasses(
+            string terrainLit, string terrainBase, out string rewritten)
+        {
+            rewritten = terrainBase;
+            if (!ShaderLabParser.TryParse(terrainLit, out ShaderLabDocument document, out _, out _) ||
+                document.Shader == null)
             {
-                return new[]
-                {
-                    NativeTerrainPickingReference,
-                    NativeTerrainSelectionReference,
-                };
+                return false;
             }
 
-            return Array.Empty<string>();
+            string picking = null;
+            string selection = null;
+            foreach (SubShaderNode subShader in document.Shader.SubShaders)
+            {
+                foreach (PassNode pass in subShader.Passes)
+                {
+                    if (pass.Name == "ScenePickingPass" || pass.Name == "SceneSelectionPass")
+                    {
+                        string source = "Pass\n        " +
+                            new TextSpan(pass.OpenBrace, pass.CloseBrace + 1).Of(terrainLit);
+                        if (pass.Name == "ScenePickingPass") picking = source;
+                        else selection = source;
+                    }
+                }
+            }
+
+            return picking != null && selection != null &&
+                TryReplaceUsePassReference(terrainBase, NativeTerrainPickingReference, picking, out string withPicking) &&
+                TryReplaceUsePassReference(withPicking, NativeTerrainSelectionReference, selection, out rewritten);
         }
 
         private static bool TryEnsureTerrainSceneViewPasses(
@@ -757,12 +802,13 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// 同一 Shader を参照してしまう TerrainLit の native Picking UsePass だけを削除します。
+        /// 指定した参照の UsePass だけをローカル Pass または空文字に置き換えます。
         /// 文字列置換ではなく ShaderLab 字句解析を使い、コメント・HLSL 本文は変更しません。
         /// </summary>
-        private static bool TryRemoveUsePassReference(
+        private static bool TryReplaceUsePassReference(
             string source,
             string reference,
+            string replacement,
             out string rewritten)
         {
             rewritten = source;
@@ -786,7 +832,7 @@ namespace Omni.Editor.Manager
 
                 int start = tokens[i].Span.Start;
                 int length = tokens[i + 1].Span.End - start;
-                rewritten = source.Remove(start, length);
+                rewritten = source.Remove(start, length).Insert(start, replacement);
                 return true;
             }
 

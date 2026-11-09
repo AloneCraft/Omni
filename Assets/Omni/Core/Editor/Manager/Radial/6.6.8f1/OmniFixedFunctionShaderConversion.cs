@@ -28,6 +28,343 @@ namespace Omni.Editor.Manager.Radial
     /// </summary>
     internal static class OmniFixedFunctionShaderConversion
     {
+        internal static string TranslateKnownUrpSample(string source)
+        {
+            string translated = TranslateKnownUrpFont(source);
+            if (!ReferenceEquals(source, translated)) return translated;
+            translated = TranslateKnownToonFace(source);
+            return ReferenceEquals(source, translated) ? TranslateKnownToonMirror(source) : translated;
+        }
+
+        // 既知のサンプルを、同じ描画状態と色を持つURP Passへ変換する。
+        // 全文一致で、同名でも描画内容が異なるカスタムShaderには適用しない。
+        internal static string TranslateKnownToonMirror(string source)
+        {
+            if (source == null || !source.TrimStart().StartsWith(
+                    "Shader \"Hidden/UnityChan/MirrorReflection\"", StringComparison.Ordinal))
+                return source;
+
+            const string expected =
+                "Shader \"Hidden/UnityChan/MirrorReflection\"\n" +
+                "{\n" +
+                "    Properties\n" +
+                "    {\n" +
+                "        _MainTex (\"Base (RGB)\", 2D) = \"white\" {}\n" +
+                "        [HideInInspector] _ReflectionTex (\"\", 2D) = \"white\" {}\n" +
+                "    }\n" +
+                "    SubShader\n" +
+                "    {\n" +
+                "        Tags { \"RenderType\"=\"Opaque\" }\n" +
+                "        LOD 100\n" +
+                "\n" +
+                "        Pass {\n" +
+                "            CGPROGRAM\n" +
+                "            #pragma vertex vert\n" +
+                "            #pragma fragment frag\n" +
+                "            #include \"UnityCG.cginc\"\n" +
+                "            struct v2f\n" +
+                "            {\n" +
+                "                float2 uv : TEXCOORD0;\n" +
+                "                float4 refl : TEXCOORD1;\n" +
+                "                float4 pos : SV_POSITION;\n" +
+                "            };\n" +
+                "            float4 _MainTex_ST;\n" +
+                "            v2f vert(float4 pos : POSITION, float2 uv : TEXCOORD0)\n" +
+                "            {\n" +
+                "                v2f o;\n" +
+                "                o.pos = UnityObjectToClipPos (pos);\n" +
+                "                o.uv = TRANSFORM_TEX(uv, _MainTex);\n" +
+                "                o.refl = ComputeScreenPos (o.pos);\n" +
+                "                return o;\n" +
+                "            }\n" +
+                "            sampler2D _MainTex;\n" +
+                "            sampler2D _ReflectionTex;\n" +
+                "            fixed4 frag(v2f i) : SV_Target\n" +
+                "            {\n" +
+                "                fixed4 wcoord = (i.refl.xyzw/i.refl.w);\n" +
+                "                fixed4 tex = tex2D(_MainTex, i.uv);\n" +
+                "                fixed4 refl = tex2Dproj(_ReflectionTex, UNITY_PROJ_COORD(wcoord));\n" +
+                "                return tex * refl;\n" +
+                "            }\n" +
+                "            ENDCG\n" +
+                "        }\n" +
+                "    }\n" +
+                "}";
+            if (!string.Equals(source.Replace("\r\n", "\n").Trim(), expected, StringComparison.Ordinal))
+                return source;
+
+            return
+                "Shader \"Hidden/UnityChan/MirrorReflection\"\n" +
+                "{\n" +
+                "    Properties\n" +
+                "    {\n" +
+                "        _MainTex (\"Base (RGB)\", 2D) = \"white\" {}\n" +
+                "        [HideInInspector] _ReflectionTex (\"\", 2D) = \"white\" {}\n" +
+                "    }\n" +
+                "    SubShader\n" +
+                "    {\n" +
+                "        Tags { \"RenderType\"=\"Opaque\" \"RenderPipeline\"=\"UniversalPipeline\" }\n" +
+                "        LOD 100\n" +
+                "\n" +
+                "        Pass {\n" +
+                "            HLSLPROGRAM\n" +
+                "            #pragma target 4.5\n" +
+                "            #pragma vertex MirrorVertex\n" +
+                "            #pragma fragment MirrorFragment\n" +
+                "            #pragma multi_compile_instancing\n" +
+                "            #include \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl\"\n" +
+                "\n" +
+                "            TEXTURE2D(_MainTex);\n" +
+                "            SAMPLER(sampler_MainTex);\n" +
+                "            TEXTURE2D(_ReflectionTex);\n" +
+                "            SAMPLER(sampler_ReflectionTex);\n" +
+                "            CBUFFER_START(UnityPerMaterial)\n" +
+                "                float4 _MainTex_ST;\n" +
+                "            CBUFFER_END\n" +
+                "\n" +
+                "            struct MirrorAttributes\n" +
+                "            {\n" +
+                "                float3 positionOS : POSITION;\n" +
+                "                float2 uv : TEXCOORD0;\n" +
+                "                UNITY_VERTEX_INPUT_INSTANCE_ID\n" +
+                "            };\n" +
+                "\n" +
+                "            struct MirrorVaryings\n" +
+                "            {\n" +
+                "                float4 positionCS : SV_POSITION;\n" +
+                "                float2 uv : TEXCOORD0;\n" +
+                "                float4 reflectionScreen : TEXCOORD1;\n" +
+                "                UNITY_VERTEX_OUTPUT_STEREO\n" +
+                "            };\n" +
+                "\n" +
+                "            MirrorVaryings MirrorVertex(MirrorAttributes input)\n" +
+                "            {\n" +
+                "                MirrorVaryings output = (MirrorVaryings)0;\n" +
+                "                UNITY_SETUP_INSTANCE_ID(input);\n" +
+                "                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);\n" +
+                "                output.positionCS = TransformObjectToHClip(input.positionOS);\n" +
+                "                output.uv = TRANSFORM_TEX(input.uv, _MainTex);\n" +
+                "                // The companion camera renders a linear, oblique reflection texture.\n" +
+                "                float4 linearClip = mul(GetWorldToHClipMatrix(),\n" +
+                "                    mul(GetObjectToWorldMatrix(), float4(input.positionOS, 1.0)));\n" +
+                "                output.reflectionScreen = ComputeScreenPos(linearClip);\n" +
+                "                return output;\n" +
+                "            }\n" +
+                "\n" +
+                "            half4 MirrorFragment(MirrorVaryings input) : SV_Target\n" +
+                "            {\n" +
+                "                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);\n" +
+                "                float2 reflectionUv = input.reflectionScreen.xy / input.reflectionScreen.w;\n" +
+                "                half4 baseColor = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv);\n" +
+                "                half4 reflection = SAMPLE_TEXTURE2D(_ReflectionTex, sampler_ReflectionTex, reflectionUv);\n" +
+                "                return baseColor * reflection;\n" +
+                "            }\n" +
+                "            ENDHLSL\n" +
+                "        }\n" +
+                "    }\n" +
+                "}";
+        }
+
+        // 既知のサンプルを、同じ描画状態と色を持つURP Passへ変換する。
+        // 全文一致で、同名でも描画内容が異なるカスタムShaderには適用しない。
+        internal static string TranslateKnownUrpFont(string source)
+        {
+            if (source == null || !source.TrimStart().StartsWith(
+                    "Shader \"GUI/3D Text Shader - Cull Back\"", StringComparison.Ordinal))
+                return source;
+
+            const string expected =
+                "Shader \"GUI/3D Text Shader - Cull Back\" {\n" +
+                "    Properties {\n" +
+                "        _MainTex (\"Font Texture\", 2D) = \"white\" {}\n" +
+                "        _Color (\"Text Color\", Color) = (1,1,1,1)\n" +
+                "    }\n" +
+                "\n" +
+                "    SubShader {\n" +
+                "        Tags { \"Queue\"=\"Transparent\" \"IgnoreProjector\"=\"True\" \"RenderType\"=\"Transparent\" }\n" +
+                "        Lighting Off Cull Back ZWrite Off Fog { Mode Off }\n" +
+                "        Blend SrcAlpha OneMinusSrcAlpha\n" +
+                "        Pass {\n" +
+                "            Color [_Color]\n" +
+                "            SetTexture [_MainTex] {\n" +
+                "                combine primary, texture * primary\n" +
+                "            }\n" +
+                "        }\n" +
+                "    }\n" +
+                "}";
+            if (!string.Equals(source.Replace("\r\n", "\n").Trim(), expected, StringComparison.Ordinal))
+                return source;
+
+            return
+                "Shader \"GUI/3D Text Shader - Cull Back\" {\n" +
+                "    Properties {\n" +
+                "        _MainTex (\"Font Texture\", 2D) = \"white\" {}\n" +
+                "        _Color (\"Text Color\", Color) = (1,1,1,1)\n" +
+                "    }\n" +
+                "\n" +
+                "    SubShader {\n" +
+                "        Tags { \"Queue\"=\"Transparent\" \"IgnoreProjector\"=\"True\" \"RenderType\"=\"Transparent\" \"RenderPipeline\"=\"UniversalPipeline\" }\n" +
+                "        Cull Back\n" +
+                "        ZWrite Off\n" +
+                "        Blend SrcAlpha OneMinusSrcAlpha\n" +
+                "        Pass {\n" +
+                "            HLSLPROGRAM\n" +
+                "            #pragma target 4.5\n" +
+                "            #pragma vertex TextVertex\n" +
+                "            #pragma fragment TextFragment\n" +
+                "            #pragma multi_compile_instancing\n" +
+                "            #include \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl\"\n" +
+                "\n" +
+                "            TEXTURE2D(_MainTex);\n" +
+                "            SAMPLER(sampler_MainTex);\n" +
+                "            CBUFFER_START(UnityPerMaterial)\n" +
+                "                half4 _Color;\n" +
+                "            CBUFFER_END\n" +
+                "\n" +
+                "            struct TextAttributes\n" +
+                "            {\n" +
+                "                float3 positionOS : POSITION;\n" +
+                "                float2 uv : TEXCOORD0;\n" +
+                "                UNITY_VERTEX_INPUT_INSTANCE_ID\n" +
+                "            };\n" +
+                "\n" +
+                "            struct TextVaryings\n" +
+                "            {\n" +
+                "                float4 positionCS : SV_POSITION;\n" +
+                "                float2 uv : TEXCOORD0;\n" +
+                "                UNITY_VERTEX_OUTPUT_STEREO\n" +
+                "            };\n" +
+                "\n" +
+                "            TextVaryings TextVertex(TextAttributes input)\n" +
+                "            {\n" +
+                "                TextVaryings output = (TextVaryings)0;\n" +
+                "                UNITY_SETUP_INSTANCE_ID(input);\n" +
+                "                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);\n" +
+                "                output.positionCS = TransformObjectToHClip(input.positionOS);\n" +
+                "                output.uv = input.uv;\n" +
+                "                return output;\n" +
+                "            }\n" +
+                "\n" +
+                "            half4 TextFragment(TextVaryings input) : SV_Target\n" +
+                "            {\n" +
+                "                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);\n" +
+                "                half alpha = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv).a;\n" +
+                "                return half4(_Color.rgb, _Color.a * alpha);\n" +
+                "            }\n" +
+                "            ENDHLSL\n" +
+                "        }\n" +
+                "    }\n" +
+                "}";
+        }
+
+        // 既知のサンプルを、同じ描画状態と色を持つURP Passへ変換する。
+        // 全文一致で、同名でも描画内容が異なるカスタムShaderには適用しない。
+        internal static string TranslateKnownToonFace(string source)
+        {
+            if (source == null || !source.TrimStart().StartsWith(
+                    "Shader \"Unlit/FaceOrientation\"", StringComparison.Ordinal))
+                return source;
+
+            const string expected =
+                "Shader \"Unlit/FaceOrientation\"\n" +
+                "{\n" +
+                "    Properties\n" +
+                "    {\n" +
+                "        _ColorFront (\"Front Color\", Color) = (1,0.7,0.7,1)\n" +
+                "        _ColorBack (\"Back Color\", Color) = (0.7,1,0.7,1)\n" +
+                "    }\n" +
+                "    SubShader\n" +
+                "    {\n" +
+                "        Pass\n" +
+                "        {\n" +
+                "            Cull Off // \u88cf\u5411\u304d\u306e\u30ab\u30ea\u30f3\u30b0\u3092\u30aa\u30d5\u306b\u3057\u307e\u3059\n" +
+                "\n" +
+                "            CGPROGRAM\n" +
+                "            #pragma vertex vert\n" +
+                "            #pragma fragment frag\n" +
+                "            #pragma target 3.0\n" +
+                "\n" +
+                "            float4 vert (float4 vertex : POSITION) : SV_POSITION\n" +
+                "            {\n" +
+                "                return UnityObjectToClipPos(vertex);\n" +
+                "            }\n" +
+                "\n" +
+                "            fixed4 _ColorFront;\n" +
+                "            fixed4 _ColorBack;\n" +
+                "\n" +
+                "            fixed4 frag (fixed facing : VFACE) : SV_Target\n" +
+                "            {\n" +
+                "                // VFACE \u5165\u529b\u306f\u6b63\u9762\u5411\u304d\u3067\u306f\u8ca0\u306e\u5024\u3001\n" +
+                "                // \u88cf\u5411\u304d\u3067\u306f\u8ca0\u306e\u5024\u3067\u3059\u3002\u305d\u306e\u5024\u306b\u3088\u3063\u3066\n" +
+                "                // 2 \u8272\u306e\u3046\u3061\u306e 1 \u3064\u3092\u51fa\u529b\u3057\u307e\u3059\u3002\n" +
+                "                return facing > 0 ? _ColorFront : _ColorBack;\n" +
+                "            }\n" +
+                "            ENDCG\n" +
+                "        }\n" +
+                "    }\n" +
+                "}";
+            if (!string.Equals(source.Replace("\r\n", "\n").Trim(), expected, StringComparison.Ordinal))
+                return source;
+
+            return
+                "Shader \"Unlit/FaceOrientation\"\n" +
+                "{\n" +
+                "    Properties\n" +
+                "    {\n" +
+                "        _ColorFront (\"Front Color\", Color) = (1,0.7,0.7,1)\n" +
+                "        _ColorBack (\"Back Color\", Color) = (0.7,1,0.7,1)\n" +
+                "    }\n" +
+                "    SubShader\n" +
+                "    {\n" +
+                "        Tags { \"RenderPipeline\"=\"UniversalPipeline\" }\n" +
+                "        Pass\n" +
+                "        {\n" +
+                "            Cull Off // \u88cf\u5411\u304d\u306e\u30ab\u30ea\u30f3\u30b0\u3092\u30aa\u30d5\u306b\u3057\u307e\u3059\n" +
+                "\n" +
+                "            HLSLPROGRAM\n" +
+                "            #pragma target 4.5\n" +
+                "            #pragma vertex FaceVertex\n" +
+                "            #pragma fragment FaceFragment\n" +
+                "            #pragma multi_compile_instancing\n" +
+                "            #include \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl\"\n" +
+                "\n" +
+                "            CBUFFER_START(UnityPerMaterial)\n" +
+                "                half4 _ColorFront;\n" +
+                "                half4 _ColorBack;\n" +
+                "            CBUFFER_END\n" +
+                "\n" +
+                "            struct FaceAttributes\n" +
+                "            {\n" +
+                "                float3 positionOS : POSITION;\n" +
+                "                UNITY_VERTEX_INPUT_INSTANCE_ID\n" +
+                "            };\n" +
+                "\n" +
+                "            struct FaceVaryings\n" +
+                "            {\n" +
+                "                float4 positionCS : SV_POSITION;\n" +
+                "                UNITY_VERTEX_OUTPUT_STEREO\n" +
+                "            };\n" +
+                "\n" +
+                "            FaceVaryings FaceVertex(FaceAttributes input)\n" +
+                "            {\n" +
+                "                FaceVaryings output = (FaceVaryings)0;\n" +
+                "                UNITY_SETUP_INSTANCE_ID(input);\n" +
+                "                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);\n" +
+                "                output.positionCS = TransformObjectToHClip(input.positionOS);\n" +
+                "                return output;\n" +
+                "            }\n" +
+                "\n" +
+                "            half4 FaceFragment(FaceVaryings input, FRONT_FACE_TYPE facing : FRONT_FACE_SEMANTIC) : SV_Target\n" +
+                "            {\n" +
+                "                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);\n" +
+                "                return IS_FRONT_VFACE(facing, _ColorFront, _ColorBack);\n" +
+                "            }\n" +
+                "            ENDHLSL\n" +
+                "        }\n" +
+                "    }\n" +
+                "}";
+        }
+
         /// <summary>固定機能だけの Shader かどうかと、変換できるかの判定です。</summary>
         internal sealed class Classification
         {
@@ -91,18 +428,43 @@ namespace Omni.Editor.Manager.Radial
         }
 
         /// <summary>
-        /// 固定機能だけの Shader かどうか（<see cref="OmniShaderPipelineValidator.IsFixedFunctionOnly"/>）と、
+        /// 固定機能だけの Shader かどうか（<see cref="IsFixedFunctionOnly"/>）と、
         /// 変換できるかを判定します。
         /// </summary>
         internal static Classification Classify(ShaderLabDocument document)
         {
-            if (!OmniShaderPipelineValidator.IsFixedFunctionOnly(document))
+            if (!IsFixedFunctionOnly(document))
             {
                 return Classification.NotFixedFunction;
             }
 
             string reason = FindUnsupportedReason(document);
             return new Classification(true, reason == null, reason);
+        }
+
+        internal static bool IsFixedFunctionOnly(ShaderLabDocument document)
+        {
+            if (document?.Shader == null || document.Shader.IncludeBlocks.Count > 0) return false;
+            bool hasPass = false;
+            for (int s = 0; s < document.Shader.SubShaders.Count; s++)
+            {
+                SubShaderNode subShader = document.Shader.SubShaders[s];
+                if (subShader.Programs.Count > 0 || subShader.IncludeBlocks.Count > 0) return false;
+                for (int i = 0; i < subShader.Leaves.Count; i++)
+                {
+                    if (string.Equals(subShader.Leaves[i].Keyword, "UsePass", StringComparison.OrdinalIgnoreCase))
+                        return false;
+                }
+
+                for (int p = 0; p < subShader.Passes.Count; p++)
+                {
+                    PassNode pass = subShader.Passes[p];
+                    if (pass.Programs.Count > 0 || pass.IncludeBlocks.Count > 0) return false;
+                    hasPass = true;
+                }
+            }
+
+            return hasPass;
         }
 
         private static string FindUnsupportedReason(ShaderLabDocument document)

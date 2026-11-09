@@ -431,6 +431,19 @@ namespace Omni.BatchRendering
             }
         }
 
+#if !UNITY_EDITOR
+        internal static int GetStaticBatchSubmeshCount(MeshRenderer renderer, Mesh mesh, int firstSubmesh)
+        {
+            foreach (RadialBrgSceneManifest manifest in s_SceneManifests)
+            {
+                if (manifest != null && manifest.gameObject.scene == renderer.gameObject.scene &&
+                    manifest.TryGetStaticBatchSubmeshCount(renderer, mesh, firstSubmesh, out int count))
+                    return count;
+            }
+            return 0;
+        }
+#endif
+
 #if UNITY_EDITOR
         internal static int RegisteredSceneManifestCountForTests => s_SceneManifests.Count;
 

@@ -43,8 +43,11 @@ namespace Omni.Converter
 
         private static Delegate s_CompileWrapper, s_AuthoringWrapper;
 
-        /// <summary>2つのコールバックを包めたか。</summary>
+        /// <summary>この版のScene描画に必要なimportフックを包めたか。</summary>
         public static bool IsInstalled { get; private set; }
+        /// <summary>グラフ編集中の旧authoringコールバックを包めたか。</summary>
+        public static bool IsAuthoringHookInstalled => s_AuthoringWrapper != null;
+        internal static bool UsesImportOnlyContract { get; private set; }
         /// <summary>包めなかった理由（包めたら null）。</summary>
         public static string Fault { get; private set; }
         /// <summary>直近に登録した依存の hash。</summary>
@@ -90,6 +93,7 @@ namespace Omni.Converter
         private static void Install()
         {
             IsInstalled = false;
+            UsesImportOnlyContract = false;
             Fault = null;
             try
             {
@@ -101,16 +105,18 @@ namespace Omni.Converter
                 RuntimeHelpers.RunClassConstructor(preprocessorType.TypeHandle);
 
                 MethodInfo patch = typeof(RadialVfxImportHook).GetMethod(nameof(PatchDescription), BindingFlags.Static | BindingFlags.NonPublic);
+                bool importOnly = UsesVfx177ImportContract(resourceType, preprocessorType);
+                if (!importOnly)
+                    s_AuthoringWrapper = Wrap(resourceType, AuthoringMemberName, s_AuthoringWrapper, patch, authoring: true);
                 s_CompileWrapper = Wrap(resourceType, CompileMemberName, s_CompileWrapper, patch, authoring: false);
-                s_AuthoringWrapper = Wrap(resourceType, AuthoringMemberName, s_AuthoringWrapper, patch, authoring: true);
+                UsesImportOnlyContract = importOnly;
                 IsInstalled = true;
             }
             catch (Exception exception)
             {
                 if (IsUnsupportedVersionFault(exception))
                 {
-                    // この Unity／VFX Graph の版には、フックに使う内部のメンバーや型が無い（例: Unity 7 の VFX Graph 17.7 は
-                    // onEarlyGetAuthoringCompileData を使わない）。想定された「未対応の版」なので、エラーではなく、
+                    // 既知のimport/authoring契約に一致しない版は、エラーではなく、
                     // 1 セッションに1度の警告にする。VFX を使わない利用者の Console を、再読み込みのたびに赤くしない。
                     // 機能は Fault で止まる（Fail Closed）ので、Radial VFX だけが使えず、他の機能には影響しない。
                     Fault = "この Unity／VFX Graph の版では、Radial VFX は使えません（取り込みのフックに使う内部の仕組みが見つかりません: " + exception.Message + "）";
@@ -134,6 +140,20 @@ namespace Omni.Converter
         public static bool IsUnsupportedVersionFault(Exception exception)
         {
             return exception is MissingMemberException || exception is TypeLoadException;
+        }
+
+        private static bool UsesVfx177ImportContract(Type resourceType, Type preprocessorType)
+        {
+            const BindingFlags callbacks = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+            if (resourceType.GetMember(AuthoringMemberName, callbacks).Length != 0) return false;
+            var package = UnityEditor.PackageManager.PackageInfo.FindForAssembly(preprocessorType.Assembly);
+            if (package?.name != "com.unity.visualeffectgraph" || package.version != "17.7.0") return false;
+
+            // 17.7のGraph編集プレビューはGraph自身が別経路で生成する。importの検証と混同しない。
+            var graph = preprocessorType.Assembly.GetType("UnityEditor.VFX.VFXGraph");
+            return graph?.GetMethod("CompileAndUpdateAsset",
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                null, new[] { typeof(UnityEngine.VFX.VisualEffectAsset) }, null) != null;
         }
 
         /// <summary>静的なデリゲートのメンバー（field か property）を読み、元を呼んでから <paramref name="patch"/> を当てる同じ型のデリゲートで置き換えます。</summary>

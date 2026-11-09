@@ -1,0 +1,24 @@
+#ifndef OMNI_GRASS_WORLD_CLIP_INCLUDED
+#define OMNI_GRASS_WORLD_CLIP_INCLUDED
+#include "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl"
+float _OmniGrass_AnchorEnabled;
+float4x4 _OmniGrass_NativeWorldToOwner;
+float4 _OmniGrass_AnchorRelative, _OmniGrass_AnchorExponents;
+float4 _OmniGrass_AnchorBasis0, _OmniGrass_AnchorBasis1, _OmniGrass_AnchorBasis2;
+
+float4 OmniGrassWorldClip(float3 nativeWorldPosition)
+{
+    if (OmniRadialCameraStateValue().x < 0.5f)
+        return mul(UNITY_MATRIX_VP, float4(nativeWorldPosition, 1.0f));
+    float3 local = mul(_OmniGrass_NativeWorldToOwner, float4(nativeWorldPosition, 1.0f)).xyz;
+    float3 basis = float3(dot(_OmniGrass_AnchorBasis0.xyz, local),
+        dot(_OmniGrass_AnchorBasis1.xyz, local), dot(_OmniGrass_AnchorBasis2.xyz, local));
+    float3 relative;
+    float exponent;
+    RadialAddExponentVectors(_OmniGrass_AnchorRelative.xyz, _OmniGrass_AnchorRelative.w,
+        basis, _OmniGrass_AnchorExponents.x, relative, exponent);
+    float4 curve = OmniRadialCameraCurveValue();
+    RadialMapSample sample = RadialSampleRelativeExponent(relative, exponent, curve.x, curve.y, curve.z, curve.w);
+    return OmniRadialCameraRelativeToHClip(sample.mappedRelative - OmniRadialCameraEyeSample().mappedRelative);
+}
+#endif

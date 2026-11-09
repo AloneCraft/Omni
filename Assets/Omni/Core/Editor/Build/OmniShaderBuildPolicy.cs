@@ -207,6 +207,8 @@ namespace Omni.Editor.Build
         private static bool s_BuildActive;
         private static bool s_BuildInScope;
         private static BuildTarget s_BuildTarget;
+        private static OmniBrgDirectDrawShaderPolicy s_DirectDrawPolicy;
+        private static int s_DirectDrawVariantsRemoved;
 
         // URPのShader stripperより後で、最終的に残ったvariantだけを数えます。
         public int callbackOrder => int.MaxValue;
@@ -215,6 +217,8 @@ namespace Omni.Editor.Build
         public void OnPreprocessBuild(BuildReport report)
         {
             Budget.Reset();
+            s_DirectDrawPolicy = null;
+            s_DirectDrawVariantsRemoved = 0;
             s_BuildActive = false;
             s_BuildInScope = false;
             s_BuildTarget = report.summary.platform;
@@ -237,6 +241,10 @@ namespace Omni.Editor.Build
                 throw new BuildFailedException(reason);
             }
 
+            var manifest = AssetDatabase.LoadAssetAtPath<Omni.BatchRendering.RadialBrgMaterialManifest>(
+                "Assets/Radial/BRG/Editor/RadialBrgMaterialManifest.asset");
+            s_DirectDrawPolicy = OmniBrgDirectDrawShaderPolicy.FromEntries(manifest != null ? manifest.Entries : null);
+            s_DirectDrawPolicy.ReimportKnownFailures();
             s_BuildActive = true;
         }
 
@@ -244,6 +252,7 @@ namespace Omni.Editor.Build
         public void OnPostprocessBuild(BuildReport report)
         {
             s_BuildActive = false;
+            s_DirectDrawPolicy = null;
             if (!s_BuildInScope)
             {
                 return;
@@ -252,7 +261,7 @@ namespace Omni.Editor.Build
             s_BuildInScope = false;
             Debug.Log(
                 $"[Omni][Shader Build Guard] accepted variants={Budget.TotalVariantCount:N0}, " +
-                $"target={report.summary.platform}.");
+                $"target={report.summary.platform}, DirectDraw DOTS excluded={s_DirectDrawVariantsRemoved:N0}.");
         }
 
         /// <summary>URP stripping後の各Shader snippetを上限と照合します。</summary>
@@ -266,6 +275,7 @@ namespace Omni.Editor.Build
                 return;
             }
 
+            s_DirectDrawVariantsRemoved += s_DirectDrawPolicy?.Strip(shader, data) ?? 0;
             string shaderName = shader != null ? shader.name : "<null>";
             string passName = string.IsNullOrEmpty(snippet.passName)
                 ? snippet.passType.ToString()

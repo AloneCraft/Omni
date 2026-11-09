@@ -11,8 +11,17 @@ namespace Omni.Editor.Manager.Hlsl
     {
         internal const string SourcePath =
             "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl";
+        internal const string CommonInclude =
+            "#include \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAOCommon.hlsl\"";
+        internal const string CommonSourcePath =
+            "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAOCommon.hlsl";
+        private const string ModernCenter =
+            "float centerEyeDepth = GetGTAOCenterEyeDepth(config, positionSS, centerRawDepth);";
         internal static readonly string RuntimeInclude =
             OmniProductPaths.Combine("Runtime/Sharders/RadialScreenSpace.hlsl");
+
+        internal static bool UsesModernGtao(string source) =>
+            source.Contains(ModernCenter, StringComparison.Ordinal);
 
         internal static HlslRewriteRules.RuleResult Apply(
             string logicalPath,
@@ -24,13 +33,16 @@ namespace Omni.Editor.Manager.Hlsl
             if (source.Contains(RuntimeInclude, StringComparison.Ordinal))
                 return new HlslRewriteRules.RuleResult { Text = source };
 
+            bool modern = UsesModernGtao(source);
+            string depth = modern ? "eyeDepth" : "linearDepth";
+            string centerDepth = modern ? "centerEyeDepth" : "centerLinearDepth";
             string text = source;
             int matches = 0;
             if (!ReplaceExpected(ref text,
                     "float4 _CameraViewZExtent[2];",
                     "float4 _CameraViewZExtent[2];\n\n" +
                     "#include \"" + RuntimeInclude + "\"\n" +
-                    "float3 ReconstructViewPos(float2 uv, float linearDepth);",
+                    $"float3 ReconstructViewPos(float2 uv, float {depth});",
                     1, out int count))
                 return Fail("URP SSAO camera reconstruction declarations changed.");
             matches += count;
@@ -46,8 +58,8 @@ namespace Omni.Editor.Manager.Hlsl
             matches += count;
 
             if (!ReplaceExpected(ref text,
-                    "float3 ReconstructViewPos(float2 uv, float linearDepth)\n{",
-                    "float3 ReconstructViewPos(float2 uv, float linearDepth)\n{\n" +
+                    $"float3 ReconstructViewPos(float2 uv, float {depth})\n{{",
+                    $"float3 ReconstructViewPos(float2 uv, float {depth})\n{{\n" +
                     "    float2 omniRasterUV = uv;",
                     1, out count))
                 return Fail("URP SSAO ReconstructViewPos signature changed.");
@@ -56,7 +68,7 @@ namespace Omni.Editor.Manager.Hlsl
             if (!ReplaceExpected(ref text,
                     "    // Screen is y-inverted.",
                     "    if (OmniRadialScreenEnabled())\n" +
-                    "        linearDepth = GetLinearEyeDepth(SampleDepth(omniRasterUV, DOWNSAMPLE));\n\n" +
+                    $"        {depth} = GetLinearEyeDepth(SampleDepth(omniRasterUV, DOWNSAMPLE));\n\n" +
                     "    // Screen is y-inverted.",
                     1, out count))
                 return Fail("URP SSAO ReconstructViewPos body changed.");
@@ -70,12 +82,12 @@ namespace Omni.Editor.Manager.Hlsl
             matches += count;
 
             if (!ReplaceExpected(ref text,
-                    "float centerLinearDepth = GetLinearEyeDepth(centerRawDepth);",
+                    $"float {centerDepth} = GetLinearEyeDepth(centerRawDepth);",
                     "float centerStandardLinearDepth = GetLinearEyeDepth(centerRawDepth);\n" +
-                    "    float centerLinearDepth = OmniRadialScreenPhysicalLinearEyeDepth(\n" +
+                    $"    float {centerDepth} = OmniRadialScreenPhysicalLinearEyeDepth(\n" +
                     "        ReconstructViewPos(uv, centerStandardLinearDepth),\n" +
                     "        centerStandardLinearDepth);",
-                    2, out count))
+                    modern ? 1 : 2, out count))
                 return Fail("URP SSAO center depth anchors changed.");
             matches += count;
 
@@ -109,16 +121,21 @@ namespace Omni.Editor.Manager.Hlsl
             matches += count;
 
             if (!ReplaceExpected(ref text,
-                    "float linearDepth_s = GetLinearEyeDepth(rawDepth_s);",
+                    $"float {depth}_s = GetLinearEyeDepth(rawDepth_s);",
                     "float standardLinearDepth_s = GetLinearEyeDepth(rawDepth_s);\n" +
-                    "        float linearDepth_s = OmniRadialScreenPhysicalLinearEyeDepth(\n" +
+                    $"        float {depth}_s = OmniRadialScreenPhysicalLinearEyeDepth(\n" +
                     "            ReconstructViewPos(uv_s1_01, standardLinearDepth_s),\n" +
                     "            standardLinearDepth_s);",
                     1, out count))
                 return Fail("URP SSAO sample depth anchor changed.");
             matches += count;
 
-            if (!ReplaceExpected(ref text,
+            if (modern)
+            {
+                if (!RewriteModernGtao(ref text, out count))
+                    return Fail("URP 17.7 GTAO eye-depth reconstruction changed.");
+            }
+            else if (!ReplaceExpected(ref text,
                     "float3 positionVS = GetPositionVS(positionSS, centerRawDepth, config.depthToViewParams);",
                     "float3 standardPositionVS = GetPositionVS(\n" +
                     "        positionSS, centerRawDepth, config.depthToViewParams);\n" +
@@ -129,10 +146,76 @@ namespace Omni.Editor.Manager.Hlsl
                 return Fail("URP GTAO view position anchor changed.");
             matches += count;
 
+            text = System.Text.RegularExpressions.Regex.Replace(
+                text, @"\bGetLinearEyeDepth\(", "OmniExperimentSsaoEyeDepth(");
+            string includeLine = "#include \"" + RuntimeInclude + "\"\n";
+            if (!ReplaceExpected(ref text, includeLine, includeLine +
+                "float OmniExperimentSsaoEyeDepth(float rawDepth)\n" +
+                "{\n" +
+                "    if (OmniRadialSplitProjectionEnabled())\n" +
+                "        return OmniRadialDecodePerspectiveEyeDepth(rawDepth, OmniRadialMappedProjectionDepthRow());\n" +
+                "    return GetLinearEyeDepth(rawDepth);\n" +
+                "}\n", 1, out _))
+                return Fail("Omni SSAO depth include missing.");
             return new HlslRewriteRules.RuleResult
             {
                 Text = text,
                 MatchCount = matches,
+            };
+        }
+
+        private static bool RewriteModernGtao(ref string text, out int matches)
+        {
+            matches = 0;
+            if (!ReplaceExpected(ref text,
+                    "    float3 positionVS = GetPositionVSFromEyeDepth(positionSS, centerEyeDepth, config.depthToViewParams);\n",
+                    string.Empty, 1, out int positionCount) ||
+                !ReplaceExpected(ref text, ModernCenter,
+                    "float centerMappedEyeDepth = GetGTAOCenterEyeDepth(config, positionSS, centerRawDepth);\n" +
+                    "    float3 positionVS = GetPositionVSFromEyeDepth(positionSS, centerMappedEyeDepth, config.depthToViewParams);\n" +
+                    "    float centerEyeDepth = positionVS.z;",
+                    1, out int centerCount) ||
+                !ReplaceExpected(ref text,
+                    "    half centerRawEyeDepth = half(GetLinearEyeDepth(centerRawDepth));",
+                    "    half centerRawEyeDepth = half(GetPositionVSFromEyeDepth(\n" +
+                    "        positionSS, GetLinearEyeDepth(centerRawDepth), config.depthToViewParams).z);",
+                    1, out int rawCount))
+                return false;
+            matches = positionCount + centerCount + rawCount;
+            return true;
+        }
+
+        internal static HlslRewriteRules.RuleResult ApplyModernCommon(string source)
+        {
+            const string signature = "float3 GetPositionVSFromEyeDepth(float2 positionSS, float eyeDepth, float4 depthToViewParams)";
+            string text = source;
+            if (!ReplaceExpected(ref text, signature,
+                    "#include \"" + RuntimeInclude + "\"\n\n" +
+                    "float3 OmniGtaoPhysicalPosition(float3 mappedPosition)\n" +
+                    "{\n" +
+                    "    if (!OmniRadialScreenEnabled()) return mappedPosition;\n" +
+                    "    // URP GTAO stores positive eye depth as view Z.\n" +
+                    "    float3 mappedCameraRelative = _OmniRadialCamera_ViewRow0.xyz * mappedPosition.x +\n" +
+                    "        _OmniRadialCamera_ViewRow1.xyz * mappedPosition.y -\n" +
+                    "        _OmniRadialCamera_ViewRow2.xyz * mappedPosition.z;\n" +
+                    "    float3 physicalCameraRelative = OmniRadialScreenToPhysicalCameraRelative(mappedCameraRelative);\n" +
+                    "    float3 physicalPosition = OmniRadialScreenPositionVS(mappedPosition, physicalCameraRelative);\n" +
+                    "    return float3(physicalPosition.xy, -physicalPosition.z);\n" +
+                    "}\n\n" + signature,
+                    1, out int functionCount) ||
+                !ReplaceExpected(ref text,
+                    "    return float3(positionSS * depthToViewParams.xy - depthToViewParams.zw, eyeDepth);",
+                    "    return OmniGtaoPhysicalPosition(float3(positionSS * depthToViewParams.xy - depthToViewParams.zw, eyeDepth));",
+                    1, out int orthoCount) ||
+                !ReplaceExpected(ref text,
+                    "    return float3((positionSS * depthToViewParams.xy - depthToViewParams.zw) * eyeDepth, eyeDepth);",
+                    "    return OmniGtaoPhysicalPosition(float3((positionSS * depthToViewParams.xy - depthToViewParams.zw) * eyeDepth, eyeDepth));",
+                    1, out int perspectiveCount))
+                return Fail("URP 17.7 GTAO shared view position contract changed.");
+            return new HlslRewriteRules.RuleResult
+            {
+                Text = text,
+                MatchCount = functionCount + orthoCount + perspectiveCount,
             };
         }
 

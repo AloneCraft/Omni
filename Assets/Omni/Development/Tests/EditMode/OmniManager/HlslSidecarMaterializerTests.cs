@@ -124,7 +124,7 @@ namespace Omni.Editor.Manager.Tests
                 "float4 omniDepthPositionOS : TEXCOORD13;", result.Text,
                 "物理位置の参照だけで深度Varying注入済みと誤判定してはいけません。");
             StringAssert.Contains(
-                "output.omniDepthPositionOS = OmniRadialDepthPosition(", result.Text);
+                "output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(", result.Text);
             StringAssert.Contains(
                 "OmniRadialResolveFragmentDepth(input.omniDepthPositionOS", result.Text);
             StringAssert.Contains(
@@ -388,7 +388,7 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.IsFalse(result.Failed, result.FailureReason);
             StringAssert.Contains(
-                "output.omniDepthPositionOS = OmniRadialDepthPosition(input.vertex.xyz);",
+                "output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.vertex.xyz);",
                 result.Text);
             StringAssert.Contains("OmniRadialResolveFragmentDepth(", result.Text);
         }
@@ -421,7 +421,7 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.IsFalse(result.Failed, result.FailureReason);
             StringAssert.Contains(
-                "output.omniDepthPositionOS = OmniRadialDepthPosition(input.vertex.xyz);",
+                "output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.vertex.xyz);",
                 result.Text);
             StringAssert.Contains(
                 "OmniRadialObjectToLogicalViewDirection(input.vertex.xyz)", result.Text);
@@ -474,7 +474,10 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("OmniGetFragmentShadowCoordTrue", result.Text);
             StringAssert.Contains("OmniRadialResolveFragmentDepth(", result.Text);
             StringAssert.Contains(
-                "o.omniDepthPositionOS = OmniRadialDepthPosition(v.positionOS.xyz);",
+                "o.omniDepthPositionOS = OmniRadialInvariantDepthPosition(v.positionOS.xyz);",
+                result.Text);
+            StringAssert.Contains(
+                "float3 positionWS = OmniRadialShadowPhysicalPosition(v.position.xyz);",
                 result.Text);
         }
 
@@ -496,7 +499,7 @@ namespace Omni.Editor.Manager.Tests
                 result.LightingContractFailureReason);
             StringAssert.Contains("out float outputDepth : SV_Depth", result.Text);
             StringAssert.Contains("OmniRadialResolveFragmentDepth(", result.Text);
-            StringAssert.Contains("OmniRadialDepthPosition(", result.Text);
+            StringAssert.Contains("OmniRadialInvariantDepthPosition(", result.Text);
             if (usesGeometryStage)
             {
                 Assert.AreEqual(
@@ -549,6 +552,21 @@ namespace Omni.Editor.Manager.Tests
             Assert.IsTrue(result.Failed);
             StringAssert.Contains("GTAO view position", result.FailureReason);
         }
+        [Test]
+        public void UnifiedDepthRewrite_IsIdempotentAndRejectsLegacyPartialTransport()
+        {
+            const string path="Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl";
+            string original=new UnityShaderFileSystem().ReadAllText(path);
+            var first=Omni.Editor.Manager.Hlsl.HlslRadialDepthRewrite.Apply(original,path);
+            Assert.That(first.Failed,Is.False,first.FailureReason);
+            var second=Omni.Editor.Manager.Hlsl.HlslRadialDepthRewrite.Apply(first.Text,path);
+            Assert.That(second.Failed,Is.False,second.FailureReason);
+            Assert.That(second.Text,Is.EqualTo(first.Text));
+            var partial=Omni.Editor.Manager.Hlsl.HlslRadialDepthRewrite.Apply(
+                first.Text.Replace("OmniRadialInvariantDepthPosition(","OmniRadialDepthPosition("),path);
+            Assert.That(partial.Failed,Is.True,"mixed transport must be regenerated from source");
+        }
+
         private static int CountOccurrences(string text, string value) => Omni.Editor.Manager.Tests.TestSourceText.CountOccurrences(text, value);
     }
 }

@@ -46,22 +46,31 @@ namespace Omni.Editor.Manager.Hlsl
                     "        OmniRadialReconstructPhysicalWorldPosition(IN.omniDepthPositionOS);\n" +
                     "    inputData.positionWS = omniFragmentPositionWSTrue;", ref matches))
                 return Fail("TerrainLit physical fragment position anchor changed.");
-            if (!ReplaceAll(ref text,
-                    "GetWorldSpaceNormalizeViewDir(IN.positionWS)",
-                    "IN.omniLogicalViewDirectionWS", 2, ref matches))
-                return Fail("TerrainLit fragment view anchors changed.");
-            if (!ReplaceOne(ref text,
-                    "        inputData.shadowCoord = IN.shadowCoord;",
-                    "        inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(\n" +
-                    "            omniFragmentPositionWSTrue, IN.clipPos);", ref matches) ||
-                !ReplaceOne(ref text,
-                    "        inputData.shadowCoord = TransformWorldToShadowCoord(inputData.positionWS);",
-                    "        inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(\n" +
-                    "            omniFragmentPositionWSTrue, IN.clipPos);", ref matches))
-                return Fail("TerrainLit fragment shadow anchors changed.");
-            ReplaceAllOptional(ref text,
-                "InitializeInputDataFog(float4(IN.positionWS, 1.0)",
-                "InitializeInputDataFog(float4(omniFragmentPositionWSTrue, 1.0)", ref matches);
+            bool modern = source.Contains("ShaderLibrary/DistanceFog.hlsl", StringComparison.Ordinal);
+            if (modern)
+            {
+                if (!RewriteModernFragment(ref text, ref matches))
+                    return Fail("TerrainLit URP 17.7 fragment view, shadow or distance fog anchor changed.");
+            }
+            else
+            {
+                if (!ReplaceAll(ref text,
+                        "GetWorldSpaceNormalizeViewDir(IN.positionWS)",
+                        "IN.omniLogicalViewDirectionWS", 2, ref matches))
+                    return Fail("TerrainLit fragment view anchors changed.");
+                if (!ReplaceOne(ref text,
+                        "        inputData.shadowCoord = IN.shadowCoord;",
+                        "        inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(\n" +
+                        "            omniFragmentPositionWSTrue, IN.clipPos);", ref matches) ||
+                    !ReplaceOne(ref text,
+                        "        inputData.shadowCoord = TransformWorldToShadowCoord(inputData.positionWS);",
+                        "        inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(\n" +
+                        "            omniFragmentPositionWSTrue, IN.clipPos);", ref matches))
+                    return Fail("TerrainLit fragment shadow anchors changed.");
+                ReplaceAllOptional(ref text,
+                    "InitializeInputDataFog(float4(IN.positionWS, 1.0)",
+                    "InitializeInputDataFog(float4(omniFragmentPositionWSTrue, 1.0)", ref matches);
+            }
 
             if (!ReplaceOne(ref text,
                     "    VertexPositionInputs Attributes = GetVertexPositionInputs(v.positionOS.xyz);",
@@ -82,8 +91,10 @@ namespace Omni.Editor.Manager.Hlsl
                     "    o.positionWS = _OmniRadialTrueWS;", ref matches))
                 return Fail("TerrainLit physical vertex position anchor changed.");
             if (!ReplaceOne(ref text,
-                    "o.shadowCoord = GetShadowCoord(Attributes);",
-                    "o.shadowCoord = OmniGetShadowCoordTrue(Attributes);", ref matches))
+                    modern ? "GetShadowCoord(Attributes, IsSurfaceTypeTransparent())"
+                        : "o.shadowCoord = GetShadowCoord(Attributes);",
+                    modern ? "OmniGetShadowCoordTrue(Attributes, IsSurfaceTypeTransparent())"
+                        : "o.shadowCoord = OmniGetShadowCoordTrue(Attributes);", ref matches))
                 return Fail("TerrainLit vertex shadow anchor changed.");
             if (!ReplaceOne(ref text,
                     "OUTPUT_SH4(Attributes.positionWS,",
@@ -183,6 +194,27 @@ namespace Omni.Editor.Manager.Hlsl
 
             text = "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialInject.hlsl") + "\"\n" + text;
             return new HlslRewriteRules.RuleResult { Text = text, MatchCount = matches };
+        }
+
+        private static bool RewriteModernFragment(ref string text, ref int matches)
+        {
+            const string nativeShadow = "TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent())";
+            const string physicalShadow =
+                "OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, IN.clipPos, IsSurfaceTypeTransparent())";
+            return ReplaceOne(ref text, "GetWorldSpaceNormalizeViewDir(IN.positionWS)",
+                    "IN.omniLogicalViewDirectionWS", ref matches) &&
+                ReplaceOne(ref text, "ShadowCoordInterpolatorAvailable() ? IN.shadowCoord : " + nativeShadow,
+                    physicalShadow, ref matches) &&
+                ReplaceOne(ref text, "MainLightShadowsAvailable() ? " + nativeShadow,
+                    "MainLightShadowsAvailable() ? " + physicalShadow, ref matches) &&
+                ReplaceOne(ref text, "SplatmapFinalColor(inout URP_LIGHT_ACCUM4 color, float4 positionCS)",
+                    "SplatmapFinalColor(inout URP_LIGHT_ACCUM4 color, float linearEyeDepth)", ref matches) &&
+                ReplaceOne(ref text, "BlendDistanceFogColor(color.rgb, positionCS, half3(0,0,0))",
+                    "BlendDistanceFogColorFromEyeDepth(color.rgb, linearEyeDepth, half3(0,0,0))", ref matches) &&
+                ReplaceOne(ref text, "BlendDistanceFog(color.rgb, positionCS)",
+                    "BlendDistanceFogFromEyeDepth(color.rgb, linearEyeDepth)", ref matches) &&
+                ReplaceAll(ref text, "SplatmapFinalColor(color, IN.clipPos);",
+                    "SplatmapFinalColor(color, -TransformWorldToView(inputData.positionWS).z);", 2, ref matches);
         }
 
         private static bool InsertAfter(

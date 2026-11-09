@@ -22,9 +22,9 @@ namespace Omni.Editor.BatchRendering
         /// <summary>
         /// 依存Hashへ含める生成器の版です。既存BRG Shaderのファイルが変わらなくても生成器の
         /// 出力規則が変わった場合は、この値を変えて既存sidecarを1度ずつ再生成させます。
-        /// v7: MotionVectors includeのvertex/fragment等のpragmaをPassへ明示（RENDER-BRG-MV-001）。
+        /// v8: URP全Passを同期検査し、DirectDraw判定を保存します。
         /// </summary>
-        private const string SidecarGeneratorSchema = "radial-base-v7-motion-vector-pragmas";
+        private const string SidecarGeneratorSchema = "radial-base-v8-direct-draw-all-passes";
         private const string GeneratedRoot = OmniGeneratedAssetPaths.GeneratedRoot + "/BRG";
         private const string MaterialsRoot = GeneratedRoot + "/Materials";
         private const string ShadersRoot = GeneratedRoot + "/Shaders";
@@ -71,6 +71,7 @@ namespace Omni.Editor.BatchRendering
 
         /// <summary>最後に全突合したときの、対象Material集合の署名です。</summary>
         private static ulong s_LastReconciledSourceSignature;
+        private static bool s_LastReconciledRequiresRadial;
         private static bool s_HasReconciledSourceSet;
         private static string s_LastAutomaticFailure = string.Empty;
 
@@ -155,6 +156,24 @@ namespace Omni.Editor.BatchRendering
         /// </summary>
         internal static void OnRadialCameraEnabled()
         {
+            if (!EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                QueueRefresh();
+            }
+            else if (EditorApplication.isPlaying &&
+                     RadialBatchRendererRegistry.Mode != RadialSceneBatchBackendMode.Legacy &&
+                     RadialSceneBatchRendererService.EditorManifestPresentForDiagnostics &&
+                     !TryValidateLoadedPlayManifest(
+                         AssetDatabase.LoadAssetAtPath<RadialBrgMaterialManifest>(ManifestPath),
+                         out string preparationReason))
+            {
+                // Play中の有効化では生成できません。標準描画用のManifestでBRGの所有権を保持しません。
+                BlockedUntilRadialRevalidation = true;
+                RadialSceneBatchRendererService.BlockEditorActivation(preparationReason);
+                Debug.LogError("[Omni][Scene BRG] Activation blocked: " + preparationReason);
+                return;
+            }
+
             if (!RenderObjectsValidatedWithoutRadial)
             {
                 return;
@@ -421,7 +440,7 @@ namespace Omni.Editor.BatchRendering
                 }
 
                 if (!entries.TryGetValue(source, out RadialBrgMaterialManifestEntry entry) ||
-                    entry.SidecarMaterial == null)
+                    (!entry.DirectDraw && entry.SidecarMaterial == null))
                 {
                     reason = $"BRG sidecar is missing: {AssetDatabase.GetAssetPath(source)}";
                     return false;
@@ -528,7 +547,7 @@ namespace Omni.Editor.BatchRendering
                 if (!entriesBySource.TryGetValue(
                         source,
                         out RadialBrgMaterialManifestEntry entry) ||
-                    entry.SidecarMaterial == null)
+                    (!entry.DirectDraw && entry.SidecarMaterial == null))
                 {
                     reason =
                         $"BRG sidecar is missing: {AssetDatabase.GetAssetPath(source)}";
@@ -550,7 +569,13 @@ namespace Omni.Editor.BatchRendering
                     return false;
                 }
 
-                sceneEntries.Add(entry);
+                if (entry.DirectDraw)
+                {
+                    var directEntry = new RadialBrgMaterialManifestEntry();
+                    directEntry.Initialize(source, null, entry.DependencyHash, true, entry.DirectDrawReason);
+                    sceneEntries.Add(directEntry);
+                }
+                else sceneEntries.Add(entry);
             }
 
             return true;
@@ -673,7 +698,8 @@ namespace Omni.Editor.BatchRendering
                 if (!TryEnsureLoadedSceneSidecars(
                         fullRebuild || manual,
                         forceRewrite: manual,
-                        out SidecarPreparationResult preparation))
+                        out SidecarPreparationResult preparation,
+                        requireRadial: manual || LoadedScenesContainEnabledRadialCamera()))
                 {
                     // 一次準備失敗後もServiceを保留し、同一更新内で二次的な
                     // 空manifestエラーを出さないようにします。
@@ -1034,7 +1060,8 @@ namespace Omni.Editor.BatchRendering
         private static bool TryEnsureLoadedSceneSidecars(
             bool forceReconcile,
             bool forceRewrite,
-            out SidecarPreparationResult result)
+            out SidecarPreparationResult result,
+            bool requireRadial = true)
         {
             result = new SidecarPreparationResult();
             if (s_IsGeneratingSidecars)
@@ -1064,6 +1091,7 @@ namespace Omni.Editor.BatchRendering
                 if (!forceReconcile &&
                     !forceRewrite &&
                     s_HasReconciledSourceSet &&
+                    s_LastReconciledRequiresRadial == requireRadial &&
                     s_LastReconciledSourceSignature == signature)
                 {
                     result.Manifest = LoadEditorManifest();
@@ -1079,7 +1107,8 @@ namespace Omni.Editor.BatchRendering
                         forceRewrite,
                         replaceEntries: false,
                         retryFailedRadialBases: forceRewrite,
-                        result))
+                        result,
+                        requireRadial))
                 {
                     // 失敗した集合を「突合済み」のまま残すと、次のmembership通知で上の近道が
                     // 成功を返し、Fail Closed中のServiceへ古いManifestを再公開してしまいます。
@@ -1089,6 +1118,7 @@ namespace Omni.Editor.BatchRendering
 
                 // Shader・Material・Hashの最終検証後だけ、この集合を公開可能として記録します。
                 s_LastReconciledSourceSignature = signature;
+                s_LastReconciledRequiresRadial = requireRadial;
                 s_HasReconciledSourceSet = true;
                 return true;
             }
@@ -1134,7 +1164,8 @@ namespace Omni.Editor.BatchRendering
             bool forceRewrite,
             bool replaceEntries,
             bool retryFailedRadialBases,
-            SidecarPreparationResult result)
+            SidecarPreparationResult result,
+            bool requireRadial = true)
         {
             var stage = RadialSceneBrgPreparationStage.LoadManifest;
             try
@@ -1145,6 +1176,7 @@ namespace Omni.Editor.BatchRendering
                     replaceEntries,
                     retryFailedRadialBases,
                     result,
+                    requireRadial,
                     ref stage);
             }
             catch (Exception exception)
@@ -1161,6 +1193,7 @@ namespace Omni.Editor.BatchRendering
             bool replaceEntries,
             bool retryFailedRadialBases,
             SidecarPreparationResult result,
+            bool requireRadial,
             ref RadialSceneBrgPreparationStage stage)
         {
             EnsureFolder(OmniGeneratedAssetPaths.GeneratedRoot, "BRG");
@@ -1199,10 +1232,11 @@ namespace Omni.Editor.BatchRendering
                 StringComparison.OrdinalIgnoreCase));
             result.RequiredMaterials = orderedSources.Count;
             stage = RadialSceneBrgPreparationStage.PrepareRadialMaterial;
-            if (!TryEnsureRadialMaterialBases(
+            bool radialBasesChanged = false;
+            if (requireRadial && !TryEnsureRadialMaterialBases(
                     orderedSources,
                     retryFailedRadialBases,
-                    out bool radialBasesChanged,
+                    out radialBasesChanged,
                     out Material radialFailureSource,
                     out reason))
             {
@@ -1230,6 +1264,7 @@ namespace Omni.Editor.BatchRendering
             var workItems = new List<SidecarWorkItem>();
             var shaderPlans = new Dictionary<Shader, BrgShaderPlan>();
             var orderedPlans = new List<BrgShaderPlan>();
+            var replacements = new List<RadialBrgMaterialManifestEntry>();
             foreach (Material source in orderedSources)
             {
                 string sourcePath = AssetDatabase.GetAssetPath(source);
@@ -1249,6 +1284,20 @@ namespace Omni.Editor.BatchRendering
                         out Shader baseShader,
                         out reason))
                 {
+                    if (!requireRadial && CanKeepStandardMaterialOnRenderer(source))
+                    {
+                        if (!existingBySource.TryGetValue(source, out var current) ||
+                            !IsStandardMaterialDirectDraw(current))
+                        {
+                            var directEntry = new RadialBrgMaterialManifestEntry();
+                            directEntry.Initialize(
+                                source, null, string.Empty, true,
+                                RadialBrgMaterialManifestEntry.StandardRenderingDirectDrawReason);
+                            replacements.Add(directEntry);
+                        }
+                        continue;
+                    }
+
                     result.Failure = CreateFailure(
                         RadialSceneBrgPreparationStage.ResolveBrgShader,
                         source,
@@ -1346,7 +1395,6 @@ namespace Omni.Editor.BatchRendering
 
             // 3. sidecar Material: 全Shaderが揃った後にだけ書き換えます。
             stage = RadialSceneBrgPreparationStage.WriteSidecar;
-            var replacements = new List<RadialBrgMaterialManifestEntry>(workItems.Count);
             foreach (SidecarWorkItem item in workItems)
             {
                 try
@@ -1394,11 +1442,20 @@ namespace Omni.Editor.BatchRendering
                         AssetDatabase.SaveAssetIfDirty(sidecar);
                     }
 
+                    bool directDraw = HasBrgCompileError(sidecar, out string directReason);
+                    string checkedHash = ComputeDependencyHash(item.Source, brgShader, item.BaseShader);
+                    if (directDraw && (!existingBySource.TryGetValue(item.Source, out var previousEntry) ||
+                        !previousEntry.DirectDraw || previousEntry.DependencyHash != checkedHash ||
+                        previousEntry.DirectDrawReason != directReason))
+                    {
+                        Debug.LogWarning($"[Omni][Scene BRG] {item.Source.name} ({brgShader.name}) remains on the native Radial renderer path: {directReason}", item.Source);
+                    }
                     var replacement = new RadialBrgMaterialManifestEntry();
                     replacement.Initialize(
                         item.Source,
-                        sidecar,
-                        ComputeDependencyHash(item.Source, brgShader, item.BaseShader));
+                        directDraw ? null : sidecar,
+                        checkedHash,
+                        directDraw, directReason);
                     replacements.Add(replacement);
                 }
                 catch (Exception exception)
@@ -1562,7 +1619,7 @@ namespace Omni.Editor.BatchRendering
             {
                 foreach (MeshRenderer renderer in root.GetComponentsInChildren<MeshRenderer>(true))
                 {
-                    if (!IsEligible(renderer, allowPreviewScene)) continue;
+                    if (!IsEligible(renderer, allowPreviewScene, includeDirectDraw: true)) continue;
                     Material[] materials = renderer.sharedMaterials;
                     for (int materialIndex = 0;
                          materials != null && materialIndex < materials.Length;
@@ -1809,6 +1866,12 @@ namespace Omni.Editor.BatchRendering
             Shader expectedBrgShader,
             string currentDependencyHash)
         {
+            if (entry != null && entry.DirectDraw)
+            {
+                return entry.SourceMaterial == source && expectedBrgShader != null &&
+                       !string.IsNullOrEmpty(currentDependencyHash) &&
+                       string.Equals(entry.DependencyHash, currentDependencyHash, StringComparison.Ordinal);
+            }
             return entry != null &&
                    entry.SourceMaterial == source &&
                    entry.SidecarMaterial != null &&
@@ -1823,6 +1886,16 @@ namespace Omni.Editor.BatchRendering
                        StringComparison.Ordinal) &&
                    HasMatchingSidecarAssetName(entry.SidecarMaterial);
         }
+
+        // 元の標準Shaderを保持する素材だけを通常描画に残します。壊れた生成物は検査対象です。
+        private static bool CanKeepStandardMaterialOnRenderer(Material source) =>
+            source != null && source.shader != null && source.shader.isSupported &&
+            !RadialMaterialContract.DeclaresRadialTransform(source) &&
+            !RadialSourceResolver.IsGeneratedPath(AssetDatabase.GetAssetPath(source));
+
+        private static bool IsStandardMaterialDirectDraw(RadialBrgMaterialManifestEntry entry) =>
+            entry != null && entry.DirectDraw &&
+            entry.DirectDrawReason == RadialBrgMaterialManifestEntry.StandardRenderingDirectDrawReason;
 
         private static string DescribeStaleEntry(
             Material source,
@@ -3137,12 +3210,14 @@ namespace Omni.Editor.BatchRendering
 
         internal static bool TryEnsureLoadedSceneSidecarsForTests(
             bool forceRewrite,
-            out RadialSceneBrgPreparationFailure failure)
+            out RadialSceneBrgPreparationFailure failure,
+            bool requireRadial = true)
         {
             bool prepared = TryEnsureLoadedSceneSidecars(
                 forceReconcile: true,
                 forceRewrite,
-                out SidecarPreparationResult result);
+                out SidecarPreparationResult result,
+                requireRadial);
             failure = result.Failure;
             return prepared;
         }
@@ -3196,7 +3271,13 @@ namespace Omni.Editor.BatchRendering
                     continue;
                 }
 
-                if (entry.SidecarMaterial == null || entry.SidecarMaterial.shader == null)
+                if (IsStandardMaterialDirectDraw(entry))
+                {
+                    finalized.Add(entry);
+                    continue;
+                }
+
+                if (!entry.DirectDraw && (entry.SidecarMaterial == null || entry.SidecarMaterial.shader == null))
                 {
                     failedSource = entry.SourceMaterial;
                     reason =
@@ -3216,10 +3297,10 @@ namespace Omni.Editor.BatchRendering
                 }
 
                 Shader expectedBrgShader = GetExpectedBrgShader(radialBaseShader);
-                if (expectedBrgShader == null ||
+                if (!entry.DirectDraw && (expectedBrgShader == null ||
                     entry.SidecarMaterial.shader != expectedBrgShader ||
                     !entry.SidecarMaterial.enableInstancing ||
-                    !entry.SidecarMaterial.IsKeywordEnabled(DotsInstancingKeyword))
+                    !entry.SidecarMaterial.IsKeywordEnabled(DotsInstancingKeyword)))
                 {
                     failedSource = entry.SourceMaterial;
                     reason =
@@ -3239,15 +3320,16 @@ namespace Omni.Editor.BatchRendering
                     ComputeDependencyHash(
                         entry.SourceMaterial,
                         expectedBrgShader,
-                        radialBaseShader));
+                        radialBaseShader), entry.DirectDraw, entry.DirectDrawReason);
                 finalized.Add(replacement);
             }
             manifest.ReplaceEntries(finalized);
             return true;
         }
 
-        private static bool IsEligible(MeshRenderer renderer, bool allowPreviewScene = false)
+        private static bool IsEligible(MeshRenderer renderer, bool allowPreviewScene = false, bool includeDirectDraw = false)
         {
+            if (!includeDirectDraw && IsDirectDrawRendererForEditor(renderer)) return false;
             if (renderer == null || EditorUtility.IsPersistent(renderer) ||
                 (!allowPreviewScene &&
                  EditorSceneManager.IsPreviewScene(renderer.gameObject.scene))) return false;

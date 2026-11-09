@@ -224,7 +224,7 @@ namespace Omni.Verification
         {
             foreach (HubScaleDistanceInspectionController controller in
                      FindObjectsByType<HubScaleDistanceInspectionController>(
-                         FindObjectsSortMode.None))
+                         ))
             {
                 controller.ReleaseInspection();
             }

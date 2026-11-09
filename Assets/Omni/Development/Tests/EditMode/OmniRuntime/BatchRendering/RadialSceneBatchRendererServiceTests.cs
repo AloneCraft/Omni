@@ -3017,6 +3017,41 @@ namespace Omni.BatchRendering.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
+        /// <summary>二番目のslotがDirectDrawなら全Rendererを通常描画へ残します。</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DirectDraw_MixedSlotsRetainNativeAcrossReactivation(bool externalPropertyBlock)
+        {
+            CreateRenderer(out var resident, out _, out var source, out var sidecar);
+            var native = DuplicateRenderer(resident, "DirectDraw tree");
+            var tree = new Material(source) { name = "Tree" }; m_Objects.Add(tree);
+            var clone = new Material(tree) { name = "Tree (Omni Runtime)" }; m_Objects.Add(clone);
+            native.sharedMaterials = new[] { source, clone };
+            if (externalPropertyBlock)
+            {
+                var block = new MaterialPropertyBlock(); block.SetColor("_BaseColor", Color.cyan);
+                native.SetPropertyBlock(block);
+            }
+            var manifest = CreateManifest(source, sidecar);
+            var entries = new List<RadialBrgMaterialManifestEntry>(manifest.Entries);
+            var entry = new RadialBrgMaterialManifestEntry(); entry.Initialize(tree, null, "tree", true, "duplicate buffer");
+            entries.Add(entry); manifest.ReplaceEntries(entries); SetManifest(manifest);
+            ProcessBrgRebuild();
+            Assert.That(RadialSceneBatchRendererService.IsActive, Is.True);
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(1));
+            Assert.That(native.forceRenderingOff, Is.False);
+            Assert.That(resident.forceRenderingOff, Is.True);
+            native.gameObject.SetActive(false); ProcessBrgRebuild();
+            native.gameObject.SetActive(true); ProcessBrgRebuild();
+            Assert.That(native.forceRenderingOff, Is.False);
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(1));
+            if (externalPropertyBlock)
+            {
+                var preserved = new MaterialPropertyBlock(); native.GetPropertyBlock(preserved);
+                Assert.That(preserved.GetColor("_BaseColor"), Is.EqualTo(Color.cyan));
+            }
+        }
+
         private void ProcessBrgRebuild()
         {
             RadialBatchRendererRegistry.Mode =

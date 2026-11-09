@@ -8,6 +8,7 @@ using Omni.Converter.Guarantees;
 using Omni.Editor.Manager.Hlsl;
 using Omni.Editor.Manager.Radial;
 using Omni.Editor.Manager.ShaderLab;
+using Omni.VersionedConversion;
 using UnityEditor;
 using UnityEditor.PackageManager;
 using UnityEngine;
@@ -269,10 +270,10 @@ namespace Omni.Editor.Manager.AiConversion
                 return;
             }
 
-            OmniShaderPatcher.PatchResult patched;
+            ShaderConversionResult patched;
             try
             {
-                patched = OmniShaderGenerator.PatchText(text, path);
+                patched = OmniShaderGenerator.PatchForGeneration(text, path);
             }
             catch (Exception exception)
             {
@@ -281,7 +282,7 @@ namespace Omni.Editor.Manager.AiConversion
             }
 
             // J1
-            bool valid = OmniShaderPipelineValidator.TryValidateText(text, path, patched, out string validationError);
+            bool valid = OmniShaderPipelineValidator.TryValidateContract(text, path, patched, out string validationError);
             AddStage(report, StageJ1, valid, valid ? "URP の Shader として検証できました。" : validationError);
 
             // J2
@@ -314,7 +315,7 @@ namespace Omni.Editor.Manager.AiConversion
             string expected;
             try
             {
-                expected = OmniShaderGenerator.NormalizeLineEndings(OmniShaderGenerator.PatchText(text, path).Text);
+                expected = OmniShaderGenerator.NormalizeLineEndings(OmniShaderGenerator.PatchForGeneration(text, path).Text);
             }
             catch (Exception exception)
             {
@@ -338,7 +339,7 @@ namespace Omni.Editor.Manager.AiConversion
         /// （<c>IsNoteworthy</c>）やそれ以外の結果は失敗です。1つ以上の Pass へ注入していること（固定機能だけの Shader は Radial のプログラムを足した Pass があること）、
         /// UsePass／Dependency が無いことも条件です。URP が使わない予備の SubShader は判定から外します。
         /// </summary>
-        internal static void EvaluatePasses(string source, OmniShaderPatcher.PatchResult patched, OmniJudgeReport report)
+        internal static void EvaluatePasses(string source, ShaderConversionResult patched, OmniJudgeReport report)
         {
             ShaderLabParser.TryParse(source ?? string.Empty, out ShaderLabDocument document, out _, out _);
             var urpIndices = new HashSet<int>();
@@ -351,7 +352,7 @@ namespace Omni.Editor.Manager.AiConversion
             var problems = new List<string>();
             int injected = 0;
             string wrongTagged = null;
-            foreach (OmniShaderPatcher.PassDiagnostic diagnostic in patched.Diagnostics)
+            foreach (ShaderPassDiagnostic diagnostic in patched.Diagnostics)
             {
                 var pass = new OmniJudgePass
                 {
@@ -377,10 +378,10 @@ namespace Omni.Editor.Manager.AiConversion
 
                 switch (diagnostic.Outcome)
                 {
-                    case OmniShaderPatcher.InjectionOutcome.Injected:
+                    case ShaderPassOutcome.Injected:
                         injected++;
                         break;
-                    case OmniShaderPatcher.InjectionOutcome.SkippedAlreadyInjected:
+                    case ShaderPassOutcome.SkippedAlreadyInjected:
                         break;
                     default:
                         problems.Add(diagnostic.ToString());

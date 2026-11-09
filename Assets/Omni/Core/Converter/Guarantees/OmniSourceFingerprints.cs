@@ -228,7 +228,8 @@ namespace Omni.Converter.Guarantees
             {
                 Attribute("format=vfx-patch-schema=" +
                     patchSchema.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                Attribute(VfxHookAttribute),
+                Attribute(RadialVfxImportHook.UsesImportOnlyContract
+                    ? "hook=onCompileResource;authoring=separate-vfx17.7" : VfxHookAttribute),
             };
             if (!OmniFingerprint.TryCompose("output", VfxKind, entries, out OmniFingerprint fp, out string error))
                 throw new InvalidOperationException(error);

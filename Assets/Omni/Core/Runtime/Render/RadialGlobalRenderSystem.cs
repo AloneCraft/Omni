@@ -116,6 +116,8 @@ namespace Omni
             Shader.PropertyToID("_OmniRadial_MpbOwnership");
         private static readonly int s_OmniMpbConflictId =
             Shader.PropertyToID("_OmniRadial_MpbConflict");
+        private static readonly int s_SplitProjectionId = Shader.PropertyToID("_RadialGlobal_SplitProjection");
+        private static readonly int s_PreviousSplitProjectionId = Shader.PropertyToID("_RadialGlobal_PreviousSplitProjection");
         private static readonly int s_SharedStateId =
             Shader.PropertyToID("_OmniRadialCamera_State");
         private static readonly int s_SharedCurveId =
@@ -176,6 +178,8 @@ namespace Omni
             internal readonly Vector4 ViewRow0;
             internal readonly Vector4 ViewRow1;
             internal readonly Vector4 ViewRow2;
+            internal readonly Vector4 SplitProjection;
+            internal readonly Vector4 PreviousSplitProjection;
             internal readonly Vector4 PreviousState;
             internal readonly Vector4 PreviousCurve;
             internal readonly Vector4 PreviousEyeRelative;
@@ -237,8 +241,11 @@ namespace Omni
                 in Omni.Logical.Position3 logicalCenter,
                 in WarpParameters parameters,
                 in Vector4 originRelative,
-                bool suppressRadialComparisonTargets)
+                bool suppressRadialComparisonTargets,
+                Vector4 splitProjection = default)
             {
+                this.SplitProjection = enabled ? splitProjection : Vector4.zero;
+                this.PreviousSplitProjection = this.SplitProjection;
                 this.State = new Vector4(
                     enabled ? 1.0f : 0.0f,
                     labelVisible ? 1.0f : 0.0f,
@@ -278,6 +285,8 @@ namespace Omni
                 this.ViewRow0 = current.ViewRow0;
                 this.ViewRow1 = current.ViewRow1;
                 this.ViewRow2 = current.ViewRow2;
+                this.SplitProjection = current.SplitProjection;
+                this.PreviousSplitProjection = previous.SplitProjection;
                 this.PreviousState = previous.State;
                 this.PreviousCurve = previous.Curve;
                 this.PreviousEyeRelative = previous.EyeRelative;
@@ -322,6 +331,8 @@ namespace Omni
                 this.ViewRow0.Equals(other.ViewRow0) &&
                 this.ViewRow1.Equals(other.ViewRow1) &&
                 this.ViewRow2.Equals(other.ViewRow2) &&
+                this.SplitProjection.Equals(other.SplitProjection) &&
+                this.PreviousSplitProjection.Equals(other.PreviousSplitProjection) &&
                 this.PreviousState.Equals(other.PreviousState) &&
                 this.PreviousCurve.Equals(other.PreviousCurve) &&
                 this.PreviousEyeRelative.Equals(other.PreviousEyeRelative) &&
@@ -348,7 +359,9 @@ namespace Omni
                 this.LogicalCenter,
                 HashCode.Combine(
                     this.HasLogicalCenter,
-                    this.SuppressRadialComparisonTargets));
+                    this.SuppressRadialComparisonTargets,
+                    this.SplitProjection,
+                    this.PreviousSplitProjection));
         }
         private static readonly Dictionary<Camera,CameraSortState> s_CameraSortStates=new();
 
@@ -469,7 +482,7 @@ namespace Omni
         private static long s_RadialBasisResidentMissCount;
         private static readonly List<Terrain> s_TerrainTargets = new List<Terrain>();
         // Terrain patch backendのRendererをカメラごとに取り出す再利用リストです。
-        private static readonly List<MeshRenderer> s_TerrainPatchRenderers = new();
+        private static readonly List<Renderer> s_TerrainPatchRenderers = new();
         private static readonly List<Renderer> s_NonRadialTargets = new();
         private static readonly List<Terrain> s_NonRadialTerrainTargets = new();
         private static readonly List<Renderer> s_CameraHiddenRenderers = new();
@@ -1411,6 +1424,8 @@ namespace Omni
         /// <summary>収集済み対象を破棄します（テスト用）。</summary>
         public static void ClearAll()
         {
+            RadialCameraPhysicalOrigin.ClearAll();
+            RadialLodGroupPresentation.ClearAll();
             RadialVfxRendererRegistry.Clear();
             RadialVfxAnchorTable.Clear();
             // 非保存Terrain patchを先に解除し、Native Terrain表示を必ず復元します。
@@ -1528,6 +1543,7 @@ namespace Omni
             }
 
             RenderPipelineManager.beginContextRendering += OnBeginContextRendering;
+            RenderPipelineManager.endContextRendering += OnEndContextRendering;
             RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
             RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
             Camera.onPreCull += OnCameraPreCull;
@@ -1698,6 +1714,7 @@ namespace Omni
         // internal なのは、収集条件だけを実描画なしで検証できるようにするためです（テストの接合点）。
         internal static void RefreshTargets()
         {
+            RadialLodGroupPresentation.Refresh();
             using var refreshScope = OmniPerformanceMarkers.RadialTargetRefresh.Auto();
             RadialVfxRendererRegistry.Clear();
             RadialVfxAnchorTable.BeginRefresh();
@@ -3431,11 +3448,18 @@ namespace Omni
         /// </summary>
         private static void OnBeginContextRendering(ScriptableRenderContext context, System.Collections.Generic.List<Camera> cameras)
         {
+            RadialCameraPhysicalOrigin.BeginContext(cameras);
             s_AdditionalShadowLightFrame = -1;
+        }
+
+        private static void OnEndContextRendering(ScriptableRenderContext context, System.Collections.Generic.List<Camera> cameras)
+        {
+            RadialCameraPhysicalOrigin.EndContext();
         }
 
         private static void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
         {
+            RadialCameraPhysicalOrigin.Prepare(camera);
             PrepareCamera(context, camera, useOrderedCommandBuffer: true);
         }
 
@@ -3473,6 +3497,7 @@ namespace Omni
         private static void OnBeginCameraRenderingCore(
             ScriptableRenderContext context, Camera camera, bool useOrderedCommandBuffer)
         {
+            RadialLodGroupPresentation.RestoreAll();
             Omni.Logical.FiniteSkinnedPresentation.RestoreDefaultSuppression();
             // 「どの層が何件消したか」の集計をフレーム境界で確定させます。Preview/Reflection
             // カメラで早期returnする前に呼ぶことで、描画されるフレームでは必ず1回通ります。
@@ -3839,6 +3864,16 @@ namespace Omni
             // グローバルは対象 Renderer の有無に関わらず必ず出します。
             // フルスクリーンパスや Renderer Feature は s_Targets に載らず、
             // plain global 経路（RadialInject.hlsl）からしか値を受け取れません。
+            Vector4 splitProjection=Vector4.zero;
+            if(!identity&&hasCameraRelativeFrame&&source.HasDriver&&
+                AreCullingCentersAligned(camera,source.Driver)&&
+                UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is
+                    UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset)
+            {
+                RadialCameraProjectionOverrides.TryUsePhysicalShadowProjection(
+                    camera,out splitProjection);
+            }
+
             SharedCameraPacket sharedPacket;
             using (OmniPerformanceMarkers.RadialGlobalBindings.Auto())
             {
@@ -3846,7 +3881,7 @@ namespace Omni
                 TryCreateSharedCameraPacket(
                     camera, in source, in logicalContext, identity,
                     hasCameraRelativeFrame, rigidLabelsVisible, in parameters,
-                    out sharedPacket);
+                    out sharedPacket,splitProjection);
                 WriteSharedCameraPacket(
                     context, useOrderedCommandBuffer, camera, in sharedPacket);
                 sharedPacketWriteCount = 1;
@@ -4271,7 +4306,7 @@ namespace Omni
                 }
 
                 s_TerrainPatchRenderers.Clear();
-                if (!RadialTerrainPatchRegistry.TryGetPatchRenderers(
+                if (!RadialTerrainPatchRegistry.TryGetAllPatchRenderers(
                         t,
                         s_TerrainPatchRenderers))
                 {
@@ -4286,7 +4321,7 @@ namespace Omni
                     out Omni.Logical.PhysicalSafetyResult terrainSafety);
                 for (int patchIndex = 0; patchIndex < s_TerrainPatchRenderers.Count; patchIndex++)
                 {
-                    MeshRenderer patchRenderer = s_TerrainPatchRenderers[patchIndex];
+                    Renderer patchRenderer = s_TerrainPatchRenderers[patchIndex];
                     if (patchRenderer == null)
                     {
                         continue;
@@ -4298,7 +4333,8 @@ namespace Omni
                     Omni.Logical.PhysicalSafetyResult patchSafety = terrainSafety;
                     bool hasPatchSafety = hasTerrainSafety;
                     if (vegetationPoseSource != null &&
-                        Omni.Logical.RenderProxyRegistry.TryGetLocalBounds(patchRenderer, out Bounds vegetationBounds) &&
+                        (RadialTerrainVegetationBackend.TryGetBillboardLocalBounds(patchRenderer, out Bounds vegetationBounds) ||
+                         Omni.Logical.RenderProxyRegistry.TryGetLocalBounds(patchRenderer, out vegetationBounds)) &&
                         Omni.Logical.RenderPose.TryResolve(terrainPatchPoseSource, out Omni.Logical.RenderPose vegetationPose))
                     {
                         patchSafety = Omni.Logical.PhysicalSafety.Evaluate(in vegetationPose, in vegetationBounds);
@@ -4354,6 +4390,10 @@ namespace Omni
             // 影用の代理は親子の準備順に依存してずれるため、culling前に階層順で確定させます。
             Omni.Logical.RenderProxyRegistry.ReassertShadowPlaceholders();
 
+            if(sharedPacket.Enabled){
+                RadialLodGroupPresentation.Apply(camera);
+            }
+
             if (useConservativeRadialBounds)
             {
                 // 現view候補は次viewまで保持し、missingだけをここで元Boundsへ戻す。
@@ -4375,13 +4415,15 @@ namespace Omni
         /// Observer など要求したソースに加え、Forward（Forward+ ではない）の Camera では常に含めます。Forward の追加ライトは
         /// Unity が Bounds とライトの範囲の重なりで決める物体ごとの一覧で渡るため、ワープ後の Bounds だけだと物理位置のライトと
         /// 重ならず、一覧が空になって追加ライトが当たりません（RENDER-FWD-LIGHT-001）。
+        /// Directional Lightのcascadeも物理位置のcaster Boundsで選別するため、影付きの太陽がある場合も含めます。
         /// </summary>
         internal static bool ResolveIncludeUnwarpedCullingVolume(bool requestedBySource, Camera camera) =>
             requestedBySource || OmniCameraRenderingPath.UsesForwardPerObjectLights(camera) ||
-            HasShadowedAdditionalLight();
+            HasShadowedAdditionalLight() || HasShadowedDirectionalLight();
 
         private static int s_AdditionalShadowLightFrame = -1;
         private static bool s_HasShadowedAdditionalLight;
+        private static bool s_HasShadowedDirectionalLight;
         private static readonly System.Collections.Generic.List<Light> s_ShadowedAdditionalLights = new();
 
         /// <summary>
@@ -4415,17 +4457,29 @@ namespace Omni
             s_ShadowedAdditionalLights.Clear();
         }
 
+        private static bool HasShadowedDirectionalLight()
+        {
+            HasShadowedAdditionalLight();
+            return s_HasShadowedDirectionalLight;
+        }
+
         private static bool HasShadowedAdditionalLight()
         {
             int frame = Time.frameCount;
             if (s_AdditionalShadowLightFrame == frame) return s_HasShadowedAdditionalLight;
             s_AdditionalShadowLightFrame = frame;
             s_HasShadowedAdditionalLight = false;
+            s_HasShadowedDirectionalLight = false;
             s_ShadowedAdditionalLights.Clear();
-            Light[] lights = UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
+            Light[] lights = UnityEngine.Object.FindObjectsByType<Light>();
             for (int i = 0; i < lights.Length; i++)
             {
                 Light light = lights[i];
+                if (light != null && light.enabled && light.shadows != LightShadows.None &&
+                    light.type == LightType.Directional)
+                {
+                    s_HasShadowedDirectionalLight = true;
+                }
                 if (light != null && light.enabled && light.shadows != LightShadows.None &&
                     (light.type == LightType.Spot || light.type == LightType.Point))
                 {
@@ -4927,6 +4981,7 @@ namespace Omni
         private static void OnEndCameraRendering(
             ScriptableRenderContext context, Camera camera)
         {
+            RadialLodGroupPresentation.RestoreAll();
             using var cleanupScope = OmniPerformanceMarkers.RadialCameraCleanup.Auto();
             Omni.Logical.FiniteSkinnedPresentation.RestoreDefaultSuppression();
             RadialIndexedRendererCulling.EndCamera(camera);
@@ -4955,6 +5010,8 @@ namespace Omni
             }
             RadialCameraProjectionOverrides.Restore(camera);
             RestoreCullingMatrix(camera);
+
+            RadialCameraPhysicalOrigin.RestoreOutsideContext();
 
             if (!Application.isPlaying)
                 RestoreRuntimeMaterialInstances();
@@ -6017,7 +6074,8 @@ namespace Omni
             bool hasCameraRelativeFrame,
             bool labelVisible,
             in WarpParameters parameters,
-            out SharedCameraPacket packet)
+            out SharedCameraPacket packet,
+            Vector4 splitProjection = default)
         {
             Vector4 originRelative = Vector4.zero;
             Omni.Logical.Position3 logicalCenter = Omni.Logical.Position3.Zero;
@@ -6066,7 +6124,8 @@ namespace Omni
                 in logicalCenter,
                 in parameters,
                 in originRelative,
-                logicalContext.SuppressRadialComparisonTargets);
+                logicalContext.SuppressRadialComparisonTargets,
+                splitProjection);
             EntityId cameraId = camera != null ? camera.GetEntityId() : EntityId.None;
             packet = cameraId != EntityId.None &&
                 s_SharedCameraPackets.TryGetValue(cameraId, out SharedCameraPacket previous)
@@ -6102,6 +6161,8 @@ namespace Omni
                 };
                 s_SharedPacketCommandBuffer.Clear();
                 s_SharedPacketCommandBuffer.SetGlobalVector(s_SharedStateId, packet.State);
+                s_SharedPacketCommandBuffer.SetGlobalVector(s_SplitProjectionId, packet.SplitProjection);
+                s_SharedPacketCommandBuffer.SetGlobalVector(s_PreviousSplitProjectionId, packet.PreviousSplitProjection);
                 s_SharedPacketCommandBuffer.SetGlobalVector(s_SharedCurveId, packet.Curve);
                 s_SharedPacketCommandBuffer.SetGlobalVector(
                     s_SharedEyeRelativeId, packet.EyeRelative);
@@ -6131,6 +6192,8 @@ namespace Omni
             {
                 // Built-in preCullと明示Applyは即時実行です。SRP callbackだけが上の順序付き経路を使います。
                 Shader.SetGlobalVector(s_SharedStateId, packet.State);
+                Shader.SetGlobalVector(s_SplitProjectionId, packet.SplitProjection);
+                Shader.SetGlobalVector(s_PreviousSplitProjectionId, packet.PreviousSplitProjection);
                 Shader.SetGlobalVector(s_SharedCurveId, packet.Curve);
                 Shader.SetGlobalVector(s_SharedEyeRelativeId, packet.EyeRelative);
                 Shader.SetGlobalVector(s_SharedOriginRelativeId, packet.OriginRelative);
@@ -6160,6 +6223,8 @@ namespace Omni
         private static void ReleaseSharedPacketCommandBuffer()
         {
             Shader.SetGlobalVector(s_SharedStateId, Vector4.zero);
+            Shader.SetGlobalVector(s_SplitProjectionId, Vector4.zero);
+            Shader.SetGlobalVector(s_PreviousSplitProjectionId, Vector4.zero);
             Shader.SetGlobalVector(s_SharedPreviousStateId, Vector4.zero);
             if (s_SharedPacketCommandBuffer != null)
             {
@@ -6556,7 +6621,7 @@ namespace Omni
             }
 
             bool projectionOverrideRequired =
-                newNear!=camera.nearClipPlane||newFar>far;
+                newNear!=camera.nearClipPlane||newFar!=far;
             using (OmniPerformanceMarkers.RadialCameraProjectionClipDiagnostics.Auto())
             {
                 Omni.Logical.OmniCullingDebug.NoteProjectionClip(

@@ -392,7 +392,6 @@ public static class SampleAcceptance
                         EditorSceneManager.SaveScene(scene);
                     }
                     Inspect(scene, record);
-                    Capture(scene, record);
                     InspectRuntimeState(scene, record);
                     if (record.missingScripts > 0 || record.shaderErrors.Count > 0) { failed++; }
                     if (mode == "Standard" && record.enabledRadialCameras != 0) { failed++; }
@@ -417,6 +416,139 @@ public static class SampleAcceptance
 
     static void Save(Report report)
     { File.WriteAllText(Path.Combine(Output, Step + ".json"), JsonUtility.ToJson(report, true)); }
+
+    const string GrassScene = "Assets/GrassInstancer/Scenes/SampleScene.unity";
+    const string GrassSession = "Omni.SampleAcceptance.GrassLifecycle";
+    static readonly string[] GrassPhases = { "convert", "repeat", "restore", "reenter" };
+
+    public static void GrassLifecycle()
+    {
+        try
+        {
+            AssertAcceptanceIsolation();
+            EnsurePipeline();
+            var scenes = AssetDatabase.FindAssets("t:Scene", new[] { "Assets" })
+                .Select(AssetDatabase.GUIDToAssetPath).ToArray();
+            if (scenes.Length != 1 || scenes[0] != GrassScene)
+                throw new InvalidOperationException("Grass lifecycle requires the verified single-Scene sample.");
+            EditorSceneManager.OpenScene(GrassScene, OpenSceneMode.Single);
+            SessionState.SetInt(GrassSession, 0);
+            ResumeGrassLifecycle();
+        }
+        catch (Exception error) { FinishGrassLifecycle(error); }
+    }
+
+    [InitializeOnLoadMethod]
+    static void ResumeGrassLifecycle()
+    {
+        if (Step != "grass-lifecycle" || SessionState.GetInt(GrassSession, -1) < 0) return;
+        EditorApplication.update -= AdvanceGrassLifecycle;
+        EditorApplication.update += AdvanceGrassLifecycle;
+    }
+
+    static void AdvanceGrassLifecycle()
+    {
+        if (EditorApplication.isCompiling || EditorApplication.isUpdating) return;
+        EditorApplication.update -= AdvanceGrassLifecycle;
+        int index = SessionState.GetInt(GrassSession, -1);
+        if (index < 0 || index >= GrassPhases.Length)
+        {
+            FinishGrassLifecycle(new InvalidOperationException("Grass lifecycle stage is unavailable."));
+            return;
+        }
+        string phase = GrassPhases[index];
+        var report = new Report { step = phase, unity = Application.unityVersion };
+        var record = new SceneRecord { path = GrassScene };
+        report.scenes.Add(record);
+        Application.LogCallback callback = (message, stack, type) =>
+        {
+            if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert ||
+                (type == LogType.Warning && message.StartsWith(VegetationPartialWarning, StringComparison.Ordinal)))
+                report.errors.Add(message + "\n" + stack);
+        };
+        Application.logMessageReceived += callback;
+        try
+        {
+            var scene = SceneManager.GetActiveScene();
+            if (!scene.isLoaded || scene.path != GrassScene)
+                throw new InvalidOperationException("Grass lifecycle lost its loaded Scene across compilation.");
+            var operation = Find("Omni.Editor.Manager.NativeDraw.Grass.GrassManagerOperation");
+            var scopeType = Find("Omni.Editor.Manager.MaterialScanScope");
+            var method = operation?.GetMethod("SwitchRendering", BindingFlags.Static | BindingFlags.NonPublic);
+            if (method == null || scopeType == null)
+                throw new InvalidOperationException("Shared Grass Manager switch entry is unavailable.");
+            string result = method.Invoke(null, new[] { (object)(phase != "restore"), Enum.Parse(scopeType, "LoadedScenes") }).ToString();
+            // The product has persisted the import request. Only domain reload resumes this stage.
+            if (result == "AwaitingCompilation" && (phase == "convert" || phase == "reenter")) return;
+            string expected = phase == "restore" ? "Restored" : "Applied";
+            record.switchSucceeded = result == expected;
+            record.outcome = result;
+            if (!record.switchSucceeded) throw new InvalidOperationException("Grass Manager switch returned " + result);
+
+            var package = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.omni.rendering/package.json");
+            var urp = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.unity.render-pipelines.universal/package.json");
+            report.packageRoot = package?.resolvedPath;
+            report.packageVersion = package?.version;
+            report.urp = urp?.version;
+            report.urpPath = urp?.resolvedPath;
+            report.pipeline = AssetDatabase.GetAssetPath(QualitySettings.renderPipeline ?? GraphicsSettings.defaultRenderPipeline);
+            if (!EditorSceneManager.SaveScene(scene)) throw new InvalidOperationException("Grass Scene could not be saved.");
+            AssetDatabase.SaveAssets();
+            RecordGrassBinding(phase);
+            Inspect(scene, record, phase);
+            InspectRuntimeState(scene, record);
+            File.WriteAllText(Path.Combine(Output, phase + ".json"), JsonUtility.ToJson(report, true));
+            if (report.errors.Count != 0 || record.missingScripts != 0 || record.shaderErrors.Count != 0 ||
+                (phase == "restore" && record.enabledRadialCameras != 0))
+                throw new InvalidOperationException("Grass lifecycle observations failed at " + phase);
+            if (index == GrassPhases.Length - 1) { FinishGrassLifecycle(null); return; }
+            SessionState.SetInt(GrassSession, index + 1);
+            if (phase == "restore") EditorUtility.RequestScriptReload();
+            else ResumeGrassLifecycle();
+        }
+        catch (Exception error)
+        {
+            record.exception = (error.InnerException ?? error).ToString();
+            File.WriteAllText(Path.Combine(Output, phase + ".json"), JsonUtility.ToJson(report, true));
+            FinishGrassLifecycle(error);
+        }
+        finally { Application.logMessageReceived -= callback; }
+    }
+
+    [Serializable] class GrassBindingReceipt
+    {
+        public string settingsMaterialGuid, grassInstanceGuid, standardShaderGuid, generatedShaderGuid,
+            activeMaterialPath, activeShaderGuid;
+    }
+
+    static void RecordGrassBinding(string phase)
+    {
+        const string source = "Assets/GrassInstancer/";
+        var settings = AssetDatabase.LoadMainAssetAtPath(source + "Scripts/Far sparse grass.asset");
+        if (settings == null) throw new InvalidOperationException("Grass Settings asset is unavailable.");
+        using var serialized = new SerializedObject(settings);
+        var material = serialized.FindProperty("Material")?.objectReferenceValue as Material;
+        if (material == null || material.shader == null) throw new InvalidOperationException("Grass Settings material or shader is unavailable.");
+        string path = AssetDatabase.GetAssetPath(material);
+        var binding = new GrassBindingReceipt
+        {
+            settingsMaterialGuid = AssetDatabase.AssetPathToGUID(path),
+            grassInstanceGuid = AssetDatabase.AssetPathToGUID(source + "Materials/GrassInstance.mat"),
+            standardShaderGuid = AssetDatabase.AssetPathToGUID(source + "Shaders/GrassBillboardIndirect.shader"),
+            generatedShaderGuid = AssetDatabase.AssetPathToGUID("Assets/Radial/GrassIndirect/GrassBillboardIndirect.shader"),
+            activeMaterialPath = path,
+            activeShaderGuid = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(material.shader)),
+        };
+        File.WriteAllText(Path.Combine(Output, phase + ".grass-material.json"), JsonUtility.ToJson(binding, true));
+    }
+
+    static void FinishGrassLifecycle(Exception error)
+    {
+        SessionState.EraseInt(GrassSession);
+        EditorApplication.update -= AdvanceGrassLifecycle;
+        if (error != null) Debug.LogException(error.InnerException ?? error);
+        EditorApplication.Exit(error == null ? 0 : 1);
+    }
 
     static void InspectRuntimeState(Scene scene, SceneRecord record)
     {
@@ -443,7 +575,7 @@ public static class SampleAcceptance
 
     const string VegetationPartialWarning = "[Omni] Terrain vegetation was partially prepared";
 
-    static void Inspect(Scene scene, SceneRecord record)
+    static void Inspect(Scene scene, SceneRecord record, string phase = null)
     {
         var materials = new HashSet<Material>();
         foreach (var root in scene.GetRootGameObjects())
@@ -471,11 +603,14 @@ public static class SampleAcceptance
                 { record.radialCameras++; if (radial.enabled) { record.enabledRadialCameras++; } }
             }
         }
+        // Terrain の Shader 既定 Queue は初回描画で初期化される。各工程で撮影後の値を比較する。
+        Capture(scene, record, phase);
         foreach (var material in materials.OrderBy(AssetDatabase.GetAssetPath))
         {
             string shaderPath = material.shader == null ? "<null>" : AssetDatabase.GetAssetPath(material.shader);
             record.materials.Add(AssetDatabase.GetAssetPath(material) + "|" + material.name + "|" + shaderPath
                 + "|" + (material.shader == null ? "<null>" : material.shader.name) + "|queue=" + material.renderQueue
+                + "|rawQueue=" + material.rawRenderQueue
                 + "|keywords=" + string.Join(",", material.shaderKeywords.OrderBy(k => k)));
             if (material.shader != null && ShaderUtil.ShaderHasError(material.shader))
             { record.shaderErrors.AddRange(ShaderUtil.GetShaderMessages(material.shader)
@@ -484,7 +619,7 @@ public static class SampleAcceptance
         }
     }
 
-    static void Capture(Scene scene, SceneRecord record)
+    static void Capture(Scene scene, SceneRecord record, string step = null)
     {
         var cameras = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<Camera>(true))
             .Where(c => c.enabled && c.gameObject.activeInHierarchy && c.cameraType == CameraType.Game)
@@ -510,7 +645,7 @@ public static class SampleAcceptance
                 texture.ReadPixels(new Rect(0, 0, 640, 360), 0, 0);
                 texture.Apply();
                 string name = AssetDatabase.AssetPathToGUID(record.path) + "-" + record.captures.Count + ".png";
-                string directory = Path.Combine(Output, "captures", Step);
+                string directory = Path.Combine(Output, "captures", step ?? Step);
                 Directory.CreateDirectory(directory);
                 string file = Path.Combine(directory, name);
                 File.WriteAllBytes(file, texture.EncodeToPNG());

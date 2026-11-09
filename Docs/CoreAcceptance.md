@@ -2,7 +2,7 @@
 
 ## 反復の台帳と実行前の計画
 
-新Runは `runtime/Tools/SampleProjectAcceptance` と `runtime/corpus/_maintenance` に実行コードを複製し、`runtime-manifest.json` で照合した保存版workerを起動する。再開も保存版を使う。候補tgzと外部入力は従来の指紋で照合する。Python・Unity等の実行環境は外部前提として保持する。
+新Runは `runtime/Tools/SampleProjectAcceptance` と `runtime/corpus/_maintenance` に実行コードを複製し、`runtime-manifest.json` で照合した保存版workerを起動する。再開も保存版を使う。候補tgzと外部入力は従来の指紋で照合する。Python・Unity等の実行環境は外部前提として保持する。画像判定用 Pillow は、実際に読み込んだ版とパッケージの内容ハッシュを入力指紋に記録する。隔離先へ導入した Pillow を使う場合は、正式入口のプロセスにその親ディレクトリを `PYTHONPATH` として指定する。未導入は `Unavailable` として記録し、画像判定を合格としない。依存関係が変わった場合は同じ Run を再開せず、新しい Run ID を使う。
 
 既存記録の索引を作る場合は `python -B Tools/SampleProjectAcceptance/workflow.py --case <案件JSON> --discover <Runルート...> --output-case <新しい案件JSON> --output <新しいレポートJSON>` を使う。時刻で発見したRunは全て所属未確認として登録し、人または既存の対応記録で照合してからConfirmedへ変更する。元Runは変更しない。画像・ログの診断分類はヒントとして扱う。
 
@@ -61,7 +61,7 @@ $sha = (Get-FileHash -Algorithm SHA256 F:\OmniDistribution\Omni-0.1.0.tgz).Hash
 1. **環境**。Unity の起動ログから完全版と revision、Editor から解決済み URP の版・パス・由来を記録する。UnityUpgrade では変換器の asmdef 制約とロードされたアセンブリを照合する。現行の単一共有変換器はこのコンパイル境界を満たさず、この段階で止まる。ゼロ・複数・未対応時の案内を実機で検証できる製品側の公開導線も未整備であり、判定不能のまま後続を許可しない。
 2. **代表シェーダーと復元**。Terrain Lit、SpeedTree 7 のメッシュ・ビルボード、SpeedTree 8、BakedLit、粒子3種、SSAO／GTAO を候補 Core で生成する。URP 用 SubShader を明示して全 Pass の頂点・フラグメントをコンパイルし、SSAO と GTAO はキーワードを分けて確認する。パス名・段階・キーワード・診断を残し、元 Material と Shader の参照が復元されることを調べる。
 3. **小規模描画**。URP Lit の専用シーンで霧と太陽影を有効にし、標準近距離・Omni 近距離・100m・共通論理座標 `1e21` を撮影する。標準100mも比較用に撮影する。対象あり・非表示の対照画像で RGB の最大チャンネル差が16を超える画素を数え、対象が描かれたことを先に確かめる。標準近距離では太陽影を切った画像、標準100mでは霧を切った画像も撮り、それぞれ同じ指標の画素が16を超えて変わることを確かめる（標準とOmniが一致しても、両方で影や霧が欠けていれば合格にしない）。標準と Omni の対応比較および Omni 近距離と巨大座標では、同じ指標の画素が0を合格条件とする。この専用試験は実サンプルの Terrain、LOD、ビルボード描画を代替しない。
-4. **サンプル**。明示 `-Samples` はその集合のみを確認する。`-Full` を付けた新しい Run ID で全変換対象を走らせる。標準・導入後・変換・再変換・標準復元・再適用を別々の Editor 起動で確認し、既存の版別ランナーの工程を使う。画像は全サンプルで標準との一致を判定する（`sample_visual.py`、閾値は `visual-policy.json`）。導入後（標準）の画像を基準に、変換・再変換・再適用・標準復元の画像でRGBの最大チャンネル差が16を超える画素が0.1%以下なら一致とする。標準の2回の起動（標準・導入後）で画像が食い違う場面、背景だけの場面、撮影できるCameraが無い場面は判定不能とし、合格に数えない。判定不能は `visual-policy.json` の `agreements` に理由・合意者・日付を記録した場合だけ許す。不一致を合意で合格に変えることはできない。fixture専用の判定（outlineの水色画素）がある場合は両方の合格を要する。各サンプルの結果は `visual-parity.json`、サンプルごとの試行の履歴は Run 直下の `sample-attempts.json` に追記する。Pillowは不要。復元後はシーン別の Material・Shader・Queue・keyword の観測を導入直後と比較し、差があれば停止する。Terrain の materialTemplate もこの観測に含める。Omni が Terrain の植生を一部だけ準備した警告（`[Omni] Terrain vegetation was partially prepared`）はエラーとして扱う。Grass は各工程の設定・Material・Shader の GUID を記録し、復元と再適用まで揃わなければ合格にしない。この記録は Grass の実描画や Player 動作の証明には代用しない。
+4. **サンプル**。明示 `-Samples` はその集合のみを確認する。`-Full` を付けた新しい Run ID で全変換対象を走らせる。標準・導入後・変換・再変換・標準復元・再適用を確認し、既存の版別ランナーの工程を使う。Grass の変換以降は一つの Editor セッションで Manager と共通の切り替え処理を呼び、Grass 生成後の再コンパイルをまたいで４工程を確認する。ほかのサンプルは各工程を別々の Editor 起動で確認する。画像は全サンプルで標準との一致を判定する（`sample_visual.py`、閾値は `visual-policy.json`）。導入後（標準）の画像を基準に、変換・再変換・再適用・標準復元の画像でRGBの最大チャンネル差が16を超える画素が0.1%以下なら一致とする。標準の2回の起動（標準・導入後）で画像が食い違う場面、背景だけの場面、撮影できるCameraが無い場面は判定不能とし、合格に数えない。判定不能は `visual-policy.json` の `agreements` に理由・合意者・日付を記録した場合だけ許す。不一致を合意で合格に変えることはできない。fixture専用の判定（outlineの水色画素）がある場合は両方の合格を要する。各サンプルの結果は `visual-parity.json`、サンプルごとの試行の履歴は Run 直下の `sample-attempts.json` に追記する。Pillowは不要。復元後はシーン別の Material・Shader・Queue・keyword の観測を導入直後と比較し、差があれば停止する。Terrain の materialTemplate もこの観測に含める。Omni が Terrain の植生を一部だけ準備した警告（`[Omni] Terrain vegetation was partially prepared`）はエラーとして扱う。Grass は各工程の設定・Material・Shader の GUID を記録し、復元と再適用まで揃わなければ合格にしない。この記録は Grass の実描画や Player 動作の証明には代用しない。
 5. **Player**。`-Full` の全サンプル工程に合格してから、保存済みの変換状態とハッシュが一致する専用コピーで Player をビルドして起動する。既存の Player ハーネスの完了結果、カメラ、画像、エラーを確認する。Build の Scene 一覧は、サンプル工程の開始時に退避した元の `EditorBuildSettings.asset`（SHA-256 付き）から戻し、実行中のコーパスからは読まない。Editor の標準撮影で Game Camera が無かった Scene（Loader 等）だけは、Player でも読込とエラー0を確認し、画像を求めない。Omni の Build 準備 API が見つからない場合はビルドせずに失敗とする。
 
 `-Samples` と `-Full` を省くと工程3まで実行する。`-StopAfter shaders` のように指定するとその工程までで止まり、残りは `NotRun` とする。再開時は同じ候補と対象範囲で `-Resume` を指定し、`-StopAfter` を後の工程に変更または省略できる。指定工程が選択範囲外の場合は拒否する。`player` まで実行するには `-Full` が必要である。ただし `-Samples base,grass,outline -WithPlayer` のように指定すると、その集合だけで Player まで進む先行確認になる。これはリリースの証拠にはならない（正式な Player 受入は `-Full`）。`-StopAfter` は工程の選択であり、Unity の非干渉や GPU を使用しないことの保証ではない。現行の代表 Shader 工程も Direct3D を使うため、共有 BGO の描画経路が未受入の環境では実行しない。
@@ -70,7 +70,7 @@ $sha = (Get-FileHash -Algorithm SHA256 F:\OmniDistribution\Omni-0.1.0.tgz).Hash
 
 制御部分は Unity を起動せずに `python -B Tools/SampleProjectAcceptance/test_accept.py` と `test_visual.py` で確認できる。実行ログがない組合せや Pass は未検証として記録する。
 
-開始前に、この Windows ユーザーの Omni の EditorPrefs を確認する。言語の自動設定（`Omni.L10n.Locale_*` が空）以外の Omni の設定が残っていれば開始しない。EditorPrefs の値と Python の版は入力指紋に含める。
+開始前に、この Windows ユーザーの Omni の EditorPrefs を確認する。Unity が保存する Omni Manager のウィンドウ配置の5項目（`x`、`y`、`w`、`h`、`z`）は判定と入力指紋から除外する。それ以外の Omni の設定は、言語の自動設定（`Omni.L10n.Locale_*` が空）のみ許可し、入力指紋に Python の版と共に含める。
 
 ## 候補の受取証とリリース判定
 

@@ -98,7 +98,7 @@ namespace Omni.Editor.Manager.Tests
 
         /// <summary>
         /// 現在の URP 17.x TerrainLit 実ソースをメモリ上で閉包生成し、Add/Base/Basemap と
-        /// Picking/Selection がすべて生成先の一意 Shader 名へ向くことを確認します。
+        /// Picking/Selection を Base にも配置し、TerrainLit への逆参照を作らないことを確認します。
         /// </summary>
         [Test]
         public void CurrentUrpTerrainClosure_RewritesEveryRequiredReference()
@@ -134,18 +134,22 @@ namespace Omni.Editor.Manager.Tests
                 "TerrainLit は同一 Shader を UsePass 参照してはいけません。");
             StringAssert.Contains("Name \"ScenePickingPass\"", terrainLit);
             StringAssert.Contains("ClipHoles(input.uv);", terrainLit);
+            StringAssert.Contains("#pragma multi_compile_local _ _NORMALMAP", terrainLit);
+            StringAssert.Contains("#pragma multi_compile_local_fragment _ _MASKMAP", terrainLit);
             StringAssert.DoesNotContain(
                 OmniTerrainShaderClosureGenerator.NativeTerrainPickingReference,
                 terrainLit,
                 "生成後 TerrainLit が native Picking Shader へ戻ってはいけません。");
 
-            StringAssert.Contains(
-                "UsePass \"" + generatedLit + "/SceneSelectionPass\"",
-                terrainBase);
+            StringAssert.DoesNotContain("UsePass \"" + generatedLit + "/", terrainBase);
+            StringAssert.Contains("Name \"ScenePickingPass\"", terrainBase);
+            StringAssert.Contains("Name \"SceneSelectionPass\"", terrainBase);
+            StringAssert.Contains("ClipHoles(input.uv);", terrainBase);
+            StringAssert.DoesNotContain(OmniTerrainShaderClosureGenerator.NativeTerrainPickingReference, terrainBase);
             StringAssert.DoesNotContain(
                 OmniTerrainShaderClosureGenerator.NativeTerrainSelectionReference,
                 terrainBase,
-                "Base Pass の Selection 参照は生成 TerrainLit へ向く必要があります。");
+                "Base Pass は自身の Selection パスを持つ必要があります。");
         }
 
         /// <summary>

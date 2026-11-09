@@ -22,8 +22,9 @@ namespace Omni.Editor.BatchRendering
                     if (RadialBatchRendererRegistry.Mode == RadialSceneBatchBackendMode.Legacy) return;
                     RadialSceneBatchRendererService.SetEditorManifestPreparationPending(true);
                     s_LastAutomaticFailure = string.Empty;
+                    bool requireRadial = LoadedScenesContainEnabledRadialCamera();
                     bool prepared = TryEnsureLoadedSceneSidecars(
-                        true, false, out SidecarPreparationResult preparation);
+                        true, false, out SidecarPreparationResult preparation, requireRadial);
                     // 変換やShader変更の直後は、生成したsidecar・Shaderの保存とimportが完了する前の
                     // 状態を基準にHashを記録・検証してしまい、Play中の検証で「stale」になる（または
                     // 保存直後のsidecarが未反映で「incomplete」になる）ことがあります。Play中は
@@ -32,13 +33,13 @@ namespace Omni.Editor.BatchRendering
                     for (int retry = 0;
                          retry < PlayPreparationStabilizeAttempts &&
                          (!prepared ||
-                          !TryValidateLoadedPlayManifest(preparation.Manifest, out _));
+                          !TryValidateLoadedPlayManifest(preparation.Manifest, out _, requireRadial));
                          retry++)
                     {
                         AssetDatabase.SaveAssets();
                         AssetDatabase.Refresh();
                         prepared = TryEnsureLoadedSceneSidecars(
-                            true, false, out preparation);
+                            true, false, out preparation, requireRadial);
                     }
 
                     RecordPreparationReport(
@@ -73,7 +74,8 @@ namespace Omni.Editor.BatchRendering
             try
             {
                 var manifest = AssetDatabase.LoadAssetAtPath<RadialBrgMaterialManifest>(ManifestPath);
-                if (!TryValidateLoadedPlayManifest(manifest, out reason)) return false;
+                if (!TryValidateLoadedPlayManifest(
+                        manifest, out reason, LoadedScenesContainEnabledRadialCamera())) return false;
                 RadialSceneBatchRendererService.SetEditorManifest(manifest);
                 return true;
             }
@@ -86,7 +88,7 @@ namespace Omni.Editor.BatchRendering
 
         /// <summary>ロード済みSceneの正本とsidecarの対応・依存Hashを読み取りだけで検証します。</summary>
         internal static bool TryValidateLoadedPlayManifest(
-            RadialBrgMaterialManifest manifest, out string reason)
+            RadialBrgMaterialManifest manifest, out string reason, bool requireRadial = true)
         {
             reason = string.Empty;
             if (manifest == null)
@@ -104,17 +106,23 @@ namespace Omni.Editor.BatchRendering
             foreach (Material source in sources)
             {
                 if (!entries.TryGetValue(source, out var entry) ||
-                    entry.SidecarMaterial == null || entry.SidecarMaterial.shader == null ||
-                    !entry.SidecarMaterial.enableInstancing)
+                    (!entry.DirectDraw && (entry.SidecarMaterial == null || entry.SidecarMaterial.shader == null ||
+                    !entry.SidecarMaterial.enableInstancing)))
                 {
                     reason = "BRG sidecar is missing: " + AssetDatabase.GetAssetPath(source);
                     return false;
                 }
-                if (!TryResolveBrgShader(source, out Shader radialShader, out reason)) return false;
-                string hash = ComputeDependencyHash(source, entry.SidecarMaterial.shader, radialShader);
-                if (!string.Equals(hash, entry.DependencyHash, StringComparison.Ordinal))
+                if (!requireRadial && IsStandardMaterialDirectDraw(entry) &&
+                    CanKeepStandardMaterialOnRenderer(source))
                 {
-                    reason = DescribeStaleEntry(source, entry, entry.SidecarMaterial.shader, hash);
+                    continue;
+                }
+                if (!TryResolveBrgShader(source, out Shader radialShader, out reason)) return false;
+                Shader expected = GetExpectedBrgShader(radialShader);
+                string hash = expected != null ? ComputeDependencyHash(source, expected, radialShader) : string.Empty;
+                if (!IsEntryCurrent(entry, source, expected, hash))
+                {
+                    reason = DescribeStaleEntry(source, entry, expected, hash);
                     return false;
                 }
             }

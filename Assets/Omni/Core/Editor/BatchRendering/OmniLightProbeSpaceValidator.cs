@@ -448,6 +448,7 @@ namespace Omni.Editor.BatchRendering
 
         private static bool IsEligible(MeshRenderer renderer)
         {
+            if (RadialSceneBrgEditorIntegration.IsDirectDrawRendererForEditor(renderer)) return false;
             if (renderer == null || renderer.gameObject == null ||
                 EditorUtility.IsPersistent(renderer) ||
                 !renderer.gameObject.scene.IsValid() ||

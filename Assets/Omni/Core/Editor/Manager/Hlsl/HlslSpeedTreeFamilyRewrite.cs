@@ -70,22 +70,30 @@ namespace Omni.Editor.Manager.Hlsl
                     "    inputData.positionWS = omniFragmentPositionWSTrue;",
                     ref matches))
                 return Fail("SpeedTree7 physical position anchor changed.");
-            if (!ReplaceOne(ref text,
-                    "        inputData.shadowCoord = input.shadowCoord;",
-                    "        inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(\n" +
-                    "            omniFragmentPositionWSTrue, input.clipPos);",
-                    ref matches) ||
-                !ReplaceOne(ref text,
-                    "        inputData.shadowCoord = TransformWorldToShadowCoord(inputData.positionWS);",
-                    "        inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(\n" +
-                    "            omniFragmentPositionWSTrue, input.clipPos);",
-                    ref matches))
-                return Fail("SpeedTree7 fragment shadow anchor changed.");
-            if (!ReplaceOne(ref text,
-                    "inputData.fogCoord = InitializeInputDataFog(float4(input.positionWS, 1.0)",
-                    "inputData.fogCoord = InitializeInputDataFog(float4(omniFragmentPositionWSTrue, 1.0)",
-                    ref matches))
-                return Fail("SpeedTree7 fog position anchor changed.");
+            if (text.Contains("ShadowCoordInterpolatorAvailable()", StringComparison.Ordinal))
+            {
+                if (!RewriteModernFragment(ref text, "input", ref matches))
+                    return Fail("SpeedTree7 URP 17.7 fragment shadow or distance fog anchor changed.");
+            }
+            else
+            {
+                if (!ReplaceOne(ref text,
+                        "        inputData.shadowCoord = input.shadowCoord;",
+                        "        inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(\n" +
+                        "            omniFragmentPositionWSTrue, input.clipPos);",
+                        ref matches) ||
+                    !ReplaceOne(ref text,
+                        "        inputData.shadowCoord = TransformWorldToShadowCoord(inputData.positionWS);",
+                        "        inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(\n" +
+                        "            omniFragmentPositionWSTrue, input.clipPos);",
+                        ref matches))
+                    return Fail("SpeedTree7 fragment shadow anchor changed.");
+                if (!ReplaceOne(ref text,
+                        "inputData.fogCoord = InitializeInputDataFog(float4(input.positionWS, 1.0)",
+                        "inputData.fogCoord = InitializeInputDataFog(float4(omniFragmentPositionWSTrue, 1.0)",
+                        ref matches))
+                    return Fail("SpeedTree7 fog position anchor changed.");
+            }
 
             if (!ReplaceOne(ref text,
                     "GBufferFragOutput SpeedTree7Frag(SpeedTreeVertexOutput input)",
@@ -132,6 +140,14 @@ namespace Omni.Editor.Manager.Hlsl
 
             string text = source;
             int matches = 0;
+            if (billboard && !ReplaceAll(ref text,
+                    "    InitializeData(input, output.uvHueVariation.xy, output.uvHueVariation.z);",
+                    "    float3 omniBillboardInputCenter = input.vertex.xyz;\n" +
+                    "    InitializeData(input, output.uvHueVariation.xy, output.uvHueVariation.z);\n" +
+                    "#if !defined(SHADOW_CASTER)\n" +
+                    "    if (OmniRadialUsesAnyTransform()) input.vertex.xyz -= omniBillboardInputCenter;\n" +
+                    "#endif", 3, ref matches))
+                return Fail("SpeedTree7 billboard center anchors changed.");
             if (!ReplaceAll(ref text,
                     "    VertexPositionInputs vertexInput = GetVertexPositionInputs(input.vertex.xyz);",
                     "    VertexPositionInputs vertexInput = GetVertexPositionInputs(input.vertex.xyz);\n" +
@@ -147,9 +163,18 @@ namespace Omni.Editor.Manager.Hlsl
             ReplaceAllOptional(ref text,
                 "output.positionWS = vertexInput.positionWS;",
                 "output.positionWS = _OmniRadialTrueWS;", ref matches);
-            ReplaceAllOptional(ref text,
-                "GetShadowCoord(vertexInput)",
-                "OmniGetShadowCoordTrue(vertexInput)", ref matches);
+            if (text.Contains("#if USE_VERTEX_SHADOW_COORD_INTERPOLATOR", StringComparison.Ordinal))
+            {
+                if (!ReplaceOne(ref text, "GetShadowCoord(vertexInput, IsSurfaceTypeTransparent())",
+                        "OmniGetShadowCoordTrue(vertexInput, IsSurfaceTypeTransparent())", ref matches))
+                    return Fail("SpeedTree URP 17.7 vertex shadow anchor changed.");
+            }
+            else
+            {
+                ReplaceAllOptional(ref text,
+                    "GetShadowCoord(vertexInput)",
+                    "OmniGetShadowCoordTrue(vertexInput)", ref matches);
+            }
             ReplaceAllOptional(ref text,
                 "OUTPUT_SH4(vertexInput.positionWS,",
                 "OUTPUT_SH4(_OmniRadialTrueWS,", ref matches);
@@ -202,9 +227,18 @@ namespace Omni.Editor.Manager.Hlsl
                     "    output.positionWS = vertexInput.positionWS;",
                     "    output.positionWS = _OmniRadialTrueWS;", ref matches))
                 return Fail("SpeedTree8 physical vertex position anchor changed.");
-            ReplaceAllOptional(ref text,
-                "GetShadowCoord(vertexInput)",
-                "OmniGetShadowCoordTrue(vertexInput)", ref matches);
+            if (text.Contains("#if USE_VERTEX_SHADOW_COORD_INTERPOLATOR", StringComparison.Ordinal))
+            {
+                if (!ReplaceOne(ref text, "GetShadowCoord(vertexInput, IsSurfaceTypeTransparent())",
+                        "OmniGetShadowCoordTrue(vertexInput, IsSurfaceTypeTransparent())", ref matches))
+                    return Fail("SpeedTree URP 17.7 vertex shadow anchor changed.");
+            }
+            else
+            {
+                ReplaceAllOptional(ref text,
+                    "GetShadowCoord(vertexInput)",
+                    "OmniGetShadowCoordTrue(vertexInput)", ref matches);
+            }
             ReplaceAllOptional(ref text,
                 "OUTPUT_SH4(vertexInput.positionWS,",
                 "OUTPUT_SH4(_OmniRadialTrueWS,", ref matches);
@@ -216,19 +250,27 @@ namespace Omni.Editor.Manager.Hlsl
                     "            input.interpolated.omniDepthPositionOS);\n" +
                     "    inputData.positionWS = omniFragmentPositionWSTrue;", ref matches))
                 return Fail("SpeedTree8 fragment physical position anchor changed.");
-            if (!ReplaceOne(ref text,
-                    "        inputData.shadowCoord = input.interpolated.shadowCoord;",
-                    "        inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(\n" +
-                    "            omniFragmentPositionWSTrue, input.interpolated.clipPos);", ref matches) ||
-                !ReplaceOne(ref text,
-                    "        inputData.shadowCoord = TransformWorldToShadowCoord(inputData.positionWS);",
-                    "        inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(\n" +
-                    "            omniFragmentPositionWSTrue, input.interpolated.clipPos);", ref matches))
-                return Fail("SpeedTree8 fragment shadow anchors changed.");
-            if (!ReplaceOne(ref text,
-                    "InitializeInputDataFog(float4(input.interpolated.positionWS, 1.0)",
-                    "InitializeInputDataFog(float4(omniFragmentPositionWSTrue, 1.0)", ref matches))
-                return Fail("SpeedTree8 fog position anchor changed.");
+            if (text.Contains("ShadowCoordInterpolatorAvailable()", StringComparison.Ordinal))
+            {
+                if (!RewriteModernFragment(ref text, "input.interpolated", ref matches))
+                    return Fail("SpeedTree8 URP 17.7 fragment shadow or distance fog anchor changed.");
+            }
+            else
+            {
+                if (!ReplaceOne(ref text,
+                        "        inputData.shadowCoord = input.interpolated.shadowCoord;",
+                        "        inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(\n" +
+                        "            omniFragmentPositionWSTrue, input.interpolated.clipPos);", ref matches) ||
+                    !ReplaceOne(ref text,
+                        "        inputData.shadowCoord = TransformWorldToShadowCoord(inputData.positionWS);",
+                        "        inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(\n" +
+                        "            omniFragmentPositionWSTrue, input.interpolated.clipPos);", ref matches))
+                    return Fail("SpeedTree8 fragment shadow anchors changed.");
+                if (!ReplaceOne(ref text,
+                        "InitializeInputDataFog(float4(input.interpolated.positionWS, 1.0)",
+                        "InitializeInputDataFog(float4(omniFragmentPositionWSTrue, 1.0)", ref matches))
+                    return Fail("SpeedTree8 fog position anchor changed.");
+            }
 
             if (!ReplaceOne(ref text,
                     "GBufferFragOutput SpeedTree8Frag(SpeedTreeFragmentInput input)",
@@ -259,6 +301,21 @@ namespace Omni.Editor.Manager.Hlsl
 
             text = "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialInject.hlsl") + "\"\n" + text;
             return new HlslRewriteRules.RuleResult { Text = text, MatchCount = matches };
+        }
+
+        private static bool RewriteModernFragment(ref string text, string varying, ref int matches)
+        {
+            const string native = "TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent())";
+            string shadow = "OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, " +
+                varying + ".clipPos, IsSurfaceTypeTransparent())";
+            return ReplaceOne(ref text,
+                    "ShadowCoordInterpolatorAvailable() ? " + varying + ".shadowCoord : " + native,
+                    shadow, ref matches) &&
+                ReplaceOne(ref text, "MainLightShadowsAvailable() ? " + native,
+                    "MainLightShadowsAvailable() ? " + shadow, ref matches) &&
+                ReplaceOne(ref text, "BlendDistanceFog(color.rgb, " + varying + ".clipPos)",
+                    "BlendDistanceFogFromEyeDepth(color.rgb, -TransformWorldToView(inputData.positionWS).z)",
+                    ref matches);
         }
 
         private static bool InsertAfterSetup(

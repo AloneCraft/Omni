@@ -256,7 +256,10 @@ namespace Omni.Editor.Manager
             _ = TrySwitch(RenderingMode.Standard);
         }
 
-        public static RadialRenderingSwitchResult TrySwitch(RenderingMode mode)
+        public static RadialRenderingSwitchResult TrySwitch(RenderingMode mode) =>
+            TrySwitchWithoutGrass(mode);
+
+        internal static RadialRenderingSwitchResult TrySwitchWithoutGrass(RenderingMode mode)
         {
             OmniSwitchActivity.Begin(mode == RenderingMode.Logarithmic
                 ? OmniL10n.Tr("Omni: Switching to Logarithmic rendering")
@@ -291,6 +294,10 @@ namespace Omni.Editor.Manager
         /// Project Material構成のラジオ判定へ混ぜず、ロード済みScene切替からも変更しません。
         /// </summary>
         public static RadialRenderingSwitchResult TrySwitchProjectMaterials(
+            RenderingMode mode,IEnumerable<Material> materials) =>
+            TrySwitchProjectMaterialsWithoutGrass(mode,materials);
+
+        internal static RadialRenderingSwitchResult TrySwitchProjectMaterialsWithoutGrass(
             RenderingMode mode,IEnumerable<Material> materials)
         {
             var unique=new HashSet<Material>();
@@ -654,7 +661,7 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// 標準へ戻すとき、URPの共有SSAOを対数用の接続から URP 原本へ戻します（決定9）。
+        /// 標準へ戻すとき、Omni が接続した SSAO と ScreenSpaceShadows を URP 原本へ戻します。
         /// 戻せなくても切替は失敗にせず、理由を警告に残します（外部で値が変えられていた場合を含む）。
         /// </summary>
         internal static void RestoreStandardRendererResources()
@@ -663,23 +670,34 @@ namespace Omni.Editor.Manager
             LastRendererResourceWarning = string.Empty;
             try
             {
-                if (!Omni.Editor.Build.OmniSsaoResourceAdapter.IsConnectedToGenerated())
-                {
-                    return;
-                }
-
-                if (!Omni.Editor.Build.OmniSsaoResourceAdapter.TryRestore(out string error))
-                {
-                    string message = OmniL10n.Tr(
-                        "[RadialSwitch] SSAO could not be restored to the standard URP shader: {0}", error);
-                    LastRendererResourceWarning = message;
-                    Debug.LogWarning(message);
-                }
+                if (Omni.Editor.Build.OmniSsaoResourceAdapter.IsConnectedToGenerated() &&
+                    !Omni.Editor.Build.OmniSsaoResourceAdapter.TryRestore(out string error))
+                    RecordWarning("SSAO", error);
             }
             catch (Exception exception)
             {
-                LastRendererResourceWarning = exception.Message;
-                Debug.LogWarning("[RadialSwitch] SSAO restore failed: " + exception.Message);
+                RecordWarning("SSAO", exception.Message);
+            }
+
+            try
+            {
+                if (Omni.Editor.Build.OmniScreenSpaceShadowsAdapter.IsAnyConnected() &&
+                    !Omni.Editor.Build.OmniScreenSpaceShadowsAdapter.TryRestore(out string error))
+                    RecordWarning("ScreenSpaceShadows", error);
+            }
+            catch (Exception exception)
+            {
+                RecordWarning("ScreenSpaceShadows", exception.Message);
+            }
+
+            void RecordWarning(string resource, string reason)
+            {
+                string message = OmniL10n.Tr(
+                    "[RadialSwitch] {0} could not be restored to the standard URP shader: {1}", resource, reason);
+                if (LastRendererResourceWarning.Length != 0)
+                    LastRendererResourceWarning += Environment.NewLine;
+                LastRendererResourceWarning += message;
+                Debug.LogWarning(message);
             }
         }
 

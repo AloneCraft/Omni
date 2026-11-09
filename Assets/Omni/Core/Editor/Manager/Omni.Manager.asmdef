@@ -3,6 +3,7 @@
   "rootNamespace": "Omni.Editor.Manager",
   "references": [
     "Radial.Runtime",
+    "Omni.VersionedConversion",
     "Omni.Converter",
     "Omni.Editor",
     "Omni.BatchRendering.Runtime",

@@ -41,6 +41,8 @@ namespace Omni.Converter{
             /// 空の場合（この記録が無い旧Entry）は取り除きません。
             /// </summary>
             public string[] OriginalSavedPropertyNames=Array.Empty<string>();
+            public bool OriginalPersistedNamesKnown;
+            public string[] OriginalPersistedPropertyNames=Array.Empty<string>();
             /// <summary>
             /// 適用前のMaterialの保存内容（<c>EditorJsonUtility.ToJson</c>）です。標準へ戻すとき、適用中に
             /// Materialが変わっていなければ（<see cref="AppliedStateHash"/>が一致すれば）、APIで戻した後に
@@ -49,6 +51,8 @@ namespace Omni.Converter{
             /// keyword（<c>m_InvalidKeywords</c>）を落とすため、APIだけでは <c>.mat</c> が元と一致しません。
             /// 空の場合（この記録が無い旧Entry）はAPIで戻すだけです。
             /// </summary>
+            public string OriginalMaterialFile=string.Empty;
+            public bool RestorePending;
             public string OriginalStateJson=string.Empty;
             /// <summary>
             /// <see cref="OriginalStateJson"/>を書いたEditorの起動の識別子です。<c>EditorJsonUtility.ToJson</c>はShaderとTextureの参照を

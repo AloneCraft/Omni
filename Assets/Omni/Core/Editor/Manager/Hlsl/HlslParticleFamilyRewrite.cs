@@ -157,14 +157,47 @@ namespace Omni.Editor.Manager.Hlsl
                 return Fail("Particle fragment physical position anchor changed.");
             matches += count;
 
-            if (!ReplaceOne(ref text,
+            // URP 17.7 uses the fragment eye depth directly for distance fog.
+            bool useDistanceFog = Count(text, "ShaderLibrary/DistanceFog.hlsl") == 1;
+            if (useDistanceFog)
+            {
+                const string eyeDepth = "-TransformWorldToView(inputData.positionWS).z";
+                string oldFog = unlit
+                    ? "BlendDistanceFogExposed(finalColor.rgb, input.clipPos, inputData.preExposureMultiplier)"
+                    : "BlendDistanceFog(color.rgb, input.clipPos)";
+                string newFog = unlit
+                    ? "BlendDistanceFogColorFromEyeDepth(finalColor.rgb, " + eyeDepth +
+                      ", unity_FogColor.rgb * inputData.preExposureMultiplier)"
+                    : "BlendDistanceFogFromEyeDepth(color.rgb, " + eyeDepth + ")";
+                if (!ReplaceOne(ref text, oldFog, newFog, out count))
+                    return Fail("Particle distance fog anchor changed.");
+            }
+            else if (!ReplaceOne(ref text,
                     "    inputData.fogCoord = InitializeInputDataFog(float4(input.positionWS.xyz, 1.0), input.positionWS.w);",
                     "    inputData.fogCoord = InitializeInputDataFog(float4(inputData.positionWS, 1.0), input.positionWS.w);",
                     out count))
                 return Fail("Particle physical fog position anchor changed.");
             matches += count;
 
-            if (!unlit)
+            if (!unlit && useDistanceFog)
+            {
+                const string shadow = "OmniGetFragmentShadowCoordTrue(" +
+                    "omniFragmentPositionWSTrue, input.clipPos, IsSurfaceTypeTransparent())";
+                const string native = "TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent())";
+                if (!ReplaceOne(ref text, "ShadowCoordInterpolatorAvailable() ? input.shadowCoord : " + native,
+                        shadow, out count))
+                    return Fail("Particle URP 17.7 interpolated shadow anchor changed.");
+                matches += count;
+                if (!ReplaceOne(ref text, "MainLightShadowsAvailable() ? " + native,
+                        "MainLightShadowsAvailable() ? " + shadow, out count))
+                    return Fail("Particle URP 17.7 fragment shadow anchor changed.");
+                matches += count;
+                if (!ReplaceOne(ref text, "GetShadowCoord(vertexInput, IsSurfaceTypeTransparent())",
+                        "OmniGetShadowCoordTrue(vertexInput, IsSurfaceTypeTransparent())", out count))
+                    return Fail("Particle URP 17.7 vertex shadow anchor changed.");
+                matches += count;
+            }
+            else if (!unlit)
             {
                 if (!ReplaceOne(ref text,
                         "    inputData.shadowCoord = input.shadowCoord;",
@@ -235,9 +268,10 @@ namespace Omni.Editor.Manager.Hlsl
 
             if (lit)
             {
+                string vertexLightType = useDistanceFog ? "URP_LIGHT_ACCUM3" : "half3";
                 if (!ReplaceOne(ref text,
-                        "    half3 vertexLight = VertexLighting(vertexInput.positionWS, half3(normalInput.normalWS));",
-                        "    half3 vertexLight = VertexLighting(_OmniRadialTrueWS, half3(normalInput.normalWS));",
+                        "    " + vertexLightType + " vertexLight = VertexLighting(vertexInput.positionWS, half3(normalInput.normalWS));",
+                        "    " + vertexLightType + " vertexLight = VertexLighting(_OmniRadialTrueWS, half3(normalInput.normalWS));",
                         out count))
                     return Fail("Lit Particle vertex lighting anchor changed.");
                 matches += count;

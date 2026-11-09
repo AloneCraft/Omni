@@ -119,7 +119,7 @@ namespace Omni.Editor.BatchRendering
                     foreach (MeshRenderer renderer in
                              requirement.GetComponentsInChildren<MeshRenderer>(true))
                     {
-                        if (renderer == null ||
+                        if (renderer == null || RadialSceneBrgEditorIntegration.IsDirectDrawRendererForEditor(renderer) ||
                             renderer.lightProbeUsage == LightProbeUsage.Off ||
                             renderer.probeAnchor != null ||
                             renderer.GetComponentInParent<OmniLightProbeSpace>() != space)

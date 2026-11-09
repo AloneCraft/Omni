@@ -220,8 +220,7 @@ namespace Omni.Editor.SceneViewNavigation
             bounds = default;
             renderers = new List<Renderer>();
             Renderer[] candidates = Object.FindObjectsByType<Renderer>(
-                FindObjectsInactive.Exclude,
-                FindObjectsSortMode.None);
+                FindObjectsInactive.Exclude);
             bool hasBounds = false;
             for (int index = 0; index < candidates.Length; index++)
             {

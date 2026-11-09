@@ -95,6 +95,8 @@ namespace Omni
         /// <summary>完全patch辺の頂点数です。</summary>
         public const int PatchVertexResolution = PatchQuadResolution + 1;
 
+        private const int HeightNormalSampleRadius = 1;
+
         private sealed class PatchRecord
         {
             internal RectInt SampleRect;
@@ -110,6 +112,10 @@ namespace Omni
             internal Terrain Terrain;
             internal TerrainData TerrainData;
             internal Material MaterialTemplate;
+            internal Material PatchMaterial;
+            internal long MaterialTemplateCrc;
+            internal readonly Texture2D[] NormalMaps = new Texture2D[MaxBasePassLayers];
+            internal readonly Texture2D[] MaskMaps = new Texture2D[MaxBasePassLayers];
             internal int HeightmapResolution;
             internal int HolesResolution;
             internal Vector3 Size;
@@ -166,6 +172,7 @@ namespace Omni
             {
                 if (CountDirty(record) == 0)
                 {
+                    RefreshPatchMaterial(record);
                     diagnostics = CreateDiagnostics(record);
                     return true;
                 }
@@ -198,7 +205,7 @@ namespace Omni
         /// </summary>
         /// <param name="terrain">変更されたTerrainです。未登録の場合は何もしません。</param>
         /// <param name="changedSamples">
-        /// 変更されたheightmap sample矩形です。境界sampleを共有する隣接patchも再構築対象にします。
+        /// 変更されたheightmap sample矩形です。境界法線が参照する隣接sampleの変更も再構築対象にします。
         /// </param>
         public static void MarkHeightmapDirty(Terrain terrain, RectInt changedSamples)
         {
@@ -219,10 +226,15 @@ namespace Omni
                 return;
             }
 
+            var affectedSamples = new RectInt(
+                changedSamples.xMin - HeightNormalSampleRadius,
+                changedSamples.yMin - HeightNormalSampleRadius,
+                changedSamples.width + 2 * HeightNormalSampleRadius,
+                changedSamples.height + 2 * HeightNormalSampleRadius);
             for (int i = 0; i < record.Patches.Count; i++)
             {
                 PatchRecord patch = record.Patches[i];
-                if (patch != null && patch.SampleRect.Overlaps(changedSamples))
+                if (patch != null && patch.SampleRect.Overlaps(affectedSamples))
                 {
                     patch.Dirty = true;
                 }
@@ -259,6 +271,18 @@ namespace Omni
             if (terrain.TryGetComponent(out RadialTerrainVegetationBinding binding) && binding.enabled)
                 RadialTerrainVegetationBackend.TryPrepare(terrain, destination, out _);
             return destination.Count > countBefore;
+        }
+
+        /// <summary>Mesh と Billboard の両方を描画対象として取得します。</summary>
+        public static bool TryGetAllPatchRenderers(Terrain terrain, List<Renderer> destination)
+        {
+            if (terrain == null || destination == null || !s_Records.TryGetValue(terrain, out TerrainRecord record) ||
+                record.State != RadialTerrainBackendState.Ready) return false;
+            int before = destination.Count;
+            foreach (var patch in record.Patches) if (patch?.Renderer != null) destination.Add(patch.Renderer);
+            if (terrain.TryGetComponent(out RadialTerrainVegetationBinding binding) && binding.enabled)
+                RadialTerrainVegetationBackend.TryPrepareAll(terrain, destination, out _);
+            return destination.Count > before;
         }
 
         /// <summary>
@@ -361,6 +385,7 @@ namespace Omni
                 record.OriginalDrawHeightmap = terrain.drawHeightmap;
 
                 ValidateTerrainData(record.TerrainData);
+                RefreshPatchMaterial(record);
                 CreateAllPatches(record);
                 if (record.Patches.Count == 0)
                 {
@@ -405,6 +430,7 @@ namespace Omni
 
             if (CountDirty(record) == 0)
             {
+                RefreshPatchMaterial(record);
                 diagnostics = CreateDiagnostics(record);
                 return true;
             }
@@ -412,6 +438,7 @@ namespace Omni
             try
             {
                 record.State = RadialTerrainBackendState.Rebuilding;
+                RefreshPatchMaterial(record);
                 for (int i = 0; i < record.Patches.Count; i++)
                 {
                     PatchRecord patch = record.Patches[i];
@@ -428,7 +455,7 @@ namespace Omni
                     Mesh previous = patch.Mesh;
                     patch.Mesh = replacement;
                     patch.Filter.sharedMesh = replacement;
-                    CopyTerrainMaterialState(record.Terrain, patch.Renderer);
+                    CopyTerrainMaterialState(record, patch.Renderer);
                     patch.Dirty = false;
                     DestroyUnityObject(previous);
                 }
@@ -478,7 +505,7 @@ namespace Omni
             filter.sharedMesh = mesh;
             MeshRenderer renderer = patchObject.AddComponent<MeshRenderer>();
             renderer.enabled = record.Terrain.enabled;
-            CopyTerrainMaterialState(record.Terrain, renderer);
+            CopyTerrainMaterialState(record, renderer);
 
             return new PatchRecord
             {
@@ -508,26 +535,46 @@ namespace Omni
                 throw new ArgumentOutOfRangeException(nameof(sampleRect), "patchは最低2×2 sampleが必要です。");
             }
 
-            float[,] heights = data.GetHeights(
-                sampleRect.xMin, sampleRect.yMin, vertexWidth, vertexHeight);
+            int resolution = data.heightmapResolution;
+            int heightMinX = Mathf.Max(0, sampleRect.xMin - HeightNormalSampleRadius);
+            int heightMinZ = Mathf.Max(0, sampleRect.yMin - HeightNormalSampleRadius);
+            int heightWidth = Mathf.Min(resolution, sampleRect.xMax + HeightNormalSampleRadius) - heightMinX;
+            int heightHeight = Mathf.Min(resolution, sampleRect.yMax + HeightNormalSampleRadius) - heightMinZ;
+            float[,] heights = data.GetHeights(heightMinX, heightMinZ, heightWidth, heightHeight);
             bool[,] holes = GetPatchHoles(data, sampleRect);
             int vertexCount = vertexWidth * vertexHeight;
             var vertices = new Vector3[vertexCount];
+            var normals = new Vector3[vertexCount];
             var uvs = new Vector2[vertexCount];
-            float denominator = data.heightmapResolution - 1;
+            float denominator = resolution - 1;
             Vector3 size = data.size;
+            Vector3 sampleScale = data.heightmapScale;
+            int heightOffsetX = sampleRect.xMin - heightMinX;
+            int heightOffsetZ = sampleRect.yMin - heightMinZ;
 
+            // 同じ高さサンプルを共有し、パッチの継ぎ目にも同じ法線を割り当てます。
             for (int z = 0; z < vertexHeight; z++)
             {
+                int heightZ = z + heightOffsetZ;
+                int lowerZ = Mathf.Max(0, heightZ - HeightNormalSampleRadius);
+                int upperZ = Mathf.Min(heightHeight - 1, heightZ + HeightNormalSampleRadius);
                 for (int x = 0; x < vertexWidth; x++)
                 {
+                    int heightX = x + heightOffsetX;
+                    int lowerX = Mathf.Max(0, heightX - HeightNormalSampleRadius);
+                    int upperX = Mathf.Min(heightWidth - 1, heightX + HeightNormalSampleRadius);
                     int index = z * vertexWidth + x;
                     float normalizedX = (sampleRect.xMin + x) / denominator;
                     float normalizedZ = (sampleRect.yMin + z) / denominator;
                     vertices[index] = new Vector3(
                         normalizedX * size.x,
-                        heights[z, x] * size.y,
+                        heights[heightZ, heightX] * size.y,
                         normalizedZ * size.z);
+                    float slopeX = (heights[heightZ, upperX] - heights[heightZ, lowerX]) * size.y /
+                        ((upperX - lowerX) * sampleScale.x);
+                    float slopeZ = (heights[upperZ, heightX] - heights[lowerZ, heightX]) * size.y /
+                        ((upperZ - lowerZ) * sampleScale.z);
+                    normals[index] = new Vector3(-slopeX, 1.0f, -slopeZ).normalized;
                     uvs[index] = new Vector2(normalizedX, normalizedZ);
                 }
             }
@@ -558,9 +605,9 @@ namespace Omni
 
             var mesh = new Mesh();
             mesh.vertices = vertices;
+            mesh.normals = normals;
             mesh.uv = uvs;
             mesh.triangles = triangles.ToArray();
-            mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             return mesh;
         }
@@ -581,14 +628,72 @@ namespace Omni
             return data.GetHoles(sampleRect.xMin, sampleRect.yMin, quadWidth, quadHeight);
         }
 
-        private static void CopyTerrainMaterialState(Terrain terrain, MeshRenderer renderer)
+        private static void RefreshPatchMaterial(TerrainRecord record)
         {
+            Material source = record.MaterialTemplate;
+            if (source == null) return;
+
+            bool mapsChanged = false;
+            bool hasNormal = false;
+            bool hasMask = false;
+            for (int i = 0; i < MaxBasePassLayers; i++)
+            {
+                TerrainLayer layer = i < record.Layers.Length ? record.Layers[i] : null;
+                Texture2D normal = layer != null ? layer.normalMapTexture : null;
+                Texture2D mask = layer != null ? layer.maskMapTexture : null;
+                mapsChanged |= !ReferenceEquals(record.NormalMaps[i], normal) ||
+                    !ReferenceEquals(record.MaskMaps[i], mask);
+                record.NormalMaps[i] = normal;
+                record.MaskMaps[i] = mask;
+                hasNormal |= normal != null;
+                hasMask |= mask != null;
+            }
+
+            // Native Terrain がレイヤーから選ぶバリアントを、独立した MeshRenderer にも渡します。
+            // 元の Terrain Material は他の Terrain と共有できるため、変更は一時 Material に限定します。
+            bool needsNormal = hasNormal && source.shader.keywordSpace.FindKeyword("_NORMALMAP").isValid &&
+                !source.IsKeywordEnabled("_NORMALMAP");
+            bool needsMask = hasMask && source.shader.keywordSpace.FindKeyword("_MASKMAP").isValid &&
+                !source.IsKeywordEnabled("_MASKMAP");
+            if (record.PatchMaterial == null && (needsNormal || needsMask))
+            {
+                record.PatchMaterial = new Material(source)
+                {
+                    name = source.name + " (Omni Terrain Patch)",
+                    hideFlags = HideFlags.HideAndDontSave,
+                };
+                mapsChanged = true;
+            }
+
+            if (record.PatchMaterial != null)
+            {
+                long crc = source.ComputeCRC();
+                if (mapsChanged || record.MaterialTemplateCrc != crc || record.PatchMaterial.shader != source.shader)
+                {
+                    record.PatchMaterial.shader = source.shader;
+                    record.PatchMaterial.CopyPropertiesFromMaterial(source);
+                    if (needsNormal) record.PatchMaterial.EnableKeyword("_NORMALMAP");
+                    if (needsMask) record.PatchMaterial.EnableKeyword("_MASKMAP");
+                    record.MaterialTemplateCrc = crc;
+                }
+            }
+
+            if (!mapsChanged) return;
+            foreach (PatchRecord patch in record.Patches)
+            {
+                CopyTerrainMaterialState(record, patch.Renderer);
+            }
+        }
+
+        private static void CopyTerrainMaterialState(TerrainRecord record, MeshRenderer renderer)
+        {
+            Terrain terrain = record.Terrain;
             if (terrain == null || renderer == null)
             {
                 return;
             }
 
-            renderer.sharedMaterial = terrain.materialTemplate;
+            renderer.sharedMaterial = record.PatchMaterial != null ? record.PatchMaterial : record.MaterialTemplate;
             var block = new MaterialPropertyBlock();
             // GetSplatMaterialPropertyBlockは利用者がSetSplatMaterialPropertyBlockで設定した値だけを返し、
             // Terrainが描画時に渡す制御テクスチャやレイヤーの値を含みません。patchはTerrainの外で描くため、
@@ -783,6 +888,9 @@ namespace Omni
             }
 
             record.Patches.Clear();
+            DestroyUnityObject(record.PatchMaterial);
+            record.PatchMaterial = null;
+            record.MaterialTemplateCrc = 0;
         }
 
         private static RadialTerrainPatchDiagnostics CreateDiagnostics(TerrainRecord record)

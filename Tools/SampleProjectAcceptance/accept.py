@@ -73,6 +73,11 @@ def inspect_visual_safely(runner, directory, check):
 NO_CAMERA_VARIABLE = "OMNI_ACCEPT_NO_CAMERA_SCENES"
 BUILD_SETTINGS = "ProjectSettings/EditorBuildSettings.asset"
 NO_CAMERA_NOTE = "Unavailable: no active Game camera"
+MANAGER_WINDOW_LAYOUT = re.compile(r"Omni\.Editor\.Manager\.OmniManagerWindow[xywhz]_h[0-9]+")
+
+
+def is_acceptance_editor_pref(name):
+    return name.startswith("Omni") and MANAGER_WINDOW_LAYOUT.fullmatch(name) is None
 
 
 def omni_editor_prefs():
@@ -93,7 +98,7 @@ def omni_editor_prefs():
             except OSError:
                 break
             index += 1
-            if name.startswith("Omni"):
+            if is_acceptance_editor_pref(name):
                 result[name] = (value.rstrip(b"\0").decode("utf-8", "replace")
                                 if isinstance(value, bytes) else value)
     return result
@@ -387,6 +392,26 @@ def digest_tree(root, folders=None):
     return result.hexdigest()
 
 
+def image_dependency_identity():
+    """Bind image checks and resume to the Pillow code actually imported by this worker."""
+    try:
+        import PIL
+        from PIL import Image  # Import the extension as well as the package metadata.
+    except ModuleNotFoundError as error:
+        if error.name != "PIL" and not (error.name or "").startswith("PIL."):
+            raise
+        return {"status": "Unavailable"}
+    root = filesystem_path(Path(PIL.__file__).resolve().parent)
+    fingerprint = hashlib.sha256()
+    for path in sorted(root.rglob("*")):
+        if not path.is_file() or "__pycache__" in path.parts or path.suffix in (".pyc", ".pyo"):
+            continue
+        inside(filesystem_path(path.resolve()), root)
+        fingerprint.update(path.relative_to(root).as_posix().encode() + b"\0")
+        fingerprint.update(bytes.fromhex(harness.sha(path)))
+    return {"status": "Available", "version": PIL.__version__, "sha256": fingerprint.hexdigest()}
+
+
 def identity(config, profile, args, sources, requested):
     return {
         "profile": args.profile, "environment": profile,
@@ -404,6 +429,7 @@ def identity(config, profile, args, sources, requested):
                     for name, path in sources.items()},
         "requested": requested, "full": args.full, "withPlayer": getattr(args, "with_player", False),
         "editorPrefs": omni_editor_prefs(), "python": sys.version,
+        "imageDependency": image_dependency_identity(),
         "firstSamples": getattr(args, "first_samples", []) or [],
     }
 
@@ -550,8 +576,11 @@ class Execution:
         for step, method in steps:
             if step == "installed":
                 self.install(run, name, project)
-            self.unity(run, name, project, step, method)
-            if name == "grass":
+            if name == "grass" and step == "convert":
+                self.unity(run, name, project, "grass-lifecycle", "GrassLifecycle")
+            elif name != "grass" or step in ("baseline", "installed"):
+                self.unity(run, name, project, step, method)
+            if name == "grass" and step in ("baseline", "installed"):
                 self.sample_runner.record_grass_material(project, directory, step)
             if self.sample_runner.inspect_stage(directory, step, self.profile) != "Passed":
                 raise RuntimeError(f"Failed acceptance observations: {directory / (step + '.json')}")

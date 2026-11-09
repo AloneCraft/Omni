@@ -42,6 +42,7 @@ namespace Omni.Editor.Manager.Hlsl
     {
         /// <summary>コメントを除外して採取した#pragma targetの数値部分。条件付き指定も保持します。</summary>
         internal readonly List<(int Start, int End, float Version)> Targets = new();
+        internal readonly List<(string Name, bool Unconditional)> VertexEntries = new();
         internal readonly List<HlslInclude> Includes = new List<HlslInclude>();
         /// <summary>乗っ取り対象シンボルが「呼び出しとして」現れたオフセット。</summary>
         internal readonly List<int> HookRefOffsets = new List<int>();
@@ -156,7 +157,16 @@ namespace Omni.Editor.Manager.Hlsl
                     while (p < lineEnd && char.IsWhiteSpace(src[p])) p++;
                     int nameStart = p;
                     while (p < lineEnd && IsIdentPart(src[p])) p++;
-                    if (src.Substring(nameStart, p - nameStart) != "target") return;
+                    string pragma = src.Substring(nameStart, p - nameStart);
+                    if (pragma == "vertex")
+                    {
+                        while (p < lineEnd && char.IsWhiteSpace(src[p])) p++;
+                        int entryStart = p;
+                        while (p < lineEnd && IsIdentPart(src[p])) p++;
+                        if (p > entryStart) result.VertexEntries.Add((src.Substring(entryStart, p - entryStart), unconditional));
+                        return;
+                    }
+                    if (pragma != "target") return;
                     while (p < lineEnd && char.IsWhiteSpace(src[p])) p++;
                     int numberStart = p;
                     while (p < lineEnd && (char.IsDigit(src[p]) || src[p] == '.')) p++;

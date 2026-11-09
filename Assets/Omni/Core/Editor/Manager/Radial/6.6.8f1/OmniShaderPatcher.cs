@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Security.Cryptography;
 using System.Text;
 using Omni.Editor.Manager.Hlsl;
 using Omni.Editor.Manager.ShaderLab;
@@ -183,6 +184,7 @@ namespace Omni.Editor.Manager.Radial
             UnsupportedNoHookCallSite,
             ConflictingHookRedefinition,
             FailedParse,
+            UnsupportedInlineDepthUnverified,
         }
 
         internal sealed class PassDiagnostic
@@ -199,6 +201,7 @@ namespace Omni.Editor.Manager.Radial
                 Outcome == InjectionOutcome.FailedNoGuardReached ||
                 Outcome == InjectionOutcome.FailedIncompleteIncludeGraph ||
                 Outcome == InjectionOutcome.UnsupportedNoHookCallSite ||
+                Outcome == InjectionOutcome.UnsupportedInlineDepthUnverified ||
                 Outcome == InjectionOutcome.ConflictingHookRedefinition ||
                 Outcome == InjectionOutcome.FailedParse;
 
@@ -304,6 +307,18 @@ namespace Omni.Editor.Manager.Radial
             else
             {
                 result.Text = spatialMapping.Text;
+            }
+            string beforeInlineDepth = result.Text;
+            result.Text = HlslInlineDepthRewrite.Apply(beforeInlineDepth);
+            foreach (HlslInlineDepthRewrite.DepthDiagnostic d in
+                     HlslInlineDepthRewrite.FindUnverified(beforeInlineDepth, result.Text))
+            {
+                result.Diagnostics.Add(new PassDiagnostic {
+                    SubShaderIndex = d.SubShaderIndex, PassIndex = d.PassIndex,
+                    PassLabel = d.PassLabel, LightMode = d.LightMode,
+                    Outcome = InjectionOutcome.UnsupportedInlineDepthUnverified,
+                    Detail = "Inline Radial depth consistency is not verified for this pass."
+                });
             }
             result.Parsed = true;
             return result;
@@ -997,6 +1012,7 @@ namespace Omni.Editor.Manager.Radial
             bool redefinesHook = false;
             bool reachesPipeline = false;
             bool reachesFullscreen = false;
+            bool usesCoreBlitInclude = false;
             string unresolvedSample = null;
 
             var facts = new FileFacts[elems.Count];
@@ -1020,6 +1036,9 @@ namespace Omni.Editor.Manager.Radial
                 if (f.RedefinesHook) redefinesHook = true;
                 if (f.ReachesPipelinePackage) reachesPipeline = true;
                 if (f.ReachesFullscreenMarker) reachesFullscreen = true;
+                if (f.Complete && e.Include.Unconditional && string.Equals(e.Include.RawPath,
+                    "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl",
+                    StringComparison.OrdinalIgnoreCase)) usesCoreBlitInclude = true;
             }
 
             // ── R5: 「乗っ取るべき呼び出し」の最初の位置 ──────────────
@@ -1088,7 +1107,14 @@ namespace Omni.Editor.Manager.Radial
             //       URP の OnTileUberPost.shader は Hidden/ が付いておらず、しかも
             //       XR 可視性メッシュのパスは実ジオメトリを描いて TransformObjectToHClip を
             //       本当に呼ぶため、名前でも呼び出しの有無でも判別できません。
-            if (reachesFullscreen)
+            // Blit.hlslの参照だけでは判定しません。公式の全画面頂点Vertを
+            // 無条件で選ぶPassだけが対象で、独自の物体頂点エントリは通常どおり解析します。
+            bool usesCoreBlitVertex = !anyIncomplete && usesCoreBlitInclude && bodyScan.VertexEntries.Count == 1 &&
+                bodyScan.VertexEntries[0].Unconditional && bodyScan.VertexEntries[0].Name == "Vert";
+            bool usesKnownGBufferFullscreen = !anyIncomplete && guardFirst >= 0 && firstRef < 0 &&
+                bodyScan.VertexEntries.Count == 1 && bodyScan.VertexEntries[0].Unconditional &&
+                bodyScan.VertexEntries[0].Name == "GBufferVisPassVertex" && IsKnownGBufferVisualization(source);
+            if (reachesFullscreen || usesCoreBlitVertex || usesKnownGBufferFullscreen)
             {
                 result.Diagnostics.Add(Diag(sub, pass, InjectionOutcome.SkippedFullscreenPass));
                 return;
@@ -1158,6 +1184,19 @@ namespace Omni.Editor.Manager.Radial
 
         // ── パッチ 6: シーンビュー選択(Picking / SceneSelectionPass) ──────────────
         //
+        // URP RenderGraph Samples 17.0.3 の GBuffer 可視化は、SV_VertexID から画面座標を作り、
+        // フラグメントは GBuffer の色を読む。ソース全体の一致を要求して、同名の独自パスと区別する。
+        private static bool IsKnownGBufferVisualization(string source)
+        {
+            string normalized = source.Replace("\r\n", "\n").Replace('\r', '\n').Trim();
+            using (var sha = SHA256.Create())
+            {
+                byte[] digest = sha.ComputeHash(Encoding.UTF8.GetBytes(normalized));
+                return BitConverter.ToString(digest).Replace("-", "") ==
+                    "BBC666AF03AB7B4BAE9091E9410846891BC3377DFF882D5CF077282A408D2769";
+            }
+        }
+
         // 対数(Radial)ワープは頂点シェーダーだけが知っている情報で、GameObject の実座標
         // (Transform.position / メッシュ頂点)は変えない。Unity エディタのシーンビュー・
         // クリック選択は、シェーダーに LightMode=Picking / LightMode=SceneSelectionPass の

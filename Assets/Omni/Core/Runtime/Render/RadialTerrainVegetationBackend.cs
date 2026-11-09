@@ -15,10 +15,11 @@ namespace Omni
     {
         private sealed class Item
         {
-            internal MeshRenderer Renderer;
+            internal Renderer Renderer;
+            internal BillboardAsset BillboardClone;
             internal Transform PoseSource;
             internal int GrassPrototype = -1;
-            internal bool Tree;
+            internal Transform TreeAnchor;
             internal bool Detail;
             internal Bounds LocalDetailBounds;
             internal bool AuthoredEnabled = true;
@@ -32,23 +33,28 @@ namespace Omni
             internal string Error;
             internal readonly List<GameObject> Roots = new List<GameObject>();
             internal readonly List<Mesh> Meshes = new List<Mesh>();
+            internal readonly List<BillboardAsset> Billboards = new List<BillboardAsset>();
+            internal readonly Dictionary<BillboardAsset, BillboardAsset> BillboardClones = new Dictionary<BillboardAsset, BillboardAsset>();
             internal readonly List<Item> Items = new List<Item>();
             internal readonly List<string> Diagnostics = new List<string>();
         }
         private static readonly Dictionary<Terrain, Record> s_Records = new Dictionary<Terrain, Record>();
-        private static readonly Dictionary<MeshRenderer, Transform> s_Poses = new Dictionary<MeshRenderer, Transform>();
+        private static readonly Dictionary<Renderer, Transform> s_Poses = new Dictionary<Renderer, Transform>();
+        private static readonly Dictionary<Renderer, Bounds> s_BillboardLocalBounds = new Dictionary<Renderer, Bounds>();
 
         public static bool TryPrepare(Terrain terrain, List<MeshRenderer> destination, out string reason)
         {
+            if (destination == null) { reason = null; return false; }
+            var all = new List<Renderer>();
+            if (!TryPrepareAll(terrain, all, out reason)) return false;
+            foreach (Renderer renderer in all) if (renderer is MeshRenderer mesh) destination.Add(mesh);
+            return true;
+        }
+
+        public static bool TryPrepareAll(Terrain terrain, List<Renderer> destination, out string reason)
+        {
             reason = null;
             if (terrain == null || terrain.terrainData == null || destination == null) return false;
-            // 植生の根はTerrainの子としてLogical階層へ接続します。親にLogical Transformが無いTerrainでは
-            // 親子合成が成立しない（試験で組み立てが戻らなくなった）ので、Fail Closedで準備しません。
-            if (!terrain.TryGetComponent(out Omni.Logical.Transform _))
-            {
-                reason = "Terrain vegetation requires the Terrain to have an Omni Logical Transform.";
-                return false;
-            }
             var binding = terrain.GetComponent<RadialTerrainVegetationBinding>();
             if (binding == null || binding.SourceData != terrain.terrainData)
             {
@@ -86,23 +92,33 @@ namespace Omni
             => !ReferenceEquals(terrain, null) && s_Records.TryGetValue(terrain, out Record record)
                 ? (IReadOnlyList<string>)record.Diagnostics : Array.Empty<string>();
 
-        public static bool TryGetPoseSource(MeshRenderer renderer, out Transform source)
+        public static bool TryGetPoseSource(Renderer renderer, out Transform source)
             => s_Poses.TryGetValue(renderer, out source) && source != null;
+
+        public static bool TryGetBillboardLocalBounds(Renderer renderer, out Bounds bounds)
+            => s_BillboardLocalBounds.TryGetValue(renderer, out bounds);
 
         public static void SetCameraVisibility(Terrain terrain, Camera camera, bool requested)
         {
             if (!s_Records.TryGetValue(terrain, out Record record)) return;
             Omni.Logical.RenderPose cameraPose = default;
             bool hasCamera = camera != null && Omni.Logical.RenderPose.TryResolve(camera.transform, out cameraPose);
+            Transform lastTree = null;
+            bool lastTreeInRange = false;
             foreach (Item item in record.Items)
             {
                 bool visible = requested && item.AuthoredEnabled && hasCamera;
-                if (visible && item.Tree)
+                if (visible && item.TreeAnchor != null)
                 {
-                    visible = Omni.Logical.RenderPose.TryResolve(item.PoseSource, out Omni.Logical.RenderPose pose) &&
-                        Omni.Logical.Position3.TryDifference(pose.Position, cameraPose.Position, out Omni.Logical.Vector3 relative) &&
-                        relative.TryToFloat3(out Unity.Mathematics.float3 finite) &&
-                        Unity.Mathematics.math.lengthsq(finite) <= terrain.treeDistance * terrain.treeDistance;
+                    if (item.TreeAnchor != lastTree)
+                    {
+                        lastTree = item.TreeAnchor;
+                        lastTreeInRange = Omni.Logical.RenderPose.TryResolve(lastTree, out Omni.Logical.RenderPose pose) &&
+                            Omni.Logical.Position3.TryDifference(pose.Position, cameraPose.Position, out Omni.Logical.Vector3 relative) &&
+                            relative.TryToFloat3(out Unity.Mathematics.float3 finite) &&
+                            Unity.Mathematics.math.lengthsq(finite) <= terrain.treeDistance * terrain.treeDistance;
+                    }
+                    visible = lastTreeInRange;
                 }
                 if (visible && item.Detail)
                     visible = WithinDetailDistance(item, cameraPose, terrain.detailObjectDistance);
@@ -141,20 +157,31 @@ namespace Omni
             foreach (Record record in s_Records.Values) DestroyContents(record);
             s_Records.Clear();
             s_Poses.Clear();
+            s_BillboardLocalBounds.Clear();
         }
         private static void DestroyContents(Record record)
         {
             foreach (Item item in record.Items)
-                if (item.Renderer != null) s_Poses.Remove(item.Renderer);
-            foreach (GameObject root in record.Roots) Destroy(root);
+                if (item.Renderer != null) { s_Poses.Remove(item.Renderer); s_BillboardLocalBounds.Remove(item.Renderer); }
+            foreach (GameObject root in record.Roots) DestroyRoot(root);
             foreach (Mesh mesh in record.Meshes) Destroy(mesh);
-            record.Items.Clear(); record.Roots.Clear(); record.Meshes.Clear(); record.Ready = false;
+            foreach (BillboardAsset billboard in record.Billboards) Destroy(billboard);
+            record.Items.Clear(); record.Roots.Clear(); record.Meshes.Clear(); record.Billboards.Clear(); record.BillboardClones.Clear(); record.Ready = false;
         }
         private static void Destroy(Object value)
         {
             if (value == null) return;
             if (Application.isPlaying) Object.Destroy(value); else Object.DestroyImmediate(value);
         }
+        private static void DestroyRoot(GameObject root)
+        {
+            if (root == null) return;
+            foreach (LODGroup group in root.GetComponentsInChildren<LODGroup>(true))
+                RadialLodGroupPresentation.UnregisterGenerated(group);
+            root.SetActive(false);
+            Destroy(root);
+        }
+
         private static GameObject Root(Record record, string name)
         {
             var owner = new GameObject(name) { hideFlags = HideFlags.HideAndDontSave, layer = record.Terrain.gameObject.layer };
@@ -179,7 +206,7 @@ namespace Omni
                 }
                 if (failedPrototypes.Contains(prototypeIndex)) continue;
                 GameObject prefab = prototypes[prototypeIndex].prefab;
-                int rootCount = record.Roots.Count, itemCount = record.Items.Count;
+                int rootCount = record.Roots.Count, itemCount = record.Items.Count, billboardCount = record.Billboards.Count;
                 try
                 {
                     if (prefab == null) throw new InvalidOperationException("Missing tree prefab.");
@@ -187,31 +214,41 @@ namespace Omni
                     root.transform.localPosition = Vector3.Scale(instance.position, data.size);
                     root.transform.localRotation = Quaternion.Euler(0f, instance.rotation * Mathf.Rad2Deg, 0f);
                     root.transform.localScale = new Vector3(instance.widthScale, instance.heightScale, instance.widthScale);
-                    // Terrain-relative値のままLogical階層へ接続し、巨大な絶対座標へ先に変換しない。
-                    root.AddComponent<Omni.Logical.Transform>();
-                    CloneTreeNode(record, prefab.transform, root.transform);
+                    var renderers = new Dictionary<Renderer, Renderer>();
+                    var groups = new List<(LODGroup Source, GameObject Destination)>();
+                    CloneTreeNode(record, prefab.transform, root.transform, root.transform, renderers, groups);
+                    foreach (var entry in groups)
+                    {
+                        LODGroup group = CloneTreeLods(entry.Source, entry.Destination, renderers);
+                        RadialLodGroupPresentation.RegisterGenerated(group, root.GetComponentInParent<Omni.Logical.Transform>());
+                    }
                 }
                 catch (Exception exception)
                 {
                     failedPrototypes.Add(prototypeIndex);
-                    RollBackPartialItems(record, rootCount, itemCount);
+                    RollBackPartialItems(record, rootCount, itemCount, billboardCount);
                     record.Diagnostics.Add("tree prototype " + prototypeIndex + " (" + (prefab != null ? prefab.name : "null") + ") skipped: " + exception.Message);
                 }
             }
             // 失敗したprototypeは、先に成功したinstanceも含めて外す（同じprototypeの木が一部だけ残らないように）。
             if (failedPrototypes.Count > 0) RemoveTreeInstancesOfPrototypes(record, data, failedPrototypes);
         }
-        private static void RollBackPartialItems(Record record, int rootCount, int itemCount)
+        private static void RollBackPartialItems(Record record, int rootCount, int itemCount, int billboardCount)
         {
             for (int i = record.Items.Count - 1; i >= itemCount; --i)
             {
-                if (record.Items[i].Renderer != null) s_Poses.Remove(record.Items[i].Renderer);
+                if (record.Items[i].Renderer != null) { s_Poses.Remove(record.Items[i].Renderer); s_BillboardLocalBounds.Remove(record.Items[i].Renderer); }
                 record.Items.RemoveAt(i);
             }
             for (int i = record.Roots.Count - 1; i >= rootCount; --i)
             {
-                Destroy(record.Roots[i]);
+                DestroyRoot(record.Roots[i]);
                 record.Roots.RemoveAt(i);
+            }
+            for (int i = record.Billboards.Count - 1; i >= billboardCount; --i)
+            {
+                ForgetBillboard(record, record.Billboards[i]);
+                record.Billboards.RemoveAt(i);
             }
         }
         private static void RemoveTreeInstancesOfPrototypes(Record record, TerrainData data, HashSet<int> prototypes)
@@ -227,17 +264,39 @@ namespace Omni
                     prototypes.Contains(data.GetTreeInstance(instanceIndex).prototypeIndex))
                 {
                     foreach (Item item in record.Items)
-                        if (item.Renderer != null && item.Renderer.transform.IsChildOf(root.transform)) s_Poses.Remove(item.Renderer);
+                        if (item.Renderer != null && item.Renderer.transform.IsChildOf(root.transform))
+                        {
+                            s_Poses.Remove(item.Renderer);
+                            s_BillboardLocalBounds.Remove(item.Renderer);
+                        }
                     record.Items.RemoveAll(item => item.Renderer != null && item.Renderer.transform.IsChildOf(root.transform));
-                    Destroy(root);
+                    DestroyRoot(root);
                 }
                 else kept.Add(root);
             }
             record.Roots.Clear();
             record.Roots.AddRange(kept);
+            for (int i = record.Billboards.Count - 1; i >= 0; --i)
+            {
+                BillboardAsset clone = record.Billboards[i];
+                bool used = false;
+                foreach (Item item in record.Items) if (item.BillboardClone == clone) { used = true; break; }
+                if (!used) { ForgetBillboard(record, clone); record.Billboards.RemoveAt(i); }
+            }
         }
-        private static void CloneTreeNode(Record record, Transform source, Transform parent)
+        private static void ForgetBillboard(Record record, BillboardAsset clone)
         {
+            BillboardAsset key = null;
+            foreach (var pair in record.BillboardClones) if (pair.Value == clone) { key = pair.Key; break; }
+            if (key != null) record.BillboardClones.Remove(key);
+            Destroy(clone);
+        }
+        private static void CloneTreeNode(Record record, Transform source, Transform parent, Transform treeAnchor,
+            Dictionary<Renderer, Renderer> renderers, List<(LODGroup Source, GameObject Destination)> groups)
+        {
+            if (source.GetComponent<SkinnedMeshRenderer>() != null)
+                throw new InvalidOperationException("The tree contains a non-mesh renderer: " + source.name);
+
             var owner = new GameObject(source.name) { hideFlags = HideFlags.HideAndDontSave, layer = record.Terrain.gameObject.layer };
             owner.transform.SetParent(parent, false);owner.transform.localPosition = source.localPosition;
             owner.transform.localRotation = source.localRotation;owner.transform.localScale = source.localScale;
@@ -254,13 +313,68 @@ namespace Omni
                 renderer.shadowCastingMode = authored.shadowCastingMode;renderer.receiveShadows = authored.receiveShadows;
                 renderer.lightProbeUsage = authored.lightProbeUsage;renderer.reflectionProbeUsage = authored.reflectionProbeUsage;
                 renderer.renderingLayerMask = authored.renderingLayerMask;
-                record.Items.Add(new Item { Renderer = renderer, PoseSource = owner.transform, Tree = true, AuthoredEnabled = authored.enabled });s_Poses.Add(renderer, owner.transform);
+                record.Items.Add(new Item { Renderer = renderer, PoseSource = owner.transform, TreeAnchor = treeAnchor, AuthoredEnabled = authored.enabled });s_Poses.Add(renderer, owner.transform);
+                renderers.Add(authored, renderer);
             }
-            // 複数LODを黙って重ねない。選択経路の実装前は、そのprototypeを明示的に外す。
-            LODGroup lod = source.GetComponent<LODGroup>();
-            if (lod != null && lod.lodCount > 1) throw new InvalidOperationException("Multi-LOD tree selection is not implemented.");
-            if (source.GetComponent<SkinnedMeshRenderer>() != null) throw new InvalidOperationException("Skinned tree source is not supported.");
-            foreach (Transform child in source) CloneTreeNode(record, child, owner.transform);
+            if (source.TryGetComponent(out BillboardRenderer authoredBillboard))
+            {
+                BillboardAsset original = authoredBillboard.billboard;
+                if (original == null || original.material == null || !record.Binding.TryResolve(original.material, out Material radial))
+                    throw new InvalidOperationException("Missing generated billboard material: " + source.name);
+                if (!record.BillboardClones.TryGetValue(original, out BillboardAsset copy))
+                {
+                    copy = Object.Instantiate(original);
+                    if (copy == null) throw new InvalidOperationException("Could not clone billboard: " + source.name);
+                    copy.hideFlags = HideFlags.HideAndDontSave;
+                    copy.material = radial;
+                    record.Billboards.Add(copy);
+                    record.BillboardClones.Add(original, copy);
+                }
+                var renderer = owner.AddComponent<BillboardRenderer>();
+                renderer.billboard = copy;
+                s_BillboardLocalBounds.Add(renderer, renderer.localBounds);
+                renderer.enabled = authoredBillboard.enabled;
+                renderer.shadowCastingMode = authoredBillboard.shadowCastingMode;
+                renderer.receiveShadows = authoredBillboard.receiveShadows;
+                renderer.lightProbeUsage = authoredBillboard.lightProbeUsage;
+                renderer.reflectionProbeUsage = authoredBillboard.reflectionProbeUsage;
+                renderer.renderingLayerMask = authoredBillboard.renderingLayerMask;
+                record.Items.Add(new Item { Renderer = renderer, BillboardClone = copy, PoseSource = owner.transform, TreeAnchor = treeAnchor, AuthoredEnabled = authoredBillboard.enabled });
+                s_Poses.Add(renderer, owner.transform);
+                renderers.Add(authoredBillboard, renderer);
+            }
+            if (source.TryGetComponent(out LODGroup group))
+                groups.Add((group, owner));
+            foreach (Transform child in source) CloneTreeNode(record, child, owner.transform, treeAnchor, renderers, groups);
+            owner.SetActive(source.gameObject.activeSelf);
+        }
+
+        private static LODGroup CloneTreeLods(LODGroup source, GameObject destination,
+            Dictionary<Renderer, Renderer> renderers)
+        {
+            LOD[] levels = source.GetLODs();
+            for (int levelIndex = 0; levelIndex < levels.Length; levelIndex++)
+            {
+                Renderer[] originals = levels[levelIndex].renderers;
+                var copies = new Renderer[originals.Length];
+                for (int rendererIndex = 0; rendererIndex < originals.Length; rendererIndex++)
+                {
+                    Renderer original = originals[rendererIndex];
+                    if (original != null && !renderers.TryGetValue(original, out copies[rendererIndex]))
+                        throw new InvalidOperationException("Tree LOD references a renderer outside the cloned mesh hierarchy: " + original.name);
+                }
+                levels[levelIndex].renderers = copies;
+            }
+
+            var group = destination.AddComponent<LODGroup>();
+            group.SetLODs(levels);
+            group.localReferencePoint = source.localReferencePoint;
+            group.size = source.size;
+            group.fadeMode = source.fadeMode;
+            group.animateCrossFading = source.animateCrossFading;
+            group.lastLODBillboard = source.lastLODBillboard;
+            group.enabled = source.enabled;
+            return group;
         }
 
         private static void BuildDetails(Record record)
@@ -271,9 +385,15 @@ namespace Omni
             {
                 DetailPrototype prototype = prototypes[prototypeIndex];
                 Material radial = record.Binding.GetDetailMaterial(prototypeIndex);
-                int rootCount = record.Roots.Count, itemCount = record.Items.Count, meshCount = record.Meshes.Count;
+                int rootCount = record.Roots.Count, itemCount = record.Items.Count, meshCount = record.Meshes.Count, billboardCount = record.Billboards.Count;
                 try
                 {
+                Mesh sourceMesh = null;
+                if (prototype.usePrototypeMesh)
+                {
+                    MeshFilter filter = prototype.prototype != null ? prototype.prototype.GetComponent<MeshFilter>() : null;
+                    sourceMesh = record.Binding.ResolveDetailMesh(prototypeIndex, filter != null ? filter.sharedMesh : null);
+                }
                 for (int z = 0; z < data.detailPatchCount; ++z)
                 for (int x = 0; x < data.detailPatchCount; ++x)
                 {
@@ -281,7 +401,7 @@ namespace Omni
                     if (instances.Length == 0) continue;
                     if (radial == null) throw new InvalidOperationException("Missing generated detail material " + prototypeIndex);
                     Mesh mesh = prototype.usePrototypeMesh
-                        ? DetailMesh(prototype, instances) : GrassMesh(prototype, instances);
+                        ? DetailMesh(sourceMesh, instances) : GrassMesh(prototype, instances);
                     mesh.name = "Radial Terrain Detail " + prototypeIndex + " " + x + "," + z;mesh.hideFlags = HideFlags.DontSave;record.Meshes.Add(mesh);
                     GameObject owner = Root(record, mesh.name);owner.AddComponent<MeshFilter>().sharedMesh = mesh;
                     MeshRenderer renderer = owner.AddComponent<MeshRenderer>();renderer.sharedMaterial = radial;
@@ -292,25 +412,41 @@ namespace Omni
                 catch (Exception exception)
                 {
                     for (int i = record.Meshes.Count - 1; i >= meshCount; --i) { Destroy(record.Meshes[i]); record.Meshes.RemoveAt(i); }
-                    RollBackPartialItems(record, rootCount, itemCount);
+                    RollBackPartialItems(record, rootCount, itemCount, billboardCount);
                     record.Diagnostics.Add("detail prototype " + prototypeIndex + " skipped: " + exception.Message);
                 }
             }
         }
-        private static Mesh DetailMesh(DetailPrototype prototype, DetailInstanceTransform[] instances)
+        private static Mesh DetailMesh(Mesh source, DetailInstanceTransform[] instances)
         {
-            MeshFilter source = prototype.prototype != null ? prototype.prototype.GetComponent<MeshFilter>() : null;
-            if (source == null || source.sharedMesh == null || source.sharedMesh.subMeshCount != 1)
+            if (source == null || source.subMeshCount != 1 || source.vertexCount == 0)
                 throw new InvalidOperationException("Native mesh detail requires one root mesh/submesh.");
+            if (!Application.isEditor && !source.isReadable)
+                throw new InvalidOperationException("The mesh detail is not readable in Player. Reapply Omni conversion to this Terrain.");
             var combines = new CombineInstance[instances.Length];
             for (int index = 0; index < instances.Length; ++index)
             {
                 DetailInstanceTransform instance = instances[index];
-                combines[index] = new CombineInstance { mesh = source.sharedMesh, transform = Matrix4x4.TRS(
+                combines[index] = new CombineInstance { mesh = source, transform = Matrix4x4.TRS(
                     new Vector3(instance.posX, instance.posY, instance.posZ), Quaternion.Euler(0f, instance.rotationY * Mathf.Rad2Deg, 0f),
                     new Vector3(instance.scaleXZ, instance.scaleY, instance.scaleXZ)) };
             }
-            var mesh = new Mesh { indexFormat = IndexFormat.UInt32 };mesh.CombineMeshes(combines, true, true);mesh.RecalculateBounds();return mesh;
+            var mesh = new Mesh { indexFormat = IndexFormat.UInt32 };
+            try
+            {
+                mesh.CombineMeshes(combines, true, true);
+                long expectedIndices = (long)source.GetIndexCount(0) * instances.Length;
+                if (mesh.vertexCount == 0 || mesh.subMeshCount != 1 || expectedIndices == 0 ||
+                    mesh.GetIndexCount(0) != expectedIndices)
+                    throw new InvalidOperationException("Combining native mesh detail produced incomplete geometry.");
+                mesh.RecalculateBounds();
+                return mesh;
+            }
+            catch
+            {
+                Destroy(mesh);
+                throw;
+            }
         }
         private static Mesh GrassMesh(DetailPrototype prototype, DetailInstanceTransform[] instances)
         {

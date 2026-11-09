@@ -320,6 +320,10 @@ namespace Omni.Editor.Manager.Hlsl
             if (string.IsNullOrEmpty(src))
                 return Fail(OmniL10n.Tr("The LitForwardPass source is empty."));
 
+            if (src.Contains("#if USE_VERTEX_SHADOW_COORD_INTERPOLATOR", StringComparison.Ordinal) &&
+                src.Contains("ShadowCoordInterpolatorAvailable()", StringComparison.Ordinal))
+                return ApplyUrp177LitLightingSpaceRules(src);
+
             // 既に完全な契約へ変換済みなら、そのまま返して冪等性を保証します。
             // 部分的なsidecarを完了済みと誤認しないため、画素物理位置・Logical視線・法線・
             // SH・fragment shadow・fogの全マーカーを揃って確認します。途中生成物は再適用して
@@ -500,6 +504,60 @@ namespace Omni.Editor.Manager.Hlsl
                     "Could not replace the mapped position interpolator ({0}).", count));
             matches += count;
 
+            return new RuleResult { Text = text, MatchCount = matches };
+        }
+
+        // URP 17.7 uses runtime shadow selection and SampleProbeSHVertex. Keep the old Lit
+        // rewrite for the previous upstream layout and validate this layout's anchors independently.
+        private static RuleResult ApplyUrp177LitLightingSpaceRules(string src)
+        {
+            const string shadow = "OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS, IsSurfaceTypeTransparent())";
+            if (src.Contains("inputData.positionWS = omniFragmentPositionWSTrue;", StringComparison.Ordinal) &&
+                src.Contains("OmniGetLogicalVertexNormalInputs(", StringComparison.Ordinal) &&
+                src.Contains("SampleProbeSHVertex(omniPositionWSTrue,", StringComparison.Ordinal) &&
+                src.Contains("OmniGetShadowCoordTrue(vertexInput, IsSurfaceTypeTransparent())", StringComparison.Ordinal) &&
+                src.Contains(shadow, StringComparison.Ordinal))
+                return new RuleResult { Text = src, MatchCount = 0 };
+
+            if (src.Contains("InitializeInputDataFog(", StringComparison.Ordinal) ||
+                !src.Contains("DistanceFog.hlsl", StringComparison.Ordinal))
+                return Fail(OmniL10n.Tr("The URP 17.7 Lit fog contract has changed."));
+
+            RuleResult included = InsertShadowSpaceInclude(src);
+            if (included.Failed) return included;
+            string text = included.Text;
+            int matches = included.MatchCount;
+            var edits = new (string Before, string After, int ExpectedCount)[]
+            {
+                ("#if defined(REQUIRES_WORLD_SPACE_POS_INTERPOLATOR)\n    inputData.positionWS = input.positionWS;\n#endif",
+                 "    float3 omniFragmentPositionWSTrue =\n        OmniRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS);\n    inputData.positionWS = omniFragmentPositionWSTrue;", 1),
+                ("GetWorldSpaceNormalizeViewDir(input.positionWS)",
+                 "(half3)OmniRadialReconstructLogicalViewDirection(input.omniDepthPositionOS)", 1),
+                ("ShadowCoordInterpolatorAvailable() ? input.shadowCoord : TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent())",
+                 "OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS, IsSurfaceTypeTransparent())", 1),
+                ("MainLightShadowsAvailable() ? TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent())",
+                 "MainLightShadowsAvailable() ? OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS, IsSurfaceTypeTransparent())", 1),
+                ("    VertexPositionInputs vertexInput = GetVertexPositionInputs(input.positionOS.xyz);",
+                 "    VertexPositionInputs vertexInput = GetVertexPositionInputs(input.positionOS.xyz);\n    float3 omniPositionWSTrue = _OmniRadialTrueWS;", 1),
+                ("GetVertexNormalInputs(input.normalOS, input.tangentOS)",
+                 "OmniGetLogicalVertexNormalInputs(input.normalOS, input.tangentOS)", 1),
+                ("VertexLighting(vertexInput.positionWS, normalInput.normalWS)",
+                 "VertexLighting(omniPositionWSTrue, normalInput.normalWS)", 1),
+                ("GetWorldSpaceNormalizeViewDir(vertexInput.positionWS)",
+                 "(half3)OmniGetLogicalViewDirection(input.positionOS.xyz)", 1),
+                ("SampleProbeSHVertex(vertexInput.positionWS, output.normalWS.xyz, viewDirWS",
+                 "SampleProbeSHVertex(omniPositionWSTrue, output.normalWS.xyz, viewDirWS", 2),
+                ("output.positionWS = vertexInput.positionWS;",
+                 "output.positionWS = omniPositionWSTrue;", 1),
+                ("GetShadowCoord(vertexInput, IsSurfaceTypeTransparent())",
+                 "OmniGetShadowCoordTrue(vertexInput, IsSurfaceTypeTransparent())", 1),
+            };
+            foreach (var edit in edits)
+            {
+                if (!ReplaceAllExactly(ref text, edit.Before, edit.After, "URP 17.7 Lit", edit.ExpectedCount, out int count))
+                    return Fail(OmniL10n.Tr("URP 17.7 Lit anchor mismatch ({0}): {1}", count, edit.Before));
+                matches += count;
+            }
             return new RuleResult { Text = text, MatchCount = matches };
         }
 

@@ -14,6 +14,21 @@
 #ifndef OMNI_RADIAL_WARP_INCLUDED
 #define OMNI_RADIAL_WARP_INCLUDED
 
+// Test-only globals. View-space X/Y and W continue to come from the actual URP projection.
+// x enables split projection, y enables physical Graph raster, zw hold GPU projection row Z.
+float4 _RadialGlobal_SplitProjection;
+bool OmniRadialSplitProjectionEnabled() { return _RadialGlobal_SplitProjection.x > 0.5f; }
+float4 OmniRadialMappedProjectionDepthRow() { return float4(0, 0, _RadialGlobal_SplitProjection.zw); }
+
+float4x4 OmniRadialRasterProjection(float4x4 physical)
+{
+    if (OmniRadialSplitProjectionEnabled())
+        physical[2] = OmniRadialMappedProjectionDepthRow();
+    return physical;
+}
+
+
+
 // C#: RadialGlobalRenderSystem の SmoothLogModeValue・IdentityModeValue と一致させること。
 #define OMNI_RADIAL_MODE_SMOOTHLOG          0.0
 

@@ -28,6 +28,22 @@
     #error "RadialShadowSpace.hlsl was included before Shadows.hlsl. The shadow-space fix would be silently absent."
 #endif
 
+// URP 17.7 Shadows.hlsl defines USE_VERTEX_SHADOW_COORD_INTERPOLATOR (even when it is 0).
+#if defined(USE_VERTEX_SHADOW_COORD_INTERPOLATOR)
+float4 OmniGetShadowCoordTrue(VertexPositionInputs vertexInput, bool isSurfaceTypeTransparent)
+{
+    vertexInput.positionWS = _OmniRadialTrueWS;
+    return GetShadowCoord(vertexInput, isSurfaceTypeTransparent);
+}
+
+float4 OmniGetFragmentShadowCoordTrue(
+    float3 physicalWorldPosition, float4 fragmentPositionCS, bool isSurfaceTypeTransparent)
+{
+    if (_MAIN_LIGHT_SHADOWS_SCREEN && !isSurfaceTypeTransparent)
+        return float4(GetNormalizedScreenSpaceUV(fragmentPositionCS), fragmentPositionCS.z, 1.0f);
+    return TransformWorldToShadowCoord(physicalWorldPosition, isSurfaceTypeTransparent);
+}
+#else
 /// GetShadowCoord(VertexPositionInputs) の置き換え先です。実座標
 /// （RadialVertexHooks.hlsl の _OmniRadialTrueWS）から影座標を計算する点だけが
 /// 本家と異なります。
@@ -64,5 +80,7 @@ float4 OmniGetFragmentShadowCoordTrue(
     return TransformWorldToShadowCoord(physicalWorldPosition);
 #endif
 }
+
+#endif // USE_VERTEX_SHADOW_COORD_INTERPOLATOR
 
 #endif // OMNI_RADIAL_SHADOW_SPACE_INCLUDED

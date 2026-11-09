@@ -143,6 +143,71 @@ namespace Omni
             s_ProjectionOverridden.Add(camera);
         }
 
+        /// <summary>
+        /// Keep Unity's automatic physical projection for native shadow setup,
+        /// while publishing the existing mapped depth row for raster consumers.
+        /// A containing physical frustum preserves every existing bounds producer.
+        /// Other projection shapes keep the established mapped-camera path.
+        /// </summary>
+        internal static bool TryUsePhysicalShadowProjection(Camera camera,out Vector4 splitProjection)
+        {
+            splitProjection=Vector4.zero;
+            if(camera==null||camera.orthographic||camera.stereoEnabled)
+            {
+                return false;
+            }
+
+            Matrix4x4 mappedProjection=camera.projectionMatrix;
+            bool hadState=s_ProjectionStates.TryGetValue(camera,out CameraProjectionState state);
+            if(!hadState)
+            {
+                state=new CameraProjectionState(camera);
+            }
+            if(!state.UseAutomaticProjectionDuringOverride)
+            {
+                return false;
+            }
+
+            float mappedNear=camera.nearClipPlane;
+            float mappedFar=camera.farClipPlane;
+            bool mappedIsAutomatic=IsAutomaticProjection(camera,in mappedProjection);
+            bool accepted=false;
+            try
+            {
+                camera.nearClipPlane=state.NearClipPlane;
+                camera.ResetProjectionMatrix();
+                Matrix4x4 physicalProjection=camera.projectionMatrix;
+                if(!RadialSplitProjectionContract.TryCreate(
+                    in physicalProjection,in mappedProjection,out RadialSplitProjectionContract contract)||
+                    !(contract.PhysicalFrustumContainsMappedFrustum||(mappedIsAutomatic&&state.NearClipPlane<=mappedNear))||
+                    !RadialSplitProjectionContract.TryGetGpuDepthRow(
+                        in physicalProjection,in mappedProjection,out Vector4 depthRow)||
+                    !RadialSplitProjectionContract.TryPackGpuDepthRow(
+                        in depthRow,physicalRaster:true,out splitProjection))
+                {
+                    return false;
+                }
+
+                if(!hadState)
+                {
+                    s_ProjectionStates.Add(camera,state);
+                }
+                s_ProjectionOverridden.Add(camera);
+                accepted=true;
+                return true;
+            }
+            finally
+            {
+                if(!accepted)
+                {
+                    camera.nearClipPlane=mappedNear;
+                    camera.farClipPlane=mappedFar;
+                    camera.ResetProjectionMatrix();
+                    splitProjection=Vector4.zero;
+                }
+            }
+        }
+
         /// <summary>一時投影を解除し、上書き前のnear/far/投影行列へ戻します。</summary>
         internal static void Restore(Camera camera)
         {

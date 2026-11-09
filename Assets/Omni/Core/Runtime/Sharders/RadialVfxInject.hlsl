@@ -495,11 +495,14 @@ float OmniVfxSampleDepthForSoftParticle(float4 posSS)
         return depth;
     float4 curve = OmniRadialCameraCurveValue();
     float2 screenUV = GetNormalizedScreenSpaceUV(posSS.xy);
-    float4 viewH = mul(UNITY_MATRIX_I_P, ComputeClipSpacePosition(screenUV, depth));
-    float3 view = viewH.xyz / viewH.w;
+    float3 view = OmniRadialResolveMappedView(UNITY_MATRIX_I_P,
+        ComputeClipSpacePosition(screenUV, OmniRadialSplitProjectionEnabled() ? OmniRadialNdcFromRawDepth(depth) : depth),
+        depth, OmniRadialMappedProjectionDepthRow(), OmniRadialSplitProjectionEnabled());
     float sceneDistance = length(view);
     float sceneDepth = abs(view.z);
-    float selfDepth = LinearEyeDepth(posSS.z, _ZBufferParams);
+    float selfDepth = OmniRadialSplitProjectionEnabled()
+        ? OmniRadialDecodePerspectiveEyeDepth(posSS.z, OmniRadialMappedProjectionDepthRow())
+        : LinearEyeDepth(posSS.z, _ZBufferParams);
     if (!(sceneDistance > 0.0f) || !(sceneDepth > 0.0f) || !(selfDepth > 0.0f))
         return depth;
     float cosine = sceneDepth / sceneDistance;
@@ -524,8 +527,9 @@ float3 OmniVfxDecalComputeWorldSpacePosition(float2 positionSS, float depth, flo
         !OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_DECAL_PROJECTOR))
         return ComputeWorldSpacePosition(positionSS, depth, inverseViewProjection);
 
-    float4 mappedViewH = mul(UNITY_MATRIX_I_P, ComputeClipSpacePosition(positionSS, depth));
-    float3 mappedView = mappedViewH.xyz / mappedViewH.w;
+    float3 mappedView = OmniRadialResolveMappedView(UNITY_MATRIX_I_P,
+        ComputeClipSpacePosition(positionSS, OmniRadialSplitProjectionEnabled() ? OmniRadialNdcFromRawDepth(depth) : depth),
+        depth, OmniRadialMappedProjectionDepthRow(), OmniRadialSplitProjectionEnabled());
     float3 mappedCameraRelative =
         OmniRadialCameraViewRow0Value().xyz * mappedView.x +
         OmniRadialCameraViewRow1Value().xyz * mappedView.y +

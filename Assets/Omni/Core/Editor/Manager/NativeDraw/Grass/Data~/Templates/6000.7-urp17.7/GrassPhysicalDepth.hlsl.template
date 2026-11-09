@@ -1,0 +1,23 @@
+#ifndef OMNI_GRASS_PHYSICAL_DEPTH_INCLUDED
+#define OMNI_GRASS_PHYSICAL_DEPTH_INCLUDED
+#include "Packages/com.omni.rendering/Runtime/Sharders/RadialWarp.hlsl"
+float4 _OmniGrass_State, _OmniGrass_Curve, _OmniGrass_ViewRow2;
+float4 _OmniGrass_PhysicalRow, _OmniGrass_MappedRow;
+
+// Only this native Compute consumer receives physical raw depth. Shared mapped depth stays unchanged.
+float OmniGrassPhysicalSceneDepth(float mappedRaw, float3 cornerWS)
+{
+    if (_OmniGrass_State.x < 0.5f || mappedRaw <= 0.0f) return mappedRaw;
+    float3 relative = cornerWS - camPos;
+    float radius = length(relative);
+    float cosine = -dot(_OmniGrass_ViewRow2.xyz, relative) / max(radius, 1e-20f);
+    if (cosine <= 0.0f) return mappedRaw;
+    float mappedEye = _OmniGrass_MappedRow.w / (mappedRaw + _OmniGrass_MappedRow.z);
+    float3 restored;
+    float exponent;
+    RadialUnmapRelativeExponent(float3(0, 0, mappedEye / cosine),
+        _OmniGrass_Curve.x, _OmniGrass_Curve.y, _OmniGrass_Curve.z, _OmniGrass_Curve.w, restored, exponent);
+    float physicalEye = length(restored) * exp2(exponent) * cosine;
+    return -_OmniGrass_PhysicalRow.z + _OmniGrass_PhysicalRow.w / max(physicalEye, 1e-20f);
+}
+#endif

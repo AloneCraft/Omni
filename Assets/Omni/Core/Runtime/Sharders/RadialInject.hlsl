@@ -607,7 +607,13 @@ RadialMapSample OmniRadialCameraEyeSample()
     float eyeMode = OmniRadialCameraStateValue().z;
     float4 eye = OmniRadialCameraEyeRelativeValue();
     if (eyeMode > 0.5f)
-        return RadialSampleRelativeExponent(float3(0, 0, 0), 0, 1, 2, 10, 0);
+    {
+        // The centered eye has the exact zero sample. Returning it explicitly also keeps
+        // FXC definite-assignment analysis from warning on the constant-zero helper call.
+        RadialMapSample center = (RadialMapSample)0;
+        center.log2Distance = -126.0f;
+        return center;
+    }
     if (eyeMode < -0.5f)
         return RadialSampleRelativeExponent(
             eye.xyz, eye.w, 1, OMNI_RADIAL_MODE_IDENTITY, 10, 0);
@@ -1036,7 +1042,7 @@ float3 OmniRadialCameraRelativeToView(float3 cameraRelative)
 
 float4 OmniRadialCameraRelativeToHClip(float3 cameraRelative)
 {
-    precise float4 positionCS = mul(UNITY_MATRIX_P,
+    precise float4 positionCS = mul(OmniRadialRasterProjection(UNITY_MATRIX_P),
         float4(OmniRadialCameraRelativeToView(cameraRelative), 1.0f));
     return positionCS;
 }
@@ -1219,7 +1225,7 @@ float3 OmniRadialReconstructLogicalViewDirection(
 }
 
 #ifndef OMNI_RADIAL_DEPTH_PROJECTION
-#define OMNI_RADIAL_DEPTH_PROJECTION UNITY_MATRIX_P
+#define OMNI_RADIAL_DEPTH_PROJECTION OmniRadialRasterProjection(UNITY_MATRIX_P)
 #endif
 
 float4 OmniRadialInvariantDepthPosition(float3 positionOS)

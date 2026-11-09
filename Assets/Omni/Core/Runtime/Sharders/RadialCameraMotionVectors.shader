@@ -20,6 +20,7 @@ Shader "Hidden/Omni/Radial Camera Motion Vectors"
             #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRendering.hlsl"
             #include "RadialInject.hlsl"
+            #include "RadialDepthEncoding.hlsl"
 
             struct Attributes
             {
@@ -195,8 +196,19 @@ Shader "Hidden/Omni/Radial Camera Motion Vectors"
                 float4 prevPosCS;
                 if (OmniRadialCameraStateValue().x > 0.5f)
                 {
-                    float3 currentMappedCameraRelative =
-                        posWS - GetCurrentViewPosition();
+                    float3 currentMappedCameraRelative;
+                    if (OmniRadialSplitProjectionEnabled())
+                    {
+                        float eyeDepth = OmniRadialDecodePerspectiveEyeDepth(
+                            outDepth, OmniRadialMappedProjectionDepthRow());
+                        float3 mappedView = OmniRadialReconstructPerspectiveView(
+                            UNITY_MATRIX_I_P, ComputeClipSpacePosition(uv, depth), eyeDepth);
+                        currentMappedCameraRelative = mul((float3x3)UNITY_MATRIX_I_V, mappedView);
+                    }
+                    else
+                    {
+                        currentMappedCameraRelative = posWS - GetCurrentViewPosition();
+                    }
                     posCS = OmniRadialCurrentMotionClip(
                         currentMappedCameraRelative);
                     prevPosCS = OmniRadialCameraPreviousStateValue().x > 0.5f

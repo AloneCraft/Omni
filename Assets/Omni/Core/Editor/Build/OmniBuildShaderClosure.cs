@@ -686,7 +686,7 @@ namespace Omni.Editor.Build
             var used = new HashSet<string>(sceneDependencies, StringComparer.Ordinal);
             foreach (RadialBrgMaterialManifestEntry entry in manifest.Entries)
             {
-                if (entry?.SourceMaterial == null || entry.SidecarMaterial == null ||
+                if (entry?.SourceMaterial == null || entry.DirectDraw || entry.SidecarMaterial == null ||
                     !used.Contains(AssetDatabase.GetAssetPath(entry.SourceMaterial)))
                 {
                     continue;

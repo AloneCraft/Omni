@@ -81,8 +81,7 @@ namespace Omni.Editor.BatchRendering
 
             OmniAdaptiveProbeVolumeSpace conflicting =
                 UnityEngine.Object.FindObjectsByType<OmniAdaptiveProbeVolumeSpace>(
-                    FindObjectsInactive.Include,
-                    FindObjectsSortMode.None)
+                    FindObjectsInactive.Include)
                 .FirstOrDefault(space =>
                     space != null &&
                     space.gameObject != displayRoot &&

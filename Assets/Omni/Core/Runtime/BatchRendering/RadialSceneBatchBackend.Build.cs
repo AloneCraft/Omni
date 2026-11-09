@@ -98,6 +98,35 @@ namespace Omni.BatchRendering
                     return RadialSceneBatchInitializationResult.Failed;
                 }
 
+                // 通常描画の判定は、MPB検証・resident取得より先に全slotへ適用します。
+                if (manifest != null && manifest.TryGetDirectDrawReason(renderer, materials, out string directReason))
+                {
+                    if (!string.IsNullOrEmpty(directReason))
+                        RadialSceneBatchRendererExclusion.LogNativeExclusionOnce(renderer, directReason);
+                    continue;
+                }
+
+                int firstSubmesh = renderer.subMeshStartIndex;
+                bool staticBatch = renderer.isPartOfStaticBatch;
+                if (staticBatch)
+                {
+#if UNITY_EDITOR
+                    submeshCount = RadialBrgSceneManifest.ReadNativeStaticBatchSubmeshCount(renderer);
+#else
+                    submeshCount = RadialSceneBatchRendererService.GetStaticBatchSubmeshCount(
+                        renderer, mesh, firstSubmesh);
+#endif
+                }
+                if (firstSubmesh < 0 || submeshCount <= 0 || submeshCount > mesh.subMeshCount - firstSubmesh)
+                {
+                    RadialSceneBatchRendererExclusion.LogNativeExclusionOnce(renderer,
+                        "the native submesh range could not be verified");
+                    continue;
+                }
+
+                // 静的バッチでは材料スロットが変わっても、隣のRendererの範囲へ進めません。
+                int drawCount = staticBatch ? materials.Count : submeshCount;
+
                 // Omni自身が配ったRadial MPBは所有移管時に外すため許可します。
                 bool explicitlyRegistered = RadialBatchRendererRegistry.TryGetValues(renderer, out _);
                 if (renderer.HasPropertyBlock() &&
@@ -121,9 +150,9 @@ namespace Omni.BatchRendering
                             rendererEntityId)
                         : m_ResidentStateIndex.Acquire(rendererEntityId);
                 int residentIndex = residentHandle.Slot;
-                for (int submesh = 0; submesh < submeshCount; submesh++)
+                for (int draw = 0; draw < drawCount; draw++)
                 {
-                    int materialIndex = Math.Min(submesh, materials.Count - 1);
+                    int materialIndex = Math.Min(draw, materials.Count - 1);
                     Material source = materials[materialIndex];
                     Material sidecar = null;
                     bool resolved = source != null &&
@@ -150,7 +179,7 @@ namespace Omni.BatchRendering
                             "{0}: BRG sidecar is missing for submesh {1}; material={2}, " +
                             "shader={3}, registered={4}, authoringFound={5}, authoring={6}.",
                             renderer.name,
-                            submesh,
+                            firstSubmesh + Math.Min(draw, submeshCount - 1),
                             source?.name ?? "<null>",
                             source?.shader?.name ?? "<null>",
                             explicitlyRegistered,
@@ -236,9 +265,10 @@ namespace Omni.BatchRendering
                     renderer, mesh, residentHandle, precise, cameraFacingLabel,
                     in pose,
                     in radialTransform));
-                for (int submesh = 0; submesh < submeshCount; submesh++)
+                for (int draw = 0; draw < drawCount; draw++)
                 {
-                    Material sidecar = sidecars[submesh];
+                    Material sidecar = sidecars[draw];
+                    int submesh = firstSubmesh + Math.Min(draw, submeshCount - 1);
                     bool transparent = sidecar.renderQueue >= (int)RenderQueue.Transparent;
                     var key = new RadialSceneBatchKey(
                         EntityIdHash(mesh), EntityIdHash(sidecar), submesh,
@@ -369,7 +399,7 @@ namespace Omni.BatchRendering
             m_LocalBoundsCenter = NewArray<Vector3>(capacity);
             m_LocalBoundsExtents = NewArray<Vector3>(capacity);
             m_Instances = NewArray<SceneInstanceData>(capacity);
-            m_StaticFlags = NewArray<byte>(capacity);
+            m_StaticBatchResidents = new NativeParallelHashSet<int>(capacity, Allocator.Persistent);
             m_TransformChanged = NewArray<int>(1);
             m_TransformChangedResidents = NewArray<byte>(capacity);
             // TransformAccessArrayはlive件数、対応表はGPU page容量で保持します。
@@ -431,7 +461,10 @@ namespace Omni.BatchRendering
                 Bounds localBounds = CreateResidentLocalBounds(in source);
                 m_LocalBoundsCenter[resident] = localBounds.center;
                 m_LocalBoundsExtents[resident] = localBounds.extents;
-                m_StaticFlags[resident] = source.Renderer.gameObject.isStatic ? (byte)1 : (byte)0;
+                if (source.Renderer.isPartOfStaticBatch)
+                {
+                    m_StaticBatchResidents.Add(resident);
+                }
                 m_Instances[resident] = CreateInstanceData(
                     source.Renderer, localBounds, objectToWorld);
                 if (source.UsesRadialPose)

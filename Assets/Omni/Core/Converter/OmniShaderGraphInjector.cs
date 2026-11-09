@@ -450,7 +450,7 @@ namespace Omni.Converter
                     $"Decal ShaderGraph declares only part of the Radial properties: {shaderGraphPath}");
             }
             bool hasProperties = declaredProperties == CURRENT_PROPERTIES.Length;
-            if (hasFunction && hasProperties)
+            if (hasFunction && hasProperties && contract.UrpTargetIdToKeep == null)
             {
                 Debug.Log($"[ShaderGraphInjector] Decal Graph現行schema: {shaderGraphPath}");
                 return sourceBytes;
@@ -458,6 +458,10 @@ namespace Omni.Converter
 
             var stableIds = new StableIds(shaderGraphPath);
             string rootJson = objects[0].json;
+            // URP用の複製だけを絞り、両パイプライン用の原本は変更しない。
+            if (contract.UrpTargetIdToKeep != null)
+                rootJson = FilterRootArray(rootJson, "m_ActiveTargets", entry =>
+                    ReadStringField(entry, "m_Id") == contract.UrpTargetIdToKeep);
             var newObjects = new List<string>();
             if (!hasFunction)
             {
@@ -740,6 +744,7 @@ namespace Omni.Converter
             internal int SlotNumber;
             internal float Value;
             internal string NormalSlotJson;
+            internal string UrpTargetIdToKeep;
             internal DecalFragmentPort Port;
             internal string FunctionId;
         }
@@ -864,8 +869,33 @@ namespace Omni.Converter
             }
 
             List<string> targets = GetArrayObjects(root, "m_ActiveTargets");
-            Require(targets.Count == 1, "requires exactly one active URP Decal target");
-            string target = Resolve(ReadStringField(targets[0], "m_Id"), "has an invalid active target");
+            bool crossPipelineSource = !requireInjection && targets.Count == 2;
+            Require(targets.Count == 1 || crossPipelineSource, "requires exactly one active URP Decal target");
+            string targetId = ReadStringField(targets[0], "m_Id");
+            if (crossPipelineSource)
+            {
+                targetId = null;
+                bool hasHdrpDecal = false;
+                foreach (string reference in targets)
+                {
+                    string id = ReadStringField(reference, "m_Id");
+                    string active = Resolve(id, "has an invalid active target");
+                    if (HasFieldValue(active, "m_Type", "UnityEditor.Rendering.Universal.ShaderGraph.UniversalTarget"))
+                    {
+                        Require(targetId == null, "has duplicate URP targets");
+                        targetId = id;
+                        continue;
+                    }
+                    Require(!hasHdrpDecal && HasFieldValue(active, "m_Type",
+                        "UnityEditor.Rendering.HighDefinition.ShaderGraph.HDTarget"), "has an unsupported companion target");
+                    string hdSub = Resolve(ReadNestedId(active, "m_ActiveSubTarget"), "has an invalid HDRP subtarget");
+                    Require(HasFieldValue(hdSub, "m_Type", "UnityEditor.Rendering.HighDefinition.ShaderGraph.DecalSubTarget"),
+                        "HDRP companion is not Decal");
+                    hasHdrpDecal = true;
+                }
+                Require(targetId != null && hasHdrpDecal, "requires one URP and one HDRP Decal target");
+            }
+            string target = Resolve(targetId, "has an invalid active target");
             Require(HasFieldValue(target, "m_Type", "UnityEditor.Rendering.Universal.ShaderGraph.UniversalTarget"), "active target is not URP");
             string subTarget = Resolve(ReadNestedId(target, "m_ActiveSubTarget"), "has an invalid active subtarget");
             Require(HasFieldValue(subTarget, "m_Type", "UnityEditor.Rendering.Universal.ShaderGraph.UniversalDecalSubTarget"), "active subtarget is not URP Decal");
@@ -928,7 +958,8 @@ namespace Omni.Converter
             else Require(!requireInjection, "has no connected Radial decal function");
             ValidateSource(blockId, slotNumber, label);
             return new DecalAlphaContract { BlockId = blockId, SlotNumber = slotNumber,
-                Value = scalarValue, NormalSlotJson = blockSlot, Port = port, FunctionId = functionId };
+                Value = scalarValue, NormalSlotJson = blockSlot, Port = port, FunctionId = functionId,
+                UrpTargetIdToKeep = crossPipelineSource ? targetId : null };
 
             void ValidateSource(string nodeId, int inputNumber, string inputLabel)
             {

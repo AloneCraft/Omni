@@ -26,7 +26,7 @@ namespace Omni.Converter.Guarantees
         {
             new OmniConversionRule(
                 UrpRuleId, OmniConversionFamily.UrpShaderLab, UrpPackage, "17.6.0", "17.7.0", false,
-                "urp-shaderlab/1;terrain=omni-terrain-radial-closure-v1;ssao=1", null,
+                "urp-shaderlab/1;terrain=omni-terrain-radial-closure-v3;ssao=1", null,
                 new[]
                 {
                     "OmniShaderPatcher InjectionOutcome.Failed*",

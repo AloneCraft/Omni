@@ -1284,13 +1284,13 @@ namespace Omni.Verification.Editor
             settings.mixedBakeMode = mixed
                 ? MixedLightingMode.Shadowmask
                 : MixedLightingMode.IndirectOnly;
-            settings.lightmapper = LightingSettings.Lightmapper.ProgressiveCPU;
+            settings.lightmapper = LightingSettings.Lightmapper.UnityComputeGPU;
             settings.lightmapResolution = 20f;
             settings.lightmapPadding = 4;
             settings.ao = true;
             settings.aoMaxDistance = 1.5f;
+            settings.directionalityMode = LightmapsMode.CombinedDirectional;
             EditorUtility.SetDirty(settings);
-            LightmapEditorSettings.lightmapsMode = LightmapsMode.CombinedDirectional;
             return settings;
         }
 
@@ -1299,7 +1299,7 @@ namespace Omni.Verification.Editor
             Scene hub = EditorSceneManager.OpenScene(
                 RenderingRegressionSceneBuilder.RuntimeScene, OpenSceneMode.Single);
             LightingVerificationHubController controller =
-                Object.FindFirstObjectByType<LightingVerificationHubController>();
+                Object.FindAnyObjectByType<LightingVerificationHubController>();
             if (controller == null)
             {
                 var owner = new GameObject("Lighting Verification Loader");

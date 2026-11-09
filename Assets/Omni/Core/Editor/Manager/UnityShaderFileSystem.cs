@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using Omni.Converter;
 using Omni.Editor.Manager.Hlsl;
+using Omni.VersionedConversion;
 using UnityEditor;
 
 namespace Omni.Editor.Manager
@@ -20,7 +21,7 @@ namespace Omni.Editor.Manager
     /// ドメインリロードや <c>AssetPostprocessor</c> を跨いだ無効化を考えなくて済むためです。
     /// </para>
     /// </summary>
-    internal sealed class UnityShaderFileSystem : IShaderFileSystem
+    internal sealed class UnityShaderFileSystem : IShaderFileSystem, IShaderSourceAccess
     {
         private readonly Dictionary<string, string> _fullPathCache =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

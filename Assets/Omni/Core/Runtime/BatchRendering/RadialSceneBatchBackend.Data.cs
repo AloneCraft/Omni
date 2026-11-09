@@ -61,7 +61,7 @@ namespace Omni.BatchRendering
                 m_RuntimeMaterialCache?.SyncProperties();
             }
 
-            JobHandle handle = new UpdateTransformsJob
+            var update = new UpdateTransformsJob
             {
                 NewFrame = newFrame,
                 ObjectToWorld = m_ObjectToWorld,
@@ -71,11 +71,22 @@ namespace Omni.BatchRendering
                 LocalBoundsCenter = m_LocalBoundsCenter,
                 LocalBoundsExtents = m_LocalBoundsExtents,
                 Instances = m_Instances,
-                StaticFlags = m_StaticFlags,
+                StaticBatchResidents = m_StaticBatchResidents.AsReadOnly(),
                 Changed = m_TransformChanged,
                 ChangedResidents = m_TransformChangedResidents,
                 TransformResidentIndices = m_TransformResidentIndices,
-            }.Schedule(m_Transforms);
+            };
+            // 結合済み頂点に Renderer 自身の Transform を再適用すると位置が二重にずれる。
+            // 静的バッチだけは、バッチルートの移動も反映する Unity の描画行列を取得する。
+            foreach (int resident in m_StaticBatchResidents)
+            {
+                MeshRenderer renderer = m_RendererByResident[resident];
+                if (renderer != null)
+                {
+                    update.UpdateResident(resident, renderer.localToWorldMatrix);
+                }
+            }
+            JobHandle handle = update.Schedule(m_Transforms);
             handle.Complete();
 
             bool nativeTransformChanged = m_TransformChanged[0] != 0;
@@ -1110,7 +1121,9 @@ namespace Omni.BatchRendering
             DisposeArray(ref m_LabelVisible); DisposeArray(ref m_LocalBoundsCenter);
             DisposeArray(ref m_LocalBoundsExtents); DisposeArray(ref m_Instances);
             DisposeArray(ref m_Batches); DisposeArray(ref m_BatchInstanceIds); DisposeCullingScratch();
-            DisposeArray(ref m_TransformChanged); DisposeArray(ref m_StaticFlags);
+            DisposeArray(ref m_TransformChanged);
+            if (m_StaticBatchResidents.IsCreated) m_StaticBatchResidents.Dispose();
+            m_StaticBatchResidents = default;
             DisposeArray(ref m_TransformChangedResidents);
             DisposeArray(ref m_TransformResidentIndices);
             m_Residents.Clear();
@@ -1238,7 +1251,7 @@ namespace Omni.BatchRendering
             [ReadOnly] public NativeArray<Vector3> LocalBoundsCenter;
             [ReadOnly] public NativeArray<Vector3> LocalBoundsExtents;
             [NativeDisableParallelForRestriction] public NativeArray<SceneInstanceData> Instances;
-            [NativeDisableParallelForRestriction] public NativeArray<byte> StaticFlags;
+            [ReadOnly] public NativeParallelHashSet<int>.ReadOnly StaticBatchResidents;
             [NativeDisableParallelForRestriction] public NativeArray<int> Changed;
             [NativeDisableParallelForRestriction] public NativeArray<byte> ChangedResidents;
             [ReadOnly] public NativeArray<int> TransformResidentIndices;
@@ -1249,7 +1262,14 @@ namespace Omni.BatchRendering
             public void Execute(int index, TransformAccess transform)
             {
                 int resident = TransformResidentIndices[index];
-                Matrix4x4 matrix = transform.localToWorldMatrix;
+                if (!StaticBatchResidents.Contains(resident))
+                {
+                    UpdateResident(resident, transform.localToWorldMatrix);
+                }
+            }
+
+            public void UpdateResident(int resident, Matrix4x4 matrix)
+            {
                 RadialPackedMatrix packed = RadialPackedMatrix.FromMatrix(in matrix);
                 if (PackedEquals(ObjectToWorld[resident], packed))
                 {
@@ -1283,7 +1303,6 @@ namespace Omni.BatchRendering
                 SceneInstanceData data = Instances[resident];
                 data.Center = center; data.Extents = extents;
                 Instances[resident] = data;
-                if (StaticFlags[resident] != 0) StaticFlags[resident] = 0;
                 Changed[0] = 1;
             }
 

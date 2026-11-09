@@ -4,6 +4,7 @@ using System.Text;
 using Omni.Localization;
 using Omni.Editor.Build;
 using Omni.Editor.Manager.AiConversion;
+using Omni.Editor.Manager.NativeDraw.Grass;
 using Omni.Editor.Overlay;
 using Omni.Converter;
 using Omni.BatchRendering;
@@ -228,6 +229,10 @@ namespace Omni.Editor.Manager
                 bool retried = false;
                 try
                 {
+                    var grass = GrassManagerSession.Open(GrassProjectRoot);
+                    if (grass != null && grass.Current != GrassSwitchIntent.Phase.Restored)
+                        return;
+
                     int before = OmniMaterialShaderSwitchService.DiagnosticReplacementCount();
                     var details = new List<string>();
                     OmniMaterialShaderSwitchService.ReconcileLedger(
@@ -464,6 +469,18 @@ namespace Omni.Editor.Manager
                     OmniL10n.Tr("Material Rendering Switch"),EditorStyles.boldLabel,
                     GUILayout.Height(HeaderRowHeight));
                 GUILayout.FlexibleSpace();
+                var recoveryStore = AssetDatabase.LoadAssetAtPath<OmniMaterialShaderMappingStore>(OmniGeneratedAssetPaths.MaterialMappingPath);
+                int pendingRecovery = OmniMaterialRecoveryActions.CountPending(recoveryStore);
+                if (pendingRecovery > 0)
+                {
+                    bool canRecover = !Application.isPlaying && !EditorApplication.isCompiling && !EditorApplication.isUpdating && !m_SwitchPending;
+                    using (new EditorGUI.DisabledScope(!canRecover))
+                    {
+                        if (GUILayout.Button(new GUIContent(OmniL10n.Tr("Recover Materials"),
+                            OmniL10n.Tr("Recover interrupted Material restores whose saved contents can be verified.")), EditorStyles.miniButton))
+                            RequestMaterialRecovery();
+                    }
+                }
                 bool canFix=m_HasDiagnosticProblem&&!Application.isPlaying&&!EditorApplication.isCompiling&&
                     !EditorApplication.isUpdating&&!m_SwitchPending&&materials!=null&&!materials.ScopeRefreshPending;
                 using(new EditorGUI.DisabledScope(!canFix))
@@ -555,9 +572,68 @@ namespace Omni.Editor.Manager
                 GUILayout.FlexibleSpace();
             }
 
+            DrawGrassContinuation(scope, materials);
             DrawDiagnosticRows(in state,in composition,scope);
             DrawRenderingModeSetting();
         }
+
+        private GrassSwitchIntent m_GrassIntent;
+        private string m_GrassIntentReadError;
+
+        private void DrawGrassContinuation(MaterialScanScope scope, MaterialsTab materials)
+        {
+            // Layout と Repaint で、表示するコントロールの構成を揃える。
+            if (Event.current.type == EventType.Layout)
+            {
+                m_GrassIntent = null;
+                m_GrassIntentReadError = null;
+                try
+                {
+                    m_GrassIntent = GrassManagerSession.Open(GrassProjectRoot);
+                }
+                catch (Exception error) when (error is System.IO.IOException ||
+                    error is UnauthorizedAccessException || error is InvalidOperationException ||
+                    error is FormatException || error is ArgumentException)
+                {
+                    m_GrassIntentReadError = error.Message;
+                }
+            }
+
+            if (!string.IsNullOrEmpty(m_GrassIntentReadError))
+                EditorGUILayout.HelpBox(m_GrassIntentReadError, MessageType.Error);
+            if (m_GrassIntent == null || m_GrassIntent.Current == GrassSwitchIntent.Phase.Restored) return;
+
+            var phase = m_GrassIntent.Current;
+            if (phase == GrassSwitchIntent.Phase.ApplyRequested)
+            {
+                EditorGUILayout.HelpBox(OmniL10n.Tr("Grass conversion was interrupted during application. Inspect the switch log before recovering."), MessageType.Warning);
+                return;
+            }
+
+            bool restore = phase == GrassSwitchIntent.Phase.Applied || phase == GrassSwitchIntent.Phase.RestoreRequested;
+            if (m_GrassIntent.TargetScope != GrassScope(scope))
+            {
+                EditorGUILayout.HelpBox(OmniL10n.Tr("Select the original Grass switch scope to continue: {0}",
+                    m_GrassIntent.TargetScope == GrassSwitchIntent.Scope.ProjectAssets
+                        ? OmniL10n.Tr("Project-wide (writable Assets)") : OmniL10n.Tr("Loaded Scenes")), MessageType.Info);
+                return;
+            }
+
+            using (new EditorGUI.DisabledScope(m_SwitchPending || EditorApplication.isCompiling ||
+                EditorApplication.isUpdating || EditorApplication.isPlayingOrWillChangePlaymode ||
+                materials == null || materials.ScopeRefreshPending))
+            {
+                if (GUILayout.Button(restore ? OmniL10n.Tr("Restore Grass and standard rendering")
+                    : OmniL10n.Tr("Continue Grass conversion"), EditorStyles.miniButton))
+                    RequestSwitch(restore ? RadialRenderingSwitch.RenderingMode.Standard
+                        : RadialRenderingSwitch.RenderingMode.Logarithmic, scope);
+            }
+        }
+
+        private static string GrassProjectRoot => System.IO.Path.GetDirectoryName(Application.dataPath);
+
+        private static GrassSwitchIntent.Scope GrassScope(MaterialScanScope scope) =>
+            scope == MaterialScanScope.ProjectAssets ? GrassSwitchIntent.Scope.ProjectAssets : GrassSwitchIntent.Scope.LoadedScenes;
 
         /// <summary>診断 1 行の状態です。</summary>
         private enum CheckState { Neutral, Ok, Problem }
@@ -1245,6 +1321,42 @@ namespace Omni.Editor.Manager
         /// マテリアル生成が多重に走ると、片方の Undo グループがもう片方を巻き込むためです。
         /// </para>
         /// </remarks>
+        private void RequestMaterialRecovery()
+        {
+            if (m_SwitchPending || Application.isPlaying || EditorApplication.isCompiling || EditorApplication.isUpdating) return;
+            m_SwitchPending = true;
+            ClearSwitchFailure();
+            Repaint();
+            ScheduleDelayCall(() => {
+                if (this == null) return;
+                try
+                {
+                    var store = AssetDatabase.LoadAssetAtPath<OmniMaterialShaderMappingStore>(OmniGeneratedAssetPaths.MaterialMappingPath);
+                    var outcome = OmniMaterialRecoveryActions.Recover(store, OmniMaterialShaderSwitchService.RecoverInterruptedRestore);
+                    if (!string.IsNullOrEmpty(outcome.Reason))
+                    {
+                        m_SwitchFailureReason = outcome.Reason;
+                        m_SwitchFailureStage = null;
+                        m_SwitchFailureTarget = null;
+                        m_SwitchCompletedWithWarnings = false;
+                        m_ShowSwitchFailureDetails = true;
+                    }
+                }
+                catch (Exception error)
+                {
+                    m_SwitchFailureReason = error.ToString();
+                    m_ShowSwitchFailureDetails = true;
+                    Debug.LogError("[OmniManager] Material recovery failed: " + error);
+                }
+                finally
+                {
+                    m_SwitchPending = false;
+                    RefreshAllTabs();
+                    Repaint();
+                }
+            });
+        }
+
         private void RequestSwitch(
             RadialRenderingSwitch.RenderingMode mode,MaterialScanScope scope)
         {
@@ -1280,6 +1392,7 @@ namespace Omni.Editor.Manager
 
                 try
                 {
+                    if (TryHandleGrassSwitch(mode, scope)) return;
                     string refusal=null;
                     RadialRenderingSwitch.RadialRenderingSwitchResult? result =
                         mode == RadialRenderingSwitch.RenderingMode.Standard
@@ -1337,6 +1450,37 @@ namespace Omni.Editor.Manager
                     Repaint();
                 }
             });
+        }
+
+        private bool TryHandleGrassSwitch(RadialRenderingSwitch.RenderingMode mode, MaterialScanScope scope)
+        {
+            var materials = MaterialsTabForTesting;
+            if (materials == null || materials.ScopeRefreshPending || materials.ScanScope != scope ||
+                EditorApplication.isCompiling || EditorApplication.isUpdating ||
+                EditorApplication.isPlayingOrWillChangePlaymode)
+                throw new InvalidOperationException(OmniL10n.Tr("The selected scope or Editor state changed. Wait for the scan, then try the switch again."));
+
+            var result = GrassManagerOperation.SwitchRendering(
+                mode == RadialRenderingSwitch.RenderingMode.Logarithmic, scope);
+            switch (result)
+            {
+                case GrassManagerOperation.Result.ExistingSwitch:
+                    return false;
+                case GrassManagerOperation.Result.AwaitingCompilation:
+                    ShowNotification(new GUIContent(OmniL10n.Tr("Grass files were generated. After compilation, select Continue Grass conversion.")));
+                    break;
+                case GrassManagerOperation.Result.AppliedWithConversionErrors:
+                    m_SwitchFailureReason = OmniL10n.Tr("Grass was applied with material conversion errors. See the Console for details.");
+                    m_SwitchCompletedWithWarnings = true;
+                    m_ShowSwitchFailureDetails = true;
+                    break;
+                case GrassManagerOperation.Result.Applied:
+                case GrassManagerOperation.Result.Restored:
+                    break;
+                default:
+                    throw new InvalidOperationException("Unexpected Grass Manager switch result: " + result);
+            }
+            return true;
         }
 
         private string DescribeLoadedSceneTarget()
@@ -1498,11 +1642,13 @@ namespace Omni.Editor.Manager
                 message,OmniL10n.Tr("Continue"),OmniL10n.Tr("Cancel"));
         }
 
-        private static List<Material> CollectProjectSwitchMaterials(MaterialsTab materials)
+        private static List<Material> CollectProjectSwitchMaterials(MaterialsTab materials) =>
+            CollectSwitchMaterials(materials.MaterialEntriesForTesting);
+
+        private static List<Material> CollectSwitchMaterials(IReadOnlyList<MaterialEntry> entries)
         {
             var result=new List<Material>();
             var seen=new HashSet<Material>();
-            IReadOnlyList<MaterialEntry> entries=materials.MaterialEntriesForTesting;
             for(int index=0;index<entries.Count;index++)
             {
                 MaterialEntry entry=entries[index];

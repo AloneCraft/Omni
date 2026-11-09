@@ -84,9 +84,9 @@ float3 OmniRadialDecalComputeWorldSpacePosition(
     // 小さいmapped距離を絶対Camera位置へ足してから引くと、失われた仮数が
     // 逆カーブで増幅され、OctaveStepに応じてcheckerが滑ります。
     // inverse projectionとCamera packetの回転だけで相対位置を復元します。
-    float4 mappedViewH = mul(UNITY_MATRIX_I_P,
-        ComputeClipSpacePosition(positionSS, depth));
-    float3 mappedView = mappedViewH.xyz / mappedViewH.w;
+    float3 mappedView = OmniRadialResolveMappedView(UNITY_MATRIX_I_P,
+        ComputeClipSpacePosition(positionSS, depth),
+        OmniRadialRawDepthFromNdc(depth), OmniRadialMappedProjectionDepthRow(), OmniRadialSplitProjectionEnabled());
     float3 mappedCameraRelative =
         OmniRadialCameraViewRow0Value().xyz * mappedView.x +
         OmniRadialCameraViewRow1Value().xyz * mappedView.y +
@@ -555,8 +555,9 @@ float OmniRadialGraphPhysicalSceneDepth(float2 uv)
         return rawDepth;
 #endif
 
-    float4 mappedViewH = mul(UNITY_MATRIX_I_P, ComputeClipSpacePosition(uv, rawDepth));
-    float3 mappedView = mappedViewH.xyz / mappedViewH.w;
+    float3 mappedView = OmniRadialResolveMappedView(UNITY_MATRIX_I_P,
+        ComputeClipSpacePosition(uv, OmniRadialSplitProjectionEnabled() ? OmniRadialNdcFromRawDepth(rawDepth) : rawDepth),
+        rawDepth, OmniRadialMappedProjectionDepthRow(), OmniRadialSplitProjectionEnabled());
     float3 mappedCameraRelative =
         OmniRadialCameraViewRow0Value().xyz * mappedView.x +
         OmniRadialCameraViewRow1Value().xyz * mappedView.y +

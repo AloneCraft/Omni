@@ -18,9 +18,17 @@ namespace Omni
             public Material Radial;
         }
 
+        [Serializable]
+        public sealed class DetailMeshPair
+        {
+            public Mesh Source;
+            public Mesh Readable;
+        }
+
         [SerializeField] private TerrainData m_SourceData;
         [SerializeField] private MaterialPair[] m_Materials = Array.Empty<MaterialPair>();
         [SerializeField] private Material[] m_DetailMaterials = Array.Empty<Material>();
+        [SerializeField] private DetailMeshPair[] m_DetailMeshes = Array.Empty<DetailMeshPair>();
         [NonSerialized] private int m_Revision;
         private Dictionary<Material, Material> m_Lookup;
 
@@ -45,12 +53,20 @@ namespace Omni
             => prototypeIndex >= 0 && prototypeIndex < m_DetailMaterials.Length
                 ? m_DetailMaterials[prototypeIndex] : null;
 
+        internal Mesh ResolveDetailMesh(int prototypeIndex, Mesh source)
+        {
+            DetailMeshPair pair = prototypeIndex < m_DetailMeshes.Length ? m_DetailMeshes[prototypeIndex] : null;
+            return pair != null && pair.Source == source && pair.Readable != null ? pair.Readable : source;
+        }
+
 #if UNITY_EDITOR
-        public void Configure(TerrainData source, MaterialPair[] materials, Material[] details)
+        public void Configure(TerrainData source, MaterialPair[] materials, Material[] details,
+            DetailMeshPair[] detailMeshes = null)
         {
             m_SourceData = source;
             m_Materials = materials ?? Array.Empty<MaterialPair>();
             m_DetailMaterials = details ?? Array.Empty<Material>();
+            m_DetailMeshes = detailMeshes ?? Array.Empty<DetailMeshPair>();
             MarkDirty();
         }
 #endif

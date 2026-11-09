@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEditor;
+using UnityEditor.Rendering;
 using UnityEngine;
+using UnityEngine.Rendering;
 using Omni.Localization;
 using Object = UnityEngine.Object;
 
@@ -39,6 +41,7 @@ namespace Omni.Editor.Manager
             int terrains = 0, bound = 0;
             var cache = new Dictionary<Material, Material>();
             var failed = new Dictionary<Material, string>();
+            var readableMeshes = new Dictionary<Mesh, Mesh>();
             foreach (Terrain terrain in Converter.RadialSceneMaterialState.EnumerateTerrains())
             {
                 TerrainData data = terrain != null ? terrain.terrainData : null;
@@ -55,15 +58,14 @@ namespace Omni.Editor.Manager
                         foreach (TreePrototype tree in data.treePrototypes)
                         {
                             if (tree.prefab == null) continue;
-                            foreach (MeshRenderer renderer in tree.prefab.GetComponentsInChildren<MeshRenderer>(true))
-                                foreach (Material material in renderer.sharedMaterials)
-                                    if (material != null && !sources.Contains(material)) sources.Add(material);
+                            CollectTreeMaterials(tree.prefab, sources);
                         }
                     }
 
                     DetailPrototype[] details = data.detailPrototypes;
                     var detailMaterials = new Material[details.Length];
                     var grassMaterials = new Material[details.Length];
+                    var detailMeshes = new RadialTerrainVegetationBinding.DetailMeshPair[details.Length];
                     for (int index = 0; index < details.Length; ++index)
                     {
                         DetailPrototype prototype = details[index];
@@ -98,6 +100,37 @@ namespace Omni.Editor.Manager
                             diagnostics.Add(OmniL10n.Tr(
                                 "Terrain {0}: detail prototype {1} has no mesh material.", terrain.name, index));
                             continue;
+                        }
+                        MeshFilter filter = prototype.prototype.GetComponent<MeshFilter>();
+                        Mesh mesh = filter != null ? filter.sharedMesh : null;
+                        if (mesh == null || mesh.subMeshCount != 1 || mesh.vertexCount == 0)
+                        {
+                            diagnostics.Add(OmniL10n.Tr(
+                                "Terrain {0}: detail prototype {1} requires one root mesh and one submesh.", terrain.name, index));
+                            continue;
+                        }
+                        if (!mesh.isReadable)
+                        {
+                            if (!readableMeshes.TryGetValue(mesh, out Mesh readable))
+                            {
+                                try
+                                {
+                                    readable = CreateReadableDetailMesh(mesh);
+                                    readableMeshes.Add(mesh, readable);
+                                }
+                                catch (Exception exception)
+                                {
+                                    diagnostics.Add(OmniL10n.Tr(
+                                        "Terrain {0}: detail prototype {1} cannot prepare a readable Player mesh ({2}).",
+                                        terrain.name, index, exception.Message));
+                                    continue;
+                                }
+                            }
+                            detailMeshes[index] = new RadialTerrainVegetationBinding.DetailMeshPair
+                            {
+                                Source = mesh,
+                                Readable = readable,
+                            };
                         }
                         if (!sources.Contains(source)) sources.Add(source);
                         detailMaterials[index] = source;
@@ -139,7 +172,7 @@ namespace Omni.Editor.Manager
                     var binding = terrain.GetComponent<RadialTerrainVegetationBinding>();
                     if (binding == null) binding = Undo.AddComponent<RadialTerrainVegetationBinding>(terrain.gameObject);
                     else Undo.RecordObject(binding, "Omni: Terrain vegetation binding");
-                    binding.Configure(data, pairs.ToArray(), detailRadial);
+                    binding.Configure(data, pairs.ToArray(), detailRadial, detailMeshes);
                     EditorUtility.SetDirty(binding);
                     bound++;
                 }
@@ -150,6 +183,67 @@ namespace Omni.Editor.Manager
             }
 
             return new Result(terrains, bound, diagnostics);
+        }
+
+        private static Mesh CreateReadableDetailMesh(Mesh source)
+        {
+            if (!AssetDatabase.TryGetGUIDAndLocalFileIdentifier(source, out string guid, out long localId) ||
+                string.IsNullOrEmpty(guid))
+                throw new InvalidOperationException("The mesh is not a persistent asset.");
+
+            Directory.CreateDirectory(MaterialFolder);
+            string path = MaterialFolder + "/" + guid + "_" + localId + "_DetailMesh.asset";
+            var fresh = new Mesh { name = source.name + "_OmniDetail" };
+            try
+            {
+                // Player needs CPU-readable input for CombineMeshes. Copy the imported
+                // vertex/index buffers in Editor without changing the ModelImporter.
+                using var snapshot = MeshUtility.AcquireReadOnlyMeshData(source);
+                Mesh.MeshData data = snapshot[0];
+                const MeshUpdateFlags flags = MeshUpdateFlags.DontRecalculateBounds;
+                fresh.SetVertexBufferParams(data.vertexCount, source.GetVertexAttributes());
+                for (int stream = 0; stream < data.vertexBufferCount; stream++)
+                {
+                    var bytes = data.GetVertexData<byte>(stream);
+                    fresh.SetVertexBufferData(bytes, 0, 0, bytes.Length, stream, flags);
+                }
+                var indices = data.GetIndexData<byte>();
+                int indexSize = data.indexFormat == IndexFormat.UInt16 ? 2 : 4;
+                fresh.SetIndexBufferParams(indices.Length / indexSize, data.indexFormat);
+                fresh.SetIndexBufferData(indices, 0, 0, indices.Length, flags);
+                fresh.subMeshCount = data.subMeshCount;
+                for (int index = 0; index < data.subMeshCount; index++)
+                    fresh.SetSubMesh(index, data.GetSubMesh(index), flags);
+                fresh.bounds = source.bounds;
+
+                if (AssetDatabase.LoadMainAssetAtPath(path) is Mesh existing)
+                {
+                    EditorUtility.CopySerialized(fresh, existing);
+                    EditorUtility.SetDirty(existing);
+                    return existing;
+                }
+                if (File.Exists(path) || File.Exists(path + ".meta"))
+                    throw new IOException("The generated mesh path is already occupied: " + path);
+                AssetDatabase.CreateAsset(fresh, path);
+                return fresh;
+            }
+            finally
+            {
+                if (!AssetDatabase.Contains(fresh))
+                    Object.DestroyImmediate(fresh);
+            }
+        }
+
+        internal static void CollectTreeMaterials(GameObject prefab, List<Material> sources)
+        {
+            foreach (MeshRenderer renderer in prefab.GetComponentsInChildren<MeshRenderer>(true))
+                foreach (Material material in renderer.sharedMaterials)
+                    if (material != null && !sources.Contains(material)) sources.Add(material);
+            foreach (BillboardRenderer renderer in prefab.GetComponentsInChildren<BillboardRenderer>(true))
+            {
+                Material material = renderer.billboard != null ? renderer.billboard.material : null;
+                if (material != null && !sources.Contains(material)) sources.Add(material);
+            }
         }
 
         /// <summary>読み込み済みSceneのBindingを外し、植生用の一時描画物を解放します。生成Materialはassetとして残します。</summary>
@@ -229,6 +323,21 @@ namespace Omni.Editor.Manager
                 return false;
             }
 
+            // Scene material switching can already have changed a shared tree material in place.
+            // A generated Radial shader is deliberately excluded from the generator, so attempting
+            // to generate it again drops the whole tree prototype. Reuse the verified material;
+            // the normal scene switch owns its restoration and this binding only references it.
+            if (Converter.RadialSourceResolver.IsRadialInjected(source))
+            {
+                if (ShaderUtil.ShaderHasError(source.shader) &&
+                    !TryValidateOrdinaryGraphPasses(source, out reason))
+                {
+                    return false;
+                }
+                radial = source;
+                return true;
+            }
+
             string shaderPath = AssetDatabase.GetAssetPath(source.shader);
             if (string.IsNullOrEmpty(shaderPath)) { reason = "the shader is not an asset"; return false; }
             string generated = OmniShaderGenerator.Generate(shaderPath);
@@ -253,6 +362,71 @@ namespace Omni.Editor.Manager
             }
 
             return true;
+        }
+
+        // ShaderHasError is shared by all variants of one Shader. BRG's DOTS variant may have
+        // failed even though this material uses ordinary drawing. Import a byte-identical graph
+        // as a separate asset and compile its actual non-DOTS material passes without clearing
+        // the original or copied diagnostics. Any ambiguous or unsupported case fails closed.
+        private static bool TryValidateOrdinaryGraphPasses(Material source, out string reason)
+        {
+            reason = "ordinary Radial shader validation could not establish a safe result";
+            string sourcePath = AssetDatabase.GetAssetPath(source.shader);
+            if (source.IsKeywordEnabled("DOTS_INSTANCING_ON") ||
+                !sourcePath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase) ||
+                !sourcePath.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase) ||
+                !source.shader.isSupported)
+                return false;
+
+            string temporary = AssetDatabase.GenerateUniqueAssetPath(
+                Path.Combine(Path.GetDirectoryName(sourcePath), "OmniTerrainValidation.shadergraph").Replace('\\', '/'));
+            string previous = Shader.globalRenderPipeline;
+            Material probe = null;
+            bool created = false;
+            try
+            {
+                byte[] original = File.ReadAllBytes(sourcePath);
+                if (!AssetDatabase.CopyAsset(sourcePath, temporary))
+                    throw new InvalidOperationException("could not copy the Shader Graph for validation");
+                created = true;
+                AssetDatabase.ImportAsset(temporary, ImportAssetOptions.ForceSynchronousImport);
+                if (!original.SequenceEqual(File.ReadAllBytes(temporary)) ||
+                    !original.SequenceEqual(File.ReadAllBytes(sourcePath)))
+                    throw new InvalidOperationException("Shader Graph changed during validation");
+                Shader shader = AssetDatabase.LoadAllAssetsAtPath(temporary).OfType<Shader>().Single();
+                if (shader == source.shader || !shader.isSupported || ShaderUtil.ShaderHasError(shader))
+                    throw new InvalidOperationException("the isolated Shader Graph is not clean and supported");
+                probe = new Material(source) { shader = shader };
+                probe.shaderKeywords = source.shaderKeywords;
+                if (probe.IsKeywordEnabled("DOTS_INSTANCING_ON"))
+                    throw new InvalidOperationException("the ordinary material enabled DOTS instancing");
+                Shader.globalRenderPipeline = "UniversalPipeline";
+                int count = probe.passCount;
+                if (count == 0) throw new InvalidOperationException("the ordinary URP shader has no passes");
+                for (int pass = 0; pass < count; pass++)
+                {
+                    ShaderUtil.CompilePass(probe, pass, true);
+                    foreach (var message in ShaderUtil.GetShaderMessages(shader))
+                        if (message.severity == ShaderCompilerMessageSeverity.Error)
+                            throw new InvalidOperationException("ordinary pass " + probe.GetPassName(pass) + ": " + message.message);
+                }
+                if (ShaderUtil.ShaderHasError(shader) || !original.SequenceEqual(File.ReadAllBytes(sourcePath)))
+                    throw new InvalidOperationException("ordinary Shader Graph validation failed or its source changed");
+                reason = null;
+                return true;
+            }
+            catch (Exception exception)
+            {
+                reason = "the existing Radial shader has errors and its ordinary passes could not be validated: " + exception.Message;
+                return false;
+            }
+            finally
+            {
+                Shader.globalRenderPipeline = previous;
+                if (probe != null) Object.DestroyImmediate(probe);
+                if (created && !AssetDatabase.DeleteAsset(temporary))
+                    throw new InvalidOperationException("Could not remove temporary Terrain Shader Graph validation asset: " + temporary);
+            }
         }
     }
 }

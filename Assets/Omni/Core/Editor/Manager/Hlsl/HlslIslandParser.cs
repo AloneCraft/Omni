@@ -487,14 +487,27 @@ namespace Omni.Editor.Manager.Hlsl
             cur.Advance();
 
             if (cur.Current.Kind != HlslTokenKind.ParenOpen) return false;
+            int paramsStart = cur.Current.Span.End;
             cur.Advance();
             SkipBalanced(cur, HlslTokenKind.ParenOpen, HlslTokenKind.ParenClose);
+            if (cur.Previous.Kind != HlslTokenKind.ParenClose) return false;
+            int paramsEnd = cur.Previous.Span.Start;
+            TextSpan returnSemantic = TextSpan.Empty;
+            if (cur.Current.Kind == HlslTokenKind.Colon)
+            {
+                cur.Advance();
+                if (cur.Current.Kind != HlslTokenKind.Identifier) return false;
+                returnSemantic = cur.Current.Span;
+                cur.Advance();
+            }
 
             if (cur.Current.Kind != HlslTokenKind.BraceOpen) return false;
             TextSpan openBrace = cur.Current.Span;
             cur.Advance();
 
-            decl = new FunctionDecl { ReturnTypeSpan = retTok.Span, NameSpan = nameTok.Span, OpenBrace = openBrace };
+            decl = new FunctionDecl { ReturnTypeSpan = retTok.Span, NameSpan = nameTok.Span,
+                OpenBrace = openBrace, ReturnSemanticSpan = returnSemantic };
+            decl.ParameterListUnderstood = TryParseSimpleParameters(st.Source, paramsStart, paramsEnd, decl.Params);
             ParseItemSequence(st, cur, decl.Statements, openBrace.End, HlslTokenKind.BraceClose,
                 TryRecognizeStatement);
 
@@ -504,6 +517,44 @@ namespace Omni.Editor.Manager.Hlsl
             cur.Advance();
 
             decl.FullSpan = new TextSpan(funcStart, endOffset);
+            return true;
+        }
+
+        // 不確実な宣言は部分的に公開せず、関数自体は既存どおり保持する。
+        private static bool TryParseSimpleParameters(string source, int start, int end, List<ParamDecl> output)
+        {
+            var tokens = HlslLexer.Tokenize(source, start, end);
+            var cursor = new Cursor(tokens);
+            var found = new List<ParamDecl>();
+            if (cursor.Current.Kind == HlslTokenKind.EndOfFile) return true;
+            while (cursor.Current.Kind != HlslTokenKind.EndOfFile)
+            {
+                int paramStart = cursor.Current.Span.Start;
+                while (cursor.Current.Kind == HlslTokenKind.Identifier &&
+                    (SpanIs(source, cursor.Current.Span, "in") || SpanIs(source, cursor.Current.Span, "out") ||
+                     SpanIs(source, cursor.Current.Span, "inout") || SpanIs(source, cursor.Current.Span, "const")))
+                    cursor.Advance();
+                if (cursor.Current.Kind != HlslTokenKind.Identifier) return false;
+                var type = cursor.Current.Span;
+                cursor.Advance();
+                if (cursor.Current.Kind != HlslTokenKind.Identifier) return false;
+                var name = cursor.Current.Span;
+                int paramEnd = cursor.Current.Span.End;
+                cursor.Advance();
+                if (cursor.Current.Kind == HlslTokenKind.Colon)
+                {
+                    cursor.Advance();
+                    if (cursor.Current.Kind != HlslTokenKind.Identifier) return false;
+                    paramEnd = cursor.Current.Span.End;
+                    cursor.Advance();
+                }
+                found.Add(new ParamDecl { TypeSpan = type, NameSpan = name, FullSpan = new TextSpan(paramStart, paramEnd) });
+                if (cursor.Current.Kind == HlslTokenKind.EndOfFile) break;
+                if (cursor.Current.Kind != HlslTokenKind.Comma) return false;
+                cursor.Advance();
+                if (cursor.Current.Kind == HlslTokenKind.EndOfFile) return false;
+            }
+            output.AddRange(found);
             return true;
         }
 

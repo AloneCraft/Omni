@@ -19,7 +19,7 @@ namespace Omni.Editor.Manager.Tests
     {
         private const string UrpLitPath = "Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader";
         private const string UnityInputPath = "Packages/com.unity.render-pipelines.universal/ShaderLibrary/UnityInput.hlsl";
-        private const string OutputFormat = "urp-shaderlab/1;terrain=omni-terrain-radial-closure-v1;ssao=1";
+        private const string OutputFormat = "urp-shaderlab/1;terrain=omni-terrain-radial-closure-v3;ssao=1";
 
         private readonly List<string> _createdAssets = new List<string>();
 

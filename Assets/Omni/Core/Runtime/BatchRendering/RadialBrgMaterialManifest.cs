@@ -8,9 +8,19 @@ namespace Omni.BatchRendering
     [Serializable]
     public sealed class RadialBrgMaterialManifestEntry
     {
+        internal const string StandardRenderingDirectDrawReason =
+            "Standard rendering has no usable Radial shader for this material.";
+
         [SerializeField] private Material m_SourceMaterial;
         [SerializeField] private Material m_SidecarMaterial;
         [SerializeField] private string m_DependencyHash;
+        [SerializeField] private bool m_DirectDraw;
+        [SerializeField] private string m_DirectDrawReason;
+
+        /// <summary>BRGコンパイル不可のため通常のRadial描画へ残します。</summary>
+        public bool DirectDraw => m_DirectDraw;
+        /// <summary>通常描画へ残すコンパイラ診断です。</summary>
+        public string DirectDrawReason => m_DirectDrawReason;
 
         /// <summary>Authoring正本のMaterialです。</summary>
         public Material SourceMaterial => m_SourceMaterial;
@@ -23,8 +33,10 @@ namespace Omni.BatchRendering
 
 #if UNITY_EDITOR
         /// <summary>Editor生成器だけがentryを初期化します。</summary>
-        public void Initialize(Material source, Material sidecar, string dependencyHash)
+        public void Initialize(Material source, Material sidecar, string dependencyHash, bool directDraw = false, string directDrawReason = "")
         {
+            m_DirectDraw = directDraw;
+            m_DirectDrawReason = directDrawReason ?? string.Empty;
             m_SourceMaterial = source;
             m_SidecarMaterial = sidecar;
             m_DependencyHash = dependencyHash ?? string.Empty;
@@ -35,7 +47,7 @@ namespace Omni.BatchRendering
     /// <summary>BRG material sidecarと依存Hashの生成Manifestです。</summary>
     public sealed partial class RadialBrgMaterialManifest : ScriptableObject
     {
-        /// <summary>Resourcesから読み込む固定名です。</summary>
+        /// <summary>旧Resources資産の移行に使う名前です。PlayerへはScene manifestで渡します。</summary>
         public const string ResourceName = "RadialBrgMaterialManifest";
 
         [SerializeField] private List<RadialBrgMaterialManifestEntry> m_Entries = new();
@@ -65,7 +77,7 @@ namespace Omni.BatchRendering
                     return false;
             }
 
-            if (entry.SidecarMaterial == null)
+            if (entry.DirectDraw || entry.SidecarMaterial == null)
             {
                 return false;
             }

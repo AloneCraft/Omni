@@ -62,7 +62,37 @@ namespace Omni.Editor.BatchRendering
             };
             SceneManager.MoveGameObjectToScene(owner, scene);
             RadialBrgSceneManifest manifest = owner.AddComponent<RadialBrgSceneManifest>();
-            manifest.InitializeForBuild(entries);
+            manifest.InitializeForBuild(entries, CollectStaticBatchRanges(scene));
+        }
+
+        private static List<RadialBrgSceneManifest.StaticBatchRange> CollectStaticBatchRanges(Scene scene)
+        {
+            var ranges = new List<RadialBrgSceneManifest.StaticBatchRange>();
+            var renderers = new List<MeshRenderer>();
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                root.GetComponentsInChildren(true, renderers);
+                foreach (MeshRenderer renderer in renderers)
+                {
+                    if (!renderer.isPartOfStaticBatch || !renderer.TryGetComponent(out MeshFilter filter))
+                        continue;
+
+                    Mesh mesh = filter.sharedMesh;
+                    int first = renderer.subMeshStartIndex;
+                    int count = RadialBrgSceneManifest.ReadNativeStaticBatchSubmeshCount(renderer);
+                    if (mesh == null || first < 0 || count <= 0 || count > mesh.subMeshCount - first)
+                        continue;
+
+                    ranges.Add(new RadialBrgSceneManifest.StaticBatchRange
+                    {
+                        Renderer = renderer,
+                        Mesh = mesh,
+                        FirstSubmesh = first,
+                        SubmeshCount = count,
+                    });
+                }
+            }
+            return ranges;
         }
     }
 }
