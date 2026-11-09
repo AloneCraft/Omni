@@ -67,7 +67,7 @@ namespace Omni.PlanetSurface.Tests{
         }
 
         private static Type FindPipeline(){
-            Type type=AppDomain.CurrentDomain.GetAssemblies().Select(a=>a.GetType("Omni.PlanetSurface.Editor.PlanetSurfaceBuildDataPipeline"))
+            Type type=UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies().Select(a=>a.GetType("Omni.PlanetSurface.Editor.PlanetSurfaceBuildDataPipeline"))
                 .FirstOrDefault(t=>t!=null);
             Assert.That(type,Is.Not.Null,"build data profile pipelineが必要です。");return type;
         }
