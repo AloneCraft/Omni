@@ -38,6 +38,16 @@ namespace Omni.SolarSystem{
             if(!(outward.Length>0)){outward=new Double3(0,0,-1);}
             double radius=this.Radius(body);
             double distance=body==Omni.SolarSystem.Ephemeris.SolarBody.Sun?radius*2:radius+Math.Max(10000,radius*.02);
+            if(body==Omni.SolarSystem.Ephemeris.SolarBody.Saturn){
+                // 環寸法はSceneBuilderが土星本体へ設定した派生manifest由来の値を読む。
+                Renderer renderer=this.m_Bodies[(int)body].GetComponentInChildren<Renderer>();
+                Material material=renderer!=null?renderer.sharedMaterial:null;
+                if(material==null||!material.HasProperty("_SolarRing")){throw new InvalidOperationException("土星の環寸法がありません。");}
+                Vector4 ring=material.GetVector("_SolarRing");
+                if(!(ring.x>1&&ring.y>ring.x&&ring.y<3)){throw new InvalidOperationException("土星の環寸法が不正です。");}
+                this.m_CameraController.TravelViaSaturnRing(radius*((double)ring.x+ring.y)*.5,this);
+                return;
+            }
             this.m_CameraController.TravelTo(body,outward*distance,this,8);
         }
 
@@ -45,7 +55,7 @@ namespace Omni.SolarSystem{
         private SolarExplorationCatalog m_CatalogMinorCatalog;
         private ExplorationTarget m_CatalogMinorTarget;
         private Quaternion m_CatalogMinorStartRotation;
-        /// <summary>8惑星ツアーだけの状態。単体探索をチェック済みツアーとして表示しない。</summary>
+        /// <summary>8惑星ツアーだけの状態。単体探索とは区別する。</summary>
         public bool ExplorationTourRunning=>this.ExplorationRunning&&this.m_ExplorationPlan!=null&&this.m_ExplorationPlan.Length==ExplorationPlanets.Length;
         public bool CatalogMinorNavigationActive=>this.m_CatalogMinorNavigation.Active;
         public int CatalogMinorNavigationRow=>this.m_CatalogMinorNavigation.Active?this.m_CatalogMinorNavigation.Row:-1;

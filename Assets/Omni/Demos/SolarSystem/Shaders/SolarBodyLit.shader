@@ -49,6 +49,16 @@ Shader "Omni/SolarSystem/SolarBodyLit"
 
     SubShader
     {
+        HLSLINCLUDE
+        float _GasActiveBody,_GasSurfaceFade;
+        void GasSurfaceCoverage(float2 pixel,float body){
+            if(_GasActiveBody>=0&&abs(body-_GasActiveBody)<.25){
+                float noise=frac(52.9829189*frac(dot(floor(pixel),float2(.06711056,.00583715))));
+                clip(noise-_GasSurfaceFade);
+            }
+        }
+        ENDHLSL
+
         Tags
         {
             "RenderPipeline" = "UniversalPipeline"
@@ -149,6 +159,7 @@ Shader "Omni/SolarSystem/SolarBodyLit"
                 out float outputDepth : SV_Depth)
             {
                 UNITY_SETUP_INSTANCE_ID(input);
+                GasSurfaceCoverage(input.positionCS.xy,_SolarBody.x);
                 uint body = (uint)(_SolarBody.x + 0.5);
                 uint kind = (uint)(_SolarBody.y + 0.5);
                 // 単位直径の球のobject座標(半径0.5)を、直径(2a, 2c, 2b)でスケールした天体固定座標(メートル)。
@@ -298,6 +309,7 @@ Shader "Omni/SolarSystem/SolarBodyLit"
                 out float outputDepth : SV_Depth)
             {
                 UNITY_SETUP_INSTANCE_ID(input);
+                GasSurfaceCoverage(input.positionCS.xy,_SolarBody.x);
                 outputColor = input.positionCS.z;
                 outputDepth = OmniConservativeFragmentDepth(input.positionOS, input.positionCS.z, _OmniRadialConservativeDepth);
             }
@@ -377,6 +389,7 @@ Shader "Omni/SolarSystem/SolarBodyLit"
                 out float outputDepth : SV_Depth)
             {
                 UNITY_SETUP_INSTANCE_ID(input);
+                GasSurfaceCoverage(input.positionCS.xy,_SolarBody.x);
                 outputColor = half4(normalize(input.normalWS / max(input.positionOS.w, 1.0e-30f)) * 0.5 + 0.5, 0);
                 outputDepth = OmniConservativeFragmentDepth(input.positionOS, input.positionCS.z, _OmniRadialConservativeDepth);
             }

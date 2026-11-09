@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a43ac781caf55d04c89461162091f436, type: 3}
+  m_Name: NeptuneGasCloud
+  m_EditorClassIdentifier: Omni.SolarSystem.Runtime::Omni.GasGiants.GasGiantCloudProfile
+  CloudColor: {r: 0.43, g: 0.64, b: 0.91, a: 1}
+  DeepColor: {r: 0.09, g: 0.2, b: 0.47, a: 1}
+  TopKm: 80
+  BottomKm: -60
+  Density: 0.28
+  WindMetersPerSecond: 160
+  VortexRadiusKm: 6
+  Lightning: 0.7
+  VortexRadiansPerSecond: 0.03
+  VerticalShear: 0.003
+  Seed: 727

@@ -9,6 +9,26 @@ namespace Omni.SolarSystem.Tests
     /// <summary>SolarSystemの環の固定粒と、投影径による距離表現の保存則を検証する。</summary>
     public sealed class SaturnRingDistanceTests
     {
+        [TestCase(30)][TestCase(60)][TestCase(120)]
+        public void BudgetFallbackStopsSpinContinuouslyAndRestartsAtTheSamePose(int fps){
+            SaturnRingAppearance.Reset();double slow=0,fast=0;int quality=0;
+            try{
+                for(int i=0;i<500;i++)quality=SaturnRingPresentation.BudgetQuality(quality,.05,ref slow,ref fast);
+                Assert.That(quality,Is.EqualTo(4));
+                for(int i=0;i<2000;i++)quality=SaturnRingPresentation.BudgetQuality(quality,.016,ref slow,ref fast);
+                Assert.That(quality,Is.Zero);
+                SaturnRingAppearance.AdvanceAt(0,0);var previous=SaturnRingAppearance.Rotation(981273,0);
+                for(int i=1;i<=20*fps;i++){
+                    if(i==5*fps)SaturnRingAppearance.QualityLevel=4;
+                    SaturnRingAppearance.AdvanceAt((double)i/fps,1f/fps);var current=SaturnRingAppearance.Rotation(981273,SaturnRingAppearance.Seconds);
+                    Assert.That(Quaternion.Angle(previous,current),Is.LessThan(6.1f/fps+.06f),"No spin pose jump at a quality transition");previous=current;
+                }
+                Assert.That(SaturnRingAppearance.SpinRate,Is.LessThan(.0001));Assert.That(SaturnRingAppearance.MotionRate,Is.EqualTo(.5).Within(.0001));
+                double stopped=SaturnRingAppearance.Seconds;SaturnRingAppearance.QualityLevel=0;SaturnRingAppearance.AdvanceAt(20,0);
+                Assert.That(SaturnRingAppearance.Seconds,Is.EqualTo(stopped).Within(1e-6));SaturnRingAppearance.AdvanceAt(22,2);
+                Assert.That(SaturnRingAppearance.Seconds,Is.GreaterThan(stopped+.5));
+            }finally{SaturnRingAppearance.Reset();}
+        }
         [Test]
         public void FourRepresentationsConserveCoverageAndSpinIsReproducible()
         {

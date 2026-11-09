@@ -391,11 +391,12 @@ namespace Omni.SolarSystem.Editor{
 
         /// <summary>
         /// Main Camera だけがポストエフェクトを描き、この Scene のグローバル Volume で ACES、Bloom（しきい値1、強度0.3）、弱い Vignette、
-        /// 露出（SolarSystemExposure が毎フレーム設定）を掛けます。値は EarthToMoon と同じです。SSAO・被写界深度・モーションブラーは使いません。
+        /// 露出（SolarSystemExposure が毎フレーム設定）を掛けます。値は EarthToMoon と同じです。SSAO・被写界深度は使いません。環粒の移動はCameraAndObjectsのMotionBlurを使います。
         /// </summary>
         private static void ConfigurePostProcess(Scene scene,SolarSystemShading shading){
             VolumeProfile profile=AssetDatabase.LoadAssetAtPath<VolumeProfile>(PostProcessPath);
             if(profile==null){profile=ScriptableObject.CreateInstance<VolumeProfile>();AssetDatabase.CreateAsset(profile,PostProcessPath);}
+            ConfigureSaturnMotionBlur();
             ProfileComponent<Tonemapping>(profile).mode.Override(TonemappingMode.ACES);
             var bloom=ProfileComponent<Bloom>(profile);bloom.threshold.Override(1);bloom.intensity.Override(0.3f);
             var vignette=ProfileComponent<Vignette>(profile);vignette.intensity.Override(0.15f);vignette.smoothness.Override(0.4f);
@@ -409,6 +410,14 @@ namespace Omni.SolarSystem.Editor{
             EditorUtility.SetDirty(volume);EditorUtility.SetDirty(exposure);
         }
 
+        /// <summary>既存Sceneを作り直さず、共有SolarSystem profileのMotionBlur設定だけを更新する。</summary>
+        internal static void ConfigureSaturnMotionBlur(){
+            var profile=AssetDatabase.LoadAssetAtPath<VolumeProfile>(PostProcessPath);
+            if(profile==null)throw new InvalidOperationException("SolarSystem post process profile is missing");
+            var blur=ProfileComponent<MotionBlur>(profile);blur.mode.Override(MotionBlurMode.CameraAndObjects);
+            blur.quality.Override(MotionBlurQuality.Medium);blur.intensity.Override(.35f);blur.clamp.Override(.012f);
+            EditorUtility.SetDirty(profile);AssetDatabase.SaveAssets();
+        }
         private static T ProfileComponent<T>(VolumeProfile profile) where T:VolumeComponent{
             if(profile.TryGet(out T component)){return component;}
             component=profile.Add<T>(false);component.name=typeof(T).Name;

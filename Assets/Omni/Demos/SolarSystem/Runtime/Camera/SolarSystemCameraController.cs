@@ -51,9 +51,18 @@ namespace Omni.SolarSystem{
         private Double3 m_Offset,m_TravelStartOffset,m_TravelEndOffset;
         private Q m_TravelStartRotation;
         private double m_TravelElapsed,m_TravelDuration=TravelSeconds;
+        private bool m_RingTravel;
+        private bool m_GasInteriorAllowed;
+        internal double GasCinematicSeconds=>this.m_TravelElapsed;
+        internal Double3 GasEntryDirection{get{double angle=Math.Atan2(this.m_RingOffset.Z,this.m_RingOffset.X)+210/this.m_RingRadius+Math.PI;return new Double3(Math.Cos(angle),0,Math.Sin(angle));}}
+        internal static bool IsGasGiant(SolarBody body)=>body==SolarBody.Jupiter||body==SolarBody.Saturn||body==SolarBody.Uranus||body==SolarBody.Neptune;
+        private double BodyMinimumRadius(SolarBody body,IBodyState bodies)=>IsGasGiant(body)&&(this.CloudApproachEnabled||this.m_GasInteriorAllowed)?Math.Max(1,bodies.Radius(body)-60000):bodies.Radius(body)*(1+this.AltitudeFloor(body));
+        private Double3 m_RingStartLocal,m_RingOffset;
+        private double m_RingRadius,m_RingEndDistance;
         private double m_SpeedFactor=DefaultSpeedFactor;
+        private double m_FreeMotionSpeed=double.NaN;
 
-        /// <summary>最低高度（赤道半径に対する比）。天体表面へ入らないよう、全天体で |C−P| ≥ R(1+比) を保ちます（地形の天体は地面基準、<see cref="Surface"/>）。</summary>
+        /// <summary>最低高度（赤道半径に対する比）。天体表面へ入らないよう、通常は |C−P| ≥ R(1+比) を保ちます。明示的なガス内部飛行のみ−60kmまで許します（地形の天体は地面基準、<see cref="Surface"/>）。</summary>
         public double MinimumAltitudeFraction{get;set;}=0.02;
         /// <summary>探索開始後は巨大惑星の雲頂近傍まで許す。固体地表の接地とは区別する。</summary>
         public bool CloudApproachEnabled{get;set;}
@@ -73,6 +82,10 @@ namespace Omni.SolarSystem{
         private bool m_BodyLocked;
         private Double3 m_LocalOffset;
         private Q m_LocalRotation=Q.identity;
+        private bool m_RingFreeLocked;
+        private double m_RingFreeCarryWeight;
+        private Double3 m_RingFreeLocal;
+        private Q m_RingFreeRotation=Q.identity;
         /// <summary>追従中の天体と一緒に回っているか（天体固定座標でカメラを保持しているか）。</summary>
         public bool BodyLocked=>this.m_BodyLocked;
         public L.Vector3 Position=>this.m_Position;
@@ -83,11 +96,12 @@ namespace Omni.SolarSystem{
         /// <summary>直近のフレームで使った移動速度（メートル/秒、Boost 込み）。HUD 表示用。</summary>
         public double LastSpeed{get;private set;}
 
-        public void Place(L.Vector3 position,Q rotation){this.m_Position=position;this.m_Rotation=Normalize(rotation);this.m_Mode=Mode.Free;this.m_BodyLocked=false;}
+        public void Place(L.Vector3 position,Q rotation){Exploration.SaturnRingAppearance.MotionRevision++;this.m_Position=position;this.m_Rotation=Normalize(rotation);this.m_Mode=Mode.Free;this.m_BodyLocked=false;this.m_RingFreeLocked=false;this.m_FreeMotionSpeed=double.NaN;}
         /// <summary>位置と操作モードを変えずに向きだけを設定します（受入の固定ショットで天体の縁を画面に入れるため）。</summary>
         public void SetRotation(Q rotation){
             this.m_Rotation=Normalize(rotation);
             if(this.m_BodyLocked&&this.Frames!=null){this.StoreLocal(this.m_Target);}
+            if(this.m_RingFreeLocked&&this.Frames!=null){this.m_RingFreeRotation=Normalize(Q.Inverse(BodyRotation(this.Frames.BodyToWorld(SolarBody.Saturn)))*this.m_Rotation);}
         }
 
         /// <summary>カメラの状態（位置・向き・追従・速度係数）。大きさ比較から戻るときに復元します。移動中は途中の位置で自由飛行にします。</summary>
@@ -102,17 +116,20 @@ namespace Omni.SolarSystem{
         public State Save()=>new State(this.m_Mode==Mode.Travel?Mode.Free:this.m_Mode,this.m_Target,this.m_Offset,this.m_Position,this.m_Rotation,this.m_SpeedFactor);
 
         public void Restore(State state){
-            this.m_Mode=state.Mode;this.m_Target=state.Target;this.m_Offset=state.Offset;
+            Exploration.SaturnRingAppearance.MotionRevision++;
+            this.m_Mode=state.Mode;this.m_Target=state.Target;this.m_Offset=state.Offset;this.m_GasInteriorAllowed=IsGasGiant(state.Target)&&state.Offset.Length<SolarSystemEphemeris.RadiiMeters(state.Target).X*(1+this.AltitudeFloor(state.Target));this.m_RingTravel=false;
             this.m_Position=state.Position;this.m_Rotation=state.Rotation;this.m_SpeedFactor=state.SpeedFactor;
-            this.m_BodyLocked=false;
+            this.m_BodyLocked=false;this.m_RingFreeLocked=false;this.m_FreeMotionSpeed=double.NaN;
         }
 
         /// <summary>向きだけを、与えた方向（Unity 座標、黄道北を上）へ向けます。位置とモードは変えません（名場面で別の天体を追うため）。</summary>
-        public void AimAlong(Double3 direction){if(direction.Length>0){this.m_Rotation=LookAt(direction);}}
+        public void AimAlong(Double3 direction){if(direction.Length>0){this.SetRotation(LookAt(direction));}}
 
         /// <summary>天体から見た配置でカメラを置き、その天体を追従します（受入の固定ショットと自動化で使います）。</summary>
         public void PlaceRelative(SolarBody target,Double3 offset,IBodyState bodies){
-            this.m_Target=target;this.m_Offset=offset;this.m_Mode=Mode.Follow;this.m_BodyLocked=false;
+            Exploration.SaturnRingAppearance.MotionRevision++;
+            this.m_FreeMotionSpeed=double.NaN;
+            this.m_Target=target;this.m_GasInteriorAllowed=IsGasGiant(target)&&offset.Length<bodies.Radius(target)*(1+this.AltitudeFloor(target));this.m_Offset=offset;this.m_Mode=Mode.Follow;this.m_BodyLocked=false;
             this.m_Position=SolarSystemMath.Add(bodies.Position(target),SolarSystemMath.Vector(offset));
             this.m_Rotation=LookAt(-offset);
             this.UpdateBodyLock(bodies);
@@ -192,7 +209,7 @@ namespace Omni.SolarSystem{
             this.LastSpeed=this.RequestedSpeed*fraction;
             void motionReset(){(this.Surface as ISolarSurfaceMotion)?.CancelMotion();}
         }
-        private void CopyPredictionState(SolarSystemCameraController source){this.m_Position=source.m_Position;this.m_Rotation=source.m_Rotation;this.m_Mode=source.m_Mode;this.m_Target=source.m_Target;this.m_Offset=source.m_Offset;this.m_TravelStartOffset=source.m_TravelStartOffset;this.m_TravelEndOffset=source.m_TravelEndOffset;this.m_TravelStartRotation=source.m_TravelStartRotation;this.m_TravelElapsed=source.m_TravelElapsed;this.m_TravelDuration=source.m_TravelDuration;this.m_SpeedFactor=source.m_SpeedFactor;this.m_BodyLocked=source.m_BodyLocked;this.m_LocalOffset=source.m_LocalOffset;this.m_LocalRotation=source.m_LocalRotation;this.Surface=source.Surface;this.Frames=source.Frames;this.CloudApproachEnabled=source.CloudApproachEnabled;this.MinimumAltitudeFraction=source.MinimumAltitudeFraction;}
+        private void CopyPredictionState(SolarSystemCameraController source){this.m_Position=source.m_Position;this.m_Rotation=source.m_Rotation;this.m_Mode=source.m_Mode;this.m_Target=source.m_Target;this.m_Offset=source.m_Offset;this.m_TravelStartOffset=source.m_TravelStartOffset;this.m_TravelEndOffset=source.m_TravelEndOffset;this.m_TravelStartRotation=source.m_TravelStartRotation;this.m_TravelElapsed=source.m_TravelElapsed;this.m_TravelDuration=source.m_TravelDuration;this.m_RingTravel=source.m_RingTravel;this.m_GasInteriorAllowed=source.m_GasInteriorAllowed;this.m_RingStartLocal=source.m_RingStartLocal;this.m_RingOffset=source.m_RingOffset;this.m_RingRadius=source.m_RingRadius;this.m_RingEndDistance=source.m_RingEndDistance;this.m_SpeedFactor=source.m_SpeedFactor;this.m_FreeMotionSpeed=source.m_FreeMotionSpeed;this.m_BodyLocked=source.m_BodyLocked;this.m_LocalOffset=source.m_LocalOffset;this.m_LocalRotation=source.m_LocalRotation;this.m_RingFreeLocked=source.m_RingFreeLocked;this.m_RingFreeCarryWeight=source.m_RingFreeCarryWeight;this.m_RingFreeLocal=source.m_RingFreeLocal;this.m_RingFreeRotation=source.m_RingFreeRotation;this.Surface=source.Surface;this.Frames=source.Frames;this.CloudApproachEnabled=source.CloudApproachEnabled;this.MinimumAltitudeFraction=source.MinimumAltitudeFraction;}
         /// <summary>Directorの自動経路も手動と同じ地表生成ゲートを通す。</summary>
         public double AdvanceSurfacePath(SolarBody body,double dt,Func<double,SolarMotionPose> sample){
             this.CancelPendingSurfaceInput();
@@ -215,6 +232,12 @@ namespace Omni.SolarSystem{
             if(bodies==null){throw new ArgumentNullException(nameof(bodies));}
             if(this.m_Mode==Mode.Follow&&this.Surface is ISolarMeshSurfaceProbe mesh&&mesh.IsMeshBody(this.m_Target)&&!mesh.TryMeshUpperBound(this.m_Target,out _)&&!input.Release)return;
             double dt=Math.Max(0,(double)input.DeltaTime);
+            if(this.m_RingFreeLocked&&this.m_Mode==Mode.Free&&this.Frames!=null){
+                Matrix3 frame=this.Frames.BodyToWorld(SolarBody.Saturn);
+                var carried=SolarSystemMath.Add(bodies.Position(SolarBody.Saturn),SolarSystemMath.Vector(frame*this.m_RingFreeLocal));
+                this.m_Position=SolarSystemMath.Add(this.m_Position,SolarSystemMath.Vector(SolarSystemMath.Difference(carried,this.m_Position)*this.m_RingFreeCarryWeight));
+                this.m_Rotation=Normalize(Q.Slerp(this.m_Rotation,BodyRotation(frame)*this.m_RingFreeRotation,(float)this.m_RingFreeCarryWeight));
+            }
             // 天体と一緒に回っている間は、前のフレームの天体固定座標の配置から、今の天体の向きでの位置と向きを作り直してから操作を加えます。
             if(this.m_BodyLocked&&this.m_Mode==Mode.Follow&&this.Frames!=null){this.RestoreLocal(bodies);}
             if(Math.Abs(input.Scroll)>0){
@@ -231,11 +254,19 @@ namespace Omni.SolarSystem{
                 default:this.UpdateFree(input,dt,bodies);break;
             }
             this.UpdateBodyLock(bodies);
+            double ringDistance=this.m_Mode==Mode.Free?this.RingDistance(this.m_Position,bodies):double.PositiveInfinity;
+            this.m_RingFreeLocked=this.m_Mode==Mode.Free&&this.Frames!=null&&ringDistance<60000;
+            this.m_RingFreeCarryWeight=this.m_RingFreeLocked?RingEase(1-ringDistance/60000):0;
+            if(this.m_RingFreeLocked){
+                Matrix3 frame=this.Frames.BodyToWorld(SolarBody.Saturn);
+                this.m_RingFreeLocal=frame.Transposed*SolarSystemMath.Difference(this.m_Position,bodies.Position(SolarBody.Saturn));
+                this.m_RingFreeRotation=Normalize(Q.Inverse(BodyRotation(frame))*this.m_Rotation);
+            }
         }
 
         // 地形の天体の近く（高度 < BodyLockAltitudeRadii·R）で追従しているときは、天体固定座標でカメラを保持します（地表が足元で流れない）。
         private void UpdateBodyLock(IBodyState bodies){
-            bool eligible=this.m_Mode==Mode.Follow&&this.Frames!=null&&this.Surface!=null&&this.Surface.IsSurfaceBody(this.m_Target);
+            bool eligible=this.m_Mode==Mode.Follow&&this.Frames!=null&&((this.Surface!=null&&this.Surface.IsSurfaceBody(this.m_Target))||(IsGasGiant(this.m_Target)&&this.m_GasInteriorAllowed));
             if(!eligible){this.m_BodyLocked=false;return;}
             double radius=bodies.Radius(this.m_Target);
             double altitude=this.m_Offset.Length-radius;
@@ -347,7 +378,7 @@ namespace Omni.SolarSystem{
                 double altitude=Math.Max(eye,length-ground);
                 wanted=ground+Math.Max(eye,altitude*Math.Pow(ZoomStep,-steps));
             }else{
-                double minimum=bodies.Radius(this.m_Target)*(1+this.AltitudeFloor(this.m_Target));
+                double minimum=this.BodyMinimumRadius(this.m_Target,bodies);
                 wanted=Math.Max(minimum,length*Math.Pow(ZoomStep,-steps));
             }
             this.m_Offset=this.m_Offset*(wanted/Math.Max(length,1e-9));
@@ -371,14 +402,14 @@ namespace Omni.SolarSystem{
         private void UpdateFree(SolarSystemInputSnapshot input,double dt,IBodyState bodies){
             double altitude=this.SurfaceAltitude(this.m_Position,bodies,out SolarBody nearest);
             bool surface=this.TryGroundRadius(nearest,SolarSystemMath.Difference(this.m_Position,bodies.Position(nearest)),out _);
-            Double3 step=this.MoveStep(input,dt,altitude,surface);
+            Double3 step=this.MoveStep(input,dt,altitude,surface,this.RingSpeedLimit(this.m_Position,bodies));
             this.m_Position=this.KeepOutsideBodies(SolarSystemMath.Add(this.m_Position,SolarSystemMath.Vector(step)),bodies);
         }
 
         private void UpdateFollow(SolarSystemInputSnapshot input,double dt,IBodyState bodies){
             bool surface=this.TryGroundRadius(this.m_Target,this.m_Offset,out double ground);
             double altitude=this.m_Offset.Length-(surface?ground:bodies.Radius(this.m_Target));
-            this.m_Offset+=this.MoveStep(input,dt,altitude,surface);
+            this.m_Offset+=this.MoveStep(input,dt,altitude,surface,this.RingSpeedLimit(this.m_Position,bodies));
             this.m_Position=SolarSystemMath.Add(bodies.Position(this.m_Target),SolarSystemMath.Vector(this.m_Offset));
             L.Vector3 kept=this.KeepOutsideBodies(this.m_Position,bodies);
             if(!kept.Equals(this.m_Position)){
@@ -387,12 +418,36 @@ namespace Omni.SolarSystem{
             }
         }
 
-        private Double3 MoveStep(SolarSystemInputSnapshot input,double dt,double altitude,bool surface=false){
+        // 輪内の速度を粒の数メートルの大きさに合わせる。輪から離れると元の速度へ連続的に戻す。
+        private double RingDistance(L.Vector3 position,IBodyState bodies){
+            if(this.Frames==null)return double.PositiveInfinity;
+            Double3 local=this.Frames.BodyToWorld(SolarBody.Saturn).Transposed*SolarSystemMath.Difference(position,bodies.Position(SolarBody.Saturn));
+            double radial=Math.Sqrt(local.X*local.X+local.Z*local.Z);
+            const double inner=74658000,outer=136780000;
+            double edgeDistance=Math.Max(Math.Max(inner-radial,radial-outer),0);
+            double heightDistance=Math.Max(Math.Abs(local.Y)-SaturnRingClearanceMeters,0);
+            return Math.Sqrt(edgeDistance*edgeDistance+heightDistance*heightDistance);
+        }
+        private double RingSpeedLimit(L.Vector3 position,IBodyState bodies){
+            double distance=this.RingDistance(position,bodies);
+            double localSpeed=Math.Clamp(this.m_SpeedFactor*8,.05,5);
+            // 1kmの薄い判定帯では高速飛行が1フレームで通り抜けてしまう。
+            // 残距離から手前で制動し、0.6秒の速度緩和より長い接近時間を確保する。
+            return localSpeed+.3*distance;
+        }
+        private Double3 MoveStep(SolarSystemInputSnapshot input,double dt,double altitude,bool surface=false,double ringSpeedLimit=double.PositiveInfinity){
             // 地形の天体では、地上の近くでも歩ける速さにします（高度の下限 0.5 m、速さの下限なし）。
             double speed=surface
                 ?Math.Min(this.m_SpeedFactor*Math.Max(altitude,SurfaceMinimumSpeedAltitude),MaximumSpeed)
                 :Math.Clamp(this.m_SpeedFactor*Math.Max(altitude,1000.0),MinimumSpeed,MaximumSpeed);
+            speed=Math.Min(speed,ringSpeedLimit);
             if(input.Boost){speed*=8;}
+            // 対数速度を緩和し、輪の境界で速度を瞬時に切り替えない。
+            if(!surface){
+                if(double.IsNaN(this.m_FreeMotionSpeed))this.m_FreeMotionSpeed=speed;
+                if(dt>0)this.m_FreeMotionSpeed=Math.Exp(Math.Log(Math.Max(.001,this.m_FreeMotionSpeed))+(Math.Log(Math.Max(.001,speed))-Math.Log(Math.Max(.001,this.m_FreeMotionSpeed)))*(1-Math.Exp(-dt/.6)));
+                speed=this.m_FreeMotionSpeed;
+            }
             this.LastSpeed=speed;
             V move=input.Move;
             if(move.sqrMagnitude<1e-8||dt<=0){return Double3.Zero;}
@@ -406,6 +461,7 @@ namespace Omni.SolarSystem{
         public void TravelTo(SolarBody target,Double3 endOffset,IBodyState bodies,double duration=TravelSeconds){
             if(!double.IsFinite(duration)||duration<=0){throw new ArgumentOutOfRangeException(nameof(duration));}
             (this.Surface as ISolarSurfacePrewarm)?.SetPrewarmArrival(target,this.Frames!=null?this.Frames.BodyToWorld(target).Transposed*endOffset:endOffset);
+            this.m_RingTravel=false;
             this.m_TravelDuration=duration;
             this.m_BodyLocked=false;
             this.m_TravelStartOffset=SolarSystemMath.Difference(this.m_Position,bodies.Position(target));
@@ -414,7 +470,98 @@ namespace Omni.SolarSystem{
             this.m_TravelElapsed=0;this.m_Target=target;this.m_Mode=Mode.Travel;
         }
 
+        /// <summary>環粒子レイヤーとの共有境界。位置は土星固定座標・m。Active=falseなら近接粒子の可視性を要求しない。</summary>
+        public bool SaturnRingTravelActive=>this.m_RingTravel&&this.m_Mode==Mode.Travel;
+        public Double3 SaturnRingCameraLocalOffset{get;private set;}
+        public string SaturnRingTravelStage{get;private set;}
+        public double SaturnRingProximityWeight{get;private set;}
+        /// <summary>SolarSystemの土星環近接。環面からの物理高さは24m。半径倍率を高さへ流用しない。</summary>
+        public const double SaturnRingClearanceMeters=24;
+        public const double SaturnRingEntryClearanceMeters=60000;
+        public const double SaturnRingTotalSeconds=30;
+
+        /// <summary>SolarSystem一覧の土星2回目専用。輪15秒・ガス内部15秒の連続案内を行う。</summary>
+        public void TravelViaSaturnRing(double ringRadiusMeters,IBodyState bodies){
+            if(this.Frames==null){throw new InvalidOperationException("土星固定座標がありません。");}
+            double radius=bodies.Radius(SolarBody.Saturn);
+            if(!double.IsFinite(ringRadiusMeters)||ringRadiusMeters<=radius){throw new ArgumentOutOfRangeException(nameof(ringRadiusMeters));}
+            this.TravelTo(SolarBody.Saturn,new Double3(0,0,-radius*1.02),bodies,SaturnRingTotalSeconds);
+            this.m_RingStartLocal=this.Frames.BodyToWorld(SolarBody.Saturn).Transposed*this.m_TravelStartOffset;
+            this.m_RingRadius=ringRadiusMeters;
+            this.m_RingEndDistance=radius+Math.Max(10000,radius*Math.Max(.02,this.MinimumAltitudeFraction));
+            // 環の120度側は惑星の本影を避け、半周後の雲頂も昼側へ接続できる。
+            var towardSun=this.Frames.BodyToWorld(SolarBody.Saturn).Transposed*SolarSystemMath.Difference(bodies.Position(SolarBody.Sun),bodies.Position(SolarBody.Saturn));
+            double angle=Math.Atan2(towardSun.Z,towardSun.X)+2*Math.PI/3;
+            this.m_RingOffset=new Double3(Math.Cos(angle)*ringRadiusMeters,SaturnRingClearanceMeters,Math.Sin(angle)*ringRadiusMeters);
+            this.SaturnRingCameraLocalOffset=this.m_RingStartLocal;
+            this.SaturnRingTravelStage="Connect";this.SaturnRingProximityWeight=0;
+            this.m_RingTravel=true;this.m_GasInteriorAllowed=true;
+        }
+
+        // 姿勢補間と自由飛行の距離減衰に使う。
+        private static double RingEase(double t){t=Math.Clamp(t,0,1);return t*t*t*(10+t*(-15+6*t));}
+        private static Double3 RingBlend(Double3 a,Double3 b,double t){
+            double al=Math.Max(a.Length,1),bl=Math.Max(b.Length,1);
+            return SolarSystemMath.Slerp(a*(1/al),b*(1/bl),t)*Math.Exp(Math.Log(al)*(1-t)+Math.Log(bl)*t);
+        }
+        // 端点の位置と速度を共有し、区間境界で停止させない。
+        private static Double3 RingHermite(Double3 a,Double3 b,Double3 va,Double3 vb,Double3 aa,Double3 ab,double duration,double t){
+            t=Math.Clamp(t,0,1);double t2=t*t,t3=t2*t,t4=t3*t,t5=t4*t;
+            var v=va*duration;var acceleration=aa*(duration*duration);
+            var d=b-a-v-acceleration*.5;var dv=vb*duration-v-acceleration;var da=(ab-aa)*(duration*duration);
+            return a+v*t+acceleration*(.5*t2)+(d*10-dv*4+da*.5)*t3+(d*(-15)+dv*7-da)*t4+(d*6-dv*3+da*.5)*t5;
+        }
+        private void UpdateRingTravel(double dt,IBodyState bodies,bool userLooked){
+            // 演出の15:15を品質制御のMotionRateで片側だけ延ばさない。
+            this.m_TravelElapsed+=dt;
+            double seconds=Math.Min(this.m_TravelElapsed,SaturnRingTotalSeconds);
+            double radius=bodies.Radius(SolarBody.Saturn);
+            double startAngle=Math.Atan2(this.m_RingOffset.Z,this.m_RingOffset.X);
+            var overhead=new Double3(this.m_RingOffset.X,256,this.m_RingOffset.Z);
+            var tangent=new Double3(-Math.Sin(startAngle),0,Math.Cos(startAngle));
+            var velocity=tangent*30+new Double3(0,-232.0/3,0);
+            Double3 local;
+            if(seconds<=4){
+                this.SaturnRingTravelStage="Connect";this.SaturnRingProximityWeight=0;
+                double t=seconds/4,k=Math.Log(Math.Max(1.01,(overhead-this.m_RingStartLocal).Length/60));
+                double progress=(1-Math.Exp(-k*RingEase(t)))/(1-Math.Exp(-k));
+                local=RingBlend(this.m_RingStartLocal,overhead,progress)+velocity*(4*(-4*t*t*t+7*t*t*t*t-3*t*t*t*t*t));
+            }else if(seconds<=7){
+                this.SaturnRingTravelStage="Enter";
+                double angle=startAngle+90/this.m_RingRadius;
+                var entry=new Double3(Math.Cos(angle)*this.m_RingRadius,24,Math.Sin(angle)*this.m_RingRadius);
+                var entryTangent=new Double3(-Math.Sin(angle),0,Math.Cos(angle));
+                local=RingHermite(overhead,entry,velocity,entryTangent*30,Double3.Zero,new Double3(-entry.X,0,-entry.Z)*(900/(this.m_RingRadius*this.m_RingRadius)),3,(seconds-4)/3);
+                this.SaturnRingProximityWeight=RingEase((256-local.Y)/232);
+            }else{
+                local=SolarGasCinematicPath.AfterEntry(seconds,radius,this.m_RingRadius,startAngle);
+                this.SaturnRingTravelStage=seconds<11?"Orbit":seconds<15?"FastOrbit":seconds<18?"CloudEntry":seconds<26?"GasInterior":"GasSettle";
+                this.SaturnRingProximityWeight=seconds<=11?1:1-RingEase(seconds-11);
+            }
+            this.SaturnRingCameraLocalOffset=local;
+            Matrix3 frame=this.Frames.BodyToWorld(SolarBody.Saturn);
+            this.m_Offset=frame*local;
+            this.m_Position=SolarSystemMath.Add(bodies.Position(SolarBody.Saturn),SolarSystemMath.Vector(this.m_Offset));
+            if(!userLooked){
+                var normal=new Double3(0,1,0);tangent=new Double3(-local.Z,0,local.X).Normalized;
+                Q ringLook=Q.LookRotation(SolarSystemMath.ToVector3(frame*(tangent-normal*1.5).Normalized),SolarSystemMath.ToVector3(frame*(tangent*1.5+normal).Normalized));
+                Q goal=Q.Slerp(LookAt(-this.m_Offset),ringLook,(float)this.SaturnRingProximityWeight);
+                if(seconds>11){
+                    // 接線より20度内向き。円盤の水平線と、大きくなる土星の縁を同時に見せる。
+                    var horizon=(tangent*.94-local.Normalized*.342-normal*.035).Normalized;
+                    Q horizonLook=Q.LookRotation(SolarSystemMath.ToVector3(frame*horizon),SolarSystemMath.ToVector3(frame*normal));
+                    var down=(-local.Normalized+tangent*.15).Normalized;
+                    Q diveLook=Q.LookRotation(SolarSystemMath.ToVector3(frame*down),SolarSystemMath.ToVector3(frame*normal));
+                    goal=Q.Slerp(ringLook,horizonLook,(float)RingEase((seconds-11)/1.2));
+                    goal=Q.Slerp(goal,diveLook,(float)RingEase((seconds-13.5)/2.5));
+                }
+                this.m_Rotation=Normalize(Q.Slerp(this.m_TravelStartRotation,goal,(float)RingEase(Math.Min(1,seconds/3))));
+            }
+            if(seconds>=SaturnRingTotalSeconds){this.m_RingTravel=false;this.SaturnRingProximityWeight=0;this.SaturnRingTravelStage="Complete";this.m_Mode=Mode.Follow;}
+        }
+
         private void UpdateTravel(double dt,IBodyState bodies,bool userLooked){
+            if(this.m_RingTravel){this.UpdateRingTravel(dt,bodies,userLooked);return;}
             this.m_TravelElapsed+=dt;
             double t=SolarSystemMath.SmoothStep(this.m_TravelElapsed/this.m_TravelDuration);
             double startDistance=Math.Max(this.m_TravelStartOffset.Length,1);
@@ -488,7 +635,7 @@ namespace Omni.SolarSystem{
                     if(!SolarMeshSafetyBounds.TryCanonicalUpper(SolarSystemEphemeris.RadiiMeters(body),out double upper))return this.m_Position;
                     minimum=upper+this.Surface.EyeHeightMeters;
                 }else{
-                    minimum=this.TryGroundRadius(body,delta,out double ground)?ground+this.Surface.EyeHeightMeters:bodies.Radius(body)*(1+this.AltitudeFloor(body));
+                    minimum=this.TryGroundRadius(body,delta,out double ground)?ground+this.Surface.EyeHeightMeters:this.BodyMinimumRadius(body,bodies);
                 }
                 double length=delta.Length;
                 if(length>=minimum){continue;}

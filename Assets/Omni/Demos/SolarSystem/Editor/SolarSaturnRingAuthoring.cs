@@ -46,7 +46,8 @@ namespace Omni.SolarSystem.Editor
             File.WriteAllText(stats,JsonUtility.ToJson(new SaturnRingAppearance.Statistics{areas=areas},true));AssetDatabase.ImportAsset(stats);
             SaturnRingAppearance.ReloadStatistics();SolarSaturnRingRenderer.ReleaseParticleAtlas();SolarSaturnRingRenderer.EnsureParticleAtlas();
             BuildNormalAtlas();
-            BuildMiddleShader();
+            BuildMiddleShader();SolarSystemSceneBuilder.ConfigureSaturnMotionBlur();
+            SolarGasGiantAuthoring.Build();
             return "Saturn VG pages generated: shapes=8, nodes="+nodes+", triangles="+triangles;
         }
         // 球面法線へ重ねる岩肌。全距離の粒で同じsliceとseedを使う。

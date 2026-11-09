@@ -229,7 +229,7 @@ namespace Omni.SolarSystem{
         public void InjectInput(SolarSystemInputSnapshot input){this.m_InjectedInput=input;}
 
         /// <summary>時刻を移して、その時刻の配置を直ちに反映します。</summary>
-        public void SetEpoch(DateTime utc){this.m_Clock.SetUtc(utc);this.EvaluateAndApply();this.RefreshCamera();}
+        public void SetEpoch(DateTime utc){Exploration.SaturnRingAppearance.MotionRevision++;this.m_Clock.SetUtc(utc);this.EvaluateAndApply();this.RefreshCamera();}
         public void JumpTo(SolarBody body){(this.m_CameraController.Surface as ISolarSurfacePrewarm)?.SelectPrewarm(body);this.InjectInput(new SolarSystemInputSnapshot{Jump=body});}
 
         /// <summary>選択を変えます（null で解除）。変わったときだけ <see cref="SelectionChanged"/> を呼びます。</summary>
@@ -660,7 +660,7 @@ namespace Omni.SolarSystem{
                 this.m_ApproachStopAltitude=SolarSystemApproach.StopAltitudeMeters(this.Radius(this.m_ApproachBody),width,this.m_Camera.fieldOfView,this.m_Camera.pixelHeight);
             }
             // 開始点はカメラcontrollerのTravelToで捕捉する。ここでは固定経路へ再配置しない。
-            if(seconds>=SolarSystemApproach.DurationSeconds){this.m_ApproachStart=double.NaN;}
+            if(this.m_CameraController.CurrentMode!=SolarSystemCameraController.Mode.Travel){this.m_ApproachStart=double.NaN;}
             this.WriteCamera();
         }
 

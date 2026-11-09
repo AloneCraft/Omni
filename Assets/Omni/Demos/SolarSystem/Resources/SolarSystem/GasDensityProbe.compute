@@ -1,0 +1,17 @@
+#pragma kernel Probe
+#include "Assets/Omni/Demos/SolarSystem/Shaders/Common/GasGiantField.hlsl"
+RWStructuredBuffer<float> _GasProbeResult;
+[numthreads(1,1,1)]
+void Probe(uint3 id:SV_DispatchThreadID)
+{
+    float transmission=1;
+    float3 direction=normalize(float3(.15,-1,0));
+    // 本描画と同じ40サンプル・65kmの中心視線。密度式の複製は持たない。
+    for(int i=0;i<40;i++)
+    {
+        float u=(i+.5)/40.0,t=65*u*u,dt=65*(2*i+1)/1600.0;
+        transmission*=exp(-GasDensity(float3(0,-50,0)+direction*t)*dt);
+        if(transmission<.0005)break;
+    }
+    _GasProbeResult[0]=transmission;
+}
