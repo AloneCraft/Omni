@@ -4,7 +4,7 @@ make:   after export-omni-package (or the signed menu export), record the archiv
         manifest, the git revision Unity wrote into package.json, HEAD and whether the Core sources
         were clean. Run it in the same checkout right after the export.
 verify: check a receipt against an archive. A release (R1) requires signed=true, a clean source tree,
-        and package.json's revision equal to the recorded commit.
+        and the revision read from the archive's package.json to agree with the receipt and commit.
 """
 import argparse
 import hashlib
@@ -28,6 +28,8 @@ def sha(path):
 def package_json(archive):
     with tarfile.open(archive, "r:gz") as tar:
         member = tar.getmember("package/package.json")
+        if not member.isfile():
+            raise ValueError("Archive package.json is not a regular file")
         return json.loads(tar.extractfile(member).read().decode("utf-8-sig"))
 
 
@@ -67,8 +69,18 @@ def verify(receipt, archive, release=False):
         problems.append("Archive is not signed")
     if receipt.get("sourceClean") is not True:
         problems.append("Core sources had uncommitted changes at export")
-    if not receipt.get("packageRevision") or receipt.get("packageRevision") != receipt.get("commit"):
+    recorded_revision = receipt.get("packageRevision")
+    if not recorded_revision or recorded_revision != receipt.get("commit"):
         problems.append("package.json revision does not match the recorded commit")
+    try:
+        package = package_json(archive)
+    except (OSError, tarfile.TarError, ValueError, KeyError) as error:
+        problems.append(f"Cannot read archive package.json: {error}")
+    else:
+        repository = package.get("repository") if isinstance(package, dict) else None
+        embedded_revision = repository.get("revision") if isinstance(repository, dict) else None
+        if not isinstance(embedded_revision, str) or not embedded_revision or embedded_revision != recorded_revision:
+            problems.append("Archive package.json revision does not match the receipt")
     return problems
 
 

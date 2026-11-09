@@ -262,12 +262,20 @@ class ReceiptTests(unittest.TestCase):
     def test_receipt_requires_matching_archive(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "a.tgz"
-            archive(path)
+            archive(path, revision="r")
             receipt = {"packageSha256": provenance.sha(path), "signed": True, "sourceClean": True,
                        "packageRevision": "r", "commit": "r"}
             self.assertEqual(provenance.verify(receipt, path, release=True), [])
             archive(path, revision="other")
             self.assertTrue(provenance.verify(receipt, path))
+            receipt["packageSha256"] = provenance.sha(path)
+            self.assertEqual(provenance.verify(receipt, path), [])
+            self.assertIn("Archive package.json revision does not match the receipt",
+                          provenance.verify(receipt, path, release=True))
+            path.write_bytes(b"invalid archive")
+            receipt["packageSha256"] = provenance.sha(path)
+            problems = provenance.verify(receipt, path, release=True)
+            self.assertTrue(any(problem.startswith("Cannot read archive package.json:") for problem in problems))
 
     def test_make_rejects_manifest_for_another_archive(self):
         with tempfile.TemporaryDirectory() as folder:
