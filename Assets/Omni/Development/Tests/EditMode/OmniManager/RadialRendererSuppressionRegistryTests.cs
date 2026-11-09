@@ -119,6 +119,40 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(m_Renderer.forceRenderingOff, Is.False);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void FiniteSkinnedTransient_PreservesExternalEnabledAndAuthoringForceOff(bool originalEnabled)
+        {
+            m_Renderer.enabled = originalEnabled;
+            m_Renderer.forceRenderingOff = true;
+            RadialRendererTransientSuppressionLease finite =
+                RadialRendererSuppressionRegistry.AcquireTransient(
+                    m_Renderer, RadialTransientSuppressionOwner.FiniteSkinned);
+
+            m_Renderer.enabled = !originalEnabled;
+            RadialRendererSuppressionRegistry.ReleaseTransient(finite);
+
+            Assert.That(m_Renderer.enabled, Is.EqualTo(!originalEnabled));
+            Assert.That(m_Renderer.forceRenderingOff, Is.True,
+                "作者のforceRenderingOff=trueは有限骨格ownerの解除で失われません。");
+        }
+
+        [Test]
+        public void FiniteSkinnedTransient_ReleasesOnlyOwnOwnerBit()
+        {
+            RadialRendererTransientSuppressionLease finite =
+                RadialRendererSuppressionRegistry.AcquireTransient(
+                    m_Renderer, RadialTransientSuppressionOwner.FiniteSkinned);
+            RadialRendererTransientSuppressionLease other =
+                RadialRendererSuppressionRegistry.AcquireTransient(
+                    m_Renderer, RadialTransientSuppressionOwner.Diagnostics);
+
+            RadialRendererSuppressionRegistry.ReleaseTransient(finite);
+            Assert.That(m_Renderer.forceRenderingOff, Is.True);
+            RadialRendererSuppressionRegistry.ReleaseTransient(other);
+            Assert.That(m_Renderer.forceRenderingOff, Is.False);
+        }
+
         [Test]
         public void TransientLease_DoesNotInvalidatePersistentOwnershipCaches()
         {
