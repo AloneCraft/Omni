@@ -8160,8 +8160,7 @@ public static class OmniOpenEditorAutomation
         Camera camera = ResolveTerminalShadowCamera();
         MeshRenderer target = null;
         MeshRenderer[] renderers = UnityEngine.Object.FindObjectsByType<MeshRenderer>(
-            FindObjectsInactive.Exclude,
-            FindObjectsSortMode.None);
+            FindObjectsInactive.Exclude);
         foreach (MeshRenderer renderer in renderers)
         {
             if (renderer != null &&
@@ -8491,8 +8490,7 @@ public static class OmniOpenEditorAutomation
         var root = new GameObject("[Omni] Terminal Native Shadow Proxy");
         SceneManager.MoveGameObjectToScene(root, scene);
         MeshRenderer[] renderers = UnityEngine.Object.FindObjectsByType<MeshRenderer>(
-            FindObjectsInactive.Exclude,
-            FindObjectsSortMode.None);
+            FindObjectsInactive.Exclude);
         int created = 0;
         foreach (MeshRenderer source in renderers)
         {
