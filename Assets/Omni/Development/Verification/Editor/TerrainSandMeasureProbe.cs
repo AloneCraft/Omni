@@ -128,7 +128,7 @@ namespace Omni.Verification.Editor
 
         private static void Observe(string label)
         {
-            VisualEffect[] effects = UnityEngine.Object.FindObjectsByType<VisualEffect>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            VisualEffect[] effects = UnityEngine.Object.FindObjectsByType<VisualEffect>(FindObjectsInactive.Exclude);
             int enabled = 0;
             long alive = 0;
             foreach (VisualEffect effect in effects)

@@ -96,7 +96,7 @@ namespace Omni.Verification.Editor
             Note($"{label}: ManagedVfxRuntimeSlots={state.ManagedVfxRuntimeSlots} " +
                  $"UnknownRuntimeSlots={state.UnknownRuntimeSlots} Unreliable={state.Unreliable}");
 
-            VisualEffect[] effects = UnityEngine.Object.FindObjectsByType<VisualEffect>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            VisualEffect[] effects = UnityEngine.Object.FindObjectsByType<VisualEffect>(FindObjectsInactive.Exclude);
             int enabledEffects = 0;
             int aliveEffects = 0;
             long aliveParticles = 0;
