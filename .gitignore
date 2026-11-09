@@ -322,3 +322,7 @@ __pycache__/
 /Docs/VerificationArtifacts/SceneBrgColor/20261104-edge13/03-omni-far-100m.png
 /Docs/VerificationArtifacts/SceneBrgColor/20261104-edge13/reference-standard-far-100m.png
 /Docs/VerificationArtifacts/SceneBrgColor/20261104-edge13/04-omni-huge-1e21.png
+
+# TerrainTree 試験48・50の重複する巨大座標テスト結果はローカルに保持する。
+/Docs/VerificationArtifacts/TerrainTree/20261106-mesh-lod-48/radial-huge/results.xml
+/Docs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/radial-huge/results.xml
