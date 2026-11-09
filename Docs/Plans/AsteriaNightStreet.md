@@ -572,6 +572,7 @@ EditMode テスト `AsteriaStreetSsrTests` 8 件: 反射の光線の位置の式
 - 再現と確認: 試験 `AsteriaTrimBandTests`（帯ごとに色の違う 8 帯のシートを 4096・2048・1024・512 px で作り、製品の HLSL 関数を compute で評価）。修正前（固定 9）は 2048・1024・512 と上限の試験が失敗（帯 0 の r が期待 0.083 のところ 0.247・0.329・0.369）、4096 だけ通った。修正後は 4 つとも通る。描画: Editor の Play（大気 off・post off・夜・`street:tier:0`・`streetview:0:2290:100:0:75`、4096 のシート）で、修正前の固定 9 と画素が完全に一致（最大差 0）。段を 7 に替えると 10,414 画素が変わるので、この経路は描かれている。
 
 - `AsteriaStoryStage.Restore` は昇降台を記録に依らず上へ戻す（D2 を通っていなくても）。説明（`Restore`・`RestoreStage`）は「何も変えない」と書いていたので、コードに合わせて直した: 台の既定の位置は上で、`Update` も D2 の外では毎フレーム上へ置くため（記録を持たせると、D2 の外で台を上へ置く既存の挙動と食い違う）。通りと主星は記録がある時だけ戻す。試験を `RestoreWithoutPassingThroughD2LeavesTheStreetAndTheSunButParksThePlatformAtTheTop` へ改名し、台が上へ戻ることを検証する（改名前は台を検証していなかった。旧説明の「台も変えない」を検証すると 500 → 899.5 で失敗する）。
+- `AsteriaPlayerSmoke` は D2 の降下と歩行の撮影後に `RestoreStage` を呼び、歩行を解除してから副塔以降の撮影へ進む。復元後の通り、昇降台、主星位置、歩行状態を結果に記録する。
 
 **GPU 時間（本番の光源の数）**（Windows、D3D12、Editor の Play、Game View 1920x1080、大気 off・post off、視点 `streetview:0:1.7:2:0:5`（視野角 60°、通りが画面の 98%）。計測の前後に他のプロセスの 3D エンジンの使用率を見て 0.1〜0.2% のときの値。`benchlights`・`benchab` は 24 フレームごとに A/B を交互に 720 フレーム）:
 
