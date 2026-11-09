@@ -19,6 +19,11 @@ namespace Omni.SolarSystem.Editor{
         private SolarSceneViewNavigator m_Navigator;
         private SolarSceneViewMinorPosition m_MinorPosition;
         private SolarSelectedMinorRenderer m_MinorRenderer;
+        private SolarSaturnRingRenderer m_RingRenderer;
+        internal string RingNearStatus=>m_RingRenderer?.LastStatus??"Detached";
+        internal string RingNearFailure=>m_RingRenderer?.LastFailure??"Detached";
+        internal int RingNearCount=>m_RingRenderer?.LastSubmittedCount??0;
+        internal int RingNearSnapshotFrame=>m_RingRenderer?.LastSnapshotFrame??-1;
         private SceneView m_RenderView;private Camera m_RenderCamera;private EntityId m_RenderViewId,m_RenderCameraId;
         private Scene m_RenderScene;private ExplorationTargetId m_RenderSelection;
         /// <summary>編集UI描画probeが自然callbackと同camera/frameを照合するための読み取り専用診断。</summary>
@@ -81,12 +86,16 @@ namespace Omni.SolarSystem.Editor{
                 this.m_Navigator=new SolarSceneViewNavigator(view,scene,catalog);
                 this.m_Session=new ExplorationSession(catalog,this.m_Navigator);
                 this.m_View=new SolarCatalogView(this.m_Session,this.m_State);
-                this.m_View.Root.style.height=600;this.m_Root.Add(this.m_View.Root);
+                this.m_View.CanLandTarget=target=>this.m_Navigator.CanBegin(target,ExplorationAction.Land);
+                var columns=new VisualElement();columns.style.flexDirection=FlexDirection.Row;columns.style.flexWrap=Wrap.NoWrap;
+                this.m_View.Root.style.height=600;columns.Add(this.m_View.Root);
+                this.m_Root.Add(columns);
                 this.m_MinorPosition=new SolarSceneViewMinorPosition(catalog,scene);
                 this.m_RenderView=view;this.m_RenderCamera=camera;this.m_RenderScene=scene;
                 this.m_RenderViewId=view.GetEntityId();this.m_RenderCameraId=camera.GetEntityId();
                 // Core の camera packet 購読を先に成立させてから描画 callback を登録する。
                 this.m_MinorRenderer=SolarSelectedMinorRenderer.ForSceneView(camera,this.WantsMinorPacket);
+                this.m_RingRenderer=SolarSaturnRingRenderer.ForSceneView(camera,this.WantsRingPacket);
                 this.m_Session.Changed+=this.OnSelectionChanged;
                 RenderPipelineManager.beginCameraRendering+=this.OnBeginCameraRendering;
             }catch(Exception e){this.ReleaseSession();this.m_Root.Clear();this.m_Root.Add(new Label("探索 View unavailable: "+e.Message));}
@@ -100,6 +109,13 @@ namespace Omni.SolarSystem.Editor{
             var target=this.m_Session?.Current;
             return this.RenderOwnerValid()&&target!=null&&target.LegacyBody<0&&target.MinorRow>=0&&target.SurfaceEvidence==SurfaceEvidence.Procedural;
         }
+        private bool WantsRingPacket()=>RenderOwnerValid()&&m_Navigator!=null;
+        private void DrawSceneRing(Camera camera){
+            if(!WantsRingPacket()){m_RingRenderer?.ClearRequest("Inactive");return;}
+            if(!m_Navigator.RingInputs.TryCapture(out var input)){m_RingRenderer.ClearRequest(m_Navigator.RingInputs.LastFailure);return;}
+            m_RingRenderer.TrySubmitSceneView(camera,input.Layer,input.Position(Omni.SolarSystem.Ephemeris.SolarBody.Saturn),
+                input.BodyToWorld(Omni.SolarSystem.Ephemeris.SolarBody.Saturn),input.TtSeconds,input.Lighting,1);
+        }
         private void OnSelectionChanged(){
             var id=this.m_Session?.Current?.Id??default;
             if(id!=this.m_RenderSelection){this.m_RenderSelection=id;this.m_MinorRenderer?.ClearTarget();}
@@ -107,6 +123,7 @@ namespace Omni.SolarSystem.Editor{
         }
         private void OnBeginCameraRendering(ScriptableRenderContext _,Camera camera){
             if(!this.RenderOwnerValid()||camera!=this.m_RenderCamera||camera.GetEntityId()!=this.m_RenderCameraId)return;
+            this.DrawSceneRing(camera);
             var target=this.m_Session?.Current;
             if(target==null||target.LegacyBody>=0||target.MinorRow<0||target.SurfaceEvidence!=SurfaceEvidence.Procedural){this.m_MinorRenderer?.ClearTarget();return;}
             if(this.m_MinorPosition==null||!this.m_MinorPosition.TryRenderFrame(target,out var center,out double tt,out double albedo,out int layer,out var frame)){
@@ -123,6 +140,7 @@ namespace Omni.SolarSystem.Editor{
         private void ReleaseSession(){
             RenderPipelineManager.beginCameraRendering-=this.OnBeginCameraRendering;
             if(this.m_Session!=null)this.m_Session.Changed-=this.OnSelectionChanged;
+            this.m_RingRenderer?.Dispose();this.m_RingRenderer=null;
             this.m_MinorRenderer?.Dispose();this.m_MinorRenderer=null;this.m_MinorPosition=null;
             this.m_RenderView=null;this.m_RenderCamera=null;this.m_RenderScene=default;
             this.m_RenderViewId=EntityId.None;this.m_RenderCameraId=EntityId.None;this.m_RenderSelection=default;this.m_RenderInputFailure="";

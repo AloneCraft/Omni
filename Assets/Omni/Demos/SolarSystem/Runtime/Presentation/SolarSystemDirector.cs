@@ -25,7 +25,9 @@ namespace Omni.SolarSystem{
         [Tooltip("空なら起動時の UTC。ISO 8601（例 2026-09-26T00:00:00Z）を入れるとその時刻から始めます。")]
         [SerializeField]private string m_EpochOverrideUtc="";
         [SerializeField]private double m_InitialTimeScale=24;
-        [SerializeField]private SolarBody m_StartTarget=SolarBody.Earth;
+        [SerializeField]private SolarBody m_StartTarget;
+        // 過去のSceneとのシリアライズ互換性のため保持する。起動先には使用しない。
+        [SerializeField]private bool m_HasAuthoredStartTarget;
         [SerializeField]private double m_MinimumAltitudeFraction=0.02;
         [SerializeField]private double m_ExposureCompensation=SolarSystemLighting.DefaultExposureCompensation;
         [SerializeField]private double m_IntensityAt1Au=SolarSystemLighting.DefaultIntensityAt1Au;
@@ -148,6 +150,9 @@ namespace Omni.SolarSystem{
         /// <summary>今の大きさ比較の組（無ければ null）。比較中は天体を実寸のまま一列に並べた表示用の位置にし、暦の位置へは Esc で戻ります。</summary>
         public SolarCompareSet CompareSet{get;private set;}
         public bool CompareActive=>this.CompareSet!=null;
+#if UNITY_EDITOR
+        internal bool EditCompareActive{get;set;}
+#endif
         public event Action CompareChanged;
         /// <summary>放置中の自動ツアーが流れているか（solar-tour=1 のときだけ）。</summary>
         public bool TourRunning=>this.m_Tour!=null&&this.m_Tour.Running;
@@ -171,10 +176,11 @@ namespace Omni.SolarSystem{
             this.m_CameraController.Frames=this;
             this.m_Lighting.ExposureCompensation=this.m_ExposureCompensation;this.m_Lighting.IntensityAt1Au=this.m_IntensityAt1Au;
             this.EvaluateAndApply();
-            this.m_CameraController.Place(this.m_CameraPose.LocalPosition,SolarSystemMath.UnityRotation(this.m_CameraPose.LocalRotation));
+            this.m_CameraController.Place(InitialSunCameraPosition(this.m_Simulation.Position(SolarBody.Sun)),Q.identity);
             this.WriteCamera();
             this.UpdateLight(0);
             this.m_Started=true;
+            this.Select(SolarBody.Sun);
             if(this.m_Camera!=null){this.m_DefaultFov=this.m_Camera.fieldOfView;}
             string[] arguments=Environment.GetCommandLineArgs();
             if(FindArgument(SolarSystemPresets.TourArgument,arguments,Application.absoluteURL)=="1"){this.m_Tour=new SolarSystemTour(SolarSystemPresets.All.Count,UnityEngine.Time.realtimeSinceStartupAsDouble);}
@@ -182,6 +188,9 @@ namespace Omni.SolarSystem{
             if(startPreset!=null){this.ApplyPreset(startPreset);}
             if(!Application.isEditor){QualitySettings.vSyncCount=1;Application.targetFrameRate=-1;}
         }
+
+        /// <summary>通常起動時の視点は、太陽中心から半径3個分の手前に置く。</summary>
+        internal static L.Vector3 InitialSunCameraPosition(L.Vector3 sun)=>SolarSystemMath.Add(sun,SolarSystemMath.Vector(0,0,-SolarSystemEphemeris.RadiiMeters(SolarBody.Sun).X*3));
 
         private void Update(){
             if(!Application.isPlaying||!this.m_Started){return;}

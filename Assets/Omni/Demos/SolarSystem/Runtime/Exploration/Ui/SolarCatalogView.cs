@@ -68,6 +68,9 @@ namespace Omni.SolarSystem.Exploration.Ui{
         public event Action<bool> TextInputFocusChanged;
         public VisualElement Root{get;}
         private static bool Japanese=>SolarSystemStrings.Language==SolarLanguage.Japanese;
+        private ExplorationTargetId focusedTarget;
+        /// <summary>TreeView の複合ルート内で最後にフォーカスした天体行。</summary>
+        internal Button FocusedTargetButton=>this.focusedTarget.IsEmpty?null:this.results.Q<Button>("catalog-target-"+this.focusedTarget.Value);
         private static string Text(string ja,string en)=>Japanese?ja:en;
         /// <summary>所有hostが検出した着陸失敗を、選択や入力を変えずに表示する。</summary>
         public void SetLandingFailure(bool failed){if(this.disposed||this.landingFailed==failed)return;this.landingFailed=failed;this.Render();}
@@ -183,7 +186,7 @@ namespace Omni.SolarSystem.Exploration.Ui{
             },TrickleDown.TrickleDown);
             button.RegisterCallback<KeyUpEvent>(evt=>{if(evt.keyCode==KeyCode.Space){this.spaceHeld=false;evt.StopImmediatePropagation();}},TrickleDown.TrickleDown);
             button.RegisterCallback<FocusOutEvent>(evt=>{button.style.borderTopColor=Color.clear;button.style.borderBottomColor=Color.clear;});
-            button.RegisterCallback<FocusInEvent>(evt=>{button.style.borderTopColor=SolarCatalogTheme.Accent;button.style.borderBottomColor=SolarCatalogTheme.Accent;});
+            button.RegisterCallback<FocusInEvent>(evt=>{if(row.Index>=0)this.focusedTarget=row.Id;button.style.borderTopColor=SolarCatalogTheme.Accent;button.style.borderBottomColor=SolarCatalogTheme.Accent;});
             button.RegisterCallback<NavigationMoveEvent>(evt=>{
                 int index=row.Index;if(index<0)return;
                 var direction=evt.direction;int next=index;

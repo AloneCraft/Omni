@@ -44,14 +44,21 @@ namespace Omni.SolarSystem.Exploration{
         /// <summary>実cameraに1 meshを提出する。成功時だけcallerは同cameraの点を抑止できる。</summary>
         public bool TrySubmit(ExplorationTarget target,in L.Vector3 center,Camera camera,double ttSeconds,double albedo,SolarSystemSimulation simulation,SolarSystemLighting lighting,int layer){
             if(sceneCameraId!=EntityId.None)return RejectCamera("GameRendererRequired");
-            return TrySubmitCore(target,center,camera,ttSeconds,albedo,simulation,lighting,default,false,layer);
+            return TrySubmitCore(target,center,camera,ttSeconds,albedo,simulation,lighting,default,false,false,layer);
         }
         /// <summary>明示 opt-in した Scene View camera と同 TT の Scene Logical frame を提出する。</summary>
         public bool TrySubmitSceneView(ExplorationTarget target,in L.Vector3 center,Camera camera,double ttSeconds,double albedo,in SolarMinorLightingFrame frame,int layer){
             if(sceneCameraId==EntityId.None||sceneCamera==null||camera!=sceneCamera||camera.GetEntityId()!=sceneCameraId)return RejectCamera("SceneViewOwnerMismatch");
-            return TrySubmitCore(target,center,camera,ttSeconds,albedo,null,null,frame,true,layer);
+            return TrySubmitCore(target,center,camera,ttSeconds,albedo,null,null,frame,true,true,layer);
         }
-        private bool TrySubmitCore(ExplorationTarget target,in L.Vector3 center,Camera camera,double ttSeconds,double albedo,SolarSystemSimulation simulation,SolarSystemLighting lighting,in SolarMinorLightingFrame frame,bool sceneView,int layer){
+#if UNITY_EDITOR
+        /// <summary>編集時のGame cameraへ、同時刻のScene姿勢を使って小天体を提出する。</summary>
+        internal bool TrySubmitEditGame(ExplorationTarget target,in L.Vector3 center,Camera camera,double ttSeconds,double albedo,in SolarMinorLightingFrame frame,int layer){
+            if(sceneCameraId!=EntityId.None)return RejectCamera("GameRendererRequired");
+            return TrySubmitCore(target,center,camera,ttSeconds,albedo,null,null,frame,false,true,layer);
+        }
+#endif
+        private bool TrySubmitCore(ExplorationTarget target,in L.Vector3 center,Camera camera,double ttSeconds,double albedo,SolarSystemSimulation simulation,SolarSystemLighting lighting,in SolarMinorLightingFrame frame,bool sceneView,bool useFrame,int layer){
             if(disposed)return Fail("Disposed");
             LastStatus="NotSubmitted";LastFailure="Unavailable";LastSnapshotFrame=-1;
             if(target==null||target.Id.IsEmpty||target.LegacyBody>=0||target.MinorRow<0||target.SurfaceEvidence!=SurfaceEvidence.Procedural){ClearTarget();return Fail("TargetUnsupported");}
@@ -81,7 +88,7 @@ namespace Omni.SolarSystem.Exploration{
                 double projectedPixels=radius/distance*camera.pixelHeight/(2*Math.Tan(half));
                 if(!double.IsFinite(projectedPixels)||projectedPixels<2)return Fail("BelowNearThreshold");
                 SolarSelectedMinorLighting.Data solar;
-                if(!(sceneView?SolarSelectedMinorLighting.TryBuild(center,radius,ttSeconds,frame,out solar):SolarSelectedMinorLighting.TryBuild(center,radius,ttSeconds,simulation,lighting,out solar)))return Fail("PhysicalLightingUnavailable");
+                if(!(useFrame?SolarSelectedMinorLighting.TryBuild(center,radius,ttSeconds,frame,out solar):SolarSelectedMinorLighting.TryBuild(center,radius,ttSeconds,simulation,lighting,out solar)))return Fail("PhysicalLightingUnavailable");
                 if(!L.Scalar.TryFromDouble(radius*2,out var scale))return Fail("ScaleUnavailable");
                 var basis=new L.Matrix3x3(scale,L.Scalar.Zero,L.Scalar.Zero,L.Scalar.Zero,scale,L.Scalar.Zero,L.Scalar.Zero,L.Scalar.Zero,scale);
                 var position=new L.Position3(center);

@@ -4039,7 +4039,8 @@ MonoBehaviour:
   m_Camera: {fileID: 1300443020}
   m_EpochOverrideUtc: 
   m_InitialTimeScale: 24
-  m_StartTarget: 3
+  m_StartTarget: 9
+  m_HasAuthoredStartTarget: 1
   m_MinimumAltitudeFraction: 0.02
   m_ExposureCompensation: 0.75
   m_IntensityAt1Au: 2

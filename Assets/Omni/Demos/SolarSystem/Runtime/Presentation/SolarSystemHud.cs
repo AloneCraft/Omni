@@ -63,6 +63,13 @@ namespace Omni.SolarSystem{
         private double m_NextUpdate,m_NextPanelUpdate;
         private float m_SmoothedFrameSeconds;
         private bool m_Built,m_LanguageResolved,m_EditLanguageResolved;
+#if UNITY_EDITOR
+        private bool m_EditTechVisible;
+        private bool m_EditLabelsVisible=true,m_EditOrbitsVisible=true;
+        private bool m_EditTextureChanged,m_EditLanguageChanged;
+        private int m_EditOriginalTexture,m_EditLastTexture;
+        private SolarLanguage m_EditOriginalLanguage;
+#endif
         private static readonly Color Accent=new Color(0.4f,0.88f,0.86f);
         private static readonly Color MinorLabelColor=new Color(0.55f,0.68f,0.78f,0.9f);
         private static readonly Color ButtonColor=new Color(0.08f,0.16f,0.2f);
@@ -137,12 +144,29 @@ namespace Omni.SolarSystem{
             this.m_Renderer=this.GetComponent<PanelRenderer>();
             this.m_Built=false;
             this.m_Renderer.RegisterUIReloadCallback(this.OnUIReload);
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.playModeStateChanged+=this.OnEditPlayModeChanged;
+#endif
         }
         private void OnDisable(){
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.playModeStateChanged-=this.OnEditPlayModeChanged;
+            this.RestoreEditSettings();
+#endif
             if(this.m_Renderer!=null){this.m_Renderer.UnregisterUIReloadCallback(this.OnUIReload);}
             this.UnobserveRoot();
             this.ReleaseRoot();
         }
+#if UNITY_EDITOR
+        private void OnEditPlayModeChanged(UnityEditor.PlayModeStateChange state){
+            if(state==UnityEditor.PlayModeStateChange.ExitingEditMode){this.RestoreEditSettings();this.m_EditLabelsVisible=true;this.m_EditOrbitsVisible=true;this.m_EditTechVisible=false;}
+        }
+        private void RestoreEditSettings(){
+            if(this.m_EditTextureChanged&&QualitySettings.globalTextureMipmapLimit==this.m_EditLastTexture)QualitySettings.globalTextureMipmapLimit=this.m_EditOriginalTexture;
+            if(this.m_EditLanguageChanged)SolarSystemStrings.Language=this.m_EditOriginalLanguage;
+            this.m_EditTextureChanged=false;this.m_EditLanguageChanged=false;
+        }
+#endif
         /// <summary>SolarSystem HUD の現在のルートだけへ構築する。初期接続と Live Reload は同じ経路を通す。</summary>
         private void OnUIReload(PanelRenderer renderer,VisualElement root,int version){
             if(this.m_Root==root&&this.m_UIVersion==version&&this.m_Built){return;}
@@ -331,9 +355,25 @@ namespace Omni.SolarSystem{
 
             var exploreScroll=new ScrollView(ScrollViewMode.Horizontal){name="solar-explore-controls",verticalScrollerVisibility=ScrollerVisibility.Hidden,horizontalScrollerVisibility=ScrollerVisibility.Hidden};exploreScroll.style.width=720;exploreScroll.style.maxWidth=new Length(50,LengthUnit.Percent);exploreScroll.style.height=60;exploreScroll.style.alignSelf=Align.FlexEnd;exploreScroll.style.backgroundColor=new Color(.015f,.025f,.04f,.92f);bottom.Add(exploreScroll);
             var explore=Row();explore.style.flexWrap=Wrap.NoWrap;exploreScroll.Add(explore);
-            this.AddButton(explore,SolarSystemStrings.Get("toggle.tech"),()=>this.m_Director.TechVisible=!this.m_Director.TechVisible,90);
+            var techButton=this.AddButton(explore,SolarSystemStrings.Get("toggle.tech"),()=>{
+#if UNITY_EDITOR
+                if(!Application.isPlaying){this.m_EditTechVisible=!this.m_EditTechVisible;this.UpdateTech();return;}
+#endif
+                this.m_Director.TechVisible=!this.m_Director.TechVisible;
+            },90);
+#if UNITY_EDITOR
+            if(!Application.isPlaying)techButton.SetEnabled(true);
+#endif
             this.m_NamedButtons["measure"]=this.AddButton(explore,SolarSystemStrings.Get("toggle.measure"),()=>{if(this.m_Director.MeasureActive){this.m_Director.CancelMeasure();}else{this.m_Director.BeginMeasure();}},75);
-            this.m_NamedButtons["compare"]=this.AddButton(explore,SolarSystemStrings.Get("toggle.compare"),()=>this.m_Director.CycleCompare(),90);
+            this.m_NamedButtons["compare"]=this.AddButton(explore,SolarSystemStrings.Get("toggle.compare"),()=>{
+#if UNITY_EDITOR
+                if(!Application.isPlaying){this.GetComponent<Omni.SolarSystem.Exploration.Ui.SolarCatalogRuntimeHost>()?.EditNavigator?.CycleCompare();return;}
+#endif
+                this.m_Director.CycleCompare();
+            },90);
+#if UNITY_EDITOR
+            if(!Application.isPlaying)this.m_NamedButtons["compare"].SetEnabled(true);
+#endif
             this.m_NamedButtons["presets"]=this.AddButton(explore,SolarSystemStrings.Get("preset.title"),()=>{
                 this.m_PresetsOpen=!this.m_PresetsOpen;this.m_PresetRow.style.display=this.m_PresetsOpen?DisplayStyle.Flex:DisplayStyle.None;
             },90);
@@ -377,22 +417,47 @@ namespace Omni.SolarSystem{
             menu.style.backgroundColor=new Color(.015f,.025f,.04f,.98f);menu.style.paddingLeft=16;menu.style.paddingRight=16;menu.style.paddingTop=12;menu.style.paddingBottom=12;SetRadius(menu,8);this.m_MenuShield.Add(menu);
             menu.RegisterCallback<PointerDownEvent>(evt=>evt.StopPropagation());menu.RegisterCallback<PointerUpEvent>(evt=>evt.StopPropagation());menu.RegisterCallback<WheelEvent>(evt=>evt.StopPropagation());
             menu.contentContainer.style.width=new Length(100,LengthUnit.Percent);var controls=new VisualElement();controls.style.width=new Length(100,LengthUnit.Percent);controls.style.flexDirection=FlexDirection.Column;menu.Add(controls);this.m_MenuPanels[0]=controls;
-            this.m_LabelsToggle=this.AddStateToggle(controls,"toggle.labels",this.m_Director.LabelsVisible,value=>this.m_Director.LabelsVisible=value,120);
-            this.m_OrbitsToggle=this.AddStateToggle(controls,"toggle.orbits",this.m_Director.OrbitsVisible,value=>this.m_Director.OrbitsVisible=value,150);
+            this.m_LabelsToggle=this.AddStateToggle(controls,"toggle.labels",this.m_Director.LabelsVisible,value=>this.SetLabelsVisible(value),120);
+            this.m_OrbitsToggle=this.AddStateToggle(controls,"toggle.orbits",this.m_Director.OrbitsVisible,value=>this.SetOrbitsVisible(value),150);
             this.m_MusicToggle=this.AddStateToggle(controls,"toggle.music",!this.m_Director.MusicMuted,value=>this.m_Director.MusicMuted=!value,110);
+#if UNITY_EDITOR
+            if(!Application.isPlaying){
+                this.m_LabelsToggle.SetEnabled(true);this.m_OrbitsToggle.SetEnabled(true);
+                this.m_LabelsToggle.SetValueWithoutNotify(this.m_EditLabelsVisible);this.m_OrbitsToggle.SetValueWithoutNotify(this.m_EditOrbitsVisible);
+            }
+#endif
             var languages=new List<string>{SolarSystemStrings.Get("language.english"),SolarSystemStrings.Get("language.japanese")};
             this.m_LanguageDropdown=new DropdownField(SolarSystemStrings.Get("setting.language"),languages,(int)SolarSystemStrings.Language){name="solar-language",tooltip=SolarSystemStrings.Get("tip.toggle.language")};
             this.StyleField(this.m_LanguageDropdown,260);controls.Add(this.m_LanguageDropdown);
+#if UNITY_EDITOR
+            if(!Application.isPlaying)this.m_LanguageDropdown.SetEnabled(true);
+#endif
             this.m_LanguageDropdown.RegisterValueChangedCallback(e=>{
                 int index=this.m_LanguageDropdown.choices.IndexOf(e.newValue);
-                if(index>=0){this.SetLanguage((SolarLanguage)index);}
+                if(index>=0){
+#if UNITY_EDITOR
+                    if(!Application.isPlaying&&!this.m_EditLanguageChanged){this.m_EditOriginalLanguage=SolarSystemStrings.Language;this.m_EditLanguageChanged=true;}
+#endif
+                    this.SetLanguage((SolarLanguage)index);
+                }
             });
             var qualities=new List<string>();foreach(string id in TextureLevelIds){qualities.Add(SolarSystemStrings.Get(id));}
             this.m_TextureDropdown=new DropdownField(SolarSystemStrings.Get("setting.texture"),qualities,this.m_Director.TextureQuality){name="solar-texture-quality",tooltip=SolarSystemStrings.Get("tip.toggle.texture")};
             this.StyleField(this.m_TextureDropdown,260);controls.Add(this.m_TextureDropdown);
+#if UNITY_EDITOR
+            if(!Application.isPlaying)this.m_TextureDropdown.SetEnabled(true);
+#endif
             this.m_TextureDropdown.RegisterValueChangedCallback(e=>{
                 int index=this.m_TextureDropdown.choices.IndexOf(e.newValue);
-                if(index>=0){this.m_Director.TextureQuality=index;}
+                if(index>=0){
+#if UNITY_EDITOR
+                    if(!Application.isPlaying){
+                        if(!this.m_EditTextureChanged){this.m_EditOriginalTexture=QualitySettings.globalTextureMipmapLimit;this.m_EditTextureChanged=true;}
+                        this.m_EditLastTexture=index;QualitySettings.globalTextureMipmapLimit=index;UnityEditor.EditorApplication.QueuePlayerLoopUpdate();return;
+                    }
+#endif
+                    this.m_Director.TextureQuality=index;
+                }
             });
             var guide=new VisualElement{name="solar-guide"};guide.style.width=new Length(100,LengthUnit.Percent);guide.style.display=DisplayStyle.None;menu.Add(guide);this.m_MenuPanels[1]=guide;
             foreach(string id in new[]{"guide.select","guide.camera","guide.time","guide.display"}){var text=Text(SolarSystemStrings.Get(id),18);text.style.whiteSpace=WhiteSpace.Normal;text.style.width=new Length(100,LengthUnit.Percent);text.style.marginBottom=10;guide.Add(text);}
@@ -660,10 +725,26 @@ namespace Omni.SolarSystem{
             Label label=field.Q<Label>();if(label!=null){label.style.minWidth=0;label.style.fontSize=MinimumFontSize;label.style.flexShrink=0;}
         }
 
+        private void SetLabelsVisible(bool value){
+#if UNITY_EDITOR
+            if(!Application.isPlaying){this.m_EditLabelsVisible=value;UnityEditor.EditorApplication.QueuePlayerLoopUpdate();return;}
+#endif
+            this.m_Director.LabelsVisible=value;
+        }
+        private void SetOrbitsVisible(bool value){
+#if UNITY_EDITOR
+            if(!Application.isPlaying){this.m_EditOrbitsVisible=value;UnityEditor.EditorApplication.QueuePlayerLoopUpdate();return;}
+#endif
+            this.m_Director.OrbitsVisible=value;
+        }
+
         /// <summary>キー・ツアー完了・外部設定から変化した状態を、再入やツアー再開なしで UI に反映します。</summary>
         private void SyncControls(){
             this.m_LabelsToggle?.SetValueWithoutNotify(this.m_Director.LabelsVisible);
             this.m_OrbitsToggle?.SetValueWithoutNotify(this.m_Director.OrbitsVisible);
+#if UNITY_EDITOR
+            if(!Application.isPlaying){this.m_LabelsToggle?.SetValueWithoutNotify(this.m_EditLabelsVisible);this.m_OrbitsToggle?.SetValueWithoutNotify(this.m_EditOrbitsVisible);}
+#endif
             this.m_MusicToggle?.SetValueWithoutNotify(!this.m_Director.MusicMuted);
             if(this.m_ExplorationTourButton!=null){this.m_ExplorationTourButton.text=SolarSystemStrings.Get(this.m_Director.ExplorationTourRunning?"tour.stop":"toggle.explorationTour");}
             if(this.m_LanguageDropdown!=null){this.m_LanguageDropdown.SetValueWithoutNotify(this.m_LanguageDropdown.choices[(int)SolarSystemStrings.Language]);}
@@ -691,7 +772,12 @@ namespace Omni.SolarSystem{
 
         private void Update(){
             if(this.m_Director==null){return;}
-            if(!this.m_Director.Started){return;}
+            if(!this.m_Director.Started){
+#if UNITY_EDITOR
+                if(!Application.isPlaying&&this.m_EditTechVisible&&this.m_Tech!=null)this.UpdateTech();
+#endif
+                return;
+            }
             if(!this.m_LanguageResolved){
                 // 起動時の言語: solar-lang=ja|en、無ければ OS の言語（日本語のフォントが無い環境では英語）。
                 this.m_LanguageResolved=true;
@@ -825,9 +911,20 @@ namespace Omni.SolarSystem{
 
         private void UpdateTech(){
             bool show=this.m_Director.TechVisible;
+#if UNITY_EDITOR
+            if(!Application.isPlaying)show=this.m_EditTechVisible;
+#endif
             this.m_Tech.style.display=show?DisplayStyle.Flex:DisplayStyle.None;
             if(!show){return;}
-            double distance=SolarSystemMath.Difference(this.m_Director.CameraController.Position,this.m_Director.Position(SolarBody.Sun)).Length;
+            double distance;
+#if UNITY_EDITOR
+            if(!Application.isPlaying){
+                var navigator=this.GetComponent<Omni.SolarSystem.Exploration.Ui.SolarCatalogRuntimeHost>()?.EditNavigator;
+                if(navigator==null||this.m_Director.CameraPose==null||!navigator.TryPosition(SolarBody.Sun,out var sun)){this.m_Tech.style.display=DisplayStyle.None;return;}
+                distance=SolarSystemMath.Difference(this.m_Director.CameraPose.LocalPosition,sun).Length;
+            }else
+#endif
+            {distance=SolarSystemMath.Difference(this.m_Director.CameraController.Position,this.m_Director.Position(SolarBody.Sun)).Length;}
             // float32 のカメラ座標の刻み（太陽原点、半ユニット）: 2^(floor(log2 d) − 23) の半分。
             double spacing=distance>0?Math.Pow(2,Math.Floor(Math.Log(distance,2))-23):0;
             string brg=Omni.BatchRendering.RadialSceneBatchRendererService.BackendState.ToString()+" ("+Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount+")";
@@ -841,7 +938,12 @@ namespace Omni.SolarSystem{
         private void LateUpdate(){
             if(this.m_LabelLayer==null){return;}
             if(this.m_Root?.panel==null){return;}
-            if(this.m_Director==null||!this.m_Director.Started){if(this.m_LabelLayer!=null){this.m_LabelLayer.style.display=DisplayStyle.None;}return;}
+            if(this.m_Director==null||!this.m_Director.Started){
+#if UNITY_EDITOR
+                if(!Application.isPlaying&&this.m_Director!=null){this.UpdateEditGraphics();return;}
+#endif
+                if(this.m_LabelLayer!=null){this.m_LabelLayer.style.display=DisplayStyle.None;}return;
+            }
             this.UpdatePointerOverUi();
             this.UpdateOrbits();
             bool show=this.m_Director.LabelsVisible&&!this.m_TourRecordingHidden;
@@ -868,6 +970,52 @@ namespace Omni.SolarSystem{
             }
             this.UpdateMinorLabels(camera,pixelRect);
         }
+
+#if UNITY_EDITOR
+        /// <summary>シーン上の現在姿勢からラベルと軌道の編集プレビューを描く。</summary>
+        private void UpdateEditGraphics(){
+            var nav=this.GetComponent<Omni.SolarSystem.Exploration.Ui.SolarCatalogRuntimeHost>()?.EditNavigator;
+            Camera camera=this.m_Director.RenderCamera;
+            if(nav==null||!nav.HasAllBodies()||camera==null||this.m_Director.CameraPose==null){this.m_LabelLayer.style.display=DisplayStyle.None;this.m_OrbitLayer.style.display=DisplayStyle.None;return;}
+            var position=this.m_Director.CameraPose.LocalPosition;var rotation=SolarSystemMath.UnityRotation(this.m_Director.CameraPose.LocalRotation);
+            float width=camera.pixelWidth,height=camera.pixelHeight;if(width<=0||height<=0)return;
+            Rect pixels=camera.pixelRect;
+            this.m_LabelLayer.style.display=this.m_EditLabelsVisible&&!nav.CompareActive?DisplayStyle.Flex:DisplayStyle.None;
+            if(this.m_EditLabelsVisible&&!nav.CompareActive){
+                SolarSystemLabelProjection.Project(position,rotation,camera.fieldOfView,width,height,nav,this.m_Placements);
+                foreach(SolarBody body in SolarBodies.All){
+                    int i=(int)body;var placement=this.m_Placements[i];var marker=this.m_Markers[i];var name=this.m_Names[i];
+                    bool visible=placement.Visible&&float.IsFinite(placement.X)&&float.IsFinite(placement.Y);
+                    if(visible&&SolarBodies.IsSatellite(body)){
+                        var owner=this.m_Placements[(int)SolarBodies.Parent(body)];
+                        if(owner.Visible&&Vector2.Distance(new Vector2(placement.X,placement.Y),new Vector2(owner.X,owner.Y))<SatelliteLabelMinimumSeparationPixels)visible=false;
+                    }
+                    if(!visible){marker.style.display=DisplayStyle.None;name.style.display=DisplayStyle.None;continue;}
+                    Vector2 screen=new Vector2(placement.X+pixels.x,placement.Y+(Screen.height-pixels.yMax));
+                    Vector2 panel=RuntimePanelUtils.ScreenToPanel(this.m_Root.panel,screen);bool large=placement.RadiusPixels>MarkerHideRadiusPixels;
+                    marker.style.display=large?DisplayStyle.None:DisplayStyle.Flex;marker.style.left=panel.x-5;marker.style.top=panel.y-5;
+                    name.style.display=DisplayStyle.Flex;float offset=large?Mathf.Min(placement.RadiusPixels,Screen.height)+8:9;
+                    name.style.left=panel.x+(large?-24:9);name.style.top=panel.y-(large?offset+16:offset+2);
+                }
+            }
+            this.m_OrbitLayer.style.display=this.m_EditOrbitsVisible&&!nav.CompareActive?DisplayStyle.Flex:DisplayStyle.None;
+            if(!this.m_EditOrbitsVisible||nav.CompareActive)return;
+            double tt=SolarTime.UtcToTtSeconds(SolarSystemShots.DefaultEpochUtc);
+            foreach(SolarBody body in SolarBodies.All){
+                var line=this.m_OrbitLines[(int)body];if(body==SolarBody.Sun){line.Clear();continue;}
+                SolarBody center=SolarBodies.IsSatellite(body)?SolarBodies.Parent(body):SolarBody.Sun;var orbit=SolarSystemEphemeris.Orbit(body,tt);
+                if(SolarBodies.IsSatellite(body)){
+                    double d=SolarSystemMath.Difference(nav.Position(center),position).Length;
+                    double radiusPixels=orbit.SemiMajorAxis/Math.Max(d,1)/Math.Tan(camera.fieldOfView*Math.PI/360.0)*height*.5;
+                    if(!(radiusPixels>=SatelliteOrbitMinimumRadiusPixels)){line.Clear();continue;}
+                }
+                SolarSystemOrbitProjection.Project(position,rotation,camera.fieldOfView,width,height,nav,nav.Position(center),orbit,line);
+            }
+            Vector2 origin=RuntimePanelUtils.ScreenToPanel(this.m_Root.panel,new Vector2(pixels.x,Screen.height-pixels.yMax));
+            Vector2 unit=RuntimePanelUtils.ScreenToPanel(this.m_Root.panel,new Vector2(pixels.x+1000,Screen.height-pixels.yMax+1000))-origin;
+            this.m_PixelToPanelScale=unit/1000f;this.m_PixelToPanelOrigin=origin;this.m_OrbitLayer.MarkDirtyRepaint();
+        }
+#endif
 
         /// <summary>名前を出す小天体のラベル（惑星の名前より控えめな色）。画面の外・カメラの後ろ・大きさ比較の間は出しません。</summary>
         private void UpdateMinorLabels(Camera camera,Rect pixelRect){

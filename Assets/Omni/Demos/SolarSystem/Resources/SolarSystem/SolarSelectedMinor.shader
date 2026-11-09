@@ -43,15 +43,15 @@ Shader "Omni/SolarSystem/SelectedMinor" {
             UNITY_SETUP_INSTANCE_ID(input);Varyings output=(Varyings)0;UNITY_TRANSFER_INSTANCE_ID(input,output);
             if(OmniRadialUsesLogicalTransform()){
                 RadialMapSample sample=OmniRadialObjectSample(input.positionOS.xyz);
-                output.positionCS=SolarInvariantLogicalClip(input.positionOS.xyz);
+                output.positionCS=OmniRadialInvariantLogicalClip(input.positionOS.xyz);
                 output.physicalNormal=OmniRadialObjectToLogicalNormal(input.normalOS);
                 output.mappedNormal=OmniRadialObjectToMappedNormal(input.positionOS.xyz,input.normalOS,sample);
             }else{
-                output.positionCS=SolarInvariantObjectClip(input.positionOS.xyz);
+                output.positionCS=OmniRadialInvariantObjectClip(input.positionOS.xyz);
                 output.physicalNormal=TransformObjectToWorldNormal(input.normalOS);
                 output.mappedNormal=output.physicalNormal;
             }
-            output.positionOS=SolarInvariantDepthPosition(input.positionOS.xyz);
+            output.positionOS=OmniRadialInvariantDepthPosition(input.positionOS.xyz);
             output.physicalNormal*=output.positionOS.w;output.mappedNormal*=output.positionOS.w;return output;
         }
         float MinorVisibility(float3 positionOS){
@@ -76,14 +76,14 @@ Shader "Omni/SolarSystem/SelectedMinor" {
             // 観測色は不明。表の幾何アルベドを無彩色 Lambert反射率の代理値として使う。
             float brightness=_MinorAlbedo*_MinorSun.w*diffuse;
             color=half4(brightness,brightness,brightness,1);
-            depth=SolarInvariantFragmentDepth(input.positionOS,input.positionCS.z);
+            depth=OmniRadialResolveFragmentDepth(input.positionOS,input.positionCS.z);
         }
         void MinorDepth(Varyings input,out half4 color:SV_Target,out float depth:SV_Depth){
-            UNITY_SETUP_INSTANCE_ID(input);color=input.positionCS.z;depth=SolarInvariantFragmentDepth(input.positionOS,input.positionCS.z);
+            UNITY_SETUP_INSTANCE_ID(input);color=input.positionCS.z;depth=OmniRadialResolveFragmentDepth(input.positionOS,input.positionCS.z);
         }
         void MinorNormals(Varyings input,out half4 color:SV_Target,out float depth:SV_Depth){
             UNITY_SETUP_INSTANCE_ID(input);color=half4(normalize(input.mappedNormal/max(input.positionOS.w,1e-30))*0.5+0.5,0);
-            depth=SolarInvariantFragmentDepth(input.positionOS,input.positionCS.z);
+            depth=OmniRadialResolveFragmentDepth(input.positionOS,input.positionCS.z);
         }
         ENDHLSL
         Pass { Name "ForwardLit" Tags { "LightMode"="UniversalForwardOnly" } Cull Back ZTest LEqual ZWrite On

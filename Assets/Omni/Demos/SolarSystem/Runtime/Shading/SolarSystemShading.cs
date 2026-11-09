@@ -59,7 +59,11 @@ namespace Omni.SolarSystem{
                 }
                 frame=this.m_EditSimulation.Frame;
             }
-            if(Application.isPlaying&&this.m_Director!=null&&this.m_Director.CompareActive){
+            bool compare=Application.isPlaying&&this.m_Director!=null&&this.m_Director.CompareActive;
+#if UNITY_EDITOR
+            if(!Application.isPlaying&&this.m_Director!=null)compare=this.m_Director.EditCompareActive;
+#endif
+            if(compare){
                 // 大きさ比較: 並べた天体を同じ向き（手前の左上から）・同じ強さで照らす。
                 SolarShadingModel.ComputeUniform(frame,CompareLightDirection,intensity,this.m_Data);
             }else{

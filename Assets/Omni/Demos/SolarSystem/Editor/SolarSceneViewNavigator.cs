@@ -23,11 +23,17 @@ namespace Omni.SolarSystem.Editor {
         private readonly SolarMinorNavigation minorNavigation=new SolarMinorNavigation();
         private ExplorationTarget minorTarget;
         private double minorUpdatedAt;
+        private readonly SolarSceneViewRingInputs ringInputs;
+        private SolarSystemCameraController ringNavigation;
+        private double ringUpdatedAt;
+        internal bool RingTravelActive=>Ready&&ringNavigation?.SaturnRingTravelActive==true;
+        internal double RingProximityWeight=>RingTravelActive?ringNavigation.SaturnRingProximityWeight:0;
+        internal SolarSceneViewRingInputs RingInputs=>ringInputs;
         private readonly Dictionary<SolarBody,SolarSystemBody> bodies=new Dictionary<SolarBody,SolarSystemBody>();
         private OmniSceneViewPose.Snapshot last;private bool disposed,moving;
         private L.Position3 start,end;private Quaternion startRotation,endRotation;private double started,duration;
         internal SolarSceneViewNavigator(SceneView view,Scene scene,SolarExplorationCatalog catalog=null){
-            this.view=view;this.scene=scene;this.catalog=catalog;
+            this.view=view;this.scene=scene;this.catalog=catalog;ringInputs=new SolarSceneViewRingInputs(scene);
             foreach(var body in scene.GetRootGameObjects().SelectMany(x=>x.GetComponentsInChildren<SolarSystemBody>(true)))
                 if(!bodies.TryAdd(body.Body,body))throw new InvalidOperationException("Duplicate SolarSystemBody");
             EditorSceneManager.sceneOpened+=OnSceneOpened;EditorSceneManager.sceneClosed+=OnSceneClosed;
@@ -36,7 +42,7 @@ namespace Omni.SolarSystem.Editor {
         private bool Ready=>!disposed&&!EditorApplication.isPlayingOrWillChangePlaymode&&scene.IsValid()&&scene.isLoaded&&SceneManager.GetActiveScene()==scene;
         internal bool Active=>Ready;
         public bool Moving=>Ready&&moving;
-        public void Select(ExplorationTarget target){}
+        public void Select(ExplorationTarget target){if(ringNavigation!=null&&target?.LegacyBody!=(int)SolarBody.Saturn)Cancel();}
         private bool TryTarget(ExplorationTarget target,out L.Position3 position){
             position=default;
             return Ready&&SolarCatalogNavigator.TryBody(target,out SolarBody body)&&bodies.TryGetValue(body,out var source)&&source!=null&&source.gameObject.scene==scene&&source.Pose!=null&&source.Pose.TryGetWorldAffine(out position,out _);
@@ -49,6 +55,7 @@ namespace Omni.SolarSystem.Editor {
         public bool CanBegin(ExplorationTarget target,ExplorationAction action){
             if(!Ready||(action!=ExplorationAction.Frame&&action!=ExplorationAction.Approach)||!OmniSceneViewPose.TryCapture(view,out _))return false;
             if(IsMinor(target))return MinorPosition()?.CanBegin(target)==true;
+            if(target?.LegacyBody==(int)SolarBody.Saturn&&action==ExplorationAction.Approach)return ringInputs.TryCapture(out _);
             return (action==ExplorationAction.Frame||target!=null)&&TryTarget(target,out _);
         }
         // 視点が対象中心にある場合は、既存Viewの後方を相対方向として使う。
@@ -65,7 +72,9 @@ namespace Omni.SolarSystem.Editor {
         }
         public bool Begin(ExplorationTarget target,ExplorationAction action){
             if(!CanBegin(target,action))return false;
-            if(IsMinor(target))return BeginMinor(target,action);
+            if(IsMinor(target)){ringNavigation=null;return BeginMinor(target,action);}
+            if(target?.LegacyBody==(int)SolarBody.Saturn&&action==ExplorationAction.Approach)return BeginSaturnRing();
+            ringNavigation=null;
             if(!TryTarget(target,out var center)||!OmniSceneViewPose.TryCapture(view,out var now)||
                 !TryOutward(now.Eye,center,now.Rotation,out var outward)||
                 !L.Scalar.TryFromDouble(action==ExplorationAction.Frame?Math.Max(target.RadiusMeters*3,100):target.Kind==ExplorationTargetKind.Star?target.RadiusMeters*2:target.RadiusMeters+Math.Max(20,target.RadiusMeters*.02),out var distance)||
@@ -83,7 +92,26 @@ namespace Omni.SolarSystem.Editor {
             minorTarget=target;last=now;startRotation=now.Rotation;
             minorUpdatedAt=EditorApplication.timeSinceStartup;moving=true;return true;
         }
-        public void Cancel(){moving=false;minorNavigation.Cancel();minorTarget=null;}
+        public void Cancel(){moving=false;minorNavigation.Cancel();minorTarget=null;ringNavigation=null;}
+        private bool BeginSaturnRing(){
+            if(!ringInputs.TryCapture(out var input)||!OmniSceneViewPose.TryCapture(view,out var now))return false;
+            try{
+                var controller=new SolarSystemCameraController{Frames=input};controller.Place(now.Eye.Value,now.Rotation);
+                controller.TravelViaSaturnRing(input.RingRadiusMeters,input);
+                minorNavigation.Cancel();minorTarget=null;ringNavigation=controller;last=now;
+                ringUpdatedAt=EditorApplication.timeSinceStartup;moving=true;return true;
+            }catch(Exception){Cancel();return false;}
+        }
+        private void TickSaturnRing(){
+            if(!ringInputs.TryCapture(out var input)){Cancel();return;}
+            try{
+                double now=EditorApplication.timeSinceStartup;if(now<=ringUpdatedAt)return;
+                ringNavigation.Frames=input;
+                ringNavigation.Update(new SolarSystemInputSnapshot{DeltaTime=(float)(now-ringUpdatedAt)},input);ringUpdatedAt=now;
+                if(!OmniSceneViewPose.TryMove(last,new L.Position3(ringNavigation.Position),ringNavigation.Rotation)||!OmniSceneViewPose.TryCapture(view,out last)){Cancel();return;}
+                if(!ringNavigation.SaturnRingTravelActive)Cancel();
+            }catch(Exception){Cancel();}
+        }
         private void TickMinor(){
             if(!MinorPosition().TryPosition(minorTarget,out var center)){Cancel();return;}
             try{
@@ -105,6 +133,7 @@ namespace Omni.SolarSystem.Editor {
             if(!moving)return;
             if(!Ready){Cancel();return;}
             if(!OmniSceneViewPose.TryCapture(view,out var now)||!now.Eye.Equals(last.Eye)||!now.Rotation.Equals(last.Rotation)){Cancel();return;}
+            if(ringNavigation!=null){TickSaturnRing();return;}
             if(minorTarget!=null){TickMinor();return;}
             double t=Math.Min(1,Math.Max(0,(EditorApplication.timeSinceStartup-started)/duration));double smooth=t*t*(3-2*t);
             if(!L.Scalar.TryFromDouble(smooth,out var amount)||!L.Vector3.TryLerp(start.Value,end.Value,amount,out var value)||

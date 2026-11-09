@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace Omni.SolarSystem.Exploration.Ui{
-    /// <summary>SolarSystem HUDの同じPanelRendererへ共通Viewを明示mountする。編集時は選択sessionだけでDirectorへ操作を送らない。</summary>
+    /// <summary>SolarSystem HUDの同じPanelRendererへ共通Viewをmountし、Playと編集時それぞれの操作へ接続する。</summary>
     [ExecuteAlways,DisallowMultipleComponent,RequireComponent(typeof(SolarSystemHud),typeof(PanelRenderer))]
     public sealed class SolarCatalogRuntimeHost:MonoBehaviour{
         [SerializeField]private TextAsset m_Table;
@@ -21,6 +21,10 @@ namespace Omni.SolarSystem.Exploration.Ui{
         private IVisualElementScheduledItem m_Poll;
         public IExplorationSession Session=>this.m_Session;
         public VisualElement Root=>this.m_View?.Root;
+#if UNITY_EDITOR
+        internal SolarGameViewEditNavigator EditNavigator=>this.m_Navigator as SolarGameViewEditNavigator;
+        internal Button EditFocusedTargetButton=>this.m_View?.FocusedTargetButton;
+#endif
 
         /// <summary>既存MinorBodies.bytesと同じPanelRendererのHUD/Directorを指定する。SceneBuilderが生成Sceneへ参照を保存する。</summary>
         public void Configure(TextAsset table,SolarSystemDirector director){
@@ -36,7 +40,13 @@ namespace Omni.SolarSystem.Exploration.Ui{
             this.m_Playing=Application.isPlaying;
             this.m_Catalog=SolarExplorationCatalog.Create(this.m_Table.bytes);
             this.m_Navigator=this.m_Playing?new SolarCatalogNavigator(this.m_Director,this.CaptureDirectorSelection,this.m_Catalog):null;
+#if UNITY_EDITOR
+            if(!this.m_Playing){this.m_Navigator=new SolarGameViewEditNavigator(this.m_Director);}
+#endif
             this.m_Session=new ExplorationSession(this.m_Catalog,this.m_Navigator);
+#if UNITY_EDITOR
+            if(!this.m_Playing){this.EditNavigator?.BindCatalog(this.m_Catalog);this.EditNavigator?.BindSession(this.m_Session);}
+#endif
             this.m_LastBody=int.MinValue;this.m_LastMinor=int.MinValue;
             this.m_Hud.CatalogRootChanged+=this.Attach;
             this.Attach();this.Poll();
@@ -96,6 +106,9 @@ namespace Omni.SolarSystem.Exploration.Ui{
         }
         private void SetTextInputActive(bool active){if(this.m_Director!=null){this.m_Director.SetCatalogTextInputActive(this,this.m_Playing&&active);}}
         private void Release(){
+#if UNITY_EDITOR
+            (this.m_Navigator as SolarGameViewEditNavigator)?.Dispose();
+#endif
             this.m_Poll?.Pause();this.m_Poll=null;
             this.SetTextInputActive(false);
             if(this.m_Hud!=null){this.m_Hud.CatalogRootChanged-=this.Attach;this.m_Hud.SetCatalogPanelActive(false);}
