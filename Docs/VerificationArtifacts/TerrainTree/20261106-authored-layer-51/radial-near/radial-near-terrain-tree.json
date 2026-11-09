@@ -1,0 +1,9 @@
+{
+    "condition": "radial-near",
+    "authoredTrees": 1,
+    "visibleVersusOutOfRangePixels": 5420,
+    "visibleVersusReturnPixels": 0,
+    "shadowsEnabled": true,
+    "isolatedTreeShadowPixels": 2372,
+    "shadowReturnPixels": 0
+}

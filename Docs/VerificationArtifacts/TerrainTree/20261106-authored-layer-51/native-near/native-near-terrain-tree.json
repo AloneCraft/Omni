@@ -1,0 +1,9 @@
+{
+    "condition": "native-near",
+    "authoredTrees": 1,
+    "visibleVersusOutOfRangePixels": 5567,
+    "visibleVersusReturnPixels": 0,
+    "shadowsEnabled": true,
+    "isolatedTreeShadowPixels": 2439,
+    "shadowReturnPixels": 0
+}
