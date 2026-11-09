@@ -1,0 +1,7 @@
+# 保全台帳と同じバイト列でCPU比較の原記録を保持する。
+/Report.md -text
+/results.xml -text
+/result.txt -text
+/initial-results.xml -text
+/initial-result.txt -text
+/completion.json -text

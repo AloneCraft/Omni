@@ -1,0 +1,58 @@
+PASS PlanetCellMeshBuilderHeightsTests.BuildFromHeightsIsBitIdenticalToBuild()
+PASS PlanetCellMeshBuilderHeightsTests.BuildFromHeightsIsBitIdenticalToBuildWithShadingHeights()
+PASS PlanetCellMeshBuilderHeightsTests.GridDirectionsAreTheDirectionsBuildAsksAbout()
+PASS PlanetCellMeshBuilderHeightsTests.NonFiniteHeightsFailAndWrongSizesAreRejected()
+PASS PlanetCellMorphTests.TheDisplacementBoundContainsEveryIntermediateMorphedVertex()
+PASS PlanetCellMorphTests.TheAmountIsOneNearTheTargetAndZeroAtTwiceTheTarget_AndNeverIncreasesWithTheParentError()
+PASS PlanetCellMorphTests.ACornerNextToACoarserCellIsPinnedToTheParent_AndOtherCornersKeepTheirOwnAmount()
+PASS PlanetCellMorphTests.ACoarserDiagonalCellAloneAlsoPinsTheSharedCorner()
+PASS PlanetCellMorphTests.TwoSameLevelCellsSharingACornerAgreeOnItsAmount()
+PASS PlanetCellMorphTests.TheCoarseSideOfARefinementBoundaryKeepsItsOwnEdge()
+PASS PlanetCellMorphTests.SameLevelCornersAgreeAcrossEveryCubeFaceBoundary()
+PASS PlanetCellMorphTests.ParentReferenceCoversEveryChildPointWithinTheParentGrid()
+PASS PlanetCellMorphTests.TheParentSurfaceUnderEachChildPointMatchesTheChildVertex(0,0)
+PASS PlanetCellMorphTests.TheParentSurfaceUnderEachChildPointMatchesTheChildVertex(1,0)
+PASS PlanetCellMorphTests.TheParentSurfaceUnderEachChildPointMatchesTheChildVertex(0,1)
+PASS PlanetCellMorphTests.TheParentSurfaceUnderEachChildPointMatchesTheChildVertex(1,1)
+E2 shared point: old errors=6.9640326,3.562911 old morph=0.20077181,1 new errors=5.5832653,5.5832653 new morph=0.746917,0.746917
+PASS PlanetPointMorphTests.SharedCornerUsesItsOwnNormalInsteadOfTwoDifferentParentCenterNormals()
+PASS PlanetPointMorphTests.SharedCornersAgreeAcrossEveryCubeFaceBoundary(8)
+PASS PlanetPointMorphTests.SharedCornersAgreeAcrossEveryCubeFaceBoundary(64)
+PASS PlanetPointMorphTests.E1AndOrthographicKeepTheirExistingErrorDefinition()
+PASS PlanetMorphCoverageTests.AnUnmorphedSameLevelNeighborKeepsTheWholeSharedEdgeFixed()
+PASS PlanetMorphCoverageTests.AFixedCoarseAncestorStillReportsItsTrueLevel()
+PASS PlanetMorphCoverageTests.EmptyFixedSetKeepsTheOriginalRefinedAndAncestorLookup()
+PASS PlanetGridGrainTests.PageAndBoundsUseTheSameCompleteGridAndDoubleSidedSkirts(8)
+PASS PlanetGridGrainTests.PageAndBoundsUseTheSameCompleteGridAndDoubleSidedSkirts(16)
+PASS PlanetGridGrainTests.PageAndBoundsUseTheSameCompleteGridAndDoubleSidedSkirts(64)
+PASS PlanetGridGrainTests.Default64PageRetainsTheCompleteSerializedLegacyFingerprint()
+PASS PlanetGridGrainTests.VariableGridBudgetNeverLosesTheVgSubpixelCoverageMargin(8)
+PASS PlanetGridGrainTests.VariableGridBudgetNeverLosesTheVgSubpixelCoverageMargin(16)
+PASS PlanetGridGrainTests.VariableGridBudgetNeverLosesTheVgSubpixelCoverageMargin(64)
+PASS PlanetGridGrainTests.EightQuadsAtLevelPlusThreeHasTheSameVertexSpacingAs64()
+PASS PlanetGridGrainTests.WorkerCacheCanAlternateLayerGridSizesWithoutReusingAnInvalidVertexStride()
+PASS PlanetGridGrainTests.UnsupportedLayoutAndInsufficientStorageAreRejected()
+PASS surface directed edges pair over all six faces N=8 R=128
+PASS same cube-point direction contract N=8 R=128
+PASS generated surface positions within measured local-float bound N=8 R=128
+SAME_LEVEL n=8 radius=128 pairs=1908 multiCellPoints=98 sphereDoubleMax=4.263256414560601E-14 floatSurfaceMax=2.436878071518058E-06 optInPacked16SurfaceMax=0.0008614349033039057 surfaceEdges=3072 skirtVerticesExcluded=true
+PASS surface directed edges pair over all six faces N=64 R=128
+PASS same cube-point direction contract N=64 R=128
+PASS generated surface positions within measured local-float bound N=64 R=128
+SAME_LEVEL n=64 radius=128 pairs=12660 multiCellPoints=98 sphereDoubleMax=4.9227844771419234E-14 floatSurfaceMax=2.436878071518058E-06 optInPacked16SurfaceMax=0.0010176212258269715 surfaceEdges=24576 skirtVerticesExcluded=true
+PASS surface directed edges pair over all six faces N=8 R=1737400
+PASS same cube-point direction contract N=8 R=1737400
+FAIL generated surface positions within measured local-float bound N=8 R=1737400
+SAME_LEVEL n=8 radius=1737400 pairs=1908 multiCellPoints=98 sphereDoubleMax=6.585445079827193E-10 floatSurfaceMax=0.043976447814563495 optInPacked16SurfaceMax=11.155331104327834 surfaceEdges=3072 skirtVerticesExcluded=true
+PASS isolated 2:1 edge full morph approaches actual coarse surface segments
+PASS full morph retains sixteen fine segments versus eight coarse segments (T junctions remain)
+MIXED_EDGE rawDistance=0.03930669220153159 fullMorphDistance=1.3434949608914904E-06 coarseSegments=8 fineSegments=16 bitExactOrTopologicalWeldNotClaimed=true
+PASS three-level counterexample covers sphere and meets edge-only 2:1 balance
+PASS expected negative condition reproduced: actual surface corner mismatch near one meter
+EXPECTED_COUNTEREXAMPLE selected=108 levels=4,3,3,2 heights=3,2,2,2 actualSurfaceGap=1.0000002094561413 synthetic=true imageObserved=false skirtsNotEvaluated=true
+PASS independent 8x8 generic fixture has exactly shared source boundary
+PASS 8x8 size does not remove independent archive quantization bits=16
+ARCHIVE8 builderBits=16 rawMax=0 decodedBoundaryMax=3.5733049789739793E-06
+PASS 8x8 size does not remove independent archive quantization bits=0
+ARCHIVE8 builderBits=0 rawMax=0 decodedBoundaryMax=2.0516171772799438E-07
+RESULT passed=48 failed=1 surfaceOnly=true editor=false gpu=false

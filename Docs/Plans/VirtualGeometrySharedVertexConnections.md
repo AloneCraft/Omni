@@ -13,7 +13,7 @@
 - `VirtualGeometryConnection` / v7は共通local float frameの境界鎖を保持する既存契約。Logical座標そのもの、共有頂点pool、描画receiptを所有するhostではない。connected archiveのGPU拒否は解除しない。
 - shaderの頂点読込はindex展開後にlocal positionを取得し、instanceごとに配置する。共有位置へ別々のlocal行列を適用すると、同じ頂点IDでも描画位置の一致を保証できない。
 
-既存の設計 `VirtualGeometryCommonClusterContract.md`、`VirtualGeometryArchiveConnections.md`、Moon移行計画に追加する。静的資産ABIや既存v7の意味を上書きしない。
+既存の設計 `VirtualGeometryCommonClusterContract.md`、`VirtualGeometryArchiveConnections.md`、Moon移行計画に追加する。静的資産ABIや既存v7の意味を上書きしない。 2026-10-26 の候補で行った惑星格子と独立archiveのCPU比較は[条件・結果・負例](../VerificationArtifacts/VirtualGeometry/20261026-archive-grid-comparison/README.md)を参照する。これはGPU描画や現候補の受入を示さない。
 
 ## 頂点、属性、公開集合
 

@@ -1,0 +1,52 @@
+{
+  "status": "ComparisonCompletedStrictPlanetWaterTightnessNotAccepted",
+  "branch": "0.1.0",
+  "head": "27ce45848d14d47ed933a43ff6a1b878f8263a09",
+  "diagnosticAsserts": 49,
+  "diagnosticFailures": 0,
+  "existingRegressionCases": 33,
+  "newDiagnostics": 16,
+  "negativeControlsIncluded": true,
+  "surfaceOnly": true,
+  "skirtDepthMeters": 2,
+  "skirtModifiedOrDisabled": false,
+  "productSourceChanged": false,
+  "planetWorldAndShaderHashesUnchanged": true,
+  "editorOperated": false,
+  "gpuExecuted": false,
+  "sameLod": {
+    "topologyPairs": true,
+    "n8Radius128MaxLocalFloatDelta": 2.436878071518058E-06,
+    "bitExactAccepted": false,
+    "n64Radius128MaxLocalFloatDelta": 2.436878071518058E-06,
+    "n8MoonRadiusMaxLocalFloatDelta": 0.043976447814563495
+  },
+  "twoToOne": {
+    "coarseSegments": 8,
+    "fullMorphDistance": 1.3434949608914904E-06,
+    "topologicalWeldAccepted": false,
+    "fineSegments": 16,
+    "beforeDistance": 0.03930669220153159
+  },
+  "threeLevelCorner": {
+    "actualSyntheticSurfaceGapMeters": 1.0000002094561413,
+    "selected": 108,
+    "realImageObservation": false,
+    "edgeBalanced": true,
+    "completeSphereCover": true,
+    "status": "CounterexampleReproduced"
+  },
+  "archive8": {
+    "rawDifference": 0,
+    "builderOffV6Difference": 2.0516171772799438E-07,
+    "builder16V6Difference": 3.5733049789739793E-06
+  },
+  "packedTerrain": {
+    "status": "PureCpuCodecSeparateOptIn",
+    "n8Radius128Difference": 0.0008614349033039057,
+    "n8MoonRadiusDifference": 11.155331104327834,
+    "sceneStorageObserved": false
+  },
+  "remainingPlanetChanges": "Separate work: multi-level corner/cut, local-float/anchor precision, opt-in packed boundary contract, GPU validation",
+  "report": "Report.md"
+}

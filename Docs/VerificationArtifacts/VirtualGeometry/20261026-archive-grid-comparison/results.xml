@@ -1,0 +1,52 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<test-run passed="49" failed="0">
+  <test-case name="PlanetCellMeshBuilderHeightsTests.BuildFromHeightsIsBitIdenticalToBuild()" result="Passed" />
+  <test-case name="PlanetCellMeshBuilderHeightsTests.BuildFromHeightsIsBitIdenticalToBuildWithShadingHeights()" result="Passed" />
+  <test-case name="PlanetCellMeshBuilderHeightsTests.GridDirectionsAreTheDirectionsBuildAsksAbout()" result="Passed" />
+  <test-case name="PlanetCellMeshBuilderHeightsTests.NonFiniteHeightsFailAndWrongSizesAreRejected()" result="Passed" />
+  <test-case name="PlanetCellMorphTests.TheDisplacementBoundContainsEveryIntermediateMorphedVertex()" result="Passed" />
+  <test-case name="PlanetCellMorphTests.TheAmountIsOneNearTheTargetAndZeroAtTwiceTheTarget_AndNeverIncreasesWithTheParentError()" result="Passed" />
+  <test-case name="PlanetCellMorphTests.ACornerNextToACoarserCellIsPinnedToTheParent_AndOtherCornersKeepTheirOwnAmount()" result="Passed" />
+  <test-case name="PlanetCellMorphTests.ACoarserDiagonalCellAloneAlsoPinsTheSharedCorner()" result="Passed" />
+  <test-case name="PlanetCellMorphTests.TwoSameLevelCellsSharingACornerAgreeOnItsAmount()" result="Passed" />
+  <test-case name="PlanetCellMorphTests.TheCoarseSideOfARefinementBoundaryKeepsItsOwnEdge()" result="Passed" />
+  <test-case name="PlanetCellMorphTests.SameLevelCornersAgreeAcrossEveryCubeFaceBoundary()" result="Passed" />
+  <test-case name="PlanetCellMorphTests.ParentReferenceCoversEveryChildPointWithinTheParentGrid()" result="Passed" />
+  <test-case name="PlanetCellMorphTests.TheParentSurfaceUnderEachChildPointMatchesTheChildVertex(0,0)" result="Passed" />
+  <test-case name="PlanetCellMorphTests.TheParentSurfaceUnderEachChildPointMatchesTheChildVertex(1,0)" result="Passed" />
+  <test-case name="PlanetCellMorphTests.TheParentSurfaceUnderEachChildPointMatchesTheChildVertex(0,1)" result="Passed" />
+  <test-case name="PlanetCellMorphTests.TheParentSurfaceUnderEachChildPointMatchesTheChildVertex(1,1)" result="Passed" />
+  <test-case name="PlanetPointMorphTests.SharedCornerUsesItsOwnNormalInsteadOfTwoDifferentParentCenterNormals()" result="Passed" />
+  <test-case name="PlanetPointMorphTests.SharedCornersAgreeAcrossEveryCubeFaceBoundary(8)" result="Passed" />
+  <test-case name="PlanetPointMorphTests.SharedCornersAgreeAcrossEveryCubeFaceBoundary(64)" result="Passed" />
+  <test-case name="PlanetPointMorphTests.E1AndOrthographicKeepTheirExistingErrorDefinition()" result="Passed" />
+  <test-case name="PlanetMorphCoverageTests.AnUnmorphedSameLevelNeighborKeepsTheWholeSharedEdgeFixed()" result="Passed" />
+  <test-case name="PlanetMorphCoverageTests.AFixedCoarseAncestorStillReportsItsTrueLevel()" result="Passed" />
+  <test-case name="PlanetMorphCoverageTests.EmptyFixedSetKeepsTheOriginalRefinedAndAncestorLookup()" result="Passed" />
+  <test-case name="PlanetGridGrainTests.PageAndBoundsUseTheSameCompleteGridAndDoubleSidedSkirts(8)" result="Passed" />
+  <test-case name="PlanetGridGrainTests.PageAndBoundsUseTheSameCompleteGridAndDoubleSidedSkirts(16)" result="Passed" />
+  <test-case name="PlanetGridGrainTests.PageAndBoundsUseTheSameCompleteGridAndDoubleSidedSkirts(64)" result="Passed" />
+  <test-case name="PlanetGridGrainTests.Default64PageRetainsTheCompleteSerializedLegacyFingerprint()" result="Passed" />
+  <test-case name="PlanetGridGrainTests.VariableGridBudgetNeverLosesTheVgSubpixelCoverageMargin(8)" result="Passed" />
+  <test-case name="PlanetGridGrainTests.VariableGridBudgetNeverLosesTheVgSubpixelCoverageMargin(16)" result="Passed" />
+  <test-case name="PlanetGridGrainTests.VariableGridBudgetNeverLosesTheVgSubpixelCoverageMargin(64)" result="Passed" />
+  <test-case name="PlanetGridGrainTests.EightQuadsAtLevelPlusThreeHasTheSameVertexSpacingAs64()" result="Passed" />
+  <test-case name="PlanetGridGrainTests.WorkerCacheCanAlternateLayerGridSizesWithoutReusingAnInvalidVertexStride()" result="Passed" />
+  <test-case name="PlanetGridGrainTests.UnsupportedLayoutAndInsufficientStorageAreRejected()" result="Passed" />
+  <test-case name="surface directed edges pair over all six faces N=8 R=128" result="Passed" />
+  <test-case name="same cube-point direction contract N=8 R=128" result="Passed" />
+  <test-case name="negative control: independently rounded local surface coordinates are not bit-exact N=8 R=128" result="Passed" />
+  <test-case name="surface directed edges pair over all six faces N=64 R=128" result="Passed" />
+  <test-case name="same cube-point direction contract N=64 R=128" result="Passed" />
+  <test-case name="negative control: independently rounded local surface coordinates are not bit-exact N=64 R=128" result="Passed" />
+  <test-case name="surface directed edges pair over all six faces N=8 R=1737400" result="Passed" />
+  <test-case name="same cube-point direction contract N=8 R=1737400" result="Passed" />
+  <test-case name="negative control: independently rounded local surface coordinates are not bit-exact N=8 R=1737400" result="Passed" />
+  <test-case name="isolated 2:1 edge full morph approaches actual coarse surface segments" result="Passed" />
+  <test-case name="full morph retains sixteen fine segments versus eight coarse segments (T junctions remain)" result="Passed" />
+  <test-case name="three-level counterexample covers sphere and meets edge-only 2:1 balance" result="Passed" />
+  <test-case name="expected negative condition reproduced: actual surface corner mismatch near one meter" result="Passed" />
+  <test-case name="independent 8x8 generic fixture has exactly shared source boundary" result="Passed" />
+  <test-case name="8x8 size does not remove independent archive quantization bits=16" result="Passed" />
+  <test-case name="8x8 size does not remove independent archive quantization bits=0" result="Passed" />
+</test-run>
