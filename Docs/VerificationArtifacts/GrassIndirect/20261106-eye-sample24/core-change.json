@@ -1,0 +1,14 @@
+{
+  "status": "AppliedAndPackaged",
+  "mainEditorAbsent": true,
+  "mainCSharpCompilation": "NotRun; only one HLSL file changes",
+  "baseCoreSha256": "9847a6e71a34f5e29c6d912857dfe25cb8dd8282eee202d0911d08b5247cf7c0",
+  "changedFiles": [
+    "package/Runtime/Sharders/RadialInject.hlsl"
+  ],
+  "sourceBeforeSha256": "350599511304368e656a1342b152f55b5ee0bfcc837fd1a7562a390a39edc7a5",
+  "sourceAfterSha256": "90c683b2f2a7d7c349c9cd980c583a0afa480a353b5e460ebc93d03894de5bcf",
+  "candidatePath": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261106-eye-sample-core-23-retry02-result\\Omni-0.1.0-eye-sample23.tgz",
+  "candidateSha256": "3807bf5be85ae31c120e6a9d74d8c01169105d85fdb83a65aecf92f778f45366",
+  "officialPackageReplaced": false
+}

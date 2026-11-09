@@ -1,0 +1,314 @@
+{
+  "status": "PassedCurrentCoreShaderGpuRegression",
+  "coreSha256": "3807bf5be85ae31c120e6a9d74d8c01169105d85fdb83a65aecf92f778f45366",
+  "sourceInputSha256": "d781b7c4415b7dff0929f4e6a2dea5c6a08d13b49481243f83a946f8f55b9567",
+  "scope": "New frozen candidate3807 with one CameraEyeSample function change, generated Grass all2 passes and6 GPU sample cases compared exactly to frozen original22. Require the same8 native warnings with no new warning. No scene or Player run.",
+  "execution": {
+    "exitCode": 0,
+    "started": "2026-11-05T15:04:08.391875+00:00",
+    "ended": "2026-11-05T15:05:10.881749+00:00",
+    "log": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261106-grass-current-core-eye-24-result\\results\\grass\\eye-sample-ab.log",
+    "compileErrors": [],
+    "tundraSuccessCount": 1,
+    "lastTundraSuccess": 53620,
+    "lastCompileError": -1,
+    "args": [
+      "G:\\Unity\\Editors\\6000.6.8f1\\Editor\\Unity.exe",
+      "-batchmode",
+      "-projectPath",
+      "F:\\CodexTemp\\OmniSampleAcceptance\\20261105-grass-material-contract01",
+      "-logFile",
+      "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261106-grass-current-core-eye-24-result\\results\\grass\\eye-sample-ab.log",
+      "-job-worker-count",
+      "4",
+      "-background-job-worker-count",
+      "2",
+      "-acceptanceOutput",
+      "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261106-grass-current-core-eye-24-result\\results\\grass",
+      "-acceptanceStep",
+      "eye-sample-ab",
+      "-force-d3d12",
+      "-executeMethod",
+      "GrassEyeSampleProbe.Run",
+      "-quit",
+      "-grassGeneratedOutput",
+      "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261106-grass-current-core-eye-24-result\\assets",
+      "-grassGeneratedManifest",
+      "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261106-grass-current-core-eye-24-result\\grass-plan.json",
+      "-grassVerifyCurrentCore",
+      "-grassEyeBaseline",
+      "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-grass-eye-sample-22-result\\assets\\eye-sample-diagnostics.json"
+    ]
+  },
+  "shaderDiagnostics": {
+    "passed": true,
+    "inputsRestored": true,
+    "packageUnchanged": true,
+    "gpuEqual": true,
+    "selectionVerified": true,
+    "failure": "",
+    "phases": [
+      {
+        "name": "current-core",
+        "warpHash": "94166eee5da7720de3b09415536524e64aee4a836b06ad11416c747f335dca98",
+        "injectHash": "90c683b2f2a7d7c349c9cd980c583a0afa480a353b5e460ebc93d03894de5bcf",
+        "diagnostics": [
+          {
+            "message": "Output value 'vert' is not completely initialized",
+            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+            "severity": "Warning",
+            "line": 102
+          },
+          {
+            "message": "implicit truncation of vector type",
+            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+            "severity": "Warning",
+            "line": 121
+          },
+          {
+            "message": "implicit truncation of vector type",
+            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+            "severity": "Warning",
+            "line": 128
+          },
+          {
+            "message": "implicit truncation of vector type",
+            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+            "severity": "Warning",
+            "line": 140
+          },
+          {
+            "message": "implicit truncation of vector type",
+            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+            "severity": "Warning",
+            "line": 154
+          },
+          {
+            "message": "'mul': implicit truncation of vector type",
+            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+            "severity": "Warning",
+            "line": 157
+          },
+          {
+            "message": "implicit truncation of vector type",
+            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+            "severity": "Warning",
+            "line": 157
+          },
+          {
+            "message": "implicit truncation of vector type",
+            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+            "severity": "Warning",
+            "line": 158
+          }
+        ],
+        "samples": [
+          {
+            "mode": 1.0,
+            "eye": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0,
+              "w": 0.0
+            },
+            "field0": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0,
+              "w": -126.0
+            },
+            "field1": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0,
+              "w": 0.0
+            },
+            "field2": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0,
+              "w": 1.0
+            },
+            "selection": {
+              "x": 1.0,
+              "y": 0.0,
+              "z": 0.0,
+              "w": 0.0
+            }
+          },
+          {
+            "mode": 1.0,
+            "eye": {
+              "x": 3.0,
+              "y": -2.0,
+              "z": 5.0,
+              "w": 4.0
+            },
+            "field0": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0,
+              "w": -126.0
+            },
+            "field1": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0,
+              "w": 0.0
+            },
+            "field2": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0,
+              "w": 1.0
+            },
+            "selection": {
+              "x": 1.0,
+              "y": 3.0,
+              "z": -2.0,
+              "w": 5.0
+            }
+          },
+          {
+            "mode": 0.0,
+            "eye": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0,
+              "w": 0.0
+            },
+            "field0": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0,
+              "w": -126.0
+            },
+            "field1": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0,
+              "w": 0.0
+            },
+            "field2": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0,
+              "w": 1.0
+            },
+            "selection": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0,
+              "w": 0.0
+            }
+          },
+          {
+            "mode": 0.0,
+            "eye": {
+              "x": 3.0,
+              "y": -2.0,
+              "z": 5.0,
+              "w": 4.0
+            },
+            "field0": {
+              "x": 3.2307288646698,
+              "y": -2.1538193225860596,
+              "z": 5.384548187255859,
+              "w": 6.623963356018066
+            },
+            "field1": {
+              "x": 0.4866642355918884,
+              "y": -0.3244428336620331,
+              "z": 0.8111070990562439,
+              "w": -3.8931024074554443
+            },
+            "field2": {
+              "x": -6.109750747680664,
+              "y": 0.0,
+              "z": 0.0,
+              "w": 1.0
+            },
+            "selection": {
+              "x": 0.0,
+              "y": 3.0,
+              "z": -2.0,
+              "w": 5.0
+            }
+          },
+          {
+            "mode": -1.0,
+            "eye": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0,
+              "w": 0.0
+            },
+            "field0": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0,
+              "w": -126.0
+            },
+            "field1": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0,
+              "w": 0.0
+            },
+            "field2": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0,
+              "w": 1.0
+            },
+            "selection": {
+              "x": -1.0,
+              "y": 0.0,
+              "z": 0.0,
+              "w": 0.0
+            }
+          },
+          {
+            "mode": -1.0,
+            "eye": {
+              "x": 3.0,
+              "y": -2.0,
+              "z": 5.0,
+              "w": 4.0
+            },
+            "field0": {
+              "x": 48.0,
+              "y": -32.0,
+              "z": 80.0,
+              "w": 6.623963356018066
+            },
+            "field1": {
+              "x": 0.4866642355918884,
+              "y": -0.3244428336620331,
+              "z": 0.8111070990562439,
+              "w": 0.0
+            },
+            "field2": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0,
+              "w": 1.0
+            },
+            "selection": {
+              "x": -1.0,
+              "y": 3.0,
+              "z": -2.0,
+              "w": 5.0
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "warningDeltaFromNative": 0,
+  "trackedRestorationMatched": true,
+  "retainedSharedFolderMetadata": [],
+  "sourceUnchangedBeforeRestore": true,
+  "allInputsRestored": true,
+  "sourceUnchanged": true
+}

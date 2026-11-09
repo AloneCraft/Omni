@@ -1,0 +1,28 @@
+{
+  "status": "PassedCurrentCoreShaderGpuRegression",
+  "taskId": "9475b0d7734c4a3a86194ab23c123863",
+  "adoptionTaskId": "3c76b61fefd248a49e0a17878d33c141",
+  "sourceFile": "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl",
+  "sourceSha256": "90c683b2f2a7d7c349c9cd980c583a0afa480a353b5e460ebc93d03894de5bcf",
+  "candidateSha256": "3807bf5be85ae31c120e6a9d74d8c01169105d85fdb83a65aecf92f778f45366",
+  "baseCandidateSha256": "9847a6e71a34f5e29c6d912857dfe25cb8dd8282eee202d0911d08b5247cf7c0",
+  "changedArchiveMembers": [
+    "package/Runtime/Sharders/RadialInject.hlsl"
+  ],
+  "nativeWarnings": 8,
+  "generatedBeforeWarnings": 9,
+  "generatedAfterWarnings": 8,
+  "newWarnings": 0,
+  "errors": 0,
+  "shaderPasses": 2,
+  "gpuInputs": 6,
+  "gpuFieldsPerInput": 9,
+  "gpuExactEqualToOriginal": true,
+  "selectedBranchInputsVerified": true,
+  "allInputsRestored": true,
+  "sourceCorpusUnchanged": true,
+  "mainCSharpCompilation": "NotRun; Main Editor absent and only one HLSL function changed",
+  "officialCoreReplaced": false,
+  "sceneFourConditionsForThisCandidate": "NotRun; combine with next integrated candidate qualification",
+  "observationTime": "2026-11-06T00:07:11.448188+09:00"
+}

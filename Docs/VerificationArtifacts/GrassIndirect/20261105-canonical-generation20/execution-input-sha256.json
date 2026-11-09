@@ -1,0 +1,20 @@
+{
+  "TestResults\\SampleProjects\\20261105-grass-canonical-generation-20-retry01\\launch.py": "27dcebb5d46173a76cb735de37f58a5ce2ba75dadbfc3c3950c640f2b2ef7fed",
+  "TestResults\\SampleProjects\\20261105-grass-canonical-generation-20-retry01\\run-body.py": "e1f79c3d1bf09c149a076fb05f3fb6f08942762342fc8c41f4a85712af2af46e",
+  "TestResults\\SampleProjects\\20261105-grass-canonical-generation-20-retry01\\spec.json": "eb1cf713d340e1754188b26225e4e97ab6fb3457548db813128f6fcc8478d9d1",
+  "TestResults\\SampleProjects\\20261105-grass-canonical-generation-20-retry01\\purpose.json": "2d587349ee662589f62eccabc87b08df29967b30c8bd5922b804d3c38f0c2ad8",
+  "Tools\\NativeDrawAdapters\\Grass\\build_tools.py": "a0c29f68fbf6e00adc18561bc785cdc45e7e24e8aed52ecb909f38735129a807",
+  "Tools\\NativeDrawAdapters\\Grass\\GrassIndirectPlan.cs": "e871e4226694ff1a4e3a6b6d6ad88f507c0d074ea4a8d7feea002e0df9c0ea9e",
+  "Tools\\NativeDrawAdapters\\Grass\\PlanCommand.cs": "66a88368c959f20175bf8c09836b2ec798e3e0f04c5fa1452851cb7f8235a708",
+  "Tools\\NativeDrawAdapters\\Grass\\source-profiles.json": "4872d178c32b57655d18a383d5b5476ff2b7baac5015eda6106cfcf93d4e8ed4",
+  "Tools\\NativeDrawAdapters\\Grass\\Tests\\GrassGeneratedAssetProbe.cs": "83bedfa439929b2aa04ebd57379e16c773356fea4e7107953403eba31a45e283",
+  "Tools\\NativeDrawAdapters\\Grass\\Tests\\Program.cs": "d7745f4cbb9100cbb860188c1da18f20d9eeabedb82bac25aabec96d5a3c2183",
+  "Tools\\NativeDrawAdapters\\Grass\\Templates\\6000.6-urp17.6\\DrawResources.cs.template": "e0687c4bcd9ce0530e8090a6ad00429fba2f1be4e08a1b59ef51920e618bc251",
+  "Tools\\NativeDrawAdapters\\Grass\\Templates\\6000.6-urp17.6\\GrassPhysicalDepth.hlsl.template": "9b45e8993f1b3edecd81f188a5acddaa104a096b26034d514702f830ee935a8e",
+  "Tools\\NativeDrawAdapters\\Grass\\Templates\\6000.6-urp17.6\\GrassWorldClip.hlsl.template": "de96385d4a441839e2b9387965a6f719e974870e3e3935ff710dcf3e16a09d92",
+  "Tools\\NativeDrawAdapters\\Grass\\Templates\\6000.7-urp17.7\\DrawResources.cs.template": "e0687c4bcd9ce0530e8090a6ad00429fba2f1be4e08a1b59ef51920e618bc251",
+  "Tools\\NativeDrawAdapters\\Grass\\Templates\\6000.7-urp17.7\\GrassPhysicalDepth.hlsl.template": "9b45e8993f1b3edecd81f188a5acddaa104a096b26034d514702f830ee935a8e",
+  "Tools\\NativeDrawAdapters\\Grass\\Templates\\6000.7-urp17.7\\GrassWorldClip.hlsl.template": "de96385d4a441839e2b9387965a6f719e974870e3e3935ff710dcf3e16a09d92",
+  "Artifacts\\NativeDraw\\20261105-generation19-tools-unity-json05\\GrassPlan.dll": "e5c500680f560a9aacb4e3664238fc7adc9f54f55d8d810d54e69816907c5d37",
+  "Artifacts\\NativeDraw\\20261105-generation19-tools-unity-json05\\GrassPlanChecks.dll": "de87703b0be8b753782d9ade63635a686bcf5812fd59af2f0575efaacdbcae36"
+}

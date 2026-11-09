@@ -1,0 +1,23 @@
+{
+  "status": "PassedGenerationImportRestore",
+  "taskId": "a11bc5a334fc49e5873eeb7184b22225",
+  "coreSha256": "9847a6e71a34f5e29c6d912857dfe25cb8dd8282eee202d0911d08b5247cf7c0",
+  "controlsPassed": 21,
+  "generatedFiles": 11,
+  "shaderPasses": 2,
+  "computeKernels": 4,
+  "preparedSettings": 1,
+  "preparedMaterials": 1,
+  "trackedMetadata": 12,
+  "trackedRestoredFiles": 25,
+  "shaderErrors": 0,
+  "shaderMessageCountBefore": 9,
+  "warningClassification": "Native/source comparison NotRun; no warnings removed or suppressed.",
+  "sourceUnchanged": true,
+  "allInputsRestored": true,
+  "render": "NotRun for these canonical outputs",
+  "player": "NotRun",
+  "regularManagerRouting": "NotImplemented",
+  "firstUnityAttempt": "Failed before Shader inspection due to JsonUtility null strings; preserved separately.",
+  "observedAt": "2026-11-05T23:43:40.730890+09:00"
+}
