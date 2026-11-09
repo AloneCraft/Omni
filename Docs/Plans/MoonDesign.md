@@ -103,6 +103,8 @@ Moon の既定は地形変位で、粗層の高さを `MoonPomDisplacementProvid
 
 ## 地面の POM(視差オクルージョンマッピング)
 
+`MoonPomMapping` は着地点（緯度 −43.28°、経度 −11.38°）を基準とした等角の立体射影で、粗層の高さテクスチャの座標を求める。基準点での粗層の周期は 2.048 m。
+
 POM 有効時の各層の設定は `MoonDefinition` に置く。高さテクスチャは `MoonStreamingSetup` が Resources から読む。
 
 | 層 | 周期 | 深さ | 距離フェード |
