@@ -134,16 +134,16 @@ Shader "Omni/SolarSystem/SolarBodyLit"
                 float3 positionOS = input.positionOS.xyz;
                 if (OmniRadialUsesLogicalTransform())
                 {
-                    output.positionCS = OmniConservativeRasterClip(SolarInvariantLogicalClip(positionOS), _OmniRadialConservativeDepth);
+                    output.positionCS = OmniRadialRasterClip(OmniRadialInvariantLogicalClip(positionOS), _OmniRadialConservativeDepth);
                     // 照明へはJacobian変形後ではなく、元のLogical/World基底を渡します。
                     output.normalWS = OmniRadialObjectToLogicalNormal(input.normalOS);
                 }
                 else
                 {
-                    output.positionCS = SolarInvariantObjectClip(positionOS);
+                    output.positionCS = OmniRadialInvariantObjectClip(positionOS);
                     output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 }
-                output.positionOS = SolarInvariantDepthPosition(positionOS);
+                output.positionOS = OmniRadialInvariantDepthPosition(positionOS);
                 // uv・normalWS・normalOSは、写像後のclip-Wではなく物理clip-Wで補間する(positionOS.wを掛け、fragmentで割る。
                 // Docs/OmniUniversalInvariants.md「手書きRadialシェーダー」)。視線は補間せず、fragmentで物理位置から求める。
                 float weight = output.positionOS.w;
@@ -237,7 +237,7 @@ Shader "Omni/SolarSystem/SolarBodyLit"
                         + emission + float3(0.10, 0.24, 0.60) * (irradiance * rim * 0.35 * _SolarEarth.x * (kind == 2 ? 1.0 : 0.0));
                 }
                 outputColor = half4(color, 1);
-                outputDepth = OmniConservativeFragmentDepth(input.positionOS, input.positionCS.z, _OmniRadialConservativeDepth);
+                outputDepth = OmniRadialResolveFragmentDepth(input.positionOS, input.positionCS.z, _OmniRadialConservativeDepth);
             }
             ENDHLSL
         }
@@ -293,13 +293,13 @@ Shader "Omni/SolarSystem/SolarBodyLit"
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
                 if (OmniRadialUsesLogicalTransform())
                 {
-                    output.positionCS = OmniConservativeRasterClip(SolarInvariantLogicalClip(input.positionOS.xyz), _OmniRadialConservativeDepth);
+                    output.positionCS = OmniRadialRasterClip(OmniRadialInvariantLogicalClip(input.positionOS.xyz), _OmniRadialConservativeDepth);
                 }
                 else
                 {
-                    output.positionCS = SolarInvariantObjectClip(input.positionOS.xyz);
+                    output.positionCS = OmniRadialInvariantObjectClip(input.positionOS.xyz);
                 }
-                output.positionOS = SolarInvariantDepthPosition(input.positionOS.xyz);
+                output.positionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz);
                 return output;
             }
 
@@ -311,7 +311,7 @@ Shader "Omni/SolarSystem/SolarBodyLit"
                 UNITY_SETUP_INSTANCE_ID(input);
                 GasSurfaceCoverage(input.positionCS.xy,_SolarBody.x);
                 outputColor = input.positionCS.z;
-                outputDepth = OmniConservativeFragmentDepth(input.positionOS, input.positionCS.z, _OmniRadialConservativeDepth);
+                outputDepth = OmniRadialResolveFragmentDepth(input.positionOS, input.positionCS.z, _OmniRadialConservativeDepth);
             }
             ENDHLSL
         }
@@ -370,15 +370,15 @@ Shader "Omni/SolarSystem/SolarBodyLit"
                 if (OmniRadialUsesLogicalTransform())
                 {
                     RadialMapSample sample = OmniRadialObjectSample(input.positionOS.xyz);
-                    output.positionCS = OmniConservativeRasterClip(SolarInvariantLogicalClip(input.positionOS.xyz), _OmniRadialConservativeDepth);
+                    output.positionCS = OmniRadialRasterClip(OmniRadialInvariantLogicalClip(input.positionOS.xyz), _OmniRadialConservativeDepth);
                     output.normalWS = OmniRadialObjectToMappedNormal(input.positionOS.xyz, input.normalOS, sample);
                 }
                 else
                 {
-                    output.positionCS = SolarInvariantObjectClip(input.positionOS.xyz);
+                    output.positionCS = OmniRadialInvariantObjectClip(input.positionOS.xyz);
                     output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 }
-                output.positionOS = SolarInvariantDepthPosition(input.positionOS.xyz);
+                output.positionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz);
                 output.normalWS *= output.positionOS.w;
                 return output;
             }
@@ -391,7 +391,7 @@ Shader "Omni/SolarSystem/SolarBodyLit"
                 UNITY_SETUP_INSTANCE_ID(input);
                 GasSurfaceCoverage(input.positionCS.xy,_SolarBody.x);
                 outputColor = half4(normalize(input.normalWS / max(input.positionOS.w, 1.0e-30f)) * 0.5 + 0.5, 0);
-                outputDepth = OmniConservativeFragmentDepth(input.positionOS, input.positionCS.z, _OmniRadialConservativeDepth);
+                outputDepth = OmniRadialResolveFragmentDepth(input.positionOS, input.positionCS.z, _OmniRadialConservativeDepth);
             }
             ENDHLSL
         }
@@ -423,8 +423,8 @@ Shader "Omni/SolarSystem/SolarBodyLit"
                 float4 _SolarEarth;
                 float _OmniRadialConservativeDepth;
             CBUFFER_END
-            #define OMNI_PICKING_RASTER_CLIP(value) OmniConservativeRasterClip(value, _OmniRadialConservativeDepth)
-            #define OMNI_PICKING_FRAGMENT_DEPTH(position, raster) OmniConservativeFragmentDepth(position, raster, _OmniRadialConservativeDepth)
+            #define OMNI_PICKING_RASTER_CLIP(value) OmniRadialRasterClip(value, _OmniRadialConservativeDepth)
+            #define OMNI_PICKING_FRAGMENT_DEPTH(position, raster) OmniRadialResolveFragmentDepth(position, raster, _OmniRadialConservativeDepth)
             #include "Assets/Omni/Core/Runtime/Sharders/RadialPickingPass.hlsl"
             ENDHLSL
         }
@@ -455,8 +455,8 @@ Shader "Omni/SolarSystem/SolarBodyLit"
                 float4 _SolarEarth;
                 float _OmniRadialConservativeDepth;
             CBUFFER_END
-            #define OMNI_PICKING_RASTER_CLIP(value) OmniConservativeRasterClip(value, _OmniRadialConservativeDepth)
-            #define OMNI_PICKING_FRAGMENT_DEPTH(position, raster) OmniConservativeFragmentDepth(position, raster, _OmniRadialConservativeDepth)
+            #define OMNI_PICKING_RASTER_CLIP(value) OmniRadialRasterClip(value, _OmniRadialConservativeDepth)
+            #define OMNI_PICKING_FRAGMENT_DEPTH(position, raster) OmniRadialResolveFragmentDepth(position, raster, _OmniRadialConservativeDepth)
             #include "Assets/Omni/Core/Runtime/Sharders/RadialPickingPass.hlsl"
             ENDHLSL
         }

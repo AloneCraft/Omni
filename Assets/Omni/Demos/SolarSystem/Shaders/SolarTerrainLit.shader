@@ -6,6 +6,7 @@ Shader "Omni/SolarSystem/SolarTerrainLit"
     Properties
     {
         [HideInInspector] _SolarGlobalMap("Global colour", 2D) = "white" {}
+        [HideInInspector] _SolarSourceResolution("Source metres per pixel / radius / variation", Vector) = (0,0,0,0)
         [HideInInspector] _SolarGlobalMapFallback("Existing sphere map fallback", Float) = 0
         [HideInInspector] _NightMap("Night Lights (Earth)", 2D) = "black" {}
         [HideInInspector] _LandMask("Land Mask (Earth)", 2D) = "black" {}

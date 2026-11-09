@@ -15,6 +15,7 @@ CBUFFER_START(UnityPerMaterial)
     float4 _SolarEarth;
     // x = 天体の添字(SolarBody)、y = 種類(0 = タイル、1 = global、2 = 地球)、z = 屈折光を受けるか(月)。
     float4 _SolarBody;
+    float4 _SolarSourceResolution; // 元色/標高のm/画素、半径、色変動幅。全pass共通。
     float _SolarGlobalMapFallback; // Approved streamed sphere maps only; a resident tile always wins.
 CBUFFER_END
 
@@ -31,6 +32,8 @@ float4 _PlanetCellUp;
 // 色のタイル(StreamedCellTileSource が Cell ごとに書く)。_PlanetTileSlice.x = slice(無ければ −1)、_PlanetTileMap = Cell の UV からタイルの UV への変換。
 float4 _PlanetTileSlice;
 float4 _PlanetTileMap;
+
+#include "SolarSurfaceDetail.hlsl"
 
 struct SolarTerrainAttributes
 {
@@ -59,7 +62,7 @@ SolarTerrainVaryings SolarTerrainVertex(SolarTerrainAttributes input)
     float3 normalOS = input.normalOS;
     if (OmniRadialUsesLogicalTransform())
     {
-        output.positionCS = SolarInvariantLogicalClip(positionOS);
+        output.positionCS = OmniRadialInvariantLogicalClip(positionOS);
 #if defined(SOLAR_TERRAIN_PASS_DEPTH_NORMALS)
         RadialMapSample mapSample = OmniRadialObjectSample(positionOS);
         output.normalWS = OmniRadialObjectToMappedNormal(positionOS, normalOS, mapSample);
@@ -69,10 +72,10 @@ SolarTerrainVaryings SolarTerrainVertex(SolarTerrainAttributes input)
     }
     else
     {
-        output.positionCS = SolarInvariantObjectClip(positionOS);
+        output.positionCS = OmniRadialInvariantObjectClip(positionOS);
         output.normalWS = TransformObjectToWorldNormal(normalOS);
     }
-    output.positionOS = SolarInvariantDepthPosition(positionOS);
+    output.positionOS = OmniRadialInvariantDepthPosition(positionOS);
     output.uv = input.uv;
     output.normalOS = normalOS;
     output.uv *= output.positionOS.w;
@@ -87,12 +90,21 @@ void SolarTerrainFragment(SolarTerrainVaryings input, out half4 outputColor : SV
     input.uv /= max(input.positionOS.w, 1.0e-30f);
     input.normalOS /= max(input.positionOS.w, 1.0e-30f);
     input.normalWS /= max(input.positionOS.w, 1.0e-30f);
+    float3 objectPositionDetail=input.positionOS.xyz/input.positionOS.w;
+    float3 localMeters=objectPositionDetail+_PlanetCellUp.xyz*(_PlanetCellUp.w-_SolarSourceResolution.z);
+    float minimumPixelMeters,maximumPixelMeters;
+    SolarPixelFootprint(localMeters,minimumPixelMeters,maximumPixelMeters);
+    float3 surfaceDirection=normalize(_PlanetCellUp.xyz*_SolarSourceResolution.z+localMeters);
+    float3 detailNormal=normalize(input.normalOS);
+    float normalWeight=SolarSourceDetailWeight(_SolarSourceResolution.y,minimumPixelMeters);
+    if(normalWeight>0&&_VGNoiseShadingInfo.x>0)
+        detailNormal=normalize(lerp(detailNormal,VGPlanetNoiseShadingNormal(detailNormal,surfaceDirection,localMeters,maximumPixelMeters),normalWeight));
 #if defined(SOLAR_TERRAIN_PASS_FORWARD)
     uint body = (uint)(_SolarBody.x + 0.5);
     float3 objectPosition = input.positionOS.xyz / input.positionOS.w;
     // 天体固定座標(メートル): Cell の原点(方向 × 距離)+ 物体空間の位置。法線は起伏のある地面の法線(物体空間の軸 = 天体固定座標の軸)。
     float3 positionLocal = _PlanetCellUp.xyz * _PlanetCellUp.w + objectPosition;
-    float3 normalLocal = normalize(input.normalOS);
+    float3 normalLocal = detailNormal;
     float3 sunLocal = _SolarSun[body].xyz;
     float irradiance = _SolarSun[body].w;
     float3 color;
@@ -123,6 +135,13 @@ void SolarTerrainFragment(SolarTerrainVaryings input, out half4 outputColor : SV
             float2 tileUv = input.uv * _PlanetTileMap.xy + _PlanetTileMap.zw;
             // slice は float のまま渡す(D3D12 で (uint) の動的な値が別の slice に化けた。Moon デモで確認)。
             albedo = SAMPLE_TEXTURE2D_ARRAY(_SolarTerrainTiles, sampler_SolarTerrainTiles, tileUv, round(_PlanetTileSlice.x)).rgb;
+        }
+        float colorWeight=SolarSourceDetailWeight(_SolarSourceResolution.x,minimumPixelMeters);
+        if(colorWeight>0&&_SolarColorNoiseInfo.x>0)
+        {
+            // 対称な零平均の変動で、全球画像の大きな模様と平均反射率を維持する。
+            float variation=SolarProceduralColor(localMeters,maximumPixelMeters,_SolarSourceResolution.x);
+            albedo*=1.0+_SolarSourceResolution.w*colorWeight*variation;
         }
         albedo *= _BaseColor.rgb;
         // SolarBodyLit の拡散(kind 0)と同じ式: 拡散 + 食 + 本影の屈折光 + 環境光。
@@ -160,11 +179,18 @@ void SolarTerrainFragment(SolarTerrainVaryings input, out half4 outputColor : SV
     }
     outputColor = half4(color, 1);
 #elif defined(SOLAR_TERRAIN_PASS_DEPTH_NORMALS)
-    outputColor = half4(normalize(input.normalWS) * 0.5 + 0.5, 0);
+    float3 normalWS;
+    if(OmniRadialUsesLogicalTransform())
+    {
+        RadialMapSample normalSample=OmniRadialObjectSample(objectPositionDetail);
+        normalWS=OmniRadialObjectToMappedNormal(objectPositionDetail,detailNormal,normalSample);
+    }
+    else normalWS=TransformObjectToWorldNormal(detailNormal);
+    outputColor = half4(normalize(normalWS) * 0.5 + 0.5, 0);
 #else
     outputColor = input.positionCS.z;
 #endif
-    outputDepth = SolarInvariantFragmentDepth(input.positionOS, input.positionCS.z);
+    outputDepth = OmniRadialResolveFragmentDepth(input.positionOS, input.positionCS.z);
 }
 
 #endif

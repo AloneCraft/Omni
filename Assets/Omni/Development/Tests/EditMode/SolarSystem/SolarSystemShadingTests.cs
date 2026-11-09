@@ -180,7 +180,7 @@ namespace Omni.SolarSystem.Tests{
             Assert.That(text,Does.Not.Contain("shader_feature"),path);
             Assert.That(text,Does.Not.Contain("UsePass"),path);
             Assert.That(text,Does.Not.Contain("DOTS_INSTANCING"),path);
-            Assert.That(Regex.Matches(text,@"HLSLPROGRAM").Count,Is.EqualTo(Regex.Matches(text,@"ENDHLSL").Count),path);
+            Assert.That(Regex.Matches(text,@"\bHLSL(?:PROGRAM|INCLUDE)\b").Count,Is.EqualTo(Regex.Matches(text,@"\bENDHLSL\b").Count),path);
         }
 
         [TestCase(BodyShader)]
@@ -201,9 +201,9 @@ namespace Omni.SolarSystem.Tests{
             foreach(string pass in PassBlocks(text)){
                 bool picking=pass.Contains("OmniPicking");
                 if(picking){continue;}
-                Assert.That(pass,Does.Contain("SolarInvariantFragmentDepth("),"SV_Depth は SolarInvariantFragmentDepth を通す: "+path);
-                Assert.That(pass,Does.Contain("SolarInvariantDepthPosition("),path);
-                Assert.That(pass,Does.Contain("SolarInvariantLogicalClip("),path);
+                Assert.That(pass,Does.Contain("OmniRadialResolveFragmentDepth("),"SV_Depth は OmniRadialResolveFragmentDepth を通す: "+path);
+                Assert.That(pass,Does.Contain("OmniRadialInvariantDepthPosition("),path);
+                Assert.That(pass,Does.Contain("OmniRadialInvariantLogicalClip("),path);
                 // 頂点関数は 1 引数（BRG 版の自動生成が instance ID を受け渡すため）。
                 foreach(Match vertex in Regex.Matches(pass,@"Varyings\s+\w+\(([^)]*)\)")){
                     Assert.That(vertex.Groups[1].Value.Contains(","),Is.False,"頂点関数は 1 引数: "+vertex.Value);
