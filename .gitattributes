@@ -174,3 +174,7 @@ Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/sha256.json -
 Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/06/*.json -text
 Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/07/*.json -text
 Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/07/GrassWorldClip.hlsl -text
+
+# Grass 標準描画基準05も原本の記録ハッシュを保持する。
+Docs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/README.md -text
+Docs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/*.json -text
