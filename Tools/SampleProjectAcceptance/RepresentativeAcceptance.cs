@@ -270,7 +270,7 @@ public static class RepresentativeAcceptance
         ground.sharedMaterial = new Material(source) { color = new Color(.6f, .5f, .35f) };
         Place(camera, 5);
         Color32[] native = Pair("01-standard-near", camera, target, report);
-        // 標準側で影と霧が実際に画像を変えることを先に示す。標準とOmniが一致しても、両方で欠けていれば合格にしない。
+        // 通常画像の比較とは別に、標準と Omni の両方で影と霧の寄与を観測する。
         RequireEffect("01-standard-near-shadow-off", camera, native,
             () => light.shadows = LightShadows.None, () => light.shadows = LightShadows.Soft, report);
         Place(camera, 100);
@@ -292,8 +292,12 @@ public static class RepresentativeAcceptance
         var radial = RadialCamera.GetOrAdd(camera);
         Require(radial != null && radial.enabled, "Radial Camera did not activate");
         var near = Pair("02-omni-near", camera, target, report);
+        RequireEffect("02-omni-near-shadow-off", camera, near,
+            () => light.shadows = LightShadows.None, () => light.shadows = LightShadows.Soft, report);
         Place(camera, 100);
         var far = Pair("03-omni-100m", camera, target, report);
+        RequireEffect("03-omni-100m-fog-off", camera, far,
+            () => RenderSettings.fog = false, () => RenderSettings.fog = true, report);
         Place(camera, 5);
         Require(Omni.Logical.Scalar.TryFromDouble(1e21, out var huge), "Logical 1e21 is unavailable");
         var offset = new Omni.Logical.Vector3(huge, Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero);
@@ -363,7 +367,7 @@ public static class RepresentativeAcceptance
             RadialGlobalRenderSystem.MarkDirty();
             int pixels = Difference(withEffect, Capture(name, camera));
             report.checks.Add(name + " effect-on vs effect-off RGB>16 pixels=" + pixels);
-            Require(pixels > 16, name + ": the condition did not change the Standard image");
+            Require(pixels > 16, name + ": the condition did not change the image sufficiently");
         }
         finally
         {
