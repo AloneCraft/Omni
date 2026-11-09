@@ -15,7 +15,7 @@ namespace Omni.Editor.Manager.Tests
         [SetUp]
         public void SetUp()
         {
-            m_AutomationType = AppDomain.CurrentDomain.GetAssemblies()
+            m_AutomationType = UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies()
                 .Select(assembly => assembly.GetType("OmniOpenEditorAutomation", false))
                 .FirstOrDefault(type => type != null);
             Assert.That(m_AutomationType, Is.Not.Null);

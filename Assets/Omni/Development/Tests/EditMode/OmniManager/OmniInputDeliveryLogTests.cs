@@ -569,7 +569,7 @@ namespace Omni.Editor.Manager.Tests
 
         private static Type AutomationType()
         {
-            Type type = AppDomain.CurrentDomain.GetAssemblies()
+            Type type = UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies()
                 .Select(assembly => assembly.GetType("OmniOpenEditorAutomation", false))
                 .FirstOrDefault(candidate => candidate != null);
             Assert.That(type, Is.Not.Null);
