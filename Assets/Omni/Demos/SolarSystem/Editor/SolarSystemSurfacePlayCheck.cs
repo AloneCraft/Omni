@@ -41,6 +41,7 @@ namespace Omni.SolarSystem.Editor{
         private static SolarSystemDirector s_Director;
         private static SolarSurfaceController s_Surface;
         private static SolarSystemShading s_Shading;
+        private static SolarSystemExposure s_Exposure;
 
         public static void RunCommandLine(){
             try{
@@ -96,9 +97,10 @@ namespace Omni.SolarSystem.Editor{
             }
             if(!s_Started){
                 if(s_WaitingSince<0){s_WaitingSince=EditorApplication.timeSinceStartup;}
-                s_Director=UnityEngine.Object.FindFirstObjectByType<SolarSystemDirector>();
-                s_Surface=UnityEngine.Object.FindFirstObjectByType<SolarSurfaceController>();
-                s_Shading=UnityEngine.Object.FindFirstObjectByType<SolarSystemShading>();
+                s_Director=UnityEngine.Object.FindAnyObjectByType<SolarSystemDirector>();
+                s_Surface=UnityEngine.Object.FindAnyObjectByType<SolarSurfaceController>();
+                s_Shading=UnityEngine.Object.FindAnyObjectByType<SolarSystemShading>();
+                s_Exposure=UnityEngine.Object.FindAnyObjectByType<SolarSystemExposure>();
                 // Play に入るときにスクリプトが再コンパイルされると(ドメインの再読み込みを切った Play)、Director の暦・時計(保存されない値)が失われたまま
                 // Started だけが残る。その状態なら Play を出て入り直す(2 回目は再コンパイルが起きない)。
                 if(s_Director!=null&&s_Director.Started&&(s_Director.Simulation==null||s_Director.Clock==null)){
@@ -156,7 +158,7 @@ namespace Omni.SolarSystem.Editor{
         }
 
         // 着陸の確認の撮影時刻（着陸の進み。SolarSystemDirector.LandingElapsedSeconds）。地形が追いつくまで進みが遅くなるので、実時間ではなく進みで撮る。
-        private static readonly double[] LandingTimes={3,8,14,SolarSystemDirector.LandingSeconds-0.05};
+        private static readonly double[] LandingTimes={3,8,SolarSystemDirector.LandingSeconds-0.05};
         private static bool s_LandingBegun;
         private static double s_LandingStartReal;
         private static int s_LandingIndex;
@@ -168,7 +170,11 @@ namespace Omni.SolarSystem.Editor{
                 // 太陽の遠景から月へ飛び、着陸する（入口は HUD の「着陸」ボタンと同じ BeginLanding）。
                 s_Director.CameraController.PlaceRelative(SolarBody.Earth,new Double3(0,0,-4*s_Director.Radius(SolarBody.Earth)),s_Director);
                 if(!s_Director.CanLand(Body)){Finish(3,"the body cannot be landed on (no surface probe)");return false;}
-                s_Director.BeginLanding(Body);
+                // 着陸の地点を指定して(-surfaceLandingLat/-surfaceLandingLon、度)、地点・仰角・露出の切り分けに使う。無ければ DaysideDirection(HUD と同じ)。
+                string landingLat=Argument("-surfaceLandingLat"),landingLon=Argument("-surfaceLandingLon");
+                if(!string.IsNullOrEmpty(landingLat)&&!string.IsNullOrEmpty(landingLon)){
+                    s_Director.BeginLanding(Body,double.Parse(landingLat,CultureInfo.InvariantCulture),double.Parse(landingLon,CultureInfo.InvariantCulture));
+                }else{s_Director.BeginLanding(Body);}
                 s_LandingBegun=true;s_LandingStartReal=now;s_LandingIndex=0;
                 s_Report.AppendLine();s_Report.AppendLine("[landing] BeginLanding("+Body+") from 4 radii; landing seconds="+SolarSystemDirector.LandingSeconds.ToString("0",CultureInfo.InvariantCulture));
                 return false;
@@ -229,6 +235,14 @@ namespace Omni.SolarSystem.Editor{
                 int sum=p.r+p.g+p.b;
                 if(sum>=24){lit++;luminance+=0.2126*p.r+0.7152*p.g+0.0722*p.b;}
             }
+            // 手前の地面の帯(画面の下 5%〜40%。ReadPixels は下の行から)の輝度の平均と、赤・緑・青の平均(暗さの原因を地点の色・照明・露出に切り分ける)。
+            double groundLuminance=0,groundRed=0,groundGreen=0,groundBlue=0;int groundCount=0;
+            for(int y=(int)(Height*0.05);y<(int)(Height*0.40);y++){
+                for(int x=0;x<Width;x++){
+                    Color32 p=pixels[y*Width+x];
+                    groundLuminance+=0.2126*p.r+0.7152*p.g+0.0722*p.b;groundRed+=p.r;groundGreen+=p.g;groundBlue+=p.b;groundCount++;
+                }
+            }
             string file=Path.Combine(OutputFolder,"step-"+s_Step.ToString("00",CultureInfo.InvariantCulture)+"-"+step.Name+".png");
             File.WriteAllBytes(file,texture.EncodeToPNG());
             UnityEngine.Object.DestroyImmediate(texture);
@@ -245,6 +259,28 @@ namespace Omni.SolarSystem.Editor{
                     " built="+terrain.BuiltCells+" fromHeightSource="+terrain.CellsFromHeightSource+" failed="+terrain.FailedCells+" pool="+terrain.UsedSlots+"/"+terrain.PoolCapacity+
                     " starved="+terrain.StarvedRequests+" levels="+terrain.DescribeSelectedLevels());
             }
+            // 足元の緯度経度(天体固定)、太陽高度、視線と太陽の水平方位の差、露出(実・目標)、太陽の放射照度、AlbedoFor が選ぶ反射率。
+            try{
+                Matrix3 toWorld=s_Director.BodyToWorld(Body);
+                Double3 upLocal=(toWorld.Transposed*offset).Normalized;
+                Vector4 sun4=s_Shading.Data.Sun[(int)Body];
+                Double3 sunLocal=new Double3(sun4.x,sun4.y,sun4.z).Normalized;
+                Vector3 forwardWorld=s_Director.RenderCamera.transform.forward;
+                Double3 forwardLocal=toWorld.Transposed*new Double3(forwardWorld.x,forwardWorld.y,forwardWorld.z);
+                double sunSin=Math.Max(-1,Math.Min(1,Double3.Dot(upLocal,sunLocal)));
+                Double3 sunHorizontal=sunLocal-upLocal*sunSin;
+                Double3 forwardHorizontal=forwardLocal-upLocal*Double3.Dot(forwardLocal,upLocal);
+                double azimuth=double.NaN;
+                if(sunHorizontal.Length>1e-9&&forwardHorizontal.Length>1e-9){azimuth=Math.Acos(Math.Max(-1,Math.Min(1,Double3.Dot(sunHorizontal.Normalized,forwardHorizontal.Normalized))))*180/Math.PI;}
+                double radius=s_Director.Radius(Body);
+                float albedoUsed=SolarSystemExposure.AlbedoFor(Body,(offset.Length-radius)/radius,camera.Surface);
+                s_Report.AppendLine("  lighting: lat="+(Math.Asin(upLocal.Y)*180/Math.PI).ToString("0.00",CultureInfo.InvariantCulture)+" lon="+(Math.Atan2(upLocal.Z,upLocal.X)*180/Math.PI).ToString("0.00",CultureInfo.InvariantCulture)+
+                    " sunElevation="+(Math.Asin(sunSin)*180/Math.PI).ToString("0.0",CultureInfo.InvariantCulture)+" sunAzimuthFromView="+azimuth.ToString("0",CultureInfo.InvariantCulture)+
+                    " ev(current/target)="+(s_Exposure!=null?s_Exposure.CurrentEv.ToString("0.00",CultureInfo.InvariantCulture)+"/"+s_Exposure.TargetEv.ToString("0.00",CultureInfo.InvariantCulture):"-")+
+                    " irradiance="+sun4.w.ToString("0.000",CultureInfo.InvariantCulture)+" albedoUsedForExposure="+albedoUsed.ToString("0.000",CultureInfo.InvariantCulture));
+                s_Report.AppendLine("  groundBand: meanLuminance="+(groundCount>0?groundLuminance/groundCount:0).ToString("0.0",CultureInfo.InvariantCulture)+
+                    " rgb=("+(groundCount>0?groundRed/groundCount:0).ToString("0",CultureInfo.InvariantCulture)+","+(groundCount>0?groundGreen/groundCount:0).ToString("0",CultureInfo.InvariantCulture)+","+(groundCount>0?groundBlue/groundCount:0).ToString("0",CultureInfo.InvariantCulture)+")");
+            }catch(Exception error){s_Report.AppendLine("  lighting: (not available: "+error.GetType().Name+")");}
             s_Report.AppendLine("  image: lit="+(100.0*lit/pixels.Length).ToString("0.0",CultureInfo.InvariantCulture)+"%  magenta="+(100.0*magenta/pixels.Length).ToString("0.00",CultureInfo.InvariantCulture)+
                 "%  meanLuminance(lit)="+(lit>0?luminance/lit:0).ToString("0.0",CultureInfo.InvariantCulture)+"  -> "+file);
             Debug.Log("[SurfacePlayCheck] step "+s_Step+" "+step.Name+" state="+s_Surface.State+" lit="+(100.0*lit/pixels.Length).ToString("0.0",CultureInfo.InvariantCulture)+"%");

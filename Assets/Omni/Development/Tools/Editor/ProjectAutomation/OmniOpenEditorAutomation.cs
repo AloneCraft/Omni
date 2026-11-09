@@ -1488,6 +1488,19 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if(command=="run-solar-ring-scene-safe-tests"){
+                StartTests(id,"solar-ring-scene-safe",new[]{"Omni.Demo.Tests"},TestMode.EditMode,
+                    new[]{"Omni.SolarSystem.Tests.SaturnSceneViewCandidateTests.SceneFrameDrivesIndependentRingPathAt24Meters","Omni.SolarSystem.Tests.SaturnSceneViewCandidateTests.SceneRendererRejectsMissingOwnerBeforeAllocatingLease"});
+                return;
+            }
+
+            if(command=="run-solar-prewarm-tests"){StartTests(id,"solar-prewarm",new[]{"Omni.Demo.Tests"},TestMode.EditMode,new[]{"Omni.SolarSystem.Tests.SolarSurfacePrewarmTests"});return;}
+            if(command=="run-solarsystem-interaction-tests"){
+                StartTests(id,"solarsystem-interaction",new[]{"Omni.Demo.Tests"},TestMode.EditMode,
+                    new[]{"Omni.SolarSystem.Tests.SaturnRingDistanceTests","Omni.SolarSystem.Tests.SaturnRingReflectionGpuTests","Omni.SolarSystem.Tests.SaturnRingFreeCameraGpuTests","Omni.SolarSystem.Tests.SolarGameViewEditNavigatorTests","Omni.SolarSystem.Tests.SolarSurfacePredictionTests","Omni.SolarSystem.Tests.SolarSurfaceMotionIntegrationTests","Omni.SolarSystem.Tests.SolarRequiredMotionTests","Omni.SolarSystem.Tests.SolarSystemHudEditModeTests","Omni.SolarSystem.Tests.ExplorationSessionTests","Omni.SolarSystem.Tests.SolarCatalogSessionTests","Omni.SolarSystem.Tests.SolarInteractionTests","Omni.SolarSystem.Tests.SaturnRingCandidateTests","Omni.SolarSystem.Tests.SaturnRingParticleCandidateTests","Omni.SolarSystem.Tests.SaturnSceneViewCandidateTests","Omni.SolarSystem.Tests.SolarMinorBodyTests","Omni.SolarSystem.Tests.SolarMinorNavigationTests","Omni.SolarSystem.Tests.SolarSystemInteractionTests","Omni.SolarSystem.Tests.SolarCatalogHierarchyTests","Omni.SolarSystem.Tests.SolarTourPriorityTests","Omni.SolarSystem.Tests.SolarTourRecordingInputTests","Omni.SolarSystem.Tests.SolarExistingSphereMapFallbackTests","Omni.SolarSystem.Tests.SolarSurfaceTests.OnlyBodiesWithAFinishedDefinitionCanBeLandedOn","SolarSurfaceVisibilityTests","SolarSurfaceContributionTests"});
+                return;
+            }
+
             const string filteredEditModePrefix = "run-editmode-tests:";
             if (command.StartsWith(filteredEditModePrefix, StringComparison.Ordinal))
             {
