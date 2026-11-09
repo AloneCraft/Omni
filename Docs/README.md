@@ -29,6 +29,7 @@ Omni は、広い尺度の空間を Logical 座標で保持し、Unity の有限
 | Forward Shaderテストと統合描画テストの責務 | [Plans/ForwardShaderTestOwnership.md](Plans/ForwardShaderTestOwnership.md) |
 | Shader の変換保証と保証表の更新 | [RadialGenerator.md の変換保証](RadialGenerator.md#変換保証)、[Verification.md の通常の Gate](Verification.md#通常のgate) |
 | 開発環境での DOTS の対数への切替（設計・未実装） | [Plans/DotsRadialDevelopmentSwitch.md](Plans/DotsRadialDevelopmentSwitch.md) |
+| VG の地形をクラスタ単位へ移行する設計 | [Plans/VirtualGeometryNaniteMigration.md](Plans/VirtualGeometryNaniteMigration.md) |
 | 現在の未解決事項 | [CurrentWork.md](CurrentWork.md) |
 | Git の作業とコミットの判断（副作用と意図した変更の切り分け） | [GitWorkflow.md](GitWorkflow.md) |
 | Logical Near と精度 | [LogicalNearClip仕様.md](LogicalNearClip仕様.md) |
