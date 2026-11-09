@@ -1,0 +1,22 @@
+// AsteriaStreetDepthGateTests が、線光源の深度の門の判定（Shaders/Common/AsteriaStreetDepthGate.hlsl）を GPU で評価するための compute。
+// 製品の Shader（AsteriaStructurePass.hlsl の ForwardLit）が include するのと同じファイルの同じ関数（AsteriaDepthGateSkipsLineLights）を呼ぶ。製品はコンピュートを使わない。これは検証用。
+#pragma kernel Evaluate
+#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
+#define ASTERIA_STREET_DEPTH_GATE_NO_TEXTURE
+#include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaStreetDepthGate.hlsl"
+
+// 入力: (門の動作, fragment の深度, 写した深度, 反転 Z なら 1)。出力: 線光源を飛ばすなら 1。
+StructuredBuffer<float4> _Cases;
+RWStructuredBuffer<uint> _Results;
+uint _Count;
+
+[numthreads(64, 1, 1)]
+void Evaluate(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _Count)
+    {
+        return;
+    }
+    float4 c = _Cases[id.x];
+    _Results[id.x] = AsteriaDepthGateSkipsLineLights(c.x, c.y, c.z, c.w > 0.5) ? 1u : 0u;
+}

@@ -50,6 +50,7 @@ namespace Omni.Asteria{
         private static readonly int ProbeAId=Shader.PropertyToID("_AsteriaStreetProbeA");
         private static readonly int ProbeBId=Shader.PropertyToID("_AsteriaStreetProbeB");
         private readonly AsteriaStreetSsr ssr=new();
+        private readonly AsteriaStreetDepthGate gate=new();
         private readonly AsteriaStreetBudget budget=new(PrepareMilliseconds);
         private readonly AsteriaStreetActorCollection actorCollection=new();
         [NonSerialized]private bool actorCollectionConfigured;
@@ -103,6 +104,8 @@ namespace Omni.Asteria{
         public AsteriaStreetLayout Layout=>this.layout;
         /// <summary>床の画面空間の反射（実験 E2。既定は無効）。</summary>
         public AsteriaStreetSsr Ssr=>this.ssr;
+        /// <summary>線光源の深度の門（隠れる fragment の線光源のループを飛ばす。既定は有効）。</summary>
+        public AsteriaStreetDepthGate DepthGate=>this.gate;
         /// <summary>段の強制（−1 = 画素で選ぶ、0〜2 = その段）。street:tier。</summary>
         public int ForcedTier{get;set;}=-1;
         /// <summary>次の段の先読み（既定は有効）。street:prefetch。</summary>
@@ -276,6 +279,7 @@ namespace Omni.Asteria{
             this.controller.ReleaseAll();
             AsteriaLineLights.Clear();
             this.ssr.Release();
+            this.gate.Release();
             this.discardPending=true;
             this.hiddenAtFrame=Time.frameCount;
         }
@@ -494,6 +498,7 @@ namespace Omni.Asteria{
             bool have=TryEyeBody(camera,this.m_Shading,out double ex,out double ey,out double ez);
             // 通りの原点のカメラ相対の位置（倍精度の差を float に）と軸、光源の数（区画の一覧は Show で置いたもの）
             AsteriaLineLights.BeginCamera(have,ex,ey,ez);
+            this.gate.BeginCamera(camera,AsteriaLineLights.Uploaded>0);
             if(have){this.UploadProbeFrame();}
             this.ssr.BeginCamera(camera,have,AsteriaStreetLayout.WallX,AsteriaStreetLayout.FloorStart,AsteriaStreetLayout.FloorEnd,this.m_FloorMaterial!=null?this.m_FloorMaterial.GetVector("_AsteriaStructure").z:0.05f,MarksFloorStencil(this.m_FloorMaterial,this.m_WallMaterial));
         }
@@ -531,6 +536,7 @@ namespace Omni.Asteria{
             this.DestroyAll();
             AsteriaLineLights.Clear();
             this.ssr.Release();
+            this.gate.Release();
         }
 
         private void OnDisable(){

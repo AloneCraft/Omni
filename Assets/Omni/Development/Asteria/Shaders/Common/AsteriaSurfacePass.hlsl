@@ -37,7 +37,7 @@ AsteriaSurfaceVaryings AsteriaSurfaceVertex(AsteriaSurfaceAttributes input)
     float3 normalOS = normalize(input.normalOS);
     if (OmniRadialUsesLogicalTransform())
     {
-        output.positionCS = AsteriaInvariantLogicalClip(positionOS);
+        output.positionCS = OmniRadialInvariantLogicalClip(positionOS);
 #if defined(ASTERIA_PASS_DEPTH_NORMALS)
         RadialMapSample mapSample = OmniRadialObjectSample(positionOS);
         output.normalWS = OmniRadialObjectToMappedNormal(positionOS, normalOS, mapSample);
@@ -47,10 +47,10 @@ AsteriaSurfaceVaryings AsteriaSurfaceVertex(AsteriaSurfaceAttributes input)
     }
     else
     {
-        output.positionCS = AsteriaInvariantObjectClip(positionOS);
+        output.positionCS = OmniRadialInvariantObjectClip(positionOS);
         output.normalWS = TransformObjectToWorldNormal(normalOS);
     }
-    output.positionOS = AsteriaInvariantDepthPosition(positionOS);
+    output.positionOS = OmniRadialInvariantDepthPosition(positionOS);
     return output;
 }
 
@@ -117,7 +117,7 @@ void AsteriaSurfaceFragment(AsteriaSurfaceVaryings input, out half4 outputColor 
 #else
     outputColor = input.positionCS.z;
 #endif
-    outputDepth = AsteriaInvariantFragmentDepth(input.positionOS, input.positionCS.z);
+    outputDepth = OmniRadialResolveFragmentDepth(input.positionOS, input.positionCS.z);
 }
 
 #endif

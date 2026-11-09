@@ -334,6 +334,50 @@ AsteriaLineLightResult AsteriaLineLights(float3 positionRel, float3 n, float3 v,
 //   7 = Radial の画素の位置から求めた通りの局所座標（m。距離の分類用）
 //   8 = ラスタの画素の位置 - Logical の画素の位置を投影した位置（px。幾何が Logical の位置に描かれているか）
 #ifndef ASTERIA_LINE_LIGHTS_NO_DEBUG
+// 線光源の評価数（street:debug:9）: x = 届く距離の内側で拡散と鏡面を評価する項目の数、y = 回す一覧の本数（区画の一覧、または全光源の参照なら全部）。
+// 打ち切りの判定は AsteriaLineLightsSplit（filter 0）と同じ（変えるときは両方を変える）。
+float2 AsteriaLineLightsCount(float3 positionRel)
+{
+    int total = (int)_AsteriaLineLightsParams.x;
+    if (total <= 0)
+    {
+        return 0.0;
+    }
+    float3 offset = positionRel - _AsteriaStreetOriginRel.xyz;
+    float3 p = float3(dot(_AsteriaStreetCol0.xyz, offset), dot(_AsteriaStreetCol1.xyz, offset), dot(_AsteriaStreetCol2.xyz, offset));
+    bool direct = _AsteriaLineLightsParams.w > 0.5;
+    int count = total;
+    uint listStart = 0;
+    if (!direct)
+    {
+        float sector = floor((p.z - _AsteriaLineLightSectors.x) * _AsteriaLineLightSectors.y);
+        if (sector < 0.0 || sector >= _AsteriaLineLightSectors.z)
+        {
+            return 0.0;
+        }
+        uint sectorBase = (uint)sector * (uint)_AsteriaLineLightSectors.w;
+        count = (int)(_AsteriaLineLightSectorData[sectorBase] & 0xFFFFu);
+        listStart = sectorBase + 1;
+    }
+    float evaluated = 0.0;
+    [loop]
+    for (int k = 0; k < count; k++)
+    {
+        uint i = direct ? (uint)k : _AsteriaLineLightSectorData[listStart + (uint)k];
+        float4 a4 = _AsteriaLineLightData[i * 3];
+        float4 b4 = _AsteriaLineLightData[i * 3 + 1];
+        float3 a = a4.xyz - p;
+        float3 ab = b4.xyz - a4.xyz;
+        float length2 = dot(ab, ab);
+        float3 nearest = a + ab * saturate(-dot(a, ab) / max(length2, 1e-6));
+        if (dot(nearest, nearest) <= a4.w * a4.w && length2 >= 1e-12)
+        {
+            evaluated += 1.0;
+        }
+    }
+    return float2(evaluated, (float)count);
+}
+
 float4 AsteriaStreetDebugOutput(int mode, float3 positionRel, float3 positionOS, float4 positionCS)
 {
     float3 rotated = _AsteriaStreetCol0.xyz * positionOS.x + _AsteriaStreetCol1.xyz * positionOS.y + _AsteriaStreetCol2.xyz * positionOS.z;

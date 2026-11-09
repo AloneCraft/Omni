@@ -183,7 +183,7 @@ namespace Omni.Asteria.Editor{
             if(lightsA.Count>0){meanA/=lightsA.Count;}if(lightsB.Count>0){meanB/=lightsB.Count;}
             AsteriaLineLightSectorTable table=AsteriaLineLights.Table;
             AsteriaStreet street=UnityEngine.Object.FindAnyObjectByType<AsteriaStreet>();
-            string text=FormattableString.Invariant($"street benchlights frames={lightsAbFrames} lights={(table!=null?table.LightCount:0)} tier={(street!=null?street.Tier:-1)} {(street!=null?street.DescribeRanges():"")} mode={(AsteriaLineLights.ReferenceAllLights?"all":"sectors")} merge={AsteriaLineLights.MergeCollinear} merged={(table!=null?table.MergedCount:0)} sectorLength={AsteriaLineLights.SectorLength:0.##} cap={(table!=null?table.Capacity:0)}{(AsteriaLineLights.SectorCapacity==0?"(auto)":"")} sectorMean={(table!=null?table.MeanCount:0f):0.#} sectorMax={(table!=null?table.MaxCandidates:0)} dropped={AsteriaLineLights.Dropped} A=lights0 [{Stat(lightsA)}] B [{Stat(lightsB)}] B-A mean={meanB-meanA:0.00}ms ssr={(street!=null&&street.Ssr.Enabled)} screen={Screen.width}x{Screen.height}\r\n");
+            string text=FormattableString.Invariant($"street benchlights frames={lightsAbFrames} lights={(table!=null?table.LightCount:0)} tier={(street!=null?street.Tier:-1)} {(street!=null?street.DescribeRanges():"")} mode={(AsteriaLineLights.ReferenceAllLights?"all":"sectors")} merge={AsteriaLineLights.MergeCollinear} merged={(table!=null?table.MergedCount:0)} sectorLength={AsteriaLineLights.SectorLength:0.##} cap={(table!=null?table.Capacity:0)}{(AsteriaLineLights.SectorCapacity==0?"(auto)":"")} sectorMean={(table!=null?table.MeanCount:0f):0.#} sectorMax={(table!=null?table.MaxCandidates:0)} dropped={AsteriaLineLights.Dropped} A=lights0 [{Stat(lightsA)}] B [{Stat(lightsB)}] B-A mean={meanB-meanA:0.00}ms ssr={(street!=null&&street.Ssr.Enabled)} gate={(street!=null?street.DepthGate.Mode.ToString():"-")} gateRecorded={AsteriaStreetDepthGate.RecordedCount} gateSkip='{AsteriaStreetDepthGate.LastSkip}' screen={Screen.width}x{Screen.height}\r\n");
             Directory.CreateDirectory(Path.GetDirectoryName(BenchPath));
             File.AppendAllText(BenchPath,text);
         }
@@ -858,6 +858,10 @@ namespace Omni.Asteria.Editor{
             else if(argument.StartsWith("ssr:thickness:",StringComparison.Ordinal)){street.Ssr.Thickness=(float)Number(argument.Substring(14));}
             else if(argument.StartsWith("ssr:tolerance:",StringComparison.Ordinal)){street.Ssr.FloorTolerance=(float)Number(argument.Substring(14));}
             else if(argument=="wet:on"||argument=="wet:off"){street.Ssr.WetVariation=argument=="wet:on";}
+            // 線光源の深度の門（Docs/Plans/AsteriaNightStreet.md「線光源の深度の門」）: on = 隠れる fragment の線光源を飛ばす（既定）、off = 全部を計算、inverse = 計測専用（見える fragment を飛ばす）
+            else if(argument=="gate:on"){street.DepthGate.Mode=AsteriaStreetDepthGate.GateMode.On;}
+            else if(argument=="gate:off"){street.DepthGate.Mode=AsteriaStreetDepthGate.GateMode.Off;}
+            else if(argument=="gate:inverse"){street.DepthGate.Mode=AsteriaStreetDepthGate.GateMode.Inverse;}
             else if(argument.StartsWith("dump:",StringComparison.Ordinal)){return StreetDump(argument.Substring(5));}
             else if(argument.StartsWith("fov:",StringComparison.Ordinal)){s_StreetFov=Mathf.Clamp((float)Number(argument.Substring(4)),10f,120f);}
             else if(argument=="lights:all"){AsteriaLineLights.Limit=int.MaxValue;}
@@ -879,9 +883,9 @@ namespace Omni.Asteria.Editor{
             else if(argument.StartsWith("benchlights:",StringComparison.Ordinal)){StartBenchLights((int)Number(argument.Substring(12)));return "benchlights started frames="+argument.Substring(12)+" -> "+BenchPath;}
             else if(argument.StartsWith("bench:",StringComparison.Ordinal)){StartBench((int)Number(argument.Substring(6)));return "bench started frames="+argument.Substring(6)+" -> "+BenchPath;}
             else if(argument.StartsWith("benchab:",StringComparison.Ordinal)){string[] ab=argument.Substring(8).Split(':');StartBenchAb((int)Number(ab[0]),ab.Length>1?(int)Number(ab[1]):0);return "benchab started frames="+ab[0]+" -> "+BenchPath;}
-            else if(argument!="status"&&argument!="actors:status"){throw new ArgumentException("street:on|off|status|tier:<auto|0..2>|prefetch:on|off|descent:<秒>[:up]|record:<秒>|ssr:...|wet:on|off の形式で指定します: "+argument);}
+            else if(argument!="status"&&argument!="actors:status"){throw new ArgumentException("street:on|off|status|actors:configure:<androidYawDeg>:<mechYawDeg>|actors:on|off|status|actors:play:<actorId>:<Idle|WalkInPlace>|tier:<auto|0..2>|prefetch:on|off|descent:<秒>[:up]|record:<秒>|ssr:...|wet:on|off|gate:on|off|inverse の形式で指定します: "+argument);}
             if(argument=="actors:status")return street.DescribeActors();
-            return FormattableString.Invariant($"street shown={street.Shown} origin=heroTowerSite(0,{street.OriginSiteY:0.####},{street.OriginSiteZ:0.##})m lights={street.LightCount} uploaded={AsteriaLineLights.Uploaded} dropped={AsteriaLineLights.Dropped} residents={Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount} screen={Screen.width}x{Screen.height} fov={(Camera.main!=null?Camera.main.fieldOfView:0f):0.##}\n")+street.Describe()+street.DescribeRanges()+"\n"+AsteriaLineLights.Describe()+"\n"+street.Ssr.Status();
+            return FormattableString.Invariant($"street shown={street.Shown} origin=heroTowerSite(0,{street.OriginSiteY:0.####},{street.OriginSiteZ:0.##})m lights={street.LightCount} uploaded={AsteriaLineLights.Uploaded} dropped={AsteriaLineLights.Dropped} residents={Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount} screen={Screen.width}x{Screen.height} fov={(Camera.main!=null?Camera.main.fieldOfView:0f):0.##}\n")+street.Describe()+street.DescribeRanges()+"\n"+AsteriaLineLights.Describe()+"\n"+street.Ssr.Status()+"\n"+street.DepthGate.Status();
         }
 
         /// <summary>

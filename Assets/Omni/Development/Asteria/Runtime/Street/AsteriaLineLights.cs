@@ -124,7 +124,7 @@ namespace Omni.Asteria{
         public static AsteriaLineLightSectorTable Table{get{if(dirty&&source!=null){Rebuild();}return table;}}
         /// <summary>光を足さなかった理由（足したときは null）。</summary>
         public static string FailReason{get;private set;}
-        /// <summary>診断の表示（0 = 通常、1 = 拡散だけ、2 = 鏡面だけ、3 = 面の色を出さない、4〜8 = 位置の精度の検査。AsteriaLineLights.hlsl の AsteriaStreetDebugOutput）。Shader の _AsteriaLineLightsParams.y。</summary>
+        /// <summary>診断の表示（0 = 通常、1 = 拡散だけ、2 = 鏡面だけ、3 = 面の色を出さない、4〜8 = 位置の精度の検査。AsteriaLineLights.hlsl の AsteriaStreetDebugOutput、9 = 評価数（r = 届く距離の内側で評価する項目の数、g = 一覧の本数、b = 深度の門の状態。AsteriaLineLightsCount）。Shader の _AsteriaLineLightsParams.y。</summary>
         public static int DebugMode{get;set;}
         /// <summary>精度の検査（DebugMode 5・6）で端点を調べる光源の番号（Shader の _AsteriaLineLightsParams.z）。</summary>
         public static int ProbeIndex{get;set;}

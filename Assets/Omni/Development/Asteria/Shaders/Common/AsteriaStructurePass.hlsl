@@ -74,7 +74,7 @@ AsteriaStructureVaryings AsteriaStructureVertex(AsteriaStructureAttributes input
     float3 positionOS = input.positionOS.xyz;
     if (OmniRadialUsesLogicalTransform())
     {
-        output.positionCS = AsteriaInvariantLogicalClip(positionOS);
+        output.positionCS = OmniRadialInvariantLogicalClip(positionOS);
 #if defined(ASTERIA_PASS_DEPTH_NORMALS)
         RadialMapSample mapSample = OmniRadialObjectSample(positionOS);
         output.normalWS = OmniRadialObjectToMappedNormal(positionOS, input.normalOS, mapSample);
@@ -84,7 +84,7 @@ AsteriaStructureVaryings AsteriaStructureVertex(AsteriaStructureAttributes input
     }
     else
     {
-        output.positionCS = AsteriaInvariantObjectClip(positionOS);
+        output.positionCS = OmniRadialInvariantObjectClip(positionOS);
         output.normalWS = TransformObjectToWorldNormal(input.normalOS);
     }
     // 接線: 長さが 0 のメッシュ（接線を持たない頂点）は 0 のまま。法線と同じ空間へ、向きとして変換する。
@@ -96,7 +96,7 @@ AsteriaStructureVaryings AsteriaStructureVertex(AsteriaStructureAttributes input
             : TransformObjectToWorldDir(tangentOS);
         output.tangentWS.w = input.tangent.w;
     }
-    output.positionOS = AsteriaInvariantDepthPosition(positionOS);
+    output.positionOS = OmniRadialInvariantDepthPosition(positionOS);
     // 深度と同じ同次重みで、面の模様と陰影も物理の透視補間へ揃える。
     float weight = output.positionOS.w;
     output.normalWS *= weight;
@@ -115,6 +115,7 @@ AsteriaStructureVaryings AsteriaStructureVertex(AsteriaStructureAttributes input
 #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaMechanicalDetail.hlsl"
 #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaLineLights.hlsl"
 #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaStreetTrimBand.hlsl"
+#include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaStreetDepthGate.hlsl"
 
 uint AsteriaStructurePcg(uint v)
 {
@@ -675,7 +676,13 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     {
         // 線光源の拡散と鏡面（誘電体。F0 = 0.04 に Schlick）。光源が無ければ何も足さない（もっともらしい光を推測で足さない）。
         float3 relativePosition = OmniRadialObjectToLogicalCameraRelative(objectPosition);
-        AsteriaLineLightResult lineLight = AsteriaLineLights(relativePosition, n, viewWS, roughness);
+        // 深度の門（AsteriaStreetDepthGate.hlsl）: 前段の深度より厳密に奥の fragment（ZTest Equal で必ず捨てられる）は線光源のループを回さない。
+        // 深度は SV_Depth と同じ precise の式。見える fragment の値は変わらない。
+        AsteriaLineLightResult lineLight = (AsteriaLineLightResult)0;
+        if (!AsteriaStreetGateSkipsLineLights(input.positionCS, OmniRadialResolveFragmentDepth(input.positionOS, input.positionCS.z)))
+        {
+            lineLight = AsteriaLineLights(relativePosition, n, viewWS, roughness);
+        }
         float fresnel = 0.04 + 0.96 * pow(1.0 - saturate(dot(n, viewWS)), 5.0);
         // 人工の灯りは、発光と同じく目の順応の補償（AsteriaLightsExposure）を掛ける（夜に露出が上がっても、灯りが飽和しない）。
         float3 lineDiffuse = albedo * lineLight.diffuse;
@@ -718,8 +725,14 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     // 都市の地面のメッシュの線と広場の灯り（地表の灯りと同じく _AsteriaParams.y 倍）
     color += groundLights * _AsteriaParams.y * lightsOn * lightsExposure;
     outputColor = half4(color * _AsteriaSunColor.a, 1);
+    // 線光源の評価数（street:debug:9）: r = 届く距離の内側で評価する項目の数、g = 区画の一覧の本数、b = 深度の門（AsteriaStreetGateDiagnostic）。照明は出さない。
+    if (street && _AsteriaLineLightsParams.y > 8.5 && _AsteriaLineLightsParams.y < 9.5 && OmniRadialUsesAnyTransform())
+    {
+        float2 lineCounts = AsteriaLineLightsCount(OmniRadialObjectToLogicalCameraRelative(objectPosition));
+        outputColor = half4(lineCounts.x, lineCounts.y, AsteriaStreetGateDiagnostic(input.positionCS, OmniRadialResolveFragmentDepth(input.positionOS, input.positionCS.z)), 1.0);
+    }
     // 精度の検査（street:debug:4〜8）。照明を出さず、検査値を rgb に書く（符号化は AsteriaStreetDebugOutput）。
-    if (street && _AsteriaLineLightsParams.y > 3.5 && OmniRadialUsesAnyTransform())
+    else if (street && _AsteriaLineLightsParams.y > 3.5 && _AsteriaLineLightsParams.y < 8.5 && OmniRadialUsesAnyTransform())
     {
         outputColor = (half4)AsteriaStreetDebugOutput((int)(_AsteriaLineLightsParams.y + 0.5), OmniRadialObjectToLogicalCameraRelative(objectPosition), objectPosition, input.positionCS);
     }
@@ -728,7 +741,7 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
 #else
     outputColor = input.positionCS.z;
 #endif
-    outputDepth = AsteriaInvariantFragmentDepth(input.positionOS, input.positionCS.z);
+    outputDepth = OmniRadialResolveFragmentDepth(input.positionOS, input.positionCS.z);
 }
 
 #endif
