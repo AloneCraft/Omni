@@ -44,7 +44,7 @@
 - Unit（Runtime）: manifest の `DirectDraw` entry が resolve されず、`IsDirectDraw(source)` が true を返す。シリアライズの往復。
 - Unit（Runtime）: `DirectDraw` の Material を持つ Renderer と、通常の Renderer が混在しても、Activation が止まらず、通常のほうだけ resident になる。
 - Editor: 同名の `UnityDOTSInstancing_UserPropertyMetadata` 定数バッファを宣言・参照する小さな fixture Shader で、sidecar 準備が `DirectDraw` を立てる。重ならない Shader は立てない。
-- 回帰: 12 サンプルの受入が、r62 と全段階で同じになる。Omni 本体の EditMode（アセンブリ別）。
+- 段階3の収集結果（2026-11-04）: 12サンプルについて r62 の実行済み88項目の比較は完了したが、全機能合格ではない。本体Runtimeは191/191。Managerはクラス別分割で269クラス・2536メソッドを照合し、一意3444件のうち3325合格・116失敗・3未確定。通常分とExplicit追加分を分け、無フィルター単一プロセス完走とは同一条件としない。新規DirectDraw回帰3件は別途合格した。リリース受入は未承認であり、正式Coreは置換していない。正本は `TestResults/SampleProjects/20261103-brg-directdraw-stage3-core/stage3-summary.json` と `20261104-brg-stage3-manager04` の結果・coverage・失敗分類。
 - 実描画: SpeedTree（印なし）が、近くと 1e21 で描かれ、影も出る（`20261103-r64e-speedtree` の印を外した版）。
 
 ## 範囲外・リスク
