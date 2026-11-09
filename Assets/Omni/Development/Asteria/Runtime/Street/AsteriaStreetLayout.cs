@@ -304,7 +304,14 @@ namespace Omni.Asteria{
                     }
                     break;
                 case AsteriaStreetLayer.Boxes:
-                    foreach(AsteriaStreetBuilding building in this.buildings){AsteriaStreetBuilding bb=building;items.Add(new AsteriaStreetItem(b=>BuildingBox(b,bb)));}
+                    foreach(AsteriaStreetBuilding building in this.buildings){
+                        AsteriaStreetBuilding bb=building;
+                        // 箱の色は建物の外装（段 1）と同じ様式の壁の帯・屋根の帯の平均（様式が分からなければシート全体の平均）
+                        int wall=-1,roof=-1;
+                        if(this.catalog!=null&&this.catalog.TryResolve(building.Type,building.Key,out AsteriaKitCatalog.Variant styled)){wall=styled.Style.Wall;roof=styled.Style.Roof;}
+                        int w=wall,r=roof;
+                        items.Add(new AsteriaStreetItem(b=>BuildingBox(b,bb,w,r)));
+                    }
                     break;
                 case AsteriaStreetLayer.Lines:case AsteriaStreetLayer.Bridges:
                     this.AddLineItems(items,layer);
@@ -396,11 +403,11 @@ namespace Omni.Asteria{
             for(int k=0;k<4;k++){top[k]=bottom[k]+Vector3.up*building.Height;}
         }
 
-        private static void BuildingBox(AsteriaStreetMeshBuilder b,AsteriaStreetBuilding building){
+        private static void BuildingBox(AsteriaStreetMeshBuilder b,AsteriaStreetBuilding building,int wallBand,int roofBand){
             float x0=Mathf.Min(building.NearX,building.FarX),x1=Mathf.Max(building.NearX,building.FarX);
             var center=new Vector3((x0+x1)*0.5f,building.Height*0.5f,(building.S0+building.S1)*0.5f);
-            // 面はトリムシートの平均（段 1 の外装の遠景の明るさに揃える。窓の並びは段 1 から）
-            b.Box(center,new Vector3(x1-x0,building.Height,building.S1-building.S0),AsteriaStreetSurface.TrimAverage,Vector3.down);
+            // 面はトリムシートの帯の平均（壁は壁の帯、屋根は屋根の帯。段 1 の外装の遠景の明るさと色に揃える。窓の並びは段 1 から）
+            b.Box(center,new Vector3(x1-x0,building.Height,building.S1-building.S0),AsteriaStreetSurface.TrimAverageOf(wallBand,roofBand),Vector3.down);
             // 屋上の赤い標識灯（目標画の beacon。通りの側の縁の中央、発光だけ）
             float zb=Mathf.Min(building.Height-0.5f,58f);
             b.Box(new Vector3(building.Side*(WallX+0.05f),zb,(building.S0+building.S1)*0.5f),new Vector3(0.4f,0.3f,0.4f),AsteriaStreetSurface.Emit(Red*RadianceScale*0.8f));

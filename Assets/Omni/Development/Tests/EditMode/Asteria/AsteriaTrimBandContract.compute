@@ -1,0 +1,17 @@
+// AsteriaTrimBandTests が、トリムシートの帯の平均（Shaders/Common/AsteriaStreetTrimBand.hlsl）を GPU で評価するための compute。
+// 製品の Shader（AsteriaStructurePass.hlsl の段 0 の箱）が include するのと同じファイルの同じ関数（AsteriaTrimBandAverage）を呼ぶ。製品はコンピュートを使わない。これは検証用。
+#pragma kernel Evaluate
+#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
+#include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaStreetTrimBand.hlsl"
+
+Texture2D _Sheet;
+SamplerState sampler_LinearRepeat;
+// 結果: 帯 0〜7 のシート 1 周ぶんの平均（rgb は _RgbCap で切り詰めてから平均）
+RWStructuredBuffer<float4> _Results;
+float _RgbCap;
+
+[numthreads(8, 1, 1)]
+void Evaluate(uint3 id : SV_DispatchThreadID)
+{
+    _Results[id.x] = AsteriaTrimBandAverage(TEXTURE2D_ARGS(_Sheet, sampler_LinearRepeat), (float)id.x, _RgbCap);
+}

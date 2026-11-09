@@ -150,6 +150,42 @@ namespace Omni.Asteria.Tests{
         }
 
         /// <summary>
+        /// 段 0 の建物の箱の色は、建物の外装（段 1）と同じ様式の壁の帯・屋根の帯（頂点の UV2.xy。Tag = −2）。様式が分からない（カタログが無い）箱は (−1, −1)（シート全体の平均）。
+        /// 以前はシート全体の平均 1 色（倍率 0.2 を 1 視点で較正）で、屋根の帯が広く見える遠景で段 1 と色・明るさが合わず、下がる境で通りの輝度が 2.1 倍に跳んだ。
+        /// </summary>
+        [Test]
+        public void BoxColourFollowsTheFacadeStyleOfEachBuilding(){
+            AsteriaKitCatalog catalog=Catalog();
+            var layout=new AsteriaStreetLayout(catalog);
+            var expected=new System.Collections.Generic.HashSet<(int,int)>();
+            foreach(AsteriaStreetBuilding b in layout.Buildings){
+                Assert.IsTrue(catalog.TryResolve(b.Type,b.Key,out AsteriaKitCatalog.Variant v),"建物 "+b.Type+" の様式");
+                expected.Add((v.Style.Wall,v.Style.Roof));
+            }
+            Assert.That(expected.Count,Is.GreaterThan(1),"建物ごとに様式が違う（1 色の平均では済まない）");
+            Assert.That(CollectBoxBands(layout),Is.EquivalentTo(expected));
+            Assert.That(CollectBoxBands(new AsteriaStreetLayout(null)),Is.EquivalentTo(new[]{(-1,-1)}),"様式が分からなければシート全体の平均");
+            Assert.That(AsteriaStreetSurface.TrimAverageOf(3,5).Extra,Is.EqualTo(new Vector4(3,5,0,0)));
+            Assert.That(AsteriaStreetSurface.TrimAverageOf(-1,5).Extra,Is.EqualTo(new Vector4(-1,-1,0,0)),"片方でも不明ならシート全体");
+        }
+
+        private static System.Collections.Generic.HashSet<(int,int)> CollectBoxBands(AsteriaStreetLayout layout){
+            var build=new AsteriaStreetLayerBuild(AsteriaStreetLayer.Boxes,layout.Items(AsteriaStreetLayer.Boxes));
+            var found=new System.Collections.Generic.HashSet<(int,int)>();
+            try{
+                build.Complete();
+                var parts=new System.Collections.Generic.List<Vector2>();var extras=new System.Collections.Generic.List<Vector4>();
+                foreach(Mesh m in build.Chunks){
+                    m.GetUVs(1,parts);m.GetUVs(2,extras);
+                    for(int i=0;i<parts.Count;i++){
+                        if(parts[i].y==-2f){found.Add(((int)extras[i].x,(int)extras[i].y));}
+                    }
+                }
+            }finally{build.Discard();}
+            return found;
+        }
+
+        /// <summary>
         /// 予算に収まらない作業は始めない: 予算 0 では、フレームの最初の作業（項目 1 つかメッシュ化 1 つ）だけを進め、同じフレームの 2 回目以降の Step は何もしない
         /// （1 フレームの作成量を「予算、または作業 1 つ」に抑える。計画書 E4 の設計の 4）。フレームを替えれば次の 1 つへ進み、最後まで作り終える。
         /// </summary>

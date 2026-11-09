@@ -22,8 +22,14 @@ namespace Omni.Asteria{
         public static AsteriaStreetSurface Emit(Vector3 radiance)=>new(1f,new Vector4(radiance.x,radiance.y,radiance.z,0f));
         /// <summary>トリムシートの外装の Tag（AsteriaMeshKit.Tag に入れる）。</summary>
         public const float TrimTag=-1f;
-        /// <summary>トリムシート全体の平均の色と発光（段 0 の建物の箱。遠景で段 1 の外装の平均の明るさに揃える）。</summary>
-        public static readonly AsteriaStreetSurface TrimAverage=new(-2f,Vector4.zero);
+        /// <summary>トリムシート全体の平均の色と発光（段 0 の建物の箱で、建物の外装の様式が分からないときの代わり。Extra.xy = −1 が「帯を指定しない」の印）。</summary>
+        public static readonly AsteriaStreetSurface TrimAverage=new(-2f,new Vector4(-1f,-1f,0f,0f));
+        /// <summary>
+        /// 段 0 の建物の箱: 壁は外装の壁の帯 wallBand、屋根（上向きの面）は屋根の帯 roofBand（<see cref="AsteriaKitFacade.Band"/>。建物の外装の様式 FacadeStyle.Wall・Roof）の、
+        /// シート 1 周ぶんの平均の色と発光。遠景で段 1 の外装（壁の帯・屋根の帯）の平均の明るさと色に揃う（Extra.x = 壁の帯、Extra.y = 屋根の帯）。
+        /// 帯が負（様式が分からない）ならシート全体の平均（<see cref="TrimAverage"/>）。
+        /// </summary>
+        public static AsteriaStreetSurface TrimAverageOf(int wallBand,int roofBand)=>wallBand<0||roofBand<0?TrimAverage:new(-2f,new Vector4(wallBand,roofBand,0f,0f));
     }
 
     /// <summary>

@@ -19,8 +19,13 @@ static const float AsteriaKitFacadeAlbedoCap = 0.9;
 // 窓などの発光はキットの材質（AsteriaKitTrim、灯りの強さ w = 4）と同じ明るさにする（通りの材質の w は 1）。
 static const float AsteriaStreetTrimTone = 0.15;
 static const float AsteriaStreetTrimGlow = 4.0;
-// 段 0 の箱（Tag = −2）のシートの平均への倍率。シート全体の平均は、外装が実際に使う帯（壁の帯と屋根の帯）の遠景の平均より明るい（ほかの帯の発光を含む）ので、
-// 段 0 と段 1 の通りの領域の平均の輝度が揃うよう、段 1 の入口の距離（高さ 1,450 m、北を俯角 78° で見る）の float の画像で較正した（倍率 1 と 0.47 の 2 点から線形に求めた値。Docs/Plans/AsteriaNightStreet.md）。
+// 段 0 の箱（Tag = −2）の色。頂点の UV2.xy が壁の帯・屋根の帯（建物の外装の様式。AsteriaStreetSurface.TrimAverageOf）なら、その帯のシート 1 周ぶんの平均に下の倍率を掛ける
+// （壁は壁の帯、通りの上向きの面は屋根の帯。段 1 の外装の壁・屋根が遠景で平均する帯と同じ）。倍率は、高さ 2,290〜150 m・通りの真上から斜めまでの 16 視点の float の画像
+// （大気 off・post off・夜）で、通りの画素の平均の輝度の比（段 1 / 段 0）が 1.0 ± 0.25 に収まるよう較正した値（壁は 1.0 のまま、屋根は 1.6。屋根の倍率が 1 でないのは、
+// 屋根の見える遠景で段 1 の方が明るく写るため。原因は未特定で、段 1 の追加の層〔アーチ・配管・橋〕が屋根の間の通りの画素へ足す分を含む。Docs/Plans/AsteriaNightStreet.md「段の明るさの跳び」）。
+static const float AsteriaStreetBoxWallGain = 1.0;
+static const float AsteriaStreetBoxRoofGain = 1.6;
+// 様式が分からない箱（頂点の UV2.xy が負）の代わり: シート全体の平均への倍率（旧方式。1 視点で較正した値）。
 static const float AsteriaStreetTrimAverageGain = 0.2;
 
 CBUFFER_START(UnityPerMaterial)
@@ -109,6 +114,7 @@ AsteriaStructureVaryings AsteriaStructureVertex(AsteriaStructureAttributes input
 #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaCityPlan.hlsl"
 #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaMechanicalDetail.hlsl"
 #include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaLineLights.hlsl"
+#include "Assets/Omni/Development/Asteria/Shaders/Common/AsteriaStreetTrimBand.hlsl"
 
 uint AsteriaStructurePcg(uint v)
 {
@@ -306,11 +312,26 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
             float3 trimEmission;
             if (input.part.y < -1.5)
             {
-                trimBase = SAMPLE_TEXTURE2D_LOD(_ShipBaseMap, sampler_ShipBaseMap, float2(0.5, 0.5), 16.0);
-                trimOrm = SAMPLE_TEXTURE2D_LOD(_ShipOrmMap, sampler_ShipOrmMap, float2(0.5, 0.5), 16.0);
-                trimEmission = SAMPLE_TEXTURE2D_LOD(_ShipEmissionMap, sampler_ShipEmissionMap, float2(0.5, 0.5), 16.0).rgb;
-                trimBase.rgb *= AsteriaStreetTrimAverageGain;
-                trimEmission *= AsteriaStreetTrimAverageGain;
+                // 壁は extra.x、屋根（通りの上向きの面）は extra.y の帯の、シート 1 周ぶんの平均（AsteriaTrimBandAverage。mip の段は画像の実寸から求める）。
+                // 帯が負（様式が分からない）ならシート全体の平均。
+                bool roofFace = dot(n, _AsteriaStreetCol1.xyz) > 0.5;
+                float band = roofFace ? extra.y : extra.x;
+                float boxGain = AsteriaStreetTrimAverageGain;
+                if (band > -0.5)
+                {
+                    trimBase = AsteriaTrimBandAverage(TEXTURE2D_ARGS(_ShipBaseMap, sampler_ShipBaseMap), band, AsteriaKitFacadeAlbedoCap);
+                    trimOrm = AsteriaTrimBandAverage(TEXTURE2D_ARGS(_ShipOrmMap, sampler_ShipOrmMap), band, AsteriaTrimBandNoCap);
+                    trimEmission = AsteriaTrimBandAverage(TEXTURE2D_ARGS(_ShipEmissionMap, sampler_ShipEmissionMap), band, AsteriaTrimBandNoCap).rgb;
+                    boxGain = roofFace ? AsteriaStreetBoxRoofGain : AsteriaStreetBoxWallGain;
+                }
+                else
+                {
+                    trimBase = SAMPLE_TEXTURE2D_LOD(_ShipBaseMap, sampler_ShipBaseMap, float2(0.5, 0.5), 16.0);
+                    trimOrm = SAMPLE_TEXTURE2D_LOD(_ShipOrmMap, sampler_ShipOrmMap, float2(0.5, 0.5), 16.0);
+                    trimEmission = SAMPLE_TEXTURE2D_LOD(_ShipEmissionMap, sampler_ShipEmissionMap, float2(0.5, 0.5), 16.0).rgb;
+                }
+                trimBase.rgb *= boxGain;
+                trimEmission *= boxGain;
             }
             else
             {
