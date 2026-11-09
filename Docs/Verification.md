@@ -34,6 +34,8 @@ Radial 深度統合の非入力 Gate は `run-radial-depth-unification-tests`。
 
 Run ID に候補 SHA、Editor 完全版、解決された URP の実体、試験フィルター、結果と所要時間を対応付けます。Unity の終了コードと、シェーダー診断・復元・対象の描画を照合します。共通原因で代表試験が失敗した候補は、後続を `NotRun` とします。
 
+投影分離のカメラ状態は `Omni.Editor.Manager.Tests.RadialSplitProjectionTests` の7件で確認します。`run-editmode-tests:Omni.Editor.Manager.Tests.RadialSplitProjectionTests` で単独実行でき、`run-camera-combination-regression-tests` にも含まれます。自動投影の所有・復元、カメラA→B→A、独自投影・正投影・包含しない視錐台の既存経路への復帰を対象とします。実際の影・深度・画像の受入は別に確認します。
+
 ## 通常のGate
 
 変更経路に最も近い短時間Gateを先に実行します。利用可能なコマンドは `Tools/Invoke-OmniOpenEditorCommand.ps1` のValidateScriptを正本とします。代表例は次のとおりです。
