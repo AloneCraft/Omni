@@ -1,0 +1,939 @@
+{
+    "passed": true,
+    "helperRestored": true,
+    "failure": "",
+    "phases": [
+        {
+            "name": "native",
+            "shader": "Assets/GrassInstancer/Shaders/GrassBillboardIndirect.shader",
+            "helperHash": "not used",
+            "passes": [
+                {
+                    "index": 0,
+                    "name": "ForwardLit",
+                    "before": [
+                        {
+                            "severity": "Warning",
+                            "message": "Output value 'vert' is not completely initialized",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 99
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 118
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 125
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 137
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 151
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "'mul': implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 154
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 154
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 155
+                        }
+                    ],
+                    "after": [
+                        {
+                            "severity": "Warning",
+                            "message": "Output value 'vert' is not completely initialized",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 99
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 118
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 125
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 137
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 151
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "'mul': implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 154
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 154
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 155
+                        }
+                    ]
+                },
+                {
+                    "index": 1,
+                    "name": "ShadowCaster",
+                    "before": [
+                        {
+                            "severity": "Warning",
+                            "message": "Output value 'vert' is not completely initialized",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 99
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 118
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 125
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 137
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 151
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "'mul': implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 154
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 154
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 155
+                        }
+                    ],
+                    "after": [
+                        {
+                            "severity": "Warning",
+                            "message": "Output value 'vert' is not completely initialized",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 99
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 118
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 125
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 137
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 151
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "'mul': implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 154
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 154
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/GrassInstancer/Shaders/GrassBillboardPass.hlsl",
+                            "line": 155
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "generated-original",
+            "shader": "Assets/Radial/User/Grass/GrassBillboardIndirect.shader",
+            "helperHash": "de96385d4a441839e2b9387965a6f719e974870e3e3935ff710dcf3e16a09d92",
+            "passes": [
+                {
+                    "index": 0,
+                    "name": "ForwardLit",
+                    "before": [
+                        {
+                            "severity": "Warning",
+                            "message": "use of potentially uninitialized variable (OmniRadialCameraEyeSample)",
+                            "file": "/CodexTemp/OmniSampleAcceptance/20261105-grass-material-contract01/Library/PackageCache/com.omni.rendering@5dd86b7fdc9e/Runtime/Sharders/RadialInject.hlsl",
+                            "line": 610
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "Output value 'vert' is not completely initialized",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 102
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 121
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 128
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 140
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 154
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "'mul': implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 157
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 157
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 158
+                        }
+                    ],
+                    "after": [
+                        {
+                            "severity": "Warning",
+                            "message": "use of potentially uninitialized variable (OmniRadialCameraEyeSample)",
+                            "file": "/CodexTemp/OmniSampleAcceptance/20261105-grass-material-contract01/Library/PackageCache/com.omni.rendering@5dd86b7fdc9e/Runtime/Sharders/RadialInject.hlsl",
+                            "line": 610
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "Output value 'vert' is not completely initialized",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 102
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 121
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 128
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 140
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 154
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "'mul': implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 157
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 157
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 158
+                        }
+                    ]
+                },
+                {
+                    "index": 1,
+                    "name": "ShadowCaster",
+                    "before": [
+                        {
+                            "severity": "Warning",
+                            "message": "use of potentially uninitialized variable (OmniRadialCameraEyeSample)",
+                            "file": "/CodexTemp/OmniSampleAcceptance/20261105-grass-material-contract01/Library/PackageCache/com.omni.rendering@5dd86b7fdc9e/Runtime/Sharders/RadialInject.hlsl",
+                            "line": 610
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "Output value 'vert' is not completely initialized",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 102
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 121
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 128
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 140
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 154
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "'mul': implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 157
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 157
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 158
+                        }
+                    ],
+                    "after": [
+                        {
+                            "severity": "Warning",
+                            "message": "use of potentially uninitialized variable (OmniRadialCameraEyeSample)",
+                            "file": "/CodexTemp/OmniSampleAcceptance/20261105-grass-material-contract01/Library/PackageCache/com.omni.rendering@5dd86b7fdc9e/Runtime/Sharders/RadialInject.hlsl",
+                            "line": 610
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "Output value 'vert' is not completely initialized",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 102
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 121
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 128
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 140
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 154
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "'mul': implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 157
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 157
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 158
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "direct-local-eye-variable",
+            "shader": "Assets/Radial/User/Grass/GrassBillboardIndirect.shader",
+            "helperHash": "b99f43a34420bcc1c676736f6f9b8a93153975f23b21ec7d5e64a406801e9bdd",
+            "passes": [
+                {
+                    "index": 0,
+                    "name": "ForwardLit",
+                    "before": [
+                        {
+                            "severity": "Warning",
+                            "message": "use of potentially uninitialized variable (OmniRadialCameraEyeSample)",
+                            "file": "/CodexTemp/OmniSampleAcceptance/20261105-grass-material-contract01/Library/PackageCache/com.omni.rendering@5dd86b7fdc9e/Runtime/Sharders/RadialInject.hlsl",
+                            "line": 610
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "Output value 'vert' is not completely initialized",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 102
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 121
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 128
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 140
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 154
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "'mul': implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 157
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 157
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 158
+                        }
+                    ],
+                    "after": [
+                        {
+                            "severity": "Warning",
+                            "message": "use of potentially uninitialized variable (OmniRadialCameraEyeSample)",
+                            "file": "/CodexTemp/OmniSampleAcceptance/20261105-grass-material-contract01/Library/PackageCache/com.omni.rendering@5dd86b7fdc9e/Runtime/Sharders/RadialInject.hlsl",
+                            "line": 610
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "Output value 'vert' is not completely initialized",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 102
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 121
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 128
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 140
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 154
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "'mul': implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 157
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 157
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 158
+                        }
+                    ]
+                },
+                {
+                    "index": 1,
+                    "name": "ShadowCaster",
+                    "before": [
+                        {
+                            "severity": "Warning",
+                            "message": "use of potentially uninitialized variable (OmniRadialCameraEyeSample)",
+                            "file": "/CodexTemp/OmniSampleAcceptance/20261105-grass-material-contract01/Library/PackageCache/com.omni.rendering@5dd86b7fdc9e/Runtime/Sharders/RadialInject.hlsl",
+                            "line": 610
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "Output value 'vert' is not completely initialized",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 102
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 121
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 128
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 140
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 154
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "'mul': implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 157
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 157
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 158
+                        }
+                    ],
+                    "after": [
+                        {
+                            "severity": "Warning",
+                            "message": "use of potentially uninitialized variable (OmniRadialCameraEyeSample)",
+                            "file": "/CodexTemp/OmniSampleAcceptance/20261105-grass-material-contract01/Library/PackageCache/com.omni.rendering@5dd86b7fdc9e/Runtime/Sharders/RadialInject.hlsl",
+                            "line": 610
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "Output value 'vert' is not completely initialized",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 102
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 121
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 128
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 140
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 154
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "'mul': implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 157
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 157
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 158
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "generated-return",
+            "shader": "Assets/Radial/User/Grass/GrassBillboardIndirect.shader",
+            "helperHash": "de96385d4a441839e2b9387965a6f719e974870e3e3935ff710dcf3e16a09d92",
+            "passes": [
+                {
+                    "index": 0,
+                    "name": "ForwardLit",
+                    "before": [
+                        {
+                            "severity": "Warning",
+                            "message": "use of potentially uninitialized variable (OmniRadialCameraEyeSample)",
+                            "file": "/CodexTemp/OmniSampleAcceptance/20261105-grass-material-contract01/Library/PackageCache/com.omni.rendering@5dd86b7fdc9e/Runtime/Sharders/RadialInject.hlsl",
+                            "line": 610
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "Output value 'vert' is not completely initialized",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 102
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 121
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 128
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 140
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 154
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "'mul': implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 157
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 157
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 158
+                        }
+                    ],
+                    "after": [
+                        {
+                            "severity": "Warning",
+                            "message": "use of potentially uninitialized variable (OmniRadialCameraEyeSample)",
+                            "file": "/CodexTemp/OmniSampleAcceptance/20261105-grass-material-contract01/Library/PackageCache/com.omni.rendering@5dd86b7fdc9e/Runtime/Sharders/RadialInject.hlsl",
+                            "line": 610
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "Output value 'vert' is not completely initialized",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 102
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 121
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 128
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 140
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 154
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "'mul': implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 157
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 157
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 158
+                        }
+                    ]
+                },
+                {
+                    "index": 1,
+                    "name": "ShadowCaster",
+                    "before": [
+                        {
+                            "severity": "Warning",
+                            "message": "use of potentially uninitialized variable (OmniRadialCameraEyeSample)",
+                            "file": "/CodexTemp/OmniSampleAcceptance/20261105-grass-material-contract01/Library/PackageCache/com.omni.rendering@5dd86b7fdc9e/Runtime/Sharders/RadialInject.hlsl",
+                            "line": 610
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "Output value 'vert' is not completely initialized",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 102
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 121
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 128
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 140
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 154
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "'mul': implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 157
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 157
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 158
+                        }
+                    ],
+                    "after": [
+                        {
+                            "severity": "Warning",
+                            "message": "use of potentially uninitialized variable (OmniRadialCameraEyeSample)",
+                            "file": "/CodexTemp/OmniSampleAcceptance/20261105-grass-material-contract01/Library/PackageCache/com.omni.rendering@5dd86b7fdc9e/Runtime/Sharders/RadialInject.hlsl",
+                            "line": 610
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "Output value 'vert' is not completely initialized",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 102
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 121
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 128
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 140
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 154
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "'mul': implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 157
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 157
+                        },
+                        {
+                            "severity": "Warning",
+                            "message": "implicit truncation of vector type",
+                            "file": "Assets/Radial/User/Grass/GrassBillboardPass.hlsl",
+                            "line": 158
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}
