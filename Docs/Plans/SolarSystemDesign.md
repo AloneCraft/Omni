@@ -66,7 +66,7 @@ Solar System は、太陽・8 惑星・月と 19 の衛星・準惑星 3 つ(ケ
 ## 描画
 
 - 球は共有の 1 メッシュ(512×256 分割、UInt32 索引、`SolarSystemMeshBuilder`)。巨大な球の角張り(`Docs/UserBugHunt.md` の既知の限界)は、この分割数と下記のカメラ設定では出ない: 満ちた円板の輪郭と暦の楕円体の差は、木星と太陽の高度 3〜0.02 赤道半径で最大 1.3 px(画素の量子化と同程度、2026-09-26、`sweep:`)。
-- 材質は `Shaders/SolarBodyLit.shader`(不透明、keyword なし)と `Shaders/SolarRing.shader`(環、半透明)で、パス構造・Radial 契約・BRG の約束は EarthToMoon の `LunarSurfaceLit` と同じ(全パスで `UnityPerMaterial` を同一にし、頂点関数は 1 引数)。深度を書くパス(ForwardLit・DepthOnly・DepthNormals)は `Common/SolarDepthInvariance.hlsl`(EarthToMoon の `E2DepthInvariance.hlsl` の複製。デモを消してもコンパイルできるよう他のデモのコードは読まない)の `precise` 関数でクリップ座標と `SV_Depth` を一致させ、Picking と SceneSelection は製品の `RadialPickingPass.hlsl` を使う。材質の種類は `_SolarBody.y`: 0 拡散面、1 太陽(発光と周縁減光)、2 地球(昼夜、街明かり、陸海の反射差、雲、霞、縁の青い輝き)、環は `SolarRing`。材質に置くのは `_SolarBody`(添字と種類)、`_SolarRadii`(Mesh ローカル軸ごとの半径)、`_SolarEarth` など定数だけ。
+- 材質は `Shaders/SolarBodyLit.shader`(不透明、keyword なし)と `Shaders/SolarRing.shader`(環、半透明)で、パス構造・Radial 契約・BRG の約束は EarthToMoon の `LunarSurfaceLit` と同じ(全パスで `UnityPerMaterial` を同一にし、頂点関数は 1 引数)。深度を書くパス(ForwardLit・DepthOnly・DepthNormals)は Core の `RadialInject.hlsl` の `precise` な共通関数（`Common/SolarDepthInvariance.hlsl` は旧APIの互換委譲）でクリップ座標と `SV_Depth` を一致させ、Picking と SceneSelection は製品の `RadialPickingPass.hlsl` を使う。材質の種類は `_SolarBody.y`: 0 拡散面、1 太陽(発光と周縁減光)、2 地球(昼夜、街明かり、陸海の反射差、雲、霞、縁の青い輝き)、環は `SolarRing`。材質に置くのは `_SolarBody`(添字と種類)、`_SolarRadii`(Mesh ローカル軸ごとの半径)、`_SolarEarth` など定数だけ。
 - ポストエフェクトは Main Camera だけで、Scene の Volume が ACES と Bloom(しきい値 1、強度 0.35)を掛ける。星空は EarthToMoon の手続き生成の星(`Starfield.mat`、共有資産、書き込まない)。
 
 ## 照明
