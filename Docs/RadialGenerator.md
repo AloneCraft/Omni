@@ -151,7 +151,7 @@ URP の標準 Shader（手書き17本、SSAO、Decal Graph）、URP 同梱の Gr
   - 6000.6.2f1 と 6000.6.0f1（6000.6.1 は Editor が無く未確認）: `com.unity.render-pipelines.universal/ShaderLibrary/UnityInput.hlsl` が違い（推測: URP の共通の include から取り込まれるので、ShaderLab・Graph・VFX の多くの行の閉包に入る。行ごとの影響は未確認）、Graph はさらに `com.unity.shadergraph/ShaderGraphLibrary/ShaderVariables.hlsl` と上の `Varyings.hlsl` が違う。
   - つまり、6.6.0〜6.6.2 の利用者には、保証表の行が合わず「検査のみ合格」の警告が出る（描画も Build も止まらない）。6.6.3 は Graph の5本だけ。
   - 6000.6.3f1 の取り込み試験（隔離した複製、表入りの配布物 55101607、2026-10-09）で、上の予測どおりになることを確かめた。組み込みの `universal-config`（256）の腕: ShaderLab 17 本は「保証済み」、Graph 5 本は「検査のみ合格」（違うファイルは `changed:…/Editor/ShaderGraph/Includes/Varyings.hlsl` の1本だけ）、VFX の 58 資産は「保証済み」（製品の入口を直接呼んだ結果で、VFX の Scene の切替を経由してはいない）、変換不能は 0。埋め込みの `universal-config`（32）の腕: ShaderLab 17 本が `ShaderConfig.cs.hlsl` の差で「検査のみ合格」。つまり 6.6.3 で ShaderLab の保証を決めるのは、Unity の版より、埋め込みの `universal-config` の有無です（6.6.4 でも同じ）。
-- 表は、今は 6000.6.6f1 の1環境です。更新器（`OmniConversionGuaranteeUpdater.Merge`）は、採点した系統の行・除外・files を丸ごと置き換えるので、別の版で流すと 6000.6.4f1 の行が消えます。表の形式は、同じ項目に元の指紋が違う行を複数持てます（`files` は系統ごとに鍵1つにつき1つの hash）。複数の版を持つには、更新器を「同じ版の行だけを置き換える」形へ変える必要があります（未実装）。更新器は 6000.6.4f1 の開発 Project だけで動くので、別の版の行を足すには、その版の Editor で開く開発 Project の隔離した複製が要ります。
+- 現在の表は 6000.6.6f1 の1環境分です。更新器（`OmniConversionGuaranteeUpdater`）は `TargetUnityVersion` で指定した Editor 版の開発 Project で動き、`Merge` は採点した系統の行・除外・`files` を丸ごと置き換えます。複数の版を併記するには、更新器を同じ版の行だけ置き換える形に対応させ、対象の Editor 版ごとに隔離した開発 Project で検証する必要があります。
 - 新しい版（パッチ版・Update release）が出たときの手順:
   1. 隔離した Project に配布物を取り込み、対数へ切り替えて、Manager の通知か `[OmniConversion]` の行を見る。「保証済み」なら何もしない。
   2. 「検査のみ合格」なら、違うファイルを見る（`changed:` が違う中身、`new:` が表に無い鍵）。変換に関わらない Editor 側のファイルだけなら、描画を確かめて表を足す。

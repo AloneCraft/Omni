@@ -144,9 +144,9 @@ URP 標準 Shader の Radial 版を「変換済みの写し（カタログ）」
 - 保証表の「保証済み」は、利用者と同じ変換器が出した出力にだけ付けます。開発専用の別の経路で作った物には付けません。
 - 比較スコープの前後で、Scene が未保存の状態にならないこと、元の `.mat` のバイト列が変わらないことを守ります。
 
-## 実施の順序
+## 現行の仕様と検証手順
 
-段の分け方、変更するファイル、Gate は [ShaderConversionGuaranteeImplementation.md](ShaderConversionGuaranteeImplementation.md) にあります。
+現行の変換・版管理の手順は [Radial Shader Generator](../RadialGenerator.md#変換保証)、保証表の更新と検証は [Verification](../Verification.md#通常のgate) を参照します。
 
 ## 未確定
 

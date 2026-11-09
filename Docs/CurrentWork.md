@@ -554,9 +554,9 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - Fact: censusのビルド（Shaderのコンパイルなし）の工程別時間は、EarthToMoonで174秒のうち「Writing asset files」が158秒（`resources.assets` 85秒、Sceneの`sharedassets0` 71秒）、Player向けのスクリプトのコンパイルは1.8秒（`report-last-build-steps`）。ビルドの前に、ステージした資産の取り込み（Asset Pipeline Refresh）が毎回25〜32秒ある。
 - 次: 目録経由の分は、目録の削除（2026-10-07）で無くなった。時間が減ったかは、census で測り直す（未実施）。TextMeshPro の Resources 経由の分は残る。
 
-### SHADER-CONVERT-001: 同梱カタログを変換方式と変換保証表へ移す（実施中、2026-10-07。カタログは削除済み、保証表（P3）は実装済み・6000.6.4f1の行を記入済み、他の版の行は未記入）
+### SHADER-CONVERT-001: 同梱カタログから変換方式と変換保証表への移行
 
-- 決定と設計: [Plans/ShaderConversionGuarantee.md](Plans/ShaderConversionGuarantee.md)、手順は [Plans/ShaderConversionGuaranteeImplementation.md](Plans/ShaderConversionGuaranteeImplementation.md)。
+- 現行の仕様と検証手順は [変換保証](RadialGenerator.md#変換保証) と [通常の Gate](Verification.md#通常のgate)。移行時の判断は [ShaderConversionGuarantee.md](Plans/ShaderConversionGuarantee.md) を参照。
 - 済み（2026-10-07）:
   - P0: 同じ環境で製造を2回行い、全出力がバイト単位で一致した。コミット済みmanifestのTerrain 4本の`outputHash`は中身と合っていなかった（改行を正規化せず生のバイトで取っていた）。別の環境での一致は未確認。
   - P1: 標準URPのModule 17 SceneとLightingの比較Sceneを、元のMaterialだけを保存して比較スコープで差し替える形にした（9f774f78、3b536dd2）。規則は [RadialGenerator.md](RadialGenerator.md) の「比較Scene」。

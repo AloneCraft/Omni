@@ -27,7 +27,7 @@ Omni は、広い尺度の空間を Logical 座標で保持し、Unity の有限
 | テスト、受入、証拠の扱い | [Verification.md](Verification.md) |
 | 描画統合回帰のScene・Case・ECS/VFX境界 | [RenderingRegression.md](RenderingRegression.md) |
 | Forward Shaderテストと統合描画テストの責務 | [Plans/ForwardShaderTestOwnership.md](Plans/ForwardShaderTestOwnership.md) |
-| 同梱カタログの廃止と変換保証（一部実装。カタログは削除済み、保証表（P3）は実装済み・Unity での検証は未了） | [Plans/ShaderConversionGuarantee.md](Plans/ShaderConversionGuarantee.md)、実装計画 [Plans/ShaderConversionGuaranteeImplementation.md](Plans/ShaderConversionGuaranteeImplementation.md) |
+| Shader の変換保証と保証表の更新 | [RadialGenerator.md の変換保証](RadialGenerator.md#変換保証)、[Verification.md の通常の Gate](Verification.md#通常のgate) |
 | 開発環境での DOTS の対数への切替（設計・未実装） | [Plans/DotsRadialDevelopmentSwitch.md](Plans/DotsRadialDevelopmentSwitch.md) |
 | 現在の未解決事項 | [CurrentWork.md](CurrentWork.md) |
 | Git の作業とコミットの判断（副作用と意図した変更の切り分け） | [GitWorkflow.md](GitWorkflow.md) |
