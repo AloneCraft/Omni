@@ -9,7 +9,7 @@ Solar System は、太陽・8 惑星・月と 19 の衛星・準惑星 3 つ(ケ
 ## 構成
 
 - asmdef は 3 つ。`Omni.SolarSystem.Ephemeris`(`Runtime/Ephemeris`、`noEngineReferences`、倍精度の暦だけ)、`Omni.SolarSystem.Runtime`(`Runtime`)、`Omni.SolarSystem.Editor`(`Editor`)。テストは `Assets/Omni/Development/Tests/EditMode/SolarSystem`(`Omni.SolarSystem.Tests`)。
-- Scene は `SolarSystemSceneBuilder.Build()` が役割 ID(`SolarSystemGeneratedRole`)ごとの差分で生成・更新する(GUID を保つ。MenuItem は持たない)。`LogicalWorld`(Logical Transform、原点 = 太陽中心)の直下に 32 天体と `Main Camera`、土星の子に環(Unity Transform の葉)。ルートに `SolarSystem Director`、`SolarSystem Shading`(照明と影の入力)、`SolarSystem HUD`、`Post Process`(Directional Light は使わない)。生成時の天体姿勢は 2026-09-26 00:00 UTC の暦で、Play 開始時に天体を起動時刻へ置き直す。通常起動では太陽を選び、太陽中心から3半径の位置へカメラを置く。明示presetはその後に適用する。
+- Scene は `SolarSystemSceneBuilder.Build()` が役割 ID(`SolarSystemGeneratedRole`)ごとの差分で生成・更新する(GUID を保つ。MenuItem は持たない)。`LogicalWorld`(Logical Transform、原点 = 太陽中心)の直下に 32 天体と `Main Camera`、土星の子に環(Unity Transform の葉)。ルートに `SolarSystem Director`、`SolarSystem Shading`(照明と影の入力)、`SolarSystem HUD`、`Post Process`(Directional Light は使わない)。生成時の天体姿勢は 2026-09-26 00:00 UTC の暦で、Play 開始時に天体を起動時刻へ置き直す。通常起動では太陽を選び、太陽中心から3半径の位置へカメラを置く。起動引数または URL で指定された名場面ツアーの初期化とプリセットの適用は、その後に行う。
 - 1 フレームの処理は `SolarSystemDirector.Update`(実行順 −100)が一括で行う: 時計 → 暦 → 天体の Logical 位置と姿勢の書き込み → カメラ → 照明の対象(見かけ最大の天体、露出用)。その後に `SolarSystemShading`(実行順 −90、ExecuteAlways)が天体ごとの太陽方向・放射照度・掩蔽体を shader の global 配列へ書く。ラベルは HUD の `LateUpdate`。
 - Logical と倍精度の変換は `SolarSystemScalarConversion`(`EarthToMoonScalarConversion` と同じ規約を小数ビット数で一般化し、回転成分は float を経由せず小数 126 bit へ丸める)。内部実装との一致をテストで固定する。
 
@@ -18,7 +18,7 @@ Solar System は、太陽・8 惑星・月と 19 の衛星・準惑星 3 つ(ケ
 - 既存シーンの HUD だけを移行する場合は Editor 自動操作の `migrate-hud-panel-renderer` を使う。移行前にシーンをバックアップし、通常のシーン生成と同じ `ConfigureHudRenderer` で HUD を構成する。通常生成では `SolarCatalogRuntimeHost` を同じ HUD に接続する。
 - カタログのプログラムによる選択同期では、カメラ移動を開始しない。天体ボタンのクリックまたは Space で確定すると、最初は全体表示へ移動し、同じ天体の再確定では地表（未対応なら安全な近景）と全体表示を交互に選ぶ。操作の詳細は [太陽系の探索仕様](SolarSystemScalableExploration.md) を参照。
 - 共通カタログは天体の階層一覧と検索を表示する。天体の詳細は必要な行で展開し、半径や地形データの由来を確認できる。詳細を開く操作は天体の選択確定と独立し、検索条件を変更すると展開した詳細を閉じる。
-- 共通カタログUIはSceneBuilderが既存HUD上のSolarCatalogRuntimeHostへ配線する。プログラムの選択同期だけでは移動しない。天体ボタンの確定は全体表示と地表・安全な近景を切り替える（操作の正本はSolarSystemScalableExploration）。接近8秒・降下14秒（読み込み待ちによる進行減速は別）。通常起動では上記の太陽基準の初期位置を使い、明示preset/tourは指定時に適用する。
+- 共通カタログUIはSceneBuilderが既存HUD上のSolarCatalogRuntimeHostへ配線する。プログラムの選択同期だけでは移動しない。天体ボタンの確定は全体表示と地表・安全な近景を切り替える（操作の正本はSolarSystemScalableExploration）。接近8秒・降下14秒（読み込み待ちによる進行減速は別）。
 
 ## データと出典
 
