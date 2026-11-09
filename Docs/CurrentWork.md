@@ -270,6 +270,12 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - Spot 80° の対照では、近距離・`1e5`・`1e21`・安全域内への復帰で親の影は1101画素、子の影は421画素だった。元記録は `TestResults/SampleProjects/20261101-r36-sideeffects-result`。これは当時の候補と専用コピーでの観測である。
 - 代理位置の所有・親子順・復元の現行契約は[共通不変条件](OmniUniversalInvariants.md)を参照する。
 
+### Terrain の草の風を止める対照（2026-11-02）
+
+`RadialGrassWind.hlsl` の風速は `_GrassWave.x`、曲げの強さは `_GrassWave.z`。曲げの強さだけを0にしても色の時間変化が残るため、静止対照では両方を0にする。
+
+当時の専用コピーでは、風ありで0.7秒進めた画像の差は草の上の3831画素、風を止めた対照では0画素だった。標準描画も `timeScale = 0` の対照で差は0画素だったが、標準描画の風の周期は15秒の観測で特定できなかった。元記録はローカルの `TestResults/SampleProjects/20261102-r55b-wind-acceptance-result`、`20261102-r61-native-pause-result`、`20261102-r60-native-period-long-result` に保管する。
+
 ### LIGHT-FAR-001: native Camera の far より遠い Spot／Point light が、Radial で写る遠方の物を照らさない（2026-11-02 の限定観測）
 
 - Fact（`TestResults/SampleProjects/20261102-r43-twocam-farlight-result`）: Camera 正面の 30m・1e3m・1e5m・1e7m に、Camera を向いた板とその手前の Light（範囲は板の大きさの 1.6 倍）を置いた。板は全距離で Radial により写る（約 52200 画素）。Camera の far は 1000m（near 0.0143m）。30m と 1e3m（Light は 736m）では Light が `CullingResults.visibleLights` に入り、板が照らされる（Spot 18922／8286 画素、Point 43230／14627 画素）。1e5m と 1e7m では Light が visibleLights から外れ、照明は 0 画素。
