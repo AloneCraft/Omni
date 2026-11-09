@@ -72,6 +72,11 @@ namespace Omni.Asteria.Editor{
             File.Delete(Request);
             try{
                 if(text=="test"){RunTests();return;}
+                if(text=="test-actor-config"){RunSelectedTests(new[]{
+                    "Omni.Asteria.Tests.AsteriaStreetActorConfigurationTests.ValidatedEnabledConfigurationSurvivesSerialization",
+                    "Omni.Asteria.Tests.AsteriaStreetActorConfigurationTests.DiagnosticConfigurationDoesNotPromoteSavedFacing",
+                    "Omni.Asteria.Tests.AsteriaStreetActorConfigurationTests.ReconnectingAssetsInvalidatesSavedFacingAndEnableRequest",
+                    "Omni.Asteria.Tests.AsteriaStreetActorConfigurationTests.InvalidFacingLeavesPreviouslyValidatedConfigurationIntact"});return;}
                 if(text=="shots"){BeginShots(StandardShots);return;}
                 if(text.StartsWith("shot:",StringComparison.Ordinal)){BeginShots(new[]{text.Substring(5)});return;}
                 if(text.StartsWith("snap:",StringComparison.Ordinal)){BeginShots(new[]{text.Substring(5)+":0:0:0:0"},true);return;}
@@ -1323,23 +1328,53 @@ namespace Omni.Asteria.Editor{
                 new Filter{testMode=TestMode.EditMode,groupNames=RelatedTests}));
         }
 
+        /// <summary>失敗箇所の明示コマンドだけを実行し、通常testの全体フィルターは維持します。</summary>
+        private static void RunSelectedTests(string[] expectedNames){
+            var api=ScriptableObject.CreateInstance<TestRunnerApi>();
+            api.RegisterCallbacks(new TestCallbacks(api,expectedNames));
+            api.Execute(new ExecutionSettings(new Filter{testMode=TestMode.EditMode,
+                assemblyNames=new[]{"Omni.Asteria.Tests"},testNames=expectedNames}));
+        }
+
         private sealed class TestCallbacks:ICallbacks{
             private readonly TestRunnerApi m_Api;
-            public TestCallbacks(TestRunnerApi api){this.m_Api=api;}
+            private readonly string[] m_ExpectedNames;
+            public TestCallbacks(TestRunnerApi api,string[] expectedNames=null){this.m_Api=api;this.m_ExpectedNames=expectedNames;}
             public void RunStarted(ITestAdaptor testsToRun){}
             public void RunFinished(ITestResultAdaptor result){
                 var failures=new StringBuilder();
                 var names=new StringBuilder();
                 Collect(result,failures,names);
                 string summary=FormattableString.Invariant($"passed={result.PassCount}; failed={result.FailCount}; skipped={result.SkipCount}; inconclusive={result.InconclusiveCount}; duration={result.Duration:F1}s");
-                string status=result.FailCount>0||result.PassCount==0?"ERROR":"OK";
                 Directory.CreateDirectory(LogFolder+"/Tests");
+                string xmlPath=Path.GetFullPath(LogFolder+"/Tests/last.xml");
+                TestRunnerApi.SaveResultToFile(result,xmlPath);
+                if(this.m_ExpectedNames!=null){ValidateSelectedXml(xmlPath,this.m_ExpectedNames,failures,names);}
+                string status=result.FailCount>0||result.PassCount==0||failures.Length>0?"ERROR":"OK";
                 string body=status+"\n"+summary+"\n"+failures+"\nexecuted:\n"+names;
                 File.WriteAllText(LogFolder+"/Tests/last.txt",body);
-                TestRunnerApi.SaveResultToFile(result,Path.GetFullPath(LogFolder+"/Tests/last.xml"));
                 Write(body);
                 this.m_Api.UnregisterCallbacks(this);
                 UnityEngine.Object.DestroyImmediate(this.m_Api);
+            }
+            // 最終XMLに実在するleafの完全修飾名と件数を照合します。0件やSkipを成功扱いしません。
+            private static void ValidateSelectedXml(string path,string[] expectedNames,StringBuilder failures,StringBuilder names){
+                try{
+                    var document=new System.Xml.XmlDocument();document.Load(path);
+                    System.Xml.XmlNodeList cases=document.SelectNodes("//test-case");
+                    var remaining=new HashSet<string>(expectedNames,StringComparer.Ordinal);
+                    names.AppendLine("selected XML cases="+cases.Count+"; expected="+expectedNames.Length);
+                    if(cases.Count==0||cases.Count!=expectedNames.Length){failures.AppendLine("FAIL selected XML case count mismatch");}
+                    foreach(System.Xml.XmlNode entry in cases){
+                        string fullName=entry.Attributes?["fullname"]?.Value;
+                        string outcome=entry.Attributes?["result"]?.Value;
+                        names.AppendLine("XML "+outcome+" "+fullName);
+                        if(fullName==null||!remaining.Remove(fullName)||outcome!="Passed"){
+                            failures.AppendLine("FAIL selected XML unexpected, duplicate, or non-passing case: "+fullName);
+                        }
+                    }
+                    foreach(string missing in remaining){failures.AppendLine("FAIL selected XML missing case: "+missing);}
+                }catch(Exception exception){failures.AppendLine("FAIL selected XML validation: "+exception.Message);}
             }
             public void TestStarted(ITestAdaptor test){}
             public void TestFinished(ITestResultAdaptor result){}
