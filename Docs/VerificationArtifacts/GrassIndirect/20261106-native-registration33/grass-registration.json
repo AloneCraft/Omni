@@ -1,0 +1,14 @@
+{
+    "passed": true,
+    "missingRejected": true,
+    "multipleRejected": true,
+    "initialAbsent": true,
+    "registered": true,
+    "duplicateRejected": true,
+    "afterDisposeAbsent": true,
+    "repeatDisposeSafe": true,
+    "registeredAgain": true,
+    "inputsRestored": true,
+    "failure": "",
+    "material": "Assets/GrassInstancer/Materials/GrassInstance.mat"
+}
