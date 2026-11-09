@@ -14,7 +14,7 @@ Omni は、Logical 空間の精度を維持したまま、Unity の Transform、
 | --- | --- | --- |
 | `Assets/Omni/Core/` | 製品本体: `Runtime`、`Converter`、`Editor`、`Verification`（Hub と機能別 Scene）、`Localization`、`Resources`、`Documentation`、`Radial/Diagnostics` | UPM `com.omni.rendering` |
 | `Assets/Omni/Demos/` | デモ: EarthToMoon、SolarSystem、CosmicScale（3 Scene）、PlanetSurface | 別の unitypackage |
-| `Assets/Omni/Experimental/` | 次期版・実験的な機能（DotsRadial、VirtualGeometry） | DotsRadial はしない。VirtualGeometry は配布予定（Experimental 扱い。API と動作環境は保証しない） |
+| `Assets/Omni/Experimental/` | 次期版・実験的な機能（DotsRadial、Exploration、Streaming、VirtualGeometry） | DotsRadial はしない。VirtualGeometry は配布予定（Experimental 扱い。API と動作環境は保証しない） |
 | `Assets/Omni/Development/` | 開発専用。利用者に見せない | しない |
 | `Assets/Radial/` | 利用プロジェクトごとに再生成する生成物（git 管理外） | しない |
 | `Assets/Scenes/`、`SharedAssets/`、`Tutorials/`、`Tree*` | URP 3D Sample 由来の取り込みテスト用（提供元の構造のまま） | しない |
