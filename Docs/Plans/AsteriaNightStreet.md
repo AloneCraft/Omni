@@ -7,7 +7,7 @@
 - **線光源の費用**: 目標はユーザーの決定で 1.0 ms から **2.0 ms 以下**（1080p、通りが画面の大半の視点）へ緩めた。切れ端 64 本 +1.0〜1.1 ms、512 本の合成 +1.4〜1.7 ms（捨てる光源 0、全光源の参照との画素の差 p99 0.8% 以下）で達成した。**本番の通り（467 本、まとめて 386 項目、K = 30）では +4.7〜4.8 ms で未達**（原因は仮説の段階）。SSR の追加分は予算 1.5 ms 以内（切れ端で約 +1.0〜1.2 ms、本番の通りで +0.75・+0.79 ms）。
 - **自由歩行・昇降台・D2**（594〜639 秒、物語の長さ 594 → 639 秒）: 実装し EditMode は通過。エンディングの既定は案 B（暗転とタイトルを残す。ユーザーの決定）で、案 A は定数 `EndingStyle` で選べる。Player・Web では未実行。
 - **本番の通りの未達・未検証**: 線光源 +4.7〜4.8 ms（目標 2.0 ms）、段 2 の三角形が予算の提案の 2.6 倍、段 0 → 1 の下がる境の明るさの跳び 2.13 倍、Player での 33 ms 超の判定。
-- **ユーザーの決定**: 人間・看板・自動車は無し。アンドロイドとメックの Fab 資産は約款が未確認のため扱わない。
+- **ユーザーの決定**: 人間・看板・自動車は無し。Android／Mech のローカル配置と既存アニメーションは [Actor契約](AsteriaStreetActors.md) に従う。公開配信とライセンスの判断は別に扱う。
 - 大気 off の白飛びは原因をコードの経路と実験で絞り込んだ（通りの Shader の不具合ではない）。Radial 無効では Asteria 自体が描かれないことを観測した。未達・未検証・残る課題は「残る課題」の節にまとめた。
 
 ## 決定（ユーザー確認済み）
@@ -25,7 +25,7 @@
 | 品質の基準 | Windows（D3D12、RTX 4060 Ti 級）を基準。WebGPU は同じ資産で重い効果を下げた版 |
 | 配信 | WebGPU の web ティアの容量の上限は撤廃。画面（index.html・ローダー・wasm）は GitHub Pages、大きなデータは Cloudflare R2。実装は配信の作業（`ContentDelivery`）が受け持つ（**R2 は `AsteriaContentDelivery.md` の 2026-10-22 の決定「公開は GitHub Pages のみ、R2 は使わない」と食い違う。「未決定（要確認）」を参照**） |
 | 線光源の追加分の目標 | **2.0 ms 以下**（1080p、RTX 4060 Ti 級、通りが画面の大半の視点）。当初の 1.0 ms からユーザーの決定（2026-10-23）で緩めた。見た目の差の許容は担当が画像の差と目視で判断する |
-| Fab の資産（アンドロイド・メック） | **約款が未確認のため扱わない**（ユーザーの決定、2026-10-24）。Robot 3・Sci-fi Mech の取り込み・配信・配置は、約款が確認できるまで行わない。人間・看板・自動車が無いことは上の行のまま |
+| Fab の資産（アンドロイド・メック） | Android／Mech はローカルに配置し、既存の Idle／Walk_InPlace をその場で再生する。詳細と未完了の受入範囲は [Actor契約](AsteriaStreetActors.md)。公開配信とライセンス判断は別に扱う |
 | D2 の終わり | 既定は**案 B**（D1 の終わりの暗転とタイトルを残し、降下をエピローグとして見せる）。定数 `AsteriaStoryDirector.EndingStyle` で案 A（タイトルなし）へ切り替えられる（ユーザーの決定） |
 
 ## 前提（コードで確認した事実）
@@ -39,7 +39,7 @@
 
 - 生成: `Assets/Omni/Development/Asteria/Blender~/street_lookdev.py`（`build` → `render`。出力は `Blender~/out/street/`、git の対象外）。Cycles・体積の霞・手続きの濡れた床を使う「目標の画」で、Unity で同じ方式は使えない。
 - 建物は都市キットの型とトリムシート。夜は外装の色を 0.35 倍に沈める（トリムシートは昼の見えている明るさで描いてあるため）。
-- 外部の資産: Fab の Robot 3（SDKwarrior、標準ライセンス）を `G:\Fab\Robot3\` に置き、元のデータはリポジトリに入れない。骨格（UE の標準骨格）で 3 つの姿勢（立つ・歩く・荷を運ぶ）を作り、骨格を適用した静止メッシュを共有して置く（BRG はスキンを描かないので Unity でも同じ扱い）。Sci-fi Mech（Dspazio、約 3.7 m・95,631 三角形）は UE の形式だけなので、空の UE 5.8 プロジェクト `G:\UE\5.8\AsteriaFabExport` に Launcher で追加し、`Blender~/ue_export_fab.py`（UnrealEditor-Cmd の pythonscript。`-AllowCommandletRendering` が必須）で `G:\Fab\SciFiMech` に FBX と PNG を書き出した。UE の法線マップは DirectX（Y−）なので、Blender では緑を反転する。BC は灰色（UE では材質の値で色を付ける）なので、マスクで工業の黄色と暗い金属に塗り分ける。**2026-10-24 のユーザーの決定: アンドロイドとメックの Fab 資産は約款が未確認のため Unity では扱わない**（目標の画 `final5` の Blender での使用は変えない。取り込み・配信・配置は約款の確認後。「Fab の資産（Robot 3・Sci-fi Mech）の置き場とライセンス」）。
+- 外部の資産: Fab の Robot 3（SDKwarrior、標準ライセンス）を `G:\Fab\Robot3\` に置き、元のデータはリポジトリに入れない。Blender の旧制作案では骨格を適用した静止メッシュを共有する。Unity の Actor は [Actor契約](AsteriaStreetActors.md) のアニメーション経路を使う。Sci-fi Mech（Dspazio、約 3.7 m・95,631 三角形）は UE の形式だけなので、空の UE 5.8 プロジェクト `G:\UE\5.8\AsteriaFabExport` に Launcher で追加し、`Blender~/ue_export_fab.py`（UnrealEditor-Cmd の pythonscript。`-AllowCommandletRendering` が必須）で `G:\Fab\SciFiMech` に FBX と PNG を書き出した。UE の法線マップは DirectX（Y−）なので、Blender では緑を反転する。BC は灰色（UE では材質の値で色を付ける）なので、マスクで工業の黄色と暗い金属に塗り分ける。現在のローカルUnity配置は [Actor契約](AsteriaStreetActors.md) に従う。公開配信の判断は別に確認する。
 - **規則的な設備（2026-10-23、`final5`。関数 `regular_equipment`）**: 乱数の配置（壁の動力の箱、建物ごとに変わるキャットウォーク、乱数の半径のダクト、斜めの誘導線の分岐、不規則なケーブル、建物間の 0/6 m の隙間）をやめ、通りを **24 m の区画（`BAY`。y = −24〜504 の 22 区画、両側の壁）の繰り返し**に整理した。区画内の位置は区画の始点（`y_b`）からの距離で固定。足した設備（Unity へ移すときの対象一覧）:
 
   | 設備 | 区画内の位置・寸法 |
@@ -695,7 +695,7 @@ Windows、D3D12、Editor の Play、Game View 1920x1080、post off、`sun:night`
 
 ### Fab の資産（Robot 3・Sci-fi Mech）の置き場とライセンス
 
-**現在の扱い（ユーザーの決定、2026-10-24）**: アンドロイドとメックの Fab 資産は約款が未確認のため扱わない。以下の案 C・取り込み設定・容量の見積り・実験（F1〜F6）は、約款が確認できて扱うことにした場合の案として保存しており、いまは実施しない。
+**現在の扱い**: Android／Mech のローカル配置・既存アニメーションは [Actor契約](AsteriaStreetActors.md) に従う。以下の旧案 C・取り込み設定・各案の概算・工程（F1〜F6）は過去の検討として残す。公開配信とライセンス判断は別に扱う。
 
 **確かめた事実**:
 - 元のデータ: Robot 3 は `G:\Fab\Robot3` に 217 MB（download/・fbx_separate/・unity/ が重複。Blender が読むのは `unity/Assets/Robot3/` の `Base Mesh/SKM_Robot3_Full.fbx` 約 2 MB と `Texture/T_Robot3_Body_*.png` 4096²）。Sci-fi Mech は `G:\Fab\SciFiMech\MPMECH` に 534 MB（Blender が読むのは `MESHES/SK_MPMECH_LOD0.fbx` 4.5 MB と `TEXTURES/TX_MAT1_*`・`TX_MAT2_*`・`TX_MASKS`）。Manny/Quinn・アニメ・BULLPUP・ENVIRONMENT・PLATFORM・`TX_*_DETAIL` は未使用。
