@@ -47,7 +47,7 @@ Radial のラスタ位置と、SSAO・照明が必要とする物理位置・物
 
 ### 影の物理空間と可視検証
 
-ShadowCaster と Meta は表示カメラの Radial 投影で変形せず、物理空間のまま扱う。Radial 対応経路の caster と receiver は同じ物理座標規約を使い、`OmniRadialShadowPhysicalPosition` は Logical の object-eye 差分に native Camera 位置を加える。詳細と比較条件は[共通不変条件](../OmniUniversalInvariants.md)を参照する。Lighting Verification の Reflection Probes fixture は、Standard と Omni の各 ground-shadow receiver/caster について、caster の影を有効・無効にした HDR capture を比較する。
+ShadowCaster と Meta は表示カメラの Radial 投影で変形せず、物理空間のまま扱う。Radial 対応経路の caster と receiver は同じ物理座標規約を使い、`OmniRadialShadowPhysicalPosition` は Logical の object-eye 差分に native Camera 位置を加える。詳細と比較条件は[共通不変条件](../OmniUniversalInvariants.md)を参照する。物理投影を分離した候補の観測と適用範囲は[物理影投影の設計・検証記録](../Plans/RadialPhysicalShadowProjection.md)に記録する。Lighting Verification の Reflection Probes fixture は、Standard と Omni の各 ground-shadow receiver/caster について、caster の影を有効・無効にした HDR capture を比較する。
 
 この fixture では、反射用の天井を可視のまま残しつつ、ground-shadow 専用 fixture に光が届くよう天井の shadow casting を無効化する。これは製品の影を無効化する変更ではなく、影の有無を検出できる検証条件である。URP 更新後も「影が存在する」ことを、画像だけでなく receiver の物理 bounds 内の darkening metrics で確認する。
 
