@@ -154,29 +154,38 @@ def editor_evidence_problems(run, evidence, roster, expected_scenes):
     return scene_problems, visual_problems
 
 
-def require_player_scenes(proof, expected, step="build"):
+def verify_player_execution(proof, expected, without_camera, step="build", grass_mode=None):
     require_scene_paths(read(proof / (step + ".json"))["scenes"], expected, "Build")
+    filename = "player-check.json" if step == "build" else "standard-player-check.json"
+    check = read(proof / filename)
+    if not isinstance(check, dict) or check.get("outcome") != "Passed":
+        raise ValueError(f"{filename} is not Passed")
+    if check.get("expectedWithoutCamera") != without_camera:
+        raise ValueError(f"{filename} camera exceptions differ from the Editor observations")
+    outcome, reason = accept.inspect_player(proof, step, without_camera, grass_mode=grass_mode)
+    if outcome != "Passed":
+        raise ValueError(f"{step} Player execution is {outcome}: {reason}")
 
 
-def player_evidence_problems(run, evidence, roster, expected_scenes):
+def player_evidence_problems(run, evidence, editor_evidence, roster, expected_scenes):
     try:
         mapping = evidence_mapping(evidence, roster)
+        editor_mapping = evidence_mapping(editor_evidence, roster)
     except (OSError, ValueError) as error:
         return [f"Player evidence manifest is invalid: {error}"]
     problems = []
     for name in roster:
         try:
             proof = sample_proof(run, evidence, name, mapping)
-            require_player_scenes(proof, expected_scenes[name])
-            check = read(proof / "player-check.json")
-            if not isinstance(check, dict) or check.get("outcome") != "Passed":
-                raise ValueError("Player check is not Passed")
+            editor = sample_proof(run, editor_evidence, name, editor_mapping)
+            without_camera = accept.expected_without_camera(editor)
+            verify_player_execution(proof, expected_scenes[name], without_camera,
+                                    grass_mode="radial" if name == "grass" else None)
             if name == "grass":
-                require_player_scenes(proof, expected_scenes[name], "build-standard")
-                for receipt in ("standard-player-check.json", "grass-player-pair.json"):
-                    check = read(proof / receipt)
-                    if not isinstance(check, dict) or check.get("outcome") != "Passed":
-                        raise ValueError(f"Grass {receipt} is not Passed")
+                verify_player_execution(proof, expected_scenes[name], without_camera, "build-standard", "standard")
+                pair = read(proof / "grass-player-pair.json")
+                if not isinstance(pair, dict) or pair.get("outcome") != "Passed":
+                    raise ValueError("Grass Player pair is not Passed")
         except (OSError, ValueError, RuntimeError, TypeError, KeyError) as error:
             problems.append(f"{name}: {error}")
     return problems
@@ -267,9 +276,11 @@ def evaluate(scope, results, catalog, repo=REPO):
     if player_entry.get("status") == "Passed":
         if inventory_problem:
             player_problems.append(inventory_problem)
+        elif samples_entry.get("status") != "Passed":
+            player_problems.append("Editor observations for Player camera exceptions are unavailable")
         else:
             player_problems.extend(player_evidence_problems(
-                run, Path(player_entry["evidence"]), roster, expected_scenes))
+                run, Path(player_entry["evidence"]), Path(samples_entry["evidence"]), roster, expected_scenes))
     row("R8", not player_problems, player_problems or f"{len(roster)} Players passed")
 
     for key, label in MANUAL.items():

@@ -30,6 +30,21 @@ def archive(path, revision="abc", attestations=(("package/.attestation.p7m", b"t
             tar.addfile(info, io.BytesIO(content))
 
 
+def write_player(folder, scenes, step="build", radial=None):
+    write(folder / (step + ".json"), {"scenes": scenes, "result": "Succeeded", "errors": 0,
+                                      "radialPreparation": radial})
+    write(folder / (step + ".process.json"), {"exitCode": 0, "compileErrors": []})
+    output = folder / (step + "-player")
+    write(output / "process.json", {"exitCode": 0})
+    write(output / "completed.json", {"sceneCount": len(scenes), "failedScenes": 0})
+    for index, scene in enumerate(scenes):
+        write(output / f"scene-{index}.camera.json", {"scene": scene, "camera": "Main Camera"})
+        (output / f"scene-{index}.errors.txt").write_bytes(b"")
+        (output / f"scene-{index}.png").write_bytes(b"synthetic capture receipt")
+    check = "player-check.json" if step == "build" else "standard-player-check.json"
+    write(folder / check, {"outcome": "Passed", "expectedWithoutCamera": []})
+
+
 class Fixture:
     def __init__(self, root):
         self.root = Path(root)
@@ -80,13 +95,12 @@ class Fixture:
                         ]})
             elif stage == "player":
                 for sample in SAMPLES:
-                    write(proof / "results" / sample / "player-check.json", {"outcome": "Passed"})
-                    write(proof / "results" / sample / "build.json",
-                          {"scenes": [f"Assets/{sample}-review.unity", f"Assets/{sample}.unity"]})
+                    write_player(proof / "results" / sample,
+                                 [f"Assets/{sample}-review.unity", f"Assets/{sample}.unity"],
+                                 radial=True if sample == "grass" else None)
                 grass = proof / "results/grass"
-                write(grass / "build-standard.json", {"scenes": ["Assets/grass-review.unity", "Assets/grass.unity"]})
-                for name in ("standard-player-check.json", "grass-player-pair.json"):
-                    write(grass / name, {"outcome": "Passed"})
+                write_player(grass, ["Assets/grass-review.unity", "Assets/grass.unity"], "build-standard", radial=False)
+                write(grass / "grass-player-pair.json", {"outcome": "Passed"})
             else:
                 write(proof / "ok.json", {})
             stages[stage] = {"status": "Passed", "evidence": str(proof), "sha256": accept.digest_tree(proof)}
@@ -140,15 +154,49 @@ class VerdictTests(unittest.TestCase):
         self.assertIn("R6", failed)
         self.assertIn("R8", failed)
 
+    def test_player_pass_summary_requires_raw_execution_receipts(self):
+        run = self.fixture.run
+        evidence = run / "player-1"
+        proof = evidence / "results/base"
+        self.assertEqual(accept.read(proof / "player-check.json")["outcome"], "Passed")
+        (proof / "build-player/completed.json").unlink()
+        report = accept.read(run / "report.json")
+        report["stages"]["player"]["sha256"] = accept.digest_tree(evidence)
+        write(run / "report.json", report)
+        requirement = self.fixture.judge()["requirements"]["R8"]
+        self.assertEqual(requirement["outcome"], "Failed")
+        self.assertTrue(any("did not report completion" in reason for reason in requirement["detail"]))
+
+    def test_player_camera_exception_requires_editor_observation(self):
+        run = self.fixture.run
+        editor = run / "samples-1/results/base/installed.json"
+        player = run / "player-1/results/base"
+        scene = "Assets/base-review.unity"
+        write(player / "player-check.json", {"outcome": "Passed", "expectedWithoutCamera": [scene]})
+        write(player / "build-player/scene-0.camera.json", {"scene": scene, "camera": "", "expectedNoCamera": True})
+        (player / "build-player/scene-0.png").unlink()
+        report = accept.read(run / "report.json")
+        report["stages"]["player"]["sha256"] = accept.digest_tree(run / "player-1")
+        write(run / "report.json", report)
+        requirement = self.fixture.judge()["requirements"]["R8"]
+        self.assertEqual(requirement["outcome"], "Failed")
+        self.assertTrue(any("camera exceptions differ" in reason for reason in requirement["detail"]))
+
+        installed = accept.read(editor)
+        next(item for item in installed["scenes"] if item["path"] == scene)["captureNotes"] = [accept.NO_CAMERA_NOTE]
+        write(editor, installed)
+        report["stages"]["samples"]["sha256"] = accept.digest_tree(run / "samples-1")
+        write(run / "report.json", report)
+        self.assertEqual(self.fixture.judge()["requirements"]["R8"]["outcome"], "Passed")
+
     def test_player_resume_resolves_and_revalidates_reused_evidence(self):
         run = self.fixture.run
         previous = run / "player-1/results/base"
         current = run / "player-2"
         fresh = current / "results/grass"
-        write(fresh / "player-check.json", {"outcome": "Passed"})
-        write(fresh / "build.json", {"scenes": ["Assets/grass.unity", "Assets/grass-review.unity"]})
-        write(fresh / "build-standard.json", {"scenes": ["Assets/grass.unity", "Assets/grass-review.unity"]})
-        write(fresh / "standard-player-check.json", {"outcome": "Passed"})
+        scenes = ["Assets/grass.unity", "Assets/grass-review.unity"]
+        write_player(fresh, scenes, radial=True)
+        write_player(fresh, scenes, "build-standard", radial=False)
         write(fresh / "grass-player-pair.json", {"outcome": "Passed"})
         mapping = {"base": str(previous), "grass": str(fresh)}
         reuse = {"status": "Passed", "evidence": str(previous), "sha256": accept.digest_tree(previous)}
@@ -177,19 +225,19 @@ class VerdictTests(unittest.TestCase):
     def test_player_scene_inventory_checks_membership_and_duplicates(self):
         run = self.fixture.run
         proof = run / "player-1"
-        build = proof / "results/base/build.json"
+        base_proof = proof / "results/base"
         base = "Assets/base.unity"
         review = "Assets/base-review.unity"
         for scenes, outcome in (([base, review], "Passed"), ([review, base], "Passed"),
                                 ([base], "Failed"), ([base, review, "Assets/extra.unity"], "Failed"),
                                 ([base, review, base], "Failed")):
             with self.subTest(scenes=scenes):
-                write(build, {"scenes": scenes})
+                write_player(base_proof, scenes)
                 report = accept.read(run / "report.json")
                 report["stages"]["player"]["sha256"] = accept.digest_tree(proof)
                 write(run / "report.json", report)
                 self.assertEqual(self.fixture.judge()["requirements"]["R8"]["outcome"], outcome)
-        write(build, {"scenes": [base, review]})
+        write_player(base_proof, [base, review])
         report = accept.read(run / "report.json")
         report["stages"]["player"]["sha256"] = accept.digest_tree(proof)
         write(run / "report.json", report)
