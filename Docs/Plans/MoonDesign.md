@@ -163,6 +163,10 @@ POM 有効時の各層の設定は `MoonDefinition` に置く。高さテクス�
 
 検査用の引数(`MoonPlayCheck`): `-moonGround`(姿勢を固定して 7 か所を撮る。`-moonPose a,b` で選ぶ)、`-moonPom off`、`-moonPomDepth <m>`、`-moonPomSteps <n>`、`-moonPomShadow off`、`-moonRadial off`、`-moonView <mode>`(8 = 交点の高さ、9 = 重み・座標系・有効)、`-moonBackground magenta`(穴の検出)、`-moonOut <folder>`。実行: `Tools/Invoke-MoonBatch.ps1 -Method Omni.Moon.Editor.MoonPlayCheck.RunCommandLine -LogName <名> -moonGround …`。
 
+## メッシュより細かい凹凸
+
+`MoonTerrainPass.hlsl` の `MoonDetailGradient` は、Cell の quad 間隔に対してメッシュで表現できない短波長の凹凸を、ForwardLit の法線へ補う。カメラ距離から求めた画素の大きさに応じて、画素より細かな帯域の寄与を滑らかに落とす。位置と深度へ反映する成分は `MoonPomTrace` が扱い、頂点法線の補間で弱くなった分の補いは陰影にだけ使う。
+
 ## 低解像度の補完(設計案、2026-10-19、未実装)
 
 方針(ユーザーの指示): 手に入る範囲で実データの解像度を上げ、足りない分を手続きのテクスチャ・メッシュ・POM・ノーマルマップ・色で補う。実データの解像度と画面の解像度の関係(計算値、垂直画角 55°・720 画素なら 1 画素 = 高度 × 0.00145):
