@@ -253,3 +253,9 @@ __pycache__/
 
 # Scene BRG 観測28の詳細描画状態はローカルに保持する。
 /Docs/VerificationArtifacts/SceneBrgColor/20261104-edge28/radial-state.json
+
+# Scene BRG 製品観測の詳細状態と工程記録はローカルに保持する。
+/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/evidence/radial-state.json
+/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/evidence/full-run-comparison.json
+/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/motion/run-comparison.json
+/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build03/comparison.json
