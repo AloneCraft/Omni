@@ -277,7 +277,7 @@ namespace Omni.Verification.Editor
                 throw new InvalidOperationException("Unsupported historical UV pass: " + passFile);
             string result = Normalize(source);
             string position = depth ? "input.position.xyz" : "input.positionOS.xyz";
-            RequireCount(result, "output.omniDepthPositionOS = OmniRadialDepthPosition(" + position + ");", 1);
+            RequireCount(result, "output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(" + position + ");", 1);
             RequireCount(result, "outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z);", 1);
             var statements = new List<string>
             {
