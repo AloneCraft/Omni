@@ -1,0 +1,13 @@
+{
+  "status": "Passed",
+  "count": 44,
+  "exitCode": 0,
+  "sourceSha256": {
+    "Assets/Omni/Core/Editor/VersionedConversion/VersionedConverterSelection.cs": "df30a20969000f36b50e02f23f48acf5296e74906a7bb7188e72074bf07b167e",
+    "Assets/Omni/Core/Editor/VersionedConversion/VersionedConverterCatalog.cs": "ae55df6020a9a9d18d35ed89e3d6946da2c1b9273c161a7ad74d45b4599a94f2",
+    "Assets/Omni/Core/Editor/VersionedConversion/PackageContentDigest.cs": "7f273504a1d162e7072b1e4f4ae2c617bc0fd84e8fa6c264375a744c57853ad1",
+    "Tools/NativeDrawAdapters/Grass/GrassPackageDigest.cs": "6f53ef497863c22dcf2b7adbb53dd93a2752b0be8f8ae9cdbeebea0646fe262e",
+    "Tools/VersionedConversionTests/Program.cs": "171f0ea203780399218ec188ed5bbcada70ce7d54fb9c22b89eb328db214eab2"
+  },
+  "scope": "Standalone current-source selection, catalog and synthetic digest controls; no Unity import, real URP observation, converter integration or release acceptance."
+}
