@@ -17,6 +17,7 @@ Solar System は、太陽・8 惑星・月と 19 の衛星・準惑星 3 つ(ケ
 - HUD は `SolarSystemPanel` を使い、`PanelRenderer` の UI リロード通知で現在のルートに構築する。ルート交換時は古いルートを解放して HUD とカタログを接続し直す。無効化時は通知とルートの監視を解除する。再読み込みと再有効化で HUD とカタログセッションが重複しないことは `SolarSystemHudEditModeTests.ReloadAndReenableKeepOneHudAndCatalogSession` が検査する。
 - 既存シーンの HUD だけを移行する場合は Editor 自動操作の `migrate-hud-panel-renderer` を使う。移行前にシーンをバックアップし、通常のシーン生成と同じ `ConfigureHudRenderer` で HUD を構成する。通常生成では `SolarCatalogRuntimeHost` を同じ HUD に接続する。
 - カタログのプログラムによる選択同期では、カメラ移動を開始しない。天体ボタンのクリックまたは Space で確定すると、最初は全体表示へ移動し、同じ天体の再確定では地表（未対応なら安全な近景）と全体表示を交互に選ぶ。操作の詳細は [太陽系の探索仕様](SolarSystemScalableExploration.md) を参照。
+- 共通カタログは天体の階層一覧と検索を表示する。天体の詳細は必要な行で展開し、半径や地形データの由来を確認できる。詳細を開く操作は天体の選択確定と独立し、検索条件を変更すると展開した詳細を閉じる。
 - 共通カタログUIはSceneBuilderが既存HUD上のSolarCatalogRuntimeHostへ配線する。プログラムの選択同期だけでは移動しない。天体ボタンの確定は全体表示と地表・安全な近景を切り替える（操作の正本はSolarSystemScalableExploration）。接近8秒・降下14秒（読み込み待ちによる進行減速は別）。通常起動では上記の太陽基準の初期位置を使い、明示preset/tourは指定時に適用する。
 
 ## データと出典
