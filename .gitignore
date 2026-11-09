@@ -244,3 +244,9 @@ __pycache__/
 /Docs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/grass-forward-only.json
 /Docs/VerificationArtifacts/GrassIndirect/20261105-actual-huge16/captures/grass-actual-huge-before-camera-input.json
 /Docs/VerificationArtifacts/GrassIndirect/20261105-actual-huge16/captures/native-readiness.json
+
+# Scene BRG の観測13・38の詳細描画状態はローカルに保持する。
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge13/comparison.json
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge13/native-state.json
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge13/radial-state.json
+/Docs/VerificationArtifacts/SceneBrgColor/20261106-product-latest-38/radial-state.json
