@@ -38,9 +38,12 @@
 - 証跡: `TestResults/SampleProjects/20261103-brg-directdraw-stage1-01-result`、`20261103-brg-directdraw-stage1-b01-result`、`20261103-brg-directdraw-stage1-c01-result`。
 
 ## テスト
+- 段階2の関連検証: `20261103-brg-directdraw-stage2-06-result`。当時のCoreソースを使った隔離プロジェクトで `Omni.Runtime.Tests` 11/11、`Omni.Manager.Tests` 3/3。完全修飾名、コンパイルログ、入力復元結果、当時のCoreとの照合は `stage2-summary.json` を参照。現行構成の全回帰やPlayer受入には拡張しない。
+- 当時の診断消去の回帰は `CachedFailure_DiagnosticsSurviveRepeatedChecks_ThenShaderFixRecovers`。キャッシュ済み失敗を2回とも検出し、Shader修正後は成功へ戻ることを確認する。検査対象Pass名は指定4種に含まれない `CompileOnly`。
+- 当時の `Preparation_CachesDirectDrawEmbedsNullSidecarAndRecoversAfterShaderChange` は準備処理を通し、null sidecarでの再利用、候補判定、収集の継続、Play検証、Scene埋め込み、依存変更後の復帰を確認する。
 - Unit（Runtime）: manifest の `DirectDraw` entry が resolve されず、`IsDirectDraw(source)` が true を返す。シリアライズの往復。
 - Unit（Runtime）: `DirectDraw` の Material を持つ Renderer と、通常の Renderer が混在しても、Activation が止まらず、通常のほうだけ resident になる。
-- Editor: 重なりを起こす小さな fixture Shader（include 内で `UNITY_DOTS_INSTANCING_START(UserPropertyMetadata)` を宣言）で、sidecar 準備が `DirectDraw` を立てる。重ならない Shader は立てない。
+- Editor: 同名の `UnityDOTSInstancing_UserPropertyMetadata` 定数バッファを宣言・参照する小さな fixture Shader で、sidecar 準備が `DirectDraw` を立てる。重ならない Shader は立てない。
 - 回帰: 12 サンプルの受入が、r62 と全段階で同じになる。Omni 本体の EditMode（アセンブリ別）。
 - 実描画: SpeedTree（印なし）が、近くと 1e21 で描かれ、影も出る（`20261103-r64e-speedtree` の印を外した版）。
 
