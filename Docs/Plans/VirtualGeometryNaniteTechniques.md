@@ -1,6 +1,6 @@
 # Nanite の技法と VG の対応(2026-10-21)
 
-UE 5.8 の Nanite のシェーダー(`Engine\Shaders\Private\Nanite\` と `Shaders\Private\HZB.usf`。読み取りのみ。コードは写さず、技法だけを参考にした)を読み、VG にある技法・取り入れた技法・試して採用しなかった技法を、計測つきで並べる。計測は特記なき限り、RTX 4060 Ti、DX12、Editor の Game View(1920×1080)、`-burn`(GPU の動作周波数を固定。`Assets/Omni/Development/VirtualGeometry/README.md`)、中央値。
+UE 5.8 の Nanite のシェーダー(`Engine\Shaders\Private\Nanite\` と `Shaders\Private\HZB.usf`。読み取りのみ。コードは写さず、技法だけを参考にした)を読み、VG にある技法・取り入れた技法・試して採用しなかった技法を、計測つきで並べる。計測は特記なき限り、RTX 4060 Ti、DX12、Editor の Game View(1920×1080 との記載だが元 Unity 計測ログ未確認)、`-burn`(GPU の動作周波数の維持を試みた。`Assets/Omni/Development/VirtualGeometry/README.md`)、中央値。
 
 ## 1. 取り入れた技法(計測で効果を確認し、既定で有効)
 
@@ -82,7 +82,7 @@ Nanite の階層(BVH)は、node の LOD の範囲と境界から、見る必要�
 
 UE 5.8(`G:\UE\NaniteBench`)の再計測は、3 回目で、GPU の動作周波数を保つ負荷をかけて取れた。1・2 回目は、UE が他セッションの UE と競合して起動途中で止まった、GPU の動作周波数の中央値が 210 MHz で `Nanite::DrawGeometry` が 1.0〜7.3 ms と膨らんだ、で使えなかった。
 
-方法: 別の負荷として、WebGPU の compute を Worker から流し続けるページ(`G:\UE\NaniteBench\Scripts\gpu_burn.html`。使用率を約 4 割にする)をブラウザで動かしたまま、UE を単独で起動して `profile_maps.py`(PIE で 75 秒落ち着かせてから `ProfileGPU` を各マップ 5 回)を流した。計測中の GPU の動作周波数は中央値 **1785 MHz**(p10 1050 MHz、最大 2535 MHz 超)、使用率の中央値 38%。この負荷は UE の pass と時間を分け合うので、UE の値は「各マップ 5 回の最小・中央値」で見る(負荷が重なると増えるだけなので、最小が真値に近い)。
+方法: 別の負荷として、WebGPU の compute を Worker から流し続けるページ(`G:\UE\NaniteBench\Scripts\gpu_burn.html`。使用率を約 4 割にする)をブラウザで動かしたまま、UE を単独で起動して `profile_maps.py`(PIE で 75 秒落ち着かせてから `ProfileGPU` を各マップ 5 回)を流した。計測中の GPU の動作周波数は中央値 **1785 MHz**(p10 1050 MHz、最大 2535 MHz 超)、使用率の中央値 38%。この負荷は UE の pass と時間を分け合うので、UE の値は「各マップ 5 回の最小・中央値」で見る(負荷の影響を受ける可能性があり、最小値が真値に近いかは未確認)。
 
 UE 5.8 の Nanite(100 万三角形の滑らかな球、内部解像度 914×459、`ProfileGPU`、ms):
 
@@ -92,12 +92,14 @@ UE 5.8 の Nanite(100 万三角形の滑らかな球、内部解像度 914×459�
 | うち `NodeAndClusterCull`(中央値) | 0.069 | 0.087 | 0.096 |
 | うち `Nanite::Streaming`(中央値) | 0.081 | 0.084 | 0.084 |
 
-2026-10-20 の値(`DrawGeometry` 0.33 ms、`NodeAndClusterCull` 0.043 ms/パス)と同じ範囲で、**当時の値は、動作周波数が高い状態で取れていた**と確認できた。
+2026-10-20 の値(`DrawGeometry` 0.33 ms、`NodeAndClusterCull` 0.043 ms/パス)と同じ範囲で、当時の値が高い動作周波数で得られたかは、当時の周波数記録がないため確定できない。
 
-VG(同じメッシュ、1920×1080、`-burn -unlit`、選択 + 描画 + HZB + 2 パス目の選択の合計): far 約 0.11 / mid 約 0.17 / near 約 0.14 ms。Nanite の `DrawGeometry`(0.26〜0.36 ms)と並べると、**VG は約 2 倍速い**。ただし、(a) VG は Unlit(材質の画素 shader を除く)、Nanite の `DrawGeometry` も材質を評価しない(VisBuffer まで)ので対応する、(b) 内部解像度は VG が 1920×1080 で Nanite の 914×459 より画素が約 5 倍多い(VG に不利)、(c) Nanite は `Nanite::Streaming`(約 0.08 ms)を含み、VG の合計は streaming の確認(feedback の読み戻し)を含まない(VG に有利)。streaming を除いても Nanite は 0.18〜0.28 ms で、VG が速い。UE 側は、他の負荷と時間を分け合っているので、実際はもう少し小さい可能性がある(最小値を使って緩和した)。「4〜5 倍遅い」は、この比較で完全に否定された。
+VG(同じメッシュ、1920×1080 と記録、元 Unity 計測ログ未確認、`-burn -unlit`、選択 + 描画 + HZB + 2 パス目の選択の合計): far 約 0.11 / mid 約 0.17 / near 約 0.14 ms。Nanite の `DrawGeometry`(0.26〜0.36 ms)との単純比では約 2 倍の差だが、同条件比較ではない。ただし、(a) VG は Unlit(材質の画素 shader を除く)、Nanite の `DrawGeometry` も材質を評価しない(VisBuffer まで)ので対応する、(b) Nanite は 914×459、VG は 1920×1080 との記載があるが元 Unity 計測ログ未確認（1920×1080 なら画素数は約 5 倍）、(c) Nanite は `Nanite::Streaming`(約 0.08 ms)を含み、VG の合計は streaming の確認(feedback の読み戻し)を含まない(VG に有利)。streaming を単純に引いた参考値は 0.18〜0.28 ms だが、同一条件の速度差は確定できない。UE 側は外部負荷との競合が値に影響した可能性があり、最小値も競合のない値とは確認できない。旧「4〜5 倍遅い」は現行の優劣として採用しない。
 
-補足: 同じ日に、別のセッションが ffmpeg の OpenCL(使用率 98%)を負荷にして UE を計測し、`Nanite::DrawGeometry` が 0.82〜0.86 ms になった(Unity の開発用 README に記録)。負荷が GPU をほぼ埋めると、UE の pass が負荷と時間を分け合って上振れする。この回の負荷は使用率 38% で、値は 2026-10-20 の 0.33 ms と一致した。負荷を軽くするほど値が下がる向きは同じなので、真の値は最小値(0.26〜0.35 ms)かそれ以下と読む。VG は競合の無い状態で測っているので、UE に不利な比較(UE の方が遅く見える側)に偏っているかは、UE 内で毎フレームの負荷を足す(同じ pass の中で周波数を保つ)方法で確かめるのが確実。
+補足: 同じ日に、別のセッションが ffmpeg の OpenCL(使用率 98%)を負荷にして UE を計測し、`Nanite::DrawGeometry` が 0.82〜0.86 ms になった(Unity の開発用 README に記録)。負荷が GPU をほぼ埋める条件では、UE の pass が負荷と時間を分け合い上振れした可能性がある。この回の負荷は使用率 38% で、値は 2026-10-20 の 0.33 ms と一致した。負荷を軽くするほど値が下がる向きは同じなので、最小値(0.26〜0.35 ms)も競合なしの真値と断定できない。VG 側の競合有無は原ログとの対応を含め未確認であり、UE に不利な比較(UE の方が遅く見える側)に偏っているかは、UE 内で毎フレームの負荷を足す(同じ pass の中で周波数を保つ)方法で確かめるのが確実。
+
+ローカルの `TestResults/VirtualGeometry/MeshBench/mesh-bench-1m-smooth-burn-unlit/result.json` は 2026-10-21 00:20 UTC の実行が FAILED で、全視点の描画数が 0。この実行から上記の比較値は検証できない。別条件の成功結果とは区別する。
 
 ## 6. 現在の位置(Nanite との比較)
 
-100 万三角形の滑らかな球、1920×1080、`-burn -unlit`: 選択 + 描画 + HZB(2 パス目)+ 選択(2 パス目)は far 約 0.11、mid 約 0.17、near 約 0.14 ms(300 万三角形のノイズ球は far 約 0.18、10M は約 0.23)。Nanite の `DrawGeometry` は 0.33 ms(2026-10-20、UE 5.8、内部解像度 914×459、streaming 約 0.085 ms を含む。動作周波数の条件は不明)。上の第 5 節のとおり、UE を周波数を保った条件で取り直した結果、**VG は約 2 倍速い**(VG 0.11〜0.17 ms、Nanite の `DrawGeometry` 0.26〜0.36 ms)。
+100 万三角形の滑らかな球、1920×1080 と記録（元 Unity 計測ログ未確認）、`-burn -unlit`: 選択 + 描画 + HZB(2 パス目)+ 選択(2 パス目)は far 約 0.11、mid 約 0.17、near 約 0.14 ms(300 万三角形のノイズ球は far 約 0.18、10M は約 0.23)。Nanite の `DrawGeometry` は 0.33 ms(2026-10-20、UE 5.8、内部解像度 914×459、streaming 約 0.085 ms を含む。動作周波数の条件は不明)。上の第 5 節のとおり、UE を周波数を保った条件で取り直した結果、**単純比較値**は VG 0.11〜0.17 ms、Nanite の `DrawGeometry` 0.26〜0.36 ms だが、条件差があり優劣は未確定。

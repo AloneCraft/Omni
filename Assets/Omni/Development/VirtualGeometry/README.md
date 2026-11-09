@@ -162,6 +162,8 @@ batchmode の確認は、Editor が落ち着く(20 秒、コンパイルも impo
 
 ### Nanite（UE 5.8）との比較（2026-10-20）
 
+以下は計測条件の異なる参考値であり、同条件の性能比較ではない。ローカルの `TestResults/VirtualGeometry/MeshBench/mesh-bench-1m-smooth-burn-unlit/result.json` は 2026-10-21 00:20 UTC の実行が FAILED で、3 視点とも描画数が 0 のため、この実行を性能比較の根拠に使えない。別の成功実行と混同しない。
+
 同じ式の変位球（滑らか、100 万三角形、`MeshBenchGeometry`）を UE 5.8 に取り込み、Nanite で描いて、`ProfileGPU` の内訳と Unity の VG の計測台を並べた。RTX 4060 Ti、DX12（UE は SM6）。UE のプロジェクトとスクリプトは `G:\UE\NaniteBench`（リポジトリの外）。視点は計測台と同じ（球の中心から 3.2 / 1.6 / 1.25 m）、FOV は横 79.7°（縦 50° 相当）。
 
 | GPU 時間（ms、中央値） | far | mid | near |
@@ -182,7 +184,7 @@ batchmode の確認は、Editor が落ち着く(20 秒、コンパイルも impo
   | mid | 0.045 | 0.140 | 0.095 | 0.031 | 約 0.31 |
   | near | 0.044 | 0.101 | 0.099 | 0.030 | 約 0.27 |
 
-  Nanite の `DrawGeometry` 0.33 ms、`NodeAndClusterCull` 約 0.045 ms/パスと並べると、**選択は Nanite の 1 パス分の cull(0.043)と同程度、合計は同程度かやや小さい**。UE も、GPU の動作周波数を保つ負荷(`G:\UE\NaniteBench\Scripts\gpu_burn.html`)をかけて取り直した(2026-10-21。計測中の中央値 1785 MHz): `Nanite::DrawGeometry` は far 0.257〜0.282 / mid 0.339〜0.354 / near 0.346〜0.359 ms(最小〜中央値)で、2026-10-20 の 0.33 ms と同じ範囲だった。**VG の合計(far 約 0.11 / mid 約 0.17 / near 約 0.14 ms)は Nanite の約半分**。内部解像度は Nanite 914×459、VG 1920×1080(VG に不利)、Nanite は `Nanite::Streaming` 約 0.08 ms を含む(VG に有利)。**「4〜5 倍遅い」は撤回する**。詳細は `Docs/Plans/VirtualGeometryNaniteTechniques.md` の第 5 節。300 万三角形のノイズ球(`mesh-bench-3m-burn`)は、選択 0.10、描画 0.11〜0.17、HZB 0.08〜0.10、2 パス目の選択 0.06 で、合計 0.35〜0.43 ms。
+  Nanite の `DrawGeometry` 0.33 ms、`NodeAndClusterCull` 約 0.045 ms/パスと並べると、数値を並べた参考値であり、条件差があるため性能の優劣は判断できない。UE も、GPU の動作周波数を保つ負荷(`G:\UE\NaniteBench\Scripts\gpu_burn.html`)をかけて取り直した(2026-10-21。計測中の中央値 1785 MHz): `Nanite::DrawGeometry` は far 0.257〜0.282 / mid 0.339〜0.354 / near 0.346〜0.359 ms(最小〜中央値)で、2026-10-20 の 0.33 ms と同じ範囲だった。VG の合計は far 約 0.11 / mid 約 0.17 / near 約 0.14 ms と記録されているが、対応する成功実行は未確認。内部解像度は Nanite 914×459、VG は 1920×1080 と記録されているが該当する成功実行との対応は未確認、Nanite は `Nanite::Streaming` 約 0.08 ms を含む(VG に有利)。**「4〜5 倍遅い」は撤回する**。詳細は `Docs/Plans/VirtualGeometryNaniteTechniques.md` の第 5 節。300 万三角形のノイズ球(`mesh-bench-3m-burn`)は、選択 0.10、描画 0.11〜0.17、HZB 0.08〜0.10、2 パス目の選択 0.06 で、合計 0.35〜0.43 ms。
 - **Nanite の技法を取り入れた試行(2026-10-21、UE 5.8 のシェーダーを読み、考え方だけ取り入れた。コードは写していない)**:
   - **HZB の構築を複数段まとめにした**(`VirtualGeometryHzb.compute` の `BuildMips`。UE の `HZB.usf` と同じ技法: 1 group が 16x16 を受け持ち、2x2 の読みで最初の段を書き、残りの段は groupshared で縮める)。1 dispatch で 3〜4 段を作るので、dispatch と段ごとの同期が 11 回から 4 回に減る。`-burn`、1m-smooth、2 パス目の HZB: **far 0.072 → 0.042 ms、mid 0.100 → 0.055、near 0.103 → 0.058(約 4 割減)**。遮蔽の統計(`CULL` 行)と描いた三角形は従来方式(`-hzblegacy`)と完全に一致。書き込み先の storage texture は 4 つまで(WebGPU の既定の上限)。
   - **Nanite の技法の一覧と、試した結果は `Docs/Plans/VirtualGeometryNaniteTechniques.md`**。Nanite 方式のソフトウェアラスタ(cluster 単位の group + 64 bit atomic。`-swcluster`)は、LOD 誤差 0.5 px で far のハードウェア描画 0.098 ms に対し 0.082 ms、2 px では 0.062 に対し 0.071 ms で、損益の分かれ目は 1 px 前後。Omni の既定(2 px)では採用しない。
@@ -192,8 +194,8 @@ batchmode の確認は、Editor が落ち着く(20 秒、コンパイルも impo
   - **描画の時間の内訳**(`-unlit` で画素 shader を軽くする): Lit の描画は far 0.053 / mid 0.142 / near 0.113 ms、Unlit は 0.031 / 0.070 / 0.043 ms。**描画の時間の過半(最大 6 割)は材質の画素 shader**で、Nanite の `VisBuffer`(材質を評価しない)と比べるときは Unlit の値が対応する。Unlit で、選択 + 描画 + HZB(2 パス目)の合計は far 約 0.14 / mid 約 0.19 / near 約 0.18 ms(`-burn`)。Nanite の `DrawGeometry` は 0.33 ms(周波数の条件・解像度・streaming の有無が違い、対等ではない)。
 - VG は 3 回の計測の中央値（`mesh-bench-1m-smooth`）。VG の選択 pass は、同じ設定でも回ごとに最大 2 倍動く（far の選択 0.45 / 0.96 / 1.01 ms）。差は GPU の動作状態と推定する。
 - 描いた三角形は VG が far 8.5 万、mid 1.5 万、near 7.9 千。Nanite 側の三角形数は取っていない。
-- **VG は Nanite の約 4〜5 倍の GPU 時間**（選択と cull だけなら約 8〜20 倍）。cull の時間は解像度にほぼ依らないので、この比較は信頼できる。
-- 比較の限界: Nanite の内部解像度は 914×459、VG の計測台は **1920×1080**(時間を測る frame は Editor の Game View。2026-10-21 に `RESOLUTION` 行で確認。640×360 は撮影した画像の大きさで、時間の計測とは別。以前の「640×360」の記述は誤り)で、VG の方が画素は約 5 倍。Nanite の影（約 0.65 ms）は含めていない。Nanite は毎フレームのストリーミングの確認（`Nanite::Streaming`、約 0.085 ms）も含む。
+- 当時の単純比は VG が Nanite の約 4〜5 倍（選択と cull は約 8〜20 倍）だが、条件差があり現行の優劣を示さない。
+- 比較の限界: Nanite の内部解像度は 914×459。VG の 1920×1080 の記録はあるが、比較対象の成功実行との対応は未確認。Nanite の影（約 0.65 ms）は含めていない。Nanite は毎フレームのストリーミングの確認（`Nanite::Streaming`、約 0.085 ms）も含む。
 - Nanite のシェーダーを読んで分かったこと（コードは写さない）: LOD は cluster ごとに独立に判定する。木は DAG とは別の BVH（子 4〜8）で、各ノードは「子の cluster の親の誤差の最大値」を持ち、降りる前に LOD・視錐台・HZB を判定して部分木を捨てる。直列の長さは BVH の深さ（約 6〜8 段）で、段ごとの dispatch の約 23 回より短い。Nanite 自身も、木の高さぶんの依存が小さい〜中規模のシーンで支配的になると書いている。
 - **独立な細分化の判定（案 B+H、既定、2026-10-20）**: 細分化の可否を、最粗の段から順に求める（約 18〜23 段の dispatch が直列）のをやめ、全 group を 1 回の dispatch で、group ごとに独立に判定する（`VirtualGeometrySelect.compute` の `_VGIndependentCut`、`VirtualGeometryDiagnostics.IndependentCut`）。Nanite の cluster ごとの独立な判定に当たる。
   - **整合の条件 1（変換器）**: 親の group の誤差を子の 1.25 倍以上にする（`VirtualGeometryBuilder.MinimumErrorGrowth`、`BuilderVersion` 12 以上、`VirtualGeometryMeshAsset.IndependentCutBuilderVersion`）。ヒステリシス h=0.1 で独立に判定しても、「子は細分化、親は細分化しない」の矛盾が起きない条件は、親の誤差 ≥ 子の誤差 × (1+h)/(1−h)（1.223）。ヒステリシスの状態は group 自身の前フレームの状態だけ。

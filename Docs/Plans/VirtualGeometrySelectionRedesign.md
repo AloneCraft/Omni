@@ -1,8 +1,8 @@
 # VG の階層選択を速くする設計メモ（2026-10-20、未実装）
 
-## 問題（事実）
+## 設計当時の観測（現行の優劣を示さない）
 
-- 同じ 100 万三角形のメッシュで、Nanite（UE 5.8）の `Nanite::DrawGeometry` は約 0.33 ms、VG は選択 + 描画 + HZB で 1.5〜1.8 ms（約 4〜5 倍）。選択だけなら約 0.8〜1.0 ms 対 Nanite の cull 約 0.09 ms（2 パスぶん）で、8〜20 倍（`Assets/Omni/Development/VirtualGeometry/README.md` の「Nanite（UE 5.8）との比較」）。
+- 同じ 100 万三角形のメッシュで、Nanite（UE 5.8）の `Nanite::DrawGeometry` は約 0.33 ms、VG は選択 + 描画 + HZB で 1.5〜1.8 ms（当時の単純比は約 4〜5 倍）。選択だけなら約 0.8〜1.0 ms 対 Nanite の cull 約 0.09 ms（2 パスぶん）で、当時の単純比は 8〜20 倍。最適化前で周波数・解像度・負荷・計測範囲が揃わず、比較比率は撤回済み（`Assets/Omni/Development/VirtualGeometry/README.md` の「Nanite（UE 5.8）との比較」）。
 - 選ばれる cluster は 1,000〜2,500 個しかない。時間は作業量ではなく、約 23 段の dispatch の直列の長さ（段ごとの待ち）が支配的と推定する。
   - 裏づけ: 視錐台の外の group を細分化しない試験（作業量を減らす）は、出力が同じで、時間は変わらなかった（`-oldrefine` 比較、取り下げ済み）。
   - Nanite のシェーダーも、木の高さぶんの依存でレイテンシが決まると書いている（コードは写さない。考え方だけ参考にする）。
