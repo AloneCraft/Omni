@@ -125,7 +125,7 @@ namespace Omni.CosmicScale.Editor{
             if(text.StartsWith("poolcap:",StringComparison.Ordinal)){
                 // 診断用: 月の地形の pool の slot 数を一時的に変えて作り直す（Play 中。保存しない）。WebGPU は binding の上限（128 MiB）で約 900 slot になる（VirtualGeometryClusterSource.ResolveCapacity）ので、その状態の再現に使う。
                 int slots=(int)Number(text.Substring(8));
-                foreach(CosmicMoonTerrain terrain in UnityEngine.Object.FindObjectsByType<CosmicMoonTerrain>(FindObjectsSortMode.None)){
+                foreach(CosmicMoonTerrain terrain in UnityEngine.Object.FindObjectsByType<CosmicMoonTerrain>()){
                     var source=terrain.Source;if(source==null){continue;}
                     var so=new SerializedObject(source);so.FindProperty("poolCapacity").intValue=slots;so.ApplyModifiedPropertiesWithoutUndo();
                     source.Configure(source.Heights,source.Radius,source.MaximumLevel,source.TargetPixels);
@@ -136,7 +136,7 @@ namespace Omni.CosmicScale.Editor{
             }
             if(text.StartsWith("selbudget:",StringComparison.Ordinal)){
                 // 診断用: 月の地形の選択の上限（pool に対する割合）を一時的に変える（Play 中。保存しない）。
-                foreach(CosmicMoonTerrain terrain in UnityEngine.Object.FindObjectsByType<CosmicMoonTerrain>(FindObjectsSortMode.None)){if(terrain.Source!=null){terrain.Source.SelectedBudgetFraction=(float)Number(text.Substring(10));}}
+                foreach(CosmicMoonTerrain terrain in UnityEngine.Object.FindObjectsByType<CosmicMoonTerrain>()){if(terrain.Source!=null){terrain.Source.SelectedBudgetFraction=(float)Number(text.Substring(10));}}
                 return "selbudget="+text.Substring(10);
             }
             if(text=="layoutdefault"){
@@ -146,7 +146,7 @@ namespace Omni.CosmicScale.Editor{
             if(text=="golftextures"){CosmicScaleTextureBuilder.CreateAssets();return "golf textures written";}
             if(text.StartsWith("targetpx:",StringComparison.Ordinal)){
                 // 診断用: 月の地形の画面の誤差の目標（画素）を一時的に変える（Play 中。保存しない）。
-                foreach(CosmicMoonTerrain terrain in UnityEngine.Object.FindObjectsByType<CosmicMoonTerrain>(FindObjectsSortMode.None)){if(terrain.Source!=null){terrain.Source.TargetPixels=(float)Number(text.Substring(9));}}
+                foreach(CosmicMoonTerrain terrain in UnityEngine.Object.FindObjectsByType<CosmicMoonTerrain>()){if(terrain.Source!=null){terrain.Source.TargetPixels=(float)Number(text.Substring(9));}}
                 return "targetpx="+text.Substring(9);
             }
             if(text=="status"){return Status();}
@@ -226,7 +226,7 @@ namespace Omni.CosmicScale.Editor{
                 // 月の VG の地形の状態（描いた Cell の数、接地の領域、接地の解、CPU の時間）。
                 var report=new StringBuilder();
                 report.Append("brgMode="+Omni.BatchRendering.RadialBatchRendererRegistry.Mode+" registered="+Omni.BatchRendering.RadialBatchRendererRegistry.RegisteredRendererCount);
-                foreach(CosmicMoonTerrain terrain in UnityEngine.Object.FindObjectsByType<CosmicMoonTerrain>(FindObjectsSortMode.None)){
+                foreach(CosmicMoonTerrain terrain in UnityEngine.Object.FindObjectsByType<CosmicMoonTerrain>()){
                     var source=terrain.Source;
                     report.Append("\n"+terrain.name+": initialized="+terrain.Initialized+" init="+terrain.InitializeMilliseconds.ToString("0")+"ms landingSolved="+terrain.LandingSolved+" landing="+terrain.LandingMilliseconds.ToString("0")+"ms");
                     if(source!=null){

@@ -252,7 +252,7 @@ namespace Omni.EarthToMoon.Editor{
             var director=UnityEngine.Object.FindAnyObjectByType<EarthToMoonDirector>();
             if(director==null){throw new InvalidOperationException("EarthToMoonDirectorがSceneにありません。");}
             L.Transform moonRoot=null;
-            foreach(L.Transform candidate in UnityEngine.Object.FindObjectsByType<L.Transform>(FindObjectsInactive.Include,FindObjectsSortMode.None)){
+            foreach(L.Transform candidate in UnityEngine.Object.FindObjectsByType<L.Transform>(FindObjectsInactive.Include)){
                 if(candidate.name=="MoonRoot"&&candidate.gameObject.scene==scene){moonRoot=candidate;break;}
             }
             if(moonRoot==null){throw new InvalidOperationException("MoonRootがSceneにありません。");}
@@ -311,7 +311,7 @@ namespace Omni.EarthToMoon.Editor{
             var earthRoot=earthSurface.gameObject;
             int removed=0;
             var doomed=new List<GameObject>();
-            foreach(Transform t in UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsInactive.Include,FindObjectsSortMode.None)){
+            foreach(Transform t in UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsInactive.Include)){
                 if(t.gameObject.scene!=scene){continue;}
                 if(t.name.StartsWith("EarthFallback_",StringComparison.Ordinal)||t.name=="SeaPatch"){doomed.Add(t.gameObject);}
             }

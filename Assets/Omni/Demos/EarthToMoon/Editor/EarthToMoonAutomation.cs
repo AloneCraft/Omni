@@ -665,7 +665,7 @@ namespace Omni.EarthToMoon.Editor{
             double from=double.Parse(p[0],CultureInfo.InvariantCulture),to=double.Parse(p[1],CultureInfo.InvariantCulture),step=double.Parse(p[2],CultureInfo.InvariantCulture);
             var director=FindDirector();
             L.Transform ship=null;
-            foreach(L.Transform t in UnityEngine.Object.FindObjectsByType<L.Transform>(FindObjectsSortMode.None)){if(t.name=="TransferShip"){ship=t;break;}}
+            foreach(L.Transform t in UnityEngine.Object.FindObjectsByType<L.Transform>()){if(t.name=="TransferShip"){ship=t;break;}}
             if(ship==null){throw new InvalidOperationException("TransferShipがありません。");}
             double min=double.MaxValue,max=0;int n=0;
             for(double t=from;t<=to;t+=step){
@@ -686,7 +686,7 @@ namespace Omni.EarthToMoon.Editor{
             double from=double.Parse(p[0],CultureInfo.InvariantCulture),to=double.Parse(p[1],CultureInfo.InvariantCulture);
             var director=FindDirector();
             L.Transform ship=null;
-            foreach(L.Transform t in UnityEngine.Object.FindObjectsByType<L.Transform>(FindObjectsSortMode.None)){if(t.name=="TransferShip"){ship=t;break;}}
+            foreach(L.Transform t in UnityEngine.Object.FindObjectsByType<L.Transform>()){if(t.name=="TransferShip"){ship=t;break;}}
             if(ship==null){throw new InvalidOperationException("TransferShipがありません。");}
             director.Seek(from);director.TogglePause();
             s_ShipLive=new ShipLive{To=to,Ship=ship,Director=director,Deadline=EditorApplication.timeSinceStartup+300};
