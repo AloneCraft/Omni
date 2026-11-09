@@ -21,6 +21,7 @@
    - 元の風などの keyword を保持した sidecar に `DOTS_INSTANCING_ON` を有効化し、URP を選択したスコープ内で全 Pass を `ShaderUtil.CompilePass(material, pass, true)` により同期検査する。`true` は完了待ち。`ShaderUtil.GetShaderMessages` に Error があれば `DirectDraw` にする。
    - 検査前後に `ShaderUtil.ClearShaderMessages` を呼ばない。既に失敗した variant は再コンパイルされず、診断だけを消すと失敗を見逃す（段階1の実験Cで確認）。検査不能・生成例外は準備失敗を維持する。
    - 結果は `DependencyHash`（既存、元 Material・BRG Shader・基礎 Shader から計算）をキーに使い、変わらない間は再コンパイルしない（`IsEntryCurrent`）。
+   - 生成器 schema は `radial-base-v8-direct-draw-all-passes`。既存 entry は一度再検査する。通常描画へ回した Material も準備用収集に残し、依存変更後は再検査して、再検査に成功した Shader は、ほかの所有条件を満たせば BRG の対象へ戻る。
    - Warning を 1 回だけ出す（Material 名、Shader 名、最初のエラー行）。握りつぶさない。
 3. **実行時（Editor の Play と Player 共通）の扱い**（`RadialSceneBatchBackend.Build.cs`）
    - Renderer を評価する前（resident を取得する前）に、その Renderer の全 slot の Material を manifest で引き、1 つでも `DirectDraw` ならその Renderer を所有せず、通常の経路に残す。
