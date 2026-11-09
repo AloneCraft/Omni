@@ -1659,6 +1659,8 @@ namespace Omni
             if (change == UnityEditor.PlayModeStateChange.ExitingEditMode ||
                 change == UnityEditor.PlayModeStateChange.ExitingPlayMode)
             {
+                // Terrainパッチの一時非表示をPlay切替時のScene状態へ持ち込まない。
+                RadialTerrainPatchRegistry.ReleaseAll();
                 RestoreAllCameraOverrides();
                 Omni.Logical.RenderProxyRegistry.RestoreAll();
                 RestoreCameraScopedBounds();
@@ -6620,8 +6622,10 @@ namespace Omni
                 return;
             }
 
+            // 明示投影は外部の所有物なので、物理カメラのレンズ値で置換しない。
             bool projectionOverrideRequired =
-                newNear!=camera.nearClipPlane||newFar!=far;
+                (newNear!=camera.nearClipPlane||newFar!=far) &&
+                (!camera.usePhysicalProperties || RadialCameraProjectionOverrides.HasAutomaticProjection(camera));
             using (OmniPerformanceMarkers.RadialCameraProjectionClipDiagnostics.Auto())
             {
                 Omni.Logical.OmniCullingDebug.NoteProjectionClip(
@@ -6640,8 +6644,7 @@ namespace Omni
                 return;
             }
 
-            Matrix4x4 projection = Matrix4x4.Perspective(
-                camera.fieldOfView, camera.aspect, newNear, newFar);
+            Matrix4x4 projection = BuildPerspectiveProjection(camera, newNear, newFar);
             using (OmniPerformanceMarkers.RadialCameraProjectionClipApply.Auto())
             {
                 if (synchronizeCameraClipPlanes)
@@ -6757,8 +6760,12 @@ namespace Omni
                 return fallback;
             }
 
-            if (!Omni.Logical.NearClipMath.TryGetPerspectiveCosMinAngle(
-                    camera.fieldOfView,camera.aspect,out float cosMinAngle))
+            float cosMinAngle;
+            bool hasCornerAngle = camera.usePhysicalProperties
+                ? TryGetPhysicalPerspectiveCosMinAngle(camera, out cosMinAngle)
+                : Omni.Logical.NearClipMath.TryGetPerspectiveCosMinAngle(
+                    camera.fieldOfView, camera.aspect, out cosMinAngle);
+            if (!hasCornerAngle)
             {
                 NoteUnresolvedNearClip(camera,orthographic:false);
                 return fallback;
@@ -6791,6 +6798,29 @@ namespace Omni
                 camera,resolved:true,hardwarePlaneMatches:false,orthographic:false,logicalNear,
                 candidate,camera.nearClipPlane,cosMinAngle,underClipRatio);
             return candidate;
+        }
+
+        internal static Matrix4x4 BuildPerspectiveProjection(Camera camera, float near, float far)
+        {
+            if (!camera.usePhysicalProperties)
+            {
+                return Matrix4x4.Perspective(camera.fieldOfView, camera.aspect, near, far);
+            }
+
+            Camera.CalculateProjectionMatrixFromPhysicalProperties(
+                out Matrix4x4 projection, camera.focalLength, camera.sensorSize, camera.lensShift,
+                near, far, new Camera.GateFitParameters(camera.gateFit, camera.aspect));
+            return projection;
+        }
+
+        internal static bool TryGetPhysicalPerspectiveCosMinAngle(Camera camera, out float cosMinAngle)
+        {
+            Matrix4x4 projection = BuildPerspectiveProjection(camera, camera.nearClipPlane, camera.farClipPlane);
+            // NDC の両端を視線の傾きへ戻し、光軸から最も離れる非対称錐台の隅を求める。
+            float horizontal = (1f + Mathf.Abs(projection.m02)) / Mathf.Abs(projection.m00);
+            float vertical = (1f + Mathf.Abs(projection.m12)) / Mathf.Abs(projection.m11);
+            cosMinAngle = 1f / Mathf.Sqrt(1f + horizontal * horizontal + vertical * vertical);
+            return float.IsFinite(cosMinAngle) && cosMinAngle > 0f && cosMinAngle <= 1f;
         }
 
         /// <summary>論理 Near Clip を解決できなかったことを記録します。</summary>

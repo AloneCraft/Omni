@@ -24,16 +24,19 @@ namespace Omni
             internal readonly Matrix4x4 ProjectionMatrix;
             internal readonly bool RestoreAutomaticProjection;
             internal readonly bool UseAutomaticProjectionDuringOverride;
+            internal readonly bool UsePhysicalProperties;
 
             internal CameraProjectionState(Camera camera)
             {
                 this.NearClipPlane=camera.nearClipPlane;
                 this.FarClipPlane=camera.farClipPlane;
                 this.ProjectionMatrix=camera.projectionMatrix;
+                this.UsePhysicalProperties=camera.usePhysicalProperties;
                 // Scene Viewはdockやoverlayの変更でaspectが変わります。保存行列を代入して
                 // 戻すとcustom projectionとして固定され、軸ギズモを含む画面が伸びるため、
                 // 描画後はUnityの自動投影へ所有権を戻します。
                 bool hadAutomaticProjection=
+                    this.UsePhysicalProperties||
                     camera.cameraType==CameraType.SceneView||
                     IsAutomaticProjection(camera,in this.ProjectionMatrix);
                 this.RestoreAutomaticProjection=hadAutomaticProjection;
@@ -45,9 +48,25 @@ namespace Omni
         }
 
         /// <summary>
-        /// 現在行列がCameraの自動生成値かを、所有権を元へ戻した上で判定します。
-        /// custom行列だった場合は同じビット列を直ちに再適用します。
+        /// 物理モードは ResetProjectionMatrix で解除されるため、現在のモードから判定します。
+        /// 非物理モードの明示投影は従来の行列比較で判定します。
         /// </summary>
+        internal static bool HasAutomaticProjection(Camera camera)
+        {
+            if (s_ProjectionStates.TryGetValue(camera, out CameraProjectionState state))
+            {
+                return state.RestoreAutomaticProjection;
+            }
+
+            if (camera.usePhysicalProperties || s_ProjectionOverridden.Contains(camera))
+            {
+                return true;
+            }
+
+            Matrix4x4 currentProjection = camera.projectionMatrix;
+            return IsAutomaticProjection(camera, in currentProjection);
+        }
+
         private static bool IsAutomaticProjection(
             Camera camera,in Matrix4x4 currentProjection)
         {
@@ -66,6 +85,15 @@ namespace Omni
             }
 
             return isAutomatic;
+        }
+
+        private static void RestoreAutomaticProjection(Camera camera, bool physical)
+        {
+            camera.ResetProjectionMatrix();
+            if (physical)
+            {
+                camera.usePhysicalProperties = true;
+            }
         }
 
         private static bool MatricesAreBitwiseEqual(
@@ -121,7 +149,7 @@ namespace Omni
             // 行列の明示代入で同期を代替すると巨大Scene Viewのnative cullingが破綻します。
             if(projectionState.UseAutomaticProjectionDuringOverride)
             {
-                camera.ResetProjectionMatrix();
+                RestoreAutomaticProjection(camera, projectionState.UsePhysicalProperties);
                 camera.nearClipPlane=near;
                 camera.farClipPlane=far;
             }
@@ -135,10 +163,14 @@ namespace Omni
         }
 
         /// <summary>
-        /// clip値を同期しない既存経路の投影を追跡します。元のclip状態は新たに保存しません。
+        /// clip値を同期しない経路です。物理投影は明示行列で一時的に失うモードも保存します。
         /// </summary>
         internal static void ApplyMatrixOnly(Camera camera,Matrix4x4 projection)
         {
+            if (camera.usePhysicalProperties && !s_ProjectionStates.ContainsKey(camera))
+            {
+                s_ProjectionStates.Add(camera, new CameraProjectionState(camera));
+            }
             camera.projectionMatrix=projection;
             s_ProjectionOverridden.Add(camera);
         }
@@ -170,12 +202,13 @@ namespace Omni
 
             float mappedNear=camera.nearClipPlane;
             float mappedFar=camera.farClipPlane;
-            bool mappedIsAutomatic=IsAutomaticProjection(camera,in mappedProjection);
+            bool mappedPhysical=camera.usePhysicalProperties;
+            bool mappedIsAutomatic=mappedPhysical||IsAutomaticProjection(camera,in mappedProjection);
             bool accepted=false;
             try
             {
                 camera.nearClipPlane=state.NearClipPlane;
-                camera.ResetProjectionMatrix();
+                RestoreAutomaticProjection(camera, state.UsePhysicalProperties);
                 Matrix4x4 physicalProjection=camera.projectionMatrix;
                 if(!RadialSplitProjectionContract.TryCreate(
                     in physicalProjection,in mappedProjection,out RadialSplitProjectionContract contract)||
@@ -202,7 +235,14 @@ namespace Omni
                 {
                     camera.nearClipPlane=mappedNear;
                     camera.farClipPlane=mappedFar;
-                    camera.ResetProjectionMatrix();
+                    if (mappedIsAutomatic)
+                    {
+                        RestoreAutomaticProjection(camera, mappedPhysical);
+                    }
+                    else
+                    {
+                        camera.projectionMatrix=mappedProjection;
+                    }
                     splitProjection=Vector4.zero;
                 }
             }
@@ -225,7 +265,7 @@ namespace Omni
                     camera.farClipPlane=state.FarClipPlane;
                     if (state.RestoreAutomaticProjection)
                     {
-                        camera.ResetProjectionMatrix();
+                        RestoreAutomaticProjection(camera, state.UsePhysicalProperties);
                     }
                     else
                     {

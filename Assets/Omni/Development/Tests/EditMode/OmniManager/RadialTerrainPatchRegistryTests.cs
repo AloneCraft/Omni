@@ -1,6 +1,8 @@
 using System.Collections.Generic;
+using System.Reflection;
 using NUnit.Framework;
 using Omni;
+using UnityEditor;
 using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests
@@ -87,6 +89,33 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(terrain.drawHeightmap, Is.True,
                 "backendを解除したら元のNative Terrain表示を復元します。");
             Assert.That(RadialTerrainPatchRegistry.TryGetDiagnostics(terrain, out _), Is.False);
+        }
+
+        [TestCase(PlayModeStateChange.ExitingEditMode, true)]
+        [TestCase(PlayModeStateChange.ExitingEditMode, false)]
+        [TestCase(PlayModeStateChange.ExitingPlayMode, true)]
+        [TestCase(PlayModeStateChange.ExitingPlayMode, false)]
+        public void PlayModeBoundary_ReleasesTerrainPatchesAndRestoresAuthoredVisibility(
+            PlayModeStateChange change, bool authoredDrawHeightmap)
+        {
+            Terrain terrain = CreateTerrain("Terrain before Play Mode boundary", 33);
+            terrain.drawHeightmap = authoredDrawHeightmap;
+            Assert.That(RadialTerrainPatchRegistry.TryActivate(terrain, out _), Is.True);
+            Assert.That(terrain.drawHeightmap, Is.False);
+
+            MethodInfo transition = typeof(RadialGlobalRenderSystem).GetMethod(
+                "OnPlayModeStateChanged", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(transition, Is.Not.Null);
+            transition.Invoke(null, new object[] { change });
+
+            Assert.That(terrain.drawHeightmap, Is.EqualTo(authoredDrawHeightmap));
+            Assert.That(RadialTerrainPatchRegistry.TryGetDiagnostics(terrain, out _), Is.False);
+            Assert.That(terrain.transform.childCount, Is.Zero);
+
+            // 所有を返した後は、次の境界でも利用者が設定した値を保持します。
+            terrain.drawHeightmap = !authoredDrawHeightmap;
+            transition.Invoke(null, new object[] { change });
+            Assert.That(terrain.drawHeightmap, Is.EqualTo(!authoredDrawHeightmap));
         }
 
         [Test]
