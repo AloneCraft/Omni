@@ -174,6 +174,8 @@ POM 有効時の各層の設定は `MoonDefinition` に置く。高さテクス�
 
 `MoonCellProperties` は、地形メッシュと同じ増幅層（細部・砂）の格子を Cell ごとに `_PlanetNoise{0,1}{A,B,C,D}` へ書く。シェーダーは `PlanetGradientNoise.hlsl` で両層の勾配を評価する。
 
+`MoonStreamingSetup.DetailEnabled` は、細部ノイズを法線と POM の変位に加える処理を切り替える。`DetailCompensate` は頂点法線で弱まった勾配の補正を切り替え、`DetailMinimumWeight`（既定値 0.12）は法線に加える帯域の重みの下限を定める。`PomResidualPixelScale`（既定値 1）は POM の変位に加える帯域の最短波長を調整する。
+
 ## 低解像度の補完(設計案、2026-10-19、未実装)
 
 方針(ユーザーの指示): 手に入る範囲で実データの解像度を上げ、足りない分を手続きのテクスチャ・メッシュ・POM・ノーマルマップ・色で補う。実データの解像度と画面の解像度の関係(計算値、垂直画角 55°・720 画素なら 1 画素 = 高度 × 0.00145):
