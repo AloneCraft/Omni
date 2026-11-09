@@ -119,8 +119,8 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(result.Contains(targetMaterial), Is.True);
             Assert.That(result.Contains(otherSceneMaterial), Is.False);
             Assert.That(result.Contains(dontSaveMaterial), Is.False);
-            Assert.That(inspectedMaterials, Does.Contain(targetMaterial));
-            Assert.That(inspectedMaterials, Does.Not.Contain(dontSaveMaterial));
+            Assert.That(inspectedMaterials.Contains(targetMaterial), Is.True);
+            Assert.That(inspectedMaterials.Contains(dontSaveMaterial), Is.False);
         }
 
         /// <summary>RoomScreensのAnimator対象Rendererへ除外マーカーを保存します。</summary>
