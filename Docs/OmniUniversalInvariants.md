@@ -5,6 +5,7 @@
 ## 座標と有限値への変換
 
 - `Logical` の `Scalar`、`Position3`、`Quaternion` と `Transform` の raw 値が位置・姿勢の正本である。Unity `Transform` は有限な表示 Proxy であり、正本ではない。
+- `Logical.Transform` の派生キャッシュはデシリアライズ後に必ず無効化する。Hot Reloadでprivateな有効フラグだけが復元されても、復元されないworld位置・基底を安全域判定に使わない。serialization callbackでは有効性だけを落とし、Unity APIや変更通知を呼ばない。
 - `Scalar` は Q95.96 の固定小数点（192 bit、3 limb）である。範囲は ±3.96×10²⁸ m、分解能は 2^-96 m ≈ 1.26×10⁻²⁹ m。回転の成分（`RotationScalar`）は Q1.126（128 bit、2 limb）である。保存値は位置・長さを 3 limb、回転を 2 limb で書き、位置・長さの 2 limb（旧 Q95.32）は同じ数値として読む。単位型（`Duration` など）も `Scalar` と同じ 192 bit の raw を使い、小数部のビット数は型ごとに固定する。
 - 巨大な絶対座標や精度を要する値を早期に `float` へ狭小化しない。Logical 空間で差分を求め、カメラ基準へ正規化した描画・Proxy・GPU 境界でだけ有限値へ変換する。
 - `Logical` の演算の丸め・範囲外・失敗条件は、各 API の XML コメントが実装と一致していなければならない。食い違いを見つけたら、実装が正しい場合は挙動を変えずに XML を直し、呼び出し元が守る契約は `Omni.Logical.LogicalAssert`（`UNITY_ASSERTIONS` が定義された Editor と Development Build でだけ検査し、リリースでは呼び出しごと除去される）で検出する。検査は違反をアサーションログで知らせるだけで、例外を投げず、戻り値と制御フローを変えない（検査の有無で結果が変わらない）。`Logical` の数学のソースは、Unity の外の `Tools/LogicalMathCheck`（Unity の管理アセンブリを参照するが Unity のエンジンは無く、`UNITY_ASSERTIONS` を定義しない）でもそのままコンパイルできる状態を保つ。
