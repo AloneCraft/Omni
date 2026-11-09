@@ -142,6 +142,11 @@ namespace Omni.NativeDraw.Generation
                 "        private IDisposable m_OmniDrawBinding;\n        private int _subMeshIndex = 0;");
             // Fully qualified IDisposable avoids changing the vendor's using/namespace structure.
             instancer = instancer.Replace("private IDisposable m_OmniDrawBinding;", "private System.IDisposable m_OmniDrawBinding;");
+            // The controller can bind depth before this clone initializes its visible chunks.
+            const string chunkRenderKernel = "            _kernelChunkRender = _grassComputeShader.FindKernel(\"ChunkRender\");";
+            const string computeClone = "            _grassComputeShader = GameObject.Instantiate(_settings.GrassComputeShader);";
+            instancer = ReplaceOnce(instancer, chunkRenderKernel + "\n", "");
+            instancer = ReplaceOnce(instancer, computeClone, computeClone + "\n" + chunkRenderKernel);
             instancer = ReplaceOnce(instancer, "            CreateColliderObject();",
                 "            CreateColliderObject();\n            m_OmniDrawBinding = " + BridgeType + ".Register(_parent, _material, _grassComputeShader);");
             instancer = ReplaceOnce(instancer, "            ChangeState(InstancerState.IDLE);",
@@ -150,6 +155,14 @@ namespace Omni.NativeDraw.Generation
             Add(changes, sourceRoot + "/Scripts/GrassInstancer.cs", inputs["Scripts/GrassInstancer.cs"], Encode(instancer));
 
             string controller = Decode(inputs["Scripts/GrassInstancerController.cs"]);
+            controller = ReplaceOnce(controller, "_cameraDepthTexture = Shader.GetGlobalTexture(\"_CameraDepthTexture\");",
+                "Texture depthTexture = Shader.GetGlobalTexture(\"_CameraDepthTexture\");");
+            controller = ReplaceOnce(controller, "if (_cameraDepthTexture.width == 4 && _cameraDepthTexture.height == 4)\n" +
+                "            {\n                return;",
+                "if (depthTexture == null || (depthTexture.width == 4 && depthTexture.height == 4))\n" +
+                "            {\n                _cameraDepthTexture = null;\n                return;");
+            controller = ReplaceOnce(controller, "instancer.SetCameraDepthTexture(_cameraDepthTexture);",
+                "instancer.SetCameraDepthTexture(depthTexture);");
             controller = ReplaceOnce(controller, "Vector3 cameraPosition = _cam.transform.position;",
                 "Vector3 cameraPosition = " + BridgeType + ".NativeCameraPosition(transform, _cam);");
             controller = ReplaceOnce(controller,
@@ -159,7 +172,8 @@ namespace Omni.NativeDraw.Generation
                 "Plane[] planes = " + BridgeType + ".NativeFrustumPlanes(transform, _cam);");
             const string renderEnd = "            }\n        }\n\n        void Update()";
             controller = ReplaceOnce(controller, renderEnd,
-                "            }\n            " + BridgeType + ".Apply(transform, _cam, Camera.current);\n        }\n\n        void Update()");
+                "            }\n            _cameraDepthTexture = depthTexture;\n            " +
+                BridgeType + ".Apply(transform, _cam, Camera.current);\n        }\n\n        void Update()");
             controller = StampCompilationIdentity(controller, "public class GrassInstancerController : MonoBehaviour\n    {", "GrassInstancerController");
             Add(changes, sourceRoot + "/Scripts/GrassInstancerController.cs", inputs["Scripts/GrassInstancerController.cs"], Encode(controller));
 

@@ -11,7 +11,8 @@ namespace Omni.NativeDraw.Generation
         {
             if (bytes == null) throw new ArgumentNullException(nameof(bytes));
             string target = Path.GetFullPath(path);
-            string staging = target + ".omni-" + Guid.NewGuid().ToString("N") + ".tmp";
+            // 復元用の長いファイル名を引き継がず、同じディレクトリーで置換する。
+            string staging = Path.Combine(Path.GetDirectoryName(target), ".omni-" + Guid.NewGuid().ToString("N") + ".tmp");
             try
             {
                 using (var file = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None))
