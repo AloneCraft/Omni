@@ -1,0 +1,26 @@
+{
+  "package-result.json": {
+    "localSource": "TestResults/AcceptanceIteration/release-package-aa9af167/result.json",
+    "sha256": "f1ec834dfcc2c2c6eff33db62b0f7597a885c075a62a063a7daceeadd906e920"
+  },
+  "guid-audit.json": {
+    "localSource": "TestResults/AcceptanceIteration/release-package-aa9af167/guid-audit.json",
+    "sha256": "dc8024a5e16c11ef93d54ad64e3e735058ae9909e2d7032bf880fd5ce7f600f0"
+  },
+  "release-validation.json": {
+    "localSource": "TestResults/AcceptanceIteration/release-package-aa9af167/static-release-validation.json",
+    "sha256": "d276b204ffe0ebcddc03c3b2a3dd4d773bffc6f9c278e4528b86d28b39a775c4"
+  },
+  "import-result.json": {
+    "localSource": "TestResults/AcceptanceIteration/signed-aa9af167-clean-import-retry01/result.json",
+    "sha256": "a2fd01ca49409fc38d1f9c203b3be5907632bd7972a0687fdd10619715bf3194"
+  },
+  "urp-audit.json": {
+    "localSource": "TestResults/AcceptanceIteration/signed-aa9af167-clean-import-retry01/urp-content-audit.json",
+    "sha256": "90908eb27a57acab75e2719dfdf7c7823e0dbb6ab10b75e1a4187dcda759f11c"
+  },
+  "import-inputs.json": {
+    "localSource": "TestResults/AcceptanceIteration/signed-aa9af167-clean-import-retry01/inputs.json",
+    "sha256": "5660caae1bbc8451c933b714e97e94fd4e246815e5f517455f0d700973cb0ab1"
+  }
+}

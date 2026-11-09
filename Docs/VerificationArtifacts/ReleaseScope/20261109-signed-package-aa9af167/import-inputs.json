@@ -1,0 +1,12 @@
+{
+  "coreSha256": "a9d20551a7604437ad35a1cb60ddb21a4dc9402ba6f76f949a543405e64ee51b",
+  "sampleSha256": "17a765ee60d5ead0d454800abb8abc5087fa757097bb09705e5344e07a6db31a",
+  "project": "F:\\CodexTemp\\omni-signed-aa9af167-clean-import-retry01",
+  "dependencies": {
+    "com.omni.rendering": "file:Omni-0.1.0.tgz",
+    "com.omni.rendering.demo-samples": "file:Omni.DemoSamples-0.1.0.tgz",
+    "com.omni.rendering.samples": "file:Omni.Samples-0.1.0.tgz"
+  },
+  "quickStartSha256": "ddf65948bfb8036cb60f173e16f632f9e4cd20ea6239a9cbcc97d6eff9a2829c",
+  "scope": "signed Core; clean UPM import and scene load; no rendering, Player, or redistribution validation"
+}

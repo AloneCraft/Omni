@@ -1,0 +1,102 @@
+{
+  "coreSha256": "a9d20551a7604437ad35a1cb60ddb21a4dc9402ba6f76f949a543405e64ee51b",
+  "scope": "Static archive build and validation only",
+  "stages": {
+    "quick-start": {
+      "command": [
+        "C:\\Python314\\python.exe",
+        "-B",
+        "Packaging/build_packages.py",
+        "samples",
+        "--version",
+        "0.1.0",
+        "--out",
+        "G:\\Unity\\6.6\\Omni\\TestResults\\AcceptanceIteration\\release-package-aa9af167"
+      ],
+      "exitCode": 0,
+      "seconds": 0.232
+    },
+    "standalone-demo": {
+      "command": [
+        "C:\\Python314\\python.exe",
+        "-B",
+        "Packaging/build_packages.py",
+        "demo",
+        "--version",
+        "0.1.0",
+        "--out",
+        "G:\\Unity\\6.6\\Omni\\TestResults\\AcceptanceIteration\\release-package-aa9af167",
+        "--core-tgz",
+        "G:\\Unity\\6.6\\Omni\\TestResults\\Distribution\\com.omni.rendering-0.1.0.tgz"
+      ],
+      "exitCode": 1,
+      "seconds": 23.099
+    },
+    "static-release": {
+      "command": [
+        "C:\\Python314\\python.exe",
+        "-B",
+        "Packaging/validate_packages.py",
+        "--version",
+        "0.1.0",
+        "--dir",
+        "G:\\Unity\\6.6\\Omni\\TestResults\\AcceptanceIteration\\release-package-aa9af167",
+        "--report",
+        "G:\\Unity\\6.6\\Omni\\TestResults\\AcceptanceIteration\\release-package-aa9af167\\static-release-validation.json"
+      ],
+      "exitCode": 1,
+      "seconds": 1.908
+    },
+    "installable-demo": {
+      "command": [
+        "C:\\Python314\\python.exe",
+        "-B",
+        "Packaging/build_packages.py",
+        "demo-samples",
+        "--version",
+        "0.1.0",
+        "--out",
+        "G:\\Unity\\6.6\\Omni\\TestResults\\AcceptanceIteration\\release-package-aa9af167",
+        "--core-tgz",
+        "G:\\Unity\\6.6\\Omni\\TestResults\\Distribution\\com.omni.rendering-0.1.0.tgz",
+        "--core-sha256",
+        "a9d20551a7604437ad35a1cb60ddb21a4dc9402ba6f76f949a543405e64ee51b"
+      ],
+      "exitCode": 0,
+      "seconds": 32.25
+    },
+    "static-demo": {
+      "command": [
+        "C:\\Python314\\python.exe",
+        "-B",
+        "Packaging/validate_demo_sample.py",
+        "--core",
+        "G:\\Unity\\6.6\\Omni\\TestResults\\Distribution\\com.omni.rendering-0.1.0.tgz",
+        "--sample",
+        "G:\\Unity\\6.6\\Omni\\TestResults\\AcceptanceIteration\\release-package-aa9af167\\Omni.DemoSamples-0.1.0.tgz",
+        "--version",
+        "0.1.0"
+      ],
+      "exitCode": 0,
+      "seconds": 2.093
+    }
+  },
+  "artifacts": {
+    "Omni-0.1.0.tgz": {
+      "bytes": 15442459,
+      "sha256": "a9d20551a7604437ad35a1cb60ddb21a4dc9402ba6f76f949a543405e64ee51b"
+    },
+    "Omni.Demo-0.1.0.zip": {
+      "bytes": 322419515,
+      "sha256": "2189c7f1d9e5884630ca78e0ab2ee8d3e85f631d98f425676b84a104a8ff2f34"
+    },
+    "Omni.DemoSamples-0.1.0.tgz": {
+      "bytes": 486146734,
+      "sha256": "17a765ee60d5ead0d454800abb8abc5087fa757097bb09705e5344e07a6db31a"
+    },
+    "Omni.Samples-0.1.0.tgz": {
+      "bytes": 8548,
+      "sha256": "ddf65948bfb8036cb60f173e16f632f9e4cd20ea6239a9cbcc97d6eff9a2829c"
+    }
+  }
+}

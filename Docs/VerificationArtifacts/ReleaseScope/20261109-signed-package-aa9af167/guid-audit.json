@@ -1,0 +1,35 @@
+{
+  "guidCounts": {
+    "Omni-0.1.0.tgz": 1081,
+    "Omni.Samples-0.1.0.tgz": 12,
+    "Omni.DemoSamples-0.1.0.tgz": 1436
+  },
+  "internalDuplicates": {
+    "Omni-0.1.0.tgz": {},
+    "Omni.Samples-0.1.0.tgz": {},
+    "Omni.DemoSamples-0.1.0.tgz": {}
+  },
+  "crossArchiveDuplicates": [
+    {
+      "archives": [
+        "Omni-0.1.0.tgz",
+        "Omni.Samples-0.1.0.tgz"
+      ],
+      "guids": []
+    },
+    {
+      "archives": [
+        "Omni-0.1.0.tgz",
+        "Omni.DemoSamples-0.1.0.tgz"
+      ],
+      "guids": []
+    },
+    {
+      "archives": [
+        "Omni.Samples-0.1.0.tgz",
+        "Omni.DemoSamples-0.1.0.tgz"
+      ],
+      "guids": []
+    }
+  ]
+}
