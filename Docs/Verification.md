@@ -8,6 +8,8 @@ Grass の開始前拒否と要求状態の回帰は `run-editmode-tests:Omni.Edi
 
 Radial 深度統合の非入力 Gate は `run-radial-depth-unification-tests`。Core と変換器、描画・深度・Picking の契約を既存の EditMode フィルターで確認する。実 OS 入力を含む Scene View 操作や製品 Player の結果は別に記録する。
 
+専用 Gate では、変換器と手書きシェーダーの深度契約、所有 RenderTexture 上の描画と Picking、デモの深度契約を検査する。`run-log-depth-tests` に含まれる Scene View の実入力検証は別工程として扱う。既存の結果と検証範囲は [Radial 深度統合](Plans/RadialDepthUnification.md) を参照。
+
 ## 証拠の原則
 
 - 内部状態、GPU画像、実入力、選択結果、性能値は別の観測です。一つの成功から他を推定しません。
