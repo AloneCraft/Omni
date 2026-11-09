@@ -15,6 +15,7 @@
 GitHub Actions(.github/workflows/release.yml)も、ローカルも、同じこのスクリプトを使う。
 """
 import argparse
+from contextlib import closing
 import hashlib
 import json
 import os
@@ -22,6 +23,7 @@ import re
 import shutil
 import sys
 import tarfile
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import omni_pkg as op  # noqa: E402
@@ -401,54 +403,54 @@ def build_demo(root, config, version, out_dir, epoch, core_tgz):
 
     folder = 'Omni.Demo-%s/' % version
     path = os.path.join(out_dir, 'Omni.Demo-%s.zip' % version)
-    writer = op.ZipWriter(path)
-    try:
-        for entry in sorted(entries, key=lambda e: e.target):
-            write_entry(writer, folder, entry, config, demo_root, True, core['name'])
+    with tempfile.TemporaryDirectory(dir=out_dir, prefix='.omni-demo-') as staging:
+        temporary = os.path.join(staging, os.path.basename(path))
+        with closing(op.ZipWriter(temporary)) as writer:
+            for entry in sorted(entries, key=lambda e: e.target):
+                write_entry(writer, folder, entry, config, demo_root, True, core['name'])
 
-        # プロジェクトの雛形(ProjectSettings など)を重ねる。
-        template = os.path.join(root, cfg['projectTemplate'])
-        if os.path.isdir(template):
-            for current, dirs, files in os.walk(template):
-                dirs.sort()
-                for name in sorted(files):
-                    full = os.path.join(current, name)
-                    rel = os.path.relpath(full, template).replace('\\', '/')
-                    if rel in ('ProjectSettings/ProjectVersion.txt', 'Packages/manifest.json', 'README.md') or rel in legal_files:
-                        continue  # 生成するもの
-                    writer.add_file(folder + rel, full)
-        writer.add_bytes(folder + 'ProjectSettings/ProjectVersion.txt',
-                         ('m_EditorVersion: %s\n' % full_unity).encode('ascii'))
-        deps = dependencies_for(cfg['dependencies'], versions)
-        tgz_name = os.path.basename(core_tgz)
-        deps[core['name']] = 'file:' + tgz_name
-        manifest = {'dependencies': dict(sorted(deps.items()))}
-        writer.add_bytes(folder + 'Packages/manifest.json', (json.dumps(manifest, indent=2) + '\n').encode('utf-8'))
-        writer.add_file(folder + 'Packages/' + tgz_name, core_tgz)
-        # The demos ship in the standard rendering state (the logarithmic shaders are generated for each project),
-        # so the README has to say how to switch before Play.
-        readme = ('# Omni Demo %s\n\nA Unity %s project with the Omni demos (EarthToMoon, SolarSystem, CosmicScale).\n\n'
-                  '1. Open this folder with Unity %s in Unity Hub.\n'
-                  '2. Open a scene under `Assets/Samples/Omni/%s/Demos`.\n'
-                  '3. The demos are saved in the standard rendering state. Open Omni Manager from the Omni overlay in the Scene View '
-                  'and choose **Logarithmic Rendering**: Omni generates the logarithmic shaders for this project and switches the '
-                  'materials. Choose **Standard Rendering** to switch back.\n'
-                  '4. Press Play.\n\n'
-                  'The Omni package (%s) is installed from `Packages/%s`.\n\n'
-                  '**Non-commercial demo and derived datasets only.** See `LICENSE.md`. '
-                  'The embedded Core package retains its commercial license (`CORE-LICENSE.md`).\n\n'
-                  'Mars imagery: ESA, J. Carter; ESA/Mars Express/OMEGA (PI J.-P. Bibring, IAS), Ody et al. (2012). '
-                  'Adapted from the [ESA Planetary Science Archive](https://psa.esa.int/), '
-                  'under [CC BY-NC 3.0 IGO](https://creativecommons.org/licenses/by-nc/3.0/igo/) and '
-                  '[ESA archive terms](https://www.cosmos.esa.int/web/esdc/terms-and-conditions). '
-                  'Changes: missing-data fill, stripe reduction, albedo-based false colour, resampling and tile baking. '
-                  'See `Third-Party Notices.md` and `Third-Party Notices.txt` for full credits.\n'
-                  % (version, unity, full_unity, version, core['name'], tgz_name)).encode('utf-8')
-        writer.add_bytes(folder + 'README.md', readme)
-        for name, data in legal_files.items():
-            writer.add_bytes(folder + name, data)
-    finally:
-        writer.close()
+            # プロジェクトの雛形(ProjectSettings など)を重ねる。
+            template = os.path.join(root, cfg['projectTemplate'])
+            if os.path.isdir(template):
+                for current, dirs, files in os.walk(template):
+                    dirs.sort()
+                    for name in sorted(files):
+                        full = os.path.join(current, name)
+                        rel = os.path.relpath(full, template).replace('\\', '/')
+                        if rel in ('ProjectSettings/ProjectVersion.txt', 'Packages/manifest.json', 'README.md') or rel in legal_files:
+                            continue  # 生成するもの
+                        writer.add_file(folder + rel, full)
+            writer.add_bytes(folder + 'ProjectSettings/ProjectVersion.txt',
+                             ('m_EditorVersion: %s\n' % full_unity).encode('ascii'))
+            deps = dependencies_for(cfg['dependencies'], versions)
+            tgz_name = os.path.basename(core_tgz)
+            deps[core['name']] = 'file:' + tgz_name
+            manifest = {'dependencies': dict(sorted(deps.items()))}
+            writer.add_bytes(folder + 'Packages/manifest.json', (json.dumps(manifest, indent=2) + '\n').encode('utf-8'))
+            writer.add_file(folder + 'Packages/' + tgz_name, core_tgz)
+            # The demos ship in the standard rendering state (the logarithmic shaders are generated for each project),
+            # so the README has to say how to switch before Play.
+            readme = ('# Omni Demo %s\n\nA Unity %s project with the Omni demos (EarthToMoon, SolarSystem, CosmicScale).\n\n'
+                      '1. Open this folder with Unity %s in Unity Hub.\n'
+                      '2. Open a scene under `Assets/Samples/Omni/%s/Demos`.\n'
+                      '3. The demos are saved in the standard rendering state. Open Omni Manager from the Omni overlay in the Scene View '
+                      'and choose **Logarithmic Rendering**: Omni generates the logarithmic shaders for this project and switches the '
+                      'materials. Choose **Standard Rendering** to switch back.\n'
+                      '4. Press Play.\n\n'
+                      'The Omni package (%s) is installed from `Packages/%s`.\n\n'
+                      '**Non-commercial demo and derived datasets only.** See `LICENSE.md`. '
+                      'The embedded Core package retains its commercial license (`CORE-LICENSE.md`).\n\n'
+                      'Mars imagery: ESA, J. Carter; ESA/Mars Express/OMEGA (PI J.-P. Bibring, IAS), Ody et al. (2012). '
+                      'Adapted from the [ESA Planetary Science Archive](https://psa.esa.int/), '
+                      'under [CC BY-NC 3.0 IGO](https://creativecommons.org/licenses/by-nc/3.0/igo/) and '
+                      '[ESA archive terms](https://www.cosmos.esa.int/web/esdc/terms-and-conditions). '
+                      'Changes: missing-data fill, stripe reduction, albedo-based false colour, resampling and tile baking. '
+                      'See `Third-Party Notices.md` and `Third-Party Notices.txt` for full credits.\n'
+                      % (version, unity, full_unity, version, core['name'], tgz_name)).encode('utf-8')
+            writer.add_bytes(folder + 'README.md', readme)
+            for name, data in legal_files.items():
+                writer.add_bytes(folder + name, data)
+        os.replace(temporary, path)
     op.log('demo: %s (%d bytes, %d entries)' % (path, os.path.getsize(path), len(entries)))
     return path
 

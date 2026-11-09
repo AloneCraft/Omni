@@ -399,6 +399,19 @@ class DemoLicenseTests(unittest.TestCase):
         self.assertTrue(any('duplicate assembly Demo.Shared' in e for e in report.errors), report.errors)
         self.assertTrue(any('Missing.Assembly' in e for e in report.errors), report.errors)
 
+    def test_failed_demo_build_keeps_existing_archive(self):
+        path = self.build()
+        with open(path, 'rb') as handle:
+            original = handle.read()
+        original_outputs = sorted(os.listdir(self.out))
+        with mock.patch.object(build_packages, 'write_entry', side_effect=op.PackagingError('asset rejected')):
+            with self.assertRaisesRegex(op.PackagingError, 'asset rejected'):
+                build_packages.build_demo(self.repo.root, self.repo.config, '0.1.0', self.out, 0,
+                                          os.path.join(self.out, 'Omni-0.1.0.tgz'))
+        with open(path, 'rb') as handle:
+            self.assertEqual(handle.read(), original)
+        self.assertEqual(sorted(os.listdir(self.out)), original_outputs)
+
     def test_archive_has_nc_demo_license_and_original_core_license_and_credits(self):
         path = self.build()
         prefix = 'Omni.Demo-0.1.0/'
