@@ -505,6 +505,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 残り: 既存のユーザー Graph の生成結果が変わらないことは、生成物の比較ではまだ確かめていない。
 - 範囲外（Runtime の写像の受け渡しが要る）:
   - Terrain の detail・草（`TerrainDetailLit`・`WavingGrass`・`WavingGrassBillboard`）。Radial のカメラでは非表示にして警告する。
+  - SampleProjects の独自 Compute／間接描画を使う Grass は、Terrain の組み込み detail・草とは別経路です。素材収集、深度比較、描画・復元の検証条件は [Grass 間接描画の統合設計](Plans/GrassIndirectDrawConversion.md) を参照します。
   - world-space の LineRenderer・TrailRenderer・Particle。
 
 ### COSMIC-PRECISION-001: CosmicScale の冒頭（サッカーボールの段）で、月の面がちらつき、ボールの縁に月の点が出る（解決、2026-10-04。2026-10-15 に VG の地形へ置き換え）
