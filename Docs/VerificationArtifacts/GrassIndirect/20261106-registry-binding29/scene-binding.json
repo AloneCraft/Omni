@@ -1,0 +1,16 @@
+{
+    "passed": true,
+    "activeFound": true,
+    "inactiveFound": true,
+    "changedRejected": true,
+    "addedRejected": true,
+    "restored": true,
+    "absentBeforeRegistration": true,
+    "presentWhenRegistered": true,
+    "presentWhenInactive": true,
+    "absentAfterDispose": true,
+    "activeCount": 1,
+    "inactiveCount": 1,
+    "failure": "",
+    "materialPath": "Assets/GrassInstancer/Materials/GrassInstance.mat"
+}

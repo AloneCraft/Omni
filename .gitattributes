@@ -181,3 +181,6 @@ Docs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/*.json -text
 
 # Grass Material観測01の識別情報と原記録のハッシュを保持する。
 Docs/VerificationArtifacts/GrassIndirect/20261105-material-contract01/*.json -text
+
+# Grass Scene登録観測29の原記録ハッシュを保持する。
+Docs/VerificationArtifacts/GrassIndirect/20261106-registry-binding29/*.json -text
