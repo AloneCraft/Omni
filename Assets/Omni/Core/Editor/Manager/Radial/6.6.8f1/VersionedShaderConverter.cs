@@ -30,6 +30,11 @@ namespace Omni.Editor.Manager.Radial
                 HlslShaderRelativeIncludeFork.Result nested =
                     HlslShaderRelativeIncludeFork.Apply(original.Text, sourcePath, fileSystem);
                 original.Text = nested.Text;
+                if (nested.FailureReason != null)
+                {
+                    original.LightingContractFailed = true;
+                    original.LightingContractFailureReason = nested.FailureReason;
+                }
                 original.NestedIncludeSidecars.AddRange(nested.Sidecars);
             }
             return ToContract(original);

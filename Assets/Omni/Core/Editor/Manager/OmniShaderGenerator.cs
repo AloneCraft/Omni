@@ -601,6 +601,11 @@ namespace Omni.Editor.Manager
                 HlslShaderRelativeIncludeFork.Result nested =
                     HlslShaderRelativeIncludeFork.Apply(patched.Text, srcPath, fileSystem);
                 patched.Text = nested.Text;
+                if (nested.FailureReason != null)
+                {
+                    patched.LightingContractFailed = true;
+                    patched.LightingContractFailureReason = nested.FailureReason;
+                }
                 patched.NestedIncludeSidecars.AddRange(nested.Sidecars);
             }
 

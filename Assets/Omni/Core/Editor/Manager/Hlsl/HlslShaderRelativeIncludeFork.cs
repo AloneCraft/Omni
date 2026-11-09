@@ -19,6 +19,7 @@ namespace Omni.Editor.Manager.Hlsl
         internal sealed class Result
         {
             internal string Text;
+            internal string FailureReason;
             /// <summary>生成先の論理パスと、その内容です。</summary>
             internal readonly List<KeyValuePair<string, string>> Sidecars = new List<KeyValuePair<string, string>>();
         }
@@ -48,7 +49,13 @@ namespace Omni.Editor.Manager.Hlsl
             {
                 string target = ResolveAbsolute(include.RawPath);
                 if (target == null || !IsInside(target, root) || !fs.Exists(target)) continue;
-                string forked = Fork(target, shaderDir, root, fs, memo, active, result.Sidecars);
+                string forked = Fork(target, shaderDir, root, fs, memo, active, result);
+                if (result.FailureReason != null)
+                {
+                    result.Text = null;
+                    result.Sidecars.Clear();
+                    return result;
+                }
                 if (string.Equals(forked, target, StringComparison.OrdinalIgnoreCase)) continue;
                 if (TryRawRange(patchedText, include, out int start, out int end)) edits.Add((start, end, forked));
             }
@@ -58,13 +65,17 @@ namespace Omni.Editor.Manager.Hlsl
         }
 
         private static string Fork(string file, string shaderDir, string root, IShaderFileSystem fs,
-            Dictionary<string, string> memo, HashSet<string> active, List<KeyValuePair<string, string>> sidecars)
+            Dictionary<string, string> memo, HashSet<string> active, Result output)
         {
             if (memo.TryGetValue(file, out string known)) return known;
             if (!active.Add(file)) return file; // 循環include: 元のまま
             try
             {
                 string text = fs.ReadAllText(file);
+                bool legacyClearCoat = file.EndsWith("/LitForwardPass.hlsl", StringComparison.OrdinalIgnoreCase) &&
+                    text != null &&
+                    text.Contains("#ifndef LIGHTWEIGHT_FORWARD_LIT_PASS_INCLUDED", StringComparison.Ordinal) &&
+                    text.Contains("LightweightFragmentAdvanced(inputData, surfaceData)", StringComparison.Ordinal);
                 string fileDir = HlslIncludeResolver.DirectoryOf(file);
                 // 複製(sidecar)へ置き換える場合、自身のフォルダ基準だった相対includeも複製先からは解決できなくなるので、
                 // 変更が1つでもあれば、解決できた相対includeは全て論理パスへ揃える。
@@ -92,10 +103,19 @@ namespace Omni.Editor.Manager.Hlsl
                             }
                         }
 
-                        if (child == null || !fs.Exists(child)) continue;
+                        if (child == null || !fs.Exists(child))
+                        {
+                            if (legacyClearCoat && !isLogical && !fs.IsEngineInclude(raw))
+                            {
+                                output.FailureReason = $"Cannot resolve ClearCoat include '{raw}' in {file}.";
+                                return file;
+                            }
+                            continue;
+                        }
                         string forkedChild = IsInside(child, root)
-                            ? Fork(child, shaderDir, root, fs, memo, active, sidecars)
+                            ? Fork(child, shaderDir, root, fs, memo, active, output)
                             : child;
+                        if (output.FailureReason != null) return file;
                         bool childChanged = !string.Equals(forkedChild, child, StringComparison.OrdinalIgnoreCase);
                         if (!TryRawRange(text, include, out int start, out int end)) continue;
                         if (shaderRelative || childChanged) required.Add((start, end, forkedChild));
@@ -104,12 +124,18 @@ namespace Omni.Editor.Manager.Hlsl
                 }
 
                 var edits = new List<(int Start, int End, string Text)>(required);
-                if (required.Count > 0) edits.AddRange(optional);
+                if (required.Count > 0 || legacyClearCoat) edits.AddRange(optional);
                 string result = file;
-                if (edits.Count > 0)
+                if (edits.Count > 0 || legacyClearCoat)
                 {
+                    string content = ApplyEdits(text, edits);
+                    if (legacyClearCoat && !TryRewriteLegacyClearCoatLighting(ref content))
+                    {
+                        output.FailureReason = $"The ClearCoat forward lighting contract changed in {file}.";
+                        return file;
+                    }
                     result = HlslSidecarMaterializer.DestinationPathFor(file);
-                    sidecars.Add(new KeyValuePair<string, string>(result, ApplyEdits(text, edits)));
+                    output.Sidecars.Add(new KeyValuePair<string, string>(result, content));
                 }
 
                 memo[file] = result;
@@ -119,6 +145,42 @@ namespace Omni.Editor.Manager.Hlsl
             {
                 active.Remove(file);
             }
+        }
+
+        private static bool TryRewriteLegacyClearCoatLighting(ref string source)
+        {
+            const string view = "half3 viewDirWS = GetCameraPositionWS() - vertexInput.positionWS;";
+            var replacements = new[]
+            {
+                (view, "VertexPositionInputs lightingInput = vertexInput;\n" +
+                    "#if defined(OMNI_RADIAL_VERTEX_INJECT_INCLUDED) && !defined(OMNI_RADIAL_HOOKS_DISABLED)\n" +
+                    "    half3 viewDirWS = OmniRadialUsesAnyTransform()\n" +
+                    "        ? OmniGetLogicalViewDirection(input.positionOS.xyz)\n" +
+                    "        : GetCameraPositionWS() - vertexInput.positionWS;\n" +
+                    "    if (OmniRadialUsesAnyTransform()) lightingInput.positionWS = _OmniRadialTrueWS;\n" +
+                    "#else\n    " + view + "\n#endif"),
+                ("VertexLighting(vertexInput.positionWS, normalInput.normalWS)",
+                    "VertexLighting(lightingInput.positionWS, normalInput.normalWS)"),
+                ("output.positionWS = vertexInput.positionWS;", "output.positionWS = lightingInput.positionWS;"),
+                ("half fogFactor = ComputeFogFactor(vertexInput.positionCS.z);",
+                    "float omniFogClipZ = vertexInput.positionCS.z;\n" +
+                    "#if defined(OMNI_RADIAL_VERTEX_INJECT_INCLUDED) && !defined(OMNI_RADIAL_HOOKS_DISABLED)\n" +
+                    "    if (OmniRadialUsesAnyTransform())\n" +
+                    "        omniFogClipZ = TransformWorldToHClip(lightingInput.positionWS).z;\n" +
+                    "#endif\n    half fogFactor = ComputeFogFactor(omniFogClipZ);"),
+                // Keep the original clip coordinates for the screen-space shadow variant.
+                ("output.shadowCoord = GetShadowCoord(vertexInput);", "output.shadowCoord = GetShadowCoord(lightingInput);"),
+            };
+            var edits = new List<(int Start, int End, string Text)>();
+            foreach ((string anchor, string replacement) in replacements)
+            {
+                int start = source.IndexOf(anchor, StringComparison.Ordinal);
+                if (start < 0 || source.IndexOf(anchor, start + anchor.Length, StringComparison.Ordinal) >= 0)
+                    return false;
+                edits.Add((start, start + anchor.Length, replacement));
+            }
+            source = ApplyEdits(source, edits);
+            return true;
         }
 
         private static string ResolveAbsolute(string raw)

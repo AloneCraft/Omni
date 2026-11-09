@@ -79,5 +79,59 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(result.Text, Is.EqualTo(patched));
             Assert.That(result.Sidecars, Is.Empty);
         }
+
+        [Test]
+        public void Apply_ForksLegacyClearCoatForwardWithSeparateLightingPosition()
+        {
+            const string pass = "Assets/Coat/Shaders/LitForwardPass.hlsl";
+            var fs = new FakeFileSystem();
+            fs.Files[pass] = LegacyClearCoatPass;
+            fs.Files["Assets/Coat/ShaderLibrary/Lighting.hlsl"] = "// lighting\n";
+            var result = HlslShaderRelativeIncludeFork.Apply(
+                "#include \"" + pass + "\"\n", "Assets/Coat/Shaders/Lit.shader", fs);
+
+            Assert.That(result.FailureReason, Is.Null);
+            var sidecar = result.Sidecars.Single();
+            Assert.That(result.Text, Does.Contain(sidecar.Key));
+            Assert.That(sidecar.Value, Does.Contain("\"Assets/Coat/ShaderLibrary/Lighting.hlsl\""));
+            Assert.That(sidecar.Value, Does.Contain("OmniGetLogicalViewDirection(input.positionOS.xyz)"));
+            Assert.That(sidecar.Value, Does.Contain("lightingInput.positionWS = _OmniRadialTrueWS"));
+            Assert.That(sidecar.Value, Does.Contain("VertexLighting(lightingInput.positionWS"));
+            Assert.That(sidecar.Value, Does.Contain("output.positionWS = lightingInput.positionWS;"));
+            Assert.That(sidecar.Value, Does.Contain("float omniFogClipZ = vertexInput.positionCS.z;"));
+            Assert.That(sidecar.Value, Does.Contain("omniFogClipZ = TransformWorldToHClip(lightingInput.positionWS).z;"));
+            Assert.That(sidecar.Value, Does.Contain("ComputeFogFactor(omniFogClipZ)"));
+            Assert.That(sidecar.Value, Does.Contain("GetShadowCoord(lightingInput)"));
+            Assert.That(sidecar.Value, Does.Contain("output.positionCS = vertexInput.positionCS;"));
+        }
+
+        [Test]
+        public void Apply_RejectsChangedClearCoatLightingAnchorWithoutPublishingSidecars()
+        {
+            const string pass = "Assets/Coat/Shaders/LitForwardPass.hlsl";
+            var fs = new FakeFileSystem();
+            fs.Files[pass] = LegacyClearCoatPass.Replace("output.positionWS = vertexInput.positionWS;",
+                "output.positionWS = SomeOtherPosition();");
+            fs.Files["Assets/Coat/ShaderLibrary/Lighting.hlsl"] = "// lighting\n";
+            var result = HlslShaderRelativeIncludeFork.Apply(
+                "#include \"" + pass + "\"\n", "Assets/Coat/Shaders/Lit.shader", fs);
+
+            Assert.That(result.FailureReason, Does.Contain("forward lighting contract changed"));
+            Assert.That(result.Sidecars, Is.Empty);
+            Assert.That(result.Text, Is.Null);
+        }
+
+        private const string LegacyClearCoatPass =
+            "#ifndef LIGHTWEIGHT_FORWARD_LIT_PASS_INCLUDED\n" +
+            "#include \"../ShaderLibrary/Lighting.hlsl\"\n" +
+            "Varyings LitPassVertex(Attributes input) {\n" +
+            "    half3 viewDirWS = GetCameraPositionWS() - vertexInput.positionWS;\n" +
+            "    half3 vertexLight = VertexLighting(vertexInput.positionWS, normalInput.normalWS);\n" +
+            "    half fogFactor = ComputeFogFactor(vertexInput.positionCS.z);\n" +
+            "    output.positionWS = vertexInput.positionWS;\n" +
+            "    output.shadowCoord = GetShadowCoord(vertexInput);\n" +
+            "    output.positionCS = vertexInput.positionCS;\n" +
+            "}\nSurfaceDataAdvanced surfaceData;\n" +
+            "half4 color = LightweightFragmentAdvanced(inputData, surfaceData);\n";
     }
 }
