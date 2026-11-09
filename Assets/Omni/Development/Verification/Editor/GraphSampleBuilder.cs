@@ -366,7 +366,7 @@ namespace Omni.Verification.Editor
 
         internal static Type FindType(string fullName)
         {
-            foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+            foreach (Assembly assembly in UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies())
             {
                 if (!s_Assemblies.Contains(assembly.GetName().Name)) continue;
                 Type type = assembly.GetType(fullName, false);
