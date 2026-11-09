@@ -18,7 +18,8 @@
    - Editor の manifest から、ビルド時に各 Scene の `RadialBrgSceneManifest` へ entry を埋め込む。Player はロードされた複数 Scene の entry を統合する。`ResourceName` は旧資産の移行名であり、Player への受け渡し経路ではない。
    - `DirectDraw`、理由、依存Hash、sidecar の対応が衝突した Scene は統合を失敗させる。null sidecar の `DirectDraw` entry は有効。
 2. **Editor の sidecar 準備で、BRG 用の形をコンパイルして確かめる**（`RadialSceneBrgEditorIntegration.TryEnsureLoadedSceneSidecars` の、sidecar を作った後）。
-   - sidecar Material の各 Pass を `DOTS_INSTANCING_ON` で `ShaderUtil.CompilePass` し、`ShaderUtil.GetShaderMessages` に Error があれば `DirectDraw` にする。
+   - 元の風などの keyword を保持した sidecar に `DOTS_INSTANCING_ON` を有効化し、URP を選択したスコープ内で全 Pass を `ShaderUtil.CompilePass(material, pass, true)` により同期検査する。`true` は完了待ち。`ShaderUtil.GetShaderMessages` に Error があれば `DirectDraw` にする。
+   - 検査前後に `ShaderUtil.ClearShaderMessages` を呼ばない。既に失敗した variant は再コンパイルされず、診断だけを消すと失敗を見逃す（段階1の実験Cで確認）。検査不能・生成例外は準備失敗を維持する。
    - 結果は `DependencyHash`（既存、元 Material・BRG Shader・基礎 Shader から計算）をキーに使い、変わらない間は再コンパイルしない（`IsEntryCurrent`）。
    - Warning を 1 回だけ出す（Material 名、Shader 名、最初のエラー行）。握りつぶさない。
 3. **実行時（Editor の Play と Player 共通）の扱い**（`RadialSceneBatchBackend.Build.cs`）
