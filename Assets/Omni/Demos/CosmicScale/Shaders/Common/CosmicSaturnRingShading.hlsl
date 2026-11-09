@@ -10,6 +10,7 @@
 // _CosmicP1: xyz = 光源の向き（物体空間）。_CosmicP2: x = 物体空間の単位の長さ（m、殻の直径）。
 #ifndef COSMIC_SATURN_RING_SHADING_INCLUDED
 #define COSMIC_SATURN_RING_SHADING_INCLUDED
+#include "Assets/Omni/Demos/Shared/Shaders/SaturnRingIce.hlsl"
 
 // x = カメラの基準点からの位置（環の面の座標、m）、y = 環の面からの高さ（m）、z = 位置、w = 1 なら近景を描く。
 float4 _CosmicRingEye;
@@ -163,35 +164,14 @@ bool CosmicRingNear(float3 eye, float3 direction, float pixelAngle, out float3 c
             float radius = 0.10 + 0.50 * h.y * h.y * h.y;
             float room = max(c * 0.5 - radius, 0.0);
             float3 center = (float3(cell) + 0.5) * c + (h2 - 0.5) * 2.0 * room;
-            float2 hit = CosmicRaySphere(eye - center, direction, radius);
+            float2 hit = OmniSaturnIceRaySphere(eye - center, direction, radius);
             // 画面で小さすぎる粒（1 画素未満）は描かず、遠景の帯に任せます。
             // CosmicRaySphere は外れると (1, −1)（x > y）を返すので、x ≤ y を確かめる（以前は外れた格子の全部が「当たり」になり、四角い塊に見えた）。
             if (hit.x <= hit.y && hit.x > 0.0 && radius / max(hit.x * pixelAngle, 1e-6) > 0.6)
             {
                 float3 position = eye + direction * hit.x;
-                float3 normal = normalize(position - center);
-                // 氷の塊の凸凹（3 次元ノイズ）と、小さな平らな面（ファセット）。
-                float3 local = (position - center) / radius;
-                normal = normalize(normal + 0.22 * float3(CosmicNoise(local * 1.7 + h * 17.0), CosmicNoise(local * 1.7 + h * 29.0 + 3.1), CosmicNoise(local * 1.7 + h * 41.0 + 7.3)));
-                // 小さな平らな面（ファセット）: 粒の表面の向きを 3 次元のノイズの勾配で細かく傾けます（格子で区切ると四角い模様になった）。
-                float3 fq = local * 9.0 + h * 13.0;
-                float3 facet = normalize(normal + 0.6 * float3(CosmicNoise(fq) - CosmicNoise(fq + float3(0.7, 0, 0)), CosmicNoise(fq) - CosmicNoise(fq + float3(0, 0.7, 0)), CosmicNoise(fq) - CosmicNoise(fq + float3(0, 0, 0.7))) * 4.0);
-                float3 ice = lerp(float3(0.94, 0.93, 0.91), float3(0.86, 0.80, 0.70), h.z * 0.6);
-                float nl = dot(normal, lightDir);
-                float diffuse = saturate(nl) * 0.85 + saturate(-nl) * 0.06;
-                float3 view = -direction;
-                float smoothSpecular = pow(saturate(dot(reflect(-lightDir, normal), view)), 40.0) * 0.5;
-                float twinkle = 0.55 + 0.45 * sin(CosmicSeconds() * (2.0 + 3.0 * h2.x) + h2.y * 40.0);
-                float glint = pow(saturate(dot(reflect(-lightDir, facet), view)), 90.0) * 5.0 * twinkle;
-                // 衝の効果（光源と同じ側から見ると、氷の粒の影が隠れて明るく輝く）。
-                float opposition = pow(saturate(dot(view, lightDir)), 10.0) * 0.5;
-                float backlit = pow(saturate(dot(direction, lightDir)), 6.0) * 0.35;
-                // 層の下の方の粒ほど、上の粒の影で暗い（光が上から来るとき）。
-                float depthShade = lerp(0.55, 1.0, saturate((position.y + COSMIC_RING_SLAB) / (2.0 * COSMIC_RING_SLAB)));
-                float sunlit = CosmicRingSunlit(float3(0, 0, 0), lightDir);
-                float3 saturnshine = float3(0.06, 0.05, 0.035) * saturate(0.5 + 0.5 * normal.y);
-                color = (ice * (diffuse * depthShade + backlit + opposition) + (smoothSpecular + glint) * float3(1.0, 0.98, 0.94)) * sunlit * _CosmicKeyLight.w * _CosmicP0.w
-                    + ice * saturnshine;
+                color = OmniSaturnIceShade((position-center)/radius,h,h2,lightDir,direction,position.y,COSMIC_RING_SLAB,
+                    CosmicRingSunlit(float3(0,0,0),lightDir),_CosmicKeyLight.w,_CosmicP0.w,CosmicSeconds(),1.0);
                 distanceMeters = hit.x;
                 return true;
             }
