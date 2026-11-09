@@ -29,6 +29,8 @@ Fantasy Kingdom の木３本と BRG 地面を、Unity 6000.6.6f1 / URP 17.6.0 / 
 
 100 m の代表対照は、標準の[影のみ](controls/radial-far-native-shadow-only.png)と[木・影なし](controls/radial-far-native-trees-off.png)、Omni の[影のみ](controls/radial-far-shadow-only.png)と[木・影なし](controls/radial-far-trees-off.png)。
 
+撮影時の比較値と、標準参照の有無は[描画集計](render-comparison.json)を参照する。
+
 候補 Core SHA-256: `3807bf5be85ae31c120e6a9d74d8c01169105d85fdb83a65aecf92f778f45366`。専用コピーのシーン準備・変換は成功し、`SpeedTreeObservationTests.Radial` は PlayMode 1/1 合格。専用コピーの入力復元は一致した。[実行結果](comparison.json)、[結果XML](results.xml)を保存した。描画時状態（radial-state.json）は元Runとともにローカル保管した。正式 Core の置き換えはしていない。
 
 この結果は１シーンの検証である。SpeedTree 7/8、一般の LOD／ビルボード、XR、大量の木の性能、最新候補の Player と全サンプルの受入には拡張しない。全体 Manager テストは再実行していない。

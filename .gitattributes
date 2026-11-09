@@ -192,3 +192,6 @@ Docs/VerificationArtifacts/GrassIndirect/20261106-native-registration33/*.json -
 # 深度入力診断11の標準対照は原本のSHA-256を保持する。
 Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/native-reference/comparison.json -text whitespace=cr-at-eol
 Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/native-reference/native-grass.json -text
+
+# 樹木の描画比較は撮影記録のSHA-256を保持する。
+Docs/VerificationArtifacts/SceneBrgColor/20261106-product-latest-38/render-comparison.json -text
