@@ -76,6 +76,8 @@ $sha = (Get-FileHash -Algorithm SHA256 F:\OmniDistribution\Omni-0.1.0.tgz).Hash
 
 対象固有の失敗・判定不能は対象別に記録し、同じ工程内の独立した後続対象を続行する。共通の隔離・メモリ監視などの障害で後続の結果を信頼できない場合や、明示した先行 Gate が通らない場合は、理由と未実行対象を記録する。失敗した工程に依存する後続工程は `NotRun` として残る。結果の正本は `<results>/<RunId>/report.json` で、`sample-attempts.json` と工程別の `corpus-execution.json` を合わせて対象別の試行と中断範囲を照合する。`-Resume` は候補・Editor・URP 原本・コーパス入力・ランナー・ハーネス・選択サンプルの指紋と、合格済み工程の証跡ハッシュを照合する。失敗工程の再実行は新しい専用コピーを使う。入力を更新した場合は新しい Run ID を使う。
 
+全件テストの開始数は、固定した候補と全対象で実行を開始した Run ID ごとに数える。同じ Run の続行や Unity の再起動、対象を絞った個別・部分試験は加算しない。完走は指定した全対象・工程に到達したことを示し、合否は別に記録する。
+
 Grass は、固定した Core の同梱台帳に Editor の完全版、解決済み URP の版と内容 SHA-256 が一致する認定項目が１件あることを、サンプル用 Unity の起動前に確認する。０件・複数件は Grass の失敗として記録する。認定項目がある場合も、通常 Manager が実行時の環境を照合し、生成・描画・復元を受入工程で確認する。
 
 制御部分は Unity を起動せずに `python -B Tools/SampleProjectAcceptance/test_accept.py` と `test_visual.py` で確認できる。実行ログがない組合せや Pass は未検証として記録する。
