@@ -32,6 +32,6 @@ Asset Store 向けには、同ストアの配布条件を満たす本体とサ�
 
 署名済みの過去候補 `aa9af167` では、Core・Quick Start・Demo Samples の3アーカイブ内および相互の資産 GUID 重複は0件でした。Unity `6000.6.8f1`／URP `17.6.0` の隔離プロジェクトで Quick Start 1シーンと Demo 7シーンを開き、C# エラーは0件でした。静的検査、隔離導入、単体 ZIP の生成失敗は[限定記録](../Docs/VerificationArtifacts/ReleaseScope/20261109-signed-package-aa9af167/README.md)に記載しています。これらの結果は当時の候補と確認条件に限ります。
 
-単体 Demo ZIP は生成に失敗し、後続の静的検査には部分 ZIP が含まれていました。ライセンス文書や ProjectSettings の指摘はその部分 ZIP に対する記録で、完成した ZIP の公開検査は未実施です。
+単体 Demo ZIP は生成に失敗し、後続の静的検査には部分 ZIP が含まれていました。ライセンス文書や ProjectSettings の指摘はその部分 ZIP に対する記録で、完成した ZIP の公開検査は未実施です。 現行の生成処理は一時ディレクトリで ZIP を組み立て、正常に閉じた後で出力先を置き換えます。生成途中で失敗した場合は既存の完成済み ZIP を保持します。
 
 Quick Start の Scene と Material の直接 GUID 参照は、同梱 Material、Unity 組み込み資産、Omni Core の `RadialCamera` と Logical `Transform`、URP の `UniversalAdditionalLightData`・`AssetVersion`・`Lit` に解決しました。別配布デモのファイルはこの直接参照に含まれません。この照合はファイルと参照の確認で、素材の権利やインポート後の描画の確認とは別です。
