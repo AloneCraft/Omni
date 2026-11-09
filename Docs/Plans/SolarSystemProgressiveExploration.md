@@ -25,3 +25,7 @@ Windows Editorの初回全8完走と、Mercury / Venus / Earth / Marsの観測�
 2026-10-31に実frame dtを進めた経路は、1920×1080・画像なし自然dtの全8惑星でLegacy 126.407秒、Job＋Burst 124.139秒で完走した。固体4惑星の観測時のresidentメッシュからの高さは約2.002〜2.0065m。3backendすべて終了時のNative / worker要求は0、シーン復元成功。短い地形回帰135件も成功した。証跡と候補条件は[保存した記録](../VerificationArtifacts/SolarSystem/20261031-progressive-exploration/README.md)を参照する。
 
 品質は別の固定15fps・1920×1080実行で水星の接近・地上画像を確認した（`quality-mercury-legacy` / `quality-mercury-jobs`）。対象近接frameのnotReady / droppedClusters / describeFailedは両方0、地上高度約2.001m、明らかな空画像・診断色・穴は見つからなかった。到着時の描画セル数はLegacy289 / Job＋Burst479で、非同期な細分化の進み方は同一ではない。pending生成が残ることを失敗と扱わず、全理想cutが到着時点で完成したとは主張しない。
+
+## 後続のローカル I/O と backend 判断（2026-11-01）
+
+後続の Windows Editor 向け記録は、有界ローカル I/O を採用し、既定 backend を Legacy、Jobs＋Burst を明示指定とした。機能回帰211件と地形回帰145件は別実行で成功したが、性能受入は `Unavailable`。候補の識別範囲と未検証条件は[判断と試験の証跡](../VerificationArtifacts/SolarSystem/20261101-streaming-decision/README.md)を参照する。

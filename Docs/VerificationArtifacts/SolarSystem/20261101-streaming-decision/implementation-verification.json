@@ -1,0 +1,160 @@
+{
+  "schemaVersion": 1,
+  "status": "PerformanceUnavailable",
+  "defaultBackend": "Legacy",
+  "jobsExplicitlyAvailable": true,
+  "numericalGeometryUnchanged": true,
+  "gates": {
+    "final-functional-gate": {
+      "passed": 211,
+      "failed": 0,
+      "duration": 10.9503882,
+      "newIoCases": 8
+    },
+    "p1-terrain-gate": {
+      "passed": 145,
+      "failed": 0,
+      "duration": 38.4854238,
+      "newIoCases": 0
+    }
+  },
+  "diagnostics": {
+    "p1-mercury-jobs-diagnostic": {
+      "backend": "Jobs",
+      "cleanup": {
+        "id": "profile-cd5c3369563a4742b4ca17e111ce2585",
+        "body": "Mercury",
+        "reason": "exploration finished",
+        "exitCode": 0,
+        "videoFrames": 0,
+        "nativeOwners": 0,
+        "nativePayloadBytes": 0,
+        "terrainWorkerRequests": 0,
+        "localIoBytes": 0,
+        "localIoWorkers": 0,
+        "sceneRestored": true,
+        "peakMemoryPercent": 64,
+        "ownedBatch": true
+      },
+      "io": {
+        "completed": 914,
+        "failed": 0,
+        "skippedCacheWrites": 0,
+        "peakReservedBytes": 727428,
+        "pendingBytesAtTourEnd": 17448
+      },
+      "trace": {
+        "events": 6595,
+        "dropped": 0,
+        "capacity": 131072,
+        "stopwatchFrequency": 10000000,
+        "complete": true
+      },
+      "mainIoCalls": 0,
+      "mainTickMaxMs": 17.7643,
+      "nativeBurstCompleted": 1389
+    },
+    "p1-cpu-near-start": {
+      "backend": "Jobs",
+      "cleanup": {
+        "id": "profile-48d44717ee9f4f20bf5aae7892d74c31",
+        "body": "Mercury",
+        "reason": "exploration finished",
+        "exitCode": 0,
+        "videoFrames": 0,
+        "nativeOwners": 0,
+        "nativePayloadBytes": 0,
+        "terrainWorkerRequests": 0,
+        "localIoBytes": 0,
+        "localIoWorkers": 0,
+        "sceneRestored": true,
+        "peakMemoryPercent": 62,
+        "ownedBatch": true
+      },
+      "io": {
+        "completed": 771,
+        "failed": 0,
+        "skippedCacheWrites": 0,
+        "peakReservedBytes": 727428,
+        "pendingBytesAtTourEnd": 79672
+      },
+      "trace": {
+        "events": 7625,
+        "dropped": 0,
+        "capacity": 131072,
+        "stopwatchFrequency": 10000000,
+        "complete": true
+      },
+      "mainIoCalls": 0,
+      "mainTickMaxMs": 18.0515,
+      "nativeBurstCompleted": 1295
+    },
+    "final-default-mercury": {
+      "backend": "Legacy",
+      "cleanup": {
+        "id": "profile-23f69e1ab1f94a638387e75524026243",
+        "body": "Mercury",
+        "reason": "exploration finished",
+        "exitCode": 0,
+        "videoFrames": 0,
+        "nativeOwners": 0,
+        "nativePayloadBytes": 0,
+        "terrainWorkerRequests": 0,
+        "localIoBytes": 0,
+        "localIoWorkers": 0,
+        "sceneRestored": true,
+        "peakMemoryPercent": 59,
+        "ownedBatch": true
+      },
+      "io": {
+        "completed": 717,
+        "failed": 0,
+        "skippedCacheWrites": 0,
+        "peakReservedBytes": 727428,
+        "pendingBytesAtTourEnd": 0
+      },
+      "trace": {
+        "events": 7709,
+        "dropped": 0,
+        "capacity": 131072,
+        "stopwatchFrequency": 10000000,
+        "complete": true
+      },
+      "mainIoCalls": 0,
+      "mainTickMaxMs": 24.0457,
+      "nativeBurstCompleted": 0
+    }
+  },
+  "remaining": [
+    "exclusive six-pair Mercury/Mars comparison",
+    "full eight-planet six-pair comparison after near acceptance",
+    "quality images on the accepted final source"
+  ],
+  "acceptance": {
+    "status": "Unavailable",
+    "reason": "matrix unavailable or failed: G:\\Unity\\6.6\\Omni\\TestResults\\SolarSystem\\streaming-stalls\\final-near-exclusive-2\\Mercury\\pair-00",
+    "pairs": []
+  },
+  "acceptancePrecondition": {
+    "status": "Unavailable",
+    "reason": "concurrent Unity Editors",
+    "pids": [
+      51376
+    ]
+  },
+  "sourceSha256": {
+    "Assets/Omni/Experimental/Streaming/Core/StreamingHost.cs": "0c5424cd40e5a5f1648f9e14e91c00c94400b5280ed68e42e07d2b5f26f7dda7",
+    "Assets/Omni/Experimental/Streaming/Core/FileStore.cs": "2510b9ba585e169c475c80335f2084b85b13413bd2b36baa70ae616ac717f445",
+    "Assets/Omni/Experimental/Streaming/Core/Contracts.cs": "e377af8c50322de9c6f58c961cb94c26b749f9921949053588dc552326f4b27a",
+    "Assets/Omni/Experimental/Streaming/Core/StreamingDiagnostics.cs": "d4a85e26aa97d409f1c3e3bc03a93f8009b390faf260f9aad0fba67f635193db",
+    "Assets/Omni/Experimental/Streaming/Core/LocalStreamingIo.cs": "13c4834d6b3599e2b612afb99b270eb9dd9976825a98aee089694b085f00ac3a",
+    "Assets/Omni/Demos/SolarSystem/Runtime/Surface/SolarSurfaceStreaming.cs": "1042ed3fd71baa47c02037678b59fcfe9aa98f6db7ee77c9aae8e6a0488564b7",
+    "Assets/Omni/Demos/SolarSystem/Runtime/Surface/SolarSurfaceStreaming.Local.cs": "fc8dc96181fdb5c2afabfa3665246afcc6596251b8f5aad3e29601e1408c51da",
+    "Assets/Omni/Demos/SolarSystem/Runtime/Surface/SolarSurfaceController.cs": "a266f5ee6065012fc0df8d3160ad547127533c18cf581d1ef2b37194ddc74c82",
+    "Assets/Omni/Demos/SolarSystem/Runtime/Surface/SolarStreamingTrace.cs": "a1cac60063ee97f5378481fa5259dc6f561220013c125c1bcc6f3b24b20fb491",
+    "Assets/Omni/Demos/SolarSystem/Editor/SolarExplorationProfiler.cs": "10699589b88b49425ea8a1c27902fc4d5eba283dc91dd380089d9341644ed85c",
+    "Assets/Omni/Demos/SolarSystem/Editor/SolarSystemLiveCheck.cs": "8ebd5b0fd627f19fa816946ccaf25f6bf85013c0b4442e657ae2ff6eed8defdf",
+    "Assets/Omni/Development/Tests/EditMode/Streaming/LocalStreamingIoTests.cs": "f45685922145a500c393c1a42c19b5845c73ca0dcd89399a8d9ce6df41aa428c",
+    "Assets/Omni/Development/Tests/EditMode/Streaming/StreamingDiagnosticsTests.cs": "9a7db844c3724a7e39b2b2016f0dfdc0e50f1995fa243000bca99d9d3eb14970"
+  }
+}

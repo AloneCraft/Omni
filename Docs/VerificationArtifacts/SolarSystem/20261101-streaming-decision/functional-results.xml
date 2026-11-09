@@ -1,0 +1,1481 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="211" result="Passed" total="211" passed="211" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-11-01 04:36:35Z" end-time="2026-11-01 04:36:46Z" duration="10.9503882">
+  <test-suite type="TestSuite" id="1000" name="Omni" fullname="Omni" runstate="Runnable" testcasecount="6386" result="Passed" start-time="2026-11-01 04:36:35Z" end-time="2026-11-01 04:36:46Z" duration="10.950388" total="211" passed="211" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="EditMode" />
+    </properties>
+    <test-suite type="Assembly" id="2367" name="Omni.Demo.Tests.dll" fullname="G:/Unity/6.6/Omni/Library/ScriptAssemblies/Omni.Demo.Tests.dll" runstate="Runnable" testcasecount="691" result="Passed" start-time="2026-11-01 04:36:36Z" end-time="2026-11-01 04:36:37Z" duration="1.022353" total="16" passed="16" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="35480" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <test-suite type="TestSuite" id="2368" name="Omni" fullname="Omni" runstate="Runnable" testcasecount="683" result="Passed" start-time="2026-11-01 04:36:36Z" end-time="2026-11-01 04:36:37Z" duration="0.982795" total="16" passed="16" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="2371" name="SolarSystem" fullname="Omni.SolarSystem" runstate="Runnable" testcasecount="431" result="Passed" start-time="2026-11-01 04:36:36Z" end-time="2026-11-01 04:36:37Z" duration="0.917228" total="16" passed="16" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestSuite" id="2372" name="Tests" fullname="Omni.SolarSystem.Tests" runstate="Runnable" testcasecount="431" result="Passed" start-time="2026-11-01 04:36:36Z" end-time="2026-11-01 04:36:37Z" duration="0.894093" total="16" passed="16" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-suite type="TestFixture" id="1751" name="SolarExplorationProfileTests" fullname="Omni.SolarSystem.Tests.SolarExplorationProfileTests" classname="Omni.SolarSystem.Tests.SolarExplorationProfileTests" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-11-01 04:36:36Z" end-time="2026-11-01 04:36:36Z" duration="0.031932" total="6" passed="6" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1754" name="CompletedIntervalMissingZeroDoesNotHideTheNextIntervalsImprovement" fullname="Omni.SolarSystem.Tests.SolarExplorationProfileTests.CompletedIntervalMissingZeroDoesNotHideTheNextIntervalsImprovement" methodname="CompletedIntervalMissingZeroDoesNotHideTheNextIntervalsImprovement" classname="Omni.SolarSystem.Tests.SolarExplorationProfileTests" runstate="Runnable" seed="1350375409" result="Passed" start-time="2026-11-01 04:36:36Z" end-time="2026-11-01 04:36:36Z" duration="0.008595" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1756" name="LegacyReadyPrefixImprovementRestartsTheDeadline" fullname="Omni.SolarSystem.Tests.SolarExplorationProfileTests.LegacyReadyPrefixImprovementRestartsTheDeadline" methodname="LegacyReadyPrefixImprovementRestartsTheDeadline" classname="Omni.SolarSystem.Tests.SolarExplorationProfileTests" runstate="Runnable" seed="2053707653" result="Passed" start-time="2026-11-01 04:36:36Z" end-time="2026-11-01 04:36:36Z" duration="0.000329" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1755" name="LegacyReadyPrefixOscillationDoesNotExtendTheDeadline" fullname="Omni.SolarSystem.Tests.SolarExplorationProfileTests.LegacyReadyPrefixOscillationDoesNotExtendTheDeadline" methodname="LegacyReadyPrefixOscillationDoesNotExtendTheDeadline" classname="Omni.SolarSystem.Tests.SolarExplorationProfileTests" runstate="Runnable" seed="386859805" result="Passed" start-time="2026-11-01 04:36:36Z" end-time="2026-11-01 04:36:36Z" duration="0.000271" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1752" name="MissingCountOscillationDoesNotExtendAStoppedPath" fullname="Omni.SolarSystem.Tests.SolarExplorationProfileTests.MissingCountOscillationDoesNotExtendAStoppedPath" methodname="MissingCountOscillationDoesNotExtendAStoppedPath" classname="Omni.SolarSystem.Tests.SolarExplorationProfileTests" runstate="Runnable" seed="1031961920" result="Passed" start-time="2026-11-01 04:36:36Z" end-time="2026-11-01 04:36:36Z" duration="0.000256" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1753" name="OnlyANewBestRequiredMissingCountRestartsTheDeadline" fullname="Omni.SolarSystem.Tests.SolarExplorationProfileTests.OnlyANewBestRequiredMissingCountRestartsTheDeadline" methodname="OnlyANewBestRequiredMissingCountRestartsTheDeadline" classname="Omni.SolarSystem.Tests.SolarExplorationProfileTests" runstate="Runnable" seed="364802228" result="Passed" start-time="2026-11-01 04:36:36Z" end-time="2026-11-01 04:36:36Z" duration="0.000227" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1757" name="PathProgressAndPhaseChangeEachStartANewDeadline" fullname="Omni.SolarSystem.Tests.SolarExplorationProfileTests.PathProgressAndPhaseChangeEachStartANewDeadline" methodname="PathProgressAndPhaseChangeEachStartANewDeadline" classname="Omni.SolarSystem.Tests.SolarExplorationProfileTests" runstate="Runnable" seed="827726315" result="Passed" start-time="2026-11-01 04:36:36Z" end-time="2026-11-01 04:36:36Z" duration="0.000254" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="1866" name="SolarSurfacePrewarmTests" fullname="Omni.SolarSystem.Tests.SolarSurfacePrewarmTests" classname="Omni.SolarSystem.Tests.SolarSurfacePrewarmTests" runstate="Runnable" testcasecount="10" result="Passed" start-time="2026-11-01 04:36:36Z" end-time="2026-11-01 04:36:37Z" duration="0.790963" total="10" passed="10" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1868" name="ArrivalKeysIncludeRootsAndBothSidesOfFaceBoundary" fullname="Omni.SolarSystem.Tests.SolarSurfacePrewarmTests.ArrivalKeysIncludeRootsAndBothSidesOfFaceBoundary" methodname="ArrivalKeysIncludeRootsAndBothSidesOfFaceBoundary" classname="Omni.SolarSystem.Tests.SolarSurfacePrewarmTests" runstate="Runnable" seed="1806371736" result="Passed" start-time="2026-11-01 04:36:36Z" end-time="2026-11-01 04:36:36Z" duration="0.019431" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1872" name="CancelledReadyRequestCannotBeTransferred" fullname="Omni.SolarSystem.Tests.SolarSurfacePrewarmTests.CancelledReadyRequestCannotBeTransferred" methodname="CancelledReadyRequestCannotBeTransferred" classname="Omni.SolarSystem.Tests.SolarSurfacePrewarmTests" runstate="Runnable" seed="1356295196" result="Passed" start-time="2026-11-01 04:36:36Z" end-time="2026-11-01 04:36:36Z" duration="0.045187" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1876" name="DefinitionChangeDoesNotAdoptAnOldReadyResult" fullname="Omni.SolarSystem.Tests.SolarSurfacePrewarmTests.DefinitionChangeDoesNotAdoptAnOldReadyResult" methodname="DefinitionChangeDoesNotAdoptAnOldReadyResult" classname="Omni.SolarSystem.Tests.SolarSurfacePrewarmTests" runstate="Runnable" seed="1851943024" result="Passed" start-time="2026-11-01 04:36:36Z" end-time="2026-11-01 04:36:36Z" duration="0.001545" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1875" name="EarthHeightConversionCanBeHandedOffWithoutAStreamingHost" fullname="Omni.SolarSystem.Tests.SolarSurfacePrewarmTests.EarthHeightConversionCanBeHandedOffWithoutAStreamingHost" methodname="EarthHeightConversionCanBeHandedOffWithoutAStreamingHost" classname="Omni.SolarSystem.Tests.SolarSurfacePrewarmTests" runstate="Runnable" seed="832612681" result="Passed" start-time="2026-11-01 04:36:36Z" end-time="2026-11-01 04:36:36Z" duration="0.308327" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1873" name="FailureIsReturnedWithoutBlockingOrPublishingAHost" fullname="Omni.SolarSystem.Tests.SolarSurfacePrewarmTests.FailureIsReturnedWithoutBlockingOrPublishingAHost" methodname="FailureIsReturnedWithoutBlockingOrPublishingAHost" classname="Omni.SolarSystem.Tests.SolarSurfacePrewarmTests" runstate="Runnable" seed="785613612" result="Passed" start-time="2026-11-01 04:36:36Z" end-time="2026-11-01 04:36:36Z" duration="0.013997" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1870" name="HandoffDuringConstructionIsPendingAndNeverRunsFactoryOnCaller" fullname="Omni.SolarSystem.Tests.SolarSurfacePrewarmTests.HandoffDuringConstructionIsPendingAndNeverRunsFactoryOnCaller" methodname="HandoffDuringConstructionIsPendingAndNeverRunsFactoryOnCaller" classname="Omni.SolarSystem.Tests.SolarSurfacePrewarmTests" runstate="Runnable" seed="1538975808" result="Passed" start-time="2026-11-01 04:36:36Z" end-time="2026-11-01 04:36:37Z" duration="0.082214" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1871" name="LatestSelectionWinsAfterOldWorkerReleasesOwnership" fullname="Omni.SolarSystem.Tests.SolarSurfacePrewarmTests.LatestSelectionWinsAfterOldWorkerReleasesOwnership" methodname="LatestSelectionWinsAfterOldWorkerReleasesOwnership" classname="Omni.SolarSystem.Tests.SolarSurfacePrewarmTests" runstate="Runnable" seed="834620554" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.105813" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1869" name="LocalPackLoadsBeforeArrivalAndHandoffDoesNotRefetch" fullname="Omni.SolarSystem.Tests.SolarSurfacePrewarmTests.LocalPackLoadsBeforeArrivalAndHandoffDoesNotRefetch" methodname="LocalPackLoadsBeforeArrivalAndHandoffDoesNotRefetch" classname="Omni.SolarSystem.Tests.SolarSurfacePrewarmTests" runstate="Runnable" seed="1399760256" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.202897" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1874" name="MemoryBudgetChangeKeepsBorrowedPayloadAlive" fullname="Omni.SolarSystem.Tests.SolarSurfacePrewarmTests.MemoryBudgetChangeKeepsBorrowedPayloadAlive" methodname="MemoryBudgetChangeKeepsBorrowedPayloadAlive" classname="Omni.SolarSystem.Tests.SolarSurfacePrewarmTests" runstate="Runnable" seed="1496460210" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.001259" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1867" name="SnapshotDoesNotShareMutableDefinition" fullname="Omni.SolarSystem.Tests.SolarSurfacePrewarmTests.SnapshotDoesNotShareMutableDefinition" methodname="SnapshotDoesNotShareMutableDefinition" classname="Omni.SolarSystem.Tests.SolarSurfacePrewarmTests" runstate="Runnable" seed="973395373" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.001796" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+    <test-suite type="Assembly" id="2521" name="Omni.Development.VirtualGeometry.Streaming.Tests.dll" fullname="G:/Unity/6.6/Omni/Library/ScriptAssemblies/Omni.Development.VirtualGeometry.Streaming.Tests.dll" runstate="Runnable" testcasecount="72" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:45Z" duration="8.145642" total="72" passed="72" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="35480" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <test-suite type="TestSuite" id="2522" name="VirtualGeometry" fullname="VirtualGeometry" runstate="Runnable" testcasecount="72" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:45Z" duration="8.142354" total="72" passed="72" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="2523" name="Streaming" fullname="VirtualGeometry.Streaming" runstate="Runnable" testcasecount="72" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:45Z" duration="8.139618" total="72" passed="72" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestSuite" id="2524" name="Tests" fullname="VirtualGeometry.Streaming.Tests" runstate="Runnable" testcasecount="72" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:45Z" duration="8.136750" total="72" passed="72" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-suite type="TestFixture" id="2445" name="CellAlbedoStreamingTests" fullname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" classname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" runstate="Runnable" testcasecount="12" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.321942" total="12" passed="12" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="2452" name="ACellWithoutItsOwnTileFallsBackToTheNearestResidentAncestor" fullname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests.ACellWithoutItsOwnTileFallsBackToTheNearestResidentAncestor" methodname="ACellWithoutItsOwnTileFallsBackToTheNearestResidentAncestor" classname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" runstate="Runnable" seed="2057206401" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.121752" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2451" name="ADeeperCellUsesItsAncestorsTileMagnified" fullname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests.ADeeperCellUsesItsAncestorsTileMagnified" methodname="ADeeperCellUsesItsAncestorsTileMagnified" classname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" runstate="Runnable" seed="925255213" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.026196" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2446" name="ALevelSamplerIsAskedOncePerLevelAndStandsInForTheSampler" fullname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests.ALevelSamplerIsAskedOncePerLevelAndStandsInForTheSampler" methodname="ALevelSamplerIsAskedOncePerLevelAndStandsInForTheSampler" classname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" runstate="Runnable" seed="984876126" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.007502" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2450" name="ATileThatJustArrivedIsNotHandedOutInTheFrameItWasPlacedAndIsUsedFromTheNext" fullname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests.ATileThatJustArrivedIsNotHandedOutInTheFrameItWasPlacedAndIsUsedFromTheNext" methodname="ATileThatJustArrivedIsNotHandedOutInTheFrameItWasPlacedAndIsUsedFromTheNext" classname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" runstate="Runnable" seed="1676876532" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.027039" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2447" name="BakedTilesHaveTheRightShapeAndMatchTheSampler" fullname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests.BakedTilesHaveTheRightShapeAndMatchTheSampler" methodname="BakedTilesHaveTheRightShapeAndMatchTheSampler" classname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" runstate="Runnable" seed="1129982938" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.008458" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2455" name="DrawableCutCanUseAnUploadedRootBeforeItsFineTileArrives" fullname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests.DrawableCutCanUseAnUploadedRootBeforeItsFineTileArrives" methodname="DrawableCutCanUseAnUploadedRootBeforeItsFineTileArrives" classname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" runstate="Runnable" seed="158192783" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.028996" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2453" name="InterestExpiresWhenNothingAsksAnymore" fullname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests.InterestExpiresWhenNothingAsksAnymore" methodname="InterestExpiresWhenNothingAsksAnymore" classname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" runstate="Runnable" seed="1791183683" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.025423" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2454" name="InvalidArgumentsAreRejected" fullname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests.InvalidArgumentsAreRejected" methodname="InvalidArgumentsAreRejected" classname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" runstate="Runnable" seed="25087868" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.003069" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2457" name="RequiredColorSetCanExceedOptionalAllowanceAndWaitsForGpuUpload" fullname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests.RequiredColorSetCanExceedOptionalAllowanceAndWaitsForGpuUpload" methodname="RequiredColorSetCanExceedOptionalAllowanceAndWaitsForGpuUpload" classname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" runstate="Runnable" seed="455761857" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.009415" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2456" name="ReservedColorsCanFinishWithoutRepeatingTheGeometryToTileMapping" fullname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests.ReservedColorsCanFinishWithoutRepeatingTheGeometryToTileMapping" methodname="ReservedColorsCanFinishWithoutRepeatingTheGeometryToTileMapping" classname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" runstate="Runnable" seed="1123541939" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.026087" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2448" name="TheBorderHoldsTheNeighborsColorSoCellsMeetWithoutASeam" fullname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests.TheBorderHoldsTheNeighborsColorSoCellsMeetWithoutASeam" methodname="TheBorderHoldsTheNeighborsColorSoCellsMeetWithoutASeam" classname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" runstate="Runnable" seed="32548224" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.004873" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2449" name="TilesArriveSlicesAreAssignedAndTheMapSelectsTheCellsInnerRegion" fullname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests.TilesArriveSlicesAreAssignedAndTheMapSelectsTheCellsInnerRegion" methodname="TilesArriveSlicesAreAssignedAndTheMapSelectsTheCellsInnerRegion" classname="VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests" runstate="Runnable" seed="829470557" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.025531" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="2482" name="CellHeightGridCodecTests" fullname="VirtualGeometry.Streaming.Tests.CellHeightGridCodecTests" classname="VirtualGeometry.Streaming.Tests.CellHeightGridCodecTests" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.064251" total="6" passed="6" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="2487" name="CorruptOrTruncatedPayloadsAreRejected" fullname="VirtualGeometry.Streaming.Tests.CellHeightGridCodecTests.CorruptOrTruncatedPayloadsAreRejected" methodname="CorruptOrTruncatedPayloadsAreRejected" classname="VirtualGeometry.Streaming.Tests.CellHeightGridCodecTests" runstate="Runnable" seed="205971145" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.002177" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2488" name="DecoderReportsItsKindAndASizeEstimate" fullname="VirtualGeometry.Streaming.Tests.CellHeightGridCodecTests.DecoderReportsItsKindAndASizeEstimate" methodname="DecoderReportsItsKindAndASizeEstimate" classname="VirtualGeometry.Streaming.Tests.CellHeightGridCodecTests" runstate="Runnable" seed="1396354034" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.000973" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2484" name="ExtremeStepsSurviveThePredictorsModularArithmetic" fullname="VirtualGeometry.Streaming.Tests.CellHeightGridCodecTests.ExtremeStepsSurviveThePredictorsModularArithmetic" methodname="ExtremeStepsSurviveThePredictorsModularArithmetic" classname="VirtualGeometry.Streaming.Tests.CellHeightGridCodecTests" runstate="Runnable" seed="1722881748" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.010692" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2486" name="HeightsOutsideTheSixteenBitRangeAreRejected" fullname="VirtualGeometry.Streaming.Tests.CellHeightGridCodecTests.HeightsOutsideTheSixteenBitRangeAreRejected" methodname="HeightsOutsideTheSixteenBitRangeAreRejected" classname="VirtualGeometry.Streaming.Tests.CellHeightGridCodecTests" runstate="Runnable" seed="448323518" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.000715" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2483" name="RoundTripKeepsEveryValueWithinHalfAStepAndIsExactOnTheQuantizedValues" fullname="VirtualGeometry.Streaming.Tests.CellHeightGridCodecTests.RoundTripKeepsEveryValueWithinHalfAStepAndIsExactOnTheQuantizedValues" methodname="RoundTripKeepsEveryValueWithinHalfAStepAndIsExactOnTheQuantizedValues" classname="VirtualGeometry.Streaming.Tests.CellHeightGridCodecTests" runstate="Runnable" seed="1159911441" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.043236" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2485" name="SmoothTerrainCompressesWell" fullname="VirtualGeometry.Streaming.Tests.CellHeightGridCodecTests.SmoothTerrainCompressesWell" methodname="SmoothTerrainCompressesWell" classname="VirtualGeometry.Streaming.Tests.CellHeightGridCodecTests" runstate="Runnable" seed="1731023005" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.001256" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="2492" name="CellHeightPackTests" fullname="VirtualGeometry.Streaming.Tests.CellHeightPackTests" classname="VirtualGeometry.Streaming.Tests.CellHeightPackTests" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:38Z" duration="0.316055" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="2493" name="BakedCellsMatchTheProviderWithinOneQuantizationStepAtTheRuntimeGridPoints" fullname="VirtualGeometry.Streaming.Tests.CellHeightPackTests.BakedCellsMatchTheProviderWithinOneQuantizationStepAtTheRuntimeGridPoints" methodname="BakedCellsMatchTheProviderWithinOneQuantizationStepAtTheRuntimeGridPoints" classname="VirtualGeometry.Streaming.Tests.CellHeightPackTests" runstate="Runnable" seed="1421426470" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.054137" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2496" name="BakingIsDeterministic" fullname="VirtualGeometry.Streaming.Tests.CellHeightPackTests.BakingIsDeterministic" methodname="BakingIsDeterministic" classname="VirtualGeometry.Streaming.Tests.CellHeightPackTests" runstate="Runnable" seed="419741426" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.123643" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2497" name="InvalidBakeOptionsAreRejected" fullname="VirtualGeometry.Streaming.Tests.CellHeightPackTests.InvalidBakeOptionsAreRejected" methodname="InvalidBakeOptionsAreRejected" classname="VirtualGeometry.Streaming.Tests.CellHeightPackTests" runstate="Runnable" seed="1580916260" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.000619" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2495" name="ShadingPlaneIsBakedWhenAProviderIsGiven" fullname="VirtualGeometry.Streaming.Tests.CellHeightPackTests.ShadingPlaneIsBakedWhenAProviderIsGiven" methodname="ShadingPlaneIsBakedWhenAProviderIsGiven" classname="VirtualGeometry.Streaming.Tests.CellHeightPackTests" runstate="Runnable" seed="1845338326" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:37Z" duration="0.002854" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2494" name="SharedGridPointsOfNeighboringCellsHaveTheSameQuantizedHeight" fullname="VirtualGeometry.Streaming.Tests.CellHeightPackTests.SharedGridPointsOfNeighboringCellsHaveTheSameQuantizedHeight" methodname="SharedGridPointsOfNeighboringCellsHaveTheSameQuantizedHeight" classname="VirtualGeometry.Streaming.Tests.CellHeightPackTests" runstate="Runnable" seed="1935788318" result="Passed" start-time="2026-11-01 04:36:37Z" end-time="2026-11-01 04:36:38Z" duration="0.119970" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="2489" name="CellKeyMapTests" fullname="VirtualGeometry.Streaming.Tests.CellKeyMapTests" classname="VirtualGeometry.Streaming.Tests.CellKeyMapTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-11-01 04:36:38Z" end-time="2026-11-01 04:36:38Z" duration="0.004368" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="2491" name="DeepKeysAreNotRepresentable" fullname="VirtualGeometry.Streaming.Tests.CellKeyMapTests.DeepKeysAreNotRepresentable" methodname="DeepKeysAreNotRepresentable" classname="VirtualGeometry.Streaming.Tests.CellKeyMapTests" runstate="Runnable" seed="661700514" result="Passed" start-time="2026-11-01 04:36:38Z" end-time="2026-11-01 04:36:38Z" duration="0.000409" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2490" name="KeysRoundTripUpToTheStreamingLevelLimit" fullname="VirtualGeometry.Streaming.Tests.CellKeyMapTests.KeysRoundTripUpToTheStreamingLevelLimit" methodname="KeysRoundTripUpToTheStreamingLevelLimit" classname="VirtualGeometry.Streaming.Tests.CellKeyMapTests" runstate="Runnable" seed="1094814736" result="Passed" start-time="2026-11-01 04:36:38Z" end-time="2026-11-01 04:36:38Z" duration="0.001417" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="2436" name="CellTileCacheTests" fullname="VirtualGeometry.Streaming.Tests.CellTileCacheTests" classname="VirtualGeometry.Streaming.Tests.CellTileCacheTests" runstate="Runnable" testcasecount="8" result="Passed" start-time="2026-11-01 04:36:38Z" end-time="2026-11-01 04:36:38Z" duration="0.013859" total="8" passed="8" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="2440" name="Bc1AndRgbaTilesBothFit" fullname="VirtualGeometry.Streaming.Tests.CellTileCacheTests.Bc1AndRgbaTilesBothFit" methodname="Bc1AndRgbaTilesBothFit" classname="VirtualGeometry.Streaming.Tests.CellTileCacheTests" runstate="Runnable" seed="1123473571" result="Passed" start-time="2026-11-01 04:36:38Z" end-time="2026-11-01 04:36:38Z" duration="0.001627" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2444" name="FailedColorAdmissionKeepsThePreviousReservationAndProtectsPendingUploads" fullname="VirtualGeometry.Streaming.Tests.CellTileCacheTests.FailedColorAdmissionKeepsThePreviousReservationAndProtectsPendingUploads" methodname="FailedColorAdmissionKeepsThePreviousReservationAndProtectsPendingUploads" classname="VirtualGeometry.Streaming.Tests.CellTileCacheTests" runstate="Runnable" seed="1850717250" result="Passed" start-time="2026-11-01 04:36:38Z" end-time="2026-11-01 04:36:38Z" duration="0.001324" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2441" name="InvalidSizesAreRejected" fullname="VirtualGeometry.Streaming.Tests.CellTileCacheTests.InvalidSizesAreRejected" methodname="InvalidSizesAreRejected" classname="VirtualGeometry.Streaming.Tests.CellTileCacheTests" runstate="Runnable" seed="139680836" result="Passed" start-time="2026-11-01 04:36:38Z" end-time="2026-11-01 04:36:38Z" duration="0.000639" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2439" name="OldestUnusedSliceIsReusedAndSlicesUsedThisFrameAreProtected" fullname="VirtualGeometry.Streaming.Tests.CellTileCacheTests.OldestUnusedSliceIsReusedAndSlicesUsedThisFrameAreProtected" methodname="OldestUnusedSliceIsReusedAndSlicesUsedThisFrameAreProtected" classname="VirtualGeometry.Streaming.Tests.CellTileCacheTests" runstate="Runnable" seed="1616240801" result="Passed" start-time="2026-11-01 04:36:38Z" end-time="2026-11-01 04:36:38Z" duration="0.001489" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2442" name="RequiredReservationKeepsFreeSlicesForTilesThatHaveNotArrived" fullname="VirtualGeometry.Streaming.Tests.CellTileCacheTests.RequiredReservationKeepsFreeSlicesForTilesThatHaveNotArrived" methodname="RequiredReservationKeepsFreeSlicesForTilesThatHaveNotArrived" classname="VirtualGeometry.Streaming.Tests.CellTileCacheTests" runstate="Runnable" seed="742014964" result="Passed" start-time="2026-11-01 04:36:38Z" end-time="2026-11-01 04:36:38Z" duration="0.001163" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2443" name="RequiredTilesSurviveOptionalEvictionAndBecomeReclaimableOnCancel" fullname="VirtualGeometry.Streaming.Tests.CellTileCacheTests.RequiredTilesSurviveOptionalEvictionAndBecomeReclaimableOnCancel" methodname="RequiredTilesSurviveOptionalEvictionAndBecomeReclaimableOnCancel" classname="VirtualGeometry.Streaming.Tests.CellTileCacheTests" runstate="Runnable" seed="587054467" result="Passed" start-time="2026-11-01 04:36:38Z" end-time="2026-11-01 04:36:38Z" duration="0.000781" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2437" name="TilesLandInSlicesAndAreFoundAgain" fullname="VirtualGeometry.Streaming.Tests.CellTileCacheTests.TilesLandInSlicesAndAreFoundAgain" methodname="TilesLandInSlicesAndAreFoundAgain" classname="VirtualGeometry.Streaming.Tests.CellTileCacheTests" runstate="Runnable" seed="45386280" result="Passed" start-time="2026-11-01 04:36:38Z" end-time="2026-11-01 04:36:38Z" duration="0.001079" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2438" name="WrongSizedOrMissingTilesAreRejected" fullname="VirtualGeometry.Streaming.Tests.CellTileCacheTests.WrongSizedOrMissingTilesAreRejected" methodname="WrongSizedOrMissingTilesAreRejected" classname="VirtualGeometry.Streaming.Tests.CellTileCacheTests" runstate="Runnable" seed="1589573003" result="Passed" start-time="2026-11-01 04:36:38Z" end-time="2026-11-01 04:36:38Z" duration="0.000848" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="2432" name="CubeCellDirectionTests" fullname="VirtualGeometry.Streaming.Tests.CubeCellDirectionTests" classname="VirtualGeometry.Streaming.Tests.CubeCellDirectionTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-11-01 04:36:38Z" end-time="2026-11-01 04:36:38Z" duration="0.069284" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="2435" name="CellCornersAndNeighborsLineUp" fullname="VirtualGeometry.Streaming.Tests.CubeCellDirectionTests.CellCornersAndNeighborsLineUp" methodname="CellCornersAndNeighborsLineUp" classname="VirtualGeometry.Streaming.Tests.CubeCellDirectionTests" runstate="Runnable" seed="518289054" result="Passed" start-time="2026-11-01 04:36:38Z" end-time="2026-11-01 04:36:38Z" duration="0.000367" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2433" name="DirectionFromCellInvertsTheGridMapping" fullname="VirtualGeometry.Streaming.Tests.CubeCellDirectionTests.DirectionFromCellInvertsTheGridMapping" methodname="DirectionFromCellInvertsTheGridMapping" classname="VirtualGeometry.Streaming.Tests.CubeCellDirectionTests" runstate="Runnable" seed="829940930" result="Passed" start-time="2026-11-01 04:36:38Z" end-time="2026-11-01 04:36:38Z" duration="0.004141" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2434" name="TheTileBakersPixelDirectionsAreTheMeshGridDirections" fullname="VirtualGeometry.Streaming.Tests.CubeCellDirectionTests.TheTileBakersPixelDirectionsAreTheMeshGridDirections" methodname="TheTileBakersPixelDirectionsAreTheMeshGridDirections" classname="VirtualGeometry.Streaming.Tests.CubeCellDirectionTests" runstate="Runnable" seed="1758186537" result="Passed" start-time="2026-11-01 04:36:38Z" end-time="2026-11-01 04:36:38Z" duration="0.062127" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="2512" name="CubeGridMapTests" fullname="VirtualGeometry.Streaming.Tests.CubeGridMapTests" classname="VirtualGeometry.Streaming.Tests.CubeGridMapTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-11-01 04:36:38Z" end-time="2026-11-01 04:36:38Z" duration="0.044734" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="2513" name="DirectionsOfGridPointsMapBackToTheirCellAndGridCoordinates" fullname="VirtualGeometry.Streaming.Tests.CubeGridMapTests.DirectionsOfGridPointsMapBackToTheirCellAndGridCoordinates" methodname="DirectionsOfGridPointsMapBackToTheirCellAndGridCoordinates" classname="VirtualGeometry.Streaming.Tests.CubeGridMapTests" runstate="Runnable" seed="823232" result="Passed" start-time="2026-11-01 04:36:38Z" end-time="2026-11-01 04:36:38Z" duration="0.004400" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2514" name="EveryDirectionMapsInsideItsCellsRange" fullname="VirtualGeometry.Streaming.Tests.CubeGridMapTests.EveryDirectionMapsInsideItsCellsRange" methodname="EveryDirectionMapsInsideItsCellsRange" classname="VirtualGeometry.Streaming.Tests.CubeGridMapTests" runstate="Runnable" seed="1767938515" result="Passed" start-time="2026-11-01 04:36:38Z" end-time="2026-11-01 04:36:38Z" duration="0.029147" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="2515" name="DeepCellStreamingTests" fullname="VirtualGeometry.Streaming.Tests.DeepCellStreamingTests" classname="VirtualGeometry.Streaming.Tests.DeepCellStreamingTests" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-11-01 04:36:38Z" end-time="2026-11-01 04:36:40Z" duration="1.862129" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="2517" name="DeepCellsOnTheEdgesOfTheirAncestorAndOfTheFaceStillInterpolateTheirWholeRing" fullname="VirtualGeometry.Streaming.Tests.DeepCellStreamingTests.DeepCellsOnTheEdgesOfTheirAncestorAndOfTheFaceStillInterpolateTheirWholeRing" methodname="DeepCellsOnTheEdgesOfTheirAncestorAndOfTheFaceStillInterpolateTheirWholeRing" classname="VirtualGeometry.Streaming.Tests.DeepCellStreamingTests" runstate="Runnable" seed="2146668325" result="Passed" start-time="2026-11-01 04:36:38Z" end-time="2026-11-01 04:36:39Z" duration="0.833663" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2516" name="DeepCellsWaitForTheirAncestorsGridThenInterpolateTheBakedHeights" fullname="VirtualGeometry.Streaming.Tests.DeepCellStreamingTests.DeepCellsWaitForTheirAncestorsGridThenInterpolateTheBakedHeights" methodname="DeepCellsWaitForTheirAncestorsGridThenInterpolateTheBakedHeights" classname="VirtualGeometry.Streaming.Tests.DeepCellStreamingTests" runstate="Runnable" seed="1495007910" result="Passed" start-time="2026-11-01 04:36:39Z" end-time="2026-11-01 04:36:39Z" duration="0.568483" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2519" name="HeightsFinerThanTheBakedLevelHaveNoSlopeKinksAtTheGridNodes" fullname="VirtualGeometry.Streaming.Tests.DeepCellStreamingTests.HeightsFinerThanTheBakedLevelHaveNoSlopeKinksAtTheGridNodes" methodname="HeightsFinerThanTheBakedLevelHaveNoSlopeKinksAtTheGridNodes" classname="VirtualGeometry.Streaming.Tests.DeepCellStreamingTests" runstate="Runnable" seed="416285911" result="Passed" start-time="2026-11-01 04:36:39Z" end-time="2026-11-01 04:36:39Z" duration="0.147800" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2518" name="PinsExpireWhenNotUsedAndTheLimitDropsTheOldest" fullname="VirtualGeometry.Streaming.Tests.DeepCellStreamingTests.PinsExpireWhenNotUsedAndTheLimitDropsTheOldest" methodname="PinsExpireWhenNotUsedAndTheLimitDropsTheOldest" classname="VirtualGeometry.Streaming.Tests.DeepCellStreamingTests" runstate="Runnable" seed="1273933231" result="Passed" start-time="2026-11-01 04:36:39Z" end-time="2026-11-01 04:36:39Z" duration="0.167734" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2520" name="ReadersKeepTheGridUnderAPointPinnedWithRequestGridAt" fullname="VirtualGeometry.Streaming.Tests.DeepCellStreamingTests.ReadersKeepTheGridUnderAPointPinnedWithRequestGridAt" methodname="ReadersKeepTheGridUnderAPointPinnedWithRequestGridAt" classname="VirtualGeometry.Streaming.Tests.DeepCellStreamingTests" runstate="Runnable" seed="425815406" result="Passed" start-time="2026-11-01 04:36:39Z" end-time="2026-11-01 04:36:40Z" duration="0.140620" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="2498" name="StreamedCellHeightSourceTests" fullname="VirtualGeometry.Streaming.Tests.StreamedCellHeightSourceTests" classname="VirtualGeometry.Streaming.Tests.StreamedCellHeightSourceTests" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-11-01 04:36:40Z" end-time="2026-11-01 04:36:40Z" duration="0.118847" total="6" passed="6" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="2499" name="ACellIsPendingUntilItsHeightsArriveThenReadyWithTheBakedValues" fullname="VirtualGeometry.Streaming.Tests.StreamedCellHeightSourceTests.ACellIsPendingUntilItsHeightsArriveThenReadyWithTheBakedValues" methodname="ACellIsPendingUntilItsHeightsArriveThenReadyWithTheBakedValues" classname="VirtualGeometry.Streaming.Tests.StreamedCellHeightSourceTests" runstate="Runnable" seed="440665916" result="Passed" start-time="2026-11-01 04:36:40Z" end-time="2026-11-01 04:36:40Z" duration="0.029012" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2501" name="CellsThePackDoesNotContainAreUnavailableNotFakedFromAFallback" fullname="VirtualGeometry.Streaming.Tests.StreamedCellHeightSourceTests.CellsThePackDoesNotContainAreUnavailableNotFakedFromAFallback" methodname="CellsThePackDoesNotContainAreUnavailableNotFakedFromAFallback" classname="VirtualGeometry.Streaming.Tests.StreamedCellHeightSourceTests" runstate="Runnable" seed="1113087114" result="Passed" start-time="2026-11-01 04:36:40Z" end-time="2026-11-01 04:36:40Z" duration="0.007037" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2500" name="DeeperCellsWaitForTheirAncestorThenAreNotProvided" fullname="VirtualGeometry.Streaming.Tests.StreamedCellHeightSourceTests.DeeperCellsWaitForTheirAncestorThenAreNotProvided" methodname="DeeperCellsWaitForTheirAncestorThenAreNotProvided" classname="VirtualGeometry.Streaming.Tests.StreamedCellHeightSourceTests" runstate="Runnable" seed="864167329" result="Passed" start-time="2026-11-01 04:36:40Z" end-time="2026-11-01 04:36:40Z" duration="0.024930" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2504" name="DeeperKeysThanTheStreamingLimitAndMissingLayersAreHandled" fullname="VirtualGeometry.Streaming.Tests.StreamedCellHeightSourceTests.DeeperKeysThanTheStreamingLimitAndMissingLayersAreHandled" methodname="DeeperKeysThanTheStreamingLimitAndMissingLayersAreHandled" classname="VirtualGeometry.Streaming.Tests.StreamedCellHeightSourceTests" runstate="Runnable" seed="449753027" result="Passed" start-time="2026-11-01 04:36:40Z" end-time="2026-11-01 04:36:40Z" duration="0.002513" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2502" name="FailuresBecomeUnavailableNotFakeHeightsAndRecoverWhenTheNetworkDoes" fullname="VirtualGeometry.Streaming.Tests.StreamedCellHeightSourceTests.FailuresBecomeUnavailableNotFakeHeightsAndRecoverWhenTheNetworkDoes" methodname="FailuresBecomeUnavailableNotFakeHeightsAndRecoverWhenTheNetworkDoes" classname="VirtualGeometry.Streaming.Tests.StreamedCellHeightSourceTests" runstate="Runnable" seed="1688009169" result="Passed" start-time="2026-11-01 04:36:40Z" end-time="2026-11-01 04:36:40Z" duration="0.014425" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2503" name="InterestExpiresWhenACellIsNoLongerQueried" fullname="VirtualGeometry.Streaming.Tests.StreamedCellHeightSourceTests.InterestExpiresWhenACellIsNoLongerQueried" methodname="InterestExpiresWhenACellIsNoLongerQueried" classname="VirtualGeometry.Streaming.Tests.StreamedCellHeightSourceTests" runstate="Runnable" seed="1020268721" result="Passed" start-time="2026-11-01 04:36:40Z" end-time="2026-11-01 04:36:40Z" duration="0.035436" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="2460" name="StreamedGpuHeightInputTests" fullname="VirtualGeometry.Streaming.Tests.StreamedGpuHeightInputTests" classname="VirtualGeometry.Streaming.Tests.StreamedGpuHeightInputTests" runstate="Runnable" testcasecount="8" result="Passed" start-time="2026-11-01 04:36:40Z" end-time="2026-11-01 04:36:42Z" duration="2.422891" total="8" passed="8" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-suite type="ParameterizedMethod" id="2466" name="DeepMillimeterCellsRetainCenteredHeightPrecision" fullname="VirtualGeometry.Streaming.Tests.StreamedGpuHeightInputTests.DeepMillimeterCellsRetainCenteredHeightPrecision" classname="VirtualGeometry.Streaming.Tests.StreamedGpuHeightInputTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-11-01 04:36:40Z" end-time="2026-11-01 04:36:40Z" duration="0.525413" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties />
+                <test-case id="2464" name="DeepMillimeterCellsRetainCenteredHeightPrecision(8)" fullname="VirtualGeometry.Streaming.Tests.StreamedGpuHeightInputTests.DeepMillimeterCellsRetainCenteredHeightPrecision(8)" methodname="DeepMillimeterCellsRetainCenteredHeightPrecision" classname="VirtualGeometry.Streaming.Tests.StreamedGpuHeightInputTests" runstate="Runnable" seed="249935902" result="Passed" start-time="2026-11-01 04:36:40Z" end-time="2026-11-01 04:36:40Z" duration="0.258764" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="2465" name="DeepMillimeterCellsRetainCenteredHeightPrecision(16)" fullname="VirtualGeometry.Streaming.Tests.StreamedGpuHeightInputTests.DeepMillimeterCellsRetainCenteredHeightPrecision(16)" methodname="DeepMillimeterCellsRetainCenteredHeightPrecision" classname="VirtualGeometry.Streaming.Tests.StreamedGpuHeightInputTests" runstate="Runnable" seed="698189665" result="Passed" start-time="2026-11-01 04:36:40Z" end-time="2026-11-01 04:36:40Z" duration="0.264822" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+              </test-suite>
+              <test-case id="2468" name="FaceCrossingDoesNotPretendToHaveAnAffineGpuBasis" fullname="VirtualGeometry.Streaming.Tests.StreamedGpuHeightInputTests.FaceCrossingDoesNotPretendToHaveAnAffineGpuBasis" methodname="FaceCrossingDoesNotPretendToHaveAnAffineGpuBasis" classname="VirtualGeometry.Streaming.Tests.StreamedGpuHeightInputTests" runstate="Runnable" seed="1192977535" result="Passed" start-time="2026-11-01 04:36:40Z" end-time="2026-11-01 04:36:40Z" duration="0.266543" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2467" name="MissingHaloPrimariesStayPendingAndTheSnapshotOutlivesItsPins" fullname="VirtualGeometry.Streaming.Tests.StreamedGpuHeightInputTests.MissingHaloPrimariesStayPendingAndTheSnapshotOutlivesItsPins" methodname="MissingHaloPrimariesStayPendingAndTheSnapshotOutlivesItsPins" classname="VirtualGeometry.Streaming.Tests.StreamedGpuHeightInputTests" runstate="Runnable" seed="330828034" result="Passed" start-time="2026-11-01 04:36:40Z" end-time="2026-11-01 04:36:41Z" duration="0.270897" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-suite type="ParameterizedMethod" id="2463" name="SixFacesAndPrimaryTileCornersMatchTheCpuSampler" fullname="VirtualGeometry.Streaming.Tests.StreamedGpuHeightInputTests.SixFacesAndPrimaryTileCornersMatchTheCpuSampler" classname="VirtualGeometry.Streaming.Tests.StreamedGpuHeightInputTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-11-01 04:36:41Z" end-time="2026-11-01 04:36:41Z" duration="0.784767" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties />
+                <test-case id="2461" name="SixFacesAndPrimaryTileCornersMatchTheCpuSampler(8)" fullname="VirtualGeometry.Streaming.Tests.StreamedGpuHeightInputTests.SixFacesAndPrimaryTileCornersMatchTheCpuSampler(8)" methodname="SixFacesAndPrimaryTileCornersMatchTheCpuSampler" classname="VirtualGeometry.Streaming.Tests.StreamedGpuHeightInputTests" runstate="Runnable" seed="199462357" result="Passed" start-time="2026-11-01 04:36:41Z" end-time="2026-11-01 04:36:41Z" duration="0.321918" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="2462" name="SixFacesAndPrimaryTileCornersMatchTheCpuSampler(16)" fullname="VirtualGeometry.Streaming.Tests.StreamedGpuHeightInputTests.SixFacesAndPrimaryTileCornersMatchTheCpuSampler(16)" methodname="SixFacesAndPrimaryTileCornersMatchTheCpuSampler" classname="VirtualGeometry.Streaming.Tests.StreamedGpuHeightInputTests" runstate="Runnable" seed="1944993600" result="Passed" start-time="2026-11-01 04:36:41Z" end-time="2026-11-01 04:36:41Z" duration="0.460006" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+              </test-suite>
+              <test-suite type="ParameterizedMethod" id="2471" name="VariableCoarseGridsSupplyTheWholePhysicalHaloAcrossFaces" fullname="VirtualGeometry.Streaming.Tests.StreamedGpuHeightInputTests.VariableCoarseGridsSupplyTheWholePhysicalHaloAcrossFaces" classname="VirtualGeometry.Streaming.Tests.StreamedGpuHeightInputTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-11-01 04:36:41Z" end-time="2026-11-01 04:36:42Z" duration="0.570439" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties />
+                <test-case id="2469" name="VariableCoarseGridsSupplyTheWholePhysicalHaloAcrossFaces(8)" fullname="VirtualGeometry.Streaming.Tests.StreamedGpuHeightInputTests.VariableCoarseGridsSupplyTheWholePhysicalHaloAcrossFaces(8)" methodname="VariableCoarseGridsSupplyTheWholePhysicalHaloAcrossFaces" classname="VirtualGeometry.Streaming.Tests.StreamedGpuHeightInputTests" runstate="Runnable" seed="1950459663" result="Passed" start-time="2026-11-01 04:36:42Z" end-time="2026-11-01 04:36:42Z" duration="0.274722" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="2470" name="VariableCoarseGridsSupplyTheWholePhysicalHaloAcrossFaces(16)" fullname="VirtualGeometry.Streaming.Tests.StreamedGpuHeightInputTests.VariableCoarseGridsSupplyTheWholePhysicalHaloAcrossFaces(16)" methodname="VariableCoarseGridsSupplyTheWholePhysicalHaloAcrossFaces" classname="VirtualGeometry.Streaming.Tests.StreamedGpuHeightInputTests" runstate="Runnable" seed="1609158479" result="Passed" start-time="2026-11-01 04:36:42Z" end-time="2026-11-01 04:36:42Z" duration="0.282361" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+              </test-suite>
+            </test-suite>
+            <test-suite type="TestFixture" id="2472" name="StreamedGpuTerrainTests" fullname="VirtualGeometry.Streaming.Tests.StreamedGpuTerrainTests" classname="VirtualGeometry.Streaming.Tests.StreamedGpuTerrainTests" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-11-01 04:36:42Z" end-time="2026-11-01 04:36:43Z" duration="1.421138" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="2475" name="EightQuadStreamedTerrainUsesGpuAndThenExactCpuContact" fullname="VirtualGeometry.Streaming.Tests.StreamedGpuTerrainTests.EightQuadStreamedTerrainUsesGpuAndThenExactCpuContact" methodname="EightQuadStreamedTerrainUsesGpuAndThenExactCpuContact" classname="VirtualGeometry.Streaming.Tests.StreamedGpuTerrainTests" runstate="Runnable" seed="1775677643" result="Passed" start-time="2026-11-01 04:36:42Z" end-time="2026-11-01 04:36:42Z" duration="0.399282" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[streamed GPU terrain n=8 level=26 maxPositionErrorQuads=1.16684369956452E-06 maxNormalDegrees=0
+]]></output>
+              </test-case>
+              <test-case id="2473" name="PackedEightQuadStreamedTerrainUsesGpuAndThenExactCpuContact" fullname="VirtualGeometry.Streaming.Tests.StreamedGpuTerrainTests.PackedEightQuadStreamedTerrainUsesGpuAndThenExactCpuContact" methodname="PackedEightQuadStreamedTerrainUsesGpuAndThenExactCpuContact" classname="VirtualGeometry.Streaming.Tests.StreamedGpuTerrainTests" runstate="Runnable" seed="1615385473" result="Passed" start-time="2026-11-01 04:36:42Z" end-time="2026-11-01 04:36:43Z" duration="0.335000" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[streamed GPU terrain n=8 level=26 maxPositionErrorQuads=8.8451440737813E-05 maxNormalDegrees=0
+]]></output>
+              </test-case>
+              <test-case id="2474" name="PackedSixteenQuadStreamedTerrainUsesGpuAndThenExactCpuContact" fullname="VirtualGeometry.Streaming.Tests.StreamedGpuTerrainTests.PackedSixteenQuadStreamedTerrainUsesGpuAndThenExactCpuContact" methodname="PackedSixteenQuadStreamedTerrainUsesGpuAndThenExactCpuContact" classname="VirtualGeometry.Streaming.Tests.StreamedGpuTerrainTests" runstate="Runnable" seed="452350115" result="Passed" start-time="2026-11-01 04:36:43Z" end-time="2026-11-01 04:36:43Z" duration="0.342672" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[streamed GPU terrain n=16 level=5 maxPositionErrorQuads=0.00018104801862058 maxNormalDegrees=0
+]]></output>
+              </test-case>
+              <test-case id="2476" name="SixteenQuadStreamedTerrainUsesGpuAndThenExactCpuContact" fullname="VirtualGeometry.Streaming.Tests.StreamedGpuTerrainTests.SixteenQuadStreamedTerrainUsesGpuAndThenExactCpuContact" methodname="SixteenQuadStreamedTerrainUsesGpuAndThenExactCpuContact" classname="VirtualGeometry.Streaming.Tests.StreamedGpuTerrainTests" runstate="Runnable" seed="1689091848" result="Passed" start-time="2026-11-01 04:36:43Z" end-time="2026-11-01 04:36:43Z" duration="0.338377" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[streamed GPU terrain n=16 level=5 maxPositionErrorQuads=2.47090166705887E-06 maxNormalDegrees=0
+]]></output>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="2477" name="StreamedHeightBoundsTests" fullname="VirtualGeometry.Streaming.Tests.StreamedHeightBoundsTests" classname="VirtualGeometry.Streaming.Tests.StreamedHeightBoundsTests" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-11-01 04:36:43Z" end-time="2026-11-01 04:36:44Z" duration="0.797286" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="2478" name="ASubpixelCellDoesNotInheritTheWholeSourcePixelsHeightRange" fullname="VirtualGeometry.Streaming.Tests.StreamedHeightBoundsTests.ASubpixelCellDoesNotInheritTheWholeSourcePixelsHeightRange" methodname="ASubpixelCellDoesNotInheritTheWholeSourcePixelsHeightRange" classname="VirtualGeometry.Streaming.Tests.StreamedHeightBoundsTests" runstate="Runnable" seed="464978987" result="Passed" start-time="2026-11-01 04:36:43Z" end-time="2026-11-01 04:36:43Z" duration="0.001379" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2480" name="LocalBezierRangesContainTheExactCpuSamplerWithoutNewRequests" fullname="VirtualGeometry.Streaming.Tests.StreamedHeightBoundsTests.LocalBezierRangesContainTheExactCpuSamplerWithoutNewRequests" methodname="LocalBezierRangesContainTheExactCpuSamplerWithoutNewRequests" classname="VirtualGeometry.Streaming.Tests.StreamedHeightBoundsTests" runstate="Runnable" seed="1978903067" result="Passed" start-time="2026-11-01 04:36:43Z" end-time="2026-11-01 04:36:44Z" duration="0.405732" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2479" name="RestrictedBezierRangesContainCubicExtremaPixelEdgesAndHalo" fullname="VirtualGeometry.Streaming.Tests.StreamedHeightBoundsTests.RestrictedBezierRangesContainCubicExtremaPixelEdgesAndHalo" methodname="RestrictedBezierRangesContainCubicExtremaPixelEdgesAndHalo" classname="VirtualGeometry.Streaming.Tests.StreamedHeightBoundsTests" runstate="Runnable" seed="719683637" result="Passed" start-time="2026-11-01 04:36:44Z" end-time="2026-11-01 04:36:44Z" duration="0.103282" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2481" name="UnloadedAndCubeBoundaryRangesRemainUnknown" fullname="VirtualGeometry.Streaming.Tests.StreamedHeightBoundsTests.UnloadedAndCubeBoundaryRangesRemainUnknown" methodname="UnloadedAndCubeBoundaryRangesRemainUnknown" classname="VirtualGeometry.Streaming.Tests.StreamedHeightBoundsTests" runstate="Runnable" seed="2115695547" result="Passed" start-time="2026-11-01 04:36:44Z" end-time="2026-11-01 04:36:44Z" duration="0.283959" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="2458" name="TerrainCellPropertiesIntegrationTests" fullname="VirtualGeometry.Streaming.Tests.TerrainCellPropertiesIntegrationTests" classname="VirtualGeometry.Streaming.Tests.TerrainCellPropertiesIntegrationTests" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-11-01 04:36:44Z" end-time="2026-11-01 04:36:44Z" duration="0.034515" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="2459" name="TheTerrainAsksThePropertySourceAfterTheStandardCellValues" fullname="VirtualGeometry.Streaming.Tests.TerrainCellPropertiesIntegrationTests.TheTerrainAsksThePropertySourceAfterTheStandardCellValues" methodname="TheTerrainAsksThePropertySourceAfterTheStandardCellValues" classname="VirtualGeometry.Streaming.Tests.TerrainCellPropertiesIntegrationTests" runstate="Runnable" seed="906774393" result="Passed" start-time="2026-11-01 04:36:44Z" end-time="2026-11-01 04:36:44Z" duration="0.031870" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="2505" name="TerrainHeightSourceIntegrationTests" fullname="VirtualGeometry.Streaming.Tests.TerrainHeightSourceIntegrationTests" classname="VirtualGeometry.Streaming.Tests.TerrainHeightSourceIntegrationTests" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-11-01 04:36:44Z" end-time="2026-11-01 04:36:45Z" duration="0.636631" total="6" passed="6" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="2511" name="ContactTerrainUsesTheSuppliedHeightsAndFailsWhileTheyAreMissing" fullname="VirtualGeometry.Streaming.Tests.TerrainHeightSourceIntegrationTests.ContactTerrainUsesTheSuppliedHeightsAndFailsWhileTheyAreMissing" methodname="ContactTerrainUsesTheSuppliedHeightsAndFailsWhileTheyAreMissing" classname="VirtualGeometry.Streaming.Tests.TerrainHeightSourceIntegrationTests" runstate="Runnable" seed="1691184622" result="Passed" start-time="2026-11-01 04:36:44Z" end-time="2026-11-01 04:36:44Z" duration="0.037080" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2509" name="NotProvidedCellsFallBackToTheHeightProvider" fullname="VirtualGeometry.Streaming.Tests.TerrainHeightSourceIntegrationTests.NotProvidedCellsFallBackToTheHeightProvider" methodname="NotProvidedCellsFallBackToTheHeightProvider" classname="VirtualGeometry.Streaming.Tests.TerrainHeightSourceIntegrationTests" runstate="Runnable" seed="629243351" result="Passed" start-time="2026-11-01 04:36:44Z" end-time="2026-11-01 04:36:44Z" duration="0.032702" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2507" name="PendingCellsAreNotBuiltAndAreQueriedAgainWithAPriorityFollowingTheRequestOrder" fullname="VirtualGeometry.Streaming.Tests.TerrainHeightSourceIntegrationTests.PendingCellsAreNotBuiltAndAreQueriedAgainWithAPriorityFollowingTheRequestOrder" methodname="PendingCellsAreNotBuiltAndAreQueriedAgainWithAPriorityFollowingTheRequestOrder" classname="VirtualGeometry.Streaming.Tests.TerrainHeightSourceIntegrationTests" runstate="Runnable" seed="1755926030" result="Passed" start-time="2026-11-01 04:36:44Z" end-time="2026-11-01 04:36:44Z" duration="0.036745" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2506" name="ReadyCellsAreBuiltFromTheSuppliedHeightsBitIdenticallyToBuildFromHeights" fullname="VirtualGeometry.Streaming.Tests.TerrainHeightSourceIntegrationTests.ReadyCellsAreBuiltFromTheSuppliedHeightsBitIdenticallyToBuildFromHeights" methodname="ReadyCellsAreBuiltFromTheSuppliedHeightsBitIdenticallyToBuildFromHeights" classname="VirtualGeometry.Streaming.Tests.TerrainHeightSourceIntegrationTests" runstate="Runnable" seed="1478624867" result="Passed" start-time="2026-11-01 04:36:44Z" end-time="2026-11-01 04:36:45Z" duration="0.451600" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2508" name="UnavailableCellsAreNeverBuiltFromAFallback" fullname="VirtualGeometry.Streaming.Tests.TerrainHeightSourceIntegrationTests.UnavailableCellsAreNeverBuiltFromAFallback" methodname="UnavailableCellsAreNeverBuiltFromAFallback" classname="VirtualGeometry.Streaming.Tests.TerrainHeightSourceIntegrationTests" runstate="Runnable" seed="447373213" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.035021" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="2510" name="WithoutAHeightSourceBehaviourIsUnchanged" fullname="VirtualGeometry.Streaming.Tests.TerrainHeightSourceIntegrationTests.WithoutAHeightSourceBehaviourIsUnchanged" methodname="WithoutAHeightSourceBehaviourIsUnchanged" classname="VirtualGeometry.Streaming.Tests.TerrainHeightSourceIntegrationTests" runstate="Runnable" seed="178815924" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.037803" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+    <test-suite type="Assembly" id="8152" name="Omni.Streaming.Tests.dll" fullname="G:/Unity/6.6/Omni/Library/ScriptAssemblies/Omni.Streaming.Tests.dll" runstate="Runnable" testcasecount="123" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:46Z" duration="1.113634" total="123" passed="123" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="35480" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <test-suite type="TestSuite" id="8153" name="Omni" fullname="Omni" runstate="Runnable" testcasecount="123" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:46Z" duration="1.098384" total="123" passed="123" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="8154" name="Streaming" fullname="Omni.Streaming" runstate="Runnable" testcasecount="123" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:46Z" duration="1.095993" total="123" passed="123" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestSuite" id="8155" name="Tests" fullname="Omni.Streaming.Tests" runstate="Runnable" testcasecount="123" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:46Z" duration="1.092437" total="123" passed="123" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-suite type="TestFixture" id="8001" name="BackgroundPumpTests" fullname="Omni.Streaming.Tests.BackgroundPumpTests" classname="Omni.Streaming.Tests.BackgroundPumpTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.139849" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="8002" name="IsOffByDefaultAndDoesNothingOutsideTheBrowser" fullname="Omni.Streaming.Tests.BackgroundPumpTests.IsOffByDefaultAndDoesNothingOutsideTheBrowser" methodname="IsOffByDefaultAndDoesNothingOutsideTheBrowser" classname="Omni.Streaming.Tests.BackgroundPumpTests" runstate="Runnable" seed="27412723" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.003068" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8003" name="PumpFromBackgroundSkipsWhenUpdateJustRan" fullname="Omni.Streaming.Tests.BackgroundPumpTests.PumpFromBackgroundSkipsWhenUpdateJustRan" methodname="PumpFromBackgroundSkipsWhenUpdateJustRan" classname="Omni.Streaming.Tests.BackgroundPumpTests" runstate="Runnable" seed="1442089196" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.134888" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="8094" name="Bc1Tests" fullname="Omni.Streaming.Tests.Bc1Tests" classname="Omni.Streaming.Tests.Bc1Tests" runstate="Runnable" testcasecount="7" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.022202" total="7" passed="7" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="8095" name="ConstantColorsSurviveWithinTheFiveSixFiveGrid" fullname="Omni.Streaming.Tests.Bc1Tests.ConstantColorsSurviveWithinTheFiveSixFiveGrid" methodname="ConstantColorsSurviveWithinTheFiveSixFiveGrid" classname="Omni.Streaming.Tests.Bc1Tests" runstate="Runnable" seed="550845799" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.005882" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8098" name="EncodingIsDeterministicAndTheBlockLayoutHasTheRightSize" fullname="Omni.Streaming.Tests.Bc1Tests.EncodingIsDeterministicAndTheBlockLayoutHasTheRightSize" methodname="EncodingIsDeterministicAndTheBlockLayoutHasTheRightSize" classname="Omni.Streaming.Tests.Bc1Tests" runstate="Runnable" seed="2021282490" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001399" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8101" name="InvalidSizesAreRejected" fullname="Omni.Streaming.Tests.Bc1Tests.InvalidSizesAreRejected" methodname="InvalidSizesAreRejected" classname="Omni.Streaming.Tests.Bc1Tests" runstate="Runnable" seed="1435145059" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.000790" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8099" name="KnownBlockDecodesToTheDocumentedPalette" fullname="Omni.Streaming.Tests.Bc1Tests.KnownBlockDecodesToTheDocumentedPalette" methodname="KnownBlockDecodesToTheDocumentedPalette" classname="Omni.Streaming.Tests.Bc1Tests" runstate="Runnable" seed="1903952660" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001038" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8097" name="NoisyMoonLikeTexturesStayReasonable" fullname="Omni.Streaming.Tests.Bc1Tests.NoisyMoonLikeTexturesStayReasonable" methodname="NoisyMoonLikeTexturesStayReasonable" classname="Omni.Streaming.Tests.Bc1Tests" runstate="Runnable" seed="1476632335" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001777" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8096" name="SmoothGreyGradientsKeepAHighSignalToNoiseRatio" fullname="Omni.Streaming.Tests.Bc1Tests.SmoothGreyGradientsKeepAHighSignalToNoiseRatio" methodname="SmoothGreyGradientsKeepAHighSignalToNoiseRatio" classname="Omni.Streaming.Tests.Bc1Tests" runstate="Runnable" seed="2005700348" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001115" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8100" name="ThreeColorBlocksDecodeToo" fullname="Omni.Streaming.Tests.Bc1Tests.ThreeColorBlocksDecodeToo" methodname="ThreeColorBlocksDecodeToo" classname="Omni.Streaming.Tests.Bc1Tests" runstate="Runnable" seed="1181563640" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.000530" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="8124" name="ContentIdTests" fullname="Omni.Streaming.Tests.ContentIdTests" classname="Omni.Streaming.Tests.ContentIdTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.004782" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="8126" name="KnownSha256Prefix" fullname="Omni.Streaming.Tests.ContentIdTests.KnownSha256Prefix" methodname="KnownSha256Prefix" classname="Omni.Streaming.Tests.ContentIdTests" runstate="Runnable" seed="1007849151" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.000358" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8125" name="SameBytesGiveSameIdAndDifferentBytesDiffer" fullname="Omni.Streaming.Tests.ContentIdTests.SameBytesGiveSameIdAndDifferentBytesDiffer" methodname="SameBytesGiveSameIdAndDifferentBytesDiffer" classname="Omni.Streaming.Tests.ContentIdTests" runstate="Runnable" seed="432195510" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.000891" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8127" name="TextAndBinaryRoundTrip" fullname="Omni.Streaming.Tests.ContentIdTests.TextAndBinaryRoundTrip" methodname="TextAndBinaryRoundTrip" classname="Omni.Streaming.Tests.ContentIdTests" runstate="Runnable" seed="381330134" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001195" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="8012" name="FileByteSourceTests" fullname="Omni.Streaming.Tests.FileByteSourceTests" classname="Omni.Streaming.Tests.FileByteSourceTests" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.024885" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="8013" name="ReadsRangesAndRejectsOutOfRange" fullname="Omni.Streaming.Tests.FileByteSourceTests.ReadsRangesAndRejectsOutOfRange" methodname="ReadsRangesAndRejectsOutOfRange" classname="Omni.Streaming.Tests.FileByteSourceTests" runstate="Runnable" seed="1296448263" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.023467" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="8004" name="FileStoreTests" fullname="Omni.Streaming.Tests.FileStoreTests" classname="Omni.Streaming.Tests.FileStoreTests" runstate="Runnable" testcasecount="7" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.088012" total="7" passed="7" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="8010" name="ChangeNotificationFiresOnWritesAndRemovals" fullname="Omni.Streaming.Tests.FileStoreTests.ChangeNotificationFiresOnWritesAndRemovals" methodname="ChangeNotificationFiresOnWritesAndRemovals" classname="Omni.Streaming.Tests.FileStoreTests" runstate="Runnable" seed="1625412324" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.009251" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8006" name="ClearRemovesEveryFileAndResetsTheCounts" fullname="Omni.Streaming.Tests.FileStoreTests.ClearRemovesEveryFileAndResetsTheCounts" methodname="ClearRemovesEveryFileAndResetsTheCounts" classname="Omni.Streaming.Tests.FileStoreTests" runstate="Runnable" seed="653863394" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.006254" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8005" name="ContentSurvivesRestartAndIsReadBackExactly" fullname="Omni.Streaming.Tests.FileStoreTests.ContentSurvivesRestartAndIsReadBackExactly" methodname="ContentSurvivesRestartAndIsReadBackExactly" classname="Omni.Streaming.Tests.FileStoreTests" runstate="Runnable" seed="2047859118" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.012572" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8011" name="HostRefetchesWhenTheDiskFileIsCorrupted" fullname="Omni.Streaming.Tests.FileStoreTests.HostRefetchesWhenTheDiskFileIsCorrupted" methodname="HostRefetchesWhenTheDiskFileIsCorrupted" classname="Omni.Streaming.Tests.FileStoreTests" runstate="Runnable" seed="1654731066" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.024860" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8009" name="LeftoverTemporaryFilesAreCleanedAtStartup" fullname="Omni.Streaming.Tests.FileStoreTests.LeftoverTemporaryFilesAreCleanedAtStartup" methodname="LeftoverTemporaryFilesAreCleanedAtStartup" classname="Omni.Streaming.Tests.FileStoreTests" runstate="Runnable" seed="231147068" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001955" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8007" name="OldestFilesAreEvictedWhenOverBudget" fullname="Omni.Streaming.Tests.FileStoreTests.OldestFilesAreEvictedWhenOverBudget" methodname="OldestFilesAreEvictedWhenOverBudget" classname="Omni.Streaming.Tests.FileStoreTests" runstate="Runnable" seed="1074678768" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.009672" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8008" name="TruncatedFilesAreDroppedNotReturned" fullname="Omni.Streaming.Tests.FileStoreTests.TruncatedFilesAreDroppedNotReturned" methodname="TruncatedFilesAreDroppedNotReturned" classname="Omni.Streaming.Tests.FileStoreTests" runstate="Runnable" seed="551492284" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.019553" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="8038" name="HostBasicTests" fullname="Omni.Streaming.Tests.HostBasicTests" classname="Omni.Streaming.Tests.HostBasicTests" runstate="Runnable" testcasecount="8" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.014070" total="8" passed="8" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="8040" name="AbsentKeysAreNeverRequestedAndAreNotUnavailable" fullname="Omni.Streaming.Tests.HostBasicTests.AbsentKeysAreNeverRequestedAndAreNotUnavailable" methodname="AbsentKeysAreNeverRequestedAndAreNotUnavailable" classname="Omni.Streaming.Tests.HostBasicTests" runstate="Runnable" seed="337368706" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001091" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8046" name="DecodeFailureIsTerminalUntilInvalidated" fullname="Omni.Streaming.Tests.HostBasicTests.DecodeFailureIsTerminalUntilInvalidated" methodname="DecodeFailureIsTerminalUntilInvalidated" classname="Omni.Streaming.Tests.HostBasicTests" runstate="Runnable" seed="1765529770" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001712" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8045" name="DecoderWithoutKindFailsTheKeyForGood" fullname="Omni.Streaming.Tests.HostBasicTests.DecoderWithoutKindFailsTheKeyForGood" methodname="DecoderWithoutKindFailsTheKeyForGood" classname="Omni.Streaming.Tests.HostBasicTests" runstate="Runnable" seed="577120458" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.000966" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8044" name="KeysSharingContentCauseOneRequest" fullname="Omni.Streaming.Tests.HostBasicTests.KeysSharingContentCauseOneRequest" methodname="KeysSharingContentCauseOneRequest" classname="Omni.Streaming.Tests.HostBasicTests" runstate="Runnable" seed="1923869372" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.000739" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8042" name="LazilyLoadedCatalogsAreWaitedFor" fullname="Omni.Streaming.Tests.HostBasicTests.LazilyLoadedCatalogsAreWaitedFor" methodname="LazilyLoadedCatalogsAreWaitedFor" classname="Omni.Streaming.Tests.HostBasicTests" runstate="Runnable" seed="999942308" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.000809" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8043" name="MissingLayerIsUnavailableNotAbsent" fullname="Omni.Streaming.Tests.HostBasicTests.MissingLayerIsUnavailableNotAbsent" methodname="MissingLayerIsUnavailableNotAbsent" classname="Omni.Streaming.Tests.HostBasicTests" runstate="Runnable" seed="878405723" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001834" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8041" name="UnavailableIsRecheckedAfterTheConfiguredTimeAndRecovers" fullname="Omni.Streaming.Tests.HostBasicTests.UnavailableIsRecheckedAfterTheConfiguredTimeAndRecovers" methodname="UnavailableIsRecheckedAfterTheConfiguredTimeAndRecovers" classname="Omni.Streaming.Tests.HostBasicTests" runstate="Runnable" seed="1766034788" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.000878" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8039" name="WantedKeyBecomesResidentWithTheCatalogContent" fullname="Omni.Streaming.Tests.HostBasicTests.WantedKeyBecomesResidentWithTheCatalogContent" methodname="WantedKeyBecomesResidentWithTheCatalogContent" classname="Omni.Streaming.Tests.HostBasicTests" runstate="Runnable" seed="1666377417" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001965" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="8092" name="HostDisposeTests" fullname="Omni.Streaming.Tests.HostDisposeTests" classname="Omni.Streaming.Tests.HostDisposeTests" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.007531" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="8093" name="DisposeCancelsRequestsReleasesPayloadsAndIsIdempotent" fullname="Omni.Streaming.Tests.HostDisposeTests.DisposeCancelsRequestsReleasesPayloadsAndIsIdempotent" methodname="DisposeCancelsRequestsReleasesPayloadsAndIsIdempotent" classname="Omni.Streaming.Tests.HostDisposeTests" runstate="Runnable" seed="1760343968" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.005989" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="8073" name="HostExtensionTests" fullname="Omni.Streaming.Tests.HostExtensionTests" classname="Omni.Streaming.Tests.HostExtensionTests" runstate="Runnable" testcasecount="10" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.019122" total="10" passed="10" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="8080" name="AKeyDroppedWhileItsCatalogAnswerWasPendingDoesNotStayPendingForever" fullname="Omni.Streaming.Tests.HostExtensionTests.AKeyDroppedWhileItsCatalogAnswerWasPendingDoesNotStayPendingForever" methodname="AKeyDroppedWhileItsCatalogAnswerWasPendingDoesNotStayPendingForever" classname="Omni.Streaming.Tests.HostExtensionTests" runstate="Runnable" seed="1698832791" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001904" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8082" name="ConcurrencyCanBeChangedWhileRunning" fullname="Omni.Streaming.Tests.HostExtensionTests.ConcurrencyCanBeChangedWhileRunning" methodname="ConcurrencyCanBeChangedWhileRunning" classname="Omni.Streaming.Tests.HostExtensionTests" runstate="Runnable" seed="247462259" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001221" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8083" name="ConfigurationIsValidated" fullname="Omni.Streaming.Tests.HostExtensionTests.ConfigurationIsValidated" methodname="ConfigurationIsValidated" classname="Omni.Streaming.Tests.HostExtensionTests" runstate="Runnable" seed="1366417210" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.000851" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8076" name="DeliveredContentIsVerifiedAndUsedWithoutAnyRequest" fullname="Omni.Streaming.Tests.HostExtensionTests.DeliveredContentIsVerifiedAndUsedWithoutAnyRequest" methodname="DeliveredContentIsVerifiedAndUsedWithoutAnyRequest" classname="Omni.Streaming.Tests.HostExtensionTests" runstate="Runnable" seed="726085740" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001005" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8077" name="InterestObserversAreToldWhenTheWantedSetChanges" fullname="Omni.Streaming.Tests.HostExtensionTests.InterestObserversAreToldWhenTheWantedSetChanges" methodname="InterestObserversAreToldWhenTheWantedSetChanges" classname="Omni.Streaming.Tests.HostExtensionTests" runstate="Runnable" seed="1109969304" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.003379" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8081" name="KeyInfoTellsWantedInFlightDecodingAndAttempts" fullname="Omni.Streaming.Tests.HostExtensionTests.KeyInfoTellsWantedInFlightDecodingAndAttempts" methodname="KeyInfoTellsWantedInFlightDecodingAndAttempts" classname="Omni.Streaming.Tests.HostExtensionTests" runstate="Runnable" seed="401337030" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001291" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8075" name="PreloadCountsAbsentKeysAsDoneAndFailuresAsFailures" fullname="Omni.Streaming.Tests.HostExtensionTests.PreloadCountsAbsentKeysAsDoneAndFailuresAsFailures" methodname="PreloadCountsAbsentKeysAsDoneAndFailuresAsFailures" classname="Omni.Streaming.Tests.HostExtensionTests" runstate="Runnable" seed="1814463783" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001136" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8074" name="PreloadReportsProgressAndKeepsWanting" fullname="Omni.Streaming.Tests.HostExtensionTests.PreloadReportsProgressAndKeepsWanting" methodname="PreloadReportsProgressAndKeepsWanting" classname="Omni.Streaming.Tests.HostExtensionTests" runstate="Runnable" seed="1267356117" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001397" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8079" name="RecordsOfKeysNoLongerWantedArePruned" fullname="Omni.Streaming.Tests.HostExtensionTests.RecordsOfKeysNoLongerWantedArePruned" methodname="RecordsOfKeysNoLongerWantedArePruned" classname="Omni.Streaming.Tests.HostExtensionTests" runstate="Runnable" seed="254111937" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001103" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8078" name="SourcesWithoutRangeSupportGetOneRequestPerContent" fullname="Omni.Streaming.Tests.HostExtensionTests.SourcesWithoutRangeSupportGetOneRequestPerContent" methodname="SourcesWithoutRangeSupportGetOneRequestPerContent" classname="Omni.Streaming.Tests.HostExtensionTests" runstate="Runnable" seed="906265458" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001171" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="8059" name="HostFailureTests" fullname="Omni.Streaming.Tests.HostFailureTests" classname="Omni.Streaming.Tests.HostFailureTests" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.009748" total="6" passed="6" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="8062" name="CorruptedContentIsNeverHandedToTheDecoder" fullname="Omni.Streaming.Tests.HostFailureTests.CorruptedContentIsNeverHandedToTheDecoder" methodname="CorruptedContentIsNeverHandedToTheDecoder" classname="Omni.Streaming.Tests.HostFailureTests" runstate="Runnable" seed="1583112557" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001433" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8060" name="FailedFetchesRetryWithBackoffAndRecover" fullname="Omni.Streaming.Tests.HostFailureTests.FailedFetchesRetryWithBackoffAndRecover" methodname="FailedFetchesRetryWithBackoffAndRecover" classname="Omni.Streaming.Tests.HostFailureTests" runstate="Runnable" seed="1775326090" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001150" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8061" name="RetriesStopAfterTheLimitUntilInvalidated" fullname="Omni.Streaming.Tests.HostFailureTests.RetriesStopAfterTheLimitUntilInvalidated" methodname="RetriesStopAfterTheLimitUntilInvalidated" classname="Omni.Streaming.Tests.HostFailureTests" runstate="Runnable" seed="1589218800" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001583" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8064" name="ShortReadsAreFailures" fullname="Omni.Streaming.Tests.HostFailureTests.ShortReadsAreFailures" methodname="ShortReadsAreFailures" classname="Omni.Streaming.Tests.HostFailureTests" runstate="Runnable" seed="1456748267" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.000861" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8065" name="ThrowingSourceBecomesAFailureNotACrash" fullname="Omni.Streaming.Tests.HostFailureTests.ThrowingSourceBecomesAFailureNotACrash" methodname="ThrowingSourceBecomesAFailureNotACrash" classname="Omni.Streaming.Tests.HostFailureTests" runstate="Runnable" seed="1936274005" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.000903" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8063" name="VerificationCanBeSwitchedOff" fullname="Omni.Streaming.Tests.HostFailureTests.VerificationCanBeSwitchedOff" methodname="VerificationCanBeSwitchedOff" classname="Omni.Streaming.Tests.HostFailureTests" runstate="Runnable" seed="1538824980" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.000525" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="8084" name="HostInvariantTests" fullname="Omni.Streaming.Tests.HostInvariantTests" classname="Omni.Streaming.Tests.HostInvariantTests" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.057552" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="8087" name="BudgetsHoldUnderARandomWalk" fullname="Omni.Streaming.Tests.HostInvariantTests.BudgetsHoldUnderARandomWalk" methodname="BudgetsHoldUnderARandomWalk" classname="Omni.Streaming.Tests.HostInvariantTests" runstate="Runnable" seed="480806012" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.024437" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8086" name="EveryWantedKeyEndsInAnExplicitState" fullname="Omni.Streaming.Tests.HostInvariantTests.EveryWantedKeyEndsInAnExplicitState" methodname="EveryWantedKeyEndsInAnExplicitState" classname="Omni.Streaming.Tests.HostInvariantTests" runstate="Runnable" seed="177933703" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001176" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8085" name="FinalContentsDoNotDependOnNetworkConditions" fullname="Omni.Streaming.Tests.HostInvariantTests.FinalContentsDoNotDependOnNetworkConditions" methodname="FinalContentsDoNotDependOnNetworkConditions" classname="Omni.Streaming.Tests.HostInvariantTests" runstate="Runnable" seed="309389593" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.028508" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8088" name="TheCoreProgressesOnlyThroughTick" fullname="Omni.Streaming.Tests.HostInvariantTests.TheCoreProgressesOnlyThroughTick" methodname="TheCoreProgressesOnlyThroughTick" classname="Omni.Streaming.Tests.HostInvariantTests" runstate="Runnable" seed="224798508" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.000860" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="8066" name="HostMemoryTests" fullname="Omni.Streaming.Tests.HostMemoryTests" classname="Omni.Streaming.Tests.HostMemoryTests" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.016348" total="6" passed="6" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="8072" name="DecodesPerTickFollowTheFrameBudgetButAlwaysProgress" fullname="Omni.Streaming.Tests.HostMemoryTests.DecodesPerTickFollowTheFrameBudgetButAlwaysProgress" methodname="DecodesPerTickFollowTheFrameBudgetButAlwaysProgress" classname="Omni.Streaming.Tests.HostMemoryTests" runstate="Runnable" seed="270486492" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001929" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8069" name="InvalidatingALeasedPayloadKeepsItAliveUntilReturned" fullname="Omni.Streaming.Tests.HostMemoryTests.InvalidatingALeasedPayloadKeepsItAliveUntilReturned" methodname="InvalidatingALeasedPayloadKeepsItAliveUntilReturned" classname="Omni.Streaming.Tests.HostMemoryTests" runstate="Runnable" seed="760328183" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001017" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8070" name="StaleResultsAfterInvalidateAreNotAdopted" fullname="Omni.Streaming.Tests.HostMemoryTests.StaleResultsAfterInvalidateAreNotAdopted" methodname="StaleResultsAfterInvalidateAreNotAdopted" classname="Omni.Streaming.Tests.HostMemoryTests" runstate="Runnable" seed="617863764" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.003114" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8071" name="StoreThatRejectsEverythingDoesNotCauseRefetchLoops" fullname="Omni.Streaming.Tests.HostMemoryTests.StoreThatRejectsEverythingDoesNotCauseRefetchLoops" methodname="StoreThatRejectsEverythingDoesNotCauseRefetchLoops" classname="Omni.Streaming.Tests.HostMemoryTests" runstate="Runnable" seed="1158740302" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001027" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8067" name="UnwantedPayloadsAreEvictedOldestFirstAndComeBackFromTheStore" fullname="Omni.Streaming.Tests.HostMemoryTests.UnwantedPayloadsAreEvictedOldestFirstAndComeBackFromTheStore" methodname="UnwantedPayloadsAreEvictedOldestFirstAndComeBackFromTheStore" classname="Omni.Streaming.Tests.HostMemoryTests" runstate="Runnable" seed="1298008592" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001361" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8068" name="WantedAndLeasedPayloadsAreNeverEvicted" fullname="Omni.Streaming.Tests.HostMemoryTests.WantedAndLeasedPayloadsAreNeverEvicted" methodname="WantedAndLeasedPayloadsAreNeverEvicted" classname="Omni.Streaming.Tests.HostMemoryTests" runstate="Runnable" seed="1087157385" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.004368" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="8089" name="HostStoreVerificationTests" fullname="Omni.Streaming.Tests.HostStoreVerificationTests" classname="Omni.Streaming.Tests.HostStoreVerificationTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.005452" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="8090" name="CorruptedStoreContentIsNeverHandedOverAndIsRefetched" fullname="Omni.Streaming.Tests.HostStoreVerificationTests.CorruptedStoreContentIsNeverHandedOverAndIsRefetched" methodname="CorruptedStoreContentIsNeverHandedOverAndIsRefetched" classname="Omni.Streaming.Tests.HostStoreVerificationTests" runstate="Runnable" seed="116617792" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001937" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8091" name="TieredStoreRequiresVerificationIfAnyTierDoes" fullname="Omni.Streaming.Tests.HostStoreVerificationTests.TieredStoreRequiresVerificationIfAnyTierDoes" methodname="TieredStoreRequiresVerificationIfAnyTierDoes" classname="Omni.Streaming.Tests.HostStoreVerificationTests" runstate="Runnable" seed="1715073295" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.000762" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="8047" name="HostTransferTests" fullname="Omni.Streaming.Tests.HostTransferTests" classname="Omni.Streaming.Tests.HostTransferTests" runstate="Runnable" testcasecount="11" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:46Z" duration="0.135944" total="11" passed="11" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="8048" name="AdjacentContentsAreFetchedWithOneRequestAndSplitCorrectly" fullname="Omni.Streaming.Tests.HostTransferTests.AdjacentContentsAreFetchedWithOneRequestAndSplitCorrectly" methodname="AdjacentContentsAreFetchedWithOneRequestAndSplitCorrectly" classname="Omni.Streaming.Tests.HostTransferTests" runstate="Runnable" seed="331229452" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.003519" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8051" name="CoalescedSizeIsCapped" fullname="Omni.Streaming.Tests.HostTransferTests.CoalescedSizeIsCapped" methodname="CoalescedSizeIsCapped" classname="Omni.Streaming.Tests.HostTransferTests" runstate="Runnable" seed="1554388931" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.002825" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8052" name="ConcurrencyAndBytesInFlightAreBounded" fullname="Omni.Streaming.Tests.HostTransferTests.ConcurrencyAndBytesInFlightAreBounded" methodname="ConcurrencyAndBytesInFlightAreBounded" classname="Omni.Streaming.Tests.HostTransferTests" runstate="Runnable" seed="109532737" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.079229" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8058" name="ContentArrivingForAnUnwantedKeyStillWarmsTheStore" fullname="Omni.Streaming.Tests.HostTransferTests.ContentArrivingForAnUnwantedKeyStillWarmsTheStore" methodname="ContentArrivingForAnUnwantedKeyStillWarmsTheStore" classname="Omni.Streaming.Tests.HostTransferTests" runstate="Runnable" seed="141716189" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.000866" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8049" name="GapsBeyondTheLimitAreNotBridged" fullname="Omni.Streaming.Tests.HostTransferTests.GapsBeyondTheLimitAreNotBridged" methodname="GapsBeyondTheLimitAreNotBridged" classname="Omni.Streaming.Tests.HostTransferTests" runstate="Runnable" seed="1778456068" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001273" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8050" name="GapsWithinTheLimitAreBridgedAndTheGapBytesAreIgnored" fullname="Omni.Streaming.Tests.HostTransferTests.GapsWithinTheLimitAreBridgedAndTheGapBytesAreIgnored" methodname="GapsWithinTheLimitAreBridgedAndTheGapBytesAreIgnored" classname="Omni.Streaming.Tests.HostTransferTests" runstate="Runnable" seed="435761293" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.001133" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8054" name="HigherPriorityIsRequestedFirstWhenOnlyOneFitsAtATime" fullname="Omni.Streaming.Tests.HostTransferTests.HigherPriorityIsRequestedFirstWhenOnlyOneFitsAtATime" methodname="HigherPriorityIsRequestedFirstWhenOnlyOneFitsAtATime" classname="Omni.Streaming.Tests.HostTransferTests" runstate="Runnable" seed="1760510595" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:45Z" duration="0.012899" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8053" name="InFlightBytesLimitStillLetsAnOversizedRequestThrough" fullname="Omni.Streaming.Tests.HostTransferTests.InFlightBytesLimitStillLetsAnOversizedRequestThrough" methodname="InFlightBytesLimitStillLetsAnOversizedRequestThrough" classname="Omni.Streaming.Tests.HostTransferTests" runstate="Runnable" seed="1399444062" result="Passed" start-time="2026-11-01 04:36:45Z" end-time="2026-11-01 04:36:46Z" duration="0.020749" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8055" name="PrioritiesFromSeveralWritersMergeAsTheMaximum" fullname="Omni.Streaming.Tests.HostTransferTests.PrioritiesFromSeveralWritersMergeAsTheMaximum" methodname="PrioritiesFromSeveralWritersMergeAsTheMaximum" classname="Omni.Streaming.Tests.HostTransferTests" runstate="Runnable" seed="908215172" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.002897" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8056" name="RequestsNoLongerWantedAreCanceledAfterTheGraceAndNotAdopted" fullname="Omni.Streaming.Tests.HostTransferTests.RequestsNoLongerWantedAreCanceledAfterTheGraceAndNotAdopted" methodname="RequestsNoLongerWantedAreCanceledAfterTheGraceAndNotAdopted" classname="Omni.Streaming.Tests.HostTransferTests" runstate="Runnable" seed="431580794" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.000858" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8057" name="WantingAgainWithinTheGraceKeepsTheRequest" fullname="Omni.Streaming.Tests.HostTransferTests.WantingAgainWithinTheGraceKeepsTheRequest" methodname="WantingAgainWithinTheGraceKeepsTheRequest" classname="Omni.Streaming.Tests.HostTransferTests" runstate="Runnable" seed="1424556209" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.000969" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="8102" name="ImageTileCodecTests" fullname="Omni.Streaming.Tests.ImageTileCodecTests" classname="Omni.Streaming.Tests.ImageTileCodecTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.007689" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="8103" name="Bc1AndRgbaTilesRoundTrip" fullname="Omni.Streaming.Tests.ImageTileCodecTests.Bc1AndRgbaTilesRoundTrip" methodname="Bc1AndRgbaTilesRoundTrip" classname="Omni.Streaming.Tests.ImageTileCodecTests" runstate="Runnable" seed="610904845" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.002403" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8104" name="CorruptTilesAreRejected" fullname="Omni.Streaming.Tests.ImageTileCodecTests.CorruptTilesAreRejected" methodname="CorruptTilesAreRejected" classname="Omni.Streaming.Tests.ImageTileCodecTests" runstate="Runnable" seed="1910346976" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.001996" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8105" name="DecoderReportsKindAndSize" fullname="Omni.Streaming.Tests.ImageTileCodecTests.DecoderReportsKindAndSize" methodname="DecoderReportsKindAndSize" classname="Omni.Streaming.Tests.ImageTileCodecTests" runstate="Runnable" seed="1388457351" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.000764" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="8141" name="ImpairedOverAsyncSourceTests" fullname="Omni.Streaming.Tests.ImpairedOverAsyncSourceTests" classname="Omni.Streaming.Tests.ImpairedOverAsyncSourceTests" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.005366" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="8143" name="ALateInnerFailureIsReportedWithTheInnersError" fullname="Omni.Streaming.Tests.ImpairedOverAsyncSourceTests.ALateInnerFailureIsReportedWithTheInnersError" methodname="ALateInnerFailureIsReportedWithTheInnersError" classname="Omni.Streaming.Tests.ImpairedOverAsyncSourceTests" runstate="Runnable" seed="1276583389" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.000955" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8145" name="AnInjectedFailureDoesNotWaitForTheInnerAndCancelsIt" fullname="Omni.Streaming.Tests.ImpairedOverAsyncSourceTests.AnInjectedFailureDoesNotWaitForTheInnerAndCancelsIt" methodname="AnInjectedFailureDoesNotWaitForTheInnerAndCancelsIt" classname="Omni.Streaming.Tests.ImpairedOverAsyncSourceTests" runstate="Runnable" seed="1577281372" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.000498" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8146" name="CancelingARequestWhoseInnerIsStillRunningCountsAsACancelation" fullname="Omni.Streaming.Tests.ImpairedOverAsyncSourceTests.CancelingARequestWhoseInnerIsStillRunningCountsAsACancelation" methodname="CancelingARequestWhoseInnerIsStillRunningCountsAsACancelation" classname="Omni.Streaming.Tests.ImpairedOverAsyncSourceTests" runstate="Runnable" seed="1191516368" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.000397" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8144" name="LatencyAndAnAsyncInnerBothHaveToBeFinished" fullname="Omni.Streaming.Tests.ImpairedOverAsyncSourceTests.LatencyAndAnAsyncInnerBothHaveToBeFinished" methodname="LatencyAndAnAsyncInnerBothHaveToBeFinished" classname="Omni.Streaming.Tests.ImpairedOverAsyncSourceTests" runstate="Runnable" seed="1287434261" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.000430" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8142" name="WithZeroDelayARequestIsNotDoneUntilTheAsyncInnerIsDone" fullname="Omni.Streaming.Tests.ImpairedOverAsyncSourceTests.WithZeroDelayARequestIsNotDoneUntilTheAsyncInnerIsDone" methodname="WithZeroDelayARequestIsNotDoneUntilTheAsyncInnerIsDone" classname="Omni.Streaming.Tests.ImpairedOverAsyncSourceTests" runstate="Runnable" seed="2109457558" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.000564" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="8137" name="ImpairedSourceTests" fullname="Omni.Streaming.Tests.ImpairedSourceTests" classname="Omni.Streaming.Tests.ImpairedSourceTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.004197" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="8139" name="FailuresAreDeterministicForASeed" fullname="Omni.Streaming.Tests.ImpairedSourceTests.FailuresAreDeterministicForASeed" methodname="FailuresAreDeterministicForASeed" classname="Omni.Streaming.Tests.ImpairedSourceTests" runstate="Runnable" seed="1054420572" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.001048" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8138" name="LatencyAndBandwidthDelayCompletionOnTheClock" fullname="Omni.Streaming.Tests.ImpairedSourceTests.LatencyAndBandwidthDelayCompletionOnTheClock" methodname="LatencyAndBandwidthDelayCompletionOnTheClock" classname="Omni.Streaming.Tests.ImpairedSourceTests" runstate="Runnable" seed="1635528481" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.000676" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8140" name="OutOfRangeRequestsFail" fullname="Omni.Streaming.Tests.ImpairedSourceTests.OutOfRangeRequestsFail" methodname="OutOfRangeRequestsFail" classname="Omni.Streaming.Tests.ImpairedSourceTests" runstate="Runnable" seed="770075111" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.000383" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="8106" name="LocalStreamingIoTests" fullname="Omni.Streaming.Tests.LocalStreamingIoTests" classname="Omni.Streaming.Tests.LocalStreamingIoTests" runstate="Runnable" testcasecount="8" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.034650" total="8" passed="8" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-suite type="ParameterizedMethod" id="8109" name="BlockedCacheWriteStopsOnlyTheSynchronousOwner" fullname="Omni.Streaming.Tests.LocalStreamingIoTests.BlockedCacheWriteStopsOnlyTheSynchronousOwner" classname="Omni.Streaming.Tests.LocalStreamingIoTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.006537" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties />
+                <test-case id="8107" name="BlockedCacheWriteStopsOnlyTheSynchronousOwner(False)" fullname="Omni.Streaming.Tests.LocalStreamingIoTests.BlockedCacheWriteStopsOnlyTheSynchronousOwner(False)" methodname="BlockedCacheWriteStopsOnlyTheSynchronousOwner" classname="Omni.Streaming.Tests.LocalStreamingIoTests" runstate="Runnable" seed="353417854" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.003905" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="8108" name="BlockedCacheWriteStopsOnlyTheSynchronousOwner(True)" fullname="Omni.Streaming.Tests.LocalStreamingIoTests.BlockedCacheWriteStopsOnlyTheSynchronousOwner(True)" methodname="BlockedCacheWriteStopsOnlyTheSynchronousOwner" classname="Omni.Streaming.Tests.LocalStreamingIoTests" runstate="Runnable" seed="846633332" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.001271" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+              </test-suite>
+              <test-case id="8114" name="CancelledReadReleasesItsBufferAndReservationAfterTheIoStops" fullname="Omni.Streaming.Tests.LocalStreamingIoTests.CancelledReadReleasesItsBufferAndReservationAfterTheIoStops" methodname="CancelledReadReleasesItsBufferAndReservationAfterTheIoStops" classname="Omni.Streaming.Tests.LocalStreamingIoTests" runstate="Runnable" seed="1852403252" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.009879" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8113" name="CorruptedAsyncCacheIsRemovedAndFetchedWithoutDecodingCorruption" fullname="Omni.Streaming.Tests.LocalStreamingIoTests.CorruptedAsyncCacheIsRemovedAndFetchedWithoutDecodingCorruption" methodname="CorruptedAsyncCacheIsRemovedAndFetchedWithoutDecodingCorruption" classname="Omni.Streaming.Tests.LocalStreamingIoTests" runstate="Runnable" seed="547313115" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.002579" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-suite type="ParameterizedMethod" id="8112" name="DiskReadIsPendingUntilCompleteAndInvalidationDiscardsTheOldResult" fullname="Omni.Streaming.Tests.LocalStreamingIoTests.DiskReadIsPendingUntilCompleteAndInvalidationDiscardsTheOldResult" classname="Omni.Streaming.Tests.LocalStreamingIoTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.003411" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties />
+                <test-case id="8110" name="DiskReadIsPendingUntilCompleteAndInvalidationDiscardsTheOldResult(False)" fullname="Omni.Streaming.Tests.LocalStreamingIoTests.DiskReadIsPendingUntilCompleteAndInvalidationDiscardsTheOldResult(False)" methodname="DiskReadIsPendingUntilCompleteAndInvalidationDiscardsTheOldResult" classname="Omni.Streaming.Tests.LocalStreamingIoTests" runstate="Runnable" seed="394495764" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.001351" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="8111" name="DiskReadIsPendingUntilCompleteAndInvalidationDiscardsTheOldResult(True)" fullname="Omni.Streaming.Tests.LocalStreamingIoTests.DiskReadIsPendingUntilCompleteAndInvalidationDiscardsTheOldResult(True)" methodname="DiskReadIsPendingUntilCompleteAndInvalidationDiscardsTheOldResult" classname="Omni.Streaming.Tests.LocalStreamingIoTests" runstate="Runnable" seed="935541754" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.000609" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+              </test-suite>
+              <test-suite type="ParameterizedMethod" id="8117" name="FailedOrOversizeFileRequestReleasesTheReservation" fullname="Omni.Streaming.Tests.LocalStreamingIoTests.FailedOrOversizeFileRequestReleasesTheReservation" classname="Omni.Streaming.Tests.LocalStreamingIoTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.009615" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties />
+                <test-case id="8115" name="FailedOrOversizeFileRequestReleasesTheReservation(64,1)" fullname="Omni.Streaming.Tests.LocalStreamingIoTests.FailedOrOversizeFileRequestReleasesTheReservation(64,1)" methodname="FailedOrOversizeFileRequestReleasesTheReservation" classname="Omni.Streaming.Tests.LocalStreamingIoTests" runstate="Runnable" seed="2145969517" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.007694" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="8116" name="FailedOrOversizeFileRequestReleasesTheReservation(1000,0)" fullname="Omni.Streaming.Tests.LocalStreamingIoTests.FailedOrOversizeFileRequestReleasesTheReservation(1000,0)" methodname="FailedOrOversizeFileRequestReleasesTheReservation" classname="Omni.Streaming.Tests.LocalStreamingIoTests" runstate="Runnable" seed="1802684336" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.000439" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+              </test-suite>
+            </test-suite>
+            <test-suite type="TestFixture" id="8027" name="PackCatalogTests" fullname="Omni.Streaming.Tests.PackCatalogTests" classname="Omni.Streaming.Tests.PackCatalogTests" runstate="Runnable" testcasecount="10" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.309806" total="10" passed="10" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="8035" name="CorruptPacksFailInitializationWithoutRetrying" fullname="Omni.Streaming.Tests.PackCatalogTests.CorruptPacksFailInitializationWithoutRetrying" methodname="CorruptPacksFailInitializationWithoutRetrying" classname="Omni.Streaming.Tests.PackCatalogTests" runstate="Runnable" seed="1575641765" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.001942" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8037" name="EndToEndUnderNetworkConditionsYieldsTheSameContents" fullname="Omni.Streaming.Tests.PackCatalogTests.EndToEndUnderNetworkConditionsYieldsTheSameContents" methodname="EndToEndUnderNetworkConditionsYieldsTheSameContents" classname="Omni.Streaming.Tests.PackCatalogTests" runstate="Runnable" seed="1957227336" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.255265" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8034" name="InitializationRecoversAfterTheCooldownWhenTheNetworkComesBack" fullname="Omni.Streaming.Tests.PackCatalogTests.InitializationRecoversAfterTheCooldownWhenTheNetworkComesBack" methodname="InitializationRecoversAfterTheCooldownWhenTheNetworkComesBack" classname="Omni.Streaming.Tests.PackCatalogTests" runstate="Runnable" seed="179974141" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.001678" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8033" name="InitializationRetriesAfterFailuresAndThenGivesUp" fullname="Omni.Streaming.Tests.PackCatalogTests.InitializationRetriesAfterFailuresAndThenGivesUp" methodname="InitializationRetriesAfterFailuresAndThenGivesUp" classname="Omni.Streaming.Tests.PackCatalogTests" runstate="Runnable" seed="671813744" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.002492" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8030" name="KeysOutsideThePackAreAbsent" fullname="Omni.Streaming.Tests.PackCatalogTests.KeysOutsideThePackAreAbsent" methodname="KeysOutsideThePackAreAbsent" classname="Omni.Streaming.Tests.PackCatalogTests" runstate="Runnable" seed="2010100485" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.001504" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8028" name="KeysResolveThroughTheHostWithFewRequests" fullname="Omni.Streaming.Tests.PackCatalogTests.KeysResolveThroughTheHostWithFewRequests" methodname="KeysResolveThroughTheHostWithFewRequests" classname="Omni.Streaming.Tests.PackCatalogTests" runstate="Runnable" seed="722833182" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.020754" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8031" name="OmittedTilesAreAbsentNotFailures" fullname="Omni.Streaming.Tests.PackCatalogTests.OmittedTilesAreAbsentNotFailures" methodname="OmittedTilesAreAbsentNotFailures" classname="Omni.Streaming.Tests.PackCatalogTests" runstate="Runnable" seed="1978439411" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.001819" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8032" name="PagesAreFetchedLazilyAndEvictedFromTheCatalogCache" fullname="Omni.Streaming.Tests.PackCatalogTests.PagesAreFetchedLazilyAndEvictedFromTheCatalogCache" methodname="PagesAreFetchedLazilyAndEvictedFromTheCatalogCache" classname="Omni.Streaming.Tests.PackCatalogTests" runstate="Runnable" seed="203977564" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.014544" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8036" name="ShardsRouteByLayerAndFace" fullname="Omni.Streaming.Tests.PackCatalogTests.ShardsRouteByLayerAndFace" methodname="ShardsRouteByLayerAndFace" classname="Omni.Streaming.Tests.PackCatalogTests" runstate="Runnable" seed="1320620407" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.001861" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8029" name="StartsWithOneRequestWhenTheLengthIsKnownAndThreeOtherwise" fullname="Omni.Streaming.Tests.PackCatalogTests.StartsWithOneRequestWhenTheLengthIsKnownAndThreeOtherwise" methodname="StartsWithOneRequestWhenTheLengthIsKnownAndThreeOtherwise" classname="Omni.Streaming.Tests.PackCatalogTests" runstate="Runnable" seed="866351256" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.002424" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="8017" name="PackFormatTests" fullname="Omni.Streaming.Tests.PackFormatTests" classname="Omni.Streaming.Tests.PackFormatTests" runstate="Runnable" testcasecount="9" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.056683" total="9" passed="9" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="8025" name="CorruptHeadersAndPagesAreRejected" fullname="Omni.Streaming.Tests.PackFormatTests.CorruptHeadersAndPagesAreRejected" methodname="CorruptHeadersAndPagesAreRejected" classname="Omni.Streaming.Tests.PackFormatTests" runstate="Runnable" seed="320796105" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.002604" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8026" name="EmptyPackIsValid" fullname="Omni.Streaming.Tests.PackFormatTests.EmptyPackIsValid" methodname="EmptyPackIsValid" classname="Omni.Streaming.Tests.PackFormatTests" runstate="Runnable" seed="81001899" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.000444" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8018" name="EveryAddedTileIsFoundWithItsContentAndOmittedOnesAreNot" fullname="Omni.Streaming.Tests.PackFormatTests.EveryAddedTileIsFoundWithItsContentAndOmittedOnesAreNot" methodname="EveryAddedTileIsFoundWithItsContentAndOmittedOnesAreNot" classname="Omni.Streaming.Tests.PackFormatTests" runstate="Runnable" seed="456217575" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.006764" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8019" name="IdenticalContentIsStoredOnceAndAdjacentRunsShareOneEntry" fullname="Omni.Streaming.Tests.PackFormatTests.IdenticalContentIsStoredOnceAndAdjacentRunsShareOneEntry" methodname="IdenticalContentIsStoredOnceAndAdjacentRunsShareOneEntry" classname="Omni.Streaming.Tests.PackFormatTests" runstate="Runnable" seed="485992979" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.003110" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8020" name="NonAdjacentIdenticalContentIsStoredOnceButKeepsSeparateEntries" fullname="Omni.Streaming.Tests.PackFormatTests.NonAdjacentIdenticalContentIsStoredOnceButKeepsSeparateEntries" methodname="NonAdjacentIdenticalContentIsStoredOnceButKeepsSeparateEntries" classname="Omni.Streaming.Tests.PackFormatTests" runstate="Runnable" seed="498870153" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.001633" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8024" name="OrderingAndRangeViolationsAreRejected" fullname="Omni.Streaming.Tests.PackFormatTests.OrderingAndRangeViolationsAreRejected" methodname="OrderingAndRangeViolationsAreRejected" classname="Omni.Streaming.Tests.PackFormatTests" runstate="Runnable" seed="1985292106" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.001186" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8023" name="RootDirectoryStaysInsideTheFirstBlockByGrowingPages" fullname="Omni.Streaming.Tests.PackFormatTests.RootDirectoryStaysInsideTheFirstBlockByGrowingPages" methodname="RootDirectoryStaysInsideTheFirstBlockByGrowingPages" classname="Omni.Streaming.Tests.PackFormatTests" runstate="Runnable" seed="1219062203" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.024325" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8022" name="UncompressedDirectoriesWorkToo" fullname="Omni.Streaming.Tests.PackFormatTests.UncompressedDirectoriesWorkToo" methodname="UncompressedDirectoriesWorkToo" classname="Omni.Streaming.Tests.PackFormatTests" runstate="Runnable" seed="12361035" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.001189" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8021" name="WritingIsDeterministic" fullname="Omni.Streaming.Tests.PackFormatTests.WritingIsDeterministic" methodname="WritingIsDeterministic" classname="Omni.Streaming.Tests.PackFormatTests" runstate="Runnable" seed="562147912" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.010507" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="8128" name="PooledBufferTests" fullname="Omni.Streaming.Tests.PooledBufferTests" classname="Omni.Streaming.Tests.PooledBufferTests" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.005345" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="8129" name="BufferIsReusedAfterTheLastReleaseAndOnlyThen" fullname="Omni.Streaming.Tests.PooledBufferTests.BufferIsReusedAfterTheLastReleaseAndOnlyThen" methodname="BufferIsReusedAfterTheLastReleaseAndOnlyThen" classname="Omni.Streaming.Tests.PooledBufferTests" runstate="Runnable" seed="1611302288" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.000522" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8130" name="ReleasingTooOftenAndUsingAfterReleaseAreErrors" fullname="Omni.Streaming.Tests.PooledBufferTests.ReleasingTooOftenAndUsingAfterReleaseAreErrors" methodname="ReleasingTooOftenAndUsingAfterReleaseAreErrors" classname="Omni.Streaming.Tests.PooledBufferTests" runstate="Runnable" seed="1630251220" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.000732" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8132" name="RetainLimitCapsWhatThePoolKeeps" fullname="Omni.Streaming.Tests.PooledBufferTests.RetainLimitCapsWhatThePoolKeeps" methodname="RetainLimitCapsWhatThePoolKeeps" classname="Omni.Streaming.Tests.PooledBufferTests" runstate="Runnable" seed="221060886" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.000353" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8131" name="SliceBoundsAreChecked" fullname="Omni.Streaming.Tests.PooledBufferTests.SliceBoundsAreChecked" methodname="SliceBoundsAreChecked" classname="Omni.Streaming.Tests.PooledBufferTests" runstate="Runnable" seed="879080930" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.000586" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="8133" name="StoreTests" fullname="Omni.Streaming.Tests.StoreTests" classname="Omni.Streaming.Tests.StoreTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.005401" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="8134" name="MemoryStoreEvictsTheOldestWhenOverBudgetButNotBuffersInUse" fullname="Omni.Streaming.Tests.StoreTests.MemoryStoreEvictsTheOldestWhenOverBudgetButNotBuffersInUse" methodname="MemoryStoreEvictsTheOldestWhenOverBudgetButNotBuffersInUse" classname="Omni.Streaming.Tests.StoreTests" runstate="Runnable" seed="1211339202" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.001272" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8135" name="MemoryStoreIgnoresBuffersLargerThanTheBudget" fullname="Omni.Streaming.Tests.StoreTests.MemoryStoreIgnoresBuffersLargerThanTheBudget" methodname="MemoryStoreIgnoresBuffersLargerThanTheBudget" classname="Omni.Streaming.Tests.StoreTests" runstate="Runnable" seed="1811039209" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.000469" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8136" name="TieredStorePromotesToFasterTiers" fullname="Omni.Streaming.Tests.StoreTests.TieredStorePromotesToFasterTiers" methodname="TieredStorePromotesToFasterTiers" classname="Omni.Streaming.Tests.StoreTests" runstate="Runnable" seed="1702664331" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.000623" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="8147" name="StreamingDiagnosticsTests" fullname="Omni.Streaming.Tests.StreamingDiagnosticsTests" classname="Omni.Streaming.Tests.StreamingDiagnosticsTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.013392" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-suite type="ParameterizedMethod" id="8151" name="DiagnosticsDoNotChangeAcquiredContentOrRequestCount" fullname="Omni.Streaming.Tests.StreamingDiagnosticsTests.DiagnosticsDoNotChangeAcquiredContentOrRequestCount" classname="Omni.Streaming.Tests.StreamingDiagnosticsTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.008870" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties />
+                <test-case id="8149" name="DiagnosticsDoNotChangeAcquiredContentOrRequestCount(False)" fullname="Omni.Streaming.Tests.StreamingDiagnosticsTests.DiagnosticsDoNotChangeAcquiredContentOrRequestCount(False)" methodname="DiagnosticsDoNotChangeAcquiredContentOrRequestCount" classname="Omni.Streaming.Tests.StreamingDiagnosticsTests" runstate="Runnable" seed="748345138" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.003344" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="8150" name="DiagnosticsDoNotChangeAcquiredContentOrRequestCount(True)" fullname="Omni.Streaming.Tests.StreamingDiagnosticsTests.DiagnosticsDoNotChangeAcquiredContentOrRequestCount(True)" methodname="DiagnosticsDoNotChangeAcquiredContentOrRequestCount" classname="Omni.Streaming.Tests.StreamingDiagnosticsTests" runstate="Runnable" seed="1613132485" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.003030" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+              </test-suite>
+              <test-case id="8148" name="NestedScopesKeepHostGenerationThreadAndParent" fullname="Omni.Streaming.Tests.StreamingDiagnosticsTests.NestedScopesKeepHostGenerationThreadAndParent" methodname="NestedScopesKeepHostGenerationThreadAndParent" classname="Omni.Streaming.Tests.StreamingDiagnosticsTests" runstate="Runnable" seed="1814318884" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.001478" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="8118" name="StreamKeyTests" fullname="Omni.Streaming.Tests.StreamKeyTests" classname="Omni.Streaming.Tests.StreamKeyTests" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.080310" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="8123" name="HashesSpreadNeighborKeys" fullname="Omni.Streaming.Tests.StreamKeyTests.HashesSpreadNeighborKeys" methodname="HashesSpreadNeighborKeys" classname="Omni.Streaming.Tests.StreamKeyTests" runstate="Runnable" seed="297345499" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.004497" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8122" name="HilbertIsABijectionWhoseNeighborsAreAdjacent" fullname="Omni.Streaming.Tests.StreamKeyTests.HilbertIsABijectionWhoseNeighborsAreAdjacent" methodname="HilbertIsABijectionWhoseNeighborsAreAdjacent" classname="Omni.Streaming.Tests.StreamKeyTests" runstate="Runnable" seed="318185591" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.068315" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8120" name="IsWithinRequiresSameLayerFaceAndRange" fullname="Omni.Streaming.Tests.StreamKeyTests.IsWithinRequiresSameLayerFaceAndRange" methodname="IsWithinRequiresSameLayerFaceAndRange" classname="Omni.Streaming.Tests.StreamKeyTests" runstate="Runnable" seed="104944245" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.000599" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8121" name="OutOfRangeKeysAreRejected" fullname="Omni.Streaming.Tests.StreamKeyTests.OutOfRangeKeysAreRejected" methodname="OutOfRangeKeysAreRejected" classname="Omni.Streaming.Tests.StreamKeyTests" runstate="Runnable" seed="2031282948" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.000742" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8119" name="ParentAndChildAreInverse" fullname="Omni.Streaming.Tests.StreamKeyTests.ParentAndChildAreInverse" methodname="ParentAndChildAreInverse" classname="Omni.Streaming.Tests.StreamKeyTests" runstate="Runnable" seed="1110626809" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.000695" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="8014" name="TileIdTests" fullname="Omni.Streaming.Tests.TileIdTests" classname="Omni.Streaming.Tests.TileIdTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.013782" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="8016" name="DeepLevelsDoNotOverflow" fullname="Omni.Streaming.Tests.TileIdTests.DeepLevelsDoNotOverflow" methodname="DeepLevelsDoNotOverflow" classname="Omni.Streaming.Tests.TileIdTests" runstate="Runnable" seed="1962840845" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.000524" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="8015" name="LevelsStartWhereTheCoarserOnesEnd" fullname="Omni.Streaming.Tests.TileIdTests.LevelsStartWhereTheCoarserOnesEnd" methodname="LevelsStartWhereTheCoarserOnesEnd" classname="Omni.Streaming.Tests.TileIdTests" runstate="Runnable" seed="530929293" result="Passed" start-time="2026-11-01 04:36:46Z" end-time="2026-11-01 04:36:46Z" duration="0.010639" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Saving results to: C:/Users/kazuh/AppData/LocalLow/DefaultCompany/Omni\TestResults.xml
+Saving results to: C:/Users/kazuh/AppData/LocalLow/DefaultCompany/Omni\TestResults.xml
+]]></output>
+              </test-case>
+            </test-suite>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

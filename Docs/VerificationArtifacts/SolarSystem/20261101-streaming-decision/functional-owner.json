@@ -1,0 +1,25 @@
+{
+  "pid": 35480,
+  "startedUtc": "2026-11-01T04:33:13.085049+00:00",
+  "ownedBatch": true,
+  "sharedEditorWasClosed": true,
+  "unityMcpDisabledForOwnedBatch": true,
+  "arguments": [
+    "C:\\Program Files\\Unity\\Hub\\Editor\\6000.6.6f1\\Editor\\Unity.exe",
+    "-batchmode",
+    "-projectPath",
+    "G:\\Unity\\6.6\\Omni",
+    "-force-d3d12",
+    "-logFile",
+    "G:\\Unity\\6.6\\Omni\\TestResults\\SolarSystem\\streaming-stalls\\final-functional-gate-unity.log",
+    "-runTests",
+    "-testPlatform",
+    "EditMode",
+    "-testFilter",
+    "Omni.Streaming.Tests;VirtualGeometry.Streaming.Tests;Omni.SolarSystem.Tests.SolarSurfacePrewarmTests;Omni.SolarSystem.Tests.SolarExplorationProfileTests",
+    "-testResults",
+    "G:\\Unity\\6.6\\Omni\\TestResults\\SolarSystem\\streaming-stalls\\final-functional-gate\\results.xml",
+    "-solarOwnedGcLogPath",
+    "G:\\Unity\\6.6\\Omni\\TestResults\\SolarSystem\\streaming-stalls\\final-functional-gate-unity-gc.csv"
+  ]
+}

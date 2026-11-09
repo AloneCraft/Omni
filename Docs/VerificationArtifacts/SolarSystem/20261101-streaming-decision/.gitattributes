@@ -1,0 +1,9 @@
+# 元の判断・試験記録のバイト列を保持する。
+/adoption-decision.json -text
+/implementation-verification.json -text
+/functional-results.xml -text
+/functional-controller.json -text
+/functional-owner.json -text
+/terrain-results.xml -text
+/terrain-controller.json -text
+/terrain-owner.json -text

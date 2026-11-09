@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "status": "Decided",
+  "decisionDateJst": "2026-11-01",
+  "scope": "SolarSystem Windows Editor local packs",
+  "adopted": {
+    "boundedLocalIo": true,
+    "defaultTerrainBackend": "Legacy",
+    "jobsBurstExplicitSelection": true
+  },
+  "jobsBurstDefault": "NotAdopted",
+  "basis": {
+    "functionalTestsPassed": 211,
+    "terrainTestsPassed": 145,
+    "mainThreadLocalIoCalls": 0,
+    "cleanupVerified": true,
+    "nearFrameRegressionResolved": false
+  },
+  "performanceValidationStatus": "PerformanceUnavailable",
+  "additionalMeasurementRequiredForThisDecision": false,
+  "futureReconsideration": "Explicit new request to reconsider Jobs default, followed by exclusive near/full comparison and quality verification.",
+  "evidence": "implementation-verification.json",
+  "note": "Adoption decision is final for the current configuration. Unavailable measurements remain Unavailable; no claim of CPU30%/frame105%/wall105% acceptance."
+}

@@ -1,0 +1,25 @@
+{
+  "pid": 33376,
+  "startedUtc": "2026-11-01T04:14:43.952537+00:00",
+  "ownedBatch": true,
+  "sharedEditorWasClosed": true,
+  "unityMcpDisabledForOwnedBatch": true,
+  "arguments": [
+    "C:\\Program Files\\Unity\\Hub\\Editor\\6000.6.6f1\\Editor\\Unity.exe",
+    "-batchmode",
+    "-projectPath",
+    "G:\\Unity\\6.6\\Omni",
+    "-force-d3d12",
+    "-logFile",
+    "G:\\Unity\\6.6\\Omni\\TestResults\\SolarSystem\\streaming-stalls\\p1-terrain-gate-unity.log",
+    "-runTests",
+    "-testPlatform",
+    "EditMode",
+    "-testFilter",
+    "VirtualGeometry.Omni.Tests.PlanetCellJobsTests;VirtualGeometry.Omni.Tests.PlanetCellMeshBuilderHeightsTests;VirtualGeometry.Omni.Tests.PlanetTerrainContactTests;VirtualGeometry.World.Tests.GeometrySourceContractTests;VirtualGeometry.World.Tests.PreparedBoundaryPublicationTests;VirtualGeometry.World.Tests.ConnectedPlanetMeshTests;VirtualGeometry.World.Tests.PlanetGpuHeightTerrainSourceTests;VirtualGeometry.World.Tests.PlanetRequiredPredictionTests;VirtualGeometry.Omni.Tests.PlanetHeightBoundsTests;VirtualGeometry.Streaming.Tests.StreamedHeightBoundsTests;VirtualGeometry.Streaming.Tests.CellAlbedoStreamingTests",
+    "-testResults",
+    "G:\\Unity\\6.6\\Omni\\TestResults\\SolarSystem\\streaming-stalls\\p1-terrain-gate\\results.xml",
+    "-solarOwnedGcLogPath",
+    "G:\\Unity\\6.6\\Omni\\TestResults\\SolarSystem\\streaming-stalls\\p1-terrain-gate-unity-gc.csv"
+  ]
+}
