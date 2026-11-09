@@ -30,6 +30,6 @@ Asset Store 向けには、同ストアの配布条件を満たす本体とサ�
 
 静的検査済みの試験用 Demo Samples は 486,146,729 バイト、2,742 ファイルでした。照合先は当時の未署名 Core です。署名済みの先行 Core に入っている Quick Start は、Scene、4つの Material、README とそれらのメタファイルの計13ファイル（展開後42,559バイト）です。従来の単独 Samples は同じ Quick Start の入力を使い、7個の資産 GUID が重複するため、両方を導入する配布構成は公開検査で拒否されます。Unity の Core 書き出しから Quick Start の収集とサンプル登録を外し、Quick Start の収録先を別パッケージの Omni Samples に揃えました。次の正式候補では署名後の Core と Samples の内容・GUID を照合し、別配布 Demo Samples を新しい Core の版・SHA-256 に結び付けて検証します。 [Demo Samples の静的検査結果](../TestResults/AcceptanceIteration/demo-sample-config-build-796/result.json) [署名済み先行 Core の照合](../Docs/Plans/OmniUrp668ReleaseAcceptance.md#リリース判断)
 
-署名済みの過去候補 `aa9af167` について、別配布サンプルの静的検査と隔離導入、および単体 ZIP の失敗を[限定記録](../Docs/VerificationArtifacts/ReleaseScope/20261109-signed-package-aa9af167/README.md)に分けて保存しています。現在の候補や正式公開の受入ではありません。
+署名済みの過去候補 `aa9af167` では、Core・Quick Start・Demo Samples の3アーカイブ内および相互の資産 GUID 重複は0件でした。Unity `6000.6.8f1`／URP `17.6.0` の隔離プロジェクトで Quick Start 1シーンと Demo 7シーンを開き、C# エラーは0件でした。静的検査、隔離導入、単体 ZIP の生成失敗は[限定記録](../Docs/VerificationArtifacts/ReleaseScope/20261109-signed-package-aa9af167/README.md)に記載しています。これらの結果は当時の候補と確認条件に限ります。
 
 Quick Start の Scene と Material の直接 GUID 参照は、同梱 Material、Unity 組み込み資産、Omni Core の `RadialCamera` と Logical `Transform`、URP の `UniversalAdditionalLightData`・`AssetVersion`・`Lit` に解決しました。別配布デモのファイルはこの直接参照に含まれません。この照合はファイルと参照の確認で、素材の権利やインポート後の描画の確認とは別です。
