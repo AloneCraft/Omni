@@ -30,6 +30,8 @@ namespace Omni.CosmicScale{
         [SerializeField] private int heightWidth=5760,heightHeight=2880;
         [SerializeField] private Material material;
         [SerializeField] private Mesh soccerMesh,golfMesh;
+        [SerializeField] private bool pixelNoiseShading=true;
+        [SerializeField] private bool terrainGeomorph=true;
 
         private PlanetHeightTerrainSource source;
         private IPlanetHeightProvider heights;
@@ -42,6 +44,10 @@ namespace Omni.CosmicScale{
 
         public PlanetHeightTerrainSource Source=>this.source;
         public IPlanetHeightProvider Heights=>this.heights;
+        /// <summary>細部の陰影を画素の大きさで選ぶ。形と接地の高さは変えない。有効中の変更は Cell を再生成する。</summary>
+        public bool PixelNoiseShading{get=>this.pixelNoiseShading;set{if(this.pixelNoiseShading==value){return;}this.pixelNoiseShading=value;if(this.initialized){this.ConfigureTerrain();}}}
+        /// <summary>地形の形の階層間補間。起動引数 -vgGeomorph があればその指定を優先する。</summary>
+        public bool TerrainGeomorph{get=>this.terrainGeomorph;set{this.terrainGeomorph=value;if(this.source!=null){this.source.Geomorph=value;}}}
         public bool Initialized=>this.initialized;
         public double InitializeMilliseconds=>this.initializeMilliseconds;
         /// <summary>接地を地形から解いたか（解く前は <see cref="CosmicMoonApproach.DefaultLanding"/>）。</summary>
@@ -91,9 +97,17 @@ namespace Omni.CosmicScale{
             this.heights=new PlanetAmplifiedHeightProvider(detail,radius,RegolithWavelengthMeters,RegolithAmplitudeMeters,RegolithHurst,MinimumWavelengthMeters,RegolithSeed);
             if(this.material!=null){this.source.Material=this.material;}
             this.source.BuildMillisecondsPerFrame=6f;
-            this.source.Configure(this.heights,(float)radius,MaximumLevel,4f);
+            this.ConfigureTerrain();
             this.initialized=true;
             this.initializeMilliseconds=(System.Diagnostics.Stopwatch.GetTimestamp()-start)*1000.0/System.Diagnostics.Stopwatch.Frequency;
+        }
+
+        private void ConfigureTerrain(){
+            PlanetNoiseShadingSource shading=this.pixelNoiseShading?PlanetNoiseShadingSource.Create(this.heights,this.source.PoolCapacity):null;
+            float pixels=this.initialized?this.source.TargetPixels:4f;
+            this.source.CellProperties=shading;
+            this.source.Configure(shading??this.heights,(float)CosmicMoonApproach.MoonRadius,MaximumLevel,pixels);
+            this.source.Geomorph=this.terrainGeomorph;
         }
 
         /// <summary>LOLA の格子（float32、メートル。北の行から南へ、経度 −180° から東へ）から、全球の高さの供給元を作る。幅と高さが偶数なら 2×2 の平均で半分にして持つ。</summary>

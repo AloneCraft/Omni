@@ -85,6 +85,7 @@ CosmicVaryings CosmicOpaqueVertex(CosmicAttributes input)
 float4 _PlanetCellUp;
 // xyz = Cell の原点 − 基準点（惑星の局所、Logical で引いてから float にした値）、w = 基準点があれば 1。基準点の近くで mm の精度の位置が求まる。
 float4 _PlanetCellRef;
+#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetNoiseShading.hlsl"
 // 着地したボール 2 つ（CosmicMoonTerrain が書く）。xyz = 中心 − 基準点（惑星の局所）、w = 半径（0 なら無し）。_CosmicContactLight は主光源へ向かう向き（惑星の局所）。
 float4 _CosmicContactBalls[2];
 float4 _CosmicContactLight;
@@ -142,8 +143,18 @@ void CosmicOpaqueFragment(CosmicVaryings input, out half4 outputColor : SV_Targe
 #if defined(COSMIC_SURFACE_FROM_NORMAL) || defined(COSMIC_SURFACE_MESH_NORMAL) || defined(COSMIC_SURFACE_FROM_CELL)
     input.normalOS *= inverseWeight;
 #endif
-#if defined(COSMIC_PASS_FORWARD)
     float3 objectPosition = input.positionOS.xyz / input.positionOS.w;
+#if defined(COSMIC_SURFACE_FROM_CELL)
+    float3 cellNormalOS = normalize(input.normalOS);
+    if (_VGNoiseShadingInfo.x > 0.5)
+    {
+        float3 localMeters = PlanetNoiseLocalMeters(objectPosition, _PlanetCellUp.xyz, _PlanetCellUp.w, _VGNoiseShadingInfo.y);
+        float pixelMeters = max(max(length(ddx(localMeters)), length(ddy(localMeters))), 1e-7);
+        float3 direction = normalize(_PlanetCellUp.xyz * _PlanetCellUp.w + objectPosition);
+        cellNormalOS = VGPlanetNoiseShadingNormal(cellNormalOS, direction, localMeters, pixelMeters);
+    }
+#endif
+#if defined(COSMIC_PASS_FORWARD)
     CosmicSurface s;
     s.occlusion = 1.0;
     s.shadow = 1.0;
@@ -151,7 +162,7 @@ void CosmicOpaqueFragment(CosmicVaryings input, out half4 outputColor : SV_Targe
     // VG の地形: 方向は Cell の原点（方向 × 距離）に物体空間の位置を足した点から。照明の法線は頂点の法線（起伏の面）。
     float3 direction = normalize(_PlanetCellUp.xyz * _PlanetCellUp.w + objectPosition);
     s.unitPosition = direction;
-    s.normalOS = normalize(input.normalOS);
+    s.normalOS = cellNormalOS;
     s.normalWS = OmniRadialUsesLogicalTransform() ? OmniRadialObjectToLogicalNormal(s.normalOS) : TransformObjectToWorldNormal(s.normalOS);
     s.uv = CosmicSphereUvFromDirection(direction);
     if (_PlanetCellRef.w > 0.5)
@@ -196,6 +207,10 @@ void CosmicOpaqueFragment(CosmicVaryings input, out half4 outputColor : SV_Targe
     }
     outputColor = half4(color, 1);
 #elif defined(COSMIC_PASS_DEPTH_NORMALS)
+#if defined(COSMIC_SURFACE_FROM_CELL)
+    if (_VGNoiseShadingInfo.x > 0.5)
+        input.normalWS = OmniRadialUsesLogicalTransform() ? OmniRadialObjectToMappedNormal(objectPosition, cellNormalOS, OmniRadialObjectSample(objectPosition)) : TransformObjectToWorldNormal(cellNormalOS);
+#endif
     outputColor = half4(normalize(input.normalWS) * 0.5 + 0.5, 0);
 #else
     outputColor = input.positionCS.z;

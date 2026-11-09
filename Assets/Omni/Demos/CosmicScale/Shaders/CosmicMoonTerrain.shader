@@ -103,6 +103,7 @@ Shader "Omni/CosmicScale/CosmicMoonTerrain"
             #pragma fragment CosmicOpaqueFragment
             #pragma target 4.5
             #define COSMIC_PASS_DEPTH_NORMALS
+            #define COSMIC_SURFACE_FROM_CELL
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
