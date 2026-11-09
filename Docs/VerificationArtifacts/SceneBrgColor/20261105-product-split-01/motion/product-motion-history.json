@@ -1,0 +1,20 @@
+{
+    "motionShader": "Hidden/Omni/Radial Camera Motion Vectors",
+    "reversedZ": true,
+    "correctVersusReturn": {
+        "referenceForeground": 63236,
+        "candidateForeground": 63236,
+        "overlap": 63236,
+        "movingReference": 63236,
+        "movingCandidate": 63236,
+        "maximumVectorError": 0.0
+    },
+    "correctVersusInterleaved": {
+        "referenceForeground": 63236,
+        "candidateForeground": 63236,
+        "overlap": 63236,
+        "movingReference": 63236,
+        "movingCandidate": 63236,
+        "maximumVectorError": 0.0
+    }
+}

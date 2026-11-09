@@ -1,0 +1,7 @@
+{
+  "purpose": "Verify actual product camera motion/depth decoding and per-camera history after the four-condition gate passed.",
+  "delta": "No product source/package changes. No wrong-decoder switch or experimental projection/global overrides. Interleave a second actual Camera with different authored lens values between CameraA motion samples;480x270 float buffers.",
+  "reuse": "Reuse147shader compilation stages,5camera contract tests,and the product four-condition color gate. Build/convert recreate the restored disposable scene for this new motion-only fixture.",
+  "acceptance": "One named PlayMode case;finite depth/motion;moving foreground;A/B/A vector maxerror<0.0001;full input hashes restored.",
+  "negativeControlReuse": "The prior same motion-shader algorithm demonstrated wrong-depth sensitivity0.0066604614 in20261105-tree-edge-37-motion-pass-history-result. No wrong-decoder code is added to the product."
+}
