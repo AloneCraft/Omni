@@ -167,7 +167,7 @@ Shader "Omni/Development/VirtualGeometry/RadialMoonGrid"
                 output.logicalViewDirectionWS = OmniRadialUsesLogicalTransform()
                     ? OmniGetLogicalViewDirection(positionOS)
                     : GetWorldSpaceNormalizeViewDir(output.trueWS);
-                output.positionOS = OmniRadialDepthPosition(positionOS);
+                output.positionOS = OmniRadialInvariantDepthPosition(positionOS);
                 output.uv = input.uv;
                 output.lightmapUV = input.lightmapUV;
                 return output;
