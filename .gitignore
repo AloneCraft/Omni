@@ -397,3 +397,20 @@ __pycache__/
 # Scene BRG の Player 08 で収録済みの Player 09 と同一の記録は元の観測先に保持する。
 /Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-import-state08/player/scene-0.camera.json
 /Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-import-state08/results/speedtree/speedtree-build.json
+
+# Scene BRG の診断31・34の原画像・比較・実行記録は設計書どおりローカルに保持する。
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge31/01-standard-near.png
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge31/02-omni-near.png
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge31/04-omni-huge-1e21.png
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge31/comparison.json
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge31/far-foliage-evidence.json
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge31/far-outlier-pixels.json
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge31/native-results.xml
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge31/provenance.json
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge31/radial-results.xml
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge31/scene-split-comparison.json
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge34/01-standard-near.png
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge34/native-results.xml
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge34/provenance.json
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge34/radial-results.xml
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge34/scene-split-comparison.json
