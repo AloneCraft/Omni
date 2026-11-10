@@ -34,12 +34,23 @@ public sealed class RadialDepthAcceptance : MonoBehaviour
         {
             if (argument.StartsWith("--depth-output=")) output = argument.Substring(15);
         }
+        try
+        {
+            if (Directory.Exists(output) || File.Exists(output))
+                throw new IOException("Depth fixture output must be new: " + output);
+            Directory.CreateDirectory(output);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception);
+            QuitIfPlayer(1);
+            return;
+        }
         report.api = SystemInfo.graphicsDeviceType.ToString();
         report.device = SystemInfo.graphicsDeviceName;
         report.unity = Application.unityVersion;
         try
         {
-            Directory.CreateDirectory(output);
             await Run();
             report.passed = report.observations.Count > 0 && report.observations.TrueForAll(x => x.passed);
         }
@@ -49,12 +60,25 @@ public sealed class RadialDepthAcceptance : MonoBehaviour
             report.observations.Add(new Observation { name = exception.ToString(), passed = false });
         }
         string json = JsonUtility.ToJson(report);
-        File.WriteAllText(Path.Combine(output, "result.json"), json);
-        Debug.Log("RADIAL_DEPTH_RESULT " + json);
-        if (!Application.isEditor && Application.platform != RuntimePlatform.WebGLPlayer)
+        try
         {
-            Application.Quit(report.passed ? 0 : 1);
+            using (var stream = File.Open(Path.Combine(output, "result.json"), FileMode.CreateNew, FileAccess.Write))
+            using (var writer = new StreamWriter(stream))
+                writer.Write(json);
+            Debug.Log("RADIAL_DEPTH_RESULT " + json);
         }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception);
+            report.passed = false;
+        }
+        QuitIfPlayer(report.passed ? 0 : 1);
+    }
+
+    private static void QuitIfPlayer(int exitCode)
+    {
+        if (!Application.isEditor && Application.platform != RuntimePlatform.WebGLPlayer)
+            Application.Quit(exitCode);
     }
 
     private async Awaitable Run()
@@ -229,7 +253,8 @@ public sealed class RadialDepthAcceptance : MonoBehaviour
             readback.SetPixels32(request.GetData<Color32>().ToArray());
             readback.Apply();
             byte[] png = readback.EncodeToPNG();
-            File.WriteAllBytes(Path.Combine(output,name+".png"),png);
+            using (var stream = File.Open(Path.Combine(output, name + ".png"), FileMode.CreateNew, FileAccess.Write))
+                stream.Write(png, 0, png.Length);
             if (Application.platform == RuntimePlatform.WebGLPlayer)
             {
                 Debug.Log("RADIAL_DEPTH_IMAGE " + name + " " + Convert.ToBase64String(png));
