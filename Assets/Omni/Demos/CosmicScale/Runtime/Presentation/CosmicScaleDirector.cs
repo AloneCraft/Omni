@@ -2,6 +2,8 @@ using System;
 using System.Globalization;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Playables;
+using Omni.Sequencer.Path;
 using L=Omni.Logical;
 
 namespace Omni.CosmicScale{
@@ -18,7 +20,7 @@ namespace Omni.CosmicScale{
     /// </summary>
     [ExecuteAlways]
     [DefaultExecutionOrder(-100)]
-    public sealed class CosmicScaleDirector:MonoBehaviour,ICosmicEditModeAnimated{
+    public sealed class CosmicScaleDirector:MonoBehaviour,ICosmicEditModeAnimated,ILogicalTimelineSink,ILogicalPathGate{
         public const string StartArgument="cosmic-u=",AutoplayArgument="cosmic-autoplay=",WipeArgument="cosmic-wipe=",DebugArgument="cosmic-debug=",HideArgument="cosmic-hide=",GasMapsArgument="cosmic-gasmaps=";
         /// <summary>自動再生の1段あたりの秒数。ナレーション（Audio/Voice、話す速さ 1.0）の最長の台詞が段の中に収まる長さ（2026-10-21 に 6.0 → 7.0。台詞を速めて収めると画面と合わなかった）。</summary>
         public const double SegmentSeconds=7.0;
@@ -63,9 +65,12 @@ namespace Omni.CosmicScale{
         private CosmicLayout m_Layout;
         private CosmicShotState m_State;
         private readonly Vector4[] m_GlobalState=new Vector4[MaxBodies];
-        private double m_U,m_Hold,m_Time;
+        private double m_U,m_Time;
         private double? m_Target;
         private bool m_Playing=true,m_Started;
+        // Play 中の再生位置の正本(Timeline の時刻)。u はこの時刻から CosmicScaleTimeline で求める。Edit Mode では使わない。
+        private LogicalTimelineClock m_Clock;
+        private LogicalTimelineDriver m_Timeline;
         private readonly CosmicDragScrub m_Drag=new CosmicDragScrub();
         private bool m_DragByTouch;
 
@@ -97,6 +102,8 @@ namespace Omni.CosmicScale{
         public bool Started=>this.m_Started;
         public bool Playing{get=>this.m_Playing;set=>this.m_Playing=value;}
         public double U=>this.m_U;
+        /// <summary>Play 中の Timeline の時刻(秒、1周の中)。Timeline が無い(Edit Mode)ときは NaN。</summary>
+        public double TimelineSeconds=>this.m_Clock!=null?this.m_Clock.Seconds:double.NaN;
         public CosmicLayout Layout=>this.m_Layout;
         public CosmicShotState State=>this.m_State;
         public Camera RenderCamera=>this.m_Camera;
@@ -134,10 +141,46 @@ namespace Omni.CosmicScale{
             if(FindArgument(WipeArgument,arguments,Application.absoluteURL)=="0"&&this.m_Observer!=null){this.m_Observer.SetActive(false);}
             // 診断: cosmic-hide=<役割 ID の前方一致>[,<…>] で、生成物を最初から隠します（Player で、どの物が描画に効いているかの切り分け）。
             HideRoles(FindArgument(HideArgument,arguments,Application.absoluteURL));
-            this.m_Hold=this.m_U<=0?OpeningHoldSeconds:0;
             this.TouchInput=Application.isMobilePlatform;
             this.m_Started=true;
+            // 最初(u = 0)から始めるときは始めの静止から、途中から始めるときはその位置からすぐ進む(以前の m_Hold と同じ)。
+            this.EnsureTimeline();
+            this.m_Clock.Seek(this.m_U<=0?0:CosmicScaleTimeline.SecondsAt(this.m_U));
+            this.Present();
+        }
+
+        /// <summary>
+        /// Play 中の Timeline を用意する。時刻は <see cref="LogicalTimelineClock"/> が持ち、PlayableDirector(手動更新)は
+        /// クリップを並べる殻として、その時刻の有効なクリップを <see cref="Present(in LogicalTimelineSample)"/> へ渡す。
+        /// Director と Timeline は実行時に作り、Scene へ保存しない。
+        /// </summary>
+        private void EnsureTimeline(){
+            if(this.m_Clock!=null&&this.m_Timeline!=null&&this.m_Timeline.Director!=null)return;
+            double seconds=this.m_Clock!=null?this.m_Clock.Seconds:CosmicScaleTimeline.SecondsAt(this.m_U);
+            this.m_Clock=new LogicalTimelineClock(CosmicScaleTimeline.Duration,LogicalTimelineWrap.Loop){Playing=this.m_Playing};
+            this.m_Clock.Seek(seconds);
+            if(!this.TryGetComponent(out PlayableDirector director)){director=this.gameObject.AddComponent<PlayableDirector>();director.hideFlags=HideFlags.DontSave;}
+            this.m_Timeline=LogicalTimelineDriver.Create(director,(MonoBehaviour)this,CosmicScaleTimeline.Clips(),"CosmicScale Autoplay");
+        }
+
+        /// <summary>時計の今の時刻を Timeline で評価し、受け取った u で書く。</summary>
+        private void Present(){
+            if(this.m_Timeline==null||this.m_Clock==null){this.Apply();return;}
+            this.m_Timeline.Evaluate(this.m_Clock);
+        }
+
+        /// <summary>Timeline の有効なクリップの時刻から u を求めて書く(書き手は今までどおり <see cref="Apply"/>)。</summary>
+        void ILogicalTimelineSink.Present(in LogicalTimelineSample sample){
+            if(!CosmicScaleTimeline.TryU(in sample,out double u)){Debug.LogError("[CosmicScale] unknown timeline clip: "+sample.ClipId);return;}
+            this.m_U=u;
             this.Apply();
+        }
+        void ILogicalTimelineSink.PresentNone(double sequenceSeconds){}
+
+        /// <summary>再生位置 u を時刻の操作(ドラッグ・勢い・目標の段・ホイール・Seek)で動かし、時計をその時刻へ移す。</summary>
+        private void SetU(double u){
+            this.m_U=Math.Clamp(u,0,CosmicShot.MaxU);
+            this.m_Clock?.Seek(CosmicScaleTimeline.SecondsAt(this.m_U));
         }
 
         private void Update(){
@@ -152,6 +195,7 @@ namespace Omni.CosmicScale{
             if(!this.m_Started){return;}
             // 再生中のドメインの再読み込み（スクリプトの再コンパイル）では、シリアライズできない状態だけが失われるので作り直します。
             if(this.m_State==null){this.m_Layout=CosmicLayout.Default;this.m_State=new CosmicShotState(CosmicCatalog.Count);}
+            this.EnsureTimeline();
             // 録画中（Recorder が固定の時間刻みを設定している間）はその刻みで進めます。実時間で進めると、録画の負荷で
             // Editor が遅くなった分だけ動画が早送りになりました（実時間 217 秒の通し再生が 120 秒の動画になった）。
             double dt=Math.Min(Time.captureDeltaTime>0?Time.captureDeltaTime:Time.unscaledDeltaTime,0.1);
@@ -160,7 +204,7 @@ namespace Omni.CosmicScale{
             if(!this.InputSuppressed){this.ReadInput();}
             else if(this.m_Drag.Pressed||this.m_Drag.Active){this.m_Drag.Cancel();}
             this.Advance(dt);
-            this.Apply();
+            this.Present();
         }
 
         /// <summary>
@@ -221,36 +265,40 @@ namespace Omni.CosmicScale{
         }
 
         /// <summary>再生位置を直接設定します（自動化・受入・スクラブ）。</summary>
-        public void Seek(double u){this.m_Drag.Cancel();this.m_U=Math.Clamp(u,0,CosmicShot.MaxU);this.m_Target=null;this.m_Hold=0;this.Apply();}
+        public void Seek(double u){this.m_Drag.Cancel();this.SetU(u);this.m_Target=null;this.Present();}
         /// <summary>前後の段へ滑らかに移動します。</summary>
-        public void TravelTo(double u){this.m_Drag.Cancel();this.m_Target=Math.Clamp(u,0,CosmicShot.MaxU);this.m_Hold=0;}
-        public void Restart(){this.m_Drag.Cancel();this.m_U=0;this.m_Target=null;this.m_Hold=OpeningHoldSeconds;this.m_Playing=true;}
+        public void TravelTo(double u){this.m_Drag.Cancel();this.m_Target=Math.Clamp(u,0,CosmicShot.MaxU);}
+        /// <summary>最初の静止から再生し直します。</summary>
+        public void Restart(){this.m_Drag.Cancel();this.m_U=0;this.m_Clock?.Seek(0);this.m_Target=null;this.m_Playing=true;}
 
+        /// <summary>
+        /// 再生位置を進めます。ドラッグ・勢い・目標の段への移動(時刻の操作)は u を動かして時計をその時刻へ移し、
+        /// それ以外は自動再生として時計を進めます(始めと終わりの静止・最後から最初へ戻るは Timeline のクリップと時計のループ)。
+        /// </summary>
         private void Advance(double dt){
             // ドラッグ中は指に合わせた位置のまま、離した後は勢いの先の段へ寄せます（その間は自動再生を止める）。
             if(this.m_Drag.Dragging){return;}
             if(this.m_Drag.Coasting){
-                this.m_U=this.m_Drag.Step(this.m_U,dt);
-                if(!this.m_Drag.Coasting&&this.m_U>=CosmicShot.MaxU){this.m_Hold=EndingHoldSeconds;}
+                // 勢いが最後の段で止まったときは、u = MaxU の時刻(終わりの静止の始まり)へ移るので、静止の後に最初へ戻る。
+                this.SetU(this.m_Drag.Step(this.m_U,dt));
                 return;
             }
             if(this.m_Target.HasValue){
                 double delta=this.m_Target.Value-this.m_U;
                 double step=TravelSpeed*dt*Math.Max(0.25,Math.Min(1,Math.Abs(delta)));
-                if(Math.Abs(delta)<=step){this.m_U=this.m_Target.Value;this.m_Target=null;}
-                else{this.m_U+=Math.Sign(delta)*step;}
+                if(Math.Abs(delta)<=step){this.SetU(this.m_Target.Value);this.m_Target=null;}
+                else{this.SetU(this.m_U+Math.Sign(delta)*step);}
                 return;
             }
-            if(!this.m_Playing){return;}
-            if(this.m_Hold>0){
-                this.m_Hold-=dt;
-                // 最後で止まった後は最初へ戻ります（展示用のループ）。
-                if(this.m_Hold<=0&&this.m_U>=CosmicShot.MaxU){this.Restart();}
-                return;
-            }
-            if(this.HoldForMoonTerrain(dt)){return;}
-            this.m_U=Math.Min(CosmicShot.MaxU,this.m_U+dt/CosmicMoonApproach.SegmentSecondsAt(this.m_U));
-            if(this.m_U>=CosmicShot.MaxU){this.m_Hold=EndingHoldSeconds;}
+            if(this.m_Clock==null){return;}
+            this.m_Clock.Playing=this.m_Playing;
+            this.m_Clock.Advance(dt,this);
+        }
+
+        /// <summary>自動再生のゲート: 月の接地の Cell を待つ間は進めない(上限 <see cref="TerrainWaitSeconds"/> 秒)。</summary>
+        LogicalPathPermit ILogicalPathGate.Request(ILogicalPath path,double pathSeconds,double requestedSeconds){
+            this.m_U=CosmicScaleTimeline.UAtSeconds(pathSeconds);
+            return LogicalPathPermit.Allow(this.HoldForMoonTerrain(requestedSeconds)?0:requestedSeconds);
         }
 
         /// <summary>月の接地の Cell が生成済みになるのを、自動再生が待つ秒数の上限。超えたら警告を 1 回出して進む（待ちを無期限にしない）。</summary>
@@ -324,7 +372,7 @@ namespace Omni.CosmicScale{
                     // ホイール 1 段（120）で 0.1 段。前（上）へ回すと近づく。
                     this.m_Drag.Cancel();
                     this.m_Playing=false;this.m_Target=null;
-                    this.m_U=Math.Clamp(this.m_U-wheel/120.0*0.1,0,CosmicShot.MaxU);
+                    this.SetU(this.m_U-wheel/120.0*0.1);
                 }
             }
             this.ReadDrag(m);
@@ -364,7 +412,7 @@ namespace Omni.CosmicScale{
             if(!this.m_Drag.Pressed){return;}
             if(pressed){
                 double? u=this.m_Drag.Move(position.x,position.y,Screen.width,Screen.height,CosmicShot.MaxU,now);
-                if(u.HasValue){this.m_Target=null;this.m_Hold=0;this.m_U=u.Value;}
+                if(u.HasValue){this.m_Target=null;this.SetU(u.Value);}
                 return;
             }
             if(released){

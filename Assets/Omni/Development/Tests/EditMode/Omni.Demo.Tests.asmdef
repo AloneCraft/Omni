@@ -17,6 +17,7 @@
         "Omni.SolarSystem.Editor",
         "Omni.Celestial.Core",
         "Omni.Sequencer.Runtime",
+        "Unity.Timeline",
         "Omni.BatchRendering.Runtime",
         "Omni.Converter",
         "Omni.Editor",

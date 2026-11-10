@@ -320,7 +320,7 @@ namespace Omni.CosmicScale.Editor{
             CosmicScaleDirector director=EditorApplication.isPlaying?UnityEngine.Object.FindAnyObjectByType<CosmicScaleDirector>():null;
             if(director==null||!director.Started){return text.ToString();}
             CosmicShotState state=director.State;
-            text.Append(FormattableString.Invariant($"\nU={state.U:0.####} focus={CosmicCatalog.All[Math.Clamp(state.Focus,0,CosmicCatalog.Count-1)].Id} playing={director.Playing}"));
+            text.Append(FormattableString.Invariant($"\nU={state.U:0.####} focus={CosmicCatalog.All[Math.Clamp(state.Focus,0,CosmicCatalog.Count-1)].Id} playing={director.Playing} timeline={director.TimelineSeconds:0.###}"));
             text.Append("\nCameraLogical="+state.CameraPosition.X+" "+state.CameraPosition.Y+" "+state.CameraPosition.Z);
             // 描画が使う姿勢（RenderPose）と Director の状態の食い違いを見るための診断: カメラの RenderPose の位置と状態の差、
             // 主役の RenderPose の、カメラの RenderPose から見た位置と、配置（layout）から求めた位置。
