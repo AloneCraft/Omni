@@ -186,6 +186,28 @@ namespace Omni.Editor.Manager
             BeginSigning(organizationId,includeDemos);
         }
 
+        internal static void ExportSignedCoreForAutomation(Guid requestId,Action<bool,string> complete)
+        {
+            if(s_SigningJob!=null)
+            {
+                throw new InvalidOperationException("パッケージの署名が進行中です。");
+            }
+            string organizationId=RequireAuthenticatedSigningOrganization();
+            string previous=ReadPreviousSigningOrganizationId();
+            if(previous!=null&&previous!=organizationId)
+            {
+                throw new InvalidOperationException(
+                    "設定された署名組織が前回と異なります。Editor の署名メニューで確認してください。");
+            }
+            string outputDirectory=Path.GetFullPath("TestResults/Distribution/cli/"+requestId.ToString("N"));
+            if(Directory.Exists(outputDirectory))
+            {
+                throw new InvalidOperationException("この署名要求の出力先は既に存在します: "+outputDirectory);
+            }
+            BeginSigning(organizationId,includeDemos:false,outputDirectory:outputDirectory,
+                complete:complete,exportBeforeSigning:true);
+        }
+
         /// <summary>書き出します。Radial の生成物を参照する資産があれば、標準へ戻して再実行するかを尋ねます。中止なら null です。</summary>
         private static string ExportWithRevertOffer(bool includeDemos)
         {
@@ -269,9 +291,9 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// 署名の前提（組織ID・サインイン・前回との組織の違い）を、書き出しの前に確かめます。署名する組織IDを返し、中止なら null です。
+        /// 署名の前提となる組織IDとサインインを確認します。
         /// </summary>
-        private static string ConfirmSigningOrganization()
+        private static string RequireAuthenticatedSigningOrganization()
         {
             string organizationId=ReadSigningOrganizationId();
             if(string.IsNullOrEmpty(CloudProjectSettings.userName))
@@ -279,6 +301,12 @@ namespace Omni.Editor.Manager
                 throw new InvalidOperationException(
                     "Unity にサインインしていません。Unity Hub から起動した Editor で、組織（"+organizationId+"）のメンバーとしてサインインしてください。");
             }
+            return organizationId;
+        }
+
+        private static string ConfirmSigningOrganization()
+        {
+            string organizationId=RequireAuthenticatedSigningOrganization();
             string previous=ReadPreviousSigningOrganizationId();
             Debug.Log("Omni: 署名する組織="+organizationId+"（"+SigningSettingsPath+" の "+SigningSettingsKey+"）。前回="+(previous??"署名なし"));
             if(previous!=null&&previous!=organizationId)
@@ -308,13 +336,15 @@ namespace Omni.Editor.Manager
             public double Deadline;
             public string Result;
             public string PackageJsonNote;
+            public Action<bool,string> Complete;
         }
 
         private static SigningJob s_SigningJob;
 
-        private static void BeginSigning(string organizationId,bool includeDemos)
+        private static void BeginSigning(string organizationId,bool includeDemos,
+            string outputDirectory=null,Action<bool,string> complete=null,bool exportBeforeSigning=false)
         {
-            string outputDirectory=Path.GetFullPath("TestResults/Distribution");
+            outputDirectory??=Path.GetFullPath("TestResults/Distribution");
             string packagePath=Path.Combine(outputDirectory,OmniProductPaths.PackageName+"-"+ProductVersion+".tgz");
             var job=new SigningJob
             {
@@ -323,10 +353,15 @@ namespace Omni.Editor.Manager
                 UnsignedPath=Path.Combine(outputDirectory,OmniProductPaths.PackageName+"-"+ProductVersion+".unsigned.tgz"),
                 DemosPath=includeDemos?Path.Combine(outputDirectory,"Omni-Demos-"+ProductVersion+".unitypackage"):null,
                 ManifestPath=Path.Combine(outputDirectory,"Omni-"+ProductVersion+".package-manifest.json"),
-                WorkDirectory=Path.GetFullPath("Temp/OmniSign/"+DateTime.Now.ToString("yyyyMMdd-HHmmss")),
+                WorkDirectory=Path.GetFullPath("Temp/OmniSign/"+Guid.NewGuid().ToString("N")),
+                Complete=complete,
             };
             try
             {
+                if(exportBeforeSigning)
+                {
+                    Export(includeDemos,outputDirectory);
+                }
                 Directory.CreateDirectory(job.WorkDirectory);
                 ExtractTgz(packagePath,job.WorkDirectory);
                 job.Request=Client.Pack(
@@ -358,7 +393,10 @@ namespace Omni.Editor.Manager
                     FinishSigning(job,"署名が "+SigningTimeoutSeconds+" 秒以内に終わりませんでした。");
                     return;
                 }
-                EditorUtility.DisplayProgressBar("Omni: パッケージに署名中","組織 "+job.OrganizationId+" で署名しています",0.5f);
+                if(job.Complete==null)
+                {
+                    EditorUtility.DisplayProgressBar("Omni: パッケージに署名中","組織 "+job.OrganizationId+" で署名しています",0.5f);
+                }
                 return;
             }
             string error;
@@ -379,17 +417,37 @@ namespace Omni.Editor.Manager
         private static void FinishSigning(SigningJob job,string error)
         {
             EditorApplication.update-=PollSigning;
-            EditorUtility.ClearProgressBar();
-            EditorApplication.UnlockReloadAssemblies();
             s_SigningJob=null;
-            if(error!=null)
+            if(job.Complete==null)
             {
-                FailSigning(job,error);
-                return;
+                EditorUtility.ClearProgressBar();
+                EditorApplication.UnlockReloadAssemblies();
             }
-            TryDeleteDirectory(job.WorkDirectory);
-            Debug.Log(job.Result);
-            ShowSigningSucceeded(job);
+            try
+            {
+                if(error!=null)
+                {
+                    FailSigning(job,error);
+                    return;
+                }
+                TryDeleteDirectory(job.WorkDirectory);
+                Debug.Log(job.Result);
+                if(job.Complete!=null)
+                {
+                    job.Complete(true,job.Result+", manifest="+job.ManifestPath);
+                }
+                else
+                {
+                    ShowSigningSucceeded(job);
+                }
+            }
+            finally
+            {
+                if(job.Complete!=null)
+                {
+                    EditorApplication.UnlockReloadAssemblies();
+                }
+            }
         }
 
         /// <summary>署名つきで書き出せたことを、出力先と一緒にダイアログで知らせます（「出力先のフォルダを開く」で Explorer が開きます）。</summary>
@@ -479,20 +537,38 @@ namespace Omni.Editor.Manager
         /// <summary>署名できなかったとき、出力（tgz・デモ・マニフェスト）を全て消して、原因を知らせます。</summary>
         private static void FailSigning(SigningJob job,string message)
         {
-            foreach(string path in new[]{job.PackagePath,job.UnsignedPath,job.DemosPath,job.ManifestPath})
+            bool outputsRemoved=true;
+            try
             {
-                if(File.Exists(path))
+                foreach(string path in new[]{job.PackagePath,job.UnsignedPath,job.DemosPath,job.ManifestPath})
                 {
-                    File.Delete(path);
+                    if(File.Exists(path))
+                    {
+                        File.Delete(path);
+                    }
                 }
+                TryDeleteDirectory(job.WorkDirectory);
             }
-            TryDeleteDirectory(job.WorkDirectory);
-            ReportSigningFailure(message,true);
+            catch(Exception exception) when(exception is IOException||exception is UnauthorizedAccessException)
+            {
+                outputsRemoved=false;
+                message+="。出力の片付けにも失敗しました: "+exception.Message;
+            }
+            if(job.Complete!=null)
+            {
+                job.Complete(false,message);
+            }
+            else
+            {
+                ReportSigningFailure(message,outputsRemoved,true);
+            }
         }
 
-        private static void ReportSigningFailure(string message,bool outputsRemoved)
+        private static void ReportSigningFailure(string message,bool outputsRemoved,bool exportStarted=false)
         {
-            string text="署名に失敗しました"+(outputsRemoved?"（出力した tgz・デモ・マニフェストは削除しました）":"（書き出しは始めていません）")+": "+message;
+            string detail=outputsRemoved?"（出力した tgz・デモ・マニフェストは削除しました）":
+                exportStarted?"（出力の片付けは完了していません）":"（書き出しは始めていません）";
+            string text="署名に失敗しました"+detail+": "+message;
             Debug.LogError("Omni: "+text);
             if(!Application.isBatchMode)
             {
@@ -509,7 +585,7 @@ namespace Omni.Editor.Manager
                     Directory.Delete(directory,true);
                 }
             }
-            catch(IOException)
+            catch(Exception exception) when(exception is IOException||exception is UnauthorizedAccessException)
             {
                 // 一時ファイルの片付けに失敗しても、署名の結果には関係しません。
             }
@@ -833,10 +909,10 @@ namespace Omni.Editor.Manager
         private static string DependencyReportName(bool includeDemos) =>
             "Omni-"+ProductVersion+(includeDemos?"":"-Core")+".dependency-violations.txt";
 
-        private static string Export(bool includeDemos)
+        private static string Export(bool includeDemos,string outputDirectory=null)
         {
             string projectRoot=Path.GetFullPath(".");
-            string outputDirectory=Path.GetFullPath("TestResults/Distribution");
+            outputDirectory??=Path.GetFullPath("TestResults/Distribution");
             Directory.CreateDirectory(outputDirectory);
 
             List<Entry> package=CollectPackageEntries(projectRoot);

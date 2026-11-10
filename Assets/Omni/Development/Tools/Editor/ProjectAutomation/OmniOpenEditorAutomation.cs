@@ -382,6 +382,16 @@ public static class OmniOpenEditorAutomation
                 HandlePointerLogCommand(id, command);
                 return;
             }
+            if (command == "export-omni-core-signed")
+            {
+                if (!Guid.TryParseExact(id, "N", out Guid requestId))
+                {
+                    throw new InvalidOperationException("署名要求には GUID の要求 ID が必要です。");
+                }
+                OmniDistributionPackageBuilder.ExportSignedCoreForAutomation(
+                    requestId, (ok, message) => WriteResponse(id, ok, message));
+                return;
+            }
             if (command == "capture-terminal-natural-gameview" ||
                 command == "capture-terminal-natural-shadow-control" ||
                 command == "capture-terminal-natural-floor-proof")
