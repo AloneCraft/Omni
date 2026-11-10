@@ -2287,7 +2287,12 @@ namespace Omni
                 return false;
             }
 
-            resultExponent = Mathf.Max(leftExponent, rightExponent);
+            // ゼロに指数を合わせると、極小ベクトルの長さが丸めで失われます。
+            resultExponent = leftMantissa.Equals(Vector3.zero)
+                ? rightExponent
+                : rightMantissa.Equals(Vector3.zero)
+                    ? leftExponent
+                    : Mathf.Max(leftExponent, rightExponent);
             float leftShift = Mathf.Clamp(leftExponent - resultExponent, -126.0f, 0.0f);
             float rightShift = Mathf.Clamp(rightExponent - resultExponent, -126.0f, 0.0f);
             resultMantissa =

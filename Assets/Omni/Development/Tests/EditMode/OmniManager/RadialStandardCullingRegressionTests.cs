@@ -715,6 +715,30 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(renderer.bounds, Is.EqualTo(originalWorldBounds));
         }
 
+        [TestCase(-90f, false)]
+        [TestCase(-90f, true)]
+        [TestCase(-96f, false)]
+        [TestCase(-96f, true)]
+        public void SharedTransientBounds_ZeroAdditionPreservesScaledCenter(float exponent, bool presentationEye)
+        {
+            var renderer = CreateMeshRenderer("SharedBounds_ZeroAddition", CreateMesh(), CreateRadialMaterial());
+            renderer.bounds = new Bounds(Vector3.zero, Vector3.zero);
+            Camera camera = CreateOwnerCamera("SharedBounds_ZeroAddition_Camera");
+            var parameters = new RadialGlobalRenderSystem.WarpParameters
+            {
+                Log2ViewScale = -exponent,
+                EyeRelative = new Vector4(0f, 0f, 0f, presentationEye ? 1f : 0f),
+            };
+            var origin = new Vector4(0f, 0f, 1f, exponent);
+            var packet = new RadialGlobalRenderSystem.SharedCameraPacket(true, true, in parameters, in origin);
+
+            Assert.That(RadialGlobalRenderSystem.TryBuildSharedTransientWorldBounds(
+                renderer, camera, in packet, out Bounds bounds), Is.True);
+            // 距離 2^exponent に逆倍率を掛けると q = 1 になり、log2(1 + q) = 1 になります。
+            Assert.That(bounds.center.z, Is.EqualTo(1f).Within(1e-6f));
+            Assert.That(bounds.Contains(camera.transform.position), Is.True);
+        }
+
         [Test]
         public void SharedOnlyTargetSet_StillEnablesCameraPacket()
         {
