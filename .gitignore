@@ -379,3 +379,7 @@ __pycache__/
 
 # Scene BRG の保存画像の再集計に使った元記録はローカルに保持する。
 /Docs/VerificationArtifacts/SceneBrgColor/20261106-450-trace/audit.json
+
+# Scene BRG の収録済み代表対照と同じ画像は元の観測先にもローカル保管する。
+/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/controls/radial-near-native-shadow-only.png
+/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/controls/radial-far-native-shadow-only.png
