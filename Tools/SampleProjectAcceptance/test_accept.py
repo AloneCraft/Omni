@@ -49,6 +49,27 @@ class GrassQualificationTests(unittest.TestCase):
             accept.require_grass_environment_profile(package, GRASS_PROFILE, GRASS_URP_SHA)
 
 
+    def test_malformed_grass_catalog_is_rejected_before_project_creation(self):
+        qualified = QUALIFIED_GRASS
+        missing_id = {key: value for key, value in qualified.items() if key != "id"}
+        invalid_entries = (
+            [missing_id],
+            [qualified, {**qualified, "qualified": False}],
+            [qualified, {**qualified, "id": "invalid-sha", "qualified": False, "urpContentSha256": "Z" * 64}],
+            [qualified, {**qualified, "id": "invalid-revision", "editorFullVersion": "6000.6.8f1"}],
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            package = Path(directory) / "Omni.tgz"
+            worker = SimpleNamespace(package=package, profile=GRASS_PROFILE, inputs={"urpSha256": GRASS_URP_SHA},
+                                     new_project=mock.Mock())
+            for entries in invalid_entries:
+                with self.subTest(entries=entries):
+                    write_grass_profile_archive(package, entries)
+                    with self.assertRaisesRegex(ValueError, "Grass environment profile is"):
+                        accept.Execution.sample(worker, Path(directory), "grass")
+                    worker.new_project.assert_not_called()
+
+
 class ImageDependencyIdentityTests(unittest.TestCase):
     def test_dependency_change_changes_identity_but_cache_does_not(self):
         with tempfile.TemporaryDirectory() as directory:

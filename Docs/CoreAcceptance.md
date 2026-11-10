@@ -78,7 +78,7 @@ $sha = (Get-FileHash -Algorithm SHA256 F:\OmniDistribution\Omni-0.1.0.tgz).Hash
 
 全件テストの開始数は、固定した候補と全対象で実行を開始した Run ID ごとに数える。同じ Run の続行や Unity の再起動、対象を絞った個別・部分試験は加算しない。完走は指定した全対象・工程に到達したことを示し、合否は別に記録する。
 
-Grass は、固定した Core の同梱台帳に Editor の完全版、解決済み URP の版と内容 SHA-256 が一致する認定項目が１件あることを、サンプル用 Unity の起動前に確認する。０件・複数件は Grass の失敗として記録する。認定項目がある場合も、通常 Manager が実行時の環境を照合し、生成・描画・復元を受入工程で確認する。
+Grass は、固定した Core の同梱台帳について、全行の必須項目・ID の一意性・SHA-256 の形式・認定行の Editor revision を検査する。そのうえで Editor の完全版と解決済み URP の版・内容 SHA-256 が一致する認定項目が１件あることを、Grass 用 Unity の起動前に確認する。台帳の不備、該当０件・複数件は Grass の失敗として記録する。認定項目がある場合も、通常 Manager が実行時の環境を照合し、生成・描画・復元を受入工程で確認する。
 
 制御部分は Unity を起動せずに `python -B Tools/SampleProjectAcceptance/test_accept.py` と `test_visual.py` で確認できる。実行ログがない組合せや Pass は未検証として記録する。
 

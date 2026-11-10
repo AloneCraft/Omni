@@ -150,9 +150,25 @@ def require_grass_environment_profile(package, profile, urp_sha256):
     if (not isinstance(catalog, dict) or catalog.get("schema") != "grass-environment-v1"
             or not isinstance(catalog.get("profiles"), list)):
         raise ValueError("Core Grass environment profile catalog is invalid")
+    # Manager validates every catalog row before selecting the current environment.
+    ids = set()
+    for entry in catalog["profiles"]:
+        fields = ("id", "editorVersion", "editorFullVersion", "urpVersion", "urpContentSha256")
+        if (not isinstance(entry, dict)
+                or any(not isinstance(entry.get(key), str) or not entry[key].strip() for key in fields)
+                or entry["id"] in ids
+                or not re.fullmatch(r"[0-9a-f]{64}", entry["urpContentSha256"])
+                or type(entry.get("qualified", False)) is not bool):
+            raise ValueError("Grass environment profile is incomplete or duplicated")
+        ids.add(entry["id"])
+        full_version = entry["editorFullVersion"]
+        if entry.get("qualified") and (
+                entry["editorVersion"] not in full_version
+                or not re.search(r"(?<![0-9a-fA-F])[0-9a-fA-F]{12}(?![0-9a-fA-F])", full_version)):
+            raise ValueError("Grass environment profile is missing a valid full Editor version")
     unity = f"{profile['unity']} ({profile['revision']})"
-    matches = [entry for entry in catalog["profiles"] if isinstance(entry, dict)
-               and entry.get("qualified") is True and entry.get("editorVersion") == profile["unity"]
+    matches = [entry for entry in catalog["profiles"] if entry.get("qualified") is True
+               and entry["editorVersion"] == profile["unity"]
                and entry.get("editorFullVersion") == unity and entry.get("urpVersion") == profile["urp"]
                and entry.get("urpContentSha256") == urp_sha256]
     if len(matches) != 1:
