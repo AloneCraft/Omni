@@ -185,8 +185,7 @@ namespace Omni.Editor.Manager.Tests
             return menuPath.StartsWith("Omni/", StringComparison.Ordinal) ||
                 menuPath.StartsWith("Tools/Omni/", StringComparison.Ordinal) ||
                 menuPath.StartsWith("Window/Omni/", StringComparison.Ordinal) ||
-                string.Equals(menuPath, "Tools/Open Verification Scene", StringComparison.Ordinal) ||
-                menuPath.StartsWith("Tools/MetaHuman/", StringComparison.Ordinal);
+                string.Equals(menuPath, "Tools/Open Verification Scene", StringComparison.Ordinal);
         }
 
         private static void AssertSourceContains(string root,string relativePath,string expected)
