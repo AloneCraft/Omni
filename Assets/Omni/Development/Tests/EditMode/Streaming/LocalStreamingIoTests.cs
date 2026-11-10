@@ -74,6 +74,47 @@ namespace Omni.Streaming.Tests{
             finally{disk.Release.Set();session.Dispose();}
             Drain(session);Assert.AreEqual(0,store.PendingReads);disk.Store.Clear();
         }
+        [Test]
+        public void PrunedRecordReleasesItsUnconsumedCacheReadSlot(){
+            var world=new TestWorld(1,100);var disk=new Disk{BlockRead=true};var pool=new ArrayBufferPool(0);var content=pool.Rent(100);world.Contents[0].CopyTo(content.Memory);
+            var id=ContentId.Compute(world.Contents[0]);disk.Store.Put(in id,content);content.Release();
+            using var session=new LocalIoSession(1024);var memory=new MemoryStore(0);
+            var store=new AsyncLocalContentStore(memory,disk,session,new[]{new KeyValuePair<ContentId,long>(id,100)});
+            var options=StreamingOptions.Default;options.RecordRetentionTicks=1;
+            using var host=new StreamingHost(new StreamingHostConfig{Catalog=world.Catalog,Source=world.Source,Clock=world.Clock,Store=store,Decoders={world.Decoder},Options=options});
+            var interest=host.CreateInterest();Wanting.Set(interest,world.Keys);host.Tick(FrameBudget.Unlimited);
+            try{Assert.IsTrue(disk.Entered.Wait(3000),"cache read never began");}finally{disk.BlockRead=false;disk.Release.Set();}
+            // 読込は完了したが、関心から外れたので結果は受け取られない。記録の整理(64 tickごと)を越えて回す。
+            Assert.IsTrue(SpinWait.SpinUntil(()=>LocalIoDispatcher.ActiveWorkers==0,5000));
+            Wanting.Set(interest,Array.Empty<StreamKey>());
+            for(int i=0;i<130;i++){host.Tick(FrameBudget.Unlimited);}
+            Assert.AreEqual(0,store.PendingReads,"pruned record must not keep a cache-read slot");
+            Assert.AreEqual(0,session.OutstandingBytes,"pruned record must release the I/O reservation");
+            // 同じ鍵をもう一度欲しがると、通信せずcacheから届く。
+            Wanting.Set(interest,world.Keys);
+            Assert.IsTrue(SpinWait.SpinUntil(()=>{host.Tick(FrameBudget.Unlimited);return host.GetState(world.Keys[0])==PayloadState.Resident;},5000));
+            Assert.AreEqual(0,host.GetStats().RequestsStarted);
+            host.Dispose();session.Dispose();Drain(session);memory.Clear();disk.Store.Clear();
+        }
+        [Test]
+        public void CacheReadSlotIsReturnedAsSoonAsTheKeyIsNoLongerWanted(){
+            var world=new TestWorld(1,100);var disk=new Disk{BlockRead=true};var pool=new ArrayBufferPool(0);var content=pool.Rent(100);world.Contents[0].CopyTo(content.Memory);
+            var id=ContentId.Compute(world.Contents[0]);disk.Store.Put(in id,content);content.Release();
+            using var session=new LocalIoSession(1024);var memory=new MemoryStore(0);
+            var store=new AsyncLocalContentStore(memory,disk,session,new[]{new KeyValuePair<ContentId,long>(id,100)});
+            using var host=new StreamingHost(new StreamingHostConfig{Catalog=world.Catalog,Source=world.Source,Clock=world.Clock,Store=store,Decoders={world.Decoder}});
+            var interest=host.CreateInterest();Wanting.Set(interest,world.Keys);host.Tick(FrameBudget.Unlimited);
+            try{Assert.IsTrue(disk.Entered.Wait(3000),"cache read never began");}finally{disk.BlockRead=false;disk.Release.Set();}
+            Assert.IsTrue(SpinWait.SpinUntil(()=>LocalIoDispatcher.ActiveWorkers==0,5000));
+            // 記録の保持期間(既定600 tick)を待たずに、関心から外れた次のtickで枠を返す。枠は全キー共通の上限なので、遅れるだけで他のキーが止まる。
+            Wanting.Set(interest,Array.Empty<StreamKey>());host.Tick(FrameBudget.Unlimited);
+            Assert.AreEqual(0,store.PendingReads,"an unwanted key must not keep a cache-read slot");
+            Assert.AreEqual(0,session.OutstandingBytes,"an unwanted key must release the I/O reservation");
+            Wanting.Set(interest,world.Keys);
+            Assert.IsTrue(SpinWait.SpinUntil(()=>{host.Tick(FrameBudget.Unlimited);return host.GetState(world.Keys[0])==PayloadState.Resident;},5000));
+            Assert.AreEqual(0,host.GetStats().RequestsStarted);
+            host.Dispose();session.Dispose();Drain(session);memory.Clear();disk.Store.Clear();
+        }
         private sealed class MissingFile:IByteSource{
             public int Calls;public ByteSourceInfo Info=>new ByteSourceInfo("missing",true);
             public IByteRequest Begin(in ByteLocation location,BufferPool pool){Interlocked.Increment(ref this.Calls);return CompletedByteRequest.Failure("missing file");}

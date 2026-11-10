@@ -410,7 +410,12 @@ namespace Omni.Streaming{
                 for(int i=0;i<handle.Keys.Length;i++){this.Want(handle.Keys[i],handle.Priority,current);}
             }
             for(int i=0;i<this.previousWanted.Count;i++){
-                if(this.previousWanted[i].WantedTick!=current){this.wantedChanged=true;break;}
+                Record dropped=this.previousWanted[i];
+                if(dropped.WantedTick==current){continue;}
+                this.wantedChanged=true;
+                // cache読込の枠は全キー共通の少数(取得の同時数)。外れたキーの結果は受け取られないので、ここで返さないと
+                // 記録の保持期間(RecordRetentionTicks)のあいだ他のキーの読込が止まる。再び欲しがられたら読み直す。
+                if(dropped.StoreRead!=null){dropped.StoreRead.Cancel();dropped.StoreRead=null;}
             }
             // 優先度の高い順、同じなら鍵の順(決定的)。
             this.wanted.Sort(CompareByPriority);
@@ -828,7 +833,11 @@ namespace Omni.Streaming{
                 (remove??=new List<StreamKey>()).Add(pair.Key);
             }
             if(remove==null){return;}
-            for(int i=0;i<remove.Count;i++){this.records.Remove(remove[i]);}
+            for(int i=0;i<remove.Count;i++){
+                // cache読込は結果の受取か取消でしか枠と予約を返さない。記録と一緒に捨てると枠が戻らず、全キーのcache読込が止まる。
+                if(this.records.TryGetValue(remove[i],out Record record)){record.StoreRead?.Cancel();record.StoreRead=null;}
+                this.records.Remove(remove[i]);
+            }
         }
 
         private void Reset(Record record){
