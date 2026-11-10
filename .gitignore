@@ -209,6 +209,7 @@ __pycache__/
 /Tools/*
 !/Tools/Invoke-OmniAcceptance.ps1
 !/Tools/Build-MoonWindowsPlayer.ps1
+!/Tools/Prepare-RadialDepthFixture.py
 # Acceptance harness (Docs/CoreAcceptance.md). Python caches stay ignored by __pycache__/ above.
 !/Tools/SampleProjectAcceptance/
 # Standalone versioned converter checks. Keep other native draw tools and build outputs local.
