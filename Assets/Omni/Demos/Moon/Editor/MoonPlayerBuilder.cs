@@ -15,13 +15,13 @@ using VirtualizedGeometry.Editor;
 
 namespace Omni.Moon.Editor{
     /// <summary>
-    /// Moon の WebGPU(単独)Player を作る。<c>PrecisionPlayerBuilder</c> と同じ手順(デモどうしはコードを共有しないので複製):
+    /// Moon の WebGPU(単独)と Windows(D3D12 単独)の Player を作る。<c>PrecisionPlayerBuilder</c> と同じ手順(デモどうしはコードを共有しないので複製):
     /// ビルドの間だけ描画 API と品質を 1 つにして戻す、BRG sidecar の照合、使わないシェーダーの間引き、VG 対応の URP 資産(Forward+、Depth Priming 無効、MSAA なし、
     /// Renderer Feature は VG だけ)への一時の差し替え。Renderer を新しく作るので SSAO の feature は入らない(Mobile High の SSAO は AfterOpaque で、
     /// Radial の圧縮した深度から粒状のノイズを作る。CosmicScale は既存の Renderer の SSAO を外している)。
     /// pack(.otp、約 31 MB)は Player に入れない: 取得元はビルドの間だけ相対 URL(<see cref="DefaultPackLocation"/>、ページの隣のフォルダー)にし、
     /// pack を含めてしまったら失敗にする。ビルド後に設定資産は元の値へ戻す。
-    /// 隔離した複製プロジェクトの batchmode から呼ぶ(<c>Tools/Build-MoonPlayer.ps1</c>)。出力は Build/Moon/WebGPU、内訳は build-report.json。
+    /// 隔離した複製プロジェクトの batchmode から呼ぶ(<c>Tools/Build-MoonPlayer.ps1</c>)。出力は Build/Moon/WebGPU(Windows は <see cref="WindowsOutput"/>)、内訳は build-report.json。
     /// </summary>
     public static class MoonPlayerBuilder{
         private const string LogPrefix="[Moonのビルド] ";
@@ -32,9 +32,51 @@ namespace Omni.Moon.Editor{
         public const string DefaultPackLocation="../MoonPacks/";
         private static readonly string[] ScenePaths={MoonSceneBuilder.ScenePath};
 
+        /// <summary>Windows(D3D12 単独)の Player。pack は Player に入れず、ビルドの後に Tools/Build-MoonPlayer.ps1 が Moon_Data/StreamingAssets/MoonPacks へ写す(取得元はフォルダー)。</summary>
+        public const string WindowsOutput="Build/Moon/Windows/Moon.exe";
+        public const string WindowsQualityLevel="PC High";
+        public const string WindowsPackLocation="StreamingAssets/MoonPacks";
+
         public static void BuildWebGpuCommandLine(){
             try{Debug.Log(LogPrefix+BuildWebGpu());EditorApplication.Exit(0);}
             catch(Exception e){Debug.LogError(LogPrefix+"失敗しました: "+e);EditorApplication.Exit(1);}
+        }
+
+        public static void BuildWindowsCommandLine(){
+            try{Debug.Log(LogPrefix+BuildWindows());EditorApplication.Exit(0);}
+            catch(Exception e){Debug.LogError(LogPrefix+"失敗しました: "+e);EditorApplication.Exit(1);}
+        }
+
+        /// <summary>
+        /// Windows の Player(D3D12 単独)。WebGPU と同じ VG 対応の URP 資産(Forward+、Depth Priming 無効、MSAA なし、SSAO なし)で、品質は PC High の 1 つ。
+        /// Editor と Player の見た目の差を、描画 API とビルドの違いだけにするための確認用。
+        /// </summary>
+        public static string BuildWindows(){
+            if(EditorUserBuildSettings.activeBuildTarget!=BuildTarget.StandaloneWindows64){
+                throw new InvalidOperationException("ビルド対象が Windows ではありません(現在: "+EditorUserBuildSettings.activeBuildTarget+")。-buildTarget Win64 で起動してください。");
+            }
+            bool automatic=PlayerSettings.GetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64);
+            GraphicsDeviceType[] apis=PlayerSettings.GetGraphicsAPIs(BuildTarget.StandaloneWindows64);
+            Action restoreSettings=null;
+            try{
+                PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64,false);
+                PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64,new[]{GraphicsDeviceType.Direct3D12});
+                GraphicsDeviceType[] applied=PlayerSettings.GetGraphicsAPIs(BuildTarget.StandaloneWindows64);
+                if(PlayerSettings.GetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64)||applied.Length!=1||applied[0]!=GraphicsDeviceType.Direct3D12){
+                    throw new InvalidOperationException("Direct3D12 単独の設定を適用できませんでした。");
+                }
+                restoreSettings=UsePackLocation(WindowsPackLocation);
+                using(UseVirtualGeometryPipeline("Standalone",WindowsQualityLevel)){
+                    return Build(WindowsOutput,Path.GetDirectoryName(WindowsOutput),BuildTarget.StandaloneWindows64,BuildTargetGroup.Standalone,0);
+                }
+            }finally{
+                try{restoreSettings?.Invoke();}
+                finally{
+                    PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64,apis);
+                    PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64,automatic);
+                    AssetDatabase.SaveAssets();
+                }
+            }
         }
 
         public static string BuildWebGpu(){
@@ -145,6 +187,7 @@ namespace Omni.Moon.Editor{
             if(level<0){throw new InvalidOperationException("品質「"+levelName+"」がありません。");}
             UniversalRenderPipelineAsset pipeline=CreateBuildPipeline();
             RenderPipelineAsset previousAsset=QualitySettings.GetRenderPipelineAssetAt(level);
+            GlobalObjectId? previousAssetId=previousAsset==null?(GlobalObjectId?)null:GlobalObjectId.GetGlobalObjectIdSlow(previousAsset);
             int[] active=QualitySettings.GetActiveQualityLevelsForPlatform(platform);
             int previousDefault=SetPlatformDefaultQuality(platform,level);
             var excluded=new List<int>();
@@ -155,8 +198,8 @@ namespace Omni.Moon.Editor{
                     excluded.Add(index);
                 }
                 SetLevelPipeline(level,pipeline);
-            }catch{Restore(platform,level,excluded,previousDefault,previousAsset);throw;}
-            return new Restorer(()=>Restore(platform,level,excluded,previousDefault,previousAsset));
+            }catch{Restore(platform,level,excluded,previousDefault,previousAssetId);throw;}
+            return new Restorer(()=>Restore(platform,level,excluded,previousDefault,previousAssetId));
         }
 
         private sealed class Restorer:IDisposable{
@@ -165,10 +208,13 @@ namespace Omni.Moon.Editor{
             public void Dispose(){Action r=this.restore;this.restore=null;r?.Invoke();}
         }
 
-        private static void Restore(string platform,int level,List<int> excluded,int previousDefault,RenderPipelineAsset previousAsset){
+        private static void Restore(string platform,int level,List<int> excluded,int previousDefault,GlobalObjectId? previousAssetId){
             foreach(int index in excluded){
                 if(!QualitySettings.TryIncludePlatformAt(platform,index,out Exception error)){Debug.LogError(LogPrefix+"品質「"+QualitySettings.names[index]+"」を "+platform+" へ戻せません: "+error);}
             }
+            RenderPipelineAsset previousAsset=previousAssetId.HasValue
+                ?GlobalObjectId.GlobalObjectIdentifierToObjectSlow(previousAssetId.Value) as RenderPipelineAsset:null;
+            if(previousAssetId.HasValue&&previousAsset==null){throw new InvalidOperationException("元の品質の URP 資産を再取得できません: "+previousAssetId.Value);}
             SetLevelPipeline(level,previousAsset);
             SetPlatformDefaultQuality(platform,previousDefault);
             AssetDatabase.DeleteAsset(TemporaryFolder);
