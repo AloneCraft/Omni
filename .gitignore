@@ -383,3 +383,11 @@ __pycache__/
 # Scene BRG の収録済み代表対照と同じ画像は元の観測先にもローカル保管する。
 /Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/controls/radial-near-native-shadow-only.png
 /Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/controls/radial-far-native-shadow-only.png
+
+# Scene BRG の診断31・34で収録済み画像と同一の対照は元の観測先にもローカル保管する。
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge31/03-omni-far-100m.png
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge31/reference-standard-far-100m.png
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge34/02-omni-near.png
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge34/03-omni-far-100m.png
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge34/04-omni-huge-1e21.png
+/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge34/reference-standard-far-100m.png
