@@ -44,6 +44,26 @@ namespace Omni.SolarSystem.Tests{
             Assert.Throws<ArgumentOutOfRangeException>(()=>new SolarMotionProgress().AdvanceRequired(.1,double.NaN));
             Assert.Throws<ArgumentOutOfRangeException>(()=>new SolarMotionProgress().AdvanceRequired(-1,1));
         }
+        [Test]public void ConsecutiveReadyFramesRunAtFullSpeed(){
+            // 2026-11-10 の月着陸の計測: 準備済みの区間を進んだ残り(約0.004秒)だけを次のフレームの許可にして、待ちが無いのに速度率が0.66まで落ちた。
+            var window=new SolarRequiredWindow();var clock=new SolarMotionProgress();const double dt=.029;double elapsed=0;
+            for(int i=0;i<100;i++){
+                double required=window.Next(dt,true);
+                double advance=clock.AdvanceRequired(dt,required);
+                window.Complete(required,advance,ready:true);elapsed+=advance;
+            }
+            Assert.That(elapsed,Is.EqualTo(100*dt).Within(1e-9));
+            Assert.That(clock.Rate,Is.EqualTo(1).Within(1e-12));
+        }
+        [Test]public void AnUnreadyReservationIsHeldWithTheSameLength(){
+            var window=new SolarRequiredWindow();double required=window.Next(.029,true);
+            window.Complete(required,0,ready:false);
+            Assert.That(window.Holding,Is.True);
+            Assert.That(window.Next(.2,true),Is.EqualTo(required));
+            window.Complete(required,.02,ready:true);
+            Assert.That(window.Holding,Is.False);
+            Assert.That(window.Next(.04,true),Is.EqualTo(.04).Within(1e-12));
+        }
         [Test]public void ZeroTimeDoesNotChangeProgress(){var c=new SolarMotionProgress();Assert.That(c.AdvanceRequired(0,1),Is.Zero);Assert.That(c.Elapsed,Is.Zero);}
     }
 }

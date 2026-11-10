@@ -1,0 +1,3 @@
+System.InvalidOperationException: Player tree/shadow/split-projection observation failed: {"trees":3,"visibleTreePixels":81273,"shadowPixels":19104,"shadowStrength":0.0,"splitProjectionEnabled":1.0,"restored":true}
+  at PlayerTreeContrast.Verify (UnityEngine.Camera camera, UnityEngine.RenderTexture target, UnityEngine.Rendering.RenderPipeline+StandardRequest request, UnityEngine.Texture2D all, System.String output, System.Int32 sceneIndex) [0x00300] in <a1f43f08a2f3487093ea8a8e7335fb42>:0 
+  at SamplePlayerAcceptance+<Start>d__8.MoveNext () [0x00397] in <a1f43f08a2f3487093ea8a8e7335fb42>:0 

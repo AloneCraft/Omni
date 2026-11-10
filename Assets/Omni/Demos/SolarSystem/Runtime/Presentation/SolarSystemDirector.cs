@@ -86,12 +86,12 @@ namespace Omni.SolarSystem{
         private readonly SolarLandingProgress m_LandingProgress=new SolarLandingProgress();
         /// <summary>地形準備による減速を連続化した現在の着陸速度倍率。</summary>
         public double LandingRate=>this.m_CameraController.Surface is ISolarSurfaceMotion motion?motion.Rate:this.m_LandingProgress.Rate;
-        /// <summary>着陸を始めてからの進み（秒）。地表と予定経路の準備状態に応じて進行が制限される。</summary>
+        /// <summary>着陸を始めてからの進み（秒）。現在の描画cutが不足する間は <see cref="LandingWaitSpeed"/> へ連続的に減速する。</summary>
         public double LandingElapsedSeconds=>this.m_LandingElapsed;
         public string LandingFailure{get;private set;}
         /// <summary>着陸の所要時間（秒。地形が落ち着いている間は実時間）。</summary>
         public const double LandingSeconds=14;
-        /// <summary>旧来の待機速度値。現在の準備待ちの進行計算には使用しない。</summary>
+        /// <summary>地形（高さ・色）が追いついていない間の、着陸の進む速さ（倍）。止めはしない（データが来なくても固まらない）。</summary>
         public const double LandingWaitSpeed=0.15;
         /// <summary>着陸の始めの高度の上限（赤道半径の倍数）。これより遠ければ、まずこの高さから降り始めます。</summary>
         public const double LandingStartRadii=4;
@@ -227,7 +227,11 @@ namespace Omni.SolarSystem{
                 this.m_LandingElapsed+=surface is ISolarSurfaceMotion
                     ?this.m_CameraController.AdvanceSurfacePath(this.m_LandingBody,dt,t=>this.SampleLanding(this.m_LandingElapsed+t))
                     :this.m_LandingProgress.Advance(dt,settled);
-                this.PlaceLanding(this.m_LandingElapsed);
+                if(surface is ISolarSurfaceMotionFailure motionSurface&&!string.IsNullOrEmpty(motionSurface.MotionFailure)){
+                    // 地表が進めない理由を返したら、待ち続けずにその場で着陸を終える(探索と同じ有限の終了)。
+                    this.LandingFailure=motionSurface.MotionFailure;this.m_LandingStart=double.NaN;
+                    (surface as ISolarSurfaceMotion)?.CancelMotion();
+                }else this.PlaceLanding(this.m_LandingElapsed);
             }
             using(SolarExecutionMarkers.Exploration.Auto())if(this.ExplorationRunning){this.UpdateExploration(dt);}
             using(SolarExecutionMarkers.WriteCamera.Auto())this.WriteCamera();
@@ -567,6 +571,9 @@ namespace Omni.SolarSystem{
                 // 着陸の最後は色の 1 画素の内側に入るので、理想の地点に最も近い「反射率が平均に近い」候補を選ぶ(暗い画素に降りて画面が真っ暗になるのを避ける)。
                 this.m_LandingDirection=SolarLandingSiteChooser.Choose(this.m_CameraController.Surface?.LandingSites(body),sunLocal,ideal,LandingSunElevationDegrees);
             }
+            // 到着地点を先に準備し、その足元は最大の細かさで保護する(途中は粗くても進むので、最後の数mだけは粗いメッシュに入らないように)。
+            (this.m_CameraController.Surface as ISolarSurfacePrewarm)?.SetPrewarmArrival(body,this.m_LandingDirection);
+            (this.m_CameraController.Surface as ISolarSurfaceMotionContact)?.SetMotionContact(body,this.m_LandingDirection);
             double radius=this.Radius(body);
             this.m_LandingStartDirection=(toWorld.Transposed*offset).Normalized;
             // 開始時の位置・姿勢を保つ。遠方から呼んでも4Rへ瞬間移動せず、その場所から降りる。

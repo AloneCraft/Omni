@@ -89,7 +89,7 @@ namespace Omni.SolarSystem.Surface{
     /// <summary>地表の定義の一覧。月・水星・火星(M2 で天体ごとに足す。高さは天体ごとの元データから焼いた pack、docs/Plans/SolarSystemSurfaceData.md)。</summary>
     public static class SolarSurfaceCatalog{
         private static readonly Dictionary<SolarBody,SolarSurfaceDefinition> s_Definitions=new Dictionary<SolarBody,SolarSurfaceDefinition>{
-
+            
             [SolarBody.Earth]=new SolarSurfaceDefinition{
                 Body=SolarBody.Earth,LocalTerrain=true,ReferenceRadiusMeters=6371000,HeightMaximumMeters=20000,
                 MaximumLevel=26,TargetPixels=4f,MeanAlbedo=0.3,

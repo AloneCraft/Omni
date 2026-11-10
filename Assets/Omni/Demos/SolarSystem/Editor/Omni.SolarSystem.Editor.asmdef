@@ -16,6 +16,7 @@
         "Omni.Celestial.Core",
         "Omni.BatchRendering.Runtime",
         "Omni.Editor",
+        "Omni.Manager",
         "UnityEditor.TestRunner",
         "UnityEngine.TestRunner",
         "Unity.RenderPipelines.Core.Runtime",

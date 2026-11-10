@@ -1,0 +1,16 @@
+{
+  "coreMatchesTestedCandidate": true,
+  "coreFiles": [
+    {
+      "path": "G:\\Unity\\6.6\\Omni\\Assets\\Omni\\Core\\Converter\\OmniMaterialShaderSwitchService.cs",
+      "sha256": "8057043d72d69387dc2f7ec344159db535dede017f30d88d41ad05c56e7ea510"
+    },
+    {
+      "path": "G:\\Unity\\6.6\\Omni\\Assets\\Omni\\Core\\Runtime\\Render\\RadialGlobalRenderSystem.cs",
+      "sha256": "68463bbdc35b7a2f544c7d5edf41ce2c42e9fa6d83ce10e225ed6485a5b764b7"
+    }
+  ],
+  "testSourceContentsMatchIgnoringNewlines": true,
+  "imageHashesMatch": true,
+  "stateOutsideSpeedTreeAssetPreserved": true
+}

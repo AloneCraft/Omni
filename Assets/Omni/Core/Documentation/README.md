@@ -59,7 +59,15 @@ Omniは独自の品質プロファイルや品質設定を持ちません。品�
 
 使い方の例（Quick Start）は別のパッケージ`com.omni.rendering.samples`です。デモ（`EarthToMoon`、`SolarSystem`、`CosmicScale`の各Sceneと、共有の部品`PlanetSurface`、`Materials`）は別のUnityプロジェクトです。どちらもこのパッケージには含まれません（上の「導入」を参照）。
 
-## 最初の確認
+## チュートリアル
+
+1. **Quick Start で標準と対数を比較する。** [導入手順](#導入)の Quick Start を取り込み、`QuickStart.unity` を開きます。Scene View の案内で「Omni Overlay の場所を示す」を押し、枠で示された Omni Manager を開きます。「対数レンダリング」を選び、近くの物体と遠くの天体を見比べてから「標準レンダリング」に戻します。
+2. **SolarSystem で離れた天体を見に行く。** [デモ](#デモ)の SolarSystem を編集モードで開きます。対数表示を準備したら、Scene View の案内から「天体カタログを開く」を押し、土星を検索して行をクリックします。Scene View の Overlays メニューから `Solar System` を表示しても、同じ操作を試せます。
+3. **Verification Hub で導入先の描画を確認する。** 導入後に期待した表示が得られない場合は、[Verification Hub](#verification-hub-で描画を確認する) で描画経路を比較できます。
+
+Overlay 全体が見えない場合は、Scene View の Overlays メニューで `Show Overlays` をオンにします。案内を閉じた後は、同じメニューから `Omni` や `Solar System` を表示できます。
+
+## Verification Hub で描画を確認する
 
 1. プロジェクトのRender Pipeline AssetをURPへ設定します。
 2. `Assets/Omni/Core/Verification/Hub.unity`を開きます（パッケージのSceneは読み取り専用なので、確認のダイアログが出ます。そのまま開いて構いません）。

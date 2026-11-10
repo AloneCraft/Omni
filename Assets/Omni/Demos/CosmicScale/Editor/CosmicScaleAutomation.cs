@@ -350,7 +350,7 @@ namespace Omni.CosmicScale.Editor{
             }
             text.Append(FormattableString.Invariant($"\nDistance={state.Distance:R} logicalNear={state.LogicalNear:G5} fov={state.VerticalFovDegrees:0.####} map={state.MapWeight:0.###} ev={state.ExposureEv:0.###} language={CosmicStrings.Language}"));
             text.Append("\nBRG="+Omni.BatchRendering.RadialSceneBatchRendererService.BackendState+" residents="+Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount);
-            AudioSource music=UnityEngine.Object.FindFirstObjectByType<CosmicScaleMusic>()?.GetComponent<AudioSource>();
+            AudioSource music=UnityEngine.Object.FindAnyObjectByType<CosmicScaleMusic>()?.GetComponent<AudioSource>();
             text.Append("\nMusic="+(music==null?"none":(music.isPlaying?"playing":"stopped")+" mute="+music.mute+" clip="+(music.clip!=null?music.clip.name:"null")));
             var vfxDiagnostics=Omni.RadialVfxRendererRegistry.GetDiagnostics();
             var vfxState=Omni.Converter.RadialVfxBackend.ScanLoadedScenes();
@@ -570,7 +570,7 @@ namespace Omni.CosmicScale.Editor{
         /// </summary>
         private static void BeginFovDrag(float from,float to,int frames){
             CosmicScaleDirector director=PlayingDirector();
-            var hud=UnityEngine.Object.FindFirstObjectByType<CosmicScaleHud>();
+            var hud=UnityEngine.Object.FindAnyObjectByType<CosmicScaleHud>();
             var view=director.GetComponent<CosmicObserverView>();
             if(hud==null||view==null){throw new InvalidOperationException("HUD か俯瞰が見つかりません。");}
             if(!hud.TryGetFovTrackScreen(from,out Vector2 start)||!hud.TryGetFovTrackScreen(to,out Vector2 end)){throw new InvalidOperationException("スライダーが画面にありません（俯瞰を表示してください）。");}
@@ -603,7 +603,7 @@ namespace Omni.CosmicScale.Editor{
         /// <summary>Play 中のシークバーの確認: 割合 from で押し、frames フレームかけて to まで動かして離します（Input System の仮想マウス）。</summary>
         private static void BeginSeekDrag(float from,float to,int frames){
             CosmicScaleDirector director=PlayingDirector();
-            var hud=UnityEngine.Object.FindFirstObjectByType<CosmicScaleHud>();
+            var hud=UnityEngine.Object.FindAnyObjectByType<CosmicScaleHud>();
             if(hud==null||!hud.TryGetSeekPanelPoint(from,out Vector2 a)||!hud.TryGetSeekPanelPoint(to,out Vector2 b)){throw new InvalidOperationException("シークバーが画面にありません。");}
             Vector2 start=hud.PanelToScreen(a),end=hud.PanelToScreen(b);
             var job=new Job{Folder=LogFolder+"/Input"};
@@ -742,7 +742,7 @@ namespace Omni.CosmicScale.Editor{
         private static string EditGrab(string label){
             if(EditorApplication.isPlaying){throw new InvalidOperationException("Edit Mode で使います（Play 中は grab）。");}
             foreach(char c in label){if(!char.IsLetterOrDigit(c)&&c!='-'&&c!='_'&&c!='.'){throw new ArgumentException("名前は英数字・-・_・.のみです。");}}
-            CosmicScaleDirector director=UnityEngine.Object.FindFirstObjectByType<CosmicScaleDirector>();
+            CosmicScaleDirector director=UnityEngine.Object.FindAnyObjectByType<CosmicScaleDirector>();
             Camera camera=director!=null?director.RenderCamera:null;
             if(camera==null){throw new InvalidOperationException("CosmicScale の主カメラがありません。");}
             // Edit Mode の進行役が選んでいる段（Inspector のスライダー・editu。主カメラの姿勢はその段）の global を、時間 0 で書いてから撮ります

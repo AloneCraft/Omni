@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
@@ -8,61 +10,100 @@ namespace Omni.SolarSystem
 {
     internal sealed partial class SolarGasGiantRenderer
     {
-        private sealed class GasPass:ScriptableRenderPass
+        /// <summary>SolarSystemの体積積分、履歴制限、合成と相対motion。履歴はCamera Component IDで分離する。</summary>
+        private sealed class GasPass:ScriptableRenderPass,IDisposable
         {
-            private readonly SolarGasGiantRenderer owner;
-            private readonly Material material;
-            private sealed class Data { public Material Material;public TextureHandle Source,Volume,Motion,Depth; }
-            internal GasPass(SolarGasGiantRenderer owner,Material material)
-            {
-                this.owner=owner;this.material=material;
-                renderPassEvent=RenderPassEvent.BeforeRenderingPostProcessing;
-                ConfigureInput(ScriptableRenderPassInput.Color|ScriptableRenderPassInput.Motion|ScriptableRenderPassInput.Depth);
+            private readonly SolarGasGiantRenderer owner;private readonly Material material;
+            private sealed class History:IDisposable{
+                internal readonly RTHandle[] Color=new RTHandle[2],Motion=new RTHandle[2];
+                internal int Width,Height,Frame=-1,Write;internal bool HasFrame,CanRead;
+                public void Dispose(){for(int i=0;i<2;i++){Color[i]?.Release();Motion[i]?.Release();}}
             }
-            public override void RecordRenderGraph(RenderGraph graph,ContextContainer frame)
-            {
-                var resources=frame.Get<UniversalResourceData>();
-                if(resources.isActiveTargetBackBuffer){owner.Status="GasIntermediateColorUnavailable";return;}
-                var color=resources.activeColorTexture;
-                var depth=resources.cameraDepthTexture;
-                if(!depth.IsValid()){owner.Status="GasCameraDepthUnavailable";return;}
-                var desc=graph.GetTextureDesc(color);desc.name="Gas source";desc.clearBuffer=false;
-                var source=graph.CreateTexture(desc);
-                using(var builder=graph.AddRasterRenderPass<Data>("Gas scene copy",out var data))
-                {
-                    data.Source=color;builder.UseTexture(color,AccessFlags.Read);builder.SetRenderAttachment(source,0,AccessFlags.Write);
-                    builder.SetRenderFunc((Data d,RasterGraphContext context)=>Blitter.BlitTexture(context.cmd,d.Source,new Vector4(1,1,0,0),0,false));
+            private readonly Dictionary<EntityId,History> histories=new Dictionary<EntityId,History>();
+            private readonly ProfilingSampler march=new ProfilingSampler("Solar Gas Fractal March"),resolve=new ProfilingSampler("Solar Gas History"),composite=new ProfilingSampler("Solar Gas Composite"),motion=new ProfilingSampler("Solar Gas Motion");
+            private sealed class Data {internal Material Material;internal TextureHandle Source,Volume,Motion,Depth,HistoryColor,HistoryMotion;internal bool Valid;internal Vector4 Texel;}
+            internal long AllocatedBytes{get;private set;}
+            internal double GpuMilliseconds=>march.gpuElapsedTime+resolve.gpuElapsedTime+composite.gpuElapsedTime+motion.gpuElapsedTime;
+            internal GasPass(SolarGasGiantRenderer owner,Material material){
+                this.owner=owner;this.material=material;renderPassEvent=RenderPassEvent.BeforeRenderingPostProcessing;
+                ConfigureInput(ScriptableRenderPassInput.Color|ScriptableRenderPassInput.Motion|ScriptableRenderPassInput.Depth);
+                march.enableRecording=resolve.enableRecording=composite.enableRecording=motion.enableRecording=true;
+            }
+            private History GetHistory(EntityId key,int width,int height){
+                // Directorの明示camera交換後に旧cameraの資源を保持しない。
+                if(!histories.TryGetValue(key,out var state)){
+                    foreach(var old in histories.Values)old.Dispose();histories.Clear();
+                    state=new History();histories.Add(key,state);
                 }
-                var cloudDesc=new TextureDesc(Mathf.Max(1,(desc.width+1)/2),Mathf.Max(1,(desc.height+1)/2))
-                {colorFormat=GraphicsFormat.R16G16B16A16_SFloat,filterMode=FilterMode.Bilinear,clearBuffer=false,name="Gas half-resolution volume"};
-                var cloud=graph.CreateTexture(cloudDesc);cloudDesc.name="Gas half-resolution physical motion";
-                var motion=graph.CreateTexture(cloudDesc);
-                using(var builder=graph.AddRasterRenderPass<Data>("Gas volume integration",out var data))
-                {
-                    data.Material=material;data.Source=source;data.Depth=depth;builder.UseTexture(source,AccessFlags.Read);builder.UseTexture(depth,AccessFlags.Read);
-                    builder.SetRenderAttachment(cloud,0,AccessFlags.Write);builder.SetRenderAttachment(motion,1,AccessFlags.Write);
-                    builder.SetRenderFunc((Data d,RasterGraphContext context)=>{d.Material.SetTexture("_GasDepth",d.Depth);Blitter.BlitTexture(context.cmd,d.Source,new Vector4(1,1,0,0),d.Material,0);});
-                }
-                using(var builder=graph.AddRasterRenderPass<Data>("Gas volume composite",out var data))
-                {
-                    data.Material=material;data.Source=source;data.Volume=cloud;
-                    builder.UseTexture(source,AccessFlags.Read);builder.UseTexture(cloud,AccessFlags.Read);builder.SetRenderAttachment(color,0,AccessFlags.Write);
-                    builder.SetRenderFunc((Data d,RasterGraphContext context)=>
-                    {d.Material.SetTexture("_GasVolume",d.Volume);Blitter.BlitTexture(context.cmd,d.Source,new Vector4(1,1,0,0),d.Material,1);});
-                }
-                if(resources.motionVectorColor.IsValid())
-                {
-                    using(var builder=graph.AddRasterRenderPass<Data>("Gas relative motion",out var data))
-                    {
-                        data.Material=material;data.Source=source;data.Motion=motion;
-                        builder.UseTexture(source,AccessFlags.Read);builder.UseTexture(motion,AccessFlags.Read);
-                        builder.SetRenderAttachment(resources.motionVectorColor,0,AccessFlags.ReadWrite);
-                        builder.SetRenderFunc((Data d,RasterGraphContext context)=>
-                        {d.Material.SetTexture("_GasVolumeMotion",d.Motion);Blitter.BlitTexture(context.cmd,d.Source,new Vector4(1,1,0,0),d.Material,2);});
+                if(state.Width!=width||state.Height!=height){
+                    state.Dispose();state.Width=width;state.Height=height;state.Frame=-1;state.HasFrame=false;
+                    for(int i=0;i<2;i++){
+                        state.Color[i]=RTHandles.Alloc(width,height,colorFormat:GraphicsFormat.R16G16B16A16_SFloat,filterMode:FilterMode.Bilinear,name:"Gas color history "+i);
+                        state.Motion[i]=RTHandles.Alloc(width,height,colorFormat:GraphicsFormat.R16G16B16A16_SFloat,filterMode:FilterMode.Point,name:"Gas motion/depth history "+i);
                     }
                 }
-                owner.VolumeDraws++;
+                if(state.Frame!=Time.frameCount){state.Write=1-state.Write;state.CanRead=state.HasFrame;state.HasFrame=true;state.Frame=Time.frameCount;}
+                return state;
             }
+            public override void RecordRenderGraph(RenderGraph graph,ContextContainer frame){
+                var resources=frame.Get<UniversalResourceData>();var camera=frame.Get<UniversalCameraData>().camera;
+                if(resources.isActiveTargetBackBuffer){owner.Status="GasIntermediateColorUnavailable";return;}
+                var depth=resources.cameraDepthTexture;
+                if(!depth.IsValid()){owner.Status="GasCameraDepthUnavailable";return;}
+                var color=resources.activeColorTexture;var desc=graph.GetTextureDesc(color);
+                int width=Mathf.Max(1,(desc.width+1)/2),height=Mathf.Max(1,(desc.height+1)/2);
+                var state=GetHistory(camera.GetEntityId(),width,height);
+                // noise + four persistent half-res histories + two half-res current buffers + full-res scene copy.
+                AllocatedBytes=(long)width*height*8*6+(long)desc.width*desc.height*8;
+                if(owner.noiseBytes+AllocatedBytes>64L*1024*1024){owner.Status="GasGpuMemoryBudgetExceeded";return;}
+                var historyColor=graph.ImportTexture(state.Color[1-state.Write]);var historyMotion=graph.ImportTexture(state.Motion[1-state.Write]);
+                var resolvedColor=graph.ImportTexture(state.Color[state.Write]);var resolvedMotion=graph.ImportTexture(state.Motion[state.Write]);
+                desc.name="Gas scene source";desc.clearBuffer=false;var source=graph.CreateTexture(desc);
+                using(var builder=graph.AddRasterRenderPass<Data>("Gas scene copy",out var d)){
+                    d.Source=color;builder.UseTexture(color,AccessFlags.Read);builder.SetRenderAttachment(source,0,AccessFlags.Write);
+                    builder.SetRenderFunc((Data data,RasterGraphContext c)=>Blitter.BlitTexture(c.cmd,data.Source,new Vector4(1,1,0,0),0,false));
+                }
+                var half=new TextureDesc(width,height){colorFormat=GraphicsFormat.R16G16B16A16_SFloat,filterMode=FilterMode.Bilinear,clearBuffer=false,name="Gas current radiance/transmittance"};
+                var cloud=graph.CreateTexture(half);half.name="Gas current velocity/depth";var velocity=graph.CreateTexture(half);
+                using(var builder=graph.AddRasterRenderPass<Data>("Gas fractal integration",out var d,march)){
+                    d.Material=material;d.Source=source;d.Depth=depth;
+                    builder.UseTexture(source,AccessFlags.Read);builder.UseTexture(depth,AccessFlags.Read);
+                    builder.SetRenderAttachment(cloud,0,AccessFlags.Write);builder.SetRenderAttachment(velocity,1,AccessFlags.Write);
+                    builder.SetRenderFunc((Data data,RasterGraphContext c)=>{data.Material.SetTexture("_GasDepth",data.Depth);Blitter.BlitTexture(c.cmd,data.Source,new Vector4(1,1,0,0),data.Material,0);});
+                }
+                using(var builder=graph.AddRasterRenderPass<Data>("Gas bounded reprojection",out var d,resolve)){
+                    d.Material=material;d.Source=cloud;d.Motion=velocity;d.HistoryColor=historyColor;d.HistoryMotion=historyMotion;
+                    d.Valid=owner.HistoryValid&&state.CanRead;d.Texel=new Vector4(1f/width,1f/height,width,height);
+                    builder.UseTexture(cloud,AccessFlags.Read);builder.UseTexture(velocity,AccessFlags.Read);builder.UseTexture(historyColor,AccessFlags.Read);builder.UseTexture(historyMotion,AccessFlags.Read);
+                    builder.SetRenderAttachment(resolvedColor,0,AccessFlags.Write);builder.SetRenderAttachment(resolvedMotion,1,AccessFlags.Write);
+                    builder.SetRenderFunc((Data data,RasterGraphContext c)=>{
+                        data.Material.SetTexture("_GasCurrentMotion",data.Motion);data.Material.SetTexture("_GasHistoryColor",data.HistoryColor);data.Material.SetTexture("_GasHistoryMotion",data.HistoryMotion);
+                        data.Material.SetFloat("_GasResolveHistory",data.Valid?1:0);data.Material.SetVector("_GasVolumeTexelSize",data.Texel);
+                        Blitter.BlitTexture(c.cmd,data.Source,new Vector4(1,1,0,0),data.Material,3);
+                    });
+                }
+                using(var builder=graph.AddRasterRenderPass<Data>("Gas volume composite",out var d,composite)){
+                    d.Material=material;d.Source=source;d.Volume=resolvedColor;
+                    builder.UseTexture(source,AccessFlags.Read);builder.UseTexture(resolvedColor,AccessFlags.Read);builder.SetRenderAttachment(color,0,AccessFlags.Write);
+                    builder.SetRenderFunc((Data data,RasterGraphContext c)=>{data.Material.SetTexture("_GasVolume",data.Volume);Blitter.BlitTexture(c.cmd,data.Source,new Vector4(1,1,0,0),data.Material,1);});
+                }
+                if(resources.motionVectorColor.IsValid())using(var builder=graph.AddRasterRenderPass<Data>("Gas relative motion",out var d,motion)){
+                    d.Material=material;d.Source=source;d.Motion=resolvedMotion;
+                    builder.UseTexture(source,AccessFlags.Read);builder.UseTexture(resolvedMotion,AccessFlags.Read);builder.SetRenderAttachment(resources.motionVectorColor,0,AccessFlags.ReadWrite);
+                    builder.SetRenderFunc((Data data,RasterGraphContext c)=>{data.Material.SetTexture("_GasVolumeMotion",data.Motion);Blitter.BlitTexture(c.cmd,data.Source,new Vector4(1,1,0,0),data.Material,2);});
+                }
+                owner.VolumeDraws++;
+                if(MotionEvidenceTarget!=null&&MotionEvidenceCamera==camera){
+                    var target=graph.ImportTexture(MotionEvidenceTarget);
+                    using(var builder=graph.AddRasterRenderPass<Data>("Gas measured relative motion",out var d)){
+                        d.Source=resolvedMotion;builder.UseTexture(resolvedMotion,AccessFlags.Read);builder.SetRenderAttachment(target,0,AccessFlags.Write);
+                        builder.AllowPassCulling(false);
+                        builder.SetRenderFunc((Data data,RasterGraphContext c)=>Blitter.BlitTexture(c.cmd,data.Source,new Vector4(1,1,0,0),0,false));
+                    }
+                    owner.MotionEvidenceFrame=Time.frameCount;
+                }
+            }
+            public void Dispose(){foreach(var state in histories.Values)state.Dispose();histories.Clear();AllocatedBytes=0;}
         }
     }
 }

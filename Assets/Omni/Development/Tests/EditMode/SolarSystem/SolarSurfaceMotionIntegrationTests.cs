@@ -26,7 +26,8 @@ namespace Omni.SolarSystem.Tests{
             public double HorizonSeconds=>1;
             public double Rate=>this.Allowed;
             public string MotionStatus=>this.Allowed>0?null:"stream.wait";
-            public double AdvanceMotion(SolarBody body,double dt,Func<double,SolarMotionPose> sample){this.Future=sample(1);return Math.Min(dt,this.Allowed);}
+            public SolarMotionKind LastKind=(SolarMotionKind)(-1);
+            public double AdvanceMotion(SolarBody body,double dt,Func<double,SolarMotionPose> sample,SolarMotionKind kind=SolarMotionKind.Manual){this.Future=sample(1);this.LastKind=kind;return Math.Min(dt,this.Allowed);}
             public void CancelMotion(){this.Cancels++;}
         }
         private static SolarSystemCameraController Camera(Probe probe){var c=new SolarSystemCameraController{Surface=probe,Frames=probe};c.PlaceRelative(SolarBody.Moon,new Double3(0,0,-1738400),probe);return c;}
@@ -37,6 +38,17 @@ namespace Omni.SolarSystem.Tests{
         [Test]public void AutomaticPathClockStopsAndThenResumes(){var p=new Probe();var c=Camera(p);SolarMotionPose Path(double t)=>new SolarMotionPose(SolarSystemMath.Vector(t,0,-1738400),Quaternion.identity);Assert.That(c.AdvanceSurfacePath(SolarBody.Moon,.1,Path),Is.Zero);Assert.That(p.Future.Position,Is.EqualTo(Path(1).Position));p.Allowed=1;Assert.That(c.AdvanceSurfacePath(SolarBody.Moon,.1,Path),Is.EqualTo(.1));}
         [Test]public void PreviewAndPlacementUseTheSameGroundAndBodyFrame(){var p=new Probe();var c=Camera(p);var direction=new Double3(.2,.4,.8).Normalized;var forward=new Double3(1,0,0);var up=direction;var preview=c.PreviewOnSurface(SolarBody.Moon,direction,200,forward,up,p);c.PlaceOnSurface(SolarBody.Moon,direction,200,forward,up,p);Assert.That(c.Position,Is.EqualTo(preview.Position));Assert.That(Quaternion.Angle(c.Rotation,preview.Rotation),Is.LessThan(.001f));}
         [Test]public void IdleManualUpdateDoesNotResetTheAutomaticPathClock(){var p=new Probe();var c=Camera(p);SolarMotionPose Path(double t)=>new SolarMotionPose(SolarSystemMath.Vector(t,0,-1738400),Quaternion.identity);c.AdvanceSurfacePath(SolarBody.Moon,.1,Path);int before=p.Cancels;c.Update(new SolarSystemInputSnapshot{DeltaTime=.1f},p);Assert.That(p.Cancels,Is.EqualTo(before));}
+        [Test]public void TravelAndAutomaticPathsAskForPathMotionWhileManualInputDoesNot(){
+            var p=new Probe{Allowed=1};var c=Camera(p);
+            c.Update(new SolarSystemInputSnapshot{DeltaTime=.1f,Move=Vector3.forward},p);
+            Assert.That(p.LastKind,Is.EqualTo(SolarMotionKind.Manual));
+            c.TravelTo(SolarBody.Moon,new Double3(0,0,-1737400*1.5),p,1);
+            c.Update(new SolarSystemInputSnapshot{DeltaTime=.1f},p);
+            Assert.That(p.LastKind,Is.EqualTo(SolarMotionKind.Path));
+            SolarMotionPose Path(double t)=>new SolarMotionPose(SolarSystemMath.Vector(t,0,-1738400),Quaternion.identity);
+            p.LastKind=SolarMotionKind.Manual;c.AdvanceSurfacePath(SolarBody.Moon,.1,Path);
+            Assert.That(p.LastKind,Is.EqualTo(SolarMotionKind.Path));
+        }
         [Test]public void MarsUsesTheOriginalSourceResolution(){Assert.That(SolarSurfaceCatalog.TryGet(SolarBody.Mars,out var d),Is.True);Assert.That(d.SourceAlbedoMeters,Is.EqualTo(1480));Assert.That(d.SourceHeightMeters,Is.EqualTo(926));Assert.That(d.TargetPixels,Is.EqualTo(4));}
         [TestCase(0)][TestCase(90)][TestCase(180)]
         public void PredictionFrustumAppliesTheCameraRotationExactlyOnce(float yaw){

@@ -20,6 +20,7 @@ static float3 _OmniRadialSampleDirection;
 static float _OmniRadialSampleTangentialLog2;
 static float _OmniRadialSampleRadialLog2;
 static float _OmniRadialHasSample;
+float _RadialGlobal_LogicalNearClip;
 
 // RadialGlobalRenderSystem がカメラごとに MaterialPropertyBlock / global で配布します。
 // EyeRelative は Logical eye - Logical warp center の mantissa/exponent です。Owner はゼロです。
@@ -1254,16 +1255,29 @@ float4 OmniRadialRasterClip(float4 originalClip, float optIn)
 }
 
 // SV_POSITION.zへ比率を掛けず、現在のGPU投影からraw depthを直接符号化します。
-// true clipと最終深度は必ず同じpreciseな投影値を共有する。
-float OmniRadialResolveFragmentDepth(float4 depthPositionOS, float rasterDepth, float optIn)
+// 投影範囲の判定と最終深度は同じ値を共有し、論理nearの経路だけは元の面でnearを判定する。
+float OmniRadialResolveFragmentDepth(
+    float4 depthPositionOS, float rasterDepth, float optIn, bool logicalNear)
 {
     if (!OmniRadialUsesLogicalTransform() ||
         !OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_DEPTH_WRITE))
         return rasterDepth;
-    bool conservative = OmniRadialConservativeDepthActive(optIn);
+    bool conservative = OmniRadialConservativeDepthActive(optIn) &&
+        (!logicalNear || _RadialGlobal_LogicalNearClip > 0.0f);
     if (conservative && (!(depthPositionOS.w > 0.0f) || !all(isfinite(depthPositionOS))))
         clip(-1.0f);
     precise float3 positionOS = depthPositionOS.xyz / max(depthPositionOS.w, 1.0e-30f);
+    if (conservative && logicalNear)
+    {
+        // 元の面を論理空間で切る。照明用の指数制限では極小の深度が押し上げられる。
+        float3 differenceMantissa;
+        float differenceExponent;
+        OmniRadialObjectToLogicalCameraRelativeExponent(
+            positionOS, differenceMantissa, differenceExponent);
+        precise float logicalViewDepth = -OmniRadialCameraRelativeToView(differenceMantissa).z *
+            RadialExp2Finite(differenceExponent);
+        clip(logicalViewDepth - _RadialGlobal_LogicalNearClip);
+    }
     precise float3 view = OmniRadialCameraRelativeToView(OmniRadialObjectToCameraRelative(positionOS));
     clip(-view.z);
     precise float4 projected = mul(OMNI_RADIAL_DEPTH_PROJECTION, float4(view, 1.0f));
@@ -1273,13 +1287,24 @@ float OmniRadialResolveFragmentDepth(float4 depthPositionOS, float rasterDepth, 
         if (!(projected.w > 0.0f) || !all(isfinite(projected))) clip(-1.0f);
 #if defined(UNITY_REVERSED_Z)
         clip(projected.z);
+        if (!logicalNear) clip(projected.w - projected.z);
 #else
-        clip(projected.z - UNITY_NEAR_CLIP_VALUE * projected.w);
-#endif
+        if (!logicalNear) clip(projected.z - UNITY_NEAR_CLIP_VALUE * projected.w);
         clip(projected.w - projected.z);
+#endif
     }
     precise float depth = OmniRadialEncodeProjectedDepth(projected);
     return depth;
+}
+
+float OmniRadialResolveFragmentDepth(float4 depthPositionOS, float rasterDepth, float optIn)
+{
+    return OmniRadialResolveFragmentDepth(depthPositionOS, rasterDepth, optIn, false);
+}
+
+float4 OmniRadialLogicalNearRasterClip(float4 positionCS)
+{
+    return OmniRadialRasterClip(positionCS, _RadialGlobal_LogicalNearClip > 0.0f ? 1.0f : 0.0f);
 }
 
 // 公開済みの2引数APIは通常clipを維持する。

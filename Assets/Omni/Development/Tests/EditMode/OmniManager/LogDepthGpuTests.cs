@@ -106,15 +106,7 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
-        private string m_MimasEvidence;
-
-        [SetUp]
-        public void AllocateEvidencePath()
-        {
-            m_MimasEvidence = Path.Combine("TestResults", "RadialDepthUnification", "editmode-" + System.Guid.NewGuid().ToString("N"));
-        }
-
-        private Color32[] RenderMimasPicking(Vector3[] positions,bool generic,bool optIn,float near,float far,string depthPass=null,bool visible=false,int probeMode=-1,bool depth32=false,Shader shaderOverride=null,string pickingPass=null)
+        private static Color32[] RenderMimasPicking(Vector3[] positions,bool generic,bool optIn,float near,float far,string depthPass=null,bool visible=false,int probeMode=-1,bool depth32=false,Shader shaderOverride=null,string pickingPass=null)
         {
             Shader shader=shaderOverride!=null?shaderOverride:Shader.Find(probeMode>=0?"Hidden/Omni/Tests/RadialDepthContract":generic?"Hidden/Omni/RadialGpuPicker":"Omni/SolarSystem/SolarBodyLit");
             Assert.That(shader,Is.Not.Null);Assert.That(ShaderUtil.ShaderHasError(shader),Is.False);
@@ -176,7 +168,7 @@ namespace Omni.Editor.Manager.Tests
                 }
                 command.DrawMesh(mesh,Matrix4x4.identity,material,0,pass,block);Graphics.ExecuteCommandBuffer(command);RenderTexture.active=target;
                 readback.ReadPixels(new Rect(0,0,160,90),0,0);readback.Apply();
-                string evidence = m_MimasEvidence;
+                string evidence="TestResults/RadialDepthUnification/20261030-core/after";
                 Directory.CreateDirectory(evidence);
                 File.WriteAllBytes(Path.Combine(evidence,$"mimas-{(generic?"generic":shaderOverride!=null?"plane":"solar")}-{optIn}-{near}-{far}-{depthPass}-{visible}-{pickingPass}-depth32-{depth32}-{probeMode}.png"),readback.EncodeToPNG());
                 return readback.GetPixels32();

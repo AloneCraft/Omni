@@ -264,10 +264,17 @@ namespace Omni.Asteria.Editor{
 
         internal static string Execute(string text){
             if(text=="status"){return Status();}
+            if(text.StartsWith("actor-lifecycle:",StringComparison.Ordinal)){return AsteriaActorLifecycleProbe.Command(text.Substring("actor-lifecycle:".Length));}
+            if(text=="probeactors"){return AsteriaActorImportProbe.Run();}
             if(text=="buildactorassets"){AsteriaStreetActorAssetBuilder.BuildActorAssets();return AsteriaStreetActorAssetBuilder.Describe();}
             if(text=="upgradeactorscenelighting"){AsteriaStreetActorAssetBuilder.UpgradeActorSceneLightingInPlace();return AsteriaStreetActorAssetBuilder.Describe();}
             if(text=="prepareactorradial"){AsteriaStreetActorAssetBuilder.PrepareRadialMaterialVariants();return AsteriaStreetActorAssetBuilder.Describe();}
+            if(text=="actor-axis-probe"){return AsteriaStreetActorAxisProbe.Run();}
+            if(text=="actor-gpu-matrix-probe"){return AsteriaSkinGpuMatrixProbe.Run();}
+            if(text=="actor-gpu-matrix-draw-probe"){return AsteriaSkinGpuMatrixDrawProbe.Run();}
+            if(text=="actor-gpu-vertex-raster-clone-probe"){return AsteriaGpuVertexCloneProbe.Run();}
             if(text=="actorassetsstatus"){return AsteriaStreetActorAssetBuilder.Describe();}
+            if(text=="persist-validated-actors"){return AsteriaActorPersistence.Run();}
             if(text=="wireactorassets"){
                 if(SceneManager.sceneCount!=1||SceneManager.GetActiveScene().path!=AsteriaSceneBuilder.ScenePath)throw new InvalidOperationException("Sole Asteria scene required.");
                 var streets=UnityEngine.Object.FindObjectsByType<AsteriaStreet>(FindObjectsInactive.Include);

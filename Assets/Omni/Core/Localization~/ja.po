@@ -3963,6 +3963,39 @@ msgstr "ここを選択"
 msgid "Show me where in Omni Manager"
 msgstr "Omni Managerで場所を示す"
 
+msgid "Show me the Omni overlay"
+msgstr "Omni Overlay の場所を示す"
+
+msgid "Open the solar catalog"
+msgstr "天体カタログを開く"
+
+msgid "Open Omni Manager from the Omni overlay and select Logarithmic Rendering."
+msgstr "Omni Overlay から Omni Manager を開き、「対数レンダリング」を選びます。"
+
+msgid "Compare nearby objects with distant bodies, then select Standard Rendering in Omni Manager."
+msgstr "近くの物体と遠くの天体を見比べたら、Omni Manager で「標準レンダリング」を選んで元に戻します。"
+
+msgid "Wait for Omni Manager to finish switching the rendering mode."
+msgstr "Omni Manager のレンダリング切り替えが終わるまで待ちます。"
+
+msgid "Standard Rendering has been restored. You can close this guide."
+msgstr "標準レンダリングに戻りました。この案内を閉じられます。"
+
+msgid "Open the solar catalog, search for Saturn, and activate its row to move this Scene View."
+msgstr "天体カタログを開き、土星を検索して行を確定すると、この Scene View の視点が移動します。"
+
+msgid "Find Omni Manager in the outlined Omni overlay."
+msgstr "枠で示した場所から Omni Manager を開けます。"
+
+msgid "Search for Saturn and click its row to move the Scene View."
+msgstr "土星を検索して行をクリックすると、Scene View の視点が移動します。"
+
+msgid "Open the Scene View Overlays menu and turn on Show Overlays, then try again."
+msgstr "Scene View の Overlays メニューで「Show Overlays」をオンにしてから、もう一度押してください。"
+
+msgid "This overlay is unavailable in the current Scene View."
+msgstr "この Scene View では Overlay を表示できません。"
+
 msgid "Dismiss"
 msgstr "閉じる"
 

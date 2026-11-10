@@ -139,14 +139,31 @@ def editor_evidence_problems(run, evidence, roster, expected_scenes):
             visual_problems.append(f"{name}: {error}")
             continue
         if expected_scenes is not None:
+            installed = None
             for step in EDITOR_SCENE_STEPS:
                 try:
-                    scenes = read(proof / (step + ".json"))["scenes"]
+                    process = read(proof / (step + ".process.json"))
+                    if (not isinstance(process, dict) or type(process.get("exitCode")) is not int
+                            or process["exitCode"] != 0 or process.get("compileErrors") != []
+                            or type(process.get("lastCompileError")) is not int or process["lastCompileError"] >= 0):
+                        raise ValueError("Editor process receipt does not show a clean completion")
+                    report = read(proof / (step + ".json"))
+                    if not isinstance(report, dict) or report.get("step") != step or report.get("errors") != []:
+                        raise ValueError("Editor report is for a different phase or contains errors")
+                    scenes = report["scenes"]
                     if not isinstance(scenes, list) or any(not isinstance(scene, dict) for scene in scenes):
                         raise ValueError("Scene list is malformed")
-                    require_scene_paths([scene["path"] for scene in scenes if not scene.get("exclusion")],
-                                        expected_scenes[name], "Editor")
-                except (OSError, ValueError, TypeError, KeyError) as error:
+                    selected = [scene for scene in scenes if not scene.get("exclusion")]
+                    require_scene_paths([scene["path"] for scene in selected], expected_scenes[name], "Editor")
+                    for scene in selected:
+                        if (scene.get("exception") != "" or type(scene.get("missingScripts")) is not int
+                                or scene["missingScripts"] != 0 or scene.get("shaderErrors") != []):
+                            raise ValueError(f"Editor Scene did not complete cleanly: {scene['path']}")
+                    if step == "installed":
+                        installed = report
+                    elif step == "restore" and installed is not None:
+                        accept.verify_restored_materials(installed, report, require_bindings=True)
+                except (OSError, ValueError, RuntimeError, TypeError, KeyError) as error:
                     scene_problems.append(f"{name}/{step}: {error}")
         try:
             parity = read(proof / "visual-parity.json")
@@ -155,6 +172,42 @@ def editor_evidence_problems(run, evidence, roster, expected_scenes):
         except (OSError, ValueError) as error:
             visual_problems.append(f"{name}: {error}")
     return scene_problems, visual_problems
+
+
+def verify_export_manifest(path, receipt, archive):
+    content = path.read_bytes()
+    if hashlib.sha256(content).hexdigest() != receipt.get("manifestSha256"):
+        raise ValueError("Export manifest SHA-256 differs from the receipt")
+    manifest = json.loads(content.decode("utf-8-sig"))
+    if (not isinstance(manifest, dict) or manifest.get("signed") is not True
+            or manifest.get("packageSha256") != receipt.get("packageSha256")
+            or type(manifest.get("packageBytes")) is not int
+            or manifest["packageBytes"] != archive.stat().st_size
+            or not receipt.get("version") or manifest.get("productVersion") != receipt["version"]
+            or not receipt.get("unityVersion") or manifest.get("unityVersion") != receipt["unityVersion"]):
+        raise ValueError("Export manifest does not identify the receipted signed Core")
+
+
+def verify_release_environment(proof, inputs, profile):
+    if inputs.get("profile") != "OmniRelease" or inputs.get("environment") != profile:
+        raise ValueError("The Run did not use the current OmniRelease environment profile")
+    urp_sha = profile["urpContentSha256"]
+    resolved = read(proof / "environment-identity.json")
+    if inputs.get("urpSha256") != urp_sha or resolved.get("urpSha256") != urp_sha:
+        raise ValueError("The Run or resolved URP contents differ from the release profile")
+    process = read(proof / "environment.process.json")
+    if (type(process.get("exitCode")) is not int or process["exitCode"] != 0
+            or process.get("compileErrors") != [] or process.get("lastCompileError") != -1):
+        raise ValueError("The environment process did not complete cleanly")
+    signature = f"Initialize engine version: {profile['unity']} ({profile['revision']})"
+    if signature not in (proof / "environment.log").read_text(encoding="utf-8", errors="replace").splitlines():
+        raise ValueError("The Editor log does not show the required release revision")
+    observation = read(proof / "environment.json")
+    if (observation.get("passed") is not True or observation.get("errors") != []
+            or (observation.get("unity"), observation.get("urp")) != (profile["unity"], profile["urp"])
+            or (observation.get("selectedUrpRule"), observation.get("selectedUrpMatch"))
+            != (profile["urpRule"], "InRange")):
+        raise ValueError("Observed Editor, URP or converter does not match the release profile")
 
 
 def verify_representative_images(proof):
@@ -182,7 +235,37 @@ def verify_representative_images(proof):
             raise ValueError(f"{first} / {second} differs beyond the representative render threshold")
 
 
-def verify_player_execution(proof, expected, without_camera, step="build", grass_mode=None):
+def verify_feature_evidence(path, package_sha, scope_agreement_sha):
+    proof = read(path)
+    if not isinstance(proof, dict) or proof.get("candidateSha256") != package_sha:
+        raise ValueError("Feature evidence used a different Core candidate or omitted its SHA-256")
+    features = proof.get("features")
+    if not isinstance(features, dict):
+        raise ValueError("Feature evidence is missing its outcomes")
+    for name in ("Terrain", "SpeedTree", "Grass"):
+        item = features.get(name)
+        status = item.get("status") if isinstance(item, dict) else None
+        if status == "Passed":
+            artifacts = item.get("artifacts")
+            if not isinstance(artifacts, list) or not artifacts:
+                raise ValueError(f"{name} feature pass has no measurement artifacts")
+            for artifact in artifacts:
+                artifact_path = artifact.get("path") if isinstance(artifact, dict) else None
+                if not isinstance(artifact_path, str) or not artifact_path.strip():
+                    raise ValueError(f"{name} measurement artifact is missing its path")
+                measurement = path.parent / artifact_path
+                if (not measurement.is_file() or not measurement.stat().st_size
+                        or sha_file(measurement) != artifact.get("sha256")):
+                    raise ValueError(f"{name} measurement artifact is missing, empty, or changed: {measurement}")
+            continue
+        if (status == "AgreedLimitation" and scope_agreement_sha
+                and item.get("scopeAgreementSha256") == scope_agreement_sha
+                and isinstance(item.get("reason"), str) and item["reason"].strip()):
+            continue
+        raise ValueError(f"{name} feature evidence is {status!r} without a verified outcome or scope agreement")
+
+
+def verify_player_execution(proof, expected, without_camera, expected_unity, step="build", grass_mode=None):
     require_scene_paths(read(proof / (step + ".json"))["scenes"], expected, "Build")
     filename = "player-check.json" if step == "build" else "standard-player-check.json"
     check = read(proof / filename)
@@ -190,13 +273,13 @@ def verify_player_execution(proof, expected, without_camera, step="build", grass
         raise ValueError(f"{filename} is not Passed")
     if check.get("expectedWithoutCamera") != without_camera:
         raise ValueError(f"{filename} camera exceptions differ from the Editor observations")
-    outcome, reason = accept.inspect_player(proof, step, without_camera, require_grass=grass_mode is not None,
-                                            grass_mode=grass_mode)
+    outcome, reason = accept.inspect_player(proof, step, without_camera, expected_unity=expected_unity,
+                                            require_grass=grass_mode is not None, grass_mode=grass_mode)
     if outcome != "Passed":
         raise ValueError(f"{step} Player execution is {outcome}: {reason}")
 
 
-def player_evidence_problems(run, evidence, editor_evidence, roster, expected_scenes):
+def player_evidence_problems(run, evidence, editor_evidence, roster, expected_scenes, expected_unity):
     try:
         mapping = evidence_mapping(evidence, roster)
         editor_mapping = evidence_mapping(editor_evidence, roster)
@@ -208,10 +291,11 @@ def player_evidence_problems(run, evidence, editor_evidence, roster, expected_sc
             proof = sample_proof(run, evidence, name, mapping)
             editor = sample_proof(run, editor_evidence, name, editor_mapping)
             without_camera = accept.expected_without_camera(editor)
-            verify_player_execution(proof, expected_scenes[name], without_camera,
+            verify_player_execution(proof, expected_scenes[name], without_camera, expected_unity,
                                     grass_mode="radial" if name == "grass" else None)
             if name == "grass":
-                verify_player_execution(proof, expected_scenes[name], without_camera, "build-standard", "standard")
+                verify_player_execution(proof, expected_scenes[name], without_camera, expected_unity,
+                                        "build-standard", "standard")
                 pair = read(proof / "grass-player-pair.json")
                 if not isinstance(pair, dict) or pair.get("outcome") != "Passed":
                     raise ValueError("Grass Player pair is not Passed")
@@ -232,6 +316,10 @@ def evaluate(scope, results, catalog, repo=REPO):
     receipt = read(scope["receipt"])
     archive = Path(scope["archive"])
     problems = provenance.verify(receipt, archive, release=True)
+    try:
+        verify_export_manifest(Path(scope["exportManifest"]), receipt, archive)
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        problems.append(f"Export manifest is unavailable or invalid: {error}")
     package_sha = receipt.get("packageSha256")
     run = Path(scope["formalRun"]).resolve()
     report = read(run / "report.json")
@@ -240,7 +328,7 @@ def evaluate(scope, results, catalog, repo=REPO):
         problems.append("Formal run used a different candidate")
     if sha_file(run / "Omni.tgz") != package_sha:
         problems.append("Formal run's frozen archive differs")
-    row("R1", not problems, problems or "receipt, archive and formal run agree")
+    row("R1", not problems, problems or "export manifest, receipt, archive and formal run agree")
 
     stages, stage_problems = report.get("stages", {}), []
     for stage in accept.STAGES:
@@ -262,13 +350,18 @@ def evaluate(scope, results, catalog, repo=REPO):
         stage_problems.append("Formal run did not record EditorPrefs")
     for key, stage in (("R2", "environment"), ("R3", "shaders"), ("R4", "render")):
         found = [p for p in stage_problems if p.startswith(stage)]
-        if stage == "render" and not found and not harness_problems:
+        if stage in ("environment", "render") and not found and not harness_problems:
             try:
                 profile = read(HERE / "profiles.json")["OmniRelease"]
                 evidence = Path(stages[stage]["evidence"]) / "results" / profile["representative"]
-                verify_representative_images(accept.inside(evidence.resolve(), run))
-            except (OSError, ValueError, RuntimeError, TypeError, KeyError, struct.error, zlib.error) as error:
-                found.append(f"Representative image evidence is invalid: {error}")
+                proof = accept.inside(evidence.resolve(), run)
+                if stage == "environment":
+                    verify_release_environment(proof, inputs, profile)
+                else:
+                    verify_representative_images(proof)
+            except (OSError, ValueError, RuntimeError, TypeError, AttributeError, KeyError, struct.error, zlib.error) as error:
+                kind = "environment" if stage == "environment" else "image"
+                found.append(f"Representative {kind} evidence is invalid: {error}")
         row(key, not found and not harness_problems, found + harness_problems or f"{stage} passed")
 
     roster = sorted(item["name"] for item in read(catalog)["samples"] if item["role"] == "convert")
@@ -307,19 +400,24 @@ def evaluate(scope, results, catalog, repo=REPO):
     else:
         visual_problems = ["samples stage did not pass"]
     row("R5", not sample_problems and not unexplained,
-        sample_problems + unexplained or f"{len(roster)} samples matched the inventory in every Editor phase")
+        sample_problems + unexplained or
+        f"{len(roster)} samples matched the inventory in every Editor phase and restored observed materials")
     row("R6", not visual_problems, visual_problems or "every sample matches Standard (or agreed Unavailable)")
 
     player_problems = [p for p in stage_problems if p.startswith("player")]
     player_entry = stages.get("player", {})
     if player_entry.get("status") == "Passed":
+        expected_unity = (inputs.get("environment") or {}).get("unity")
         if inventory_problem:
             player_problems.append(inventory_problem)
         elif samples_entry.get("status") != "Passed":
             player_problems.append("Editor observations for Player camera exceptions are unavailable")
+        elif not expected_unity:
+            player_problems.append("Formal run did not record the target Unity version for Player")
         else:
             player_problems.extend(player_evidence_problems(
-                run, Path(player_entry["evidence"]), Path(samples_entry["evidence"]), roster, expected_scenes))
+                run, Path(player_entry["evidence"]), Path(samples_entry["evidence"]), roster, expected_scenes,
+                expected_unity))
     row("R8", not player_problems, player_problems or f"{len(roster)} Players passed")
 
     for key, label in MANUAL.items():
@@ -335,6 +433,12 @@ def evaluate(scope, results, catalog, repo=REPO):
                 path = Path(item["evidence"])
                 if not path.is_file() or sha_file(path) != item["sha256"]:
                     missing.append("evidence file is missing or changed")
+                elif key == "R7":
+                    agreement = scope.get("manual", {}).get("R9") or {}
+                    try:
+                        verify_feature_evidence(path, package_sha, agreement.get("sha256"))
+                    except (OSError, ValueError, TypeError) as error:
+                        missing.append(str(error))
         row(key, not missing, missing or item.get("summary", label))
 
     ordered = {key: rows[key] for key in sorted(rows, key=lambda k: int(k[1:]))}

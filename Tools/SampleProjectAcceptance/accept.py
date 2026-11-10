@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tarfile
 import threading
+import time
 from datetime import datetime, timezone
 
 import run as harness
@@ -78,6 +79,8 @@ GRASS_PLAYER_VARIABLE = "OMNI_ACCEPT_GRASS_PLAYER"
 BUILD_SETTINGS = "ProjectSettings/EditorBuildSettings.asset"
 NO_CAMERA_NOTE = "Unavailable: no active Game camera"
 MANAGER_WINDOW_LAYOUT = re.compile(r"Omni\.Editor\.Manager\.OmniManagerWindow[xywhz]_h[0-9]+")
+# GrassEnvironmentProfileCatalog's 10,000-item quota allows 1,428 flat v1 rows on Unity Mono.
+GRASS_CATALOG_MAX_PROFILES = 1428
 
 
 def is_acceptance_editor_pref(name):
@@ -138,18 +141,32 @@ def restore_build_settings(saved, proof, project):
     shutil.copyfile(snapshot, Path(project) / BUILD_SETTINGS)
 
 
+class SamplePrerequisiteMissing(ValueError):
+    """A sample could not start because its release candidate lacks a prerequisite."""
+
+
 def require_grass_environment_profile(package, profile, urp_sha256):
     """Reject a known unqualified Core before launching the Grass sample; Unity still checks the live identity."""
+    def unique_catalog_properties(pairs):
+        properties = {}
+        for key, value in pairs:
+            if key in properties:
+                raise ValueError("Grass environment profile catalog contains a duplicate property")
+            properties[key] = value
+        return properties
+
     name = "package/Editor/Manager/NativeDraw/Grass/Data~/environment-profiles.json"
     with tarfile.open(package, "r:gz") as archive:
         members = [member for member in archive if member.name == name]
         if len(members) != 1 or not members[0].isfile() or members[0].size > 1024 * 1024:
             raise ValueError("Core must contain one regular Grass environment profile catalog")
         with archive.extractfile(members[0]) as stream:
-            catalog = json.load(stream)
+            catalog = json.load(stream, object_pairs_hook=unique_catalog_properties)
     if (not isinstance(catalog, dict) or catalog.get("schema") != "grass-environment-v1"
             or not isinstance(catalog.get("profiles"), list)):
         raise ValueError("Core Grass environment profile catalog is invalid")
+    if len(catalog["profiles"]) > GRASS_CATALOG_MAX_PROFILES:
+        raise ValueError(f"Grass environment profile catalog exceeds {GRASS_CATALOG_MAX_PROFILES} rows")
     # Manager validates every catalog row before selecting the current environment.
     ids = set()
     for entry in catalog["profiles"]:
@@ -172,8 +189,9 @@ def require_grass_environment_profile(package, profile, urp_sha256):
                and entry.get("editorFullVersion") == unity and entry.get("urpVersion") == profile["urp"]
                and entry.get("urpContentSha256") == urp_sha256]
     if len(matches) != 1:
-        raise ValueError(f"Core has {len(matches)} qualified Grass profiles for Unity {unity}, "
-                         f"URP {profile['urp']} SHA-256 {urp_sha256}; exactly one is required")
+        error = ValueError if matches else SamplePrerequisiteMissing
+        raise error(f"Core has {len(matches)} qualified Grass profiles for Unity {unity}, "
+                    f"URP {profile['urp']} SHA-256 {urp_sha256}; exactly one is required")
 
 
 def grass_standard_player_input(project):
@@ -238,7 +256,7 @@ def inspect_grass_player(output, scenes, grass_mode=None):
     return "Passed", "Grass body, shadow, stability and restoration verified"
 
 
-def inspect_player(result, step, without_camera, require_grass=False, grass_mode=None):
+def inspect_player(result, step, without_camera, *, expected_unity, require_grass=False, grass_mode=None):
     """Corpus Player rules, except that a scene the Editor saw without a camera must load with no errors."""
     result = Path(result)
     build_process, build_report, output = (result / (step + ".process.json"), result / (step + ".json"),
@@ -263,6 +281,19 @@ def inspect_player(result, step, without_camera, require_grass=False, grass_mode
     completed = read(output / "completed.json")
     if completed["sceneCount"] != len(scenes) or completed["failedScenes"]:
         return "Failed", "Player scene count differs or scenes failed"
+    environment = completed.get("environment")
+    expected_environment = {"platform": "WindowsPlayer", "architecture": "X64", "scriptingBackend": "Mono",
+                            "graphicsApi": "Direct3D12", "unity": expected_unity}
+    if (not record.get("target") or not record.get("unity") or not isinstance(environment, dict)
+            or any(not environment.get(field) for field in expected_environment)):
+        return "Unavailable", "Build target or observed Player environment is missing"
+    if record["target"] != "StandaloneWindows64":
+        return "Failed", f"Unexpected Player build target: {record['target']}"
+    if record["unity"] != expected_unity:
+        return "Failed", f"Player build used Unity {record['unity']!r}, expected {expected_unity!r}"
+    for field, expected in expected_environment.items():
+        if environment[field] != expected:
+            return "Failed", f"Player {field} is {environment[field]!r}, expected {expected!r}"
     unknown = set(without_camera) - set(scenes)
     if unknown:
         return "Failed", "Expected camera-less scenes are not in the build: " + ", ".join(sorted(unknown))
@@ -329,7 +360,7 @@ def combine_visual(fixture, parity):
                        for key, check in checks.items()}}
 
 
-def verify_restored_materials(installed, restored):
+def verify_restored_materials(installed, restored, *, require_bindings=False):
     """Require the same scene material observations after an untouched round trip."""
     from collections import Counter
     def scenes(report):
@@ -338,16 +369,27 @@ def verify_restored_materials(installed, restored):
             path = scene["path"]
             if path in result:
                 raise ValueError(f"Duplicate scene observation: {path}")
-            result[path] = Counter(scene["materials"])
+            bindings = scene.get("materialBindings")
+            if bindings is None and require_bindings and not scene.get("exclusion"):
+                raise ValueError(f"Missing material bindings for {path}")
+            if bindings is not None and (not isinstance(bindings, list)
+                                         or any(not isinstance(item, str) for item in bindings)):
+                raise ValueError(f"Malformed material bindings for {path}")
+            result[path] = (Counter(scene["materials"]), None if bindings is None else Counter(bindings),
+                            scene.get("materialBindingsWithoutPersistentId", 0))
         return result
     before, after = scenes(installed), scenes(restored)
     if before.keys() != after.keys():
         raise RuntimeError("Restored scene set differs from installed observations")
     for path in before:
-        missing = before[path] - after[path]
-        extra = after[path] - before[path]
+        installed_materials, installed_bindings, installed_unidentified = before[path]
+        restored_materials, restored_bindings, restored_unidentified = after[path]
+        missing = installed_materials - restored_materials
+        extra = restored_materials - installed_materials
         if missing or extra:
             raise RuntimeError(f"Restored materials differ in {path}: missing={list(missing.elements())[:3]}, extra={list(extra.elements())[:3]}")
+        if (installed_bindings, installed_unidentified) != (restored_bindings, restored_unidentified):
+            raise RuntimeError(f"Restored material bindings differ in {path}")
 
 
 def paths(config_path):
@@ -568,11 +610,77 @@ def image_dependency_identity():
     return {"status": "Available", "version": PIL.__version__, "sha256": fingerprint.hexdigest()}
 
 
-def identity(config, profile, args, sources, requested):
+PHASE_TIMINGS = "phase-timings.json"
+TREE_IDENTITY_ARGUMENT = "--tree-identity"
+
+
+@contextlib.contextmanager
+def timed(run, phase, **detail):
+    """Record where non-Unity time goes. The file sits beside report.json, outside every evidence fingerprint."""
+    started, clock = datetime.now(timezone.utc).isoformat(), time.monotonic()
+    try:
+        yield
+    finally:
+        if run is not None:
+            path = Path(run) / PHASE_TIMINGS
+            history = read(path) if path.is_file() else []
+            history.append({"phase": phase, **detail, "started": started,
+                            "seconds": round(time.monotonic() - clock, 3)})
+            harness.write(path, history)
+
+
+def tree_identity(config, sources):
+    """The two expensive fingerprints. Each is checked again where it is used: project copies and the resolved URP."""
+    return {"urpSha256": digest_tree(config["urpContents"]),
+            "sources": {name: {"path": str(path), "sha256": digest_tree(path, INPUT_DIRS)}
+                        for name, path in sources.items()}}
+
+
+def save_tree_identity(run, trees):
+    path = Path(run) / ("tree-identity-" + os.urandom(5).hex() + ".json")
+    harness.write(path, trees)
+    return [TREE_IDENTITY_ARGUMENT, str(path), harness.sha(path)]
+
+
+def load_tree_identity(run, entry, sources):
+    """Accept fingerprints computed before the GPU lease only for exactly this worker's sources."""
+    file, digest = entry
+    path = inside(Path(file).resolve(), Path(run).resolve())
+    if not path.is_file() or harness.sha(path) != digest:
+        raise RuntimeError(f"Tree identity changed after it was computed: {path}")
+    trees = read(path)
+    hexadecimal = re.compile(r"[0-9a-f]{64}")
+    if (not isinstance(trees, dict) or set(trees) != {"urpSha256", "sources"}
+            or not isinstance(trees["urpSha256"], str) or not hexadecimal.fullmatch(trees["urpSha256"])
+            or not isinstance(trees["sources"], dict) or set(trees["sources"]) != set(sources)
+            or any(not isinstance(source, dict) or set(source) != {"path", "sha256"}
+                   or source["path"] != str(sources[name]) or not isinstance(source["sha256"], str)
+                   or not hexadecimal.fullmatch(source["sha256"])
+                   for name, source in trees["sources"].items())):
+        raise RuntimeError(f"Tree identity does not describe this worker's inputs: {path}")
+    return trees
+
+
+def require_same_trees(trees, report):
+    """Stop a resume before the GPU lease when the expensive inputs already differ."""
+    saved = report["inputs"]
+    if trees["urpSha256"] != saved.get("urpSha256") or trees["sources"] != saved.get("sources"):
+        raise RuntimeError("Inputs changed. Use a new Run ID.")
+
+
+def require_profile_urp_contents(profile, urp_sha):
+    expected_urp = profile.get("urpContentSha256")
+    if expected_urp and urp_sha != expected_urp:
+        raise ValueError(f"URP contents differ from the release profile: expected {expected_urp}, observed {urp_sha}")
+
+
+def identity(config, profile, args, sources, requested, trees=None):
+    trees = tree_identity(config, sources) if trees is None else trees
+    require_profile_urp_contents(profile, trees["urpSha256"])
     return {
         "profile": args.profile, "environment": profile,
         "packageSha256": args.sha256, "unityExeSha256": harness.sha(config["editor"]),
-        "urpSha256": digest_tree(config["urpContents"]),
+        "urpSha256": trees["urpSha256"],
         "harness": {name: harness.sha(HERE / name) for name in (
             "accept.py", "profiles.json", "run.py", "SampleAcceptance.cs",
             "SamplePlayerAcceptance.cs", "RepresentativeAcceptance.cs",
@@ -581,8 +689,7 @@ def identity(config, profile, args, sources, requested):
         "corpusProfilesSha256": harness.sha(config["corpus"] / "_maintenance/profiles.json"),
         "sampleRunner": {name: harness.sha(maintenance_path(config) / name)
                          for name in ("run_conversion.py", "corpus.py", "visual_checks.py", "converter_catalog.py")},
-        "sources": {name: {"path": str(path), "sha256": digest_tree(path, INPUT_DIRS)}
-                    for name, path in sources.items()},
+        "sources": trees["sources"],
         "requested": requested, "full": args.full, "withPlayer": getattr(args, "with_player", False),
         "editorPrefs": omni_editor_prefs(), "python": sys.version,
         "imageDependency": image_dependency_identity(),
@@ -691,10 +798,14 @@ class Execution:
         finally:
             sys.path.pop(0)
 
+    def timed(self, phase, name):
+        return timed(getattr(self, "run", None), phase, sample=name)
+
     def new_project(self, run, name):
         frozen = run / "harness"
-        project = create_project(self.sources[name], self.temp / run.name / name,
-                                 self.inputs["sources"][name]["sha256"], frozen if frozen.is_dir() else HERE)
+        with self.timed("project-copy", name):
+            project = create_project(self.sources[name], self.temp / run.name / name,
+                                     self.inputs["sources"][name]["sha256"], frozen if frozen.is_dir() else HERE)
         harness.normalize_owned_sample(project, run, name, source=self.sources[name])
         return project
 
@@ -771,7 +882,8 @@ class Execution:
             if self.sample_runner.inspect_stage(directory, step, stage_profile) != "Passed":
                 raise RuntimeError(f"Failed acceptance observations: {directory / (step + '.json')}")
             if step == "restore":
-                verify_restored_materials(read(directory / "installed.json"), read(directory / "restore.json"))
+                verify_restored_materials(read(directory / "installed.json"), read(directory / "restore.json"),
+                                          require_bindings=True)
             if step in ("baseline", "installed"):
                 self.inspect_identity(directory, step)
         if name == "grass":
@@ -788,15 +900,17 @@ class Execution:
             fixture = inspect_visual_safely(self.sample_runner, directory, sample["visualCheck"])
             if not isinstance(fixture, dict) or fixture.get("outcome") not in ("Passed", "Failed", "Unavailable"):
                 fixture = {"outcome": "Unavailable", "reason": "Visual receipt missing or malformed"}
-        parity = sample_visual.inspect(directory, name, sample_visual.load_policy())
+        with self.timed("visual-parity", name):
+            parity = sample_visual.inspect(directory, name, sample_visual.load_policy())
         harness.write(directory / "visual-parity.json", parity)
         visual = combine_visual(fixture, parity)
         harness.write(directory / "visual-check.json", visual)
         if visual["outcome"] != "Passed":
             return visual
-        saved = {"path": str(project), "sha256": digest_tree(project, INPUT_DIRS), "buildSettings": build_settings}
-        if name == "grass":
-            saved["standard"] = grass_standard_player_input(project)
+        with self.timed("player-input-fingerprint", name):
+            saved = {"path": str(project), "sha256": digest_tree(project, INPUT_DIRS), "buildSettings": build_settings}
+            if name == "grass":
+                saved["standard"] = grass_standard_player_input(project)
         harness.write(directory / "player-input.json", saved)
         return visual
 
@@ -822,7 +936,8 @@ class Execution:
         process = read(player / "process.json")
         check_process_isolation(player / "player-isolation.json", player / "isolation-error.txt",
                                 process, process["exitCode"] != 0)
-        outcome, reason = inspect_player(directory, step, set(without_camera), require_grass=name == "grass", grass_mode=grass_mode)
+        outcome, reason = inspect_player(directory, step, set(without_camera), expected_unity=self.profile["unity"],
+                                         require_grass=name == "grass", grass_mode=grass_mode)
         check = "player-check.json" if step == "build" else "standard-player-check.json"
         harness.write(directory / check, {"outcome": outcome, "reason": reason,
                                                         "expectedWithoutCamera": sorted(without_camera)})
@@ -842,10 +957,11 @@ class Execution:
         for step, folder_name, entry in inputs:
             project = self.temp / run.name / folder_name
             origin = Path(entry["path"])
-            for folder in INPUT_DIRS:
-                shutil.copytree(filesystem_path(origin / folder), filesystem_path(project / folder))
-            if digest_tree(project, INPUT_DIRS) != entry["sha256"]:
-                raise RuntimeError(f"Player input changed while copying: {origin}")
+            with self.timed("player-copy", folder_name):
+                for folder in INPUT_DIRS:
+                    shutil.copytree(filesystem_path(origin / folder), filesystem_path(project / folder))
+                if digest_tree(project, INPUT_DIRS) != entry["sha256"]:
+                    raise RuntimeError(f"Player input changed while copying: {origin}")
             restore_build_settings(saved, sample_proof, project)
             outcome, reason = self.build_player(run, name, project, without_camera, step)
             outcomes.append((outcome, reason))
@@ -874,10 +990,17 @@ class Execution:
             observed = self.inspect_identity(directory, stage)
             if not observed["passed"]:
                 raise RuntimeError(f"Representative {stage} failed: {directory}")
-            if stage == "environment" and self.profile["compatibility"]:
-                if not observed["isolatedConverter"]:
-                    raise RuntimeError("Converter compile isolation is absent")
-                raise RuntimeError("Zero/multiple/unsupported converter cases have no product probe contract")
+            if stage == "environment":
+                if self.profile["compatibility"]:
+                    if not observed["isolatedConverter"]:
+                        raise RuntimeError("Converter compile isolation is absent")
+                    raise RuntimeError("Zero/multiple/unsupported converter cases have no product probe contract")
+                rule, match = observed.get("selectedUrpRule"), observed.get("selectedUrpMatch")
+                expected = self.profile["urpRule"]
+                if (rule, match) != (expected, "InRange"):
+                    raise RuntimeError(f"Expected URP rule {expected} (InRange), observed {rule!r} ({match!r})")
+                # inspect_identity has just verified the resolved package bytes against this fingerprint.
+                harness.write(directory / "environment-identity.json", {"urpSha256": self.inputs["urpSha256"]})
         except (OSError, ValueError, RuntimeError, KeyError) as error:
             return {"status": "Failed", "reason": str(error), "evidence": str(run)}
         return self.passed(run)
@@ -892,11 +1015,12 @@ class Execution:
         unavailable_visual = {}
         evidence_by_sample = {}
         not_run = []
+        not_run_reasons = {}
         infrastructure_failure = None
         progress_path = run / "corpus-execution.json"
         first = getattr(getattr(self, "args", None), "first_samples", []) or []
         for index, name in enumerate(self.names):
-            if name not in first and any(key in first for key in (*failures, *unavailable_visual)):
+            if name not in first and any(key in first for key in (*failures, *unavailable_visual, *not_run_reasons)):
                 not_run.append(name)
                 continue
             remaining = self.names[index + 1:]
@@ -917,7 +1041,8 @@ class Execution:
                         unavailable_visual[name] = visual if isinstance(visual, dict) else {"outcome": "Unavailable", "reason": "Visual receipt missing or malformed"}
                     else:
                         saved = read(run / "results" / name / "player-input.json")
-                        save_sample_checkpoint(self.run, stage, name, run / "results" / name, Path(saved["path"]))
+                        with self.timed("sample-checkpoint", name):
+                            save_sample_checkpoint(self.run, stage, name, run / "results" / name, Path(saved["path"]))
                         evidence_by_sample[name] = str(run / "results" / name)
                 else:
                     proof = Path(read(self.run / "report.json")["stages"]["samples"]["evidence"])
@@ -931,6 +1056,9 @@ class Execution:
                     else:
                         save_sample_checkpoint(self.run, stage, name, run / "results" / name)
                         evidence_by_sample[name] = str(run / "results" / name)
+            except SamplePrerequisiteMissing as error:
+                not_run.append(name)
+                not_run_reasons[name] = str(error)
             except SharedInfrastructureError as error:
                 infrastructure_failure = str(error)
                 failures[name] = infrastructure_failure
@@ -938,10 +1066,11 @@ class Execution:
             except Exception as error:
                 # One sample's unexpected error must not discard the other samples' results.
                 failures[name] = f"{type(error).__name__}: {error}"
-            outcome = ("Failed" if name in failures else "Unavailable" if name in unavailable_visual
-                       else "Passed")
+            outcome = ("NotRun" if name in not_run_reasons else "Failed" if name in failures
+                       else "Unavailable" if name in unavailable_visual else "Passed")
             record_sample_attempt(self.run, stage, name, outcome,
-                                  failures.get(name) or (unavailable_visual.get(name) or {}).get("reason", ""),
+                                  not_run_reasons.get(name) or failures.get(name)
+                                  or (unavailable_visual.get(name) or {}).get("reason", ""),
                                   run / "results" / name)
             if infrastructure_failure is not None:
                 break
@@ -951,13 +1080,18 @@ class Execution:
             result = {"status": "Failed", "evidence": str(run), "failures": failures}
             if not_run or infrastructure_failure is not None:
                 result["notRun"] = not_run
+            if not_run_reasons:
+                result["notRunReasons"] = not_run_reasons
             if infrastructure_failure is not None:
                 result["infrastructureFailure"] = infrastructure_failure
             if unavailable_visual:
                 result["visual"] = unavailable_visual
             return result
-        if unavailable_visual:
-            return {"status": "Unavailable", "evidence": str(run), "visual": unavailable_visual, "notRun": not_run}
+        if unavailable_visual or not_run_reasons:
+            result = {"status": "Unavailable", "evidence": str(run), "visual": unavailable_visual, "notRun": not_run}
+            if not_run_reasons:
+                result["notRunReasons"] = not_run_reasons
+            return result
         return self.passed(run)
 
     @staticmethod
@@ -1073,7 +1207,12 @@ def worker(config, profile, args, sources, names, run):
     if (run / "runtime-manifest.json").is_file():
         verify_runtime(run)
     with activity(config):
-        inputs = identity(config, profile, args, sources, names)
+        handed_over = getattr(args, "tree_identity", None)
+        with timed(run, "worker-identity", precomputedTrees=bool(handed_over) and not args.resume):
+            trees = load_tree_identity(run, handed_over, sources) if handed_over else None
+            # A resumed stage may reuse evidence without copying or resolving its inputs.
+            # Recheck those inputs after the queue wait before accepting any saved evidence.
+            inputs = identity(config, profile, args, sources, names, None if args.resume else trees)
         report_path = run / "report.json"
         if args.resume:
             report = read(report_path)
@@ -1116,7 +1255,10 @@ def main():
     parser.add_argument("--stop-after", choices=STAGES)
     parser.add_argument("--with-player", action="store_true")
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument(TREE_IDENTITY_ARGUMENT, nargs=2, help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.tree_identity and not args.worker:
+        parser.error("Tree identity is passed only to the worker")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,70}", args.run_id):
         parser.error("Invalid Run ID")
     if not re.fullmatch(r"[a-f0-9]{64}", args.sha256) or (args.full and args.samples):
@@ -1148,6 +1290,8 @@ def main():
     if not guard_call(config, "--status").get("healthy"):
         raise RuntimeError("MemoryGuard is unavailable")
     if args.preflight:
+        if profile.get("urpContentSha256"):
+            require_profile_urp_contents(profile, digest_tree(config["urpContents"]))
         print(json.dumps({"status": "Ready", "environment": profile, "run": str(run),
                           "packageSha256": args.sha256, "samples": names}, ensure_ascii=False))
         return 0
@@ -1160,6 +1304,15 @@ def main():
     worker_args = worker_arguments(args)
     if (run / "runtime-manifest.json").is_file():
         worker_args[1] = str(verify_runtime(run))
+    # Fingerprint the corpus before queueing, so the GPU lease starts at the first step that needs it.
+    # A Run frozen before this argument existed keeps hashing inside its own worker.
+    if TREE_IDENTITY_ARGUMENT in Path(worker_args[1]).read_text(encoding="utf-8"):
+        with activity(config), timed(run, "tree-identity-before-lease", sources=len(sources)):
+            trees = tree_identity(config, sources)
+        require_profile_urp_contents(profile, trees["urpSha256"])
+        if args.resume:
+            require_same_trees(trees, read(run / "report.json"))
+        worker_args += save_tree_identity(run, trees)
     spec_path = run / ("spec-" + os.urandom(5).hex() + ".json")
     harness.write(spec_path, acceptance_spec(config, args.run_id, run, worker_args))
     result = subprocess.run(broker_command(config, "run", "--spec", str(spec_path)),

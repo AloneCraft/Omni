@@ -11,7 +11,7 @@
 - `Logical` の演算の丸め・範囲外・失敗条件は、各 API の XML コメントが実装と一致していなければならない。食い違いを見つけたら、実装が正しい場合は挙動を変えずに XML を直し、呼び出し元が守る契約は `Omni.Logical.LogicalAssert`（`UNITY_ASSERTIONS` が定義された Editor と Development Build でだけ検査し、リリースでは呼び出しごと除去される）で検出する。検査は違反をアサーションログで知らせるだけで、例外を投げず、戻り値と制御フローを変えない（検査の有無で結果が変わらない）。`Logical` の数学のソースは、Unity の外の `Tools/LogicalMathCheck`（Unity の管理アセンブリを参照するが Unity のエンジンは無く、`UNITY_ASSERTIONS` を定義しない）でもそのままコンパイルできる状態を保つ。
 - Camera／View ごとの投影、Near、比較表示、キャッシュ状態は分離する。View A の処理後に View B を処理しても、A を再描画した結果は A 自身の状態だけから復元できる。
 - Standard と Radial の座標変換、深度、Culling、Shadow、Picking は同じ空間契約を満たす。ある描画経路だけが正しく見えることは、全経路の正しさを示さない。
-- Radial 対応の影 caster と receiver は同じ物理座標系を使う。`OmniRadialShadowPhysicalPosition` は Logical の object-eye 差分に native Camera 位置を加え、写像後のラスタ位置を物理影へ混ぜない。共通の巨大移動前後を比較する場合は、相対配置・光源・時刻・描画条件を揃え、影の on/off 対照で対象の寄与を確認する。
+- 影の caster と receiver は同じ物理位置 `OmniRadialShadowPhysicalPosition`（Logical の object-eye 差分 + native Camera 位置）を使う。Logical Camera が安全域外で Unity Transform が proxy になっても、片側だけが proxy 値を読む構成を作らない。巨大移動前後で影の画素数が一致することを、影 on/off の対照で確認する。
 
 ## 描画と照明
 
@@ -62,7 +62,7 @@
 - Unity は BRG の描画命令を Camera の Culling Mask で絞らない。Scene BRG の culling callback が、batch の layer を `cullingLayerMask` と照合して外す（`RadialSceneBatchBackend.IsLayerExcluded`）。
 - Forward（Forward+ ではない）の Camera では、Unity 標準カリングへ渡す Renderer Bounds に非ワープ（物理）の範囲も和集合で含める（`RadialGlobalRenderSystem.ResolveIncludeUnwarpedCullingVolume`）。Forward の追加ライトは、Unity が Bounds とライトの範囲の重なりで決める物体ごとの一覧で渡るため、ワープ後の Bounds だけだと物理位置のライトと重ならず一覧が空になり、追加ライトが当たらない（RENDER-FWD-LIGHT-001）。シェーダー側で一覧を迂回する案（`_AdditionalLightsCount.x` は物体ごとの上限で可視ライト数ではなく、配列の使われていない部分に古いライトが残る）は採らない。
 - URP Forward（Forward+ ではない）は追加ライトを物体ごとの一覧で渡し、BRG の物体はそれを読めない。Forward の Renderer で描く Game／Scene View の Camera がある間は Scene BRG を使わず Legacy で描く（Fail Closed。`RadialSceneBatchRendererService` の Forward 判定、描画直前にも確認する）。Legacy の Radial は保守 Bounds を使うので、Forward の物体ごとの Reflection Probe と Light Probe の選択は標準とずれる。Radial で標準と同じ照明を求める Scene は Forward+ の Renderer を使う。
-- 影付き追加ライトの caster 対策（SHADOW-HUGE-001）では、`RenderProxyRegistry` は有限な物理位置を Bounds の許容範囲内に求められ、Logical 姿勢が proxy 化された `MeshRenderer` に所有権付きの代理位置を使う。条件外や復元時は代理を解放し、複数階層では親から再適用する。`FiniteSkinnedPresentation` は準備済みで proxy 化された専用 root を対象に、Camera から `1e4` 以内で有限な物理位置を使い、それ以外は pivot をゼロにする。`RadialLightProxy` の有効時の Camera 別更新は影の有無に依存せず、無効化時に所有権を解放する。いずれも Logical の正本を変更しない。
+- 追加ライト（Spot／Point）の影の caster は、URP が Unity Transform の位置で錐台判定する（world custom Bounds は見ない）。影を落とす追加ライトがある間だけ、安全域外の MeshRenderer と Light の Unity Transform を、描画 Camera ごとの「native Camera 位置 + Logical 相対位置」へ所有権つきの表示用代理として置く。代理は Logical の正本を変えず、安全域内の対象には付けず、culling 前に親から順に確定させ、ライトの影の解除・Radial の解除・`RenderProxyRegistry` の復元で必ず解放する。`FiniteSkinnedPresentation` の専用 root は所有者自身が同じ物理位置へ置き、毎フレーム原点へ戻す（SHADOW-HUGE-001）。
 - Renderer 抑止、BRG 所有、visible packet、GPU 画像は別の観測点である。画像比較の前に対象が実際に描画されていることを確認する。
 - fragment深度を全対象passで書くshaderだけが、能力Tagと既定offの `_OmniRadialConservativeDepth` で保守的raster深度へopt-inできる。真のnear/far範囲とdepthはfragmentで判定し、可視・Depth・DepthNormals・両Picking経路へ同じ実効material/MPB値を渡す。Shadow等の非対応passへ無条件適用しない。詳細は [SolarMeshConservativeRasterDepth](Plans/SolarMeshConservativeRasterDepth.md)。
 - Sceneの自動収集対象の `MeshRenderer.enabled` を実行時に変更する所有者は、`RadialSceneBatchRendererService.NotifyRendererVisibilityChanged` でresident可視性の更新を通知する。明示登録の対象は既存handleの `MarkDirty(Visibility)` を使う。通知だけのために登録・解除して所有権や自動収集の扱いを変えない。

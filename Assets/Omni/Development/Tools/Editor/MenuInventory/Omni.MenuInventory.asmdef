@@ -1,0 +1,8 @@
+{
+    "name": "Omni.MenuInventory",
+    "rootNamespace": "Omni.Development.MenuInventory",
+    "references": ["Omni.SolarSystem.Editor"],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": false,
+    "defineConstraints": ["OMNI_DEVELOPMENT"]
+}

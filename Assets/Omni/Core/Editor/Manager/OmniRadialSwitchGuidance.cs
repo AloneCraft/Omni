@@ -39,6 +39,9 @@ namespace Omni.Editor.Manager
         private static void OnSceneGui(SceneView view)
         {
             Event current = Event.current;
+            if (OmniSceneTutorial.Update(view))
+                return;
+
             // IMGUIはLayoutイベントで作ったControlの並びを、同じフレームのRepaint・入力イベントで読み直す。
             // 案内を出すかどうかをイベントごとに判定し直すと、LayoutとRepaintの間（再計算・非表示の操作・Play開始）で
             // 並びが食い違い「Getting control 0's position in a group with only 0 controls」の例外になる。
@@ -116,8 +119,11 @@ namespace Omni.Editor.Manager
         /// 案内が必要なら文面を、不要なら空文字を返します。対象はロード済みSceneで、有効なRadialCameraがあり、
         /// Logical Transformの下に対数版でない（2Dなど変換対象外を除く）Materialを使うRendererがある場合です。
         /// </summary>
-        internal static string Describe()
+        internal static string Describe() => Describe(out _);
+
+        private static string Describe(out bool radialReady)
         {
+            radialReady = false;
             if (!HasEnabledRadialCamera())
                 return string.Empty;
             // DOTSのコンテンツを読み込んでいる間は対数への切替を拒否するため、Omni Managerへは案内しません。
@@ -131,7 +137,8 @@ namespace Omni.Editor.Manager
                     !OmniRadialExemptShaders.IsExempt(material.shader))
                     count++;
             }
-            if (count == 0)
+            radialReady = count == 0;
+            if (radialReady)
                 return string.Empty;
             return OmniL10n.Tr(
                 "This scene uses a RadialCamera, but {0} Renderers under a LogicalTransform still use standard " +
@@ -140,18 +147,34 @@ namespace Omni.Editor.Manager
         }
 
         private static string s_CachedDescription = string.Empty;
+        private static bool s_CachedRadialReady;
+        private static Scene s_CachedActiveScene;
         private static double s_CachedAt = double.NegativeInfinity;
 
         /// <summary>OnGUIから毎回全Rendererを走査しないよう、2秒だけ結果を使い回します。</summary>
         internal static string DescribeCached()
         {
+            RefreshCached();
+            return s_CachedDescription;
+        }
+
+        /// <summary>有効な RadialCamera と描画対象の実測結果から、案内を進められるか判断します。</summary>
+        internal static bool IsRadialReadyCached()
+        {
+            RefreshCached();
+            return s_CachedRadialReady;
+        }
+
+        private static void RefreshCached()
+        {
+            Scene activeScene = SceneManager.GetActiveScene();
             double now = EditorApplication.timeSinceStartup;
-            if (now - s_CachedAt > 2.0)
+            if (activeScene != s_CachedActiveScene || now - s_CachedAt > 2.0)
             {
-                s_CachedDescription = Describe();
+                s_CachedDescription = Describe(out s_CachedRadialReady);
+                s_CachedActiveScene = activeScene;
                 s_CachedAt = now;
             }
-            return s_CachedDescription;
         }
 
         private static bool HasEnabledRadialCamera()

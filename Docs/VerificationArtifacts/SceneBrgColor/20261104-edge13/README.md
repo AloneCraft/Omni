@@ -21,7 +21,7 @@ Omni近距離と巨大座標はRGBA全画素が完全一致した。標準描画
 
 近距離Cameraは(0,10,-26)、注視点(0,8,6)、画角60度。遠距離は距離100m、比較のため画角約20.97491度。巨大座標はCamera・地面・木・光を含む6つのLogical rootへ共通の+1e21 Xオフセットを加え、相対配置を維持した。巨大な物体のscaleを検証した条件ではない。
 
-Time.timeScale=0として各実行内の時刻を固定した。標準とOmniは別プロセスのため起動時のTime.timeは同一ではない（native約0.08215秒、radial約0.07298秒）。風の設定を変えて結果を一致させていない。個別の描画状態（native-state.json、radial-state.json）は元Runとともにローカル保管した。
+Time.timeScale=0として各実行内の時刻を固定した。標準とOmniは別プロセスのため起動時のTime.timeは同一ではない（native約0.08215秒、radial約0.07298秒）。風の設定を変えて結果を一致させていない。個別の設定はnative-state.jsonとradial-state.jsonを参照。
 
 ## 確認した原因と修正
 
@@ -38,6 +38,6 @@ Time.timeScale=0として各実行内の時刻を固定した。標準とOmniは
 - Omni.Editor.Manager.Tests.RadialLodGroupPresentationTests.ApplyAndRestore_PreserveLogicalPoseAndAuthoringAcrossCameras
 - Omni.Editor.Manager.Tests.RadialCameraPhysicalOriginTests.Origin_PreservesLowCoordinatesAndRestoresOwnedPresentation
 
-変更後のTundra build successとerror CSの前後関係を実行JSONで確認した。ローカルに保管したcomparison.jsonのrestoredとallInputsRestoredはいずれもtrue。元入力、追加ファイル、Package設定、生成資産の復元Hashを照合した。
+変更後のTundra build successとerror CSの前後関係を実行JSONで確認した。comparison.jsonのrestoredとallInputsRestoredはいずれもtrue。元入力、追加ファイル、Package設定、生成資産の復元Hashを照合した。
 
 元runはG:/Unity/6.6/Omni/TestResults/SampleProjects/20261104-tree-edge-13-product-result。全体Manager回帰の再実行、Player、大量の木の性能、全LOD／ビルボード境界の受入はこの結果へ含めない。

@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using Win32Exception = System.ComponentModel.Win32Exception;
 using System.Text;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -49,6 +50,8 @@ public static class SampleAcceptance
         public int terrains;
         public List<string> shaderErrors = new List<string>();
         public List<string> materials = new List<string>();
+        public List<string> materialBindings = new List<string>();
+        public int materialBindingsWithoutPersistentId;
         public List<string> captures = new List<string>();
         public List<string> captureNotes = new List<string>();
         public List<string> rendererState = new List<string>();
@@ -626,9 +629,42 @@ public static class SampleAcceptance
 
     const string VegetationPartialWarning = "[Omni] Terrain vegetation was partially prepared";
 
+    static void RecordMaterialBinding(SceneRecord record, Component owner, Material[] slots,
+        Dictionary<Material, string> materialIds)
+    {
+        GlobalObjectId ownerId = GlobalObjectId.GetGlobalObjectIdSlow(owner);
+        if (ownerId.targetObjectId == 0)
+        {
+            record.materialBindingsWithoutPersistentId += slots.Length;
+            return;
+        }
+        var ids = new string[slots.Length];
+        for (int i = 0; i < slots.Length; i++)
+        {
+            Material material = slots[i];
+            if (material == null)
+            {
+                ids[i] = "<null>";
+                continue;
+            }
+            if (!materialIds.TryGetValue(material, out string id))
+            {
+                GlobalObjectId materialId = GlobalObjectId.GetGlobalObjectIdSlow(material);
+                id = materialId.targetObjectId == 0 ? "<no-persistent-id>" : materialId.ToString();
+                materialIds.Add(material, id);
+            }
+            ids[i] = id;
+            if (id == "<no-persistent-id>") record.materialBindingsWithoutPersistentId++;
+        }
+        record.materialBindings.Add(ownerId + "|" + string.Join("|", ids));
+    }
+
     static void Inspect(Scene scene, SceneRecord record, string phase = null)
     {
         var materials = new HashSet<Material>();
+        string step = phase ?? Step;
+        var materialIds = step == "installed" || step == "restore"
+            ? new Dictionary<Material, string>() : null;
         foreach (var root in scene.GetRootGameObjects())
         {
             // TerrainはRendererではないため、materialTemplateを別に観測して復元比較へ含める。
@@ -636,6 +672,8 @@ public static class SampleAcceptance
             {
                 record.terrains++;
                 if (terrain.materialTemplate != null) { materials.Add(terrain.materialTemplate); }
+                if (materialIds != null)
+                    RecordMaterialBinding(record, terrain, new[] { terrain.materialTemplate }, materialIds);
             }
             foreach (var t in root.GetComponentsInChildren<Transform>(true))
             { record.missingScripts += GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(t.gameObject); }
@@ -643,7 +681,9 @@ public static class SampleAcceptance
             {
                 record.renderers++;
                 if (renderer.enabled && renderer.gameObject.activeInHierarchy) { record.activeRenderers++; }
-                foreach (var material in renderer.sharedMaterials)
+                var slots = renderer.sharedMaterials;
+                if (materialIds != null) RecordMaterialBinding(record, renderer, slots, materialIds);
+                foreach (var material in slots)
                 { if (material == null) { record.nullMaterials++; } else { materials.Add(material); } }
             }
             foreach (var camera in root.GetComponentsInChildren<Camera>(true))
@@ -736,6 +776,8 @@ public static class SampleAcceptance
         }
         PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, false);
         PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, new[] { GraphicsDeviceType.Direct3D12 });
+        if (PlayerSettings.GetScriptingBackend(NamedBuildTarget.Standalone) != ScriptingImplementation.Mono2x)
+            PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
         PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
         PlayerSettings.runInBackground = true;
         if (paths.Length == 0) { throw new InvalidOperationException("No sample scenes to build"); }
@@ -763,9 +805,10 @@ public static class SampleAcceptance
         var summary = report.summary;
         File.WriteAllText(Path.Combine(Output, Step + ".json"), JsonUtility.ToJson(new BuildRecord
         { result = summary.result.ToString(), errors = summary.totalErrors, warnings = summary.totalWarnings,
+          target = summary.platform.ToString(), unity = Application.unityVersion,
           executable = executable, scenes = paths, radialPreparation = radial }, true));
         EditorApplication.Exit(summary.result == BuildResult.Succeeded && summary.totalErrors == 0 ? 0 : 1);
     }
     [Serializable] public class BuildRecord
-    { public string result; public int errors; public int warnings; public string executable; public string[] scenes; public bool radialPreparation; }
+    { public string result, target, unity; public int errors; public int warnings; public string executable; public string[] scenes; public bool radialPreparation; }
 }

@@ -1,0 +1,1063 @@
+{
+  "outcome": "Passed",
+  "scope": "One Material, actual internal product import/strip policy through existing friend assembly; baseline hash failure then private one-file patch. Limited sampled AssetBundle programs and actual normal/bad-DOTS compiler checks; not a Player acceptance or full variant test.",
+  "baselineSha256": "54c1fd671185dfc3830abaf8c96f91ed1a9c17e656de0732df610cc474314696",
+  "baseline": {
+    "execution": {
+      "exitCode": 0,
+      "started": "2026-11-05T10:18:06.624081+00:00",
+      "ended": "2026-11-05T10:21:37.819823+00:00",
+      "log": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-directdraw-policy-import-state-ab-06-result\\results\\baseline\\baseline.log",
+      "compileErrors": [],
+      "tundraSuccessCount": 1,
+      "lastTundraSuccess": 175527,
+      "lastCompileError": -1,
+      "args": [
+        "G:\\Unity\\Editors\\6000.6.8f1\\Editor\\Unity.exe",
+        "-batchmode",
+        "-projectPath",
+        "F:\\CodexTemp\\OmniSampleAcceptance\\20261105-policy-probe06",
+        "-logFile",
+        "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-directdraw-policy-import-state-ab-06-result\\results\\baseline\\baseline.log",
+        "-job-worker-count",
+        "4",
+        "-background-job-worker-count",
+        "2",
+        "-acceptanceOutput",
+        "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-directdraw-policy-import-state-ab-06-result\\results\\baseline",
+        "-acceptanceStep",
+        "baseline",
+        "-force-d3d12",
+        "-executeMethod",
+        "PolicyGraphFixture.Run",
+        "-hashProbeReport",
+        "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-directdraw-policy-import-state-ab-06-result\\baseline.json",
+        "-expectPolicyFailure"
+      ]
+    },
+    "bodyCompleted": true,
+    "pipelineRestored": true,
+    "unexpectedErrors": [],
+    "case": {
+      "name": "EmptyToProductPolicy",
+      "generationPipeline": "",
+      "importPipeline": "",
+      "graph": "Assets/Radial/User/OmniHashProbe/EmptyToProductPolicy/NativeTree.shadergraph",
+      "sourceMaterial": "Assets/OmniHashProbe/EmptyToProductPolicy/Source.mat",
+      "reason": "Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata",
+      "directDraw": true,
+      "passes": [
+        "ForwardLit",
+        "GBuffer",
+        "ShadowCaster",
+        "MotionVectors",
+        "DepthOnly",
+        "DepthNormals",
+        "Meta",
+        "SceneSelectionPass",
+        "ScenePickingPass",
+        "Universal 2D"
+      ],
+      "policySucceeded": false,
+      "policyFailureObserved": true,
+      "normalPassesPassed": false,
+      "badDotsRedetected": false,
+      "bundle": {
+        "label": "",
+        "returned": false,
+        "targetNormal": 0,
+        "targetDots": 0,
+        "dotsRemoved": 0,
+        "controlDots": 0,
+        "inputVariants": 0,
+        "selected": [],
+        "errors": []
+      },
+      "snapshots": [
+        {
+          "phase": "after-conversion",
+          "pipeline": "",
+          "graphHash": "b6a3d023d3b97692d5e6c047fed4a33d",
+          "dependencies": [
+            {
+              "path": "Assets/Radial/User/OmniHashProbe/EmptyToProductPolicy/NativeTree.shadergraph",
+              "dependencyHash": "b6a3d023d3b97692d5e6c047fed4a33d",
+              "bytes": "5c5ceadad8a4aed2f45702cff21d7df649cb84efd3e912f829b385b9ce374e79",
+              "meta": "c15aee5f2503915fbf60b4219153046d8b4999e50407018d04e1caa658ab98f6"
+            },
+            {
+              "path": "Packages/com.omni.rendering/Runtime/Sharders/RadialWarpNode.hlsl",
+              "dependencyHash": "a85735bd211cdb16f1d9bcd42e5637de",
+              "bytes": "82b48c48ec68f52094266707cee8e8545b36637c23e183170fe2eb9e94ec1e49",
+              "meta": "aecf817ac362652499a7cfe9c124b5fcc972b9975b4c07bafde8bb24eddb3f1c"
+            },
+            {
+              "path": "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/UniversalMetadata.cs",
+              "dependencyHash": "ff0c1028f1575de15a4bbfecf96f3739",
+              "bytes": "88083201ba4b354bde926decedd11354a32b41a69e49efcd08eabe095cb15a5a",
+              "meta": "665c03a7a47eb649a052b5fce4b70fc20cde2177e6fbd7026f67e9a888a3b5d4"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Data/SubGraph/SubGraphAsset.cs",
+              "dependencyHash": "b7364fb4b8671674306cf0bf9d82fa30",
+              "bytes": "ae53b22713ccc47a060e2b2ceb1cb125d9dc31f69779fb29c487e9c3fc3219ae",
+              "meta": "967590ef051a96da3ce3cd872ccf2e4b9515c82266a6587eac3a799c1a5e48a1"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderGraphImporter.cs",
+              "dependencyHash": "cab19a30b6847cf5df1349f8fbe7ba50",
+              "bytes": "845526eaf5755990da457a95b4c38028c5d172c3f470781ac5e073670066f040",
+              "meta": "73774735365002e56ecaa55327a951b262672984c5041e493087b9a2fa1a448a"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderGraphIndexedData.cs",
+              "dependencyHash": "c9e10cbcc52e2575d17c1f798d57157a",
+              "bytes": "2d2d607d8c1fa5a76e50b1cd13dde3b703891b4eae7e8e63acea9d376143a130",
+              "meta": "329eb4dec32e44218fc2215b883d82734b46157a2f4a5ebe5376e19e596c88c5"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderGraphMetadata.cs",
+              "dependencyHash": "9579e12c7677f211ee1a50c318b1a2d1",
+              "bytes": "c86716f1ecc1257883b2c67ddcb00d612d7b302e215e8bbaeb8e919f16202385",
+              "meta": "1d971d0d921dd2abacd6fc997b2b7b787b69f5f2a67988217324adea16b8cf64"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderSubGraphImporter.cs",
+              "dependencyHash": "e7c7143d4e1629a8978a7304b61bd095",
+              "bytes": "c8b5d0fd9fb5199fa234edfb0390edcda522f2256b1b738c29e50c45a4f63de2",
+              "meta": "dca56a4352c513533da47217b49a385e54e599254e12d4001c6cdb8d4fd688e9"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderSubGraphMetadata.cs",
+              "dependencyHash": "36667574d160a53712528b7163b1bff3",
+              "bytes": "8b05fd83982e45edfd34e4349961235c679146e9564fc2ec2bef983c1ff0cdb0",
+              "meta": "b5b3cda17ed10ac1cb3e8d9ee9ccf2a6007de99045b4b75c05b5729b797a47e5"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree8Billboard.shadersubgraph",
+              "dependencyHash": "6d76a28891f4513fb3ef7145b36d7a75",
+              "bytes": "9cc03f5ee654877ea3b8db09f0745ade9d366aeaefcb20c835c4a6d0cf38b6a0",
+              "meta": "804d1f80e8fc250f26ac5ac96d94c792ead74caab9fbcb474c9166c25eb9ed19"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree8InterpolatedNormals.shadersubgraph",
+              "dependencyHash": "263de8f71f3f4818a4255a61496e2c9c",
+              "bytes": "50174aed0e7b700802498086a044833fca01dad5c8c56cc9a7d2196655f26d34",
+              "meta": "ced072d5a788cf2f1590f6208e524b69b17640ee2d48ca5e03f564bb68b2b7f2"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree9CameraFacingLeafEffect.shadersubgraph",
+              "dependencyHash": "741384304fb0bd0bbe102e79281b109d",
+              "bytes": "5466b96cd8a78660a29d7c1127db17f9711ef38cf40d2811d0e1b53474e818c1",
+              "meta": "dd1abfceef940b8987beea9785dbe0a9ca0c98d31ced663e032a1ff239f1e8dc"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+              "dependencyHash": "f7bccf78ae33b20c65f0fd89bf555ddf",
+              "bytes": "59e0fe7027192df5396d731932c5dbc0f83b274890bc866b739ef4b2b1be39d9",
+              "meta": "7ca4860cbf27af8a0434900e140af15345003b4b6bb75faa871d6d9c57b29ea8"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree9Wind.shadersubgraph",
+              "dependencyHash": "f2b657d1f0181bc929caf8aebd6eb83e",
+              "bytes": "14ca2787e60c3c4bbcc7737a77205aed41e6d711437a2e955a38a66854554b23",
+              "meta": "b6102a82d361f60140a78cae5fe30d83555f682d180bd754c44b6289f44d046e"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTreeCommon.hlsl",
+              "dependencyHash": "970a6649cb1626322bd901c9325183f8",
+              "bytes": "086788eca6e93126b2ff7b0862b278f396f88f50feffe7aa6d2dc5903e61091d",
+              "meta": "e4d24c802a4c9ab3cbc50e80e03fd1ce2ef6196aec545e6400640a0d454d2bad"
+            }
+          ],
+          "shaderDiagnostics": []
+        },
+        {
+          "phase": "after-saved-compile-decision",
+          "pipeline": "",
+          "graphHash": "b6a3d023d3b97692d5e6c047fed4a33d",
+          "dependencies": [
+            {
+              "path": "Assets/Radial/User/OmniHashProbe/EmptyToProductPolicy/NativeTree.shadergraph",
+              "dependencyHash": "b6a3d023d3b97692d5e6c047fed4a33d",
+              "bytes": "5c5ceadad8a4aed2f45702cff21d7df649cb84efd3e912f829b385b9ce374e79",
+              "meta": "c15aee5f2503915fbf60b4219153046d8b4999e50407018d04e1caa658ab98f6"
+            },
+            {
+              "path": "Packages/com.omni.rendering/Runtime/Sharders/RadialWarpNode.hlsl",
+              "dependencyHash": "a85735bd211cdb16f1d9bcd42e5637de",
+              "bytes": "82b48c48ec68f52094266707cee8e8545b36637c23e183170fe2eb9e94ec1e49",
+              "meta": "aecf817ac362652499a7cfe9c124b5fcc972b9975b4c07bafde8bb24eddb3f1c"
+            },
+            {
+              "path": "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/UniversalMetadata.cs",
+              "dependencyHash": "ff0c1028f1575de15a4bbfecf96f3739",
+              "bytes": "88083201ba4b354bde926decedd11354a32b41a69e49efcd08eabe095cb15a5a",
+              "meta": "665c03a7a47eb649a052b5fce4b70fc20cde2177e6fbd7026f67e9a888a3b5d4"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Data/SubGraph/SubGraphAsset.cs",
+              "dependencyHash": "b7364fb4b8671674306cf0bf9d82fa30",
+              "bytes": "ae53b22713ccc47a060e2b2ceb1cb125d9dc31f69779fb29c487e9c3fc3219ae",
+              "meta": "967590ef051a96da3ce3cd872ccf2e4b9515c82266a6587eac3a799c1a5e48a1"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderGraphImporter.cs",
+              "dependencyHash": "cab19a30b6847cf5df1349f8fbe7ba50",
+              "bytes": "845526eaf5755990da457a95b4c38028c5d172c3f470781ac5e073670066f040",
+              "meta": "73774735365002e56ecaa55327a951b262672984c5041e493087b9a2fa1a448a"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderGraphIndexedData.cs",
+              "dependencyHash": "c9e10cbcc52e2575d17c1f798d57157a",
+              "bytes": "2d2d607d8c1fa5a76e50b1cd13dde3b703891b4eae7e8e63acea9d376143a130",
+              "meta": "329eb4dec32e44218fc2215b883d82734b46157a2f4a5ebe5376e19e596c88c5"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderGraphMetadata.cs",
+              "dependencyHash": "9579e12c7677f211ee1a50c318b1a2d1",
+              "bytes": "c86716f1ecc1257883b2c67ddcb00d612d7b302e215e8bbaeb8e919f16202385",
+              "meta": "1d971d0d921dd2abacd6fc997b2b7b787b69f5f2a67988217324adea16b8cf64"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderSubGraphImporter.cs",
+              "dependencyHash": "e7c7143d4e1629a8978a7304b61bd095",
+              "bytes": "c8b5d0fd9fb5199fa234edfb0390edcda522f2256b1b738c29e50c45a4f63de2",
+              "meta": "dca56a4352c513533da47217b49a385e54e599254e12d4001c6cdb8d4fd688e9"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderSubGraphMetadata.cs",
+              "dependencyHash": "36667574d160a53712528b7163b1bff3",
+              "bytes": "8b05fd83982e45edfd34e4349961235c679146e9564fc2ec2bef983c1ff0cdb0",
+              "meta": "b5b3cda17ed10ac1cb3e8d9ee9ccf2a6007de99045b4b75c05b5729b797a47e5"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree8Billboard.shadersubgraph",
+              "dependencyHash": "6d76a28891f4513fb3ef7145b36d7a75",
+              "bytes": "9cc03f5ee654877ea3b8db09f0745ade9d366aeaefcb20c835c4a6d0cf38b6a0",
+              "meta": "804d1f80e8fc250f26ac5ac96d94c792ead74caab9fbcb474c9166c25eb9ed19"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree8InterpolatedNormals.shadersubgraph",
+              "dependencyHash": "263de8f71f3f4818a4255a61496e2c9c",
+              "bytes": "50174aed0e7b700802498086a044833fca01dad5c8c56cc9a7d2196655f26d34",
+              "meta": "ced072d5a788cf2f1590f6208e524b69b17640ee2d48ca5e03f564bb68b2b7f2"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree9CameraFacingLeafEffect.shadersubgraph",
+              "dependencyHash": "741384304fb0bd0bbe102e79281b109d",
+              "bytes": "5466b96cd8a78660a29d7c1127db17f9711ef38cf40d2811d0e1b53474e818c1",
+              "meta": "dd1abfceef940b8987beea9785dbe0a9ca0c98d31ced663e032a1ff239f1e8dc"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+              "dependencyHash": "f7bccf78ae33b20c65f0fd89bf555ddf",
+              "bytes": "59e0fe7027192df5396d731932c5dbc0f83b274890bc866b739ef4b2b1be39d9",
+              "meta": "7ca4860cbf27af8a0434900e140af15345003b4b6bb75faa871d6d9c57b29ea8"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree9Wind.shadersubgraph",
+              "dependencyHash": "f2b657d1f0181bc929caf8aebd6eb83e",
+              "bytes": "14ca2787e60c3c4bbcc7737a77205aed41e6d711437a2e955a38a66854554b23",
+              "meta": "b6102a82d361f60140a78cae5fe30d83555f682d180bd754c44b6289f44d046e"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTreeCommon.hlsl",
+              "dependencyHash": "970a6649cb1626322bd901c9325183f8",
+              "bytes": "086788eca6e93126b2ff7b0862b278f396f88f50feffe7aa6d2dc5903e61091d",
+              "meta": "e4d24c802a4c9ab3cbc50e80e03fd1ce2ef6196aec545e6400640a0d454d2bad"
+            }
+          ],
+          "shaderDiagnostics": [
+            "Error: Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata",
+            "Warning: use of potentially uninitialized variable (OmniRadialEyeSample)",
+            "Warning: use of potentially uninitialized variable (OmniRadialObjectSample)",
+            "Warning: use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+            "Warning: use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+            "Warning: use of potentially uninitialized variable (OmniRadialObjectToLogicalViewDirection)",
+            "Warning: use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+            "Warning: use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+            "Warning: use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+            "Warning: use of potentially uninitialized variable (OmniGetLogicalObjectToWorldNormal)",
+            "Warning: use of potentially uninitialized variable (OmniGetLogicalObjectToWorldDir)",
+            "Warning: use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+            "Warning: implicit truncation of vector type"
+          ]
+        },
+        {
+          "phase": "before-product-policy",
+          "pipeline": "",
+          "graphHash": "b6a3d023d3b97692d5e6c047fed4a33d",
+          "dependencies": [
+            {
+              "path": "Assets/Radial/User/OmniHashProbe/EmptyToProductPolicy/NativeTree.shadergraph",
+              "dependencyHash": "b6a3d023d3b97692d5e6c047fed4a33d",
+              "bytes": "5c5ceadad8a4aed2f45702cff21d7df649cb84efd3e912f829b385b9ce374e79",
+              "meta": "c15aee5f2503915fbf60b4219153046d8b4999e50407018d04e1caa658ab98f6"
+            },
+            {
+              "path": "Packages/com.omni.rendering/Runtime/Sharders/RadialWarpNode.hlsl",
+              "dependencyHash": "a85735bd211cdb16f1d9bcd42e5637de",
+              "bytes": "82b48c48ec68f52094266707cee8e8545b36637c23e183170fe2eb9e94ec1e49",
+              "meta": "aecf817ac362652499a7cfe9c124b5fcc972b9975b4c07bafde8bb24eddb3f1c"
+            },
+            {
+              "path": "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/UniversalMetadata.cs",
+              "dependencyHash": "ff0c1028f1575de15a4bbfecf96f3739",
+              "bytes": "88083201ba4b354bde926decedd11354a32b41a69e49efcd08eabe095cb15a5a",
+              "meta": "665c03a7a47eb649a052b5fce4b70fc20cde2177e6fbd7026f67e9a888a3b5d4"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Data/SubGraph/SubGraphAsset.cs",
+              "dependencyHash": "b7364fb4b8671674306cf0bf9d82fa30",
+              "bytes": "ae53b22713ccc47a060e2b2ceb1cb125d9dc31f69779fb29c487e9c3fc3219ae",
+              "meta": "967590ef051a96da3ce3cd872ccf2e4b9515c82266a6587eac3a799c1a5e48a1"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderGraphImporter.cs",
+              "dependencyHash": "cab19a30b6847cf5df1349f8fbe7ba50",
+              "bytes": "845526eaf5755990da457a95b4c38028c5d172c3f470781ac5e073670066f040",
+              "meta": "73774735365002e56ecaa55327a951b262672984c5041e493087b9a2fa1a448a"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderGraphIndexedData.cs",
+              "dependencyHash": "c9e10cbcc52e2575d17c1f798d57157a",
+              "bytes": "2d2d607d8c1fa5a76e50b1cd13dde3b703891b4eae7e8e63acea9d376143a130",
+              "meta": "329eb4dec32e44218fc2215b883d82734b46157a2f4a5ebe5376e19e596c88c5"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderGraphMetadata.cs",
+              "dependencyHash": "9579e12c7677f211ee1a50c318b1a2d1",
+              "bytes": "c86716f1ecc1257883b2c67ddcb00d612d7b302e215e8bbaeb8e919f16202385",
+              "meta": "1d971d0d921dd2abacd6fc997b2b7b787b69f5f2a67988217324adea16b8cf64"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderSubGraphImporter.cs",
+              "dependencyHash": "e7c7143d4e1629a8978a7304b61bd095",
+              "bytes": "c8b5d0fd9fb5199fa234edfb0390edcda522f2256b1b738c29e50c45a4f63de2",
+              "meta": "dca56a4352c513533da47217b49a385e54e599254e12d4001c6cdb8d4fd688e9"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderSubGraphMetadata.cs",
+              "dependencyHash": "36667574d160a53712528b7163b1bff3",
+              "bytes": "8b05fd83982e45edfd34e4349961235c679146e9564fc2ec2bef983c1ff0cdb0",
+              "meta": "b5b3cda17ed10ac1cb3e8d9ee9ccf2a6007de99045b4b75c05b5729b797a47e5"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree8Billboard.shadersubgraph",
+              "dependencyHash": "6d76a28891f4513fb3ef7145b36d7a75",
+              "bytes": "9cc03f5ee654877ea3b8db09f0745ade9d366aeaefcb20c835c4a6d0cf38b6a0",
+              "meta": "804d1f80e8fc250f26ac5ac96d94c792ead74caab9fbcb474c9166c25eb9ed19"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree8InterpolatedNormals.shadersubgraph",
+              "dependencyHash": "263de8f71f3f4818a4255a61496e2c9c",
+              "bytes": "50174aed0e7b700802498086a044833fca01dad5c8c56cc9a7d2196655f26d34",
+              "meta": "ced072d5a788cf2f1590f6208e524b69b17640ee2d48ca5e03f564bb68b2b7f2"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree9CameraFacingLeafEffect.shadersubgraph",
+              "dependencyHash": "741384304fb0bd0bbe102e79281b109d",
+              "bytes": "5466b96cd8a78660a29d7c1127db17f9711ef38cf40d2811d0e1b53474e818c1",
+              "meta": "dd1abfceef940b8987beea9785dbe0a9ca0c98d31ced663e032a1ff239f1e8dc"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+              "dependencyHash": "f7bccf78ae33b20c65f0fd89bf555ddf",
+              "bytes": "59e0fe7027192df5396d731932c5dbc0f83b274890bc866b739ef4b2b1be39d9",
+              "meta": "7ca4860cbf27af8a0434900e140af15345003b4b6bb75faa871d6d9c57b29ea8"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree9Wind.shadersubgraph",
+              "dependencyHash": "f2b657d1f0181bc929caf8aebd6eb83e",
+              "bytes": "14ca2787e60c3c4bbcc7737a77205aed41e6d711437a2e955a38a66854554b23",
+              "meta": "b6102a82d361f60140a78cae5fe30d83555f682d180bd754c44b6289f44d046e"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTreeCommon.hlsl",
+              "dependencyHash": "970a6649cb1626322bd901c9325183f8",
+              "bytes": "086788eca6e93126b2ff7b0862b278f396f88f50feffe7aa6d2dc5903e61091d",
+              "meta": "e4d24c802a4c9ab3cbc50e80e03fd1ce2ef6196aec545e6400640a0d454d2bad"
+            }
+          ],
+          "shaderDiagnostics": [
+            "Error: Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata",
+            "Warning: use of potentially uninitialized variable (OmniRadialEyeSample)",
+            "Warning: use of potentially uninitialized variable (OmniRadialObjectSample)",
+            "Warning: use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+            "Warning: use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+            "Warning: use of potentially uninitialized variable (OmniRadialObjectToLogicalViewDirection)",
+            "Warning: use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+            "Warning: use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+            "Warning: use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+            "Warning: use of potentially uninitialized variable (OmniGetLogicalObjectToWorldNormal)",
+            "Warning: use of potentially uninitialized variable (OmniGetLogicalObjectToWorldDir)",
+            "Warning: use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+            "Warning: implicit truncation of vector type"
+          ]
+        },
+        {
+          "phase": "after-product-policy",
+          "pipeline": "",
+          "graphHash": "db8b699e16e0a97e426817c3f3369bb0",
+          "dependencies": [
+            {
+              "path": "Assets/Radial/User/OmniHashProbe/EmptyToProductPolicy/NativeTree.shadergraph",
+              "dependencyHash": "db8b699e16e0a97e426817c3f3369bb0",
+              "bytes": "5c5ceadad8a4aed2f45702cff21d7df649cb84efd3e912f829b385b9ce374e79",
+              "meta": "c15aee5f2503915fbf60b4219153046d8b4999e50407018d04e1caa658ab98f6"
+            },
+            {
+              "path": "Packages/com.omni.rendering/Runtime/Sharders/RadialWarpNode.hlsl",
+              "dependencyHash": "a85735bd211cdb16f1d9bcd42e5637de",
+              "bytes": "82b48c48ec68f52094266707cee8e8545b36637c23e183170fe2eb9e94ec1e49",
+              "meta": "aecf817ac362652499a7cfe9c124b5fcc972b9975b4c07bafde8bb24eddb3f1c"
+            },
+            {
+              "path": "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/UniversalMetadata.cs",
+              "dependencyHash": "ff0c1028f1575de15a4bbfecf96f3739",
+              "bytes": "88083201ba4b354bde926decedd11354a32b41a69e49efcd08eabe095cb15a5a",
+              "meta": "665c03a7a47eb649a052b5fce4b70fc20cde2177e6fbd7026f67e9a888a3b5d4"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Data/SubGraph/SubGraphAsset.cs",
+              "dependencyHash": "b7364fb4b8671674306cf0bf9d82fa30",
+              "bytes": "ae53b22713ccc47a060e2b2ceb1cb125d9dc31f69779fb29c487e9c3fc3219ae",
+              "meta": "967590ef051a96da3ce3cd872ccf2e4b9515c82266a6587eac3a799c1a5e48a1"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderGraphImporter.cs",
+              "dependencyHash": "cab19a30b6847cf5df1349f8fbe7ba50",
+              "bytes": "845526eaf5755990da457a95b4c38028c5d172c3f470781ac5e073670066f040",
+              "meta": "73774735365002e56ecaa55327a951b262672984c5041e493087b9a2fa1a448a"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderGraphIndexedData.cs",
+              "dependencyHash": "c9e10cbcc52e2575d17c1f798d57157a",
+              "bytes": "2d2d607d8c1fa5a76e50b1cd13dde3b703891b4eae7e8e63acea9d376143a130",
+              "meta": "329eb4dec32e44218fc2215b883d82734b46157a2f4a5ebe5376e19e596c88c5"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderGraphMetadata.cs",
+              "dependencyHash": "9579e12c7677f211ee1a50c318b1a2d1",
+              "bytes": "c86716f1ecc1257883b2c67ddcb00d612d7b302e215e8bbaeb8e919f16202385",
+              "meta": "1d971d0d921dd2abacd6fc997b2b7b787b69f5f2a67988217324adea16b8cf64"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderSubGraphImporter.cs",
+              "dependencyHash": "e7c7143d4e1629a8978a7304b61bd095",
+              "bytes": "c8b5d0fd9fb5199fa234edfb0390edcda522f2256b1b738c29e50c45a4f63de2",
+              "meta": "dca56a4352c513533da47217b49a385e54e599254e12d4001c6cdb8d4fd688e9"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderSubGraphMetadata.cs",
+              "dependencyHash": "36667574d160a53712528b7163b1bff3",
+              "bytes": "8b05fd83982e45edfd34e4349961235c679146e9564fc2ec2bef983c1ff0cdb0",
+              "meta": "b5b3cda17ed10ac1cb3e8d9ee9ccf2a6007de99045b4b75c05b5729b797a47e5"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree8Billboard.shadersubgraph",
+              "dependencyHash": "6d76a28891f4513fb3ef7145b36d7a75",
+              "bytes": "9cc03f5ee654877ea3b8db09f0745ade9d366aeaefcb20c835c4a6d0cf38b6a0",
+              "meta": "804d1f80e8fc250f26ac5ac96d94c792ead74caab9fbcb474c9166c25eb9ed19"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree8InterpolatedNormals.shadersubgraph",
+              "dependencyHash": "263de8f71f3f4818a4255a61496e2c9c",
+              "bytes": "50174aed0e7b700802498086a044833fca01dad5c8c56cc9a7d2196655f26d34",
+              "meta": "ced072d5a788cf2f1590f6208e524b69b17640ee2d48ca5e03f564bb68b2b7f2"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree9CameraFacingLeafEffect.shadersubgraph",
+              "dependencyHash": "741384304fb0bd0bbe102e79281b109d",
+              "bytes": "5466b96cd8a78660a29d7c1127db17f9711ef38cf40d2811d0e1b53474e818c1",
+              "meta": "dd1abfceef940b8987beea9785dbe0a9ca0c98d31ced663e032a1ff239f1e8dc"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+              "dependencyHash": "f7bccf78ae33b20c65f0fd89bf555ddf",
+              "bytes": "59e0fe7027192df5396d731932c5dbc0f83b274890bc866b739ef4b2b1be39d9",
+              "meta": "7ca4860cbf27af8a0434900e140af15345003b4b6bb75faa871d6d9c57b29ea8"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree9Wind.shadersubgraph",
+              "dependencyHash": "f2b657d1f0181bc929caf8aebd6eb83e",
+              "bytes": "14ca2787e60c3c4bbcc7737a77205aed41e6d711437a2e955a38a66854554b23",
+              "meta": "b6102a82d361f60140a78cae5fe30d83555f682d180bd754c44b6289f44d046e"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTreeCommon.hlsl",
+              "dependencyHash": "970a6649cb1626322bd901c9325183f8",
+              "bytes": "086788eca6e93126b2ff7b0862b278f396f88f50feffe7aa6d2dc5903e61091d",
+              "meta": "e4d24c802a4c9ab3cbc50e80e03fd1ce2ef6196aec545e6400640a0d454d2bad"
+            }
+          ],
+          "shaderDiagnostics": [
+            "Warning: implicit truncation of vector type"
+          ]
+        }
+      ]
+    }
+  },
+  "candidate": {
+    "execution": {
+      "exitCode": 0,
+      "started": "2026-11-05T10:21:40.412628+00:00",
+      "ended": "2026-11-05T10:23:08.748382+00:00",
+      "log": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-directdraw-policy-import-state-ab-06-result\\results\\candidate\\candidate.log",
+      "compileErrors": [],
+      "tundraSuccessCount": 3,
+      "lastTundraSuccess": 360552,
+      "lastCompileError": -1,
+      "args": [
+        "G:\\Unity\\Editors\\6000.6.8f1\\Editor\\Unity.exe",
+        "-batchmode",
+        "-projectPath",
+        "F:\\CodexTemp\\OmniSampleAcceptance\\20261105-policy-probe06",
+        "-logFile",
+        "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-directdraw-policy-import-state-ab-06-result\\results\\candidate\\candidate.log",
+        "-job-worker-count",
+        "4",
+        "-background-job-worker-count",
+        "2",
+        "-acceptanceOutput",
+        "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-directdraw-policy-import-state-ab-06-result\\results\\candidate",
+        "-acceptanceStep",
+        "candidate",
+        "-force-d3d12",
+        "-executeMethod",
+        "PolicyGraphFixture.Run",
+        "-hashProbeReport",
+        "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-directdraw-policy-import-state-ab-06-result\\candidate.json"
+      ]
+    },
+    "bodyCompleted": true,
+    "pipelineRestored": true,
+    "unexpectedErrors": [],
+    "case": {
+      "name": "EmptyToProductPolicy",
+      "generationPipeline": "",
+      "importPipeline": "",
+      "graph": "Assets/Radial/User/OmniHashProbe/EmptyToProductPolicy/NativeTree.shadergraph",
+      "sourceMaterial": "Assets/OmniHashProbe/EmptyToProductPolicy/Source.mat",
+      "reason": "Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata",
+      "directDraw": true,
+      "passes": [
+        "ForwardLit",
+        "GBuffer",
+        "ShadowCaster",
+        "MotionVectors",
+        "DepthOnly",
+        "DepthNormals",
+        "Meta",
+        "SceneSelectionPass",
+        "ScenePickingPass",
+        "Universal 2D"
+      ],
+      "policySucceeded": true,
+      "policyFailureObserved": false,
+      "normalPassesPassed": true,
+      "badDotsRedetected": true,
+      "bundle": {
+        "label": "SamePipelineImport",
+        "returned": true,
+        "targetNormal": 24,
+        "targetDots": 0,
+        "dotsRemoved": 20,
+        "controlDots": 20,
+        "inputVariants": 2920,
+        "selected": [
+          "control:ForwardLit:Vertex:_CLUSTER_LIGHT_LOOP,_LIGHT_LAYERS,_MAIN_LIGHT_SHADOWS",
+          "control:ForwardLit:Vertex:_CLUSTER_LIGHT_LOOP,_LIGHT_LAYERS,_MAIN_LIGHT_SHADOWS,DOTS_INSTANCING_ON",
+          "control:ForwardLit:Vertex:_CLUSTER_LIGHT_LOOP,_LIGHT_LAYERS,_MAIN_LIGHT_SHADOWS",
+          "control:ForwardLit:Vertex:_CLUSTER_LIGHT_LOOP,_LIGHT_LAYERS,_MAIN_LIGHT_SHADOWS,DOTS_INSTANCING_ON",
+          "control:ForwardLit:Fragment:_CLUSTER_LIGHT_LOOP,_LIGHT_COOKIES,_LIGHT_LAYERS,_MAIN_LIGHT_SHADOWS_CASCADE,_REFLECTION_PROBE_ATLAS,_REFLECTION_PROBE_BLENDING,_REFLECTION_PROBE_BOX_PROJECTION,DIRLIGHTMAP_COMBINED,FOG_LINEAR,INSTANCING_ON,LIGHTMAP_ON,LIGHTMAP_SHADOW_MIXING,LOD_FADE_CROSSFADE,REFLECTION_PROBE_ROTATION,SHADOWS_SHADOWMASK",
+          "control:ForwardLit:Fragment:_CLUSTER_LIGHT_LOOP,_LIGHT_COOKIES,_LIGHT_LAYERS,_MAIN_LIGHT_SHADOWS_CASCADE,_REFLECTION_PROBE_ATLAS,_REFLECTION_PROBE_BLENDING,_REFLECTION_PROBE_BOX_PROJECTION,DIRLIGHTMAP_COMBINED,DOTS_INSTANCING_ON,FOG_LINEAR,LIGHTMAP_ON,LIGHTMAP_SHADOW_MIXING,LOD_FADE_CROSSFADE,REFLECTION_PROBE_ROTATION,SHADOWS_SHADOWMASK",
+          "control:ForwardLit:Fragment:_CLUSTER_LIGHT_LOOP,_LIGHT_COOKIES,_LIGHT_LAYERS,_MAIN_LIGHT_SHADOWS_CASCADE,_REFLECTION_PROBE_ATLAS,_REFLECTION_PROBE_BLENDING,_REFLECTION_PROBE_BOX_PROJECTION,DIRLIGHTMAP_COMBINED,FOG_LINEAR,INSTANCING_ON,LIGHTMAP_ON,LIGHTMAP_SHADOW_MIXING,LOD_FADE_CROSSFADE,REFLECTION_PROBE_ROTATION,SHADOWS_SHADOWMASK",
+          "control:ForwardLit:Fragment:_CLUSTER_LIGHT_LOOP,_LIGHT_COOKIES,_LIGHT_LAYERS,_MAIN_LIGHT_SHADOWS_CASCADE,_REFLECTION_PROBE_ATLAS,_REFLECTION_PROBE_BLENDING,_REFLECTION_PROBE_BOX_PROJECTION,DIRLIGHTMAP_COMBINED,DOTS_INSTANCING_ON,FOG_LINEAR,LIGHTMAP_ON,LIGHTMAP_SHADOW_MIXING,LOD_FADE_CROSSFADE,REFLECTION_PROBE_ROTATION,SHADOWS_SHADOWMASK",
+          "control:ShadowCaster:Vertex:",
+          "control:ShadowCaster:Vertex:DOTS_INSTANCING_ON",
+          "control:ShadowCaster:Vertex:",
+          "control:ShadowCaster:Vertex:DOTS_INSTANCING_ON",
+          "control:ShadowCaster:Fragment:",
+          "control:ShadowCaster:Fragment:DOTS_INSTANCING_ON",
+          "control:ShadowCaster:Fragment:",
+          "control:ShadowCaster:Fragment:DOTS_INSTANCING_ON",
+          "control:DepthOnly:Vertex:",
+          "control:DepthOnly:Vertex:DOTS_INSTANCING_ON",
+          "control:DepthOnly:Vertex:",
+          "control:DepthOnly:Vertex:DOTS_INSTANCING_ON",
+          "control:DepthOnly:Fragment:",
+          "control:DepthOnly:Fragment:DOTS_INSTANCING_ON",
+          "control:DepthOnly:Fragment:",
+          "control:DepthOnly:Fragment:DOTS_INSTANCING_ON",
+          "control:DepthNormals:Vertex:",
+          "control:DepthNormals:Vertex:DOTS_INSTANCING_ON",
+          "control:DepthNormals:Vertex:",
+          "control:DepthNormals:Vertex:DOTS_INSTANCING_ON",
+          "control:DepthNormals:Fragment:",
+          "control:DepthNormals:Fragment:DOTS_INSTANCING_ON",
+          "control:DepthNormals:Fragment:",
+          "control:DepthNormals:Fragment:DOTS_INSTANCING_ON",
+          "control:MotionVectors:Vertex:",
+          "control:MotionVectors:Vertex:DOTS_INSTANCING_ON",
+          "control:MotionVectors:Vertex:",
+          "control:MotionVectors:Vertex:DOTS_INSTANCING_ON",
+          "control:MotionVectors:Fragment:",
+          "control:MotionVectors:Fragment:DOTS_INSTANCING_ON",
+          "control:MotionVectors:Fragment:",
+          "control:MotionVectors:Fragment:DOTS_INSTANCING_ON",
+          "target:ForwardLit:Vertex:_CLUSTER_LIGHT_LOOP,_MAIN_LIGHT_SHADOWS,_WIND_SHARED,REFLECTION_PROBE_ROTATION",
+          "target:ForwardLit:Vertex:_CLUSTER_LIGHT_LOOP,_MAIN_LIGHT_SHADOWS,_WIND_SHARED,REFLECTION_PROBE_ROTATION",
+          "target:ForwardLit:Fragment:_BACKFACE_NORMAL_MODE_MIRROR,_CLUSTER_LIGHT_LOOP,_LIGHT_COOKIES,_LIGHT_LAYERS,_MAIN_LIGHT_SHADOWS_CASCADE,_REFLECTION_PROBE_ATLAS,_REFLECTION_PROBE_BLENDING,_REFLECTION_PROBE_BOX_PROJECTION,DIRLIGHTMAP_COMBINED,FOG_LINEAR,LIGHTMAP_ON,LIGHTMAP_SHADOW_MIXING,LOD_FADE_CROSSFADE,REFLECTION_PROBE_ROTATION,SHADOWS_SHADOWMASK",
+          "target:ForwardLit:Fragment:_BACKFACE_NORMAL_MODE_MIRROR,_CLUSTER_LIGHT_LOOP,_LIGHT_COOKIES,_LIGHT_LAYERS,_MAIN_LIGHT_SHADOWS_CASCADE,_REFLECTION_PROBE_ATLAS,_REFLECTION_PROBE_BLENDING,_REFLECTION_PROBE_BOX_PROJECTION,DIRLIGHTMAP_COMBINED,FOG_LINEAR,LIGHTMAP_ON,LIGHTMAP_SHADOW_MIXING,LOD_FADE_CROSSFADE,REFLECTION_PROBE_ROTATION,SHADOWS_SHADOWMASK",
+          "target:ShadowCaster:Vertex:_WIND_SHARED",
+          "target:ShadowCaster:Vertex:_WIND_SHARED",
+          "target:ShadowCaster:Fragment:_BACKFACE_NORMAL_MODE_FLIP",
+          "target:ShadowCaster:Fragment:_BACKFACE_NORMAL_MODE_FLIP",
+          "target:MotionVectors:Vertex:_WIND_SHARED",
+          "target:MotionVectors:Vertex:_WIND_SHARED",
+          "target:MotionVectors:Fragment:_BACKFACE_NORMAL_MODE_FLIP",
+          "target:MotionVectors:Fragment:_BACKFACE_NORMAL_MODE_FLIP",
+          "target:DepthOnly:Vertex:_WIND_SHARED",
+          "target:DepthOnly:Vertex:_WIND_SHARED",
+          "target:DepthOnly:Fragment:_BACKFACE_NORMAL_MODE_FLIP",
+          "target:DepthOnly:Fragment:_BACKFACE_NORMAL_MODE_FLIP",
+          "target:DepthNormals:Vertex:_WIND_SHARED",
+          "target:DepthNormals:Vertex:_WIND_SHARED",
+          "target:DepthNormals:Fragment:_BACKFACE_NORMAL_MODE_FLIP",
+          "target:DepthNormals:Fragment:_BACKFACE_NORMAL_MODE_FLIP",
+          "target:Universal 2D:Vertex:_WIND_SHARED",
+          "target:Universal 2D:Vertex:_WIND_SHARED",
+          "target:Universal 2D:Fragment:_BACKFACE_NORMAL_MODE_FLIP",
+          "target:Universal 2D:Fragment:_BACKFACE_NORMAL_MODE_FLIP"
+        ],
+        "errors": []
+      },
+      "snapshots": [
+        {
+          "phase": "after-conversion",
+          "pipeline": "",
+          "graphHash": "b6a3d023d3b97692d5e6c047fed4a33d",
+          "dependencies": [
+            {
+              "path": "Assets/Radial/User/OmniHashProbe/EmptyToProductPolicy/NativeTree.shadergraph",
+              "dependencyHash": "b6a3d023d3b97692d5e6c047fed4a33d",
+              "bytes": "5c5ceadad8a4aed2f45702cff21d7df649cb84efd3e912f829b385b9ce374e79",
+              "meta": "c15aee5f2503915fbf60b4219153046d8b4999e50407018d04e1caa658ab98f6"
+            },
+            {
+              "path": "Packages/com.omni.rendering/Runtime/Sharders/RadialWarpNode.hlsl",
+              "dependencyHash": "a85735bd211cdb16f1d9bcd42e5637de",
+              "bytes": "82b48c48ec68f52094266707cee8e8545b36637c23e183170fe2eb9e94ec1e49",
+              "meta": "aecf817ac362652499a7cfe9c124b5fcc972b9975b4c07bafde8bb24eddb3f1c"
+            },
+            {
+              "path": "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/UniversalMetadata.cs",
+              "dependencyHash": "ff0c1028f1575de15a4bbfecf96f3739",
+              "bytes": "88083201ba4b354bde926decedd11354a32b41a69e49efcd08eabe095cb15a5a",
+              "meta": "665c03a7a47eb649a052b5fce4b70fc20cde2177e6fbd7026f67e9a888a3b5d4"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Data/SubGraph/SubGraphAsset.cs",
+              "dependencyHash": "b7364fb4b8671674306cf0bf9d82fa30",
+              "bytes": "ae53b22713ccc47a060e2b2ceb1cb125d9dc31f69779fb29c487e9c3fc3219ae",
+              "meta": "967590ef051a96da3ce3cd872ccf2e4b9515c82266a6587eac3a799c1a5e48a1"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderGraphImporter.cs",
+              "dependencyHash": "cab19a30b6847cf5df1349f8fbe7ba50",
+              "bytes": "845526eaf5755990da457a95b4c38028c5d172c3f470781ac5e073670066f040",
+              "meta": "73774735365002e56ecaa55327a951b262672984c5041e493087b9a2fa1a448a"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderGraphIndexedData.cs",
+              "dependencyHash": "c9e10cbcc52e2575d17c1f798d57157a",
+              "bytes": "2d2d607d8c1fa5a76e50b1cd13dde3b703891b4eae7e8e63acea9d376143a130",
+              "meta": "329eb4dec32e44218fc2215b883d82734b46157a2f4a5ebe5376e19e596c88c5"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderGraphMetadata.cs",
+              "dependencyHash": "9579e12c7677f211ee1a50c318b1a2d1",
+              "bytes": "c86716f1ecc1257883b2c67ddcb00d612d7b302e215e8bbaeb8e919f16202385",
+              "meta": "1d971d0d921dd2abacd6fc997b2b7b787b69f5f2a67988217324adea16b8cf64"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderSubGraphImporter.cs",
+              "dependencyHash": "e7c7143d4e1629a8978a7304b61bd095",
+              "bytes": "c8b5d0fd9fb5199fa234edfb0390edcda522f2256b1b738c29e50c45a4f63de2",
+              "meta": "dca56a4352c513533da47217b49a385e54e599254e12d4001c6cdb8d4fd688e9"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderSubGraphMetadata.cs",
+              "dependencyHash": "36667574d160a53712528b7163b1bff3",
+              "bytes": "8b05fd83982e45edfd34e4349961235c679146e9564fc2ec2bef983c1ff0cdb0",
+              "meta": "b5b3cda17ed10ac1cb3e8d9ee9ccf2a6007de99045b4b75c05b5729b797a47e5"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree8Billboard.shadersubgraph",
+              "dependencyHash": "6d76a28891f4513fb3ef7145b36d7a75",
+              "bytes": "9cc03f5ee654877ea3b8db09f0745ade9d366aeaefcb20c835c4a6d0cf38b6a0",
+              "meta": "804d1f80e8fc250f26ac5ac96d94c792ead74caab9fbcb474c9166c25eb9ed19"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree8InterpolatedNormals.shadersubgraph",
+              "dependencyHash": "263de8f71f3f4818a4255a61496e2c9c",
+              "bytes": "50174aed0e7b700802498086a044833fca01dad5c8c56cc9a7d2196655f26d34",
+              "meta": "ced072d5a788cf2f1590f6208e524b69b17640ee2d48ca5e03f564bb68b2b7f2"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree9CameraFacingLeafEffect.shadersubgraph",
+              "dependencyHash": "741384304fb0bd0bbe102e79281b109d",
+              "bytes": "5466b96cd8a78660a29d7c1127db17f9711ef38cf40d2811d0e1b53474e818c1",
+              "meta": "dd1abfceef940b8987beea9785dbe0a9ca0c98d31ced663e032a1ff239f1e8dc"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+              "dependencyHash": "f7bccf78ae33b20c65f0fd89bf555ddf",
+              "bytes": "59e0fe7027192df5396d731932c5dbc0f83b274890bc866b739ef4b2b1be39d9",
+              "meta": "7ca4860cbf27af8a0434900e140af15345003b4b6bb75faa871d6d9c57b29ea8"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree9Wind.shadersubgraph",
+              "dependencyHash": "f2b657d1f0181bc929caf8aebd6eb83e",
+              "bytes": "14ca2787e60c3c4bbcc7737a77205aed41e6d711437a2e955a38a66854554b23",
+              "meta": "b6102a82d361f60140a78cae5fe30d83555f682d180bd754c44b6289f44d046e"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTreeCommon.hlsl",
+              "dependencyHash": "970a6649cb1626322bd901c9325183f8",
+              "bytes": "086788eca6e93126b2ff7b0862b278f396f88f50feffe7aa6d2dc5903e61091d",
+              "meta": "e4d24c802a4c9ab3cbc50e80e03fd1ce2ef6196aec545e6400640a0d454d2bad"
+            }
+          ],
+          "shaderDiagnostics": []
+        },
+        {
+          "phase": "after-saved-compile-decision",
+          "pipeline": "",
+          "graphHash": "b6a3d023d3b97692d5e6c047fed4a33d",
+          "dependencies": [
+            {
+              "path": "Assets/Radial/User/OmniHashProbe/EmptyToProductPolicy/NativeTree.shadergraph",
+              "dependencyHash": "b6a3d023d3b97692d5e6c047fed4a33d",
+              "bytes": "5c5ceadad8a4aed2f45702cff21d7df649cb84efd3e912f829b385b9ce374e79",
+              "meta": "c15aee5f2503915fbf60b4219153046d8b4999e50407018d04e1caa658ab98f6"
+            },
+            {
+              "path": "Packages/com.omni.rendering/Runtime/Sharders/RadialWarpNode.hlsl",
+              "dependencyHash": "a85735bd211cdb16f1d9bcd42e5637de",
+              "bytes": "82b48c48ec68f52094266707cee8e8545b36637c23e183170fe2eb9e94ec1e49",
+              "meta": "aecf817ac362652499a7cfe9c124b5fcc972b9975b4c07bafde8bb24eddb3f1c"
+            },
+            {
+              "path": "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/UniversalMetadata.cs",
+              "dependencyHash": "ff0c1028f1575de15a4bbfecf96f3739",
+              "bytes": "88083201ba4b354bde926decedd11354a32b41a69e49efcd08eabe095cb15a5a",
+              "meta": "665c03a7a47eb649a052b5fce4b70fc20cde2177e6fbd7026f67e9a888a3b5d4"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Data/SubGraph/SubGraphAsset.cs",
+              "dependencyHash": "b7364fb4b8671674306cf0bf9d82fa30",
+              "bytes": "ae53b22713ccc47a060e2b2ceb1cb125d9dc31f69779fb29c487e9c3fc3219ae",
+              "meta": "967590ef051a96da3ce3cd872ccf2e4b9515c82266a6587eac3a799c1a5e48a1"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderGraphImporter.cs",
+              "dependencyHash": "cab19a30b6847cf5df1349f8fbe7ba50",
+              "bytes": "845526eaf5755990da457a95b4c38028c5d172c3f470781ac5e073670066f040",
+              "meta": "73774735365002e56ecaa55327a951b262672984c5041e493087b9a2fa1a448a"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderGraphIndexedData.cs",
+              "dependencyHash": "c9e10cbcc52e2575d17c1f798d57157a",
+              "bytes": "2d2d607d8c1fa5a76e50b1cd13dde3b703891b4eae7e8e63acea9d376143a130",
+              "meta": "329eb4dec32e44218fc2215b883d82734b46157a2f4a5ebe5376e19e596c88c5"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderGraphMetadata.cs",
+              "dependencyHash": "9579e12c7677f211ee1a50c318b1a2d1",
+              "bytes": "c86716f1ecc1257883b2c67ddcb00d612d7b302e215e8bbaeb8e919f16202385",
+              "meta": "1d971d0d921dd2abacd6fc997b2b7b787b69f5f2a67988217324adea16b8cf64"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderSubGraphImporter.cs",
+              "dependencyHash": "e7c7143d4e1629a8978a7304b61bd095",
+              "bytes": "c8b5d0fd9fb5199fa234edfb0390edcda522f2256b1b738c29e50c45a4f63de2",
+              "meta": "dca56a4352c513533da47217b49a385e54e599254e12d4001c6cdb8d4fd688e9"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderSubGraphMetadata.cs",
+              "dependencyHash": "36667574d160a53712528b7163b1bff3",
+              "bytes": "8b05fd83982e45edfd34e4349961235c679146e9564fc2ec2bef983c1ff0cdb0",
+              "meta": "b5b3cda17ed10ac1cb3e8d9ee9ccf2a6007de99045b4b75c05b5729b797a47e5"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree8Billboard.shadersubgraph",
+              "dependencyHash": "6d76a28891f4513fb3ef7145b36d7a75",
+              "bytes": "9cc03f5ee654877ea3b8db09f0745ade9d366aeaefcb20c835c4a6d0cf38b6a0",
+              "meta": "804d1f80e8fc250f26ac5ac96d94c792ead74caab9fbcb474c9166c25eb9ed19"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree8InterpolatedNormals.shadersubgraph",
+              "dependencyHash": "263de8f71f3f4818a4255a61496e2c9c",
+              "bytes": "50174aed0e7b700802498086a044833fca01dad5c8c56cc9a7d2196655f26d34",
+              "meta": "ced072d5a788cf2f1590f6208e524b69b17640ee2d48ca5e03f564bb68b2b7f2"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree9CameraFacingLeafEffect.shadersubgraph",
+              "dependencyHash": "741384304fb0bd0bbe102e79281b109d",
+              "bytes": "5466b96cd8a78660a29d7c1127db17f9711ef38cf40d2811d0e1b53474e818c1",
+              "meta": "dd1abfceef940b8987beea9785dbe0a9ca0c98d31ced663e032a1ff239f1e8dc"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+              "dependencyHash": "f7bccf78ae33b20c65f0fd89bf555ddf",
+              "bytes": "59e0fe7027192df5396d731932c5dbc0f83b274890bc866b739ef4b2b1be39d9",
+              "meta": "7ca4860cbf27af8a0434900e140af15345003b4b6bb75faa871d6d9c57b29ea8"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree9Wind.shadersubgraph",
+              "dependencyHash": "f2b657d1f0181bc929caf8aebd6eb83e",
+              "bytes": "14ca2787e60c3c4bbcc7737a77205aed41e6d711437a2e955a38a66854554b23",
+              "meta": "b6102a82d361f60140a78cae5fe30d83555f682d180bd754c44b6289f44d046e"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTreeCommon.hlsl",
+              "dependencyHash": "970a6649cb1626322bd901c9325183f8",
+              "bytes": "086788eca6e93126b2ff7b0862b278f396f88f50feffe7aa6d2dc5903e61091d",
+              "meta": "e4d24c802a4c9ab3cbc50e80e03fd1ce2ef6196aec545e6400640a0d454d2bad"
+            }
+          ],
+          "shaderDiagnostics": [
+            "Error: Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata",
+            "Warning: use of potentially uninitialized variable (OmniRadialEyeSample)",
+            "Warning: use of potentially uninitialized variable (OmniRadialObjectSample)",
+            "Warning: use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+            "Warning: use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+            "Warning: use of potentially uninitialized variable (OmniRadialObjectToLogicalViewDirection)",
+            "Warning: use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+            "Warning: use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+            "Warning: use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+            "Warning: use of potentially uninitialized variable (OmniGetLogicalObjectToWorldNormal)",
+            "Warning: use of potentially uninitialized variable (OmniGetLogicalObjectToWorldDir)",
+            "Warning: use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+            "Warning: implicit truncation of vector type"
+          ]
+        },
+        {
+          "phase": "before-product-policy",
+          "pipeline": "",
+          "graphHash": "b6a3d023d3b97692d5e6c047fed4a33d",
+          "dependencies": [
+            {
+              "path": "Assets/Radial/User/OmniHashProbe/EmptyToProductPolicy/NativeTree.shadergraph",
+              "dependencyHash": "b6a3d023d3b97692d5e6c047fed4a33d",
+              "bytes": "5c5ceadad8a4aed2f45702cff21d7df649cb84efd3e912f829b385b9ce374e79",
+              "meta": "c15aee5f2503915fbf60b4219153046d8b4999e50407018d04e1caa658ab98f6"
+            },
+            {
+              "path": "Packages/com.omni.rendering/Runtime/Sharders/RadialWarpNode.hlsl",
+              "dependencyHash": "a85735bd211cdb16f1d9bcd42e5637de",
+              "bytes": "82b48c48ec68f52094266707cee8e8545b36637c23e183170fe2eb9e94ec1e49",
+              "meta": "aecf817ac362652499a7cfe9c124b5fcc972b9975b4c07bafde8bb24eddb3f1c"
+            },
+            {
+              "path": "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/UniversalMetadata.cs",
+              "dependencyHash": "ff0c1028f1575de15a4bbfecf96f3739",
+              "bytes": "88083201ba4b354bde926decedd11354a32b41a69e49efcd08eabe095cb15a5a",
+              "meta": "665c03a7a47eb649a052b5fce4b70fc20cde2177e6fbd7026f67e9a888a3b5d4"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Data/SubGraph/SubGraphAsset.cs",
+              "dependencyHash": "b7364fb4b8671674306cf0bf9d82fa30",
+              "bytes": "ae53b22713ccc47a060e2b2ceb1cb125d9dc31f69779fb29c487e9c3fc3219ae",
+              "meta": "967590ef051a96da3ce3cd872ccf2e4b9515c82266a6587eac3a799c1a5e48a1"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderGraphImporter.cs",
+              "dependencyHash": "cab19a30b6847cf5df1349f8fbe7ba50",
+              "bytes": "845526eaf5755990da457a95b4c38028c5d172c3f470781ac5e073670066f040",
+              "meta": "73774735365002e56ecaa55327a951b262672984c5041e493087b9a2fa1a448a"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderGraphIndexedData.cs",
+              "dependencyHash": "c9e10cbcc52e2575d17c1f798d57157a",
+              "bytes": "2d2d607d8c1fa5a76e50b1cd13dde3b703891b4eae7e8e63acea9d376143a130",
+              "meta": "329eb4dec32e44218fc2215b883d82734b46157a2f4a5ebe5376e19e596c88c5"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderGraphMetadata.cs",
+              "dependencyHash": "9579e12c7677f211ee1a50c318b1a2d1",
+              "bytes": "c86716f1ecc1257883b2c67ddcb00d612d7b302e215e8bbaeb8e919f16202385",
+              "meta": "1d971d0d921dd2abacd6fc997b2b7b787b69f5f2a67988217324adea16b8cf64"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderSubGraphImporter.cs",
+              "dependencyHash": "e7c7143d4e1629a8978a7304b61bd095",
+              "bytes": "c8b5d0fd9fb5199fa234edfb0390edcda522f2256b1b738c29e50c45a4f63de2",
+              "meta": "dca56a4352c513533da47217b49a385e54e599254e12d4001c6cdb8d4fd688e9"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderSubGraphMetadata.cs",
+              "dependencyHash": "36667574d160a53712528b7163b1bff3",
+              "bytes": "8b05fd83982e45edfd34e4349961235c679146e9564fc2ec2bef983c1ff0cdb0",
+              "meta": "b5b3cda17ed10ac1cb3e8d9ee9ccf2a6007de99045b4b75c05b5729b797a47e5"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree8Billboard.shadersubgraph",
+              "dependencyHash": "6d76a28891f4513fb3ef7145b36d7a75",
+              "bytes": "9cc03f5ee654877ea3b8db09f0745ade9d366aeaefcb20c835c4a6d0cf38b6a0",
+              "meta": "804d1f80e8fc250f26ac5ac96d94c792ead74caab9fbcb474c9166c25eb9ed19"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree8InterpolatedNormals.shadersubgraph",
+              "dependencyHash": "263de8f71f3f4818a4255a61496e2c9c",
+              "bytes": "50174aed0e7b700802498086a044833fca01dad5c8c56cc9a7d2196655f26d34",
+              "meta": "ced072d5a788cf2f1590f6208e524b69b17640ee2d48ca5e03f564bb68b2b7f2"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree9CameraFacingLeafEffect.shadersubgraph",
+              "dependencyHash": "741384304fb0bd0bbe102e79281b109d",
+              "bytes": "5466b96cd8a78660a29d7c1127db17f9711ef38cf40d2811d0e1b53474e818c1",
+              "meta": "dd1abfceef940b8987beea9785dbe0a9ca0c98d31ced663e032a1ff239f1e8dc"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+              "dependencyHash": "f7bccf78ae33b20c65f0fd89bf555ddf",
+              "bytes": "59e0fe7027192df5396d731932c5dbc0f83b274890bc866b739ef4b2b1be39d9",
+              "meta": "7ca4860cbf27af8a0434900e140af15345003b4b6bb75faa871d6d9c57b29ea8"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree9Wind.shadersubgraph",
+              "dependencyHash": "f2b657d1f0181bc929caf8aebd6eb83e",
+              "bytes": "14ca2787e60c3c4bbcc7737a77205aed41e6d711437a2e955a38a66854554b23",
+              "meta": "b6102a82d361f60140a78cae5fe30d83555f682d180bd754c44b6289f44d046e"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTreeCommon.hlsl",
+              "dependencyHash": "970a6649cb1626322bd901c9325183f8",
+              "bytes": "086788eca6e93126b2ff7b0862b278f396f88f50feffe7aa6d2dc5903e61091d",
+              "meta": "e4d24c802a4c9ab3cbc50e80e03fd1ce2ef6196aec545e6400640a0d454d2bad"
+            }
+          ],
+          "shaderDiagnostics": [
+            "Error: Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata",
+            "Warning: use of potentially uninitialized variable (OmniRadialEyeSample)",
+            "Warning: use of potentially uninitialized variable (OmniRadialObjectSample)",
+            "Warning: use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+            "Warning: use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+            "Warning: use of potentially uninitialized variable (OmniRadialObjectToLogicalViewDirection)",
+            "Warning: use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+            "Warning: use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+            "Warning: use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+            "Warning: use of potentially uninitialized variable (OmniGetLogicalObjectToWorldNormal)",
+            "Warning: use of potentially uninitialized variable (OmniGetLogicalObjectToWorldDir)",
+            "Warning: use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+            "Warning: implicit truncation of vector type"
+          ]
+        },
+        {
+          "phase": "after-product-policy",
+          "pipeline": "",
+          "graphHash": "b6a3d023d3b97692d5e6c047fed4a33d",
+          "dependencies": [
+            {
+              "path": "Assets/Radial/User/OmniHashProbe/EmptyToProductPolicy/NativeTree.shadergraph",
+              "dependencyHash": "b6a3d023d3b97692d5e6c047fed4a33d",
+              "bytes": "5c5ceadad8a4aed2f45702cff21d7df649cb84efd3e912f829b385b9ce374e79",
+              "meta": "c15aee5f2503915fbf60b4219153046d8b4999e50407018d04e1caa658ab98f6"
+            },
+            {
+              "path": "Packages/com.omni.rendering/Runtime/Sharders/RadialWarpNode.hlsl",
+              "dependencyHash": "a85735bd211cdb16f1d9bcd42e5637de",
+              "bytes": "82b48c48ec68f52094266707cee8e8545b36637c23e183170fe2eb9e94ec1e49",
+              "meta": "aecf817ac362652499a7cfe9c124b5fcc972b9975b4c07bafde8bb24eddb3f1c"
+            },
+            {
+              "path": "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/UniversalMetadata.cs",
+              "dependencyHash": "ff0c1028f1575de15a4bbfecf96f3739",
+              "bytes": "88083201ba4b354bde926decedd11354a32b41a69e49efcd08eabe095cb15a5a",
+              "meta": "665c03a7a47eb649a052b5fce4b70fc20cde2177e6fbd7026f67e9a888a3b5d4"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Data/SubGraph/SubGraphAsset.cs",
+              "dependencyHash": "b7364fb4b8671674306cf0bf9d82fa30",
+              "bytes": "ae53b22713ccc47a060e2b2ceb1cb125d9dc31f69779fb29c487e9c3fc3219ae",
+              "meta": "967590ef051a96da3ce3cd872ccf2e4b9515c82266a6587eac3a799c1a5e48a1"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderGraphImporter.cs",
+              "dependencyHash": "cab19a30b6847cf5df1349f8fbe7ba50",
+              "bytes": "845526eaf5755990da457a95b4c38028c5d172c3f470781ac5e073670066f040",
+              "meta": "73774735365002e56ecaa55327a951b262672984c5041e493087b9a2fa1a448a"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderGraphIndexedData.cs",
+              "dependencyHash": "c9e10cbcc52e2575d17c1f798d57157a",
+              "bytes": "2d2d607d8c1fa5a76e50b1cd13dde3b703891b4eae7e8e63acea9d376143a130",
+              "meta": "329eb4dec32e44218fc2215b883d82734b46157a2f4a5ebe5376e19e596c88c5"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderGraphMetadata.cs",
+              "dependencyHash": "9579e12c7677f211ee1a50c318b1a2d1",
+              "bytes": "c86716f1ecc1257883b2c67ddcb00d612d7b302e215e8bbaeb8e919f16202385",
+              "meta": "1d971d0d921dd2abacd6fc997b2b7b787b69f5f2a67988217324adea16b8cf64"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderSubGraphImporter.cs",
+              "dependencyHash": "e7c7143d4e1629a8978a7304b61bd095",
+              "bytes": "c8b5d0fd9fb5199fa234edfb0390edcda522f2256b1b738c29e50c45a4f63de2",
+              "meta": "dca56a4352c513533da47217b49a385e54e599254e12d4001c6cdb8d4fd688e9"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/Editor/Importers/ShaderSubGraphMetadata.cs",
+              "dependencyHash": "36667574d160a53712528b7163b1bff3",
+              "bytes": "8b05fd83982e45edfd34e4349961235c679146e9564fc2ec2bef983c1ff0cdb0",
+              "meta": "b5b3cda17ed10ac1cb3e8d9ee9ccf2a6007de99045b4b75c05b5729b797a47e5"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree8Billboard.shadersubgraph",
+              "dependencyHash": "6d76a28891f4513fb3ef7145b36d7a75",
+              "bytes": "9cc03f5ee654877ea3b8db09f0745ade9d366aeaefcb20c835c4a6d0cf38b6a0",
+              "meta": "804d1f80e8fc250f26ac5ac96d94c792ead74caab9fbcb474c9166c25eb9ed19"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree8InterpolatedNormals.shadersubgraph",
+              "dependencyHash": "263de8f71f3f4818a4255a61496e2c9c",
+              "bytes": "50174aed0e7b700802498086a044833fca01dad5c8c56cc9a7d2196655f26d34",
+              "meta": "ced072d5a788cf2f1590f6208e524b69b17640ee2d48ca5e03f564bb68b2b7f2"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree9CameraFacingLeafEffect.shadersubgraph",
+              "dependencyHash": "741384304fb0bd0bbe102e79281b109d",
+              "bytes": "5466b96cd8a78660a29d7c1127db17f9711ef38cf40d2811d0e1b53474e818c1",
+              "meta": "dd1abfceef940b8987beea9785dbe0a9ca0c98d31ced663e032a1ff239f1e8dc"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+              "dependencyHash": "f7bccf78ae33b20c65f0fd89bf555ddf",
+              "bytes": "59e0fe7027192df5396d731932c5dbc0f83b274890bc866b739ef4b2b1be39d9",
+              "meta": "7ca4860cbf27af8a0434900e140af15345003b4b6bb75faa871d6d9c57b29ea8"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTree9Wind.shadersubgraph",
+              "dependencyHash": "f2b657d1f0181bc929caf8aebd6eb83e",
+              "bytes": "14ca2787e60c3c4bbcc7737a77205aed41e6d711437a2e955a38a66854554b23",
+              "meta": "b6102a82d361f60140a78cae5fe30d83555f682d180bd754c44b6289f44d046e"
+            },
+            {
+              "path": "Packages/com.unity.shadergraph/ShaderGraphLibrary/Nature/SpeedTreeCommon.hlsl",
+              "dependencyHash": "970a6649cb1626322bd901c9325183f8",
+              "bytes": "086788eca6e93126b2ff7b0862b278f396f88f50feffe7aa6d2dc5903e61091d",
+              "meta": "e4d24c802a4c9ab3cbc50e80e03fd1ce2ef6196aec545e6400640a0d454d2bad"
+            }
+          ],
+          "shaderDiagnostics": []
+        }
+      ]
+    }
+  },
+  "allInputsRestored": true,
+  "sourceSubsetUnchanged": true
+}

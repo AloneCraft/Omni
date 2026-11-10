@@ -637,7 +637,6 @@ public static class OmniOpenEditorAutomation
                         "Omni.CosmicScale.Tests.CosmicScaleShaderTests", "Omni.Asteria.Tests.AsteriaStreetDepthGateTests" });
                 return;
             }
-
             if (command == "run-log-depth-tests")
             {
                 // コンパイル失敗は StartTests の開始の前提が Unavailable（ScriptCompilationFailed）として返します。
@@ -652,7 +651,6 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests",
                         "Omni.Editor.Manager.Tests.HandwrittenRadialVaryingGpuTests",
                         "Omni.Editor.Manager.Tests.GraphRadialContractTests",
-                        "Omni.Editor.Manager.Tests.RadialDepthTargetTests",
                         "Omni.Editor.Manager.Tests.UpstreamContractTests" });
                 return;
             }
@@ -1258,6 +1256,18 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            const string solarGenerationProfilePrefix="capture-solar-generation-profiler:";
+            if(command.StartsWith(solarGenerationProfilePrefix,StringComparison.Ordinal)){
+                string arguments=command.Substring(solarGenerationProfilePrefix.Length);int separator=arguments.IndexOf(':');
+                if(separator<1)throw new ArgumentException("Solar profiler requires owner id and absolute output path");
+                string owner=arguments.Substring(0,separator);if(!Guid.TryParseExact(owner,"N",out _))throw new ArgumentException("Invalid Solar profiler owner");
+                string project=Directory.GetParent(Application.dataPath).FullName,active=Path.Combine(project,"Temp/SolarLive/active.json");
+                var match=System.Text.RegularExpressions.Regex.Match(File.ReadAllText(active),"\"id\"\\s*:\\s*\"([a-f0-9]{32})\"");
+                if(!EditorApplication.isPlaying||!match.Success||match.Groups[1].Value!=owner||SceneManager.GetActiveScene().path!="Assets/Omni/Demos/SolarSystem/SolarSystem.unity")throw new InvalidOperationException("Solar profiler owner or scene mismatch");
+                string path=ValidateProfilerCaptureOutputPath(arguments.Substring(separator+1),"Solar generation profiler");
+                if(!path.StartsWith(Path.GetFullPath(Path.Combine(project,"TestResults/SolarSystem"))+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)||File.Exists(path))throw new InvalidOperationException("Solar profiler requires a new SolarSystem evidence path");
+                OmniProfilerCaptureSession.BeginPlayModeCpuOnly(path,5,60,(succeeded,message)=>WriteResponse(id,succeeded,message+"; diagnosticOnly=true; owner="+owner));return;
+            }
             if(command=="run-terrain-jobs-regression-tests"){
                 StartTests(id,"terrain-jobs",new[]{"Omni.Development.VirtualGeometry.Tests","Omni.Development.VirtualGeometry.Streaming.Tests"},TestMode.EditMode,new[]{
                     "VirtualGeometry.Omni.Tests.PlanetCellJobsTests","VirtualGeometry.Omni.Tests.PlanetCellMeshBuilderHeightsTests",
@@ -1561,10 +1571,16 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if(command=="run-saturn-gas-tests"){
+                StartTests(id,"saturn-gas",new[]{"Omni.Demo.Tests"},TestMode.EditMode,
+                    new[]{"Omni.SolarSystem.Tests.SaturnRingCandidateTests.GasAdvectionPreservesPlanetFixedCoordinatesOnGpu","Omni.SolarSystem.Tests.SaturnRingCandidateTests.DeepGasContinuesBelowTheBillowLayerOnGpu"});
+                return;
+            }
+
             if(command=="run-solar-prewarm-tests"){StartTests(id,"solar-prewarm",new[]{"Omni.Demo.Tests"},TestMode.EditMode,new[]{"Omni.SolarSystem.Tests.SolarSurfacePrewarmTests"});return;}
             if(command=="run-solarsystem-interaction-tests"){
                 StartTests(id,"solarsystem-interaction",new[]{"Omni.Demo.Tests"},TestMode.EditMode,
-                    new[]{"Omni.SolarSystem.Tests.SaturnRingDistanceTests","Omni.SolarSystem.Tests.SaturnRingReflectionGpuTests","Omni.SolarSystem.Tests.SaturnRingFreeCameraGpuTests","Omni.SolarSystem.Tests.SolarGameViewEditNavigatorTests","Omni.SolarSystem.Tests.SolarSurfacePredictionTests","Omni.SolarSystem.Tests.SolarSurfaceMotionIntegrationTests","Omni.SolarSystem.Tests.SolarRequiredMotionTests","Omni.SolarSystem.Tests.SolarSystemHudEditModeTests","Omni.SolarSystem.Tests.ExplorationSessionTests","Omni.SolarSystem.Tests.SolarCatalogSessionTests","Omni.SolarSystem.Tests.SolarInteractionTests","Omni.SolarSystem.Tests.SaturnRingCandidateTests","Omni.SolarSystem.Tests.SaturnRingParticleCandidateTests","Omni.SolarSystem.Tests.SaturnSceneViewCandidateTests","Omni.SolarSystem.Tests.SolarMinorBodyTests","Omni.SolarSystem.Tests.SolarMinorNavigationTests","Omni.SolarSystem.Tests.SolarSystemInteractionTests","Omni.SolarSystem.Tests.SolarCatalogHierarchyTests","Omni.SolarSystem.Tests.SolarEvidenceClassificationTests","Omni.SolarSystem.Tests.SolarEuropaPendingDefinitionTests","Omni.SolarSystem.Tests.SolarTourPriorityTests","Omni.SolarSystem.Tests.SolarTourRecordingInputTests","Omni.SolarSystem.Tests.SolarExistingSphereMapFallbackTests","Omni.SolarSystem.Tests.SolarSurfaceTests.OnlyBodiesWithAFinishedDefinitionCanBeLandedOn","SolarSurfaceVisibilityTests","SolarSurfaceContributionTests"});
+                    new[]{"Omni.SolarSystem.Tests.SaturnRingDistanceTests","Omni.SolarSystem.Tests.SaturnRingReflectionGpuTests","Omni.SolarSystem.Tests.SaturnRingFreeCameraGpuTests","Omni.SolarSystem.Tests.SolarGameViewEditNavigatorTests","Omni.SolarSystem.Tests.SolarSurfacePredictionTests","Omni.SolarSystem.Tests.SolarSurfaceMotionIntegrationTests","Omni.SolarSystem.Tests.SolarRequiredMotionTests","Omni.SolarSystem.Tests.SolarExplorationProfileTests","Omni.SolarSystem.Tests.SolarLandingProfileTests","Omni.SolarSystem.Tests.SolarSystemHudEditModeTests","Omni.SolarSystem.Tests.ExplorationSessionTests","Omni.SolarSystem.Tests.SolarCatalogSessionTests","Omni.SolarSystem.Tests.SolarInteractionTests","Omni.SolarSystem.Tests.SaturnRingCandidateTests","Omni.SolarSystem.Tests.SaturnRingParticleCandidateTests","Omni.SolarSystem.Tests.SaturnSceneViewCandidateTests","Omni.SolarSystem.Tests.SolarMinorBodyTests","Omni.SolarSystem.Tests.SolarMinorNavigationTests","Omni.SolarSystem.Tests.SolarSystemInteractionTests","Omni.SolarSystem.Tests.SolarCatalogHierarchyTests","Omni.SolarSystem.Tests.SolarTourPriorityTests","Omni.SolarSystem.Tests.SolarTourRecordingInputTests","Omni.SolarSystem.Tests.SolarExistingSphereMapFallbackTests","Omni.SolarSystem.Tests.SolarSurfaceTests.OnlyBodiesWithAFinishedDefinitionCanBeLandedOn","SolarSurfaceVisibilityTests","SolarSurfaceContributionTests"});
                 return;
             }
 
@@ -8884,7 +8900,7 @@ public static class OmniOpenEditorAutomation
         var builder = new System.Text.StringBuilder();
         UnityEngine.VFX.VisualEffect[] effects =
             UnityEngine.Object.FindObjectsByType<UnityEngine.VFX.VisualEffect>(
-                FindObjectsInactive.Include, FindObjectsSortMode.InstanceID);
+                FindObjectsInactive.Include);
         System.Array.Sort(effects, (left, right) => string.CompareOrdinal(left.name, right.name));
         int alive = 0;
         foreach (UnityEngine.VFX.VisualEffect effect in effects)

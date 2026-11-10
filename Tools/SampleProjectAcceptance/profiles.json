@@ -4,6 +4,8 @@
     "unity": "6000.6.8f1",
     "revision": "237b6593792b",
     "urp": "17.6.0",
+    "urpContentSha256": "8aa18fbe5fae6f920fff289c4cc811af5a619a0cbf3be920c56dd09883079ae8",
+    "urpRule": "Urp.17_6",
     "representative": "grass",
     "compatibility": false
   },

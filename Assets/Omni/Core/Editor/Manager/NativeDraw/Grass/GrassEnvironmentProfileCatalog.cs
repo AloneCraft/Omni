@@ -26,7 +26,11 @@ namespace Omni.Editor.Manager.NativeDraw.Grass
             [DataMember(Name = "editorFullVersion")] public string EditorFullVersion = null;
             [DataMember(Name = "urpVersion")] public string UrpVersion = null;
             [DataMember(Name = "urpContentSha256")] public string UrpContentSha256 = null;
-            [DataMember(Name = "qualified")] public bool Qualified = false;
+            // bool 型で直接読むと、Mono は文字列や数値も真偽値へ変換する。
+            [DataMember(Name = "qualified")] public object Qualified;
+
+            [OnDeserializing]
+            private void SetDefaults(StreamingContext context) => Qualified = false;
         }
 
         internal static IReadOnlyList<GrassEnvironmentSelection.Profile> Load(string path)
@@ -49,9 +53,11 @@ namespace Omni.Editor.Manager.NativeDraw.Grass
                     entry.UrpContentSha256.Length != 64 || entry.UrpContentSha256.Any(ch =>
                         !((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f'))))
                     throw new InvalidOperationException("Grass environment profile is incomplete or duplicated.");
+                if (!(entry.Qualified is bool qualified))
+                    throw new InvalidOperationException("Grass environment profile qualified must be a JSON boolean.");
                 var profile = new GrassEnvironmentSelection.Profile { Id = entry.Id, EditorVersion = entry.EditorVersion,
                     EditorFullVersion = entry.EditorFullVersion, UrpVersion = entry.UrpVersion,
-                    UrpContentSha256 = entry.UrpContentSha256, Qualified = entry.Qualified };
+                    UrpContentSha256 = entry.UrpContentSha256, Qualified = qualified };
                 if (profile.Qualified) GrassEnvironmentSelection.RequireFullEditorVersion(profile, profile.EditorFullVersion);
                 result.Add(profile);
             }

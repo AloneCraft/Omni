@@ -9,13 +9,13 @@ using VirtualizedGeometry.Editor;
 
 namespace Omni.SolarSystem.Editor
 {
-    /// <summary>共通密度場から雲塊の等値面を作り、既存VG Builderで階層を生成する。</summary>
+    /// <summary>ガス惑星のフラクタル体積資産を生成する。旧VG生成は比較用に保持する。</summary>
     [InitializeOnLoad]
     internal static class SolarGasGiantAuthoring
     {
         private const string Folder="Assets/Omni/Demos/SolarSystem/Resources/SolarSystem/";
-        [MenuItem("Omni/Solar System/Build Gas Giant Clouds")]
-        internal static void Build()
+        [MenuItem("Omni/Solar System/Build Legacy VG Gas Clouds")]
+        internal static void BuildLegacy()
         {
             if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("Edit Mode required");
             BuildProfile("Saturn",new Color(.89f,.79f,.61f),new Color(.48f,.29f,.12f),173,80,1);
@@ -56,6 +56,30 @@ namespace Omni.SolarSystem.Editor
             File.WriteAllBytes(Folder+"GasCloudPage.bytes",result.PageBytes);AssetDatabase.ImportAsset(Folder+"GasCloudPage.bytes",ImportAssetOptions.ForceSynchronousImport);
             AssetDatabase.SaveAssets();Debug.Log("Gas clouds generated: "+indices.Count/3+" triangles, "+result.Page.Nodes.Length+" VG nodes; four planet profiles");
         }
+        [MenuItem("Omni/Solar System/Build Gas Giant Clouds")]
+        internal static void Build(){
+            if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("Edit Mode required");
+            var baseNoise=GasGiantNoiseAuthoring.Build("GasBaseNoise",128,0);
+            var detailNoise=GasGiantNoiseAuthoring.Build("GasDetailNoise",64,1);
+            var curlNoise=GasGiantNoiseAuthoring.Build("GasCurlNoise",64,2);
+            var simulation=new SolarSystemSimulation(SolarSystemSimulation.MoonMassFractionFromCatalog());
+            simulation.Evaluate(Omni.SolarSystem.Ephemeris.SolarTime.UtcToTtSeconds(new DateTime(2026,10,30,23,43,35,DateTimeKind.Utc)));
+            foreach(var body in new[]{Omni.SolarSystem.Ephemeris.SolarBody.Saturn,Omni.SolarSystem.Ephemeris.SolarBody.Jupiter,Omni.SolarSystem.Ephemeris.SolarBody.Uranus,Omni.SolarSystem.Ephemeris.SolarBody.Neptune}){
+                var profile=AssetDatabase.LoadAssetAtPath<GasGiantCloudProfile>(Folder+body+"GasCloud.asset");
+                if(profile==null)throw new InvalidOperationException("Existing planet profile required: "+body);
+                if(profile.VolumeVersion==0){
+                    var sunlight=simulation.Frame.UnityRotation(body).Transposed*SolarSystemMath.Difference(simulation.Position(Omni.SolarSystem.Ephemeris.SolarBody.Sun),simulation.Position(body));
+                    double angle=Math.Atan2(sunlight.Z,sunlight.X)-Math.PI/3;
+                    profile.StormAxis=new Vector3((float)Math.Cos(angle),0,(float)Math.Sin(angle));
+                    profile.ShapeScaleKm=8;profile.DetailScaleKm=.5f;profile.Erosion=.32f;profile.Coverage=.52f;
+                    profile.BandCount=body==Omni.SolarSystem.Ephemeris.SolarBody.Jupiter?32:24;profile.BandShear=.35f;profile.CurlAmplitudeKm=.7f;
+                    profile.StormRadiusKm=25;profile.StormCoreKm=3;profile.Anisotropy=.55f;profile.MultipleScattering=.22f;profile.HistoryWeight=.82f;
+                }
+                profile.BaseNoise=baseNoise;profile.DetailNoise=detailNoise;profile.CurlNoise=curlNoise;profile.VolumeVersion=1;EditorUtility.SetDirty(profile);
+            }
+            AssetDatabase.SaveAssets();Debug.Log("Fractal gas volume assets ready: 128/64/64 linear RGBA8, four stable planet profiles");
+        }
+        public static void BuildFractalCommandLine(){try{Build();EditorApplication.Exit(0);}catch(Exception e){Debug.LogException(e);EditorApplication.Exit(2);}}
         private const string DiagnosticKey="Omni.GasDiagnostic.Output";
         static SolarGasGiantAuthoring(){EditorApplication.update+=PollDiagnostic;}
         public static void DiagnosticCommandLine(){

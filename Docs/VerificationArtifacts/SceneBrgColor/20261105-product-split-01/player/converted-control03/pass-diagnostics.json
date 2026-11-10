@@ -1,0 +1,2841 @@
+{
+    "unityVersion": "6000.6.8f1",
+    "sourceShaderPath": "Assets/ThirdParty/FantasyKingdom/Shaders/CustomTree.shadergraph",
+    "copiedShaderPath": "Assets/Radial/User/ThirdParty/FantasyKingdom/Shaders/CustomTree.shadergraph",
+    "copiedShaderName": "Shader Graphs/CustomTree",
+    "materialPath": "Assets/ThirdParty/FantasyKingdom/Art/Materials/Foliage/Trees and Bushes/Atlas_Mat.mat",
+    "preservedKeywords": [
+        "_BACKFACE_NORMAL_MODE_MIRROR",
+        "_WIND_SHARED",
+        "_EMISSION"
+    ],
+    "nativeMaterials": [
+        {
+            "path": "Assets/ThirdParty/FantasyKingdom/Art/Materials/Foliage/Trees and Bushes/Atlas_Mat.mat",
+            "shaderPath": "Assets/ThirdParty/FantasyKingdom/Shaders/CustomTree.shadergraph",
+            "keywords": [
+                "_BACKFACE_NORMAL_MODE_MIRROR",
+                "_WIND_SHARED",
+                "_EMISSION"
+            ]
+        },
+        {
+            "path": "Assets/ThirdParty/FantasyKingdom/Art/Materials/Foliage/Trees and Bushes/TreePine_VarA_Billboard_Mat.mat",
+            "shaderPath": "Assets/ThirdParty/FantasyKingdom/Shaders/CustomTree.shadergraph",
+            "keywords": [
+                "_BACKFACE_NORMAL_MODE_MIRROR",
+                "_WIND_SHARED",
+                "_EMISSION"
+            ]
+        },
+        {
+            "path": "Assets/ThirdParty/FantasyKingdom/Art/Materials/Foliage/Trees and Bushes/BigHeroTree_01_Billboard_Mat.mat",
+            "shaderPath": "Assets/ThirdParty/FantasyKingdom/Shaders/CustomTree.shadergraph",
+            "keywords": [
+                "_BACKFACE_NORMAL_MODE_MIRROR",
+                "_WIND_SHARED",
+                "_EMISSION"
+            ]
+        },
+        {
+            "path": "Assets/ThirdParty/FantasyKingdom/Art/Materials/Foliage/Trees and Bushes/SmallTreeRound_01_Billboard_Mat.mat",
+            "shaderPath": "Assets/ThirdParty/FantasyKingdom/Shaders/CustomTree.shadergraph",
+            "keywords": [
+                "_BACKFACE_NORMAL_MODE_MIRROR",
+                "_WIND_SHARED",
+                "_EMISSION"
+            ]
+        }
+    ],
+    "normalPasses": [
+        {
+            "name": "ForwardLit",
+            "before": [
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ],
+            "after": [
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ]
+        },
+        {
+            "name": "GBuffer",
+            "before": [
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ],
+            "after": [
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ]
+        },
+        {
+            "name": "ShadowCaster",
+            "before": [
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ],
+            "after": [
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ]
+        },
+        {
+            "name": "MotionVectors",
+            "before": [
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ],
+            "after": [
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ]
+        },
+        {
+            "name": "DepthOnly",
+            "before": [
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ],
+            "after": [
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ]
+        },
+        {
+            "name": "DepthNormals",
+            "before": [
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ],
+            "after": [
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ]
+        },
+        {
+            "name": "Meta",
+            "before": [
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ],
+            "after": [
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ]
+        },
+        {
+            "name": "SceneSelectionPass",
+            "before": [
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ],
+            "after": [
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ]
+        },
+        {
+            "name": "ScenePickingPass",
+            "before": [
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ],
+            "after": [
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ]
+        },
+        {
+            "name": "Universal 2D",
+            "before": [
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ],
+            "after": [
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ]
+        }
+    ],
+    "dotsPasses": [
+        {
+            "name": "ForwardLit",
+            "before": [
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ],
+            "after": [
+                {
+                    "message": "Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata",
+                    "severity": "Error",
+                    "file": "",
+                    "line": 0
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalViewDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 987
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 317
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldDir)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 330
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ]
+        },
+        {
+            "name": "GBuffer",
+            "before": [
+                {
+                    "message": "Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata",
+                    "severity": "Error",
+                    "file": "",
+                    "line": 0
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalViewDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 987
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 317
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldDir)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 330
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ],
+            "after": [
+                {
+                    "message": "Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata",
+                    "severity": "Error",
+                    "file": "",
+                    "line": 0
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalViewDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 987
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 317
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldDir)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 330
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ]
+        },
+        {
+            "name": "ShadowCaster",
+            "before": [
+                {
+                    "message": "Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata",
+                    "severity": "Error",
+                    "file": "",
+                    "line": 0
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalViewDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 987
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 317
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldDir)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 330
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ],
+            "after": [
+                {
+                    "message": "Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata",
+                    "severity": "Error",
+                    "file": "",
+                    "line": 0
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalViewDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 987
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 317
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldDir)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 330
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ]
+        },
+        {
+            "name": "MotionVectors",
+            "before": [
+                {
+                    "message": "Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata",
+                    "severity": "Error",
+                    "file": "",
+                    "line": 0
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalViewDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 987
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 317
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldDir)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 330
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ],
+            "after": [
+                {
+                    "message": "Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata",
+                    "severity": "Error",
+                    "file": "",
+                    "line": 0
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalViewDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 987
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 317
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldDir)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 330
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ]
+        },
+        {
+            "name": "DepthOnly",
+            "before": [
+                {
+                    "message": "Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata",
+                    "severity": "Error",
+                    "file": "",
+                    "line": 0
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalViewDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 987
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 317
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldDir)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 330
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ],
+            "after": [
+                {
+                    "message": "Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata",
+                    "severity": "Error",
+                    "file": "",
+                    "line": 0
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalViewDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 987
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 317
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldDir)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 330
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ]
+        },
+        {
+            "name": "DepthNormals",
+            "before": [
+                {
+                    "message": "Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata",
+                    "severity": "Error",
+                    "file": "",
+                    "line": 0
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalViewDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 987
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 317
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldDir)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 330
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ],
+            "after": [
+                {
+                    "message": "Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata",
+                    "severity": "Error",
+                    "file": "",
+                    "line": 0
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalViewDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 987
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 317
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldDir)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 330
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ]
+        },
+        {
+            "name": "Meta",
+            "before": [
+                {
+                    "message": "Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata",
+                    "severity": "Error",
+                    "file": "",
+                    "line": 0
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalViewDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 987
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 317
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldDir)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 330
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ],
+            "after": [
+                {
+                    "message": "Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata",
+                    "severity": "Error",
+                    "file": "",
+                    "line": 0
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalViewDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 987
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 317
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldDir)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 330
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ]
+        },
+        {
+            "name": "SceneSelectionPass",
+            "before": [
+                {
+                    "message": "Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata",
+                    "severity": "Error",
+                    "file": "",
+                    "line": 0
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalViewDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 987
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 317
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldDir)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 330
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ],
+            "after": [
+                {
+                    "message": "Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata",
+                    "severity": "Error",
+                    "file": "",
+                    "line": 0
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalViewDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 987
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 317
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldDir)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 330
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ]
+        },
+        {
+            "name": "ScenePickingPass",
+            "before": [
+                {
+                    "message": "Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata",
+                    "severity": "Error",
+                    "file": "",
+                    "line": 0
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalViewDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 987
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 317
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldDir)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 330
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ],
+            "after": [
+                {
+                    "message": "Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata",
+                    "severity": "Error",
+                    "file": "",
+                    "line": 0
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalViewDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 987
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 317
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldDir)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 330
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ]
+        },
+        {
+            "name": "Universal 2D",
+            "before": [
+                {
+                    "message": "Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata",
+                    "severity": "Error",
+                    "file": "",
+                    "line": 0
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalViewDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 987
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 317
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldDir)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 330
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ],
+            "after": [
+                {
+                    "message": "Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata",
+                    "severity": "Error",
+                    "file": "",
+                    "line": 0
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialEyeSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 588
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectSample)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 800
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalCameraRelative)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 952
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialShadowPhysicalPosition)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 972
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalViewDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 987
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1299
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialObjectToLogicalDirection)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialInject.hlsl",
+                    "line": 1318
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetVertexPositionInputs)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 73
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldNormal)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 317
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniGetLogicalObjectToWorldDir)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialVertexHooks.hlsl",
+                    "line": 330
+                },
+                {
+                    "message": "use of potentially uninitialized variable (OmniRadialGraphScaleSurfaceVaryings)",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.omni.rendering@5f947e641734/Runtime/Sharders/RadialWarpNode.hlsl",
+                    "line": 318
+                },
+                {
+                    "message": "implicit truncation of vector type",
+                    "severity": "Warning",
+                    "file": "/CodexTemp/OmniSampleAcceptance/20261105-player03/Library/PackageCache/com.unity.shadergraph@807b608040c3/ShaderGraphLibrary/Nature/SpeedTree9Wind.hlsl",
+                    "line": 287
+                }
+            ]
+        }
+    ],
+    "coreAbsent": false,
+    "normalErrorFree": true,
+    "duplicateMetadataObserved": true,
+    "bodyCompleted": true,
+    "urpPassesQualified": true,
+    "dotsDeclared": true,
+    "dotsKeywordEnabled": true,
+    "pipelineRestored": true,
+    "brgSettingRestored": true,
+    "previousPipeline": "",
+    "selectedPipeline": "UniversalPipeline",
+    "brgBefore": 0,
+    "brgAfter": 0,
+    "declaredKeywords": [
+        "STEREO_INSTANCING_ON",
+        "UNITY_SINGLE_PASS_STEREO",
+        "STEREO_MULTIVIEW_ON",
+        "STEREO_CUBEMAP_RENDER_ON",
+        "_WIND_SHARED",
+        "LIGHTMAP_ON",
+        "DYNAMICLIGHTMAP_ON",
+        "DIRLIGHTMAP_COMBINED",
+        "USE_LEGACY_LIGHTMAPS",
+        "LIGHTMAP_BICUBIC_SAMPLING",
+        "REFLECTION_PROBE_ROTATION",
+        "_MAIN_LIGHT_SHADOWS",
+        "_MAIN_LIGHT_SHADOWS_CASCADE",
+        "_MAIN_LIGHT_SHADOWS_SCREEN",
+        "_ADDITIONAL_LIGHTS_VERTEX",
+        "_ADDITIONAL_LIGHTS",
+        "LIGHTMAP_SHADOW_MIXING",
+        "SHADOWS_SHADOWMASK",
+        "_CLUSTER_LIGHT_LOOP",
+        "EVALUATE_SH_MIXED",
+        "EVALUATE_SH_VERTEX",
+        "LOD_FADE_CROSSFADE",
+        "DOTS_INSTANCING_ON",
+        "PROBE_VOLUMES_L1",
+        "PROBE_VOLUMES_L2",
+        "_FOVEATED_RENDERING_NON_UNIFORM_RASTER",
+        "INSTANCING_ON",
+        "FOG_LINEAR",
+        "FOG_EXP",
+        "FOG_EXP2",
+        "_SCREEN_SPACE_OCCLUSION",
+        "_SCREEN_SPACE_REFLECTION",
+        "_SCREEN_SPACE_IRRADIANCE",
+        "_ADDITIONAL_LIGHT_SHADOWS",
+        "_REFLECTION_PROBE_BLENDING",
+        "_REFLECTION_PROBE_BOX_PROJECTION",
+        "_REFLECTION_PROBE_ATLAS",
+        "_SHADOWS_SOFT",
+        "_SHADOWS_SOFT_LOW",
+        "_SHADOWS_SOFT_MEDIUM",
+        "_SHADOWS_SOFT_HIGH",
+        "_DBUFFER_MRT1",
+        "_DBUFFER_MRT2",
+        "_DBUFFER_MRT3",
+        "_LIGHT_LAYERS",
+        "DEBUG_DISPLAY",
+        "_LIGHT_COOKIES",
+        "_WRITE_RENDERING_LAYERS",
+        "_BACKFACE_NORMAL_MODE_FLIP",
+        "_BACKFACE_NORMAL_MODE_MIRROR",
+        "_BACKFACE_NORMAL_MODE_NONE",
+        "_MIXED_LIGHTING_SUBTRACTIVE",
+        "_GBUFFER_NORMALS_OCT",
+        "_RENDER_PASS_ENABLED",
+        "_CASTING_PUNCTUAL_LIGHT_SHADOW",
+        "_WRITE_SMOOTHNESS",
+        "EDITOR_VISUALIZATION"
+    ],
+    "actualDotsKeywords": [
+        "DOTS_INSTANCING_ON",
+        "_BACKFACE_NORMAL_MODE_MIRROR",
+        "_WIND_SHARED",
+        "_EMISSION"
+    ],
+    "errors": []
+}

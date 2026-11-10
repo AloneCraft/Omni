@@ -1,0 +1,6 @@
+{
+    "name": "Omni.Development.VirtualGeometry.Capture.Editor",
+    "references": ["Omni.CosmicScale.Runtime", "Omni.Experimental.VirtualGeometry.Runtime", "Omni.Experimental.VirtualGeometry.Editor", "Unity.Recorder.Editor", "Unity.Recorder.Base"],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": true
+}

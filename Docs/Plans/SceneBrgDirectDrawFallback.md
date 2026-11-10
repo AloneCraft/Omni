@@ -21,7 +21,7 @@
    - 元の風などの keyword を保持した sidecar に `DOTS_INSTANCING_ON` を有効化し、URP を選択したスコープ内で全 Pass を `ShaderUtil.CompilePass(material, pass, true)` により同期検査する。`true` は完了待ち。`ShaderUtil.GetShaderMessages` に Error があれば `DirectDraw` にする。
    - 検査前後に `ShaderUtil.ClearShaderMessages` を呼ばない。既に失敗した variant は再コンパイルされず、診断だけを消すと失敗を見逃す（段階1の実験Cで確認）。検査不能・生成例外は準備失敗を維持する。
    - 結果は `DependencyHash`（既存、元 Material・BRG Shader・基礎 Shader から計算）をキーに使い、変わらない間は再コンパイルしない（`IsEntryCurrent`）。
-   - 生成器 schema は `radial-base-v8-direct-draw-all-passes`。既存 entry は一度再検査する。通常描画へ回した Material も準備用収集に残し、依存変更後は再検査して、再検査に成功した Shader は、ほかの所有条件を満たせば BRG の対象へ戻る。
+   - 生成器 schema は `radial-base-v8-direct-draw-all-passes`。既存 entry は一度再検査する。通常描画へ回した Material も準備用収集に残し、依存変更後は再検査して、修正された Shader は BRG へ戻す。
    - Warning を 1 回だけ出す（Material 名、Shader 名、最初のエラー行）。握りつぶさない。
 3. **実行時（Editor の Play と Player 共通）の扱い**（`RadialSceneBatchBackend.Build.cs`）
    - Renderer を評価する前（resident を取得する前）に、その Renderer の全 slot の Material を manifest で引き、1 つでも `DirectDraw` ならその Renderer を所有せず、通常の経路に残す。
@@ -31,21 +31,27 @@
 4. **既存の名前による除外は残す**（SpeedTree 7／8 の完全一致）。manifest がまだ無いときの速い道として。
 
 ## 判定方法の実測と採用条件
-- 実験Aで CustomTree の10 Passを検査して指定の重複バッファ宣言エラーを捕捉し、対照のURP Litの11 PassではErrorがなかった。保存済み診断は後続Passにも残るため、この記録だけから各Passの新規エラー件数は断定しない。
-- 実験Bは Fantasy の44保存Material中、準備可能な29件で測定した。15件の準備不能は合格に含めない。同一の初期ShaderCacheで全Pass 296呼出し35.986秒、指定4種116呼出し19.584秒だったが、両測定は `Unavailable`、比較全体は `Failed`。準備時間を含まず完全なコールド計測でもないため、性能受入には使わない。診断消去ありの再利用値は失敗検出も失う。
+- 実験Aで CustomTree の10 Pass中8 Passから指定の重複バッファ宣言エラーを捕捉し、正常なURP Litの11 PassではErrorがなかった。
+- 実験Bは Fantasy の44保存Material中、準備可能な29件で比較。15件の準備不能は合格に含めない。同一開始ShaderCacheで全Pass 296呼出し35.986秒、指定4種116呼出し19.584秒。再利用時の診断消去ありの計測は検出を失うため、正しい再検査の速度として扱わない。
 - 実験Cで、診断保持時の初回・再検査はいずれも検出し、診断を消去した後だけ見逃すことを確認。
 - ユーザー判断により、全Pass検査とDependencyHash再利用を採用。Pass制限は採用しない。
 - 証跡: `TestResults/SampleProjects/20261103-brg-directdraw-stage1-01-result`、`20261103-brg-directdraw-stage1-b01-result`、`20261103-brg-directdraw-stage1-c01-result`。
 
 ## テスト
-- 段階2の関連検証: `20261103-brg-directdraw-stage2-06-result`。当時のCoreソースを使った隔離プロジェクトで `Omni.Runtime.Tests` 11/11、`Omni.Manager.Tests` 3/3。完全修飾名、コンパイルログ、入力復元結果、当時のCoreとの照合は `stage2-summary.json` を参照。現行構成の全回帰やPlayer受入には拡張しない。
-- 当時の診断消去の回帰は `CachedFailure_DiagnosticsSurviveRepeatedChecks_ThenShaderFixRecovers`。キャッシュ済み失敗を2回とも検出し、Shader修正後は成功へ戻ることを確認する。検査対象Pass名は指定4種に含まれない `CompileOnly`。
-- 当時の `Preparation_CachesDirectDrawEmbedsNullSidecarAndRecoversAfterShaderChange` は準備処理を通し、null sidecarでの再利用、候補判定、収集の継続、Play検証、Scene埋め込み、依存変更後の復帰を確認する。
+- 段階2の関連検証: `20261103-brg-directdraw-stage2-06-result`。現行Coreソースの専用コピーで `Omni.Runtime.Tests` 11/11、`Omni.Manager.Tests` 3/3。完全修飾名、コンパイルログ、復元結果、試験Coreとのハッシュ照合は `stage2-summary.json` を参照。
+- 診断消去の回帰は `CachedFailure_DiagnosticsSurviveRepeatedChecks_ThenShaderFixRecovers`。キャッシュ済み失敗を2回とも検出し、Shader修正後は成功へ戻ることを確認する。検査対象Pass名は指定4種に含まれない `CompileOnly`。
+- `Preparation_CachesDirectDrawEmbedsNullSidecarAndRecoversAfterShaderChange` は準備処理を通し、null sidecarでの再利用、候補判定、収集の継続、Play検証、Scene埋め込み、依存変更後の復帰を確認する。
 - Unit（Runtime）: manifest の `DirectDraw` entry が resolve されず、`IsDirectDraw(source)` が true を返す。シリアライズの往復。
 - Unit（Runtime）: `DirectDraw` の Material を持つ Renderer と、通常の Renderer が混在しても、Activation が止まらず、通常のほうだけ resident になる。
 - Editor: 同名の `UnityDOTSInstancing_UserPropertyMetadata` 定数バッファを宣言・参照する小さな fixture Shader で、sidecar 準備が `DirectDraw` を立てる。重ならない Shader は立てない。
-- 段階3の収集結果（2026-11-04）: 12サンプルについて r62 の実行済み88項目の比較は完了したが、全機能合格ではない。本体Runtimeは191/191。Managerはクラス別分割で269クラス・2536メソッドを照合し、一意3444件のうち3325合格・116失敗・3未確定。通常分とExplicit追加分を分け、無フィルター単一プロセス完走とは同一条件としない。新規DirectDraw回帰3件は別途合格した。リリース受入は未承認であり、正式Coreは置換していない。正本は `TestResults/SampleProjects/20261103-brg-directdraw-stage3-core/stage3-summary.json` と `20261104-brg-stage3-manager04` の結果・coverage・失敗分類。
-- 実描画: SpeedTree（印なし）が、近くと 1e21 で描かれ、影も出る（`20261103-r64e-speedtree` の印を外した版）。
+- 段階3の収集結果（2026-11-04）: 12サンプルについてr62実行済み88項目を比較完了。既存失敗を含む同じ判定を保持した。本体Runtimeは191/191。本体Managerはクラス別分割で全269クラス・全2536メソッドを照合し、一意3444件のうち3325合格・116失敗・3未確定。通常分とExplicit追加分を分け、無フィルター単一プロセス完走とは同一条件としない。新規DirectDraw回帰3件は本体でも合格した。
+- 段階3の実描画: `20261104-brg-stage3-tree02-result`で除外マーカー0・DirectDrawの木Material4件・木Renderer抑止0・BRG地面1件を確認。`SubmitRenderRequest(StandardRequest)`で標準近距離、Omni近距離、Omni 1e21の木3本と影を撮影し、PlayMode 2/2合格。当初の近距離対1e21の差は追検証でLogical LOD入力と有限Camera原点の不整合と特定し、修正後の同一時刻比較はRGBA全画素一致になった。全入力とLogical raw値を復元確認した。SpeedTree Player、大量の木、LOD／ビルボードは未検証。
+- 表示の追検証（2026-11-04、霧・太陽の修正時点）: 木と影の存在数は標準対Omniの誤差ではない。色差の原因はFullscreen霧Materialの切替漏れだった。FullScreenPassRendererFeature.passMaterialを収集し、太陽のcascadeに必要な物理Boundsも要求する修正を加えた。当時の影・霧あり４条件では、近距離65・100mで1・巨大座標450画素（RGB差>16）の境界残差を記録した。[当時の画像・測定・根拠](../VerificationArtifacts/SceneBrgColor/20261104/README.md)。
+- 巨大座標の追検証（2026-11-04）: LODGroupの参照点・sizeへCamera相対のLogical位置・大きさを描画中だけ渡し、Cameraは既存placeholder所有権APIで有限な物理原点を保持する。強制LODやLogical正本の直接上書きは採用しない。修正候補の限定EditMode9/9・PlayMode2/2と全入力復元を確認し、Omni近距離対巨大座標はRGBA全画素一致。標準対Omniは近距離44・100mで1・巨大座標44画素（RGB差>16）の境界差が残る。起動時Time.timeは標準とOmniで異なるため、標準対Omniの残差は別途切り分ける。[固定保存画像・測定](../VerificationArtifacts/SceneBrgColor/20261104-edge13/README.md)。
+- 後続の候補 `3807bf…` では、霧・SSAO・太陽影を維持し、同一プロセス・同時刻で撮影した標準近距離とOmni近距離のRGB差>16は０画素、最大差４、標準100mとの同条件比較は０画素、最大差３だった。Omni近距離と共通 `1e21` はRGBA全画素一致した。木と影の存在は別の非表示対照で確認した。[４条件の画像と限定結果](../VerificationArtifacts/SceneBrgColor/20261106-product-latest-38/README.md)。この候補の撮影後、現行sourceの `RadialLodGroupPresentation.cs` は変わっており、画像を現行Core全体の受入とは扱えない。Terrainの地面にも別の差が残っているため、現行候補の再撮影・Player・全サンプルは未完了。
+- 受入の限界と正本: Manager全体は失敗・未確定を残す。Scene View／実入力の前提を満たさない群や他の失敗を、通常描画の新判定の成功と混同しない。詳細は`TestResults/SampleProjects/20261103-brg-directdraw-stage3-core/stage3-report.md`、`stage3-summary.json`と、`20261104-brg-stage3-manager04`のXML・coverage・失敗分類を参照。正式r62は置換していない。
+
+- 現在の小規模Player受入（2026-11-05）: 候補 `9847a6e71a34f5e29c6d912857dfe25cb8dd8282eee202d0911d08b5247cf7c0` をUnity6000.6.8f1／URP17.6.0で準備・変換・ビルド・実行し、1シーン失敗0、Build Error0・Warning40、実行時Shader Error0、DirectDraw4件、木3本と影の独立対照、全入力復元を確認。SpeedTree9の限定試験であり7/8・全サンプル・LOD受入とは分ける。[現行の原画像と結果](../VerificationArtifacts/SceneBrgColor/20261105-product-split-01/README.md)。
 
 ## 範囲外・リスク
 - 木が何百本もあると、1 つずつ描きは重くなる。速さは測っていない。重いと分かれば、まとめ描き側で風の値を送る方式（名前を合体する案）を別途検討する（`SPEEDTREE-BRG-001` の決定を参照）。
@@ -69,11 +75,3 @@ Build前処理では保存済みmanifestから、DirectDrawのSource Graphであ
 診断だけを消すAPIは使わない。DependencyHashとDirectDraw判定を保存した後の正規再Importでビルドが古い失敗programを持ち越さないようにし、同じ不適合版を再検査したときには実際のErrorを再検出できることを要求する。DirectDrawと正常BRGが同じGraphを必要とする混在は一括除外しない。その保護で残る不適合variantの問題は別条件として扱い、正常BRGを落として解決にしない。
 
 限定実験07では通常24・正常control DOTS20を保持して対象DOTS20を除外し、Build Error0、依存hash不変、その後の不適合再検出と全入力復元を確認した。これは少数variantのAssetBundle実験であり、製品のPlayer受入を代替しない。製品実装の限定Main Gateと新候補Player Gateの結果は工程別に記録する。
-
-## 描画証跡と適用範囲
-
-- 表示の追検証（2026-11-04、霧・太陽の修正時点）: 木と影の存在数は標準対Omniの誤差ではない。色差の原因はFullscreen霧Materialの切替漏れだった。FullScreenPassRendererFeature.passMaterialを収集し、太陽のcascadeに必要な物理Boundsも要求する修正を加えた。当時の影・霧あり４条件では、近距離65・100mで1・巨大座標450画素（RGB差>16）の境界残差を記録した。[当時の画像・測定・根拠](../VerificationArtifacts/SceneBrgColor/20261104/README.md)。 2026-11-06 の保存画像の再集計では、当初の Omni 近距離対巨大座標は435画素、候補13の同じ比較は0画素（RGB差>16）。当初と後続候補の標準近距離同士にも628画素の差があり、撮影をまたいだ標準画像の差を単一の修正の効果として扱わない。[再集計の要約と入力画像のハッシュ](../VerificationArtifacts/SceneBrgColor/20261106-450-trace/summary.json)を参照。再集計の入力と結果はローカルの `Docs/VerificationArtifacts/SceneBrgColor/20261106-450-trace/audit.json` に保管する。
-- 巨大座標の追検証（2026-11-04）: LODGroupの参照点・sizeへCamera相対のLogical位置・大きさを描画中だけ渡し、Cameraは既存placeholder所有権APIで有限な物理原点を保持する。強制LODやLogical正本の直接上書きは採用しない。修正候補の限定EditMode9/9・PlayMode2/2と全入力復元を確認し、Omni近距離対巨大座標はRGBA全画素一致。標準対Omniは近距離44・100mで1・巨大座標44画素（RGB差>16）の境界差が残る。起動時Time.timeは標準とOmniで異なるため、標準対Omniの残差は別途切り分ける。[固定保存画像・測定](../VerificationArtifacts/SceneBrgColor/20261104-edge13/README.md)。
-- 物理影投影を分離した候補では、同じ標準画像を基準に近距離のRGB差>16が44画素から0画素へ減った。[診断28の4条件と差分位置](../VerificationArtifacts/SceneBrgColor/20261104-edge28/README.md)。
-- 後続の候補 `3807bf…` では、霧・SSAO・太陽影を維持し、同一プロセス・同時刻で撮影した標準近距離とOmni近距離のRGB差>16は０画素、最大差４、標準100mとの同条件比較は０画素、最大差３だった。Omni近距離と共通 `1e21` はRGBA全画素一致した。木と影の存在は別の非表示対照で確認した。[４条件の画像と限定結果](../VerificationArtifacts/SceneBrgColor/20261106-product-latest-38/README.md)。撮影候補と2026-11-06の照合対象では `RadialLodGroupPresentation.cs` が異なる。照合した７ファイルと差分の内訳は [地形樹木の候補照合](TerrainTreeMaterialDiagnostics.md#2026-11-06-の候補照合) を参照する。画像の適用範囲は撮影時の候補と条件に限る。Terrainの地面にも別の差が残っているため、現行候補の再撮影・Player・全サンプルは未完了。
-- 小規模Playerの限定結果（2026-11-05）: 候補 `9847a6e71a34f5e29c6d912857dfe25cb8dd8282eee202d0911d08b5247cf7c0` をUnity6000.6.8f1／URP17.6.0で準備・変換・ビルド・実行し、1シーン失敗0、Build Error0・Warning40、実行時Shader Error0、DirectDraw4件、木3本と影の独立対照、全入力復元を確認。SpeedTree9の限定試験であり7/8・全サンプル・LOD受入とは分ける。[当時の原画像と結果](../VerificationArtifacts/SceneBrgColor/20261105-product-split-01/README.md)。

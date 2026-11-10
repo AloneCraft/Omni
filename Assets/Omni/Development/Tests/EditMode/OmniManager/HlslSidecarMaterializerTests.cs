@@ -559,12 +559,20 @@ namespace Omni.Editor.Manager.Tests
             string original=new UnityShaderFileSystem().ReadAllText(path);
             var first=Omni.Editor.Manager.Hlsl.HlslRadialDepthRewrite.Apply(original,path);
             Assert.That(first.Failed,Is.False,first.FailureReason);
+            StringAssert.Contains(
+                "output.positionCS = OmniRadialLogicalNearRasterClip(output.positionCS);", first.Text);
+            StringAssert.Contains(
+                "OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z, 1.0f, true)",
+                first.Text);
             var second=Omni.Editor.Manager.Hlsl.HlslRadialDepthRewrite.Apply(first.Text,path);
             Assert.That(second.Failed,Is.False,second.FailureReason);
             Assert.That(second.Text,Is.EqualTo(first.Text));
             var partial=Omni.Editor.Manager.Hlsl.HlslRadialDepthRewrite.Apply(
                 first.Text.Replace("OmniRadialInvariantDepthPosition(","OmniRadialDepthPosition("),path);
             Assert.That(partial.Failed,Is.True,"mixed transport must be regenerated from source");
+            var unpairedNear=Omni.Editor.Manager.Hlsl.HlslRadialDepthRewrite.Apply(
+                first.Text.Replace("output.positionCS = OmniRadialLogicalNearRasterClip(output.positionCS);",""),path);
+            Assert.That(unpairedNear.Failed,Is.True,"logical near requires both vertex and fragment edits");
         }
 
         private static int CountOccurrences(string text, string value) => Omni.Editor.Manager.Tests.TestSourceText.CountOccurrences(text, value);

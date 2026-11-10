@@ -42,9 +42,9 @@ Core、SolarSystem/EarthToMoon/CosmicScale/Moon/Asteria の手書き shader、Ra
 
 precise の伝搬と生成器の文字列 anchor を同時に確認する。生成済み shader を単独で修正しない。既存opt-inの範囲を増やさず fragment 負荷の拡大を抑える。背景だけの画像一致、コンパイル待機状態だけを合格にしない。
 
-## 検証の範囲
+## 未決事項
 
-2026-10-30 の Run ID `20261030-core` では、深度統合専用 EditMode Gate 274 件、SolarSystem の回帰 302 件、Mimas・Phobos・Deimos の BRG 描画と着陸、Windows／WebGPU の深度検査用最小 Player が成功した。 過去の Run ID `20261030-core` の実行記録はローカルの `TestResults/RadialDepthUnification/20261030-core/REPORT.md` と結果 XML／JSON に保管する。この記録の最小 Player は深度検査用であり、製品シーン全体や実 OS 入力の検証とは区別する。
+今回のShader受入はEditorの専用Gate、SolarSystem一式、実3天体のBRG描画・着陸、Windows/WebGPUの最小Playerで成功した。正本は `TestResults/RadialDepthUnification/20261030-core/REPORT.md` と結果XML/JSON。実OS入力を含むScene View操作Gate全体と製品Scene全体のPlayerを、この最小Playerの合格へ含めない。
 
 ## 合意状態
 

@@ -14,6 +14,9 @@ import provenance
 import verdict
 
 SAMPLES = ["base", "grass"]
+RELEASE_ENVIRONMENT = accept.read(accept.HERE / "profiles.json")["OmniRelease"]
+PLAYER_ENVIRONMENT = {"platform": "WindowsPlayer", "architecture": "X64", "scriptingBackend": "Mono",
+                      "graphicsApi": "Direct3D12", "unity": "6000.6.8f1"}
 
 
 def write(path, data):
@@ -34,11 +37,13 @@ def archive(path, revision="abc", attestations=(("package/.attestation.p7m", b"t
 
 def write_player(folder, scenes, step="build", radial=None):
     write(folder / (step + ".json"), {"scenes": scenes, "result": "Succeeded", "errors": 0,
-                                      "radialPreparation": radial})
+                                      "radialPreparation": radial, "target": "StandaloneWindows64",
+                                      "unity": PLAYER_ENVIRONMENT["unity"]})
     write(folder / (step + ".process.json"), {"exitCode": 0, "compileErrors": []})
     output = folder / (step + "-player")
     write(output / "process.json", {"exitCode": 0})
-    write(output / "completed.json", {"sceneCount": len(scenes), "failedScenes": 0})
+    write(output / "completed.json", {"sceneCount": len(scenes), "failedScenes": 0,
+                                      "environment": PLAYER_ENVIRONMENT})
     for index, scene in enumerate(scenes):
         write(output / f"scene-{index}.camera.json", {"scene": scene, "camera": "Main Camera"})
         (output / f"scene-{index}.errors.txt").write_bytes(b"")
@@ -77,8 +82,12 @@ class Fixture:
         write(self.catalog, {"samples": [{"name": n, "role": "convert"} for n in SAMPLES]
                              + [{"name": "hdrp", "role": "exclude"}]})
         self.receipt = self.root / "receipt.json"
+        self.manifest = self.root / "Omni-0.1.0.package-manifest.json"
+        write(self.manifest, {"signed": True, "packageSha256": self.sha, "packageBytes": self.archive.stat().st_size,
+                              "productVersion": "0.1.0", "unityVersion": "6000.6.8f1"})
         write(self.receipt, {"packageSha256": self.sha, "signed": True, "sourceClean": True,
-                             "packageRevision": "abc", "commit": "abc"})
+                             "packageRevision": "abc", "commit": "abc", "version": "0.1.0",
+                             "unityVersion": "6000.6.8f1", "manifestSha256": verdict.sha_file(self.manifest)})
         self.inventory = self.root / "scope-inventory.json"
         write(self.inventory, {"samples": [
             {"name": n, "scenes": [
@@ -93,7 +102,18 @@ class Fixture:
         evidence.write_text("ok", encoding="utf-8")
         manual = {key: {"evidence": str(evidence), "sha256": verdict.sha_file(evidence),
                         "recordedBy": "user", "recordedAt": "2026-11-07"} for key in verdict.MANUAL}
-        self.scope = {"receipt": str(self.receipt), "archive": str(self.archive), "formalRun": str(self.run),
+        feature_proof = self.root / "features.json"
+        features = {}
+        for name in ("Terrain", "SpeedTree", "Grass"):
+            measurement = self.root / f"{name}-measurement.json"
+            write(measurement, {"syntheticMeasurement": name})
+            features[name] = {"status": "Passed", "artifacts": [
+                {"path": measurement.name, "sha256": verdict.sha_file(measurement)}]}
+        write(feature_proof, {"candidateSha256": self.sha, "features": features})
+        manual["R7"] = {**manual["R7"], "evidence": str(feature_proof),
+                        "sha256": verdict.sha_file(feature_proof)}
+        self.scope = {"receipt": str(self.receipt), "archive": str(self.archive),
+                      "exportManifest": str(self.manifest), "formalRun": str(self.run),
                       "sceneInventory": {"path": str(self.inventory), "sha256": verdict.sha_file(self.inventory)},
                       "runs": [], "classifiedFailures": [], "manual": manual}
 
@@ -104,15 +124,30 @@ class Fixture:
         stages = {}
         for stage in accept.STAGES:
             proof = run / (stage + "-1")
-            if stage == "samples":
+            if stage == "environment":
+                folder = proof / "results" / RELEASE_ENVIRONMENT["representative"]
+                write(folder / "environment-identity.json", {"urpSha256": RELEASE_ENVIRONMENT["urpContentSha256"]})
+                write(folder / "environment.process.json", {"exitCode": 0, "compileErrors": [], "lastCompileError": -1})
+                write(folder / "environment.json", {"unity": RELEASE_ENVIRONMENT["unity"], "urp": RELEASE_ENVIRONMENT["urp"],
+                      "passed": True, "errors": [], "selectedUrpRule": RELEASE_ENVIRONMENT["urpRule"], "selectedUrpMatch": "InRange"})
+                (folder / "environment.log").write_text(
+                    f"Initialize engine version: {RELEASE_ENVIRONMENT['unity']} ({RELEASE_ENVIRONMENT['revision']})\n",
+                    encoding="utf-8")
+            elif stage == "samples":
                 for sample in SAMPLES:
                     folder = proof / "results" / sample
                     write(folder / "visual-parity.json", {"outcome": "Passed"})
                     for step in verdict.EDITOR_SCENE_STEPS:
-                        write(folder / (step + ".json"), {"scenes": [
-                            {"path": f"Assets/{sample}.unity"},
-                            {"path": f"Assets/{sample}-review.unity", "exclusion": ""},
-                            {"path": "Assets/OmniAcceptance/fixture.unity", "exclusion": "verification/generated asset"},
+                        scene = {"exclusion": "", "exception": "", "missingScripts": 0, "shaderErrors": [],
+                                 "materials": ["Assets/Original.mat|Original|Assets/Original.shader"],
+                                 "materialBindings": ["renderer|original"]}
+                        write(folder / (step + ".process.json"),
+                              {"exitCode": 0, "compileErrors": [], "lastCompileError": -1})
+                        write(folder / (step + ".json"), {"step": step, "errors": [], "scenes": [
+                            {**scene, "path": f"Assets/{sample}.unity"},
+                            {**scene, "path": f"Assets/{sample}-review.unity"},
+                            {"path": "Assets/OmniAcceptance/fixture.unity", "exclusion": "verification/generated asset",
+                             "materials": []},
                         ]})
             elif stage == "player":
                 for sample in SAMPLES:
@@ -136,6 +171,8 @@ class Fixture:
                 write(proof / "ok.json", {})
             stages[stage] = {"status": "Passed", "evidence": str(proof), "sha256": accept.digest_tree(proof)}
         inputs = {"packageSha256": self.sha, "full": True, "requested": SAMPLES, "editorPrefs": {},
+                  "profile": "OmniRelease", "environment": RELEASE_ENVIRONMENT,
+                  "urpSha256": RELEASE_ENVIRONMENT["urpContentSha256"],
                   "catalogSha256": verdict.sha_file(self.catalog),
                   "harness": {n: verdict.sha_file(verdict.HERE / n) for n in verdict.HARNESS}}
         write(run / "report.json", {"inputs": inputs, "stages": stages})
@@ -163,6 +200,98 @@ class VerdictTests(unittest.TestCase):
         self.assertTrue(result["releasable"], result["requirements"])
         self.assertEqual(len(result["requirements"]), 12)
 
+    def test_export_manifest_must_exist_match_receipt_and_identify_archive(self):
+        f = self.fixture
+        manifest_path = f.scope.pop("exportManifest")
+        self.assertIn("R1", self.failed(f.judge()))
+        f.scope["exportManifest"] = manifest_path
+        manifest = accept.read(f.manifest)
+        manifest["packageBytes"] += 1
+        write(f.manifest, manifest)
+        self.assertIn("R1", self.failed(f.judge()))
+        receipt = accept.read(f.receipt)
+        receipt["manifestSha256"] = verdict.sha_file(f.manifest)
+        write(f.receipt, receipt)
+        result = f.judge()["requirements"]["R1"]
+        self.assertEqual(result["outcome"], "Failed")
+        self.assertIn("does not identify", str(result["detail"]))
+
+    def test_environment_rejects_missing_or_wrong_observation_despite_valid_tree_hash(self):
+        run = self.fixture.run
+        report = accept.read(run / "report.json")
+        stage = report["stages"]["environment"]
+        proof = Path(stage["evidence"])
+        folder = proof / "results" / RELEASE_ENVIRONMENT["representative"]
+        for name, text in (
+            ("environment-identity.json", None),
+            ("environment-identity.json", json.dumps({"urpSha256": "0" * 64})),
+            ("environment.log", f"Initialize engine version: {RELEASE_ENVIRONMENT['unity']} (000000000000)\n"),
+            ("environment.json", json.dumps({"passed": True, "errors": [], "urp": "17.7.0"})),
+        ):
+            with self.subTest(name=name, text=text):
+                path = folder / name
+                original = path.read_bytes()
+                if text is None:
+                    path.unlink()
+                else:
+                    path.write_text(text, encoding="utf-8")
+                try:
+                    stage["sha256"] = accept.digest_tree(proof)
+                    write(run / "report.json", report)
+                    self.assertIn("R2", self.failed(self.fixture.judge()))
+                finally:
+                    path.write_bytes(original)
+
+    def test_feature_evidence_must_cover_the_candidate_and_every_feature(self):
+        entry = self.fixture.scope["manual"]["R7"]
+        proof = Path(entry["evidence"])
+        evidence = accept.read(proof)
+        for candidate, grass_status, expected in (
+            (self.fixture.sha, "Passed", "Passed"),
+            ("0" * 64, "Passed", "Failed"),
+            (self.fixture.sha, "NotRun", "Failed"),
+            (self.fixture.sha, "Unavailable", "Failed"),
+            (self.fixture.sha, "Failed", "Failed"),
+        ):
+            with self.subTest(candidate=candidate, grass_status=grass_status):
+                evidence["candidateSha256"] = candidate
+                evidence["features"]["Grass"]["status"] = grass_status
+                write(proof, evidence)
+                entry["sha256"] = verdict.sha_file(proof)
+                self.assertEqual(self.fixture.judge()["requirements"]["R7"]["outcome"], expected)
+
+    def test_feature_limitation_must_reference_the_scope_agreement(self):
+        entry = self.fixture.scope["manual"]["R7"]
+        proof = Path(entry["evidence"])
+        evidence = accept.read(proof)
+        grass = {"status": "AgreedLimitation", "reason": "Agreed fixture limitation"}
+        evidence["features"]["Grass"] = grass
+        for agreement_sha, expected in ((None, "Failed"), ("0" * 64, "Failed"),
+                                        (self.fixture.scope["manual"]["R9"]["sha256"], "Passed")):
+            grass["scopeAgreementSha256"] = agreement_sha
+            write(proof, evidence)
+            entry["sha256"] = verdict.sha_file(proof)
+            self.assertEqual(self.fixture.judge()["requirements"]["R7"]["outcome"], expected)
+
+    def test_feature_pass_requires_an_intact_measurement_artifact(self):
+        entry = self.fixture.scope["manual"]["R7"]
+        proof = Path(entry["evidence"])
+        evidence = accept.read(proof)
+        grass = evidence["features"]["Grass"]
+        artifact = grass.pop("artifacts")[0]
+        empty = proof.parent / "empty.txt"
+        empty.write_bytes(b"")
+        for artifacts in (None, [], [{}], [{**artifact, "path": "missing.json"}],
+                          [{"path": empty.name, "sha256": verdict.sha_file(empty)}],
+                          [{**artifact, "sha256": "0" * 64}]):
+            with self.subTest(artifacts=artifacts):
+                grass["artifacts"] = artifacts
+                write(proof, evidence)
+                entry["sha256"] = verdict.sha_file(proof)
+                result = self.fixture.judge()
+                self.assertEqual(result["requirements"]["R7"]["outcome"], "Failed")
+                self.assertFalse(result["releasable"])
+
     def test_earlier_run_of_same_candidate_cannot_be_hidden(self):
         self.fixture.make_run("earlier", attempts=[{"stage": "samples", "sample": "base", "outcome": "Failed"}])
         self.assertIn("R5", self.failed(self.fixture.judge()))
@@ -177,6 +306,20 @@ class VerdictTests(unittest.TestCase):
     def test_changed_evidence_fails(self):
         (self.fixture.run / "render-1" / "results/grass/render.json").write_text("{\"x\":1}", encoding="utf-8")
         self.assertIn("R4", self.failed(self.fixture.judge()))
+
+    def test_sample_pass_summary_requires_restored_material_evidence(self):
+        run = self.fixture.run
+        evidence = run / "samples-1"
+        restored_path = evidence / "results/base/restore.json"
+        restored = accept.read(restored_path)
+        restored["scenes"][0]["materials"] = ["Assets/Generated.mat|Generated|Assets/Generated.shader"]
+        write(restored_path, restored)
+        report = accept.read(run / "report.json")
+        report["stages"]["samples"]["sha256"] = accept.digest_tree(evidence)
+        write(run / "report.json", report)
+        requirement = self.fixture.judge()["requirements"]["R5"]
+        self.assertEqual(requirement["outcome"], "Failed")
+        self.assertIn("Restored materials differ", " ".join(requirement["detail"]))
 
     def test_representative_pass_summary_requires_originals_and_controls(self):
         run = self.fixture.run
@@ -354,6 +497,33 @@ class VerdictTests(unittest.TestCase):
                     self.assertEqual(requirements["R5"]["outcome"], "Failed")
                     self.assertTrue(any(f"base/{step}:" in detail for detail in requirements["R5"]["detail"]))
                     self.assertEqual(requirements["R8"]["outcome"], "Passed")
+                    path.write_bytes(original)
+
+    def test_editor_scene_paths_cannot_replace_clean_execution_receipts(self):
+        run = self.fixture.run
+        evidence = run / "samples-1"
+        proof = evidence / "results/base"
+        report_path = proof / "convert.json"
+        process_path = proof / "convert.process.json"
+        for path, mutate in (
+            (process_path, lambda item: item.update(exitCode=1)),
+            (process_path, lambda item: item.update(compileErrors=["error CS1002"])),
+            (report_path, lambda item: item.update(errors=["Unity exception"])),
+            (report_path, lambda item: item.update(step="baseline")),
+            (report_path, lambda item: item["scenes"][0].update(exception="Scene open failed")),
+            (report_path, lambda item: item["scenes"][0].pop("missingScripts")),
+        ):
+            with self.subTest(path=path.name, mutate=mutate):
+                original = path.read_bytes()
+                try:
+                    item = accept.read(path)
+                    mutate(item)
+                    write(path, item)
+                    report = accept.read(run / "report.json")
+                    report["stages"]["samples"]["sha256"] = accept.digest_tree(evidence)
+                    write(run / "report.json", report)
+                    self.assertIn("R5", self.failed(self.fixture.judge()))
+                finally:
                     path.write_bytes(original)
 
     def test_editor_scene_inventory_checks_reused_proof(self):

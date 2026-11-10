@@ -1,0 +1,26 @@
+{
+    "unityVersion": "6000.6.8f1",
+    "scenes": [
+        {
+            "scene": "Assets/ThirdParty/FantasyKingdom/Scenes/Demo.unity",
+            "error": "",
+            "terrains": [
+                {
+                    "hierarchy": "Terrain Assets/Terrain",
+                    "active": true,
+                    "enabled": true,
+                    "dataAsset": "Assets/ThirdParty/FantasyKingdom/Terrain/TerrainData.asset",
+                    "drawTreesAndFoliage": true,
+                    "treeDistance": 5000.0,
+                    "treeBillboardDistance": 50.0,
+                    "treeCrossFadeLength": 5.0,
+                    "treeMaximumFullLODCount": 50,
+                    "treeCount": 0,
+                    "detailPrototypeCount": 0,
+                    "invalidTreePrototypeReferences": 0,
+                    "treePrototypes": []
+                }
+            ]
+        }
+    ]
+}

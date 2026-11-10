@@ -157,23 +157,14 @@ InitTestScene*.unity*
 /Docs/VerificationArtifacts/**/*.jsonl
 /Docs/VerificationArtifacts/**/*.tgz
 /Docs/VerificationArtifacts/**/motion/motion-sample-*.bin
+/Docs/VerificationArtifacts/**/motion/motion-sample-*.json
 
-# Grass の個別観測で残した実行プロセスの生記録はローカル保管する。
-/Docs/VerificationArtifacts/GrassIndirect/20261105-material-contract01/material-contract.process.json
-/Docs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/native-render.process.json
-
-# 独立コンパイルの応答ファイルは実行環境に依存するためローカルに保管する。
-/Docs/VerificationArtifacts/GrassIndirect/20261106-source-identity-restore/installed-editor-csc.rsp
-
-# Scene BRG の樹木 Player 試行08・09の実行プロセス生記録はローカル保管する。
-/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-import-state08/player/process.json
-/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-import-state08/results/speedtree/build.process.json
-/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-import-state08/results/speedtree/convert.process.json
-/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-import-state08/results/speedtree/player-build.process.json
-/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-shadow-observation09/player/process.json
-/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-shadow-observation09/results/speedtree/build.process.json
-/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-shadow-observation09/results/speedtree/convert.process.json
-/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-shadow-observation09/results/speedtree/player-build.process.json
+# Local copies of Unity verification fixtures and runner state. Keep the captures and reports.
+/Docs/VerificationArtifacts/**/*.cs
+/Docs/VerificationArtifacts/**/*.rsp
+/Docs/VerificationArtifacts/**/normal-work/
+/Docs/VerificationArtifacts/**/*.process.json
+/Docs/VerificationArtifacts/**/player/process.json
 
 # Earth to Moon用NASAデータの取得元と中間生成物は再取得・再生成可能。
 # 出典・ハッシュ・加工条件を記録するmanifest.jsonだけをバージョン管理する。
@@ -212,16 +203,6 @@ __pycache__/
 !/Tools/Prepare-RadialDepthFixture.py
 # Acceptance harness (Docs/CoreAcceptance.md). Python caches stay ignored by __pycache__/ above.
 !/Tools/SampleProjectAcceptance/
-# Standalone versioned converter checks. Keep other native draw tools and build outputs local.
-!/Tools/VersionedConversionTests/
-/Tools/VersionedConversionTests/*
-!/Tools/VersionedConversionTests/Program.cs
-!/Tools/VersionedConversionTests/VersionedConversionTests.csproj
-!/Tools/NativeDrawAdapters/
-/Tools/NativeDrawAdapters/*
-!/Tools/NativeDrawAdapters/Grass/
-/Tools/NativeDrawAdapters/Grass/*
-!/Tools/NativeDrawAdapters/Grass/GrassPackageDigest.cs
 
 # Release packaging output (Packaging/build_packages.py)
 /dist/
@@ -253,6 +234,10 @@ __pycache__/
 # Fab assets (standard license) copied locally for verification; never versioned. Originals live under G:\Fab.
 /Assets/Omni/Development/LocalAssets/
 /Assets/Omni/Development/LocalAssets.meta
+
+# Rebuilt locally from the same owned Fab inputs; do not version copied textures or prepared prefabs.
+/Assets/Omni/Development/Asteria/Generated/StreetActors/
+/Assets/Omni/Development/Asteria/Generated/StreetActors.meta
 
 # Grass 観測08のチャンク別生スナップショットはローカルに保持する。
 /Docs/VerificationArtifacts/GrassIndirect/20261105-culling-observation08/native/grass-before-prototype.json

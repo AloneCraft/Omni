@@ -1,0 +1,13 @@
+{
+  "observedAt": "2026-11-05T17:11:52.682953+09:00",
+  "rawRunnerStatus": "Passed",
+  "shaderControl": "Inconclusive",
+  "reason": "Only <Unnamed Pass 0> was compiled. URP was not explicitly selected. No conclusion about native DOTS compilation is admissible.",
+  "terrainMetadata": "Passed",
+  "scene": "Assets/ThirdParty/FantasyKingdom/Scenes/Demo.unity",
+  "terrainCount": 1,
+  "treeInstances": 0,
+  "detailPrototypes": 0,
+  "allInputsRestored": true,
+  "sourceUnchanged": true
+}

@@ -1,0 +1,8 @@
+{
+  "baselineSha256": "aff87e4f3526c924f83250885532d0a1358f011055772399242d78db4632109a",
+  "candidateSha256": "6102df8b0c7688693a836f46e5a1bcd64bc7a9b5cde1abfc11b6efdb55452446",
+  "changedFile": "package/Editor/Build/OmniBrgDirectDrawShaderPolicy.cs",
+  "beforeFileSha256": "e4559ca26de5dbc86bde9035dce553d5217d7df062af51245e99777c4c99010f",
+  "afterFileSha256": "76fbb43309067d8d9942e64685cd95ba7e8ea2ca5d7712aa60dca1fa9ad0ed8e",
+  "scope": "Private experimental package only; Main sources unchanged; retain dependency guard and import flags, preserve caller pipeline state."
+}

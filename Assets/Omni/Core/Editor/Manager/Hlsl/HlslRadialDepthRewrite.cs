@@ -6,6 +6,9 @@ namespace Omni.Editor.Manager.Hlsl
     /// <summary>URPの色・深度・法線パスへ同じピクセル深度契約を生成します。</summary>
     internal static class HlslRadialDepthRewrite
     {
+        internal const string FragmentDepthAssignment =
+            "outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z, 1.0f, true);";
+
         internal static HlslSidecarMaterializer.MaterializeResult Apply(string source, string path)
         {
             string fragment;
@@ -29,18 +32,22 @@ namespace Omni.Editor.Manager.Hlsl
                 "output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(";
             const string fragmentResolve =
                 "OmniRadialResolveFragmentDepth(input.omniDepthPositionOS";
+            const string rasterAssignment =
+                "output.positionCS = OmniRadialLogicalNearRasterClip(output.positionCS);";
 
             bool hasVaryingDeclaration = source.Contains(varyingDeclaration);
             bool hasVertexAssignment = source.Contains(vertexAssignment);
             bool hasFragmentResolve = source.Contains(fragmentResolve);
-            if (hasVaryingDeclaration && hasVertexAssignment && hasFragmentResolve)
+            bool hasRasterAssignment = source.Contains(rasterAssignment);
+            if (hasVaryingDeclaration && hasVertexAssignment && hasRasterAssignment &&
+                source.Contains(FragmentDepthAssignment))
                 return new() { Text = source };
 
             // A lighting rewrite may legitimately reference omniDepthPositionOS before this
             // pass adds the transport contract.  A bare identifier is therefore not an
             // idempotence marker.  Conversely, a partially injected transport contract must
             // fail closed instead of duplicating fields or silently emitting invalid HLSL.
-            if (hasVaryingDeclaration || hasVertexAssignment || hasFragmentResolve)
+            if (hasVaryingDeclaration || hasVertexAssignment || hasFragmentResolve || hasRasterAssignment)
             {
                 return new()
                 {
@@ -54,7 +61,8 @@ namespace Omni.Editor.Manager.Hlsl
                 source = Replace(source, @"float4\s+positionCS\s*:\s*SV_POSITION;",
                     "float4 positionCS : SV_POSITION;\n    float4 omniDepthPositionOS : TEXCOORD13;");
                 source = Replace(source, @"return output;",
-                    "output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(" + position + ");\n    return output;");
+                    "output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(" + position + ");\n    " +
+                    rasterAssignment + "\n    return output;");
                 if (fragment == "DepthOnlyFragment")
                     source = Replace(source, @"half DepthOnlyFragment\(Varyings input\) : SV_TARGET",
                         "half DepthOnlyFragment(Varyings input, out float outputDepth : SV_Depth) : SV_TARGET");
@@ -65,8 +73,7 @@ namespace Omni.Editor.Manager.Hlsl
                 int setup = source.IndexOf("UNITY_SETUP_INSTANCE_ID(input);", start, StringComparison.Ordinal);
                 if (setup < 0) throw new InvalidOperationException("Missing fragment instance setup: " + fragment);
                 setup += "UNITY_SETUP_INSTANCE_ID(input);".Length;
-                source = source.Insert(setup,
-                    "\n    outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z);");
+                source = source.Insert(setup, "\n    " + FragmentDepthAssignment);
                 if (fragment == "DepthOnlyFragment")
                     source = Replace(source, @"return input.positionCS.z;", "return outputDepth;");
                 return new() { Text = "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialInject.hlsl") + "\"\n" + source };
@@ -138,8 +145,7 @@ namespace Omni.Editor.Manager.Hlsl
             string position = depthOnly ? "input.position.xyz" : "input.positionOS.xyz";
             string vertexAnchor =
                 "output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(" + position + ");";
-            const string fragmentAnchor =
-                "outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z);";
+            const string fragmentAnchor = HlslRadialDepthRewrite.FragmentDepthAssignment;
             if (Count(source, vertexAnchor) != 1 || Count(source, fragmentAnchor) != 1)
                 return Failure("missing or ambiguous Radial depth anchors");
 

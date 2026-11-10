@@ -202,7 +202,7 @@ namespace Omni.SolarSystem{
             }
             var start=Sample(0);var wanted=Sample(dt);
             this.RequestedSpeed=SolarSystemMath.Difference(wanted.Position,start.Position).Length/dt;
-            double allowed=motion.AdvanceMotion(body,dt,Sample),fraction=Math.Clamp(allowed/dt,0,1);
+            double allowed=motion.AdvanceMotion(body,dt,Sample,this.m_Mode==Mode.Travel?SolarMotionKind.Path:SolarMotionKind.Manual),fraction=Math.Clamp(allowed/dt,0,1);
             var accepted=input;accepted.DeltaTime=(float)allowed;accepted.Scroll*=(float)fraction;accepted.OrbitDelta*=(float)fraction;
             this.UpdateUnconstrained(accepted,bodies);
             this.m_PendingZoom-=accepted.Scroll;this.m_PendingOrbit-=accepted.OrbitDelta;
@@ -213,7 +213,7 @@ namespace Omni.SolarSystem{
         /// <summary>Directorの自動経路も手動と同じ地表生成ゲートを通す。</summary>
         public double AdvanceSurfacePath(SolarBody body,double dt,Func<double,SolarMotionPose> sample){
             this.CancelPendingSurfaceInput();
-            double allowed=this.Surface is ISolarSurfaceMotion motion?motion.AdvanceMotion(body,dt,sample):dt;
+            double allowed=this.Surface is ISolarSurfaceMotion motion?motion.AdvanceMotion(body,dt,sample,SolarMotionKind.Path):dt;
             if(dt>0){this.RequestedSpeed=SolarSystemMath.Difference(sample(dt).Position,sample(0).Position).Length/dt;this.LastSpeed=SolarSystemMath.Difference(sample(allowed).Position,sample(0).Position).Length/dt;}
             return allowed;
         }

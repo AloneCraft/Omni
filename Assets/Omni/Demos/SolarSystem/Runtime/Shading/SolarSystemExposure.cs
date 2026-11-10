@@ -9,7 +9,7 @@ namespace Omni.SolarSystem{
     /// SolarSystem の Main Camera 用の露出。Volume（Builder が作る PostProcess.asset）の ColorAdjustments.postExposure を毎フレーム設定します。
     /// 目標 EV は、照明の対象（見かけの大きさが最大の天体、または選択中の天体）で、画面に映る昼面の明るさ（放射照度 × 平均反射率 × 太陽円板の可視率）が
     /// 地球と同じ明るさになるように求めます。太陽に近いほど明るく、遠い惑星や反射率の低い月は大きく持ち上げます。
-    /// 食で暗くなっても無限には持ち上げず、上下限（<see cref="MinEv"/>〜<see cref="MaxEv"/>）で止めます。
+    /// 屋外の補正はMinEv〜MaxEv。ガス内部では最大6EVのカメラ順応を加えます（光源の物理値は変えません）。
     /// 規則は EarthToMoonPhaseExposure と同じで、変化は 1 フレームあたり <see cref="MaxStepEv"/> 以下、時刻が 1 秒を超えて飛んだときと最初のフレームだけ目標へ合わせます。
     /// </summary>
     [DisallowMultipleComponent]
@@ -25,6 +25,9 @@ namespace Omni.SolarSystem{
         private ColorAdjustments m_Adjustments;
         private bool m_Settled;
         private double m_LastTime;
+        private float m_GasAdaptation;
+        private double m_LastGasAltitude=double.NaN;
+        private SolarBody m_LastGasBody;
         public float CurrentEv{get;private set;}
         public float TargetEv{get;private set;}
 
@@ -57,7 +60,7 @@ namespace Omni.SolarSystem{
             return delta>0?current+maxStep:current-maxStep;
         }
 
-        private void OnEnable(){this.m_Settled=false;}
+        private void OnEnable(){this.m_Settled=false;this.m_GasAdaptation=0;this.m_LastGasAltitude=double.NaN;}
 
         private void LateUpdate(){
             if(!Application.isPlaying||this.m_Director==null||!this.m_Director.Started||this.m_Volume==null||this.m_Shading==null){return;}
@@ -68,6 +71,17 @@ namespace Omni.SolarSystem{
             }
             SolarBody target=this.m_Director.SelectedBody??this.m_Director.Lighting.Target;
             this.TargetEv=this.m_Director.TryCatalogMinorExposure(out float minorEv)?minorEv:this.ComputeTarget(target);
+            double nearest=double.PositiveInfinity;SolarBody nearestBody=SolarBody.Saturn;
+            foreach(var giant in GasBodies){double altitude=SolarSystemMath.Difference(this.m_Director.CameraController.Position,this.m_Director.Position(giant)).Length-this.m_Director.Radius(giant);if(altitude<nearest){nearest=altitude;nearestBody=giant;}}
+            float desired=GasInteriorBoost(nearest);
+            float seconds=(float)Math.Max(0,this.m_Director.CameraDeltaSeconds);
+            // カメラ保存状態の復元・他惑星への置換で、前の内部順応を次の撮影へ持ち越さない。
+            // 通常の30km/sの連続落下では100km/フレームの不連続条件に入らない。
+            bool discontinuity=double.IsNaN(m_LastGasAltitude)||nearestBody!=m_LastGasBody||Math.Abs(nearest-m_LastGasAltitude)>100000;
+            if(discontinuity){m_GasAdaptation=desired;this.m_Settled=false;}
+            else m_GasAdaptation=Mathf.MoveTowards(m_GasAdaptation,desired,seconds*2.5f);
+            m_LastGasAltitude=nearest;m_LastGasBody=nearestBody;
+            this.TargetEv+=m_GasAdaptation;
             double time=this.m_Director.Clock.TtSeconds;
             if(!this.m_Settled||Math.Abs(time-this.m_LastTime)>1){this.CurrentEv=this.TargetEv;this.m_Settled=true;}
             else{this.CurrentEv=Step(this.CurrentEv,this.TargetEv,MaxStepEv);}
@@ -75,6 +89,12 @@ namespace Omni.SolarSystem{
             this.m_Adjustments.postExposure.value=this.CurrentEv;
         }
 
+        private static readonly SolarBody[] GasBodies={SolarBody.Saturn,SolarBody.Jupiter,SolarBody.Uranus,SolarBody.Neptune};
+        /// <summary>雲頂外から深部へ入るカメラの露出順応。放射照度・密度を変えない。</summary>
+        internal static float GasInteriorBoost(double altitudeMeters){
+            double t=Math.Clamp((80000-altitudeMeters)/130000,0,1);
+            return (float)(6*t*t*t*(10+t*(-15+6*t)));
+        }
         private float ComputeTarget(SolarBody body){
             if(body==SolarBody.Sun){return EarthEv;}
             int index=(int)body;

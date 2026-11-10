@@ -74,7 +74,91 @@ namespace Omni.SolarSystem.Editor{
         internal static string Execute(string text){
             if(text=="saturn-ring-build"){return SolarSaturnRingAuthoring.Build();}
             if(text=="migrate-hud-panel-renderer"){return SolarSystemSceneBuilder.MigrateHudPanelRenderer();}
+            if(text.StartsWith("solar-sceneview-ui-render:",StringComparison.Ordinal)){
+                string[] parts=text.Substring("solar-sceneview-ui-render:".Length).Split(':');
+                if(parts.Length!=2)throw new ArgumentException("Expected run-id:editor-pid");
+                return SolarSceneViewUiRenderProbe.Start(parts[0],int.Parse(parts[1],CultureInfo.InvariantCulture));
+            }
+            if(text=="solar-sceneview-ui-render-status")return SolarSceneViewUiRenderProbe.Status();
+            if(text=="solar-sceneview-ui-render-cancel")return SolarSceneViewUiRenderProbe.Cancel();
+            if(text.StartsWith("solar-minor-ui-causal-capture:",StringComparison.Ordinal)){
+                string[] parts=text.Substring("solar-minor-ui-causal-capture:".Length).Split(':');
+                if(parts.Length!=2)throw new ArgumentException("Expected run-id:editor-pid");
+                return SolarMinorUiMovementProbe.StartCausalCapture(parts[0],int.Parse(parts[1],CultureInfo.InvariantCulture));
+            }
+            if(text.StartsWith("solar-minor-ui-capture:",StringComparison.Ordinal)){
+                string[] parts=text.Substring("solar-minor-ui-capture:".Length).Split(':');
+                if(parts.Length!=2)throw new ArgumentException("Expected run-id:editor-pid");
+                return SolarMinorUiMovementProbe.StartCapture(parts[0],int.Parse(parts[1],CultureInfo.InvariantCulture));
+            }
+            if(text.StartsWith("sceneview-minor-arrival:",StringComparison.Ordinal)){
+                string[] parts=text.Substring("sceneview-minor-arrival:".Length).Split(':');
+                if(parts.Length!=2)throw new ArgumentException("Expected run-id:editor-pid");
+                return SolarSceneViewMinorProbe.StartArrival(parts[0],int.Parse(parts[1],CultureInfo.InvariantCulture));
+            }
+            if(text.StartsWith("sceneview-minor-probe:",StringComparison.Ordinal)){
+                string[] parts=text.Substring("sceneview-minor-probe:".Length).Split(':');
+                if(parts.Length!=2)throw new ArgumentException("Expected run-id:editor-pid");
+                return SolarSceneViewMinorProbe.Start(parts[0],int.Parse(parts[1],CultureInfo.InvariantCulture));
+            }
+            if(text=="sceneview-minor-probe-status")return SolarSceneViewMinorProbe.Status();
+            if(text=="sceneview-minor-probe-cancel")return SolarSceneViewMinorProbe.Cancel();
             if(text=="sceneview-catalog-show"||text=="sceneview-catalog-status")return SolarCatalogSceneViewCommands.Execute(text);
+            if(text.StartsWith("sceneview-navigation-probe:",StringComparison.Ordinal)){
+                string[] parts=text.Substring("sceneview-navigation-probe:".Length).Split(':');
+                if(parts.Length!=2)throw new ArgumentException("Expected run-id:editor-pid");
+                return SolarSceneViewNavigationProbe.Start(parts[0],int.Parse(parts[1],CultureInfo.InvariantCulture));
+            }
+            if(text=="sceneview-navigation-probe-status")return SolarSceneViewNavigationProbe.Status();
+            if(text=="sceneview-navigation-probe-cancel")return SolarSceneViewNavigationProbe.Cancel();
+            if(text.StartsWith("solar-minor-ui-movement:",StringComparison.Ordinal)){
+                string[] parts=text.Substring("solar-minor-ui-movement:".Length).Split(':');
+                if(parts.Length!=2)throw new ArgumentException("Expected run-id:editor-pid");
+                return SolarMinorUiMovementProbe.Start(parts[0],int.Parse(parts[1],CultureInfo.InvariantCulture));
+            }
+            if(text=="solar-minor-ui-movement-status")return SolarMinorUiMovementProbe.Status();
+            if(text=="solar-minor-ui-movement-cancel")return SolarMinorUiMovementProbe.Cancel();
+            if(text=="solar-minor-ui-movement-cleanup")return SolarMinorUiMovementProbe.Cleanup();
+            if(text=="europa-bake-full"){
+                const string execution="TestResults/ChatConsolidation/20261026-163640/Execution02";
+                return SolarEuropaRootBake.BuildFull(Path.GetFullPath(Path.Combine(execution,"SolarGroundAdapter/prepared-01")),Path.GetFullPath(Path.Combine(execution,"SolarEuropaFullGate/full-bake-01")));
+            }
+            if(text=="europa-bake-root"){
+                const string stage="TestResults/ChatConsolidation/20261026-163640/Execution02/SolarGroundAdapter";
+                return SolarEuropaRootBake.Build(Path.GetFullPath(Path.Combine(stage,"prepared-01")),Path.GetFullPath(Path.Combine(stage,"root-bake-01")));
+            }
+            if(text=="camera-pose-snapshot"){return SolarCameraPoseProbeCandidate.Snapshot();}
+            if(text=="camera-pose-compare"){return SolarCameraPoseProbeCandidate.Compare();}
+            if(text.StartsWith("solar-ui-exercise-",StringComparison.Ordinal)){return SolarUiExerciseCandidate.Execute(text);}
+            if(text.StartsWith("solar-ui-dispatch-",StringComparison.Ordinal)){return SolarUiDispatchRevised.Execute(text);}
+            if(text=="catalog-probe-capture-ui"){return SolarUiPanelCaptureCandidate.Start();}
+            if(text=="catalog-probe-mount"||text=="catalog-probe-status"||text=="catalog-probe-unmount"){
+                return SolarUiMountProbeCandidate.Execute(text);
+            }
+            if(text.StartsWith("europa-landing-gate:",StringComparison.Ordinal)){
+                string[] parts=text.Substring("europa-landing-gate:".Length).Split(':');
+                if(parts.Length!=2){throw new ArgumentException("Expected run-id:editor-pid");}
+                return SolarEuropaRenderGate.Start(parts[0],int.Parse(parts[1],CultureInfo.InvariantCulture),SolarEuropaRenderGate.GateMode.LandingContact);
+            }
+            if(text=="europa-landing-gate-cancel"){return SolarEuropaRenderGate.CancelLanding();}
+            if(text=="europa-landing-gate-status"){return SolarEuropaRenderGate.LandingStatus();}
+            if(text.StartsWith("europa-render-gate:",StringComparison.Ordinal)){
+                string[] parts=text.Substring("europa-render-gate:".Length).Split(':');
+                if(parts.Length!=2){throw new ArgumentException("Expected run-id:editor-pid");}
+                return SolarEuropaRenderGate.Start(parts[0],int.Parse(parts[1],CultureInfo.InvariantCulture));
+            }
+            if(text=="europa-render-gate-cancel"){return SolarEuropaRenderGate.Cancel();}
+            if(text=="europa-render-gate-status"){return SolarEuropaRenderGate.Status();}
+            if(text.StartsWith("europa-provider-gate:",StringComparison.Ordinal)){
+                string[] parts=text.Substring("europa-provider-gate:".Length).Split(':');
+                if(parts.Length!=2){throw new ArgumentException("Expected run-id:editor-pid");}
+                return SolarEuropaProviderGate.Start(parts[0],int.Parse(parts[1],CultureInfo.InvariantCulture));
+            }
+            if(text=="europa-provider-gate-cancel"){return SolarEuropaProviderGate.Cancel();}
+            if(text.StartsWith("europa-http-leaf-probe:",StringComparison.Ordinal)){return SolarEuropaHttpLeafProbe.Start(text.Substring("europa-http-leaf-probe:".Length));}
+            if(text=="europa-http-leaf-probe-cancel"){return SolarEuropaHttpLeafProbe.Cancel();}
+            if(text.StartsWith("content-http-probe:",StringComparison.Ordinal)){return SolarContentHttpProbe.Start(text.Substring("content-http-probe:".Length));}
+            if(text=="content-http-probe-cancel"){return SolarContentHttpProbe.Cancel();}
             if(text=="build"){return SolarSystemSceneBuilder.Build();}
             if(text=="validate"){return SolarSystemValidation.Run();}
             if(text=="status"){return Status();}
@@ -105,6 +189,8 @@ namespace Omni.SolarSystem.Editor{
                 director.TextureQuality=int.Parse(text.Substring(8),CultureInfo.InvariantCulture);
                 return "TextureQuality="+director.TextureQuality+" mipLimit="+QualitySettings.globalTextureMipmapLimit;
             }
+            if(text.StartsWith("landing-profile:",StringComparison.Ordinal)){return SolarLandingProfiler.Start(ParseBody(text.Substring("landing-profile:".Length)));}
+            if(text=="landing-profile-status"){return SolarLandingProfiler.Status;}
             if(text.StartsWith("land:",StringComparison.Ordinal)){
                 string[] parts=text.Split(':');
                 SolarBody body=ParseBody(parts[1]);

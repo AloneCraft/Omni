@@ -52,7 +52,9 @@ namespace Omni.Asteria.Editor{
             if(!InKit(this.assetPath)){return;}
             var importer=(TextureImporter)this.assetImporter;
             string name=Path.GetFileNameWithoutExtension(this.assetPath);
+            Debug.Log("[AsteriaImportProbe] preprocess pid="+System.Diagnostics.Process.GetCurrentProcess().Id+" worker="+AssetDatabase.IsAssetImportWorkerProcess()+" path="+this.assetPath+" static="+TextureMaxSize+" before="+importer.maxTextureSize);
             importer.maxTextureSize=TextureMaxSize;
+            Debug.Log("[AsteriaImportProbe] preprocess-assigned pid="+System.Diagnostics.Process.GetCurrentProcess().Id+" path="+this.assetPath+" after="+importer.maxTextureSize);
             importer.wrapMode=TextureWrapMode.Repeat;
             importer.filterMode=FilterMode.Bilinear;
             importer.anisoLevel=4;

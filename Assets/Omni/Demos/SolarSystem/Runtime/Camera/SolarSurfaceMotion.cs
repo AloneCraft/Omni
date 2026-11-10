@@ -12,14 +12,20 @@ namespace Omni.SolarSystem{
         public readonly float FieldOfView;
         public SolarMotionPose(L.Vector3 position,Quaternion rotation,float fieldOfView=0){this.Position=position;this.Rotation=rotation;this.FieldOfView=fieldOfView;}
     }
+    /// <summary>移動の種類。開始時に経路が決まっている移動(着陸・旅行)は、粗い段階で覆えれば進める。</summary>
+    public enum SolarMotionKind{Manual,Path}
     /// <summary>現在の描画完全性と独立した、経路に対する地表の移動許可。</summary>
     public interface ISolarSurfaceMotion{
         double HorizonSeconds{get;}
         double Rate{get;}
         string MotionStatus{get;}
         /// <summary>要求時刻(秒)の姿勢を先読みし、今回進める秒数を返す。停止中も要求を更新する。</summary>
-        double AdvanceMotion(SolarBody body,double deltaSeconds,Func<double,SolarMotionPose> sample);
+        double AdvanceMotion(SolarBody body,double deltaSeconds,Func<double,SolarMotionPose> sample,SolarMotionKind kind=SolarMotionKind.Manual);
         void CancelMotion();
+    }
+    /// <summary>経路の到着地点(天体固定の方向)の足元を最大の細かさで保護する。</summary>
+    public interface ISolarSurfaceMotionContact{
+        void SetMotionContact(SolarBody body,Double3 localDirection);
     }
     /// <summary>自動探索を有限に終了できる地表経路の失敗。既存の移動提供元への追加実装は要求しない。</summary>
     public interface ISolarSurfaceMotionFailure{
@@ -37,6 +43,20 @@ namespace Omni.SolarSystem{
         public double Seconds{get;private set;}=1;
         public void Observe(double latency){if(!double.IsFinite(latency)||latency<0)throw new ArgumentOutOfRangeException(nameof(latency));this.Seconds=Math.Clamp(Math.Max(latency*2,this.Seconds*.8),.5,4);}
         public void Reset(){this.Seconds=1;}
+    }
+    /// <summary>次のフレームに予約する必須区間の長さ。未完成の予約は同じ長さで保持し、frame時間の揺れで組み直さない。</summary>
+    public sealed class SolarRequiredWindow{
+        public double Remaining{get;private set;}
+        public bool Holding=>this.Remaining>1e-9;
+        public double Next(double dt,bool visibleFirst)=>this.Holding?this.Remaining:visibleFirst?SolarMotionProgress.RequiredWindowSeconds(dt):Math.Max(dt,1.0/30);
+        /// <summary>予約できなかった、または未完成の区間を次のフレームへ持ち越す。</summary>
+        public void Hold(double required){this.Remaining=required;}
+        /// <summary>
+        /// 準備済みの区間を進んだら、残りは持ち越さない。残り(数ms)だけを次のフレームの許可にすると、待ちが無いのに
+        /// 許可がdtより短くなり速度率まで落ちる。次のフレームは現在位置から新しい区間を予約する(残りもその中に含まれる)。
+        /// </summary>
+        public void Complete(double required,double advance,bool ready){this.Remaining=ready?0:required;}
+        public void Reset(){this.Remaining=0;}
     }
     /// <summary>SolarSystemの移動時計。指数応答の積分と準備済み区間の上限を両方守る。</summary>
     public sealed class SolarMotionProgress{

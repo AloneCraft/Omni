@@ -1,0 +1,18 @@
+{
+  "status": "IntermediateObservation; Player acceptance pending",
+  "errorCountObserved": 8,
+  "shaderErrorLines": [
+    2174,
+    2234,
+    2299,
+    2364,
+    2429,
+    2494,
+    2559,
+    2624
+  ],
+  "firstBuildPlayerCallStackLine": 2792,
+  "allObservedErrorsBeforeBuildPlayer": true,
+  "note": "Preparation deliberately probes invalid DOTS programs. Final build receipt and post-build Shader diagnostics remain required; no errors are suppressed.",
+  "observedAt": "2026-11-05T19:57:05.989545+09:00"
+}

@@ -18,7 +18,6 @@ namespace Omni.SolarSystem.Editor{
             public string generator,asset,assetGuid,textureGuid,dependencyHash,metresPerUnit;
             public int capacity,renderShaders,patchedShaders;public uint seed;
         }
-        [MenuItem("Window/Omni/SolarSystem/Author Mars Dust")]
         public static void AuthorMenu(){Debug.Log(AuthorAndInstall());}
         /// <summary>共有Editorが停止・全Scene保存済みの時だけ実行する。元のScene構成へ戻し、資産GUIDを保持する。</summary>
         public static string AuthorAndInstall(){

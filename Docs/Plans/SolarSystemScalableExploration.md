@@ -19,7 +19,7 @@
 
 Scene Viewの既存 `Solar System` OverlayはViewごとのセッションと移動器を持つ。詳細天体のFrame／ApproachはScene内のLogical poseを読む。小天体はSceneに保存されたSMB1表、編集時の固定暦、親のLogical poseを照合し、実行時と同じ位置解決・移動状態型でFrame／Approachする。SceneやMain Cameraへ書かずに対象Viewだけを動かす。プログラムの選択同期は移動を開始せず、ボタン確定は共通の全体表示・安全な近景切替を使う。Cancel・パネル終了・移動器の破棄は現在の視点を保持する。Scene／Cameraの交換、Play移行、外部からの視点変更が入れば移動を止める。小天体の着陸、Overlayの実入力、可視描画の受入はそれぞれ別工程である。
 
-編集時は `Window > Omni > Solar Catalog > Show` から既存Scene ViewのOverlayを表示する。表示のために新規ウィンドウを作ったり、視点やフォーカスを変更したりしない。既存Viewが無い場合は利用不可とする。自動検証は `Tools/Invoke-SolarSystem.ps1` の `sceneview-catalog-show`／`sceneview-catalog-status` から表示・attach・セッション・現在のprofileに対する件数とcommand可否を読み取る。UIの接続確認をOS入力の確認と区別する。
+編集時は、対数表示を準備してから Scene View の案内で「天体カタログを開く」を押す。Unity の Scene View Overlays メニューで `Solar System` を表示することもできる。カタログの表示に使うのは既存の Scene View で、視点が動くのは天体を確定したとき。自動検証は `Tools/Invoke-SolarSystem.ps1` の `sceneview-catalog-show`／`sceneview-catalog-status` から表示・attach・セッション・現在のprofileに対する件数とcommand可否を読み取る。UIの接続確認をOS入力の確認と区別する。
 
 公開の `OmniSceneViewPose` はLogical eyeと有限の回転を扱い、View／CameraのEntity IDとScene世代が一致する場合だけ書き込む。2 View分離と実SolarSystem Sceneの隠しViewからのFrame／Cancelは検証済みだが、これをOS入力やGPU画像の合格に拡張しない。
 

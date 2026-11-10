@@ -61,6 +61,32 @@ namespace Omni.Editor.Manager.Tests
                 Environment.NewLine + string.Join(Environment.NewLine, missing));
         }
 
+        [Test]
+        public void MenuInventory_RegistersAlongsideBothExportsAndReplacesOldSolarMenus()
+        {
+            HashSet<string> registered = GetRegisteredMenus();
+            Assert.That(registered, Does.Contain("Window/Omni Development/Menu Inventory"));
+            Assert.That(registered, Does.Contain("Window/Omni Development/Export Omni Package (UPM + Demos)"));
+            Assert.That(registered, Does.Contain("Window/Omni Development/Export Omni Core (Signed UPM)"));
+            Assert.That(registered, Does.Not.Contain("Window/Omni/Solar Catalog/Show"));
+            Assert.That(registered, Does.Not.Contain("Window/Omni/Solar Catalog/Status"));
+            Assert.That(registered, Does.Not.Contain("Window/Omni/SolarSystem/Author Mars Dust"));
+            Assert.That(registered, Does.Not.Contain("Window/Omni/SolarSystem/Capture Dust Scale Comparison"));
+        }
+
+        [Test]
+        public void SceneTutorial_RecognizesTheSampleAssetsAndIgnoresSameNamedCopies()
+        {
+            string quickStart = AssetDatabase.GUIDToAssetPath(OmniSceneTutorial.QuickStartGuid);
+            string solarSystem = AssetDatabase.GUIDToAssetPath(OmniSceneTutorial.SolarSystemGuid);
+            Assert.That(AssetDatabase.LoadAssetAtPath<SceneAsset>(quickStart), Is.Not.Null);
+            Assert.That(AssetDatabase.LoadAssetAtPath<SceneAsset>(solarSystem), Is.Not.Null);
+            Assert.That(OmniSceneTutorial.GetLesson(quickStart, quickStart, solarSystem), Is.EqualTo(OmniSceneTutorial.QuickStartGuid));
+            Assert.That(OmniSceneTutorial.GetLesson(solarSystem, quickStart, solarSystem), Is.EqualTo(OmniSceneTutorial.SolarSystemGuid));
+            Assert.That(OmniSceneTutorial.GetLesson("Assets/Other/SolarSystem.unity", quickStart, solarSystem), Is.Null);
+            Assert.That(OmniSceneTutorial.GetLesson(string.Empty, string.Empty, solarSystem), Is.Null);
+        }
+
         private static HashSet<string> GetRegisteredMenus()
         {
             string projectRoot = System.IO.Directory.GetParent(UnityEngine.Application.dataPath)?.FullName;

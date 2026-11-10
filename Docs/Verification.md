@@ -2,20 +2,25 @@
 
 Git から取得した環境で配布 Core を試す場合は、[クリーン取得からの Core 受入](CoreAcceptance.md)を参照してください。
 
+Radial深度統合の非入力Gateは `Tools/Invoke-OmniOpenEditorCommand.ps1 -Command run-radial-depth-unification-tests`。Core、URP/Graph生成、手書きshader、実MimasのForward/DepthOnly/DepthNormals/Equal、無効w/非有限値、Picking/MPB、デモのshader契約を検査する。`run-log-depth-tests` が含む実OS入力のScene View試験は別Gateであり、このコマンドの成功から実入力の成功を推定しない。Windows/WebGPUの最小Playerは `Development/Verification/DepthAcceptance` の所有RT fixtureを隔離projectでビルドし、`RADIAL_DEPTH_RESULT` と画像で受け入れる。
+
 手書き inline Pass の深度書換えと未検証診断の回帰は `run-editmode-tests:Omni.Editor.Manager.Tests.RadialInlineDepthTests`。変換と診断の単体確認であり、実画像・影・対象表示や Player の受入とは別です。
 
 Grass の開始前拒否と要求状態の回帰は `run-editmode-tests:Omni.Editor.Manager.Tests.GrassSwitchPreflightTests`。実 Grass の生成・描画・復元・Player の受入は別途必要です。
 
-Radial 深度統合の非入力 Gate は `run-radial-depth-unification-tests`。Core と変換器、描画・深度・Picking の契約を既存の EditMode フィルターで確認する。実 OS 入力を含む Scene View 操作や製品 Player の結果は別に記録する。
+## 起動と通常処理を先に確認する
 
-専用 Gate では、変換器と手書きシェーダーの深度契約、所有 RenderTexture 上の描画と Picking、デモの深度契約を検査する。`run-log-depth-tests` に含まれる Scene View の実入力検証は別工程として扱う。既存の結果と検証範囲は [Radial 深度統合](Plans/RadialDepthUnification.md) を参照。
+試験が始まらない・進まない場合は、同じEditor、project、起動引数と入口で、テストを含まない一覧JSON書き出しなどの通常処理を先に行います。初期化、`Start`、`Update`、出力、終了の観測を分け、`EditorApplication.isPaused` と起動時例外も確認します。CPU使用やRuntimeInitializeの呼出しだけでフレーム進行を判断しません。
+
+`-batchmode -executeMethod` から手動でPlayへ入る起動では、Editor起動時の遅延初期化を追い越して直ちに `EditorApplication.isPlaying = true` にしません。公開 `EditorApplication.delayCall` でPlay開始を予約し、同じ入口の通常処理が正常終了することを確認してから試験を接続します。Unity6000.6.8f1／URP17.6.0では、即時PlayによりSearch起動時例外とPause・frame1停止を観測し、遅延開始でSearch→Playの順序、例外・Pauseなし、元Grassシーンのframe3出力と正常終了を確認しました。[通常作業の実行記録](../Artifacts/SceneCatalog/startup-work-report.json)を参照してください。これは他版や描画の合格を意味しません。診断目的のPause解除は元の例外とともに記録し、常用の自動再開や合格への置換にしません。
+
+撮影の準備では、診断のため一時的に増やしたフレーム数や待機時間を恒久条件へ残さず、実際の資源・深度テクスチャ・GPU出力・必要な更新が成立したことを観測します。既に合格した切り分けを別の境界試験へすべて持ち込まず、入力が一致する証拠を参照して未確認の工程へ絞ります。共通巨大座標の比較では、Cameraと対象の所有者の両方が同じLogical移動の対象であることと、移動後/復元後のraw値を必須とします。一部の対象だけを移動した画像は共通座標の合格証拠にしません。
 
 ## 証拠の原則
 
 - 内部状態、GPU画像、実入力、選択結果、性能値は別の観測です。一つの成功から他を推定しません。
 - Scene View、Game View、Playerは別経路です。変更した経路と同じ入口を通る検証を選びます。
 - 画像差分の前に、比較対象が両画像に実際に描画されていることをID maskまたは対象画素で確認します。
-- 撮影の準備では、診断のため一時的に増やしたフレーム数や待機時間を恒久条件へ残さず、実際の資源・深度テクスチャ・GPU出力・必要な更新が成立したことを観測します。既に合格した切り分けを別の境界試験へすべて持ち込まず、入力が一致する証拠を参照して未確認の工程へ絞ります。共通巨大座標の比較では、Cameraと対象の所有者の両方が同じLogical移動の対象であることと、移動後/復元後のraw値を必須とします。一部の対象だけを移動した画像は共通座標の合格証拠にしません。
 - Pickingは`Hit`、`Miss`、`Unavailable`を区別します。UI Toolkit OverlayやToolbarが入力点を覆う場合、その点は空クリック検証に使いません。
 - 明示的なテストフィルターを使う場合は、テスト本体とフィルターを同時に更新し、結果XMLの完全修飾名または実行件数で実行を確認します。
 - コンパイル成功は`isCompiling == false`だけでは判定しません。変更後の最新`Tundra build success`が、最新の`error CS`より後にあることを確認します。
@@ -39,15 +44,9 @@ Radial 深度統合の非入力 Gate は `run-radial-depth-unification-tests`。
 
 Run ID に候補 SHA、Editor 完全版、解決された URP の実体、試験フィルター、結果と所要時間を対応付けます。Unity の終了コードと、シェーダー診断・復元・対象の描画を照合します。共通原因で代表試験が失敗した候補は、後続を `NotRun` とします。
 
-投影分離のカメラ状態は `Omni.Editor.Manager.Tests.RadialSplitProjectionTests` の7件で確認します。`run-editmode-tests:Omni.Editor.Manager.Tests.RadialSplitProjectionTests` で単独実行でき、`run-camera-combination-regression-tests` にも含まれます。自動投影の所有・復元、カメラA→B→A、独自投影・正投影・包含しない視錐台の既存経路への復帰を対象とします。実際の影・深度・画像の受入は別に確認します。
+投影分離のカメラ状態は `Omni.Editor.Manager.Tests.RadialSplitProjectionTests` の5件で確認します。`run-editmode-tests:Omni.Editor.Manager.Tests.RadialSplitProjectionTests` で単独実行でき、`run-camera-combination-regression-tests` にも含まれます。自動投影の所有・復元、カメラA→B→A、独自投影・正投影・包含しない視錐台の既存経路への復帰を対象とします。実際の影・深度・画像の受入は別に確認します。
 
-樹木描画の条件をそろえた比較例は [2026-11-05 の撮影・比較](VerificationArtifacts/SceneBrgColor/20261105-product-split-01/README.md) にあります。標準と Omni の描画差は同じ距離の画像で測ります。木の描画寄与は全表示と影のみ、影の寄与は影のみと木・影なしの画像を比較します。描画画像、モーション履歴、カメラ状態、シェーダーコンパイルの結果は別々に記録します。
-
-## Editor 起動時に試験が進まない場合
-
-同じ Editor・プロジェクト・起動引数で、まず一覧の書き出しなどの通常処理を確認します。初期化、`Start`、`Update`、出力、終了を分けて観測し、起動時例外と `EditorApplication.isPaused` も確認します。
-
-2026-11-05 の Grass 検証用コピー（Unity 6000.6.8f1／URP 17.6.0）では、即時 Play の試行で Search の起動時例外と frame 1 の停止を観測しました。同じ入口で `EditorApplication.delayCall` により Play を予約した試行 `20261105-startup-work-04-deferred` は、Search 初期化後に Play へ入り、frame 3 の通常出力と終了コード 0、入力復元を記録しました。適用範囲はこの環境の起動と通常処理です。元記録はローカルの `Artifacts/SceneCatalog/startup-work-report.json` に保管します。
+製品Coreの4条件の直近の証跡は [2026-11-05の撮影・比較](VerificationArtifacts/SceneBrgColor/20261105-product-split-01/README.md) です。標準とOmniの誤差は同じ距離の画像で測り、木の表示は全表示対影のみ、影は影のみ対木なしで確認します。対象の有無による大きな画素差を、標準とOmniの描画誤差へ読み替えません。描画PlayMode1件、同じCoreのモーション履歴PlayMode1件、5件のカメラ状態試験、Shader147コンパイル段階は、それぞれ別の観測として扱います。
 
 ## 通常のGate
 
@@ -56,8 +55,8 @@ Run ID に候補 SHA、Editor 完全版、解決された URP の実体、試験
 | 領域 | コマンド |
 | --- | --- |
 | EditMode全般 | `run-editmode-tests` |
-| SolarSystemの対象確定・フォーカス・連続移動・周回・日英文言とフォント・外部pack配布除外 | `run-solarsystem-interaction-tests`。RuntimeのUIイベントと自然フレームはPlay中に `Omni.SolarSystem.Editor.SolarInteractionProbe.Start()` を呼ぶ。`TestResults/SolarInteraction/runtime-<UTC>/result.json` が正本で、実OS入力・Playerとは別のGate |
 | 実形状の粗大三角形と近平面のGPU回帰、元materialとMPBからPickingへのopt-in伝搬 | `run-editmode-tests:Omni.Editor.Manager.Tests.LogDepthGpuTests.RealMimasCrossing_OptInKeepsTargetAndTrueNearFarClip` と `run-editmode-tests:Omni.Editor.Manager.Tests.OmniSelfCenteredRadialGpuPickerTests.ConservativeDepthMaterialAndMpb`。前者は所有RTで両Picking shaderのID・空画素・真near/far外を比較し、実SceneView入力とは分ける |
+| SolarSystemの対象確定・フォーカス・連続移動・周回・日英文言とフォント・外部pack配布除外 | `run-solarsystem-interaction-tests`（画素境界・移動時計の `SolarSurfacePredictionTests` と、停止中の入力保持・再開の `SolarSurfaceMotionIntegrationTests` を含む）。RuntimeのUIイベントと自然フレームはPlay中に `Omni.SolarSystem.Editor.SolarInteractionProbe.Start()` を呼ぶ。`TestResults/SolarInteraction/runtime-<UTC>/result.json` が正本で、実OS入力・Playerとは別のGate |
 | 観測の前提ゲートの判定（偽の環境で履歴上の空振りが全て Unavailable になること、0 件・名前の不一致、マーカー行、`observation-preconditions`、入力到達ログ `pointer-log-*` の判定と購読の寿命） | `run-editmode-tests:Omni.Editor.Manager.Tests.OmniObservationPreconditionsTests`、`run-editmode-tests:Omni.Editor.Manager.Tests.OmniOpenEditorAutomationTests`、`run-editmode-tests:Omni.Editor.Manager.Tests.OmniInputDeliveryLogTests`（偽のイベントを自前の EditorWindow へ送る。有効な入力到達ログのセッションがあるときは、止めずに失敗する）。PowerShell 側の解釈と集計は Editor 不要の `powershell -NoProfile -ExecutionPolicy Bypass -File Tools/Test-OmniObservationOutcome.ps1`（終了コード 0 で合格） |
 | 検証側（`OmniVerification.Tests`）の名前指定 | `run-verification-tests:<完全修飾名>`（`run-editmode-tests:` はManager側のテスト専用。Scene単位の検証はこちらで1クラスずつ実行する） |
 | Radial Shader 変換・Forward制約 | `run-shader-pipeline-validator-tests` |
@@ -112,9 +111,7 @@ Run ID に候補 SHA、Editor 完全版、解決された URP の実体、試験
 | Galaxy相互作用 | `run-galaxy-interaction-regression-tests`（Scene View の操作テスト。Galaxy 本体は2026-10-13に削除済みで、Scene は不要） |
 | Logical 数学（Scalar／Position3／Vector3／Quaternion）の丸め・範囲外・変換を、BigInteger の厳密オラクルと突き合わせる（Unity Editor を使わないオフライン検証） | `powershell -NoProfile -ExecutionPolicy Bypass -File Tools/LogicalMathCheck/Run.ps1`。守備範囲、期待値の作り方、失敗検出力の実演は次の「Logical 数学の高精度オラクル」を参照する |
 
-SolarSystem の Player は地表 `.otp` を外部配信し、Player本体へ同梱しません。共有projectの `StreamingAssets` はUnityが一括コピーするため、ビルド後に `BuildReport.packedAssets` の埋込みが無いことと全入力packのlooseコピーのhash一致を確認し、所有する出力内のコピーだけを除きます。元Assetsを移動・削除せず、除外前のパス・サイズ・SHA-256は `external-packs-excluded.csv` に永続化します。未知・不足・重複・hash不一致・再解析pathは失敗とし、出力 `.otp` ゼロのガードも維持します。Windowsの外部地表packを別途配置する際はこの配布除外の後に行います。
-
-SolarSystem の WebGPU ビルド後は、ディスク上の `ProjectSettings.asset` から WebGL の API 一覧・自動選択、圧縮形式、展開フォールバック、最大メモリの5値だけを復元します。各値が記録した元値または既知の一時値であることを確認し、他の設定変更を保持します。
+SolarSystem の Player は地表 `.otp` を外部配信し、Player本体へ同梱しません。共有projectの `StreamingAssets` はUnityが一括コピーするため、ビルド後に `BuildReport.packedAssets` の埋込みが無いことと全入力packのlooseコピーのhash一致を確認し、所有する出力内のコピーだけを除きます。元Assetsを移動・削除せず、除外前のパス・サイズ・SHA-256は `external-packs-excluded.csv` に永続化します。未知・不足・重複・hash不一致・再解析pathは失敗とし、出力 `.otp` ゼロのガードも維持します。Windowsの外部地表packを別途配置する際はこの配布除外の後に行います。 WebGPUビルド後はAPIの復元に加え、保存されたProjectSettingsのWebGL対象5値だけを復元します。既知の一時値と元値以外は拒否し、他の設定変更は保持します。
 
 描画統合回帰の Case、Scene、結果状態と保証境界は [RenderingRegression.md](RenderingRegression.md) を参照します。`Unsupported` と `NotRun` は Passed に集約しません。
 

@@ -23,3 +23,20 @@ MonoBehaviour:
   VortexRadiansPerSecond: 0.03
   VerticalShear: 0.003
   Seed: 173
+  VolumeVersion: 1
+  BaseNoise: {fileID: 11700000, guid: 9801b517d2ae5de469011adf42727a70, type: 2}
+  DetailNoise: {fileID: 11700000, guid: e0eac8d76e86385439e0f202b52281fe, type: 2}
+  CurlNoise: {fileID: 11700000, guid: 069041657e132c6428d602b2849e7acf, type: 2}
+  ShapeScaleKm: 8
+  DetailScaleKm: 0.5
+  Erosion: 0.32
+  Coverage: 0.52
+  BandCount: 24
+  BandShear: 0.35
+  CurlAmplitudeKm: 0.7
+  StormRadiusKm: 25
+  StormCoreKm: 3
+  Anisotropy: 0.55
+  MultipleScattering: 0.22
+  StormAxis: {x: -0.9126603, y: 0, z: 0.40871897}
+  HistoryWeight: 0.82

@@ -9,19 +9,19 @@ SolarSystemDesign、SolarSystemSurfaceData、SolarSystemLiveVerificationとOmniU
 ## 目的
 速度・姿勢・高度・準備状態を分離計測し、滑らかに減速できる近接探索と8惑星連続ツアーを提供する。
 ## 非目的
-衝突・重力ゲーム全般、共通VGの移行、新規公開アップロード、commit/push。
+衝突・重力ゲーム全般、共通VGの移行、新規公開アップロード、push。利用者が承認した所有差分のcommitは行う。
 ## 提案設計
 現在位置・姿勢を始点として、離脱3秒、惑星間移動4秒、接近7秒、観察1秒（太陽付近から全8惑星は基準117秒、準備待ちは別）の状態機械で接続する。位置は両端へ時間を配る重みとC2補間、姿勢は区間開始時に終点を確定したQuaternion補間を使う。暦のepochを固定し、終了時に元の停止状態へ戻す。時間を圧縮した案内経路であり、物理船の速度・加速度ではない。手動操作で中断できる。
 
-`NavigationReady`は、直近の実Game Cameraの検証済み描画cut（root準備、描画数>0、未準備Cell・配置失敗・欠けたclusterが0）。Camera置換・地表セッション変更・描画停止後の古い値は使わない。`Settled`はそれに加えて生成キューも空の状態。`ISolarSurfaceMotion`を使う地表では、着陸と探索の進行時計を、`MotionObservationReady`の観測を前提に予定経路の必要Cell・色の準備済み区間から許可された量だけ進める。`ISolarSurfaceMotion` に対応しない地表の降下では `NavigationReady` が成立するまで降下時計を止める。離脱はこの待機条件を要求しない。`MotionObservationReady`は描画数が0でも将来経路を評価できる。観察へ入ると降下の予測予約を解除し、現在の`NavigationReady`が成立している時間を観察時計へ加える。離脱に不要な予測仕事を含むSettledの完了は要求しない。キュー総件数だけでは加減速させない。先読みと画素基準の詳細は [SolarSurfacePredictiveStreaming](SolarSurfacePredictiveStreaming.md) を参照する。地面の高さが未知の場合の上界と地中へ入らない契約は維持する。
+`NavigationReady`は、直近の実Game Cameraの検証済み描画cut（root準備、描画数>0、未準備Cell・配置失敗・欠けたclusterが0）。Camera置換・地表セッション変更・描画停止後の古い値は使わない。`Settled`はそれに加えて生成キューも空の状態。着陸と探索の進行時計は、新しい`MotionObservationReady`の観測を前提に、ISolarSurfaceMotionが予定経路の必要Cell・色の準備済み区間から許可した量だけ進める。`MotionObservationReady`は描画数が0でも将来経路を評価できる。観察へ入ると降下の予測予約を解除し、現在の`NavigationReady`が成立している時間を観察時計へ加える。離脱に不要な予測仕事を含むSettledの完了は要求しない。キュー総件数だけでは加減速させない。先読みと画素基準の詳細は [SolarSurfacePredictiveStreaming](SolarSurfacePredictiveStreaming.md) を参照する。地面の高さが未知の場合の上界と地中へ入らない契約は維持する。
 
-HUDは固定ピクセル方式で、通常文字18px以上・ボタン高38pxを保つ。左下に時間操作、右下に探索操作を配置し、幅不足時は各列を横スクロールする。右上の「表示」「操作」「about」でメニュー内容を切り替える。カタログの一覧は左パネル下端まで縦スクロールし、選択天体の詳細は一覧行の中で展開する。共通カタログは文字20/補助18px、操作高さ44px、倍率100%固定を使う。EditorのGame Viewが描画画像自体を拡縮表示する倍率は、PlayerのUI寸法と分けて検証する。
+HUDは固定ピクセル方式で、通常文字18px以上・ボタン高38pxを保つ。左下に時間操作、右下に探索操作を配置し、幅不足時は各列を横スクロールする。右上の「表示」「操作」「about」は個別のドロップダウンとする。カタログの一覧は左パネル下端まで縦スクロールし、選択天体の詳細は右隣のパネルで確認する。共通カタログは文字20/補助18px、操作高さ44px、倍率100%固定を使う。EditorのGame Viewが描画画像自体を拡縮表示する倍率は、PlayerのUI寸法と分けて検証する。
 
 岩石惑星は地表近くへ接近する。Earth/Venusは既存データの利用可能性を照合し、実測地形のない細部を手続き生成と表示する。巨大ガス/氷惑星は雲頂/大気近傍で停止し、固体地表や接地を表示しない。データ不足を隠して着陸可能と偽らない。
 
-計測はcapture frameと同じ行にカメラLogical raw、相対変位、姿勢差、高度、進行速度、地形準備、LOD待ち、実時間を記録する。固定30fps撮影と実行性能を区別する。自然なフレーム間隔で画像を保存せずに比較した過去の結果と、待機・テンポの改善計画は [太陽系ツアーの計画](SolarSystemTourPacing.md) を参照する。
+計測はcapture frameと同じ行にカメラLogical raw、相対変位、姿勢差、高度、進行速度、地形準備、LOD待ち、実時間を記録する。固定30fps撮影と実行性能を区別する。自然dtの画像なし計測はRunSolarExploration.py --profileで行い、profile.csv/profile-samples.csv/profile-summary.jsonへ保存する。待機とテンポ改善は[SolarSystemTourPacing](SolarSystemTourPacing.md)を参照する。
 ## 影響範囲
-SolarSystem Runtime/Presentation、Camera、Surface、HUD、Editor撮影器、関連テスト、Toolsとこの設計書。共通VGの描画契約とMoonデモは維持する。SolarSystemが明示的に利用する必須区間予約は、共通 VG の `PlanetLayerSource` と色タイルの `CellTiles` が提供する。予約の開始・監視・取消は SolarSystem の地表コントローラーが行う。
+SolarSystem Runtime/Presentation、Camera、Surface、HUD、Editor撮影器、関連テスト、Toolsとこの設計書。共通VGの描画契約とMoonデモは維持する。SolarSystemが明示的に利用する必須区間予約を共通VG/色タイルへ追加する。
 ## 移行手順
 既存変更をbaseline保存しSHAを記録→オフライン再現/コンパイル→診断の先行導入と既存着陸計測→最小修正比較→連続探索統合→回帰/描画→動画。
 ## テスト計画

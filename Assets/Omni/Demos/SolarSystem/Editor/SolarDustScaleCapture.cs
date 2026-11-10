@@ -42,7 +42,6 @@ namespace Omni.SolarSystem.Editor{
                 if(EditorApplication.isPlayingOrWillChangePlaymode)EditorApplication.isPlaying=false;
             }
         }
-        [MenuItem("Window/Omni/SolarSystem/Capture Dust Scale Comparison")]
         public static void CaptureMenu(){Debug.Log(Start("TestResults/SolarSystem/DustScale/"+DateTime.Now.ToString("yyyyMMdd-HHmmss")));}
         /// <summary>呼出しは共有Editorを所有する時だけ。outputは空のTestResults/SolarSystem配下。</summary>
         public static string Start(string output){

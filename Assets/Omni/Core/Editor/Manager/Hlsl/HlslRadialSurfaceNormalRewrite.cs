@@ -75,8 +75,7 @@ namespace Omni.Editor.Manager.Hlsl
                     : Fail("Partial physical normal interpolation contract.");
             }
 
-            const string fragmentAnchor =
-                "outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z);";
+            const string fragmentAnchor = HlslRadialDepthRewrite.FragmentDepthAssignment;
             MatchCollection vertexAnchors = Regex.Matches(source,
                 @"output\.omniDepthPositionOS = OmniRadialInvariantDepthPosition\([^;\r\n]+\);");
             if (vertexAnchors.Count != 1 || Count(source, fragmentAnchor) != 1)

@@ -263,24 +263,47 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 ## 後続レンダリング対応
 
+### SHADOW-HUGE-001: 巨大 Logical 座標で影が消える・別位置へ落ちる（Lit／TerrainLit／Shader Graph は修正済み、Spot の影は候補 Core、2026-11-01）
 
-### SHADOW-HUGE-001 の限定観測（2026-11-01）
+- 原因: 標準 ShadowCaster と影受けがともに `TransformObjectToWorld`（Unity Transform）を読み、Logical Camera が安全域外になると native Camera は原点 proxy、Object は中立 placeholder になるため、caster・receiver・URP shadow 行列が別空間になっていた。
+- 修正: `OmniRadialShadowPhysicalPosition`（Logical object-eye 差分 + native Camera 位置）を caster と影受けの正本にした。注入済み Shader の ShadowCaster は `RadialShadowCasterPass.hlsl`、TerrainLit は `HlslTerrainFamilyRewrite` の `ShadowPassVertex`、Shader Graph は `RadialWarpNode.hlsl` の ShadowCaster 分岐で `GetVertexPositionInputs` を差し替える。
+- 確認: 専用コピーの通常 PlayMode（試験側の行列・Transform 書換え無し）で立方体の影 近距離 761／1e21 移動後 762 画素、Terrain Lit Graph の誤った帯は消失（`TestResults/SampleProjects/20261101-r6-shadow-acceptance3-result`）。近距離は Standard／Omni native／Scene BRG の影 mask IoU 1.0。
+- 追加ライト（Spot／Point）の影（候補 Core、未受入、2026-11-01）: 安全域外では二つの理由で影が 0 画素だった。(1) Light の Unity Transform が代理値（原点）になる。`RadialLightProxy` が描画 Camera ごとに「native Camera 位置 + Logical 相対位置」を所有権つきの表示用代理として置く。(2) caster が光の錐台で落ちる。URP が描画前に呼ぶ `CullingResults.GetShadowCasterBounds` は、Renderer の world custom Bounds（6000m にしても false のまま）ではなく、Unity Transform の位置から作った範囲を見る。影を落とす追加ライトがある間、安全域外の MeshRenderer の Unity Transform を同じ物理位置へ代理として置き、localBounds で保守 Bounds を渡す（`RenderProxyRegistry.SynchronizeCullingBounds`）。あわせて、Renderer と BRG group の Bounds へ、光の物理範囲を和集合で含める。
+  - 代理の不変条件: 安全域内の対象には付けない。親子は world 位置で指定するため、Camera ごとの準備の最後に階層の浅い順で置き直す（`ReassertShadowPlaceholders`）。ライトの影を切る、Radial を外す、Scene 保存・Refresh などの復元（`RestoreRecord`）では必ず解放する。
+  - 確認（専用コピー、通常 PlayMode。`TestResults/SampleProjects/20261101-r36-sideeffects-result`）: Spot 80° の caster 影は、近距離・1e5・1e21・安全域内への復帰で 1101 画素、子の caster は 421 画素。近距離と 1e5／1e21 の画像は 0 画素差。カメラ移動中と 2 台目の Camera でも、cull 時点の代理位置の誤差は 0。Radial を外した 1e5 の画像は、影付きライトの無い対照と 0 画素差。r35（修正前）では、2 台目の Camera で子が 6m ずれ、Radial を外すと古い代理が縮尺 1 で写っていた。
+  - 回帰（`TestResults/SampleProjects/20261101-r36-regression-result`）: BRG resident 150、logical-projection 114、`RenderProxyRegistryTests` 13（追加の `ShadowPlaceholder_ReassertsChildrenAfterParentsAndIsReleasedByRestore` を含む）、`PhysicalSafetyTests` 7、`RadialPhysicalBoundsTests` 3、`RadialVfxAnchorTableTests` 4 の計 291/291 合格。BGO の Job は同時 64 プロセスまでで、Omni 本体の batchmode コンパイルは `ERROR_NOT_ENOUGH_QUOTA` で失敗するため、ユーザー承認のうえ MemoryGuard の token だけで BGO の外で実行した。同じソースの候補 Core（`20261101-r37-lightbounds-core`）で上の測定を再実行し、画像 14 枚と影の画素数が r36 と一致した。
+  - Point light と骨入りの物（候補 Core r41、未受入）: Point light の影は追加の修正なしで、近距離・1e5・1e21 とも同じ画素数（立方体 1959、子 555）。`FiniteSkinnedPresentation` の骨入りの物は、専用 root の native 位置を原点に固定しているため、Spot の円錐が native Camera 位置を含まないと影が 0 画素になった（r38。円錐を Camera 側へ傾けると出ることを r40 で確認。Point light はこの条件でも出た）。影を落とす追加ライトがある間だけ、専用 root を描画 Camera の物理位置へ置く（`FiniteSkinnedPresentation.PlaceForAdditionalLightShadows`。Camera から 1e4m 以内に限る。`Update` が毎フレーム原点へ戻す）。描画は rootBone 基準の頂点と Logical 姿勢なので位置は変わらない。結果は Spot で骨入りの物の影 1615 画素（近距離と同じ）、近距離・1e5・1e21・復帰の画像は 0 画素差（`TestResults/SampleProjects/20261101-r41-skinshadow-result`）。
+  - `LogicalSkinnedFiniteRenderAcceptanceTests` の原点の判定（`originNativeGate`、2026-11-02 に作り直し）: 以前は Radial 無効（native）と有効（finite）の画像を色まで比べ、2026-10-26 の最初の実行から通常 13 件中 12 件が不合格だった（Android 62px > 51px など）。原因は有限 skin の経路ではなく、Radial を有効にしたときの SSAO 入力の微小差で、凹部の陰影が対象画素の約 1% で RGB 1 段階変わる。根拠: 輪郭差は 0、SSAO を止めると 0 画素差、同じ姿勢を骨の無い MeshRenderer へ焼き固めた対照でも Radial 無効/有効で同数（61／49px）の 1 段階差が出る。対数の写像そのものか Radial 用の Camera 設定（near/far など）かは分けていない。r41 の呼出しを外した対照でも同じ値だったため r41 由来でもない。
+    - 現在の判定: 姿勢/shape は「同じ Radial 状態で、有限 skin と、同じ姿勢を骨の無い MeshRenderer へ焼き固めた基準を色まで比べる」（許容は対象画素の 1%）。加えて Radial 無効/有効の輪郭一致を判定し、Radial 無効/有効の色差は参考としてログへ残す。焼き固めは `BakeMesh(mesh, false)` を倍率 1 の位置・回転で置く（観測: `useScale=false` の焼き結果は祖先の Logical 倍率・Geometry 倍率を含み、`true` では含まない）。
+    - 結果（`TestResults/SampleProjects/20261102-skin-gate-final`、r41 の製品コード、1 件ずつ別の Unity で実行）: 通常 13 件すべて合格。有限 skin と焼き固めの差は 0〜4 画素、輪郭差は全件 0、焼き固め基準の画素数は全倍率で有限 skin と一致。
+    - depth と normal のどちらが違うかを分ける `SkinSsaoNormalCausalDiagnostic`（`*_NormalCaptureOnly`／`*_NormalCopyFinite`）は、batchmode では native 側が `RequiredNormalGraphPassDidNotExecute`、有限側が `ProbePreconditionsOrCameraUnverified` で働かない（`TestResults/SampleProjects/20261102-ssao-normal-diag`）。
+  - 複数 Camera（`TestResults/SampleProjects/20261102-r43-twocam-farlight-result`、1e5、Spot）: 2 台目の Radial Camera（6m 後ろ）でも骨入りの物の影 846 画素・立方体 606 画素が出る。1 台目は 1615／1101 画素で 1 台のときと同じ。
+  - Player（`TestResults/SampleProjects/20261102-r44-player-result`、Windows D3D12、batchmode Player で URP `StandardRequest` により描画）: 立方体 1101・骨入りの物 1615（Spot、近距離・1e5・1e21・復帰）、Point は 1959／2171 で、Editor の PlayMode と同じ値。Player ログの `[Scene BRG] No active Scene BRG manifest entry is available.` は、この Scene に BRG 対象の Material が無く sidecar が 0 個だったためで、影とは無関係。
+  - Scene View（`TestResults/SampleProjects/20261102-r45-sceneview-result`、`20261102-r46-sceneview-diag-result`。専用コピーの Editor を画面付きで起動し、公開 API `OmniSceneViewPose.TryMove` で Scene View の目を Game Camera の Logical 位置へ置き、Scene View Camera の描画後の画像を読む。入力は送っていない）:
+    - 立方体（MeshRenderer）の Spot 影は近距離・1e5・復帰で約 1040 画素出る。
+    - `FiniteSkinnedPresentation` の骨入りの物は、Scene View では近距離でも影が 0 画素（本体は描かれる）。Scene View での有限 skin の Bounds は Camera 近傍の箱だけで、物理位置を含まなかった。
+      - 原因と修正（候補 Core r48、`20261102-r48-lightcache-core`）: 影を落とす追加ライトの判定（`HasShadowedAdditionalLight`）は `Time.frameCount` ごとにキャッシュするが、Edit Mode では frameCount が進まず（batchmode の Edit Mode で 0→0 を観測）、ライトを置く前の「無し」が残り続けた。この判定は有限 skin の物理位置の箱、MeshRenderer の影用代理、Radial Renderer の非ワープ範囲（`ResolveIncludeUnwarpedCullingVolume`）を決めるため、Edit Mode では追加ライトの影がまとめて欠け得た。`RenderPipelineManager.beginContextRendering` でキャッシュを捨てるようにした。
+      - 確認: 同じ batchmode の Edit Mode で Game Camera を URP `StandardRequest` で描く測定（`20261102-r47-editmode-result`→`20261102-r48-editmode-result`）で、立方体 0→1101、有限 skin 0→1615、普通の skin 0→1148 画素（Play Mode と同値）、有限 skin の Bounds が物理位置を含むようになった。Play Mode の副作用測定（`20261102-r49-sideeffects-result`）は r37 と観測値・画像 13 枚とも完全一致。Omni 本体の EditMode 回帰（r54 相当、`20261103-r54e-runtime-result`／`20261103-r54e-manager-result`、ユーザー承認の BGO 外・MemoryGuard 付き）は、一度に流すとメモリ上限（90%）で 3 回止まったためアセンブリ別に分けて完走した: Runtime 88/88、Manager 247/253。Manager の失敗 6 件（`ShaderPatcherCorpusTests` の Decal 4 件・`OutputMatchesCurrentGoldens`・`PackageDecalShaderGraph_AllPassesCompileAfterRadialConversion`）は、r54 の RenderPipeline タグ判定を一時的に外しても同じ 6 件が失敗するので r54 の変更が原因ではない（`20261103-r54f-baseline-no-skip-result`）。原因と対策（2026-11-03）: Decal の 5 件は、テストが `Material.FindPass`／`passCount`／`GetPassName` で Pass を読んでいたため。これらは `Shader.globalRenderPipeline` で選ばれた SubShader を見るので、URP がまだ描画していない batchmode では Fallback（名前の無い Pass 1 つ）になる。製品側の `OmniUrpSubshader.PassNames`／`FindPass`（描画方式に依存しない読み方）へ揃え、Pass 番号で `ShaderUtil.CompilePass` する 1 件だけは `Shader.globalRenderPipeline = "UniversalPipeline"` を try/finally で設定する（空タグの場合は既存の `ImportedDecalGraphValidation_DoesNotDependOnTheActivePipelineTag` が確かめる）。`OutputMatchesCurrentGoldens` は未コミットの `HlslRadialDepthRewrite.cs` が `OmniRadialInvariantDepthPosition` を出すのに golden が旧名のままだったので、ユーザー承認の画面付き Editor で `capture-radial-shader-goldens` により取り直した（差分は SpatialMapping 2 ファイルの関数名 1 行ずつだけ、Unity は前面に出ず）。修正後、`ShaderPatcherCorpusTests` 全体 50/50 合格（`20261103-corpus-after-fix-result`、最大メモリ 89.4%）。Guardrail: Shader の URP 用 Pass を調べるテストやツールは `Material` の Pass API ではなく `OmniUrpSubshader` を使う（開いた Editor では通り batchmode で落ちる、環境依存の結果になる）。実 Scene View での再確認は未実施（画面付き起動にユーザー承認が必要）。
+    - 1e21 では Scene View の Logical の目は Game Camera と一致するが、Unity の Camera は原点付近に置かれ、画像全体が立方体の赤で埋まり、照明も影も 0 画素。`20261102-r50-sceneview-e21-result`（r48 Core、ユーザー承認の画面付き起動）で、影付き Spot あり・影なし Spot・Spot 無効の 3 条件とも、立方体の Unity Transform は原点・倍率 1 のままで赤画素数も同一（455327）だった。影用代理は関与しておらず、Scene View が 1e21 で表現不能な物を Unity の仮値（原点）のまま描く既存の問題（未調査）。
+    - r48 でも、Scene View の有限 skin の影は近距離で 0 画素のまま（Bounds は Camera 近傍の箱のみ）。batchmode の Edit Mode で Game Camera から描くと r48 で直っているため、Scene View Camera の経路で有限 skin の Bounds 同期が行われていない別の問題（近距離のため r34 以前から、と推定）。
+    - 画面付き起動では毎回、Unity が前面になった時点が記録された（r45／r46／r50）。
+    - 画面付きの起動は `SW_SHOWNOACTIVATE` を指定したが、5 秒ごとの前面ウィンドウの記録で Unity が前面になった時点があった。ホストの前面化をしない規約に反するため、承認なしの再実行はしない。
+- 残り: 近距離との差は影の輪郭 1 画素（距離 0 で 70 画素）。native Camera の原点化による shadow cascade の texel 格子の位相差と推定（未証明）。SpeedTree・未変換の独自 Shader の ShadowCaster は未対応で、安全域外では影受けと別空間になる。
 
-- 専用コピーの PlayMode では、立方体の影が近距離で761画素、共通 `1e21` 移動後で762画素だった。近距離で Standard／Omni native／Scene BRG の影マスクの IoU は1.0。元記録はローカルの `TestResults/SampleProjects/20261101-r6-shadow-acceptance3-result`。
-- Spot 80° の対照では、近距離・`1e5`・`1e21`・安全域内への復帰で親の影は1101画素、子の影は421画素だった。元記録は `TestResults/SampleProjects/20261101-r36-sideeffects-result`。これは当時の候補と専用コピーでの観測である。
-- 代理位置の所有・親子順・復元の現行契約は[共通不変条件](OmniUniversalInvariants.md)を参照する。
-
-### Terrain の草の風を止める対照（2026-11-02）
-
-`RadialGrassWind.hlsl` の風速は `_GrassWave.x`、曲げの強さは `_GrassWave.z`。曲げの強さだけを0にしても色の時間変化が残るため、静止対照では両方を0にする。
-
-当時の専用コピーでは、風ありで0.7秒進めた画像の差は草の上の3831画素、風を止めた対照では0画素だった。標準描画も `timeScale = 0` の対照で差は0画素だったが、標準描画の風の周期は15秒の観測で特定できなかった。元記録はローカルの `TestResults/SampleProjects/20261102-r55b-wind-acceptance-result`、`20261102-r61-native-pause-result`、`20261102-r60-native-period-long-result` に保管する。
-
-### LIGHT-FAR-001: native Camera の far より遠い Spot／Point light が、Radial で写る遠方の物を照らさない（2026-11-02 の限定観測）
+### LIGHT-FAR-001: native Camera の far より遠い Spot／Point light が、Radial で写る遠方の物を照らさない（未修正、2026-11-02）
 
 - Fact（`TestResults/SampleProjects/20261102-r43-twocam-farlight-result`）: Camera 正面の 30m・1e3m・1e5m・1e7m に、Camera を向いた板とその手前の Light（範囲は板の大きさの 1.6 倍）を置いた。板は全距離で Radial により写る（約 52200 画素）。Camera の far は 1000m（near 0.0143m）。30m と 1e3m（Light は 736m）では Light が `CullingResults.visibleLights` に入り、板が照らされる（Spot 18922／8286 画素、Point 43230／14627 画素）。1e5m と 1e7m では Light が visibleLights から外れ、照明は 0 画素。
 - 原因（推定）: Unity は Light を Logical の物理位置（camera 相対）で native Camera の錐台（far 1000m）と照合する。遠方の物は Radial の写像で far 内に描かれるが、Light は写像されないため錐台外として除外される。
 - Fact（`TestResults/SampleProjects/20261102-r52-farcull-result`、製品は変えずテスト側だけの実験）: Omni の Camera 準備の後に `Camera.cullingMatrix` の far を 1e9m へ広げても（投影は変えない）、1e5m・1e7m の Light は visibleLights から外れたままで照明 0 画素。30m・1e3m の値は広げない場合と同一。Unity の Light の取捨は cullingMatrix の far だけでは決まらない（Camera の farClipPlane 等が関与と推定）ため、「culling の範囲を広げる」だけでは直らない。
+- 未決: 直し方は未設計。候補は (1) 遠い Light に culling 用の範囲内の仮位置を見せ、照明の計算には Omni が物理位置を渡す（Shader 側の対応が必要）、(2) 遠い Light の照明を Omni 側で計算する経路。Directional light は位置と範囲を持たないためこの制限を受けない。
+
+### TERRAIN-VEG-001: Terrain の木・mesh detail・texture／billboard 草の Radial 描画（製品化済み、風の時間項はネイティブとの較正が未実施、2026-11-02）
+
+- 実装: `RadialRenderingSwitch` の切替で `OmniTerrainVegetationBinder` が Terrain へ `RadialTerrainVegetationBinding`（元の TerrainData・木 Prefab・Material は変更しない）を付け、`RadialTerrainVegetationBackend` が非保存の描画物を組み立てる。標準へ戻すと Binding を外す。組み立てられない木・detail の prototype はそのprototypeだけを外して診断に出し、他は描画する（Terrain に Logical Transform が無い場合は Fail Closed）。
+- texture grass と billboard 草は、手書きの `Omni/RadialTerrainGrass`（`RadialTerrainGrass.shader`、風の揺れ・waving tint・billboard 展開・alpha clip・両面）で描く。揺れの形（sin^4、waving tint は曲がり量を掛ける前、bending を量と移動の 2 回）は URP 17.6 の `TerrainWaveGrass` と同じ順序（`RadialGrassWind.hlsl`）。時間項（`_Time.y` × 風速）はネイティブの `_WaveAndDistance.x` との較正が未実施。ネイティブの風も再生時間（scaled time）で進むことは確認済み（timeScale 0 で草の画像差 0、`20261102-r61-native-pause-result`）。速さは、1 コマ 0.02 秒固定で画像が元に戻る時間から測る方法を試したが、Omni は 2.5 秒で戻る（式どおり）のに対しネイティブは 15 秒の間にきれいに戻らず決められなかった（`20261102-r60-native-period-long-result`）。`_WaveAndDistance` はグローバルではない（`Shader.GetGlobalVector` は 0）。healthy/dry の色補間は未実装。
+- 風を止める条件: URP と同じく waving tint は bending に依存しないため、bending だけ 0 では色が時間で変わる。止めた状態の比較は風速（`_GrassWave.x`）と bending（`.z`）の両方を 0 にする。
+- 確認（専用コピー、通常 PlayMode、試験側の行列・Transform 書換え無し、`TestResults/SampleProjects/20261102-r55b-wind-acceptance-result`、候補 Core r55）: 木 3202 画素・texture/billboard を含む detail 29589 画素が on/off 差で確認できた。風を止めた状態の近距離と 1e21 移動後は、影を切ると全植生込みで差 0 画素（影ありは影の輪郭 1835 画素）。風ありで 0.7 秒進めた 2 枚は 3831 画素差（差は 3 種の草の上だけ）、風を止めた材質では 0 画素差。切替・標準復元後の Binding と Material の復元も確認。
+- 残り: 風の時間項のネイティブ描画との較正、healthy/dry の色補間、Terrain Lit Graph 地形の植生の影響、再変換・再読込、Scene／Game／Player、実入力。
 
 ### LOGSWITCH-001: 「プロジェクト全体」→「対数」の画面が標準と違う（Cockpitは解決、残りは範囲を特定済み）
 
@@ -348,10 +371,28 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 決定: SpeedTree の風を使う物を Scene BRG（まとめ描き）で描く対応はしない。理由は次の 2 つ。
   - 名前を変えられないので、Unity の風の部品の写しを作って Omni の一覧へ統合する必要があり、URP／Shader Graph の版ごとに作り直しになる。
   - 木ごとに毎フレーム 22 組の風の値（Unity が MeshRenderer へ書き込む）を BRG へ送る仕組みが別に要る。
-- 方針: SpeedTree の風を使う物は、1 つずつ描く経路（MeshRenderer、対数 Shader は使う）で描く。近距離では標準と Omni で木と影が同じに描かれることを確認した（`20261103-r64d-speedtree-result`）。木が多くて遅いと測れたときに再検討する。
+- 方針: SpeedTree の風を使う物は、1 つずつ描く経路（MeshRenderer、対数 Shader は使う）で描く。旧試験は木と影の存在確認で、標準対Omniの色一致を証明する測定ではなかった（`20261103-r64d-speedtree-result`）。木が多くて遅いと測れたときに再検討する。
 - 修正（2026-11-03、候補 Core r66）: `RadialSceneBatchRendererExclusion` の印は、GameObject を一時的に非アクティブにした間だけ外れていた（`isActiveAndEnabled`）。そのため、木を非表示にすると木が Scene BRG の候補へ戻り、sidecar の無い Material で Activation が止まった（`20261103-r64d-speedtree-result`）。部品の `enabled` で判定する形にし、`OmniRenderingModeTests.SceneBrgExclusion_MarkerStaysEffectiveWhileTheObjectIsInactive` を追加（Omni 本体で合格、`20261103-r66-marker-unit-result`、OmniRenderingModeTests 11/11）。
-- 確認（Fantasy Kingdom の専用コピー、Core r66、木 3 本は印付き、`20261103-r64e-speedtree-result`）: 標準と Omni 変換後が近距離でほぼ同じ絵（木の画素差 59320 対 59526、影 25789 対 26164）。木と一緒にカメラも 1e21 へ移すと、Omni の近距離と 1e21 の差は 4 画素（>16）で、木も影も出る（影を切ると差 0、木を消すと差 0）。
-- 残り: 印を付けなくても、BRG 用の形でコンパイルできない Shader（SpeedTree 9 の Shader Graph など名前の違うもの）の物を自動で 1 つずつ描く経路へ回すこと（未実装。現在の自動除外は URP 付属の SpeedTree 7／8 の名前の完全一致だけ。Editor で判断するだけでは Player に届かないので、判断結果を manifest へ持たせる設計が要る）。
+- 確認（Fantasy Kingdom の専用コピー、Core r66、木 3 本は印付き、`20261103-r64e-speedtree-result`）: 木の表示あり／なし・影あり／なしの変化を確認した（木59320対59526、影25789対26164）。この数値は標準対Omniの同一画素比較ではない。木と一緒にカメラも 1e21 へ移すと、Omni の近距離と 1e21 の差は 4 画素（>16）で、木も影も出る（影を切ると差 0、木を消すと差 0）。
+- 段階2実装（2026-11-03）: URP全Passを同期コンパイルし、Errorを得たMaterialをmanifestの`DirectDraw`で通常Radial描画へ回す。診断を消去せず、DependencyHashが同じなら判定を再利用する。元Materialを再検査対象へ残し、Shader修正後はBRGへ戻す。null sidecarの判定をPlay検証・Scene埋め込み・複数Scene統合へ渡し、失敗sidecarをPlayer依存から外す。判定もsidecarもない場合は従来どおり停止する。
+- 段階2検証: 現行Coreソースの専用コピーでRuntime関連11/11、Manager関連3/3（`TestResults/SampleProjects/20261103-brg-directdraw-stage2-06-result/stage2-summary.json`）。診断消去による見逃し、依存Hash再利用と変更後の復帰、保存往復、通常描画とBRGの混在、複数slot、実行時コピー、外部MPB保持、非アクティブ化・再有効化、Scene埋め込みと統合を確認した。
+- 段階3書出し・初回分割試行（ユーザー承認済み）: 候補Coreを正式生成器で書出し済み（SHA-256 `1ca049e1e193244f7d936a79ea26a40daaf1dc4d3772b6033ade6e81f26546d0`、r62との差分は変更9・追加4・削除0、`20261103-brg-directdraw-stage3-core/exported.json`）。本体Runtimeは191/191、失敗・Skipとも0。本体Manager一括は監視による取消でXML未生成。最初の分割試行も3バッチが85%のメモリ圧迫で取消となり、同じ起動条件の繰返しを止めた（4番目は明示取消）。この試行の結果XMLは0件。`20261103-brg-directdraw-stage3-manager-batches/interruption-audit.json`を参照。269クラスの計画を実行済み件数とは数えない。
+- 段階3サンプル: `20261103-brg-directdraw-stage3-samples`で12サンプル・r62実行済み88項目の比較を完了。72項目はScene判定一致、12項目はプロセス判定一致、2項目はPlayer証跡一致、2項目は診断とDecal Projectorの列挙順だけが異なる（全文・重複数・Sceneの比較項目をハッシュ固定で確認）。既存失敗を保持しており、全機能合格という意味ではない。outlineのbaseline・候補Playerは各1 Scene・失敗0で、球体・立方体の描画を目視確認し、r62に対するチャンネル差>2の画素は0。他11サンプルのPlayer Buildは未実施。正本は同Runの`r62-comparison.json`、要約は`sample-comparison-report.md`。
+- 段階3 SpeedTree（`20261104-brg-stage3-tree02-result/acceptance.json`）: 除外マーカー0、DirectDrawの木Material4件、木のRenderer抑止0、BRGの地面1件を確認。`SubmitRenderRequest(StandardRequest)`で撮影したPlayMode 2/2（`SpeedTreeObservationTests.Native`、`Radial`）が合格し、標準近距離・Omni近距離・Omni 1e21の画像で木3本と影を目視確認。木の画素差は59320／59526／59519、影は25789／26164／26178。Omni近距離対1e21は差>2が2569画素、差>16が51画素で完全一致ではない。影なし・木なしの対照は差0だが、影に依存する差の原因は未特定。Logical raw値および作業コピーのAssets・Packages・ProjectSettingsの全入力Hashを復元確認。SpeedTreeのPlayer Build、大量の木の性能、LOD／ビルボードは未検証。
+- 本体での新規回帰: `20261104-brg-stage3-dd-main/batch-dd/reviewed-results.json`で`RadialBrgCompileDecisionTests`の3件も3/3、Skip0。診断保持、DependencyHash再利用、Shader修正後の復帰とScene埋め込みを確認。本体Runtime全体191件と、この追加の焦点確認を全体件数へ重複加算しない。
+- 段階3の収集完了（2026-11-04、受入は全合格でない）: `20261104-brg-stage3-manager04`の`summary.json`と`coverage.json`で、Manager全269クラス・全2536メソッドの実行名を照合した。一意3444件は3325合格・116失敗・3未確定。通常分3435件は3322合格・111失敗・2未確定、Explicit追加分9件は3合格・5失敗・1未確定。単一無フィルタープロセスの完走とは同条件でない。全34組の終了と、各ログの最新Tundra成功が最新error CSより後であることを確認。DX12 Evict-before-extend警告1132件は原ログへ保持した。件数を性能・定常安定性の合格証拠にはしない。
+- 段階3の実行上の制約: 一括および最初の分割は85%で取消となり、小分け後に収集できた。後続の起動は45%未満、取消は85%を維持した。`UNITY_MCP_DISABLE_BATCH=1`はテストプロセスだけに設定したがRelayログは残り、テスト外時間約101秒で短縮効果は確認できない。引継ぎの確認遅れで5クラス93件が重複実行され、結果と理由の全一致を確認して原本を残し、一意件数から除いた。Graph名による同名ケースは別NUnit IDとして両方保持した。`handoff-overlap-review.json`と`nunit-name-collisions.json`を参照。
+- 段階3の判断待ち: `failure-triage.json`に全失敗・未確定を分類した。Shader Pass取得不可、dirty Scene、GPU前景・Picking不一致、Scene View／実入力前提、既存Shader名、契約・版・メニュー・フォルダー期待値、翻訳・自動化ヘルパー欠損などがある。同条件のr62本体Manager結果がないため、すべてを以前からの失敗とは断定しない。GUI／実入力を内部APIで代用した合格は出していない。最終報告は`20261103-brg-directdraw-stage3-core/stage3-report.md`、機械可読結果は`stage3-summary.json`。段階3書出し時点では製品Core1939ファイルと候補・正式r62のSHAを再照合していた。今回の表示修正後の候補は別SHAで管理する。大量の木、全LOD／ビルボード境界、SpeedTree Playerは未検証。巨大座標の境界差は下記の追検証で原因を特定した。正式Core採用はユーザー判断とし、正式r62は置換していない。
+
+- SpeedTreeの色・影の修正（2026-11-04）: 標準対Omniの差>16が46925画素だった原因は、Scene切替からFullscreen霧Materialが漏れ、CubeMapFogが標準用Shaderのまま対数深度を読んでいたこと。FullScreenPassRendererFeature.passMaterialを収集して既存の物理深度復元へ接続し、同じ旧構図で43画素へ減った。初めて撮った100mでは太陽の影が欠落し、物理Boundsを含めるだけで復帰したため、ResolveIncludeUnwarpedCullingVolumeに影付きDirectional Lightも含めた。Spot／Point専用placeholderは維持する。霧・太陽修正時点の候補SHAは432cc848518596a75c61f6497ce32ce9df2d78258e5e704fd982789d34b5b0b4。
+- 巨大座標の原因と対策: LODGroupがproxy Transformから誤った距離を読んでいたことと、Cameraの全軸ゼロproxyで物理shadow空間の丸めが変わることを切り分けた。描画中だけLogical位置・sizeをLODGroupへ渡し、所有権APIで有限Camera原点を保持・復元する。近距離と共通1e21のRGBA全画素一致を、後述の最新製品Coreでも確認した。
+- 投影分離の製品統合（2026-11-05）: 残る標準との差は、写像Camera投影をUnityの影生成へ渡すことでカスケード条件が変わることが原因だった。自己中心・自動透視投影で物理視錐台が写像視錐台を包含するとき、影用の自動投影と画面用の深度行を分離する。未適合条件は既存経路を維持する。Runtime 104ソース、代表Shader147段階と参照復元、カメラ状態EditMode5/5を経てMainへ反映し、Mainコンパイル終了0・Tundra成功・Coreハッシュ不変を確認した。設計と適用条件は `Docs/Plans/RadialPhysicalShadowProjection.md`。
+- 最新製品4条件（`Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/README.md`）: 正式生成器の候補Core SHA-256は `1d2d5d11a0e031b03d39eac0aae4122aa0ec1dc6141b6f6d1980671f294d0647`。実験側のCamera投影上書きなしで、同一プロセス・同一時刻の標準対照を撮影した。標準との差>16は近距離・100mとも0画素、最大差は4／3で、標準と完全一致ではない。Omni近距離対共通1e21はRGBA全画素一致。HeightFog・CubeMapFog・SSAO・太陽影、BRG地面と通常描画の木3本を維持し、除外マーカー0・DirectDraw4件・木Renderer抑止0、PlayMode1/1と全入力ハッシュ復元を確認した。カスケード球は標準と一致。4原画像と標準100mの追加対照、木・影を除いた対照、比較JSON・XML・候補Coreを恒久保存した。全体Manager試験は再実行していない。
+- 同じ製品Coreのモーション履歴: `SpeedTreeMotionObservationTests.ProductCameraHistory` 1/1。480×270の6サンプルで非有限値0、移動する前景63,236画素、カメラの往復・別Camera挿入後の最大ベクトル差0。全入力ハッシュを復元し、元のfloatバッファと試験コードを上の恒久保存先の`motion`へ保存した。色の4条件や147段階の代表コンパイルを繰り返していない。
+- 小規模Player受入: 候補Core `9847a6e71a34f5e29c6d912857dfe25cb8dd8282eee202d0911d08b5247cf7c0` は、DirectDraw専用Graphの不適合DOTS除外と、Import時の呼出元pipeline状態保持を含む。Runtime・HLSL・変換器は4条件画像・motion検証時から不変。現行4クラスはMainと同じUnity `6000.6.6f1`／URP `17.6.0`の隔離環境で17/17、正常終了、全入力復元を確認。実サンプルのUnity `6000.6.8f1`／URP `17.6.0`ではシーン準備・正規変換・Playerビルド・実行の4工程がPassedで、Build Error0・Warning40、実行時Shader Error0、1シーン失敗0。実画像は木3本、木の有無81,273画素・影の有無19,104画素、設定上の太陽影強度1、split=1、Renderer設定と全入力復元を確認した。描画外のCPU Shader変数は0のままで、これを必須条件にしたPlayer08の元Failedは保持する。Player09は観測コードだけを修正し、太陽の有効な影設定と独立した画像対照を必須とした。これはSpeedTree9の1シーンの証拠であり、7/8・全サンプル・一般LOD・警告40件の新旧比較の合格には広げない。証跡は恒久保存先の `candidate/import-state-03`、`player/build-import-state08`、`player/build-shadow-observation09`。Main本体の85%取消による未実行17件は元のNotRunを維持し、隔離環境の成功と区別する。残る全対象受入ではGrassの収集と間接描画、Terrainメタデータ、版別の実動作を継続する。
+- Grass間接描画（近距離の隔離修正成立、製品統合は未完）: 通常のMaterial収集からScriptableObject所有のGrass Materialが漏れ、既存の外部登録APIでは列挙できる。正規Shader生成はworld→clipを自前で構成するPassへ注入できず診断する。さらに通常投影のchunkDepthをmapped sceneDepthと比較して大部分を誤除外する。標準とOmniのCPU行列・視錐台・対象5チャンクの位置/Bounds/生成数は一致するが、Compute出力は647,100→26,423だった。同一プロセスでForward写像を保持しsceneDepthを逆写像して通常raw深度へ戻すと642,196へ回復し、草151,396画素・影23,020画素、反復/非表示復帰/元Shader復帰の差16超は各0。霧・影・元の遮蔽条件とphysical biasを保持し、全入力を復元した。証跡は `VerificationArtifacts/GrassIndirect/20261105-culling-observation08` と `20261105-depth-input11`。この専用コピーの近距離結果を巨大アンカー・複数Camera・正規生成・Playerの成功へ広げない。資源の明示登録256組・重複拒否・二重Disposeと合成アンカー一致を確認し、全7ルートへ実際に共通1e21を加えた検査では、通常Unity Cameraのplaceholder入力による近距離との差170,424画素を、Logical差によるnative Camera入力でRGB全画素一致へ修正した。巨大座標で草152,512・影24,493、復帰と全raw復元も確認。証跡は `VerificationArtifacts/GrassIndirect/20261105-resource-anchor12` と `20261105-actual-huge16`。時刻固定の描画であり、Physics/入力/複数Camera/巨大座標からの初回生成は未検証。既存APIを用いる生成bridgeの局所実装とimport/復元は下記。次は[統合設計](Plans/GrassIndirectDrawConversion.md)に従って通常のcollector/生成/再検査/復元へ接続する。
+- Grass正規生成への局所実装: `Tools/NativeDrawAdapters/Grass` にsource fingerprint、版別Runtime/HLSL、生成計画とmanifest復元を実装。制御21/21。専用コピーのUnity6000.6.8/URP17.6では11ファイルを正規生成し、全2 Passと4 Compute kernel、Settings/Material各1件の実参照切替、原本/生成物/metadata計25ファイルの復元が成功した。元source不変・全入力復元・正常終了も確認。初回はJsonUtilityのnull→空文字列差で所有権検査に失敗したため、その修正と回帰を加えた結果である。警告比較21/22ではnative8件に対し生成後9件で、新規のCameraEyeSample警告1件を特定した。Coreの当該関数だけを明示的なゼロsampleへ変え、候補3807で元と同じ8件・新規0、6入力/全9 GPU値が元と完全一致した（`VerificationArtifacts/GrassIndirect/20261106-eye-sample24`）。通常Manager入口、正規生成後の実描画/Player、6000.7環境の実行は未完。証跡: `VerificationArtifacts/GrassIndirect/20261105-canonical-generation20`。共有計画器の変更による旧版への波及も未評価であり、テンプレートの版別コピーだけで完全凍結を保証しない。
+- 残る検証範囲: 自動LOD／ビルボード全般、大量の木、SpeedTree Player、以前のManager失敗群は今回の画像から合格としない。以前のManager画像失敗群のTemp画像は現在存在せず、この木の4条件画像で別の全失敗原因まで説明したことにはしない。
 
 ### RENDER-FWD-LIGHT-001: Forward + RadialCamera で追加ライトが Radial Lit に当たらなかった（解決、2026-10-08）
 
@@ -401,7 +442,6 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   - Renderer の MaterialPropertyBlock は VFX に届かない（instancing の有無によらず確認）。
   - 共有の経路の VFX にカメラごとに書いている一時 Bounds（`RadialVfxRendererRegistry.TryBuildForCamera`）は、上の Fact により効いていない。共有の経路の VFX は、Unity の実座標の Bounds でカリングされる（線形域の外で写像後の位置が錐台に入っても、実座標が外なら消えうる）。未対応。
   - 精密な経路の VFX は、安全域内で原点から離れた Radial カメラからは、原点が錐台に入らないと描かれないことがある。
-  - SV_Depth を書く手書きシェーダーの深度の一致の補助（`CosmicDepthInvariance.hlsl` など）が、デモごとに3つ複製されている。製品の include にする候補。
 
 ### RENDER-VFX-004: VFX の Lit の出力が、写像後の位置で照明していた（解決、2026-10-04）
 
@@ -505,7 +545,6 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 残り: 既存のユーザー Graph の生成結果が変わらないことは、生成物の比較ではまだ確かめていない。
 - 範囲外（Runtime の写像の受け渡しが要る）:
   - Terrain の detail・草（`TerrainDetailLit`・`WavingGrass`・`WavingGrassBillboard`）。Radial のカメラでは非表示にして警告する。
-  - SampleProjects の独自 Compute／間接描画を使う Grass は、Terrain の組み込み detail・草とは別経路です。素材収集、深度比較、描画・復元の検証条件は [Grass 間接描画の統合設計](Plans/GrassIndirectDrawConversion.md) を参照します。
   - world-space の LineRenderer・TrailRenderer・Particle。
 
 ### COSMIC-PRECISION-001: CosmicScale の冒頭（サッカーボールの段）で、月の面がちらつき、ボールの縁に月の点が出る（解決、2026-10-04。2026-10-15 に VG の地形へ置き換え）
@@ -729,24 +768,18 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 ### RADIAL-SAFE-002: 自己中心Radialのvarying補間補正
 
-- 状態: 位置・深度・視線は同次weightで画素ごとに復元しているが、Lightmap UV・uv・頂点SHなどは写像後の弦のまま補間している（生成物 LitForwardPass.hlsl）。大きい三角形（2三角形の床など）では、試算で最大約1.7mずれてLightmapを参照する。
-- 残作業: 生成器（Assets/Omni/Core/Editor/Manager/Hlsl）で、varyingを `omniDepthPositionOS.w` と同じweightで同次化し、fragmentで除算する。並行作業による生成済み `LitForwardPass.hlsl` の未コミット変更（検証モードの削除）の扱いを先に決める。
+- 状態: URP Lit の Base／Normal UV と static／dynamic Lightmap UV は `HlslRadialSurfaceUvRewrite` が深度と同じ同次重みで復元する。UV・Lightmap UV が全て未補正という以前の記述は現行実装に当てはまらない。
+- 残作業: 生成 URP Lit の頂点 SH など、UV 以外の属性の補間と Lightmaps.unity での総合受入。手書きと Shader Graph の補正・回帰は下の RADIAL-HANDWRITTEN-VARYING-001 を参照。
 - 受入: Lightmaps.unityで、Game ViewのStandardとRadial（自己中心）、Scene Viewの主観と標準が、描画対象画素で同一画面になること。
 
 ### RADIAL-HANDWRITTEN-VARYING-001: 手書き Radial シェーダーの varying 補間
 
-- 観測（2026-10-24、Game View、Asteria の夜の通り。`Tools/Invoke-Asteria.ps1` の `streetview:10.5:<高さ>:0:60:-5` → `snap:`）: 壁の外装の張り出し帯・パネルの目地・ルーバーが、カメラを上下へ動かすと、平らな壁の途中で折れたり傾いたりする。配管・光の帯・柱の輪郭は動かない。
-- 原因（実験で確認）: `AsteriaStructurePass.hlsl` が UV と `extra` を写像後の clip-W で補間していた。頂点で `uv * positionOS.w`、fragment で `uv / positionOS.w` に変えた一時版では、同じ視点で目地が直線に戻り、パネルとルーバーが矩形になった（輪郭は前後で同じ）。変換器（RadialGenerator）の出力ではなく、手書きシェーダーの未補正である（URP Lit は生成器が補正する）。
-- 状態: Asteria のシェーダーは修正していない（シーンを書き直す予定のため。一時版は戻した）。
-- 他の手書きシェーダーの点検（2026-10-24、コードの読み取りのみ。実行・撮影はしていない。誤差の大きさは「三角形内の w の比 − 1」から求めた見積もりで実測ではない）:
-  - 修正済み（2026-10-25）: `SolarSystem/Shaders/SolarRing.shader`（uv を `* w`、`/ w`）と `SolarBodyLit.shader`（uv・normalWS・normalOS を同じ方法で、視線は `OmniRadialReconstructLogicalViewDirection` で画素ごとに復元。DepthNormals の法線は未修正）。SolarSystem（Radial、Scene BRG、時刻固定）の同じ視点で前後を撮り、差分は予測した箇所（土星の環を斜めに見た環の帯の線、地球の近接の雲と照り返し）に集中した。目視では Asteria のような明確な線の折れの解消は確認できず、差は小さい（平均差は環の斜め視 0.25/255、地球の近接 2.6/255）。Scene BRG の sidecar は Play の開始時に作り直されるため、シェーダー変更後は Play を入れ直さないと前後が同一画像になる（byte 同一で確認）。最初の撮影は露出の順応の途中で、全体の明るさが変わる（土星の near 視）ため前後の比較から除いた。
-  - 実害が出うる（近接時、未修正）: `CosmicScale` の `CosmicSpacetimeGrid.shader`（`plane` の方眼線）と `CosmicOpaquePass` の `uv`（Earth の `_BaseMap`）。
-  - 理論上の未補正だが、VG 地形の三角形が約 4 px（`TargetPixels=4`）で実害は小さい見込み: `EarthToMoon` の `EarthTerrainVG`・`LunarTerrainVG`（`cellOS`・`shadowWS`・`trueWS` が模様と影の座標）、`Moon/MoonTerrain`、`SolarTerrainLit`。地平線付近や親 Cell 表示中は三角形が粗くなる。
-  - 補正済みで問題なし: `PomSpike`（位置だけから全部を再計算）、CosmicScale の殻・軌道線・点群・星雲星、`LunarRockLit`（面ごとに定数）。
-  - 潜在リスク: `VirtualGeometry` の `RadialScaledPlane`（意図的に巨大・低ポリ。視線の補間のみ）、`BallLit`（kind 0/1 でテクスチャかボール光を使うと約 21 km の三角形で uv が滑る）。
-  - 未点検: `SolarMinorBodyPoints`、`SolarOrbitLines`、`MoonSliceProbe`、Shader Graph（`CosmicEarth` ほか `Shaders/Graphs/`）。
-  - 直し方の候補: fragment で `objectPosition = positionOS.xyz / positionOS.w` から作り直す（`cellOS`、`shadowWS`、`OmniRadialReconstructPhysicalWorldPosition`、`OmniRadialReconstructLogicalViewDirection`）。作り直せない uv・法線は `* w` と `/ w`。
-- 残作業: 手書きシェーダーの UV・面で変化する varying を同次化する共通関数を `RadialInject.hlsl` に置くかを決め、各シェーダーを点検する。規約は `OmniUniversalInvariants.md`（手書き Radial シェーダーの項）。新しい手書きシェーダーの追加時に、カメラを上下に動かした前後比較で直線の保持を確かめる。
+- 状態（2026-10-25）: 引き継ぎ対象の補正と点検を完了。GPU・コンパイル・深度の最終回帰57件が合格（手書き13、Graph補間26、API別2、深度比較4、Depth Priming12）。証跡は `TestResults/HandwrittenRadialVarying/20261025-0403/report.json` と同じフォルダーの結果XML・画像。根本原因は、深度だけを同次座標から復元し、UV・法線などを写像後の clip-W のまま補間していたこと。
+- 補正範囲: Asteria の `AsteriaStructurePass`（uv・part・extra・法線・接線）、CosmicScale の `CosmicOpaquePass` と `CosmicSpacetimeGrid`、EarthToMoon の `EarthTerrainVG`・`LunarTerrainVG`、Moon の `MoonTerrainPass`、SolarSystem の `SolarTerrainPass` と `SolarBodyLit` の DepthNormals、VirtualGeometry の `RadialScaledPlane` と Ball の `CosmicOpaquePass`。位置・視線は復元した object 座標から再計算し、属性は既存の `OmniRadialDepthPosition` の w で同次化する。Forward・alpha・DepthNormals の使う属性を揃え、物理投影の ShadowCaster は変えない。
+- Shader Graph: 深度 wrapper が付く mesh pass の Pack／Unpack 境界（`RadialWarpNode.hlsl`）で物理 surface 属性、Lightmap UV、SH/APV、頂点照明、物理 ShadowMap 座標を補正する。画面空間の影座標と fragment の fog はこの乗除算へ混ぜない。Fullscreen・Decal・Shadow・Meta はそれぞれの既存経路を維持する。Custom Interpolator の任意の値は自動補正の対象外。
+- 点検済みで補正不要: `SolarMinorBodyPoints` の corner は同じ clip-W の billboard、`SolarOrbitLines` の色は線分内で一定、`MoonSliceProbe` は Radial を通さない Blit。Cosmic の Earth／Moon／GasGiant Graph は Position から模様を生成するため、Graph のファイルを書き換える必要はない。
+- 回帰: `HandwrittenRadialVaryingGpuTests` は実 Shader の Standard／自己中心 Radial を同じ視点・時刻で描き、対象面の描画画素数と色差を検査する。UV 補正を外した Asteria の対照は不一致になることも要求する。`GraphRadialContractTests` は Pack／Unpack の GPU 補間と恒等経路を検査し、`LogDepthGpuTests` は実際に変換した Lit／Unlit Graph の深度、Depth Priming、Player API のコンパイルを検査する。実行入口と範囲は `Verification.md`。
+- 再発防止: 物理属性には同次 w の乗除算を使い、画面上で幅を決める座標や ID は混ぜない。個別の掛け算・割り算を包む新しい公開 API は増やさず、重みの計算を `OmniRadialDepthPosition` に集約する。規約は `OmniUniversalInvariants.md`。Shader 変更後の Scene BRG の比較は、新しい sidecar を準備してから行う。
 
 ### RADIAL-SAFE-003: 安全域のグリッドと辺の深度
 

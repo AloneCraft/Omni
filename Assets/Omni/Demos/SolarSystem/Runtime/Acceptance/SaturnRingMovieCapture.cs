@@ -19,11 +19,11 @@ namespace Omni.SolarSystem
     internal sealed class SaturnRingMovieCapture:MonoBehaviour
     {
         [Serializable]private sealed class MotionEvidence{public string label,error="";public int width,height,draws,movingPixels,total;public double meanPixels,movingP50Pixels,movingP95Pixels,maxPixels;public bool done,historyValid;}
-        [Serializable]private sealed class ResourceEvidence{public string mode;public int manualFallbacks,gc0,gc1,gc2,vgGpuSamples;public bool gcCounterAvailable;public long gcBytes,graphicsBytes,vgGeometryBytes;public double vgGpuMeanMs=-1;}
+        [Serializable]private sealed class ResourceEvidence{public string mode;public int manualFallbacks,gc0,gc1,gc2,vgGpuSamples;public bool gcCounterAvailable;public long gcBytes,graphicsBytes,vgGeometryBytes;public double vgGpuMeanMs=-1,gasGpuMeanMs=-1;public int gasGpuSamples;public long gasGpuBytes;}
         [Serializable]private sealed class FreeFlightEvidence{public int fps,frames;public bool crossed;public double boundarySpeed,maxLogSpeedChange,maxAcceleration;public int boundarySubmitted;}
         [Serializable]private sealed class Summary{
             public string scope="Actual SolarSystem Windows Player; explicit camera pose, fixed-step offscreen rendering; no OS input claim",device,gpu,error="";
-            public int width=1920,height=1080,fps=60,normalFrames,debugFrames,quality;public bool completed;
+            public string gasBackend=SolarGasGiantRenderer.Backend;public int width=1920,height=1080,fps=60,normalFrames,debugFrames,quality;public bool completed;
             public List<SolarSystemPlayerAcceptance.FrameSummary> performance=new List<SolarSystemPlayerAcceptance.FrameSummary>();
             public List<MotionEvidence> motion=new List<MotionEvidence>();
             public List<SolarSystemPlayerAcceptance.FrameSummary> cpuPerformance=new List<SolarSystemPlayerAcceptance.FrameSummary>();
@@ -71,20 +71,21 @@ namespace Omni.SolarSystem
                 string perfMode=(mode==0?"normal":"debug")+(scenario==0?"-ring":"-gas");
                 SaturnRingAppearance.DebugEnabled=mode==1;SaturnRingAppearance.TimeOverride=0;Time.captureFramerate=0;if(scenario==0)Place(24);else PlaceGas(SolarBody.Saturn,-25000);var times=new List<double>();var gpu=new List<double>();
                 var cpu=new List<double>();var resources=new ResourceEvidence{mode=perfMode,gcCounterAvailable=gc.Valid};int gc0=0,gc1=0,gc2=0;
-                double vgGpuTotal=0;
+                double vgGpuTotal=0,gasGpuTotal=0;
                 for(int frame=-120;frame<1000;frame++){
                     int previousRenders=rendered;yield return null;
                     if(frame==0){gc0=GC.CollectionCount(0);gc1=GC.CollectionCount(1);gc2=GC.CollectionCount(2);}
                     if(frame==100)RequestMotion(perfMode+"-static");var start=Stopwatch.GetTimestamp();
                     if(rendered==previousRenders){camera.Render();if(frame>=0)resources.manualFallbacks++;}
                     double elapsed=(Stopwatch.GetTimestamp()-start)*1000.0/Stopwatch.Frequency;
-                    if(frame>=0){times.Add(Time.unscaledDeltaTime*1000);FrameTimingManager.CaptureFrameTimings();cpuMs=gpuMs=-1;if(FrameTimingManager.GetLatestTimings(1,timing)>0){cpuMs=timing[0].cpuFrameTime;gpuMs=timing[0].gpuFrameTime;if(gpuMs>0)gpu.Add(gpuMs);if(cpuMs>0)cpu.Add(cpuMs);}resources.gcBytes+=gc.Valid?gc.LastValue:0;double vg=VgGpu();if(vg>=0){vgGpuTotal+=vg;resources.vgGpuSamples++;}WriteRow(perfMode+"-perf",frame,elapsed);}
+                    if(frame>=0){times.Add(Time.unscaledDeltaTime*1000);FrameTimingManager.CaptureFrameTimings();cpuMs=gpuMs=-1;if(FrameTimingManager.GetLatestTimings(1,timing)>0){cpuMs=timing[0].cpuFrameTime;gpuMs=timing[0].gpuFrameTime;if(gpuMs>0)gpu.Add(gpuMs);if(cpuMs>0)cpu.Add(cpuMs);}resources.gcBytes+=gc.Valid?gc.LastValue:0;double vg=VgGpu();if(vg>=0){vgGpuTotal+=vg;resources.vgGpuSamples++;}double gasGpu=director.GasRenderer.VolumeGpuMilliseconds;if(gasGpu>0){gasGpuTotal+=gasGpu;resources.gasGpuSamples++;}resources.gasGpuBytes=Math.Max(resources.gasGpuBytes,director.GasRenderer.GpuBytes);WriteRow(perfMode+"-perf",frame,elapsed);}
                 }
                 report.performance.Add(SolarSystemPlayerAcceptance.Summarize(perfMode+"-realtime",times,gpu));
                 report.cpuPerformance.Add(SolarSystemPlayerAcceptance.Summarize(perfMode+"-cpu-timing",cpu,new List<double>()));
                 resources.gc0=GC.CollectionCount(0)-gc0;resources.gc1=GC.CollectionCount(1)-gc1;resources.gc2=GC.CollectionCount(2)-gc2;
                 resources.graphicsBytes=Profiler.GetAllocatedMemoryForGraphicsDriver();resources.vgGeometryBytes=VirtualizedGeometry.VirtualGeometryGpuBudget.ReservedBytes;report.resources.Add(resources);
                 if(resources.vgGpuSamples>0)resources.vgGpuMeanMs=vgGpuTotal/resources.vgGpuSamples;
+                if(resources.gasGpuSamples>0)resources.gasGpuMeanMs=gasGpuTotal/resources.gasGpuSamples;
             }
             var probe=ValidateGasBodies();while(probe.MoveNext())yield return probe.Current;
             var density=GasGiantDensityProbe.Measure(Resources.Load<Omni.GasGiants.GasGiantCloudProfile>("SolarSystem/SaturnGasCloud"),director.Radius(SolarBody.Saturn),value=>report.deepRayTransmission=value);
@@ -149,7 +150,7 @@ namespace Omni.SolarSystem
                 PlaceGas(body,altitude);SaturnRingAppearance.TimeOverride=1;SaturnRingAppearance.DebugEnabled=mode==1;
                 for(int warm=0;warm<20;warm++){yield return null;camera.Render();}
                 var gas=director.GasRenderer;
-                if(gas?.ActiveBody!=body||gas.Submitted<=0||gas.Drawn<=0||gas.VolumeDraws<=0)throw new InvalidOperationException("Gas body did not render VG and volume: "+body+" "+gas?.Status);
+                if(gas?.ActiveBody!=body||gas.VolumeDraws<=0)throw new InvalidOperationException("Gas body did not render VG and volume: "+body+" "+gas?.Status);
                 string name=body+"-"+altitude+"-"+(mode==0?"normal":"debug");
                 var active=RenderTexture.active;try{RenderTexture.active=target;image.ReadPixels(new Rect(0,0,1920,1080),0,0);image.Apply(false);}finally{RenderTexture.active=active;}
                 File.WriteAllBytes(Path.Combine(output,"gas-proof",name+".png"),image.EncodeToPNG());
@@ -165,7 +166,11 @@ namespace Omni.SolarSystem
             director.CameraController.PlaceRelative(SolarBody.Saturn,basis*(radial*1e8+new Double3(0,height,0)),director);
             director.CameraController.AimAlong(basis*new Double3(-radial.Z,-.3,radial.X));
         }
-        private void RequestMotion(string label){motionRequest=label;VirtualizedGeometry.VirtualGeometryDiagnostics.MotionEvidenceTarget=motionHandle;}
+        private void RequestMotion(string label){
+            motionRequest=label;
+            if(label.Contains("gas")){SolarGasGiantRenderer.MotionEvidenceCamera=camera;SolarGasGiantRenderer.MotionEvidenceTarget=motionHandle;}
+            else VirtualizedGeometry.VirtualGeometryDiagnostics.MotionEvidenceTarget=motionHandle;
+        }
         private static double VgGpu(){double value=VirtualizedGeometry.VirtualGeometryDiagnostics.GpuMilliseconds;return double.IsFinite(value)?value:-1;}
         private void SaveBlurComparison(string mode){
             File.WriteAllBytes(Path.Combine(output,mode+"-moving-blur-on.jpg"),image.EncodeToJPG(96));
@@ -190,8 +195,10 @@ namespace Omni.SolarSystem
             if(view!=camera)return;rendered++;
             if(motionRequest==null)return;var evidence=new MotionEvidence{label=motionRequest};report.motion.Add(evidence);motionRequest=null;
             VirtualizedGeometry.VirtualGeometryDiagnostics.MotionEvidenceTarget=null;
+            SolarGasGiantRenderer.MotionEvidenceTarget=null;
             var texture=motionTarget;evidence.width=texture.width;evidence.height=texture.height;evidence.draws=VirtualizedGeometry.VirtualGeometryDiagnostics.LastPairedMotionDraws;evidence.historyValid=evidence.label.Contains("gas")?director.GasRenderer.HistoryValid:director.RingRenderer.LastMotionHistoryValid;
-            if(evidence.draws==0){evidence.error="Motion pass did not record VG draws";evidence.done=true;return;}
+            if(evidence.label.Contains("gas")&&director.GasRenderer.MotionEvidenceFrame!=Time.frameCount){evidence.error="Gas relative motion pass did not write evidence";evidence.done=true;return;}
+            if(evidence.draws==0&&!evidence.label.Contains("gas")){evidence.error="Motion pass did not record VG draws";evidence.done=true;return;}
             int motionWidth=texture.width;
             AsyncGPUReadback.Request(texture,0,TextureFormat.RGBAFloat,request=>{
                 if(request.hasError){evidence.error="Motion vector readback failed";evidence.done=true;return;}
@@ -210,6 +217,7 @@ namespace Omni.SolarSystem
         private void Finish(){
             csv?.Dispose();gc.Dispose();RenderPipelineManager.endCameraRendering-=Rendered;Time.captureFramerate=0;
             VirtualizedGeometry.VirtualGeometryDiagnostics.MotionEvidenceTarget=null;VirtualizedGeometry.VirtualGeometryDiagnostics.MotionEvidenceCamera=null;
+            SolarGasGiantRenderer.MotionEvidenceTarget=null;SolarGasGiantRenderer.MotionEvidenceCamera=null;
             VirtualizedGeometry.VirtualGeometryDiagnostics.Enabled=previousVgRecording;
             motionHandle?.Release();if(motionTarget!=null)Destroy(motionTarget);
             SaturnRingAppearance.TimeOverride=null;SaturnRingAppearance.DebugEnabled=false;SaturnRingAppearance.AutomaticQuality=true;

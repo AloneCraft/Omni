@@ -103,6 +103,22 @@ public sealed class SamplePlayerAcceptance : MonoBehaviour
     }
     [Serializable] class CaptureCameraRecord
     { public string scene; public string camera; public string selection; public int baseCameraCount; public int screenBaseCameraCount; public bool expectedNoCamera; }
+    [Serializable] sealed class CompletionReceipt
+    {
+        public int sceneCount, failedScenes;
+        public RuntimeEnvironment environment;
+    }
+    [Serializable] sealed class RuntimeEnvironment
+    {
+        public string platform, architecture, scriptingBackend, graphicsApi, unity;
+    }
+#if ENABLE_IL2CPP
+    const string ScriptingBackend = "IL2CPP";
+#elif ENABLE_MONO
+    const string ScriptingBackend = "Mono";
+#else
+    const string ScriptingBackend = "Unknown";
+#endif
     // EditorでGame Cameraが無いと観測したScene（Loader等）。読込とエラー0だけを確認し、画像は求めない。
     static readonly HashSet<string> ExpectedNoCamera = new HashSet<string>(
         (Environment.GetEnvironmentVariable("OMNI_ACCEPT_NO_CAMERA_SCENES") ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries),
@@ -354,8 +370,20 @@ public sealed class SamplePlayerAcceptance : MonoBehaviour
             if (errors.Count != 0) { failed++; }
         }
         Debug.Log("[SAMPLE-PLAYER] DONE scenes=" + SceneManager.sceneCountInBuildSettings + " failed=" + failed);
-        File.WriteAllText(Path.Combine(output, "completed.json"), "{\"failedScenes\":" + failed
-            + ",\"sceneCount\":" + SceneManager.sceneCountInBuildSettings + "}");
+        File.WriteAllText(Path.Combine(output, "completed.json"), JsonUtility.ToJson(new CompletionReceipt
+        {
+            failedScenes = failed,
+            sceneCount = SceneManager.sceneCountInBuildSettings,
+            // Editor の設定値とは別に、起動した Player で観測した値を残します。
+            environment = new RuntimeEnvironment
+            {
+                platform = Application.platform.ToString(),
+                architecture = RuntimeInformation.ProcessArchitecture.ToString(),
+                scriptingBackend = ScriptingBackend,
+                graphicsApi = SystemInfo.graphicsDeviceType.ToString(),
+                unity = Application.unityVersion,
+            },
+        }, true));
         Application.Quit(failed == 0 ? 0 : 1);
     }
 }

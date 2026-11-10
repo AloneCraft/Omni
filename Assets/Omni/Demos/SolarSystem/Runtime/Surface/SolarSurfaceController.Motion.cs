@@ -23,8 +23,9 @@ namespace Omni.SolarSystem.Surface{
         private readonly List<SolarMotionSampleDiagnostics> m_MotionSamples=new List<SolarMotionSampleDiagnostics>();
         private Camera m_MotionCamera;
         private SolarSurfaceDefinition m_MotionDefinition;
-        private double m_LastLatency=-1,m_RequiredRemaining,m_NextPrefetch,m_LastRequiredImprovement=-1;
+        private double m_LastLatency=-1,m_NextPrefetch,m_LastRequiredImprovement=-1;
         private int m_BestRequiredMissing=int.MaxValue;
+        private readonly SolarRequiredWindow m_RequiredWindow=new SolarRequiredWindow();
         private int m_WaitReservationGeneration=-1;
         private SolarSurfaceDefinition m_PreparationDefinition;private double m_PreparationRequested=-1,m_PreparationReady=-1;
         public double RequiredPreparationLatencySeconds=>this.m_PreparationReady>=this.m_PreparationRequested&&this.m_PreparationRequested>=0?this.m_PreparationReady-this.m_PreparationRequested:-1;
@@ -48,15 +49,16 @@ namespace Omni.SolarSystem.Surface{
             this.m_Connector?.Tiles?.CancelPrediction();this.m_Connector?.Tiles?.CancelRequiredPrediction();
             this.m_MotionProgress.Reset();this.m_PredictionHorizon.Reset();this.m_MotionDefinition=null;this.m_MotionCamera=null;
             this.MotionStatus=null;this.MotionFailure=null;this.ReadyMotionSeconds=0;this.SourcePixelMagnification=0;this.RequiredDetailStage=0;
-            this.m_LastLatency=-1;this.m_LastRequiredImprovement=-1;this.m_BestRequiredMissing=int.MaxValue;this.m_RequiredRemaining=0;this.m_NextPrefetch=0;this.RequiredObservationStart=0;this.m_MotionSamples.Clear();this.m_WaitReservationGeneration=-1;
+            this.m_LastLatency=-1;this.m_LastRequiredImprovement=-1;this.m_BestRequiredMissing=int.MaxValue;this.m_RequiredWindow.Reset();this.m_NextPrefetch=0;this.RequiredObservationStart=0;this.m_MotionSamples.Clear();this.m_WaitReservationGeneration=-1;
             if(this.m_Director==null||!this.m_Director.ExplorationRunning){this.ReleaseProgressiveContact();this.m_PreparationDefinition=null;this.m_PreparationRequested=this.m_PreparationReady=-1;}
         }
         /// <summary>必須の近未来を予約し、その準備済み区間だけ進める。遠方先読みの達成率は速度へ混ぜない。</summary>
-        public double AdvanceMotion(SolarBody body,double deltaSeconds,Func<double,SolarMotionPose> sample){
+        public double AdvanceMotion(SolarBody body,double deltaSeconds,Func<double,SolarMotionPose> sample,SolarMotionKind kind=SolarMotionKind.Manual){
             using var measure=SolarExecutionMarkers.Advance.Auto();
             if(sample==null)throw new ArgumentNullException(nameof(sample));
             if(!double.IsFinite(deltaSeconds)||deltaSeconds<0)throw new ArgumentOutOfRangeException(nameof(deltaSeconds));
             this.m_MotionSamples.Clear();this.RequiredObservationStart=0;this.ReadyMotionSeconds=0;this.MotionFailure=null;
+            if(kind==SolarMotionKind.Manual)this.ClearPathContact();
             if(deltaSeconds==0)return 0;
             Camera camera=this.m_Director!=null?this.m_Director.RenderCamera:null;
             if(!this.TryDefinition(body,out var definition)||SolarBodies.HasRealShape(body)){this.MotionStatus=null;return deltaSeconds;}
@@ -82,15 +84,17 @@ namespace Omni.SolarSystem.Surface{
             if(this.m_MotionDefinition!=definition||this.m_MotionCamera!=camera){this.CancelMotion();this.m_MotionDefinition=definition;this.m_MotionCamera=camera;}
             this.m_Terrain.PredictionEnabled=true;
             if(this.ProgressiveExplorationEnabled&&this.m_Director.ExplorationRunning)return this.AdvanceProgressiveMotion(body,camera,deltaSeconds,sample);
+            // 経路が決まっている移動は、粗い段階で視野を覆えれば予定の速度で進む(Windows Editor の既定。Player/WebGPU には自動で適用しない)。
+            if(this.ProgressiveExplorationEnabled&&kind==SolarMotionKind.Path)return this.AdvancePathMotion(body,camera,deltaSeconds,sample);
             double latency=this.m_Terrain.LastPredictionLatencySeconds;
             if(latency>=0&&latency!=this.m_LastLatency){this.m_PredictionHorizon.Observe(latency);this.m_LastLatency=latency;}
             // 停止中は同じ区間を保持する。frame時間の揺れで未完の予約を毎回組み直さない。
-            double required=this.m_RequiredRemaining>1e-9?this.m_RequiredRemaining:this.m_Terrain.VisibleGenerationFirst?SolarMotionProgress.RequiredWindowSeconds(deltaSeconds):Math.Max(deltaSeconds,1.0/30);
+            double required=this.m_RequiredWindow.Next(deltaSeconds,this.m_Terrain.VisibleGenerationFirst);
             bool admitted=false,ready=false,temporary=false;string reason=null;int requiredObservationStart=0;
             // 自動経路の時計が止まっている間は予約の完成だけを確認する。完成したら最新poseを全点再評価する。
             // 手動操作は毎回新しい方向を評価し、予約のpollだけでは決して移動を許可しない。
             bool waiting=false;
-            if(this.m_Director.ExplorationRunning&&this.m_Terrain.VisibleGenerationFirst&&this.m_RequiredRemaining>1e-9&&this.m_WaitReservationGeneration==this.m_Terrain.RequiredReservationGeneration){
+            if(this.m_Director.ExplorationRunning&&this.m_Terrain.VisibleGenerationFirst&&this.m_RequiredWindow.Holding&&this.m_WaitReservationGeneration==this.m_Terrain.RequiredReservationGeneration){
                 admitted=this.PollMotionReservation(out ready,out reason);waiting=!ready;
             }
             for(int attempt=0;!waiting&&attempt<=12;attempt++){
@@ -108,7 +112,7 @@ namespace Omni.SolarSystem.Surface{
                 required*=.5;
             }
             if(!waiting)this.m_WaitReservationGeneration=admitted&&!ready?this.m_Terrain.RequiredReservationGeneration:-1;
-            this.m_RequiredRemaining=required;
+            this.m_RequiredWindow.Hold(required);
             if(!admitted){
                 if(this.m_Terrain.VisibleGenerationFirst)this.CancelOptionalMotionPrefetch();
                 this.MotionStatus=reason??"stream.wait";
@@ -137,7 +141,7 @@ namespace Omni.SolarSystem.Surface{
                 }
             }
             double advance=this.m_MotionProgress.AdvanceRequired(deltaSeconds,this.ReadyMotionSeconds);
-            this.m_RequiredRemaining=Math.Max(0,required-advance);
+            this.m_RequiredWindow.Complete(required,advance,ready);
             if(advance>1e-9){this.m_LastRequiredImprovement=now;this.m_BestRequiredMissing=int.MaxValue;this.m_WaitReservationGeneration=-1;}
             return advance;
         }

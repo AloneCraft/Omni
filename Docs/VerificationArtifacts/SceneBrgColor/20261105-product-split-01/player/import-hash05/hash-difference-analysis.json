@@ -1,0 +1,72 @@
+[
+  {
+    "case": "EmptyToUrp",
+    "before": "before-first-import",
+    "after": "after-first-import",
+    "hashChanged": true,
+    "pathsAdded": [],
+    "pathsRemoved": [],
+    "bytesChanged": [],
+    "metaChanged": [],
+    "dependencyHashChanged": [
+      "Assets/Radial/User/OmniHashProbe/EmptyToUrp/NativeTree.shadergraph"
+    ]
+  },
+  {
+    "case": "EmptyToUrp",
+    "before": "before-second-import",
+    "after": "after-second-import",
+    "hashChanged": false,
+    "pathsAdded": [],
+    "pathsRemoved": [],
+    "bytesChanged": [],
+    "metaChanged": [],
+    "dependencyHashChanged": []
+  },
+  {
+    "case": "UrpToUrp",
+    "before": "before-first-import",
+    "after": "after-first-import",
+    "hashChanged": false,
+    "pathsAdded": [],
+    "pathsRemoved": [],
+    "bytesChanged": [],
+    "metaChanged": [],
+    "dependencyHashChanged": []
+  },
+  {
+    "case": "UrpToUrp",
+    "before": "before-second-import",
+    "after": "after-second-import",
+    "hashChanged": false,
+    "pathsAdded": [],
+    "pathsRemoved": [],
+    "bytesChanged": [],
+    "metaChanged": [],
+    "dependencyHashChanged": []
+  },
+  {
+    "case": "EmptyToEmptyThenUrp",
+    "before": "before-first-import",
+    "after": "after-first-import",
+    "hashChanged": false,
+    "pathsAdded": [],
+    "pathsRemoved": [],
+    "bytesChanged": [],
+    "metaChanged": [],
+    "dependencyHashChanged": []
+  },
+  {
+    "case": "EmptyToEmptyThenUrp",
+    "before": "before-second-import",
+    "after": "after-second-import",
+    "hashChanged": true,
+    "pathsAdded": [],
+    "pathsRemoved": [],
+    "bytesChanged": [],
+    "metaChanged": [],
+    "dependencyHashChanged": [
+      "Assets/Radial/User/OmniHashProbe/EmptyToEmptyThenUrp/NativeTree.shadergraph"
+    ]
+  }
+]

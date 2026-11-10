@@ -1,7 +1,5 @@
 # SolarSystemツアーの停滞解消とテンポ改善
 
-本書の基本計画と観測は2026-10-31時点の記録であり、測定値を現在の候補の受入へ流用しない。後続の段階的探索と採用判断は[段階的探索の設計](SolarSystemProgressiveExploration.md)および[ローカルI/Oの判断](../VerificationArtifacts/SolarSystem/20261101-streaming-decision/README.md)を参照する。
-
 ## 背景
 8惑星ツアーが全般的に遅く、特に最初の惑星から先へ進むまで長く待つ。2026-10-31に計測と改善案を提示し、全体約2分・待機解消とテンポ改善を利用者が選択、実装を指示した。
 
@@ -43,12 +41,11 @@ SolarSystem Camera/Surface/Presentation/Editor計測とテスト、共通VG予�
 ## 追加改善の計画
 選択・移動先確定時点から先行準備を始める妥協案は [SolarSystemSelectionPrewarm.md](SolarSystemSelectionPrewarm.md) にまとめる。親fallbackで進行を許可する移動判定の変更はこの案の実装範囲に含めない。
 
-高さ配列から頂点・法線を生成するJob System＋Burst化は [SolarSystemTerrainJobsBurst.md](SolarSystemTerrainJobsBurst.md) に実装・採否結果を保存した。基底入力準備・noise・頂点組立・回収を分離し、2026-10-31 の全8惑星の同条件比較ではLegacy 126.407秒 / CPU243.344秒、Job＋Burst 124.139秒 / CPU147.141秒で完走した。BurstなしのJobは不採用。Job＋Burstは必須準備待ちとCPUに効果があるが、水星近接frameの回帰が残るため既定はLegacyを維持する。局所bounds・可視優先・段階的進行はbackendと独立して使用する。
+高さ配列から頂点・法線を生成するJob System＋Burst化は [SolarSystemTerrainJobsBurst.md](SolarSystemTerrainJobsBurst.md) に実装・採否結果を保存した。基底入力準備・noise・頂点組立・回収を分離し、全8惑星の同条件比較ではLegacy 126.407秒 / CPU243.344秒、Job＋Burst 124.139秒 / CPU147.141秒で完走した。BurstなしのJobは不採用。Job＋Burstは必須準備待ちとCPUに効果があるが、水星近接frameの回帰が残るため既定はLegacyを維持する。局所bounds・可視優先・段階的進行はbackendと独立して使用する。
 
-地形の可視生成優先モードでは、現在の要求を優先順位とスロットの最終利用フレームで並べる。描画の細分化が残る間は低優先度の遠方生成を後回しにし、世代やスロット版が変わった作業、または需要から外れた作業を取り消す。入力ワーカーの同時実行数と Native 側の投入数は別々に制限する。
+その後、既知の増幅noiseもNativeへ移し、可視優先の有界worker queue、古いView要求の取消、祖先からの生成、必須待ち中の任意先読み休止を追加した。自動探索の停止中は同じ予約をpollし、完成後に最新の経路全点を再判定する。数値生成・要求選択・pool割当・色・移動判定を個別に計測する。局所標高boundsによる可視範囲の限定は [SolarSystemVisibleHeightBounds.md](SolarSystemVisibleHeightBounds.md) に記載する。これらの変更だけで全8惑星の完走を保証しない。利用者が追加承認した粗いresident cutでの進行は、先行準備だけの計画とは別の進行規則として検証する。
 
-Native の生成経路では、入力ワーカーが基底の高さとノイズの入力を準備し、対応する増幅ノイズと頂点組立を Native 側へ渡す。結果の回収時は、要求の世代とスロット版が現在も一致するものだけを採用する。
+数値計測の停滞時計は、進行したframeの前区間の不足数を次区間の基準にしない。未readyの必須key/queue位置/入力準備を保存し、実測・準備前中断・所有者取消を区別する。
 
-可視生成を優先する自動探索では、停止中は同じ世代の必須予約をポーリングし、準備が整うと最新姿勢から予定区間のサンプルを再評価する。必須区間が未準備の間、または可視生成が残る間は、任意の地形・色タイル先読みを取り消す。手動操作はその都度、入力方向から経路を評価する。
-
-後続の近接フレーム比較と未検証範囲は [SolarSystemStreamingFrameStalls.md](SolarSystemStreamingFrameStalls.md) を参照する。局所標高範囲の設計は [SolarSystemVisibleHeightBounds.md](SolarSystemVisibleHeightBounds.md) に記録する。
+## 合意状態
+2026-10-31の提示計画に対する利用者の「実装して」を実装承認として扱う。追加の承認待ちは設けない。

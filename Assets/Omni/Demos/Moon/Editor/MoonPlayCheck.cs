@@ -6,6 +6,7 @@ using Omni.Streaming;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using VirtualGeometry.World;
 
 namespace Omni.Moon.Editor{
@@ -27,22 +28,17 @@ namespace Omni.Moon.Editor{
             string[] parts=size.Split('x');
             return parts.Length==2&&int.TryParse(parts[axis],out int value)?value:fallback;
         }
-        private const double StepTimeoutSeconds=40,TotalTimeoutSeconds=900;
-        // 周回の経路の時刻(秒)。全球、斜め、極、降下、低空、接地、上昇、遠景。
-        private static readonly double[] NormalProbeTimes={0,22,45,60,80,98,110,121,142,168};
+        // -moonStepTimeout 120: 1 段階の待ちの上限(秒)。RadialCamera が有効だと、地面の近くで約 1200 Cell を作るので 40 秒を超える。
+        private static double StepTimeoutSeconds=>double.TryParse(ArgumentValue("-moonStepTimeout"),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double seconds)?seconds:40;
+        // 全体の制限時間(秒)。長い動画の撮影は -moonTotalTimeout で延ばす。
+        private static double TotalTimeoutSeconds=>double.TryParse(ArgumentValue("-moonTotalTimeout"),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double seconds)?seconds:1800;
+        // 周回の経路の時刻(秒)。Player の記録(MoonPlayerCapture)と同じ。
+        private static readonly double[] NormalProbeTimes=MoonCheckPoses.TourSeconds;
         // 診断の表示(-moonDebugViews): 全球と Tycho の近くを、通常・照明なし・法線・slice・N·L・視線で撮る。
         private static readonly double[] DebugProbeTimes={0,0,0,80,80,80};
         private static readonly int[] DebugProbeModes={1,6,7,1,6,7};
-        // 地面の確認(-moonGround): 経路に依らず姿勢を固定して撮る(POM の有無・Radial の有無の比較用)。緯度・経度は Ground の近く、向きは 20°。
-        private static readonly MoonWaypoint[] GroundPoses={
-            new MoonWaypoint("stand8",0,-43.28,-11.38,1.7,20,8),
-            new MoonWaypoint("crawl3",0,-43.28,-11.38,0.3,20,3),
-            new MoonWaypoint("crouch15",0,-43.28,-11.38,1.0,20,15),
-            new MoonWaypoint("look60",0,-43.28,-11.38,1.7,20,60),
-            new MoonWaypoint("down85",0,-43.28,-11.38,1.7,20,85),
-            new MoonWaypoint("hover25",0,-43.28,-11.38,5.0,20,25),
-            new MoonWaypoint("flight10",0,-43.28,-11.38,30.0,20,10),
-        };
+        // 地面の確認(-moonGround): 経路に依らず姿勢を固定して撮る(POM の有無・Radial の有無の比較用)。Player の記録と同じ姿勢。
+        private static readonly MoonWaypoint[] GroundPoses=MoonCheckPoses.Ground;
         private static MoonWaypoint[] manualPoses;
         private static string outputFolder=>ArgumentValue("-moonOut")??OutputFolder;
         private static double[] ProbeTimes=NormalProbeTimes;
@@ -62,6 +58,7 @@ namespace Omni.Moon.Editor{
         private static int lastFrame=-1;
         private static double stepStart,totalStart;
         private static int stepFirstFrame;
+        private static string lastLevels;
         private static readonly StringBuilder report=new StringBuilder();
 
         public static void RunCommandLine(){
@@ -151,11 +148,17 @@ namespace Omni.Moon.Editor{
                     if(manualPoses!=null){tour.ManualPose=manualPoses[step];}else{tour.Seek(ProbeTimes[step]);}
                     Shader.SetGlobalFloat(DebugViewId,ProbeModes!=null?ProbeModes[step]:0);
                     phase=Phase.Settle;stableFrames=0;stepStart=now;stepFirstFrame=Time.frameCount;
+                    popPrevious=null;popFrames=0;popChangedFrames=0;popSum=0;popPixels=0;
                     return;
                 }
+                if(HasArgument("-moonPop")){SamplePop();}
                 StreamingStats stats=setup.Streaming.Host.GetStats();
                 PlanetHeightTerrainSource terrain=setup.Terrain;
-                bool calm=stats.Pending==0&&stats.InFlightRequests==0&&terrain.LastNotReadyCells==0&&!tour.WaitingForTerrain;
+                // Cell の生成待ちが無く、選んだ Cell の階層の構成が前の frame から変わらないことも条件にする(子の生成中は親を描き続けるので、未準備の数には出ない)。
+                string levels=terrain.DescribeSelectedLevels();
+                bool refined=terrain.PendingGeneration==0&&levels==lastLevels;
+                lastLevels=levels;
+                bool calm=stats.Pending==0&&stats.InFlightRequests==0&&terrain.LastNotReadyCells==0&&!tour.WaitingForTerrain&&refined;
                 stableFrames=calm?stableFrames+1:0;
                 bool timedOut=now-stepStart>StepTimeoutSeconds;
                 if(stableFrames>=20||timedOut){
@@ -168,6 +171,53 @@ namespace Omni.Moon.Editor{
                 report.AppendLine("EXCEPTION: "+error);
                 Finish(1,"exception");
             }
+        }
+
+        // 分割の見え方(-moonPop): 姿勢を固定したまま Cell が細かくなっていく間、前の frame との画素の差を数える(カメラは動かないので、差は Cell の切り替わりだけ)。
+        // 姿勢へ移った最初の frame は比べない(視点の跳びの差になるため)。
+        private static Color32[] popPrevious;
+        private static int popFrames,popChangedFrames;
+        private static double popSum;
+        private static long popPixels;
+
+        private static void SamplePop(){
+            if(Time.frameCount<=stepFirstFrame+1){popPrevious=null;return;}
+            RenderTexture previous=RenderTexture.active;
+            RenderTexture.active=target;
+            var texture=new Texture2D(Width,Height,TextureFormat.RGBA32,false);
+            texture.ReadPixels(new Rect(0,0,Width,Height),0,0);
+            RenderTexture.active=previous;
+            Color32[] pixels=texture.GetPixels32();
+            UnityEngine.Object.DestroyImmediate(texture);
+            if(popPrevious!=null&&popPrevious.Length==pixels.Length){
+                double sum=0;int changed=0;
+                for(int i=0;i<pixels.Length;i++){
+                    int d=Math.Abs(pixels[i].r-popPrevious[i].r)+Math.Abs(pixels[i].g-popPrevious[i].g)+Math.Abs(pixels[i].b-popPrevious[i].b);
+                    sum+=d;if(d>=24){changed++;}
+                }
+                popFrames++;popSum+=sum/(3.0*pixels.Length);popPixels+=changed;
+                if(changed>0){
+                    popChangedFrames++;
+                    // -moonPopSave: 変わった frame とその前の frame を保存する(切り替わりの前後を、周波数ごとに分けて外で測るため)。
+                    if(HasArgument("-moonPopSave")){
+                        string prefix=Path.Combine(outputFolder,"pop-"+step.ToString("00")+"-");
+                        int frame=Time.frameCount-stepFirstFrame;
+                        if(popSavedFrame!=frame-1){SavePopFrame(prefix+(frame-1).ToString("0000")+".png",popPrevious);}
+                        SavePopFrame(prefix+frame.ToString("0000")+".png",pixels);
+                        popSavedFrame=frame;
+                    }
+                }
+            }
+            popPrevious=pixels;
+        }
+
+        private static int popSavedFrame=-10;
+
+        private static void SavePopFrame(string file,Color32[] pixels){
+            var texture=new Texture2D(Width,Height,TextureFormat.RGBA32,false);
+            texture.SetPixels32(pixels);
+            File.WriteAllBytes(file,ImageConversion.EncodeToPNG(texture));
+            UnityEngine.Object.DestroyImmediate(texture);
         }
 
         // 計測(-moonTiming): 撮影した姿勢のまま、カメラを 8 回描いて温めてから、60 回描いて最後に画素を 1 つ読み戻し(GPU の完了を待つ)、1 回あたりの時間を求める。
@@ -193,6 +243,19 @@ namespace Omni.Moon.Editor{
 
         private static bool Initialize(){
             if(HasArgument("-moonDebugViews")){ProbeTimes=DebugProbeTimes;ProbeModes=DebugProbeModes;Shader.SetGlobalTexture("_MoonDebugEquirect",UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>(MoonAlbedoPackBuilder.LrocPath));}
+            // -moonTimes 0,200: 周回の撮る時刻(秒、カンマ区切り)。既定は MoonCheckPoses.TourSeconds の全部。
+            string times=ArgumentValue("-moonTimes");
+            if(!string.IsNullOrEmpty(times)){
+                var parsed=new List<double>();
+                foreach(string text in times.Split(',')){
+                    // a:b:fps は、周回の a 秒から b 秒までを 1/fps 秒刻みに(動画用)。
+                    string[] range=text.Split(':');
+                    if(range.Length==3&&double.TryParse(range[0],System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double from)&&double.TryParse(range[1],System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double to)&&double.TryParse(range[2],System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double fps)&&fps>0){
+                        for(double t=from;t<=to+1e-9;t+=1.0/fps){parsed.Add(t);}
+                    }else if(double.TryParse(text,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double value)){parsed.Add(value);}
+                }
+                if(parsed.Count>0){ProbeTimes=parsed.ToArray();}
+            }
             setup=UnityEngine.Object.FindAnyObjectByType<MoonStreamingSetup>();
             tour=UnityEngine.Object.FindAnyObjectByType<MoonOrbitTour>();
             camera=tour!=null?tour.GetComponent<Camera>():null;
@@ -219,11 +282,52 @@ namespace Omni.Moon.Editor{
             string depth=ArgumentValue("-moonPomDepth");
             if(!string.IsNullOrEmpty(depth)&&float.TryParse(depth,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float depthValue)){setup.PomDepth=depthValue;}
             if(ArgumentValue("-moonPomShadow")=="off"){setup.PomSelfShadow=false;}
+            // メッシュより細かい凹凸: off = 足さない、nocomp = メッシュが落とした octave だけ(頂点の法線が弱めた分は補わない)。
+            string detail=ArgumentValue("-moonDetail");
+            if(detail=="off"){setup.DetailEnabled=false;}else if(detail=="nocomp"){setup.DetailCompensate=false;}
+            // 細層・微層(目の高さ 1 cm の足元の細部): -moonPomFine off で切る。-moonPomFineSteps N で追跡の層数。
+            if(ArgumentValue("-moonPomFine")=="off"){setup.PomFineEnabled=false;}
+            string fineDepth=ArgumentValue("-moonPomFineDepth"),microDepth=ArgumentValue("-moonPomMicroDepth");
+            if(!string.IsNullOrEmpty(fineDepth)&&float.TryParse(fineDepth,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float fineDepthValue)){setup.PomFineDepth=fineDepthValue;}
+            if(!string.IsNullOrEmpty(microDepth)&&float.TryParse(microDepth,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float microDepthValue)){setup.PomMicroDepth=microDepthValue;}
+            string minimumLod=ArgumentValue("-moonPomMinLod");
+            if(!string.IsNullOrEmpty(minimumLod)&&float.TryParse(minimumLod,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float minimumLodValue)){setup.PomMinimumLod=minimumLodValue;}
+            string fineSteps=ArgumentValue("-moonPomFineSteps");
+            if(!string.IsNullOrEmpty(fineSteps)&&int.TryParse(fineSteps,out int fineStepValue)){setup.PomFineSteps=fineStepValue;}
+            string pomPixel=ArgumentValue("-moonPomResidualPixel");
+            if(!string.IsNullOrEmpty(pomPixel)&&float.TryParse(pomPixel,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float pomPixelValue)){setup.PomResidualPixelScale=pomPixelValue;}
+            string minimumWeight=ArgumentValue("-moonDetailMinWeight");
+            if(!string.IsNullOrEmpty(minimumWeight)&&float.TryParse(minimumWeight,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float weightValue)){setup.DetailMinimumWeight=weightValue;}
             string steps=ArgumentValue("-moonPomSteps");
             if(!string.IsNullOrEmpty(steps)&&int.TryParse(steps,out int stepValue)){setup.PomSteps=stepValue;}
             if(ArgumentValue("-moonRadial")=="off"){
                 var radial=camera.GetComponent<Omni.RadialCamera>();
                 if(radial!=null){radial.enabled=false;}
+            }
+            setup.Terrain.CollectCameraDiagnostics=true;
+            // -moonPixels N: Cell の目標の画素数(大きいほど粗いメッシュ)。粗いメッシュで、shader の細部がメッシュの細部の代わりになるかを比べる。
+            // -moonBudget F: 1 回の選択で選ぶ Cell の数の上限を、pool の F 倍にする(既定 0.2)。Cell が細かい構成で、上限に達して近くの Cell が欠けるのを避ける(実験用)。
+            // -moonOcclusion off / -moonFrustum off: GPU のオクルージョンカリング / 視錐台カリングを切る(Cell が欠ける原因の切り分け)。
+            if(ArgumentValue("-moonOcclusion")=="off"){setup.Terrain.EnableOcclusionCulling=false;}
+            if(ArgumentValue("-moonFrustum")=="off"){setup.Terrain.EnableFrustumCulling=false;}
+            string budget=ArgumentValue("-moonBudget");
+            if(!string.IsNullOrEmpty(budget)&&float.TryParse(budget,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float budgetValue)){setup.Terrain.SelectedBudgetFraction=budgetValue;}
+            string pixels=ArgumentValue("-moonPixels");
+            if(!string.IsNullOrEmpty(pixels)&&float.TryParse(pixels,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float pixelValue)){setup.Terrain.TargetPixels=pixelValue;}
+            // -moonAA none|fxaa|smaa|msaa2|msaa4: アンチエイリアスの方式(月の縁のジャギーの確認用。既定は MoonOrbitTour が実行時に SMAA にする)。fxaa/smaa はカメラの後処理、msaa は URP 資産のサンプル数。
+            string antialiasing=ArgumentValue("-moonAA");
+            if(!string.IsNullOrEmpty(antialiasing)){
+                var cameraData=camera.GetUniversalAdditionalCameraData();
+                if(antialiasing=="none"){
+                    cameraData.antialiasing=UnityEngine.Rendering.Universal.AntialiasingMode.None;
+                }else if(antialiasing=="fxaa"||antialiasing=="smaa"){
+                    cameraData.renderPostProcessing=true;
+                    cameraData.antialiasing=antialiasing=="fxaa"?UnityEngine.Rendering.Universal.AntialiasingMode.FastApproximateAntialiasing:UnityEngine.Rendering.Universal.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+                    cameraData.antialiasingQuality=UnityEngine.Rendering.Universal.AntialiasingQuality.High;
+                }else if(antialiasing.StartsWith("msaa")&&int.TryParse(antialiasing.Substring(4),out int samples)&&UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset urp){
+                    urp.msaaSampleCount=samples;
+                }
+                report.AppendLine("antialiasing: "+antialiasing);
             }
             target=new RenderTexture(Width,Height,24,RenderTextureFormat.ARGB32){name="MoonPlayCheck"};
             camera.targetTexture=target;
@@ -232,6 +336,8 @@ namespace Omni.Moon.Editor{
             report.AppendLine("Moon play check  "+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
             report.AppendLine("source: "+setup.Streaming.Location+"  http="+setup.Streaming.IsHttp+"  simulated="+(setup.Streaming.Impaired!=null));
             report.AppendLine("graphics: "+SystemInfo.graphicsDeviceType+"  "+SystemInfo.graphicsDeviceName+"   tiles: "+(setup.TileCache!=null?(setup.TileCache.IsBc1?"BC1":"RGBA32"):"none"));
+            report.AppendLine("terrain: "+(setup.Displacement?"displacement (coarse layer in the mesh)":"POM only")+"  targetPixels="+setup.Terrain.TargetPixels);
+            report.AppendLine("detail: enabled="+setup.DetailEnabled+" compensate="+setup.DetailCompensate+" minimumWeight="+setup.DetailMinimumWeight+"  pom="+setup.PomEnabled+"  pomFine="+setup.PomFineEnabled+" (available "+setup.PomFineAvailable+", steps "+setup.PomFineSteps+")");
             return true;
         }
 
@@ -259,9 +365,24 @@ namespace Omni.Moon.Editor{
             int frames=Time.frameCount-stepFirstFrame;
             report.AppendLine();
             report.AppendLine("[step "+step+"] "+waypoint.Name+"  t="+ProbeTimes[step]+"s  altitude="+tour.AltitudeMeters.ToString("0.###")+" m  lat="+tour.LatitudeDegrees.ToString("0.00")+" lon="+tour.LongitudeDegrees.ToString("0.00"));
-            report.AppendLine("  settle: "+seconds.ToString("0.00")+" s over "+frames+" frames"+(timedOut?"  ** TIMED OUT **":"")+"  waitingForTerrain="+tour.WaitingForTerrain);
+            report.AppendLine("  settle: "+seconds.ToString("0.00")+" s over "+frames+" frames"+(timedOut?"  ** TIMED OUT **":"")+"  waitingForTerrain="+tour.WaitingForTerrain+"  pendingGeneration="+terrain.PendingGeneration);
             report.AppendLine("  cells: used="+terrain.UsedSlots+" drawn="+terrain.LastDrawnCells+" notReady="+terrain.LastNotReadyCells+" built="+terrain.BuiltCells+" fromHeightSource="+terrain.CellsFromHeightSource+
-                " failed="+terrain.FailedCells+" unavailable="+terrain.UnavailableCells+" starved="+terrain.StarvedRequests);
+                " failed="+terrain.FailedCells+" unavailable="+terrain.UnavailableCells+" starved="+terrain.StarvedRequests+" evictions="+terrain.Evictions);
+            // 分割の深さ: 最深の階層と、その quad が真下で画面の何画素か(目標 TargetPixels に届いて止まったのか、上限・pool で止まったのかの切り分け)。
+            int deepest=-1;
+            foreach(string part in terrain.DescribeSelectedLevels().Split(',')){
+                int colon=part.IndexOf(':');
+                if(colon>0&&int.TryParse(part.Substring(0,colon),out int level)){deepest=Math.Max(deepest,level);}
+            }
+            if(deepest>=0){
+                double quad=MoonDefinition.QuadArcMeters(deepest),altitude=Math.Max(tour.AltitudeMeters,1e-3);
+                report.AppendLine("  levels: "+terrain.DescribeSelectedLevels()+"  deepest=L"+deepest+" quad="+quad.ToString("0.#####")+" m  ~"+(quad*terrain.LastProjectionScale/altitude).ToString("0.0")+
+                    " px straight down (target "+MoonDefinition.TargetPixels+", max L"+MoonDefinition.MaximumLevel+")  projection="+terrain.LastProjectionScale.ToString("0.0"));
+            }
+            if(terrain.CameraDiagnostics.TryGetValue(camera.name,out string selection)){report.AppendLine("  selection: "+selection);}
+            if(HasArgument("-moonPop")){
+                report.AppendLine("  pop: frames="+popFrames+" changedFrames="+popChangedFrames+" meanAbsDiffSum="+popSum.ToString("0.000")+" changedPixelsSum="+popPixels);
+            }
             report.AppendLine("  heights: resident="+stats.Resident+" pending="+stats.Pending+" failed="+stats.Failed+" absent="+stats.Absent+" unavailable="+stats.Unavailable+
                 "  requests="+stats.RequestsCompleted+" (failed "+stats.RequestsFailed+", merged "+stats.Coalesced+")  downloaded="+(stats.BytesReceived/1048576.0).ToString("0.00")+" MB  storeHits="+stats.StoreHits+
                 "  integrityFailures="+stats.IntegrityFailures+" decodeFailures="+stats.DecodeFailures);

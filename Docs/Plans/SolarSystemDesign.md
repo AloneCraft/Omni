@@ -9,16 +9,13 @@ Solar System は、太陽・8 惑星・月と 19 の衛星・準惑星 3 つ(ケ
 ## 構成
 
 - asmdef は 3 つ。`Omni.SolarSystem.Ephemeris`(`Runtime/Ephemeris`、`noEngineReferences`、倍精度の暦だけ)、`Omni.SolarSystem.Runtime`(`Runtime`)、`Omni.SolarSystem.Editor`(`Editor`)。テストは `Assets/Omni/Development/Tests/EditMode/SolarSystem`(`Omni.SolarSystem.Tests`)。
-- Scene は `SolarSystemSceneBuilder.Build()` が役割 ID(`SolarSystemGeneratedRole`)ごとの差分で生成・更新する(GUID を保つ。MenuItem は持たない)。`LogicalWorld`(Logical Transform、原点 = 太陽中心)の直下に 32 天体と `Main Camera`、土星の子に環(Unity Transform の葉)。ルートに `SolarSystem Director`、`SolarSystem Shading`(照明と影の入力)、`SolarSystem HUD`、`Post Process`(Directional Light は使わない)。生成時の天体姿勢は 2026-09-26 00:00 UTC の暦で、Play 開始時に天体を起動時刻へ置き直す。通常起動では太陽を選び、太陽中心から3半径の位置へカメラを置く。起動引数または URL で指定された名場面ツアーの初期化とプリセットの適用は、その後に行う。
+- Scene は `SolarSystemSceneBuilder.Build()` が役割 ID(`SolarSystemGeneratedRole`)ごとの差分で生成・更新する(GUID を保つ。MenuItem は持たない)。`LogicalWorld`(Logical Transform、原点 = 太陽中心)の直下に 32 天体と `Main Camera`、土星の子に環(Unity Transform の葉)。ルートに `SolarSystem Director`、`SolarSystem Shading`(照明と影の入力)、`SolarSystem HUD`、`Post Process`(Directional Light は使わない)。生成時の天体姿勢は 2026-09-26 00:00 UTC の暦で、Play 開始時に天体を起動時刻へ置き直す。通常起動では太陽から開始する。
 - 1 フレームの処理は `SolarSystemDirector.Update`(実行順 −100)が一括で行う: 時計 → 暦 → 天体の Logical 位置と姿勢の書き込み → カメラ → 照明の対象(見かけ最大の天体、露出用)。その後に `SolarSystemShading`(実行順 −90、ExecuteAlways)が天体ごとの太陽方向・放射照度・掩蔽体を shader の global 配列へ書く。ラベルは HUD の `LateUpdate`。
 - Logical と倍精度の変換は `SolarSystemScalarConversion`(`EarthToMoonScalarConversion` と同じ規約を小数ビット数で一般化し、回転成分は float を経由せず小数 126 bit へ丸める)。内部実装との一致をテストで固定する。
 
-- Play停止中のGame Viewは既存のHUDとカタログで天体を表示し、表示区分を選択できる。選択時にカメラが夜側にある場合は太陽方向の成分を反転して昼側を見せ、その後の周回・ズームは手動で調整できる。編集時の選択や視点はPlay開始時の天体を変更しない。表示設定と大きさ比較は一時プレビューとし、比較は保存・Play開始・Scene終了時に天体とカメラの元の姿勢を戻す。大きさ比較中は `SolarSystemShading` が天体を同じ向き・強さで照らし、比較終了後は通常の太陽光の計算へ戻る。
-- HUD は `SolarSystemPanel` を使い、`PanelRenderer` の UI リロード通知で現在のルートに構築する。ルート交換時は古いルートを解放して HUD とカタログを接続し直す。無効化時は通知とルートの監視を解除する。再読み込みと再有効化で HUD とカタログセッションが重複しないことは `SolarSystemHudEditModeTests.ReloadAndReenableKeepOneHudAndCatalogSession` が検査する。
-- 既存シーンの HUD だけを移行する場合は Editor 自動操作の `migrate-hud-panel-renderer` を使う。移行前にシーンをバックアップし、通常のシーン生成と同じ `ConfigureHudRenderer` で HUD を構成する。通常生成では `SolarCatalogRuntimeHost` を同じ HUD に接続する。
-- カタログのプログラムによる選択同期では、カメラ移動を開始しない。天体ボタンのクリックまたは Space で確定すると、最初は全体表示へ移動し、同じ天体の再確定では地表（未対応なら安全な近景）と全体表示を交互に選ぶ。操作の詳細は [太陽系の探索仕様](SolarSystemScalableExploration.md) を参照。
-- 共通カタログは天体の階層一覧と検索を表示する。天体の詳細は必要な行で展開し、半径や地形データの由来を確認できる。詳細を開く操作は天体の選択確定と独立し、検索条件を変更すると展開した詳細を閉じる。
-- 共通カタログUIはSceneBuilderが既存HUD上のSolarCatalogRuntimeHostへ配線する。プログラムの選択同期だけでは移動しない。天体ボタンの確定は全体表示と地表・安全な近景を切り替える（操作の正本はSolarSystemScalableExploration）。接近8秒・降下14秒（読み込み待ちによる進行減速は別）。
+- Play停止中のGame Viewは既存のHUDとカタログで天体を表示し、表示区分を選択できる。選択時にカメラが夜側にある場合は太陽方向の成分を反転して昼側を見せ、その後の周回・ズームは手動で調整できる。編集時の選択や視点はPlay開始時の天体を変更しない。表示設定と大きさ比較は一時プレビューとし、比較は保存・Play開始・Scene終了時に天体とカメラの元の姿勢を戻す。比較中は天体を同じ向き・強さで照らし、終了後は通常の太陽光へ戻す。
+
+- HUDはPanelRendererのUIリロード通知でコードから構築する。SolarSystemPanelを使用し、ルート交換時はHUDとカタログのViewを再接続する。無効化時はイベントと入力抑止を解除する。既存SceneのHUD単独移行は`migrate-hud-panel-renderer`、通常のScene生成も同じ移行処理を使用する。共通カタログUIはSceneBuilderが既存HUD上のSolarCatalogRuntimeHostへ配線する。プログラムの選択同期だけでは移動しない。天体ボタンの確定は全体表示と地表・安全な近景を切り替える（操作の正本はSolarSystemScalableExploration）。通常の接近は8秒、降下は14秒（読み込み待ちによる進行減速は別）。Runtimeの土星近景は環面へ接近し、粒のそばを約30 m/秒で通過してから雲頂外の安全高度へ向かう30秒の経路。輪の近くでは自由飛行も減速し、輪の回転に追随する。近接するGame cameraには環面付近の手続き氷岩を表示する。描画品質・Scene View・Playerの受入は別途確認する。通常起動は太陽から始め、明示preset/tour起動は従来の操作として適用する。
 
 ## データと出典
 
@@ -80,9 +77,6 @@ Solar System は、太陽・8 惑星・月と 19 の衛星・準惑星 3 つ(ケ
 - 太陽円板の可視率は、円板の重なり面積(角半径 r₁ の太陽円板のうち、角半径 r₂ の掩蔽体に隠されない割合)。分離なら 1、掩蔽体が太陽を覆えば 0(皆既)、小さければ金環、重なりの途中は半影。複数の掩蔽体は積で合成する。CPU の参照実装は `SolarShadingModel.DiscVisibleFraction`、HLSL は `SolarDiscVisibleFraction`(同じ式)。2027-08-02 の皆既日食(地表に本影と広い半影)と 2028-12-31 の皆既月食(月が地球の本影の中)を暦から再現するテストで固定している。
 - 強さは既存の圧縮した逆二乗 I = I₁AU·(1AU/d)^(2(1−c))、I₁AU = 2、c = 0.75(`SolarSystemLighting.IntensityFor`、海王星で地球の約 0.18 倍)。拡散光は albedo × I × max(N·L, 0) × 可視率 + 弱い環境光。`SolarSystemLighting` は照明の対象(見かけが最大の天体、露出と状態表示用)の選択に残す。
 - 環は近景のVG実メッシュ、中景の球面法線を復元する2D粒、遠景の `SolarRing` で構成する。同じ固定fieldの断面積と半径をmipへ集約し、共通の球面反射・透過を評価する。土星(回転楕円体)の本影は維持する。自由飛行、Game View編集、Scene Viewは専用Travel状態に依存しない。生成・境界・検証は `SaturnRingDistanceRendering.md` を参照する。
-- 環の近景は、Play 中は `SolarSystemDirector` が実際の描画カメラに送る。編集時の Game View と Scene View は、それぞれのプレビューが対象カメラへ近景を送る。各経路の撮影と受入はカメラごとに扱う。
-- 土星の近景案内は前半15秒の環と後半15秒のガス内部で構成する。7〜11秒は環面から24 mの高度を30 m/sで通過し、18秒に見かけの雲頂を通過する。経路の境界は [環の距離別描画](SaturnRingDistanceRendering.md)、雲頂通過後は [ガス惑星内部の描画](GasGiantInteriorRendering.md) を参照する。
-- 土星の環へ自由飛行で近づく場合は、環の近景領域までの残距離に応じて手前から減速する。近景領域から60 km以内では、距離に応じて土星の回転をカメラの位置と向きへ滑らかに反映する。
 - 土星本体への環の影: `SolarBodyLit` が、太陽へ向かう光線が環の面(Mesh ローカルの Y=0)を横切る位置を環の内縁 0・外縁 1 の座標にし(`SolarRingCoordinate`、CPU は `SolarShadingModel.RingCoordinate`)、環の画像(`_RingMap`、`SaturnRing.png` のアルファ)の不透明度だけ太陽光を弱める。土星の材質の `_SolarRing`(x=内縁、y=外縁、z=1)がこの影を有効にする。
 - 皆既月食の赤銅色: 月(`_SolarBody.z=1`)は、掩蔽体(地球)の円板の縁の近くから本影の中心へ向かって弱まる屈折光(重み 0.25〜1、`SolarRefractedWeight`)を、太陽が見えるときの 4%(`SOLAR_REFRACTED_BRIGHTNESS`)で、赤い色(1.0, 0.30, 0.08)で足す。本影を 2% 広げる近似ではなく、地球の円板の縁の大気を通った光を重みで表す(皆既中の月は直接光の約 1%、露出の計算にも入る `EffectiveSunFraction`)。
 - 影の検証(2026-10-02): global の `_SolarShadowsOff`(検証用、既定 0)を 1 にすると掩蔽・環の影・土星の本影・屈折光が切れる。影ありと影なしの同じ画面の画素ごとの輝度比(アルベド・雲・模様に依らない)を、暦から CPU で求めた予測 (I·c·f + 周囲光)/(I·c + 周囲光) と比べる(`SolarSystemShadowCheck`)。受入ショット E1(2027-08-02 10:07 UTC の皆既日食の最大、地球)、E2(2028-12-31 16:52 の皆既月食の最大、月、赤み)、E3(2026-10-03 21:22 のイオの影、木星)、R2(環が開いた 2017-10-15 の土星の南半球への環の影)が、予測との一致 97% 以上・影の中の画素 150 以上を要求する。時刻は `python Tools/Invoke-SolarSystemOfflineEphemeris.py events` が暦から求める(食の軸と地球・月の中心の距離の極小、衛星の影が木星の中心近くを通る時刻)。Editor の `shot:E1` で一致は 1.000(E1 の影の中 4.3 万画素、R2 は 6.8 千画素)。
@@ -90,7 +84,7 @@ Solar System は、太陽・8 惑星・月と 19 の衛星・準惑星 3 つ(ケ
 ## カメラと操作
 
 - 連続探索と着陸では、実Game Cameraの有効な描画cutをNavigationReady、全生成仕事の完了をSettledとして分け、次LODの生成待ちだけでカメラを加減速させない。詳細は [SolarSystemContinuousExploration.md](SolarSystemContinuousExploration.md)。
-- HUD は固定ピクセル方式とし、通常文字・ボタン文字は 18 px 以上、ボタン高は 38 px を保つ。下部は左に日時と時間操作、右に技術情報・計測・大きさ比較・名場面・8惑星ツアーを置き、幅が足りない場合は各操作列を横スクロールする。右上の「表示」「操作」「about」は共通のメニュー枠で内容を切り替え、Esc または背景クリックで閉じる。天体リストと情報欄は縦スクロールする。
+- HUDは固定ピクセル方式とし、日時・時間操作を左下、技術情報・計測・大きさ比較・名場面・8惑星ツアーを右下へ配置する。幅不足時は各操作列を横スクロールする。右上の「表示」「操作」「about」はそれぞれ独立したパネルを開き、Esc・背景クリックで閉じる。操作ガイドと出典は各パネル内で確認する。
 - 8惑星ツアーのボタンは開始時に操作・説明、ラベル、軌道線、計測線を一時的に隠す。キー押下またはクリックで表示を戻してもツアーは続き、復帰入力は解放まで他の操作へ渡さない。表示後の停止ボタン、完了または失敗で終了する。Hとラベル・軌道線の設定は保持する。
 
 - `RadialCamera` は製品の写像（Smooth Log、S = 1。線形域は無い）で、論理 near 3 cm(M = 10)、far は `Scalar.MaxValue`(太陽系全体)。透視投影、FOV 50°。
@@ -99,8 +93,7 @@ Solar System は、太陽・8 惑星・月と 19 の衛星・準惑星 3 つ(ケ
 - 追従は並進だけ(慣性系)で、カメラ = 天体の Logical 位置 + オフセットを Logical で足すので、時間倍率が高く天体が高速に動いても天体に対して揺れない。
 - 全天体について中心から赤道半径 × 1.02 より内側へ入らない。追従していない状態で天体が近づくと押し出される。
 - 3D画面上の天体を直接操作する場合（カタログの天体ボタンとは別）: 左クリックで天体を選択(情報パネルが開く)、選択中の天体のクリック・ダブルクリック・F でその天体へ移動して追従、空クリックで選択を解除。左ドラッグ(6 画素以上動かす)で選択中の天体のまわりを現在位置から周回し(黄道北まわりのヨーとカメラの右軸まわりのピッチ、極の 1° 以内へは入らない)、ホイールは追従中は天体との距離(1 段あたり 1.2 倍、表面には入らない)、自由飛行中は移動速度の係数。右ドラッグは見回し(位置は変えない)、右クリックも選択。Tab / Shift+Tab は選択中(無ければ追従中)の惑星系の衛星を順に選んで移動(衛星の無い天体は木星系)、Home は太陽、Esc は選択があれば選択だけを外し無ければ追従を解除、H は UI を隠す、F3 は技術情報オーバーレイ、M は音楽のミュート、`,` `.` は時間倍率、`/` 逆行、UIへキーボード入力中でないときのSpaceは時間の停止・再開、Backspace 現在時刻、L ラベル、O 軌道線、数字キー 1〜8 惑星・9 月・0 太陽(選択も変わる)。選択は `SolarSystemPicking`(天体の中心の画面位置を中心に、見かけの半径(最小 14 画素)の円板の内側、重なれば手前、UI がポインタを覆っているときや画面の外は Unavailable で空クリック Miss と区別)。入力の読み取り中に `JumpTo` すると直後の `Update` が積まれた要求を消すので、ジャンプは入力スナップショットへ入れる。
-- HUD(UI ToolkitをC#で構築): 左下に日時・倍率、右下に探索操作、右上にメニューボタンを配置する。左側の共通カタログは検索と階層一覧を表示し、各行の詳細操作で対象名・種別・半径・地形の由来と利用可否を行内に展開する。カタログ内の矢印キーはフォーカス移動と階層開閉を行い、Spaceまたは天体ボタンのクリックで全体表示と地表・安全な近景を交互に開始する。独立した全体表示・近づく・地表へ・戻る・進む・中断のボタンは置かない。ラベル・軌道線・音楽はチェックボックス、言語・画像品質はプルダウン、8惑星ツアーは開始・停止を兼ねるボタンとする。共通カタログ使用中は旧HUDのツリー・情報パネルを隠す。選択操作の正本は [SolarSystemScalableExploration.md](SolarSystemScalableExploration.md)。F3の技術情報はfloat32の位置誤差、Logicalの分解能、太陽からの距離、BRGの状態を表示する。
-- 8惑星ツアー開始時はUIを一時的に隠す。キーまたはクリックで表示を戻してもツアーは続き、復帰入力は解放まで他の操作へ渡さない。表示後の停止ボタン、完了または失敗で終了する。Hとラベル・軌道線の設定は保持する。
+- 左の共通カタログは一覧と検索を表示し、選択した天体の名前・種別・半径・地形の由来は右隣の詳細パネルに表示する。未選択時は詳細パネルを隠す。天体一覧と詳細は必要に応じて縦スクロールし、ユーザー操作は背景のカメラや天体へ伝播させない。天体名とマーカーは初期非表示とし、有効な投影位置が確定した要素だけを表示する。選択操作の正本は [SolarSystemScalableExploration.md](SolarSystemScalableExploration.md)。
 - 言語とフォント: 文言は `SolarSystemStrings`(日英、完全性は `SolarSystemInteractionTests` で検査)を通し、既定は実行環境の言語(Editor は Editor の言語、Player は OS の言語、`OmniL10n.IsJapaneseEnvironment`)、`solar-lang=ja|en`(起動引数・URL クエリ)で上書き。`SolarSystemFonts` は同梱 Noto Sans CJK JP Regular（SIL OFL 1.1、原本とライセンスを保持）から動的SDFを作り、日本語と英語をEditor/Windows/WebGPUで表示する。言語はプルダウンで切り替える。BGM は `Audio/claimed_by_the_void_loop.mp3` をループ再生する。Editor・Windowsでは開始時から再生し、Webではブラウザの自動再生制限により最初のキー・クリック・タッチ入力を待つ。`solar-music=0` で無効。
 - 衛星のラベルとマーカーは、親から 28 画素以上離れたとき、または惑星系を選択・追従しているときだけ出し、衛星の軌道線は見かけの半径が 12 画素以上のときだけ描く。
 
@@ -157,9 +150,9 @@ NASA Eyes on the Solar System のように、天体を選んで飛び、ホイ�
 
 - **構成**(`Runtime/Surface`、asmdef `Omni.SolarSystem.Surface`。Runtime 側は VG を知らず、`ISolarSurfaceProbe` / `ISolarBodyFrames`(`Runtime/Camera/SolarSurfaceContracts.cs`)だけを置く): `SolarSurfaceDefinition`(天体ごとの半径・pack・階層・VG の値・増幅・切替の高度・出典。月は `SolarSurfaceCatalog`)、`SolarSurfaceStreaming`(Moon の `MoonStreaming` を定義でパラメータ化した写し。pack の半径・Cell の格子の数を定義と照合し、違えば地形を有効にしない)、`SolarSurfaceController`(1 つだけの地表リグ = LogicalWorld 直下の倍率 1 の L.Transform + `PlanetHeightTerrainSource` + `OmniPlanetPlacement` を、近づいた天体へ付け替える。pool を持つのはその 1 天体だけ)、`SolarSurfaceSwitch`(純粋な状態機械)。
 - **メッシュ球との切替**: 高度 < 10R で地形を有効にし(Warm)、メッシュ球を地面の最も低い所より内側へ縮めて両方描く(地形が届いた所は深度で地形が勝ち、穴も z-fighting も出ない)。6 面のルート・描いた Cell・照明の入力が 10 フレーム揃ったら、メッシュ球を描かない(Near)。14R より遠ざかる・大きさ比較・対象の変更で、メッシュ球を先に出してから地形を外す。照明の入力(`_SolarShadingValid`)が無い間は、地形だけにしない(Fail Closed。地形の shader は診断色)。
-- **照明**: `SolarTerrainLit`(`.vgshader`)は、天体固定座標の `_SolarSun[天体]`・食・屈折光(`SolarShading.hlsl`、`SolarBodyLit` の拡散と同じ式)だけを使い、Radial のラスタ位置と物理の照明を混ぜない。地形の物体空間は Cell の原点からの差。色は Cell ごとのタイル(`_SolarTerrainTiles`、Material ごと。Moon の `_MoonTiles` のような global は使わない)。水星・火星・月・エウロパ・ガニメデ・カリスト・エンケラドス・テティス・ディオーネでは、描画に必要な色タイルと祖先タイルがまだ使えない間、条件が一致すればその天体の球に設定された全球色地図を暫定表示する。色タイルが使えるときはタイルを優先し、対応しない材質や画像では従来の未着色表示と診断を維持する。これは代替表示の対象契約であり、列挙した全天体の地表が受入・有効化済みという意味ではない。全球画像は近距離タイルの詳細や GPU 上の一致を保証しない。
+- **照明**: `SolarTerrainLit`(`.vgshader`)は、天体固定座標の `_SolarSun[天体]`・食・屈折光(`SolarShading.hlsl`、`SolarBodyLit` の拡散と同じ式)だけを使い、Radial のラスタ位置と物理の照明を混ぜない。地形の物体空間は Cell の原点からの差。色は Cell ごとのタイル(`_SolarTerrainTiles`、Material ごと。Moon の `_MoonTiles` のような global は使わない)。水星・火星・月・エウロパ・ガニメデ・カリスト・エンケラドス・テティス・ディオーネでは、描画に必要な色タイルと祖先タイルがまだ使えない間、条件が一致すればその天体の球に設定された全球色地図を暫定表示する。色タイルが使えるときはタイルを優先し、対応しない材質や画像では従来の未着色表示と診断を維持する。全球画像は近距離タイルの詳細や GPU 上の一致を保証しない。
 - **カメラ**(`SolarSystemCameraController`): 地形の天体では、ホイールが地面からの高度を対数で変え(1.25 倍/段)、下限は目の高さ。最低高度・周回の角度・移動の速さを地面基準にする(地面がまだ届かない所は、取りうる最大の半径で止める)。高度 < 1R では天体固定座標でカメラを保持し(天体と一緒に回る。1.5R で解除)、地面が足元で流れない。上の向きは鉛直。
-- **入口**: 天体ボタンの再確定（地表対応の同一対象では全体表示と地表を交互に選ぶ）、`SolarSystemDirector.BeginLanding`(自動化 `land:<Body>[:lat:lon]`)。軌道から目の高さまでの基準時間は14秒。`ISolarSurfaceMotion` に対応する地表では、予測経路の準備済み区間に制限して降下時計を進める。対応しない地表では `NavigationReady` が偽の間は降下時計を進めない。連続探索では、着陸可能な天体の観察時計は `NavigationReady` が成立する間に進み、`Settled` を要求しない。地面の近くでは、小天体の点と軌道線を隠す(巨大な距離を圧縮した描画が空に筋になるため)。
+- **入口**: 天体ボタンの再確定（地表対応の同一対象では全体表示と地表を交互に選ぶ）、`SolarSystemDirector.BeginLanding`(自動化 `land:<Body>[:lat:lon]`)。軌道から目の高さまで 14 秒で降り、現在描画するcutが有効でない間(`ISolarSurfaceProbe.NavigationReady`)は進みを15%へ連続的に遅くする。将来LODの生成待ちと分け、観察の完了には`Settled`を使う。地面の近くでは、小天体の点と軌道線を隠す(巨大な距離を圧縮した描画が空に筋になるため)。
 - **露出**: 地面の近く(< 1R)では、露出に地表の色の平均反射率(`SolarSurfaceDefinition.MeanAlbedo`。月は LROC の画像の線形の平均 0.51)を使う(表の月の反射率 0.12 のままだと、約 2 EV 持ち上がって地面が白く飛ぶ)。
 - **色と着陸地点**: 地表の色(と遠景の球のテクスチャ)は**陰影を除いた反射率**を使う(地形の陰影は VG の地形と照明が描く。色に影があると二重になり、地上 2 m で影の 1 画素に降りると画面全体が暗くなる)。月は Hapke 正規化の LROC、水星は MESSENGER の全球カラーモザイク 750 nm、火星は OMEGA 1.08 µm(色相は反射率から)。陰影の無い地図が公開されていない天体の球のテクスチャは、画像処理で陰影を除く(`Tools/PrepareSolarSystemDeshadedGlobes.py`)。着陸地点は、色の元画像で足元と周りが全球平均に近い候補(`SolarSurfaceLandingSites.g.cs`)から、太陽高度 12〜45° で理想の地点に近いものを `SolarLandingSiteChooser` が選ぶ。元データ・手順・検証の数値は `SolarSystemSurfaceData.md` の「色は陰影の無い反射率」。
 - **検証**: EditMode(`SolarSurfaceTests`)と、batch の Play 確認(`SolarSystemSurfacePlayCheck`: 月を 12R から地上 2 m まで 10 段階と着陸。結果は `TestResults/SolarSystem/surface-play*/`)。保存した Scene の RadialCamera が有効であること(`DemoSceneRadialCameraTests`。無効だと遠方が Camera の far で切られ何も描かれない。fbdd4d21 の正規化で 5 シーンが無効になっていた)。

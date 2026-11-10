@@ -147,7 +147,9 @@ void RadialAddExponentVectors(
     out float3 resultMantissa,
     out float resultExponent)
 {
-    resultExponent = max(leftExponent, rightExponent);
+    // Zero has no scale. Aligning a nonzero vector to the exponent of zero can underflow its length.
+    resultExponent = all(leftMantissa == 0.0f) ? rightExponent :
+        (all(rightMantissa == 0.0f) ? leftExponent : max(leftExponent, rightExponent));
     float leftShift = clamp(leftExponent - resultExponent, -126.0f, 0.0f);
     float rightShift = clamp(rightExponent - resultExponent, -126.0f, 0.0f);
     resultMantissa =

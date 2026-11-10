@@ -117,6 +117,7 @@ namespace Omni
         private static readonly int s_OmniMpbConflictId =
             Shader.PropertyToID("_OmniRadial_MpbConflict");
         private static readonly int s_SplitProjectionId = Shader.PropertyToID("_RadialGlobal_SplitProjection");
+        private static readonly int s_LogicalNearClipId = Shader.PropertyToID("_RadialGlobal_LogicalNearClip");
         private static readonly int s_PreviousSplitProjectionId = Shader.PropertyToID("_RadialGlobal_PreviousSplitProjection");
         private static readonly int s_SharedStateId =
             Shader.PropertyToID("_OmniRadialCamera_State");
@@ -179,6 +180,7 @@ namespace Omni
             internal readonly Vector4 ViewRow1;
             internal readonly Vector4 ViewRow2;
             internal readonly Vector4 SplitProjection;
+            internal readonly float LogicalNearClip;
             internal readonly Vector4 PreviousSplitProjection;
             internal readonly Vector4 PreviousState;
             internal readonly Vector4 PreviousCurve;
@@ -245,6 +247,7 @@ namespace Omni
                 Vector4 splitProjection = default)
             {
                 this.SplitProjection = enabled ? splitProjection : Vector4.zero;
+                this.LogicalNearClip = enabled ? parameters.LogicalNearClip : 0f;
                 this.PreviousSplitProjection = this.SplitProjection;
                 this.State = new Vector4(
                     enabled ? 1.0f : 0.0f,
@@ -286,6 +289,7 @@ namespace Omni
                 this.ViewRow1 = current.ViewRow1;
                 this.ViewRow2 = current.ViewRow2;
                 this.SplitProjection = current.SplitProjection;
+                this.LogicalNearClip = current.LogicalNearClip;
                 this.PreviousSplitProjection = previous.SplitProjection;
                 this.PreviousState = previous.State;
                 this.PreviousCurve = previous.Curve;
@@ -332,6 +336,7 @@ namespace Omni
                 this.ViewRow1.Equals(other.ViewRow1) &&
                 this.ViewRow2.Equals(other.ViewRow2) &&
                 this.SplitProjection.Equals(other.SplitProjection) &&
+                this.LogicalNearClip.Equals(other.LogicalNearClip) &&
                 this.PreviousSplitProjection.Equals(other.PreviousSplitProjection) &&
                 this.PreviousState.Equals(other.PreviousState) &&
                 this.PreviousCurve.Equals(other.PreviousCurve) &&
@@ -361,6 +366,7 @@ namespace Omni
                     this.HasLogicalCenter,
                     this.SuppressRadialComparisonTargets,
                     this.SplitProjection,
+                    this.LogicalNearClip,
                     this.PreviousSplitProjection));
         }
         private static readonly Dictionary<Camera,CameraSortState> s_CameraSortStates=new();
@@ -4826,6 +4832,7 @@ namespace Omni
             /// <summary>予約（常に 0。旧線形半径の packet の位置。シェーダーは読みません）。</summary>
             public float LinearRadius;
             public float Log2ViewScale;
+            public float LogicalNearClip;
             public Vector4 EyeRelative;
             public float EyeRelativeExponent;
             public Vector4 ViewRow0;
@@ -5458,6 +5465,11 @@ namespace Omni
                 parameters.Mode = SmoothLogModeValue;
                 parameters.Log2ViewScale = Mathf.Clamp(
                     driver.EffectiveLog2ViewScale, -1.0e6f, 1.0e6f);
+                if (driver.EffectiveNearClip.TryToFloat(out float logicalNear) &&
+                    float.IsFinite(logicalNear) && logicalNear > 0f)
+                {
+                    parameters.LogicalNearClip = logicalNear;
+                }
             }
 
             if (!TryResolveWarpCenter(
@@ -6169,6 +6181,7 @@ namespace Omni
                 s_SharedPacketCommandBuffer.Clear();
                 s_SharedPacketCommandBuffer.SetGlobalVector(s_SharedStateId, packet.State);
                 s_SharedPacketCommandBuffer.SetGlobalVector(s_SplitProjectionId, packet.SplitProjection);
+                s_SharedPacketCommandBuffer.SetGlobalFloat(s_LogicalNearClipId, packet.LogicalNearClip);
                 s_SharedPacketCommandBuffer.SetGlobalVector(s_PreviousSplitProjectionId, packet.PreviousSplitProjection);
                 s_SharedPacketCommandBuffer.SetGlobalVector(s_SharedCurveId, packet.Curve);
                 s_SharedPacketCommandBuffer.SetGlobalVector(
@@ -6200,6 +6213,7 @@ namespace Omni
                 // Built-in preCullと明示Applyは即時実行です。SRP callbackだけが上の順序付き経路を使います。
                 Shader.SetGlobalVector(s_SharedStateId, packet.State);
                 Shader.SetGlobalVector(s_SplitProjectionId, packet.SplitProjection);
+                Shader.SetGlobalFloat(s_LogicalNearClipId, packet.LogicalNearClip);
                 Shader.SetGlobalVector(s_PreviousSplitProjectionId, packet.PreviousSplitProjection);
                 Shader.SetGlobalVector(s_SharedCurveId, packet.Curve);
                 Shader.SetGlobalVector(s_SharedEyeRelativeId, packet.EyeRelative);
@@ -6231,6 +6245,7 @@ namespace Omni
         {
             Shader.SetGlobalVector(s_SharedStateId, Vector4.zero);
             Shader.SetGlobalVector(s_SplitProjectionId, Vector4.zero);
+            Shader.SetGlobalFloat(s_LogicalNearClipId, 0f);
             Shader.SetGlobalVector(s_PreviousSplitProjectionId, Vector4.zero);
             Shader.SetGlobalVector(s_SharedPreviousStateId, Vector4.zero);
             if (s_SharedPacketCommandBuffer != null)

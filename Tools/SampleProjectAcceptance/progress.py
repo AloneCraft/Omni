@@ -61,6 +61,7 @@ def summarize(run):
     active, interruption = active_sample(run, samples, names, attempts)
     if active is not None:
         outcome.pop(active, None)
+    outcome = {name: value for name, value in outcome.items() if value != "NotRun"}
     totals, running, visual = [], active, {"scenes": 0, "passed": 0, "failed": 0, "unavailable": 0}
     finished_samples = set()
     for name in names:

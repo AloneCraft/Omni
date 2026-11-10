@@ -95,35 +95,18 @@ namespace Omni.Units
         }
 
         /// <summary>
-        /// CORDICのQ62の値を<see cref="Scalar"/>（小数<see cref="Scalar.FractionalBits"/>ビット）へ移します。
-        /// 小数部が62ビット以上なら左へ送るだけで丸めはなく、少ない場合は四捨五入（絶対値の半分を足して右へ送る）で丸めます。
+        /// CORDICのQ62の値を<see cref="Scalar"/>のQ96へ丸めずに移します。
         /// </summary>
         private static Scalar ToScalar(long valueQ62)
         {
             const int sourceFractionalBits = 62;
-            if (Scalar.FractionalBits >= sourceFractionalBits)
-            {
-                var exact = new Scalar(new IntRaw(
-                    unchecked((ulong)valueQ62),
-                    valueQ62 < 0L ? ulong.MaxValue : 0UL));
-                // Rawは値×2^-FractionalBitsとして読まれるので、2^(FractionalBits-62)倍して値×2^-62へ合わせます（|値|&lt;2で必ず収まる）。
-                return Scalar.TryScaleByPowerOfTwo(exact, Scalar.FractionalBits - sourceFractionalBits, out Scalar scaled)
-                    ? scaled
-                    : Scalar.Zero;
-            }
-
-            int shift = sourceFractionalBits - Scalar.FractionalBits;
-            long half = 1L << (shift - 1);
-            long magnitude = valueQ62 < 0L ? -valueQ62 : valueQ62;
-            long rounded = (magnitude + half) >> shift;
-            if (valueQ62 < 0L)
-            {
-                rounded = -rounded;
-            }
-
-            return new Scalar(new IntRaw(
-                unchecked((ulong)rounded),
-                rounded < 0L ? ulong.MaxValue : 0UL));
+            var exact = new Scalar(new IntRaw(
+                unchecked((ulong)valueQ62),
+                valueQ62 < 0L ? ulong.MaxValue : 0UL));
+            // Rawの小数点位置の差だけ左へシフトします。
+            return Scalar.TryScaleByPowerOfTwo(exact, Scalar.FractionalBits - sourceFractionalBits, out Scalar scaled)
+                ? scaled
+                : Scalar.Zero;
         }
     }
 }

@@ -23,12 +23,6 @@ namespace Omni.SolarSystem.Editor{
             public string matchCountScope="Current profile/query total, not just visible page";
         }
 
-        [MenuItem("Window/Omni/Solar Catalog/Show")]
-        private static void MenuShow(){Debug.Log(Show());}
-
-        [MenuItem("Window/Omni/Solar Catalog/Status")]
-        private static void MenuStatus(){Debug.Log(Status());}
-
         public static string Show()=>ExecuteCore("sceneview-catalog-show",true);
         public static string Status()=>ExecuteCore("sceneview-catalog-status",false);
 

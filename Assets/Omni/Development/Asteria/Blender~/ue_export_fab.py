@@ -6,7 +6,7 @@ Fab の UE 専用資産（Launcher で UE のプロジェクトへ追加した�
   -AllowCommandletRendering は必須。無いと RHI が立たず、SkeletalMesh の FBX 書き出しが SkinnedMeshComponent の MeshObject アサーションで落ちる。
   書き出し先は環境変数 ASTERIA_FAB_OUT（既定 G:\\Fab\\UEExport）。/Game 以下の構造をそのまま写す。
 
-対象: SkeletalMesh・StaticMesh（FBX）と Texture2D（PNG）。材質（UE の材質グラフ）は書き出せないので、Blender でテクスチャから組み直す。
+対象: SkeletalMesh・StaticMesh・AnimSequence（FBX）と Texture2D（PNG）。ASTERIA_FAB_KINDS（カンマ区切りのクラス名）で絞れる。材質（UE の材質グラフ）は書き出せないので、Blender でテクスチャから組み直す。
 元のデータはリポジトリに入れない（Fab の標準ライセンス）。
 """
 import os
@@ -17,7 +17,10 @@ ROOT = os.environ.get('ASTERIA_FAB_ROOT') or '/Game'
 
 registry = unreal.AssetRegistryHelpers.get_asset_registry()
 assets = registry.get_assets_by_path(ROOT, recursive=True)
-kinds = {'SkeletalMesh': '.fbx', 'StaticMesh': '.fbx', 'Texture2D': '.png'}
+kinds = {'SkeletalMesh': '.fbx', 'StaticMesh': '.fbx', 'Texture2D': '.png', 'AnimSequence': '.fbx'}
+only = os.environ.get('ASTERIA_FAB_KINDS')   # 例: AnimSequence（カンマ区切り。再書き出しを絞る）
+if only:
+    kinds = {k: v for k, v in kinds.items() if k in only.split(',')}
 done, failed = 0, 0
 for data in assets:
     cls = str(data.asset_class_path.asset_name)
@@ -29,6 +32,8 @@ for data in assets:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     task = unreal.AssetExportTask()
     task.object = data.get_asset()
+    if cls == 'AnimSequence':
+        unreal.log('ASTERIA_FAB anim %s skeleton=%s' % (package, task.object.get_editor_property('skeleton')))
     task.filename = path
     task.automated = True
     task.prompt = False

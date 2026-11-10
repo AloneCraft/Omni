@@ -140,13 +140,13 @@ namespace Omni.SolarSystem.Tests{
             var original=Omni.SolarSystem.Editor.SolarWebGpuSettingsRestore.ReadValues(before);
             Assert.That(Omni.SolarSystem.Editor.SolarWebGpuSettingsRestore.RestoreText(current,original),Is.EqualTo(before.Replace("unrelated: old","unrelated: new")));
         }
-
+        
         [Test] public void WebGpuDiskRestoreRejectsUnknownOwnedValue(){
             const string before="  - m_BuildTarget: WebGLSupport\n    m_APIs: 0b000000i\n    m_Automatic: 0\n  webGLCompressionFormat: 1\n  webGLDecompressionFallback: 0\n  webGLMaximumMemorySize: 2048\n";
             var original=Omni.SolarSystem.Editor.SolarWebGpuSettingsRestore.ReadValues(before);
             Assert.Throws<System.IO.InvalidDataException>(()=>Omni.SolarSystem.Editor.SolarWebGpuSettingsRestore.RestoreText(before.Replace("webGLMaximumMemorySize: 2048","webGLMaximumMemorySize: 3072"),original));
         }
-
+        
         [Test] public void WebGpuDiskRestoreIsAtomicAndRepeatableForOwnedFile(){
             string project=System.IO.Path.GetFullPath("Temp/SolarSettingsTest-"+Guid.NewGuid().ToString("N"));
             const string before="  - m_BuildTarget: WebGLSupport\n    m_APIs: 0b000000i\n    m_Automatic: 0\n  webGLCompressionFormat: 1\n  webGLDecompressionFallback: 0\n  webGLMaximumMemorySize: 2048\n  unrelated: old\n";

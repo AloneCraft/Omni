@@ -1,3 +1,4 @@
+import contextlib
 import io
 import json
 import os
@@ -16,14 +17,28 @@ import run
 
 
 GRASS_PROFILE = {"unity": "6000.6.8f1", "revision": "237b6593792b", "urp": "17.6.0"}
+PLAYER_ENVIRONMENT = {"platform": "WindowsPlayer", "architecture": "X64", "scriptingBackend": "Mono",
+                      "graphicsApi": "Direct3D12", "unity": "6000.6.8f1"}
 GRASS_URP_SHA = "a" * 64
 QUALIFIED_GRASS = {"id": "6000.6-urp17.6", "qualified": True, "editorVersion": GRASS_PROFILE["unity"],
                    "editorFullVersion": "6000.6.8f1 (237b6593792b)", "urpVersion": GRASS_PROFILE["urp"],
                    "urpContentSha256": GRASS_URP_SHA}
 
 
+class ReleaseEnvironmentTests(unittest.TestCase):
+    def test_same_version_with_different_urp_bytes_is_rejected(self):
+        profile = {"urp": "17.6.0", "urpContentSha256": GRASS_URP_SHA}
+        accept.require_profile_urp_contents(profile, GRASS_URP_SHA)
+        with self.assertRaisesRegex(ValueError, "URP contents differ from the release profile"):
+            accept.require_profile_urp_contents(profile, "b" * 64)
+
+
 def write_grass_profile_archive(package, entries):
     body = json.dumps({"schema": "grass-environment-v1", "profiles": entries}).encode()
+    write_grass_catalog_archive(package, body)
+
+
+def write_grass_catalog_archive(package, body):
     member = tarfile.TarInfo("package/Editor/Manager/NativeDraw/Grass/Data~/environment-profiles.json")
     member.size = len(body)
     with tarfile.open(package, "w:gz") as archive:
@@ -31,6 +46,41 @@ def write_grass_profile_archive(package, entries):
 
 
 class GrassQualificationTests(unittest.TestCase):
+    def test_catalog_matches_manager_profile_count_limit(self):
+        entries = [QUALIFIED_GRASS] + [
+            {**QUALIFIED_GRASS, "id": f"unqualified-{index}", "qualified": False}
+            for index in range(1427)
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            package = Path(directory) / "Omni.tgz"
+            write_grass_profile_archive(package, entries)
+            accept.require_grass_environment_profile(package, GRASS_PROFILE, GRASS_URP_SHA)
+            entries.append({**QUALIFIED_GRASS, "id": "over-limit", "qualified": False})
+            write_grass_profile_archive(package, entries)
+            worker = SimpleNamespace(package=package, profile=GRASS_PROFILE, inputs={"urpSha256": GRASS_URP_SHA},
+                                     new_project=mock.Mock(side_effect=AssertionError("unexpected project creation")))
+            with self.assertRaisesRegex(ValueError, "Grass environment profile catalog exceeds 1428 rows"):
+                accept.Execution.sample(worker, Path(directory), "grass")
+            worker.new_project.assert_not_called()
+
+    def test_duplicate_catalog_properties_are_rejected_before_project_creation(self):
+        row = json.dumps(QUALIFIED_GRASS).encode()
+        catalog = b'{"schema":"grass-environment-v1","profiles":[' + row + b']}'
+        duplicates = (
+            catalog.replace(b'"qualified": true', b'"qualified": false, "qualified": true'),
+            catalog.replace(b'"profiles":[', b'"profiles":[],"profiles":['),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            package = Path(directory) / "Omni.tgz"
+            worker = SimpleNamespace(package=package, profile=GRASS_PROFILE, inputs={"urpSha256": GRASS_URP_SHA},
+                                     new_project=mock.Mock())
+            for body in duplicates:
+                with self.subTest(body=body):
+                    write_grass_catalog_archive(package, body)
+                    with self.assertRaisesRegex(ValueError, "duplicate property"):
+                        accept.Execution.sample(worker, Path(directory), "grass")
+                    worker.new_project.assert_not_called()
+
     def test_frozen_core_requires_one_matching_qualified_profile_before_grass_launch(self):
         qualified = QUALIFIED_GRASS
         with tempfile.TemporaryDirectory() as directory:
@@ -131,6 +181,37 @@ class StageTests(unittest.TestCase):
         self.assertEqual(self.called, ["environment"])
         self.assertEqual(self.report["stages"]["shaders"]["status"], "NotRun")
 
+    def test_omni_release_environment_requires_the_selected_urp_rule(self):
+        def unique_properties(pairs):
+            values = dict(pairs)
+            self.assertEqual(len(pairs), len(values), "Duplicate property in acceptance profiles.json")
+            return values
+
+        profile = json.loads((accept.HERE / "profiles.json").read_text(encoding="utf-8-sig"),
+                             object_pairs_hook=unique_properties)["OmniRelease"]
+        worker = SimpleNamespace(profile=profile, inputs={"urpSha256": profile["urpContentSha256"]},
+                                 run=Path("run"), new_project=mock.Mock(),
+                                 install=mock.Mock(), unity=mock.Mock(), inspect_identity=mock.Mock(),
+                                 passed=mock.Mock(return_value={"status": "Passed"}))
+        for observed, expected in (
+            ({"selectedUrpRule": "Urp.17_6", "selectedUrpMatch": "InRange"}, "Passed"),
+            ({}, "Failed"),
+            ({"selectedUrpRule": "Urp.17_7", "selectedUrpMatch": "InRange"}, "Failed"),
+            ({"selectedUrpRule": "Urp.17_6", "selectedUrpMatch": "RetiredOnly"}, "Failed"),
+        ):
+            with self.subTest(observed=observed):
+                worker.inspect_identity.return_value = {"passed": True, **observed}
+                with mock.patch.object(accept.harness, "write") as write:
+                    result = accept.Execution.stage(worker, "environment")
+                self.assertEqual(result["status"], expected)
+                if expected == "Failed":
+                    self.assertIn("Urp.17_6", result["reason"])
+                    write.assert_not_called()
+                else:
+                    write.assert_called_once()
+                    self.assertEqual(write.call_args.args[0].name, "environment-identity.json")
+                    self.assertEqual(write.call_args.args[1], worker.inputs)
+
     def test_retry_skips_verified_pass_and_retries_failure(self):
         self.run_stages("shaders")
         self.called.clear()
@@ -170,6 +251,20 @@ class StageTests(unittest.TestCase):
 
 
 class MaterialRestorationTests(unittest.TestCase):
+    def test_material_slot_swap_is_rejected_even_when_scene_material_set_matches(self):
+        scene = {"path": "scene", "materials": ["a", "b"]}
+        installed = {"scenes": [{**scene, "materialBindings": ["renderer|a|b", "terrain|b"]}]}
+        unchanged = {"scenes": [{**scene, "materialBindings": ["terrain|b", "renderer|a|b"]}]}
+        accept.verify_restored_materials(installed, unchanged)
+        swapped = {"scenes": [{**scene, "materialBindings": ["renderer|b|a", "terrain|b"]}]}
+        with self.assertRaisesRegex(RuntimeError, "Restored material bindings differ"):
+            accept.verify_restored_materials(installed, swapped)
+
+    def test_missing_material_binding_observations_are_rejected_when_required(self):
+        report = {"scenes": [{"path": "scene", "materials": []}]}
+        with self.assertRaisesRegex(ValueError, "Missing material bindings"):
+            accept.verify_restored_materials(report, report, require_bindings=True)
+
     def test_unchanged_observations_pass_with_different_order(self):
         a = {"scenes": [{"path": "scene", "materials": ["a", "b", "a"]}]}
         b = {"scenes": [{"path": "scene", "materials": ["a", "a", "b"]}]}
@@ -216,7 +311,7 @@ class GrassLifecycleTests(unittest.TestCase):
         def read(path):
             if path.name == "samples.json":
                 return {"samples": [{"name": name}]}
-            return {"scenes": [{"path": "scene", "materials": []}]}
+            return {"scenes": [{"path": "scene", "materials": [], "materialBindings": []}]}
         return instance, read
 
     def test_grass_records_each_phase_and_requires_complete_receipts(self):
@@ -327,9 +422,11 @@ class PlayerInspectionTests(unittest.TestCase):
         output = result / "build-player"
         output.mkdir(parents=True)
         accept.harness.write(result / "build.process.json", {"exitCode": 0, "compileErrors": 0})
-        accept.harness.write(result / "build.json", {"result": "Succeeded", "errors": 0, "scenes": scenes})
+        accept.harness.write(result / "build.json", {"result": "Succeeded", "errors": 0, "scenes": scenes,
+                                                     "target": "StandaloneWindows64", "unity": PLAYER_ENVIRONMENT["unity"]})
         accept.harness.write(output / "process.json", {"exitCode": 0})
-        accept.harness.write(output / "completed.json", {"sceneCount": len(scenes), "failedScenes": 0})
+        accept.harness.write(output / "completed.json", {"sceneCount": len(scenes), "failedScenes": 0,
+                                                          "environment": PLAYER_ENVIRONMENT})
         for index, scene in enumerate(scenes):
             camera = cameras[index]
             accept.harness.write(output / f"scene-{index}.camera.json",
@@ -337,7 +434,29 @@ class PlayerInspectionTests(unittest.TestCase):
             (output / f"scene-{index}.errors.txt").write_text((errors or {}).get(scene, ""), encoding="utf-8")
             if camera:
                 (output / f"scene-{index}.png").write_bytes(b"png")
-        return accept.inspect_player(result, "build", set(expected))
+        return accept.inspect_player(result, "build", set(expected), expected_unity=PLAYER_ENVIRONMENT["unity"])
+
+    def test_player_environment_is_observed_in_the_running_player(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.assertEqual(self.player(folder, ["Assets/Main.unity"], ["Main Camera"])[0], "Passed")
+            path = root / "build-player/completed.json"
+            completed = accept.read(path)
+
+            def inspect():
+                return accept.inspect_player(root, "build", set(), expected_unity=PLAYER_ENVIRONMENT["unity"])[0]
+
+            for override in ({"architecture": "Arm64"}, {"graphicsApi": "Direct3D11"},
+                             {"scriptingBackend": "IL2CPP"}, {"platform": "LinuxPlayer"}, {"unity": "6000.6.6f1"}):
+                with self.subTest(override=override):
+                    run.write(path, {**completed, "environment": {**PLAYER_ENVIRONMENT, **override}})
+                    self.assertEqual(inspect(), "Failed")
+            run.write(path, {**completed, "environment": {}})
+            self.assertEqual(inspect(), "Unavailable")
+            run.write(path, {**completed, "environment": {**PLAYER_ENVIRONMENT, "unity": "6000.6.6f1"}})
+            build_path = root / "build.json"
+            run.write(build_path, {**accept.read(build_path), "unity": "6000.6.6f1"})
+            self.assertEqual(inspect(), "Failed")
 
     def test_grass_requires_visible_body_shadow_and_restored_state(self):
         scene = "Assets/Grass.unity"
@@ -345,7 +464,8 @@ class PlayerInspectionTests(unittest.TestCase):
             root = Path(folder)
             self.assertEqual(self.player(folder, [scene], ["Main Camera"])[0], "Passed")
             def inspect():
-                return accept.inspect_player(root, "build", set(), require_grass=True)[0]
+                return accept.inspect_player(root, "build", set(), expected_unity=PLAYER_ENVIRONMENT["unity"],
+                                             require_grass=True)[0]
             self.assertEqual(inspect(), "Unavailable")
             path = root / "build-player/scene-0.grass-controls.json"
             receipt = {"scene": scene, "camera": "Main Camera", "restored": True,
@@ -430,6 +550,39 @@ class EditorPrefsTests(unittest.TestCase):
 
 
 class SampleIsolationTests(unittest.TestCase):
+    def test_missing_grass_qualification_is_not_run_and_respects_first_sample_gate(self):
+        for first in ([], ["grass"]):
+            with self.subTest(first=first), tempfile.TemporaryDirectory() as folder:
+                instance = accept.Execution.__new__(accept.Execution)
+                instance.run = instance.temp = Path(folder)
+                instance.package = instance.run / "Omni.tgz"
+                write_grass_profile_archive(instance.package, [])
+                instance.profile = GRASS_PROFILE
+                instance.inputs = {"urpSha256": GRASS_URP_SHA}
+                instance.names = ["grass", "base"]
+                instance.args = SimpleNamespace(first_samples=first)
+                instance.sample_runner = SimpleNamespace(load_harness=lambda *_: None)
+                instance.new_project = mock.Mock(side_effect=AssertionError("Grass must not prepare a project"))
+                base = mock.Mock(return_value={"outcome": "Unavailable", "reason": "independent control"})
+                instance.sample = lambda stage, name: (accept.Execution.sample(instance, stage, name)
+                                                        if name == "grass" else base(stage, name))
+
+                result = instance.sample_stage("samples")
+
+                instance.new_project.assert_not_called()
+                self.assertEqual(base.call_count, 0 if first else 1)
+                self.assertEqual(result["status"], "Unavailable")
+                self.assertEqual(result["notRun"], ["grass", "base"] if first else ["grass"])
+                self.assertIn("0 qualified Grass profiles", result["notRunReasons"]["grass"])
+                attempt = accept.read(instance.run / "sample-attempts.json")[0]
+                self.assertEqual((attempt["sample"], attempt["outcome"]), ("grass", "NotRun"))
+                self.assertEqual(attempt["reason"], result["notRunReasons"]["grass"])
+                run.write(instance.run / "report.json", {"inputs": {"requested": instance.names},
+                                                          "stages": {"samples": result}})
+                summary = progress.summarize(instance.run)
+                self.assertEqual(summary["progress"]["failed"], 0)
+                self.assertEqual(summary["progress"]["notRun"], len(result["notRun"]))
+
     def test_memory_increase_after_first_check_stops_before_launch(self):
         with tempfile.TemporaryDirectory() as folder:
             instance = accept.Execution.__new__(accept.Execution)
@@ -626,6 +779,128 @@ class FingerprintTests(unittest.TestCase):
             self.assertEqual(accept.digest_tree(short), accept.digest_tree(long))
             (long / relative).write_bytes(b"changed")
             self.assertNotEqual(accept.digest_tree(short), accept.digest_tree(long))
+
+
+class TreeIdentityHandoverTests(unittest.TestCase):
+    """Fingerprints computed before the GPU lease must stay as binding as those computed under it."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="accept-handover-",
+                                                dir=Path(__file__).resolve().parent)
+        self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name)
+        self.run_directory = root / "run"
+        self.run_directory.mkdir()
+        self.config = {"urpContents": root / "urp", "editor": root / "Unity.exe", "corpus": root / "corpus"}
+        (self.config["urpContents"]).mkdir()
+        (self.config["urpContents"] / "package.json").write_text("{}", encoding="utf-8")
+        self.config["editor"].write_bytes(b"editor")
+        self.sources = {}
+        for name in ("base", "outline"):
+            source = root / "corpus" / "source" / name
+            for folder in accept.INPUT_DIRS:
+                (source / folder).mkdir(parents=True)
+                (source / folder / "file.txt").write_text(name + folder, encoding="utf-8")
+            self.sources[name] = source
+        maintenance = root / "corpus" / "_maintenance"
+        maintenance.mkdir()
+        for name in ("samples.json", "profiles.json", "run_conversion.py", "corpus.py",
+                     "visual_checks.py", "converter_catalog.py"):
+            (maintenance / name).write_text("{}", encoding="utf-8")
+        self.args = SimpleNamespace(profile="OmniRelease", sha256="a" * 64, full=True)
+
+    def identity(self, trees=None):
+        with mock.patch.object(accept, "maintenance_path", return_value=self.config["corpus"] / "_maintenance"), \
+                mock.patch.object(accept, "omni_editor_prefs", return_value={}):
+            return accept.identity(self.config, {"unity": "x"}, self.args, self.sources, ["base", "outline"], trees)
+
+    def handover(self):
+        trees = accept.tree_identity(self.config, self.sources)
+        return trees, accept.save_tree_identity(self.run_directory, trees)
+
+    def test_handed_over_trees_reproduce_the_identity_computed_in_the_worker(self):
+        trees, argument = self.handover()
+        self.assertEqual(argument[0], accept.TREE_IDENTITY_ARGUMENT)
+        loaded = accept.load_tree_identity(self.run_directory, argument[1:], self.sources)
+        self.assertEqual(self.identity(loaded), self.identity())
+        self.assertEqual(json.loads(json.dumps(self.identity(loaded))), self.identity())
+
+    def test_rewritten_or_foreign_handover_is_rejected(self):
+        trees, argument = self.handover()
+        path = Path(argument[1])
+        with self.assertRaisesRegex(RuntimeError, "does not describe"):
+            accept.load_tree_identity(self.run_directory, argument[1:], {"base": self.sources["base"]})
+        moved = {**self.sources, "outline": self.sources["base"]}
+        with self.assertRaisesRegex(RuntimeError, "does not describe"):
+            accept.load_tree_identity(self.run_directory, argument[1:], moved)
+        outside = Path(self.temp.name) / "outside.json"
+        outside.write_bytes(path.read_bytes())
+        with self.assertRaises(ValueError):
+            accept.load_tree_identity(self.run_directory, [str(outside), argument[2]], self.sources)
+        trees["sources"]["base"]["sha256"] = "0" * 64
+        run.write(path, trees)
+        with self.assertRaisesRegex(RuntimeError, "changed after"):
+            accept.load_tree_identity(self.run_directory, argument[1:], self.sources)
+
+    def test_source_changed_after_handover_stops_at_the_project_copy(self):
+        trees, _ = self.handover()
+        expected = trees["sources"]["base"]["sha256"]
+        (self.sources["base"] / "Assets" / "file.txt").write_text("edited", encoding="utf-8")
+        project = Path(self.temp.name) / "project"
+        with self.assertRaisesRegex(RuntimeError, "changed while copying"):
+            accept.create_project(self.sources["base"], project, expected, Path(__file__).resolve().parent)
+
+    def test_resume_with_changed_trees_stops_before_the_lease(self):
+        trees, _ = self.handover()
+        report = {"inputs": self.identity(trees)}
+        accept.require_same_trees(trees, report)
+        (self.sources["outline"] / "Packages" / "file.txt").write_text("edited", encoding="utf-8")
+        with self.assertRaisesRegex(RuntimeError, "Inputs changed"):
+            accept.require_same_trees(accept.tree_identity(self.config, self.sources), report)
+        (self.config["urpContents"] / "package.json").write_text("{ }", encoding="utf-8")
+        changed = {**trees, "urpSha256": accept.digest_tree(self.config["urpContents"])}
+        with self.assertRaisesRegex(RuntimeError, "Inputs changed"):
+            accept.require_same_trees(changed, report)
+
+    def test_resume_rechecks_trees_changed_while_waiting_for_the_lease(self):
+        trees, argument = self.handover()
+        package = self.run_directory / "Omni.tgz"
+        package.write_bytes(b"frozen candidate")
+        self.args.sha256 = run.sha(package)
+        report = {"inputs": self.identity(trees), "stages": {}}
+        report_path = self.run_directory / "report.json"
+        run.write(report_path, report)
+        original = report_path.read_bytes()
+        self.args.resume = True
+        self.args.tree_identity = argument[1:]
+        (self.sources["outline"] / "Packages" / "file.txt").write_text("edited", encoding="utf-8")
+
+        with mock.patch.object(accept, "activity", return_value=contextlib.nullcontext()), \
+                mock.patch.object(accept, "maintenance_path", return_value=self.config["corpus"] / "_maintenance"), \
+                mock.patch.object(accept, "omni_editor_prefs", return_value={}), \
+                mock.patch.object(accept, "Execution", side_effect=AssertionError("Opened a stale resume")) as execution:
+            with self.assertRaisesRegex(RuntimeError, "Inputs changed"):
+                accept.worker(self.config, {"unity": "x"}, self.args, self.sources,
+                              ["base", "outline"], self.run_directory)
+            execution.assert_not_called()
+        self.assertEqual(report_path.read_bytes(), original)
+
+    def test_timings_are_appended_outside_stage_evidence(self):
+        stage = self.run_directory / "samples-0123456789"
+        stage.mkdir()
+        (stage / "evidence.json").write_text("{}", encoding="utf-8")
+        before = accept.digest_tree(stage)
+        with accept.timed(self.run_directory, "project-copy", sample="base"):
+            pass
+        with self.assertRaises(KeyError):
+            with accept.timed(self.run_directory, "visual-parity", sample="base"):
+                raise KeyError("still recorded")
+        with accept.timed(None, "ignored"):
+            pass
+        history = accept.read(self.run_directory / accept.PHASE_TIMINGS)
+        self.assertEqual([entry["phase"] for entry in history], ["project-copy", "visual-parity"])
+        self.assertTrue(all(entry["seconds"] >= 0 and entry["sample"] == "base" for entry in history))
+        self.assertEqual(accept.digest_tree(stage), before)
 
 
 class BrokerIsolationTests(unittest.TestCase):

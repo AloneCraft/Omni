@@ -205,6 +205,13 @@
             "sourceName": "OmniEmissiveRed"
         },
         {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Lighting/Materials/OmniMetal.mat",
+            "guid": "bf600eed70ab63c469a4ad78b31ecccf",
+            "sourceGuid": "2acf4bf8ff4d3ba439c29596723e9771",
+            "sourceLocalId": 2100000,
+            "sourceName": "OmniMetal"
+        },
+        {
             "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Lighting/Materials/OmniNeutral.mat",
             "guid": "2a6997e45482af94592b88fc61768b0a",
             "sourceGuid": "71822f60d6445d14894e10d4f7d032d5",
@@ -217,6 +224,20 @@
             "sourceGuid": "ccaa9a4b89dd7e94e8bdf3baf074cd01",
             "sourceLocalId": 2100000,
             "sourceName": "OmniRed"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Lighting/Materials/OmniRough.mat",
+            "guid": "6c5492051935c0d428a94bff1f1007da",
+            "sourceGuid": "f89797deab70aac46addd7f8287ecdfc",
+            "sourceLocalId": 2100000,
+            "sourceName": "OmniRough"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Lighting/Materials/OmniVeryRough.mat",
+            "guid": "7072fc9e010f8b541b567a725396f889",
+            "sourceGuid": "448b284f4bb77e74e9d4abf87de799c1",
+            "sourceLocalId": 2100000,
+            "sourceName": "OmniVeryRough"
         },
         {
             "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Materials/DecalAlphaChecker_Source.mat",
@@ -357,6 +378,27 @@
             "sourceGuid": "162aad5f5322a7a4faedc0f292fe58ba",
             "sourceLocalId": 2100000,
             "sourceName": "VfxModule_ReferenceUnlit"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Development/Asteria/Generated/StreetActors/Materials/AndroidBase.mat",
+            "guid": "3cd81fa69161333458b9e742ff069090",
+            "sourceGuid": "70d34ffee756db347a18012100a099f5",
+            "sourceLocalId": 2100000,
+            "sourceName": "AndroidBase"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Development/Asteria/Generated/StreetActors/Materials/Mech_MAT1.mat",
+            "guid": "cfd67cf7db00aed4f869f06fbdd22323",
+            "sourceGuid": "73ecb6dcdad6e86449e37e40e6d239c8",
+            "sourceLocalId": 2100000,
+            "sourceName": "Mech_MAT1"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Development/Asteria/Generated/StreetActors/Materials/Mech_MAT2.mat",
+            "guid": "ee7e1ab8b8a56df48afb9dbb0e6775b3",
+            "sourceGuid": "8d5f36b5b7ffca0409ed2d62bed7fca4",
+            "sourceLocalId": 2100000,
+            "sourceName": "Mech_MAT2"
         },
         {
             "path": "Assets/Radial/Project/Omni/Development/Scenes/Logical/OriginalTransform/Y軸回転Cube.mat",
@@ -525,6 +567,13 @@
             "sourceGuid": "c93734909aec5b1489413b74d10a973e",
             "sourceLocalId": 7569220750866248641,
             "sourceName": "Mat2"
+        },
+        {
+            "path": "Assets/Radial/Project/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/TMP_SDF_URP_Lit_LiberationSans.mat",
+            "guid": "4dbd6dd8e33fa1d439cbc483da9cf190",
+            "sourceGuid": "96c9bcc553a8422bb0fd8c88d05a2684",
+            "sourceLocalId": 2100000,
+            "sourceName": "TMP_SDF_URP_Lit_LiberationSans"
         }
     ]
 }

@@ -71,13 +71,47 @@ namespace Omni.Asteria.Editor{
 
         /// <summary>再取り込みし、実際にその最大サイズになったことを確かめる（ポストプロセッサが効かなかった失敗を握りつぶさない）。</summary>
         private static void ReimportTextures(string[] paths,int size){
-            foreach(string path in paths){AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceUpdate|ImportAssetOptions.ForceSynchronousImport);}
+            foreach(string path in paths){
+                var before=AssetImporter.GetAtPath(path) as TextureImporter;
+                Debug.Log("[AsteriaImportProbe] import-begin pid="+System.Diagnostics.Process.GetCurrentProcess().Id+" worker="+AssetDatabase.IsAssetImportWorkerProcess()+" path="+path+" requested="+size+" static="+AsteriaKitImport.TextureMaxSize+" before="+(before==null?"null":before.maxTextureSize.ToString()));
+                if(before==null){throw new InvalidOperationException("キットのテクスチャ importer がありません: "+path);}
+                before.maxTextureSize=size;
+                bool metaEditable=AssetDatabase.IsMetaFileOpenForEdit(before,out string editMessage,StatusQueryOptions.UseCachedAsync);
+                Debug.Log("[AsteriaImportProbe] meta-editable pid="+System.Diagnostics.Process.GetCurrentProcess().Id+" path="+path+" requested="+size+" editable="+metaEditable+" message="+editMessage);
+                ProbeMetaWriteHandle(path,size,"shared",FileShare.ReadWrite|FileShare.Delete);
+                ProbeMetaWriteHandle(path,size,"exclusive",FileShare.None);
+                bool wrote=AssetDatabase.WriteImportSettingsIfDirty(path);
+                Debug.Log("[AsteriaImportProbe] persist pid="+System.Diagnostics.Process.GetCurrentProcess().Id+" path="+path+" requested="+size+" static="+AsteriaKitImport.TextureMaxSize+" max="+before.maxTextureSize+" writeResult="+wrote);
+                AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceUpdate|ImportAssetOptions.ForceSynchronousImport);
+                var after=AssetImporter.GetAtPath(path) as TextureImporter;
+                Debug.Log("[AsteriaImportProbe] import-end pid="+System.Diagnostics.Process.GetCurrentProcess().Id+" path="+path+" requested="+size+" static="+AsteriaKitImport.TextureMaxSize+" after="+(after==null?"null":after.maxTextureSize.ToString()));
+            }
             foreach(string path in paths){
                 var importer=AssetImporter.GetAtPath(path) as TextureImporter;
                 if(importer==null||importer.maxTextureSize!=size){
                     throw new InvalidOperationException("キットのテクスチャの最大サイズを "+size+" にできませんでした: "+path+"（現在 "+(importer==null?"importer なし":importer.maxTextureSize.ToString())+"）");
                 }
             }
+        }
+
+        // ファイル内容を変更せず、指定したアクセスと共有条件で開けるかだけを診断する。
+        private static void ProbeMetaWriteHandle(string path,int size,string phase,FileShare share){
+            string result;
+            try{
+                using(var stream=new FileStream(path+".meta",FileMode.Open,FileAccess.Write,share)){}
+                result="ok hresult=0x00000000 win32=0";
+            }catch(IOException e){
+                result=ProbeException(e);
+            }catch(UnauthorizedAccessException e){
+                result=ProbeException(e);
+            }
+            Debug.Log("[AsteriaImportProbe] write-handle pid="+System.Diagnostics.Process.GetCurrentProcess().Id+" phase="+phase+" path="+path+" requested="+size+" "+result);
+        }
+
+        private static string ProbeException(Exception e){
+            uint hresult=unchecked((uint)e.HResult);
+            string win32=(hresult&0xffff0000u)==0x80070000u?(hresult&0xffffu).ToString():"unavailable";
+            return "failed type="+e.GetType().Name+" hresult=0x"+hresult.ToString("X8")+" win32="+win32+" message="+e.Message;
         }
 
         public void Dispose(){

@@ -22,6 +22,12 @@
 
 Windows Editorの初回全8完走と、Mercury / Venus / Earth / Marsの観測時のresidentメッシュからの高さ2.0000〜2.0037mを確認し、同環境のSolarSystemだけ段階的進行と局所boundsを既定化する。backendの既定はLegacyを維持し、Jobsは比較指定で使用する。Player / WebGPUへ進行規則を自動適用しない。`--motion-policy strict`と`--height-bounds global`で対照を明示できる。
 
+### 着陸・旅行への拡張（2026-11-10）
+
+同じ環境（`ProgressiveExplorationEnabled`）で、経路が開始時に決まっている移動（着陸、旅行＝カタログのFrame／CloseView、JumpTo、BeginApproach）にも粗い進行を使う（`SolarMotionKind.Path`）。横へ回り込む区間があるため、区間の両端と中間点の3点で、生成済みの葉または祖先が視野を覆うかと色のupload済み祖先を確かめる。着陸は到着方向を先行準備（`SetPrewarmArrival`）し、その足元を最大LODの接地点として登録し（`SetMotionContact`）、接地pathが揃うまで待つ。地表が失敗を返したら着陸を有限に終える（`LandingFailure`）。手動操作は従来の必須prefix判定のまま。
+
+月への着陸（地球から月へ移動→着陸、`landing-profile:Moon`）は、予定14秒に対し146.2秒→15.2秒（待ち12／297フレーム、最長停止0.51秒、着陸中の生成4,026枚）。最終の細かさで揃えるまで待つ従来方式では、15,085枚・全worker 6本で最短18.7秒かかり、先読みだけでは14秒に届かなかった。同じ計測で、準備済み区間の残り（数ms）だけを次フレームの許可にしていた持ち越しも、残りを捨てて現在位置から予約し直すよう変更した（`SolarRequiredWindow`）。
+
 2026-10-31に実frame dtを進めた経路は、1920×1080・画像なし自然dtの全8惑星でLegacy 126.407秒、Job＋Burst 124.139秒で完走した。固体4惑星の観測時のresidentメッシュからの高さは約2.002〜2.0065m。3backendすべて終了時のNative / worker要求は0、シーン復元成功。短い地形回帰135件も成功した。証跡と候補条件は[保存した記録](../VerificationArtifacts/SolarSystem/20261031-progressive-exploration/README.md)を参照する。
 
 品質は別の固定15fps・1920×1080実行で水星の接近・地上画像を確認した（`quality-mercury-legacy` / `quality-mercury-jobs`）。対象近接frameのnotReady / droppedClusters / describeFailedは両方0、地上高度約2.001m、明らかな空画像・診断色・穴は見つからなかった。到着時の描画セル数はLegacy289 / Job＋Burst479で、非同期な細分化の進み方は同一ではない。pending生成が残ることを失敗と扱わず、全理想cutが到着時点で完成したとは主張しない。

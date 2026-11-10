@@ -24,6 +24,7 @@ namespace Omni.SolarSystem
         private void LateUpdate(){
             if(director==null)return;
             if(!director.InputSuppressed&&Keyboard.current?.f4Key.wasPressedThisFrame==true)SaturnRingAppearance.DebugEnabled=!SaturnRingAppearance.DebugEnabled;
+            if(!director.InputSuppressed&&Keyboard.current?.f5Key.wasPressedThisFrame==true)SolarGasGiantRenderer.DiagnosticMode=(SolarGasGiantRenderer.DiagnosticMode+1)%8;
             SaturnRingAppearance.Advance(Time.unscaledDeltaTime);
             if(SaturnRingAppearance.AutomaticQuality&&warm++>120){
                 SaturnRingAppearance.QualityLevel=BudgetQuality(SaturnRingAppearance.QualityLevel,Time.unscaledDeltaTime,ref bad,ref good);
@@ -51,7 +52,7 @@ namespace Omni.SolarSystem
                 var ring=director.RingRenderer;var w=ring?.TrackedWeights??Vector4.zero;
                 label.text=$"F4 通常 / 4段階\n赤橙 VG / 黄 近距離2D / 水色 GPU中距離 / 青紫 遠景\n粒ID {ring?.TrackedId}\n追跡粒の重み {w.x:F2} / {w.y:F2} / {w.z:F2} / {w.w:F2}\n直径 {ring?.TrackedDiameter:F2} m  自転 {SaturnRingAppearance.SpinDegrees(ring?.TrackedSeed??0)*SaturnRingAppearance.SpinRate:F2} °/s\n移動 {director.CameraController.LastSpeed:F1} m/s  {Time.unscaledDeltaTime*1000:F1} ms\n品質 {SaturnRingAppearance.QualityLevel}  描画候補 {director.SaturnRingSubmittedCount}\nBlur {(SaturnRingAppearance.QualityLevel>0?"Low":"Medium")} / VG {(SaturnRingAppearance.QualityLevel>=2?"1.0":"0.5")} px\n自転 ×{SaturnRingAppearance.SpinRate:F2} / 案内 ×{(director.CameraController.SaturnRingTravelActive?1:SaturnRingAppearance.MotionRate):F2}";
                 var gas=director.GasRenderer;
-                if(gas?.ActiveBody!=null)label.text+=$"\nガス {gas.ActiveBody} 高度 {gas.AltitudeKm:F1} km / {gas.Status}\n雲: 赤橙 VG雲塊 / 水色 体積散乱\nVG提出 {gas.Submitted} 描画 {gas.Drawn} / 体積 {gas.Samples} samples";
+                if(gas?.ActiveBody!=null)label.text+=$"\nガス {gas.ActiveBody} 高度 {gas.AltitudeKm:F1} km / {gas.Status}\nフラクタル体積雲 / F5 base・detail・flow・透過・光・履歴\nMode {SolarGasGiantRenderer.DiagnosticMode} / {gas.Samples} samples / GPU資源 {gas.GpuBytes/1048576f:F1} MiB";
             }
         }
         private void OnDestroy(){label?.RemoveFromHierarchy();}

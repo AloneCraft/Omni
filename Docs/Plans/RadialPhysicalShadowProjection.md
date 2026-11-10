@@ -71,9 +71,3 @@ Runtimeの104ソースのC#コンパイル、Terrain・SpeedTree 7/8・BakedLit�
 同じ製品Coreで `SpeedTreeMotionObservationTests.ProductCameraHistory` も1/1成功した。480×270の6サンプルで深度・モーションの非有限値0、移動する前景63,236画素を得て、往復時と異なるCameraを挟んだ場合のベクトル最大差は0だった。Shaderグローバル値やCamera投影の実験的な介入はなく、異なる作者レンズ値を持つ実Camera Componentを使った。証跡は上の恒久保存先の `motion` と `TestResults/SampleProjects/20261105-tree-product-motion-history-01-result`。全入力ハッシュは復元済み。全物体の変形モーションやXRの受入とは分ける。
 
 小規模Player受入は、Runtime・HLSL・変換器が同一の新候補 `9847a6e71a34f5e29c6d912857dfe25cb8dd8282eee202d0911d08b5247cf7c0` で成功した。Unity `6000.6.8f1`／URP `17.6.0`で、準備・変換・ビルド・1シーンの実行を通過し、Build Error0・Warning40、実行時Shader Error0、木3本と独立した影の対照を確認した。DirectDraw4件、設定・入力・元サンプルの復元も確認。描画外のCPU Shader変数を必須とした旧Player08はFailedのまま保存し、Player09で観測方法だけを修正した。初期のDOTSビルド失敗と依存hashの原因・修正証跡は同じ恒久保存先の `player/build03`、`player/import-hash05`、`player/import-state-ab06`、成功結果は `player/build-shadow-observation09`。この小規模試験をSpeedTree7/8、任意Featureや全サンプルの受入へ広げない。
-
-## 100 m の葉の輪郭を切り分けた対照
-
-2026-11-04 の Fantasy Kingdom の専用コピーで、Unity 6000.6.6f1／URP 17.6.0／D3D12、960×540 の画像を比較した。物理影投影を分離した診断31（候補 SHA-256 `ae67be06dd809363f28b68db35bba56e2ca6fafc6a44f82997e58eb9231a9935`）では、標準100 mとのRGB差が16を超える画素は4、最大差は97だった。自己中心の透視描画で葉の頂点のラスタ位置と透視補間も物理側へ切り替えた診断34（候補 SHA-256 `ce1f799a116f95bd91299528c9ee82cc24e6d06cb2807bf3f8170bd0803220f1`）では、同じ比較で0画素、最大差3だった。両診断の標準100 m画像は同じSHA-256だった。 当時の代表画像と同じSHA-256の収録先は、[標準100 m](../VerificationArtifacts/SceneBrgColor/20261105-product-split-01/05-standard-100m-reference.png)、[診断31のOmni 100 m](../VerificationArtifacts/SceneBrgColor/20261104-edge28/03-omni-far-100m.png)、[診断34のOmni 100 m](../VerificationArtifacts/SceneBrgColor/20261105-product-split-01/03-omni-100m.png)。
-
-元の画像、比較JSON、実行記録はローカルの `Docs/VerificationArtifacts/SceneBrgColor/20261104-edge31` と `20261104-edge34` に保管する。この対照の範囲は当時の候補とシーンに限る。

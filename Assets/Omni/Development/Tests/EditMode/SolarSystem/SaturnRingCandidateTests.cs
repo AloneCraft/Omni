@@ -134,6 +134,29 @@ namespace Omni.SolarSystem.Tests{
             while(probe.MoveNext())yield return probe.Current;
             Assert.That(transmission,Is.InRange(0,.000999f));
         }
+        [UnityEngine.TestTools.UnityTest]public System.Collections.IEnumerator GasAdvectionPreservesPlanetFixedCoordinatesOnGpu(){
+            var profile=Resources.Load<Omni.GasGiants.GasGiantCloudProfile>("SolarSystem/SaturnGasCloud");float error=-1;
+            var probe=GasGiantDensityProbe.Measure(profile,60268000,value=>error=value,"AdvectionProbe");
+            while(probe.MoveNext())yield return probe.Current;
+            Assert.That(error,Is.InRange(0,.001999f),"Weather transport error in kilometres at 30/60/120 FPS");
+        }
+        [Test]public void FractalGasProfilesHaveBakedLinearPeriodicNoiseAndFixedStormAxis(){
+            foreach(string body in new[]{"Saturn","Jupiter","Uranus","Neptune"}){
+                var p=Resources.Load<Omni.GasGiants.GasGiantCloudProfile>("SolarSystem/"+body+"GasCloud");
+                Assert.That(p,Is.Not.Null);Assert.That(p.VolumeVersion,Is.EqualTo(1));
+                Assert.That(p.BaseNoise.width,Is.EqualTo(128));Assert.That(p.DetailNoise.width,Is.EqualTo(64));Assert.That(p.CurlNoise.width,Is.EqualTo(64));
+                Assert.That(p.BaseNoise.wrapMode,Is.EqualTo(TextureWrapMode.Repeat));Assert.That(p.BaseNoise.mipmapCount,Is.GreaterThan(1));
+                Assert.That(p.BaseNoise.graphicsFormat,Is.EqualTo(UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm));
+                Assert.That(p.StormAxis.magnitude,Is.EqualTo(1).Within(.001));Assert.That(p.NoiseBytes,Is.LessThan(16L*1024*1024));
+                var data=p.BaseNoise.GetPixels32();int low=255,high=0;
+                for(int i=0;i<data.Length;i+=67){low=Math.Min(low,data[i].r);high=Math.Max(high,data[i].r);}
+                Assert.That(high-low,Is.GreaterThan(40),body+" density noise variation");
+            }
+        }
+        [Test]public void GasExposureIsBoundedContinuousAndOutsideUnchanged(){
+            Assert.That(SolarSystemExposure.GasInteriorBoost(80000),Is.Zero);Assert.That(SolarSystemExposure.GasInteriorBoost(-50000),Is.EqualTo(6).Within(.001));
+            float previous=0;for(int i=0;i<=130;i++){float value=SolarSystemExposure.GasInteriorBoost(80000-i*1000);Assert.That(value,Is.InRange(previous,6));Assert.That(value-previous,Is.LessThan(.12));previous=value;}
+        }
         [Test]public void CloudModelFieldHasBillowsInsteadOfASphericalSurface(){
             float minimum=1,maximum=0;
             foreach(var direction in new[]{Vector3.right,Vector3.left,Vector3.up,Vector3.down,Vector3.forward,Vector3.back,new Vector3(1,1,1).normalized}){
