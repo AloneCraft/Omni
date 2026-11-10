@@ -32,6 +32,9 @@ namespace Omni
             internal Bounds OriginalWorldBounds;
             internal Bounds AppliedWorldBounds;
             internal bool OriginalWorldBoundsWasCustom;
+            // 適用前のworld Bounds中心。Unityはprobe anchorが無いRendererのLight Probeをこの中心で引くため、
+            // 保守Boundsの中心もここに固定し、再適用（coverage拡張）でも同じ中心を使う。
+            internal Vector3 ProbeCenter;
         }
 
         // 透明RendererとLocal Particleのソート／カリング中心はCameraごとに変わります。
@@ -359,14 +362,20 @@ namespace Omni
         /// custom world Boundsも一時退避し、復元時は元のnative/custom所有権へ正確に戻します。
         /// Camera scopeのTryApplyからは独立しています。
         /// </summary>
-        internal static bool TryApplySharedFailOpen(Renderer renderer, in Bounds worldBounds)
+        /// <param name="renderer">適用先のRendererです。</param>
+        /// <param name="coverageBounds">
+        /// 保守的に包むべきCamera領域です。適用するworld Boundsはこれを包みつつ、中心を
+        /// Rendererの適用前のBounds中心に保ちます。Unityはprobe anchorが無いRendererの
+        /// Light Probeをworld Boundsの中心で引くため、中心を原点へ動かすと標準と違うProbeを読みます。
+        /// </param>
+        internal static bool TryApplySharedFailOpen(Renderer renderer, in Bounds coverageBounds)
         {
             if (renderer == null)
             {
                 return false;
             }
 
-            if (!IsUsableWorldBounds(in worldBounds))
+            if (!IsUsableWorldBounds(in coverageBounds))
             {
                 RestoreSharedFailOpen(renderer);
                 return false;
@@ -382,9 +391,19 @@ namespace Omni
                     renderer,
                     out Bounds originalWorldBounds,
                     out bool originalWorldBoundsWasCustom);
-                renderer.bounds = worldBounds;
+                if (!TryCreateCenterPreservingBounds(
+                        originalWorldBounds.center, in coverageBounds, out Bounds desiredBounds))
+                {
+                    RestoreWorldBoundsOwnership(
+                        renderer,
+                        in originalWorldBounds,
+                        originalWorldBoundsWasCustom);
+                    return false;
+                }
+
+                renderer.bounds = desiredBounds;
                 Bounds appliedWorldBounds = renderer.bounds;
-                if (!AppliedBoundsAreUsable(in appliedWorldBounds, in worldBounds))
+                if (!AppliedBoundsAreUsable(in appliedWorldBounds, in coverageBounds))
                 {
                     RestoreWorldBoundsOwnership(
                         renderer,
@@ -399,6 +418,7 @@ namespace Omni
                     OriginalWorldBounds = originalWorldBounds,
                     AppliedWorldBounds = appliedWorldBounds,
                     OriginalWorldBoundsWasCustom = originalWorldBoundsWasCustom,
+                    ProbeCenter = originalWorldBounds.center,
                 };
                 s_SharedFailOpenRecords.Add(renderer, record);
                 return true;
@@ -413,14 +433,25 @@ namespace Omni
                 return false;
             }
 
-            if (BoundsContainsBounds(in currentWorldBounds, in worldBounds))
+            if (BoundsContainsBounds(in currentWorldBounds, in coverageBounds))
             {
                 return true;
             }
 
-            renderer.bounds = worldBounds;
+            if (!TryCreateCenterPreservingBounds(
+                    record.ProbeCenter, in coverageBounds, out Bounds expandedBounds))
+            {
+                RestoreWorldBoundsOwnership(
+                    renderer,
+                    in record.OriginalWorldBounds,
+                    record.OriginalWorldBoundsWasCustom);
+                s_SharedFailOpenRecords.Remove(renderer);
+                return false;
+            }
+
+            renderer.bounds = expandedBounds;
             Bounds updatedWorldBounds = renderer.bounds;
-            if (!AppliedBoundsAreUsable(in updatedWorldBounds, in worldBounds))
+            if (!AppliedBoundsAreUsable(in updatedWorldBounds, in coverageBounds))
             {
                 RestoreWorldBoundsOwnership(
                     renderer,
@@ -937,6 +968,31 @@ namespace Omni
             {
                 renderer.ResetBounds();
             }
+        }
+
+        /// <summary>
+        /// 指定した中心を保ったまま、coverageを包む最小のworld Boundsを作ります。
+        /// 中心がcoverageの中心から離れた分だけ半径を広げ、floatの丸めで包めなくなる場合は
+        /// 相対的な余裕を足します。作れない場合はfalseです。
+        /// </summary>
+        private static bool TryCreateCenterPreservingBounds(
+            Vector3 center,
+            in Bounds coverage,
+            out Bounds bounds)
+        {
+            bounds = default;
+            if (!IsFinite(center))
+            {
+                return false;
+            }
+
+            Vector3 offset = new(
+                Mathf.Abs(center.x - coverage.center.x),
+                Mathf.Abs(center.y - coverage.center.y),
+                Mathf.Abs(center.z - coverage.center.z));
+            Vector3 extents = (coverage.extents + offset) * 1.0001f;
+            bounds = new Bounds(center, extents * 2.0f);
+            return IsUsableWorldBounds(in bounds) && BoundsContainsBounds(in bounds, in coverage);
         }
 
         private static bool AppliedBoundsAreUsable(

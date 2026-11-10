@@ -800,17 +800,20 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(renderer.localBounds, Is.EqualTo(original),
                 "opaque fast-pathの永続world BoundsはlocalBoundsを変更してはいけません。");
-            Assert.That(renderer.bounds, Is.EqualTo(sharedBounds));
-            AssertWorldExtentsContain(renderer.bounds.extents, Omni.Logical.PhysicalSafety.Limit);
+            Bounds applied = renderer.bounds;
+            AssertBoundsContain(applied, sharedBounds);
+            Assert.That(applied.center, Is.EqualTo(nativeWorldBounds.center),
+                "world Boundsの中心はLight Probeを引く位置なので、適用前の中心を保つ必要があります。");
+            AssertWorldExtentsContain(applied.extents, Omni.Logical.PhysicalSafety.Limit);
 
             parent.transform.rotation = Quaternion.Euler(71f, -13f, 101f);
             renderer.transform.localRotation = Quaternion.Euler(-23f, 83f, 7f);
-            Assert.That(renderer.bounds, Is.EqualTo(sharedBounds),
+            Assert.That(renderer.bounds, Is.EqualTo(applied),
                 "world overrideは非一様階層の回転で過大化・縮小してはいけません。");
 
             RadialRendererBoundsRegistry.RestoreSharedFailOpen(renderer);
             Assert.That(renderer.localBounds, Is.EqualTo(original));
-            Assert.That(renderer.bounds, Is.Not.EqualTo(sharedBounds));
+            Assert.That(renderer.bounds, Is.Not.EqualTo(applied));
             Assert.That(IsFinite(renderer.bounds.center), Is.True);
 
             Vector3 restoredCenter = renderer.bounds.center;
@@ -1431,11 +1434,52 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(world.Contains(new Vector3(limit, limit, limit)), Is.True);
             Assert.That(world.Contains(new Vector3(-limit, -limit, -limit)), Is.True);
             Assert.That(renderer.localBounds, Is.EqualTo(originalLocal));
-            Assert.That(renderer.bounds, Is.EqualTo(world));
+            AssertBoundsContain(renderer.bounds, world);
+            Assert.That(renderer.bounds.center, Is.EqualTo(nativeWorld.center));
 
             RadialRendererBoundsRegistry.RestoreSharedFailOpen(renderer);
             Assert.That(renderer.localBounds, Is.EqualTo(originalLocal));
             Assert.That(renderer.bounds, Is.EqualTo(nativeWorld));
+        }
+
+        [Test]
+        public void SharedFailOpenBounds_KeepAuthoringCenterForLightProbeSampling()
+        {
+            // Unity は probeAnchor の無い Renderer の Light Probe を world Bounds の中心で引く。
+            // 保守Boundsが中心を原点へ動かすと、原点の Probe を読んで照明が変わる（Garden で観測）。
+            MeshRenderer renderer =
+                CreateMeshRenderer("Fast_ProbeCenter", CreateMesh(), CreateRadialMaterial());
+            renderer.transform.SetPositionAndRotation(
+                new Vector3(-11f, 3f, 74f), Quaternion.Euler(19f, 41f, 7f));
+            Bounds nativeWorld = renderer.bounds;
+            float coverageExtent = Omni.Logical.PhysicalSafety.Limit + 8f;
+            Assert.That(
+                RadialGlobalRenderSystem.TryBuildSharedFailOpenWorldBounds(
+                    coverageExtent, out Bounds world),
+                Is.True);
+            Assert.That(
+                RadialRendererBoundsRegistry.TryApplySharedFailOpen(renderer, in world),
+                Is.True);
+
+            Bounds applied = renderer.bounds;
+            Assert.That(applied.center, Is.EqualTo(nativeWorld.center),
+                "保守Boundsは Light Probe を引く位置（Bounds中心）を動かしてはいけません。");
+            AssertBoundsContain(applied, world);
+
+            RadialRendererBoundsRegistry.RestoreSharedFailOpen(renderer);
+            Assert.That(renderer.bounds, Is.EqualTo(nativeWorld));
+        }
+
+        private static void AssertBoundsContain(Bounds container, Bounds content)
+        {
+            Vector3 containerMin = container.min, containerMax = container.max;
+            Vector3 contentMin = content.min, contentMax = content.max;
+            Assert.That(
+                containerMin.x <= contentMin.x && containerMin.y <= contentMin.y &&
+                containerMin.z <= contentMin.z && containerMax.x >= contentMax.x &&
+                containerMax.y >= contentMax.y && containerMax.z >= contentMax.z,
+                Is.True,
+                $"適用したBounds {container} は要求された保守Bounds {content} を包む必要があります。");
         }
 
         [Test]
@@ -1461,7 +1505,8 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(coverageField, Is.Not.Null);
             coverageField.SetValue(null, expandedExtent);
             Assert.That(RadialRendererBoundsRegistry.SharedFailOpenCount, Is.EqualTo(1));
-            Assert.That(renderer.bounds, Is.EqualTo(expandedWorld));
+            AssertBoundsContain(renderer.bounds, expandedWorld);
+            Assert.That(renderer.bounds.center, Is.EqualTo(nativeWorld.center));
 
             RadialGlobalRenderSystem.ResetForSceneTopologyChangeForTesting();
 

@@ -762,9 +762,13 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 ### LIGHT-PROBE-SPACE-001: Light Probe空間変換の対象範囲
 
-- 対応時期（ユーザー判断 2026-10-10）: Light Probeは**ver0.2で行う**。0.1.0には入れない。下の未対応（Legacy経路・`SkinnedMeshRenderer`・Light Probe Proxy Volume・補間sample位置）と、Terminalで消えたLight Probe空間の契約（22e8343c）は、ver0.2の作業として扱う。
+- 対応時期（ユーザー判断 2026-11-11、2026-10-10 の判断を更新）:
+  - **0.1.0 に入れる**: 通常の描画経路（Legacy）で、Unity 標準と同じ位置（Renderer の本来の境界の中心）でLight Probeを引く修正。Radial の保守Boundsが中心を原点へ動かし、Garden の正式視点でランタンが暗くなった（`Docs/Plans/OmniUrp668ReleaseAcceptance.md` の Garden の行）ため。
+  - **ver0.2.0 で行う**: 対数に対応した独自ベイク、またはUnityのベイクとの間をつなぐアダプターを作る。下の未対応（Legacy経路の焼成空間への写像・`SkinnedMeshRenderer`・Light Probe Proxy Volume・BRGの補間sample位置）と、Terminalで消えたLight Probe空間の契約（22e8343c）は、この作業に含める。
 - 診断のテスト（`OmniLightProbeSpaceValidatorTests`）: 永続でないMaterialのRendererはScene BRGからもこの診断からも外れる（9a63e998）のが意図した設計。テストはメモリ上のMaterialを使うため、Fixtureの間だけその判定を外す（2026-10-10、ユーザー判断）。
-- 状態: `RadialLightProbeSampling` の空間変換はScene BRGのMeshRendererだけに入る。BRGを使わない経路（Legacy）のRendererと `SkinnedMeshRenderer` には入っていない。Light Probe Proxy Volumeは未対応。補間のsample位置はprobe anchorが無ければ物体のpivot（objectToWorldの平行移動）で、Unity標準のbounds中心とは異なる。いずれも画面では未確認。
+- 原因（確定、2026-11-11、`garden-light-probe-position-check`）: Legacy経路の共有保守Bounds（一辺約2万 m、中心が原点）が、probe anchorの無いRendererのLight Probe参照位置（Unity標準はworld Boundsの中心）を原点へ動かした。Gardenのランタンは約76 m離れた暗いProbeを読み、標準との差16超が686画素（ランタン2領域は295／208）出た。参照位置を元の中心へ固定すると10画素（2領域は0）。
+- 0.1.0の修正: `RadialRendererBoundsRegistry.TryApplySharedFailOpen` が、Camera領域を包みつつ中心を適用前の中心に保つBoundsを作る。固定するテスト: `SharedFailOpenBounds_KeepAuthoringCenterForLightProbeSampling`。限界: 動く物体の中心は適用時のまま更新しない。Cameraごとに計算する精密経路（`TryApply`）のBoundsは対象外。Gardenの画面では、修正後のファイル1本だけを差し替えた診断用パッケージで標準対Omni の差が670から55画素（上位2領域は0）へ減ったことを確認済み（`garden-probe-center-fix-check`）。署名済み候補での正式受入は未実施。
+- 状態: `RadialLightProbeSampling` の空間変換はScene BRGのMeshRendererだけに入る。BRGを使わない経路（Legacy）のRendererと `SkinnedMeshRenderer` には入っていない（ver0.2.0）。Light Probe Proxy Volumeは未対応。Scene BRGの補間sample位置はprobe anchorが無ければ物体のpivot（objectToWorldの平行移動）で、Unity標準のbounds中心とは異なる。
 
 ### RADIAL-SAFE-002: 自己中心Radialのvarying補間補正
 
