@@ -376,3 +376,6 @@ __pycache__/
 /Docs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/bootstrap.json
 /Docs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/capture-started.json
 /Docs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/warm-progress.json
+
+# Scene BRG の保存画像の再集計に使った元記録はローカルに保持する。
+/Docs/VerificationArtifacts/SceneBrgColor/20261106-450-trace/audit.json
