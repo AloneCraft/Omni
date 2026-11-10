@@ -391,3 +391,7 @@ __pycache__/
 /Docs/VerificationArtifacts/SceneBrgColor/20261104-edge34/03-omni-far-100m.png
 /Docs/VerificationArtifacts/SceneBrgColor/20261104-edge34/04-omni-huge-1e21.png
 /Docs/VerificationArtifacts/SceneBrgColor/20261104-edge34/reference-standard-far-100m.png
+
+# Scene BRG の Player 08 で収録済みの Player 09 と同一の記録は元の観測先に保持する。
+/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-import-state08/player/scene-0.camera.json
+/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-import-state08/results/speedtree/speedtree-build.json
