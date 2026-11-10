@@ -2,7 +2,9 @@ using System;
 using System.Globalization;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Playables;
 using UnityEngine.Rendering;
+using Omni.Sequencer.Path;
 using UnityEngine.Rendering.Universal;
 using L=Omni.Logical;
 
@@ -19,7 +21,7 @@ namespace Omni.CosmicScale{
     /// </summary>
     [ExecuteAlways]
     [DefaultExecutionOrder(-100)]
-    public sealed class CosmicEventsDirector:MonoBehaviour,ICosmicEditModeAnimated{
+    public sealed class CosmicEventsDirector:MonoBehaviour,ICosmicEditModeAnimated,ILogicalTimelineSink{
         public const string StartArgument="cosmic-event=";
         /// <summary>場面の境目の暗転の長さ（実時間の秒、境目の前後それぞれ）と、始めと終わりの静止の長さ。</summary>
         public const double FadeSeconds=0.7,OpeningHoldSeconds=3.0,EndingHoldSeconds=6.0;
@@ -51,7 +53,11 @@ namespace Omni.CosmicScale{
         private readonly Vector4[] m_GlobalState=new Vector4[CosmicScaleDirector.MaxBodies];
         private readonly CosmicEventContext m_Context=new CosmicEventContext();
         private ColorAdjustments m_Adjustments;
-        private double m_Position,m_Hold,m_Seconds,m_EditSeconds,m_DragYaw,m_DragPitch,m_Fade,m_Distance;
+        private double m_Position,m_Seconds,m_EditSeconds,m_DragYaw,m_DragPitch,m_Fade,m_Distance;
+        // Play 中の再生位置の正本(Timeline の時刻)。位置はこの時刻から CosmicEventsTimeline で求める。Edit Mode では使わない。
+        private LogicalTimelineClock m_Clock;
+        private LogicalTimelineDriver m_Timeline;
+        private int m_ClockLoops;
         private CosmicVector m_Outward=new CosmicVector(0,0,1);
         private CosmicRotation m_Rotation=CosmicRotation.Identity;
         private L.Vector3 m_StageOrigin=L.Vector3.Zero;
@@ -71,6 +77,8 @@ namespace Omni.CosmicScale{
         public bool Playing{get=>this.m_Playing;set=>this.m_Playing=value;}
         /// <summary>再生位置（全体の実時間の秒）。</summary>
         public double Position=>this.m_Position;
+        /// <summary>Play 中の Timeline の時刻(秒、1周の中)。Timeline が無い(Edit Mode)ときは NaN。</summary>
+        public double TimelineSeconds=>this.m_Clock!=null?this.m_Clock.Seconds:double.NaN;
         public int Scene=>Math.Max(this.m_Scene,0);
         public double Progress=>this.m_Context.Progress;
         public double EventTime=>this.m_Context.EventTime;
@@ -110,15 +118,43 @@ namespace Omni.CosmicScale{
             string[] arguments=Environment.GetCommandLineArgs();
             this.m_Position=StartOf(CosmicScaleDirector.FindArgument(StartArgument,arguments,Application.absoluteURL),this.m_StartPosition);
             if(CosmicScaleDirector.FindArgument(CosmicScaleDirector.AutoplayArgument,arguments,Application.absoluteURL)=="0"){this.m_Playing=false;}
-            this.m_Hold=this.m_Position<=0?OpeningHoldSeconds:0;
             this.m_MusicDisabled=CosmicScaleMusic.IsDisabledByArguments(arguments,Application.absoluteURL);
             if(this.m_Music!=null){this.m_Music.loop=true;this.m_Music.playOnAwake=false;this.m_Music.spatialBlend=0;this.m_Music.volume=this.m_MusicVolume;}
             if(this.m_Effects!=null){this.m_Effects.loop=false;this.m_Effects.playOnAwake=false;this.m_Effects.spatialBlend=0;this.m_Effects.volume=this.m_EffectsVolume;}
             if(this.m_Loop!=null){this.m_Loop.loop=true;this.m_Loop.playOnAwake=false;this.m_Loop.spatialBlend=0;this.m_Loop.volume=0;}
             CosmicVolumeAtlas.EnsureBaked(this.m_VolumeBake);
             this.m_Started=true;
+            // 最初(位置 0)から始めるときは始めの静止から、途中から始めるときはその位置からすぐ進む。
+            this.EnsureTimeline();
+            this.m_Clock.Seek(this.m_Position<=0?0:CosmicEventsTimeline.SecondsAt(this.m_Position));
+            this.Present();
+        }
+
+        /// <summary>
+        /// Play 中の Timeline を用意する(CosmicScale と同じ作り)。時刻は <see cref="LogicalTimelineClock"/> が持ち、
+        /// PlayableDirector(手動更新、実行時に作り Scene に保存しない)がその時刻の有効な場面のクリップを渡す。
+        /// </summary>
+        private void EnsureTimeline(){
+            if(this.m_Clock!=null&&this.m_Timeline!=null&&this.m_Timeline.Director!=null)return;
+            double seconds=this.m_Clock!=null?this.m_Clock.Seconds:CosmicEventsTimeline.SecondsAt(this.m_Position);
+            this.m_Clock=new LogicalTimelineClock(CosmicEventsTimeline.Duration,LogicalTimelineWrap.Loop){Playing=this.m_Playing};
+            this.m_Clock.Seek(seconds);this.m_ClockLoops=this.m_Clock.Loops;
+            if(!this.TryGetComponent(out PlayableDirector director)){director=this.gameObject.AddComponent<PlayableDirector>();director.hideFlags=HideFlags.DontSave;}
+            this.m_Timeline=LogicalTimelineDriver.Create(director,(MonoBehaviour)this,CosmicEventsTimeline.Clips(),"CosmicEvents Autoplay");
+        }
+
+        /// <summary>時計の今の時刻を Timeline で評価し、受け取った位置で書く。</summary>
+        private void Present(){
+            if(this.m_Timeline==null||this.m_Clock==null){this.Apply();return;}
+            this.m_Timeline.Evaluate(this.m_Clock);
+        }
+
+        void ILogicalTimelineSink.Present(in LogicalTimelineSample sample){
+            if(!CosmicEventsTimeline.TryPosition(in sample,out double position)){Debug.LogError("[CosmicEvents] unknown timeline clip: "+sample.ClipId);return;}
+            this.m_Position=position;
             this.Apply();
         }
+        void ILogicalTimelineSink.PresentNone(double sequenceSeconds){}
 
         /// <summary>開始位置: 場面の ID か番号（1 から）ならその場面の始め、読めなければ <paramref name="fallback"/>。</summary>
         public static double StartOf(string text,double fallback){
@@ -183,42 +219,39 @@ namespace Omni.CosmicScale{
                 return;
             }
             if(!this.m_Started){return;}
+            this.EnsureTimeline();
             double dt=FixedFrameSeconds>0?FixedFrameSeconds:Math.Min(Time.unscaledDeltaTime,0.1);
             this.m_Seconds=(this.m_Seconds+dt)%TimeWrapSeconds;
             if(!this.InputSuppressed){this.ReadInput();}
             this.Advance(dt);
-            this.Apply();
+            this.Present();
             this.UpdateMusic();
         }
 
+        /// <summary>
+        /// 自動再生として時計を進めます。始めと終わりの静止は Timeline のクリップ、最後から最初へ戻るのは時計のループ。
+        /// 最初へ戻ったときは、以前の <see cref="Restart"/> と同じく視点のドラッグ(重ねる操作)も戻します。
+        /// </summary>
         private void Advance(double dt){
-            if(!this.m_Playing){return;}
-            if(StepPlayback(ref this.m_Position,ref this.m_Hold,ref this.m_EndingPending,dt,CosmicEventsScript.TotalSeconds)){this.Restart();}
+            if(this.m_Clock==null){return;}
+            this.m_Clock.Playing=this.m_Playing;
+            this.m_Clock.Advance(dt);
+            if(this.m_Clock.Loops!=this.m_ClockLoops){this.m_ClockLoops=this.m_Clock.Loops;this.m_DragYaw=0;this.m_DragPitch=0;}
         }
 
-        /// <summary>再生位置を dt 秒進めます。最後で EndingHoldSeconds 止まった後は true を返し、呼び出し側が最初へ戻します。</summary>
-        public static bool StepPlayback(ref double position,ref double hold,ref bool endingPending,double dt,double total){
-            if(hold>0){hold-=dt;return false;}
-            // 保持が終わった次の更新で戻す。先に位置を進めると total へ達して保持が再び始まり、戻れない。
-            if(endingPending){endingPending=false;return true;}
-            position+=dt;
-            if(position>=total){
-                position=total;
-                hold=EndingHoldSeconds;
-                endingPending=true;
-            }
-            return false;
+        /// <summary>再生位置を直接設定します（自動化・シークバー）。位置 0 はすぐ進み、最後は終わりの静止の後に最初へ戻ります。</summary>
+        public void Seek(double position){
+            this.m_Position=Math.Clamp(position,0,CosmicEventsScript.TotalSeconds);
+            if(this.m_Clock!=null){this.m_Clock.Seek(CosmicEventsTimeline.SecondsAt(this.m_Position));this.Present();}
+            else{this.Apply();}
         }
-        private bool m_EndingPending;
-
-        /// <summary>再生位置を直接設定します（自動化・シークバー）。</summary>
-        public void Seek(double position){this.m_Position=Math.Clamp(position,0,CosmicEventsScript.TotalSeconds);this.m_Hold=0;this.m_EndingPending=false;this.Apply();}
         /// <summary>場面 <paramref name="index"/> の進み <paramref name="progress"/> へ跳びます。</summary>
         public void SeekScene(int index,double progress=0){
             index=Math.Clamp(index,0,CosmicEventsScript.Count-1);
             this.Seek(CosmicEventsScript.SceneStart(index)+Math.Clamp(progress,0,1)*CosmicEventsScript.Scenes[index].Seconds);
         }
-        public void Restart(){this.m_Position=0;this.m_Hold=OpeningHoldSeconds;this.m_Playing=true;this.m_DragYaw=0;this.m_DragPitch=0;this.m_EndingPending=false;}
+        /// <summary>始めの静止から再生し直し、視点のドラッグを戻します。</summary>
+        public void Restart(){this.m_Position=0;this.m_Clock?.Seek(0);this.m_Playing=true;this.m_DragYaw=0;this.m_DragPitch=0;}
         /// <summary>Edit Mode で、Game View の左ドラッグ（Play 中の <see cref="ReadInput"/> と同じ回し方）を足します。Scene には保存しません。</summary>
         public void AddEditModeDrag(double deltaX,double deltaY){
             if(Application.isPlaying||!this.EnsureEditMode()){return;}

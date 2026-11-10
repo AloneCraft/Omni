@@ -116,7 +116,7 @@ namespace Omni.CosmicScale.Editor{
             CosmicEventsDirector director=EditorApplication.isPlaying?UnityEngine.Object.FindAnyObjectByType<CosmicEventsDirector>():null;
             if(director==null||!director.Started){return text.ToString();}
             CosmicEventScene scene=CosmicEventsScript.Scenes[director.Scene];
-            text.Append(FormattableString.Invariant($"\nposition={director.Position:0.###}/{CosmicEventsScript.TotalSeconds:0.#} scene={director.Scene+1}({scene.Id}) progress={director.Progress:0.####} playing={director.Playing}"));
+            text.Append(FormattableString.Invariant($"\nposition={director.Position:0.###}/{CosmicEventsScript.TotalSeconds:0.#} scene={director.Scene+1}({scene.Id}) progress={director.Progress:0.####} playing={director.Playing} timeline={director.TimelineSeconds:0.###}"));
             text.Append(FormattableString.Invariant($"\nrate={director.Rate:G4} eventTime={director.EventTime:G6} distance={director.CameraDistance:G4} ev={director.ExposureEv:0.##} fade={director.Fade:0.##} language={CosmicStrings.Language}"));
             text.Append("\nBRG="+Omni.BatchRendering.RadialSceneBatchRendererService.BackendState+" residents="+Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount);
             return text.ToString();

@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using NUnit.Framework;
+using UnityEngine;
 
 namespace Omni.CosmicScale.Tests{
     /// <summary>宇宙イベント図鑑の台本（CosmicEventsScript）と文言（CosmicEventsStrings）。</summary>
@@ -93,14 +94,52 @@ namespace Omni.CosmicScale.Tests{
 
         [Test]
         public void PlaybackRestartsAfterEndingHold(){
-            double total=10,position=total-0.01,hold=0;bool pending=false;
-            Assert.That(CosmicEventsDirector.StepPlayback(ref position,ref hold,ref pending,0.1,total),Is.False,"最後へ着いた更新では戻らない");
-            Assert.That(position,Is.EqualTo(total));Assert.That(pending,Is.True);Assert.That(hold,Is.EqualTo(CosmicEventsDirector.EndingHoldSeconds));
-            bool restarted=false;
-            for(int i=0;i<200&&!restarted;i++){restarted=CosmicEventsDirector.StepPlayback(ref position,ref hold,ref pending,0.05,total);}
-            Assert.That(restarted,Is.True,"保持の後に最初へ戻る要求が出る（出ないと最後で止まり続ける）");
-            Assert.That(pending,Is.False);
-            Assert.That(position,Is.EqualTo(total),"位置の巻き戻しは呼び出し側（Restart）が行う");
+            // 自動再生の時計(Timeline の時刻)で、最後に着いたら終わりの静止の間は最後を写し、その後は始めの静止(位置 0)へ戻る。
+            var clock=new Omni.Sequencer.Path.LogicalTimelineClock(CosmicEventsTimeline.Duration,Omni.Sequencer.Path.LogicalTimelineWrap.Loop);
+            double total=CosmicEventsScript.TotalSeconds;
+            clock.Seek(CosmicEventsTimeline.SecondsAt(total-0.01));
+            clock.Advance(0.1);
+            Assert.That(CosmicEventsTimeline.PositionAtSeconds(clock.Seconds),Is.EqualTo(total),"最後へ着いた");
+            clock.Advance(CosmicEventsDirector.EndingHoldSeconds-0.2);
+            Assert.That(CosmicEventsTimeline.PositionAtSeconds(clock.Seconds),Is.EqualTo(total),"終わりの静止の間は最後のまま");
+            Assert.That(clock.Loops,Is.Zero);
+            clock.Advance(0.2);
+            Assert.That(clock.Loops,Is.EqualTo(1),"静止の後に最初へ戻る（戻らないと最後で止まり続ける）");
+            Assert.That(CosmicEventsTimeline.PositionAtSeconds(clock.Seconds),Is.Zero,"戻った先は始めの静止");
+            Assert.That(clock.Seconds,Is.LessThan(CosmicEventsTimeline.PlaybackStart));
+        }
+
+        [Test]
+        public void TimelineClipsFollowTheScriptAndGiveTheSamePosition(){
+            var clips=CosmicEventsTimeline.Clips();
+            Assert.That(clips.Count,Is.EqualTo(CosmicEventsScript.Count+2));
+            for(int i=1;i<clips.Count;i++)Assert.That(clips[i].Start,Is.EqualTo(clips[i-1].Start+clips[i-1].Duration).Within(1e-9));
+            Assert.That(clips[^1].Start+clips[^1].Duration,Is.EqualTo(CosmicEventsTimeline.Duration).Within(1e-9));
+            var owner=new GameObject("CosmicEventsTimelineTests"){hideFlags=HideFlags.HideAndDontSave};
+            UnityEngine.Timeline.TimelineAsset asset=null;
+            try{
+                var director=owner.AddComponent<UnityEngine.Playables.PlayableDirector>();var sink=new TimelineSink();
+                var driver=Omni.Sequencer.Path.LogicalTimelineDriver.Create(director,sink,clips,"CosmicEvents test");
+                asset=director.playableAsset as UnityEngine.Timeline.TimelineAsset;
+                var rng=new System.Random(11);
+                for(int i=0;i<200;i++){
+                    double t=rng.NextDouble()*CosmicEventsTimeline.Duration;
+                    driver.Evaluate(t);
+                    Assert.That(CosmicEventsTimeline.TryPosition(in sink.Last,out double position),Is.True,sink.Last.ClipId);
+                    Assert.That(position,Is.EqualTo(CosmicEventsTimeline.PositionAtSeconds(t)).Within(1e-9),"t="+t);
+                    // 場面の境目では、Timeline の場面と台本の場面が一致する(場面の根の有効化が変わらない)。
+                    Assert.That(CosmicEventsScript.SceneAt(position,out _),Is.EqualTo(CosmicEventsScript.SceneAt(CosmicEventsTimeline.PositionAtSeconds(t),out _)));
+                }
+                for(double p=0;p<=CosmicEventsScript.TotalSeconds;p+=1.7)Assert.That(CosmicEventsTimeline.PositionAtSeconds(CosmicEventsTimeline.SecondsAt(p)),Is.EqualTo(p).Within(1e-9));
+            }finally{
+                UnityEngine.Object.DestroyImmediate(owner);
+                if(asset!=null){foreach(var track in asset.GetOutputTracks()){foreach(var clip in track.GetClips())UnityEngine.Object.DestroyImmediate(clip.asset);UnityEngine.Object.DestroyImmediate(track);}UnityEngine.Object.DestroyImmediate(asset);}
+            }
+        }
+        private sealed class TimelineSink:Omni.Sequencer.Path.ILogicalTimelineSink{
+            public Omni.Sequencer.Path.LogicalTimelineSample Last;
+            public void Present(in Omni.Sequencer.Path.LogicalTimelineSample sample){this.Last=sample;}
+            public void PresentNone(double sequenceSeconds){}
         }
 
         [Test]
