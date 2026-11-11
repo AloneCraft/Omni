@@ -5,6 +5,7 @@
         "Omni.Experimental.VirtualGeometry.Editor",
         "Omni.Exploration.Core",
         "Omni.SolarSystem.Runtime",
+        "Omni.Sequencer.Runtime",
         "Omni.Streaming.Core",
         "Omni.Streaming.Formats",
         "Omni.Streaming.Unity",

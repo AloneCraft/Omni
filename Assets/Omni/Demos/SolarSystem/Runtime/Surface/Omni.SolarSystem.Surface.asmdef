@@ -3,6 +3,7 @@
     "rootNamespace": "Omni.SolarSystem.Surface",
     "references": [
         "Omni.SolarSystem.Runtime",
+        "Omni.Sequencer.Runtime",
         "Omni.SolarSystem.Ephemeris",
         "Radial.Runtime",
         "Omni.Experimental.VirtualGeometry.Runtime",

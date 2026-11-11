@@ -6,6 +6,8 @@
         "Omni.Exploration.Core",
         "Omni.SolarSystem.Ephemeris",
         "Radial.Runtime",
+        "Omni.Sequencer.Runtime",
+        "Unity.Timeline",
         "Omni.BatchRendering.Runtime",
         "Omni.Celestial.Core",
         "Unity.InputSystem",

@@ -126,7 +126,7 @@ namespace Omni.SolarSystem{
             this.CancelCatalogMinorNavigation();
             this.StopExploration();this.m_InjectedInput=null;
             this.m_TrackTarget=null;this.m_Lighting.ForcedTarget=null;
-            this.m_PullBackStart=double.NaN;this.m_ApproachStart=double.NaN;this.m_LandingStart=double.NaN;
+            this.m_PullBackStart=double.NaN;this.m_ApproachStart=double.NaN;this.EndLanding();
             // Place は Quaternion を再正規化するため、取消では保存済み姿勢を raw のまま Free へ移す。
             var state=this.m_CameraController.Save();
             this.m_CameraController.Restore(new SolarSystemCameraController.State(SolarSystemCameraController.Mode.Free,state.Target,state.Offset,state.Position,state.Rotation,state.SpeedFactor));

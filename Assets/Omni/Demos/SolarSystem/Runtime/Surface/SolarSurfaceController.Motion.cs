@@ -17,7 +17,7 @@ namespace Omni.SolarSystem.Surface{
             this.TileRequired=tileRequired;this.TileMissing=tileMissing;this.TileCapacityLimited=tileCapacity;this.Ready=ready;this.RequiredPath=required;
         }
     }
-    public sealed partial class SolarSurfaceController:ISolarSurfaceMotion,ISolarSurfaceMotionFailure{
+    public sealed partial class SolarSurfaceController:ISolarSurfaceMotion,ISolarSurfaceMotionFailure,ISolarSurfaceLookahead{
         private readonly SolarMotionProgress m_MotionProgress=new SolarMotionProgress();
         private readonly SolarPredictionHorizon m_PredictionHorizon=new SolarPredictionHorizon();
         private readonly List<SolarMotionSampleDiagnostics> m_MotionSamples=new List<SolarMotionSampleDiagnostics>();
@@ -154,6 +154,19 @@ namespace Omni.SolarSystem.Surface{
             if(this.m_Terrain.DrawError!=null){ready=false;reason="stream.failed";}
             this.m_MotionSamples.Add(new SolarMotionSampleDiagnostics(0,result,tileRequired,tileMissing,false,ready,true));
             return !result.AdmissionLimited&&reason!="stream.failed";
+        }
+        /// <summary>
+        /// 経路の先行カーソルが差し出す将来の視点を、任意の先読み(<see cref="PlanetLayerSource.Predict"/>、低優先度・予算内)として要求する。
+        /// 必須区間が未完成の間(<see cref="AdvanceMotion"/> と同じ休止規則)と、予算で収まらない間は受けない。1回の呼出しで1視点だけ評価する。
+        /// </summary>
+        public bool Prefetch(SolarBody body,in SolarMotionPose pose,double slackSeconds){
+            if(!double.IsFinite(slackSeconds)||slackSeconds<0)throw new ArgumentOutOfRangeException(nameof(slackSeconds));
+            Camera camera=this.m_Director!=null?this.m_Director.RenderCamera:null;
+            if(camera==null||camera.scaledPixelHeight<1||camera.scaledPixelWidth<1)return false;
+            if(!this.TryDefinition(body,out var definition)||this.m_Definition!=definition||this.m_Terrain==null||!this.Readiness.MotionObservationReady)return false;
+            if(this.m_Terrain.VisibleGenerationFirst&&(this.ReadyMotionSeconds<=0||this.m_Terrain.VisibleGenerationPending))return false;
+            this.m_Terrain.PredictionEnabled=true;
+            return this.EvaluateMotionSample(body,camera,in pose,slackSeconds,false,false,out _,out _,out _,out _);
         }
         private void CancelOptionalMotionPrefetch(){this.m_Terrain?.CancelPrediction();this.m_Connector?.Tiles?.CancelPrediction();}
         private bool EvaluateMotionSample(SolarBody body,Camera camera,in SolarMotionPose pose,double seconds,bool required,bool append,out bool ready,out bool capacity,out bool busy,out string reason){

@@ -3,6 +3,8 @@ using System.Globalization;
 using Omni.SolarSystem.Ephemeris;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Playables;
+using Omni.Sequencer.Path;
 using L=Omni.Logical;
 using Q=UnityEngine.Quaternion;
 using V=UnityEngine.Vector3;
@@ -16,7 +18,7 @@ namespace Omni.SolarSystem{
     /// 起動時の時刻は現在の UTC。起動引数・URL クエリ solar-epoch=&lt;ISO 8601&gt; / solar-timescale=&lt;倍率&gt;、または m_EpochOverrideUtc で固定できます。
     /// </summary>
     [DefaultExecutionOrder(-100)]
-    public sealed partial class SolarSystemDirector:MonoBehaviour,SolarSystemCameraController.IBodyState,ISolarBodyFrames{
+    public sealed partial class SolarSystemDirector:MonoBehaviour,SolarSystemCameraController.IBodyState,ISolarBodyFrames,ILogicalTimelineSink{
         public const string EpochArgument="solar-epoch=";
         public const string TimeScaleArgument="solar-timescale=";
         [SerializeField]private SolarSystemBody[] m_Bodies=new SolarSystemBody[SolarBodies.Count];
@@ -79,15 +81,16 @@ namespace Omni.SolarSystem{
         /// <summary>着陸を始めた実時間（秒）。降りていなければ NaN。対象の天体、着地点（天体固定座標の方向）、始めの方向と高度を併せて持ちます。</summary>
         private double m_LandingStart=double.NaN;
         private SolarBody m_LandingBody;
-        private Double3 m_LandingDirection,m_LandingStartDirection;
-        private double m_LandingStartAltitude;
-        private Q m_LandingStartRotation;
-        private double m_LandingElapsed;
+        private Double3 m_LandingDirection;
+        // 着陸の経路の再生(Logical Timeline)。着陸していなければ null。
+        private SolarSurfacePathPlayback m_LandingPlayback;
+        private PlayableDirector m_PathDirector;
         private readonly SolarLandingProgress m_LandingProgress=new SolarLandingProgress();
         /// <summary>地形準備による減速を連続化した現在の着陸速度倍率。</summary>
         public double LandingRate=>this.m_CameraController.Surface is ISolarSurfaceMotion motion?motion.Rate:this.m_LandingProgress.Rate;
         /// <summary>着陸を始めてからの進み（秒）。現在の描画cutが不足する間は <see cref="LandingWaitSpeed"/> へ連続的に減速する。</summary>
-        public double LandingElapsedSeconds=>this.m_LandingElapsed;
+        public double LandingElapsedSeconds=>this.m_LandingPlayback!=null?this.m_LandingPlayback.Elapsed:this.m_LandingFinalElapsed;
+        private double m_LandingFinalElapsed;
         public string LandingFailure{get;private set;}
         /// <summary>着陸の所要時間（秒。地形が落ち着いている間は実時間）。</summary>
         public const double LandingSeconds=14;
@@ -220,18 +223,15 @@ namespace Omni.SolarSystem{
             if(this.m_TrackTarget.HasValue){this.AimAtTrackTarget();}
             if(!double.IsNaN(this.m_PullBackStart)){this.PlacePullBack(UnityEngine.Time.realtimeSinceStartupAsDouble-this.m_PullBackStart);}
             if(!double.IsNaN(this.m_ApproachStart)){this.PlaceApproach(UnityEngine.Time.realtimeSinceStartupAsDouble-this.m_ApproachStart);}
-            if(!double.IsNaN(this.m_LandingStart)){
-                // 経路を先読みし、今回準備できている区間までだけ降下時計を進める。
+            if(this.m_LandingPlayback!=null){
+                // 経路を先読みし、今回準備できている区間までだけ降下時計を進める(Logical Timeline、SolarSurfacePathPlayback)。
                 ISolarSurfaceProbe surface=this.m_CameraController.Surface;
-                bool settled=surface!=null&&surface.IsSurfaceBody(this.m_LandingBody)&&surface.NavigationReady;
-                this.m_LandingElapsed+=surface is ISolarSurfaceMotion
-                    ?this.m_CameraController.AdvanceSurfacePath(this.m_LandingBody,dt,t=>this.SampleLanding(this.m_LandingElapsed+t))
-                    :this.m_LandingProgress.Advance(dt,settled);
-                if(surface is ISolarSurfaceMotionFailure motionSurface&&!string.IsNullOrEmpty(motionSurface.MotionFailure)){
+                this.m_LandingPlayback.Advance(dt);
+                if(this.m_LandingPlayback.Failure!=null){
                     // 地表が進めない理由を返したら、待ち続けずにその場で着陸を終える(探索と同じ有限の終了)。
-                    this.LandingFailure=motionSurface.MotionFailure;this.m_LandingStart=double.NaN;
+                    this.LandingFailure=this.m_LandingPlayback.Failure;this.EndLanding();
                     (surface as ISolarSurfaceMotion)?.CancelMotion();
-                }else this.PlaceLanding(this.m_LandingElapsed);
+                }else this.m_LandingPlayback.Present();
             }
             using(SolarExecutionMarkers.Exploration.Auto())if(this.ExplorationRunning){this.UpdateExploration(dt);}
             using(SolarExecutionMarkers.WriteCamera.Auto())this.WriteCamera();
@@ -574,19 +574,24 @@ namespace Omni.SolarSystem{
             // 到着地点を先に準備し、その足元は最大の細かさで保護する(途中は粗くても進むので、最後の数mだけは粗いメッシュに入らないように)。
             (this.m_CameraController.Surface as ISolarSurfacePrewarm)?.SetPrewarmArrival(body,this.m_LandingDirection);
             (this.m_CameraController.Surface as ISolarSurfaceMotionContact)?.SetMotionContact(body,this.m_LandingDirection);
-            double radius=this.Radius(body);
-            this.m_LandingStartDirection=(toWorld.Transposed*offset).Normalized;
-            // 開始時の位置・姿勢を保つ。遠方から呼んでも4Rへ瞬間移動せず、その場所から降りる。
-            this.m_CameraController.Surface.TryGroundRadius(body,this.m_LandingStartDirection,out double startGround);
-            this.m_LandingStartAltitude=Math.Max(this.m_CameraController.Surface.EyeHeightMeters,offset.Length-startGround);
-            this.m_LandingStartRotation=this.m_CameraController.Rotation;
+            Double3 startDirection=(toWorld.Transposed*offset).Normalized;
+            // 開始時の位置・姿勢を保つ。遠方から呼んでも4Rへ瞬間移動せず、その場所から降りる。向きは天体固定座標で持つ(経路は天体と一緒に回る)。
+            this.m_CameraController.Surface.TryGroundRadius(body,startDirection,out double startGround);
+            double eye=this.m_CameraController.Surface.EyeHeightMeters;
+            double startAltitude=Math.Max(eye,offset.Length-startGround);
+            Q startRotation=this.m_CameraController.Rotation;
+            Q startLocal=SolarSystemCameraController.LocalRotation(toWorld.Transposed*SolarSystemMath.ToDouble3(startRotation*Vector3.forward),toWorld.Transposed*SolarSystemMath.ToDouble3(startRotation*Vector3.up));
             this.m_LandingBody=body;
             this.m_Lighting.ForcedTarget=body;
             // 地上では実時間で動かします（倍率が高いと太陽が空を走り、地面が回って見える）。
             if(this.m_Clock.Paused){this.m_Clock.SetPaused(false);}
             if(this.m_Clock.Reverse){this.m_Clock.ToggleReverse();}
             while(this.m_Clock.StepIndex>0){this.m_Clock.Slower();}
-            this.m_LandingStart=UnityEngine.Time.realtimeSinceStartupAsDouble;this.m_LandingElapsed=0;this.m_LandingProgress.Reset();
+            this.EndLanding();this.LandingFailure=null;
+            this.m_LandingProgress.Reset();this.m_LandingFinalElapsed=0;
+            var path=new SolarLandingPath(body,startDirection,this.m_LandingDirection,startAltitude,eye,startLocal,LandingSeconds);
+            this.m_LandingPlayback=new SolarSurfacePathPlayback(path,body,LandingClipId,this.m_CameraController,this,this.PathDirector,this,this.AdvanceLandingWithoutMotion);
+            this.m_LandingStart=UnityEngine.Time.realtimeSinceStartupAsDouble;
             this.UpdateLight(1);
         }
 
@@ -601,34 +606,37 @@ namespace Omni.SolarSystem{
             return (sun*Math.Cos(zenith)+toward*Math.Sin(zenith)).Normalized;
         }
 
-        // 着陸の経路: 高度は対数で縮め、地点へは始めの 40% で回り込み、終わりの 40% で真下から地平線へ視線を上げる。
-        private SolarMotionPose SampleLanding(double seconds){
-            double t=Math.Clamp(seconds/LandingSeconds,0,1),s=SolarSystemMath.SmoothStep(t);
-            double eye=this.m_CameraController.Surface!=null?this.m_CameraController.Surface.EyeHeightMeters:2;
-            double altitude=Math.Exp(Math.Log(this.m_LandingStartAltitude)*(1-s)+Math.Log(eye)*s);
-            Double3 direction=SolarSystemMath.Slerp(this.m_LandingStartDirection,this.m_LandingDirection,SolarSystemMath.SmoothStep(Math.Min(1,t/.4)));
-            Double3 up=direction.Normalized,east=Double3.Cross(new Double3(0,1,0),up);
-            if(!(east.Length>1e-9))east=new Double3(1,0,0);east=east.Normalized;
-            double pitch=(90-82*SolarSystemMath.SmoothStep(Math.Clamp((t-.6)/.4,0,1)))*Math.PI/180;
-            var pose=this.m_CameraController.PreviewOnSurface(this.m_LandingBody,direction,altitude,(east*Math.Cos(pitch)-up*Math.Sin(pitch)).Normalized,(up*Math.Cos(pitch)+east*Math.Sin(pitch)).Normalized,this);
-            return new SolarMotionPose(pose.Position,Q.Slerp(this.m_LandingStartRotation,pose.Rotation,(float)ExplorationEase(Math.Min(1,t/.2))));
+        /// <summary>着陸の Timeline のクリップの識別子。</summary>
+        public const string LandingClipId="landing";
+        /// <summary>経路の Timeline を評価する PlayableDirector(手動更新)。実行時に作り、Scene に保存しない。</summary>
+        private PlayableDirector PathDirector{get{
+            if(this.m_PathDirector==null&&!this.TryGetComponent(out this.m_PathDirector)){this.m_PathDirector=this.gameObject.AddComponent<PlayableDirector>();this.m_PathDirector.hideFlags=HideFlags.DontSave;}
+            return this.m_PathDirector;
+        }}
+        /// <summary>地表が移動許可を持たない(テスト用の地表など)ときの着陸の進め方: 地表の準備に合わせて速度を落とす。</summary>
+        private double AdvanceLandingWithoutMotion(double dt){
+            ISolarSurfaceProbe surface=this.m_CameraController.Surface;
+            bool settled=surface!=null&&surface.IsSurfaceBody(this.m_LandingBody)&&surface.NavigationReady;
+            return this.m_LandingProgress.Advance(dt,settled);
         }
+        /// <summary>着陸を終える(完了・失敗・操作による中断)。実行時に作った Timeline を破棄する。</summary>
+        private void EndLanding(){
+            if(this.m_LandingPlayback!=null){this.m_LandingFinalElapsed=this.m_LandingPlayback.Elapsed;this.m_LandingPlayback.Release();this.m_LandingPlayback=null;}
+            this.m_LandingStart=double.NaN;
+        }
+
+        /// <summary>Timeline の有効なクリップの時刻で、経路の姿勢へ置く(書き手は今までどおりカメラ制御 → <see cref="WriteCamera"/>)。</summary>
+        void ILogicalTimelineSink.Present(in LogicalTimelineSample sample){
+            if(sample.ClipId==LandingClipId&&this.m_LandingPlayback!=null){this.PlaceLanding(sample.ClipSeconds);}
+        }
+        void ILogicalTimelineSink.PresentNone(double sequenceSeconds){}
+
+        // 着陸の経路(SolarLandingPath)の時刻 seconds へ置く。予測(先読み)と同じ意図・同じ解決(SolarSurfacePathPlayback)。
         private void PlaceLanding(double seconds){
-            double t=Math.Clamp(seconds/LandingSeconds,0,1);
-            double eye=this.m_CameraController.Surface!=null?this.m_CameraController.Surface.EyeHeightMeters:2;
-            double s=SolarSystemMath.SmoothStep(t);
-            double altitude=Math.Exp(Math.Log(this.m_LandingStartAltitude)*(1-s)+Math.Log(eye)*s);
-            Double3 direction=SolarSystemMath.Slerp(this.m_LandingStartDirection,this.m_LandingDirection,SolarSystemMath.SmoothStep(Math.Min(1,t/0.4)));
-            Double3 up=direction.Normalized;
-            Double3 east=Double3.Cross(new Double3(0,1,0),up);
-            if(!(east.Length>1e-9)){east=new Double3(1,0,0);}
-            east=east.Normalized;
-            double pitch=(90-82*SolarSystemMath.SmoothStep(Math.Clamp((t-0.6)/0.4,0,1)))*Math.PI/180;
-            Double3 forward=(east*Math.Cos(pitch)-up*Math.Sin(pitch)).Normalized;
-            Double3 cameraUp=(up*Math.Cos(pitch)+east*Math.Sin(pitch)).Normalized;
-            this.m_CameraController.PlaceOnSurface(this.m_LandingBody,direction,altitude,forward,cameraUp,this);
-            this.m_CameraController.SetRotation(Q.Slerp(this.m_LandingStartRotation,this.m_CameraController.Rotation,(float)ExplorationEase(Math.Min(1,t/.2))));
-            if(t>=1){
+            var playback=this.m_LandingPlayback;
+            playback.Place(seconds);
+            if(seconds>=playback.Path.Duration||playback.Finished){
+                double eye=this.m_CameraController.Surface!=null?this.m_CameraController.Surface.EyeHeightMeters:2;
                 if(this.m_CameraController.Surface is ISolarMeshSurfaceProbe mesh&&mesh.IsMeshBody(this.m_LandingBody)){
                     Double3 offset=SolarSystemMath.Difference(this.m_CameraController.Position,this.Position(this.m_LandingBody));
                     Double3 local=this.BodyToWorld(this.m_LandingBody).Transposed*offset;
@@ -637,7 +645,7 @@ namespace Omni.SolarSystem{
                     if(status!=SolarMeshGroundStatus.Hit||!this.m_CameraController.Surface.IsSurfaceBody(this.m_LandingBody)||!this.m_CameraController.Surface.NavigationReady||double.IsNaN(clearance)||double.IsInfinity(clearance)||Math.Abs(clearance-eye)>.5){this.LandingFailure="Mesh landing contact unavailable";this.m_CameraController.Place(this.m_CameraController.Position,this.m_CameraController.Rotation);this.ClearPresetView(preserveFov:true);return;}
                     this.LandingFailure=null;
                 }
-                this.m_LandingStart=double.NaN;
+                this.EndLanding();
             }
         }
 
@@ -689,7 +697,7 @@ namespace Omni.SolarSystem{
         private void ClearPresetView(bool keepPreset=false,bool preserveFov=false){
             this.CancelCatalogMinorNavigation();
             this.StopExploration();
-            this.m_TrackTarget=null;this.m_Lighting.ForcedTarget=null;this.m_PullBackStart=double.NaN;this.m_ApproachStart=double.NaN;this.m_LandingStart=double.NaN;
+            this.m_TrackTarget=null;this.m_Lighting.ForcedTarget=null;this.m_PullBackStart=double.NaN;this.m_ApproachStart=double.NaN;this.EndLanding();
             if(!preserveFov&&this.m_Camera!=null){this.m_Camera.fieldOfView=this.m_DefaultFov;}
             if(!keepPreset&&this.ActivePreset!=null){this.ActivePreset=null;this.PresetChanged?.Invoke(null);}
         }

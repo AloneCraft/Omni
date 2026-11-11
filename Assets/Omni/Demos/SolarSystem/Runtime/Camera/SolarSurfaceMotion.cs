@@ -27,6 +27,14 @@ namespace Omni.SolarSystem{
     public interface ISolarSurfaceMotionContact{
         void SetMotionContact(SolarBody body,Double3 localDirection);
     }
+    /// <summary>
+    /// 経路の先行カーソルが差し出す将来の視点を、任意の先読み(低優先度・予算内)として受ける。
+    /// 現在の描画と必須予約を追い出さず、必須区間が未完成の間は重い選択をしない(受けずに false を返し、次のフレームに再び差し出される)。
+    /// </summary>
+    public interface ISolarSurfaceLookahead{
+        /// <summary>1つの将来の視点を先読みする。受けて要求を出せたら true、休止中・容量不足・別の天体なら false。</summary>
+        bool Prefetch(SolarBody body,in SolarMotionPose pose,double slackSeconds);
+    }
     /// <summary>自動探索を有限に終了できる地表経路の失敗。既存の移動提供元への追加実装は要求しない。</summary>
     public interface ISolarSurfaceMotionFailure{
         string MotionFailure{get;}
