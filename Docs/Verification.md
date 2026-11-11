@@ -30,6 +30,10 @@ Grass の開始前拒否と要求状態の回帰は `run-editmode-tests:Omni.Edi
 
 2026-11-10 夜にメモリ監視が Editor を強制終了した 4 回（15〜25GiB、PC 全体 96〜100%、`F:\CodexTemp\MachineMemoryGuard\events.log`）のうち 3 回（PID 61672、52156、47732）は、登録先を移す前の検証コピーの Editor だった（`quickstart-overwrite-gui*-start.json`）。47732（22.5GiB）のログには署名確認が 20 件（relay×11、`codex.exe`×6、`claude.exe`×3、合計約 4.1GiB）あり、約 5 倍で数が合う。61672 と 52156 はログに確認の行が残る前に止められ、67792 は何の Editor か分からない。この 3 回は同じ仕組みと見てよいが、直接の記録は無い。
 
+## 画面なしの実行でプロジェクト設定を書き換えない
+
+`com.unity.ai.inference` は起動のたびに、Editor の利用状況の送信が有効なら `SENTIS_ANALYTICS_ENABLED` を Scripting Define Symbols へ足し、無効なら消す。画面なしの実行では無効扱いになるので行が消え、`ProjectSettings.asset` が変わり、スクリプト全体の作り直し（約75秒）も起きていた。パッケージが用意している `FORCE_SENTIS_ANALYTICS` を Standalone と WebGL に置き、どちらの起動でも行を残す。画面付きの Editor では元から有効なので、送信の有無は変わらない（送信は Unity 側の利用状況の設定に従う）。
+
 ## 開発Editorが使うメモリの目安
 
 登録先を移した後も、Editor は起動時にまとまったメモリを使います。次は不具合ではなく、同時に動かす数を決めるための目安です（Unity 6000.6.8f1、DX12、物理メモリ 63.7GiB での実測）。
