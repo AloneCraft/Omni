@@ -24,6 +24,8 @@ namespace Omni.Sequencer.Path{
     /// </summary>
     public sealed class LogicalTimelineDriver{
         private readonly PlayableDirector m_Director;
+        // Create が実行時に作ったアセット(破棄の対象)。既存のアセットを渡したときは null。
+        private TimelineAsset m_OwnedAsset;
 
         /// <summary>既存の Director(アセットとバインドは設定済み)を手動更新で使う。</summary>
         public LogicalTimelineDriver(PlayableDirector director){
@@ -76,10 +78,26 @@ namespace Omni.Sequencer.Path{
             }
             director.playableAsset=asset;
             director.SetGenericBinding(track,sink);
-            var driver=new LogicalTimelineDriver(director);
+            var driver=new LogicalTimelineDriver(director){m_OwnedAsset=asset};
             director.RebuildGraph();
             return driver;
         }
+
+        /// <summary>
+        /// <see cref="Create(PlayableDirector,MonoBehaviour,IReadOnlyList{LogicalTimelineClipSpec},string)"/> が作った Timeline を破棄する(単発の移動の後)。
+        /// Director がまだそのアセットを再生していれば外す。既存のアセットを渡した Driver では何もしない。
+        /// </summary>
+        public void Release(){
+            var asset=this.m_OwnedAsset;this.m_OwnedAsset=null;
+            if(asset==null)return;
+            if(this.m_Director!=null&&this.m_Director.playableAsset==asset){this.m_Director.playableAsset=null;}
+            foreach(var track in asset.GetOutputTracks()){
+                foreach(var clip in track.GetClips())if(clip.asset!=null)DestroyObject(clip.asset);
+                DestroyObject(track);
+            }
+            DestroyObject(asset);
+        }
+        private static void DestroyObject(UnityEngine.Object value){if(Application.isPlaying)UnityEngine.Object.Destroy(value);else UnityEngine.Object.DestroyImmediate(value);}
 
         /// <summary>
         /// 再生位置 <paramref name="seconds"/> で評価する。終わりの時刻ちょうどでも最後のクリップを評価するよう、
