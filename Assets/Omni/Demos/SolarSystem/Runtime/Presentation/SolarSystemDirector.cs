@@ -627,7 +627,8 @@ namespace Omni.SolarSystem{
 
         /// <summary>Timeline の有効なクリップの時刻で、経路の姿勢へ置く(書き手は今までどおりカメラ制御 → <see cref="WriteCamera"/>)。</summary>
         void ILogicalTimelineSink.Present(in LogicalTimelineSample sample){
-            if(sample.ClipId==LandingClipId&&this.m_LandingPlayback!=null){this.PlaceLanding(sample.ClipSeconds);}
+            if(sample.ClipId==LandingClipId&&this.m_LandingPlayback!=null){this.PlaceLanding(sample.ClipSeconds);return;}
+            if((sample.ClipId==ExplorationDescentClipId||sample.ClipId==ExplorationDepartureClipId)&&this.m_ExplorationPlayback!=null){this.m_ExplorationPlayback.Place(sample.ClipSeconds);}
         }
         void ILogicalTimelineSink.PresentNone(double sequenceSeconds){}
 

@@ -146,10 +146,43 @@ namespace Omni.SolarSystem{
         /// <summary>天体固定座標の向き <paramref name="localRotation"/> で地表の点の真上に置きます(経路の意図をそのまま置く)。地面の高さが取れなければ動かしません。</summary>
         public void PlaceOnSurface(SolarBody target,Double3 localDirection,double altitude,Q localRotation,IBodyState bodies){
             if(!this.TryResolveSurface(target,localDirection,altitude,localRotation,bodies,out Double3 offset,out L.Vector3 position,out Q rotation))return;
+            this.PlaceResolvedOnSurface(target,offset,position,rotation);
+        }
+        /// <summary>解決済みの姿勢で、天体固定座標に置いて天体と一緒に回します(地表の経路の配置)。</summary>
+        public void PlaceResolvedOnSurface(SolarBody target,Double3 offset,L.Vector3 position,Q rotation){
             this.m_Target=target;this.m_Mode=Mode.Follow;
-            this.m_Offset=offset;this.m_Position=position;this.m_Rotation=rotation;
+            this.m_Offset=offset;this.m_Position=position;this.m_Rotation=Normalize(rotation);
             this.m_BodyLocked=true;
             this.StoreLocal(target);
+        }
+        /// <summary>解決済みの姿勢で、天体を追従して置きます(天体固定に固めるかは近さで決める <see cref="PlaceRelative"/> と同じ。探索の降下・離脱)。</summary>
+        public void PlaceResolvedRelative(SolarBody target,Double3 offset,Q rotation,IBodyState bodies){
+            this.PlaceRelative(target,offset,bodies);
+            this.SetRotation(rotation);
+        }
+
+        /// <summary>
+        /// 天体固定座標の方向の地面の半径。メッシュの天体はメッシュ(取れなければ false)、地形の天体は <see cref="ISolarSurfaceProbe.TryGroundRadius"/>
+        /// (高さが未着なら取りうる最大の半径)、地表の無い天体(ガス惑星など)は天体の半径。
+        /// </summary>
+        public bool TrySurfaceGround(SolarBody target,Double3 localDirection,IBodyState bodies,out double ground){
+            Double3 direction=localDirection.Normalized;
+            ground=bodies.Radius(target);
+            if(this.Surface is ISolarMeshSurfaceProbe mesh&&mesh.IsMeshBody(target)){
+                mesh.SampleMesh(target,direction,out ground);
+                return ground>0&&!double.IsNaN(ground)&&!double.IsInfinity(ground);
+            }
+            if(this.Surface!=null&&(this.Surface.TryGroundRadius(target,direction,out double radius)||radius>0)){ground=radius;}
+            return true;
+        }
+        /// <summary>地面の半径 <paramref name="ground"/> を与えて、地表の意図を世界の姿勢にします(<see cref="TryResolveSurface"/> の後半)。</summary>
+        public void ResolveSurfaceAt(SolarBody target,Double3 localDirection,double ground,double altitude,Q localRotation,IBodyState bodies,out Double3 offset,out L.Vector3 position,out Q rotation){
+            if(this.Frames==null){throw new InvalidOperationException("天体固定座標の回転（Frames）がありません。");}
+            Matrix3 toWorld=this.Frames.BodyToWorld(target);
+            offset=toWorld*(localDirection.Normalized*(ground+Math.Max(0,altitude)));
+            position=SolarSystemMath.Add(bodies.Position(target),SolarSystemMath.Vector(offset));
+            Double3 forward=toWorld*SolarSystemMath.ToDouble3(localRotation*Vector3.forward),up=toWorld*SolarSystemMath.ToDouble3(localRotation*Vector3.up);
+            rotation=Normalize(Q.LookRotation(SolarSystemMath.ToVector3(forward.Normalized),SolarSystemMath.ToVector3(up.Normalized)));
         }
 
         /// <summary>天体固定座標の視線と上の向きから、天体固定座標での回転を作ります。</summary>
@@ -158,23 +191,14 @@ namespace Omni.SolarSystem{
         /// <summary>
         /// 地表の意図(天体固定の方向・地面からの高度・天体固定の向き)を、今の地面の高さと天体の姿勢で世界の位置・向きにします。
         /// 予測(<see cref="PreviewOnSurface(SolarBody,Double3,double,Q,IBodyState)"/>)と配置(<see cref="PlaceOnSurface(SolarBody,Double3,double,Q,IBodyState)"/>)が
-        /// 同じ地面の高さ(メッシュの天体はメッシュ、それ以外は <see cref="ISolarSurfaceProbe.TryGroundRadius"/>)を使うための唯一の解決。
+        /// 同じ地面の高さ(<see cref="TrySurfaceGround"/>)を使うための唯一の解決。
         /// メッシュの天体で地面が取れないときは false(以前の配置と同じく動かさない)。
         /// </summary>
         public bool TryResolveSurface(SolarBody target,Double3 localDirection,double altitude,Q localRotation,IBodyState bodies,out Double3 offset,out L.Vector3 position,out Q rotation){
             if(this.Frames==null){throw new InvalidOperationException("天体固定座標の回転（Frames）がありません。");}
             offset=default;position=default;rotation=Q.identity;
-            Double3 direction=localDirection.Normalized;
-            double ground=bodies.Radius(target);
-            if(this.Surface is ISolarMeshSurfaceProbe mesh&&mesh.IsMeshBody(target)){
-                mesh.SampleMesh(target,direction,out ground);
-                if(!(ground>0)||double.IsNaN(ground)||double.IsInfinity(ground))return false;
-            }else if(this.Surface!=null){this.Surface.TryGroundRadius(target,direction,out ground);}
-            Matrix3 toWorld=this.Frames.BodyToWorld(target);
-            offset=toWorld*(direction*(ground+Math.Max(0,altitude)));
-            position=SolarSystemMath.Add(bodies.Position(target),SolarSystemMath.Vector(offset));
-            Double3 forward=toWorld*SolarSystemMath.ToDouble3(localRotation*Vector3.forward),up=toWorld*SolarSystemMath.ToDouble3(localRotation*Vector3.up);
-            rotation=Normalize(Q.LookRotation(SolarSystemMath.ToVector3(forward.Normalized),SolarSystemMath.ToVector3(up.Normalized)));
+            if(!this.TrySurfaceGround(target,localDirection,bodies,out double ground))return false;
+            this.ResolveSurfaceAt(target,localDirection,ground,altitude,localRotation,bodies,out offset,out position,out rotation);
             return true;
         }
 

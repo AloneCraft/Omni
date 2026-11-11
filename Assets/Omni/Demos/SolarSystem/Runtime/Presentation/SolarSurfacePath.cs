@@ -58,15 +58,72 @@ namespace Omni.SolarSystem{
     /// Timeline(手動更新の PlayableDirector)は有効なクリップの時刻を監督クラスへ渡すだけ。
     /// 予測(<see cref="Sample"/>)と配置(<see cref="Place"/>)は同じ意図を同じ解決 <see cref="SolarSystemCameraController.TryResolveSurface"/> で求める。
     /// </summary>
+    /// <summary>
+    /// 探索の降下・離脱の経路(意図)。天体固定の方向は一定で、高度は滑らかに対数で変える。
+    /// 降下は始めの 20% で向きを寄せ、後半 45% で真下から地平線へ視線を上げる。離脱は真下を見ながら上がる。
+    /// 以前の SampleExplorationRadial と UpdateExploration の二重実装を、この1つの意図と <see cref="SolarSurfacePathPlayback"/> の解決にまとめた。
+    /// </summary>
+    public sealed class SolarExplorationRadialPath:ILogicalPath{
+        private readonly SolarBody m_Body;
+        private readonly Double3 m_Direction;
+        private readonly double m_StartAltitude,m_EndAltitude;
+        private readonly Q m_StartLocalRotation;
+        private readonly bool m_Departing;
+        public SolarExplorationRadialPath(SolarBody body,Double3 direction,double startAltitude,double endAltitude,Q startLocalRotation,bool departing,double duration){
+            if(!(startAltitude>0)||!double.IsFinite(startAltitude))throw new ArgumentOutOfRangeException(nameof(startAltitude));
+            if(!(endAltitude>0)||!double.IsFinite(endAltitude))throw new ArgumentOutOfRangeException(nameof(endAltitude));
+            if(!(duration>0)||!double.IsFinite(duration))throw new ArgumentOutOfRangeException(nameof(duration));
+            this.m_Body=body;this.m_Direction=direction.Normalized;this.m_StartAltitude=startAltitude;this.m_EndAltitude=endAltitude;
+            this.m_StartLocalRotation=startLocalRotation;this.m_Departing=departing;this.Duration=duration;
+        }
+        public double Duration{get;}
+        public bool Departing=>this.m_Departing;
+        public bool TryEvaluate(double seconds,out LogicalPathIntent intent){
+            intent=default;
+            if(!double.IsFinite(seconds))return false;
+            this.Evaluate(seconds,out double altitude,out Q rotation);
+            intent=LogicalPathIntent.AtSurface(LogicalPathAnchorKind.AnchorFixed,(int)this.m_Body,SolarSystemMath.Vector(this.m_Direction),SolarSystemMath.Number(altitude),SolarSystemMath.Rotation(rotation));
+            return true;
+        }
+        public void Evaluate(double seconds,out double altitude,out Q localRotation){
+            double progress=Math.Clamp(seconds/this.Duration,0,1),ease=SolarSystemDirector.ExplorationEase(progress);
+            altitude=Math.Exp(Math.Log(this.m_StartAltitude)*(1-ease)+Math.Log(this.m_EndAltitude)*ease);
+            Double3 up=this.m_Direction,east=Double3.Cross(new Double3(0,1,0),up);
+            if(!(east.Length>1e-9))east=new Double3(1,0,0);
+            east=east.Normalized;
+            if(this.m_Departing){
+                localRotation=Q.Slerp(this.m_StartLocalRotation,SolarSystemCameraController.LocalRotation(-up,east),(float)ease);
+            }else{
+                double pitch=(90-82*SolarSystemDirector.ExplorationEase(Math.Clamp((progress-.55)/.45,0,1)))*Math.PI/180;
+                Q end=SolarSystemCameraController.LocalRotation(east*Math.Cos(pitch)-up*Math.Sin(pitch),up*Math.Cos(pitch)+east*Math.Sin(pitch));
+                localRotation=Q.Slerp(this.m_StartLocalRotation,end,(float)SolarSystemDirector.ExplorationEase(Math.Min(1,progress/.2)));
+            }
+        }
+    }
+
+    /// <summary>経路の配置でカメラを天体へどう結ぶか。位置と向きの解決は同じで、カメラ制御の状態の書き方だけが違う。</summary>
+    public enum SolarPathPlacement{
+        /// <summary>天体固定座標に固めて天体と一緒に回す(着陸)。</summary>
+        Surface,
+        /// <summary>天体を追従し、固めるかは近さで決める(探索の降下・離脱。地表の無い天体も通る)。</summary>
+        Relative,
+    }
+
     public sealed class SolarSurfacePathPlayback:ILogicalPathGate,ILogicalPathLookahead{
+        /// <summary>地面の高さが後から下がったとき(未着の上界 → 実測)、地面を突き抜けずに寄せる時定数(秒)。以前の探索の降下と同じ。</summary>
+        public const double GroundFollowSeconds=.5;
         private readonly SolarSystemCameraController m_Camera;
         private readonly SolarSystemCameraController.IBodyState m_Bodies;
         private readonly LogicalPathPlayer m_Player;
         private readonly LogicalTimelineDriver m_Timeline;
         private readonly Func<double,double> m_FallbackAdvance;
+        private readonly SolarPathPlacement m_Placement;
+        // 地面の高さの追従(解決側の唯一の状態)。実測が下がった分だけ上に残し、時定数で 0 へ寄せる。Seek・作り直しで 0 から。
+        private double m_GroundLag,m_PlacedGround=double.NaN,m_LastDelta;
 
         /// <param name="fallbackAdvance">地表が移動許可を持たないとき(テスト用の地表など)、要求秒数から進める秒数を返す。</param>
-        public SolarSurfacePathPlayback(ILogicalPath path,SolarBody body,string clipId,SolarSystemCameraController camera,SolarSystemCameraController.IBodyState bodies,PlayableDirector director,ILogicalTimelineSink sink,Func<double,double> fallbackAdvance){
+        public SolarSurfacePathPlayback(ILogicalPath path,SolarBody body,string clipId,SolarSystemCameraController camera,SolarSystemCameraController.IBodyState bodies,PlayableDirector director,ILogicalTimelineSink sink,Func<double,double> fallbackAdvance,SolarPathPlacement placement=SolarPathPlacement.Surface){
+            this.m_Placement=placement;
             this.Path=path??throw new ArgumentNullException(nameof(path));
             this.m_Camera=camera??throw new ArgumentNullException(nameof(camera));
             this.m_Bodies=bodies??throw new ArgumentNullException(nameof(bodies));
@@ -88,6 +145,7 @@ namespace Omni.SolarSystem{
         /// <summary>実時間 dt を要求し、許可された秒数だけ進める。先読みする長さは地表の実測の生成遅延に合わせる。</summary>
         public double Advance(double dt){
             if(this.m_Camera.Surface is ISolarSurfaceMotion motion&&double.IsFinite(motion.HorizonSeconds)&&motion.HorizonSeconds>=0)this.m_Player.HorizonSeconds=motion.HorizonSeconds;
+            this.m_LastDelta=dt;
             return this.m_Player.Advance(dt);
         }
         /// <summary>今の時刻を Timeline で評価し、受け手(監督クラス)へ渡す。Timeline が無ければ何もしない。</summary>
@@ -96,20 +154,29 @@ namespace Omni.SolarSystem{
         /// <summary>実行時に作った Timeline を破棄する。</summary>
         public void Release(){this.m_Timeline?.Release();}
 
-        /// <summary>時刻の将来姿勢(予測)。配置と同じ意図・同じ解決。</summary>
+        /// <summary>時刻の将来姿勢(予測)。配置と同じ意図・同じ解決(地面の追従は <paramref name="seconds"/> 先の残りで当てる)。</summary>
         public SolarMotionPose Sample(double seconds){
             if(!this.Path.TryEvaluate(Math.Clamp(seconds,0,this.Path.Duration),out var intent))throw new InvalidOperationException("Path cannot be evaluated at "+seconds+" s.");
-            return this.Preview(in intent);
+            return this.Preview(in intent,Math.Max(0,seconds-this.Elapsed));
         }
-        /// <summary>時刻の姿勢へカメラを置く(配置)。</summary>
+        /// <summary>時刻の姿勢へカメラを置く(配置)。地面の高さの追従をここで1回進める。</summary>
         public void Place(double seconds){
             if(!this.Path.TryEvaluate(Math.Clamp(seconds,0,this.Path.Duration),out var intent))throw new InvalidOperationException("Path cannot be evaluated at "+seconds+" s.");
             Read(in intent,out SolarBody body,out Double3 direction,out double altitude,out Q rotation);
-            this.m_Camera.PlaceOnSurface(body,direction,altitude,rotation,this.m_Bodies);
+            if(!this.m_Camera.TrySurfaceGround(body,direction,this.m_Bodies,out double raw))return;
+            this.m_GroundLag=double.IsNaN(this.m_PlacedGround)?0:Math.Max(0,(this.m_PlacedGround-raw)*Math.Exp(-this.m_LastDelta/GroundFollowSeconds));
+            this.m_PlacedGround=raw+this.m_GroundLag;this.m_LastDelta=0;
+            this.m_Camera.ResolveSurfaceAt(body,direction,this.m_PlacedGround,altitude,rotation,this.m_Bodies,out Double3 offset,out L.Vector3 position,out Q world);
+            if(this.m_Placement==SolarPathPlacement.Surface)this.m_Camera.PlaceResolvedOnSurface(body,offset,position,world);
+            else this.m_Camera.PlaceResolvedRelative(body,offset,world,this.m_Bodies);
         }
-        public SolarMotionPose Preview(in LogicalPathIntent intent){
+        /// <summary>意図の予測。<paramref name="ahead"/> 秒先では、地面の追従の残りを時定数で減らして当てる。</summary>
+        public SolarMotionPose Preview(in LogicalPathIntent intent,double ahead=0){
             Read(in intent,out SolarBody body,out Double3 direction,out double altitude,out Q rotation);
-            return this.m_Camera.PreviewOnSurface(body,direction,altitude,rotation,this.m_Bodies);
+            if(!this.m_Camera.TrySurfaceGround(body,direction,this.m_Bodies,out double ground))return this.m_Camera.PreviewOnSurface(body,direction,altitude,rotation,this.m_Bodies);
+            ground+=this.m_GroundLag*Math.Exp(-ahead/GroundFollowSeconds);
+            this.m_Camera.ResolveSurfaceAt(body,direction,ground,altitude,rotation,this.m_Bodies,out _,out L.Vector3 position,out Q world);
+            return new SolarMotionPose(position,world);
         }
         private static void Read(in LogicalPathIntent intent,out SolarBody body,out Double3 direction,out double altitude,out Q rotation){
             if(intent.Placement!=LogicalPathPlacement.SurfaceAltitude||intent.AnchorKind!=LogicalPathAnchorKind.AnchorFixed)throw new NotSupportedException("SolarSystem surface paths use body-fixed surface intents.");
@@ -129,7 +196,7 @@ namespace Omni.SolarSystem{
             if(keypoints.Count==0)return 0;
             if(!(this.m_Camera.Surface is ISolarSurfaceLookahead lookahead))return 0;
             var first=keypoints[0];
-            bool accepted=lookahead.Prefetch(this.Body,this.Preview(in first.Intent),first.Slack);
+            bool accepted=lookahead.Prefetch(this.Body,this.Preview(in first.Intent,first.Slack),first.Slack);
             return accepted?keypoints.Count-1:keypoints.Count;
         }
     }

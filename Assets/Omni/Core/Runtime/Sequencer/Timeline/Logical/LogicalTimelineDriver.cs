@@ -105,6 +105,8 @@ namespace Omni.Sequencer.Path{
         /// </summary>
         public void Evaluate(double seconds){
             if(!double.IsFinite(seconds))throw new ArgumentOutOfRangeException(nameof(seconds));
+            // 同じ Director を別の移動の Timeline が使った後でも、この Driver が作ったアセットで評価する(バインドはトラックごとに Director が覚えている)。
+            if(this.m_OwnedAsset!=null&&this.m_Director.playableAsset!=this.m_OwnedAsset){this.m_Director.playableAsset=this.m_OwnedAsset;this.m_Director.RebuildGraph();}
             double duration=this.m_Director.duration;
             double clamped=duration>0?Math.Clamp(seconds,0,duration-Math.Max(1e-9,duration*1e-12)):0;
             if(!this.m_Director.playableGraph.IsValid())this.m_Director.RebuildGraph();

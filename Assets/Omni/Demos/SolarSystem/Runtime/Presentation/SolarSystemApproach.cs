@@ -87,7 +87,11 @@ namespace Omni.SolarSystem{
         private SolarBody m_ExplorationBody;
         private SolarBody[] m_ExplorationPlan;
         private int m_ExplorationIndex;
-        private double m_ExplorationElapsed,m_ExplorationReal,m_ExplorationStartAltitude,m_ExplorationEndAltitude,m_ExplorationGround;
+        private double m_ExplorationElapsed,m_ExplorationReal;
+        // 降下・離脱の経路の再生(Logical Timeline)。乗り換え・観察の間は null。
+        private SolarSurfacePathPlayback m_ExplorationPlayback;
+        /// <summary>探索の降下・離脱の Timeline のクリップの識別子。</summary>
+        public const string ExplorationDescentClipId="explore-descend",ExplorationDepartureClipId="explore-depart";
         private bool m_ExplorationPreviousPaused;
         private L.Vector3 m_ExplorationStart,m_ExplorationEnd;
         private Double3 m_ExplorationDirection;
@@ -115,6 +119,7 @@ namespace Omni.SolarSystem{
             if(!this.ExplorationRunning){return;}
             (this.m_CameraController.Surface as ISolarSurfacePrewarm)?.CancelPrewarm();
             this.ExplorationRunning=false;this.m_Clock.SetPaused(this.m_ExplorationPreviousPaused);
+            this.ReleaseExplorationPlayback();
             (this.m_CameraController.Surface as ISolarSurfaceMotion)?.CancelMotion();
             this.m_Lighting.ForcedTarget=null;
         }
@@ -161,34 +166,26 @@ namespace Omni.SolarSystem{
 
         private void BeginExplorationRadial(SolarBody body,bool depart){
             this.m_ExplorationBody=body;this.m_Lighting.ForcedTarget=body;
+            Matrix3 frame=this.BodyToWorld(body);
             Double3 offset=SolarSystemMath.Difference(this.m_CameraController.Position,this.Position(body));
-            this.m_ExplorationDirection=(this.BodyToWorld(body).Transposed*offset).Normalized;
-            double ground=this.ExplorationGroundRadius(body,this.m_ExplorationDirection);this.m_ExplorationGround=ground;
-            this.m_ExplorationStartAltitude=Math.Max(2,offset.Length-ground);
-            this.m_ExplorationEndAltitude=depart?18*this.Radius(body):this.CanLand(body)?2:Math.Max(10000,this.Radius(body)*.002);
-            this.m_ExplorationStartRotation=this.m_CameraController.Rotation;
+            this.m_ExplorationDirection=(frame.Transposed*offset).Normalized;
+            this.m_CameraController.TrySurfaceGround(body,this.m_ExplorationDirection,this,out double ground);
+            double startAltitude=Math.Max(2,offset.Length-ground);
+            double endAltitude=depart?18*this.Radius(body):this.CanLand(body)?2:Math.Max(10000,this.Radius(body)*.002);
+            Q rotation=this.m_CameraController.Rotation;
+            Q startLocal=SolarSystemCameraController.LocalRotation(frame.Transposed*SolarSystemMath.ToDouble3(rotation*Vector3.forward),frame.Transposed*SolarSystemMath.ToDouble3(rotation*Vector3.up));
             this.m_ExplorationPhase=depart?ExplorationPhase.Depart:ExplorationPhase.Descend;
             this.m_ExplorationElapsed=0;this.m_ExplorationProgress.Reset();
+            this.ReleaseExplorationPlayback();
+            var path=new SolarExplorationRadialPath(body,this.m_ExplorationDirection,startAltitude,endAltitude,startLocal,depart,depart?ExplorationDepartureSeconds:ExplorationDescentSeconds);
+            this.m_ExplorationPlayback=new SolarSurfacePathPlayback(path,body,depart?ExplorationDepartureClipId:ExplorationDescentClipId,this.m_CameraController,this,this.PathDirector,this,
+                dt=>this.m_ExplorationProgress.Advance(dt,depart||this.ExplorationSurfaceReady(body)),SolarPathPlacement.Relative);
         }
-
-        private SolarMotionPose SampleExplorationRadial(double seconds,bool departing){
-            double duration=departing?ExplorationDepartureSeconds:ExplorationDescentSeconds;
-            double progress=Math.Clamp(seconds/duration,0,1),ease=ExplorationEase(progress);
-            double altitude=Math.Exp(Math.Log(this.m_ExplorationStartAltitude)*(1-ease)+Math.Log(this.m_ExplorationEndAltitude)*ease);
-            Matrix3 frame=this.BodyToWorld(this.m_ExplorationBody);Double3 up=this.m_ExplorationDirection,east=Double3.Cross(new Double3(0,1,0),up).Normalized;
-            var offset=frame*(up*(this.m_ExplorationGround+altitude));
-            var position=SolarSystemMath.Add(this.Position(this.m_ExplorationBody),SolarSystemMath.Vector(offset));
-            double pitch=(departing?8+82*ease:90-82*ExplorationEase(Math.Clamp((progress-.55)/.45,0,1)))*Math.PI/180;
-            Q rotation;
-            if(departing){var end=Q.LookRotation(SolarSystemMath.ToVector3(-(frame*up)),SolarSystemMath.ToVector3(frame*east));rotation=Q.Slerp(this.m_ExplorationStartRotation,end,(float)ease);}
-            else{var end=Q.LookRotation(SolarSystemMath.ToVector3(frame*(east*Math.Cos(pitch)-up*Math.Sin(pitch))),SolarSystemMath.ToVector3(frame*(up*Math.Cos(pitch)+east*Math.Sin(pitch))));rotation=Q.Slerp(this.m_ExplorationStartRotation,end,(float)ExplorationEase(Math.Min(1,progress/.2)));}
-            return new SolarMotionPose(position,rotation);
+        private bool ExplorationSurfaceReady(SolarBody body){
+            ISolarSurfaceProbe surface=this.m_CameraController.Surface;
+            return !this.CanLand(body)||(surface!=null&&surface.IsSurfaceBody(body)&&surface.NavigationReady);
         }
-        private double ExplorationGroundRadius(SolarBody body,Double3 localDirection){
-            double ground=this.Radius(body);
-            if(this.CanLand(body)){this.m_CameraController.Surface.TryGroundRadius(body,localDirection,out ground);}
-            return ground;
-        }
+        private void ReleaseExplorationPlayback(){this.m_ExplorationPlayback?.Release();this.m_ExplorationPlayback=null;}
 
         private void UpdateExploration(double dt){
             this.m_ExplorationReal+=dt;
@@ -220,33 +217,15 @@ namespace Omni.SolarSystem{
                 return;
             }
             bool departing=this.m_ExplorationPhase==ExplorationPhase.Depart;
-            double duration=departing?ExplorationDepartureSeconds:ExplorationDescentSeconds;
-            this.m_ExplorationElapsed+=surface is ISolarSurfaceMotion
-                ?this.m_CameraController.AdvanceSurfacePath(body,dt,seconds=>this.SampleExplorationRadial(this.m_ExplorationElapsed+seconds,departing))
-                :this.m_ExplorationProgress.Advance(dt,departing||ready);
-            if(surface is ISolarSurfaceMotionFailure motionSurface&&!string.IsNullOrEmpty(motionSurface.MotionFailure)){
-                this.ExplorationFailure=motionSurface.MotionFailure;this.StopExploration();return;
-            }
-            double progress=Math.Clamp(this.m_ExplorationElapsed/duration,0,1),ease=ExplorationEase(progress);
-            double altitude=Math.Exp(Math.Log(this.m_ExplorationStartAltitude)*(1-ease)+Math.Log(this.m_ExplorationEndAltitude)*ease);
-            double actualGround=this.ExplorationGroundRadius(body,this.m_ExplorationDirection);
-            // 未取得時の安全な上界から実測へ移るときも、地面を突き抜けず連続的に降ろす。
-            this.m_ExplorationGround=Math.Max(actualGround,actualGround+(this.m_ExplorationGround-actualGround)*Math.Exp(-dt/.5));
-            double radius=this.m_ExplorationGround;
-            Matrix3 frame=this.BodyToWorld(body);
-            this.m_CameraController.PlaceRelative(body,frame*(this.m_ExplorationDirection*(radius+altitude)),this);
-            Double3 up=this.m_ExplorationDirection,east=Double3.Cross(new Double3(0,1,0),up).Normalized;
-            double pitch=(departing?8+82*ease:90-82*ExplorationEase(Math.Clamp((progress-.55)/.45,0,1)))*Math.PI/180;
-            Double3 forward=frame*(east*Math.Cos(pitch)-up*Math.Sin(pitch));
-            Double3 cameraUp=frame*(up*Math.Cos(pitch)+east*Math.Sin(pitch));
-            Q endRotation=Q.LookRotation(SolarSystemMath.ToVector3(forward),SolarSystemMath.ToVector3(cameraUp));
-            if(departing){
-                Q departureEnd=Q.LookRotation(SolarSystemMath.ToVector3(-(frame*up)),SolarSystemMath.ToVector3(frame*east));
-                this.m_CameraController.SetRotation(Q.Slerp(this.m_ExplorationStartRotation,departureEnd,(float)ease));
-            }else{
-                this.m_CameraController.SetRotation(Q.Slerp(this.m_ExplorationStartRotation,endRotation,(float)ExplorationEase(Math.Min(1,progress/.2))));
-            }
+            // 降下・離脱: 経路を先読みし、今回準備できている区間までだけ進める(Logical Timeline、SolarSurfacePathPlayback)。
+            var playback=this.m_ExplorationPlayback;
+            playback.Advance(dt);
+            if(playback.Failure!=null){this.ExplorationFailure=playback.Failure;this.StopExploration();return;}
+            this.m_ExplorationElapsed=playback.Elapsed;
+            playback.Present();
+            double progress=playback.Finished?1:Math.Clamp(playback.Elapsed/playback.Path.Duration,0,1);
             if(progress>=1){
+                this.ReleaseExplorationPlayback();
                 if(departing){
                     if(this.ExplorationVisited>0){this.m_ExplorationIndex++;}
                     this.BeginExplorationTransfer();

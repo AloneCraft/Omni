@@ -325,6 +325,11 @@
 - 段6（着陸）: `SolarLandingPath`（天体固定座標の意図。向きも天体固定で持ち、開始時の向きからの寄せも天体固定で行う）と `SolarSurfacePathPlayback`（`LogicalPathPlayer`＋地表の移動許可＋先行カーソル＋Timeline）。予測と配置はカメラ制御の `TryResolveSurface` だけを通る。以前は配置だけがメッシュの天体でメッシュの地面を使い、予測は使っていなかった（ずれていた）。先行カーソルの要点は1回に1つ、地表の任意先読み（`ISolarSurfaceLookahead.Prefetch` → `Predict`）へ渡し、必須区間が未完成の間・予算で収まらない間は受けずに次のフレームへ回す（休止規則を維持）。
   - 計測（`landing-profile:Moon`、2026-11-11、同じ共有 Editor・非前面）: 15.3 秒（基準 15.22 秒）、最長停止 0.51 秒（同じ）、待ち 15/342 フレーム（基準 12/297）、フレーム中央値 46.0 ms・p95 64.4 ms（基準 49.8・84.1 ms）、作った地形 4551（基準 4026、先読みの要求が増えた分）。所要時間は変わらず、悪化なし。
   - テスト: `SolarSurfacePathTests` 5件（予測と配置の Logical の raw 一致、以前の式との一致、失敗で有限に終わる、先読みの順序と休止、地面の高さを意図に含めない）。`run-solarsystem-interaction-tests` 270件、`run-solar-prewarm-tests` 10件、`run-streaming-tests` 287件が合格。
+- 段6（探索の降下・離脱）: `SolarExplorationRadialPath`（天体固定の一定の方向・滑らかな対数の高度・天体固定の向き）を `SolarSurfacePathPlayback` で再生し、以前の `SampleExplorationRadial` と `UpdateExploration` の二重実装をやめた。置き方は着陸（天体固定に固める）と違い、天体を追従する `SolarPathPlacement.Relative` のまま。
+  - 地面の高さの追従（未着の上界から実測へ下がったとき、時定数 0.5 秒で寄せる）は、以前は探索だけが持っていた。これを解決側（`SolarSurfacePathPlayback`）の唯一の状態にし、着陸にも効く。予測は「その時刻までに減った残り」を当てる。Seek・作り直しで 0 から（D の実行時の補正）。
+  - 地面の半径はカメラ制御の `TrySurfaceGround` に1つにした。地表の定義が無い天体（ガス惑星）は `TryGroundRadius` が 0 を返すため、天体の半径を使う（以前の共通の解決のままだと中心に置かれていた。探索は別の関数で半径を使っていたので表に出ていなかった）。
+  - 計測（`exploration-profile`、自然な時間、2026-11-11）: 水星 13.08 秒（乗り換え 3.93・降下 8.06（止まり 0.36）・観察 1.06）、観察時の地面からの高さ 2.0047 m。木星 11.99 秒（止まり 0）、観察の高度 142,984 m（半径 × 0.002 と一致）。どちらも完走し、Scene は元に戻った。
+  - テスト: `SolarSurfacePathTests` に探索の降下・離脱の式の一致（2件）と地面の追従を追加（合わせて 8 件）。`run-solarsystem-interaction-tests` 273 件が合格。
   - 共有 Editor の注意: Edit Mode でコンパイルを繰り返した後、SolarSystem の Scene を開いたまま Play すると、監督クラスの開始済みの印だけが残って初期化されず例外になる。Play の前に Scene を開き直す（別の Scene を開いてから戻す）。
 
 ## 合意状態
