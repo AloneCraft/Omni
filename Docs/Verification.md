@@ -24,7 +24,7 @@ Grass の開始前拒否と要求状態の回帰は `run-editmode-tests:Omni.Edi
 
 この Editor へ MCP でつなぐときだけ、relay を `USERPROFILE=<プロジェクト>/Library/OmniMcpDiscovery` で起動します（relay は `UNITY_MCP_STATUS_DIR` を読まず、ホーム直下の `.unity/mcp/connections` を探します）。共有の EditorPrefs、各クライアントの設定、承認の仕組みは変更しません。つないだ場合は、その接続ぶんの本人確認でメモリが増えます。
 
-確認: `OmniMcpDiscoveryScopeTests`（登録先の決め方）。実起動の証跡は `TestResults/MenuInventory/startup-original-adopted-stock-evidence`（元プロジェクト）と `startup-copy-adopted-stock-evidence`（検証コピー）で、どちらも通常設定で読み込み完了後 120 秒、専有メモリは 30 秒以降横ばい。共有と専用の比較は `startup-mcp-timeline-comparison.json`。登録先を移す前は、Editor 1 つが 15〜25GiB まで増えて PC 全体が 96〜100% に達し、メモリ監視が強制終了した記録が 4 回ある（2026-11-10、`F:\CodexTemp\MachineMemoryGuard\events.log`）。移した後は同じ記録が無い。
+確認: `OmniMcpDiscoveryScopeTests`（登録先の決め方）。実起動の証跡は `TestResults/MenuInventory/startup-original-adopted-stock-evidence`（元プロジェクト）と `startup-copy-adopted-stock-evidence`（検証コピー）で、どちらも通常設定で読み込み完了後 120 秒、専有メモリは 30 秒以降横ばい。共有と専用の比較は `startup-mcp-timeline-comparison.json`。別件の未確定事項: 2026-11-10 夜、Editor 1 つが 15〜25GiB まで増えて PC 全体が 96〜100% に達し、メモリ監視が強制終了した記録が 4 回ある（`F:\CodexTemp\MachineMemoryGuard\events.log`）。うち 2 回（PID 61672、52156）は共有フォルダーに登録していた検証コピーの Editor で、MCP の一斉接続と矛盾はしない。ただし再現できたのは 4.5GiB までで、25GiB まで増える過程は観測していない。残り 2 回は何の Editor かも不明。原因は MCP と断定しない。
 
 ## 開発Editorが使うメモリの目安
 
