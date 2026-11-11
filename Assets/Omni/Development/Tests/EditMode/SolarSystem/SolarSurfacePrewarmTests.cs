@@ -27,6 +27,20 @@ namespace Omni.SolarSystem.Tests{
                 using(var stream=File.Create(Path.Combine(this.directory,height?c.Definition.HeightPackName(face):c.Definition.AlbedoPackName(face))))writer.Finish(stream);
             }
         }
+        [Test]public void BlankCacheRootUsesTheDefaultStoreNotTheCurrentFolder(){
+            // 計測の要求で保存先を省くと JsonUtility は空文字を返す。以前はそれを今いるフォルダー(プロジェクト直下)と扱い、"SolarSystem-<天体>" を作っていた。
+            var definition=new SolarSurfaceDefinition{Body=SolarBody.Moon,EditorLocation=this.directory};
+            var standard=SolarSurfaceStreaming.CaptureLocal(definition);
+            Assert.That(standard,Is.Not.Null);
+            Assert.That(Path.IsPathRooted(standard.CacheDirectory),Is.True,standard.CacheDirectory);
+            foreach(string blank in new[]{"","  "}){
+                var config=SolarSurfaceStreaming.CaptureLocal(definition,blank);
+                Assert.That(config.CacheDirectory,Is.EqualTo(standard.CacheDirectory),"blank '"+blank+"'");
+                Assert.That(config.Identity,Is.EqualTo(standard.Identity),"prewarm and the normal start must agree on the store");
+            }
+            string explicitRoot=Path.Combine(this.directory,"cache");
+            Assert.That(SolarSurfaceStreaming.CaptureLocal(definition,explicitRoot).CacheDirectory,Is.EqualTo(Path.Combine(explicitRoot,"SolarSystem-Moon")));
+        }
         [Test]public void SnapshotDoesNotShareMutableDefinition(){
             var d=new SolarSurfaceDefinition{Body=SolarBody.Mercury,LandingSites=new[]{1.0,2.0}};
             var c=new SolarSurfaceLoadConfiguration(d,"x","y",StreamingOptions.Default,new FrameBudget(3));d.LandingSites[0]=9;d.ReferenceRadiusMeters=10;

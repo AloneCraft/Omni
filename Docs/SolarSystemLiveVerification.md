@@ -67,7 +67,7 @@ batchmodeにはGame Viewの自動描画がないため、所有batchだけ1920×
 
 ## 選択直後の先行準備の比較
 
-`--profile --prewarm off|on --cache-root <検証専用cache>` で先行準備の有無を比較する。cacheは各Run用の新しいディレクトリを指定し、利用者の既存cacheを削除しない。Source/設定/出発位置/実解像度を揃え、最初の同じ時間範囲と同じ段階を比較する。
+`--profile --prewarm off|on --cache-root <検証専用cache>` で先行準備の有無を比較する。cacheは各Run用の新しいディレクトリを指定し、利用者の既存cacheを削除しない。`--cache-root`を省くと既定（`persistentDataPath/OmniStreaming`）を使う（空の指定を今いるフォルダーとして扱わない）。Source/設定/出発位置/実解像度を揃え、最初の同じ時間範囲と同じ段階を比較する。
 
 `prewarm-events.csv` はStopwatch ticks、body、eventを記録する。requested→worker-started→first-fetch-completed→first-decoded→decoded-ready→handoff-requested→transferredを照合し、移動中の先行準備と引継ぎを確認する。ticksは同じプロセスのStopwatch.Frequencyで秒へ変換する。これはdata準備の観測であり、geometry/GPUの準備完了や全ツアー性能の合格とは分ける。
 

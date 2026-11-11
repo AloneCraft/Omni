@@ -56,11 +56,12 @@ namespace Omni.SolarSystem.Surface{
         public static bool UseAsyncLocalIo=true;
         private LocalIoSession m_LocalIo;
         /// <summary>Unity APIを使うsnapshot。local pack以外は既存経路へ残す。</summary>
+        /// <param name="cacheRoot">ディスクの保存先。null・空・空白は既定(persistentDataPath)。JsonUtility は未指定の文字列を空で返すので、空を「今いるフォルダー」と扱わない。</param>
         public static SolarSurfaceLoadConfiguration CaptureLocal(SolarSurfaceDefinition definition,string cacheRoot=null){
             if(Application.platform!=RuntimePlatform.WindowsEditor)return null;
             if(SolarSystemDirector.FindArgumentValue(ContentArgument,Environment.GetCommandLineArgs(),Application.absoluteURL)!=null)return null;
             string location=ResolveLocation(definition);if(location.Contains("://"))return null;
-            string directory=cacheRoot??Path.Combine(Application.persistentDataPath,"OmniStreaming");
+            string directory=string.IsNullOrWhiteSpace(cacheRoot)?Path.Combine(Application.persistentDataPath,"OmniStreaming"):cacheRoot;
             var options=StreamingDefaults.Options();options.MaximumInFlightRequests=Math.Min(options.MaximumInFlightRequests,ConcurrentRequests);
             return new SolarSurfaceLoadConfiguration(definition,location,Path.Combine(directory,"SolarSystem-"+definition.Body),options,StreamingDefaults.DefaultFrameBudget());
         }
