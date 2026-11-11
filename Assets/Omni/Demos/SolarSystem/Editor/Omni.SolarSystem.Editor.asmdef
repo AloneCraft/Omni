@@ -23,6 +23,7 @@
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.RenderPipelines.Universal.Editor",
+        "Unity.RenderPipeline.Universal.ShaderLibrary",
         "Omni.Converter"
     ],
     "includePlatforms": [

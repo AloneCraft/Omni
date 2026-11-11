@@ -73,6 +73,23 @@ namespace Omni.SolarSystem.Editor{
 
         internal static string Execute(string text){
             if(text=="saturn-ring-build"){return SolarSaturnRingAuthoring.Build();}
+            // 共有 profile のモーションブラー(奥行きを見る方式)と、それを描くレンダラーの機能を設定する(Edit Mode)。
+            if(text=="configure-motion-blur"){
+                if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("Edit Mode で実行してください。");
+                SolarSystemSceneBuilder.ConfigureSaturnMotionBlur();return "motion blur configured";
+            }
+            // shader-compile:<Shader 名> — 全 Pass を既定の keyword で同期コンパイルし、エラーと警告を返す(描く前にコンパイルの成否を確かめる)。
+            if(text.StartsWith("shader-compile:",StringComparison.Ordinal)){
+                var shader=Shader.Find(text.Substring("shader-compile:".Length));
+                if(shader==null)throw new InvalidOperationException("Shader が見つかりません: "+text);
+                var material=new Material(shader){hideFlags=HideFlags.HideAndDontSave};
+                try{for(int pass=0;pass<material.passCount;pass++)ShaderUtil.CompilePass(material,pass,true);}
+                finally{UnityEngine.Object.DestroyImmediate(material);}
+                var messages=ShaderUtil.GetShaderMessages(shader);
+                var report=new StringBuilder("passes="+shader.passCount+" messages="+messages.Length);
+                foreach(var m in messages)report.Append("\n").Append(m.severity).Append(" line ").Append(m.line).Append(": ").Append(m.message);
+                return report.ToString();
+            }
             if(text=="migrate-hud-panel-renderer"){return SolarSystemSceneBuilder.MigrateHudPanelRenderer();}
             if(text.StartsWith("solar-sceneview-ui-render:",StringComparison.Ordinal)){
                 string[] parts=text.Substring("solar-sceneview-ui-render:".Length).Split(':');
@@ -197,6 +214,17 @@ namespace Omni.SolarSystem.Editor{
                 return SolarManualProfiler.Start(ParseBody(parts[1]),parts.Length>2&&parts[2]=="strict");
             }
             if(text=="manual-profile-status"){return SolarManualProfiler.Status;}
+            // blur-probe:<天体>:<dx>:<dy>:<mv|color|depth>[:look][:time] —周回(または視点回転)の入力を与え、Motion Vector が画面上の実際の動きと合うかを確かめる。
+            if(text.StartsWith("blur-probe:",StringComparison.Ordinal)){
+                string[] parts=text.Split(':');
+                return SolarBlurProbe.Start(ParseBody(parts[1]),float.Parse(parts[2],CultureInfo.InvariantCulture),float.Parse(parts[3],CultureInfo.InvariantCulture),parts[4]=="mv",Array.IndexOf(parts,"look")>4,Array.IndexOf(parts,"time")>4,parts[4]=="depth");
+            }
+            if(text=="blur-probe-status"){return SolarBlurProbe.Status;}
+            // blur-exaggerate:on|off — 確認用にモーションブラーを強調する(メニュー Omni/SolarSystem/モーションブラーを強調 と同じ)。
+            if(text.StartsWith("blur-exaggerate:",StringComparison.Ordinal)){
+                SolarMotionBlurDebugMenu.Set(text.EndsWith(":on",StringComparison.Ordinal));
+                return "blur exaggerate "+Omni.Rendering.OmniMotionBlurFeature.DebugExaggerate;
+            }
             if(text.StartsWith("land:",StringComparison.Ordinal)){
                 string[] parts=text.Split(':');
                 SolarBody body=ParseBody(parts[1]);

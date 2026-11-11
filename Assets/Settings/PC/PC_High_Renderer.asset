@@ -43,6 +43,20 @@ MonoBehaviour:
       offset: {x: 0, y: 0, z: 0, w: 0}
       cameraFieldOfView: 60
     depthInputAttachment: 0
+--- !u!114 &-161947249000635906
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 39a10fa1115bbc748a2402ff64878452, type: 3}
+  m_Name: OmniMotionBlur
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Rendering.OmniMotionBlurFeature
+  m_Active: 1
+  shader: {fileID: 4800000, guid: 6c2b32fbddbf20042a1fe87195e37fc1, type: 3}
 --- !u!114 &11400000
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -72,7 +86,8 @@ MonoBehaviour:
   - {fileID: 3573653513797426673}
   - {fileID: -3751262535411419207}
   - {fileID: 4250596364464286788}
-  m_RendererFeatureMap: ad6b866f10d7b46cf1dd38d0ef2a9831b937925d99d6f0cbl
+  - {fileID: -161947249000635906}
+  m_RendererFeatureMap: ad6b866f10d7b46cf1dd38d0ef2a9831b937925d99d6f0cbfe21f7c6d5a5c0fdl
   xrSystemData: {fileID: 11400000, guid: 60e1133243b97e347b653163a8c01b64, type: 2}
   postProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}
   m_AssetVersion: 3

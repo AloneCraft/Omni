@@ -2,18 +2,7 @@ Shader "Hidden/Omni/Radial Camera Motion Vectors"
 {
     SubShader
     {
-        Pass
-        {
-            Name "Camera Motion Vectors"
-
-            Cull Off
-            ZWrite On
-
-            HLSLPROGRAM
-            #pragma target 3.5
-            #pragma vertex Vert
-            #pragma fragment Frag
-
+        HLSLINCLUDE
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/UnityInput.hlsl"
@@ -251,6 +240,38 @@ Shader "Hidden/Omni/Radial Camera Motion Vectors"
 
                 return float4(velocity, 0.0f, 0.0f);
             }
+        ENDHLSL
+
+        // URP の Camera Motion Vectors。深度の前処理の直後に全画面へ描く(pass 0 を使う)。
+        Pass
+        {
+            Name "Camera Motion Vectors"
+
+            Cull Off
+            ZWrite On
+
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Vert
+            #pragma fragment Frag
+            ENDHLSL
+        }
+
+        // URP の Camera Motion Vectors の後に、深度を書いた描画(VirtualGeometry の地形など、注入点が深度の前処理より後)の画素だけを描き直す。
+        // 計算は pass 0 と同じ。深度は更新後の深度を書き、motion vector の深度より手前になった画素だけを通す(Less)。
+        // 物体の MotionVectors パスが書いた画素(深度が同じ)と、後から描いた物より手前の画素は上書きしない。
+        Pass
+        {
+            Name "Camera Motion Vectors Late Depth"
+
+            Cull Off
+            ZWrite On
+            ZTest Less
+
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Vert
+            #pragma fragment Frag
             ENDHLSL
         }
     }

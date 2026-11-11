@@ -37,6 +37,8 @@ namespace VirtualizedGeometry{
         /// </summary>
         private static readonly HashSet<string> CompatibleFeatureTypes=new HashSet<string>{
             "ScreenSpaceAmbientOcclusion","DecalRendererFeature","RenderObjects","FullScreenPassRendererFeature",
+            // Omni の奥行きを見るモーションブラー(Core。VG を参照できないので名前で許可)。ポストエフェクトの前に色・深度・Motion Vector を読むだけで、先に形を描かない。
+            "OmniMotionBlurFeature",
         };
         private UniversalRendererData ownerData;
         // Profiler / 計測用。VGのC#側の区間(camera ごとの判定、RenderGraphの記録)を分けて測る。
@@ -126,7 +128,7 @@ namespace VirtualizedGeometry{
 
         protected override void Dispose(bool disposing){
             this.depthCopy?.Dispose();this.depthCopy=null;this.pass=null;this.prepass=null;this.shadowPass=null;
-            DrawPass.ReleaseDummyVertexBuffers();
+            DrawPass.ReleaseDummyVertexBuffers();DrawPass.ReleaseLateCameraMotion();
         }
 
         private sealed partial class DrawPass:ScriptableRenderPass{
@@ -583,6 +585,39 @@ namespace VirtualizedGeometry{
                 // URP may have copied depth before this injection point. Refresh the public texture after VG writes.
                 if(!this.prepassStage&&drewVirtual&&this.depthCopy!=null&&resources.cameraDepthTexture.IsValid()&&resources.cameraDepthTexture!=resources.activeDepthTexture){
                     this.depthCopy.Render(graph,frameData,resources.cameraDepthTexture,resources.activeDepthTexture,true,"Virtual Geometry Camera Depth Sync");
+                }
+                // URP は Camera Motion Vectors を深度の前処理の直後に描くので、ここで描いた画素(地形など)は空として、カメラの回転だけの動きになっている
+                // (周回中の金星の地表が背景と同じ向きに流れ、縁の外へぼけた。2026-11-11)。更新後の深度で、手前になった画素だけを描き直す。
+                if(!this.prepassStage&&drewVirtual){RecordLateCameraMotion(graph,resources);}
+            }
+            /// <summary>URP の Camera Motion Vectors のシェーダー(Omni では Hidden/Omni/Radial Camera Motion Vectors)が持つ、後から深度を書いた画素だけを描き直すパスの名前。</summary>
+            internal const string LateCameraMotionPassName="Camera Motion Vectors Late Depth";
+            private static readonly int CameraDepthTextureId=Shader.PropertyToID("_CameraDepthTexture");
+            private static Material s_LateCameraMotion;private static int s_LateCameraMotionPass=-1;
+            private sealed class LateCameraMotionData{internal Material Material;internal int Pass;internal TextureHandle Depth;}
+            internal static void ReleaseLateCameraMotion(){CoreUtils.Destroy(s_LateCameraMotion);s_LateCameraMotion=null;s_LateCameraMotionPass=-1;}
+            private static void RecordLateCameraMotion(RenderGraph graph,UniversalResourceData resources){
+                if(!resources.motionVectorColor.IsValid()||!resources.motionVectorDepth.IsValid()||!resources.cameraDepthTexture.IsValid()){return;}
+                if(s_LateCameraMotion==null){
+                    if(!GraphicsSettings.TryGetRenderPipelineSettings<UniversalRendererResources>(out var shaders)||shaders.cameraMotionVector==null){return;}
+                    s_LateCameraMotion=CoreUtils.CreateEngineMaterial(shaders.cameraMotionVector);
+                    s_LateCameraMotionPass=s_LateCameraMotion.FindPass(LateCameraMotionPassName);
+                    // URP 標準のシェーダーにはこのパスが無い(Radial を使わない構成)。その場合は描き直さない。
+                    if(s_LateCameraMotionPass<0){Debug.LogWarning("VirtualGeometry: Camera Motion Vectors shader '"+shaders.cameraMotionVector.name+"' has no pass '"+LateCameraMotionPassName+"'. Pixels drawn by Virtual Geometry keep the motion of the background.");}
+                }
+                if(s_LateCameraMotionPass<0){return;}
+                using(var builder=graph.AddRasterRenderPass<LateCameraMotionData>("Virtual Geometry Late Camera Motion",out var data)){
+                    data.Material=s_LateCameraMotion;data.Pass=s_LateCameraMotionPass;data.Depth=resources.cameraDepthTexture;
+                    // 読むのは深度だけ(全 global を宣言すると、書き込み先の _MotionVectorTexture まで読みとして重なり Render Graph が拒否する)。
+                    builder.AllowGlobalStateModification(true);
+                    // 既に書かれた動き(物体の MotionVectors パスなど)を残すため ReadWrite で読む。
+                    builder.SetRenderAttachment(resources.motionVectorColor,0,AccessFlags.ReadWrite);
+                    builder.SetRenderAttachmentDepth(resources.motionVectorDepth,AccessFlags.ReadWrite);
+                    builder.UseTexture(resources.cameraDepthTexture,AccessFlags.Read);
+                    builder.SetRenderFunc(static(LateCameraMotionData input,RasterGraphContext context)=>{
+                        input.Material.SetTexture(CameraDepthTextureId,input.Depth);
+                        context.cmd.DrawProcedural(Matrix4x4.identity,input.Material,input.Pass,MeshTopology.Triangles,3,1);
+                    });
                 }
             }
         }

@@ -30,12 +30,12 @@ namespace Omni.SolarSystem
                 SaturnRingAppearance.QualityLevel=BudgetQuality(SaturnRingAppearance.QualityLevel,Time.unscaledDeltaTime,ref bad,ref good);
             }
             var color=VolumeManager.instance.stack?.GetComponent<ColorAdjustments>();Shader.SetGlobalFloat("_SaturnDebugExposure",color?.postExposure.value??0);
-            var blur=VolumeManager.instance.stack?.GetComponent<MotionBlur>();
+            // 奥行きを見るモーションブラー(Omni.Rendering.OmniMotionBlur)。URP の Motion Blur は手前の色が縁の外へはみ出すので使わない。
+            var blur=VolumeManager.instance.stack?.GetComponent<Omni.Rendering.OmniMotionBlur>();
             if(blur!=null){
                 double seconds=director.CameraController.GasCinematicSeconds;
                 bool guide=director.CameraController.SaturnRingTravelActive;
                 float fast=guide?(float)(SolarGasCinematicPath.Ease((seconds-11)/1.2)*(1-SolarGasCinematicPath.Ease((seconds-15)/3))):0;
-                blur.mode.value=MotionBlurMode.CameraAndObjects;
                 blur.quality.value=SaturnRingAppearance.QualityLevel>0?MotionBlurQuality.Low:MotionBlurQuality.Medium;
                 blur.intensity.value=Mathf.Lerp(.35f,.6f,fast);blur.clamp.value=Mathf.Lerp(.012f,.025f,fast);
             }

@@ -410,14 +410,35 @@ namespace Omni.SolarSystem.Editor{
             EditorUtility.SetDirty(volume);EditorUtility.SetDirty(exposure);
         }
 
-        /// <summary>既存Sceneを作り直さず、共有SolarSystem profileのMotionBlur設定だけを更新する。</summary>
+        /// <summary>
+        /// 既存Sceneを作り直さず、共有SolarSystem profileのMotionBlur設定だけを更新する。
+        /// 奥行きを見るモーションブラー(Omni.Rendering.OmniMotionBlur)を使い、URP の Motion Blur は切る(手前と奥を区別せずに混ぜるので、
+        /// 周回中に速く流れる背景がほとんど動かない天体の色を拾い、縁の外へもやが出た。2026-11-11)。値は従来の URP の設定と同じ。
+        /// 描くのは SolarSystem が使うレンダラー(PC/Web)の OmniMotionBlurFeature。
+        /// </summary>
         internal static void ConfigureSaturnMotionBlur(){
             var profile=AssetDatabase.LoadAssetAtPath<VolumeProfile>(PostProcessPath);
             if(profile==null)throw new InvalidOperationException("SolarSystem post process profile is missing");
-            var blur=ProfileComponent<MotionBlur>(profile);blur.mode.Override(MotionBlurMode.CameraAndObjects);
+            if(profile.TryGet(out MotionBlur urpBlur)){urpBlur.intensity.Override(0f);urpBlur.active=false;}
+            var blur=ProfileComponent<Omni.Rendering.OmniMotionBlur>(profile);
             blur.quality.Override(MotionBlurQuality.Medium);blur.intensity.Override(.35f);blur.clamp.Override(.012f);
-            EditorUtility.SetDirty(profile);AssetDatabase.SaveAssets();
+            EditorUtility.SetDirty(profile);
+            foreach(string path in MotionBlurRendererPaths){
+                var data=AssetDatabase.LoadAssetAtPath<UniversalRendererData>(path);
+                if(data==null)throw new InvalidOperationException("SolarSystem renderer is missing: "+path);
+                if(data.rendererFeatures.Exists(f=>f is Omni.Rendering.OmniMotionBlurFeature))continue;
+                var feature=ScriptableObject.CreateInstance<Omni.Rendering.OmniMotionBlurFeature>();feature.name="OmniMotionBlur";
+                AssetDatabase.AddObjectToAsset(feature,data);
+                data.rendererFeatures.Add(feature);
+                var serialized=new SerializedObject(data);var map=serialized.FindProperty("m_RendererFeatureMap");
+                if(map!=null){map.arraySize++;AssetDatabase.TryGetGUIDAndLocalFileIdentifier(feature,out _,out long localId);map.GetArrayElementAtIndex(map.arraySize-1).longValue=localId;serialized.ApplyModifiedPropertiesWithoutUndo();}
+                var featureObject=new SerializedObject(feature);featureObject.FindProperty("shader").objectReferenceValue=Shader.Find("Hidden/Omni/Motion Blur");featureObject.ApplyModifiedPropertiesWithoutUndo();
+                data.SetDirty();EditorUtility.SetDirty(data);
+            }
+            AssetDatabase.SaveAssets();
         }
+        /// <summary>SolarSystem の Camera が使うレンダラー(PC と Web)。</summary>
+        private static readonly string[] MotionBlurRendererPaths={"Assets/Settings/PC/PC_High_Renderer.asset","Assets/Settings/Mobile/Mobile_High_Renderer.asset"};
         private static T ProfileComponent<T>(VolumeProfile profile) where T:VolumeComponent{
             if(profile.TryGet(out T component)){return component;}
             component=profile.Add<T>(false);component.name=typeof(T).Name;

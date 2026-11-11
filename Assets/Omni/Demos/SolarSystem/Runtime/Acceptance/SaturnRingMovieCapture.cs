@@ -174,9 +174,10 @@ namespace Omni.SolarSystem
         private static double VgGpu(){double value=VirtualizedGeometry.VirtualGeometryDiagnostics.GpuMilliseconds;return double.IsFinite(value)?value:-1;}
         private void SaveBlurComparison(string mode){
             File.WriteAllBytes(Path.Combine(output,mode+"-moving-blur-on.jpg"),image.EncodeToJPG(96));
-            var blur=VolumeManager.instance.stack.GetComponent<MotionBlur>();if(blur==null||blur.intensity.value<=0)throw new InvalidOperationException("SolarSystem motion blur is not active");
-            MotionBlur profileBlur=null;
-            foreach(var root in director.gameObject.scene.GetRootGameObjects())foreach(var volume in root.GetComponentsInChildren<Volume>(true))if(volume.isGlobal&&volume.profile.TryGet<MotionBlur>(out var component)){profileBlur=component;break;}
+            // SolarSystem は奥行きを見るモーションブラー(Omni.Rendering.OmniMotionBlur)を使う(URP の Motion Blur は手前の色が縁の外へはみ出すので使わない)。
+            var blur=VolumeManager.instance.stack.GetComponent<Omni.Rendering.OmniMotionBlur>();if(blur==null||blur.intensity.value<=0)throw new InvalidOperationException("SolarSystem motion blur is not active");
+            Omni.Rendering.OmniMotionBlur profileBlur=null;
+            foreach(var root in director.gameObject.scene.GetRootGameObjects())foreach(var volume in root.GetComponentsInChildren<Volume>(true))if(volume.isGlobal&&volume.profile.TryGet<Omni.Rendering.OmniMotionBlur>(out var component)){profileBlur=component;break;}
             if(profileBlur==null)throw new InvalidOperationException("SolarSystem volume profile unavailable");
             float intensity=blur.intensity.value,profileIntensity=profileBlur.intensity.value;
             try{
@@ -188,7 +189,7 @@ namespace Omni.SolarSystem
         private void WriteRow(string mode,int frame,double elapsed){
             var ring=director.RingRenderer;var w=ring?.TrackedWeights??Vector4.zero;
             var position=SolarSystemMath.Difference(director.CameraController.Position,director.Position(SolarBody.Saturn));var q=director.CameraController.Rotation;
-            var gas=director.GasRenderer;var blur=VolumeManager.instance.stack.GetComponent<MotionBlur>();
+            var gas=director.GasRenderer;var blur=VolumeManager.instance.stack.GetComponent<Omni.Rendering.OmniMotionBlur>();
             csv.WriteLine(string.Format(CultureInfo.InvariantCulture,"{0},{1},{2:R},{3:R},{4},{5:R},{6:R},{7:R},{8:R},{9:R},{10:R},{11},{12:R},{13},{14:R},{15:R},{16:R},{17:R},{18:R},{19:R},{20:R},{21},{22:R},{23:R},{24},{25},{26},{27},{28:R},{29:R},{30},{31},{32},{33},{34},{35:R},{36:R}",mode,frame,frame/60.0,director.CameraController.LastSpeed,director.SaturnRingSubmittedCount,w.x,w.y,w.z,w.w,ring?.TrackedDiameter??0,SaturnRingAppearance.SpinDegrees(ring?.TrackedSeed??0),SaturnRingAppearance.QualityLevel,elapsed,Profiler.GetTotalAllocatedMemoryLong(),position.X,position.Y,position.Z,q.x,q.y,q.z,q.w,ring?.TrackedSeed??0,cpuMs,gpuMs,gc.Valid?gc.LastValue:0,Profiler.GetAllocatedMemoryForGraphicsDriver(),VirtualizedGeometry.VirtualGeometryGpuBudget.ReservedBytes,ring?.TrackedId??0,VgGpu(),gas?.AltitudeKm??0,gas?.Submitted??0,gas?.Drawn??0,gas?.VolumeDraws??0,gas?.Samples??0,director.CameraController.SaturnRingTravelStage,blur?.intensity.value??0,blur?.clamp.value??0));
         }
         private void Rendered(ScriptableRenderContext context,Camera view){

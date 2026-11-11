@@ -82,7 +82,7 @@ Forward、Picking、SceneSelectionは`SolarRingGeometry.hlsl`の同じ配置を�
 
 案内は前半15秒の輪と後半15秒のガス内部で構成する。0〜4秒の接近、4〜7秒の降下、7〜11秒の24m高度・30m/s近景、11〜15秒の高速半周、15〜18秒の雲層進入、18〜26秒の内部落下、26〜30秒の減速を用いる。11〜12秒にまず環面から60km離れ、12〜15秒に半周しながら雲層外縁の高度80kmへ降下する。18秒に見かけの雲頂、26秒に高度−40km、30秒に−50kmへ到達する。位置・速度・加速度を境界で共有し、品質制御のMotionRateで片側の尺を延ばさない。太陽方向から120度の環を近景に選び、惑星本影を避けながら半周後の雲頂を昼側へつなぐ。ガス内部の詳細は[GasGiantInteriorRendering](GasGiantInteriorRendering.md)を参照する。自由飛行は環の安全な近景領域までの距離に応じて目標速度を「近景速度 + 0.3 × 残距離(m)」とし、対数空間で0.6秒の平滑化を行う。薄い1km判定帯を高速移動で飛び越えないよう、手前から制動する。環の座標系の運動をカメラへ移す割合も60kmからC2で徐々に増やす。環から遠い自由飛行を土星の回転へ拘束しない。保存形式は維持する。
 
-専用Volume profileはCameraAndObjects、Medium、強度0.35、clamp 0.012。生成器と既存profileに同じ設定を適用する。11〜15秒の高速区間は強度0.6・clamp 0.025へ連続的に強め、雲内部では基準設定へ戻す。明示opt-inしたVG粒だけが同じRenderGraph内の凍結選択をMotionVectorsにも使用する。通常Rendererのないprocedural粒ではURP helperのRenderer依存forceNoMotion既定値を使わず、粒自身の有効履歴からUV velocityを計算する。2D粒もLogical配置と前フレームの相対変換からvelocityを計算する。新規粒、明示配置、時刻変更、Camera交換、Reloadは履歴を初期化する。HUDはUI Toolkitで描き、ポスト処理しない。
+専用Volume profileは奥行きを見るモーションブラー（`Omni.Rendering.OmniMotionBlur`、描画は `OmniMotionBlurFeature`）でMedium、強度0.35、clamp 0.012。URPのMotion Blurは手前と奥を区別せずに混ぜ、周回中に速く流れる背景がほとんど動かない天体の色を拾って縁の外へもやが出たため使わない（2026-11-11）。物体の動き（Object MotionVectors）は従来どおり書く。生成器と既存profileに同じ設定を適用する。11〜15秒の高速区間は強度0.6・clamp 0.025へ連続的に強め、雲内部では基準設定へ戻す。明示opt-inしたVG粒だけが同じRenderGraph内の凍結選択をMotionVectorsにも使用する。通常Rendererのないprocedural粒ではURP helperのRenderer依存forceNoMotion既定値を使わず、粒自身の有効履歴からUV velocityを計算する。2D粒もLogical配置と前フレームの相対変換からvelocityを計算する。新規粒、明示配置、時刻変更、Camera交換、Reloadは履歴を初期化する。HUDはUI Toolkitで描き、ポスト処理しない。
 
 品質制御は120フレームの準備後、33.3ms超が2秒継続した場合に一段下げ、20ms未満が5秒継続した場合に戻す。段階はブラーLow、VG LOD/normal細部の削減、自転の滑らかな停止、カメラ速度0.5倍。30秒の輪／ガス案内は最後の段階でも尺を延ばさず、前半15秒／後半15秒を維持する。瞬間的な粒の消去・姿勢の置換は行わない。これは連続遅延に基づく制御であり、P95の自動制御ではない。
 
