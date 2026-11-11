@@ -20,11 +20,15 @@ Grass の開始前拒否と要求状態の回帰は `run-editmode-tests:Omni.Edi
 
 画面付きの開発Editorは、起動直後に専有メモリが数GiB増えることがありました。原因は Unity AI Assistant 2.20.0-pre.1 の MCP ブリッジです。ブリッジは接続先を共有フォルダー `~/.unity/mcp/connections` へ登録し、開いている全チャットの `relay --mcp` が一斉に接続します。Editor は接続ごとに相手の実行ファイル全体を読んで署名を調べ、そのたびにファイルの約4.4〜5倍のメモリを使います（relay 約100MB で約0.47GiB、`claude.exe` 約338MB で約1.4GiB。4.5GiB 到達時点の領域にも実行ファイルの写しを確認）。接続が来なければ増えません。
 
+本人確認は、relay だけでなく、relay を起動したチャットの本体（`claude.exe` 約323MB、`codex.exe` 約352MB）の署名も調べます。複数の接続を同時に調べ、その分だけ同時に増えます。増えた分は確認が終わっても、スクリプトの再読み込みの後も Editor に残ります。再読み込みのたびにブリッジが登録し直し、全チャットが再びつなぐので、起動直後に再読み込みが 2〜3 回あると 15〜25GiB まで積み上がります。
+
 `OmniMcpDiscoveryScope`（`Assets/Omni/Development/Tools/Editor/ProjectMaintenance`、開発プロジェクトだけ）が、画面付きの Editor で登録先を `Library/OmniMcpDiscovery/.unity/mcp/connections` へ移します。共有の登録は無くなるので、起動直後の一斉接続は来ません。画面なしの実行、インポート用の子プロセス、`UNITY_MCP_STATUS_DIR` を明示した起動は対象外で、画面なしの実行は従来どおり `UNITY_MCP_DISABLE_BATCH=1` で接続を止めます。
 
 この Editor へ MCP でつなぐときだけ、relay を `USERPROFILE=<プロジェクト>/Library/OmniMcpDiscovery` で起動します（relay は `UNITY_MCP_STATUS_DIR` を読まず、ホーム直下の `.unity/mcp/connections` を探します）。共有の EditorPrefs、各クライアントの設定、承認の仕組みは変更しません。つないだ場合は、その接続ぶんの本人確認でメモリが増えます。
 
-確認: `OmniMcpDiscoveryScopeTests`（登録先の決め方）。実起動の証跡は `TestResults/MenuInventory/startup-original-adopted-stock-evidence`（元プロジェクト）と `startup-copy-adopted-stock-evidence`（検証コピー）で、どちらも通常設定で読み込み完了後 120 秒、専有メモリは 30 秒以降横ばい。共有と専用の比較は `startup-mcp-timeline-comparison.json`。別件の未確定事項: 2026-11-10 夜、Editor 1 つが 15〜25GiB まで増えて PC 全体が 96〜100% に達し、メモリ監視が強制終了した記録が 4 回ある（`F:\CodexTemp\MachineMemoryGuard\events.log`）。うち 2 回（PID 61672、52156）は共有フォルダーに登録していた検証コピーの Editor で、MCP の一斉接続と矛盾はしない。ただし再現できたのは 4.5GiB までで、25GiB まで増える過程は観測していない。残り 2 回は何の Editor かも不明。原因は MCP と断定しない。
+確認: `OmniMcpDiscoveryScopeTests`（登録先の決め方）。実起動の証跡は `TestResults/MenuInventory/startup-original-adopted-stock-evidence`（元プロジェクト）と `startup-copy-adopted-stock-evidence`（検証コピー）で、どちらも通常設定で読み込み完了後 120 秒、専有メモリは 30 秒以降横ばい。共有と専用の比較は `startup-mcp-timeline-comparison.json`。再現（`startup-mcp-shared-reproduce-evidence`、2026-11-11）: 共有フォルダーへ登録させて起動すると、登録直後 0.1 秒で 3 接続が来た。relay 2 件の確認で 0.3 秒に 2.88→3.89GiB、続く `claude.exe` と `codex.exe` の同時の確認（約30秒）で管理メモリが 0.9→3.4GiB、専有は 7.26GiB になった。再読み込みの後も 7.4GiB のまま減らず、登録し直した 0.5 秒で 14 接続が来て relay 14 件の確認が同時に始まり、8.7GiB の上限で止めた。署名確認の記録は `shared-reproduce-summary.json`、止める前のメモリの中身には実行ファイルの先頭の印が 451 か所ある（`regions-*.json`）。
+
+2026-11-10 夜にメモリ監視が Editor を強制終了した 4 回（15〜25GiB、PC 全体 96〜100%、`F:\CodexTemp\MachineMemoryGuard\events.log`）のうち 3 回（PID 61672、52156、47732）は、登録先を移す前の検証コピーの Editor だった（`quickstart-overwrite-gui*-start.json`）。47732（22.5GiB）のログには署名確認が 20 件（relay×11、`codex.exe`×6、`claude.exe`×3、合計約 4.1GiB）あり、約 5 倍で数が合う。61672 と 52156 はログに確認の行が残る前に止められ、67792 は何の Editor か分からない。この 3 回は同じ仕組みと見てよいが、直接の記録は無い。
 
 ## 開発Editorが使うメモリの目安
 
