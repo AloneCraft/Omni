@@ -73,7 +73,7 @@ Quick Start と SolarSystem の編集時は、Scene View に日本語・英語�
 - 確認ダイアログの対象ファイル一覧が Unity の表示上限で途中から切れる。Quick Start では Moon・Star のマテリアルと README、「保存済みの手編集は置き換わります」の注意が画面に出ない（全文は Editor ログにある）。表示を短くするか、全件を見せる方法が要る。
 - 「Quick Start を初期状態に戻す」が生成するファイルは、コミット済みの Quick Start と一致しない。`OmniPackageSampleBuilder` が旧文面の README と色の無いマテリアルを出すため、実行すると README の Scene View 案内とマテリアルの設定が失われる。ビルダーとコミット済みの内容のどちらを正とするかの判断が要る。
 
-起動直後のメモリ増加の原因（MCP ブリッジの一斉接続）と対策は [開発EditorのMCP接続先](../Verification.md#開発editorのmcp接続先) に記載した。
+起動直後のメモリ増加の原因（MCP ブリッジの一斉接続）と対策は [開発EditorのMCP接続先](../Verification.md#開発editorのmcp接続先) に、対策後も使う量の内訳は [開発Editorが使うメモリの目安](../Verification.md#開発editorが使うメモリの目安) に記載した。
 
 ## 合意状態
 
@@ -84,4 +84,4 @@ Quick Start と SolarSystem の編集時は、Scene View に日本語・英語�
 - Unity 6000.6.8f1 で修正後の `OmniDevelopmentMenuTests` は5件合格。Quick Start の2つの Scene View で左右それぞれの案内をマウスで押し、押した側だけに強調枠が表示されることを確認した。[EditMode 結果](../../TestResults/MenuInventory/startup-fixed-worker4-20261110-082228/EditMode-results.xml) [実入力の観測](../../TestResults/MenuInventory/startup-worker4-20261110-075629/scene-view-visual-verification.json)
 - 初期版は、対数表示を準備済みの配布版でも切り替え履歴が未設定だと「天体カタログを開く」が無効だった。既存案内の読み取り結果を再利用し、有効な RadialCamera と描画対象から対数表示の準備を判定するように修正した。
 - 修正版の署名なし Core と Demo Samples を別の URP プロジェクトに導入し、Scene View の案内で閉じていたカタログを開いた。「土星」を検索してクリックすると論理視点が移動し、土星本体と環が描画された。既存 Game View は同じ視点を維持した。[配布候補の実入力結果](../../TestResults/MenuInventory/startup-hub-20261110-1619/distribution-fixed-run/visual-verification.json)
-- 起動前の物理メモリ使用率が約40%の状態で、Unity 6000.6.8f1 を `-job-worker-count 4` で起動し、開発プロジェクトでの検証を完了した。起動後の大きなメモリ使用は引き続き観測されたので、開発と配布検証の Editor は一つずつ実行した。[起動時のメモリ観測](../../TestResults/MenuInventory/startup-fixed-worker4-20261110-082228/memory.jsonl)
+- 起動前の物理メモリ使用率が約40%の状態で、Unity 6000.6.8f1 を `-job-worker-count 4` で起動し、開発プロジェクトでの検証を完了した。この時点では起動後に大きなメモリ使用があり（後に MCP ブリッジの一斉接続が原因と確認）、開発と配布検証の Editor は一つずつ実行した。[起動時のメモリ観測](../../TestResults/MenuInventory/startup-fixed-worker4-20261110-082228/memory.jsonl)

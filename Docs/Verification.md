@@ -24,7 +24,22 @@ Grass の開始前拒否と要求状態の回帰は `run-editmode-tests:Omni.Edi
 
 この Editor へ MCP でつなぐときだけ、relay を `USERPROFILE=<プロジェクト>/Library/OmniMcpDiscovery` で起動します（relay は `UNITY_MCP_STATUS_DIR` を読まず、ホーム直下の `.unity/mcp/connections` を探します）。共有の EditorPrefs、各クライアントの設定、承認の仕組みは変更しません。つないだ場合は、その接続ぶんの本人確認でメモリが増えます。
 
-確認: `OmniMcpDiscoveryScopeTests`（登録先の決め方）。実起動の証跡は `TestResults/MenuInventory/startup-copy-adopted-stock-evidence`（通常設定で読み込み完了後 120 秒、専有メモリが 30 秒以降は横ばい）と `startup-mcp-timeline-comparison.json`（共有と専用の比較）。
+確認: `OmniMcpDiscoveryScopeTests`（登録先の決め方）。実起動の証跡は `TestResults/MenuInventory/startup-original-adopted-stock-evidence`（元プロジェクト）と `startup-copy-adopted-stock-evidence`（検証コピー）で、どちらも通常設定で読み込み完了後 120 秒、専有メモリは 30 秒以降横ばい。共有と専用の比較は `startup-mcp-timeline-comparison.json`。登録先を移す前は、Editor 1 つが 15〜25GiB まで増えて PC 全体が 96〜100% に達し、メモリ監視が強制終了した記録が 4 回ある（2026-11-10、`F:\CodexTemp\MachineMemoryGuard\events.log`）。移した後は同じ記録が無い。
+
+## 開発Editorが使うメモリの目安
+
+登録先を移した後も、Editor は起動時にまとまったメモリを使います。次は不具合ではなく、同時に動かす数を決めるための目安です（Unity 6000.6.8f1、DX12、物理メモリ 63.7GiB での実測）。
+
+| 使うもの | 量 | いつ |
+| --- | --- | --- |
+| Editor 本体（シーンなし、または Quick Start） | 約 4.0〜4.1GiB | 読み込み完了まで |
+| SolarSystem を開いたときの追加 | 約 +2.2GiB（本体は 6.2〜6.3GiB） | 読み込み完了の直後 5〜15 秒。天体の画像（8192×4096 が約 20 枚で各 85MiB、Ceres 280MiB、Iapetus 172MiB、合計約 2.25GiB）を最初の描画で読むため |
+| 素材の取り込み用の Unity（子プロセス） | 約 2.0GiB | 起動のたび |
+| コンパイル用の `dotnet.exe` | 作り直しなしで約 2.3GiB、全体の作り直しで 2 つ合計 約 7.1GiB | スクリプトの作り直し中。Editor を閉じるまで 4.6GiB ほど残る |
+
+SolarSystem を開いた Editor 1 つで約 10.6GiB（PC の約 17%）、スクリプト全体の作り直しが重なると約 15.5GiB（約 24%）です。Editor が無い状態の使用率は約 50% だったので、80% までの余裕は約 19GiB、90% までは約 25GiB でした。Editor 2 つ、または Editor 1 つと正式受入（単独で 52〜73%）を同時に動かすと 80% を超え、作り直しが重なると 90% に届きます。重い検証の前に、使っていない Editor を閉じます。
+
+証跡: `TestResults/MenuInventory/startup-copy-solar-scene-probe-evidence`（シーンなし、作り直しあり）と `startup-copy-solar-scene-probe2-evidence`（SolarSystem、作り直しなし）。それぞれ `processes.jsonl`（プロセス別）、`inside/objects-*.tsv`（Editor 内部の内訳）、`memory.jsonl`。
 
 ## 証拠の原則
 
