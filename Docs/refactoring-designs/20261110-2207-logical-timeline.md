@@ -322,6 +322,10 @@
 - 段3: Core の時計 `LogicalTimelineClock`、Timeline の殻 `LogicalTimelineTrack`／`Clip`／`Driver`／`SinkRelay`。A-3 の `LogicalPathTrack` は分けず、経路も評価も同じトラック（クリップの識別子を受け手が解釈する）にした。テストは `run-logical-timeline-tests`。
 - 段4: CosmicScale（`CosmicScaleTimeline`）。段5: CosmicEvents（`CosmicEventsTimeline`）、CosmicHierarchy（`CosmicHierarchyTimeline`）。各デモの式と書き手は変えず、Play で進行・Seek・一時停止・ループを確かめた。
 - 実入力（OS のマウス）でのドラッグ操作は、Editor が前面に無い環境のため未確認。
+- 段6（着陸）: `SolarLandingPath`（天体固定座標の意図。向きも天体固定で持ち、開始時の向きからの寄せも天体固定で行う）と `SolarSurfacePathPlayback`（`LogicalPathPlayer`＋地表の移動許可＋先行カーソル＋Timeline）。予測と配置はカメラ制御の `TryResolveSurface` だけを通る。以前は配置だけがメッシュの天体でメッシュの地面を使い、予測は使っていなかった（ずれていた）。先行カーソルの要点は1回に1つ、地表の任意先読み（`ISolarSurfaceLookahead.Prefetch` → `Predict`）へ渡し、必須区間が未完成の間・予算で収まらない間は受けずに次のフレームへ回す（休止規則を維持）。
+  - 計測（`landing-profile:Moon`、2026-11-11、同じ共有 Editor・非前面）: 15.3 秒（基準 15.22 秒）、最長停止 0.51 秒（同じ）、待ち 15/342 フレーム（基準 12/297）、フレーム中央値 46.0 ms・p95 64.4 ms（基準 49.8・84.1 ms）、作った地形 4551（基準 4026、先読みの要求が増えた分）。所要時間は変わらず、悪化なし。
+  - テスト: `SolarSurfacePathTests` 5件（予測と配置の Logical の raw 一致、以前の式との一致、失敗で有限に終わる、先読みの順序と休止、地面の高さを意図に含めない）。`run-solarsystem-interaction-tests` 270件、`run-solar-prewarm-tests` 10件、`run-streaming-tests` 287件が合格。
+  - 共有 Editor の注意: Edit Mode でコンパイルを繰り返した後、SolarSystem の Scene を開いたまま Play すると、監督クラスの開始済みの印だけが残って初期化されず例外になる。Play の前に Scene を開き直す（別の Scene を開いてから戻す）。
 
 ## 合意状態
 
