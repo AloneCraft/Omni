@@ -202,6 +202,7 @@ ShadowCasterとMetaは描画カメラ基準のRadial投影を行わず、physica
 Camera MotionVectorsの差し替え（SSAOのShaderも同様）は、対数への切替が完了したときに `RadialRenderingSwitch.EnsureRadialRendererResources` が保存し、Player buildへ含まれます。Shader内でcamera packetの有無を分岐するため、通常CameraとOmni Cameraが同じ共有resourceを使用できます。URP標準参照へ戻す処理は `OmniUniversalRendererResourceInstaller.RestoreDefault` で、Omni ManagerのShadersタブ「Camera MotionVectors / SSAO」欄のボタンと、開発用の `Menu Inventory` の「Omni 導入前の状態を再現する」 が呼びます。
 
 URP更新時はアンカー不一致を部分変換せず失敗させます。Unity／URPを更新した後はsidecar再生成、validator、golden、生成Shaderコンパイルを必ず実行し、新版のpass構成を確認してから対応済みとします。
+- Radialを使わないCamera（RadialCameraが無い、または無効）で描くときも同じです。色Passの`GetVertexPositionInputs`は、深度のPassの`TransformObjectToHClip`と同じ`OmniRadialInvariantObjectClip`（precise）でclip位置を求めます（`RadialVertexHooks.hlsl`）。URP標準の関数（preciseなし）のままだと、同じ式でも命令列が変わってclip zが数ulpずれ、回転や拡大のかかった物体の色が三角形のかけら状に落ちました（材質だけ対数へ切り替わり、SceneのCameraにRadialCameraが無いOasisの岩と敷物。`LogDepthGpuTests.GeneratedLit_DepthPrimingEqualPreservesEveryCoveredPixelWithoutRadial`で検査）。
 
 ## Scene BRG sidecar
 

@@ -69,7 +69,16 @@ VertexPositionInputs OmniGetVertexPositionInputs(float3 positionOS)
 
     if (!OmniRadialUsesAnyTransform())
     {
-        return GetVertexPositionInputs(positionOS);
+        // Radial を使わない Camera(RadialCamera が無い・無効)でも、clip 位置は深度の Pass(TransformObjectToHClip →
+        // OmniRadialInvariantObjectClip、precise)と同じ関数で求めます。URP 標準の GetVertexPositionInputs は precise ではなく、
+        // 同じ式でも命令列が変わって clip z が数 ulp ずれ、Depth Priming(ZTest Equal)で色が三角形のかけら状に落ちます
+        // (Oasis の岩と敷物、2026-11-12)。world・view の位置は URP 標準のままです。
+        VertexPositionInputs native = GetVertexPositionInputs(positionOS);
+        native.positionCS = OmniRadialInvariantObjectClip(positionOS);
+        float4 nativeNdc = native.positionCS * 0.5f;
+        native.positionNDC.xy = float2(nativeNdc.x, nativeNdc.y * _ProjectionParams.x) + nativeNdc.w;
+        native.positionNDC.zw = native.positionCS.zw;
+        return native;
     }
 
     RadialMapSample sample = OmniRadialObjectSample(positionOS);

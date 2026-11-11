@@ -283,6 +283,42 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(missing, Is.Zero, $"{depthPass}: {missing}/{covered} pixels rejected by Equal depth test");
         }
 
+        // Radial を使わない Camera（RadialCamera が無い・無効）で Radial 版の Lit を描いても、Depth Priming（Forced）で色が落ちないこと。
+        // 深度の Pass と色の Pass が clip 位置を別の関数で求めると、同じ式でも clip z が数 ulp ずれ、Equal で三角形のかけら状に落ちる
+        // （Oasis の岩と敷物、2026-11-12）。平行移動だけの板では丸めの差が出ないので、Oasis と同じく、原点から離れて
+        // 回転と拡大のかかった物体を、傾いた Camera から描く。
+        [TestCase("DepthOnly")]
+        [TestCase("DepthNormals")]
+        public void GeneratedLit_DepthPrimingEqualPreservesEveryCoveredPixelWithoutRadial(string depthPass)
+        {
+            string path = RadialTestShaders.Path("Shaders/Lit.shader");
+            var cameraPosition = new Vector3(-12.37f, 4.81f, -131.6f);
+            Quaternion cameraRotation = Quaternion.Euler(11.3f, 37.9f, 0f);
+            var packet = new CameraPacket
+            {
+                Projection = Matrix4x4.Perspective(40f, 651f / 915f, 0.2f, 2000f),
+                View = Matrix4x4.Scale(new Vector3(1, 1, -1)) *
+                    Matrix4x4.TRS(cameraPosition, cameraRotation, Vector3.one).inverse,
+                ObjectMatrix = Matrix4x4.TRS(
+                    cameraPosition + cameraRotation * new Vector3(0.4f, -0.3f, 9.7f),
+                    Quaternion.Euler(23f, 57f, 11f), new Vector3(3.7f, 2.1f, 5.3f)),
+            };
+            // 光源・露出に依存せず、ラスタライズ済み画素を観測するためだけにemissionを使う。
+            var expected = Render(false, false, false, 0, false, true, 0, path, null, false, true, packet,
+                forceUnlitColor: true);
+            var actual = Render(false, false, false, 0, false, true, 0, path, depthPass, false, true, packet,
+                forceUnlitColor: true);
+            int covered = 0, missing = 0;
+            for (int i = 0; i < expected.Length; i++)
+                if (expected[i].r > 100)
+                {
+                    covered++;
+                    if (actual[i].r < 100) missing++;
+                }
+            Assert.That(covered, Is.GreaterThan(1000));
+            Assert.That(missing, Is.Zero, $"{depthPass}: {missing}/{covered} pixels rejected by Equal depth test without Radial");
+        }
+
         [TestCase("DepthOnly", false)]
         [TestCase("DepthNormals", false)]
         [TestCase("DepthOnly", true)]
