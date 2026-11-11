@@ -111,7 +111,7 @@ namespace Omni.Editor.Manager.Tests
             RadialGlobalRenderSystem.SceneViewContextProvider =
                 _ => Omni.Logical.SceneViewRenderContext.None;
 
-            AssertApplyUsesUnityStandardCullingAndRestores(selfCentered);
+            AssertApplyUsesUnityStandardCullingAndRestores(selfCentered, physicalCameraPreserved: false);
         }
 
         [Test]
@@ -180,7 +180,7 @@ namespace Omni.Editor.Manager.Tests
             RadialGlobalRenderSystem.SceneViewContextProvider =
                 _ => Omni.Logical.SceneViewRenderContext.None;
 
-            AssertApplyUsesUnityStandardCullingAndRestores(observer);
+            AssertApplyUsesUnityStandardCullingAndRestores(observer, physicalCameraPreserved: false);
         }
         [Test]
         public void SceneViewContext_UsesStandardCullingAndCanTryGetCullingParameters()
@@ -223,6 +223,7 @@ namespace Omni.Editor.Manager.Tests
             ConfigureNonLinearProjection(driverA);
             ConfigureNonLinearProjection(driverB);
             RadialGlobalRenderSystem.ApplyForCamera(cameraA);
+            AssertSafeRenderNearWasResolved(cameraA, aNearOriginal);
             AssertUsesUnityStandardCullingAndSynchronizedProjection(cameraA);
             Matrix4x4 aProjectionBeforeB = cameraA.projectionMatrix;
             Matrix4x4 aCullingBeforeB = cameraA.cullingMatrix;
@@ -230,14 +231,16 @@ namespace Omni.Editor.Manager.Tests
             float aFarBeforeB = cameraA.farClipPlane;
 
             RadialGlobalRenderSystem.ApplyForCamera(cameraB);
+            AssertSafeRenderNearWasResolved(cameraB, bNearOriginal);
             AssertUsesUnityStandardCullingAndSynchronizedProjection(cameraB);
             float bNearAfterApply = cameraB.nearClipPlane;
             float bFarAfterApply = cameraB.farClipPlane;
             Matrix4x4 bProjectionAfterApply = cameraB.projectionMatrix;
             Matrix4x4 bCullingAfterApply = cameraB.cullingMatrix;
 
-            Assert.That(aProjectionBeforeB, Is.Not.EqualTo(aProjectionOriginal));
-            Assert.That(bProjectionAfterApply, Is.Not.EqualTo(bProjectionOriginal));
+            // 物理カメラの投影は適用中も元のまま。Camera別の写像後nearは記録（OmniNearClip）で分離される。
+            Assert.That(MatricesAreApproximatelyEqual(aProjectionBeforeB, aProjectionOriginal), Is.True);
+            Assert.That(MatricesAreApproximatelyEqual(bProjectionAfterApply, bProjectionOriginal), Is.True);
 
             RadialGlobalRenderSystem.ApplyForCamera(cameraA);
             AssertUsesUnityStandardCullingAndSynchronizedProjection(cameraA);
@@ -363,7 +366,12 @@ namespace Omni.Editor.Manager.Tests
         /// 実描画と同じ<see cref="RadialGlobalRenderSystem.ApplyForCamera"/>／Restoreの公開経路で、
         /// 標準cullingMatrix、near/farと投影の同期、TryGetCullingParameters、完全復元をまとめて検査します。
         /// </summary>
-        private static void AssertApplyUsesUnityStandardCullingAndRestores(Camera camera)
+        /// <param name="physicalCameraPreserved">
+        /// ワープ中心とカメラ位置が一致する経路（Owner）はsplit projectionを使い、物理カメラのnear/投影を保つ。
+        /// 一致しない経路（観察カメラ、自己中心）は従来どおり写像後のnear/投影をCameraへ同期する。
+        /// </param>
+        private static void AssertApplyUsesUnityStandardCullingAndRestores(
+            Camera camera, bool physicalCameraPreserved = true)
         {
             float originalNear = camera.nearClipPlane;
             float originalFar = camera.farClipPlane;
@@ -372,10 +380,25 @@ namespace Omni.Editor.Manager.Tests
 
             RadialGlobalRenderSystem.ApplyForCamera(camera);
 
-            Assert.That(camera.nearClipPlane, Is.Not.EqualTo(originalNear),
-                "この非線形near設定では投影・カリング双方を同じnear/farへ同期する必要があります。");
-            Assert.That(MatricesAreApproximatelyEqual(camera.projectionMatrix, originalProjection), Is.False,
-                "nearが変わったのにGPU投影行列が更新されていません。");
+            // URPでは物理カメラのnear/far/投影をUnity標準のカリングと影へそのまま渡し、写像後の深度は
+            // split projection（共有camera packet）でGPUへ渡す（5e8f0f629）。そのためCameraのnear・投影行列は
+            // 適用中も元のままで、写像後の安全nearは記録（OmniNearClip）に残る。
+            if (physicalCameraPreserved)
+            {
+                Assert.That(camera.nearClipPlane, Is.EqualTo(originalNear),
+                    "物理カメラのnearはUnity標準の影・カリングのため適用中も保つ必要があります。");
+                Assert.That(camera.farClipPlane, Is.EqualTo(originalFar));
+                Assert.That(MatricesAreApproximatelyEqual(camera.projectionMatrix, originalProjection), Is.True,
+                    "物理カメラの投影行列は適用中も元のまま保つ必要があります。");
+                AssertSafeRenderNearWasResolved(camera, originalNear);
+            }
+            else
+            {
+                Assert.That(camera.nearClipPlane, Is.Not.EqualTo(originalNear),
+                    "ワープ中心とカメラ位置が異なる経路では、投影・カリング双方を同じnear/farへ同期する必要があります。");
+                Assert.That(MatricesAreApproximatelyEqual(camera.projectionMatrix, originalProjection), Is.False,
+                    "nearが変わったのにGPU投影行列が更新されていません。");
+            }
             AssertUsesUnityStandardCullingAndSynchronizedProjection(camera);
 
             RadialGlobalRenderSystem.RestoreCameraOverrides(camera);
@@ -384,6 +407,23 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(camera.farClipPlane, Is.EqualTo(originalFar));
             Assert.That(MatricesAreApproximatelyEqual(camera.projectionMatrix, originalProjection), Is.True);
             Assert.That(MatricesAreApproximatelyEqual(camera.cullingMatrix, originalCulling), Is.True);
+        }
+
+        /// <summary>
+        /// 論理Nearから安全な描画空間nearを解決でき、Cameraのnearとは異なる値が記録されていることを検査します。
+        /// split projectionでは、この値がGPUへ渡す写像後の深度の元になります。
+        /// </summary>
+        private static float AssertSafeRenderNearWasResolved(Camera camera, float cameraNear)
+        {
+            Assert.That(
+                Omni.Logical.OmniCullingDebug.TryGetPendingNearClip(
+                    camera, out Omni.Logical.OmniNearClip nearClip),
+                Is.True, "適用した論理Nearの解決結果が記録されていません。");
+            Assert.That(nearClip.Resolved, Is.True);
+            Assert.That(float.IsFinite(nearClip.RenderNear) && nearClip.RenderNear > 0f, Is.True);
+            Assert.That(nearClip.RenderNear, Is.Not.EqualTo(cameraNear),
+                "この非線形near設定では、写像後の安全nearがCameraのnearと異なる必要があります。");
+            return nearClip.RenderNear;
         }
 
         /// <summary>
@@ -1593,8 +1633,15 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("TransformObjectToWorld(positionOS)", inject);
             StringAssert.Contains("OmniRadialUsesSharedUnityTransform", inject);
             StringAssert.Contains("OmniRadialUsesAnyTransform()", hooks);
-            StringAssert.Contains("return TransformObjectToHClip(positionOS);", hooks,
+            // r62 以降、無効時の戻り先は precise 修飾子付きの OmniRadialInvariantObjectClip で、
+            // 定義は TransformObjectToHClip(positionOS)（Unity native object matrix）そのものです。
+            StringAssert.Contains("return OmniRadialInvariantObjectClip(positionOS);", hooks,
                 "disabled shared packetはUnity native object matrix経路へ戻る必要があります。");
+            Assert.That(
+                Regex.IsMatch(inject,
+                    @"float4\s+OmniRadialInvariantObjectClip\(float3 positionOS\)\s*\{[^}]*TransformObjectToHClip\(positionOS\)"),
+                Is.True,
+                "無効時の戻り先はUnity標準のTransformObjectToHClipでなければいけません。");
             StringAssert.Contains(
                 "OmniRadialObjectMappedRelativeFromSample(positionOS, sample)", hooks);
             Assert.That(
