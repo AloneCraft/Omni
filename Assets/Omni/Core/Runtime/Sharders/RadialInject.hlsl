@@ -21,6 +21,8 @@ static float _OmniRadialSampleTangentialLog2;
 static float _OmniRadialSampleRadialLog2;
 static float _OmniRadialHasSample;
 float _RadialGlobal_LogicalNearClip;
+// 論理の Far Clip(m)。Radial でない Camera では 0(RadialScenePhysicalDepth.hlsl が使う)。
+float _RadialGlobal_LogicalFarClip;
 
 // RadialGlobalRenderSystem がカメラごとに MaterialPropertyBlock / global で配布します。
 // EyeRelative は Logical eye - Logical warp center の mantissa/exponent です。Owner はゼロです。

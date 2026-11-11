@@ -636,6 +636,9 @@ namespace Omni.Converter
                 rootJson = InjectIdRefs(rootJson, "\"m_ChildObjectList\"", propertyIds);
             }
 
+            // 利用者の Custom Function(File)を、RadialWarpNode.hlsl を先に読む包むファイルへ付け替えます
+            // (OmniShaderGraphInjector.FullscreenFunctions.cs)。
+            WrapFullscreenUserFunctions(objects);
             byte[] result = BuildGraphBytes(rootJson, objects, newObjects);
             Debug.Log($"[ShaderGraphInjector] Fullscreen深度復元注入完了: {shaderGraphPath}");
             return result;

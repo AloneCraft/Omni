@@ -423,20 +423,41 @@ namespace Omni.SolarSystem.Editor{
             var blur=ProfileComponent<Omni.Rendering.OmniMotionBlur>(profile);
             blur.quality.Override(MotionBlurQuality.Medium);blur.intensity.Override(.35f);blur.clamp.Override(.012f);
             EditorUtility.SetDirty(profile);
+            Material blurMaterial=MotionBlurMaterial();
             foreach(string path in MotionBlurRendererPaths){
                 var data=AssetDatabase.LoadAssetAtPath<UniversalRendererData>(path);
                 if(data==null)throw new InvalidOperationException("SolarSystem renderer is missing: "+path);
-                if(data.rendererFeatures.Exists(f=>f is Omni.Rendering.OmniMotionBlurFeature))continue;
-                var feature=ScriptableObject.CreateInstance<Omni.Rendering.OmniMotionBlurFeature>();feature.name="OmniMotionBlur";
-                AssetDatabase.AddObjectToAsset(feature,data);
-                data.rendererFeatures.Add(feature);
-                var serialized=new SerializedObject(data);var map=serialized.FindProperty("m_RendererFeatureMap");
-                if(map!=null){map.arraySize++;AssetDatabase.TryGetGUIDAndLocalFileIdentifier(feature,out _,out long localId);map.GetArrayElementAtIndex(map.arraySize-1).longValue=localId;serialized.ApplyModifiedPropertiesWithoutUndo();}
-                var featureObject=new SerializedObject(feature);featureObject.FindProperty("shader").objectReferenceValue=Shader.Find("Hidden/Omni/Motion Blur");featureObject.ApplyModifiedPropertiesWithoutUndo();
-                data.SetDirty();EditorUtility.SetDirty(data);
+                var feature=data.rendererFeatures.Find(f=>f is Omni.Rendering.OmniMotionBlurFeature);
+                if(feature==null){
+                    feature=ScriptableObject.CreateInstance<Omni.Rendering.OmniMotionBlurFeature>();feature.name="OmniMotionBlur";
+                    AssetDatabase.AddObjectToAsset(feature,data);
+                    data.rendererFeatures.Add(feature);
+                    var serialized=new SerializedObject(data);var map=serialized.FindProperty("m_RendererFeatureMap");
+                    if(map!=null){map.arraySize++;AssetDatabase.TryGetGUIDAndLocalFileIdentifier(feature,out _,out long localId);map.GetArrayElementAtIndex(map.arraySize-1).longValue=localId;serialized.ApplyModifiedPropertiesWithoutUndo();}
+                }
+                var featureObject=new SerializedObject(feature);
+                featureObject.FindProperty("blurMaterial").objectReferenceValue=blurMaterial;
+                featureObject.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(feature);data.SetDirty();EditorUtility.SetDirty(data);
             }
             AssetDatabase.SaveAssets();
         }
+
+        /// <summary>
+        /// ブラーを描くマテリアル(Fullscreen の Shader Graph、URP 標準の深度の書き方)。利用者が自分の Graph を付けるのと同じ形で、
+        /// Radial のときは Omni の切り替えが変換した Graph へ差し替える。無ければ作る。
+        /// </summary>
+        private static Material MotionBlurMaterial(){
+            var material=AssetDatabase.LoadAssetAtPath<Material>(MotionBlurMaterialPath);
+            if(material!=null)return material;
+            var graph=AssetDatabase.LoadAssetAtPath<Shader>(MotionBlurGraphPath);
+            if(graph==null)throw new InvalidOperationException("SolarSystem motion blur graph is missing: "+MotionBlurGraphPath);
+            material=new Material(graph){name="SolarMotionBlur"};
+            AssetDatabase.CreateAsset(material,MotionBlurMaterialPath);
+            return material;
+        }
+        private const string MotionBlurGraphPath="Assets/Omni/Demos/SolarSystem/Shaders/Graphs/SolarMotionBlur.shadergraph";
+        private const string MotionBlurMaterialPath="Assets/Omni/Demos/SolarSystem/Materials/SolarMotionBlur.mat";
         /// <summary>SolarSystem の Camera が使うレンダラー(PC と Web)。</summary>
         private static readonly string[] MotionBlurRendererPaths={"Assets/Settings/PC/PC_High_Renderer.asset","Assets/Settings/Mobile/Mobile_High_Renderer.asset"};
         private static T ProfileComponent<T>(VolumeProfile profile) where T:VolumeComponent{

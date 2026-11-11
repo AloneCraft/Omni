@@ -56,7 +56,7 @@ MonoBehaviour:
   m_Name: OmniMotionBlur
   m_EditorClassIdentifier: Radial.Runtime::Omni.Rendering.OmniMotionBlurFeature
   m_Active: 1
-  shader: {fileID: 4800000, guid: 6c2b32fbddbf20042a1fe87195e37fc1, type: 3}
+  blurMaterial: {fileID: 2100000, guid: 97bc8e0de8b3c5a4792a11b0f9ec1907, type: 2}
 --- !u!114 &11400000
 MonoBehaviour:
   m_ObjectHideFlags: 0

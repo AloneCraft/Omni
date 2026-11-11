@@ -51,6 +51,18 @@
 #endif
 #define OMNI_RADIAL_SHADERGRAPH_PROPERTIES 1
 #include "RadialInject.hlsl"
+#include "RadialScenePhysicalDepth.hlsl"
+
+#if defined(OMNI_RADIAL_FULLSCREEN)
+// Fullscreen Graph で、利用者のコードが Scene の深度を読むときの _ZBufferParams(このファイルの最後で差し替える)。
+// Radial の透視の Camera では物理の基準(RadialScenePhysicalDepth.hlsl)、それ以外は Camera の値そのもの。
+float4 OmniRadialGraphZBufferParams()
+{
+    if (OmniRadialCameraStateValue().x <= 0.5f || unity_OrthoParams.w > 0.5f || _RadialGlobal_LogicalNearClip <= 0.0f)
+        return _ZBufferParams;
+    return OmniRadialPhysicalZBufferParams(_RadialGlobal_LogicalNearClip, _RadialGlobal_LogicalFarClip);
+}
+#endif
 
 // Graph の ShadowCaster は Radial 写像を掛けませんが、caster 位置は影受けと同じ
 // OmniRadialShadowPhysicalPosition に揃えます。Shader Graph の Varyings.hlsl（Postgraph）は
@@ -505,6 +517,22 @@ void frag(
 // REQUIRE_DEPTH_TEXTUREのときだけShaderGraphFunctionsがDeclareDepthTextureを先に読み込みます。
 // それ以外でSampleSceneDepthを置き換えると、後から読まれるDeclareDepthTextureの関数定義まで
 // 置換されて二重定義になります（Decal GraphのMesh pass）。
+#if (defined(SHADERGRAPH_SAMPLE_SCENE_DEPTH) && defined(REQUIRE_DEPTH_TEXTURE) && \
+    !defined(OMNI_RADIAL_DECAL_PROJECTOR) && \
+    (!defined(OMNI_RADIAL_HOOKS_DISABLED) || defined(OMNI_RADIAL_FULLSCREEN))) || defined(OMNI_RADIAL_FULLSCREEN)
+// Eye の写像後の位置(Camera 相対)。表示 Eye(state.z > 0.5)は原点なので 0。
+// 原点のときは写像を呼ばない。長さ 0 の向き(normalize)は関数の中の分岐で避けているが、定数 0 を渡すと
+// コンパイラーが畳み込みの途中でその割り算を見て「0 での割り算」の警告を出す(SolarMotionBlur の Graph、2026-11-12)。
+float3 OmniRadialGraphEyeMappedRelative(float4 state, float4 curve, float4 eye)
+{
+    if (state.z > 0.5f)
+        return float3(0.0f, 0.0f, 0.0f);
+    if (state.z < -0.5f)
+        return RadialSampleRelativeExponent(eye.xyz, eye.w, 1, OMNI_RADIAL_MODE_IDENTITY, 10, 0).mappedRelative;
+    return RadialSampleRelativeExponent(eye.xyz, eye.w, curve.x, curve.y, curve.z, curve.w).mappedRelative;
+}
+#endif
+
 #if defined(SHADERGRAPH_SAMPLE_SCENE_DEPTH) && defined(REQUIRE_DEPTH_TEXTURE) && \
     !defined(OMNI_RADIAL_DECAL_PROJECTOR) && \
     (!defined(OMNI_RADIAL_HOOKS_DISABLED) || defined(OMNI_RADIAL_FULLSCREEN))
@@ -513,18 +541,12 @@ float3 OmniRadialGraphPhysicalCameraRelative(float3 mappedCameraRelative)
     float4 state = OmniRadialCameraStateValue();
     float4 curve = OmniRadialCameraCurveValue();
     float4 eye = OmniRadialCameraEyeRelativeValue();
-    RadialMapSample eyeSample;
-    if (state.z > 0.5f)
-        eyeSample = RadialSampleRelativeExponent(float3(0, 0, 0), 0, 1, 2, 10, 0);
-    else if (state.z < -0.5f)
-        eyeSample = RadialSampleRelativeExponent(eye.xyz, eye.w, 1, OMNI_RADIAL_MODE_IDENTITY, 10, 0);
-    else
-        eyeSample = RadialSampleRelativeExponent(eye.xyz, eye.w, curve.x, curve.y, curve.z, curve.w);
+    float3 eyeMapped = OmniRadialGraphEyeMappedRelative(state, curve, eye);
 
     float3 mantissa;
     float exponent;
     RadialUnmapRelativeExponent(
-        mappedCameraRelative + eyeSample.mappedRelative,
+        mappedCameraRelative + eyeMapped,
         curve.x, curve.y, curve.z, curve.w,
         mantissa, exponent);
     // 表示Eyeの写像はP-Eを直接写すので、Eyeを引く必要はありません（RadialScreenSpaceと同じ規則）。
@@ -565,8 +587,14 @@ float OmniRadialGraphPhysicalSceneDepth(float2 uv)
     float3 physicalCameraRelative = OmniRadialGraphPhysicalCameraRelative(mappedCameraRelative);
     float physicalEyeDepth = max(
         -dot(OmniRadialCameraViewRow2Value().xyz, physicalCameraRelative), 1.0e-4f);
+#if defined(OMNI_RADIAL_FULLSCREEN)
+    // Fullscreen では物理の基準で書きます。Camera の far を基準にすると、far より遠い物の深度が範囲の外になり、
+    // 何も描かれていない画素(far)のほうが手前と読まれます(RadialScenePhysicalDepth.hlsl)。
+    return OmniRadialEncodePhysicalRawDepth(physicalEyeDepth, OmniRadialGraphZBufferParams());
+#else
     // LinearEyeDepth(raw) = 1 / (_ZBufferParams.z * raw + _ZBufferParams.w) の逆です。
     return (rcp(physicalEyeDepth) - _ZBufferParams.w) / _ZBufferParams.z;
+#endif
 }
 
 #undef SHADERGRAPH_SAMPLE_SCENE_DEPTH
@@ -586,13 +614,7 @@ float3 OmniRadialGraphMappedCameraRelative(float3 physicalCameraRelative)
     float4 state = OmniRadialCameraStateValue();
     float4 curve = OmniRadialCameraCurveValue();
     float4 eye = OmniRadialCameraEyeRelativeValue();
-    RadialMapSample eyeSample;
-    if (state.z > 0.5f)
-        eyeSample = RadialSampleRelativeExponent(float3(0, 0, 0), 0, 1, 2, 10, 0);
-    else if (state.z < -0.5f)
-        eyeSample = RadialSampleRelativeExponent(eye.xyz, eye.w, 1, OMNI_RADIAL_MODE_IDENTITY, 10, 0);
-    else
-        eyeSample = RadialSampleRelativeExponent(eye.xyz, eye.w, curve.x, curve.y, curve.z, curve.w);
+    float3 eyeMapped = OmniRadialGraphEyeMappedRelative(state, curve, eye);
 
     float3 mantissa = physicalCameraRelative;
     float exponent = 0.0f;
@@ -600,7 +622,7 @@ float3 OmniRadialGraphMappedCameraRelative(float3 physicalCameraRelative)
     if (state.z <= 0.5f)
         RadialAddExponentVectors(physicalCameraRelative, 0.0f, eye.xyz, eye.w, mantissa, exponent);
     RadialMapSample sample = RadialSampleRelativeExponent(mantissa, exponent, curve.x, curve.y, curve.z, curve.w);
-    return sample.mappedRelative - eyeSample.mappedRelative;
+    return sample.mappedRelative - eyeMapped;
 }
 #endif
 
@@ -621,7 +643,8 @@ void RadialFullscreenDepth_float(float4 ScreenPosition, float Depth, float Mode,
         return;
     float physicalEyeDepth = Mode < 0.5f ? Depth
         : Mode < 1.5f ? Depth * _ProjectionParams.z
-        : LinearEyeDepth(Depth, _ZBufferParams);
+        // Graph が書く Raw は、差し替えた _ZBufferParams(物理の基準)で作られます。深度バッファへは Camera の値で書き戻します。
+        : LinearEyeDepth(Depth, OmniRadialGraphZBufferParams());
     // この画素の視線の、カメラ空間の向き（far の面の点）。
     float4 farViewH = mul(UNITY_MATRIX_I_P, ComputeClipSpacePosition(ScreenPosition.xy, UNITY_RAW_FAR_CLIP_VALUE));
     float3 farView = farViewH.xyz / farViewH.w;
@@ -734,5 +757,12 @@ void RadialLogicalViewDirectionVS_float(float3 PositionOS, out float3 Out)
     Out = float3(0.0f, 0.0f, 1.0f);
 #endif
 }
+
+#if defined(OMNI_RADIAL_FULLSCREEN)
+// これより後(利用者の Custom Function の HLSL、Scene Depth ノード、Fullscreen の処理)の _ZBufferParams を物理の基準にします。
+// SampleSceneDepth の置き換えが物理の基準で書いた深度を、LinearEyeDepth(raw, _ZBufferParams) が物理の距離として読めるように。
+// 変換器は Custom Function の HLSL をこのファイルの後で読み込ませます(OmniShaderGraphInjector の包む複製)。
+#define _ZBufferParams OmniRadialGraphZBufferParams()
+#endif
 
 #endif // OMNI_RADIAL_WARP_NODE_INCLUDED

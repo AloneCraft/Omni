@@ -390,6 +390,8 @@ namespace Omni.Converter
                 // 同一内容の再生成でShaderを破棄・再importすると、同一Editor描画中のBRGが
                 // 古いnative Shader状態を参照し得るため、検証済みのno-opだけを省きます。
                 byte[] generatedBytes = CreateShaderGraphBytes(sourceBytes, dstPath, graphCategory);
+                // Fullscreen Graph の Custom Function を包むファイル(生成した Graph が GUID で参照する)を先に用意します。
+                OmniShaderGraphInjector.WriteFullscreenFunctionWrappers(sourceBytes);
                 // 変換器が直せない視線の使い方は、確認済みでなければ変換のたびに知らせます（写しは作ります）。
                 OmniGraphViewWarnings.Result viewWarning = OmniGraphViewWarnings.Inspect(shaderGraphPath, sourceText);
                 if (viewWarning.ShouldWarn)

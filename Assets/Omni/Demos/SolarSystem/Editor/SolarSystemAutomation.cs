@@ -80,15 +80,48 @@ namespace Omni.SolarSystem.Editor{
             }
             // shader-compile:<Shader 名> — 全 Pass を既定の keyword で同期コンパイルし、エラーと警告を返す(描く前にコンパイルの成否を確かめる)。
             if(text.StartsWith("shader-compile:",StringComparison.Ordinal)){
-                var shader=Shader.Find(text.Substring("shader-compile:".Length));
+                string target=text.Substring("shader-compile:".Length);
+                // 「Assets/」で始まれば資産のパス(変換した Graph は元と同じ Shader 名になるので、名前では区別できない)。
+                var shader=target.StartsWith("Assets/",StringComparison.Ordinal)?AssetDatabase.LoadAssetAtPath<Shader>(target):Shader.Find(target);
                 if(shader==null)throw new InvalidOperationException("Shader が見つかりません: "+text);
                 var material=new Material(shader){hideFlags=HideFlags.HideAndDontSave};
                 try{for(int pass=0;pass<material.passCount;pass++)ShaderUtil.CompilePass(material,pass,true);}
                 finally{UnityEngine.Object.DestroyImmediate(material);}
                 var messages=ShaderUtil.GetShaderMessages(shader);
                 var report=new StringBuilder("passes="+shader.passCount+" messages="+messages.Length);
-                foreach(var m in messages)report.Append("\n").Append(m.severity).Append(" line ").Append(m.line).Append(": ").Append(m.message);
+                foreach(var m in messages)report.Append("\n").Append(m.severity).Append(" ").Append(m.file).Append(" line ").Append(m.line).Append(" platform ").Append(m.platform).Append(": ").Append(m.message);
                 return report.ToString();
+            }
+            // shader-generate:<元の .shader のパス> — 利用者と同じ変換器で Radial 版を生成し、生成先のパスを返す(Edit Mode)。
+            if(text.StartsWith("shader-generate:",StringComparison.Ordinal)){
+                if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("Edit Mode で実行してください。");
+                string generated=Omni.Editor.Manager.OmniShaderGenerator.Generate(text.Substring("shader-generate:".Length));
+                if(string.IsNullOrEmpty(generated))throw new InvalidOperationException("生成できませんでした: "+text);
+                AssetDatabase.ImportAsset(generated,ImportAssetOptions.ForceSynchronousImport);
+                var shader=AssetDatabase.LoadAssetAtPath<Shader>(generated);
+                return "generated "+generated+" shader="+(shader!=null?shader.name:"(none)");
+            }
+            // shader-graph-text:<.shadergraph のパス> — Shader Graph の生成コードを Logs/SolarSystem/ShaderGraphText/ へ書き出し、そのパスを返す。
+            if(text.StartsWith("shader-graph-text:",StringComparison.Ordinal)){
+                string path=text.Substring("shader-graph-text:".Length);
+                Type importer=AppDomain.CurrentDomain.GetAssemblies().Select(assembly=>assembly.GetType("UnityEditor.ShaderGraph.ShaderGraphImporter",false)).FirstOrDefault(type=>type!=null);
+                var method=importer?.GetMethods(System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.NonPublic)
+                    .FirstOrDefault(m=>m.Name=="GetShaderText"&&m.GetParameters().Length==4&&m.GetParameters()[0].ParameterType==typeof(string));
+                if(method==null)throw new InvalidOperationException("ShaderGraphImporter.GetShaderText が見つかりません: importer="+(importer!=null)+" overloads="+(importer==null?"":string.Join(" | ",importer.GetMethods(System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.NonPublic).Where(m=>m.Name.Contains("ShaderText")).Select(m=>m.ToString()))));
+                // (パス, out 画像の一覧, 資産の集まり, ref Graph)。Graph は null なら読み込んでくれる。
+                object[] arguments={path,null,Activator.CreateInstance(method.GetParameters()[2].ParameterType,true),null};
+                string code=(string)method.Invoke(null,arguments);
+                string folder=Path.Combine(LogFolder,"ShaderGraphText");Directory.CreateDirectory(folder);
+                string output=Path.Combine(folder,Path.GetFileNameWithoutExtension(path)+"-"+Math.Abs(path.GetHashCode()).ToString(CultureInfo.InvariantCulture)+".shader.txt");
+                File.WriteAllText(output,code??"",new UTF8Encoding(false));
+                return "graph text "+output+" length="+(code?.Length??0);
+            }
+            // blur-shader:<Shader 名か Assets/ のパス>|default — 確認用に、モーションブラーを付けたマテリアルの代わりにこの Fullscreen の Shader Graph で描く(Play 中も切り替えられる)。
+            if(text.StartsWith("blur-shader:",StringComparison.Ordinal)){
+                string name=text.Substring("blur-shader:".Length);
+                SolarMotionBlurDebugMenu.SetReplacement(name=="default"?null:name);
+                var current=Omni.Rendering.OmniMotionBlurFeature.DebugReplacementShader;
+                return "blur shader "+(current!=null?current.name:"default");
             }
             if(text=="migrate-hud-panel-renderer"){return SolarSystemSceneBuilder.MigrateHudPanelRenderer();}
             if(text.StartsWith("solar-sceneview-ui-render:",StringComparison.Ordinal)){
@@ -182,6 +215,16 @@ namespace Omni.SolarSystem.Editor{
             if(text=="open"){OpenSceneSingle();return "opened "+SolarSystemSceneBuilder.ScenePath;}
             if(text=="play"){OpenSceneSingle();EditorApplication.isPlaying=true;return "entering play";}
             if(text=="stop"){EditorApplication.isPlaying=false;return "exiting play";}
+            // play-current — 今開いている Scene のまま Play に入る(Scene を開き直さない。他の Scene の見た目の確認用)。
+            if(text=="play-current"){if(EditorApplication.isPlaying)throw new InvalidOperationException("既に Play 中です。");EditorApplication.isPlaying=true;return "entering play "+SceneManager.GetActiveScene().path;}
+            // screenshot:<プロジェクトからのパス> — Play 中の Game View を撮る(書き出しは次のフレーム以降)。
+            if(text.StartsWith("screenshot:",StringComparison.Ordinal)){
+                if(!EditorApplication.isPlaying)throw new InvalidOperationException("Play 中に実行してください。");
+                string output=text.Substring("screenshot:".Length);
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output)));
+                ScreenCapture.CaptureScreenshot(output);
+                return "screenshot "+output+" scene="+SceneManager.GetActiveScene().path;
+            }
             if(text=="gameview-rect"){return GameViewRect();}
             if(text=="build-webgpu"){return SolarSystemPlayerBuilder.BuildWebGpu();}
             if(text=="target:webgl"||text=="target:windows"){

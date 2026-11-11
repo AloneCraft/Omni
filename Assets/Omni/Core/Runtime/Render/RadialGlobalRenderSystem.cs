@@ -118,6 +118,9 @@ namespace Omni
             Shader.PropertyToID("_OmniRadial_MpbConflict");
         private static readonly int s_SplitProjectionId = Shader.PropertyToID("_RadialGlobal_SplitProjection");
         private static readonly int s_LogicalNearClipId = Shader.PropertyToID("_RadialGlobal_LogicalNearClip");
+        // 論理の Far Clip(m)。Fullscreen Graph が Scene の深度を物理の基準で読むとき、何も描かれていない画素の距離にします
+        // (RadialScenePhysicalDepth.hlsl。標準の「空はカメラの far」に当たる)。Radial でない Camera では 0。
+        private static readonly int s_LogicalFarClipId = Shader.PropertyToID("_RadialGlobal_LogicalFarClip");
         private static readonly int s_PreviousSplitProjectionId = Shader.PropertyToID("_RadialGlobal_PreviousSplitProjection");
         private static readonly int s_SharedStateId =
             Shader.PropertyToID("_OmniRadialCamera_State");
@@ -181,6 +184,7 @@ namespace Omni
             internal readonly Vector4 ViewRow2;
             internal readonly Vector4 SplitProjection;
             internal readonly float LogicalNearClip;
+            internal readonly float LogicalFarClip;
             internal readonly Vector4 PreviousSplitProjection;
             internal readonly Vector4 PreviousState;
             internal readonly Vector4 PreviousCurve;
@@ -248,6 +252,7 @@ namespace Omni
             {
                 this.SplitProjection = enabled ? splitProjection : Vector4.zero;
                 this.LogicalNearClip = enabled ? parameters.LogicalNearClip : 0f;
+                this.LogicalFarClip = enabled ? parameters.LogicalFarClip : 0f;
                 this.PreviousSplitProjection = this.SplitProjection;
                 this.State = new Vector4(
                     enabled ? 1.0f : 0.0f,
@@ -290,6 +295,7 @@ namespace Omni
                 this.ViewRow2 = current.ViewRow2;
                 this.SplitProjection = current.SplitProjection;
                 this.LogicalNearClip = current.LogicalNearClip;
+                this.LogicalFarClip = current.LogicalFarClip;
                 this.PreviousSplitProjection = previous.SplitProjection;
                 this.PreviousState = previous.State;
                 this.PreviousCurve = previous.Curve;
@@ -337,6 +343,7 @@ namespace Omni
                 this.ViewRow2.Equals(other.ViewRow2) &&
                 this.SplitProjection.Equals(other.SplitProjection) &&
                 this.LogicalNearClip.Equals(other.LogicalNearClip) &&
+                this.LogicalFarClip.Equals(other.LogicalFarClip) &&
                 this.PreviousSplitProjection.Equals(other.PreviousSplitProjection) &&
                 this.PreviousState.Equals(other.PreviousState) &&
                 this.PreviousCurve.Equals(other.PreviousCurve) &&
@@ -367,7 +374,8 @@ namespace Omni
                     this.SuppressRadialComparisonTargets,
                     this.SplitProjection,
                     this.LogicalNearClip,
-                    this.PreviousSplitProjection));
+                    this.PreviousSplitProjection,
+                    this.LogicalFarClip));
         }
         private static readonly Dictionary<Camera,CameraSortState> s_CameraSortStates=new();
 
@@ -4863,6 +4871,7 @@ namespace Omni
 
             if (renderer == null || s_RuntimeOriginalMaterials.ContainsKey(renderer))
                 return;
+            public float LogicalFarClip;
 
             Material[] originals = renderer.sharedMaterials;
             if (originals == null || originals.Length == 0)
@@ -5500,6 +5509,11 @@ namespace Omni
                 !Omni.Logical.Position3.TryDifference(
                     eye, center, out Omni.Logical.Vector3 eyeRelative) ||
                 !Omni.Rendering.Radial.DrawTransform.TryEncodeRelativeVector(
+                if (driver.EffectiveFarClip.TryToFloat(out float logicalFar) &&
+                    float.IsFinite(logicalFar) && logicalFar > 0f)
+                {
+                    parameters.LogicalFarClip = logicalFar;
+                }
                     eyeRelative, out Vector3 eyeMantissa, out float eyeExponent))
             {
                 return false;
@@ -6212,6 +6226,7 @@ namespace Omni
             {
                 // Built-in preCullと明示Applyは即時実行です。SRP callbackだけが上の順序付き経路を使います。
                 Shader.SetGlobalVector(s_SharedStateId, packet.State);
+                s_SharedPacketCommandBuffer.SetGlobalFloat(s_LogicalFarClipId, packet.LogicalFarClip);
                 Shader.SetGlobalVector(s_SplitProjectionId, packet.SplitProjection);
                 Shader.SetGlobalFloat(s_LogicalNearClipId, packet.LogicalNearClip);
                 Shader.SetGlobalVector(s_PreviousSplitProjectionId, packet.PreviousSplitProjection);
@@ -6244,6 +6259,7 @@ namespace Omni
         private static void ReleaseSharedPacketCommandBuffer()
         {
             Shader.SetGlobalVector(s_SharedStateId, Vector4.zero);
+                Shader.SetGlobalFloat(s_LogicalFarClipId, packet.LogicalFarClip);
             Shader.SetGlobalVector(s_SplitProjectionId, Vector4.zero);
             Shader.SetGlobalFloat(s_LogicalNearClipId, 0f);
             Shader.SetGlobalVector(s_PreviousSplitProjectionId, Vector4.zero);
@@ -6276,6 +6292,7 @@ namespace Omni
                 preciseFallbacks, sharedPacketWrites);
         }
         /// <summary>
+            Shader.SetGlobalFloat(s_LogicalFarClipId, 0f);
         /// グローバル uniform 側へ書きます。
         /// <para>
         /// 非 DOTS 版の <c>RadialInject.hlsl</c> は <c>_RadialGlobal_*</c> を独自の CBUFFER
