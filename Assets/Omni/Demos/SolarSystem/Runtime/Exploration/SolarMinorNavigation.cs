@@ -11,6 +11,9 @@ namespace Omni.SolarSystem.Exploration{
         private Double3 startOffset,endOffset;
         public bool Active{get;private set;}
         public bool Moving=>this.Active&&this.elapsed<this.duration;
+        /// <summary>移動の経過秒と長さ(Timeline の時刻と突き合わせる)。</summary>
+        public double Elapsed=>this.elapsed;
+        public double Duration=>this.duration;
         public double LookProgress=>SolarSystemMath.SmoothStep(Math.Min(1,this.elapsed/(this.duration*.4)));
         public ExplorationTargetId TargetId{get;private set;}
         public int Row{get;private set;}=-1;

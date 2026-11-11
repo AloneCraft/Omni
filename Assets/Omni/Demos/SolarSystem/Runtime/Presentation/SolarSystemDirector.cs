@@ -73,7 +73,9 @@ namespace Omni.SolarSystem{
         /// </summary>
         public bool MinorBodiesVisible{get;set;}=true;
         /// <summary>「引き」の名場面を始めた実時間（秒）。流していなければ NaN。</summary>
-        private double m_PullBackStart=double.NaN;
+        // 「引き」の名場面の再生(Logical Timeline)。再生していなければ null。
+        private SolarSpacePathPlayback m_PullBackPlayback;
+        public const string PullBackClipId="pullback",CatalogMinorClipId="minor-move";
         /// <summary>「近づく」演出を始めた実時間（秒）。流していなければ NaN。対象の天体と、止まる高さ（メートル）を併せて持ちます。</summary>
         private double m_ApproachStart=double.NaN;
         private SolarBody m_ApproachBody;
@@ -221,7 +223,7 @@ namespace Omni.SolarSystem{
             using(SolarExecutionMarkers.Evaluate.Auto())this.EvaluateAndApply();
             using(SolarExecutionMarkers.CameraUpdate.Auto())if(!this.ExplorationRunning&&!this.UpdateCatalogMinorNavigation(input,dt)){this.m_CameraController.Update(input,this);}
             if(this.m_TrackTarget.HasValue){this.AimAtTrackTarget();}
-            if(!double.IsNaN(this.m_PullBackStart)){this.PlacePullBack(UnityEngine.Time.realtimeSinceStartupAsDouble-this.m_PullBackStart);}
+            if(this.m_PullBackPlayback!=null){this.m_PullBackPlayback.Advance(dt);this.m_PullBackPlayback.Present();}
             if(!double.IsNaN(this.m_ApproachStart)){this.PlaceApproach(UnityEngine.Time.realtimeSinceStartupAsDouble-this.m_ApproachStart);}
             if(this.m_LandingPlayback!=null){
                 // 経路を先読みし、今回準備できている区間までだけ降下時計を進める(Logical Timeline、SolarSurfacePathPlayback)。
@@ -487,8 +489,9 @@ namespace Omni.SolarSystem{
                     break;
                 case SolarPresetKind.PullBack:
                     this.Select(null);
-                    this.m_PullBackStart=UnityEngine.Time.realtimeSinceStartupAsDouble;
-                    this.PlacePullBack(0);
+                    this.EndPullBack();
+                    this.m_PullBackPlayback=new SolarSpacePathPlayback(PullBackClipId,SolarSystemPullBack.Duration,this.PathDirector,this);
+                    this.m_PullBackPlayback.Present();
                     break;
                 default:
                     this.ShowSystemOverview(preset.Body);
@@ -512,7 +515,8 @@ namespace Omni.SolarSystem{
             this.WriteCamera();this.UpdateLight(1);
         }
 
-        /// <summary>「引き」の経路の <paramref name="seconds"/> 秒の位置へカメラを置き、経由する惑星（最後は太陽）を見ます。</summary>
+        private void EndPullBack(){this.m_PullBackPlayback?.Release();this.m_PullBackPlayback=null;}
+        /// <summary>「引き」の経路の <paramref name="seconds"/> 秒の位置へカメラを置き、経由する惑星（最後は太陽）を見ます（Timeline の受け手から。終わりの後は最後の位置のまま）。</summary>
         private void PlacePullBack(double seconds){
             SolarSystemPullBack.Evaluate(seconds,b=>SolarSystemMath.Read(this.Position(b)),this.Radius,out Double3 camera,out Double3 look);
             this.m_CameraController.Place(SolarSystemMath.Vector(camera),this.m_CameraController.Rotation);
@@ -628,7 +632,10 @@ namespace Omni.SolarSystem{
         /// <summary>Timeline の有効なクリップの時刻で、経路の姿勢へ置く(書き手は今までどおりカメラ制御 → <see cref="WriteCamera"/>)。</summary>
         void ILogicalTimelineSink.Present(in LogicalTimelineSample sample){
             if(sample.ClipId==LandingClipId&&this.m_LandingPlayback!=null){this.PlaceLanding(sample.ClipSeconds);return;}
-            if((sample.ClipId==ExplorationDescentClipId||sample.ClipId==ExplorationDepartureClipId)&&this.m_ExplorationPlayback!=null){this.m_ExplorationPlayback.Place(sample.ClipSeconds);}
+            if((sample.ClipId==ExplorationDescentClipId||sample.ClipId==ExplorationDepartureClipId)&&this.m_ExplorationPlayback!=null){this.m_ExplorationPlayback.Place(sample.ClipSeconds);return;}
+            if(sample.ClipId==ExplorationTransferClipId&&this.m_ExplorationTransfer!=null){this.PlaceExplorationTransfer(sample.ClipSeconds);return;}
+            if(sample.ClipId==PullBackClipId&&this.m_PullBackPlayback!=null){this.PlacePullBack(sample.ClipSeconds);return;}
+            if(sample.ClipId==CatalogMinorClipId&&this.m_CatalogMinorPlayback!=null){this.m_CatalogMinorNavigation.Update(this.m_CatalogMinorCenter,Math.Max(0,sample.ClipSeconds-this.m_CatalogMinorNavigation.Elapsed));}
         }
         void ILogicalTimelineSink.PresentNone(double sequenceSeconds){}
 
@@ -698,7 +705,7 @@ namespace Omni.SolarSystem{
         private void ClearPresetView(bool keepPreset=false,bool preserveFov=false){
             this.CancelCatalogMinorNavigation();
             this.StopExploration();
-            this.m_TrackTarget=null;this.m_Lighting.ForcedTarget=null;this.m_PullBackStart=double.NaN;this.m_ApproachStart=double.NaN;this.EndLanding();
+            this.m_TrackTarget=null;this.m_Lighting.ForcedTarget=null;this.EndPullBack();this.m_ApproachStart=double.NaN;this.EndLanding();
             if(!preserveFov&&this.m_Camera!=null){this.m_Camera.fieldOfView=this.m_DefaultFov;}
             if(!keepPreset&&this.ActivePreset!=null){this.ActivePreset=null;this.PresetChanged?.Invoke(null);}
         }

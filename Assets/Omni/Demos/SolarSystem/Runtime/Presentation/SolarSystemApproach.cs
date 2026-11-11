@@ -90,6 +90,9 @@ namespace Omni.SolarSystem{
         private double m_ExplorationElapsed,m_ExplorationReal;
         // 降下・離脱の経路の再生(Logical Timeline)。乗り換え・観察の間は null。
         private SolarSurfacePathPlayback m_ExplorationPlayback;
+        // 乗り換えの弧の再生(Logical Timeline)。乗り換えの間だけ。
+        private SolarSpacePathPlayback m_ExplorationTransfer;
+        public const string ExplorationTransferClipId="explore-transfer";
         /// <summary>探索の降下・離脱の Timeline のクリップの識別子。</summary>
         public const string ExplorationDescentClipId="explore-descend",ExplorationDepartureClipId="explore-depart";
         private bool m_ExplorationPreviousPaused;
@@ -161,6 +164,8 @@ namespace Omni.SolarSystem{
             // 終点を一度だけ確定する。動く目標との最短経路を毎フレーム選び直すと180°境界で反転する。
             this.m_ExplorationEndRotation=Q.LookRotation(SolarSystemMath.ToVector3(-offset.Normalized),SolarSystemMath.ToVector3(this.BodyToWorld(this.m_ExplorationBody)*east));
             this.m_ExplorationPhase=ExplorationPhase.Transfer;this.m_ExplorationElapsed=0;
+            this.ReleaseExplorationPlayback();
+            this.m_ExplorationTransfer=new SolarSpacePathPlayback(ExplorationTransferClipId,ExplorationTransitSeconds,this.PathDirector,this);
             this.m_Lighting.ForcedTarget=this.m_ExplorationBody;
         }
 
@@ -185,24 +190,31 @@ namespace Omni.SolarSystem{
             ISolarSurfaceProbe surface=this.m_CameraController.Surface;
             return !this.CanLand(body)||(surface!=null&&surface.IsSurfaceBody(body)&&surface.NavigationReady);
         }
-        private void ReleaseExplorationPlayback(){this.m_ExplorationPlayback?.Release();this.m_ExplorationPlayback=null;}
+        private void ReleaseExplorationPlayback(){this.m_ExplorationPlayback?.Release();this.m_ExplorationPlayback=null;this.m_ExplorationTransfer?.Release();this.m_ExplorationTransfer=null;}
+
+        /// <summary>乗り換えの弧の時刻 seconds へ置く(Timeline の受け手から)。弧は黄道面の上へ逃がし、端点の位置・速度・加速度は両側で一致する。</summary>
+        private void PlaceExplorationTransfer(double seconds){
+            double t=Math.Clamp(seconds/ExplorationTransitSeconds,0,1);
+            Double3 delta=SolarSystemMath.Difference(this.m_ExplorationEnd,this.m_ExplorationStart);
+            double s=ExplorationTransferWeight(t,delta.Length);
+            Double3 arc=new Double3(0,delta.Length*.22*Math.Pow(Math.Sin(Math.PI*s),2),0);
+            L.Vector3 point=s<.5?SolarSystemMath.Add(this.m_ExplorationStart,SolarSystemMath.Vector(delta*s+arc)):
+                SolarSystemMath.Add(this.m_ExplorationEnd,SolarSystemMath.Vector(delta*(s-1)+arc));
+            this.m_CameraController.Place(point,this.m_CameraController.Rotation);
+            this.m_CameraController.SetRotation(Q.Slerp(this.m_ExplorationStartRotation,this.m_ExplorationEndRotation,(float)ExplorationEase(t)));
+        }
 
         private void UpdateExploration(double dt){
             this.m_ExplorationReal+=dt;
             if(this.m_ExplorationReal>1200){this.ExplorationFailure="Exploration exceeded finite timeout";this.StopExploration();return;}
             SolarBody body=this.m_ExplorationBody;
             if(this.m_ExplorationPhase==ExplorationPhase.Transfer){
-                this.m_ExplorationElapsed+=dt;
-                double t=Math.Clamp(this.m_ExplorationElapsed/ExplorationTransitSeconds,0,1);
-                Double3 delta=SolarSystemMath.Difference(this.m_ExplorationEnd,this.m_ExplorationStart);
-                double s=ExplorationTransferWeight(t,delta.Length);
-                // 弧は黄道面の上へ逃がす。端点の位置・速度・加速度は両側で一致する。
-                Double3 arc=new Double3(0,delta.Length*.22*Math.Pow(Math.Sin(Math.PI*s),2),0);
-                L.Vector3 point=s<.5?SolarSystemMath.Add(this.m_ExplorationStart,SolarSystemMath.Vector(delta*s+arc)):
-                    SolarSystemMath.Add(this.m_ExplorationEnd,SolarSystemMath.Vector(delta*(s-1)+arc));
-                this.m_CameraController.Place(point,this.m_CameraController.Rotation);
-                this.m_CameraController.SetRotation(Q.Slerp(this.m_ExplorationStartRotation,this.m_ExplorationEndRotation,(float)ExplorationEase(t)));
-                if(t>=1){this.BeginExplorationRadial(body,false);}
+                // 乗り換え: 宇宙での移動なので地表の準備は待たない(Logical Timeline、SolarSpacePathPlayback)。
+                var transfer=this.m_ExplorationTransfer;
+                transfer.Advance(dt);
+                this.m_ExplorationElapsed=transfer.Seconds;
+                transfer.Present();
+                if(transfer.Finished){this.BeginExplorationRadial(body,false);}
                 return;
             }
             ISolarSurfaceProbe surface=this.m_CameraController.Surface;

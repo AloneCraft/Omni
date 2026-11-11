@@ -4,6 +4,7 @@ using UnityEngine;
 using Omni.Exploration;
 using Omni.SolarSystem.Exploration;
 using Omni.SolarSystem.Ephemeris;
+using L=Omni.Logical;
 
 namespace Omni.SolarSystem{
     /// <summary>共通catalog UIの選択専用入口と現在位置を保持する明示取消。SolarSystemの既存Directorに接続する。</summary>
@@ -18,7 +19,7 @@ namespace Omni.SolarSystem{
         }
         public bool CatalogNavigationMoving=>this.m_CatalogMinorNavigation.Moving||this.ExplorationRunning||this.m_CameraController.CurrentMode==SolarSystemCameraController.Mode.Travel||
             this.m_InjectedInput.HasValue&&this.m_InjectedInput.Value.Jump.HasValue||!double.IsNaN(this.m_LandingStart)||
-            !double.IsNaN(this.m_PullBackStart)&&UnityEngine.Time.realtimeSinceStartupAsDouble-this.m_PullBackStart<SolarSystemPullBack.Duration||
+            this.m_PullBackPlayback!=null&&!this.m_PullBackPlayback.Finished||
             !double.IsNaN(this.m_ApproachStart)&&UnityEngine.Time.realtimeSinceStartupAsDouble-this.m_ApproachStart<SolarSystemApproach.DurationSeconds;
 
         /// <summary>一覧の初回確定。現在の位置・姿勢・FOVを保持して全体表示へ移動する。</summary>
@@ -55,12 +56,16 @@ namespace Omni.SolarSystem{
         private SolarExplorationCatalog m_CatalogMinorCatalog;
         private ExplorationTarget m_CatalogMinorTarget;
         private Quaternion m_CatalogMinorStartRotation;
+        // 小天体への移動の再生(Logical Timeline)。移動中だけ。中心は今のフレームの暦で解いた値。
+        private SolarSpacePathPlayback m_CatalogMinorPlayback;
+        private L.Vector3 m_CatalogMinorCenter;
         /// <summary>8惑星ツアーだけの状態。単体探索とは区別する。</summary>
         public bool ExplorationTourRunning=>this.ExplorationRunning&&this.m_ExplorationPlan!=null&&this.m_ExplorationPlan.Length==ExplorationPlanets.Length;
         public bool CatalogMinorNavigationActive=>this.m_CatalogMinorNavigation.Active;
         public int CatalogMinorNavigationRow=>this.m_CatalogMinorNavigation.Active?this.m_CatalogMinorNavigation.Row:-1;
         public string CatalogMinorNavigationFailure{get;private set;}
-        private void CancelCatalogMinorNavigation(){this.m_CatalogMinorNavigation.Cancel();this.m_CatalogMinorCatalog=null;this.m_CatalogMinorTarget=null;}
+        private void CancelCatalogMinorNavigation(){this.m_CatalogMinorNavigation.Cancel();this.m_CatalogMinorCatalog=null;this.m_CatalogMinorTarget=null;this.ReleaseCatalogMinorPlayback();}
+        private void ReleaseCatalogMinorPlayback(){this.m_CatalogMinorPlayback?.Release();this.m_CatalogMinorPlayback=null;}
 
         /// <summary>選択は能力を照合するだけ。既存点描画と同じSMB1 rowが使えるときだけ明示移動を許す。</summary>
         public bool CanNavigateCatalogMinor(SolarExplorationCatalog catalog,ExplorationTarget target){
@@ -78,7 +83,10 @@ namespace Omni.SolarSystem{
             this.m_CatalogMinorStartRotation=this.m_CameraController.Rotation;
             this.m_CatalogMinorCatalog=catalog;this.m_CatalogMinorTarget=target;this.CatalogMinorNavigationFailure=null;
             this.m_Tour?.Update(UnityEngine.Time.realtimeSinceStartupAsDouble,true);
-            return this.m_CatalogMinorNavigation.Begin(target,action,this.m_CameraController.Position,center);
+            if(!this.m_CatalogMinorNavigation.Begin(target,action,this.m_CameraController.Position,center)){return false;}
+            this.ReleaseCatalogMinorPlayback();
+            this.m_CatalogMinorPlayback=new SolarSpacePathPlayback(CatalogMinorClipId,this.m_CatalogMinorNavigation.Duration,this.PathDirector,this);
+            return true;
         }
 
         /// <summary>描画中の選択小天体を現在位置から周回する。初回選択や移動途中でも再配置しない。</summary>
@@ -107,7 +115,14 @@ namespace Omni.SolarSystem{
                 this.CatalogMinorNavigationFailure="Minor position or rendered orbit table unavailable";this.CancelCatalogMinorNavigation();
                 this.m_CameraController.Place(this.m_CameraController.Position,this.m_CameraController.Rotation);return true;
             }
-            this.m_CatalogMinorNavigation.Update(center,seconds,input.OrbitDelta.x,input.OrbitDelta.y,input.Scroll);
+            if(this.m_CatalogMinorNavigation.Moving&&this.m_CatalogMinorPlayback!=null){
+                // 移動中は Logical Timeline の時刻で進める(受け手が同じ式 SolarMinorNavigation.Update を呼ぶ)。周回・ズームは着いた後だけ。
+                this.m_CatalogMinorCenter=center;
+                this.m_CatalogMinorPlayback.Advance(seconds);this.m_CatalogMinorPlayback.Present();
+            }else{
+                this.ReleaseCatalogMinorPlayback();
+                this.m_CatalogMinorNavigation.Update(center,seconds,input.OrbitDelta.x,input.OrbitDelta.y,input.Scroll);
+            }
             this.m_CameraController.Place(this.m_CatalogMinorNavigation.Position,this.m_CameraController.Rotation);
             this.m_CameraController.AimAlong(-this.m_CatalogMinorNavigation.Offset);
             if(this.m_CatalogMinorNavigation.Moving){this.m_CameraController.SetRotation(Quaternion.Slerp(this.m_CatalogMinorStartRotation,this.m_CameraController.Rotation,(float)this.m_CatalogMinorNavigation.LookProgress));}
@@ -126,7 +141,7 @@ namespace Omni.SolarSystem{
             this.CancelCatalogMinorNavigation();
             this.StopExploration();this.m_InjectedInput=null;
             this.m_TrackTarget=null;this.m_Lighting.ForcedTarget=null;
-            this.m_PullBackStart=double.NaN;this.m_ApproachStart=double.NaN;this.EndLanding();
+            this.EndPullBack();this.m_ApproachStart=double.NaN;this.EndLanding();
             // Place は Quaternion を再正規化するため、取消では保存済み姿勢を raw のまま Free へ移す。
             var state=this.m_CameraController.Save();
             this.m_CameraController.Restore(new SolarSystemCameraController.State(SolarSystemCameraController.Mode.Free,state.Target,state.Offset,state.Position,state.Rotation,state.SpeedFactor));

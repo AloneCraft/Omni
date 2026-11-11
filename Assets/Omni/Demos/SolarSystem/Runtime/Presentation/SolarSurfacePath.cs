@@ -101,6 +101,29 @@ namespace Omni.SolarSystem{
         }
     }
 
+    /// <summary>
+    /// 宇宙での自動移動(探索の乗り換えの弧、PullBack、小天体への移動)を Logical Timeline で再生する。
+    /// 地表の準備は待たない(地表へ近づく区間は降下・着陸の経路が受け持つ)。時刻は <see cref="LogicalTimelineClock"/>(終わりで止まる)、
+    /// Timeline(手動更新の PlayableDirector)はその時刻を監督クラスへ渡すだけで、置き方は今までの式のまま監督クラスが行う。
+    /// </summary>
+    public sealed class SolarSpacePathPlayback{
+        private readonly LogicalTimelineClock m_Clock;
+        private readonly LogicalTimelineDriver m_Timeline;
+        public SolarSpacePathPlayback(string clipId,double duration,PlayableDirector director,ILogicalTimelineSink sink){
+            this.ClipId=clipId;this.m_Clock=new LogicalTimelineClock(duration);
+            if(director!=null&&sink!=null)this.m_Timeline=LogicalTimelineDriver.Create(director,sink,new[]{new LogicalTimelineClipSpec(clipId,0,duration)},"SolarSystem "+clipId);
+        }
+        public string ClipId{get;}
+        public double Seconds=>this.m_Clock.Seconds;
+        public double Duration=>this.m_Clock.Duration;
+        public bool Finished=>this.m_Clock.Finished;
+        /// <summary>実時間 dt だけ進める(録画の固定刻みを含む監督クラスの dt。以前の PullBack は壁時計の経過で、録画で早送りになっていた)。</summary>
+        public void Advance(double dt){this.m_Clock.Advance(dt);}
+        /// <summary>今の時刻を Timeline で評価し、受け手へ渡す。</summary>
+        public void Present(){this.m_Timeline?.Evaluate(this.m_Clock);}
+        public void Release(){this.m_Timeline?.Release();}
+    }
+
     /// <summary>経路の配置でカメラを天体へどう結ぶか。位置と向きの解決は同じで、カメラ制御の状態の書き方だけが違う。</summary>
     public enum SolarPathPlacement{
         /// <summary>天体固定座標に固めて天体と一緒に回す(着陸)。</summary>
