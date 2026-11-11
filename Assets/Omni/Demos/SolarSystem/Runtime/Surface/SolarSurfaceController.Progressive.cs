@@ -5,7 +5,20 @@ using UnityEngine;
 using VirtualGeometry.World;
 using L=Omni.Logical;
 namespace Omni.SolarSystem.Surface{
-    public sealed partial class SolarSurfaceController:ISolarSurfaceMotionContact{
+    public sealed partial class SolarSurfaceController:ISolarSurfaceMotionContact,ISolarSurfaceCoverage{
+        /// <summary>
+        /// 将来の視点が生成済みの葉または祖先で覆えているか(形状と upload 済みの色)。<see cref="PlanetLayerSource.ProbeDrawableCut"/> は要求・履歴を変えない。
+        /// 地表を描いていない天体(定義が無い・まだ別の天体)では true。
+        /// </summary>
+        public bool IsViewCovered(SolarBody body,in SolarMotionPose pose){
+            if(!this.TryDefinition(body,out var definition)||this.m_Definition!=definition||this.m_Terrain==null)return true;
+            Camera camera=this.m_Director!=null?this.m_Director.RenderCamera:null;
+            if(camera==null||camera.scaledPixelHeight<1||camera.scaledPixelWidth<1)return false;
+            if(!this.TryPredictionView(body,in pose,camera,out var view,out _))return false;
+            if(!this.m_Terrain.ProbeDrawableCut(in view,camera).Ready)return false;
+            var tiles=this.m_Connector?.Tiles;
+            return tiles==null||tiles.CheckDrawableCut(this.m_Terrain.DrawableCutSelection)==PlanetCellHeightStatus.Ready;
+        }
         public bool ProgressiveExplorationEnabled{get;set;}
         private static readonly PlanetCellKey[] ProgressiveRoots={PlanetCellKey.Root(0),PlanetCellKey.Root(1),PlanetCellKey.Root(2),PlanetCellKey.Root(3),PlanetCellKey.Root(4),PlanetCellKey.Root(5)};
         private SolarSurfaceDefinition m_ContactDefinition;private Double3 m_ContactDirection;
@@ -50,9 +63,21 @@ namespace Omni.SolarSystem.Surface{
         /// 到着地点の足元が登録されていれば、それが揃うまで待つ。
         /// </summary>
         private double AdvancePathMotion(SolarBody body,Camera camera,double dt,Func<double,SolarMotionPose> sample){
-            bool ready=true;
-            if(this.m_PathContactBody==body){this.EnsureContact(this.m_PathContactDirection);ready=this.m_ContactGroundKnown&&this.m_Terrain.ContactRegionsReady;}
-            return this.AdvanceCoarseMotion(body,camera,dt,sample,ready,3);
+            bool ready=true,requireContact=true;
+            if(this.m_PathContactBody==body){
+                // 足元の要求(祖先と4兄弟)は開始から出し続けて裏で作らせ、待つのは地面に近づいてから(最後の数mが粗いメッシュに入らないためのもの)。
+                // 高い所では足元は画面に映らないので、画面の覆いの判定からも足元を外す(以前は着陸の始めに 0.5〜1.0 秒止まっていた。2026-11-11)。
+                this.EnsureContact(this.m_PathContactDirection);
+                requireContact=this.PathAltitude(body,sample(dt))<PathContactRequiredAltitudeMeters;
+                if(requireContact)ready=this.m_ContactGroundKnown&&this.m_Terrain.ContactRegionsReady;
+            }
+            return this.AdvanceCoarseMotion(body,camera,dt,sample,ready,3,null,requireContact);
+        }
+        /// <summary>経路の到着地点の足元が揃うまで待ち始める高度(m、地表の基準半径から)。月の着陸では開始から約6秒で通り、残り約8秒で足元を作れる。</summary>
+        public const double PathContactRequiredAltitudeMeters=10000;
+        private double PathAltitude(SolarBody body,in SolarMotionPose pose){
+            Double3 local=SolarSystemMath.Difference(pose.Position,this.m_Director.Position(body));
+            return local.Length-this.m_Definition.ReferenceRadiusMeters;
         }
         /// <summary>
         /// 手動操作。区間の両端と中間点で、生成済みの葉または祖先が視野を覆うか(経路と同じ)に加えて、
@@ -84,24 +109,27 @@ namespace Omni.SolarSystem.Surface{
             }
             return false;
         }
-        private double AdvanceCoarseMotion(SolarBody body,Camera camera,double dt,Func<double,SolarMotionPose> sample,bool ready,int points,SolarBody? clearanceBody=null){
+        /// <param name="requireContact">false なら、画面の覆いの判定で登録済みの足元(接地点の降り道)の未完成を数えない(足元が画面に映らない高い所)。</param>
+        private double AdvanceCoarseMotion(SolarBody body,Camera camera,double dt,Func<double,SolarMotionPose> sample,bool ready,int points,SolarBody? clearanceBody=null,bool requireContact=true){
             this.m_Terrain.CancelRequiredPrediction();this.m_Connector?.Tiles?.CancelRequiredPrediction();this.m_WaitReservationGeneration=-1;this.m_RequiredWindow.Reset();
             double required=dt;string reason=null;
-            var color=this.m_Connector?.Tiles;if(color!=null){var rootStatus=color.CheckDrawableCut(ProgressiveRoots);ready&=rootStatus==PlanetCellHeightStatus.Ready;if(rootStatus==PlanetCellHeightStatus.Unavailable)reason="stream.failed";}
+            var waits=new System.Text.StringBuilder();void Wait(string why){if(waits.ToString().IndexOf(why,StringComparison.Ordinal)<0){if(waits.Length>0)waits.Append('+');waits.Append(why);}}
+            if(!ready)Wait("contact");
+            var color=this.m_Connector?.Tiles;if(color!=null){var rootStatus=color.CheckDrawableCut(ProgressiveRoots);if(rootStatus!=PlanetCellHeightStatus.Ready){ready=false;Wait("roots");}if(rootStatus==PlanetCellHeightStatus.Unavailable)reason="stream.failed";}
             for(int i=0;i<points;i++){
                 double seconds=required*i/(points-1);var pose=sample(seconds);
-                if(!this.TryPredictionView(body,in pose,camera,out var view,out double pixels)){ready=false;reason="stream.unavailable";break;}
+                if(!this.TryPredictionView(body,in pose,camera,out var view,out double pixels)){ready=false;reason="stream.unavailable";Wait("unavailable");break;}
                 if(i==0){this.SourcePixelMagnification=pixels;this.RequiredDetailStage=SolarSurfaceDetail.Stage(pixels);}
-                var cut=this.m_Terrain.ProbeDrawableCut(in view,camera);bool pointReady=cut.Ready;int tileMissing=0;
-                var tiles=this.m_Connector?.Tiles;if(tiles!=null){var status=tiles.CheckDrawableCut(this.m_Terrain.DrawableCutSelection);if(status!=PlanetCellHeightStatus.Ready){pointReady=false;tileMissing=1;}if(status==PlanetCellHeightStatus.Unavailable)reason="stream.failed";}
+                var cut=this.m_Terrain.ProbeDrawableCut(in view,camera);bool pointReady=requireContact?cut.Ready:cut.MissingRoots==0;int tileMissing=0;if(!pointReady)Wait("coverage");
+                var tiles=this.m_Connector?.Tiles;if(tiles!=null){var status=tiles.CheckDrawableCut(this.m_Terrain.DrawableCutSelection);if(status!=PlanetCellHeightStatus.Ready){pointReady=false;tileMissing=1;Wait("color");}if(status==PlanetCellHeightStatus.Unavailable)reason="stream.failed";}
                 // 手動: 始点と終点で、足元の描画中のメッシュより上にいるか(粗い祖先の内側へ入らない)。
-                if(clearanceBody.HasValue&&(i==0||i==points-1)&&!this.AboveDrawnGround(clearanceBody.Value,in pose))pointReady=false;
+                if(clearanceBody.HasValue&&(i==0||i==points-1)&&!this.AboveDrawnGround(clearanceBody.Value,in pose)){pointReady=false;Wait("clearance");}
                 ready&=pointReady;var result=new PlanetPredictionResult(cut.Drawn,cut.MissingRoots+cut.ContactIncomplete,false);
                 this.m_MotionSamples.Add(new SolarMotionSampleDiagnostics(seconds,result,0,tileMissing,false,pointReady,true));
             }
             if(this.m_Terrain.DrawError!=null){ready=false;reason="stream.failed";}
             if(reason=="stream.failed"||reason=="stream.unavailable")this.MotionFailure="Progressive surface data or drawable cut is unavailable.";
-            this.ReadyMotionSeconds=ready?required:0;this.MotionStatus=ready?null:reason??"stream.wait";
+            this.ReadyMotionSeconds=ready?required:0;this.MotionStatus=ready?null:reason??"stream.wait";this.MotionWaitReason=ready?null:waits.ToString();
             if(ready)this.RecordPreparationReady();
             double now=Time.realtimeSinceStartupAsDouble;
             if(!ready||this.m_Terrain.VisibleGenerationPending)this.CancelOptionalMotionPrefetch();

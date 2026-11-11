@@ -87,7 +87,7 @@ namespace Omni.SolarSystem.Editor{
             s_Director=director;s_Surface=surface;s_Body=body;
             s_Folder=Path.Combine(SolarSystemAutomation.LogFolder,"LandingProfile",DateTime.Now.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture));
             Directory.CreateDirectory(s_Folder);
-            s_Frames.Clear();s_Csv=new StringBuilder("frame,realSeconds,dt,landingElapsed,advance,waiting,status,readySeconds,rate,altitudeMeters,builtCells,cellsInFlight\n");
+            s_Frames.Clear();s_Csv=new StringBuilder("frame,realSeconds,dt,landingElapsed,advance,waiting,status,readySeconds,rate,altitudeMeters,builtCells,cellsInFlight,waitReason\n");
             s_Phase=Phase.ToEarth;s_PhaseStart=Time.realtimeSinceStartupAsDouble;s_SettleAt=-1;s_LastFrame=-1;
             director.JumpTo(SolarBody.Earth);
             EditorApplication.update-=Tick;EditorApplication.update+=Tick;
@@ -130,7 +130,7 @@ namespace Omni.SolarSystem.Editor{
             if(advance>1e-9)s_LastProgress=now;
             var terrain=s_Surface.Terrain;
             double altitude=SolarSystemMath.Difference(s_Director.CameraController.Position,s_Director.Position(s_Body)).Length-s_Director.Radius(s_Body);
-            s_Csv.Append(FormattableString.Invariant($"{Time.frameCount},{now-s_PhaseStart:R},{dt:R},{elapsed:R},{advance:R},{waiting},{status},{s_Surface.ReadyMotionSeconds:R},{s_Surface.Rate:R},{altitude:R},{terrain.BuiltCells},{terrain.CellsInFlight}\n"));
+            s_Csv.Append(FormattableString.Invariant($"{Time.frameCount},{now-s_PhaseStart:R},{dt:R},{elapsed:R},{advance:R},{waiting},{status},{s_Surface.ReadyMotionSeconds:R},{s_Surface.Rate:R},{altitude:R},{terrain.BuiltCells},{terrain.CellsInFlight},{s_Surface.MotionWaitReason}\n"));
             s_Previous=now;s_PreviousElapsed=elapsed;
             if(elapsed>=SolarSystemDirector.LandingSeconds-1e-6){Finish("completed");return;}
             if(!string.IsNullOrEmpty(s_Director.LandingFailure)){Finish("landing failure: "+s_Director.LandingFailure);return;}

@@ -737,7 +737,8 @@ namespace Omni.SolarSystem{
         private void WriteCamera(){
             if(this.m_CameraPose==null){return;}
             this.m_CameraPose.LocalPosition=this.m_CameraController.Position;
-            this.m_CameraPose.LocalRotation=SolarSystemMath.Rotation(this.m_CameraController.Rotation);
+            // 画面に映す向き(待ちの演出の角度を重ねた向き)。カメラ制御の向きは移動・先読みに使い、ここでは変えない。
+            this.m_CameraPose.LocalRotation=SolarSystemMath.Rotation(this.m_CameraController.RenderRotation);
             this.m_CameraPose.SyncUnityTransform();
         }
 

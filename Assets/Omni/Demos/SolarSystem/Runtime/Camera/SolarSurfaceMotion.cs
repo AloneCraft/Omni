@@ -35,6 +35,38 @@ namespace Omni.SolarSystem{
         /// <summary>1つの将来の視点を先読みする。受けて要求を出せたら true、休止中・容量不足・別の天体なら false。</summary>
         bool Prefetch(SolarBody body,in SolarMotionPose pose,double slackSeconds);
     }
+    /// <summary>将来の視点の画面が、生成済みの地形(粗い祖先を含む)で覆えているか。要求・予約はしない(読み取りだけ)。</summary>
+    public interface ISolarSurfaceCoverage{
+        /// <summary>覆えていれば true。地表を描いていない天体・距離では true(地形が要らない)。</summary>
+        bool IsViewCovered(SolarBody body,in SolarMotionPose pose);
+    }
+    /// <summary>
+    /// 地表の生成を待つ間の演出: 視線を少しずつ上げて(地平線・空の側へ)止まった印象を和らげ、待ちが解けたら元へ戻す。
+    /// 動かす先の向きは、画面が地形で覆えていることを確かめてからだけ使う(穴を見せない)。利用者が視線を動かしたら、その場でやめる。
+    /// 角度は「今のカメラの向きに足している量」で、手動操作では向きへ直接足し、自動移動では毎フレームの経路の向きへ重ねる。
+    /// </summary>
+    public sealed class SolarWaitTilt{
+        /// <summary>上げる・戻す速さ(度/秒)と、上げる最大の角度(度)。</summary>
+        public const double DegreesPerSecond=4,MaximumDegrees=10;
+        /// <summary>今足している角度(度、上向きが正)。</summary>
+        public double Degrees{get;private set;}
+        /// <summary>
+        /// 待っていれば最大へ、待っていなければ 0 へ、<paramref name="dt"/> 秒分だけ寄せる。<paramref name="covered"/> が次の角度を覆えないと答えたら動かさない。
+        /// 動いた量(度)を返す。
+        /// </summary>
+        public double Step(bool waiting,double dt,Func<double,bool> covered){
+            if(!double.IsFinite(dt)||dt<0)throw new ArgumentOutOfRangeException(nameof(dt));
+            double target=waiting?MaximumDegrees:0,step=DegreesPerSecond*dt;
+            double next=this.Degrees<target?Math.Min(target,this.Degrees+step):Math.Max(target,this.Degrees-step);
+            if(next==this.Degrees)return 0;
+            if(covered!=null&&!covered(next))return 0;
+            double delta=next-this.Degrees;this.Degrees=next;return delta;
+        }
+        /// <summary>利用者が視線を動かした: 今の向きを利用者のものとして残し、演出をやめる。</summary>
+        public void Cancel(){this.Degrees=0;}
+        /// <summary>向きを上へ <paramref name="degrees"/> 度回した向き(カメラの右の軸まわり)。</summary>
+        public static Quaternion Pitch(Quaternion rotation,double degrees)=>rotation*Quaternion.Euler(-(float)degrees,0,0);
+    }
     /// <summary>自動探索を有限に終了できる地表経路の失敗。既存の移動提供元への追加実装は要求しない。</summary>
     public interface ISolarSurfaceMotionFailure{
         string MotionFailure{get;}

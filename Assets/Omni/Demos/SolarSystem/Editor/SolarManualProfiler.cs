@@ -26,7 +26,7 @@ namespace Omni.SolarSystem.Editor{
         private static bool s_Strict,s_PreviousProgressive;
         private static SolarSystemDirector s_Director;
         private static SolarSurfaceController s_Surface;
-        private static double s_PhaseStart,s_SettleAt,s_Previous;
+        private static double s_PhaseStart,s_Previous;
         private static int s_LastFrame,s_BuiltStart;
         private static readonly List<(double dt,double requested,double moved,bool waiting)> s_Frames=new List<(double,double,double,bool)>();
         private static StringBuilder s_Csv;
@@ -44,8 +44,8 @@ namespace Omni.SolarSystem.Editor{
             s_Director=director;s_Surface=surface;s_Body=body;s_Strict=strict;
             s_Folder=Path.Combine(SolarSystemAutomation.LogFolder,"ManualProfile",DateTime.Now.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture)+(strict?"-strict":"-coarse"));
             Directory.CreateDirectory(s_Folder);
-            s_Frames.Clear();s_Csv=new StringBuilder("frame,realSeconds,dt,requestedSpeed,movedSpeed,waiting,status,altitudeMeters,builtCells,cellsInFlight\n");
-            s_Phase=Phase.ToBody;s_PhaseStart=Time.realtimeSinceStartupAsDouble;s_SettleAt=-1;s_LastFrame=-1;
+            s_Frames.Clear();s_Csv=new StringBuilder("frame,realSeconds,dt,requestedSpeed,movedSpeed,waiting,status,altitudeMeters,builtCells,cellsInFlight,waitTiltDegrees\n");
+            s_Phase=Phase.ToBody;s_PhaseStart=Time.realtimeSinceStartupAsDouble;s_LastFrame=-1;
             director.JumpTo(body);
             EditorApplication.update-=Tick;EditorApplication.update+=Tick;
             return "manual profile started body="+body+" policy="+(strict?"strict":"coarse")+" folder="+s_Folder;
@@ -86,7 +86,7 @@ namespace Omni.SolarSystem.Editor{
             s_Frames.Add((dt,camera.RequestedSpeed,camera.LastSpeed,waiting));
             var terrain=s_Surface.Terrain;
             double altitude=SolarSystemMath.Difference(camera.Position,s_Director.Position(s_Body)).Length-s_Director.Radius(s_Body);
-            s_Csv.Append(FormattableString.Invariant($"{Time.frameCount},{now-s_PhaseStart:R},{dt:R},{camera.RequestedSpeed:R},{camera.LastSpeed:R},{waiting},{status},{altitude:R},{terrain.BuiltCells},{terrain.CellsInFlight}\n"));
+            s_Csv.Append(FormattableString.Invariant($"{Time.frameCount},{now-s_PhaseStart:R},{dt:R},{camera.RequestedSpeed:R},{camera.LastSpeed:R},{waiting},{status},{altitude:R},{terrain.BuiltCells},{terrain.CellsInFlight},{camera.WaitTiltDegrees:R}\n"));
             if(now-s_PhaseStart>=MoveSeconds)Finish("completed");
         }
 

@@ -212,6 +212,10 @@ namespace Omni.SolarSystem{
         private float m_PendingZoom;
         private Vector2 m_PendingOrbit;
         private bool m_ManualMotionActive;
+        /// <summary>手動操作で地表の生成を待つ間、視線を少し上げる演出(<see cref="SolarWaitTilt"/>)。</summary>
+        private readonly SolarWaitTilt m_WaitTilt=new SolarWaitTilt();
+        /// <summary>手動操作の待ちの演出で今足している角度(度、診断用)。</summary>
+        public double WaitTiltDegrees=>this.m_WaitTilt.Degrees;
         public double RequestedSpeed{get;private set;}
         /// <summary>UIの要求経路と予測を分離し、停止中も同じ移動意図を先読みする。</summary>
         public void Update(SolarSystemInputSnapshot input,IBodyState bodies){
@@ -230,11 +234,12 @@ namespace Omni.SolarSystem{
             if(this.m_Mode!=Mode.Travel&&input.Move.sqrMagnitude<1e-8f&&input.Scroll==0&&input.OrbitDelta==Vector2.zero){
                 this.UpdateUnconstrained(input,bodies);this.LastSpeed=0;this.RequestedSpeed=0;
                 if(this.m_ManualMotionActive){motion.CancelMotion();this.m_ManualMotionActive=false;}
+                // 止まったら、待ちの演出で上げた視線を(覆えている範囲で)元へ戻す。
+                this.StepWaitTilt(this.ManualBody(bodies),false,input.LookDelta!=Vector2.zero,dt,bodies);
                 return;
             }
             this.m_ManualMotionActive=true;
-            SolarBody body=this.m_Target;
-            if(this.m_Mode==Mode.Free)this.SurfaceAltitude(this.m_Position,bodies,out body);
+            SolarBody body=this.ManualBody(bodies);
             if(this.m_PredictionCamera==null)this.m_PredictionCamera=(SolarSystemCameraController)this.MemberwiseClone();
             SolarMotionPose Sample(double seconds){
                 var prediction=this.m_PredictionCamera;prediction.CopyPredictionState(this);
@@ -252,8 +257,35 @@ namespace Omni.SolarSystem{
             this.UpdateUnconstrained(accepted,bodies);
             this.m_PendingZoom-=accepted.Scroll;this.m_PendingOrbit-=accepted.OrbitDelta;
             this.LastSpeed=this.RequestedSpeed*fraction;
+            // 地表の生成を待って進めなかった間は、覆えている範囲で視線を少し上げる(待ちが解けたら戻す)。旅行は経路が向きを決めるので重ねない。
+            bool waiting=this.m_Mode!=Mode.Travel&&fraction<.999&&!string.IsNullOrEmpty(motion.MotionStatus);
+            this.StepWaitTilt(body,waiting,input.LookDelta!=Vector2.zero,dt,bodies);
             void motionReset(){(this.Surface as ISolarSurfaceMotion)?.CancelMotion();}
         }
+        private SolarBody ManualBody(IBodyState bodies){
+            SolarBody body=this.m_Target;
+            if(this.m_Mode==Mode.Free)this.SurfaceAltitude(this.m_Position,bodies,out body);
+            return body;
+        }
+        /// <summary>
+        /// 待ちの演出を1フレーム進める(手動操作と、監督クラスの自動移動から呼ぶ)。角度は画面に映す向き(<see cref="RenderRotation"/>)にだけ重ね、
+        /// カメラ制御の向き(移動の向き・先読み・進んでよいかの判定)には入れない(視線を上げても進む向きは上へ曲がらない)。
+        /// 利用者が視線を動かしたら、その時の見た目の向きを利用者の向きとして引き継いでやめる。
+        /// </summary>
+        public void StepWaitTilt(SolarBody body,bool waiting,bool userLooked,double dt,IBodyState bodies){
+            if(userLooked){this.ReleaseWaitTilt();return;}
+            if(!waiting&&this.m_WaitTilt.Degrees<=0)return;
+            Q current=this.m_Rotation;
+            var coverage=this.Surface as ISolarSurfaceCoverage;
+            this.m_WaitTilt.Step(waiting,dt,next=>coverage==null||coverage.IsViewCovered(body,new SolarMotionPose(this.m_Position,SolarWaitTilt.Pitch(current,next))));
+        }
+        /// <summary>演出をやめ、今の見た目の向きをカメラ制御の向きとして残す。</summary>
+        public void ReleaseWaitTilt(){
+            if(this.m_WaitTilt.Degrees>0)this.SetRotation(SolarWaitTilt.Pitch(this.m_Rotation,this.m_WaitTilt.Degrees));
+            this.m_WaitTilt.Cancel();
+        }
+        /// <summary>画面に映す向き。カメラ制御の向きに、待ちの演出の角度を重ねたもの。</summary>
+        public Q RenderRotation=>this.m_WaitTilt.Degrees>0?SolarWaitTilt.Pitch(this.m_Rotation,this.m_WaitTilt.Degrees):this.m_Rotation;
         private void CopyPredictionState(SolarSystemCameraController source){this.m_Position=source.m_Position;this.m_Rotation=source.m_Rotation;this.m_Mode=source.m_Mode;this.m_Target=source.m_Target;this.m_Offset=source.m_Offset;this.m_TravelStartOffset=source.m_TravelStartOffset;this.m_TravelEndOffset=source.m_TravelEndOffset;this.m_TravelStartRotation=source.m_TravelStartRotation;this.m_TravelElapsed=source.m_TravelElapsed;this.m_TravelDuration=source.m_TravelDuration;this.m_RingTravel=source.m_RingTravel;this.m_GasInteriorAllowed=source.m_GasInteriorAllowed;this.m_RingStartLocal=source.m_RingStartLocal;this.m_RingOffset=source.m_RingOffset;this.m_RingRadius=source.m_RingRadius;this.m_RingEndDistance=source.m_RingEndDistance;this.m_SpeedFactor=source.m_SpeedFactor;this.m_FreeMotionSpeed=source.m_FreeMotionSpeed;this.m_BodyLocked=source.m_BodyLocked;this.m_LocalOffset=source.m_LocalOffset;this.m_LocalRotation=source.m_LocalRotation;this.m_RingFreeLocked=source.m_RingFreeLocked;this.m_RingFreeCarryWeight=source.m_RingFreeCarryWeight;this.m_RingFreeLocal=source.m_RingFreeLocal;this.m_RingFreeRotation=source.m_RingFreeRotation;this.Surface=source.Surface;this.Frames=source.Frames;this.CloudApproachEnabled=source.CloudApproachEnabled;this.MinimumAltitudeFraction=source.MinimumAltitudeFraction;}
         /// <summary>Directorの自動経路も手動と同じ地表生成ゲートを通す。</summary>
         public double AdvanceSurfacePath(SolarBody body,double dt,Func<double,SolarMotionPose> sample){

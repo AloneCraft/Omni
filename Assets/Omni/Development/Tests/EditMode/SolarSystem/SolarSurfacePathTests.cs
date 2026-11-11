@@ -181,4 +181,36 @@ namespace Omni.SolarSystem.Tests{
             Assert.That(playback.Sample(playback.Elapsed).Position,Is.EqualTo(camera.Position));
         }
     }
+    /// <summary>待ちの間に視線を少し上げる演出: 待つ間は上げ、待ちが解けたら戻し、覆えない向きへは動かず、利用者の操作でやめる。</summary>
+    public sealed class SolarWaitTiltTests{
+        [Test]public void ItRisesWhileWaitingAndReturnsAfterwardsWithinTheLimit(){
+            var tilt=new SolarWaitTilt();
+            Assert.That(tilt.Step(true,1,null),Is.EqualTo(SolarWaitTilt.DegreesPerSecond).Within(1e-12));
+            for(int i=0;i<10;i++)tilt.Step(true,1,null);
+            Assert.That(tilt.Degrees,Is.EqualTo(SolarWaitTilt.MaximumDegrees),"never beyond the limit");
+            Assert.That(tilt.Step(false,1,null),Is.EqualTo(-SolarWaitTilt.DegreesPerSecond).Within(1e-12));
+            for(int i=0;i<10;i++)tilt.Step(false,1,null);
+            Assert.That(tilt.Degrees,Is.Zero,"returns to the user's direction");
+            Assert.That(tilt.Step(false,1,null),Is.Zero,"nothing to do when not waiting");
+        }
+        [Test]public void ItNeverMovesToAnUncoveredDirection(){
+            var tilt=new SolarWaitTilt();
+            Assert.That(tilt.Step(true,1,_=>false),Is.Zero);Assert.That(tilt.Degrees,Is.Zero);
+            tilt.Step(true,1,_=>true);
+            double held=tilt.Degrees;
+            Assert.That(tilt.Step(false,1,next=>next>=held),Is.Zero,"the lower direction is not covered yet, so the view stays up (no hole)");
+            Assert.That(tilt.Degrees,Is.EqualTo(held));
+        }
+        [Test]public void TheUserTakesOverImmediately(){
+            var tilt=new SolarWaitTilt();tilt.Step(true,1,null);
+            tilt.Cancel();
+            Assert.That(tilt.Degrees,Is.Zero,"the current view becomes the user's own; no automatic return");
+            Assert.Throws<ArgumentOutOfRangeException>(()=>tilt.Step(true,-1,null));
+        }
+        [Test]public void PitchRaisesTheViewAboutTheCameraRightAxis(){
+            var up=SolarWaitTilt.Pitch(Q.identity,10)*Vector3.forward;
+            Assert.That(up.y,Is.GreaterThan(0),"a positive tilt looks up");
+            Assert.That(Vector3.Angle(Vector3.forward,up),Is.EqualTo(10).Within(1e-3));
+        }
+    }
 }

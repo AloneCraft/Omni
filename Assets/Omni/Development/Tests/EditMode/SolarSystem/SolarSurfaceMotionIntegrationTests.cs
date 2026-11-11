@@ -36,6 +36,20 @@ namespace Omni.SolarSystem.Tests{
         [Test]public void StreamingStopDoesNotBlockLooking(){var p=new Probe();var c=Camera(p);var before=c.Position;var rotation=c.Rotation;c.Update(new SolarSystemInputSnapshot{DeltaTime=.1f,Move=Vector3.forward,LookDelta=new Vector2(30,10)},p);Assert.That(c.Position,Is.EqualTo(before));Assert.That(c.Rotation,Is.Not.EqualTo(rotation));}
         [Test]public void ReversingWheelIntentDoesNotReplayTheBlockedForwardZoom(){var p=new Probe();var c=Camera(p);var before=c.Position;c.Update(new SolarSystemInputSnapshot{DeltaTime=.1f,Scroll=4},p);p.Allowed=1;c.Update(new SolarSystemInputSnapshot{DeltaTime=.1f,Scroll=-1},p);Assert.That(SolarSystemMath.Read(c.Position).Length,Is.GreaterThan(SolarSystemMath.Read(before).Length));}
         [Test]public void AutomaticPathClockStopsAndThenResumes(){var p=new Probe();var c=Camera(p);SolarMotionPose Path(double t)=>new SolarMotionPose(SolarSystemMath.Vector(t,0,-1738400),Quaternion.identity);Assert.That(c.AdvanceSurfacePath(SolarBody.Moon,.1,Path),Is.Zero);Assert.That(p.Future.Position,Is.EqualTo(Path(1).Position));p.Allowed=1;Assert.That(c.AdvanceSurfacePath(SolarBody.Moon,.1,Path),Is.EqualTo(.1));}
+        [Test]public void TheWaitTiltRaisesOnlyTheRenderedViewNotTheMoveDirection(){
+            // 生成待ちの間の演出は画面に映す向きにだけ重ね、移動の向き・先読み(予測)には入れない。利用者が視線を動かしたら見た目の向きを引き継いでやめる。
+            var p=new Probe();var c=Camera(p);var rotation=c.Rotation;var input=new SolarSystemInputSnapshot{DeltaTime=.5f,Move=Vector3.forward};
+            c.Update(input,p);var future=p.Future.Position;
+            Assert.That(c.WaitTiltDegrees,Is.GreaterThan(0),"the view rises while the surface keeps the camera waiting");
+            Assert.That(c.Rotation,Is.EqualTo(rotation),"the controlled rotation (move direction) is unchanged");
+            Assert.That(Quaternion.Angle(c.RenderRotation,rotation),Is.EqualTo((float)c.WaitTiltDegrees).Within(1e-3f));
+            c.Update(input,p);
+            Assert.That(p.Future.Position,Is.EqualTo(future),"the prediction still uses the user's direction");
+            var shown=c.RenderRotation;
+            c.Update(new SolarSystemInputSnapshot{DeltaTime=.5f,Move=Vector3.forward,LookDelta=new Vector2(0,.001f)},p);
+            Assert.That(c.WaitTiltDegrees,Is.Zero);
+            Assert.That(Quaternion.Angle(c.RenderRotation,shown),Is.LessThan(.5f),"the view the user saw becomes their own (no snap back)");
+        }
         [Test]public void PreviewAndPlacementUseTheSameGroundAndBodyFrame(){var p=new Probe();var c=Camera(p);var direction=new Double3(.2,.4,.8).Normalized;var forward=new Double3(1,0,0);var up=direction;var preview=c.PreviewOnSurface(SolarBody.Moon,direction,200,forward,up,p);c.PlaceOnSurface(SolarBody.Moon,direction,200,forward,up,p);Assert.That(c.Position,Is.EqualTo(preview.Position));Assert.That(Quaternion.Angle(c.Rotation,preview.Rotation),Is.LessThan(.001f));}
         [Test]public void IdleManualUpdateDoesNotResetTheAutomaticPathClock(){var p=new Probe();var c=Camera(p);SolarMotionPose Path(double t)=>new SolarMotionPose(SolarSystemMath.Vector(t,0,-1738400),Quaternion.identity);c.AdvanceSurfacePath(SolarBody.Moon,.1,Path);int before=p.Cancels;c.Update(new SolarSystemInputSnapshot{DeltaTime=.1f},p);Assert.That(p.Cancels,Is.EqualTo(before));}
         [Test]public void TravelAndAutomaticPathsAskForPathMotionWhileManualInputDoesNot(){

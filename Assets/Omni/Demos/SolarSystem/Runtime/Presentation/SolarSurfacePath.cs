@@ -143,6 +143,8 @@ namespace Omni.SolarSystem{
         private readonly SolarPathPlacement m_Placement;
         // 地面の高さの追従(解決側の唯一の状態)。実測が下がった分だけ上に残し、時定数で 0 へ寄せる。Seek・作り直しで 0 から。
         private double m_GroundLag,m_PlacedGround=double.NaN,m_LastDelta;
+        // 地表の生成を待っているか(待ちの演出はカメラ制御が画面に映す向きにだけ重ねる。予測・配置の向きには入れない)。
+        private bool m_Waiting;private double m_TiltDelta;
 
         /// <param name="fallbackAdvance">地表が移動許可を持たないとき(テスト用の地表など)、要求秒数から進める秒数を返す。</param>
         public SolarSurfacePathPlayback(ILogicalPath path,SolarBody body,string clipId,SolarSystemCameraController camera,SolarSystemCameraController.IBodyState bodies,PlayableDirector director,ILogicalTimelineSink sink,Func<double,double> fallbackAdvance,SolarPathPlacement placement=SolarPathPlacement.Surface){
@@ -168,8 +170,11 @@ namespace Omni.SolarSystem{
         /// <summary>実時間 dt を要求し、許可された秒数だけ進める。先読みする長さは地表の実測の生成遅延に合わせる。</summary>
         public double Advance(double dt){
             if(this.m_Camera.Surface is ISolarSurfaceMotion motion&&double.IsFinite(motion.HorizonSeconds)&&motion.HorizonSeconds>=0)this.m_Player.HorizonSeconds=motion.HorizonSeconds;
-            this.m_LastDelta=dt;
-            return this.m_Player.Advance(dt);
+            this.m_LastDelta=dt;this.m_TiltDelta=dt;
+            double step=this.m_Player.Advance(dt);
+            double requested=Math.Min(dt,Math.Max(0,this.Path.Duration-(this.Elapsed-step)));
+            this.m_Waiting=requested>0&&step<requested*.999&&!string.IsNullOrEmpty((this.m_Camera.Surface as ISolarSurfaceMotion)?.MotionStatus);
+            return step;
         }
         /// <summary>今の時刻を Timeline で評価し、受け手(監督クラス)へ渡す。Timeline が無ければ何もしない。</summary>
         public void Present(){this.m_Timeline?.Evaluate(this.Elapsed);}
@@ -192,6 +197,9 @@ namespace Omni.SolarSystem{
             this.m_Camera.ResolveSurfaceAt(body,direction,this.m_PlacedGround,altitude,rotation,this.m_Bodies,out Double3 offset,out L.Vector3 position,out Q world);
             if(this.m_Placement==SolarPathPlacement.Surface)this.m_Camera.PlaceResolvedOnSurface(body,offset,position,world);
             else this.m_Camera.PlaceResolvedRelative(body,offset,world,this.m_Bodies);
+            // 生成を待っている間は、覆えている範囲で画面の視線を少し上げる(待ちが解けたら戻す)。経路の向きは変えない。
+            this.m_Camera.StepWaitTilt(body,this.m_Waiting,false,this.m_TiltDelta,this.m_Bodies);
+            this.m_TiltDelta=0;
         }
         /// <summary>意図の予測。<paramref name="ahead"/> 秒先では、地面の追従の残りを時定数で減らして当てる。</summary>
         public SolarMotionPose Preview(in LogicalPathIntent intent,double ahead=0){

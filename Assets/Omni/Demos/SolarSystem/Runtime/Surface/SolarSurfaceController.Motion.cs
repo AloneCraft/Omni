@@ -41,6 +41,12 @@ namespace Omni.SolarSystem.Surface{
         public string MotionFailure{get;private set;}
         /// <summary>HUD用の文言ID。内部データの診断文字列をそのまま利用者へ表示しない。</summary>
         public string MotionStatus{get;private set;}
+        /// <summary>
+        /// 直前の移動許可で待った理由(診断用、計測の記録だけが読む)。待っていなければ null。複数あれば '+' でつなぐ:
+        /// surface(地表の準備・切替の前)、contact(到着地点の足元)、roots(6面の根の色)、coverage(画面の覆い)、color(色の upload)、
+        /// clearance(足元の描画中のメッシュとの間隔)、unavailable(視点を作れない)、required(従来の厳しい判定の必須区間)。
+        /// </summary>
+        public string MotionWaitReason{get;private set;}
         public double ReadyMotionSeconds{get;private set;}
         public double SourcePixelMagnification{get;private set;}
         public int RequiredDetailStage{get;private set;}
@@ -57,7 +63,7 @@ namespace Omni.SolarSystem.Surface{
             using var measure=SolarExecutionMarkers.Advance.Auto();
             if(sample==null)throw new ArgumentNullException(nameof(sample));
             if(!double.IsFinite(deltaSeconds)||deltaSeconds<0)throw new ArgumentOutOfRangeException(nameof(deltaSeconds));
-            this.m_MotionSamples.Clear();this.RequiredObservationStart=0;this.ReadyMotionSeconds=0;this.MotionFailure=null;
+            this.m_MotionSamples.Clear();this.RequiredObservationStart=0;this.ReadyMotionSeconds=0;this.MotionFailure=null;this.MotionWaitReason=null;
             if(kind==SolarMotionKind.Manual)this.ClearPathContact();
             if(deltaSeconds==0)return 0;
             Camera camera=this.m_Director!=null?this.m_Director.RenderCamera:null;
@@ -78,7 +84,7 @@ namespace Omni.SolarSystem.Surface{
             }
             if(this.m_PreparationDefinition!=definition){this.m_PreparationDefinition=definition;this.m_PreparationRequested=Time.realtimeSinceStartupAsDouble;this.m_PreparationReady=-1;}
             if(camera==null||camera.scaledPixelHeight<1||camera.scaledPixelWidth<1||this.m_Definition!=definition||!this.Readiness.MotionObservationReady){
-                this.MotionStatus=!string.IsNullOrEmpty(this.Failure)?"stream.failed":"stream.wait";
+                this.MotionStatus=!string.IsNullOrEmpty(this.Failure)?"stream.failed":"stream.wait";this.MotionWaitReason="surface";
                 return this.m_MotionProgress.AdvanceRequired(deltaSeconds,0);
             }
             if(this.m_MotionDefinition!=definition||this.m_MotionCamera!=camera){this.CancelMotion();this.m_MotionDefinition=definition;this.m_MotionCamera=camera;}
