@@ -63,17 +63,19 @@ namespace Omni.SolarSystem.Surface{
         /// 到着地点の足元が登録されていれば、それが揃うまで待つ。
         /// </summary>
         private double AdvancePathMotion(SolarBody body,Camera camera,double dt,Func<double,SolarMotionPose> sample){
-            bool ready=true,requireContact=true;
-            if(this.m_PathContactBody==body){
-                // 足元の要求(祖先と4兄弟)は開始から出し続けて裏で作らせ、待つのは地面に近づいてから(最後の数mが粗いメッシュに入らないためのもの)。
-                // 高い所では足元は画面に映らないので、画面の覆いの判定からも足元を外す(以前は着陸の始めに 0.5〜1.0 秒止まっていた。2026-11-11)。
-                this.EnsureContact(this.m_PathContactDirection);
-                requireContact=this.PathAltitude(body,sample(dt))<PathContactRequiredAltitudeMeters;
-                if(requireContact)ready=this.m_ContactGroundKnown&&this.m_Terrain.ContactRegionsReady;
+            bool ready=true;
+            // 到着地点の足元(最大の細かさの接地の領域)は、地面に近づいてから登録して待つ(最後の数mが粗いメッシュに入らないためのもの)。
+            // 遠くから待つと、地表が近景になるまで足元は揃わず、近づけないので移動が止まったままになった(金星へ 9.9 半径で停止)。
+            // 遠くから登録だけして待たないと、足元の領域を含む将来の視点のセル選び(任意の先読みの PlanetLayerSource.Predict)が戻らず Editor が固まった
+            // (月・金星への経路の途中、高さ約 5,000〜7,000 km。2026-11-11)。
+            // 高い所では、前の着陸などで登録したままの足元も外す(同じ理由で先読みが固まらないように)。
+            if(this.PathAltitude(body,sample(dt))>=PathContactRequiredAltitudeMeters)this.ReleaseProgressiveContact();
+            else if(this.m_PathContactBody==body){
+                this.EnsureContact(this.m_PathContactDirection);ready=this.m_ContactGroundKnown&&this.m_Terrain.ContactRegionsReady;
             }
-            return this.AdvanceCoarseMotion(body,camera,dt,sample,ready,3,null,requireContact);
+            return this.AdvanceCoarseMotion(body,camera,dt,sample,ready,3);
         }
-        /// <summary>経路の到着地点の足元が揃うまで待ち始める高度(m、地表の基準半径から)。月の着陸では開始から約6秒で通り、残り約8秒で足元を作れる。</summary>
+        /// <summary>経路の到着地点の足元を登録して待ち始める高度(m、地表の基準半径から)。月の着陸では開始から約6秒で通り、残り約8秒で足元を作れる。</summary>
         public const double PathContactRequiredAltitudeMeters=10000;
         private double PathAltitude(SolarBody body,in SolarMotionPose pose){
             Double3 local=SolarSystemMath.Difference(pose.Position,this.m_Director.Position(body));

@@ -24,7 +24,7 @@ Windows Editorの初回全8完走と、Mercury / Venus / Earth / Marsの観測�
 
 ### 着陸・旅行への拡張（2026-11-10）
 
-同じ環境（`ProgressiveExplorationEnabled`）で、経路が開始時に決まっている移動（着陸、旅行＝カタログのFrame／CloseView、JumpTo、BeginApproach）にも粗い進行を使う（`SolarMotionKind.Path`）。横へ回り込む区間があるため、区間の両端と中間点の3点で、生成済みの葉または祖先が視野を覆うかと色のupload済み祖先を確かめる。着陸は到着方向を先行準備（`SetPrewarmArrival`）し、その足元を最大LODの接地点として登録し（`SetMotionContact`）、接地pathが揃うまで待つ。地表が失敗を返したら着陸を有限に終える（`LandingFailure`）。手動操作の扱いは次の節。
+同じ環境（`ProgressiveExplorationEnabled`）で、経路が開始時に決まっている移動（着陸、旅行＝カタログのFrame／CloseView、JumpTo、BeginApproach）にも粗い進行を使う（`SolarMotionKind.Path`）。横へ回り込む区間があるため、区間の両端と中間点の3点で、生成済みの葉または祖先が視野を覆うかと色のupload済み祖先を確かめる。着陸は到着方向を先行準備（`SetPrewarmArrival`）し、その足元を最大LODの接地点として登録し（`SetMotionContact`）、接地pathが揃うまで待つ。足元の登録と待ちは、地表から高さ10 km未満（`PathContactRequiredAltitudeMeters`）になってから行い、それより高い所では前に登録した足元も外す。遠くから待つと地表が近景になるまで足元が揃わず、移動が止まったままになった（金星へ9.9半径）。遠くから登録だけして待たないと、足元の領域を含む将来の視点のセル選び（任意の先読みの `PlanetLayerSource.Predict`）が戻らずEditorが固まった（2026-11-11）。後者の、セル選びが戻らない理由そのものは未解明。地表が失敗を返したら着陸を有限に終える（`LandingFailure`）。手動操作の扱いは次の節。
 
 月への着陸（地球から月へ移動→着陸、`landing-profile:Moon`）は、予定14秒に対し146.2秒→15.2秒（待ち12／297フレーム、最長停止0.51秒、着陸中の生成4,026枚）。最終の細かさで揃えるまで待つ従来方式では、15,085枚・全worker 6本で最短18.7秒かかり、先読みだけでは14秒に届かなかった。同じ計測で、準備済み区間の残り（数ms）だけを次フレームの許可にしていた持ち越しも、残りを捨てて現在位置から予約し直すよう変更した（`SolarRequiredWindow`）。
 
