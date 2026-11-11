@@ -16,6 +16,16 @@ Grass の開始前拒否と要求状態の回帰は `run-editmode-tests:Omni.Edi
 
 撮影の準備では、診断のため一時的に増やしたフレーム数や待機時間を恒久条件へ残さず、実際の資源・深度テクスチャ・GPU出力・必要な更新が成立したことを観測します。既に合格した切り分けを別の境界試験へすべて持ち込まず、入力が一致する証拠を参照して未確認の工程へ絞ります。共通巨大座標の比較では、Cameraと対象の所有者の両方が同じLogical移動の対象であることと、移動後/復元後のraw値を必須とします。一部の対象だけを移動した画像は共通座標の合格証拠にしません。
 
+## 開発EditorのMCP接続先
+
+画面付きの開発Editorは、起動直後に専有メモリが数GiB増えることがありました。原因は Unity AI Assistant 2.20.0-pre.1 の MCP ブリッジです。ブリッジは接続先を共有フォルダー `~/.unity/mcp/connections` へ登録し、開いている全チャットの `relay --mcp` が一斉に接続します。Editor は接続ごとに相手の実行ファイル全体を読んで署名を調べ、そのたびにファイルの約4.4〜5倍のメモリを使います（relay 約100MB で約0.47GiB、`claude.exe` 約338MB で約1.4GiB。4.5GiB 到達時点の領域にも実行ファイルの写しを確認）。接続が来なければ増えません。
+
+`OmniMcpDiscoveryScope`（`Assets/Omni/Development/Tools/Editor/ProjectMaintenance`、開発プロジェクトだけ）が、画面付きの Editor で登録先を `Library/OmniMcpDiscovery/.unity/mcp/connections` へ移します。共有の登録は無くなるので、起動直後の一斉接続は来ません。画面なしの実行、インポート用の子プロセス、`UNITY_MCP_STATUS_DIR` を明示した起動は対象外で、画面なしの実行は従来どおり `UNITY_MCP_DISABLE_BATCH=1` で接続を止めます。
+
+この Editor へ MCP でつなぐときだけ、relay を `USERPROFILE=<プロジェクト>/Library/OmniMcpDiscovery` で起動します（relay は `UNITY_MCP_STATUS_DIR` を読まず、ホーム直下の `.unity/mcp/connections` を探します）。共有の EditorPrefs、各クライアントの設定、承認の仕組みは変更しません。つないだ場合は、その接続ぶんの本人確認でメモリが増えます。
+
+確認: `OmniMcpDiscoveryScopeTests`（登録先の決め方）。実起動の証跡は `TestResults/MenuInventory/startup-copy-adopted-stock-evidence`（通常設定で読み込み完了後 120 秒、専有メモリが 30 秒以降は横ばい）と `startup-mcp-timeline-comparison.json`（共有と専用の比較）。
+
 ## 証拠の原則
 
 - 内部状態、GPU画像、実入力、選択結果、性能値は別の観測です。一つの成功から他を推定しません。

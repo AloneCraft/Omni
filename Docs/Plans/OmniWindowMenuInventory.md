@@ -70,7 +70,10 @@ Quick Start と SolarSystem の編集時は、Scene View に日本語・英語�
 
 ## 未決事項
 
-開発プロジェクトで起動直後に増える Unity のプロセス内メモリについて、割り当て元の機能までは特定できていない。
+- 確認ダイアログの対象ファイル一覧が Unity の表示上限で途中から切れる。Quick Start では Moon・Star のマテリアルと README、「保存済みの手編集は置き換わります」の注意が画面に出ない（全文は Editor ログにある）。表示を短くするか、全件を見せる方法が要る。
+- 「Quick Start を初期状態に戻す」が生成するファイルは、コミット済みの Quick Start と一致しない。`OmniPackageSampleBuilder` が旧文面の README と色の無いマテリアルを出すため、実行すると README の Scene View 案内とマテリアルの設定が失われる。ビルダーとコミット済みの内容のどちらを正とするかの判断が要る。
+
+起動直後のメモリ増加の原因（MCP ブリッジの一斉接続）と対策は [開発EditorのMCP接続先](../Verification.md#開発editorのmcp接続先) に記載した。
 
 ## 合意状態
 
