@@ -51,13 +51,9 @@ namespace Omni.CosmicScale.Editor{
         /// <summary>Edit Mode のアニメーション（既定でオン）。</summary>
         public static bool Enabled{get=>EditorPrefs.GetBool(EnabledKey,true);set=>EditorPrefs.SetBool(EnabledKey,value);}
 
-        // 開発用メニュー: 開発プロジェクトが OMNI_DEVELOPMENT を定義したときだけ登録する（配布のパッケージには出さない。Docs/Verification.md）。
+        // 開発用の棚卸し画面から呼ぶ。
 #if OMNI_DEVELOPMENT
-        [MenuItem(MenuPath)]
         private static void ToggleEnabled(){Enabled=!Enabled;}
-
-        [MenuItem(MenuPath,true)]
-        private static bool ValidateToggleEnabled(){Menu.SetChecked(MenuPath,Enabled);return true;}
 #endif
 
         /// <summary>

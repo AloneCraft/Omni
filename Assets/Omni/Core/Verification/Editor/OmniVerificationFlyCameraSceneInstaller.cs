@@ -62,9 +62,6 @@ namespace Omni.Verification.Editor
         internal static IReadOnlyList<SceneCameraTarget> Targets => s_Targets;
 
         // 開発用メニュー: 開発プロジェクトが OMNI_DEVELOPMENT を定義したときだけ登録する（配布のパッケージには出さない。Docs/Verification.md）。
-#if OMNI_DEVELOPMENT
-        [MenuItem("Window/Omni Development/Verification/Install Verification Scene Controls")]
-#endif
         public static void InstallMenu()
         {
             InstallAll();

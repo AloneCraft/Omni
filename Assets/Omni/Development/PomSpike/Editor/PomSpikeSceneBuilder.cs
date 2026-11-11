@@ -21,7 +21,6 @@ namespace PomSpike.Editor
         public const float Amplitude = 0.12f;
         public const float QuadZMax = 80f;
 
-        [MenuItem("Window/Omni Development/Pom Spike/Build Scene")]
         public static void BuildScene()
         {
             Directory.CreateDirectory(Root + "/Data");

@@ -39,7 +39,6 @@ namespace Omni.Verification.Editor
         public static readonly Vector4 BlackHoleRing = new Vector4(0f, 0f, 0f, 6f);
         public static readonly Vector4 BlackHoleLook = new Vector4(1f, 5f, 6f, 280f);
 
-        [MenuItem("Window/Omni Development/Verification/Author Shader Graph Samples")]
         private static void AuthorMenu() => Debug.Log(AuthorAll());
 
         /// <summary>全ての見本の Graph を作り直します。</summary>

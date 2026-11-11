@@ -45,7 +45,6 @@ namespace Omni.Asteria.Editor
         }
 
         /// <summary>検査済みFBXとprepared textureから新しい通常Lit actor assetを作ります。</summary>
-        [MenuItem("Asteria/Street Actors/Build Actor Assets (Preview Scene)")]
         internal static void BuildActorAssets()
         {
             string projectRoot = ProjectRoot;
@@ -104,7 +103,6 @@ namespace Omni.Asteria.Editor
         }
 
         /// <summary>Radial版はOmni.Converterの正規準備serviceで生成し、返されたmaterialをdata assetへ記録します。</summary>
-        [MenuItem("Asteria/Street Actors/Prepare Radial Material Variants")]
         internal static void PrepareRadialMaterialVariants()
         {
             var data = AssetDatabase.LoadAssetAtPath<ActorAssets>(ConfigPath);
@@ -137,7 +135,6 @@ namespace Omni.Asteria.Editor
         }
 
         /// <summary>Asteria.unityのStreet Actorsだけを既存の主星・BH・線光源へ接続します。Scene、Prefab、元FBXは保存しません。</summary>
-        [MenuItem("Asteria/Street Actors/Upgrade Scene Lighting In Place")]
         internal static void UpgradeActorSceneLightingInPlace()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)

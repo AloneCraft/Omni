@@ -28,7 +28,6 @@ namespace Omni.Asteria.Editor{
         public static string MeshPath(int lod,string material)=>$"{BakedFolder}/ColonyShip_LOD{lod}_{material}.asset";
         public static string MaterialPath(string material)=>$"{MaterialFolder}/Ship_{material}.mat";
 
-        [MenuItem("Tools/Asteria/Bake Colony Ship")]
         public static void Bake(){
             var model=AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
             if(model==null){throw new InvalidOperationException("FBX を読めません: "+ModelPath);}
@@ -133,7 +132,6 @@ namespace Omni.Asteria.Editor{
         }
 
         /// <summary>材質だけを作り直す（テクスチャを入れ替えたとき。メッシュは焼き直さず、開いている Scene にも触れない）。</summary>
-        [MenuItem("Tools/Asteria/Update Colony Ship Materials")]
         public static void UpdateMaterials(){
             CreateMaterials();
             AssetDatabase.SaveAssets();

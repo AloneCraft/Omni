@@ -89,7 +89,6 @@ namespace Omni.Verification.Editor
                 AssetDatabase.LoadAssetAtPath<RenderPipelineAsset>(ApvPipelinePath));
             description += ", APV";
         }
-        [MenuItem("Window/Omni Development/Verification/Build Terminal Shadow Isolation")]
         public static string BuildTerminalShadowIsolation()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -128,7 +127,6 @@ namespace Omni.Verification.Editor
 
             return "Built " + LightingVerificationPaths.TerminalShadowIsolationScene;
         }
-        [MenuItem("Window/Omni Development/Verification/Build Terminal Lighting Regression")]
         public static string BuildTerminalLightingRegression()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)

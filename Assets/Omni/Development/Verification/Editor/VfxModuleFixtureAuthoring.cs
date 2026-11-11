@@ -41,7 +41,6 @@ namespace Omni.Verification.Editor
             "    attributes.alpha = 1.0;\n" +
             "}\n";
 
-        [MenuItem("Window/Omni Development/Verification/Author VFX Module Fixtures")]
         private static void AuthorMenu() => Debug.Log(AuthorAll());
 
         /// <summary>全ての Module を既定の置き場へ作り、結果の一覧を書きます。</summary>

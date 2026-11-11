@@ -149,7 +149,6 @@ namespace Omni.Editor.Manager
             public int RedPixels { get; }
         }
 
-        [MenuItem("Window/Omni Development/Verification/Build Standard URP Shader Verification")]
         public static void BuildMenu()
         {
             DriveOnEditorUpdate(BuildRoutine(summary=>Debug.Log(summary)));

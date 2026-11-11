@@ -23,7 +23,6 @@ namespace Omni.Verification.Editor
         /// 保存済みAPV検証Sceneのベイク参照を維持したまま、同じ球の周囲へ
         /// Legacy Light Probeの配置と共通空間契約だけを一度追加します。
         /// </summary>
-        [MenuItem(SharedProbeFixtureMenu)]
         public static string InstallSharedAdaptiveProbeFixture()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode ||

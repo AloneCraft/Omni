@@ -54,7 +54,6 @@ namespace VirtualGeometry.Omni.Editor{
         private const float VgTargetPixels=ScaleComparisonDemo.VgTargetPixels;
         private const int VgPool=4096;
 
-        [MenuItem("Window/Omni Development/Virtual Geometry/Build Scale Comparison Scene")]
         private static void BuildFromMenu(){
             if(!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()){return;}
             BuildScene();

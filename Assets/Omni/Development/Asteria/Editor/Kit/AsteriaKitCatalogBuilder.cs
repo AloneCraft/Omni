@@ -21,7 +21,6 @@ namespace Omni.Asteria.Editor{
         /// </summary>
         public const float AlbedoGain=1f;
 
-        [MenuItem("Omni/Asteria/Kit/Rebuild Catalog")]
         public static void RebuildMenu(){
             AsteriaKitCatalog catalog=BuildMaster();
             Debug.Log("[Asteriaキット] カタログを作りました: 型 "+catalog.Types.Count+"、変種 "+TotalVariants(catalog)+"。");

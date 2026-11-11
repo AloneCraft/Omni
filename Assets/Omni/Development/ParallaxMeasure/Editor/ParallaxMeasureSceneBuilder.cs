@@ -17,7 +17,6 @@ namespace ParallaxMeasure.Editor{
         public const string MeshPath=Root+"/Meshes/ParallaxGround.asset";
         public const string ShaderPath=Root+"/Shaders/ParallaxGround.shader";
 
-        [MenuItem("Window/Omni Development/Parallax Measure/Build Scene")]
         static void BuildFromMenu(){
             if(!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()){return;}
             BuildScene();
@@ -76,7 +75,7 @@ namespace ParallaxMeasure.Editor{
             }finally{
                 EditorSceneManager.CloseScene(scene,true);
             }
-            AssetDatabase.SaveAssets();
+            AssetDatabase.SaveAssetIfDirty(material);
         }
 
         static Material EnsureMaterial(){

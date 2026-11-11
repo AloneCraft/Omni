@@ -180,9 +180,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Tools/LogicalMathCheck/Run.p
 - **Motion Vectors**: URPのRendering Debuggerの `DebugFullScreenMode.MotionVector` を画面全体に出します。URPはこの表示だけではMotionVectorsを作らないため、表示中はそのCameraにMotion入力を要求する空のPassを積みます。Rendering DebuggerはEditorと開発ビルドにだけあります。
 - **一覧へ戻る**: 一覧から開いたときだけ表示します。
 
-Scene固有の操作（Bake／Captureなど）は、メニューではなく対象SceneのOverlayとInspectorに出します。Editorのstaticメソッドに `OmniVerificationSceneAction(scenePath, label)` を付けると登録され、`/` で終わるpathはそのフォルダ直下の全Sceneが対象です。`Tools/Omni/` 配下のメニューは検証・開発用途を含めて登録しません（`OmniEditorPolicyTests`）。全Lighting Sceneの一括Bakeなど複数Sceneにまたがる開発操作だけを `Window/Omni Development/` に置きます。Core・デモ（`Assets/Omni`）にある `Window/Omni Development/` の項目は、`#if OMNI_DEVELOPMENT` の中で登録します（2026-10-09 ユーザー判断: メニュー項目だけを開発プロジェクト限定にし、コードと生成器・自動化コマンドは配布に残す）。`OMNI_DEVELOPMENT` は開発プロジェクトの ProjectSettings（Scripting Define Symbols の `Standalone` と `WebGL`）だけが定義し、配布のパッケージ・デモのプロジェクトは定義しないので、利用者のメニューには出ません。Editor のコードは有効なビルドターゲットの定義でコンパイルされるため、ビルドする全プラットフォームに定義が要ります（無いターゲットへ切り替えるとメニューが消えます）。`[MenuItem(path, true)]` の有効判定が false を返すと項目は灰色になるだけで隠せないので、`#if` で属性ごと外します（アセンブリの versionDefines はパッケージ名とUnityの版しか見られず、ファイルの有無では定義できません）。メニューの関数が呼ぶ生成器と、`OmniOpenEditorAutomation` のコマンドはメニューを経由しないので、配布でも開発構成でも変わりません。囲み方は、`Packaging/validate_packages.py`（配布物の C#）、`Packaging/tests`（`Assets/Omni` の元ソース）、`Packaging/unity-validation`（導入したプロジェクトに `Window/Omni Development/` が登録されていないこと）、開発プロジェクトでは `OmniDevelopmentMenuTests`（定義の有無とメニューの登録）が検査します。
+Scene固有の操作（Bake／Captureなど）は、メニューではなく対象SceneのOverlayとInspectorに出します。Editorのstaticメソッドに `OmniVerificationSceneAction(scenePath, label)` を付けると登録され、`/` で終わるpathはそのフォルダ直下の全Sceneが対象です。`Tools/Omni/` 配下のメニューは検証・開発用途を含めて登録しません（`OmniEditorPolicyTests`）。全Lighting Sceneの一括Bakeなど開発操作は `Window > Omni Development > Menu Inventory` から選びます。Core・デモ（`Assets/Omni`）にある `Window/Omni Development/` の項目は、`#if OMNI_DEVELOPMENT` の中で登録します（2026-10-09 ユーザー判断: メニュー項目だけを開発プロジェクト限定にし、コードと生成器・自動化コマンドは配布に残す）。`OMNI_DEVELOPMENT` は開発プロジェクトの ProjectSettings（Scripting Define Symbols の `Standalone` と `WebGL`）だけが定義し、配布のパッケージ・デモのプロジェクトは定義しないので、利用者のメニューには出ません。Editor のコードは有効なビルドターゲットの定義でコンパイルされるため、ビルドする全プラットフォームに定義が要ります（無いターゲットへ切り替えるとメニューが消えます）。`[MenuItem(path, true)]` の有効判定が false を返すと項目は灰色になるだけで隠せないので、`#if` で属性ごと外します（アセンブリの versionDefines はパッケージ名とUnityの版しか見られず、ファイルの有無では定義できません）。メニューの関数が呼ぶ生成器と、`OmniOpenEditorAutomation` のコマンドはメニューを経由しないので、配布でも開発構成でも変わりません。囲み方は、`Packaging/validate_packages.py`（配布物の C#）、`Packaging/tests`（`Assets/Omni` の元ソース）、`Packaging/unity-validation`（導入したプロジェクトに `Window/Omni Development/` が登録されていないこと）、開発プロジェクトでは `OmniDevelopmentMenuTests`（定義の有無とメニューの登録）が検査します。
 
-共通操作の配線は、各生成器（Decal、Depth、Lighting、Rendering Regression、Standard URP Module）が主Cameraを作るときに行います。既存Sceneへは `install-verification-scene-controls`（メニュー `Window/Omni Development/Verification/Install Verification Scene Controls` は開発プロジェクトの `OMNI_DEVELOPMENT` でだけ表示。コマンドはメニューに依存しません）が明示カタログの主Cameraへ冪等に追加します。回帰は `run-functions-verification-tests` で確認します。
+共通操作の配線は、各生成器（Decal、Depth、Lighting、Rendering Regression、Standard URP Module）が主Cameraを作るときに行います。既存Sceneへは `install-verification-scene-controls`（メニュー 開発プロジェクトの `Menu Inventory` では「検証シーンに操作用カメラを設定」。コマンドはメニューに依存しません）が明示カタログの主Cameraへ冪等に追加します。回帰は `run-functions-verification-tests` で確認します。
 
 ### 床UVの実旧式との比較
 
@@ -208,7 +208,7 @@ Scene固有の操作（Bake／Captureなど）は、メニューではなく対�
 
 ### DecalのView Scale比較
 
-目視確認は `Window > Omni Development > Verification > Decal Octave Demo` を開きます。「目視デモを開く（DecalOctaveDemo、Terminal 橙／青）」で `Assets/Omni/Development/Scenes/DecalOctaveDemo.unity`（開発環境だけ）を開き、Terminal本体と同じ元Decal Graphを通常変換した橙／青16×16 checkerを表示します。床は赤／緑で、投影範囲には位置比較用の固定枠があります。View Scale M `1 / 10 / 100`（旧 S = 1 / 0.1 / 0.01 と同じ曲がり始め）と投影材質を切り替えます。対数対応OFFは未変換の元Graphによる負例で、旧不具合の完全再現とは異なり、投影領域の変化や消失も起こり得ます。Scene参照だけをUndo付きで変更し、材質assetは変更しません。ウィンドウを閉じてもDemo Sceneの設定は自動復元しません。目視デモを保存しても、自動受入用の `Functions/Decal.unity` の固定64×64 fixtureは変わりません。
+目視確認は `Window > Omni Development > Menu Inventory` の「デカールの距離差デモを開く」 を開きます。「目視デモを開く（DecalOctaveDemo、Terminal 橙／青）」で `Assets/Omni/Development/Scenes/DecalOctaveDemo.unity`（開発環境だけ）を開き、Terminal本体と同じ元Decal Graphを通常変換した橙／青16×16 checkerを表示します。床は赤／緑で、投影範囲には位置比較用の固定枠があります。View Scale M `1 / 10 / 100`（旧 S = 1 / 0.1 / 0.01 と同じ曲がり始め）と投影材質を切り替えます。対数対応OFFは未変換の元Graphによる負例で、旧不具合の完全再現とは異なり、投影領域の変化や消失も起こり得ます。Scene参照だけをUndo付きで変更し、材質assetは変更しません。ウィンドウを閉じてもDemo Sceneの設定は自動復元しません。目視デモを保存しても、自動受入用の `Functions/Decal.unity` の固定64×64 fixtureは変わりません。
 
 `build-decal-verification` は配布する `Assets/Omni/Core/Verification/Functions/Decal.unity` の固定fixtureと、開発環境の `DecalOctaveDemo.unity`（ルート名 `Decal Octave Demo`）の目視デモを生成します。不透明なcyan／magentaの64×64投影checker、赤／緑の64×64床checker、Terminal Graph用の橙／青16×16 checkerは別資産です。デモが未生成の場合はウィンドウの初回Openでもこの生成を行います。通常のUI切替と異なり、生成操作は両検証Scene・生成材質を更新します。元Sceneを加算生成後に復元し、LightmapSettingsの配列・modeと既存GUIDを保持します。生成対象Sceneが既に開いている場合は保存済みEdit Modeを要求し、他の未保存Sceneはリロードしません。URP Litの床へURP DecalProjectorを投影するfixtureで、VFX Decalとは別の検証です。
 
@@ -322,7 +322,7 @@ GitHub Releases への配布は、`Packaging/`（Python のスクリプト。`Pa
 
 ## Omni導入前の状態へ戻す（デバッグ用）
 
-`Window/Omni Development/Debug/Clean Project to Pre-Omni State…` は、購入者が初めて導入する状態を再現するための開発用メニューです（`Assets/Omni/Development/Tools/Editor/ProjectMaintenance`、製品には含めない）。
+`Window > Omni Development > Menu Inventory` の「Omni 導入前の状態を再現する」は、購入者が初めて導入する状態を再現するための開発用メニューです（`Assets/Omni/Development/Tools/Editor/ProjectMaintenance`、製品には含めない）。
 
 - 「確認」で、戻すMaterialの数（`OmniMaterialShaderSwitchService.RevertAll` のdry run）、URPのCamera MotionVectors resourceの接続状態、削除するパスとサイズ、`Assets/Radial` のGUIDを参照している資産（削除後に参照が切れる）を表示します。確認するまで実行できません。
 - 実行すると、Editor内ではOmniが書き換えた既存資産だけを戻します。MaterialのShaderを `RevertAll` で、URPのresourceを `OmniUniversalRendererResourceInstaller.RestoreDefault` で戻します。どちらかが失敗したら何も消しません。
@@ -450,7 +450,7 @@ Light Probe空間診断は、表示Rootに付けた `Omni Light Probe Space` の
 
 `AdaptiveProbeVolumes.unity` を開き、Scene Viewの「Omni Verification」Overlay（または主CameraのInspector）の `Bake Legacy Light Probes` と `Bake Adaptive Probe Volumes` で各データを保存した後、`Capture Shared APV and Light Probe Comparison` を実行します。LegacyベイクはGPUがあるEditorで行い、`-nographics`を使いません。このコマンドは同じ球をLegacy A0、APV B、Legacy A1の順でStandard／Radial CameraからHDR・Depth・Normal・GPU ID maskへ撮影し、APV時のみ表示Rootの平行移動を加えて公式worldOffsetの追従を確認します。RenderTexture要求ではURPが通常CameraのVolume更新を省くため、検証コードが要求中だけCamera固有stackを構成・復元し、実描画時のBaking SetとworldOffsetも確認します。結果は `TestResults/AdaptiveProbeComparison/<RunId>/summary.txt` と同じRun IDの画像・指標ファイルへ保存します。Light ProbeとAPVの色差、および既存のStandard/Radial色差は情報として記録し、同値の合格条件にはしません。
 
-暖色・寒色のGI Source(点光源2灯)は `LightmapBakeType.Baked` で、APVとLegacy Light Probeへ位置で変わる色付きの間接光を焼きます。Realtimeのままだと両方に一様な環境光しか入らず、Legacy/APV比較とworldOffset追従は中身のない一致になります(2026-09-25まで、ビルダーがベイク結果の `Light.bakingOutput` だけを書いていたため保存済みSceneはRealtimeでした)。`install-moving-apv-witness`(`Install Shared APV and Light Probe Fixture`)が保存済みSceneを冪等に移行し、変更したときは `rebakeRequired=True` を返すので、Legacy Light ProbeとAPVをベイクし直します。比較撮影はGI SourceがBakedでなければ失敗します。
+暖色・寒色のGI Source(点光源2灯)は `LightmapBakeType.Baked` で、APVとLegacy Light Probeへ位置で変わる色付きの間接光を焼きます。Realtimeのままだと両方に一様な環境光しか入らず、Legacy/APV比較とworldOffset追従は中身のない一致になります(2026-09-25まで、ビルダーがベイク結果の `Light.bakingOutput` だけを書いていたため保存済みSceneはRealtimeでした)。`install-moving-apv-witness`(`Menu Inventory` の「APV とライトプローブの比較条件を設定」)が保存済みSceneを冪等に移行し、変更したときは `rebakeRequired=True` を返すので、Legacy Light ProbeとAPVをベイクし直します。比較撮影はGI SourceがBakedでなければ失敗します。
 
 同じ球の `LightingVerificationApvWitnessMotion` は、Play中に暖色側・寒色側へ動かし、Standard/Radial Cameraを切り替えるUIです。`capture-moving-apv-comparison` はAPV段で球を暖色側・寒色側へ置いて撮り、GPU ID mask内の平均色の暖色から寒色への変化(R−Bの差)がStandardとRadialの両方で0.01を超えることを要求します(`apvMotion.indirectLightVariation=PASS`)。GI SourceはBakedなので、動的な球はAPVだけで照らされ、この変化はAPVの間接光です。
 

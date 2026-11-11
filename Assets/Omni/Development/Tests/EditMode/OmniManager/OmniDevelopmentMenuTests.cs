@@ -5,6 +5,7 @@ using System.Reflection;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.Build;
+using UnityEditor.SceneManagement;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -18,21 +19,12 @@ namespace Omni.Editor.Manager.Tests
     {
         private const string Symbol = "OMNI_DEVELOPMENT";
 
-        /// <summary><c>Assets/Omni</c>（Core とデモ）にあり、<c>#if OMNI_DEVELOPMENT</c> の中で登録するメニュー。</summary>
-        private static readonly string[] GatedMenus =
+        /// <summary>開発メニューに直接表示する入口。</summary>
+        private static readonly string[] DirectMenus =
         {
-            "Window/Omni Development/Verification/Build Far Logical VFX Verification",
-            "Window/Omni Development/Verification/Build Decal Verification",
-            "Window/Omni Development/Verification/Build Lighting Verification",
-            "Window/Omni Development/Verification/Build Realtime Shadow Verification",
-            "Window/Omni Development/Verification/Bake Lighting Verification",
-            "Window/Omni Development/Verification/Build VFX Module Verification",
-            "Window/Omni Development/Verification/Build Functions Verification List",
-            "Window/Omni Development/Verification/Install Verification Scene Controls",
-            "Window/Omni Development/Verification/Build Shader Graph Module Verification",
-            "Window/Omni Development/Verification/Build Rendering Regression",
-            "Window/Omni Development/Observer/Rebuild Radial Observer Prefab",
-            "Window/Omni Development/CosmicScale/Edit Mode Animation",
+            "Window/Omni Development/Menu Inventory",
+            "Window/Omni Development/Export Omni Package (UPM + Demos)",
+            "Window/Omni Development/Export Omni Core (Signed UPM)",
         };
 
         [TestCase("Standalone")]
@@ -52,13 +44,8 @@ namespace Omni.Editor.Manager.Tests
         public void DevelopmentMenus_AreRegisteredInTheDevelopmentProject()
         {
             HashSet<string> registered = GetRegisteredMenus();
-            var missing = GatedMenus.Where(menu => !registered.Contains(menu)).ToList();
-
-            Assert.That(
-                missing,
-                Is.Empty,
-                $"開発メニューが登録されていません（有効なビルドターゲットに {Symbol} が定義されているか確認）:" +
-                Environment.NewLine + string.Join(Environment.NewLine, missing));
+            Assert.That(registered.Where(menu => menu.StartsWith("Window/Omni Development/", StringComparison.Ordinal)),
+                Is.EquivalentTo(DirectMenus));
         }
 
         [Test]
@@ -72,6 +59,50 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(registered, Does.Not.Contain("Window/Omni/Solar Catalog/Status"));
             Assert.That(registered, Does.Not.Contain("Window/Omni/SolarSystem/Author Mars Dust"));
             Assert.That(registered, Does.Not.Contain("Window/Omni/SolarSystem/Capture Dust Scale Comparison"));
+        }
+
+        [Test]
+        public void MenuInventory_ResolvesEveryMovedToolAndProtectsSceneResets()
+        {
+            const BindingFlags staticMembers = BindingFlags.NonPublic | BindingFlags.Static;
+            const BindingFlags entryMembers = BindingFlags.NonPublic | BindingFlags.Instance;
+            Type inventory = UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies()
+                .Select(assembly => assembly.GetType("Omni.Development.MenuInventory.OmniMenuInventoryWindow"))
+                .Single(type => type != null);
+            var entries = (Array)inventory.GetField("Integrated", staticMembers).GetValue(null);
+            var resolve = inventory.GetMethod("ResolveTool", staticMembers);
+            var registered = GetRegisteredMenus();
+            Assert.That(entries.Length, Is.GreaterThan(0));
+            foreach (object entry in entries)
+            {
+                object Read(string name) => entry.GetType().GetProperty(name, entryMembers).GetValue(entry);
+                string oldPath = (string)Read("Path");
+                Assert.That(registered, Does.Not.Contain(oldPath));
+                Assert.That(resolve.Invoke(null, new[] { Read("TargetType"), Read("TargetMethod") }), Is.Not.Null, oldPath);
+                if (Read("Outputs") is string[] outputs)
+                {
+                    Assert.That(outputs[0], Does.EndWith(".unity"), oldPath);
+                    foreach (string output in outputs)
+                        Assert.That((string)Read("Confirmation"), Does.Contain(output), oldPath);
+                }
+            }
+
+            bool hasUntitled = Enumerable.Range(0, UnityEngine.SceneManagement.SceneManager.sceneCount)
+                .Select(UnityEngine.SceneManagement.SceneManager.GetSceneAt)
+                .Any(scene => scene.isLoaded && string.IsNullOrEmpty(scene.path));
+            var temporary = hasUntitled
+                ? default
+                : EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+            try
+            {
+                var block = inventory.GetMethod("BlockReason", staticMembers);
+                Assert.That((string)block.Invoke(null, new object[] { true, false }), Does.Contain("未保存"));
+            }
+            finally
+            {
+                if (temporary.IsValid())
+                    EditorSceneManager.CloseScene(temporary, true);
+            }
         }
 
         [Test]

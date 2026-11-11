@@ -19,7 +19,6 @@ namespace VirtualGeometry.Omni.Editor{
         public const string VgAMaterialPath=PrecisionSceneKit.MaterialsFolder+"/MoonVgA.mat";
         public const string VgBMaterialPath=PrecisionSceneKit.MaterialsFolder+"/MoonVgB.mat";
 
-        [MenuItem("Window/Omni Development/Virtual Geometry/Build Moon Contact Precision Scene")]
         private static void BuildFromMenu(){
             if(!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()){return;}
             BuildScene();

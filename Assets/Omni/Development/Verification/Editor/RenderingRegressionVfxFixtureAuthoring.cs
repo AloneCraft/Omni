@@ -24,7 +24,6 @@ namespace Omni.Verification.Editor
         private const uint StripParticlesPerCount = 16;
         private const uint StripParticleCapacity = 1024;
 
-        [MenuItem("Window/Omni Development/Verification/Author Rendering Regression VFX Fixtures")]
         private static void AuthorMenu() => Debug.Log(AuthorAll());
 
         /// <summary>6つのfixtureを作り直し、公開プロパティと依存を検証します。</summary>

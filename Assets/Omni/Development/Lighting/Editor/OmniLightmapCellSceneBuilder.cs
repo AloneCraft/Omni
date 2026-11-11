@@ -27,10 +27,8 @@ namespace Omni.Development.Lighting.Editor
             "1e9", "1e12", "1000000000000", "1000000004000"
         };
 
-        [MenuItem("Window/Omni Development/Lighting/Build Lightmap Cell Parity Scene")]
         public static void BuildParity() => Build(ParityScene, ParityOrigins, true);
 
-        [MenuItem("Window/Omni Development/Lighting/Build Lightmap Cell Huge Bake Scene")]
         public static void BuildHuge() => Build(HugeScene, HugeOrigins, true);
 
         public static void Build(string scenePath, string[] logicalXOrigins, bool bake)

@@ -52,7 +52,6 @@ namespace Omni.Asteria.Editor{
             catch(Exception e){Debug.LogError(LogPrefix+"失敗しました: "+e);EditorApplication.Exit(1);}
         }
 
-        [MenuItem("Omni/Development/Asteria/Content/Build Bundles")]
         private static void BuildBundlesMenu(){BuildBundles();}
 
         /// <summary>

@@ -36,7 +36,6 @@ namespace Omni.Verification.Editor
         private Label floorStatus;
         private MeshRenderer floorTarget;
 
-        [MenuItem("Window/Omni Development/Verification/Decal Octave Demo")]
         internal static void OpenWindow()
         {
             var window = GetWindow<DecalOctaveDemoWindow>();

@@ -19,7 +19,6 @@ namespace Omni.StreamingInspector.Editor{
         public const string ThemePath="Assets/Omni/Core/Runtime/UI/UnityDefaultRuntimeTheme.tss";
         public const string PackOutput="Assets/StreamingAssets/"+InspectorSetup.PackFolder;
 
-        [MenuItem("Window/Omni Development/Streaming Inspector/Build Scene and Packs")]
         private static void BuildFromMenu(){
             if(!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()){return;}
             Build();

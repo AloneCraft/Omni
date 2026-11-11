@@ -21,9 +21,6 @@ namespace Omni.Moon.Editor{
         private static readonly (int count,double minimumRadius,double maximumRadius)[] PebbleGroups={(900,0.003,0.010),(55,0.010,0.060)};
         private const string PreviewFolder="TestResults/Streaming/moon-pom";
 
-#if OMNI_DEVELOPMENT
-        [MenuItem("Window/Omni Development/Moon/Build POM Height")]
-#endif
         public static void Build(){
             int size=MoonDefinition.PomTextureSize;
             double texel=MoonDefinition.PomPeriodMeters/size;
@@ -66,9 +63,6 @@ namespace Omni.Moon.Editor{
         /// 130 倍に拡大されてぼけるのを補う。粗層と同じ累積数 N(>r) ∝ r⁻² の冪分布・同じ形を、半径 2〜10 mm へ縮めたもの(密度は粗層 143/m² @ 3 cm から外挿して約 130 個/周期)。
         /// 出力: Assets/Omni/Demos/Moon/Resources/MoonPomHeightFine.bytes(粗層は変えない)。
         /// </summary>
-#if OMNI_DEVELOPMENT
-        [MenuItem("Window/Omni Development/Moon/Build POM Height (fine layers)")]
-#endif
         public static void BuildFineLayers(){
             // 細層の起伏の最短の波長は 1 mm(周期 64 mm の 1/64)。以前は 0.25 mm(最終 octave 8)まで入れて、目の高さ 1 cm(テクセルが約 4 画素)で、勾配ノイズの等高線が
             // 傾き 0.25(14°)の細かい輪(指紋のような模様)になった。1 mm より細かい粒は微層(周期 4 mm)が受け持つ。

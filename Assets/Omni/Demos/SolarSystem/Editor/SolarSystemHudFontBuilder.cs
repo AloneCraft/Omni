@@ -9,7 +9,6 @@ namespace Omni.SolarSystem.Editor{
     public static class SolarSystemHudFontBuilder{
         private const string Folder="Assets/Omni/Demos/SolarSystem/Resources/SolarSystem/";
         public const string AssetPath=Folder+"HudFont.asset";
-        [MenuItem("Omni/Solar System/Build HUD Font")]
         public static void Build(){
             var existing=AssetDatabase.LoadAssetAtPath<FontAsset>(AssetPath);
             if(existing!=null){

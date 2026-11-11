@@ -64,7 +64,7 @@ PMTiles v3(先頭の目録・Hilbert 順の ID・同一内容の run-length 共�
 
 ## 試験台(Streaming Inspector、`Assets/Omni/Development/StreamingInspector/`)
 
-Moon に依存せず、`Omni.Streaming` の状態を見て、条件を変えて試すシーン(`StreamingInspector.unity`、メニュー `Window/Omni Development/Streaming Inspector/Build Scene and Packs`)。製品には入らない(Development 配下)。
+Moon に依存せず、`Omni.Streaming` の状態を見て、条件を変えて試すシーン(`StreamingInspector.unity`、`Menu Inventory` の「ストリーミングの検証シーンとパックを生成」)。製品には入らない(Development 配下)。
 
 - **データ**: 合成の四分木(階層 0〜7、21,845 マス、約 9.6 MB の `.otp`)。中身はキー・版・CRC-32 を持つので、受け取った側が「このキーのものか」を検査できる。穴(Absent になる領域)、版 2(内容 ID が変わる更新)、登録のない層(Unavailable)、pack を読めない層(Unavailable)を持つ。
 - **画面**: 全階層のキーの状態を 1 画素ずつ色分け(Pending は待機・転送中・展開待ちを別の色、常駐は「いま欲しい」と「キャッシュとして残っている」を別の色)。統計、時系列、転送ログ、不変条件の表示。ドラッグで視野、ホイールで拡大縮小、自動巡回、2 つ目の関心の書き手、ピン留め(lease を持つ)、一括読み込み。

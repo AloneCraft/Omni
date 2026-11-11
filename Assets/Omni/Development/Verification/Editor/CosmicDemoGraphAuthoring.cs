@@ -25,7 +25,6 @@ namespace Omni.Verification.Editor
             "SurfaceDescription.BaseColor", "SurfaceDescription.Alpha",
         };
 
-        [MenuItem("Window/Omni Development/Verification/Author CosmicScale Shader Graphs")]
         private static void AuthorMenu() => Debug.Log(AuthorAll());
 
         public static string AuthorAll()

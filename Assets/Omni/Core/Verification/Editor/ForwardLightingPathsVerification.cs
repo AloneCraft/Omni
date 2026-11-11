@@ -96,9 +96,6 @@ namespace Omni.Verification.Editor
         // ── Scene の生成 ────────────────────────────────────────────────
 
         /// <summary>検証 Scene を決定的に作り直します（GUID は保ちます）。</summary>
-#if OMNI_DEVELOPMENT
-        [MenuItem("Window/Omni Development/Verification/Build Forward Lighting Paths")]
-#endif
         public static string Build()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -135,7 +132,7 @@ namespace Omni.Verification.Editor
                     throw new IOException("Could not save the Forward lighting paths scene: " + ScenePath);
                 }
 
-                AssetDatabase.SaveAssets();
+                AssetDatabase.SaveAssetIfDirty(surface);
                 AssetDatabase.Refresh();
             }
             finally

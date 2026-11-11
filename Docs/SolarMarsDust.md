@@ -12,8 +12,8 @@ SolarSystemの火星近景へ薄い局所砂塵を加える。気象の実測再
 
 ## 再生成と検証
 
-`Window > Omni Development > Menu Inventory` の `Author Mars Dust` は、専用Graph・柔らかな粒子テクスチャを生成し、既存SolarSystemへ参照だけを増分配線する。共通VGやScene全体のprepareを実行しない。再生成時も既存GUIDを維持する。実行前はPlay停止・全Scene保存済み・共有Editorの所有を確認する。
+`Window > Omni Development > Menu Inventory` の 「火星の粉塵素材を生成」 は、専用Graph・柔らかな粒子テクスチャを生成し、既存SolarSystemへ参照だけを増分配線する。共通VGやScene全体のprepareを実行しない。再生成時も既存GUIDを維持する。実行前はPlay停止・全Scene保存済み・共有Editorの所有を確認する。
 
-`Menu Inventory` の `Capture Dust Scale Comparison` は `SolarDustScaleCapture.Start(output)` を使う。開発用の `Assets/Omni/Development/Scenes/SolarDustScale/SolarDustScale.unity` で、500/500000/500000000m単位を原点と1e20mで比較する。製品デモのScene一覧には含めない。固定seed・同じ局所カメラ・同じシミュレーション時刻で各4秒を記録し、終了時は元のScene構成へ戻す。出力は空のTestResults/SolarSystem配下に限る。
+`Menu Inventory` の 「火星の粉塵を縮尺別に撮影」 は `SolarDustScaleCapture.Start(output)` を使う。開発用の `Assets/Omni/Development/Scenes/SolarDustScale/SolarDustScale.unity` で、500/500000/500000000m単位を原点と1e20mで比較する。製品デモのScene一覧には含めない。固定seed・同じ局所カメラ・同じシミュレーション時刻で各4秒を記録し、終了時は元のScene構成へ戻す。出力は空のTestResults/SolarSystem配下に限る。
 
 描画粒子数と画像中の寄与を先に確認する。背景一致だけで巨大化成功と判定しない。最終受入には通常火星の実映像、地形遮蔽、離脱・再接近、再Play、Scene復元と回帰XMLを含める。

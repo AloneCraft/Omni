@@ -40,14 +40,14 @@ namespace Omni.StreamingSpike.Editor{
             return "built "+Output+" size="+report.summary.totalSize+" time="+report.summary.totalTime;
         }
 
-        [MenuItem("Window/Omni Development/StreamingSpike/Create Scene")]
         public static void CreateScene(){
             Directory.CreateDirectory(SceneFolder);
             var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
             var camera=new GameObject("Camera").AddComponent<Camera>();
             camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=new Color(0.08f,0.1f,0.14f);
             new GameObject("StreamingSpike").AddComponent<StreamingSpike>();
-            EditorSceneManager.SaveScene(scene,ScenePath);
+            if (!EditorSceneManager.SaveScene(scene, ScenePath))
+                throw new IOException("シーンを保存できませんでした。 " + ScenePath);
         }
     }
 }

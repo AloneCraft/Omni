@@ -17,7 +17,6 @@ namespace Omni.Development.ProjectMaintenance{
         private Button m_Execute;
         private OmniProjectCleanReport m_Report;
 
-        [MenuItem("Window/Omni Development/Debug/Clean Project to Pre-Omni State…")]
         private static void Open(){
             GetWindow<OmniProjectCleanerWindow>(true,"Omni Project Clean");
         }

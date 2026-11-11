@@ -24,9 +24,6 @@ namespace Omni.Moon.Editor{
         public const string ThemePath="Assets/Omni/Core/Runtime/UI/UnityDefaultRuntimeTheme.tss";
         public const string LrocPath="Assets/Omni/Demos/PlanetSurface/Textures/LrocGlobal4k.png";
 
-#if OMNI_DEVELOPMENT
-        [MenuItem("Window/Omni Development/Moon/Build Moon Scene")]
-#endif
         private static void BuildFromMenu(){
             if(!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()){return;}
             Build();
@@ -90,14 +87,16 @@ namespace Omni.Moon.Editor{
 
             var hudObject=new GameObject("Moon HUD");
             var document=hudObject.AddComponent<UIDocument>();
-            document.panelSettings=EnsurePanel();
+            PanelSettings panel=EnsurePanel();
+            document.panelSettings=panel;
             var hud=hudObject.AddComponent<MoonHud>();
             hud.Configure(setup,tour);
 
             RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Flat;RenderSettings.ambientLight=Color.black;
             RenderSettings.skybox=null;RenderSettings.fog=false;
             if(!EditorSceneManager.SaveScene(scene,ScenePath)){throw new IOException("Could not save scene: "+ScenePath);}
-            AssetDatabase.SaveAssets();
+            AssetDatabase.SaveAssetIfDirty(material);
+            AssetDatabase.SaveAssetIfDirty(panel);
         }
 
         private static MoonStreamingSettings EnsureSettings(){

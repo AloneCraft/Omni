@@ -15,7 +15,6 @@ namespace Omni.Verification.Editor
         private string m_Error;
         private bool m_Pending;
 
-        [MenuItem("Window/Omni Development/Render Comparison")]
         private static void Open() => GetWindow<RenderComparisonWindow>("Omni Render Comparison");
 
         private void OnGUI()

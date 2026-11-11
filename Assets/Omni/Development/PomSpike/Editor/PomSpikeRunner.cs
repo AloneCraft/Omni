@@ -120,7 +120,6 @@ namespace PomSpike.Editor
             BeginRun(SessionState.GetString(OutDirKey, ""));
         }
 
-        [MenuItem("Window/Omni Development/Pom Spike/Run")]
         public static void Start()
         {
             string runId = DateTime.Now.ToString("yyyyMMdd-HHmmss");

@@ -14,7 +14,6 @@ namespace Omni.SolarSystem.Editor
     internal static class SolarGasGiantAuthoring
     {
         private const string Folder="Assets/Omni/Demos/SolarSystem/Resources/SolarSystem/";
-        [MenuItem("Omni/Solar System/Build Legacy VG Gas Clouds")]
         internal static void BuildLegacy()
         {
             if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("Edit Mode required");
@@ -56,7 +55,6 @@ namespace Omni.SolarSystem.Editor
             File.WriteAllBytes(Folder+"GasCloudPage.bytes",result.PageBytes);AssetDatabase.ImportAsset(Folder+"GasCloudPage.bytes",ImportAssetOptions.ForceSynchronousImport);
             AssetDatabase.SaveAssets();Debug.Log("Gas clouds generated: "+indices.Count/3+" triangles, "+result.Page.Nodes.Length+" VG nodes; four planet profiles");
         }
-        [MenuItem("Omni/Solar System/Build Gas Giant Clouds")]
         internal static void Build(){
             if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("Edit Mode required");
             var baseNoise=GasGiantNoiseAuthoring.Build("GasBaseNoise",128,0);

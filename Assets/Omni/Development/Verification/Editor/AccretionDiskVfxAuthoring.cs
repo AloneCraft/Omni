@@ -33,7 +33,6 @@ namespace Omni.Verification.Editor
         private const int StreakLength = 128;
         private const uint Capacity = 40000;
 
-        [MenuItem("Window/Omni Development/Verification/Author Accretion Disk VFX")]
         private static void AuthorMenu() => Debug.Log(Author());
 
         /// <summary>既定の置き場（<see cref="Folder"/>）へ作ります。</summary>

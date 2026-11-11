@@ -32,7 +32,6 @@ namespace Omni.Development
             ("Star-sized 1 light year", "9460730472580800", "1892146094516160", new Color(1.0f, 0.85f, 0.4f), "Star-sized 1 light year"),
         };
 
-        [MenuItem("Window/Omni Development/Packaging/Build Package Sample Scenes")]
         private static void BuildMenu() => Debug.Log(Build());
 
         public static string Build()
@@ -47,7 +46,6 @@ namespace Omni.Development
             try
             {
                 BuildQuickStart();
-                AssetDatabase.SaveAssets();
             }
             finally
             {
@@ -183,6 +181,7 @@ namespace Omni.Development
             EditorUtility.CopySerialized(generated, existing);
             Object.DestroyImmediate(generated);
             EditorUtility.SetDirty(existing);
+            AssetDatabase.SaveAssetIfDirty(existing);
             return existing;
         }
 

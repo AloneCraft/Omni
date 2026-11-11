@@ -22,7 +22,6 @@ namespace VirtualGeometry.Omni.Editor{
         public const float FloorExtent=100f;
         public const double FloorHeight=-1.5;
 
-        [MenuItem("Window/Omni Development/Virtual Geometry/Build Virtual Object Ladder Scene")]
         private static void BuildFromMenu(){
             if(!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()){return;}
             BuildScene();

@@ -26,7 +26,6 @@ namespace VirtualGeometry.Omni.Editor{
         public const string RightMaterialPath=PrecisionSceneKit.MaterialsFolder+"/PlaneRightVg.mat";
         private const float PlaneMeters=10f;
 
-        [MenuItem("Window/Omni Development/Virtual Geometry/Build Plane Precision Scene")]
         private static void BuildFromMenu(){
             if(!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()){return;}
             BuildScene();

@@ -52,7 +52,6 @@ namespace Omni.Verification.Editor{
             _=>"",
         };
 
-        [MenuItem("Window/Omni Development/Verification/Build Shader Graph Sample Scenes")]
         private static void BuildMenu()=>Debug.Log(Build());
 
         /// <summary>全ての見本の Scene を作り直します。開いていた Scene の構成は元へ戻します。</summary>

@@ -10,9 +10,6 @@ namespace Omni.Moon.Editor{
     public static class MoonGenericSceneBuilder{
         public const string ScenePath=MoonSceneBuilder.Folder+"/Moon2.unity";
 
-#if OMNI_DEVELOPMENT
-        [MenuItem("Window/Omni Development/Moon/Build Moon2 Scene")]
-#endif
         public static void Build(){
             if(EditorApplication.isPlayingOrWillChangePlaymode){throw new InvalidOperationException("Moon2 scene generation requires Edit Mode.");}
             var saved=EditorSceneManager.GetSceneManagerSetup();
