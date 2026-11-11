@@ -83,11 +83,14 @@ namespace Omni.SolarSystem.Surface{
             }
             if(this.m_MotionDefinition!=definition||this.m_MotionCamera!=camera){this.CancelMotion();this.m_MotionDefinition=definition;this.m_MotionCamera=camera;}
             this.m_Terrain.PredictionEnabled=true;
+            // 先読みの長さ(生成遅延の実測)は、どの進め方でも更新する(経路の先行カーソルが読む)。
+            double latency=this.m_Terrain.LastPredictionLatencySeconds;
+            if(latency>=0&&latency!=this.m_LastLatency){this.m_PredictionHorizon.Observe(latency);this.m_LastLatency=latency;}
             if(this.ProgressiveExplorationEnabled&&this.m_Director.ExplorationRunning)return this.AdvanceProgressiveMotion(body,camera,deltaSeconds,sample);
             // 経路が決まっている移動は、粗い段階で視野を覆えれば予定の速度で進む(Windows Editor の既定。Player/WebGPU には自動で適用しない)。
             if(this.ProgressiveExplorationEnabled&&kind==SolarMotionKind.Path)return this.AdvancePathMotion(body,camera,deltaSeconds,sample);
-            double latency=this.m_Terrain.LastPredictionLatencySeconds;
-            if(latency>=0&&latency!=this.m_LastLatency){this.m_PredictionHorizon.Observe(latency);this.m_LastLatency=latency;}
+            // 手動操作も同じく粗い段階で進む。行き先が決まっていないので、足元はカメラが描画中のメッシュの内側へ入らないことで守る。
+            if(this.ProgressiveExplorationEnabled&&kind==SolarMotionKind.Manual)return this.AdvanceManualMotion(body,camera,deltaSeconds,sample);
             // 停止中は同じ区間を保持する。frame時間の揺れで未完の予約を毎回組み直さない。
             double required=this.m_RequiredWindow.Next(deltaSeconds,this.m_Terrain.VisibleGenerationFirst);
             bool admitted=false,ready=false,temporary=false;string reason=null;int requiredObservationStart=0;

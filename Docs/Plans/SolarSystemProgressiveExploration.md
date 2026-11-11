@@ -24,9 +24,15 @@ Windows Editorの初回全8完走と、Mercury / Venus / Earth / Marsの観測�
 
 ### 着陸・旅行への拡張（2026-11-10）
 
-同じ環境（`ProgressiveExplorationEnabled`）で、経路が開始時に決まっている移動（着陸、旅行＝カタログのFrame／CloseView、JumpTo、BeginApproach）にも粗い進行を使う（`SolarMotionKind.Path`）。横へ回り込む区間があるため、区間の両端と中間点の3点で、生成済みの葉または祖先が視野を覆うかと色のupload済み祖先を確かめる。着陸は到着方向を先行準備（`SetPrewarmArrival`）し、その足元を最大LODの接地点として登録し（`SetMotionContact`）、接地pathが揃うまで待つ。地表が失敗を返したら着陸を有限に終える（`LandingFailure`）。手動操作は従来の必須prefix判定のまま。
+同じ環境（`ProgressiveExplorationEnabled`）で、経路が開始時に決まっている移動（着陸、旅行＝カタログのFrame／CloseView、JumpTo、BeginApproach）にも粗い進行を使う（`SolarMotionKind.Path`）。横へ回り込む区間があるため、区間の両端と中間点の3点で、生成済みの葉または祖先が視野を覆うかと色のupload済み祖先を確かめる。着陸は到着方向を先行準備（`SetPrewarmArrival`）し、その足元を最大LODの接地点として登録し（`SetMotionContact`）、接地pathが揃うまで待つ。地表が失敗を返したら着陸を有限に終える（`LandingFailure`）。手動操作の扱いは次の節。
 
 月への着陸（地球から月へ移動→着陸、`landing-profile:Moon`）は、予定14秒に対し146.2秒→15.2秒（待ち12／297フレーム、最長停止0.51秒、着陸中の生成4,026枚）。最終の細かさで揃えるまで待つ従来方式では、15,085枚・全worker 6本で最短18.7秒かかり、先読みだけでは14秒に届かなかった。同じ計測で、準備済み区間の残り（数ms）だけを次フレームの許可にしていた持ち越しも、残りを捨てて現在位置から予約し直すよう変更した（`SolarRequiredWindow`）。
+
+### 手動操作への拡張（2026-11-11）
+
+同じ環境で、手動操作（`SolarMotionKind.Manual`）にも粗い進行を使う（`AdvanceManualMotion`）。経路と同じく区間の両端と中間点で、生成済みの葉または祖先が視野を覆うかと色を確かめる。行き先が決まっていないので到着地点の足元は登録できない。代わりに、区間の始点と終点で、カメラの真下を覆う描画中のセル（`ProbeDrawableCut` の選択、粗い祖先を含む）の三角形の高さ（`TrySampleMeshHeight`）より、カメラが 0.25 m 以上高いことを確かめ、粗いメッシュの内側へ入らないようにする。粗いメッシュがカメラより高い間だけ待ち、細かいセルが届いて下がれば進む。上へ離れる操作は従来どおり常に許可する。Player／WebGPU へ自動適用しない既存の方針は維持する。生成遅延の実測（先読みの長さ）は、どの進め方でも更新するようにした。
+
+月面で着陸の後に前進の入力を30秒与えた計測（`manual-profile:Moon`、入力は監督クラスへの差し込み、共有 Editor・非前面、2026-11-11）: 粗い進行は要求した移動量の 84.4%（6.1／7.2 m）、待ち 89／807 フレーム、最長停止 0.14 秒、フレーム中央値 36.0 ms・p95 46.9 ms。比較の従来の厳しい判定（`manual-profile:Moon:strict`、計測の間だけ切り替え）は 8.3%（0.6／7.2 m）、待ち 116／194 フレーム、最長停止 1.87 秒、フレーム中央値 218.6 ms・p95 261.8 ms。実 OS 入力での確認と、足元が粗いメッシュに入らないことの画像での確認は未実施。
 
 2026-10-31に実frame dtを進めた経路は、1920×1080・画像なし自然dtの全8惑星でLegacy 126.407秒、Job＋Burst 124.139秒で完走した。固体4惑星の観測時のresidentメッシュからの高さは約2.002〜2.0065m。3backendすべて終了時のNative / worker要求は0、シーン復元成功。短い地形回帰135件も成功した。証跡と候補条件は[保存した記録](../VerificationArtifacts/SolarSystem/20261031-progressive-exploration/README.md)を参照する。
 

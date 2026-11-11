@@ -54,7 +54,37 @@ namespace Omni.SolarSystem.Surface{
             if(this.m_PathContactBody==body){this.EnsureContact(this.m_PathContactDirection);ready=this.m_ContactGroundKnown&&this.m_Terrain.ContactRegionsReady;}
             return this.AdvanceCoarseMotion(body,camera,dt,sample,ready,3);
         }
-        private double AdvanceCoarseMotion(SolarBody body,Camera camera,double dt,Func<double,SolarMotionPose> sample,bool ready,int points){
+        /// <summary>
+        /// 手動操作。区間の両端と中間点で、生成済みの葉または祖先が視野を覆うか(経路と同じ)に加えて、
+        /// 区間の始点と終点のカメラが、足元に今描いているメッシュ(粗い祖先を含む)より上にあるかを確かめる。
+        /// 粗いメッシュがカメラより高い間だけ待ち、細かいセルが届いて下がれば進む(上へ離れる操作は AdvanceMotion が先に許可する)。
+        /// </summary>
+        private double AdvanceManualMotion(SolarBody body,Camera camera,double dt,Func<double,SolarMotionPose> sample){
+            this.ClearPathContact();
+            return this.AdvanceCoarseMotion(body,camera,dt,sample,true,3,body);
+        }
+        /// <summary>手動操作で、カメラと足元の描画中のメッシュとの間に残す距離(m)。</summary>
+        public const double ManualMeshClearanceMeters=.25;
+        /// <summary>
+        /// 直前の <see cref="PlanetLayerSource.ProbeDrawableCut"/> の選択のうち、足元(カメラの真下)を覆うセルの三角形の高さより、
+        /// カメラが <see cref="ManualMeshClearanceMeters"/> 以上高いか。足元を覆うセルが無い・高さが読めないときは false。
+        /// </summary>
+        private bool AboveDrawnGround(SolarBody body,in SolarMotionPose pose){
+            Double3 local=this.m_Director.BodyToWorld(body).Transposed*SolarSystemMath.Difference(pose.Position,this.m_Director.Position(body));
+            double distance=local.Length;
+            if(!(distance>0)||!double.IsFinite(distance))return false;
+            Double3 direction=local*(1/distance);
+            var selection=this.m_Terrain.DrawableCutSelection;
+            for(int i=0;i<selection.Count;i++){
+                var key=selection[i];
+                if(!PlanetCellLocator.KeyAt(direction.X,direction.Y,direction.Z,key.Level).Equals(key))continue;
+                L.Vector3 point=SolarSystemMath.Vector(direction*this.m_Definition.ReferenceRadiusMeters);
+                if(!this.m_Terrain.TrySampleMeshHeight(in point,key.Level,true,out double height))return false;
+                return distance>=this.m_Definition.ReferenceRadiusMeters+height+ManualMeshClearanceMeters;
+            }
+            return false;
+        }
+        private double AdvanceCoarseMotion(SolarBody body,Camera camera,double dt,Func<double,SolarMotionPose> sample,bool ready,int points,SolarBody? clearanceBody=null){
             this.m_Terrain.CancelRequiredPrediction();this.m_Connector?.Tiles?.CancelRequiredPrediction();this.m_WaitReservationGeneration=-1;this.m_RequiredWindow.Reset();
             double required=dt;string reason=null;
             var color=this.m_Connector?.Tiles;if(color!=null){var rootStatus=color.CheckDrawableCut(ProgressiveRoots);ready&=rootStatus==PlanetCellHeightStatus.Ready;if(rootStatus==PlanetCellHeightStatus.Unavailable)reason="stream.failed";}
@@ -64,6 +94,8 @@ namespace Omni.SolarSystem.Surface{
                 if(i==0){this.SourcePixelMagnification=pixels;this.RequiredDetailStage=SolarSurfaceDetail.Stage(pixels);}
                 var cut=this.m_Terrain.ProbeDrawableCut(in view,camera);bool pointReady=cut.Ready;int tileMissing=0;
                 var tiles=this.m_Connector?.Tiles;if(tiles!=null){var status=tiles.CheckDrawableCut(this.m_Terrain.DrawableCutSelection);if(status!=PlanetCellHeightStatus.Ready){pointReady=false;tileMissing=1;}if(status==PlanetCellHeightStatus.Unavailable)reason="stream.failed";}
+                // 手動: 始点と終点で、足元の描画中のメッシュより上にいるか(粗い祖先の内側へ入らない)。
+                if(clearanceBody.HasValue&&(i==0||i==points-1)&&!this.AboveDrawnGround(clearanceBody.Value,in pose))pointReady=false;
                 ready&=pointReady;var result=new PlanetPredictionResult(cut.Drawn,cut.MissingRoots+cut.ContactIncomplete,false);
                 this.m_MotionSamples.Add(new SolarMotionSampleDiagnostics(seconds,result,0,tileMissing,false,pointReady,true));
             }

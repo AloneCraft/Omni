@@ -334,6 +334,7 @@
   - Timeline に載せた: 探索の乗り換えの弧、PullBack、小天体への移動。宇宙での移動なので地表の準備は待たず、`SolarSpacePathPlayback`（終わりで止まる時計＋1クリップの Timeline）で進め、置き方は今までの式のまま監督クラスが受け手として行う。PullBack は以前は壁時計の経過で進んでいた（録画で早送りになる）が、監督クラスの dt（録画の固定刻みを含む）で進むようになった。小天体への移動は、移動中だけ Timeline の時刻で進め、着いた後の周回・ズームは今までどおり手動。
   - 載せない: 旅行（JumpTo・カタログの Frame／CloseView・接近 BeginApproach）と土星の環ツアー。既にカメラ制御の中で予測と配置が同じ関数（`UpdateTravel`／`UpdateRingTravel`、予測は同じ制御の複製で同じ関数を回す）を通り、地表の移動許可（`SolarMotionKind.Path`）も受けているため。名場面（PlaceShot）は移動ではなく1回で置くだけなので対象外。
   - 確認: `run-solarsystem-interaction-tests` 273 件、`run-logical-timeline-tests` 44 件が合格。水星の探索（乗り換えを含む）13.32 秒で完走、観察時の地面からの高さ 2.0045 m。PullBack を Play で再生し、カメラが経路を進み、新しい例外が無いことを確認（終わりまでの再生は未確認）。小天体への移動の Play での確認は未実施（既存の `SolarMinorNavigationTests` などは合格）。
+- 段6.4（手動操作、2026-11-11）: 手動にも粗い進行を使い、足元は「カメラが描画中のメッシュの内側へ入らない」ことで守る（詳細と計測は `Docs/Plans/SolarSystemProgressiveExploration.md` の「手動操作への拡張」）。月面の前進 30 秒で、進めた割合は従来の 8.3% から 84.4%、最長停止は 1.87 秒から 0.14 秒。計測入口 `manual-profile:<天体>[:strict]` を追加。近さと視線方向の先読みの優先度は、既存の手動の予測（今の入力が続く仮定で将来の視点を作る）のままで、新しい調整はしていない。
   - 共有 Editor の注意: Edit Mode でコンパイルを繰り返した後、SolarSystem の Scene を開いたまま Play すると、監督クラスの開始済みの印だけが残って初期化されず例外になる。Play の前に Scene を開き直す（別の Scene を開いてから戻す）。
 
 ## 合意状態

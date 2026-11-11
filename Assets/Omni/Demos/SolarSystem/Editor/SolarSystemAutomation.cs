@@ -191,6 +191,12 @@ namespace Omni.SolarSystem.Editor{
             }
             if(text.StartsWith("landing-profile:",StringComparison.Ordinal)){return SolarLandingProfiler.Start(ParseBody(text.Substring("landing-profile:".Length)));}
             if(text=="landing-profile-status"){return SolarLandingProfiler.Status;}
+            // manual-profile:<天体>[:strict] — 着陸してから地表で前進の入力を与え、手動操作の止まり方を測る(strict は従来の厳しい判定との比較用)。
+            if(text.StartsWith("manual-profile:",StringComparison.Ordinal)){
+                string[] parts=text.Split(':');
+                return SolarManualProfiler.Start(ParseBody(parts[1]),parts.Length>2&&parts[2]=="strict");
+            }
+            if(text=="manual-profile-status"){return SolarManualProfiler.Status;}
             if(text.StartsWith("land:",StringComparison.Ordinal)){
                 string[] parts=text.Split(':');
                 SolarBody body=ParseBody(parts[1]);
