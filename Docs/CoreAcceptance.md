@@ -93,7 +93,7 @@ Grass は、固定した Core の同梱台帳について、全行の必須項�
 
 制御部分は Unity を起動せずに `python -B Tools/SampleProjectAcceptance/test_accept.py` と `test_visual.py` で確認できる。実行ログがない組合せや Pass は未検証として記録する。
 
-開始前に、この Windows ユーザーの Omni の EditorPrefs を確認する。Unity が保存する Omni Manager のウィンドウ配置の5項目（`x`、`y`、`w`、`h`、`z`）は判定と入力指紋から除外する。それ以外の Omni の設定は、言語の自動設定（`Omni.L10n.Locale_*` が空）のみ許可し、入力指紋に Python の版と共に含める。
+開始前に、この Windows ユーザーの Omni の EditorPrefs を確認する。Unity が保存する Omni Manager と Menu Inventory のウィンドウ配置の各5項目（`x`、`y`、`w`、`h`、`z`）は判定と入力指紋から除外する（位置と大きさだけで、受入の動作に影響しない）。それ以外の Omni の設定は、言語の自動設定（`Omni.L10n.Locale_*` が空）のみ許可し、入力指紋に Python の版と共に含める。
 
 ## 候補の受取証とリリース判定
 

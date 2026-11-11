@@ -541,6 +541,16 @@ class EditorPrefsTests(unittest.TestCase):
                      "Omni.Editor.Manager.OmniManagerWindowx_h3_suffix"):
             self.assertTrue(accept.is_acceptance_editor_pref(name))
 
+    def test_menu_inventory_layout_is_excluded_like_the_manager_layout(self):
+        # 画面の位置と大きさは受入の動作に影響しない。Manager 画面と同じく、Menu Inventory 画面も除く。
+        for field in "xywhz":
+            self.assertFalse(accept.is_acceptance_editor_pref(
+                f"Omni.Development.MenuInventory.OmniMenuInventoryWindow{field}_h692714956"))
+        for name in ("Omni.Development.MenuInventory.OmniMenuInventoryWindowMode_h3",
+                     "Omni.Development.MenuInventory.OmniMenuInventoryWindowx_h3_suffix",
+                     "Omni.Development.MenuInventory.OtherWindowx_h3"):
+            self.assertTrue(accept.is_acceptance_editor_pref(name))
+
     def test_only_the_automatic_locale_is_default(self):
         accept.require_default_editor_prefs({})
         accept.require_default_editor_prefs({"Omni.L10n.Locale_h1": ""})
