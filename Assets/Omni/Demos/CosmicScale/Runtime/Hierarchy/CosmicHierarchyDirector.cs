@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Playables;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using Omni.Sequencer.Path;
 using L=Omni.Logical;
 
 namespace Omni.CosmicScale{
@@ -24,7 +26,7 @@ namespace Omni.CosmicScale{
     /// </summary>
     [ExecuteAlways]
     [DefaultExecutionOrder(-100)]
-    public sealed class CosmicHierarchyDirector:MonoBehaviour,ICosmicEditModeAnimated{
+    public sealed class CosmicHierarchyDirector:MonoBehaviour,ICosmicEditModeAnimated,ILogicalTimelineSink{
         public const string EpochArgument="cosmic-epoch=";
         public const string RelativityArgument="cosmic-relativity=";
         /// <summary>
@@ -43,7 +45,8 @@ namespace Omni.CosmicScale{
         private static float s_SkyWeight;
         /// <summary>自動再生の1場面あたりの秒数。</summary>
         public const double SegmentSeconds=14.0;
-        public const double OpeningHoldSeconds=4.0,EndingHoldSeconds=12.0;
+        /// <summary>始めの静止と、最後の場面で止まってから突入するまでの秒数(以前は終わりを 12 と定義しながら、進行では 4 を直接使っていた。動きは 4 秒のまま)。</summary>
+        public const double OpeningHoldSeconds=4.0,EndingHoldSeconds=4.0;
         public const double TravelSpeed=1.2;
         /// <summary>再生の速さ（u/秒）を目標へ寄せる時定数（秒）。止まった所から動き出すとき・場面の秒数が変わるとき・シークバーで飛ぶときに、いきなり全速にしない。</summary>
         public const double PaceSmoothingSeconds=1.2;
@@ -139,9 +142,18 @@ namespace Omni.CosmicScale{
         private CosmicHierarchyState m_State;
         private readonly Vector4[] m_GlobalState=new Vector4[CosmicScaleDirector.MaxBodies];
         private ColorAdjustments m_Adjustments;
-        private double m_U,m_Hold,m_Seconds,m_SimulationTime,m_DragYaw,m_DragPitch;
-        /// <summary>今の再生の速さ（u/秒、符号つき）。</summary>
+        private double m_U,m_Seconds,m_SimulationTime,m_DragYaw,m_DragPitch;
+        /// <summary>前後の場面への移動（←→）の速さ（u/秒、符号つき）。</summary>
         private double m_Pace;
+        // Play 中の再生位置の正本(Timeline の時刻)。u と突入の τ はこの時刻から CosmicHierarchyTimeline で求める。天体の時刻 T は含めない。
+        private LogicalTimelineClock m_Clock;
+        private LogicalTimelineDriver m_Timeline;
+        private int m_ClockLoops;
+        /// <summary>旅の区間の時計の速さ(0〜1)。止まった所や移動の後から動き出すとき、いきなり全速にしない(以前の再生の速さの平滑化と同じ時定数)。</summary>
+        private double m_TravelRamp=1;
+        private CosmicHierarchyTimeline.Phase m_Phase;
+        // Seek・SeekPlunge で指定した値を、時計が動くまでそのまま使う(表の補間の丸めで受入の撮影の位置をずらさない)。
+        private double m_ExactSeconds=double.NaN,m_ExactU,m_ExactTau=double.NaN;
         private double? m_Target;
         private bool m_Playing=true,m_Started,m_MusicDisabled;
         /// <summary>
@@ -175,6 +187,8 @@ namespace Omni.CosmicScale{
         public bool Started=>this.m_Started;
         public bool Playing{get=>this.m_Playing;set=>this.m_Playing=value;}
         public double U=>this.m_U;
+        /// <summary>Play 中の Timeline の時刻(秒、1周の中)。Timeline が無い(Edit Mode)ときは NaN。</summary>
+        public double TimelineSeconds=>this.m_Clock!=null?this.m_Clock.Seconds:double.NaN;
         /// <summary>Play の開始位置（Scene に保存する値）。Edit Mode の保存の前に、主カメラをこの位置の姿勢へ戻します。</summary>
         public double StartU=>this.m_StartU;
         /// <summary>再生位置の上限（最後の場面）。</summary>
@@ -244,7 +258,7 @@ namespace Omni.CosmicScale{
         /// <summary>いて座A* の Rs/c（秒）。</summary>
         public static double RsOverC=>CosmicHierarchyCatalog.Find("SgrA").Radius/299792458.0;
         private bool m_Plunging;
-        private double m_PlungeTau,m_PlungeBlack;
+        private double m_PlungeTau;
         private CosmicVector m_PlungeRadial,m_PlungeTangent,m_PlungeOrbitNormal,m_PlungeUp;
         /// <summary>検算の表示（無限遠へ出る光は白、捕まる光は黒、円盤なし）。自動化の影の大きさの照合だけが使います。</summary>
         public bool PlungeDiagnostic{get;set;}
@@ -266,14 +280,17 @@ namespace Omni.CosmicScale{
             if(seed!=null&&int.TryParse(seed,NumberStyles.Integer,CultureInfo.InvariantCulture,out int fixedSeed)){this.m_FixedFlybySeed=fixedSeed;}
             this.RegenerateFlybys(this.m_FixedFlybySeed??Environment.TickCount);
             if(CosmicScaleDirector.FindArgument(RelativityArgument,arguments,Application.absoluteURL)=="0"){this.m_RelativityEnabled=false;}
-            this.m_Hold=this.m_U<=0?OpeningHoldSeconds:0;
             this.m_MusicDisabled=CosmicScaleMusic.IsDisabledByArguments(arguments,Application.absoluteURL);
             if(this.m_Music!=null){this.m_Music.loop=true;this.m_Music.playOnAwake=false;this.m_Music.spatialBlend=0;this.m_Music.volume=this.m_MusicVolume;}
             this.m_Started=true;
             ApplyStarMap(this.m_StarMap);
             this.m_StarMapBakedTime=this.m_StarMapTime;
             this.WriteStaticNodes();
-            this.Apply();
+            // 最初(u = 0)から始めるときは始めの静止から、途中から始めるときはその位置から(速さ 0 から)動き出す。
+            this.EnsureTimeline();
+            if(this.m_U<=0){this.m_Clock.Seek(0);this.m_TravelRamp=1;}
+            else{this.m_U=Math.Min(this.m_U,CosmicHierarchyShot.MaxU);this.SeekClock(CosmicHierarchyTimeline.SecondsAtU(this.m_U),this.m_U,double.NaN);this.m_TravelRamp=0;}
+            this.Present();
             // いて座A* の空は位置が固定なので 1 回だけ描く（天の川の座標の軸の global は Apply が書いた）。
             if(this.m_SkyBakeMaterial!=null&&!s_DebugSgrAOff){
                 this.m_SkyAtlas=new CosmicHierarchySkyAtlas(this.m_SkyBakeMaterial);
@@ -360,10 +377,12 @@ namespace Omni.CosmicScale{
             // ドメインの読み直しの後に Edit Mode の Update が一度も回らないまま Play へ入ると、m_Started も false のままで、Start も呼ばれない（同じ理由）。
             if(this.m_EditModeSession||!this.m_Started){this.m_EditModeSession=false;this.m_Playing=true;this.Start();}
             if(!this.m_Started){return;}
+            this.EnsureTimeline();
             double dt=FixedFrameSeconds>0?FixedFrameSeconds:Math.Min(Time.unscaledDeltaTime,0.1);
             this.m_Seconds=(this.m_Seconds+dt)%TimeWrapSeconds;
             if(!this.InputSuppressed){this.ReadInput();}
             this.Advance(dt);
+            // 天体の時刻 T は Timeline に入れず、今までどおり毎フレーム積み上げる(Seek でも変えない)。
             if((this.m_Playing||this.m_Target.HasValue)&&!this.m_Plunging){
                 if(this.RelativityEnabled){
                     // 光速に近い旅: 旅行者の時計は場面の倍率で早送り（τ、止まった場面でも公転が動く）、外の時間は √(τ² + (Δx / c)²)
@@ -375,28 +394,84 @@ namespace Omni.CosmicScale{
                     this.m_SimulationTime+=this.m_State.TimeRate*dt;
                 }
             }
-            if(this.m_Plunging){this.AdvancePlunge(dt);}
-            this.Apply();
+            this.Present();
             this.MeasureMotion(dt);
             this.ApplyRelativity();
             this.UpdateMusic();
         }
 
-        /// <summary>再生位置を直接設定します（自動化・受入）。</summary>
-        public void Seek(double u){this.m_U=Math.Clamp(u,0,CosmicHierarchyShot.MaxU);this.m_Target=null;this.m_Hold=0;this.m_Plunging=false;this.ResetMotion();this.Apply();}
+        /// <summary>
+        /// Play 中の Timeline を用意する(CosmicScale と同じ作り)。時刻は <see cref="LogicalTimelineClock"/> が持ち、
+        /// PlayableDirector(手動更新、実行時に作り Scene に保存しない)がその時刻の有効なクリップ(始めの静止・旅・終わりの静止・突入・暗転)を渡す。
+        /// </summary>
+        private void EnsureTimeline(){
+            if(this.m_Clock!=null&&this.m_Timeline!=null&&this.m_Timeline.Director!=null)return;
+            double seconds=this.m_Clock!=null?this.m_Clock.Seconds:CosmicHierarchyTimeline.SecondsAtU(this.m_U);
+            this.m_Clock=new LogicalTimelineClock(CosmicHierarchyTimeline.Duration,LogicalTimelineWrap.Loop){Playing=this.m_Playing};
+            this.m_Clock.Seek(seconds);this.m_ClockLoops=this.m_Clock.Loops;
+            if(!this.TryGetComponent(out PlayableDirector director)){director=this.gameObject.AddComponent<PlayableDirector>();director.hideFlags=HideFlags.DontSave;}
+            this.m_Timeline=LogicalTimelineDriver.Create(director,(MonoBehaviour)this,CosmicHierarchyTimeline.Clips(),"CosmicHierarchy Autoplay");
+        }
+
+        /// <summary>時計の今の時刻を Timeline で評価し、受け取った u・τ で書く(Play 中)。Timeline が無ければ今の値で書く。</summary>
+        private void Present(){
+            if(this.m_Timeline==null||this.m_Clock==null){this.Apply();return;}
+            this.m_Timeline.Evaluate(this.m_Clock);
+        }
+
+        /// <summary>時計を移す。exactU・exactTau は、時計が次に動くまでそのまま使う値(NaN なら表から求める)。</summary>
+        private void SeekClock(double seconds,double exactU,double exactTau){
+            if(this.m_Clock==null){return;}
+            this.m_Clock.Seek(seconds);
+            this.m_ExactSeconds=this.m_Clock.Seconds;this.m_ExactU=exactU;this.m_ExactTau=exactTau;
+        }
+
+        void ILogicalTimelineSink.Present(in LogicalTimelineSample sample){
+            if(!CosmicHierarchyTimeline.TryPhase(sample.ClipId,out CosmicHierarchyTimeline.Phase phase)){Debug.LogError("[CosmicHierarchy] unknown timeline clip: "+sample.ClipId);return;}
+            bool exact=this.m_Clock!=null&&this.m_Clock.Seconds==this.m_ExactSeconds;
+            this.m_Phase=phase;
+            switch(phase){
+                case CosmicHierarchyTimeline.Phase.Opening:this.m_U=0;this.m_Plunging=false;break;
+                case CosmicHierarchyTimeline.Phase.Travel:
+                    this.m_U=exact&&!double.IsNaN(this.m_ExactU)?this.m_ExactU:CosmicHierarchyTimeline.TravelU(sample.ClipSeconds);this.m_Plunging=false;break;
+                case CosmicHierarchyTimeline.Phase.Hold:this.m_U=CosmicHierarchyShot.MaxU;this.m_Plunging=false;break;
+                case CosmicHierarchyTimeline.Phase.Plunge:
+                    this.m_U=CosmicHierarchyShot.MaxU;
+                    // 最後の場面のカメラから測地線を決める(以前は終わりの静止の後に BeginPlunge を呼んでいた)。
+                    if(!this.m_Plunging){this.BeginPlunge();this.ResetMotion();}
+                    this.m_PlungeTau=exact&&!double.IsNaN(this.m_ExactTau)?this.m_ExactTau:CosmicHierarchyTimeline.PlungeTau(sample.ClipSeconds);
+                    break;
+                default:
+                    this.m_U=CosmicHierarchyShot.MaxU;
+                    if(!this.m_Plunging){this.BeginPlunge();this.ResetMotion();}
+                    this.m_PlungeTau=CosmicPlungeTrajectory.Default.Duration;break;
+            }
+            this.Apply();
+        }
+        void ILogicalTimelineSink.PresentNone(double sequenceSeconds){}
+
+        /// <summary>再生位置を直接設定します（自動化・受入・シークバー）。天体の時刻 T は変えません。</summary>
+        public void Seek(double u){
+            this.m_U=Math.Clamp(u,0,CosmicHierarchyShot.MaxU);this.m_Target=null;this.m_Plunging=false;this.ResetMotion();
+            this.SeekClock(CosmicHierarchyTimeline.SecondsAtU(this.m_U),this.m_U,double.NaN);
+            this.Present();
+        }
         /// <summary>突入の固有時（Rs/c）へ直接移ります（自動化・受入）。最後の場面から始めた状態で、その固有時の位置に置きます。</summary>
         public void SeekPlunge(double tau){
-            this.m_U=CosmicHierarchyShot.MaxU;this.m_Target=null;this.m_Hold=0;
+            this.m_U=CosmicHierarchyShot.MaxU;this.m_Target=null;
             this.BeginPlunge();this.ResetMotion();
-            this.m_PlungeTau=Math.Clamp(tau,0,CosmicPlungeTrajectory.Default.Duration);this.m_PlungeBlack=0;
-            this.Apply();
+            this.m_PlungeTau=Math.Clamp(tau,0,CosmicPlungeTrajectory.Default.Duration);
+            this.SeekClock(CosmicHierarchyTimeline.SecondsAtTau(this.m_PlungeTau),double.NaN,this.m_PlungeTau);
+            this.Present();
         }
         /// <summary>時刻（J2000.0 からの秒）を直接設定します（自動化・受入の再現のため）。</summary>
         public void SetSimulationTime(double seconds){this.m_SimulationTime=seconds;this.Apply();}
-        public void TravelTo(double u){this.m_Target=Math.Clamp(u,0,CosmicHierarchyShot.MaxU);this.m_Hold=0;}
+        public void TravelTo(double u){this.m_Target=Math.Clamp(u,0,CosmicHierarchyShot.MaxU);}
         /// <summary>最初から再生します。<paramref name="nextLap"/> なら次の周回へ（突入の後）、そうでなければ周回を 1 へ戻します（Home キー）。</summary>
         public void Restart(bool nextLap=false){
-            this.m_U=0;this.m_Target=null;this.m_Hold=OpeningHoldSeconds;this.m_Playing=true;this.m_DragYaw=0;this.m_DragPitch=0;this.m_Plunging=false;
+            this.m_U=0;this.m_Target=null;this.m_Playing=true;this.m_DragYaw=0;this.m_DragPitch=0;this.m_Plunging=false;
+            // 始めの静止から。旅は表の速さ(静止からの立ち上がりを含む)で進むので、速さの立ち上がりは重ねない。
+            this.SeekClock(0,double.NaN,double.NaN);this.m_TravelRamp=1;
             this.m_Lap=nextLap?this.m_Lap+1:1;
             this.m_LapOutsideSeconds=0;this.m_LapProperSeconds=0;
             this.ResetMotion();
@@ -407,6 +482,10 @@ namespace Omni.CosmicScale{
         public double DragYaw=>this.m_DragYaw;
         public double DragPitch=>this.m_DragPitch;
 
+        /// <summary>
+        /// 再生位置を進めます。前後の場面への移動(←→、時刻の操作)は u を動かして時計をその時刻へ移し、
+        /// それ以外は自動再生として時計を進めます(静止・突入・暗転・最初へ戻るは Timeline のクリップと時計のループ)。
+        /// </summary>
         private void Advance(double dt){
             double blend=1-Math.Exp(-dt/PaceSmoothingSeconds);
             if(this.m_Target.HasValue){
@@ -416,21 +495,22 @@ namespace Omni.CosmicScale{
                 this.m_Pace+=(want-this.m_Pace)*blend;
                 if(this.m_Pace*delta<=0){this.m_Pace=Math.Sign(delta)*TravelSpeed*0.05;}
                 double step=this.m_Pace*dt;
-                if(Math.Abs(delta)<=Math.Abs(step)){this.m_U=this.m_Target.Value;this.m_Target=null;this.m_Pace=0;}
+                if(Math.Abs(delta)<=Math.Abs(step)){this.m_U=this.m_Target.Value;this.m_Target=null;this.m_Pace=0;this.m_TravelRamp=0;}
                 else{this.m_U+=step;}
+                this.m_Plunging=false;
+                this.SeekClock(CosmicHierarchyTimeline.SecondsAtU(this.m_U),this.m_U,double.NaN);
                 return;
             }
-            if(!this.m_Playing||this.m_Plunging){this.m_Pace=0;return;}
-            if(this.m_Hold>0){
-                this.m_Hold-=dt;this.m_Pace=0;
-                // 最後の場面（いて座A* を外から見る）で少し止まった後、突入します。
-                if(this.m_Hold<=0&&this.m_U>=CosmicHierarchyShot.MaxU){this.BeginPlunge();}
-                return;
-            }
-            double target=1/CosmicHierarchyShot.SegmentSeconds((int)Math.Floor(this.m_U),SegmentSeconds);
-            this.m_Pace+=(target-this.m_Pace)*blend;
-            this.m_U=Math.Min(CosmicHierarchyShot.MaxU,this.m_U+this.m_Pace*dt);
-            if(this.m_U>=CosmicHierarchyShot.MaxU){this.m_Hold=4;}
+            if(this.m_Clock==null){return;}
+            this.m_Clock.Playing=this.m_Playing;
+            if(!this.m_Playing){this.m_TravelRamp=0;return;}
+            // 旅の区間だけ、止まった所から速さを時定数で立ち上げる(静止・突入・暗転は実時間のまま)。
+            bool travel=this.m_Phase==CosmicHierarchyTimeline.Phase.Travel;
+            if(travel){this.m_TravelRamp+=(1-this.m_TravelRamp)*blend;}
+            this.m_Clock.Speed=travel?this.m_TravelRamp:1;
+            this.m_Clock.Advance(dt);
+            // 暗転の後は最初へ戻り、次の周回にする(以前の突入の後の Restart(true) と同じ)。
+            if(this.m_Clock.Loops!=this.m_ClockLoops){this.m_ClockLoops=this.m_Clock.Loops;this.Restart(true);}
         }
 
         private void ReadInput(){
@@ -438,7 +518,7 @@ namespace Omni.CosmicScale{
             if(k!=null){
                 if(k.spaceKey.wasPressedThisFrame){this.m_Playing=!this.m_Playing;}
                 if(k.rightArrowKey.wasPressedThisFrame){
-                    if(this.m_U>=CosmicHierarchyShot.MaxU-1e-6&&!this.m_Plunging){this.BeginPlunge();}
+                    if(this.m_U>=CosmicHierarchyShot.MaxU-1e-6&&!this.m_Plunging){this.SeekPlunge(0);}
                     else{this.m_Plunging=false;this.TravelTo(Math.Floor(this.m_U+0.5)+1);}
                 }
                 if(k.leftArrowKey.wasPressedThisFrame){this.m_Plunging=false;this.TravelTo(Math.Ceiling(this.m_U-0.5)-1);}
@@ -458,6 +538,7 @@ namespace Omni.CosmicScale{
                 // ホイール 1 段（120）で 0.1 場面。前（上）へ回すと近づく。
                 this.m_Playing=false;this.m_Target=null;this.m_Plunging=false;
                 this.m_U=Math.Clamp(this.m_U-wheel/120.0*0.1,0,CosmicHierarchyShot.MaxU);
+                this.SeekClock(CosmicHierarchyTimeline.SecondsAtU(this.m_U),this.m_U,double.NaN);
                 // ホイールは場面を跳ぶ操作なので、旅の速さには数えません。
                 this.ResetMotion();
             }
@@ -653,19 +734,7 @@ namespace Omni.CosmicScale{
             // 画面の回転（ロール）は最後の場面のカメラから引き継ぎ、軌道を回る角度だけ軌道面の法線のまわりに回して運びます。
             this.m_PlungeOrbitNormal=CosmicVector.Cross(this.m_PlungeRadial,this.m_PlungeTangent).Normalized;
             this.m_PlungeUp=this.m_State.CameraRotation.Rotate(new CosmicVector(0,1,0));
-            this.m_Plunging=true;this.m_PlungeTau=0;this.m_PlungeBlack=0;this.m_DragYaw=0;this.m_DragPitch=0;
-        }
-
-        private void AdvancePlunge(double dt){
-            if(!this.m_Playing){return;}
-            CosmicPlungeTrajectory trajectory=CosmicPlungeTrajectory.Default;
-            if(this.m_PlungeTau>=trajectory.Duration){
-                this.m_PlungeBlack+=dt;
-                if(this.m_PlungeBlack>=PlungeBlackSeconds){this.Restart(true);}
-                return;
-            }
-            double radius=trajectory.At(this.m_PlungeTau).Radius;
-            this.m_PlungeTau=Math.Min(trajectory.Duration,this.m_PlungeTau+dt/RsOverC*CosmicPlungeTrajectory.PlaybackRate(radius));
+            this.m_Plunging=true;this.m_PlungeTau=0;this.m_DragYaw=0;this.m_DragPitch=0;
         }
 
         /// <summary>突入中のカメラ（Logical）と、光線追跡の global を書きます。</summary>

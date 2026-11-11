@@ -139,7 +139,7 @@ namespace Omni.CosmicScale.Editor{
             if(director==null||!director.Started){return text.ToString();}
             CosmicHierarchyState state=director.State;
             CosmicHierarchyKey key=CosmicHierarchyShot.Keys[Math.Clamp(state.Key,0,CosmicHierarchyShot.Keys.Length-1)];
-            text.Append(FormattableString.Invariant($"\nU={state.U:0.####} key={state.Key}({key.CaptionId}) playing={director.Playing} T={state.Time:R} rate={state.TimeRate:0.###e0} lens={state.LensActive}"));
+            text.Append(FormattableString.Invariant($"\nU={state.U:0.####} key={state.Key}({key.CaptionId}) playing={director.Playing} T={state.Time:R} rate={state.TimeRate:0.###e0} lens={state.LensActive} timeline={director.TimelineSeconds:0.###} plunging={director.Plunging} tau={director.PlungeTau:0.###} lap={director.Lap}"));
             text.Append("\nCameraLogical="+state.CameraPosition.X+" "+state.CameraPosition.Y+" "+state.CameraPosition.Z);
             text.Append(FormattableString.Invariant($"\nDistance={state.Distance:R} ev={state.ExposureEv:0.###} drag=({director.DragYaw:0.#},{director.DragPitch:0.#}) language={CosmicStrings.Language}"));
             text.Append("\nBRG="+Omni.BatchRendering.RadialSceneBatchRendererService.BackendState+" residents="+Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount);

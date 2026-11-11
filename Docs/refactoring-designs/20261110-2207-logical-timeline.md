@@ -315,7 +315,13 @@
 
 ### 未決事項（全デモ）
 
-- [ ] CosmicHierarchy の時刻 T を「自動再生の表＋手動の差分」にする（D、推奨）か、今の積み上げのまま Seek の一致の例外にするか。
+- [x] CosmicHierarchy の時刻 T（2026-11-11 ユーザー決定）: 今の積み上げのまま、Seek の一致の例外にする。理由は、受入の撮影（`CosmicHierarchyAutomation` の6か所）が「T を固定の日時にしてから Seek する」手順で、Seek で T が変わらない前提のため。表にすると前もってカメラ位置の計算が最大2万回ほど要ることも分かった。u と突入の τ は表から求める（D の不変条件を満たす）。
+
+### 進捗（2026-11-11）
+
+- 段3: Core の時計 `LogicalTimelineClock`、Timeline の殻 `LogicalTimelineTrack`／`Clip`／`Driver`／`SinkRelay`。A-3 の `LogicalPathTrack` は分けず、経路も評価も同じトラック（クリップの識別子を受け手が解釈する）にした。テストは `run-logical-timeline-tests`。
+- 段4: CosmicScale（`CosmicScaleTimeline`）。段5: CosmicEvents（`CosmicEventsTimeline`）、CosmicHierarchy（`CosmicHierarchyTimeline`）。各デモの式と書き手は変えず、Play で進行・Seek・一時停止・ループを確かめた。
+- 実入力（OS のマウス）でのドラッグ操作は、Editor が前面に無い環境のため未確認。
 
 ## 合意状態
 
