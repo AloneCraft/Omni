@@ -403,7 +403,10 @@
 
 残っていること・確かめていないこと
 
-- Player（Windows・WebGPU）はまだ作っていない。パックは `Assets/StreamingAssets/MoonPacks`（git で追わない生成物）にあるので、Player を作る前に Moon のパック作成（`MoonPackBuilder`）が済んでいる必要がある。
+- Windows Player（D3D12）は複製プロジェクトで作って受入に合格した（2026-11-12）。ただし複製は IL2CPP が入っていないため Mono で作っており、フレーム時間は参考値。
+  - 通し再生 58974 フレーム: p95 11.34 ms、p99 14.21 ms（最大 1545.9 ms は読み込み時の単発）。静止 S3 p95 12.99 ms、S8 p95 13.90 ms（各 1000 フレーム、未準備 0）。
+  - ショット S1・S3・W1・C1・S8 は NaN/Inf 0、黒画素は S8 の 14.93% が最大。Player 側のエラー 0。出力合計 782.6 MB（MoonPacks 同梱）。
+- WebGPU Player とブラウザ受入はまだ。パックは `Assets/StreamingAssets/MoonPacks`（git で追わない生成物）にあるので、作る前に Moon のパック作成が済んでいる必要がある。
 - 基地の縁の外の地面が施設を埋めていないかは、施設が写る画角ではまだ見ていない（S8 は足元の画角）。
 - 階層 4 以下の Cell はパックの高さそのもので作るので、SLDEM・地ならし・クレーターは入らない（遠くから見るときだけ。階層 5 から入る）。
 - CosmicScale の月（シード変更）と Asteria の画面（Play）は見ていない。テストは通る。
