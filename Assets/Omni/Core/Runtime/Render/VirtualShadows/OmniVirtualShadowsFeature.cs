@@ -146,7 +146,10 @@ namespace Omni{
             state.Clipmap.Update(new ShadowVector3d(anchor.x,anchor.y,anchor.z),state.LastLight);
             if(!state.Clipmap.IsValid){return;}
             for(int k=0;k<settings.Levels;k++){ref readonly var level=ref state.Clipmap.GetLevel(k);state.WindowX[k]=level.WindowX;state.WindowY[k]=level.WindowY;}
-            if(state.HasPending){state.Cache.SetRequests(state.PendingBits,state.PendingWindowX,state.PendingWindowY);state.HasPending=false;}
+            if(state.HasPending){
+                state.Cache.SetRequests(state.PendingBits,state.PendingWindowX,state.PendingWindowY);state.HasPending=false;
+                UpdateLevelBias(state,settings.PhysicalPageCount);
+            }
             foreach(var request in state.Cache.Plan(Mathf.Max(0,this.m_RefreshPagesPerFrame))){
                 var key=request.Key;
                 long pageX=key.X-state.WindowX[key.Level],pageY=key.Y-state.WindowY[key.Level];
@@ -207,6 +210,24 @@ namespace Omni{
             split.cullingNearPlane=(float)-depth;
         }
 
+        /// <summary>
+        /// 画面が要るページが置き場(物理ページ)に入りきらないとき、全体を 1 段ずつ粗くする(入りきるまで)。
+        /// 入りきらないままだと、ページの割り当てが毎フレーム足りず、影が欠けたり徐々にしか出なかったりする(高解像度の画面、浅い角度の地面)。
+        /// 要求は数フレーム遅れて届くので、変えた後しばらくは変えない。1 段細かくするとページは約 4 倍になるので、十分に空いたときだけ戻す。
+        /// </summary>
+        internal static int NextLevelBias(int bias,int requested,int capacity,int maximumBias){
+            if(requested>capacity*0.85f){return Math.Min(bias+1,maximumBias);}
+            if(bias>0&&requested*4<capacity*0.6f){return bias-1;}
+            return bias;
+        }
+
+        private static void UpdateLevelBias(State state,int capacity){
+            state.FramesSinceBias++;
+            if(state.FramesSinceBias<6){return;}
+            int next=NextLevelBias(state.LevelBias,state.Cache.RequestedCount,capacity,4);
+            if(next!=state.LevelBias){state.LevelBias=next;state.FramesSinceBias=0;}
+        }
+
         public override void AddRenderPasses(ScriptableRenderer renderer,ref RenderingData renderingData){
             Camera camera=renderingData.cameraData.camera;
             if(!IsTarget(camera)){return;}
@@ -237,6 +258,8 @@ namespace Omni{
             public CullingResults Cull;public int CullLightIndex=-1;
             public readonly List<OmniVirtualShadowPageCache.RenderRequest> Plan=new List<OmniVirtualShadowPageCache.RenderRequest>();
             public Vector3 LastAnchor;public Quaternion LastLight;public bool HasLast;
+            // 置き場が足りないときに全体を粗くする段の数(0 = 設定どおり。1 段ごとにテクセルが 2 倍、ページは約 1/4)。
+            public int LevelBias;public int FramesSinceBias;
             public readonly long[] WindowX,WindowY;
             // 読み戻しの結果(要求したフレームの窓と一緒に)。
             public uint[] PendingBits;public long[] PendingWindowX,PendingWindowY;public bool HasPending;
@@ -329,7 +352,7 @@ namespace Omni{
                     data.Atlas=atlas;
                     builder.SetRenderFunc(static(PassData input,UnsafeGraphContext context)=>Execute(input,context));
                 }
-                LastStatistics=new OmniVirtualShadowStatistics(state.Cache.UsedSlots,state.Cache.RequestedCount,plan.Count,state.Cache.PendingCount,state.HasCasterBounds,anchor,cameraData.worldSpaceCameraPos);
+                LastStatistics=new OmniVirtualShadowStatistics(state.Cache.UsedSlots,state.Cache.RequestedCount,plan.Count,state.Cache.PendingCount,state.HasCasterBounds,anchor,cameraData.worldSpaceCameraPos,state.LevelBias,state.Cache.RequestedByLevel());
             }
 
             private PageDraw Acquire(PassData data){
@@ -442,10 +465,14 @@ namespace Omni{
                         data.LevelGpuVP[k]=GL.GetGPUProjectionMatrix(projection,true)*view;
                     }
                     // y は段の選び方に使う値(段 0 の 1 テクセル × 1 画素あたりのテクセル数)。大きいほど細かい段を選ぶ。
-                    data.Params=new Vector4(settings.Levels,(float)settings.Texel(0)*Mathf.Clamp(this.owner.m_TexelsPerPixel,0.25f,4f),settings.PagesPerAxis,settings.PageTexels);
+                    data.Params=new Vector4(settings.Levels,(float)settings.Texel(0)*Mathf.Clamp(this.owner.m_TexelsPerPixel,0.25f,4f)/(1<<state.LevelBias),settings.PagesPerAxis,settings.PageTexels);
                     data.AtlasParams=new Vector4(settings.PhysicalPagesPerAxis,1f/settings.PhysicalTexelsPerAxis,1,0);
                     data.Right=state.Clipmap.Right.ToVector();data.Up=state.Clipmap.Up.ToVector();
                     data.Right.w=Mathf.Clamp(this.owner.m_MaximumAnisotropy,1f,16f);
+                    // Up.w = 1 画素の角度(ラジアン、縦)。画素の大きさの下限(距離 × 角度 / 細長さの打ち切り)に使う。
+                    Camera camera=cameraData.camera;
+                    int height=Mathf.Max(1,cameraData.cameraTargetDescriptor.height);
+                    data.Up.w=camera.orthographic?0f:2f*Mathf.Tan(0.5f*camera.fieldOfView*Mathf.Deg2Rad)/height;
                     builder.UseTexture(depth,AccessFlags.Read);
                     if(depth2!=depth){builder.UseTexture(depth2,AccessFlags.Read);}
                     builder.UseTexture(target,AccessFlags.WriteAll);
@@ -587,10 +614,15 @@ namespace Omni{
         public readonly bool HasCasterCulling;
         /// <summary>段の基準点(カメラの Unity の座標)と、URP のカメラの位置。</summary>
         public readonly Vector3 Anchor,CameraPosition;
-        public OmniVirtualShadowStatistics(int used,int requested,int rendered,int pending,bool hasCull,Vector3 anchor=default,Vector3 cameraPosition=default){
+        /// <summary>置き場が足りないために粗くしている段の数。</summary>
+        public readonly int LevelBias;
+        /// <summary>要求されたページの段ごとの数(診断用)。</summary>
+        public readonly string RequestedByLevel;
+        public OmniVirtualShadowStatistics(int used,int requested,int rendered,int pending,bool hasCull,Vector3 anchor=default,Vector3 cameraPosition=default,int levelBias=0,string requestedByLevel=null){
+            this.LevelBias=levelBias;this.RequestedByLevel=requestedByLevel;
             this.UsedPages=used;this.RequestedPages=requested;this.RenderedPages=rendered;this.PendingPages=pending;this.HasCasterCulling=hasCull;
             this.Anchor=anchor;this.CameraPosition=cameraPosition;
         }
-        public override string ToString()=>$"vsm used={this.UsedPages} requested={this.RequestedPages} rendered={this.RenderedPages} pending={this.PendingPages} cull={this.HasCasterCulling} anchor={this.Anchor.ToString("F3")} camera={this.CameraPosition.ToString("F3")}";
+        public override string ToString()=>$"vsm used={this.UsedPages} requested={this.RequestedPages} rendered={this.RenderedPages} pending={this.PendingPages} bias={this.LevelBias} cull={this.HasCasterCulling} anchor={this.Anchor.ToString("F3")} camera={this.CameraPosition.ToString("F3")} levels=[{this.RequestedByLevel}]";
     }
 }

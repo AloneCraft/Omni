@@ -175,6 +175,16 @@ namespace Omni.Tests{
         }
 
         [Test]
+        public void LevelBiasCoarsensWhenPagesOverflowAndReturnsWhenRoomy(){
+            //画面が要るページが置き場に入りきらないときは粗くし、十分に空いたら戻す(1 段細かくするとページは約 4 倍)
+            Assert.That(OmniVirtualShadowsFeature.NextLevelBias(0,13000,4096,4),Is.EqualTo(1));
+            Assert.That(OmniVirtualShadowsFeature.NextLevelBias(4,13000,4096,4),Is.EqualTo(4),"上限を超えない");
+            Assert.That(OmniVirtualShadowsFeature.NextLevelBias(1,3000,4096,4),Is.EqualTo(1),"戻すと入りきらない量なら保つ");
+            Assert.That(OmniVirtualShadowsFeature.NextLevelBias(1,500,4096,4),Is.EqualTo(0));
+            Assert.That(OmniVirtualShadowsFeature.NextLevelBias(0,500,4096,4),Is.EqualTo(0));
+        }
+
+        [Test]
         public void RequestedPagesAreRedrawnOldestFirst(){
             //動く物の影のため、要求されている描画済みのページを、描いてから長いものから順に描き直す
             var settings=new OmniVirtualShadowSettings(2,4,8,16,4,8,100);

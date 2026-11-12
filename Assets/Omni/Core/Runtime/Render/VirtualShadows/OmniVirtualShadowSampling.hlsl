@@ -17,6 +17,7 @@ float4 _OmniVsmParams;
 // x = 置き場の 1 辺のページ数, y = 1 / 置き場の 1 辺のテクセル数, z = 有効(0/1)
 float4 _OmniVsmAtlasParams;
 // 光の座標の右・上(Unity の座標の向き)。画素の大きさを光の座標で測るのに使う。Right.w = 画素の足跡の細長さの打ち切り(倍)。
+// Up.w = 1 画素の角度(ラジアン)。画素の大きさの下限に使う(0 = 下限なし。正射影のカメラ)。
 float4 _OmniVsmLightRight;
 float4 _OmniVsmLightUp;
 // ページ表: 段 × ページ数。0 = 無し、それ以外 = 置き場のスロット + 1。
@@ -45,7 +46,16 @@ float OmniVsmPixelMeters(float3 relative)
     float discriminant = sqrt(max(0.0, (a - c) * (a - c) + 4.0 * b * b));
     float major = sqrt(max(1e-20, 0.5 * (a + c + discriminant)));
     float minor = sqrt(max(1e-20, (a * c - b * b) / max(1e-20, 0.5 * (a + c + discriminant))));
-    return max(minor, major / max(_OmniVsmLightRight.w, 1.0));
+    float anisotropy = max(_OmniVsmLightRight.w, 1.0);
+    float meters = max(minor, major / anisotropy);
+    // 下限: 視線に垂直な画素の幅(距離 × 1 画素の角度)を光の座標へ写すと、細長さの打ち切りの後で「幅 / 打ち切り」より小さくならない。
+    // 画面微分は、物の縁(奥の物との深度の段差)や、真横から見た葉・草では、ほぼ視線の向きになる。太陽の方を見る逆光では
+    // 視線と光が揃うため、その微分は光の座標で潰れて 1/64 まで小さくなり、いちばん細かい段が選ばれて置き場が溢れた(2026-11-12、Oasis)。
+    // 隣の画素が空(位置が無限遠)で微分が NaN・無限大になるときも、この下限で見積もる。
+    float floorMeters = length(relative) * _OmniVsmLightUp.w / anisotropy;
+    if (!(meters < 1e30))
+        meters = _OmniVsmLightUp.w > 0.0 ? floorMeters : 1e30;
+    return max(meters, floorMeters);
 }
 
 // 段 level の窓の中の位置(ページの単位)。窓の外なら false。

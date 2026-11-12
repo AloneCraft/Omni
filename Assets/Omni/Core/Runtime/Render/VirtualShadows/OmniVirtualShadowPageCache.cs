@@ -195,6 +195,22 @@ namespace Omni{
             }
         }
 
+        /// <summary>要求されたページを段ごとに数えた文字列(診断用。"段:数" を並べる)。</summary>
+        public string RequestedByLevel(){
+            var counts=new int[this.settings.Levels];
+            var minX=new long[counts.Length];var maxX=new long[counts.Length];var minY=new long[counts.Length];var maxY=new long[counts.Length];
+            for(int k=0;k<counts.Length;k++){minX[k]=minY[k]=long.MaxValue;maxX[k]=maxY[k]=long.MinValue;}
+            foreach(var key in this.requested){
+                if(key.Level>=counts.Length){continue;}
+                int k=key.Level;counts[k]++;
+                minX[k]=Math.Min(minX[k],key.X);maxX[k]=Math.Max(maxX[k],key.X);minY[k]=Math.Min(minY[k],key.Y);maxY[k]=Math.Max(maxY[k],key.Y);
+            }
+            var text=new System.Text.StringBuilder();
+            // 段:数(要求の範囲の幅×高さ、ページ)
+            for(int k=0;k<counts.Length;k++){if(counts[k]>0){text.Append(k).Append(':').Append(counts[k]).Append('(').Append(maxX[k]-minX[k]+1).Append('x').Append(maxY[k]-minY[k]+1).Append(") ");}}
+            return text.ToString().TrimEnd();
+        }
+
         /// <summary>スロットのページの番号(検証用)。</summary>
         public bool TryGetSlot(PageKey key,out int slot)=>this.slotByKey.TryGetValue(key,out slot);
         public bool IsRendered(int slot)=>this.slots[slot].Used&&this.slots[slot].Rendered;
