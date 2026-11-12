@@ -812,6 +812,8 @@ namespace Omni.EarthToMoon.Editor{
             if(parts.Length==5){
                 UnityEngine.Object.FindAnyObjectByType<EarthToMoonMoonSurface>().OverrideUpdateBudget(double.Parse(parts[4],CultureInfo.InvariantCulture));
             }
+            var diagnosed=UnityEngine.Object.FindAnyObjectByType<EarthToMoonMoonSurface>();
+            if(diagnosed!=null&&diagnosed.Terrain!=null){diagnosed.Terrain.GenerationDiagnosticsEnabled=true;}
             Directory.CreateDirectory(CaptureFolder);
             s_Descent=new PendingDescent{Times=times.ToArray(),Label=parts[3],Deadline=EditorApplication.timeSinceStartup+900};
             s_Descent.Log.Append("本編時刻 高度km 地表からの高さm 画素m 月面LOD 葉 段階 atlas 月面座標\n");
@@ -842,6 +844,8 @@ namespace Omni.EarthToMoon.Editor{
                 if(camera!=null&&camera.pixelHeight>0){pixel=clearance*2*Math.Tan(camera.fieldOfView*Math.PI/360)/camera.pixelHeight;}
                 Vector4 m=EarthToMoonIslandShading.LastMoonCamera;
                 descent.Log.Append(FormattableString.Invariant($"f{Time.frameCount} r{Time.realtimeSinceStartup:F1} t{Time.time:F1} ts{Time.timeScale:F2} {director.TimeSeconds:F2} {director.Altitude/1000:F3} {clearance:F1} {pixel:G4} {lod} ({m.x:F1},{m.y:F1},{m.z:F1},{m.w:F0})\n"));
+                // 生成の待ちの内訳(累計。PlanetHeightTerrainSource.GenerationTimingCsv の並び)。差を取って、どこで待っているかを見ます。
+                if(moon!=null&&moon.Terrain!=null){descent.Log.Append("  gen,").Append(moon.Terrain.GenerationTimingCsv()).Append('\n');}
                 descent.Index++;
                 if(descent.Index<descent.Times.Length){return;}
                 s_Descent=null;

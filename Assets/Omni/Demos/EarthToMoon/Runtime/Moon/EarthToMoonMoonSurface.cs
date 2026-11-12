@@ -56,6 +56,12 @@ namespace Omni.EarthToMoon{
         private PlanetCraterHeightProvider m_CellHeights,m_QueryHeights;
         private PlanetLayeredHeightProvider m_QueryGrading;
         private double? m_BudgetOverride;
+        /// <summary>
+        /// 月面の Cell の高さを同時に計算するワーカーの数。論理コアの半分(2〜16)。月への降下は 2 秒ごとに高度が半分になり、2 秒ごとに
+        /// 見える Cell(約 100〜140 個)が全部 1 段細かい Cell に替わる。1 Cell の高さの計算は約 47 ms(SLDEM・地ならし・クレーター)なので、
+        /// Scene に保存してある 6 では追いつかず、作成待ちが最大 120〜155 個たまって、粗い地形が 1〜2 秒遅れて細かくなった(2026-11-12 の測定)。
+        /// </summary>
+        public static int TerrainWorkerCount()=>Mathf.Clamp(Environment.ProcessorCount/2,2,16);
 
         /// <summary>VGの地形の材質と岩の材質の元をビルド時BRG依存収集へ公開します(岩は実行時に複製します)。</summary>
         public void CollectBatchMaterialDependencies(System.Collections.Generic.List<Material> destination){
@@ -125,6 +131,7 @@ namespace Omni.EarthToMoon{
             this.m_TerrainMaterialInstance.SetTexture(TilesId,this.m_Tiles.Texture);
             this.m_Terrain.Material=this.m_TerrainMaterialInstance;
             this.m_Terrain.BuildMillisecondsPerFrame=this.m_BudgetOverride.HasValue?(float)this.m_BudgetOverride.Value:DefaultBuildMilliseconds;
+            this.m_Terrain.WorkerCount=TerrainWorkerCount();
             this.m_Terrain.Configure(this.m_CellHeights,(float)RadiusMeters,MaximumLevel,TargetPixels);
             this.m_Rocks=this.GetComponent<EarthToMoonMoonRocks>();
             if(this.m_Rocks==null){this.m_Rocks=this.gameObject.AddComponent<EarthToMoonMoonRocks>();}

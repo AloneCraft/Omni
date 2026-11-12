@@ -65,6 +65,11 @@ namespace VirtualGeometry.World{
         private int running;
         private int generation;
         [SerializeField,Min(1)] private int workerCount=6;
+        /// <summary>
+        /// Cell の高さを同時に計算するワーカーの数。高さの計算(1 Cell で数十 ms のことがある)が生成の速さを決めるので、
+        /// 視点が速く近づく場面では、この数が足りないと細かい Cell が遅れて、粗い地形のまま表示される。
+        /// </summary>
+        public int WorkerCount{get=>this.workerCount;set=>this.workerCount=Math.Max(1,value);}
         [ThreadStatic] private static PlanetCellMeshBuilder s_ThreadBuilder;
         // 同じworkerが別のLayer/格子を担当できるため、サイズもcacheのkeyにする。
         internal static PlanetCellMeshBuilder WorkerBuilderForGrid(int quads){
