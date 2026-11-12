@@ -246,6 +246,13 @@ namespace Omni.SolarSystem.Editor{
             }
             if(text.StartsWith("timescale:",StringComparison.Ordinal)){director.Clock.SetScale(double.Parse(text.Substring(10),CultureInfo.InvariantCulture));return Status();}
             if(text.StartsWith("jump:",StringComparison.Ordinal)){director.JumpTo(ParseBody(text.Substring(5)));return "jump requested";}
+            // tour — 8惑星ツアー(土星の環と最後の演出を含む)を今の位置から始める。tour-status — 段階・経過・拡大の重み・天体の表示の大きさ。
+            if(text=="tour"){director.BeginExplorationTour();return "tour requested";}
+            if(text=="tour-status"){
+                return "running="+director.ExplorationRunning+" stage="+director.ExplorationStage+" body="+director.ExplorationBody+" visited="+director.ExplorationVisited+" stageSeconds="+director.ExplorationProgressSeconds.ToString("F2",CultureInfo.InvariantCulture)
+                    +" enlargeWeight="+director.TourEnlargeWeight.ToString("F3",CultureInfo.InvariantCulture)+" enlargeApplied="+director.TourEnlargeApplied+" failure="+director.ExplorationFailure
+                    +" diameterSun="+DiameterOf(director,SolarBody.Sun)+" diameterEarth="+DiameterOf(director,SolarBody.Earth)+" diameterMoon="+DiameterOf(director,SolarBody.Moon);
+            }
             if(text.StartsWith("minor-screen:",StringComparison.Ordinal)){return MinorScreen(director,text.Substring(13));}
             if(text.StartsWith("texture:",StringComparison.Ordinal)){
                 director.TextureQuality=int.Parse(text.Substring(8),CultureInfo.InvariantCulture);
@@ -347,6 +354,7 @@ namespace Omni.SolarSystem.Editor{
             return FormattableString.Invariant($"MinorScreen name={name} visible={visible} x={x:0} y={y:0} screen={camera.pixelWidth}x{camera.pixelHeight}");
         }
 
+        private static string DiameterOf(SolarSystemDirector director,SolarBody body)=>SolarSystemMath.Read(director.Bodies[(int)body].Pose.LocalScale).X.ToString("R",CultureInfo.InvariantCulture);
         private static string Status(){
             var text=new StringBuilder();
             text.Append("PlayMode="+EditorApplication.isPlaying+"\nActiveScene="+SceneManager.GetActiveScene().path);

@@ -21,7 +21,7 @@ SolarSystemContinuousExploration、SolarSurfacePredictiveStreamingとOmniUnivers
 - 予定区間が容量に入らない場合、最大12回の二分探索でprefixを縮小。近未来の完了を速度許可に使い、遠方prefetch達成率を速度率にしない。収容不能は有限診断とする。
 - 選択上限による通常予算内cutと、資源予約の不足を別に返す。旧Predictの既定挙動は維持する。
 - Observeでは降下予測を取消し、現在の描画/接地が成立している時間を累積する。診断用Settledの意味は変えない。
-- 時間変更はTransfer=4/Descend=7/Observe=1/Depart=3秒。太陽開始の8巡は117秒。位置/姿勢の経路とC2補間を維持する。
+- 時間変更はTransfer=4/Descend=7/Observe=1/Depart=3秒（太陽開始の8巡は117秒）。2026-11-12にDescendを12秒へ延ばし土星の区間と最後の演出を足して基準尺を234秒にした（[SolarSystemContinuousExploration.md](SolarSystemContinuousExploration.md)）。位置/姿勢の経路とC2補間を維持する。
 
 ## 影響範囲
 SolarSystem Camera/Surface/Presentation/Editor計測とテスト、共通VG予測と色タイルの明示利用API、関連仕様とローカルTools。

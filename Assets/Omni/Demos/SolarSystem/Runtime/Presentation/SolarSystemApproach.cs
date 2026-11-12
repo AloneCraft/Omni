@@ -81,7 +81,8 @@ namespace Omni.SolarSystem{
     /// ツアー中は暦を止めて再現性を保ち、終了時に元の停止状態へ戻す。衝突/重力シミュレーションではない。
     /// </summary>
     public sealed partial class SolarSystemDirector{
-        private enum ExplorationPhase{Depart,Transfer,Descend,Observe}
+        // SaturnRing 以降はツアーだけの区間(宇宙での移動なので地表の準備を待たない)。
+        private enum ExplorationPhase{Depart,Transfer,Descend,Observe,SaturnRing,Overview,Enlarge,Shrink}
         private static readonly SolarBody[] ExplorationPlanets={SolarBody.Mercury,SolarBody.Venus,SolarBody.Earth,SolarBody.Mars,SolarBody.Jupiter,SolarBody.Saturn,SolarBody.Uranus,SolarBody.Neptune};
         private ExplorationPhase m_ExplorationPhase;
         private SolarBody m_ExplorationBody;
@@ -92,7 +93,10 @@ namespace Omni.SolarSystem{
         private SolarSurfacePathPlayback m_ExplorationPlayback;
         // 乗り換えの弧の再生(Logical Timeline)。乗り換えの間だけ。
         private SolarSpacePathPlayback m_ExplorationTransfer;
+        // ツアーだけの土星の区間と最後の演出の再生(Logical Timeline)。その区間の間だけ。
+        private SolarSpacePathPlayback m_ExplorationScene;
         public const string ExplorationTransferClipId="explore-transfer";
+        public const string ExplorationSaturnRingClipId="explore-saturn-ring",ExplorationFinaleClipId="explore-finale";
         /// <summary>探索の降下・離脱の Timeline のクリップの識別子。</summary>
         public const string ExplorationDescentClipId="explore-descend",ExplorationDepartureClipId="explore-depart";
         private bool m_ExplorationPreviousPaused;
@@ -107,8 +111,17 @@ namespace Omni.SolarSystem{
         public SolarBody ExplorationBody=>this.m_ExplorationBody;
         public string ExplorationStage=>this.m_ExplorationPhase.ToString();
         public double ExplorationProgressSeconds=>this.m_ExplorationElapsed;
-        // 太陽から全8惑星を回る基準尺は117秒。準備待ち時間は計測結果で別に扱う。
-        public const double ExplorationTransitSeconds=4,ExplorationDescentSeconds=7,ExplorationDepartureSeconds=3,ExplorationObservationSeconds=1;
+        // 降下は地形の生成を待つ時間を稼ぐため12秒(2026-11-12 にツアーを2倍へ延ばしたとき7秒から変更)。準備待ち時間は計測結果で別に扱う。
+        public const double ExplorationTransitSeconds=4,ExplorationDescentSeconds=12,ExplorationDepartureSeconds=3,ExplorationObservationSeconds=1;
+        /// <summary>ツアーの土星の区間(環の全体と影 → 環の面を横切る)の秒数。</summary>
+        public const double ExplorationSaturnRingSeconds=25;
+        /// <summary>最後の演出: 全景へ引く、天体を拡大したまま太陽へ寄る(うち最初の数秒で膨らむ)、実寸へ縮む。</summary>
+        public const double ExplorationOverviewSeconds=20,ExplorationEnlargeSeconds=24,ExplorationEnlargeGrowSeconds=4,ExplorationShrinkSeconds=5;
+        public const double ExplorationFinaleSeconds=ExplorationOverviewSeconds+ExplorationEnlargeSeconds+ExplorationShrinkSeconds;
+        /// <summary>太陽の近くから全8惑星を回り、土星の区間と最後の演出までのツアーの基準尺(準備待ちを除く、234秒。最初の惑星は離脱が無い)。</summary>
+        public const double ExplorationTourSeconds=8*(ExplorationTransitSeconds+ExplorationDescentSeconds+ExplorationObservationSeconds+ExplorationDepartureSeconds)
+            +ExplorationSaturnRingSeconds+ExplorationFinaleSeconds;
+        private bool TourPlan=>this.m_ExplorationPlan!=null&&this.m_ExplorationPlan.Length==ExplorationPlanets.Length;
 
         /// <summary>全8惑星のツアーを現在位置から開始する。操作で中断できる。</summary>
         public void BeginExplorationTour(){this.BeginExploration((SolarBody[])ExplorationPlanets.Clone());}
@@ -123,6 +136,8 @@ namespace Omni.SolarSystem{
             (this.m_CameraController.Surface as ISolarSurfacePrewarm)?.CancelPrewarm();
             this.ExplorationRunning=false;this.m_Clock.SetPaused(this.m_ExplorationPreviousPaused);
             this.ReleaseExplorationPlayback();
+            // 拡大の途中で止めても、天体は縮める時間をかけて実寸へ戻す。
+            this.BeginTourEnlargeRestore();
             (this.m_CameraController.Surface as ISolarSurfaceMotion)?.CancelMotion();
             this.m_Lighting.ForcedTarget=null;
         }
@@ -190,7 +205,7 @@ namespace Omni.SolarSystem{
             ISolarSurfaceProbe surface=this.m_CameraController.Surface;
             return !this.CanLand(body)||(surface!=null&&surface.IsSurfaceBody(body)&&surface.NavigationReady);
         }
-        private void ReleaseExplorationPlayback(){this.m_ExplorationPlayback?.Release();this.m_ExplorationPlayback=null;this.m_ExplorationTransfer?.Release();this.m_ExplorationTransfer=null;}
+        private void ReleaseExplorationPlayback(){this.m_ExplorationPlayback?.Release();this.m_ExplorationPlayback=null;this.m_ExplorationTransfer?.Release();this.m_ExplorationTransfer=null;this.m_ExplorationScene?.Release();this.m_ExplorationScene=null;}
 
         /// <summary>乗り換えの弧の時刻 seconds へ置く(Timeline の受け手から)。弧は黄道面の上へ逃がし、端点の位置・速度・加速度は両側で一致する。</summary>
         private void PlaceExplorationTransfer(double seconds){
@@ -214,7 +229,22 @@ namespace Omni.SolarSystem{
                 transfer.Advance(dt);
                 this.m_ExplorationElapsed=transfer.Seconds;
                 transfer.Present();
-                if(transfer.Finished){this.BeginExplorationRadial(body,false);}
+                if(transfer.Finished){
+                    if(this.TourPlan&&body==SolarBody.Saturn){this.BeginExplorationSaturnRing();}
+                    else{this.BeginExplorationRadial(body,false);}
+                }
+                return;
+            }
+            if(this.m_ExplorationPhase>=ExplorationPhase.SaturnRing){
+                // 土星の区間と最後の演出: 宇宙での移動なので地表の準備は待たない(Logical Timeline、SolarSpacePathPlayback)。
+                var scene=this.m_ExplorationScene;
+                scene.Advance(dt);
+                this.m_ExplorationElapsed=scene.Seconds;
+                scene.Present();
+                if(scene.Finished){
+                    if(this.m_ExplorationPhase==ExplorationPhase.SaturnRing){this.BeginExplorationRadial(body,false);}
+                    else{this.SetTourEnlargeWeight(0);this.StopExploration();}
+                }
                 return;
             }
             ISolarSurfaceProbe surface=this.m_CameraController.Surface;
@@ -223,7 +253,8 @@ namespace Omni.SolarSystem{
                 if(ready){this.m_ExplorationElapsed+=dt;}
                 if(this.m_ExplorationElapsed>=ExplorationObservationSeconds){
                     this.ExplorationVisited++;
-                    if(this.m_ExplorationIndex+1==this.m_ExplorationPlan.Length){this.StopExploration();return;}
+                    // ツアーは最後の惑星からも離れて、全景と拡大の演出へ続ける。
+                    if(this.m_ExplorationIndex+1==this.m_ExplorationPlan.Length&&!this.TourPlan){this.StopExploration();return;}
                     this.BeginExplorationRadial(body,true);
                 }
                 return;
@@ -239,6 +270,7 @@ namespace Omni.SolarSystem{
             if(progress>=1){
                 this.ReleaseExplorationPlayback();
                 if(departing){
+                    if(this.TourPlan&&this.ExplorationVisited==this.m_ExplorationPlan.Length){this.BeginExplorationFinale();return;}
                     if(this.ExplorationVisited>0){this.m_ExplorationIndex++;}
                     this.BeginExplorationTransfer();
                 }else{this.m_ExplorationPhase=ExplorationPhase.Observe;this.m_ExplorationElapsed=0;(surface as ISolarSurfaceMotion)?.CancelMotion();}

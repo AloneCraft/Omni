@@ -8,9 +8,13 @@ namespace Omni.SolarSystem.Tests{
             Assert.That(SolarSystemStrings.English("tour.failed"),Does.Contain("tour stopped"));
             Assert.That(SolarSystemStrings.Japanese("tour.failed"),Does.Contain("ツアーを停止"));
         }
-        [Test]public void TheEightPlanetRouteHasA117SecondNominalDuration(){
-            double duration=8*(SolarSystemDirector.ExplorationTransitSeconds+SolarSystemDirector.ExplorationDescentSeconds+SolarSystemDirector.ExplorationObservationSeconds)+7*SolarSystemDirector.ExplorationDepartureSeconds;
-            Assert.That(duration,Is.EqualTo(117));
+        // 2026-11-12: ツアーを以前の117秒の2倍(234秒)にした。降下は7秒から12秒、土星の区間25秒と最後の演出49秒を足した。
+        [Test]public void TheEightPlanetRouteAndFinaleHaveA234SecondNominalDuration(){
+            double planets=8*(SolarSystemDirector.ExplorationTransitSeconds+SolarSystemDirector.ExplorationDescentSeconds+SolarSystemDirector.ExplorationObservationSeconds)+7*SolarSystemDirector.ExplorationDepartureSeconds;
+            Assert.That(planets,Is.EqualTo(157));
+            double tour=planets+SolarSystemDirector.ExplorationDepartureSeconds+SolarSystemDirector.ExplorationSaturnRingSeconds+SolarSystemDirector.ExplorationFinaleSeconds;
+            Assert.That(tour,Is.EqualTo(234));
+            Assert.That(SolarSystemDirector.ExplorationTourSeconds,Is.EqualTo(234));
         }
         [Test]public void AReadyImmediateIntervalRunsAtFullSpeed(){
             var clock=new SolarMotionProgress();

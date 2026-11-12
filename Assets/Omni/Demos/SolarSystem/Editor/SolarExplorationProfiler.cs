@@ -341,7 +341,10 @@ namespace Omni.SolarSystem.Editor{
             return worstMissing;
         }
         private static object ReadSampleMember(object sample,int index)=>sampleMembers[index] is FieldInfo field?field.GetValue(sample):sampleMembers[index] is PropertyInfo property?property.GetValue(sample):null;
-        private static double StageDuration(string stage)=>stage=="Transfer"?SolarSystemDirector.ExplorationTransitSeconds:stage=="Descend"?SolarSystemDirector.ExplorationDescentSeconds:stage=="Depart"?SolarSystemDirector.ExplorationDepartureSeconds:stage=="Observe"?SolarSystemDirector.ExplorationObservationSeconds:0;
+        private static double StageDuration(string stage)=>stage=="Transfer"?SolarSystemDirector.ExplorationTransitSeconds:stage=="Descend"?SolarSystemDirector.ExplorationDescentSeconds:stage=="Depart"?SolarSystemDirector.ExplorationDepartureSeconds:stage=="Observe"?SolarSystemDirector.ExplorationObservationSeconds:
+            stage=="SaturnRing"?SolarSystemDirector.ExplorationSaturnRingSeconds:
+            // 最後の演出は1本の経路なので、進行秒数は全景・拡大・縮小を通して数える(各段階の終わりの時刻)。
+            stage=="Overview"?SolarSystemDirector.ExplorationOverviewSeconds:stage=="Enlarge"?SolarSystemDirector.ExplorationOverviewSeconds+SolarSystemDirector.ExplorationEnlargeSeconds:stage=="Shrink"?SolarSystemDirector.ExplorationFinaleSeconds:0;
         private static string Csv(string value)=>"\""+(value??string.Empty).Replace("\"","\"\"").Replace("\r"," ").Replace("\n"," ")+"\"";
         private static double Percentile(List<double> values,double percentile){if(values.Count==0)return -1;values.Sort();return values[Math.Clamp((int)Math.Ceiling(percentile*values.Count)-1,0,values.Count-1)];}
     }

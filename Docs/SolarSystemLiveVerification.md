@@ -115,7 +115,7 @@ python Tools/EncodeSolarLiveVideo.py TestResults/SolarSystem/<RunId>
 
 GetProcessTimesでEditor全体のCPU時間を測り、summaryに`processCpuSeconds`・`meanProcessCpuCores`・`peakProcessCpuCores`・`logicalProcessors`・`jobWorkers`、段階別に`processCpuSeconds`を保存します。CPU時間は複数threadの合計で、経過秒とは分けます。各bodyの`requiredPreparationSeconds`はWarm範囲へ入ってから初回の必須地形と色が揃い移動可能になるまで。未取得はavailabilityと併記し、0秒の成功と扱いません。NativeのInputCopy / Schedule / OutputCopy / CpuBoundsも個別markerで記録します。CpuBoundsは元のmanaged式を使う非Burst依存Jobで、main回収時間と区別します。summaryのterrainBackend / asyncFramePreparation / framePreparationCompleted / framePreparationFailures / nativeBurstCompletedで実際の経路を確認します。
 
-`python Tools/RunSolarTerrainBackendMatrix.py --output TestResults/SolarSystem/<RunId> --body All --seconds 360`は同じprogressive/local/prepared/visible設定・117秒基準尺でlegacy→jobs-managed→jobsを逐次実行します。各app cacheは別でOS cacheは維持し、source hashを照合します。`--owned-batch`はEditorが閉じている場合に限定します。1組の比較には実行順序とcold startupの影響があるため、小差を確実な改善と断定しません。
+`python Tools/RunSolarTerrainBackendMatrix.py --output TestResults/SolarSystem/<RunId> --body All --seconds 360`は同じprogressive/local/prepared/visible設定・基準尺（2026-11-12以降は巡回157秒、土星の区間と最後の演出を含め234秒）でlegacy→jobs-managed→jobsを逐次実行します。各app cacheは別でOS cacheは維持し、source hashを照合します。`--owned-batch`はEditorが閉じている場合に限定します。1組の比較には実行順序とcold startupの影響があるため、小差を確実な改善と断定しません。
 
 詳細CPU診断は所有中の要求IDと新規保存先を指定する。`capture-solar-generation-profiler:<SolarLive要求ID>:<TestResults/SolarSystem配下の新しい.data絶対パス>`を固定IPCコマンドで呼ぶ。5frame warmup / 60frame記録後にProfiler設定を戻す。`export-profiler:<.data絶対パス>`で集計する。これは別runで行い、性能比較中に動的スクリプトコンパイル / Domain Reloadを起こさない。
 

@@ -236,6 +236,7 @@ namespace Omni.SolarSystem{
                 }else this.m_LandingPlayback.Present();
             }
             using(SolarExecutionMarkers.Exploration.Auto())if(this.ExplorationRunning){this.UpdateExploration(dt);}
+            this.UpdateTourEnlargement(dt);
             using(SolarExecutionMarkers.WriteCamera.Auto())this.WriteCamera();
             using(SolarExecutionMarkers.Light.Auto())this.UpdateLight(dt);
         }
@@ -634,6 +635,8 @@ namespace Omni.SolarSystem{
             if(sample.ClipId==LandingClipId&&this.m_LandingPlayback!=null){this.PlaceLanding(sample.ClipSeconds);return;}
             if((sample.ClipId==ExplorationDescentClipId||sample.ClipId==ExplorationDepartureClipId)&&this.m_ExplorationPlayback!=null){this.m_ExplorationPlayback.Place(sample.ClipSeconds);return;}
             if(sample.ClipId==ExplorationTransferClipId&&this.m_ExplorationTransfer!=null){this.PlaceExplorationTransfer(sample.ClipSeconds);return;}
+            if(sample.ClipId==ExplorationSaturnRingClipId&&this.m_ExplorationScene!=null){this.PlaceExplorationSaturnRing(sample.ClipSeconds);return;}
+            if(sample.ClipId==ExplorationFinaleClipId&&this.m_ExplorationScene!=null){this.PlaceExplorationFinale(sample.ClipSeconds);return;}
             if(sample.ClipId==PullBackClipId&&this.m_PullBackPlayback!=null){this.PlacePullBack(sample.ClipSeconds);return;}
             if(sample.ClipId==CatalogMinorClipId&&this.m_CatalogMinorPlayback!=null){this.m_CatalogMinorNavigation.Update(this.m_CatalogMinorCenter,Math.Max(0,sample.ClipSeconds-this.m_CatalogMinorNavigation.Elapsed));}
         }
