@@ -62,7 +62,7 @@ namespace Omni.EarthToMoon{
             if(peak<=1e-6f){color=Color.black;intensity=0;return;}
             color=rgb/peak;color.a=1;intensity=SunIntensity*peak;
         }
-        /// <summary>月面上空2kmから200mまで、月面の環境光と硬い影へ連続遷移する重みです。</summary>
+        /// <summary>月面上空2kmから200mまで、月面の環境光と影へ連続遷移する重みです。</summary>
         public static float MoonSurfaceWeight(double distanceMeters){
             if(!double.IsFinite(distanceMeters)){return 0;}
             float weight=Mathf.Clamp01((float)((2000-distanceMeters)/1800));
@@ -90,7 +90,8 @@ namespace Omni.EarthToMoon{
                 RenderSettings.ambientMode=AmbientMode.Flat;
                 RenderSettings.ambientLight=Color.Lerp(this.m_EarthAmbient,lunar,weight);
             }
-            if(weight>0.001f){this.m_Sun.shadows=LightShadows.Hard;}else{this.m_Sun.shadows=LightShadows.None;}
+            // 月面の影は URP の柔らかい影(フィルタ)で落とします。Hard では影の画像の1画素が階段のまま見え、施設の影の縁がギザギザでした(2026-11-12)。
+            if(weight>0.001f){this.m_Sun.shadows=LightShadows.Soft;}else{this.m_Sun.shadows=LightShadows.None;}
             this.m_Sun.shadowStrength=1;this.m_Sun.shadowBias=Mathf.Lerp(0.05f,0.02f,weight);
             this.m_Sun.shadowNormalBias=Mathf.Lerp(0.4f,0.2f,weight);this.m_Sun.shadowNearPlane=0.1f;
         }
