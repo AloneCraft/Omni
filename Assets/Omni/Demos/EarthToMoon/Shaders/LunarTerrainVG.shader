@@ -104,6 +104,9 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
             #pragma shader_feature_local _SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A
 
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            // Omni の仮想シャドウマップ(OmniVirtualShadowsFeature)が有効な Camera では、影を直接引きます。
+            // VG の地形は深度の前段で描かれないので、前段の直後に作る画面空間の影には地形の画素が入りません(施設の影が地面に落ちなかった。2026-11-12)。
+            #pragma multi_compile_fragment _ _OMNI_VIRTUAL_SHADOWS
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
@@ -116,8 +119,19 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
             #pragma multi_compile_fragment _ REFLECTION_PROBE_ROTATION
 
+            // 仮想シャドウマップを直接引く variant では、URP の主光源の影(画面空間の影・カスケード)を使いません
+            // (URP は影なしで照らし、fragment の最後で仮想シャドウマップの影を掛けます)。
+            #if defined(_OMNI_VIRTUAL_SHADOWS)
+                #undef _MAIN_LIGHT_SHADOWS
+                #undef _MAIN_LIGHT_SHADOWS_CASCADE
+                #undef _MAIN_LIGHT_SHADOWS_SCREEN
+            #endif
+
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #if defined(_OMNI_VIRTUAL_SHADOWS)
+                #include "Assets/Omni/Core/Runtime/Render/VirtualShadows/OmniVirtualShadowSampling.hlsl"
+            #endif
             #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
             #include "Assets/Omni/Demos/EarthToMoon/Shaders/Common/E2DepthInvariance.hlsl"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialVertexHooks.hlsl"
@@ -330,6 +344,12 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
                 {
                     lunarRelative -= _WorldSpaceCameraPos;
                 }
+                // 仮想シャドウマップの影(1 = 光が当たる)。カメラからの相対位置(物理座標)で引きます。ページがまだ無ければ 1。
+                float omniShadow = 1.0;
+            #if defined(_OMNI_VIRTUAL_SHADOWS)
+                float omniVsm = OmniVirtualShadow(lunarRelative);
+                omniShadow = omniVsm < 0.0 ? 1.0 : omniVsm;
+            #endif
                 Light detailLight = GetMainLight();
                 // 岩はPlanetSurfaceLodが作る_E2LunarRock=1の複製材質で描かれます(頂点属性の既定値では見分けられませんでした)。
                 bool lunarRock = _E2LunarRock > 0.5;
@@ -379,7 +399,13 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
                 inputData.positionWS = input.trueWS;
                 inputData.normalWS = normalWS;
                 inputData.viewDirectionWS = normalize(input.logicalViewDirectionWS);
+            #if defined(_MAIN_LIGHT_SHADOWS_SCREEN)
+                // 画面空間の影(URP の Screen Space Shadows、Omni の仮想シャドウマップ)は、ラスタの画素の位置で引きます。
+                // 物理座標をカメラの行列で投影すると、Radial の写像後の画素とずれます。
+                inputData.shadowCoord = float4(GetNormalizedScreenSpaceUV(input.positionCS), input.positionCS.z, 1.0);
+            #else
                 inputData.shadowCoord = TransformWorldToShadowCoord(input.shadowWS);
+            #endif
                 // 動的惑星パッチはLightmapを持たない。TEXCOORD1は高精度な微細座標に使用します。
                 inputData.bakedGI = SAMPLE_GI(float2(0, 0), half3(0, 0, 0), normalWS);
                 // Forward+ のクラスタ化ライト/リフレクションプローブ検索はスクリーン空間タイル座標を
@@ -403,6 +429,11 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
                     float lambert = saturate(dot(normalWS, mainLight.direction));
                     float lunarDiffuse = E2LunarDiffuse(normalWS, mainLight.direction, inputData.viewDirectionWS) * lunar.sunShadow;
                     float attenuation = mainLight.distanceAttenuation * mainLight.shadowAttenuation;
+                #if defined(_OMNI_VIRTUAL_SHADOWS)
+                    // URP は影なしで照らしたので、Lambert の拡散の影の分を引き、下の Lunar-Lambert との差にも同じ影を掛けます(合わせて 影 × Lunar-Lambert)。
+                    finalColor.rgb -= color.rgb * (1.0 - metallic) * 0.96 * mainLight.color * mainLight.distanceAttenuation * lambert * (1.0 - omniShadow);
+                    attenuation = mainLight.distanceAttenuation * omniShadow;
+                #endif
                     // 誘電体(metallic 0)のURP拡散反射率は albedo*0.96 です。
                     finalColor.rgb += color.rgb * (1.0 - metallic) * 0.96 * mainLight.color * attenuation * (lunarDiffuse - lambert);
                 }

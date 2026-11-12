@@ -149,6 +149,31 @@ namespace Omni.Tests{
             Assert.That(Array.TrueForAll(table,v=>v==0),Is.True,"原点が動いたら全部捨てる");
         }
 
+        [Test]
+        public void OnlyPagesThatWereDrawnBecomeUsable(){
+            //計画に入れたが描かなかったページ(今の窓の外など)は、ページ表に載せない(置き場の古い中身を影に使わない)
+            var settings=new OmniVirtualShadowSettings(2,4,8,16,4,8,100);
+            var cache=new OmniVirtualShadowPageCache(in settings);
+            long[] wx={0,0},wy={0,0};
+            uint[] bits=new uint[(settings.Levels*settings.PagesPerLevel+31)/32];
+            Set(bits,settings,0,1,1);Set(bits,settings,0,2,2);
+            cache.SetRequests(bits,wx,wy);
+            var plan=cache.Plan();
+            Assert.That(plan.Count,Is.EqualTo(2));
+            var drawn=new System.Collections.Generic.List<OmniVirtualShadowPageCache.RenderRequest>{plan[0]};
+            var skipped=plan[1];
+            cache.MarkRendered(drawn);
+            var table=new uint[settings.Levels*settings.PagesPerLevel];
+            cache.BuildTable(table,wx,wy);
+            int used=0;foreach(uint v in table){if(v!=0){used++;}}
+            Assert.That(used,Is.EqualTo(1));
+            Assert.That(cache.IsRendered(skipped.Slot),Is.False);
+            //描かなかったページは、次の計画でもう一度描く対象になる
+            var next=cache.Plan();
+            Assert.That(next.Count,Is.EqualTo(1));
+            Assert.That(next[0].Key,Is.EqualTo(skipped.Key));
+        }
+
         private static void Set(uint[] bits,in OmniVirtualShadowSettings settings,int level,int x,int y){
             int bit=level*settings.PagesPerLevel+y*settings.PagesPerAxis+x;
             bits[bit>>5]|=1u<<(bit&31);

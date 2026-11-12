@@ -284,7 +284,13 @@ Shader "Omni/EarthToMoon/EarthTerrainVG"
                 inputData.positionWS = input.trueWS;
                 inputData.normalWS = normalWS;
                 inputData.viewDirectionWS = normalize(input.logicalViewDirectionWS);
+            #if defined(_MAIN_LIGHT_SHADOWS_SCREEN)
+                // 画面空間の影(URP の Screen Space Shadows、Omni の仮想シャドウマップ)は、ラスタの画素の位置で引きます。
+                // 物理座標をカメラの行列で投影すると、Radial の写像後の画素とずれます。
+                inputData.shadowCoord = float4(GetNormalizedScreenSpaceUV(input.positionCS), input.positionCS.z, 1.0);
+            #else
                 inputData.shadowCoord = TransformWorldToShadowCoord(input.shadowWS);
+            #endif
                 inputData.bakedGI = SAMPLE_GI(float2(0, 0), half3(0, 0, 0), normalWS);
                 // Forward+のクラスタ検索はスクリーン空間タイル座標を使います。
                 inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);

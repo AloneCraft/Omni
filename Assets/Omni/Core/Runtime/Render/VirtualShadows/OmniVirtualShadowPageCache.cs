@@ -126,10 +126,19 @@ namespace Omni{
             return this.renderList;
         }
 
-        /// <summary>描き終えたページを記録する(<see cref="Plan"/> の一覧を描いた後)。</summary>
-        public void MarkRendered(){
-            foreach(var r in this.renderList){
+        /// <summary>描き終えたページを記録する(<see cref="Plan"/> の一覧を全部描いた後)。</summary>
+        public void MarkRendered(){this.MarkRendered(this.renderList);}
+
+        /// <summary>
+        /// 実際に描いたページだけを記録する。計画に入れたが描かなかったページ(今の窓の外など)は「まだ描いていない」のまま残す
+        /// (描いた扱いにすると、置き場に残っていた前のページの中身が影として使われる)。
+        /// </summary>
+        public void MarkRendered(IReadOnlyList<RenderRequest> drawn){
+            for(int i=0;i<drawn.Count;i++){
+                RenderRequest r=drawn[i];
                 Entry entry=this.slots[r.Slot];
+                // 計画の後にスロットが別のページへ移っていたら記録しない。
+                if(!entry.Used||!entry.Key.Equals(r.Key)){continue;}
                 entry.Rendered=true;entry.Stale=false;
             }
         }

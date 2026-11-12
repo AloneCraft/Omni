@@ -170,6 +170,8 @@ MonoBehaviour:
   m_PagesPerFrame: 64
   m_PhysicalPagesPerAxis: 64
   m_TexelsPerPixel: 1.33
+  m_MaximumAnisotropy: 4
+  m_MinimumDepthBiasMeters: 0.02
   m_LightChangeDegrees: 0.01
 --- !u!114 &7833122117494664109
 MonoBehaviour:

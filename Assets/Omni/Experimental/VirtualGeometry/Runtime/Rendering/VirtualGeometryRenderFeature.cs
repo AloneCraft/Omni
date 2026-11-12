@@ -39,6 +39,8 @@ namespace VirtualizedGeometry{
             "ScreenSpaceAmbientOcclusion","DecalRendererFeature","RenderObjects","FullScreenPassRendererFeature",
             // Omni の奥行きを見るモーションブラー(Core。VG を参照できないので名前で許可)。ポストエフェクトの前に色・深度・Motion Vector を読むだけで、先に形を描かない。
             "OmniMotionBlurFeature",
+            // Omni の仮想シャドウマップ(Core。名前で許可)。影のページは別の置き場へ描き、画面空間の影は VG の prepass の後(AfterRenderingPrePasses + 1)に深度を読むだけで、先に形を描かない。
+            "OmniVirtualShadowsFeature",
         };
         private UniversalRendererData ownerData;
         // Profiler / 計測用。VGのC#側の区間(camera ごとの判定、RenderGraphの記録)を分けて測る。

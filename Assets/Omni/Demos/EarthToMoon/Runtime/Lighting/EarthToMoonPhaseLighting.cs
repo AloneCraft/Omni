@@ -69,6 +69,11 @@ namespace Omni.EarthToMoon{
             return weight*weight*(3-2*weight);
         }
 
+        // この Scene では Renderer の仮想シャドウマップ(OmniVirtualShadowsFeature)を使います(既定は無効。月面の硬い影の縁を細かく保つため)。
+        private void OnEnable(){
+            if(this.GetComponent<Omni.OmniVirtualShadowsSceneSwitch>()==null){this.gameObject.AddComponent<Omni.OmniVirtualShadowsSceneSwitch>();}
+        }
+
         private void LateUpdate(){
             if(this.m_Director==null||this.m_Director.Definition==null||this.m_Sun==null){return;}
             double time=this.m_Director.Definition.MainTime(this.m_Director.TimeSeconds);
@@ -90,8 +95,9 @@ namespace Omni.EarthToMoon{
                 RenderSettings.ambientMode=AmbientMode.Flat;
                 RenderSettings.ambientLight=Color.Lerp(this.m_EarthAmbient,lunar,weight);
             }
-            // 月面の影は URP の柔らかい影(フィルタ)で落とします。Hard では影の画像の1画素が階段のまま見え、施設の影の縁がギザギザでした(2026-11-12)。
-            if(weight>0.001f){this.m_Sun.shadows=LightShadows.Soft;}else{this.m_Sun.shadows=LightShadows.None;}
+            // 月面の影は硬い影です(大気が無い)。縁の細かさは仮想シャドウマップ(OmniVirtualShadowsFeature)が受け持ちます。
+            // 仮想シャドウマップが使えない環境では URP のカスケード影になり、縁が階段に見えます(2026-11-12)。
+            if(weight>0.001f){this.m_Sun.shadows=LightShadows.Hard;}else{this.m_Sun.shadows=LightShadows.None;}
             this.m_Sun.shadowStrength=1;this.m_Sun.shadowBias=Mathf.Lerp(0.05f,0.02f,weight);
             this.m_Sun.shadowNormalBias=Mathf.Lerp(0.4f,0.2f,weight);this.m_Sun.shadowNearPlane=0.1f;
         }
