@@ -4,6 +4,7 @@
     "references": [
         "Omni.Moon.Runtime",
         "Omni.Moon.Editor",
+        "Omni.Demos.Bodies",
         "Omni.Experimental.VirtualGeometry.Runtime",
         "Omni.Experimental.VirtualGeometry.Streaming",
         "Omni.Streaming.Core",

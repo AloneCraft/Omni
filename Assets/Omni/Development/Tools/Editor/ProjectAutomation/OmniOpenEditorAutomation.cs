@@ -1443,6 +1443,27 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            // デモのテスト（Omni.Demo.Tests）を名前空間・クラス・メソッドの完全修飾名で絞る。
+            const string filteredDemoPrefix = "run-demo-tests:";
+            if (command.StartsWith(filteredDemoPrefix, StringComparison.Ordinal))
+            {
+                string testName = command.Substring(filteredDemoPrefix.Length).Trim();
+                if (!testName.StartsWith("Omni.", StringComparison.Ordinal) ||
+                    !IsValidAbortActiveTestRequestId(testName))
+                {
+                    WriteResponse(id, false, "Invalid demo EditMode test name.");
+                    return;
+                }
+
+                StartTests(
+                    id,
+                    "demo-editmode-filtered",
+                    new[] { "Omni.Demo.Tests" },
+                    TestMode.EditMode,
+                    new[] { testName });
+                return;
+            }
+
             const string vfxShaderStatePrefix = "vfx-shader-state:";
             if (command.StartsWith(vfxShaderStatePrefix + "fresh:", StringComparison.Ordinal))
             {

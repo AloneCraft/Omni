@@ -3,6 +3,7 @@
     "rootNamespace": "Omni.CosmicScale",
     "references": [
         "Radial.Runtime",
+        "Omni.Demos.Bodies",
         "Omni.Sequencer.Runtime",
         "Unity.Timeline",
         "Omni.BatchRendering.Runtime",

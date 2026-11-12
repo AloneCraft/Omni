@@ -5,6 +5,7 @@
         "Omni.Exploration.Core",
         "Omni.CosmicScale.Runtime",
         "Omni.CosmicScale.Editor",
+        "Omni.Demos.Bodies",
         "Omni.EarthToMoon.Runtime",
         "Omni.EarthToMoon.Editor",
         "Omni.PlanetSurface.Runtime",

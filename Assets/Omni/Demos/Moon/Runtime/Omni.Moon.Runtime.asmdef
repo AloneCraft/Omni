@@ -3,6 +3,7 @@
     "rootNamespace": "Omni.Moon",
     "references": [
         "Radial.Runtime",
+        "Omni.Demos.Bodies",
         "Omni.Experimental.VirtualGeometry.Runtime",
         "Omni.Experimental.VirtualGeometry.Streaming",
         "Omni.Streaming.Core",

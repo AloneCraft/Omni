@@ -3,7 +3,7 @@ using System;
 namespace Omni.Moon{
     /// <summary>
     /// Moon デモの定数。月の大きさ、ストリーミングする層と階層、高さの量子化、VG の階層の上限、増幅(実データより細かい凸凹)の規則。
-    /// 増幅の値は CosmicScale の月(CosmicMoonTerrain)と同じ規則(デモ間でコードを共有しないので、値だけ写した)。
+    /// 増幅の値とシードは、月を描く全てのデモで共通の正本(<see cref="Omni.Demos.Bodies.BodySurfaceProfiles.Moon"/>)を参照する。
     /// </summary>
     public static class MoonDefinition{
         /// <summary>月の平均半径(m)。LOLA の基準半径。</summary>
@@ -36,16 +36,25 @@ namespace Omni.Moon{
         public const float HeightShiftThresholdMeters=0f;
         /// <summary>この高度(m)より低い区間は、細かい Cell が追いつくまで周回の進みを遅くする(<see cref="MoonTourMath.PaceRate"/>)。</summary>
         public const double RefinementPaceAltitudeMeters=30;
-        /// <summary>実データの帯域より上の細部(増幅): 振幅(m)、Hurst 指数。遮断波長は焼いた階層の 2 quad。</summary>
-        public const double DetailAmplitudeMeters=30,DetailHurst=0.87;
-        /// <summary>砂の凸凹: 遮断波長(m)、その振幅(m)、Hurst 指数、最も短い波長(m)。</summary>
-        public const double RegolithWavelengthMeters=1.0,RegolithAmplitudeMeters=0.05,RegolithHurst=0.8,MinimumWavelengthMeters=0.0026;
+        /// <summary>
+        /// 実データの帯域より上の細部(増幅): 振幅(m)、Hurst 指数。遮断波長は焼いた階層の 2 quad。
+        /// 細部・砂の値とシードは、月を描く全てのデモで共通の正本(<see cref="Omni.Demos.Bodies.BodySurfaceProfiles.Moon"/>)から読む。
+        /// </summary>
+        public static double DetailAmplitudeMeters=>Omni.Demos.Bodies.BodySurfaceProfiles.Moon.DetailAmplitudeMeters;
+        public static double DetailHurst=>Omni.Demos.Bodies.BodySurfaceProfiles.Moon.DetailHurst;
+        /// <summary>砂の凸凹: 遮断波長(m)、その振幅(m)、Hurst 指数。</summary>
+        public static double RegolithWavelengthMeters=>Omni.Demos.Bodies.BodySurfaceProfiles.Moon.RegolithWavelengthMeters;
+        public static double RegolithAmplitudeMeters=>Omni.Demos.Bodies.BodySurfaceProfiles.Moon.RegolithAmplitudeMeters;
+        public static double RegolithHurst=>Omni.Demos.Bodies.BodySurfaceProfiles.Moon.RegolithHurst;
+        /// <summary>細部の最も短い波長(m)。描く細かさの品質の値(デモごと)。</summary>
+        public const double MinimumWavelengthMeters=0.0026;
         /// <summary>
         /// 砂の層だけの最短の波長(30 µm、16 octave。最後の octave が 30.5 µm、振幅 0.012 mm)。目の高さ 1 cm の 1 画素は 14.5 µm で、2 画素より細かい波長は見えないので、ここまで要る。
         /// 末尾に足すだけなので、既存の octave の値(波長 3.9 mm まで)は変わらない。細部の層(<see cref="MinimumWavelengthMeters"/>)は 2.6 mm のまま(mm 以下の振幅が 0.01 mm 以下で効かない)。
         /// </summary>
         public const double RegolithMinimumWavelengthMeters=3.0e-5;
-        public const uint DetailSeed=20261019u,RegolithSeed=71u;
+        public static uint DetailSeed=>Omni.Demos.Bodies.BodySurfaceProfiles.Moon.DetailSeed;
+        public static uint RegolithSeed=>Omni.Demos.Bodies.BodySurfaceProfiles.Moon.RegolithSeed;
         /// <summary>VG の Cell の pool と描画 slot(月の地形。EarthToMoon と同じ)。WebGPU では実行時に縮む。</summary>
         public const int PoolCapacity=3072,DrawSlots=2304;
         public const int FaceCount=6;

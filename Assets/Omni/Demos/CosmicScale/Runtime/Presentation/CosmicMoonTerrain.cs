@@ -20,11 +20,20 @@ namespace Omni.CosmicScale{
         public const int ContactLevel=24;
         public const float ContactRadius=0.6f;
         public const int MaximumLevel=26;
-        /// <summary>LOLA の帯域より上の細部（増幅）: 遮断波長（LOLA の 2 画素の波長）、その振幅、Hurst 指数。</summary>
-        public const double DetailAmplitudeMeters=30,DetailHurst=0.87;
-        /// <summary>砂の凸凹: 遮断波長（m）、その振幅（m）、Hurst 指数、最も短い波長（m）。波長 10 cm で約 8 mm、1 cm で約 1.3 mm（2026-10-18 に 0.015 → 0.05 m。低い太陽の下で足元の凹凸が見えるように）。</summary>
-        public const double RegolithWavelengthMeters=1.0,RegolithAmplitudeMeters=0.05,RegolithHurst=0.8,MinimumWavelengthMeters=0.0026;
-        private const uint DetailSeed=20261015u,RegolithSeed=71u;
+        /// <summary>
+        /// LOLA の帯域より上の細部（増幅）: その振幅、Hurst 指数。遮断波長は LOLA の 2 画素の波長（このデモの実データの細かさで決まる）。
+        /// 細部・砂の値とシードは、月を描く全てのデモで共通の正本（<see cref="Omni.Demos.Bodies.BodySurfaceProfiles.Moon"/>）から読む（2026-11-12 に細部のシードを 20261015 から共通の 20261019 へ揃えた）。
+        /// </summary>
+        public static double DetailAmplitudeMeters=>Omni.Demos.Bodies.BodySurfaceProfiles.Moon.DetailAmplitudeMeters;
+        public static double DetailHurst=>Omni.Demos.Bodies.BodySurfaceProfiles.Moon.DetailHurst;
+        /// <summary>砂の凸凹: 遮断波長（m）、その振幅（m）、Hurst 指数。波長 10 cm で約 8 mm、1 cm で約 1.3 mm。</summary>
+        public static double RegolithWavelengthMeters=>Omni.Demos.Bodies.BodySurfaceProfiles.Moon.RegolithWavelengthMeters;
+        public static double RegolithAmplitudeMeters=>Omni.Demos.Bodies.BodySurfaceProfiles.Moon.RegolithAmplitudeMeters;
+        public static double RegolithHurst=>Omni.Demos.Bodies.BodySurfaceProfiles.Moon.RegolithHurst;
+        /// <summary>細部・砂の最も短い波長（m）。描く細かさの品質の値（このデモ）。</summary>
+        public const double MinimumWavelengthMeters=0.0026;
+        private static uint DetailSeed=>Omni.Demos.Bodies.BodySurfaceProfiles.Moon.DetailSeed;
+        private static uint RegolithSeed=>Omni.Demos.Bodies.BodySurfaceProfiles.Moon.RegolithSeed;
 
         [SerializeField] private TextAsset heightData;
         [SerializeField] private int heightWidth=5760,heightHeight=2880;
