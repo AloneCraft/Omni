@@ -23,7 +23,7 @@ namespace Omni.SolarSystem{
 
         public double ExposureCompensation{get;set;}=DefaultExposureCompensation;
         public double IntensityAt1Au{get;set;}=DefaultIntensityAt1Au;
-        /// <summary>null 以外なら、見かけの大きさによらずこの天体を照明の対象にします（地球から別の天体を狭い視野で見る名場面）。</summary>
+        /// <summary>null 以外なら、見かけの大きさによらずこの天体を照明の対象にします（近づく・着陸・一覧からの移動で、向かう先の天体に露出を合わせる）。</summary>
         public SolarBody? ForcedTarget{get;set;}
         public SolarBody Target=>this.m_Target??SolarBody.Earth;
         /// <summary>光の進む向き（Unity 座標の単位ベクトル、太陽→対象）。</summary>

@@ -1,4 +1,3 @@
-using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -31,21 +30,6 @@ namespace Omni.SolarSystem.Tests{
                 director.SetCatalogTextInputActive(owner,false);
                 director.SetCatalogTextInputActive(owner,false);
                 Assert.That(director.CatalogTextInputActive,Is.False,"FocusInとPollが重複しても解除1回で所有権を解放する");
-            }finally{Object.DestroyImmediate(go);}
-        }
-
-        [Test] public void ActivePullBackIsReportedAsNavigationInProgress(){
-            var go=new GameObject("Catalog PullBack cancel capability review");
-            try{
-                var director=go.AddComponent<SolarSystemDirector>();
-                Assert.That(director.CatalogNavigationMoving,Is.False);
-                FieldInfo start=typeof(SolarSystemDirector).GetField("m_PullBackStart",BindingFlags.Instance|BindingFlags.NonPublic);
-                Assert.That(start,Is.Not.Null);
-                // 単体gate検査だけの状態注入。名場面起動/実入力/移動取消の受入結果とは区別する。
-                start.SetValue(director,Time.realtimeSinceStartupAsDouble);
-                Assert.That(director.CatalogNavigationMoving,Is.True,"引きの経路も中断ボタンの能力判定に含める");
-                start.SetValue(director,double.NaN);
-                Assert.That(director.CatalogNavigationMoving,Is.False);
             }finally{Object.DestroyImmediate(go);}
         }
     }

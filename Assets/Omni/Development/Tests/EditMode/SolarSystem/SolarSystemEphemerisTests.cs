@@ -39,7 +39,7 @@ namespace Omni.SolarSystem.Tests{
         };
 
 
-        // 衛星の惑星中心位置の誤差の上限（km）。Horizons の独立した 24 時点（1903〜2049 年、名場面の日付を含む）の最大値（2026-10-02）の約 1.3 倍。
+        // 衛星の惑星中心位置の誤差の上限（km）。Horizons の独立した 24 時点（1903〜2049 年、公表された天文現象の日付を含む）の最大値（2026-10-02）の約 1.3 倍。
         // 区間ごとの歳差楕円に、衛星どうしと太陽の見かけの経度の組合せを引数とする摂動項（最大 6 項）を足してある。
         // Enceladus・Iapetus は同じ形の項では頭打ちで、誤差が相対的に大きい。
         private static readonly Dictionary<SolarBody,double> SatelliteLimitsKm=new Dictionary<SolarBody,double>{

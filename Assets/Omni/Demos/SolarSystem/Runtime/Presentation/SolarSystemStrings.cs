@@ -30,7 +30,7 @@ namespace Omni.SolarSystem{
         public static readonly string[] TooltipIds={
             "panel.go","panel.orbitView","panel.systemView","panel.approach","panel.land","panel.close",
             "time.slower","time.pause","time.play","time.faster","time.reverse","time.now",
-            "toggle.labels","toggle.orbits","toggle.music","toggle.language","toggle.tech","toggle.measure","toggle.compare","toggle.explorationTour","preset.title",
+            "toggle.labels","toggle.orbits","toggle.music","toggle.language","toggle.tech","toggle.measure","toggle.compare","toggle.explorationTour",
         };
 
         /// <summary>ボタンの題（今の言語）から、そのボタンのマウスオーバー説明を返す（無ければ null）。</summary>
@@ -82,42 +82,6 @@ namespace Omni.SolarSystem{
             Add("minor.Vesta","Vesta","ベスタ");Add("minor.Pallas","Pallas","パラス");Add("minor.Hygiea","Hygiea","ヒギエア");Add("minor.Juno","Juno","ジュノー");
             Add("minor.Eros","Eros","エロス");Add("minor.Hektor","Hektor","ヘクトル");
             Add("body.Pluto","Pluto","冥王星");Add("body.Charon","Charon","カロン");Add("body.Ceres","Ceres","ケレス");
-            // 名場面
-            Add("preset.title","Scenes","名場面");
-            Add("preset.Eclipse2027.name","Total solar eclipse 2027","2027年 皆既日食");
-            Add("preset.Eclipse2027.text","2 Aug 2027: the Moon's shadow sweeps across Egypt and the Red Sea (1 min per second).","2027年8月2日: 月の影がエジプトと紅海を横切ります（1秒で1分）。");
-            Add("preset.LunarEclipse2028.name","Total lunar eclipse 2028","2028年 皆既月食");
-            Add("preset.LunarEclipse2028.text","31 Dec 2028: the Moon enters Earth's shadow and glows copper-red from sunlight bent through Earth's atmosphere (1 min per second).","2028年12月31日: 月が地球の影に入り、地球の大気で曲がった太陽光で赤銅色に光ります（1秒で1分）。");
-            Add("preset.IoShadow2026.name","Io's shadow on Jupiter","木星に落ちるイオの影");
-            Add("preset.IoShadow2026.text","3 Oct 2026: Io's shadow, about 3,600 km across, crosses a planet 143,000 km wide (1 min per second).","2026年10月3日: 幅約3,600 kmのイオの影が、直径14万3千 kmの木星の面を横切ります（1秒で1分）。");
-            Add("preset.SaturnRings2017.name","Saturn's rings, 2017","2017年 土星の環");
-            Add("preset.SaturnRings2017.text","Oct 2017, rings wide open: the planet's shadow falls on the rings, and the rings' shadow on the southern hemisphere.","2017年10月、環が大きく開いた土星: 本体の影が環に、環の影が南半球に落ちます。");
-            Add("preset.RingCrossing2025.name","Rings edge-on, 2025","2025年 環が消える日");
-            Add("preset.RingCrossing2025.text","23 Mar 2025: Earth crosses Saturn's ring plane. Seen edge-on, rings over 270,000 km wide but under about a kilometre thick almost vanish.","2025年3月23日: 地球が土星の環の面を横切ります。幅27万 km以上で厚さ約1 km未満の環は、真横から見るとほとんど消えます。");
-            Add("preset.Conjunction2020.name","Jupiter-Saturn conjunction 2020","2020年 木星と土星の大接近");
-            Add("preset.Conjunction2020.text","22 Dec 2020: seen from Earth, Jupiter and Saturn come within 0.1 degrees, the closest in about 400 years.","2020年12月22日: 地球から見て木星と土星が0.1度まで近づきます。約400年ぶりの近さです。");
-            Add("preset.MarsApproach2003.name","Mars at its closest, 2003","2003年 火星大接近");
-            Add("preset.MarsApproach2003.text","27 Aug 2003: Mars comes within 55.8 million km of Earth, the closest in nearly 60,000 years.","2003年8月27日: 火星が地球に5580万 kmまで近づきます。約6万年ぶりの近さです。");
-            Add("preset.VenusTransit2012.name","Transit of Venus 2012","2012年 金星の太陽面通過");
-            Add("preset.VenusTransit2012.text","6 Jun 2012: Venus crosses the Sun's disc as seen from Earth. The next transit is in December 2117 (1 min per second).","2012年6月6日: 地球から見て金星が太陽の面を横切ります。次は2117年12月です（1秒で1分）。");
-            Add("preset.JupiterSystem.name","Jupiter and its moons","木星と衛星");
-            Add("preset.JupiterSystem.text","Jupiter spins once in 9.9 hours; Io circles it every 1.77 days (10 minutes per second).","木星は9.9時間で自転し、イオは1.77日で公転します（1秒で10分）。");
-            Add("preset.SaturnSystem.name","Saturn and its moons","土星と衛星");
-            Add("preset.SaturnSystem.text","Saturn, its rings and seven large moons (10 minutes per second).","土星と環、7つの大きな衛星（1秒で10分）。");
-            Add("preset.EarthMoonSystem.name","Earth and the Moon","地球と月");
-            Add("preset.PullBack.name","Pull back through the Solar System","太陽系を引いて見る");
-            Add("preset.PullBack.text","Leave Earth and circle each planet out to Neptune, then rise about 100 au above the Sun: the asteroid belt, the Jupiter trojans and the Kuiper belt in one view (1 hour per second).","地球を出て、海王星まで惑星のまわりを回りながら離れ、太陽の約100天文単位の上空へ上がります。小惑星帯・木星のトロヤ群・カイパーベルトを一望します（1秒で1時間）。");
-            Add("preset.AsteroidBelt.name","Asteroid belt and Jupiter's trojans","小惑星帯と木星のトロヤ群");
-            Add("preset.AsteroidBelt.text","Look down on the inner Solar System from 11 au above the Sun. The 47,000 brightest asteroids fill the belt between Mars and Jupiter and gather in the two trojan clouds along Jupiter's orbit; the faint lines are their orbits (1 month per second).","太陽の 11 天文単位上空から内側の太陽系を見下ろします。明るい 4.7 万個の小惑星が、火星と木星の間の帯と、木星の軌道上の 2 つのトロヤ群に集まります。薄い線は軌道です（1 秒 = 1 か月）。");
-            Add("preset.KuiperBelt.name","Kuiper belt and Pluto","カイパーベルトと冥王星");
-            Add("preset.KuiperBelt.text","110 au above the Sun. The 7,000 known trans-Neptunian objects form a belt beyond Neptune; Pluto's orbit is tilted and crosses Neptune's (1 year per second).","太陽の 110 天文単位上空。既知の 7 千個の太陽系外縁天体が海王星の外に帯をつくり、冥王星の軌道は傾いて海王星の軌道と交差します（1 秒 = 1 年）。");
-            Add("preset.PlutoSystem.name","Pluto and Charon","冥王星とカロン");
-            Add("preset.PlutoSystem.text","Pluto and Charon lock their faces to each other and circle a point 2,100 km above Pluto's surface every 6.39 days. The south of both maps is unimaged and shown as an estimate (1 hour per second).","冥王星とカロンは同じ面を向け合い、冥王星の表面から 2,100 km 上の点のまわりを 6.39 日で回ります。両方の地図の南側は撮影されておらず、推定で描いています（1 秒 = 1 時間）。");
-            Add("preset.ApproachMars.name","Descend to the Mars map","火星の地図まで降りる");
-            Add("preset.ApproachMars.text","Circle down from the sunlit side until one texel of the OMEGA-derived albedo map covers one screen pixel, then stop: closer would only magnify it (about 16 seconds).","太陽の側から回り込んで降り、OMEGA 由来の反射率地図の 1 テクセルが画面の 1 画素に等しくなる高さで止まります。これより近づくと画像を引き伸ばすだけです（約 16 秒）。");
-            Add("preset.ApproachGanymede.name","Descend to Ganymede","ガニメデまで降りる");
-            Add("preset.ApproachGanymede.text","Descend until one texel of the Voyager/Galileo mosaic covers one screen pixel and stop there. The stop height follows the texture quality setting (about 16 seconds).","ボイジャーとガリレオのモザイクの 1 テクセルが画面の 1 画素に等しくなる高さまで降りて止まります。止まる高さは画像の品質設定に従います（約 16 秒）。");
-            Add("preset.EarthMoonSystem.text","The Moon's orbit at true scale: 384,000 km, about 30 Earth diameters. Earth spins once in 24 s, the Moon circles it in 11 minutes (1 hour per second).","実寸の月の公転: 38万4千 km、地球の直径の約30倍。地球は24秒で1回転、月は11分で1周します（1秒で1時間）。");
             // 計測と大きさ比較
             Add("toggle.texture","Texture: {0}","画像: {0}");
             Add("texture.level0","Full","最高");Add("texture.level1","1/2","1/2");Add("texture.level2","1/4","1/4");Add("texture.level3","1/8","1/8");
@@ -237,8 +201,6 @@ namespace Omni.SolarSystem{
             Add("tip.toggle.tech","Show or hide the technical information (F3).","技術情報を表示／非表示にします（F3）。");
             Add("tip.toggle.measure","Measure the distance between two bodies: click the first, then the second (Esc finishes).","2 つの天体の間の距離を測ります。1 つ目、2 つ目の順にクリックします（Esc で終了）。");
             Add("tip.toggle.compare","Cycle the size comparison between bodies.","天体の大きさ比較を切り替えます。");
-            Add("tip.preset.title","Open the list of ready-made scenes (camera, time and display settings in one).","名場面（カメラ・時間・表示をまとめた設定）の一覧を開きます。");
-            Add("tip.preset.apply","Jump to this scene.","この名場面へ移ります。");
             Add("tip.toggle.texture","Choose the surface image quality (Full, 1/2, 1/4, 1/8). Lower is faster to load and uses less memory.","地表の画像の品質（最高・1/2・1/4・1/8）を切り替えます。下げると読み込みが速く、メモリも減ります。");
             // 単位
             Add("unit.day","{0} d","{0} 日");Add("unit.kg","{0} kg","{0} kg");Add("unit.density","{0} g/cm³","{0} g/cm³");Add("unit.gravity","{0} m/s²","{0} m/s²");

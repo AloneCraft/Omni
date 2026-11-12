@@ -145,7 +145,7 @@ namespace Omni.SolarSystem{
         private void BeginExploration(SolarBody[] plan){
             this.m_CameraController.CancelPendingSurfaceInput();
             (this.m_CameraController.Surface as ISolarSurfaceMotion)?.CancelMotion();
-            this.StopExploration();this.ClearPresetView(preserveFov:true);
+            this.StopExploration();this.ClearCameraAutomation();
             this.m_CameraController.CloudApproachEnabled=true;this.m_ExplorationPlan=plan;this.m_ExplorationIndex=0;this.ExplorationVisited=0;this.ExplorationFailure=null;
             this.m_ExplorationPreviousPaused=this.m_Clock.Paused;this.m_Clock.SetPaused(true);this.ExplorationRunning=true;
             this.m_ExplorationReal=0;

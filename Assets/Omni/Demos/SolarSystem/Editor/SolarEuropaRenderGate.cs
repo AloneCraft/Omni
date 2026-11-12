@@ -183,7 +183,7 @@ namespace Omni.SolarSystem.Editor{
 // コンパイル前候補。SolarEuropaRenderGate class内へ挿入するhunk。Unity/共有sourceへ未適用。
 // 状態を書き換えず、既存2回のCamera.Renderの前後とendCameraRenderingだけを読む。
 [Serializable] sealed class LightingObservation{
-    public string label,error,camera,lightingTarget,forcedTarget,activePreset,clock,exposureState,stackSource;
+    public string label,error,camera,lightingTarget,forcedTarget,clock,exposureState,stackSource;
     public string renderer,pipeline,features,material,shader,tileWrites,tileTexture,actualTerrainNormals="Unavailable:MetadataOnlyNoGpuNormalReadback";
     public string colorSpace,targetFormat,tonemapping,ssaoVolume;public bool paused,shadingValid,renderPostProcessing,allowHdr,targetSrgb,octNormalKeyword;
     public int frame,lastSelectFrame,selectedCells,drawn,notReady,pending,inFlight,tileCount,tileCapacity,shadingInstances,bodyIndex;
@@ -200,7 +200,6 @@ static void ObserveLighting(string label,Camera camera){
     try{
         int index=(int)SolarBody.Europa;o.bodyIndex=index;o.clock=director.Clock.TtSeconds.ToString("R",System.Globalization.CultureInfo.InvariantCulture);
         o.lightingTarget=director.Lighting.Target.ToString();o.forcedTarget=director.Lighting.ForcedTarget?.ToString()??"null";
-        o.activePreset=director.ActivePreset!=null?director.ActivePreset.Id:"null";
         o.shadingValid=shading.Valid;o.shadingInstances=UnityEngine.Object.FindObjectsByType<SolarSystemShading>(FindObjectsInactive.Exclude).Length;
         o.sunCpu=shading.Data.Sun[index];o.shadingValidGlobal=Shader.GetGlobalFloat("_SolarShadingValid");o.shadowsOff=Shader.GetGlobalFloat("_SolarShadowsOff");
         var suns=Shader.GetGlobalVectorArray("_SolarSun");var worlds=Shader.GetGlobalVectorArray("_SolarSunWorld");var occ=Shader.GetGlobalVectorArray("_SolarOcc");

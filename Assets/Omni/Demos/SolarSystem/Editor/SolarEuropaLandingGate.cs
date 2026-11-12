@@ -74,7 +74,7 @@ namespace Omni.SolarSystem.Editor{
 
         static void BeginLandingContact(){
             Require(IsLandingMode&&result.landing!=null&&result.landing.status=="Running","landing evidence missing");
-            Require(!director.TourRunning&&!director.ExplorationRunning&&!director.LandingBody.HasValue,"another camera operation is active");
+            Require(!director.ExplorationRunning&&!director.LandingBody.HasValue,"another camera operation is active");
             Require(ReferenceEquals(director.CameraController.Surface,surface)&&ReferenceEquals(director.CameraController.Frames,director),"actual controller probe/frame ownership mismatch");
             Require(director.CanLand(SolarBody.Europa)&&surface.IsSurfaceBody(SolarBody.Europa),"pending instance session is not navigable");
             landingOracle=new LandingOracle(result.project);

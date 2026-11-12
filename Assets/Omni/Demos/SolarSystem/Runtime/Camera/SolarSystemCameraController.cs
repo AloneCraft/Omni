@@ -122,7 +122,7 @@ namespace Omni.SolarSystem{
             this.m_BodyLocked=false;this.m_RingFreeLocked=false;this.m_FreeMotionSpeed=double.NaN;
         }
 
-        /// <summary>向きだけを、与えた方向（Unity 座標、黄道北を上）へ向けます。位置とモードは変えません（名場面で別の天体を追うため）。</summary>
+        /// <summary>向きだけを、与えた方向（Unity 座標、黄道北を上）へ向けます。位置とモードは変えません。</summary>
         public void AimAlong(Double3 direction){if(direction.Length>0){this.SetRotation(LookAt(direction));}}
 
         /// <summary>天体から見た配置でカメラを置き、その天体を追従します（受入の固定ショットと自動化で使います）。</summary>

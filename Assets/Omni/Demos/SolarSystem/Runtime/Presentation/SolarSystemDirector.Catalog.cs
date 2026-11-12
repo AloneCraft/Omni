@@ -19,12 +19,11 @@ namespace Omni.SolarSystem{
         }
         public bool CatalogNavigationMoving=>this.m_CatalogMinorNavigation.Moving||this.ExplorationRunning||this.m_CameraController.CurrentMode==SolarSystemCameraController.Mode.Travel||
             this.m_InjectedInput.HasValue&&this.m_InjectedInput.Value.Jump.HasValue||!double.IsNaN(this.m_LandingStart)||
-            this.m_PullBackPlayback!=null&&!this.m_PullBackPlayback.Finished||
             !double.IsNaN(this.m_ApproachStart)&&UnityEngine.Time.realtimeSinceStartupAsDouble-this.m_ApproachStart<SolarSystemApproach.DurationSeconds;
 
         /// <summary>一覧の初回確定。現在の位置・姿勢・FOVを保持して全体表示へ移動する。</summary>
         public void BeginCatalogFrame(Omni.SolarSystem.Ephemeris.SolarBody body){
-            this.ClearPresetView(preserveFov:true);this.m_InjectedInput=null;
+            this.ClearCameraAutomation();this.m_InjectedInput=null;
             if(this.CompareActive){this.EndCompare();}
             this.Select(body);this.m_Lighting.ForcedTarget=body;
             this.m_CameraController.TravelTo(body,SolarSystemCameraController.ArrivalOffset(body,this),this);
@@ -32,7 +31,7 @@ namespace Omni.SolarSystem{
 
         /// <summary>着陸できない対象は推定地形や雲頂の外で停止する。恒星は2Rの安全な近景とし、着陸と区別する。</summary>
         public void BeginCatalogCloseView(Omni.SolarSystem.Ephemeris.SolarBody body){
-            this.ClearPresetView(preserveFov:true);this.m_InjectedInput=null;
+            this.ClearCameraAutomation();this.m_InjectedInput=null;
             if(this.CompareActive){this.EndCompare();}
             this.Select(body);this.m_Lighting.ForcedTarget=body;
             var outward=SolarSystemMath.Difference(this.m_CameraController.Position,this.Position(body)).Normalized;
@@ -76,13 +75,12 @@ namespace Omni.SolarSystem{
         /// <summary>SolarSystem HUD の明示 Frame/Approach。現在cameraを開始点にし、未知の位置やLandは成功にしない。</summary>
         public bool BeginCatalogMinorNavigation(SolarExplorationCatalog catalog,ExplorationTarget target,ExplorationAction action){
             if(action!=ExplorationAction.Frame&&action!=ExplorationAction.Approach||!this.CanNavigateCatalogMinor(catalog,target)){return false;}
-            this.ClearPresetView(preserveFov:true);this.m_InjectedInput=null;
+            this.ClearCameraAutomation();this.m_InjectedInput=null;
             if(this.CompareActive){this.EndCompare();}
             if(!SolarMinorPositionResolver.TryPosition(catalog,target,this.m_Clock.TtSeconds,this.Position,out var center)){return false;}
             this.Select(null);this.MinorBodies.Selected=target.MinorRow;
             this.m_CatalogMinorStartRotation=this.m_CameraController.Rotation;
             this.m_CatalogMinorCatalog=catalog;this.m_CatalogMinorTarget=target;this.CatalogMinorNavigationFailure=null;
-            this.m_Tour?.Update(UnityEngine.Time.realtimeSinceStartupAsDouble,true);
             if(!this.m_CatalogMinorNavigation.Begin(target,action,this.m_CameraController.Position,center)){return false;}
             this.ReleaseCatalogMinorPlayback();
             this.m_CatalogMinorPlayback=new SolarSpacePathPlayback(CatalogMinorClipId,this.m_CatalogMinorNavigation.Duration,this.PathDirector,this);
@@ -140,12 +138,11 @@ namespace Omni.SolarSystem{
             if(!Application.isPlaying||!this.Started){return;}
             this.CancelCatalogMinorNavigation();
             this.StopExploration();this.m_InjectedInput=null;
-            this.m_TrackTarget=null;this.m_Lighting.ForcedTarget=null;
-            this.EndPullBack();this.m_ApproachStart=double.NaN;this.EndLanding();
+            this.m_Lighting.ForcedTarget=null;
+            this.m_ApproachStart=double.NaN;this.EndLanding();
             // Place は Quaternion を再正規化するため、取消では保存済み姿勢を raw のまま Free へ移す。
             var state=this.m_CameraController.Save();
             this.m_CameraController.Restore(new SolarSystemCameraController.State(SolarSystemCameraController.Mode.Free,state.Target,state.Offset,state.Position,state.Rotation,state.SpeedFactor));
-            this.m_Tour?.Update(UnityEngine.Time.realtimeSinceStartupAsDouble,true);
         }
     }
 }

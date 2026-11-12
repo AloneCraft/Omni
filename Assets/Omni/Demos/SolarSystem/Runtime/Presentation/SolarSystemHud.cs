@@ -19,7 +19,7 @@ namespace Omni.SolarSystem{
     [ExecuteAlways,RequireComponent(typeof(PanelRenderer))]
     public sealed class SolarSystemHud:MonoBehaviour{
         [SerializeField]private SolarSystemDirector m_Director;
-        private VisualElement m_Root,m_LabelLayer,m_OrbitLayer,m_Bottom,m_PresetRow,m_Panel,m_PanelRows,m_Tech,m_Ui,m_Scene;
+        private VisualElement m_Root,m_LabelLayer,m_OrbitLayer,m_Bottom,m_Panel,m_PanelRows,m_Tech,m_Ui,m_Scene;
         /// <summary>左の天体ツリー（外枠と、その中の一覧）。一覧は惑星の開閉と追従中の惑星系で作り直します。</summary>
         private VisualElement m_Tree,m_TopBlock;
         private ScrollView m_TreeList;
@@ -30,9 +30,6 @@ namespace Omni.SolarSystem{
         /// <summary>点で描く小天体のボタン（名前と、ボタン）。選択の強調に使います。</summary>
         private readonly List<(string name,Button button)> m_MinorButtons=new List<(string,Button)>();
         private Label m_SceneTitle,m_SceneText;
-        private readonly List<Button> m_PresetButtons=new List<Button>();
-        /// <summary>メニュー内の名場面一覧の開閉状態。言語の切り替えでも保ちます。</summary>
-        private bool m_PresetsOpen;
         private readonly Dictionary<string,Button> m_NamedButtons=new Dictionary<string,Button>();
         // 計測: 2 天体の表面を結ぶ線（画面の画素）と、距離の表示。
         private VisualElement m_MeasureLayer,m_MeasurePanel;
@@ -94,7 +91,7 @@ namespace Omni.SolarSystem{
         private const float TreeLeft=42,TreeWidth=380;
         /// <summary>EarthToMoonHudLayoutと同じ固定ピクセル寸法。ウィンドウ幅不足で文字や操作領域を縮めない。</summary>
         public const int MinimumFontSize=18;
-        public const float ButtonHeight=38,FooterHeight=112,PresetsHeight=56;
+        public const float ButtonHeight=38,FooterHeight=112;
         /// <summary>天体ツリーの開閉の印のボタンの幅、印と名前の間の空き、それを合わせた名前の左の位置（画素）。</summary>
         private const float ToggleWidth=24,SlotWidth=30,NameIndent=SlotWidth,SatelliteNameIndent=48;
         /// <summary>天体ツリーのボタンの幅（惑星・衛星・点）。惑星の行は衛星の数の表示も並ぶので、少し狭くします。</summary>
@@ -106,7 +103,7 @@ namespace Omni.SolarSystem{
         private bool m_CatalogPanelActive;
         public event Action CatalogRootChanged;
         public VisualElement CatalogMountRoot=>this.m_Ui;
-        /// <summary>名場面と計測欄を含む、現在の上部UIの下端。</summary>
+        /// <summary>大きさ比較の説明と計測欄を含む、現在の上部UIの下端。</summary>
         public float CatalogTopInset{get{float value=this.m_TopBlock?.layout.yMax??float.NaN;return float.IsFinite(value)&&value>0?value+12:190;}}
         /// <summary>下中央の時間操作バーを避けるための余白を含む高さ。</summary>
         public float CatalogBottomInset{get{float value=this.m_Bottom?.layout.height??float.NaN;return float.IsFinite(value)&&value>0?value+24:FooterHeight+24;}}
@@ -280,7 +277,7 @@ namespace Omni.SolarSystem{
             // 上のブロックの高さが変わったら天体ツリーを合わせる（Update が止まる編集中も）。
             top.RegisterCallback<GeometryChangedEvent>(this.OnTopGeometryChanged);
             Label brand=Text(SolarSystemStrings.Get("app.brand"),16);brand.name="solar-brand";brand.style.color=Accent;top.Add(brand);
-            // 名場面の見出しと説明（流している間だけ出す）。
+            // 大きさ比較の見出しと説明（比較している間だけ出す）。
             this.m_Scene=new VisualElement{pickingMode=PickingMode.Ignore};this.m_Scene.style.marginTop=14;this.m_Scene.style.maxWidth=520;this.m_Scene.style.display=DisplayStyle.None;
             this.m_SceneTitle=Text("",20);this.m_SceneTitle.style.color=Accent;this.m_Scene.Add(this.m_SceneTitle);
             this.m_SceneText=Text("",14);this.m_SceneText.style.whiteSpace=WhiteSpace.Normal;this.m_Scene.Add(this.m_SceneText);
@@ -374,9 +371,6 @@ namespace Omni.SolarSystem{
 #if UNITY_EDITOR
             if(!Application.isPlaying)this.m_NamedButtons["compare"].SetEnabled(true);
 #endif
-            this.m_NamedButtons["presets"]=this.AddButton(explore,SolarSystemStrings.Get("preset.title"),()=>{
-                this.m_PresetsOpen=!this.m_PresetsOpen;this.m_PresetRow.style.display=this.m_PresetsOpen?DisplayStyle.Flex:DisplayStyle.None;
-            },90);
             this.m_ExplorationTourButton=this.AddButton(explore,SolarSystemStrings.Get("toggle.explorationTour"),()=>{
                 if(this.m_Director.ExplorationTourRunning){this.m_Director.StopExploration();return;}
                 this.m_Director.BeginExplorationTour();
@@ -385,17 +379,6 @@ namespace Omni.SolarSystem{
                 this.ApplyRecordingVisibility();
             },90);
             this.m_ExplorationTourButton.name="solar-button.explorationTour";
-            var presets=new ScrollView(ScrollViewMode.Vertical);presets.style.position=Position.Absolute;presets.style.right=12;presets.style.bottom=FooterHeight+24;presets.style.width=260;presets.style.height=300;presets.style.backgroundColor=ButtonColor;
-            this.m_PresetRow=presets;this.m_PresetRow.style.flexShrink=0;
-            this.m_PresetRow.style.display=this.m_PresetsOpen?DisplayStyle.Flex:DisplayStyle.None;this.m_Ui.Add(this.m_PresetRow);
-            Label presetTitle=Text(SolarSystemStrings.Get("preset.title"),12);presetTitle.style.width=150;this.m_PresetRow.Add(presetTitle);
-            this.m_PresetButtons.Clear();
-            foreach(SolarPreset preset in SolarSystemPresets.All){
-                SolarPreset captured=preset;
-                Button presetButton=this.AddButton(this.m_PresetRow,SolarSystemStrings.Get(preset.NameId),()=>this.m_Director.ApplyPreset(captured),176);
-                presetButton.tooltip=SolarSystemStrings.Get("tip.preset.apply");
-                this.m_PresetButtons.Add(presetButton);
-            }
 
             this.m_Tech.Add(this.m_Status);this.m_Tech.Add(this.m_Fps);
             bottom.RegisterCallback<GeometryChangedEvent>(this.OnBottomGeometryChanged);
@@ -533,7 +516,7 @@ namespace Omni.SolarSystem{
         /// <summary>値が無いときの表示（時刻など）。</summary>
         private const string EmptyValue="—";
 
-        /// <summary>天体ツリーは上のブロック（題名・名場面・計測）の下から、下のバーの上まで。上のブロックの高さは名場面の有無で変わります。</summary>
+        /// <summary>天体ツリーは上のブロック（題名・大きさ比較・計測）の下から、下のバーの上まで。上のブロックの高さは比較・計測の有無で変わります。</summary>
         private void UpdateTreeLayout(){
             if(this.m_Tree==null||this.m_TopBlock==null){return;}
             float yMax=this.m_TopBlock.layout.yMax;
@@ -664,20 +647,15 @@ namespace Omni.SolarSystem{
             return label;
         }
 
-        /// <summary>流している名場面の見出しと説明、一覧のボタンの強調。</summary>
+        /// <summary>大きさ比較の見出しと説明。</summary>
         private void UpdateScene(){
-            SolarPreset active=this.m_Director.ActivePreset;
             SolarCompareSet compare=this.m_Director.CompareSet;
             if(this.m_Scene!=null){
-                this.m_Scene.style.display=active!=null||compare!=null?DisplayStyle.Flex:DisplayStyle.None;
-                if(active!=null){this.m_SceneTitle.text=SolarSystemStrings.Get(active.NameId);this.m_SceneText.text=SolarSystemStrings.Get(active.TextId);}
+                this.m_Scene.style.display=compare!=null?DisplayStyle.Flex:DisplayStyle.None;
                 if(compare!=null){
                     this.m_SceneTitle.text=SolarSystemStrings.Get("compare.title")+"  /  "+SolarSystemStrings.Get(compare.NameId);
                     this.m_SceneText.text=SolarSystemStrings.Get(compare.TextId)+"\n"+SolarSystemStrings.Get("compare.exit");
                 }
-            }
-            for(int i=0;i<this.m_PresetButtons.Count;i++){
-                this.m_PresetButtons[i].style.backgroundColor=active!=null&&SolarSystemPresets.All[i]==active?SelectedColor:ButtonColor;
             }
         }
 

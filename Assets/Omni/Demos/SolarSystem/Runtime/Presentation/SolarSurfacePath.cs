@@ -102,7 +102,7 @@ namespace Omni.SolarSystem{
     }
 
     /// <summary>
-    /// 宇宙での自動移動(探索の乗り換えの弧、PullBack、小天体への移動)を Logical Timeline で再生する。
+    /// 宇宙での自動移動(探索の乗り換えの弧、土星の区間と最後の演出、小天体への移動)を Logical Timeline で再生する。
     /// 地表の準備は待たない(地表へ近づく区間は降下・着陸の経路が受け持つ)。時刻は <see cref="LogicalTimelineClock"/>(終わりで止まる)、
     /// Timeline(手動更新の PlayableDirector)はその時刻を監督クラスへ渡すだけで、置き方は今までの式のまま監督クラスが行う。
     /// </summary>
@@ -117,7 +117,7 @@ namespace Omni.SolarSystem{
         public double Seconds=>this.m_Clock.Seconds;
         public double Duration=>this.m_Clock.Duration;
         public bool Finished=>this.m_Clock.Finished;
-        /// <summary>実時間 dt だけ進める(録画の固定刻みを含む監督クラスの dt。以前の PullBack は壁時計の経過で、録画で早送りになっていた)。</summary>
+        /// <summary>実時間 dt だけ進める(録画の固定刻みを含む監督クラスの dt。壁時計の経過で進めると録画で早送りになる)。</summary>
         public void Advance(double dt){this.m_Clock.Advance(dt);}
         /// <summary>今の時刻を Timeline で評価し、受け手へ渡す。</summary>
         public void Present(){this.m_Timeline?.Evaluate(this.m_Clock);}

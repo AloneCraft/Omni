@@ -124,7 +124,6 @@ namespace Omni.SolarSystem{
                 foreach(string raw in this.m_Modes.Split(',')){
                     string mode=raw.Trim();
                     if(mode=="shots"){yield return this.Shots(director);}
-                    else if(mode=="presets"){yield return this.Presets(director);}
                     else if(mode=="compare"){yield return this.Compare(director);}
                     else if(mode=="measure"){yield return this.Measure(director);}
                     else if(mode=="catalog"){yield return this.Catalog(director);}
@@ -166,40 +165,6 @@ namespace Omni.SolarSystem{
                 if(summary.shadowChecked&&!summary.shadowPassed){this.Fail("ショット"+shot.Id+"の影の検査に失敗しました: "+summary.shadowNote);}
             }
             director.MinorBodiesVisible=true;
-        }
-
-        /// <summary>
-        /// 名場面を 1 件ずつ流し（時間は止めて）、画面を撮ります。NaN/Inf が 0、描画があること、LookFrom は見る先が画面の中心にあること、
-        /// 視野角が場面の指定どおりであること、場面を外すと視野が戻ることを確かめます。
-        /// </summary>
-        private IEnumerator Presets(SolarSystemDirector director){
-            foreach(SolarPreset preset in SolarSystemPresets.All){
-                director.ApplyPreset(preset);
-                double until=Time.realtimeSinceStartupAsDouble+(preset.Kind==SolarPresetKind.SystemOverview?4.0:1.0);
-                while(Time.realtimeSinceStartupAsDouble<until){yield return null;}
-                director.Clock.SetScale(0);
-                for(int i=0;i<5;i++){yield return null;}
-                SolarBody focus=preset.Kind==SolarPresetKind.LookFrom?preset.Target:preset.Body;
-                var shot=new SolarSystemShot("P-"+preset.Id,focus,preset.EpochUtc,1,0,0,false);
-                var summary=new ShotSummary{id=shot.Id};
-                yield return this.Capture(director,shot,summary);
-                string extra="";
-                if(preset.Kind==SolarPresetKind.LookFrom&&summary.width>0){
-                    double dx=summary.expectedX-summary.width*0.5,dy=summary.expectedY-summary.height*0.5;
-                    extra=FormattableString.Invariant($" 見る先の中心からのずれ=({dx:0.0},{dy:0.0})px fov={director.RenderCamera.fieldOfView:0.###}");
-                    if(Math.Abs(dx)>2||Math.Abs(dy)>2){summary.diskPassed=false;}
-                    if(Math.Abs(director.RenderCamera.fieldOfView-preset.FovDegrees)>1e-4){summary.diskPassed=false;extra+=" 視野角が場面の指定と違います";}
-                }
-                if(director.ActivePreset!=preset){summary.diskPassed=false;extra+=" 場面が外れています";}
-                summary.note=(summary.note+extra).Trim();
-                this.m_Report.shots.Add(summary);
-                Debug.Log(LogPrefix+"場面"+preset.Id+": 合格="+summary.diskPassed+" NaN/Inf="+summary.nanCount+" 描画画素="+summary.litPixels+" "+summary.note);
-                if(!summary.diskPassed){this.Fail("場面"+preset.Id+"の検査に失敗しました: "+summary.note+" NaN/Inf="+summary.nanCount+" 描画画素="+summary.litPixels);}
-            }
-            // 場面を外すと視野角が戻る（Home で太陽へ移動）。
-            director.JumpTo(SolarBody.Sun);
-            for(int i=0;i<30;i++){yield return null;}
-            if(director.ActivePreset!=null||Math.Abs(director.RenderCamera.fieldOfView-50f)>1e-3f){this.Fail("場面を外しても視野角が戻りません: fov="+director.RenderCamera.fieldOfView);}
         }
 
         /// <summary>
