@@ -51,13 +51,13 @@ namespace Omni.EarthToMoon.Tests{
             }
             {
                 //型を使った岩は、型の高さの30〜50%(頂点のばらつき±8%を含めて25〜55%)が地面に埋まる
-                var builder=new Omni.PlanetSurface.SurfaceRockMeshBuilder(8,1737400,Omni.PlanetSurface.ZeroSurfaceHeightSource.Instance){ShapeTemplates=shapes};
-                var rocks=new Omni.PlanetSurface.SurfaceRockCandidate[8];
+                var builder=new SurfaceRockMeshBuilder(8,1737400,global::VirtualGeometry.World.PlanetZeroHeightProvider.Instance){ShapeTemplates=shapes};
+                var rocks=new SurfaceRockCandidate[8];
                 for(int i=0;i<rocks.Length;i++){
-                    var direction=new Omni.PlanetSurface.SurfaceVector(0.01*i,0.02,1).Normalized;
-                    rocks[i]=new Omni.PlanetSurface.SurfaceRockCandidate(default,direction,0.5+0.1*i,0.3*i,(uint)(1234+977*i));
+                    var direction=new global::VirtualGeometry.World.PlanetDouble3(0.01*i,0.02,1).Normalized;
+                    rocks[i]=new SurfaceRockCandidate(default,direction,0.5+0.1*i,0.3*i,(uint)(1234+977*i));
                 }
-                builder.Reset(rocks,new Omni.PlanetSurface.SurfaceVector(0,0,1737400));
+                builder.Reset(rocks,new global::VirtualGeometry.World.PlanetDouble3(0,0,1737400));
                 while(builder.Step()){}
                 var mesh=new Mesh();
                 try{
@@ -66,7 +66,7 @@ namespace Omni.EarthToMoon.Tests{
                     for(int r=0;r<rocks.Length;r++){
                         double low=double.MaxValue,high=double.MinValue;
                         for(int v=r*60;v<r*60+60;v++){
-                            var p=new Omni.PlanetSurface.SurfaceVector(vertices[v].x,vertices[v].y,vertices[v].z+1737400);
+                            var p=new global::VirtualGeometry.World.PlanetDouble3(vertices[v].x,vertices[v].y,vertices[v].z+1737400);
                             double h=p.Length-1737400;
                             low=Math.Min(low,h);high=Math.Max(high,h);
                         }

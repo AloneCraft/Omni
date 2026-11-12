@@ -1,6 +1,6 @@
 using System;
 
-namespace Omni.PlanetSurface{
+namespace Omni.EarthToMoon{
     /// <summary>歩行中の生成を完了させつつ、急移動で不要になった近傍だけを取り消します。</summary>
     public static class SurfaceRockUpdatePolicy{
         public static bool ShouldRestart(bool hasRequest,bool isWorking,double distanceMeters,double drawDistanceMeters){

@@ -4,18 +4,19 @@ using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 
-namespace Omni.PlanetSurface.Tests{
+using global::VirtualGeometry.World;
+namespace Omni.EarthToMoon.Tests{
     /// <summary>上限付き選択、共通地形への接地、原点変更時の精度、GPU属性を検証します。</summary>
     public sealed class SurfaceRockMeshBuilderTests{
-        private sealed class Height:IPlanetSurfaceHeightSource{
+        private sealed class Height:IPlanetHeightProvider{
             public double MaximumAbsoluteHeightMeters=>124;
-            public double SampleHeightMeters(double x,double y,double z)=>123.456;
+            public double SampleHeightMeters(double x,double y,double z,double spacing)=>123.456;
         }
 
         [Test]
         public void Selection_CapacityAndOrderingDoNotMoveOrRescaleSharedRocks(){
-            var field=new SurfaceRockField(1737400,20260911,new SurfaceRockSettings());
-            var direction=new SurfaceVector(1,1,1).Normalized;
+            var field=new SurfaceRockField(1737400,RockTestSettings.Rocks(20260911));
+            var direction=new PlanetDouble3(1,1,1).Normalized;
             var query=field.Query(direction,40);
             var all=new List<SurfaceRockCandidate>();
             while(!query.IsComplete){if(query.Step(out var rock)){all.Add(rock);}}
@@ -34,9 +35,9 @@ namespace Omni.PlanetSurface.Tests{
         [Test]
         public void Mesh_GroundUsesTheHeightSourceAndRebasingPreservesSubMillimeterGeometry(){
             const double radius=1737400;
-            SurfaceVector direction=new SurfaceVector(0.2,0.9,0.4).Normalized;
-            var rock=new SurfaceRockCandidate(new SurfaceTileKey(0,20,0,0),direction,0.6,1.4,12345);
-            SurfaceVector ground=direction*(radius+123.456),shift=new SurfaceVector(23.123,-7.89,11.123);
+            PlanetDouble3 direction=new PlanetDouble3(0.2,0.9,0.4).Normalized;
+            var rock=new SurfaceRockCandidate(new RockTileKey(0,20,0,0),direction,0.6,1.4,12345);
+            PlanetDouble3 ground=direction*(radius+123.456),shift=new PlanetDouble3(23.123,-7.89,11.123);
             var first=new SurfaceRockMeshBuilder(new[]{rock},radius,new Height(),ground);
             var second=new SurfaceRockMeshBuilder(new[]{rock},radius,new Height(),ground+shift);
             Assert.That(first.IsComplete,Is.False);Assert.That(first.Step(),Is.True);
@@ -49,8 +50,8 @@ namespace Omni.PlanetSurface.Tests{
                 Assert.That(a.vertexCount,Is.EqualTo(60));
                 var av=a.vertices;var bv=b.vertices;var normals=a.normals;
                 for(int i=0;i<av.Length;i++){
-                    var restored=new SurfaceVector(bv[i].x,bv[i].y,bv[i].z)+shift;
-                    Assert.That((restored-new SurfaceVector(av[i].x,av[i].y,av[i].z)).Length,Is.LessThan(0.00001));
+                    var restored=new PlanetDouble3(bv[i].x,bv[i].y,bv[i].z)+shift;
+                    Assert.That((restored-new PlanetDouble3(av[i].x,av[i].y,av[i].z)).Length,Is.LessThan(0.00001));
                     Assert.That(normals[i].magnitude,Is.EqualTo(1).Within(1e-5));
                     Assert.That(av[i].magnitude,Is.LessThan(0.6));
                 }
@@ -76,8 +77,8 @@ namespace Omni.PlanetSurface.Tests{
                 prepare.Invoke(builder,new object[]{mesh});
                 Assert.That(builder.BufferPreparationCount,Is.EqualTo(1));
 
-                SurfaceVector direction=new SurfaceVector(0.2,0.9,0.4).Normalized;
-                var rock=new SurfaceRockCandidate(new SurfaceTileKey(0,20,0,0),direction,0.6,1.4,12345);
+                PlanetDouble3 direction=new PlanetDouble3(0.2,0.9,0.4).Normalized;
+                var rock=new SurfaceRockCandidate(new RockTileKey(0,20,0,0),direction,0.6,1.4,12345);
                 builder.Reset(new[]{rock},direction*(1737400+123.456));
                 while(builder.Step()){}
                 Assert.That(builder.UploadStep(mesh),Is.False);
@@ -88,9 +89,9 @@ namespace Omni.PlanetSurface.Tests{
 
         [Test]
         public void Selection_ResetAndCopyReuseFixedStorageWithoutChangingOrdering(){
-            var field=new SurfaceRockField(1737400,20260911,new SurfaceRockSettings());
-            SurfaceVector firstDirection=new SurfaceVector(1,1,1).Normalized;
-            SurfaceVector secondDirection=new SurfaceVector(1,0.7,0.4).Normalized;
+            var field=new SurfaceRockField(1737400,RockTestSettings.Rocks(20260911));
+            PlanetDouble3 firstDirection=new PlanetDouble3(1,1,1).Normalized;
+            PlanetDouble3 secondDirection=new PlanetDouble3(1,0.7,0.4).Normalized;
             var query=field.Query(firstDirection,40);var candidates=new List<SurfaceRockCandidate>();
             while(!query.IsComplete){if(query.Step(out var rock)){candidates.Add(rock);}}
             var selection=new SurfaceRockSelection(firstDirection,field.RadiusMeters,16);

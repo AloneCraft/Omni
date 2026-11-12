@@ -3,15 +3,16 @@ using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 
-namespace Omni.PlanetSurface.Tests{
+using global::VirtualGeometry.World;
+namespace Omni.EarthToMoon.Tests{
     /// <summary>再訪時の配列再確保、古い岩の残留、背面転送の世代混在を検出します。</summary>
     public sealed class SurfaceRockReuseTests{
-        private static readonly SurfaceVector Origin=new(1737400,0,0);
+        private static readonly PlanetDouble3 Origin=new(1737400,0,0);
         private static SurfaceRockCandidate[] Candidates(int count,int seed){
             var result=new SurfaceRockCandidate[count];
             for(int i=0;i<count;i++){
-                result[i]=new SurfaceRockCandidate(new SurfaceTileKey(0,20,i,0),
-                    new SurfaceVector(1,i*0.000001,0).Normalized,0.1+0.001*seed,0.3,(uint)(seed+i));
+                result[i]=new SurfaceRockCandidate(new RockTileKey(0,20,i,0),
+                    new PlanetDouble3(1,i*0.000001,0).Normalized,0.1+0.001*seed,0.3,(uint)(seed+i));
             }
             return result;
         }
@@ -34,7 +35,7 @@ namespace Omni.PlanetSurface.Tests{
         [Test]
         public void Reset_ReusesCpuStorageWithoutManagedAllocationAndRejectsInvalidResetAtomically(){
             var initial=Candidates(20,1);var next=Candidates(3,100);
-            var builder=new SurfaceRockMeshBuilder(initial,1737400,ZeroSurfaceHeightSource.Instance,Origin);
+            var builder=new SurfaceRockMeshBuilder(initial,1737400,PlanetZeroHeightProvider.Instance,Origin);
             var storage=builder.GroundPositions;Build(builder);
             builder.Reset(next,Origin);
             long before=GC.GetAllocatedBytesForCurrentThread();
@@ -44,24 +45,24 @@ namespace Omni.PlanetSurface.Tests{
             Assert.That(builder.GroundPositions,Is.SameAs(storage));
             Assert.That(builder.CompletedRocks,Is.EqualTo(3));
             Assert.Throws<ArgumentNullException>(()=>builder.Reset(null,Origin));
-            Assert.Throws<ArgumentOutOfRangeException>(()=>builder.Reset(initial,new SurfaceVector(double.NaN,0,0)));
+            Assert.Throws<ArgumentOutOfRangeException>(()=>builder.Reset(initial,new PlanetDouble3(double.NaN,0,0)));
             Assert.Throws<ArgumentOutOfRangeException>(()=>builder.Reset(Candidates(21,1),Origin));
             Assert.That(builder.CompletedRocks,Is.EqualTo(3));
         }
 
         [Test]
         public void Reset_ReusesBothBackBuffersAndDrawsOnlyCurrentCandidateCount(){
-            var builder=new SurfaceRockMeshBuilder(Candidates(20,1),1737400,ZeroSurfaceHeightSource.Instance,Origin);
+            var builder=new SurfaceRockMeshBuilder(Candidates(20,1),1737400,PlanetZeroHeightProvider.Instance,Origin);
             var a=new Mesh();var b=new Mesh();var expected=new Mesh();
             try{
                 Build(builder);Upload(builder,a,false);
                 builder.Reset(Candidates(20,2),Origin);Build(builder);Upload(builder,b,false);
                 foreach(int count in new[]{3,0,19,1,20}){
                     var candidates=Candidates(count,100+count);
-                    SurfaceVector shifted=Origin+new SurfaceVector(0,3.25,-2.1);
+                    PlanetDouble3 shifted=Origin+new PlanetDouble3(0,3.25,-2.1);
                     builder.Reset(candidates,shifted);Build(builder);
                     Upload(builder,a,true);
-                    var reference=new SurfaceRockMeshBuilder(candidates,1737400,ZeroSurfaceHeightSource.Instance,shifted);
+                    var reference=new SurfaceRockMeshBuilder(candidates,1737400,PlanetZeroHeightProvider.Instance,shifted);
                     Build(reference);reference.ApplyTo(expected);
                     Assert.That(a.vertexCount,Is.EqualTo(1200),"GPU容量は縮めず再利用する。");
                     CollectionAssert.AreEqual(expected.triangles,a.triangles);
@@ -78,7 +79,7 @@ namespace Omni.PlanetSurface.Tests{
         [Test]
         public void Reset_CancelsPartialUploadAndDoesNotTouchPreviouslyDisplayedMesh(){
             var initial=Candidates(20,1);
-            var builder=new SurfaceRockMeshBuilder(initial,1737400,ZeroSurfaceHeightSource.Instance,Origin);
+            var builder=new SurfaceRockMeshBuilder(initial,1737400,PlanetZeroHeightProvider.Instance,Origin);
             var front=new Mesh();var back=new Mesh();var expected=new Mesh();
             try{
                 Build(builder);Upload(builder,front,false);
@@ -88,7 +89,7 @@ namespace Omni.PlanetSurface.Tests{
                 for(int i=0;i<3;i++){Assert.That(builder.UploadStep(back,31),Is.False);}
                 var final=Candidates(2,50);
                 builder.Reset(final,Origin);Build(builder);Upload(builder,back,true);
-                var reference=new SurfaceRockMeshBuilder(final,1737400,ZeroSurfaceHeightSource.Instance,Origin);
+                var reference=new SurfaceRockMeshBuilder(final,1737400,PlanetZeroHeightProvider.Instance,Origin);
                 Build(reference);reference.ApplyTo(expected);
                 CollectionAssert.AreEqual(expected.vertices,back.vertices.Take(120).ToArray());
                 CollectionAssert.AreEqual(expected.triangles,back.triangles);

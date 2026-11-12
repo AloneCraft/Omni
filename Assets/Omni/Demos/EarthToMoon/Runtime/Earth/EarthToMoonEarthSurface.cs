@@ -1,6 +1,4 @@
 using System;
-// SurfaceVerificationLog は段 6 で EarthToMoon へ移すまで PlanetSurface のもの。
-using Omni.PlanetSurface;
 using Unity.Collections;
 using UnityEngine;
 using global::VirtualGeometry.World;

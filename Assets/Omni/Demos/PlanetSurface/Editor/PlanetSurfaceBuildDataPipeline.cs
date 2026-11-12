@@ -72,7 +72,7 @@ namespace Omni.PlanetSurface.Editor{
             var webDefinition=CreateDefinition(sourceDefinition,webHeight,webAlbedo,stamp.heightHash);
             AssetDatabase.SaveAssets();
             ValidateProfileAssetPaths(AssetDatabase.GetDependencies(WebGpuDefinitionPath,true),true);
-            string result=SurfaceVerificationLog.Format(
+            string result=Omni.EarthToMoon.SurfaceVerificationLog.Format(
                 $"[PlanetSurfaceBuildData] profile=webgpu-standard; height=2880x1440/{new FileInfo(WebGpuHeightPath).Length} bytes; albedo=2048x1024/{new FileInfo(WebGpuAlbedoPath).Length} bytes; sourceHeightHash={sourceHeightHash}; derivedHeightHash={stamp.heightHash}; stagedScenes=1",
                 DateTimeOffset.UtcNow);
             Directory.CreateDirectory("Logs/PlanetSurface");

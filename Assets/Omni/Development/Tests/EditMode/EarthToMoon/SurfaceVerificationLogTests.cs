@@ -5,7 +5,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 
-namespace Omni.PlanetSurface.Tests{
+namespace Omni.EarthToMoon.Tests{
     /// <summary>日付跨ぎ、ミリ秒、文化圏の独立性、Unity通常・エラーログの時刻を検証します。</summary>
     public sealed class SurfaceVerificationLogTests{
         [Test]

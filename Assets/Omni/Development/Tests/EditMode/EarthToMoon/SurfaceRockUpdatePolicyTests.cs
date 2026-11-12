@@ -1,6 +1,6 @@
 using NUnit.Framework;
 
-namespace Omni.PlanetSurface.Tests{
+namespace Omni.EarthToMoon.Tests{
     /// <summary>低速端末でも歩行で生成が永久に再開始されないことを確認します。</summary>
     public sealed class SurfaceRockUpdatePolicyTests{
         [Test]

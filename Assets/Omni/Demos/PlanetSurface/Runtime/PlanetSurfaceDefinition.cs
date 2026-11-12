@@ -112,6 +112,15 @@ namespace Omni.PlanetSurface
         }
     }
 
+    /// <summary>天体固有の岩屑分布です(旧形式。岩は EarthToMoon へ移り、分布の正本は Omni.Demos.Bodies。段 7 で定義ごと消します)。</summary>
+    [Serializable]
+    public sealed class SurfaceRockSettings{
+        public int AlgorithmVersion=1;
+        public double CellSpanMeters=4;
+        public double DensityPerSquareMeter=0.04;
+        public double MinimumDiameterMeters=0.04;
+        public double MaximumDiameterMeters=0.8;
+    }
     /// <summary>Cube-sphere上の一意なパッチを表します。</summary>
     public readonly struct SurfaceTileKey : IEquatable<SurfaceTileKey>
     {

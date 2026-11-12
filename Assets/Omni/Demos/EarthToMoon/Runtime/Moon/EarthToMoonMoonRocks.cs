@@ -1,6 +1,7 @@
 using System;
 using Omni.BatchRendering;
-using Omni.PlanetSurface;
+using Omni.Demos.Bodies;
+using global::VirtualGeometry.World;
 using UnityEngine;
 using UnityEngine.Rendering;
 using L=Omni.Logical;
@@ -18,14 +19,15 @@ namespace Omni.EarthToMoon{
         /// <summary>1フレームに岩の生成へ使うミリ秒の上限。</summary>
         public const double BudgetMilliseconds=1.0;
         private const int MaximumRocks=1024;
-        private IProceduralSurfaceHeightSource heights;
-        private PlanetSurfaceDefinition definition;
+        private IPlanetHeightProvider heights;
+        private Func<PlanetDouble3,double> scatterWeight;
+        private double radius;
         private L.Transform viewer;
         private SurfaceRockField field;
         private SurfaceRockQuery query;
         private SurfaceRockSelection selection;
         private SurfaceRockMeshBuilder workspace,builder;
-        private SurfaceVector requested,published;
+        private PlanetDouble3 requested,published;
         private bool hasRequest,hasPublished;
         private readonly GameObject[] owners=new GameObject[2];
         private readonly L.Transform[] poses=new L.Transform[2];
@@ -43,16 +45,20 @@ namespace Omni.EarthToMoon{
         /// <summary>岩の作業の段階(idle・query・build・upload…)です。</summary>
         public string WorkStage{get;private set;}="idle";
 
-        /// <param name="heights">描画・接地と同じ月面の高さ正本。</param>
-        /// <param name="definition">月の定義(半径・生成の種・岩の設定)。</param>
+        /// <param name="heights">描画・接地と同じ月面の高さ正本(届いていない方向は NaN を返してよい。そのときは岩を作らずに待ちます)。</param>
+        /// <param name="scatterWeight">方向ごとの岩を置く重み(0..1。施設の地ならしでは 0)。</param>
+        /// <param name="radius">月の基準半径(m)。</param>
+        /// <param name="rocks">岩の分布とシード(天体の共通の値 BodySurfaceProfiles.Moon.Rocks)。</param>
         /// <param name="material">月面の材質(LunarSurfaceLit)。複製して_E2LunarRock=1にします。</param>
         /// <param name="viewer">Main CameraのLogical Transform(月と同じ親空間)。</param>
         /// <param name="shapeTemplates">岩の型。nullなら20面体です。</param>
-        public void Initialize(IProceduralSurfaceHeightSource heights,PlanetSurfaceDefinition definition,Material material,L.Transform viewer,Vector3[][] shapeTemplates){
-            this.heights=heights;this.definition=definition;this.viewer=viewer;
-            this.field=new SurfaceRockField(definition.RadiusMeters,definition.Generation.Seed,definition.Rocks);
-            this.workspace=new SurfaceRockMeshBuilder(MaximumRocks,definition.RadiusMeters,heights){ShapeTemplates=shapeTemplates};
-            this.selection=new SurfaceRockSelection(new SurfaceVector(1,0,0),definition.RadiusMeters,MaximumRocks);
+        public void Initialize(IPlanetHeightProvider heights,Func<PlanetDouble3,double> scatterWeight,double radius,BodyRockDistribution rocks,Material material,L.Transform viewer,Vector3[][] shapeTemplates){
+            this.heights=heights??throw new ArgumentNullException(nameof(heights));
+            this.scatterWeight=scatterWeight??throw new ArgumentNullException(nameof(scatterWeight));
+            this.radius=radius;this.viewer=viewer;
+            this.field=new SurfaceRockField(radius,rocks);
+            this.workspace=new SurfaceRockMeshBuilder(MaximumRocks,radius,heights){ShapeTemplates=shapeTemplates};
+            this.selection=new SurfaceRockSelection(new PlanetDouble3(1,0,0),radius,MaximumRocks);
             this.rockMaterial=new Material(material){name=material.name+" Rocks",hideFlags=HideFlags.DontSave};
             this.rockMaterial.SetFloat(EarthToMoonMoonSurface.RockFlagProperty,1);
             for(int i=0;i<2;i++){
@@ -76,20 +82,23 @@ namespace Omni.EarthToMoon{
             if(this.field==null||this.viewer==null){return;}
             var pose=this.GetComponent<L.Transform>();
             if(!EarthToMoonMath.TryToLocal(this.viewer.LocalPosition,pose,out double x,out double y,out double z)){return;}
-            var point=new SurfaceVector(x,y,z);
+            var point=new PlanetDouble3(x,y,z);
             double length=point.Length;
             if(length==0){return;}
-            double altitude=SurfaceHeightContact.GetClearanceMeters(point,this.heights,this.definition.RadiusMeters);
-            var direction=new SurfaceVector(point.X/length,point.Y/length,point.Z/length);
+            var direction=new PlanetDouble3(point.X/length,point.Y/length,point.Z/length);
+            double ground=this.heights.SampleHeightMeters(direction.X,direction.Y,direction.Z,0);
+            // 足元の高さが届いていなければ、偽の地面に岩を置かずに待ちます。
+            if(!double.IsFinite(ground)){this.WorkStage="waiting-height";return;}
+            double altitude=length-(this.radius+ground);
             this.timer.Restart();
             this.Work(direction,altitude);
         }
 
-        private void Work(SurfaceVector direction,double altitude){
+        private void Work(PlanetDouble3 direction,double altitude){
             if(altitude>DrawDistanceMeters){
                 this.WorkStage="far";this.SetVisible(false);this.query=null;this.builder=null;this.hasRequest=false;return;
             }
-            double radius=this.definition.RadiusMeters;
+            double radius=this.radius;
             if(this.hasPublished&&((direction-this.published)*radius).Length>DrawDistanceMeters){this.SetVisible(false);}
             double moved=((direction-this.requested)*radius).Length;
             if(SurfaceRockUpdatePolicy.ShouldRestart(this.hasRequest,this.query!=null||this.builder!=null,moved,DrawDistanceMeters)){
@@ -101,10 +110,11 @@ namespace Omni.EarthToMoon{
                 if(this.query!=null){
                     if(!this.query.IsComplete){
                         this.WorkStage="query";
-                        if(this.query.Step(out var rock)&&SurfaceRockField.IsAllowedBySurface(this.heights,rock)){this.selection.Consider(rock);}
+                        if(this.query.Step(out var rock)&&SurfaceRockField.IsAllowedByScatterWeight(this.scatterWeight(rock.Direction),rock)){this.selection.Consider(rock);}
                         continue;
                     }
-                    double height=this.heights.SampleHeightMeters(this.requested.X,this.requested.Y,this.requested.Z);
+                    double height=this.heights.SampleHeightMeters(this.requested.X,this.requested.Y,this.requested.Z,0);
+                    if(!double.IsFinite(height)){this.WorkStage="waiting-height";return;}
                     this.builder=this.workspace;
                     this.builder.ResetFromSelection(this.selection,this.requested*(radius+height));
                     this.query=null;return;
@@ -125,7 +135,7 @@ namespace Omni.EarthToMoon{
         private void Publish(){
             this.WorkStage="publish";
             int index=this.backBuffer;
-            SurfaceVector origin=this.builder.Origin;
+            PlanetDouble3 origin=this.builder.Origin;
             this.poses[index].LocalPosition=EarthToMoonMath.Local(origin.X,origin.Y,origin.Z);
             this.poses[index].SyncUnityTransform();
             this.VisibleRockCount=this.builder.CompletedRocks;

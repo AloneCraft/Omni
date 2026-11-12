@@ -3,16 +3,17 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 
-namespace Omni.PlanetSurface.Tests{
+using global::VirtualGeometry.World;
+namespace Omni.EarthToMoon.Tests{
     /// <summary>岩の背面Mesh転送が有界・完成後公開・再生成可能であることを検証します。</summary>
     public sealed class SurfaceRockUploadTests{
         private static SurfaceRockMeshBuilder Builder(int count){
             var rocks=new SurfaceRockCandidate[count];
             for(int i=0;i<count;i++){
-                rocks[i]=new SurfaceRockCandidate(new SurfaceTileKey(0,20,i,0),
-                    new SurfaceVector(1,i*0.000001,0).Normalized,0.5,0.3,(uint)(123+i));
+                rocks[i]=new SurfaceRockCandidate(new RockTileKey(0,20,i,0),
+                    new PlanetDouble3(1,i*0.000001,0).Normalized,0.5,0.3,(uint)(123+i));
             }
-            var builder=new SurfaceRockMeshBuilder(rocks,1737400,ZeroSurfaceHeightSource.Instance,new SurfaceVector(1737400,0,0));
+            var builder=new SurfaceRockMeshBuilder(rocks,1737400,PlanetZeroHeightProvider.Instance,new PlanetDouble3(1737400,0,0));
             while(!builder.IsComplete){builder.Step();}
             return builder;
         }
@@ -54,8 +55,8 @@ namespace Omni.PlanetSurface.Tests{
         public void UploadStep_RejectsInvalidOwnershipAndUnfinishedGeometry(){
             var mesh=new Mesh();var other=new Mesh();
             try{
-                var incomplete=new SurfaceRockMeshBuilder(new[]{new SurfaceRockCandidate(default,new SurfaceVector(1,0,0),0.5,0,1)},
-                    1737400,ZeroSurfaceHeightSource.Instance,new SurfaceVector(1737400,0,0));
+                var incomplete=new SurfaceRockMeshBuilder(new[]{new SurfaceRockCandidate(default,new PlanetDouble3(1,0,0),0.5,0,1)},
+                    1737400,PlanetZeroHeightProvider.Instance,new PlanetDouble3(1737400,0,0));
                 Assert.Throws<InvalidOperationException>(()=>incomplete.UploadStep(mesh));
                 var builder=Builder(2);
                 Assert.Throws<ArgumentNullException>(()=>builder.UploadStep(null));

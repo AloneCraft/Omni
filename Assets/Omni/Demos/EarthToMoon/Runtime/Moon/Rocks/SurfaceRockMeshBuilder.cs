@@ -4,7 +4,8 @@ using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace Omni.PlanetSurface{
+using global::VirtualGeometry.World;
+namespace Omni.EarthToMoon{
     /// <summary>近傍の一意な岩候補から、個数上限まで近いものだけ保持します。</summary>
     public sealed class SurfaceRockSelection{
         private struct Entry{
@@ -23,17 +24,17 @@ namespace Omni.PlanetSurface{
             }
         }
         private readonly Entry[] heap,sorted;
-        private SurfaceVector direction;
+        private PlanetDouble3 direction;
         private readonly double radius;
         public int Count{get;private set;}
-        public SurfaceRockSelection(SurfaceVector direction,double radius,int capacity){
+        public SurfaceRockSelection(PlanetDouble3 direction,double radius,int capacity){
             if(!double.IsFinite(direction.Length)||direction.Length<=0||!double.IsFinite(radius)||radius<=0||capacity<1||capacity>1024){
                 throw new ArgumentOutOfRangeException(nameof(capacity));
             }
             this.radius=radius;this.heap=new Entry[capacity];this.sorted=new Entry[capacity];this.Reset(direction);
         }
         /// <summary>固定heapを再利用し、次の視点位置に対する選択を割り当てなしで開始します。</summary>
-        public void Reset(SurfaceVector direction){
+        public void Reset(PlanetDouble3 direction){
             if(!double.IsFinite(direction.Length)||direction.Length<=0){throw new ArgumentOutOfRangeException(nameof(direction));}
             this.direction=direction.Normalized;this.Count=0;
         }
@@ -75,7 +76,7 @@ namespace Omni.PlanetSurface{
         }
     }
 
-    /// <summary>月面検証とEarthToMoonの近傍岩を1個ずつ生成する、倍精度原点付き結合メッシュです。</summary>
+    /// <summary>EarthToMoonの月面の近傍の岩を1個ずつ生成する、倍精度原点付き結合メッシュです(旧 PlanetSurface から移した)。地面の高さは描画と同じ正本(間隔0)から聞きます。</summary>
     public sealed class SurfaceRockMeshBuilder{
         [StructLayout(LayoutKind.Sequential)]
         private struct UploadVertex{
@@ -105,14 +106,14 @@ namespace Omni.PlanetSurface{
             3,9,4,3,4,2,3,2,6,3,6,8,3,8,9,4,9,5,2,4,11,6,2,10,8,6,7,9,8,1};
         private readonly SurfaceRockCandidate[] rocks;
         private readonly double radius;
-        private readonly IPlanetSurfaceHeightSource source;
+        private readonly IPlanetHeightProvider source;
         private readonly Vector3[] vertices,normals;
         private readonly Vector4[] tangents,disabledAttributes;
         private readonly Vector2[] uv;
         private readonly int[] triangles;
-        private readonly SurfaceVector[] shape=new SurfaceVector[12];
-        public SurfaceVector Origin{get;private set;}
-        public SurfaceVector[] GroundPositions{get;}
+        private readonly PlanetDouble3[] shape=new PlanetDouble3[12];
+        public PlanetDouble3 Origin{get;private set;}
+        public PlanetDouble3[] GroundPositions{get;}
         public bool IsComplete=>this.CompletedRocks==this.rockCount;
         public int BufferPreparationCount{get;private set;}
         public int CompletedRocks{get;private set;}
@@ -136,24 +137,24 @@ namespace Omni.PlanetSurface{
                 this.shapeTemplates=value;
             }
         }
-        public SurfaceRockMeshBuilder(SurfaceRockCandidate[] rocks,double radius,IPlanetSurfaceHeightSource source,SurfaceVector origin)
+        public SurfaceRockMeshBuilder(SurfaceRockCandidate[] rocks,double radius,IPlanetHeightProvider source,PlanetDouble3 origin)
             :this(rocks?.Length??throw new ArgumentNullException(nameof(rocks)),radius,source){
             this.Reset(rocks,origin);
         }
         /// <summary>岩個数の固定上限だけCPU作業領域を確保します。初回確保も呼出側の更新時計へ含めます。</summary>
-        public SurfaceRockMeshBuilder(int capacity,double radius,IPlanetSurfaceHeightSource source){
+        public SurfaceRockMeshBuilder(int capacity,double radius,IPlanetHeightProvider source){
             if(capacity<0||capacity>1024||!double.IsFinite(radius)||radius<=0){
                 throw new ArgumentOutOfRangeException(nameof(radius));
             }
             this.source=source??throw new ArgumentNullException(nameof(source));this.radius=radius;
-            this.rocks=new SurfaceRockCandidate[capacity];this.GroundPositions=new SurfaceVector[capacity];
+            this.rocks=new SurfaceRockCandidate[capacity];this.GroundPositions=new PlanetDouble3[capacity];
             int count=capacity*60;
             this.vertices=new Vector3[count];this.normals=new Vector3[count];this.tangents=new Vector4[count];
             this.uv=new Vector2[count];this.disabledAttributes=new Vector4[count];this.triangles=new int[count];
         }
 
         /// <summary>保持済みのCPU/GPU作業領域を再利用して、新しい候補へ切り替えます。</summary>
-        public void Reset(SurfaceRockCandidate[] rocks,SurfaceVector origin){
+        public void Reset(SurfaceRockCandidate[] rocks,PlanetDouble3 origin){
             if(rocks==null){throw new ArgumentNullException(nameof(rocks));}
             if(rocks.Length>this.rocks.Length||!double.IsFinite(origin.Length)){throw new ArgumentOutOfRangeException(nameof(rocks));}
             Array.Copy(rocks,this.rocks,rocks.Length);
@@ -161,14 +162,14 @@ namespace Omni.PlanetSurface{
         }
 
         /// <summary>選択器の固定bufferから直接コピーし、Snapshot配列を生成せず次の岩集合へ切り替えます。</summary>
-        public void ResetFromSelection(SurfaceRockSelection selection,SurfaceVector origin){
+        public void ResetFromSelection(SurfaceRockSelection selection,PlanetDouble3 origin){
             if(selection==null){throw new ArgumentNullException(nameof(selection));}
             if(selection.Count>this.rocks.Length||!double.IsFinite(origin.Length)){throw new ArgumentOutOfRangeException(nameof(selection));}
             int count=selection.CopySnapshotTo(this.rocks);
             this.BeginReset(count,origin);
         }
 
-        private void BeginReset(int count,SurfaceVector origin){
+        private void BeginReset(int count,PlanetDouble3 origin){
             this.rockCount=count;this.Origin=origin;this.CompletedRocks=0;
             this.uploadTarget=null;this.uploadStage=0;this.uploadedVertices=0;this.uploadedIndices=0;
             this.uploadBounds=default;this.LastUploadElementCount=0;this.IsUploadComplete=false;this.LastUploadStage="upload-idle";
@@ -188,23 +189,23 @@ namespace Omni.PlanetSurface{
             this.BufferPreparationCount++;
         }
 
-        /// <summary>共有標高正本へ1個だけ接地させます。LODや品質により位置・形状を変更しません。</summary>
+        /// <summary>描画と同じ高さの正本へ1個だけ接地させます。LODや品質により位置・形状を変更しません。</summary>
         public bool Step(){
             if(this.IsComplete){return false;}
             int index=this.CompletedRocks;
             SurfaceRockCandidate rock=this.rocks[index];
-            SurfaceVector direction=rock.Direction.Normalized;
+            PlanetDouble3 direction=rock.Direction.Normalized;
             double height=this.Height(direction);
-            SurfaceVector ground=direction*(this.radius+height);
+            PlanetDouble3 ground=direction*(this.radius+height);
             this.GroundPositions[index]=ground;
-            SurfaceVector reference=new(0,0,1);if(Math.Abs(direction.Z)>0.9){reference=new SurfaceVector(0,1,0);}
-            SurfaceVector tangent=SurfaceVector.Cross(reference,direction).Normalized,side=SurfaceVector.Cross(direction,tangent);
+            PlanetDouble3 reference=new(0,0,1);if(Math.Abs(direction.Z)>0.9){reference=new PlanetDouble3(0,1,0);}
+            PlanetDouble3 tangent=PlanetDouble3.Cross(reference,direction).Normalized,side=PlanetDouble3.Cross(direction,tangent);
             double delta=Math.Max(0.02,rock.DiameterMeters*0.25),angle=delta/this.radius;
             double dx=(this.Height((direction+tangent*angle).Normalized)-this.Height((direction-tangent*angle).Normalized))/(2*delta);
             double dy=(this.Height((direction+side*angle).Normalized)-this.Height((direction-side*angle).Normalized))/(2*delta);
-            SurfaceVector normal=(direction-(tangent*dx+side*dy)*(this.radius/(this.radius+height))).Normalized;
-            tangent=(tangent-normal*Dot(tangent,normal)).Normalized;side=SurfaceVector.Cross(tangent,normal);
-            SurfaceVector center=ground-normal*(rock.DiameterMeters*0.1);
+            PlanetDouble3 normal=(direction-(tangent*dx+side*dy)*(this.radius/(this.radius+height))).Normalized;
+            tangent=(tangent-normal*Dot(tangent,normal)).Normalized;side=PlanetDouble3.Cross(tangent,normal);
+            PlanetDouble3 center=ground-normal*(rock.DiameterMeters*0.1);
             if(this.shapeTemplates!=null){
                 this.ShapeFromTemplate(rock,ground,normal,tangent,side,out center);
             }else{
@@ -216,7 +217,7 @@ namespace Omni.PlanetSurface{
                 for(int i=0;i<12;i++){
                     unchecked{state=state*1664525u+1013904223u;}
                     double scale=rock.DiameterMeters*0.5*(0.8+0.2*(state&0xffffffu)/16777216.0);
-                    SurfaceVector p=this.shape[i].Normalized;
+                    PlanetDouble3 p=this.shape[i].Normalized;
                     double x=p.X*scale,z=p.Z*scale*0.8;
                     this.shape[i]=center+tangent*(c*x+s*z)+normal*(p.Y*scale*0.65)+side*(-s*x+c*z);
                 }
@@ -224,8 +225,8 @@ namespace Omni.PlanetSurface{
             Vector2 colorUv=new((float)(Math.Atan2(direction.X,direction.Y)/(2*Math.PI)+0.5),
                 (float)(Math.Asin(Math.Clamp(direction.Z,-1,1))/Math.PI+0.5));
             for(int face=0;face<60;face+=3){
-                SurfaceVector a=this.shape[Faces[face]],b=this.shape[Faces[face+1]],d=this.shape[Faces[face+2]];
-                SurfaceVector n=SurfaceVector.Cross(b-a,d-a).Normalized;
+                PlanetDouble3 a=this.shape[Faces[face]],b=this.shape[Faces[face+1]],d=this.shape[Faces[face+2]];
+                PlanetDouble3 n=PlanetDouble3.Cross(b-a,d-a).Normalized;
                 if(Dot(n,(a+b+d)/3-center)<0){(b,d)=(d,b);n=n*-1;}
                 Vector3 nf=Float(n),tf=Float((b-a).Normalized);
                 int offset=index*60+face;
@@ -242,7 +243,7 @@ namespace Omni.PlanetSurface{
         }
 
         /// <summary>型(ShapeTemplates)から岩の12頂点を置きます。型の高さの30〜50%(形状seedで決まる)を地面へ埋めます。</summary>
-        private void ShapeFromTemplate(SurfaceRockCandidate rock,SurfaceVector ground,SurfaceVector normal,SurfaceVector tangent,SurfaceVector side,out SurfaceVector center){
+        private void ShapeFromTemplate(SurfaceRockCandidate rock,PlanetDouble3 ground,PlanetDouble3 normal,PlanetDouble3 tangent,PlanetDouble3 side,out PlanetDouble3 center){
             uint state=rock.ShapeSeed;
             unchecked{state=state*2654435761u+97u;}
             Vector3[] template=this.shapeTemplates[(int)(state%(uint)this.shapeTemplates.Length)];
@@ -341,12 +342,12 @@ namespace Omni.PlanetSurface{
         }
         public int LastUploadElementCount{get;private set;}
         public bool IsUploadComplete{get;private set;}
-        private double Height(SurfaceVector direction){
-            double height=this.source.SampleHeightMeters(direction.X,direction.Y,direction.Z);
+        private double Height(PlanetDouble3 direction){
+            double height=this.source.SampleHeightMeters(direction.X,direction.Y,direction.Z,0);
             if(!double.IsFinite(height)||this.radius+height<=0){throw new ArithmeticException("岩の接地標高が不正です。");}
             return height;
         }
-        private static double Dot(SurfaceVector a,SurfaceVector b)=>a.X*b.X+a.Y*b.Y+a.Z*b.Z;
-        private static Vector3 Float(SurfaceVector p)=>new((float)p.X,(float)p.Y,(float)p.Z);
+        private static double Dot(PlanetDouble3 a,PlanetDouble3 b)=>a.X*b.X+a.Y*b.Y+a.Z*b.Z;
+        private static Vector3 Float(PlanetDouble3 p)=>new((float)p.X,(float)p.Y,(float)p.Z);
     }
 }

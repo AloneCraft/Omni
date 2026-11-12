@@ -85,10 +85,13 @@ namespace Omni.EarthToMoon{
             SurfaceGenerationSettings generation=this.m_Definition.Generation;
             string hash=this.m_RegionalDataHash;
             double spacing=MinimumMeshSpacingMeters;
-            this.m_Terrain.Configure(new EarthToMoonMoonHeightProvider(()=>CreateHeightSource(globalData,regionalData,heightWidth,heightRows,radius,generation,hash,spacing),source.MaximumAbsoluteHeightMeters),(float)radius,MaximumLevel,TargetPixels);
+            var provider=new EarthToMoonMoonHeightProvider(()=>CreateHeightSource(globalData,regionalData,heightWidth,heightRows,radius,generation,hash,spacing),source.MaximumAbsoluteHeightMeters);
+            this.m_Terrain.Configure(provider,(float)radius,MaximumLevel,TargetPixels);
             this.m_Rocks=this.GetComponent<EarthToMoonMoonRocks>();
             if(this.m_Rocks==null){this.m_Rocks=this.gameObject.AddComponent<EarthToMoonMoonRocks>();}
-            this.m_Rocks.Initialize(source,this.m_Definition,this.m_RockMaterial,this.m_Viewer,ParseRockShapes(this.m_RockShapes));
+            // 岩は描画と同じ高さの供給元と、重ね書きの層の岩を置く重み(地ならしでは 0)を使う。分布とシードは月の共通の値。
+            this.m_Rocks.Initialize(provider,d=>source.HasHeightOverrides?source.SampleHeightBlend(new SurfaceVector(d.X,d.Y,d.Z)).ScatterWeight:1,
+                radius,Omni.Demos.Bodies.BodySurfaceProfiles.Moon.Rocks,this.m_RockMaterial,this.m_Viewer,ParseRockShapes(this.m_RockShapes));
             SurfaceVerificationLog.Info("[EarthToMoonMoon] VG terrain: measured base + regional/facility overrides + generated craters; viewer-following cells.");
         }
 

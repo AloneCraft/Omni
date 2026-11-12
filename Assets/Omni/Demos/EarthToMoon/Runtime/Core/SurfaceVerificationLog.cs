@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace Omni.PlanetSurface{
+namespace Omni.EarthToMoon{
     /// <summary>惑星表面の通常・エラー・検証ログへ、解析タグを保持した日本時間を付けます。</summary>
     public static class SurfaceVerificationLog{
         /// <summary>時刻の正本は渡された瞬間です。端末のローカル設定に依存せずJSTで表記します。</summary>

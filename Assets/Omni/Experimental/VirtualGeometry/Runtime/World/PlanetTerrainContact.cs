@@ -10,6 +10,7 @@ namespace VirtualGeometry.World{
         public static PlanetDouble3 operator-(PlanetDouble3 a,PlanetDouble3 b)=>new PlanetDouble3(a.X-b.X,a.Y-b.Y,a.Z-b.Z);
         public static PlanetDouble3 operator-(PlanetDouble3 a)=>new PlanetDouble3(-a.X,-a.Y,-a.Z);
         public static PlanetDouble3 operator*(PlanetDouble3 a,double s)=>new PlanetDouble3(a.X*s,a.Y*s,a.Z*s);
+        public static PlanetDouble3 operator/(PlanetDouble3 a,double s)=>new PlanetDouble3(a.X/s,a.Y/s,a.Z/s);
         public static double Dot(PlanetDouble3 a,PlanetDouble3 b)=>a.X*b.X+a.Y*b.Y+a.Z*b.Z;
         public static PlanetDouble3 Cross(PlanetDouble3 a,PlanetDouble3 b)=>new PlanetDouble3(a.Y*b.Z-a.Z*b.Y,a.Z*b.X-a.X*b.Z,a.X*b.Y-a.Y*b.X);
         public double Length=>Math.Sqrt(this.X*this.X+this.Y*this.Y+this.Z*this.Z);
