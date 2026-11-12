@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Omni.PlanetSurface;
 using UnityEngine;
 using global::VirtualGeometry.World;
 using L=Omni.Logical;
@@ -18,7 +17,6 @@ namespace Omni.Asteria{
         public const int MaximumLevel=22;
         public const float TargetPixels=4f;
         public const float DefaultBuildMilliseconds=4f;
-        [SerializeField]private PlanetSurfaceDefinition m_Definition;
         [SerializeField]private Material m_Material;
         [SerializeField]private L.Transform m_Viewer;
         [SerializeField]private AsteriaShading m_Shading;
@@ -44,9 +42,8 @@ namespace Omni.Asteria{
             if(this.m_Terrain!=null){this.m_Terrain.BuildMillisecondsPerFrame=(float)value;}
         }
 
-        /// <summary>AsteriaSceneBuilder から参照を設定します。</summary>
-        public void Configure(PlanetSurfaceDefinition definition,Material material,L.Transform viewer,AsteriaShading shading,int body){
-            this.m_Definition=definition;
+        /// <summary>AsteriaSceneBuilder から参照を設定します。半径は寸法表の衛星（body 番目）から読みます。</summary>
+        public void Configure(Material material,L.Transform viewer,AsteriaShading shading,int body){
             this.m_Material=material;
             this.m_Viewer=viewer;
             this.m_Shading=shading;
@@ -59,7 +56,7 @@ namespace Omni.Asteria{
         }
 
         private void Start(){
-            if(this.m_Definition==null||this.m_Material==null||this.m_Viewer==null||this.m_Shading==null){
+            if(this.m_Material==null||this.m_Viewer==null||this.m_Shading==null){
                 Debug.LogError("[Asteria] 衛星の地表の参照が不足しています。AsteriaSceneBuilder を実行してください。");
                 this.enabled=false;
                 return;
@@ -79,7 +76,7 @@ namespace Omni.Asteria{
             this.m_HeightSource=new AsteriaMoonHeightSource(new AsteriaMoonTerrain(moons[this.m_Body-1],this.m_Shading.World.Seed));
             this.m_Terrain.Material=this.m_Material;
             this.m_Terrain.BuildMillisecondsPerFrame=this.m_BudgetOverride.HasValue?(float)this.m_BudgetOverride.Value:DefaultBuildMilliseconds;
-            this.m_Terrain.Configure(new AsteriaTerrainHeightProvider(this.m_HeightSource),(float)this.m_Definition.RadiusMeters,MaximumLevel,TargetPixels);
+            this.m_Terrain.Configure(this.m_HeightSource,(float)moons[this.m_Body-1].Radius,MaximumLevel,TargetPixels);
         }
 
         private void Update(){

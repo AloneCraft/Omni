@@ -1380,7 +1380,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7af4c9add8b975c48b6bb9d039bfe7a6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaMoonSurface
-  m_Definition: {fileID: 11400000, guid: cef64cd7238b2534180a8e974134b2bd, type: 2}
   m_Material: {fileID: 2100000, guid: a6a68353b7e290b4aa214566d3e122e7, type: 2}
   m_Viewer: {fileID: 312489529}
   m_Shading: {fileID: 300135302}
@@ -1591,7 +1590,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7af4c9add8b975c48b6bb9d039bfe7a6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaMoonSurface
-  m_Definition: {fileID: 11400000, guid: 3e723653443a6694496ff4377026b621, type: 2}
   m_Material: {fileID: 2100000, guid: 02c3e1e4e01c80a419ad0f9b169825e3, type: 2}
   m_Viewer: {fileID: 312489529}
   m_Shading: {fileID: 300135302}
@@ -1807,7 +1805,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 128fd5c0e0546334c9441aed29a6e020, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaPlanetSurface
-  m_Definition: {fileID: 11400000, guid: 38f079085c9c78b408eb60bd88fe77d7, type: 2}
   m_Material: {fileID: 2100000, guid: 3f2b69d07b4573a4da8ba6826df71acb, type: 2}
   m_Viewer: {fileID: 312489529}
   m_Shading: {fileID: 300135302}

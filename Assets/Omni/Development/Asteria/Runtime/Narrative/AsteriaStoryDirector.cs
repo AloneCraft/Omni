@@ -1,5 +1,4 @@
 using System;
-using Omni.PlanetSurface;
 using UnityEngine;
 using L=Omni.Logical;
 
@@ -347,7 +346,7 @@ namespace Omni.Asteria{
                     if(p.Kind==AsteriaStoryPointKind.PlanetPolar){radius=p.C;}
                     else{
                         double radiusBase=this.m_Shading.Layout.Radius;
-                        radius=p.Kind==AsteriaStoryPointKind.SurfaceAbsolute?radiusBase+p.C:radiusBase+this.height.SampleHeightMeters(new SurfaceVector(ux,uy,uz),0)+p.C;
+                        radius=p.Kind==AsteriaStoryPointKind.SurfaceAbsolute?radiusBase+p.C:radiusBase+this.height.SampleHeightMeters(ux,uy,uz,0)+p.C;
                     }
                     x=ux*radius;y=uy*radius;z=uz*radius;
                     break;

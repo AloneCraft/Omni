@@ -44,7 +44,7 @@ namespace Omni.Asteria{
             AsteriaFreeCameraModel.Basis(ux,uy,uz,out double ex,out double ey,out double ez,out _,out _,out _);
             double radius=layout.Radius;
             // 主塔の地面の高さ（名所の区域は均してあるので、中心の高さで足りる）に、通路の高さと目の高さを足す
-            double ground=height.SampleHeightMeters(new Omni.PlanetSurface.SurfaceVector(ux,uy,uz),0);
+            double ground=height.SampleHeightMeters(ux,uy,uz,0);
             double r=radius+ground;
             double px=ux*r+ex*mid,py=uy*r+ey*mid,pz=uz*r+ez*mid;
             double length=Math.Sqrt(px*px+py*py+pz*pz);
@@ -54,7 +54,7 @@ namespace Omni.Asteria{
             // スパイアの中ほど
             AsteriaNode cs=world.Node("landmarks","centralSpire");
             AsteriaFrames.BodyFromLatLon(cs.Number("latitudeDeg"),cs.Number("longitudeDeg"),out double sx,out double sy,out double sz);
-            double sr=radius+height.SampleHeightMeters(new Omni.PlanetSurface.SurfaceVector(sx,sy,sz),0)+cs.Number("mainHeight")*0.5;
+            double sr=radius+height.SampleHeightMeters(sx,sy,sz,0)+cs.Number("mainHeight")*0.5;
             double tx=sx*sr-ex2,ty=sy*sr-ey2,tz=sz*sr-ez2;
             AsteriaFreeCameraModel.Basis(dx,dy,dz,out double e1,out double e2,out double e3,out double n1,out double n2,out double n3);
             double east=tx*e1+ty*e2+tz*e3,north=tx*n1+ty*n2+tz*n3,up=tx*dx+ty*dy+tz*dz;

@@ -1,5 +1,4 @@
 using System;
-using Omni.PlanetSurface;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using L=Omni.Logical;
@@ -61,7 +60,7 @@ namespace Omni.Asteria{
             AsteriaLayout layout=this.m_Shading.Layout;
             this.m_Height=new AsteriaHeightSource(this.m_Shading.World,layout);
             this.m_Model=new AsteriaFreeCameraModel(layout.Radius,AsteriaLayout.CentralCityRadius,
-                (x,y,z)=>this.m_Height.SampleHeightMeters(new SurfaceVector(x,y,z),0),
+                (x,y,z)=>this.m_Height.SampleHeightMeters(x,y,z,0),
                 (x,y,z)=>{
                     AsteriaFrames.BodyToLayout(x,y,z,out double lx,out double ly,out double lz);
                     return layout.Distance(lx,ly,lz,layout.Spire);

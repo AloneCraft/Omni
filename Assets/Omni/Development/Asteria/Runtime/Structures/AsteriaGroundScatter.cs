@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using Omni.BatchRendering;
-using Omni.PlanetSurface;
 using UnityEngine;
 using L=Omni.Logical;
 
@@ -92,7 +91,7 @@ namespace Omni.Asteria{
             if(near){
                 double r=Math.Sqrt(ex*ex+ey*ey+ez*ez);
                 ux=ex/r;uy=ey/r;uz=ez/r;
-                double ground=this.m_Height.SampleHeightMeters(new SurfaceVector(ux,uy,uz),0);
+                double ground=this.m_Height.SampleHeightMeters(ux,uy,uz,0);
                 near=r-this.m_Shading.Layout.Radius-ground<=MaximumHeightAboveGround;
                 if(near){this.CollectWanted(ux,uy,uz);}
             }

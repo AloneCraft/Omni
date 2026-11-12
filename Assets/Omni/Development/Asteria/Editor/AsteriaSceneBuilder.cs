@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Security.Cryptography;
-using Omni.PlanetSurface;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -51,12 +50,7 @@ namespace Omni.Asteria.Editor{
         public const string SkyMaterialPath=Folder+"/Materials/AsteriaSky.mat";
         public const string AtmosphereShaderPath=Folder+"/Shaders/AsteriaAtmosphereComposite.shader";
         public const string AtmosphereLutShaderPath=Folder+"/Shaders/AsteriaAtmosphereLut.shader";
-        public const string SurfaceDefinitionPath=Folder+"/Configuration/AsteriaSurface.asset";
-        public const string BaseHeightPath=Folder+"/Configuration/AsteriaBaseHeight.bytes";
-        public const string BaseAlbedoPath=Folder+"/Configuration/AsteriaBaseAlbedo.asset";
         public const string PostProcessProfilePath=Folder+"/Configuration/AsteriaPostProcess.asset";
-        /// <summary>共有の LOD が要求する基礎データの大きさ（Asteria の高さは AsteriaHeightSource が返すので、中身は使いません）。</summary>
-        public const int BaseWidth=4,BaseRows=2;
         /// <summary>Edit モードの初期カメラ: 北緯 10°・経度 10° の上空 20,000 km から惑星の中心を見ます（物語のカメラは Director が動かします）。</summary>
         public const double InitialLatitude=10,InitialLongitude=10,InitialAltitude=2e7;
 
@@ -112,21 +106,17 @@ namespace Omni.Asteria.Editor{
             }
             var shading=worldObject.GetComponent<AsteriaShading>();if(shading==null){shading=worldObject.AddComponent<AsteriaShading>();}
             shading.Configure(worldAsset,planet.transform,Array.ConvertAll(moonPoses,m=>m.transform));EditorUtility.SetDirty(shading);
-            PlanetSurfaceDefinition definition=SurfaceDefinition(SurfaceDefinitionPath,"Asteria",world.PlanetRadius,20,world.Seed);
             Material material=SurfaceMaterial(SurfaceMaterialPath,"AsteriaSurface",0,false,true);
             for(int i=0;i<moons.Length;i++){
                 AsteriaMoon moon=moons[i];
-                // 最大階層: 頂点間隔が約 1 m になる階層（イシュア 16、ノクティス 15）
-                int level=(int)Math.Ceiling(Math.Log(moon.Radius*Math.PI/2/16/1.0,2));
-                PlanetSurfaceDefinition moonDefinition=SurfaceDefinition(Folder+"/Configuration/Asteria"+moon.Name+".asset",moon.Name,moon.Radius,Math.Min(level,20),world.Seed^(uint)moon.Body);
                 Material moonMaterial=SurfaceMaterial(Folder+"/Materials/Asteria"+moon.Name+".mat","Asteria"+moon.Name,moon.Body,false,true);
                 AddTerrainComponents(moonPoses[i].gameObject);
                 var moonSurface=moonPoses[i].GetComponent<AsteriaMoonSurface>();if(moonSurface==null){moonSurface=moonPoses[i].gameObject.AddComponent<AsteriaMoonSurface>();}
-                moonSurface.Configure(moonDefinition,moonMaterial,cameraPose,shading,moon.Body);EditorUtility.SetDirty(moonSurface);
+                moonSurface.Configure(moonMaterial,cameraPose,shading,moon.Body);EditorUtility.SetDirty(moonSurface);
             }
             AddTerrainComponents(planet.gameObject);
             var surface=planet.GetComponent<AsteriaPlanetSurface>();if(surface==null){surface=planet.gameObject.AddComponent<AsteriaPlanetSurface>();}
-            surface.Configure(definition,material,cameraPose,shading);EditorUtility.SetDirty(surface);
+            surface.Configure(material,cameraPose,shading);EditorUtility.SetDirty(surface);
             // キットの外装（Blender 製のトリムシートを grammar の箱へ実寸に敷く）と instance（リング・副塔）。キットが取り込まれていなければ外装なしで作る（既存の形だけ）。
             AsteriaKitCatalog kitCatalog=AssetDatabase.LoadAssetAtPath<AsteriaKitCatalog>(AsteriaKitCatalogBuilder.CatalogPath);
             if(kitCatalog==null&&File.Exists(AsteriaKitManifest.ManifestPath)){kitCatalog=AsteriaKitCatalogBuilder.BuildMaster();}
@@ -260,7 +250,7 @@ namespace Omni.Asteria.Editor{
             EditorUtility.SetDirty(volume);
             RenderSettings.fog=false;RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=Color.black;
             RenderSettings.skybox=SkyMaterial();RenderSettings.sun=null;
-            return FormattableString.Invariant($"radius={world.PlanetRadius:R} m; maximumLevel={definition.MaximumLevel}; camera altitude={InitialAltitude:R} m above ({InitialLatitude},{InitialLongitude})");
+            return FormattableString.Invariant($"radius={world.PlanetRadius:R} m; maximumLevel={AsteriaPlanetSurface.MaximumLevel}; camera altitude={InitialAltitude:R} m above ({InitialLatitude},{InitialLongitude})");
         }
 
         /// <summary>
@@ -310,36 +300,6 @@ namespace Omni.Asteria.Editor{
             double r=radius+InitialAltitude;
             position=AsteriaMath.Vector(x*r,y*r,z*r);
             rotation=AsteriaMath.Rotation(Quaternion.LookRotation(new Vector3((float)-x,(float)-y,(float)-z),Vector3.forward));
-        }
-
-        /// <summary>
-        /// 地表の LOD の定義（惑星と衛星）: 半径は寸法表、最大階層は頂点間隔が約 1 m になる階層（惑星は 20 で約 0.78 m）、セル 6 画素。
-        /// 共有の LOD は基礎データ（高さとアルベド）の大きさからメモリの上限を見積もるので、4×2 の空の値を入れます（描画には使いません）。
-        /// 起伏比 0・帯域 1（共有の詳細アトラスは使わない）、岩なし。
-        /// </summary>
-        private static PlanetSurfaceDefinition SurfaceDefinition(string path,string bodyId,double radius,int maximumLevel,uint seed){
-            if(!File.Exists(BaseHeightPath)||new FileInfo(BaseHeightPath).Length!=BaseWidth*BaseRows*4){
-                File.WriteAllBytes(BaseHeightPath,new byte[BaseWidth*BaseRows*4]);
-                AssetDatabase.ImportAsset(BaseHeightPath,ImportAssetOptions.ForceSynchronousImport);
-            }
-            var albedo=AssetDatabase.LoadAssetAtPath<Texture2D>(BaseAlbedoPath);
-            if(albedo==null){
-                albedo=new Texture2D(BaseWidth,BaseRows,TextureFormat.RGBA32,false){name="AsteriaBaseAlbedo"};
-                var gray=new Color32[BaseWidth*BaseRows];
-                for(int i=0;i<gray.Length;i++){gray[i]=new Color32(128,128,128,255);}
-                albedo.SetPixels32(gray);albedo.Apply(false,false);
-                AssetDatabase.CreateAsset(albedo,BaseAlbedoPath);
-            }
-            var definition=AssetDatabase.LoadAssetAtPath<PlanetSurfaceDefinition>(path);
-            if(definition==null){definition=ScriptableObject.CreateInstance<PlanetSurfaceDefinition>();AssetDatabase.CreateAsset(definition,path);}
-            definition.Configure(bodyId,radius,maximumLevel,6);
-            string hash;
-            using(var sha=SHA256.Create()){hash=BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(BaseHeightPath))).Replace("-","").ToLowerInvariant();}
-            var generation=new SurfaceGenerationSettings{Seed=(int)(seed&0x7FFFFFFF),AlgorithmVersion=1,LargestDetailMeters=64,ReliefRatio=0,BandCount=1};
-            definition.ConfigureBaseData(Load<TextAsset>(BaseHeightPath),albedo,BaseWidth,BaseRows,hash,generation);
-            definition.Rocks.DensityPerSquareMeter=0;
-            EditorUtility.SetDirty(definition);
-            return definition;
         }
 
         /// <summary>

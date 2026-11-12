@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using NUnit.Framework;
-using Omni.PlanetSurface;
 
 namespace Omni.Asteria.Tests{
     /// <summary>地面の微起伏（AsteriaMicroRelief、Virtual Object の R3）が、帯域制限・決定論・範囲・適用区域の約束どおりであることを確かめます。</summary>
@@ -94,7 +93,7 @@ namespace Omni.Asteria.Tests{
             AsteriaFrames.BodyFromLatLon(0,0,out double ex,out double ey,out double ez);
             foreach((double x,double y,double z,string name) in new[]{(px,py,pz,"極の中枢"),(ex,ey,ez,"赤道の環状都市帯")}){
                 Assert.That(this.InCanyonSlope(x,y,z),Is.False,name+"は峡谷の斜面の外（峡谷を掘る規則は別に働くので比べられない）");
-                double carved=this.height.SampleHeightMeters(new SurfaceVector(x,y,z),0);
+                double carved=this.height.SampleHeightMeters(x,y,z,0);
                 double uncarved=this.height.SampleUncarvedHeightMeters(x,y,z);
                 Assert.That(carved,Is.EqualTo(uncarved).Within(1e-9),name);
             }
@@ -109,7 +108,7 @@ namespace Omni.Asteria.Tests{
             for(int i=0;i<4000;i++){
                 Direction(random,out double x,out double y,out double z);
                 if(this.InCanyonSlope(x,y,z)){continue;}
-                double difference=this.height.SampleHeightMeters(new SurfaceVector(x,y,z),0)-this.height.SampleUncarvedHeightMeters(x,y,z);
+                double difference=this.height.SampleHeightMeters(x,y,z,0)-this.height.SampleUncarvedHeightMeters(x,y,z);
                 if(Math.Abs(difference)>1e-9){
                     roughened++;
                     Assert.That(Math.Abs(difference),Is.LessThanOrEqualTo(bound),"微起伏の大きさ");

@@ -3,7 +3,6 @@
     "rootNamespace": "Omni.Asteria.Editor",
     "references": [
         "Omni.Asteria.Runtime",
-        "Omni.PlanetSurface.Runtime",
         "Omni.Experimental.VirtualGeometry.Editor",
         "Omni.Experimental.VirtualGeometry.Runtime",
         "Radial.Runtime",

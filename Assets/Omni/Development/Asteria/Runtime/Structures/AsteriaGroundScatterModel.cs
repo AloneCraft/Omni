@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using Omni.PlanetSurface;
+using global::VirtualGeometry.World;
 using UnityEngine;
 
 namespace Omni.Asteria{
@@ -90,7 +90,7 @@ namespace Omni.Asteria{
         /// <summary>区画の置き方（原点は中心の地面、X 東・Y 上・Z 北）。</summary>
         public AsteriaLocalFrame Frame(long key,out double ground){
             Center(key,out double ux,out double uy,out double uz);
-            ground=this.height.SampleHeightMeters(new SurfaceVector(ux,uy,uz),0);
+            ground=this.height.SampleHeightMeters(ux,uy,uz,0);
             double r=this.radius+ground;
             double dot=uz;
             var north=new Vector3((float)(-ux*dot),(float)(-uy*dot),(float)(1-uz*dot));
@@ -108,7 +108,7 @@ namespace Omni.Asteria{
                 uint s=Hash(key,100u+(uint)i);
                 double u=Unit(Hash(key,200u+(uint)i)),v=Unit(Hash(key,300u+(uint)i));
                 Direction(key,u,v,out double bx,out double by,out double bz);
-                var dir=new SurfaceVector(bx,by,bz);
+                var dir=new PlanetDouble3(bx,by,bz);
                 if(this.height.NaturalLand(dir)<0.5){continue;}
                 double t=Unit(Hash(key,400u+(uint)i));
                 // 小さな岩は小さいほど多い（半径の対数一様）。巨礫は別の範囲。
@@ -163,7 +163,7 @@ namespace Omni.Asteria{
             double limit=tileSize*0.5-1.0;
             if(Math.Abs(px)>limit||Math.Abs(pz)>limit){return false;}
             Direction(key,0.5+px/tileSize,0.5+pz/tileSize,out double ux,out double uy,out double uz);
-            var dir=new SurfaceVector(ux,uy,uz);
+            var dir=new PlanetDouble3(ux,uy,uz);
             if(this.height.NaturalLand(dir)<0.5){return false;}
             double r=this.radius+this.height.SampleHeightMeters(dir,0);
             bx=ux*r;by=uy*r;bz=uz*r;

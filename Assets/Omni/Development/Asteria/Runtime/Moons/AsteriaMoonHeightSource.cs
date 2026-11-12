@@ -1,13 +1,13 @@
 using System;
-using Omni.PlanetSurface;
+using global::VirtualGeometry.World;
 
 namespace Omni.Asteria{
     /// <summary>
-    /// 衛星の地形の高さ（基準半径からのメートル）。VG の地形（AsteriaTerrainHeightProvider）へ渡し、描画と接地が同じ正本を使います。
+    /// 衛星の地形の高さ（基準半径からのメートル）。VG の地形（PlanetHeightTerrainSource）の高さの供給元として渡し、描画と接地が同じ正本を使います。
     /// 規則は AsteriaMoonTerrain（地表のシェーダー AsteriaMoonShading.hlsl と同じ式）。細かい形はメッシュの間隔より小さいとき均します（帯域制限）。
     /// 方向は衛星の中心からの単位ベクトル（天体座標）。
     /// </summary>
-    public sealed class AsteriaMoonHeightSource:IBandLimitedSurfaceHeightSource{
+    public sealed class AsteriaMoonHeightSource:IThreadSafePlanetHeightProvider{
         private readonly AsteriaMoonTerrain terrain;
 
         public AsteriaMoonHeightSource(AsteriaMoonTerrain terrain){
@@ -17,15 +17,13 @@ namespace Omni.Asteria{
         /// <summary>高さの上限（m）。ノクティスの最大の盆地の底の採掘の段丘で、起伏 1.5 km + 盆地 4 km + 段丘 1.5 km ≒ 7 km の深さになります。</summary>
         public double MaximumAbsoluteHeightMeters=>9000;
 
-        /// <inheritdoc/>
-        public double SampleHeightMeters(double unitX,double unitY,double unitZ){
-            return this.SampleHeightMeters(new SurfaceVector(unitX,unitY,unitZ),0);
-        }
+        /// <summary>最も細かい値（網目の間隔 0）の高さ（m）。</summary>
+        public double SampleHeightMeters(double unitX,double unitY,double unitZ)=>this.SampleHeightMeters(unitX,unitY,unitZ,0);
 
-        /// <inheritdoc/>
-        public double SampleHeightMeters(SurfaceVector direction,double spacingMeters){
-            double length=Math.Sqrt(direction.X*direction.X+direction.Y*direction.Y+direction.Z*direction.Z);
-            double x=direction.X/length,y=direction.Y/length,z=direction.Z/length;
+        /// <summary>天体座標の方向（長さは問わない）の高さ（m）。spacingMeters はメッシュの間隔（0 は最も細かい値）。状態を持たないので、複数のスレッドから同時に呼べます。</summary>
+        public double SampleHeightMeters(double unitX,double unitY,double unitZ,double spacingMeters){
+            double length=Math.Sqrt(unitX*unitX+unitY*unitY+unitZ*unitZ);
+            double x=unitX/length,y=unitY/length,z=unitZ/length;
             AsteriaMoonTerrain t=this.terrain;
             double h=1500*(2*AsteriaNoise.Fbm(x,y,z,3.0,4,t.Seed^0xB01u)-1);
             if(t.Icy){

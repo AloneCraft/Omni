@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Omni.PlanetSurface;
 using UnityEngine;
 using global::VirtualGeometry.World;
 using L=Omni.Logical;
@@ -19,7 +18,6 @@ namespace Omni.Asteria{
         public const float TargetPixels=4f;
         /// <summary>Cell の頂点を作る 1 フレームの既定の予算（ミリ秒）。</summary>
         public const float DefaultBuildMilliseconds=4f;
-        [SerializeField]private PlanetSurfaceDefinition m_Definition;
         [SerializeField]private Material m_Material;
         [SerializeField]private L.Transform m_Viewer;
         [SerializeField]private AsteriaShading m_Shading;
@@ -55,13 +53,11 @@ namespace Omni.Asteria{
         public void CollectBatchMaterialDependencies(List<Material> destination){
         }
 
-        /// <summary>AsteriaSceneBuilder から参照を設定します。</summary>
-        /// <param name="definition">Configuration/AsteriaSurface.asset（半径 6,500 km）。</param>
+        /// <summary>AsteriaSceneBuilder から参照を設定します。半径は寸法表（AsteriaShading の配置の規則）から読みます。</summary>
         /// <param name="material">AsteriaSurface 材質（.vgshader）。</param>
         /// <param name="viewer">Main Camera の Logical Transform。</param>
         /// <param name="shading">LogicalWorld の AsteriaShading（配置の規則と区画の値）。</param>
-        public void Configure(PlanetSurfaceDefinition definition,Material material,L.Transform viewer,AsteriaShading shading){
-            this.m_Definition=definition;
+        public void Configure(Material material,L.Transform viewer,AsteriaShading shading){
             this.m_Material=material;
             this.m_Viewer=viewer;
             this.m_Shading=shading;
@@ -69,7 +65,7 @@ namespace Omni.Asteria{
         }
 
         private void Start(){
-            if(this.m_Definition==null||this.m_Material==null||this.m_Viewer==null||this.m_Shading==null){
+            if(this.m_Material==null||this.m_Viewer==null||this.m_Shading==null){
                 Debug.LogError("[Asteria] 惑星の地表の参照が不足しています。AsteriaSceneBuilder を実行してください。");
                 this.enabled=false;
                 return;
@@ -82,7 +78,7 @@ namespace Omni.Asteria{
             }
             this.m_Terrain.Material=this.m_Material;
             this.m_Terrain.BuildMillisecondsPerFrame=this.m_BudgetOverride.HasValue?(float)this.m_BudgetOverride.Value:DefaultBuildMilliseconds;
-            this.m_Terrain.Configure(new AsteriaTerrainHeightProvider(this.HeightSource),(float)this.m_Definition.RadiusMeters,MaximumLevel,TargetPixels);
+            this.m_Terrain.Configure(this.HeightSource,(float)this.m_Shading.Layout.Radius,MaximumLevel,TargetPixels);
         }
 
         /// <summary>VG が地表を描けない理由（Renderer に描画 Feature が無い・非対応の API など）を、変わったときに 1 回だけ警告へ出します。</summary>

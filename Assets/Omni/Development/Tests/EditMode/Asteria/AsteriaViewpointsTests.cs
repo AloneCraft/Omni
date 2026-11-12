@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using NUnit.Framework;
-using Omni.PlanetSurface;
 
 namespace Omni.Asteria.Tests{
     /// <summary>空中通路の視点（AsteriaViewpoints.Walkway）が、寸法表の通路の位置・高さにあり、スパイアの方を向くことを確かめます。</summary>
@@ -29,7 +28,7 @@ namespace Omni.Asteria.Tests{
         public void EyeStandsOnTheDeckBetweenTheTowers(){
             AsteriaNode ht=this.world.Node("landmarks","heroTower");
             AsteriaFrames.BodyFromLatLon(ht.Number("latitudeDeg"),ht.Number("longitudeDeg"),out double ux,out double uy,out double uz);
-            double ground=this.height.SampleHeightMeters(new SurfaceVector(ux,uy,uz),0);
+            double ground=this.height.SampleHeightMeters(ux,uy,uz,0);
             double[] altitudes=ht.Numbers("walkwayAltitudes");
             for(int i=0;i<altitudes.Length;i++){
                 AsteriaViewpoint v=AsteriaViewpoints.Walkway(this.world,this.layout,this.height,i);
@@ -65,7 +64,7 @@ namespace Omni.Asteria.Tests{
         public void LooksAtTheSpire(){
             AsteriaNode cs=this.world.Node("landmarks","centralSpire");
             AsteriaFrames.BodyFromLatLon(cs.Number("latitudeDeg"),cs.Number("longitudeDeg"),out double sx,out double sy,out double sz);
-            double sr=this.layout.Radius+this.height.SampleHeightMeters(new SurfaceVector(sx,sy,sz),0)+cs.Number("mainHeight")*0.5;
+            double sr=this.layout.Radius+this.height.SampleHeightMeters(sx,sy,sz,0)+cs.Number("mainHeight")*0.5;
             AsteriaViewpoint v=AsteriaViewpoints.Walkway(this.world,this.layout,this.height,AsteriaViewpoints.WalkwayCount(this.world)-1);
             var model=new AsteriaFreeCameraModel(this.layout.Radius,AsteriaLayout.CentralCityRadius,(x,y,z)=>0,(x,y,z)=>0);
             model.Teleport(v.X,v.Y,v.Z,v.Yaw,v.Pitch);

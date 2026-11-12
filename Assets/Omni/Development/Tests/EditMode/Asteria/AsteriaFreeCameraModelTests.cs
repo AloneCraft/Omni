@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using NUnit.Framework;
-using Omni.PlanetSurface;
 using UnityEngine;
 
 namespace Omni.Asteria.Tests{
@@ -20,7 +19,7 @@ namespace Omni.Asteria.Tests{
         }
 
         private AsteriaFreeCameraModel Real()=>new(Radius,AsteriaLayout.CentralCityRadius,
-            (x,y,z)=>this.height.SampleHeightMeters(new SurfaceVector(x,y,z),0),
+            (x,y,z)=>this.height.SampleHeightMeters(x,y,z,0),
             (x,y,z)=>{AsteriaFrames.BodyToLayout(x,y,z,out double lx,out double ly,out double lz);return this.layout.Distance(lx,ly,lz,this.layout.Spire);});
 
         /// <summary>平らな惑星（地面 0）で、都市までの距離が一定のモデル。</summary>
@@ -109,7 +108,7 @@ namespace Omni.Asteria.Tests{
         public void NeverGoesBelowTheFloorOverTheRealGround(){
             var m=this.Real();
             AsteriaFrames.BodyFromLatLon(10,20,out double ux,out double uy,out double uz);
-            double ground=this.height.SampleHeightMeters(new SurfaceVector(ux,uy,uz),0);
+            double ground=this.height.SampleHeightMeters(ux,uy,uz,0);
             AsteriaShading.DirectionFor(10,20,0,90,out double fx,out double fy,out double fz);
             m.SyncFrom(ux*(Radius+ground+25000),uy*(Radius+ground+25000),uz*(Radius+ground+25000),fx,fy,fz);
             for(int i=0;i<3000;i++){

@@ -6,7 +6,7 @@
 
 2026-10-03 のユーザー判断:
 
-- **製品リリース 0.1.0 には含めない開発用のデモ**（2026-10-10 のユーザー判断）。`Assets/Omni/Development/Asteria/` に置き、`Assets/Omni/` の製品側からは参照しない（asmdef・GUID・パスとも）。Asteria から製品側（`Omni.PlanetSurface.Runtime` など）への参照は許す。配布ツールは `Assets/Development/` を禁止パスとして止める。
+- **製品リリース 0.1.0 には含めない開発用のデモ**（2026-10-10 のユーザー判断）。`Assets/Omni/Development/Asteria/` に置き、`Assets/Omni/` の製品側からは参照しない（asmdef・GUID・パスとも）。Asteria から製品側（VG のランタイムなど）への参照は許す。配布ツールは `Assets/Development/` を禁止パスとして止める。
 - 配置はすべて Unity が実行時に手続き生成する（seed から決定論的）。部品は **Blender で基準テクスチャと基礎メッシュを作り、間をプロシージャルで補完する**（2026-10-18 のユーザー判断。それまでは「Blender のメッシュは取り込まない」だった）。キットは `Assets/Omni/Development/Asteria/Kit/`、作り方・容量ティア・予算は `AsteriaBlenderKit.md`。WebGPU 版は容量ティア（既定 web = 200 MB 未満、1 GB、2 GB、任意値）の予算内にする。移民船は従来どおりユーザーのモデルを取り込む（下の「移民船」）。
 - Blender の設計図（`仕様/Asteria/`、git の対象外）は寸法の確認用。寸法の正本は Unity 側の `Data/AsteriaWorld.json` で、Blender の設計図・Unity の生成器・テストが同じ表を読む。製品に入るキットを作る Blender のスクリプトは `Assets/Omni/Development/Asteria/Blender~/build_kit.py`（追跡する）。
 - 衛星は半径と周期（設定画の値）を保ち、軌道半径をケプラーの法則で計算し直す。質量は組成に合う密度から求める。
@@ -127,4 +127,4 @@ QG0 と QG1 は 2026-10-04 に済んだ。M3 の途中で世界を作り直し�
 
 ## 地表の描画（VG、2026-10-15）
 
-惑星アステリアと衛星の地表は、共有の分割 LOD（旧 `PlanetSurfaceLod`、0.1.0 で削除）ではなく、VG（Virtual Geometry）の地形（`PlanetHeightTerrainSource`）で描く。高さの正本は `AsteriaHeightSource`・`AsteriaMoonHeightSource`（寸法表と配置の規則だけから決まる純粋な関数で、`AsteriaTerrainHeightProvider` 経由で複数のワーカースレッドから呼ぶ）。材質は `AsteriaSurface.shader` の `.vgshader`（`Shaders/AsteriaTerrain.vgshader`）で、照明は頂点の法線ではなく、カメラ相対の位置から求めた球の法線と区画の規則を使うので、Cell の物体空間（Cell の原点からの差）のまま動く。峡谷の段・都市は従来どおり別のメッシュ。Cell の pool は 2048、描画 slot は 1536（`AsteriaSceneBuilder.TerrainPoolCapacity`・`TerrainDrawSlots`）。VG の描画 Feature が `PC_High_Renderer`・`Mobile_High_Renderer` にある。撮影の収束待ちは `AsteriaTerrainDiagnostics.IsSettled`（選ばれた Cell がすべて描けて、作成中の Cell が無い）。確認: 1000 km 上空（階層 5・36 Cell）と 300 m 上空（階層 13）の撮影が合格、EditMode テスト 166 件合格。
+惑星アステリアと衛星の地表は、共有の分割 LOD（旧 `PlanetSurfaceLod`、0.1.0 で削除）ではなく、VG（Virtual Geometry）の地形（`PlanetHeightTerrainSource`）で描く。高さの正本は `AsteriaHeightSource`・`AsteriaMoonHeightSource`（寸法表と配置の規則だけから決まる純粋な関数。2026-11-12 から VG の高さの約束 `IThreadSafePlanetHeightProvider` を直接実装し、複数のワーカースレッドから呼ぶ。半径は寸法表から読み、PlanetSurface の定義は使わない）。材質は `AsteriaSurface.shader` の `.vgshader`（`Shaders/AsteriaTerrain.vgshader`）で、照明は頂点の法線ではなく、カメラ相対の位置から求めた球の法線と区画の規則を使うので、Cell の物体空間（Cell の原点からの差）のまま動く。峡谷の段・都市は従来どおり別のメッシュ。Cell の pool は 2048、描画 slot は 1536（`AsteriaSceneBuilder.TerrainPoolCapacity`・`TerrainDrawSlots`）。VG の描画 Feature が `PC_High_Renderer`・`Mobile_High_Renderer` にある。撮影の収束待ちは `AsteriaTerrainDiagnostics.IsSettled`（選ばれた Cell がすべて描けて、作成中の Cell が無い）。確認: 1000 km 上空（階層 5・36 Cell）と 300 m 上空（階層 13）の撮影が合格、EditMode テスト 166 件合格。

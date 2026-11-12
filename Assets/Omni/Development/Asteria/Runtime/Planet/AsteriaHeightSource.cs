@@ -1,15 +1,15 @@
 using System;
-using Omni.PlanetSurface;
+using global::VirtualGeometry.World;
 
 namespace Omni.Asteria{
     /// <summary>
-    /// アステリアの地形の高さ（基準半径からのメートル、海面 = 0）。VG の地形（AsteriaTerrainHeightProvider）へ渡し、描画と接地が同じ正本を使います。
+    /// アステリアの地形の高さ（基準半径からのメートル、海面 = 0）。VG の地形（PlanetHeightTerrainSource）の高さの供給元として渡し、描画と接地が同じ正本を使います。
     /// 陸と海は配置の規則（AsteriaLayout の L7 の格子の三角形補間）と同じ場から決め、岸はメッシュの間隔に応じた幅でなめらかにします（帯域制限）。
     /// 赤道の環状都市帯・子午線・極の中枢・中央都市区は地面を均し（構造物は別のメッシュで描く）、メガキャニオンは段の下の角を結ぶ斜面に掘り下げます
     /// （段そのものは近景のメッシュ。AsteriaLayout.CanyonTerrainDepth）。
     /// Asteria.unity の Planet（AsteriaPlanetSurface）が作ります。
     /// </summary>
-    public sealed class AsteriaHeightSource:IBandLimitedSurfaceHeightSource{
+    public sealed class AsteriaHeightSource:IThreadSafePlanetHeightProvider{
         /// <summary>海底の深さ（m）。</summary>
         public const double SeaFloor=-2500;
         /// <summary>陸の台地の基準の高さと起伏（m）。</summary>
@@ -35,14 +35,15 @@ namespace Omni.Asteria{
         /// <inheritdoc/>
         public double MaximumAbsoluteHeightMeters=>6000;
 
-        /// <inheritdoc/>
-        public double SampleHeightMeters(double unitX,double unitY,double unitZ){
-            return this.SampleHeightMeters(new SurfaceVector(unitX,unitY,unitZ),0);
-        }
+        /// <summary>最も細かい値（網目の間隔 0）の高さ（m）。</summary>
+        public double SampleHeightMeters(double unitX,double unitY,double unitZ)=>this.SampleHeightMeters(unitX,unitY,unitZ,0);
 
-        /// <inheritdoc/>
-        public double SampleHeightMeters(SurfaceVector direction,double spacingMeters){
-            double h=this.Uncarved(direction,spacingMeters,out double x,out double y,out double z,out double natural);
+        /// <summary>方向（天体座標）と網目の間隔からの高さ（m）。</summary>
+        public double SampleHeightMeters(PlanetDouble3 direction,double spacingMeters)=>this.SampleHeightMeters(direction.X,direction.Y,direction.Z,spacingMeters);
+
+        /// <summary>天体座標の方向（長さは問わない）の高さ（m）。spacingMeters はメッシュの間隔（0 は最も細かい値）。状態を持たないので、複数のスレッドから同時に呼べます。</summary>
+        public double SampleHeightMeters(double unitX,double unitY,double unitZ,double spacingMeters){
+            double h=this.Uncarved(unitX,unitY,unitZ,spacingMeters,out double x,out double y,out double z,out double natural);
             // メガキャニオン（段の下の角を結ぶ斜面。段は近景のメッシュ。幅に比べて間隔が粗いほど浅くする）
             double d=this.layout.CanyonDistance(x,y,z);
             double half=this.layout.CanyonHalfWidth;
@@ -62,8 +63,8 @@ namespace Omni.Asteria{
         /// 自然の陸の度合い（0..1）。海・均した区域（環状都市帯、子午線、極の中枢、中央都市区）・峡谷（回廊と斜面）では 0。
         /// 微起伏（AsteriaMicroRelief）と、地面の岩・遺跡の配置（AsteriaGroundScatterModel）が使う。
         /// </summary>
-        public double NaturalLand(SurfaceVector direction){
-            this.Uncarved(direction,0,out double x,out double y,out double z,out double natural);
+        public double NaturalLand(PlanetDouble3 direction){
+            this.Uncarved(direction.X,direction.Y,direction.Z,0,out double x,out double y,out double z,out double natural);
             return this.layout.CanyonDistance(x,y,z)<this.layout.CanyonTerrainHalfWidth?0:natural;
         }
 
@@ -72,15 +73,15 @@ namespace Omni.Asteria{
         /// （AsteriaLayout.CanyonTreadDepth）を引いた高さです（台地の起伏に沿う）。
         /// </summary>
         public double SampleUncarvedHeightMeters(double unitX,double unitY,double unitZ){
-            return this.Uncarved(new SurfaceVector(unitX,unitY,unitZ),0,out _,out _,out _,out _);
+            return this.Uncarved(unitX,unitY,unitZ,0,out _,out _,out _,out _);
         }
 
         /// <summary>
         /// 峡谷を掘る前の地面の高さ。natural は自然の陸の度合い（0..1）で、海・均した区域（環状都市帯、子午線、極、中央都市区）・峡谷の回廊では 0。
         /// 微起伏はこの度合いを掛けて足す（構造物の足元と段の基準は平らなまま）。
         /// </summary>
-        private double Uncarved(SurfaceVector direction,double spacingMeters,out double x,out double y,out double z,out double natural){
-            AsteriaFrames.BodyToLayout(direction.X,direction.Y,direction.Z,out x,out y,out z);
+        private double Uncarved(double directionX,double directionY,double directionZ,double spacingMeters,out double x,out double y,out double z,out double natural){
+            AsteriaFrames.BodyToLayout(directionX,directionY,directionZ,out x,out y,out z);
             double length=Math.Sqrt(x*x+y*y+z*z);
             x/=length;y/=length;z/=length;
             double blend=Math.Max(2*spacingMeters,MinimumCoastBlend);

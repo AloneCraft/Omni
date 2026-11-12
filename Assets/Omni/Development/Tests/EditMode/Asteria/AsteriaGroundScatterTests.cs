@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
-using Omni.PlanetSurface;
+using global::VirtualGeometry.World;
 using UnityEngine;
 
 namespace Omni.Asteria.Tests{
@@ -75,7 +75,7 @@ namespace Omni.Asteria.Tests{
                 Assert.That(rocks.Count,Is.LessThanOrEqualTo(AsteriaGroundScatterModel.MaximumRocks+1));
                 foreach(AsteriaGroundScatterModel.Rock r in rocks){
                     double d=Math.Sqrt(r.X*r.X+r.Y*r.Y+r.Z*r.Z);
-                    var dir=new SurfaceVector(r.X/d,r.Y/d,r.Z/d);
+                    var dir=new PlanetDouble3(r.X/d,r.Y/d,r.Z/d);
                     Assert.That(d-this.layout.Radius,Is.EqualTo(this.height.SampleHeightMeters(dir,0)).Within(1e-6),"岩は地面の高さ");
                     Assert.That(this.height.NaturalLand(dir),Is.GreaterThanOrEqualTo(0.5),"自然の陸");
                     Assert.That(r.Radius,Is.InRange((float)AsteriaGroundScatterModel.RockRadiusMin-1e-4f,(float)AsteriaGroundScatterModel.BoulderRadiusMax+1e-4f));
@@ -90,7 +90,7 @@ namespace Omni.Asteria.Tests{
         public void NothingIsPlacedOutsideNaturalLand(){
             foreach((double lat,double lon) in new[]{(0.0,10.0),(89.9,0.0),(-89.9,0.0)}){
                 AsteriaFrames.BodyFromLatLon(lat,lon,out double x,out double y,out double z);
-                var dir=new SurfaceVector(x,y,z);
+                var dir=new PlanetDouble3(x,y,z);
                 Assert.That(this.height.NaturalLand(dir),Is.LessThan(0.5),"前提: ("+lat+","+lon+") は自然の陸でない");
                 long key=AsteriaGroundScatterModel.KeyAt(x,y,z);
                 Assert.That(this.model.Rocks(key),Is.Empty,"岩 ("+lat+","+lon+")");
@@ -161,7 +161,7 @@ namespace Omni.Asteria.Tests{
             for(int i=0;i<2000;i++){
                 double lat=5+30*random.NextDouble(),lon=-60+120*random.NextDouble();
                 AsteriaFrames.BodyFromLatLon(lat,lon,out double x,out double y,out double z);
-                if(this.height.NaturalLand(new SurfaceVector(x,y,z))>=0.95){return AsteriaGroundScatterModel.KeyAt(x,y,z);}
+                if(this.height.NaturalLand(new PlanetDouble3(x,y,z))>=0.95){return AsteriaGroundScatterModel.KeyAt(x,y,z);}
             }
             Assert.Fail("自然の陸が見つからない");
             return 0;

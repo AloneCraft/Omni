@@ -659,7 +659,7 @@ namespace Omni.Asteria.Editor{
             if(shot.AboveGround&&shot.Body==0){
                 AsteriaPlanetSurface planetSurface=UnityEngine.Object.FindAnyObjectByType<AsteriaPlanetSurface>();
                 if(planetSurface==null){throw new InvalidOperationException("AsteriaPlanetSurface がありません。");}
-                ground=planetSurface.HeightSource.SampleHeightMeters(new Omni.PlanetSurface.SurfaceVector(ux,uy,uz),0);
+                ground=planetSurface.HeightSource.SampleHeightMeters(ux,uy,uz,0);
                 shot.Altitude+=ground;
             }
             double r=radius+shot.Altitude;
