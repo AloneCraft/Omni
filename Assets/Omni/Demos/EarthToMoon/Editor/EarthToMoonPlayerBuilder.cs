@@ -240,6 +240,20 @@ namespace Omni.EarthToMoon.Editor{
             if(validate!=null){
                 var arguments=new object[]{null};
                 bool valid=(bool)validate.Invoke(null,arguments);
+                // URP の GlobalSettings は、保存された状態では URP 標準の SSAO の Shader を指す(Omni の生成物へは、使うときに接続する)。
+                // 未接続のまま(複製プロジェクト、Omni Manager を開いていない Editor)だとビルドの検査で止まるので、ここで接続する(Asteria のビルダーと同じ)。
+                if(!valid){
+                    MethodInfo install=adapter.GetMethod("TryInstall",BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Public);
+                    if(install!=null){
+                        var installArguments=new object[]{null};
+                        bool installed=(bool)install.Invoke(null,installArguments);
+                        Debug.Log(LogPrefix+"SSAOのresourceを接続しました(結果="+installed+" "+installArguments[0]+")。");
+                        AssetDatabase.SaveAssets();
+                        dirty.SetValue(null,true);
+                        synchronize.Invoke(null,null);
+                        valid=(bool)validate.Invoke(null,arguments);
+                    }
+                }
                 state="検査="+valid+" "+arguments[0];
             }
             Debug.Log(LogPrefix+"SSAOのshader cacheを同期しました(Renderer "+s_Renderers.Count+"個を読み込み済み、"+state+")。");
