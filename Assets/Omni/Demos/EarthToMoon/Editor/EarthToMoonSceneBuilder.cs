@@ -24,11 +24,10 @@ namespace Omni.EarthToMoon.Editor{
     public static partial class EarthToMoonSceneBuilder{
         public const string Folder="Assets/Omni/Demos/EarthToMoon";
         public static readonly string ScenePath=Folder+"/EarthToMoon.unity";
-        /// <summary>月面の共有資産（Omni.PlanetSurface。定義・材質・基礎データ・詳細計算）の置き場です。ここへは書き込みません。</summary>
-        public const string PlanetSurfaceFolder="Assets/Omni/Demos/PlanetSurface";
         /// <summary>月のパックの読み込みの設定(Moon デモと共有。月全体の標高は Moon デモと同じパックを読みます)。</summary>
         public const string MoonStreamingSettingsPath="Assets/Omni/Demos/Moon/Configuration/MoonStreamingSettings.asset";
-        public const string MoonRegionalPath=PlanetSurfaceFolder+"/Data/sldem-0n-0e-344x344-meters.bytes";
+        /// <summary>到着地点(0N/0E)の SLDEM2015(344×344、float32 メートル)と、その内容の sha256。2026-11-12 に旧 PlanetSurface から移した。</summary>
+        public const string MoonRegionalPath=Folder+"/Data/sldem-0n-0e-344x344-meters.bytes";
         public const string MoonRegionalHash="b0626f4be0f50ed008fa3ec2ba89b03093f35b89c434625cdde105cda79e8e06";
         /// <summary>月面LOD準備前に表示する立方体球の1面あたりの分割数です。</summary>
         private static Material s_White,s_Dark,s_FoundationCyan,s_Amber,s_Blue,s_Glass;
@@ -74,7 +73,7 @@ namespace Omni.EarthToMoon.Editor{
             GameObject worldObject=RootObject(scene,"LogicalWorld");
             if(worldObject.GetComponent<L.Transform>()==null){worldObject.AddComponent<L.Transform>();}
             Transform world=worldObject.transform;
-            // 地球。PlanetSurfaceの天体座標をアンカー経度へ向けたEarthRootで、VGの地形(EarthTerrainVG)を表示します。
+            // 地球。地球の天体座標(+Z北極、+Y経度0)をアンカー経度へ向けたEarthRootで、VGの地形(EarthTerrainVG)を表示します。
             var earthRoot=Root(world,"EarthRoot",L.Vector3.Zero,EarthToMoonEarthSurface.BodyRotation());
             RemoveOwned(earthRoot.transform,"Earth");
             Material earthMaterial=EarthMaterial();
@@ -202,7 +201,7 @@ namespace Omni.EarthToMoon.Editor{
 
         /// <summary>
         /// 表面LOD準備前の立方体球。各面を面中心基準の有限座標でMesh化し、中心をLogical位置に置きます。
-        /// equirectUvがtrueなら、PlanetSurfaceと同じ正距円筒UV(u=atan2(X,Y)/2π+0.5、v=asin(Z)/π+0.5)を面中心基準で連続させて付けます。
+        /// equirectUvがtrueなら、地球の天体座標(+Z北極、+Y経度0)の正距円筒UV(u=atan2(X,Y)/2π+0.5、v=asin(Z)/π+0.5)を面中心基準で連続させて付けます。
         /// </summary>
 
         /// <summary>役割IDが一致する旧生成物を削除します(形式を置き換えた要素の後始末)。</summary>

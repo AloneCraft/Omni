@@ -9,7 +9,6 @@
         "Omni.EarthToMoon.Runtime",
         "Omni.EarthToMoon.Editor",
         "Omni.Moon.Runtime",
-        "Omni.PlanetSurface.Runtime",
         "Omni.SolarSystem.Ephemeris",
         "Omni.SolarSystem.Runtime",
         "Omni.SolarSystem.Surface",

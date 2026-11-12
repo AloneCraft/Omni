@@ -10,13 +10,13 @@ using Debug=UnityEngine.Debug;
 
 namespace Omni.Moon.Editor{
     /// <summary>
-    /// 月の高さの pack(.otp)を作る。元は PlanetSurface の LOLA(5760×2880、float32、メートル、約 1.9 km/画素)で、立方体の6面ごとに1ファイル
+    /// 月の高さの pack(.otp)を作る。元は Moon デモの LOLA(5760×2880、float32、メートル、約 1.9 km/画素)で、立方体の6面ごとに1ファイル
     /// (<see cref="MoonDefinition.HeightPackName"/>)へ、階層 0〜<see cref="MoonDefinition.PackMaximumLevel"/> の全 Cell の格子の高さを焼く。
     /// 出力先の既定は Assets/StreamingAssets/MoonPacks(.gitignore 済みの生成物。開発用の既定の取得元)。公開用はこのフォルダの中身を配信側へ置く。
     /// より細かい元データ(LOLA 64ppd など)を使うときは、元の取得(Tools/Get-PlanetSurfaceOriginal.ps1)の後に、ここの高さの供給元を差し替える。
     /// </summary>
     public static class MoonPackBuilder{
-        public const string LolaPath="Assets/Omni/Demos/PlanetSurface/Data/lola-5760x2880-meters.bytes";
+        public const string LolaPath="Assets/Omni/Demos/Moon/Data/lola-5760x2880-meters.bytes";
         public const int LolaWidth=5760,LolaHeight=2880;
         public const string DefaultOutput="Assets/StreamingAssets/MoonPacks";
 

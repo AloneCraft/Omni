@@ -11,7 +11,7 @@ using L=Omni.Logical;
 namespace Omni.Moon.Editor{
     /// <summary>
     /// Assets/Omni/Demos/Moon/Moon.unity を作る。構成: Moon(月の VG 地形 + ストリーミングの接続)、Sun(太陽の向き)、Main Camera(周回の台本)、Moon HUD。
-    /// 月は球のメッシュを持たず、VG の地形(PlanetHeightTerrainSource)で描く。画像は PlanetSurface の共有の LROC 画像(静的)。
+    /// 月は球のメッシュを持たず、VG の地形(PlanetHeightTerrainSource)で描く。画像は Moon デモの LROC 画像(静的。EarthToMoon・CosmicScale と共有)。
     /// 高さは pack(MoonPackBuilder が作る)からストリーミングで届く。
     /// </summary>
     public static class MoonSceneBuilder{
@@ -22,7 +22,7 @@ namespace Omni.Moon.Editor{
         public const string SettingsPath=Folder+"/Configuration/MoonStreamingSettings.asset";
         public const string PanelPath=Folder+"/Configuration/MoonPanel.asset";
         public const string ThemePath="Assets/Omni/Core/Runtime/UI/UnityDefaultRuntimeTheme.tss";
-        public const string LrocPath="Assets/Omni/Demos/PlanetSurface/Textures/LrocGlobal4k.png";
+        public const string LrocPath="Assets/Omni/Demos/Moon/Textures/LrocGlobal4k.png";
 
         private static void BuildFromMenu(){
             if(!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()){return;}

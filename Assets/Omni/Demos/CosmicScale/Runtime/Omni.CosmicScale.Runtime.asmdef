@@ -7,7 +7,6 @@
         "Omni.Sequencer.Runtime",
         "Unity.Timeline",
         "Omni.BatchRendering.Runtime",
-        "Omni.PlanetSurface.Runtime",
         "Omni.Experimental.VirtualGeometry.Runtime",
         "Omni.RadialObserver",
         "Unity.Cinemachine",

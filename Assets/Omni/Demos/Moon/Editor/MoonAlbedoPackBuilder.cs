@@ -9,12 +9,12 @@ using Debug=UnityEngine.Debug;
 
 namespace Omni.Moon.Editor{
     /// <summary>
-    /// 月の色の pack(.otp)を作る。元は PlanetSurface の LROC(4096×2048、NASA LRO LROC)。立方体の6面ごとに1ファイル(<see cref="MoonDefinition.AlbedoPackName"/>)へ、
+    /// 月の色の pack(.otp)を作る。元は Moon デモの LROC(4096×2048、NASA LRO LROC)。立方体の6面ごとに1ファイル(<see cref="MoonDefinition.AlbedoPackName"/>)へ、
     /// 階層 0〜<see cref="MoonDefinition.AlbedoMaximumLevel"/> の全 Cell を、Cell ごとの画像タイル(BC1、<see cref="MoonDefinition.AlbedoTileSize"/> 四方、余白つき)として焼く。
     /// 色は equirectangular 画像の双一次補間(経度は巻き込み、緯度は端で止める)。出力先の既定は高さの pack と同じ(Assets/StreamingAssets/MoonPacks)。
     /// </summary>
     public static class MoonAlbedoPackBuilder{
-        public const string LrocPath="Assets/Omni/Demos/PlanetSurface/Textures/LrocGlobal4k.png";
+        public const string LrocPath="Assets/Omni/Demos/Moon/Textures/LrocGlobal4k.png";
 
         /// <summary>equirectangular の画像(行は下から上、列は経度 −180° から東へ)の、方向の色(sRGB の 0〜255)。</summary>
         public sealed class EquirectangularSampler{

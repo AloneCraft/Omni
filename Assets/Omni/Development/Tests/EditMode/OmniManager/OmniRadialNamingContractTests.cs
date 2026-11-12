@@ -91,8 +91,6 @@ namespace Omni.Editor.Manager.Tests
             {
                 "Assets/Omni/Core",
                 "Assets/Omni/Demos",
-                "Assets/Omni/Demos/PlanetSurface/Shaders",
-                "Assets/Omni/Development/Tests/EditMode/PlanetSurface",
             };
             var failures = new List<string>();
             var extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)

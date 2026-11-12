@@ -47,8 +47,8 @@ namespace Omni.Editor.Tests
                 .OrderBy(name=>name)
                 .ToArray();
             Assert.That(folders,
-                // Shared は製品デモが共通で使う部品（天体の表面の値 Omni.Demos.Bodies。2026-11-12）。
-                Is.SubsetOf(new[]{"CosmicScale","EarthToMoon","Materials","Moon","PlanetSurface","Shared","SolarSystem"}),
+                // Shared は製品デモが共通で使う部品（天体の表面の値 Omni.Demos.Bodies。2026-11-12。同じ日に PlanetSurface を解体して外した）。
+                Is.SubsetOf(new[]{"CosmicScale","EarthToMoon","Materials","Moon","Shared","SolarSystem"}),
                 "Assets/Omni/Demos は製品のデモ配布物に丸ごと入ります。開発用のデモは Assets/Omni/Development に置いてください");
         }
 

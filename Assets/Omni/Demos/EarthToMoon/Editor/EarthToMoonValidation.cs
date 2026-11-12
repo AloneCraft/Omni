@@ -13,8 +13,8 @@ namespace Omni.EarthToMoon.Editor{
     /// 失敗は例外で返し、Sceneを変更・保存しません。
     /// </summary>
     public static class EarthToMoonValidation{
-        /// <summary>Scene内のRendererが参照してよい材質のフォルダ。月面の共有材質（Omni.PlanetSurface）と、EarthToMoon専用の材質です。</summary>
-        private static readonly string[] AllowedMaterialFolders={EarthToMoonSceneBuilder.PlanetSurfaceFolder+"/Materials/",EarthToMoonSceneBuilder.Folder+"/Materials/"};
+        /// <summary>Scene内のRendererが参照してよい材質のフォルダ。EarthToMoon専用の材質です。</summary>
+        private static readonly string[] AllowedMaterialFolders={EarthToMoonSceneBuilder.Folder+"/Materials/"};
 
         public static string Run(){
             Scene scene=SceneManager.GetSceneByPath(EarthToMoonSceneBuilder.ScenePath);

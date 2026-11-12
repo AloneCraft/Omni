@@ -1233,17 +1233,6 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
-            if (command == "run-planet-surface-tests")
-            {
-                StartTests(
-                    id,
-                    "planet-surface-editmode",
-                    new[] { "Omni.Demo.Tests" },
-                    TestMode.EditMode,
-                    new[] { "Omni.PlanetSurface.Tests" });
-                return;
-            }
-
             if (command == "run-virtual-object-tests")
             {
                 // VO層の契約（Omni.VirtualObject.Tests）。Development/VirtualGeometry/Tests/VirtualObject。
