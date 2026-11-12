@@ -58,6 +58,8 @@ namespace Omni{
 
         /// <summary>診断用: 最後のフレームの状態。</summary>
         public static OmniVirtualShadowStatistics LastStatistics{get;private set;}
+        /// <summary>統計を空にする(検証用。Scene を替えた後、古い値が残らないように)。</summary>
+        public static void ClearStatistics(){LastStatistics=default;}
 
         public override void Create(){
             if(!s_KeywordsCreated){

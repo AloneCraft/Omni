@@ -61,7 +61,7 @@ namespace Omni.Development.Editor{
                     if(EditorApplication.isPlaying){throw new InvalidOperationException("Play 中です。");}
                     EditorSceneManager.OpenScene(LightingVerificationSceneBuilder.VirtualShadowScene,OpenSceneMode.Single);
                     return "opened "+LightingVerificationSceneBuilder.VirtualShadowScene;
-                case "play":EditorApplication.isPlaying=true;return "entering play";
+                case "play":OmniVirtualShadowsFeature.ClearStatistics();EditorApplication.isPlaying=true;return "entering play";
                 case "stop":EditorApplication.isPlaying=false;return "exiting play";
                 case "casters":return Casters();
                 case "reset":OmniVirtualShadowsFeature.ResetPages();return "reset requested";
