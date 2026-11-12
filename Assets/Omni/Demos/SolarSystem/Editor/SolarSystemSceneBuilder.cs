@@ -46,8 +46,6 @@ namespace Omni.SolarSystem.Editor{
         public static readonly string MusicPath="Assets/Omni/Demos/SolarSystem/Audio/claimed_by_the_void_loop.mp3";
         /// <summary>天体の表面の画像。地球は共有資産（EarthToMoon）、月を含む他の天体は SolarSystem/Textures。</summary>
         public static string BodyTexturePath(SolarBody body)=>body==SolarBody.Earth?EarthDayPath:SolarSystemTextureImport.TexturePath(body);
-        /// <summary>EarthToMoon の手続き生成の星空（共有資産。ここへは書き込みません）。</summary>
-        public const string StarfieldPath="Assets/Omni/Demos/EarthToMoon/Materials/Starfield.mat";
         public static readonly string SphereMeshPath=Folder+"/Meshes/SolarSystemSphere.asset";
         public static readonly string RingMeshPath=Folder+"/Meshes/SaturnRing.asset";
         public static readonly string RingMaterialPath=Folder+"/Materials/SaturnRing.mat";
@@ -150,7 +148,7 @@ namespace Omni.SolarSystem.Editor{
             ConfigurePostProcess(scene,shading);
             int swept=Sweep(world);
             RenderSettings.fog=false;RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=new Color(0.015f,0.016f,0.02f);
-            RenderSettings.skybox=Load<Material>(StarfieldPath);RenderSettings.sun=null;
+            RenderSettings.skybox=SolarSkyAuthoring.Build();RenderSettings.sun=null;
             return FormattableString.Invariant($"bodies={bodies.Length}; minorBodies={minorBodies}; sphere={SphereLongitudeSegments}x{SphereLatitudeSegments} vertices={sphere.vertexCount}; ring={ringInner:0.#####}-{ringOuter:0.#####} Req; swept={swept}; texturesReimported={reimported}; epoch={BuildEpochUtc:O}");
         }
 

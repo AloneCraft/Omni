@@ -73,6 +73,8 @@ namespace Omni.SolarSystem.Editor{
 
         internal static string Execute(string text){
             if(text=="saturn-ring-build"){return SolarSaturnRingAuthoring.Build();}
+            // 背景の星（実在の恒星の表と材質）を作り、読み込み中の SolarSystem の背景をそれへ替える(Edit Mode)。
+            if(text=="sky-build"){return SolarSkyAuthoring.BuildAndApply();}
             // 共有 profile のモーションブラー(奥行きを見る方式)と、それを描くレンダラーの機能を設定する(Edit Mode)。
             if(text=="configure-motion-blur"){
                 if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("Edit Mode で実行してください。");
