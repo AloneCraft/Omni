@@ -16,6 +16,11 @@ Shader "Omni/SolarSystem/SolarSky"
         [NoScaleOffset] _SolarSkyStars("Stars", 2D) = "black" {}
         // x = 升目の分割数 R、y = 重ねる余白（ラジアン）、z = 星の表の幅。
         _SolarSkyGrid("Grid (R, margin rad, list width, -)", Vector) = (256, 0.005, 1024, 0)
+        // ワールドの方向 → 表の方向(黄道座標)の回転(行ごと)。既定は回転なし(SolarSystem はワールドが黄道座標)。
+        // ワールドの軸が違う Scene(EarthToMoon: +Y が天の北極)は、材質でこの 3 行を入れる。
+        _SolarSkyRow0("World to sky row 0", Vector) = (1, 0, 0, 0)
+        _SolarSkyRow1("World to sky row 1", Vector) = (0, 1, 0, 0)
+        _SolarSkyRow2("World to sky row 2", Vector) = (0, 0, 1, 0)
     }
 
     SubShader
@@ -39,6 +44,9 @@ Shader "Omni/SolarSystem/SolarSky"
             CBUFFER_START(UnityPerMaterial)
                 float _Exposure;
                 float4 _SolarSkyGrid;
+                float4 _SolarSkyRow0;
+                float4 _SolarSkyRow1;
+                float4 _SolarSkyRow2;
             CBUFFER_END
 
             // 方向 → (升目の x, y, 面)。C# の SolarSkyAuthoring.Cell と同じ写像（面は主軸の符号、升目は atan で面内をほぼ等面積に割る）。
@@ -100,7 +108,8 @@ Shader "Omni/SolarSystem/SolarSky"
 
             half4 SkyFragment(Varyings input) : SV_Target
             {
-                float3 d = normalize(input.direction);
+                float3 world = normalize(input.direction);
+                float3 d = float3(dot(_SolarSkyRow0.xyz, world), dot(_SolarSkyRow1.xyz, world), dot(_SolarSkyRow2.xyz, world));
                 float3 dx = ddx(d), dy = ddy(d);
                 float pixelAngle = max(sqrt(max(dot(dx, dx), dot(dy, dy))), 1e-6);
                 return half4(SolarSkyColor(d, pixelAngle) * _Exposure, 1);

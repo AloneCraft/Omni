@@ -7,36 +7,37 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: Skybox/Panoramic
-  m_Shader: {fileID: 108, guid: 0000000000000000f000000000000000, type: 0}
+  m_Name: Starfield
+  m_Shader: {fileID: 4800000, guid: 492094d59bf01ee4790ed7653e044b31, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
-  m_InvalidKeywords:
-  - _MAPPING_LATITUDE_LONGITUDE_LAYOUT
+  m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
   m_CustomRenderQueue: -1
   stringTagMap: {}
   disabledShaderPasses: []
-  m_LockedProperties: 
+  m_LockedProperties:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
-    - _MainTex:
-        m_Texture: {fileID: 2800000, guid: 6555c5ac71e442ef81b500931e44426b, type: 2}
+    - _SolarSkyCells:
+        m_Texture: {fileID: 2800000, guid: 1bee050e06e992842af37323a8024f86, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SolarSkyStars:
+        m_Texture: {fileID: 2800000, guid: 7a9c49821e74c0b4eb7940d043fd6103, type: 2}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _Exposure: 0.7
-    - _ImageType: 0
-    - _Layout: 0
-    - _Mapping: 1
-    - _MirrorOnBack: 0
-    - _Rotation: 0
+    - _Exposure: 1
     m_Colors:
-    - _Tint: {r: 0.5, g: 0.5, b: 0.5, a: 0.5}
+    - _SolarSkyGrid: {r: 128, g: 0.0052359877, b: 1024, a: 0}
+    - _SolarSkyRow0: {r: 0.991444861, g: 0, b: 0.130526192, a: 0}
+    - _SolarSkyRow1: {r: 0.0519203375, g: 0.917482062, b: -0.394374117, a: 0}
+    - _SolarSkyRow2: {r: -0.11975544, g: 0.397777156, b: 0.909632876, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
