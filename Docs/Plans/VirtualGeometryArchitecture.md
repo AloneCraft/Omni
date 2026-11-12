@@ -85,7 +85,7 @@ Virtual Geometry（VG）と Virtual Object（VO）は、Nanite を超える設�
 
 - 選択の性能の改善（BVH など。`Docs/Plans/VirtualGeometrySelectionRedesign.md` の案 C）。
 - Core 側の重複（URL クエリ、Web probe、Player ビルド、深度の HLSL）の共通化。
-- PlanetSurface（Demos）の契約を World に統一すること。
+- PlanetSurface（Demos）の契約を World に統一すること（2026-11-12 に完了。PlanetSurface は解体し、高さの部品は World の `IPlanetHeightProvider` の組だけになった）。
 - 配布の書き出しへの収録（パッケージ名、版、`packages.json`）。
 - VO の部分置換の実装（欄の予約だけ行う）。
 

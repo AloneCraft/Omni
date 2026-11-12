@@ -8,7 +8,7 @@ Earth to Moon は、地表から月軌道規模までを Logical 座標、Radial
 
 - 時間進行とカメラ遷移は Scene の Timeline／Logical binding によって制御する。
 - 天体の位置と姿勢は Logical 座標を正本とし、Unity の有限座標は表示境界で生成する。
-- 月面は Planet Surface の地形・画像データ、LOD、品質 Profile を使う。データ配置と接写境界は [Planet Surface 実装資料](../../ExternalData/PlanetSurface/IMPLEMENTATION.md) を正本とする。地球は単色の Radial Lit 球と局所の地面で表す。
+- 月面は VG の地形で描き、月全体の標高は Moon デモと同じパック、着陸地点は SLDEM を使う（2026-11-12 から。`EarthToMoonDesign.md` の「月面の高さ」）。データの出典と配置は [月の基礎データの台帳](../../ExternalData/Moon/base-data.manifest.json) を正本とする。地球は単色の Radial Lit 球と局所の地面で表す。
 - Material と Radial 描画の変換は生成契約を満たすものを使う。[RadialGenerator](../RadialGenerator.md) を参照する。
 
 ## 受入時の確認

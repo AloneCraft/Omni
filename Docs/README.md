@@ -59,7 +59,7 @@ VG の移行(Cell 単位から Nanite 方式へ)の間、次の言葉を使い�
 | Asteria デモ（人工惑星、移民船の到着から地上まで。M0 の段階） | [Plans/AsteriaDesign.md](Plans/AsteriaDesign.md) |
 | 描画旧資産の移行・削除Gate | [Plans/RenderingRegressionMigration.md](Plans/RenderingRegressionMigration.md) |
 | 論理数値の式入力 | [論理数値の式入力と共通Math.md](%E8%AB%96%E7%90%86%E6%95%B0%E5%80%A4%E3%81%AE%E5%BC%8F%E5%85%A5%E5%8A%9B%E3%81%A8%E5%85%B1%E9%80%9AMath.md) |
-| Planet Surface | [ExternalData/PlanetSurface/IMPLEMENTATION.md](../ExternalData/PlanetSurface/IMPLEMENTATION.md) |
+| 月の基礎データ（LOLA・LROC・SLDEM の出典と配置） | [ExternalData/Moon/base-data.manifest.json](../ExternalData/Moon/base-data.manifest.json) |
 
 Scene View の利用者向け Overlay 操作は [Assets/Omni/Core/Documentation/SceneViewRadialOverlay.md](../Assets/Omni/Core/Documentation/SceneViewRadialOverlay.md)、深度・巨大三角形・段階 Scene の fixture は [Assets/Omni/Core/Verification/README.md](../Assets/Omni/Core/Verification/README.md) を参照してください。
 

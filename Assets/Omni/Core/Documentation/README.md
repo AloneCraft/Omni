@@ -57,7 +57,7 @@ Omniは独自の品質プロファイルや品質設定を持ちません。品�
 | `Verification` | 購入者が導入環境を確認できるHubと機能別fixture |
 | `Radial/Diagnostics` | 変換できないMaterialの使用箇所を示す診断Shader（`Omni/Radial/Diagnostics/UnsupportedConversion`） |
 
-使い方の例（Quick Start）は別のパッケージ`com.omni.rendering.samples`です。デモ（`EarthToMoon`、`SolarSystem`、`CosmicScale`の各Sceneと、共有の部品`PlanetSurface`、`Materials`）は別のUnityプロジェクトです。どちらもこのパッケージには含まれません（上の「導入」を参照）。
+使い方の例（Quick Start）は別のパッケージ`com.omni.rendering.samples`です。デモ（`EarthToMoon`、`SolarSystem`、`CosmicScale`、`Moon`の各Sceneと、共有の部品`Shared`、`Materials`）は別のUnityプロジェクトです。どちらもこのパッケージには含まれません（上の「導入」を参照）。
 
 ## チュートリアル
 
@@ -98,7 +98,7 @@ Hubの詳しい操作と機能別Sceneは[Verification README](../Verification/R
   - 陽子、原子、細胞、身近な球、中性子星、月、地球、海王星、木星、土星、太陽、巨星、ブラックホール、星雲、星団、銀河、超銀河団、グレートウォール、観測可能な宇宙の45段を、見た目の直径の小さい順に並べています（隣の段との比は一定ではありません）。大きさは実寸です。銀河までは比較のために横に並べ、超銀河団から先は天の川銀河を中心にした実際の位置で表示します。
   - 木星から先の天体は画像を使わず、シェーダーの手続き生成で表面・大気・円盤・ガスが動きます（木星の帯ごとの流れと渦、恒星の対流と黒点とフレア、ブラックホールの重力レンズと降着円盤など）。地球と月だけ既存の画像を使います。
   - 自動で再生し、最後まで行くと最初に戻ります。Spaceで一時停止、←→で前後の天体へ、ホイールで前後、Homeで最初から、Lで言語、Mで音楽、Oで下半分の俯瞰（Radial で圧縮した世界を、主カメラの上から見下ろす RadialObserverRig と Cinemachine のカメラ。主カメラの位置にカメラの模型を置き、俯瞰の中の黄色の定規で主カメラから注視点までの Unity 距離（圧縮後の描画空間の m）を測ります。主画面の下端の対数の物差し（論理の距離）と見比べられます。隠すと主カメラが画面全体になります）、Hで UI非表示、F3で技術情報（float32なら生じる位置の誤差など）です。
-  - 地球の画像を`Assets/Omni/Demos/EarthToMoon`から、月の画像と`Omni.PlanetSurface.Runtime`のコードを`Assets/Omni/Demos/PlanetSurface`から使います。デモを別のプロジェクトへ写すときは、`Assets/Omni/Demos`を丸ごと写してください。
+  - 地球の画像を`Assets/Omni/Demos/EarthToMoon`から、月の画像・標高と読み込みのコードを`Assets/Omni/Demos/Moon`から、天体の表面の値を`Assets/Omni/Demos/Shared`から使います。デモを別のプロジェクトへ写すときは、`Assets/Omni/Demos`を丸ごと写してください。
   - 日本語の表示は、デスクトップではOSの日本語フォントを使います（無い環境では英語）。Web（WebGPU）版は英語だけで、フォントは同梱しません。
 - `Assets/Omni/Demos/CosmicScale/CosmicHierarchy.unity`は、同じデモの2つ目のSceneです。月は地球を、地球は太陽を、太陽は天の川銀河の中心のブラックホール（いて座A*）を回り、天の川銀河は局所銀河群に、局所銀河群はおとめ座超銀河団に、それはラニアケア超銀河団に、ラニアケアはうお座・くじら座超銀河団複合体（フィラメント）に、それは観測可能な宇宙に属します。この入れ子を、実際の配置の3D空間で、視点の向きを変えながら見せます。
   - 位置と座標系は公表された値（IAUの座標系の定義、JPLの軌道要素、査読論文の距離）を使い、分からない部分は推定で補って画面に明示します。月の満ち欠けは実行した日時のとおりです。

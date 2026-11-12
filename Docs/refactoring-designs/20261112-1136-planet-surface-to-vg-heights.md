@@ -369,6 +369,47 @@
 - `MoonAnchorElevation` と降下の経路は直さない（地ならしが基地の面をこの高さに保つため）。
 - 岩のシードと分布：同じ天体は同じ値、違う天体は違う値。月の岩は今の値（シード 20260911、区画 4 m、密度 0.04/m²、直径 0.04〜0.8 m）を共通の値として引き継ぐ。
 
+## 実施の記録（2026-11-12）
+
+段 1〜8 を実施した。コミットは段ごと。
+
+| 段 | コミット | 内容 |
+|---|---|---|
+| 1 | `0bd7613e3` | VG に重ね書き層・長い波の除去・接地・予備の供給元、Streaming に常駐する粗い層。粗い層は階層 3（測定の表） |
+| 2 | `d55311fac` | `Omni.Demos.Bodies`（月の表面の値）。Moon・SolarSystem・CosmicScale が参照。CosmicScale の細部のシードは 20261019 へ |
+| 3 | `d16195f05` | Asteria の高さを VG の約束で直接実装。半径は寸法表から読み、PlanetSurface の定義と設定ファイル 5 つを消した |
+| 4 | `3ee567033` | 地球を VG の正距円筒の供給元＋軸の回し（`PlanetAxisMappedHeightProvider`）＋島の重ね書き層で組み立て |
+| 6 | `0a10047ce` | 岩と記録を EarthToMoon へ移した（段 5 より先に実施。岩が月の高さの型に直接つながっていたため） |
+| 5 | `f195da425` | 月を Moon デモのパック＋SLDEM＋細部・砂＋長い波の除去＋地ならし＋生成クレーターで組み立て。MoonRoot を VG の向きにした |
+| 7 | `5d99c0d94` | データを Moon デモと EarthToMoon へ移し、PlanetSurface と残りのテストを消した |
+| 8 | （このコミット） | 文書 |
+
+設計から変えた点
+
+- 段 6 を段 5 の前に行った（上の表）。
+- Asteria は半径を部品の項目として持たせず、寸法表（配置の規則・衛星の表）から読む形にした。最大階層は部品の定数のまま。
+- 地球の天体座標（+Z 北極）は変えず、VG の供給元へ聞くときだけ軸を回す部品（`PlanetAxisMappedHeightProvider`）を足した。
+- 月の砂の最短の波長は Moon デモ（30 µm）ではなく 2.6 mm にした（EarthToMoon の最も細かい頂点の間隔は約 2.5 mm で、それより細かい波は形に出ないため。最短の波長はデモごとの品質の値）。
+- 月の凸凹の遮断波長は、各デモの実データの細かさで決まるので、共通の値には入れなかった（CosmicScale はシードが揃っても遮断波長が違うので、凸凹の並びは Moon デモと同じにはならない）。
+- 共有の Editor の Scene を置き換えないよう、`ApplyMoonTerrain` は EarthToMoon.unity を追加で開く形にした。
+- テストを名前で絞る入口 `run-moon-tests:`・`run-demo-tests:` を足し、`run-planet-surface-tests` を無くした。
+- 古い Player 用データの生成物（`Assets/Radial/PlanetSurfaceBuild`）は `F:\CodexTemp\OmniArchive\PlanetSurfaceBuild-20261112` へ退避した。
+- 月の基礎データの台帳は `ExternalData/Moon/base-data.manifest.json` へ移した。
+
+確認できたこと
+
+- EditMode: VG 967/968（下の 1 件を除く）、読み込み 291、EarthToMoon 87、Moon 91、CosmicScale 154、Asteria 462、天体の共通の値 4、製品デモの配置 8、命名の約束 6。
+- Editor の Play: EarthToMoon の月面の撮影位置 S8 で、Cell 364・最深の階層 23・未準備 0・作成失敗 0・岩 1024。変更前の画像と同じ位置に同じ大きなクレーター（向きの変換が正しい）。Play 中のエラーなし。
+
+残っていること・確かめていないこと
+
+- Player（Windows・WebGPU）はまだ作っていない。パックは `Assets/StreamingAssets/MoonPacks`（git で追わない生成物）にあるので、Player を作る前に Moon のパック作成（`MoonPackBuilder`）が済んでいる必要がある。
+- 基地の縁の外の地面が施設を埋めていないかは、施設が写る画角ではまだ見ていない（S8 は足元の画角）。
+- 階層 4 以下の Cell はパックの高さそのもので作るので、SLDEM・地ならし・クレーターは入らない（遠くから見るときだけ。階層 5 から入る）。
+- CosmicScale の月（シード変更）と Asteria の画面（Play）は見ていない。テストは通る。
+- `PlanetGpuRenderConnectionTests.NormalFeatureDrawsGpuRecordsWithTheSameCoverageAsCpuIndexed` が落ちる。一式の実行では階層 0 が通り、単独では階層 0 で落ちるので不安定な試験と推定。今回の変更の部品は使っていない。
+- `OmniEditorPolicyTests.ProductCode_DoesNotRegisterDebugMenus` が落ちる（SolarSystem の `SolarMotionBlurDebugMenu`。今回の変更とは無関係）。
+
 ## 合意状態
 
 - 2026-11-12 にユーザーと確認済み

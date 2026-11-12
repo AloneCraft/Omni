@@ -13,7 +13,7 @@ Omni は、Logical 空間の精度を維持したまま、Unity の Transform、
 | フォルダ | 内容 | 配布 |
 | --- | --- | --- |
 | `Assets/Omni/Core/` | 製品本体: `Runtime`、`Converter`、`Editor`、`Verification`（Hub と機能別 Scene）、`Localization`、`Resources`、`Documentation`、`Radial/Diagnostics` | UPM `com.omni.rendering` |
-| `Assets/Omni/Demos/` | デモ: EarthToMoon、SolarSystem、CosmicScale（3 Scene）、PlanetSurface | 別の unitypackage |
+| `Assets/Omni/Demos/` | デモ: EarthToMoon、SolarSystem、CosmicScale（3 Scene）、Moon。共有の部品 Shared（天体の表面の値 `Omni.Demos.Bodies`）と Materials | 別の unitypackage |
 | `Assets/Omni/Experimental/` | 次期版・実験的な機能（DotsRadial、Exploration、Streaming、VirtualGeometry） | DotsRadial はしない。VirtualGeometry は配布予定（Experimental 扱い。API と動作環境は保証しない） |
 | `Assets/Omni/Development/` | 開発専用。利用者に見せない | しない |
 | `Assets/Radial/` | 利用プロジェクトごとに再生成する生成物（git 管理外） | しない |
@@ -105,7 +105,7 @@ Scene View操作は、実OS入力またはUnity Editor入力から、viewport、
 
 ## デモと外部データ
 
-Earth to Moonは惑星表面（地球・月ともVG（Virtual Geometry）の地形）と時系列presentationの対象。分割LOD（旧PlanetSurfaceLod）は2026-10-15に削除し、`Demos/PlanetSurface`は高さの正本（標高の評価器・層・接地・岩の候補）とデータだけを持つ。基礎データの責務は `ExternalData/PlanetSurface/` にあります。各デモ固有の要件を一般アーキテクチャへ重複させません。
+Earth to Moonは惑星表面（地球・月ともVG（Virtual Geometry）の地形）と時系列presentationの対象。分割LOD（旧PlanetSurfaceLod）は2026-10-15に削除し、2026-11-12にPlanetSurfaceを解体した。天体の高さの部品はVGの組（`IPlanetHeightProvider`、重ね書きの層、接地、常駐する粗い層）だけで、月全体の標高はMoonデモのパックを共有し、岩はEarthToMoonが持つ（`Docs/refactoring-designs/20261112-1136-planet-surface-to-vg-heights.md`）。月の基礎データの出典と配置は `ExternalData/Moon/base-data.manifest.json` にあります。各デモ固有の要件を一般アーキテクチャへ重複させません。
 
 ## HUD のマウスオーバー説明
 

@@ -122,6 +122,20 @@ floor.SetActive(true);
 
 `PlanetHeightTerrainSource` + `IPlanetHeightProvider`（高さの正本。CPU の double）。Cell の格子の高さを外から受け取る入口（`CellHeights`、ストリーミング）もある。月の例は `Assets/Omni/Demos/Moon`、`Docs/Plans/MoonDesign.md`。
 
+### 高さを組み立てる部品（2026-11-12）
+
+天体の高さの部品は VG の組（`Runtime/World`）だけです（旧 PlanetSurface は解体した。設計は `Docs/refactoring-designs/20261112-1136-planet-surface-to-vg-heights.md`）。
+
+| 部品 | 役目 |
+|---|---|
+| `PlanetLayeredHeightProvider`・`PlanetLocalHeightOverride` | 一部だけ高さを書き換える層（局所の実測、施設の地ならし、島）。縁は滑らかに戻す。`ScatterWeight` で岩を置かない範囲も表す |
+| `PlanetDetailBandSuppression` | 実データの範囲（`IPlanetRealDataRegion`）で、増幅の細部のうち実データが表せる長い波を引く（本物の起伏の上に偽の起伏を二重に足さない）。増幅の部品そのものは変えない |
+| `PlanetHeightClearance` | 描画と同じ高さの正本で、位置を地面の上に保つ。高さが NaN（届いていない）なら判定しない |
+| `PlanetAxisMappedHeightProvider` | 天体のローカル座標の向きが供給元と違うとき、方向を回してから聞く（例: 北極 +Z の地球 → 北極 +Y の正距円筒の供給元） |
+| `PlanetFallbackHeightProvider`・`ResidentCellHeights`（Streaming） | 読み込み式の高さが届いていない所だけ、最初に読んで手放さない粗い層で答える（接地・岩の問い合わせ用。Cell を作る供給元には使わない） |
+
+同じ天体の凸凹のシードと岩の分布は、デモ共通の `Omni.Demos.Bodies`（`Assets/Omni/Demos/Shared/Bodies`）を参照する。
+
 ![VG の平面（PlanePrecision シーン。右の面）](Images/VirtualGeometry/plane-vg-face.png)
 
 ## 4. Virtual Object（VO）

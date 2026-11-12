@@ -19,7 +19,7 @@ Copyright © Unity Technologies ApS.
 
 ## NASA lunar data
 
-`Assets/Omni/Demos/PlanetSurface/Data`と`Assets/Omni/Demos/PlanetSurface/Textures`の月面カラーおよび標高データは、NASA Scientific Visualization Studio、Lunar Reconnaissance Orbiter Camera（LROC）、Lunar Orbiter Laser Altimeter（LOLA）の公開データを加工したものです。SLDEM2015についてはBarker et al. (2016), *Icarus* 273, 346–355を参照しています。
+`Assets/Omni/Demos/Moon/Data`・`Assets/Omni/Demos/Moon/Textures`の月面カラーおよび標高データと、`Assets/Omni/Demos/EarthToMoon/Data`の着陸地点の標高データ（SLDEM2015）は、NASA Scientific Visualization Studio、Lunar Reconnaissance Orbiter Camera（LROC）、Lunar Orbiter Laser Altimeter（LOLA）の公開データを加工したものです。SLDEM2015についてはBarker et al. (2016), *Icarus* 273, 346–355を参照しています。
 
 - NASA SVS source: <https://svs.gsfc.nasa.gov/4720/>
 - Planetary Geology, Geophysics and Geochemistry Laboratory product information: <https://pgda.gsfc.nasa.gov/products/54>
@@ -65,7 +65,7 @@ SolarSystem デモは NASA・USGS・ESA の資料を描画用に加工してい�
 
 CosmicScaleデモは新しい外部の画像・動画・テクスチャを含みません。木星から先の天体（ガス惑星、恒星、ブラックホール、星雲、星団、銀河、大規模構造、観測可能な宇宙）と星空は、すべてシェーダーの手続き生成です。形は特定の写真や論文の図をなぞっていない概略です（宇宙マイクロ波背景放射のような殻も手続き生成の揺らぎで、Planckの観測図ではありません）。
 
-- 地球と月の画像は、上の「Earth imagery」と「NASA lunar data」の資産（`Demo/EarthToMoon/Textures/Earth/`、`Demo/PlanetSurface/Textures/LrocGlobal4k.png`）を参照で再利用しています。
+- 地球と月の画像は、上の「Earth imagery」と「NASA lunar data」の資産（`Demo/EarthToMoon/Textures/Earth/`、`Demo/Moon/Textures/LrocGlobal4k.png`）を参照で再利用しています。
 - 天体の寸法・質量・位置は公表された事実の値で、出典（NASA・ESAの資料と査読論文）を`Assets/Omni/Demos/CosmicScale/Runtime/Catalog/CosmicCatalog.cs`の各段に記録しています。説明文は出典の文章を写さず、独自に書いています。推定の幅が大きい値は画面に「大きさの推定には幅があります」と表示します。
 - 日本語の表示はOSのフォントを実行時に使うだけで、フォントを再配布しません。
 - BGM`Assets/Omni/Demos/CosmicScale/Audio/cosmic_navigation_loop.ogg`: Synth-thetic, "Cosmic Navigation" — <https://opengameart.org/content/cosmic-navigation>。CC0 1.0（パブリックドメイン相当）で、帰属の表示は不要ですが、出典として記載します。配布元のループ用FLACを、サンプル数を変えずにOGG Vorbisへ変換しました。

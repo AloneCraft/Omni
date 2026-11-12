@@ -1,16 +1,15 @@
 {
   "schemaVersion": 1,
   "totalBudgetBytes": 1000000000,
-  "policy": "Base data only; count real Git LFS object bytes. Runtime derivatives and optional development originals are separate. Legacy duplicate tiles may remain as migration inputs but are excluded from current scene/profile dependencies.",
+  "policy": "Base data only; count real Git LFS object bytes. Runtime derivatives (the Moon streaming packs) and optional development originals are separate. Moved from ExternalData/PlanetSurface on 2026-11-12 when PlanetSurface was dissolved.",
   "bodies": [
     {
       "id": "Moon",
       "budgetBytes": 100000000,
       "radiusMeters": 1737400,
-      "generation": { "seed": 20260911, "algorithmVersion": 1, "largestDetailMeters": 64, "reliefRatio": 0.035, "bandCount": 6 },
-      "rocks": { "seedSource": "generation.seed", "algorithmVersion": 1, "cellSpanMeters": 4, "densityPerSquareMeter": 0.04, "minimumDiameterMeters": 0.04, "maximumDiameterMeters": 0.8 },
+      "surfaceProfile": "Assets/Omni/Demos/Shared/Bodies/BodySurfaceProfiles.cs (BodySurfaceProfiles.Moon: procedural detail, regolith and rock seeds/distribution shared by every demo)",
       "coordinates": {
-        "axis": "+Z north pole; +Y longitude 0; +X longitude +90 degrees",
+        "layout": "equirectangular; column 0 starts at longitude -180 degrees and runs east; consumers map body axes themselves (VG equirectangular provider and Moon packs: +Y north pole, +X longitude 0, +Z longitude +90 degrees)",
         "heightRows": "north to south",
         "registration": "pixel centers; lon=((x+0.5)/width-0.5)*2*pi; lat=(0.5-(y+0.5)/height)*pi",
         "heightUnit": "meters above reference radius",
@@ -19,7 +18,7 @@
       "files": [
         {
           "role": "global-height",
-          "path": "Assets/Omni/Demos/PlanetSurface/Data/lola-5760x2880-meters.bytes",
+          "path": "Assets/Omni/Demos/Moon/Data/lola-5760x2880-meters.bytes",
           "bytes": 66355200,
           "sha256": "9d1cb932718f4f6f88d3367d45a0c1a0ac0b14f480ed49285c81d16fab1d5ec3",
           "width": 5760,
@@ -30,7 +29,7 @@
         },
         {
           "role": "global-albedo",
-          "path": "Assets/Omni/Demos/PlanetSurface/Textures/LrocGlobal4k.png",
+          "path": "Assets/Omni/Demos/Moon/Textures/LrocGlobal4k.png",
           "bytes": 11446644,
           "sha256": "662eefb4e0852d331768a20cf0bb065f1401092630f27b25ddfb1e99cabfc5ec",
           "width": 4096,
@@ -40,34 +39,25 @@
           "processing": "Tools/PrepareEarthToMoonSurface.py; NASA 8K to RGB8, Lanczos downsample to 4096x2048"
         },
         {
-          "role": "legacy-regional-override",
-          "path": "Assets/Omni/Demos/PlanetSurface/Data/sldem-0n-0e-344x344-meters.bytes",
+          "role": "regional-override",
+          "path": "Assets/Omni/Demos/EarthToMoon/Data/sldem-0n-0e-344x344-meters.bytes",
           "bytes": 473344,
           "sha256": "b0626f4be0f50ed008fa3ec2ba89b03093f35b89c434625cdde105cda79e8e06",
           "width": 344,
           "height": 344,
           "encoding": "little-endian float32 meters, lossless",
           "provenanceManifest": "ExternalData/EarthToMoon/NASA/manifest.json",
-          "processing": "Tools/PrepareEarthToMoonData.py; 512 pixels/degree regional extract. Separate explicit override, not part of natural sample-preservation test."
+          "processing": "Tools/PrepareEarthToMoonData.py; 512 pixels/degree regional extract. Used only by EarthToMoon as a low-frequency override around the arrival site (VG PlanetLocalHeightOverride)."
         }
       ]
     }
   ],
-  "buildDataProfiles": [
+  "runtimeDerivatives": [
     {
-      "id": "windows-standard",
-      "target": "StandaloneWindows64",
-      "height": { "sourceRole": "global-height", "width": 5760, "height": 2880, "processing": "adopted-float32-samples" },
-      "albedo": { "sourceRole": "global-albedo", "width": 4096, "height": 2048, "processing": "adopted-png" }
-    },
-    {
-      "id": "webgpu-standard",
-      "target": "WebGPU",
-      "generatedAtBuild": true,
-      "sourceProfile": "windows-standard",
-      "height": { "path": "Assets/Radial/PlanetSurfaceBuild/WebGpuStandard/MoonHeight2880x1440-meters.bytes", "width": 2880, "height": 1440, "processing": "box-2x2-float32-v1" },
-      "albedo": { "path": "Assets/Radial/PlanetSurfaceBuild/WebGpuStandard/MoonAlbedo2k.png", "width": 2048, "height": 1024, "processing": "box-2x2-rgb8-v1" },
-      "sharedIdentity": ["bodyId", "radiusMeters", "generation.seed", "generation.algorithmVersion", "rocks"]
+      "id": "moon-packs",
+      "path": "Assets/StreamingAssets/MoonPacks (untracked, generated)",
+      "generator": "Assets/Omni/Demos/Moon/Editor/MoonPackBuilder.cs (height from global-height, colour from MoonAlbedoPackBuilder and global-albedo)",
+      "consumers": ["Moon demo", "EarthToMoon (Windows and WebGPU players read them from StreamingAssets)"]
     }
   ],
   "developmentOriginals": [

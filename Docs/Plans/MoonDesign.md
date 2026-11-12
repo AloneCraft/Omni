@@ -31,7 +31,7 @@ VGのクラスタ移行は [共有indexの実装設計](VirtualGeometryIndexedTe
 
 ## データと出典
 
-- 元: `Assets/Omni/Demos/PlanetSurface/Data/lola-5760x2880-meters.bytes`(NASA LRO LOLA、SVS 4720、5760×2880、約 1.9 km/画素)。色は `Textures/LrocGlobal4k.png`(NASA LRO LROC)。NASA の公開データ。出典は HUD に表示する。
+- 元: `Assets/Omni/Demos/Moon/Data/lola-5760x2880-meters.bytes`(2026-11-12 に旧 PlanetSurface から移した。EarthToMoon と CosmicScale も使う)(NASA LRO LOLA、SVS 4720、5760×2880、約 1.9 km/画素)。色は `Textures/LrocGlobal4k.png`(NASA LRO LROC)。NASA の公開データ。出典は HUD に表示する。
 - 色の pack: 面ごとに 1 ファイル、階層 0〜4(各面 341 タイル)、**実測 6 ファイルで 17.07 MB**(1 タイル 8.7 KB の BC1。元の LROC 4k = 4096×2048 は階層 4 のタイルの 128 画素/Cell に対して約 2 倍の余裕がある)。
 - pack: 立方体の面ごとに 1 ファイル(`moon-height-f0..5.otp`)、階層 0〜4 の全 Cell(各面 341 Cell)。高さは 0.5 m 刻みの int16 を左隣との差で並べて Deflate。**実測: 6 ファイルで 13.7 MB**(1 Cell あたり約 7 KB)。生成物なので `Assets/StreamingAssets/MoonPacks` は追跡しない(`.gitignore`)。
 - 1 Cell の情報量は元データの分解能が決める: 予測器(左、平面、MED、平均、2 次)を実データで比べても、圧縮は 12% 縮む程度で、サイズはほぼ変わらない(2026-10-19 の実測)。サイズは階層ごとに約 4 倍(推定: 階層 5 で約 55 MB、6 で約 220 MB、7 で約 880 MB)。
