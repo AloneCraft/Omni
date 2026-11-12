@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using Omni.PlanetSurface;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -27,10 +26,10 @@ namespace Omni.EarthToMoon.Editor{
         public static readonly string ScenePath=Folder+"/EarthToMoon.unity";
         /// <summary>月面の共有資産（Omni.PlanetSurface。定義・材質・基礎データ・詳細計算）の置き場です。ここへは書き込みません。</summary>
         public const string PlanetSurfaceFolder="Assets/Omni/Demos/PlanetSurface";
-        public const string MoonDefinitionPath=PlanetSurfaceFolder+"/Configuration/MoonProcedural.asset";
+        /// <summary>月のパックの読み込みの設定(Moon デモと共有。月全体の標高は Moon デモと同じパックを読みます)。</summary>
+        public const string MoonStreamingSettingsPath="Assets/Omni/Demos/Moon/Configuration/MoonStreamingSettings.asset";
         public const string MoonRegionalPath=PlanetSurfaceFolder+"/Data/sldem-0n-0e-344x344-meters.bytes";
         public const string MoonRegionalHash="b0626f4be0f50ed008fa3ec2ba89b03093f35b89c434625cdde105cda79e8e06";
-        public const string MoonDetailShaderPath=PlanetSurfaceFolder+"/Runtime/SurfaceDetail.compute";
         /// <summary>月面LOD準備前に表示する立方体球の1面あたりの分割数です。</summary>
         private static Material s_White,s_Dark,s_FoundationCyan,s_Amber,s_Blue,s_Glass;
 
@@ -102,7 +101,7 @@ namespace Omni.EarthToMoon.Editor{
             int ribbons=Tether(world,false)+Tether(world,true);
             // 月。VG(Virtual Geometry)の地形(PlanetHeightTerrainSource)で描きます。準備前の代替の球(MoonFallback_*)はありません。
             // MoonRootは月と同じ位置・向きの倍率1のLogical Transformで、Cellの位置はLogicalの原点からの差で求めます。
-            var moonRoot=Root(world,"MoonRoot",EarthToMoonMath.MoonCenter,EarthToMoonRideModel.MoonRotation);
+            var moonRoot=Root(world,"MoonRoot",EarthToMoonMath.MoonCenter,EarthToMoonRideModel.MoonBodyRotation);
             if(moonRoot.GetComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>()==null){moonRoot.gameObject.AddComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>();}
             if(moonRoot.GetComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>()==null){moonRoot.gameObject.AddComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>();}
             var surfaceFrame=Root(world,"MoonSurfaceFrame",EarthToMoonRideModel.MoonPoint(0,0,0),EarthToMoonRideModel.MoonRotation);
@@ -112,7 +111,7 @@ namespace Omni.EarthToMoon.Editor{
             Camera camera=ConfigureCamera(cameraPose.gameObject);
             ConfigureMoonPool(moonRoot.GetComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>());
             var moonSurface=moonRoot.GetComponent<EarthToMoonMoonSurface>();if(moonSurface==null){moonSurface=moonRoot.gameObject.AddComponent<EarthToMoonMoonSurface>();}
-            moonSurface.Configure(Load<PlanetSurfaceDefinition>(MoonDefinitionPath),LunarTerrainMaterial(),LunarMaterial(),cameraPose,Load<TextAsset>(MoonRegionalPath),MoonRegionalHash,Load<TextAsset>(Folder+"/Data/moon-rock-shapes.json"));
+            moonSurface.Configure(Load<Omni.Moon.MoonStreamingSettings>(MoonStreamingSettingsPath),LunarTerrainMaterial(),LunarMaterial(),cameraPose,Load<TextAsset>(MoonRegionalPath),MoonRegionalHash,Load<TextAsset>(Folder+"/Data/moon-rock-shapes.json"));
             EditorUtility.SetDirty(moonSurface);
             var earthSurface=earthRoot.GetComponent<EarthToMoonEarthSurface>();if(earthSurface==null){earthSurface=earthRoot.gameObject.AddComponent<EarthToMoonEarthSurface>();}
             earthSurface.Configure(Load<TextAsset>(EarthHeightPath),EarthHeightWidth,EarthHeightRows,earthMaterial,cameraPose,islandHeights,islandHash);
@@ -245,17 +244,24 @@ namespace Omni.EarthToMoon.Editor{
         /// <summary>
         /// 保存済みのEarthToMoon.unityの月(MoonRoot)を、VGの地形へ直接更新します(月の代替の球MoonFallback_*を消し、PlanetHeightTerrainSource・OmniPlanetPlacementを足し、
         /// EarthToMoonMoonSurfaceを組み直す)。Build()はSceneの全体を作り直すので、島の元データ(Tools/PrepareEarthToMoonIsland.py)が無い環境では走りません。
-        /// その代わり、月だけを更新できます。Build()の月の組み立て(Populate)と同じ結果になります。
+        /// その代わり、月だけを更新できます。Build()の月の組み立て(Populate)と同じ結果になります(MoonRoot の回転は EarthToMoonRideModel.MoonBodyRotation)。
+        /// 共有のEditorで開いているSceneを置き換えないよう、EarthToMoon.unityは追加で開き、開いていなかった場合は保存後に閉じます。
         /// </summary>
         public static string ApplyMoonTerrain(){
-            Scene scene=EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Single);
-            var director=UnityEngine.Object.FindAnyObjectByType<EarthToMoonDirector>();
+            Scene scene=SceneManager.GetSceneByPath(ScenePath);
+            bool opened=false;
+            if(!scene.IsValid()||!scene.isLoaded){scene=EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Additive);opened=true;}
+            try{
+            EarthToMoonDirector director=null;
+            foreach(GameObject root in scene.GetRootGameObjects()){director=root.GetComponentInChildren<EarthToMoonDirector>(true);if(director!=null){break;}}
             if(director==null){throw new InvalidOperationException("EarthToMoonDirectorがSceneにありません。");}
             L.Transform moonRoot=null;
             foreach(L.Transform candidate in UnityEngine.Object.FindObjectsByType<L.Transform>(FindObjectsInactive.Include)){
                 if(candidate.name=="MoonRoot"&&candidate.gameObject.scene==scene){moonRoot=candidate;break;}
             }
             if(moonRoot==null){throw new InvalidOperationException("MoonRootがSceneにありません。");}
+            // 月のローカル座標は VG の向き(Moon デモのパックと同じ)。外から見た月の向きは変わらない。
+            moonRoot.LocalRotation=EarthToMoonMath.Rotation(EarthToMoonRideModel.MoonBodyRotation);moonRoot.SyncUnityTransform();
             int removed=0;
             for(int i=moonRoot.transform.childCount-1;i>=0;i--){
                 Transform child=moonRoot.transform.GetChild(i);
@@ -266,7 +272,7 @@ namespace Omni.EarthToMoon.Editor{
             if(moonRoot.GetComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>()==null){moonRoot.gameObject.AddComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>();}
             ConfigureMoonPool(moonRoot.GetComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>());
             var moonSurface=moonRoot.GetComponent<EarthToMoonMoonSurface>();if(moonSurface==null){moonSurface=moonRoot.gameObject.AddComponent<EarthToMoonMoonSurface>();}
-            moonSurface.Configure(Load<PlanetSurfaceDefinition>(MoonDefinitionPath),LunarTerrainMaterial(),LunarMaterial(),director.CameraPose,Load<TextAsset>(MoonRegionalPath),MoonRegionalHash,Load<TextAsset>(Folder+"/Data/moon-rock-shapes.json"));
+            moonSurface.Configure(Load<Omni.Moon.MoonStreamingSettings>(MoonStreamingSettingsPath),LunarTerrainMaterial(),LunarMaterial(),director.CameraPose,Load<TextAsset>(MoonRegionalPath),MoonRegionalHash,Load<TextAsset>(Folder+"/Data/moon-rock-shapes.json"));
             EditorUtility.SetDirty(moonSurface);
             EditorSceneManager.MarkSceneDirty(scene);
             if(!EditorSceneManager.SaveScene(scene)){throw new InvalidOperationException("Sceneを保存できません: "+ScenePath);}
@@ -278,7 +284,10 @@ namespace Omni.EarthToMoon.Editor{
                 global::VirtualizedGeometry.Editor.VirtualGeometryRendererSetup.EnsureFeature(rendererData);features++;
             }
             AssetDatabase.SaveAssets();
-            return "removedFallback="+removed+"; vgFeatureRenderers="+features+"; moon terrain applied";
+            return "removedFallback="+removed+"; vgFeatureRenderers="+features+"; moon terrain applied (body rotation + Moon packs)";
+            }finally{
+                if(opened&&scene.IsValid()&&scene.isLoaded){EditorSceneManager.CloseScene(scene,true);}
+            }
         }
         /// <summary>月の地形のCellのpool。降下は約1500個のCellを使うので、既定の1024では足りず(要求が割り当てられず描けない)、2048にします(頂点buffer約290 MB)。WebGPUはVG側が上限(128 MiB)に収まる数へ減らします。</summary>
         public const int MoonPoolCapacity=3072;

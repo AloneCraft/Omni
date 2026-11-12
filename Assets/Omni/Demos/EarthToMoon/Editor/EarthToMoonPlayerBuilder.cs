@@ -5,7 +5,6 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using Omni.Editor.Build;
-using Omni.PlanetSurface;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -43,12 +42,6 @@ namespace Omni.EarthToMoon.Editor{
         /// (当時はPC Highに開発用のRendererが入り、PC LowはDeferredでした。PC Lowは2026-10-01に削除しました)。
         /// </summary>
         public const string WindowsQualityLevel="PC High";
-        /// <summary>
-        /// WebGPU版の月の定義。元の定義(MoonProcedural)と設定は同じで、標高(LOLA 5760x2880、63MB)とアルベド(4k)だけを
-        /// 2880x1440と2kに縮めたもの(Earth to MoonのWebGPU版と共有、PlanetSurfaceBuildDataPipelineが生成)。
-        /// 縮めた分の細部は、表面LODの手続き的な詳細(SurfaceDetail.compute)と着陸地点付近の地域標高(SLDEM)が補います。
-        /// </summary>
-        public const string WebGpuMoonDefinitionPath="Assets/Radial/PlanetSurfaceBuild/WebGpuStandard/MoonProcedural.WebGpu.asset";
 
         /// <summary>バッチモード用の入口です(-executeMethod)。失敗したら終了コード1で終わります。</summary>
         public static void BuildWindowsCommandLine(){Run(BuildWindows);}
@@ -204,10 +197,10 @@ namespace Omni.EarthToMoon.Editor{
 
         /// <summary>このビルダーのBuildPlayerの実行中か(EarthToMoonBuildSsaoSynchronizerが見ます)。</summary>
         internal static bool Building{get;private set;}
-        /// <summary>このビルダーのWebGPU版を作っている間か(EarthToMoonWebGpuSceneDegraderが見ます)。</summary>
+        /// <summary>このビルダーのWebGPU版を作っている間か。</summary>
         internal static bool BuildingWebGpu{get;private set;}
         /// <summary>
-        /// 残すシェーダーの計算(OmniBuildShaderScope)へ渡す入力です。Sceneの依存(WebGPU版では差し替える月の定義の依存も)、
+        /// 残すシェーダーの計算(OmniBuildShaderScope)へ渡す入力です。Sceneの依存、
         /// 対象ビルドのURP資産、シェーダー自身のDependency/UsePass/Fallbackの宣言から、使うシェーダーを集めます。
         /// </summary>
         private static OmniBuildShaderRequest CreateShaderRequest(BuildTarget target){
@@ -217,7 +210,6 @@ namespace Omni.EarthToMoon.Editor{
             // 実行時に既定の材質を使うコードも無いので残さない(使うならSceneか実行時の名前検索の宣言の理由で残る)。
             var request=new OmniBuildShaderRequest{Label="EarthToMoonビルド",Target=target,SkipTerrainDetailShadersWhenNoDetails=true,StripUnclassifiedHidden=true};
             request.ScenePaths.Add(EarthToMoonSceneBuilder.ScenePath);
-            if(BuildingWebGpu){request.ExtraRootAssetPaths.Add(WebGpuMoonDefinitionPath);}
             return request;
         }
 
@@ -368,30 +360,6 @@ namespace Omni.EarthToMoon.Editor{
         public void OnProcessScene(Scene scene,BuildReport report){
             if(report==null||!EarthToMoonPlayerBuilder.Building){return;}
             EarthToMoonPlayerBuilder.SynchronizeSsao();
-        }
-    }
-
-    /// <summary>
-    /// EarthToMoonPlayerBuilderのWebGPU版のビルド中だけ、ビルド用のSceneのコピーで月の定義をWebGPU用(標高2880x1440、アルベド2k)へ差し替えます。
-    /// 元のScene資産は変えません。
-    /// </summary>
-    internal sealed class EarthToMoonWebGpuSceneDegrader:IProcessSceneWithReport{
-        public int callbackOrder=>-500;
-        public void OnProcessScene(Scene scene,BuildReport report){
-            if(report==null||!EarthToMoonPlayerBuilder.BuildingWebGpu){return;}
-            var definition=AssetDatabase.LoadAssetAtPath<PlanetSurfaceDefinition>(EarthToMoonPlayerBuilder.WebGpuMoonDefinitionPath);
-            if(definition==null){throw new BuildFailedException("WebGPU用の月の定義がありません: "+EarthToMoonPlayerBuilder.WebGpuMoonDefinitionPath);}
-            int swapped=0;
-            foreach(GameObject root in scene.GetRootGameObjects()){
-                foreach(EarthToMoonMoonSurface moon in root.GetComponentsInChildren<EarthToMoonMoonSurface>(true)){
-                    var serialized=new SerializedObject(moon);
-                    serialized.FindProperty("m_Definition").objectReferenceValue=definition;
-                    serialized.ApplyModifiedPropertiesWithoutUndo();
-                    swapped++;
-                }
-            }
-            if(swapped!=1){throw new BuildFailedException("月の表面が1つではありません("+swapped+"個)。");}
-            Debug.Log("[EarthToMoonビルド] 月の定義をWebGPU用(標高2880x1440、アルベド2k)へ差し替えました。細部は表面LODの手続き的な詳細が補います。");
         }
     }
 }

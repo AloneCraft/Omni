@@ -29,6 +29,12 @@ namespace Omni.EarthToMoon{
             return EarthToMoonMath.Local(radius*Math.Cos(lat)*Math.Cos(lon),radius*Math.Sin(lat),radius*Math.Cos(lat)*Math.Sin(lon));
         }
         public static readonly Q EarthRotation=Q.Euler(90,0,0),MoonRotation=Q.Euler(-90,0,0);
+        /// <summary>
+        /// 月の本体(MoonRoot)の向き。月のローカル座標は VG の向き(+X が到着地点 0N/0E、+Z が東経90度、+Y が北極。Moon デモのパックと同じ)で、
+        /// それを地上フレーム(<see cref="MoonRotation"/>の 上 = ローカル+Y、東 = +X、北 = +Z)へ合わせる回転です
+        /// (到着地点 → 地上の上、東経90度 → 東、北極 → 北)。外から見た月の位置と向きは 2026-11-12 より前と同じです。
+        /// </summary>
+        public static readonly Q MoonBodyRotation=MoonRotation*Q.LookRotation(new V(1,0,0),new V(0,0,1));
         public struct Pose{
             public L.Vector3 Position;
             public Q Rotation;

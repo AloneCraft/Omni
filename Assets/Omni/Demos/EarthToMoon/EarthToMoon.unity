@@ -5471,14 +5471,26 @@ MonoBehaviour:
   generationBudget: 32
   enableFrustumCulling: 1
   enableOcclusionCulling: 1
+  lodBudgetMode: 0
+  lodBudgetSignals: 7
+  indexedTerrain: 0
+  gpuTerrainRecords: 0
+  geomorph: 0
   targetPixels: 2
   hysteresis: 0.1
   maximumLevel: 16
   skirtQuads: 2
   horizonCulling: 1
+  errorMetric: 1
+  minimumGrazingSine: 0.1
+  gpuGenerationShader: {fileID: 0}
+  maximumGpuInFlightCells: 256
+  packedTerrain: 0
+  exactTerrainSlots: 1024
   radius: 1737400
   heightShiftThreshold: 1024
   buildMillisecondsPerFrame: 4
+  gridQuads: 64
   workerCount: 6
 --- !u!1 &112833672
 GameObject:
@@ -70205,13 +70217,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 196fb093912afb648b0da1774620056d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonMoonSurface
-  m_Definition: {fileID: 11400000, guid: 79f09722c846f56428634b9c39219e24, type: 2}
   m_Material: {fileID: 2100000, guid: d17bd043a2e31d146b474915ff7f51aa, type: 2}
   m_RockMaterial: {fileID: 2100000, guid: ba58f20694805fc4a82d93931cc288fa, type: 2}
   m_Viewer: {fileID: 1449257935}
   m_RegionalHeight: {fileID: 4900000, guid: e2b77644b1f17644aac3e2299d5e72b9, type: 3}
   m_RegionalDataHash: b0626f4be0f50ed008fa3ec2ba89b03093f35b89c434625cdde105cda79e8e06
   m_RockShapes: {fileID: 4900000, guid: 169afecd97b886549a6fffb4c77ae466, type: 3}
+  m_StreamingSettings: {fileID: 11400000, guid: e28502b3d38688147a8d835547f36394, type: 2}
 --- !u!4 &1410715208
 Transform:
   m_ObjectHideFlags: 0
@@ -70220,7 +70232,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1410715206}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.7071068, y: 0, z: 0, w: 0.7071068}
+  m_LocalRotation: {x: 0, y: 0.7071068, z: 0, w: 0.7071068}
   m_LocalPosition: {x: 0, y: 0, z: 384400000}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -70242,8 +70254,8 @@ MonoBehaviour:
   m_PositionX: 000000000000000000000000000000000000000000000000q
   m_PositionY: 000000000000000000000000000000000000000000000000q
   m_PositionZ: 000000000000000000000000807ae9160000000000000000q
-  m_RotationX: 40006724939da0e9de66880133c3bed2q
-  m_RotationY: 00000000000000000000000000000000q
+  m_RotationX: 00000000000000000000000000000000q
+  m_RotationY: c0ff98db6c625f16219977fecc3c412dq
   m_RotationZ: 00000000000000000000000000000000q
   m_RotationW: c0ff98db6c625f16219977fecc3c412dq
   m_ScaleX: 000000000000000000000000010000000000000000000000q
@@ -70292,14 +70304,26 @@ MonoBehaviour:
   generationBudget: 32
   enableFrustumCulling: 1
   enableOcclusionCulling: 1
+  lodBudgetMode: 0
+  lodBudgetSignals: 7
+  indexedTerrain: 0
+  gpuTerrainRecords: 0
+  geomorph: 0
   targetPixels: 2
   hysteresis: 0.1
   maximumLevel: 16
   skirtQuads: 2
   horizonCulling: 1
+  errorMetric: 1
+  minimumGrazingSine: 0.1
+  gpuGenerationShader: {fileID: 0}
+  maximumGpuInFlightCells: 256
+  packedTerrain: 0
+  exactTerrainSlots: 1024
   radius: 1737400
   heightShiftThreshold: 1024
   buildMillisecondsPerFrame: 4
+  gridQuads: 64
   workerCount: 6
 --- !u!1 &1411119821
 GameObject:

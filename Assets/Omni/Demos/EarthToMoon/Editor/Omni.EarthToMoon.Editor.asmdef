@@ -3,10 +3,10 @@
     "rootNamespace": "Omni.EarthToMoon.Editor",
     "references": [
         "Omni.EarthToMoon.Runtime",
+        "Omni.Moon.Runtime",
         "Radial.Runtime",
         "Omni.Sequencer.Runtime",
         "Omni.Celestial.Core",
-        "Omni.PlanetSurface.Runtime",
         "Omni.Experimental.VirtualGeometry.Editor",
         "Omni.Experimental.VirtualGeometry.Runtime",
         "Omni.BatchRendering.Runtime",

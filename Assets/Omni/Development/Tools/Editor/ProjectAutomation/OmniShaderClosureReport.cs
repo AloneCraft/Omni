@@ -37,8 +37,9 @@ internal static class OmniShaderClosureReport
             Analyze(new[] { scene }, Array.Empty<string>(), true))));
         text.AppendLine(Report("EarthToMoon(Windows)", Analyze(
             new[] { EarthToMoonSceneBuilder.ScenePath }, Array.Empty<string>())));
+        // WebGPU 版も Windows 版と同じ Scene(2026-11-12 から月の定義を差し替えない。月の標高は Moon デモのパックを読む)。
         text.AppendLine(Report("EarthToMoon(WebGPU)", Analyze(
-            new[] { EarthToMoonSceneBuilder.ScenePath }, new[] { EarthToMoonPlayerBuilder.WebGpuMoonDefinitionPath })));
+            new[] { EarthToMoonSceneBuilder.ScenePath }, Array.Empty<string>())));
         text.AppendLine(Report("SolarSystem", Analyze(
             new[] { SolarSystemSceneBuilder.ScenePath }, Array.Empty<string>())));
         string path = OutputDirectory + "/closure-report.txt";

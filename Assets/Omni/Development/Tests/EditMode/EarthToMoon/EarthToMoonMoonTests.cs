@@ -36,6 +36,21 @@ namespace Omni.EarthToMoon.Tests{
         }
 
         [Test]
+        public void MoonBodyRotationKeepsTheArrivalSiteAndTheMoonFacing(){
+            // 月の本体(MoonRoot)のローカル座標は VG の向き(+X 到着地点 0N/0E、+Z 東経90度、+Y 北極)。
+            // 地上フレーム(MoonRotation)の 上・東・北 と、月の本体の 到着地点・東経90度・北極 が同じ向きを指す(外から見た月の向きは 2026-11-12 より前と同じ)。
+            Quaternion body=EarthToMoonRideModel.MoonBodyRotation,ground=EarthToMoonRideModel.MoonRotation;
+            Vector3 Local(global::VirtualGeometry.World.PlanetDouble3 v)=>new Vector3((float)v.X,(float)v.Y,(float)v.Z);
+            Assert.That(Vector3.Distance(body*Local(EarthToMoonMoonHeightSource.Up),ground*Vector3.up),Is.LessThan(1e-6f));
+            Assert.That(Vector3.Distance(body*Local(EarthToMoonMoonHeightSource.East),ground*Vector3.right),Is.LessThan(1e-6f));
+            Assert.That(Vector3.Distance(body*Local(EarthToMoonMoonHeightSource.North),ground*Vector3.forward),Is.LessThan(1e-6f));
+            // 到着地点は、VG の正距円筒の向き(Moon デモのパック)で経度 0・緯度 0。
+            var up=EarthToMoonMoonHeightSource.Up;
+            Assert.That(Math.Atan2(up.Z,up.X),Is.EqualTo(0).Within(1e-12));
+            Assert.That(Math.Asin(up.Y),Is.EqualTo(0).Within(1e-12));
+        }
+
+        [Test]
         public void ParseRockShapes(){
             var file=AssetDatabase.LoadAssetAtPath<TextAsset>(EarthToMoonSceneBuilder.Folder+"/Data/moon-rock-shapes.json");
             Vector3[][] shapes=EarthToMoonMoonSurface.ParseRockShapes(file);

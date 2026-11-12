@@ -222,8 +222,9 @@ namespace Omni.EarthToMoon{
                     this.shape[i]=center+tangent*(c*x+s*z)+normal*(p.Y*scale*0.65)+side*(-s*x+c*z);
                 }
             }
-            Vector2 colorUv=new((float)(Math.Atan2(direction.X,direction.Y)/(2*Math.PI)+0.5),
-                (float)(Math.Asin(Math.Clamp(direction.Z,-1,1))/Math.PI+0.5));
+            // 月の画像のUV(equirect)。月の局所は VG の向き(+Y 北極、+X 経度0、+Z 東経90度。LunarTerrainVG の E2MoonUvFromDirection と同じ式)。
+            Vector2 colorUv=new((float)(Math.Atan2(direction.Z,direction.X)/(2*Math.PI)+0.5),
+                (float)(Math.Asin(Math.Clamp(direction.Y,-1,1))/Math.PI+0.5));
             for(int face=0;face<60;face+=3){
                 PlanetDouble3 a=this.shape[Faces[face]],b=this.shape[Faces[face+1]],d=this.shape[Faces[face+2]];
                 PlanetDouble3 n=PlanetDouble3.Cross(b-a,d-a).Normalized;

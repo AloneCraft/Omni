@@ -144,12 +144,13 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
             // VGがCellごとにMaterialPropertyBlockで書く値(PlanetLayerSource.WriteCellProperties)。xyz = Cellの原点の外向きの単位方向(月の局所)、w = 月の中心からの距離。
             float4 _PlanetCellUp;
 
-            // 月の画像のUV(equirect。u = atan2(x, y) / 2π + 0.5、v = asin(z) / π + 0.5。月の局所は+Zが北極、+Yが経度0)を方向から求めます。
+            // 月の画像のUV(equirect。u = atan2(z, x) / 2π + 0.5、v = asin(y) / π + 0.5)を方向から求めます。
+            // 月の局所は VG の向き(+Y が北極、+X が経度0、+Z が東経90度。Moon デモのパックと同じ。2026-11-12 より前は +Z が北極、+Y が経度0)。
             // 経度の継ぎ目(uが1から0へ跳ぶ所)でミップが最も粗くならないよう、継ぎ目を反対側へ移したuと比べて画面上の変化が小さい方を使います。
             float2 E2MoonUvFromDirection(float3 direction)
             {
-                float u = atan2(direction.x, direction.y) / (2.0 * PI) + 0.5;
-                float v = asin(clamp(direction.z, -1.0, 1.0)) / PI + 0.5;
+                float u = atan2(direction.z, direction.x) / (2.0 * PI) + 0.5;
+                float v = asin(clamp(direction.y, -1.0, 1.0)) / PI + 0.5;
                 float wrapped = frac(u + 0.5) - 0.5;
                 return float2(fwidth(u) <= fwidth(wrapped) + 1e-6 ? u : wrapped, v);
             }

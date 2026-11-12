@@ -307,13 +307,11 @@ namespace Omni.EarthToMoon.Editor{
 
         /// <summary>
         /// EarthToMoonの実行時に確認する既存テスト(完全修飾名)。Scene許可リスト化した契約テストと、
-        /// 共有coreのSurfacePatchBuilder(EarthToMoonの月面が頂点法線用の高さのopt-inを使う)のテストです。
+        /// 月面の高さを組み立てるVGの部品(重ね書きの層、長い波の除去、地面の上に保つ計算)のテストです。
+        /// (2026-11-12 まで並べていた PlanetSurface の SurfacePatchBuilderTests は、部品ごと消えていて 0 件で流れていた。)
         /// </summary>
         private static readonly string[] RelatedTests={"Omni.Editor.Tests.OmniProductSceneLayoutTests.ProductDemoScenesAreAllowListedAndStandardShadersStayInVerification",
-            "Omni.PlanetSurface.Tests.SurfacePatchBuilderTests.Step_EvaluatesAtMostOneVertexAndCannotPublishIncompleteMesh",
-            "Omni.PlanetSurface.Tests.SurfacePatchBuilderTests.InvalidKey_IsRejectedBeforeHeightEvaluation",
-            "Omni.PlanetSurface.Tests.SurfacePatchBuilderTests.IndependentFaceEdges_HaveMatchingPositionsAndNormals",
-            "Omni.PlanetSurface.Tests.SurfacePatchBuilderTests.ShadingHeightSource_NormalsUseShadingHeightAndPositionsUseShape"};
+            "VirtualGeometry.Omni.Tests.PlanetLayeredHeightProviderTests"};
 
         /// <summary>
         /// Omni.EarthToMoon.Testsの全テストと関連する既存契約テストだけをEditModeで実行し、完了時にresponse.txtへ件数と失敗を書きます。
