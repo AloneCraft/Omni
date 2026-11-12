@@ -87,7 +87,7 @@ URP のカスケード影（PC High: 2048 四方を 4 段、範囲 50 m）では
 ## 分かっている異常・まだ確かめていないこと
 
 - **Windows Player では、まだ使えない**(2026-11-12 の受入 `Logs/EarthToMoon/Player/d3d12-2026-11-12T12-41-41-459Z`、複製プロジェクトの Mono ビルド。不合格)。
-  - **施設と乗り物が青一色になる**(月面の近く。仮想シャドウマップが働く区間だけ)。標準の受け手(URP Lit・Radial Lit)は、キーワード `_MAIN_LIGHT_SHADOWS_SCREEN` の組み合わせで影を受ける。URP は、Renderer に有効な URP の ScreenSpaceShadows Feature が無いと、この組み合わせを Player から外す(`ShaderBuildPreprocessor.cs` と `ShaderScriptableStripper.cs`)。Editor は組み合わせをその場で作るので起きない。月面の地形(`LunarTerrainVG`)は自前のキーワードで直接引くので影響を受けない。対処は未実装。
+  - **(解消)施設と乗り物が青一色になる**(月面の近く。仮想シャドウマップが働く区間だけ)。標準の受け手(URP Lit・Radial Lit)は、キーワード `_MAIN_LIGHT_SHADOWS_SCREEN` の組み合わせで影を受ける。URP は、ビルドに入る URP 資産の Renderer のどれにも有効な URP の ScreenSpaceShadows Feature が無いと、この組み合わせを Player から外す(`ShaderBuildPreprocessor.cs` と `ShaderScriptableStripper.cs`)。Editor は組み合わせをその場で作るので起きない。対処: 仮想シャドウマップを使う Player のビルダーは `OmniVirtualShadowVariantsBuildScope.Begin(target)` で囲む(ビルドの間だけ、有効な ScreenSpaceShadows Feature だけを持つ、どのカメラも使わない Renderer を URP 資産へ足す。実行時の描画は変わらない)。EarthToMoon のビルダーに入れ、降下の 328 秒の画面で施設と乗り物が正しく描かれることを確かめた。組み合わせが増えるので、ビルドのメモリと時間が増える(月面の地形の Shader で 3,840 通り。出力は 781.7 MB → 806.2 MB)。
   - **重い**。通し再生の 300 秒以降(月面の近く)が p95 25.0〜28.9 ms(GPU p95 24.8〜28.9 ms)。それ以前の区間は p95 7.5〜13.5 ms。全体は p95 12.18 ms(合格)、p99 23.21 ms(不合格、目安 20 ms)。組み込む前の同じ受入は p95 11.34 ms・p99 14.21 ms。どの処理が重いか(ページの描画・写し・画面の引き方)は、まだ切り分けていない。
   - ショット S1・S3・W1・C1・S8 は NaN/Inf 0、Player 側のエラー 0。
 

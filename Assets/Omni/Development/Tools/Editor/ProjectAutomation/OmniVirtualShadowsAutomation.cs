@@ -69,6 +69,13 @@ namespace Omni.Development.Editor{
                 Shader.SetGlobalFloat("_VsmDebug",float.Parse(text.Substring(6),CultureInfo.InvariantCulture));
                 return "debug="+text.Substring(6);
             }
+            if(text.StartsWith("skip:",StringComparison.Ordinal)){
+                // 重さの切り分け: 1 = 要求のパスを止める、2 = ページを描かない、4 = 描き直しを止める、8 = 仮想シャドウマップ全体を止める(URP の影)。和で指定。
+                int skip=int.Parse(text.Substring(5),CultureInfo.InvariantCulture);
+                OmniVirtualShadowsFeature.DiagnosticSkip=skip&7;
+                OmniVirtualShadowsFeature.SuppressForComparison=(skip&8)!=0;
+                return "skip="+skip;
+            }
             switch(text){
                 case "install":return Install();
                 case "build":return LightingVerificationSceneBuilder.BuildVirtualShadows();

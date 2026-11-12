@@ -151,6 +151,9 @@ namespace Omni.EarthToMoon.Editor{
             try{
                 // デモのカメラは Forward+ の Renderer だけを使うので、ビルドの間だけ URP 資産の Forward の Renderer も Forward+ にして、
                 // Lit 系の Forward 用の組合せを入れない(OmniForwardPlusOnlyBuildScope)。
+                // 月面は仮想シャドウマップを使う。標準の受け手(施設・乗り物)が影を受ける Shader の組合せを、Player に残す
+                // (OmniVirtualShadowVariantsBuildScope。残さないと、月面の近くで施設と乗り物が青一色になる)。
+                using(OmniVirtualShadowVariantsBuildScope.Begin(target))
                 using(OmniForwardPlusOnlyBuildScope.Begin(target,new[]{EarthToMoonSceneBuilder.ScenePath}))
                 using(OmniBuildShaderScope.Begin(CreateShaderRequest(target))){
                     report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{

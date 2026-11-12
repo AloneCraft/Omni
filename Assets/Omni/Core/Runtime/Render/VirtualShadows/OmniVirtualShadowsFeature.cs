@@ -24,7 +24,7 @@ namespace Omni{
         [SerializeField]private Shader m_Shader;
         [Tooltip("全ての Scene で使う。オフなら、OmniVirtualShadowsSceneSwitch がある Scene だけで使う。")]
         [SerializeField]private bool m_EnabledByDefault=false;
-        [Tooltip("1 フレームに描くページの上限。")]
+        [Tooltip("1 フレームに描くページの上限(足りないページと古いページ)。ページはタイル(16×16 ページ)にまとめて描くので、重さはページ数よりタイル数で決まる。少ないと、近づいたときに細かい影が出るまで時間がかかる。")]
         [SerializeField]private int m_PagesPerFrame=64;
         [Tooltip("要求されたページの半分以上がまだ無いとき(起動直後、カメラが飛んだ直後)は、上限を外して 1 フレームで描き切る。オフなら、常に上限まで(影が徐々に出る)。")]
         [SerializeField]private bool m_BurstWhenMostlyMissing=true;
@@ -64,6 +64,7 @@ namespace Omni{
         public static void ClearStatistics(){LastStatistics=default;}
 
         public override void Create(){
+            ReadDiagnosticArguments();
             if(!s_KeywordsCreated){
                 s_MainLightShadows=GlobalKeyword.Create("_MAIN_LIGHT_SHADOWS");
                 s_MainLightShadowCascades=GlobalKeyword.Create("_MAIN_LIGHT_SHADOWS_CASCADE");
@@ -123,6 +124,37 @@ namespace Omni{
 
         /// <summary>検証用: true の間は使わない(URP のカスケード影と比べる)。</summary>
         public static bool SuppressForComparison{get;set;}
+        /// <summary>
+        /// 検証用: 重さの切り分けのために、処理を個別に止める(ビットの和)。1 = ページの要求(画面を走らせて印を付けるパス)を止める。
+        /// 2 = ページを描かない(計画はする)。4 = 順番の描き直しと、動く物の描き直しを止める。0 = 通常。
+        /// </summary>
+        public static int DiagnosticSkip{get;set;}
+        /// <summary>診断用: 直近 60 フレームの平均のフレーム時間(ms)。</summary>
+        public static float AverageFrameMs{get;private set;}
+        private static readonly float[] s_FrameMs=new float[60];
+        private static int s_FrameMsIndex,s_FrameMsFrame=-1;
+        // 検証用(Player でも使える): 起動引数で処理を止めて、重さを同じ Player・同じ視点で比べる。
+        // -omni-vsm-off = 仮想シャドウマップを使わない(URP のカスケード影)。-omni-vsm-skip <N> = DiagnosticSkip(1 = 要求、2 = ページの描画、4 = 描き直し。和)。
+        // 実行中に切り替えると比べにくい(切り替えの直後は揃っていない)ので、起動のときに 1 回だけ読む。
+        private static bool s_ArgumentsChecked;
+        private static void ReadDiagnosticArguments(){
+            if(s_ArgumentsChecked){return;}
+            s_ArgumentsChecked=true;
+            string[] arguments=Environment.GetCommandLineArgs();
+            for(int i=0;i<arguments.Length;i++){
+                if(arguments[i]=="-omni-vsm-off"){SuppressForComparison=true;}
+                if(arguments[i]=="-omni-vsm-skip"&&i+1<arguments.Length&&int.TryParse(arguments[i+1],out int skip)){DiagnosticSkip=skip&7;}
+            }
+        }
+
+        private static void RecordFrameTime(){
+            if(Time.frameCount==s_FrameMsFrame){return;}
+            s_FrameMsFrame=Time.frameCount;
+
+            s_FrameMs[s_FrameMsIndex]=Time.unscaledDeltaTime*1000f;s_FrameMsIndex=(s_FrameMsIndex+1)%s_FrameMs.Length;
+            float sum=0;foreach(float v in s_FrameMs){sum+=v;}
+            AverageFrameMs=sum/s_FrameMs.Length;
+        }
 
         private bool Enabled=>!SuppressForComparison&&(this.m_EnabledByDefault||OmniVirtualShadowsSceneSwitch.ActiveCount>0);
 
@@ -179,13 +211,13 @@ namespace Omni{
             state.LastAnchor=anchor;state.HasLast=true;
             state.Clipmap.Update(latticeAnchor,state.LastLight);
             if(!state.Clipmap.IsValid){return;}
-            InvalidateDynamicCasters(state,new ShadowVector3d(chunkX*LatticeChunkMeters,chunkY*LatticeChunkMeters,chunkZ*LatticeChunkMeters),chunkChanged);
+            if((DiagnosticSkip&4)==0){InvalidateDynamicCasters(state,new ShadowVector3d(chunkX*LatticeChunkMeters,chunkY*LatticeChunkMeters,chunkZ*LatticeChunkMeters),chunkChanged);}
             for(int k=0;k<settings.Levels;k++){ref readonly var level=ref state.Clipmap.GetLevel(k);state.WindowX[k]=level.WindowX;state.WindowY[k]=level.WindowY;}
             if(state.HasPending){
                 state.Cache.SetRequests(state.PendingBits,state.PendingWindowX,state.PendingWindowY);state.HasPending=false;
                 UpdateLevelBias(state,settings.PhysicalPageCount);
             }
-            foreach(var request in state.Cache.Plan(Mathf.Max(0,this.m_RefreshPagesPerFrame),this.m_BurstWhenMostlyMissing)){
+            foreach(var request in state.Cache.Plan((DiagnosticSkip&4)!=0?0:Mathf.Max(0,this.m_RefreshPagesPerFrame),this.m_BurstWhenMostlyMissing)){
                 var key=request.Key;
                 long pageX=key.X-state.WindowX[key.Level],pageY=key.Y-state.WindowY[key.Level];
                 if(pageX<0||pageY<0||pageX>=settings.PagesPerAxis||pageY>=settings.PagesPerAxis){continue;}
@@ -346,6 +378,8 @@ namespace Omni{
 
         public override void AddRenderPasses(ScriptableRenderer renderer,ref RenderingData renderingData){
             Camera camera=renderingData.cameraData.camera;
+            // フレーム時間の記録は、仮想シャドウマップを止めている間も続ける(止めた場合と比べるため)。
+            if(camera!=null&&camera.cameraType==CameraType.Game&&camera==Camera.main){RecordFrameTime();}
             if(!IsTarget(camera)){return;}
             if(!renderingData.shadowData.supportsMainLightShadows||renderingData.lightData.mainLightIndex<0){return;}
             string reason=this.UnsupportedReason();
@@ -355,8 +389,10 @@ namespace Omni{
             this.m_ScreenPass.ConfigureInput(ScriptableRenderPassInput.Depth);
             renderer.EnqueuePass(this.m_PagePass);
             renderer.EnqueuePass(this.m_ScreenPass);
-            this.m_RequestPass.ConfigureInput(ScriptableRenderPassInput.Depth);
-            renderer.EnqueuePass(this.m_RequestPass);
+            if((DiagnosticSkip&1)==0){
+                this.m_RequestPass.ConfigureInput(ScriptableRenderPassInput.Depth);
+                renderer.EnqueuePass(this.m_RequestPass);
+            }
             renderer.EnqueuePass(this.m_PostPass);
         }
 
@@ -458,7 +494,7 @@ namespace Omni{
                     builder.UseTexture(scratch,AccessFlags.ReadWrite);
                     int perAxis=settings.PhysicalPagesPerAxis,pageTexels=settings.PageTexels,tilePages=State.TilePages;
                     data.ScratchTexels=tilePages*pageTexels;
-                    if(plan.Count>0&&state.CullLightIndex>=0){
+                    if(plan.Count>0&&state.CullLightIndex>=0&&(DiagnosticSkip&2)==0){
                         var drawing=new ShadowDrawingSettings(state.Cull,state.CullLightIndex){
                             objectsFilter=ShadowObjectsFilter.AllObjects,splitIndex=0,useRenderingLayerMaskTest=UniversalRenderPipeline.asset.useRenderingLayers};
                         // 物の Unity の座標から描くため、基準点(カメラ)への平行移動を掛ける。
@@ -790,6 +826,6 @@ namespace Omni{
             this.UsedPages=used;this.RequestedPages=requested;this.RenderedPages=rendered;this.PendingPages=pending;this.HasCasterCulling=hasCull;
             this.Anchor=anchor;this.CameraPosition=cameraPosition;
         }
-        public override string ToString()=>$"vsm used={this.UsedPages} requested={this.RequestedPages} rendered={this.RenderedPages} tiles={this.Tiles} frameMs={this.FrameMs:0.0} dynamicStale={this.DynamicStalePages} pending={this.PendingPages} bias={this.LevelBias} cull={this.HasCasterCulling} anchor={this.Anchor.ToString("F3")} camera={this.CameraPosition.ToString("F3")} levels=[{this.RequestedByLevel}]";
+        public override string ToString()=>$"vsm used={this.UsedPages} requested={this.RequestedPages} rendered={this.RenderedPages} tiles={this.Tiles} frameMs={this.FrameMs:0.0} averageMs={OmniVirtualShadowsFeature.AverageFrameMs:0.0} dynamicStale={this.DynamicStalePages} pending={this.PendingPages} bias={this.LevelBias} cull={this.HasCasterCulling} anchor={this.Anchor.ToString("F3")} camera={this.CameraPosition.ToString("F3")} levels=[{this.RequestedByLevel}]";
     }
 }
