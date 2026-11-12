@@ -102,18 +102,24 @@ namespace VirtualGeometry.Streaming{
 
         [ThreadStatic] private static int[] s_FaceOrder;
 
-        public double SampleHeightMeters(double unitX,double unitY,double unitZ,double spacingMeters){
-            int level=this.source.MaximumLevel;
+        public double SampleHeightMeters(double unitX,double unitY,double unitZ,double spacingMeters)=>
+            SampleGrids(this.source,this.source.Layer,this.source.MaximumLevel,unitX,unitY,unitZ);
+
+        /// <summary>
+        /// 階層 level の格子(lookup が持つもの)から、方向の高さを双三次補間で返す。どの格子も持っていなければ NaN。
+        /// <see cref="StreamedPlanetHeightProvider"/> と <see cref="ResidentCellHeights"/> が同じ補間を使う。
+        /// </summary>
+        internal static double SampleGrids(ICellGridLookup lookup,uint layer,int level,double unitX,double unitY,double unitZ){
             int[] order=s_FaceOrder??=new int[CubeSphere.FaceCount];
             int faces=CubeGridMap.FacesNearestFirst(unitX,unitY,unitZ,order);
             // 近い面から順に、確保してある格子を探す。外周 1 周が隣の面へ張り出した点は、元の面の座標(面の外側へ延ばした値)で引ける。
             for(int i=0;i<faces;i++){
-                if(this.TrySampleOnFace(unitX,unitY,unitZ,order[i],level,out double height)){return height;}
+                if(TrySampleOnFace(lookup,layer,unitX,unitY,unitZ,order[i],level,out double height)){return height;}
             }
             return double.NaN;
         }
 
-        private bool TrySampleOnFace(double unitX,double unitY,double unitZ,int face,int level,out double height){
+        private static bool TrySampleOnFace(ICellGridLookup lookup,uint layer,double unitX,double unitY,double unitZ,int face,int level,out double height){
             height=double.NaN;
             if(!CubeGridMap.TryExtendedGrid(unitX,unitY,unitZ,face,level,PlanetLayerSource.CellQuads,out double gridU,out double gridV)){return false;}
             int quads=PlanetLayerSource.CellQuads;
@@ -132,8 +138,8 @@ namespace VirtualGeometry.Streaming{
                     if(cx<0||cx>last){continue;}
                     double gu=gridU-cx*quads;
                     if(gu<-1||gu>quads+1){continue;}
-                    var key=new StreamKey(this.source.Layer,face,level,(uint)cx,(uint)cy);
-                    if(!this.source.TryGetPinned(in key,out CellHeightGrid grid)){continue;}
+                    var key=new StreamKey(layer,face,level,(uint)cx,(uint)cy);
+                    if(!lookup.TryGetGrid(in key,out CellHeightGrid grid)){continue;}
                     height=Interpolate(grid,gu,gv);
                     return true;
                 }

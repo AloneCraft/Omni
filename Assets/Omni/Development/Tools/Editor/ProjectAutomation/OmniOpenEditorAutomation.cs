@@ -1313,6 +1313,27 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            // Moon のテストを名前（クラスかメソッドの完全修飾名）で絞る。[Explicit] の測定もこの入口で名前を指定して動かす。
+            const string filteredMoonPrefix = "run-moon-tests:";
+            if (command.StartsWith(filteredMoonPrefix, StringComparison.Ordinal))
+            {
+                string testName = command.Substring(filteredMoonPrefix.Length).Trim();
+                if (!testName.StartsWith("Omni.Moon.Tests.", StringComparison.Ordinal) ||
+                    !IsValidAbortActiveTestRequestId(testName))
+                {
+                    WriteResponse(id, false, "Invalid Moon EditMode test name.");
+                    return;
+                }
+
+                StartTests(
+                    id,
+                    "moon-editmode-filtered",
+                    new[] { "Omni.Moon.Tests" },
+                    TestMode.EditMode,
+                    new[] { testName });
+                return;
+            }
+
             if (command == "run-streaming-tests")
             {
                 // ストリーミングのランタイム（Omni.Streaming.Tests）、VG との接続（Omni.Development.VirtualGeometry.Streaming.Tests）、Moon デモ（Omni.Moon.Tests）。
