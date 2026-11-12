@@ -168,6 +168,7 @@ MonoBehaviour:
   m_Shader: {fileID: 4800000, guid: 13aea488dca52cf408dd9c96ee50f4f0, type: 3}
   m_EnabledByDefault: 0
   m_PagesPerFrame: 64
+  m_BurstWhenMostlyMissing: 1
   m_PhysicalPagesPerAxis: 64
   m_TexelsPerPixel: 1.33
   m_MaximumAnisotropy: 4

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -182,6 +183,65 @@ namespace Omni.Tests{
             Assert.That(OmniVirtualShadowsFeature.NextLevelBias(1,3000,4096,4),Is.EqualTo(1),"戻すと入りきらない量なら保つ");
             Assert.That(OmniVirtualShadowsFeature.NextLevelBias(1,500,4096,4),Is.EqualTo(0));
             Assert.That(OmniVirtualShadowsFeature.NextLevelBias(0,500,4096,4),Is.EqualTo(0));
+        }
+
+        [Test]
+        public void MostlyMissingPagesAreAllPlannedInOneFrame(){
+            //起動直後など、要求の半分以上がまだ無いときは、1 フレームの上限(4)を外して全部描く。揃った後は上限に戻る
+            var settings=new OmniVirtualShadowSettings(2,4,8,16,4,4,100);
+            var cache=new OmniVirtualShadowPageCache(in settings);
+            long[] wx={0,0},wy={0,0};
+            uint[] bits=new uint[(settings.Levels*settings.PagesPerLevel+31)/32];
+            for(int i=0;i<10;i++){Set(bits,settings,0,i%8,i/8);}
+            cache.SetRequests(bits,wx,wy);
+            Assert.That(cache.Plan(0,false).Count,Is.EqualTo(4),"オフなら上限まで");
+            cache.Clear();
+            cache.SetRequests(bits,wx,wy);
+            Assert.That(cache.Plan(0,true).Count,Is.EqualTo(10));
+            Assert.That(cache.LastPlanBurst,Is.True);
+            cache.MarkRendered();
+            //10 枚が描画済みで、新しく 5 枚(半分未満)が加わる: 上限(4)まで
+            for(int i=10;i<15;i++){Set(bits,settings,0,i%8,i/8);}
+            cache.SetRequests(bits,wx,wy);
+            Assert.That(cache.Plan(0,true).Count,Is.EqualTo(4));
+            Assert.That(cache.LastPlanBurst,Is.False);
+            //光の向きが変わって全部が「古い」になっただけでは、上限は外れない
+            cache.MarkRendered();
+            cache.MarkAllStale();
+            Assert.That(cache.Plan(0,true).Count,Is.LessThanOrEqualTo(4));
+        }
+
+        [Test]
+        public void TilesHoldEveryPlannedPageExactlyOnce(){
+            //タイル(同じ段の 16×16 ページ)にまとめても、どのページもちょうど 1 回入る。段と格子をまたがない(負の番号でも)
+            var plan=new List<OmniVirtualShadowPageCache.RenderRequest>();
+            int slot=0;
+            foreach(int level in new[]{0,3}){
+                foreach(long x in new long[]{-17,-16,-1,0,15,16,40}){
+                    foreach(long y in new long[]{-33,-1,0,31}){plan.Add(new OmniVirtualShadowPageCache.RenderRequest(new OmniVirtualShadowPageCache.PageKey(level,x,y),slot++));}
+                }
+            }
+            var sorted=new List<OmniVirtualShadowPageCache.RenderRequest>();
+            var tiles=new List<OmniVirtualShadowTiles.Tile>();
+            OmniVirtualShadowTiles.Group(plan,16,sorted,tiles);
+            Assert.That(sorted.Count,Is.EqualTo(plan.Count));
+            var seen=new HashSet<int>();
+            int total=0;
+            foreach(var tile in tiles){
+                total+=tile.Count;
+                for(int i=tile.Start;i<tile.Start+tile.Count;i++){
+                    var key=sorted[i].Key;
+                    Assert.That(key.Level,Is.EqualTo(tile.Level));
+                    long localX=key.X-tile.X*16,localY=key.Y-tile.Y*16;
+                    Assert.That(localX,Is.InRange(0,15));
+                    Assert.That(localY,Is.InRange(0,15));
+                    Assert.That(seen.Add(sorted[i].Slot),Is.True);
+                }
+            }
+            Assert.That(total,Is.EqualTo(plan.Count));
+            Assert.That(OmniVirtualShadowTiles.FloorDivide(-1,16),Is.EqualTo(-1));
+            Assert.That(OmniVirtualShadowTiles.FloorDivide(-16,16),Is.EqualTo(-1));
+            Assert.That(OmniVirtualShadowTiles.FloorDivide(-17,16),Is.EqualTo(-2));
         }
 
         [Test]

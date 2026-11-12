@@ -26,6 +26,8 @@ namespace Omni{
         [SerializeField]private bool m_EnabledByDefault=false;
         [Tooltip("1 フレームに描くページの上限。")]
         [SerializeField]private int m_PagesPerFrame=64;
+        [Tooltip("要求されたページの半分以上がまだ無いとき(起動直後、カメラが飛んだ直後)は、上限を外して 1 フレームで描き切る。オフなら、常に上限まで(影が徐々に出る)。")]
+        [SerializeField]private bool m_BurstWhenMostlyMissing=true;
         [Tooltip("物理ページの置き場の 1 辺のページ数(1 ページ 128² テクセル)。64 で 8192²(深度 32 bit で 256 MB)。")]
         [SerializeField]private int m_PhysicalPagesPerAxis=64;
         [Tooltip("画面の 1 画素あたりのテクセル数(短い方の幅)。1 より大きいほど細かい(ページは 2 乗で増える)。段は 2 倍刻みなので、実際は この値〜2 倍。")]
@@ -95,6 +97,30 @@ namespace Omni{
         /// <summary>検証用: 次のフレームで全てのページを捨てて描き直す。</summary>
         public static void ResetPages(){s_ResetRequested=true;}
 
+        /// <summary>
+        /// 検証用: ページを全部捨ててから、要求されたページが全部描かれるまでのフレーム数と、その間のいちばん長いフレーム時間を測る。
+        /// 結果は <see cref="SettleReport"/>(測り終わるまで null)。
+        /// </summary>
+        public static void BeginSettleProbe(){s_Probe=new SettleProbe{Active=true,StartFrame=-1,FirstRequestFrame=-1,SettledFrame=-1};SettleReport=null;s_ResetRequested=true;}
+        public static string SettleReport{get;private set;}
+        private struct SettleProbe{public bool Active;public int StartFrame,FirstRequestFrame,SettledFrame,MaxPlanned,TotalPlanned,MaxTiles;public float MaxDeltaMs;}
+        private static SettleProbe s_Probe;
+
+        private static void UpdateSettleProbe(int requested,int pending,int planned,int tiles){
+            if(!s_Probe.Active){return;}
+            int frame=Time.frameCount;
+            if(s_Probe.StartFrame<0){s_Probe.StartFrame=frame;return;}
+            s_Probe.MaxDeltaMs=Mathf.Max(s_Probe.MaxDeltaMs,Time.unscaledDeltaTime*1000f);
+            s_Probe.MaxPlanned=Mathf.Max(s_Probe.MaxPlanned,planned);s_Probe.TotalPlanned+=planned;s_Probe.MaxTiles=Mathf.Max(s_Probe.MaxTiles,tiles);
+            if(requested>0&&s_Probe.FirstRequestFrame<0){s_Probe.FirstRequestFrame=frame;}
+            if(requested>0&&pending==0&&s_Probe.SettledFrame<0){s_Probe.SettledFrame=frame;}
+            // 描き切ったフレームの重さは次のフレームの経過時間に出るので、2 フレーム後まで測る。300 フレームで打ち切る。
+            bool done=s_Probe.SettledFrame>=0&&frame>=s_Probe.SettledFrame+2;
+            if(!done&&frame-s_Probe.StartFrame<300){return;}
+            SettleReport=FormattableString.Invariant($"settled={s_Probe.SettledFrame>=0} framesToFirstRequest={s_Probe.FirstRequestFrame-s_Probe.StartFrame} framesToSettle={(s_Probe.SettledFrame>=0?s_Probe.SettledFrame-s_Probe.StartFrame:-1)} maxFrameMs={s_Probe.MaxDeltaMs:0.0} maxPagesInFrame={s_Probe.MaxPlanned} maxTilesInFrame={s_Probe.MaxTiles} lastFrameMs={Time.unscaledDeltaTime*1000f:0.0} totalPages={s_Probe.TotalPlanned} requested={requested}");
+            s_Probe.Active=false;
+        }
+
         /// <summary>検証用: true の間は使わない(URP のカスケード影と比べる)。</summary>
         public static bool SuppressForComparison{get;set;}
 
@@ -150,7 +176,7 @@ namespace Omni{
                 state.Cache.SetRequests(state.PendingBits,state.PendingWindowX,state.PendingWindowY);state.HasPending=false;
                 UpdateLevelBias(state,settings.PhysicalPageCount);
             }
-            foreach(var request in state.Cache.Plan(Mathf.Max(0,this.m_RefreshPagesPerFrame))){
+            foreach(var request in state.Cache.Plan(Mathf.Max(0,this.m_RefreshPagesPerFrame),this.m_BurstWhenMostlyMissing)){
                 var key=request.Key;
                 long pageX=key.X-state.WindowX[key.Level],pageY=key.Y-state.WindowY[key.Level];
                 if(pageX<0||pageY<0||pageX>=settings.PagesPerAxis||pageY>=settings.PagesPerAxis){continue;}
@@ -249,6 +275,10 @@ namespace Omni{
             public readonly OmniVirtualShadowClipmap Clipmap;
             public readonly OmniVirtualShadowPageCache Cache;
             public readonly RTHandle Atlas;
+            /// <summary>タイルの 1 辺のページ数。</summary>
+            public const int TilePages=OmniVirtualShadowTiles.DefaultTilePages;
+            /// <summary>タイルを描く作業用の深度(TilePages × ページのテクセル数)。</summary>
+            public readonly RTHandle Scratch;
             public readonly GraphicsBuffer PageTable;
             public readonly uint[] Table;
             public readonly GraphicsBuffer[] Requests=new GraphicsBuffer[3];
@@ -270,6 +300,8 @@ namespace Omni{
                 this.Cache=new OmniVirtualShadowPageCache(in settings);
                 int size=settings.PhysicalTexelsPerAxis;
                 this.Atlas=RTHandles.Alloc(size,size,depthBufferBits:DepthBits.Depth32,colorFormat:GraphicsFormat.None,filterMode:FilterMode.Point,name:"OmniVirtualShadowAtlas");
+                int scratch=TilePages*settings.PageTexels;
+                this.Scratch=RTHandles.Alloc(scratch,scratch,depthBufferBits:DepthBits.Depth32,colorFormat:GraphicsFormat.None,filterMode:FilterMode.Point,name:"OmniVirtualShadowTile");
                 int tableCount=settings.Levels*settings.PagesPerLevel;
                 this.Table=new uint[tableCount];
                 this.PageTable=new GraphicsBuffer(GraphicsBuffer.Target.Structured,tableCount,sizeof(uint));
@@ -282,6 +314,7 @@ namespace Omni{
             public void Dispose(){
                 this.Disposed=true;
                 this.Atlas?.Release();
+                this.Scratch?.Release();
                 this.PageTable?.Release();
                 foreach(var buffer in this.Requests){buffer?.Release();}
             }
@@ -292,13 +325,19 @@ namespace Omni{
             private readonly OmniVirtualShadowsFeature owner;
             public PagePass(OmniVirtualShadowsFeature owner){this.owner=owner;this.profilingSampler=new ProfilingSampler("Omni Virtual Shadow Pages");}
 
-            private sealed class PageDraw{public RendererListHandle List;public Rect Viewport;public Matrix4x4 View,Projection;public Vector4 Bias;}
+            // タイル(同じ段の 16×16 ページ)ごとに 1 回、作業用の深度へ影を落とす物を描き、要るページだけを置き場へ写す。
+            private sealed class TileDraw{public RendererListHandle List;public Matrix4x4 View,Projection;public Vector4 Bias;public int Start,Count;}
+            private struct PageCopy{public Rect Viewport;public Vector4 Source;}
             private sealed class PassData{
-                public Material Material;public TextureHandle Atlas;public List<PageDraw> Draws=new List<PageDraw>();public int DrawCount;
+                public Material Material;public TextureHandle Atlas,Scratch;public int ScratchTexels;
+                public List<TileDraw> Tiles=new List<TileDraw>();public int TileCount;
+                public List<PageCopy> Copies=new List<PageCopy>();
                 public Vector4 LightDirection;public Matrix4x4 CameraView,CameraProjection;
                 public GraphicsBuffer PageTable;public uint[] Table;
             }
-            private readonly List<PageDraw> drawPool=new List<PageDraw>();
+            private readonly List<TileDraw> tilePool=new List<TileDraw>();
+            private readonly List<OmniVirtualShadowPageCache.RenderRequest> sorted=new List<OmniVirtualShadowPageCache.RenderRequest>();
+            private readonly List<OmniVirtualShadowTiles.Tile> tiles=new List<OmniVirtualShadowTiles.Tile>();
 
             public override void RecordRenderGraph(RenderGraph graph,ContextContainer frameData){
                 State state=this.owner.m_State;
@@ -314,33 +353,46 @@ namespace Omni{
                 Vector3 anchor=state.Anchor;
                 var settings=state.Clipmap.Settings;
                 List<OmniVirtualShadowPageCache.RenderRequest> plan=state.Plan;
+                int tileCount=0;
                 using(var builder=graph.AddUnsafePass<PassData>("Omni Virtual Shadow Pages",out PassData data,this.profilingSampler)){
                     data.Material=this.owner.m_Material;
-                    data.DrawCount=0;data.Draws.Clear();
+                    data.TileCount=0;data.Tiles.Clear();data.Copies.Clear();
                     data.LightDirection=-(Vector4)light.transform.forward;data.LightDirection.w=0;
                     data.CameraView=cameraData.GetViewMatrix();data.CameraProjection=cameraData.GetProjectionMatrix();
                     TextureHandle atlas=graph.ImportTexture(state.Atlas);
+                    TextureHandle scratch=graph.ImportTexture(state.Scratch);
                     builder.UseTexture(atlas,AccessFlags.ReadWrite);
-                    int perAxis=settings.PhysicalPagesPerAxis,pageTexels=settings.PageTexels;
+                    builder.UseTexture(scratch,AccessFlags.ReadWrite);
+                    int perAxis=settings.PhysicalPagesPerAxis,pageTexels=settings.PageTexels,tilePages=State.TilePages;
+                    data.ScratchTexels=tilePages*pageTexels;
                     if(plan.Count>0&&state.CullLightIndex>=0){
                         var drawing=new ShadowDrawingSettings(state.Cull,state.CullLightIndex){
                             objectsFilter=ShadowObjectsFilter.AllObjects,splitIndex=0,useRenderingLayerMaskTest=UniversalRenderPipeline.asset.useRenderingLayers};
                         // 物の Unity の座標から描くため、基準点(カメラ)への平行移動を掛ける。
                         Matrix4x4 translate=Matrix4x4.Translate(-anchor);
-                        foreach(var request in plan){
-                            var key=request.Key;
-                            int pageX=(int)(key.X-state.WindowX[key.Level]),pageY=(int)(key.Y-state.WindowY[key.Level]);
-                            PageDraw draw=this.Acquire(data);
-                            // 一覧はページごとに作る(同じ一覧を 1 フレームに何度も描くと、2 回目から何も描かれなかった)。
+                        OmniVirtualShadowTiles.Group(plan,tilePages,this.sorted,this.tiles);
+                        foreach(var tile in this.tiles){
+                            TileDraw draw=this.Acquire(data);
+                            // 一覧はタイルごとに作る(同じ一覧を 1 フレームに何度も描くと、2 回目から何も描かれなかった)。
                             RendererListHandle list=graph.CreateShadowRendererList(ref drawing);
                             builder.UseRendererList(list);
                             draw.List=list;
-                            draw.Viewport=new Rect(request.Slot%perAxis*pageTexels,request.Slot/perAxis*pageTexels,pageTexels,pageTexels);
-                            // 光の座標への回転(view)と、ページの範囲の正射影(projection)。平行移動は view に含める。
-                            SplitViewProjection(state.Clipmap,key.Level,pageX,pageY,out Matrix4x4 view,out Matrix4x4 projection);
+                            // 光の座標への回転(view)と、タイルの範囲の正射影(projection)。平行移動は view に含める。
+                            long windowX=tile.X*tilePages-state.WindowX[tile.Level],windowY=tile.Y*tilePages-state.WindowY[tile.Level];
+                            SplitViewProjection(state.Clipmap,tile.Level,windowX,windowY,tilePages,out Matrix4x4 view,out Matrix4x4 projection);
                             draw.View=view*translate;draw.Projection=projection;
-                            draw.Bias=PageBias(light,state.Clipmap.GetLevel(key.Level).Texel,light.shadows==LightShadows.Soft,this.owner.m_MinimumDepthBiasMeters);
+                            draw.Bias=PageBias(light,state.Clipmap.GetLevel(tile.Level).Texel,light.shadows==LightShadows.Soft,this.owner.m_MinimumDepthBiasMeters);
+                            draw.Start=data.Copies.Count;draw.Count=tile.Count;
+                            for(int i=tile.Start;i<tile.Start+tile.Count;i++){
+                                var request=this.sorted[i];
+                                long localX=request.Key.X-tile.X*tilePages,localY=request.Key.Y-tile.Y*tilePages;
+                                data.Copies.Add(new PageCopy{
+                                    Viewport=new Rect(request.Slot%perAxis*pageTexels,request.Slot/perAxis*pageTexels,pageTexels,pageTexels),
+                                    // xy = 作業用の深度の中のページの左下(テクセル)、z = 1 ページのテクセル数、w = 1 / 作業用の深度の 1 辺のテクセル数
+                                    Source=new Vector4(localX*pageTexels,localY*pageTexels,pageTexels,1f/data.ScratchTexels)});
+                            }
                         }
+                        tileCount=this.tiles.Count;
                         // 実際に描くページだけを「描いた」と記録する(窓の外で外したページは、次に要求されたときに描く)。
                         state.Cache.MarkRendered(plan);
                     }
@@ -349,16 +401,17 @@ namespace Omni{
                     builder.UseBuffer(graph.ImportBuffer(state.PageTable),AccessFlags.Write);
                     builder.AllowPassCulling(false);
                     builder.AllowGlobalStateModification(true);
-                    data.Atlas=atlas;
+                    data.Atlas=atlas;data.Scratch=scratch;
                     builder.SetRenderFunc(static(PassData input,UnsafeGraphContext context)=>Execute(input,context));
                 }
-                LastStatistics=new OmniVirtualShadowStatistics(state.Cache.UsedSlots,state.Cache.RequestedCount,plan.Count,state.Cache.PendingCount,state.HasCasterBounds,anchor,cameraData.worldSpaceCameraPos,state.LevelBias,state.Cache.RequestedByLevel());
+                UpdateSettleProbe(state.Cache.RequestedCount,state.Cache.PendingCount,plan.Count,tileCount);
+                LastStatistics=new OmniVirtualShadowStatistics(state.Cache.UsedSlots,state.Cache.RequestedCount,plan.Count,state.Cache.PendingCount,state.HasCasterBounds,anchor,cameraData.worldSpaceCameraPos,state.LevelBias,state.Cache.RequestedByLevel(),tileCount);
             }
 
-            private PageDraw Acquire(PassData data){
-                if(data.DrawCount==this.drawPool.Count){this.drawPool.Add(new PageDraw());}
-                PageDraw draw=this.drawPool[data.DrawCount++];
-                data.Draws.Add(draw);
+            private TileDraw Acquire(PassData data){
+                if(data.TileCount==this.tilePool.Count){this.tilePool.Add(new TileDraw());}
+                TileDraw draw=this.tilePool[data.TileCount++];
+                data.Tiles.Add(draw);
                 return draw;
             }
 
@@ -366,32 +419,45 @@ namespace Omni{
             private static readonly int s_LightDirection=Shader.PropertyToID("_LightDirection");
             private static readonly int s_LightPosition=Shader.PropertyToID("_LightPosition");
             private static readonly int s_BlitScaleBias=Shader.PropertyToID("_BlitScaleBias");
+            private static readonly int s_Tile=Shader.PropertyToID("_VsmTile");
+            private static readonly int s_CopySource=Shader.PropertyToID("_VsmCopySource");
 
             private static void Execute(PassData input,UnsafeGraphContext context){
                 CommandBuffer cmd=CommandBufferHelpers.GetNativeCommandBuffer(context.cmd);
-                if(input.Draws.Count>0){
-                    cmd.SetRenderTarget(input.Atlas);
-                    cmd.SetGlobalDepthBias(1.0f,2.5f);
+                if(input.Tiles.Count>0){
                     cmd.SetGlobalVector(s_LightDirection,input.LightDirection);
                     cmd.SetGlobalVector(s_LightPosition,Vector4.zero);
                     cmd.SetGlobalVector(s_BlitScaleBias,new Vector4(1,1,0,0));
-                    foreach(var draw in input.Draws){
-                        cmd.SetViewport(draw.Viewport);
+                    Rect whole=new Rect(0,0,input.ScratchTexels,input.ScratchTexels);
+                    foreach(var tile in input.Tiles){
+                        // 作業用の深度へ、タイルの範囲の影を落とす物を描く。
+                        cmd.SetRenderTarget(input.Scratch);
+                        cmd.SetViewport(whole);
+                        cmd.ClearRenderTarget(true,false,Color.clear);
+                        cmd.SetGlobalDepthBias(1.0f,2.5f);
+                        cmd.SetViewProjectionMatrices(tile.View,tile.Projection);
+                        cmd.SetGlobalVector(s_ShadowBias,tile.Bias);
+                        cmd.DrawRendererList(tile.List);
+                        cmd.SetGlobalDepthBias(0f,0f);
+                        // 要るページだけを置き場のスロットへ写す。
+                        cmd.SetRenderTarget(input.Atlas);
                         cmd.SetViewProjectionMatrices(Matrix4x4.identity,Matrix4x4.identity);
-                        cmd.DrawProcedural(Matrix4x4.identity,input.Material,2,MeshTopology.Triangles,3);
-                        cmd.SetViewProjectionMatrices(draw.View,draw.Projection);
-                        cmd.SetGlobalVector(s_ShadowBias,draw.Bias);
-                        cmd.DrawRendererList(draw.List);
+                        cmd.SetGlobalTexture(s_Tile,input.Scratch);
+                        for(int i=tile.Start;i<tile.Start+tile.Count;i++){
+                            PageCopy copy=input.Copies[i];
+                            cmd.SetViewport(copy.Viewport);
+                            cmd.SetGlobalVector(s_CopySource,copy.Source);
+                            cmd.DrawProcedural(Matrix4x4.identity,input.Material,2,MeshTopology.Triangles,3);
+                        }
                     }
-                    cmd.SetGlobalDepthBias(0f,0f);
                     cmd.SetViewProjectionMatrices(input.CameraView,input.CameraProjection);
                 }
                 cmd.SetBufferData(input.PageTable,input.Table);
             }
         }
 
-        /// <summary>段 level のページ (pageX, pageY) の、光の座標への view(回転だけ)と正射影。</summary>
-        private static void SplitViewProjection(OmniVirtualShadowClipmap clipmap,int level,int pageX,int pageY,out Matrix4x4 view,out Matrix4x4 projection){
+        /// <summary>段 level の、窓の中のページ (pageX, pageY) から pages × pages ページの範囲の、光の座標への view(回転だけ)と正射影。</summary>
+        private static void SplitViewProjection(OmniVirtualShadowClipmap clipmap,int level,long pageX,long pageY,int pages,out Matrix4x4 view,out Matrix4x4 projection){
             ref readonly var l=ref clipmap.GetLevel(level);
             double pageSize=l.Size/clipmap.Settings.PagesPerAxis;
             double left=l.Left+pageX*pageSize,bottom=l.Bottom+pageY*pageSize;
@@ -400,7 +466,8 @@ namespace Omni{
             view.SetRow(0,new Vector4((float)r.X,(float)r.Y,(float)r.Z,0));
             view.SetRow(1,new Vector4((float)u.X,(float)u.Y,(float)u.Z,0));
             view.SetRow(2,new Vector4((float)-f.X,(float)-f.Y,(float)-f.Z,0));
-            projection=Matrix4x4.Ortho((float)left,(float)(left+pageSize),(float)bottom,(float)(bottom+pageSize),(float)-l.DepthRange,(float)l.DepthRange);
+            double size=pageSize*pages;
+            projection=Matrix4x4.Ortho((float)left,(float)(left+size),(float)bottom,(float)(bottom+size),(float)-l.DepthRange,(float)l.DepthRange);
         }
 
         /// <summary>URP の ShadowUtils.GetShadowBias と同じ式(テクセルの大きさで深度・法線の bias を決める)。</summary>
@@ -618,11 +685,13 @@ namespace Omni{
         public readonly int LevelBias;
         /// <summary>要求されたページの段ごとの数(診断用)。</summary>
         public readonly string RequestedByLevel;
-        public OmniVirtualShadowStatistics(int used,int requested,int rendered,int pending,bool hasCull,Vector3 anchor=default,Vector3 cameraPosition=default,int levelBias=0,string requestedByLevel=null){
-            this.LevelBias=levelBias;this.RequestedByLevel=requestedByLevel;
+        /// <summary>このフレームに描いたタイル(影を落とす物を描いた回数)。</summary>
+        public readonly int Tiles;
+        public OmniVirtualShadowStatistics(int used,int requested,int rendered,int pending,bool hasCull,Vector3 anchor=default,Vector3 cameraPosition=default,int levelBias=0,string requestedByLevel=null,int tiles=0){
+            this.LevelBias=levelBias;this.RequestedByLevel=requestedByLevel;this.Tiles=tiles;
             this.UsedPages=used;this.RequestedPages=requested;this.RenderedPages=rendered;this.PendingPages=pending;this.HasCasterCulling=hasCull;
             this.Anchor=anchor;this.CameraPosition=cameraPosition;
         }
-        public override string ToString()=>$"vsm used={this.UsedPages} requested={this.RequestedPages} rendered={this.RenderedPages} pending={this.PendingPages} bias={this.LevelBias} cull={this.HasCasterCulling} anchor={this.Anchor.ToString("F3")} camera={this.CameraPosition.ToString("F3")} levels=[{this.RequestedByLevel}]";
+        public override string ToString()=>$"vsm used={this.UsedPages} requested={this.RequestedPages} rendered={this.RenderedPages} tiles={this.Tiles} pending={this.PendingPages} bias={this.LevelBias} cull={this.HasCasterCulling} anchor={this.Anchor.ToString("F3")} camera={this.CameraPosition.ToString("F3")} levels=[{this.RequestedByLevel}]";
     }
 }

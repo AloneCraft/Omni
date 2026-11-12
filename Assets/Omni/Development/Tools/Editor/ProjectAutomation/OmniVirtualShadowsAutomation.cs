@@ -14,7 +14,7 @@ using UnityEngine.SceneManagement;
 namespace Omni.Development.Editor{
     /// <summary>
     /// 仮想シャドウマップ(Docs/Plans/VirtualShadowMaps.md)の検証の自動化。Tools/Invoke-OmniVirtualShadows.ps1 から Temp/OmniVirtualShadows/request.txt で呼ぶ。
-    /// install(PC High の Renderer へ「既定は無効」で登録) | build(検証 Scene) | open | play | stop | status | measure:&lt;名前&gt;(Play 中。壁ごとに仮想シャドウマップと URP のカスケード影で撮り、影の縁の階段を測る)
+    /// install(PC High の Renderer へ「既定は無効」で登録) | build(検証 Scene) | open | play | stop | status | settle(Play 中。ページを全部捨て、要求されたページが全部描かれるまでのフレーム数と最長のフレーム時間を測る) | measure:&lt;名前&gt;(Play 中。壁ごとに仮想シャドウマップと URP のカスケード影で撮り、影の縁の階段を測る)
     /// </summary>
     [InitializeOnLoad]
     public static class OmniVirtualShadowsAutomation{
@@ -25,6 +25,7 @@ namespace Omni.Development.Editor{
         private const int Width=1920,Height=1080;
         private static double s_Next;
         private static Measure s_Measure;
+        private static double s_SettleDeadline;
 
         static OmniVirtualShadowsAutomation(){
             Directory.CreateDirectory(Path.GetDirectoryName(Request));
@@ -33,11 +34,25 @@ namespace Omni.Development.Editor{
 
         private static void Poll(){
             if(s_Measure!=null){s_Measure.Step();return;}
+            if(s_SettleDeadline>0){
+                // settle: 測り終わる(または 60 秒)まで待って返す。
+                string report=OmniVirtualShadowsFeature.SettleReport;
+                if(report==null&&EditorApplication.isPlaying&&EditorApplication.timeSinceStartup<s_SettleDeadline){return;}
+                s_SettleDeadline=0;
+                File.WriteAllText(Response,report!=null?"OK\n"+report+"\n"+OmniVirtualShadowsFeature.LastStatistics:"ERROR\nsettle が終わりませんでした。\n"+OmniVirtualShadowsFeature.LastStatistics);
+                return;
+            }
             if(EditorApplication.timeSinceStartup<s_Next||EditorApplication.isCompiling||EditorApplication.isUpdating){return;}
             s_Next=EditorApplication.timeSinceStartup+0.3;
             if(!File.Exists(Request)){return;}
             string text=File.ReadAllText(Request).Trim();File.Delete(Request);
             try{
+                if(text=="settle"){
+                    if(!EditorApplication.isPlaying){throw new InvalidOperationException("settle は Play 中だけ実行できます。");}
+                    OmniVirtualShadowsFeature.BeginSettleProbe();
+                    s_SettleDeadline=EditorApplication.timeSinceStartup+60;
+                    return;
+                }
                 if(text.StartsWith("measure:",StringComparison.Ordinal)){
                     if(!EditorApplication.isPlaying){throw new InvalidOperationException("measure は Play 中だけ実行できます。");}
                     s_Measure=new Measure(text.Substring(8));

@@ -61,6 +61,8 @@ namespace Omni{
         /// <summary>要求されたのに、まだ描いていないページの数(前のフレームの計画の後)。</summary>
         public int PendingCount{get;private set;}
         public IReadOnlyList<RenderRequest> RenderList=>this.renderList;
+        /// <summary>前の計画が、上限を外して足りないページを全部描く計画だったか。</summary>
+        public bool LastPlanBurst{get;private set;}
 
         /// <summary>全部捨てる(Unity の座標の原点が動いたとき)。</summary>
         public void Clear(){
@@ -99,15 +101,22 @@ namespace Omni{
         /// このフレームに描くページを決める。要求されたページのうち、まだ無いもの(粗い段から)、次に古いもの(光の向きが変わった)、の順に上限まで。
         /// さらに refreshBudget 枚まで、要求されている描画済みのページを、描いてから長いものから描き直す
         /// (動く物の影は、描いたページを使い回すと古い位置に残る。全部のページが順に描き直され、数秒以内に追いつく)。
+        /// <para>
+        /// burstWhenMostlyMissing: 要求されたページのうち描画済み(古いものも含む)が半分未満のとき(起動直後、カメラが飛んだ直後、全部捨てた直後)は、
+        /// 1 フレームの上限を外して足りないページを全部描く(影が何十フレームもかけて徐々に出るのを避ける)。
+        /// 光の向きが変わって描画済みが「古い」になっただけのときは、描画済みが残っているので上限は外れない。
+        /// </para>
         /// </summary>
-        public IReadOnlyList<RenderRequest> Plan(int refreshBudget=0){
+        public IReadOnlyList<RenderRequest> Plan(int refreshBudget=0,bool burstWhenMostlyMissing=false){
             this.frame++;
+            int rendered=0;
             this.renderList.Clear();this.missing.Clear();
             var stale=this.stale;stale.Clear();this.aged.Clear();
             foreach(var key in this.requested){
                 if(this.slotByKey.TryGetValue(key,out int slot)){
                     Entry entry=this.slots[slot];
                     entry.LastRequested=this.frame;
+                    if(entry.Rendered){rendered++;}
                     if(!entry.Rendered){this.missing.Add(key);}else if(entry.Stale){stale.Add(key);}else if(refreshBudget>0){this.aged.Add((entry.RenderedFrame,key));}
                 }else{
                     this.missing.Add(key);
@@ -116,7 +125,8 @@ namespace Omni{
             // 粗い段から(どの画素にも早く影を出す)。
             this.missing.Sort((a,b)=>b.Level.CompareTo(a.Level));
             stale.Sort((a,b)=>b.Level.CompareTo(a.Level));
-            int budget=this.settings.PagesPerFrame;
+            this.LastPlanBurst=burstWhenMostlyMissing&&this.requested.Count>0&&rendered*2<this.requested.Count;
+            int budget=this.LastPlanBurst?int.MaxValue:this.settings.PagesPerFrame;
             foreach(var key in this.missing){
                 if(this.renderList.Count>=budget){break;}
                 if(!this.TryAcquire(key,out int slot)){break;}

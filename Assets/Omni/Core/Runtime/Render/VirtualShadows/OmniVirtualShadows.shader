@@ -163,7 +163,8 @@ Shader "Hidden/Omni/VirtualShadows"
 
         Pass
         {
-            Name "ClearPage"
+            // タイル(作業用の深度)から、1 ページ分を置き場のスロットへ写す。viewport = スロット。
+            Name "CopyPage"
             ZTest Always
             ZWrite On
             Cull Off
@@ -171,15 +172,15 @@ Shader "Hidden/Omni/VirtualShadows"
 
             HLSLPROGRAM
             #pragma vertex Vert
-            #pragma fragment ClearPage
+            #pragma fragment CopyPage
+            TEXTURE2D_FLOAT(_VsmTile);
+            // xy = 作業用の深度の中のページの左下(テクセル), z = 1 ページのテクセル数, w = 1 / 作業用の深度の 1 辺のテクセル数
+            float4 _VsmCopySource;
 
-            half4 ClearPage(Varyings input, out float depth : SV_Depth) : SV_Target
+            half4 CopyPage(Varyings input, out float depth : SV_Depth) : SV_Target
             {
-            #if UNITY_REVERSED_Z
-                depth = 0.0;
-            #else
-                depth = 1.0;
-            #endif
+                float2 uv = (_VsmCopySource.xy + input.texcoord.xy * _VsmCopySource.z) * _VsmCopySource.w;
+                depth = SAMPLE_TEXTURE2D_LOD(_VsmTile, sampler_PointClamp, uv, 0).r;
                 return 0;
             }
             ENDHLSL
