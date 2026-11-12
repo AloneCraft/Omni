@@ -303,6 +303,39 @@ namespace Omni.EarthToMoon{
             return EarthToMoonMath.Add(pose.LocalPosition,EarthToMoonMath.Scale(delta,EarthToMoonMath.Number(projected.Length/length)));
         }
 
+        private readonly Plane[] m_PredictionPlanes=new Plane[6];
+        /// <summary>先読みが選んでよい、生成済みの Cell から先の段数(<see cref="PlanetLayerSource.PredictionLevelsBeyondGenerated"/>)。</summary>
+        public const int PrefetchLevelsBeyondGenerated=1;
+        /// <summary>
+        /// 台本の先の視点(<paramref name="position"/>・<paramref name="rotation"/>、カメラと同じ親空間)で見える Cell を、低い優先度で前もって作らせます
+        /// (VG の <see cref="PlanetLayerSource.Predict"/>。今見えている Cell の要求より後に回り、Cell の置き場の 1 割までしか使いません)。
+        /// 降下では 2 秒ごとに見える Cell が 1 段細かいものへ替わるので、その場で頼むと作り終わるまで粗い Cell が残ります。
+        /// 描画・選択の履歴は変えません。先の視点が作れない(変換できない、カメラの大きさが 0)ときは何もしません。
+        /// </summary>
+        public PlanetPredictionResult Prefetch(L.Vector3 position,L.Quaternion rotation,Camera camera,double secondsAhead){
+            if(this.m_Terrain==null||this.m_Terrain.Selector==null||camera==null||camera.scaledPixelHeight<1||camera.scaledPixelWidth<1){return default;}
+            var pose=this.GetComponent<L.Transform>();
+            if(!EarthToMoonMath.TryToLocal(position,pose,out double x,out double y,out double z)){return default;}
+            // 向きは float で足りる(位置は Logical のまま選択へ渡す)。
+            Quaternion local=Quaternion.Inverse(EarthToMoonMath.UnityRotation(pose.LocalRotation))*EarthToMoonMath.UnityRotation(rotation);
+            float near=Mathf.Max(.001f,camera.nearClipPlane);
+            float far=Mathf.Max(near*2,(float)(Math.Sqrt(x*x+y*y+z*z)+RadiusMeters*3));
+            float aspect=(float)camera.scaledPixelWidth/camera.scaledPixelHeight;
+            Matrix4x4 projection=Matrix4x4.Perspective(camera.fieldOfView,aspect,near,far);
+            GeometryUtility.CalculateFrustumPlanes(projection,this.m_PredictionPlanes);
+            float scale=camera.scaledPixelHeight/(2*Mathf.Tan(camera.fieldOfView*Mathf.Deg2Rad*.5f));
+            // 月ローカル → カメラ空間(Unity のカメラ空間は -Z が前)。カメラは原点。
+            Matrix4x4 toCamera=Matrix4x4.Scale(new Vector3(1,1,-1))*Matrix4x4.Rotate(Quaternion.Inverse(local));
+            var view=new PlanetSelectionView(EarthToMoonMath.Local(x,y,z),this.m_Terrain.Selector.LogicalRadius,toCamera,Vector3.zero,1,this.m_PredictionPlanes,scale,near,false,true);
+            this.m_Terrain.PredictionEnabled=true;
+            // 月の高さの供給元は Cell ごとの高さの範囲を返さないので、生成済みの Cell の 1 段先までに限る(限らないと最も細かい段まで選ぶ)。
+            this.m_Terrain.PredictionLevelsBeyondGenerated=PrefetchLevelsBeyondGenerated;
+            return this.m_Terrain.Predict(in view,(float)(1/(1+Math.Max(0,secondsAhead))));
+        }
+
+        /// <summary>先読みの要求を取り消します(シーク・自由視点・再生の停止)。作り終わった Cell は消しません。</summary>
+        public void CancelPrefetch(){this.m_Terrain?.CancelPrediction();}
+
         private PlanetDouble3 ToLocalSurfacePosition(L.Vector3 position,L.Transform pose){
             if(!EarthToMoonMath.TryToLocal(position,pose,out double x,out double y,out double z)){throw new InvalidOperationException("月ローカル座標へ変換できません。");}
             return new PlanetDouble3(x,y,z);

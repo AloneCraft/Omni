@@ -562,7 +562,16 @@ namespace VirtualGeometry.World{
             return this.slotByKey.TryGetValue(key,out int slot)&&this.IsReady(slot)&&(!this.pinned.Contains(key)||this.IsCpuGeometryReady(slot));
         }
 
+        /// <summary>
+        /// 直近の frame に、描画の選択が細かくしたいのに Cell がまだ無くて待った数(重複を含む。診断用)。
+        /// 0 なら、描画は望む細かさに追いついている。先読みの効果を測るのに使う。
+        /// </summary>
+        public int VisibleWaitingCells=>this.visibleWaitingFrame>=Time.frameCount-1?this.visibleWaitingCount:0;
+        private int visibleWaitingCount,visibleWaitingCounting,visibleWaitingFrame=-1;
+        // 描画の選択の始めに呼ぶ。frame が変わったら、前の frame の数を確定する。
+        private void RollVisibleWaiting(){if(this.visibleWaitingFrame!=Time.frameCount){this.visibleWaitingCount=this.visibleWaitingCounting;this.visibleWaitingCounting=0;this.visibleWaitingFrame=Time.frameCount;}}
         public void Request(in PlanetCellKey key,float priority){
+            if(this.collectingVisibleGeneration&&priority>=0&&!this.IsReady(in key)){this.visibleWaitingCounting++;}
             this.ObserveVisibleGeneration(in key);
             if(this.slotByKey.ContainsKey(key)){return;}
             if(this.requests.TryGetValue(key,out float existing)&&existing>=priority){return;}

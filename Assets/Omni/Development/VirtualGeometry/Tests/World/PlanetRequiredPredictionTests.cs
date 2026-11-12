@@ -48,6 +48,26 @@ namespace VirtualGeometry.World.Tests{
             typeof(VirtualGeometryClusterSource).GetField("lastGenerationFrame",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(source,-1);
             typeof(VirtualGeometryClusterSource).GetMethod("OnBeginContextRendering",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(source,new object[]{default(ScriptableRenderContext),new List<Camera>()});
         }
+        /// <summary>深さを限った先読みは、生成済みの Cell からその段数先までしか選ばず、生成が進むたびに 1 段ずつ降りる。</summary>
+        [Test]public void LimitedPredictionStaysWithinLevelsBeyondGenerated(){
+            var source=this.Create(512,6);var view=View(source);
+            source.Predict(in view);int unlimited=MaximumLevel(source.PredictedSelection);
+            source.CancelPrediction();source.PredictionLevelsBeyondGenerated=1;
+            int previous=-1;
+            for(int step=0;step<8;step++){
+                source.Predict(in view);
+                foreach(var key in source.PredictedSelection){
+                    bool near=key.Level==0||source.IsReady(in key)||source.IsReady(key.Parent());
+                    Assert.That(near,Is.True,"step "+step+": "+key+" is more than one level beyond generated cells");
+                }
+                int deepest=MaximumLevel(source.PredictedSelection);
+                if(previous>=0)Assert.That(deepest,Is.LessThanOrEqualTo(previous+1),"step "+step);
+                previous=deepest;Tick(source);
+            }
+            Assert.That(unlimited,Is.GreaterThan(1),"baseline: the unlimited cut must reach deeper than one level");
+            Assert.That(previous,Is.EqualTo(unlimited),"limited prediction must still reach the ideal depth after generation");
+        }
+        private static int MaximumLevel(IReadOnlyList<PlanetCellKey> keys){int level=0;foreach(var key in keys)level=Mathf.Max(level,key.Level);return level;}
         [Test]public void RequiredPathUsesAvailablePoolBeyondTheOptionalTenPercent(){
             var source=this.Create();var view=View(source);
             Assert.That(source.Predict(in view).BudgetLimited,Is.True,"baseline: optional prediction cannot finish this cut within its 10% allowance");

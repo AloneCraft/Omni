@@ -36,6 +36,14 @@ namespace VirtualGeometry.World{
         /// <summary>SolarSystem等、明示した利用者だけが予測要求を使う。既存の描画選択には影響しない。</summary>
         public bool PredictionEnabled{get;set;}
         public int PredictionCapacity=>Math.Max(0,this.PoolCapacity/10);
+        /// <summary>
+        /// 先読み(<see cref="Predict"/>・<see cref="PredictRequired"/>)が細分化してよい深さ。負(既定)なら制限なし(理想の cut)。
+        /// 0 以上なら、生成済みの Cell からこの段数先の Cell までしか選ばない(描画の選択が 1 段ずつ降りるのと同じ形)。
+        /// まだ作っていない Cell は、高さの範囲が分からないので起伏の振幅いっぱいの保守的な範囲で選ばれる。カメラが振幅より地表に近いと、
+        /// その範囲がカメラを含んで画面誤差が無限になり、最も細かい段まで選んでしまう(EarthToMoon の降下で描画の約 6 倍の Cell)。
+        /// 深さを限れば、生成済みの Cell の実際の範囲で次の段を決められる。高さの範囲を返せる供給元(UseLocalHeightBounds)では要らない。
+        /// </summary>
+        public int PredictionLevelsBeyondGenerated{get;set;}=-1;
         public int PredictionOwnedCells=>this.predictionOwned.Count;
         public IReadOnlyList<PlanetCellKey> PredictedSelection=>this.predictionSelection;
         public double LastPredictionLatencySeconds{get;private set;}=-1;
@@ -43,7 +51,17 @@ namespace VirtualGeometry.World{
             private readonly PlanetLayerSource owner;
             public PredictionResidency(PlanetLayerSource owner){this.owner=owner;}
             // 生成の有無とは独立に理想cutを求める。実際の要求は祖先から別途行う。
-            public bool IsReady(in PlanetCellKey key)=>true;
+            // PredictionLevelsBeyondGenerated が 0 以上なら、生成済みの Cell からその段数先までに限る。
+            public bool IsReady(in PlanetCellKey key){
+                int limit=this.owner.PredictionLevelsBeyondGenerated;
+                if(limit<0)return true;
+                var next=key;
+                for(int i=0;i<=limit;i++){
+                    if(next.Level==0||this.owner.IsReady(in next))return true;
+                    next=next.Parent();
+                }
+                return false;
+            }
             public void Request(in PlanetCellKey key,float priority){}
             public void Touch(in PlanetCellKey key){}
             public bool TryGetBounds(in PlanetCellKey key,out Vector3 offset,out float radius){

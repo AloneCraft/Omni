@@ -211,11 +211,50 @@ namespace Omni.EarthToMoon{
         }
         private void LateUpdate(){
             if(!Application.isPlaying||this.m_Timeline==null){return;}
+            this.UpdatePrefetch();
             if(!this.m_Free&&!this.m_Returning){
                 this.ApplyTimelineFallbackWhenBakeUnavailable();
                 if(this.m_Rig!=null){this.m_Rig.Apply(this.TimeSeconds,this.m_Definition.LunarPreview);}
             }
             if(this.m_Lockstep){this.RecordLockstepFrame();}
+        }
+
+        /// <summary>月面の先読みで見る、台本の先の時刻(秒)。降下では 2 秒ごとに見える Cell が 1 段細かくなるので、その少し先まで。</summary>
+        public static readonly double[] PrefetchSecondsAhead={1,2};
+        /// <summary>先読みを評価する間隔(秒)。Cell の選択を毎フレーム何回も走らせない。</summary>
+        public const double PrefetchIntervalSeconds=.1;
+        /// <summary>先の視点がこの高さ(m)より月に近いときだけ先読みする(遠い間は月の Cell が少なく、要らない)。</summary>
+        public const double PrefetchMaximumAltitudeMeters=2.0e6;
+        private double m_NextPrefetch;
+        private bool m_Prefetching;
+        /// <summary>先読みを止めます(検証で、先読みの有無を比べるため)。</summary>
+        public bool PrefetchDisabled{get;set;}
+        /// <summary>直近の先読みで、先の視点に要る Cell のうちまだ作れていない数(診断用)。</summary>
+        public int LastPrefetchMissing{get;private set;}
+
+        /// <summary>
+        /// 台本どおりに再生している間、先の時刻のカメラの視点で見える月の Cell を前もって作らせます(<see cref="EarthToMoonMoonSurface.Prefetch"/>)。
+        /// 視点は再生と同じ経路(<see cref="EarthToMoonDefinition.Sample"/>)から求めます。自由視点・戻り・止めている間は取り消します。
+        /// </summary>
+        private void UpdatePrefetch(){
+            bool active=!this.PrefetchDisabled&&this.Playing&&!this.m_Free&&!this.m_Returning&&!this.PointerSeeking&&!this.WarmingUp&&
+                        this.m_MoonSurface!=null&&this.m_MoonSurface.isActiveAndEnabled&&this.m_Camera!=null&&this.m_Definition!=null;
+            if(!active){if(this.m_Prefetching){this.m_MoonSurface?.CancelPrefetch();this.m_Prefetching=false;}return;}
+            double now=UnityEngine.Time.realtimeSinceStartupAsDouble;
+            if(now<this.m_NextPrefetch){return;}
+            this.m_NextPrefetch=now+PrefetchIntervalSeconds;
+            double time=this.m_Timeline.time;int missing=0;
+            double moonRadius=EarthToMoonMath.Read(EarthToMoonMath.MoonRadius);
+            foreach(double ahead in PrefetchSecondsAhead){
+                double at=time+ahead;
+                if(at>=this.Duration){break;}
+                this.m_Definition.Sample(at,out L.Position3 position,out L.Quaternion rotation);
+                double altitude=EarthToMoonMath.Length(EarthToMoonMath.Subtract(position.Value,EarthToMoonMath.MoonCenter))-moonRadius;
+                if(altitude>PrefetchMaximumAltitudeMeters){continue;}
+                missing+=this.m_MoonSurface.Prefetch(position.Value,rotation,this.m_Camera,ahead).Missing;
+                this.m_Prefetching=true;
+            }
+            this.LastPrefetchMissing=missing;
         }
 
         /// <summary>

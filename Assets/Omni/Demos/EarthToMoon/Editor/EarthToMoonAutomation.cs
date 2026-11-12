@@ -39,6 +39,8 @@ namespace Omni.EarthToMoon.Editor{
             public int Index;
             public string Label;
             public double Deadline;
+            public int LastFrame=-1,WaitFrames,WaitingFrames,WaitMax;
+            public long WaitSum;
             public readonly System.Text.StringBuilder Log=new System.Text.StringBuilder();
         }
         /// <summary>Play中の撮影要求。シーク後に表面LODが細分化されるまで実時間で待ってから描画します。</summary>
@@ -806,6 +808,8 @@ namespace Omni.EarthToMoon.Editor{
             var times=new System.Collections.Generic.List<double>();
             for(double t=start;t<=end+1e-9;t+=step){times.Add(t);}
             var director=FindDirector();
+            // 名前が nopf で始まるときは、台本の先読み(EarthToMoonDirector.UpdatePrefetch)を止めて比べる。
+            director.PrefetchDisabled=parts[3].StartsWith("nopf",StringComparison.Ordinal);
             director.Seek(230);
             director.TogglePause();
             // シークで準備中の待機が終わり、予算は既定値へ戻ります。診断で予算を変えるときは、その後に設定します。
@@ -825,6 +829,12 @@ namespace Omni.EarthToMoon.Editor{
                 if(!EditorApplication.isPlaying){throw new InvalidOperationException("降下の記録の間にPlayが終了しました。");}
                 var director=FindDirector();
                 if(EditorApplication.timeSinceStartup>descent.Deadline||director.Free){throw new InvalidOperationException("降下の再生が"+descent.Times[descent.Index].ToString("F1",CultureInfo.InvariantCulture)+"秒に届きません(本編時刻"+director.TimeSeconds.ToString("F1",CultureInfo.InvariantCulture)+"秒)。");}
+                // 描画が細かくしたいのに Cell が無くて待った数(PlanetLayerSource.VisibleWaitingCells)を、frame ごとに 1 回数える。
+                var waitingMoon=UnityEngine.Object.FindAnyObjectByType<EarthToMoonMoonSurface>();
+                if(waitingMoon!=null&&waitingMoon.Terrain!=null&&Time.frameCount!=descent.LastFrame){
+                    descent.LastFrame=Time.frameCount;int waiting=waitingMoon.Terrain.VisibleWaitingCells;
+                    descent.WaitFrames++;descent.WaitSum+=waiting;descent.WaitMax=Math.Max(descent.WaitMax,waiting);if(waiting>0){descent.WaitingFrames++;}
+                }
                 if(director.TimeSeconds<descent.Times[descent.Index]){return;}
                 string name="descent_"+descent.Label+"_"+director.TimeSeconds.ToString("000.0",CultureInfo.InvariantCulture);
                 ScreenCapture.CaptureScreenshot(Path.GetFullPath(CaptureFolder+"/"+name+".png"));
@@ -846,6 +856,9 @@ namespace Omni.EarthToMoon.Editor{
                 descent.Log.Append(FormattableString.Invariant($"f{Time.frameCount} r{Time.realtimeSinceStartup:F1} t{Time.time:F1} ts{Time.timeScale:F2} {director.TimeSeconds:F2} {director.Altitude/1000:F3} {clearance:F1} {pixel:G4} {lod} ({m.x:F1},{m.y:F1},{m.z:F1},{m.w:F0})\n"));
                 // 生成の待ちの内訳(累計。PlanetHeightTerrainSource.GenerationTimingCsv の並び)。差を取って、どこで待っているかを見ます。
                 if(moon!=null&&moon.Terrain!=null){descent.Log.Append("  gen,").Append(moon.Terrain.GenerationTimingCsv()).Append('\n');}
+                if(moon!=null&&moon.Terrain!=null){descent.Log.Append(FormattableString.Invariant($"  pf,missing={director.LastPrefetchMissing},owned={moon.Terrain.PredictionOwnedCells},latency={moon.Terrain.LastPredictionLatencySeconds:F2}\n"));}
+                descent.Log.Append(FormattableString.Invariant($"  wait,frames={descent.WaitFrames},waitingFrames={descent.WaitingFrames},average={(descent.WaitFrames>0?(double)descent.WaitSum/descent.WaitFrames:0):F1},max={descent.WaitMax}\n"));
+                descent.WaitFrames=0;descent.WaitingFrames=0;descent.WaitSum=0;descent.WaitMax=0;
                 descent.Index++;
                 if(descent.Index<descent.Times.Length){return;}
                 s_Descent=null;

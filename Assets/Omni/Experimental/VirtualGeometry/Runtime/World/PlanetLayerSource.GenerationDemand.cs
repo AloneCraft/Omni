@@ -13,7 +13,7 @@ namespace VirtualGeometry.World{
         private readonly HashSet<PlanetCellKey> visibleGenerationDemand=new HashSet<PlanetCellKey>(),requiredGenerationFrontier=new HashSet<PlanetCellKey>();
         private int visibleGenerationFrame=-1;
         private bool collectingVisibleGeneration;
-        private void BeginVisibleGenerationDemand(){if(this.visibleGenerationFrame!=Time.frameCount){this.visibleGenerationDemand.Clear();this.visibleGenerationFrame=Time.frameCount;}this.collectingVisibleGeneration=true;}
+        private void BeginVisibleGenerationDemand(){this.RollVisibleWaiting();if(this.visibleGenerationFrame!=Time.frameCount){this.visibleGenerationDemand.Clear();this.visibleGenerationFrame=Time.frameCount;}this.collectingVisibleGeneration=true;}
         private void ObserveVisibleGeneration(in PlanetCellKey key){if(this.VisibleGenerationFirst&&this.collectingVisibleGeneration)this.visibleGenerationDemand.Add(key);}
         /// <summary>0=現在の描画/接地/根、1=必須の次の親子、2=任意先読み、3=失効した要求。</summary>
         protected int GenerationDemandRank(int slot){
