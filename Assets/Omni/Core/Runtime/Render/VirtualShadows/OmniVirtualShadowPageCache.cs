@@ -37,6 +37,7 @@ namespace Omni{
             public bool Rendered;
             public bool Stale;
             public int LastRequested;
+            public int RenderedFrame;
         }
 
         private readonly OmniVirtualShadowSettings settings;
@@ -91,18 +92,23 @@ namespace Omni{
             }
         }
 
+        private readonly List<PageKey> stale=new List<PageKey>();
+        private readonly List<(int Frame,PageKey Key)> aged=new List<(int Frame,PageKey Key)>();
+
         /// <summary>
-        /// このフレームに描くページを決める。要求されたページのうち、まだ無いもの(粗い段から)、次に古いもの、の順に上限まで。
+        /// このフレームに描くページを決める。要求されたページのうち、まだ無いもの(粗い段から)、次に古いもの(光の向きが変わった)、の順に上限まで。
+        /// さらに refreshBudget 枚まで、要求されている描画済みのページを、描いてから長いものから描き直す
+        /// (動く物の影は、描いたページを使い回すと古い位置に残る。全部のページが順に描き直され、数秒以内に追いつく)。
         /// </summary>
-        public IReadOnlyList<RenderRequest> Plan(){
+        public IReadOnlyList<RenderRequest> Plan(int refreshBudget=0){
             this.frame++;
             this.renderList.Clear();this.missing.Clear();
-            var stale=new List<PageKey>();
+            var stale=this.stale;stale.Clear();this.aged.Clear();
             foreach(var key in this.requested){
                 if(this.slotByKey.TryGetValue(key,out int slot)){
                     Entry entry=this.slots[slot];
                     entry.LastRequested=this.frame;
-                    if(!entry.Rendered){this.missing.Add(key);}else if(entry.Stale){stale.Add(key);}
+                    if(!entry.Rendered){this.missing.Add(key);}else if(entry.Stale){stale.Add(key);}else if(refreshBudget>0){this.aged.Add((entry.RenderedFrame,key));}
                 }else{
                     this.missing.Add(key);
                 }
@@ -123,6 +129,12 @@ namespace Omni{
             int planned=0;
             foreach(var r in this.renderList){if(!this.slots[r.Slot].Rendered){planned++;}}
             this.PendingCount=this.missing.Count-planned;
+            if(refreshBudget>0&&this.aged.Count>0){
+                this.aged.Sort((a,b)=>a.Frame.CompareTo(b.Frame));
+                for(int i=0;i<this.aged.Count&&i<refreshBudget;i++){
+                    this.renderList.Add(new RenderRequest(this.aged[i].Key,this.slotByKey[this.aged[i].Key]));
+                }
+            }
             return this.renderList;
         }
 
@@ -139,7 +151,7 @@ namespace Omni{
                 Entry entry=this.slots[r.Slot];
                 // 計画の後にスロットが別のページへ移っていたら記録しない。
                 if(!entry.Used||!entry.Key.Equals(r.Key)){continue;}
-                entry.Rendered=true;entry.Stale=false;
+                entry.Rendered=true;entry.Stale=false;entry.RenderedFrame=this.frame;
             }
         }
 

@@ -174,6 +174,30 @@ namespace Omni.Tests{
             Assert.That(next[0].Key,Is.EqualTo(skipped.Key));
         }
 
+        [Test]
+        public void RequestedPagesAreRedrawnOldestFirst(){
+            //動く物の影のため、要求されている描画済みのページを、描いてから長いものから順に描き直す
+            var settings=new OmniVirtualShadowSettings(2,4,8,16,4,8,100);
+            var cache=new OmniVirtualShadowPageCache(in settings);
+            long[] wx={0,0},wy={0,0};
+            uint[] bits=new uint[(settings.Levels*settings.PagesPerLevel+31)/32];
+            Set(bits,settings,0,1,1);
+            cache.SetRequests(bits,wx,wy);
+            cache.Plan(2);cache.MarkRendered();
+            Set(bits,settings,0,2,2);Set(bits,settings,0,3,3);
+            cache.SetRequests(bits,wx,wy);
+            var second=cache.Plan(1);
+            //新しい 2 枚と、描き直しの 1 枚(最初に描いたページ)
+            Assert.That(second.Count,Is.EqualTo(3));
+            Assert.That(second[2].Key,Is.EqualTo(new OmniVirtualShadowPageCache.PageKey(0,1,1)));
+            cache.MarkRendered();
+            //描き直しの予算が 0 なら、描画済みのページは描かない
+            Assert.That(cache.Plan(0).Count,Is.EqualTo(0));
+            //描き直しの予算の分だけ、描画済みのページを描く
+            var third=cache.Plan(2);
+            Assert.That(third.Count,Is.EqualTo(2));
+        }
+
         private static void Set(uint[] bits,in OmniVirtualShadowSettings settings,int level,int x,int y){
             int bit=level*settings.PagesPerLevel+y*settings.PagesPerAxis+x;
             bits[bit>>5]|=1u<<(bit&31);

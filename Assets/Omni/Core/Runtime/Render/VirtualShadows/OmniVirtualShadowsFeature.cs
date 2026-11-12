@@ -34,6 +34,8 @@ namespace Omni{
         [SerializeField]private float m_MaximumAnisotropy=4f;
         [Tooltip("影を落とす物を光から遠ざける量の下限(m)。細かい段ではテクセルに比例する補正が 1 mm 未満になり、受け手とほぼ同じ高さの面がまだらな影を落とす(アクネ)ため。")]
         [SerializeField]private float m_MinimumDepthBiasMeters=0.02f;
+        [Tooltip("1 フレームに描き直す、描画済みのページの数(古いものから)。動く物の影を追いつかせる。0 で描き直さない(動く物の影が古い位置に残る)。")]
+        [SerializeField]private int m_RefreshPagesPerFrame=24;
         [Tooltip("光の向きがこの角度(度)より変わったら、描いたページを描き直す。")]
         [SerializeField]private float m_LightChangeDegrees=0.01f;
 
@@ -143,7 +145,7 @@ namespace Omni{
             if(!state.Clipmap.IsValid){return;}
             for(int k=0;k<settings.Levels;k++){ref readonly var level=ref state.Clipmap.GetLevel(k);state.WindowX[k]=level.WindowX;state.WindowY[k]=level.WindowY;}
             if(state.HasPending){state.Cache.SetRequests(state.PendingBits,state.PendingWindowX,state.PendingWindowY);state.HasPending=false;}
-            foreach(var request in state.Cache.Plan()){
+            foreach(var request in state.Cache.Plan(Mathf.Max(0,this.m_RefreshPagesPerFrame))){
                 var key=request.Key;
                 long pageX=key.X-state.WindowX[key.Level],pageY=key.Y-state.WindowY[key.Level];
                 if(pageX<0||pageY<0||pageX>=settings.PagesPerAxis||pageY>=settings.PagesPerAxis){continue;}

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -63,11 +63,36 @@ namespace Omni.Development.Editor{
                     return "opened "+LightingVerificationSceneBuilder.VirtualShadowScene;
                 case "play":EditorApplication.isPlaying=true;return "entering play";
                 case "stop":EditorApplication.isPlaying=false;return "exiting play";
+                case "casters":return Casters();
                 case "reset":OmniVirtualShadowsFeature.ResetPages();return "reset requested";
                 case "status":
                     return $"PlayMode={EditorApplication.isPlaying}\nScene={SceneManager.GetActiveScene().path}\n{OmniVirtualShadowsFeature.LastStatistics}";
             }
             throw new ArgumentException("Unknown command: "+text);
+        }
+
+        /// <summary>影を落とす設定の Renderer を、大きい順に並べる(診断用)。名前、種類、大きさ、中心、見えるか(forceRenderingOff・enabled)、材質。</summary>
+        private static string Casters(){
+            var list=new List<(float Size,string Line)>();
+            foreach(Renderer renderer in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude,FindObjectsSortMode.None)){
+                if(renderer.shadowCastingMode==UnityEngine.Rendering.ShadowCastingMode.Off){continue;}
+                Bounds b=renderer.bounds;
+                float size=b.size.magnitude;
+                string material=renderer.sharedMaterial!=null?renderer.sharedMaterial.name+" ["+renderer.sharedMaterial.shader.name+"]":"(none)";
+                list.Add((size,string.Format(CultureInfo.InvariantCulture,"{0} | {1} | size=({2:0.0},{3:0.0},{4:0.0}) center=({5:0.0},{6:0.0},{7:0.0}) | mode={8} enabled={9} forceOff={10} | {11}",
+                    TransformPath(renderer.transform),renderer.GetType().Name,b.size.x,b.size.y,b.size.z,b.center.x,b.center.y,b.center.z,renderer.shadowCastingMode,renderer.enabled,renderer.forceRenderingOff,material)));
+            }
+            list.Sort((x,y)=>y.Size.CompareTo(x.Size));
+            var text=new StringBuilder();
+            text.AppendLine("casters="+list.Count);
+            for(int i=0;i<list.Count&&i<40;i++){text.AppendLine(list[i].Line);}
+            return text.ToString();
+        }
+
+        private static string TransformPath(Transform t){
+            string path=t.name;
+            for(Transform p=t.parent;p!=null;p=p.parent){path=p.name+"/"+path;}
+            return path;
         }
 
         /// <summary>PC High の Renderer に仮想シャドウマップを登録する(既定は無効。検証 Scene の OmniVirtualShadowsSceneSwitch で有効)。既にあれば何もしない。</summary>
@@ -229,7 +254,7 @@ namespace Omni.Development.Editor{
                 this.camera.transform.localPosition=this.originalPosition;this.camera.transform.localRotation=this.originalRotation;
                 this.target.Release();UnityEngine.Object.DestroyImmediate(this.target);
                 string text=this.report.ToString();
-                File.WriteAllText(Path.Combine(this.folder,"report.txt"),text);
+                File.WriteAllText(System.IO.Path.Combine(this.folder,"report.txt"),text);
                 File.WriteAllText(Response,error==null?"OK\n"+text+"出力="+this.folder:"ERROR\n"+error+"\n"+text);
                 if(error!=null){Debug.LogException(error);}
             }

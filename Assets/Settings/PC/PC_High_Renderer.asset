@@ -172,6 +172,7 @@ MonoBehaviour:
   m_TexelsPerPixel: 1.33
   m_MaximumAnisotropy: 4
   m_MinimumDepthBiasMeters: 0.02
+  m_RefreshPagesPerFrame: 24
   m_LightChangeDegrees: 0.01
 --- !u!114 &7833122117494664109
 MonoBehaviour:
