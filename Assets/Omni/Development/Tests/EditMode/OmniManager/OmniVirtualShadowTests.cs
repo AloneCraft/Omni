@@ -180,6 +180,8 @@ namespace Omni.Tests{
             //画面が要るページが置き場に入りきらないときは粗くし、十分に空いたら戻す(1 段細かくするとページは約 4 倍)
             Assert.That(OmniVirtualShadowsFeature.NextLevelBias(0,13000,4096,4),Is.EqualTo(1));
             Assert.That(OmniVirtualShadowsFeature.NextLevelBias(4,13000,4096,4),Is.EqualTo(4),"上限を超えない");
+            Assert.That(OmniVirtualShadowsFeature.MaximumLevelBias,Is.EqualTo(2),"粗くするのは 2 段まで(テクセル 4 倍)");
+            Assert.That(OmniVirtualShadowsFeature.NextLevelBias(2,13000,4096,OmniVirtualShadowsFeature.MaximumLevelBias),Is.EqualTo(2));
             Assert.That(OmniVirtualShadowsFeature.NextLevelBias(1,3000,4096,4),Is.EqualTo(1),"戻すと入りきらない量なら保つ");
             Assert.That(OmniVirtualShadowsFeature.NextLevelBias(1,500,4096,4),Is.EqualTo(0));
             Assert.That(OmniVirtualShadowsFeature.NextLevelBias(0,500,4096,4),Is.EqualTo(0));

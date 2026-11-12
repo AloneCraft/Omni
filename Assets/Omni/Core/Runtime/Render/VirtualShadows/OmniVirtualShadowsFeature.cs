@@ -247,11 +247,21 @@ namespace Omni{
             return bias;
         }
 
+        /// <summary>置き場が足りないときに粗くする段の上限(UE5 の r.Shadow.Virtual.DynamicRes.MaxResolutionLodBias と同じ 2。テクセルは最大 4 倍)。</summary>
+        internal const int MaximumLevelBias=2;
+
         private static void UpdateLevelBias(State state,int capacity){
             state.FramesSinceBias++;
             if(state.FramesSinceBias<6){return;}
-            int next=NextLevelBias(state.LevelBias,state.Cache.RequestedCount,capacity,4);
-            if(next!=state.LevelBias){state.LevelBias=next;state.FramesSinceBias=0;}
+            int requested=state.Cache.RequestedCount;
+            int next=NextLevelBias(state.LevelBias,requested,capacity,MaximumLevelBias);
+            if(next!=state.LevelBias){state.LevelBias=next;state.FramesSinceBias=0;return;}
+            // 上限まで粗くしても入りきらない: 影が欠ける。黙って欠けさせず、1 回だけ知らせる。
+            if(state.LevelBias>=MaximumLevelBias&&requested>capacity&&!state.WarnedOverflow){
+                state.WarnedOverflow=true;
+                Debug.LogWarning($"[Omni Virtual Shadows] 画面が要るページ({requested})が置き場({capacity})に入りきりません。影が欠けます。"+
+                    "置き場(m_PhysicalPagesPerAxis)を増やすか、1 画素あたりのテクセル数(m_TexelsPerPixel)を下げてください。");
+            }
         }
 
         public override void AddRenderPasses(ScriptableRenderer renderer,ref RenderingData renderingData){
@@ -289,7 +299,7 @@ namespace Omni{
             public readonly List<OmniVirtualShadowPageCache.RenderRequest> Plan=new List<OmniVirtualShadowPageCache.RenderRequest>();
             public Vector3 LastAnchor;public Quaternion LastLight;public bool HasLast;
             // 置き場が足りないときに全体を粗くする段の数(0 = 設定どおり。1 段ごとにテクセルが 2 倍、ページは約 1/4)。
-            public int LevelBias;public int FramesSinceBias;
+            public int LevelBias;public int FramesSinceBias;public bool WarnedOverflow;
             public readonly long[] WindowX,WindowY;
             // 読み戻しの結果(要求したフレームの窓と一緒に)。
             public uint[] PendingBits;public long[] PendingWindowX,PendingWindowY;public bool HasPending;
@@ -687,11 +697,13 @@ namespace Omni{
         public readonly string RequestedByLevel;
         /// <summary>このフレームに描いたタイル(影を落とす物を描いた回数)。</summary>
         public readonly int Tiles;
+        /// <summary>前のフレームからの経過時間(ms)。</summary>
+        public readonly float FrameMs;
         public OmniVirtualShadowStatistics(int used,int requested,int rendered,int pending,bool hasCull,Vector3 anchor=default,Vector3 cameraPosition=default,int levelBias=0,string requestedByLevel=null,int tiles=0){
-            this.LevelBias=levelBias;this.RequestedByLevel=requestedByLevel;this.Tiles=tiles;
+            this.LevelBias=levelBias;this.RequestedByLevel=requestedByLevel;this.Tiles=tiles;this.FrameMs=Time.unscaledDeltaTime*1000f;
             this.UsedPages=used;this.RequestedPages=requested;this.RenderedPages=rendered;this.PendingPages=pending;this.HasCasterCulling=hasCull;
             this.Anchor=anchor;this.CameraPosition=cameraPosition;
         }
-        public override string ToString()=>$"vsm used={this.UsedPages} requested={this.RequestedPages} rendered={this.RenderedPages} tiles={this.Tiles} pending={this.PendingPages} bias={this.LevelBias} cull={this.HasCasterCulling} anchor={this.Anchor.ToString("F3")} camera={this.CameraPosition.ToString("F3")} levels=[{this.RequestedByLevel}]";
+        public override string ToString()=>$"vsm used={this.UsedPages} requested={this.RequestedPages} rendered={this.RenderedPages} tiles={this.Tiles} frameMs={this.FrameMs:0.0} pending={this.PendingPages} bias={this.LevelBias} cull={this.HasCasterCulling} anchor={this.Anchor.ToString("F3")} camera={this.CameraPosition.ToString("F3")} levels=[{this.RequestedByLevel}]";
     }
 }
