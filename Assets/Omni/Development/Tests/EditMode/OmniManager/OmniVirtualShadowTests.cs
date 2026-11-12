@@ -188,6 +188,24 @@ namespace Omni.Tests{
         }
 
         [Test]
+        public void LatticeAnchorSplitsIntoChunkAndLocalPosition(){
+            //カメラの Logical の位置を、区画の番号と区画の中の位置に分ける。地球と月の距離でも 1 mm 未満の精度を保ち、遠すぎれば使わない
+            Assert.That(OmniVirtualShadowsFeature.TrySplitLattice(376292304.2871,out long chunk,out double local),Is.True);
+            Assert.That(chunk*OmniVirtualShadowsFeature.LatticeChunkMeters+local,Is.EqualTo(376292304.2871).Within(1e-6));
+            Assert.That(local,Is.InRange(0.0,OmniVirtualShadowsFeature.LatticeChunkMeters));
+            Assert.That(OmniVirtualShadowsFeature.TrySplitLattice(-0.5,out chunk,out local),Is.True);
+            Assert.That(chunk,Is.EqualTo(-1));
+            Assert.That(local,Is.EqualTo(65535.5).Within(1e-9));
+            //同じ区画の中で 1 m 動けば、区画の中の位置も 1 m 動く(格子がカメラと一緒に動かない)
+            OmniVirtualShadowsFeature.TrySplitLattice(1000.25,out long c1,out double l1);
+            OmniVirtualShadowsFeature.TrySplitLattice(1001.25,out long c2,out double l2);
+            Assert.That(c2,Is.EqualTo(c1));
+            Assert.That(l2-l1,Is.EqualTo(1.0).Within(1e-9));
+            Assert.That(OmniVirtualShadowsFeature.TrySplitLattice(1.0e13,out _,out _),Is.False);
+            Assert.That(OmniVirtualShadowsFeature.TrySplitLattice(double.NaN,out _,out _),Is.False);
+        }
+
+        [Test]
         public void MostlyMissingPagesAreAllPlannedInOneFrame(){
             //起動直後など、要求の半分以上がまだ無いときは、1 フレームの上限(4)を外して全部描く。揃った後は上限に戻る
             var settings=new OmniVirtualShadowSettings(2,4,8,16,4,4,100);

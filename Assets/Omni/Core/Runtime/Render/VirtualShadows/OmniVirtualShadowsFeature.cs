@@ -164,12 +164,19 @@ namespace Omni{
             var settings=state.Clipmap.Settings;
             Quaternion lightRotation=light.transform.rotation;
             Vector3 anchor=camera.transform.position;
-            // Unity の座標の原点が動いた(カメラの Logical の位置の下位 16 ビットが巡った)ら、ページの番号の意味が変わるので全部捨てる。
-            if(state.HasLast&&(anchor-state.LastAnchor).sqrMagnitude>30000f*30000f){state.Cache.Clear();state.HasPending=false;}
+            // ページの格子は、カメラの Logical の位置(正本)に固定する。Unity の座標は、カメラが原点に置かれたまま世界の方が動く Scene がある
+            // (EarthToMoon)。Unity の座標に固定すると、カメラが動くたびに物と格子がずれ、古い位置で描いたページの影が残った。
+            if(!TryResolveLatticeAnchor(camera,out ShadowVector3d latticeAnchor,out long chunkX,out long chunkY,out long chunkZ)){
+                this.Warn("カメラの位置が遠すぎて、ページの格子を倍精度で表せません(原点から 2^40 m を超える)。");
+                state.Light=null;return;
+            }
+            // 格子の区画(65536 m)をまたいだら、ページの番号の意味が変わるので全部捨てる。
+            if(state.HasLast&&(chunkX!=state.LastChunkX||chunkY!=state.LastChunkY||chunkZ!=state.LastChunkZ)){state.Cache.Clear();state.HasPending=false;}
+            state.LastChunkX=chunkX;state.LastChunkY=chunkY;state.LastChunkZ=chunkZ;
             if(state.HasLast&&Quaternion.Angle(lightRotation,state.LastLight)>this.m_LightChangeDegrees){state.Cache.MarkAllStale();state.LastLight=lightRotation;}
             if(!state.HasLast){state.LastLight=lightRotation;}
             state.LastAnchor=anchor;state.HasLast=true;
-            state.Clipmap.Update(new ShadowVector3d(anchor.x,anchor.y,anchor.z),state.LastLight);
+            state.Clipmap.Update(latticeAnchor,state.LastLight);
             if(!state.Clipmap.IsValid){return;}
             for(int k=0;k<settings.Levels;k++){ref readonly var level=ref state.Clipmap.GetLevel(k);state.WindowX[k]=level.WindowX;state.WindowY[k]=level.WindowY;}
             if(state.HasPending){
@@ -211,6 +218,38 @@ namespace Omni{
             context.CullShadowCasters(state.Cull,new ShadowCastersCullingInfos{splitBuffer=splits,perLightInfos=perLight});
             state.HasCasterBounds=state.Cull.GetShadowCasterBounds(lightIndex,out _);
             state.CullLightIndex=lightIndex;
+        }
+
+        /// <summary>格子の区画の 1 辺(m)。カメラの Logical の位置を「区画の番号」と「区画の中の位置」に分ける。</summary>
+        internal const double LatticeChunkMeters=65536.0;
+        /// <summary>倍精度で格子を表せる Logical の座標の上限(m)。2^40 m で 1 目盛りが約 0.24 mm(いちばん細かい段のテクセルの半分)。</summary>
+        internal const double LatticeMaximumMeters=1099511627776.0;
+
+        /// <summary>座標 1 軸を、区画の番号と区画の中の位置(0 以上 LatticeChunkMeters 未満)に分ける。遠すぎれば false。</summary>
+        internal static bool TrySplitLattice(double value,out long chunk,out double local){
+            chunk=0;local=0;
+            if(!double.IsFinite(value)||Math.Abs(value)>LatticeMaximumMeters){return false;}
+            chunk=(long)Math.Floor(value/LatticeChunkMeters);
+            local=value-chunk*LatticeChunkMeters;
+            return true;
+        }
+
+        /// <summary>
+        /// カメラの Logical の位置(Logical を使わない Camera は Unity の座標)から、ページの格子の基準点(区画の中の位置)と区画の番号を求める。
+        /// 物の Unity の座標とカメラの Unity の座標の差は Logical の差と同じなので、格子の上の物の位置は「この基準点 + カメラからの相対位置」になる。
+        /// </summary>
+        private static bool TryResolveLatticeAnchor(Camera camera,out ShadowVector3d anchor,out long chunkX,out long chunkY,out long chunkZ){
+            anchor=default;chunkX=chunkY=chunkZ=0;
+            double x,y,z;
+            if(Omni.Logical.RenderPose.TryResolve(camera.transform,out Omni.Logical.RenderPose pose)&&
+                pose.Position.Value.X.TryToDouble(out x)&&pose.Position.Value.Y.TryToDouble(out y)&&pose.Position.Value.Z.TryToDouble(out z)){
+            }else{
+                Vector3 position=camera.transform.position;
+                x=position.x;y=position.y;z=position.z;
+            }
+            if(!TrySplitLattice(x,out chunkX,out double lx)||!TrySplitLattice(y,out chunkY,out double ly)||!TrySplitLattice(z,out chunkZ,out double lz)){return false;}
+            anchor=new ShadowVector3d(lx,ly,lz);
+            return true;
         }
 
         /// <summary>光の座標の箱(基準点からの右・上の範囲と奥行きの前後)の、影を落とす物の Culling の面(Unity の座標、内向き)・球・行列。</summary>
@@ -298,6 +337,7 @@ namespace Omni{
             public CullingResults Cull;public int CullLightIndex=-1;
             public readonly List<OmniVirtualShadowPageCache.RenderRequest> Plan=new List<OmniVirtualShadowPageCache.RenderRequest>();
             public Vector3 LastAnchor;public Quaternion LastLight;public bool HasLast;
+            public long LastChunkX,LastChunkY,LastChunkZ;
             // 置き場が足りないときに全体を粗くする段の数(0 = 設定どおり。1 段ごとにテクセルが 2 倍、ページは約 1/4)。
             public int LevelBias;public int FramesSinceBias;public bool WarnedOverflow;
             public readonly long[] WindowX,WindowY;
