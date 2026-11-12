@@ -206,6 +206,28 @@ namespace Omni.Tests{
         }
 
         [Test]
+        public void MovedCasterRangeMarksOnlyOverlappingPagesStale(){
+            //動いた物の範囲(光の座標、m)に重なるページだけが「古い」になり、次の計画で描き直される。離れたページは描き直さない
+            var settings=new OmniVirtualShadowSettings(2,4,8,16,4,8,100);
+            var cache=new OmniVirtualShadowPageCache(in settings);
+            long[] wx={0,0},wy={0,0};
+            uint[] bits=new uint[(settings.Levels*settings.PagesPerLevel+31)/32];
+            Set(bits,settings,0,1,1);Set(bits,settings,0,5,5);Set(bits,settings,1,0,0);
+            cache.SetRequests(bits,wx,wy);
+            cache.Plan();cache.MarkRendered();
+            Assert.That(cache.Plan().Count,Is.EqualTo(0));
+            //段 0 のページの 1 辺 = 16 テクセル × (8 m ÷ 128 テクセル) = 1 m。段 1 は 2 m。ページ (1,1) の中の小さい箱
+            double page0=settings.PageTexels*settings.Texel(0);
+            Assert.That(cache.MarkStale(1.2*page0,1.4*page0,1.2*page0,1.4*page0),Is.EqualTo(2),"段 0 の (1,1) と、同じ場所を覆う段 1 の (0,0)");
+            var plan=cache.Plan();
+            Assert.That(plan.Count,Is.EqualTo(2));
+            foreach(var request in plan){Assert.That(request.Key,Is.Not.EqualTo(new OmniVirtualShadowPageCache.PageKey(0,5,5)));}
+            cache.MarkRendered();
+            //接しているだけ(重ならない)範囲は古くしない
+            Assert.That(cache.MarkStale(2*page0,3*page0,6*page0,7*page0),Is.EqualTo(0));
+        }
+
+        [Test]
         public void MostlyMissingPagesAreAllPlannedInOneFrame(){
             //起動直後など、要求の半分以上がまだ無いときは、1 フレームの上限(4)を外して全部描く。揃った後は上限に戻る
             var settings=new OmniVirtualShadowSettings(2,4,8,16,4,4,100);

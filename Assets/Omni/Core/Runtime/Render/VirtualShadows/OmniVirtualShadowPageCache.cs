@@ -77,6 +77,21 @@ namespace Omni{
         }
 
         /// <summary>
+        /// 光の座標(右・上、m。ページの格子と同じ原点)の範囲に重なる、描いたページを「古い」にする(動いた物・形が変わった物の範囲)。
+        /// 中身は描き直すまで使う。古いページは次の計画で、足りないページの次に描き直される。戻り値は古くしたページの数。
+        /// </summary>
+        public int MarkStale(double minX,double maxX,double minY,double maxY){
+            int count=0;
+            foreach(var entry in this.slots){
+                if(!entry.Used||!entry.Rendered||entry.Stale){continue;}
+                double page=this.settings.PageTexels*this.settings.Texel(entry.Key.Level);
+                if(entry.Key.X*page>=maxX||(entry.Key.X+1)*page<=minX||entry.Key.Y*page>=maxY||(entry.Key.Y+1)*page<=minY){continue;}
+                entry.Stale=true;count++;
+            }
+            return count;
+        }
+
+        /// <summary>
         /// 画面が要るページの印を受け取る。bits は段 × ページ数のビット列(段 k の窓の (x, y) は k×PagesPerLevel + y×PagesPerAxis + x 番目)。
         /// windowX/windowY は、要求したフレームの各段の窓の左下のページの番号。
         /// </summary>

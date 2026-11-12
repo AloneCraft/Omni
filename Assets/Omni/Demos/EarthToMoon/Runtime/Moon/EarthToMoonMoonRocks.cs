@@ -32,6 +32,7 @@ namespace Omni.EarthToMoon{
         private readonly GameObject[] owners=new GameObject[2];
         private readonly L.Transform[] poses=new L.Transform[2];
         private readonly MeshRenderer[] renderers=new MeshRenderer[2];
+        private readonly Omni.OmniVirtualShadowDynamicCaster[] casters=new Omni.OmniVirtualShadowDynamicCaster[2];
         private readonly Mesh[] meshes=new Mesh[2];
         private readonly RadialBatchInstanceHandle[] handles=new RadialBatchInstanceHandle[2];
         private Material rockMaterial;
@@ -72,6 +73,8 @@ namespace Omni.EarthToMoon{
                 this.renderers[i]=this.owners[i].AddComponent<MeshRenderer>();
                 this.renderers[i].sharedMaterial=this.rockMaterial;this.renderers[i].enabled=false;
                 this.renderers[i].shadowCastingMode=ShadowCastingMode.On;this.renderers[i].receiveShadows=true;
+                // 岩はカメラの移動に合わせて作り直す。仮想シャドウマップへ知らせて、岩の範囲のページを描き直させる(古い岩の影が残らないように)。
+                this.casters[i]=this.owners[i].AddComponent<Omni.OmniVirtualShadowDynamicCaster>();
             }
         }
 
@@ -149,6 +152,7 @@ namespace Omni.EarthToMoon{
                     RadialBatchRendererRegistry.MarkDirty(this.handles[i],flags);
                 }
             }
+            for(int i=0;i<2;i++){if(this.casters[i]!=null){this.casters[i].MarkChanged();}}
             this.publishedBuffer=this.VisibleRockCount>0?index:-1;
             this.published=this.requested;this.hasPublished=true;
             this.CompletedUpdates++;

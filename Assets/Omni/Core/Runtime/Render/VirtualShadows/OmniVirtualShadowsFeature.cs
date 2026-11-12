@@ -36,8 +36,8 @@ namespace Omni{
         [SerializeField]private float m_MaximumAnisotropy=4f;
         [Tooltip("影を落とす物を光から遠ざける量の下限(m)。細かい段ではテクセルに比例する補正が 1 mm 未満になり、受け手とほぼ同じ高さの面がまだらな影を落とす(アクネ)ため。")]
         [SerializeField]private float m_MinimumDepthBiasMeters=0.02f;
-        [Tooltip("1 フレームに描き直す、描画済みのページの数(古いものから)。動く物の影を追いつかせる。0 で描き直さない(動く物の影が古い位置に残る)。")]
-        [SerializeField]private int m_RefreshPagesPerFrame=24;
+        [Tooltip("1 フレームに描き直す、描画済みのページの数(古いものから)。OmniVirtualShadowDynamicCaster を付けていない動く物の影を、数秒遅れで追いつかせる保険。0 で描き直さない。")]
+        [SerializeField]private int m_RefreshPagesPerFrame=8;
         [Tooltip("光の向きがこの角度(度)より変わったら、描いたページを描き直す。")]
         [SerializeField]private float m_LightChangeDegrees=0.01f;
 
@@ -171,13 +171,15 @@ namespace Omni{
                 state.Light=null;return;
             }
             // 格子の区画(65536 m)をまたいだら、ページの番号の意味が変わるので全部捨てる。
-            if(state.HasLast&&(chunkX!=state.LastChunkX||chunkY!=state.LastChunkY||chunkZ!=state.LastChunkZ)){state.Cache.Clear();state.HasPending=false;}
+            bool chunkChanged=state.HasLast&&(chunkX!=state.LastChunkX||chunkY!=state.LastChunkY||chunkZ!=state.LastChunkZ);
+            if(chunkChanged){state.Cache.Clear();state.HasPending=false;}
             state.LastChunkX=chunkX;state.LastChunkY=chunkY;state.LastChunkZ=chunkZ;
             if(state.HasLast&&Quaternion.Angle(lightRotation,state.LastLight)>this.m_LightChangeDegrees){state.Cache.MarkAllStale();state.LastLight=lightRotation;}
             if(!state.HasLast){state.LastLight=lightRotation;}
             state.LastAnchor=anchor;state.HasLast=true;
             state.Clipmap.Update(latticeAnchor,state.LastLight);
             if(!state.Clipmap.IsValid){return;}
+            InvalidateDynamicCasters(state,new ShadowVector3d(chunkX*LatticeChunkMeters,chunkY*LatticeChunkMeters,chunkZ*LatticeChunkMeters),chunkChanged);
             for(int k=0;k<settings.Levels;k++){ref readonly var level=ref state.Clipmap.GetLevel(k);state.WindowX[k]=level.WindowX;state.WindowY[k]=level.WindowY;}
             if(state.HasPending){
                 state.Cache.SetRequests(state.PendingBits,state.PendingWindowX,state.PendingWindowY);state.HasPending=false;
@@ -218,6 +220,45 @@ namespace Omni{
             context.CullShadowCasters(state.Cull,new ShadowCastersCullingInfos{splitBuffer=splits,perLightInfos=perLight});
             state.HasCasterBounds=state.Cull.GetShadowCasterBounds(lightIndex,out _);
             state.CullLightIndex=lightIndex;
+        }
+
+        /// <summary>動く物の範囲が「動いた」とみなす差(m)。Unity の座標は Logical から毎フレーム求め直すので、止まっている物も丸めで僅かに揺れる。</summary>
+        private const double DynamicCasterToleranceMeters=0.001;
+
+        /// <summary>
+        /// 動く物・形が変わる物(OmniVirtualShadowDynamicCaster)の、前の範囲と今の範囲に重なるページを「古い」にする。
+        /// 範囲は、ページの格子の座標(Logical のワールド座標から区画の原点を引いた値)で覚える。
+        /// </summary>
+        private static void InvalidateDynamicCasters(State state,ShadowVector3d chunkOrigin,bool chunkChanged){
+            var removed=OmniVirtualShadowDynamicCaster.Removed;
+            if(!chunkChanged){foreach(var box in removed){MarkStale(state,in box);}}
+            removed.Clear();
+            var casters=OmniVirtualShadowDynamicCaster.Active;
+            for(int i=0;i<casters.Count;i++){
+                OmniVirtualShadowDynamicCaster caster=casters[i];
+                if(!caster.TryGetWorldBox(out ShadowVector3d center,out ShadowVector3d extents)){
+                    // 影を落とさなくなった: 前の範囲を描き直す。
+                    if(caster.HasLast&&!chunkChanged){MarkStale(state,in caster.Last);}
+                    caster.HasLast=false;caster.Changed=false;
+                    continue;
+                }
+                // 区画の原点を引いて、ページの格子の座標(カメラの基準点と同じ原点)にする。
+                var now=new OmniVirtualShadowDynamicCaster.LatticeBox{Center=center-chunkOrigin,Extents=extents};
+                // 区画をまたいだフレームは全部捨てているので、範囲だけ覚え直す。
+                if(!chunkChanged&&(caster.Changed||!caster.HasLast||now.Differs(in caster.Last,DynamicCasterToleranceMeters))){
+                    if(caster.HasLast){MarkStale(state,in caster.Last);}
+                    MarkStale(state,in now);
+                }
+                caster.Last=now;caster.HasLast=true;caster.Changed=false;
+            }
+        }
+
+        private static void MarkStale(State state,in OmniVirtualShadowDynamicCaster.LatticeBox box){
+            ShadowVector3d r=state.Clipmap.Right,u=state.Clipmap.Up;
+            double cx=ShadowVector3d.Dot(box.Center,r),cy=ShadowVector3d.Dot(box.Center,u);
+            double ex=Math.Abs(r.X)*box.Extents.X+Math.Abs(r.Y)*box.Extents.Y+Math.Abs(r.Z)*box.Extents.Z;
+            double ey=Math.Abs(u.X)*box.Extents.X+Math.Abs(u.Y)*box.Extents.Y+Math.Abs(u.Z)*box.Extents.Z;
+            state.DynamicStalePages+=state.Cache.MarkStale(cx-ex,cx+ex,cy-ey,cy+ey);
         }
 
         /// <summary>格子の区画の 1 辺(m)。カメラの Logical の位置を「区画の番号」と「区画の中の位置」に分ける。</summary>
@@ -338,6 +379,8 @@ namespace Omni{
             public readonly List<OmniVirtualShadowPageCache.RenderRequest> Plan=new List<OmniVirtualShadowPageCache.RenderRequest>();
             public Vector3 LastAnchor;public Quaternion LastLight;public bool HasLast;
             public long LastChunkX,LastChunkY,LastChunkZ;
+            /// <summary>動く物のために「古い」にしたページの累計(診断用)。</summary>
+            public int DynamicStalePages;
             // 置き場が足りないときに全体を粗くする段の数(0 = 設定どおり。1 段ごとにテクセルが 2 倍、ページは約 1/4)。
             public int LevelBias;public int FramesSinceBias;public bool WarnedOverflow;
             public readonly long[] WindowX,WindowY;
@@ -455,7 +498,7 @@ namespace Omni{
                     builder.SetRenderFunc(static(PassData input,UnsafeGraphContext context)=>Execute(input,context));
                 }
                 UpdateSettleProbe(state.Cache.RequestedCount,state.Cache.PendingCount,plan.Count,tileCount);
-                LastStatistics=new OmniVirtualShadowStatistics(state.Cache.UsedSlots,state.Cache.RequestedCount,plan.Count,state.Cache.PendingCount,state.HasCasterBounds,anchor,cameraData.worldSpaceCameraPos,state.LevelBias,state.Cache.RequestedByLevel(),tileCount);
+                LastStatistics=new OmniVirtualShadowStatistics(state.Cache.UsedSlots,state.Cache.RequestedCount,plan.Count,state.Cache.PendingCount,state.HasCasterBounds,anchor,cameraData.worldSpaceCameraPos,state.LevelBias,state.Cache.RequestedByLevel(),tileCount,state.DynamicStalePages);
             }
 
             private TileDraw Acquire(PassData data){
@@ -739,11 +782,14 @@ namespace Omni{
         public readonly int Tiles;
         /// <summary>前のフレームからの経過時間(ms)。</summary>
         public readonly float FrameMs;
-        public OmniVirtualShadowStatistics(int used,int requested,int rendered,int pending,bool hasCull,Vector3 anchor=default,Vector3 cameraPosition=default,int levelBias=0,string requestedByLevel=null,int tiles=0){
+        /// <summary>動く物のために「古い」にしたページの累計。</summary>
+        public readonly int DynamicStalePages;
+        public OmniVirtualShadowStatistics(int used,int requested,int rendered,int pending,bool hasCull,Vector3 anchor=default,Vector3 cameraPosition=default,int levelBias=0,string requestedByLevel=null,int tiles=0,int dynamicStale=0){
+            this.DynamicStalePages=dynamicStale;
             this.LevelBias=levelBias;this.RequestedByLevel=requestedByLevel;this.Tiles=tiles;this.FrameMs=Time.unscaledDeltaTime*1000f;
             this.UsedPages=used;this.RequestedPages=requested;this.RenderedPages=rendered;this.PendingPages=pending;this.HasCasterCulling=hasCull;
             this.Anchor=anchor;this.CameraPosition=cameraPosition;
         }
-        public override string ToString()=>$"vsm used={this.UsedPages} requested={this.RequestedPages} rendered={this.RenderedPages} tiles={this.Tiles} frameMs={this.FrameMs:0.0} pending={this.PendingPages} bias={this.LevelBias} cull={this.HasCasterCulling} anchor={this.Anchor.ToString("F3")} camera={this.CameraPosition.ToString("F3")} levels=[{this.RequestedByLevel}]";
+        public override string ToString()=>$"vsm used={this.UsedPages} requested={this.RequestedPages} rendered={this.RenderedPages} tiles={this.Tiles} frameMs={this.FrameMs:0.0} dynamicStale={this.DynamicStalePages} pending={this.PendingPages} bias={this.LevelBias} cull={this.HasCasterCulling} anchor={this.Anchor.ToString("F3")} camera={this.CameraPosition.ToString("F3")} levels=[{this.RequestedByLevel}]";
     }
 }
