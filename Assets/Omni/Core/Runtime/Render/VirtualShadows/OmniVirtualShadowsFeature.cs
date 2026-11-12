@@ -1,0 +1,521 @@
+using System;
+using System.Collections.Generic;
+using Unity.Collections;
+using UnityEngine;
+using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.RenderGraphModule;
+using UnityEngine.Rendering.Universal;
+
+namespace Omni{
+    /// <summary>
+    /// 主光源(Directional)の仮想シャドウマップ(Docs/Plans/VirtualShadowMaps.md)。結果は URP の画面空間の影(_ScreenSpaceShadowmapTexture、_MAIN_LIGHT_SHADOWS_SCREEN)へ書くので、
+    /// URP Lit・Omni の生成シェーダー・画面空間の影を受け取る自前のシェーダーは変えずに受け取れる。
+    /// <para>
+    /// 1 フレーム: (1) 光の向き・カメラの位置から段の窓を決める。(2) 前のフレームまでの要求の読み戻しから、まだ無いページを割り当て、その範囲の正射影で影を落とす物を物理ページの置き場へ描く。
+    /// (3) 深度の前段の後に、画素ごとに要るページの印を付け(読み戻す)、段とページを引いて画面空間の影を書く。(4) 透明物の前でキーワードを戻す。
+    /// </para>
+    /// 使えないとき(ランダム書き込みが無い・WebGPU・主光源が無い・影なし)は何もしない(URP のカスケード影のまま)。理由を 1 回だけ警告する。
+    /// 対象は Game の主カメラ(Camera.main)だけ(置き場を 1 つにするため)。それ以外のカメラは URP のカスケード影のまま。
+    /// </summary>
+    [DisallowMultipleRendererFeature("Omni Virtual Shadows")]
+    public sealed class OmniVirtualShadowsFeature:ScriptableRendererFeature{
+        public const string ShaderName="Hidden/Omni/VirtualShadows";
+        [SerializeField]private Shader m_Shader;
+        [Tooltip("全ての Scene で使う。オフなら、OmniVirtualShadowsSceneSwitch がある Scene だけで使う。")]
+        [SerializeField]private bool m_EnabledByDefault=false;
+        [Tooltip("1 フレームに描くページの上限。")]
+        [SerializeField]private int m_PagesPerFrame=64;
+        [Tooltip("物理ページの置き場の 1 辺のページ数(1 ページ 128² テクセル)。64 で 8192²(深度 32 bit で 256 MB)。")]
+        [SerializeField]private int m_PhysicalPagesPerAxis=64;
+        [Tooltip("画面の 1 画素あたりのテクセル数(短い方の幅)。1 より大きいほど細かい(ページは 2 乗で増える)。段は 2 倍刻みなので、実際は この値〜2 倍。")]
+        [SerializeField]private float m_TexelsPerPixel=1.33f;
+        [Tooltip("光の向きがこの角度(度)より変わったら、描いたページを描き直す。")]
+        [SerializeField]private float m_LightChangeDegrees=0.01f;
+
+        private Material m_Material;
+        private State m_State;
+        private PagePass m_PagePass;
+        private ScreenPass m_ScreenPass;
+        private PostPass m_PostPass;
+        private string m_WarnedReason;
+
+        // GlobalKeyword は ScriptableObject の生成中(型の初期化を含む)に作れないので、Create で 1 回だけ作る。
+        private static GlobalKeyword s_MainLightShadows,s_MainLightShadowCascades,s_MainLightShadowScreen;
+        private static bool s_KeywordsCreated;
+        private static readonly int s_ScreenSpaceShadowmapTexture=Shader.PropertyToID("_ScreenSpaceShadowmapTexture");
+        // URP の主光源の影の値(x = 強さ、y = 柔らかい影、z・w = 影の距離で薄める係数)。
+        private static readonly int s_MainLightShadowParams=Shader.PropertyToID("_MainLightShadowParams");
+        private static Vector4 s_SavedMainLightShadowParams;
+        private static bool s_HasSavedMainLightShadowParams;
+
+        /// <summary>診断用: 最後のフレームの状態。</summary>
+        public static OmniVirtualShadowStatistics LastStatistics{get;private set;}
+
+        public override void Create(){
+            if(!s_KeywordsCreated){
+                s_MainLightShadows=GlobalKeyword.Create("_MAIN_LIGHT_SHADOWS");
+                s_MainLightShadowCascades=GlobalKeyword.Create("_MAIN_LIGHT_SHADOWS_CASCADE");
+                s_MainLightShadowScreen=GlobalKeyword.Create("_MAIN_LIGHT_SHADOWS_SCREEN");
+                s_KeywordsCreated=true;
+            }
+            this.m_PagePass??=new PagePass(this);
+            this.m_ScreenPass??=new ScreenPass(this);
+            this.m_PostPass??=new PostPass();
+            this.m_PagePass.renderPassEvent=RenderPassEvent.AfterRenderingShadows;
+            this.m_ScreenPass.renderPassEvent=RenderPassEvent.AfterRenderingPrePasses+1;
+            this.m_PostPass.renderPassEvent=RenderPassEvent.BeforeRenderingTransparents;
+            RenderPipelineManager.beginCameraRendering-=this.OnBeginCamera;
+            RenderPipelineManager.beginCameraRendering+=this.OnBeginCamera;
+        }
+
+        protected override void Dispose(bool disposing){
+            RenderPipelineManager.beginCameraRendering-=this.OnBeginCamera;
+            this.m_State?.Dispose();this.m_State=null;
+            CoreUtils.Destroy(this.m_Material);this.m_Material=null;
+        }
+
+        private OmniVirtualShadowSettings Settings=>new OmniVirtualShadowSettings(16,4,128,128,Mathf.Clamp(this.m_PhysicalPagesPerAxis,8,64),Mathf.Max(1,this.m_PagesPerFrame),2000);
+
+        private static bool s_ResetRequested;
+        /// <summary>検証用: 次のフレームで全てのページを捨てて描き直す。</summary>
+        public static void ResetPages(){s_ResetRequested=true;}
+
+        /// <summary>検証用: true の間は使わない(URP のカスケード影と比べる)。</summary>
+        public static bool SuppressForComparison{get;set;}
+
+        private bool Enabled=>!SuppressForComparison&&(this.m_EnabledByDefault||OmniVirtualShadowsSceneSwitch.ActiveCount>0);
+
+        private bool IsTarget(Camera camera)=>this.Enabled&&camera!=null&&camera.cameraType==CameraType.Game&&camera==Camera.main;
+
+        private string UnsupportedReason(){
+            if(SystemInfo.supportedRandomWriteTargetCount<2){return "ランダム書き込み(UAV)が使えません。";}
+            if(SystemInfo.graphicsDeviceType==GraphicsDeviceType.WebGPU){return "WebGPU では未対応です(初版)。";}
+            if(this.m_Material==null){
+                if(this.m_Shader==null){this.m_Shader=Shader.Find(ShaderName);}
+                if(this.m_Shader==null){return "シェーダー "+ShaderName+" がありません。";}
+                this.m_Material=CoreUtils.CreateEngineMaterial(this.m_Shader);
+            }
+            return null;
+        }
+
+        private void Warn(string reason){
+            if(reason==this.m_WarnedReason){return;}
+            this.m_WarnedReason=reason;
+            Debug.LogWarning("[Omni Virtual Shadows] 使わずに URP のカスケード影のままにします: "+reason);
+        }
+
+        // カメラの描画の開始時: 段の窓を決め、描くページを計画し、影を落とす物を Cull する。
+        // URP の影の距離(PC High は 50 m)より遠い物も描くため、カメラの Culling の値を写して影の距離を広げ、1 回追加で Cull する。
+        // Unity 6 では影を落とす物の絞り込み(split)を CullShadowCasters で渡す。今のフレームに描くページ全体を囲む箱を 1 つの split にし、
+        // その一覧を各ページで描き回す。影の一覧は split の番号(splitIndex)を明示して作る(既定の -1 は、同じ光の一覧を続けて作ると番号が進み、
+        // URP がカスケードの数だけ先に作っているので、存在しない split になって何も描かれなかった。2026-11-12)。
+        private void OnBeginCamera(ScriptableRenderContext context,Camera camera){
+            if(!this.IsTarget(camera)){return;}
+            if(this.m_State==null){
+                if(this.UnsupportedReason()!=null){return;}
+                this.m_State=new State(this.Settings);
+            }
+            State state=this.m_State;
+            state.Planned=false;state.Plan.Clear();state.CullLightIndex=-1;
+            if(s_ResetRequested){state.Cache.Clear();state.HasPending=false;s_ResetRequested=false;}
+            Light light=state.Light!=null?state.Light:RenderSettings.sun;
+            if(light==null||light.type!=LightType.Directional||light.shadows==LightShadows.None||!light.isActiveAndEnabled){state.Light=null;return;}
+            var settings=state.Clipmap.Settings;
+            Quaternion lightRotation=light.transform.rotation;
+            Vector3 anchor=camera.transform.position;
+            // Unity の座標の原点が動いた(カメラの Logical の位置の下位 16 ビットが巡った)ら、ページの番号の意味が変わるので全部捨てる。
+            if(state.HasLast&&(anchor-state.LastAnchor).sqrMagnitude>30000f*30000f){state.Cache.Clear();state.HasPending=false;}
+            if(state.HasLast&&Quaternion.Angle(lightRotation,state.LastLight)>this.m_LightChangeDegrees){state.Cache.MarkAllStale();state.LastLight=lightRotation;}
+            if(!state.HasLast){state.LastLight=lightRotation;}
+            state.LastAnchor=anchor;state.HasLast=true;
+            state.Clipmap.Update(new ShadowVector3d(anchor.x,anchor.y,anchor.z),state.LastLight);
+            if(!state.Clipmap.IsValid){return;}
+            for(int k=0;k<settings.Levels;k++){ref readonly var level=ref state.Clipmap.GetLevel(k);state.WindowX[k]=level.WindowX;state.WindowY[k]=level.WindowY;}
+            if(state.HasPending){state.Cache.SetRequests(state.PendingBits,state.PendingWindowX,state.PendingWindowY);state.HasPending=false;}
+            foreach(var request in state.Cache.Plan()){
+                var key=request.Key;
+                long pageX=key.X-state.WindowX[key.Level],pageY=key.Y-state.WindowY[key.Level];
+                if(pageX<0||pageY<0||pageX>=settings.PagesPerAxis||pageY>=settings.PagesPerAxis){continue;}
+                state.Plan.Add(request);
+            }
+            state.Light=light;state.Anchor=anchor;state.Planned=true;
+            if(state.Plan.Count==0){return;}
+            if(!camera.TryGetCullingParameters(out ScriptableCullingParameters parameters)){return;}
+            parameters.shadowDistance=(float)Math.Min(settings.HalfExtent(settings.Levels-1),1.0e6);
+            parameters.cullingOptions|=CullingOptions.ShadowCasters|CullingOptions.NeedsLighting;
+            state.Cull=context.Cull(ref parameters);
+            var visibleLights=state.Cull.visibleLights;
+            int lightIndex=-1;
+            for(int i=0;i<visibleLights.Length;i++){if(visibleLights[i].light==light){lightIndex=i;break;}}
+            if(lightIndex<0){return;}
+            // 描くページ全体を囲む箱(光の座標、基準点からの相対)。
+            double minX=double.MaxValue,minY=double.MaxValue,maxX=double.MinValue,maxY=double.MinValue,depth=0;
+            foreach(var request in state.Plan){
+                ref readonly var l=ref state.Clipmap.GetLevel(request.Key.Level);
+                double pageSize=l.Size/settings.PagesPerAxis;
+                double left=l.Left+(request.Key.X-l.WindowX)*pageSize,bottom=l.Bottom+(request.Key.Y-l.WindowY)*pageSize;
+                minX=Math.Min(minX,left);minY=Math.Min(minY,bottom);maxX=Math.Max(maxX,left+pageSize);maxY=Math.Max(maxY,bottom+pageSize);
+                depth=Math.Max(depth,l.DepthRange);
+            }
+            ShadowSplitData split=default;
+            BuildBoxPlanes(state.Clipmap,minX,maxX,minY,maxY,depth,anchor,ref split);
+            // splits・perLight は破棄しない(Allocator.Temp。URP の ShadowCulling と同じく、フレームの終わりに自動で解放される)。
+            var splits=new NativeArray<ShadowSplitData>(1,Allocator.Temp);
+            splits[0]=split;
+            var perLight=new NativeArray<LightShadowCasterCullingInfo>(visibleLights.Length,Allocator.Temp);
+            perLight[lightIndex]=new LightShadowCasterCullingInfo{splitRange=new RangeInt(0,1),projectionType=BatchCullingProjectionType.Orthographic};
+            context.CullShadowCasters(state.Cull,new ShadowCastersCullingInfos{splitBuffer=splits,perLightInfos=perLight});
+            state.HasCasterBounds=state.Cull.GetShadowCasterBounds(lightIndex,out _);
+            state.CullLightIndex=lightIndex;
+        }
+
+        /// <summary>光の座標の箱(基準点からの右・上の範囲と奥行きの前後)の、影を落とす物の Culling の面(Unity の座標、内向き)・球・行列。</summary>
+        private static void BuildBoxPlanes(OmniVirtualShadowClipmap clipmap,double minX,double maxX,double minY,double maxY,double depth,Vector3 anchor,ref ShadowSplitData split){
+            Vector3 r=clipmap.Right.ToVector(),u=clipmap.Up.ToVector(),f=clipmap.Forward.ToVector();
+            float ar=Vector3.Dot(r,anchor),au=Vector3.Dot(u,anchor),af=Vector3.Dot(f,anchor);
+            split.cullingPlaneCount=6;
+            split.SetCullingPlane(0,new Plane(r,-(ar+(float)minX)));
+            split.SetCullingPlane(1,new Plane(-r,ar+(float)maxX));
+            split.SetCullingPlane(2,new Plane(u,-(au+(float)minY)));
+            split.SetCullingPlane(3,new Plane(-u,au+(float)maxY));
+            split.SetCullingPlane(4,new Plane(f,-(af-(float)depth)));
+            split.SetCullingPlane(5,new Plane(-f,af+(float)depth));
+            double cx=(minX+maxX)*0.5,cy=(minY+maxY)*0.5,hx=(maxX-minX)*0.5,hy=(maxY-minY)*0.5;
+            Vector3 center=anchor+r*(float)cx+u*(float)cy;
+            split.cullingSphere=new Vector4(center.x,center.y,center.z,(float)Math.Sqrt(hx*hx+hy*hy+depth*depth));
+            split.shadowCascadeBlendCullingFactor=1;
+            // split の行列(Unity の座標 → 箱のクリップ座標)と近い面(URP は ComputeDirectionalShadowMatricesAndCullingPrimitives が埋める値)。
+            Matrix4x4 view=Matrix4x4.identity;
+            view.SetRow(0,new Vector4(r.x,r.y,r.z,0));view.SetRow(1,new Vector4(u.x,u.y,u.z,0));view.SetRow(2,new Vector4(-f.x,-f.y,-f.z,0));
+            Matrix4x4 projection=Matrix4x4.Ortho((float)minX,(float)maxX,(float)minY,(float)maxY,(float)-depth,(float)depth);
+            split.cullingMatrix=projection*view*Matrix4x4.Translate(-anchor);
+            split.cullingNearPlane=(float)-depth;
+        }
+
+        public override void AddRenderPasses(ScriptableRenderer renderer,ref RenderingData renderingData){
+            Camera camera=renderingData.cameraData.camera;
+            if(!IsTarget(camera)){return;}
+            if(!renderingData.shadowData.supportsMainLightShadows||renderingData.lightData.mainLightIndex<0){return;}
+            string reason=this.UnsupportedReason();
+            if(reason!=null){this.Warn(reason);return;}
+            this.m_State??=new State(this.Settings);
+            this.m_PagePass.ConfigureInput(ScriptableRenderPassInput.None);
+            this.m_ScreenPass.ConfigureInput(ScriptableRenderPassInput.Depth);
+            renderer.EnqueuePass(this.m_PagePass);
+            renderer.EnqueuePass(this.m_ScreenPass);
+            renderer.EnqueuePass(this.m_PostPass);
+        }
+
+        /// <summary>主カメラの状態(段・ページの割り当て・置き場・要求の読み戻し)。</summary>
+        private sealed class State:IDisposable{
+            public readonly OmniVirtualShadowClipmap Clipmap;
+            public readonly OmniVirtualShadowPageCache Cache;
+            public readonly RTHandle Atlas;
+            public readonly GraphicsBuffer PageTable;
+            public readonly uint[] Table;
+            public readonly GraphicsBuffer[] Requests=new GraphicsBuffer[3];
+            public readonly uint[] Zeros;
+            public int RequestIndex;
+            public bool Planned;public Light Light;public Vector3 Anchor;public bool HasCasterBounds;
+            public CullingResults Cull;public int CullLightIndex=-1;
+            public readonly List<OmniVirtualShadowPageCache.RenderRequest> Plan=new List<OmniVirtualShadowPageCache.RenderRequest>();
+            public Vector3 LastAnchor;public Quaternion LastLight;public bool HasLast;
+            public readonly long[] WindowX,WindowY;
+            // 読み戻しの結果(要求したフレームの窓と一緒に)。
+            public uint[] PendingBits;public long[] PendingWindowX,PendingWindowY;public bool HasPending;
+            public bool Disposed;
+
+            public State(in OmniVirtualShadowSettings settings){
+                this.Clipmap=new OmniVirtualShadowClipmap(in settings);
+                this.Cache=new OmniVirtualShadowPageCache(in settings);
+                int size=settings.PhysicalTexelsPerAxis;
+                this.Atlas=RTHandles.Alloc(size,size,depthBufferBits:DepthBits.Depth32,colorFormat:GraphicsFormat.None,filterMode:FilterMode.Point,name:"OmniVirtualShadowAtlas");
+                int tableCount=settings.Levels*settings.PagesPerLevel;
+                this.Table=new uint[tableCount];
+                this.PageTable=new GraphicsBuffer(GraphicsBuffer.Target.Structured,tableCount,sizeof(uint));
+                int words=(tableCount+31)/32;
+                this.Zeros=new uint[words];
+                for(int i=0;i<this.Requests.Length;i++){this.Requests[i]=new GraphicsBuffer(GraphicsBuffer.Target.Structured,words,sizeof(uint));}
+                this.WindowX=new long[settings.Levels];this.WindowY=new long[settings.Levels];
+            }
+
+            public void Dispose(){
+                this.Disposed=true;
+                this.Atlas?.Release();
+                this.PageTable?.Release();
+                foreach(var buffer in this.Requests){buffer?.Release();}
+            }
+        }
+
+        // ---- ページを描く(主光源の影の後) ----
+        private sealed class PagePass:ScriptableRenderPass{
+            private readonly OmniVirtualShadowsFeature owner;
+            public PagePass(OmniVirtualShadowsFeature owner){this.owner=owner;this.profilingSampler=new ProfilingSampler("Omni Virtual Shadow Pages");}
+
+            private sealed class PageDraw{public RendererListHandle List;public Rect Viewport;public Matrix4x4 View,Projection;public Vector4 Bias;}
+            private sealed class PassData{
+                public Material Material;public TextureHandle Atlas;public List<PageDraw> Draws=new List<PageDraw>();public int DrawCount;
+                public Vector4 LightDirection;public Matrix4x4 CameraView,CameraProjection;
+                public GraphicsBuffer PageTable;public uint[] Table;
+            }
+            private readonly List<PageDraw> drawPool=new List<PageDraw>();
+
+            public override void RecordRenderGraph(RenderGraph graph,ContextContainer frameData){
+                State state=this.owner.m_State;
+                if(state==null||state.Disposed){return;}
+                var cameraData=frameData.Get<UniversalCameraData>();
+                var lightData=frameData.Get<UniversalLightData>();
+                int lightIndex=lightData.mainLightIndex;
+                if(lightIndex<0){state.Light=null;return;}
+                // 主光源は URP が決める。計画に使った光と違えば、次のフレームからその光で計画する(このフレームは描かない)。
+                Light mainLight=lightData.visibleLights[lightIndex].light;
+                if(!state.Planned||mainLight!=state.Light){state.Light=mainLight;return;}
+                Light light=state.Light;
+                Vector3 anchor=state.Anchor;
+                var settings=state.Clipmap.Settings;
+                List<OmniVirtualShadowPageCache.RenderRequest> plan=state.Plan;
+                using(var builder=graph.AddUnsafePass<PassData>("Omni Virtual Shadow Pages",out PassData data,this.profilingSampler)){
+                    data.Material=this.owner.m_Material;
+                    data.DrawCount=0;data.Draws.Clear();
+                    data.LightDirection=-(Vector4)light.transform.forward;data.LightDirection.w=0;
+                    data.CameraView=cameraData.GetViewMatrix();data.CameraProjection=cameraData.GetProjectionMatrix();
+                    TextureHandle atlas=graph.ImportTexture(state.Atlas);
+                    builder.UseTexture(atlas,AccessFlags.ReadWrite);
+                    int perAxis=settings.PhysicalPagesPerAxis,pageTexels=settings.PageTexels;
+                    if(plan.Count>0&&state.CullLightIndex>=0){
+                        var drawing=new ShadowDrawingSettings(state.Cull,state.CullLightIndex){
+                            objectsFilter=ShadowObjectsFilter.AllObjects,splitIndex=0,useRenderingLayerMaskTest=UniversalRenderPipeline.asset.useRenderingLayers};
+                        // 物の Unity の座標から描くため、基準点(カメラ)への平行移動を掛ける。
+                        Matrix4x4 translate=Matrix4x4.Translate(-anchor);
+                        foreach(var request in plan){
+                            var key=request.Key;
+                            int pageX=(int)(key.X-state.WindowX[key.Level]),pageY=(int)(key.Y-state.WindowY[key.Level]);
+                            PageDraw draw=this.Acquire(data);
+                            // 一覧はページごとに作る(同じ一覧を 1 フレームに何度も描くと、2 回目から何も描かれなかった)。
+                            RendererListHandle list=graph.CreateShadowRendererList(ref drawing);
+                            builder.UseRendererList(list);
+                            draw.List=list;
+                            draw.Viewport=new Rect(request.Slot%perAxis*pageTexels,request.Slot/perAxis*pageTexels,pageTexels,pageTexels);
+                            // 光の座標への回転(view)と、ページの範囲の正射影(projection)。平行移動は view に含める。
+                            SplitViewProjection(state.Clipmap,key.Level,pageX,pageY,out Matrix4x4 view,out Matrix4x4 projection);
+                            draw.View=view*translate;draw.Projection=projection;
+                            draw.Bias=PageBias(light,state.Clipmap.GetLevel(key.Level).Texel,light.shadows==LightShadows.Soft);
+                        }
+                        state.Cache.MarkRendered();
+                    }
+                    state.Cache.BuildTable(state.Table,state.WindowX,state.WindowY);
+                    data.PageTable=state.PageTable;data.Table=state.Table;
+                    builder.UseBuffer(graph.ImportBuffer(state.PageTable),AccessFlags.Write);
+                    builder.AllowPassCulling(false);
+                    builder.AllowGlobalStateModification(true);
+                    data.Atlas=atlas;
+                    builder.SetRenderFunc(static(PassData input,UnsafeGraphContext context)=>Execute(input,context));
+                }
+                LastStatistics=new OmniVirtualShadowStatistics(state.Cache.UsedSlots,state.Cache.RequestedCount,plan.Count,state.Cache.PendingCount,state.HasCasterBounds);
+            }
+
+            private PageDraw Acquire(PassData data){
+                if(data.DrawCount==this.drawPool.Count){this.drawPool.Add(new PageDraw());}
+                PageDraw draw=this.drawPool[data.DrawCount++];
+                data.Draws.Add(draw);
+                return draw;
+            }
+
+            private static readonly int s_ShadowBias=Shader.PropertyToID("_ShadowBias");
+            private static readonly int s_LightDirection=Shader.PropertyToID("_LightDirection");
+            private static readonly int s_LightPosition=Shader.PropertyToID("_LightPosition");
+            private static readonly int s_BlitScaleBias=Shader.PropertyToID("_BlitScaleBias");
+
+            private static void Execute(PassData input,UnsafeGraphContext context){
+                CommandBuffer cmd=CommandBufferHelpers.GetNativeCommandBuffer(context.cmd);
+                if(input.Draws.Count>0){
+                    cmd.SetRenderTarget(input.Atlas);
+                    cmd.SetGlobalDepthBias(1.0f,2.5f);
+                    cmd.SetGlobalVector(s_LightDirection,input.LightDirection);
+                    cmd.SetGlobalVector(s_LightPosition,Vector4.zero);
+                    cmd.SetGlobalVector(s_BlitScaleBias,new Vector4(1,1,0,0));
+                    foreach(var draw in input.Draws){
+                        cmd.SetViewport(draw.Viewport);
+                        cmd.SetViewProjectionMatrices(Matrix4x4.identity,Matrix4x4.identity);
+                        cmd.DrawProcedural(Matrix4x4.identity,input.Material,2,MeshTopology.Triangles,3);
+                        cmd.SetViewProjectionMatrices(draw.View,draw.Projection);
+                        cmd.SetGlobalVector(s_ShadowBias,draw.Bias);
+                        cmd.DrawRendererList(draw.List);
+                    }
+                    cmd.SetGlobalDepthBias(0f,0f);
+                    cmd.SetViewProjectionMatrices(input.CameraView,input.CameraProjection);
+                }
+                cmd.SetBufferData(input.PageTable,input.Table);
+            }
+        }
+
+        /// <summary>段 level のページ (pageX, pageY) の、光の座標への view(回転だけ)と正射影。</summary>
+        private static void SplitViewProjection(OmniVirtualShadowClipmap clipmap,int level,int pageX,int pageY,out Matrix4x4 view,out Matrix4x4 projection){
+            ref readonly var l=ref clipmap.GetLevel(level);
+            double pageSize=l.Size/clipmap.Settings.PagesPerAxis;
+            double left=l.Left+pageX*pageSize,bottom=l.Bottom+pageY*pageSize;
+            view=Matrix4x4.identity;
+            ShadowVector3d r=clipmap.Right,u=clipmap.Up,f=clipmap.Forward;
+            view.SetRow(0,new Vector4((float)r.X,(float)r.Y,(float)r.Z,0));
+            view.SetRow(1,new Vector4((float)u.X,(float)u.Y,(float)u.Z,0));
+            view.SetRow(2,new Vector4((float)-f.X,(float)-f.Y,(float)-f.Z,0));
+            projection=Matrix4x4.Ortho((float)left,(float)(left+pageSize),(float)bottom,(float)(bottom+pageSize),(float)-l.DepthRange,(float)l.DepthRange);
+        }
+
+        /// <summary>URP の ShadowUtils.GetShadowBias と同じ式(テクセルの大きさで深度・法線の bias を決める)。</summary>
+        private static Vector4 PageBias(Light light,double texel,bool soft){
+            float depthBias=-light.shadowBias*(float)texel;
+            float normalBias=-light.shadowNormalBias*(float)texel*1.4142135f;
+            if(soft){depthBias*=2.5f;normalBias*=2.5f;}
+            return new Vector4(depthBias,normalBias,0,0);
+        }
+
+        // ---- 要求と画面空間の影(深度の前段の後) ----
+        private sealed class ScreenPass:ScriptableRenderPass{
+            private readonly OmniVirtualShadowsFeature owner;
+            public ScreenPass(OmniVirtualShadowsFeature owner){this.owner=owner;this.profilingSampler=new ProfilingSampler("Omni Virtual Shadow Resolve");}
+
+            private sealed class PassData{
+                public Material Material;public TextureHandle Depth,Target,Atlas;public GraphicsBuffer Requests,PageTable;public uint[] Zeros;
+                public Matrix4x4[] LevelVP=new Matrix4x4[OmniVirtualShadowClipmap.MaximumLevels],LevelGpuVP=new Matrix4x4[OmniVirtualShadowClipmap.MaximumLevels];
+                public Vector4 Params,AtlasParams,Right,Up;
+                public State State;public long[] WindowX,WindowY;
+            }
+
+            private static readonly int s_LevelVP=Shader.PropertyToID("_VsmLevelVP");
+            private static readonly int s_LevelGpuVP=Shader.PropertyToID("_VsmLevelGpuVP");
+            private static readonly int s_Params=Shader.PropertyToID("_VsmParams");
+            private static readonly int s_AtlasParams=Shader.PropertyToID("_VsmAtlasParams");
+            private static readonly int s_Right=Shader.PropertyToID("_VsmLightRight");
+            private static readonly int s_Up=Shader.PropertyToID("_VsmLightUp");
+            private static readonly int s_PageTable=Shader.PropertyToID("_VsmPageTable");
+            private static readonly int s_Atlas=Shader.PropertyToID("_VsmAtlas");
+            private static readonly int s_Requests=Shader.PropertyToID("_VsmRequests");
+            private static readonly int s_SceneDepth=Shader.PropertyToID("_VsmSceneDepth");
+            private static readonly int s_BlitScaleBias=Shader.PropertyToID("_BlitScaleBias");
+
+            public override void RecordRenderGraph(RenderGraph graph,ContextContainer frameData){
+                State state=this.owner.m_State;
+                if(state==null||state.Disposed||!state.Clipmap.IsValid){return;}
+                var cameraData=frameData.Get<UniversalCameraData>();
+                var resources=frameData.Get<UniversalResourceData>();
+                // VG の地形は深度の前段で描画の深度(Depth Priming)へ書くので、それを読む。無ければカメラの深度 texture。
+                TextureHandle depth=resources.activeDepthTexture.IsValid()?resources.activeDepthTexture:resources.cameraDepthTexture;
+                if(!depth.IsValid()){return;}
+                var desc=cameraData.cameraTargetDescriptor;
+                desc.depthStencilFormat=GraphicsFormat.None;desc.msaaSamples=1;
+                desc.graphicsFormat=SystemInfo.IsFormatSupported(GraphicsFormat.R8_UNorm,GraphicsFormatUsage.Blend)?GraphicsFormat.R8_UNorm:GraphicsFormat.B8G8R8A8_UNorm;
+                TextureHandle target=UniversalRenderer.CreateRenderGraphTexture(graph,desc,"_ScreenSpaceShadowmapTexture",true);
+                var settings=state.Clipmap.Settings;
+                using(var builder=graph.AddUnsafePass<PassData>("Omni Virtual Shadow Resolve",out PassData data,this.profilingSampler)){
+                    data.Material=this.owner.m_Material;data.Depth=depth;data.Target=target;
+                    data.Atlas=graph.ImportTexture(state.Atlas);
+                    GraphicsBuffer requests=state.Requests[state.RequestIndex];state.RequestIndex=(state.RequestIndex+1)%state.Requests.Length;
+                    data.Requests=requests;data.PageTable=state.PageTable;data.Zeros=state.Zeros;data.State=state;
+                    data.WindowX=(long[])state.WindowX.Clone();data.WindowY=(long[])state.WindowY.Clone();
+                    for(int k=0;k<OmniVirtualShadowClipmap.MaximumLevels;k++){
+                        if(k>=settings.Levels){data.LevelVP[k]=Matrix4x4.identity;data.LevelGpuVP[k]=Matrix4x4.identity;continue;}
+                        Matrix4x4 vp=state.Clipmap.LevelViewProjection(k);
+                        LevelParts(state.Clipmap,k,out Matrix4x4 view,out Matrix4x4 projection);
+                        data.LevelVP[k]=vp;
+                        data.LevelGpuVP[k]=GL.GetGPUProjectionMatrix(projection,true)*view;
+                    }
+                    // y は段の選び方に使う値(段 0 の 1 テクセル × 1 画素あたりのテクセル数)。大きいほど細かい段を選ぶ。
+                    data.Params=new Vector4(settings.Levels,(float)settings.Texel(0)*Mathf.Clamp(this.owner.m_TexelsPerPixel,0.25f,4f),settings.PagesPerAxis,settings.PageTexels);
+                    data.AtlasParams=new Vector4(settings.PhysicalPagesPerAxis,1f/settings.PhysicalTexelsPerAxis,1,0);
+                    data.Right=state.Clipmap.Right.ToVector();data.Up=state.Clipmap.Up.ToVector();
+                    builder.UseTexture(depth,AccessFlags.Read);
+                    builder.UseTexture(target,AccessFlags.WriteAll);
+                    builder.UseTexture(data.Atlas,AccessFlags.Read);
+                    builder.UseBuffer(graph.ImportBuffer(requests),AccessFlags.ReadWrite);
+                    builder.UseBuffer(graph.ImportBuffer(state.PageTable),AccessFlags.Read);
+                    builder.AllowPassCulling(false);
+                    builder.AllowGlobalStateModification(true);
+                    builder.SetGlobalTextureAfterPass(target,s_ScreenSpaceShadowmapTexture);
+                    builder.SetRenderFunc(static(PassData input,UnsafeGraphContext context)=>Execute(input,context));
+                }
+            }
+
+            private static void LevelParts(OmniVirtualShadowClipmap clipmap,int level,out Matrix4x4 view,out Matrix4x4 projection){
+                ref readonly var l=ref clipmap.GetLevel(level);
+                ShadowVector3d r=clipmap.Right,u=clipmap.Up,f=clipmap.Forward;
+                view=Matrix4x4.identity;
+                view.SetRow(0,new Vector4((float)r.X,(float)r.Y,(float)r.Z,0));
+                view.SetRow(1,new Vector4((float)u.X,(float)u.Y,(float)u.Z,0));
+                view.SetRow(2,new Vector4((float)-f.X,(float)-f.Y,(float)-f.Z,0));
+                projection=Matrix4x4.Ortho((float)l.Left,(float)(l.Left+l.Size),(float)l.Bottom,(float)(l.Bottom+l.Size),(float)-l.DepthRange,(float)l.DepthRange);
+            }
+
+            private static void Execute(PassData input,UnsafeGraphContext context){
+                CommandBuffer cmd=CommandBufferHelpers.GetNativeCommandBuffer(context.cmd);
+                Material material=input.Material;
+                material.SetMatrixArray(s_LevelVP,input.LevelVP);
+                material.SetMatrixArray(s_LevelGpuVP,input.LevelGpuVP);
+                material.SetVector(s_Params,input.Params);
+                material.SetVector(s_AtlasParams,input.AtlasParams);
+                material.SetVector(s_Right,input.Right);
+                material.SetVector(s_Up,input.Up);
+                material.SetBuffer(s_PageTable,input.PageTable);
+                material.SetTexture(s_Atlas,input.Atlas);
+                material.SetTexture(s_SceneDepth,input.Depth);
+                cmd.SetGlobalVector(s_BlitScaleBias,new Vector4(1,1,0,0));
+                // 要求: ビット列を消してから、画素ごとに印を付ける。
+                cmd.SetBufferData(input.Requests,input.Zeros);
+                cmd.SetRenderTarget(input.Target);
+                cmd.SetRandomWriteTarget(1,input.Requests,false);
+                cmd.DrawProcedural(Matrix4x4.identity,material,0,MeshTopology.Triangles,3);
+                cmd.ClearRandomWriteTargets();
+                State state=input.State;long[] windowX=input.WindowX,windowY=input.WindowY;
+                cmd.RequestAsyncReadback(input.Requests,request=>{
+                    if(state.Disposed||request.hasError){return;}
+                    state.PendingBits=request.GetData<uint>().ToArray();
+                    state.PendingWindowX=windowX;state.PendingWindowY=windowY;state.HasPending=true;
+                });
+                // 影を引く。
+                cmd.DrawProcedural(Matrix4x4.identity,material,1,MeshTopology.Triangles,3);
+                cmd.SetKeyword(s_MainLightShadows,false);
+                cmd.SetKeyword(s_MainLightShadowCascades,false);
+                cmd.SetKeyword(s_MainLightShadowScreen,true);
+                // URP は受け手で、影の距離(PC High は 50 m)より遠い画素の影を薄めて消す。仮想シャドウマップは遠くにも影があるので、
+                // 不透明な物を描く間は薄めない(z・w = 0)。透明な物の前で元へ戻す(PostPass)。
+                Vector4 shadowParams=Shader.GetGlobalVector(s_MainLightShadowParams);
+                if(shadowParams.z!=0f||shadowParams.w!=0f||!s_HasSavedMainLightShadowParams){s_SavedMainLightShadowParams=shadowParams;s_HasSavedMainLightShadowParams=true;}
+                cmd.SetGlobalVector(s_MainLightShadowParams,new Vector4(shadowParams.x,shadowParams.y,0f,0f));
+            }
+        }
+
+        // ---- 透明物の前でキーワードを戻す(URP の ScreenSpaceShadowsPostPass と同じ) ----
+        private sealed class PostPass:ScriptableRenderPass{
+            public PostPass(){this.profilingSampler=new ProfilingSampler("Omni Virtual Shadow Keywords");}
+            private sealed class PassData{public UniversalShadowData ShadowData;}
+            public override void RecordRenderGraph(RenderGraph graph,ContextContainer frameData){
+                using(var builder=graph.AddRasterRenderPass<PassData>("Omni Virtual Shadow Keywords",out PassData data,this.profilingSampler)){
+                    var resources=frameData.Get<UniversalResourceData>();
+                    builder.SetRenderAttachment(resources.activeColorTexture,0,AccessFlags.Write);
+                    data.ShadowData=frameData.Get<UniversalShadowData>();
+                    builder.AllowGlobalStateModification(true);
+                    builder.AllowPassCulling(false);
+                    builder.SetRenderFunc(static(PassData input,RasterGraphContext context)=>{
+                        int cascades=input.ShadowData.mainLightShadowCascadesCount;
+                        bool shadows=input.ShadowData.supportsMainLightShadows;
+                        context.cmd.SetKeyword(s_MainLightShadowScreen,false);
+                        if(s_HasSavedMainLightShadowParams){context.cmd.SetGlobalVector(s_MainLightShadowParams,s_SavedMainLightShadowParams);}
+                        context.cmd.SetKeyword(s_MainLightShadows,shadows&&cascades==1);
+                        context.cmd.SetKeyword(s_MainLightShadowCascades,shadows&&cascades>1);
+                    });
+                }
+            }
+        }
+    }
+
+    /// <summary>仮想シャドウマップの 1 フレームの状態(診断用)。</summary>
+    public readonly struct OmniVirtualShadowStatistics{
+        public readonly int UsedPages,RequestedPages,RenderedPages,PendingPages;
+        public readonly bool HasCasterCulling;
+        public OmniVirtualShadowStatistics(int used,int requested,int rendered,int pending,bool hasCull){
+            this.UsedPages=used;this.RequestedPages=requested;this.RenderedPages=rendered;this.PendingPages=pending;this.HasCasterCulling=hasCull;
+        }
+        public override string ToString()=>$"vsm used={this.UsedPages} requested={this.RequestedPages} rendered={this.RenderedPages} pending={this.PendingPages} cull={this.HasCasterCulling}";
+    }
+}

@@ -87,6 +87,7 @@ MonoBehaviour:
   - {fileID: -3751262535411419207}
   - {fileID: 4250596364464286788}
   - {fileID: -161947249000635906}
+  - {fileID: 7796086363439961208}
   m_RendererFeatureMap: ad6b866f10d7b46cf1dd38d0ef2a9831b937925d99d6f0cbfe21f7c6d5a5c0fdl
   xrSystemData: {fileID: 11400000, guid: 60e1133243b97e347b653163a8c01b64, type: 2}
   postProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}
@@ -151,6 +152,25 @@ MonoBehaviour:
   m_EditorClassIdentifier: Omni.Experimental.VirtualGeometry.Runtime::VirtualizedGeometry.VirtualGeometryRenderFeature
   m_Active: 1
   depthCopyShader: {fileID: 4800000, guid: d6dae50ee9e1bfa4db75f19f99355220, type: 3}
+--- !u!114 &7796086363439961208
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2a09e79c53f259a4c825f834bd6ca5d3, type: 3}
+  m_Name: Omni Virtual Shadows
+  m_EditorClassIdentifier: Radial.Runtime::Omni.OmniVirtualShadowsFeature
+  m_Active: 1
+  m_Shader: {fileID: 4800000, guid: 13aea488dca52cf408dd9c96ee50f4f0, type: 3}
+  m_EnabledByDefault: 0
+  m_PagesPerFrame: 64
+  m_PhysicalPagesPerAxis: 64
+  m_TexelsPerPixel: 1.33
+  m_LightChangeDegrees: 0.01
 --- !u!114 &7833122117494664109
 MonoBehaviour:
   m_ObjectHideFlags: 1
