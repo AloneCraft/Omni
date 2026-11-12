@@ -5422,7 +5422,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 98fb43f329a34234babfb65ad24c8f6c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonEarthSurface
-  m_Definition: {fileID: 11400000, guid: 152f1c9cd39383340adb7c5687d1a140, type: 2}
+  m_BaseHeight: {fileID: 4900000, guid: 4709dcdeac2701112cf4c4ca40e6721b, type: 3}
+  m_HeightWidth: 2880
+  m_HeightRows: 1440
   m_Material: {fileID: 2100000, guid: 4c273d49ae92158419ea934577d51f41, type: 2}
   m_Viewer: {fileID: 1449257935}
   m_IslandHeights: {fileID: 4900000, guid: 7ebf83c33f8ba3646b12a1d978ed1326, type: 3}

@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using NUnit.Framework;
 using Omni.EarthToMoon.Editor;
-using Omni.PlanetSurface;
+using global::VirtualGeometry.World;
 using UnityEditor;
 using UnityEngine;
 using Layout=Omni.EarthToMoon.EarthToMoonIslandLayout;
@@ -114,13 +114,13 @@ namespace Omni.EarthToMoon.Tests{
             }
             {
                 //天体座標: アンカー方向は全置換でパッド面、遠方(100km)は恒等
-                SurfaceVector anchor=EarthToMoonIslandHeight.AnchorDirection();
-                SurfaceHeightBlend blend=layer.Sample(anchor);
+                PlanetDouble3 anchor=EarthToMoonIslandHeight.AnchorDirection();
+                PlanetHeightBlend blend=layer.Sample(anchor);
                 Assert.That(blend.NaturalWeight,Is.EqualTo(0));
                 Assert.That(blend.OffsetHeightMeters,Is.EqualTo(EarthToMoonRideModel.EarthPadElevation).Within(1e-9));
-                SurfaceVector east=EarthToMoonIslandHeight.AnchorEast();
+                PlanetDouble3 east=EarthToMoonIslandHeight.AnchorEast();
                 double angle=100000/radius;
-                SurfaceVector far=anchor*Math.Cos(angle)+east*Math.Sin(angle);
+                PlanetDouble3 far=anchor*Math.Cos(angle)+east*Math.Sin(angle);
                 Assert.That(layer.Sample(far).NaturalWeight,Is.EqualTo(1));
             }
             {
@@ -134,7 +134,7 @@ namespace Omni.EarthToMoon.Tests{
             {
                 //地球のBody回転で、アンカー方向は地上フレームの上(親空間+Z)、東は地上フレームの東(親空間-X)へ向く
                 Quaternion body=EarthToMoonEarthSurface.BodyRotation();
-                SurfaceVector a=EarthToMoonIslandHeight.AnchorDirection(),e=EarthToMoonIslandHeight.AnchorEast();
+                PlanetDouble3 a=EarthToMoonIslandHeight.AnchorDirection(),e=EarthToMoonIslandHeight.AnchorEast();
                 Vector3 up=body*new Vector3((float)a.X,(float)a.Y,(float)a.Z);
                 Vector3 east=body*new Vector3((float)e.X,(float)e.Y,(float)e.Z);
                 Quaternion ground=EarthToMoonRideModel.EarthRotation;

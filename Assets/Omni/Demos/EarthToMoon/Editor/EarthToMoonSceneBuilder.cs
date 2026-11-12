@@ -115,7 +115,7 @@ namespace Omni.EarthToMoon.Editor{
             moonSurface.Configure(Load<PlanetSurfaceDefinition>(MoonDefinitionPath),LunarTerrainMaterial(),LunarMaterial(),cameraPose,Load<TextAsset>(MoonRegionalPath),MoonRegionalHash,Load<TextAsset>(Folder+"/Data/moon-rock-shapes.json"));
             EditorUtility.SetDirty(moonSurface);
             var earthSurface=earthRoot.GetComponent<EarthToMoonEarthSurface>();if(earthSurface==null){earthSurface=earthRoot.gameObject.AddComponent<EarthToMoonEarthSurface>();}
-            earthSurface.Configure(EarthDefinition(),earthMaterial,cameraPose,islandHeights,islandHash);
+            earthSurface.Configure(Load<TextAsset>(EarthHeightPath),EarthHeightWidth,EarthHeightRows,earthMaterial,cameraPose,islandHeights,islandHash);
             EditorUtility.SetDirty(earthSurface);
             if(earthRoot.GetComponent<EarthToMoonIslandShading>()==null){earthRoot.gameObject.AddComponent<EarthToMoonIslandShading>();}
             Light sun=ConfigureSun(scene);
@@ -319,7 +319,7 @@ namespace Omni.EarthToMoon.Editor{
             if(earthRoot.GetComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>()==null){earthRoot.AddComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>();}
             if(earthRoot.GetComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>()==null){earthRoot.AddComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>();}
             ConfigureTerrainPool(earthRoot.GetComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>());
-            earthSurface.Configure(Load<PlanetSurfaceDefinition>(Folder+"/Configuration/EarthSurface.asset"),EarthMaterial(),director.CameraPose,islandHeights,islandHash);
+            earthSurface.Configure(Load<TextAsset>(EarthHeightPath),EarthHeightWidth,EarthHeightRows,EarthMaterial(),director.CameraPose,islandHeights,islandHash);
             EditorUtility.SetDirty(earthSurface);
             EditorSceneManager.MarkSceneDirty(scene);
             if(!EditorSceneManager.SaveScene(scene)){throw new InvalidOperationException("Sceneを保存できません: "+ScenePath);}
@@ -327,6 +327,8 @@ namespace Omni.EarthToMoon.Editor{
             return "removedFallback="+removed+"; earth terrain applied; island="+(islandHeights!=null);
         }
         public static readonly string EarthHeightPath=Folder+"/Data/earth-gebco08-2880x1440-meters.bytes";
+        /// <summary>地球の陸標高(EarthHeightPath)の寸法。</summary>
+        public const int EarthHeightWidth=2880,EarthHeightRows=1440;
 
         /// <summary>地球の地形(VG)の材質(EarthTerrain.mat、EarthTerrainVG.vgshader)。昼・夜・陸マスク・雲の生成済みテクスチャを割り当てます。</summary>
         private static Material EarthMaterial(){
@@ -341,21 +343,6 @@ namespace Omni.EarthToMoon.Editor{
             material.SetTexture("_CloudMap",Load<Texture2D>(Folder+"/Textures/Earth/EarthClouds8k.png"));
             EditorUtility.SetDirty(material);
             return material;
-        }
-
-        /// <summary>地球のPlanetSurface定義。起伏比0(手続き地形なし)、岩なし、最大階層20(頂点間隔約0.76m)。</summary>
-        private static PlanetSurfaceDefinition EarthDefinition(){
-            string path=Folder+"/Configuration/EarthSurface.asset";
-            var definition=AssetDatabase.LoadAssetAtPath<PlanetSurfaceDefinition>(path);
-            if(definition==null){definition=ScriptableObject.CreateInstance<PlanetSurfaceDefinition>();AssetDatabase.CreateAsset(definition,path);}
-            definition.Configure("Earth",EarthToMoonMath.Read(EarthToMoonMath.EarthRadius),20,6);
-            var generation=new SurfaceGenerationSettings{Seed=20260924,AlgorithmVersion=1,LargestDetailMeters=64,ReliefRatio=0,BandCount=1};
-            string hash;
-            using(var sha=System.Security.Cryptography.SHA256.Create()){hash=BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(EarthHeightPath))).Replace("-","").ToLowerInvariant();}
-            definition.ConfigureBaseData(Load<TextAsset>(EarthHeightPath),Load<Texture2D>(Folder+"/Textures/Earth/EarthDay8k.jpg"),2880,1440,hash,generation);
-            definition.Rocks.DensityPerSquareMeter=0;
-            EditorUtility.SetDirty(definition);
-            return definition;
         }
 
         private static Camera ConfigureCamera(GameObject g){
