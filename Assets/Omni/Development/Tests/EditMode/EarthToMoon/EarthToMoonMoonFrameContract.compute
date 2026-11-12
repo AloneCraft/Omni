@@ -1,0 +1,19 @@
+// EarthToMoonMoonHeightSourceTestsが、描画と同じHLSL(E2LunarPlane.hlsl)の平面座標をGPUで評価し、CPU(EarthToMoonMoonFrame)と比べます。
+#pragma kernel Plane
+#include "Assets/Omni/Demos/EarthToMoon/Shaders/Common/E2LunarPlane.hlsl"
+
+// Plane: (東, 北, 上, 到着地点の月面半径)。
+StructuredBuffer<float4> _Inputs;
+RWStructuredBuffer<float4> _Results;
+int _Count;
+
+[numthreads(64, 1, 1)]
+void Plane(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= (uint)_Count)
+    {
+        return;
+    }
+    float4 input = _Inputs[id.x];
+    _Results[id.x] = float4(E2LunarPlanePoint(input.xyz, input.w), 0, 0);
+}

@@ -1,0 +1,14 @@
+#pragma kernel FieldHeight
+// 生成クレーターの CPU(PlanetCraterField)と GPU(PlanetCraters.hlsl)の一致を確かめる。
+// 入力: xyz = 画素の点の、Cell の球面上の原点からの相対位置(m)、w = メッシュの間隔(m)。_TestUp = Cell の中心の単位方向。
+#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetCraters.hlsl"
+float4 _TestUp;
+StructuredBuffer<float4> _Input;
+RWStructuredBuffer<float4> _Result;
+[numthreads(64,1,1)]
+void FieldHeight(uint3 id:SV_DispatchThreadID)
+{
+    float4 input=_Input[id.x];
+    float3 n=normalize(_TestUp.xyz+input.xyz/_VGCraterInfo.y);
+    _Result[id.x]=float4(VGPlanetCraterFieldHeight(input.xyz,n,input.w),0,0,1);
+}

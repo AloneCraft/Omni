@@ -26,10 +26,11 @@ float _MoonDebugView;
 TEXTURE2D(_MoonDebugEquirect); SAMPLER(sampler_MoonDebugEquirect);
 // VG が Cell ごとに MaterialPropertyBlock で書く値(PlanetLayerSource.WriteCellProperties)。xyz = Cell の原点の外向きの単位方向(物体空間)、w = 惑星の中心から Cell の原点までの距離。
 float4 _PlanetCellUp;
-// 色のタイル(StreamedCellTileSource が Cell ごとに書く)。_PlanetTileSlice.x = slice(タイルが無ければ −1)、
-// _PlanetTileMap = (scaleU, scaleV, offsetU, offsetV): Cell の面の UV(頂点の UV)からタイルの UV への変換。
-float4 _PlanetTileSlice;
-float4 _PlanetTileMap;
+// 色のタイル(StreamedCellTileSource が Cell ごとに書く _PlanetTileSlice・_PlanetTileMap)は VG の共通部品で読む。
+// Moon は色のゆらぎ(PlanetNoiseColorSource)を書かないので、VGApplyColorNoise は使わない。
+#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetSurfaceColor.hlsl"
+// 生成クレーター(VG の共通部品。EarthToMoon・SolarSystem と同じ値。Cell ごとの値は PlanetCraterShadingSource が書く)。
+#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetCraters.hlsl"
 
 // _PlanetCellQuad.x = この Cell の quad の弧長(VG が書く。メッシュの帯域制限の間隔)。
 float4 _PlanetCellQuad;
@@ -164,20 +165,35 @@ void MoonTerrainFragment(MoonVaryings input, out half4 outputColor : SV_Target, 
     float detailHeight;
     float3 detailSlope = MoonDetailGradient(pom.hitOS, pom.normalOS, detailHeight);
     float3 normalOS = normalize(pom.normalOS - detailSlope);
+    // 生成クレーター: 画素の点を基準球へ投影した位置で評価し、法線の勾配・明るさ・太陽の影を足す(凹みのうちメッシュで表せる大きさは CPU が入れている)。
+    float craterRatio = 1.0;
+    float craterShadow = 1.0;
+    {
+        float craterRadius = max(_VGCraterInfo.y, 1.0);
+        float3 craterLocal = PlanetNoiseLocalMeters(objectPosition, _PlanetCellUp.xyz, _PlanetCellUp.w, craterRadius);
+        float3 craterUp = normalize(_PlanetCellUp.xyz + craterLocal / craterRadius);
+        float craterPixelMinimum, craterPixelMaximum;
+        VGPixelFootprint(craterLocal, craterPixelMinimum, craterPixelMaximum);
+        float3 sunOS = (OmniRadialUsesLogicalTransform() && !OmniRadialUsesSharedUnityTransform())
+            ? normalize(OmniRadialInverseDirection(OmniRadialBasis(), _MoonSun.xyz)) : normalize(TransformWorldToObjectDir(_MoonSun.xyz));
+        float3 craterGradient = 0.0;
+        VGPlanetCraters(craterLocal, craterUp, sunOS, craterPixelMaximum, 1.0, craterGradient, craterRatio, craterShadow);
+        normalOS = normalize(normalOS - craterGradient);
+    }
     float3 normalWS = OmniRadialUsesLogicalTransform() ? OmniRadialObjectToLogicalNormal(normalOS) : TransformObjectToWorldNormal(normalOS);
     float3 viewWS = OmniRadialUsesLogicalTransform() ? OmniRadialReconstructLogicalViewDirection(input.positionOS) : GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(MoonGeometryPosition(objectPosition)));
     // 色: 届いたタイルから。届くまでは(祖先のタイルがあればそれで、無ければ)中間の灰色。偽の画像で埋めない。
     float3 albedo = float3(0.18, 0.18, 0.18);
-    if (_PlanetTileSlice.x > -0.5)
+    float3 tile;
+    if (VGSampleCellTile(TEXTURE2D_ARRAY_ARGS(_MoonTiles, sampler_MoonTiles), input.uv, tile))
     {
-        float2 tileUv = input.uv * _PlanetTileMap.xy + _PlanetTileMap.zw;
-        // slice は float のまま渡す。(uint) の動的な値を渡すと、この環境(D3D12)では奇数の slice が別の slice に化けた(同じ shader で型だけ替えて確認、2026-10-19)。
-        albedo = SAMPLE_TEXTURE2D_ARRAY(_MoonTiles, sampler_MoonTiles, tileUv, round(_PlanetTileSlice.x)).rgb;
+        albedo = tile;
     }
     albedo *= _BaseColor.rgb;
     // POM の谷を暗くする(窪みの中は光が届きにくい)。
     albedo *= 1.0 - _MoonPomParams2.w * pom.weight * (1.0 - pom.relief);
-    float3 color = MoonShade(albedo, normalWS, viewWS, pom.sunVisibility);
+    albedo *= craterRatio;
+    float3 color = MoonShade(albedo, normalWS, viewWS, min(pom.sunVisibility, craterShadow));
     if (_MoonDebugView > 0.5)
     {
         int mode = (int)(_MoonDebugView + 0.5);

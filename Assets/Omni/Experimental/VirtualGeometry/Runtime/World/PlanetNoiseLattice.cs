@@ -49,10 +49,10 @@ namespace VirtualGeometry.World{
             return value;
         }
 
-        private static float Low(long value)=>value&0xffffff;
-        private static float High(long value)=>(value>>24)&0xffffff;
+        internal static float Low(long value)=>value&0xffffff;
+        internal static float High(long value)=>(value>>24)&0xffffff;
 
-        private static bool TrySplit(double value,out long integer,out float fraction){
+        internal static bool TrySplit(double value,out long integer,out float fraction){
             integer=0;fraction=0;
             if(double.IsNaN(value)||double.IsInfinity(value)){return false;}
             double floor=Math.Floor(value);

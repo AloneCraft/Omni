@@ -27,6 +27,7 @@ namespace Omni.Moon{
         private IPlanetCellPropertySource cellProperties;
         private StreamedTerrainConnector connector;
         private IPlanetHeightProvider heights;
+        private PlanetCraterField craterField;
         private CellTileCache tileCache;
         private static readonly int TilesId=Shader.PropertyToID("_MoonTiles");
         private static readonly int PomHeightId=Shader.PropertyToID("_MoonPomHeight");
@@ -145,7 +146,10 @@ namespace Omni.Moon{
                 MoonDefinition.MinimumWavelengthMeters,MoonDefinition.DetailSeed);
             var regolith=new PlanetAmplifiedHeightProvider(detail,MoonDefinition.RadiusMeters,MoonDefinition.RegolithWavelengthMeters,MoonDefinition.RegolithAmplitudeMeters,
                 MoonDefinition.RegolithHurst,MoonDefinition.RegolithMinimumWavelengthMeters,MoonDefinition.RegolithSeed);
-            this.heights=regolith;
+            // 生成クレーター(月全体の共通部品。EarthToMoon・SolarSystem と同じ値)。凹みはメッシュで表せる大きさだけ、細かいものは shader の陰影。
+            this.craterField=new PlanetCraterField(MoonDefinition.RadiusMeters,MoonDefinition.CraterSettings);
+            var craters=PlanetCraterHeightProvider.Create(regolith,this.craterField,MoonDefinition.CraterMinimumSpacingMeters);
+            this.heights=craters;
             this.displacement=ResolveDisplacement();
             this.displacementRange=ResolveDisplacementRange();
             // ディスプレースメントでは、POM(細層・微層・自己影・谷の暗さ)は既定で使わない。-moonPomWithDisplacement / URL の moon-pom=1 で、変位と POM を一緒に使う。
@@ -155,7 +159,7 @@ namespace Omni.Moon{
                 TextAsset coarse=Resources.Load<TextAsset>(MoonDefinition.PomHeightResource);
                 if(coarse!=null){
                     try{
-                        this.heights=new MoonPomDisplacementProvider(regolith,new MoonPomHeightField(coarse.bytes,MoonDefinition.PomTextureSize),MoonDefinition.PomPeriodMeters,this.displacementRange);
+                        this.heights=new MoonPomDisplacementProvider(craters,new MoonPomHeightField(coarse.bytes,MoonDefinition.PomTextureSize),MoonDefinition.PomPeriodMeters,this.displacementRange);
                     }catch(Exception error){
                         Debug.LogError("[Moon] The displacement is unavailable ("+error.Message+"); falling back to POM.");
                         this.displacement=false;
@@ -168,7 +172,8 @@ namespace Omni.Moon{
             // 地面の POM: 高さテクスチャ(生のバイト列から作る)と、Cell ごとの座標系。テクスチャが無ければ POM は無効(shader の _MoonPomParams.x = 0)。
             // メッシュより細かい凹凸: 形と同じ 2 層の、メッシュの間隔では表せない octave を shader が画素ごとに足す(Cell ごとの格子の原点を書く)。
             this.CreatePomTexture();
-            this.cellProperties=new ScopedCellProperties(this,new MoonCellProperties(this.connector.Tiles,MoonDefinition.PomPeriodMeters,detail,regolith));
+            this.cellProperties=new ScopedCellProperties(this,new PlanetCraterShadingSource(
+                new MoonCellProperties(this.connector.Tiles,MoonDefinition.PomPeriodMeters,detail,regolith),this.craterField,MoonDefinition.PoolCapacity));
             if(this.terrain!=null){this.terrain.CellProperties=this.cellProperties;}
             this.WritePomParameters();
             this.WriteDetailParameters();

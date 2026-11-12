@@ -29,11 +29,10 @@ TEXTURE2D_ARRAY(_SolarTerrainTiles); SAMPLER(sampler_SolarTerrainTiles);
 float _SolarShadingValid;
 // VG が Cell ごとに MaterialPropertyBlock で書く値。xyz = Cell の原点の外向きの単位方向(天体固定座標)、w = 天体の中心から Cell の原点までの距離。
 float4 _PlanetCellUp;
-// 色のタイル(StreamedCellTileSource が Cell ごとに書く)。_PlanetTileSlice.x = slice(無ければ −1)、_PlanetTileMap = Cell の UV からタイルの UV への変換。
-float4 _PlanetTileSlice;
-float4 _PlanetTileMap;
-
-#include "SolarSurfaceDetail.hlsl"
+// 色のタイル(_PlanetTileSlice・_PlanetTileMap)と色のゆらぎは VG の共通部品(PlanetSurfaceColor.hlsl)。
+#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetSurfaceColor.hlsl"
+// 生成クレーター(VG の共通部品。月だけ。Cell ごとの値は PlanetCraterShadingSource が書き、無い天体では _VGCraterInfo.x = 0 で何もしない)。
+#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetCraters.hlsl"
 
 struct SolarTerrainAttributes
 {
@@ -93,10 +92,10 @@ void SolarTerrainFragment(SolarTerrainVaryings input, out half4 outputColor : SV
     float3 objectPositionDetail=input.positionOS.xyz/input.positionOS.w;
     float3 localMeters=objectPositionDetail+_PlanetCellUp.xyz*(_PlanetCellUp.w-_SolarSourceResolution.z);
     float minimumPixelMeters,maximumPixelMeters;
-    SolarPixelFootprint(localMeters,minimumPixelMeters,maximumPixelMeters);
+    VGPixelFootprint(localMeters,minimumPixelMeters,maximumPixelMeters);
     float3 surfaceDirection=normalize(_PlanetCellUp.xyz*_SolarSourceResolution.z+localMeters);
     float3 detailNormal=normalize(input.normalOS);
-    float normalWeight=SolarSourceDetailWeight(_SolarSourceResolution.y,minimumPixelMeters);
+    float normalWeight=VGSourceDetailWeight(_SolarSourceResolution.y,minimumPixelMeters);
     if(normalWeight>0&&_VGNoiseShadingInfo.x>0)
         detailNormal=normalize(lerp(detailNormal,VGPlanetNoiseShadingNormal(detailNormal,surfaceDirection,localMeters,maximumPixelMeters),normalWeight));
 #if defined(SOLAR_TERRAIN_PASS_FORWARD)
@@ -106,6 +105,18 @@ void SolarTerrainFragment(SolarTerrainVaryings input, out half4 outputColor : SV
     float3 positionLocal = _PlanetCellUp.xyz * _PlanetCellUp.w + objectPosition;
     float3 normalLocal = detailNormal;
     float3 sunLocal = _SolarSun[body].xyz;
+    // 生成クレーター: 画素の点を基準球へ投影した位置で評価し、法線の勾配・明るさ・太陽の影を足す(凹みのうちメッシュで表せる大きさは CPU が入れている)。
+    float craterRatio = 1.0;
+    float craterShadow = 1.0;
+    if (_VGCraterInfo.x > 0.5 && dot(sunLocal, sunLocal) > 0.5)
+    {
+        float craterRadius = max(_VGCraterInfo.y, 1.0);
+        float3 craterLocal = PlanetNoiseLocalMeters(objectPosition, _PlanetCellUp.xyz, _PlanetCellUp.w, craterRadius);
+        float3 craterUp = normalize(_PlanetCellUp.xyz + craterLocal / craterRadius);
+        float3 craterGradient = 0.0;
+        VGPlanetCraters(craterLocal, craterUp, normalize(sunLocal), maximumPixelMeters, 1.0, craterGradient, craterRatio, craterShadow);
+        normalLocal = normalize(normalLocal - craterGradient);
+    }
     float irradiance = _SolarSun[body].w;
     float3 color;
     if (_SolarShadingValid < 0.5 || !(irradiance > 0.0) || !(dot(sunLocal, sunLocal) > 0.5))
@@ -130,25 +141,22 @@ void SolarTerrainFragment(SolarTerrainVaryings input, out half4 outputColor : SV
             globalUv = globalUv * _SolarGlobalMap_ST.xy + _SolarGlobalMap_ST.zw;
             albedo = SAMPLE_TEXTURE2D(_SolarGlobalMap, sampler_SolarGlobalMap, globalUv).rgb;
         }
-        else if (_PlanetTileSlice.x > -0.5)
+        else
         {
-            float2 tileUv = input.uv * _PlanetTileMap.xy + _PlanetTileMap.zw;
-            // slice は float のまま渡す(D3D12 で (uint) の動的な値が別の slice に化けた。Moon デモで確認)。
-            albedo = SAMPLE_TEXTURE2D_ARRAY(_SolarTerrainTiles, sampler_SolarTerrainTiles, tileUv, round(_PlanetTileSlice.x)).rgb;
+            float3 tile;
+            if (VGSampleCellTile(TEXTURE2D_ARRAY_ARGS(_SolarTerrainTiles, sampler_SolarTerrainTiles), input.uv, tile))
+            {
+                albedo = tile;
+            }
         }
-        float colorWeight=SolarSourceDetailWeight(_SolarSourceResolution.x,minimumPixelMeters);
-        if(colorWeight>0&&_SolarColorNoiseInfo.x>0)
-        {
-            // 対称な零平均の変動で、全球画像の大きな模様と平均反射率を維持する。
-            float variation=SolarProceduralColor(localMeters,maximumPixelMeters,_SolarSourceResolution.x);
-            albedo*=1.0+_SolarSourceResolution.w*colorWeight*variation;
-        }
-        albedo *= _BaseColor.rgb;
+        // 対称な零平均の変動で、全球画像の大きな模様と平均反射率を維持する(VG の共通部品)。
+        albedo = VGApplyColorNoise(albedo, localMeters, minimumPixelMeters, maximumPixelMeters);
+        albedo *= _BaseColor.rgb * craterRatio;
         // SolarBodyLit の拡散(kind 0)と同じ式: 拡散 + 食 + 本影の屈折光 + 環境光。
         float sunCosine = dot(normalLocal, sunLocal);
         float visibility = SolarSunVisibility(body, positionLocal);
         float refracted = _SolarBody.z > 0.5 ? SolarRefractedWeight(body, positionLocal) : 0.0;
-        float diffuse = saturate(sunCosine) * visibility;
+        float diffuse = saturate(sunCosine) * visibility * craterShadow;
         float3 refractedLight = SOLAR_REFRACTED_TINT * (SOLAR_REFRACTED_BRIGHTNESS * refracted * (1.0 - visibility) * saturate(sunCosine));
         float3 ambient = float3(0.015, 0.016, 0.02);
         float3 emission = 0;

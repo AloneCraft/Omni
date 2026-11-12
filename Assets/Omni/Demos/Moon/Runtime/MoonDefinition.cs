@@ -14,6 +14,8 @@ namespace Omni.Moon{
         public const uint AlbedoLayer=2;
         /// <summary>色の pack に焼く最大の階層。元の LROC(4096×2048、約 2.7 km/画素)は階層 3 で等倍(Cell 128 画素 = 約 21.3 km/8)になり、階層 4 は 2 倍に拡大した画素。これより深い Cell は階層 4 のタイルを拡大して使う。</summary>
         public const int AlbedoMaximumLevel=4;
+        /// <summary>色の元画像(LROC 4096×2048)の 1 画素(m)。色のゆらぎ(VG の PlanetNoiseColorSource)はこれより細かい帯域だけに足す。</summary>
+        public const double AlbedoSourceMeters=2*Math.PI*RadiusMeters/4096;
         /// <summary>色のタイル: Cell を表す画素の数(1 辺)、外周の余白、全体(4 の倍数)。</summary>
         public const int AlbedoSize=128,AlbedoBorder=2,AlbedoTileSize=132;
         /// <summary>GPU に置く色のタイルの slice の数。</summary>
@@ -55,6 +57,13 @@ namespace Omni.Moon{
         public const double RegolithMinimumWavelengthMeters=3.0e-5;
         public static uint DetailSeed=>Omni.Demos.Bodies.BodySurfaceProfiles.Moon.DetailSeed;
         public static uint RegolithSeed=>Omni.Demos.Bodies.BodySurfaceProfiles.Moon.RegolithSeed;
+        /// <summary>生成クレーターの分布(月の共通の値。VG の PlanetCraterField。EarthToMoon・SolarSystem と同じ)。</summary>
+        public static global::VirtualGeometry.World.PlanetCraterSettings CraterSettings{get{
+            var c=Omni.Demos.Bodies.BodySurfaceProfiles.Moon.Craters;
+            return new global::VirtualGeometry.World.PlanetCraterSettings(c.Seed,c.Levels,c.SmallestDiameterMeters,c.EquilibriumLimitMeters);
+        }}
+        /// <summary>クレーターの凹みを入れる最も細かいメッシュの間隔(m)。間隔0の問い合わせ(接地)に使う。最も小さいクレーター(直径0.5m)も凹ませる細かさ。</summary>
+        public const double CraterMinimumSpacingMeters=0.05;
         /// <summary>VG の Cell の pool と描画 slot(月の地形。EarthToMoon と同じ)。WebGPU では実行時に縮む。</summary>
         public const int PoolCapacity=3072,DrawSlots=2304;
         public const int FaceCount=6;

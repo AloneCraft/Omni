@@ -23,11 +23,15 @@ namespace Omni.Demos.Bodies{
         public double RegolithAmplitudeMeters{get;}
         public double RegolithHurst{get;}
         public uint RegolithSeed{get;}
+        /// <summary>色のゆらぎ(VG の PlanetNoiseColorSource。色画像より細かい帯域の色の変動)のシード。</summary>
+        public uint ColorSeed{get;}
         /// <summary>岩の分布。岩を置かない天体は null。</summary>
         public BodyRockDistribution Rocks{get;}
+        /// <summary>生成クレーターの分布(VG の PlanetCraterField)。クレーターを置かない天体は null。</summary>
+        public BodyCraterDistribution Craters{get;}
 
         public BodySurfaceProfile(string bodyId,double detailAmplitudeMeters,double detailHurst,uint detailSeed,
-            double regolithWavelengthMeters,double regolithAmplitudeMeters,double regolithHurst,uint regolithSeed,BodyRockDistribution rocks){
+            double regolithWavelengthMeters,double regolithAmplitudeMeters,double regolithHurst,uint regolithSeed,BodyRockDistribution rocks,uint colorSeed=0,BodyCraterDistribution craters=null){
             if(string.IsNullOrWhiteSpace(bodyId)){throw new ArgumentException("天体の識別子が必要です。",nameof(bodyId));}
             if(!(detailAmplitudeMeters>=0)||!(detailHurst>0)||!(regolithWavelengthMeters>0)||!(regolithAmplitudeMeters>=0)||!(regolithHurst>0)){
                 throw new ArgumentOutOfRangeException(nameof(detailAmplitudeMeters));
@@ -35,7 +39,24 @@ namespace Omni.Demos.Bodies{
             this.BodyId=bodyId;
             this.DetailAmplitudeMeters=detailAmplitudeMeters;this.DetailHurst=detailHurst;this.DetailSeed=detailSeed;
             this.RegolithWavelengthMeters=regolithWavelengthMeters;this.RegolithAmplitudeMeters=regolithAmplitudeMeters;this.RegolithHurst=regolithHurst;this.RegolithSeed=regolithSeed;
+            this.ColorSeed=colorSeed;
+            this.Craters=craters;
             this.Rocks=rocks;
+        }
+    }
+
+    /// <summary>
+    /// 生成クレーターの分布(VG の PlanetCraterSettings の値)。段 0 が最も大きく、最も小さい段の最小直径から 1 段ごとに 2 倍。
+    /// 直径 [dMin, 2dMin) の数は Gault の平衡分布、EquilibriumLimitMeters より大きい段は生成分布。古さ・形の決まりは VG の PlanetCraterField。
+    /// </summary>
+    public sealed class BodyCraterDistribution{
+        public uint Seed{get;}
+        public int Levels{get;}
+        public double SmallestDiameterMeters{get;}
+        public double EquilibriumLimitMeters{get;}
+        public BodyCraterDistribution(uint seed,int levels,double smallestDiameterMeters,double equilibriumLimitMeters){
+            if(levels<1||!(smallestDiameterMeters>0)||!(equilibriumLimitMeters>0)){throw new ArgumentOutOfRangeException(nameof(levels));}
+            this.Seed=seed;this.Levels=levels;this.SmallestDiameterMeters=smallestDiameterMeters;this.EquilibriumLimitMeters=equilibriumLimitMeters;
         }
     }
 
@@ -67,7 +88,11 @@ namespace Omni.Demos.Bodies{
         public static readonly BodySurfaceProfile Moon=new BodySurfaceProfile("Moon",
             detailAmplitudeMeters:30,detailHurst:0.87,detailSeed:20261019u,
             regolithWavelengthMeters:1.0,regolithAmplitudeMeters:0.05,regolithHurst:0.8,regolithSeed:71u,
-            rocks:new BodyRockDistribution(seed:20260911,cellSpanMeters:4,densityPerSquareMeter:0.04,minimumDiameterMeters:0.04,maximumDiameterMeters:0.8));
+            rocks:new BodyRockDistribution(seed:20260911,cellSpanMeters:4,densityPerSquareMeter:0.04,minimumDiameterMeters:0.04,maximumDiameterMeters:0.8),
+            // SolarSystem が以前から使う値(細部のシード ^ 天体の番号 4 × 0x9e3779b9)。
+            colorSeed:2045300351u,
+            // 直径 0.5 m〜約 1 km を 11 段。64 m までは平衡分布(EarthToMoon の E3 と同じ分布)。Moon・SolarSystem・EarthToMoon が使う。
+            craters:new BodyCraterDistribution(seed:20261112u,levels:11,smallestDiameterMeters:0.5,equilibriumLimitMeters:64));
 
         /// <summary>ここで定義した全ての天体。</summary>
         public static IReadOnlyList<BodySurfaceProfile> All{get;}=new[]{Moon};

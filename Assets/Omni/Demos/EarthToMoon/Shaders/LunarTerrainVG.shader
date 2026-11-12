@@ -122,8 +122,14 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
             #include "Assets/Omni/Demos/EarthToMoon/Shaders/Common/E2DepthInvariance.hlsl"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialVertexHooks.hlsl"
             #include "Assets/Omni/Demos/EarthToMoon/Shaders/Common/E2LunarSurface.hlsl"
+            // 色タイルと色のゆらぎ(VG の共通部品。SolarSystem・Moon と同じ)。
+            #include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetSurfaceColor.hlsl"
+            // 生成クレーター(VG の共通部品。Moon・SolarSystem と同じ値。Cell ごとの値は PlanetCraterShadingSource が書く)。
+            #include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetCraters.hlsl"
 
             TEXTURE2D(_BaseMap);            SAMPLER(sampler_BaseMap);
+            // Moon デモと同じパックの色タイル(EarthToMoonMoonSurface が材質の複製に置く)。
+            TEXTURE2D_ARRAY(_E2MoonTiles);  SAMPLER(sampler_E2MoonTiles);
             TEXTURE2D_ARRAY(_PlanetAlbedoTiles); SAMPLER(sampler_PlanetAlbedoTiles);
             TEXTURE2D(_BumpMap);            SAMPLER(sampler_BumpMap);
             TEXTURE2D(_MetallicGlossMap);   SAMPLER(sampler_MetallicGlossMap);
@@ -157,6 +163,30 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
 
             // 月面接近演出だけが設定するglobal値です。Material/BRG定数レイアウトへ入れません。
             float _SurfaceLunarLightingWeight;
+
+            // world(Logical)の方向を、Cell の物体空間(月のローカルの軸)へ戻します。
+            float3 E2WorldToObjectDirection(float3 directionWS)
+            {
+                if (OmniRadialUsesLogicalTransform() && !OmniRadialUsesSharedUnityTransform())
+                {
+                    return normalize(OmniRadialInverseDirection(OmniRadialBasis(), directionWS));
+                }
+                return normalize(TransformWorldToObjectDir(directionWS));
+            }
+
+            // Cell の物体空間の勾配(長さを保つ)を world(Logical)へ。
+            float3 E2ObjectToWorldVector(float3 vectorOS)
+            {
+                float length_ = length(vectorOS);
+                if (!(length_ > 0.0))
+                {
+                    return 0.0;
+                }
+                float3 directionWS = OmniRadialUsesLogicalTransform()
+                    ? OmniRadialObjectToLogicalDirection(vectorOS / length_)
+                    : normalize(TransformObjectToWorldDir(vectorOS / length_));
+                return directionWS * length_;
+            }
 
             half4 SamplePlanetAlbedo(float2 globalUv)
             {
@@ -238,7 +268,8 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
                 output.positionOS = OmniRadialInvariantDepthPosition(positionOS);
                 output.normalWS *= output.positionOS.w;
                 output.tangentWS *= output.positionOS.w;
-                output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
+                // Cell の面の UV(色タイルの位置)。他の Logical の値と同じく w を掛けて補間し、fragment で割り戻します。
+                output.uv = input.uv * output.positionOS.w;
                 output.cellOS = positionOS;
                 return output;
             }
@@ -260,6 +291,17 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
                 float3 cellDirection = normalize(_PlanetCellUp.xyz * _PlanetCellUp.w + input.cellOS);
                 float2 uv = E2MoonUvFromDirection(cellDirection);
                 half4 baseMap = SamplePlanetAlbedo(uv);
+                // 色: 届いた色タイルを使い、届くまでは月全体の画像。その上に、色画像より細かい帯域の色のゆらぎを掛けます
+                // (降下中は SolarSystem と同じ見え方。四角い画素を拡大したままにしません)。
+                float3 tileAlbedo;
+                if (VGSampleCellTile(TEXTURE2D_ARRAY_ARGS(_E2MoonTiles, sampler_E2MoonTiles), input.uv / max(input.positionOS.w, 1.0e-30f), tileAlbedo))
+                {
+                    baseMap.rgb = tileAlbedo;
+                }
+                float3 colorLocal = VGColorLocalMeters(input.cellOS, _PlanetCellUp);
+                float colorPixelMinimum, colorPixelMaximum;
+                VGPixelFootprint(colorLocal, colorPixelMinimum, colorPixelMaximum);
+                baseMap.rgb = VGApplyColorNoise(baseMap.rgb, colorLocal, colorPixelMinimum, colorPixelMaximum);
                 half4 color = baseMap * _BaseColor;
 
                 #ifdef _ALPHATEST_ON
@@ -294,6 +336,24 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
                 E2LunarDetail lunar = E2EvaluateLunarDetail(lunarRelative, normalWS, detailLight.direction, lunarRock);
                 normalWS = lunar.normalWS;
                 color.rgb *= lunar.ratio;
+                // 生成クレーター(月全体の共通部品)。画素の点を基準球へ投影した位置で評価し、法線の勾配・明るさ・太陽の影を足します。
+                // 造成面の上では重み 0(E2LunarSurface の craterWeight。CPU の凹みと同じ重み)。
+                if (!lunarRock)
+                {
+                    float craterRadius = max(_VGCraterInfo.y, 1.0);
+                    float3 craterLocal = PlanetNoiseLocalMeters(input.cellOS, _PlanetCellUp.xyz, _PlanetCellUp.w, craterRadius);
+                    float3 craterUp = normalize(_PlanetCellUp.xyz + craterLocal / craterRadius);
+                    float craterPixelMinimum, craterPixelMaximum;
+                    VGPixelFootprint(craterLocal, craterPixelMinimum, craterPixelMaximum);
+                    float3 craterGradient = 0.0;
+                    float craterRatio = 1.0;
+                    float craterShadow = 1.0;
+                    VGPlanetCraters(craterLocal, craterUp, E2WorldToObjectDirection(detailLight.direction), craterPixelMaximum, lunar.craterWeight,
+                        craterGradient, craterRatio, craterShadow);
+                    normalWS = normalize(normalWS - E2ObjectToWorldVector(craterGradient));
+                    color.rgb *= craterRatio;
+                    lunar.sunShadow = min(lunar.sunShadow, craterShadow);
+                }
                 half smoothness = _Smoothness;
                 #ifdef _METALLICSPECGLOSSMAP
                 half4 metallicGloss = SAMPLE_TEXTURE2D(_MetallicGlossMap, sampler_MetallicGlossMap, uv);

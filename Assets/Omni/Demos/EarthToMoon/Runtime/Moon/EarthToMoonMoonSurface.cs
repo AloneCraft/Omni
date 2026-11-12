@@ -12,7 +12,7 @@ namespace Omni.EarthToMoon{
     /// EarthToMoon.unityのMoonRootに付き、月をVG(Virtual Geometry)の地形(PlanetHeightTerrainSource)で描きます。
     /// 月全体の標高は Moon デモと同じパック(StreamingAssets/MoonPacks、LOLA、階層4まで)を少しずつ読み込みます(Omni.Moon の MoonStreaming)。
     /// その上に、到着地点の高解像度の実測(SLDEM)、Moon デモと同じ細部と砂の凸凹(月の共通の値 BodySurfaceProfiles.Moon)、基地の地ならし、
-    /// 生成クレーター(EarthToMoonMoonHeightSource)を重ねます。SLDEM の範囲では、SLDEM が表せる長い波の凸凹を足しません(PlanetDetailBandSuppression)。
+    /// 生成クレーター(月全体の共通部品 VG の PlanetCraterField。Moon・SolarSystem と同じ値)を重ねます。SLDEM の範囲では、SLDEM が表せる長い波の凸凹を足しません(PlanetDetailBandSuppression)。
     /// 接地・岩の問い合わせは、細かい格子が届いていない所を常駐する粗い層(階層3、ResidentCellHeights)で答えます。VGのCellは粗い層で作りません。
     /// 月のローカル座標は VG の向き(+X が到着地点 0N/0E、+Z が東経90度、+Y が北極)で、MoonRoot の回転は EarthToMoonRideModel.MoonBodyRotation です。
     /// 近くの岩は EarthToMoonMoonRocks が受け持ちます。
@@ -47,8 +47,13 @@ namespace Omni.EarthToMoon{
         private EarthToMoonMoonRocks m_Rocks;
         private MoonStreaming m_Streaming;
         private StreamedTerrainConnector m_Connector;
+        private CellTileCache m_Tiles;
+        private Material m_TerrainMaterialInstance;
+        private static readonly int TilesId=Shader.PropertyToID("_E2MoonTiles");
+        /// <summary>色のゆらぎの強さ(色に掛ける 1 ± この値)。SolarSystem の地表と同じ値。</summary>
+        public const float ColorNoiseStrength=.08f;
         private ResidentCellHeights m_Resident;
-        private EarthToMoonMoonHeightSource m_CellHeights,m_QueryHeights;
+        private PlanetCraterHeightProvider m_CellHeights,m_QueryHeights;
         private PlanetLayeredHeightProvider m_QueryGrading;
         private double? m_BudgetOverride;
 
@@ -108,7 +113,17 @@ namespace Omni.EarthToMoon{
             this.m_CellHeights=CreateHeightSource(streamed,regional,this.m_RegionalDataHash,out _);
             this.m_QueryHeights=CreateHeightSource(new PlanetFallbackHeightProvider(streamed,this.m_Resident),regional,this.m_RegionalDataHash,out this.m_QueryGrading);
 
-            this.m_Terrain.Material=this.m_Material;
+            // 色: Moon デモと同じパックの色タイルを Cell ごとに読み(届くまでは材質の月全体の画像)、色画像より細かい帯域に色のゆらぎを掛ける
+            // (降下中の見え方を SolarSystem と同じ VG の部品で描く。シードは月の共通の値)。タイルの配列は材質の複製に置く(元の材質の資産を書き換えない)。
+            this.m_Tiles=new CellTileCache(MoonDefinition.TileCacheSlices,MoonDefinition.AlbedoTileSize);
+            this.m_Connector.ConnectTiles(this.m_Streaming.Host,MoonDefinition.AlbedoLayer,MoonDefinition.AlbedoMaximumLevel,this.m_Tiles,MoonDefinition.AlbedoBorder);
+            // 生成クレーターの陰影(VG の PlanetCraters.hlsl)へ、高さと同じクレーターの場の Cell ごとの値を渡す。
+            var color=new PlanetNoiseColorSource(this.m_Connector.Tiles,RadiusMeters,MoonDefinition.AlbedoSourceMeters,ColorNoiseStrength,
+                BodySurfaceProfiles.Moon.ColorSeed,this.m_Terrain.PoolCapacity);
+            this.m_Terrain.CellProperties=new PlanetCraterShadingSource(color,this.m_CellHeights.Field,this.m_Terrain.PoolCapacity);
+            this.m_TerrainMaterialInstance=new Material(this.m_Material){name=this.m_Material.name+" (Instance)"};
+            this.m_TerrainMaterialInstance.SetTexture(TilesId,this.m_Tiles.Texture);
+            this.m_Terrain.Material=this.m_TerrainMaterialInstance;
             this.m_Terrain.BuildMillisecondsPerFrame=this.m_BudgetOverride.HasValue?(float)this.m_BudgetOverride.Value:DefaultBuildMilliseconds;
             this.m_Terrain.Configure(this.m_CellHeights,(float)RadiusMeters,MaximumLevel,TargetPixels);
             this.m_Rocks=this.GetComponent<EarthToMoonMoonRocks>();
@@ -144,7 +159,10 @@ namespace Omni.EarthToMoon{
 
         private void OnDestroy(){
             this.m_Resident?.Dispose();this.m_Resident=null;
+            if(this.m_Terrain!=null&&this.m_Terrain.CellProperties is PlanetCraterShadingSource){this.m_Terrain.CellProperties=null;}
             this.m_Connector?.Disconnect();
+            this.m_Tiles?.Dispose();this.m_Tiles=null;
+            if(this.m_TerrainMaterialInstance!=null){Destroy(this.m_TerrainMaterialInstance);this.m_TerrainMaterialInstance=null;}
             this.m_Streaming?.Dispose();this.m_Streaming=null;
         }
 
@@ -190,12 +208,12 @@ namespace Omni.EarthToMoon{
         }
 
         /// <summary>接地・岩が使う地形の正本です(生成クレーターの凹みを含みます。届いていない所は常駐する粗い層で答えます)。Start前はnullです。</summary>
-        public EarthToMoonMoonHeightSource HeightSource=>this.m_QueryHeights;
+        public PlanetCraterHeightProvider HeightSource=>this.m_QueryHeights;
         /// <summary>VGのCellを作る地形の正本です(届いていない所は NaN)。Start前はnullです。</summary>
-        public EarthToMoonMoonHeightSource CellHeightSource=>this.m_CellHeights;
+        public PlanetCraterHeightProvider CellHeightSource=>this.m_CellHeights;
 
-        /// <summary>SLDEM(局所の実測標高)を使う範囲の半幅とフェザー(m)。344x344の格子(±10.15km)の内側です。生成クレーターの大きさの分担(EarthToMoonCraterField)と同じ値です。</summary>
-        public const double RegionalHalfMeters=EarthToMoonCraterField.RealHalfMeters,RegionalFeatherMeters=EarthToMoonCraterField.RealFeatherMeters;
+        /// <summary>SLDEM(局所の実測標高)を使う範囲の半幅とフェザー(m)。344x344の格子(±10.15km)の内側です。生成クレーターの大きさの分担(EarthToMoonMoonFrame)と同じ値です。</summary>
+        public const double RegionalHalfMeters=EarthToMoonMoonFrame.RealHalfMeters,RegionalFeatherMeters=EarthToMoonMoonFrame.RealFeatherMeters;
         /// <summary>SLDEM が表せる最短の波長(m、格子の間隔の 2 倍)。SLDEM の範囲では、これより長い波の手続きの細部を足しません。</summary>
         public static double RegionalResolvedWavelengthMeters=>2*RadiusMeters*Math.PI/180/RegionalPixelsPerDegree;
 
@@ -205,7 +223,7 @@ namespace Omni.EarthToMoon{
         /// </summary>
         /// <param name="regional">0N/0E の SLDEM(344×344、行は北から南、列は西から東の float32 メートル)。</param>
         /// <param name="grading">地ならしの層まで(クレーターを含まない)。岩を置く重みに使います。</param>
-        public static EarthToMoonMoonHeightSource CreateHeightSource(IPlanetHeightProvider basis,float[] regional,string regionalDataHash,out PlanetLayeredHeightProvider grading){
+        public static PlanetCraterHeightProvider CreateHeightSource(IPlanetHeightProvider basis,float[] regional,string regionalDataHash,out PlanetLayeredHeightProvider grading){
             if(basis==null){throw new ArgumentNullException(nameof(basis));}
             if(regional==null||regional.Length!=RegionalSize*RegionalSize){throw new ArgumentException("SLDEMの寸法が不正です。");}
             if(string.IsNullOrWhiteSpace(regionalDataHash)){throw new ArgumentException("SLDEMの内容hashが必要です。");}
@@ -220,7 +238,7 @@ namespace Omni.EarthToMoon{
                 return a*(1-v)+b*v;
             }
             // SLDEM は格子のほぼ全体(±9.5km)を使い、直径250m以上の実際のクレーターを凹みとして見せます(それより小さいものは生成クレーター)。
-            var sldem=new PlanetLocalHeightOverride(radius,EarthToMoonMoonHeightSource.Up,EarthToMoonMoonHeightSource.East,
+            var sldem=new PlanetLocalHeightOverride(radius,EarthToMoonMoonFrame.Up,EarthToMoonMoonFrame.East,
                 RegionalHalfMeters,RegionalHalfMeters,RegionalFeatherMeters,Regional,20000,"sldem-grid344-ppd512-v1|"+regionalDataHash,false,RegionalResolvedWavelengthMeters);
             var measured=new PlanetLayeredHeightProvider(basis,sldem);
             BodySurfaceProfile moon=BodySurfaceProfiles.Moon;
@@ -229,13 +247,15 @@ namespace Omni.EarthToMoon{
             var regolith=new PlanetAmplifiedHeightProvider(detail,radius,moon.RegolithWavelengthMeters,moon.RegolithAmplitudeMeters,moon.RegolithHurst,MoonDefinition.MinimumWavelengthMeters,moon.RegolithSeed);
             var natural=new PlanetDetailBandSuppression(regolith,sldem);
             // 施設造成だけが最後に細部も平坦化します(基地の面は到着地点の実測標高)。
-            var pad=new PlanetLocalHeightOverride(radius,EarthToMoonMoonHeightSource.Up,EarthToMoonMoonHeightSource.East,
-                EarthToMoonCraterField.PadHalfEast,EarthToMoonCraterField.PadHalfNorth,EarthToMoonCraterField.PadFeather,
+            var pad=new PlanetLocalHeightOverride(radius,EarthToMoonMoonFrame.Up,EarthToMoonMoonFrame.East,
+                EarthToMoonMoonFrame.PadHalfEast,EarthToMoonMoonFrame.PadHalfNorth,EarthToMoonMoonFrame.PadFeather,
                 (x,z)=>EarthToMoonRideModel.MoonAnchorElevation,20000,FormattableString.Invariant($"arrival-grade-v1|{EarthToMoonRideModel.MoonAnchorElevation:R}"),true);
             grading=new PlanetLayeredHeightProvider(natural,pad);
             // 平面座標の尺度は、シェーダーへ渡す到着地点の月面半径(EarthToMoonIslandShadingの_E2MoonUp.w)と同じです。
             double planeRadius=EarthToMoonMath.Read(EarthToMoonMath.MoonRadius)+EarthToMoonRideModel.MoonAnchorElevation;
-            return new EarthToMoonMoonHeightSource(grading,planeRadius,MinimumMeshSpacingMeters);
+            // 生成クレーター(月全体の共通部品)。造成面の上では重み 0(shader の natural と同じ)。
+            return PlanetCraterHeightProvider.Create(grading,EarthToMoonMoonFrame.CreateCraterField(),MinimumMeshSpacingMeters,
+                d=>EarthToMoonMoonFrame.NaturalWeight(d,planeRadius));
         }
 
         /// <summary>共通Logical親空間のカメラ位置を、回転した月面の標高+clearance(メートル)以上へ拘束します。足元の高さが届いていなければ、位置を変えません。</summary>

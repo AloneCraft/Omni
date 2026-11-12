@@ -27,6 +27,24 @@ namespace Omni.Demos.Bodies.Tests{
         }
 
         [Test]
+        public void SolarSystemMoonUsesTheSharedColorAndCraters(){
+            //色のゆらぎのシードと生成クレーターの場は、EarthToMoon・Moon と同じ共通の値(2026-11-12 の設計「月のクレーターを VG の共通部品にする」)
+            Assert.That(SolarSurfaceCatalog.TryGetForBake(SolarBody.Moon,out SolarSurfaceDefinition moon),Is.True);
+            Assert.That(SolarSurfaceProperties.ColorSeed(moon),Is.EqualTo(Moon.ColorSeed));
+            var field=SolarSurfaceController.CreateCraterField(moon);
+            Assert.That(field,Is.Not.Null);
+            Assert.That(field.Settings.Seed,Is.EqualTo(Moon.Craters.Seed));
+            Assert.That(field.Settings.Levels,Is.EqualTo(Moon.Craters.Levels));
+            Assert.That(field.Settings.SmallestDiameterMeters,Is.EqualTo(Moon.Craters.SmallestDiameterMeters));
+            Assert.That(field.Settings.EquilibriumLimitMeters,Is.EqualTo(Moon.Craters.EquilibriumLimitMeters));
+            Assert.That(Omni.EarthToMoon.EarthToMoonMoonFrame.MoonCraterSettings.Seed,Is.EqualTo(Moon.Craters.Seed));
+            Assert.That(Omni.Moon.MoonDefinition.CraterSettings.Seed,Is.EqualTo(Moon.Craters.Seed));
+            //月以外の天体にはクレーターを生成しない(値を決めていない)
+            Assert.That(SolarSurfaceCatalog.TryGetForBake(SolarBody.Mercury,out SolarSurfaceDefinition mercury),Is.True);
+            Assert.That(SolarSurfaceController.CreateCraterField(mercury),Is.Null);
+        }
+
+        [Test]
         public void CosmicScaleMoonUsesTheSharedMoonProfile(){
             Assert.That(CosmicMoonTerrain.DetailAmplitudeMeters,Is.EqualTo(Moon.DetailAmplitudeMeters));
             Assert.That(CosmicMoonTerrain.DetailHurst,Is.EqualTo(Moon.DetailHurst));

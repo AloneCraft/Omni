@@ -142,6 +142,8 @@ namespace Omni.SolarSystem.Surface{
         private SolarSurfaceStreaming m_Streaming;
         private CellTileCache m_Tiles;
         private IPlanetHeightProvider m_Heights;
+        /// <summary>生成クレーターの場(月だけ。無い天体は null)。高さの層と Cell ごとの陰影の値が同じ場を使う。</summary>
+        private PlanetCraterField m_CraterField;
         private Material m_Material;
         private bool? m_Validated;
         private SolarBody? m_ShrunkBody;
@@ -278,7 +280,10 @@ namespace Omni.SolarSystem.Surface{
                 // 高さ = 焼いた階層までの実データ + それより細かい細部(遮断は焼いた階層の 2 quad)+ 波長 1 m 以下の砂。届いていない所は NaN(偽の高さで埋めない)。
                 var streamed=new StreamedPlanetHeightProvider(this.m_Connector.Source,definition.HeightMaximumMeters);
                 double radius=definition.ReferenceRadiusMeters;
-                var detail=new PlanetAmplifiedHeightProvider(streamed,radius,2*definition.QuadArcMeters(definition.PackMaximumLevel),definition.DetailAmplitudeMeters,
+                // 生成クレーター(月だけ。EarthToMoon・Moon と同じ共通部品・値)。増幅の層の下に置く(画素法線の部品が増幅の層を一番上に要るため)。
+                this.m_CraterField=CreateCraterField(definition);
+                IPlanetHeightProvider measured=this.m_CraterField!=null?PlanetCraterHeightProvider.Create(streamed,this.m_CraterField,CraterMinimumSpacingMeters):streamed;
+                var detail=new PlanetAmplifiedHeightProvider(measured,radius,2*definition.QuadArcMeters(definition.PackMaximumLevel),definition.DetailAmplitudeMeters,
                     definition.DetailHurst,definition.MinimumWavelengthMeters,definition.DetailSeed);
                 this.m_Heights=new PlanetAmplifiedHeightProvider(detail,radius,definition.RegolithWavelengthMeters,definition.RegolithAmplitudeMeters,
                     definition.RegolithHurst,definition.MinimumWavelengthMeters,definition.RegolithSeed);
@@ -416,6 +421,7 @@ namespace Omni.SolarSystem.Surface{
         }
 
         private void EndSession(){
+            this.m_CraterField=null;
             this.ReleaseProgressiveContact();
             this.CancelMotion();
             this.m_NavigationFrame=-1000;this.m_NavigationCamera=null;this.m_NavigationDefinition=null;
