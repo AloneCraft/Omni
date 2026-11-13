@@ -190,6 +190,13 @@ OmniFacePlaneHit OmniFacePlaneIntersect(
     precise float denominatorB = d00 * d11 - d01 * d01;
     precise float b1 = denominatorB != 0.0f ? (d11 * d20 - d01 * d21) / denominatorB : 0.0f;
     precise float b2 = denominatorB != 0.0f ? (d00 * d21 - d01 * d20) / denominatorB : 0.0f;
+    // 物体座標の経路では重心座標が正確なので、三角形の外を指す画素は描かない。とても長い三角形を傾けると、GPU に渡す
+    // 頂点の位置(float)の誤差で被覆が本当の三角形からはみ出し、画面の広い範囲を覆うため(D06 の段 3)。隣の三角形との
+    // 境目にすき間ができないよう、少しだけ外側まで許す。はみ出しは捨てられるが、足りない被覆は足せない
+    // (Docs/refactoring-designs/20261114-0130-long-triangle-near-camera-coverage.md)。
+    // 途中で返す形にしている。判定を hit.valid の式に混ぜると、エラーは出ないのに BRG の絵が黒くなった(DXC の出力と推測)。
+    if (objectSpace && !(min(min(1.0f - b1 - b2, b1), b2) >= -1.0e-3f))
+        return hit;
     hit.barycentric = float3(1.0f - b1 - b2, b1, b2);
     hit.relative = x;
     hit.normal = normal;
