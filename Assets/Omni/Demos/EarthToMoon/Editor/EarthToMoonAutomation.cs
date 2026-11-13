@@ -197,6 +197,100 @@ namespace Omni.EarthToMoon.Editor{
             }
             if(text.StartsWith("capture:",StringComparison.Ordinal)){return Capture(text);}
             if(text.StartsWith("fallback-active:",StringComparison.Ordinal)){return SetFallbackActive(text.Substring(16)=="1");}
+            if(text.StartsWith("active:",StringComparison.Ordinal)){
+                // 診断専用: 名前の GameObject(最初に見つかったもの)の表示を切り替えます。何が描かれているかの切り分けに使います。
+                if(!EditorApplication.isPlaying){throw new InvalidOperationException("activeはPlay中の診断専用です。");}
+                string[] parts=text.Substring(7).Split(':');
+                GameObject target=null;
+                foreach(var root in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects()){
+                    foreach(var t in root.GetComponentsInChildren<Transform>(true)){if(t.name==parts[0]){target=t.gameObject;break;}}
+                    if(target!=null){break;}
+                }
+                if(target==null){throw new ArgumentException("GameObjectが見つかりません: "+parts[0]);}
+                target.SetActive(parts[1]=="1");
+                return "active "+target.name+"="+target.activeSelf;
+            }
+            if(text.StartsWith("tether-max:",StringComparison.Ordinal)){
+                // 診断専用: テザーの各区間の長さ(Logical の LocalScale.y)を、指定の長さ(m)以下へ縮めます(区間の中心は変えない)。
+                // 長い三角形が前後関係を崩すかの切り分けに使います。元に戻すには Play をやり直します。
+                if(!EditorApplication.isPlaying){throw new InvalidOperationException("tether-maxはPlay中の診断専用です。");}
+                double max=double.Parse(text.Substring(11),CultureInfo.InvariantCulture);int count=0;
+                foreach(var pose in UnityEngine.Object.FindObjectsByType<Omni.Logical.Transform>(FindObjectsSortMode.None)){
+                    if(pose.name!="Visual"||pose.transform.parent==null||pose.transform.parent.parent==null||!pose.transform.parent.parent.name.EndsWith("Tether",StringComparison.Ordinal)){continue;}
+                    double length=EarthToMoonMath.Read(pose.LocalScale.Y);
+                    if(length<=max){continue;}
+                    pose.LocalScale=EarthToMoonMath.Local(1,max,1);pose.SyncUnityTransform();count++;
+                }
+                return "tether-max="+max.ToString(CultureInfo.InvariantCulture)+" changed="+count;
+            }
+            if(text.StartsWith("tether-tess:",StringComparison.Ordinal)){
+                // 診断専用: カメラの高さを含むテザーの区間の Mesh を、長さ方向に N 個へ割った Mesh に替えます(区間の倍率と位置は変えない)。
+                // 前後関係の崩れが「長い三角形」によるものか「大きな倍率の計算」によるものかの切り分けに使います。
+                if(!EditorApplication.isPlaying){throw new InvalidOperationException("tether-tessはPlay中の診断専用です。");}
+                int slices=int.Parse(text.Substring(12),CultureInfo.InvariantCulture);
+                var director=FindDirector();var report=new System.Text.StringBuilder();
+                foreach(string rootName in new[]{"MoonTether","EarthTether"}){
+                    var root=GameObject.Find(rootName);if(root==null){continue;}
+                    if(!EarthToMoonMath.TryToLocal(director.CameraPose.LocalPosition,root.GetComponent<Omni.Logical.Transform>(),out double cx,out double cy,out double cz)){continue;}
+                    foreach(Transform segment in root.transform){
+                        var segPose=segment.GetComponent<Omni.Logical.Transform>();var visual=segment.Find("Visual");
+                        if(segPose==null||visual==null){continue;}
+                        double mid=EarthToMoonMath.Read(segPose.LocalPosition.Y),length=EarthToMoonMath.Read(visual.GetComponent<Omni.Logical.Transform>().LocalScale.Y);
+                        if(cy<mid-length/2||cy>mid+length/2){continue;}
+                        var filter=visual.GetComponent<MeshFilter>();Mesh unit=filter.sharedMesh;
+                        Vector3[] vertices=unit.vertices,normals=unit.normals;Vector4[] tangents=unit.tangents;Vector2[] uv=unit.uv;
+                        int n=vertices.Length;
+                        var v=new Vector3[n*slices];var nr=new Vector3[n*slices];var tg=new Vector4[n*slices];var u=new Vector2[n*slices];
+                        for(int k=0;k<slices;k++){for(int i=0;i<n;i++){
+                            Vector3 q=vertices[i];q.y=(q.y+k-(slices-1)*0.5f)/slices;
+                            v[k*n+i]=q;nr[k*n+i]=normals[i];if(tangents.Length==n){tg[k*n+i]=tangents[i];}if(uv.Length==n){u[k*n+i]=uv[i];}
+                        }}
+                        var mesh=new Mesh{name="TetherUnitTess"+slices,indexFormat=UnityEngine.Rendering.IndexFormat.UInt32};
+                        mesh.vertices=v;mesh.normals=nr;if(tangents.Length==n){mesh.tangents=tg;}if(uv.Length==n){mesh.uv=u;}
+                        mesh.subMeshCount=unit.subMeshCount;
+                        for(int sub=0;sub<unit.subMeshCount;sub++){
+                            int[] t=unit.GetTriangles(sub);var all=new int[t.Length*slices];
+                            for(int k=0;k<slices;k++){for(int i=0;i<t.Length;i++){all[k*t.Length+i]=t[i]+k*n;}}
+                            mesh.SetTriangles(all,sub);
+                        }
+                        mesh.RecalculateBounds();filter.sharedMesh=mesh;
+                        report.Append(' ').Append(rootName).Append('/').Append(segment.name).Append(" length=").Append(length.ToString("F0",CultureInfo.InvariantCulture)).Append(" triangle=").Append((length/slices).ToString("F0",CultureInfo.InvariantCulture)).Append(" vertices=").Append(v.Length);
+                    }
+                }
+                return "tether-tess="+slices+report;
+            }
+            if(text.StartsWith("tether-split:",StringComparison.Ordinal)){
+                // 診断専用: カメラの高さを含むテザーの区間だけを、カメラの前後 5 km は指定の長さ(m)ごとに、残りは長い 2 本に分けます(見た目の範囲は同じ)。
+                if(!EditorApplication.isPlaying){throw new InvalidOperationException("tether-splitはPlay中の診断専用です。");}
+                string[] splitArgs=text.Substring(13).Split(',');double piece=double.Parse(splitArgs[0],CultureInfo.InvariantCulture);double window=splitArgs.Length>1?double.Parse(splitArgs[1],CultureInfo.InvariantCulture):5000;int made=0;
+                var director=FindDirector();var report=new System.Text.StringBuilder();
+                foreach(string rootName in new[]{"MoonTether","EarthTether"}){
+                    var root=GameObject.Find(rootName);if(root==null){continue;}
+                    var rootPose=root.GetComponent<Omni.Logical.Transform>();
+                    if(!EarthToMoonMath.TryToLocal(director.CameraPose.LocalPosition,rootPose,out double cx,out double cy,out double cz)){continue;}
+                    foreach(Transform segment in root.transform){
+                        var segPose=segment.GetComponent<Omni.Logical.Transform>();var visual=segment.Find("Visual");
+                        if(segPose==null||visual==null){continue;}
+                        var visualPose=visual.GetComponent<Omni.Logical.Transform>();
+                        double mid=EarthToMoonMath.Read(segPose.LocalPosition.Y),length=EarthToMoonMath.Read(visualPose.LocalScale.Y);
+                        double low=mid-length/2,high=mid+length/2;
+                        if(cy<low||cy>high||length<=piece){continue;}
+                        double a=Math.Max(low,cy-window),b=Math.Min(high,cy+window);
+                        var cuts=new System.Collections.Generic.List<(double from,double to)>();
+                        if(a>low){cuts.Add((low,a));}
+                        for(double h=a;h<b;h+=piece){cuts.Add((h,Math.Min(b,h+piece)));}
+                        if(b<high){cuts.Add((b,high));}
+                        foreach(var cut in cuts){
+                            var copy=UnityEngine.Object.Instantiate(visual.gameObject,segment);copy.name="VisualSplit";
+                            var pose=copy.GetComponent<Omni.Logical.Transform>();
+                            pose.LocalPosition=EarthToMoonMath.Local(0,(cut.from+cut.to)/2-mid,0);pose.LocalScale=EarthToMoonMath.Local(1,cut.to-cut.from,1);pose.SyncUnityTransform();made++;
+                        }
+                        visual.gameObject.SetActive(false);
+                        report.Append(' ').Append(rootName).Append('/').Append(segment.name).Append(" length=").Append(length.ToString("F0",CultureInfo.InvariantCulture)).Append(" camera=").Append((cy-mid).ToString("F0",CultureInfo.InvariantCulture)).Append(" x=").Append(cx.ToString("F1",CultureInfo.InvariantCulture)).Append(" z=").Append(cz.ToString("F1",CultureInfo.InvariantCulture));
+                    }
+                }
+                return "tether-split="+piece.ToString(CultureInfo.InvariantCulture)+" pieces="+made+report;
+            }
             if(text.StartsWith("warp:",StringComparison.Ordinal)){
                 // 診断専用: Radialの写像を一時的に切り替えます(静的な値でドメインリロード時にtrueへ戻ります)。
                 if(!EditorApplication.isPlaying){throw new InvalidOperationException("warpはPlay中の診断専用です。");}
