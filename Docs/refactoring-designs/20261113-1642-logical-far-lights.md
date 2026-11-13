@@ -1,0 +1,168 @@
+# 原点から遠い場所の点光源・スポットを正しく照らす
+
+## 背景
+
+- 検証 Scene `Depth/D05_LongTriangleBrg`（原点から約 32 万 km）で、点光源の明かりが横一本の帯になり、置き場所によっては照らさない（2026-11-13。観測は `20261113-1500-radial-face-plane-depth.md` の「別の不具合」）。
+- 利用者は、別の AI が書いた光源システムの設計依頼（独自ライトの基底クラス、Unity 互換の部品、APV・Lightmap・Surface Cache GI との連携、Omni Manager による移行）を示し、「今回不要なものは外し、価値のあるものを取り入れる」「Omni 全体・互換性・後方互換性を考える」よう指示した。
+- 利用者の質問: Omni 独自の部品を Unity の版ごとのフォルダに分けて置くべきか（今の URP の変換器は版別フォルダ）。
+
+## 現状の観察
+
+コードの根拠（2026-11-13 に確認）:
+
+- 光の位置の正本は Unity の `Light` の Transform（float）。Omni のシェーダーは URP の main light と追加ライトのデータをそのまま使い、光の位置を書き換えない（`_AdditionalLightsPosition` などへの書き込みは Core に 0 件）。
+- Omni が直しているのは照らされる側と影を落とす側の位置だけ。
+  - 照らされる側: `RadialInject.hlsl` の `OmniRadialShadowPhysicalPosition` = Logical のカメラ相対位置 + `_WorldSpaceCameraPos`。
+  - 影を落とす側: `RenderProxyRegistry.SynchronizeCullingBounds`。影を落とす追加ライトがあるとき、安全域外の MeshRenderer の Unity Transform を「Camera の位置 + Logical の差」へ代理として置く。浅い順の置き直しは `ReassertShadowPlaceholders`。
+- `Logical.Transform.SyncUnityTransform`:
+  - 安全域（`PhysicalSafety.Limit` = 1 万 m）〜10¹⁸ m の対象は、float へ丸めた絶対位置を Unity の Transform へ書く。
+  - 原点の代理（0）になるのは 10¹⁸ m 超だけ。
+  - Radial Camera は `localPosition = 0` にする（762 行）。親が遠いと、world は親と同じ遠い位置になる。
+- `RadialCameraPhysicalOrigin.Prepare` は、Camera の Unity Transform が代理（10¹⁸ m 超）のときだけ、2¹⁶ m 格子の端数を「元の位置」にする。
+- `RadialLightProxy` は光を「Camera の元の位置 + Logical の差」へ置く部品だが、付ける処理が無く、Scene にも Prefab にも付いていない。光に `Logical.Transform` が無いと働かない。
+- D05 の観測:
+  - Camera も点光源も Unity の座標が 3.19×10⁸ m（float の刻み 32 m）。照明の位置が 32 m 刻みに丸まり、明かりが帯になる。
+  - 範囲 6 m の点光源は置き場所により照らさない。範囲 60 m では照らす（Unity の光の範囲判定も同じ桁の誤差を持つためと推定。判定結果そのものは未観測）。
+- LIGHT-FAR-001（`Docs/CurrentWork.md`、未修正）: Camera の far（1000 m）より遠い Point／Spot は `visibleLights` から外れて照らさない。`cullingMatrix` の far を広げても直らない。
+- デモは遠い Point／Spot を使っていない。
+  - SolarSystem、CosmicScale、Galaxy は Light を使わず、独自のシェーダーへ太陽の向きを渡す。
+  - EarthToMoon は Directional 1 灯。
+- 実行時に Light を書き換えるコードは 2 か所（`EarthToMoonPhaseLighting`、`LightBakeMixerBehaviour`）。どちらも Directional の回転・色・強さ・影の設定。
+- APV・Light Probe の受け取りは対応済み（`OmniLightingSpace`、`OmniAdaptiveProbeVolumeSpace` の `worldOffset`、`RadialLightProbeSampling`）。Lightmap は UV に焼くので、表示する位置に依存しない。
+- Logical の型:
+  - `Scalar` は Q95.96（範囲 約 ±4×10²⁸ m、刻み 約 1.3×10⁻²⁹ m）。
+  - float との変換は `Try…` だけで、暗黙の変換は無い（黙って丸めない設計）。
+  - 角度の型と三角関数は無い。
+- 版: Unity 6000.6.8f1、URP 17.6.0、Entities Graphics 6.6.0。
+
+## 過去設計から引き継ぐ仕様
+
+- 影の caster と receiver は同じ物理位置を使う（`Docs/OmniUniversalInvariants.md` 14 行）。代理は所有権つきで、安全域内には付けず、culling 前に浅い順で確定し、Radial の解除や復元で必ず解放する（同 67 行、SHADOW-HUGE-001）。
+- Physical Lighting Data を注入できない Lit 経路は Fail Closed（同 22 行）。
+- 安全域内の画像は Standard と同一（同 43 行）。
+- Forward の物体ごとの光の一覧をシェーダーで迂回する案は採らない（RENDER-FWD-LIGHT-001）。
+- `Logical.Transform` は Unity Transform の唯一の書き手。代理は `TryAcquirePresentationPlaceholder` の所有権で管理する。
+
+## 目的
+
+- 原点から遠い Logical の場所にある Point／Spot が、原点の近くと同じ形・明るさで照らす。
+- 光の置き場所、Camera の移動、複数の Camera で、同じ論理世界の照明が変わらない。
+- 既存の Scene・Prefab・スクリプト・材質を変えずに、遠い場所でも動くようにする。
+
+## 非目的（今回は作らない。理由つき）
+
+| 項目 | 理由 |
+|---|---|
+| `UnityEngine.Light` を使わない独自の光（`OmniLight`／`OmniPointLight`／`OmniSpotLight`／`OmniAreaLight`） | URP は `UnityEngine.Light` からしか照明・影・Forward+ の区分け・ベイクを作らない。使わないなら全シェーダー（生成物、Shader Graph、VFX）の照明・影・区分けを作り直すことになり、Unity の更新のたびに壊れる。精度の問題は「置く位置」で解ける |
+| Unity の Light に似せた互換の部品、`using Light = …`、`type` の実行時切り替え | `UnityEngine.Light` をそのまま使うので、既存のコード・Animation・Timeline・Prefab は変更なしで動く。互換の層が要らない |
+| Logical の型への float との暗黙の変換 | 「黙って丸めない」設計を崩し、Omni 全体の式の意味が変わる |
+| 範囲・角度を Logical で持つ、Logical の三角関数 | float で桁は足りる（下の精度の表）。Unity のスポット角は 1°〜179° なので、それより細い巨大スポットは `UnityEngine.Light` では作れない。使う場面が出たら別に設計する |
+| リアルタイムのエリアライト | URP に無い（ベイク専用） |
+| Surface Cache GI | Unity 6000.7 の機能（今は 6000.6.8f1）。接続点は未確認 |
+| Omni Manager による Light の変換・移行、DOTS との光の共用 | 資産を変えないので移行が無い。DOTS のサンプルの光は GameObject なので、同じ仕組みで動く |
+| 恒星の大きさによる半影・日食 | SolarSystem が独自の計算を持つ。将来の拡張 |
+
+## 提案設計
+
+### 決まり（1 つ）
+
+Radial Camera が描く間、Unity の座標は「その Camera の Logical 位置の近くが Unity の原点」とする。光と Camera（とその祖先の Logical の節）は、Camera との Logical の差を float にした位置へ置く。照らされる側はすでにこの決まりで計算している（`OmniRadialShadowPhysicalPosition`）。光の側をこれに合わせる。
+
+### 精度（float に戻した後の誤差）
+
+照明の計算はすべて「Camera からの相対位置」で行うので、誤差は Camera からの距離 R に比例する（float の相対誤差 約 6×10⁻⁸）。Camera が原点から遠くても誤差は増えない。
+
+| 光・照らされる物までの距離 R | 誤差 | その距離での 1 画素の幅（縦 60°、1080 画素） |
+|---|---|---|
+| 10 m | 0.6 µm | 1 cm |
+| 1 万 m | 0.6 mm | 11 m |
+| 38 万 km（月） | 23 m | 410 km |
+| 1.5 億 km（太陽） | 9 km | 1600 万 km |
+
+誤差はどの距離でも 1 画素より 4 桁小さい。そのため、GPU へ Logical の値（仮数と指数）で光の位置を渡す仕組みは作らない。光の明るさは float の範囲（最大 3.4×10³⁸）に収まる。太陽を距離 1.5×10¹¹ m の点光源にするときの値の扱いは、段階 2 の実験で確かめる。
+
+### 段階 1: Camera の近くの光（今回の本体）
+
+1. Camera の元の位置を、親によらず原点の近くにする。
+   - `RadialCameraPhysicalOrigin.Prepare` の条件を「Unity の Transform が代理（10¹⁸ m 超）」から「安全域の外（`IsPoseNeutralizedForFiniteProxy`）」へ広げる。
+   - 元の位置は既存の 2¹⁶ m 格子の端数（`TryResolveOrigin`）。2¹⁶ m 以内なら float の刻みは 4 mm 以下で、`_WorldSpaceCameraPos` に足しても精度を失わない。
+   - 描き終わったら解放する（既存の `EndContext`）。
+2. 光を Camera の近くへ置く（新しい内部クラス `RadialLightPresentation`、`RadialCameraPhysicalOrigin` と同じ形）。
+   - 対象: 有効な Point／Spot のうち、`RenderPose.TryResolve` が `PrecisionGuaranteed`（Logical の祖先を持つ）で、安全域の外にあるもの。影の有無は問わない。
+   - 光の一覧は、今の `HasShadowedAdditionalLight`（フレームに 1 回の走査）を広げて共用し、走査を増やさない。
+   - 置き方: 光から上へたどり、安全域の外にある `Logical.Transform` の節を浅い順に、`TryAcquirePresentationPlaceholder` で「Camera の元の位置 + Logical の差」へ置く。光自身が `Logical.Transform` を持たなくても、祖先を置けば子の小さな相対位置で正しい位置になる（D05 の点光源、Prefab の子の電球）。
+   - 影の caster の代理（`s_ShadowPlaceholderOwner`）と同じ節を扱う場合: どちらも同じ式（Camera の位置 + Logical の差）で同じ位置を求める。先に所有した側を優先し、置かれた位置が目的と一致していれば成功とみなす。
+   - 順番: Camera の元の位置 → 光とその祖先 → 影の caster の置き直し（`ReassertShadowPlaceholders`）→ culling。
+   - 描き終わったら解放する。Radial の解除、`RenderProxyRegistry` の復元、Domain Reload の時も解放する。
+3. `RadialLightProxy` は残す（公開クラス）。新しい仕組みと同じ光を扱うときは、先に所有している側を優先する。
+4. 安全域の内側の光と Scene には何もしない。
+5. Directional は位置を持たないので対象外（今のまま）。
+
+### 段階 2: Camera の far より遠い光（LIGHT-FAR-001）と、恒星の点光源
+
+製品を変えずに実験し、結果で作りを決める。
+
+- E1: 段階 1 の後、far より内側の大きな範囲（例: 中心 900 m、範囲 1 万 m）の Point が、far より遠い Radial の物を照らすか。
+- E2: `Camera.farClipPlane` を広げる（投影は Omni のまま）と、遠い光が `visibleLights` に残るか。Forward+ の奥行きの区分けへの影響。
+- E3: E2 で足りない場合だけ、「区分けは縮めた空間、明るさは論理の空間」の作りを設計する（シェーダーの光の読み出しを変えるので、変換器と全生成物の作り直し、配布 Core の受入が要る）。
+
+### 段階 3: 診断と文書
+
+- `OmniValidator` に診断を足す。
+  - 安全域の外にあるのに Logical の祖先を持たない Point／Spot。
+  - far より遠い光（段階 2 が済むまで）。
+- 文書を直す。
+  - `Docs/OmniUniversalInvariants.md` 67 行を一般化する（影のある光だけ → すべての Point／Spot）。
+  - `Docs/CurrentWork.md` の SHADOW-HUGE-001 を訂正する（「原点の代理」は 10¹⁸ m 超だけ）。
+  - ベイクは原点の近くで焼く手順を書く。
+
+### 版ごとのフォルダ分け（利用者の質問への答え）
+
+- 光の機能全体を版ごとに分けない。同じ処理の写しが増え、直し漏れが出る。
+- 分けるのは「URP や Unity の中身に触る所」だけ（今の変換器 `Assets/Omni/Core/Editor/Manager/Radial/6.6.8f1/`）。
+- 段階 1 は公開 API（Transform、Light、`RenderPipelineManager`）だけなので共通の場所に置く。段階 2 の E3 を採る場合のシェーダーの書き換えだけ、変換器の版別フォルダへ入れる。
+- 今後の機能も同じ決まりにする。版で変わる部分を小さな境界（インターフェースか版別の 1 クラス）へ出し、残りは共通にする。
+
+## 影響範囲
+
+- 変える: `RadialCameraPhysicalOrigin.cs`、`RadialGlobalRenderSystem.cs`（呼び出しと光の一覧）、新規 `RadialLightPresentation.cs`、`RadialLightProxy.cs`（二重に動かさない）、D05 の生成器（枠の並びを元へ戻す）、試験、文書。
+- 変えない: シェーダー、変換器、生成物、`Logical` の型、公開 API、既存の Scene・Prefab・材質。
+- 描画中だけ動く Unity の Transform: 遠い Camera、遠い光の祖先の Logical の節。描画の前後で元に戻る。同じ節の子の Collider・UI・物理への影響は未決事項 2。
+
+## 移行手順
+
+既存の資産の変換は無い。利用者に求めるのは「遠い場所の光は、Logical の祖先（`Logical.Transform` を持つ枠）の子に置く」ことだけで、段階 3 の診断で知らせる。
+
+## テスト計画
+
+- 修正前に失敗する GPU の試験（新規 `RadialLightPresentationTests`）:
+  - 板と点光源を、原点の近く・3.19×10⁸ m・10¹² m・10²¹ m の枠に同じ配置で置き、照らされた画素の形と明るさが原点の近くと一致する（許容差つき）。
+  - 修正前は 3.19×10⁸ m で帯になる、または消える。
+- 状態の試験:
+  - Camera が遠い枠の子でも、元の位置が原点の近くになる。
+  - 光が `Logical.Transform` を持たない子でも正しい位置になる。
+  - 2 台の Camera（別の枠）で、それぞれ正しい。
+  - 影の caster の代理と同じ節を共有しても位置が一致する。
+  - 描画後・Radial の解除後・復元後に、Unity の Transform が元の値へ戻る。
+- 安全域の内側だけの Scene は、修正前後で画像が一致する（`ForwardLightingPaths`、`RealtimeShadows`）。
+- 既存の回帰（変更に近い順）: `RenderProxyRegistryTests`、`LightingVerificationSceneTests`、`ForwardLightingPathsSceneTests`、`run-radial-depth-unification-tests`、`run-brg-resident-regression-tests`、`run-logical-projection-regression-test`、`Invoke-EarthToMoon.ps1 -Command test`。
+- 画面: D05 の枠の並びを元へ戻して撮影し、3 つの画面とも丸い明かりになることを確かめる。
+
+## リスクと対策
+
+| リスク | 対策 |
+|---|---|
+| 祖先の節を Camera ごとに動かすと、その子の Collider・UI・物理が描画の間だけずれる | 描画の前後で戻す（物理の更新は描画の外）。負荷と影響を試験で測る（未決事項 2） |
+| 影の caster の代理と所有権がぶつかる | 同じ式で同じ位置を求めるので、所有者が違っても位置の一致で判定する。試験で確かめる |
+| Camera の元の位置を変えると、霧・影の行列・Picking が変わる | 既存の 10¹⁸ m 超の経路と同じ処理を広げるだけ。`run-logical-projection-regression-test` と Picking の試験で確かめる |
+| 祖先の倍率が 1 でない（代理は world の倍率を 1 にする） | `Logical.Transform` を持たない子の光の位置がずれる。未決事項 1 |
+
+## 未決事項
+
+- [ ] 1. 祖先の Logical の節の倍率が 1 でないとき、`Logical.Transform` を持たない子の光の位置をどう合わせるか。候補: その場合だけ光の Transform を直接置き、描いた後に戻す。
+- [ ] 2. 祖先を Camera ごとに置き直す負荷（子が多い枠）と、子の Collider・物理への影響。
+- [ ] 3. 段階 2 の作り（E1〜E3 の結果しだい）。
+
+## 合意状態
+
+- 2026-11-13: 利用者が計画（取捨選択、段階 0〜3、後方互換の約束、版別フォルダの決まり）を承認し、この設計書の内容で段階 1 に進むことに合意（「進めて」）。
