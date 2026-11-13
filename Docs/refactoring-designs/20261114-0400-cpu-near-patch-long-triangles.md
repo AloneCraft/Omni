@@ -98,11 +98,24 @@
 
 ## 未決事項
 
-- [ ] 1. 対象の決め方: (a) 長い物に付ける部品（例 `OmniNearPatch`）で指定し、一覧を Editor で作って保存する（Player で Mesh を読めなくても動く）。(b) Logical の物を自動で調べる（設定が要らないが、Player では Read/Write が要り、全部の物を調べる負荷がある）。推奨は (a)。
+- [x] 1. 対象の決め方（2026-11-14 に決めた: 部品 `OmniNearPatch` で持ち、LogicalTransform の Inspector にチェックボックスとして見せる。大きな倍率を入れると自動で付く。実行時に大きくした物は、Editor と開発用ビルドで警告する）: (a) 長い物に付ける部品（例 `OmniNearPatch`）で指定し、一覧を Editor で作って保存する（Player で Mesh を読めなくても動く）。(b) Logical の物を自動で調べる（設定が要らないが、Player では Read/Write が要り、全部の物を調べる負荷がある）。推奨は (a)。
 - [ ] 2. 描く経路: まず Scene BRG の物だけか、Legacy の Renderer も同時か。
 - [ ] 3. 影と Picking を最初から合わせるか、色と奥行きを先に確かめてからにするか。
-- [ ] 4. 箱の大きさ R（既定 1 km）。
+- [x] 4. 箱の大きさ R: 既定 100 km（1 km と比べ、Geometry Shader の覆いと併用では同じ、覆いなしでは 16 m 先の 10¹² m が 12.3% → 8.7%）。
 
 ## 合意状態
 
 - 2026-11-14: 利用者が「CPU 方式を今始める」と指示。この設計書を書いた（未合意）。
+
+## 実装と結果（2026-11-14）
+
+- 決めたこと（利用者）: CPU で作る。Mesh Shader は Unity が対応した時に提案する。対象は「勧めの形」= LogicalTransform の Inspector のチェックボックス（中身は別の部品 `OmniNearPatch`）。大きな倍率を入れると自動で付き、実行時に大きくした物は警告する。チェックボックスを LogicalTransform 自身に持たせない理由: 三角形の写しを全部の Logical の物が持つことになる、位置の正本に描画の都合が混ざる、ECS へ移す時に部品 1 つ → データ 1 つで素直に移せる。毎フレームの負荷はどちらでも同じ。
+- 作り:
+  - `OmniNearPatch`（Runtime、`[ExecuteAlways]`）: 三角形（位置・法線・接線・UV・番号・SubMesh）を Editor で写して保存する（Player で Mesh の Read/Write が無くても動く）。`Reach`（既定 100 km）、`LongEdge`（既定 10⁵ m）。
+  - `OmniNearPatchSystem`: `RadialGlobalRenderSystem` の Camera ごとの準備（光の置き直しの後、culling の前）で、物ごとに長い三角形を視点の箱で切り出し、隠れた物（`HideAndDontSave`、ルートの Logical Transform を視点に置く）の Mesh に詰める。材質は元の URP の材質を写して、変換済みの対数描画用のシェーダー（`Omni/Radial/.../Lit` など）へ差し替える（Scene BRG の写しは BRG 専用なので使えない）。Patch は Scene BRG に載せない（`RadialSceneBatchRendererExclusion.IsExcluded` が `OmniNearPatch.IsPatchRenderer` を見る）。隠れた物は `FindObjectsByType` で集まらないことがあるので、描く物を集める所へ足す（`AppendNearPatchRenderers`）。
+  - `NearPatchClipper`: 頂点を「Mesh の座標 − 視点の物体座標（`FacePlaneEyeObject` の Logical の精度）」で持って double で切る。丸めは長さの方向にだけ入り、面の上を滑るだけ。世界の座標のまま切った最初の形では、10¹⁵ m で横へ約 0.1 m ずれて覆えなかった。double の丸め（列の長さ × 2⁻⁵²）が 1 m を超える物（約 4.5×10¹⁵ m 超）は作らない。
+  - Inspector（`TransformEditor.DrawNearPatch`）: 「カメラの近くの長い三角形を作り直す」。倍率を変えた時、この物と子で長い三角形を持つ物に自動で付けて Console に知らせる。判定は `OmniNearPatchSystem.NeedsPatch`（Mesh の境界 × 基底の列の長さ。頂点は読まない）。
+  - 警告: Editor と開発用ビルドで 2 秒に 1 回、部品の無い長い物を 1 回ずつ警告する。
+- 結果（D06、正解の見本との差。覆いだけ → 覆い + Patch）: 4 m 先の 10⁹ m 9.5% → 8.8%、4 m 先の 10¹² m 17.0% → 9.2%、16 m 先 10¹² m 6.5% → 6.5%、16 m 先 10⁹ m 10.2% → 10.3%、既定の視点 6.3% → 6.3%。D05 5.04%・B02 0.02%・L03 8.3%・L01 14.8% は変わらない。試験 `NearPatchClipperTests` 5 件・`OmniNearPatchDetectionTests` 2 件・`OmniL10nTests` 12 件・face plane の試験・奥行きの Gate 310 件が合格。
+- Geometry Shader の覆いは外さない: 覆いを止めて Patch だけにすると、近くの視点は同じか良い（4 m 先 10⁹ m 8.7%、10¹² m 9.1%）が、既定の視点が 6.3% → 12.1% に悪化した。悪化は 10¹⁸ m 以上の柱（double では切れない長さ）で、覆いが描いていた。覆いを外すには、Logical の精度で切る形が要る（未実装）。
+- 未確認・残り: Scene View の Camera（Logical の姿勢を持たない）では Patch を作らない。影と Picking は元の物のまま（Patch は影を落とすが、選択は未対応）。WebGPU の Player では未確認。

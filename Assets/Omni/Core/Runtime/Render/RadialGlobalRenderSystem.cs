@@ -1786,7 +1786,7 @@ namespace Omni
             s_IdentityWarpTerrains.Clear();
 
             Renderer[] renderers =
-                UnityEngine.Object.FindObjectsByType<Renderer>();
+                AppendNearPatchRenderers(UnityEngine.Object.FindObjectsByType<Renderer>());
             for (int i = 0; i < renderers.Length; i++)
             {
                 Renderer r = renderers[i];
@@ -3481,11 +3481,27 @@ namespace Omni
             RadialCameraPhysicalOrigin.EndContext();
         }
 
+        /// <summary>
+        /// 隠れた物(<see cref="OmniNearPatchSystem"/> の Patch)は FindObjectsByType で集まらないことがあるので、足します(重複は足さない)。
+        /// </summary>
+        private static Renderer[] AppendNearPatchRenderers(Renderer[] found)
+        {
+            System.Collections.Generic.IReadOnlyList<Renderer> patches = OmniNearPatchSystem.Renderers;
+            if (patches.Count == 0) return found;
+            var list = new System.Collections.Generic.List<Renderer>(found);
+            var seen = new System.Collections.Generic.HashSet<Renderer>(found);
+            for (int i = 0; i < patches.Count; i++)
+                if (patches[i] != null && seen.Add(patches[i])) list.Add(patches[i]);
+            return list.ToArray();
+        }
+
         private static void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
         {
             RadialCameraPhysicalOrigin.Prepare(camera);
             // 遠い場所の Point／Spot を、この Camera の近くへ置く（Camera の元の位置を決めた後、culling の前）。
             RadialLightPresentation.Prepare(camera, PositionalLights());
+            // とても長い三角形の、この Camera の視点の近くの部分を CPU で切り出して描く(culling の前)。
+            OmniNearPatchSystem.Prepare(camera);
             PrepareCamera(context, camera, useOrderedCommandBuffer: true);
         }
 

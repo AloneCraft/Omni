@@ -104,11 +104,11 @@ namespace Omni.Verification.Editor
                 ("段 2: 左と同じ。Mesh のデータの刻みが限界で、物体座標で測っても直らない",
                     "Row 2: same as left. The mesh data's step is the limit; measuring in object space does not help"),
                 ("段 3: 視点の近くを通る長い三角形に、Geometry Shader で画面全体を覆う三角形を足し、外の画素を捨てるので、" +
-                    "10¹² m 以上の傾けた柱も描かれる(見本との差: 既定の視点 17% → 6.3%、4 m 先の 10⁹ m 38% → 9.5%)。" +
+                    "10¹² m 以上の傾けた柱も描かれる(見本との差: 既定の視点 17% → 6.3%、4 m 先の 10⁹ m 38% → 8.8%)。視点の近くは OmniNearPatch が CPU で作り直す。" +
                     "Geometry Shader の無い環境(WebGPU・Metal)では今の方式で、近くの長い物が欠ける",
                     "Row 3: a geometry shader adds a screen-covering triangle for long triangles passing near the viewpoint and discards " +
                     "pixels outside them, so tilted pillars of 10^12 m and longer are drawn (difference to the reference at the default view: " +
-                    "17% to 6.3%; 10^9 m at 4 m: 38% to 9.5%). Without geometry shaders (WebGPU, Metal) the previous method is used"),
+                    "17% to 6.3%; 10^9 m at 4 m: 38% to 8.8%). Near the viewpoint, OmniNearPatch rebuilds them on the CPU. Without geometry shaders (WebGPU, Metal) the previous method is used"),
             },
         };
 
@@ -274,8 +274,10 @@ namespace Omni.Verification.Editor
                     double length = PillarLengths[i];
                     double x = (i - (PillarLengths.Length - 1) * 0.5) * AxisSpacing;
                     string text = PowerText(length);
-                    CreatePillar(frame.transform, $"Pillar {text} {key}", cube, pillar, V(x, D05.EyeHeight, AxisRowDepth), 0f, length);
-                    CreatePillar(frame.transform, $"Tilted Pillar {text} {key}", cube, pillar, V(x, D05.EyeHeight, TiltedRowDepth), TiltDegrees, length);
+                    // 最新の列は製品と同じく、長い柱に OmniNearPatch(視点の近くを CPU で作り直す)を付ける。
+                    bool nearPatch = key == "ObjectSpace";
+                    CreatePillar(frame.transform, $"Pillar {text} {key}", cube, pillar, V(x, D05.EyeHeight, AxisRowDepth), 0f, length, nearPatch);
+                    CreatePillar(frame.transform, $"Tilted Pillar {text} {key}", cube, pillar, V(x, D05.EyeHeight, TiltedRowDepth), TiltDegrees, length, nearPatch);
                     labels.Add(new OmniVerificationSceneControls.ColumnLabel(text + " m", text + " m",
                         D05.CreateAnchor(frame.transform, $"Pillar label {text} {key}", new Vector3((float)x, 0.3f, AxisRowDepth - 0.6f)))
                         { camera = camera, width = 90f, placement = OmniVerificationSceneControls.PlacementTopAtAnchor });
@@ -324,7 +326,7 @@ namespace Omni.Verification.Editor
         /// 目の高さの点 <paramref name="eyePoint"/> を通る柱を置きます。点を Logical の枠(x 軸まわりに傾ける)として置き、
         /// 柱(±0.5 の立方体)はその子として、長さの 4 分の 1 だけ下に置きます(軸が正確にその点を通る)。
         /// </summary>
-        private static void CreatePillar(Transform frame, string name, Mesh mesh, Material material, L.Vector3 eyePoint, float tilt, double length)
+        private static void CreatePillar(Transform frame, string name, Mesh mesh, Material material, L.Vector3 eyePoint, float tilt, double length, bool nearPatch)
         {
             LogicalTransform pivot = D05.CreateLogical(frame, name + " Pivot");
             pivot.LocalPosition = eyePoint;
@@ -333,7 +335,12 @@ namespace Omni.Verification.Editor
                 throw new InvalidOperationException("柱の向きを Logical へ変換できませんでした: " + name);
             pivot.LocalRotation = logicalRotation;
             pivot.SyncUnityTransform();
-            CreateMeshObject(pivot.transform, name, mesh, material, V(0, -length * 0.25, 0), V(PillarWidth, length, PillarWidth));
+            LogicalTransform pillar = CreateMeshObject(pivot.transform, name, mesh, material, V(0, -length * 0.25, 0), V(PillarWidth, length, PillarWidth));
+            if (nearPatch && length > 1.0e5)
+            {
+                OmniNearPatch patch = pillar.gameObject.AddComponent<OmniNearPatch>();
+                patch.Bake();
+            }
         }
 
         private static LogicalTransform CreateMeshObject(Transform parent, string name, Mesh mesh, Material material, L.Vector3 position, L.Vector3 scale)

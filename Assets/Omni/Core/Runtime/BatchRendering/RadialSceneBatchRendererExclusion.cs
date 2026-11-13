@@ -46,6 +46,12 @@ namespace Omni.BatchRendering
                 return false;
             }
 
+            // 長い三角形の視点の近くを毎回作り直す Patch は形が変わり続けるので、Scene BRG には載せません。
+            if (Omni.OmniNearPatch.IsPatchRenderer(renderer))
+            {
+                return true;
+            }
+
             // 恒等の印はRendererごとのMaterialPropertyBlockで描くため、Scene BRGには載せません。
             if (Omni.RadialIdentityWarp.IsApplied(renderer))
             {

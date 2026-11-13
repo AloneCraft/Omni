@@ -59,7 +59,50 @@ namespace Omni.Logical
             DrawPosition(logicalTransform);
             DrawRotation(logicalTransform);
             DrawScale(logicalTransform);
+            DrawNearPatch(logicalTransform);
             DrawTransformSyncStatus(logicalTransform);
+        }
+
+        /// <summary>
+        /// 「視点の近くの長い三角形を作り直す」チェックボックス。中身は別の部品 <see cref="Omni.OmniNearPatch"/>(付け外しする)。
+        /// MeshFilter のある物だけに出す。設計: Docs/refactoring-designs/20261114-0400-cpu-near-patch-long-triangles.md
+        /// </summary>
+        private static void DrawNearPatch(Omni.Logical.Transform logicalTransform)
+        {
+            MeshFilter filter = logicalTransform.GetComponent<MeshFilter>();
+            if (filter == null) return;
+            Omni.OmniNearPatch patch = logicalTransform.GetComponent<Omni.OmniNearPatch>();
+            EditorGUI.BeginChangeCheck();
+            bool enabled = EditorGUILayout.Toggle(
+                new GUIContent(OmniL10n.Tr("Rebuild long triangles near the camera"),
+                    OmniL10n.Tr("Adds OmniNearPatch: triangles longer than 100 km are rebuilt near the camera on the CPU so they are not partly missing.")),
+                patch != null);
+            if (EditorGUI.EndChangeCheck())
+            {
+                if (enabled && patch == null) AddNearPatch(filter);
+                else if (!enabled && patch != null) Undo.DestroyObjectImmediate(patch);
+            }
+        }
+
+        private static void AddNearPatch(MeshFilter filter)
+        {
+            Omni.OmniNearPatch patch = Undo.AddComponent<Omni.OmniNearPatch>(filter.gameObject);
+            if (patch != null) patch.Bake();
+        }
+
+        /// <summary>
+        /// 大きな倍率を入れた時、この物と子の、長い三角形を持つのに <see cref="Omni.OmniNearPatch"/> の無い物へ自動で付けて知らせます。
+        /// </summary>
+        private static void AddNearPatchWhereNeeded(Omni.Logical.Transform logicalTransform)
+        {
+            foreach (MeshFilter filter in logicalTransform.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (filter.GetComponent<Omni.OmniNearPatch>() != null || !Omni.OmniNearPatchSystem.NeedsPatch(filter)) continue;
+                AddNearPatch(filter);
+                Debug.Log(OmniL10n.Tr(
+                    "Added OmniNearPatch to {0}: it now has triangles longer than 100 km, which are rebuilt near the camera so they are not partly missing.",
+                    filter.name), filter);
+            }
         }
 
         /// <summary>
@@ -200,6 +243,7 @@ namespace Omni.Logical
                 RecordUndo(logicalTransform, OmniL10n.Tr("Scale Logical Transform"));
                 logicalTransform.LocalScale = newScaleVector;
                 logicalTransform.SyncUnityTransform();
+                AddNearPatchWhereNeeded(logicalTransform);
             }
         }
 

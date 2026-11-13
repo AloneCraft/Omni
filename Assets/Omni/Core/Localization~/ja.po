@@ -5273,3 +5273,15 @@ msgstr "Terrain {0}: 植生の Material {1} は変換されていません({2})�
 
 msgid "Terrain {0}: vegetation conversion failed: {1}"
 msgstr "Terrain {0}: 植生の変換に失敗しました: {1}"
+
+msgid "Rebuild long triangles near the camera"
+msgstr "カメラの近くの長い三角形を作り直す"
+
+msgid "Adds OmniNearPatch: triangles longer than 100 km are rebuilt near the camera on the CPU so they are not partly missing."
+msgstr "OmniNearPatch を付けます。100 km より長い三角形を、カメラの近くで CPU が作り直し、一部が欠けないようにします。"
+
+msgid "Added OmniNearPatch to {0}: it now has triangles longer than 100 km, which are rebuilt near the camera so they are not partly missing."
+msgstr "{0} に OmniNearPatch を付けました。100 km より長い三角形を持つようになったので、カメラの近くで作り直して一部が欠けないようにします。"
+
+msgid "{0} has triangles longer than 100 km but no OmniNearPatch, so near the camera they can be partly missing. Add the OmniNearPatch component (or tick \"Rebuild long triangles near the camera\" in its Logical Transform)."
+msgstr "{0} は 100 km より長い三角形を持ちますが OmniNearPatch がないので、カメラの近くで一部が欠けることがあります。OmniNearPatch を付けてください(Logical Transform の「カメラの近くの長い三角形を作り直す」にチェックを入れても付きます)。"
