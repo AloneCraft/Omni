@@ -16,6 +16,24 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(OmniFacePlaneCapability.Reason(GraphicsDeviceType.Direct3D12, true, true), Is.Empty);
         }
 
+        /// <summary>この Editor(Direct3D 12)では、生成した Radial の Lit で新方式の SubShader が選ばれる(材質のタグで直接確かめる)。</summary>
+        [Test]
+        public void GeneratedRadialLitUsesTheFacePlaneSubShaderOnDirect3D12()
+        {
+            UnityEngine.Shader shader = UnityEngine.Shader.Find("Omni/Radial/com.unity.render-pipelines.universal/Shaders/Lit");
+            Assume.That(shader != null, Is.True, "generated Radial Lit is required");
+            Assume.That(OmniFacePlaneCapability.Supported, Is.True, "this check runs on Direct3D 12 or Vulkan");
+            var material = new UnityEngine.Material(shader);
+            try
+            {
+                Assert.That(OmniFacePlaneCapability.UsesFacePlaneSubShader(material), Is.True);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(material);
+            }
+        }
+
         [Test]
         public void WebGpuAndMetalExplainWhatIsMissing()
         {

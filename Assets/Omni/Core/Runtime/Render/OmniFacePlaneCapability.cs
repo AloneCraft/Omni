@@ -47,6 +47,41 @@ namespace Omni
         public static string CurrentReason(bool japanese) =>
             Reason(SystemInfo.graphicsDeviceType, SystemInfo.supportsGeometryShaders, japanese);
 
+        private static bool s_SubShaderLogged;
+
+        /// <summary>新方式の SubShader に付けた目印のタグ(変換器 <c>HlslRadialFacePlaneRewrite</c> が付ける)。</summary>
+        public const string FacePlaneTagName = "OmniRadialDepth";
+        public const string FacePlaneTagValue = "FacePlane";
+
+        /// <summary>
+        /// 材質で実際に選ばれている SubShader が新方式なら true。Unity の <see cref="Material.GetTag(string, bool)"/> は、
+        /// この環境で動く SubShader のタグを返すので、どちらが選ばれたかを直接確かめられます。
+        /// </summary>
+        public static bool UsesFacePlaneSubShader(Material material) =>
+            material != null && material.GetTag(FacePlaneTagName, false) == FacePlaneTagValue;
+
+        /// <summary>
+        /// 読み込まれている Omni の生成シェーダーの材質を 1 つ選び、実際に選ばれた SubShader(新方式か今の方式か)を Console に 1 回だけ出します。
+        /// 自動の切り替えを、WebGPU などの Player でも直接確かめるためのものです。
+        /// </summary>
+        internal static void LogActiveSubShaderOnce()
+        {
+            if (s_SubShaderLogged) return;
+            foreach (Material material in Resources.FindObjectsOfTypeAll<Material>())
+            {
+                if (material == null || material.shader == null) continue;
+                string name = material.shader.name;
+                if (!name.StartsWith("Omni/Radial/", System.StringComparison.Ordinal) &&
+                    !name.StartsWith("Omni/Generated/BRG/", System.StringComparison.Ordinal)) continue;
+                s_SubShaderLogged = true;
+                bool facePlane = UsesFacePlaneSubShader(material);
+                Debug.Log($"[Omni] 選ばれた SubShader: {(facePlane ? "新方式(面と視線の交点・Geometry Shader)" : "今の方式")} / " +
+                    $"Active SubShader: {(facePlane ? "face plane" : "previous method")} " +
+                    $"(api={SystemInfo.graphicsDeviceType}, geometryShaders={SystemInfo.supportsGeometryShaders}, material={material.name}, shader={name})");
+                return;
+            }
+        }
+
         /// <summary>使えない環境なら、理由を Console に 1 回だけ出します(対数描画の Camera が有効になったとき)。</summary>
         internal static void LogOnceIfUnsupported()
         {
