@@ -29,6 +29,7 @@ namespace Omni.Editor.Manager
             ValidateRadialBake(issues);
             ValidateLightProbeSpace(issues);
             ValidateTransformConfiguration(issues);
+            ValidateFarPositionalLights(issues);
             OmniShaderErrorChecker.AppendIssues(issues);
             return issues;
         }
@@ -109,6 +110,72 @@ namespace Omni.Editor.Manager
                     RecommendedFix = OmniL10n.Tr("Set the MainCamera tag on one camera."),
                     IsFixable = false,
                 });
+            }
+        }
+
+        /// <summary>
+        /// 原点から遠い Point／Spot を調べます(設計: Docs/refactoring-designs/20261113-1642-logical-far-lights.md の段階 3)。
+        /// 1. 安全域の外にあるのに Logical の祖先を持たない光は、描く Camera の近くへ置き直されず、照明が帯や欠けになります。
+        /// 2. 有効な RadialCamera から far より遠い光は、Unity の光の取捨で外れて照らしません(LIGHT-FAR-001。直すまでの診断)。
+        /// </summary>
+        private static void ValidateFarPositionalLights(List<OmniIssue> issues) =>
+            AppendFarPositionalLightIssues(issues, Object.FindObjectsByType<Light>(), Object.FindObjectsByType<RadialCamera>());
+
+        /// <summary>渡した光と RadialCamera だけで <see cref="ValidateFarPositionalLights"/> と同じ判定をします(試験用の入口)。</summary>
+        internal static void AppendFarPositionalLightIssues(List<OmniIssue> issues, IEnumerable<Light> lights, IEnumerable<RadialCamera> radialCameras)
+        {
+            var cameras = new List<(Camera camera, Omni.Logical.RenderPose pose)>();
+            foreach (RadialCamera radial in radialCameras)
+            {
+                if (radial == null || !radial.isActiveAndEnabled || !radial.TryGetComponent(out Camera camera)) continue;
+                if (Omni.Logical.RenderPose.TryResolve(camera.transform, out Omni.Logical.RenderPose pose) && pose.PrecisionGuaranteed)
+                    cameras.Add((camera, pose));
+            }
+            foreach (Light light in lights)
+            {
+                if (light == null || !light.isActiveAndEnabled ||
+                    (light.type != LightType.Point && light.type != LightType.Spot)) continue;
+                bool logical = Omni.Logical.RenderPose.TryResolve(light.transform, out Omni.Logical.RenderPose lightPose) &&
+                    lightPose.PrecisionGuaranteed;
+                if (!logical)
+                {
+                    if (light.transform.position.magnitude > Omni.Logical.PhysicalSafety.Limit)
+                    {
+                        issues.Add(new OmniIssue
+                        {
+                            Severity = IssueSeverity.Warning,
+                            Category = IssueCategory.Scene,
+                            Description = OmniL10n.Tr(
+                                "Light '{0}' is outside the safe range without a Logical Transform ancestor; it is not moved near the rendering camera and its lighting may band or be missing.",
+                                GetHierarchyPath(light.transform)),
+                            RecommendedFix = OmniL10n.Tr(
+                                "Place the light under an object that has a Logical Transform (a Logical frame)."),
+                            IsFixable = false,
+                        });
+                    }
+                    continue;
+                }
+                foreach ((Camera camera, Omni.Logical.RenderPose cameraPose) in cameras)
+                {
+                    if (!Omni.Logical.Position3.TryDifference(lightPose.Position, cameraPose.Position, out Omni.Logical.Vector3 offset) ||
+                        !Omni.Logical.Vector3.TryLength(offset, out Omni.Logical.Scalar length) ||
+                        !length.TryToDouble(out double distance)) continue;
+                    if (distance - light.range > camera.farClipPlane)
+                    {
+                        issues.Add(new OmniIssue
+                        {
+                            Severity = IssueSeverity.Warning,
+                            Category = IssueCategory.Scene,
+                            Description = OmniL10n.Tr(
+                                "Light '{0}' is farther than the far clip plane of camera '{1}' ({2} m); it does not light objects in logarithmic rendering yet.",
+                                GetHierarchyPath(light.transform), camera.name, camera.farClipPlane),
+                            RecommendedFix = OmniL10n.Tr(
+                                "Keep point and spot lights within the camera's far clip plane, or use a Directional Light for very distant light sources."),
+                            IsFixable = false,
+                        });
+                        break;
+                    }
+                }
             }
         }
 

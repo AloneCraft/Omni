@@ -5180,3 +5180,96 @@ msgstr "対数レンダリングでは、カメラのモーションベクトル
 
 msgid "No Materials in the selected scope"
 msgstr "選んだ範囲にMaterialがありません"
+
+msgid "Light '{0}' is outside the safe range without a Logical Transform ancestor; it is not moved near the rendering camera and its lighting may band or be missing."
+msgstr "光 '{0}' は安全域の外にあり、Logical Transform を持つ祖先がありません。描く Camera の近くへ置き直されないので、照明が帯になる、または欠けることがあります。"
+
+msgid "Place the light under an object that has a Logical Transform (a Logical frame)."
+msgstr "光を、Logical Transform を持つ物(Logical の枠)の子に置いてください。"
+
+msgid "Light '{0}' is farther than the far clip plane of camera '{1}' ({2} m); it does not light objects in logarithmic rendering yet."
+msgstr "光 '{0}' は Camera '{1}' の far({2} m)より遠くにあります。対数レンダリングでは、今はまだ物を照らしません。"
+
+msgid "Keep point and spot lights within the camera's far clip plane, or use a Directional Light for very distant light sources."
+msgstr "点光源・スポットはカメラの far の内側に置いてください。とても遠い光源には Directional Light を使ってください。"
+
+msgid "Recover Materials"
+msgstr "Material を復元"
+
+msgid "Recover interrupted Material restores whose saved contents can be verified."
+msgstr "途中で止まった Material の復元のうち、保存した内容を確かめられるものを復元します。"
+
+msgid "Grass conversion was interrupted during application. Inspect the switch log before recovering."
+msgstr "草の変換が適用の途中で止まりました。復元する前に、切り替えの記録を確かめてください。"
+
+msgid "Select the original Grass switch scope to continue: {0}"
+msgstr "続けるには、草の切り替えを始めたときの範囲を選んでください: {0}"
+
+msgid "Restore Grass and standard rendering"
+msgstr "草と標準レンダリングを元に戻す"
+
+msgid "Continue Grass conversion"
+msgstr "草の変換を続ける"
+
+msgid "The selected scope or Editor state changed. Wait for the scan, then try the switch again."
+msgstr "選んだ範囲か Editor の状態が変わりました。調べ終わるのを待ってから、もう一度切り替えてください。"
+
+msgid "Grass files were generated. After compilation, select Continue Grass conversion."
+msgstr "草のファイルを作りました。コンパイルが終わったら「草の変換を続ける」を選んでください。"
+
+msgid "Grass was applied with material conversion errors. See the Console for details."
+msgstr "草を適用しましたが、Material の変換にエラーがありました。詳しくは Console を見てください。"
+
+msgid "Omni does not convert internal Hidden/ utility Shaders without a verified user object pass. Path={0}"
+msgstr "Omni は、確かめた利用者の物体用の Pass を持たない Hidden/ の内部用 Shader を変換しません。Path={0}"
+
+msgid "Nested include sidecar is missing or stale: {0}"
+msgstr "入れ子の include の写しが無いか、古くなっています: {0}"
+
+msgid "Radial pass sidecar generation failed for {0}: {1}"
+msgstr "{0} の Radial の Pass の写しを作れませんでした: {1}"
+
+msgid "Radial face plane sidecar generation failed for {0}: {1}"
+msgstr "{0} の新方式(面と視線の交点)の写しを作れませんでした: {1}"
+
+msgid "Radial face plane sidecar is missing or stale: {0}"
+msgstr "新方式(面と視線の交点)の写しが無いか、古くなっています: {0}"
+
+msgid "[RadialSwitch] {0} could not be restored to the standard URP shader: {1}"
+msgstr "[RadialSwitch] {0} を標準の URP の Shader へ戻せませんでした: {1}"
+
+msgid "[RadialSwitch] Decal materials cannot be converted, so nothing was switched.\n{0}"
+msgstr "[RadialSwitch] Decal の Material を変換できないので、何も切り替えませんでした。\n{0}"
+
+msgid "The URP 17.7 Lit fog contract has changed."
+msgstr "URP 17.7 の Lit の霧の約束が変わっています。"
+
+msgid "URP 17.7 Lit anchor mismatch ({0}): {1}"
+msgstr "URP 17.7 の Lit の書き換えの目印が合いません({0}): {1}"
+
+msgid "Could not find the GTAO shared include in {0}"
+msgstr "{0} に GTAO の共通 include が見つかりません"
+
+msgid "Terrain {0}: detail prototype {1} has no texture; it is not drawn in Radial rendering."
+msgstr "Terrain {0}: detail の prototype {1} にテクスチャがありません。Radial では描かれません。"
+
+msgid "Terrain {0}: texture grass prototype {1} is not converted ({2}); it is not drawn."
+msgstr "Terrain {0}: テクスチャの草の prototype {1} は変換されていません({2})。描かれません。"
+
+msgid "Terrain {0}: detail prototype {1} has no mesh prefab."
+msgstr "Terrain {0}: detail の prototype {1} に Mesh の Prefab がありません。"
+
+msgid "Terrain {0}: detail prototype {1} has no mesh material."
+msgstr "Terrain {0}: detail の prototype {1} に Mesh の Material がありません。"
+
+msgid "Terrain {0}: detail prototype {1} requires one root mesh and one submesh."
+msgstr "Terrain {0}: detail の prototype {1} は、根の Mesh 1 つと submesh 1 つが必要です。"
+
+msgid "Terrain {0}: detail prototype {1} cannot prepare a readable Player mesh ({2})."
+msgstr "Terrain {0}: detail の prototype {1} の、Player で読める Mesh を用意できません({2})。"
+
+msgid "Terrain {0}: vegetation material {1} is not converted ({2}); trees/details using it are not drawn."
+msgstr "Terrain {0}: 植生の Material {1} は変換されていません({2})。それを使う木・detail は描かれません。"
+
+msgid "Terrain {0}: vegetation conversion failed: {1}"
+msgstr "Terrain {0}: 植生の変換に失敗しました: {1}"

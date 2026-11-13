@@ -201,6 +201,12 @@ Radial Camera が描く間、Unity の座標は「その Camera の Logical 位�
 - 影響: 変換器（版別フォルダ）、全生成物の作り直し、BRG の写し、配布 Core の受入。Forward（物ごとの光の一覧）は、物の代理 Bounds に物理の範囲を含める別の対処が要る。
 - 確かめ方: E0 の条件で照らすこと。安全域の内側の Scene は画像が変わらないこと。
 
+### 段階 3（2026-11-13）
+
+- 診断: `OmniValidator.ValidateFarPositionalLights`（試験から呼べる入口 `AppendFarPositionalLightIssues`）。安全域の外にあって Logical の祖先を持たない Point／Spot と、有効な RadialCamera の far（光の範囲を引いた距離）より遠い Point／Spot を、警告として出す。訳は ja.po。試験 `OmniFarLightValidatorTests`（3 件合格）。
+- 文書: `Docs/OmniUniversalInvariants.md`（安全域外の Point／Spot を影の有無によらず Camera の近くへ置く決まり）、`Docs/CurrentWork.md` の SHADOW-HUGE-001（原点の代理は 10¹⁸ m 超だけ、の訂正）、`KnownBehaviours.md` の 3（ベイクは原点の近くで焼く）。
+- あわせて、ja.po に訳の無かった原文 27 個（別の作業で増えたものと、段階 2 の新方式の写しの 2 つ）に訳を足した（`OmniL10nTests` 12 件合格）。
+
 ## 合意状態
 
 - 2026-11-13: 利用者が計画（取捨選択、段階 0〜3、後方互換の約束、版別フォルダの決まり）を承認し、この設計書の内容で段階 1 に進むことに合意（「進めて」）。

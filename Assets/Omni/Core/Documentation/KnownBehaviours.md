@@ -70,6 +70,7 @@
 - **標準の Unity では**: 標準では、そもそも Root を動かす使い方をしないため、起きません。Omni 固有です。
 - **Omni の対応**: Scene BRG の経路では、焼成した空間の位置で補間します。表示 Root を移動する Scene では、Player Build の前に、Root と焼成空間の対応を検査して、合わなければ止めます。Light Probe まわりの対応の拡張は、ver0.2 で行う予定です。
 - **あなたがすること**: Light Probe で照らす物体がある Scene では、Scene BRG（Forward+）で描いてください。Reflection Probe を焼くときも、Omni の Scene BRG で焼いてください。
+- **ベイクする場所**: Lightmap・Light Probe・Reflection Probe は、原点の近く（安全域 1 万 m の内側）に置いた配置で焼いてください。Unity のベイクは Unity の Transform（float）の位置で計算するので、原点から遠い場所で焼くと位置が丸まり、光の位置や影がずれます。焼いた後に表示用の Root で遠い場所へ動かすのは問題ありません（上の焼成空間の対応で補間します）。
 
 ### 4. とても大きな 1 枚の面が、近くの物体を覆う
 

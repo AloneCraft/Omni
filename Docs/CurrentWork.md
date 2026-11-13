@@ -273,7 +273,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 ### SHADOW-HUGE-001: 巨大 Logical 座標で影が消える・別位置へ落ちる（Lit／TerrainLit／Shader Graph は修正済み、Spot の影は候補 Core、2026-11-01）
 
-- 原因: 標準 ShadowCaster と影受けがともに `TransformObjectToWorld`（Unity Transform）を読み、Logical Camera が安全域外になると native Camera は原点 proxy、Object は中立 placeholder になるため、caster・receiver・URP shadow 行列が別空間になっていた。
+- 原因: 標準 ShadowCaster と影受けがともに `TransformObjectToWorld`（Unity Transform）を読み、Logical Camera が安全域外になると native Camera は原点 proxy（訂正 2026-11-13: 原点の代理になるのは 10¹⁸ m 超だけ。1 万 m〜10¹⁸ m は float に丸めた絶対位置で、今は `RadialCameraPhysicalOrigin` が原点の近くの格子の端数を与える）、Object は中立 placeholder になるため、caster・receiver・URP shadow 行列が別空間になっていた。
 - 修正: `OmniRadialShadowPhysicalPosition`（Logical object-eye 差分 + native Camera 位置）を caster と影受けの正本にした。注入済み Shader の ShadowCaster は `RadialShadowCasterPass.hlsl`、TerrainLit は `HlslTerrainFamilyRewrite` の `ShadowPassVertex`、Shader Graph は `RadialWarpNode.hlsl` の ShadowCaster 分岐で `GetVertexPositionInputs` を差し替える。
 - 確認: 専用コピーの通常 PlayMode（試験側の行列・Transform 書換え無し）で立方体の影 近距離 761／1e21 移動後 762 画素、Terrain Lit Graph の誤った帯は消失（`TestResults/SampleProjects/20261101-r6-shadow-acceptance3-result`）。近距離は Standard／Omni native／Scene BRG の影 mask IoU 1.0。
 - 追加ライト（Spot／Point）の影（候補 Core、未受入、2026-11-01）: 安全域外では二つの理由で影が 0 画素だった。(1) Light の Unity Transform が代理値（原点）になる。`RadialLightProxy` が描画 Camera ごとに「native Camera 位置 + Logical 相対位置」を所有権つきの表示用代理として置く。(2) caster が光の錐台で落ちる。URP が描画前に呼ぶ `CullingResults.GetShadowCasterBounds` は、Renderer の world custom Bounds（6000m にしても false のまま）ではなく、Unity Transform の位置から作った範囲を見る。影を落とす追加ライトがある間、安全域外の MeshRenderer の Unity Transform を同じ物理位置へ代理として置き、localBounds で保守 Bounds を渡す（`RenderProxyRegistry.SynchronizeCullingBounds`）。あわせて、Renderer と BRG group の Bounds へ、光の物理範囲を和集合で含める。
