@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.Rendering;
+using Object = UnityEngine.Object;
 
 namespace Omni
 {
@@ -60,26 +61,38 @@ namespace Omni
         public static bool UsesFacePlaneSubShader(Material material) =>
             material != null && material.GetTag(FacePlaneTagName, false) == FacePlaneTagValue;
 
+        /// <summary>新方式の SubShader を持つ、変換済みの URP のシェーダー(変換器が必ず新方式の SubShader を足すもの)。</summary>
+        private static readonly string[] s_FacePlaneShaderNames =
+        {
+            "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Lit",
+            "Omni/Radial/com.unity.render-pipelines.universal/Shaders/SimpleLit",
+            "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Unlit",
+            "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit",
+        };
+
         /// <summary>
-        /// 読み込まれている Omni の生成シェーダーの材質を 1 つ選び、実際に選ばれた SubShader(新方式か今の方式か)を Console に 1 回だけ出します。
+        /// 新方式の SubShader を持つ変換済みの URP のシェーダー(Player に入っているもの)で、実際に選ばれた SubShader
+        /// (新方式か今の方式か)を Console に 1 回だけ出します。手書きのシェーダーは新方式の SubShader を持たないので使いません。
         /// 自動の切り替えを、WebGPU などの Player でも直接確かめるためのものです。
         /// </summary>
         internal static void LogActiveSubShaderOnce()
         {
             if (s_SubShaderLogged) return;
-            foreach (Material material in Resources.FindObjectsOfTypeAll<Material>())
+            s_SubShaderLogged = true;
+            foreach (string name in s_FacePlaneShaderNames)
             {
-                if (material == null || material.shader == null) continue;
-                string name = material.shader.name;
-                if (!name.StartsWith("Omni/Radial/", System.StringComparison.Ordinal) &&
-                    !name.StartsWith("Omni/Generated/BRG/", System.StringComparison.Ordinal)) continue;
-                s_SubShaderLogged = true;
+                Shader shader = Shader.Find(name);
+                if (shader == null) continue;
+                var material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
                 bool facePlane = UsesFacePlaneSubShader(material);
+                Object.DestroyImmediate(material);
                 Debug.Log($"[Omni] 選ばれた SubShader: {(facePlane ? "新方式(面と視線の交点・Geometry Shader)" : "今の方式")} / " +
                     $"Active SubShader: {(facePlane ? "face plane" : "previous method")} " +
-                    $"(api={SystemInfo.graphicsDeviceType}, geometryShaders={SystemInfo.supportsGeometryShaders}, material={material.name}, shader={name})");
+                    $"(api={SystemInfo.graphicsDeviceType}, geometryShaders={SystemInfo.supportsGeometryShaders}, shader={name})");
                 return;
             }
+            Debug.Log("[Omni] 新方式の SubShader を持つ変換済みの URP のシェーダーが、この Player に入っていません(判定できません)。 / " +
+                "No converted URP shader with the face-plane SubShader is included in this player (cannot tell).");
         }
 
         /// <summary>使えない環境なら、理由を Console に 1 回だけ出します(対数描画の Camera が有効になったとき)。</summary>
