@@ -160,17 +160,20 @@ namespace Omni.Editor.Manager
                     if (!Omni.Logical.Position3.TryDifference(lightPose.Position, cameraPose.Position, out Omni.Logical.Vector3 offset) ||
                         !Omni.Logical.Vector3.TryLength(offset, out Omni.Logical.Scalar length) ||
                         !length.TryToDouble(out double distance)) continue;
-                    if (distance - light.range > camera.farClipPlane)
+                    // 写像して描く間、far は光の届く範囲まで広がる(RadialGlobalRenderSystem)。広げられる上限より遠くだけを照らす光を警告する。
+                    float reachable = Mathf.Max(camera.farClipPlane,
+                        RadialGlobalRenderSystem.MaxPositionalLightFar(camera, camera.GetComponent<RadialCamera>()));
+                    if (distance - light.range > reachable)
                     {
                         issues.Add(new OmniIssue
                         {
                             Severity = IssueSeverity.Warning,
                             Category = IssueCategory.Scene,
                             Description = OmniL10n.Tr(
-                                "Light '{0}' is farther than the far clip plane of camera '{1}' ({2} m); it does not light objects in logarithmic rendering yet.",
-                                GetHierarchyPath(light.transform), camera.name, camera.farClipPlane),
+                                "Light '{0}' is farther than camera '{1}' can light ({2} m, limited by the ratio to the near clip plane); it does not light objects.",
+                                GetHierarchyPath(light.transform), camera.name, reachable),
                             RecommendedFix = OmniL10n.Tr(
-                                "Keep point and spot lights within the camera's far clip plane, or use a Directional Light for very distant light sources."),
+                                "Keep point and spot lights within that distance, raise the camera's near clip plane, or use a Directional Light for very distant light sources."),
                             IsFixable = false,
                         });
                         break;

@@ -5187,11 +5187,11 @@ msgstr "光 '{0}' は安全域の外にあり、Logical Transform を持つ祖�
 msgid "Place the light under an object that has a Logical Transform (a Logical frame)."
 msgstr "光を、Logical Transform を持つ物(Logical の枠)の子に置いてください。"
 
-msgid "Light '{0}' is farther than the far clip plane of camera '{1}' ({2} m); it does not light objects in logarithmic rendering yet."
-msgstr "光 '{0}' は Camera '{1}' の far({2} m)より遠くにあります。対数レンダリングでは、今はまだ物を照らしません。"
+msgid "Light '{0}' is farther than camera '{1}' can light ({2} m, limited by the ratio to the near clip plane); it does not light objects."
+msgstr "光 '{0}' は、Camera '{1}' が照らせる距離({2} m。near との比で決まる上限)より遠くにあります。物を照らしません。"
 
-msgid "Keep point and spot lights within the camera's far clip plane, or use a Directional Light for very distant light sources."
-msgstr "点光源・スポットはカメラの far の内側に置いてください。とても遠い光源には Directional Light を使ってください。"
+msgid "Keep point and spot lights within that distance, raise the camera's near clip plane, or use a Directional Light for very distant light sources."
+msgstr "点光源・スポットはその距離の内側に置くか、Camera の near を大きくしてください。とても遠い光源には Directional Light を使ってください。"
 
 msgid "Recover Materials"
 msgstr "Material を復元"

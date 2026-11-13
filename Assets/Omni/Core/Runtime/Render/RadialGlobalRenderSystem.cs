@@ -4453,6 +4453,46 @@ namespace Omni
         private static readonly System.Collections.Generic.List<Light> s_ShadowedAdditionalLights = new();
         private static readonly System.Collections.Generic.List<Light> s_PositionalLights = new();
 
+        /// <summary>
+        /// 有効な Point／Spot Light の球の奥の端までの、Camera の向きの奥行き(Unity の座標。光は <see cref="RadialLightPresentation"/> が
+        /// Camera の近くへ置いた後の位置)。Camera の Culling Mask と光の Culling Mask が重ならない光、Camera の後ろだけを照らす光は除きます。
+        /// </summary>
+        internal static bool TryGetPositionalLightFarRequirement(Camera camera,out float neededFar) =>
+            TryGetPositionalLightFarRequirement(camera,PositionalLights(),out neededFar);
+
+        /// <summary>
+        /// 写像して描く Camera で、far を広げて照らせる光の奥行きの上限(m)。far は near との比の上限(<see cref="RadialProjectionContract"/>)と
+        /// <see cref="MaxFarClipPlane"/> で縮められるので、これより遠くだけを照らす光は照らしません(診断 <c>OmniValidator</c> が使う)。
+        /// </summary>
+        internal static float MaxPositionalLightFar(Camera camera,RadialCamera driver)
+        {
+            if(camera==null) return 0f;
+            float near=ResolvePerspectiveSafeRenderNear(camera,driver);
+            float limit=near*RadialProjectionContract.MaxSafeCullingFarNearRatio;
+            return float.IsFinite(limit)&&limit>0f ? Mathf.Min(limit,MaxFarClipPlane) : camera.farClipPlane;
+        }
+
+        /// <summary><paramref name="lights"/> の Point／Spot について <see cref="TryGetPositionalLightFarRequirement(Camera,out float)"/> を求めます(試験用の入口)。</summary>
+        internal static bool TryGetPositionalLightFarRequirement(
+            Camera camera,System.Collections.Generic.IReadOnlyList<Light> lights,out float neededFar)
+        {
+            neededFar=0f;
+            if(camera==null||lights==null) return false;
+            Vector3 eye=camera.transform.position;
+            Vector3 forward=camera.transform.forward;
+            for(int i=0;i<lights.Count;i++)
+            {
+                Light light=lights[i];
+                if(light==null||!light.isActiveAndEnabled||(light.type!=LightType.Point&&light.type!=LightType.Spot)||
+                   (light.cullingMask&camera.cullingMask)==0) continue;
+                float depth=Vector3.Dot(light.transform.position-eye,forward)+light.range;
+                if(float.IsFinite(depth)&&depth>neededFar) neededFar=depth;
+            }
+            if(!(neededFar>0f)) return false;
+            neededFar=Mathf.Min(neededFar*FarClipMarginFactor,MaxFarClipPlane);
+            return true;
+        }
+
         /// <summary>有効な Point／Spot Light の一覧（影の有無によらない）。影の判定と同じフレーム単位の走査を共用します。</summary>
         internal static System.Collections.Generic.IReadOnlyList<Light> PositionalLights()
         {
@@ -6754,6 +6794,15 @@ namespace Omni
             if(TryGetRadialFarRequirement(driver,out float radialNeededFar))
             {
                 neededFar=Mathf.Max(neededFar,radialNeededFar);
+            }
+
+            // 写像して描く Camera では、Point／Spot の照らす範囲も far に含める。Unity は far より遠い光を culling で捨て、
+            // Forward+ の区分けも far までしか作らないので、物理の距離で far より遠い光が照らさなかった(LIGHT-FAR-001)。
+            // 物は写像で縮めて far の内側へ描くので、far を広げても物の見え方は変わらない。far は near との比の上限
+            // (RadialProjectionContract)で縮められるので、それより遠い光は照らさないまま(OmniValidator が警告する)。
+            if(driverActive&&TryGetPositionalLightFarRequirement(camera,out float lightNeededFar))
+            {
+                neededFar=Mathf.Max(neededFar,lightNeededFar);
             }
 
             float additionalNeededFar=

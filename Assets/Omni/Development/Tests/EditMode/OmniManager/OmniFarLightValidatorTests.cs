@@ -54,13 +54,22 @@ namespace Omni.Editor.Manager.Tests{
             Assert.That(Check(Point(frame.transform,new Vector3(0,1,200),50),camera),Is.Empty);
         }
 
+        /// <summary>写像して描く間は far が光の届く範囲まで広がるので、far(1000 m)より遠い 5 km の光は警告しない。</summary>
         [Test]
-        public void LightBeyondFar_IsReported(){
+        public void LightBeyondAuthoredFarButReachable_HasNoIssue(){
             Omni.Logical.Transform frame=Frame(3.2e8);
             RadialCamera camera=Camera(frame.transform);
-            List<OmniIssue> issues=Check(Point(frame.transform,new Vector3(0,1,5000),400),camera);
+            Assert.That(Check(Point(frame.transform,new Vector3(0,1,5000),400),camera),Is.Empty);
+        }
+
+        /// <summary>far は near との比の上限までしか広がらないので、それより遠い光は警告する。</summary>
+        [Test]
+        public void LightBeyondReachableFar_IsReported(){
+            Omni.Logical.Transform frame=Frame(3.2e8);
+            RadialCamera camera=Camera(frame.transform);
+            List<OmniIssue> issues=Check(Point(frame.transform,new Vector3(0,1,1e8f),400),camera);
             Assert.That(issues.Count,Is.EqualTo(1));
-            StringAssert.Contains("far",issues[0].Description);
+            StringAssert.Contains("near",issues[0].Description);
         }
 
         [Test]
