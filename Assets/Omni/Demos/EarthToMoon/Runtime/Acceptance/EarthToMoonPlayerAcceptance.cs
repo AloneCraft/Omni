@@ -56,6 +56,10 @@ namespace Omni.EarthToMoon{
             public string file="";
             /// <summary>撮ったときのカメラの地表からの高さ(メートル)。固定ショットは対象の天体の地表(描画と同じ高さの正本)、降下の記録は月の平均半径からです。</summary>
             public double altitudeMeters;
+            /// <summary>降下の記録だけ: 前の撮影からの frame 数、平均の frame 時間(ms)、描画が細かくしたいのに Cell が無くて待った数(PlanetLayerSource.VisibleWaitingCells)の frame 平均と最大。</summary>
+            public int frames;
+            public double frameMsAverage,waitAverage;
+            public int waitMax;
         }
 
         [Serializable]
@@ -280,15 +284,21 @@ namespace Omni.EarthToMoon{
         /// </summary>
         private IEnumerator Descent(EarthToMoonDirector director){
             var moon=FindAnyObjectByType<EarthToMoonMoonSurface>();
+            // e2-prefetch=0 で、台本の先読み(EarthToMoonDirector.UpdatePrefetch)を止めて比べる。
+            director.PrefetchDisabled=ReadOption("e2-prefetch")=="0";
+            if(director.PrefetchDisabled){this.m_Report.variants=string.IsNullOrEmpty(this.m_Report.variants)?"prefetch=0":this.m_Report.variants+",prefetch=0";}
             director.Seek(230);
             director.TogglePause();
             var frames=new List<(string id,Texture2D image)>();
             try{
                 double deadline=Time.realtimeSinceStartupAsDouble+300;
+                int count=0,waitMax=0;double frameMs=0;long waitSum=0;
                 foreach(double time in DescentTimes()){
                     while(director.TimeSeconds<time){
                         if(Time.realtimeSinceStartupAsDouble>deadline||director.Free||!director.Playing){this.Fail("降下の再生が"+time.ToString("F0")+"秒に届きません(本編時刻"+director.TimeSeconds.ToString("F1")+"秒)。");yield break;}
                         yield return null;
+                        int waiting=moon!=null&&moon.Terrain!=null?moon.Terrain.VisibleWaitingCells:0;
+                        count++;frameMs+=Time.unscaledDeltaTime*1000.0;waitSum+=waiting;waitMax=Math.Max(waitMax,waiting);
                     }
                     yield return new WaitForEndOfFrame();
                     string id="D"+time.ToString("F1",System.Globalization.CultureInfo.InvariantCulture).Replace(".0","");
@@ -298,6 +308,8 @@ namespace Omni.EarthToMoon{
                         shot.level="L"+lod.DeepestLevel+" Cell="+lod.DrawnCells+" 未準備="+lod.NotReadyCells;
                     }
                     shot.altitudeMeters=director.Altitude;
+                    shot.frames=count;shot.frameMsAverage=count>0?frameMs/count:0;shot.waitAverage=count>0?(double)waitSum/count:0;shot.waitMax=waitMax;
+                    count=0;waitMax=0;frameMs=0;waitSum=0;
                     frames.Add((id,ScreenCapture.CaptureScreenshotAsTexture()));
                     this.m_Report.descent.Add(shot);
                     Debug.Log(LogPrefix+"降下"+id+": 本編時刻="+director.TimeSeconds.ToString("F2")+"秒 高度="+(director.Altitude/1000).ToString("F2")+"km 月面LOD="+shot.level);
