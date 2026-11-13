@@ -110,7 +110,10 @@
 
   - D06 の撮影（Camera の描画範囲を画面の 3 分の 1 にして 1920×1080 の 1 枚へ描く）では、Geometry Shader が出す clip 座標の [-1, 3] が各 Camera の画面に当たる。`_ScaledScreenParams` は 640×1080 で、Camera の画面の大きさと同じだった。普通の頂点は clip 座標の [-1, 1] が画面に当たる（視線の計算がそれで正しく動く）。この食い違いの理由は分かっていない。
   - 3 頂点の値を Geometry Shader で全頂点に詰める形（`GetAttributeAtVertex` を使わない）も試したが、欠けは変わらなかった（[-4, 4] の三角形で 15.6%）。
-- 次に調べること: Geometry Shader の出力の clip 座標が画面にどう当たるかを、フレームの解析（RenderDoc など）で直接見る。分かれば、覆う形をその範囲ちょうどにする（[-1, 3] の四角形で効くことは確かめた）。全画面の Camera でも確かめる。
+- 全画面の Camera でも確かめた（一時的な試験。D06 の最新の列の Camera を rect = (0,0,1,1) にして、幅 640・1920 で 4 m から描いた）: 今の三角形では分割撮影と同じく右の三角形が欠け、[-1, 3] の四角形では左右対称に描けた。つまり、Geometry Shader が出す clip 座標の [-1, 3] が画面に当たるのは、分割撮影に限らない（DX12）。理由は未確認（フレームの解析は RenderDoc が手元に無く、行っていない）。
+- 採った直し（2026-11-14）: 覆う形を clip 座標の [-1, 3] × [-1, 3] の四角形（三角形 2 枚 × 表裏の両向き、`maxvertexcount(15)`）にした（`RadialFacePlane.hlsl` の `OMNI_FACE_PLANE_COVER_TRIANGLE`）。画面が [-1, 1] に当たる環境でも、この四角形は画面を覆う。変換器・生成物の作り直しは要らない（共通の include の中の変更）。
+- 結果（D06、正解の見本との差。前 → 後）: 4 m 先の 10⁹ m 15.0% → 9.5%、4 m 先の 10¹² m 22.5% → 17.0%、16 m 先の 10⁹ m 11.9% → 10.2%、16 m 先の 10¹² m 8.2% → 6.5%、既定の視点 6.6% → 6.3%。D05 5.04%・B02 0.02%・L03 8.3%・L01 14.8% は変わらない。`RadialFacePlaneDepthTests` 8 件・`RadialFacePlaneRewriteTests` 5 件・`FacePlaneIntersectEmulationTests` 18 件・奥行きの Gate 310 件が合格。シェーダーのエラーなし。
+- 残る差: 10⁹ m の柱は見本と同じ左右対称になった。残りは、画面の一番下の数十画素の小さな欠け、隣の 10¹² m 以上の柱、10⁶ m の柱の陰影の色合い（見本は URP Lit の近似）。
 - Geometry Shader の無い環境: `OmniFacePlaneCapability` が、使えるか（Direct3D 12・Vulkan で Geometry Shader がある）と、使えない理由（何が無いか、今の方式で描くこと、近くの長い物が欠けること）を返す。RadialCamera が有効になったとき Console に 1 回だけ出し、D05・D06 では画面の下寄りに出す（`ConfigureFacePlaneCapabilityNote`）。試験 `OmniFacePlaneCapabilityTests`。
 
 ## 未決事項

@@ -257,7 +257,7 @@ OmniFacePlaneHit OmniFacePlaneReadHit(float4 facePosition0, float4 facePosition1
 // 設計: Docs/refactoring-designs/20261114-0130-long-triangle-near-camera-coverage.md
 // 頂点の位置は float なので、とても長い三角形を傾けると、ラスタの被覆が本当の三角形から外れ、視点の近くで欠ける(D06 の段 3)。
 // 物体座標の経路では、画素が面と視線の交点と「三角形の内か外か」を正確に求めるので、視点の近くを通る長い三角形には
-// 画面全体を覆う三角形を足し(元の 3 頂点の値をそのまま持たせ、表裏の両向きで出す)、三角形の外の画素は画素の側で捨てる。
+// 画面全体を覆う四角形を足し(元の 3 頂点の値をそのまま持たせ、表裏の両向きで出す)、三角形の外の画素は画素の側で捨てる。
 // 長い = 辺の世界の長さが OMNI_FACE_PLANE_COVER_LONG_EDGE を超える。近い = 面までの距離が OMNI_FACE_PLANE_COVER_NEAR 以下。
 // BRG の物ごとの値を読むので、UNITY_SETUP_INSTANCE_ID が要る(無いと判定が常に偽になった)。
 #define OMNI_FACE_PLANE_COVER_LONG_EDGE 1.0e5f
@@ -293,8 +293,18 @@ bool OmniFacePlaneNeedsCover(float4 position0, float4 position1, float4 position
 
 // 各パスの Varyings(positionCS・omniFacePosition・omniFaceRelative を持つ)に合わせて Geometry Shader を作る。
 // 使う側は include の後に OMNI_FACE_PLANE_COVER_GEOMETRY(Varyings) を置き、#pragma geometry OmniFacePlaneCoverGeometry を付ける。
+// 覆う形は clip 座標の [-1, 3] × [-1, 3] の四角形(三角形 2 枚 × 表裏の両向き)。
+// DX12 で実測すると、Geometry Shader が出す頂点では clip 座標の [-1, 3] が Camera の画面に当たった(分割撮影でも全画面でも、
+// 幅 640・1920 でも同じ。理由は未確認。2026-11-14)。以前の三角形 (-1,-1)・(3,-1)・(-1,3) は画面の左上半分しか覆わず、
+// 右下半分で長い三角形の被覆が欠けた。[-1, 1] の四角形は左上 4 分の 1 しか覆わない。[-4, 4] 以上を覆う大きな三角形は、
+// 切り取られた所で GetAttributeAtVertex の 3 頂点の値が崩れて使えない。画面が [-1, 1] に当たる環境でも、この四角形は画面を覆う。
+// Docs/refactoring-designs/20261114-0130-long-triangle-near-camera-coverage.md
+#define OMNI_FACE_PLANE_COVER_TRIANGLE(stream, a, b, c, x0, y0, x1, y1, x2, y2) \
+    a.positionCS = float4(x0, y0, 0.5f, 1.0f); b.positionCS = float4(x1, y1, 0.5f, 1.0f); c.positionCS = float4(x2, y2, 0.5f, 1.0f); \
+    stream.Append(a); stream.Append(b); stream.Append(c); stream.RestartStrip()
+
 #define OMNI_FACE_PLANE_COVER_GEOMETRY(VaryingsType) \
-[maxvertexcount(9)] \
+[maxvertexcount(15)] \
 void OmniFacePlaneCoverGeometry(triangle VaryingsType input[3], inout TriangleStream<VaryingsType> stream) \
 { \
     UNITY_SETUP_INSTANCE_ID(input[0]); \
@@ -303,13 +313,10 @@ void OmniFacePlaneCoverGeometry(triangle VaryingsType input[3], inout TriangleSt
         input[0].omniFaceRelative, input[1].omniFaceRelative, input[2].omniFaceRelative)) \
     { \
         VaryingsType a = input[0]; VaryingsType b = input[1]; VaryingsType c = input[2]; \
-        a.positionCS = float4(-1.0f, -1.0f, 0.5f, 1.0f); \
-        b.positionCS = float4(3.0f, -1.0f, 0.5f, 1.0f); \
-        c.positionCS = float4(-1.0f, 3.0f, 0.5f, 1.0f); \
-        stream.Append(a); stream.Append(b); stream.Append(c); stream.RestartStrip(); \
-        b.positionCS = float4(-1.0f, 3.0f, 0.5f, 1.0f); \
-        c.positionCS = float4(3.0f, -1.0f, 0.5f, 1.0f); \
-        stream.Append(a); stream.Append(b); stream.Append(c); stream.RestartStrip(); \
+        OMNI_FACE_PLANE_COVER_TRIANGLE(stream, a, b, c, -1.0f, -1.0f, 3.0f, -1.0f, 3.0f, 3.0f); \
+        OMNI_FACE_PLANE_COVER_TRIANGLE(stream, a, b, c, -1.0f, -1.0f, 3.0f, 3.0f, -1.0f, 3.0f); \
+        OMNI_FACE_PLANE_COVER_TRIANGLE(stream, a, b, c, -1.0f, -1.0f, -1.0f, 3.0f, 3.0f, 3.0f); \
+        OMNI_FACE_PLANE_COVER_TRIANGLE(stream, a, b, c, -1.0f, -1.0f, 3.0f, 3.0f, 3.0f, -1.0f); \
     } \
 }
 

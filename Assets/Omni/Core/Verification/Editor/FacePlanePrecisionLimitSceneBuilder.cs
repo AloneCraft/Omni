@@ -104,11 +104,11 @@ namespace Omni.Verification.Editor
                 ("段 2: 左と同じ。Mesh のデータの刻みが限界で、物体座標で測っても直らない",
                     "Row 2: same as left. The mesh data's step is the limit; measuring in object space does not help"),
                 ("段 3: 視点の近くを通る長い三角形に、Geometry Shader で画面全体を覆う三角形を足し、外の画素を捨てるので、" +
-                    "10¹² m 以上の傾けた柱も描かれる(見本との差: 既定の視点 17% → 6.5%)。4 m まで近づくと、まだ一部が見本とずれる。" +
+                    "10¹² m 以上の傾けた柱も描かれる(見本との差: 既定の視点 17% → 6.3%、4 m 先の 10⁹ m 38% → 9.5%)。" +
                     "Geometry Shader の無い環境(WebGPU・Metal)では今の方式で、近くの長い物が欠ける",
                     "Row 3: a geometry shader adds a screen-covering triangle for long triangles passing near the viewpoint and discards " +
                     "pixels outside them, so tilted pillars of 10^12 m and longer are drawn (difference to the reference at the default view: " +
-                    "17% to 6.5%). Within 4 m some parts still differ. Without geometry shaders (WebGPU, Metal) the previous method is used"),
+                    "17% to 6.3%; 10^9 m at 4 m: 38% to 9.5%). Without geometry shaders (WebGPU, Metal) the previous method is used"),
             },
         };
 
