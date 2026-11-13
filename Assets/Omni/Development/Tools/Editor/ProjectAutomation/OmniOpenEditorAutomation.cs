@@ -1561,6 +1561,26 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            // 新方式(面と視線の交点)の精度の限界を見せる Scene(Depth/D06)を作り直す。
+            if (command == "build-face-plane-precision-limit")
+            {
+                WriteResponse(id, true, Omni.Verification.Editor.FacePlanePrecisionLimitSceneBuilder.Build());
+                return;
+            }
+
+            // "capture-face-plane-precision-limit:<名前>[|x|y|z|pitch|yaw]": D06 の 2 台の Camera を Edit Mode で描き、
+            // Logs/OmniFacePlanePrecisionLimit/<名前>.png に保存する。
+            const string facePlaneLimitCapturePrefix = "capture-face-plane-precision-limit:";
+            if (command.StartsWith(facePlaneLimitCapturePrefix, StringComparison.Ordinal))
+            {
+                string summary = null;
+                StartEditorCoroutine(id,
+                    Omni.Verification.Editor.FacePlanePrecisionLimitSceneBuilder.CaptureRoutine(
+                        command.Substring(facePlaneLimitCapturePrefix.Length), text => summary = text),
+                    () => summary ?? "face plane precision limit capture finished without a summary.");
+                return;
+            }
+
             // 長い三角形の奥行きを、現方式と新方式(面と視線の交点、検証用)で BRG で比べる Scene(Depth/D05)を作り直す。
             if (command == "build-long-triangle-depth")
             {

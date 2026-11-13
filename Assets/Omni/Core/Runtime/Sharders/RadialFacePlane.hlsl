@@ -11,7 +11,10 @@
 // 新方式は補間に頼りません。頂点は自分の値を補間なし(nointerpolation)で渡し、画素シェーダーが
 // 三角形の 3 頂点の値を読みます(GetAttributeAtVertex。DXC と Shader Model 6.1 の barycentrics が要る)。
 // 1. 面の向き: 3 頂点の物体座標の外積(物体座標は小さい数なので桁落ちしない。頂点の法線は使わない)。
-// 2. 面までの距離: 向きと、カメラに最も近い頂点の Logical のカメラ相対位置の内積。
+// 2. 面までの距離: 物体座標で測る(CPU が「描画の中心を物体座標で表した値」を float×2 で渡す物)。
+//    渡されない物は、向きと、カメラに最も近い頂点の Logical のカメラ相対位置の内積(とても長い物では
+//    x・y・z が共有する指数が長さで決まり、近くで面ごとずれる)。
+//    設計: Docs/refactoring-designs/20261113-2000-face-plane-mesh-space-precision.md
 // 3. 画素の視線(写像は視線方向を保つので、画素の位置と投影行列から作る)と面の交点 X。
 // 4. 奥行き: X を写像して投影する(写像以降は現方式と同じ関数)。
 // 5. 照明の位置: X(物理 world = カメラ位置 + X)。
@@ -100,6 +103,37 @@ struct OmniFacePlaneHit
     float3 normal;
 };
 
+// Logical の向き(カメラ相対)を物体座標の向きへ写します(B⁻¹ · direction)。
+// 基底の仮数は全成分で 1 つの指数を共有するので、長さ 10²⁷ m・幅 1 m の物では細い軸の列が 10⁻²⁷ 程度になり、
+// 行列式(3 列の積)が float の下限を割ります。列ごとに最大成分で割ってから逆に解き、最後に列の大きさで割ります。
+// 解けない(退化した)基底は 0 を返します。
+float3 OmniFacePlaneDirectionToObject(float3 direction)
+{
+    float3x3 rows = OmniRadialBasis();
+    float3 column0 = float3(rows[0][0], rows[1][0], rows[2][0]);
+    float3 column1 = float3(rows[0][1], rows[1][1], rows[2][1]);
+    float3 column2 = float3(rows[0][2], rows[1][2], rows[2][2]);
+    float3 size = float3(
+        max(max(abs(column0.x), abs(column0.y)), abs(column0.z)),
+        max(max(abs(column1.x), abs(column1.y)), abs(column1.z)),
+        max(max(abs(column2.x), abs(column2.y)), abs(column2.z)));
+    precise float3 c0 = column0 / max(size.x, 1.0e-38f);
+    precise float3 c1 = column1 / max(size.y, 1.0e-38f);
+    precise float3 c2 = column2 / max(size.z, 1.0e-38f);
+    precise float3 cofactor0 = cross(c1, c2);
+    precise float3 cofactor1 = cross(c2, c0);
+    precise float3 cofactor2 = cross(c0, c1);
+    precise float determinant = dot(c0, cofactor0);
+    bool solvable = size.x > 0.0f && size.y > 0.0f && size.z > 0.0f && abs(determinant) > 1.0e-30f;
+    precise float3 normalized = float3(
+        dot(cofactor0, direction), dot(cofactor1, direction), dot(cofactor2, direction)) /
+        (solvable ? determinant : 1.0f);
+    // 列の実際の大きさ = 仮数の最大成分 × 2^(基底の指数)。
+    precise float3 columnScale = max(size, 1.0e-38f) * exp2(OmniRadialTransformExponentsValue().y);
+    precise float3 result = normalized / columnScale;
+    return solvable ? result : float3(0.0f, 0.0f, 0.0f);
+}
+
 // 3 頂点の値と画素の位置から、面と視線の交点を求めます。
 OmniFacePlaneHit OmniFacePlaneIntersect(
     OmniFacePlaneVertex v0, OmniFacePlaneVertex v1, OmniFacePlaneVertex v2, float4 positionCS)
@@ -109,18 +143,34 @@ OmniFacePlaneHit OmniFacePlaneIntersect(
     if (!(dot(crossOS, crossOS) > 0.0f))
         return hit;
     precise float3 normal = OmniRadialObjectToLogicalNormal(crossOS);
-
-    // 3 頂点の Logical のカメラ相対位置(m)。重心座標と、面までの距離に使う。
-    precise float3 r0 = v0.relative.xyz * exp2(v0.relative.w);
-    precise float3 r1 = v1.relative.xyz * exp2(v1.relative.w);
-    precise float3 r2 = v2.relative.xyz * exp2(v2.relative.w);
-    // 面までの距離は、カメラに最も近い頂点から求める(誤差は頂点までの距離に比例する)。
-    float d0 = dot(r0, r0), d1 = dot(r1, r1), d2 = dot(r2, r2);
-    precise float3 nearest = d0 <= d1 && d0 <= d2 ? r0 : (d1 <= d2 ? r1 : r2);
-    precise float distance = dot(normal, nearest);
-
     precise float3 ray = OmniFacePlaneViewRay(positionCS);
-    precise float denominator = dot(normal, ray);
+
+    // 交点は、次のどちらかの座標系で、視点から見た 3 頂点の位置 p0〜p2 と視線 dir から求める(t は両方で同じ)。
+    // - 物体座標: CPU が描画の中心の物体座標(上位 + 下位の float)を渡した物。p = (頂点 - 上位) - 下位。
+    //   とても長い物でも、長さ方向の大きな値が側面までの距離に入らない。誤差は Mesh のデータの刻みまで下がる。
+    //   新方式が働くのは視点が写像の中心にあるときだけなので、描画の中心 = 視点として扱う。
+    // - Logical のカメラ相対(m): 渡されない物(MaterialPropertyBlock、ほかの BRG、DOTS)。
+    float4 eyeHigh;
+    float3 eyeLow;
+    OmniRadialFacePlaneEyeObject(eyeHigh, eyeLow);
+    precise float3 rayOS = OmniFacePlaneDirectionToObject(ray);
+    bool objectSpace = eyeHigh.w > 0.5f && !OmniRadialUsesCameraFacingLabel() &&
+        dot(rayOS, rayOS) > 0.0f && all(isfinite(rayOS));
+#if defined(OMNI_FACE_PLANE_NEAREST_VERTEX)
+    // 検証用(D06 の左の列): 物体座標の経路を使わず、最も近い頂点から測る(段階 B の前の製品)。
+    objectSpace = false;
+#endif
+    precise float3 p0 = objectSpace ? (v0.positionOS.xyz - eyeHigh.xyz) - eyeLow : v0.relative.xyz * exp2(v0.relative.w);
+    precise float3 p1 = objectSpace ? (v1.positionOS.xyz - eyeHigh.xyz) - eyeLow : v1.relative.xyz * exp2(v1.relative.w);
+    precise float3 p2 = objectSpace ? (v2.positionOS.xyz - eyeHigh.xyz) - eyeLow : v2.relative.xyz * exp2(v2.relative.w);
+    precise float3 planeNormal = objectSpace ? crossOS : normal;
+    precise float3 direction = objectSpace ? rayOS : ray;
+    // 面までの距離は、視点に最も近い頂点から求める(誤差は頂点までの距離に比例する)。
+    float d0 = dot(p0, p0), d1 = dot(p1, p1), d2 = dot(p2, p2);
+    precise float3 nearest = d0 <= d1 && d0 <= d2 ? p0 : (d1 <= d2 ? p1 : p2);
+    precise float distance = dot(planeNormal, nearest);
+
+    precise float denominator = dot(planeNormal, direction);
     if (!(abs(denominator) > 0.0f))
         return hit;
     precise float t = distance / denominator;
@@ -128,10 +178,10 @@ OmniFacePlaneHit OmniFacePlaneIntersect(
         return hit;
     precise float3 x = ray * t;
 
-    // 重心座標(面の上の点 x に対して、三角形の面積の比)。
-    precise float3 e0 = r1 - r0;
-    precise float3 e1 = r2 - r0;
-    precise float3 ex = x - r0;
+    // 重心座標(面の上の点に対して、三角形の面積の比)。同じ座標系で求める。
+    precise float3 e0 = p1 - p0;
+    precise float3 e1 = p2 - p0;
+    precise float3 ex = direction * t - p0;
     precise float d00 = dot(e0, e0);
     precise float d01 = dot(e0, e1);
     precise float d11 = dot(e1, e1);

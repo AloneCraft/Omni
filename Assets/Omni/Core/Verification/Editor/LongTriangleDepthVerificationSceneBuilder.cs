@@ -94,8 +94,10 @@ namespace Omni.Verification.Editor
             {
                 ("崩れ。地面を突き抜ける。縮めた両端は奥行き 0.2〜0.5 m で、間を直線でつなぐと地面(16 m)より手前になる",
                     "Broken: below the ground. Warped ends are 0.2-0.5 m deep; the straight line between is nearer than the ground (16 m)"),
-                ("表示されない。両端が遠く、縮めると奥行き 1 cm 未満で手前の面(3 cm)より手前になり、柱ごと切られる",
-                    "Not drawn: warped ends are under 1 cm deep, nearer than the near plane (3 cm), so the pillar is clipped"),
+                ("表示されない。両端が遠く、縮めると奥行き 1 cm 未満で手前の面(Game の Camera は 3 cm)より手前になり、柱ごと切られる" +
+                    "(Scene ビューの手前の面は 1 cm なので、見える柱の本数が変わる)",
+                    "Not drawn: warped ends are under 1 cm deep, nearer than the near plane (3 cm for the Game camera), so the pillar is clipped " +
+                    "(the Scene view's near plane is 1 cm, so a different number of pillars shows there)"),
                 ("表示されない。同じ理由(縮めた両端が手前の面より手前)",
                     "Not drawn: same reason (warped ends nearer than the near plane)"),
                 ("表示されない。同じ理由(縮めた両端が手前の面より手前)",
@@ -113,8 +115,8 @@ namespace Omni.Verification.Editor
             {
                 ("正しい", "Correct"),
                 ("正しい", "Correct"),
-                ("正しい(誤差は長さではなく、最も近い頂点までの距離で決まる)",
-                    "Correct (error depends on the distance to the nearest vertex, not the length)"),
+                ("正しい(Scene BRG では面までの距離を Mesh の座標で測る。限界は D06)",
+                    "Correct (Scene BRG measures the distance to the face in mesh coordinates; limits in D06)"),
                 ("正しい(同上)", "Correct (same)"),
             },
         };
@@ -219,13 +221,50 @@ namespace Omni.Verification.Editor
         /// D05 を開き、3 台の Camera を Edit Mode で描いて PNG に保存します(Scene BRG で描く。見出しの文字は Play 中の UI なので写りません)。
         /// 保存先: Logs/OmniLongTriangleDepth/&lt;名前&gt;.png
         /// </summary>
-        public static System.Collections.IEnumerator CaptureRoutine(string name, Action<string> done)
+        /// <param name="name">
+        /// 保存する名前。「名前|x|y|z|pitch|yaw」の形なら、3 台の Camera を枠の中の同じ位置(m)・向き(度)へ一時的に置いて撮り、
+        /// 撮った後に元へ戻します(長い柱の側面に近づいた視点の比較用)。
+        /// </param>
+        public static System.Collections.IEnumerator CaptureRoutine(string name, Action<string> done) =>
+            CaptureSplitRoutine(ScenePath, CameraName, Methods.Length, Path.Combine("Logs", "OmniLongTriangleDepth"), name, done);
+
+        /// <summary>
+        /// 画面を分けた検証 Scene(D05・D06)を開き、名前が <paramref name="cameraName"/> で始まる Camera をすべて Edit Mode で描いて
+        /// <paramref name="directory"/>/&lt;名前&gt;.png に保存します。名前の書き方は <see cref="CaptureRoutine"/> と同じです。
+        /// </summary>
+        internal static System.Collections.IEnumerator CaptureSplitRoutine(string scenePath, string cameraName, int cameraCount,
+            string directory, string name, Action<string> done)
         {
-            Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            string[] parts = name.Split('|');
+            name = parts[0];
+            // 既に開いている Scene は開き直さない(Scene ビューの視点を戻さない)。
+            Scene active = SceneManager.GetActiveScene();
+            Scene scene = active.path == scenePath ? active : EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
             Camera[] cameras = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Camera>(true))
-                .Where(candidate => candidate.name.StartsWith(CameraName, StringComparison.Ordinal))
+                .Where(candidate => candidate.name.StartsWith(cameraName, StringComparison.Ordinal))
                 .OrderBy(candidate => candidate.rect.x).ToArray();
-            if (cameras.Length != Methods.Length) throw new InvalidOperationException("D05 の Camera が 3 台ありません。作り直してください。");
+            if (cameras.Length != cameraCount)
+                throw new InvalidOperationException($"{scenePath} の Camera が {cameraCount} 台ありません({cameras.Length} 台)。作り直してください。");
+            LogicalTransform[] poses = cameras.Select(camera => camera.GetComponent<LogicalTransform>()).ToArray();
+            L.Vector3[] savedPositions = poses.Select(pose => pose.LocalPosition).ToArray();
+            L.Quaternion[] savedRotations = poses.Select(pose => pose.LocalRotation).ToArray();
+            if (parts.Length == 6)
+            {
+                float Part(int index) => float.Parse(parts[index], System.Globalization.CultureInfo.InvariantCulture);
+                Quaternion rotation = Quaternion.Euler(Part(4), Part(5), 0f);
+                if (!L.Quaternion.TryFromFloat4(rotation.x, rotation.y, rotation.z, rotation.w, out L.Quaternion logicalRotation))
+                    throw new InvalidOperationException("撮影の向きを Logical へ変換できませんでした。");
+                foreach (LogicalTransform pose in poses)
+                {
+                    pose.LocalPosition = FromFloat3(new Vector3(Part(1), Part(2), Part(3)));
+                    pose.LocalRotation = logicalRotation;
+                    pose.SyncUnityTransform();
+                }
+            }
+            else if (parts.Length != 1)
+            {
+                throw new ArgumentException("撮影の指定は「名前」か「名前|x|y|z|pitch|yaw」です: " + name);
+            }
             const int width = 1920, height = 1080;
             var target = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             var readback = new Texture2D(width, height, TextureFormat.RGBA32, false, false);
@@ -253,7 +292,6 @@ namespace Omni.Verification.Editor
                         foreach (Camera camera in cameras) camera.targetTexture = null;
                         RenderTexture.active = previousActive;
                     }
-                    string directory = Path.Combine("Logs", "OmniLongTriangleDepth");
                     Directory.CreateDirectory(directory);
                     string path = Path.Combine(directory, name + ".png");
                     File.WriteAllBytes(path, readback.EncodeToPNG());
@@ -262,6 +300,13 @@ namespace Omni.Verification.Editor
             }
             finally
             {
+                for (int i = 0; i < poses.Length; i++)
+                {
+                    if (poses[i] == null) continue;
+                    poses[i].LocalPosition = savedPositions[i];
+                    poses[i].LocalRotation = savedRotations[i];
+                    poses[i].SyncUnityTransform();
+                }
                 target.Release();
                 Object.DestroyImmediate(target);
                 Object.DestroyImmediate(readback);
@@ -405,7 +450,7 @@ namespace Omni.Verification.Editor
             shape.GetComponent<MeshRenderer>().sharedMaterial = material;
         }
 
-        private static Transform CreateAnchor(Transform frame, string name, Vector3 position)
+        internal static Transform CreateAnchor(Transform frame, string name, Vector3 position)
         {
             LogicalTransform anchor = CreateLogical(frame, name);
             anchor.LocalPosition = FromFloat3(position);
@@ -436,7 +481,7 @@ namespace Omni.Verification.Editor
             return logical.gameObject;
         }
 
-        private static Camera CreateCamera(Transform frame, string name, Rect rect, bool main)
+        internal static Camera CreateCamera(Transform frame, string name, Rect rect, bool main)
         {
             var owner = new GameObject(name);
             if (main) owner.tag = "MainCamera";
@@ -467,7 +512,7 @@ namespace Omni.Verification.Editor
             return camera;
         }
 
-        private static string LengthText(double meters, bool japanese)
+        internal static string LengthText(double meters, bool japanese)
         {
             if (japanese && meters >= 1e7) return (meters / 1e7).ToString("#,0.##") + " 万 km";
             if (meters >= 1e3) return (meters / 1e3).ToString("#,0") + " km";
@@ -475,7 +520,7 @@ namespace Omni.Verification.Editor
         }
 
         /// <summary>幅 1.2 m・長さ 1 m の板(長さ方向が +Y、表が -Z)。Logical の倍率で長さを伸ばします。</summary>
-        private static Mesh StripUnitMesh()
+        internal static Mesh StripUnitMesh()
         {
             var mesh = new Mesh { name = "D05_StripUnit" };
             mesh.vertices = new[]
@@ -491,9 +536,11 @@ namespace Omni.Verification.Editor
             return mesh;
         }
 
-        private static Mesh SaveMesh(string name, Mesh generated)
+        private static Mesh SaveMesh(string name, Mesh generated) => SaveMesh(GeneratedFolder, name, generated);
+
+        internal static Mesh SaveMesh(string folder, string name, Mesh generated)
         {
-            string path = GeneratedFolder + "/" + name + ".asset";
+            string path = folder + "/" + name + ".asset";
             Mesh existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
             if (existing == null)
             {
@@ -512,7 +559,7 @@ namespace Omni.Verification.Editor
             return existing;
         }
 
-        private static Texture2D SaveChecker()
+        internal static Texture2D SaveChecker()
         {
             string path = GeneratedFolder + "/D05_Checker.png";
             if (!File.Exists(path))
@@ -543,9 +590,12 @@ namespace Omni.Verification.Editor
             return Methods.Select((method, i) => SaveMaterial("D05_" + name + "_" + method.Key, shaders[i], color, texture, Vector2.one)).ToArray();
         }
 
-        private static Material SaveMaterial(string name, Shader shader, Color color, Texture2D texture, Vector2 tiling)
+        private static Material SaveMaterial(string name, Shader shader, Color color, Texture2D texture, Vector2 tiling) =>
+            SaveMaterial(GeneratedFolder, name, shader, color, texture, tiling);
+
+        internal static Material SaveMaterial(string folder, string name, Shader shader, Color color, Texture2D texture, Vector2 tiling)
         {
-            string path = GeneratedFolder + "/" + name + ".mat";
+            string path = folder + "/" + name + ".mat";
             Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (material == null)
             {
@@ -562,14 +612,14 @@ namespace Omni.Verification.Editor
             return material;
         }
 
-        private static LogicalTransform CreateLogical(Transform parent, string name)
+        internal static LogicalTransform CreateLogical(Transform parent, string name)
         {
             var owner = new GameObject(name);
             owner.transform.SetParent(parent, false);
             return owner.AddComponent<LogicalTransform>();
         }
 
-        private static L.Scalar ParseScalar(string text)
+        internal static L.Scalar ParseScalar(string text)
         {
             if (!L.Scalar.TryParse(text, out L.Scalar value))
             {
@@ -578,7 +628,7 @@ namespace Omni.Verification.Editor
             return value;
         }
 
-        private static L.Vector3 FromFloat3(Vector3 value)
+        internal static L.Vector3 FromFloat3(Vector3 value)
         {
             if (!L.Vector3.TryFromFloat3(value, out L.Vector3 result))
             {
@@ -587,7 +637,7 @@ namespace Omni.Verification.Editor
             return result;
         }
 
-        private static void EnsureFolder(string path)
+        internal static void EnsureFolder(string path)
         {
             if (string.IsNullOrEmpty(path) || AssetDatabase.IsValidFolder(path)) return;
             string parent = Path.GetDirectoryName(path)?.Replace('\\', '/');

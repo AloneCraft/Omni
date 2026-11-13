@@ -43,7 +43,7 @@ Smoke、Regression、Stress、PerformanceはSceneの複製ではなく、Case、
 | フォルダ | 用途 |
 | --- | --- |
 | `Functions/Decal.unity`（Hierarchyのルート名は `Decal Fixture`） | checker DecalのView Scale変更時の位置固定と原点依存性 |
-| `Functions/Depth` | eye plane、depth priming、巨大床の境界確認。`D05_LongTriangleBrg.unity` は長い三角形（1 km〜100 万 km の柱）の奥行きを、奥行きの作り方の歴史（旧方式 2 つと今の製品）で Scene BRG で並べて比べる |
+| `Functions/Depth` | eye plane、depth priming、巨大床の境界確認。`D05_LongTriangleBrg.unity` は長い三角形（1 km〜100 万 km の柱）の奥行きを、奥行きの作り方の歴史（旧方式 2 つと今の製品）で Scene BRG で並べて比べる。`D06_FacePlanePrecisionLimit.unity` は新方式（面と視線の交点）の精度の限界を、破綻する大きさまで並べる |
 | `Functions/Isolation` | VFX Decal、Scale Projection、Render Buffer、ECS/VFX履歴の分離確認 |
 | `Functions/Diagnostics` | Scene View専用の確認（Selection、Picking、Gizmo、複数View） |
 | `Functions/FunctionsVerification.unity` | Functions配下の全Sceneの一覧（1つずつ開く入口） |
@@ -92,6 +92,7 @@ Play の共通操作で「対数描画（Radial）」を切り替えたときの
 - 次は設計どおりで、既定の視点では対象が見えません。`Vfx/Modules/05_UnlitCube`（Unity 6.6 の VFX Graph の立方体出力が描かれない既知の問題。参照メッシュだけ映る）、`Vfx/Modules/09_UnlitPoint` と `08_UnlitLineStrip`（点・線は1画素幅）、`Depth/D02_EyePlaneStraddling`（板が目の面をまたぐので既定の視点では辺が見えない。飛行カメラで動かして見る）、`Shaders/EarthToMoonStandardComparison`（標準の float 精度の悪さを見せる比較で、月が面の粗い巨大な球として映る）。
 - `Shaders/Modules/90_UnsupportedShaderConversion` は変換できない Shader の負例で、Play の準備が Fail Closed で止まります（Play に入れないのが正しい）。
 - `Depth/D05_LongTriangleBrg` は、画面を横に 3 つに分け、同じ配置（チェッカーの地面を貫く、左から 1 km・100 km・1 万 km・100 万 km の四角い柱と、奥の球・円柱、点光源）を方式ごとに同じ位置・向きの Camera で映します。主 Camera（中央）を動かすと、ほかの 2 台（`OmniVerificationMirrorCamera`）も同じに動きます。柱の色で方式を見分けます。柱の上には長さを、画面の下には方式ごとに「柱ごとの見え方とその理由（表示されない理由を含む）」をまとめて出します（操作パネルと重ならない位置）。対数描画を OFF にすると、標準描画では何も描かれない理由（原点から約 32 万 km で、安全域 1 万 m の外は対数描画だけで描く Omni の決まり）を画面の中央に出します。すべて原点から約 32 万 km の Logical の位置で Scene BRG が描きます。画面は左から、旧方式 1（オレンジ。写像後の頂点の Z をラスタが補間したまま使う。SV_Depth を書かない。`Hidden/OmniVerification/DepthHistoryRasterLit`）、旧方式 2（緑。頂点の位置を補間して画素で写像し直し SV_Depth に書く。段階 2 の前の製品。`Hidden/OmniVerification/DepthHistoryInterpolatedLit`）、今の製品（青。URP Lit。DX12 では面と視線の交点から奥行き・照明の位置・模様を作る）。旧方式の 2 つは変換器を通さない固定の写しで、不具合が出るまま改善の歴史として残します（`Assets/Omni/Core/Verification/Shaders/DepthHistoryBrg`、作り直しは `Tools/Make-DepthHistoryVerificationShaders.py --force`）。正しい見え方は、柱が地面との交わりから上だけ見え、手前の柱が奥の柱を隠すことです。2026-11-13 の撮影では、旧方式 1 は 1 km の柱が地面を突き抜けて描かれ、ほかの 3 本が消えます。旧方式 2 は 100 万 km の柱が地面を突き抜けます。今の製品は 4 本とも正しい（設計は `Docs/refactoring-designs/20261113-1500-radial-face-plane-depth.md`）。作り直しは自動操作の `build-long-triangle-depth`、Edit Mode での撮影は `capture-long-triangle-depth:<名前>`（`Logs/OmniLongTriangleDepth`）。
+- `Depth/D06_FacePlanePrecisionLimit` は、画面を左右に分け、面までの距離の測り方を比べます。左は段階 B の前（視点に最も近い頂点の Logical の相対位置から測る。固定の検証用シェーダー `Hidden/OmniVerification/FacePlaneNearestVertexLit`、作り直しは `Tools/Make-FacePlaneNearestVertexShader.py --force`）、右は今の製品（Mesh の座標で測る）。手前の段 1 は小さな Mesh を Logical の倍率で伸ばした柱（10⁶〜10²⁷ m）、中の段 2 は頂点を 10⁴〜10¹⁰ m ずらした Mesh、奥の段 3 は段 1 の柱を 30° 奥へ傾けたもの。2026-11-13 の撮影では、段 1 は左が 10²¹ m で崩れ右は正しい。左右とも 10²⁴ m 以上、段 2 の 10⁸ m 以上、段 3 の 10⁹ m 以上（近づいたとき）が崩れます（限界。設計は `Docs/refactoring-designs/20261113-2000-face-plane-mesh-space-precision.md`）。作り直しは `build-face-plane-precision-limit`、撮影は `capture-face-plane-precision-limit:<名前>[|x|y|z|pitch|yaw]`（`Logs/OmniFacePlanePrecisionLimit`）。D05 の撮影も同じ「名前|x|y|z|pitch|yaw」で視点を指定できます。
 - `Depth/D04_HugeFloorLimit` の既定の分割は 128×128 です。1×1 の巨大な2三角形は、対数描画では頂点の写像で崩れて何も映りません（既知の制約）。撮影は全ての分割値を順に調べます。
 
 ## 判定上の注意
