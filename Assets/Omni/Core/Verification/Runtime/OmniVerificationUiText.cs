@@ -320,9 +320,11 @@ namespace Omni.Verification
 
         internal static string RadialHelp =>
             Tr("Switches between logarithmic (Radial) rendering and standard rendering. " +
-                "In scenes with URP / Radial identity / Radial log columns, ON draws only the Radial log column; OFF shows every column.",
+                "In scenes with URP / Radial identity / Radial log columns, ON draws only the Radial log column; OFF shows every column. " +
+                "Scenes far from the origin (outside the 10,000 m safe range) draw nothing with standard rendering.",
                 "対数（Radial）描画と標準描画を切り替えます。URP／Radial identity／Radial log の列がある Scene では、" +
-                "ON は Radial log の列だけが描かれ、OFF にすると全ての列が見えます。");
+                "ON は Radial log の列だけが描かれ、OFF にすると全ての列が見えます。" +
+                "原点から遠い Scene（安全域 1 万 m の外）は、標準描画では何も描かれません。");
 
         internal static string MotionHelp =>
             Tr("Moves the comparison objects back and forth (used to check motion vectors and moving objects).",

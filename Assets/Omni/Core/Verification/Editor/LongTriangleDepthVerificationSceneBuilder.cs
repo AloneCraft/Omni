@@ -74,6 +74,64 @@ namespace Omni.Verification.Editor
             ("Product", "今の製品: 面と視線の交点(青)", "Product: face plane and view ray (blue)", null, new Color(0.2f, 0.5f, 1f, 1f)),
         };
 
+        /// <summary>方式の見出しの下に出す短い説明(<see cref="Methods"/> の順)。</summary>
+        private static readonly (string Japanese, string English)[] MethodNotes =
+        {
+            ("頂点だけを対数で縮め、三角形の中の奥行きは直線でつなぐ(SV_Depth なし)",
+                "Only vertices are warped; depth inside a triangle is a straight line (no SV_Depth)"),
+            ("位置を補間し、画素で縮め直して SV_Depth に書く(段階 2 の前の製品)",
+                "Interpolated position warped again per pixel into SV_Depth (product before stage 2)"),
+            ("3 頂点の面と画素の視線の交点から奥行きを作る(補間しない)",
+                "Depth from the face plane of 3 vertices and the pixel's view ray (no interpolation)"),
+        };
+
+        /// <summary>
+        /// 柱ごとの見え方と理由([方式, 柱])。カメラは柱から 16 m、目の高さは柱の下端から 4 分の 3。
+        /// 旧方式 1 の数値は写像の式(写像後の距離 = log2(1 + 距離))で計算した値。旧方式 2 の誤差は float の補間の目安(長さの約 1000 万分の 1)。
+        /// </summary>
+        private static readonly (string Japanese, string English)[,] PillarNotes =
+        {
+            {
+                ("崩れ。地面を突き抜ける。縮めた両端は奥行き 0.2〜0.5 m で、間を直線でつなぐと地面(16 m)より手前になる",
+                    "Broken: below the ground. Warped ends are 0.2-0.5 m deep; the straight line between is nearer than the ground (16 m)"),
+                ("表示されない。両端が遠く、縮めると奥行き 1 cm 未満で手前の面(3 cm)より手前になり、柱ごと切られる",
+                    "Not drawn: warped ends are under 1 cm deep, nearer than the near plane (3 cm), so the pillar is clipped"),
+                ("表示されない。同じ理由(縮めた両端が手前の面より手前)",
+                    "Not drawn: same reason (warped ends nearer than the near plane)"),
+                ("表示されない。同じ理由(縮めた両端が手前の面より手前)",
+                    "Not drawn: same reason (warped ends nearer than the near plane)"),
+            },
+            {
+                ("正しい。補間の誤差 約 0.06 mm は柱までの 16 m より小さい",
+                    "Correct: interpolation error about 0.06 mm, below the 16 m to the pillar"),
+                ("正しい。補間の誤差 約 6 mm", "Correct: interpolation error about 6 mm"),
+                ("正しい。補間の誤差 約 0.6 m(見る角度によっては崩れる)",
+                    "Correct: interpolation error about 0.6 m (can break at other angles)"),
+                ("崩れ。補間の誤差 約 60 m が柱までの 16 m を超え、地面を突き抜ける",
+                    "Broken: interpolation error about 60 m exceeds the 16 m to the pillar; it shows below the ground"),
+            },
+            {
+                ("正しい", "Correct"),
+                ("正しい", "Correct"),
+                ("正しい(誤差は長さではなく、最も近い頂点までの距離で決まる)",
+                    "Correct (error depends on the distance to the nearest vertex, not the length)"),
+                ("正しい(同上)", "Correct (same)"),
+            },
+        };
+
+        /// <summary>方式ごとの説明の塊(見出しの下)の最大の幅(1280x720 基準)。画面の 3 分の 1(約 427)に収める。</summary>
+        private const float NoteWidth = 410f;
+
+        private const string RadialOffNote =
+            "この Scene は原点から約 32 万 km にあります。Omni は、原点から 1 万 m(安全域)を超えた物を標準描画では描かず、" +
+            "対数描画だけで描きます(float の座標では 32 m 刻みになり、正しく描けないため)。柱も地面も表示されないのは、この決まりのとおりです。" +
+            "対数描画を ON に戻してください。";
+
+        private const string RadialOffNoteEnglish =
+            "This scene is about 320,000 km from the origin. Omni does not draw objects beyond 10,000 m from the origin (the safe range) " +
+            "with standard rendering; only logarithmic rendering draws them (float coordinates there step by 32 m). " +
+            "That is why neither the pillars nor the ground appear. Turn logarithmic rendering back on.";
+
         private const string Description =
             "対数の描画で、長い三角形の奥行きをどう作るかの歴史を、画面を 3 つに分けて左から順に並べて比べます。3 つの画面は同じ配置を同じ位置から映し、柱の色だけで方式を見分けます。すべて Scene BRG で、" +
             "原点から約 32 万 km の Logical の位置に置いています(EarthToMoon のケーブルの崩れと同じ条件)。" +
@@ -278,11 +336,19 @@ namespace Omni.Verification.Editor
                     new Vector3(GroundWidth / 1.2f, (float)groundLength, 1f), Quaternion.Euler(90f, 0f, 0f));
                 // 格子は 1 m ごと(奥行きの方向に 10 万回くり返す)。
                 assets.Ground[column].SetTextureScale("_BaseMap", new Vector2(GroundWidth, (float)groundLength));
+                // 方式の見出しと、柱ごとの見え方・理由を 1 つの塊にして、画面の下(地平線より下)に出す。
+                // 画面の左上の操作パネルや、柱どうしの説明と重ならない。
+                var notes = new System.Text.StringBuilder(MethodNotes[column].Japanese);
+                var notesEnglish = new System.Text.StringBuilder(MethodNotes[column].English);
+                for (int i = 0; i < StripLengths.Length; i++)
+                {
+                    notes.Append('\n').Append(LengthText(StripLengths[i], true)).Append(": ").Append(PillarNotes[column, i].Japanese);
+                    notesEnglish.Append('\n').Append(LengthText(StripLengths[i], false)).Append(": ").Append(PillarNotes[column, i].English);
+                }
                 labels.Add(new OmniVerificationSceneControls.ColumnLabel(japanese, english,
-                    CreateAnchor(frame.transform, "Method label " + key, new Vector3(0f, 1.3f, 9f)),
-                    "柱が地面から上だけ見え、奥の球・円柱を手前の柱が隠せば正しい",
-                    "Correct if pillars show only above the ground and hide the sphere and cylinder behind them")
-                    { camera = camera });
+                    CreateAnchor(frame.transform, "Method label " + key, new Vector3(0f, -8.6f, PillarDepth)),
+                    notes.ToString(), notesEnglish.ToString())
+                    { camera = camera, width = NoteWidth });
 
                 // 柱: 長さの違う四角い柱(1 km〜100 万 km)を、地面を貫くように左右対称に並べる。陰影の付いた立体なので、距離と前後が分かる。
                 // 正しい見え方: 柱は地面との交わりから上だけが見え、地面より下は地面に隠れる。
@@ -295,6 +361,7 @@ namespace Omni.Verification.Editor
                     CreateMeshObject(frame.transform, $"Pillar {LengthText(length, false)} {key}",
                         assets.Pillar, assets.PillarMaterial[column], new Vector3(x, EyeHeight - (float)(length * StripCameraOffset), PillarDepth),
                         new Vector3(PillarWidth, (float)length, PillarWidth));
+                    // 柱の上には長さだけを出す(見え方と理由は画面の下の塊)。
                     labels.Add(new OmniVerificationSceneControls.ColumnLabel(LengthText(length, true), LengthText(length, false),
                         CreateAnchor(frame.transform, $"Pillar label {LengthText(length, false)} {key}", new Vector3(x, 0.6f, PillarDepth)))
                         { camera = camera });
@@ -322,6 +389,7 @@ namespace Omni.Verification.Editor
 
             OmniVerificationSceneControls controls = cameras[main].GetComponent<OmniVerificationSceneControls>();
             controls.ConfigureLabels(Description, DescriptionEnglish, labels.ToArray());
+            controls.ConfigureRadialOffNote(RadialOffNote, RadialOffNoteEnglish);
         }
 
         private static void CreateRound(Transform frame, PrimitiveType type, string name, Material material, Vector3 center)

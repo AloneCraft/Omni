@@ -12,8 +12,8 @@ namespace Omni.Verification
     /// Functions検証Sceneの主Cameraへ付ける共通操作です。Play中は画面左端のパネルから、
     /// 対数（Radial）／標準描画の切替、物体の往復、MotionVectorsの表示、検証一覧への復帰を行います。
     /// Edit ModeではScene ViewのOverlayとInspectorが同じ <see cref="SetRadialEnabled"/> を使います。
-    /// Sceneの説明文と比較列の見出しもここが持ち、Play中はパネルと画面上に、Edit ModeではScene Viewに出します
-    /// （3D文字の資産を使わないため）。
+    /// Sceneの説明文と比較列の見出しもここが持ち、Play中はパネルと画面上に、Edit ModeではGame View（OnGUI）と
+    /// Scene Viewに出します（3D文字の資産を使わないため）。
     /// </summary>
     /// <remarks>
     /// MotionVectorsの表示はURPのRendering Debugger（<see cref="DebugFullScreenMode.MotionVector"/>）を
@@ -21,6 +21,7 @@ namespace Omni.Verification
     /// Motion入力を要求する空のPassを積みます。Rendering DebuggerはEditorと開発ビルドにだけあります。
     /// </remarks>
     [AddComponentMenu("Omni/Verification/Verification Scene Controls")]
+    [ExecuteAlways]
     [DisallowMultipleComponent]
     [RequireComponent(typeof(Camera))]
     public sealed class OmniVerificationSceneControls : MonoBehaviour
@@ -78,6 +79,12 @@ namespace Omni.Verification
             [Tooltip("見出しの位置を求める Camera です。空ならこの部品の Camera です(画面を分けて並べる Scene で、副 Camera の画面に出すときに使う)。")]
             public Camera camera;
 
+            [Tooltip("見出しの最大の幅です(1280x720 基準)。0 なら 320 です。")]
+            public float width;
+
+            /// <summary>見出しの最大の幅(1280x720 基準)。</summary>
+            public float MaxWidth => this.width > 0f ? this.width : 320f;
+
             public ColumnLabel(string text, Transform anchor)
             {
                 this.text = text;
@@ -86,6 +93,7 @@ namespace Omni.Verification
                 this.detail = null;
                 this.detailEnglish = null;
                 this.camera = null;
+                this.width = 0f;
             }
 
             public ColumnLabel(string text, string english, Transform anchor, string detail = null, string detailEnglish = null)
@@ -96,6 +104,7 @@ namespace Omni.Verification
                 this.detail = detail;
                 this.detailEnglish = detailEnglish;
                 this.camera = null;
+                this.width = 0f;
             }
         }
 
@@ -138,6 +147,18 @@ namespace Omni.Verification
         [Tooltip("比較する列の見出しです。")]
         [SerializeField]
         private ColumnLabel[] m_ColumnLabels = System.Array.Empty<ColumnLabel>();
+
+        [Tooltip("対数（Radial）描画を OFF にしたとき画面の中央に出す説明です（例: 原点から遠く、標準描画では何も描かれない理由）。空なら出しません。")]
+        [SerializeField, TextArea]
+        private string m_RadialOffNote = string.Empty;
+
+        [Tooltip("対数描画を OFF にしたときの説明(英語)です。空なら日本語を出します。")]
+        [SerializeField, TextArea]
+        private string m_RadialOffNoteEnglish = string.Empty;
+
+        private Label m_RadialOffLabel;
+        private static GUIStyle s_EditLabelStyle;
+        private static Texture2D s_EditLabelBackground;
 
         private static string s_ReturnScenePath;
         private static OmniVerificationSceneControls s_Active;
@@ -245,6 +266,17 @@ namespace Omni.Verification
             this.m_DescriptionEnglish = descriptionEnglish ?? string.Empty;
             this.m_ColumnLabels = columns ?? System.Array.Empty<ColumnLabel>();
         }
+
+        /// <summary>対数（Radial）描画を OFF にしたとき画面の中央に出す説明(日本語・英語)を設定します。空なら出しません。</summary>
+        public void ConfigureRadialOffNote(string note, string noteEnglish)
+        {
+            this.m_RadialOffNote = note ?? string.Empty;
+            this.m_RadialOffNoteEnglish = noteEnglish ?? string.Empty;
+        }
+
+        /// <summary>今の表示言語での、対数描画を OFF にしたときの説明です。</summary>
+        public string LocalizedRadialOffNote =>
+            OmniVerificationUiText.Japanese || string.IsNullOrEmpty(this.m_RadialOffNoteEnglish) ? this.m_RadialOffNote : this.m_RadialOffNoteEnglish;
 
         /// <summary>
         /// 表示言語(日本語・英語)を切り替え、パネルと見出しを作り直します。Editor と Player の両方で使えます
@@ -438,12 +470,97 @@ namespace Omni.Verification
 
         private void OnDisable()
         {
-            this.SetMotionVectorsVisible(false);
+            if (Application.isPlaying)
+            {
+                this.SetMotionVectorsVisible(false);
+            }
             this.DestroyPanel();
+        }
+
+        /// <summary>
+        /// Edit Mode の Game View に、比較列の見出しと説明(と対数描画 OFF の説明)を出します。Play 中はパネルが同じものを出すので何もしません。
+        /// 大きさは Play 中のパネル(1280x720 基準で画面の幅に合わせて拡大)に合わせます。
+        /// </summary>
+        private void OnGUI()
+        {
+            if (Application.isPlaying || Event.current.type != EventType.Repaint)
+            {
+                return;
+            }
+
+            Camera camera = this.GetComponent<Camera>();
+            if (camera == null)
+            {
+                return;
+            }
+
+            float scale = Mathf.Max(0.25f, Screen.width / 1280f);
+            if (s_EditLabelBackground == null)
+            {
+                s_EditLabelBackground = new Texture2D(1, 1) { hideFlags = HideFlags.HideAndDontSave };
+                s_EditLabelBackground.SetPixel(0, 0, new Color(0.1f, 0.1f, 0.1f, 0.7f));
+                s_EditLabelBackground.Apply();
+            }
+            if (s_EditLabelStyle == null)
+            {
+                s_EditLabelStyle = new GUIStyle(GUI.skin.label)
+                {
+                    alignment = TextAnchor.UpperCenter,
+                    wordWrap = true,
+                    richText = false,
+                };
+                s_EditLabelStyle.normal.textColor = Color.white;
+            }
+            s_EditLabelStyle.normal.background = s_EditLabelBackground;
+            s_EditLabelStyle.fontSize = Mathf.RoundToInt(OmniVerificationUiText.BaseFontSize * scale);
+            s_EditLabelStyle.padding = new RectOffset(Mathf.RoundToInt(6 * scale), Mathf.RoundToInt(6 * scale), 2, 2);
+
+            foreach (ColumnLabel column in this.m_ColumnLabels)
+            {
+                if (column.anchor == null || string.IsNullOrEmpty(column.text))
+                {
+                    continue;
+                }
+
+                Vector3 screen = ColumnLabelScreenPoint(column.camera != null ? column.camera : camera, column);
+                if (screen.z <= 0f)
+                {
+                    continue;
+                }
+
+                DrawEditLabel(ColumnLabelText(column), new Vector2(screen.x, Screen.height - screen.y), column.MaxWidth * scale, false);
+            }
+
+            string note = this.LocalizedRadialOffNote;
+            if (!this.RadialEnabled && !string.IsNullOrEmpty(note))
+            {
+                DrawEditLabel(note, new Vector2(Screen.width * 0.5f, Screen.height * 0.5f), 640f * scale, true);
+            }
+        }
+
+        private static void DrawEditLabel(string text, Vector2 point, float maxWidth, bool centered)
+        {
+            var content = new GUIContent(text);
+            float width = Mathf.Min(maxWidth, s_EditLabelStyle.CalcSize(content).x + 1f);
+            float height = s_EditLabelStyle.CalcHeight(content, width);
+            float top = centered ? point.y - height * 0.5f : point.y - height;
+            GUI.Label(new Rect(point.x - width * 0.5f, top, width, height), content, s_EditLabelStyle);
         }
 
         private void LateUpdate()
         {
+            if (!Application.isPlaying)
+            {
+                return;
+            }
+
+            if (this.m_RadialOffLabel != null)
+            {
+                this.m_RadialOffLabel.style.display = !this.RadialEnabled && !string.IsNullOrEmpty(this.LocalizedRadialOffNote)
+                    ? DisplayStyle.Flex
+                    : DisplayStyle.None;
+            }
+
             if (this.m_ColumnElements.Count == 0)
             {
                 return;
@@ -607,12 +724,31 @@ namespace Omni.Verification
                 element.style.paddingRight = 6;
                 element.style.fontSize = OmniVerificationUiText.BaseFontSize;
                 element.style.whiteSpace = WhiteSpace.Normal;
-                element.style.maxWidth = 320;
+                element.style.maxWidth = column.MaxWidth;
                 element.style.unityTextAlign = TextAnchor.UpperCenter;
                 element.style.display = DisplayStyle.None;
                 root.Add(element);
                 this.m_ColumnElements.Add(element);
             }
+
+            // 対数描画を OFF にしたときの説明(画面の中央)。表示は LateUpdate が切り替える。
+            this.m_RadialOffLabel = new Label(this.LocalizedRadialOffNote);
+            this.m_RadialOffLabel.pickingMode = PickingMode.Ignore;
+            this.m_RadialOffLabel.style.position = Position.Absolute;
+            this.m_RadialOffLabel.style.left = new Length(25f, LengthUnit.Percent);
+            this.m_RadialOffLabel.style.width = new Length(50f, LengthUnit.Percent);
+            this.m_RadialOffLabel.style.top = new Length(40f, LengthUnit.Percent);
+            this.m_RadialOffLabel.style.color = Color.white;
+            this.m_RadialOffLabel.style.backgroundColor = new Color(0.1f, 0.1f, 0.1f, 0.8f);
+            this.m_RadialOffLabel.style.paddingLeft = 10;
+            this.m_RadialOffLabel.style.paddingRight = 10;
+            this.m_RadialOffLabel.style.paddingTop = 8;
+            this.m_RadialOffLabel.style.paddingBottom = 8;
+            this.m_RadialOffLabel.style.fontSize = OmniVerificationUiText.BaseFontSize;
+            this.m_RadialOffLabel.style.whiteSpace = WhiteSpace.Normal;
+            this.m_RadialOffLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
+            this.m_RadialOffLabel.style.display = DisplayStyle.None;
+            root.Add(this.m_RadialOffLabel);
 
             this.m_RadialButton = CreateButton(RadialButtonName, () => this.SetRadialEnabled(!this.RadialEnabled));
             OmniVerificationUiText.AttachHelp(this.m_RadialButton, OmniVerificationUiText.RadialHelp);
@@ -795,6 +931,11 @@ namespace Omni.Verification
 
         private void Update()
         {
+            if (!Application.isPlaying)
+            {
+                return;
+            }
+
             Keyboard keyboard = Keyboard.current;
             if (keyboard != null && keyboard.hKey.wasPressedThisFrame)
             {
