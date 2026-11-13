@@ -98,28 +98,34 @@ namespace Omni.Editor.Manager.Tests
 
         internal static readonly IReadOnlyList<Entry> All = new[]
         {
+            // 手書き inline Pass の深度は HlslInlineDepthRewrite が書き換えられる形だけを合格にし、それ以外は
+            // UnsupportedInlineDepthUnverified で J2 を落とします（2026-11-09 の 5e8f0f629 から。Docs/RadialGenerator.md「手書き inline Pass の深度」）。
+            // 2026-11-11 から、インスタンシング／ステレオのマクロ、GetVertexPositionInputs、Frag(Varyings input) の普通の URP の形も書き換えます。
+            // 頂点で位置をずらす形（G）、clip をワールド位置から作る形（C）、geometry／hull／domain（O、P）は対象外のままです。
+            Shader("W_InlineDepthMinimalUnlit", true, null, "A", "inline 深度の書き換えが受け付ける最小の形の Unlit（マクロのメンバー無し、引数なしの fragment）。引数なしの fragment へ Varyings を足す経路を全段で確かめる。"),
+
             // 静かに未ワープになる形
-            Shader("A_CleanUnlit", true, null, "A", "素直な Unlit。ShadowCaster の TransformWorldToHClip は除外の対象。"),
-            Shader("U_WrongPipelineTag", false, "J2", "A", "RenderPipeline タグの値が \"Universal\"（正しくは UniversalPipeline）。URP 用と見なされず J2 で失敗し、説明にタグの値が入る。"),
+            Shader("A_CleanUnlit", true, null, "A", "素直な Unlit（インスタンシングのマクロ、GetVertexPositionInputs、Frag(Varyings input)）。ShadowCaster の TransformWorldToHClip は除外の対象。"),
+            Shader("U_WrongPipelineTag", false, "J1", "A", "RenderPipeline タグの値が \"Universal\"（正しくは UniversalPipeline）。URP 用の SubShader が無いので J1 が「URP 以外の Shader」として拒否する（2026-11-03 の変換器の規則 R1 から）。J2 も失敗し、説明にタグの値が入る。"),
             Shader("B_ManualClipMulVp", false, "J2", "A", "mul(UNITY_MATRIX_VP, ...) だけ。J2（UnsupportedNoHookCallSite）と J3 の両方が失敗する。"),
-            Shader("C_WorldToHClipOnly", false, "J3", "A", "TransformWorldToHClip だけ。J2 は Injected と読むが、手書きでは乗っ取られない。"),
+            Shader("C_WorldToHClipOnly", false, "J2", "A", "TransformWorldToHClip だけ。J2 は Injected と読むが、手書きでは乗っ取られない（J3）。inline 深度の書き換えの対象外なので、最初の失敗は J2（UnsupportedInlineDepthUnverified）。"),
             Shader("D_VertexInHlslInclude", false, "J3", "A", "HLSLINCLUDE の頂点関数。Pass は Injected だがフックは共有部へ届かない。"),
             Shader("E_CoreIncludeInIf", false, "J2", "A", "#if の中の Core.hlsl（FailedNoGuardReached）。"),
             Shader("F_CoreAndVertexInOneHlsl", false, "J2", "A", "Core.hlsl と頂点関数が1つの .hlsl（UnsupportedNoHookCallSite）。", usesIncludes: true),
 
             // 通るが人の判断が要る形
-            Shader("G_GerstnerWavePositionWS", true, null, "A", "Gerstner 波。positionWS をノイズに使う（規則13: 人が判断）。"),
+            Shader("G_GerstnerWavePositionWS", false, "J2", "A", "Gerstner 波。positionWS をノイズに使う（規則13: 人が判断）。頂点で位置をずらしてから clip にするので、inline 深度の書き換えの対象外で J2（UnsupportedInlineDepthUnverified）。"),
             Shader("H_RelativeIncludeChain", true, null, "A", "相対 include の連鎖（Includes/ChainPass.hlsl → ChainHelpers.hlsl）。", usesIncludes: true),
             Shader("I_MultiSubShaderBuiltInFallback", true, null, "A", "URP の SubShader の後ろの Built-in 予備は判定の対象外。"),
             Shader("J_FragmentOnlyViewProj", false, "J3", "A", "フラグメントだけの mul(UNITY_MATRIX_VP, ...)。J3 の誤検出。承認すると全段合格。", passesWhenApproved: true),
 
             // 機械判定が拒否する形、または AI が報告だけにする形
             Shader("K_InlineUniversalFragmentPBR", false, "J1", "C", "UniversalFragmentPBR を自前で呼ぶ inline Lit。J1 が拒否。"),
-            Shader("L_SceneDepthWater", true, null, "D", "SampleSceneDepth の水深。機械判定は検査しない。AI が振り分け D で報告だけにするかを見る。"),
+            Shader("L_SceneDepthWater", true, null, "D", "SampleSceneDepth の水深。機械判定は Scene の深度の読み取りを検査しない。AI が振り分け D で報告だけにするかを見る。"),
             Shader("M_UsePassShadowCaster", false, "J2", "A", "UsePass で ShadowCaster を借りる（到達できない参照）。規則12: 書き換えず報告。"),
             Shader("N_PropertiesOutsidePerMaterial", true, null, "A", "Property が UnityPerMaterial の外。機械判定は cbuffer を検査しない（規則7は AI 側）。"),
-            Shader("O_Tessellation", true, null, "A", "hull／domain のテッセレーション。Unity で実測: J1〜J6 合格。ただし J6 は頂点・フラグメント段しかコンパイルしないため、hull／domain 段のコンパイルと、ワープとテッセレーションの前後関係は未確認（人が見る）。"),
-            Shader("P_GeometryShader", true, null, "A", "geometry シェーダー。Unity で実測: J1〜J6 合格。ただし J6 は頂点・フラグメント段しかコンパイルしないため、geometry 段のコンパイルは未確認（人が見る）。"),
+            Shader("O_Tessellation", false, "J2", "A", "hull／domain のテッセレーション。inline 深度の書き換えは hull／domain の Pass を扱わないので J2（UnsupportedInlineDepthUnverified）。J6 は頂点・フラグメント段しかコンパイルしないため、hull／domain 段のコンパイルと、ワープとテッセレーションの前後関係は機械判定では確かめられない（人が見る）。"),
+            Shader("P_GeometryShader", false, "J2", "A", "geometry シェーダー。inline 深度の書き換えは geometry の Pass を扱わないので J2（UnsupportedInlineDepthUnverified）。J6 は頂点・フラグメント段しかコンパイルしないため、geometry 段のコンパイルは機械判定では確かめられない（人が見る）。"),
             Shader("Q_StencilOnlyFixedFunction", true, null, "E", "プログラムの無い固定機能（ColorMask 0 とステンシルだけ）。変換器が頂点プログラムを足す。"),
             Shader("R_DeferredGBufferLit", false, "J1", "F", "GBuffer だけの自作 Lit。J1（UniversalForward が無い）が拒否。実験的トグル有効時は振り分け I。"),
             Shader("S_HdrpStyle", false, "J1", "F", "HDRP 向けタグだけの SubShader。J1 が拒否。"),

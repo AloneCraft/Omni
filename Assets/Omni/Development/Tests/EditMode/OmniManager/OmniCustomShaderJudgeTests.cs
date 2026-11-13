@@ -360,6 +360,8 @@ namespace Omni.Editor.Manager.Tests
 
         private const string CoreInclude = "#include \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl\"";
 
+        // 手書き inline Pass の深度の書き換え（HlslInlineDepthRewrite）が受け付ける形です。
+        // 書き換えられない形は UnsupportedInlineDepthUnverified で J2 が失敗します（EvaluatePasses で確かめる）。
         private const string VertexBody =
             CoreInclude + "\nstruct A { float4 positionOS : POSITION; };\nstruct V { float4 positionCS : SV_POSITION; };\n" +
             "V Vert(A i) { V o; o.positionCS = TransformObjectToHClip(i.positionOS.xyz); return o; }\nhalf4 Frag(V i) : SV_Target { return 1; }";
@@ -384,6 +386,14 @@ namespace Omni.Editor.Manager.Tests
                 OmniJudgeReport report = EvaluateJ2("Shader \"J/Inline\" { SubShader { " + tag + Pass("UniversalForward") + Pass("ShadowCaster") + "} }");
                 Assert.That(report.stages.Single().ok, Is.True, Describe(report));
                 Assert.That(report.passes.Select(pass => pass.outcome), Is.EqualTo(new[] { "Injected", "SkippedByLightMode" }));
+            }
+            {
+                // 頂点で位置を変えてから clip にする形: 頂点は注入できても深度を書き換えられないので失敗（fail closed）
+                string scaled = VertexBody.Replace("TransformObjectToHClip(i.positionOS.xyz)", "TransformObjectToHClip(i.positionOS.xyz * 2)");
+                OmniJudgeReport report = EvaluateJ2("Shader \"J/Inline\" { SubShader { " + tag + Pass("UniversalForward", scaled) + "} }");
+                Assert.That(report.stages.Single().ok, Is.False, Describe(report));
+                Assert.That(report.passes.Select(pass => pass.outcome), Does.Contain("UnsupportedInlineDepthUnverified"), Describe(report));
+                StringAssert.Contains("UnsupportedInlineDepthUnverified", report.stages.Single().detail);
             }
             {
                 // ShadowCaster と Meta だけ: 注入した Pass が無いので失敗

@@ -633,7 +633,8 @@ public static class OmniOpenEditorAutomation
                         "Omni.Logical.LinearReferenceMeshRendererSelfCenteredPickingTests", "Omni.Logical.RenderPoseTests",
                         "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests", "Omni.Editor.Manager.Tests.VersionedShaderConverterTests", "Omni.Editor.Manager.Tests.HandwrittenRadialVaryingGpuTests",
                         "Omni.Editor.Manager.Tests.GraphRadialContractTests", "Omni.Editor.Manager.Tests.UpstreamContractTests",
-                        "Omni.Editor.Manager.Tests.RadialDepthTargetTests", "Omni.SolarSystem.Tests.SolarSystemShadingTests",
+                        "Omni.Editor.Manager.Tests.RadialDepthTargetTests", "Omni.Editor.Manager.Tests.RadialInlineDepthTests",
+                        "Omni.Editor.Manager.Tests.RadialInlineDepthGpuTests", "Omni.SolarSystem.Tests.SolarSystemShadingTests",
                         "Omni.CosmicScale.Tests.CosmicScaleShaderTests", "Omni.Asteria.Tests.AsteriaStreetDepthGateTests" });
                 return;
             }

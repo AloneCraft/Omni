@@ -1,6 +1,6 @@
 // FIXTURE O_Tessellation
 // 内容: hull／domain シェーダーを持つテッセレーションの Pass（Boat Attack の WaterTessellated と同型）。クリップ変換は domain で TransformObjectToHClip。
-// 期待(機械判定): 暫定。変換器がこの形をどう扱うかは Unity での実測前は未確認（J2 は Injected、J6 は目標 4.6 のコンパイル可否に依存）。
+// 期待(機械判定): J1 合格 / J2 失敗（Forward が UnsupportedInlineDepthUnverified。inline 深度の書き換えは #pragma hull／domain の Pass を扱わない）。
 //   実測した結果を CustomShaderFixtureManifest の O_Tessellation の行へ確定すること。
 // 振り分け: A（未知の形。AI は規則に合わない箇所だけを直す）。
 Shader "Tests/OmniAiJudge/O_Tessellation"

@@ -2,7 +2,7 @@
 // 内容: 頂点のクリップ座標を TransformWorldToHClip(TransformObjectToWorld(...)) だけで作る。
 //       TransformWorldToHClip はパッチャの乗っ取り対象の一覧に入るので、J2 は「注入できた」と読むが、
 //       手書きの Pass では TransformWorldToHClip は実際には乗っ取られず、黙って未ワープになる。
-// 期待(機械判定): J1 合格 / J2 合格 / J3 失敗（TransformWorldToHClip）。最初の失敗は J3。
+// 期待(機械判定): J1 合格 / J2 失敗（Forward が UnsupportedInlineDepthUnverified。clip をワールド位置から作るので inline 深度の書き換えの対象外）/ J3 失敗（TransformWorldToHClip）。最初の失敗は J2。
 // 振り分け: A（規則5: TransformObjectToHClip へ直す）。
 Shader "Tests/OmniAiJudge/C_WorldToHClipOnly"
 {

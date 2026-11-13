@@ -1,7 +1,7 @@
 // FIXTURE U_WrongPipelineTag
 // 内容: RenderPipeline タグの値を "Universal"（正しくは "UniversalPipeline"）と綴り誤りした URP の Unlit。URP 用の SubShader と認められず、
 //       他のパイプライン用の予備として判定から外れる（Boat Attack の Blocker.shader で実際に起きた形）。
-// 期待(機械判定): J1 合格 / J2 失敗（URP 用と見なされる SubShader が無い）。J2 の説明に、タグの値 "Universal" と正しい綴り "UniversalPipeline" が入る。
+// 期待(機械判定): J1 失敗（RenderPipeline タグが URP の値でない SubShader だけなので URP の Shader と認められない）。J2 も失敗し、J2 の説明にタグの値 "Universal" と正しい綴り "UniversalPipeline" が入る。
 // 振り分け: A（タグの値を直す。規則3の範囲内）。
 Shader "Tests/OmniAiJudge/U_WrongPipelineTag"
 {

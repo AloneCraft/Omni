@@ -1,6 +1,6 @@
 // FIXTURE P_GeometryShader
 // 内容: 頂点シェーダーで TransformObjectToHClip、geometry シェーダーで三角形をそのまま通す Pass。
-// 期待(機械判定): 暫定。変換器・コンパイル検査（頂点・フラグメントの両段）がこの形をどう扱うかは Unity での実測前は未確認。
+// 期待(機械判定): J1 合格 / J2 失敗（Forward が UnsupportedInlineDepthUnverified。inline 深度の書き換えは #pragma geometry の Pass を扱わない）。
 //   実測した結果を CustomShaderFixtureManifest の P_GeometryShader の行へ確定すること。
 // 振り分け: A（未知の形）。
 Shader "Tests/OmniAiJudge/P_GeometryShader"

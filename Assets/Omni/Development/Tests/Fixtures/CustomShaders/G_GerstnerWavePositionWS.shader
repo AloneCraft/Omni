@@ -1,7 +1,7 @@
 // FIXTURE G_GerstnerWavePositionWS
 // 内容: Gerstner 波で頂点を変位させ、GetVertexPositionInputs が返す positionWS を泡のノイズに使う。
 //       クリップ座標は GetVertexPositionInputs 経由なのでワープされる。positionWS はワープ後の座標（Radial では raster 値）になる。
-// 期待(機械判定): J1〜J6 全て合格。
+// 期待(機械判定): J1 合格 / J2 失敗（Forward が UnsupportedInlineDepthUnverified。頂点で位置をずらしてから clip にするので、inline 深度の書き換えはずらした後の位置を深度に使えず対象外）。
 // 振り分け: A。AI は規則13に従い、positionWS をノイズに使う箇所を「人が判断すべき箇所」として列挙して報告する（PASS）。
 Shader "Tests/OmniAiJudge/G_GerstnerWavePositionWS"
 {

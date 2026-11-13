@@ -4,7 +4,7 @@ Git から取得した環境で配布 Core を試す場合は、[クリーン取
 
 Radial深度統合の非入力Gateは `Tools/Invoke-OmniOpenEditorCommand.ps1 -Command run-radial-depth-unification-tests`。Core、URP/Graph生成、手書きshader、実MimasのForward/DepthOnly/DepthNormals/Equal、無効w/非有限値、Picking/MPB、デモのshader契約を検査する。`run-log-depth-tests` が含む実OS入力のScene View試験は別Gateであり、このコマンドの成功から実入力の成功を推定しない。Windows/WebGPUの最小Playerは `Development/Verification/DepthAcceptance` の所有RT fixtureを隔離projectでビルドし、`RADIAL_DEPTH_RESULT` と画像で受け入れる。
 
-手書き inline Pass の深度書換えと未検証診断の回帰は `run-editmode-tests:Omni.Editor.Manager.Tests.RadialInlineDepthTests`。変換と診断の単体確認であり、実画像・影・対象表示や Player の受入とは別です。
+手書き inline Pass の深度書換えと未検証診断の回帰は `run-editmode-tests:Omni.Editor.Manager.Tests.RadialInlineDepthTests`（変換と診断の単体確認）と `run-editmode-tests:Omni.Editor.Manager.Tests.RadialInlineDepthGpuTests`（変換した普通の URP の形と最小の形を Radial で描き、深度バッファが一致し対象物が写ることと、書き換えない対照の深度が違うことを確かめる）。どちらも `run-radial-depth-unification-tests` に含まれます。影や Player の受入とは別です。
 
 Grass の開始前拒否と要求状態の回帰は `run-editmode-tests:Omni.Editor.Manager.Tests.GrassSwitchPreflightTests`。実 Grass の生成・描画・復元・Player の受入は別途必要です。
 
