@@ -145,7 +145,7 @@
    - 1 つ目: 新方式。対象のパスに `#pragma use_dxc` と `#pragma require barycentrics` を付け、新方式の HLSL を読む。
    - 2 つ目: 今の方式（今の生成物そのまま）。
    - Unity は、動かせる最初の SubShader を選ぶ。3 頂点の値を読めない環境（WebGPU、古い GPU）では 1 つ目が使えないので、自動で 2 つ目（今の方式）になる。WebGPU の Player は今と同じ見え方のまま。
-3. 新方式の HLSL は、変換器が今の生成物から作る（段階 1 の `Tools/Make-FacePlaneVerificationShaders.py` で手で書いた書き換えを、`HlslRadialDepthRewrite` の規則として一般化する）。
+3. 新方式の HLSL は、変換器が今の生成物から作る。（実装の場所: `HlslSidecarMaterializer.MaterializeRadialLighting` が今の写しを作った後に、対象の 10 個だけ `HlslRadialFacePlaneRewrite` で新方式の写しを別のパスへ作る。古い写しの検出（`OmniShaderGenerator.IsPassFileSidecarStale`）も新方式の写しを見る。SubShader の複製は `OmniShaderPatcher.Patch` の最後に行う。書き換えの目印は、深度の書き換えが自分で入れた行（`omniDepthPositionOS` の宣言・代入・`OmniRadialResolveFragmentDepth`）なので、元の URP の書き方に依存しない）。（段階 1 の `Tools/Make-FacePlaneVerificationShaders.py` で手で書いた書き換えを、`HlslRadialDepthRewrite` の規則として一般化する）。
    - 頂点: 物体座標、Logical のカメラ相対位置、UV、法線、接線を補間なしで渡す。ラスタの奥行きを 0.5w に固定する（近い面で切らない）。
    - 画素: 3 頂点の値から面と視線の交点を求め、奥行き（SV_Depth）、照明の位置、視線、UV、法線、接線を作る。交点が作れない画素は描かない。
 4. BRG 用の版: BRG の生成器が Radial 用のシェーダーから作るので、2 つの SubShader を持つ元から正しく写せるかを確かめる（写せない場合は生成器を直す）。
@@ -162,7 +162,7 @@
 
 ### 未決事項
 
-- [ ] ほかのセッションが `HlslRadialDepthRewrite.cs` を未コミットで書き換えている（自作シェーダーの inline depth、2026-11-11 から）。その作業を先に終えてもらうか、こちらを別のファイルに分けて進めるか。
+- [x] ほかのセッションの未コミットの `HlslRadialDepthRewrite.cs` の変更: 枝 `claude/dazzling-shirley-975c39`（2 件コミット済み、試験合格）の写しだったので、2026-11-13 に取り込んだ（ca027037d）。新方式の規則は、別のファイル `HlslRadialFacePlaneRewrite.cs` に書く。
 - [ ] 第 1 弾の対象（上の 10 個）でよいか。
 
 ## 合意状態
