@@ -323,6 +323,14 @@ namespace Omni.Logical
         }
 
         /// <summary>
+        /// 最近接偶数の倍精度値への変換を試みます(回転の成分は |value| &lt; 2 なので常に成功します)。
+        /// </summary>
+        public bool TryToDouble(out double result)
+        {
+            return Omni.Logical.BitUtility.TryToDouble(Raw.Widen(), FractionalBits, out result);
+        }
+
+        /// <summary>
         /// 1.0（Raw = 2^FractionalBits）を構築します。
         /// FractionalBits は 128-2 なので、符号ビットの1つ下に必ず収まります。
         /// </summary>

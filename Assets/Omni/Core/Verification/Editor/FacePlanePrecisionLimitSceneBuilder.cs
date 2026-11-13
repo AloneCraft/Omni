@@ -67,7 +67,7 @@ namespace Omni.Verification.Editor
         {
             ("NearestVertex", "段階 B の前: 最も近い頂点から測る(紫)", "Before stage B: from the nearest vertex (purple)",
                 "Hidden/OmniVerification/FacePlaneNearestVertexLit", new Color(0.62f, 0.35f, 0.95f, 1f)),
-            ("ObjectSpace", "今の製品: 物体座標で測る(青)", "Product: measured in object space (blue)", null, new Color(0.2f, 0.5f, 1f, 1f)),
+            ("ObjectSpace", "最新(今の製品): 物体座標で測る(青)", "Newest (product): measured in object space (blue)", null, new Color(0.2f, 0.5f, 1f, 1f)),
         };
 
         private static readonly (string Japanese, string English)[] MethodNotes =
@@ -92,10 +92,10 @@ namespace Omni.Verification.Editor
                 ("段 2: 頂点を 10⁴・10⁶ m ずらした Mesh は正しい。10⁸・10¹⁰ m は描かれない(左右とも。float の刻みが 8 m・1 km で、太さ 0.8 m が潰れる)",
                     "Row 2: meshes shifted by 10^4 and 10^6 m are correct. 10^8 and 10^10 m are not drawn (both sides; the float step of 8 m and 1 km " +
                     "collapses the 0.8 m width)"),
-                ("段 3: 10⁶ m は近くでも正しい。10⁹ m は 16 m 離れると見え、4 m まで近づくと消える(左右とも。原因は未特定。頂点の段階で、" +
-                    "長さ方向の大きな値に太さが埋もれると推測)",
-                    "Row 3: 10^6 m is correct even up close. 10^9 m shows from 16 m but disappears at 4 m (both sides; cause not identified, " +
-                    "presumably the width is lost under the large length values at the vertex stage)"),
+                ("段 3: 10⁶・10⁹ m は離れていれば描かれる。10¹² m 以上は既定の視点でも描かれない(右の正解の見本には出る)。" +
+                    "10⁹ m に 4 m まで近づくと画面を覆う(頂点の float の誤差で被覆がはみ出す)",
+                    "Row 3: 10^6 and 10^9 m are drawn from a distance. 10^12 m and longer are not drawn even from the default view " +
+                    "(they appear in the reference on the right). Within 4 m of 10^9 m the pillar covers the screen (vertex float error spreads the coverage)"),
             },
             {
                 ("段 1: 10²¹ m まで正しい(物体座標なら、長さ方向の値が面までの距離に入らない)。10²⁴ m は細い線、10²⁷ m は描かれない(左右とも)",
@@ -103,12 +103,15 @@ namespace Omni.Verification.Editor
                     "10^24 m is a thin line and 10^27 m is not drawn (both sides)"),
                 ("段 2: 左と同じ。Mesh のデータの刻みが限界で、物体座標で測っても直らない",
                     "Row 2: same as left. The mesh data's step is the limit; measuring in object space does not help"),
-                ("段 3: 左と同じ。面までの距離より前の、頂点の段階で崩れる",
-                    "Row 3: same as left. It breaks at the vertex stage, before the distance to the face"),
+                ("段 3: 10¹² m 以上は左と同じく描かれない。10⁹ m に 4 m まで近づくと、画面は覆わない(三角形の外の画素を捨てる)が、" +
+                    "見本より細く、地平線より下が欠ける(足りない被覆は足せない)。頂点の段階の限界",
+                    "Row 3: 10^12 m and longer are not drawn, as on the left. Within 4 m of 10^9 m the pillar no longer covers the screen " +
+                    "(pixels outside the triangle are discarded), but it is thinner than the reference and missing below the horizon " +
+                    "(missing coverage cannot be added). A limit of the vertex stage"),
             },
         };
 
-        private const float NoteWidth = 600f;
+        private const float NoteWidth = 400f;
 
         private const string Description =
             "新方式(面と視線の交点)の精度の限界を、破綻する大きさまで並べて比べます。左: 段階 B の前(面までの距離を視点に最も近い頂点から測る)。" +
@@ -197,7 +200,7 @@ namespace Omni.Verification.Editor
         /// 「名前|x|y|z|pitch|yaw」なら、2 台を枠の中の同じ位置・向きへ一時的に置いて撮ります。
         /// </summary>
         public static System.Collections.IEnumerator CaptureRoutine(string name, Action<string> done) =>
-            D05.CaptureSplitRoutine(ScenePath, CameraName, Methods.Length, Path.Combine("Logs", "OmniFacePlanePrecisionLimit"), name, done);
+            D05.CaptureSplitRoutine(ScenePath, CameraName, Methods.Length + 1, Path.Combine("Logs", "OmniFacePlanePrecisionLimit"), name, done);
 
         private static void Populate(Shader[] shaders)
         {
@@ -217,6 +220,7 @@ namespace Omni.Verification.Editor
             var labels = new List<OmniVerificationSceneControls.ColumnLabel>();
             int main = Methods.Length - 1;
             var cameras = new Camera[Methods.Length];
+            var frames = new Transform[Methods.Length];
 
             var sun = new GameObject("Directional Light");
             sun.transform.SetParent(root.transform, false);
@@ -238,8 +242,9 @@ namespace Omni.Verification.Editor
                 frame.SyncUnityTransform();
 
                 Camera camera = D05.CreateCamera(frame.transform, column == main ? CameraName : CameraName + " " + key,
-                    new Rect(column / (float)Methods.Length, 0f, 1f / Methods.Length, 1f), column == main);
+                    ColumnRect(column), column == main);
                 cameras[column] = camera;
+                frames[column] = frame.transform;
 
                 // 地面: チェッカーの板(奥へ 100 km、格子は 1 m)。
                 LogicalTransform groundObject = CreateMeshObject(frame.transform, "Ground " + key, strip, ground,
@@ -301,10 +306,17 @@ namespace Omni.Verification.Editor
                 cameras[column].gameObject.AddComponent<OmniVerificationMirrorCamera>().Source = cameras[main];
             }
 
+            // 一番右: 正解の見本(最新の列と同じ視点から CPU の double で描く)。
+            OmniReferenceColumn.Add(cameras[main], frames[main], CameraName, ColumnRect(Methods.Length), labels, NoteWidth);
+            OmniReferenceColumn.ExcludeReferenceLayerFromOtherCameras();
+
             OmniVerificationSceneControls controls = cameras[main].GetComponent<OmniVerificationSceneControls>();
             controls.ConfigureLabels(Description, DescriptionEnglish, labels.ToArray());
             controls.ConfigureRadialOffNote(RadialOffNote, RadialOffNoteEnglish);
         }
+
+        /// <summary>左から <paramref name="column"/> 番目の画面(方式の列と、一番右の正解の見本)。</summary>
+        private static Rect ColumnRect(int column) => new Rect(column / (float)(Methods.Length + 1), 0f, 1f / (Methods.Length + 1), 1f);
 
         /// <summary>
         /// 目の高さの点 <paramref name="eyePoint"/> を通る柱を置きます。点を Logical の枠(x 軸まわりに傾ける)として置き、

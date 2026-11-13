@@ -149,12 +149,26 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: OmniVerification.Runtime::Omni.Verification.FunctionsVerificationLauncher
   m_Entries:
+  - m_Group: Basics
+    m_ScenePath: Assets/Omni/Core/Verification/Functions/Basics/B01_NearAndFar.unity
+  - m_Group: Basics
+    m_ScenePath: Assets/Omni/Core/Verification/Functions/Basics/B02_FarFromOrigin.unity
+  - m_Group: Basics
+    m_ScenePath: Assets/Omni/Core/Verification/Functions/Basics/B03_DepthFighting.unity
+  - m_Group: Basics
+    m_ScenePath: Assets/Omni/Core/Verification/Functions/Basics/B04_FarPicking.unity
+  - m_Group: Basics
+    m_ScenePath: Assets/Omni/Core/Verification/Functions/Basics/B05_FarLighting.unity
   - m_Group: Depth
     m_ScenePath: Assets/Omni/Core/Verification/Functions/Depth/D02_EyePlaneStraddling.unity
   - m_Group: Depth
     m_ScenePath: Assets/Omni/Core/Verification/Functions/Depth/D03_DepthPrimingPasses.unity
   - m_Group: Depth
     m_ScenePath: Assets/Omni/Core/Verification/Functions/Depth/D04_HugeFloorLimit.unity
+  - m_Group: Depth
+    m_ScenePath: Assets/Omni/Core/Verification/Functions/Depth/D05_LongTriangleBrg.unity
+  - m_Group: Depth
+    m_ScenePath: Assets/Omni/Core/Verification/Functions/Depth/D06_FacePlanePrecisionLimit.unity
   - m_Group: Diagnostics
     m_ScenePath: Assets/Omni/Core/Verification/Functions/Diagnostics/Omni_EditorSceneView.unity
   - m_Group: Functions
@@ -175,6 +189,20 @@ MonoBehaviour:
     m_ScenePath: Assets/Omni/Core/Verification/Functions/Lighting/RealtimeShadows.unity
   - m_Group: Lighting
     m_ScenePath: Assets/Omni/Core/Verification/Functions/Lighting/ReflectionProbes.unity
+  - m_Group: Lighting
+    m_ScenePath: Assets/Omni/Core/Verification/Functions/Lighting/VirtualShadows.unity
+  - m_Group: RenderingCoverage
+    m_ScenePath: Assets/Omni/Core/Verification/Functions/RenderingCoverage/DecalAO.unity
+  - m_Group: RenderingCoverage
+    m_ScenePath: Assets/Omni/Core/Verification/Functions/RenderingCoverage/DecalMAOS.unity
+  - m_Group: RenderingCoverage
+    m_ScenePath: Assets/Omni/Core/Verification/Functions/RenderingCoverage/DecalNormalBlend.unity
+  - m_Group: RenderingCoverage
+    m_ScenePath: Assets/Omni/Core/Verification/Functions/RenderingCoverage/DecalNormalReplace.unity
+  - m_Group: RenderingCoverage
+    m_ScenePath: Assets/Omni/Core/Verification/Functions/RenderingCoverage/SixWay.unity
+  - m_Group: RenderingCoverage
+    m_ScenePath: Assets/Omni/Core/Verification/Functions/RenderingCoverage/TerrainVegetation.unity
   - m_Group: Shaders
     m_ScenePath: Assets/Omni/Core/Verification/Functions/Shaders/EarthToMoonStandardComparison.unity
   - m_Group: Shaders/GraphSamples

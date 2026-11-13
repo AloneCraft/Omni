@@ -20,8 +20,9 @@ namespace Omni.Verification.Editor
     /// Omni の基礎を、標準の Unity と並べて見せる Scene(Functions/Basics/B01〜B05)を作ります。
     /// 設計: Docs/refactoring-designs/20261114-0100-omni-basics-comparison-scenes.md
     /// <para>
-    /// 画面を左右に分けます。左は標準の Unity(Logical を持たない普通の Transform と、RadialCamera の無い普通の Camera。Layer 30)、
-    /// 右は Omni(Logical と RadialCamera。Layer 31)。主 Camera(右)を動かすと、左も同じに動きます(<see cref="OmniVerificationMirrorCamera"/>)。
+    /// 画面を 3 つに分けます。左は標準の Unity(Logical を持たない普通の Transform と、RadialCamera の無い普通の Camera。Layer 30)、
+    /// 中は Omni(Logical と RadialCamera。Layer 31)、右は正解の見本(中と同じ視点から CPU の double で描いた絵。<see cref="OmniReferenceColumn"/>)。
+    /// 主 Camera(中)を動かすと、左も同じに動きます(<see cref="OmniVerificationMirrorCamera"/>)。
     /// 左右の枠は同じ位置に重ねて置き、Camera の Culling Mask で自分の列の物だけを映します。
     /// </para>
     /// </summary>
@@ -85,7 +86,7 @@ namespace Omni.Verification.Editor
             int bar = spec.IndexOf('|');
             string scene = bar < 0 ? spec : spec.Substring(0, bar);
             string rest = bar < 0 ? "default" : spec.Substring(bar + 1);
-            return D05.CaptureSplitRoutine(ScenePath(scene), CameraName, 2, Path.Combine("Logs", "OmniBasics"), scene + "-" + rest, done);
+            return D05.CaptureSplitRoutine(ScenePath(scene), CameraName, 3, Path.Combine("Logs", "OmniBasics"), scene + "-" + rest, done);
         }
 
         // --- Scene ごとの中身 -------------------------------------------------------------
@@ -283,7 +284,7 @@ namespace Omni.Verification.Editor
                 light.intensity = 1.1f;
                 light.shadows = SunShadows ? LightShadows.Hard : LightShadows.None;
 
-                Camera omni = D05.CreateCamera(m_Omni.transform, CameraName, new Rect(0.5f, 0f, 0.5f, 1f), true);
+                Camera omni = D05.CreateCamera(m_Omni.transform, CameraName, new Rect(1f / 3f, 0f, 1f / 3f, 1f), true);
                 omni.cullingMask = 1 << OmniLayer;
                 omni.nearClipPlane = Mathf.Max(0.01f, float.Parse(OmniNear, CultureInfo.InvariantCulture));
                 omni.GetComponent<RadialCamera>().nearClip = L.ScalarField.FromString(OmniNear);
@@ -295,7 +296,7 @@ namespace Omni.Verification.Editor
                 standard.clearFlags = CameraClearFlags.SolidColor;
                 standard.backgroundColor = omni.backgroundColor;
                 standard.fieldOfView = omni.fieldOfView;
-                standard.rect = new Rect(0f, 0f, 0.5f, 1f);
+                standard.rect = new Rect(0f, 0f, 1f / 3f, 1f);
                 standard.nearClipPlane = StandardNear;
                 standard.farClipPlane = StandardFar;
                 standard.cullingMask = 1 << StandardLayer;
@@ -312,19 +313,21 @@ namespace Omni.Verification.Editor
                 {
                     new OmniVerificationSceneControls.ColumnLabel("左: 標準の Unity", "Left: standard Unity",
                         StandardAnchor(new Vector3(0f, -3f, 6f)), m_StandardNote.Japanese, m_StandardNote.English)
-                        { camera = standard, width = 560f },
-                    new OmniVerificationSceneControls.ColumnLabel("右: Omni", "Right: Omni",
+                        { camera = standard, width = 400f },
+                    new OmniVerificationSceneControls.ColumnLabel("中: Omni(最新)", "Middle: Omni (newest)",
                         D05.CreateAnchor(m_Omni.transform, "Omni label", new Vector3(0f, -3f, 6f)), m_OmniNote.Japanese, m_OmniNote.English)
-                        { camera = omni, width = 560f },
+                        { camera = omni, width = 400f },
                 };
+                OmniReferenceColumn.Add(omni, m_Omni.transform, CameraName, new Rect(2f / 3f, 0f, 1f / 3f, 1f), labels, 400f);
+                OmniReferenceColumn.ExcludeReferenceLayerFromOtherCameras();
                 OmniVerificationSceneControls controls = omni.GetComponent<OmniVerificationSceneControls>();
                 controls.ConfigureLabels(
-                    "Omni の基礎を、標準の Unity と並べて見せます。左は標準の Unity(普通の Transform と Camera)、右は Omni(Logical と対数の描画)。2 つの画面は同じ配置を同じ位置から映します。",
-                    "Shows an Omni basic next to standard Unity. Left: standard Unity (plain Transforms and Camera). Right: Omni (Logical and logarithmic rendering). Both show the same layout from the same pose.",
+                    "Omni の基礎を、標準の Unity と並べて見せます。左は標準の Unity(普通の Transform と Camera)、中は Omni(Logical と対数の描画)、右は正解の見本(CPU が double で描いた本物の見え方)。3 つの画面は同じ配置を同じ位置から映します。",
+                    "Shows an Omni basic next to standard Unity. Left: standard Unity (plain Transforms and Camera). Middle: Omni (Logical and logarithmic rendering). Right: the reference drawn on the CPU in double precision. All three show the same layout from the same pose.",
                     labels.ToArray());
                 controls.ConfigureRadialOffNote(
-                    "右の列は、対数描画を OFF にすると、原点から遠い物(安全域 1 万 m の外)を描きません。対数描画を ON に戻してください。",
-                    "With logarithmic rendering off, the right column does not draw objects beyond the 10,000 m safe range. Turn logarithmic rendering back on.");
+                    "中の列は、対数描画を OFF にすると、原点から遠い物(安全域 1 万 m の外)を描きません。対数描画を ON に戻してください。",
+                    "With logarithmic rendering off, the middle column does not draw objects beyond the 10,000 m safe range. Turn logarithmic rendering back on.");
             }
 
             private Transform StandardAnchor(Vector3 local)

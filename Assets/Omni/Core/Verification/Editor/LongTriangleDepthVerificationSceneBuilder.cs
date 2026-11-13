@@ -71,7 +71,7 @@ namespace Omni.Verification.Editor
                 new Color(1f, 0.5f, 0.12f, 1f)),
             ("Interpolated", "旧方式 2: 補間した位置から SV_Depth(緑)", "Old 2: SV_Depth from interpolated position (green)",
                 "Hidden/OmniVerification/DepthHistoryInterpolatedLit", new Color(0.25f, 0.8f, 0.3f, 1f)),
-            ("Product", "今の製品: 面と視線の交点(青)", "Product: face plane and view ray (blue)", null, new Color(0.2f, 0.5f, 1f, 1f)),
+            ("Product", "最新(今の製品): 面と視線の交点(青)", "Newest (product): face plane and view ray (blue)", null, new Color(0.2f, 0.5f, 1f, 1f)),
         };
 
         /// <summary>方式の見出しの下に出す短い説明(<see cref="Methods"/> の順)。</summary>
@@ -121,8 +121,8 @@ namespace Omni.Verification.Editor
             },
         };
 
-        /// <summary>方式ごとの説明の塊(見出しの下)の最大の幅(1280x720 基準)。画面の 3 分の 1(約 427)に収める。</summary>
-        private const float NoteWidth = 410f;
+        /// <summary>方式ごとの説明の塊(見出しの下)の最大の幅(1280x720 基準)。画面の 4 分の 1(320)に収める(方式 3 列と正解の見本)。</summary>
+        private const float NoteWidth = 300f;
 
         private const string RadialOffNote =
             "この Scene は原点から約 32 万 km にあります。Omni は、原点から 1 万 m(安全域)を超えた物を標準描画では描かず、" +
@@ -218,15 +218,15 @@ namespace Omni.Verification.Editor
         }
 
         /// <summary>
-        /// D05 を開き、3 台の Camera を Edit Mode で描いて PNG に保存します(Scene BRG で描く。見出しの文字は Play 中の UI なので写りません)。
+        /// D05 を開き、4 台の Camera(方式 3 列と正解の見本) を Edit Mode で描いて PNG に保存します(Scene BRG で描く。見出しの文字は Play 中の UI なので写りません)。
         /// 保存先: Logs/OmniLongTriangleDepth/&lt;名前&gt;.png
         /// </summary>
         /// <param name="name">
-        /// 保存する名前。「名前|x|y|z|pitch|yaw」の形なら、3 台の Camera を枠の中の同じ位置(m)・向き(度)へ一時的に置いて撮り、
+        /// 保存する名前。「名前|x|y|z|pitch|yaw」の形なら、方式の Camera を枠の中の同じ位置(m)・向き(度)へ一時的に置いて撮り、
         /// 撮った後に元へ戻します(長い柱の側面に近づいた視点の比較用)。
         /// </param>
         public static System.Collections.IEnumerator CaptureRoutine(string name, Action<string> done) =>
-            CaptureSplitRoutine(ScenePath, CameraName, Methods.Length, Path.Combine("Logs", "OmniLongTriangleDepth"), name, done);
+            CaptureSplitRoutine(ScenePath, CameraName, Methods.Length + 1, Path.Combine("Logs", "OmniLongTriangleDepth"), name, done);
 
         /// <summary>
         /// 画面を分けた検証 Scene(D05・D06)を開き、名前が <paramref name="cameraName"/> で始まる Camera をすべて Edit Mode で描いて
@@ -259,6 +259,8 @@ namespace Omni.Verification.Editor
                     throw new InvalidOperationException("撮影の向きを Logical へ変換できませんでした。");
                 for (int i = 0; i < cameras.Length; i++)
                 {
+                    // 正解の見本の列は、最新の列の Camera の視点で描くので動かさない。
+                    if (cameras[i].GetComponent<Reference.OmniReferenceView>() != null) continue;
                     if (poses[i] == null)
                     {
                         cameras[i].transform.localPosition = new Vector3(Part(1), Part(2), Part(3));
@@ -283,6 +285,14 @@ namespace Omni.Verification.Editor
                 {
                     // Scene BRG の準備(BRG 版の Shader・材質の生成)と、最初の数枚の描画を待つ。
                     yield return OmniVerificationEditorRoutine.Frames(20);
+                    // 正解の見本は、撮る画素数で描き終えてから撮る。
+                    int referenceIndex = Array.FindIndex(cameras, candidate => candidate.GetComponent<Reference.OmniReferenceView>() != null);
+                    Reference.OmniReferenceView reference = referenceIndex >= 0 ? cameras[referenceIndex].GetComponent<Reference.OmniReferenceView>() : null;
+                    if (reference != null)
+                    {
+                        Rect area = cameras[referenceIndex].rect;
+                        reference.RenderNow(Mathf.RoundToInt(area.width * width), Mathf.RoundToInt(area.height * height));
+                    }
                     RenderTexture previousActive = RenderTexture.active;
                     try
                     {
@@ -304,7 +314,16 @@ namespace Omni.Verification.Editor
                     Directory.CreateDirectory(directory);
                     string path = Path.Combine(directory, name + ".png");
                     File.WriteAllBytes(path, readback.EncodeToPNG());
-                    done?.Invoke("captured " + Path.GetFullPath(path));
+                    string message = "captured " + Path.GetFullPath(path);
+                    if (reference != null && referenceIndex > 0)
+                    {
+                        Rect Pixels(Rect r) => new Rect(Mathf.Round(r.x * width), Mathf.Round(r.y * height), Mathf.Round(r.width * width), Mathf.Round(r.height * height));
+                        message += "\n" + OmniReferenceColumn.CompareColumns(readback, Pixels(cameras[referenceIndex - 1].rect),
+                            Pixels(cameras[referenceIndex].rect), Path.Combine(directory, name + "-diff.png"));
+                        message += $"\nreference-hit-pixels={reference.LastImage.HitPixels}";
+                        if (!string.IsNullOrEmpty(reference.LastNotes)) message += "\nreference-notes: " + reference.LastNotes.Replace('\n', ';');
+                    }
+                    done?.Invoke(message);
                 }
             }
             finally
@@ -364,8 +383,9 @@ namespace Omni.Verification.Editor
             var labels = new System.Collections.Generic.List<OmniVerificationSceneControls.ColumnLabel>();
             int main = Methods.Length / 2;
             var cameras = new Camera[Methods.Length];
+            var frames = new Transform[Methods.Length];
 
-            // 方式ごとに別の枠へ同じ配置を置き、画面の 3 分の 1 ずつへ映す(左から Methods の順)。
+            // 方式ごとに別の枠へ同じ配置を置き、画面の 4 分の 1 ずつへ映す(左から Methods の順。一番右は正解の見本)。
             for (int column = 0; column < Methods.Length; column++)
             {
                 (string key, string japanese, string english, _, _) = Methods[column];
@@ -388,7 +408,8 @@ namespace Omni.Verification.Editor
                 }
 
                 Camera camera = CreateCamera(frame.transform, column == main ? CameraName : CameraName + " " + key,
-                    new Rect(column / (float)Methods.Length, 0f, 1f / Methods.Length, 1f), column == main);
+                    ColumnRect(column), column == main);
+                frames[column] = frame.transform;
                 cameras[column] = camera;
 
                 // 地面: チェッカーの板(奥へ 100 km、格子は 1 m)。長い三角形の模様と、ほぼ真横から見る面の見本も兼ねる。
@@ -449,10 +470,17 @@ namespace Omni.Verification.Editor
                 cameras[column].gameObject.AddComponent<OmniVerificationMirrorCamera>().Source = cameras[main];
             }
 
+            // 一番右: 正解の見本(最新の列と同じ視点から CPU の double で描く)。
+            OmniReferenceColumn.Add(cameras[Methods.Length - 1], frames[Methods.Length - 1], CameraName, ColumnRect(Methods.Length), labels, NoteWidth);
+            OmniReferenceColumn.ExcludeReferenceLayerFromOtherCameras();
+
             OmniVerificationSceneControls controls = cameras[main].GetComponent<OmniVerificationSceneControls>();
             controls.ConfigureLabels(Description, DescriptionEnglish, labels.ToArray());
             controls.ConfigureRadialOffNote(RadialOffNote, RadialOffNoteEnglish);
         }
+
+        /// <summary>左から <paramref name="column"/> 番目の画面(方式の列と、一番右の正解の見本)。</summary>
+        private static Rect ColumnRect(int column) => new Rect(column / (float)(Methods.Length + 1), 0f, 1f / (Methods.Length + 1), 1f);
 
         private static void CreateRound(Transform frame, PrimitiveType type, string name, Material material, Vector3 center)
         {
