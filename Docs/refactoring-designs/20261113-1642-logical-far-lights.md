@@ -163,6 +163,27 @@ Radial Camera が描く間、Unity の座標は「その Camera の Logical 位�
 - [ ] 2. 祖先を Camera ごとに置き直す負荷（子が多い枠）と、子の Collider・物理への影響。
 - [ ] 3. 段階 2 の作り（E1〜E3 の結果しだい）。
 
+## 進み具合
+
+### 段階 1（2026-11-13）
+
+- 実装: `RadialLightPresentation`（新規、`Assets/Omni/Core/Runtime/Render/`）。`RadialGlobalRenderSystem` が Camera ごとの準備で `RadialCameraPhysicalOrigin.Prepare` の後に呼ぶ。光の一覧は影の判定と同じ走査で集める（`PositionalLights`）。`RadialCameraPhysicalOrigin.Prepare` は、安全域の外にあって Unity の world 位置が 2¹⁶ m より遠い Camera（遠い枠の子）にも元の位置を与える。
+- 試験: `RadialLightPresentationTests`（5 件合格）と `RadialCameraPhysicalOriginTests`（1 件合格）。
+  - 3.19×10⁸ m と 10¹² m の枠で、Camera が原点の近くに来て、光が Camera から Logical の差どおり（誤差 1 mm 未満）の位置に来る。描き終わると元の位置へ戻る。
+  - 別々の遠い枠の 2 台の Camera が、それぞれ自分の光を正しく見る。
+  - 安全域の内側は書き換えない。
+  - Radial でない Camera では、置いた位置を外す。
+- 画面: D05 の枠を基準の前後（3.19×10⁸・3.2×10⁸・3.21×10⁸ m）へ戻した。修正前は左が照らさず、中と右が横の帯になっていた（`Logs/OmniLongTriangleDepth/light-before.png`）。修正後は 3 つとも丸い明かりになった（`light-after.png`）。Scene ビュー（Raster の Camera に合わせた主観）でも丸い明かりになった。
+- 既存の回帰:
+  - `run-logical-projection-regression-test` は 106 合格・8 失敗、`run-brg-resident-regression-tests` は 141 合格・8 失敗。
+  - logical-projection の 8 件（near の同期）は、今回の変更を外しても同じ 8 件が失敗した。
+  - BRG の 8 件は、Shader のコンパイル判定の 3 件と、試験が `SharedCameraPacket` の 8 引数の構築子をリフレクションで探して NullReference になる 5 件。どちらも今回の変更と関係しない箇所（ほかのセッションの未コミットの変更か、前からの失敗）。
+  - `run-radial-depth-unification-tests` は時間切れで結果なし。
+- 未確認・残り:
+  - 利用者の指摘（2026-11-13）: Scene ビューで、今の製品（新方式）の柱が地面の下まで縞になって描かれる視点がある。
+  - 利用者の指摘（2026-11-13）: Scene ビューでは旧方式 1 の柱が 2 本見える（Game ビューは 1 本）。D05 の説明の「手前の面 3 cm」は Game の Camera の値で、Scene ビューの手前の面は別の値と考えられる（未確認）。
+  - 段階 2・3。
+
 ## 合意状態
 
 - 2026-11-13: 利用者が計画（取捨選択、段階 0〜3、後方互換の約束、版別フォルダの決まり）を承認し、この設計書の内容で段階 1 に進むことに合意（「進めて」）。

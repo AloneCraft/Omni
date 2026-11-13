@@ -1438,6 +1438,7 @@ namespace Omni
         /// <summary>収集済み対象を破棄します（テスト用）。</summary>
         public static void ClearAll()
         {
+            RadialLightPresentation.ClearAll();
             RadialCameraPhysicalOrigin.ClearAll();
             RadialLodGroupPresentation.ClearAll();
             RadialVfxRendererRegistry.Clear();
@@ -3470,17 +3471,21 @@ namespace Omni
         private static void OnBeginContextRendering(ScriptableRenderContext context, System.Collections.Generic.List<Camera> cameras)
         {
             RadialCameraPhysicalOrigin.BeginContext(cameras);
+            RadialLightPresentation.BeginContext();
             s_AdditionalShadowLightFrame = -1;
         }
 
         private static void OnEndContextRendering(ScriptableRenderContext context, System.Collections.Generic.List<Camera> cameras)
         {
+            RadialLightPresentation.EndContext();
             RadialCameraPhysicalOrigin.EndContext();
         }
 
         private static void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
         {
             RadialCameraPhysicalOrigin.Prepare(camera);
+            // 遠い場所の Point／Spot を、この Camera の近くへ置く（Camera の元の位置を決めた後、culling の前）。
+            RadialLightPresentation.Prepare(camera, PositionalLights());
             PrepareCamera(context, camera, useOrderedCommandBuffer: true);
         }
 
@@ -4446,6 +4451,14 @@ namespace Omni
         private static bool s_HasShadowedAdditionalLight;
         private static bool s_HasShadowedDirectionalLight;
         private static readonly System.Collections.Generic.List<Light> s_ShadowedAdditionalLights = new();
+        private static readonly System.Collections.Generic.List<Light> s_PositionalLights = new();
+
+        /// <summary>有効な Point／Spot Light の一覧（影の有無によらない）。影の判定と同じフレーム単位の走査を共用します。</summary>
+        internal static System.Collections.Generic.IReadOnlyList<Light> PositionalLights()
+        {
+            HasShadowedAdditionalLight();
+            return s_PositionalLights;
+        }
 
         /// <summary>
         /// 影を落とすSpot／Point Lightの物理的な影響範囲を<paramref name="bounds"/>へ含めます。BRGのgroup-levelの
@@ -4476,6 +4489,7 @@ namespace Omni
         {
             s_AdditionalShadowLightFrame = -1;
             s_ShadowedAdditionalLights.Clear();
+            s_PositionalLights.Clear();
         }
 
         private static bool HasShadowedDirectionalLight()
@@ -4492,10 +4506,15 @@ namespace Omni
             s_HasShadowedAdditionalLight = false;
             s_HasShadowedDirectionalLight = false;
             s_ShadowedAdditionalLights.Clear();
+            s_PositionalLights.Clear();
             Light[] lights = UnityEngine.Object.FindObjectsByType<Light>();
             for (int i = 0; i < lights.Length; i++)
             {
                 Light light = lights[i];
+                if (light != null && light.enabled && (light.type == LightType.Spot || light.type == LightType.Point))
+                {
+                    s_PositionalLights.Add(light);
+                }
                 if (light != null && light.enabled && light.shadows != LightShadows.None &&
                     light.type == LightType.Directional)
                 {
@@ -5034,6 +5053,7 @@ namespace Omni
             RadialCameraProjectionOverrides.Restore(camera);
             RestoreCullingMatrix(camera);
 
+            RadialLightPresentation.RestoreOutsideContext();
             RadialCameraPhysicalOrigin.RestoreOutsideContext();
 
             if (!Application.isPlaying)

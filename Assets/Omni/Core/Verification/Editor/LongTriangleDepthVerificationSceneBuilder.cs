@@ -308,9 +308,9 @@ namespace Omni.Verification.Editor
             {
                 (string key, string japanese, string english, _, _) = Methods[column];
                 LogicalTransform frame = CreateLogical(root.transform, FrameName + " " + key);
-                // 枠は基準の位置から +X へ並べる。基準より手前(3.19e8 m)に置いた枠では点光源が地面を照らさなかった(2026-11-13、
-                // 原因は未調査。シェーダーと描く順には依らない)。奥行きの比較の妨げになるので、基準から先へ並べる。
-                double distance = double.Parse(FarFrameDistance, System.Globalization.CultureInfo.InvariantCulture) + column * FrameSpacing;
+                // 枠は基準の位置の前後に並べる(中央が基準)。遠い枠の点光源は、描く Camera ごとに Camera の近くへ置かれる
+                // (RadialLightPresentation)。以前は 3.19e8 m の枠で点光源が照らさず、照らす枠も横の帯になっていた。
+                double distance = double.Parse(FarFrameDistance, System.Globalization.CultureInfo.InvariantCulture) + (column - main) * FrameSpacing;
                 frame.LocalPosition = new L.Vector3(ParseScalar(distance.ToString("R", System.Globalization.CultureInfo.InvariantCulture)),
                     L.Scalar.Zero, L.Scalar.Zero);
                 frame.SyncUnityTransform();

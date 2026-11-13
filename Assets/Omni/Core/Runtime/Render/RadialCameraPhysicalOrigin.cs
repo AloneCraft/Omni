@@ -19,9 +19,17 @@ namespace Omni{
             }
         }
 
+        /// <summary>
+        /// Unity の Transform が代理（10¹⁸ m 超）の Camera に加え、安全域の外にあって Unity の world 位置が原点から
+        /// 遠い Camera（遠い枠の子。<see cref="Omni.Logical.Transform.SyncUnityTransform"/> は Radial Camera の local を 0 にするだけなので、
+        /// 親が遠いと world も遠いまま）にも、原点の近くの元の位置を与えます。既に置いた Camera は、祖先が動いた後に置き直します
+        /// （<see cref="RadialLightPresentation"/>）。
+        /// </summary>
         internal static void Prepare(Camera camera){
             if(camera==null||!camera.TryGetComponent(out RadialCamera radial)||!radial.enabled||
-                !camera.TryGetComponent(out Omni.Logical.Transform logical)||!logical.IsUnityTransformPlaceholder||
+                !camera.TryGetComponent(out Omni.Logical.Transform logical)||
+                !(logical.IsUnityTransformPlaceholder||logical.IsPoseNeutralizedForFiniteProxy&&
+                    (logical.IsPresentationPlaceholderOwnedBy(s_Owner)||IsFarFromUnityOrigin(camera.transform.position)))||
                 !Omni.Logical.RenderPose.TryResolve(camera.transform,out var pose)||
                 !TryResolveOrigin(in pose.Position,out Vector3 origin)){
                 return;
@@ -30,6 +38,12 @@ namespace Omni{
                 s_Owned.Add(logical);
             }
         }
+
+        /// <summary>元の位置の格子の幅（2^16 m）。Unity の world 位置がこれより遠い Camera は、元の位置を置き直します。</summary>
+        internal const float OriginGridSize=65536f;
+
+        private static bool IsFarFromUnityOrigin(Vector3 position)=>
+            !(Mathf.Abs(position.x)<=OriginGridSize&&Mathf.Abs(position.y)<=OriginGridSize&&Mathf.Abs(position.z)<=OriginGridSize);
 
         /// <summary>2^16幅の最寄り格子を原点とし、rawの小数部と下位整数部だけをfloatへ渡します。</summary>
         internal static bool TryResolveOrigin(in Omni.Logical.Position3 position,out Vector3 origin){
