@@ -304,6 +304,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 原因（推定）: Unity は Light を Logical の物理位置（camera 相対）で native Camera の錐台（far 1000m）と照合する。遠方の物は Radial の写像で far 内に描かれるが、Light は写像されないため錐台外として除外される。
 - Fact（`TestResults/SampleProjects/20261102-r52-farcull-result`、製品は変えずテスト側だけの実験）: Omni の Camera 準備の後に `Camera.cullingMatrix` の far を 1e9m へ広げても（投影は変えない）、1e5m・1e7m の Light は visibleLights から外れたままで照明 0 画素。30m・1e3m の値は広げない場合と同一。Unity の Light の取捨は cullingMatrix の far だけでは決まらない（Camera の farClipPlane 等が関与と推定）ため、「culling の範囲を広げる」だけでは直らない。
 - 未決: 直し方は未設計。候補は (1) 遠い Light に culling 用の範囲内の仮位置を見せ、照明の計算には Omni が物理位置を渡す（Shader 側の対応が必要）、(2) 遠い Light の照明を Omni 側で計算する経路。Directional light は位置と範囲を持たないためこの制限を受けない。
+- Fact（2026-11-13、Omni 本体の D05、Forward+）: Omni は描画の間 near/far を設定し直すため、それより後で `farClipPlane` を 10⁷ m に広げ、`cullingMatrix` も far 10⁷ m の錐台にしても、5 km 先の Point は照らさなかった。光の取捨を広げるだけでは直らない。Forward+ の奥行きの区分けの不一致を疑う（推測）。実験と設計案は `Docs/refactoring-designs/20261113-1642-logical-far-lights.md` の「段階 2」。
 
 ### TERRAIN-VEG-001: Terrain の木・mesh detail・texture／billboard 草の Radial 描画（製品化済み、風の時間項はネイティブとの較正が未実施、2026-11-02）
 
