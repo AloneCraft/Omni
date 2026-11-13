@@ -67,6 +67,57 @@ namespace Omni.Rendering.Radial
             return true;
         }
 
+        /// <summary>
+        /// <see cref="TryEncode"/> と同じ値を、double 2 つ(上位 + 下位。約 106 ビット)で返します。
+        /// CPU で長い三角形を切り出す時(<c>OmniNearPatch</c>)に使います。float 2 つでは、10¹⁸ m を超える物で長さの方向の位置が
+        /// 箱(既定 100 km)より大きくずれ、視点の近くではない所を切り出すため。
+        /// </summary>
+        internal static bool TryEncodeDouble(
+            in Omni.Logical.Matrix3x3 basis,
+            in Omni.Logical.Vector3 objectMinusCenter,
+            out double[] high,
+            out double[] low)
+        {
+            high = new double[3];
+            low = new double[3];
+            if (!TryColumnExponent(basis.M00, basis.M10, basis.M20, out int k0) ||
+                !TryColumnExponent(basis.M01, basis.M11, basis.M21, out int k1) ||
+                !TryColumnExponent(basis.M02, basis.M12, basis.M22, out int k2) ||
+                !Scale(basis.M00, k0, out var m00) || !Scale(basis.M01, k1, out var m01) || !Scale(basis.M02, k2, out var m02) ||
+                !Scale(basis.M10, k0, out var m10) || !Scale(basis.M11, k1, out var m11) || !Scale(basis.M12, k2, out var m12) ||
+                !Scale(basis.M20, k0, out var m20) || !Scale(basis.M21, k1, out var m21) || !Scale(basis.M22, k2, out var m22))
+            {
+                return false;
+            }
+
+            var normalized = new Omni.Logical.Matrix3x3(m00, m01, m02, m10, m11, m12, m20, m21, m22);
+            if (!normalized.TryInverse(out Omni.Logical.Matrix3x3 inverse) ||
+                !Omni.Logical.Vector3.TryNegate(objectMinusCenter, out Omni.Logical.Vector3 centerMinusObject) ||
+                !Omni.Logical.Matrix3x3.TryMultiplyVector(inverse, centerMinusObject, out Omni.Logical.Vector3 scaled))
+            {
+                return false;
+            }
+
+            return TrySplitDouble(scaled.X, k0, out high[0], out low[0]) &&
+                   TrySplitDouble(scaled.Y, k1, out high[1], out low[1]) &&
+                   TrySplitDouble(scaled.Z, k2, out high[2], out low[2]);
+        }
+
+        private static bool TrySplitDouble(in Omni.Logical.Scalar value, int exponent, out double high, out double low)
+        {
+            high = 0.0;
+            low = 0.0;
+            if (!Scale(value, exponent, out Omni.Logical.Scalar full) || !full.TryToDouble(out high) ||
+                !Omni.Logical.Scalar.TryFromDouble(high, out Omni.Logical.Scalar highScalar) ||
+                !Omni.Logical.Scalar.TrySubtract(full, highScalar, out Omni.Logical.Scalar rest) ||
+                !rest.TryToDouble(out low))
+            {
+                return false;
+            }
+
+            return !double.IsNaN(high) && !double.IsInfinity(high) && !double.IsNaN(low) && !double.IsInfinity(low);
+        }
+
         /// <summary>列の長さがおよそ 1 になる 2 の指数 k(列 × 2^k)を返します。</summary>
         private static bool TryColumnExponent(
             in Omni.Logical.Scalar a, in Omni.Logical.Scalar b, in Omni.Logical.Scalar c, out int exponent)

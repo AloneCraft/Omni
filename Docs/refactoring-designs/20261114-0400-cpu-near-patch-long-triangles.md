@@ -117,5 +117,13 @@
   - Inspector（`TransformEditor.DrawNearPatch`）: 「カメラの近くの長い三角形を作り直す」。倍率を変えた時、この物と子で長い三角形を持つ物に自動で付けて Console に知らせる。判定は `OmniNearPatchSystem.NeedsPatch`（Mesh の境界 × 基底の列の長さ。頂点は読まない）。
   - 警告: Editor と開発用ビルドで 2 秒に 1 回、部品の無い長い物を 1 回ずつ警告する。
 - 結果（D06、正解の見本との差。覆いだけ → 覆い + Patch）: 4 m 先の 10⁹ m 9.5% → 8.8%、4 m 先の 10¹² m 17.0% → 9.2%、16 m 先 10¹² m 6.5% → 6.5%、16 m 先 10⁹ m 10.2% → 10.3%、既定の視点 6.3% → 6.3%。D05 5.04%・B02 0.02%・L03 8.3%・L01 14.8% は変わらない。試験 `NearPatchClipperTests` 5 件・`OmniNearPatchDetectionTests` 2 件・`OmniL10nTests` 12 件・face plane の試験・奥行きの Gate 310 件が合格。
-- Geometry Shader の覆いは外さない: 覆いを止めて Patch だけにすると、近くの視点は同じか良い（4 m 先 10⁹ m 8.7%、10¹² m 9.1%）が、既定の視点が 6.3% → 12.1% に悪化した。悪化は 10¹⁸ m 以上の柱（double では切れない長さ）で、覆いが描いていた。覆いを外すには、Logical の精度で切る形が要る（未実装）。
+- Geometry Shader の覆い（その時点）: 覆いを止めて Patch だけにすると、近くの視点は同じか良いが、既定の視点が 6.3% → 12.1% に悪化した。悪化は 10¹⁸ m 以上の柱で、double では切れない長さだった。
 - 未確認・残り: Scene View の Camera（Logical の姿勢を持たない）では Patch を作らない。影と Picking は元の物のまま（Patch は影を落とすが、選択は未対応）。WebGPU の Player では未確認。
+
+## double-double にして Geometry Shader を外した（2026-11-14）
+
+- 切り出しを double 2 つ（double-double、約 106 ビット）にした。視点の物体座標も Logical から double-double で求める（`FacePlaneEyeObject.TryEncodeDouble`。float 2 つでは 10¹⁸ m を超える物で視点の位置が長さの方向へ箱より大きくずれ、視点の近くではない所を切り出した）。箱に届かない三角形を先に落とす判定も、物体座標の法線と R で求める形にした（世界の座標と法線の丸めの積では、10¹⁸ m で面までの距離が数十 m ずれ、届く面まで落とした）。積の誤差は Dekker の分割で求める（Unity の .NET には `Math.FusedMultiplyAdd` が無い）。
+- 結果: `NearPatchClipperTests` で 10⁹〜10²⁷ m の柱の視点の正面を覆う（8 件合格）。D06（覆いなし、Patch だけ）: 4 m 先 10⁹ m 8.8%、4 m 先 10¹² m 9.2%、16 m 先 10⁹ m 10.3%、16 m 先 10¹² m 6.4%、既定の視点 6.1%。すべて「覆い + Patch」と同じか良い。
+- そこで Geometry Shader の覆いを外した: `RadialFacePlane.hlsl` の `OmniFacePlaneNeedsCover`・`OMNI_FACE_PLANE_COVER_GEOMETRY`、変換器の `GeometryPragmas`・`GeometryInstance` を消し、19 個を作り直した。`OmniFacePlaneCapability` は barycentrics（Direct3D 12・Vulkan）だけを見る（`IsSupported`・`Reason` の引数 `geometryShaders` は互換のために残し、見ない）。
+- 確認: face plane・Patch・使える環境の試験、奥行きの Gate 310 件が合格。シェーダーのエラーなし。D05 5.04%・B02 0.02%・L03 8.3%・L01 14.8% は変わらない。
+- 注意: 長い物に `OmniNearPatch` が無いと、視点の近くで被覆が欠けることがある（以前は覆いが自動で補っていた）。Inspector で大きな倍率を入れると自動で付き、付いていない物は Editor と開発用ビルドで警告する。

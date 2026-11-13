@@ -4,15 +4,16 @@ using UnityEngine.Rendering;
 namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
-    /// 新方式(面と視線の交点)と Geometry Shader を使えない環境で、理由が分かる文が返ることを確かめます。
+    /// 新方式(面と視線の交点)を使えない環境で、理由が分かる文が返ることを確かめます(Geometry Shader は 2026-11-14 に外した)。
     /// </summary>
     public sealed class OmniFacePlaneCapabilityTests
     {
         [Test]
-        public void Direct3D12AndVulkanWithGeometryShadersAreSupported()
+        public void Direct3D12AndVulkanAreSupportedWithOrWithoutGeometryShaders()
         {
             Assert.That(OmniFacePlaneCapability.IsSupported(GraphicsDeviceType.Direct3D12, true), Is.True);
             Assert.That(OmniFacePlaneCapability.IsSupported(GraphicsDeviceType.Vulkan, true), Is.True);
+            Assert.That(OmniFacePlaneCapability.IsSupported(GraphicsDeviceType.Direct3D12, false), Is.True);
             Assert.That(OmniFacePlaneCapability.Reason(GraphicsDeviceType.Direct3D12, true, true), Is.Empty);
         }
 
@@ -41,10 +42,9 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(OmniFacePlaneCapability.IsSupported(GraphicsDeviceType.Metal, false), Is.False);
             string webGpu = OmniFacePlaneCapability.Reason(GraphicsDeviceType.WebGPU, false, true);
             StringAssert.Contains("WebGPU", webGpu);
-            StringAssert.Contains("Geometry Shader", webGpu);
+            StringAssert.Contains("barycentrics", webGpu);
             StringAssert.Contains("今の方式", webGpu);
-            StringAssert.Contains("geometry shaders", OmniFacePlaneCapability.Reason(GraphicsDeviceType.Metal, false, false));
-            // Geometry Shader はあるが barycentrics が無い環境(Direct3D 11 など)。
+            StringAssert.Contains("barycentrics", OmniFacePlaneCapability.Reason(GraphicsDeviceType.Metal, false, false));
             StringAssert.Contains("barycentrics", OmniFacePlaneCapability.Reason(GraphicsDeviceType.Direct3D11, true, true));
         }
     }

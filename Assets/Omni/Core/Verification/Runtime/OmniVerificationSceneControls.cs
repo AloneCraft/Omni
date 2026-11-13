@@ -264,7 +264,7 @@ namespace Omni.Verification
         private Label m_RadialOffLabel;
         private Label m_CapabilityLabel;
 
-        [Tooltip("新方式(面と視線の交点)と Geometry Shader を使えない環境で、その理由を画面に出します。")]
+        [Tooltip("新方式(面と視線の交点)を使えない環境で、その理由を画面に出します。")]
         [SerializeField]
         private bool m_ShowFacePlaneCapabilityNote;
         private static GUIStyle s_EditLabelStyle;
@@ -381,7 +381,7 @@ namespace Omni.Verification
 
         /// <summary>対数（Radial）描画を OFF にしたとき画面の中央に出す説明(日本語・英語)を設定します。空なら出しません。</summary>
         /// <summary>
-        /// 新方式(面と視線の交点)と Geometry Shader を使えない環境(WebGPU・Metal など)で、その理由を画面に出すかを設定します
+        /// 新方式(面と視線の交点)を使えない環境(WebGPU・Metal など)で、その理由を画面に出すかを設定します
         /// (長い三角形を比べる D05・D06 で使う。<see cref="Omni.OmniFacePlaneCapability"/>)。
         /// </summary>
         public void ConfigureFacePlaneCapabilityNote(bool show)

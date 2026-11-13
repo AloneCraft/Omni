@@ -245,7 +245,7 @@ namespace Omni
             if (!Omni.Logical.RenderPose.TryResolve(patch.transform, out Omni.Logical.RenderPose pose) ||
                 !pose.TryGetRelative(eye, out Omni.Logical.Vector3 objectMinusEye) ||
                 !TryToDouble(pose.Basis, out double[] basis) ||
-                !Omni.Rendering.Radial.FacePlaneEyeObject.TryEncode(pose.Basis, objectMinusEye, out Vector4 eyeHigh, out Vector4 eyeLow))
+                !Omni.Rendering.Radial.FacePlaneEyeObject.TryEncodeDouble(pose.Basis, objectMinusEye, out double[] eyeHigh, out double[] eyeLow))
                 return false;
 
             var input = new NearPatchClipper.Input
@@ -257,7 +257,8 @@ namespace Omni
                 Triangles = patch.Triangles,
                 TriangleSubmesh = patch.TriangleSubmesh,
                 Basis = basis,
-                EyeObject = new[] { (double)eyeHigh.x + eyeLow.x, (double)eyeHigh.y + eyeLow.y, (double)eyeHigh.z + eyeLow.z },
+                EyeObject = eyeHigh,
+                EyeObjectLow = eyeLow,
                 Reach = patch.Reach,
                 LongEdge = patch.LongEdge,
             };
@@ -294,8 +295,14 @@ namespace Omni
     }
 
     /// <summary>
-    /// 長い三角形を、視点を中心とした箱(一辺 2 × Reach)で double のまま切り出します(Unity に依らない計算。試験から呼ぶ)。
+    /// 長い三角形を、視点を中心とした箱(一辺 2 × Reach)で切り出します(Unity に依らない計算。試験から呼ぶ)。
     /// 出力の頂点は「視点からの世界の相対位置」。法線は基底の逆転置、接線は基底で写す。
+    /// <para>
+    /// 位置は「Mesh の座標 − 視点の物体座標」(R)で持ち、R と世界の相対位置 X = 基底 × R、箱との交点の比を double 2 つ
+    /// (double-double、約 106 ビット)で計算します。double 1 つでは、長さ L の物で交点が長さの方向へ L × 2⁻⁵² ずれ、
+    /// 10¹⁸ m を超えると箱(既定 100 km)の外へ出ました。基底は double の値をそのまま「模型の形」として使います
+    /// (視点の近くでは基底の丸め × R が小さいので、正しい形との差は小さい)。
+    /// </para>
     /// </summary>
     internal static class NearPatchClipper
     {
@@ -309,36 +316,83 @@ namespace Omni
             public int[] TriangleSubmesh;
             /// <summary>行優先の基底(物体座標 → 世界)。</summary>
             public double[] Basis;
-            /// <summary>視点の物体座標(Mesh の座標)。Logical から高い精度で求めた値(<c>FacePlaneEyeObject</c>)。</summary>
+            /// <summary>視点の物体座標(Mesh の座標)の上位。Logical から求める(<c>FacePlaneEyeObject.TryEncodeDouble</c>)。</summary>
             public double[] EyeObject;
+            /// <summary>視点の物体座標の下位(無ければ 0)。</summary>
+            public double[] EyeObjectLow;
             public double Reach;
             public double LongEdge;
         }
 
-        /// <summary>
-        /// 頂点。位置は「Mesh の座標 − 視点の物体座標」で持つ(とても長い物でも、丸めは長さの方向にだけ入り、面の上を滑るだけ)。
-        /// 世界の相対位置(箱で切る値)は、基底を掛けて求める。
-        /// </summary>
+        /// <summary>double-double(Hi + Lo)。</summary>
+        internal readonly struct DD
+        {
+            public readonly double Hi, Lo;
+            public DD(double hi, double lo = 0.0) { Hi = hi; Lo = lo; }
+            public double Value => Hi + Lo;
+
+            private static DD TwoSum(double a, double b)
+            {
+                double s = a + b;
+                double v = s - a;
+                return new DD(s, (a - (s - v)) + (b - v));
+            }
+
+            private static DD QuickTwoSum(double a, double b)
+            {
+                double s = a + b;
+                return new DD(s, b - (s - a));
+            }
+
+            public static DD operator +(DD a, DD b)
+            {
+                DD s = TwoSum(a.Hi, b.Hi);
+                return QuickTwoSum(s.Hi, s.Lo + a.Lo + b.Lo);
+            }
+
+            public static DD operator -(DD a) => new DD(-a.Hi, -a.Lo);
+            public static DD operator -(DD a, DD b) => a + (-b);
+
+            /// <summary>a × b の丸めの誤差(Dekker の分割。FMA の無い環境でも正確)。</summary>
+            private static double ProductError(double a, double b, double p)
+            {
+                const double split = 134217729.0; // 2^27 + 1
+                double ta = split * a, ah = ta - (ta - a), al = a - ah;
+                double tb = split * b, bh = tb - (tb - b), bl = b - bh;
+                return ((ah * bh - p) + ah * bl + al * bh) + al * bl;
+            }
+
+            public static DD operator *(DD a, double b)
+            {
+                double p = a.Hi * b;
+                double e = ProductError(a.Hi, b, p);
+                return QuickTwoSum(p, e + a.Lo * b);
+            }
+
+            public static DD operator *(DD a, DD b)
+            {
+                double p = a.Hi * b.Hi;
+                double e = ProductError(a.Hi, b.Hi, p);
+                return QuickTwoSum(p, e + a.Hi * b.Lo + a.Lo * b.Hi);
+            }
+
+            public static DD operator /(DD a, DD b)
+            {
+                double q1 = a.Hi / b.Hi;
+                DD r = a - b * q1;
+                double q2 = r.Hi / b.Hi;
+                return QuickTwoSum(q1, q2);
+            }
+        }
+
         private struct V
         {
-            public double Rx, Ry, Rz;  // Mesh の座標 − 視点の物体座標
-            public double X, Y, Z;     // 視点からの世界の相対位置(= 基底 × R)
+            public DD Rx, Ry, Rz;      // Mesh の座標 − 視点の物体座標
+            public DD X, Y, Z;         // 視点からの世界の相対位置(= 基底 × R)
             public double B0, B1, B2;  // 元の三角形の重心座標
         }
 
         private static double[] s_Basis;
-
-        /// <summary>double の相対の丸め(2⁻⁵²)。</summary>
-        internal const double MaxDoubleRounding = 2.220446049250313e-16;
-
-        internal static double MaxColumnLength(double[] b)
-        {
-            double c0 = b[0] * b[0] + b[3] * b[3] + b[6] * b[6];
-            double c1 = b[1] * b[1] + b[4] * b[4] + b[7] * b[7];
-            double c2 = b[2] * b[2] + b[5] * b[5] + b[8] * b[8];
-            return Math.Sqrt(Math.Max(c0, Math.Max(c1, c2)));
-        }
-
         private static readonly List<V> s_Poly = new();
         private static readonly List<V> s_Next = new();
 
@@ -350,7 +404,7 @@ namespace Omni
             for (int s = 0; s < indices.Count; s++) indices[s].Clear();
             double[] b = input.Basis;
             double det = b[0] * (b[4] * b[8] - b[5] * b[7]) - b[1] * (b[3] * b[8] - b[5] * b[6]) + b[2] * (b[3] * b[7] - b[4] * b[6]);
-            if (!(Math.Abs(det) > 0.0) || double.IsNaN(det)) return false;
+            if (!(Math.Abs(det) > 0.0) || double.IsNaN(det) || double.IsInfinity(det)) return false;
             // 法線用の逆転置(余因子 / det。向きだけ使うので det の符号だけ効く)。
             double[] cof =
             {
@@ -359,14 +413,13 @@ namespace Omni
                 b[1] * b[5] - b[2] * b[4], b[2] * b[3] - b[0] * b[5], b[0] * b[4] - b[1] * b[3],
             };
             bool mirrored = det < 0.0;
-            // double の丸め(列の長さ × 2⁻⁵²)が 1 m を超える物(長さ約 4.5×10¹⁵ m 超)は、切り出すと長さの方向へ大きくずれるので作らない
-            // (その長さは Geometry Shader の覆いで描く。Logical の精度で切る形は未実装)。
-            if (MaxColumnLength(b) * MaxDoubleRounding > 1.0) return false;
             bool hasNormals = input.Normals != null && input.Normals.Length == input.Positions.Length;
             bool hasTangents = input.Tangents != null && input.Tangents.Length == input.Positions.Length;
             bool hasUvs = input.Uvs != null && input.Uvs.Length == input.Positions.Length;
             double reach = input.Reach, longEdge2 = input.LongEdge * input.LongEdge;
-            double[] e = input.EyeObject;
+            var e = new DD[3];
+            for (int k = 0; k < 3; k++)
+                e[k] = new DD(input.EyeObject[k]) + new DD(input.EyeObjectLow != null ? input.EyeObjectLow[k] : 0.0);
             s_Basis = b;
             int[] tri = input.Triangles;
             for (int t = 0; t + 2 < tri.Length; t += 3)
@@ -377,13 +430,18 @@ namespace Omni
                 V c2 = Make(b, e, input.Positions[i2], 0, 0, 1);
                 // 長い三角形だけ(短い三角形は元の描画で正しい)。
                 if (Dist2(a, c1) <= longEdge2 && Dist2(c1, c2) <= longEdge2 && Dist2(c2, a) <= longEdge2) continue;
-                // 面が箱に届かないものを先に落とす(面までの距離が箱の対角の半分より遠い)。
-                double nx = (c1.Y - a.Y) * (c2.Z - a.Z) - (c1.Z - a.Z) * (c2.Y - a.Y);
-                double ny = (c1.Z - a.Z) * (c2.X - a.X) - (c1.X - a.X) * (c2.Z - a.Z);
-                double nz = (c1.X - a.X) * (c2.Y - a.Y) - (c1.Y - a.Y) * (c2.X - a.X);
+                // 面が箱に届かないものを先に落とす(面までの距離が箱の対角の半分より遠い)。距離は物体座標で求める:
+                // 物体座標の面の向き n、世界の法線 = 余因子 × n / det なので、距離 = |n · R_a| × |det| / |余因子 × n|。
+                // 世界の座標(とても大きい)と法線の丸めの積で求めると、10¹⁸ m の物で距離が数十 m ずれ、届く面まで落とした。
+                double ux = (c1.Rx - a.Rx).Value, uy = (c1.Ry - a.Ry).Value, uz = (c1.Rz - a.Rz).Value;
+                double vx = (c2.Rx - a.Rx).Value, vy = (c2.Ry - a.Ry).Value, vz = (c2.Rz - a.Rz).Value;
+                double ox = uy * vz - uz * vy, oy = uz * vx - ux * vz, oz = ux * vy - uy * vx;
+                double nx = cof[0] * ox + cof[1] * oy + cof[2] * oz;
+                double ny = cof[3] * ox + cof[4] * oy + cof[5] * oz;
+                double nz = cof[6] * ox + cof[7] * oy + cof[8] * oz;
                 double nl = Math.Sqrt(nx * nx + ny * ny + nz * nz);
-                if (!(nl > 0.0)) continue;
-                double planeDistance = Math.Abs(nx * a.X + ny * a.Y + nz * a.Z) / nl;
+                if (!(nl > 0.0) || double.IsInfinity(nl)) continue;
+                double planeDistance = Math.Abs((a.Rx * ox + a.Ry * oy + a.Rz * oz).Value) * Math.Abs(det) / nl;
                 if (planeDistance > reach * 1.7320508075688772) continue;
 
                 s_Poly.Clear();
@@ -400,7 +458,7 @@ namespace Omni
                 int baseIndex = positions.Count;
                 foreach (V v in s_Poly)
                 {
-                    positions.Add(new Vector3((float)v.X, (float)v.Y, (float)v.Z));
+                    positions.Add(new Vector3((float)v.X.Value, (float)v.Y.Value, (float)v.Z.Value));
                     if (hasNormals)
                     {
                         Vector3 n = Lerp(input.Normals[i0], input.Normals[i1], input.Normals[i2], v);
@@ -409,7 +467,7 @@ namespace Omni
                         double wz = cof[6] * n.x + cof[7] * n.y + cof[8] * n.z;
                         if (mirrored) { wx = -wx; wy = -wy; wz = -wz; }
                         double l = Math.Sqrt(wx * wx + wy * wy + wz * wz);
-                        normals.Add(l > 0 ? new Vector3((float)(wx / l), (float)(wy / l), (float)(wz / l)) : Vector3.up);
+                        normals.Add(l > 0 && !double.IsInfinity(l) ? new Vector3((float)(wx / l), (float)(wy / l), (float)(wz / l)) : Vector3.up);
                     }
                     if (hasTangents)
                     {
@@ -420,7 +478,7 @@ namespace Omni
                         double l = Math.Sqrt(wx * wx + wy * wy + wz * wz);
                         float w = input.Tangents[i0].w < 0f ? -1f : 1f;
                         if (mirrored) w = -w;
-                        tangents.Add(l > 0 ? new Vector4((float)(wx / l), (float)(wy / l), (float)(wz / l), w) : new Vector4(1, 0, 0, w));
+                        tangents.Add(l > 0 && !double.IsInfinity(l) ? new Vector4((float)(wx / l), (float)(wy / l), (float)(wz / l), w) : new Vector4(1, 0, 0, w));
                     }
                     if (hasUvs)
                     {
@@ -439,51 +497,57 @@ namespace Omni
             return positions.Count > 0;
         }
 
-        private static V Make(double[] b, double[] e, Vector3 p, double b0, double b1, double b2) =>
-            WithWorld(b, new V { Rx = p.x - e[0], Ry = p.y - e[1], Rz = p.z - e[2], B0 = b0, B1 = b1, B2 = b2 });
+        private static V Make(double[] b, DD[] e, Vector3 p, double b0, double b1, double b2) =>
+            WithWorld(b, new V
+            {
+                Rx = new DD(p.x) - e[0], Ry = new DD(p.y) - e[1], Rz = new DD(p.z) - e[2],
+                B0 = b0, B1 = b1, B2 = b2,
+            });
 
         private static V WithWorld(double[] b, V v)
         {
-            v.X = b[0] * v.Rx + b[1] * v.Ry + b[2] * v.Rz;
-            v.Y = b[3] * v.Rx + b[4] * v.Ry + b[5] * v.Rz;
-            v.Z = b[6] * v.Rx + b[7] * v.Ry + b[8] * v.Rz;
+            v.X = v.Rx * b[0] + v.Ry * b[1] + v.Rz * b[2];
+            v.Y = v.Rx * b[3] + v.Ry * b[4] + v.Rz * b[5];
+            v.Z = v.Rx * b[6] + v.Ry * b[7] + v.Rz * b[8];
             return v;
         }
 
         private static double Dist2(in V a, in V c)
         {
-            double dx = a.X - c.X, dy = a.Y - c.Y, dz = a.Z - c.Z;
+            double dx = (a.X - c.X).Value, dy = (a.Y - c.Y).Value, dz = (a.Z - c.Z).Value;
             return dx * dx + dy * dy + dz * dz;
         }
 
         private static Vector3 Lerp(Vector3 a, Vector3 b, Vector3 c, in V v) =>
             a * (float)v.B0 + b * (float)v.B1 + c * (float)v.B2;
 
-        private static double Coordinate(in V v, int axis) => axis == 0 ? v.X : axis == 1 ? v.Y : v.Z;
+        private static DD Coordinate(in V v, int axis) => axis == 0 ? v.X : axis == 1 ? v.Y : v.Z;
 
         /// <summary>sign × 座標 ≤ reach の側を残す(Sutherland–Hodgman)。</summary>
         private static void ClipPlane(int axis, double sign, double reach)
         {
             s_Next.Clear();
             int n = s_Poly.Count;
+            var limit = new DD(reach);
             for (int i = 0; i < n; i++)
             {
                 V cur = s_Poly[i], nxt = s_Poly[(i + 1) % n];
-                double dc = reach - sign * Coordinate(cur, axis);
-                double dn = reach - sign * Coordinate(nxt, axis);
-                bool inC = dc >= 0.0, inN = dn >= 0.0;
+                DD dc = limit - Coordinate(cur, axis) * sign;
+                DD dn = limit - Coordinate(nxt, axis) * sign;
+                bool inC = dc.Value >= 0.0, inN = dn.Value >= 0.0;
                 if (inC) s_Next.Add(cur);
                 if (inC != inN)
                 {
-                    double s = dc / (dc - dn);
+                    DD s = dc / (dc - dn);
+                    double sd = s.Value;
                     s_Next.Add(WithWorld(s_Basis, new V
                     {
                         Rx = cur.Rx + (nxt.Rx - cur.Rx) * s,
                         Ry = cur.Ry + (nxt.Ry - cur.Ry) * s,
                         Rz = cur.Rz + (nxt.Rz - cur.Rz) * s,
-                        B0 = cur.B0 + (nxt.B0 - cur.B0) * s,
-                        B1 = cur.B1 + (nxt.B1 - cur.B1) * s,
-                        B2 = cur.B2 + (nxt.B2 - cur.B2) * s,
+                        B0 = cur.B0 + (nxt.B0 - cur.B0) * sd,
+                        B1 = cur.B1 + (nxt.B1 - cur.B1) * sd,
+                        B2 = cur.B2 + (nxt.B2 - cur.B2) * sd,
                     }));
                 }
             }

@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Omni.Editor.Manager.Tests{
     /// <summary>
     /// 長い三角形の視点の近くを double で切り出す計算(<see cref="Omni.NearPatchClipper"/>)を確かめます。
-    /// 30° 傾けた長さ L・太さ 0.8 m の柱(±0.5 の立方体 × 倍率)の前の面を、面から 4 m の視点で見る(D06 の段 3 と同じ形)。
+    /// 計算は double-double。30° 傾けた長さ L(10⁹〜10²⁷ m)・太さ 0.8 m の柱(±0.5 の立方体 × 倍率)の前の面を、面から 4 m の視点で見る(D06 の段 3 と同じ形)。
     /// 設計: Docs/refactoring-designs/20261114-0400-cpu-near-patch-long-triangles.md
     /// </summary>
     public sealed class NearPatchClipperTests{
@@ -49,7 +49,7 @@ namespace Omni.Editor.Manager.Tests{
 
         /// <summary>切り出した頂点は箱の中、前の面の上にあり、視点の正面の点を覆う。</summary>
         [Test, Category("Unit")]
-        public void 傾けた長い柱の前の面を視点の近くで切り出す([Values(1.0e9,1.0e12,1.0e15)] double length){
+        public void 傾けた長い柱の前の面を視点の近くで切り出す([Values(1.0e9,1.0e12,1.0e15,1.0e18,1.0e21,1.0e24,1.0e27)] double length){
             (Vector3[] positions,int[] triangles)=Cube();
             const double reach=10.0;
             var input=Pillar(length,reach,positions,triangles,out double[] eyeToFront);
@@ -89,15 +89,6 @@ namespace Omni.Editor.Manager.Tests{
             var outPositions=new List<Vector3>();
             Assert.That(Omni.NearPatchClipper.Clip(input,1,outPositions,new List<Vector3>(),new List<Vector4>(),new List<Vector2>(),new List<List<int>>()),Is.False);
             Assert.That(outPositions.Count,Is.EqualTo(0));
-        }
-
-        /// <summary>double の丸めが 1 m を超える長さ(10¹⁸ m)は切り出さない(Geometry Shader の覆いに任せる)。</summary>
-        [Test, Category("Unit")]
-        public void doubleで足りない長さは切り出さない(){
-            (Vector3[] positions,int[] triangles)=Cube();
-            var input=Pillar(1.0e18,10.0,positions,triangles,out _);
-            var outPositions=new List<Vector3>();
-            Assert.That(Omni.NearPatchClipper.Clip(input,1,outPositions,new List<Vector3>(),new List<Vector4>(),new List<Vector2>(),new List<List<int>>()),Is.False);
         }
 
         private static bool Inside(Vector3 p,Vector3 a,Vector3 b,Vector3 c){
