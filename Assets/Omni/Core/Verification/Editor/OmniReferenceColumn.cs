@@ -33,7 +33,7 @@ namespace Omni.Verification.Editor
         /// <paramref name="rect"/> の位置に見本の列を足します。Camera の名前は <paramref name="cameraName"/> で始まる(撮影で一緒に撮るため)。
         /// </summary>
         public static Camera Add(Camera source, Transform sceneRoot, string cameraName, Rect rect,
-            List<OmniVerificationSceneControls.ColumnLabel> labels, float noteWidth)
+            List<OmniVerificationSceneControls.ColumnLabel> labels, float noteWidth, string extraDetail = null, string extraDetailEnglish = null)
         {
             var owner = new GameObject(cameraName + " Reference");
             owner.AddComponent<RadialSwitchExcludedCamera>();
@@ -75,7 +75,9 @@ namespace Omni.Verification.Editor
             var anchor = new GameObject("Reference label").transform;
             anchor.SetParent(owner.transform, false);
             anchor.localPosition = new Vector3(0f, -OmniVerificationSceneControls.ColumnLabelHeight - 2.2f, 1f);
-            labels.Add(new OmniVerificationSceneControls.ColumnLabel(Title, TitleEnglish, anchor, Detail, DetailEnglish)
+            string detail = string.IsNullOrEmpty(extraDetail) ? Detail : Detail + "\n" + extraDetail;
+            string detailEnglish = string.IsNullOrEmpty(extraDetailEnglish) ? DetailEnglish : DetailEnglish + "\n" + extraDetailEnglish;
+            labels.Add(new OmniVerificationSceneControls.ColumnLabel(Title, TitleEnglish, anchor, detail, detailEnglish)
                 { camera = camera, width = noteWidth, placement = OmniVerificationSceneControls.PlacementColumnTop });
             return camera;
         }

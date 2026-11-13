@@ -34,7 +34,11 @@ namespace Omni.Verification.Editor
         public const string CameraName = "Basics Camera";
 
         /// <summary>Scene の一覧(名前、見出し、説明)。</summary>
-        public static readonly string[] SceneNames = { "B01_NearAndFar", "B02_FarFromOrigin", "B03_DepthFighting", "B04_FarPicking", "B05_FarLighting" };
+        public static readonly string[] SceneNames =
+        {
+            "B01_NearAndFar", "B02_FarFromOrigin", "B03_DepthFighting", "B04_FarPicking", "B05_FarLighting",
+            "L01_FarRealtimeLights", "L02_BakedLights", "L03_SpecularReflections",
+        };
 
         public static string ScenePath(string name) => OmniProductPaths.Combine(FolderRelative + "/" + name + ".unity");
 
@@ -65,10 +69,19 @@ namespace Omni.Verification.Editor
                     case "B03_DepthFighting": DepthFighting(context); break;
                     case "B04_FarPicking": FarPicking(context); break;
                     case "B05_FarLighting": FarLighting(context); break;
+                    case "L01_FarRealtimeLights": FarRealtimeLights(context); break;
+                    case "L02_BakedLights": BakedLights(context); break;
+                    case "L03_SpecularReflections": SpecularReflections(context); break;
                     default: throw new ArgumentException("知らない Scene: " + name);
                 }
                 context.Finish();
                 if (!EditorSceneManager.SaveScene(scene, path)) throw new IOException("Scene を保存できませんでした: " + path);
+                if (context.BakedLighting)
+                {
+                    // Lightmap・Light Probe・Reflection Probe を焼いてから保存し直す(原点の近くで焼く決まり)。
+                    if (!Lightmapping.Bake()) throw new InvalidOperationException("ベイクに失敗しました: " + path);
+                    if (!EditorSceneManager.SaveScene(scene, path)) throw new IOException("Scene を保存できませんでした: " + path);
+                }
                 if (!string.IsNullOrEmpty(previousGuid) && AssetDatabase.AssetPathToGUID(path) != previousGuid)
                     throw new IOException("作り直しで Scene の GUID が変わりました: " + path);
                 AssetDatabase.SaveAssets();
@@ -184,6 +197,120 @@ namespace Omni.Verification.Editor
                  "Omni: point lights are moved next to the rendering camera, so lighting and shadows match the origin. Point lights beyond the far plane do not light yet (LIGHT-FAR-001)"));
         }
 
+        /// <summary>
+        /// L01: とても大きく、とても遠いリアルタイムの光(Point・Spot・Directional)。3 km 先の壁を照らす点光源、20 km 先の壁を照らす
+        /// スポット、1.5×10¹¹ m 先(太陽と地球の距離)の「恒星」の点光源。Directional は弱くして、遠い光の効き目を見やすくする。
+        /// </summary>
+        private static void FarRealtimeLights(Context c)
+        {
+            c.Frame(0, 0, 0);
+            c.SunIntensity = 0.12f;
+            c.CameraHeight = 300;
+            Material ground = c.Material("Ground", new Color(0.55f, 0.55f, 0.57f, 1f));
+            Material wall = c.Material("Wall", new Color(0.85f, 0.85f, 0.85f, 1f));
+            c.Box("Ground", ground, 0, -0.01, 15000, new Vector3(40000f, 0.02f, 32000f));
+            c.Box("Wall 3 km", wall, -450, 400, 3000, new Vector3(800f, 800f, 1f));
+            c.Box("Wall 20 km", wall, 2500, 2500, 20000, new Vector3(4800f, 5000f, 1f));
+            c.AddLight("Point 3 km", LightType.Point, -450, 150, 2700, Vector3.zero, 1200f, 3e5f, new Color(1f, 0.55f, 0.25f, 1f));
+            c.AddLight("Spot 20 km", LightType.Spot, 2500, 2500, 17000, Vector3.zero, 4500f, 2.7e7f, new Color(0.3f, 0.7f, 1f, 1f), spotAngle: 70f);
+            c.AddLight("Star 1.5e11 m", LightType.Point, 2e10, 8e10, -1.2e11, Vector3.zero, 3e11f, 3.2e22f, new Color(1f, 0.95f, 0.8f, 1f));
+            c.Notes(
+                ("標準の Unity: far 1000 m より遠い壁は描かれず、far より遠い光も捨てられる",
+                 "Standard Unity: walls beyond the 1000 m far plane are not drawn, and lights beyond it are dropped"),
+                ("Omni: 3 km の点光源(橙)と 20 km のスポット(青)が壁を照らす。1.5×10¹¹ m の「恒星」は照らさない(far は near との比の上限 約 31 km まで)",
+                 "Omni: the 3 km point light (orange) and the 20 km spot light (blue) light the walls. The 1.5x10^11 m 'star' does not (far is limited to about 31 km by the near ratio)"));
+        }
+
+        /// <summary>
+        /// L02: ベイクした光(Point・Spot・Directional・Area)。部屋の床と壁に Lightmap で焼き、動く球は Light Probe で照らす。
+        /// 原点の近くで焼く(Omni の列は焼くときに重ならないよう 1000 m 横へずらす。見え方は同じ)。
+        /// </summary>
+        private static void BakedLights(Context c)
+        {
+            c.OmniOffsetX = 1000;
+            c.Frame(0, 0, 0);
+            c.StaticObjects = true;
+            c.BakedLighting = true;
+            c.CameraZ = -4;
+            c.CameraHeight = 2.4;
+            c.CameraPitch = 10f;
+            c.SunIntensity = 0.6f;
+            // Point・Spot・Directional は Mixed(間接光と Static の物の影を焼き、動く物の影はシャドウマップで描く)。
+            // Baked だけだと、動く物(Static でない球)は影を落とさない(Unity の決まり)。Area は焼くだけ。
+            c.SunMode = LightmapBakeType.Mixed;
+            c.SunShadows = true;
+            c.MixedMode = MixedLightingMode.Shadowmask;
+            c.ReferenceDetail = ("見本は直接光だけ(間接光・Area の光・Lightmap は再現しない)。光の直接の当たり方と影の形の比較に使う",
+                "The reference has direct light only (no indirect light, area light or lightmaps). Use it for direct lighting and shadow shapes");
+            Material floor = c.Material("Floor", new Color(0.75f, 0.75f, 0.75f, 1f));
+            Material wall = c.Material("Wall", new Color(0.8f, 0.78f, 0.72f, 1f));
+            Material red = c.Material("Red", new Color(0.85f, 0.2f, 0.15f, 1f));
+            Material ball = c.Material("Ball", new Color(0.9f, 0.9f, 0.9f, 1f));
+            Room(c, floor, wall);
+            c.Box("Red box", red, -1.8, 0.6, 6.5, new Vector3(1.2f, 1.2f, 1.2f));
+            c.Sphere("Static sphere", ball, 1.8, 0.6, 6.5, 0.6);
+            c.StaticObjects = false;
+            c.Sphere("Moving sphere (Light Probes)", ball, 0, 0.4, 4, 0.4);
+            c.StaticObjects = true;
+            c.LightProbes(new Vector3(-4.5f, 0.3f, 1f), new Vector3(4.5f, 3.5f, 10f), new Vector3Int(4, 3, 5));
+            c.AddLight("Baked Point", LightType.Point, -3, 2.2, 8.5, Vector3.zero, 6f, 4f, new Color(1f, 0.6f, 0.3f, 1f), LightmapBakeType.Mixed);
+            c.AddLight("Baked Spot", LightType.Spot, 3, 3.5, 3, new Vector3(55f, -15f, 0f), 9f, 12f, new Color(0.35f, 0.65f, 1f, 1f), LightmapBakeType.Mixed, 50f);
+            c.AddLight("Baked Area", LightType.Rectangle, 0, 3.9, 7.5, new Vector3(90f, 0f, 0f), 8f, 3f, Color.white, LightmapBakeType.Baked, areaSize: new Vector2(2.5f, 1f));
+            c.Notes(
+                ("標準の Unity: Point(橙)・Spot(青)・Directional は Mixed(Shadowmask)、Area(天井の白)は Baked。間接光と Static の物の影は Lightmap と Shadowmask に焼き、動く球は Light Probe で照らしてシャドウマップで影を落とす",
+                 "Standard Unity: point (orange), spot (blue) and directional lights are Mixed (Shadowmask); the area light (white on the ceiling) is Baked. Bounced light and static shadows are baked into lightmaps and the shadowmask; the moving sphere uses light probes and casts shadow-map shadows"),
+                ("Omni: 同じ Lightmap と Light Probe を使い、標準と同じ見え方になるのが正しい",
+                 "Omni: uses the same lightmaps and light probes; it is correct when it looks the same as standard Unity"));
+        }
+
+        /// <summary>
+        /// L03: 鏡面の照り返しと反射プローブ。なめらかさの違う金属・非金属の球を並べ、リアルタイムの点光源と Directional の
+        /// ハイライト、焼いた反射プローブ(箱の投影)の映り込みを見る。
+        /// </summary>
+        private static void SpecularReflections(Context c)
+        {
+            c.OmniOffsetX = 1000;
+            c.Frame(0, 0, 0);
+            c.StaticObjects = true;
+            c.BakedLighting = true;
+            c.CameraZ = -4;
+            c.CameraHeight = 2.4;
+            c.CameraPitch = 10f;
+            c.SunIntensity = 0.8f;
+            c.SunShadows = true;
+            c.ReferenceDetail = ("見本は鏡面のハイライトを URP Lit の式で描くが、反射プローブの映り込みは再現しない(環境光の色で近似する)",
+                "The reference draws specular highlights with the URP Lit formula, but not reflection-probe reflections (approximated with the ambient color)");
+            Material floor = c.Material("Floor", new Color(0.35f, 0.35f, 0.38f, 1f), smoothness: 0.6f);
+            Material wall = c.Material("Wall", new Color(0.8f, 0.78f, 0.72f, 1f));
+            Room(c, floor, wall);
+            c.Box("Red box", c.Material("Red", new Color(0.85f, 0.2f, 0.15f, 1f)), -3.5, 0.75, 8.5, new Vector3(1.5f, 1.5f, 1.5f));
+            c.Box("Green box", c.Material("Green", new Color(0.2f, 0.7f, 0.25f, 1f)), 3.5, 0.75, 8.5, new Vector3(1.5f, 1.5f, 1.5f));
+            float[] smoothness = { 0.2f, 0.5f, 0.8f, 0.95f };
+            for (int i = 0; i < smoothness.Length; i++)
+            {
+                double x = -2.4 + i * 1.6;
+                c.Sphere($"Metal {smoothness[i]:0.00}", c.Material($"Metal{i}", new Color(0.95f, 0.95f, 0.95f, 1f), smoothness[i], 1f), x, 1.6, 5.5, 0.55);
+                c.Sphere($"Plastic {smoothness[i]:0.00}", c.Material($"Plastic{i}", new Color(0.2f, 0.35f, 0.8f, 1f), smoothness[i], 0f), x, 0.5, 5.5, 0.45);
+            }
+            c.AddLight("Realtime Point", LightType.Point, 0, 2.8, 3.5, Vector3.zero, 10f, 6f, new Color(1f, 0.9f, 0.8f, 1f));
+            c.ReflectionProbe(new Vector3(0f, 2f, 5f), new Vector3(10f, 4.2f, 12f));
+            c.Notes(
+                ("標準の Unity: 球の上の点光源と太陽のハイライトは、なめらかなほど小さく強い。金属の球には、反射プローブ(箱の投影)に焼いた部屋(赤と緑の箱)が映る",
+                 "Standard Unity: highlights from the point light and the sun get smaller and stronger with smoothness. The metal spheres reflect the room (red and green boxes) baked into the box-projected reflection probe"),
+                ("Omni: 同じハイライトと映り込みになるのが正しい",
+                 "Omni: correct when the highlights and reflections match standard Unity"));
+        }
+
+        /// <summary>床と 3 方の壁(手前は開けておく)。</summary>
+        private static void Room(Context c, Material floor, Material wall)
+        {
+            c.Box("Floor", floor, 0, -0.05, 5, new Vector3(10f, 0.1f, 12f));
+            c.Box("Back wall", wall, 0, 2, 11, new Vector3(10f, 4f, 0.1f));
+            c.Box("Left wall", wall, -5, 2, 5, new Vector3(0.1f, 4f, 12f));
+            c.Box("Right wall", wall, 5, 2, 5, new Vector3(0.1f, 4f, 12f));
+            c.Box("Ceiling", wall, 0, 4.05, 7, new Vector3(10f, 0.1f, 8f));
+        }
+
         // --- 共通の組み立て ---------------------------------------------------------------
 
         private sealed class Context
@@ -196,6 +323,20 @@ namespace Omni.Verification.Editor
             public float StandardNear = 0.03f, StandardFar = 1000f;
             public string OmniNear = "0.03";
             public bool SunShadows;
+            public float SunIntensity = 1.1f;
+            public LightmapBakeType SunMode = LightmapBakeType.Realtime;
+            public double CameraHeight = D05.EyeHeight;
+            public float CameraPitch;
+            public double CameraZ;
+            /// <summary>Omni の枠を標準の枠から横へずらす量(m)。ベイクで 2 つの列の物が重ならないようにする。</summary>
+            public double OmniOffsetX;
+            /// <summary>作る物を Static(GI・反射プローブに入れる)にするか。</summary>
+            public bool StaticObjects;
+            /// <summary>保存の前に Lightmap・Light Probe・Reflection Probe を焼くか。</summary>
+            public bool BakedLighting;
+            public MixedLightingMode MixedMode = MixedLightingMode.IndirectOnly;
+            /// <summary>正解の見本の列に足す説明(日本語・英語)。</summary>
+            public (string Japanese, string English) ReferenceDetail;
 
             public Context(string name) => m_Name = name;
 
@@ -211,13 +352,16 @@ namespace Omni.Verification.Editor
                 m_Standard = new GameObject(m_Name + " Standard Unity Frame").transform;
                 m_Standard.position = new Vector3((float)x, (float)y, (float)z);
                 m_Omni = D05.CreateLogical(m_Root.transform, "Omni Frame");
-                m_Omni.LocalPosition = V(x, y, z);
+                m_Omni.LocalPosition = V(x + OmniOffsetX, y, z);
                 m_Omni.SyncUnityTransform();
             }
 
-            public Material Material(string name, Color color, bool emissive = false)
+            public Material Material(string name, Color color, float smoothness = 0.5f, float metallic = 0f, bool emissive = false)
             {
                 Material material = D05.SaveMaterial(GeneratedFolder, m_Name + "_" + name, Shader.Find("Universal Render Pipeline/Lit"), color, null, Vector2.one);
+                material.SetFloat("_Smoothness", smoothness);
+                material.SetFloat("_Metallic", metallic);
+                EditorUtility.SetDirty(material);
                 if (emissive)
                 {
                     material.EnableKeyword("_EMISSION");
@@ -242,6 +386,7 @@ namespace Omni.Verification.Editor
                 standard.transform.localScale = scale;
                 standard.AddComponent<MeshFilter>().sharedMesh = mesh;
                 standard.AddComponent<MeshRenderer>().sharedMaterial = material;
+                if (StaticObjects) GameObjectUtility.SetStaticEditorFlags(standard, StaticEditorFlags.ContributeGI | StaticEditorFlags.ReflectionProbeStatic);
 
                 LogicalTransform omni = D05.CreateLogical(m_Omni.transform, name + " (Omni)");
                 omni.gameObject.layer = OmniLayer;
@@ -250,6 +395,7 @@ namespace Omni.Verification.Editor
                 omni.SyncUnityTransform();
                 omni.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
                 omni.gameObject.AddComponent<MeshRenderer>().sharedMaterial = material;
+                if (StaticObjects) GameObjectUtility.SetStaticEditorFlags(omni.gameObject, StaticEditorFlags.ContributeGI | StaticEditorFlags.ReflectionProbeStatic);
             }
 
             public void PointLight(string name, double x, double y, double z, float range, float intensity, Color color)
@@ -268,6 +414,68 @@ namespace Omni.Verification.Editor
                 }
             }
 
+            /// <summary>標準と Omni の両方の枠に、同じ光を置きます(Culling Mask で自分の列の物だけを照らす)。</summary>
+            public void AddLight(string name, LightType type, double x, double y, double z, Vector3 euler, float range, float intensity, Color color,
+                LightmapBakeType mode = LightmapBakeType.Realtime, float spotAngle = 60f, Vector2 areaSize = default,
+                LightShadows shadows = LightShadows.Soft)
+            {
+                foreach (Transform parent in new[] { m_Standard, m_Omni.transform })
+                {
+                    var owner = new GameObject(name);
+                    owner.transform.SetParent(parent, false);
+                    owner.transform.localPosition = new Vector3((float)x, (float)y, (float)z);
+                    owner.transform.localRotation = Quaternion.Euler(euler);
+                    Light light = owner.AddComponent<Light>();
+                    light.type = type;
+                    light.range = range;
+                    light.intensity = intensity;
+                    light.color = color;
+                    light.spotAngle = spotAngle;
+                    light.innerSpotAngle = spotAngle * 0.7f;
+                    light.lightmapBakeType = mode;
+                    // 影を出す(焼く光は Lightmap に影を焼き、リアルタイムの光はシャドウマップで描く)。
+                    light.shadows = shadows;
+                    if (type == LightType.Rectangle) light.areaSize = areaSize == default ? Vector2.one : areaSize;
+                    light.cullingMask = 1 << (parent == m_Standard ? StandardLayer : OmniLayer);
+                }
+            }
+
+            /// <summary>両方の枠に、格子に並べた Light Probe を置きます。</summary>
+            public void LightProbes(Vector3 min, Vector3 max, Vector3Int count)
+            {
+                var positions = new List<Vector3>();
+                for (int ix = 0; ix < count.x; ix++)
+                for (int iy = 0; iy < count.y; iy++)
+                for (int iz = 0; iz < count.z; iz++)
+                {
+                    Vector3 t = new Vector3(count.x > 1 ? ix / (count.x - 1f) : 0.5f, count.y > 1 ? iy / (count.y - 1f) : 0.5f, count.z > 1 ? iz / (count.z - 1f) : 0.5f);
+                    positions.Add(Vector3.Scale(max - min, t) + min);
+                }
+                foreach (Transform parent in new[] { m_Standard, m_Omni.transform })
+                {
+                    var owner = new GameObject("Light Probes");
+                    owner.transform.SetParent(parent, false);
+                    owner.AddComponent<LightProbeGroup>().probePositions = positions.ToArray();
+                }
+            }
+
+            /// <summary>両方の枠に、焼く反射プローブ(箱の投影)を置きます。</summary>
+            public void ReflectionProbe(Vector3 center, Vector3 size)
+            {
+                foreach (Transform parent in new[] { m_Standard, m_Omni.transform })
+                {
+                    var owner = new GameObject("Reflection Probe");
+                    owner.transform.SetParent(parent, false);
+                    owner.transform.localPosition = center;
+                    UnityEngine.ReflectionProbe probe = owner.AddComponent<UnityEngine.ReflectionProbe>();
+                    probe.mode = UnityEngine.Rendering.ReflectionProbeMode.Baked;
+                    probe.size = size;
+                    probe.boxProjection = true;
+                    probe.resolution = 256;
+                    probe.cullingMask = 1 << (parent == m_Standard ? StandardLayer : OmniLayer);
+                }
+            }
+
             public void Notes((string, string) standard, (string, string) omni)
             {
                 m_StandardNote = standard;
@@ -276,22 +484,53 @@ namespace Omni.Verification.Editor
 
             public void Finish()
             {
+                if (BakedLighting)
+                {
+                    string settingsPath = GeneratedFolder + "/" + m_Name + "_LightingSettings.lighting";
+                    LightingSettings settings = AssetDatabase.LoadAssetAtPath<LightingSettings>(settingsPath);
+                    if (settings == null)
+                    {
+                        settings = new LightingSettings { name = m_Name + " Lighting Settings" };
+                        AssetDatabase.CreateAsset(settings, settingsPath);
+                    }
+                    settings.bakedGI = true;
+                    settings.realtimeGI = false;
+                    settings.lightmapper = LightingSettings.Lightmapper.ProgressiveCPU;
+                    settings.lightmapResolution = 16f;
+                    settings.lightmapPadding = 4;
+                    settings.directSampleCount = 32;
+                    settings.indirectSampleCount = 128;
+                    settings.environmentSampleCount = 64;
+                    settings.maxBounces = 2;
+                    settings.mixedBakeMode = MixedMode;
+                    EditorUtility.SetDirty(settings);
+                    Lightmapping.lightingSettings = settings;
+                }
                 var sun = new GameObject("Directional Light");
                 sun.transform.SetParent(m_Root.transform, false);
                 sun.transform.rotation = Quaternion.Euler(40f, -35f, 0f);
                 Light light = sun.AddComponent<Light>();
                 light.type = LightType.Directional;
-                light.intensity = 1.1f;
+                light.intensity = SunIntensity;
+                light.lightmapBakeType = SunMode;
                 light.shadows = SunShadows ? LightShadows.Hard : LightShadows.None;
 
                 Camera omni = D05.CreateCamera(m_Omni.transform, CameraName, new Rect(1f / 3f, 0f, 1f / 3f, 1f), true);
                 omni.cullingMask = 1 << OmniLayer;
                 omni.nearClipPlane = Mathf.Max(0.01f, float.Parse(OmniNear, CultureInfo.InvariantCulture));
                 omni.GetComponent<RadialCamera>().nearClip = L.ScalarField.FromString(OmniNear);
+                // 基礎・照明の Scene はリアルタイムの影(シャドウマップ)も比べる。
+                omni.GetUniversalAdditionalCameraData().renderShadows = true;
+                LogicalTransform omniPose = omni.GetComponent<LogicalTransform>();
+                omniPose.LocalPosition = V(0, CameraHeight, CameraZ);
+                Quaternion pitch = Quaternion.Euler(CameraPitch, 0f, 0f);
+                if (L.Quaternion.TryFromFloat4(pitch.x, pitch.y, pitch.z, pitch.w, out L.Quaternion logicalPitch)) omniPose.LocalRotation = logicalPitch;
+                omniPose.SyncUnityTransform();
 
                 var standardOwner = new GameObject(CameraName + " Standard");
                 standardOwner.transform.SetParent(m_Standard, false);
-                standardOwner.transform.localPosition = new Vector3(0f, D05.EyeHeight, 0f);
+                standardOwner.transform.localPosition = new Vector3(0f, (float)CameraHeight, (float)CameraZ);
+                standardOwner.transform.localRotation = Quaternion.Euler(CameraPitch, 0f, 0f);
                 Camera standard = standardOwner.AddComponent<Camera>();
                 standard.clearFlags = CameraClearFlags.SolidColor;
                 standard.backgroundColor = omni.backgroundColor;
@@ -304,6 +543,7 @@ namespace Omni.Verification.Editor
                 UniversalAdditionalCameraData data = standard.GetUniversalAdditionalCameraData();
                 data.renderPostProcessing = false;
                 data.antialiasing = AntialiasingMode.None;
+                data.renderShadows = true;
                 RenderingRegressionSceneBuilder.InstallVerificationPipeline(standard);
                 standardOwner.AddComponent<OmniVerificationMirrorCamera>().Source = omni;
                 // 対数への切り替えで RadialCamera を付けさせない(左は標準の Unity のまま)。
@@ -318,7 +558,8 @@ namespace Omni.Verification.Editor
                         D05.CreateAnchor(m_Omni.transform, "Omni label", new Vector3(0f, -3f, 6f)), m_OmniNote.Japanese, m_OmniNote.English)
                         { camera = omni, width = 400f, placement = OmniVerificationSceneControls.PlacementColumnTop },
                 };
-                OmniReferenceColumn.Add(omni, m_Omni.transform, CameraName, new Rect(2f / 3f, 0f, 1f / 3f, 1f), labels, 400f);
+                OmniReferenceColumn.Add(omni, m_Omni.transform, CameraName, new Rect(2f / 3f, 0f, 1f / 3f, 1f), labels, 400f,
+                    ReferenceDetail.Japanese, ReferenceDetail.English);
                 OmniReferenceColumn.ExcludeReferenceLayerFromOtherCameras();
                 OmniVerificationSceneControls controls = omni.GetComponent<OmniVerificationSceneControls>();
                 controls.ConfigureLabels(

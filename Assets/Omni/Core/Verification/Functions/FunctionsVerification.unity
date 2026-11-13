@@ -159,6 +159,12 @@ MonoBehaviour:
     m_ScenePath: Assets/Omni/Core/Verification/Functions/Basics/B04_FarPicking.unity
   - m_Group: Basics
     m_ScenePath: Assets/Omni/Core/Verification/Functions/Basics/B05_FarLighting.unity
+  - m_Group: Basics
+    m_ScenePath: Assets/Omni/Core/Verification/Functions/Basics/L01_FarRealtimeLights.unity
+  - m_Group: Basics
+    m_ScenePath: Assets/Omni/Core/Verification/Functions/Basics/L02_BakedLights.unity
+  - m_Group: Basics
+    m_ScenePath: Assets/Omni/Core/Verification/Functions/Basics/L03_SpecularReflections.unity
   - m_Group: Depth
     m_ScenePath: Assets/Omni/Core/Verification/Functions/Depth/D02_EyePlaneStraddling.unity
   - m_Group: Depth
