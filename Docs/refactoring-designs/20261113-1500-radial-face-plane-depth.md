@@ -166,6 +166,8 @@
 - 選択（Picking・SceneSelection）: 生成シェーダーの選択の Pass は、新方式の SubShader の中では `OMNI_FACE_PLANE_PICKING` で交点から奥行きを作る（`RadialPickingPass.hlsl`）。Omni の GPU ピッカーは、材質のシェーダーの先頭の SubShader に目印のタグがあるときだけ、新方式のピッカー `Hidden/Omni/RadialGpuPickerFacePlane`（新方式と今の方式の 2 つの SubShader）を使い、それ以外は今のピッカー `Hidden/Omni/RadialGpuPicker` のまま（`OmniSelfCenteredRadialGpuPicker.UsesFacePlaneDepth`）。今のピッカーそのものを新方式にすると、今の方式で描く材質（Shader Graph、手書き）と選択の奥行きがずれ、深度の試験が 13 件失敗した（表示と選択は同じ方式にする）。ピッカーは自分の描画先へ描くので、画素の位置を画面の -1〜1 へ直す大きさ（`_ScaledScreenParams`）をピッカーの描画先の大きさにする。
 - 確かめたこと: 変換器の試験（`RadialFacePlaneRewriteTests` 5 件）、GPU ピッカーの試験（`OmniSelfCenteredRadialGpuPickerTests` 21 件。生成 Lit が新方式のピッカーを選ぶ試験を含む）、深度の関門 `run-radial-depth-unification-tests`（307 合格、失敗 3 件は前からある `GraphRadialContractTests`）、EarthToMoon の試験 95 件、生成シェーダーのコンパイル誤り 0。EarthToMoon の 250・254・257 秒で、材質を替えずにケーブルが正しく隠れた。
 - 未確認: WebGPU の Player で 2 つ目の SubShader が選ばれること、負荷、受入の短い工程。
+- 負荷の目安（2026-11-13、Editor の Edit Mode、D05 の 1920×1080、各 Camera を 60 回描いて GPU の完了まで待った時間、3 回）: 今の製品（新方式）7.3・10.6・9.1 ms、旧方式 2（今の方式と同じ作り）9.6・8.2・10.8 ms。回ごとのばらつき（約 ±2 ms）より差が小さく、見分けられない。GPU の時間だけを分けた計測ではないので、Player の通し再生での計測は残す。
+- WebGPU（2026-11-13）: `ShaderData.Pass.CompileVariant` で 1 つ目の SubShader を WebGPU 向けにコンパイルすると失敗した。ただし DX12（D3D）向けでも同じく失敗し、メッセージも無かった（実際の DX12 では描ける）。この方法は証拠にならない。WebGPU の Player で確かめる必要がある（未実施。ビルド先の切り替えで共有 Editor を長く止めるため、複製のプロジェクトで行う）。
 
 ### 旧方式の見本（2026-11-13）
 
