@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Text;
 using System.Globalization;
@@ -258,6 +259,48 @@ namespace Omni.EarthToMoon.Editor{
                     }
                 }
                 return "tether-tess="+slices+report;
+            }
+            if(text.StartsWith("tether-shader:",StringComparison.Ordinal)){
+                // 診断専用: テザーの材質(元の材質。駅の構造物と共有)の Shader を、検証用の新方式(Hidden/OmniVerification/FacePlaneLit)へ
+                // 替える(1)・ディスクから読み直して元へ戻す(0)。Play の外で替えると、Play の準備で BRG の生成器が新方式の BRG 用の版を作る
+                // (BRG 用の生成材質だけを Play 中に替えると、BRG は古い生成物とみなして描画を止める)。替えた材質は保存しない。
+                if(EditorApplication.isPlayingOrWillChangePlaymode){throw new InvalidOperationException("tether-shaderはPlayの外で使います(Playの準備でBRGの版を作るため)。");}
+                bool face=text.Substring(14)=="1";
+                Shader faceShader=Shader.Find("Hidden/OmniVerification/FacePlaneLit");
+                if(face&&faceShader==null){throw new InvalidOperationException("検証用の Hidden/OmniVerification/FacePlaneLit が見つかりません。");}
+                var report=new System.Text.StringBuilder();var seen=new System.Collections.Generic.HashSet<Material>();
+                // 戻すときは、新方式になっている EarthToMoon の材質をすべて対象にする(テザーが見つからない Scene でも戻せる)。
+                var targets=new System.Collections.Generic.List<Material>();
+                if(face){
+                    foreach(var root in new[]{GameObject.Find("MoonTether"),GameObject.Find("EarthTether")}){
+                        if(root==null){continue;}
+                        foreach(var renderer in root.GetComponentsInChildren<MeshRenderer>(true)){targets.AddRange(renderer.sharedMaterials);}
+                    }
+                }else{
+                    foreach(string guid in AssetDatabase.FindAssets("t:Material",new[]{"Assets/Omni/Demos/EarthToMoon/Materials"})){
+                        var material=AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid));
+                        if(material!=null&&material.shader!=null&&material.shader.name=="Hidden/OmniVerification/FacePlaneLit"){targets.Add(material);}
+                    }
+                }
+                {
+                    {
+                        foreach(var source in targets){
+                            if(source==null||!seen.Add(source)){continue;}
+                            string path=AssetDatabase.GetAssetPath(source);
+                            if(face){source.shader=faceShader;}
+                            else{
+                                // ディスクの材質ファイルに書かれた Shader(m_Shader の guid)へ戻す(読み直しの Import では、メモリ上の変更が戻らない)。
+                                var match=System.Text.RegularExpressions.Regex.Match(File.ReadAllText(path),@"m_Shader: \{fileID: -?\d+, guid: ([0-9a-f]{32})");
+                                Shader original=match.Success?AssetDatabase.LoadAssetAtPath<Shader>(AssetDatabase.GUIDToAssetPath(match.Groups[1].Value)):null;
+                                if(original==null){report.Append(" unresolved:").Append(source.name);continue;}
+                                source.shader=original;
+                            }
+                            var current=AssetDatabase.LoadAssetAtPath<Material>(path);
+                            report.Append(' ').Append(current.name).Append('=').Append(current.shader.name);
+                        }
+                    }
+                }
+                return "tether-shader="+(face?1:0)+report;
             }
             if(text.StartsWith("tether-split:",StringComparison.Ordinal)){
                 // 診断専用: カメラの高さを含むテザーの区間だけを、カメラの前後 5 km は指定の長さ(m)ごとに、残りは長い 2 本に分けます(見た目の範囲は同じ)。

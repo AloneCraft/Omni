@@ -27,11 +27,12 @@ namespace Omni.Editor.Manager.Tests
 
         private static Shader FacePlane() => Shader.Find("Hidden/OmniVerification/RadialFacePlaneLit");
 
-        [Test]
-        public void FacePlaneShaderCompilesForDx12()
+        [TestCase("Hidden/OmniVerification/RadialFacePlaneLit")]
+        [TestCase("Hidden/OmniVerification/FacePlaneLit")]
+        public void FacePlaneShaderCompilesForDx12(string shaderName)
         {
             Assume.That(SystemInfo.graphicsDeviceType, Is.EqualTo(GraphicsDeviceType.Direct3D12), "新方式は DX12 前提");
-            Shader shader = FacePlane();
+            Shader shader = Shader.Find(shaderName);
             Assert.That(shader, Is.Not.Null);
             var messages = new System.Text.StringBuilder();
             foreach (ShaderMessage message in ShaderUtil.GetShaderMessages(shader))

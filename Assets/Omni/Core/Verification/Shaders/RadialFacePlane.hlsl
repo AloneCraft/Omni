@@ -144,6 +144,12 @@ OmniFacePlaneHit OmniFacePlaneIntersect(
 // 交点の奥行き(SV_Depth に書く値)。近い面より手前・遠い面より奥は描きません。
 float OmniFacePlaneDepth(OmniFacePlaneHit hit)
 {
+    // Logical の近接面(現方式の OmniRadialResolveFragmentDepth と同じく、写像の前の視線方向の深さで切る)。
+    if (_RadialGlobal_LogicalNearClip > 0.0f)
+    {
+        precise float logicalViewDepth = -OmniRadialCameraRelativeToView(hit.relative).z;
+        clip(logicalViewDepth - _RadialGlobal_LogicalNearClip);
+    }
     float4 curve = OmniRadialCurveValue();
     RadialMapSample mapped = RadialSampleRelativeExponent(hit.relative, 0.0f, curve.x, curve.y, curve.z, curve.w);
     precise float3 view = OmniRadialCameraRelativeToView(mapped.mappedRelative - OmniRadialEyeSample().mappedRelative);
