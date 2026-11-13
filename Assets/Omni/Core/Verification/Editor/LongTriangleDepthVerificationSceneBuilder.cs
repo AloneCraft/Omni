@@ -477,6 +477,7 @@ namespace Omni.Verification.Editor
             OmniVerificationSceneControls controls = cameras[main].GetComponent<OmniVerificationSceneControls>();
             controls.ConfigureLabels(Description, DescriptionEnglish, labels.ToArray());
             controls.ConfigureRadialOffNote(RadialOffNote, RadialOffNoteEnglish);
+            controls.ConfigureFacePlaneCapabilityNote(true);
         }
 
         /// <summary>左から <paramref name="column"/> 番目の画面(方式の列と、一番右の正解の見本)。</summary>

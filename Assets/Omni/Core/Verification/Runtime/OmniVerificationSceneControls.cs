@@ -262,6 +262,11 @@ namespace Omni.Verification
         private string m_RadialOffNoteEnglish = string.Empty;
 
         private Label m_RadialOffLabel;
+        private Label m_CapabilityLabel;
+
+        [Tooltip("新方式(面と視線の交点)と Geometry Shader を使えない環境で、その理由を画面に出します。")]
+        [SerializeField]
+        private bool m_ShowFacePlaneCapabilityNote;
         private static GUIStyle s_EditLabelStyle;
         private static Texture2D s_EditLabelBackground;
 
@@ -375,6 +380,19 @@ namespace Omni.Verification
         }
 
         /// <summary>対数（Radial）描画を OFF にしたとき画面の中央に出す説明(日本語・英語)を設定します。空なら出しません。</summary>
+        /// <summary>
+        /// 新方式(面と視線の交点)と Geometry Shader を使えない環境(WebGPU・Metal など)で、その理由を画面に出すかを設定します
+        /// (長い三角形を比べる D05・D06 で使う。<see cref="Omni.OmniFacePlaneCapability"/>)。
+        /// </summary>
+        public void ConfigureFacePlaneCapabilityNote(bool show)
+        {
+            this.m_ShowFacePlaneCapabilityNote = show;
+        }
+
+        /// <summary>画面に出す、新方式を使えない理由(出さないなら空)。</summary>
+        public string FacePlaneCapabilityNote =>
+            this.m_ShowFacePlaneCapabilityNote ? Omni.OmniFacePlaneCapability.CurrentReason(OmniVerificationUiText.Japanese) : string.Empty;
+
         public void ConfigureRadialOffNote(string note, string noteEnglish)
         {
             this.m_RadialOffNote = note ?? string.Empty;
@@ -666,6 +684,12 @@ namespace Omni.Verification
             {
                 DrawEditLabel(note, new Vector2(Screen.width * 0.5f, Screen.height * 0.5f), 640f * scale, 1);
             }
+
+            string capability = this.FacePlaneCapabilityNote;
+            if (!string.IsNullOrEmpty(capability))
+            {
+                DrawEditLabel(capability, new Vector2(Screen.width * 0.5f, Screen.height * 0.75f), 640f * scale, 1);
+            }
         }
 
         /// <summary>説明を持つ列があるなら true(説明の切り替えボタンを出す)。</summary>
@@ -699,6 +723,13 @@ namespace Omni.Verification
             if (!Application.isPlaying)
             {
                 return;
+            }
+
+            if (this.m_CapabilityLabel != null)
+            {
+                string capability = this.FacePlaneCapabilityNote;
+                if (this.m_CapabilityLabel.text != capability) this.m_CapabilityLabel.text = capability;
+                this.m_CapabilityLabel.style.display = string.IsNullOrEmpty(capability) ? DisplayStyle.None : DisplayStyle.Flex;
             }
 
             if (this.m_RadialOffLabel != null)
@@ -925,6 +956,20 @@ namespace Omni.Verification
             }
 
             // 対数描画を OFF にしたときの説明(画面の中央)。表示は LateUpdate が切り替える。
+            // 新方式を使えない環境の理由(画面の下寄りの中央)。表示は LateUpdate が切り替える。
+            this.m_CapabilityLabel = new Label(this.FacePlaneCapabilityNote);
+            this.m_CapabilityLabel.pickingMode = PickingMode.Ignore;
+            this.m_CapabilityLabel.style.position = Position.Absolute;
+            this.m_CapabilityLabel.style.left = new Length(25f, LengthUnit.Percent);
+            this.m_CapabilityLabel.style.width = new Length(50f, LengthUnit.Percent);
+            this.m_CapabilityLabel.style.top = new Length(70f, LengthUnit.Percent);
+            this.m_CapabilityLabel.style.color = Color.white;
+            this.m_CapabilityLabel.style.backgroundColor = new Color(0.25f, 0.1f, 0.05f, 0.8f);
+            this.m_CapabilityLabel.style.whiteSpace = WhiteSpace.Normal;
+            this.m_CapabilityLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
+            this.m_CapabilityLabel.style.display = DisplayStyle.None;
+            root.Add(this.m_CapabilityLabel);
+
             this.m_RadialOffLabel = new Label(this.LocalizedRadialOffNote);
             this.m_RadialOffLabel.pickingMode = PickingMode.Ignore;
             this.m_RadialOffLabel.style.position = Position.Absolute;

@@ -85,6 +85,15 @@
 - 直すには上の案 A か案 B が要る。何が正しい絵かは、検証 Scene の「正解の見本」の列（CPU の double で描いた絵。`20261114-1400-verification-reference-column.md`）と比べて判断する。
 - 訂正: この節を最初に書いたとき（コミット 0e747054c）は、10⁹ m を 4 m で見た絵を「正しくなった」と書いた。正解の見本と比べると誤りだった。
 
+## 案 A の実装と結果（2026-11-14）
+
+- 利用者が案 A を選んだ（「a」）。あわせて「Geometry Shader が無い場合その理由が分かる仕組み」を求められた。
+- 作り: 正確な小さい三角形を作り直す代わりに、画素の側（物体座標の経路）が面と視線の交点と「三角形の内か外か」を正確に求めることを使う。視点の近くを通る長い三角形には、Geometry Shader で画面全体を覆う三角形を足し（元の 3 頂点の値をそのまま持たせ、表裏の両向きで出す）、三角形の外の画素は画素の側で捨てる（`RadialFacePlane.hlsl` の `OmniFacePlaneNeedsCover`・`OMNI_FACE_PLANE_COVER_GEOMETRY`）。長い = 辺が 10⁵ m 超、近い = 面までの距離が 10⁵ m 以下（物体座標で測る）。変換器 `HlslRadialFacePlaneRewrite` が、新方式の写しを読むパスに `#pragma require geometry`・`#pragma geometry` と本体を足す（作り直しは `generate-radial-shaders`、19 個）。
+- 実験で分かったこと: (1) BRG 用のシェーダーは生成済みの Lit から自動で作り直されるので、実験は生成済みの Lit を書き換える。(2) Geometry Shader の中では `UNITY_SETUP_INSTANCE_ID` が要る（無いと BRG の物ごとの値が読めず、判定が常に偽）。(3) 「三角形の外を捨てる」判定を外すと、無限に広い面が奥行きを塗りつぶし、画面が真っ黒になる。(4) 「近いか」の判定を Logical の相対位置の float で測ると、10¹⁵ m 以上の柱で外れる（物体座標で測る形にした）。
+- 結果（D06、正解の見本との差）: 既定の視点 16.7% → 6.5%（10¹² m 以上の傾けた柱も描かれる）、16 m 先の 10¹² m 18% → 8%、4 m 先の 10⁹ m 38% → 15%、4 m 先の 10¹² m 29% → 22.5%。D05（5.04%）・基礎（B02 0.02%・B05 0.05%・L03 8.3%）は変わらない。`RadialFacePlaneDepthTests` 8 件・`RadialFacePlaneRewriteTests` 5 件・奥行きの Gate 310 件が合格。
+- 残る差: 4 m まで近づくと、柱の片側の三角形が見本とずれる所がある（画素の側の計算の精度と推測。未調査）。
+- Geometry Shader の無い環境: `OmniFacePlaneCapability` が、使えるか（Direct3D 12・Vulkan で Geometry Shader がある）と、使えない理由（何が無いか、今の方式で描くこと、近くの長い物が欠けること）を返す。RadialCamera が有効になったとき Console に 1 回だけ出し、D05・D06 では画面の下寄りに出す（`ConfigureFacePlaneCapabilityNote`）。試験 `OmniFacePlaneCapabilityTests`。
+
 ## 未決事項
 
 - [ ] 1. 案 A・案 B のどちらを採るか（WebGPU でも直す必要があるか）。
@@ -92,4 +101,5 @@
 
 ## 合意状態
 
-- 2026-11-14: 設計を書いた（利用者の「全部やって」を受けて）。案の選択と実装への合意は未確認。
+- 2026-11-14: 設計を書いた（利用者の「全部やって」を受けて）。
+- 2026-11-14: 利用者が案 A を選び、Geometry Shader が無い環境で理由が分かる仕組みも求めた。上の形で実装した。

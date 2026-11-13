@@ -56,6 +56,16 @@ namespace Omni.Editor.Manager.Hlsl
         /// <summary>新方式の SubShader のプログラムに足す指定(DXC と barycentrics)。</summary>
         internal const string ProgramPragmas = "#pragma use_dxc\n            #pragma require barycentrics\n            ";
 
+        /// <summary>
+        /// 新方式の写しを読むパスに足す Geometry Shader の指定。とても長い三角形の視点の近くの欠けを埋める
+        /// (<c>OmniFacePlaneCoverGeometry</c>。Docs/refactoring-designs/20261114-0130-long-triangle-near-camera-coverage.md の案 A)。
+        /// Geometry Shader の無い環境(WebGPU・Metal)では、この SubShader は使えず、次の SubShader(今の方式)が選ばれる。
+        /// </summary>
+        internal const string GeometryPragmas = "#pragma require geometry\n            #pragma geometry OmniFacePlaneCoverGeometry\n            ";
+
+        /// <summary>写しの include の後に置く、Geometry Shader の本体(URP の各パスの Varyings を通す)。</summary>
+        internal const string GeometryInstance = "\n            OMNI_FACE_PLANE_COVER_GEOMETRY(Varyings)";
+
         /// <summary>補間なしで 3 頂点の値を渡し、交点の重心座標で作り直す値(宣言があるものだけ)。</summary>
         private static readonly string[] s_Members = { "uv", "normalWS", "tangentWS" };
 
@@ -253,7 +263,8 @@ namespace Omni.Editor.Manager.Hlsl
                 {
                     string include = "#include \"" + pair.Key + "\"";
                     if (copy.IndexOf(include, StringComparison.OrdinalIgnoreCase) < 0) continue;
-                    copy = Regex.Replace(copy, Regex.Escape(include), ProgramPragmas + "#include \"" + pair.Value + "\"", RegexOptions.IgnoreCase);
+                    copy = Regex.Replace(copy, Regex.Escape(include),
+                        ProgramPragmas + GeometryPragmas + "#include \"" + pair.Value + "\"" + GeometryInstance, RegexOptions.IgnoreCase);
                     changed = true;
                 }
                 if (!changed) continue;
@@ -265,7 +276,8 @@ namespace Omni.Editor.Manager.Hlsl
                 copy = s_SubShaderTags.Replace(copy, match => match.Value + "\n        \"" + FacePlaneTagName + "\" = \"" + FacePlaneTagValue + "\"", 1);
                 inserts.Add((lineStart,
                     "    // Omni face plane: 3 頂点の値を読める環境(DX12)では、奥行き・照明の位置・模様を面と視線の交点から作る。\n" +
-                    "    // 読めない環境では、この SubShader は使えないので、次の SubShader(今の方式)が選ばれる。\n" +
+                    "    // とても長い三角形の視点の近くの欠けは Geometry Shader で埋める。\n" +
+                    "    // 読めない環境・Geometry Shader の無い環境では、この SubShader は使えないので、次の SubShader(今の方式)が選ばれる。\n" +
                     copy + "\n\n"));
             }
             if (inserts.Count == 0) return shaderText;

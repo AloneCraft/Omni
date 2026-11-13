@@ -304,6 +304,8 @@ namespace Omni
         private void OnEnable()
         {
             Enabled?.Invoke();
+            // 新方式(面と視線の交点)と Geometry Shader を使えない環境なら、理由を 1 回だけ出す。
+            OmniFacePlaneCapability.LogOnceIfUnsupported();
         }
 
         /// <summary>

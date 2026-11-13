@@ -103,11 +103,12 @@ namespace Omni.Verification.Editor
                     "10^24 m is a thin line and 10^27 m is not drawn (both sides)"),
                 ("段 2: 左と同じ。Mesh のデータの刻みが限界で、物体座標で測っても直らない",
                     "Row 2: same as left. The mesh data's step is the limit; measuring in object space does not help"),
-                ("段 3: 10¹² m 以上は左と同じく描かれない。10⁹ m に 4 m まで近づくと、画面は覆わない(三角形の外の画素を捨てる)が、" +
-                    "見本より細く、地平線より下が欠ける(足りない被覆は足せない)。頂点の段階の限界",
-                    "Row 3: 10^12 m and longer are not drawn, as on the left. Within 4 m of 10^9 m the pillar no longer covers the screen " +
-                    "(pixels outside the triangle are discarded), but it is thinner than the reference and missing below the horizon " +
-                    "(missing coverage cannot be added). A limit of the vertex stage"),
+                ("段 3: 視点の近くを通る長い三角形に、Geometry Shader で画面全体を覆う三角形を足し、外の画素を捨てるので、" +
+                    "10¹² m 以上の傾けた柱も描かれる(見本との差: 既定の視点 17% → 6.5%)。4 m まで近づくと、まだ一部が見本とずれる。" +
+                    "Geometry Shader の無い環境(WebGPU・Metal)では今の方式で、近くの長い物が欠ける",
+                    "Row 3: a geometry shader adds a screen-covering triangle for long triangles passing near the viewpoint and discards " +
+                    "pixels outside them, so tilted pillars of 10^12 m and longer are drawn (difference to the reference at the default view: " +
+                    "17% to 6.5%). Within 4 m some parts still differ. Without geometry shaders (WebGPU, Metal) the previous method is used"),
             },
         };
 
@@ -313,6 +314,7 @@ namespace Omni.Verification.Editor
             OmniVerificationSceneControls controls = cameras[main].GetComponent<OmniVerificationSceneControls>();
             controls.ConfigureLabels(Description, DescriptionEnglish, labels.ToArray());
             controls.ConfigureRadialOffNote(RadialOffNote, RadialOffNoteEnglish);
+            controls.ConfigureFacePlaneCapabilityNote(true);
         }
 
         /// <summary>左から <paramref name="column"/> 番目の画面(方式の列と、一番右の正解の見本)。</summary>

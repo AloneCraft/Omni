@@ -1,0 +1,33 @@
+using NUnit.Framework;
+using UnityEngine.Rendering;
+
+namespace Omni.Editor.Manager.Tests
+{
+    /// <summary>
+    /// 新方式(面と視線の交点)と Geometry Shader を使えない環境で、理由が分かる文が返ることを確かめます。
+    /// </summary>
+    public sealed class OmniFacePlaneCapabilityTests
+    {
+        [Test]
+        public void Direct3D12AndVulkanWithGeometryShadersAreSupported()
+        {
+            Assert.That(OmniFacePlaneCapability.IsSupported(GraphicsDeviceType.Direct3D12, true), Is.True);
+            Assert.That(OmniFacePlaneCapability.IsSupported(GraphicsDeviceType.Vulkan, true), Is.True);
+            Assert.That(OmniFacePlaneCapability.Reason(GraphicsDeviceType.Direct3D12, true, true), Is.Empty);
+        }
+
+        [Test]
+        public void WebGpuAndMetalExplainWhatIsMissing()
+        {
+            Assert.That(OmniFacePlaneCapability.IsSupported(GraphicsDeviceType.WebGPU, false), Is.False);
+            Assert.That(OmniFacePlaneCapability.IsSupported(GraphicsDeviceType.Metal, false), Is.False);
+            string webGpu = OmniFacePlaneCapability.Reason(GraphicsDeviceType.WebGPU, false, true);
+            StringAssert.Contains("WebGPU", webGpu);
+            StringAssert.Contains("Geometry Shader", webGpu);
+            StringAssert.Contains("今の方式", webGpu);
+            StringAssert.Contains("geometry shaders", OmniFacePlaneCapability.Reason(GraphicsDeviceType.Metal, false, false));
+            // Geometry Shader はあるが barycentrics が無い環境(Direct3D 11 など)。
+            StringAssert.Contains("barycentrics", OmniFacePlaneCapability.Reason(GraphicsDeviceType.Direct3D11, true, true));
+        }
+    }
+}
