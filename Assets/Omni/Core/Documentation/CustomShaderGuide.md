@@ -99,7 +99,7 @@ Omniの変換は、URPが頂点位置を作る関数（`TransformObjectToHClip`�
 
 ## Shader Graphの書き方
 
-- Targetは**Universal**にし、LitかUnlitで作る（画面全体はFullscreen、投影はDecal）。Universalの Material が Canvas／UI、Sprite 系、Six-way Smoke Lit、TerrainLit のGraph、およびHDRPやBuilt-in専用のTargetは変換されず、診断表示になります。対数を使うPlayer Buildは、変換の診断が残っている（診断の記録が1件でもある、またはBuild Sceneに診断用のShaderを使うMaterialがある）と止まります。標準レンダリングのビルドは、この検査の対象外です。
+- Targetは**Universal**にし、LitかUnlitで作る（画面全体はFullscreen、投影はDecal）。Universalの Material が Canvas／UI、Sprite 系、およびHDRPやBuilt-in専用のTargetは変換されず、診断表示になります。対数を使うPlayer Buildは、変換の診断が残っている（診断の記録が1件でもある、またはBuild Sceneに診断用のShaderを使うMaterialがある）と止まります。標準レンダリングのビルドは、この検査の対象外です。
 - Lit Graphは**Emissionブロックを消さない**。消しても変換は止まらず、警告も出ませんが、頂点のワープは入ったままで、PBR用の論理視線だけが注入されず、物理の視線のまま残ります。FullscreenとDecalについては、次を満たさないと変換が止まります。Fullscreenは**Base Colorブロック（内部名 BaseColor）を消さない**。Depth Writeを有効にしたときは、その Depth Write Mode（Eye／Linear01／Raw）に対応する深度のブロックも消さない。Decalは、Graph SettingsのActive Targetsを**Universal 1つ（Material=Decal）**にし、Affect BaseColorかAffect Emissionのどちらかを有効にする（Alphaブロックは1つだけ）。
 - **Lit／Unlitの場合**、視線は**View Directionノード**（Object／View／World／Absolute World）で取る。変換のとき、論理視線へ自動で差し替えます。視線が未接続の`Fresnel Effect`、`Reflection Probe`、`Sample Reflected Cubemap`には、共有の論理視線がつながります。FullscreenとDecalのGraphでは、差し替えも警告もありません。位置と視線は利用者が確認してください。
 - Lit／Unlitで、次の使い方は直せず、**警告**になります: TangentスペースのView Direction、`View Vector`、`Parallax Mapping`／`Parallax Occlusion Mapping`、Sub Graphの中（入れ子を含む）の視線。Sub GraphにはVector3の入力を足し、親のView Directionをつないでください。Sub Graphの警告は、Assetsの下と、プロジェクトのPackages直下に実体がある埋め込みPackageの中のSub Graphが対象です。Registry由来のPackage（URP同梱のGraphなど）の中のSub Graphは読めず、警告は出ません。警告の「確認済みにする」は、利用者の宣言で、検証ではありません。Sub Graphを直しても確認済みは外れません。

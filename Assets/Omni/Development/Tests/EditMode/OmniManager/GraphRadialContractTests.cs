@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Omni.Converter;
@@ -33,7 +34,9 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(names,
                 Is.EquivalentTo(new[] { "positionWS", "normalWS", "tangentWS", "texCoord0",
                     "texCoord1", "texCoord2", "texCoord3", "texCoord4", "texCoord5", "texCoord6", "texCoord7", "color", "diffuseGIData0", "diffuseGIData1", "diffuseGIData2",
-                    "staticLightmapUV", "dynamicLightmapUV", "sh", "probeOcclusion", "fogFactorAndVertexLight.yzw", "shadowCoord" }));
+                    "staticLightmapUV", "dynamicLightmapUV", "sh", "probeOcclusion", "fogFactorAndVertexLight.yzw", "shadowCoord",
+                    // URP の Terrain Lit Graph の専用構造体(TerrainPassDefine)。xyz は物理の法線、w は Logical の視線。
+                    "normalViewDir", "tangentViewDir", "bitangentViewDir" }));
         }
 
         /// <summary>
@@ -391,12 +394,11 @@ ENDHLSL
         }
 
         /// <summary>
-        /// 一般の注入で扱う URP の SubTarget は Lit・Unlit・Six-Way です。Canvas・UI・Terrain Lit・2D の Sprite は、
+        /// 一般の注入で扱う URP の SubTarget は Lit・Unlit・Six-Way・Terrain Lit です。Canvas・UI・2D の Sprite は、
         /// 物理照明の約束を確かめていないため、SubTarget の名前つきの理由で拒否されます。
         /// </summary>
         [TestCase("UniversalCanvasSubTarget")]
         [TestCase("UniversalUISubTarget")]
-        [TestCase("UniversalTerrainLitSubTarget")]
         [TestCase("UniversalSpriteLitSubTarget")]
         [TestCase("UniversalSpriteUnlitSubTarget")]
         public void UnverifiedUrpSubTargets_AreRejectedWithTheirName(string subTarget)
@@ -405,6 +407,38 @@ ENDHLSL
             Assert.That(OmniShaderGraphInjector.TryValidateGeneralSubTargets(text, out string reason), Is.False);
             StringAssert.Contains(subTarget, reason);
             StringAssert.Contains("not verified", reason);
+        }
+
+        /// <summary>
+        /// URP の Terrain Lit Graph(テンプレート「Terrain Standard 4 Layers」)を変換でき、全パスがエラーなくコンパイルできること。
+        /// 描いた絵の確認(標準の Terrain Lit との一致、光の向き・色・点光源・10²¹ m 先)は、検証 Scene
+        /// RenderingCoverage/TerrainVegetation を capture-terrain-coverage で撮って行った(2026-11-13)。
+        /// </summary>
+        [Test]
+        public void TerrainLitGraph_ConvertsAndEveryPassCompiles()
+        {
+            const string template = "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/GraphTemplates/Terrain Standard 4 Layers URP.shadergraph";
+            string generated = OmniShaderGenerator.Generate(template);
+            Assert.That(generated, Is.Not.Null.And.Not.Empty);
+            bool previousAsync = ShaderUtil.allowAsyncCompilation;
+            ShaderUtil.allowAsyncCompilation = false;
+            try
+            {
+                AssetDatabase.ImportAsset(generated, ImportAssetOptions.ForceSynchronousImport);
+                Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(generated);
+                Assert.That(shader, Is.Not.Null, generated);
+                var material = new Material(shader);
+                try
+                {
+                    for (int pass = 0; pass < material.passCount; pass++) ShaderUtil.CompilePass(material, pass, true);
+                    var errors = ShaderUtil.GetShaderMessages(shader)
+                        .Where(message => message.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error)
+                        .Select(message => message.message + " (" + message.file + ":" + message.line + ")").ToArray();
+                    Assert.That(ShaderUtil.ShaderHasError(shader), Is.False, string.Join(" | ", errors));
+                }
+                finally { Object.DestroyImmediate(material); }
+            }
+            finally { ShaderUtil.allowAsyncCompilation = previousAsync; }
         }
 
         /// <summary>URP の SubTarget が 1 つも無い Graph（HDRP・Built-in・VFX だけの Target）は、Radial にできません。</summary>
@@ -429,7 +463,7 @@ ENDHLSL
             StringAssert.DoesNotContain("UniversalLitSubTarget", reason);
         }
 
-        /// <summary>一般の注入が扱う SubTarget の一覧が、文書（Lit・Unlit・Six-Way）と一致していることを固定します。</summary>
+        /// <summary>一般の注入が扱う SubTarget の一覧が、文書（Lit・Unlit・Six-Way・Terrain Lit）と一致していることを固定します。</summary>
         [Test]
         public void SupportedGeneralSubTargets_AreConfirmedLightingRoutes()
         {
@@ -438,6 +472,7 @@ ENDHLSL
                 "UnityEditor.Rendering.Universal.ShaderGraph.UniversalLitSubTarget",
                 "UnityEditor.Rendering.Universal.ShaderGraph.UniversalUnlitSubTarget",
                 "UnityEditor.Rendering.Universal.ShaderGraph.UniversalSixWaySubTarget",
+                "UnityEditor.Rendering.Universal.ShaderGraph.UniversalTerrainLitSubTarget",
             }));
         }
     }

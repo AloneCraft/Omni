@@ -49,8 +49,9 @@ ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接
 - Shader Graph は出どころ（プロジェクト・URP・ほかのパッケージ）によらず、一般の注入器（`OmniShaderGraphInjector`）で利用者の環境に生成します（Assets 由来は `Assets/Radial/User/...`、Packages 由来は `Assets/Radial/Packages/<パッケージ名>/...`。追跡しない）。
   - 例: URP 同梱の AutodeskInteractive・SpeedTree8_PBRLit・SpeedTree9_URP。
   - URP 同梱の手書き `.shader`（17本。Terrain Lit の閉包4本を含む）と Decal Graph も、同じく対数への切替の準備の段で利用者の環境に生成します（同梱はしません）。元のShaderと生成物の対応は、`OmniStandardUrpSources` の一覧と出力先の規則で決まります（`OmniShaderCatalogResolver`）。生成物は、切替の準備のたびに現在の変換規則で作り直します（内容が同じなら書き込まず、判定はEditorのセッションにつき1回です）。
-- 一般の注入（Vertex の Position）は、物理属性の境界を保持する URP の Lit／Unlit／Six-Way の SubTarget を扱います。それ以外は理由付きで止めます（`OmniShaderGraphInjector.TryValidateGeneralSubTargets`）。
-  - 止めるもの: Canvas・UI、2D の Sprite、Terrain Lit、URP 以外の Target だけの Graph。
+- 一般の注入（Vertex の Position）は、物理属性の境界を保持する URP の Lit／Unlit／Six-Way／Terrain Lit の SubTarget を扱います。それ以外は理由付きで止めます（`OmniShaderGraphInjector.TryValidateGeneralSubTargets`）。
+  - 止めるもの: Canvas・UI、2D の Sprite、URP 以外の Target だけの Graph。
+  - Terrain Lit: テンプレート「Terrain Standard 4 Layers」の Graph が、URP 標準の Terrain Lit と同じ絵になることを、検証 Scene `RenderingCoverage/TerrainVegetation`（`capture-terrain-coverage`）で確かめました（2026-11-13、Edit Mode、対数描画の左右比較）。光の向き・色、点光源、原点から 10²¹ m 先でも陰影・レイヤー・木・草・影が一致し、全パスのコンパイルは `GraphRadialContractTests.TerrainLitGraph_ConvertsAndEveryPassCompiles` が確かめます。Player・実入力・5 レイヤー以上の地形は未確認です。
   - Six-Way: 物理位置・法線・接線と Logical 視線の共通境界に接続し、Forward の表裏入力を元 pass へ渡します。専用の diffuseGIData 3組も物理 clip-W の重みで Pack／Unpack し、画面座標・ID・ローブの式は変更しません。2枚の RGB ローブ、異なる方向の実光源、表裏、深度の検証シーンで実描画の受入を行います。
   - 専用の経路: Fullscreen と Decal。
   - Decal: URP Decal Target が 1 つの Graph では、構成に応じて実際に生成される `Alpha`、`MAOSAlpha`、`NormalAlpha`、または `NormalTS` の出力へ、型に合う恒等 Custom Function を接続します。元の式・既定値と BaseColor／Emission／Normal／MAOS の有効設定を維持し、未接続 Normal の入力型・座標空間も保持します。色・発光を使わない構成でも既存の Projector 深度復元へ接続します。有効出力がない・参照や型が壊れている場合は書き換え前に停止します。実効果と Scene／Player の受入は RenderingCoverage の検証で確認します。
@@ -70,7 +71,7 @@ ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接
 | URP Fullscreen | できる（専用の経路） | 頂点は変換しない。Scene Depth は物理の深度へ戻す。Depth Write は `RadialFullscreenDepth` で写像後へ直す。BaseColor の入力が 2 本以上、深度ブロックが無い、は止まる | 同 `:490-660` |
 | URP Decal | できる（専用の経路） | Projector の Pass は頂点を写像しない。立方体の clip z だけを far 面へ固定する（M が大きいと、写像後のシーン深度が物理距離の立方体より奥になり、URP 固定の ZTest Greater が全面で落ちるため。体積の内外は復元位置の clip で判定される）。視点 E が写像中心 C から離れている間（客観の比較表示、E≠C の Observer）は、写像が視線方向を保たず物理の立方体が写像後の床を覆わないため、立方体を画面全体の四角形として描き、復元の目の項は camera packet から読む（Decal の Material は MPB が届かず目が既定 0 のため）。Decal の有効な SubTarget は1つ。構成ごとに生成される Alpha／MAOSAlpha／NormalAlpha／NormalTS を選び、元の式・既定値・Normal の入力型と座標空間を維持する。有効出力がない場合は書き換え前に止まる。Projector の Pass が無い Graph は止まる | 同 `:434-480`、`RadialMaterialConverter.cs:480-515` |
 | TextMeshPro の URP Graph | できる | Lit は論理視線を注入し、Unlit は注入しない | `OmniShaderPipelineValidatorTests.OfficialTmpUrpShaderGraph_...` |
-| Canvas・UI・2D の Sprite・Terrain Lit の SubTarget | できない | 物理照明の約束を確かめていない。`ShaderGraph uses a URP SubTarget whose Radial lighting contract is not verified (<名前>)` で止まる | 同 `:175-178,823-828`、`GraphRadialContractTests.UnverifiedUrpSubTargets_AreRejectedWithTheirName` |
+| Canvas・UI・2D の Sprite の SubTarget | できない | 物理照明の約束を確かめていない。`ShaderGraph uses a URP SubTarget whose Radial lighting contract is not verified (<名前>)` で止まる | 同 `:175-178,823-828`、`GraphRadialContractTests.UnverifiedUrpSubTargets_AreRejectedWithTheirName` |
 | URP の SubTarget が無い Graph（HDRP・Built-in・VFX だけの Target） | できない | `ShaderGraph has no URP SubTarget that Omni can make Radial` で止まる。URP 以外の RenderPipeline タグは `OmniShaderPipelineValidator` でも止まる | 同 `:812-816`、`OmniShaderPipelineValidator.cs:49-60` |
 | Sub Graph（`.shadersubgraph`）単体 | 単体では変換しない | 親の Graph を変換するときに、親の中で使われる。単体は走査の対象外 | `RadialMaterialConverter.cs:61-76` |
 | VFX Graph（`.vfx`） | Shader Graph の変換とは別の仕組み | 生成した Shader を取り込みフックで直す | 「VFX Graph」の節 |

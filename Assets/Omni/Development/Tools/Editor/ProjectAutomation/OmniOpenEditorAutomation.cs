@@ -1561,6 +1561,25 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            // 地形(URP 標準の Terrain Lit と Terrain Lit Graph)の検証 Scene を作る。
+            if (command == "build-terrain-coverage")
+            {
+                WriteResponse(id, true, Omni.Verification.Editor.TerrainCoverageSceneBuilder.Build());
+                return;
+            }
+
+            // "capture-terrain-coverage:<名前>[|pitch|yaw|r|g|b|far|point]": 地形の Scene を Edit Mode で描き、Logs/OmniTerrainCoverage/<名前>.png に保存する。
+            const string terrainCapturePrefix = "capture-terrain-coverage:";
+            if (command.StartsWith(terrainCapturePrefix, StringComparison.Ordinal))
+            {
+                string summary = null;
+                StartEditorCoroutine(id,
+                    Omni.Verification.Editor.TerrainCoverageCapture.CaptureRoutine(
+                        command.Substring(terrainCapturePrefix.Length), text => summary = text),
+                    () => summary ?? "terrain coverage capture finished without a summary.");
+                return;
+            }
+
             // 新方式(面と視線の交点)の精度の限界を見せる Scene(Depth/D06)を作り直す。
             if (command == "build-face-plane-precision-limit")
             {
