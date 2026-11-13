@@ -118,7 +118,7 @@
   - 警告: Editor と開発用ビルドで 2 秒に 1 回、部品の無い長い物を 1 回ずつ警告する。
 - 結果（D06、正解の見本との差。覆いだけ → 覆い + Patch）: 4 m 先の 10⁹ m 9.5% → 8.8%、4 m 先の 10¹² m 17.0% → 9.2%、16 m 先 10¹² m 6.5% → 6.5%、16 m 先 10⁹ m 10.2% → 10.3%、既定の視点 6.3% → 6.3%。D05 5.04%・B02 0.02%・L03 8.3%・L01 14.8% は変わらない。試験 `NearPatchClipperTests` 5 件・`OmniNearPatchDetectionTests` 2 件・`OmniL10nTests` 12 件・face plane の試験・奥行きの Gate 310 件が合格。
 - Geometry Shader の覆い（その時点）: 覆いを止めて Patch だけにすると、近くの視点は同じか良いが、既定の視点が 6.3% → 12.1% に悪化した。悪化は 10¹⁸ m 以上の柱で、double では切れない長さだった。
-- 未確認・残り: Scene View の Camera（Logical の姿勢を持たない）では Patch を作らない。影と Picking は元の物のまま（Patch は影を落とすが、選択は未対応）。WebGPU の Player では未確認。
+- 未確認・残り（その時点）: Scene View の Camera では Patch を作らない、選択は未対応、WebGPU は未確認。→ Scene View と選択は下の「Scene View と選択」で対応した。
 
 ## double-double にして Geometry Shader を外した（2026-11-14）
 
@@ -127,3 +127,10 @@
 - そこで Geometry Shader の覆いを外した: `RadialFacePlane.hlsl` の `OmniFacePlaneNeedsCover`・`OMNI_FACE_PLANE_COVER_GEOMETRY`、変換器の `GeometryPragmas`・`GeometryInstance` を消し、19 個を作り直した。`OmniFacePlaneCapability` は barycentrics（Direct3D 12・Vulkan）だけを見る（`IsSupported`・`Reason` の引数 `geometryShaders` は互換のために残し、見ない）。
 - 確認: face plane・Patch・使える環境の試験、奥行きの Gate 310 件が合格。シェーダーのエラーなし。D05 5.04%・B02 0.02%・L03 8.3%・L01 14.8% は変わらない。
 - 注意: 長い物に `OmniNearPatch` が無いと、視点の近くで被覆が欠けることがある（以前は覆いが自動で補っていた）。Inspector で大きな倍率を入れると自動で付き、付いていない物は Editor と開発用ビルドで警告する。
+
+## Scene View と選択（2026-11-14）
+
+- Scene View: Patch の視点を `RadialGlobalRenderSystem.TryResolveNearPatchEye` で求める。Logical の姿勢を持つ Camera はその位置、持たない Scene View・観察カメラは、描く時と同じ Logical の視点（`RadialGlobalWarpSourceRegistry` か `SceneViewContextProvider` の文脈の `TryGetCameraPosition`）。試験 `OmniNearPatchDetectionTests.SceneViewのカメラはSceneViewの論理の視点を使う`。
+- 選択: GPU ピッカー（`OmniSelfCenteredRadialGpuPicker`）の候補に隠れた Patch を足し、Patch に当たった時は元の物（`OmniNearPatch` の付いた物）を選ぶ（`OmniNearPatch.TryGetPatchOwner`）。試験 `Patchは選択で元の物として扱われる`、既存の `OmniSelfCenteredRadialGpuPickerTests` 21 件が合格。
+- `LogDepthSceneViewTests`（12 件）は 8 件が失敗したが、外部の実入力の応答待ちの時間切れ（実入力は利用者の許可が要るので送っていない）と、設定元の RadialCamera を持つ Scene が要る前提によるもので、この変更とは別。実入力での選択の確認は未実施。
+- 残り: WebGPU の Player（barycentrics が無いので新方式は使わない。Patch は CPU なので動く見込みだが未確認）。

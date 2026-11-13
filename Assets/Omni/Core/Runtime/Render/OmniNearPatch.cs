@@ -105,6 +105,12 @@ namespace Omni
         /// <summary>この Renderer が、視点の近くを作り直した Patch(Omni が作る隠れた物)か。</summary>
         public static bool IsPatchRenderer(Renderer renderer) => OmniNearPatchSystem.IsPatchRenderer(renderer);
 
+        /// <summary>Patch の Renderer なら、元の物を返します(選択で Patch ではなく元の物を選ぶため)。</summary>
+        public static bool TryGetPatchOwner(Renderer renderer, out GameObject owner) => OmniNearPatchSystem.TryGetOwner(renderer, out owner);
+
+        /// <summary>今ある Patch の Renderer(隠れた物なので、選択の候補を集める時に足す)。</summary>
+        public static System.Collections.Generic.IReadOnlyList<Renderer> PatchRenderers => OmniNearPatchSystem.Renderers;
+
         private void OnEnable()
         {
             if (!IsBaked) Bake();

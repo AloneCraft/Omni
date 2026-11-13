@@ -63,6 +63,20 @@ namespace Omni
 
         internal static bool IsPatchRenderer(Renderer renderer) => renderer != null && s_PatchRenderers.Contains(renderer);
 
+        /// <summary>Patch の Renderer から、元の物(<see cref="OmniNearPatch"/> の付いた物)を返します。</summary>
+        internal static bool TryGetOwner(Renderer renderer, out GameObject owner)
+        {
+            owner = null;
+            if (renderer == null || !s_PatchRenderers.Contains(renderer)) return false;
+            foreach (KeyValuePair<OmniNearPatch, Patch> pair in s_Objects)
+            {
+                if (pair.Value.Renderer != renderer || pair.Key == null) continue;
+                owner = pair.Key.gameObject;
+                return true;
+            }
+            return false;
+        }
+
         // 作業用(切り出し)。
         private static readonly List<Vector3> s_OutPositions = new();
         private static readonly List<Vector3> s_OutNormals = new();
@@ -153,8 +167,8 @@ namespace Omni
         {
             WarnMissing();
             if (camera == null || s_Patches.Count == 0) return;
-            if (!Omni.Logical.RenderPose.TryResolve(camera.transform, out Omni.Logical.RenderPose eyePose) ||
-                !eyePose.PrecisionGuaranteed || !eyePose.TryGetPosition(out Omni.Logical.Position3 eye))
+            // Game の Camera は Logical の姿勢、Scene View は描く時と同じ Logical の視点を使う。
+            if (!RadialGlobalRenderSystem.TryResolveNearPatchEye(camera, out Omni.Logical.Position3 eye))
             {
                 HideAll();
                 return;

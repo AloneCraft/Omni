@@ -1524,7 +1524,11 @@ namespace Omni.Editor.Overlay
             for (int i = 0; i < candidates.Count; i++)
             {
                 Renderer renderer = candidates[i];
-                if (renderer != null && excluded != null && excluded.Contains(renderer.gameObject))
+                // 長い三角形の視点の近くを作り直した Patch は、元の物として選ぶ(Patch は隠れた物)。
+                GameObject pickObject = renderer != null && Omni.OmniNearPatch.TryGetPatchOwner(renderer, out GameObject owner)
+                    ? owner
+                    : renderer != null ? renderer.gameObject : null;
+                if (renderer != null && excluded != null && excluded.Contains(pickObject))
                 {
                     s_ExcludedCount++;
                     continue;
@@ -1538,7 +1542,7 @@ namespace Omni.Editor.Overlay
                         projectionContract,
                         out CandidateRejection rejection))
                 {
-                    objectsById?.Add(renderer.gameObject);
+                    objectsById?.Add(pickObject);
                 }
                 else
                 {
@@ -1740,6 +1744,15 @@ namespace Omni.Editor.Overlay
                 if (renderer != null)
                 {
                     destination.Add(renderer);
+                }
+            }
+            // 隠れた Patch(長い三角形の視点の近く)は FindObjectsByType で集まらないことがあるので足す(重複は足さない)。
+            System.Collections.Generic.IReadOnlyList<Renderer> patches = Omni.OmniNearPatch.PatchRenderers;
+            for (int i = 0; i < patches.Count; i++)
+            {
+                if (patches[i] != null && !destination.Contains(patches[i]))
+                {
+                    destination.Add(patches[i]);
                 }
             }
             OmniSceneViewPerformanceDiagnostics.RecordCollectedRenderers(destination.Count);

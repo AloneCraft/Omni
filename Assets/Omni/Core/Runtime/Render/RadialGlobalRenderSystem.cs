@@ -3482,6 +3482,24 @@ namespace Omni
         }
 
         /// <summary>
+        /// <see cref="OmniNearPatchSystem"/> が視点の近くを切り出す時の、この Camera の視点(Logical の世界の位置)。
+        /// Logical の姿勢を持つ Camera はその位置。持たない Scene View・観察カメラは、描く時と同じ Logical の視点
+        /// (<see cref="RadialGlobalWarpSourceRegistry"/> か <see cref="SceneViewContextProvider"/> の文脈)を使う。
+        /// </summary>
+        internal static bool TryResolveNearPatchEye(Camera camera, out Omni.Logical.Position3 eye)
+        {
+            eye = default;
+            if (camera == null) return false;
+            if (Omni.Logical.RenderPose.TryResolve(camera.transform, out Omni.Logical.RenderPose pose) &&
+                pose.PrecisionGuaranteed && pose.TryGetPosition(out eye))
+                return true;
+            Omni.Logical.SceneViewRenderContext context = Omni.Logical.SceneViewRenderContext.None;
+            if (!RadialGlobalWarpSourceRegistry.TryResolve(camera, out _, out context) && SceneViewContextProvider != null)
+                context = SceneViewContextProvider(camera);
+            return context.IsActive && context.TryGetCameraPosition(camera.transform, out eye);
+        }
+
+        /// <summary>
         /// 隠れた物(<see cref="OmniNearPatchSystem"/> の Patch)は FindObjectsByType で集まらないことがあるので、足します(重複は足さない)。
         /// </summary>
         private static Renderer[] AppendNearPatchRenderers(Renderer[] found)
