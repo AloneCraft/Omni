@@ -272,8 +272,10 @@ namespace Omni.Verification.Editor
                 "Radial の Material は利用者の環境で生成されます（Scene は元の Material だけを保存）。",
                 new[]
                 {
-                    new OmniVerificationSceneControls.ColumnLabel("近い群", near[0].transform.parent),
-                    new OmniVerificationSceneControls.ColumnLabel("遠い群", far[0].transform.parent),
+                    new OmniVerificationSceneControls.ColumnLabel("近い群", "Near group", near[0].transform.parent,
+                        "標準と Radial で同じ絵になるか", "Standard and Radial should look the same"),
+                    new OmniVerificationSceneControls.ColumnLabel("遠い群", "Far group", far[0].transform.parent,
+                        "倍率 40 の 400 m 先。形と照明が崩れないか", "400 m away at scale 40. Shape and lighting stay intact"),
                 });
             if (!EditorSceneManager.SaveScene(scene, path)) throw new IOException("Scene を保存できませんでした: " + path);
             if (!string.IsNullOrEmpty(previousGuid) && AssetDatabase.AssetPathToGUID(path) != previousGuid)

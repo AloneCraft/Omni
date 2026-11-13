@@ -38,6 +38,27 @@ namespace Omni.Verification.Tests
             }
         }
 
+        /// <summary>見出しと説明は、表示言語に合わせて日本語・英語を出し、英語が空なら日本語を出す。</summary>
+        [Test]
+        public void ColumnLabelTextFollowsLanguage()
+        {
+            var label = new OmniVerificationSceneControls.ColumnLabel("現方式 1 km", "Current 1 km", null, "板が手前", "Plate in front");
+            var japaneseOnly = new OmniVerificationSceneControls.ColumnLabel("近い群", null);
+            try
+            {
+                OmniVerificationUiText.SetJapaneseForTests(true);
+                Assert.That(OmniVerificationSceneControls.ColumnLabelText(label), Is.EqualTo("現方式 1 km\n板が手前"));
+                Assert.That(OmniVerificationSceneControls.ColumnLabelText(japaneseOnly), Is.EqualTo("近い群"));
+                OmniVerificationUiText.SetJapaneseForTests(false);
+                Assert.That(OmniVerificationSceneControls.ColumnLabelText(label), Is.EqualTo("Current 1 km\nPlate in front"));
+                Assert.That(OmniVerificationSceneControls.ColumnLabelText(japaneseOnly), Is.EqualTo("近い群"));
+            }
+            finally
+            {
+                OmniVerificationUiText.SetJapaneseForTests(null);
+            }
+        }
+
         [Test]
         public void ConfigureLabels()
         {

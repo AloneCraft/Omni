@@ -105,9 +105,9 @@ namespace Omni.Verification.Editor{
             motion.Configure(new[]{graphColumn.transform.parent},1f);
             OmniVerificationSceneControls controls=InstallControls(camera,motion);
             controls.ConfigureLabels(Description(sample),new[]{
-                new OmniVerificationSceneControls.ColumnLabel("Shader Graph（URP）",graphColumn.transform),
-                new OmniVerificationSceneControls.ColumnLabel("Radial 恒等",identityColumn.transform),
-                new OmniVerificationSceneControls.ColumnLabel("Radial 対数",logColumn.transform),
+                new OmniVerificationSceneControls.ColumnLabel("Shader Graph（URP）","Shader Graph (URP)",graphColumn.transform,"元の見た目(比べる基準)","Original look (the reference)"),
+                new OmniVerificationSceneControls.ColumnLabel("Radial 恒等","Radial identity",identityColumn.transform,"左と同じ絵になるか","Should match the left column"),
+                new OmniVerificationSceneControls.ColumnLabel("Radial 対数","Radial log",logColumn.transform,"形・模様・照明が崩れないか","Shape, pattern and lighting stay intact"),
             });
             Save(scene,path,previousGuid);
         }
@@ -153,7 +153,7 @@ namespace Omni.Verification.Editor{
             motion.Configure(new[]{meshes[1].transform,meshes[2].transform},0.6f);
             OmniVerificationSceneControls controls=InstallControls(camera,motion);
             controls.ConfigureLabels(Description(sample),new[]{
-                new OmniVerificationSceneControls.ColumnLabel("Fullscreen Graph の球と輪（深度を書く）",meshes[1].transform),
+                new OmniVerificationSceneControls.ColumnLabel("Fullscreen Graph の球と輪（深度を書く）","Fullscreen Graph sphere and ring (writes depth)",meshes[1].transform,"球と輪の前後関係が正しいか","Correct front-to-back order of sphere and ring"),
             });
             Save(scene,path,previousGuid);
         }

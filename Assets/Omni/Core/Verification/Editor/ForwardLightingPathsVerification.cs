@@ -273,8 +273,10 @@ namespace Omni.Verification.Editor
                 "「撮影して採点」の結果は Logs/OmniForwardLightingPaths に保存されます。",
                 new[]
                 {
-                    new OmniVerificationSceneControls.ColumnLabel("A: 通常の Renderer", laneA),
-                    new OmniVerificationSceneControls.ColumnLabel("B: 素の BRG", laneB),
+                    new OmniVerificationSceneControls.ColumnLabel("A: 通常の Renderer", "A: Regular Renderer", laneA,
+                        "Forward・Forward+ とも追加ライトが当たる", "Additional lights reach it in both Forward and Forward+"),
+                    new OmniVerificationSceneControls.ColumnLabel("B: 素の BRG", "B: Plain BRG", laneB,
+                        "Forward では追加ライトが当たらないか(標準の URP と同じか)", "Whether additional lights are missing in Forward (same as standard URP)"),
                 });
         }
 

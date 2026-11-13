@@ -1560,6 +1560,25 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            // 長い三角形の奥行きを、現方式と新方式(面と視線の交点、検証用)で BRG で比べる Scene(Depth/D05)を作り直す。
+            if (command == "build-long-triangle-depth")
+            {
+                WriteResponse(id, true, Omni.Verification.Editor.LongTriangleDepthVerificationSceneBuilder.Build());
+                return;
+            }
+
+            // "capture-long-triangle-depth:<名前>": D05 を開いて主 Camera を Edit Mode で描き、Logs/OmniLongTriangleDepth/<名前>.png に保存する。
+            const string longTriangleCapturePrefix = "capture-long-triangle-depth:";
+            if (command.StartsWith(longTriangleCapturePrefix, StringComparison.Ordinal))
+            {
+                string summary = null;
+                StartEditorCoroutine(id,
+                    Omni.Verification.Editor.LongTriangleDepthVerificationSceneBuilder.CaptureRoutine(
+                        command.Substring(longTriangleCapturePrefix.Length), text => summary = text),
+                    () => summary ?? "long triangle depth capture finished without a summary.");
+                return;
+            }
+
             if (command == "capture-forward-lighting-paths")
             {
                 string summary = null;

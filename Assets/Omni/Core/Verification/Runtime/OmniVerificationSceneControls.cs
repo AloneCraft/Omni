@@ -36,6 +36,7 @@ namespace Omni.Verification
         internal const string PinButtonName = "omni-verification-pin";
         internal const string TabButtonName = "omni-verification-tab";
         internal const string ResetViewButtonName = "omni-verification-reset-view";
+        internal const string LanguageButtonName = "omni-verification-language";
 
         /// <summary>パネルが滑り出る・畳まれる時間（秒）です。</summary>
         private const float SlideSeconds = 0.18f;
@@ -50,21 +51,56 @@ namespace Omni.Verification
         /// <summary>列見出しを基準の物体から上へ離す距離（m）です。</summary>
         public const float ColumnLabelHeight = 1.6f;
 
-        /// <summary>比較する列の見出しです。基準の物体の上に表示します。</summary>
+        /// <summary>
+        /// 見本の見出しと説明です。基準の物体の上に表示します。日本語と英語を持ち、パネルの言語の切り替えで表示を替えます
+        /// (英語が空なら日本語を出します)。
+        /// </summary>
         [System.Serializable]
         public struct ColumnLabel
         {
-            [Tooltip("見出しの文字です。")]
+            [Tooltip("見出しの文字(日本語)です。")]
             public string text;
 
             [Tooltip("見出しを出す位置の基準にする物体です。")]
             public Transform anchor;
 
+            [Tooltip("見出しの文字(英語)です。空なら日本語を出します。")]
+            public string english;
+
+            [Tooltip("見出しの下に出す説明(日本語)です。何を見るかを書きます。空なら見出しだけです。")]
+            [TextArea]
+            public string detail;
+
+            [Tooltip("見出しの下に出す説明(英語)です。空なら日本語を出します。")]
+            [TextArea]
+            public string detailEnglish;
+
             public ColumnLabel(string text, Transform anchor)
             {
                 this.text = text;
                 this.anchor = anchor;
+                this.english = null;
+                this.detail = null;
+                this.detailEnglish = null;
             }
+
+            public ColumnLabel(string text, string english, Transform anchor, string detail = null, string detailEnglish = null)
+            {
+                this.text = text;
+                this.anchor = anchor;
+                this.english = english;
+                this.detail = detail;
+                this.detailEnglish = detailEnglish;
+            }
+        }
+
+        /// <summary>今の表示言語での見出しと説明(説明があれば改行して続ける)です。</summary>
+        public static string ColumnLabelText(ColumnLabel column)
+        {
+            bool japanese = OmniVerificationUiText.Japanese;
+            string title = japanese || string.IsNullOrEmpty(column.english) ? column.text : column.english;
+            string detail = japanese || string.IsNullOrEmpty(column.detailEnglish) ? column.detail : column.detailEnglish;
+            return string.IsNullOrEmpty(detail) ? title : title + "\n" + detail;
         }
 
         /// <summary>Editorの生成器がパネルへ設定する、Omni同梱のRuntimeテーマです。</summary>
@@ -89,6 +125,10 @@ namespace Omni.Verification
         [Tooltip("このSceneで何を確かめるかの説明です。")]
         [SerializeField, TextArea]
         private string m_Description = string.Empty;
+
+        [Tooltip("このSceneで何を確かめるかの説明(英語)です。空なら日本語を出します。")]
+        [SerializeField, TextArea]
+        private string m_DescriptionEnglish = string.Empty;
 
         [Tooltip("比較する列の見出しです。")]
         [SerializeField]
@@ -174,8 +214,15 @@ namespace Omni.Verification
         /// <summary>MotionVectorsを表示中ならtrueです。</summary>
         public bool ShowingMotionVectors => this.m_ShowingMotionVectors;
 
-        /// <summary>このSceneで何を確かめるかの説明です。</summary>
+        /// <summary>このSceneで何を確かめるかの説明です(日本語)。</summary>
         public string Description => this.m_Description;
+
+        /// <summary>このSceneで何を確かめるかの説明です(英語。空なら日本語)。</summary>
+        public string DescriptionEnglish => this.m_DescriptionEnglish;
+
+        /// <summary>今の表示言語での説明です。</summary>
+        public string LocalizedDescription =>
+            OmniVerificationUiText.Japanese || string.IsNullOrEmpty(this.m_DescriptionEnglish) ? this.m_Description : this.m_DescriptionEnglish;
 
         /// <summary>比較する列の見出しです。</summary>
         public IReadOnlyList<ColumnLabel> ColumnLabels => this.m_ColumnLabels;
@@ -183,8 +230,59 @@ namespace Omni.Verification
         /// <summary>説明文と列見出しを設定します。表示中のパネルには次にパネルを作るときに反映します。</summary>
         public void ConfigureLabels(string description, ColumnLabel[] columns)
         {
+            this.ConfigureLabels(description, null, columns);
+        }
+
+        /// <summary>説明文(日本語・英語)と列見出しを設定します。表示中のパネルには次にパネルを作るときに反映します。</summary>
+        public void ConfigureLabels(string description, string descriptionEnglish, ColumnLabel[] columns)
+        {
             this.m_Description = description ?? string.Empty;
+            this.m_DescriptionEnglish = descriptionEnglish ?? string.Empty;
             this.m_ColumnLabels = columns ?? System.Array.Empty<ColumnLabel>();
+        }
+
+        /// <summary>
+        /// 表示言語(日本語・英語)を切り替え、パネルと見出しを作り直します。Editor と Player の両方で使えます
+        /// (Play を止めると、Editor では Omni の表示言語へ戻ります)。
+        /// </summary>
+        public void ToggleLanguage()
+        {
+            OmniVerificationUiText.SetJapanese(!OmniVerificationUiText.Japanese);
+            if (this.m_UiObject != null)
+            {
+                bool expanded = this.m_Expanded;
+                bool pinned = this.m_Pinned;
+                this.CreatePanel();
+                if (pinned) this.SetPinned(true);
+                else if (expanded) this.SetExpanded(true);
+            }
+        }
+
+        /// <summary>
+        /// 列見出しを出す画面の位置(ピクセル。z はカメラからの奥行き、0 以下なら後ろ)です。
+        /// 基準の物体とカメラが Logical の座標で精度を保てるときは、Logical で差を取ってから投影します
+        /// (原点から遠い Scene では Unity の座標が float で数十 m ずれるため)。Radial の写像は視線の向きを保つので、写像の前の向きで置けます。
+        /// </summary>
+        public static Vector3 ColumnLabelScreenPoint(Camera camera, ColumnLabel column)
+        {
+            if (Omni.Logical.RenderPose.TryResolve(column.anchor, out Omni.Logical.RenderPose anchorPose) && anchorPose.PrecisionGuaranteed &&
+                Omni.Logical.RenderPose.TryResolve(camera.transform, out Omni.Logical.RenderPose cameraPose) && cameraPose.PrecisionGuaranteed &&
+                Omni.Logical.Position3.TryDifference(anchorPose.Position, cameraPose.Position, out Omni.Logical.Vector3 difference) &&
+                difference.TryToFloat3(out Unity.Mathematics.float3 offset))
+            {
+                Vector3 relative = new Vector3(offset.x, offset.y, offset.z) + Vector3.up * ColumnLabelHeight;
+                Vector3 local = Quaternion.Inverse(camera.transform.rotation) * relative;
+                Vector4 clip = camera.projectionMatrix * new Vector4(local.x, local.y, -local.z, 1f);
+                if (!(clip.w > 0f))
+                {
+                    return new Vector3(0f, 0f, -1f);
+                }
+                return new Vector3(
+                    (clip.x / clip.w * 0.5f + 0.5f) * camera.pixelWidth,
+                    (clip.y / clip.w * 0.5f + 0.5f) * camera.pixelHeight,
+                    local.z);
+            }
+            return camera.WorldToScreenPoint(ColumnLabelPosition(column));
         }
 
         /// <summary>列見出しを出すワールド位置です。基準の物体の上です。</summary>
@@ -363,7 +461,7 @@ namespace Omni.Verification
                     continue;
                 }
 
-                Vector3 screen = camera.WorldToScreenPoint(ColumnLabelPosition(column));
+                Vector3 screen = ColumnLabelScreenPoint(camera, column);
                 if (screen.z <= 0f)
                 {
                     element.style.display = DisplayStyle.None;
@@ -466,9 +564,9 @@ namespace Omni.Verification
             title.style.minHeight = OmniVerificationUiText.TitleFontSize + 18;
             header.Add(title);
             // Sceneの説明は常時は出さず、見出しにマウスを乗せたときに出す。
-            OmniVerificationUiText.AttachHelp(title, string.IsNullOrEmpty(this.m_Description)
+            OmniVerificationUiText.AttachHelp(title, string.IsNullOrEmpty(this.LocalizedDescription)
                 ? OmniVerificationUiText.HideHint
-                : this.m_Description + "\n\n" + OmniVerificationUiText.HideHint);
+                : this.LocalizedDescription + "\n\n" + OmniVerificationUiText.HideHint);
 
             this.m_PinButton = CreateButton(PinButtonName, () => this.SetPinned(!this.m_Pinned));
             this.m_PinButton.style.marginTop = 0;
@@ -492,7 +590,7 @@ namespace Omni.Verification
 
             foreach (ColumnLabel column in this.m_ColumnLabels)
             {
-                Label element = new Label(column.text);
+                Label element = new Label(ColumnLabelText(column));
                 element.AddToClassList(ColumnLabelClassName);
                 element.pickingMode = PickingMode.Ignore;
                 element.style.position = Position.Absolute;
@@ -501,6 +599,9 @@ namespace Omni.Verification
                 element.style.paddingLeft = 6;
                 element.style.paddingRight = 6;
                 element.style.fontSize = OmniVerificationUiText.BaseFontSize;
+                element.style.whiteSpace = WhiteSpace.Normal;
+                element.style.maxWidth = 320;
+                element.style.unityTextAlign = TextAnchor.UpperCenter;
                 element.style.display = DisplayStyle.None;
                 root.Add(element);
                 this.m_ColumnElements.Add(element);
@@ -520,6 +621,10 @@ namespace Omni.Verification
             this.m_MotionVectorsLegend.name = MotionVectorsLegendName;
             this.m_MotionVectorsLegend.style.marginTop = 4;
             body.Add(this.m_MotionVectorsLegend);
+            Button language = CreateButton(LanguageButtonName, () => this.ToggleLanguage());
+            language.text = OmniVerificationUiText.LanguageButton;
+            OmniVerificationUiText.AttachHelp(language, OmniVerificationUiText.LanguageHelp);
+            body.Add(language);
             Button resetView = CreateButton(ResetViewButtonName, () => this.ResetView());
             resetView.text = OmniVerificationUiText.ResetViewButton;
             OmniVerificationUiText.AttachHelp(resetView, OmniVerificationUiText.ResetViewHelp);

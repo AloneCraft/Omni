@@ -49,6 +49,17 @@ namespace Omni.Verification
         /// <summary>テストで言語を固定します。nullで解除します。</summary>
         internal static void SetJapaneseForTests(bool? japanese) => s_JapaneseOverride = japanese;
 
+        /// <summary>検証 Scene のパネルの言語の切り替えで、表示言語を固定します。nullで既定(Editor は Omni の表示言語、Player は OS の言語)に戻します。</summary>
+        internal static void SetJapanese(bool? japanese) => s_JapaneseOverride = japanese;
+
+        /// <summary>言語の切り替えボタンの文字です(切り替え先を示す)。</summary>
+        internal static string LanguageButton => Japanese ? "English に切り替え" : "日本語に切り替え";
+
+        /// <summary>言語の切り替えボタンの説明です。</summary>
+        internal static string LanguageHelp => Tr(
+            "Switches the panel and the labels beside the samples between English and Japanese.",
+            "パネルと、見本の横の説明文字の言語を、日本語と英語で切り替えます。");
+
         internal static string Tr(string english, string japanese) => Japanese ? japanese : english;
 
         // ── 描画回帰パネル ────────────────────────────────────────────

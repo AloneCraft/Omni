@@ -355,7 +355,7 @@ namespace Omni.Verification.Editor
                         continue;
                     }
 
-                    Handles.Label(OmniVerificationSceneControls.ColumnLabelPosition(column), column.text, s_Style);
+                    Handles.Label(OmniVerificationSceneControls.ColumnLabelPosition(column), OmniVerificationSceneControls.ColumnLabelText(column), s_Style);
                 }
             }
         }

@@ -166,9 +166,12 @@ namespace Omni.Verification.Editor
             OmniVerificationSceneControls controls = OmniVerificationSceneControlsEditorUtility.Install(camera);
             controls.ConfigureLabels(Describe(definition), new[]
             {
-                new OmniVerificationSceneControls.ColumnLabel("VFX（近い）", nearEffect.transform),
-                new OmniVerificationSceneControls.ColumnLabel("参照メッシュ（近い）", nearReference.Length > 0 ? nearReference[0].transform.parent : nearEffect.transform),
-                new OmniVerificationSceneControls.ColumnLabel("遠い群（VFX と参照を重ねる）", farEffect.transform),
+                new OmniVerificationSceneControls.ColumnLabel("VFX（近い）", "VFX (near)", nearEffect.transform,
+                    "参照メッシュと同じ位置・大きさか", "Same position and size as the reference mesh"),
+                new OmniVerificationSceneControls.ColumnLabel("参照メッシュ（近い）", "Reference mesh (near)", nearReference.Length > 0 ? nearReference[0].transform.parent : nearEffect.transform,
+                    "VFX と比べる正しい位置", "The correct position to compare with the VFX"),
+                new OmniVerificationSceneControls.ColumnLabel("遠い群（VFX と参照を重ねる）", "Far group (VFX over reference)", farEffect.transform,
+                    "遠くでも VFX と参照がずれないか", "VFX and reference stay aligned far away"),
             });
 
             if (!EditorSceneManager.SaveScene(scene, path))
