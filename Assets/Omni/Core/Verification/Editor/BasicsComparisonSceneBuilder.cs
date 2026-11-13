@@ -217,8 +217,8 @@ namespace Omni.Verification.Editor
             c.Notes(
                 ("標準の Unity: far 1000 m より遠い壁は描かれず、far より遠い光も捨てられる",
                  "Standard Unity: walls beyond the 1000 m far plane are not drawn, and lights beyond it are dropped"),
-                ("Omni: 3 km の点光源(橙)と 20 km のスポット(青)が壁を照らす。1.5×10¹¹ m の「恒星」は、far を広げられる上限(約 31 km)より遠いので、描く間だけ平行光として見せて照らす(この距離では誤差はほぼ 0)",
-                 "Omni: the 3 km point light (orange) and the 20 km spot light (blue) light the walls. The 1.5x10^11 m 'star' is beyond the reachable far (about 31 km), so it is shown as a directional light while rendering (almost no error at this distance)"));
+                ("Omni: 3 km の点光源(橙)と 20 km のスポット(青)が壁を照らす。1.5×10¹¹ m の「恒星」は、far を広げられる上限(光のためには約 126 km)より遠いので、描く間だけ平行光として見せて照らす(この距離では誤差はほぼ 0)",
+                 "Omni: the 3 km point light (orange) and the 20 km spot light (blue) light the walls. The 1.5x10^11 m 'star' is beyond the reachable far (about 126 km for lights), so it is shown as a directional light while rendering (almost no error at this distance)"));
         }
 
         /// <summary>

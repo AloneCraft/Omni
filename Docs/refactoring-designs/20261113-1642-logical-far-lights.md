@@ -162,7 +162,7 @@ Radial Camera が描く間、Unity の座標は「その Camera の Logical 位�
 - [ ] 1. 祖先の Logical の節の倍率が 1 でないとき、`Logical.Transform` を持たない子の光の位置をどう合わせるか。候補: その場合だけ光の Transform を直接置き、描いた後に戻す。
 - [ ] 2. 祖先を Camera ごとに置き直す負荷（子が多い枠）と、子の Collider・物理への影響。
 - [ ] 3. 段階 2 の作り（E1〜E3 の結果しだい）。
-- [ ] 4. 光の球がカメラに届かず、届く far（near との比の上限 1,048,576 倍、near 0.03 m で約 31 km。上限 10⁶ m）より遠くだけを照らす Point／Spot をどう扱うか（2026-11-14 時点。今は `OmniValidator` が警告するだけ）。選択肢:
+- [x] 4. 光の球がカメラに届かず、届く far（near との比の上限 1,048,576 倍、near 0.03 m で約 31 km。上限 10⁶ m）より遠くだけを照らす Point／Spot をどう扱うか。→ 2026-11-14 に A の変形を採った（下の「採った作り」）。選択肢:
   - A. 光の取捨の範囲（`Camera.cullingMatrix`）だけを、投影と切り離して光の球の奥まで広げる。シェーダーは変えない。ただし今の決まり（`RadialGlobalRenderSystem.cs` の「`Camera.cullingMatrix` を拡張せず、Unity 標準のカリングへ候補を渡すのが唯一の通常経路」）を変える。Forward+ の区分けは far の外の光と画素を一番奥の区分けに寄せるので、照らせる見込みはある（未実験）。
   - B. 光の代理: far の内側にカメラの近くの仮の位置で光を見せ、照明の計算には Omni が渡す物理の位置を使う。変換器（版別フォルダ）と全生成物の作り直し、配布 Core の受入が要る。
   - C. 今のまま（警告だけ）。このような光を使う場面が出るまで作らない。
@@ -177,7 +177,9 @@ Radial Camera が描く間、Unity の座標は「その Camera の Logical 位�
     - つまり照らすには、far を near との比の上限（`RadialProjectionContract.MaxSafeCullingFarNearRatio`）より広げる必要がある。A は、この上限の約束を光のある時だけ緩める変更になる。上限を決めた理由（精度）を確かめてから決める。
     - 上限の理由（`RadialProjectionContract` のコメント）: float32 の `Matrix4x4.Perspective` は、far/near の比が極端に大きいと m22（`-(far+near)/(far-near)`）がちょうど -1 に丸まり、far の面の法線が 0 になって NaN が出る（near 0.01 m / far 10⁶ m、比 10⁸ で実測）。2²⁰ はそれを避ける保守的な値で、越えた直後に壊れる境界ではない。m22 が -1 に丸まるのは、比がおよそ 2²⁴〜2²⁵（約 1.7×10⁷〜3.4×10⁷）を越えた所と見込まれる（推測。実測していない）。上の実験は比 約 3.5×10⁶ で、壊れなかった。
     - A を採る場合の案: 上限を 2²⁰ のまま全体に保ち、遠い光が要る時だけ、退化の見込みより十分小さい値（例 2²³）まで緩める。比 2²³ と near 0.03 m なら far 約 250 km まで照らせる。その先は今の平行光への置き換え（Camera が光の範囲の中にある時）か警告のまま。
-  - どれを採るかは利用者が決める（A は既存の決まりの変更、B は大きな変更のため）。
+  - 採った作り（2026-11-14。利用者の「全部やって」を受け、承認済みの計画の段階 2「実験で作りを決める」の範囲で決めた）: 通常の比の上限 2²⁰ は変えない。写像して描く Camera の far が、Point／Spot の照らす範囲のためだけに足りない時だけ、比の上限を 2²²（`RadialProjectionContract.MaxSafeLightFarNearRatio`）まで緩め、far は光の要る奥行きまでに抑える（`RadialGlobalRenderSystem` の投影の far を決める所）。2²³ は m22 の丸めの余裕が 2 単位しかないので採らなかった。`MaxPositionalLightFar`（診断と平行光への置き換えの境）も 2²² で求める。cullingMatrix は広げない（今の決まりのまま）。
+  - 確かめ: `FarLightReachGpuTests`（D05、5 km と 50 km の点光源が壁を照らす。緩める前の実験では 50 km は 0 画素）、`RadialProjectionContractTests`（13 件。比 3.5×10⁶ を残し、2²² を越える分だけ縮め、m22 が -1 にならない）、`RadialPositionalLightFarTests`・`RadialFarLightDirectionalTests`・`OmniFarLightValidatorTests`、奥行きの Gate 310 件が合格。基礎の撮影は変わらない（L01 14.8%、L03 8.3%、B02 0.02%、D05 5.04%）。
+  - 残る限界: 比 2²² と 10⁶ m より遠くだけを照らす光は、Camera が光の範囲の中なら平行光として見せ、そうでなければ警告だけ（B は作らない）。
 
 ## 進み具合
 
@@ -227,7 +229,7 @@ Radial Camera が描く間、Unity の座標は「その Camera の Logical 位�
 - 実験（一時スクリプト。終わった後に消した）: D05 の今の製品の枠で、光の 60 m 奥に Camera へ向いた白い壁（幅・高さは距離の 0.4 倍）を置き、光なしの絵との差（色の差 10 超）を数えた。5 km 先・範囲 400 m の Point: far を広げない 0 画素、`farClipPlane` を 10⁷ m に広げる 467 画素、さらに cullingMatrix も広げる 467 画素。描画中の Camera の near・far は 0.03・1000 m（Omni は D05 では far を変えていなかった）。
 - 2026-11-13 の E2 の「照らさない」は、測り方の誤り（橙色の画素の数え方が、遠い小さな照らされた所を数えられなかった）だった。原因は区分けではなく、光が far の外で Unity の culling に捨てられていたこと。
 - 修正: 写像して描く Camera の far に、Point／Spot の球の奥の端までの奥行きを含める（`RadialGlobalRenderSystem.ResolveProjectionFarRequirement` → `TryGetPositionalLightFarRequirement`）。修正後、far を手で広げずに 5 km 先が 467 画素（同じ）、20 km 先が 145 画素を照らした。シェーダー・変換器は変えていない。
-- 限界: far は near との比の上限（1,048,576 倍）と 10⁶ m で縮められる。`OmniValidator` は、この上限（`MaxPositionalLightFar`）より遠くだけを照らす光を警告するように直した（試験 `OmniFarLightValidatorTests` 4 件）。恒星のような遠い点光源は、2026-11-14 に、描く間だけ平行光として見せる作りで照らすようにした（`RadialLightPresentation.ConvertLightsBeyondReach`。シェーダーは変えない。遠いほど正確で、恒星の距離では誤差はほぼ 0）。
+- 限界: far は near との比の上限（1,048,576 倍。2026-11-14 から、光のためだけなら 2²² 倍）と 10⁶ m で縮められる。`OmniValidator` は、この上限（`MaxPositionalLightFar`）より遠くだけを照らす光を警告するように直した（試験 `OmniFarLightValidatorTests` 4 件）。恒星のような遠い点光源は、2026-11-14 に、描く間だけ平行光として見せる作りで照らすようにした（`RadialLightPresentation.ConvertLightsBeyondReach`。シェーダーは変えない。遠いほど正確で、恒星の距離では誤差はほぼ 0）。
 
 ### 段階 3（2026-11-13）
 

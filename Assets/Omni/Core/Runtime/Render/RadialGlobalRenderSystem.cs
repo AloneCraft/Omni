@@ -4468,7 +4468,7 @@ namespace Omni
         {
             if(camera==null) return 0f;
             float near=ResolvePerspectiveSafeRenderNear(camera,driver);
-            float limit=near*RadialProjectionContract.MaxSafeCullingFarNearRatio;
+            float limit=near*RadialProjectionContract.MaxSafeLightFarNearRatio;
             return float.IsFinite(limit)&&limit>0f ? Mathf.Min(limit,MaxFarClipPlane) : camera.farClipPlane;
         }
 
@@ -6712,8 +6712,19 @@ namespace Omni
             // 実座標頂点を包むために意図的に大きなfarへ拡張する既存の経路（
             // TryGetRadialIdentityFarRequirement等）があり、そちらはRadial用の比制限を受けません。
             bool driverActive = driver != null && driver.enabled;
+            // 遠い Point／Spot の照らす範囲のためだけに far が足りない時は、比の上限を光用(2^22)まで緩める。
+            // 光以外の理由で far が広がらないよう、far は光の要る奥行きまでに抑える。
+            float farNearRatioLimit = RadialProjectionContract.MaxSafeCullingFarNearRatio;
             if (driverActive &&
-                !RadialProjectionContract.TryCondition(newNear, ref newFar))
+                TryGetPositionalLightFarRequirement(camera, out float lightFar) &&
+                lightFar > newNear * RadialProjectionContract.MaxSafeCullingFarNearRatio)
+            {
+                farNearRatioLimit = RadialProjectionContract.MaxSafeLightFarNearRatio;
+                newFar = Mathf.Min(newFar,
+                    Mathf.Max(lightFar, newNear * RadialProjectionContract.MaxSafeCullingFarNearRatio));
+            }
+            if (driverActive &&
+                !RadialProjectionContract.TryCondition(newNear, ref newFar, farNearRatioLimit))
             {
                 RadialCameraProjectionOverrides.Restore(camera);
                 return;
@@ -6799,7 +6810,8 @@ namespace Omni
             // 写像して描く Camera では、Point／Spot の照らす範囲も far に含める。Unity は far より遠い光を culling で捨て、
             // Forward+ の区分けも far までしか作らないので、物理の距離で far より遠い光が照らさなかった(LIGHT-FAR-001)。
             // 物は写像で縮めて far の内側へ描くので、far を広げても物の見え方は変わらない。far は near との比の上限
-            // (RadialProjectionContract)で縮められるので、それより遠い光は照らさないまま(OmniValidator が警告する)。
+            // (RadialProjectionContract。光のためだけなら 2^22 まで緩める)で縮められるので、それより遠い光は照らさない
+            // (Camera が光の範囲の中なら RadialLightPresentation が平行光として見せる。そうでなければ OmniValidator が警告する)。
             if(driverActive&&TryGetPositionalLightFarRequirement(camera,out float lightNeededFar))
             {
                 neededFar=Mathf.Max(neededFar,lightNeededFar);

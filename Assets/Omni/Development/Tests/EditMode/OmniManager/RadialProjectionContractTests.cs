@@ -39,6 +39,30 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(RadialProjectionContract.IsWellConditioned(near, far), Is.True);
         }
 
+        /// <summary>
+        /// 遠い光のためだけの上限(2^22)では、通常の上限(2^20)を越える far を縮めずに残し、2^22 を越える分だけ縮める。
+        /// 2^22 より大きい上限は受け付けない(m22 の退化に近づくため)。どの上限でも、far 面の係数 m22 は -1 に丸まらない。
+        /// </summary>
+        [Test]
+        public void TryCondition_LightRatioAllowsFarterFarOnlyUpToTwoToThe22()
+        {
+            const float near = 0.03f;
+            float far = near * 3.5e6f;
+            Assert.That(RadialProjectionContract.IsWellConditioned(near, far), Is.False);
+            Assert.That(RadialProjectionContract.TryCondition(near, ref far, RadialProjectionContract.MaxSafeLightFarNearRatio), Is.True);
+            Assert.That(far, Is.EqualTo(near * 3.5e6f));
+
+            far = near * 1.0e7f;
+            Assert.That(RadialProjectionContract.TryCondition(near, ref far, RadialProjectionContract.MaxSafeLightFarNearRatio), Is.True);
+            Assert.That(far, Is.EqualTo(near * RadialProjectionContract.MaxSafeLightFarNearRatio));
+            float m22 = UnityEngine.Matrix4x4.Perspective(60f, 1f, near, far).m22;
+            Assert.That(m22, Is.Not.EqualTo(-1f));
+
+            float tooFar = near * 1.0e7f;
+            Assert.That(RadialProjectionContract.TryCondition(near, ref tooFar, RadialProjectionContract.MaxSafeLightFarNearRatio * 2f), Is.False);
+            Assert.That(tooFar, Is.EqualTo(near * 1.0e7f));
+        }
+
         /// <summary>非正・非有限入力を拒否し、ref farの符号付きzeroやNaN payloadも変更しません。</summary>
         [Test]
         public void TryCondition_InvalidInputLeavesFarBitsUntouched()
