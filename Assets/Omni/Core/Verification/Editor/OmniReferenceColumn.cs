@@ -14,8 +14,8 @@ namespace Omni.Verification.Editor
     /// </summary>
     internal static class OmniReferenceColumn
     {
-        public const string Title = "正解の見本(CPU が double で描いた絵)";
-        public const string TitleEnglish = "Reference (drawn on the CPU in double precision)";
+        public const string Title = "正解の見本(CPU・double)";
+        public const string TitleEnglish = "Reference (CPU, double)";
 
         public const string Detail =
             "最新の列と同じ視点から、GPU を使わずに描いた本物の見え方。形・前後・影は正確。陰影は URP Lit の式に合わせた近似" +
@@ -76,7 +76,7 @@ namespace Omni.Verification.Editor
             anchor.SetParent(owner.transform, false);
             anchor.localPosition = new Vector3(0f, -OmniVerificationSceneControls.ColumnLabelHeight - 2.2f, 1f);
             labels.Add(new OmniVerificationSceneControls.ColumnLabel(Title, TitleEnglish, anchor, Detail, DetailEnglish)
-                { camera = camera, width = noteWidth });
+                { camera = camera, width = noteWidth, placement = OmniVerificationSceneControls.PlacementColumnTop });
             return camera;
         }
 

@@ -39,6 +39,44 @@ namespace Omni.Verification.Tests
         }
 
         /// <summary>見出しと説明は、表示言語に合わせて日本語・英語を出し、英語が空なら日本語を出す。</summary>
+        /// <summary>
+        /// 上端に置く見出しは列の上端の中央に出て、長い説明は既定では出さない(説明の文字が検証の絵を隠さない)。
+        /// 「説明を出す」にしたときだけ、説明を列の下端に出す。
+        /// </summary>
+        [Test]
+        public void TopPlacedLabelsStayAtTheTopEdgeAndDetailsAreHiddenByDefault()
+        {
+            var owner = new GameObject("Label Placement Test Camera");
+            var anchor = new GameObject("Label Placement Test Anchor");
+            bool shown = OmniVerificationUiVisibility.DetailsShown;
+            try
+            {
+                Camera camera = owner.AddComponent<Camera>();
+                camera.enabled = false;
+                camera.rect = new Rect(0.5f, 0f, 0.5f, 1f);
+                var label = new OmniVerificationSceneControls.ColumnLabel("見出し", "Title", anchor.transform, "説明", "Detail")
+                    { camera = camera, placement = OmniVerificationSceneControls.PlacementColumnTop };
+                OmniVerificationUiVisibility.SetDetailsShown(false);
+
+                Assert.That(OmniVerificationSceneControls.TryColumnLabelGuiPoint(camera, label, out Vector2 point, out bool topAligned), Is.True);
+                Assert.That(topAligned, Is.True);
+                Assert.That(point.x, Is.EqualTo(camera.pixelRect.center.x).Within(0.01f));
+                Assert.That(point.y, Is.EqualTo(Screen.height - camera.pixelRect.yMax + 4f).Within(0.01f), "the title sits at the top edge of the column");
+                Assert.That(OmniVerificationSceneControls.ColumnLabelDisplayText(label), Is.EqualTo(OmniVerificationSceneControls.ColumnLabelTitle(label)));
+                Assert.That(OmniVerificationSceneControls.TryColumnDetailGuiPoint(camera, label, out _), Is.False, "details are hidden by default");
+
+                OmniVerificationUiVisibility.SetDetailsShown(true);
+                Assert.That(OmniVerificationSceneControls.TryColumnDetailGuiPoint(camera, label, out Vector2 detail), Is.True);
+                Assert.That(detail.y, Is.EqualTo(Screen.height - camera.pixelRect.yMin - 4f).Within(0.01f), "details go to the bottom edge");
+            }
+            finally
+            {
+                OmniVerificationUiVisibility.SetDetailsShown(shown);
+                UnityEngine.Object.DestroyImmediate(owner);
+                UnityEngine.Object.DestroyImmediate(anchor);
+            }
+        }
+
         [Test]
         public void ColumnLabelTextFollowsLanguage()
         {

@@ -60,6 +60,16 @@ namespace Omni.Verification
             "Switches the panel and the labels beside the samples between English and Japanese.",
             "パネルと、見本の横の説明文字の言語を、日本語と英語で切り替えます。");
 
+        /// <summary>長い説明の切り替えボタンの文字です(押したときの動きを示す)。</summary>
+        internal static string DetailsButton => OmniVerificationUiVisibility.DetailsShown
+            ? Tr("Hide explanations (N)", "説明を隠す(N)")
+            : Tr("Show explanations (N)", "説明を出す(N)");
+
+        /// <summary>長い説明の切り替えボタンの説明です。</summary>
+        internal static string DetailsHelp => Tr(
+            "Shows or hides the long explanation of each column at the bottom of the column. Titles stay at the top edge so they do not cover the samples.",
+            "列ごとの長い説明を、列の下端に出す・隠すを切り替えます。見出しは見本を隠さないよう画面の上端に出したままです。");
+
         internal static string Tr(string english, string japanese) => Japanese ? japanese : english;
 
         // ── 描画回帰パネル ────────────────────────────────────────────

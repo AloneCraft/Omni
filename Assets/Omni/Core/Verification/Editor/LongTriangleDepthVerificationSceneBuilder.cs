@@ -67,11 +67,11 @@ namespace Omni.Verification.Editor
         /// <summary>比べる奥行きの作り方(左の画面から)。Shader が null なら製品の URP Lit。柱の色で方式を見分ける。</summary>
         public static readonly (string Key, string Japanese, string English, string ShaderName, Color Pillar)[] Methods =
         {
-            ("Raster", "旧方式 1: ラスタの Z(オレンジ)", "Old 1: raster Z (orange)", "Hidden/OmniVerification/DepthHistoryRasterLit",
+            ("Raster", "旧方式 1: ラスタの Z", "Old 1: raster Z", "Hidden/OmniVerification/DepthHistoryRasterLit",
                 new Color(1f, 0.5f, 0.12f, 1f)),
-            ("Interpolated", "旧方式 2: 補間した位置から SV_Depth(緑)", "Old 2: SV_Depth from interpolated position (green)",
+            ("Interpolated", "旧方式 2: 補間した位置", "Old 2: interpolated position",
                 "Hidden/OmniVerification/DepthHistoryInterpolatedLit", new Color(0.25f, 0.8f, 0.3f, 1f)),
-            ("Product", "最新(今の製品): 面と視線の交点(青)", "Newest (product): face plane and view ray (blue)", null, new Color(0.2f, 0.5f, 1f, 1f)),
+            ("Product", "最新: 面と視線の交点", "Newest: face plane and view ray", null, new Color(0.2f, 0.5f, 1f, 1f)),
         };
 
         /// <summary>方式の見出しの下に出す短い説明(<see cref="Methods"/> の順)。</summary>
@@ -431,7 +431,7 @@ namespace Omni.Verification.Editor
                 labels.Add(new OmniVerificationSceneControls.ColumnLabel(japanese, english,
                     CreateAnchor(frame.transform, "Method label " + key, new Vector3(0f, -8.6f, PillarDepth)),
                     notes.ToString(), notesEnglish.ToString())
-                    { camera = camera, width = NoteWidth });
+                    { camera = camera, width = NoteWidth, placement = OmniVerificationSceneControls.PlacementColumnTop });
 
                 // 柱: 長さの違う四角い柱(1 km〜100 万 km)を、地面を貫くように左右対称に並べる。陰影の付いた立体なので、距離と前後が分かる。
                 // 正しい見え方: 柱は地面との交わりから上だけが見え、地面より下は地面に隠れる。
@@ -447,7 +447,7 @@ namespace Omni.Verification.Editor
                     // 柱の上には長さだけを出す(見え方と理由は画面の下の塊)。
                     labels.Add(new OmniVerificationSceneControls.ColumnLabel(LengthText(length, true), LengthText(length, false),
                         CreateAnchor(frame.transform, $"Pillar label {LengthText(length, false)} {key}", new Vector3(x, 0.6f, PillarDepth)))
-                        { camera = camera });
+                        { camera = camera, placement = OmniVerificationSceneControls.PlacementTopAtAnchor });
                 }
 
                 // 奥: 丸い形(球・円柱、滑らかな法線)。手前の柱に一部が隠れる。面の境目に段差やちらつきが出ないか。

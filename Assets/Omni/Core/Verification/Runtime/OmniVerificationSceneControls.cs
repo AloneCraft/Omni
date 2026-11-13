@@ -38,6 +38,7 @@ namespace Omni.Verification
         internal const string TabButtonName = "omni-verification-tab";
         internal const string ResetViewButtonName = "omni-verification-reset-view";
         internal const string LanguageButtonName = "omni-verification-language";
+        internal const string DetailsButtonName = "omni-verification-details";
 
         /// <summary>パネルが滑り出る・畳まれる時間（秒）です。</summary>
         private const float SlideSeconds = 0.18f;
@@ -82,6 +83,10 @@ namespace Omni.Verification
             [Tooltip("見出しの最大の幅です(1280x720 基準)。0 なら 320 です。")]
             public float width;
 
+            [Tooltip("見出しの置き場所です。0: 基準の物体の上(説明も続けて出す)。1: 列の上端の中央(説明は列の下端)。" +
+                "2 以上: 列の上端の (値 − 1) 行目で、基準の物体の真上の横位置(物の名前など)。1 以上は見本の絵を隠しません。")]
+            public int placement;
+
             /// <summary>見出しの最大の幅(1280x720 基準)。</summary>
             public float MaxWidth => this.width > 0f ? this.width : 320f;
 
@@ -94,6 +99,7 @@ namespace Omni.Verification
                 this.detailEnglish = null;
                 this.camera = null;
                 this.width = 0f;
+                this.placement = PlacementAnchor;
             }
 
             public ColumnLabel(string text, string english, Transform anchor, string detail = null, string detailEnglish = null)
@@ -105,6 +111,7 @@ namespace Omni.Verification
                 this.detailEnglish = detailEnglish;
                 this.camera = null;
                 this.width = 0f;
+                this.placement = PlacementAnchor;
             }
         }
 
@@ -115,6 +122,104 @@ namespace Omni.Verification
             string title = japanese || string.IsNullOrEmpty(column.english) ? column.text : column.english;
             string detail = japanese || string.IsNullOrEmpty(column.detailEnglish) ? column.detail : column.detailEnglish;
             return string.IsNullOrEmpty(detail) ? title : title + "\n" + detail;
+        }
+
+        /// <summary>見出しを基準の物体の上に出す(説明も続けて出す。既定)。</summary>
+        public const int PlacementAnchor = 0;
+
+        /// <summary>見出しを列の上端の中央に出す。説明は「説明を出す」にしたときだけ列の下端に出す。</summary>
+        public const int PlacementColumnTop = 1;
+
+        /// <summary>
+        /// 見出しを列の上端の 2 行目、基準の物体の真上の横位置に出す(画面を貫く長い物の名前など)。3 以上は 3 行目以降
+        /// (同じ横位置に並ぶ別の段の名前を重ねないため)。
+        /// </summary>
+        public const int PlacementTopAtAnchor = 2;
+
+        /// <summary>今の言語での見出しだけ。</summary>
+        public static string ColumnLabelTitle(ColumnLabel column) =>
+            OmniVerificationUiText.Japanese || string.IsNullOrEmpty(column.english) ? column.text : column.english;
+
+        /// <summary>今の言語での説明だけ(無ければ空)。</summary>
+        public static string ColumnLabelDetail(ColumnLabel column) =>
+            (OmniVerificationUiText.Japanese || string.IsNullOrEmpty(column.detailEnglish) ? column.detail : column.detailEnglish) ?? string.Empty;
+
+        /// <summary>
+        /// 画面に出す見出しの文字です。基準の物体の上に出す見出し(<see cref="PlacementAnchor"/>)は、「説明を出す」にしたときだけ説明を続けます。
+        /// ほかの置き場所では見出しだけです(説明は <see cref="TryColumnDetailGuiPoint"/> の位置へ別に出す)。
+        /// </summary>
+        public static string ColumnLabelDisplayText(ColumnLabel column)
+        {
+            if (column.placement == PlacementAnchor && OmniVerificationUiVisibility.DetailsShown) return ColumnLabelText(column);
+            return ColumnLabelTitle(column);
+        }
+
+        /// <summary>見出しの 1 行の高さ(画面のピクセル)。上端の 2 行目の位置に使う。</summary>
+        public static float ColumnLabelRowHeight => OmniVerificationUiText.BaseFontSize * 1.9f * Mathf.Max(0.25f, Screen.width / 1280f);
+
+        /// <summary>
+        /// 見出しの置き場所(左上が原点の画面のピクセル)です。<paramref name="topAligned"/> が true なら見出しの上端、false なら下端の位置です。
+        /// 置けないとき(物体が後ろ、列の外)は false。
+        /// </summary>
+        public static bool TryColumnLabelGuiPoint(Camera camera, ColumnLabel column, out Vector2 point, out bool topAligned)
+        {
+            Rect rect = camera.pixelRect;
+            float top = Screen.height - rect.yMax + 4f;
+            point = default;
+            topAligned = true;
+            if (column.placement == PlacementColumnTop)
+            {
+                point = new Vector2(rect.center.x, top);
+                return true;
+            }
+            Vector3 screen = ColumnLabelScreenPoint(camera, column);
+            if (screen.z <= 0f) return false;
+            if (column.placement >= PlacementTopAtAnchor)
+            {
+                // 物が列(操作のタブを除く)の外なら出さない。端へ寄せると、ほかの名前と重なるため。
+                Vector2 bounds = ColumnGuiHorizontalBounds(camera);
+                if (screen.x < bounds.x || screen.x > bounds.y) return false;
+                point = new Vector2(screen.x, top + ColumnLabelRowHeight * (column.placement - 1));
+                return true;
+            }
+            point = new Vector2(screen.x, Screen.height - screen.y);
+            topAligned = false;
+            return true;
+        }
+
+        /// <summary>
+        /// 見出しを収める横の範囲(左上が原点の画面のピクセル)。列の外へはみ出して隣の列の絵を隠さないようにする。
+        /// 画面の左端の列は、左上の操作のタブの幅だけ空ける。
+        /// </summary>
+        public static Vector2 ColumnGuiHorizontalBounds(Camera camera)
+        {
+            Rect rect = camera.pixelRect;
+            float left = rect.xMin + 4f;
+            if (rect.xMin < 1f) left += 100f * Mathf.Max(0.25f, Screen.width / 1280f);
+            return new Vector2(left, rect.xMax - 4f);
+        }
+
+        /// <summary>見出しの左端を、幅 <paramref name="width"/> の箱が <paramref name="bounds"/> に収まるように決めます。</summary>
+        public static float ClampLabelLeft(float centerX, float width, Vector2 bounds)
+        {
+            float left = centerX - width * 0.5f;
+            if (left + width > bounds.y) left = bounds.y - width;
+            if (left < bounds.x) left = bounds.x;
+            return left;
+        }
+
+        /// <summary>
+        /// 説明を見出しと別に出す置き場所(列の下端の中央。下端の位置)。「説明を出す」でないとき、説明が無いとき、
+        /// 見出しに説明を続けて出す置き場所(<see cref="PlacementAnchor"/>)では false。
+        /// </summary>
+        public static bool TryColumnDetailGuiPoint(Camera camera, ColumnLabel column, out Vector2 point)
+        {
+            point = default;
+            if (!OmniVerificationUiVisibility.DetailsShown || column.placement == PlacementAnchor || string.IsNullOrEmpty(ColumnLabelDetail(column)))
+                return false;
+            Rect rect = camera.pixelRect;
+            point = new Vector2(rect.center.x, Screen.height - rect.yMin - 4f);
+            return true;
         }
 
         /// <summary>Editorの生成器がパネルへ設定する、Omni同梱のRuntimeテーマです。</summary>
@@ -189,6 +294,8 @@ namespace Omni.Verification
         private DebugFullScreenMode m_PreviousFullScreenMode;
         private int m_PreviousFullScreenPercent;
         private readonly List<Label> m_ColumnElements = new List<Label>();
+        private readonly List<Label> m_DetailElements = new List<Label>();
+        private Button m_DetailsButton;
 
         /// <summary>
         /// 検証一覧から開いたときに戻り先となるScene pathです。一覧を経由しないPlayでは空です。
@@ -483,7 +590,7 @@ namespace Omni.Verification
         /// </summary>
         private void OnGUI()
         {
-            if (Application.isPlaying || Event.current.type != EventType.Repaint)
+            if (Application.isPlaying)
             {
                 return;
             }
@@ -495,6 +602,21 @@ namespace Omni.Verification
             }
 
             float scale = Mathf.Max(0.25f, Screen.width / 1280f);
+            // 長い説明の表示を切り替えるボタン(右上。Play 中はパネルのボタンと N キー)。
+            if (this.HasColumnDetails)
+            {
+                var buttonRect = new Rect(Screen.width - 190f * scale - 8f, 8f, 190f * scale, 26f * scale);
+                var buttonStyle = new GUIStyle(GUI.skin.button) { fontSize = Mathf.RoundToInt(OmniVerificationUiText.BaseFontSize * scale) };
+                if (GUI.Button(buttonRect, OmniVerificationUiText.DetailsButton, buttonStyle))
+                {
+                    OmniVerificationUiVisibility.ToggleDetails();
+                }
+            }
+            if (Event.current.type != EventType.Repaint)
+            {
+                return;
+            }
+
             if (s_EditLabelBackground == null)
             {
                 s_EditLabelBackground = new Texture2D(1, 1) { hideFlags = HideFlags.HideAndDontSave };
@@ -522,29 +644,54 @@ namespace Omni.Verification
                     continue;
                 }
 
-                Vector3 screen = ColumnLabelScreenPoint(column.camera != null ? column.camera : camera, column);
-                if (screen.z <= 0f)
+                Camera columnCamera = column.camera != null ? column.camera : camera;
+                Vector2 bounds = column.placement == PlacementAnchor ? new Vector2(float.MinValue, float.MaxValue) : ColumnGuiHorizontalBounds(columnCamera);
+                if (TryColumnLabelGuiPoint(columnCamera, column, out Vector2 point, out bool topAligned))
                 {
-                    continue;
+                    bool compact = column.placement >= PlacementTopAtAnchor;
+                    s_EditLabelStyle.fontSize = Mathf.RoundToInt(OmniVerificationUiText.BaseFontSize * scale * (compact ? 0.8f : 1f));
+                    s_EditLabelStyle.wordWrap = column.placement == PlacementAnchor;
+                    DrawEditLabel(ColumnLabelDisplayText(column), point, column.MaxWidth * scale, topAligned ? 2 : 0, bounds);
+                    s_EditLabelStyle.fontSize = Mathf.RoundToInt(OmniVerificationUiText.BaseFontSize * scale);
+                    s_EditLabelStyle.wordWrap = true;
                 }
-
-                DrawEditLabel(ColumnLabelText(column), new Vector2(screen.x, Screen.height - screen.y), column.MaxWidth * scale, false);
+                if (TryColumnDetailGuiPoint(columnCamera, column, out Vector2 detailPoint))
+                {
+                    DrawEditLabel(ColumnLabelDetail(column), detailPoint, column.MaxWidth * scale, 0, bounds);
+                }
             }
 
             string note = this.LocalizedRadialOffNote;
             if (!this.RadialEnabled && !string.IsNullOrEmpty(note))
             {
-                DrawEditLabel(note, new Vector2(Screen.width * 0.5f, Screen.height * 0.5f), 640f * scale, true);
+                DrawEditLabel(note, new Vector2(Screen.width * 0.5f, Screen.height * 0.5f), 640f * scale, 1);
             }
         }
 
-        private static void DrawEditLabel(string text, Vector2 point, float maxWidth, bool centered)
+        /// <summary>説明を持つ列があるなら true(説明の切り替えボタンを出す)。</summary>
+        private bool HasColumnDetails
+        {
+            get
+            {
+                foreach (ColumnLabel column in this.m_ColumnLabels)
+                    if (!string.IsNullOrEmpty(column.detail)) return true;
+                return false;
+            }
+        }
+
+        /// <summary><paramref name="align"/>: 0 は point が下端、1 は中央、2 は上端。</summary>
+        private static void DrawEditLabel(string text, Vector2 point, float maxWidth, int align)
+        {
+            DrawEditLabel(text, point, maxWidth, align, new Vector2(float.MinValue, float.MaxValue));
+        }
+
+        private static void DrawEditLabel(string text, Vector2 point, float maxWidth, int align, Vector2 bounds)
         {
             var content = new GUIContent(text);
-            float width = Mathf.Min(maxWidth, s_EditLabelStyle.CalcSize(content).x + 1f);
+            float width = Mathf.Min(maxWidth, bounds.y - bounds.x, s_EditLabelStyle.CalcSize(content).x + 1f);
             float height = s_EditLabelStyle.CalcHeight(content, width);
-            float top = centered ? point.y - height * 0.5f : point.y - height;
-            GUI.Label(new Rect(point.x - width * 0.5f, top, width, height), content, s_EditLabelStyle);
+            float top = align == 1 ? point.y - height * 0.5f : align == 2 ? point.y : point.y - height;
+            GUI.Label(new Rect(ClampLabelLeft(point.x, width, bounds), top, width, height), content, s_EditLabelStyle);
         }
 
         private void LateUpdate()
@@ -578,26 +725,46 @@ namespace Omni.Verification
             for (int index = 0; index < this.m_ColumnElements.Count; index++)
             {
                 Label element = this.m_ColumnElements[index];
+                Label detail = this.m_DetailElements[index];
                 ColumnLabel column = this.m_ColumnLabels[index];
-                if (column.anchor == null)
+                Camera columnCamera = column.camera != null ? column.camera : camera;
+                string text = ColumnLabelDisplayText(column);
+                if (element.text != text) element.text = text;
+                if (column.anchor == null || !TryColumnLabelGuiPoint(columnCamera, column, out Vector2 point, out bool topAligned))
                 {
                     element.style.display = DisplayStyle.None;
-                    continue;
                 }
-
-                Vector3 screen = ColumnLabelScreenPoint(column.camera != null ? column.camera : camera, column);
-                if (screen.z <= 0f)
+                else
                 {
-                    element.style.display = DisplayStyle.None;
-                    continue;
+                    Vector2 position = RuntimePanelUtils.ScreenToPanel(panel, point);
+                    element.style.display = DisplayStyle.Flex;
+                    element.style.left = column.placement == PlacementAnchor
+                        ? position.x - element.resolvedStyle.width * 0.5f
+                        : ClampLabelLeft(position.x, element.resolvedStyle.width, PanelBounds(panel, columnCamera));
+                    element.style.top = topAligned ? position.y : position.y - element.resolvedStyle.height;
                 }
 
-                Vector2 position = RuntimePanelUtils.ScreenToPanel(
-                    panel, new Vector2(screen.x, Screen.height - screen.y));
-                element.style.display = DisplayStyle.Flex;
-                element.style.left = position.x - element.resolvedStyle.width * 0.5f;
-                element.style.top = position.y - element.resolvedStyle.height;
+                if (column.anchor != null && TryColumnDetailGuiPoint(columnCamera, column, out Vector2 detailPoint))
+                {
+                    string detailText = ColumnLabelDetail(column);
+                    if (detail.text != detailText) detail.text = detailText;
+                    Vector2 position = RuntimePanelUtils.ScreenToPanel(panel, detailPoint);
+                    detail.style.display = DisplayStyle.Flex;
+                    detail.style.left = ClampLabelLeft(position.x, detail.resolvedStyle.width, PanelBounds(panel, columnCamera));
+                    detail.style.top = position.y - detail.resolvedStyle.height;
+                }
+                else
+                {
+                    detail.style.display = DisplayStyle.None;
+                }
             }
+        }
+
+        private static Vector2 PanelBounds(IPanel panel, Camera camera)
+        {
+            Vector2 bounds = ColumnGuiHorizontalBounds(camera);
+            return new Vector2(RuntimePanelUtils.ScreenToPanel(panel, new Vector2(bounds.x, 0f)).x,
+                RuntimePanelUtils.ScreenToPanel(panel, new Vector2(bounds.y, 0f)).x);
         }
 
         private void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
@@ -727,8 +894,34 @@ namespace Omni.Verification
                 element.style.maxWidth = column.MaxWidth;
                 element.style.unityTextAlign = TextAnchor.UpperCenter;
                 element.style.display = DisplayStyle.None;
+                if (column.placement != PlacementAnchor)
+                {
+                    // 上端の見出しは 1 行にする(折り返すと下の行の名前と重なるため)。
+                    element.style.whiteSpace = WhiteSpace.NoWrap;
+                }
+                if (column.placement >= PlacementTopAtAnchor)
+                {
+                    element.style.fontSize = OmniVerificationUiText.BaseFontSize * 0.8f;
+                }
                 root.Add(element);
                 this.m_ColumnElements.Add(element);
+
+                // 説明(「説明を出す」のときだけ、列の下端に出す)。
+                Label detail = new Label(ColumnLabelDetail(column));
+                detail.AddToClassList(ColumnLabelClassName);
+                detail.pickingMode = PickingMode.Ignore;
+                detail.style.position = Position.Absolute;
+                detail.style.color = Color.white;
+                detail.style.backgroundColor = new Color(0.1f, 0.1f, 0.1f, 0.7f);
+                detail.style.paddingLeft = 6;
+                detail.style.paddingRight = 6;
+                detail.style.fontSize = OmniVerificationUiText.BaseFontSize;
+                detail.style.whiteSpace = WhiteSpace.Normal;
+                detail.style.maxWidth = column.MaxWidth;
+                detail.style.unityTextAlign = TextAnchor.UpperCenter;
+                detail.style.display = DisplayStyle.None;
+                root.Add(detail);
+                this.m_DetailElements.Add(detail);
             }
 
             // 対数描画を OFF にしたときの説明(画面の中央)。表示は LateUpdate が切り替える。
@@ -764,6 +957,13 @@ namespace Omni.Verification
             this.m_MotionVectorsLegend.name = MotionVectorsLegendName;
             this.m_MotionVectorsLegend.style.marginTop = 4;
             body.Add(this.m_MotionVectorsLegend);
+            if (this.HasColumnDetails)
+            {
+                this.m_DetailsButton = CreateButton(DetailsButtonName, () => OmniVerificationUiVisibility.ToggleDetails());
+                this.m_DetailsButton.text = OmniVerificationUiText.DetailsButton;
+                OmniVerificationUiText.AttachHelp(this.m_DetailsButton, OmniVerificationUiText.DetailsHelp);
+                body.Add(this.m_DetailsButton);
+            }
             Button language = CreateButton(LanguageButtonName, () => this.ToggleLanguage());
             language.text = OmniVerificationUiText.LanguageButton;
             OmniVerificationUiText.AttachHelp(language, OmniVerificationUiText.LanguageHelp);
@@ -927,6 +1127,14 @@ namespace Omni.Verification
             {
                 element.visible = !hidden;
             }
+            foreach (Label element in this.m_DetailElements)
+            {
+                element.visible = !hidden;
+            }
+            if (this.m_DetailsButton != null)
+            {
+                this.m_DetailsButton.text = OmniVerificationUiText.DetailsButton;
+            }
         }
 
         private void Update()
@@ -940,6 +1148,10 @@ namespace Omni.Verification
             if (keyboard != null && keyboard.hKey.wasPressedThisFrame)
             {
                 OmniVerificationUiVisibility.Toggle();
+            }
+            if (keyboard != null && keyboard.nKey.wasPressedThisFrame)
+            {
+                OmniVerificationUiVisibility.ToggleDetails();
             }
         }
 
@@ -1009,6 +1221,8 @@ namespace Omni.Verification
             OmniVerificationUiVisibility.PointerOverUi = false;
             this.m_MotionVectorsLegend = null;
             this.m_ColumnElements.Clear();
+            this.m_DetailElements.Clear();
+            this.m_DetailsButton = null;
         }
 
         private void UpdateButtons()

@@ -313,10 +313,10 @@ namespace Omni.Verification.Editor
                 {
                     new OmniVerificationSceneControls.ColumnLabel("左: 標準の Unity", "Left: standard Unity",
                         StandardAnchor(new Vector3(0f, -3f, 6f)), m_StandardNote.Japanese, m_StandardNote.English)
-                        { camera = standard, width = 400f },
+                        { camera = standard, width = 400f, placement = OmniVerificationSceneControls.PlacementColumnTop },
                     new OmniVerificationSceneControls.ColumnLabel("中: Omni(最新)", "Middle: Omni (newest)",
                         D05.CreateAnchor(m_Omni.transform, "Omni label", new Vector3(0f, -3f, 6f)), m_OmniNote.Japanese, m_OmniNote.English)
-                        { camera = omni, width = 400f },
+                        { camera = omni, width = 400f, placement = OmniVerificationSceneControls.PlacementColumnTop },
                 };
                 OmniReferenceColumn.Add(omni, m_Omni.transform, CameraName, new Rect(2f / 3f, 0f, 1f / 3f, 1f), labels, 400f);
                 OmniReferenceColumn.ExcludeReferenceLayerFromOtherCameras();

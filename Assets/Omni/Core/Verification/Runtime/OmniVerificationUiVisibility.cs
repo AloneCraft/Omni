@@ -42,6 +42,26 @@ namespace Omni.Verification
         /// <summary>表示・非表示を切り替えます。</summary>
         public static void Toggle() => SetHidden(!Hidden);
 
+        /// <summary>
+        /// 列の見出しの下の長い説明を出しているならtrueです。既定は出さない(説明の文字が検証の絵を隠さないように)。
+        /// パネルの「説明」ボタンか N キー(編集中は Game View の右上のボタン)で切り替えます。
+        /// </summary>
+        public static bool DetailsShown { get; private set; }
+
+        /// <summary>長い説明の表示を設定します。</summary>
+        public static void SetDetailsShown(bool shown)
+        {
+            if (DetailsShown == shown)
+            {
+                return;
+            }
+            DetailsShown = shown;
+            Changed?.Invoke();
+        }
+
+        /// <summary>長い説明の表示を切り替えます。</summary>
+        public static void ToggleDetails() => SetDetailsShown(!DetailsShown);
+
         /// <summary>IMGUIを、UI Toolkitのパネルと同じ大きさの比率で描くための拡大率です。</summary>
         public static float ImguiScale => Mathf.Max(1f, Screen.height / ReferenceHeight);
 

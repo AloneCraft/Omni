@@ -65,9 +65,9 @@ namespace Omni.Verification.Editor
         /// <summary>比べる方式(左の画面から)。Shader が null なら製品の URP Lit。</summary>
         public static readonly (string Key, string Japanese, string English, string ShaderName, Color Pillar)[] Methods =
         {
-            ("NearestVertex", "段階 B の前: 最も近い頂点から測る(紫)", "Before stage B: from the nearest vertex (purple)",
+            ("NearestVertex", "段階 B の前: 最も近い頂点から", "Before stage B: nearest vertex",
                 "Hidden/OmniVerification/FacePlaneNearestVertexLit", new Color(0.62f, 0.35f, 0.95f, 1f)),
-            ("ObjectSpace", "最新(今の製品): 物体座標で測る(青)", "Newest (product): measured in object space (blue)", null, new Color(0.2f, 0.5f, 1f, 1f)),
+            ("ObjectSpace", "最新: 物体座標で測る", "Newest: object space", null, new Color(0.2f, 0.5f, 1f, 1f)),
         };
 
         private static readonly (string Japanese, string English)[] MethodNotes =
@@ -115,7 +115,8 @@ namespace Omni.Verification.Editor
 
         private const string Description =
             "新方式(面と視線の交点)の精度の限界を、破綻する大きさまで並べて比べます。左: 段階 B の前(面までの距離を視点に最も近い頂点から測る)。" +
-            "右: 今の製品(Mesh の座標で測る)。2 つの画面は同じ配置を同じ位置から映し、柱の色だけで方式を見分けます。" +
+            "中: 今の製品(最新。Mesh の座標で測る)。右: 正解の見本(CPU が double で描いた本物の見え方)。3 つの画面は同じ配置を同じ位置から映します。" +
+            "柱の名前は画面の上端に出します(2 行目が段 1 の長さ、3 行目が段 2 のずらした量。段 3 は段 1 と同じ並び)。" +
             "手前の段 1: 小さな Mesh を Logical の倍率で伸ばした、まっすぐな柱(左から 1,000 km 〜 10²⁷ m)。" +
             "中の段 2: Mesh の座標そのものが原点から遠い柱(頂点を左から 10⁴・10⁶・10⁸・10¹⁰ m ずらした Mesh)。" +
             "奥の段 3: 段 1 と同じ長さの柱を 30° 傾けたもの。" +
@@ -123,7 +124,8 @@ namespace Omni.Verification.Editor
 
         private const string DescriptionEnglish =
             "Shows the precision limit of the face-plane method with sizes up to where it breaks. Left: before stage B (distance from the nearest vertex). " +
-            "Right: the product (distance in mesh coordinates). Both views show the same layout from the same pose; only the pillar color differs. " +
+            "Middle: the product (newest; distance in mesh coordinates). Right: the reference drawn on the CPU in double precision. All three show the same layout from the same pose. " +
+            "Pillar names are at the top edge (second line: row-1 lengths; third line: row-2 shifts; row 3 has the same order as row 1). " +
             "Front row 1: straight pillars made by stretching a small mesh with the Logical scale (from left: 1,000 km to 10^27 m). " +
             "Middle row 2: pillars whose mesh coordinates are far from the mesh origin (vertices shifted by 10^4, 10^6, 10^8, 10^10 m). " +
             "Back row 3: the row-1 pillars tilted by 30 degrees. Correct: only the part above the ground is visible and faces do not jump " +
@@ -263,7 +265,7 @@ namespace Omni.Verification.Editor
                 }
                 labels.Add(new OmniVerificationSceneControls.ColumnLabel(japanese, english,
                     D05.CreateAnchor(frame.transform, "Method label " + key, new Vector3(0f, -6f, AxisRowDepth)),
-                    notes.ToString(), notesEnglish.ToString()) { camera = camera, width = NoteWidth });
+                    notes.ToString(), notesEnglish.ToString()) { camera = camera, width = NoteWidth, placement = OmniVerificationSceneControls.PlacementColumnTop });
 
                 // 段 1(軸に沿った柱)と段 3(傾けた柱)。
                 for (int i = 0; i < PillarLengths.Length; i++)
@@ -275,10 +277,8 @@ namespace Omni.Verification.Editor
                     CreatePillar(frame.transform, $"Tilted Pillar {text} {key}", cube, pillar, V(x, D05.EyeHeight, TiltedRowDepth), TiltDegrees, length);
                     labels.Add(new OmniVerificationSceneControls.ColumnLabel(text + " m", text + " m",
                         D05.CreateAnchor(frame.transform, $"Pillar label {text} {key}", new Vector3((float)x, 0.3f, AxisRowDepth - 0.6f)))
-                        { camera = camera, width = 90f });
-                    labels.Add(new OmniVerificationSceneControls.ColumnLabel(text + " m 30°", text + " m 30°",
-                        D05.CreateAnchor(frame.transform, $"Tilted label {text} {key}", new Vector3((float)x, 0.3f, TiltedRowDepth - 0.6f)))
-                        { camera = camera, width = 90f });
+                        { camera = camera, width = 90f, placement = OmniVerificationSceneControls.PlacementTopAtAnchor });
+                    // 段 3(傾けた柱)は段 1 と同じ長さが同じ横の並びなので、名前は出さない(重なって読めず、絵を隠すため)。
                 }
 
                 // 段 2(Mesh の座標そのものが原点から遠い柱)。物体の位置を同じだけ戻して、柱が x に立つようにする。
@@ -294,9 +294,9 @@ namespace Omni.Verification.Editor
                     MeshRenderer renderer = anchor.gameObject.AddComponent<MeshRenderer>();
                     renderer.sharedMaterial = pillar;
                     renderer.shadowCastingMode = ShadowCastingMode.Off;
-                    labels.Add(new OmniVerificationSceneControls.ColumnLabel("Mesh +" + text + " m", "Mesh +" + text + " m",
+                    labels.Add(new OmniVerificationSceneControls.ColumnLabel("+" + text + " m", "+" + text + " m",
                         D05.CreateAnchor(frame.transform, $"Offset label {text} {key}", new Vector3((float)x, 0.3f, OffsetRowDepth - 0.6f)))
-                        { camera = camera, width = 110f });
+                        { camera = camera, width = 90f, placement = OmniVerificationSceneControls.PlacementTopAtAnchor + 1 });
                 }
             }
 
