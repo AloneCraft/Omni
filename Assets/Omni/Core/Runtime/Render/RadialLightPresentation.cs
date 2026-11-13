@@ -53,6 +53,12 @@ namespace Omni{
         /// 置けない Camera（Radial でない、Logical の位置が無い）では、前の Camera のために置いた代理を解放します。
         /// </summary>
         internal static void Prepare(Camera camera,IReadOnlyList<Light> lights){
+            RestoreConvertedLights();
+            PrepareCore(camera,lights);
+            ConvertLightsBeyondReach(camera,lights);
+        }
+
+        private static void PrepareCore(Camera camera,IReadOnlyList<Light> lights){
             RestoreMovedLights();
             if(camera==null||lights==null||lights.Count==0||
                 !camera.TryGetComponent(out RadialCamera radial)||!radial.enabled||
@@ -75,6 +81,82 @@ namespace Omni{
             RadialCameraPhysicalOrigin.Prepare(camera);
             origin=camera.transform.position;
             PlaceLights(in cameraPose,origin);
+        }
+
+        /// <summary>描く間だけ Directional として見せている光と、その元の値。</summary>
+        private static readonly List<(Light light,LightType type,float intensity,Quaternion rotation)> s_ConvertedLights=new();
+
+        /// <summary>
+        /// Camera の far を広げて照らせる距離（<see cref="RadialGlobalRenderSystem.MaxPositionalLightFar"/>）より遠い Point／Spot のうち、
+        /// Camera が光の届く範囲の中にあるものを、この Camera の描画の間だけ Directional（平行光）として Unity に見せます。
+        /// <para>
+        /// Unity は far より遠い光を culling で捨て、far は near との比の上限で縮められるので、恒星のように遠い点光源は照らしません
+        /// （LIGHT-FAR-001）。光が遠いほど、Camera の周りでは光の向きと強さがほとんど変わらないので、平行光で表せます。
+        /// 向きは光から Camera へ、強さは Camera の位置での URP の減衰（距離の 2 乗に反比例し、範囲の端でなめらかに 0、Spot は角度の減衰）
+        /// と同じ値にします。誤差は、Camera から r 離れた所で向き r/d、強さ約 2r/d（d は光までの距離）で、far の上限のすぐ外の光では大きく、
+        /// 恒星の距離（10¹¹ m）ではほぼ 0 です。影は Directional の影として描かれます（URP の主光源に選ばれたときだけ）。
+        /// 描き終わったら（次の Camera の準備と描画の終わりに）元の種類・強さ・向きへ戻します。
+        /// </para>
+        /// </summary>
+        private static void ConvertLightsBeyondReach(Camera camera,IReadOnlyList<Light> lights){
+            if(camera==null||lights==null||lights.Count==0||
+                !camera.TryGetComponent(out RadialCamera radial)||!radial.enabled){
+                return;
+            }
+            float reach=RadialGlobalRenderSystem.MaxPositionalLightFar(camera,radial);
+            Vector3 eye=camera.transform.position;
+            for(int i=0;i<lights.Count;i++){
+                Light light=lights[i];
+                if(light==null||!light.enabled||!light.gameObject.activeInHierarchy||
+                    light.type!=LightType.Point&&light.type!=LightType.Spot||
+                    (light.cullingMask&camera.cullingMask)==0){
+                    continue;
+                }
+                // 光の位置は、遠い枠の光なら上で Camera の近くへ置いた後の位置（物理の差）。
+                Vector3 toCamera=eye-light.transform.position;
+                float distance=toCamera.magnitude;
+                if(!float.IsFinite(distance)||distance<=reach||distance>=light.range){
+                    continue;
+                }
+                if(!TryGetAttenuation(light,toCamera,distance,out float attenuation)){
+                    continue;
+                }
+                s_ConvertedLights.Add((light,light.type,light.intensity,light.transform.rotation));
+                light.transform.rotation=Quaternion.LookRotation(toCamera/distance);
+                light.type=LightType.Directional;
+                light.intensity*=attenuation;
+            }
+        }
+
+        /// <summary>URP の Point／Spot の減衰（<c>DistanceAttenuation</c>・<c>AngleAttenuation</c>）を、Camera の位置で求めます。</summary>
+        internal static bool TryGetAttenuation(Light light,Vector3 lightToCamera,float distance,out float attenuation){
+            attenuation=0f;
+            double distanceSquared=(double)distance*distance;
+            double factor=distanceSquared/((double)light.range*light.range);
+            double smooth=System.Math.Max(0.0,1.0-factor*factor);
+            double value=smooth*smooth/distanceSquared;
+            if(light.type==LightType.Spot){
+                double cosOuter=System.Math.Cos(light.spotAngle*System.Math.PI/360.0);
+                double cosInner=System.Math.Cos(light.innerSpotAngle*System.Math.PI/360.0);
+                double a=1.0/System.Math.Max(cosInner-cosOuter,1e-4);
+                double cosine=Vector3.Dot(light.transform.forward,lightToCamera/distance);
+                double spot=System.Math.Min(1.0,System.Math.Max(0.0,cosine*a-cosOuter*a));
+                value*=spot*spot;
+            }
+            attenuation=(float)value;
+            return attenuation>0f&&float.IsFinite(attenuation);
+        }
+
+        private static void RestoreConvertedLights(){
+            for(int i=s_ConvertedLights.Count-1;i>=0;i--){
+                (Light light,LightType type,float intensity,Quaternion rotation)=s_ConvertedLights[i];
+                if(light!=null){
+                    light.type=type;
+                    light.intensity=intensity;
+                    light.transform.rotation=rotation;
+                }
+            }
+            s_ConvertedLights.Clear();
         }
 
         private static void CollectTargets(IReadOnlyList<Light> lights){
@@ -185,6 +267,7 @@ namespace Omni{
         /// <summary>置いた代理と、直接動かした光の位置をすべて元へ戻します。</summary>
         internal static void ReleaseAll(){
             // 光は祖先を戻す前に戻す（local 位置で記録しているので順番によらないが、子から戻すと読みやすい）。
+            RestoreConvertedLights();
             RestoreMovedLights();
             ReleasePlaceholders();
             s_Targets.Clear();

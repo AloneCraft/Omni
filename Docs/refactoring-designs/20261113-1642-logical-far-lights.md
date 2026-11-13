@@ -211,7 +211,7 @@ Radial Camera が描く間、Unity の座標は「その Camera の Logical 位�
 - 実験（一時スクリプト。終わった後に消した）: D05 の今の製品の枠で、光の 60 m 奥に Camera へ向いた白い壁（幅・高さは距離の 0.4 倍）を置き、光なしの絵との差（色の差 10 超）を数えた。5 km 先・範囲 400 m の Point: far を広げない 0 画素、`farClipPlane` を 10⁷ m に広げる 467 画素、さらに cullingMatrix も広げる 467 画素。描画中の Camera の near・far は 0.03・1000 m（Omni は D05 では far を変えていなかった）。
 - 2026-11-13 の E2 の「照らさない」は、測り方の誤り（橙色の画素の数え方が、遠い小さな照らされた所を数えられなかった）だった。原因は区分けではなく、光が far の外で Unity の culling に捨てられていたこと。
 - 修正: 写像して描く Camera の far に、Point／Spot の球の奥の端までの奥行きを含める（`RadialGlobalRenderSystem.ResolveProjectionFarRequirement` → `TryGetPositionalLightFarRequirement`）。修正後、far を手で広げずに 5 km 先が 467 画素（同じ）、20 km 先が 145 画素を照らした。シェーダー・変換器は変えていない。
-- 限界: far は near との比の上限（1,048,576 倍）と 10⁶ m で縮められる。`OmniValidator` は、この上限（`MaxPositionalLightFar`）より遠くだけを照らす光を警告するように直した（試験 `OmniFarLightValidatorTests` 4 件）。恒星のような遠い点光源は、culling 用の仮位置を見せる作り（CurrentWork の候補 1）が要る（未着手）。
+- 限界: far は near との比の上限（1,048,576 倍）と 10⁶ m で縮められる。`OmniValidator` は、この上限（`MaxPositionalLightFar`）より遠くだけを照らす光を警告するように直した（試験 `OmniFarLightValidatorTests` 4 件）。恒星のような遠い点光源は、2026-11-14 に、描く間だけ平行光として見せる作りで照らすようにした（`RadialLightPresentation.ConvertLightsBeyondReach`。シェーダーは変えない。遠いほど正確で、恒星の距離では誤差はほぼ 0）。
 
 ### 段階 3（2026-11-13）
 

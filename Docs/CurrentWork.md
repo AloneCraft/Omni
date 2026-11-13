@@ -298,7 +298,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
     - 画面付きの起動は `SW_SHOWNOACTIVATE` を指定したが、5 秒ごとの前面ウィンドウの記録で Unity が前面になった時点があった。ホストの前面化をしない規約に反するため、承認なしの再実行はしない。
 - 残り: 近距離との差は影の輪郭 1 画素（距離 0 で 70 画素）。native Camera の原点化による shadow cascade の texel 格子の位相差と推定（未証明）。SpeedTree・未変換の独自 Shader の ShadowCaster は未対応で、安全域外では影受けと別空間になる。
 
-### LIGHT-FAR-001: native Camera の far より遠い Spot／Point light が、Radial で写る遠方の物を照らさない（far の上限まで修正済み、2026-11-14）
+### LIGHT-FAR-001: native Camera の far より遠い Spot／Point light が、Radial で写る遠方の物を照らさない（修正済み。上限の外は平行光で近似、2026-11-14）
 
 - Fact（`TestResults/SampleProjects/20261102-r43-twocam-farlight-result`）: Camera 正面の 30m・1e3m・1e5m・1e7m に、Camera を向いた板とその手前の Light（範囲は板の大きさの 1.6 倍）を置いた。板は全距離で Radial により写る（約 52200 画素）。Camera の far は 1000m（near 0.0143m）。30m と 1e3m（Light は 736m）では Light が `CullingResults.visibleLights` に入り、板が照らされる（Spot 18922／8286 画素、Point 43230／14627 画素）。1e5m と 1e7m では Light が visibleLights から外れ、照明は 0 画素。
 - 原因（推定）: Unity は Light を Logical の物理位置（camera 相対）で native Camera の錐台（far 1000m）と照合する。遠方の物は Radial の写像で far 内に描かれるが、Light は写像されないため錐台外として除外される。
@@ -306,7 +306,8 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 未決: 直し方は未設計。候補は (1) 遠い Light に culling 用の範囲内の仮位置を見せ、照明の計算には Omni が物理位置を渡す（Shader 側の対応が必要）、(2) 遠い Light の照明を Omni 側で計算する経路。Directional light は位置と範囲を持たないためこの制限を受けない。
 - 訂正（2026-11-14）: 2026-11-13 の「far と cullingMatrix を広げても照らさない」は誤りだった。測り方（橙色の画素を数える）が、遠い光の照らす所が画面で小さいと何も数えられなかった。光の 60 m 奥に Camera へ向いた壁を置いて光なしの絵との差を数えると、far を広げない場合は 0 画素、`beginCameraRendering` で `farClipPlane` だけを 10⁷ m に広げた場合は 467 画素で、照らしていた。Forward+ の区分けは原因ではなく、光が Camera の far の外で Unity に捨てられていたことが原因。
 - 修正（2026-11-14）: 写像して描く Camera の far に、Point／Spot の球の奥の端までの奥行きを含める（`RadialGlobalRenderSystem.TryGetPositionalLightFarRequirement`。光は `RadialLightPresentation` が Camera の近くへ置いた後の位置）。物は写像で far の内側へ描くので見え方は変わらない。確認: D05 の枠で 5 km 先の光が 467 画素（手で far を広げた場合と同じ）、20 km 先が 145 画素を照らす。試験 `RadialPositionalLightFarTests`。
-- 残る限界: far は near との比の上限（`RadialProjectionContract.MaxSafeCullingFarNearRatio` = 1,048,576）と 10⁶ m で縮められる。near 0.03 m なら約 31 km より遠くだけを照らす光は照らさない。`OmniValidator` はこの上限を超える光だけを警告する。恒星のような 10¹¹ m 級の光には、上の候補 (1)（culling 用の仮位置）が要る。
+- far は near との比の上限（`RadialProjectionContract.MaxSafeCullingFarNearRatio` = 1,048,576）と 10⁶ m で縮められる（near 0.03 m なら約 31 km）。それより遠く、Camera が光の範囲の中にある Point／Spot は、描く間だけ Directional として Unity に見せる（`RadialLightPresentation.ConvertLightsBeyondReach`。向きは光から Camera、強さは Camera の位置での URP の減衰）。誤差は Camera から r の所で向き r/d、強さ約 2r/d（d は光までの距離）で、恒星（10¹¹ m）ではほぼ 0、上限のすぐ外の光では大きい。確認: L01 の 1.5×10¹¹ m の「恒星」が Omni の列で照らし、正解の見本との差 15%（`Logs/OmniBasics/L01_FarRealtimeLights-star.png`）。試験 `RadialFarLightDirectionalTests`。
+- 残る限界: Camera が範囲の外にあり、遠くの物だけを照らす光（例: 10⁸ m 先、範囲 5×10⁷ m）は照らさない（`OmniValidator` が警告する）。平行光として見せた光の影は、URP の主光源に選ばれたときだけ描かれる。
 
 ### TERRAIN-VEG-001: Terrain の木・mesh detail・texture／billboard 草の Radial 描画（製品化済み、風の時間項はネイティブとの較正が未実施、2026-11-02）
 
