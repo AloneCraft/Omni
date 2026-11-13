@@ -86,7 +86,7 @@
   - B02（1,000 万 m）: 左は机が 1 m 刻みに崩れ、コップと本が消える。右は正しい。
   - B04（10⁹ m）・B05（3.2×10⁸ m）: 左は何も描けない。右は正しく、B05 は点光源で照らされる。
   - B01・B03: 左も崩れなかった。DX12 の標準の深度（逆 Z の float）は、near 1 cm・far 10¹² m でも、100 km 先の 20 m 差の板でも、前後を正しく分けた。設計の「標準では崩れる」は、この環境では誤りだった。説明は観測どおりに直した。
-- B04 の「描いた位置で選べるか」（2026-11-14、利用者の許可を得て実際の OS の入力で確認）: Scene ビューを Omni の Camera の位置に合わせ、オーバーレイが覆わないよう Scene ビューを一時的に最大化（Shift+Space、確認後に戻した）して、`Tools/Invoke-OmniUserQaInput.ps1 -Action click` でクリックした。選択は「なし」→ 小さい箱で `Small target (Omni)`（Hit）→ 大きい箱で `Large target (Omni)`（Hit）→ 何も無い空で「なし」（Miss）→ 小さい箱で再び Hit。画像は `Logs/OmniB04Picking`。この PC の入力スクリプトは到達ログ（`-VerifyDelivery`）の無い古い版だったので、入力が届いた証拠は選択の変化で代えた。
+- B04 の「描いた位置で選べるか」（2026-11-14、利用者の許可を得て実際の OS の入力で確認）: Scene ビューを Omni の Camera の位置に合わせ、オーバーレイが覆わないよう Scene ビューを一時的に最大化（Shift+Space、確認後に戻した）して、`Tools/Invoke-OmniUserQaInput.ps1 -Action click` でクリックした。選択は「なし」→ 小さい箱で `Small target (Omni)`（Hit）→ 大きい箱で `Large target (Omni)`（Hit）→ 何も無い空で「なし」（Miss）→ 小さい箱で再び Hit。画像は `Logs/OmniB04Picking`。この PC の入力スクリプトは到達ログ（`-VerifyDelivery`）の無い古い版だったので、Editor の到達ログ（`pointer-log-start:SceneView` → クリック → `pointer-log-read:<session>|<時刻>|Down:0` → `pointer-log-stop`）を同じ要求の形式で直接送って取り直した。空・小さい箱・大きい箱・空の 4 回とも `Passed`（Scene ビューに左ボタンの押下が 1 件）で、選択は「なし」→ `Small target (Omni)` → `Large target (Omni)` → 「なし」（`Logs/OmniB04Picking/delivery.txt`）。
 
 ## 正解の見本の列（2026-11-14）
 
