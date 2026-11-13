@@ -388,6 +388,10 @@ namespace Omni.BatchRendering
                 NewArray<Vector4>(cameraRelativeCapacity);
             m_CameraRelativeTransformExponents =
                 NewArray<Vector4>(cameraRelativeCapacity);
+            m_CameraRelativeFacePlaneEyeHigh =
+                NewArray<Vector4>(cameraRelativeCapacity);
+            m_CameraRelativeFacePlaneEyeLow =
+                NewArray<Vector4>(cameraRelativeCapacity);
             m_RadialBasisRow0 = NewArray<Vector4>(capacity);
             m_RadialBasisRow1 = NewArray<Vector4>(capacity);
             m_RadialBasisRow2 = NewArray<Vector4>(capacity);

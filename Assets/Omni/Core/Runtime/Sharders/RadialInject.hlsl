@@ -158,6 +158,8 @@ UNITY_DOTS_INSTANCING_START(UserPropertyMetadata)
     UNITY_DOTS_INSTANCED_PROP(float, _RadialGlobal_UseRigidAnchor)
     UNITY_DOTS_INSTANCED_PROP(float, _RadialGlobal_LabelVisible)
 #if defined(OMNI_BRG_SIDECAR)
+    UNITY_DOTS_INSTANCED_PROP(float4, _RadialGlobal_FacePlaneEyeObjectHigh)
+    UNITY_DOTS_INSTANCED_PROP(float4, _RadialGlobal_FacePlaneEyeObjectLow)
     UNITY_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_State)
     UNITY_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_Curve)
     UNITY_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_EyeRelative)
@@ -237,6 +239,23 @@ float4 OmniRadialCameraViewRow2Value()
 #else
     return _OmniRadialCamera_ViewRow2;
 #endif
+}
+
+// 新方式(面と視線の交点)用: 描画の中心を物体座標で表した値の上位(xyz、w = 使える印)と下位(xyz)。
+// Scene BRG が camera slot ごとに CPU で求めて書きます(Omni.Rendering.Radial.FacePlaneEyeObject)。
+// 渡されない経路(MaterialPropertyBlock、ほかの BRG、DOTS)では 0 を返し、今の新方式へ戻ります。
+void OmniRadialFacePlaneEyeObject(out float4 high, out float3 low)
+{
+#if defined(UNITY_DOTS_INSTANCING_ENABLED) && defined(OMNI_BRG_SIDECAR)
+    if (OmniRadialCameraStateValue().x > 0.5f && OmniRadialCameraStateValue().w > 0.5f)
+    {
+        high = UNITY_ACCESS_DOTS_INSTANCED_PROP(float4, _RadialGlobal_FacePlaneEyeObjectHigh);
+        low = UNITY_ACCESS_DOTS_INSTANCED_PROP(float4, _RadialGlobal_FacePlaneEyeObjectLow).xyz;
+        return;
+    }
+#endif
+    high = float4(0.0f, 0.0f, 0.0f, 0.0f);
+    low = float3(0.0f, 0.0f, 0.0f);
 }
 
 float OmniRadialUseTransformValue()

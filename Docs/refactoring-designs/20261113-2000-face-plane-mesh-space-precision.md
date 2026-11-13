@@ -77,6 +77,14 @@
   - DOTS: 同じ値を Camera の packet から作るか、未対応として今の新方式の計算に戻す。調べて決める。
 - 頂点から画素へ: 今の `omniFacePosition`（物体座標）はそのまま使う。`omniFaceRelative`（相対位置の仮数と指数）は、物体座標の経路では使わない。
 
+### 実装前の調査で決めたこと（2026-11-13）
+
+- Scene BRG は、Camera の描画の中心（`SharedCameraPacket.LogicalCenter`）が変わるたびに、全 resident の「物の位置 − 中心」を Logical で引き直し、Camera 別の領域へ書く（`RadialSceneBatchBackend.Data.cs` の `TryWriteCameraRelativePosition`）。`e_os` もここで同時に作る。
+  - CPU は「中心を物体座標で表した値」`c_os = B⁻¹(中心 − 物の位置)` を作る。新方式が働くのは視点が写像の中心にあるときだけなので、画素では `e_os = c_os + B⁻¹ · EyeRelative`（ほぼ 0）とする。
+  - 基底 `B` は `RenderPose.Basis`（Logical の 3×3）を double にして逆に解く。
+- 画素での `ray_os = B⁻¹ ray` は、行列式を直接使わない。長さ 10²⁷ m・幅 1 m の柱では、共有の指数で揃えた基底の仮数が 10⁻²⁷ 程度になり、行列式（3 つの積）が float の下限を割って 0 になるため。各列を長さで割ってから逆に解き、最後に列の長さ（指数を戻した値）で割る。
+- 3 頂点のうち、物体座標で `e_os` に最も近い頂点から面までの距離を測る（Mesh の座標が大きい物でも、なるべく小さな差で測るため）。
+
 ### 選び方
 
 - 物体座標の経路は、`e_os` が渡されている物にだけ使う（目印の値で判断する）。
@@ -101,7 +109,9 @@
 
 ## テスト計画
 
-- CPU: `e_os` の hi + lo が、Logical で求めた値と 10⁻¹² m 以内で一致する（柱 10³〜10²⁷ m、Camera が側面の 1〜16 m）。
+- CPU: `e_os` の hi + lo が、Logical で求めた値と一致する（柱 10³〜10²⁷ m、Camera が側面の 1〜16 m、傾き 0°・30°。`FacePlaneEyeObjectTests`）。
+  - 軸に沿った柱は 10⁻¹² 以内。
+  - 傾けた柱は、Logical の逆行列の刻み（2⁻⁹⁶）× 長さの数倍以内（10¹⁸ m で約 10⁻¹¹、10²⁷ m で約 10⁻² の物体座標）。これが傾けた極端に長い柱の限界で、D06 の段 3 で見せる。
 - GPU（`RadialFacePlaneDepthTests` に追加）: 小さな Mesh × 倍率 10⁹〜10²⁷ m の柱を、側面から 1 m で描き、手前の板との前後が正しい。
 - 修正前に失敗すること: 10⁹ m の柱を側面 2 m で描くと、今の新方式では崩れる。
 - 既存: 深度の関門（`run-radial-depth-unification-tests`）、EarthToMoon の 250〜257 秒、`RadialFacePlaneRewriteTests`、ピッカーの試験。

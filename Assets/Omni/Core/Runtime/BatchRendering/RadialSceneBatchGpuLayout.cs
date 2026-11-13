@@ -40,7 +40,7 @@ namespace Omni.BatchRendering
     public readonly struct RadialSceneBatchGpuLayout
     {
         /// <summary>Scene residentのper-instance DOTS metadata数です。</summary>
-        public const int SceneMetadataCount = 18;
+        public const int SceneMetadataCount = 20;
 
         /// <summary>cameraごとにBRGへ登録する固定packetのVector4数です。</summary>
         public const int CameraPacketVectorCount = 14;
@@ -81,6 +81,8 @@ namespace Omni.BatchRendering
             int radialLabelVisibleOffset,
             int cameraRelativeTransformRelativeOffset,
             int cameraRelativeTransformExponentsOffset,
+            int facePlaneEyeObjectHighOffset,
+            int facePlaneEyeObjectLowOffset,
             int cameraPacketOffset,
             int totalByteCount)
         {
@@ -104,6 +106,8 @@ namespace Omni.BatchRendering
             RadialLabelVisibleOffset = radialLabelVisibleOffset;
             CameraRelativeTransformRelativeOffset = cameraRelativeTransformRelativeOffset;
             CameraRelativeTransformExponentsOffset = cameraRelativeTransformExponentsOffset;
+            FacePlaneEyeObjectHighOffset = facePlaneEyeObjectHighOffset;
+            FacePlaneEyeObjectLowOffset = facePlaneEyeObjectLowOffset;
             CameraPacketOffset = cameraPacketOffset;
             TotalByteCount = totalByteCount;
         }
@@ -173,6 +177,15 @@ namespace Omni.BatchRendering
         /// </summary>
         public int CameraRelativeTransformExponentsOffset { get; }
 
+        /// <summary>
+        /// cameraごとに分離した「描画の中心を物体座標で表した値」の上位 float(xyz、w=使える印)配列の slot 0 先頭 byte offset です。
+        /// 新方式(面と視線の交点)が面までの距離を物体座標で測るために使います(<see cref="Omni.Rendering.Radial.FacePlaneEyeObject"/>)。
+        /// </summary>
+        public int FacePlaneEyeObjectHighOffset { get; }
+
+        /// <summary>同じ値の下位 float(xyz)配列の slot 0 先頭 byte offset です。</summary>
+        public int FacePlaneEyeObjectLowOffset { get; }
+
         /// <summary>Raw GraphicsBuffer全体のbyte数です。</summary>
         public int TotalByteCount { get; }
 
@@ -200,7 +213,9 @@ namespace Omni.BatchRendering
             RadialUseRigidAnchorOffset,
             RadialLabelVisibleOffset,
             CameraRelativeTransformRelativeOffset,
-            CameraRelativeTransformExponentsOffset
+            CameraRelativeTransformExponentsOffset,
+            FacePlaneEyeObjectHighOffset,
+            FacePlaneEyeObjectLowOffset
         };
 
         /// <summary>instance容量から重複しないSoA配置を構築します。</summary>
@@ -238,6 +253,14 @@ namespace Omni.BatchRendering
                 ref cursor,
                 checked(instanceCapacity * CameraPacketCapacity),
                 Marshal.SizeOf<Vector4>());
+            int facePlaneEyeObjectHigh = Allocate(
+                ref cursor,
+                checked(instanceCapacity * CameraPacketCapacity),
+                Marshal.SizeOf<Vector4>());
+            int facePlaneEyeObjectLow = Allocate(
+                ref cursor,
+                checked(instanceCapacity * CameraPacketCapacity),
+                Marshal.SizeOf<Vector4>());
             int cameraPacketOffset = Align16(cursor);
             int total = checked(cameraPacketOffset +
                 checked(CameraPacketCapacity * CameraPacketByteCount));
@@ -263,6 +286,8 @@ namespace Omni.BatchRendering
                 labelVisible,
                 cameraRelativeTransform,
                 cameraRelativeExponents,
+                facePlaneEyeObjectHigh,
+                facePlaneEyeObjectLow,
                 cameraPacketOffset,
                 total);
         }
@@ -317,6 +342,10 @@ namespace Omni.BatchRendering
             Write(metadata, ref index, "_RadialGlobal_RadialTransformNormalRow2", RadialNormalRow2Offset);
             Write(metadata, ref index, "_RadialGlobal_UseRigidAnchor", RadialUseRigidAnchorOffset);
             Write(metadata, ref index, "_RadialGlobal_LabelVisible", RadialLabelVisibleOffset);
+            Write(metadata, ref index, "_RadialGlobal_FacePlaneEyeObjectHigh",
+                GetFacePlaneEyeObjectHighOffset(cameraPacketSlot));
+            Write(metadata, ref index, "_RadialGlobal_FacePlaneEyeObjectLow",
+                GetFacePlaneEyeObjectLowOffset(cameraPacketSlot));
 
             int cameraOffset = GetCameraPacketOffset(cameraPacketSlot);
             WriteConstant(metadata, ref index, "_OmniRadialCamera_State", cameraOffset);
@@ -373,6 +402,22 @@ namespace Omni.BatchRendering
         {
             return GetCameraRelativeTransformOffset(
                 CameraRelativeTransformExponentsOffset,
+                cameraPacketSlot);
+        }
+
+        /// <summary>指定camera slotの「描画の中心を物体座標で表した値」(上位)配列先頭byte offsetを返します。</summary>
+        public int GetFacePlaneEyeObjectHighOffset(int cameraPacketSlot)
+        {
+            return GetCameraRelativeTransformOffset(
+                FacePlaneEyeObjectHighOffset,
+                cameraPacketSlot);
+        }
+
+        /// <summary>指定camera slotの「描画の中心を物体座標で表した値」(下位)配列先頭byte offsetを返します。</summary>
+        public int GetFacePlaneEyeObjectLowOffset(int cameraPacketSlot)
+        {
+            return GetCameraRelativeTransformOffset(
+                FacePlaneEyeObjectLowOffset,
                 cameraPacketSlot);
         }
 

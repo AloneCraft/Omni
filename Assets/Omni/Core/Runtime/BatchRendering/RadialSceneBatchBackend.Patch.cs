@@ -830,6 +830,8 @@ namespace Omni.BatchRendering
                         slot * m_Layout.InstanceCapacity + resident);
                     m_CameraRelativeTransformRelative[cameraRelativeIndex] = default;
                     m_CameraRelativeTransformExponents[cameraRelativeIndex] = default;
+                    m_CameraRelativeFacePlaneEyeHigh[cameraRelativeIndex] = default;
+                    m_CameraRelativeFacePlaneEyeLow[cameraRelativeIndex] = default;
                 }
             }
             m_RadialBasisRow0[resident] = default;
@@ -928,6 +930,16 @@ namespace Omni.BatchRendering
             UploadCameraRelativeArrayRanges(
                 m_CameraRelativeTransformExponents,
                 m_Layout.GetCameraRelativeTransformExponentsOffset(0),
+                0,
+                sortedResidents);
+            UploadCameraRelativeArrayRanges(
+                m_CameraRelativeFacePlaneEyeHigh,
+                m_Layout.GetFacePlaneEyeObjectHighOffset(0),
+                0,
+                sortedResidents);
+            UploadCameraRelativeArrayRanges(
+                m_CameraRelativeFacePlaneEyeLow,
+                m_Layout.GetFacePlaneEyeObjectLowOffset(0),
                 0,
                 sortedResidents);
             UploadArrayRanges(

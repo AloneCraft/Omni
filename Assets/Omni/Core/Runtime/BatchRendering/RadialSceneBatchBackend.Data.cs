@@ -556,6 +556,8 @@ namespace Omni.BatchRendering
                 radial.BasisExponent,
                 0f,
                 radial.PrecisionGuaranteed ? 1f : 0f);
+            m_CameraRelativeFacePlaneEyeHigh[index] = default;
+            m_CameraRelativeFacePlaneEyeLow[index] = default;
         }
 
         /// <summary>
@@ -688,6 +690,8 @@ namespace Omni.BatchRendering
                     int destination = checked(cameraPacketSlot * m_Layout.InstanceCapacity + resident);
                     m_CameraRelativeTransformRelative[destination] = m_RadialTransformRelative[resident];
                     m_CameraRelativeTransformExponents[destination] = m_RadialTransformExponents[resident];
+                    m_CameraRelativeFacePlaneEyeHigh[destination] = default;
+                    m_CameraRelativeFacePlaneEyeLow[destination] = default;
                 }
                 m_CameraRelativeUploadResidentScratch.Add(resident);
             }
@@ -740,6 +744,13 @@ namespace Omni.BatchRendering
             m_CameraRelativeTransformRelative[destination] =
                 new Vector4(mantissa.x, mantissa.y, mantissa.z, 0f);
             m_CameraRelativeTransformExponents[destination] = exponents;
+            // 新方式が面までの距離を物体座標で測るための値。作れない物(退化した基底、範囲外)は 0 にして、
+            // GPU は今の新方式(最も近い頂点の相対位置)へ戻る。
+            Omni.Rendering.Radial.FacePlaneEyeObject.TryEncode(
+                in m_LogicalPoseByResident[residentIndex].Basis, in relative,
+                out Vector4 eyeHigh, out Vector4 eyeLow);
+            m_CameraRelativeFacePlaneEyeHigh[destination] = eyeHigh;
+            m_CameraRelativeFacePlaneEyeLow[destination] = eyeLow;
             return true;
         }
 
@@ -760,6 +771,8 @@ namespace Omni.BatchRendering
                     m_RadialTransformRelative[residentIndex];
                 m_CameraRelativeTransformExponents[destination] =
                     m_RadialTransformExponents[residentIndex];
+                m_CameraRelativeFacePlaneEyeHigh[destination] = default;
+                m_CameraRelativeFacePlaneEyeLow[destination] = default;
                 m_CameraRelativeUploadResidentScratch.Add(residentIndex);
             }
 
@@ -788,12 +801,22 @@ namespace Omni.BatchRendering
                 m_Layout.GetCameraRelativeTransformExponentsOffset(cameraPacketSlot),
                 cameraPacketSlot,
                 m_CameraRelativeUploadResidentScratch);
+            UploadCameraRelativeArrayRanges(
+                m_CameraRelativeFacePlaneEyeHigh,
+                m_Layout.GetFacePlaneEyeObjectHighOffset(cameraPacketSlot),
+                cameraPacketSlot,
+                m_CameraRelativeUploadResidentScratch);
+            UploadCameraRelativeArrayRanges(
+                m_CameraRelativeFacePlaneEyeLow,
+                m_Layout.GetFacePlaneEyeObjectLowOffset(cameraPacketSlot),
+                cameraPacketSlot,
+                m_CameraRelativeUploadResidentScratch);
             System.Threading.Interlocked.Increment(
                 ref m_CameraRelativeTransformUploadCount);
             System.Threading.Interlocked.Add(
                 ref m_CameraRelativeTransformUploadBytes,
                 checked((long)m_CameraRelativeUploadResidentScratch.Count *
-                    sizeof(float) * 4 * 2));
+                    sizeof(float) * 4 * 4));
         }
 
         private void InvalidateCameraRelativeTransformData()
@@ -813,6 +836,8 @@ namespace Omni.BatchRendering
                 {
                     m_CameraRelativeTransformRelative[offset + resident] = default;
                     m_CameraRelativeTransformExponents[offset + resident] = default;
+                    m_CameraRelativeFacePlaneEyeHigh[offset + resident] = default;
+                    m_CameraRelativeFacePlaneEyeLow[offset + resident] = default;
                 }
             }
 
@@ -885,6 +910,12 @@ namespace Omni.BatchRendering
             UploadArray(
                 m_CameraRelativeTransformExponents,
                 m_Layout.CameraRelativeTransformExponentsOffset);
+            UploadArray(
+                m_CameraRelativeFacePlaneEyeHigh,
+                m_Layout.FacePlaneEyeObjectHighOffset);
+            UploadArray(
+                m_CameraRelativeFacePlaneEyeLow,
+                m_Layout.FacePlaneEyeObjectLowOffset);
             UploadArray(m_RadialBasisRow0, m_Layout.RadialBasisRow0Offset);
             UploadArray(m_RadialBasisRow1, m_Layout.RadialBasisRow1Offset);
             UploadArray(m_RadialBasisRow2, m_Layout.RadialBasisRow2Offset);
@@ -1115,6 +1146,8 @@ namespace Omni.BatchRendering
             DisposeArray(ref m_RadialTransformExponents); DisposeArray(ref m_RadialBasisRow0);
             DisposeArray(ref m_CameraRelativeTransformRelative);
             DisposeArray(ref m_CameraRelativeTransformExponents);
+            DisposeArray(ref m_CameraRelativeFacePlaneEyeHigh);
+            DisposeArray(ref m_CameraRelativeFacePlaneEyeLow);
             DisposeArray(ref m_RadialBasisRow1); DisposeArray(ref m_RadialBasisRow2);
             DisposeArray(ref m_RadialNormalRow0); DisposeArray(ref m_RadialNormalRow1);
             DisposeArray(ref m_RadialNormalRow2); DisposeArray(ref m_UseRigidAnchor);
