@@ -43,7 +43,7 @@ Smoke、Regression、Stress、PerformanceはSceneの複製ではなく、Case、
 | フォルダ | 用途 |
 | --- | --- |
 | `Functions/Decal.unity`（Hierarchyのルート名は `Decal Fixture`） | checker DecalのView Scale変更時の位置固定と原点依存性 |
-| `Functions/Depth` | eye plane、depth priming、巨大床の境界確認。`D05_LongTriangleBrg.unity` は長い三角形（1 km〜100 万 km の柱）の奥行きを、現方式と新方式（面と視線の交点、検証用）で Scene BRG で並べて比べる（新方式は DX12 専用） |
+| `Functions/Depth` | eye plane、depth priming、巨大床の境界確認。`D05_LongTriangleBrg.unity` は長い三角形（1 km〜100 万 km の柱）の奥行きを、奥行きの作り方の歴史（旧方式 2 つと今の製品）で Scene BRG で並べて比べる |
 | `Functions/Isolation` | VFX Decal、Scale Projection、Render Buffer、ECS/VFX履歴の分離確認 |
 | `Functions/Diagnostics` | Scene View専用の確認（Selection、Picking、Gizmo、複数View） |
 | `Functions/FunctionsVerification.unity` | Functions配下の全Sceneの一覧（1つずつ開く入口） |
@@ -91,7 +91,7 @@ Play の共通操作で「対数描画（Radial）」を切り替えたときの
 - 比較の列を持たない検証 Scene（Vfx/Modules、Shaders/Graphs、Isolation など）: 保存は URP の Material のままで、Play で対数描画が ON の間だけ `RadialVerificationPlaySwap` が Scene BRG の所有でない Renderer を Radial 版へ差し替え、OFF で元へ戻します。Scene BRG が所有する Renderer（URP の Material の sidecar で描くもの）は差し替えません（Radial 版には sidecar が無く、Play 開始の検証が止まるため）。
 - 次は設計どおりで、既定の視点では対象が見えません。`Vfx/Modules/05_UnlitCube`（Unity 6.6 の VFX Graph の立方体出力が描かれない既知の問題。参照メッシュだけ映る）、`Vfx/Modules/09_UnlitPoint` と `08_UnlitLineStrip`（点・線は1画素幅）、`Depth/D02_EyePlaneStraddling`（板が目の面をまたぐので既定の視点では辺が見えない。飛行カメラで動かして見る）、`Shaders/EarthToMoonStandardComparison`（標準の float 精度の悪さを見せる比較で、月が面の粗い巨大な球として映る）。
 - `Shaders/Modules/90_UnsupportedShaderConversion` は変換できない Shader の負例で、Play の準備が Fail Closed で止まります（Play に入れないのが正しい）。
-- `Depth/D05_LongTriangleBrg` は、左右のチェッカーの地面に、長さの違う青い四角い柱（1 km〜100 万 km）が地面を貫いて立っています。左が現方式（URP Lit）、右が新方式（検証用 `Hidden/OmniVerification/FacePlaneLit`）で、どちらも原点から約 32 万 km の Logical の位置で Scene BRG が描きます。正しい見え方は、柱が地面との交わりから上だけ見え、手前の柱が奥の柱を隠すことです。現方式は長い柱（1 万 km・100 万 km）が地面の上に線として描かれます（2026-11-13、EarthToMoon のケーブルの崩れと同じ原因。設計は `Docs/refactoring-designs/20261113-1500-radial-face-plane-depth.md`）。作り直しは自動操作の `build-long-triangle-depth`、Edit Mode での撮影は `capture-long-triangle-depth:<名前>`（`Logs/OmniLongTriangleDepth`）。
+- `Depth/D05_LongTriangleBrg` は、3 列のチェッカーの地面に、長さの違う青い四角い柱（1 km〜100 万 km）が地面を貫いて立っています。すべて原点から約 32 万 km の Logical の位置で Scene BRG が描きます。列は左から、旧方式 1（写像後の頂点の Z をラスタが補間したまま使う。SV_Depth を書かない。`Hidden/OmniVerification/DepthHistoryRasterLit`）、旧方式 2（頂点の位置を補間して画素で写像し直し SV_Depth に書く。段階 2 の前の製品。`Hidden/OmniVerification/DepthHistoryInterpolatedLit`）、今の製品（URP Lit。DX12 では面と視線の交点から奥行き・照明の位置・模様を作る）。旧方式の 2 つは変換器を通さない固定の写しで、不具合が出るまま改善の歴史として残します（`Assets/Omni/Core/Verification/Shaders/DepthHistoryBrg`、作り直しは `Tools/Make-DepthHistoryVerificationShaders.py --force`）。正しい見え方は、柱が地面との交わりから上だけ見え、手前の柱が奥の柱を隠すことです。2026-11-13 の撮影では、旧方式 1 は 1 km の柱が地面を突き抜けて描かれ、ほかの 3 本が消えます。旧方式 2 は 100 万 km の柱が地面を突き抜けます。今の製品は 4 本とも正しい（設計は `Docs/refactoring-designs/20261113-1500-radial-face-plane-depth.md`）。作り直しは自動操作の `build-long-triangle-depth`、Edit Mode での撮影は `capture-long-triangle-depth:<名前>`（`Logs/OmniLongTriangleDepth`）。
 - `Depth/D04_HugeFloorLimit` の既定の分割は 128×128 です。1×1 の巨大な2三角形は、対数描画では頂点の写像で崩れて何も映りません（既知の制約）。撮影は全ての分割値を順に調べます。
 
 ## 判定上の注意

@@ -165,7 +165,15 @@
 - 実装の場所: `Assets/Omni/Core/Editor/Manager/Hlsl/HlslRadialFacePlaneRewrite.cs`（写しの書き換えと SubShader の複製）、`OmniShaderGenerator`（新方式の写しの生成と古さの検出）、`OmniShaderPatcher`（6.6.8f1。複製を深度のインライン書き換えの前に行う）。新方式の写しは `Assets/Radial/Hlsl/FacePlane/` の下。新方式の SubShader には目印のタグ `"OmniRadialDepth" = "FacePlane"` を付ける。
 - 選択（Picking・SceneSelection）: 生成シェーダーの選択の Pass は、新方式の SubShader の中では `OMNI_FACE_PLANE_PICKING` で交点から奥行きを作る（`RadialPickingPass.hlsl`）。Omni の GPU ピッカーは、材質のシェーダーの先頭の SubShader に目印のタグがあるときだけ、新方式のピッカー `Hidden/Omni/RadialGpuPickerFacePlane`（新方式と今の方式の 2 つの SubShader）を使い、それ以外は今のピッカー `Hidden/Omni/RadialGpuPicker` のまま（`OmniSelfCenteredRadialGpuPicker.UsesFacePlaneDepth`）。今のピッカーそのものを新方式にすると、今の方式で描く材質（Shader Graph、手書き）と選択の奥行きがずれ、深度の試験が 13 件失敗した（表示と選択は同じ方式にする）。ピッカーは自分の描画先へ描くので、画素の位置を画面の -1〜1 へ直す大きさ（`_ScaledScreenParams`）をピッカーの描画先の大きさにする。
 - 確かめたこと: 変換器の試験（`RadialFacePlaneRewriteTests` 5 件）、GPU ピッカーの試験（`OmniSelfCenteredRadialGpuPickerTests` 21 件。生成 Lit が新方式のピッカーを選ぶ試験を含む）、深度の関門 `run-radial-depth-unification-tests`（307 合格、失敗 3 件は前からある `GraphRadialContractTests`）、EarthToMoon の試験 95 件、生成シェーダーのコンパイル誤り 0。EarthToMoon の 250・254・257 秒で、材質を替えずにケーブルが正しく隠れた。
-- 未確認: WebGPU の Player で 2 つ目の SubShader が選ばれること、負荷、受入の短い工程、`Depth/D05` の左を「今の方式に固定した手書きの見本」に替えること（利用者の指示: 旧方式は変換ではなく、不具合が出る手書きの方式として改善の歴史を見られるように残す）。
+- 未確認: WebGPU の Player で 2 つ目の SubShader が選ばれること、負荷、受入の短い工程。
+
+### 旧方式の見本（2026-11-13）
+
+利用者の指示: 旧方式は変換されるのではなく、不具合が出る手書きの方式として、対数変換とそれに伴う不具合の改善の歴史を見られるように残す。SV_Depth を使わない Z バッファの補間（最初の方式）も加える。
+
+- `Depth/D05_LongTriangleBrg` を 3 列にした。左から 旧方式 1（`Hidden/OmniVerification/DepthHistoryRasterLit`: 写像後の頂点の Z をラスタが補間したまま使い、SV_Depth を書かない。`DepthHistory` の `VertexWarpRasterDepth` と同じ考え）、旧方式 2（`Hidden/OmniVerification/DepthHistoryInterpolatedLit`: 段階 2 の前の製品）、今の製品（URP Lit）。
+- 旧方式の 2 つは `Tools/Make-DepthHistoryVerificationShaders.py` が段階 2 の生成物の今の方式の SubShader から一度だけ作り、以後は固定（`--force` でだけ作り直す）。変換器が変わっても追従しない。
+- 撮影（`Logs/OmniLongTriangleDepth/history.png`）: 旧方式 1 は 1 km の柱が地面を突き抜けて描かれ、ほかの 3 本は消える。旧方式 2 は 100 万 km の柱が地面を突き抜ける。今の製品は 4 本とも正しい。
 
 ### 未決事項
 
