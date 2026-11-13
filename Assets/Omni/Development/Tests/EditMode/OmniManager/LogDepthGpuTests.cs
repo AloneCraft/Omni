@@ -1275,7 +1275,9 @@ namespace Omni.Editor.Manager.Tests
         public void TerrainAndBallShadingMatchesPhysicalSurface(string path, bool baselineControl)
         {
             Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(path);
-            Assert.That(shader, Is.Not.Null, path);
+            // Is.Not.Null は使わない。Unity 6.6 の試験の仕組みは、物の番号(EntityId)が 0 の生きた物を null と判定する
+            // (Editor のセッションごとに番号が変わり、たまたま 0 になった Shader で失敗した)。Unity の null 判定で確かめる。
+            Assert.That(shader != null, Is.True, path);
             bool async = ShaderUtil.allowAsyncCompilation;
             ShaderUtil.allowAsyncCompilation = false;
             if (baselineControl)
@@ -1383,7 +1385,8 @@ namespace Omni.Editor.Manager.Tests
                 foreach (string path in paths)
                 {
                     Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(path);
-                    Assert.That(shader, Is.Not.Null, path);
+                    // Is.Not.Null は使わない(EntityId が 0 の生きた物を null と判定するため。上の試験と同じ)。
+                    Assert.That(shader != null, Is.True, path);
                     var material = new Material(shader);
                     try
                     {

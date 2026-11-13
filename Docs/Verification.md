@@ -57,6 +57,7 @@ SolarSystem を開いた Editor 1 つで約 10.6GiB（PC の約 17%）、スク�
 - Pickingは`Hit`、`Miss`、`Unavailable`を区別します。UI Toolkit OverlayやToolbarが入力点を覆う場合、その点は空クリック検証に使いません。
 - 明示的なテストフィルターを使う場合は、テスト本体とフィルターを同時に更新し、結果XMLの完全修飾名または実行件数で実行を確認します。
 - コンパイル成功は`isCompiling == false`だけでは判定しません。変更後の最新`Tundra build success`が、最新の`error CS`より後にあることを確認します。
+- Unity の物（Shader・Material など）が有るかを確かめるときは、NUnit の `Is.Not.Null`／`Is.Null` を使わず、`Assert.That(obj != null, Is.True)` のように Unity の null 判定を使います。Unity 6.6 の試験の仕組みは、物の番号（EntityId）の index が 0 の生きた物を null と判定します。番号は Editor のセッションごとに変わるので、たまたま 0 になった物だけが失敗します（2026-11-14、月の地面のシェーダーが `0:256` で失敗した）。
 - 結果は Passed／Failed／Unavailable（終了コード 0／1／2）です。前提が崩れた観測は Unavailable で、合格の証拠にも不合格の証拠にもしません。0 件の実行と存在しないテスト名は Unavailable です（「観測の前提ゲート」）。
 
 過去の結果XML、ログ、スクリーンショット、性能値は現在の合格証拠ではありません。現在のRun IDと結果を対応付けて評価します。
