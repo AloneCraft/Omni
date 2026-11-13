@@ -16,6 +16,8 @@
 - 試作（生成済み HLSL を一時的に書き換え、元に戻した）: 頂点の法線から面の平面を作り、補間なし（`nointerpolation`）で渡して、画素で視線との交点から奥行きを作る。500 km の区間のまま 250・254・257 秒で正しく隠れた。ほかの面は現方式との奥行きの差が 0.1% 未満。色のパスだけに入れると、奥行きを先に描くパスとの照合に落ちる（全パスで同じ計算が要る。これは現方式も同じ決まり）。
 - DX12 の Editor（Unity 6000.6.8f1）では、`#pragma use_dxc` と `#pragma require barycentrics` を付けると、画素シェーダーが 3 頂点それぞれの値（`GetAttributeAtVertex`）と重心座標（`SV_Barycentrics`）を受け取れる（`PerVertexAttributeProbeTests`、実際に描いて確認）。指定が無いと `ps_6_0` 向けになり拒否される。
 - 今の生成済み Radial シェーダーは DXC を使っていない（`use_dxc` の指定は 0 件）。
+- 崩れは BRG（Scene BRG のまとめ描き）の経路で起きる（2026-11-13）。EarthToMoon で BRG を止めると、ケーブルを含め何も描かれない（Unity の座標が大きすぎて通常の経路では描けない）。単独の GPU 試験（`RadialFacePlaneDepthTests`、通常の経路で `DrawMesh`）では、生成済みの Lit・`Omni/RadialGlobalLit` とも、長さ 500 km〜5 万 km、Logical の近接面、写像の強さ、位置の指数 0〜27 のどれでも崩れが再現しない（生成済みの Lit は正しく描き、`Omni/RadialGlobalLit` は長い帯を近い面で切って描かない）。
+- 検証用シェーダー `Hidden/OmniVerification/RadialFacePlaneLit`（通常の経路）は、長さ 1 km〜5 万 km と位置の指数 27 で、手前の板を正しく残す（同じ試験）。
 - 奥行きの検証 Scene（`Depth/D01`〜`D04`、`DepthVerificationSceneBuilder`）には、過去の実装と今の実装を切り替えて比べる仕組み（`DepthVerificationStage`、過去分は `Hidden/OmniVerification/DepthHistory`）がある。
 - 検証 Scene の操作パネルは日本語・英語の文言を持つ（`OmniVerificationUiText`、実行環境の言語で決まる）。見本の横の説明文字と、言語を手で切り替える操作は無い。
 
