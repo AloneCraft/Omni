@@ -602,10 +602,10 @@ namespace Omni.Verification
             }
 
             float scale = Mathf.Max(0.25f, Screen.width / 1280f);
-            // 長い説明の表示を切り替えるボタン(右上。Play 中はパネルのボタンと N キー)。
+            // 長い説明の表示を切り替えるボタン(右下。上端は列の見出しを出すので空ける。Play 中はパネルのボタンと N キー)。
             if (this.HasColumnDetails)
             {
-                var buttonRect = new Rect(Screen.width - 190f * scale - 8f, 8f, 190f * scale, 26f * scale);
+                var buttonRect = new Rect(Screen.width - 190f * scale - 8f, Screen.height - 26f * scale - 8f, 190f * scale, 26f * scale);
                 var buttonStyle = new GUIStyle(GUI.skin.button) { fontSize = Mathf.RoundToInt(OmniVerificationUiText.BaseFontSize * scale) };
                 if (GUI.Button(buttonRect, OmniVerificationUiText.DetailsButton, buttonStyle))
                 {

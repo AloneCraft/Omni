@@ -177,8 +177,8 @@ namespace Omni.Verification.Editor
             c.Notes(
                 ("標準の Unity: 原点から 10⁹ m。float の刻みは約 64 m で、箱は形を保てない。Scene ビューでクリックしても、描いた位置で選べない",
                  "Standard Unity: 10^9 m from the origin. Float positions step by about 64 m, so the boxes lose their shape and cannot be picked where drawn"),
-                ("Omni: 箱が正しい形で描ける。Scene ビューで箱をクリックして、描いた位置で選べるかを確かめる(実際のクリックでの確認は未実施)",
-                 "Omni: the boxes keep their shape. Click a box in the Scene view to check it is picked where drawn (not yet verified with real clicks)"));
+                ("Omni: 箱が正しい形で描け、Scene ビューで箱をクリックすると描いた位置で選べる(2026-11-14 に実際のクリックで確認。空をクリックすると選択が外れる)",
+                 "Omni: the boxes keep their shape and clicking a box in the Scene view picks it where drawn (verified with real clicks on 2026-11-14; clicking empty sky clears the selection)"));
         }
 
         private static void FarLighting(Context c)

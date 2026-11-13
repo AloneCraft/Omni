@@ -44,7 +44,7 @@ namespace Omni.Verification
 
         /// <summary>
         /// 列の見出しの下の長い説明を出しているならtrueです。既定は出さない(説明の文字が検証の絵を隠さないように)。
-        /// パネルの「説明」ボタンか N キー(編集中は Game View の右上のボタン)で切り替えます。
+        /// パネルの「説明」ボタンか N キー(編集中は Game View の右下のボタン)で切り替えます。
         /// </summary>
         public static bool DetailsShown { get; private set; }
 
