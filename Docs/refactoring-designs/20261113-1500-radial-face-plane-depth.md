@@ -173,7 +173,9 @@
 
 - `Depth/D05_LongTriangleBrg` を 3 列にした。左から 旧方式 1（`Hidden/OmniVerification/DepthHistoryRasterLit`: 写像後の頂点の Z をラスタが補間したまま使い、SV_Depth を書かない。`DepthHistory` の `VertexWarpRasterDepth` と同じ考え）、旧方式 2（`Hidden/OmniVerification/DepthHistoryInterpolatedLit`: 段階 2 の前の製品）、今の製品（URP Lit）。
 - 旧方式の 2 つは `Tools/Make-DepthHistoryVerificationShaders.py` が段階 2 の生成物の今の方式の SubShader から一度だけ作り、以後は固定（`--force` でだけ作り直す）。変換器が変わっても追従しない。
-- 撮影（`Logs/OmniLongTriangleDepth/history.png`）: 旧方式 1 は 1 km の柱が地面を突き抜けて描かれ、ほかの 3 本は消える。旧方式 2 は 100 万 km の柱が地面を突き抜ける。今の製品は 4 本とも正しい。
+- 見せ方（利用者の指摘: 柱が多く左右対称でないので分かりにくい、真ん中が比べにくい）: 画面を横に 3 つに分け、同じ配置を方式ごとの別の枠（横に 1000 km 離す）に置いて、同じ位置・向きの Camera で映す。柱は 4 本を左右対称に並べ、方式ごとに色を変える（旧方式 1 オレンジ、旧方式 2 緑、今の製品 青）。主 Camera の動きは `OmniVerificationMirrorCamera` がほかの 2 台へ写す。見出しは `ColumnLabel.camera` で各画面の Camera から置く。
+- 撮影（`Logs/OmniLongTriangleDepth/split.png`）: 旧方式 1 は 1 km の柱が地面を突き抜けて描かれ、ほかの 3 本は消える。旧方式 2 は 100 万 km の柱が地面を突き抜ける。今の製品は 4 本とも正しい。今の製品は画面の右 3 分の 1（rect の位置がずれた描画）でも正しく描けた。
+- 別の不具合（未調査）: 枠を 3.19×10⁸ m に置くと、その枠の点光源が地面を照らさなかった。3.2×10⁸〜3.22×10⁸ m では照らす。シェーダーにも描く順にも依らない（入れ替えて確認）。D05 は枠を基準から +X へ並べて避けた。
 
 ### 未決事項
 

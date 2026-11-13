@@ -21,6 +21,10 @@ namespace Omni.Verification.Editor
     /// そこで、原点から <see cref="FarFrameDistance"/> m の Logical の枠の中にカメラと見本を置き、すべて Scene BRG で描きます。
     /// </para>
     /// <para>
+    /// 画面を横に 3 つに分け、方式ごとに同じ配置の見本を別の枠(横に <see cref="FrameSpacing"/> m 離す)に置いて、
+    /// 同じ位置・向きの Camera で映します。主 Camera(中央)を動かすと、ほかの 2 台(<see cref="OmniVerificationMirrorCamera"/>)も同じに動きます。
+    /// </para>
+    /// <para>
     /// 列は左から <see cref="Methods"/> の順。旧方式の 2 つは、変換器を通さない固定の検証用シェーダー
     /// (Assets/Omni/Core/Verification/Shaders/DepthHistoryBrg、Tools/Make-DepthHistoryVerificationShaders.py)で、不具合が出るまま残します。
     /// 右の列は製品の URP Lit の材質(Radial 版と BRG 版が自動で作られ、DX12 では新方式の SubShader で描かれる)。
@@ -44,11 +48,15 @@ namespace Omni.Verification.Editor
         /// <summary>帯の長さ(m)。1 km から 100 万 km。</summary>
         public static readonly double[] StripLengths = { 1e3, 1e5, 1e7, 1e9 };
 
-        /// <summary>列ごとの地面の幅(m)。列の中心は -幅・0・+幅。隣と突き合わせる(すき間があると、柱の地面より下が見えて紛らわしい)。</summary>
-        public const float GroundWidth = 9f;
+        /// <summary>方式ごとの枠の横の間隔(m)。地面(奥へ 100 km)より十分広く、隣の枠の見本が画面に入らない。</summary>
+        public const double FrameSpacing = 1e6;
 
-        /// <summary>柱の奥行き(m)と、列の中心からの横位置(m)。短い柱ほど手前。カメラから見た向きがそれぞれ違い、画面で重ならない。</summary>
-        public static readonly float[] PillarDepths = { 14f, 20f, 26f, 32f }, PillarOffsets = { -2.5f, -0.8f, 0.8f, 2.5f };
+        /// <summary>地面の幅(m)。</summary>
+        public const float GroundWidth = 12f;
+
+        /// <summary>柱を並べる奥行き(m)と、横位置(m)。左右対称に、左から短い順。</summary>
+        public const float PillarDepth = 16f;
+        public static readonly float[] PillarOffsets = { -3f, -1f, 1f, 3f };
 
         /// <summary>柱の太さ(m)。</summary>
         public const float PillarWidth = 1f;
@@ -56,32 +64,35 @@ namespace Omni.Verification.Editor
         /// <summary>柱の中心からカメラの高さまでの距離(柱の長さに対する割合)。</summary>
         public const double StripCameraOffset = 0.25;
 
-        /// <summary>比べる奥行きの作り方(左の列から)。Shader が null なら製品の URP Lit。</summary>
-        public static readonly (string Key, string Japanese, string English, string ShaderName)[] Methods =
+        /// <summary>比べる奥行きの作り方(左の画面から)。Shader が null なら製品の URP Lit。柱の色で方式を見分ける。</summary>
+        public static readonly (string Key, string Japanese, string English, string ShaderName, Color Pillar)[] Methods =
         {
-            ("Raster", "旧方式 1: ラスタの Z", "Old 1: raster Z", "Hidden/OmniVerification/DepthHistoryRasterLit"),
-            ("Interpolated", "旧方式 2: 補間した位置から SV_Depth", "Old 2: SV_Depth from interpolated position", "Hidden/OmniVerification/DepthHistoryInterpolatedLit"),
-            ("Product", "今の製品: 面と視線の交点", "Product: face plane and view ray", null),
+            ("Raster", "旧方式 1: ラスタの Z(オレンジ)", "Old 1: raster Z (orange)", "Hidden/OmniVerification/DepthHistoryRasterLit",
+                new Color(1f, 0.5f, 0.12f, 1f)),
+            ("Interpolated", "旧方式 2: 補間した位置から SV_Depth(緑)", "Old 2: SV_Depth from interpolated position (green)",
+                "Hidden/OmniVerification/DepthHistoryInterpolatedLit", new Color(0.25f, 0.8f, 0.3f, 1f)),
+            ("Product", "今の製品: 面と視線の交点(青)", "Product: face plane and view ray (blue)", null, new Color(0.2f, 0.5f, 1f, 1f)),
         };
 
         private const string Description =
-            "対数の描画で、長い三角形の奥行きをどう作るかの歴史を、左から順に並べて比べます。すべて Scene BRG で、" +
+            "対数の描画で、長い三角形の奥行きをどう作るかの歴史を、画面を 3 つに分けて左から順に並べて比べます。3 つの画面は同じ配置を同じ位置から映し、柱の色だけで方式を見分けます。すべて Scene BRG で、" +
             "原点から約 32 万 km の Logical の位置に置いています(EarthToMoon のケーブルの崩れと同じ条件)。" +
             "左: 旧方式 1。頂点を写像した後の Z をラスタが補間したまま使う(SV_Depth を書かない)。三角形の中は写像した曲がり方に乗らないので、前後が崩れる。" +
             "中: 旧方式 2。頂点の位置を補間して画素で写像し直し、SV_Depth に書く。とても長い三角形では補間の桁が足りず崩れる。" +
             "右: 今の製品。3 頂点から面を作り、画素の視線との交点から奥行き・照明の位置・模様を作る(DX12。ほかの環境では旧方式 2)。" +
-            "チェッカーの地面に、長さの違う青い四角い柱(1 km〜100 万 km)が地面を貫いて立っています。" +
+            "チェッカーの地面に、長さの違う四角い柱(左から 1 km・100 km・1 万 km・100 万 km)が地面を貫いて立っています。" +
             "正しい見え方は、柱が地面との交わりから上だけ見え、手前の柱が奥の柱を隠すことです。柱が地面や手前の物の上に描かれたら崩れです。" +
             "奥には丸い形(球・円柱)、地面の上には点光源があり、模様と照明も比べられます。";
 
         private const string DescriptionEnglish =
-            "Compares, from left to right, the history of how logarithmic rendering makes the depth of long triangles. All are drawn by " +
+            "Compares, from left to right in three split views, the history of how logarithmic rendering makes the depth of long triangles. " +
+            "The three views show the same layout from the same pose; only the pillar color tells the method. All are drawn by " +
             "Scene BRG at a Logical position about 320,000 km from the origin (the same condition as the EarthToMoon cable). " +
             "Left: old method 1, the raster Z interpolated from the warped vertices (no SV_Depth); the inside of a triangle does not follow " +
             "the warp, so the order breaks. Center: old method 2, the vertex position is interpolated and warped again per pixel into " +
             "SV_Depth; very long triangles break because the interpolation runs out of precision. Right: the product, which builds the " +
             "face plane from the three vertices and takes depth, lighting position and pattern from its intersection with the pixel's view " +
-            "ray (DX12; other platforms use old method 2). Blue square pillars of different lengths (1 km to 1,000,000 km) pierce the " +
+            "ray (DX12; other platforms use old method 2). Square pillars (from left: 1 km, 100 km, 10,000 km, 1,000,000 km) pierce the " +
             "checker ground. Correct: only the part above the ground is visible and nearer pillars hide farther ones. Broken: a pillar is " +
             "drawn over the ground or nearer objects. Round shapes and point lights compare pattern and lighting.";
 
@@ -147,15 +158,16 @@ namespace Omni.Verification.Editor
         }
 
         /// <summary>
-        /// D05 を開き、主 Camera を Edit Mode で描いて PNG に保存します(Scene BRG で描く。見出しの文字は Play 中の UI なので写りません)。
+        /// D05 を開き、3 台の Camera を Edit Mode で描いて PNG に保存します(Scene BRG で描く。見出しの文字は Play 中の UI なので写りません)。
         /// 保存先: Logs/OmniLongTriangleDepth/&lt;名前&gt;.png
         /// </summary>
         public static System.Collections.IEnumerator CaptureRoutine(string name, Action<string> done)
         {
             Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
-            Camera camera = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Camera>(true))
-                .FirstOrDefault(candidate => candidate.name == CameraName);
-            if (camera == null) throw new InvalidOperationException("D05 の Camera がありません。作り直してください。");
+            Camera[] cameras = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Camera>(true))
+                .Where(candidate => candidate.name.StartsWith(CameraName, StringComparison.Ordinal))
+                .OrderBy(candidate => candidate.rect.x).ToArray();
+            if (cameras.Length != Methods.Length) throw new InvalidOperationException("D05 の Camera が 3 台ありません。作り直してください。");
             const int width = 1920, height = 1080;
             var target = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             var readback = new Texture2D(width, height, TextureFormat.RGBA32, false, false);
@@ -165,19 +177,22 @@ namespace Omni.Verification.Editor
                 {
                     // Scene BRG の準備(BRG 版の Shader・材質の生成)と、最初の数枚の描画を待つ。
                     yield return OmniVerificationEditorRoutine.Frames(20);
-                    RenderTexture previousTarget = camera.targetTexture, previousActive = RenderTexture.active;
+                    RenderTexture previousActive = RenderTexture.active;
                     try
                     {
-                        camera.targetTexture = target;
-                        camera.Render();
-                        camera.Render();
+                        foreach (Camera camera in cameras)
+                        {
+                            camera.targetTexture = target;
+                            camera.Render();
+                            camera.Render();
+                        }
                         RenderTexture.active = target;
                         readback.ReadPixels(new Rect(0, 0, width, height), 0, 0);
                         readback.Apply(false, false);
                     }
                     finally
                     {
-                        camera.targetTexture = previousTarget;
+                        foreach (Camera camera in cameras) camera.targetTexture = null;
                         RenderTexture.active = previousActive;
                     }
                     string directory = Path.Combine("Logs", "OmniLongTriangleDepth");
@@ -207,7 +222,7 @@ namespace Omni.Verification.Editor
                 Texture2D checker = SaveChecker();
                 // 柱は Unity の立方体(面ごとの法線)。太陽の向きで面ごとに明るさが変わり、立体に見える。
                 this.Pillar = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
-                this.PillarMaterial = Set("Pillar", new Color(0.2f, 0.5f, 1f, 1f), shaders, null);
+                this.PillarMaterial = Methods.Select((method, i) => SaveMaterial("D05_Pillar_" + method.Key, shaders[i], method.Pillar, null, Vector2.one)).ToArray();
                 this.Ground = Set("Ground", Color.white, shaders, checker);
                 this.Round = Set("Round", new Color(0.92f, 0.92f, 0.88f, 1f), shaders, null);
                 // 以前の 2 列(現方式・新方式)の材質は使わないので消す。
@@ -226,65 +241,72 @@ namespace Omni.Verification.Editor
 
             var root = new GameObject(RootName);
             root.AddComponent<LogicalTransform>();
-            LogicalTransform frame = CreateLogical(root.transform, FrameName);
-            frame.LocalPosition = new L.Vector3(ParseScalar(FarFrameDistance), L.Scalar.Zero, L.Scalar.Zero);
-            frame.SyncUnityTransform();
-
-            var sun = new GameObject("Directional Light");
-            sun.transform.SetParent(frame.transform, false);
-            sun.transform.rotation = Quaternion.Euler(35f, -30f, 0f);
-            Light light = sun.AddComponent<Light>();
-            light.type = LightType.Directional;
-            light.intensity = 1.2f;
-
-            Camera camera = CreateCamera(frame.transform);
             var labels = new System.Collections.Generic.List<OmniVerificationSceneControls.ColumnLabel>();
+            int main = Methods.Length / 2;
+            var cameras = new Camera[Methods.Length];
 
-            // 列ごとに、地面・柱・丸い形・点光源を同じ配置で置く(左から Methods の順)。
-            const double groundLength = 1e5;
+            // 方式ごとに別の枠へ同じ配置を置き、画面の 3 分の 1 ずつへ映す(左から Methods の順)。
             for (int column = 0; column < Methods.Length; column++)
             {
-                (string key, string japanese, string english, _) = Methods[column];
-                float cx = (column - (Methods.Length - 1) * 0.5f) * GroundWidth;
+                (string key, string japanese, string english, _, _) = Methods[column];
+                LogicalTransform frame = CreateLogical(root.transform, FrameName + " " + key);
+                // 枠は基準の位置から +X へ並べる。基準より手前(3.19e8 m)に置いた枠では点光源が地面を照らさなかった(2026-11-13、
+                // 原因は未調査。シェーダーと描く順には依らない)。奥行きの比較の妨げになるので、基準から先へ並べる。
+                double distance = double.Parse(FarFrameDistance, System.Globalization.CultureInfo.InvariantCulture) + column * FrameSpacing;
+                frame.LocalPosition = new L.Vector3(ParseScalar(distance.ToString("R", System.Globalization.CultureInfo.InvariantCulture)),
+                    L.Scalar.Zero, L.Scalar.Zero);
+                frame.SyncUnityTransform();
+
+                if (column == main)
+                {
+                    var sun = new GameObject("Directional Light");
+                    sun.transform.SetParent(frame.transform, false);
+                    sun.transform.rotation = Quaternion.Euler(35f, -30f, 0f);
+                    Light light = sun.AddComponent<Light>();
+                    light.type = LightType.Directional;
+                    light.intensity = 1.2f;
+                }
+
+                Camera camera = CreateCamera(frame.transform, column == main ? CameraName : CameraName + " " + key,
+                    new Rect(column / (float)Methods.Length, 0f, 1f / Methods.Length, 1f), column == main);
+                cameras[column] = camera;
 
                 // 地面: チェッカーの板(奥へ 100 km、格子は 1 m)。長い三角形の模様と、ほぼ真横から見る面の見本も兼ねる。
+                const double groundLength = 1e5;
                 CreateMeshObject(frame.transform, "Ground " + key,
-                    assets.Strip, assets.Ground[column], new Vector3(cx, 0f, (float)(groundLength * 0.5) + 2f),
+                    assets.Strip, assets.Ground[column], new Vector3(0f, 0f, (float)(groundLength * 0.5) + 2f),
                     new Vector3(GroundWidth / 1.2f, (float)groundLength, 1f), Quaternion.Euler(90f, 0f, 0f));
                 // 格子は 1 m ごと(奥行きの方向に 10 万回くり返す)。
                 assets.Ground[column].SetTextureScale("_BaseMap", new Vector2(GroundWidth, (float)groundLength));
                 labels.Add(new OmniVerificationSceneControls.ColumnLabel(japanese, english,
-                    CreateAnchor(frame.transform, "Ground label " + key, new Vector3(cx, -1.2f, 6f)),
-                    "格子が等間隔で、点光源の当たり方が列どうしで同じか",
-                    "Even checker; the point light looks the same in every column"));
+                    CreateAnchor(frame.transform, "Method label " + key, new Vector3(0f, 1.3f, 9f)),
+                    "柱が地面から上だけ見え、奥の球・円柱を手前の柱が隠せば正しい",
+                    "Correct if pillars show only above the ground and hide the sphere and cylinder behind them")
+                    { camera = camera });
 
-                // 柱: 長さの違う四角い柱(1 km〜100 万 km)を、地面を貫くように立てる。陰影の付いた立体なので、距離と前後が分かる。
-                // 正しい見え方: 柱は地面との交わりから上だけが見え、地面より下は地面に隠れる。手前の柱が奥の柱を隠す。
-                // 崩れた見え方: 柱が地面や手前の物の上に描かれる(地面の下まで見える、奥の柱が手前に出る)。
+                // 柱: 長さの違う四角い柱(1 km〜100 万 km)を、地面を貫くように左右対称に並べる。陰影の付いた立体なので、距離と前後が分かる。
+                // 正しい見え方: 柱は地面との交わりから上だけが見え、地面より下は地面に隠れる。
+                // 崩れた見え方: 柱が地面の上に描かれる(地面の下まで見える)、柱が消える。
                 // カメラは柱の真ん中ではなく、下端から 4 分の 3 の高さにいる(EarthToMoon の 250 秒と同じ。真ん中だと崩れが出にくい)。
                 for (int i = 0; i < StripLengths.Length; i++)
                 {
                     double length = StripLengths[i];
-                    string lengthText = LengthText(length, true), lengthEnglish = LengthText(length, false);
-                    float x = cx + PillarOffsets[i], z = PillarDepths[i];
-                    CreateMeshObject(frame.transform, $"Pillar {lengthEnglish} {key}",
-                        assets.Pillar, assets.PillarMaterial[column], new Vector3(x, EyeHeight - (float)(length * StripCameraOffset), z),
+                    float x = PillarOffsets[i];
+                    CreateMeshObject(frame.transform, $"Pillar {LengthText(length, false)} {key}",
+                        assets.Pillar, assets.PillarMaterial[column], new Vector3(x, EyeHeight - (float)(length * StripCameraOffset), PillarDepth),
                         new Vector3(PillarWidth, (float)length, PillarWidth));
-                    labels.Add(new OmniVerificationSceneControls.ColumnLabel(lengthText, lengthEnglish,
-                        CreateAnchor(frame.transform, $"Pillar label {lengthEnglish} {key}", new Vector3(x, 1.2f, z)),
-                        "地面から上だけ見えれば正しい",
-                        "Correct if only the part above the ground is visible"));
+                    labels.Add(new OmniVerificationSceneControls.ColumnLabel(LengthText(length, true), LengthText(length, false),
+                        CreateAnchor(frame.transform, $"Pillar label {LengthText(length, false)} {key}", new Vector3(x, 0.6f, PillarDepth)))
+                        { camera = camera });
                 }
 
-                // 奥: 丸い形(球・円柱、滑らかな法線)。面の境目に段差やちらつきが出ないか。
-                CreateRound(frame.transform, PrimitiveType.Sphere, "Sphere " + key, assets.Round[column], new Vector3(cx - 1.6f, 1.2f, 45f), labels,
-                    "球", "Sphere", "面の境目に段差・欠けが無いか", "No steps or holes at face edges");
-                CreateRound(frame.transform, PrimitiveType.Cylinder, "Cylinder " + key, assets.Round[column], new Vector3(cx + 1.6f, 1.2f, 45f), labels,
-                    "円柱", "Cylinder", "側面の陰影がなめらかか", "Smooth shading on the side");
+                // 奥: 丸い形(球・円柱、滑らかな法線)。手前の柱に一部が隠れる。面の境目に段差やちらつきが出ないか。
+                CreateRound(frame.transform, PrimitiveType.Sphere, "Sphere " + key, assets.Round[column], new Vector3(-1.6f, 1.2f, 40f));
+                CreateRound(frame.transform, PrimitiveType.Cylinder, "Cylinder " + key, assets.Round[column], new Vector3(1.6f, 1.2f, 40f));
 
                 var point = new GameObject("Point Light " + key);
                 point.transform.SetParent(frame.transform, false);
-                point.transform.localPosition = new Vector3(cx, 0.8f, 8f);
+                point.transform.localPosition = new Vector3(0f, 0.8f, 8f);
                 Light pointLight = point.AddComponent<Light>();
                 pointLight.type = LightType.Point;
                 pointLight.range = 6f;
@@ -292,13 +314,17 @@ namespace Omni.Verification.Editor
                 pointLight.color = new Color(1f, 0.85f, 0.6f, 1f);
             }
 
-            OmniVerificationSceneControls controls = camera.GetComponent<OmniVerificationSceneControls>();
+            for (int column = 0; column < Methods.Length; column++)
+            {
+                if (column == main) continue;
+                cameras[column].gameObject.AddComponent<OmniVerificationMirrorCamera>().Source = cameras[main];
+            }
+
+            OmniVerificationSceneControls controls = cameras[main].GetComponent<OmniVerificationSceneControls>();
             controls.ConfigureLabels(Description, DescriptionEnglish, labels.ToArray());
         }
 
-        private static void CreateRound(Transform frame, PrimitiveType type, string name, Material material, Vector3 center,
-            System.Collections.Generic.List<OmniVerificationSceneControls.ColumnLabel> labels,
-            string japanese, string english, string detail, string detailEnglish)
+        private static void CreateRound(Transform frame, PrimitiveType type, string name, Material material, Vector3 center)
         {
             GameObject shape = GameObject.CreatePrimitive(type);
             shape.name = name;
@@ -309,7 +335,6 @@ namespace Omni.Verification.Editor
             logical.LocalScale = FromFloat3(Vector3.one * 2.4f);
             logical.SyncUnityTransform();
             shape.GetComponent<MeshRenderer>().sharedMaterial = material;
-            labels.Add(new OmniVerificationSceneControls.ColumnLabel(japanese, english, shape.transform, detail, detailEnglish));
         }
 
         private static Transform CreateAnchor(Transform frame, string name, Vector3 position)
@@ -343,9 +368,10 @@ namespace Omni.Verification.Editor
             return logical.gameObject;
         }
 
-        private static Camera CreateCamera(Transform frame)
+        private static Camera CreateCamera(Transform frame, string name, Rect rect, bool main)
         {
-            var owner = new GameObject(CameraName) { tag = "MainCamera" };
+            var owner = new GameObject(name);
+            if (main) owner.tag = "MainCamera";
             owner.transform.SetParent(frame, false);
             LogicalTransform logical = owner.AddComponent<LogicalTransform>();
             logical.LocalPosition = FromFloat3(new Vector3(0f, EyeHeight, 0f));
@@ -355,6 +381,7 @@ namespace Omni.Verification.Editor
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = new Color(0.03f, 0.04f, 0.07f, 1f);
             camera.fieldOfView = 60f;
+            camera.rect = rect;
             camera.nearClipPlane = 0.03f;
             camera.farClipPlane = 1000f;
             camera.allowHDR = true;
@@ -366,7 +393,8 @@ namespace Omni.Verification.Editor
             RadialCamera radial = owner.AddComponent<RadialCamera>();
             radial.nearClip = L.ScalarField.FromString("0.03");
             radial.farClip = L.Scalar.MaxValue;
-            OmniVerificationSceneControlsEditorUtility.Install(camera);
+            // 操作のパネル・自由飛行・見出しは主 Camera にだけ付ける(ほかは主 Camera の動きを写す)。
+            if (main) OmniVerificationSceneControlsEditorUtility.Install(camera);
             RenderingRegressionSceneBuilder.InstallVerificationPipeline(camera);
             return camera;
         }

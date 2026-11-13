@@ -75,6 +75,9 @@ namespace Omni.Verification
             [TextArea]
             public string detailEnglish;
 
+            [Tooltip("見出しの位置を求める Camera です。空ならこの部品の Camera です(画面を分けて並べる Scene で、副 Camera の画面に出すときに使う)。")]
+            public Camera camera;
+
             public ColumnLabel(string text, Transform anchor)
             {
                 this.text = text;
@@ -82,6 +85,7 @@ namespace Omni.Verification
                 this.english = null;
                 this.detail = null;
                 this.detailEnglish = null;
+                this.camera = null;
             }
 
             public ColumnLabel(string text, string english, Transform anchor, string detail = null, string detailEnglish = null)
@@ -91,6 +95,7 @@ namespace Omni.Verification
                 this.english = english;
                 this.detail = detail;
                 this.detailEnglish = detailEnglish;
+                this.camera = null;
             }
         }
 
@@ -277,9 +282,11 @@ namespace Omni.Verification
                 {
                     return new Vector3(0f, 0f, -1f);
                 }
+                // 画面の一部へ描く Camera(rect)では、その範囲の左下からの位置にする。
+                Rect pixelRect = camera.pixelRect;
                 return new Vector3(
-                    (clip.x / clip.w * 0.5f + 0.5f) * camera.pixelWidth,
-                    (clip.y / clip.w * 0.5f + 0.5f) * camera.pixelHeight,
+                    pixelRect.x + (clip.x / clip.w * 0.5f + 0.5f) * camera.pixelWidth,
+                    pixelRect.y + (clip.y / clip.w * 0.5f + 0.5f) * camera.pixelHeight,
                     local.z);
             }
             return camera.WorldToScreenPoint(ColumnLabelPosition(column));
@@ -461,7 +468,7 @@ namespace Omni.Verification
                     continue;
                 }
 
-                Vector3 screen = ColumnLabelScreenPoint(camera, column);
+                Vector3 screen = ColumnLabelScreenPoint(column.camera != null ? column.camera : camera, column);
                 if (screen.z <= 0f)
                 {
                     element.style.display = DisplayStyle.None;
