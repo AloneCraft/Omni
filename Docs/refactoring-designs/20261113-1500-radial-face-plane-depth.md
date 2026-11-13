@@ -127,6 +127,44 @@
 - 未確認: 負荷の実測、丸い形での新旧の差の詳しい比較（D05 の画像では違いは見えない）、WebGPU（対象外）、Shader Graph・手書きシェーダー・Picking・影のパス、段階 2（変換器への組み込みと全生成物の再生成）。
 - 今の設計との違い: D05 は D01〜D04 の仕組み（通常の経路）ではなく、Logical の遠い枠と Scene BRG で作った（崩れが BRG の経路でだけ起きるため）。現方式と新方式は切り替えではなく、左右に並べた。
 
+## 段階 2 の追補（2026-11-13、未合意）
+
+### 目的
+
+製品の変換器（`OmniShaderPatcher` と `Hlsl*Rewrite`）が作る Radial 用の URP シェーダーで、奥行き・照明の位置・模様を「面と視線の交点」から作る。EarthToMoon のケーブル（250〜257 秒）が、材質を替えずに正しく隠れること。
+
+### 対象（第 1 弾）
+
+- 生成済み HLSL の写し（`Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders`）のうち、上の階層の 10 個: `LitForwardPass`・`SimpleLitForwardPass`・`BakedLitForwardPass`・`UnlitForwardPass`・`DepthOnlyPass`・`DepthNormalsPass`・`LitDepthNormalsPass`・`SimpleLitDepthNormalsPass`・`BakedLitDepthNormalsPass`・`UnlitDepthNormalsPass`。
+- 対象外（第 2 弾以降）: 下の階層の 12 個（Terrain・Particles・SpeedTree など）、Shader Graph、手書きの Radial シェーダー、VG、Picking（クリック選択。長い三角形では、見えている奥行きと選択の奥行きがずれうる。既知の制約として書く）。影を落とすパス（ShadowCaster）は物理の座標で描くので変えない。
+
+### 作り方
+
+1. 共通の計算 `RadialFacePlane.hlsl` を、検証用の場所から製品の `Assets/Omni/Core/Runtime/Sharders` へ移す（検証用シェーダーもこちらを読む）。
+2. **SubShader を 2 つにする**（変換器が Radial 用のシェーダーを作るとき）。
+   - 1 つ目: 新方式。対象のパスに `#pragma use_dxc` と `#pragma require barycentrics` を付け、新方式の HLSL を読む。
+   - 2 つ目: 今の方式（今の生成物そのまま）。
+   - Unity は、動かせる最初の SubShader を選ぶ。3 頂点の値を読めない環境（WebGPU、古い GPU）では 1 つ目が使えないので、自動で 2 つ目（今の方式）になる。WebGPU の Player は今と同じ見え方のまま。
+3. 新方式の HLSL は、変換器が今の生成物から作る（段階 1 の `Tools/Make-FacePlaneVerificationShaders.py` で手で書いた書き換えを、`HlslRadialDepthRewrite` の規則として一般化する）。
+   - 頂点: 物体座標、Logical のカメラ相対位置、UV、法線、接線を補間なしで渡す。ラスタの奥行きを 0.5w に固定する（近い面で切らない）。
+   - 画素: 3 頂点の値から面と視線の交点を求め、奥行き（SV_Depth）、照明の位置、視線、UV、法線、接線を作る。交点が作れない画素は描かない。
+4. BRG 用の版: BRG の生成器が Radial 用のシェーダーから作るので、2 つの SubShader を持つ元から正しく写せるかを確かめる（写せない場合は生成器を直す）。
+5. 変換器の版の番号を上げて、全生成物を作り直す。
+
+### 確かめ方
+
+- 変換器の EditMode 試験（生成物に 2 つの SubShader と新方式の行が入ること、2 つ目が今の生成物と同じであること）。
+- GPU 試験（`RadialFacePlaneDepthTests` を、生成した製品の Lit でも流す）。
+- `Depth/D05`: 左（現方式の材質）でも、新方式で描かれて崩れが消えること（現方式の見本は、製品の Lit が新方式になったら比べる相手が無くなるので、D05 の左を「今の方式に固定した検証用の材質」に替える）。
+- EarthToMoon の 250〜257 秒（材質を替えずに）。
+- 受入の短い工程（`Tools/Invoke-OmniAcceptance.ps1 -Profile OmniRelease` の、変更に近い Gate から）と、WebGPU の Player で 2 つ目の SubShader が選ばれること。
+- 負荷（Windows Player の EarthToMoon の通し再生と、シェーダーのコンパイル時間）。
+
+### 未決事項
+
+- [ ] ほかのセッションが `HlslRadialDepthRewrite.cs` を未コミットで書き換えている（自作シェーダーの inline depth、2026-11-11 から）。その作業を先に終えてもらうか、こちらを別のファイルに分けて進めるか。
+- [ ] 第 1 弾の対象（上の 10 個）でよいか。
+
 ## 合意状態
 
 - 2026-11-13: 利用者が「進め方の案のとおり」「DX12 前提」「見本の横に文字」「新旧を比較できるように」と指示。設計を読んだうえで「実装して」、比べ方は「BRG で新旧を比べる」、柱は「チェッカーの板に貫通させ、陰影で距離と立体感を出す」と指示。段階 2 に進むかは未確認。
