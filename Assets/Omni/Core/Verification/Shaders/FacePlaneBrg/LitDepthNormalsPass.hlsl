@@ -6,20 +6,7 @@
 #define UNIVERSAL_FORWARD_LIT_DEPTH_NORMALS_PASS_INCLUDED
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-#include "Assets/Omni/Core/Verification/Shaders/RadialFacePlane.hlsl"
-OmniFacePlaneHit OmniFacePlaneReadHit(float4 facePosition0, float4 facePosition1, float4 facePosition2,
-    float4 faceRelative0, float4 faceRelative1, float4 faceRelative2, float4 positionCS)
-{
-    OmniFacePlaneVertex v0, v1, v2;
-    v0.positionOS = facePosition0; v1.positionOS = facePosition1; v2.positionOS = facePosition2;
-    v0.relative = faceRelative0; v1.relative = faceRelative1; v2.relative = faceRelative2;
-    return OmniFacePlaneIntersect(v0, v1, v2, positionCS);
-}
-#define OMNI_FACE_PLANE_READ_HIT(input) OmniFacePlaneReadHit( \
-    GetAttributeAtVertex(input.omniFacePosition, 0), GetAttributeAtVertex(input.omniFacePosition, 1), GetAttributeAtVertex(input.omniFacePosition, 2), \
-    GetAttributeAtVertex(input.omniFaceRelative, 0), GetAttributeAtVertex(input.omniFaceRelative, 1), GetAttributeAtVertex(input.omniFaceRelative, 2), \
-    input.positionCS)
-#define OMNI_FACE_PLANE_LERP(input, member, b) (b.x * GetAttributeAtVertex(input.member, 0) + b.y * GetAttributeAtVertex(input.member, 1) + b.z * GetAttributeAtVertex(input.member, 2))
+#include "Assets/Omni/Core/Runtime/Sharders/RadialFacePlane.hlsl"
 #if defined(LOD_FADE_CROSSFADE)
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
 #endif

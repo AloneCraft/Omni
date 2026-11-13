@@ -92,6 +92,9 @@ namespace Omni.Editor.Overlay
         private const int ClickPickSize = 7;
         private const string PickingPassName = "ScenePickingPass";
         private const string BrgPickingShaderName = "Hidden/Omni/RadialGpuPicker";
+        // 見えている描画が新方式(面と視線の交点)の SubShader を持つ材質用。表示と選択の奥行きを同じ方式にする。
+        private const string FacePlanePickingShaderName = "Hidden/Omni/RadialGpuPickerFacePlane";
+        private static readonly ShaderTagId s_FacePlaneTag = new ShaderTagId("OmniRadialDepth");
 
         private static readonly int SelectionId = Shader.PropertyToID("_SelectionID");
         private static readonly int PickerZTestId = Shader.PropertyToID("_OmniPickerZTest");
@@ -228,6 +231,7 @@ namespace Omni.Editor.Overlay
         private static RenderTexture s_Target;
         private static Texture2D s_Readback;
         private static readonly Material[] s_BrgPickingMaterials = new Material[3];
+        private static readonly Material[] s_FacePlanePickingMaterials = new Material[3];
 
         static OmniSelfCenteredRadialGpuPicker()
         {
@@ -711,6 +715,16 @@ namespace Omni.Editor.Overlay
         /// 候補ごとのIDをGPUへ描きます。ID番号は<see cref="BuildDrawEntries"/>の受理順です。
         /// <paramref name="fixedId"/>が正なら全候補を同じIDで描きます（輪郭用の対象単体マスク）。
         /// </summary>
+        private static readonly int ScaledScreenParamsId = Shader.PropertyToID("_ScaledScreenParams");
+
+        /// <summary>
+        /// 新方式(面と視線の交点、RadialFacePlane.hlsl)が画素の位置から視線を作るのに使う描画先の大きさを、ピッカーの描画先に合わせます。
+        /// </summary>
+        internal static void SetPickerTargetSize(CommandBuffer command, int width, int height)
+        {
+            command.SetGlobalVector(ScaledScreenParamsId, new Vector4(width, height, 1f + 1f / width, 1f + 1f / height));
+        }
+
         private static void RenderHoverFrame(
             HoverMaskResources resources,
             RenderTexture renderTarget,
@@ -727,15 +741,12 @@ namespace Omni.Editor.Overlay
                 SystemInfo.usesReversedZBuffer,
                 out CompareFunction depthTest,
                 out float clearDepth);
-            for (int materialIndex = 0;
-                 materialIndex < s_BrgPickingMaterials.Length;
-                 materialIndex++)
-            {
-                s_BrgPickingMaterials[materialIndex]
-                    .SetInt(PickerZTestId, (int)depthTest);
-            }
+            SetPickerZTest(depthTest);
 
             command.ClearRenderTarget(true, true, Color.clear, clearDepth);
+            // 新方式(面と視線の交点)は、画素の位置を _ScaledScreenParams で画面の -1〜1 へ直す。ピッカーは自分の描画先へ描くので、その大きさにする
+            // (次にカメラを描くとき、URP が元へ戻す)。
+            SetPickerTargetSize(command, renderTarget.width, renderTarget.height);
             Matrix4x4 pickerView = radial
                 ? Matrix4x4.identity
                 : camera.worldToCameraMatrix;
@@ -1358,14 +1369,9 @@ namespace Omni.Editor.Overlay
                     SystemInfo.usesReversedZBuffer,
                     out CompareFunction depthTest,
                     out float clearDepth);
-                for (int materialIndex = 0;
-                     materialIndex < s_BrgPickingMaterials.Length;
-                     materialIndex++)
-                {
-                    s_BrgPickingMaterials[materialIndex]
-                        .SetInt(PickerZTestId, (int)depthTest);
-                }
+                SetPickerZTest(depthTest);
                 s_Command.ClearRenderTarget(true, true, Color.clear, clearDepth);
+                SetPickerTargetSize(s_Command, s_Target.width, s_Target.height);
                 Matrix4x4 projection = BuildPickProjection(
                     camera.pixelWidth, camera.pixelHeight, sampleCenter, width, height);
                 Matrix4x4 pickerView = projectionContract == ProjectionContract.Radial
@@ -2043,7 +2049,8 @@ namespace Omni.Editor.Overlay
         {
             if (s_BrgPickingMaterials[0] != null &&
                 s_BrgPickingMaterials[1] != null &&
-                s_BrgPickingMaterials[2] != null)
+                s_BrgPickingMaterials[2] != null &&
+                (s_FacePlanePickingMaterials[0] != null || Shader.Find(FacePlanePickingShaderName) == null))
             {
                 return true;
             }
@@ -2069,13 +2076,53 @@ namespace Omni.Editor.Overlay
                 s_BrgPickingMaterials[index].SetInt(PickerCullId, index);
             }
 
+            // 新方式のピッカーは、無ければ今の方式で選ぶ(新方式の材質も、使えない環境では今の方式の SubShader で描かれる)。
+            Shader facePlane = Shader.Find(FacePlanePickingShaderName);
+            for (int index = 0; index < s_FacePlanePickingMaterials.Length; index++)
+            {
+                if (s_FacePlanePickingMaterials[index] != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(s_FacePlanePickingMaterials[index]);
+                    s_FacePlanePickingMaterials[index] = null;
+                }
+
+                if (facePlane == null || !facePlane.isSupported) continue;
+                s_FacePlanePickingMaterials[index] = new Material(facePlane)
+                {
+                    name = $"Omni Face Plane Radial GPU Picker ({(CullMode)index})",
+                    hideFlags = HideFlags.HideAndDontSave,
+                };
+                s_FacePlanePickingMaterials[index].SetInt(PickerCullId, index);
+            }
+
             return true;
+        }
+
+        private static void SetPickerZTest(CompareFunction depthTest)
+        {
+            foreach (Material material in s_BrgPickingMaterials)
+                if (material != null) material.SetInt(PickerZTestId, (int)depthTest);
+            foreach (Material material in s_FacePlanePickingMaterials)
+                if (material != null) material.SetInt(PickerZTestId, (int)depthTest);
         }
 
         private static Material GetBrgPickingMaterial(Material source)
         {
-            CullMode mode = ResolveCullModeForTesting(source);
-            return s_BrgPickingMaterials[Mathf.Clamp((int)mode, 0, 2)];
+            int mode = Mathf.Clamp((int)ResolveCullModeForTesting(source), 0, 2);
+            if (UsesFacePlaneDepth(source) && s_FacePlanePickingMaterials[mode] != null)
+                return s_FacePlanePickingMaterials[mode];
+            return s_BrgPickingMaterials[mode];
+        }
+
+        /// <summary>
+        /// 材質のシェーダーが新方式の SubShader(先頭、タグ OmniRadialDepth = FacePlane。
+        /// HlslRadialFacePlaneRewrite が足す)を持つか。持つなら、選択の奥行きも新方式で作る。
+        /// </summary>
+        internal static bool UsesFacePlaneDepth(Material source)
+        {
+            Shader shader = source != null ? source.shader : null;
+            if (shader == null || shader.subshaderCount == 0) return false;
+            return shader.FindSubshaderTagValue(0, s_FacePlaneTag).name == "FacePlane";
         }
 
         internal static CullMode ResolveCullModeForTesting(Material source)
@@ -2124,9 +2171,12 @@ namespace Omni.Editor.Overlay
             s_Readback = null;
             for (int index = 0; index < s_BrgPickingMaterials.Length; index++)
             {
-                if (s_BrgPickingMaterials[index] == null) continue;
-                UnityEngine.Object.DestroyImmediate(s_BrgPickingMaterials[index]);
+                if (s_BrgPickingMaterials[index] != null)
+                    UnityEngine.Object.DestroyImmediate(s_BrgPickingMaterials[index]);
                 s_BrgPickingMaterials[index] = null;
+                if (s_FacePlanePickingMaterials[index] != null)
+                    UnityEngine.Object.DestroyImmediate(s_FacePlanePickingMaterials[index]);
+                s_FacePlanePickingMaterials[index] = null;
             }
             s_ObjectsById.Clear();
             s_AuthoringCandidates.Clear();

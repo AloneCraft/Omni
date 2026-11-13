@@ -173,6 +173,35 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
+        /// 見えている描画が新方式(面と視線の交点)の SubShader を持つ生成 Lit は、新方式のピッカーで選ぶ。
+        /// 今の方式の材質は今のピッカーのまま(表示と選択の奥行きを同じ方式にする)。
+        /// </summary>
+        [Test]
+        public void ResolvePickingPass_FacePlaneGeneratedLit_UsesFacePlanePicker()
+        {
+            GameObject owner = CreateRenderer(out MeshRenderer renderer);
+            Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(
+                "Assets/Radial/Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader");
+            Assume.That(shader, Is.Not.Null, "Radial 用の Lit がまだ生成されていない");
+            var source = new Material(shader) { renderQueue = (int)RenderQueue.Geometry };
+            try
+            {
+                Assert.That(OmniSelfCenteredRadialGpuPicker.UsesFacePlaneDepth(source), Is.True);
+                bool resolved = OmniSelfCenteredRadialGpuPicker.TryResolvePickingPassForTesting(
+                    renderer, source, out Material pickingMaterial, out int pass);
+
+                Assert.That(resolved, Is.True);
+                Assert.That(pickingMaterial.shader.name, Is.EqualTo("Hidden/Omni/RadialGpuPickerFacePlane"));
+                Assert.That(pass, Is.EqualTo(0));
+            }
+            finally
+            {
+                Object.DestroyImmediate(source);
+                Object.DestroyImmediate(owner);
+            }
+        }
+
+        /// <summary>
         /// LegacyのOpaque Radial MeshもDX12 reversed-Zを実装した専用Pickerへ統一します。
         /// 元ScenePickingPassをDrawしただけで全画素がdepth rejectされたS02回帰です。
         /// </summary>

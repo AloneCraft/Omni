@@ -250,7 +250,10 @@ namespace Omni.Editor.Manager.Tests
         public void GeneratedLit_AgreesWithPicker(bool reverse)
         {
             string shaderPath = RadialTestShaders.Path("Shaders/Lit.shader");
-            var picking = Render(true, false, reverse, 0, true, false, 6);
+            // 生成した Lit は新方式(面と視線の交点)の SubShader を持つので、製品のピッカーと同じく新方式のピッカーと比べる。
+            Shader facePicker = Shader.Find("Hidden/Omni/RadialGpuPickerFacePlane");
+            Assert.That(facePicker, Is.Not.Null);
+            var picking = Render(true, false, reverse, 0, true, false, 6, shaderOverride: facePicker);
             var visible = Render(true, false, reverse, 0, true, true, 6, shaderPath);
             int covered = 0;
             for (int pixel = 0; pixel < picking.Length; pixel++)
@@ -1048,7 +1051,7 @@ namespace Omni.Editor.Manager.Tests
             Vector4 previousOrtho=Shader.GetGlobalVector("unity_OrthoParams");
             bool previousLayers=Shader.IsKeywordEnabled("_WRITE_RENDERING_LAYERS");
             var previousVectors=new Dictionary<string,Vector4>();
-            foreach(string name in new[]{"_MainLightPosition","_MainLightColor","_SelectionID"})
+            foreach(string name in new[]{"_MainLightPosition","_MainLightColor","_SelectionID","_ScaledScreenParams"})
                 previousVectors.Add(name,Shader.GetGlobalVector(name));
             var previousMatrices=new Dictionary<string,Matrix4x4>();
             foreach(string name in new[]{"unity_MatrixV","glstate_matrix_projection","unity_MatrixVP"})
@@ -1073,6 +1076,8 @@ namespace Omni.Editor.Manager.Tests
                 }
                 command.ClearRenderTarget(true,true,Color.black,1.0f);
                 command.SetGlobalVector("unity_OrthoParams",new Vector4(30,30,0,ortho?1:0));
+                // 新方式(面と視線の交点)は画素の位置を描画先の大きさで画面の -1〜1 へ直す(カメラの描画では URP が設定する値)。
+                command.SetGlobalVector("_ScaledScreenParams",new Vector4(width,height,1f+1f/width,1f+1f/height));
                 if (packet != null)
                 {
                     command.SetGlobalVector("_MainLightPosition", new Vector4(0, 1, 0, 0));

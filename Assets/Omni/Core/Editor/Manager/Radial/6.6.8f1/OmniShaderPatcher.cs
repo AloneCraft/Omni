@@ -308,6 +308,8 @@ namespace Omni.Editor.Manager.Radial
             {
                 result.Text = spatialMapping.Text;
             }
+            // 新方式(面と視線の交点)の SubShader を、今の方式の SubShader の前に足す(読めない環境は今の方式に戻る)。
+            result.Text = HlslRadialFacePlaneRewrite.AddFacePlaneSubShaders(result.Text);
             string beforeInlineDepth = result.Text;
             result.Text = HlslInlineDepthRewrite.Apply(beforeInlineDepth);
             foreach (HlslInlineDepthRewrite.DepthDiagnostic d in

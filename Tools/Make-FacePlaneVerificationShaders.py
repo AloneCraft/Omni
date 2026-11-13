@@ -11,21 +11,8 @@ header='''// 検証用(段階 1)の写し: Assets/Radial の生成済み HLSL �
 // 生成器の出力ではありません。元の生成物が変わったら Tools/Make-FacePlaneVerificationShaders.py で作り直します。
 // FacePlaneLit.shader(Radial 用 Lit の検証用の写し)と、BRG の生成器がそこから作る BRG 用の版だけが読み込みます。
 '''
-FACE='#include "Assets/Omni/Core/Verification/Shaders/RadialFacePlane.hlsl"\n'
-READ='''OmniFacePlaneHit OmniFacePlaneReadHit(float4 facePosition0, float4 facePosition1, float4 facePosition2,
-    float4 faceRelative0, float4 faceRelative1, float4 faceRelative2, float4 positionCS)
-{
-    OmniFacePlaneVertex v0, v1, v2;
-    v0.positionOS = facePosition0; v1.positionOS = facePosition1; v2.positionOS = facePosition2;
-    v0.relative = faceRelative0; v1.relative = faceRelative1; v2.relative = faceRelative2;
-    return OmniFacePlaneIntersect(v0, v1, v2, positionCS);
-}
-#define OMNI_FACE_PLANE_READ_HIT(input) OmniFacePlaneReadHit( \\
-    GetAttributeAtVertex(input.omniFacePosition, 0), GetAttributeAtVertex(input.omniFacePosition, 1), GetAttributeAtVertex(input.omniFacePosition, 2), \\
-    GetAttributeAtVertex(input.omniFaceRelative, 0), GetAttributeAtVertex(input.omniFaceRelative, 1), GetAttributeAtVertex(input.omniFaceRelative, 2), \\
-    input.positionCS)
-#define OMNI_FACE_PLANE_LERP(input, member, b) (b.x * GetAttributeAtVertex(input.member, 0) + b.y * GetAttributeAtVertex(input.member, 1) + b.z * GetAttributeAtVertex(input.member, 2))
-'''
+FACE='#include "Assets/Omni/Core/Runtime/Sharders/RadialFacePlane.hlsl"\n'
+READ=''  # OmniFacePlaneReadHit と OMNI_FACE_PLANE_* の macro は RadialFacePlane.hlsl にある
 def edit(name,fn):
     s=open(gen+name,encoding='utf-8').read()
     s=fn(s)

@@ -119,7 +119,7 @@ Shader "Hidden/OmniVerification/RadialFacePlaneLit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "../../Runtime/Sharders/RadialInject.hlsl"
             #include "../../Runtime/Sharders/RadialVertexHooks.hlsl"
-            #include "RadialFacePlane.hlsl"
+            #include "../../Runtime/Sharders/RadialFacePlane.hlsl"
 
             TEXTURE2D(_BaseMap);            SAMPLER(sampler_BaseMap);
             TEXTURE2D_ARRAY(_PlanetAlbedoTiles); SAMPLER(sampler_PlanetAlbedoTiles);
@@ -449,7 +449,7 @@ Shader "Hidden/OmniVerification/RadialFacePlaneLit"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "../../Runtime/Sharders/RadialInject.hlsl"
-            #include "RadialFacePlane.hlsl"
+            #include "../../Runtime/Sharders/RadialFacePlane.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
 
@@ -553,7 +553,7 @@ Shader "Hidden/OmniVerification/RadialFacePlaneLit"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "../../Runtime/Sharders/RadialInject.hlsl"
-            #include "RadialFacePlane.hlsl"
+            #include "../../Runtime/Sharders/RadialFacePlane.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);

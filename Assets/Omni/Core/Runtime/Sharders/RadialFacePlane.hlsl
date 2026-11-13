@@ -59,11 +59,17 @@ float4 OmniFacePlaneRasterClip(float4 positionCS)
     return positionCS;
 }
 
+// 描画先の大きさ(ピクセル)。SV_Position を画面の -1〜1 へ直すのに使う。カメラの描画では URP の _ScaledScreenParams。
+// 自分の描画先へ描く経路(GPU ピッカー)は、include の前に定義して差し替える。
+#ifndef OMNI_FACE_PLANE_TARGET_SIZE
+#define OMNI_FACE_PLANE_TARGET_SIZE _ScaledScreenParams.xy
+#endif
+
 // 画素の視線(Logical のカメラ相対の向き。長さは 1 ではない)。
 float3 OmniFacePlaneViewRay(float4 positionCS)
 {
     float4x4 projection = OMNI_RADIAL_DEPTH_PROJECTION;
-    precise float2 ndc = positionCS.xy / _ScaledScreenParams.xy * 2.0f - 1.0f;
+    precise float2 ndc = positionCS.xy / OMNI_FACE_PLANE_TARGET_SIZE * 2.0f - 1.0f;
 #if UNITY_UV_STARTS_AT_TOP
     ndc.y = -ndc.y;
 #endif
@@ -173,5 +179,25 @@ float3 OmniFacePlaneViewDirection(OmniFacePlaneHit hit)
 {
     return normalize(-hit.relative);
 }
+
+// 3 頂点の値(GetAttributeAtVertex で読んだもの)から交点を求めます。
+OmniFacePlaneHit OmniFacePlaneReadHit(float4 facePosition0, float4 facePosition1, float4 facePosition2,
+    float4 faceRelative0, float4 faceRelative1, float4 faceRelative2, float4 positionCS)
+{
+    OmniFacePlaneVertex v0, v1, v2;
+    v0.positionOS = facePosition0; v1.positionOS = facePosition1; v2.positionOS = facePosition2;
+    v0.relative = faceRelative0; v1.relative = faceRelative1; v2.relative = faceRelative2;
+    return OmniFacePlaneIntersect(v0, v1, v2, positionCS);
+}
+
+// 画素シェーダーで、Varyings の omniFacePosition・omniFaceRelative(nointerpolation)から交点を求めます。
+#define OMNI_FACE_PLANE_READ_HIT(input) OmniFacePlaneReadHit( \
+    GetAttributeAtVertex(input.omniFacePosition, 0), GetAttributeAtVertex(input.omniFacePosition, 1), GetAttributeAtVertex(input.omniFacePosition, 2), \
+    GetAttributeAtVertex(input.omniFaceRelative, 0), GetAttributeAtVertex(input.omniFaceRelative, 1), GetAttributeAtVertex(input.omniFaceRelative, 2), \
+    input.positionCS)
+
+// 補間なしで渡した 3 頂点の値を、交点の重心座標 b で重み付けします。
+#define OMNI_FACE_PLANE_LERP(input, member, b) \
+    ((b).x * GetAttributeAtVertex(input.member, 0) + (b).y * GetAttributeAtVertex(input.member, 1) + (b).z * GetAttributeAtVertex(input.member, 2))
 
 #endif

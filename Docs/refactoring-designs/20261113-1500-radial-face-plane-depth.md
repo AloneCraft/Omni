@@ -127,7 +127,7 @@
 - 未確認: 負荷の実測、丸い形での新旧の差の詳しい比較（D05 の画像では違いは見えない）、WebGPU（対象外）、Shader Graph・手書きシェーダー・Picking・影のパス、段階 2（変換器への組み込みと全生成物の再生成）。
 - 今の設計との違い: D05 は D01〜D04 の仕組み（通常の経路）ではなく、Logical の遠い枠と Scene BRG で作った（崩れが BRG の経路でだけ起きるため）。現方式と新方式は切り替えではなく、左右に並べた。
 
-## 段階 2 の追補（2026-11-13、未合意）
+## 段階 2 の追補（2026-11-13）
 
 ### 目的
 
@@ -136,7 +136,7 @@
 ### 対象（第 1 弾）
 
 - 生成済み HLSL の写し（`Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders`）のうち、上の階層の 10 個: `LitForwardPass`・`SimpleLitForwardPass`・`BakedLitForwardPass`・`UnlitForwardPass`・`DepthOnlyPass`・`DepthNormalsPass`・`LitDepthNormalsPass`・`SimpleLitDepthNormalsPass`・`BakedLitDepthNormalsPass`・`UnlitDepthNormalsPass`。
-- 対象外（第 2 弾以降）: 下の階層の 12 個（Terrain・Particles・SpeedTree など）、Shader Graph、手書きの Radial シェーダー、VG、Picking（クリック選択。長い三角形では、見えている奥行きと選択の奥行きがずれうる。既知の制約として書く）。影を落とすパス（ShadowCaster）は物理の座標で描くので変えない。
+- 対象外（第 2 弾以降）: 下の階層の 12 個（Terrain・Particles・SpeedTree など）、Shader Graph、手書きの Radial シェーダー、VG。選択（Picking）は、対象の 10 個を使う生成シェーダーでは新方式に合わせた（下の「実装した結果」）。影を落とすパス（ShadowCaster）は物理の座標で描くので変えない。
 
 ### 作り方
 
@@ -160,6 +160,13 @@
 - 受入の短い工程（`Tools/Invoke-OmniAcceptance.ps1 -Profile OmniRelease` の、変更に近い Gate から）と、WebGPU の Player で 2 つ目の SubShader が選ばれること。
 - 負荷（Windows Player の EarthToMoon の通し再生と、シェーダーのコンパイル時間）。
 
+### 実装した結果（2026-11-13）
+
+- 実装の場所: `Assets/Omni/Core/Editor/Manager/Hlsl/HlslRadialFacePlaneRewrite.cs`（写しの書き換えと SubShader の複製）、`OmniShaderGenerator`（新方式の写しの生成と古さの検出）、`OmniShaderPatcher`（6.6.8f1。複製を深度のインライン書き換えの前に行う）。新方式の写しは `Assets/Radial/Hlsl/FacePlane/` の下。新方式の SubShader には目印のタグ `"OmniRadialDepth" = "FacePlane"` を付ける。
+- 選択（Picking・SceneSelection）: 生成シェーダーの選択の Pass は、新方式の SubShader の中では `OMNI_FACE_PLANE_PICKING` で交点から奥行きを作る（`RadialPickingPass.hlsl`）。Omni の GPU ピッカーは、材質のシェーダーの先頭の SubShader に目印のタグがあるときだけ、新方式のピッカー `Hidden/Omni/RadialGpuPickerFacePlane`（新方式と今の方式の 2 つの SubShader）を使い、それ以外は今のピッカー `Hidden/Omni/RadialGpuPicker` のまま（`OmniSelfCenteredRadialGpuPicker.UsesFacePlaneDepth`）。今のピッカーそのものを新方式にすると、今の方式で描く材質（Shader Graph、手書き）と選択の奥行きがずれ、深度の試験が 13 件失敗した（表示と選択は同じ方式にする）。ピッカーは自分の描画先へ描くので、画素の位置を画面の -1〜1 へ直す大きさ（`_ScaledScreenParams`）をピッカーの描画先の大きさにする。
+- 確かめたこと: 変換器の試験（`RadialFacePlaneRewriteTests` 5 件）、GPU ピッカーの試験（`OmniSelfCenteredRadialGpuPickerTests` 21 件。生成 Lit が新方式のピッカーを選ぶ試験を含む）、深度の関門 `run-radial-depth-unification-tests`（307 合格、失敗 3 件は前からある `GraphRadialContractTests`）、EarthToMoon の試験 95 件、生成シェーダーのコンパイル誤り 0。EarthToMoon の 250・254・257 秒で、材質を替えずにケーブルが正しく隠れた。
+- 未確認: WebGPU の Player で 2 つ目の SubShader が選ばれること、負荷、受入の短い工程、`Depth/D05` の左を「今の方式に固定した手書きの見本」に替えること（利用者の指示: 旧方式は変換ではなく、不具合が出る手書きの方式として改善の歴史を見られるように残す）。
+
 ### 未決事項
 
 - [x] ほかのセッションの未コミットの `HlslRadialDepthRewrite.cs` の変更: 枝 `claude/dazzling-shirley-975c39`（2 件コミット済み、試験合格）の写しだったので、2026-11-13 に取り込んだ（ca027037d）。新方式の規則は、別のファイル `HlslRadialFacePlaneRewrite.cs` に書く。
@@ -167,4 +174,4 @@
 
 ## 合意状態
 
-- 2026-11-13: 利用者が「進め方の案のとおり」「DX12 前提」「見本の横に文字」「新旧を比較できるように」と指示。設計を読んだうえで「実装して」、比べ方は「BRG で新旧を比べる」、柱は「チェッカーの板に貫通させ、陰影で距離と立体感を出す」と指示。段階 2 に進むかは未確認。
+- 2026-11-13: 利用者が「進め方の案のとおり」「DX12 前提」「見本の横に文字」「新旧を比較できるように」と指示。設計を読んだうえで「実装して」、比べ方は「BRG で新旧を比べる」、柱は「チェッカーの板に貫通させ、陰影で距離と立体感を出す」と指示。その後「段階 2 に進む」「実装を始める」と指示（段階 2 の実装は上の「実装した結果」）。

@@ -749,6 +749,17 @@ namespace Omni.Editor.Manager
                     !CollectRequiredPassFileSidecar(dependency, profile, fileSystem, visited, results, out error))
                     return false;
             results.Add(new KeyValuePair<string, string>(pair.Value, materialized.Text));
+            // 新方式(面と視線の交点)の写しも、今の方式の写しから作る(HlslRadialFacePlaneRewrite)。
+            if (HlslRadialFacePlaneRewrite.IsTarget(pair.Key))
+            {
+                HlslSidecarMaterializer.MaterializeResult face = HlslRadialFacePlaneRewrite.Apply(materialized.Text, pair.Key);
+                if (face.Failed)
+                {
+                    error = OmniL10n.Tr("Radial face plane sidecar generation failed for {0}: {1}", pair.Key, face.FailureReason);
+                    return false;
+                }
+                results.Add(new KeyValuePair<string, string>(HlslRadialFacePlaneRewrite.DestinationPathFor(pair.Key), face.Text));
+            }
             return true;
         }
 
@@ -797,6 +808,16 @@ namespace Omni.Editor.Manager
                 reason = OmniL10n.Tr(
                     "Radial Lit sidecar is missing or stale: {0}", pair.Value);
                 return true;
+            }
+            if (HlslRadialFacePlaneRewrite.IsTarget(pair.Key))
+            {
+                HlslSidecarMaterializer.MaterializeResult face = HlslRadialFacePlaneRewrite.Apply(materialized.Text, pair.Key);
+                string facePath = HlslRadialFacePlaneRewrite.DestinationPathFor(pair.Key);
+                if (face.Failed || !IsGeneratedTextUpToDate(Path.GetFullPath(facePath), face.Text))
+                {
+                    reason = OmniL10n.Tr("Radial face plane sidecar is missing or stale: {0}", facePath);
+                    return true;
+                }
             }
 
             var references = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
