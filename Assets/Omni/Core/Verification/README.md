@@ -43,7 +43,7 @@ Smoke、Regression、Stress、PerformanceはSceneの複製ではなく、Case、
 | フォルダ | 用途 |
 | --- | --- |
 | `Functions/Decal.unity`（Hierarchyのルート名は `Decal Fixture`） | checker DecalのView Scale変更時の位置固定と原点依存性 |
-| `Functions/Depth` | eye plane、depth priming、巨大床の境界確認 |
+| `Functions/Depth` | eye plane、depth priming、巨大床の境界確認。`D05_LongTriangleBrg.unity` は長い三角形（1 km〜100 万 km の柱）の奥行きを、現方式と新方式（面と視線の交点、検証用）で Scene BRG で並べて比べる（新方式は DX12 専用） |
 | `Functions/Isolation` | VFX Decal、Scale Projection、Render Buffer、ECS/VFX履歴の分離確認 |
 | `Functions/Diagnostics` | Scene View専用の確認（Selection、Picking、Gizmo、複数View） |
 | `Functions/FunctionsVerification.unity` | Functions配下の全Sceneの一覧（1つずつ開く入口） |
@@ -63,6 +63,7 @@ Smoke、Regression、Stress、PerformanceはSceneの複製ではなく、Case、
 
 - Edit Mode: Scene Viewの「Omni Verification」OverlayとInspectorで、Radial（対数）と標準描画を切り替えます。BakeやCaptureなどScene固有の操作も同じ場所に出ます（メニューには置きません）。
 - Play: 画面左端のパネルで、Radial／標準の切替、Motion（比較対象の往復）、Motion Vectors（URP Rendering Debuggerの全画面表示）、一覧へ戻る、を操作します。自由飛行は右ドラッグです。パネルは普段は左上の「≡ 操作」タブに畳まれていて、マウスを乗せると開き、離れると畳みます（「固定」で開いたまま）。各操作の意味は、マウスを乗せると出ます。H キーで全てのUIを隠す／出す、Home キー（または「視点を戻す」）で右ドラッグの自由飛行で動かした視点を Play 開始時へ戻します。Edit Mode の Scene View のオーバーレイも、表示言語（日本語／英語）に従います。Motion Vectors の全面の黄色は「動きが無い」ことを表します（URP の表示。赤み＝右へ、暗い赤＝左へ、緑み＝上へ、暗い緑＝下へ。1コマで画面の1%動くと振り切り）。
+- 見本の横の見出し: 比べる見本の上に、見出しと「何を見るか」の説明を出します。日本語と英語を持ち、パネルの「English に切り替え／日本語に切り替え」で切り替えます（Edit Mode の Scene View の見出しも同じ言語）。原点から遠い Logical の Scene でもずれないよう、位置は Logical の座標の差から投影します。生成器は `OmniVerificationSceneControls.ColumnLabel` の英語と説明の欄を埋めます。既存の Scene は、作り直すと英語と説明が入ります。
 
 HubのDecal fixtureは、URPのDecal Graph（package内の資産をGUIDで参照）へOmniが生成した模様（中央の円だけ不透明）を割り当てた`Generated/Materials/RenderingRegression_Decal.mat`を使います。URP既定の`Decal.mat`は投影範囲の全面を白く塗り、同じ範囲に置いたVFXなど他のFixtureの色を上書きするため使いません。Radialへ切り替えると、同梱カタログのDecal Graph（`Assets/Omni/Core/Radial/Universal Render Pipeline/Shaders/Decal.shadergraph`）を使うRadial版のMaterialが`Assets/Radial`配下にその場で作られます。
 
@@ -90,6 +91,7 @@ Play の共通操作で「対数描画（Radial）」を切り替えたときの
 - 比較の列を持たない検証 Scene（Vfx/Modules、Shaders/Graphs、Isolation など）: 保存は URP の Material のままで、Play で対数描画が ON の間だけ `RadialVerificationPlaySwap` が Scene BRG の所有でない Renderer を Radial 版へ差し替え、OFF で元へ戻します。Scene BRG が所有する Renderer（URP の Material の sidecar で描くもの）は差し替えません（Radial 版には sidecar が無く、Play 開始の検証が止まるため）。
 - 次は設計どおりで、既定の視点では対象が見えません。`Vfx/Modules/05_UnlitCube`（Unity 6.6 の VFX Graph の立方体出力が描かれない既知の問題。参照メッシュだけ映る）、`Vfx/Modules/09_UnlitPoint` と `08_UnlitLineStrip`（点・線は1画素幅）、`Depth/D02_EyePlaneStraddling`（板が目の面をまたぐので既定の視点では辺が見えない。飛行カメラで動かして見る）、`Shaders/EarthToMoonStandardComparison`（標準の float 精度の悪さを見せる比較で、月が面の粗い巨大な球として映る）。
 - `Shaders/Modules/90_UnsupportedShaderConversion` は変換できない Shader の負例で、Play の準備が Fail Closed で止まります（Play に入れないのが正しい）。
+- `Depth/D05_LongTriangleBrg` は、左右のチェッカーの地面に、長さの違う青い四角い柱（1 km〜100 万 km）が地面を貫いて立っています。左が現方式（URP Lit）、右が新方式（検証用 `Hidden/OmniVerification/FacePlaneLit`）で、どちらも原点から約 32 万 km の Logical の位置で Scene BRG が描きます。正しい見え方は、柱が地面との交わりから上だけ見え、手前の柱が奥の柱を隠すことです。現方式は長い柱（1 万 km・100 万 km）が地面の上に線として描かれます（2026-11-13、EarthToMoon のケーブルの崩れと同じ原因。設計は `Docs/refactoring-designs/20261113-1500-radial-face-plane-depth.md`）。作り直しは自動操作の `build-long-triangle-depth`、Edit Mode での撮影は `capture-long-triangle-depth:<名前>`（`Logs/OmniLongTriangleDepth`）。
 - `Depth/D04_HugeFloorLimit` の既定の分割は 128×128 です。1×1 の巨大な2三角形は、対数描画では頂点の写像で崩れて何も映りません（既知の制約）。撮影は全ての分割値を順に調べます。
 
 ## 判定上の注意
