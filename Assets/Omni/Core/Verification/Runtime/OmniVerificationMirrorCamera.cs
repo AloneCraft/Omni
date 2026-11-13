@@ -30,11 +30,21 @@ namespace Omni.Verification
                 return;
             }
 
-            if (this.m_Source.TryGetComponent(out LogicalTransform source) && this.TryGetComponent(out LogicalTransform target))
+            if (this.m_Source.TryGetComponent(out LogicalTransform source))
             {
-                target.LocalPosition = source.LocalPosition;
-                target.LocalRotation = source.LocalRotation;
-                target.SyncUnityTransform();
+                if (this.TryGetComponent(out LogicalTransform target))
+                {
+                    target.LocalPosition = source.LocalPosition;
+                    target.LocalRotation = source.LocalRotation;
+                    target.SyncUnityTransform();
+                }
+                else if (source.LocalPosition.TryToFloat3(out Unity.Mathematics.float3 position) &&
+                         source.LocalRotation.TryToFloat4(out float x, out float y, out float z, out float w))
+                {
+                    // 標準の Unity と並べる列(Logical を持たない普通の Camera)。枠の中の位置・向きを float で写す。
+                    this.transform.localPosition = position;
+                    this.transform.localRotation = new Quaternion(x, y, z, w);
+                }
             }
 
             Camera camera = this.GetComponent<Camera>();

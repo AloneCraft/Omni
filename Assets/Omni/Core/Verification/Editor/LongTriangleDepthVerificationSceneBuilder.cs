@@ -246,19 +246,28 @@ namespace Omni.Verification.Editor
             if (cameras.Length != cameraCount)
                 throw new InvalidOperationException($"{scenePath} の Camera が {cameraCount} 台ありません({cameras.Length} 台)。作り直してください。");
             LogicalTransform[] poses = cameras.Select(camera => camera.GetComponent<LogicalTransform>()).ToArray();
-            L.Vector3[] savedPositions = poses.Select(pose => pose.LocalPosition).ToArray();
-            L.Quaternion[] savedRotations = poses.Select(pose => pose.LocalRotation).ToArray();
+            L.Vector3[] savedPositions = poses.Select(pose => pose != null ? pose.LocalPosition : default).ToArray();
+            L.Quaternion[] savedRotations = poses.Select(pose => pose != null ? pose.LocalRotation : default).ToArray();
+            // Logical を持たない普通の Camera(標準の Unity と並べる列)は、Unity の Transform を一時的に動かす。
+            Vector3[] savedPlainPositions = cameras.Select(camera => camera.transform.localPosition).ToArray();
+            Quaternion[] savedPlainRotations = cameras.Select(camera => camera.transform.localRotation).ToArray();
             if (parts.Length == 6)
             {
                 float Part(int index) => float.Parse(parts[index], System.Globalization.CultureInfo.InvariantCulture);
                 Quaternion rotation = Quaternion.Euler(Part(4), Part(5), 0f);
                 if (!L.Quaternion.TryFromFloat4(rotation.x, rotation.y, rotation.z, rotation.w, out L.Quaternion logicalRotation))
                     throw new InvalidOperationException("撮影の向きを Logical へ変換できませんでした。");
-                foreach (LogicalTransform pose in poses)
+                for (int i = 0; i < cameras.Length; i++)
                 {
-                    pose.LocalPosition = FromFloat3(new Vector3(Part(1), Part(2), Part(3)));
-                    pose.LocalRotation = logicalRotation;
-                    pose.SyncUnityTransform();
+                    if (poses[i] == null)
+                    {
+                        cameras[i].transform.localPosition = new Vector3(Part(1), Part(2), Part(3));
+                        cameras[i].transform.localRotation = rotation;
+                        continue;
+                    }
+                    poses[i].LocalPosition = FromFloat3(new Vector3(Part(1), Part(2), Part(3)));
+                    poses[i].LocalRotation = logicalRotation;
+                    poses[i].SyncUnityTransform();
                 }
             }
             else if (parts.Length != 1)
@@ -302,7 +311,15 @@ namespace Omni.Verification.Editor
             {
                 for (int i = 0; i < poses.Length; i++)
                 {
-                    if (poses[i] == null) continue;
+                    if (poses[i] == null)
+                    {
+                        if (cameras[i] != null)
+                        {
+                            cameras[i].transform.localPosition = savedPlainPositions[i];
+                            cameras[i].transform.localRotation = savedPlainRotations[i];
+                        }
+                        continue;
+                    }
                     poses[i].LocalPosition = savedPositions[i];
                     poses[i].LocalRotation = savedRotations[i];
                     poses[i].SyncUnityTransform();

@@ -1561,6 +1561,29 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            // Omni の基礎を標準の Unity と並べて見せる Scene(Functions/Basics)を作る。"build-basics:<名前>" か "build-basics:all"。
+            const string basicsBuildPrefix = "build-basics:";
+            if (command.StartsWith(basicsBuildPrefix, StringComparison.Ordinal))
+            {
+                string name = command.Substring(basicsBuildPrefix.Length).Trim();
+                WriteResponse(id, true, name == "all"
+                    ? Omni.Verification.Editor.BasicsComparisonSceneBuilder.BuildAll()
+                    : Omni.Verification.Editor.BasicsComparisonSceneBuilder.Build(name));
+                return;
+            }
+
+            // "capture-basics:<Scene>[|名前|x|y|z|pitch|yaw]": Logs/OmniBasics/<Scene>-<名前>.png に保存する。
+            const string basicsCapturePrefix = "capture-basics:";
+            if (command.StartsWith(basicsCapturePrefix, StringComparison.Ordinal))
+            {
+                string summary = null;
+                StartEditorCoroutine(id,
+                    Omni.Verification.Editor.BasicsComparisonSceneBuilder.CaptureRoutine(
+                        command.Substring(basicsCapturePrefix.Length), text => summary = text),
+                    () => summary ?? "basics capture finished without a summary.");
+                return;
+            }
+
             // 地形(URP 標準の Terrain Lit と Terrain Lit Graph)の検証 Scene を作る。
             if (command == "build-terrain-coverage")
             {

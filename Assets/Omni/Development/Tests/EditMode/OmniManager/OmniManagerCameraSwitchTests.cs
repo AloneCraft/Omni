@@ -86,14 +86,18 @@ namespace Omni.Editor.Manager.Tests
             Camera hidden = CreateCamera("CameraSwitchTests Hidden");
             hidden.gameObject.hideFlags = HideFlags.HideAndDontSave;
             Camera observer = CreateObserverSlotCamera();
+            Camera excluded = CreateCamera("CameraSwitchTests Excluded");
+            excluded.gameObject.AddComponent<RadialSwitchExcludedCamera>();
 
             var found = new List<Camera>(OmniCameraScanner.EnumerateCameras());
 
             Assert.That(found.Contains(normal), Is.True);
             Assert.That(found.Contains(hidden), Is.False);
             Assert.That(found.Contains(observer), Is.False);
+            Assert.That(found.Contains(excluded), Is.False);
             Assert.That(OmniCameraScanner.IsRadialSwitchTarget(normal), Is.True);
             Assert.That(OmniCameraScanner.IsRadialSwitchTarget(observer), Is.False);
+            Assert.That(OmniCameraScanner.IsRadialSwitchTarget(excluded), Is.False);
         }
 
         [Test]

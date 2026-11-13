@@ -74,7 +74,9 @@ namespace Omni.Editor.Manager
         {
             if (camera == null) return false;
             if ((camera.hideFlags & (HideFlags.HideAndDontSave | HideFlags.DontSave)) != 0) return false;
-            return camera.GetComponentInParent<RadialObserverSlot>(true) == null;
+            // 標準の Unity のまま比べる Camera(RadialSwitchExcludedCamera)も対象外。
+            return camera.GetComponentInParent<RadialObserverSlot>(true) == null &&
+                camera.GetComponentInParent<RadialSwitchExcludedCamera>(true) == null;
         }
 
         private static Func<UnityEngine.SceneManagement.Scene, bool> s_SceneMaterialsRadialOverrideForTests;

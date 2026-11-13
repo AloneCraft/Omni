@@ -43,6 +43,7 @@ Smoke、Regression、Stress、PerformanceはSceneの複製ではなく、Case、
 | フォルダ | 用途 |
 | --- | --- |
 | `Functions/Decal.unity`（Hierarchyのルート名は `Decal Fixture`） | checker DecalのView Scale変更時の位置固定と原点依存性 |
+| `Functions/Basics` | Omni の基礎を標準の Unity と並べて見せる 5 つの Scene（B01 近い物と遠い物、B02 原点から遠い場所、B03 遠い面の奥行き、B04 遠い物の選択、B05 遠い場所の照明）。左は標準の Unity（Logical を持たない普通の Transform と、`RadialSwitchExcludedCamera` を付けて対数への切り替えから外した Camera）、右は Omni。作り直しは `build-basics:<名前>` か `build-basics:all`、撮影は `capture-basics:<名前>[|撮影名|x|y|z|pitch|yaw]`（`Logs/OmniBasics`）。2026-11-14 の撮影では、B02・B04・B05 で左が崩れ、B01・B03 は DX12 の標準の深度（逆 Z の float）で左も崩れなかった |
 | `Functions/Depth` | eye plane、depth priming、巨大床の境界確認。`D05_LongTriangleBrg.unity` は長い三角形（1 km〜100 万 km の柱）の奥行きを、奥行きの作り方の歴史（旧方式 2 つと今の製品）で Scene BRG で並べて比べる。`D06_FacePlanePrecisionLimit.unity` は新方式（面と視線の交点）の精度の限界を、破綻する大きさまで並べる |
 | `Functions/Isolation` | VFX Decal、Scale Projection、Render Buffer、ECS/VFX履歴の分離確認 |
 | `Functions/Diagnostics` | Scene View専用の確認（Selection、Picking、Gizmo、複数View） |
