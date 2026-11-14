@@ -235,6 +235,8 @@ namespace Omni.Asteria.Editor{
             L.Transform storyPose=Child(worldObject.transform,"StoryDirector",L.Vector3.Zero,L.Quaternion.Identity);
             var story=storyPose.GetComponent<AsteriaStoryDirector>();if(story==null){story=storyPose.gameObject.AddComponent<AsteriaStoryDirector>();}
             story.Configure(shading,narration,ship,freeCamera,cameraPose,swarm,lander,relay);EditorUtility.SetDirty(story);
+            // 物語の Timeline(ショットの並びの正本)。無いときだけ既定の表から作り、あれば中身に触らない。
+            AsteriaStoryTimelineAuthoring.Bind(story);
             // BGM（手続き生成のパッド。語りが流れている間だけ鳴る）
             L.Transform musicPose=Child(worldObject.transform,"Music",L.Vector3.Zero,L.Quaternion.Identity);
             var music=musicPose.GetComponent<AsteriaAmbientMusic>();if(music==null){music=musicPose.gameObject.AddComponent<AsteriaAmbientMusic>();}

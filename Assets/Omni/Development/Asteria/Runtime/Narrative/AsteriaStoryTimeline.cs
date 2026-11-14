@@ -38,11 +38,12 @@ namespace Omni.Asteria{
         StreetLocal,
     }
 
-    /// <summary>位置の指定 1 つ。A、B、C の意味は種類による。</summary>
-    public readonly struct AsteriaStoryPoint{
-        public readonly AsteriaStoryPointKind Kind;
-        public readonly double A,B,C;
-        public readonly int Index;
+    /// <summary>位置の指定 1 つ。A、B、C の意味は種類による。Timeline のショットのクリップ(<see cref="AsteriaStoryShotClip"/>)に保存する。</summary>
+    [Serializable]
+    public struct AsteriaStoryPoint{
+        public AsteriaStoryPointKind Kind;
+        public double A,B,C;
+        public int Index;
         public AsteriaStoryPoint(AsteriaStoryPointKind kind,double a,double b,double c,int index=0){this.Kind=kind;this.A=a;this.B=b;this.C=c;this.Index=index;}
         public static AsteriaStoryPoint Polar(double latitude,double longitude,double radius)=>new(AsteriaStoryPointKind.PlanetPolar,latitude,longitude,radius);
         public static AsteriaStoryPoint Above(double latitude,double longitude,double height)=>new(AsteriaStoryPointKind.SurfaceAboveGround,latitude,longitude,height);
@@ -65,7 +66,11 @@ namespace Omni.Asteria{
     /// <summary>主星の時刻（探検の時刻 AsteriaTimeOfDay と同じ 3 段。Keep は変えない）。</summary>
     public enum AsteriaStorySun{Keep,Day,Dusk,Night}
 
-    /// <summary>1 つのショット: 開始と終了（物語の秒）、カメラと注視点の始点と終点、視野角、主星。始点から終点へなめらかに動く（ショットの間は切り替わる）。</summary>
+    /// <summary>
+    /// 1 つのショット: 開始と終了（物語の秒）、カメラと注視点の始点と終点、視野角、主星。始点から終点へなめらかに動く（ショットの間は切り替わる）。
+    /// Timeline のショットのクリップ(<see cref="AsteriaStoryShotClip"/>)に保存する。開始と終了はクリップの置き方から決まる(保存した値は使わない)。
+    /// </summary>
+    [Serializable]
     public sealed class AsteriaStoryShot{
         public string Name;
         public double Start,End;
@@ -92,6 +97,8 @@ namespace Omni.Asteria{
         /// <summary>このショットでの着陸艇の扱い。</summary>
         public AsteriaLanderMode Lander;
         public double Length=>this.End-this.Start;
+        /// <summary>同じ値の複製(開始と終了を替えて使う)。</summary>
+        public AsteriaStoryShot Clone()=>(AsteriaStoryShot)this.MemberwiseClone();
     }
 
     /// <summary>
@@ -101,8 +108,13 @@ namespace Omni.Asteria{
     /// 大気圏、都市、峡谷、列車、スパイアと着陸、地上、日没。D2 は発着台の昇降台で夜の通りへ降り、着いたら自由歩行へ渡す（BGM だけ）。
     /// </summary>
     public static class AsteriaStoryTimeline{
-        /// <summary>物語の全体の長さ（秒。D2 の終わり。ここで物語を止めて自由カメラを歩行にする）。</summary>
-        public const double Duration=639;
+        /// <summary>
+        /// 物語の全体の長さ（秒。最後のショットの終わり = D2 の終わり。ここで物語を止めて自由カメラを歩行にする）。
+        /// ショットの並びの正本は Timeline のアセット(<see cref="TryUse"/>)なので、最後のクリップを動かすと変わる。既定は <see cref="DefaultDuration"/>。
+        /// </summary>
+        public static double Duration=>s_Current[s_Current.Length-1].End;
+        /// <summary>既定のショットの並びの長さ（秒）。</summary>
+        public const double DefaultDuration=639;
         /// <summary>D1（日没）の終わり = エンディングの暗転とタイトルの基準の時刻（秒。AsteriaStoryDirector.EndingFade）。D2 はここから始まる。</summary>
         public const double EndingTime=594;
         /// <summary>D2 の中の、降り始め・着く時刻（D2 の頭からの秒）と、視線を通りの北端へ振り終える時刻。</summary>
@@ -128,15 +140,35 @@ namespace Omni.Asteria{
         /// <summary>着陸艇の係留解除の時刻（B2-1「係留を、解除する」の秒）と、降下の接地（着陸の確認 C3-5 の少し前）、着陸の降下を始める時刻。</summary>
         public const double SeparationStart=232,LandingStart=490,TouchdownTime=498;
 
-        private static readonly AsteriaStoryShot[] Shots=Build();
+        // 今のショットの並び。Timeline のアセットを読むまでは既定(コードの表)。
+        private static AsteriaStoryShot[] s_Current=Build();
 
-        public static IReadOnlyList<AsteriaStoryShot> All=>Shots;
+        /// <summary>今のショットの並び(開始の順)。</summary>
+        public static IReadOnlyList<AsteriaStoryShot> All=>s_Current;
+        /// <summary>既定のショットの並び(コードの表)。Timeline のアセットを最初に作るときだけ使う。毎回新しく作る。</summary>
+        public static AsteriaStoryShot[] Defaults()=>Build();
+
+        /// <summary>
+        /// ショットの並びを使う(<see cref="AsteriaStoryShotTrack.TryRead"/> で Timeline のアセットから読んだもの)。1 本以上で、開始の順に重ならず、長さが正であること。
+        /// 外れたら false と理由を返し、今の並びは変えない。
+        /// </summary>
+        public static bool TryUse(IReadOnlyList<AsteriaStoryShot> shots,out string error){
+            if(shots==null||shots.Count==0){error="The story has no shots.";return false;}
+            for(int i=0;i<shots.Count;i++){
+                AsteriaStoryShot s=shots[i];
+                if(s==null||!double.IsFinite(s.Start)||!(s.End>s.Start)){error="The shot "+i+" has an invalid placement.";return false;}
+                if(i>0&&s.Start<shots[i-1].End-1e-9){error="The shot "+s.Name+" starts before "+shots[i-1].Name+" ends.";return false;}
+            }
+            var copy=new AsteriaStoryShot[shots.Count];for(int i=0;i<copy.Length;i++){copy[i]=shots[i];}
+            s_Current=copy;error=null;return true;
+        }
 
         /// <summary>時刻 time のショット（時刻が範囲外なら最初・最後のショット）と、ショットの中の進み具合 0..1（なめらかにする前）。</summary>
         public static AsteriaStoryShot ShotAt(double time,out double fraction){
-            AsteriaStoryShot shot=Shots[0];
-            for(int i=0;i<Shots.Length;i++){
-                if(time>=Shots[i].Start){shot=Shots[i];}else{break;}
+            AsteriaStoryShot[] shots=s_Current;
+            AsteriaStoryShot shot=shots[0];
+            for(int i=0;i<shots.Length;i++){
+                if(time>=shots[i].Start){shot=shots[i];}else{break;}
             }
             fraction=shot.Length>0?Math.Clamp((time-shot.Start)/shot.Length,0,1):1;
             return shot;

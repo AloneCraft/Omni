@@ -1,0 +1,2188 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &-7815981937389976610
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ce3ab381cf0e91047a7e2356a9e45ee4, type: 3}
+  m_Name: AsteriaStoryShotClip
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaStoryShotClip
+  m_Shot:
+    Name: "C3 \u30B9\u30D1\u30A4\u30A2\u3078"
+    Start: 442
+    End: 490
+    CameraFrom:
+      Kind: 1
+      A: 0.12
+      B: 0.3
+      C: 6500
+      Index: 0
+    CameraTo:
+      Kind: 1
+      A: 0.261
+      B: 0.7
+      C: 991.7
+      Index: 0
+    TargetFrom:
+      Kind: 1
+      A: 0
+      B: 0
+      C: 6500
+      Index: 0
+    TargetTo:
+      Kind: 1
+      A: 0.2575
+      B: 0.698
+      C: 801.7
+      Index: 0
+    Fov: 60
+    FovTo: 0
+    FovStart: 0
+    Sun: 0
+    AngularPan: 0
+    PanStart: 0
+    PanEnd: 1
+    MoveStart: 0
+    MoveEnd: 1
+    Lander: 3
+--- !u!114 &-5844592323804448791
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ce3ab381cf0e91047a7e2356a9e45ee4, type: 3}
+  m_Name: AsteriaStoryShotClip
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaStoryShotClip
+  m_Shot:
+    Name: "B1 \u30A2\u30B9\u30C6\u30EA\u30A2\u306E\u5168\u666F\uFF08\u7D22\u3068\u30EA\u30F3\u30B0\uFF09"
+    Start: 194
+    End: 229
+    CameraFrom:
+      Kind: 0
+      A: 15
+      B: 4
+      C: 32000000
+      Index: 0
+    CameraTo:
+      Kind: 0
+      A: 10
+      B: 6
+      C: 20000000
+      Index: 0
+    TargetFrom:
+      Kind: 0
+      A: 0
+      B: 0
+      C: 6500000
+      Index: 0
+    TargetTo:
+      Kind: 0
+      A: 0
+      B: 0
+      C: 6500000
+      Index: 0
+    Fov: 55
+    FovTo: 0
+    FovStart: 0
+    Sun: 0
+    AngularPan: 0
+    PanStart: 0
+    PanEnd: 1
+    MoveStart: 0
+    MoveEnd: 1
+    Lander: 0
+--- !u!114 &-5511837563123377985
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ce3ab381cf0e91047a7e2356a9e45ee4, type: 3}
+  m_Name: AsteriaStoryShotClip
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaStoryShotClip
+  m_Shot:
+    Name: "A6 \u30A4\u30B7\u30E5\u30A2\u306E\u4F4E\u7A7A"
+    Start: 153
+    End: 194
+    CameraFrom:
+      Kind: 7
+      A: -6
+      B: 65
+      C: 20000
+      Index: 0
+    CameraTo:
+      Kind: 7
+      A: 2.6
+      B: 65
+      C: 20000
+      Index: 0
+    TargetFrom:
+      Kind: 7
+      A: 0.019999999999999574
+      B: 65
+      C: 15000
+      Index: 0
+    TargetTo:
+      Kind: 7
+      A: 8.62
+      B: 65
+      C: 15000
+      Index: 0
+    Fov: 55
+    FovTo: 0
+    FovStart: 0
+    Sun: 0
+    AngularPan: 0
+    PanStart: 0
+    PanEnd: 1
+    MoveStart: 0
+    MoveEnd: 1
+    Lander: 0
+--- !u!114 &-5357523734968925043
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ce3ab381cf0e91047a7e2356a9e45ee4, type: 3}
+  m_Name: AsteriaStoryShotClip
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaStoryShotClip
+  m_Shot:
+    Name: "A1 \u8239\u306E\u9060\u666F"
+    Start: 0
+    End: 31
+    CameraFrom:
+      Kind: 3
+      A: 900
+      B: 160
+      C: -1100
+      Index: 0
+    CameraTo:
+      Kind: 3
+      A: 380
+      B: 60
+      C: -520
+      Index: 0
+    TargetFrom:
+      Kind: 3
+      A: 0
+      B: 0
+      C: 0
+      Index: 0
+    TargetTo:
+      Kind: 3
+      A: 0
+      B: 0
+      C: 0
+      Index: 0
+    Fov: 50
+    FovTo: 0
+    FovStart: 0
+    Sun: 1
+    AngularPan: 0
+    PanStart: 0
+    PanEnd: 1
+    MoveStart: 0
+    MoveEnd: 1
+    Lander: 1
+--- !u!114 &-3016578666628817647
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ce3ab381cf0e91047a7e2356a9e45ee4, type: 3}
+  m_Name: AsteriaStoryShotClip
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaStoryShotClip
+  m_Shot:
+    Name: "D1 \u65E5\u6CA1\u306E\u7A7A\uFF08\u6771\u306E\u8D64\u3044\u5186\uFF09"
+    Start: 554
+    End: 594
+    CameraFrom:
+      Kind: 1
+      A: 0.261
+      B: 0.7
+      C: 901.7
+      Index: 0
+    CameraTo:
+      Kind: 1
+      A: 0.261
+      B: 0.7
+      C: 901.7
+      Index: 0
+    TargetFrom:
+      Kind: 1
+      A: 0.265
+      B: 0.712
+      C: 1151.7
+      Index: 0
+    TargetTo:
+      Kind: 1
+      A: 0.265
+      B: 0.712
+      C: 1351.7
+      Index: 0
+    Fov: 65
+    FovTo: 0
+    FovStart: 0
+    Sun: 2
+    AngularPan: 0
+    PanStart: 0
+    PanEnd: 1
+    MoveStart: 0
+    MoveEnd: 1
+    Lander: 4
+--- !u!114 &-2758551945644528208
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ff0b00080cf12ce46a8dee490f73f98a, type: 3}
+  m_Name: Story shots
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaStoryShotTrack
+  m_Version: 3
+  m_AnimClip: {fileID: 0}
+  m_Locked: 0
+  m_Muted: 0
+  m_CustomPlayableFullTypename: 
+  m_Curves: {fileID: 0}
+  m_Parent: {fileID: 11400000}
+  m_Children: []
+  m_Clips:
+  - m_Version: 1
+    m_Start: 0
+    m_ClipIn: 0
+    m_Asset: {fileID: -5357523734968925043}
+    m_Duration: 31
+    m_TimeScale: 1
+    m_ParentTrack: {fileID: -2758551945644528208}
+    m_EaseInDuration: 0
+    m_EaseOutDuration: 0
+    m_BlendInDuration: 0
+    m_BlendOutDuration: 0
+    m_MixInCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_MixOutCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_BlendInCurveMode: 0
+    m_BlendOutCurveMode: 0
+    m_ExposedParameterNames: []
+    m_AnimationCurves: {fileID: 0}
+    m_Recordable: 0
+    m_PostExtrapolationMode: 0
+    m_PreExtrapolationMode: 0
+    m_PostExtrapolationTime: 0
+    m_PreExtrapolationTime: 0
+    m_DisplayName: "A1 \u8239\u306E\u9060\u666F"
+  - m_Version: 1
+    m_Start: 31
+    m_ClipIn: 0
+    m_Asset: {fileID: 4515745960913528010}
+    m_Duration: 49
+    m_TimeScale: 1
+    m_ParentTrack: {fileID: -2758551945644528208}
+    m_EaseInDuration: 0
+    m_EaseOutDuration: 0
+    m_BlendInDuration: 0
+    m_BlendOutDuration: 0
+    m_MixInCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_MixOutCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_BlendInCurveMode: 0
+    m_BlendOutCurveMode: 0
+    m_ExposedParameterNames: []
+    m_AnimationCurves: {fileID: 0}
+    m_Recordable: 0
+    m_PostExtrapolationMode: 0
+    m_PreExtrapolationMode: 0
+    m_PostExtrapolationTime: 0
+    m_PreExtrapolationTime: 0
+    m_DisplayName: "A2 \u524D\u65B9\uFF08\u708E\u306E\u65B9\u3078\uFF09"
+  - m_Version: 1
+    m_Start: 80
+    m_ClipIn: 0
+    m_Asset: {fileID: -291957114907429847}
+    m_Duration: 23
+    m_TimeScale: 1
+    m_ParentTrack: {fileID: -2758551945644528208}
+    m_EaseInDuration: 0
+    m_EaseOutDuration: 0
+    m_BlendInDuration: 0
+    m_BlendOutDuration: 0
+    m_MixInCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_MixOutCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_BlendInCurveMode: 0
+    m_BlendOutCurveMode: 0
+    m_ExposedParameterNames: []
+    m_AnimationCurves: {fileID: 0}
+    m_Recordable: 0
+    m_PostExtrapolationMode: 0
+    m_PreExtrapolationMode: 0
+    m_PostExtrapolationTime: 0
+    m_PreExtrapolationTime: 0
+    m_DisplayName: "A3 \u30B9\u30A6\u30A9\u30FC\u30E0\uFF08\u5272\u308C\u305F\u96C6\u5149\u677F\uFF09"
+  - m_Version: 1
+    m_Start: 103
+    m_ClipIn: 0
+    m_Asset: {fileID: 6963063027279061949}
+    m_Duration: 24
+    m_TimeScale: 1
+    m_ParentTrack: {fileID: -2758551945644528208}
+    m_EaseInDuration: 0
+    m_EaseOutDuration: 0
+    m_BlendInDuration: 0
+    m_BlendOutDuration: 0
+    m_MixInCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_MixOutCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_BlendInCurveMode: 0
+    m_BlendOutCurveMode: 0
+    m_ExposedParameterNames: []
+    m_AnimationCurves: {fileID: 0}
+    m_Recordable: 0
+    m_PostExtrapolationMode: 0
+    m_PreExtrapolationMode: 0
+    m_PostExtrapolationTime: 0
+    m_PreExtrapolationTime: 0
+    m_DisplayName: "A4 \u5317\u6975\u3078\u306E\u30D3\u30FC\u30E0\uFF08\u9001\u96FB\u4E2D\u7D99\uFF09"
+  - m_Version: 1
+    m_Start: 127
+    m_ClipIn: 0
+    m_Asset: {fileID: 3771378511885095008}
+    m_Duration: 26
+    m_TimeScale: 1
+    m_ParentTrack: {fileID: -2758551945644528208}
+    m_EaseInDuration: 0
+    m_EaseOutDuration: 0
+    m_BlendInDuration: 0
+    m_BlendOutDuration: 0
+    m_MixInCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_MixOutCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_BlendInCurveMode: 0
+    m_BlendOutCurveMode: 0
+    m_ExposedParameterNames: []
+    m_AnimationCurves: {fileID: 0}
+    m_Recordable: 0
+    m_PostExtrapolationMode: 0
+    m_PreExtrapolationMode: 0
+    m_PostExtrapolationTime: 0
+    m_PreExtrapolationTime: 0
+    m_DisplayName: "A5 \u30CE\u30AF\u30C6\u30A3\u30B9\u306E\u4F4E\u7A7A"
+  - m_Version: 1
+    m_Start: 153
+    m_ClipIn: 0
+    m_Asset: {fileID: -5511837563123377985}
+    m_Duration: 41
+    m_TimeScale: 1
+    m_ParentTrack: {fileID: -2758551945644528208}
+    m_EaseInDuration: 0
+    m_EaseOutDuration: 0
+    m_BlendInDuration: 0
+    m_BlendOutDuration: 0
+    m_MixInCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_MixOutCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_BlendInCurveMode: 0
+    m_BlendOutCurveMode: 0
+    m_ExposedParameterNames: []
+    m_AnimationCurves: {fileID: 0}
+    m_Recordable: 0
+    m_PostExtrapolationMode: 0
+    m_PreExtrapolationMode: 0
+    m_PostExtrapolationTime: 0
+    m_PreExtrapolationTime: 0
+    m_DisplayName: "A6 \u30A4\u30B7\u30E5\u30A2\u306E\u4F4E\u7A7A"
+  - m_Version: 1
+    m_Start: 194
+    m_ClipIn: 0
+    m_Asset: {fileID: -5844592323804448791}
+    m_Duration: 35
+    m_TimeScale: 1
+    m_ParentTrack: {fileID: -2758551945644528208}
+    m_EaseInDuration: 0
+    m_EaseOutDuration: 0
+    m_BlendInDuration: 0
+    m_BlendOutDuration: 0
+    m_MixInCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_MixOutCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_BlendInCurveMode: 0
+    m_BlendOutCurveMode: 0
+    m_ExposedParameterNames: []
+    m_AnimationCurves: {fileID: 0}
+    m_Recordable: 0
+    m_PostExtrapolationMode: 0
+    m_PreExtrapolationMode: 0
+    m_PostExtrapolationTime: 0
+    m_PreExtrapolationTime: 0
+    m_DisplayName: "B1 \u30A2\u30B9\u30C6\u30EA\u30A2\u306E\u5168\u666F\uFF08\u7D22\u3068\u30EA\u30F3\u30B0\uFF09"
+  - m_Version: 1
+    m_Start: 229
+    m_ClipIn: 0
+    m_Asset: {fileID: 3694759100347863238}
+    m_Duration: 42
+    m_TimeScale: 1
+    m_ParentTrack: {fileID: -2758551945644528208}
+    m_EaseInDuration: 0
+    m_EaseOutDuration: 0
+    m_BlendInDuration: 0
+    m_BlendOutDuration: 0
+    m_MixInCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_MixOutCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_BlendInCurveMode: 0
+    m_BlendOutCurveMode: 0
+    m_ExposedParameterNames: []
+    m_AnimationCurves: {fileID: 0}
+    m_Recordable: 0
+    m_PostExtrapolationMode: 0
+    m_PreExtrapolationMode: 0
+    m_PostExtrapolationTime: 0
+    m_PreExtrapolationTime: 0
+    m_DisplayName: "B2 \u7740\u9678\u8247\u306E\u5206\u96E2\u3068\u30EA\u30F3\u30B0\u306E\u901A\u904E"
+  - m_Version: 1
+    m_Start: 271
+    m_ClipIn: 0
+    m_Asset: {fileID: 1327666605834059201}
+    m_Duration: 40
+    m_TimeScale: 1
+    m_ParentTrack: {fileID: -2758551945644528208}
+    m_EaseInDuration: 0
+    m_EaseOutDuration: 0
+    m_BlendInDuration: 0
+    m_BlendOutDuration: 0
+    m_MixInCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_MixOutCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_BlendInCurveMode: 0
+    m_BlendOutCurveMode: 0
+    m_ExposedParameterNames: []
+    m_AnimationCurves: {fileID: 0}
+    m_Recordable: 0
+    m_PostExtrapolationMode: 0
+    m_PreExtrapolationMode: 0
+    m_PostExtrapolationTime: 0
+    m_PreExtrapolationTime: 0
+    m_DisplayName: "B3 \u663C\u5074\u306E\u63A5\u8FD1\uFF08\u73FE\u5730 15 \u6642\uFF09"
+  - m_Version: 1
+    m_Start: 311
+    m_ClipIn: 0
+    m_Asset: {fileID: 4441082340631979098}
+    m_Duration: 38
+    m_TimeScale: 1
+    m_ParentTrack: {fileID: -2758551945644528208}
+    m_EaseInDuration: 0
+    m_EaseOutDuration: 0
+    m_BlendInDuration: 0
+    m_BlendOutDuration: 0
+    m_MixInCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_MixOutCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_BlendInCurveMode: 0
+    m_BlendOutCurveMode: 0
+    m_ExposedParameterNames: []
+    m_AnimationCurves: {fileID: 0}
+    m_Recordable: 0
+    m_PostExtrapolationMode: 0
+    m_PreExtrapolationMode: 0
+    m_PostExtrapolationTime: 0
+    m_PreExtrapolationTime: 0
+    m_DisplayName: "B4 \u5927\u6C17\u570F\u3078"
+  - m_Version: 1
+    m_Start: 349
+    m_ClipIn: 0
+    m_Asset: {fileID: 7912976900711993750}
+    m_Duration: 23
+    m_TimeScale: 1
+    m_ParentTrack: {fileID: -2758551945644528208}
+    m_EaseInDuration: 0
+    m_EaseOutDuration: 0
+    m_BlendInDuration: 0
+    m_BlendOutDuration: 0
+    m_MixInCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_MixOutCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_BlendInCurveMode: 0
+    m_BlendOutCurveMode: 0
+    m_ExposedParameterNames: []
+    m_AnimationCurves: {fileID: 0}
+    m_Recordable: 0
+    m_PostExtrapolationMode: 0
+    m_PreExtrapolationMode: 0
+    m_PostExtrapolationTime: 0
+    m_PreExtrapolationTime: 0
+    m_DisplayName: "B5 \u90FD\u5E02\u306E\u4E0A\u7A7A"
+  - m_Version: 1
+    m_Start: 372
+    m_ClipIn: 0
+    m_Asset: {fileID: 7894010906253296366}
+    m_Duration: 39
+    m_TimeScale: 1
+    m_ParentTrack: {fileID: -2758551945644528208}
+    m_EaseInDuration: 0
+    m_EaseOutDuration: 0
+    m_BlendInDuration: 0
+    m_BlendOutDuration: 0
+    m_MixInCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_MixOutCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_BlendInCurveMode: 0
+    m_BlendOutCurveMode: 0
+    m_ExposedParameterNames: []
+    m_AnimationCurves: {fileID: 0}
+    m_Recordable: 0
+    m_PostExtrapolationMode: 0
+    m_PreExtrapolationMode: 0
+    m_PostExtrapolationTime: 0
+    m_PreExtrapolationTime: 0
+    m_DisplayName: "C1 \u5CE1\u8C37\u3078\u5165\u308B"
+  - m_Version: 1
+    m_Start: 411
+    m_ClipIn: 0
+    m_Asset: {fileID: 4828814323642579534}
+    m_Duration: 31
+    m_TimeScale: 1
+    m_ParentTrack: {fileID: -2758551945644528208}
+    m_EaseInDuration: 0
+    m_EaseOutDuration: 0
+    m_BlendInDuration: 0
+    m_BlendOutDuration: 0
+    m_MixInCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_MixOutCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_BlendInCurveMode: 0
+    m_BlendOutCurveMode: 0
+    m_ExposedParameterNames: []
+    m_AnimationCurves: {fileID: 0}
+    m_Recordable: 0
+    m_PostExtrapolationMode: 0
+    m_PreExtrapolationMode: 0
+    m_PostExtrapolationTime: 0
+    m_PreExtrapolationTime: 0
+    m_DisplayName: "C2 \u5CE1\u8C37\u306E\u5217\u8ECA"
+  - m_Version: 1
+    m_Start: 442
+    m_ClipIn: 0
+    m_Asset: {fileID: -7815981937389976610}
+    m_Duration: 48
+    m_TimeScale: 1
+    m_ParentTrack: {fileID: -2758551945644528208}
+    m_EaseInDuration: 0
+    m_EaseOutDuration: 0
+    m_BlendInDuration: 0
+    m_BlendOutDuration: 0
+    m_MixInCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_MixOutCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_BlendInCurveMode: 0
+    m_BlendOutCurveMode: 0
+    m_ExposedParameterNames: []
+    m_AnimationCurves: {fileID: 0}
+    m_Recordable: 0
+    m_PostExtrapolationMode: 0
+    m_PreExtrapolationMode: 0
+    m_PostExtrapolationTime: 0
+    m_PreExtrapolationTime: 0
+    m_DisplayName: "C3 \u30B9\u30D1\u30A4\u30A2\u3078"
+  - m_Version: 1
+    m_Start: 490
+    m_ClipIn: 0
+    m_Asset: {fileID: 5749844131920380438}
+    m_Duration: 15
+    m_TimeScale: 1
+    m_ParentTrack: {fileID: -2758551945644528208}
+    m_EaseInDuration: 0
+    m_EaseOutDuration: 0
+    m_BlendInDuration: 0
+    m_BlendOutDuration: 0
+    m_MixInCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_MixOutCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_BlendInCurveMode: 0
+    m_BlendOutCurveMode: 0
+    m_ExposedParameterNames: []
+    m_AnimationCurves: {fileID: 0}
+    m_Recordable: 0
+    m_PostExtrapolationMode: 0
+    m_PreExtrapolationMode: 0
+    m_PostExtrapolationTime: 0
+    m_PreExtrapolationTime: 0
+    m_DisplayName: "C3 \u7740\u9678\uFF08\u767A\u7740\u53F0\u306E\u8107\uFF09"
+  - m_Version: 1
+    m_Start: 505
+    m_ClipIn: 0
+    m_Asset: {fileID: -1817581737977218255}
+    m_Duration: 49
+    m_TimeScale: 1
+    m_ParentTrack: {fileID: -2758551945644528208}
+    m_EaseInDuration: 0
+    m_EaseOutDuration: 0
+    m_BlendInDuration: 0
+    m_BlendOutDuration: 0
+    m_MixInCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_MixOutCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_BlendInCurveMode: 0
+    m_BlendOutCurveMode: 0
+    m_ExposedParameterNames: []
+    m_AnimationCurves: {fileID: 0}
+    m_Recordable: 0
+    m_PostExtrapolationMode: 0
+    m_PreExtrapolationMode: 0
+    m_PostExtrapolationTime: 0
+    m_PreExtrapolationTime: 0
+    m_DisplayName: "C4 \u767A\u7740\u53F0\u306B\u7ACB\u3064"
+  - m_Version: 1
+    m_Start: 554
+    m_ClipIn: 0
+    m_Asset: {fileID: -3016578666628817647}
+    m_Duration: 40
+    m_TimeScale: 1
+    m_ParentTrack: {fileID: -2758551945644528208}
+    m_EaseInDuration: 0
+    m_EaseOutDuration: 0
+    m_BlendInDuration: 0
+    m_BlendOutDuration: 0
+    m_MixInCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_MixOutCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_BlendInCurveMode: 0
+    m_BlendOutCurveMode: 0
+    m_ExposedParameterNames: []
+    m_AnimationCurves: {fileID: 0}
+    m_Recordable: 0
+    m_PostExtrapolationMode: 0
+    m_PreExtrapolationMode: 0
+    m_PostExtrapolationTime: 0
+    m_PreExtrapolationTime: 0
+    m_DisplayName: "D1 \u65E5\u6CA1\u306E\u7A7A\uFF08\u6771\u306E\u8D64\u3044\u5186\uFF09"
+  - m_Version: 1
+    m_Start: 594
+    m_ClipIn: 0
+    m_Asset: {fileID: -1210715602822535805}
+    m_Duration: 45
+    m_TimeScale: 1
+    m_ParentTrack: {fileID: -2758551945644528208}
+    m_EaseInDuration: 0
+    m_EaseOutDuration: 0
+    m_BlendInDuration: 0
+    m_BlendOutDuration: 0
+    m_MixInCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_MixOutCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    m_BlendInCurveMode: 0
+    m_BlendOutCurveMode: 0
+    m_ExposedParameterNames: []
+    m_AnimationCurves: {fileID: 0}
+    m_Recordable: 0
+    m_PostExtrapolationMode: 0
+    m_PreExtrapolationMode: 0
+    m_PostExtrapolationTime: 0
+    m_PreExtrapolationTime: 0
+    m_DisplayName: "D2 \u591C\u306E\u8857\u3078"
+  m_Markers:
+    m_Objects: []
+--- !u!114 &-1817581737977218255
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ce3ab381cf0e91047a7e2356a9e45ee4, type: 3}
+  m_Name: AsteriaStoryShotClip
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaStoryShotClip
+  m_Shot:
+    Name: "C4 \u767A\u7740\u53F0\u306B\u7ACB\u3064"
+    Start: 505
+    End: 554
+    CameraFrom:
+      Kind: 1
+      A: 0.261
+      B: 0.7
+      C: 901.7
+      Index: 0
+    CameraTo:
+      Kind: 1
+      A: 0.261
+      B: 0.7
+      C: 901.7
+      Index: 0
+    TargetFrom:
+      Kind: 1
+      A: 0.271
+      B: 0.694
+      C: 931.7
+      Index: 0
+    TargetTo:
+      Kind: 1
+      A: 0.271
+      B: 0.706
+      C: 931.7
+      Index: 0
+    Fov: 65
+    FovTo: 0
+    FovStart: 0
+    Sun: 1
+    AngularPan: 0
+    PanStart: 0
+    PanEnd: 1
+    MoveStart: 0
+    MoveEnd: 1
+    Lander: 4
+--- !u!114 &-1210715602822535805
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ce3ab381cf0e91047a7e2356a9e45ee4, type: 3}
+  m_Name: AsteriaStoryShotClip
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaStoryShotClip
+  m_Shot:
+    Name: "D2 \u591C\u306E\u8857\u3078"
+    Start: 594
+    End: 639
+    CameraFrom:
+      Kind: 9
+      A: 0
+      B: 901.7
+      C: 3.35
+      Index: 0
+    CameraTo:
+      Kind: 9
+      A: 0
+      B: 1.7
+      C: 3.35
+      Index: 0
+    TargetFrom:
+      Kind: 1
+      A: 0.265
+      B: 0.712
+      C: 1351.7
+      Index: 0
+    TargetTo:
+      Kind: 9
+      A: 0
+      B: 1.7
+      C: 150
+      Index: 0
+    Fov: 65
+    FovTo: 0
+    FovStart: 0
+    Sun: 3
+    AngularPan: 1
+    PanStart: 0
+    PanEnd: 0.13333333333333333
+    MoveStart: 0.06666666666666667
+    MoveEnd: 0.9111111111111111
+    Lander: 4
+--- !u!114 &-291957114907429847
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ce3ab381cf0e91047a7e2356a9e45ee4, type: 3}
+  m_Name: AsteriaStoryShotClip
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaStoryShotClip
+  m_Shot:
+    Name: "A3 \u30B9\u30A6\u30A9\u30FC\u30E0\uFF08\u5272\u308C\u305F\u96C6\u5149\u677F\uFF09"
+    Start: 80
+    End: 103
+    CameraFrom:
+      Kind: 5
+      A: 110000
+      B: 90000
+      C: -130000
+      Index: -1
+    CameraTo:
+      Kind: 5
+      A: 40000
+      B: 35000
+      C: -50000
+      Index: -1
+    TargetFrom:
+      Kind: 5
+      A: 0
+      B: 0
+      C: 0
+      Index: -1
+    TargetTo:
+      Kind: 5
+      A: 0
+      B: 0
+      C: 0
+      Index: -1
+    Fov: 60
+    FovTo: 0
+    FovStart: 0
+    Sun: 0
+    AngularPan: 0
+    PanStart: 0
+    PanEnd: 1
+    MoveStart: 0
+    MoveEnd: 1
+    Lander: 0
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bfda56da833e2384a9677cd3c976a436, type: 3}
+  m_Name: AsteriaStory
+  m_EditorClassIdentifier: Unity.Timeline::UnityEngine.Timeline.TimelineAsset
+  m_Version: 0
+  m_Tracks:
+  - {fileID: -2758551945644528208}
+  m_FixedDuration: 0
+  m_EditorSettings:
+    m_Framerate: 60
+    m_ScenePreview: 1
+  m_DurationMode: 0
+  m_MarkerTrack: {fileID: 0}
+--- !u!114 &1327666605834059201
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ce3ab381cf0e91047a7e2356a9e45ee4, type: 3}
+  m_Name: AsteriaStoryShotClip
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaStoryShotClip
+  m_Shot:
+    Name: "B3 \u663C\u5074\u306E\u63A5\u8FD1\uFF08\u73FE\u5730 15 \u6642\uFF09"
+    Start: 271
+    End: 311
+    CameraFrom:
+      Kind: 0
+      A: 6
+      B: 6
+      C: 16000000
+      Index: 0
+    CameraTo:
+      Kind: 1
+      A: 4
+      B: 3
+      C: 1200000
+      Index: 0
+    TargetFrom:
+      Kind: 0
+      A: 2
+      B: 2
+      C: 6500000
+      Index: 0
+    TargetTo:
+      Kind: 2
+      A: 1.2
+      B: 1.4
+      C: 0
+      Index: 0
+    Fov: 60
+    FovTo: 0
+    FovStart: 0
+    Sun: 0
+    AngularPan: 0
+    PanStart: 0
+    PanEnd: 1
+    MoveStart: 0
+    MoveEnd: 1
+    Lander: 3
+--- !u!114 &3694759100347863238
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ce3ab381cf0e91047a7e2356a9e45ee4, type: 3}
+  m_Name: AsteriaStoryShotClip
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaStoryShotClip
+  m_Shot:
+    Name: "B2 \u7740\u9678\u8247\u306E\u5206\u96E2\u3068\u30EA\u30F3\u30B0\u306E\u901A\u904E"
+    Start: 229
+    End: 271
+    CameraFrom:
+      Kind: 3
+      A: 45
+      B: -6
+      C: -85
+      Index: 0
+    CameraTo:
+      Kind: 3
+      A: 45
+      B: -60
+      C: -85
+      Index: 0
+    TargetFrom:
+      Kind: 3
+      A: 0
+      B: -40
+      C: -56
+      Index: 0
+    TargetTo:
+      Kind: 0
+      A: 0
+      B: 0
+      C: 0
+      Index: 0
+    Fov: 60
+    FovTo: 0
+    FovStart: 0
+    Sun: 0
+    AngularPan: 1
+    PanStart: 0.3
+    PanEnd: 0.75
+    MoveStart: 0
+    MoveEnd: 1
+    Lander: 2
+--- !u!114 &3771378511885095008
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ce3ab381cf0e91047a7e2356a9e45ee4, type: 3}
+  m_Name: AsteriaStoryShotClip
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaStoryShotClip
+  m_Shot:
+    Name: "A5 \u30CE\u30AF\u30C6\u30A3\u30B9\u306E\u4F4E\u7A7A"
+    Start: 127
+    End: 153
+    CameraFrom:
+      Kind: 7
+      A: -4.5
+      B: 80
+      C: 30000
+      Index: 1
+    CameraTo:
+      Kind: 7
+      A: 4.5
+      B: 80
+      C: 30000
+      Index: 1
+    TargetFrom:
+      Kind: 7
+      A: 1.7999999999999998
+      B: 80
+      C: 25000
+      Index: 1
+    TargetTo:
+      Kind: 7
+      A: 10.8
+      B: 80
+      C: 25000
+      Index: 1
+    Fov: 70
+    FovTo: 0
+    FovStart: 0
+    Sun: 0
+    AngularPan: 0
+    PanStart: 0
+    PanEnd: 1
+    MoveStart: 0
+    MoveEnd: 1
+    Lander: 0
+--- !u!114 &4441082340631979098
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ce3ab381cf0e91047a7e2356a9e45ee4, type: 3}
+  m_Name: AsteriaStoryShotClip
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaStoryShotClip
+  m_Shot:
+    Name: "B4 \u5927\u6C17\u570F\u3078"
+    Start: 311
+    End: 349
+    CameraFrom:
+      Kind: 1
+      A: 4
+      B: 3
+      C: 1200000
+      Index: 0
+    CameraTo:
+      Kind: 1
+      A: 1.8
+      B: 1.6
+      C: 140000
+      Index: 0
+    TargetFrom:
+      Kind: 2
+      A: 1.2
+      B: 1.4
+      C: 0
+      Index: 0
+    TargetTo:
+      Kind: 2
+      A: 0.7
+      B: 1
+      C: 0
+      Index: 0
+    Fov: 70
+    FovTo: 0
+    FovStart: 0
+    Sun: 0
+    AngularPan: 0
+    PanStart: 0
+    PanEnd: 1
+    MoveStart: 0
+    MoveEnd: 1
+    Lander: 3
+--- !u!114 &4515745960913528010
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ce3ab381cf0e91047a7e2356a9e45ee4, type: 3}
+  m_Name: AsteriaStoryShotClip
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaStoryShotClip
+  m_Shot:
+    Name: "A2 \u524D\u65B9\uFF08\u708E\u306E\u65B9\u3078\uFF09"
+    Start: 31
+    End: 80
+    CameraFrom:
+      Kind: 3
+      A: 30
+      B: 18
+      C: -190
+      Index: 0
+    CameraTo:
+      Kind: 3
+      A: 26
+      B: 12
+      C: -80
+      Index: 0
+    TargetFrom:
+      Kind: 3
+      A: 0
+      B: 0
+      C: 100000
+      Index: 0
+    TargetTo:
+      Kind: 3
+      A: 0
+      B: 0
+      C: 100000
+      Index: 0
+    Fov: 65
+    FovTo: 0
+    FovStart: 0
+    Sun: 0
+    AngularPan: 0
+    PanStart: 0
+    PanEnd: 1
+    MoveStart: 0
+    MoveEnd: 1
+    Lander: 1
+--- !u!114 &4828814323642579534
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ce3ab381cf0e91047a7e2356a9e45ee4, type: 3}
+  m_Name: AsteriaStoryShotClip
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaStoryShotClip
+  m_Shot:
+    Name: "C2 \u5CE1\u8C37\u306E\u5217\u8ECA"
+    Start: 411
+    End: 442
+    CameraFrom:
+      Kind: 2
+      A: 0.55
+      B: 1.5
+      C: -3300
+      Index: 0
+    CameraTo:
+      Kind: 2
+      A: 0.82
+      B: 2
+      C: -3600
+      Index: 0
+    TargetFrom:
+      Kind: 2
+      A: 0.9
+      B: 2.15
+      C: -3900
+      Index: 0
+    TargetTo:
+      Kind: 2
+      A: 1.1
+      B: 2.6
+      C: -3800
+      Index: 0
+    Fov: 65
+    FovTo: 0
+    FovStart: 0
+    Sun: 0
+    AngularPan: 0
+    PanStart: 0
+    PanEnd: 1
+    MoveStart: 0
+    MoveEnd: 1
+    Lander: 3
+--- !u!114 &5749844131920380438
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ce3ab381cf0e91047a7e2356a9e45ee4, type: 3}
+  m_Name: AsteriaStoryShotClip
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaStoryShotClip
+  m_Shot:
+    Name: "C3 \u7740\u9678\uFF08\u767A\u7740\u53F0\u306E\u8107\uFF09"
+    Start: 490
+    End: 505
+    CameraFrom:
+      Kind: 2
+      A: 0.26091000000000003
+      B: 0.6997399999999999
+      C: 903.2
+      Index: 0
+    CameraTo:
+      Kind: 2
+      A: 0.26091000000000003
+      B: 0.6997399999999999
+      C: 903.2
+      Index: 0
+    TargetFrom:
+      Kind: 2
+      A: 0.26091000000000003
+      B: 0.7
+      C: 912
+      Index: 0
+    TargetTo:
+      Kind: 2
+      A: 0.26091000000000003
+      B: 0.7
+      C: 912
+      Index: 0
+    Fov: 55
+    FovTo: 0
+    FovStart: 0
+    Sun: 0
+    AngularPan: 0
+    PanStart: 0
+    PanEnd: 1
+    MoveStart: 0
+    MoveEnd: 1
+    Lander: 4
+--- !u!114 &6963063027279061949
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ce3ab381cf0e91047a7e2356a9e45ee4, type: 3}
+  m_Name: AsteriaStoryShotClip
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaStoryShotClip
+  m_Shot:
+    Name: "A4 \u5317\u6975\u3078\u306E\u30D3\u30FC\u30E0\uFF08\u9001\u96FB\u4E2D\u7D99\uFF09"
+    Start: 103
+    End: 127
+    CameraFrom:
+      Kind: 8
+      A: -26000
+      B: 15000
+      C: 0
+      Index: 0
+    CameraTo:
+      Kind: 8
+      A: -26000
+      B: 15000
+      C: 0
+      Index: 0
+    TargetFrom:
+      Kind: 8
+      A: 0
+      B: 0
+      C: 0
+      Index: 0
+    TargetTo:
+      Kind: 0
+      A: 0
+      B: 0
+      C: 0
+      Index: 0
+    Fov: 60
+    FovTo: 1.6
+    FovStart: 0.3333333333333333
+    Sun: 0
+    AngularPan: 1
+    PanStart: 0.3333333333333333
+    PanEnd: 0.875
+    MoveStart: 0
+    MoveEnd: 1
+    Lander: 0
+--- !u!114 &7894010906253296366
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ce3ab381cf0e91047a7e2356a9e45ee4, type: 3}
+  m_Name: AsteriaStoryShotClip
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaStoryShotClip
+  m_Shot:
+    Name: "C1 \u5CE1\u8C37\u3078\u5165\u308B"
+    Start: 372
+    End: 411
+    CameraFrom:
+      Kind: 1
+      A: 0.18
+      B: 0.62
+      C: 2500
+      Index: 0
+    CameraTo:
+      Kind: 2
+      A: 0.55
+      B: 1.5
+      C: -1900
+      Index: 0
+    TargetFrom:
+      Kind: 2
+      A: 0.45
+      B: 1.3
+      C: -3500
+      Index: 0
+    TargetTo:
+      Kind: 2
+      A: 0.9
+      B: 2.3
+      C: -3600
+      Index: 0
+    Fov: 70
+    FovTo: 0
+    FovStart: 0
+    Sun: 0
+    AngularPan: 0
+    PanStart: 0
+    PanEnd: 1
+    MoveStart: 0
+    MoveEnd: 1
+    Lander: 3
+--- !u!114 &7912976900711993750
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ce3ab381cf0e91047a7e2356a9e45ee4, type: 3}
+  m_Name: AsteriaStoryShotClip
+  m_EditorClassIdentifier: Omni.Asteria.Runtime::Omni.Asteria.AsteriaStoryShotClip
+  m_Shot:
+    Name: "B5 \u90FD\u5E02\u306E\u4E0A\u7A7A"
+    Start: 349
+    End: 372
+    CameraFrom:
+      Kind: 1
+      A: 1.8
+      B: 1.6
+      C: 140000
+      Index: 0
+    CameraTo:
+      Kind: 1
+      A: 0.7
+      B: 0.9
+      C: 9000
+      Index: 0
+    TargetFrom:
+      Kind: 2
+      A: 0.4
+      B: 0.7
+      C: 0
+      Index: 0
+    TargetTo:
+      Kind: 2
+      A: 0.3
+      B: 0.6
+      C: 0
+      Index: 0
+    Fov: 70
+    FovTo: 0
+    FovStart: 0
+    Sun: 0
+    AngularPan: 0
+    PanStart: 0
+    PanEnd: 1
+    MoveStart: 0
+    MoveEnd: 1
+    Lander: 3

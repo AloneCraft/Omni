@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.Timeline;
 using L=Omni.Logical;
 
 namespace Omni.Asteria{
@@ -37,6 +38,11 @@ namespace Omni.Asteria{
         [SerializeField]private AsteriaLander m_Lander;
         [SerializeField]private AsteriaRelay m_Relay;
         [SerializeField]private L.Transform m_Viewer;
+        [Tooltip("物語の Timeline(ショットの並びの正本。クリップ 1 本が 1 ショット)。クリップを動かす・伸ばす・値を直すと物語が変わる。無い・不正なら物語は始まらない。")]
+        [SerializeField]private TimelineAsset m_StoryTimeline;
+        /// <summary>物語の Timeline(ショットの並びの正本)。</summary>
+        public TimelineAsset StoryTimeline{get=>this.m_StoryTimeline;set=>this.m_StoryTimeline=value;}
+        private bool storyLoaded;
 
         /// <summary>
         /// 係留中の着陸艇の位置（船の局所座標: 下 = 惑星の側へ DockDistance m、前後は Z = DockZ。船の胴は半径 10.8 m 以下の区間なので、屋根を胴へ向けて 0.15 m 離す。着陸艇の高さ 4.7 m）。
@@ -70,6 +76,23 @@ namespace Omni.Asteria{
             this.m_Shading=shading;this.m_Narration=narration;this.m_Ship=ship;this.m_FreeCamera=freeCamera;this.m_Viewer=viewer;this.m_Swarm=swarm;this.m_Lander=lander;this.m_Relay=relay;
         }
 
+        /// <summary>
+        /// 物語の Timeline のアセットからショットの並びを読み、使う(<see cref="AsteriaStoryTimeline.TryUse"/>)。他の部品(BGM・Web の準備)も同じ並びを読むので、Awake で読む。
+        /// 無い・不正なら、エラーを出して物語を始めない(コードの表へ戻らない)。
+        /// </summary>
+        private void Awake(){this.LoadStory();}
+
+        /// <summary>ショットの並びをアセットから読み直す(読めたら true)。</summary>
+        public bool LoadStory(){
+            this.storyLoaded=false;
+            if(!AsteriaStoryShotTrack.TryRead(this.m_StoryTimeline,out AsteriaStoryShot[] shots,out string error)||!AsteriaStoryTimeline.TryUse(shots,out error)){
+                Debug.LogError("[Asteria] 物語の Timeline を使えないので、物語を始めません: "+error,this);
+                return false;
+            }
+            this.storyLoaded=true;
+            return true;
+        }
+
         private void Start(){
             if(this.m_Shading==null||this.m_Viewer==null){
                 Debug.LogError("[Asteria] 物語の進行の参照が不足しています。AsteriaSceneBuilder を実行してください。");
@@ -84,7 +107,7 @@ namespace Omni.Asteria{
 
         /// <summary>物語の時刻 from 秒から、語りと一緒に始める。</summary>
         public bool PlayFrom(double from){
-            if(this.height==null){return false;}
+            if(this.height==null||!this.storyLoaded){return false;}
             if(this.m_Narration!=null&&!this.m_Narration.PlayFrom(from)){return false;}
             this.active=true;this.ended=false;
             // 歩行のままだと、次の入力で今のカメラが通りへ写されるので、飛行へ戻しておく（物語の間はカメラを物語が置く）
@@ -117,7 +140,7 @@ namespace Omni.Asteria{
 
         /// <summary>時刻 time（物語の秒）のカメラの姿勢を置き、ショットが替わっていれば主星の時刻を替える（声は鳴らさない。撮影の確認用にも使う）。</summary>
         public void ApplyAt(double time){
-            if(this.height==null){return;}
+            if(this.height==null||!this.storyLoaded){return;}
             AsteriaStoryShot shot=AsteriaStoryTimeline.ShotAt(time,out double fraction);
             double move=Math.Clamp((fraction-shot.MoveStart)/Math.Max(1e-9,shot.MoveEnd-shot.MoveStart),0,1);
             double t=move*move*(3-2*move);

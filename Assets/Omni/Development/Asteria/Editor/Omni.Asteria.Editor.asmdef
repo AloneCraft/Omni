@@ -3,6 +3,7 @@
     "rootNamespace": "Omni.Asteria.Editor",
     "references": [
         "Omni.Asteria.Runtime",
+        "Unity.Timeline",
         "Omni.VirtualGeometry.Editor",
         "Omni.VirtualGeometry.Runtime",
         "Radial.Runtime",

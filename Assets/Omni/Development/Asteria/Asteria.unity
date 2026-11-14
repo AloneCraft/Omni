@@ -1445,18 +1445,29 @@ MonoBehaviour:
   m_EditorClassIdentifier: Omni.VirtualGeometry.Runtime::VirtualGeometry.World.PlanetHeightTerrainSource
   material: {fileID: 0}
   poolCapacity: 2048
-  maximumDrawSlots: 1536
   generationBudget: 32
   enableFrustumCulling: 1
   enableOcclusionCulling: 1
+  lodBudgetMode: 0
+  lodBudgetSignals: 7
+  indexedTerrain: 0
+  gpuTerrainRecords: 0
+  geomorph: 0
   targetPixels: 2
   hysteresis: 0.1
   maximumLevel: 16
   skirtQuads: 2
   horizonCulling: 1
+  errorMetric: 1
+  minimumGrazingSine: 0.1
+  gpuGenerationShader: {fileID: 0}
+  maximumGpuInFlightCells: 256
+  packedTerrain: 0
+  exactTerrainSlots: 1024
   radius: 1737400
   heightShiftThreshold: 1024
   buildMillisecondsPerFrame: 4
+  gridQuads: 64
   workerCount: 6
 --- !u!1 &1175715605
 GameObject:
@@ -1655,18 +1666,29 @@ MonoBehaviour:
   m_EditorClassIdentifier: Omni.VirtualGeometry.Runtime::VirtualGeometry.World.PlanetHeightTerrainSource
   material: {fileID: 0}
   poolCapacity: 2048
-  maximumDrawSlots: 1536
   generationBudget: 32
   enableFrustumCulling: 1
   enableOcclusionCulling: 1
+  lodBudgetMode: 0
+  lodBudgetSignals: 7
+  indexedTerrain: 0
+  gpuTerrainRecords: 0
+  geomorph: 0
   targetPixels: 2
   hysteresis: 0.1
   maximumLevel: 16
   skirtQuads: 2
   horizonCulling: 1
+  errorMetric: 1
+  minimumGrazingSine: 0.1
+  gpuGenerationShader: {fileID: 0}
+  maximumGpuInFlightCells: 256
+  packedTerrain: 0
+  exactTerrainSlots: 1024
   radius: 1737400
   heightShiftThreshold: 1024
   buildMillisecondsPerFrame: 4
+  gridQuads: 64
   workerCount: 6
 --- !u!1 &1233351772
 GameObject:
@@ -1680,6 +1702,7 @@ GameObject:
   - component: {fileID: 1233351776}
   - component: {fileID: 1233351775}
   - component: {fileID: 1233351774}
+  - component: {fileID: 1233351777}
   m_Layer: 0
   m_Name: StoryDirector
   m_TagString: Untagged
@@ -1722,6 +1745,7 @@ MonoBehaviour:
   m_Lander: {fileID: 621499773}
   m_Relay: {fileID: 1175715607}
   m_Viewer: {fileID: 312489529}
+  m_StoryTimeline: {fileID: 11400000, guid: d9860e4cba86c6348abbab345dfbfdd4, type: 2}
 --- !u!114 &1233351775
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1757,6 +1781,25 @@ MonoBehaviour:
   m_ScaleX: 000000000000000000000000010000000000000000000000q
   m_ScaleY: 000000000000000000000000010000000000000000000000q
   m_ScaleZ: 000000000000000000000000010000000000000000000000q
+--- !u!320 &1233351777
+PlayableDirector:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1233351772}
+  m_Enabled: 1
+  serializedVersion: 3
+  m_PlayableAsset: {fileID: 11400000, guid: d9860e4cba86c6348abbab345dfbfdd4, type: 2}
+  m_InitialState: 0
+  m_WrapMode: 2
+  m_DirectorUpdateMode: 3
+  m_InitialTime: 0
+  m_SceneBindings:
+  - key: {fileID: -2758551945644528208, guid: d9860e4cba86c6348abbab345dfbfdd4, type: 2}
+    value: {fileID: 1233351774}
+  m_ExposedReferences:
+    m_References: []
 --- !u!1 &1265772237
 GameObject:
   m_ObjectHideFlags: 0
@@ -1869,18 +1912,29 @@ MonoBehaviour:
   m_EditorClassIdentifier: Omni.VirtualGeometry.Runtime::VirtualGeometry.World.PlanetHeightTerrainSource
   material: {fileID: 0}
   poolCapacity: 2048
-  maximumDrawSlots: 1536
   generationBudget: 32
   enableFrustumCulling: 1
   enableOcclusionCulling: 1
+  lodBudgetMode: 0
+  lodBudgetSignals: 7
+  indexedTerrain: 0
+  gpuTerrainRecords: 0
+  geomorph: 0
   targetPixels: 2
   hysteresis: 0.1
   maximumLevel: 16
   skirtQuads: 2
   horizonCulling: 1
+  errorMetric: 1
+  minimumGrazingSine: 0.1
+  gpuGenerationShader: {fileID: 0}
+  maximumGpuInFlightCells: 256
+  packedTerrain: 0
+  exactTerrainSlots: 1024
   radius: 1737400
   heightShiftThreshold: 1024
   buildMillisecondsPerFrame: 4
+  gridQuads: 64
   workerCount: 6
 --- !u!1 &1331952021
 GameObject:

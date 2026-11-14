@@ -288,6 +288,8 @@ namespace Omni.Asteria.Editor{
                 return "refreshed; compiling="+EditorApplication.isCompiling;
             }
             if(text=="build"){return AsteriaSceneBuilder.Build();}
+            // 物語の Timeline のアセット(ショットの並びの正本)を用意し、開いている Asteria.unity の監督クラスへ結んで保存する(Scene の全体は作り直さない)。
+            if(text=="story-timeline"){return AsteriaStoryTimelineAuthoring.BindOpenScene();}
             // テクスチャを入れ替えた後の材質の更新（キットのカタログと材質、移民船の材質。メッシュは焼き直さない）
             if(text=="kitcatalog"){
                 AsteriaKitCatalog catalog=AsteriaKitCatalogBuilder.BuildMaster();
