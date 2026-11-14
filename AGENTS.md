@@ -77,6 +77,18 @@ You are a professional assistant. You must conduct all interactions, explanation
 - 通常反復では変更経路に最も近い短時間 Gate を優先する。対象 Gate は `Tools/Invoke-OmniOpenEditorCommand.ps1` の既存コマンドから選ぶ。例: `run-editmode-tests`、`run-logical-projection-regression-test`、`run-interaction-stage-tests`、`run-brg-resident-regression-tests`、`run-galaxy-interaction-regression-tests`。
 - Manager 全回帰、Galaxy 総合、Player Build、可視 Player の 1,000 フレーム性能計測は、マイルストーンまたは最終受入時に限定する。既知の件数・性能値は恒久的な合格閾値ではなく、現時点の検証例として扱う。
 
+### Console のエラーと警告
+
+- コンパイル、Refresh、テスト、Play、Scene の開閉、資産の取り込みの後は、毎回 Console に出たエラーと警告を確かめる。テストの合格や `Tundra build success` だけで終わらせない。
+- 読む場所は `Logs/Editor.log`（Editor の Console と同じ内容）。操作の前の行数を控え、それより後に出た `error`／`Exception`／`warning`／`Shader warning`／`Shader error` を読む。Play 中の実行時のエラーと、Edit Mode の描画（Scene View・Game View の再描画）のエラーも含める。
+- 見つけたものは次の 3 つに分ける。
+  - 今回の変更が原因: 根本原因を直してから完了とする。
+  - 変更の前からある: 発生条件・件数・場所を報告し、直すかどうかを利用者に確認する。黙って放置しない。
+  - Unity・環境に由来（ライセンスの通信、パッケージの既知の警告など）: 由来を確かめた根拠と一緒に報告する。
+- 抑止・非表示・`Debug.unityLogger` の無効化・ログの絞り込みで、エラーや警告を見えなくしない。
+- 同じエラーが毎フレーム出続けるとき（描画の途中の例外など）は、最初の 1 件の原因を直す。後に続く連鎖のエラー（URP の Job の未完了など）を別の不具合として扱わない。
+- 最終報告には、確かめた範囲（どの操作の後のログか）と、残っているエラー・警告の件数と分類を書く。
+
 ### 総合受入・証跡・既知警告
 
 - Galaxy 総合受入には `Tools/Invoke-OmniGalaxyFull.ps1` を使用する。Run ID ごとの `TestResults/GalaxyFull/<RunId>/galaxy-full.json` を正本とし、結果 JSON、結果 XML、GPU Capture、Player ログ、性能 JSON を同じ Run ID に対応付けて残す。
