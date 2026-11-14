@@ -36,7 +36,7 @@ MonoBehaviour:
   m_FlightMaxFrameDeltaSeconds: 0.25
   m_ApproachStepMultiplier: 1.0526316
   m_TrackballOrbitEnabled: 1
-  m_LookRotationBasis: 1
+  m_LookRotationBasis: 0
   m_LookInvertHorizontal: 0
   m_LookInvertVertical: 0
   m_GridMinPixelSpacing: 8
