@@ -308,7 +308,7 @@ namespace Omni.Editor.Manager.Radial
             {
                 result.Text = spatialMapping.Text;
             }
-            // 交点方式(面と視線の交点)の SubShader を、位置補間方式の SubShader の前に足す(読めない環境は位置補間方式に戻る)。
+            // 交点方式(面と視線の交点)の SubShader を、奥行き対数補間の SubShader の前に足す(読めない環境は奥行き対数補間に戻る)。
             result.Text = HlslRadialFacePlaneRewrite.AddFacePlaneSubShaders(result.Text);
             string beforeInlineDepth = result.Text;
             result.Text = HlslInlineDepthRewrite.Apply(beforeInlineDepth);

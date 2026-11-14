@@ -105,10 +105,10 @@ namespace Omni.Verification.Editor
                     "Row 2: same as left. The mesh data's step is the limit; measuring in object space does not help"),
                 ("段 3: 視点の近くを通る長い三角形は、OmniNearPatch が CPU で視点の近くの部分を小さな Mesh に作り直して描くので、" +
                     "10¹² m 以上の傾けた柱も描かれる(見本との差: 既定の視点 17% → 6.1%、4 m 先の 10⁹ m 38% → 8.8%)。" +
-                    "barycentrics の無い環境(WebGPU・Metal)では位置補間方式で描く",
+                    "barycentrics の無い環境(WebGPU・Metal)では奥行き対数補間で描く",
                     "Row 3: OmniNearPatch rebuilds the part of long triangles near the viewpoint as a small mesh on the CPU, so tilted pillars " +
                     "of 10^12 m and longer are drawn (difference to the reference at the default view: 17% to 6.1%; 10^9 m at 4 m: 38% to 8.8%). " +
-                    "Without barycentrics (WebGPU, Metal) the interpolation method is used"),
+                    "Without barycentrics (WebGPU, Metal) logarithmic depth interpolation is used"),
             },
         };
 

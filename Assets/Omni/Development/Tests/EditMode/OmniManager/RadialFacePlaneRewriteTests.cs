@@ -14,7 +14,7 @@ namespace Omni.Editor.Manager.Tests
         private static string ReadSidecar(string target)
         {
             string path = HlslSidecarMaterializer.DestinationPathFor(target);
-            Assume.That(File.Exists(path), Is.True, "位置補間方式の写しがまだ作られていない: " + path);
+            Assume.That(File.Exists(path), Is.True, "奥行き対数補間の写しがまだ作られていない: " + path);
             return File.ReadAllText(path);
         }
 
@@ -62,7 +62,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(result.Text, Is.EqualTo(source));
         }
 
-        /// <summary>目印が無い写しは失敗にする(黙って位置補間方式に戻さない)。</summary>
+        /// <summary>目印が無い写しは失敗にする(黙って奥行き対数補間に戻さない)。</summary>
         [Test]
         public void FailsWhenMarkersAreMissing()
         {
@@ -72,7 +72,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// Radial 用の Lit で、交点方式の SubShader が位置補間方式の SubShader の前に足され、位置補間方式の SubShader は元のまま残る。
+        /// Radial 用の Lit で、交点方式の SubShader が奥行き対数補間の SubShader の前に足され、奥行き対数補間の SubShader は元のまま残る。
         /// 交点方式の SubShader だけが写しを読み、DXC と barycentrics を指定する。
         /// </summary>
         [Test]
@@ -105,7 +105,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(Regex.Matches(patched, "#pragma use_dxc").Count, Is.EqualTo(
                 Regex.Matches(patched, Regex.Escape(HlslRadialFacePlaneRewrite.FacePlaneRoot)).Count +
                 Regex.Matches(patched, "#define OMNI_FACE_PLANE_PICKING 1").Count));
-            Assert.That(patched, Does.Contain(original.Substring(original.IndexOf("SubShader", System.StringComparison.Ordinal))), "位置補間方式の SubShader は元のまま");
+            Assert.That(patched, Does.Contain(original.Substring(original.IndexOf("SubShader", System.StringComparison.Ordinal))), "奥行き対数補間の SubShader は元のまま");
             // 選択の Pass も交点方式で奥行きを作る。
             Assert.That(patched, Does.Contain("#define OMNI_FACE_PLANE_PICKING 1"));
             // 交点方式の SubShader にだけ、ピッカーが方式を見分けるタグが付く。

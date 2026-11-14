@@ -11,7 +11,7 @@ namespace Omni.Editor.Manager.Hlsl
     /// Radial の奥行き・照明の位置・模様を、補間した位置ではなく「面と視線の交点」から作る写し(交点方式)を作ります。
     /// 設計: Docs/refactoring-designs/20261113-1500-radial-face-plane-depth.md(段階 2)。
     /// <para>
-    /// 位置補間方式は頂点の位置を GPU に三角形の中で補間させ、画素で位置を戻して奥行き(SV_Depth)を書きます。式は正しいが、
+    /// 奥行き対数補間は頂点の位置を GPU に三角形の中で補間させ、画素で位置を戻して奥行き(SV_Depth)を書きます。式は正しいが、
     /// 三角形が長い(例: 500 km のケーブルの途中、横 12 m から見る)と補間の桁が足りず、奥行きが崩れて手前の物の上に描かれます。
     /// 交点方式は、頂点の値を補間なし(nointerpolation)で渡し、画素シェーダーが 3 頂点の値を読んで(GetAttributeAtVertex)交点を求めます
     /// (<c>RadialFacePlane.hlsl</c>)。DXC と Shader Model 6.1 の barycentrics が要ります。
@@ -19,12 +19,12 @@ namespace Omni.Editor.Manager.Hlsl
     /// <para>
     /// 目印は、深度の書き換え(<see cref="HlslRadialDepthRewrite"/>)が自分で入れた行です(<c>omniDepthPositionOS</c> の宣言・代入、
     /// <c>OmniRadialLogicalNearRasterClip</c>、<c>OmniRadialResolveFragmentDepth</c>)。元の URP の書き方には頼りません。
-    /// 目印が見つからない写しは失敗にします(黙って位置補間方式に戻さない)。
+    /// 目印が見つからない写しは失敗にします(黙って奥行き対数補間に戻さない)。
     /// </para>
     /// <para>
     /// 写しは別のパス(<see cref="DestinationPathFor"/>)へ置き、<see cref="AddFacePlaneSubShaders"/> が Radial 用シェーダーの
     /// SubShader を複製して、先頭の SubShader だけがこの写しを読むようにします。3 頂点の値を読めない環境(WebGPU、古い GPU)では
-    /// Unity が先頭の SubShader を使えないので、2 つ目(位置補間方式)が選ばれます。
+    /// Unity が先頭の SubShader を使えないので、2 つ目(奥行き対数補間)が選ばれます。
     /// </para>
     /// </summary>
     internal static class HlslRadialFacePlaneRewrite
@@ -91,7 +91,7 @@ namespace Omni.Editor.Manager.Hlsl
         private static readonly Regex s_ReconstructView = new Regex(
             @"OmniRadialReconstructLogicalViewDirection\(\s*input\.omniDepthPositionOS\s*\)");
 
-        /// <summary>位置補間方式の写し(深度の書き換えまで済んだもの)から、交点方式の写しを作ります。対象外はそのまま返します。</summary>
+        /// <summary>奥行き対数補間の写し(深度の書き換えまで済んだもの)から、交点方式の写しを作ります。対象外はそのまま返します。</summary>
         internal static HlslSidecarMaterializer.MaterializeResult Apply(string source, string logicalPath)
         {
             if (!IsTarget(logicalPath)) return new HlslSidecarMaterializer.MaterializeResult { Text = source };
@@ -151,7 +151,7 @@ namespace Omni.Editor.Manager.Hlsl
             {
                 vertex.Append("#if defined(OMNI_FACE_HAS_").Append(member).Append(")\n");
                 vertex.Append(vi).Append("    output.omniFace_").Append(member).Append(" = output.").Append(member).Append(";\n");
-                // 位置補間方式が同次の重みを掛けた値は、重みで割って元へ戻す(交点方式は自分で重心座標を掛ける)。
+                // 奥行き対数補間が同次の重みを掛けた値は、重みで割って元へ戻す(交点方式は自分で重心座標を掛ける)。
                 foreach (Match pack in Regex.Matches(text, @"output\." + member + @"(?<swizzle>\.\w+)?\s*\*=\s*output\.omniDepthPositionOS\.w\s*;"))
                 {
                     vertex.Append(vi).Append("    output.omniFace_").Append(member).Append(pack.Groups["swizzle"].Value)
@@ -177,7 +177,7 @@ namespace Omni.Editor.Manager.Hlsl
                 fi + "    outputDepth = OmniFacePlaneDepth(omniFaceHit);\n" +
                 fi + "}\n";
             int after = depth.Index + depth.Length;
-            // 位置補間方式の同次の値を戻す行(と、それを囲む #if)の後ろに、作り直しを置く。
+            // 奥行き対数補間の同次の値を戻す行(と、それを囲む #if)の後ろに、作り直しを置く。
             // #if の内側へ入れないよう、#if と #endif の数が釣り合う位置までにする。
             int cursor = after, level = 0;
             while (true)
@@ -231,7 +231,7 @@ namespace Omni.Editor.Manager.Hlsl
             };
 
         /// <summary>
-        /// 交点方式の写しを読む SubShader を、元の SubShader の前に足します(元の SubShader は位置補間方式のまま残す)。
+        /// 交点方式の写しを読む SubShader を、元の SubShader の前に足します(元の SubShader は奥行き対数補間のまま残す)。
         /// 対象の写しを読まない SubShader は複製しません。複製した SubShader のプログラムには、DXC と barycentrics の指定を足します。
         /// </summary>
         internal static string AddFacePlaneSubShaders(string shaderText)
@@ -271,7 +271,7 @@ namespace Omni.Editor.Manager.Hlsl
                 copy = s_SubShaderTags.Replace(copy, match => match.Value + "\n        \"" + FacePlaneTagName + "\" = \"" + FacePlaneTagValue + "\"", 1);
                 inserts.Add((lineStart,
                     "    // Omni face plane: 3 頂点の値を読める環境(DX12)では、奥行き・照明の位置・模様を面と視線の交点から作る。\n" +
-                    "    // 読めない環境では、この SubShader は使えないので、次の SubShader(位置補間方式)が選ばれる。\n" +
+                    "    // 読めない環境では、この SubShader は使えないので、次の SubShader(奥行き対数補間)が選ばれる。\n" +
                     copy + "\n\n"));
             }
             if (inserts.Count == 0) return shaderText;

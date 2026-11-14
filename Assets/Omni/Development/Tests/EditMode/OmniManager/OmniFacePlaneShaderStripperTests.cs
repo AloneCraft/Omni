@@ -19,7 +19,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(Omni.Editor.Build.OmniFacePlaneShaderStripper.SupportsFacePlane(ShaderCompilerPlatform.GLES3x), Is.False);
         }
 
-        /// <summary>生成した Radial の Lit では、1 つ目の SubShader が交点方式で、2 つ目(位置補間方式)はそうでない。</summary>
+        /// <summary>生成した Radial の Lit では、1 つ目の SubShader が交点方式で、2 つ目(奥行き対数補間)はそうでない。</summary>
         [Test]
         public void FindsTheFacePlaneSubShaderOfGeneratedRadialLit()
         {

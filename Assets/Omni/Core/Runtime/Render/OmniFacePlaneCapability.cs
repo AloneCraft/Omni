@@ -7,8 +7,8 @@ namespace Omni
     /// <summary>
     /// 交点方式(面と視線の交点。三角形の 3 頂点の値を画素で読む)を、この環境で使えるかと、使えない理由を返します。
     /// <para>
-    /// 生成シェーダーは交点方式の SubShader を先に置き、使えない環境では Unity が自動で次の SubShader(位置補間方式)を選びます。
-    /// 位置補間方式では、とても長い三角形を視点の近くで見ると、奥行きが崩れることがあります(D05)。
+    /// 生成シェーダーは交点方式の SubShader を先に置き、使えない環境では Unity が自動で次の SubShader(奥行き対数補間)を選びます。
+    /// 奥行き対数補間では、とても長い三角形を視点の近くで見ると、奥行きが崩れることがあります(D05)。
     /// 自動で切り替わるので目では分かりにくく、理由を Console(1 回だけ)と検証 Scene の画面に出します。
     /// 視点の近くの被覆の欠け(D06)は、どの環境でも <see cref="OmniNearPatch"/>(CPU)が補います。
     /// 2026-11-14 までは Geometry Shader も使っていたが、OmniNearPatch に置き換えて外した
@@ -34,9 +34,9 @@ namespace Omni
         {
             if (IsSupported(api, geometryShaders)) return string.Empty;
             return japanese
-                ? $"この環境({api})には三角形の 3 頂点の値を画素で読む機能(barycentrics)が無いので、Omni の交点方式(面と視線の交点)は使わず、位置補間方式で描きます。" +
+                ? $"この環境({api})には三角形の 3 頂点の値を画素で読む機能(barycentrics)が無いので、Omni の交点方式(面と視線の交点)は使わず、奥行き対数補間で描きます。" +
                   "とても長い三角形(巨大に拡大した物)を視点の近くで見ると、奥行きが崩れることがあります。"
-                : $"This environment ({api}) has no per-vertex attribute reads (barycentrics), so Omni draws with the interpolation method instead of the face-plane method. " +
+                : $"This environment ({api}) has no per-vertex attribute reads (barycentrics), so Omni draws with logarithmic depth interpolation instead of the face-plane method. " +
                   "Very long triangles (hugely scaled objects) seen up close can have broken depth.";
         }
 
@@ -68,7 +68,7 @@ namespace Omni
 
         /// <summary>
         /// 交点方式の SubShader を持つ変換済みの URP のシェーダー(Player に入っているもの)で、実際に選ばれた SubShader
-        /// (交点方式か位置補間方式か)を Console に 1 回だけ出します。手書きのシェーダーは交点方式の SubShader を持たないので使いません。
+        /// (交点方式か奥行き対数補間か)を Console に 1 回だけ出します。手書きのシェーダーは交点方式の SubShader を持たないので使いません。
         /// 自動の切り替えを、WebGPU などの Player でも直接確かめるためのものです。
         /// </summary>
         internal static void LogActiveSubShaderOnce()
@@ -82,8 +82,8 @@ namespace Omni
                 var material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
                 bool facePlane = UsesFacePlaneSubShader(material);
                 Object.DestroyImmediate(material);
-                Debug.Log($"[Omni] 選ばれた SubShader: {(facePlane ? "交点方式(面と視線の交点)" : "位置補間方式")} / " +
-                    $"Active SubShader: {(facePlane ? "face plane" : "interpolation method")} " +
+                Debug.Log($"[Omni] 選ばれた SubShader: {(facePlane ? "交点方式(面と視線の交点)" : "奥行き対数補間")} / " +
+                    $"Active SubShader: {(facePlane ? "face plane" : "logarithmic depth interpolation")} " +
                     $"(api={SystemInfo.graphicsDeviceType}, geometryShaders={SystemInfo.supportsGeometryShaders}, shader={name})");
                 return;
             }

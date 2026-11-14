@@ -7,14 +7,14 @@ namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
     /// 検証用の交点方式(Hidden/OmniVerification/RadialFacePlaneLit、奥行きを面と視線の交点から作る)と
-    /// 位置補間方式(Omni/RadialGlobalLit、頂点の位置を補間して戻す)を、同じ場面で描いて比べます。
+    /// 奥行き対数補間(Omni/RadialGlobalLit、頂点の位置を補間して戻す)を、同じ場面で描いて比べます。
     /// 設計: Docs/refactoring-designs/20261113-1500-radial-face-plane-depth.md
     /// <para>
     /// 場面: カメラの正面 24 m に、縦に長い帯(幅 1.2 m、長さ L)を立て、その手前 12 m に小さい板を置く。
     /// 帯は板の後ろにあるので、画面の中央には板が見えるのが正しい。
     /// </para>
     /// <para>
-    /// 位置補間方式の崩れ(EarthToMoon の 250〜257 秒)は、この単独の場面では再現しない(2026-11-13。Logical の近接面、写像の強さ、
+    /// 奥行き対数補間の崩れ(EarthToMoon の 250〜257 秒)は、この単独の場面では再現しない(2026-11-13。Logical の近接面、写像の強さ、
     /// 位置の指数を変えても、生成済みの Lit は正しく、Omni/RadialGlobalLit は長い帯を近い面で切って描かない)。
     /// 修正前の証拠は EarthToMoon の撮影(Docs/CurrentWork.md の RADIAL-LONG-TRIANGLE-DEPTH-001)。
     /// </para>
@@ -54,7 +54,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(IsColor(center, Occluder), Is.True, "length=" + length + " center=" + center);
         }
 
-        /// <summary>短い帯では、位置補間方式と交点方式のどちらも同じ結果(板が手前)。位置補間方式は、製品と同じ生成済みの Lit で描く。</summary>
+        /// <summary>短い帯では、奥行き対数補間と交点方式のどちらも同じ結果(板が手前)。奥行き対数補間は、製品と同じ生成済みの Lit で描く。</summary>
         [Test]
         public void ShortStripMatchesCurrentMethod()
         {

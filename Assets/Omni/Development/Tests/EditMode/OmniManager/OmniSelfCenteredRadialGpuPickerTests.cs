@@ -174,7 +174,7 @@ namespace Omni.Editor.Manager.Tests
 
         /// <summary>
         /// 見えている描画が交点方式(面と視線の交点)の SubShader を持つ生成 Lit は、交点方式のピッカーで選ぶ。
-        /// 位置補間方式の材質は今のピッカーのまま(表示と選択の奥行きを同じ方式にする)。
+        /// 奥行き対数補間の材質は今のピッカーのまま(表示と選択の奥行きを同じ方式にする)。
         /// </summary>
         [Test]
         public void ResolvePickingPass_FacePlaneGeneratedLit_UsesFacePlanePicker()

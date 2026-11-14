@@ -2089,7 +2089,7 @@ namespace Omni.Editor.Overlay
                 s_BrgPickingMaterials[index].SetInt(PickerCullId, index);
             }
 
-            // 交点方式のピッカーは、無ければ位置補間方式で選ぶ(交点方式の材質も、使えない環境では位置補間方式の SubShader で描かれる)。
+            // 交点方式のピッカーは、無ければ奥行き対数補間で選ぶ(交点方式の材質も、使えない環境では奥行き対数補間の SubShader で描かれる)。
             Shader facePlane = Shader.Find(FacePlanePickingShaderName);
             for (int index = 0; index < s_FacePlanePickingMaterials.Length; index++)
             {

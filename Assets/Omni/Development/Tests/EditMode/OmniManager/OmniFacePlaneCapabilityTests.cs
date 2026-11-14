@@ -43,7 +43,7 @@ namespace Omni.Editor.Manager.Tests
             string webGpu = OmniFacePlaneCapability.Reason(GraphicsDeviceType.WebGPU, false, true);
             StringAssert.Contains("WebGPU", webGpu);
             StringAssert.Contains("barycentrics", webGpu);
-            StringAssert.Contains("位置補間方式", webGpu);
+            StringAssert.Contains("奥行き対数補間", webGpu);
             StringAssert.Contains("barycentrics", OmniFacePlaneCapability.Reason(GraphicsDeviceType.Metal, false, false));
             StringAssert.Contains("barycentrics", OmniFacePlaneCapability.Reason(GraphicsDeviceType.Direct3D11, true, true));
         }

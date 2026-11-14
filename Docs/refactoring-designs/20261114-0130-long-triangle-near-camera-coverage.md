@@ -16,7 +16,7 @@
 
 ## 過去設計から引き継ぐ仕様
 
-- 交点方式の決まり（全パスで同じ奥行き、DX12 が前提、ほかの環境は位置補間方式）。
+- 交点方式の決まり（全パスで同じ奥行き、DX12 が前提、ほかの環境は奥行き対数補間）。
 - 物体座標の経路（`e_os`）と、その精度の約束。
 - 利用者に分割を求めない。
 
@@ -37,7 +37,7 @@
 - 三角形ごとに、物体座標で「視点を中心とする箱（例: 視点から 1 km 以内）」と交わる部分を求める。頂点は物体座標（小さい数）と `e_os`（float×2）で表すので、交わりの点は `q − e_os`（小さい数）で正確に表せる。
 - 交わった多角形は、頂点を `B · (q − e_os)` で視点相対に直して出す（値が小さいので桁が落ちない）。箱の外の部分は、元の頂点で出す（遠いので誤差は見えない）。
 - 長所: 利用者の Mesh を変えない。交点方式と同じ DX12 の SubShader の中に閉じる。
-- 短所: Geometry Shader は DX12・Vulkan にはあるが、WebGPU・Metal には無い（そちらは位置補間方式のまま）。三角形ごとの負荷が増える（長い三角形だけに絞る判定を入れる）。
+- 短所: Geometry Shader は DX12・Vulkan にはあるが、WebGPU・Metal には無い（そちらは奥行き対数補間のまま）。三角形ごとの負荷が増える（長い三角形だけに絞る判定を入れる）。
 
 ### 案 B: CPU で、長い三角形のカメラの近くの部分だけを、毎フレーム小さな Mesh として作る
 
@@ -114,7 +114,7 @@
 - 採った直し（2026-11-14）: 覆う形を clip 座標の [-1, 3] × [-1, 3] の四角形（三角形 2 枚 × 表裏の両向き、`maxvertexcount(15)`）にした（`RadialFacePlane.hlsl` の `OMNI_FACE_PLANE_COVER_TRIANGLE`）。画面が [-1, 1] に当たる環境でも、この四角形は画面を覆う。変換器・生成物の作り直しは要らない（共通の include の中の変更）。
 - 結果（D06、正解の見本との差。前 → 後）: 4 m 先の 10⁹ m 15.0% → 9.5%、4 m 先の 10¹² m 22.5% → 17.0%、16 m 先の 10⁹ m 11.9% → 10.2%、16 m 先の 10¹² m 8.2% → 6.5%、既定の視点 6.6% → 6.3%。D05 5.04%・B02 0.02%・L03 8.3%・L01 14.8% は変わらない。`RadialFacePlaneDepthTests` 8 件・`RadialFacePlaneRewriteTests` 5 件・`FacePlaneIntersectEmulationTests` 18 件・奥行きの Gate 310 件が合格。シェーダーのエラーなし。
 - 残る差: 10⁹ m の柱は見本と同じ左右対称になった。残りは、画面の一番下の数十画素の小さな欠け、隣の 10¹² m 以上の柱、10⁶ m の柱の陰影の色合い（見本は URP Lit の近似）。
-- Geometry Shader の無い環境: `OmniFacePlaneCapability` が、使えるか（Direct3D 12・Vulkan で Geometry Shader がある）と、使えない理由（何が無いか、位置補間方式で描くこと、近くの長い物が欠けること）を返す。RadialCamera が有効になったとき Console に 1 回だけ出し、D05・D06 では画面の下寄りに出す（`ConfigureFacePlaneCapabilityNote`）。試験 `OmniFacePlaneCapabilityTests`。
+- Geometry Shader の無い環境: `OmniFacePlaneCapability` が、使えるか（Direct3D 12・Vulkan で Geometry Shader がある）と、使えない理由（何が無いか、奥行き対数補間で描くこと、近くの長い物が欠けること）を返す。RadialCamera が有効になったとき Console に 1 回だけ出し、D05・D06 では画面の下寄りに出す（`ConfigureFacePlaneCapabilityNote`）。試験 `OmniFacePlaneCapabilityTests`。
 
 ## 未決事項
 
