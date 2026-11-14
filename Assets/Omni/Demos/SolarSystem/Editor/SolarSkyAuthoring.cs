@@ -20,8 +20,8 @@ namespace Omni.SolarSystem.Editor{
         public const string CatalogPath="Assets/Omni/Demos/CosmicScale/Data/HierarchyStars.bytes";
         public static readonly string ShaderPath=SolarSystemSceneBuilder.Folder+"/Shaders/SolarSky.shader";
         public static readonly string MaterialPath=SolarSystemSceneBuilder.Folder+"/Materials/SolarSky.mat";
-        public static readonly string CellsPath=SolarSystemSceneBuilder.Folder+"/Textures/SolarSkyCells.asset";
-        public static readonly string StarsPath=SolarSystemSceneBuilder.Folder+"/Textures/SolarSkyStars.asset";
+        public static readonly string CellsPath=SolarSystemSceneBuilder.Folder+"/Data/SolarSkyCells.asset";
+        public static readonly string StarsPath=SolarSystemSceneBuilder.Folder+"/Data/SolarSkyStars.asset";
         /// <summary>面ごとの升目の分割数（1 升目は面の中心でおよそ 0.7°。表の大きさ＝リポジトリの容量を小さく保つため粗くし、星は余白の重ねで取りこぼさない）。</summary>
         public const int Resolution=128;
         /// <summary>星の近くの升目へ重ねる余白（度）。星の広がり（画素の約 2 個ぶん）がこの内に収まる。</summary>
@@ -47,7 +47,7 @@ namespace Omni.SolarSystem.Editor{
         /// <summary>資産と材質を作り（既存なら更新し）、材質を返します。読み込み中の SolarSystem が保存済みなら、その背景をこの材質へ替えて保存します。</summary>
         public static Material Build(){
             if(EditorApplication.isPlayingOrWillChangePlaymode||EditorApplication.isCompiling){throw new InvalidOperationException("Edit Mode で、コンパイルの終了後に実行してください。");}
-            Directory.CreateDirectory(SolarSystemSceneBuilder.Folder+"/Textures");
+            Directory.CreateDirectory(SolarSystemSceneBuilder.Folder+"/Data");
             Directory.CreateDirectory(SolarSystemSceneBuilder.Folder+"/Materials");
             CatalogStar[] stars=ReadCatalog(File.ReadAllBytes(CatalogPath));
             Entry[] entries=ToEntries(stars);
