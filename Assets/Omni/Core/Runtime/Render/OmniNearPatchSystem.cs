@@ -168,11 +168,11 @@ namespace Omni
             WarnMissing();
             if (camera == null || s_Patches.Count == 0) return;
             // Game の Camera は Logical の姿勢、Scene View は描く時と同じ Logical の視点を使う。
+            // 視点を求められない Camera(選択用の描画・見本の列など)では、前の Camera で作った Patch をそのまま残す。
+            // Patch は面そのものの正しい形なので、別の視点で作った物でも正しく重なる。以前はここで全部隠していたため、
+            // Scene View の選択(別の Camera で描く)で Patch が候補から外れ、カメラの近くの長い物を選べなかった(D07 で実入力で確認)。
             if (!RadialGlobalRenderSystem.TryResolveNearPatchEye(camera, out Omni.Logical.Position3 eye))
-            {
-                HideAll();
                 return;
-            }
             for (int i = 0; i < s_Patches.Count; i++)
             {
                 OmniNearPatch patch = s_Patches[i];
@@ -182,12 +182,6 @@ namespace Omni
                 bool any = TryBuild(patch, eye, made);
                 made.Renderer.enabled = any;
             }
-        }
-
-        private static void HideAll()
-        {
-            foreach (Patch made in s_Objects.Values)
-                if (made.Renderer != null) made.Renderer.enabled = false;
         }
 
         internal static void ReleaseAll()

@@ -196,3 +196,4 @@
 ## 追記（2026-11-14）
 
 - 新方式の SubShader に足していた Geometry Shader（とても長い三角形の視点の近くの覆い）は外した。視点の近くの被覆は CPU の `OmniNearPatch` が補う（`20261114-0400-cpu-near-patch-long-triangles.md`）。新方式が要るのは barycentrics（Direct3D 12・Vulkan）だけになった（`OmniFacePlaneCapability`）。
+- 訂正（2026-11-14）: 上の「WebGPU の Player で選ばれた SubShader を直接見た」は誤り。その Asteria の WebGPU 版では交点方式（この文書の「新方式」）の variant がビルドの取り除きで消えていて、補間方式（「今の方式」）しか無かった。交点方式が入った WebGPU 版（D07）では交点方式が選ばれて真っ黒になった。今は、ビルドの時に Direct3D・Vulkan 以外向けの交点方式の SubShader を取り除く（`OmniFacePlaneShaderStripper`。`20261114-0400-cpu-near-patch-long-triangles.md`）。

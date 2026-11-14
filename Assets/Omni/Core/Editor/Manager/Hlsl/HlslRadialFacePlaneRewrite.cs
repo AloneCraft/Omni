@@ -54,6 +54,11 @@ namespace Omni.Editor.Manager.Hlsl
         private static readonly Regex s_SubShaderTags = new Regex(@"\bTags\s*\{");
 
         /// <summary>新方式の SubShader のプログラムに足す指定(DXC と barycentrics)。</summary>
+        /// <remarks>
+        /// WebGPU などで新方式の SubShader を選ばせないのは、この指定ではなく、ビルドの時に取り除く <c>OmniFacePlaneShaderStripper</c> が行う。
+        /// <c>require barycentrics</c>・<c>require geometry</c>・<c>only_renderers</c>・<c>exclude_renderers</c> のどれでも、WebGPU で
+        /// 新方式の SubShader が選ばれ、画面が真っ黒になった(2026-11-14、D07 の WebGPU 版で確認)。
+        /// </remarks>
         internal const string ProgramPragmas = "#pragma use_dxc\n            #pragma require barycentrics\n            ";
 
         /// <summary>補間なしで 3 頂点の値を渡し、交点の重心座標で作り直す値(宣言があるものだけ)。</summary>

@@ -82,7 +82,7 @@ namespace Omni
                 var material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
                 bool facePlane = UsesFacePlaneSubShader(material);
                 Object.DestroyImmediate(material);
-                Debug.Log($"[Omni] 選ばれた SubShader: {(facePlane ? "新方式(面と視線の交点・Geometry Shader)" : "今の方式")} / " +
+                Debug.Log($"[Omni] 選ばれた SubShader: {(facePlane ? "新方式(面と視線の交点)" : "今の方式")} / " +
                     $"Active SubShader: {(facePlane ? "face plane" : "previous method")} " +
                     $"(api={SystemInfo.graphicsDeviceType}, geometryShaders={SystemInfo.supportsGeometryShaders}, shader={name})");
                 return;

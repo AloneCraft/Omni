@@ -140,3 +140,14 @@
 - 実入力での選択: D06 を開いて主 Camera を 10⁹ m の柱の 4 m 手前に置き、Scene View を合わせようとしたが、D06 の Scene View では柱が描かれない（「Logical Transform の下の Renderer 21 個が標準の材質のままなので、対数描画の画面では表示しない」）。D06 の柱は URP の材質のまま Scene BRG で描いており、Scene View の対数描画は変換済みの材質を要るため。確かめるには、Omni Manager で D06 の材質を変換する（検証の資産を変える）か、変換済みの材質で長い物を置いた別の Scene が要る。未確認。
 - WebGPU: 複製のプロジェクトで D06 を WebGPU 向けにビルドし（Asteria のビルドの Scene だけを差し替え、カメラを柱の 4 m 手前に置く確かめの部品を足した。本体は変えていない）、ブラウザで開いた。Patch は作られた（部品 16、Patch 16、頂点 512、シェーダー `Omni/Radial/.../Lit` は `isSupported=True`）。新方式は使わず今の方式が選ばれた（barycentrics が無い、想定どおり）。ただし D06 の Scene 自体が WebGPU 版で真っ黒（柱・地面とも描かれない）で、Patch の見た目は確かめられなかった。D06 は WebGPU 向けに作った Scene ではない（材質・BRG の写しが Player に入らない等と推測。未調査）。
 - 気づいた点: Logical の視点を持たない Camera（見本の列など）の準備で、全部の Patch を隠す（`HideAll`）。同じフレームで後に描く Camera から見ると Patch は消えたまま。視点を持つ Camera の準備で毎回作り直すので、その Camera の絵には影響しない。
+
+## D07 での実入力と WebGPU（2026-11-14、利用者の許可を得て実施）
+
+呼び方（2026-11-14 から。「新方式」「今の方式」は使わない）: **交点方式**（face plane。画素で面と視線の交点から奥行きを作る。Direct3D 12・Vulkan）、**補間方式**（頂点の位置を三角形の中で補間して奥行きを作る。WebGPU・Metal など）、**近傍切り出し**（`OmniNearPatch`。カメラの近くの長い三角形を CPU で切り出して小さな Mesh にする。どの環境でも働く）。
+
+- 検証 Scene D07（`NearPatchSelectionSceneBuilder`、`Depth/D07_NearPatchSelection`）を作った。変換済みの Radial Lit の材質を直接使うので、Scene View の対数描画と WebGPU の Player でも描かれる。原点から 3.2×10⁸ m の枠に 30° 傾けた 10⁹ m の柱（近傍切り出し付き）を置き、Camera を柱の 4 m 手前に置く。
+- 実入力での選択（Scene View、実際のクリック）: 最初は柱の右下（近傍切り出しの Mesh だけが覆う所）で地面が選ばれた。原因は、Logical の視点を持たない Camera（選択用の描画など）の準備で近傍切り出しの Mesh を全部隠していたこと（ピッカーは無効な Renderer を候補から外す）。隠さずに残す形に直し、柱の右下・右下の端・上は柱、柱の右の地面は地面、空いた所は選択なし、になった。
+- WebGPU（複製のプロジェクトで D07 をビルド。本体は変えていない）: 最初は画面が真っ黒だった。WebGPU で交点方式の SubShader が選ばれていた。`require barycentrics`・`require geometry`・`only_renderers d3d11 vulkan`・`exclude_renderers webgpu` のどれを付けても選ばれ、`exclude_renderers` では SubShader が残ったまま中身が無くなるので何も描かれない。交点方式の SubShader の variant がすべて無いビルドでは補間方式が選ばれる（D06 の WebGPU 版で、ビルドの取り除きで消えていた時）ので、ビルドの時に Direct3D・Vulkan 以外向けの交点方式の SubShader を取り除く `OmniFacePlaneShaderStripper`（`IPreprocessShaders`）を入れた。これで WebGPU は補間方式を選び、地面と柱が描かれた。近傍切り出しの Mesh は作られて描かれる（Console の確かめ: 部品 1、Mesh 1、頂点 32）。
+- 訂正: 577755d66 で「WebGPU の Player で、補間方式の SubShader が自動で選ばれることを直接確かめた」と書いたのは誤り。その Asteria の WebGPU 版では交点方式の variant がビルドの取り除きで消えていて、補間方式しか無かった。
+- 残る限界（WebGPU・Metal、補間方式）: 元の長い三角形を補間方式で描くと、float の頂点のラスタの崩れで、地平線より上の画面全体が柱の色で塗られる（D06 の段 3 の 4 m の症状と同じ）。近傍切り出しはカメラの近くを正しく描き足すが、元の三角形が描く崩れた面は消さない（交点方式は画素で三角形の外を捨てるので消える）。直すには、補間方式でも元の長い三角形の崩れた画素を捨てる仕組みが要る（未設計）。
+- D06 の数字の変化（既定の視点 6.06% → 4.28%）の理由は分かっていない。近傍切り出しを隠さなくした変更・`only_renderers` の指定を、それぞれ戻して撮っても値は変わらなかった。左の列（交点方式を使わない比較）と右の列（CPU の見本）まで変わり、地面の市松模様の見え方が 3 列とも違うので、撮影の条件（画像の縮小版の選ばれ方など）が変わったと推測している。この値は近傍切り出しの改善の証拠として使わない。
