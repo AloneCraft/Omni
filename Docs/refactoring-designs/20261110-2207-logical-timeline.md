@@ -351,7 +351,7 @@
   - クリップの長さの意味: CosmicScale の段は長さに対する割合（以前と同じ）。CosmicEvents の場面と CosmicHierarchy の旅・突入は実時間のまま進み、伸ばすと最後の値で止まり、縮めるとそこで切れる（標準の Animation クリップと同じ）。
   - Edit Mode のスクラブ: 主カメラ・Radial・球（CosmicScale）、場面の根の有効化と場面の中の Logical Transform（CosmicEvents）、ノード・本体・軌道線（CosmicHierarchy）を登録する。再生位置はプレビューの前の値へ戻す（`EndPreview`）。CosmicHierarchy の突入は Play 中だけなので、スクラブでは最後の場面で見せる。
 
-### 段 4: EarthToMoon（提案、合意待ち）
+### 段 4: EarthToMoon（2026-11-15 実施）
 
 調査（コードで確認）:
 - Timeline（`Timeline/Journey.playable`・`LunarGate.playable`）は普通の PlayableDirector で再生している。カメラは `PoseBakeTrack` のクリップ 1 本（120 Hz の Logical の raw のサンプル）、乗り物は `JourneyRides.asset`、字幕の章は `EarthToMoonPresentationTrack` のクリップ 11 本、音は Audio トラック。
@@ -363,7 +363,9 @@
 1. 字幕の章: 章のクリップに章番号を持たせ、HUD はその時刻の有効な章のクリップから字幕を引く（クリップを動かすと字幕の時刻が変わる）。`EarthToMoonDefinition` の章の時刻（`m_Shots`）は使わない。
 2. カメラと乗り物: 焼き込みのアセットを正本にする（標準の録画したクリップと同じ）。代わり・戻り・先読みも焼き込みを読み、コードの式を直接読まない。式（`EarthToMoonRideModel`）は焼き込みを作る道具（リグ）のまま。焼き込みが古い（式と食い違う）ことは今の検証値（hash）で知らせる。
 3. カメラを通過点のキーにはしない（計画の当初の案から変更）。式が動く船や扉と連動しているため、通過点の補間に置き換えると見た目が変わる。
-4. スクラブ: 字幕の HUD と乗り物の部品を `ILogicalTimelinePreview` で登録する（カメラは `PoseBakeTrack` が登録済み）。
+4. スクラブ: カメラは `PoseBakeTrack` が登録済み。字幕は HUD が時刻から引くだけで Scene の値を書かないので、戻す物は無い。
+
+実施（提案 1〜3）: 字幕のクリップに章番号を持たせ（既存の 2 つのアセットへ開始の順に書き入れた）、HUD・先読み・代わりの姿勢はアセットから読む。Core の `PoseBakeTrack` は、焼き込みをクリップの中の時刻で読む形に変えた（標準のクリップと同じ。以前はクリップを動かしても絶対時刻で読んでいた。使うのは EarthToMoon だけ）。`PoseBakeTrack.TrySamplePose` で任意の時刻の姿勢をアセットから読める。build はクリップの置き方を変えない。テストは `EarthToMoonTimelineAssetTests`。乗り物・照明・音はまだ Timeline のトラックではない（残り）。
 
 ### 段 5: Asteria（提案、合意待ち）
 

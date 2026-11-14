@@ -179,7 +179,8 @@ namespace Omni.Logical{
                 return false;
             }
 
-            sequenceTime=clip.ClipStart+clipTime;
+            // 標準のクリップと同じく、クリップの中の時刻(Clip In・速さを含む)で焼き込みを読む。クリップを動かすと動きもその分ずれる。
+            sequenceTime=bake.StartTimeSeconds+clipTime;
             return true;
         }
 

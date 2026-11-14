@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7d714f0eb759e5e41bed43aa7319c1b5, type: 3}
   m_Name: EarthToMoonPresentationPlayableClip
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonPresentationPlayableClip
+  m_Chapter: 3
 --- !u!114 &-6911757548721806789
 MonoBehaviour:
   m_ObjectHideFlags: 1
@@ -24,6 +25,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7d714f0eb759e5e41bed43aa7319c1b5, type: 3}
   m_Name: EarthToMoonPresentationPlayableClip
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonPresentationPlayableClip
+  m_Chapter: 5
 --- !u!114 &-6601238318393460597
 MonoBehaviour:
   m_ObjectHideFlags: 1
@@ -36,6 +38,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7d714f0eb759e5e41bed43aa7319c1b5, type: 3}
   m_Name: EarthToMoonPresentationPlayableClip
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonPresentationPlayableClip
+  m_Chapter: 4
 --- !u!114 &-4738541539554298592
 MonoBehaviour:
   m_ObjectHideFlags: 1
@@ -48,6 +51,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7d714f0eb759e5e41bed43aa7319c1b5, type: 3}
   m_Name: EarthToMoonPresentationPlayableClip
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonPresentationPlayableClip
+  m_Chapter: 7
 --- !u!114 &-4683440766376305310
 MonoBehaviour:
   m_ObjectHideFlags: 1
@@ -77,6 +81,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7d714f0eb759e5e41bed43aa7319c1b5, type: 3}
   m_Name: EarthToMoonPresentationPlayableClip
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonPresentationPlayableClip
+  m_Chapter: 0
 --- !u!114 &-3584309195615028450
 MonoBehaviour:
   m_ObjectHideFlags: 1
@@ -182,6 +187,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7d714f0eb759e5e41bed43aa7319c1b5, type: 3}
   m_Name: EarthToMoonPresentationPlayableClip
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonPresentationPlayableClip
+  m_Chapter: 9
 --- !u!114 &-2482757305114467246
 MonoBehaviour:
   m_ObjectHideFlags: 1
@@ -194,6 +200,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7d714f0eb759e5e41bed43aa7319c1b5, type: 3}
   m_Name: EarthToMoonPresentationPlayableClip
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonPresentationPlayableClip
+  m_Chapter: 8
 --- !u!114 &-2078622683288335647
 MonoBehaviour:
   m_ObjectHideFlags: 1
@@ -206,6 +213,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7d714f0eb759e5e41bed43aa7319c1b5, type: 3}
   m_Name: EarthToMoonPresentationPlayableClip
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonPresentationPlayableClip
+  m_Chapter: 6
 --- !u!114 &-1637495748324046997
 MonoBehaviour:
   m_ObjectHideFlags: 1
@@ -931,6 +939,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7d714f0eb759e5e41bed43aa7319c1b5, type: 3}
   m_Name: EarthToMoonPresentationPlayableClip
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonPresentationPlayableClip
+  m_Chapter: 1
 --- !u!114 &11400000
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -966,6 +975,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7d714f0eb759e5e41bed43aa7319c1b5, type: 3}
   m_Name: EarthToMoonPresentationPlayableClip
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonPresentationPlayableClip
+  m_Chapter: 2
 --- !u!114 &1994840338552384692
 MonoBehaviour:
   m_ObjectHideFlags: 1

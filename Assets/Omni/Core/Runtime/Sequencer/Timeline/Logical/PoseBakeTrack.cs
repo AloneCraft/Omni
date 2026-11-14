@@ -40,6 +40,37 @@ namespace Omni.Logical{
             base.GatherProperties(director,driver);
         }
 
+        /// <summary>
+        /// Timeline の時刻 <paramref name="seconds"/> の、チャンネル <paramref name="channelPath"/> の姿勢を、アセットの焼き込みから読む(再生と同じ時刻の対応)。
+        /// その時刻に有効な焼き込みのクリップ(最初に見つかったもの)のクリップの中の時刻 = (seconds − start) × timeScale + clipIn で読む。
+        /// 有効なクリップが無い・焼き込みが検証を通らない・チャンネルが無いときは false と理由を返す。Play の外(先読み・代わりの姿勢)から使う。
+        /// </summary>
+        public static bool TrySamplePose(
+            TimelineAsset timeline,string channelPath,double seconds,
+            string expectedSceneGuid,string expectedSourceGuid,string expectedContentHash,
+            out Omni.Logical.Position3 position,out Omni.Logical.Quaternion rotation,out Omni.Logical.PoseBakeRejection rejection){
+            position=Omni.Logical.Position3.Zero;rotation=Omni.Logical.Quaternion.Identity;rejection=Omni.Logical.PoseBakeRejection.TimeOutOfRange;
+            if(timeline==null){rejection=Omni.Logical.PoseBakeRejection.MissingAsset;return false;}
+            foreach(TrackAsset output in timeline.GetOutputTracks()){
+                if(!(output is PoseBakeTrack track)){continue;}
+                foreach(TimelineClip clip in track.GetClips()){
+                    if(!(clip.asset is Omni.Logical.PoseBakeClip asset)||seconds<clip.start||seconds>=clip.end){continue;}
+                    Omni.Logical.PoseBake bake=asset.Bake;
+                    if(bake==null){rejection=Omni.Logical.PoseBakeRejection.MissingAsset;return false;}
+                    if(!bake.TryValidate(expectedSceneGuid,expectedSourceGuid,expectedContentHash,out rejection)){return false;}
+                    string path=string.IsNullOrEmpty(channelPath)?asset.ChannelTargetPath:channelPath;
+                    if(string.IsNullOrEmpty(path)){path=track.ChannelTargetPath;}
+                    if(!bake.TryGetChannel(path,out Omni.Logical.PoseBakeChannel channel)){rejection=Omni.Logical.PoseBakeRejection.ChannelUnavailable;return false;}
+                    double local=(seconds-clip.start)*clip.timeScale+clip.clipIn;
+                    if(!Omni.Logical.PoseBakeSampler.TryResolveSample(bake,bake.StartTimeSeconds+local,out int index,out int next,out Omni.Logical.Scalar fraction,out rejection)){return false;}
+                    if(!Omni.Logical.PoseBakeSampler.TrySamplePosition(channel,index,next,fraction,out position)||
+                       !Omni.Logical.PoseBakeSampler.TrySampleRotation(channel,index,next,fraction,out rotation)){rejection=Omni.Logical.PoseBakeRejection.InterpolationFailed;return false;}
+                    rejection=Omni.Logical.PoseBakeRejection.None;return true;
+                }
+            }
+            return false;
+        }
+
         /// <inheritdoc/>
         public override Playable CreateTrackMixer(PlayableGraph graph,GameObject go,int inputCount){
             this.AssignClipStarts();
@@ -69,13 +100,8 @@ namespace Omni.Logical{
         }
 
         /// <summary>
-        /// クリップの開始時刻をクリップアセットへ書き戻します。
-        /// <para>
-        /// ベイクはシーケンス時刻で索引しますが、クリップのPlayableが返す時刻は
-        /// クリップ内での経過時刻です。両者を足し合わせるために開始時刻が要ります。
-        /// <c>CreateTrackMixer</c>はクリップのPlayable生成より前に呼ばれるので、
-        /// ここで書けばクリップ側の<c>CreatePlayable</c>が読み取れます。
-        /// </para>
+        /// クリップの開始時刻をクリップアセットへ書き戻します(診断用)。
+        /// 焼き込みはクリップの中の時刻で読む(標準のクリップと同じ。<see cref="TrySamplePose"/>)ので、再生には使いません。
         /// </summary>
         protected void AssignClipStarts(){
             foreach(TimelineClip clip in this.GetClips()){

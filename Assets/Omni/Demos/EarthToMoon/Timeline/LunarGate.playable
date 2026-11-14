@@ -43,6 +43,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7d714f0eb759e5e41bed43aa7319c1b5, type: 3}
   m_Name: EarthToMoonPresentationPlayableClip
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonPresentationPlayableClip
+  m_Chapter: 9
 --- !u!114 &-7035240256737955592
 MonoBehaviour:
   m_ObjectHideFlags: 1
@@ -148,6 +149,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7d714f0eb759e5e41bed43aa7319c1b5, type: 3}
   m_Name: EarthToMoonPresentationPlayableClip
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonPresentationPlayableClip
+  m_Chapter: 8
 --- !u!114 &11400000
 MonoBehaviour:
   m_ObjectHideFlags: 0

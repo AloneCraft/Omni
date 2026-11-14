@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Playables;
+using UnityEngine.Timeline;
 using L=Omni.Logical;
 using V=UnityEngine.Vector3;
 using Q=UnityEngine.Quaternion;
@@ -69,7 +70,8 @@ namespace Omni.EarthToMoon{
         public bool ExternalFreeMotion{get;set;}
         public float Speed=>this.m_Speed;
         public double TimeSeconds=>this.m_Timeline.time;
-        public double Duration=>this.m_Definition.Duration;
+        /// <summary>再生の長さ(Timeline のアセットの長さ。アセットが無ければ章の定義の長さ)。</summary>
+        public double Duration=>this.m_Timeline!=null&&this.m_Timeline.playableAsset!=null?this.m_Timeline.playableAsset.duration:this.m_Definition.Duration;
         public EarthToMoonDefinition Definition=>this.m_Definition;
         public L.Transform CameraPose=>this.m_CameraPose;
         public Camera RenderCamera=>this.m_Camera;
@@ -97,6 +99,35 @@ namespace Omni.EarthToMoon{
             if(preview){this.m_Definition=this.m_PreviewDefinition;this.m_Timeline.playableAsset=this.m_PreviewTimeline;guid=this.m_PreviewGuid;hash=this.m_PreviewHash;}
             this.m_BakeControl.ConfigureExpectations(this.m_SceneGuid,guid,hash);this.m_Timeline.RebuildGraph();this.Replay();
         }
+        /// <summary>
+        /// 時刻 <paramref name="seconds"/> の章を、今の Timeline のアセットの字幕のクリップから求める(クリップが正本。動かすと字幕の時刻が変わる)。
+        /// その時刻より前に始まった最後のクリップの章(クリップの間の隙間は前の章のまま。最初のクリップより前は最初の章)。
+        /// <paramref name="ordinal"/> は字幕のクリップの中の順番(0 から)。字幕のクリップが無い・章番号が未設定なら false。
+        /// </summary>
+        public bool TryChapterAt(double seconds,out int chapter,out int ordinal){
+            chapter=-1;ordinal=-1;
+            if(this.m_Timeline==null||!(this.m_Timeline.playableAsset is TimelineAsset timeline)){return false;}
+            var starts=new List<(double start,int chapter)>();
+            foreach(TrackAsset output in timeline.GetOutputTracks()){
+                if(!(output is EarthToMoonPresentationTrack)){continue;}
+                foreach(TimelineClip clip in output.GetClips()){if(clip.asset is EarthToMoonPresentationPlayableClip c){starts.Add((clip.start,c.Chapter));}}
+            }
+            if(starts.Count==0){return false;}
+            starts.Sort((a,b)=>a.start.CompareTo(b.start));
+            int found=0;
+            for(int i=1;i<starts.Count;i++){if(seconds>=starts[i].start){found=i;}else{break;}}
+            chapter=starts[found].chapter;ordinal=found;
+            return chapter>=0&&chapter<EarthToMoonRideModel.Titles.Length;
+        }
+
+        /// <summary>今の Timeline のアセットのカメラの焼き込みから、時刻 <paramref name="seconds"/> の姿勢を読む(再生と同じ正本と検証)。</summary>
+        public bool TrySampleCamera(double seconds,out L.Position3 position,out L.Quaternion rotation){
+            position=L.Position3.Zero;rotation=L.Quaternion.Identity;
+            if(this.m_Timeline==null||!(this.m_Timeline.playableAsset is TimelineAsset timeline)){return false;}
+            string scene=this.m_BakeControl!=null?this.m_BakeControl.ExpectedSceneGuid:null,source=this.m_BakeControl!=null?this.m_BakeControl.ExpectedSourceGuid:null,hash=this.m_BakeControl!=null?this.m_BakeControl.ExpectedContentHash:null;
+            return L.PoseBakeTrack.TrySamplePose(timeline,"Camera",seconds,scene,source,hash,out position,out rotation,out _);
+        }
+
         public void PointerSeek(double seconds){if(!this.PointerSeeking){return;}this.PointerSeekRequests++;this.Seek(seconds);}
 
         private void Start(){
@@ -234,7 +265,7 @@ namespace Omni.EarthToMoon{
 
         /// <summary>
         /// 台本どおりに再生している間、先の時刻のカメラの視点で見える月の Cell を前もって作らせます(<see cref="EarthToMoonMoonSurface.Prefetch"/>)。
-        /// 視点は再生と同じ経路(<see cref="EarthToMoonDefinition.Sample"/>)から求めます。自由視点・戻り・止めている間は取り消します。
+        /// 視点は再生と同じ Timeline のアセットのカメラの焼き込み(<see cref="TrySampleCamera"/>)から求めます。自由視点・戻り・止めている間は取り消します。
         /// </summary>
         private void UpdatePrefetch(){
             bool active=!this.PrefetchDisabled&&this.Playing&&!this.m_Free&&!this.m_Returning&&!this.PointerSeeking&&!this.WarmingUp&&
@@ -248,7 +279,7 @@ namespace Omni.EarthToMoon{
             foreach(double ahead in PrefetchSecondsAhead){
                 double at=time+ahead;
                 if(at>=this.Duration){break;}
-                this.m_Definition.Sample(at,out L.Position3 position,out L.Quaternion rotation);
+                if(!this.TrySampleCamera(at,out L.Position3 position,out L.Quaternion rotation)){continue;}
                 double altitude=EarthToMoonMath.Length(EarthToMoonMath.Subtract(position.Value,EarthToMoonMath.MoonCenter))-moonRadius;
                 if(altitude>PrefetchMaximumAltitudeMeters){continue;}
                 missing+=this.m_MoonSurface.Prefetch(position.Value,rotation,this.m_Camera,ahead).Missing;
@@ -294,11 +325,11 @@ namespace Omni.EarthToMoon{
             this.m_LockstepLastSettled=settled;
             if(!settled){this.m_LockstepUnsettledFrames++;}
         }
-        /// <summary>PoseBakeが対象を解決できない間だけ、同一のLogical経路を評価して姿勢を維持します。</summary>
+        /// <summary>PoseBakeが対象を解決できない間だけ、同じアセットの焼き込みを読んで姿勢を維持します(焼き込みが使えなければ何もしない)。</summary>
         private void ApplyTimelineFallbackWhenBakeUnavailable(){
             if(this.m_Definition==null||this.m_CameraPose==null||this.m_Timeline==null||
                (this.m_BakeControl!=null&&this.m_BakeControl.AllChannelsApplied)){return;}
-            this.m_Definition.Sample(this.m_Timeline.time,out L.Position3 position,out L.Quaternion rotation);
+            if(!this.TrySampleCamera(this.m_Timeline.time,out L.Position3 position,out L.Quaternion rotation)){return;}
             this.WritePose(position.Value,rotation);
         }
         public void EnterFree(){

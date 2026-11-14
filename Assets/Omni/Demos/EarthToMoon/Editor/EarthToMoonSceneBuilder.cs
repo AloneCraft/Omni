@@ -444,16 +444,25 @@ namespace Omni.EarthToMoon.Editor{
             if(cameraTrack==null){cameraTrack=timeline.CreateTrack<L.PoseBakeTrack>(null,"Logical Camera / continuous");}
             cameraTrack.ChannelTargetPath="Camera";
             TimelineClip clip=null;foreach(var c in cameraTrack.GetClips()){clip=c;break;}
-            if(clip==null){clip=cameraTrack.CreateClip<L.PoseBakeClip>();}
-            clip.start=0;clip.duration=definition.Duration;((L.PoseBakeClip)clip.asset).Bake=bake;((L.PoseBakeClip)clip.asset).ChannelTargetPath="Camera";
+            // クリップの置き方(開始・長さ・Clip In)は Timeline のアセットが正本なので、初めて作るときだけ決める(作り直しでは焼き込みの中身だけを替える)。
+            if(clip==null){clip=cameraTrack.CreateClip<L.PoseBakeClip>();clip.start=0;clip.duration=definition.Duration;}
+            ((L.PoseBakeClip)clip.asset).Bake=bake;((L.PoseBakeClip)clip.asset).ChannelTargetPath="Camera";
             if(captions==null){captions=timeline.CreateTrack<EarthToMoonPresentationTrack>(null,"日本語字幕 / chapters");}
+            // 字幕の章のクリップは Timeline のアセットが正本(クリップの時刻が字幕を出す時刻)。無いときだけ章の定義から作り、あれば時刻を変えない。
+            // 章番号が未設定のクリップ(以前の形)には、開始の順に章番号を入れる。
             var clips=new List<TimelineClip>(captions.GetClips());int desired=definition.Shots.Length-1;
-            for(int i=0;i<desired;i++){
-                TimelineClip c;
-                if(i<clips.Count){c=clips[i];}else{c=captions.CreateClip<EarthToMoonPresentationPlayableClip>();}
-                c.start=definition.Shots[i].Time;c.duration=definition.Shots[i+1].Time-c.start;c.displayName=definition.Shots[i].Title;
+            if(clips.Count==0){
+                for(int i=0;i<desired;i++){
+                    TimelineClip c=captions.CreateClip<EarthToMoonPresentationPlayableClip>();
+                    c.start=definition.Shots[i].Time;c.duration=definition.Shots[i+1].Time-c.start;c.displayName=definition.Shots[i].Title;
+                    ((EarthToMoonPresentationPlayableClip)c.asset).Chapter=definition.ChapterAt(i);
+                }
+            }else{
+                clips.Sort((a,b)=>a.start.CompareTo(b.start));
+                for(int i=0;i<clips.Count;i++){
+                    if(clips[i].asset is EarthToMoonPresentationPlayableClip c&&c.Chapter<0){c.Chapter=definition.ChapterAt(Math.Min(i,desired-1));EditorUtility.SetDirty(c);}
+                }
             }
-            for(int i=desired;i<clips.Count;i++){captions.DeleteClip(clips[i]);}
             if(audio==null){audio=timeline.CreateTrack<AudioTrack>(null,"Original ambient score");}
             TimelineClip score=null;foreach(var c in audio.GetClips()){score=c;break;}
             if(score==null){score=audio.CreateClip<AudioPlayableAsset>();}

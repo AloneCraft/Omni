@@ -163,13 +163,14 @@ namespace Omni.EarthToMoon{
             bool lightingNotice=Omni.BatchRendering.OmniForwardLightingNotice.IsActive;
             this.m_Lighting.style.display=lightingNotice?DisplayStyle.Flex:DisplayStyle.None;
             if(lightingNotice){this.m_Lighting.text=Omni.BatchRendering.OmniForwardLightingNotice.Text(EarthToMoonText.Japanese);}
-            EarthToMoonDefinition d=this.m_Director.Definition;int index=d.IndexAt(this.m_Director.TimeSeconds);
-            // 章名と字幕はアセットに焼き込んだ日本語ではなく、章番号から実行環境の言語で引きます。
-            this.m_Chapter.text=$"{index+1:00}  /  {d.TitleAt(index)}";
+            EarthToMoonDefinition d=this.m_Director.Definition;
+            // 章は Timeline のアセットの字幕のクリップから求め(クリップが正本)、章名と字幕は章番号から実行環境の言語で引きます。
+            bool hasChapter=this.m_Director.TryChapterAt(this.m_Director.TimeSeconds,out int chapter,out int ordinal);
+            this.m_Chapter.text=hasChapter?$"{ordinal+1:00}  /  {EarthToMoonRideModel.Title(chapter)}":"";
             if(this.m_Sequence!=null){
                 if(d.LunarPreview){this.m_Sequence.text=T("Back to main","本編へ戻る");}else{this.m_Sequence.text=T("Check lunar side","月側を確認");}
             }
-            this.m_Mode.text=T("MAIN / AUTO","本編 / 自動移動");if(d.LunarPreview){this.m_Mode.text=T("LUNAR CHECK / AUTO","月側確認 / 自動移動");}this.m_Caption.text=d.CaptionAt(index);
+            this.m_Mode.text=T("MAIN / AUTO","本編 / 自動移動");if(d.LunarPreview){this.m_Mode.text=T("LUNAR CHECK / AUTO","月側確認 / 自動移動");}this.m_Caption.text=hasChapter?EarthToMoonRideModel.Caption(chapter):"";
             if(!this.m_Director.Playing){
                 if(d.LunarPreview){this.m_Mode.text=T("LUNAR CHECK / PAUSED","月側確認 / 一時停止");}else{this.m_Mode.text=T("MAIN / PAUSED","本編 / 一時停止");}
             }
