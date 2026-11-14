@@ -1,6 +1,6 @@
 #pragma kernel Verify
 #pragma kernel VerifySelected
-#include "../../../../Experimental/VirtualGeometry/Shaders/PlanetClusterTopology.hlsl"
+#include "../../../../Core/VirtualGeometry/Shaders/PlanetClusterTopology.hlsl"
 StructuredBuffer<uint4> _Queries; // n, encoded cluster, local vertex, unused
 RWStructuredBuffer<uint> _Results;
 uint _Count;

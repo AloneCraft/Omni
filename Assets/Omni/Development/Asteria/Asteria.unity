@@ -1430,7 +1430,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2ae0abdc7f2288346b14452484a7961f, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Omni.Experimental.VirtualGeometry.Runtime::VirtualGeometry.Omni.OmniPlanetPlacement
+  m_EditorClassIdentifier: Omni.VirtualGeometry.Runtime::VirtualGeometry.Omni.OmniPlanetPlacement
 --- !u!114 &1052198435
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1442,7 +1442,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 73ea4352f66527e4cbb435978b69e0c4, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Omni.Experimental.VirtualGeometry.Runtime::VirtualGeometry.World.PlanetHeightTerrainSource
+  m_EditorClassIdentifier: Omni.VirtualGeometry.Runtime::VirtualGeometry.World.PlanetHeightTerrainSource
   material: {fileID: 0}
   poolCapacity: 2048
   maximumDrawSlots: 1536
@@ -1640,7 +1640,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2ae0abdc7f2288346b14452484a7961f, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Omni.Experimental.VirtualGeometry.Runtime::VirtualGeometry.Omni.OmniPlanetPlacement
+  m_EditorClassIdentifier: Omni.VirtualGeometry.Runtime::VirtualGeometry.Omni.OmniPlanetPlacement
 --- !u!114 &1223912009
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1652,7 +1652,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 73ea4352f66527e4cbb435978b69e0c4, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Omni.Experimental.VirtualGeometry.Runtime::VirtualGeometry.World.PlanetHeightTerrainSource
+  m_EditorClassIdentifier: Omni.VirtualGeometry.Runtime::VirtualGeometry.World.PlanetHeightTerrainSource
   material: {fileID: 0}
   poolCapacity: 2048
   maximumDrawSlots: 1536
@@ -1854,7 +1854,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2ae0abdc7f2288346b14452484a7961f, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Omni.Experimental.VirtualGeometry.Runtime::VirtualGeometry.Omni.OmniPlanetPlacement
+  m_EditorClassIdentifier: Omni.VirtualGeometry.Runtime::VirtualGeometry.Omni.OmniPlanetPlacement
 --- !u!114 &1265772243
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1866,7 +1866,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 73ea4352f66527e4cbb435978b69e0c4, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Omni.Experimental.VirtualGeometry.Runtime::VirtualGeometry.World.PlanetHeightTerrainSource
+  m_EditorClassIdentifier: Omni.VirtualGeometry.Runtime::VirtualGeometry.World.PlanetHeightTerrainSource
   material: {fileID: 0}
   poolCapacity: 2048
   maximumDrawSlots: 1536

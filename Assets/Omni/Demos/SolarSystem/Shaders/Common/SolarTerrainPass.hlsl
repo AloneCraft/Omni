@@ -30,9 +30,9 @@ float _SolarShadingValid;
 // VG が Cell ごとに MaterialPropertyBlock で書く値。xyz = Cell の原点の外向きの単位方向(天体固定座標)、w = 天体の中心から Cell の原点までの距離。
 float4 _PlanetCellUp;
 // 色のタイル(_PlanetTileSlice・_PlanetTileMap)と色のゆらぎは VG の共通部品(PlanetSurfaceColor.hlsl)。
-#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetSurfaceColor.hlsl"
+#include "Assets/Omni/Core/VirtualGeometry/Shaders/PlanetSurfaceColor.hlsl"
 // 生成クレーター(VG の共通部品。月だけ。Cell ごとの値は PlanetCraterShadingSource が書き、無い天体では _VGCraterInfo.x = 0 で何もしない)。
-#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetCraters.hlsl"
+#include "Assets/Omni/Core/VirtualGeometry/Shaders/PlanetCraters.hlsl"
 
 struct SolarTerrainAttributes
 {

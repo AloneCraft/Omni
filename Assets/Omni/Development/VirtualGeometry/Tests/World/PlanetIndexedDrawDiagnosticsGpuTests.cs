@@ -9,7 +9,7 @@ namespace VirtualGeometry.World.Tests{
     public sealed class PlanetIndexedDrawDiagnosticsGpuTests{
         private static ComputeShader Shader(){
             if(!SystemInfo.supportsComputeShaders||!SystemInfo.supportsAsyncGPUReadback){Assert.Ignore("Compute/readback unavailable; indexed draw counters unverified.");}
-            var shader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Experimental/VirtualGeometry/Runtime/Resources/VirtualGeometryCompute/VirtualGeometryTerrainCull.compute");
+            var shader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Core/VirtualGeometry/Runtime/Resources/VirtualGeometryCompute/VirtualGeometryTerrainCull.compute");
             Assert.That(shader,Is.Not.Null);return shader;
         }
         private static void RecordCull(CommandBuffer command,ComputeShader shader,PlanetIndexedBatch batch,GraphicsBuffer bounds){

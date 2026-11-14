@@ -6,7 +6,7 @@
     "Omni.Asteria.Editor",
     "Omni.ContentDelivery.Runtime",
     "Omni.ContentDelivery.Editor",
-    "Omni.Experimental.VirtualGeometry.Runtime",
+    "Omni.VirtualGeometry.Runtime",
     "Radial.Runtime",
     "Omni.Editor",
     "Omni.Manager",

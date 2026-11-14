@@ -2,7 +2,7 @@
 #pragma kernel RawNoise
 #pragma kernel LayerDetail
 
-#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetGradientNoise.hlsl"
+#include "Assets/Omni/Core/VirtualGeometry/Shaders/PlanetGradientNoise.hlsl"
 
 // RawNoise: 1 件 3 つの float4 = (x の 24 ビット × 2, y の 24 ビット × 2)、(z の 24 ビット × 2, seed の下位 16, 上位 16)、(端数 t.xyz, 0)。
 // LayerDetail: 1 件 8 つの float4 = 層の A, B, C, D、(物体空間の点 xyz, 原点の距離)、(原点の方向 xyz, 半径)、(quad, 画素, 補正, 0)、(未使用)。

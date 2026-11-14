@@ -5,7 +5,7 @@
 // 帯域は画面微分で決めます(1px 以下の帯域は評価せず、次の半分の尺度が 1〜2px になる間だけ滑らかに足します)。
 #ifndef VG_PLANET_SURFACE_COLOR_INCLUDED
 #define VG_PLANET_SURFACE_COLOR_INCLUDED
-#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetNoiseShading.hlsl"
+#include "PlanetNoiseShading.hlsl"
 
 // 色タイル(StreamedCellTileSource)。x = slice(タイルが無ければ −1)。Map = (scaleU, scaleV, offsetU, offsetV): Cell の面の UV からタイルの UV。
 float4 _PlanetTileSlice;

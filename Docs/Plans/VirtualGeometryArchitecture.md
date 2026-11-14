@@ -15,7 +15,7 @@ Virtual Geometry（VG）と Virtual Object（VO）は、Nanite を超える設�
 ## 現状の観察（2026-10-21、HEAD fd8d4456）
 
 ### 構造
-- VG の Runtime は 1 アセンブリ（`Omni.Experimental.VirtualGeometry.Runtime`）にまとまっている。中身はビルド済みメッシュ、描画、惑星の World、Omni 接続、VO。
+- VG の Runtime は 1 アセンブリ（`Omni.VirtualGeometry.Runtime`）にまとまっている。中身はビルド済みメッシュ、描画、惑星の World、Omni 接続、VO。
 - 公開型は約 126、namespace のルートは 5 種類（`VirtualizedGeometry`、`VirtualGeometry.World`、`VirtualGeometry.Omni`、`VirtualGeometry.Streaming`、`Omni.VirtualObject`）。`VirtualGeometry.Omni` があるため、`global::Omni` と書く必要がある。
 - AloneCraft/VirtualGeometry（`G:\Unity\6.6\VirtualGeometry`、2026-10-14 で停止）は core / world / object / omni の 4 パッケージに分かれ、「core は Omni に依存しない」としていた。Omni への移植で、この分割が失われた。
 
@@ -237,7 +237,7 @@ internal にするときは、それを使っている public なメンバーも
 
 ## 影響範囲
 
-- ライブラリ: `Assets/Omni/Experimental/VirtualGeometry/**`、`Assets/Omni/Experimental/Streaming/Unity/**`。
+- ライブラリ: `Assets/Omni/Core/VirtualGeometry/**`、`Assets/Omni/Core/Streaming/Unity/**`。
 - 利用者（asmdef の参照、namespace、名前）: Demos の Moon、EarthToMoon、CosmicScale。Development の Asteria、VirtualGeometry（Demo、Editor、Tests、StreamingTests）、StreamingInspector。テストの `Omni.Moon.Tests`、`Omni.Asteria.Tests`、`Omni.Demo.Tests`（`CosmicSceneLayoutTests:74-75` の型名の文字列）。
 - ゲートと道具: `OmniOpenEditorAutomation.cs:1210-1329`（アセンブリ名と namespace のフィルター、`:1316` のリフレクションの型名）、追跡外の `Tools/*.ps1`（`Build-PrecisionPlayer.ps1` など）。
 - 文書: `Docs/Architecture.md`、`Docs/Verification.md`、`Docs/VirtualGeometryUsage.md`、`Docs/Plans/StreamingRuntime.md`、`Docs/Plans/VirtualGeometryRemainingWork.md`、`Docs/Plans/AsteriaVirtualObject.md`、各 README、`Docs/CurrentWork.md`。
@@ -338,3 +338,13 @@ internal にするときは、それを使っている public なメンバーも
 - VG の EditMode テスト一式（`run-virtual-geometry-tests`）: 983 件のうち合格 982、不合格 0、対象外 1。段階 1 で足した `VirtualGeometryScreenSizeTests` 5 件と `RefineModes_` 2 件、取り込みで手を入れた箇所のテスト（`PlanetDeferredGenerationSourceTests` 10 件、`SharedVertexGpuTests` 4 件、`VirtualGeometryPagePoolTests` 10 件、`IceMeshHierarchyCandidateTests` 1 件、`PlanarTerrainMeshPathTests` 10 件）が走って合格したことを、結果の XML で確かめた。
 
 確認していないこと: Windows と WebGPU の Player の受入、デモ（EarthToMoon・SolarSystem・CosmicScale・Moon・Asteria）の Play、`OMNI_VG_PROTOTYPES` を付けた Unity でのコンパイル。上の「段階 1 の記録」の受入は取り込み前の枝での結果で、取り込み後の本線には当てはまらない。
+
+### Core への移動（2026-11-14）
+
+利用者の判断（0.1 の前に Core へ入れる。API は変わることがあると書く）で、`Assets/Omni/Experimental/VirtualGeometry` を `Assets/Omni/Core/VirtualGeometry` へ、VG が頼る `Assets/Omni/Experimental/Streaming` を `Assets/Omni/Core/Streaming` へ移した（`.meta` ごと `git mv`。GUID は変わらない）。
+
+- 組み立ての単位の名前: `Omni.Experimental.VirtualGeometry.Runtime`／`.Editor`／`.Streaming` を `Omni.VirtualGeometry.Runtime`／`.Editor`／`.Streaming` にした（利用者の判断）。名前空間・型名は変えていない（段階 2 以降の名前の整理で行う）。
+- 配布: `Packaging/packages.json` の `core.roots` と `OmniDistributionPackageBuilder.s_ProductRoots` に `VirtualGeometry`・`Streaming` を足し、本体の依存に `com.unity.burst` と `com.unity.modules.unitywebrequest` を足した。デモの別パッケージ（`demoSample`）の補助の範囲からは外した。
+- シェーダー: 配布の道具はコードの拡張子の本文を書き換えないので、本体の VG のシェーダーの `#include "Assets/Omni/..."` を相対パスにした（10 か所）。`.vgshader` が埋め込む頂点入力の include は、取り込み役が GUID から実際の場所を求める。
+- 確認: Unity のコンパイル成功。テストは、Streaming と Moon 296 件、Moon 96 件、配布の道具 13 件、製品の配置 8 件、include のパス 4 件、デモの Scene 7 件が全て合格。VG 983 件は合格 982・不合格 1（`PlanetGpuRenderConnectionTests` の段数 2。Editor で Moon の Scene を開いていると落ち、Hub を開いた状態では合格。移動とは関係が無い、テストが開いている Scene の影響を受ける問題）。Python の道具で本体のパッケージを作り、中の VG の `#include` が全て解決することを確かめた（配布物の道具の単体テスト 64 件も合格）。
+- 確認していないこと: Windows・WebGPU の Player、パッケージを空のプロジェクトへ入れての取り込み、デモの Play。

@@ -627,7 +627,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2ae0abdc7f2288346b14452484a7961f, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Omni.Experimental.VirtualGeometry.Runtime::VirtualGeometry.Omni.OmniPlanetPlacement
+  m_EditorClassIdentifier: Omni.VirtualGeometry.Runtime::VirtualGeometry.Omni.OmniPlanetPlacement
 --- !u!114 &1980802810
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -676,7 +676,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: a0d179c711cdf164387526e6c835bfd9, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Omni.Experimental.VirtualGeometry.Runtime::VirtualizedGeometry.VirtualGeometryGeometryRenderer
+  m_EditorClassIdentifier: Omni.VirtualGeometry.Runtime::VirtualizedGeometry.VirtualGeometryGeometryRenderer
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

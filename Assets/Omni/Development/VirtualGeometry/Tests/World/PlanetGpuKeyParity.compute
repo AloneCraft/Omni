@@ -1,7 +1,7 @@
 #pragma kernel KeyParity
 #pragma kernel LookupParity
 #pragma kernel ChildrenParity
-#include "../../../../Experimental/VirtualGeometry/Shaders/PlanetGpuChildren.hlsl"
+#include "../../../../Core/VirtualGeometry/Shaders/PlanetGpuChildren.hlsl"
 struct Query {PlanetGpuKey key;PlanetGpuKey other;uint4 operation;};
 struct Answer {PlanetGpuKey child;PlanetGpuKey parent;uint4 flags;};
 StructuredBuffer<Query> _Queries;

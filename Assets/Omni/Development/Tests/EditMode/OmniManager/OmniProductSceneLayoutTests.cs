@@ -212,8 +212,12 @@ namespace Omni.Editor.Tests
                 "Samples was split into Experimental (DotsRadial) and Development/Distribution (UrpPackageSamples).");
             string experimental=Path.GetFullPath("Assets/Omni/Experimental");
             Assert.That(Directory.GetDirectories(experimental)
-                .Select(Path.GetFileName),Is.EquivalentTo(new[] { "DotsRadial", "Exploration", "Streaming", "VirtualGeometry" }),
-                "Exploration は Omni.Exploration.Core（共通探索ID/カタログ/履歴、Docs/Plans/SolarSystemScalableExploration.md）。Streaming は Omni.Streaming（Docs/Plans/StreamingRuntime.md）。");
+                .Select(Path.GetFileName),Is.EquivalentTo(new[] { "DotsRadial", "Exploration" }),
+                "Exploration は Omni.Exploration.Core（共通探索ID/カタログ/履歴、Docs/Plans/SolarSystemScalableExploration.md）。"+
+                "VirtualGeometry と Streaming は 0.1 の正式機能として Core に移した（2026-11-14）。");
+            // VG と Streaming は本体（UPM com.omni.rendering）に入る。
+            Assert.That(Directory.Exists(Path.GetFullPath("Assets/Omni/Core/VirtualGeometry")),Is.True);
+            Assert.That(Directory.Exists(Path.GetFullPath("Assets/Omni/Core/Streaming")),Is.True);
             string distribution=Path.GetFullPath("Assets/Omni/Development/Distribution");
             Assert.That(Directory.GetDirectories(distribution)
                 .Select(Path.GetFileName),Is.EquivalentTo(new[] { "PackageSamples", "UrpPackageSamples" }));

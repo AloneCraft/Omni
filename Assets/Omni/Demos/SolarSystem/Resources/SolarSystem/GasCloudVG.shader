@@ -10,7 +10,7 @@ Shader "Omni/SolarSystem/GasCloudVG"
         #include "Assets/Omni/Demos/SolarSystem/Shaders/Common/SolarDepthInvariance.hlsl"
         #include "Assets/Omni/Demos/SolarSystem/Shaders/Common/SaturnRingMotion.hlsl"
         #include "Assets/Omni/Demos/SolarSystem/Shaders/Common/GasGiantField.hlsl"
-        #include "Assets/Omni/Experimental/VirtualGeometry/Shaders/VirtualGeometryVertexInput.hlsl"
+        #include "Assets/Omni/Core/VirtualGeometry/Shaders/VirtualGeometryVertexInput.hlsl"
         float4 _GasChunk;float _GasChunkAngle;
         float _SaturnRingDebug,_SaturnDebugExposure;
         struct GasVaryings { float4 positionCS:SV_POSITION;float4 positionOS:TEXCOORD0;float3 normal:TEXCOORD1; };

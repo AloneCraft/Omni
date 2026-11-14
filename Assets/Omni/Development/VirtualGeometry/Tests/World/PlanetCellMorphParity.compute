@@ -2,7 +2,7 @@
 // 製品の頂点変形関数そのものを実行し、親 slot・skirt・4 隅の係数の受け渡しを検査する。
 struct VGPackedVertex { float3 position; float3 normal; float2 uv; };
 StructuredBuffer<VGPackedVertex> _VGVertices;
-#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetMorph.hlsl"
+#include "Assets/Omni/Core/VirtualGeometry/Shaders/PlanetMorph.hlsl"
 RWStructuredBuffer<VGPackedVertex> _MorphResults;
 uint _MorphVertexBase;
 uint _MorphVertexCount;

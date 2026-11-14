@@ -1,7 +1,7 @@
 #ifndef PLANET_GPU_NOISE_DELTA_INCLUDED
 #define PLANET_GPU_NOISE_DELTA_INCLUDED
-#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetGradientNoise.hlsl"
-#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetGpuFinite.hlsl"
+#include "../../../Shaders/PlanetGradientNoise.hlsl"
+#include "../../../Shaders/PlanetGpuFinite.hlsl"
 float PlanetNoiseFadeValue(float t){return t*t*t*(t*(t*6-15)+10);}
 float PlanetNoiseFadeDifference(float t,float d)
 {

@@ -2,8 +2,8 @@
 struct VGPackedVertex {float3 position;float3 normal;float2 uv;};
 struct VGVertexData {float3 positionOS;float3 normalOS;float4 tangentOS;float2 uv0;uint vertexId;};
 StructuredBuffer<VGPackedVertex> _VGVertices;
-#include "../../../../Experimental/VirtualGeometry/Shaders/PlanetMorph.hlsl"
-#include "../../../../Experimental/VirtualGeometry/Shaders/PlanetIndexedVertex.hlsl"
+#include "../../../../Core/VirtualGeometry/Shaders/PlanetMorph.hlsl"
+#include "../../../../Core/VirtualGeometry/Shaders/PlanetIndexedVertex.hlsl"
 StructuredBuffer<uint2> _VertexQueries;
 struct VertexAnswer {uint vertex;float3 position;float3 normal;uint reserved;};
 RWStructuredBuffer<VertexAnswer> _VertexAnswers;

@@ -1,8 +1,8 @@
 {
-    "name": "Omni.Experimental.VirtualGeometry.Streaming",
+    "name": "Omni.VirtualGeometry.Streaming",
     "rootNamespace": "VirtualGeometry.Streaming",
     "references": [
-        "Omni.Experimental.VirtualGeometry.Runtime",
+        "Omni.VirtualGeometry.Runtime",
         "Omni.Streaming.Core",
         "Omni.Streaming.Formats",
         "Omni.Streaming.Unity",

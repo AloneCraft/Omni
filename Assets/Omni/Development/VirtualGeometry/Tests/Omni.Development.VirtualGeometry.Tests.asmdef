@@ -2,8 +2,8 @@
     "name": "Omni.Development.VirtualGeometry.Tests",
     "rootNamespace": "VirtualGeometry.Omni.Tests",
     "references": [
-        "Omni.Experimental.VirtualGeometry.Runtime",
-        "Omni.Experimental.VirtualGeometry.Editor",
+        "Omni.VirtualGeometry.Runtime",
+        "Omni.VirtualGeometry.Editor",
         "Omni.Development.VirtualGeometry.Demo",
         "Radial.Runtime",
         "Unity.Mathematics",

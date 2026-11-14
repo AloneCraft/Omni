@@ -1,5 +1,5 @@
 #pragma kernel PackedParity
-#include "../../../../Experimental/VirtualGeometry/Shaders/PlanetPackedTerrainVertex.hlsl"
+#include "../../../../Core/VirtualGeometry/Shaders/PlanetPackedTerrainVertex.hlsl"
 struct PackedQuery {float3 position;uint flags;float4 normal;PlanetPackedTerrainBounds bounds;};
 struct PackedAnswer {PlanetPackedTerrainVertex packed;uint valid;float4 position;float4 normal;};
 StructuredBuffer<PackedQuery> _PackedQueries;

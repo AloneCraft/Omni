@@ -1,7 +1,7 @@
 # ストリーミング ランタイム(Omni.Streaming)
 
 VG の Cell をはじめ、任意のデータを「取得元・粒度・保存先をスクリプトで決めて」ストリーミングする長期利用のランタイム。
-状態: Experimental(`Assets/Omni/Experimental/Streaming/`)。2つ目の利用者で差し込み口が裏付けられるまで、公開する差し込み口の変更は一度だけ許す。
+状態: Experimental(`Assets/Omni/Core/Streaming/`)。2つ目の利用者で差し込み口が裏付けられるまで、公開する差し込み口の変更は一度だけ許す。
 最初の利用者は `Moon.unity`(計画: `Docs/Plans/MoonDesign.md`)。このランタイムは GitHub・Pages・CORS・Range・WebGPU の事情を一切知らない。それらはデモの設定(プロファイル)の話。
 
 ## 構成

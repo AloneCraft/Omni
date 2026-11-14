@@ -37,11 +37,15 @@ namespace Omni.Moon{
         private void OnDisable(){
             if(this.panelRenderer!=null){this.panelRenderer.UnregisterUIReloadCallback(this.OnUIReload);}
             if(this.root!=null&&this.root.panel!=null){this.root.Clear();}
-            this.root=null;this.status=null;
+            this.root=null;this.status=null;this.uiVersion=-1;
         }
 
-        private void OnUIReload(PanelRenderer renderer,VisualElement reloaded){
-            this.root=reloaded;
+        private int uiVersion=-1;
+
+        // 版つきの通知(古い形の通知は Unity 6.6 で非推奨)。同じ root・同じ版の通知が重なっても、組み直しは 1 回にする。
+        private void OnUIReload(PanelRenderer renderer,VisualElement reloaded,int version){
+            if(this.root==reloaded&&this.uiVersion==version&&this.status!=null){return;}
+            this.root=reloaded;this.uiVersion=version;
             this.Build(reloaded);
         }
 

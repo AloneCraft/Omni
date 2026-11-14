@@ -12,7 +12,7 @@ RWTexture2D<float> _VGHzbDestination;
 int _VGSourceMip;
 int _VGDestinationMip;
 
-#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/VirtualGeometryCullingCommon.hlsl"
+#include "../../../Shaders/VirtualGeometryCullingCommon.hlsl"
 
 // mip 0 の texel t(深度の 2x2 画素の最遠)。画面の外の画素は「最も手前」にする。
 float LoadMip0Texel(uint2 t)

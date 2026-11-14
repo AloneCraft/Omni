@@ -137,9 +137,9 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialVertexHooks.hlsl"
             #include "Assets/Omni/Demos/EarthToMoon/Shaders/Common/E2LunarSurface.hlsl"
             // 色タイルと色のゆらぎ(VG の共通部品。SolarSystem・Moon と同じ)。
-            #include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetSurfaceColor.hlsl"
+            #include "Assets/Omni/Core/VirtualGeometry/Shaders/PlanetSurfaceColor.hlsl"
             // 生成クレーター(VG の共通部品。Moon・SolarSystem と同じ値。Cell ごとの値は PlanetCraterShadingSource が書く)。
-            #include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetCraters.hlsl"
+            #include "Assets/Omni/Core/VirtualGeometry/Shaders/PlanetCraters.hlsl"
 
             TEXTURE2D(_BaseMap);            SAMPLER(sampler_BaseMap);
             // Moon デモと同じパックの色タイル(EarthToMoonMoonSurface が材質の複製に置く)。

@@ -26,7 +26,7 @@ namespace VirtualGeometry.World.Tests{
             typeof(PlanetHeightTerrainSource).GetField("workerCount",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(source,0);
             source.GridQuads=n;source.Configure(PlanetZeroHeightProvider.Instance,128,14,4);source.GenerationBudget=128;source.BuildMillisecondsPerFrame=1000;
             source.IndexedTerrain=true;source.ExactTerrainSlots=32;source.PackedTerrain=true;
-            source.GpuGenerationShader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Experimental/VirtualGeometry/Runtime/World/Gpu/PlanetGpuGeneration.compute");Assert.That(source.GpuGenerationShader,Is.Not.Null);go.SetActive(true);Tick(source);return source;
+            source.GpuGenerationShader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Core/VirtualGeometry/Runtime/World/Gpu/PlanetGpuGeneration.compute");Assert.That(source.GpuGenerationShader,Is.Not.Null);go.SetActive(true);Tick(source);return source;
         }
         private static void Tick(PlanetHeightTerrainSource source){
             typeof(PlanetLayerSource).GetMethod("TouchPinned",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(source,null);

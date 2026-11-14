@@ -21,7 +21,7 @@ VGのクラスタ移行は [共有indexの実装設計](VirtualGeometryIndexedTe
 - `Shaders/`: `MoonTerrain.shader` + `.vgshader`(VG 用に複製される)、`Common/MoonDepthInvariance.hlsl`、`Common/MoonTerrainPass.hlsl`。深度の不変条件は Core の RadialInject.hlsl に共有し、MoonDepthInvariance.hlsl は既存の custom shader 用の互換委譲とする。照明は `_MoonSun`(URP のライトの位置は使わない)。
 - `Configuration/MoonStreamingSettings.asset`、`Materials/MoonTerrain.mat`、`Moon.unity`。
 
-ランタイム側(このデモの外): `Assets/Omni/Experimental/Streaming/`(Core・Formats・Unity)、`Assets/Omni/Experimental/VirtualGeometry/Streaming/`(`CellHeightGrid`、`StreamedCellHeightSource`、`StreamedPlanetHeightProvider`、`CellHeightPackBaker`、`StreamedTerrainConnector`、色: `CellTileCache`、`StreamedCellTileSource`、`CellAlbedoPackBaker`)。VG 本体には `PlanetCellMeshBuilder.BuildFromHeights/GridDirections`、`IPlanetCellHeightSource`(`PlanetHeightTerrainSource.CellHeights`)を足した。
+ランタイム側(このデモの外): `Assets/Omni/Core/Streaming/`(Core・Formats・Unity)、`Assets/Omni/Core/VirtualGeometry/Streaming/`(`CellHeightGrid`、`StreamedCellHeightSource`、`StreamedPlanetHeightProvider`、`CellHeightPackBaker`、`StreamedTerrainConnector`、色: `CellTileCache`、`StreamedCellTileSource`、`CellAlbedoPackBaker`)。VG 本体には `PlanetCellMeshBuilder.BuildFromHeights/GridDirections`、`IPlanetCellHeightSource`(`PlanetHeightTerrainSource.CellHeights`)を足した。
 
 ### 高さの届き方
 1. VG の選択が Cell を要求すると、`PlanetHeightTerrainSource` が `IPlanetCellHeightSource` に格子の高さ(外周 1 周を含む 67×67)を問い合わせる。
@@ -167,7 +167,7 @@ VGのクラスタ移行は [共有indexの実装設計](VirtualGeometryIndexedTe
 - 分割には時間がかかる(接地の姿勢で落ち着くまで約 18 秒)。Cell が切り替わると、落としていた帯域が急に現れる。
 
 ### 方式
-- CPU の `PlanetGradientNoise` と同じ値を返す GPU 版 `Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetGradientNoise.hlsl` を使う。格子番号は 64 ビット(uint2)。惑星の座標 ÷ 波長は 10^9 周期になるので、Cell の原点の格子番号と端数は CPU が double で求める(`PlanetNoiseLattice`、48 ビットを 24 ビット × 2 の float)。shader は原点からの差だけを float で足し、細かい octave は 2 倍を正確に繰り返して作る。
+- CPU の `PlanetGradientNoise` と同じ値を返す GPU 版 `Assets/Omni/Core/VirtualGeometry/Shaders/PlanetGradientNoise.hlsl` を使う。格子番号は 64 ビット(uint2)。惑星の座標 ÷ 波長は 10^9 周期になるので、Cell の原点の格子番号と端数は CPU が double で求める(`PlanetNoiseLattice`、48 ビットを 24 ビット × 2 の float)。shader は原点からの差だけを float で足し、細かい octave は 2 倍を正確に繰り返して作る。
 - `MoonCellProperties` が Cell ごとに、2 層(細部・砂)の格子(`_PlanetNoise{0,1}{A..D}`)を書く。
 - **陰影**(ForwardLit): メッシュが落とした octave(重み 1 − BandWeight)と、頂点の法線(2 quad 幅の中心差分)が弱めた分(1 − BandWeight·sinc)の勾配を、法線へ足す。画素の大きさの 2〜4 倍の波長で消す。画素の大きさは「距離 × 画素の角度 × 伸び」で、伸びは球面の法線に対する視線の 1/cos(20 倍まで)。
 - **POM**: 高さ場 = 小クレーターのテクスチャ + メッシュが落とした帯域(頂点で 0 にせず、位置だけで決める。ユーザーの決定)。帯域は画素ごとの面の変位として入れる。帯域の上界 bound だけ面を下げた所から、帯域の高さだけ戻した面で、テクスチャの凹みを探す。

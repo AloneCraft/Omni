@@ -28,9 +28,9 @@ TEXTURE2D(_MoonDebugEquirect); SAMPLER(sampler_MoonDebugEquirect);
 float4 _PlanetCellUp;
 // 色のタイル(StreamedCellTileSource が Cell ごとに書く _PlanetTileSlice・_PlanetTileMap)は VG の共通部品で読む。
 // Moon は色のゆらぎ(PlanetNoiseColorSource)を書かないので、VGApplyColorNoise は使わない。
-#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetSurfaceColor.hlsl"
+#include "Assets/Omni/Core/VirtualGeometry/Shaders/PlanetSurfaceColor.hlsl"
 // 生成クレーター(VG の共通部品。EarthToMoon・SolarSystem と同じ値。Cell ごとの値は PlanetCraterShadingSource が書く)。
-#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetCraters.hlsl"
+#include "Assets/Omni/Core/VirtualGeometry/Shaders/PlanetCraters.hlsl"
 
 // _PlanetCellQuad.x = この Cell の quad の弧長(VG が書く。メッシュの帯域制限の間隔)。
 float4 _PlanetCellQuad;
@@ -41,7 +41,7 @@ float4 _PlanetNoise1A, _PlanetNoise1B, _PlanetNoise1C, _PlanetNoise1D;
 float4 _MoonDetailParams;
 
 // 形と同じ関数の GPU 版(メッシュより細かい凹凸。POM と陰影が使う)。POM が使うので、その前に置く。
-#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetGradientNoise.hlsl"
+#include "Assets/Omni/Core/VirtualGeometry/Shaders/PlanetGradientNoise.hlsl"
 // 共有VGの描画原点と、既存のCellの材質原点の対応。Surfaceはw=0で従来の式を使う。
 float4 _MoonMeshToMaterial;
 float4 _MoonMeshToMaterialLow;

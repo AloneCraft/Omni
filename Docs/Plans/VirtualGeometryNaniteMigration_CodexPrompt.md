@@ -4,12 +4,12 @@
 
 ---
 
-あなたは Unity プロジェクト `G:\Unity\6.6\Omni`(Unity 6000.6.6f1、URP 17.6、WebGPU 対応、ブランチ `0.1.0`)で、VG(`Assets/Omni/Experimental/VirtualGeometry`)の作業を引き継ぎます。応答・文書・コメントは日本語。最初に `G:\AI\Skills\AI_RULES.md` と、リポジトリ直下の `AGENTS.md` を実ファイルから読み、従ってください。事実・仮説・決定を分けて書き、症状隠しで終わらせないこと。**コミット・push・公開はしない**(ユーザー指示)。
+あなたは Unity プロジェクト `G:\Unity\6.6\Omni`(Unity 6000.6.6f1、URP 17.6、WebGPU 対応、ブランチ `0.1.0`)で、VG(`Assets/Omni/Core/VirtualGeometry`)の作業を引き継ぎます。応答・文書・コメントは日本語。最初に `G:\AI\Skills\AI_RULES.md` と、リポジトリ直下の `AGENTS.md` を実ファイルから読み、従ってください。事実・仮説・決定を分けて書き、症状隠しで終わらせないこと。**コミット・push・公開はしない**(ユーザー指示)。
 
 ## 背景と正本
 - 目的: VG の地形(惑星・平面の Cell、64×64 quad)を、Nanite 方式(クラスタ 8×8 quad 単位で階層を選ぶ)へ移す。TargetPixels を 1 px 前後まで下げても WebGPU で欠けず、描く三角形・メモリ・生成の CPU を減らす。
 - 設計の正本: `Docs/Plans/VirtualGeometryNaniteMigration.md`(段階 0〜7、§2.3.1〜2.3.4 に実測、§13 にユーザーの決定)。先に全部読むこと。用語は `Docs/README.md` の「用語の使い分け(移行中)」(VG = 今の方式、Nanite = UE5 の Nanite)。
-- 関連: `Docs/VirtualGeometryUsage.md`、`Assets/Omni/Experimental/VirtualGeometry/README.md`、`Docs/Plans/MoonDesign.md`。コードと文書は同じ変更で更新する。
+- 関連: `Docs/VirtualGeometryUsage.md`、`Assets/Omni/Core/VirtualGeometry/README.md`、`Docs/Plans/MoonDesign.md`。コードと文書は同じ変更で更新する。
 
 ## ユーザーの決定(§13。変えない)
 - E2(誤差に sqrt(視線と地面の角の正弦、下限 0.1)を掛ける)を既定にした。E3(幾何誤差)は Moon では E1 より細かくなる試算なので実装しない。

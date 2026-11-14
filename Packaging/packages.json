@@ -19,7 +19,9 @@
       "Localization~",
       "Resources",
       "Runtime",
-      "Verification"
+      "Streaming",
+      "Verification",
+      "VirtualGeometry"
     ],
     "files": ["Third-Party Notices.txt"],
     "dependencies": [
@@ -30,6 +32,8 @@
       "com.unity.cinemachine",
       "com.unity.mathematics",
       "com.unity.ugui",
+      "com.unity.burst",
+      "com.unity.modules.unitywebrequest",
       "com.unity.modules.terrain",
       "com.unity.modules.physics",
       "com.unity.modules.cloth",
@@ -78,14 +82,6 @@
     "source": "Assets/Omni/Demos",
     "supportRoots": [
       {
-        "source": "Assets/Omni/Experimental/VirtualGeometry",
-        "folder": "VirtualGeometry"
-      },
-      {
-        "source": "Assets/Omni/Experimental/Streaming",
-        "folder": "Streaming"
-      },
-      {
         "source": "Assets/Omni/Experimental/Exploration/Core",
         "folder": "Exploration"
       }
@@ -115,13 +111,7 @@
       "Assets/Omni/Demos/SolarSystem/Editor/SolarSystemAutomation.cs",
       "Assets/Omni/Demos/SolarSystem/Editor/SolarEuropaLandingGate.cs"
     ],
-    "documentRewrites": [
-      {
-        "asset": "Assets/Omni/Experimental/VirtualGeometry/README.md",
-        "old": "G:\\Unity\\6.6\\VirtualGeometry",
-        "new": "VirtualGeometry project"
-      }
-    ],
+    "documentRewrites": [],
     "license": "LicenseRef-Omni-Demo-NonCommercial",
     "licenseFile": "Packaging/DEMO-LICENSE.md",
     "noticeFiles": {

@@ -1,5 +1,5 @@
 #pragma kernel Verify
-#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetNoiseShading.hlsl"
+#include "Assets/Omni/Core/VirtualGeometry/Shaders/PlanetNoiseShading.hlsl"
 float4 _TestPosition;
 float4 _TestDirection;
 RWStructuredBuffer<float4> _Result;

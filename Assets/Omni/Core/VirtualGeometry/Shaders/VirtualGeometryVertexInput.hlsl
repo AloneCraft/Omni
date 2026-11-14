@@ -2,7 +2,7 @@
 #define VIRTUAL_GEOMETRY_VERTEX_INPUT_INCLUDED
 // Virtual Geometry Shader(.vgshader)が生成するVG passの頂点入力。
 // 元shaderのvertex関数へ渡すAttributesを、Mesh頂点bufferの代わりにVGの可視index/頂点bufferから組み立てる。
-#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/VirtualGeometryIndirect.hlsl"
+#include "VirtualGeometryIndirect.hlsl"
 
 struct VGPackedVertex
 {
@@ -29,7 +29,7 @@ StructuredBuffer<uint> _VGVerticesPacked;
 // _VGVertexFormat が 2 のとき、_VGVerticesPacked は streaming archive(版 6)の page を符号化したまま置いた pool(VirtualGeometryPackedDecode.hlsl)。
 // _VGIndices の値は (cluster の番号 << 9) | cluster 内の頂点番号。cluster の page と page 内の番号は _VGClusters、page の先頭の語は _VGPageTable から引く。
 #define VG_PACKED_WORD(i) _VGVerticesPacked[i]
-#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/VirtualGeometryPackedDecode.hlsl"
+#include "VirtualGeometryPackedDecode.hlsl"
 struct VGPackedCluster
 {
     float3 BoundsCenter;

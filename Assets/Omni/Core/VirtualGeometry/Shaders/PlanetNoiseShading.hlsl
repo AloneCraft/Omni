@@ -1,6 +1,6 @@
 #ifndef VG_PLANET_NOISE_SHADING_INCLUDED
 #define VG_PLANET_NOISE_SHADING_INCLUDED
-#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetGradientNoise.hlsl"
+#include "PlanetGradientNoise.hlsl"
 float4 _VGNoiseShadingInfo;
 float4 _VGNoiseShadingA[64],_VGNoiseShadingB[64],_VGNoiseShadingC[64],_VGNoiseShadingD[64];
 

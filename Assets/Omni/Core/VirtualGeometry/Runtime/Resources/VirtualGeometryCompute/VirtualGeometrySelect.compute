@@ -149,7 +149,7 @@ static int _VGOcclusionEnabled;
 
 RWStructuredBuffer<uint> _VGCullingStatistics;
 
-#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/VirtualGeometryCullingCommon.hlsl"
+#include "../../../Shaders/VirtualGeometryCullingCommon.hlsl"
 
 uint LoadInstance(uint slot)
 {
@@ -546,7 +546,7 @@ void FinalizeRows(uint3 id:SV_DispatchThreadID)
 // cluster の index を pool の bit 列から読み、頂点の shader へ渡す参照 (cluster の番号 << 9) | cluster 内の頂点番号 にして書く。
 uint _VGPackedPool;
 #define VG_PACKED_WORD(i) _VGSourceIndices[i]
-#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/VirtualGeometryPackedDecode.hlsl"
+#include "../../../Shaders/VirtualGeometryPackedDecode.hlsl"
 
 // 1 つの cluster の index を、64 thread で読んで書く(group 全体で同じ cluster を処理するので、barrier は group 内で一様に通る)。
 void CopyPackedClusterIndices(uint clusterIndex,VGCluster cluster,uint outputStart,uint lane,uint debugMode)

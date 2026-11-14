@@ -2,7 +2,7 @@
     "name": "Omni.SolarSystem.Runtime",
     "rootNamespace": "Omni.SolarSystem",
     "references": [
-        "Omni.Experimental.VirtualGeometry.Runtime",
+        "Omni.VirtualGeometry.Runtime",
         "Omni.Exploration.Core",
         "Omni.SolarSystem.Ephemeris",
         "Radial.Runtime",

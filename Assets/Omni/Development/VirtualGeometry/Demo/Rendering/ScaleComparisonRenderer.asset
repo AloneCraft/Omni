@@ -66,6 +66,6 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 7403d3a62c91dc041bee4acada1c6417, type: 3}
   m_Name: Virtual Geometry
-  m_EditorClassIdentifier: Omni.Experimental.VirtualGeometry.Runtime::VirtualizedGeometry.VirtualGeometryRenderFeature
+  m_EditorClassIdentifier: Omni.VirtualGeometry.Runtime::VirtualizedGeometry.VirtualGeometryRenderFeature
   m_Active: 1
   depthCopyShader: {fileID: 4800000, guid: d6dae50ee9e1bfa4db75f19f99355220, type: 3}

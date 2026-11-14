@@ -320,7 +320,7 @@ sinφ の下限を 0.05 にすると stand8 の 1 px は 2.9 M(node 22,636)、4 
 
 - **コード**: `PlanetCellSelector`(誤差の定義、クラスタの大きさ)、`PlanetLayerSource`/`PlanarGridPage`/`PlanetCellDrawSet`(段階 1: 定数の可変化。段階 3: 新しい描画経路)、`PlanetHeightTerrainSource`/`PlanetCellMeshBuilder`(クラスタの格子、外周 1 周は 11²)、新しい compute と HLSL。`VirtualGeometrySelect.compute` などメッシュ経路は**変えない**(地形だけが新経路に移る)。
 - **使う側**: Moon、CosmicScale、EarthToMoon、SolarSystem、Asteria、精度デモ。旧経路は段階 3 まで残し、`Layer` ごとに切り替えられるようにする(既定は旧経路。段階 5 で新経路を既定にし、旧経路の削除は別の判断)。
-- **文書**: 段階ごとに `Docs/VirtualGeometryUsage.md`、`Assets/Omni/Experimental/VirtualGeometry/README.md`、`Docs/Plans/MoonDesign.md`、`Docs/Plans/VirtualGeometryTerrainMigration.md`(旧経路の記録)を同じ変更で更新する。
+- **文書**: 段階ごとに `Docs/VirtualGeometryUsage.md`、`Assets/Omni/Core/VirtualGeometry/README.md`、`Docs/Plans/MoonDesign.md`、`Docs/Plans/VirtualGeometryTerrainMigration.md`(旧経路の記録)を同じ変更で更新する。
 
 ## 5. 他のセッションとの関係(衝突を避ける)
 

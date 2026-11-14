@@ -50,7 +50,9 @@ namespace Omni.Editor.Manager
             "Localization~",
             "Resources",
             "Runtime",
+            "Streaming",
             "Verification",
+            "VirtualGeometry",
         };
 
         // 本体の資産のうち、デモに依存するために、配布物では代わりの Scene（本体だけで動く小さなもの）に差し替えるもの。
@@ -74,6 +76,10 @@ namespace Omni.Editor.Manager
             new[]{"com.unity.cinemachine","6.6.0"},
             new[]{"com.unity.mathematics","1.4.0"},
             new[]{"com.unity.ugui","2.6.0"},
+            // VirtualGeometry の地形の生成（Burst のジョブ）。
+            new[]{"com.unity.burst","2.0.0"},
+            // Streaming の HTTP の取得元（UnityWebRequest）。
+            new[]{"com.unity.modules.unitywebrequest","1.0.0"},
             // 本体が使う組込みモジュール（空のプロジェクトでは入っていない）。Packaging/packages.json と同じにする。
             new[]{"com.unity.modules.terrain","1.0.0"},
             new[]{"com.unity.modules.physics","1.0.0"},

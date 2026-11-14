@@ -19,11 +19,16 @@ Omniは、非常に小さい尺度から天体規模までの位置・姿勢をL
 - Visual Effect Graph `17.6.0`（`Converter`が参照します）
 - Cinemachine `6.6.0`（パッケージの依存として自動で入ります。`RadialObserverRig`のCinemachine連携で使います）
 - Entities／Entities Graphicsは任意です（あるときだけDOTSの検査を有効にします）。
+- Burst（パッケージの依存として自動で入ります。`VirtualGeometry`の地形の生成で使います）
 - Windows EditorおよびWindows Playerを主な検証環境としています。
 
 URPなどのパッケージの版は、このパッケージを作成・検証した環境の版です。別バージョンへ導入する場合は、まず`Verification/Hub.unity`で描画経路を確認してください。
 
 Omniの変換規約はURPのシェーダーのソースを文字列として書き換えるので、規約を検証した版（URP `17.6.x`、Shader Graph `17.6.x`、VFX Graph `17.6.x`、Unity 6000.6系）より新しい版では、書き換え位置が合わずに変換が止まることがあります。Unity 7.0（URP `17.7.0`）は未対応です。URP Package Samplesを切り替えると、LitとParticles Unlitの材質が変換不能になり、診断表示になります（確認した環境では、診断表示になった39件のうち38件）。この状態を早く知らせるため、対応範囲の外の版にOmniを入れると、Editorの起動時に`[Omni]`の警告をConsoleへ1回出し、Omni Managerの通知パネルにも警告を出し続けます。対数への切替の直前にも同じ警告を出します。警告は変換を止めません。
+
+### Virtual Geometry と Streaming
+
+`VirtualGeometry`（GPUでLODを選んで描く地形とメッシュ）と`Streaming`（データを必要な分だけ取り寄せる部品）は、0.1の機能として本体に入っています。**これらのAPI（名前空間・型名）は、今後の版で変わることがあります。**
 
 ### ビルド対象（0.1）
 

@@ -261,7 +261,7 @@ Blender の LOD0 が持つ部材のうち、実寸の箱に合わせて作れる
 
 ### ビルド範囲（他のデモの資産を Asteria の公開物へ入れない）
 
-Asteria の WebGPU ビルドは Scene が参照する資産だけでなく、`Resources` と `StreamingAssets` 以下の全部を含む。他のデモの資産がそこにあると、Asteria の公開物が増える。プロジェクト複製でのビルド（`Tools/Build-AsteriaPlayer.ps1 -ExcludeUnrelated`）は、複製から次を消してからビルドする（元のプロジェクトは変えない）: `Assets/StreamingAssets/MoonPacks`、`Assets/StreamingAssets/StreamingInspector`、`Assets/Omni/Experimental/VirtualGeometry/Runtime/Resources/VirtualGeometryShaders`（Asteria の地形は自前の `AsteriaTerrain.vgshader` を使い、同梱の .vgshader は読まない）、`Assets/Omni/Development/DemoAuthoring/CosmicScale/Guides`。`Tools/` は追跡しないローカル専用なので、この一覧が正本。
+Asteria の WebGPU ビルドは Scene が参照する資産だけでなく、`Resources` と `StreamingAssets` 以下の全部を含む。他のデモの資産がそこにあると、Asteria の公開物が増える。プロジェクト複製でのビルド（`Tools/Build-AsteriaPlayer.ps1 -ExcludeUnrelated`）は、複製から次を消してからビルドする（元のプロジェクトは変えない）: `Assets/StreamingAssets/MoonPacks`、`Assets/StreamingAssets/StreamingInspector`、`Assets/Omni/Core/VirtualGeometry/Runtime/Resources/VirtualGeometryShaders`（Asteria の地形は自前の `AsteriaTerrain.vgshader` を使い、同梱の .vgshader は読まない）、`Assets/Omni/Development/DemoAuthoring/CosmicScale/Guides`。`Tools/` は追跡しないローカル専用なので、この一覧が正本。
 
 ### 公開の手順（履歴のない 1 コミットを上書き push する案）
 
@@ -363,7 +363,7 @@ node Tools/Capture-AsteriaWeb.mjs "http://127.0.0.1:<ポート>/index.html?probe
 - Asteria の地形は自前の `AsteriaTerrain.vgshader`（`Shaders/`）を材質が直接使い、`Resources` の同梱 .vgshader（`VirtualGeometryMaterials.TryResolve` のメッシュ版が使う汎用の URP 版）は読まないので、外しても描画は変わらない。
 - 除外は複製にだけ効く（元のプロジェクトは変えない）。除外の一覧は `Tools/Build-AsteriaPlayer.ps1`（追跡しないローカル専用）にあり、正本は上の「ビルド範囲」。
 
-**2026-10-22 の再計測（明るさの修正後、Scene の `m_KitCatalog` を戻した後）**: 3 ティアとも予算内（`withinBudget=true`）。ただし web の出力は **133.2 MB**（1gb 134.3 MB、2gb 136.9 MB）で、上の 28.0 MB から増え、web の目標 100 MB を超える警告が出る（上限 200 MB 未満）。キットは 3.9 MB（texture 3.5 / mesh 0.4）で変わらない。増えた分は別の作業の資産で、`build-report.json` の上位は `Assets/Omni/Experimental/VirtualGeometry/Runtime/Resources/VirtualGeometryShaders/*.vgshader`（約 82 MB。Resources 配下なので全ビルドに入る）と `DemoAuthoring/CosmicScale/Guides/*.png`（各 5.6 MB）。Asteria のキットとは無関係だが、Asteria の web ビルドの予算を使い切る方向なので、利用者の判断が要る。
+**2026-10-22 の再計測（明るさの修正後、Scene の `m_KitCatalog` を戻した後）**: 3 ティアとも予算内（`withinBudget=true`）。ただし web の出力は **133.2 MB**（1gb 134.3 MB、2gb 136.9 MB）で、上の 28.0 MB から増え、web の目標 100 MB を超える警告が出る（上限 200 MB 未満）。キットは 3.9 MB（texture 3.5 / mesh 0.4）で変わらない。増えた分は別の作業の資産で、`build-report.json` の上位は `Assets/Omni/Core/VirtualGeometry/Runtime/Resources/VirtualGeometryShaders/*.vgshader`（約 82 MB。Resources 配下なので全ビルドに入る）と `DemoAuthoring/CosmicScale/Guides/*.png`（各 5.6 MB）。Asteria のキットとは無関係だが、Asteria の web ビルドの予算を使い切る方向なので、利用者の判断が要る。
 - EditMode: `Omni.Asteria.Tests` 353 件合格（複製の Editor、バッチ実行）。この回の Windows ビルドの `result=Succeeded`、Player の外装は 153,302 三角形。
 
 ### 実測（Player の見た目とフレーム時間、2026-10-18）

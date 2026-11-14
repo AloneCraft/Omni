@@ -12,7 +12,7 @@
 // (整数部は桁送り。PlanetGradientNoise と同じ)。
 #ifndef VG_PLANET_CRATERS_INCLUDED
 #define VG_PLANET_CRATERS_INCLUDED
-#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetGradientNoise.hlsl"
+#include "PlanetGradientNoise.hlsl"
 
 #define VG_CRATER_MAX_LEVELS 16
 #define VG_CRATER_MAX_KEEPOUTS 4
