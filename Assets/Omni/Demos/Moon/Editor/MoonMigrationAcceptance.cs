@@ -33,7 +33,7 @@ namespace Omni.Moon.Editor{
                             double start=SessionState.GetFloat(Prefix+"start",0);if(start>0){tour.Seek(start);}
                             double stationary=SessionState.GetFloat(Prefix+"stationary",0);
                             if(stationary>0){
-                                MoonWaypoint pose=MoonTourMath.Evaluate(MoonOrbitTour.Route,start,out _);
+                                MoonWaypoint pose=MoonTourMath.Evaluate(tour.Route,start,out _);
                                 if(SessionState.GetBool(Prefix+"downward",false)){pose=new MoonWaypoint(pose.Name,pose.Seconds,pose.LatitudeDegrees,pose.LongitudeDegrees,pose.AltitudeMeters,pose.HeadingDegrees,90);}
                                 tour.ManualPose=pose;tour.Paused=true;
                             }

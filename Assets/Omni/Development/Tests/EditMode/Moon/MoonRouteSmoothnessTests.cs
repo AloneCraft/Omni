@@ -7,7 +7,8 @@ namespace Omni.Moon.Tests{
     /// 止まっては動き出していた(経由点での見かけの動きが、前後 2〜5 秒の 2〜10%)。
     /// </summary>
     public sealed class MoonRouteSmoothnessTests{
-        private static readonly MoonWaypoint[] Route=MoonOrbitTour.Route;
+        // 保存した Timeline のアセットのキーから作る経路(再生と同じ正本)。型の初期化で読まない(読めなかったときに全テストが型の初期化の失敗になる)。
+        private static MoonWaypoint[] Route=>MoonTourAssetRoute.Route;
 
         // チャンネルの値(経度・向きは短い回りで連続させた差を足す)。
         private static double Value(MoonWaypoint point,int channel){

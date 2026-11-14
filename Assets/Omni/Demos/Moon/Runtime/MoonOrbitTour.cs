@@ -231,13 +231,17 @@ namespace Omni.Moon{
     /// 地面に近い区間(<see cref="GroundSamplingAltitudeMeters"/> 未満)は、地形の高さ(ストリーミングで届いたデータ+増幅)を足して、高度を地面から測る。
     /// 地形の高さが届いていない(NaN)間は、時刻を進めずに待つ(偽の高さで地面を作らない)。低い区間でどの Cell が描かれているかは、ストリーミングが決める。
     /// <para>
-    /// 再生位置は Logical の Timeline(<see cref="LogicalTimelineClock"/> と <see cref="MoonTourTimeline"/> のクリップ)が持つ。
-    /// 経由点の間の区間が 1 本ずつのクリップで、PlayableDirector(手動更新)が評価した有効なクリップを、この部品が受け手として受け取って姿勢を書く。
+    /// 経路は Timeline のアセット(<see cref="TourTimeline"/>)の <see cref="LogicalKeyframeClip"/> のキーが正本(標準の Animation クリップのキーと同じ)。
+    /// キーは経由点で、チャンネルは <see cref="Channels"/>、名前は区間の名前。クリップを動かす・キーの値を変えると、経路が変わる。
+    /// 経由点の間の補間(単調な 3 次エルミート、<see cref="MoonTourMath.Evaluate"/>)は、この部品(リグ)が持つ。
+    /// アセットが無い・不正なときは、エラーを出して動かない(コードの値へ戻らない)。
+    /// 再生位置は <see cref="LogicalTimelineClock"/> が持ち、PlayableDirector(手動更新)の評価を受け手として受け取って姿勢を書く。
     /// 時刻をどれだけ進めるか(地形待ち・細かい Cell が追いつくまでの減速)はこの部品が決め、決まった時刻へ時計を移す。
+    /// Timeline ウィンドウのスクラブで動かした値は、プレビューを終えると元へ戻る(<see cref="ILogicalTimelinePreview"/>)。
     /// </para>
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class MoonOrbitTour:MonoBehaviour,ILogicalTimelineSink{
+    public sealed class MoonOrbitTour:MonoBehaviour,ILogicalKeyframeSink,ILogicalTimelinePreview{
         /// <summary>地形の高さを足す、地面からの高度の上限(m)。これより高い所は球の上の高度。</summary>
         public const double GroundSamplingAltitudeMeters=300000;
         // 経路の下の格子の取得の優先度(画面の Cell より先に届くように大きく)。
@@ -248,7 +252,7 @@ namespace Omni.Moon{
         [SerializeField] private MoonStreamingSetup setup;
         [SerializeField] private RadialCamera radial;
         [SerializeField] private Camera unityCamera;
-        [Tooltip("周回の Timeline(デザイン時に保存した見本。MoonSceneBuilder が作る)。台本(MoonTourTimeline.Clips)と並びが食い違うときは使わず、実行時に組む。")]
+        [Tooltip("周回の Timeline。キーフレームのクリップのキー(経由点)が経路の正本。無い・不正なら周回しない。")]
         [SerializeField] private TimelineAsset tourTimeline;
 
         private LogicalTransform logical;
@@ -264,29 +268,71 @@ namespace Omni.Moon{
         private bool eyeValid;
         private double lastWaitReportTime;
 
-        /// <summary>周回の経路。高度は地面から(低い区間)または月の平均半径から(高い区間)。</summary>
-        public static readonly MoonWaypoint[] Route={
-            new MoonWaypoint("Global view",0,15,0,5.0e6,0,90),
-            new MoonWaypoint("High orbit",16,20,90,3.0e6,0,78),
-            new MoonWaypoint("Oblique pass",34,-30,160,8.0e5,45,60),
-            new MoonWaypoint("South pole",52,-80,-170,2.0e5,90,48),
-            new MoonWaypoint("Tycho approach",70,-43.0,-11.0,3.0e4,20,40),
-            new MoonWaypoint("Descent",88,-43.3,-11.4,2.0e3,20,25),
-            new MoonWaypoint("Low flight",104,-43.3,-11.4,30,20,10),
-            new MoonWaypoint("Ground",118,-43.28,-11.38,2.0,20,6),
-            // 足元まで(目の高さ 10 cm → 1 cm)。緯度・経度は動かさない(経路の速さは高度と連動しないので、水平に動くと 1 cm では地面が流れ去る)。
-            new MoonWaypoint("Close",126,-43.28,-11.38,0.1,20,12),
-            new MoonWaypoint("Crawl",136,-43.28,-11.38,0.01,20,10),
-            // 1 cm で 10 秒: 向きとピッチを変えて視差を見せる。水平は約 10 cm だけゆっくり進む(1 度 ≈ 30 km なので 3e-6 度)。
-            new MoonWaypoint("Crawl look",146,-43.280003,-11.379997,0.01,60,25),
-            // まっすぐ上がる(水平を動かさないまま 20 m まで)。そのあとの Climb は 20 m から始まるので、水平の速さが出てもメッシュの外へ出ない。
-            new MoonWaypoint("Rise",154,-43.280003,-11.379997,20,60,35),
-            new MoonWaypoint("Climb",170,0.67,23.47,5.0e3,45,45),
-            new MoonWaypoint("Far orbit",190,60,120,1.5e6,0,70),
-            new MoonWaypoint("Global view",210,10,200,5.0e6,0,90),
-        };
+        /// <summary>周回の Timeline のキーのチャンネル(経由点の値の並び)。高度は地面から(低い区間)または月の平均半径から(高い区間)。</summary>
+        public static readonly string[] Channels={"latitude","longitude","altitude","heading","pitch"};
 
-        public static double Duration=>Route[Route.Length-1].Seconds;
+        private MoonWaypoint[] route;
+        private string routeError;
+        private bool reportedRouteError;
+        private int routeFrame=-1;
+
+        /// <summary>周回の経路(Timeline のアセットのキーから作る)。読めないときは null(理由は <see cref="RouteError"/>)。</summary>
+        public MoonWaypoint[] Route{get{this.RefreshRoute();return this.route;}}
+        /// <summary>経路を読めなかった理由。読めていれば null。</summary>
+        public string RouteError{get{this.RefreshRoute();return this.routeError;}}
+        /// <summary>経路の終わりの時刻(Timeline の先頭からの秒)。経路が無ければ 0。</summary>
+        public double Duration{get{var r=this.Route;return r!=null?r[r.Length-1].Seconds:0;}}
+        /// <summary>区間の数(経由点の数 − 1)。</summary>
+        public int LegCount{get{var r=this.Route;return r!=null?r.Length-1:0;}}
+
+        // Play 中は 1 フレームに 1 回読む(Editor では Timeline ウィンドウでの編集が次のフレームから効く)。Edit Mode は毎回読む(スクラブの直前の編集も反映する)。
+        private void RefreshRoute(){
+            if(Application.isPlaying&&this.routeFrame==Time.frameCount){return;}
+#if !UNITY_EDITOR
+            if(this.route!=null){return;}
+#endif
+            this.routeFrame=Time.frameCount;
+            if(TryRouteFromTimeline(this.tourTimeline,out MoonWaypoint[] read,out string error)){this.route=read;this.routeError=null;this.reportedRouteError=false;return;}
+            this.route=null;this.routeError=error;
+            if(!this.reportedRouteError){Debug.LogError("[Moon] The orbit tour cannot play: "+error,this);this.reportedRouteError=true;}
+        }
+
+        /// <summary>Timeline のアセットのキーから経路を作る。外れたら false と理由(アセットの不正、チャンネルの不足、高度が 0 以下)。</summary>
+        public static bool TryRouteFromTimeline(TimelineAsset asset,out MoonWaypoint[] route,out string error){
+            route=null;
+            if(!LogicalKeyframeSequence.TryRead(asset,out LogicalKeyframeSequence sequence,out error)){return false;}
+            return TryRouteFromSequence(sequence,out route,out error);
+        }
+
+        /// <summary>読んだキーの並びから経路を作る(時刻はキーの時刻、名前はキーの名前)。</summary>
+        public static bool TryRouteFromSequence(LogicalKeyframeSequence sequence,out MoonWaypoint[] route,out string error){
+            route=null;
+            if(sequence==null){error="The keyframes are missing.";return false;}
+            var index=new int[Channels.Length];
+            for(int c=0;c<Channels.Length;c++){
+                index[c]=sequence.ChannelIndex(Channels[c]);
+                if(index[c]<0){error="The keyframe clip has no '"+Channels[c]+"' channel.";return false;}
+            }
+            var result=new MoonWaypoint[sequence.Count];
+            for(int k=0;k<sequence.Count;k++){
+                double[] v=sequence.Values[k];
+                double altitude=v[index[2]];
+                if(!(altitude>0)){error="Key "+k+" ("+sequence.Labels[k]+") has a non-positive altitude.";return false;}
+                result[k]=new MoonWaypoint(sequence.Labels[k],sequence.Times[k],v[index[0]],v[index[1]],altitude,v[index[3]],v[index[4]]);
+            }
+            route=result;error=null;return true;
+        }
+
+        /// <summary>経由点の並びを、キーフレームのクリップのキーにする(時刻は最初の経由点からの秒)。アセットを最初に作るとき(MoonSceneBuilder)に使う。</summary>
+        public static LogicalKeyframe[] KeysFrom(System.Collections.Generic.IReadOnlyList<MoonWaypoint> waypoints){
+            var keys=new LogicalKeyframe[waypoints.Count];
+            double first=waypoints.Count>0?waypoints[0].Seconds:0;
+            for(int i=0;i<waypoints.Count;i++){
+                MoonWaypoint w=waypoints[i];
+                keys[i]=new LogicalKeyframe(w.Seconds-first,w.Name,w.LatitudeDegrees,w.LongitudeDegrees,w.AltitudeMeters,w.HeadingDegrees,w.PitchDegrees);
+            }
+            return keys;
+        }
 
         /// <summary>論理 near(m)。高度の 1%、下限 0.1 mm。</summary>
         public static double NearMeters(double altitudeMeters)=>Math.Max(1e-4,altitudeMeters*0.01);
@@ -297,12 +343,24 @@ namespace Omni.Moon{
         public MoonWaypoint? ManualPose{get;set;}
         public float Speed{get=>this.speed;set=>this.speed=Mathf.Max(0.05f,value);}
         /// <summary>再生位置(経路の始まりからの秒)。Timeline の時計の時刻。</summary>
-        public double Elapsed=>this.Clock.Seconds;
+        public double Elapsed=>this.Clock?.Seconds??0;
         /// <summary>周回の Timeline の見本(Scene に保存する)。</summary>
         public TimelineAsset TourTimeline{get=>this.tourTimeline;set=>this.tourTimeline=value;}
         // 時計は自分では進めない(Playing=false)。進める量は地形待ちと減速で決まるので、この部品が決めた時刻へ Seek する。
         // 最後から最初へ戻るのは経路の準備(MoonPoseTransaction)が折り返すので、時計は Hold にして Seek(Duration) を終わりの姿勢のままにする。
-        private LogicalTimelineClock Clock=>this.clock??=new LogicalTimelineClock(Duration,LogicalTimelineWrap.Hold){Playing=false};
+        // 長さは経路(アセット)の終わり。Timeline で経路の長さが変わったら作り直す(今の時刻は保つ)。経路が無ければ null。
+        private LogicalTimelineClock Clock{
+            get{
+                double duration=this.Duration;
+                if(!(duration>0)){return null;}
+                if(this.clock==null||this.clock.Duration!=duration){
+                    double seconds=this.clock!=null?this.clock.Seconds:0;
+                    this.clock=new LogicalTimelineClock(duration,LogicalTimelineWrap.Hold){Playing=false};
+                    this.clock.Seek(seconds);
+                }
+                return this.clock;
+            }
+        }
         /// <summary>受入観測用: 自動経路が周回して確定した回数。Seek や手動姿勢では増やさない。</summary>
         public long CompletedLoops{get;private set;}
         public string PhaseName{get;private set;}="";
@@ -329,10 +387,10 @@ namespace Omni.Moon{
             this.setup=streamingSetup;this.radial=radialCamera;this.unityCamera=camera;
         }
 
-        public void Restart(){this.Clock.Seek(0);this.WaitedSeconds=0;this.poseTransaction.Reset();}
+        public void Restart(){this.Clock?.Seek(0);this.WaitedSeconds=0;this.poseTransaction.Reset();}
 
         /// <summary>経路の時刻 seconds へ移る(検査・撮影用)。以後の Update は <see cref="Paused"/> でなければそこから進む。</summary>
-        public void Seek(double seconds){this.Clock.Seek(Math.Max(0,Math.Min(Duration,seconds)));this.poseTransaction.Reset();}
+        public void Seek(double seconds){this.Clock?.Seek(Math.Max(0,Math.Min(this.Duration,seconds)));this.poseTransaction.Reset();}
 
         private void Awake(){
             this.logical=this.GetComponent<LogicalTransform>();
@@ -342,63 +400,67 @@ namespace Omni.Moon{
 
         private void Start(){
             this.ApplyAntialiasing();
-            // 保存時の初期姿勢を、経路の始めに合わせる。
-            if(this.poseTransaction.TryAdvance(Route,this.Clock.Seconds,0,this.loop,this.ManualPose,this.TryGround,out MoonWaypoint pose,out double seconds,out double ground)){
+            // 保存時の初期姿勢を、経路の始めに合わせる。経路(アセット)が無ければ動かない。
+            if(this.Route==null||this.Clock==null){return;}
+            if(this.poseTransaction.TryAdvance(this.Route,this.Clock.Seconds,0,this.loop,this.ManualPose,this.TryGround,out MoonWaypoint pose,out double seconds,out double ground)){
                 this.Clock.Seek(seconds);this.Present(in pose,seconds,ground);
             }
         }
 
-        private void OnDestroy(){
-            // 実行時に組んだ Timeline(保存した見本と食い違ったとき)を残さない。保存した見本は破棄しない。
-            this.timeline?.Release();this.timeline=null;
-        }
+        private void OnDestroy(){this.timeline=null;}
 
         /// <summary>
         /// Play 中の Timeline を用意する。PlayableDirector(手動更新)は同じ GameObject の物を使い、無ければ保存しない物を足す。
-        /// 保存した見本(<see cref="TourTimeline"/>)が台本と同じ並びならそれを使い、食い違えば知らせて実行時に組む(時刻の正本は台本)。
+        /// 評価するのは保存したアセット(<see cref="TourTimeline"/>)だけ。無ければ false(コードから組まない)。
         /// </summary>
-        private void EnsureTimeline(){
-            if(this.timeline!=null&&this.timeline.Director!=null){return;}
+        private bool EnsureTimeline(){
+            if(this.timeline!=null&&this.timeline.Director!=null){return true;}
+            if(this.tourTimeline==null){return false;}
             if(!this.TryGetComponent(out PlayableDirector director)){director=this.gameObject.AddComponent<PlayableDirector>();director.hideFlags=HideFlags.DontSave;}
-            var clips=MoonTourTimeline.Clips();
-            if(this.tourTimeline!=null){
-                if(LogicalTimelineDriver.Matches(this.tourTimeline,clips,out string difference)){this.timeline=LogicalTimelineDriver.Use(director,this.tourTimeline,this);return;}
-                Debug.LogWarning("[Moon] The orbit tour timeline asset does not match the route (MoonOrbitTour.Route); using a runtime timeline. Rebuild it with MoonSceneBuilder. "+difference,this.tourTimeline);
-            }
-            this.timeline=LogicalTimelineDriver.Create(director,(MonoBehaviour)this,clips,"Moon Orbit Tour");
+            this.timeline=LogicalTimelineDriver.Use(director,this.tourTimeline,this);
+            return true;
         }
 
         /// <summary>
-        /// 地面の高さまで揃った姿勢を書く。経路の姿勢は、時計の時刻で Timeline を評価し、受け手(<see cref="ILogicalTimelineSink.Present"/>)から書く。
+        /// 地面の高さまで揃った姿勢を書く。経路の姿勢は、時計の時刻で Timeline を評価し、受け手(<see cref="ILogicalKeyframeSink"/>)から書く。
         /// 検査用の固定の姿勢(<see cref="ManualPose"/>)は経路の外なので、Timeline を通さずに書く。
         /// </summary>
         private void Present(in MoonWaypoint pose,double seconds,double ground){
-            if(this.ManualPose.HasValue){this.groundHeight=ground;this.Apply(in pose,seconds);return;}
-            this.EnsureTimeline();
+            if(this.ManualPose.HasValue||!this.EnsureTimeline()){this.groundHeight=ground;this.Apply(in pose,seconds);return;}
             this.hasPrepared=true;this.preparedPose=pose;this.preparedSeconds=seconds;this.preparedGround=ground;
             try{this.timeline.Evaluate(this.Clock);}
             finally{this.hasPrepared=false;}
         }
 
-        /// <summary>Timeline の有効なクリップ(経路の区間)と、その中の時刻を受け取って姿勢を書く。</summary>
-        void ILogicalTimelineSink.Present(in LogicalTimelineSample sample){
-            if(!MoonTourTimeline.TryRouteSeconds(in sample,out double seconds)){Debug.LogError("[Moon] Unknown orbit tour timeline clip: "+sample.ClipId,this);return;}
+        void ILogicalKeyframeSink.PresentKeyframes(double sequenceSeconds){this.PresentAt(sequenceSeconds);}
+        // クリップの前(クリップを後ろへ動かしたとき)・後でも、経路は端の経由点のまま(標準のクリップの Hold と同じ)。
+        void ILogicalKeyframeSink.PresentNoKeyframes(double sequenceSeconds){this.PresentAt(sequenceSeconds);}
+
+        private void PresentAt(double seconds){
             if(this.hasPrepared){
-                // Play 中: 地形待ちを通って揃えた姿勢を書く。Timeline の時刻と食い違うのは、クリップの並びが台本と違うとき。
+                // Play 中: 地形待ちを通って揃えた姿勢を書く。Timeline の評価の時刻と食い違うのは、時計と Timeline の長さが違うとき。
                 if(Math.Abs(seconds-this.preparedSeconds)>1e-6){
-                    Debug.LogError(FormattableString.Invariant($"[Moon] The orbit tour timeline evaluated {seconds:R} s for the prepared pose at {this.preparedSeconds:R} s ({sample.ClipId})."),this);
+                    Debug.LogError(FormattableString.Invariant($"[Moon] The orbit tour timeline evaluated {seconds:R} s for the prepared pose at {this.preparedSeconds:R} s."),this);
                 }
                 this.groundHeight=this.preparedGround;this.Apply(in this.preparedPose,this.preparedSeconds);
                 return;
             }
             // Edit Mode(Timeline ウィンドウでスクラブしたとき): 地形の高さが無いので、高度を月の平均半径から測った姿勢で見せる(低い区間は実際の地面と合わない)。
+            // 動かした値はプレビューを終えると元へ戻る(GatherPreviewProperties)。
             if(!Application.isPlaying){
-                MoonWaypoint pose=MoonTourMath.Evaluate(Route,seconds,out _);
+                MoonWaypoint[] r=this.Route;
+                if(r==null){return;}
+                MoonWaypoint pose=MoonTourMath.Evaluate(r,seconds,out _);
                 this.groundHeight=0;this.Apply(in pose,seconds);
             }
         }
 
-        void ILogicalTimelineSink.PresentNone(double sequenceSeconds){}
+        /// <summary>スクラブで書き換える部品(カメラの Logical Transform と Transform、Radial の near)を登録する。プレビューを終えると元へ戻る。</summary>
+        void ILogicalTimelinePreview.GatherPreviewProperties(PlayableDirector director,IPropertyCollector driver){
+            LogicalTimelinePreview.AddLogicalTransform(driver,this.GetComponent<LogicalTransform>());
+            RadialCamera camera=this.radial!=null?this.radial:this.GetComponent<RadialCamera>();
+            if(camera!=null){driver.AddFromComponent(camera.gameObject,camera);}
+        }
 
         /// <summary>
         /// カメラのアンチエイリアス(後処理)。月は黒い背景に浮かぶので、縁のジャギーが目立つ。他のデモ(CosmicScale・SolarSystem・EarthToMoon)と同じ SMAA を既定にする。
@@ -428,6 +490,8 @@ namespace Omni.Moon{
             if(!Application.isPlaying){return;}
             double dt=Time.unscaledDeltaTime;
             this.WaitingForTerrain=false;
+            // 経路(アセット)が読めなければ動かない(エラーは RefreshRoute が 1 回出す)。
+            if(this.Route==null||this.Clock==null){return;}
             double current=this.Clock.Seconds;
             MoonWaypoint upcoming=this.ManualPose??MoonTourMath.Evaluate(Route,current,out _);
             double step=this.Paused?0:dt*this.speed*this.RefinementPace(upcoming.AltitudeMeters,dt);
@@ -454,7 +518,7 @@ namespace Omni.Moon{
             this.LastPaceRate=1;
             double target=1;
             // 下降のときだけ待つ。上昇(と同じ高さ)は、粗い Cell で足りるので待たない(待つと、離れるときの進みが 1 と 0.4 の間で毎 frame 跳んで、動きがガタついた)。
-            bool descending=MoonTourMath.IsDescending(Route,this.Clock.Seconds,0.25);
+            bool descending=MoonTourMath.IsDescending(this.Route,this.Clock.Seconds,0.25);
             if(descending&&altitudeMeters<MoonDefinition.RefinementPaceAltitudeMeters&&this.setup!=null&&this.setup.Initialized&&this.setup.Geometry!=null){
                 var terrain=this.setup.Geometry;
                 double projection=terrain.LastProjectionScale;

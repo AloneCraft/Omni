@@ -15,18 +15,18 @@ namespace Omni.Moon.Tests{
     public sealed class MoonTourMathTests{
         [Test]
         public void RouteTimesIncreaseAndAltitudesArePositive(){
-            for(int i=0;i<MoonOrbitTour.Route.Length;i++){
-                Assert.That(MoonOrbitTour.Route[i].AltitudeMeters,Is.GreaterThan(0),MoonOrbitTour.Route[i].Name);
-                if(i>0){Assert.That(MoonOrbitTour.Route[i].Seconds,Is.GreaterThan(MoonOrbitTour.Route[i-1].Seconds));}
+            for(int i=0;i<MoonTourAssetRoute.Route.Length;i++){
+                Assert.That(MoonTourAssetRoute.Route[i].AltitudeMeters,Is.GreaterThan(0),MoonTourAssetRoute.Route[i].Name);
+                if(i>0){Assert.That(MoonTourAssetRoute.Route[i].Seconds,Is.GreaterThan(MoonTourAssetRoute.Route[i-1].Seconds));}
             }
-            Assert.That(MoonOrbitTour.Duration,Is.EqualTo(MoonOrbitTour.Route[MoonOrbitTour.Route.Length-1].Seconds));
+            Assert.That(MoonTourAssetRoute.Duration,Is.EqualTo(MoonTourAssetRoute.Route[MoonTourAssetRoute.Route.Length-1].Seconds));
         }
 
         [Test]
         public void RouteVariesDistanceAndAngleWidely(){
             double minimum=double.MaxValue,maximum=0;
             double minPitch=double.MaxValue,maxPitch=double.MinValue;
-            foreach(MoonWaypoint point in MoonOrbitTour.Route){
+            foreach(MoonWaypoint point in MoonTourAssetRoute.Route){
                 minimum=Math.Min(minimum,point.AltitudeMeters);maximum=Math.Max(maximum,point.AltitudeMeters);
                 minPitch=Math.Min(minPitch,point.PitchDegrees);maxPitch=Math.Max(maxPitch,point.PitchDegrees);
             }
@@ -39,14 +39,14 @@ namespace Omni.Moon.Tests{
         [Test]
         public void TheRouteCrawlsToOneCentimeterWithoutMovingAcrossTheGround(){
             double minimum=double.MaxValue;
-            foreach(MoonWaypoint point in MoonOrbitTour.Route){minimum=Math.Min(minimum,point.AltitudeMeters);}
+            foreach(MoonWaypoint point in MoonTourAssetRoute.Route){minimum=Math.Min(minimum,point.AltitudeMeters);}
             Assert.That(minimum,Is.LessThanOrEqualTo(0.011),"the lowest eye height");
-            int ground=Array.FindIndex(MoonOrbitTour.Route,p=>p.Name=="Ground"),rise=Array.FindIndex(MoonOrbitTour.Route,p=>p.Name=="Rise");
+            int ground=Array.FindIndex(MoonTourAssetRoute.Route,p=>p.Name=="Ground"),rise=Array.FindIndex(MoonTourAssetRoute.Route,p=>p.Name=="Rise");
             Assert.That(ground,Is.GreaterThan(0));Assert.That(rise,Is.GreaterThan(ground));
-            MoonWaypoint start=MoonOrbitTour.Route[ground];
+            MoonWaypoint start=MoonTourAssetRoute.Route[ground];
             // 1 度 ≈ 30 km。1e-5 度 ≈ 0.3 m。接地(2 m)から上昇の 20 m まで、水平の差は 1e-5 度未満(約 30 cm)。
-            for(double seconds=start.Seconds;seconds<=MoonOrbitTour.Route[rise].Seconds;seconds+=0.5){
-                MoonWaypoint at=MoonTourMath.Evaluate(MoonOrbitTour.Route,seconds,out _);
+            for(double seconds=start.Seconds;seconds<=MoonTourAssetRoute.Route[rise].Seconds;seconds+=0.5){
+                MoonWaypoint at=MoonTourMath.Evaluate(MoonTourAssetRoute.Route,seconds,out _);
                 Assert.That(Math.Abs(at.LatitudeDegrees-start.LatitudeDegrees),Is.LessThan(1e-5),"latitude at "+seconds);
                 Assert.That(Math.Abs(at.LongitudeDegrees-start.LongitudeDegrees),Is.LessThan(1e-5),"longitude at "+seconds);
             }
@@ -74,8 +74,8 @@ namespace Omni.Moon.Tests{
         public void TheTourKeepsTheHorizonAndSomeSkyInView(){
             const double fov=55;
             double radius=MoonDefinition.RadiusMeters;
-            for(double seconds=0;seconds<=MoonOrbitTour.Duration;seconds+=0.25){
-                MoonWaypoint at=MoonTourMath.Evaluate(MoonOrbitTour.Route,seconds,out _);
+            for(double seconds=0;seconds<=MoonTourAssetRoute.Duration;seconds+=0.25){
+                MoonWaypoint at=MoonTourMath.Evaluate(MoonTourAssetRoute.Route,seconds,out _);
                 double distance=radius+at.AltitudeMeters;
                 double pitch=MoonTourMath.KeepHorizonInView(at.PitchDegrees,MoonTourMath.HorizonPitchLimitDegrees(distance,radius,fov,MoonTourMath.SkyBandDegrees));
                 double3 n=MoonTourMath.Direction(at.LatitudeDegrees,at.LongitudeDegrees);
@@ -83,7 +83,7 @@ namespace Omni.Moon.Tests{
                 Assert.That(MoonTourMath.RaySphere(n*distance,belowTop,radius,out _),Is.False,at.Name+" at "+seconds+" s: the sky band is covered by the ground");
             }
             foreach(string name in new[]{"Global view","High orbit","Far orbit"}){
-                MoonWaypoint point=Array.Find(MoonOrbitTour.Route,p=>p.Name==name);
+                MoonWaypoint point=Array.Find(MoonTourAssetRoute.Route,p=>p.Name==name);
                 double limit=MoonTourMath.HorizonPitchLimitDegrees(radius+point.AltitudeMeters,radius,fov,MoonTourMath.SkyBandDegrees);
                 Assert.That(MoonTourMath.KeepHorizonInView(point.PitchDegrees,limit),Is.EqualTo(point.PitchDegrees).Within(0.1),name);
             }
@@ -126,15 +126,15 @@ namespace Omni.Moon.Tests{
 
         [Test]
         public void EvaluationHitsTheWaypointsAndStaysInsideOutside(){
-            foreach(MoonWaypoint point in MoonOrbitTour.Route){
-                MoonWaypoint at=MoonTourMath.Evaluate(MoonOrbitTour.Route,point.Seconds,out _);
+            foreach(MoonWaypoint point in MoonTourAssetRoute.Route){
+                MoonWaypoint at=MoonTourMath.Evaluate(MoonTourAssetRoute.Route,point.Seconds,out _);
                 Assert.That(at.LatitudeDegrees,Is.EqualTo(point.LatitudeDegrees).Within(1e-9),point.Name);
                 Assert.That(at.AltitudeMeters,Is.EqualTo(point.AltitudeMeters).Within(point.AltitudeMeters*1e-9),point.Name);
             }
-            Assert.That(MoonTourMath.Evaluate(MoonOrbitTour.Route,-5,out int before).AltitudeMeters,Is.EqualTo(MoonOrbitTour.Route[0].AltitudeMeters));
+            Assert.That(MoonTourMath.Evaluate(MoonTourAssetRoute.Route,-5,out int before).AltitudeMeters,Is.EqualTo(MoonTourAssetRoute.Route[0].AltitudeMeters));
             Assert.That(before,Is.EqualTo(0));
-            Assert.That(MoonTourMath.Evaluate(MoonOrbitTour.Route,1e9,out int after).AltitudeMeters,Is.EqualTo(MoonOrbitTour.Route[MoonOrbitTour.Route.Length-1].AltitudeMeters));
-            Assert.That(after,Is.EqualTo(MoonOrbitTour.Route.Length-1));
+            Assert.That(MoonTourMath.Evaluate(MoonTourAssetRoute.Route,1e9,out int after).AltitudeMeters,Is.EqualTo(MoonTourAssetRoute.Route[MoonTourAssetRoute.Route.Length-1].AltitudeMeters));
+            Assert.That(after,Is.EqualTo(MoonTourAssetRoute.Route.Length-1));
         }
 
         [Test]
@@ -165,7 +165,7 @@ namespace Omni.Moon.Tests{
 
         [Test]
         public void ViewVectorsAreConsistentAtEveryWaypoint(){
-            foreach(MoonWaypoint point in MoonOrbitTour.Route){
+            foreach(MoonWaypoint point in MoonTourAssetRoute.Route){
                 double3 n=MoonTourMath.Direction(point.LatitudeDegrees,point.LongitudeDegrees);
                 MoonTourMath.ViewVectors(n,point.HeadingDegrees,point.PitchDegrees,out double3 forward,out double3 up);
                 Assert.That(math.length(forward),Is.EqualTo(1).Within(1e-9),point.Name);
@@ -221,7 +221,7 @@ namespace Omni.Moon.Tests{
         // 離れるとき(上昇)は、細かい Cell を待たない(待つと進みが frame ごとに 1 と 0.4 の間で跳んで、動きがガタついた)。下降のときだけ待つ。
         [Test]
         public void OnlyADescentWaitsForTheCellsToRefine(){
-            var route=MoonOrbitTour.Route;
+            var route=MoonTourAssetRoute.Route;
             double Second(string name){foreach(var point in route){if(point.Name==name){return point.Seconds;}}throw new InvalidOperationException(name);}
             Assert.That(MoonTourMath.IsDescending(route,Second("Descent")+3,0.25),Is.True,"coming down");
             Assert.That(MoonTourMath.IsDescending(route,Second("Close")+3,0.25),Is.True,"coming down to the feet");
@@ -460,33 +460,60 @@ namespace Omni.Moon.Tests{
         }
     }
 
-    public sealed class MoonTourTimelineTests{
-        // 経由点の間の区間が 1 本ずつのクリップで、隙間も重なりも無く台本の秒に並ぶ。識別子から区間と経路の秒へ戻せる。
-        [Test]
-        public void TheClipsCoverTheRouteLegByLeg(){
-            var route=MoonOrbitTour.Route;
-            var clips=MoonTourTimeline.Clips();
-            Assert.That(clips.Count,Is.EqualTo(route.Length-1));
-            for(int i=0;i<clips.Count;i++){
-                Assert.That(clips[i].Start,Is.EqualTo(route[i].Seconds).Within(1e-9),clips[i].ClipId);
-                Assert.That(clips[i].Start+clips[i].Duration,Is.EqualTo(route[i+1].Seconds).Within(1e-9),clips[i].ClipId);
-                Assert.That(MoonTourTimeline.TryLegIndex(clips[i].ClipId,out int index),Is.True,clips[i].ClipId);
-                Assert.That(index,Is.EqualTo(i));
+    /// <summary>テストが使う周回の経路: 保存した Timeline のアセットのキーから作る(再生と同じ正本)。</summary>
+    internal static class MoonTourAssetRoute{
+        private static MoonWaypoint[] s_Route;
+        public static MoonWaypoint[] Route{
+            get{
+                if(s_Route!=null){return s_Route;}
+                var asset=AssetDatabase.LoadAssetAtPath<TimelineAsset>(Omni.Moon.Editor.MoonSceneBuilder.TimelinePath);
+                Assert.That(MoonOrbitTour.TryRouteFromTimeline(asset,out s_Route,out string error),Is.True,error);
+                return s_Route;
             }
-            var sample=new LogicalTimelineSample(clips[3].ClipId,0,2.5,clips[3].Duration,1);
-            Assert.That(MoonTourTimeline.TryRouteSeconds(in sample,out double seconds),Is.True);
-            Assert.That(seconds,Is.EqualTo(route[3].Seconds+2.5).Within(1e-9));
-            Assert.That(MoonTourTimeline.TryLegIndex("leg:3 Wrong name",out _),Is.False);
-            Assert.That(MoonTourTimeline.TryLegIndex("leg:99 Global view",out _),Is.False);
-            Assert.That(MoonTourTimeline.TryLegIndex(null,out _),Is.False);
+        }
+        public static double Duration=>Route[Route.Length-1].Seconds;
+    }
+
+    public sealed class MoonTourTimelineTests{
+        // 保存したアセットのキーは、最初に作ったときの既定の経由点と同じ(移行の正しさ)。
+        [Test]
+        public void TheSavedKeysMatchTheDefaultWaypoints(){
+            var route=MoonTourAssetRoute.Route;var defaults=MoonTourDefaults.Waypoints;
+            Assert.That(route.Length,Is.EqualTo(defaults.Length));
+            for(int i=0;i<route.Length;i++){
+                Assert.That(route[i].Name,Is.EqualTo(defaults[i].Name));
+                Assert.That(route[i].Seconds,Is.EqualTo(defaults[i].Seconds).Within(1e-9),defaults[i].Name);
+                Assert.That(route[i].LatitudeDegrees,Is.EqualTo(defaults[i].LatitudeDegrees),defaults[i].Name);
+                Assert.That(route[i].LongitudeDegrees,Is.EqualTo(defaults[i].LongitudeDegrees),defaults[i].Name);
+                Assert.That(route[i].AltitudeMeters,Is.EqualTo(defaults[i].AltitudeMeters),defaults[i].Name);
+                Assert.That(route[i].HeadingDegrees,Is.EqualTo(defaults[i].HeadingDegrees),defaults[i].Name);
+                Assert.That(route[i].PitchDegrees,Is.EqualTo(defaults[i].PitchDegrees),defaults[i].Name);
+            }
         }
 
-        // 保存した Timeline の見本は台本と同じ並びで、Moon と Moon2 の両方が使う。HUD は PanelRenderer で描き、UI Document は残っていない。
+        // アセットが正本: クリップを 10 秒後ろへ動かすと、経路の全ての時刻が 10 秒ずれる。チャンネルが足りないキーは経路にならない。
+        [Test]
+        public void MovingTheClipMovesTheRouteAndMissingChannelsFail(){
+            var clip=ScriptableObject.CreateInstance<LogicalKeyframeClip>();
+            try{
+                var defaults=MoonTourDefaults.Waypoints;
+                clip.SetKeys(MoonOrbitTour.Channels,MoonOrbitTour.KeysFrom(defaults));
+                double length=defaults[defaults.Length-1].Seconds;
+                Assert.That(LogicalKeyframeSequence.TryRead(clip,10,0,1,length,out var sequence,out string error),Is.True,error);
+                Assert.That(MoonOrbitTour.TryRouteFromSequence(sequence,out MoonWaypoint[] moved,out error),Is.True,error);
+                for(int i=0;i<defaults.Length;i++){Assert.That(moved[i].Seconds,Is.EqualTo(defaults[i].Seconds+10).Within(1e-9));}
+                clip.SetKeys(new[]{"latitude","longitude"},new[]{new LogicalKeyframe(0,"a",1,2),new LogicalKeyframe(1,"b",3,4)});
+                Assert.That(LogicalKeyframeSequence.TryRead(clip,0,0,1,1,out sequence,out error),Is.True,error);
+                Assert.That(MoonOrbitTour.TryRouteFromSequence(sequence,out _,out error),Is.False);StringAssert.Contains("altitude",error);
+            }finally{UnityEngine.Object.DestroyImmediate(clip);}
+        }
+
+        // Moon と Moon2 の両方が、保存した Timeline を再生し、キーフレームのトラックを周回の部品へ結ぶ。HUD は PanelRenderer。
         [Test]
         public void BothScenesUseTheSavedTimelineAndAPanelRendererHud(){
             var asset=AssetDatabase.LoadAssetAtPath<TimelineAsset>(Omni.Moon.Editor.MoonSceneBuilder.TimelinePath);
             Assert.That(asset,Is.Not.Null);
-            Assert.That(LogicalTimelineDriver.Matches(asset,MoonTourTimeline.Clips(),out string difference),Is.True,difference);
+            Assert.That(MoonOrbitTour.TryRouteFromTimeline(asset,out _,out string error),Is.True,error);
             string guid=AssetDatabase.AssetPathToGUID(Omni.Moon.Editor.MoonSceneBuilder.TimelinePath);
             foreach(string scene in new[]{Omni.Moon.Editor.MoonSceneBuilder.ScenePath,Omni.Moon.Editor.MoonGenericSceneBuilder.ScenePath}){
                 string text=File.ReadAllText(scene).Replace("\r\n","\n");

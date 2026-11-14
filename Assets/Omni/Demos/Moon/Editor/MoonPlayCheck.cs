@@ -342,7 +342,7 @@ namespace Omni.Moon.Editor{
         }
 
         private static void Capture(double seconds,bool timedOut){
-            MoonWaypoint waypoint=manualPoses!=null?manualPoses[step]:MoonTourMath.Evaluate(MoonOrbitTour.Route,ProbeTimes[step],out _);
+            MoonWaypoint waypoint=manualPoses!=null?manualPoses[step]:MoonTourMath.Evaluate(tour.Route,ProbeTimes[step],out _);
             RenderTexture previous=RenderTexture.active;
             RenderTexture.active=target;
             var texture=new Texture2D(Width,Height,TextureFormat.RGBA32,false);

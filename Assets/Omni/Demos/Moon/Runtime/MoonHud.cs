@@ -131,7 +131,7 @@ namespace Omni.Moon{
             this.text.Clear();
             MoonOrbitTour t=this.tour;
             if(t!=null){
-                this.text.Append("Phase ").Append(t.PhaseIndex+1).Append('/').Append(MoonOrbitTour.Route.Length-1).Append("  ").Append(t.PhaseName).Append('\n');
+                this.text.Append("Phase ").Append(t.PhaseIndex+1).Append('/').Append(t.LegCount).Append("  ").Append(t.PhaseName).Append('\n');
                 // 低い区間(地形の高さを足す区間)の高度は地面から、高い区間は月の平均半径から測る。
                 this.text.Append(t.AltitudeMeters<MoonOrbitTour.GroundSamplingAltitudeMeters?"Height above ground ":"Altitude (above mean radius) ").Append(FormatDistance(t.AltitudeMeters))
                     .Append("   Lat ").Append(t.LatitudeDegrees.ToString("0.0")).Append("  Lon ").Append(t.LongitudeDegrees.ToString("0.0")).Append('\n');

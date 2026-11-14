@@ -98,7 +98,7 @@ namespace Omni.Moon{
                 float second=Time.unscaledTime+1f;int frames=0;
                 double previousElapsed=-1;
                 float giveUp=Time.realtimeSinceStartup+600f;
-                while(this.tour.Elapsed<MoonOrbitTour.Duration-0.01&&this.tour.Elapsed>=previousElapsed){
+                while(this.tour.Elapsed<this.tour.Duration-0.01&&this.tour.Elapsed>=previousElapsed){
                     if(Time.realtimeSinceStartup>giveUp){this.timedOut=true;this.report.AppendLine("  ** tour timed out at "+this.tour.Elapsed.ToString("0.0",c)+" s **");break;}
                     previousElapsed=this.tour.Elapsed;
                     yield return null;

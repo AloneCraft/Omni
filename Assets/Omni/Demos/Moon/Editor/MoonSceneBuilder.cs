@@ -32,7 +32,7 @@ namespace Omni.Moon.Editor{
         public const string SkyMaterialPath=Folder+"/Materials/MoonSky.mat";
         /// <summary>星空の部品(Shader・星の表・升目の設定)の元。SolarSystem の材質から写す。</summary>
         public const string SharedSkyMaterialPath="Assets/Omni/Demos/SolarSystem/Materials/SolarSky.mat";
-        /// <summary>周回の Timeline の見本(Moon と Moon2 で共有)。中身は台本(MoonTourTimeline.Clips)と同じ並び。</summary>
+        /// <summary>周回の Timeline(Moon と Moon2 で共有)。キーフレームのクリップのキー(経由点)が経路の正本。</summary>
         public const string TimelinePath=Folder+"/Timeline/MoonOrbitTour.playable";
 
         private static void BuildFromMenu(){
@@ -162,13 +162,13 @@ namespace Omni.Moon.Editor{
         }
 
         /// <summary>
-        /// 周回の Timeline の見本を作る(無ければ作り、台本と並びが食い違えば中身だけ入れ替える。GUID は保つ)。
-        /// Play の前に Timeline ウィンドウで開くと区間の並びが見え、スクラブするとカメラがその時刻の姿勢へ動く(地形の高さは使わない)。
+        /// 周回の Timeline を用意する。アセットが正本なので、キーフレームのクリップがあれば中身に触らない(Timeline ウィンドウで直した経路を消さない)。
+        /// 無いとき(初めて作る・以前の区間ごとのクリップの形のとき)だけ、既定の経由点(<see cref="MoonTourDefaults"/>)からキーを作る。GUID は保つ。
+        /// Play の前に Timeline ウィンドウで開くとクリップが見え、Inspector でキーを直せる。スクラブするとカメラがその時刻の姿勢へ動き、プレビューを終えると戻る。
         /// </summary>
         public static TimelineAsset EnsureTimelineAsset(){
-            var clips=MoonTourTimeline.Clips();
             var asset=AssetDatabase.LoadAssetAtPath<TimelineAsset>(TimelinePath);
-            if(asset!=null&&LogicalTimelineDriver.Matches(asset,clips,out _)){return asset;}
+            if(asset!=null&&MoonOrbitTour.TryRouteFromTimeline(asset,out _,out _)){return asset;}
             if(asset==null){
                 Directory.CreateDirectory(Path.GetDirectoryName(TimelinePath));
                 asset=ScriptableObject.CreateInstance<TimelineAsset>();asset.name="MoonOrbitTour";
@@ -176,14 +176,19 @@ namespace Omni.Moon.Editor{
             }else{
                 foreach(var track in asset.GetRootTracks()){asset.DeleteTrack(track);}
             }
-            LogicalTimelineDriver.AddClips(asset,clips,"Moon Orbit Tour");
+            var keys=asset.CreateTrack<LogicalKeyframeTrack>(null,"Moon Orbit Tour");
+            TimelineClip clip=keys.CreateClip<LogicalKeyframeClip>();
+            var waypoints=MoonTourDefaults.Waypoints;
+            ((LogicalKeyframeClip)clip.asset).SetKeys(MoonOrbitTour.Channels,MoonOrbitTour.KeysFrom(waypoints));
+            clip.start=waypoints[0].Seconds;clip.duration=waypoints[waypoints.Length-1].Seconds-waypoints[0].Seconds;clip.displayName="Orbit tour (keys)";
             EditorUtility.SetDirty(asset);AssetDatabase.SaveAssets();
-            if(!LogicalTimelineDriver.Matches(asset,clips,out string difference)){throw new InvalidOperationException("The saved orbit tour timeline does not match the route: "+difference);}
+            Omni.Editor.ReferencedSubAssetCleaner.RemoveUnreferencedSubAssets(asset);
+            if(!MoonOrbitTour.TryRouteFromTimeline(asset,out _,out string error)){throw new InvalidOperationException("The saved orbit tour timeline is invalid: "+error);}
             return asset;
         }
 
         /// <summary>
-        /// 周回のカメラに PlayableDirector(手動更新・起動時に自分では再生しない)を付け、Timeline の見本の Logical のトラックを周回の部品へ結ぶ。
+        /// 周回のカメラに PlayableDirector(手動更新・起動時に自分では再生しない)を付け、Timeline のキーフレームのトラックを周回の部品へ結ぶ。
         /// 時刻は周回の部品が進めるので、Director の時計では進めない。
         /// </summary>
         public static PlayableDirector ConfigureTimeline(MoonOrbitTour tour){
@@ -194,7 +199,7 @@ namespace Omni.Moon.Editor{
             }
             director.playOnAwake=false;director.timeUpdateMode=DirectorUpdateMode.Manual;director.extrapolationMode=DirectorWrapMode.None;
             director.playableAsset=asset;
-            foreach(var track in asset.GetOutputTracks()){if(track is LogicalTimelineTrack){director.SetGenericBinding(track,tour);}}
+            foreach(var track in asset.GetOutputTracks()){if(track is LogicalKeyframeTrack){director.SetGenericBinding(track,tour);}}
             tour.TourTimeline=asset;
             EditorUtility.SetDirty(director);EditorUtility.SetDirty(tour);
             return director;
