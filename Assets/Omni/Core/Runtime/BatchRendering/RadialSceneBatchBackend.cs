@@ -149,7 +149,7 @@ namespace Omni.BatchRendering
         // GPUで差し引かず、Logical空間で確定した相対位置だけをここへ入れます。
         private NativeArray<Vector4> m_CameraRelativeTransformRelative;
         private NativeArray<Vector4> m_CameraRelativeTransformExponents;
-        // 新方式(面と視線の交点)用に、描画の中心を物体座標で表した値の上位・下位 float(camera slot ごと)。
+        // 交点方式(面と視線の交点)用に、描画の中心を物体座標で表した値の上位・下位 float(camera slot ごと)。
         private NativeArray<Vector4> m_CameraRelativeFacePlaneEyeHigh;
         private NativeArray<Vector4> m_CameraRelativeFacePlaneEyeLow;
         private NativeArray<Vector4> m_RadialBasisRow0;

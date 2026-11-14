@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests{
     /// <summary>
-    /// 新方式(面と視線の交点)へ渡す「描画の中心を物体座標で表した値」が、Logical で求めた値と一致することを確かめます
+    /// 交点方式(面と視線の交点)へ渡す「描画の中心を物体座標で表した値」が、Logical で求めた値と一致することを確かめます
     /// (<see cref="Omni.Rendering.Radial.FacePlaneEyeObject"/>)。
     /// 設計: Docs/refactoring-designs/20261113-2000-face-plane-mesh-space-precision.md(段階 A)。
     /// </summary>
@@ -54,7 +54,7 @@ namespace Omni.Editor.Manager.Tests{
             }
         }
 
-        /// <summary>倍率 0 の軸がある(退化した)基底は作れず、両方 0(GPU は今の新方式へ戻る)。</summary>
+        /// <summary>倍率 0 の軸がある(退化した)基底は作れず、両方 0(GPU は最も近い頂点から測る交点方式へ戻る)。</summary>
         [Test, Category("Unit")]
         public void TryEncode_退化した基底は使えない印を返す(){
             Omni.Logical.Matrix3x3 basis=Basis(0.0,1.0e9,1.0,0.0);

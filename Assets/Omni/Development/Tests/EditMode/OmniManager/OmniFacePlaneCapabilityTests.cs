@@ -4,7 +4,7 @@ using UnityEngine.Rendering;
 namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
-    /// 新方式(面と視線の交点)を使えない環境で、理由が分かる文が返ることを確かめます(Geometry Shader は 2026-11-14 に外した)。
+    /// 交点方式(面と視線の交点)を使えない環境で、理由が分かる文が返ることを確かめます(Geometry Shader は 2026-11-14 に外した)。
     /// </summary>
     public sealed class OmniFacePlaneCapabilityTests
     {
@@ -17,7 +17,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(OmniFacePlaneCapability.Reason(GraphicsDeviceType.Direct3D12, true, true), Is.Empty);
         }
 
-        /// <summary>この Editor(Direct3D 12)では、生成した Radial の Lit で新方式の SubShader が選ばれる(材質のタグで直接確かめる)。</summary>
+        /// <summary>この Editor(Direct3D 12)では、生成した Radial の Lit で交点方式の SubShader が選ばれる(材質のタグで直接確かめる)。</summary>
         [Test]
         public void GeneratedRadialLitUsesTheFacePlaneSubShaderOnDirect3D12()
         {
@@ -43,7 +43,7 @@ namespace Omni.Editor.Manager.Tests
             string webGpu = OmniFacePlaneCapability.Reason(GraphicsDeviceType.WebGPU, false, true);
             StringAssert.Contains("WebGPU", webGpu);
             StringAssert.Contains("barycentrics", webGpu);
-            StringAssert.Contains("今の方式", webGpu);
+            StringAssert.Contains("位置補間方式", webGpu);
             StringAssert.Contains("barycentrics", OmniFacePlaneCapability.Reason(GraphicsDeviceType.Metal, false, false));
             StringAssert.Contains("barycentrics", OmniFacePlaneCapability.Reason(GraphicsDeviceType.Direct3D11, true, true));
         }

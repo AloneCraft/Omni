@@ -92,7 +92,7 @@ namespace Omni.Editor.Overlay
         private const int ClickPickSize = 7;
         private const string PickingPassName = "ScenePickingPass";
         private const string BrgPickingShaderName = "Hidden/Omni/RadialGpuPicker";
-        // 見えている描画が新方式(面と視線の交点)の SubShader を持つ材質用。表示と選択の奥行きを同じ方式にする。
+        // 見えている描画が交点方式(面と視線の交点)の SubShader を持つ材質用。表示と選択の奥行きを同じ方式にする。
         private const string FacePlanePickingShaderName = "Hidden/Omni/RadialGpuPickerFacePlane";
         private static readonly ShaderTagId s_FacePlaneTag = new ShaderTagId("OmniRadialDepth");
 
@@ -718,7 +718,7 @@ namespace Omni.Editor.Overlay
         private static readonly int ScaledScreenParamsId = Shader.PropertyToID("_ScaledScreenParams");
 
         /// <summary>
-        /// 新方式(面と視線の交点、RadialFacePlane.hlsl)が画素の位置から視線を作るのに使う描画先の大きさを、ピッカーの描画先に合わせます。
+        /// 交点方式(面と視線の交点、RadialFacePlane.hlsl)が画素の位置から視線を作るのに使う描画先の大きさを、ピッカーの描画先に合わせます。
         /// </summary>
         internal static void SetPickerTargetSize(CommandBuffer command, int width, int height)
         {
@@ -744,7 +744,7 @@ namespace Omni.Editor.Overlay
             SetPickerZTest(depthTest);
 
             command.ClearRenderTarget(true, true, Color.clear, clearDepth);
-            // 新方式(面と視線の交点)は、画素の位置を _ScaledScreenParams で画面の -1〜1 へ直す。ピッカーは自分の描画先へ描くので、その大きさにする
+            // 交点方式(面と視線の交点)は、画素の位置を _ScaledScreenParams で画面の -1〜1 へ直す。ピッカーは自分の描画先へ描くので、その大きさにする
             // (次にカメラを描くとき、URP が元へ戻す)。
             SetPickerTargetSize(command, renderTarget.width, renderTarget.height);
             Matrix4x4 pickerView = radial
@@ -2089,7 +2089,7 @@ namespace Omni.Editor.Overlay
                 s_BrgPickingMaterials[index].SetInt(PickerCullId, index);
             }
 
-            // 新方式のピッカーは、無ければ今の方式で選ぶ(新方式の材質も、使えない環境では今の方式の SubShader で描かれる)。
+            // 交点方式のピッカーは、無ければ位置補間方式で選ぶ(交点方式の材質も、使えない環境では位置補間方式の SubShader で描かれる)。
             Shader facePlane = Shader.Find(FacePlanePickingShaderName);
             for (int index = 0; index < s_FacePlanePickingMaterials.Length; index++)
             {
@@ -2128,8 +2128,8 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>
-        /// 材質のシェーダーが新方式の SubShader(先頭、タグ OmniRadialDepth = FacePlane。
-        /// HlslRadialFacePlaneRewrite が足す)を持つか。持つなら、選択の奥行きも新方式で作る。
+        /// 材質のシェーダーが交点方式の SubShader(先頭、タグ OmniRadialDepth = FacePlane。
+        /// HlslRadialFacePlaneRewrite が足す)を持つか。持つなら、選択の奥行きも交点方式で作る。
         /// </summary>
         internal static bool UsesFacePlaneDepth(Material source)
         {

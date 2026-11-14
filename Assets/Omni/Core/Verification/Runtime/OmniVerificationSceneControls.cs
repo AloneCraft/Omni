@@ -264,7 +264,7 @@ namespace Omni.Verification
         private Label m_RadialOffLabel;
         private Label m_CapabilityLabel;
 
-        [Tooltip("新方式(面と視線の交点)を使えない環境で、その理由を画面に出します。")]
+        [Tooltip("交点方式(面と視線の交点)を使えない環境で、その理由を画面に出します。")]
         [SerializeField]
         private bool m_ShowFacePlaneCapabilityNote;
         private static GUIStyle s_EditLabelStyle;
@@ -381,7 +381,7 @@ namespace Omni.Verification
 
         /// <summary>対数（Radial）描画を OFF にしたとき画面の中央に出す説明(日本語・英語)を設定します。空なら出しません。</summary>
         /// <summary>
-        /// 新方式(面と視線の交点)を使えない環境(WebGPU・Metal など)で、その理由を画面に出すかを設定します
+        /// 交点方式(面と視線の交点)を使えない環境(WebGPU・Metal など)で、その理由を画面に出すかを設定します
         /// (長い三角形を比べる D05・D06 で使う。<see cref="Omni.OmniFacePlaneCapability"/>)。
         /// </summary>
         public void ConfigureFacePlaneCapabilityNote(bool show)
@@ -389,7 +389,7 @@ namespace Omni.Verification
             this.m_ShowFacePlaneCapabilityNote = show;
         }
 
-        /// <summary>画面に出す、新方式を使えない理由(出さないなら空)。</summary>
+        /// <summary>画面に出す、交点方式を使えない理由(出さないなら空)。</summary>
         public string FacePlaneCapabilityNote =>
             this.m_ShowFacePlaneCapabilityNote ? Omni.OmniFacePlaneCapability.CurrentReason(OmniVerificationUiText.Japanese) : string.Empty;
 
@@ -956,7 +956,7 @@ namespace Omni.Verification
             }
 
             // 対数描画を OFF にしたときの説明(画面の中央)。表示は LateUpdate が切り替える。
-            // 新方式を使えない環境の理由(画面の下寄りの中央)。表示は LateUpdate が切り替える。
+            // 交点方式を使えない環境の理由(画面の下寄りの中央)。表示は LateUpdate が切り替える。
             this.m_CapabilityLabel = new Label(this.FacePlaneCapabilityNote);
             this.m_CapabilityLabel.pickingMode = PickingMode.Ignore;
             this.m_CapabilityLabel.style.position = Position.Absolute;

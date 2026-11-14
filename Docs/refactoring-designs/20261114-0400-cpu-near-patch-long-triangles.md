@@ -11,8 +11,8 @@
 
 ## 現状の観察
 
-- 新方式（face plane）の画素シェーダーは、3 頂点の値（物体座標の位置、Logical の相対位置）から、面と視線の交点を物体座標で正確に求める（`RadialFacePlane.hlsl` の `OmniFacePlaneIntersect`）。式と GPU が読む値は正しい（`FacePlaneIntersectEmulationTests`）。欠けの原因は被覆だけ。
-- 小さな三角形なら、今の方式でも新方式でも正しく描ける（D06 の段 1 の短い柱、D05 の分割した三角形 `tether-tess`）。
+- 交点方式（face plane）の画素シェーダーは、3 頂点の値（物体座標の位置、Logical の相対位置）から、面と視線の交点を物体座標で正確に求める（`RadialFacePlane.hlsl` の `OmniFacePlaneIntersect`）。式と GPU が読む値は正しい（`FacePlaneIntersectEmulationTests`）。欠けの原因は被覆だけ。
+- 小さな三角形なら、位置補間方式でも交点方式でも正しく描ける（D06 の段 1 の短い柱、D05 の分割した三角形 `tether-tess`）。
 - Scene BRG は物ごとの姿勢を Logical で持つ（`RadialSceneBatchBackend` の `m_LogicalPoseByResident`）。視点の物体座標は `FacePlaneEyeObject.TryEncode` で float×2 にできる。
 - Player では、Mesh の Read/Write が無いと CPU から頂点を読めない（`RadialTerrainVegetationBackend` は、Player で読めない Mesh を飛ばす）。
 - 正解の見本（`OmniReferenceTracer`）は、CPU の double で同じ物を描ける。比べる基準がある。
@@ -22,7 +22,7 @@
 - `20261114-0130-long-triangle-near-camera-coverage.md`: 案 B の骨子（長い物の視点の近くの部分だけを、小さな Mesh として毎フレーム作る）。三角形の外を捨てる画素の判定（物体座標の経路）は残す。
 - `20261113-2000-face-plane-mesh-space-precision.md`: 視点の物体座標を float×2 で渡す。
 - `Docs/OmniUniversalInvariants.md`: Logical が正本。巨大な値を早く float にしない。Game View・Scene View・Player、Renderer・BRG、Depth・Shadow・Picking は同じ空間の約束を満たす。
-- 新方式の SubShader が使えない環境では、今の方式が選ばれる（`OmniFacePlaneCapability`）。
+- 交点方式の SubShader が使えない環境では、位置補間方式が選ばれる（`OmniFacePlaneCapability`）。
 
 ## 目的
 
@@ -48,7 +48,7 @@
    2. 一覧の三角形ごとに、世界で視点を中心とした一辺 2R の箱と交わるかを、物体座標で調べる（基底の逆で箱を物体座標へ写し、三角形と平面の距離で先に絞る）。
    3. 交わる三角形を箱で切り（多角形のクリップ。double）、扇に三角形へ分ける。頂点の値は元の 3 頂点から重心座標で補間する。
    4. 頂点を「視点からの世界の相対位置」（double → float。大きさは R 以下）にして、Camera ごとの動的 Mesh に詰める。
-4. 描き方（未決事項 2）: 動的 Mesh を、元の物と同じ材質で、視点に置いた行列で描く。元の物は、近くの部分も今までどおり描く（同じ面なので奥行きはほぼ同じ。面と視線の交点から奥行きを書く新方式なら一致する）。
+4. 描き方（未決事項 2）: 動的 Mesh を、元の物と同じ材質で、視点に置いた行列で描く。元の物は、近くの部分も今までどおり描く（同じ面なので奥行きはほぼ同じ。面と視線の交点から奥行きを書く交点方式なら一致する）。
 5. 影・Picking: 動的 Mesh は影を落とし、Picking では元の物として選ばれる（未決事項 3）。
 
 ### 精度
@@ -92,7 +92,7 @@
 | リスク | 対策 |
 |---|---|
 | Player で Mesh を読めない | 一覧を Editor で作って保存する（未決事項 1）か、読めない Mesh は警告して飛ばす |
-| 元の物と動的 Mesh の奥行きが重なってちらつく | 新方式では同じ面から奥行きを書くので一致する。今の方式では、動的 Mesh を少し手前に置くか、元の物の近くの部分を捨てる判定を足す（結果を見て決める） |
+| 元の物と動的 Mesh の奥行きが重なってちらつく | 交点方式では同じ面から奥行きを書くので一致する。位置補間方式では、動的 Mesh を少し手前に置くか、元の物の近くの部分を捨てる判定を足す（結果を見て決める） |
 | 三角形の多い長い物で CPU の負荷が大きい | 一覧は長い三角形だけ。平面の距離で先に絞る。負荷を測る |
 | 影・Picking・Scene View との整合 | 未決事項 3。まず Game View の色と奥行きで確かめる |
 
@@ -133,21 +133,21 @@
 - Scene View: Patch の視点を `RadialGlobalRenderSystem.TryResolveNearPatchEye` で求める。Logical の姿勢を持つ Camera はその位置、持たない Scene View・観察カメラは、描く時と同じ Logical の視点（`RadialGlobalWarpSourceRegistry` か `SceneViewContextProvider` の文脈の `TryGetCameraPosition`）。試験 `OmniNearPatchDetectionTests.SceneViewのカメラはSceneViewの論理の視点を使う`。
 - 選択: GPU ピッカー（`OmniSelfCenteredRadialGpuPicker`）の候補に隠れた Patch を足し、Patch に当たった時は元の物（`OmniNearPatch` の付いた物）を選ぶ（`OmniNearPatch.TryGetPatchOwner`）。試験 `Patchは選択で元の物として扱われる`、既存の `OmniSelfCenteredRadialGpuPickerTests` 21 件が合格。
 - `LogDepthSceneViewTests`（12 件）は 8 件が失敗したが、外部の実入力の応答待ちの時間切れ（実入力は利用者の許可が要るので送っていない）と、設定元の RadialCamera を持つ Scene が要る前提によるもので、この変更とは別。実入力での選択の確認は未実施。
-- 残り: WebGPU の Player（barycentrics が無いので新方式は使わない。Patch は CPU なので動く見込みだが未確認）。
+- 残り: WebGPU の Player（barycentrics が無いので交点方式は使わない。Patch は CPU なので動く見込みだが未確認）。
 
 ## 実入力と WebGPU の確認（2026-11-14、利用者の許可を得て実施）
 
 - 実入力での選択: D06 を開いて主 Camera を 10⁹ m の柱の 4 m 手前に置き、Scene View を合わせようとしたが、D06 の Scene View では柱が描かれない（「Logical Transform の下の Renderer 21 個が標準の材質のままなので、対数描画の画面では表示しない」）。D06 の柱は URP の材質のまま Scene BRG で描いており、Scene View の対数描画は変換済みの材質を要るため。確かめるには、Omni Manager で D06 の材質を変換する（検証の資産を変える）か、変換済みの材質で長い物を置いた別の Scene が要る。未確認。
-- WebGPU: 複製のプロジェクトで D06 を WebGPU 向けにビルドし（Asteria のビルドの Scene だけを差し替え、カメラを柱の 4 m 手前に置く確かめの部品を足した。本体は変えていない）、ブラウザで開いた。Patch は作られた（部品 16、Patch 16、頂点 512、シェーダー `Omni/Radial/.../Lit` は `isSupported=True`）。新方式は使わず今の方式が選ばれた（barycentrics が無い、想定どおり）。ただし D06 の Scene 自体が WebGPU 版で真っ黒（柱・地面とも描かれない）で、Patch の見た目は確かめられなかった。D06 は WebGPU 向けに作った Scene ではない（材質・BRG の写しが Player に入らない等と推測。未調査）。
+- WebGPU: 複製のプロジェクトで D06 を WebGPU 向けにビルドし（Asteria のビルドの Scene だけを差し替え、カメラを柱の 4 m 手前に置く確かめの部品を足した。本体は変えていない）、ブラウザで開いた。Patch は作られた（部品 16、Patch 16、頂点 512、シェーダー `Omni/Radial/.../Lit` は `isSupported=True`）。交点方式は使わず位置補間方式が選ばれた（barycentrics が無い、想定どおり）。ただし D06 の Scene 自体が WebGPU 版で真っ黒（柱・地面とも描かれない）で、Patch の見た目は確かめられなかった。D06 は WebGPU 向けに作った Scene ではない（材質・BRG の写しが Player に入らない等と推測。未調査）。
 - 気づいた点: Logical の視点を持たない Camera（見本の列など）の準備で、全部の Patch を隠す（`HideAll`）。同じフレームで後に描く Camera から見ると Patch は消えたまま。視点を持つ Camera の準備で毎回作り直すので、その Camera の絵には影響しない。
 
 ## D07 での実入力と WebGPU（2026-11-14、利用者の許可を得て実施）
 
-呼び方（2026-11-14 から。「新方式」「今の方式」は使わない）: **交点方式**（face plane。画素で面と視線の交点から奥行きを作る。Direct3D 12・Vulkan）、**補間方式**（頂点の位置を三角形の中で補間して奥行きを作る。WebGPU・Metal など）、**近傍切り出し**（`OmniNearPatch`。カメラの近くの長い三角形を CPU で切り出して小さな Mesh にする。どの環境でも働く）。
+呼び方（2026-11-14 から。「交点方式」「位置補間方式」は使わない）: **交点方式**（face plane。画素で面と視線の交点から奥行きを作る。Direct3D 12・Vulkan）、**位置補間方式**（頂点の位置を三角形の中で補間して奥行きを作る。WebGPU・Metal など）、**近傍切り出し**（`OmniNearPatch`。カメラの近くの長い三角形を CPU で切り出して小さな Mesh にする。どの環境でも働く）。
 
 - 検証 Scene D07（`NearPatchSelectionSceneBuilder`、`Depth/D07_NearPatchSelection`）を作った。変換済みの Radial Lit の材質を直接使うので、Scene View の対数描画と WebGPU の Player でも描かれる。原点から 3.2×10⁸ m の枠に 30° 傾けた 10⁹ m の柱（近傍切り出し付き）を置き、Camera を柱の 4 m 手前に置く。
 - 実入力での選択（Scene View、実際のクリック）: 最初は柱の右下（近傍切り出しの Mesh だけが覆う所）で地面が選ばれた。原因は、Logical の視点を持たない Camera（選択用の描画など）の準備で近傍切り出しの Mesh を全部隠していたこと（ピッカーは無効な Renderer を候補から外す）。隠さずに残す形に直し、柱の右下・右下の端・上は柱、柱の右の地面は地面、空いた所は選択なし、になった。
-- WebGPU（複製のプロジェクトで D07 をビルド。本体は変えていない）: 最初は画面が真っ黒だった。WebGPU で交点方式の SubShader が選ばれていた。`require barycentrics`・`require geometry`・`only_renderers d3d11 vulkan`・`exclude_renderers webgpu` のどれを付けても選ばれ、`exclude_renderers` では SubShader が残ったまま中身が無くなるので何も描かれない。交点方式の SubShader の variant がすべて無いビルドでは補間方式が選ばれる（D06 の WebGPU 版で、ビルドの取り除きで消えていた時）ので、ビルドの時に Direct3D・Vulkan 以外向けの交点方式の SubShader を取り除く `OmniFacePlaneShaderStripper`（`IPreprocessShaders`）を入れた。これで WebGPU は補間方式を選び、地面と柱が描かれた。近傍切り出しの Mesh は作られて描かれる（Console の確かめ: 部品 1、Mesh 1、頂点 32）。
-- 訂正: 577755d66 で「WebGPU の Player で、補間方式の SubShader が自動で選ばれることを直接確かめた」と書いたのは誤り。その Asteria の WebGPU 版では交点方式の variant がビルドの取り除きで消えていて、補間方式しか無かった。
-- 残る限界（WebGPU・Metal、補間方式）: 元の長い三角形を補間方式で描くと、float の頂点のラスタの崩れで、地平線より上の画面全体が柱の色で塗られる（D06 の段 3 の 4 m の症状と同じ）。近傍切り出しはカメラの近くを正しく描き足すが、元の三角形が描く崩れた面は消さない（交点方式は画素で三角形の外を捨てるので消える）。直すには、補間方式でも元の長い三角形の崩れた画素を捨てる仕組みが要る（未設計）。
+- WebGPU（複製のプロジェクトで D07 をビルド。本体は変えていない）: 最初は画面が真っ黒だった。WebGPU で交点方式の SubShader が選ばれていた。`require barycentrics`・`require geometry`・`only_renderers d3d11 vulkan`・`exclude_renderers webgpu` のどれを付けても選ばれ、`exclude_renderers` では SubShader が残ったまま中身が無くなるので何も描かれない。交点方式の SubShader の variant がすべて無いビルドでは位置補間方式が選ばれる（D06 の WebGPU 版で、ビルドの取り除きで消えていた時）ので、ビルドの時に Direct3D・Vulkan 以外向けの交点方式の SubShader を取り除く `OmniFacePlaneShaderStripper`（`IPreprocessShaders`）を入れた。これで WebGPU は位置補間方式を選び、地面と柱が描かれた。近傍切り出しの Mesh は作られて描かれる（Console の確かめ: 部品 1、Mesh 1、頂点 32）。
+- 訂正: 577755d66 で「WebGPU の Player で、位置補間方式の SubShader が自動で選ばれることを直接確かめた」と書いたのは誤り。その Asteria の WebGPU 版では交点方式の variant がビルドの取り除きで消えていて、位置補間方式しか無かった。
+- 残る限界（WebGPU・Metal、位置補間方式）: 元の長い三角形を位置補間方式で描くと、float の頂点のラスタの崩れで、地平線より上の画面全体が柱の色で塗られる（D06 の段 3 の 4 m の症状と同じ）。近傍切り出しはカメラの近くを正しく描き足すが、元の三角形が描く崩れた面は消さない（交点方式は画素で三角形の外を捨てるので消える）。直すには、位置補間方式でも元の長い三角形の崩れた画素を捨てる仕組みが要る（未設計）。
 - D06 の数字の変化（既定の視点 6.06% → 4.28%）の理由は分かっていない。近傍切り出しを隠さなくした変更・`only_renderers` の指定を、それぞれ戻して撮っても値は変わらなかった。左の列（交点方式を使わない比較）と右の列（CPU の見本）まで変わり、地面の市松模様の見え方が 3 列とも違うので、撮影の条件（画像の縮小版の選ばれ方など）が変わったと推測している。この値は近傍切り出しの改善の証拠として使わない。

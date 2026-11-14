@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
-    /// 新方式の SubShader を、Direct3D・Vulkan 以外向けのビルドから取り除く判定(<see cref="Omni.Editor.Build.OmniFacePlaneShaderStripper"/>)。
+    /// 交点方式の SubShader を、Direct3D・Vulkan 以外向けのビルドから取り除く判定(<see cref="Omni.Editor.Build.OmniFacePlaneShaderStripper"/>)。
     /// </summary>
     public sealed class OmniFacePlaneShaderStripperTests
     {
@@ -19,7 +19,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(Omni.Editor.Build.OmniFacePlaneShaderStripper.SupportsFacePlane(ShaderCompilerPlatform.GLES3x), Is.False);
         }
 
-        /// <summary>生成した Radial の Lit では、1 つ目の SubShader が新方式で、2 つ目(今の方式)はそうでない。</summary>
+        /// <summary>生成した Radial の Lit では、1 つ目の SubShader が交点方式で、2 つ目(位置補間方式)はそうでない。</summary>
         [Test]
         public void FindsTheFacePlaneSubShaderOfGeneratedRadialLit()
         {

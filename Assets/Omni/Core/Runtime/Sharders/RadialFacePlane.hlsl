@@ -4,11 +4,11 @@
 // 検証用(段階 1): Radial の奥行き・照明の位置・模様を「面と視線の交点」から作ります。
 // 設計: Docs/refactoring-designs/20261113-1500-radial-face-plane-depth.md
 //
-// 現方式は、頂点の位置を GPU に三角形の中で補間させ、画素で位置を戻してから写像・投影します。
+// 位置補間方式は、頂点の位置を GPU に三角形の中で補間させ、画素で位置を戻してから写像・投影します。
 // 式は正しいが、三角形が長い(例: 500 km の帯の途中、横 12 m から見る)と補間の桁が足りず、
 // どの画素も同じ位置に戻って奥行きが崩れます(Docs/CurrentWork.md の RADIAL-LONG-TRIANGLE-DEPTH-001)。
 //
-// 新方式は補間に頼りません。頂点は自分の値を補間なし(nointerpolation)で渡し、画素シェーダーが
+// 交点方式は補間に頼りません。頂点は自分の値を補間なし(nointerpolation)で渡し、画素シェーダーが
 // 三角形の 3 頂点の値を読みます(GetAttributeAtVertex。DXC と Shader Model 6.1 の barycentrics が要る)。
 // 1. 面の向き: 3 頂点の物体座標の外積(物体座標は小さい数なので桁落ちしない。頂点の法線は使わない)。
 // 2. 面までの距離: 物体座標で測る(CPU が「描画の中心を物体座標で表した値」を float×2 で渡す物)。
@@ -16,7 +16,7 @@
 //    x・y・z が共有する指数が長さで決まり、近くで面ごとずれる)。
 //    設計: Docs/refactoring-designs/20261113-2000-face-plane-mesh-space-precision.md
 // 3. 画素の視線(写像は視線方向を保つので、画素の位置と投影行列から作る)と面の交点 X。
-// 4. 奥行き: X を写像して投影する(写像以降は現方式と同じ関数)。
+// 4. 奥行き: X を写像して投影する(写像以降は位置補間方式と同じ関数)。
 // 5. 照明の位置: X(物理 world = カメラ位置 + X)。
 // 6. 模様・法線: X の、3 頂点に対する重心座標で 3 頂点の値を重み付けする。
 //
@@ -42,8 +42,8 @@ OmniFacePlaneVertex OmniFacePlaneVertexValues(float3 positionOS)
     return v;
 }
 
-// 新方式を使える表示か(視点が写像の中心にある透視投影で、Logical の座標を使う物体)。
-// 使えないとき(俯瞰の表示、正射影、剛体アンカー、Radial 無効)は、現方式の値を使います。
+// 交点方式を使える表示か(視点が写像の中心にある透視投影で、Logical の座標を使う物体)。
+// 使えないとき(俯瞰の表示、正射影、剛体アンカー、Radial 無効)は、位置補間方式の値を使います。
 bool OmniFacePlaneActive()
 {
     if (!OmniRadialUsesLogicalTransform() || unity_OrthoParams.w > 0.5f ||
@@ -148,7 +148,7 @@ OmniFacePlaneHit OmniFacePlaneIntersect(
     // 交点は、次のどちらかの座標系で、視点から見た 3 頂点の位置 p0〜p2 と視線 dir から求める(t は両方で同じ)。
     // - 物体座標: CPU が描画の中心の物体座標(上位 + 下位の float)を渡した物。p = (頂点 - 上位) - 下位。
     //   とても長い物でも、長さ方向の大きな値が側面までの距離に入らない。誤差は Mesh のデータの刻みまで下がる。
-    //   新方式が働くのは視点が写像の中心にあるときだけなので、描画の中心 = 視点として扱う。
+    //   交点方式が働くのは視点が写像の中心にあるときだけなので、描画の中心 = 視点として扱う。
     // - Logical のカメラ相対(m): 渡されない物(MaterialPropertyBlock、ほかの BRG、DOTS)。
     float4 eyeHigh;
     float3 eyeLow;
@@ -207,7 +207,7 @@ OmniFacePlaneHit OmniFacePlaneIntersect(
 // 交点の奥行き(SV_Depth に書く値)。近い面より手前・遠い面より奥は描きません。
 float OmniFacePlaneDepth(OmniFacePlaneHit hit)
 {
-    // Logical の近接面(現方式の OmniRadialResolveFragmentDepth と同じく、写像の前の視線方向の深さで切る)。
+    // Logical の近接面(位置補間方式の OmniRadialResolveFragmentDepth と同じく、写像の前の視線方向の深さで切る)。
     if (_RadialGlobal_LogicalNearClip > 0.0f)
     {
         precise float logicalViewDepth = -OmniRadialCameraRelativeToView(hit.relative).z;

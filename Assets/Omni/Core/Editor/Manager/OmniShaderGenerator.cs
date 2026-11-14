@@ -749,7 +749,7 @@ namespace Omni.Editor.Manager
                     !CollectRequiredPassFileSidecar(dependency, profile, fileSystem, visited, results, out error))
                     return false;
             results.Add(new KeyValuePair<string, string>(pair.Value, materialized.Text));
-            // 新方式(面と視線の交点)の写しも、今の方式の写しから作る(HlslRadialFacePlaneRewrite)。
+            // 交点方式(面と視線の交点)の写しも、位置補間方式の写しから作る(HlslRadialFacePlaneRewrite)。
             if (HlslRadialFacePlaneRewrite.IsTarget(pair.Key))
             {
                 HlslSidecarMaterializer.MaterializeResult face = HlslRadialFacePlaneRewrite.Apply(materialized.Text, pair.Key);

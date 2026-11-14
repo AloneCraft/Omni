@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Omni.Rendering.Radial
 {
     /// <summary>
-    /// 新方式(面と視線の交点)が面までの距離を物体座標で測るための、「描画の中心を物体座標で表した値」を作ります。
+    /// 交点方式(面と視線の交点)が面までの距離を物体座標で測るための、「描画の中心を物体座標で表した値」を作ります。
     /// 設計: Docs/refactoring-designs/20261113-2000-face-plane-mesh-space-precision.md
     /// </summary>
     /// <remarks>
@@ -26,7 +26,7 @@ namespace Omni.Rendering.Radial
         /// <param name="objectMinusCenter">物の位置 − 描画の中心(Logical で引いた値)。</param>
         /// <param name="high">上位(xyz)と、使える印(w = 1)。</param>
         /// <param name="low">下位(xyz)。w は 0。</param>
-        /// <returns>基底が逆に解けて、値が float で表せる場合は true。false のときは両方 0(GPU は今の新方式へ戻る)。</returns>
+        /// <returns>基底が逆に解けて、値が float で表せる場合は true。false のときは両方 0(GPU は最も近い頂点から測る交点方式へ戻る)。</returns>
         internal static bool TryEncode(
             in Omni.Logical.Matrix3x3 basis,
             in Omni.Logical.Vector3 objectMinusCenter,

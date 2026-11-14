@@ -74,8 +74,8 @@ namespace Omni.Logical
             Omni.OmniNearPatch patch = logicalTransform.GetComponent<Omni.OmniNearPatch>();
             EditorGUI.BeginChangeCheck();
             bool enabled = EditorGUILayout.Toggle(
-                new GUIContent(OmniL10n.Tr("Rebuild long triangles near the camera"),
-                    OmniL10n.Tr("Adds OmniNearPatch: triangles longer than 100 km are rebuilt near the camera on the CPU so they are not partly missing.")),
+                new GUIContent(OmniL10n.Tr("Near cut-out of long triangles"),
+                    OmniL10n.Tr("Adds OmniNearPatch (near cut-out): the parts of triangles longer than 100 km near the camera are cut out on the CPU so they are not partly missing.")),
                 patch != null);
             if (EditorGUI.EndChangeCheck())
             {
@@ -100,7 +100,7 @@ namespace Omni.Logical
                 if (filter.GetComponent<Omni.OmniNearPatch>() != null || !Omni.OmniNearPatchSystem.NeedsPatch(filter)) continue;
                 AddNearPatch(filter);
                 Debug.Log(OmniL10n.Tr(
-                    "Added OmniNearPatch to {0}: it now has triangles longer than 100 km, which are rebuilt near the camera so they are not partly missing.",
+                    "Added OmniNearPatch to {0}: it now has triangles longer than 100 km, whose parts near the camera are cut out (near cut-out) so they are not partly missing.",
                     filter.name), filter);
             }
         }

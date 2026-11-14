@@ -5230,10 +5230,10 @@ msgid "Radial pass sidecar generation failed for {0}: {1}"
 msgstr "{0} の Radial の Pass の写しを作れませんでした: {1}"
 
 msgid "Radial face plane sidecar generation failed for {0}: {1}"
-msgstr "{0} の新方式(面と視線の交点)の写しを作れませんでした: {1}"
+msgstr "{0} の交点方式(面と視線の交点)の写しを作れませんでした: {1}"
 
 msgid "Radial face plane sidecar is missing or stale: {0}"
-msgstr "新方式(面と視線の交点)の写しが無いか、古くなっています: {0}"
+msgstr "交点方式(面と視線の交点)の写しが無いか、古くなっています: {0}"
 
 msgid "[RadialSwitch] {0} could not be restored to the standard URP shader: {1}"
 msgstr "[RadialSwitch] {0} を標準の URP の Shader へ戻せませんでした: {1}"
@@ -5274,14 +5274,14 @@ msgstr "Terrain {0}: 植生の Material {1} は変換されていません({2})�
 msgid "Terrain {0}: vegetation conversion failed: {1}"
 msgstr "Terrain {0}: 植生の変換に失敗しました: {1}"
 
-msgid "Rebuild long triangles near the camera"
-msgstr "カメラの近くの長い三角形を作り直す"
+msgid "Near cut-out of long triangles"
+msgstr "近傍切り出し(カメラの近くの長い三角形を CPU で切り出す)"
 
-msgid "Adds OmniNearPatch: triangles longer than 100 km are rebuilt near the camera on the CPU so they are not partly missing."
-msgstr "OmniNearPatch を付けます。100 km より長い三角形を、カメラの近くで CPU が作り直し、一部が欠けないようにします。"
+msgid "Adds OmniNearPatch (near cut-out): the parts of triangles longer than 100 km near the camera are cut out on the CPU so they are not partly missing."
+msgstr "OmniNearPatch(近傍切り出し)を付けます。100 km より長い三角形のカメラの近くの部分を CPU が切り出し、一部が欠けないようにします。"
 
-msgid "Added OmniNearPatch to {0}: it now has triangles longer than 100 km, which are rebuilt near the camera so they are not partly missing."
-msgstr "{0} に OmniNearPatch を付けました。100 km より長い三角形を持つようになったので、カメラの近くで作り直して一部が欠けないようにします。"
+msgid "Added OmniNearPatch to {0}: it now has triangles longer than 100 km, whose parts near the camera are cut out (near cut-out) so they are not partly missing."
+msgstr "{0} に OmniNearPatch を付けました。100 km より長い三角形を持つようになったので、カメラの近くの部分を切り出して(近傍切り出し)一部が欠けないようにします。"
 
-msgid "{0} has triangles longer than 100 km but no OmniNearPatch, so near the camera they can be partly missing. Add the OmniNearPatch component (or tick \"Rebuild long triangles near the camera\" in its Logical Transform)."
-msgstr "{0} は 100 km より長い三角形を持ちますが OmniNearPatch がないので、カメラの近くで一部が欠けることがあります。OmniNearPatch を付けてください(Logical Transform の「カメラの近くの長い三角形を作り直す」にチェックを入れても付きます)。"
+msgid "{0} has triangles longer than 100 km but no OmniNearPatch, so near the camera they can be partly missing. Add the OmniNearPatch component (or tick \"Near cut-out of long triangles\" in its Logical Transform)."
+msgstr "{0} は 100 km より長い三角形を持ちますが OmniNearPatch がないので、カメラの近くで一部が欠けることがあります。OmniNearPatch を付けてください(Logical Transform の「近傍切り出し」にチェックを入れても付きます)。"

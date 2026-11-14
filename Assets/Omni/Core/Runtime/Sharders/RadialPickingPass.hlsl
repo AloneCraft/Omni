@@ -19,7 +19,7 @@ struct OmniPickingAttributes
     UNITY_VERTEX_INPUT_INSTANCE_ID
 };
 
-// OMNI_FACE_PLANE_PICKING: 見えている描画が新方式(面と視線の交点、RadialFacePlane.hlsl)の SubShader では、
+// OMNI_FACE_PLANE_PICKING: 見えている描画が交点方式(面と視線の交点、RadialFacePlane.hlsl)の SubShader では、
 // 選択の奥行きも同じ交点から作る(表示と選択は同じ空間の約束を満たす)。DXC と barycentrics が要る。
 #if defined(OMNI_FACE_PLANE_PICKING)
 #include "RadialFacePlane.hlsl"
@@ -37,7 +37,7 @@ struct OmniPickingVaryings
     UNITY_VERTEX_INPUT_INSTANCE_ID
 };
 
-// 新方式の選択の奥行き(交点から作る)。新方式を使える表示なら true を返し、交点が作れない画素は描かない。
+// 交点方式の選択の奥行き(交点から作る)。交点方式を使える表示なら true を返し、交点が作れない画素は描かない。
 bool OmniPickingFacePlaneDepth(OmniPickingVaryings input, out float depth)
 {
     depth = 0.0f;

@@ -198,7 +198,7 @@ Radial Camera が描く間、Unity の座標は「その Camera の Logical 位�
   - BRG の 8 件は、Shader のコンパイル判定の 3 件と、試験が `SharedCameraPacket` の 8 引数の構築子をリフレクションで探して NullReference になる 5 件。どちらも今回の変更と関係しない箇所（ほかのセッションの未コミットの変更か、前からの失敗）。
   - `run-radial-depth-unification-tests` は時間切れで結果なし。
 - 未確認・残り:
-  - 利用者の指摘（2026-11-13）: Scene ビューで、今の製品（新方式）の柱が地面の下まで縞になって描かれる視点がある。
+  - 利用者の指摘（2026-11-13）: Scene ビューで、今の製品（交点方式）の柱が地面の下まで縞になって描かれる視点がある。
   - 利用者の指摘（2026-11-13）: Scene ビューでは旧方式 1 の柱が 2 本見える（Game ビューは 1 本）。D05 の説明の「手前の面 3 cm」は Game の Camera の値で、Scene ビューの手前の面は別の値と考えられる（未確認）。
   - 段階 2・3。
 
@@ -235,7 +235,7 @@ Radial Camera が描く間、Unity の座標は「その Camera の Logical 位�
 
 - 診断: `OmniValidator.ValidateFarPositionalLights`（試験から呼べる入口 `AppendFarPositionalLightIssues`）。安全域の外にあって Logical の祖先を持たない Point／Spot と、有効な RadialCamera の far（光の範囲を引いた距離）より遠い Point／Spot を、警告として出す。訳は ja.po。試験 `OmniFarLightValidatorTests`（3 件合格）。
 - 文書: `Docs/OmniUniversalInvariants.md`（安全域外の Point／Spot を影の有無によらず Camera の近くへ置く決まり）、`Docs/CurrentWork.md` の SHADOW-HUGE-001（原点の代理は 10¹⁸ m 超だけ、の訂正）、`KnownBehaviours.md` の 3（ベイクは原点の近くで焼く）。
-- あわせて、ja.po に訳の無かった原文 27 個（別の作業で増えたものと、段階 2 の新方式の写しの 2 つ）に訳を足した（`OmniL10nTests` 12 件合格）。
+- あわせて、ja.po に訳の無かった原文 27 個（別の作業で増えたものと、段階 2 の交点方式の写しの 2 つ）に訳を足した（`OmniL10nTests` 12 件合格）。
 
 ## 合意状態
 

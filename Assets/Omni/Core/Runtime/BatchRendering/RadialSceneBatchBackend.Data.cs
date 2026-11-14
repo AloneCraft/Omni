@@ -744,8 +744,8 @@ namespace Omni.BatchRendering
             m_CameraRelativeTransformRelative[destination] =
                 new Vector4(mantissa.x, mantissa.y, mantissa.z, 0f);
             m_CameraRelativeTransformExponents[destination] = exponents;
-            // 新方式が面までの距離を物体座標で測るための値。作れない物(退化した基底、範囲外)は 0 にして、
-            // GPU は今の新方式(最も近い頂点の相対位置)へ戻る。
+            // 交点方式が面までの距離を物体座標で測るための値。作れない物(退化した基底、範囲外)は 0 にして、
+            // GPU は最も近い頂点から測る交点方式(最も近い頂点の相対位置)へ戻る。
             Omni.Rendering.Radial.FacePlaneEyeObject.TryEncode(
                 in m_LogicalPoseByResident[residentIndex].Basis, in relative,
                 out Vector4 eyeHigh, out Vector4 eyeLow);

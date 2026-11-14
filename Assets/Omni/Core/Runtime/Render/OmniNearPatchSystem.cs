@@ -157,7 +157,7 @@ namespace Omni
                 if (!NeedsPatch(filter) || !s_Warned.Add(EntityId.ToULong(filter.GetEntityId()))) continue;
                 Debug.LogWarning(Omni.Localization.OmniL10n.Tr(
                     "{0} has triangles longer than 100 km but no OmniNearPatch, so near the camera they can be partly missing. " +
-                    "Add the OmniNearPatch component (or tick \"Rebuild long triangles near the camera\" in its Logical Transform).",
+                    "Add the OmniNearPatch component (or tick \"Near cut-out of long triangles\" in its Logical Transform).",
                     filter.name), filter);
             }
         }

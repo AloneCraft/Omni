@@ -179,7 +179,7 @@ namespace Omni.BatchRendering
 
         /// <summary>
         /// cameraごとに分離した「描画の中心を物体座標で表した値」の上位 float(xyz、w=使える印)配列の slot 0 先頭 byte offset です。
-        /// 新方式(面と視線の交点)が面までの距離を物体座標で測るために使います(<see cref="Omni.Rendering.Radial.FacePlaneEyeObject"/>)。
+        /// 交点方式(面と視線の交点)が面までの距離を物体座標で測るために使います(<see cref="Omni.Rendering.Radial.FacePlaneEyeObject"/>)。
         /// </summary>
         public int FacePlaneEyeObjectHighOffset { get; }
 

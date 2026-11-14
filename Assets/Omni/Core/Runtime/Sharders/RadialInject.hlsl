@@ -241,9 +241,9 @@ float4 OmniRadialCameraViewRow2Value()
 #endif
 }
 
-// 新方式(面と視線の交点)用: 描画の中心を物体座標で表した値の上位(xyz、w = 使える印)と下位(xyz)。
+// 交点方式(面と視線の交点)用: 描画の中心を物体座標で表した値の上位(xyz、w = 使える印)と下位(xyz)。
 // Scene BRG が camera slot ごとに CPU で求めて書きます(Omni.Rendering.Radial.FacePlaneEyeObject)。
-// 渡されない経路(MaterialPropertyBlock、ほかの BRG、DOTS)では 0 を返し、今の新方式へ戻ります。
+// 渡されない経路(MaterialPropertyBlock、ほかの BRG、DOTS)では 0 を返し、最も近い頂点から測る交点方式へ戻ります。
 void OmniRadialFacePlaneEyeObject(out float4 high, out float3 low)
 {
 #if defined(UNITY_DOTS_INSTANCING_ENABLED) && defined(OMNI_BRG_SIDECAR)

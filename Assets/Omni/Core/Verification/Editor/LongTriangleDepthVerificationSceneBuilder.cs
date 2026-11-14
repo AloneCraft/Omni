@@ -14,7 +14,7 @@ using Object = UnityEngine.Object;
 namespace Omni.Verification.Editor
 {
     /// <summary>
-    /// 長い三角形の奥行きを、対数の描画の奥行きの作り方の歴史(旧方式 2 つと今の製品)で並べて比べる Scene(<see cref="ScenePath"/>)を作ります。
+    /// 長い三角形の奥行きを、対数の描画の奥行きの作り方の歴史(ラスタ奥行き方式・位置補間方式・交点方式)で並べて比べる Scene(<see cref="ScenePath"/>)を作ります。
     /// 設計: Docs/refactoring-designs/20261113-1500-radial-face-plane-depth.md
     /// <para>
     /// 崩れは Scene BRG(まとめ描き)の経路で、原点から遠い Logical の位置にある物体で起きる(EarthToMoon の 250〜257 秒、ケーブル)。
@@ -25,9 +25,9 @@ namespace Omni.Verification.Editor
     /// 同じ位置・向きの Camera で映します。主 Camera(中央)を動かすと、ほかの 2 台(<see cref="OmniVerificationMirrorCamera"/>)も同じに動きます。
     /// </para>
     /// <para>
-    /// 列は左から <see cref="Methods"/> の順。旧方式の 2 つは、変換器を通さない固定の検証用シェーダー
+    /// 列は左から <see cref="Methods"/> の順。ラスタ奥行き方式と位置補間方式の 2 つは、変換器を通さない固定の検証用シェーダー
     /// (Assets/Omni/Core/Verification/Shaders/DepthHistoryBrg、Tools/Make-DepthHistoryVerificationShaders.py)で、不具合が出るまま残します。
-    /// 右の列は製品の URP Lit の材質(Radial 版と BRG 版が自動で作られ、DX12 では新方式の SubShader で描かれる)。
+    /// 右の列は製品の URP Lit の材質(Radial 版と BRG 版が自動で作られ、DX12 では交点方式の SubShader で描かれる)。
     /// </para>
     /// </summary>
     public static class LongTriangleDepthVerificationSceneBuilder
@@ -67,11 +67,11 @@ namespace Omni.Verification.Editor
         /// <summary>比べる奥行きの作り方(左の画面から)。Shader が null なら製品の URP Lit。柱の色で方式を見分ける。</summary>
         public static readonly (string Key, string Japanese, string English, string ShaderName, Color Pillar)[] Methods =
         {
-            ("Raster", "旧方式 1: ラスタの Z", "Old 1: raster Z", "Hidden/OmniVerification/DepthHistoryRasterLit",
+            ("Raster", "ラスタ奥行き方式: ラスタの Z", "Raster depth: raster Z", "Hidden/OmniVerification/DepthHistoryRasterLit",
                 new Color(1f, 0.5f, 0.12f, 1f)),
-            ("Interpolated", "旧方式 2: 補間した位置", "Old 2: interpolated position",
+            ("Interpolated", "位置補間方式: 補間した位置", "Position interpolation: interpolated position",
                 "Hidden/OmniVerification/DepthHistoryInterpolatedLit", new Color(0.25f, 0.8f, 0.3f, 1f)),
-            ("Product", "最新: 面と視線の交点", "Newest: face plane and view ray", null, new Color(0.2f, 0.5f, 1f, 1f)),
+            ("Product", "交点方式: 面と視線の交点", "Face plane: face plane and view ray", null, new Color(0.2f, 0.5f, 1f, 1f)),
         };
 
         /// <summary>方式の見出しの下に出す短い説明(<see cref="Methods"/> の順)。</summary>
@@ -87,7 +87,7 @@ namespace Omni.Verification.Editor
 
         /// <summary>
         /// 柱ごとの見え方と理由([方式, 柱])。カメラは柱から 16 m、目の高さは柱の下端から 4 分の 3。
-        /// 旧方式 1 の数値は写像の式(写像後の距離 = log2(1 + 距離))で計算した値。旧方式 2 の誤差は float の補間の目安(長さの約 1000 万分の 1)。
+        /// ラスタ奥行き方式の数値は写像の式(写像後の距離 = log2(1 + 距離))で計算した値。位置補間方式の誤差は float の補間の目安(長さの約 1000 万分の 1)。
         /// </summary>
         private static readonly (string Japanese, string English)[,] PillarNotes =
         {
@@ -137,9 +137,9 @@ namespace Omni.Verification.Editor
         private const string Description =
             "対数の描画で、長い三角形の奥行きをどう作るかの歴史を、画面を 3 つに分けて左から順に並べて比べます。3 つの画面は同じ配置を同じ位置から映し、柱の色だけで方式を見分けます。すべて Scene BRG で、" +
             "原点から約 32 万 km の Logical の位置に置いています(EarthToMoon のケーブルの崩れと同じ条件)。" +
-            "左: 旧方式 1。頂点を写像した後の Z をラスタが補間したまま使う(SV_Depth を書かない)。三角形の中は写像した曲がり方に乗らないので、前後が崩れる。" +
-            "中: 旧方式 2。頂点の位置を補間して画素で写像し直し、SV_Depth に書く。とても長い三角形では補間の桁が足りず崩れる。" +
-            "右: 今の製品。3 頂点から面を作り、画素の視線との交点から奥行き・照明の位置・模様を作る(DX12。ほかの環境では旧方式 2)。" +
+            "左: ラスタ奥行き方式。頂点を写像した後の Z をラスタが補間したまま使う(SV_Depth を書かない)。三角形の中は写像した曲がり方に乗らないので、前後が崩れる。" +
+            "中: 位置補間方式。頂点の位置を補間して画素で写像し直し、SV_Depth に書く。とても長い三角形では補間の桁が足りず崩れる。" +
+            "右: 交点方式(製品)。3 頂点から面を作り、画素の視線との交点から奥行き・照明の位置・模様を作る(DX12。ほかの環境では位置補間方式)。" +
             "チェッカーの地面に、長さの違う四角い柱(左から 1 km・100 km・1 万 km・100 万 km)が地面を貫いて立っています。" +
             "正しい見え方は、柱が地面との交わりから上だけ見え、手前の柱が奥の柱を隠すことです。柱が地面や手前の物の上に描かれたら崩れです。" +
             "奥には丸い形(球・円柱)、地面の上には点光源があり、模様と照明も比べられます。";
@@ -148,11 +148,11 @@ namespace Omni.Verification.Editor
             "Compares, from left to right in three split views, the history of how logarithmic rendering makes the depth of long triangles. " +
             "The three views show the same layout from the same pose; only the pillar color tells the method. All are drawn by " +
             "Scene BRG at a Logical position about 320,000 km from the origin (the same condition as the EarthToMoon cable). " +
-            "Left: old method 1, the raster Z interpolated from the warped vertices (no SV_Depth); the inside of a triangle does not follow " +
-            "the warp, so the order breaks. Center: old method 2, the vertex position is interpolated and warped again per pixel into " +
-            "SV_Depth; very long triangles break because the interpolation runs out of precision. Right: the product, which builds the " +
+            "Left: raster depth method, the raster Z interpolated from the warped vertices (no SV_Depth); the inside of a triangle does not follow " +
+            "the warp, so the order breaks. Center: position interpolation method, the vertex position is interpolated and warped again per pixel into " +
+            "SV_Depth; very long triangles break because the interpolation runs out of precision. Right: face plane method (the product), which builds the " +
             "face plane from the three vertices and takes depth, lighting position and pattern from its intersection with the pixel's view " +
-            "ray (DX12; other platforms use old method 2). Square pillars (from left: 1 km, 100 km, 10,000 km, 1,000,000 km) pierce the " +
+            "ray (DX12; other platforms use the position interpolation method). Square pillars (from left: 1 km, 100 km, 10,000 km, 1,000,000 km) pierce the " +
             "checker ground. Correct: only the part above the ground is visible and nearer pillars hide farther ones. Broken: a pillar is " +
             "drawn over the ground or nearer objects. Round shapes and point lights compare pattern and lighting.";
 
@@ -364,7 +364,7 @@ namespace Omni.Verification.Editor
                 this.PillarMaterial = Methods.Select((method, i) => SaveMaterial("D05_Pillar_" + method.Key, shaders[i], method.Pillar, null, Vector2.one)).ToArray();
                 this.Ground = Set("Ground", Color.white, shaders, checker);
                 this.Round = Set("Round", new Color(0.92f, 0.92f, 0.88f, 1f), shaders, null);
-                // 以前の 2 列(現方式・新方式)の材質は使わないので消す。
+                // 以前の 2 列(位置補間方式・交点方式)の材質は使わないので消す。
                 foreach (string stale in new[] { "Pillar", "Ground", "Round" })
                 foreach (string suffix in new[] { "_Current", "_FacePlane" })
                     AssetDatabase.DeleteAsset(GeneratedFolder + "/D05_" + stale + suffix + ".mat");

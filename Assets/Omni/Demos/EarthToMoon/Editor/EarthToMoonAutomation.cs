@@ -261,15 +261,15 @@ namespace Omni.EarthToMoon.Editor{
                 return "tether-tess="+slices+report;
             }
             if(text.StartsWith("tether-shader:",StringComparison.Ordinal)){
-                // 診断専用: テザーの材質(元の材質。駅の構造物と共有)の Shader を、検証用の新方式(Hidden/OmniVerification/FacePlaneLit)へ
-                // 替える(1)・ディスクから読み直して元へ戻す(0)。Play の外で替えると、Play の準備で BRG の生成器が新方式の BRG 用の版を作る
+                // 診断専用: テザーの材質(元の材質。駅の構造物と共有)の Shader を、検証用の交点方式(Hidden/OmniVerification/FacePlaneLit)へ
+                // 替える(1)・ディスクから読み直して元へ戻す(0)。Play の外で替えると、Play の準備で BRG の生成器が交点方式の BRG 用の版を作る
                 // (BRG 用の生成材質だけを Play 中に替えると、BRG は古い生成物とみなして描画を止める)。替えた材質は保存しない。
                 if(EditorApplication.isPlayingOrWillChangePlaymode){throw new InvalidOperationException("tether-shaderはPlayの外で使います(Playの準備でBRGの版を作るため)。");}
                 bool face=text.Substring(14)=="1";
                 Shader faceShader=Shader.Find("Hidden/OmniVerification/FacePlaneLit");
                 if(face&&faceShader==null){throw new InvalidOperationException("検証用の Hidden/OmniVerification/FacePlaneLit が見つかりません。");}
                 var report=new System.Text.StringBuilder();var seen=new System.Collections.Generic.HashSet<Material>();
-                // 戻すときは、新方式になっている EarthToMoon の材質をすべて対象にする(テザーが見つからない Scene でも戻せる)。
+                // 戻すときは、交点方式になっている EarthToMoon の材質をすべて対象にする(テザーが見つからない Scene でも戻せる)。
                 var targets=new System.Collections.Generic.List<Material>();
                 if(face){
                     foreach(var root in new[]{GameObject.Find("MoonTether"),GameObject.Find("EarthTether")}){

@@ -16,12 +16,12 @@ using D05 = Omni.Verification.Editor.LongTriangleDepthVerificationSceneBuilder;
 namespace Omni.Verification.Editor
 {
     /// <summary>
-    /// 新方式(面と視線の交点)の精度の限界を、破綻する大きさまで並べて見せる Scene(<see cref="ScenePath"/>)を作ります。
+    /// 交点方式(面と視線の交点)の精度の限界を、破綻する大きさまで並べて見せる Scene(<see cref="ScenePath"/>)を作ります。
     /// 設計: Docs/refactoring-designs/20261113-2000-face-plane-mesh-space-precision.md(段階 C)
     /// <para>
     /// 画面を左右に分け、同じ配置を別の枠(横に <see cref="D05.FrameSpacing"/> m 離す)に置いて同じ位置の Camera で映します。
     /// 左は面までの距離を「視点に最も近い頂点の Logical の相対位置」から測る(段階 B の前の製品。固定の検証用シェーダー
-    /// Hidden/OmniVerification/FacePlaneNearestVertexLit)。右は今の製品(物体座標で測る)。D05 と同じく、原点から約 32 万 km の
+    /// Hidden/OmniVerification/FacePlaneNearestVertexLit)。右は製品(物体座標で測る交点方式)。D05 と同じく、原点から約 32 万 km の
     /// Logical の枠に置き、すべて Scene BRG で描きます。
     /// </para>
     /// <para>
@@ -67,7 +67,7 @@ namespace Omni.Verification.Editor
         {
             ("NearestVertex", "段階 B の前: 最も近い頂点から", "Before stage B: nearest vertex",
                 "Hidden/OmniVerification/FacePlaneNearestVertexLit", new Color(0.62f, 0.35f, 0.95f, 1f)),
-            ("ObjectSpace", "最新: 物体座標で測る", "Newest: object space", null, new Color(0.2f, 0.5f, 1f, 1f)),
+            ("ObjectSpace", "製品: 物体座標で測る", "Product: object space", null, new Color(0.2f, 0.5f, 1f, 1f)),
         };
 
         private static readonly (string Japanese, string English)[] MethodNotes =
@@ -105,18 +105,18 @@ namespace Omni.Verification.Editor
                     "Row 2: same as left. The mesh data's step is the limit; measuring in object space does not help"),
                 ("段 3: 視点の近くを通る長い三角形は、OmniNearPatch が CPU で視点の近くの部分を小さな Mesh に作り直して描くので、" +
                     "10¹² m 以上の傾けた柱も描かれる(見本との差: 既定の視点 17% → 6.1%、4 m 先の 10⁹ m 38% → 8.8%)。" +
-                    "barycentrics の無い環境(WebGPU・Metal)では今の方式で描く",
+                    "barycentrics の無い環境(WebGPU・Metal)では位置補間方式で描く",
                     "Row 3: OmniNearPatch rebuilds the part of long triangles near the viewpoint as a small mesh on the CPU, so tilted pillars " +
                     "of 10^12 m and longer are drawn (difference to the reference at the default view: 17% to 6.1%; 10^9 m at 4 m: 38% to 8.8%). " +
-                    "Without barycentrics (WebGPU, Metal) the previous method is used"),
+                    "Without barycentrics (WebGPU, Metal) the interpolation method is used"),
             },
         };
 
         private const float NoteWidth = 400f;
 
         private const string Description =
-            "新方式(面と視線の交点)の精度の限界を、破綻する大きさまで並べて比べます。左: 段階 B の前(面までの距離を視点に最も近い頂点から測る)。" +
-            "中: 今の製品(最新。Mesh の座標で測る)。右: 正解の見本(CPU が double で描いた本物の見え方)。3 つの画面は同じ配置を同じ位置から映します。" +
+            "交点方式(面と視線の交点)の精度の限界を、破綻する大きさまで並べて比べます。左: 段階 B の前(面までの距離を視点に最も近い頂点から測る)。" +
+            "中: 製品(Mesh の座標で測る交点方式)。右: 正解の見本(CPU が double で描いた本物の見え方)。3 つの画面は同じ配置を同じ位置から映します。" +
             "柱の名前は画面の上端に出します(2 行目が段 1 の長さ、3 行目が段 2 のずらした量。段 3 は段 1 と同じ並び)。" +
             "手前の段 1: 小さな Mesh を Logical の倍率で伸ばした、まっすぐな柱(左から 1,000 km 〜 10²⁷ m)。" +
             "中の段 2: Mesh の座標そのものが原点から遠い柱(頂点を左から 10⁴・10⁶・10⁸・10¹⁰ m ずらした Mesh)。" +
@@ -125,7 +125,7 @@ namespace Omni.Verification.Editor
 
         private const string DescriptionEnglish =
             "Shows the precision limit of the face-plane method with sizes up to where it breaks. Left: before stage B (distance from the nearest vertex). " +
-            "Middle: the product (newest; distance in mesh coordinates). Right: the reference drawn on the CPU in double precision. All three show the same layout from the same pose. " +
+            "Middle: the product (face plane method measuring in mesh coordinates). Right: the reference drawn on the CPU in double precision. All three show the same layout from the same pose. " +
             "Pillar names are at the top edge (second line: row-1 lengths; third line: row-2 shifts; row 3 has the same order as row 1). " +
             "Front row 1: straight pillars made by stretching a small mesh with the Logical scale (from left: 1,000 km to 10^27 m). " +
             "Middle row 2: pillars whose mesh coordinates are far from the mesh origin (vertices shifted by 10^4, 10^6, 10^8, 10^10 m). " +

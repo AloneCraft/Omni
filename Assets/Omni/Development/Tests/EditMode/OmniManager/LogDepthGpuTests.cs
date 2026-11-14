@@ -250,7 +250,7 @@ namespace Omni.Editor.Manager.Tests
         public void GeneratedLit_AgreesWithPicker(bool reverse)
         {
             string shaderPath = RadialTestShaders.Path("Shaders/Lit.shader");
-            // 生成した Lit は新方式(面と視線の交点)の SubShader を持つので、製品のピッカーと同じく新方式のピッカーと比べる。
+            // 生成した Lit は交点方式(面と視線の交点)の SubShader を持つので、製品のピッカーと同じく交点方式のピッカーと比べる。
             Shader facePicker = Shader.Find("Hidden/Omni/RadialGpuPickerFacePlane");
             Assert.That(facePicker, Is.Not.Null);
             var picking = Render(true, false, reverse, 0, true, false, 6, shaderOverride: facePicker);
@@ -1076,7 +1076,7 @@ namespace Omni.Editor.Manager.Tests
                 }
                 command.ClearRenderTarget(true,true,Color.black,1.0f);
                 command.SetGlobalVector("unity_OrthoParams",new Vector4(30,30,0,ortho?1:0));
-                // 新方式(面と視線の交点)は画素の位置を描画先の大きさで画面の -1〜1 へ直す(カメラの描画では URP が設定する値)。
+                // 交点方式(面と視線の交点)は画素の位置を描画先の大きさで画面の -1〜1 へ直す(カメラの描画では URP が設定する値)。
                 command.SetGlobalVector("_ScaledScreenParams",new Vector4(width,height,1f+1f/width,1f+1f/height));
                 if (packet != null)
                 {
