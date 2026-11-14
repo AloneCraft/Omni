@@ -10,6 +10,17 @@ namespace VirtualGeometry.World.Tests{
             Assert.That(controller.Step(0,PlanetLodBudgetMode.Adaptive,.25,in sample),Is.GreaterThan(1));
             Assert.That(controller.Multiplier,Is.LessThanOrEqualTo(2));
         }
+        // Inspector の「Everything」は -1 を書く。定義の外のビットを落とした値は Step が受け付ける(以前は毎フレーム例外になり、描画が止まった)。
+        [Test]
+        public void SerializedEverythingMeansAllSignalsAndNothingStaysEmpty(){
+            Assert.That(PlanetLodBudgetController.FromSerialized((PlanetLodBudgetSignals)(-1)),Is.EqualTo(PlanetLodBudgetSignals.All));
+            Assert.That(PlanetLodBudgetController.FromSerialized(PlanetLodBudgetSignals.Frame|(PlanetLodBudgetSignals)8),Is.EqualTo(PlanetLodBudgetSignals.Frame));
+            Assert.That(PlanetLodBudgetController.FromSerialized(PlanetLodBudgetSignals.All),Is.EqualTo(PlanetLodBudgetSignals.All));
+            Assert.That(PlanetLodBudgetController.FromSerialized(0),Is.EqualTo((PlanetLodBudgetSignals)0));
+            var controller=new PlanetLodBudgetController();var low=Low();
+            Assert.That(()=>controller.Step(0,PlanetLodBudgetMode.Adaptive,.1,in low,(PlanetLodBudgetSignals)(-1)),Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That(controller.Step(1,PlanetLodBudgetMode.Adaptive,.1,in low,PlanetLodBudgetController.FromSerialized((PlanetLodBudgetSignals)(-1))),Is.EqualTo(1));
+        }
         [Test]
         public void FixedModeResetsAnExistingBias(){
             var controller=new PlanetLodBudgetController();var high=new PlanetLodBudgetSample(4,4,4);

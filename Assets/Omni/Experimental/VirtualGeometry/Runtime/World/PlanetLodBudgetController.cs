@@ -24,6 +24,13 @@ namespace VirtualGeometry.World{
         private long lastFrame=long.MinValue;
         public void Reset(){Multiplier=1;lowSeconds=0;lastFrame=long.MinValue;}
 
+        /// <summary>
+        /// 保存された信号の指定を、<see cref="Step"/> へ渡せる形にする。Inspector の Flags の欄で「Everything」を選ぶと、Unity は定義した信号の外のビットも
+        /// 立てた値(-1)を書くので、定義の外のビットを落として全ての信号(<see cref="PlanetLodBudgetSignals.All"/>)にする。
+        /// 「Nothing」(0)は 0 のまま返す(見る信号が無い指定で、<see cref="Step"/> は受け付けない。呼ぶ側が扱いを決める)。
+        /// </summary>
+        public static PlanetLodBudgetSignals FromSerialized(PlanetLodBudgetSignals value)=>value&PlanetLodBudgetSignals.All;
+
         /// <summary>1 frameの全Cameraに同じ倍率を返す。欠測があれば回復せず、有効な超過信号には反応する。</summary>
         public double Step(long frame,PlanetLodBudgetMode mode,double deltaSeconds,in PlanetLodBudgetSample sample,PlanetLodBudgetSignals monitored=PlanetLodBudgetSignals.All){
             if(deltaSeconds<0||double.IsNaN(deltaSeconds)||double.IsInfinity(deltaSeconds)){throw new ArgumentOutOfRangeException(nameof(deltaSeconds));}

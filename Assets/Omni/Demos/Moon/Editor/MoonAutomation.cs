@@ -9,7 +9,7 @@ namespace Omni.Moon.Editor{
     /// <summary>
     /// Moon 専用のファイル要求ブリッジ。Temp/Moon/request.txt を読み、Temp/Moon/response.txt へ結果を書く(Tools/Invoke-Moon.ps1)。
     /// ほかのデモのブリッジとは別のファイルを使い、要求を奪い合わない。共有 Editor で他の作業を止めないよう、Play 中・コンパイル中は待つ。
-    /// コマンド: status | update-scenes(Moon と Moon2 に星空・周回の Timeline・HUD の PanelRenderer を当てて保存) | timeline-scrub:&lt;秒&gt;(Edit Mode で Timeline を評価)
+    /// コマンド: status | update-scenes(Moon と Moon2 に星空・周回の Timeline・HUD の PanelRenderer を当てて保存) | inspect-terrain(地形の部品の今の設定) | revert-moon-scene(Moon の未保存の変更を捨てて開き直す) | timeline-scrub:&lt;秒&gt;(Edit Mode で Timeline を評価)
     /// </summary>
     [InitializeOnLoad]
     public static class MoonAutomation{
@@ -43,12 +43,41 @@ namespace Omni.Moon.Editor{
                 return report.ToString();
             }
             if(text=="update-scenes"){return MoonSceneBuilder.UpdateSavedScenes();}
+            if(text=="inspect-terrain"){return InspectTerrain();}
+            if(text=="revert-moon-scene"){return RevertMoonScene();}
             const string scrub="timeline-scrub:";
             if(text.StartsWith(scrub,StringComparison.Ordinal)){
                 if(!double.TryParse(text.Substring(scrub.Length),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double seconds)){throw new ArgumentException("Bad seconds: "+text);}
                 return Scrub(seconds);
             }
             throw new ArgumentException("Unknown Moon command: "+text);
+        }
+
+        /// <summary>
+        /// 開いている Moon の Scene の未保存の変更を捨て、保存済みの内容で開き直す(利用者が捨ててよいと言ったときだけ使う)。
+        /// Moon 以外の Scene に未保存の変更があれば、何もしない。
+        /// </summary>
+        private static string RevertMoonScene(){
+            if(EditorApplication.isPlayingOrWillChangePlaymode){throw new InvalidOperationException("Run in Edit Mode.");}
+            for(int i=0;i<SceneManager.sceneCount;i++){
+                Scene scene=SceneManager.GetSceneAt(i);
+                if(scene.isDirty&&scene.path!=MoonSceneBuilder.ScenePath){throw new InvalidOperationException("Another scene has unsaved changes: "+scene.path);}
+            }
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(MoonSceneBuilder.ScenePath,UnityEditor.SceneManagement.OpenSceneMode.Single);
+            return "reverted "+MoonSceneBuilder.ScenePath+"\n";
+        }
+
+        /// <summary>開いている Scene の地形の部品の、保存される設定の今の値(未保存の変更を含む)を返す。Scene は変えない。</summary>
+        private static string InspectTerrain(){
+            var report=new StringBuilder();
+            foreach(var source in UnityEngine.Object.FindObjectsByType<VirtualGeometry.World.PlanetLayerSource>(FindObjectsInactive.Include)){
+                var so=new SerializedObject(source);
+                report.Append(source.gameObject.scene.path).Append(' ').Append(source.name).Append(' ').Append(source.GetType().Name)
+                    .Append(" lodBudgetMode=").Append(so.FindProperty("lodBudgetMode")?.intValue)
+                    .Append(" lodBudgetSignals=").Append(so.FindProperty("lodBudgetSignals")?.intValue)
+                    .Append(" dirty=").Append(EditorUtility.IsDirty(source)).Append('\n');
+            }
+            return report.Length>0?report.ToString():"no PlanetLayerSource\n";
         }
 
         /// <summary>
