@@ -29,6 +29,17 @@ namespace Omni.Logical{
             }
         }
 
+        /// <summary>
+        /// プレビュー(スクラブ)で書き換える Logical Transform と、それが書く Unity の Transform を登録します。
+        /// 標準の Animation トラックと同じく、プレビューを終えると元の値へ戻り、Scene も「変更あり」になりません。
+        /// </summary>
+        public override void GatherProperties(PlayableDirector director,IPropertyCollector driver){
+            if(director!=null&&director.GetGenericBinding(this) is Omni.Logical.Transform logical){
+                Omni.Sequencer.Path.LogicalTimelinePreview.AddLogicalTransform(driver,logical);
+            }
+            base.GatherProperties(director,driver);
+        }
+
         /// <inheritdoc/>
         public override Playable CreateTrackMixer(PlayableGraph graph,GameObject go,int inputCount){
             this.AssignClipStarts();

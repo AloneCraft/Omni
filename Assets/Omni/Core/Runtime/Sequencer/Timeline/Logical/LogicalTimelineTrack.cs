@@ -26,6 +26,12 @@ namespace Omni.Sequencer.Path{
             }
             return ScriptPlayable<LogicalTimelineMixerBehaviour>.Create(graph,inputCount);
         }
+
+        /// <summary>プレビュー(スクラブ)で受け手が書き換える値を登録する。標準のトラックと同じく、プレビューを終えると元の値へ戻る。</summary>
+        public override void GatherProperties(PlayableDirector director,IPropertyCollector driver){
+            LogicalTimelinePreview.Gather(this,director,driver);
+            base.GatherProperties(director,driver);
+        }
     }
 
     /// <summary>

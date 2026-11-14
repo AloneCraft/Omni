@@ -72,12 +72,45 @@ namespace Omni.Sequencer.Path{
         public static LogicalTimelineDriver Use(PlayableDirector director,TimelineAsset asset,MonoBehaviour sink){
             if(director==null)throw new ArgumentNullException(nameof(director));
             if(asset==null)throw new ArgumentNullException(nameof(asset));
-            if(!(sink is ILogicalTimelineSink))throw new ArgumentException("The sink must implement ILogicalTimelineSink.",nameof(sink));
+            if(!(sink is ILogicalTimelineSink)&&!(sink is ILogicalKeyframeSink))throw new ArgumentException("The sink must implement ILogicalTimelineSink or ILogicalKeyframeSink.",nameof(sink));
             if(director.playableAsset!=asset)director.playableAsset=asset;
-            foreach(var track in asset.GetOutputTracks())if(track is LogicalTimelineTrack)director.SetGenericBinding(track,sink);
+            foreach(var track in asset.GetOutputTracks()){
+                if(track is LogicalTimelineTrack||(track is LogicalKeyframeTrack&&sink is ILogicalKeyframeSink)){director.SetGenericBinding(track,sink);}
+            }
             var driver=new LogicalTimelineDriver(director);
             director.RebuildGraph();
             return driver;
+        }
+
+        /// <summary>
+        /// 保存した Timeline の Logical のクリップ(識別子・開始・長さ)を、開始の順に読む。アセットが正本で、これはその読み出し。
+        /// 外れたら(Logical のトラックが無い、クリップが無い、識別子が空、長さが 0 以下、クリップが重なる)false と理由を返す(Fail Closed)。
+        /// </summary>
+        public static bool TryReadClips(TimelineAsset asset,out List<LogicalTimelineClipSpec> clips,out string error){
+            clips=null;
+            if(asset==null){error="The timeline asset is missing.";return false;}
+            var found=new List<(string id,double start,double duration)>();
+            bool hasTrack=false;
+            foreach(var track in asset.GetOutputTracks()){
+                if(!(track is LogicalTimelineTrack))continue;
+                hasTrack=true;
+                foreach(var clip in track.GetClips()){
+                    if(!(clip.asset is LogicalTimelineClip logical)){error="A Logical track holds a clip of another type: "+clip.displayName;return false;}
+                    if(string.IsNullOrEmpty(logical.ClipId)){error="A Logical clip has no id: "+clip.displayName;return false;}
+                    if(!(clip.duration>0)||!double.IsFinite(clip.start)){error="A Logical clip has an invalid placement: "+logical.ClipId;return false;}
+                    found.Add((logical.ClipId,clip.start,clip.duration));
+                }
+            }
+            if(!hasTrack){error="The timeline has no Logical track.";return false;}
+            if(found.Count==0){error="The Logical track has no clips.";return false;}
+            found.Sort((a,b)=>a.start.CompareTo(b.start));
+            const double tolerance=1e-9;
+            clips=new List<LogicalTimelineClipSpec>(found.Count);
+            for(int i=0;i<found.Count;i++){
+                if(i>0&&found[i].start<found[i-1].start+found[i-1].duration-tolerance){clips=null;error="Logical clips overlap: "+found[i-1].id+" and "+found[i].id;return false;}
+                clips.Add(new LogicalTimelineClipSpec(found[i].id,found[i].start,found[i].duration));
+            }
+            error=null;return true;
         }
 
         /// <summary>
