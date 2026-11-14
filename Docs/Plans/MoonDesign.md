@@ -94,6 +94,15 @@ VGのクラスタ移行は [共有indexの実装設計](VirtualGeometryIndexedTe
 - **公開**: 済み(2026-10-19、下の「公開」)。Actions は未設定。
 - HUD の見た目の確認と、Windows Player ビルドでの確認。
 
+## 星空・地平線・Timeline・HUD(2026-11-14、Editor の D3D12 で確認)
+
+- **背景の星空**: 背景を黒一色から星空にした(`Materials/MoonSky.mat`)。SolarSystem・EarthToMoon と同じ部品(`SolarSky.shader` と実在の恒星の表)で描く。向きは回転なし: 月の北極は黄道の北極から約 1.5 度しか傾いていないので、月のワールド(+Y = 月の北極)をそのまま黄道座標とみなす。経度 0 の真上にどの星が来るかは、月が約 27.3 日で一回転するので決まった値は無い。穴の検出(`MoonPlayCheck` の `-moonBackground magenta`)は、背景を単色に戻して行う。
+- **地平線を見せる**: 周回の台本のまま下を向くと、地面だけで画面が埋まる区間があった(Tycho への接近から上昇まで)。台本の経路では、地平線(目から見た球の縁)が画面の上端より `MoonTourMath.SkyBandDegrees`(10 度)以上下に来るよう、下向きの角度を抑える(`HorizonPitchLimitDegrees`、`KeepHorizonInView`)。上限から 2 度以上離れた角度は変えないので、月の全体を見る高い所は台本のまま。検査用の固定の姿勢(`ManualPose`)は抑えない。HUD の数値と同じ姿勢を使う。地平線は平均の球で求めるので、Tycho の底のように周りが高い所では、縁の山が空の帯の一部を隠す(Play で撮った 12 枚では、どれも空が見えた)。
+- **Logical の Timeline へ移した**: 再生位置は `LogicalTimelineClock` が持ち、経由点の間の区間が 1 本ずつのクリップ(`MoonTourTimeline`、14 本。識別子は「leg:番号 区間の始めの経由点の名前」)。保存した見本は `Timeline/MoonOrbitTour.playable` で、Moon と Moon2 の Main Camera の PlayableDirector(手動更新)が使い、Logical のトラックを `MoonOrbitTour` へ結ぶ。時刻の正本は台本(`MoonOrbitTour.Route`)で、見本の並びが台本と違うときは使わず、実行時に組む(警告を出す)。時刻をどれだけ進めるか(地形待ち、細かい Cell が追いつくまでの減速)は今までどおり `MoonOrbitTour` が決め、決まった時刻へ時計を移してから Timeline を評価し、受け手として姿勢を書く。Edit Mode で Timeline ウィンドウからスクラブすると、地形の高さを使わない姿勢(高度を平均の半径から測る)でカメラが動く。
+- **HUD**: 表示を UI Document から PanelRenderer(Unity 6.6 の後継の部品)へ移した。UI は PanelRenderer が作り直すたびに組み直す。
+- **作り方**: 保存済みの Scene へは `Tools/Invoke-Moon.ps1 update-scenes`(Moon と Moon2 に星空・Timeline・HUD を当てて保存。地形などは作り直さない)。Edit Mode の確かめは `timeline-scrub:<秒>`。新しく作るときは `MoonSceneBuilder.Build` が同じ構成にする。
+- **確認**: Moon の EditMode テスト 96 件合格(足したテスト: 地平線の帯、抑え方の性質、星空の材質と Scene、クリップの並び、Scene の Timeline と PanelRenderer)。Editor の D3D12 で Play し、20 秒ごとに 12 枚撮って(`Logs/Moon/SkyHorizon/`)、全景・接近・低空・1 cm・上昇の全てで星空と地平線と HUD を確かめた。Play 中の `[Moon]` のエラーは 0。Player(Windows・WebGPU)と `MoonPlayCheck` の batch は未確認。
+
 ## 地面の POM(視差オクルージョンマッピング)
 
 目的: 地面の近く(目の高さ 0.3〜30 m)で、頂点が表せない細部を足して平坦に見えるのを直す。根拠は `Docs/Plans/PomSpike.md`(Radial 下でも成立。方式 2 = 論理視線で追跡し、交点から `OmniRadialResolveFragmentDepth` で SV_Depth を書く)。

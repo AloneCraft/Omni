@@ -3,9 +3,11 @@ using System.IO;
 using NUnit.Framework;
 using Omni.Streaming;
 using Omni.Streaming.Formats;
+using Omni.Sequencer.Path;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Timeline;
 using VirtualGeometry.Streaming;
 using VirtualGeometry.World;
 
@@ -47,6 +49,43 @@ namespace Omni.Moon.Tests{
                 MoonWaypoint at=MoonTourMath.Evaluate(MoonOrbitTour.Route,seconds,out _);
                 Assert.That(Math.Abs(at.LatitudeDegrees-start.LatitudeDegrees),Is.LessThan(1e-5),"latitude at "+seconds);
                 Assert.That(Math.Abs(at.LongitudeDegrees-start.LongitudeDegrees),Is.LessThan(1e-5),"longitude at "+seconds);
+            }
+        }
+
+        // 抑え方: 上限から離れたピッチは変えない。上限を越えない。台本のピッチが増えれば、抑えた後も減らない(動きが逆戻りしない)。
+        [Test]
+        public void KeepingTheHorizonInViewOnlyBendsPitchesNearTheLimit(){
+            const double limit=30;
+            Assert.That(MoonTourMath.KeepHorizonInView(27.9,limit),Is.EqualTo(27.9));
+            Assert.That(MoonTourMath.KeepHorizonInView(60,limit),Is.EqualTo(limit));
+            double previous=double.NegativeInfinity;
+            for(double pitch=20;pitch<=40;pitch+=0.01){
+                double kept=MoonTourMath.KeepHorizonInView(pitch,limit);
+                Assert.That(kept,Is.LessThanOrEqualTo(limit),pitch.ToString());
+                Assert.That(kept,Is.GreaterThanOrEqualTo(previous-1e-12),pitch.ToString());
+                Assert.That(kept,Is.LessThanOrEqualTo(pitch+1e-12),pitch.ToString());
+                previous=kept;
+            }
+        }
+
+        // 台本の経路では、画面の上端から SkyBandDegrees 内側の視線も月に当たらない(地平線と空が画面の上に残り、地面だけで埋まらない)。
+        // 月の全体を見る高い所は、台本のピッチのまま。
+        [Test]
+        public void TheTourKeepsTheHorizonAndSomeSkyInView(){
+            const double fov=55;
+            double radius=MoonDefinition.RadiusMeters;
+            for(double seconds=0;seconds<=MoonOrbitTour.Duration;seconds+=0.25){
+                MoonWaypoint at=MoonTourMath.Evaluate(MoonOrbitTour.Route,seconds,out _);
+                double distance=radius+at.AltitudeMeters;
+                double pitch=MoonTourMath.KeepHorizonInView(at.PitchDegrees,MoonTourMath.HorizonPitchLimitDegrees(distance,radius,fov,MoonTourMath.SkyBandDegrees));
+                double3 n=MoonTourMath.Direction(at.LatitudeDegrees,at.LongitudeDegrees);
+                MoonTourMath.ViewVectors(n,at.HeadingDegrees,pitch-fov*0.5+MoonTourMath.SkyBandDegrees-0.01,out double3 belowTop,out _);
+                Assert.That(MoonTourMath.RaySphere(n*distance,belowTop,radius,out _),Is.False,at.Name+" at "+seconds+" s: the sky band is covered by the ground");
+            }
+            foreach(string name in new[]{"Global view","High orbit","Far orbit"}){
+                MoonWaypoint point=Array.Find(MoonOrbitTour.Route,p=>p.Name==name);
+                double limit=MoonTourMath.HorizonPitchLimitDegrees(radius+point.AltitudeMeters,radius,fov,MoonTourMath.SkyBandDegrees);
+                Assert.That(MoonTourMath.KeepHorizonInView(point.PitchDegrees,limit),Is.EqualTo(point.PitchDegrees).Within(0.1),name);
             }
         }
 
@@ -394,6 +433,67 @@ namespace Omni.Moon.Tests{
             using(MoonStreaming a=MoonStreaming.Create(plain)){Assert.That(a.Impaired,Is.Null);}
             using(MoonStreaming b=MoonStreaming.Create(slow)){Assert.That(b.Impaired,Is.Not.Null);Assert.That(b.Impaired.LatencySeconds,Is.EqualTo(0.05).Within(1e-9));}
             UnityEngine.Object.DestroyImmediate(plain);UnityEngine.Object.DestroyImmediate(slow);
+        }
+    }
+
+    public sealed class MoonSkyTests{
+        // 背景は星空: SolarSystem と同じ Shader・星の表で、向きは回転なし(月のワールドを黄道座標とみなす)。Moon と Moon2 の両方の Scene が使う。
+        [Test]
+        public void TheMoonScenesShowTheSharedStarsBehindTheMoon(){
+            var sky=AssetDatabase.LoadAssetAtPath<Material>(Omni.Moon.Editor.MoonSceneBuilder.SkyMaterialPath);
+            var solar=AssetDatabase.LoadAssetAtPath<Material>(Omni.Moon.Editor.MoonSceneBuilder.SharedSkyMaterialPath);
+            Assert.That(sky,Is.Not.Null);Assert.That(solar,Is.Not.Null);
+            Assert.That(sky.shader,Is.SameAs(solar.shader));
+            Assert.That(sky.GetTexture("_SolarSkyCells"),Is.Not.Null);
+            Assert.That(sky.GetTexture("_SolarSkyCells"),Is.SameAs(solar.GetTexture("_SolarSkyCells")));
+            Assert.That(sky.GetTexture("_SolarSkyStars"),Is.SameAs(solar.GetTexture("_SolarSkyStars")));
+            Assert.That(sky.GetVector("_SolarSkyGrid"),Is.EqualTo(solar.GetVector("_SolarSkyGrid")));
+            Assert.That(sky.GetVector("_SolarSkyRow0"),Is.EqualTo(new Vector4(1,0,0,0)));
+            Assert.That(sky.GetVector("_SolarSkyRow1"),Is.EqualTo(new Vector4(0,1,0,0)));
+            Assert.That(sky.GetVector("_SolarSkyRow2"),Is.EqualTo(new Vector4(0,0,1,0)));
+            string guid=AssetDatabase.AssetPathToGUID(Omni.Moon.Editor.MoonSceneBuilder.SkyMaterialPath);
+            foreach(string scene in new[]{Omni.Moon.Editor.MoonSceneBuilder.ScenePath,Omni.Moon.Editor.MoonGenericSceneBuilder.ScenePath}){
+                string text=File.ReadAllText(scene);
+                StringAssert.Contains("m_SkyboxMaterial: {fileID: 2100000, guid: "+guid+", type: 2}",text,scene);
+                StringAssert.Contains("m_ClearFlags: 1\n",text.Replace("\r\n","\n"),scene+": the camera clears to the skybox");
+            }
+        }
+    }
+
+    public sealed class MoonTourTimelineTests{
+        // 経由点の間の区間が 1 本ずつのクリップで、隙間も重なりも無く台本の秒に並ぶ。識別子から区間と経路の秒へ戻せる。
+        [Test]
+        public void TheClipsCoverTheRouteLegByLeg(){
+            var route=MoonOrbitTour.Route;
+            var clips=MoonTourTimeline.Clips();
+            Assert.That(clips.Count,Is.EqualTo(route.Length-1));
+            for(int i=0;i<clips.Count;i++){
+                Assert.That(clips[i].Start,Is.EqualTo(route[i].Seconds).Within(1e-9),clips[i].ClipId);
+                Assert.That(clips[i].Start+clips[i].Duration,Is.EqualTo(route[i+1].Seconds).Within(1e-9),clips[i].ClipId);
+                Assert.That(MoonTourTimeline.TryLegIndex(clips[i].ClipId,out int index),Is.True,clips[i].ClipId);
+                Assert.That(index,Is.EqualTo(i));
+            }
+            var sample=new LogicalTimelineSample(clips[3].ClipId,0,2.5,clips[3].Duration,1);
+            Assert.That(MoonTourTimeline.TryRouteSeconds(in sample,out double seconds),Is.True);
+            Assert.That(seconds,Is.EqualTo(route[3].Seconds+2.5).Within(1e-9));
+            Assert.That(MoonTourTimeline.TryLegIndex("leg:3 Wrong name",out _),Is.False);
+            Assert.That(MoonTourTimeline.TryLegIndex("leg:99 Global view",out _),Is.False);
+            Assert.That(MoonTourTimeline.TryLegIndex(null,out _),Is.False);
+        }
+
+        // 保存した Timeline の見本は台本と同じ並びで、Moon と Moon2 の両方が使う。HUD は PanelRenderer で描き、UI Document は残っていない。
+        [Test]
+        public void BothScenesUseTheSavedTimelineAndAPanelRendererHud(){
+            var asset=AssetDatabase.LoadAssetAtPath<TimelineAsset>(Omni.Moon.Editor.MoonSceneBuilder.TimelinePath);
+            Assert.That(asset,Is.Not.Null);
+            Assert.That(LogicalTimelineDriver.Matches(asset,MoonTourTimeline.Clips(),out string difference),Is.True,difference);
+            string guid=AssetDatabase.AssetPathToGUID(Omni.Moon.Editor.MoonSceneBuilder.TimelinePath);
+            foreach(string scene in new[]{Omni.Moon.Editor.MoonSceneBuilder.ScenePath,Omni.Moon.Editor.MoonGenericSceneBuilder.ScenePath}){
+                string text=File.ReadAllText(scene).Replace("\r\n","\n");
+                StringAssert.Contains("m_PlayableAsset: {fileID: 11400000, guid: "+guid+", type: 2}",text,scene+": the PlayableDirector plays the saved timeline");
+                StringAssert.Contains("\nPanelRenderer:\n",text,scene);
+                StringAssert.DoesNotContain("UnityEngine.UIElements.UIDocument",text,scene);
+            }
         }
     }
 }

@@ -9,8 +9,9 @@ namespace Omni.Moon{
     /// 周回とストリーミングの状態を出す HUD(UI Toolkit)。周回の段階、高度、描いている Cell の階層、届いたデータの数・通信量・要求数・キャッシュの当たり、
     /// 取得元、待機(地形の高さが届くまで時刻を止めている間)。ボタンは周回の一時停止/再開、最初から、遅い回線の再現(擬似回線)。
     /// 表示は英語のみ(Web 版はフォントを同梱しないため)。マウスオーバーの説明は <see cref="OmniHudTooltip"/>。
+    /// 画面への表示は PanelRenderer(Unity 6.6 で UIDocument の後を継いだ部品)。UI は PanelRenderer が作り直すたび(最初と Live Reload)に組み直す。
     /// </summary>
-    [RequireComponent(typeof(UIDocument))]
+    [RequireComponent(typeof(PanelRenderer))]
     [DisallowMultipleComponent]
     public sealed class MoonHud:MonoBehaviour{
         [SerializeField] private MoonStreamingSetup setup;
@@ -25,9 +26,26 @@ namespace Omni.Moon{
 
         public void Configure(MoonStreamingSetup streamingSetup,MoonOrbitTour orbitTour){this.setup=streamingSetup;this.tour=orbitTour;}
 
+        private PanelRenderer panelRenderer;
+        private VisualElement root;
+
         private void OnEnable(){
-            var document=this.GetComponent<UIDocument>();
-            VisualElement root=document.rootVisualElement;
+            this.panelRenderer=this.GetComponent<PanelRenderer>();
+            this.panelRenderer.RegisterUIReloadCallback(this.OnUIReload);
+        }
+
+        private void OnDisable(){
+            if(this.panelRenderer!=null){this.panelRenderer.UnregisterUIReloadCallback(this.OnUIReload);}
+            if(this.root!=null&&this.root.panel!=null){this.root.Clear();}
+            this.root=null;this.status=null;
+        }
+
+        private void OnUIReload(PanelRenderer renderer,VisualElement reloaded){
+            this.root=reloaded;
+            this.Build(reloaded);
+        }
+
+        private void Build(VisualElement root){
             root.Clear();
             root.style.position=Position.Absolute;
             root.style.left=0;root.style.top=0;root.style.right=0;root.style.bottom=0;
@@ -62,6 +80,10 @@ namespace Omni.Moon{
             this.pauseButton=this.AddButton(buttons,"Pause","Pause or resume the orbit. The data keeps streaming.",this.OnPause);
             this.restartButton=this.AddButton(buttons,"Restart","Go back to the first view.",()=>{if(this.tour!=null){this.tour.Restart();}});
             this.networkButton=this.AddButton(buttons,"Slow network: off","Simulate a slow connection (150 ms latency, 8 Mbit/s) to see the coarse levels hold while the details stream in.",this.OnNetwork);
+
+            // 組み直したときも、今の状態の文字にする(一時停止中・擬似回線の使用中に Live Reload しても戻らない)。
+            if(this.tour!=null&&this.tour.Paused){this.pauseButton.text="Resume";}
+            if(this.throttled){this.networkButton.text="Slow network: on";}
 
             var credits=new Label(MoonDefinition.Credits);
             credits.style.color=new Color(0.4f,0.8f,0.55f,1f);

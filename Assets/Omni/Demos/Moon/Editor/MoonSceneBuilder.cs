@@ -1,9 +1,14 @@
 using System;
 using System.IO;
+using System.Text;
+using Omni.Sequencer.Path;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Playables;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+using UnityEngine.Timeline;
 using UnityEngine.UIElements;
 using VirtualGeometry.World;
 using L=Omni.Logical;
@@ -13,6 +18,7 @@ namespace Omni.Moon.Editor{
     /// Assets/Omni/Demos/Moon/Moon.unity を作る。構成: Moon(月の VG 地形 + ストリーミングの接続)、Sun(太陽の向き)、Main Camera(周回の台本)、Moon HUD。
     /// 月は球のメッシュを持たず、VG の地形(PlanetHeightTerrainSource)で描く。画像は Moon デモの LROC 画像(静的。EarthToMoon・CosmicScale と共有)。
     /// 高さは pack(MoonPackBuilder が作る)からストリーミングで届く。
+    /// 背景は星空(<see cref="SkyMaterialPath"/>)。星は SolarSystem・EarthToMoon と同じ部品(SolarSky の Shader と、実在の恒星の表)で描く。
     /// </summary>
     public static class MoonSceneBuilder{
         public const string Folder="Assets/Omni/Demos/Moon";
@@ -23,6 +29,11 @@ namespace Omni.Moon.Editor{
         public const string PanelPath=Folder+"/Configuration/MoonPanel.asset";
         public const string ThemePath="Assets/Omni/Core/Runtime/UI/UnityDefaultRuntimeTheme.tss";
         public const string LrocPath="Assets/Omni/Demos/Moon/Textures/LrocGlobal4k.png";
+        public const string SkyMaterialPath=Folder+"/Materials/MoonSky.mat";
+        /// <summary>星空の部品(Shader・星の表・升目の設定)の元。SolarSystem の材質から写す。</summary>
+        public const string SharedSkyMaterialPath="Assets/Omni/Demos/SolarSystem/Materials/SolarSky.mat";
+        /// <summary>周回の Timeline の見本(Moon と Moon2 で共有)。中身は台本(MoonTourTimeline.Clips)と同じ並び。</summary>
+        public const string TimelinePath=Folder+"/Timeline/MoonOrbitTour.playable";
 
         private static void BuildFromMenu(){
             if(!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()){return;}
@@ -72,7 +83,7 @@ namespace Omni.Moon.Editor{
 
             var cameraObject=new GameObject("Main Camera"){tag="MainCamera"};
             Camera camera=cameraObject.AddComponent<Camera>();
-            camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=Color.black;
+            camera.clearFlags=CameraClearFlags.Skybox;camera.backgroundColor=Color.black;
             camera.orthographic=false;camera.fieldOfView=55;camera.nearClipPlane=0.3f;camera.farClipPlane=1000;
             camera.allowHDR=false;camera.allowMSAA=false;
             var data=cameraObject.AddComponent<UniversalAdditionalCameraData>();
@@ -83,16 +94,16 @@ namespace Omni.Moon.Editor{
             cameraObject.AddComponent<AudioListener>();
             var tour=cameraObject.AddComponent<MoonOrbitTour>();
             tour.Configure(setup,radial,camera);
+            ConfigureTimeline(tour);
 
             var hudObject=new GameObject("Moon HUD");
-            var document=hudObject.AddComponent<UIDocument>();
             PanelSettings panel=EnsurePanel();
-            document.panelSettings=panel;
+            ConfigureHudRenderer(hudObject,panel);
             var hud=hudObject.AddComponent<MoonHud>();
             hud.Configure(setup,tour);
 
             RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Flat;RenderSettings.ambientLight=Color.black;
-            RenderSettings.skybox=null;RenderSettings.fog=false;
+            RenderSettings.skybox=EnsureSky();RenderSettings.fog=false;
             if(!EditorSceneManager.SaveScene(scene,ScenePath)){throw new IOException("Could not save scene: "+ScenePath);}
             AssetDatabase.SaveAssetIfDirty(material);
             AssetDatabase.SaveAssetIfDirty(panel);
@@ -121,6 +132,129 @@ namespace Omni.Moon.Editor{
             material.SetColor("_BaseColor",Color.white);
             EditorUtility.SetDirty(material);
             return material;
+        }
+
+        /// <summary>
+        /// 星空の材質。Shader・星の表・升目の設定は SolarSystem の材質と同じにし、向き(_SolarSkyRow0〜2)は回転なしにする。
+        /// 表の方向は黄道座標(X = 春分点、Y = 黄道北、Z = 黄経 90 度)。月の北極は黄道の北極から約 1.5 度しか傾いていないので、
+        /// 月のワールド(+Y = 月の北極、経度は +X から +Z へ東向きに増える)をそのまま黄道座標とみなす。
+        /// 経度 0 の真上にどの星が来るかは、月が約 27.3 日で一回転するので決まった値は無い(X を春分点に置く)。
+        /// </summary>
+        public static Material EnsureSky(){
+            var shared=AssetDatabase.LoadAssetAtPath<Material>(SharedSkyMaterialPath);
+            if(shared==null||shared.shader==null){throw new InvalidOperationException("The shared sky material was not found: "+SharedSkyMaterialPath);}
+            var sky=AssetDatabase.LoadAssetAtPath<Material>(SkyMaterialPath);
+            if(sky==null){
+                sky=new Material(shared.shader){name="MoonSky"};
+                AssetDatabase.CreateAsset(sky,SkyMaterialPath);
+            }
+            sky.shader=shared.shader;
+            sky.SetTexture("_SolarSkyCells",shared.GetTexture("_SolarSkyCells"));
+            sky.SetTexture("_SolarSkyStars",shared.GetTexture("_SolarSkyStars"));
+            sky.SetVector("_SolarSkyGrid",shared.GetVector("_SolarSkyGrid"));
+            sky.SetFloat("_Exposure",shared.GetFloat("_Exposure"));
+            sky.SetVector("_SolarSkyRow0",new Vector4(1,0,0,0));
+            sky.SetVector("_SolarSkyRow1",new Vector4(0,1,0,0));
+            sky.SetVector("_SolarSkyRow2",new Vector4(0,0,1,0));
+            EditorUtility.SetDirty(sky);
+            AssetDatabase.SaveAssetIfDirty(sky);
+            return sky;
+        }
+
+        /// <summary>
+        /// 周回の Timeline の見本を作る(無ければ作り、台本と並びが食い違えば中身だけ入れ替える。GUID は保つ)。
+        /// Play の前に Timeline ウィンドウで開くと区間の並びが見え、スクラブするとカメラがその時刻の姿勢へ動く(地形の高さは使わない)。
+        /// </summary>
+        public static TimelineAsset EnsureTimelineAsset(){
+            var clips=MoonTourTimeline.Clips();
+            var asset=AssetDatabase.LoadAssetAtPath<TimelineAsset>(TimelinePath);
+            if(asset!=null&&LogicalTimelineDriver.Matches(asset,clips,out _)){return asset;}
+            if(asset==null){
+                Directory.CreateDirectory(Path.GetDirectoryName(TimelinePath));
+                asset=ScriptableObject.CreateInstance<TimelineAsset>();asset.name="MoonOrbitTour";
+                AssetDatabase.CreateAsset(asset,TimelinePath);
+            }else{
+                foreach(var track in asset.GetRootTracks()){asset.DeleteTrack(track);}
+            }
+            LogicalTimelineDriver.AddClips(asset,clips,"Moon Orbit Tour");
+            EditorUtility.SetDirty(asset);AssetDatabase.SaveAssets();
+            if(!LogicalTimelineDriver.Matches(asset,clips,out string difference)){throw new InvalidOperationException("The saved orbit tour timeline does not match the route: "+difference);}
+            return asset;
+        }
+
+        /// <summary>
+        /// 周回のカメラに PlayableDirector(手動更新・起動時に自分では再生しない)を付け、Timeline の見本の Logical のトラックを周回の部品へ結ぶ。
+        /// 時刻は周回の部品が進めるので、Director の時計では進めない。
+        /// </summary>
+        public static PlayableDirector ConfigureTimeline(MoonOrbitTour tour){
+            TimelineAsset asset=EnsureTimelineAsset();
+            if(!tour.TryGetComponent(out PlayableDirector director)||(director.hideFlags&HideFlags.DontSave)!=0){
+                if(director!=null){UnityEngine.Object.DestroyImmediate(director);}
+                director=tour.gameObject.AddComponent<PlayableDirector>();
+            }
+            director.playOnAwake=false;director.timeUpdateMode=DirectorUpdateMode.Manual;director.extrapolationMode=DirectorWrapMode.None;
+            director.playableAsset=asset;
+            foreach(var track in asset.GetOutputTracks()){if(track is LogicalTimelineTrack){director.SetGenericBinding(track,tour);}}
+            tour.TourTimeline=asset;
+            EditorUtility.SetDirty(director);EditorUtility.SetDirty(tour);
+            return director;
+        }
+
+        /// <summary>
+        /// HUD の表示を PanelRenderer にする(UI Document から移す)。Panel Settings・並び順・有効かどうかは UI Document のものを引き継ぐ。
+        /// 何度呼んでも同じ結果になる(PanelRenderer は 1 つだけ残す)。
+        /// </summary>
+        public static PanelRenderer ConfigureHudRenderer(GameObject owner,PanelSettings fallback){
+            var legacy=owner.GetComponent<UIDocument>();
+            PanelSettings panel=legacy!=null&&legacy.panelSettings!=null?legacy.panelSettings:fallback;
+            if(panel==null){throw new InvalidOperationException("The Moon HUD has no Panel Settings.");}
+            var renderers=owner.GetComponents<PanelRenderer>();
+            PanelRenderer target=renderers.Length>0?renderers[0]:owner.AddComponent<PanelRenderer>();
+            for(int i=1;i<renderers.Length;i++){UnityEngine.Object.DestroyImmediate(renderers[i]);}
+            target.panelSettings=panel;
+            if(legacy!=null){
+                if(legacy.sortingOrder!=Mathf.Round(legacy.sortingOrder)){throw new InvalidOperationException("A fractional HUD sorting order cannot be moved to PanelRenderer without loss.");}
+                target.visualTreeAsset=legacy.visualTreeAsset;target.sortingOrder=Mathf.RoundToInt(legacy.sortingOrder);target.enabled=legacy.enabled;
+                UnityEngine.Object.DestroyImmediate(legacy);
+            }
+            EditorUtility.SetDirty(target);
+            return target;
+        }
+
+        /// <summary>
+        /// 保存済みの Moon と Moon2 の Scene に、星空の背景、周回の Timeline、HUD の PanelRenderer を当てて保存する。
+        /// 地形・ストリーミング・カメラのほかの設定は作り直さない。開いている Scene に未保存の変更があれば何もしない。
+        /// </summary>
+        public static string UpdateSavedScenes(){
+            if(EditorApplication.isPlayingOrWillChangePlaymode||EditorApplication.isCompiling){throw new InvalidOperationException("Stop Play Mode and wait for compilation first.");}
+            var saved=EditorSceneManager.GetSceneManagerSetup();
+            for(int i=0;i<SceneManager.sceneCount;i++){
+                Scene open=SceneManager.GetSceneAt(i);
+                if(open.isLoaded&&open.isDirty){throw new InvalidOperationException("An open scene has unsaved changes: "+open.path);}
+            }
+            Material sky=EnsureSky();
+            PanelSettings panel=EnsurePanel();
+            var report=new StringBuilder();
+            try{
+                foreach(string path in new[]{ScenePath,MoonGenericSceneBuilder.ScenePath}){
+                    Scene scene=EditorSceneManager.OpenScene(path,OpenSceneMode.Single);
+                    var tours=UnityEngine.Object.FindObjectsByType<MoonOrbitTour>(FindObjectsInactive.Include);
+                    var huds=UnityEngine.Object.FindObjectsByType<MoonHud>(FindObjectsInactive.Include);
+                    if(tours.Length!=1||huds.Length!=1){throw new InvalidOperationException(path+": expected one orbit tour and one HUD, found "+tours.Length+" and "+huds.Length+".");}
+                    MoonOrbitTour tour=tours[0];
+                    if(!tour.TryGetComponent(out Camera camera)){throw new InvalidOperationException(path+": the orbit tour has no Camera.");}
+                    camera.clearFlags=CameraClearFlags.Skybox;EditorUtility.SetDirty(camera);
+                    RenderSettings.skybox=sky;
+                    ConfigureTimeline(tour);
+                    ConfigureHudRenderer(huds[0].gameObject,panel);
+                    EditorSceneManager.MarkSceneDirty(scene);
+                    if(!EditorSceneManager.SaveScene(scene)){throw new IOException("Could not save scene: "+path);}
+                    report.Append(path).Append(": sky, timeline, HUD PanelRenderer\n");
+                }
+            }finally{
+                EditorSceneManager.RestoreSceneManagerSetup(saved);
+            }
+            return report.ToString();
         }
 
         private static PanelSettings EnsurePanel(){

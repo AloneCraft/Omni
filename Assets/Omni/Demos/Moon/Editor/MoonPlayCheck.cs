@@ -276,7 +276,7 @@ namespace Omni.Moon.Editor{
                 for(int i=0;i<ProbeModes.Length;i++){ProbeModes[i]=viewMode;}
             }
             // 穴の検出: 背景を洋紅にして、地面の中に洋紅が残っていないか(Depth Priming の穴)を画像で数える。
-            if(ArgumentValue("-moonBackground")=="magenta"){camera.backgroundColor=new Color(1,0,1,1);}
+            if(ArgumentValue("-moonBackground")=="magenta"){camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=new Color(1,0,1,1);}
             string pom=ArgumentValue("-moonPom");
             if(pom=="off"){setup.PomEnabled=false;}
             string depth=ArgumentValue("-moonPomDepth");

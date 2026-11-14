@@ -14,7 +14,9 @@
         "Unity.Mathematics",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime",
-        "Unity.RenderPipelines.Universal.Editor"
+        "Unity.RenderPipelines.Universal.Editor",
+        "Omni.Sequencer.Runtime",
+        "Unity.Timeline"
     ],
     "includePlatforms": [
         "Editor"

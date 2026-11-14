@@ -13,7 +13,9 @@
         "Radial.Runtime",
         "Unity.Mathematics",
         "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner"
+        "UnityEditor.TestRunner",
+        "Omni.Sequencer.Runtime",
+        "Unity.Timeline"
     ],
     "includePlatforms": [
         "Editor"
