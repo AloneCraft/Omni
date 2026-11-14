@@ -2,6 +2,55 @@
     "version": 2,
     "entries": [
         {
+            "path": "Assets/Radial/Bake/B01_NearAndFar.RadialBake.asset",
+            "guid": "bb1aaaf8d6991754a8fbb40c3021f8de",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
+            "path": "Assets/Radial/Bake/B02_FarFromOrigin.RadialBake.asset",
+            "guid": "25de0114f9d44a74483565232e23a473",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
+            "path": "Assets/Radial/Bake/B03_DepthFighting.RadialBake.asset",
+            "guid": "01b806306203c6a43b9729cafede3c66",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
+            "path": "Assets/Radial/Bake/B04_FarPicking.RadialBake.asset",
+            "guid": "4522ef4f7988e4946a0e0b45fd704c4f",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
+            "path": "Assets/Radial/Bake/B05_FarLighting.RadialBake.asset",
+            "guid": "6359f2f4a5a6acb49aa69fe305c34509",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
+            "path": "Assets/Radial/Bake/D05_LongTriangleBrg.RadialBake.asset",
+            "guid": "47514c326155a234ba2373134fcf82a7",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
+            "path": "Assets/Radial/Bake/D06_FacePlanePrecisionLimit.RadialBake.asset",
+            "guid": "051404391e4fe394c8215ede39228926",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
             "path": "Assets/Radial/Bake/DecalOctaveDemo.RadialBake.asset",
             "guid": "69c74901778d6da418e1e13c25e9d060",
             "sourceGuid": "",
@@ -16,8 +65,43 @@
             "sourceName": ""
         },
         {
+            "path": "Assets/Radial/Bake/L01_FarRealtimeLights.RadialBake.asset",
+            "guid": "cff20060aec0ee148b4a1a3345349d89",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
+            "path": "Assets/Radial/Bake/L02_BakedLights.RadialBake.asset",
+            "guid": "3a57d5b559287374cb3bcf447c588d98",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
+            "path": "Assets/Radial/Bake/L03_SpecularReflections.RadialBake.asset",
+            "guid": "6551538a182f3834492add647f97f982",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
             "path": "Assets/Radial/Bake/OasisScene.RadialBake.asset",
             "guid": "2c28d79ba1eb7014ba45e42ee79029a9",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
+            "path": "Assets/Radial/Bake/SolarSystem.RadialBake.asset",
+            "guid": "ec8894b316d1fe2449c5b1e27b48280f",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
+            "path": "Assets/Radial/Bake/TerrainVegetation.RadialBake.asset",
+            "guid": "2a017292feb6b4e4fb92d7052aaba437",
             "sourceGuid": "",
             "sourceLocalId": 0,
             "sourceName": ""
@@ -294,6 +378,20 @@
             "sourceGuid": "ba3b0a32d8844554882e65604ee16be4",
             "sourceLocalId": 2100000,
             "sourceName": "DepthMarch"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Materials/GraphSamples/DepthMarch_Floor.mat",
+            "guid": "21428a8d15ffc2c4bb75ce0a99a6155d",
+            "sourceGuid": "d8729fd48af67b3479021169a1c3a472",
+            "sourceLocalId": 2100000,
+            "sourceName": "DepthMarch_Floor"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Materials/GraphSamples/DepthMarch_Pillar.mat",
+            "guid": "40f6c4307176b25409b6a76964af23cc",
+            "sourceGuid": "ac65215ea65e26d42a49b1617f5adce7",
+            "sourceLocalId": 2100000,
+            "sourceName": "DepthMarch_Pillar"
         },
         {
             "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Materials/GraphSamples/Nebula.mat",
