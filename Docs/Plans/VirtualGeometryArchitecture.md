@@ -331,6 +331,10 @@ internal にするときは、それを使っている public なメンバーも
 - 1e の削除のうち、本線が後から使い始めたものは残した: フック `SkipDraw` と `OnCellDrawn`（`PlanetLayerSource.Indexed.cs` が呼ぶ）、`RequestRegeneration`（`PlanetDeferredGenerationSourceTests` が使う）、`MoonDefinition.DrawSlots`（`MoonStreamingSetup` が別の用途で使う）。`maximumDrawSlots`、`UsesCellProperties`、`LastSkippedCells` は削除のまま（本線が後から足した `SolarSystemSceneBuilder` の書き込みも消した）。
 - 本線が分かれた後に足した MaximumScale や射影の倍率の式の写しが、`VirtualGeometryScreenSize` を呼ぶ形になっているかは調べていない。
 
-確認したこと: Unity を使わない C# のコンパイル（本線の Editor が作ったプロジェクトファイルを取り込み後のソースに合わせて `dotnet build`。83 プロジェクト、エラー 0。`OMNI_VG_PROTOTYPES` を付けた場合もエラー 0）。
+確認したこと（取り込みのコミット a7298bd2c）:
 
-確認していないこと: Unity でのコンパイルと shader・compute の取り込み、VG の EditMode テスト、Windows と WebGPU の Player の受入。上の「段階 1 の記録」の受入は取り込み前の枝での結果で、取り込み後の本線には当てはまらない。
+- Unity を使わない C# のコンパイル（本線の Editor が作ったプロジェクトファイルを取り込み後のソースに合わせて `dotnet build`。83 プロジェクト、エラー 0。`OMNI_VG_PROTOTYPES` を付けた場合もエラー 0）。
+- 開いている Editor（Unity 6000.6.8f1）でのコンパイル: 取り込みの後の `Tundra build success`（111 項目を更新）があり、`error CS` は無い。
+- VG の EditMode テスト一式（`run-virtual-geometry-tests`）: 983 件のうち合格 982、不合格 0、対象外 1。段階 1 で足した `VirtualGeometryScreenSizeTests` 5 件と `RefineModes_` 2 件、取り込みで手を入れた箇所のテスト（`PlanetDeferredGenerationSourceTests` 10 件、`SharedVertexGpuTests` 4 件、`VirtualGeometryPagePoolTests` 10 件、`IceMeshHierarchyCandidateTests` 1 件、`PlanarTerrainMeshPathTests` 10 件）が走って合格したことを、結果の XML で確かめた。
+
+確認していないこと: Windows と WebGPU の Player の受入、デモ（EarthToMoon・SolarSystem・CosmicScale・Moon・Asteria）の Play、`OMNI_VG_PROTOTYPES` を付けた Unity でのコンパイル。上の「段階 1 の記録」の受入は取り込み前の枝での結果で、取り込み後の本線には当てはまらない。

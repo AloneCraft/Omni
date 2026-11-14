@@ -37,6 +37,7 @@
 | 5 | 第 2 章に 2.16 節（製品 README と「既知の挙動」）を追加 |
 | 6 | 第 4 章（201 件の台帳）、第 5 章（Argon との相違）、第 6 章（判断が要ること・未確認）を保存。**全章を一通り書き終えた**（2026-11-14 17:19 開始、17:37 JST 時点）。残りは 6.2 節に挙げた未確認の範囲 |
 | 7 | 利用者に確認し、Argon の 13 項目がすべて利用者本人の決定だと分かった。0.1 節、2.7 節、A-13、5.3 節、6.1 節を書き直した |
+| 8 | 利用者の回答（2026-11-14: Q-01 `.zip` の道具は不要、Q-06 Direct3D 12 だけ、Q-07 残す、Q-08 本線へ取り込む）を 6.1 節へ反映。枝 `vg-arch-stage1` を本線へ取り込み、結果を 6.1 節・1.2 節・2.11 節・U-04 に書いた |
 
 ---
 
@@ -89,7 +90,7 @@ Argon は「古い作業ツリーの複製の残骸」と書いているが、�
 
 したがって、片づけるなら単にフォルダを消すのではなく `git worktree remove` を使う。中身は本線に入っているので失われる作業は見つからなかったが、枝そのものを消すかどうかは利用者の判断。
 
-同じリポジトリには、ほかに 2 つの作業ツリーが外に登録されている（`G:/Unity/6.6/OmniRadialProbe`＝切り離された `e83ba77ac`、`G:/Unity/6.6/OmniVgArch`＝枝 `vg-arch-stage1`）。Argon はこれに触れていない。中身は調べていない（**未確認**）。
+同じリポジトリには、ほかに 2 つの作業ツリーが外に登録されている（`G:/Unity/6.6/OmniRadialProbe`＝切り離された `e83ba77ac`、`G:/Unity/6.6/OmniVgArch`＝枝 `vg-arch-stage1`）。Argon はこれに触れていない。中身は調べていない（**未確認**）。（**その後、2026-11-14 に本線へ取り込んだ**。6.1 節の「Q-08 の結果」）
 
 ### 1.3 ルート直下の用途不明フォルダ（確認済）
 
@@ -215,7 +216,7 @@ Argon は「利用者が C（`.unitypackage`）に決めた」と記録してお
 
 Argon は VSM を「実験実装・制限記録」と分類したうえで、「利用者が 0.1 の正式機能として完成させると決めた」と記録している。コードの事実としては、VSM はすでに本体に入っており、製品文書に説明が無い状態。
 
-VG の全体整理（`Docs/Plans/VirtualGeometryArchitecture.md`）は**実装済みの説明ではなく計画**である: 冒頭に「状態: 合意済み（2026-10-21）、段階 0 を実施中」とあり、文書に出てくる識別子 198 個のうち 70 個（`CellAnchor`、`CellKey`、`CellSelector` など、整理後の名前）がいまのコードに無い。段階 1 の作業は別の作業ツリー `G:/Unity/6.6/OmniVgArch`（枝 `vg-arch-stage1`、2026-10-21）にあり、本線に無いコミットが 6 件、本線からは 560 コミット遅れている。Argon はこの文書を「最新かつ重要なアーキテクチャ整理文書」として入口への掲載を勧めているが、掲載するなら「計画であり、段階 1 は本線に入っていない」ことを併記する必要がある。
+VG の全体整理（`Docs/Plans/VirtualGeometryArchitecture.md`）は**実装済みの説明ではなく計画**である: 冒頭に「状態: 合意済み（2026-10-21）、段階 0 を実施中」とあり、文書に出てくる識別子 198 個のうち 70 個（`CellAnchor`、`CellKey`、`CellSelector` など、整理後の名前）がいまのコードに無い。段階 1 の作業は別の作業ツリー `G:/Unity/6.6/OmniVgArch`（枝 `vg-arch-stage1`、2026-10-21）にあり、本線に無いコミットが 6 件、本線からは 560 コミット遅れている。Argon はこの文書を「最新かつ重要なアーキテクチャ整理文書」として入口への掲載を勧めているが、掲載するなら「計画であり、段階 1 は本線に入っていない」ことを併記する必要がある。（**その後、2026-11-14 に本線へ取り込んだ**。6.1 節の「Q-08 の結果」）
 
 ### 2.12 Streaming と Exploration（実在のみ確認）
 
@@ -313,7 +314,7 @@ VG の全体整理（`Docs/Plans/VirtualGeometryArchitecture.md`）は**実装�
 | U-01 | VSM が本体（`Core/Runtime/Render/VirtualShadows`）に入っているのに、製品同梱の文書に説明が無い（2.11 節） |
 | U-02 | 交点方式の variant は Direct3D 11 向けにも残るが、使える判定は Direct3D 12 と Vulkan だけ（2.4 節） |
 | U-03 | 変換保証表の対象は `6000.6.6f1` のまま、Editor は `6000.6.8f1`（2.1 節） |
-| U-04 | 作業ツリーが本線のほかに 3 つ登録されている（1.2 節）。うち `vg-arch-stage1` には本線に無いコミットが 6 件ある |
+| U-04 | 作業ツリーが本線のほかに 3 つ登録されている（1.2 節）。うち `vg-arch-stage1` には本線に無いコミットが 6 件ある（**その後、2026-11-14 に本線へ取り込んだ**。6.1 節の「Q-08 の結果」） |
 | U-05 | 版ごとの変換器の仕組みが、すでに本体に一部入っている: `Assets/Omni/Core/Editor/VersionedConversion/`（6 ファイル）と `Assets/Omni/Core/Editor/Manager/Radial/6.6.8f1/`（8 ファイル）。説明は `Docs/Plans/VersionedConverterIsolation.md` だけで、同文書は「未認定の `6.6.8f1` 候補 adapter を直接呼ぶ」と書いている。同文書 16 行の「Main の `ProjectVersion.txt` は `6000.6.6f1`」は古い |
 | U-06 | 2026-11-10〜14 に入った機能は、**正本（普遍条件・全体設計）と製品同梱の文書にほとんど書かれていない**。語ごとの出現を数えた結果: 「交点方式」「奥行き対数補間」「`OmniNearPatch`」は検証 Scene の案内（`Core/Verification/README.md`）にだけあり、普遍条件・`KnownBehaviours.md`・製品 README には 0 回。「近傍切り出し」は `Docs/refactoring-designs/` の外に出てこない。`LogicalTimeline`、`OmniReferenceTracer`、`PlanetCraterField` は `Docs/` 直下と製品文書に 0 回。`RadialLightPresentation` だけが普遍条件に入っている。つまり、これらの仕様を書いているのは実質 `Docs/refactoring-designs/` だけ |
 
@@ -658,14 +659,37 @@ VG の全体整理（`Docs/Plans/VirtualGeometryArchitecture.md`）は**実装�
 
 | 番号 | 判断が要ること | 関係する節 |
 | --- | --- | --- |
-| Q-01 | （決定済み: 大きいデモは `.unitypackage`）残る判断は、`.zip` を作るリリースの道具（`publish_accepted_release.py`、`build_packages.py demo`）と UPM の別パッケージ（`demo-samples`）を外すのか、併存させるのか | 2.7、D-01、5.3 の 1 |
-| Q-02 | 前提の版を `6000.6.8f1`・Input System `1.20.1` と書き直してよいか。あわせて変換保証表を 6.8 で作り直すか | 2.1、F-01、U-03 |
+| Q-01 | （決定済み、2026-11-14）大きいデモは `.unitypackage` で配る。**`.zip` を作る道具は要らない**（`publish_accepted_release.py` のデモの部分、`build_packages.py demo`、`packages.json` の `demo` と `demoZipMaxBytes`、関係する文書の記述が外す対象）。残る判断は、UPM の別パッケージ（`demo-samples`）を外すかどうか | 2.7、D-01、5.3 の 1 |
+| Q-02 | （説明済み、判断待ち）前提の版を `6000.6.8f1`・Input System `1.20.1` と書き直してよいか。あわせて変換保証表を 6.8 で作り直すか。利用者から説明を求められ、2026-11-14 に口頭で説明した | 2.1、F-01、U-03 |
 | Q-03 | （解決）Argon が記録した 13 項目は、すべて利用者本人の決定（2026-11-14 に確認） | 5.3 |
-| Q-04 | （決定済み: VG と VSM は 0.1 の正式機能）残る判断は、VG の置き場所・名前空間（いまは `Experimental`）と、どのパッケージに入れるか | 2.11、5.3 の 7・8 |
+| Q-04 | （決定済み: VG と VSM は 0.1 の正式機能）利用者から「Core に入れればよいか」と聞かれ、この調査の意見を返した（下の「Q-04 への意見」）。入れるかどうかの最終の返事は未着 | 2.11、5.3 の 7・8 |
 | Q-05 | （決定済み: Moon 単体は非公開）残る判断は、`Moon.unity`・`Moon2.unity` を配布物から外すか、共有部品と一緒に入ることを認めるか | 2.14、5.3 の 6 |
-| Q-06 | Direct3D 11 での交点方式の扱い（variant を残すか外すか、確かめるか） | 2.4、U-02 |
-| Q-07 | （決定済み: 版ごとの変換器の分離は 0.2 以降）残る判断は、すでに本体に入っている分（`VersionedConversion`、`Radial/6.6.8f1`）を 0.1 に残すか外すか | U-05、5.3 の 9 |
-| Q-08 | 枝 `vg-arch-stage1`（本線に無いコミット 6 件）と 3 つの作業ツリーをどうするか | 1.2、U-04 |
+| Q-06 | （決定済み、2026-11-14）交点方式は **Direct3D 12 だけ**。Direct3D 11 は対象にしない（いま build に残している Direct3D 11 向けの variant が外す対象）。Vulkan をどうするかは、この返事からは読み取れなかったので未確認（いまのコードは Vulkan も対象） | 2.4、U-02 |
+| Q-07 | （決定済み、2026-11-14）すでに本体に入っている版ごとの変換器の部品は**残す**。外す理由は見つからなかった（下の「Q-07 の根拠」） | U-05、5.3 の 9 |
+| Q-08 | （実施済み、2026-11-14）枝 `vg-arch-stage1` を本線 `0.1.0` へ取り込んだ（コミット `a7298bd2c`。経過は下の「Q-08 の結果」）。作業ツリー 3 つと枝そのものは消していない | 1.2、U-04 |
+
+**Q-04 への意見（VG を Core に入れてよいか）**: 入れてよい。ただし組み立ての単位（asmdef）は分けたままにする。
+
+- 入れてよい根拠（確認済）: VG の本体（`Omni.Experimental.VirtualGeometry.Runtime`）が頼っているのは Core の `Radial.Runtime` と Unity のパッケージだけで、Core の側は VG を使っていない（一方通行）。VG はすでに Core にある VSM を使っている。公開する 3 つのデモはどれも VG が無いと動かない。VG が要る Unity のパッケージ（Visual Effect Graph、Burst、Collections）は、Core がすでに頼っているか、URP 経由で入る。
+- 一緒に動かすもの: VG の Streaming の部分（`Omni.Experimental.VirtualGeometry.Streaming`）は `Experimental/Streaming` の 3 つの asmdef に頼っているので、Streaming も一緒に入れる必要がある。テストと計測台は `Development/VirtualGeometry` のままでよい。
+- 注意点: 名前空間が揃っていない（`VirtualizedGeometry`、`VirtualGeometry.World`、`Omni.VirtualObject`、`VirtualGeometry.Streaming`）。全体整理の計画（`Docs/Plans/VirtualGeometryArchitecture.md`）は段階 1 までしか済んでおらず、この先で約 70 個の名前を変える予定になっている。正式機能として出すなら、名前の整理を 0.1 の前に済ませるか、「VG の API は変わることがある」と製品の文書に書くかを決める必要がある。製品に同梱する文書には、いま VG の説明が無い。
+- 置き場所を動かす作業（`Experimental/VirtualGeometry` → `Core` の下、`packages.json` の `core.roots` と `demoSample.supportRoots` の書き換え）は、名前の整理と同じ時期にまとめるのが手戻りが少ない。
+
+**Q-07 の根拠（版ごとの変換器を外す理由はあるか）**: 無い。外すと変換器が動かなくなる。
+
+- `Assets/Omni/Core/Editor/Manager/Radial/6.6.8f1/` には、変換器の本体そのもの（`OmniShaderPatcher.cs` 1,551 行、`OmniFixedFunctionShaderConversion.cs` 963 行、`RadialPipelineProfile.cs`、`VersionedShaderConverter.cs`）が入っている。同じファイルはほかの場所に無い。
+- `Assets/Omni/Core/Editor/VersionedConversion/` は `Omni.Manager` の asmdef が参照しており、`OmniShaderGenerator`・`OmniMaterialScanner`・`OmniShaderPipelineValidator` などが使っている。
+- 残す場合に直すのは文書だけ: 説明が `Docs/Plans/VersionedConverterIsolation.md` にしか無く、同文書は入っている部品を「未認定の候補」と呼び、前提の版も古い（U-05）。
+
+**Q-08 の結果（枝の取り込み）**:
+
+- 枝は 2026-10-21 に本線から分かれ、その後に本線側で VG を変えたコミットが 31 件あった。そのまま取り込むと 10 ファイルが食い違い、食い違わなかった箇所でも、枝が消した・名前を変えた部品を本線の新しいコードが使っていた。別フォルダ（`G:/Unity/6.6/OmniVgArch`、枝 `merge/vg-arch-stage1`）で合わせてから、本線を早送りで進めた。
+- 合わせ方は `Docs/Plans/VirtualGeometryArchitecture.md` の「本線への取り込み（2026-11-14）」に書いた。要点は、本線の動作は変えないこと、枝が「使われていない」として消した部品のうち本線が後から使い始めたもの（`SkipDraw`、`OnCellDrawn`、`RequestRegeneration`、`MoonDefinition.DrawSlots`）は残したこと。
+- 確かめたこと: Unity を使わない C# のコンパイル（エラー 0）、開いている Editor でのコンパイル成功、VG の EditMode テスト 983 件中 982 件合格・不合格 0・対象外 1。
+- 確かめていないこと: Windows と WebGPU の Player の受入、デモの Play。
+- 作業ツリーの今の状態: `OmniVgArch` は枝 `merge/vg-arch-stage1`（本線の先頭と同じコミット）に切り替えてある。枝 `vg-arch-stage1` は残っている（取り込み済み）。`.claude/worktrees/dazzling-shirley-975c39` と `OmniRadialProbe` は触っていない（中身は本線に入っている、1.2 節）。
+- 取り込みの後に見たこと: VG のテストを流している間（20:41 ごろ）に、作業フォルダで未コミットだった Oasis・Terminal の材質 37 個が、コミット済みの内容に戻った。取り込み（早送り）が触るファイルではない。Editor の記録では、外から書き換えられたファイルとして読み込み直されている。誰が戻したかは特定していない（同じ作業フォルダで別のセッションがコミットを続けていた）。
+
 
 ### 6.2 この調査で確かめていないこと
 
