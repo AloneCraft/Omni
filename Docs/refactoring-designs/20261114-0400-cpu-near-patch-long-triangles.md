@@ -134,3 +134,9 @@
 - 選択: GPU ピッカー（`OmniSelfCenteredRadialGpuPicker`）の候補に隠れた Patch を足し、Patch に当たった時は元の物（`OmniNearPatch` の付いた物）を選ぶ（`OmniNearPatch.TryGetPatchOwner`）。試験 `Patchは選択で元の物として扱われる`、既存の `OmniSelfCenteredRadialGpuPickerTests` 21 件が合格。
 - `LogDepthSceneViewTests`（12 件）は 8 件が失敗したが、外部の実入力の応答待ちの時間切れ（実入力は利用者の許可が要るので送っていない）と、設定元の RadialCamera を持つ Scene が要る前提によるもので、この変更とは別。実入力での選択の確認は未実施。
 - 残り: WebGPU の Player（barycentrics が無いので新方式は使わない。Patch は CPU なので動く見込みだが未確認）。
+
+## 実入力と WebGPU の確認（2026-11-14、利用者の許可を得て実施）
+
+- 実入力での選択: D06 を開いて主 Camera を 10⁹ m の柱の 4 m 手前に置き、Scene View を合わせようとしたが、D06 の Scene View では柱が描かれない（「Logical Transform の下の Renderer 21 個が標準の材質のままなので、対数描画の画面では表示しない」）。D06 の柱は URP の材質のまま Scene BRG で描いており、Scene View の対数描画は変換済みの材質を要るため。確かめるには、Omni Manager で D06 の材質を変換する（検証の資産を変える）か、変換済みの材質で長い物を置いた別の Scene が要る。未確認。
+- WebGPU: 複製のプロジェクトで D06 を WebGPU 向けにビルドし（Asteria のビルドの Scene だけを差し替え、カメラを柱の 4 m 手前に置く確かめの部品を足した。本体は変えていない）、ブラウザで開いた。Patch は作られた（部品 16、Patch 16、頂点 512、シェーダー `Omni/Radial/.../Lit` は `isSupported=True`）。新方式は使わず今の方式が選ばれた（barycentrics が無い、想定どおり）。ただし D06 の Scene 自体が WebGPU 版で真っ黒（柱・地面とも描かれない）で、Patch の見た目は確かめられなかった。D06 は WebGPU 向けに作った Scene ではない（材質・BRG の写しが Player に入らない等と推測。未調査）。
+- 気づいた点: Logical の視点を持たない Camera（見本の列など）の準備で、全部の Patch を隠す（`HideAll`）。同じフレームで後に描く Camera から見ると Patch は消えたまま。視点を持つ Camera の準備で毎回作り直すので、その Camera の絵には影響しない。
