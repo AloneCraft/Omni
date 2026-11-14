@@ -120,6 +120,46 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
+        /// Shader Graph の材質は QueueControl が自動（0）だと、保存のたびに Queue を「基準＋オフセット」へ
+        /// 計算し直します。元の Queue が1950（基準3000−50ではない）の材質を標準へ戻した後も、実行中の
+        /// Queue が元の1950のままであることを確かめます（以前は2950になり、復元の照合が不合格でした）。
+        /// </summary>
+        [Test]
+        public void Revert_ShaderGraphMaterialWithAutoQueueControl_KeepsOriginalQueue()
+        {
+            Shader graph=AssetDatabase.LoadAssetAtPath<Shader>(
+                "Assets/Omni/Core/Verification/Fixtures/RenderingCoverage/SixWay.shadergraph");
+            Assert.That(graph,Is.Not.Null);
+            OmniShaderCatalogResolver.SetPairForTests(graph,this.m_Target);
+            Material material=CreateMaterial("AutoQueue",graph);
+            Assert.That(material.HasProperty("_QueueControl"),Is.True);
+            material.SetFloat("_QueueControl",0f);
+            material.SetFloat("_QueueOffset",-50f);
+            material.renderQueue=1950;
+            EditorUtility.SetDirty(material);
+            AssetDatabase.SaveAssets();
+            Assert.That(material.rawRenderQueue,Is.EqualTo(1950),"前提: 保存後も元の Queue が残る");
+
+            OmniMaterialShaderSwitchService.Plan plan=
+                OmniMaterialShaderSwitchService.Analyze(new[] { material });
+            Assert.That(plan.IsApplicable,Is.True,string.Join("\n",plan.Issues));
+            Assert.That(OmniMaterialShaderSwitchService.Apply(plan).Succeeded,Is.True);
+            // Editor を開き直した取り込みで、Shader Graph が自動の Queue（3000−50）を計算し直した状態を
+            // 再現します。適用時の1950とは違うが、利用者の編集ではありません。
+            Material reloaded=material;
+            reloaded.renderQueue=2950;
+            Assert.That(reloaded.GetFloat("_QueueControl"),Is.EqualTo(0f),"前提: 自動の Queue");
+            Assert.That(reloaded.rawRenderQueue,Is.EqualTo(2950));
+            OmniMaterialShaderSwitchService.Result reverted=
+                OmniMaterialShaderSwitchService.RevertAll(false);
+
+            Assert.That(reverted.Succeeded,Is.True,reverted.Reason);
+            Assert.That(reloaded.shader,Is.SameAs(graph));
+            Assert.That(reloaded.rawRenderQueue,Is.EqualTo(1950));
+            Assert.That(GetSerializedQueue(reloaded),Is.EqualTo(1950));
+        }
+
+        /// <summary>
         /// 標準へ戻したMaterialは、適用前の保存内容に戻ります。URPはShader変更後の最初の保存でPassを
         /// 自身の規則で再評価するため、無効にしていたMotionVectorsが有効へ変わっていました。また
         /// 適用中だけ増えたProperty（Radial Shaderの <c>_RadialGlobal_*</c> 等）も残っていました。

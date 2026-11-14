@@ -2631,11 +2631,15 @@ namespace Omni.Converter{
             restoredPasses=null;
             Material material=entry.Material;
             int currentRawRenderQueue=GetRawRenderQueue(material);
-            bool queueUnchanged=currentRawRenderQueue==entry.AppliedRawRenderQueue;
             bool hasCurrentQueueControl=material.HasProperty("_QueueControl");
             float currentQueueControl=hasCurrentQueueControl
                 ?material.GetFloat("_QueueControl")
                 :0f;
+            // Shader Graph の材質は QueueControl が自動（0）だと、Editor を開き直した取り込みのたびに
+            // Queue を「基準＋オフセット」へ計算し直す（元が1950でも2950になる）。自動の Queue は
+            // 利用者の編集ではないので、適用時と違っても編集とは見なさず、元の値へ戻す。
+            bool queueUnchanged=currentRawRenderQueue==entry.AppliedRawRenderQueue||
+                (hasCurrentQueueControl&&currentQueueControl==0f);
             string[] currentKeywords=(string[])material.shaderKeywords.Clone();
             bool keywordsUnchanged=SameStrings(currentKeywords,entry.AppliedKeywords);
             bool instancingUnchanged=material.enableInstancing==entry.AppliedInstancing;
