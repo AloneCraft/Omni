@@ -30,6 +30,14 @@
 - **未解決（Galaxy 削除の残骸、2026-10-13 の 8a787028 の取りこぼし）:** `OmniOpenEditorAutomation.cs` に `open-galaxy-scene`、`open-scale-probe-scene`、`open-galaxy-stage-*`（約38件）、`OpenGalaxySceneForVerification`、`OpenGalaxyIntermediateForVerification`、`validate-galaxy-benchmark`、`galaxy-editmode` が残り、対象の Scene は無い。`OmniOpenEditorAutomationTests.cs` は `Invoke-OmniGalaxyFull.ps1` に `open-galaxy-scene` が含まれることを検査している。ローカル専用の `Tools/Invoke-OmniOpenEditorCommand.ps1` の許可リスト（Galaxy 系62箇所）と `Tools/Invoke-OmniGalaxy*.ps1` も同じ。別セッションが同じ2ファイルを大きく編集中だったため触っていない。そのセッションの区切りで、コード・テスト・許可リスト・スクリプトを一度に消す。`AGENTS.md` の Galaxy への言及（行62・69・71・75・76）は利用者の指示文書なので、書き換えの可否を利用者が決める。
 - **未解決（配布の説明が2系統）:** `Architecture.md` と `Verification.md`／`Packaging/README.md` の配布の説明が食い違う。配布物に直接影響するため、判断が出るまで直さない。
 
+## Unity 6000.6.8f1 を前提にする（2026-11-14）
+
+プロジェクトは 2026-11-10（`efcc31ffe`）から Unity 6000.6.8f1・Input System 1.20.1 で動いていたが、入口の文書と変換保証表は 6000.6.6f1 のままだった。利用者の判断（2026-11-14）で 6000.6.8f1 を正式な前提にした。
+- 文書: `AGENTS.md`、`Docs/README.md`、製品の `Core/Documentation/README.md`・`ShaderAndMaterialWorkflow.md`、`Docs/RadialGenerator.md`、`Docs/Verification.md` の版を書き直した。配布物の依存（`OmniDistributionPackageBuilder` の Input System `1.20.0`、`Packaging/packages.json` の `minimumUnity` `6000.6.0f1`）は最低版なので変えていない。
+- 保証表: 更新器の対象版（`OmniConversionGuaranteeUpdater.TargetUnityVersion`）を 6000.6.8f1 にし、`update-conversion-guarantees`（`urp,graph`、Run `20261114-133209`）と `:vfx`（Run `20261114-134024`）で作り直した。どちらも Gate 通過。URP ShaderLab 17 行・Shader Graph 5 行・VFX 1 行、除外 3 件、入力の指紋 644 件。作り直す前の表は 6000.6.8f1 の付属ファイルと 7 件が違っていた（`Docs/RadialGenerator.md` の「版の運用」）。
+- 影響: 表の行がそのまま合うのは 6000.6.8f1 だけになった。6000.6.6f1 を含むほかのパッチ版では「検査のみ合格」の警告が出る（描画と Build は止まらない）。複数の版の行を持つことは将来の対応のまま。
+- 未更新: `Tools/SampleProjectAcceptance/run.py`（Unity の実行ファイルの場所と記録の版が 6000.6.6f1 の固定）と、その README・試験。受入の道具で、使うときに版の決め方を直す。
+
 ## Unity 6000.6.6f1 への更新（2026-10-18）
 
 6000.6.4f1 から 6000.6.6f1 へ上げた（`ProjectVersion.txt`）。6.6.4 の Library は読めず、「Corrupted Library Detected」で Library を作り直した。
