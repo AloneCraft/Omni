@@ -476,10 +476,9 @@ namespace Omni.Logical
                     cameraLogical.SyncUnityTransform();
                     Assert.That(this.TryPrepareTarget(child,camera,out Renderer _),Is.True);
                     Assert.That(this.TryPrepareTarget(parent,camera,out Renderer _),Is.True);
-                    Assert.That(
-                        global::UnityEngine.Vector3.Distance(child.transform.position,new global::UnityEngine.Vector3(12.0f,0.0f,20.0f)),
-                        Is.GreaterThan(1.0f),
-                        "前提: 子を先に置くと、後から動いた親の分だけ子がずれます。");
+                    // 親の代理が後から動いても、Logical Transform が子を書き直す(代理の祖先の下の同期は順番によらない)ので、子はずれない。
+                    // 以前は子が親の動いた分だけずれ、下の置き直しだけが直していた。
+                    AssertNear(child.transform.position,new global::UnityEngine.Vector3(12.0f,0.0f,20.0f));
                     Omni.Logical.RenderProxyRegistry.ReassertShadowPlaceholders();
                     AssertNear(parent.transform.position,new global::UnityEngine.Vector3(6.0f,0.0f,20.0f));
                     AssertNear(child.transform.position,new global::UnityEngine.Vector3(12.0f,0.0f,20.0f));

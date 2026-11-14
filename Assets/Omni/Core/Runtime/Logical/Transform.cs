@@ -698,6 +698,7 @@ namespace Omni.Logical
         /// </summary>
         private void SyncUnityTransform(bool checkInvariant)
         {
+            bool wrote = false;
             if(!TryGetUnityLocalPose(
                     clampToFinite: true,
                     out global::UnityEngine.Vector3 localPosition,
@@ -711,11 +712,13 @@ namespace Omni.Logical
             bool requiresProxy = !IsWithinPhysicalSafety(localPosition) ||
                 !IsWithinPhysicalSafety(localScale);
             bool requiresPlaceholder=wasClamped;
+            // 親子合成を一度だけ解決し、二つの安全上限の判定と、代理の祖先の補正で同じワールド姿勢を再利用します。
+            bool hasWorldPose=false;
+            Omni.Logical.Position3 worldPosition=default;
+            Omni.Logical.Matrix3x3 worldBasis=default;
             if(!requiresProxy||!requiresPlaceholder)
             {
-                // 親子合成を一度だけ解決し、二つの安全上限の判定で同じワールド姿勢を再利用します。
-                bool hasWorldPose=TryGetWorldAffine(
-                    out Omni.Logical.Position3 worldPosition,out Omni.Logical.Matrix3x3 worldBasis);
+                hasWorldPose=TryGetWorldAffine(out worldPosition,out worldBasis);
                 if(!requiresProxy)
                 {
                     requiresProxy=!hasWorldPose||
@@ -761,6 +764,18 @@ namespace Omni.Logical
                 // rotationはnative view行列にも必要なのでlocalRotationは維持します。
                 localPosition = global::UnityEngine.Vector3.zero;
             }
+            else if (hasWorldPose && HasPlaceholderAncestor() &&
+                     TryGetUnityLocalFromWorld(worldPosition, worldBasis,
+                         out global::UnityEngine.Vector3 compensatedPosition,
+                         out global::UnityEngine.Vector3 compensatedScale))
+            {
+                // 祖先が中立の代理値(原点・倍率 1)に置き換わっていると、論理ローカル値をそのまま書くと、
+                // Unity のワールド姿勢が論理のワールド姿勢から祖先の分だけずれます(祖先が原点から遠いほど大きくずれ、
+                // Unity の境界の上限を超えて Invalid worldAABB になる)。自分のワールド姿勢が有限で上限に収まる間は、
+                // 実際の Unity の親に対して論理のワールド姿勢になる局所値を書きます(回転は祖先も論理値のまま)。
+                localPosition = compensatedPosition;
+                localScale = compensatedScale;
+            }
 
             if (proxyClassificationChanged)
             {
@@ -787,6 +802,7 @@ namespace Omni.Logical
             {
                 transform.SetLocalPositionAndRotation(localPosition, localRotation);
                 transform.localScale = localScale;
+                wrote = true;
             }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -795,6 +811,19 @@ namespace Omni.Logical
             // CaptureFromTransformを呼び、固定小数点の論理値をfloat精度へ落としてしまいます。
             RecordWrittenPose();
 #endif
+
+            // 代理値の祖先の下では、子の Unity の局所値は親の実際の Unity 姿勢に対して補正した値です。
+            // 自分の Unity 姿勢か代理値の分類が変わったら、子を書き直して論理のワールド姿勢に合わせます(同期の順番によらない。値が変わらなければ止まる)。
+            if (proxyClassificationChanged || (wrote && (m_TransformIsPlaceholder || m_HasPresentationPlaceholder || HasPlaceholderAncestor())))
+            {
+                for (int i = 0; i < transform.childCount; i++)
+                {
+                    if (transform.GetChild(i).TryGetComponent(out Omni.Logical.Transform child))
+                    {
+                        child.SyncUnityTransform(checkInvariant: false);
+                    }
+                }
+            }
         }
 
         /// <summary>
@@ -903,6 +932,69 @@ namespace Omni.Logical
 
         /// <summary>代理の world 位置の許容差（m）。描画系は、これより十分大きい間隔で値を割り当てます。</summary>
         internal const float PresentationPlaceholderTolerance = 0.001f;
+
+        /// <summary>論理の祖先のどれかが、Unity Transform を中立の代理値または描画系の代理値に置き換えているか。</summary>
+        private bool HasPlaceholderAncestor()
+        {
+            int depth = 0;
+            for (Omni.Logical.Transform ancestor = GetParent(); ancestor != null && depth < MaxHierarchyDepth;
+                 ancestor = ancestor.GetParent(), depth++)
+            {
+                if (ancestor.m_TransformIsPlaceholder || ancestor.m_HasPresentationPlaceholder)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 論理のワールド姿勢(位置と各軸の倍率)を、実際の Unity の親に対する局所値へ変換します。
+        /// 親の Unity の回転は論理の回転と同じ(代理値は位置と倍率だけを置き換える)ことを前提にします。
+        /// </summary>
+        private bool TryGetUnityLocalFromWorld(
+            in Omni.Logical.Position3 worldPosition, in Omni.Logical.Matrix3x3 worldBasis,
+            out global::UnityEngine.Vector3 localPosition, out global::UnityEngine.Vector3 localScale)
+        {
+            localPosition = global::UnityEngine.Vector3.zero;
+            localScale = global::UnityEngine.Vector3.one;
+            if (!worldPosition.Value.X.TryToFloat(out float wx) || !worldPosition.Value.Y.TryToFloat(out float wy) ||
+                !worldPosition.Value.Z.TryToFloat(out float wz) ||
+                !TryColumnLength(worldBasis.M00, worldBasis.M10, worldBasis.M20, out float sx) ||
+                !TryColumnLength(worldBasis.M01, worldBasis.M11, worldBasis.M21, out float sy) ||
+                !TryColumnLength(worldBasis.M02, worldBasis.M12, worldBasis.M22, out float sz))
+            {
+                return false;
+            }
+
+            global::UnityEngine.Vector3 world = new global::UnityEngine.Vector3(wx, wy, wz);
+            global::UnityEngine.Transform parent = transform.parent;
+            if (parent == null)
+            {
+                localPosition = world;
+                localScale = new global::UnityEngine.Vector3(sx, sy, sz);
+            }
+            else
+            {
+                global::UnityEngine.Vector3 parentScale = parent.lossyScale;
+                localPosition = parent.InverseTransformPoint(world);
+                localScale = new global::UnityEngine.Vector3(sx / parentScale.x, sy / parentScale.y, sz / parentScale.z);
+            }
+            return IsFinite(localPosition) && IsFinite(localScale);
+        }
+
+        private static bool TryColumnLength(
+            in Omni.Logical.Scalar x, in Omni.Logical.Scalar y, in Omni.Logical.Scalar z, out float length)
+        {
+            length = 0.0f;
+            if (!x.TryToFloat(out float fx) || !y.TryToFloat(out float fy) || !z.TryToFloat(out float fz))
+            {
+                return false;
+            }
+            double value = System.Math.Sqrt((double)fx * fx + (double)fy * fy + (double)fz * fz);
+            length = (float)value;
+            return double.IsFinite(value) && length > 0.0f;
+        }
 
         private bool TryGetPresentationPlaceholderLocal(
             out global::UnityEngine.Vector3 localPosition,
@@ -2000,8 +2092,9 @@ namespace Omni.Logical
             // 安全域外にある間は、Unity Transformのローカル値は論理姿勢の正本ではありません
             // （プレースホルダ、または精度を落とした写しのいずれか）。取り込むと真の姿勢が
             // 消えるか精度が落ちた値で正本を上書きしてしまうため、取り込まずに論理値から
-            // 書き戻して外部の変更を打ち消します。
-            if (m_PoseNeutralizedForFiniteProxy)
+            // 書き戻して外部の変更を打ち消します。祖先が代理値のときも、Unity の局所値は祖先の分を補正した値で
+            // 論理ローカル値ではないので、同じく取り込みません。
+            if (m_PoseNeutralizedForFiniteProxy || HasPlaceholderAncestor())
             {
                 if (!m_NeutralizedPoseWriteWarningShown)
                 {

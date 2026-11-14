@@ -67,6 +67,59 @@ namespace Omni.Logical
         }
 
         [Test]
+        public void ChildOfAPlaceholderAncestorKeepsItsLogicalWorldPosition()
+        {
+            //祖先がUnityネイティブの限界(1e18)を超えて中立の代理値(原点)に置き換わっても、
+            //自分の論理ワールド位置が限界に収まる子孫は、Unity のワールド位置が論理ワールド位置になることのテスト。
+            //(以前は論理ローカル値をそのまま書いたため、子孫が祖先の分だけ遠くへずれ、Invalid worldAABB になっていた。CosmicHierarchy の太陽系)
+            m_Target = new GameObject("Far ancestor");
+            Omni.Logical.Transform parent = m_Target.AddComponent<Omni.Logical.Transform>();
+            parent.LocalPosition = Vector("3e20", "0", "0");
+            parent.SyncUnityTransform();
+            var childObject = new GameObject("Near child");
+            childObject.transform.SetParent(m_Target.transform, false);
+            Omni.Logical.Transform child = childObject.AddComponent<Omni.Logical.Transform>();
+            child.LocalPosition = Vector("-299999999999999999995", "2", "0");
+            child.SyncUnityTransform();
+            var grandchildObject = new GameObject("Grandchild");
+            grandchildObject.transform.SetParent(childObject.transform, false);
+            Omni.Logical.Transform grandchild = grandchildObject.AddComponent<Omni.Logical.Transform>();
+            grandchild.LocalPosition = Vector("1", "0", "0");
+            grandchild.SyncUnityTransform();
+
+            Assert.That(parent.IsUnityTransformPlaceholder, Is.True);
+            Assert.That(m_Target.transform.position.x, Is.EqualTo(0f));
+            Assert.That(child.IsUnityTransformPlaceholder, Is.False);
+            Assert.That(childObject.transform.position.x, Is.EqualTo(5f).Within(1e-3f));
+            Assert.That(childObject.transform.position.y, Is.EqualTo(2f).Within(1e-3f));
+            Assert.That(grandchildObject.transform.position.x, Is.EqualTo(6f).Within(1e-3f), "the grandchild follows the compensated child");
+        }
+
+        [Test]
+        public void DescendantsOfAPlaceholderAncestorDoNotDependOnTheSyncOrder()
+        {
+            //子孫から先に同期しても(Scene を開いたときの OnEnable の順番など)、親の Unity 姿勢が変わると子が書き直され、
+            //最後は論理のワールド位置になることのテスト。
+            m_Target = new GameObject("Far ancestor");
+            Omni.Logical.Transform parent = m_Target.AddComponent<Omni.Logical.Transform>();
+            var childObject = new GameObject("Near child");
+            childObject.transform.SetParent(m_Target.transform, false);
+            Omni.Logical.Transform child = childObject.AddComponent<Omni.Logical.Transform>();
+            var grandchildObject = new GameObject("Grandchild");
+            grandchildObject.transform.SetParent(childObject.transform, false);
+            Omni.Logical.Transform grandchild = grandchildObject.AddComponent<Omni.Logical.Transform>();
+            parent.LocalPosition = Vector("3e20", "0", "0");
+            child.LocalPosition = Vector("-299999999999999999995", "0", "0");
+            grandchild.LocalPosition = Vector("1", "0", "0");
+            grandchild.SyncUnityTransform();
+            child.SyncUnityTransform();
+            parent.SyncUnityTransform();
+
+            Assert.That(childObject.transform.position.x, Is.EqualTo(5f).Within(1e-3f));
+            Assert.That(grandchildObject.transform.position.x, Is.EqualTo(6f).Within(1e-3f));
+        }
+
+        [Test]
         public void SyncUnityTransform()
         {
             {

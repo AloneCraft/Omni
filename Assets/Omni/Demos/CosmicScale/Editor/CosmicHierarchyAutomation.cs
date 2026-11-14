@@ -75,6 +75,22 @@ namespace Omni.CosmicScale.Editor{
             return list.ToArray();
         }
 
+        private static string BoundsReport(){
+            var report=new StringBuilder();int total=0,flagged=0;
+            foreach(Renderer renderer in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include)){
+                total++;
+                Bounds b=renderer.bounds;
+                bool finite=float.IsFinite(b.center.x)&&float.IsFinite(b.center.y)&&float.IsFinite(b.center.z)&&float.IsFinite(b.extents.x)&&float.IsFinite(b.extents.y)&&float.IsFinite(b.extents.z);
+                float far=finite?Mathf.Max(Mathf.Abs(b.center.x),Mathf.Abs(b.center.y),Mathf.Abs(b.center.z)):float.PositiveInfinity;
+                float size=finite?Mathf.Max(b.extents.x,b.extents.y,b.extents.z):float.PositiveInfinity;
+                if(finite&&far<1e15f&&size<1e15f){continue;}
+                flagged++;
+                Transform t=renderer.transform;string path=t.name;for(Transform p=t.parent;p!=null;p=p.parent){path=p.name+"/"+path;}
+                report.AppendLine(FormattableString.Invariant($"{path} [{renderer.GetType().Name}] active={renderer.gameObject.activeInHierarchy} enabled={renderer.enabled} center={b.center} extents={b.extents} position={t.position} lossyScale={t.lossyScale}"));for(Transform a=t;a!=null;a=a.parent){var la=a.GetComponent<Omni.Logical.Transform>();string w="-";if(la!=null&&la.TryGetWorldAffine(out Omni.Logical.Position3 wp,out _)){w=wp.Value.ToString();}report.AppendLine(FormattableString.Invariant($"   {a.name} local={a.localPosition} logical={(la!=null?la.LocalPosition.ToString():"-")} world={w} proxy={(la!=null&&la.IsPoseNeutralizedForFiniteProxy)} placeholder={(la!=null&&la.IsUnityTransformPlaceholder)}"));}
+            }
+            return FormattableString.Invariant($"renderers={total} flagged={flagged}\n")+report;
+        }
+
         internal static string Execute(string text){
             if(text=="build"){return CosmicHierarchySceneBuilder.Build();}
             if(text.StartsWith("flyby-seed:",StringComparison.Ordinal)){
@@ -85,6 +101,8 @@ namespace Omni.CosmicScale.Editor{
             if(text=="build-windows"){return CosmicHierarchyPlayerBuilder.BuildWindows();}
             if(text=="build-webgpu"){return CosmicHierarchyPlayerBuilder.BuildWebGpu();}
             if(text=="status"){return Status();}
+            // 診断: 読み込んだ Scene の描画物のうち、世界の境界が有限でない・原点から遠い(1e15 m 超)・大きい(1e15 m 超)ものを並べる(Invalid worldAABB の切り分け)。
+            if(text=="bounds"){return BoundsReport();}
             if(text=="open"){OpenSceneSingle();return "opened "+CosmicHierarchySceneBuilder.ScenePath;}
             if(text=="play"){OpenSceneSingle();EditorApplication.isPlaying=true;return "entering play";}
             if(text=="stop"){EditorApplication.isPlaying=false;return "exiting play";}

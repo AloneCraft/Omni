@@ -1053,9 +1053,8 @@ namespace Omni.Logical
         /// 現Cameraの準備で置いた影用の代理を、階層の浅い順に確かめて置き直します。
         /// </summary>
         /// <remarks>
-        /// 代理はworld位置で指定しますが、Unityの子Transformは親の代理が後から動くと一緒にずれます。
-        /// 準備の順序は階層順ではないため、複数Cameraや移動中は子のcasterが親の移動量だけ外れていました。
-        /// 浅い順に処理すると、各対象を確かめる時点で祖先の位置が確定しています。
+        /// 代理はworld位置で指定します。親の代理が後から動いたときは Logical Transform が子を書き直します
+        /// (代理の祖先の下の同期は順番によらない)。ここでは準備の後に、浅い順に各対象の代理が最後の値になっていることを確かめ直します。
         /// </remarks>
         internal static void ReassertShadowPlaceholders()
         {
