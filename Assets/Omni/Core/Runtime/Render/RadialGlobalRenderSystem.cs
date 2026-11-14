@@ -2137,14 +2137,15 @@ namespace Omni
         }
 
         /// <summary>
-        /// unity_ObjectToWorldとcamera共有packetだけで頂点変換できるordinary MeshRenderer、または
-        /// Local simulation ParticleSystemRendererかを判定します。source Bounds中心を変えず、
+        /// unity_ObjectToWorldとcamera共有packetだけで頂点変換できるordinary MeshRenderer、
+        /// 通常階層の骨だけを持つSkinnedMeshRenderer、またはLocal simulation ParticleSystemRendererかを判定します。source Bounds中心を変えず、
         /// Camera非依存の有限fail-open Boundsを一度だけ適用できる対象だけを受け入れます。
         /// </summary>
         internal static bool IsSharedUnityTransformCandidate(Renderer renderer)
         {
             if (renderer == null ||
-                (renderer is not MeshRenderer && renderer is not ParticleSystemRenderer) ||
+                (renderer is not MeshRenderer && renderer is not ParticleSystemRenderer &&
+                 renderer is not SkinnedMeshRenderer) ||
                 s_RigidAnchor.Contains(renderer) ||
                 s_IdentityWarp.Contains(renderer) ||
                 s_DedicatedWorldSpaceFallbackTargets.Contains(renderer) ||
@@ -2162,6 +2163,35 @@ namespace Omni
                 if (filter == null || filter.sharedMesh == null)
                 {
                     return false;
+                }
+            }
+
+            // 骨格は Unity の骨格計算をそのまま使い、頂点の写像だけを共有のカメラ情報で行う。
+            // 骨と rootBone がすべて通常の有限な階層にある場合だけ受け入れる。
+            // Logical Transform の下の骨は Unity 座標で表せないので、精密経路に残す。
+            if (renderer is SkinnedMeshRenderer skin)
+            {
+                if (skin.sharedMesh == null || skin.rootBone == null ||
+                    skin.rootBone.GetComponentInParent<Omni.Logical.Transform>(true) != null ||
+                    !HasSupportedSharedTransformHierarchy(skin.rootBone))
+                {
+                    return false;
+                }
+
+                Transform[] bones = skin.bones;
+                if (bones == null || bones.Length == 0)
+                {
+                    return false;
+                }
+
+                foreach (Transform bone in bones)
+                {
+                    if (bone == null ||
+                        bone.GetComponentInParent<Omni.Logical.Transform>(true) != null ||
+                        !HasSupportedSharedTransformHierarchy(bone))
+                    {
+                        return false;
+                    }
                 }
             }
 
@@ -4934,6 +4964,7 @@ namespace Omni
             public float LinearRadius;
             public float Log2ViewScale;
             public float LogicalNearClip;
+            public float LogicalFarClip;
             public Vector4 EyeRelative;
             public float EyeRelativeExponent;
             public Vector4 ViewRow0;

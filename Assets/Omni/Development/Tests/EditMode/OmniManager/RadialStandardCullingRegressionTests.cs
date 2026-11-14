@@ -665,6 +665,61 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
+        /// 通常の階層にある骨格は、Unity の骨格計算をそのまま使い、共有のカメラ情報で頂点を写す。
+        /// 骨格を自前で組み直す経路へ送ると、Cinemachine の人型が崩れた（周回1、92,857画素）。
+        /// 骨や rootBone が Logical Transform の下にある骨格は、共有経路へ入れてはいけない。
+        /// </summary>
+        [Test]
+        public void Classification_OrdinarySkinUsesSharedPath_LogicalBonesDoNot()
+        {
+            Mesh mesh = CreateMesh();
+            Material opaque = CreateRadialMaterial();
+
+            SkinnedMeshRenderer ordinary = CreateSkin("Shared_Skin", mesh, opaque, out Transform ordinaryBone);
+            Assert.That(RadialGlobalRenderSystem.IsSharedUnityTransformCandidate(ordinary), Is.True,
+                "通常の階層の骨格は共有経路へ入る必要があります。");
+            Assert.That(RadialGlobalRenderSystem.IsFastUnityTransformCandidate(ordinary), Is.False,
+                "骨格は毎フレーム Bounds が変わるので、MeshRenderer 用の高速経路へは入れません。");
+
+            SkinnedMeshRenderer noRoot = CreateSkin("NoRoot_Skin", mesh, opaque, out _);
+            noRoot.rootBone = null;
+            Assert.That(RadialGlobalRenderSystem.IsSharedUnityTransformCandidate(noRoot), Is.False);
+
+            SkinnedMeshRenderer noBones = CreateSkin("NoBones_Skin", mesh, opaque, out _);
+            noBones.bones = new Transform[0];
+            Assert.That(RadialGlobalRenderSystem.IsSharedUnityTransformCandidate(noBones), Is.False);
+
+            // 親を持つ物へ Logical Transform を付けると Editor が確認ダイアログを出して止まるので、
+            // 親の無い別のルートへ付けてから、骨だけをその下へ移す。
+            SkinnedMeshRenderer logicalBone = CreateSkin("LogicalBone_Skin", mesh, opaque, out Transform bone);
+            var logicalRoot = new GameObject("LogicalBone_Root");
+            m_Objects.Add(logicalRoot);
+            logicalRoot.AddComponent<Omni.Logical.Transform>();
+            bone.SetParent(logicalRoot.transform, false);
+            Assert.That(RadialGlobalRenderSystem.IsSharedUnityTransformCandidate(logicalBone), Is.False,
+                "Logical Transform の下の骨は、共有経路の Unity 座標では表せません。");
+
+            SkinnedMeshRenderer missingBone = CreateSkin("MissingBone_Skin", mesh, opaque, out _);
+            missingBone.bones = new Transform[] { ordinaryBone, null };
+            Assert.That(RadialGlobalRenderSystem.IsSharedUnityTransformCandidate(missingBone), Is.False);
+        }
+
+        private SkinnedMeshRenderer CreateSkin(string name, Mesh mesh, Material material, out Transform bone)
+        {
+            var root = new GameObject(name);
+            m_Objects.Add(root);
+            bone = new GameObject(name + "_Bone").transform;
+            bone.SetParent(root.transform, false);
+            SkinnedMeshRenderer skin = root.AddComponent<SkinnedMeshRenderer>();
+            skin.sharedMesh = mesh;
+            skin.sharedMaterial = material;
+            skin.rootBone = bone;
+            skin.bones = new[] { bone };
+            skin.localBounds = mesh.bounds;
+            return skin;
+        }
+
+        /// <summary>
         /// CameraCombinationVerificationのようにCameraごとに専用Layerを持つSceneでは、
         /// cullingMask外のRendererを多倍長姿勢評価より前に除外する必要があります。
         /// </summary>
