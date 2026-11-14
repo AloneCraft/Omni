@@ -2916,6 +2916,7 @@ GameObject:
   - component: {fileID: 400634870}
   - component: {fileID: 400634869}
   - component: {fileID: 400634868}
+  - component: {fileID: 400634871}
   m_Layer: 0
   m_Name: CosmicEvents Director
   m_TagString: Untagged
@@ -2963,6 +2964,7 @@ MonoBehaviour:
   m_StartPosition: 0
   m_MusicVolume: 0.4
   m_EffectsVolume: 0.8
+  m_AutoplayTimeline: {fileID: 11400000, guid: 56f71ad3a2f32384aa6b7a8460efcbeb, type: 2}
 --- !u!114 &400634869
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2991,6 +2993,25 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!320 &400634871
+PlayableDirector:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 400634867}
+  m_Enabled: 1
+  serializedVersion: 3
+  m_PlayableAsset: {fileID: 11400000, guid: 56f71ad3a2f32384aa6b7a8460efcbeb, type: 2}
+  m_InitialState: 0
+  m_WrapMode: 2
+  m_DirectorUpdateMode: 3
+  m_InitialTime: 0
+  m_SceneBindings:
+  - key: {fileID: -5802135676778899284, guid: 56f71ad3a2f32384aa6b7a8460efcbeb, type: 2}
+    value: {fileID: 400634868}
+  m_ExposedReferences:
+    m_References: []
 --- !u!1 &404732389
 GameObject:
   m_ObjectHideFlags: 0

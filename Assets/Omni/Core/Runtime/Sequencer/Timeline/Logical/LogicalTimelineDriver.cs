@@ -113,29 +113,6 @@ namespace Omni.Sequencer.Path{
             error=null;return true;
         }
 
-        /// <summary>
-        /// 保存した Timeline の Logical のクリップ(識別子・開始・長さ)が <paramref name="clips"/> と同じか。
-        /// 台本(コード)が時刻の正本で、保存したアセットはその見える版なので、食い違ったら使わない。
-        /// </summary>
-        public static bool Matches(TimelineAsset asset,IReadOnlyList<LogicalTimelineClipSpec> clips,out string difference){
-            difference=null;
-            if(asset==null){difference="asset is missing";return false;}
-            var actual=new List<(string id,double start,double duration)>();
-            foreach(var track in asset.GetOutputTracks())if(track is LogicalTimelineTrack)foreach(var clip in track.GetClips()){
-                if(clip.asset is LogicalTimelineClip logical)actual.Add((logical.ClipId,clip.start,clip.duration));
-            }
-            actual.Sort((a,b)=>a.start.CompareTo(b.start));
-            if(actual.Count!=clips.Count){difference="clip count "+actual.Count+" != "+clips.Count;return false;}
-            const double tolerance=1e-6;
-            for(int i=0;i<clips.Count;i++){
-                var spec=clips[i];var clip=actual[i];
-                if(clip.id!=spec.ClipId||Math.Abs(clip.start-spec.Start)>tolerance||Math.Abs(clip.duration-spec.Duration)>tolerance){
-                    difference=$"clip {i}: '{clip.id}' {clip.start:R}+{clip.duration:R} != '{spec.ClipId}' {spec.Start:R}+{spec.Duration:R}";return false;
-                }
-            }
-            return true;
-        }
-
         /// <summary>保存用の Timeline の中身(Logical のトラック1本とクリップ)を <paramref name="asset"/> へ足す。作った物を返す(エディタがアセットへ保存する)。</summary>
         public static LogicalTimelineTrack AddClips(TimelineAsset asset,IReadOnlyList<LogicalTimelineClipSpec> clips,string trackName="Logical"){
             if(asset==null)throw new ArgumentNullException(nameof(asset));

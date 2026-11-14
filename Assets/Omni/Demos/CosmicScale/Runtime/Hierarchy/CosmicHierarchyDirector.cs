@@ -26,7 +26,7 @@ namespace Omni.CosmicScale{
     /// </summary>
     [ExecuteAlways]
     [DefaultExecutionOrder(-100)]
-    public sealed class CosmicHierarchyDirector:MonoBehaviour,ICosmicEditModeAnimated,ILogicalTimelineSink{
+    public sealed class CosmicHierarchyDirector:MonoBehaviour,ICosmicEditModeAnimated,ILogicalTimelineSink,ILogicalTimelinePreview{
         public const string EpochArgument="cosmic-epoch=";
         public const string RelativityArgument="cosmic-relativity=";
         /// <summary>
@@ -137,6 +137,13 @@ namespace Omni.CosmicScale{
         [SerializeField]private GameObject m_Observer;
         [SerializeField]private double m_StartU;
         [SerializeField,Range(0f,1f)]private float m_MusicVolume=0.4f;
+        [Tooltip("自動再生の Timeline(クリップの並びの正本。始めの静止 → 旅 → 終わりの静止 → 突入 → 暗転)。クリップを動かす・伸ばすと再生が変わる。無い・不正なら自動再生は進まない。")]
+        [SerializeField]private UnityEngine.Timeline.TimelineAsset m_AutoplayTimeline;
+        public UnityEngine.Timeline.TimelineAsset AutoplayTimeline{get=>this.m_AutoplayTimeline;set=>this.m_AutoplayTimeline=value;}
+        private string m_TimelineError;
+        // Edit Mode の Timeline ウィンドウのスクラブ: 始める前の u(プレビューを終えたら戻す)。
+        private bool m_PreviewActive;
+        private double m_PreviewU;
 
         private CosmicHierarchyModel m_Model;
         private CosmicHierarchyState m_State;
@@ -288,7 +295,7 @@ namespace Omni.CosmicScale{
             this.WriteStaticNodes();
             // 最初(u = 0)から始めるときは始めの静止から、途中から始めるときはその位置から(速さ 0 から)動き出す。
             this.EnsureTimeline();
-            if(this.m_U<=0){this.m_Clock.Seek(0);this.m_TravelRamp=1;}
+            if(this.m_U<=0){this.m_Clock?.Seek(0);this.m_TravelRamp=1;}
             else{this.m_U=Math.Min(this.m_U,CosmicHierarchyShot.MaxU);this.SeekClock(CosmicHierarchyTimeline.SecondsAtU(this.m_U),this.m_U,double.NaN);this.m_TravelRamp=0;}
             this.Present();
             // いて座A* の空は位置が固定なので 1 回だけ描く（天の川の座標の軸の global は Apply が書いた）。
@@ -401,16 +408,18 @@ namespace Omni.CosmicScale{
         }
 
         /// <summary>
-        /// Play 中の Timeline を用意する(CosmicScale と同じ作り)。時刻は <see cref="LogicalTimelineClock"/> が持ち、
-        /// PlayableDirector(手動更新、実行時に作り Scene に保存しない)がその時刻の有効なクリップ(始めの静止・旅・終わりの静止・突入・暗転)を渡す。
+        /// Play 中の Timeline を用意する(CosmicScale と同じ作り)。クリップの並びの正本は保存した Timeline のアセット(<see cref="m_AutoplayTimeline"/>)。
+        /// 時刻は <see cref="LogicalTimelineClock"/> が持ち、Scene の PlayableDirector(手動更新)がその時刻の有効なクリップ
+        /// (始めの静止・旅・終わりの静止・突入・暗転)を渡す。アセットが無い・不正なら自動再生は進まない(エラーを 1 回出す)。
         /// </summary>
         private void EnsureTimeline(){
             if(this.m_Clock!=null&&this.m_Timeline!=null&&this.m_Timeline.Director!=null)return;
+            var driver=CosmicTimelineAsset.Use(this,this.m_AutoplayTimeline,CosmicHierarchyTimeline.TryUse,"CosmicHierarchy",ref this.m_TimelineError);
+            if(driver==null){this.m_Timeline=null;this.m_Clock=null;return;}
             double seconds=this.m_Clock!=null?this.m_Clock.Seconds:CosmicHierarchyTimeline.SecondsAtU(this.m_U);
             this.m_Clock=new LogicalTimelineClock(CosmicHierarchyTimeline.Duration,LogicalTimelineWrap.Loop){Playing=this.m_Playing};
             this.m_Clock.Seek(seconds);this.m_ClockLoops=this.m_Clock.Loops;
-            if(!this.TryGetComponent(out PlayableDirector director)){director=this.gameObject.AddComponent<PlayableDirector>();director.hideFlags=HideFlags.DontSave;}
-            this.m_Timeline=LogicalTimelineDriver.Create(director,(MonoBehaviour)this,CosmicHierarchyTimeline.Clips(),"CosmicHierarchy Autoplay");
+            this.m_Timeline=driver;
         }
 
         /// <summary>時計の今の時刻を Timeline で評価し、受け取った u・τ で書く(Play 中)。Timeline が無ければ今の値で書く。</summary>
@@ -428,6 +437,16 @@ namespace Omni.CosmicScale{
 
         void ILogicalTimelineSink.Present(in LogicalTimelineSample sample){
             if(!CosmicHierarchyTimeline.TryPhase(sample.ClipId,out CosmicHierarchyTimeline.Phase phase)){Debug.LogError("[CosmicHierarchy] unknown timeline clip: "+sample.ClipId);return;}
+            if(!Application.isPlaying){
+                // Edit Mode(Timeline ウィンドウのスクラブ): 始める前の u を覚え、プレビューを終えたら戻す(EndPreview)。
+                // 突入(全画面の光線追跡)は Play 中だけなので、突入と暗転は最後の場面(u = MaxU)で見せる。
+                if(!this.EnsureEditMode()){return;}
+                if(!this.m_PreviewActive){this.m_PreviewActive=true;this.m_PreviewU=this.m_U;}
+                this.m_Phase=phase;
+                this.m_U=phase==CosmicHierarchyTimeline.Phase.Opening?0:phase==CosmicHierarchyTimeline.Phase.Travel?CosmicHierarchyTimeline.TravelU(sample.ClipSeconds):CosmicHierarchyShot.MaxU;
+                this.Apply();
+                return;
+            }
             bool exact=this.m_Clock!=null&&this.m_Clock.Seconds==this.m_ExactSeconds;
             this.m_Phase=phase;
             switch(phase){
@@ -449,6 +468,22 @@ namespace Omni.CosmicScale{
             this.Apply();
         }
         void ILogicalTimelineSink.PresentNone(double sequenceSeconds){}
+
+        /// <summary>スクラブで書き換える部品(主カメラの姿勢と画角、階層のノード・本体・軌道線)を登録する。プレビューを終えると Timeline が元へ戻す。</summary>
+        void ILogicalTimelinePreview.GatherPreviewProperties(PlayableDirector director,UnityEngine.Timeline.IPropertyCollector driver){
+            LogicalTimelinePreview.AddLogicalTransform(driver,this.m_CameraPose);
+            if(this.m_Camera!=null){driver.AddFromComponent(this.m_Camera.gameObject,this.m_Camera);}
+            CosmicTimelineAsset.AddAll(driver,this.m_Nodes);
+            CosmicTimelineAsset.AddAll(driver,this.m_Bodies);
+            CosmicTimelineAsset.AddAll(driver,this.m_OrbitLines);
+        }
+        /// <summary>プレビューを終えたとき: u(Scene に無い値)を始める前へ戻して書き直す。</summary>
+        void ILogicalTimelinePreview.EndPreview(){
+            if(!this.m_PreviewActive){return;}
+            this.m_PreviewActive=false;
+            this.m_U=this.m_PreviewU;
+            this.Apply();
+        }
 
         /// <summary>再生位置を直接設定します（自動化・受入・シークバー）。天体の時刻 T は変えません。</summary>
         public void Seek(double u){

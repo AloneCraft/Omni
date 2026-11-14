@@ -248,6 +248,7 @@ namespace Omni.CosmicScale.Editor{
             var director=directorObject.GetComponent<CosmicScaleDirector>();if(director==null){director=directorObject.AddComponent<CosmicScaleDirector>();}
             director.Configure(cameraPose,camera);
             director.ConfigureBalls(golfPose,soccerPose,moonTerrainPose);EditorUtility.SetDirty(director);
+            CosmicScaleTimelineAuthoring.BindScale(director);
             var acceptance=directorObject.GetComponent<CosmicScalePlayerAcceptance>();if(acceptance==null){acceptance=directorObject.AddComponent<CosmicScalePlayerAcceptance>();}
             acceptance.Configure(director);EditorUtility.SetDirty(acceptance);
             ConfigureHud(scene,director);

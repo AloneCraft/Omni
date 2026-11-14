@@ -245,6 +245,7 @@ namespace Omni.CosmicScale.Editor{
             GameObject directorObject=RootObject(scene,"CosmicHierarchy Director");
             var director=directorObject.GetComponent<CosmicHierarchyDirector>();if(director==null){director=directorObject.AddComponent<CosmicHierarchyDirector>();}
             director.Configure(cameraPose,camera,nodes,bodies,lines);
+            CosmicScaleTimelineAuthoring.BindHierarchy(director);
             director.ConfigureFlybys(flybys,flybyCoronas,flybyCoronaRatios);
             Texture2D starMap=BakeStarMap(model,t);
             director.ConfigureSky(starMap);

@@ -161,6 +161,7 @@ namespace Omni.CosmicScale.Editor{
             Volume volume=H.ConfigurePostProcess(scene);
             GameObject observer=H.ConfigureObserver(scene,camera.GetComponent<RadialCamera>());
             director.ConfigurePresentation(volume,ConfigureMusic(scene),Source(scene,"CosmicEvents Effects"),Source(scene,"CosmicEvents Loop"),observer);
+            CosmicScaleTimelineAuthoring.BindEvents(director);
             EditorUtility.SetDirty(director);
             int swept=H.Sweep(world);
             RenderSettings.fog=false;RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=Color.black;

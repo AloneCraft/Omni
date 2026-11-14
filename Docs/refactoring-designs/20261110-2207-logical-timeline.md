@@ -338,7 +338,41 @@
 - 段6.4（手動操作、2026-11-11）: 手動にも粗い進行を使い、足元は「カメラが描画中のメッシュの内側へ入らない」ことで守る（詳細と計測は `Docs/Plans/SolarSystemProgressiveExploration.md` の「手動操作への拡張」）。月面の前進 30 秒で、進めた割合は従来の 8.3% から 84.4%、最長停止は 1.87 秒から 0.14 秒。計測入口 `manual-profile:<天体>[:strict]` を追加。近さと視線方向の先読みの優先度は、既存の手動の予測（今の入力が続く仮定で将来の視点を作る）のままで、新しい調整はしていない。
   - 共有 Editor の注意: Edit Mode でコンパイルを繰り返した後、SolarSystem の Scene を開いたまま Play すると、監督クラスの開始済みの印だけが残って初期化されず例外になる。Play の前に Scene を開き直す（別の Scene を開いてから戻す）。
 
+## Timeline のアセットを正本にする（2026-11-15）
+
+ユーザーの指示: Timeline のアセットそのものを正本にし、スクラブの後に元の値へ戻す。Timeline を使っている Scene と、使うべき Scene も対応する。
+判断の基準は「標準の Unity で、小さな物を小さな座標で表すときはどうするか」。標準では、動きは Timeline のクリップ（Animation のキー、Activation・Control・Audio）で作り、時刻と値の両方がアセットにある。クリップを動かせば再生が変わり、プレビューを終えれば値は元へ戻る。
+
+### 実施済み
+
+- 段 1（Core）: `LogicalKeyframeClip`／`LogicalKeyframeTrack`（double のキー）、`LogicalKeyframeSequence.TryRead`、`LogicalTimelineDriver.TryReadClips`（アセットの並びの読み出し。不正なら理由を返す）。`ILogicalTimelinePreview`（`GatherPreviewProperties` で書き換える部品を登録、`EndPreview` で Scene に無い状態を戻す。Edit Mode でグラフが壊されたときにミキサーが呼ぶ）。
+- 段 2（Moon／Moon2）: 経由点 15 個を `Timeline/MoonOrbitTour.playable` のキーフレームのクリップ 1 本のキーにした（`Docs/Plans/MoonDesign.md`）。
+- 段 3（CosmicScale・CosmicEvents・CosmicHierarchy）: 3 つとも `Timeline/<名前>Autoplay.playable` をクリップの並びの正本にし、Scene の PlayableDirector と監督クラスの `m_AutoplayTimeline` へ結ぶ。時刻 ↔ 再生位置（u・場面の位置・τ）の対応は、各台本（`CosmicScaleTimeline` など）の `TryUse` がアセットの並びから求める。アセットが無い・不正なら自動再生は進まない（エラーを 1 回。コードの並びへ戻らない）。コードの並び（`Clips()`）は、アセットを最初に作るとき（`CosmicScaleTimelineAuthoring`、`build-autoplay-timeline`。読めるアセットには触らない）だけ使う。
+  - クリップの長さの意味: CosmicScale の段は長さに対する割合（以前と同じ）。CosmicEvents の場面と CosmicHierarchy の旅・突入は実時間のまま進み、伸ばすと最後の値で止まり、縮めるとそこで切れる（標準の Animation クリップと同じ）。
+  - Edit Mode のスクラブ: 主カメラ・Radial・球（CosmicScale）、場面の根の有効化と場面の中の Logical Transform（CosmicEvents）、ノード・本体・軌道線（CosmicHierarchy）を登録する。再生位置はプレビューの前の値へ戻す（`EndPreview`）。CosmicHierarchy の突入は Play 中だけなので、スクラブでは最後の場面で見せる。
+
+### 段 4: EarthToMoon（提案、合意待ち）
+
+調査（コードで確認）:
+- Timeline（`Timeline/Journey.playable`・`LunarGate.playable`）は普通の PlayableDirector で再生している。カメラは `PoseBakeTrack` のクリップ 1 本（120 Hz の Logical の raw のサンプル）、乗り物は `JourneyRides.asset`、字幕の章は `EarthToMoonPresentationTrack` のクリップ 11 本、音は Audio トラック。
+- 字幕のクリップは飾りで（ミキサーは空）、HUD は章の定義 `EarthToMoonDefinition.IndexAt`（コードの章の時刻 `EarthToMoonRideModel.ChapterTimes`）から字幕を引く。クリップを動かしても字幕は変わらない。
+- カメラの動きは、通過点の補間ではなく、`EarthToMoonRideModel.Evaluate` の式（動く船から地球・月を向く、水平線の見下ろし角、扉の開閉と同期）。標準の Unity なら、制約や Cinemachine で組んだリグの動きを Animation クリップへ焼き込んだもの（Recorder の録画）に当たる。焼き込み（PoseBake）は既に時刻と値の両方がアセットにある。
+- ずれている所: 焼き込みが使えない間の代わり（`ApplyTimelineFallbackWhenBakeUnavailable`）、自由視点からの戻り、地形の先読みが、焼き込みではなくコードの式（`EarthToMoonDefinition.Sample`）を読む。
+
+提案（基準から）:
+1. 字幕の章: 章のクリップに章番号を持たせ、HUD はその時刻の有効な章のクリップから字幕を引く（クリップを動かすと字幕の時刻が変わる）。`EarthToMoonDefinition` の章の時刻（`m_Shots`）は使わない。
+2. カメラと乗り物: 焼き込みのアセットを正本にする（標準の録画したクリップと同じ）。代わり・戻り・先読みも焼き込みを読み、コードの式を直接読まない。式（`EarthToMoonRideModel`）は焼き込みを作る道具（リグ）のまま。焼き込みが古い（式と食い違う）ことは今の検証値（hash）で知らせる。
+3. カメラを通過点のキーにはしない（計画の当初の案から変更）。式が動く船や扉と連動しているため、通過点の補間に置き換えると見た目が変わる。
+4. スクラブ: 字幕の HUD と乗り物の部品を `ILogicalTimelinePreview` で登録する（カメラは `PoseBakeTrack` が登録済み）。
+
+### 段 5: Asteria（提案、合意待ち）
+
+調査: 物語は `AsteriaStoryTimeline`（639 秒、ショット 30 本余り）のコードの表で、Timeline のアセットは無い。時計は語り（声の音）の時計。ショットは、開始と終了、カメラと注視点の始点と終点（惑星の緯度経度・船の局所・月の局所などの種類つき）、視野角とズーム、主星の時刻、向き直り、動く区間、着陸艇の扱いを持つ。
+
+提案（基準から）: 標準の Cinemachine のショットのクリップと同じく、ショット 1 本を Timeline のクリップ 1 本（`AsteriaShotClip`。上の値をクリップのアセットに持ち、Inspector で直せる）にする。クリップの開始と長さがショットの開始と終了。声と BGM は Audio トラックへ移す（時計は Timeline の時刻）。点を世界の座標へ解く式と着陸艇の動きは今のまま監督クラス（リグ）が持つ。既定の表はアセットを最初に作るときだけ使う。
+
 ## 合意状態
 
 - 2026-11-10: 設計書を作成。画角は同じトラックで扱う（ユーザー決定）。ユーザーが合意し、段3へ進む。
 - 2026-11-11: 「全デモへの拡張」を追記。合意待ち。
+- 2026-11-15: 「Timeline のアセットを正本にする」を追記。段 1〜3 を実施。段 4・段 5 の提案は合意待ち。

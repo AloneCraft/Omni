@@ -41,8 +41,13 @@ namespace Omni.Sequencer.Path{
     public class LogicalTimelineMixerBehaviour:PlayableBehaviour{
         /// <summary>直近に受け手へ渡したクリップ(診断・テスト用)。無ければ null。</summary>
         public string LastClipId{get;private set;}
+        // 最後に評価した結び先(グラフが壊されたときにプレビューの終わりを知らせる)。
+        private object m_Bound;
+
+        public override void OnPlayableDestroy(Playable playable){var bound=this.m_Bound;this.m_Bound=null;LogicalTimelinePreview.End(bound);}
 
         public override void ProcessFrame(Playable playable,FrameData info,object playerData){
+            this.m_Bound=playerData;
             var sink=playerData as ILogicalTimelineSink;
             int count=playable.GetInputCount();
             float best=0;LogicalTimelineClipBehaviour chosen=null;double clipSeconds=0;

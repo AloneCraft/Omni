@@ -461,6 +461,8 @@ namespace Omni.Moon{
             RadialCamera camera=this.radial!=null?this.radial:this.GetComponent<RadialCamera>();
             if(camera!=null){driver.AddFromComponent(camera.gameObject,camera);}
         }
+        // 周回は Scene に無い状態をスクラブで変えない(時刻から毎回求める)ので、戻す物は無い。
+        void ILogicalTimelinePreview.EndPreview(){}
 
         /// <summary>
         /// カメラのアンチエイリアス(後処理)。月は黒い背景に浮かぶので、縁のジャギーが目立つ。他のデモ(CosmicScale・SolarSystem・EarthToMoon)と同じ SMAA を既定にする。

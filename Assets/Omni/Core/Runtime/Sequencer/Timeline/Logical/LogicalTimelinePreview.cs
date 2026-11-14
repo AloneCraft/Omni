@@ -13,6 +13,11 @@ namespace Omni.Sequencer.Path{
     public interface ILogicalTimelinePreview{
         /// <summary>プレビューで書き換える部品を <paramref name="driver"/> へ登録する(例: <c>driver.AddFromComponent(gameObject, component)</c>)。</summary>
         void GatherPreviewProperties(PlayableDirector director,IPropertyCollector driver);
+        /// <summary>
+        /// Edit Mode で Timeline のグラフが壊されたとき(プレビューを終えた・グラフを作り直した)に呼ぶ。登録した値は Timeline が戻すので、
+        /// 受け手は自分の中の状態(再生位置など、Scene に無い値)を、プレビューの前へ戻す。Play 中は呼ばない。
+        /// </summary>
+        void EndPreview();
     }
 
     /// <summary>トラックの <c>GatherProperties</c> から、結び先の受け手へ登録を頼む。</summary>
@@ -24,6 +29,12 @@ namespace Omni.Sequencer.Path{
         public static void Gather(TrackAsset track,PlayableDirector director,IPropertyCollector driver){
             if(track==null||director==null||driver==null){return;}
             if(director.GetGenericBinding(track) is ILogicalTimelinePreview preview){preview.GatherPreviewProperties(director,driver);}
+        }
+
+        /// <summary>トラックのミキサーが壊されたとき(Edit Mode だけ)、結び先へプレビューの終わりを知らせる。</summary>
+        public static void End(object bound){
+            if(Application.isPlaying){return;}
+            if(bound is ILogicalTimelinePreview preview&&(!(bound is Object unityObject)||unityObject!=null)){preview.EndPreview();}
         }
 
         /// <summary>

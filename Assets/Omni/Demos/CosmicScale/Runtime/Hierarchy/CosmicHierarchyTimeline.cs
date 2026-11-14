@@ -12,6 +12,12 @@ namespace Omni.CosmicScale{
     /// そのため u と τ は時刻だけで決まり、フレーム時間に依存しない(通しで着いても Seek で飛んでも同じ)。
     /// </para>
     /// <para>
+    /// クリップの並び(開始と長さ)の正本は、Timeline のアセット(<c>Timeline/CosmicHierarchyAutoplay.playable</c>)。監督クラスが <see cref="TryUse"/> で
+    /// アセットの並びを使わせ、以後の時刻 ↔ u・τ の対応はその並びから求める。旅と突入のクリップの中は表の時刻のまま進む
+    /// (標準の Animation クリップと同じ。クリップを表より長くすると最後の値で止まり、短くするとそこで切れて次のクリップの値になる)。クリップの間の隙間は前の段階の終わりのまま。
+    /// コードの並び(<see cref="Clips"/>)は、アセットを最初に作るときと、まだアセットを読んでいないとき(テスト)の既定。
+    /// </para>
+    /// <para>
     /// 天体の時刻 T はこの台本に入れない。T は監督クラスが今までどおり毎フレーム積み上げ、Seek でも変えない
     /// (受入の撮影が「T を固定してから Seek する」手順のため。2026-11-11 のユーザー判断)。
     /// </para>
@@ -22,27 +28,58 @@ namespace Omni.CosmicScale{
         public const double StepSeconds=1.0/240;
         private static double[] s_TravelU,s_PlungeTau;
         private static double s_TravelSeconds,s_PlungeSeconds;
+        // 今の並び(旅・終わりの静止・突入・暗転のクリップの開始と、旅・突入・暗転の長さ、全体の長さ)。s_Layout が false の間はコードの並び。
+        private static bool s_Layout;
+        private static double s_TravelStart,s_TravelClip,s_HoldStart,s_PlungeStart,s_PlungeClip,s_BlackStart,s_BlackClip,s_Duration;
 
-        /// <summary>旅が u = 0 から動き始める時刻(始めの静止の終わり)。</summary>
-        public static double TravelStart=>CosmicHierarchyDirector.OpeningHoldSeconds;
-        /// <summary>旅の長さ(u = 0 から MaxU に着くまで)。</summary>
+        /// <summary>旅が u = 0 から動き始める時刻(旅のクリップの開始)。</summary>
+        public static double TravelStart{get{EnsureLayout();return s_TravelStart;}}
+        /// <summary>表の旅の長さ(u = 0 から MaxU に着くまで)。クリップの長さとは別。</summary>
         public static double TravelSeconds{get{EnsureTables();return s_TravelSeconds;}}
         /// <summary>終わりの静止(最後の場面で止まって突入を待つ)の始まり。</summary>
-        public static double HoldStart=>TravelStart+TravelSeconds;
-        public static double PlungeStart=>HoldStart+CosmicHierarchyDirector.EndingHoldSeconds;
-        /// <summary>突入の長さ(τ = 0 から終わりまで)。</summary>
+        public static double HoldStart{get{EnsureLayout();return s_HoldStart;}}
+        public static double PlungeStart{get{EnsureLayout();return s_PlungeStart;}}
+        /// <summary>表の突入の長さ(τ = 0 から終わりまで)。クリップの長さとは別。</summary>
         public static double PlungeSeconds{get{EnsureTables();return s_PlungeSeconds;}}
-        public static double BlackStart=>PlungeStart+PlungeSeconds;
-        /// <summary>1周の長さ。暗転の後は最初へ戻る(次の周回)。</summary>
-        public static double Duration=>BlackStart+CosmicHierarchyDirector.PlungeBlackSeconds;
+        public static double BlackStart{get{EnsureLayout();return s_BlackStart;}}
+        /// <summary>1周の長さ(最後のクリップの終わり)。暗転の後は最初へ戻る(次の周回)。</summary>
+        public static double Duration{get{EnsureLayout();return s_Duration;}}
 
-        public static List<LogicalTimelineClipSpec> Clips()=>new List<LogicalTimelineClipSpec>{
-            new LogicalTimelineClipSpec(OpeningId,0,TravelStart),
-            new LogicalTimelineClipSpec(TravelId,TravelStart,TravelSeconds),
-            new LogicalTimelineClipSpec(HoldId,HoldStart,CosmicHierarchyDirector.EndingHoldSeconds),
-            new LogicalTimelineClipSpec(PlungeId,PlungeStart,PlungeSeconds),
-            new LogicalTimelineClipSpec(BlackId,BlackStart,CosmicHierarchyDirector.PlungeBlackSeconds),
-        };
+        /// <summary>コードの並び(既定)。アセットを最初に作るとき(CosmicScaleTimelineAuthoring)に使う。</summary>
+        public static List<LogicalTimelineClipSpec> Clips(){
+            double travel=CosmicHierarchyDirector.OpeningHoldSeconds,hold=travel+TravelSeconds,plunge=hold+CosmicHierarchyDirector.EndingHoldSeconds,black=plunge+PlungeSeconds;
+            return new List<LogicalTimelineClipSpec>{
+                new LogicalTimelineClipSpec(OpeningId,0,travel),
+                new LogicalTimelineClipSpec(TravelId,travel,TravelSeconds),
+                new LogicalTimelineClipSpec(HoldId,hold,CosmicHierarchyDirector.EndingHoldSeconds),
+                new LogicalTimelineClipSpec(PlungeId,plunge,PlungeSeconds),
+                new LogicalTimelineClipSpec(BlackId,black,CosmicHierarchyDirector.PlungeBlackSeconds),
+            };
+        }
+
+        /// <summary>
+        /// アセットから読んだ並び(<see cref="LogicalTimelineDriver.TryReadClips"/>)を使う。始めの静止・旅・終わりの静止・突入・暗転がちょうど 1 本ずつ、
+        /// この順に並ぶこと。外れたら false と理由を返し、今の並びは変えない。
+        /// </summary>
+        public static bool TryUse(IReadOnlyList<LogicalTimelineClipSpec> clips,out string error){
+            if(clips==null){error="The clips are missing.";return false;}
+            string[] order={OpeningId,TravelId,HoldId,PlungeId,BlackId};
+            var found=new LogicalTimelineClipSpec?[order.Length];double end=0;
+            foreach(var clip in clips){
+                int i=Array.IndexOf(order,clip.ClipId);
+                if(i<0){error="Unknown clip: "+clip.ClipId;return false;}
+                if(found[i].HasValue){error="Two clips for "+clip.ClipId;return false;}
+                found[i]=clip;end=Math.Max(end,clip.Start+clip.Duration);
+            }
+            for(int i=0;i<order.Length;i++){
+                if(!found[i].HasValue){error="The clip "+order[i]+" is missing.";return false;}
+                if(i>0&&found[i].Value.Start<found[i-1].Value.Start+found[i-1].Value.Duration-1e-9){error="The clip "+order[i]+" starts before "+order[i-1]+" ends.";return false;}
+            }
+            s_TravelStart=found[1].Value.Start;s_TravelClip=found[1].Value.Duration;s_HoldStart=found[2].Value.Start;
+            s_PlungeStart=found[3].Value.Start;s_PlungeClip=found[3].Value.Duration;s_BlackStart=found[4].Value.Start;s_BlackClip=found[4].Value.Duration;
+            s_Duration=end;s_Layout=true;
+            error=null;return true;
+        }
 
         /// <summary>旅の中の経過秒 → u。</summary>
         public static double TravelU(double seconds){EnsureTables();return Lookup(s_TravelU,seconds,CosmicHierarchyShot.MaxU);}
@@ -53,16 +90,19 @@ namespace Omni.CosmicScale{
         public static double SecondsAtU(double u){
             if(!double.IsFinite(u))throw new ArgumentOutOfRangeException(nameof(u));
             EnsureTables();
-            if(u<=0)return TravelStart;
-            if(u>=CosmicHierarchyShot.MaxU)return HoldStart;
-            return TravelStart+Inverse(s_TravelU,u,s_TravelSeconds);
+            EnsureLayout();
+            if(u<=0)return s_TravelStart;
+            if(u>=CosmicHierarchyShot.MaxU)return s_HoldStart;
+            // 旅のクリップが表より短いときは、クリップの終わりの直前まで(その先の u は再生では通らない)。
+            return s_TravelStart+Math.Min(Inverse(s_TravelU,u,s_TravelSeconds),Math.Max(0,s_TravelClip-1e-6));
         }
         /// <summary>τ → 時刻(突入の中)。</summary>
         public static double SecondsAtTau(double tau){
             if(!double.IsFinite(tau))throw new ArgumentOutOfRangeException(nameof(tau));
             EnsureTables();
-            if(tau<=0)return PlungeStart;
-            return PlungeStart+Inverse(s_PlungeTau,Math.Min(tau,CosmicPlungeTrajectory.Default.Duration),s_PlungeSeconds);
+            EnsureLayout();
+            if(tau<=0)return s_PlungeStart;
+            return s_PlungeStart+Math.Min(Inverse(s_PlungeTau,Math.Min(tau,CosmicPlungeTrajectory.Default.Duration),s_PlungeSeconds),Math.Max(0,s_PlungeClip-1e-6));
         }
 
         /// <summary>時刻の段階。</summary>
@@ -79,16 +119,20 @@ namespace Omni.CosmicScale{
             }
         }
 
-        /// <summary>時刻(1周の中) → 段階・u・τ・暗転の経過秒。Timeline を通さない同じ式。</summary>
+        /// <summary>
+        /// 時刻(1周の中) → 段階・u・τ・暗転の経過秒(今の並び)。Timeline を通さない同じ式。
+        /// クリップの間の隙間は前の段階の終わりのまま(旅の後は u = 旅のクリップの終わりの値、突入の後は τ = 突入のクリップの終わりの値)。
+        /// </summary>
         public static Phase Evaluate(double seconds,out double u,out double tau,out double black){
             if(!double.IsFinite(seconds))throw new ArgumentOutOfRangeException(nameof(seconds));
+            EnsureLayout();
             u=0;tau=0;black=0;
-            if(seconds<TravelStart)return Phase.Opening;
-            if(seconds<HoldStart){u=TravelU(seconds-TravelStart);return Phase.Travel;}
+            if(seconds<s_TravelStart)return Phase.Opening;
+            if(seconds<s_HoldStart){u=TravelU(Math.Min(seconds-s_TravelStart,s_TravelClip));return Phase.Travel;}
             u=CosmicHierarchyShot.MaxU;
-            if(seconds<PlungeStart)return Phase.Hold;
-            if(seconds<BlackStart){tau=PlungeTau(seconds-PlungeStart);return Phase.Plunge;}
-            tau=CosmicPlungeTrajectory.Default.Duration;black=Math.Min(seconds-BlackStart,CosmicHierarchyDirector.PlungeBlackSeconds);
+            if(seconds<s_PlungeStart)return Phase.Hold;
+            if(seconds<s_BlackStart){tau=PlungeTau(Math.Min(seconds-s_PlungeStart,s_PlungeClip));return Phase.Plunge;}
+            tau=PlungeTau(s_PlungeClip);black=Math.Min(seconds-s_BlackStart,s_BlackClip);
             return Phase.Black;
         }
 
@@ -107,6 +151,11 @@ namespace Omni.CosmicScale{
             double span=table[hi]-table[lo];
             double f=span>0?(value-table[lo])/span:0;
             return Math.Min(total,(lo+f)*StepSeconds);
+        }
+
+        private static void EnsureLayout(){
+            if(s_Layout)return;
+            if(!TryUse(Clips(),out string error))throw new InvalidOperationException("The default CosmicHierarchy clips are invalid: "+error);
         }
 
         private static void EnsureTables(){

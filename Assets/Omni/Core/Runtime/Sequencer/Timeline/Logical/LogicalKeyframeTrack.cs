@@ -23,7 +23,13 @@ namespace Omni.Sequencer.Path{
 
     /// <summary>有効なクリップがあれば、シーケンスの時刻を受け手へ渡す。</summary>
     public class LogicalKeyframeMixerBehaviour:PlayableBehaviour{
+        // 最後に評価した結び先(グラフが壊されたときにプレビューの終わりを知らせる)。
+        private object m_Bound;
+
+        public override void OnPlayableDestroy(Playable playable){var bound=this.m_Bound;this.m_Bound=null;LogicalTimelinePreview.End(bound);}
+
         public override void ProcessFrame(Playable playable,FrameData info,object playerData){
+            this.m_Bound=playerData;
             if(!(playerData is ILogicalKeyframeSink sink)){return;}
             double sequence=playable.GetGraph().GetRootPlayable(0).GetTime();
             bool active=false;

@@ -96,10 +96,12 @@ namespace Omni.CosmicScale.Editor{
 
         internal static string Execute(string text){
             if(text=="build"){return CosmicScaleSceneBuilder.Build();}
-            // 自動再生の Timeline をデザイン時のアセットとして保存し、Scene の PlayableDirector へ設定する(Edit Mode、Scene を開いて実行)。
+            // 3 つの Scene(CosmicScale・CosmicEvents・CosmicHierarchy)の自動再生の Timeline のアセット(並びの正本)を用意し、PlayableDirector へ結ぶ。
+            // 読めるアセットの中身には触らない(無い・不正なときだけ既定の並びで作る)。Edit Mode で実行。
             if(text=="build-autoplay-timeline"){return CosmicScaleTimelineAuthoring.Build();}
-            // Edit Mode で Timeline を指定の秒で評価する(スクラブの確認)。
+            // Edit Mode で開いている Scene の Timeline を指定の秒で評価する(スクラブの確認)。end でプレビューを終える(位置がスクラブの前へ戻る)。
             if(text.StartsWith("autoplay-timeline-scrub:",StringComparison.Ordinal)){return CosmicScaleTimelineAuthoring.Scrub(Number(text.Substring("autoplay-timeline-scrub:".Length)));}
+            if(text=="autoplay-timeline-scrub-end"){return CosmicScaleTimelineAuthoring.EndScrub();}
             if(text=="build-windows"){return CosmicScalePlayerBuilder.BuildWindows();}
             if(text=="build-webgpu"){return CosmicScalePlayerBuilder.BuildWebGpu();}
             if(text=="target:webgl"||text=="target:windows"){

@@ -20,7 +20,7 @@ namespace Omni.CosmicScale{
     /// </summary>
     [ExecuteAlways]
     [DefaultExecutionOrder(-100)]
-    public sealed class CosmicScaleDirector:MonoBehaviour,ICosmicEditModeAnimated,ILogicalTimelineSink,ILogicalPathGate{
+    public sealed class CosmicScaleDirector:MonoBehaviour,ICosmicEditModeAnimated,ILogicalTimelineSink,ILogicalPathGate,ILogicalTimelinePreview{
         public const string StartArgument="cosmic-u=",AutoplayArgument="cosmic-autoplay=",WipeArgument="cosmic-wipe=",DebugArgument="cosmic-debug=",HideArgument="cosmic-hide=",GasMapsArgument="cosmic-gasmaps=";
         /// <summary>自動再生の1段あたりの秒数。ナレーション（Audio/Voice、話す速さ 1.0）の最長の台詞が段の中に収まる長さ（2026-10-21 に 6.0 → 7.0。台詞を速めて収めると画面と合わなかった）。</summary>
         public const double SegmentSeconds=7.0;
@@ -71,8 +71,12 @@ namespace Omni.CosmicScale{
         // Play 中の再生位置の正本(Timeline の時刻)。u はこの時刻から CosmicScaleTimeline で求める。Edit Mode では使わない。
         private LogicalTimelineClock m_Clock;
         private LogicalTimelineDriver m_Timeline;
-        [Tooltip("自動再生の Timeline(デザイン時に保存した見本。CosmicScaleAutomation の build-autoplay-timeline が作る)。台本(CosmicScaleTimeline)と同じ並びのときだけ使う。")]
+        [Tooltip("自動再生の Timeline(クリップの並びの正本。始めの静止 → 各段 → 終わりの静止)。クリップを動かす・伸ばすと再生が変わる。無い・不正なら自動再生は進まない。")]
         [SerializeField] private UnityEngine.Timeline.TimelineAsset m_AutoplayTimeline;
+        private string m_TimelineError;
+        // Edit Mode の Timeline ウィンドウのスクラブ: 始める前の u(プレビューを終えたら戻す)。
+        private bool m_PreviewActive;
+        private double m_PreviewU;
         public UnityEngine.Timeline.TimelineAsset AutoplayTimeline{get=>this.m_AutoplayTimeline;set=>this.m_AutoplayTimeline=value;}
         private readonly CosmicDragScrub m_Drag=new CosmicDragScrub();
         private bool m_DragByTouch;
@@ -148,29 +152,24 @@ namespace Omni.CosmicScale{
             this.m_Started=true;
             // 最初(u = 0)から始めるときは始めの静止から、途中から始めるときはその位置からすぐ進む(以前の m_Hold と同じ)。
             this.EnsureTimeline();
-            this.m_Clock.Seek(this.m_U<=0?0:CosmicScaleTimeline.SecondsAt(this.m_U));
+            this.m_Clock?.Seek(this.m_U<=0?0:CosmicScaleTimeline.SecondsAt(this.m_U));
             this.Present();
         }
 
         /// <summary>
-        /// Play 中の Timeline を用意する。時刻は <see cref="LogicalTimelineClock"/> が持ち、PlayableDirector(手動更新)は
-        /// クリップを並べる殻として、その時刻の有効なクリップを <see cref="Present(in LogicalTimelineSample)"/> へ渡す。
-        /// Director と Timeline は実行時に作り、Scene へ保存しない。
+        /// Play 中の Timeline を用意する。クリップの並びの正本は保存した Timeline のアセット(<see cref="m_AutoplayTimeline"/>)で、
+        /// 時刻 ↔ u の対応(<see cref="CosmicScaleTimeline"/>)もその並びから求める。時刻は <see cref="LogicalTimelineClock"/> が持ち、
+        /// Scene の PlayableDirector(手動更新)がその時刻の有効なクリップを <see cref="Present(in LogicalTimelineSample)"/> へ渡す。
+        /// アセットが無い・不正なら自動再生は進まない(エラーを 1 回出す)。
         /// </summary>
         private void EnsureTimeline(){
             if(this.m_Clock!=null&&this.m_Timeline!=null&&this.m_Timeline.Director!=null)return;
+            var driver=CosmicTimelineAsset.Use(this,this.m_AutoplayTimeline,CosmicScaleTimeline.TryUse,"CosmicScale",ref this.m_TimelineError);
+            if(driver==null){this.m_Timeline=null;this.m_Clock=null;return;}
             double seconds=this.m_Clock!=null?this.m_Clock.Seconds:CosmicScaleTimeline.SecondsAt(this.m_U);
             this.m_Clock=new LogicalTimelineClock(CosmicScaleTimeline.Duration,LogicalTimelineWrap.Loop){Playing=this.m_Playing};
             this.m_Clock.Seek(seconds);
-            if(!this.TryGetComponent(out PlayableDirector director)){director=this.gameObject.AddComponent<PlayableDirector>();director.hideFlags=HideFlags.DontSave;}
-            // デザイン時に保存した Timeline(Timeline ウィンドウで並びを見る・スクラブする見本)があり、台本と同じ並びならそれを使う。
-            // 時刻の正本は台本(CosmicScaleTimeline)。アセットのクリップを動かしても再生は変わらないので、食い違ったら知らせて実行時に組む。
-            var clips=CosmicScaleTimeline.Clips();
-            if(this.m_AutoplayTimeline!=null){
-                if(LogicalTimelineDriver.Matches(this.m_AutoplayTimeline,clips,out string difference)){this.m_Timeline=LogicalTimelineDriver.Use(director,this.m_AutoplayTimeline,this);return;}
-                Debug.LogWarning("[CosmicScale] Autoplay timeline asset does not match the script (CosmicScaleTimeline); using a runtime timeline. Rebuild it with 'build-autoplay-timeline'. "+difference,this.m_AutoplayTimeline);
-            }
-            this.m_Timeline=LogicalTimelineDriver.Create(director,(MonoBehaviour)this,clips,"CosmicScale Autoplay");
+            this.m_Timeline=driver;
         }
 
         /// <summary>時計の今の時刻を Timeline で評価し、受け取った u で書く。</summary>
@@ -182,10 +181,32 @@ namespace Omni.CosmicScale{
         /// <summary>Timeline の有効なクリップの時刻から u を求めて書く(書き手は今までどおり <see cref="Apply"/>)。</summary>
         void ILogicalTimelineSink.Present(in LogicalTimelineSample sample){
             if(!CosmicScaleTimeline.TryU(in sample,out double u)){Debug.LogError("[CosmicScale] unknown timeline clip: "+sample.ClipId);return;}
+            if(!Application.isPlaying){
+                // Edit Mode(Timeline ウィンドウのスクラブ): 始める前の u を覚え、プレビューを終えたら戻す(EndPreview)。
+                if(!this.EnsureEditMode()){return;}
+                if(!this.m_PreviewActive){this.m_PreviewActive=true;this.m_PreviewU=this.m_U;}
+            }
             this.m_U=u;
             this.Apply();
         }
         void ILogicalTimelineSink.PresentNone(double sequenceSeconds){}
+
+        /// <summary>スクラブで書き換える部品(主カメラの姿勢・画角・Radial の near と far、月と 2 つのボール)を登録する。プレビューを終えると Timeline が元へ戻す。</summary>
+        void ILogicalTimelinePreview.GatherPreviewProperties(PlayableDirector director,UnityEngine.Timeline.IPropertyCollector driver){
+            LogicalTimelinePreview.AddLogicalTransform(driver,this.m_CameraPose);
+            if(this.m_Camera!=null){
+                driver.AddFromComponent(this.m_Camera.gameObject,this.m_Camera);
+                if(this.m_Camera.TryGetComponent(out RadialCamera radial)){driver.AddFromComponent(radial.gameObject,radial);}
+            }
+            CosmicTimelineAsset.AddAll(driver,new[]{this.m_GolfBall,this.m_SoccerBall,this.m_MoonTerrain});
+        }
+        /// <summary>プレビューを終えたとき: u(Scene に無い値)を始める前へ戻して書き直す(shader の global も前の段へ戻る)。</summary>
+        void ILogicalTimelinePreview.EndPreview(){
+            if(!this.m_PreviewActive){return;}
+            this.m_PreviewActive=false;
+            this.m_U=this.m_PreviewU;
+            this.Apply();
+        }
 
         /// <summary>再生位置 u を時刻の操作(ドラッグ・勢い・目標の段・ホイール・Seek)で動かし、時計をその時刻へ移す。</summary>
         private void SetU(double u){

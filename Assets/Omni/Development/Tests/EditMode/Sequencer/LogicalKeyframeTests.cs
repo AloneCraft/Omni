@@ -106,11 +106,41 @@ namespace Omni.Sequencer.Tests{
         }
 
         private sealed class PreviewSink:MonoBehaviour,ILogicalKeyframeSink,ILogicalTimelineSink,ILogicalTimelinePreview{
-            public void PresentKeyframes(double sequenceSeconds){}
-            public void PresentNoKeyframes(double sequenceSeconds){}
-            public void Present(in LogicalTimelineSample sample){}
-            public void PresentNone(double sequenceSeconds){}
+            public int Presented;
+            public void PresentKeyframes(double sequenceSeconds){this.Presented++;}
+            public void PresentNoKeyframes(double sequenceSeconds){this.Presented++;}
+            public void Present(in LogicalTimelineSample sample){this.Presented++;}
+            public void PresentNone(double sequenceSeconds){this.Presented++;}
             public void GatherPreviewProperties(PlayableDirector director,IPropertyCollector driver){driver.AddFromComponent(this.gameObject,this.transform);}
+            public int Ended;
+            public void EndPreview(){this.Ended++;}
+        }
+
+        // Edit Mode でプレビューを終える(Timeline ウィンドウと同じく Stop の後に ProcessPendingGraphChanges でグラフを壊す)と、
+        // 結び先に終わりを知らせる(Scene に無い状態を受け手が戻すため)。Stop だけではグラフは後で壊れる。
+        [Test]public void DestroyingTheEditModeGraphEndsThePreview(){
+            var go=new GameObject("preview-end"){hideFlags=HideFlags.HideAndDontSave};
+            var asset=ScriptableObject.CreateInstance<TimelineAsset>();
+            try{
+                var director=go.AddComponent<PlayableDirector>();var sink=go.AddComponent<PreviewSink>();
+                var logical=LogicalTimelineDriver.AddClips(asset,new[]{new LogicalTimelineClipSpec("a",0,1)});
+                var keyframes=asset.CreateTrack<LogicalKeyframeTrack>(null,"keys");
+                var clip=keyframes.CreateClip<LogicalKeyframeClip>();
+                ((LogicalKeyframeClip)clip.asset).SetKeys(new[]{"x"},new[]{new LogicalKeyframe(0,"a",0),new LogicalKeyframe(1,"b",1)});
+                clip.start=0;clip.duration=1;
+                director.playableAsset=asset;director.SetGenericBinding(logical,sink);director.SetGenericBinding(keyframes,sink);
+                director.RebuildGraph();director.time=0.5;director.Evaluate();
+                Assert.That(sink.Presented,Is.EqualTo(2),"both mixers evaluated the bound sink");
+                Assert.That(sink.Ended,Is.EqualTo(0));
+                // ProcessPendingGraphChanges は Timeline の Editor だけに公開されているので、リフレクションで呼ぶ。
+                var process=typeof(PlayableDirector).GetMethod("ProcessPendingGraphChanges",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.NonPublic);
+                Assert.That(process,Is.Not.Null,"PlayableDirector.ProcessPendingGraphChanges");
+                director.Stop();process.Invoke(director,null);
+                Assert.That(sink.Ended,Is.EqualTo(2),"both mixers report the end of the preview");
+            }finally{
+                foreach(var output in asset.GetOutputTracks()){foreach(var c in output.GetClips()){Object.DestroyImmediate(c.asset);}Object.DestroyImmediate(output);}
+                Object.DestroyImmediate(asset);Object.DestroyImmediate(go);
+            }
         }
 
         [Test]public void TracksAskTheBoundSinkWhatPreviewChanges(){

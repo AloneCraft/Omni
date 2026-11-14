@@ -21,7 +21,7 @@ namespace Omni.CosmicScale{
     /// </summary>
     [ExecuteAlways]
     [DefaultExecutionOrder(-100)]
-    public sealed class CosmicEventsDirector:MonoBehaviour,ICosmicEditModeAnimated,ILogicalTimelineSink{
+    public sealed class CosmicEventsDirector:MonoBehaviour,ICosmicEditModeAnimated,ILogicalTimelineSink,ILogicalTimelinePreview{
         public const string StartArgument="cosmic-event=";
         /// <summary>場面の境目の暗転の長さ（実時間の秒、境目の前後それぞれ）と、始めと終わりの静止の長さ。</summary>
         public const double FadeSeconds=0.7,OpeningHoldSeconds=3.0,EndingHoldSeconds=6.0;
@@ -49,6 +49,13 @@ namespace Omni.CosmicScale{
         [SerializeField]private double m_StartPosition;
         [SerializeField,Range(0f,1f)]private float m_MusicVolume=0.4f;
         [SerializeField,Range(0f,1f)]private float m_EffectsVolume=0.8f;
+        [Tooltip("自動再生の Timeline(クリップの並びの正本。始めの静止 → 各場面 → 終わりの静止)。クリップを動かす・伸ばすと再生が変わる。無い・不正なら自動再生は進まない。")]
+        [SerializeField]private UnityEngine.Timeline.TimelineAsset m_AutoplayTimeline;
+        public UnityEngine.Timeline.TimelineAsset AutoplayTimeline{get=>this.m_AutoplayTimeline;set=>this.m_AutoplayTimeline=value;}
+        private string m_TimelineError;
+        // Edit Mode の Timeline ウィンドウのスクラブ: 始める前の位置(プレビューを終えたら戻す)。
+        private bool m_PreviewActive;
+        private double m_PreviewPosition;
 
         private readonly Vector4[] m_GlobalState=new Vector4[CosmicScaleDirector.MaxBodies];
         private readonly CosmicEventContext m_Context=new CosmicEventContext();
@@ -126,21 +133,23 @@ namespace Omni.CosmicScale{
             this.m_Started=true;
             // 最初(位置 0)から始めるときは始めの静止から、途中から始めるときはその位置からすぐ進む。
             this.EnsureTimeline();
-            this.m_Clock.Seek(this.m_Position<=0?0:CosmicEventsTimeline.SecondsAt(this.m_Position));
+            this.m_Clock?.Seek(this.m_Position<=0?0:CosmicEventsTimeline.SecondsAt(this.m_Position));
             this.Present();
         }
 
         /// <summary>
-        /// Play 中の Timeline を用意する(CosmicScale と同じ作り)。時刻は <see cref="LogicalTimelineClock"/> が持ち、
-        /// PlayableDirector(手動更新、実行時に作り Scene に保存しない)がその時刻の有効な場面のクリップを渡す。
+        /// Play 中の Timeline を用意する(CosmicScale と同じ作り)。クリップの並びの正本は保存した Timeline のアセット(<see cref="m_AutoplayTimeline"/>)。
+        /// 時刻は <see cref="LogicalTimelineClock"/> が持ち、Scene の PlayableDirector(手動更新)がその時刻の有効な場面のクリップを渡す。
+        /// アセットが無い・不正なら自動再生は進まない(エラーを 1 回出す)。
         /// </summary>
         private void EnsureTimeline(){
             if(this.m_Clock!=null&&this.m_Timeline!=null&&this.m_Timeline.Director!=null)return;
+            var driver=CosmicTimelineAsset.Use(this,this.m_AutoplayTimeline,CosmicEventsTimeline.TryUse,"CosmicEvents",ref this.m_TimelineError);
+            if(driver==null){this.m_Timeline=null;this.m_Clock=null;return;}
             double seconds=this.m_Clock!=null?this.m_Clock.Seconds:CosmicEventsTimeline.SecondsAt(this.m_Position);
             this.m_Clock=new LogicalTimelineClock(CosmicEventsTimeline.Duration,LogicalTimelineWrap.Loop){Playing=this.m_Playing};
             this.m_Clock.Seek(seconds);this.m_ClockLoops=this.m_Clock.Loops;
-            if(!this.TryGetComponent(out PlayableDirector director)){director=this.gameObject.AddComponent<PlayableDirector>();director.hideFlags=HideFlags.DontSave;}
-            this.m_Timeline=LogicalTimelineDriver.Create(director,(MonoBehaviour)this,CosmicEventsTimeline.Clips(),"CosmicEvents Autoplay");
+            this.m_Timeline=driver;
         }
 
         /// <summary>時計の今の時刻を Timeline で評価し、受け取った位置で書く。</summary>
@@ -151,10 +160,36 @@ namespace Omni.CosmicScale{
 
         void ILogicalTimelineSink.Present(in LogicalTimelineSample sample){
             if(!CosmicEventsTimeline.TryPosition(in sample,out double position)){Debug.LogError("[CosmicEvents] unknown timeline clip: "+sample.ClipId);return;}
+            if(!Application.isPlaying){
+                // Edit Mode(Timeline ウィンドウのスクラブ): 始める前の位置を覚え、プレビューを終えたら戻す(EndPreview)。
+                if(!this.EnsureEditMode()){return;}
+                if(!this.m_PreviewActive){this.m_PreviewActive=true;this.m_PreviewPosition=this.m_Position;}
+            }
             this.m_Position=position;
             this.Apply();
         }
         void ILogicalTimelineSink.PresentNone(double sequenceSeconds){}
+
+        /// <summary>
+        /// スクラブで書き換える部品(主カメラの姿勢と画角、場面の根の有効・無効、場面の中の Logical Transform)を登録する。プレビューを終えると Timeline が元へ戻す。
+        /// </summary>
+        void ILogicalTimelinePreview.GatherPreviewProperties(PlayableDirector director,UnityEngine.Timeline.IPropertyCollector driver){
+            LogicalTimelinePreview.AddLogicalTransform(driver,this.m_CameraPose);
+            if(this.m_Camera!=null){driver.AddFromComponent(this.m_Camera.gameObject,this.m_Camera);}
+            foreach(var stage in this.m_Stages){
+                if(stage==null){continue;}
+                driver.AddFromName(stage.gameObject,"m_IsActive");
+                CosmicTimelineAsset.AddAll(driver,stage.GetComponentsInChildren<L.Transform>(true));
+            }
+        }
+        /// <summary>プレビューを終えたとき: 位置(Scene に無い値)を始める前へ戻し、場面の有効化とカメラを書き直す。</summary>
+        void ILogicalTimelinePreview.EndPreview(){
+            if(!this.m_PreviewActive){return;}
+            this.m_PreviewActive=false;
+            this.m_Position=this.m_PreviewPosition;
+            this.m_Scene=-1;this.m_PoseWritten=false;
+            this.Apply();
+        }
 
         /// <summary>開始位置: 場面の ID か番号（1 から）ならその場面の始め、読めなければ <paramref name="fallback"/>。</summary>
         public static double StartOf(string text,double fallback){
