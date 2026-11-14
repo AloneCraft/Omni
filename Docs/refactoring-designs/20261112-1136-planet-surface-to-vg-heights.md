@@ -406,7 +406,12 @@
 - Windows Player（D3D12）は複製プロジェクトで作って受入に合格した（2026-11-12）。ただし複製は IL2CPP が入っていないため Mono で作っており、フレーム時間は参考値。
   - 通し再生 58974 フレーム: p95 11.34 ms、p99 14.21 ms（最大 1545.9 ms は読み込み時の単発）。静止 S3 p95 12.99 ms、S8 p95 13.90 ms（各 1000 フレーム、未準備 0）。
   - ショット S1・S3・W1・C1・S8 は NaN/Inf 0、黒画素は S8 の 14.93% が最大。Player 側のエラー 0。出力合計 782.6 MB（MoonPacks 同梱）。
-- WebGPU Player とブラウザ受入はまだ。パックは `Assets/StreamingAssets/MoonPacks`（git で追わない生成物）にあるので、作る前に Moon のパック作成が済んでいる必要がある。
+- WebGPU Player は 2026-11-14 に複製プロジェクト（`F:\Unity\OmniE2Build`、作業ツリーを写したもの。コミット 636031bfc の交点方式の取り除きと近傍切り出しを含む）で作り、ブラウザ受入に合格した（`Logs/EarthToMoon/WebGPU/edge-2026-11-14T03-47-14-848Z`、Edge 157、NVIDIA Lovelace、1280x720）。
+  - ショット S1・S3・W1・C1・S8 はすべて合格。NaN/Inf 0、未準備 0、コンソールのエラー 0。黒画素は S8（月面の星空）の 19.85% が最大、ほかは 0%。平均輝度は 0.16〜0.68。
+  - Console に、交点方式を使わず奥行き対数補間で描く旨と、交点方式の SubShader がビルドに入っていない旨が出た（`OmniFacePlaneShaderStripper` が取り除いた）。
+  - 出力の合計は 270.8 MB で、Unity Play に上げる上限 200 MB を超えた（ビルダーは上限超えで失敗と判定。出力そのものはそろう）。大きいのは VG のシェーダー 3 本（圧縮前で計約 108 MB）と BRG のシェーダー（約 80 MB）。SolarSystem の Resources のフォントなど、EarthToMoon が使わない資産も入る。減らし方は未決。
+  - 受入の手順で分かったこと: `-nographics` を付けてビルドすると、VG の compute shader の kernel が見つからず失敗する（付けない）。Chrome が `AppData\Local` に入っている PC では `Tools/Invoke-EarthToMoonBrowser.mjs chrome` が起動できないので、Edge を使った。node は Unity 同梱のもの（`Editor/Data/PlaybackEngines/WebGLSupport/BuildTools/Emscripten/node/node.exe`）を使った。
+  - WebGPU 版を作る前に、Moon のパック作成が済んでいる必要がある（パックは `Assets/StreamingAssets/MoonPacks` にあり、git で追わない生成物）。
 - 基地の縁の外の地面が施設を埋めていないかは、施設が写る画角ではまだ見ていない（S8 は足元の画角）。
 - 階層 4 以下の Cell はパックの高さそのもので作るので、SLDEM・地ならし・クレーターは入らない（遠くから見るときだけ。階層 5 から入る）。
 - CosmicScale の月（シード変更）と Asteria の画面（Play）は見ていない。テストは通る。
