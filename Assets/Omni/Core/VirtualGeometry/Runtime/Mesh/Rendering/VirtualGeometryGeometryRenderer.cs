@@ -7,9 +7,11 @@ using Unity.Profiling;
 namespace VirtualizedGeometry{
     /// <summary>
     /// 手続きsourceのmeshを、通常VGのpage/pool/cull/drawへ接続する。groupごとにGameObjectを増やさない。
-    /// Moon2のMoonに付き、MoonStreamingSetupがgeometry producerと材質を設定する。
+    /// Moon(汎用版)のMoonオブジェクトに付き、MoonStreamingSetupがgeometry producerと材質を設定する。
+    /// Edit Mode でも動く(設定した側が Edit Mode で用意したときだけ描く。設定が無ければ何もしない)。
     /// </summary>
     [DisallowMultipleComponent]
+    [ExecuteAlways]
     public sealed partial class VirtualGeometryGeometryRenderer:MonoBehaviour,IVirtualGeometryDrawableProvider{
         private static readonly ProfilerMarker CutSelectMarker=new ProfilerMarker("VG.Provider.CutSelect");
         private IVirtualGeometryGeometrySource source;
@@ -74,6 +76,8 @@ namespace VirtualizedGeometry{
         }
         private void OnEnable(){if(pool!=null){VirtualGeometryDrawableProviders.Add(this);}}
         private void OnDisable(){Release();}
+        /// <summary>設定した形と GPU の資源を手放す(Edit Mode の片付けで、設定した側が呼ぶ)。もう一度 <see cref="Configure"/> するまで描かない。</summary>
+        public void ReleaseGeometry(){Release();}
         private void Release(){
             VirtualGeometryDrawableProviders.Remove(this);
             foreach(var camera in cameras.Values){foreach(var item in camera.Items){item.Active=false;}}

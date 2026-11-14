@@ -194,8 +194,10 @@ namespace VirtualGeometry.Streaming{
     /// <summary>
     /// <see cref="PlanetHeightTerrainSource"/> に <see cref="StreamedCellHeightSource"/> を接続し、描画の後に関心を宣言する。
     /// host の組み立てと Tick(<see cref="Omni.Streaming.Unity.StreamingBehaviour"/>)は利用者が行う。
+    /// Edit Mode でも動く(Scene に保存されず、利用者が足して接続したときだけ関心を宣言する)。
     /// </summary>
     [DefaultExecutionOrder(100)]
+    [ExecuteAlways]
     public sealed class StreamedTerrainConnector:MonoBehaviour{
         private StreamedCellHeightSource source;
         private StreamedCellTileSource tiles;
@@ -211,7 +213,7 @@ namespace VirtualGeometry.Streaming{
             terrain.CellHeights=this.source;
         }
 
-        /// <summary>Moon2の汎用mesh供給元へ、Surfaceを生成せず同じ高さstreamを接続する。</summary>
+        /// <summary>Moon(汎用版)の汎用mesh供給元へ、Surfaceを生成せず同じ高さstreamを接続する。</summary>
         public void Connect(StreamingHost host,uint layer,int maximumLevel){
             this.Disconnect();
             this.source=new StreamedCellHeightSource(host,layer,maximumLevel);

@@ -2,7 +2,7 @@ using System;
 using Omni.Streaming;
 
 namespace Omni.Moon{
-    /// <summary>Moon/Moon2 の最初の描画前に実色 root の取得だけを要求する。</summary>
+    /// <summary>Moon/OldMoon の最初の描画前に実色 root の取得だけを要求する。</summary>
     internal sealed class MoonInitialColorInterest:IDisposable{
         private readonly StreamingHost host;
         private IInterestWriter writer;

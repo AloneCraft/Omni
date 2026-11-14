@@ -22,7 +22,13 @@ namespace Omni.Moon.Editor{
     /// </summary>
     public static class MoonSceneBuilder{
         public const string Folder="Assets/Omni/Demos/Moon";
+        /// <summary>Moon のデモの Scene(汎用メッシュの VG 版。<see cref="MoonGenericSceneBuilder"/> が <see cref="SurfaceScenePath"/> から作る)。</summary>
         public const string ScenePath=Folder+"/Moon.unity";
+        /// <summary>
+        /// 比べる相手の Surface 版の Scene(惑星専用の地形の部品)。このクラスの <see cref="Build"/> が作り直す。
+        /// 2026-11-15 に名前を入れ替えた(旧 Moon = Surface 版 → OldMoon、旧 Moon2 = 汎用版 → Moon)。
+        /// </summary>
+        public const string SurfaceScenePath=Folder+"/OldMoon.unity";
         public const string ShaderPath=Folder+"/Shaders/MoonTerrain.vgshader";
         public const string MaterialPath=Folder+"/Materials/MoonTerrain.mat";
         public const string SettingsPath=Folder+"/Configuration/MoonStreamingSettings.asset";
@@ -32,13 +38,13 @@ namespace Omni.Moon.Editor{
         public const string SkyMaterialPath=Folder+"/Materials/MoonSky.mat";
         /// <summary>星空の部品(Shader・星の表・升目の設定)の元。SolarSystem の材質から写す。</summary>
         public const string SharedSkyMaterialPath="Assets/Omni/Demos/SolarSystem/Materials/SolarSky.mat";
-        /// <summary>周回の Timeline(Moon と Moon2 で共有)。キーフレームのクリップのキー(経由点)が経路の正本。</summary>
+        /// <summary>周回の Timeline(Moon と OldMoon で共有)。キーフレームのクリップのキー(経由点)が経路の正本。</summary>
         public const string TimelinePath=Folder+"/Timeline/MoonOrbitTour.playable";
 
         private static void BuildFromMenu(){
             if(!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()){return;}
             Build();
-            EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Single);
+            EditorSceneManager.OpenScene(SurfaceScenePath,OpenSceneMode.Single);
         }
 
         /// <summary>batchmode の入口(-executeMethod)。</summary>
@@ -104,7 +110,7 @@ namespace Omni.Moon.Editor{
 
             RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Flat;RenderSettings.ambientLight=Color.black;
             RenderSettings.skybox=EnsureSky();RenderSettings.fog=false;
-            if(!EditorSceneManager.SaveScene(scene,ScenePath)){throw new IOException("Could not save scene: "+ScenePath);}
+            if(!EditorSceneManager.SaveScene(scene,SurfaceScenePath)){throw new IOException("Could not save scene: "+SurfaceScenePath);}
             AssetDatabase.SaveAssetIfDirty(material);
             AssetDatabase.SaveAssetIfDirty(panel);
         }
@@ -227,7 +233,7 @@ namespace Omni.Moon.Editor{
         }
 
         /// <summary>
-        /// 保存済みの Moon と Moon2 の Scene に、星空の背景、周回の Timeline、HUD の PanelRenderer を当てて保存する。
+        /// 保存済みの Moon と OldMoon の Scene に、星空の背景、周回の Timeline、HUD の PanelRenderer を当てて保存する。
         /// 地形・ストリーミング・カメラのほかの設定は作り直さない。開いている Scene に未保存の変更があれば何もしない。
         /// </summary>
         public static string UpdateSavedScenes(){
@@ -241,7 +247,7 @@ namespace Omni.Moon.Editor{
             PanelSettings panel=EnsurePanel();
             var report=new StringBuilder();
             try{
-                foreach(string path in new[]{ScenePath,MoonGenericSceneBuilder.ScenePath}){
+                foreach(string path in new[]{ScenePath,SurfaceScenePath}){
                     Scene scene=EditorSceneManager.OpenScene(path,OpenSceneMode.Single);
                     var tours=UnityEngine.Object.FindObjectsByType<MoonOrbitTour>(FindObjectsInactive.Include);
                     var huds=UnityEngine.Object.FindObjectsByType<MoonHud>(FindObjectsInactive.Include);

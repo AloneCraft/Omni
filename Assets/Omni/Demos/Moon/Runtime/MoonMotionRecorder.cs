@@ -8,7 +8,7 @@ using UnityEngine.Rendering;
 
 namespace Omni.Moon{
     /// <summary>
-    /// Moon/Moon2 の実周回を観測する受入用 recorder。Main Camera の経路を変更せず、描画完了時の Logical 位置・姿勢と描画準備を同じ frame に記録する。
+    /// Moon/OldMoon の実周回を観測する受入用 recorder。Main Camera の経路を変更せず、描画完了時の Logical 位置・姿勢と描画準備を同じ frame に記録する。
     /// Editor の MoonMigrationAcceptance が実行中だけ生成する。通常のデモには保存しない。
     /// </summary>
     [DefaultExecutionOrder(32000)]

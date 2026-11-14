@@ -6,7 +6,7 @@ using VirtualizedGeometry;
 using L=Omni.Logical;
 
 namespace Omni.Moon{
-    /// <summary>Moon/Moon2の経路・HUD・受入観測が使う地面。VGの選択/常駐の具体型を周回へ漏らさない。</summary>
+    /// <summary>Moon/OldMoonの経路・HUD・受入観測が使う地面。VGの選択/常駐の具体型を周回へ漏らさない。</summary>
     public abstract class MoonGeometrySurface{
         public abstract int MaximumLevel{get;}
         public abstract float TargetPixels{get;}

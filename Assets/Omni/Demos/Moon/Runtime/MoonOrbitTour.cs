@@ -445,14 +445,37 @@ namespace Omni.Moon{
                 this.groundHeight=this.preparedGround;this.Apply(in this.preparedPose,this.preparedSeconds);
                 return;
             }
-            // Edit Mode(Timeline ウィンドウでスクラブしたとき): 地形の高さが無いので、高度を月の平均半径から測った姿勢で見せる(低い区間は実際の地面と合わない)。
-            // 動かした値はプレビューを終えると元へ戻る(GatherPreviewProperties)。
+            // Edit Mode(Timeline ウィンドウでスクラブしたとき): 動かした値はプレビューを終えると元へ戻る(GatherPreviewProperties)。
             if(!Application.isPlaying){
                 MoonWaypoint[] r=this.Route;
                 if(r==null){return;}
-                MoonWaypoint pose=MoonTourMath.Evaluate(r,seconds,out _);
-                this.groundHeight=0;this.Apply(in pose,seconds);
+                this.PresentEditPreview(MoonTourMath.Evaluate(r,seconds,out _),seconds);
             }
+        }
+
+        /// <summary>
+        /// Edit Mode のスクラブの姿勢を書く。地形が Edit Mode で用意されていて、その位置の地形の高さが届いていれば、Play と同じく地面から測る。
+        /// 届いていなければ月の平均半径から測って見せ、届いたら同じ時刻で置き直す(<see cref="MoonStreamingSetup.RequestEditModeRefresh"/>)。
+        /// 足元の精密な接地(Play の接地の待ち)は行わない。
+        /// </summary>
+        private void PresentEditPreview(MoonWaypoint pose,double seconds){
+            double ground=0;bool pending=false;
+            if(pose.AltitudeMeters<GroundSamplingAltitudeMeters&&this.setup!=null&&this.setup.Initialized&&this.setup.Geometry!=null){
+                if(!this.TryPreviewGround(in pose,out ground)){ground=0;pending=true;}
+            }
+            this.groundHeight=ground;this.Apply(in pose,seconds);
+            if(this.setup!=null){this.setup.RequestEditModeRefresh(pending?()=>this.PresentEditPreview(pose,seconds):(Action)null);}
+        }
+
+        // Edit Mode の地面の高さ(m): 経路の点の下の、地形の高さの入力(接地の Cell は待たない)。届いていなければ false。
+        private bool TryPreviewGround(in MoonWaypoint point,out double height){
+            height=0;
+            double3 n=MoonTourMath.Direction(point.LatitudeDegrees,point.LongitudeDegrees);
+            if(!LogicalScalar.TryFromDouble(n.x*MoonDefinition.RadiusMeters,out LogicalScalar x)||!LogicalScalar.TryFromDouble(n.y*MoonDefinition.RadiusMeters,out LogicalScalar y)||
+                !LogicalScalar.TryFromDouble(n.z*MoonDefinition.RadiusMeters,out LogicalScalar z)){return false;}
+            var surface=new LogicalVector3(in x,in y,in z);
+            this.setup.HeightSource?.RequestGridAt(n.x,n.y,n.z,GroundPriority);
+            return this.setup.Geometry.TrySampleHeight(in surface,out height);
         }
 
         /// <summary>スクラブで書き換える部品(カメラの Logical Transform と Transform、Radial の near)を登録する。プレビューを終えると元へ戻る。</summary>
@@ -461,8 +484,8 @@ namespace Omni.Moon{
             RadialCamera camera=this.radial!=null?this.radial:this.GetComponent<RadialCamera>();
             if(camera!=null){driver.AddFromComponent(camera.gameObject,camera);}
         }
-        // 周回は Scene に無い状態をスクラブで変えない(時刻から毎回求める)ので、戻す物は無い。
-        void ILogicalTimelinePreview.EndPreview(){}
+        // 周回は Scene に無い状態をスクラブで変えない(時刻から毎回求める)。地形の高さが届いたら置き直す依頼だけ取り消す(プレビューの後にカメラを動かさない)。
+        void ILogicalTimelinePreview.EndPreview(){if(this.setup!=null){this.setup.RequestEditModeRefresh(null);}}
 
         /// <summary>
         /// カメラのアンチエイリアス(後処理)。月は黒い背景に浮かぶので、縁のジャギーが目立つ。他のデモ(CosmicScale・SolarSystem・EarthToMoon)と同じ SMAA を既定にする。

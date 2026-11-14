@@ -12,7 +12,7 @@ using VirtualizedGeometry.Editor;
 using L=Omni.Logical;
 
 namespace VirtualGeometry.World.Tests{
-    /// <summary>Moon2のformat4を通常のVG Featureで描き、接地用の公開三角形と独立Meshの画像を照合する。</summary>
+    /// <summary>Moon(汎用版)のformat4を通常のVG Featureで描き、接地用の公開三角形と独立Meshの画像を照合する。</summary>
     public sealed class ConnectedPoolGpuTests{
         private const string ProbeShader=@"Shader ""Hidden/Omni/ConnectedPoolProbe"" {SubShader {Tags {""RenderPipeline""=""UniversalPipeline""} Cull Off
 Pass {Name ""Forward"" Tags {""LightMode""=""UniversalForward""}

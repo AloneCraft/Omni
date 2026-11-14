@@ -27,12 +27,16 @@ namespace Omni.Moon{
         /// ブラウザは同じ URL への Range 違いの同時要求を直列に処理するため。クエリを無視する静的配信でだけ使う(GitHub Pages では遅くなる、StreamingSpike.md)。
         /// </summary>
         [SerializeField] private bool laneQuery;
+        [Tooltip("Edit Mode でも地形を用意して描く(Timeline のスクラブで本物の地形を見る)。重いとき・切り分けのときは切る。")]
+        [SerializeField] private bool editModeTerrain=true;
         public string BaseLocation{get=>this.baseLocation;set=>this.baseLocation=value;}
         public int ConcurrentRequests=>this.concurrentRequests;
         public int MemoryBudgetMegabytes=>this.memoryBudgetMegabytes;
         public bool LaneQuery{get=>this.laneQuery;set=>this.laneQuery=value;}
         /// <summary>HTTP配信・擬似回線の内容を永続cacheへ保存する。通常のローカルpackは直接読み、重複保存しない。</summary>
         public bool UseDiskCache=>this.useDiskCache;
+        /// <summary>Edit Mode でも地形を用意するか(既定は true)。</summary>
+        public bool EditModeTerrain=>this.editModeTerrain;
         public bool InitialColorPrefetch=>this.initialColorPrefetch;
         public int DiskCacheMegabytes=>this.diskCacheMegabytes;
         public float SimulatedLatencySeconds{get=>this.simulatedLatencySeconds;set=>this.simulatedLatencySeconds=Mathf.Max(0,value);}

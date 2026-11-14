@@ -9,7 +9,7 @@ namespace Omni.Moon.Editor{
     /// <summary>
     /// Moon 専用のファイル要求ブリッジ。Temp/Moon/request.txt を読み、Temp/Moon/response.txt へ結果を書く(Tools/Invoke-Moon.ps1)。
     /// ほかのデモのブリッジとは別のファイルを使い、要求を奪い合わない。共有 Editor で他の作業を止めないよう、Play 中・コンパイル中は待つ。
-    /// コマンド: status | update-scenes(Moon と Moon2 に星空・周回の Timeline・HUD の PanelRenderer を当てて保存) | inspect-terrain(地形の部品の今の設定) | revert-moon-scene(Moon の未保存の変更を捨てて開き直す) | timeline-scrub:&lt;秒&gt;(Edit Mode で Timeline を評価)
+    /// コマンド: status | update-scenes(Moon と OldMoon に星空・周回の Timeline・HUD の PanelRenderer を当てて保存) | inspect-terrain(地形の部品の今の設定) | revert-moon-scene(Moon の未保存の変更を捨てて開き直す) | timeline-scrub:&lt;秒&gt;(Edit Mode で Timeline を評価)
     /// </summary>
     [InitializeOnLoad]
     public static class MoonAutomation{
@@ -45,12 +45,53 @@ namespace Omni.Moon.Editor{
             if(text=="update-scenes"){return MoonSceneBuilder.UpdateSavedScenes();}
             if(text=="inspect-terrain"){return InspectTerrain();}
             if(text=="revert-moon-scene"){return RevertMoonScene();}
+            // 診断: Edit Mode で周回のカメラを RenderTexture へ描いて Logs/Moon/<名前>.png に保存する(Timeline のスクラブの見た目の確認)。
+            if(text=="edit-state"){return EditState();}
+            const string capture="edit-capture:";
+            if(text.StartsWith(capture,StringComparison.Ordinal)){return EditCapture(text.Substring(capture.Length));}
             const string scrub="timeline-scrub:";
             if(text.StartsWith(scrub,StringComparison.Ordinal)){
                 if(!double.TryParse(text.Substring(scrub.Length),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double seconds)){throw new ArgumentException("Bad seconds: "+text);}
                 return Scrub(seconds);
             }
             throw new ArgumentException("Unknown Moon command: "+text);
+        }
+
+        // 診断: 地形の用意と描画の状態(Edit Mode でも Play でも)。
+        private static string EditState(){
+            var report=new StringBuilder();
+            var setup=UnityEngine.Object.FindAnyObjectByType<MoonStreamingSetup>();
+            if(setup==null){return "no MoonStreamingSetup";}
+            report.Append("initialized=").Append(setup.Initialized);
+            if(setup.Initialized){
+                var stats=setup.Streaming.Host.GetStats();
+                var g=setup.Geometry;
+                report.Append(" resident=").Append(stats.Resident).Append(" pending=").Append(stats.Pending).Append(" failed=").Append(stats.Failed)
+                    .Append(" drawn=").Append(g.LastDrawnCells).Append(" selected=").Append(g.SelectedCount).Append(" notReady=").Append(g.LastNotReadyCells).Append(" generation=").Append(g.PendingGeneration);
+            }
+            var generic=setup.GetComponent<VirtualizedGeometry.VirtualGeometryGeometryRenderer>();
+            if(generic!=null){report.Append(" generic drawn=").Append(generic.DrawnCount).Append(" selected=").Append(generic.SelectedCount).Append(" error=").Append(generic.DrawError??"-");}
+            report.Append(" frame=").Append(Time.frameCount).Append(" rendered=").Append(Time.renderedFrameCount);
+            return report.ToString();
+        }
+
+        private static string EditCapture(string name){
+            if(EditorApplication.isPlaying){throw new InvalidOperationException("edit-capture is for Edit Mode.");}
+            var tour=UnityEngine.Object.FindAnyObjectByType<MoonOrbitTour>();
+            if(tour==null||!tour.TryGetComponent(out Camera camera)){throw new InvalidOperationException("No orbit tour camera.");}
+            const int width=960,height=540;
+            var target=new RenderTexture(width,height,24,RenderTextureFormat.ARGB32);
+            var image=new Texture2D(width,height,TextureFormat.RGB24,false);
+            RenderTexture previousTarget=camera.targetTexture,previousActive=RenderTexture.active;
+            try{
+                camera.targetTexture=target;camera.Render();
+                RenderTexture.active=target;image.ReadPixels(new Rect(0,0,width,height),0,0);image.Apply();
+            }finally{camera.targetTexture=previousTarget;RenderTexture.active=previousActive;}
+            string path="Logs/Moon/"+name+".png";
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllBytes(path,image.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(image);target.Release();UnityEngine.Object.DestroyImmediate(target);
+            return "captured "+path;
         }
 
         /// <summary>

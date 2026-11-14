@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 
 namespace Omni.Moon.Editor{
     /// <summary>
-    /// Moon/Moon2 の受入専用mailbox。既存Editorを終了せず、実周回を記録して開いていたSceneを復元する。
+    /// Moon/OldMoon の受入専用mailbox。既存Editorを終了せず、実周回を記録して開いていたSceneを復元する。
     /// 要求は Temp/MoonGenericMesh-20261027/request.json。別の実行中には新規要求を拒否する。
     /// </summary>
     [InitializeOnLoad]
@@ -60,7 +60,7 @@ namespace Omni.Moon.Editor{
             }
             if(request.action!="tour"){WriteResult(output,"Failed","Unknown action: "+request.action);return;}
             string scene=string.IsNullOrEmpty(request.scene)?MoonSceneBuilder.ScenePath:request.scene;
-            if(scene!=MoonSceneBuilder.ScenePath&&scene!=MoonSceneBuilder.Folder+"/Moon2.unity"){WriteResult(output,"Failed","Scene is outside the Moon acceptance allowlist.");return;}
+            if(scene!=MoonSceneBuilder.ScenePath&&scene!=MoonSceneBuilder.SurfaceScenePath){WriteResult(output,"Failed","Scene is outside the Moon acceptance allowlist.");return;}
             SceneSetup[] current=EditorSceneManager.GetSceneManagerSetup();
             var saved=new Scenes{paths=new string[current.Length],loaded=new bool[current.Length],active=-1};
             for(int i=0;i<current.Length;i++){

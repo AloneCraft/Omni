@@ -1,4 +1,5 @@
 using System;
+using Omni.Streaming;
 using Omni.Streaming.Unity;
 using UnityEngine;
 using VirtualGeometry.Streaming;
@@ -10,9 +11,16 @@ namespace Omni.Moon{
     /// 高さ = ストリーミングした階層 <see cref="MoonDefinition.PackMaximumLevel"/> までの実データ(<see cref="StreamedPlanetHeightProvider"/>、Cell の格子は
     /// <see cref="StreamedCellHeightSource"/> が届けた高さで作る)+ それより細かい波長の増幅(波長 5 km 付近の細部と、波長 1 m 以下の砂)。
     /// 届いていない Cell は作られず、選択は親の Cell を描き続ける(偽の高さで埋めない)。
+    /// <para>
+    /// Edit Mode でも用意する(<see cref="MoonStreamingSettings.EditModeTerrain"/>、既定で有効。Timeline のスクラブで本物の地形を見る)。
+    /// Edit Mode では <c>OnEnable</c> で用意し、<c>OnDisable</c>(スクリプトの読み直し・Scene を閉じる)と Edit Mode を出るときに全て片付ける。
+    /// 足す部品(ストリーミングを進める・高さと色をつなぐ)は、隠した保存しない GameObject に置き、Scene を汚さない。
+    /// 読み込みと組み立ての途中だけ、次のフレームを頼む(落ち着いたら止まる)。
+    /// </para>
     /// </summary>
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(-80)]
+    [ExecuteAlways]
     public sealed class MoonStreamingSetup:MonoBehaviour{
         [SerializeField] private MoonStreamingSettings settings;
         [SerializeField] private Material material;
@@ -29,6 +37,13 @@ namespace Omni.Moon{
         private IPlanetHeightProvider heights;
         private PlanetCraterField craterField;
         private CellTileCache tileCache;
+        // Edit Mode で足す部品を置く、隠した保存しない GameObject(Play では使わない)。
+        private GameObject editHelper;
+        private bool initializeFailed;
+        // Edit Mode: 地形の高さが届いたら姿勢を置き直す依頼(MoonOrbitTour)と、次のフレームを頼み続ける期限・進み具合。
+        private Action editModeRefresh;
+        private double editModeBusyUntil;
+        private long editModeProgress=-1;
         private static readonly int TilesId=Shader.PropertyToID("_MoonTiles");
         private static readonly int PomHeightId=Shader.PropertyToID("_MoonPomHeight");
         private static readonly int PomParamsId=Shader.PropertyToID("_MoonPomParams");
@@ -56,7 +71,7 @@ namespace Omni.Moon{
         private bool detailCompensate=true;
         private float detailMinimumWeight=MoonDefinition.DetailMinimumWeight;
 
-        // Moon/Moon2 受入観測用。値は Unity 起動後の単調時刻で、未到達は -1。
+        // Moon/OldMoon 受入観測用。値は Unity 起動後の単調時刻で、未到達は -1。
         public double InitializeStarted{get;private set;}=-1;
         public double StreamingFactoryCompleted{get;private set;}=-1;
         public double GeometryConfigureCompleted{get;private set;}=-1;
@@ -107,30 +122,47 @@ namespace Omni.Moon{
             if(Application.isPlaying){this.Initialize();}
         }
 
+        /// <summary>Edit Mode でも地形を用意するか。</summary>
+        private bool EditModeTerrainEnabled=>this.settings==null||this.settings.EditModeTerrain;
+
+        /// <summary>
+        /// Edit Mode のスクラブで、地形の高さが届いていなかった姿勢を、届いたら置き直す依頼(<see cref="MoonOrbitTour"/> が出す)。null で取り消す。
+        /// </summary>
+        public void RequestEditModeRefresh(Action refresh){
+            this.editModeRefresh=refresh;
+            if(refresh!=null){this.KeepEditModeUpdating(3);}
+        }
+
         // Editor で Enter Play Mode の Scene 再読み込みを無効にしていると、Awake が保存した設定の復元より前に走ることがある。Start でも(未初期化なら)初期化する。
         private void Start(){
             if(Application.isPlaying){this.Initialize();}
         }
 
         public void Initialize(){
-            if(this.streaming!=null){return;}
+            if(this.streaming!=null||this.initializeFailed){return;}
             this.InitializeStarted=Time.realtimeSinceStartupAsDouble;
             Debug.Log("[Moon] Initializing streaming ("+(this.settings!=null?this.settings.ResolveBaseLocation():"default settings")+")");
             this.terrain=this.GetComponent<PlanetHeightTerrainSource>();
             this.genericRenderer=this.GetComponent<VirtualizedGeometry.VirtualGeometryGeometryRenderer>();
-            if(this.terrain==null&&this.genericRenderer==null){Debug.LogError("[Moon] A terrain or generic geometry renderer is required on "+this.name,this);return;}
+            if(this.terrain==null&&this.genericRenderer==null){Debug.LogError("[Moon] A terrain or generic geometry renderer is required on "+this.name,this);this.initializeFailed=true;return;}
+            // Edit Mode では、足す部品を隠した保存しない GameObject に置く(Scene に保存されず、変更扱いにもならない)。
+            GameObject owner=this.gameObject;
+            if(!Application.isPlaying){
+                this.editHelper=new GameObject("Moon edit-mode streaming"){hideFlags=HideFlags.HideAndDontSave};
+                owner=this.editHelper;
+            }
             MoonStreamingSettings active=this.settings!=null?this.settings:ScriptableObject.CreateInstance<MoonStreamingSettings>();
             this.streaming=MoonStreaming.Create(active);
             this.StreamingFactoryCompleted=Time.realtimeSinceStartupAsDouble;
             this.StartInitialColorInterest();
-            StreamingBehaviour driver=this.GetComponent<StreamingBehaviour>();
-            if(driver==null){driver=this.gameObject.AddComponent<StreamingBehaviour>();}
+            StreamingBehaviour driver=owner.GetComponent<StreamingBehaviour>();
+            if(driver==null){driver=owner.AddComponent<StreamingBehaviour>();}
             driver.Attach(this.streaming.Host,this.streaming.FrameBudget);
             // 背面のタブ(ブラウザが描画を約 1 fps に絞る)でも取得と展開を進める。host の Tick は通信と CPU の展開(Deflate・コピー)だけで、GPU への転送(CellTileCache)と Cell の組み立ては
             // フレームの Update(StreamedTerrainConnector など)が行うので、Update の外から Tick しても Unity の API には触れない。
             driver.BackgroundPump=true;
-            this.connector=this.GetComponent<StreamedTerrainConnector>();
-            if(this.connector==null){this.connector=this.gameObject.AddComponent<StreamedTerrainConnector>();}
+            this.connector=owner.GetComponent<StreamedTerrainConnector>();
+            if(this.connector==null){this.connector=owner.AddComponent<StreamedTerrainConnector>();}
             if(this.terrain!=null){this.connector.Connect(this.terrain,this.streaming.Host,MoonDefinition.HeightLayer,MoonDefinition.PackMaximumLevel);}
             else{this.connector.Connect(this.streaming.Host,MoonDefinition.HeightLayer,MoonDefinition.PackMaximumLevel);}
 
@@ -217,18 +249,108 @@ namespace Omni.Moon{
             }
         }
 
-        private void OnEnable(){this.StartInitialColorInterest();}
-        private void OnDisable(){this.initialColorInterest?.Dispose();this.initialColorInterest=null;}
+        private void OnEnable(){
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.playModeStateChanged-=this.OnPlayModeStateChanged;
+            UnityEditor.EditorApplication.playModeStateChanged+=this.OnPlayModeStateChanged;
+            if(!Application.isPlaying){
+                if(this.EditModeTerrainEnabled){this.Initialize();this.KeepEditModeUpdating(3);}
+                return;
+            }
+#endif
+            this.StartInitialColorInterest();
+        }
+
+        private void OnDisable(){
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.playModeStateChanged-=this.OnPlayModeStateChanged;
+            // Edit Mode: スクリプトの読み直し・Scene を閉じるときは、ストリーミングと GPU の資源を Editor に残さない。
+            if(!Application.isPlaying){this.Shutdown();return;}
+#endif
+            this.initialColorInterest?.Dispose();this.initialColorInterest=null;
+        }
+
+#if UNITY_EDITOR
+        // Play へ入るとき Scene を読み直さない設定では OnDisable が呼ばれないので、Edit Mode で用意した物をここで片付ける(Play では Update が用意し直す)。
+        private void OnPlayModeStateChanged(UnityEditor.PlayModeStateChange change){
+            if(change==UnityEditor.PlayModeStateChange.ExitingEditMode&&this!=null){this.Shutdown();}
+        }
+#endif
+
         private void Update(){
+            if(Application.isPlaying){
+                // Edit Mode で用意した物を Play へ入る前に片付けたとき(Scene を読み直さない設定)は、ここで用意し直す。
+                if(this.streaming==null){this.Initialize();}
+            }
+#if UNITY_EDITOR
+            else{this.UpdateEditMode();return;}
+#endif
             if(this.initialColorInterest!=null&&this.initialColorInterest.Update()){
                 this.initialColorComplete=true;this.initialColorInterest=null;
             }
         }
 
+#if UNITY_EDITOR
+        /// <summary>
+        /// Edit Mode の 1 フレーム: 姿勢の置き直しの依頼を試し、読み込みと組み立てが進んでいる間(と、その後の少しの間)だけ次のフレームを頼む。
+        /// 進まなくなったら頼まない(Editor を回し続けない)。
+        /// </summary>
+        private void UpdateEditMode(){
+            if(this.streaming==null){return;}
+            if(this.editModeRefresh!=null){Action refresh=this.editModeRefresh;this.editModeRefresh=null;refresh();}
+            StreamingStats stats=this.streaming.Host.GetStats();
+            MoonGeometrySurface surface=this.geometry;
+            long progress=stats.Resident*31+stats.Pending*7+(surface!=null?surface.LastDrawnCells*3+surface.PendingGeneration+surface.LastNotReadyCells*5:0);
+            if(progress!=this.editModeProgress){this.editModeProgress=progress;this.KeepEditModeUpdating(2);}
+            if(this.editModeRefresh!=null||UnityEditor.EditorApplication.timeSinceStartup<this.editModeBusyUntil){UnityEditor.EditorApplication.QueuePlayerLoopUpdate();}
+        }
+#endif
+
+        private void KeepEditModeUpdating(double seconds){
+#if UNITY_EDITOR
+            if(Application.isPlaying){return;}
+            this.editModeBusyUntil=Math.Max(this.editModeBusyUntil,UnityEditor.EditorApplication.timeSinceStartup+seconds);
+            UnityEditor.EditorApplication.QueuePlayerLoopUpdate();
+#endif
+        }
+
+        /// <summary>
+        /// 用意した物を全て片付ける(ストリーミング、地形の接続、色のタイル、汎用版の GPU の資源、POM のテクスチャ、Edit Mode で足した部品)。
+        /// もう一度 <see cref="Initialize"/> できる状態へ戻す。
+        /// </summary>
+        private void Shutdown(){
+            this.editModeRefresh=null;this.editModeProgress=-1;this.editModeBusyUntil=0;
+            this.initialColorInterest?.Dispose();this.initialColorInterest=null;
+            this.WriteSourceVector(PomParamsId,Vector4.zero);
+            this.WriteSourceVector(DetailParamsId,Vector4.zero);
+            this.WriteSourceVector(PomParams4Id,Vector4.zero);
+            DestroyAsset(ref this.pomTexture);DestroyAsset(ref this.pomFineTexture);DestroyAsset(ref this.pomMicroTexture);
+            if(this.genericRenderer!=null){this.genericRenderer.ReleaseGeometry();}
+            if(this.connector!=null){this.connector.Disconnect();}
+            if(!Application.isPlaying&&this.terrain!=null){
+                // Edit Mode の Surface 版は、用意する前と同じ高さ 0 の球へ戻す(片付けた高さを使い続けない)。
+                this.terrain.CellProperties=null;
+                this.terrain.Configure(PlanetZeroHeightProvider.Instance,(float)MoonDefinition.RadiusMeters,MoonDefinition.MaximumLevel,MoonDefinition.TargetPixels);
+            }
+            if(this.editHelper!=null){DestroyImmediate(this.editHelper);this.editHelper=null;}
+            this.streaming?.Dispose();
+            this.streaming=null;
+            this.tileCache?.Dispose();
+            this.tileCache=null;
+            this.connector=null;this.geometry=null;this.heights=null;this.cellProperties=null;this.craterField=null;
+            this.initializeFailed=false;
+        }
+
+        private static void DestroyAsset(ref Texture2D texture){
+            if(texture==null){return;}
+            if(Application.isPlaying){Destroy(texture);}else{DestroyImmediate(texture);}
+            texture=null;
+        }
+
         private readonly System.Collections.Generic.Dictionary<int,Vector4> sourceVectors=new System.Collections.Generic.Dictionary<int,Vector4>();
         private void WriteSourceVector(int id,Vector4 value){this.sourceVectors[id]=value;Shader.SetGlobalVector(id,value);}
 
-        /// <summary>同時に存在するMoon/Moon2のtile cacheと材質設定が、globalの上書きで混ざることを防ぐ。</summary>
+        /// <summary>同時に存在するMoon/OldMoonのtile cacheと材質設定が、globalの上書きで混ざることを防ぐ。</summary>
         private sealed class ScopedCellProperties:IPlanetCellPropertySource{
             private readonly MoonStreamingSetup owner;
             private readonly IPlanetCellPropertySource inner;
@@ -281,7 +403,7 @@ namespace Omni.Moon{
                 texture.LoadRawTextureData(bytes.GetData<byte>());
             }catch(Exception error){
                 Debug.LogError("[Moon] The POM height texture '"+resource+"' does not match the expected format ("+error.Message+"); the layer is disabled.");
-                Destroy(texture);Shader.SetGlobalTexture(globalId,Texture2D.blackTexture);return null;
+                DestroyAsset(ref texture);Shader.SetGlobalTexture(globalId,Texture2D.blackTexture);return null;
             }
             texture.Apply(false,true);
             Shader.SetGlobalTexture(globalId,texture);
@@ -312,17 +434,10 @@ namespace Omni.Moon{
         }
 
         private void OnDestroy(){
-            this.initialColorInterest?.Dispose();this.initialColorInterest=null;
-            this.WriteSourceVector(PomParamsId,Vector4.zero);
-            this.WriteSourceVector(DetailParamsId,Vector4.zero);
-            this.WriteSourceVector(PomParams4Id,Vector4.zero);
-            if(this.pomTexture!=null){Destroy(this.pomTexture);this.pomTexture=null;}
-            if(this.pomFineTexture!=null){Destroy(this.pomFineTexture);this.pomFineTexture=null;}
-            if(this.pomMicroTexture!=null){Destroy(this.pomMicroTexture);this.pomMicroTexture=null;}
-            this.streaming?.Dispose();
-            this.streaming=null;
-            this.tileCache?.Dispose();
-            this.tileCache=null;
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.playModeStateChanged-=this.OnPlayModeStateChanged;
+#endif
+            this.Shutdown();
         }
     }
 }

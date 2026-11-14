@@ -6,7 +6,7 @@ using L=Omni.Logical;
 
 namespace VirtualizedGeometry{
     /// <summary>
-    /// Moon2等の局所meshの内部位置は局所float、接続頂点だけは共有Logical正本から評価する。
+    /// Moon(汎用版)等の局所meshの内部位置は局所float、接続頂点だけは共有Logical正本から評価する。
     /// slotの解放は所有poolの全Camera完了sequenceに従う。main thread専用。
     /// </summary>
     internal sealed class VirtualGeometryConnectedPool:IDisposable{

@@ -5,7 +5,7 @@ using LogicalVector3=Omni.Logical.Vector3;
 namespace VirtualGeometry.World{
     /// <summary>
     /// 描画と同じfloat頂点・三角形から、指定方向の地表高を求める。全帯域の高さ場の直接評価を接地の代用にしない。
-    /// Moon/Moon2 の視点と、手続きメッシュproducerの接地問い合わせで使用する。
+    /// Moon/OldMoon の視点と、手続きメッシュproducerの接地問い合わせで使用する。
     /// </summary>
     public static class PlanetMeshSurfaceSampler{
         public static bool TrySample(in PlanetCellFrame frame,double radius,int quads,IPlanetHeightProvider provider,

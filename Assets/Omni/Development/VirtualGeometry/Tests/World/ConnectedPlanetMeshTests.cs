@@ -7,7 +7,7 @@ using VirtualizedGeometry;
 using L=Omni.Logical;
 
 namespace VirtualGeometry.World.Tests{
-    /// <summary>Moon2供給側の全境界pattern、面を跨ぐ異LOD、Logical正本の精度をGPU画像と独立して検証する。</summary>
+    /// <summary>Moon(汎用版)供給側の全境界pattern、面を跨ぐ異LOD、Logical正本の精度をGPU画像と独立して検証する。</summary>
     public sealed class ConnectedPlanetMeshTests{
         private sealed class Placement:IPlanetPlacement{
             public bool UsesProperties=>true;

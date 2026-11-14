@@ -66,8 +66,10 @@ namespace Omni.Streaming.Unity{
     /// <summary>
     /// host を毎フレーム進める。host の組み立ては利用者(プロファイル)が行い、<see cref="Attach"/> で渡す。
     /// 破棄時に host を Dispose する(進行中の取得の取り消し、展開済みの解放)。
+    /// Edit Mode でも動く(Scene に保存されず、利用者が足したときだけ host を進める)。
     /// </summary>
     [DefaultExecutionOrder(-100)]
+    [ExecuteAlways]
     public sealed class StreamingBehaviour:MonoBehaviour{
         private static readonly global::Unity.Profiling.ProfilerMarker TickMarker=new global::Unity.Profiling.ProfilerMarker("Omni.Streaming.Tick");
         private StreamingHost host;

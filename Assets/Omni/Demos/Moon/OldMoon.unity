@@ -331,7 +331,7 @@ PlayableDirector:
   m_DirectorUpdateMode: 3
   m_InitialTime: 0
   m_SceneBindings:
-  - key: {fileID: -7636203738751895032, guid: 7140c53c3632f344f9d6cd6879cb73e9, type: 2}
+  - key: {fileID: 0}
     value: {fileID: 542143516}
   - key: {fileID: -6828379505195579244, guid: 7140c53c3632f344f9d6cd6879cb73e9, type: 2}
     value: {fileID: 542143516}
@@ -594,9 +594,9 @@ GameObject:
   m_Component:
   - component: {fileID: 1980802811}
   - component: {fileID: 1980802810}
+  - component: {fileID: 1980802809}
   - component: {fileID: 1980802808}
   - component: {fileID: 1980802807}
-  - component: {fileID: 1980802812}
   m_Layer: 0
   m_Name: Moon
   m_TagString: Untagged
@@ -630,6 +630,44 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2ae0abdc7f2288346b14452484a7961f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Omni.VirtualGeometry.Runtime::VirtualGeometry.Omni.OmniPlanetPlacement
+--- !u!114 &1980802809
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1980802806}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 73ea4352f66527e4cbb435978b69e0c4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.VirtualGeometry.Runtime::VirtualGeometry.World.PlanetHeightTerrainSource
+  material: {fileID: 2100000, guid: a82b879c7ab7e664b9c5a73a8772c187, type: 2}
+  poolCapacity: 3072
+  generationBudget: 32
+  enableFrustumCulling: 1
+  enableOcclusionCulling: 1
+  lodBudgetMode: 0
+  lodBudgetSignals: 7
+  indexedTerrain: 0
+  gpuTerrainRecords: 0
+  geomorph: 0
+  targetPixels: 4
+  hysteresis: 0.1
+  maximumLevel: 26
+  skirtQuads: 2
+  horizonCulling: 1
+  errorMetric: 1
+  minimumGrazingSine: 0.1
+  gpuGenerationShader: {fileID: 0}
+  maximumGpuInFlightCells: 256
+  packedTerrain: 0
+  exactTerrainSlots: 1024
+  radius: 1737400
+  heightShiftThreshold: 1024
+  buildMillisecondsPerFrame: 4
+  gridQuads: 64
+  workerCount: 6
 --- !u!114 &1980802810
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -667,18 +705,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1980802812
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1980802806}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: a0d179c711cdf164387526e6c835bfd9, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Omni.VirtualGeometry.Runtime::VirtualizedGeometry.VirtualGeometryGeometryRenderer
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

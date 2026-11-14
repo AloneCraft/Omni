@@ -1,5 +1,7 @@
 # Moon2 の汎用メッシュ VG 化と視点の揺れ修正
 
+> 2026-11-15 に Scene の名前を入れ替えた: この文書の Moon2(汎用版)は今の `Moon.unity`、Moon(Surface 版)は今の `OldMoon.unity`。作るツールは `MoonGenericSceneBuilder`(OldMoon → Moon)と `MoonSceneBuilder`(OldMoon を作り直す)。以下の記録は当時の名前のまま。
+
 ## 背景
 
 2026-10-27、ユーザーが本計画の実装を承認した。対象は `G:/Unity/6.6/Omni`。

@@ -1,5 +1,7 @@
 # Moon デモ(月のデータのストリーミング)
 
+> 2026-11-15 に Scene の名前を入れ替えた: `Moon.unity` は汎用メッシュの VG 版(旧 Moon2)、`OldMoon.unity` は比べる相手の Surface 版(旧 Moon)。
+
 月の高さのデータをネットワークから取得し、全球から地面まで連続して詳細化しながら、距離と角度を変えて周回する。ストリーミングが成立していることを、HUD(届いたデータの数・通信量・要求数・キャッシュの当たり)と通信ログで示す。
 状態: **実装中**(2026-10-19)。ストリーミングのランタイム(`Omni.Streaming`、`Docs/Plans/StreamingRuntime.md`)、VG との接続(高さ・色)、Windows(DX12)での Play 確認は実装・検証済み。地面の POM は Editor(D3D12)で実装・撮影済み(下の「地面の POM」)。WebGPU の Chrome での通し再生(Range 206・キャッシュ)は確認済み(下の「WebGPU の確認」)。公開は済み(Pages・Release、下の「公開」。再生: https://alonecraft.github.io/Moon/WebGPU/index.html)。
 
@@ -100,8 +102,20 @@ VGのクラスタ移行は [共有indexの実装設計](VirtualGeometryIndexedTe
 - **地平線を見せる**: 周回の台本のまま下を向くと、地面だけで画面が埋まる区間があった(Tycho への接近から上昇まで)。台本の経路では、地平線(目から見た球の縁)が画面の上端より `MoonTourMath.SkyBandDegrees`(10 度)以上下に来るよう、下向きの角度を抑える(`HorizonPitchLimitDegrees`、`KeepHorizonInView`)。上限から 2 度以上離れた角度は変えないので、月の全体を見る高い所は台本のまま。検査用の固定の姿勢(`ManualPose`)は抑えない。HUD の数値と同じ姿勢を使う。地平線は平均の球で求めるので、Tycho の底のように周りが高い所では、縁の山が空の帯の一部を隠す(Play で撮った 12 枚では、どれも空が見えた)。
 - **Logical の Timeline（アセットが正本、2026-11-15）**: 経路は `Timeline/MoonOrbitTour.playable` の `LogicalKeyframeTrack` のクリップ 1 本のキーが正本（標準の Animation クリップのキーと同じく、時刻と値がアセットにある）。キーは経由点 15 個で、チャンネルは `latitude, longitude, altitude, heading, pitch`（double）、名前は区間の名前。クリップを動かす・Clip In・速さ・キーの値（Inspector）を変えると、経路が変わる。経由点の間の補間（単調な 3 次エルミート、`MoonTourMath.Evaluate`）は周回の部品（リグ）が持つ。アセットが無い・不正なら、エラーを 1 回出して周回しない（コードの値へ戻らない）。既定値 `MoonTourDefaults` は、アセットを最初に作るとき（`MoonSceneBuilder.EnsureTimelineAsset`）だけ使う。再生位置は `LogicalTimelineClock` が持ち、地形待ちと減速はこれまでどおり `MoonOrbitTour` が決める。Timeline ウィンドウのスクラブは、高度を平均の半径から測った姿勢でカメラを動かし、プレビューを終えると元の値へ戻る（`ILogicalTimelinePreview` で Logical Transform・Transform・RadialCamera を登録）。
 - **HUD**: 表示を UI Document から PanelRenderer(Unity 6.6 の後継の部品)へ移した。UI は PanelRenderer が作り直すたびに組み直す。
-- **作り方**: 保存済みの Scene へは `Tools/Invoke-Moon.ps1 update-scenes`(Moon と Moon2 に星空・Timeline・HUD を当てて保存。地形などは作り直さない)。Edit Mode の確かめは `timeline-scrub:<秒>`。新しく作るときは `MoonSceneBuilder.Build` が同じ構成にする。
+- **作り方**: 保存済みの Scene へは `Tools/Invoke-Moon.ps1 update-scenes`(Moon と OldMoon に星空・Timeline・HUD を当てて保存。地形などは作り直さない)。Edit Mode の確かめは `timeline-scrub:<秒>`。新しく作るときは `MoonSceneBuilder.Build` が同じ構成にする。
 - **確認**: Moon の EditMode テスト 96 件合格(足したテスト: 地平線の帯、抑え方の性質、星空の材質と Scene、クリップの並び、Scene の Timeline と PanelRenderer)。Editor の D3D12 で Play し、20 秒ごとに 12 枚撮って(`Logs/Moon/SkyHorizon/`)、全景・接近・低空・1 cm・上昇の全てで星空と地平線と HUD を確かめた。Play 中の `[Moon]` のエラーは 0。Player(Windows・WebGPU)と `MoonPlayCheck` の batch は未確認。
+
+## Edit Mode の本物の地形(2026-11-15)
+
+利用者の指示: Timeline ウィンドウのスクラブで、Moon(汎用版)にも本物の地形(ストリーミングの高さと色)を見せる。以前は、汎用版の地形の部品(`VirtualGeometryGeometryRenderer`)と、それへ形と材質を渡す `MoonStreamingSetup` が Play の間しか動かず、Edit Mode では月が描かれなかった(星だけが動いた)。Surface 版(OldMoon)は、Edit Mode では高さ 0 の球だった。
+
+- **始めと終わり**: `MoonStreamingSetup` を Edit Mode でも動かし(`[ExecuteAlways]`)、`OnEnable` でストリーミングと地形を用意し、`OnDisable` で全てを片付ける(ストリーミング、地形の接続、色のタイル、汎用版の GPU の資源)。`OnDisable` は、スクリプトの読み直し・Play へ入る・Scene を閉じるときに呼ばれるので、Editor に資源やスレッドを残さない。Play では今までどおり `Awake`/`Start` で用意する。
+- **Scene を汚さない**: Edit Mode で足す部品(ストリーミングを進める `StreamingBehaviour`、高さと色をつなぐ `StreamedTerrainConnector`)は、隠した保存しない GameObject(`HideFlags.HideAndDontSave`)に置く。Scene に保存されず、変更扱いにもならない。
+- **進め方**: Edit Mode の Update はフレームが回らないと呼ばれないので、読み込みや組み立ての途中(高さの要求が残っている、組み立てを待つ Cell がある、カメラが動いた直後)だけ、次のフレームを頼む(`EditorApplication.QueuePlayerLoopUpdate`)。落ち着いたら止まり、Editor を回し続けない。Core の `StreamingBehaviour`・`StreamedTerrainConnector`・`VirtualGeometryGeometryRenderer` も Edit Mode で動かす(どれも Scene に保存されず、用意する部品が足したときだけ動く)。
+- **カメラの高さ**: スクラブの姿勢は、地形の高さが届いていれば Play と同じく地面から測る(低い区間が地面に埋まらない)。届いていなければ平均の半径から測って見せ、届いたら同じ時刻で置き直す。足元の精密な接地(Play の接地の待ち)は Edit Mode では行わない。
+- **止める口**: `MoonStreamingSettings` の Edit Mode の地形(既定で有効)を切ると、今までどおり Edit Mode では用意しない(重いとき・切り分け用)。
+- **確認(2026-11-15、Editor の D3D12)**: 利用者が Editor を前面にして Moon でスクラブし、地形が出ることを確かめた。Edit Mode の用意の後、高さのタイル 807 件が届き、汎用版が Cell を描いた(診断の `Tools/Invoke-Moon.ps1 edit-state`)。Scene は変更扱いにならない。Play へ入ると Edit Mode の物を片付けて用意し直し(55 Cell を描いた)、Edit Mode へ戻るとまた用意する。OldMoon も同じく用意される。`run-moon-tests` 97 件が合格。
+- **注意**: Edit Mode のフレーム(`Time.frameCount`)は、Editor が前面に無いと進まない(自動化で背面のまま操作したときは 0 のまま)。そのとき地形の要求も描画も進まないので、背面の自動化では Edit Mode の見た目を確かめられない。`edit-capture:<名前>`(カメラを RenderTexture へ描く)では VG が写らないので、見た目は Game View で確かめる。
 
 ## 地面の POM(視差オクルージョンマッピング)
 

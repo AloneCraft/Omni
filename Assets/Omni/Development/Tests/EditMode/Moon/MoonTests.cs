@@ -437,7 +437,7 @@ namespace Omni.Moon.Tests{
     }
 
     public sealed class MoonSkyTests{
-        // 背景は星空: SolarSystem と同じ Shader・星の表で、向きは回転なし(月のワールドを黄道座標とみなす)。Moon と Moon2 の両方の Scene が使う。
+        // 背景は星空: SolarSystem と同じ Shader・星の表で、向きは回転なし(月のワールドを黄道座標とみなす)。Moon と Moon(汎用版) の両方の Scene が使う。
         [Test]
         public void TheMoonScenesShowTheSharedStarsBehindTheMoon(){
             var sky=AssetDatabase.LoadAssetAtPath<Material>(Omni.Moon.Editor.MoonSceneBuilder.SkyMaterialPath);
@@ -452,7 +452,7 @@ namespace Omni.Moon.Tests{
             Assert.That(sky.GetVector("_SolarSkyRow1"),Is.EqualTo(new Vector4(0,1,0,0)));
             Assert.That(sky.GetVector("_SolarSkyRow2"),Is.EqualTo(new Vector4(0,0,1,0)));
             string guid=AssetDatabase.AssetPathToGUID(Omni.Moon.Editor.MoonSceneBuilder.SkyMaterialPath);
-            foreach(string scene in new[]{Omni.Moon.Editor.MoonSceneBuilder.ScenePath,Omni.Moon.Editor.MoonGenericSceneBuilder.ScenePath}){
+            foreach(string scene in new[]{Omni.Moon.Editor.MoonSceneBuilder.ScenePath,Omni.Moon.Editor.MoonSceneBuilder.SurfaceScenePath}){
                 string text=File.ReadAllText(scene);
                 StringAssert.Contains("m_SkyboxMaterial: {fileID: 2100000, guid: "+guid+", type: 2}",text,scene);
                 StringAssert.Contains("m_ClearFlags: 1\n",text.Replace("\r\n","\n"),scene+": the camera clears to the skybox");
@@ -508,14 +508,14 @@ namespace Omni.Moon.Tests{
             }finally{UnityEngine.Object.DestroyImmediate(clip);}
         }
 
-        // Moon と Moon2 の両方が、保存した Timeline を再生し、キーフレームのトラックを周回の部品へ結ぶ。HUD は PanelRenderer。
+        // Moon と OldMoon の両方が、保存した Timeline を再生し、キーフレームのトラックを周回の部品へ結ぶ。HUD は PanelRenderer。
         [Test]
         public void BothScenesUseTheSavedTimelineAndAPanelRendererHud(){
             var asset=AssetDatabase.LoadAssetAtPath<TimelineAsset>(Omni.Moon.Editor.MoonSceneBuilder.TimelinePath);
             Assert.That(asset,Is.Not.Null);
             Assert.That(MoonOrbitTour.TryRouteFromTimeline(asset,out _,out string error),Is.True,error);
             string guid=AssetDatabase.AssetPathToGUID(Omni.Moon.Editor.MoonSceneBuilder.TimelinePath);
-            foreach(string scene in new[]{Omni.Moon.Editor.MoonSceneBuilder.ScenePath,Omni.Moon.Editor.MoonGenericSceneBuilder.ScenePath}){
+            foreach(string scene in new[]{Omni.Moon.Editor.MoonSceneBuilder.ScenePath,Omni.Moon.Editor.MoonSceneBuilder.SurfaceScenePath}){
                 string text=File.ReadAllText(scene).Replace("\r\n","\n");
                 StringAssert.Contains("m_PlayableAsset: {fileID: 11400000, guid: "+guid+", type: 2}",text,scene+": the PlayableDirector plays the saved timeline");
                 StringAssert.Contains("\nPanelRenderer:\n",text,scene);
