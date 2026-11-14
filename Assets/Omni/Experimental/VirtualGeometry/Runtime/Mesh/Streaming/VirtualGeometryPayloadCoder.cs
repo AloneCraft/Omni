@@ -142,7 +142,7 @@ namespace VirtualizedGeometry{
                 int bitsX=Bits(highX-lowX),bitsY=Bits(highY-lowY),bitsZ=Bits(highZ-lowZ);
                 int bitsU=uvGrid?Bits(highU-lowU):0,bitsV=uvGrid?Bits(highV-lowV):0;
                 int indexBits=Math.Max(1,Bits((uint)(segment.VertexCount-1)));
-                bool deltaIndex=!VirtualGeometryDiagnostics.NoDeltaIndex&&CanDeltaEncode(indices,segment)&&(long)segment.IndexCount*DeltaBits+(long)CheckpointCount(segment.IndexCount)*CheckpointBits<(long)segment.IndexCount*indexBits;
+                bool deltaIndex=!VirtualGeometryMeasurement.NoDeltaIndex&&CanDeltaEncode(indices,segment)&&(long)segment.IndexCount*DeltaBits+(long)CheckpointCount(segment.IndexCount)*CheckpointBits<(long)segment.IndexCount*indexBits;
                 int bitsPerVertex=bitsX+bitsY+bitsZ+2*NormalBits+(uvGrid?bitsU+bitsV:64);
                 WriteWord(records,(uint)segment.VertexCount|((uint)segment.IndexCount<<16));
                 WriteWord(records,(uint)(headerWords+data.Length/4));

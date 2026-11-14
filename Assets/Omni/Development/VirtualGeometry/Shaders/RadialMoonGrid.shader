@@ -82,7 +82,7 @@ Shader "Omni/Development/VirtualGeometry/RadialMoonGrid"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialVertexHooks.hlsl"
-            #include "Assets/Omni/Experimental/VirtualGeometry/Runtime/Resources/VirtualGeometryWorld/PlanetLonLat.hlsl"
+            #include "PlanetLonLat.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor;

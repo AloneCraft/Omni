@@ -254,7 +254,7 @@ ENDHLSL
                 var cluster=new VirtualGeometryCluster{BoundsCenter=center,BoundsRadius=radius,FirstIndex=0,IndexCount=(uint)input.Indices.Length,PageId=0,MaterialSlot=0,Parent=-1,ChildStart=0};
                 var node=new VirtualGeometryHierarchyNode{BoundsCenter=center,BoundsRadius=radius,FirstCluster=0,ClusterCount=1,PageId=0,MaterialSlot=0,Level=0};
                 topologies[part]=new VirtualGeometryPage(vertices,input.Indices,new[]{cluster},new[]{node},Array.Empty<uint>(),new uint[]{0},1,new Bounds(center,high-low));
-                provider.IndependentPages[part]=VirtualGeometryGpuPage.Load(topologies[part]);provider.IndependentPages[part].AssetBuilderVersion=VirtualGeometryMeshAsset.IndependentCutBuilderVersion;
+                provider.IndependentPages[part]=VirtualGeometryGpuPage.Load(topologies[part]);provider.IndependentPages[part].SupportsIndependentRefinement=true;
             }
             double Elapsed(long start)=>(System.Diagnostics.Stopwatch.GetTimestamp()-start)*1000.0/System.Diagnostics.Stopwatch.Frequency;
             for(int i=0;i<20;i++){

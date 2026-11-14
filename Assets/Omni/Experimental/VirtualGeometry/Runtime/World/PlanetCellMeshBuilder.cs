@@ -10,7 +10,7 @@ namespace VirtualGeometry.World{
     /// 球面上の点は、中心の正接(Logical から double)と格子の角度の差から R·(p/|p| − p0/|p0|) を差だけで求め(大きな値どうしを引かない)、
     /// 高さ h と原点の持ち上げ H を足して sphere + h·n − H·u0(n は頂点の方向、u0 は Cell の中心の方向)にする。
     /// 誤差は R·2^-52 程度(月で 4×10^-10 m、地球で 1.4×10^-9 m)で、R が 10^9 m を超える天体には向かない(GPU 生成の Layer を使う)。
-    /// 法線は格子の外の 1 周を含めた中心差分(GPU の生成と同じ式)。陰影用の高さを持つ供給元(<see cref="IPlanetShadingHeightProvider"/>)は、その高さで法線を求める。
+    /// 法線は格子の外の 1 周を含めた中心差分。陰影用の高さを持つ供給元(<see cref="IPlanetShadingHeightProvider"/>)は、その高さで法線を求める。
     /// 高さの入口は 2 つ: <see cref="Build"/>(供給元を格子の各点でサンプルする)と <see cref="BuildFromHeights"/>(格子の各点の高さを配列で受け取る。
     /// ストリーミングで届いた高さ、焼いた高さなど)。同じ高さを渡せば、2 つの結果は bit 単位で一致する。
     /// </summary>
@@ -139,7 +139,7 @@ namespace VirtualGeometry.World{
 
         /// <summary>
         /// Cell の頂点を vertices[offset..offset+<see cref="SlotVertexCount"/>) に書く。spacing は帯域制限に使うメッシュの間隔(この階層の quad の弧長)。
-        /// skirtDepth は 4 辺の skirt を下げる距離、faceRange は UV(GPU の生成と同じ float の式)。bounds は Cell の原点からの中心 xyz と半径 w。
+        /// skirtDepth は 4 辺の skirt を下げる距離、faceRange は UV。bounds は Cell の原点からの中心 xyz と半径 w。
         /// 高さが有限でなければ false(その Cell は描かない)。
         /// </summary>
         public bool Build(in PlanetCellFrame frame,double radius,IPlanetHeightProvider heights,double spacing,float skirtDepth,Vector4 faceRange,
@@ -264,7 +264,7 @@ namespace VirtualGeometry.World{
             return true;
         }
 
-        // 格子の (i, j)(外の 1 周を含む番号)の法線 = normalize(cross(dv, du))(GPU の生成と同じ向き)。
+        // 格子の (i, j)(外の 1 周を含む番号)の法線 = normalize(cross(dv, du))。
         private Vector3 Normal(double[] x,double[] y,double[] z,int i,int j){
             int right=j*this.ring+(i+1),left=j*this.ring+(i-1),up=(j+1)*this.ring+i,down=(j-1)*this.ring+i;
             double ax=x[right]-x[left],ay=y[right]-y[left],az=z[right]-z[left];

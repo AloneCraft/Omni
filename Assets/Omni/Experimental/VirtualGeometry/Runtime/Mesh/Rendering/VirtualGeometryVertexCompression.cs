@@ -34,9 +34,9 @@ namespace VirtualizedGeometry{
         public static int VertexWords(bool uvPacked)=>uvPacked?4:5;
         public static int VertexBytes(bool uvPacked)=>VertexWords(uvPacked)*4;
         /// <summary>UV の範囲の幅から、詰めた形にしてよいか。幅が 0(範囲を持たない)・非有限・広すぎるなら false。</summary>
-        /// <summary>UV の範囲の幅が、16 bit の格子で持ってよい大きさか(archive の UV の持ち方。検証用の固定 <see cref="VirtualGeometryDiagnostics.ForceFloatUv"/> の影響を受けない)。</summary>
+        /// <summary>UV の範囲の幅が、16 bit の格子で持ってよい大きさか(archive の UV の持ち方。検証用の固定 <see cref="VirtualGeometryMeasurement.ForceFloatUv"/> の影響を受けない)。</summary>
         public static bool IsPackableExtent(float uvExtent)=>uvExtent>0f&&uvExtent<=MaximumPackedUvExtent;
-        public static bool CanPackUv(float uvExtent)=>IsPackableExtent(uvExtent)&&!VirtualGeometryDiagnostics.ForceFloatUv;
+        public static bool CanPackUv(float uvExtent)=>IsPackableExtent(uvExtent)&&!VirtualGeometryMeasurement.ForceFloatUv;
 
         /// <summary>全頂点の UV を含む正方形の範囲(最小と幅)。UV が非有限なら幅 0(詰めない)。</summary>
         public static void GetUvRange(VirtualGeometryPackedVertex[] vertices,out Vector2 minimum,out float extent){

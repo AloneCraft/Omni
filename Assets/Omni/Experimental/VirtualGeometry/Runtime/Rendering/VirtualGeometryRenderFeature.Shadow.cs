@@ -102,8 +102,7 @@ namespace VirtualizedGeometry{
                 int atlasWidth=shadowData.mainLightShadowmapWidth;int atlasHeight=shadowData.mainLightShadowmapHeight;
                 int resolution=ShadowUtils.GetMaxTileResolutionInAtlas(atlasWidth,atlasHeight,cascadeCount);
                 int pixelHeight=Mathf.Max(1,this.camera.pixelHeight);
-                float projectionScale=0.5f*pixelHeight/Mathf.Tan(this.camera.fieldOfView*Mathf.Deg2Rad*0.5f);
-                if(this.camera.orthographic){projectionScale=pixelHeight/(2f*this.camera.orthographicSize);}
+                float projectionScale=VirtualGeometryScreenSize.ProjectionScale(this.camera,pixelHeight);
                 int orthographic=this.camera.orthographic?1:0;
                 int reversedZ=SystemInfo.usesReversedZBuffer?1:0;
                 float textureYSign=SystemInfo.graphicsUVStartsAtTop?-1:1;

@@ -274,7 +274,6 @@ namespace Omni.SolarSystem.Editor{
             // ストリーミングの部品（StreamingBehaviour・StreamedTerrainConnector）は、クラス名とファイル名が違い Scene に保存すると MonoScript が引けないので、実行時に付けます（Moon デモと同じ）。
             var so=new SerializedObject(terrain);
             so.FindProperty("poolCapacity").intValue=SurfacePoolCapacity;
-            so.FindProperty("maximumDrawSlots").intValue=SurfaceDrawSlots;
             so.ApplyModifiedPropertiesWithoutUndo();
             Material material=ShaderMaterial(TerrainMaterialPath,"SolarTerrain",TerrainShaderPath);
             material.SetColor("_BaseColor",Color.white);EditorUtility.SetDirty(material);

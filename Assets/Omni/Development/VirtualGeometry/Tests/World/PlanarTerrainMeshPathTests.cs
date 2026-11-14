@@ -129,7 +129,7 @@ namespace VirtualGeometry.Omni.Tests{
                 // 単位格子を 1 辺 1024 m に拡大して置いた視点(1 辺の誤差 0 なので、距離に関わらず同じ結果になる)。
                 Matrix4x4 objectToWorld=Matrix4x4.Scale(new Vector3(1024f,1024f,1024f));
                 var context=new VirtualGeometryLodSelectionContext(objectToWorld,new Vector3(0,distance,0),false,60,5,1080,0.1f,2,0.1f);
-                VirtualGeometryLodSelectionResult result=VirtualGeometryLodSelector.Select(page,context,pageId=>true,null);
+                VirtualGeometryLodSelectionResult result=VirtualGeometryCpuReferenceSelector.Select(page,context,pageId=>true,null);
                 var drawn=new List<string>();
                 foreach(int c in result.SelectedClusters){
                     VirtualGeometryCluster cluster=page.Clusters[c];
@@ -150,7 +150,7 @@ namespace VirtualGeometry.Omni.Tests{
                 Assert.That(page.NodeCount,Is.EqualTo(97));
                 Assert.That(page.MaterialCount,Is.EqualTo(1));
                 Assert.That(page.VisibleIndexCapacity,Is.EqualTo(27648),"every leaf index of one cell");
-                Assert.That(page.CanUseIndependentCut,Is.True);
+                Assert.That(page.SupportsIndependentRefinement,Is.True);
             }
         }
 

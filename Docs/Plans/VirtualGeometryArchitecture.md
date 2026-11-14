@@ -1,6 +1,6 @@
 # VG・VO・Streaming のアーキテクチャ整理（設計書）
 
-状態: 合意済み（2026-10-21）、段階 0 を実施中。正本の計画はこの文書。各段階で、実施の結果と設計の変更をこの文書へ書き足す。
+状態: 合意済み（2026-10-21）、段階 1 を実施し、2026-11-14 に本線（0.1.0）へ取り込んだ（取り込み後の Unity での確認は「本線への取り込み」の節）。正本の計画はこの文書。各段階で、実施の結果と設計の変更をこの文書へ書き足す。
 
 ## 背景
 
@@ -280,7 +280,7 @@ internal にするときは、それを使っている public なメンバーも
 
 ## 未決事項
 
-- [ ] chain 方式（段ごとの直列の選択）を、版の古い asset のための退避として製品に残すか（段階 1。取り込み直しが自動で起きるかで判断）。
+- [x] chain 方式は製品の設定の選択肢として残す（段階 1 で決定。下の「段階 1 の記録」）。
 - [ ] `IPlanetCellResidency` を平面にも意味のある契約にするか、internal にするか（段階 4）。
 - [ ] prepass の段で、同じ frame の GPU 選択を再利用するか（段階 6。計測で決める）。
 
@@ -298,5 +298,39 @@ internal にするときは、それを使っている public なメンバーも
 
 ## 段階 0 の記録
 
-- 2026-10-21: この設計書を作成。
-- 基準の記録は保留中。理由: 別のセッションが `Runtime/World/PlanetLayerSource.cs`、`Runtime/World/PlanetCellLocator.cs`、`Development/VirtualGeometry/Editor/MeshBench.cs`、`Tests/World/PlanetTerrainContactTests.cs` に未コミットの変更を持っており、共有 Editor はその差分を含めてコンパイルする。そのセッションのコミット後の HEAD で基準を取る。段階 1 もこれらのファイルに触れるので、同じ時点から始める。
+- 2026-10-21: この設計書を作成（ac91d401）。
+- 作業の場所: 別のセッションが同じ作業ツリー（`G:\Unity\6.6\Omni`）で VG の中核を編集し続けていたので、ユーザーの判断で、分離した worktree（`G:\Unity\6.6\OmniVgArch`、ブランチ `vg-arch-stage1`、5e638ae7 から）で進め、終わったら 0.1.0 へ取り込む。git 管理外の生成物（Library、`Assets/Radial`、`Assets/StreamingAssets`、EarthToMoon の Timeline、MeshPlayer の OBJ、`ProjectSettings/Omni/RenderingMode.json`）は複製した。
+- 基準（5e638ae7、worktree、batchmode `-force-d3d12`。結果は worktree の `TestResults/VgArchitecture/runs/baseline-*`）:
+  - VG・Streaming 系（`Omni.Development.VirtualGeometry.Tests`、`Omni.Streaming.Tests`、`Omni.Development.VirtualGeometry.Streaming.Tests`、`Omni.Moon.Tests`、`Omni.StreamingInspector.Tests`）: 421 件中 418 件合格。失敗 3 件は `PlanarTerrainMeshPathTests` の `Source_*`（「`VirtualGeometry/Universal Render Pipeline/Lit` に VG pass がありません」）。batchmode の描画デバイス（D3D11）を疑ったが、`-force-d3d12` でも同じ失敗だったので否定された。原因は未特定で、HEAD の時点からある失敗として扱う。
+  - 方針（`OmniProductSceneLayoutTests`、`OmniEditorPolicyTests`、`OmniRuntimeShaderLookupsTests`、`CosmicSceneLayoutTests`）: 17 件中 16 件合格。失敗 1 件は `ProductCode_DoesNotRegisterDebugMenus`（Asteria の `Omni/Asteria/Kit/Rebuild Catalog`。VG とは無関係）。
+  - Player の受入は、既知の値（平面の境目 Left_embed10 0.002545 mm・Right_embed10 −0.015336 mm、月の全景の画素数 837,702 / 23,680 / 17,730 / 41,455、`Assets/Omni/Development/VirtualGeometry/README.md`）を基準にする。
+
+## 段階 1 の記録（ブランチ `vg-arch-stage1`）
+
+| コミット | 内容 | テスト |
+|---|---|---|
+| 0c1a206f | 1a: 画面上の大きさの式を `VirtualGeometryScreenSize` に集約（MaximumScale 6 か所、射影の倍率 4 か所、VO の式）。World から VO への依存がなくなった。旧い式との bit 一致のテスト 5 件 | 423/426（失敗は基準の 3 件） |
+| 6236d55f | 1b〜1d: `VirtualGeometryRefineMode` を Feature の設定に（既定は変えない）。page は `SupportsIndependentRefinement` を持つ（版番号を印に使わない）。計測の切替は公開しない `VirtualGeometryMeasurement` へ。ソフトウェアラスタの試作は `OMNI_VG_PROTOTYPES` のときだけ組み込み、compute は `Development/VirtualGeometry/Prototypes/Resources` へ（static の buffer の解放漏れも直した）。CPU 参照は `VirtualGeometryCpuReferenceSelector` に改名し、独立判定を実装。近づいて離れる経路の全フレーム・常駐 3 通りで、既定の B+H と Chained が同じ cut になる | 425/428（同上） |
+| f9c24bf5 | 1e: 使われていない `maximumDrawSlots`・フック 4 つ・`LastSkippedCells` の削除、`PlanetLonLat.hlsl` を Development へ（相対 include）、削除済みの部品やデモを指すコメントの修正、README と Usage.md の食い違いの修正 | 425/428、方針 16/17（同上） |
+
+- 決めたこと: Chained は製品の設定の選択肢として残す（変換器の版が古い asset は常にこの方式で描くため。既定の B+H と同じ cut になることを試験で固定した）。
+- 先送り: `VirtualGeometryGridLayout` の index のテンプレートは、テストが単位格子の page の正しさの比較に使っているので、段階 3 で `CellGridLayout` に改名するときに、テスト側へ移す。
+- Windows D3D12 の Player の受入（段階 1 の後、f9c24bf5。専用 clone `G:\Unity\6.6\OmniVgArchPlayer` でビルド、223.1 MB、約 46 分。結果は worktree の `TestResults/VgArchitecture/player/`）: 平面・月・メッシュとも `PASSED`。平面の境目は Left_embed10 0.002545 mm、Right_embed10 −0.015336 mm、Right_embed30 −0.031618 mm、Right_embed100 −0.015160 mm、Right_embed300 −0.021135 mm で、基準と小数 6 桁まで同じ。月の全景の画素数は 837,702 / 23,680 / 17,730 / 41,455 で完全に一致し、隙間 0 mm、描いた Cell は 68 / 228 / 342 で未準備 0。メッシュは `decision=virtual`、常駐 146 page、描いた cluster 247、2 パス遮蔽と「遮蔽なし」の撮影も通る。
+- WebGPU（Chrome 155、RTX 4060 Ti。`Tools/Build-PrecisionPlayer.ps1 -Target webgpu`、97.4 MB、`Tools/Serve-MoonWeb.py` と `Tools/Invoke-PrecisionBrowser.mjs`。結果は worktree の `Logs/Precision/Web/`）: 平面・月・メッシュとも `RESULT=PASSED`。平面の画像測定は WebGPU に同期の読み戻しが無いため行わず（Windows で測る仕様）、描画 Cell と階層は確認（Right_1 76 Cell … Right_100000 127 Cell、未準備 0）。月の全景の画素数は 837,702 / 23,680 / 17,730 / 41,455 で Windows と同じ。メッシュは常駐 66→136 page で要求 0 まで精細化し `decision=virtual`。コンソールのエラーは、平面の「Texture Readback is not supported」（読み戻しを使う測定の宣言された未対応）だけ。
+- 未実施: EarthToMoon・CosmicScale・Asteria の Play。
+- `PlanarTerrainMeshPathTests` の 3 件の失敗: 同梱の Lit の VG shader は見つかるが、その shader に `VirtualGeometryForward` の pass が無い（`FindPass` が −1）。取り込みのエラーは無い。batchmode に固有かどうかは未確認（画面つきの Editor では通ると別セッションが報告）。原因の切り分けは未了。
+
+### 本線への取り込み（2026-11-14）
+
+段階 1 の枝は 2026-10-21 に本線から分かれ、その後に本線側で VG を変えたコミットが 31 件あった。取り込みでは 10 ファイルが食い違い、次のように合わせた。本線の動作は変えていない。
+
+- 計測の切替: 本線が後から足した 4 つ（`ForceFloatUv`、`PackedGpuPool`、`GroupChunkPrune`、`NoDeltaIndex`）も `VirtualGeometryMeasurement` へ移した。`VirtualGeometryDiagnostics` に計測の切替は残っていない。
+- 独立な細分化の印: 本線が後から足した page の作り手（`VirtualGeometryConnectedPool`、`VirtualGeometryGeometryPool`、`VirtualGeometrySharedGpuView`、単位格子の `CreateDynamic`）も `SupportsIndependentRefinement` を立てる。`AssetBuilderVersion` と `CanUseIndependentCut` は無くなった。
+- CPU 参照（`VirtualGeometryCpuReferenceSelector`）: 段ごとの方式（Chained）は本線の共有選択器 `VirtualGeometryGroupSelection` で決め、独立な方式は段階 1 の実装で決める。本線の `VirtualGeometryConnection`（archive の接続）が段ごとの方式を呼ぶので、「テストだけが使う」ではなくなった。
+- 球の誤差の式（`PlanetCellSelector`）: 式は `VirtualGeometryScreenSize.LinearPixels` を使い、本線が足した地平線近くの補正（視線と地面のなす角の正弦）はそのまま掛ける。
+- 1e の削除のうち、本線が後から使い始めたものは残した: フック `SkipDraw` と `OnCellDrawn`（`PlanetLayerSource.Indexed.cs` が呼ぶ）、`RequestRegeneration`（`PlanetDeferredGenerationSourceTests` が使う）、`MoonDefinition.DrawSlots`（`MoonStreamingSetup` が別の用途で使う）。`maximumDrawSlots`、`UsesCellProperties`、`LastSkippedCells` は削除のまま（本線が後から足した `SolarSystemSceneBuilder` の書き込みも消した）。
+- 本線が分かれた後に足した MaximumScale や射影の倍率の式の写しが、`VirtualGeometryScreenSize` を呼ぶ形になっているかは調べていない。
+
+確認したこと: Unity を使わない C# のコンパイル（本線の Editor が作ったプロジェクトファイルを取り込み後のソースに合わせて `dotnet build`。83 プロジェクト、エラー 0。`OMNI_VG_PROTOTYPES` を付けた場合もエラー 0）。
+
+確認していないこと: Unity でのコンパイルと shader・compute の取り込み、VG の EditMode テスト、Windows と WebGPU の Player の受入。上の「段階 1 の記録」の受入は取り込み前の枝での結果で、取り込み後の本線には当てはまらない。

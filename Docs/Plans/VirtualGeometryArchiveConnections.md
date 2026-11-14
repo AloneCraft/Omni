@@ -31,7 +31,7 @@ GPU実行、Editor操作、既存資産の再生成、skirt、out-of-core builde
 
 - `VirtualGeometryBuildSettings.Connection` に `VirtualGeometryConnection` を指定する。`PositionQuantizationBits` は宣言した `BuilderBits` と一致させる。入力鎖は三角形の外周と同じ向きに列挙する。相手archiveでは逆向きになる。
 - 保存は `VirtualGeometryStreamCodec.Write(output.Page)`。接続情報を失う単一pageの `PageBytes` / `ContentHash` 保存経路は拒否する。v7のmetadataだけを先読みし、payloadは既存 `VirtualGeometryFilePageStore` とcontrollerで要求pageごとに読む。
-- `VirtualGeometryConnectedPublication.TryPublish` は各archiveの完全なleaf/root表現を選ぶ簡易入口。`TrySelect` は既存CPU `VirtualGeometryLodSelector` の中間LOD・常駐フォールバックを使う入口。DAGではgroupの出力の一部だけが採用される場合があるため、**`SelectedClusters` を描画・幾何検査の正本とし、SelectedNodesからgroup全体を展開してはいけない**。
+- `VirtualGeometryConnectedPublication.TryPublish` は各archiveの完全なleaf/root表現を選ぶ簡易入口。`TrySelect` は既存CPU `VirtualGeometryCpuReferenceSelector` の中間LOD・常駐フォールバックを使う入口。DAGではgroupの出力の一部だけが採用される場合があるため、**`SelectedClusters` を描画・幾何検査の正本とし、SelectedNodesからgroup全体を展開してはいけない**。
 - `TrySelect` は同じ局所配置行列を要求する。隣同士のLOD差を1に制限する必要はない。すべての生成groupが指定辺列を保持するため、各archive内の正しい完全cutの組合せを許す。これを独立した任意node集合の許可と読み替えない。
 - metadataと接続manifestは公開hostの生存中に変更しない。pageReadyは同じ公開時点の状態を返し、公開snapshotを消費するまで対象pageの寿命を保持する。CPU gateはGPU fence/leaseを所有する仕組みではない。差分更新は新metadataとpage世代を準備してから、新しいgateで接続集合を交換する。
 - v7の個別GPUロードと接続PageのGPU直接ロードは、資源確保前に `NotSupportedException` を返す。既存rendererの個別公開で接続契約を迂回しない。GPU対応済みとは呼ばない。

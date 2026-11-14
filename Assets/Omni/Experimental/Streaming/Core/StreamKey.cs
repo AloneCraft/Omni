@@ -4,7 +4,7 @@ namespace Omni.Streaming{
     /// <summary>
     /// ストリーミングするデータの論理キー(どこ)。層(高さ・色などの種類)+ 空間キー(面・階層・格子番号)。
     /// 空間キーは四分木の1マス: 面 Face、階層 Level(0〜<see cref="MaximumLevel"/>)、格子番号 X・Y(0〜2^Level−1)。
-    /// 面を1つしか持たない平面は Face=0 だけを使う。階層が 31 を超える Cell は表せない(<see cref="TryChild"/> が false を返す)。
+    /// 面の番号の意味は利用者が決める(VG の地形は、球が cube-sphere の 0〜5、平面が 2 を使い、そのまま写す)。階層が 31 を超える Cell は表せない(<see cref="TryChild"/> が false を返す)。
     /// 中身(何)を指す <see cref="ContentId"/> とは別: 同じ中身を複数のキーが共有できる。
     /// </summary>
     public readonly struct StreamKey:IEquatable<StreamKey>,IComparable<StreamKey>{

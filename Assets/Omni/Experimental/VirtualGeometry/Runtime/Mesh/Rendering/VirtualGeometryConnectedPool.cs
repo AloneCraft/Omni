@@ -109,7 +109,7 @@ namespace VirtualizedGeometry{
         internal VirtualGeometryGpuPage Page(object pattern,VirtualGeometryPage topology){
             if(pages.TryGetValue(pattern,out var page)){return page;}
             long started=System.Diagnostics.Stopwatch.GetTimestamp();
-            page=VirtualGeometryGpuPage.LoadAnchored(topology,attributes,LocalPositions,bounds,clustersPerMesh);page.AssetBuilderVersion=VirtualGeometryMeshAsset.IndependentCutBuilderVersion;pages.Add(pattern,page);
+            page=VirtualGeometryGpuPage.LoadAnchored(topology,attributes,LocalPositions,bounds,clustersPerMesh);page.SupportsIndependentRefinement=true;pages.Add(pattern,page);
             TemplateCreationCpuMilliseconds+=(System.Diagnostics.Stopwatch.GetTimestamp()-started)*1000.0/System.Diagnostics.Stopwatch.Frequency;return page;
         }
         internal Lease Acquire(VirtualGeometryConnectedCut cut){

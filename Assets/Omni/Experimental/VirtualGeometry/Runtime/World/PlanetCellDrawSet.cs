@@ -138,16 +138,9 @@ namespace VirtualGeometry.World{
             placed.ObjectToWorld=objectToWorld;placed.ObjectToCull=cull;
             placed.CameraPosition=frame.CullSpace.CameraPosition;placed.ViewProjection=frame.CullSpace.ViewProjection;
             placed.Planes=frame.CullSpace.Planes;placed.NearPlane=frame.CullSpace.NearPlane;
-            placed.MaximumScale=MaximumScaleOf(cull);placed.OcclusionAllowed=frame.CullSpace.OcclusionAllowed;
+            placed.MaximumScale=VirtualGeometryScreenSize.MaximumScale(cull);placed.OcclusionAllowed=frame.CullSpace.OcclusionAllowed;
             placed.Properties=block;placed.VertexScale=scale;
             return placed;
-        }
-
-        private static float MaximumScaleOf(Matrix4x4 matrix){
-            float x=new Vector3(matrix.m00,matrix.m10,matrix.m20).magnitude;
-            float y=new Vector3(matrix.m01,matrix.m11,matrix.m21).magnitude;
-            float z=new Vector3(matrix.m02,matrix.m12,matrix.m22).magnitude;
-            return Mathf.Max(x,Mathf.Max(y,z));
         }
     }
 }

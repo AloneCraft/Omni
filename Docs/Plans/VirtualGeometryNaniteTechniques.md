@@ -36,7 +36,7 @@ Nanite と同じく、頂点を **cluster ごとの可変幅**で持ち、**GPU 
 - **頂点の shader**: visible index は `(cluster の番号 << 9) | cluster 内の頂点番号`。cluster の表(page の番号と page 内の cluster の番号)→ page table(page の先頭の語)→ record → 頂点の bit 列、の順に引いて復号する。index を作る `CopyIndices` は、record から bit 幅を読んで index を書く。
 - **streaming 要求**: 1 件 8 B(page と priority の float の bit 列。正の float は整数のまま並べ替えられる)。
 
-固定幅の pool(頂点 16 B または 20 B、index 16 bit ×2 を別々の buffer に置く。archive の page を CPU で復号して上げる)も残してある。版 4 の archive は固定幅の pool だけ。`VirtualGeometryDiagnostics.PackedGpuPool`(bench の `-fixedpool`)で切り替えて比べられる。
+固定幅の pool(頂点 16 B または 20 B、index 16 bit ×2 を別々の buffer に置く。archive の page を CPU で復号して上げる)も残してある。版 4 の archive は固定幅の pool だけ。`VirtualGeometryMeasurement.PackedGpuPool`(bench の `-fixedpool`)で切り替えて比べられる。
 
 | 項目 | 以前(版 4。固定幅) | 今(版 6) |
 |---|---|---|
@@ -58,7 +58,7 @@ Nanite の階層(BVH)は、node の LOD の範囲と境界から、見る必要�
 - `RefineGroups` は 1 thread group が 1 chunk を受け持つ。chunk の誤差の最大 ÷ chunk の球の手前の端までの距離(= members の画面上の誤差の上限。members の球は chunk の球の中なので、距離は下限、誤差は上限になり、上限は必ず members の `ScreenError` 以上)が閾値(ヒステリシスの下側)以下なら、どの group も細分化を望まないので、1 つずつ判定せずに戻る。望まない group は何も書かない(refine の印は 0 のまま)ので、結果は変わらない。
 - 確認: 試験で、ランダムな camera・拡大について、chunk の上限が members のどの `ScreenError` も下回らないこと、並べ替えが段ごとの置換であること、root の chunk が必ず判定されること。bench で、300 万・1000 万三角形の far / mid / near の `CULL stats` と描画三角形数が、枝刈りの有無で**完全に一致**。
 - 時間(`-burn -unlit`): 300 万三角形は差が無い(select far 0.100 / 0.109 ms 対 0.101 / 0.105 ms。`RefineGroups` を 10 回続ける計測でも 1 回 0.026 ms で同じ。この時間は dispatch の起動と同期の下限で、判定の中身ではない)。1000 万三角形は select が far 0.134 対 0.155、mid 0.141 対 0.178、near 0.154 対 0.172 ms(枝刈りありが 0.02〜0.04 ms 速い)。ただし `RefineGroups` を 10 回続ける計測では差が見えず(0.61〜0.84 対 0.63〜0.70 ms)、測定のぶれ(±0.03 ms)と同じ大きさ。
-- 判断: 結果が厳密に同じで害が無いので、既定で有効(`VirtualGeometryDiagnostics.GroupChunkPrune`、bench の `-noprune` で無効)。効果は 1000 万三角形で select の 1 割強。それ以上は、dispatch の起動と同期の下限(約 7 回 × 3〜5 µs)が支配するので、段を増やしても、この下限は減らない(増えると見込まれる)。Nanite の persistent thread による 1 回の走査は、WebGPU で前進が保証されないので使えない。
+- 判断: 結果が厳密に同じで害が無いので、既定で有効(`VirtualGeometryMeasurement.GroupChunkPrune`、bench の `-noprune` で無効)。効果は 1000 万三角形で select の 1 割強。それ以上は、dispatch の起動と同期の下限(約 7 回 × 3〜5 µs)が支配するので、段を増やしても、この下限は減らない(増えると見込まれる)。Nanite の persistent thread による 1 回の走査は、WebGPU で前進が保証されないので使えない。
 
 ## 3. 試して採用しなかった技法
 

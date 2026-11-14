@@ -78,7 +78,7 @@ namespace Omni.CosmicScale.Editor{
         public const float NebulaStarMinRadius=1.5f,NebulaStarMaxRadius=5f;
         /// <summary>月の VG の地形を描くシェーダー（.vgshader）と、その材質の名前の接尾辞（例: MoonTerrain.mat）。月の標高（LOLA、5760×2880 の float32）の資産。</summary>
         /// <summary>月の地形の Cell の pool と、1 camera あたりに描く Cell の上限（<c>EarthToMoonSceneBuilder.MoonPoolCapacity</c> と同じ）。</summary>
-        public const int MoonTerrainPoolCapacity=3072,MoonTerrainDrawSlots=2304;
+        public const int MoonTerrainPoolCapacity=3072;
         public static readonly string TerrainShaderPath=ShaderFolder+"/CosmicMoonTerrain.vgshader",TerrainMaterialSuffix="Terrain";
         public const string MoonHeightDataPath="Assets/Omni/Demos/Moon/Data/lola-5760x2880-meters.bytes";
         public const string PcRendererPath="Assets/Settings/PC/PC_High_Renderer.asset";
@@ -188,7 +188,6 @@ namespace Omni.CosmicScale.Editor{
                     // （分割面とボールの埋まり。2026-10-21 の実測: used=1024、selected=254、starved 増加）。EarthToMoon・Moon と同じ値にする。
                     var terrainPool=new SerializedObject(source);
                     terrainPool.FindProperty("poolCapacity").intValue=MoonTerrainPoolCapacity;
-                    terrainPool.FindProperty("maximumDrawSlots").intValue=MoonTerrainDrawSlots;
                     terrainPool.ApplyModifiedPropertiesWithoutUndo();
                     EditorUtility.SetDirty(terrain);EditorUtility.SetDirty(source);
                 }

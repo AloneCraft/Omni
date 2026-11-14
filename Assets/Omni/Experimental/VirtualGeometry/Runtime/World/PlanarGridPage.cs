@@ -96,7 +96,7 @@ namespace VirtualGeometry.World{
             return cache.Acquire("PlanarGrid|"+Version,()=>{
                 VirtualGeometryGpuPage page=VirtualGeometryGpuPage.Load(Create());
                 // 誤差の増え方の条件(親 ≥ 子 × 1.25)を満たす(どちらも 0)ので、group ごとの独立な判定を使える。
-                page.AssetBuilderVersion=VirtualGeometryMeshAsset.IndependentCutBuilderVersion;
+                page.SupportsIndependentRefinement=true;
                 return page;
             });
         }
@@ -111,7 +111,7 @@ namespace VirtualGeometry.World{
 
         internal static VirtualGeometryGpuPage CreateDynamic(GraphicsBuffer poolVertices,GraphicsBuffer clusterBounds,VirtualGeometryGridLayout layout){
             VirtualGeometryGpuPage page=VirtualGeometryGpuPage.LoadDynamic(Create(layout),poolVertices,clusterBounds,ClusterCountFor(layout));
-            page.AssetBuilderVersion=VirtualGeometryMeshAsset.IndependentCutBuilderVersion;
+            page.SupportsIndependentRefinement=true;
             return page;
         }
 

@@ -54,14 +54,14 @@ namespace VirtualGeometry.Omni.Tests{
         [SetUp]
         public void SetUp(){
             VirtualGeometryPagePool.ResetStatistics();
-            VirtualGeometryDiagnostics.ForceFloatUv=false;
-            VirtualGeometryDiagnostics.PackedGpuPool=this.packed;
+            VirtualGeometryMeasurement.ForceFloatUv=false;
+            VirtualGeometryMeasurement.PackedGpuPool=this.packed;
         }
 
         [TearDown]
         public void TearDown(){
             this.page?.Dispose();this.page=null;
-            VirtualGeometryDiagnostics.PackedGpuPool=true;
+            VirtualGeometryMeasurement.PackedGpuPool=true;
             VirtualGeometryGpuBudget.Reset();
         }
 

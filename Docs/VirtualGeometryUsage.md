@@ -26,7 +26,7 @@ GPU描画用の寿命管理は別段階として接続中です。共通のslot/
 
 ## 1. 前提（満たさないと VG は描かず、理由だけ残して止まる）
 
-- 描画は Windows の **DX12** と **WebGPU**。URP の **Forward / Forward+**、**Depth Priming 無効**、**MSAA なし**、互換でない Renderer Feature なし。
+- 描画は Windows の **DX12** と **WebGPU**。URP の **Forward / Forward+**、**MSAA なし**、互換でない Renderer Feature なし。Depth Priming と Depth Prepass では、ビルド済みメッシュは Proxy で描き、地形の Cell は VG の深度の pass で描く。
 - 使う URP の Renderer に **Virtual Geometry の Renderer Feature** が要る。Editor のコードなら 1 行:
 
 ```csharp
@@ -34,7 +34,7 @@ VirtualizedGeometry.Editor.VirtualGeometryRendererSetup.EnsureFeature(universalR
 ```
 
   （手作業なら、Renderer の「Add Renderer Feature」から `Virtual Geometry` を足し、Depth Copy の shader に `Hidden/Universal Render Pipeline/CopyDepth` を入れる。）
-- 満たさないときの理由は `VirtualGeometryClusterSource.UnsupportedReason(camera)` に入る（Console には出ない）。
+- 満たさないときの理由は、地形なら `UnsupportedReason(camera)`（球・平面とも）、ビルド済みメッシュなら `VirtualGeometryRenderer.DiagnosticReason` に入る（Console には出ない）。
 
 ## 2. ビルド済みメッシュ（高ポリゴンのモデルを VG で描く）
 
@@ -75,7 +75,7 @@ VirtualizedGeometry.Editor.VirtualGeometryRendererSetup.EnsureFeature(universalR
 
 初回の接続先は CosmicScale の `CosmicMoonTerrain` / `CosmicMoonTerrain.shader` です。デモの `PixelNoiseShading` と `TerrainGeomorph` は初期値 true（VG の Layer 全体の既定とは別）。他の材質へ使うときも、Forward と DepthNormals の両方に同じ陰影の関数を接続します。既存の残差補償を持つ Moon デモには接続していません。実画像・動画と性能の比較は進行中です。
 
-平面（`PlanarTerrainSource`）と球（`PlanetHeightTerrainSource`）は、どちらも **Cell の四分木を CPU で選ぶ**。平面は、選んだ Cell を **共有の単位格子（メッシュ版 VG の page）の instance** として描く（頂点は Cell ごとに作らず、描くときに Cell の大きさを掛ける。材質の uv は Cell ごとの [0,1] で、面全体の uv にはならない）。球は、頂点を CPU で作って共通の pool へ写す旧経路（メッシュ経路への移植は `Docs/Plans/VirtualGeometryTerrainMigration.md`）。Cell の原点は Logical で正確に求め、頂点は Cell の原点からの相対位置なので、一辺が 2^25 m の平面でも精度が保たれる。
+平面（`PlanarTerrainSource`）と球（`PlanetHeightTerrainSource`）は、どちらも **Cell の四分木を CPU で選ぶ**。平面は、選んだ Cell を **共有の単位格子（メッシュ版 VG の page）の instance** として描く（頂点は Cell ごとに作らず、描くときに Cell の大きさを掛ける。材質の uv は Cell ごとの [0,1] で、面全体の uv にはならない）。球は、頂点を CPU で作って Layer の頂点の pool へ写し、同じ単位格子の階層で Cell ごとの instance として描く（`Docs/Plans/VirtualGeometryTerrainMigration.md` の S2）。Cell の原点は Logical で正確に求め、頂点は Cell の原点からの相対位置なので、一辺が 2^25 m の平面でも精度が保たれる。
 
 ### 平面の組み立て（Scene の GameObject に 3 つ付ける）
 
@@ -88,7 +88,11 @@ VirtualizedGeometry.Editor.VirtualGeometryRendererSetup.EnsureFeature(universalR
 | 項目 | 意味 |
 |---|---|
 | Material | `.vgshader`（元の shader に VG の pass を足した shader）で作った材質。例 `RadialMoonGrid.vgshader` |
-| Pool Capacity / Maximum Draw Slots | pool の slot 数（Cell の数）と、カメラ 1 台あたりの描画 slot。WebGPU は約 900 slot まで |
+| Pool Capacity | 選ぶ Cell の数の上限の基（上限は pool × 0.2）。平面は Cell ごとの頂点を持たないので、slot はこの上限の計算にだけ使う |
+| Target Pixels | 1 quad を何画素にするかの目標（細分化の基準） |
+| Hysteresis / Maximum Level | 細分化の往復を防ぐ余裕 / 四分木の最大の深さ |
+| Skirt Quads / Horizon Culling | 継ぎ目を隠す skirt の深さ（quad 数）/ 地平線より向こうを落とす |
+| 範囲（extent） | 平面の一辺（m）。既定 2^25 m |
 
 **Cell の選択（`PlanetCellSelector`）の約束（2026-10-21）**
 - 選ぶ Cell の数の上限は pool × 0.2（`MaximumSelectedCells`。バランス補正で最大 1.25 倍）。**この上限は描画の容量と一緒に決まる**（`PlanetCellDrawBudget`）: 描く Cell は簡略化されず 1 Cell が 27,648 index を要り、描画の共有の可視 index buffer（既定 16 Mi index = 約 607 Cell）を超えた cluster は黙って捨てられて画面に穴（背景の黒）が開く。`PlanetLayerSource`・`PlanarTerrainSource` は、選びうる Cell の最大数（上限 × 1.25 + 接地の領域）に合わせて buffer を広げる（機器の上限: WebGPU 32 Mi index、それ以外 256 Mi index = 1 GiB、約 9,700 Cell）。上限に収まらない上限は下げる（粗い親を描き続ける。穴にはしない）。Editor では `PlanetLayerSource.CollectDrawDiagnostics`（既定 true）が 120 frame ごとに溢れた cluster の数（`DroppedClusters`、0 が正常）を読み戻し、あれば警告する。TargetPixels を下げて Cell が増えるときは、pool と `SelectedBudgetFraction` を上げる（上限の分だけ描画の buffer も増える: 1 Cell あたり約 110 KB）。主カメラと俯瞰など、**カメラごとに別に選ぶが pool は共有**する。pool は「カメラ数 × 上限 × 約 1.4 + 接地の領域の固定分」を目安にする（足りないと `StarvedRequests` が増え、`PlanetLayerSource` が警告を出す。以前は数えるだけで気づけなかった）。
@@ -96,11 +100,6 @@ VirtualizedGeometry.Editor.VirtualGeometryRendererSetup.EnsureFeature(universalR
 - 細分化は **画面の誤差の大きい Cell から順**（最良優先）。上限に達したら残りは粗いまま描く。粗さは誤差の小さい所へ寄る（深さ優先だった頃は、先に訪れた枝が上限を使い切り、後の枝が誤差によらず粗いまま残って、平らな粗い面が見えた）。接地の領域（`ContactRegions`）は誤差によらず先に確定し、上限の対象外。
 - **Radial で圧縮した空間を別のカメラ（俯瞰）が見る**ときは、`IPlanetPlacement` が描画空間の写像（`IPlanetDisplayMapping`。`OmniPlanetPlacement` が `RadialSettings.TryProject` で作る）を渡し、選択は写像後の距離・大きさで誤差を求め、そのカメラの実際の視錐台（側面 4 枚）で cull する（従来は全面を通し、実距離で誤差を求めていた）。俯瞰の Logical eye は、warp 中心からの差が描画空間の位置（Unity の m）そのままの点で、写像した位置ではない。写せない Cell は落とさず従来の方法に戻す。接地の領域の降り道の先読み（`SetContactRegions` の prefetch）は、pool の 1/4 を超えるなら使わない（領域の点が面の中心だと、Cell の角が全階層で 4 本の鎖に分かれて 408 slot になり、WebGPU の約 900 slot では選択の slot を圧迫するため。月で、Windows の 3072 では使い、900 では領域の 76 slot だけ）。大きい Cell の cull の半径は、点ごとの圧縮の違いを見込んだ必ず囲める値（`cullRadius`）にする（小さく見積もると、面が欠ける）。
 - **将来の視点の先読み**（`PlanetLayerSource.Predict`、`PredictionEnabled` を true にした利用者だけ）: 描画の選択・履歴を変えずに、将来の視点で要る Cell を低い優先度で頼む（pool の 1 割まで）。まだ作っていない Cell は高さの範囲が分からず、起伏の振幅いっぱいの範囲で選ばれるので、カメラが振幅より地表に近いと最も細かい段まで選んでしまう。Cell ごとの高さの範囲を返せない供給元（`UseLocalHeightBounds` が使えない）では、`PredictionLevelsBeyondGenerated` で生成済みの Cell から先の段数を限る（EarthToMoon は 1。既定の負の値は制限なし）。描画が細かくしたいのに Cell が無くて待った数は `VisibleWaitingCells`（診断用）で測れる。
-| Generation Budget | 1 フレームに作る Cell の数（既定 64） |
-| Target Pixels | 1 quad を何画素にするかの目標（細分化の基準） |
-| Hysteresis / Maximum Level | 細分化の往復を防ぐ余裕 / 四分木の最大の深さ |
-| Skirt Quads / Horizon Culling | 継ぎ目を隠す skirt の深さ（quad 数）/ 地平線より向こうを落とす |
-| 範囲（extent） | 平面の一辺（m）。既定 2^25 m |
 
 コードで作る例（`PrecisionSceneKit` / `VirtualObjectLadderSceneBuilder` も同じ）:
 
@@ -164,7 +163,7 @@ VO は「物体単位の表現」を決める層。VG はその中の cluster LO
 
 | 目的 | コマンド |
 |---|---|
-| VG の EditMode テスト一式（187 件） | `run-virtual-geometry-tests` |
+| VG の EditMode テスト一式 | `run-virtual-geometry-tests` |
 | VO のテスト | `run-virtual-object-tests` |
 | 平面・月・VO の Play 検証 | `precision-check:plane` / `precision-check:moon` / `precision-check:vo`（結果は `TestResults/VirtualGeometry/PrecisionScenes/<名前>/result.txt`） |
 | Player の受入（Windows / WebGPU） | `Tools/Build-PrecisionPlayer.ps1 -Target windows|webgpu`（隔離クローンでビルド）→ `-precision-acceptance moon|plane|mesh` |

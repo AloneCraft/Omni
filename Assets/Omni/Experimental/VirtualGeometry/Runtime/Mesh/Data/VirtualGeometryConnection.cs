@@ -175,7 +175,7 @@ namespace VirtualizedGeometry{
             for(int a=0;a<this.archives.Length;a++){
                 var m=this.archives[a];int archive=a;
                 var page=new VirtualGeometryPage(Array.Empty<VirtualGeometryPackedVertex>(),Array.Empty<uint>(),m.Clusters,m.Nodes,m.GroupLinks,m.Roots,m.Roots.Length,m.Bounds,m.Connection);
-                result[a]=VirtualGeometryLodSelector.Select(page,contexts[a],p=>pageReady(archive,(int)p),null);
+                result[a]=VirtualGeometryCpuReferenceSelector.Select(page,contexts[a],p=>pageReady(archive,(int)p),null);
             }
             cuts=result;return true;
         }

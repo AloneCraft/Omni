@@ -18,10 +18,12 @@ namespace VirtualizedGeometry{
         public GraphicsBuffer PageTableBuffer{get;private set;}
         public int RequestCapacity{get;private set;}
         public bool IsStreaming=>this.StreamingController!=null;
-        /// <summary>この page の元になった asset の変換器の版(renderer が設定する)。独立な判定を使えるのは、親の誤差が子の 1.25 倍以上の版(12 以上)から。</summary>
-        public int AssetBuilderVersion;
-        /// <summary>独立な細分化の判定(group ごと、chain なし)が、この page で整合するか: 変換器の版が足りる(親の誤差が子の 1.25 倍以上)。常駐の整合は <see cref="GroupReadyBuffer"/> が受け持つ。</summary>
-        public bool CanUseIndependentCut=>this.AssetBuilderVersion>=VirtualGeometryMeshAsset.IndependentCutBuilderVersion;
+        /// <summary>
+        /// 独立な細分化の判定(<see cref="VirtualGeometryRefineMode.Independent"/> と <see cref="VirtualGeometryRefineMode.IndependentWithHysteresis"/>)がこの page で整合するか。
+        /// 作る側が設定する: 取り込んだ asset は変換器の版が親の誤差を子の 1.25 倍以上にする版(<see cref="VirtualGeometryMeshAsset.IndependentCutBuilderVersion"/>)以上のとき、Cell の単位格子は常に(誤差 0)。
+        /// 常駐の整合は <see cref="GroupReadyBuffer"/> が受け持つ。false の page は、設定によらず段ごとの判定になる。
+        /// </summary>
+        public bool SupportsIndependentRefinement;
         private VirtualGeometryStreamMetadata streamMetadata;
         private VirtualGeometryPhysicalPage[] physicalPages;
         private uint[] residency;
@@ -46,7 +48,7 @@ namespace VirtualizedGeometry{
             // CPU接続集合の原子的公開を個別Rendererで迂回させない。GPUの集合公開・退役受入後に統合する。
             if(metadata.Connection!=null){throw new NotSupportedException("Connected archives require a connected publication host; GPU integration is not accepted yet.");}
             // 版 6 の archive は、page を符号化したまま 1 本の pool へ置ける(頂点と index を別々に持たない)。固定幅の pool(復号して置く)は、版 4 の archive と、比較用の指定。
-            bool packed=metadata.FormatVersion>=6&&VirtualGeometryDiagnostics.PackedGpuPool;
+            bool packed=metadata.FormatVersion>=6&&VirtualGeometryMeasurement.PackedGpuPool;
             metadata.PackedPool=packed;
             // 全 asset を合わせた GPU geometry の上限(VirtualGeometryGpuBudget)の残りで、pool の大きさを抑える。root の page にも足りなければ作らない。
             int gpuSlotBytes=packed?metadata.SlotGeometryBytes:checked(metadata.SlotVertices*VirtualGeometryVertexCompression.VertexBytes(metadata.UvPacked)+metadata.SlotIndices*(metadata.MaxPageVertices<=65536?2:4));

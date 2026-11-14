@@ -5,7 +5,7 @@ namespace VirtualGeometry.World{
     /// cube-sphere の面の軸と、面の座標から球面の方向への写像(等角写像)。
     /// 面 f の点は n + a·u + b·v(a、b は −1〜1)。外向き法線は cross(v,u)=n になる向きに u・v を選ぶ
     /// (VirtualGeometryGridLayout の三角形が外から時計回りに見える向き)。
-    /// 面の番号: 0:+X、1:−X、2:+Y、3:−Y、4:+Z、5:−Z。GPU の生成(PlanetTerrainGenerate.compute)も同じ表を持つ。
+    /// 面の番号: 0:+X、1:−X、2:+Y、3:−Y、4:+Z、5:−Z。
     /// </summary>
     public static class CubeSphere{
         public const int FaceCount=6;

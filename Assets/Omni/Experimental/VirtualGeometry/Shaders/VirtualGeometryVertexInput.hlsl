@@ -24,7 +24,7 @@ float4 _VGSharedFrameOffsetLow;
 // ビルド済みmeshの圧縮した頂点(VirtualGeometryCompressedVertex)。1 word ずつの配列で、1 頂点は 4 または 5 word:
 //   word 0,1 = 位置(_VGPositionMin から _VGPositionExtent の範囲の中で 21 bit ずつ)、word 2 = 法線(八面体 16 bit ずつ)、
 //   _VGUvRange.w が 1 なら word 3 = UV(_VGUvRange.xy から幅 _VGUvRange.z の範囲の中で 16 bit ずつ、x が下位)で 4 word、0 なら word 3,4 = UV の float で 5 word。
-// _VGVertexFormat が 0 なら _VGVertices(実行時生成 cluster、32 byte)、1 なら _VGVerticesPacked を読む。使わない方には、描画側が 1 要素の buffer を結ぶ。
+// _VGVertexFormat が 0 なら _VGVertices(地形の Cell の頂点の pool、圧縮しない 32 byte)、1 なら _VGVerticesPacked を読む。使わない方には、描画側が 1 要素の buffer を結ぶ。
 StructuredBuffer<uint> _VGVerticesPacked;
 // _VGVertexFormat が 2 のとき、_VGVerticesPacked は streaming archive(版 6)の page を符号化したまま置いた pool(VirtualGeometryPackedDecode.hlsl)。
 // _VGIndices の値は (cluster の番号 << 9) | cluster 内の頂点番号。cluster の page と page 内の番号は _VGClusters、page の先頭の語は _VGPageTable から引く。

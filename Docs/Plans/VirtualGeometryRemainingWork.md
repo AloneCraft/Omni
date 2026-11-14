@@ -28,7 +28,7 @@
 - **R6 の試作と計測(2026-10-21)**: 上の R7 の三角形番号 buffer を visibility buffer として使い、resolve の kernel(`Resolve`。画素ごとに三角形番号から 3 頂点を読み、同次座標の逆行列で透視補正した重心座標を求め、八面体法線を補間して Lambert の陰影を付ける。material・texture・光源は評価しない下限)を足した(bench の `-swresolve`、`SoftwareRasterResolve`)。1 項目・1 instance・標準の(Radial でない)camera だけ。出力の画像(`*_swresolve.png`)は、ラスタした小さい三角形が法線で陰影され、大きすぎて飛ばした三角形の所が黒く抜ける形になった(resolve は動いている)。
   - 計測(同じ 300 万三角形、交互に 2 回、GPU の動作周波数の状態が揃う組で比べる): ラスタだけ far 1.00 ms(ハードウェア描画 0.36 ms)、ラスタ + resolve 1.14 ms。mid はラスタだけ 0.83 ms、+ resolve 1.10 ms(ハードウェア描画 0.36〜0.38 ms)。**resolve は 1920x1080 で +0.15〜0.3 ms**。ラスタ + resolve(material なし)の合計はハードウェア描画の約 3 倍で、material を評価するとさらに増える。overdraw で PS が支配的になる利点は、この bench の不透明な球(overdraw がほぼ 1)では測れない。
   - 判断: **R6 も採用しない**。resolve を足しても、overdraw が 1 に近い構成ではハードウェア描画に勝てない。Radial では画面上の重心座標が物理空間の補間と一致しないため(画素ごとに物理空間の光線との交差を解く必要がある)、この試作は標準 camera だけで、Radial の描画には使えない。overdraw が大きく PS が重い構成が実際に出たときに、この kernel を出発点にして測り直す。
-  - 判断: **試作は採用しない**。ハードウェアに勝つには、三角形を画面の tile へ分けて 1 tile を 1 group が処理し、深度と番号を 1 つの 64 bit atomic にまとめる(DX12 のみ)といった作り込みが要り、得られる節約は far で最大でも描画の 0.2 ms(上の見積もり)。この規模では割に合わない。試作は計測の再現のために残す(既定は無効で、診断フラグ `VirtualGeometryDiagnostics.SoftwareRasterEnabled` が true のときだけ pass が出る)。
+  - 判断: **試作は採用しない**。ハードウェアに勝つには、三角形を画面の tile へ分けて 1 tile を 1 group が処理し、深度と番号を 1 つの 64 bit atomic にまとめる(DX12 のみ)といった作り込みが要り、得られる節約は far で最大でも描画の 0.2 ms(上の見積もり)。この規模では割に合わない。試作は計測の再現のために残す(scripting define `OMNI_VG_PROTOTYPES` があるときだけ組み込まれ、そのうえで計測の切替 `VirtualGeometryMeasurement.SoftwareRasterEnabled` が true のときだけ pass が出る)。
 - 判断: **実装しない**。再開の条件は、(a) 描画が frame の過半かつ 1 ms を超える構成が実際に出る、または (b) material の PS が重く、overdraw が支配的になる(計測)。
 
 ### S3 四分木の選択を GPU にする: 試作で測り、採用しない(得は小さく、CPU が選んだ結果を必要とする)

@@ -162,15 +162,7 @@ namespace VirtualizedGeometry{
             this.gpuPage?.TickStreaming(Time.frameCount);page=this.gpuPage;return page!=null;
         }
 
-        internal float MaximumWorldScale{
-            get{
-                Matrix4x4 matrix=this.transform.localToWorldMatrix;
-                float x=new Vector3(matrix.m00,matrix.m10,matrix.m20).magnitude;
-                float y=new Vector3(matrix.m01,matrix.m11,matrix.m21).magnitude;
-                float z=new Vector3(matrix.m02,matrix.m12,matrix.m22).magnitude;
-                return Mathf.Max(x,Mathf.Max(y,z));
-            }
-        }
+        internal float MaximumWorldScale=>VirtualGeometryScreenSize.MaximumScale(this.transform.localToWorldMatrix);
 
         private void OnDrawGizmos(){if(this.debugView==VirtualGeometryDebugView.Loading||this.debugView==VirtualGeometryDebugView.Culling){Gizmos.color=this.IsStreamingRootReady?Color.green:Color.yellow;Bounds bounds=this.WorldBounds;Gizmos.DrawWireCube(bounds.center,bounds.size);}}
         private static readonly Unity.Profiling.ProfilerMarker UpdateMarker=new Unity.Profiling.ProfilerMarker("VG.Update");
@@ -235,7 +227,7 @@ namespace VirtualizedGeometry{
             if(Application.platform==RuntimePlatform.WebGLPlayer){this.BeginWebLoad();return;}
             try{
                 this.resourceLease=VirtualGeometryGpuResourceCache.Acquire(this.meshAsset,this.streamingMode,this.streamingSettings);
-                this.gpuPage=this.resourceLease.Value;this.gpuPage.AssetBuilderVersion=this.meshAsset.BuilderVersion;this.lastError=null;
+                this.gpuPage=this.resourceLease.Value;this.gpuPage.SupportsIndependentRefinement=this.meshAsset.BuilderVersion>=VirtualGeometryMeshAsset.IndependentCutBuilderVersion;this.lastError=null;
             }catch(Exception error){
                 this.lastError=error.Message;
                 // 読込拒否はInspector/VG Statsへ表示し、生成済みProxyへ退避する。
@@ -255,7 +247,7 @@ namespace VirtualizedGeometry{
             try{
                 VirtualGeometryWebArchive archive=task.Result;VirtualGeometryStreamingSettings settings=this.streamingSettings;
                 this.resourceLease=VirtualGeometryGpuResourceCache.Acquire(this.meshAsset,this.streamingMode,settings,()=>VirtualGeometryGpuPage.LoadStreaming(archive,settings));
-                this.gpuPage=this.resourceLease.Value;this.gpuPage.AssetBuilderVersion=this.meshAsset.BuilderVersion;this.lastError=null;
+                this.gpuPage=this.resourceLease.Value;this.gpuPage.SupportsIndependentRefinement=this.meshAsset.BuilderVersion>=VirtualGeometryMeshAsset.IndependentCutBuilderVersion;this.lastError=null;
             }catch(Exception error){this.lastError=error.Message;}
         }
 

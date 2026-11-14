@@ -38,7 +38,7 @@ namespace Omni.Asteria.Editor{
         /// <summary>惑星と衛星の地形（VG）が使う .vgshader（SurfaceShaderPath の複製）。峡谷の段の通常のメッシュは SurfaceShaderPath のまま。</summary>
         public const string TerrainShaderPath=Folder+"/Shaders/AsteriaTerrain.vgshader";
         /// <summary>地形の Cell の pool と、1 camera あたりに描く Cell の上限（EarthToMoon と同じ。WebGPU は VG が上限に収まる数へ減らす）。</summary>
-        public const int TerrainPoolCapacity=2048,TerrainDrawSlots=1536;
+        public const int TerrainPoolCapacity=2048;
         public const string SurfaceMaterialPath=Folder+"/Materials/AsteriaSurface.mat";
         public const string StructureShaderPath=Folder+"/Shaders/AsteriaStructure.shader";
         public const string CityMaterialPath=Folder+"/Materials/AsteriaOrbitalCity.mat";
@@ -325,7 +325,6 @@ namespace Omni.Asteria.Editor{
             if(target.GetComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>()==null){target.AddComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>();}
             var so=new SerializedObject(source);
             so.FindProperty("poolCapacity").intValue=TerrainPoolCapacity;
-            so.FindProperty("maximumDrawSlots").intValue=TerrainDrawSlots;
             so.ApplyModifiedPropertiesWithoutUndo();EditorUtility.SetDirty(source);
         }
 

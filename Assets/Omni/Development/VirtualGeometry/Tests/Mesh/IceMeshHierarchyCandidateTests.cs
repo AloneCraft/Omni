@@ -99,7 +99,7 @@ namespace VirtualGeometry.Omni.Tests
         private static void Unavailable(Report report,string reason){report.status="Unavailable";report.reason=reason;Assert.Ignore("Unavailable: "+reason);}
         private static Vector3 Read(float[] values,int i)=>new Vector3(values[i*3],values[i*3+1],values[i*3+2]);
         private static VirtualGeometryLodSelectionResult Select(VirtualGeometryPage page,float target)
-            =>VirtualGeometryLodSelector.Select(page,new VirtualGeometryLodSelectionContext(Matrix4x4.identity,new Vector3(0,0,-2),false,40,1,256,.05f,target,0),_=>true,new HashSet<int>());
+            =>VirtualGeometryCpuReferenceSelector.Select(page,new VirtualGeometryLodSelectionContext(Matrix4x4.identity,new Vector3(0,0,-2),false,40,1,256,.05f,target,0),_=>true,new HashSet<int>());
         private static int Triangles(VirtualGeometryPage page,VirtualGeometryLodSelectionResult selection)
         {int total=0;foreach(int cluster in selection.SelectedClusters)total=checked(total+(int)page.Clusters[cluster].IndexCount/3);return total;}
     }

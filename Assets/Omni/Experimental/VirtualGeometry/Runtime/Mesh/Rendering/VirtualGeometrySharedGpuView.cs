@@ -143,7 +143,7 @@ namespace VirtualizedGeometry{
                 positions=new GraphicsBuffer(GraphicsBuffer.Target.Structured,words.Length,4);positions.SetData(words);
                 receipt=new GraphicsBuffer(GraphicsBuffer.Target.Structured,1,4);receipt.SetData(new uint[]{1});
                 for(int i=0;i<topologies.Count;i++){
-                    var page=VirtualGeometryGpuPage.LoadShared(topologies[i],attributes,positions,uvMinimums[i],uvExtents[i],uvPacked);page.AssetBuilderVersion=VirtualGeometryMeshAsset.IndependentCutBuilderVersion;
+                    var page=VirtualGeometryGpuPage.LoadShared(topologies[i],attributes,positions,uvMinimums[i],uvExtents[i],uvPacked);page.SupportsIndependentRefinement=true;
                     parts.Add(new Part(page,descriptions[i].vertexBase));
                 }
                 draw=snapshot.BeginDraw(camera,submission);

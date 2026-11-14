@@ -8,8 +8,8 @@ using LogicalVector3=Omni.Logical.Vector3;
 
 namespace VirtualGeometry.World{
     /// <summary>
-    /// 惑星の Layer(地形、海など)を、cube-sphere の Cell の実行時生成 cluster で描く共通部分。惑星の中心はこの GameObject の原点。
-    /// Cell の選択は <see cref="PlanetCellSelector"/>、頂点の生成(<see cref="VirtualGeometryClusterSource.RecordGeneration"/>)は派生クラスが CPU で行う。
+    /// 球の地形を、cube-sphere の Cell ごとの instance として VG のメッシュ経路で描く共通部分(派生は <see cref="PlanetHeightTerrainSource"/>)。惑星の中心はこの GameObject の原点。
+    /// Cell の選択は <see cref="PlanetCellSelector"/>、頂点の生成は派生クラスが CPU で行い、Cell の頂点の pool(<see cref="VirtualGeometryClusterSource"/>)の slot へ書く。
     /// Cell と pool の slot の対応を持ち、pool が足りないときは使っていない Cell を下(葉)から退避する。
     /// 頂点は Cell の原点(Cell の中心の方向の地表の高さの点、惑星のローカル座標。<see cref="PlanetCellFrame.Origin"/>)からの相対位置で持ち、Cell ごとに draw する。
     /// 惑星を置く空間は <see cref="IPlanetPlacement"/> が決める(OnEnable の時に同じ GameObject にある実装。無い、または無効なら Unity の world 空間)。
@@ -100,7 +100,7 @@ namespace VirtualGeometry.World{
         public float ProceduralSourceMeters{get=>this.proceduralSourceMeters;set{this.proceduralSourceMeters=Mathf.Max(0,value);if(this.selector!=null)this.selector.ProceduralSourceMeters=this.proceduralSourceMeters;this.drawSet?.Invalidate();}}
         public int MaximumLevel=>this.maximumLevel;
         public PlanetCellSelector Selector=>this.selector;
-        /// <summary>直近の選択で選んだ Cell(<see cref="SkipDraw"/> で描かずに飛ばした Cell と、まだ描けない Cell を含む。描いた数は <see cref="LastDrawnCells"/>)。</summary>
+        /// <summary>直近の選択で選んだ Cell(まだ描けない Cell を含む。描いた数は <see cref="LastDrawnCells"/>)。</summary>
         public IReadOnlyList<PlanetCellKey> LastSelected=>this.output;
         /// <summary>指定Cameraの直近の選択。別のScene Viewの選択をGame Viewの観測へ混ぜない。</summary>
         public IReadOnlyList<PlanetCellKey> SelectedForCamera(Camera camera){
@@ -176,7 +176,7 @@ namespace VirtualGeometry.World{
         /// <summary>直近の draw の選択で、選んだ Cell のうち、slot が使えなかった数と、配置が描けなかった数(診断用。どちらも 0 が正常)。</summary>
         public int LastNotReadyCells{get;private set;}
         public int LastDescribeFailedCells{get;private set;}
-        /// <summary>直近の draw の選択で、draw にした Cell の数と、描かなくても画像が変わらないとして <see cref="SkipDraw"/> が飛ばした Cell の数(診断用)。</summary>
+        /// <summary>直近の draw の選択で、draw にした Cell の数(診断用)。</summary>
         public int LastDrawnCells{get;private set;}
         /// <summary>直近の選択の診断: 射影の倍率（画面の高さ ÷ 2 tan(視野角 ÷ 2)）と、選んだ Cell の階層ごとの数（"階層:数" をコンマで）。</summary>
         public float LastProjectionScale{get;private set;}
@@ -194,7 +194,6 @@ namespace VirtualGeometry.World{
         public bool CollectCameraDiagnostics{get;set;}
         private readonly Dictionary<string,string> cameraDiagnostics=new Dictionary<string,string>();
         public IReadOnlyDictionary<string,string> CameraDiagnostics=>this.cameraDiagnostics;
-        public int LastSkippedCells{get;private set;}
 
         /// <summary>選択の設定を変える。有効なまま変えた場合は無効化して作り直す。</summary>
         protected void ConfigureSelection(int maximumLevel,float targetPixels){
@@ -371,7 +370,7 @@ namespace VirtualGeometry.World{
                     " indexed="+(aggregate!=null)+" indexedReason="+this.IndexedTerrainReason+" geomorph="+this.Geomorph+" morphed="+this.LastMorphedCells+" unmorphable="+this.LastUnmorphableCells+
                     " basePixels="+this.TargetPixels.ToString("R")+" effectivePixels="+this.selector.TargetPixels.ToString("R")+" lodMultiplier="+this.LodBudgetMultiplier.ToString("R")+" lodBudget="+this.ActiveLodBudgetMode;
             }
-            this.LastDrawnCells=used;this.LastSkippedCells=skipped;
+            this.LastDrawnCells=used;
             this.LastDescribeMilliseconds=(float)(describeTicks*toMilliseconds);
             this.LastPropertiesMilliseconds=(float)(propertyTicks*toMilliseconds);
             if(Time.frameCount%120==0){this.drawSet.Sweep();this.SweepIndexedStates();}
@@ -417,12 +416,6 @@ namespace VirtualGeometry.World{
             shift=0f;
             return true;
         }
-
-        /// <summary>
-        /// Cell ごとの MaterialPropertyBlock を作るか(配置が MaterialPropertyBlock を使わなくても作る)。既定は true。
-        /// fragment の shader が使う値は <see cref="WriteCellProperties"/> が書く。
-        /// </summary>
-        protected virtual bool UsesCellProperties=>true;
 
         /// <summary>
         /// Cell の draw の MaterialPropertyBlock に、この Layer の shader が使う値を書く(配置が書く値の後に呼ぶ)。
@@ -545,7 +538,7 @@ namespace VirtualGeometry.World{
             return this.slotByKey.TryGetValue(key,out slot);
         }
 
-        /// <summary>slot が今割り当てられている Cell の世代(slot を別の Cell に使い直すと変わる。<see cref="OnSlotsGenerated"/> の readback の照合に使う)。</summary>
+        /// <summary>slot が今割り当てられている Cell の世代(slot を別の Cell に使い直すと変わる。生成の結果を、作り始めたときの Cell と照合するのに使う)。</summary>
         protected int SlotVersion(int slot){
             return this.slotVersion[slot];
         }

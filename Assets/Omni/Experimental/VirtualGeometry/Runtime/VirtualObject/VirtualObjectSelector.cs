@@ -54,7 +54,7 @@ namespace Omni.VirtualObject{
         /// VG の <c>PlanetSelectionView.ProjectionScale</c> と同じ意味。
         /// </summary>
         public static float ProjectionScale(float fovRadians,float screenHeight){
-            return 0.5f*screenHeight/Mathf.Tan(0.5f*fovRadians);
+            return VirtualizedGeometry.VirtualGeometryScreenSize.PerspectiveProjectionScaleRadians(fovRadians,screenHeight);
         }
 
         /// <summary>
@@ -62,15 +62,12 @@ namespace Omni.VirtualObject{
         /// VG の <c>PlanetCellSelector.ScreenError</c>（quad の弧の長さ × 倍率 × 射影の倍率 ÷ 距離）はこの式で、VO の選択（Select）が使う画素の大きさと同じ尺度になる。
         /// </summary>
         public static float LinearScreenSize(float length,float distance,float projectionScale){
-            return length*projectionScale/distance;
+            return VirtualizedGeometry.VirtualGeometryScreenSize.LinearPixels(length,distance,projectionScale);
         }
 
         /// <summary>半径 radius（m）の対象が、距離 distance（m）で画面の高さ screenHeight（画素）に占める直径（画素）。fovRadians は縦の視野角。</summary>
         public static double ProjectedPixels(double radius,double distance,double fovRadians,double screenHeight){
-            if(!(distance>0)||!(radius>0)||!(fovRadians>0)||!(screenHeight>0)){return 0;}
-            // 球の見かけの角直径 2 asin(r / d)（近いほど大きく、球の中にいれば 180°）を、画面の高さへの割合にする
-            double angular=distance<=radius?Math.PI:2*Math.Asin(radius/distance);
-            return Math.Min(angular,Math.PI)/fovRadians*screenHeight;
+            return VirtualizedGeometry.VirtualGeometryScreenSize.AngularDiameterPixels(radius,distance,fovRadians,screenHeight);
         }
 
         /// <summary>直径 size（m）の対象が pixels（画素）に見える距離（m）。ProjectedPixels の逆（小さい角の近似でなく、正確な逆）。</summary>

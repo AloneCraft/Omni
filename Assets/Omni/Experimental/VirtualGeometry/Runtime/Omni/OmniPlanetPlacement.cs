@@ -19,7 +19,7 @@ namespace VirtualGeometry.Omni{
     /// 位置の正本は Logical で、float にするのは eye からの相対差にした後だけ。
     /// cull は eye を原点とする world 軸の物理空間で行い、HZB は使わない(深度が対数写像のため)。
     /// Cell ごとに、Omni が precise な Renderer に書くのと同じ物体ごとの値を MaterialPropertyBlock へ書く。
-    /// material には Omni の Radial shader を元にした .vgshader(Shaders/RadialMoonGrid.vgshader)を使う。
+    /// material には Omni の Radial shader を元にした .vgshader を使う。
     /// </summary>
     // [ExecuteAlways]: Edit Mode でも、外部描画経路の登録(OnEnable)と配置(isActiveAndEnabled)を有効にする。
     // 付けないと、Play を止めた Edit Mode の Game View・Scene View で、VG の面が Omni の配置に乗らず、何も表示されない。

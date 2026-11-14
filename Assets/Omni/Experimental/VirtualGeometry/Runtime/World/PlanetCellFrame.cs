@@ -8,8 +8,7 @@ using LogicalVector3=Omni.Logical.Vector3;
 namespace VirtualGeometry.World{
     /// <summary>
     /// Cell の中心の値を Logical 精度(Omni の Q95.96 固定小数点)で持つ。
-    /// GPU は Cell の原点からの相対量だけを float で計算し(PlanetTerrainGenerate.compute)、
-    /// float にすると精度が足りない値(中心の正接、Cell の原点、ノイズの格子の基点)はここで求める。
+    /// 頂点は Cell の原点からの相対量だけを float で持ち、float にすると精度が足りない値(中心の正接、Cell の原点、ノイズの格子の基点)はここで求める。
     /// 中心の角度は π·n/2^(L+2)(n=2x+1−2^L)で、n/2^(L+2) を固定小数点で正確に作るので、階層は <see cref="MaximumLevel"/> までに限る。
     /// Cell の原点(<see cref="Origin"/>)は、中心の方向の地表の高さ(<see cref="HeightShift"/>)だけ半径 R の球面から持ち上げた点。
     /// 頂点の高さ方向の成分が地形の起伏ぶんの大きさになるので、起伏が数 km あっても float の刻みが mm を超えない。
@@ -37,7 +36,7 @@ namespace VirtualGeometry.World{
         public readonly LogicalVector3 Direction;
         /// <summary>Origin を SphereOrigin から外向きに持ち上げた距離(m、float)。GPU にも同じ値を渡す。持ち上げない Cell は 0。</summary>
         public readonly float HeightShift;
-        /// <summary>TangentU、TangentV の float の近似(GPU の生成用)。</summary>
+        /// <summary>TangentU、TangentV の float の近似(頂点の生成用)。</summary>
         public readonly Vector2 ApproximateTangent;
 
         private PlanetCellFrame(in PlanetCellKey key,in LogicalScalar tangentU,in LogicalScalar tangentV,in LogicalVector3 origin,Vector3 approximateOrigin,

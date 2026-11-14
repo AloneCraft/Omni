@@ -13,17 +13,22 @@ namespace VirtualizedGeometry{
     public interface IVirtualGeometryCompatibleRenderFeature{bool RequiresEarlyGeometry{get;}}
 
     /// <summary>
-    /// 実行時生成cluster(<see cref="VirtualGeometryClusterSource"/>)のGPU cullとvertex pulling間接描画を、URP RenderGraphへ接続する。
-    /// 2 つの段で描く。
-    /// 1. prepass の直後(AfterRenderingPrePasses): 供給元ごとに cluster を cull し(HZB は使わない)、VG の深度の pass(DepthNormals か DepthOnly)を、
-    ///    URP の prepass と同じ出力先(Depth Priming なら描画の深度、そうでなければカメラの深度 texture と法線 texture)へ描く。
-    ///    VG の面が SSAO・Decal(DBuffer)・Depth Priming の深度に入る。
-    /// 2. 不透明の後(AfterRenderingOpaques): 1 で cull した供給元はその結果を使い、それ以外(prepass が無い camera)は現 frame の深度から HZB を作って cull し、
-    ///    VG の forward pass を描く。
-    /// 1 meshのLOD(ビルド済みの階層・page・streaming)は持たない。仮想オブジェクトの1機能として入れ直す前提で、この Feature からは外してある。
+    /// VG の描画を URP の RenderGraph へ接続する。描くものは <see cref="IVirtualGeometryDrawable"/>(ビルド済みメッシュの <see cref="VirtualGeometryRenderer"/> と、
+    /// 地形の Cell のように供給元 <see cref="IVirtualGeometryDrawableProvider"/> が camera ごとに渡す instance)で、どれも同じ階層選択(GPU)と間接描画を通る。
+    /// 段は 3 つ。
+    /// 1. prepass の直後(AfterRenderingPrePasses): 供給元の instance を、VG の深度の pass(DepthNormals か DepthOnly)で URP の prepass と同じ出力先へ描く
+    ///    (VG の面が SSAO・Decal(DBuffer)・Depth Priming の深度に入る。遮蔽の判定と 2 パス目は無い)。
+    /// 2. 主光源の影: ビルド済みメッシュの cluster を cascade ごとに選び、ShadowCaster pass で影の texture へ描く。
+    /// 3. 不透明の後(AfterRenderingOpaques): 階層選択、2 パスの遮蔽(前 frame に見えた cluster を先に描き、その深度の HZB で残りを判定)、forward pass の描画。
+    /// 細分化の決め方は <see cref="RefineMode"/>。対応しない camera では描かず、理由を残す(Fail Closed)。
     /// </summary>
     public sealed partial class VirtualGeometryRenderFeature:ScriptableRendererFeature{
         [SerializeField] private Shader depthCopyShader;
+        [SerializeField,Tooltip("cluster の DAG の細分化の決め方。既定は group ごとの独立な判定とヒステリシス。")]
+        private VirtualGeometryRefineMode refineMode=VirtualGeometryRefineMode.IndependentWithHysteresis;
+
+        /// <summary>cluster の DAG の細分化の決め方。変換器の版が古い asset は、この設定によらず <see cref="VirtualGeometryRefineMode.Chained"/>。</summary>
+        public VirtualGeometryRefineMode RefineMode{get=>this.refineMode;set=>this.refineMode=value;}
         private CopyDepthPass depthCopy;
         // ビルド済みmeshの階層選択(VirtualGeometryRenderer)用。Resourcesから読む。
         private ComputeShader selectionShader;
@@ -105,6 +110,10 @@ namespace VirtualizedGeometry{
             Camera camera=renderingData.cameraData.camera;
             if(anyProvider&&this.prepass!=null){this.prepass.Setup(camera,renderer);renderer.EnqueuePass(this.prepass);}
             if(this.shadowPass!=null&&VirtualGeometryRenderRegistry.Renderers.Count>0){this.shadowPass.Setup(camera,renderer);renderer.EnqueuePass(this.shadowPass);}
+            VirtualGeometryRefineMode refine=VirtualGeometryMeasurement.RefineModeOverride??this.refineMode;
+            if(this.prepass!=null){this.prepass.RefineMode=refine;}
+            if(this.shadowPass!=null){this.shadowPass.RefineMode=refine;}
+            this.pass.RefineMode=refine;
             this.pass.Setup(camera,renderer);renderer.EnqueuePass(this.pass);
             if(this.motionPass!=null){
                 var providers=VirtualGeometryDrawableProviders.All;
@@ -134,6 +143,8 @@ namespace VirtualizedGeometry{
         }
 
         private sealed partial class DrawPass:ScriptableRenderPass{
+            /// <summary>この pass の選択が使う細分化の方式(Feature が毎 frame 渡す)。</summary>
+            public VirtualGeometryRefineMode RefineMode=VirtualGeometryRefineMode.IndependentWithHysteresis;
             private static readonly int VerticesId=Shader.PropertyToID("_VGVertices");
             private static readonly int VerticesPackedId=Shader.PropertyToID("_VGVerticesPacked");
             private static readonly int VertexFormatId=Shader.PropertyToID("_VGVertexFormat");
@@ -334,13 +345,6 @@ namespace VirtualizedGeometry{
                 return instance.TryPlace(this.camera,in view,planes,out placed)&&(!page.VerticesAnchored||(placed.CanonicalPositions!=null&&placed.CanonicalPositions.IsValid()));
             }
 
-            private static float MaximumScaleOf(Matrix4x4 matrix){
-                float x=new Vector3(matrix.m00,matrix.m10,matrix.m20).magnitude;
-                float y=new Vector3(matrix.m01,matrix.m11,matrix.m21).magnitude;
-                float z=new Vector3(matrix.m02,matrix.m12,matrix.m22).magnitude;
-                return Mathf.Max(x,Mathf.Max(y,z));
-            }
-
             private FeedbackPassData AcquireFeedback(){
                 if(this.feedbackCount==this.feedbackItems.Count){this.feedbackItems.Add(new FeedbackPassData());}
                 return this.feedbackItems[this.feedbackCount++];
@@ -428,7 +432,7 @@ namespace VirtualizedGeometry{
                 };
                 TextureHandle hzb=graph.CreateTexture(descriptor);
                 using(IComputeRenderGraphBuilder builder=graph.AddComputePass<HzbPassData>("Virtual Geometry Current HZB",out HzbPassData data,sampler)){
-                    data.Shader=shader;data.CopyKernel=VirtualGeometryClusterShaders.CopyDepthKernel;data.DownsampleKernel=VirtualGeometryClusterShaders.DownsampleKernel;data.BuildMipsKernel=VirtualGeometryClusterShaders.BuildMipsKernel;data.Legacy=VirtualGeometryDiagnostics.HzbLegacy;
+                    data.Shader=shader;data.CopyKernel=VirtualGeometryClusterShaders.CopyDepthKernel;data.DownsampleKernel=VirtualGeometryClusterShaders.DownsampleKernel;data.BuildMipsKernel=VirtualGeometryClusterShaders.BuildMipsKernel;data.Legacy=VirtualGeometryMeasurement.HzbLegacy;
                     data.Depth=resources.activeDepthTexture;data.Hzb=hzb;data.ScreenSize=screenSize;data.HzbSize=hzbSize;
                     data.ReversedZ=SystemInfo.usesReversedZBuffer?1:0;
                     builder.UseTexture(data.Depth,AccessFlags.Read);builder.UseTexture(hzb,AccessFlags.ReadWrite);
@@ -544,8 +548,7 @@ namespace VirtualizedGeometry{
                 for(int i=0;i<planes.Length;i++){this.planeVectors[i]=new Vector4(planes[i].normal.x,planes[i].normal.y,planes[i].normal.z,planes[i].distance);}
                 Matrix4x4 viewProjection=GL.GetGPUProjectionMatrix(this.camera.projectionMatrix,true)*this.camera.worldToCameraMatrix;
                 int pixelHeight=Mathf.Max(1,this.camera.pixelHeight);
-                float projectionScale=0.5f*pixelHeight/Mathf.Tan(this.camera.fieldOfView*Mathf.Deg2Rad*0.5f);
-                if(this.camera.orthographic){projectionScale=pixelHeight/(2f*this.camera.orthographicSize);}
+                float projectionScale=VirtualGeometryScreenSize.ProjectionScale(this.camera,pixelHeight);
                 int reversedZ=0;if(SystemInfo.usesReversedZBuffer){reversedZ=1;}
                 float textureYSign=1;if(SystemInfo.graphicsUVStartsAtTop){textureYSign=-1;}
                 Vector3 cameraPosition=this.camera.transform.position;
@@ -569,7 +572,9 @@ namespace VirtualizedGeometry{
                     this.EmitDrawPasses(graph,resources,this.deferredDrawItems,this.deferredDrawCount,depthTarget,normalsTarget,normals,"Virtual Geometry Draw (visible after HZB)",VirtualGeometryDiagnostics.DrawDeferred);
                     drewVirtual=true;
                 }
+#if OMNI_VG_PROTOTYPES
                 this.EmitSoftwareRaster(graph);
+#endif
                 for(int start=0;start<this.feedbackCount;start+=PassBatchSize){
                     int end=Mathf.Min(this.feedbackCount,start+PassBatchSize);
                     using(IUnsafeRenderGraphBuilder builder=graph.AddUnsafePass<FeedbackBatch>("Virtual Geometry Async Page Requests",out FeedbackBatch batch)){

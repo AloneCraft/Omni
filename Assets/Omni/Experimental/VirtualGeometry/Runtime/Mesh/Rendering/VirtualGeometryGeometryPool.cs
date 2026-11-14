@@ -72,7 +72,7 @@ namespace VirtualizedGeometry{
                 }else{
                     vertices=new GraphicsBuffer(GraphicsBuffer.Target.Structured,capacity*vertexCount,32);Page=VirtualGeometryGpuPage.LoadDynamic(topology,vertices,bounds,clustersPerMesh);
                 }
-                Page.AssetBuilderVersion=VirtualGeometryMeshAsset.IndependentCutBuilderVersion;
+                Page.SupportsIndependentRefinement=true;
                 receipt=new GraphicsBuffer(GraphicsBuffer.Target.Structured,1,4);receipt.SetData(new uint[]{1});
                 UnityEngine.Rendering.RenderPipelineManager.endContextRendering+=OnContextEnded;
                 owners.Add(this);

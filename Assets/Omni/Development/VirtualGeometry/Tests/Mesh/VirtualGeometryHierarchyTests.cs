@@ -21,9 +21,9 @@ namespace VirtualizedGeometry.Tests{
             VirtualGeometryLodSelectionContext perspective=Context(Matrix4x4.Scale(new Vector3(0.5f,2,1)),new Vector3(0,0,-10),false,90,5,1000,0.1f,1,0);
             VirtualGeometryLodSelectionContext inside=Context(Matrix4x4.Scale(new Vector3(0.5f,2,1)),Vector3.zero,false,90,5,1000,0.1f,1,0);
 
-            Assert.That(VirtualGeometryLodSelector.CalculateScreenError(node,orthographic),Is.EqualTo(200).Within(0.001));
-            Assert.That(VirtualGeometryLodSelector.CalculateScreenError(node,perspective),Is.EqualTo(125).Within(0.001));
-            float insideError=VirtualGeometryLodSelector.CalculateScreenError(node,inside);
+            Assert.That(VirtualGeometryCpuReferenceSelector.CalculateScreenError(node,orthographic),Is.EqualTo(200).Within(0.001));
+            Assert.That(VirtualGeometryCpuReferenceSelector.CalculateScreenError(node,perspective),Is.EqualTo(125).Within(0.001));
+            float insideError=VirtualGeometryCpuReferenceSelector.CalculateScreenError(node,inside);
             Assert.That(float.IsFinite(insideError),Is.True);
             Assert.That(insideError,Is.EqualTo(10000).Within(0.1));
         }
@@ -34,11 +34,11 @@ namespace VirtualizedGeometry.Tests{
             VirtualGeometryLodSelectionContext context=Context(Matrix4x4.identity,new Vector3(0,0,-5),false,60,5,1080,0.1f,0.1f,0);
 
             // 入力を出力するgroupのpageが1つでも欠けると、細分化せず、粗いgroupの出力を使う。
-            VirtualGeometryLodSelectionResult missing=VirtualGeometryLodSelector.Select(page,context,pageId=>pageId==0||pageId==1,null);
+            VirtualGeometryLodSelectionResult missing=VirtualGeometryCpuReferenceSelector.Select(page,context,pageId=>pageId==0||pageId==1,null);
             Assert.That(missing.SelectedClusters,Is.EqualTo(new[]{2}));
             Assert.That(missing.RefinedNodes,Is.Empty);
 
-            VirtualGeometryLodSelectionResult resident=VirtualGeometryLodSelector.Select(page,context,_=>true,null);
+            VirtualGeometryLodSelectionResult resident=VirtualGeometryCpuReferenceSelector.Select(page,context,_=>true,null);
             Assert.That(resident.SelectedClusters,Is.EqualTo(new[]{0,1}));
             Assert.That(resident.SelectedNodes,Is.EqualTo(new[]{0,1}));
             Assert.That(resident.RefinedNodes,Is.EqualTo(new[]{2}));
@@ -48,18 +48,18 @@ namespace VirtualizedGeometry.Tests{
         public void Selection_RejectsAGroupThatListsItselfAsAnInput(){
             VirtualGeometryPage cycle=CreateTwoLeafPage(true);
             VirtualGeometryLodSelectionContext context=Context(Matrix4x4.identity,new Vector3(0,0,-5),false,60,5,1080,0.1f,0.1f,0);
-            Assert.Throws<InvalidDataException>(()=>VirtualGeometryLodSelector.Select(cycle,context,_=>true,null));
+            Assert.Throws<InvalidDataException>(()=>VirtualGeometryCpuReferenceSelector.Select(cycle,context,_=>true,null));
         }
 
         [Test]
         public void Selection_UsesHysteresisWithoutBreakingTheCut(){
             VirtualGeometryPage page=CreateTwoLeafPage(false);
             // 画面誤差が閾値のちょうど境界(上げる閾値 1+h と、下げる閾値 1-h の間)にある距離。
-            float error=VirtualGeometryLodSelector.CalculateScreenError(page.Nodes[2],Context(Matrix4x4.identity,new Vector3(0,0,-5),false,60,5,1080,0.1f,1,0));
+            float error=VirtualGeometryCpuReferenceSelector.CalculateScreenError(page.Nodes[2],Context(Matrix4x4.identity,new Vector3(0,0,-5),false,60,5,1080,0.1f,1,0));
             float target=error/1.0f;
             VirtualGeometryLodSelectionContext inBand=Context(Matrix4x4.identity,new Vector3(0,0,-5),false,60,5,1080,0.1f,target,0.5f);
-            VirtualGeometryLodSelectionResult fresh=VirtualGeometryLodSelector.Select(page,inBand,_=>true,null);
-            VirtualGeometryLodSelectionResult kept=VirtualGeometryLodSelector.Select(page,inBand,_=>true,new HashSet<int>{2});
+            VirtualGeometryLodSelectionResult fresh=VirtualGeometryCpuReferenceSelector.Select(page,inBand,_=>true,null);
+            VirtualGeometryLodSelectionResult kept=VirtualGeometryCpuReferenceSelector.Select(page,inBand,_=>true,new HashSet<int>{2});
             Assert.That(fresh.SelectedClusters,Is.EqualTo(new[]{2}),"帯の中で前回細分化していなければ、細分化しない");
             Assert.That(kept.SelectedClusters,Is.EqualTo(new[]{0,1}),"帯の中で前回細分化していれば、細分化を保つ");
         }
@@ -111,7 +111,7 @@ namespace VirtualizedGeometry.Tests{
             Assert.That(page.Nodes[root].Level,Is.GreaterThan(3u));
             AssertMonotonic(page);
             VirtualGeometryLodSelectionContext context=Context(Matrix4x4.identity,new Vector3(0,0,-1000),false,60,5,1080,0.1f,2,0);
-            Assert.DoesNotThrow(()=>VirtualGeometryLodSelector.Select(page,context,_=>true,null));
+            Assert.DoesNotThrow(()=>VirtualGeometryCpuReferenceSelector.Select(page,context,_=>true,null));
             // Proxyは最粗のgroup(root)の出力から作る。
             Mesh proxy=VirtualGeometryProxyBuilder.Create(output,out int proxyTriangles,out float proxyError);
             try{
@@ -128,7 +128,7 @@ namespace VirtualizedGeometry.Tests{
                 Assert.That(Triangles(boxPage,boxRoot),Is.LessThanOrEqualTo(Defaults.MaxTrianglesPerCluster));
                 Assert.That(boxRoot.GeometricError,Is.GreaterThanOrEqualTo(BoxSize*0.5f));
                 AssertMonotonic(boxPage);
-                Assert.DoesNotThrow(()=>VirtualGeometryLodSelector.Select(boxPage,context,_=>true,null));
+                Assert.DoesNotThrow(()=>VirtualGeometryCpuReferenceSelector.Select(boxPage,context,_=>true,null));
             }
         }
 
@@ -167,7 +167,7 @@ namespace VirtualizedGeometry.Tests{
                     VirtualGeometryLodSelectionContext context=Context(Matrix4x4.identity,new Vector3(0,0,-distance),false,60,5,1080,0.1f,2,0.1f);
                     Func<uint,bool> resident=pageId=>residencyMode==0||pageId==0||(residencyMode==1?pageId%3!=0:pageId%2==0);
                     VirtualGeometryLodSelectionResult result=null;
-                    Assert.DoesNotThrow(()=>result=VirtualGeometryLodSelector.Select(page,context,resident,null),"distance "+distance+" residency "+residencyMode);
+                    Assert.DoesNotThrow(()=>result=VirtualGeometryCpuReferenceSelector.Select(page,context,resident,null),"distance "+distance+" residency "+residencyMode);
                     AssertValidCut(page,result);
                 }
             }
@@ -241,6 +241,46 @@ namespace VirtualizedGeometry.Tests{
         //  2. 描くclusterは、消費者が細分化していて(最粗は常に)生産者が細分化していない。
         //  3. 重なりなし: 描くclusterの入力の系統(入力cluster、さらにその入力…)に、描くclusterが含まれない。
         //  4. 穴なし: どのleaf clusterも、自分か消費者側の系統に、描くclusterが1つ以上ある。
+        [Test]
+        public void RefineModes_IndependentWithHysteresisCutsTheSameAsChainedAlongACameraPath(){
+            // 製品の既定(group ごとの独立な判定 + ヒステリシス)は、変換器が親の誤差を子の 1.25 倍以上にした asset で、段ごとの判定と同じ cut になる。
+            // 前フレームの細分化の状態をそれぞれの方式で持ち回り、近づいて離れる経路の全フレームで、描く cluster と細分化した group が一致することを見る。
+            VirtualGeometryBuildOutput output=VirtualGeometryBuilder.Build(CreateWaveGrid(32,32),Defaults);
+            VirtualGeometryPage page=VirtualGeometryPageCodec.Read(output.PageBytes);
+            var path=new List<float>();
+            for(float d=3000;d>1.5f;d*=0.93f){path.Add(d);}
+            for(float d=1.5f;d<3000;d*=1.07f){path.Add(d);}
+            foreach(int residencyMode in new[]{0,1,2}){
+                Func<uint,bool> resident=pageId=>residencyMode==0||pageId==0||(residencyMode==1?pageId%3!=0:pageId%2==0);
+                HashSet<int> chainedState=null,independentState=null;
+                for(int frame=0;frame<path.Count;frame++){
+                    VirtualGeometryLodSelectionContext context=Context(Matrix4x4.identity,new Vector3(0,0,-path[frame]),false,60,5,1080,0.1f,2,0.1f);
+                    VirtualGeometryLodSelectionResult chained=VirtualGeometryCpuReferenceSelector.Select(page,context,resident,chainedState,VirtualGeometryRefineMode.Chained);
+                    VirtualGeometryLodSelectionResult independent=VirtualGeometryCpuReferenceSelector.Select(page,context,resident,independentState,VirtualGeometryRefineMode.IndependentWithHysteresis);
+                    string label="residency "+residencyMode+" frame "+frame+" distance "+path[frame];
+                    AssertValidCut(page,independent);
+                    Assert.That(independent.RefinedNodes,Is.EquivalentTo(chained.RefinedNodes),label);
+                    Assert.That(independent.SelectedClusters,Is.EquivalentTo(chained.SelectedClusters),label);
+                    chainedState=new HashSet<int>(chained.RefinedNodes);independentState=new HashSet<int>(independent.RefinedNodes);
+                }
+            }
+        }
+
+        [Test]
+        public void RefineModes_IndependentWithoutHysteresisNeverLeavesAHoleOrOverlaps(){
+            VirtualGeometryBuildOutput output=VirtualGeometryBuilder.Build(CreateWaveGrid(32,32),Defaults);
+            VirtualGeometryPage page=VirtualGeometryPageCodec.Read(output.PageBytes);
+            foreach(int distance in new[]{2,6,15,40,120,400,2000}){
+                foreach(int residencyMode in new[]{0,1,2}){
+                    VirtualGeometryLodSelectionContext context=Context(Matrix4x4.identity,new Vector3(0,0,-distance),false,60,5,1080,0.1f,2,0.1f);
+                    Func<uint,bool> resident=pageId=>residencyMode==0||pageId==0||(residencyMode==1?pageId%3!=0:pageId%2==0);
+                    VirtualGeometryLodSelectionResult result=null;
+                    Assert.DoesNotThrow(()=>result=VirtualGeometryCpuReferenceSelector.Select(page,context,resident,null,VirtualGeometryRefineMode.Independent),"distance "+distance+" residency "+residencyMode);
+                    AssertValidCut(page,result);
+                }
+            }
+        }
+
         private static void AssertValidCut(VirtualGeometryPage page,VirtualGeometryLodSelectionResult result){
             var refined=new HashSet<int>(result.RefinedNodes);
             foreach(int node in result.RefinedNodes){

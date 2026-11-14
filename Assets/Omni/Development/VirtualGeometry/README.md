@@ -119,7 +119,7 @@ batchmode の確認は、Editor が落ち着く(20 秒、コンパイルも impo
 ### R2/R3: cluster DAG と段ごとの並列選択（2026-10-20）
 
 - 階層を木から **cluster の DAG**（Nanite と同じ方式）へ作り替えた。group は隣り合う cluster（頂点を共有する数が多い順に 8 個まで。cluster は 128 三角形）を段ごとに束ね直すので、前の段の外周は次の段で group の内側になって簡略化できる。1 つの group の出力 cluster は、次の段の別々の group へ入る。
-- GPU: `RefineGroups` が段ごと（最粗から細かい段へ）に dispatch して、各 group の「出力を使わず入力へ細分化するか」を決める（誤差が閾値を超える ∧ 入力を出力する group の page がすべて常駐 ∧ 消費者がすべて細分化済み）。`SelectClusters` は、消費者が細分化していて生産者が細分化していない cluster を描く。CPU 参照（`VirtualGeometryLodSelector`）は同じ規則で、閉包・重なりなし・穴なしを、カメラと常駐の組み合わせごとに試験している。
+- GPU: `RefineGroups` が段ごと（最粗から細かい段へ）に dispatch して、各 group の「出力を使わず入力へ細分化するか」を決める（誤差が閾値を超える ∧ 入力を出力する group の page がすべて常駐 ∧ 消費者がすべて細分化済み）。`SelectClusters` は、消費者が細分化していて生産者が細分化していない cluster を描く。CPU 参照（`VirtualGeometryCpuReferenceSelector`）は同じ規則で、閉包・重なりなし・穴なしを、カメラと常駐の組み合わせごとに試験している。
 - 段ごとの三角形数（300 万、滑らかな形、群 8×cluster 128）: 299万 → 150万 → 76万 → 39万 → 20万 → 11万 → 5.9万 → 3.4万 → 2万 … 23 段。群が 4×cluster 64 だと、削減が段ごとに 0.5 → 0.9 へ鈍り、56 段まで深くなった（段ごとの dispatch が選択の時間を占める）。
 - 300 万（滑らか）、streaming の予算を大きくしたとき、中央値: 基準の GPU 2.3〜3.2 ms に対し、VG は far 1.3、mid 0.64、near 0.93 ms。描く三角形は far 16.4 万、mid 10.7 万、near 7.3 万。選択 pass は 0.5〜1.0 ms。
 - streaming の管理（`VirtualGeometryStreamingController`）は、状態ごとの件数と作業のある page の集合を保つ形にした。以前は毎フレーム全 page を何度も走査していた（300 万・64 MiB の予算で Tick 36 ms → 4〜5 ms、予算が足りて落ち着いたあと 0.005 ms）。
@@ -196,7 +196,7 @@ batchmode の確認は、Editor が落ち着く(20 秒、コンパイルも impo
 - **VG は Nanite の約 4〜5 倍の GPU 時間**（選択と cull だけなら約 8〜20 倍）。cull の時間は解像度にほぼ依らないので、この比較は信頼できる。
 - 比較の限界: Nanite の内部解像度は 914×459、VG の計測台は **1920×1080**(時間を測る frame は Editor の Game View。2026-10-21 に `RESOLUTION` 行で確認。640×360 は撮影した画像の大きさで、時間の計測とは別。以前の「640×360」の記述は誤り)で、VG の方が画素は約 5 倍。Nanite の影（約 0.65 ms）は含めていない。Nanite は毎フレームのストリーミングの確認（`Nanite::Streaming`、約 0.085 ms）も含む。
 - Nanite のシェーダーを読んで分かったこと（コードは写さない）: LOD は cluster ごとに独立に判定する。木は DAG とは別の BVH（子 4〜8）で、各ノードは「子の cluster の親の誤差の最大値」を持ち、降りる前に LOD・視錐台・HZB を判定して部分木を捨てる。直列の長さは BVH の深さ（約 6〜8 段）で、段ごとの dispatch の約 23 回より短い。Nanite 自身も、木の高さぶんの依存が小さい〜中規模のシーンで支配的になると書いている。
-- **独立な細分化の判定（案 B+H、既定、2026-10-20）**: 細分化の可否を、最粗の段から順に求める（約 18〜23 段の dispatch が直列）のをやめ、全 group を 1 回の dispatch で、group ごとに独立に判定する（`VirtualGeometrySelect.compute` の `_VGIndependentCut`、`VirtualGeometryDiagnostics.IndependentCut`）。Nanite の cluster ごとの独立な判定に当たる。
+- **独立な細分化の判定（案 B+H、既定、2026-10-20）**: 細分化の可否を、最粗の段から順に求める（約 18〜23 段の dispatch が直列）のをやめ、全 group を 1 回の dispatch で、group ごとに独立に判定する（`VirtualGeometrySelect.compute` の `_VGIndependentCut`。方式の設定は `VirtualGeometryRenderFeature.RefineMode`）。Nanite の cluster ごとの独立な判定に当たる。
   - **整合の条件 1（変換器）**: 親の group の誤差を子の 1.25 倍以上にする（`VirtualGeometryBuilder.MinimumErrorGrowth`、`BuilderVersion` 12 以上、`VirtualGeometryMeshAsset.IndependentCutBuilderVersion`）。ヒステリシス h=0.1 で独立に判定しても、「子は細分化、親は細分化しない」の矛盾が起きない条件は、親の誤差 ≥ 子の誤差 × (1+h)/(1−h)（1.223）。ヒステリシスの状態は group 自身の前フレームの状態だけ。
   - **整合の条件 2（常駐）**: `ready(g) = (g の入力を出力する group の page がすべて常駐) ∧ (g の出力を入力に取る group がすべて ready)`。常駐が変わったときだけ、CPU が段の降順に 1 回で求め直し（`VirtualGeometryGpuPage.RefreshGroupReady`）、常駐 buffer の後半（`PageCount` 個の後ろ）に載せる（buffer の束縛は増えない）。GPU は `wants(g) ∧ ready(g)` を判定する。変換器の版が古い asset だけ、従来の段ごとの判定に戻る。
   - **確認**: 従来の方式（`-chain`）と既定で、フレームごとの選択 cluster・可視 cluster・描いた三角形が、1,439 フレーム全部で完全に一致（streaming で page が一部しか載っていない状態）。ヒステリシスなしの B（`-indep`）は、距離を揺らす区間で cut の入れ替わりが A の約 4.3 倍（359 フレーム中 299 フレームで変わる。A は 24）だが、画は A とほぼ同一（PSNR 68〜80 dB）。選択 pass の中央値（300 万三角形、交互に 3 回ずつ、GPU が同じ状態どうし）は、速い状態 0.79 → 0.31 ms（−61%）、遅い状態 0.93 → 0.41 ms（−56%）。Windows D3D12 の Player の受入は、平面（25 項目）とメッシュとも合格。EditMode 187 件合格。

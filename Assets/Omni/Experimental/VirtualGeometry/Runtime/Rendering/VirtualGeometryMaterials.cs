@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace VirtualizedGeometry{
     /// <summary>
-    /// 供給元(<see cref="VirtualGeometryClusterSource"/>)とメッシュ版(<c>VirtualGeometryRenderer</c>)のMaterialが、VG描画に使えるかを決める。
+    /// 地形の Cell とビルド済みメッシュ(<c>VirtualGeometryRenderer</c>)の Material が、VG 描画に使えるかを決める。
     /// Materialのshaderが.vgshader由来でVG pass(<see cref="PassName"/>)を持てばそのまま使う。
     /// 持たない通常のshaderは、メッシュ版に限り「VirtualGeometry/元shader名」のshader(同梱のURP標準分、または利用者が作った.vgshader)を探し、
     /// 内部Materialへpropertyとkeywordを写して使う(<see cref="TryResolve"/>)。実行時生成の供給元(地形)は.vgshaderのMaterialだけを使う(<see cref="TryResolveSource"/>)。
