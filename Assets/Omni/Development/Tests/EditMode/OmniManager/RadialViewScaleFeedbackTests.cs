@@ -110,7 +110,7 @@ namespace Omni.Editor.Manager.Tests
             ViewSnapshot secondA = ApplyAndAssert(cameraA, driverA, scaleA);
             Assert.That(secondA.FrameRevision, Is.GreaterThan(firstA.FrameRevision));
             Assert.That(secondA.RenderNearClip, Is.EqualTo(firstA.RenderNearClip));
-            Assert.That(cameraB.nearClipPlane, Is.EqualTo(firstB.RenderNearClip));
+            Assert.That(cameraB.nearClipPlane, Is.EqualTo(firstB.RenderNearClip), "B は写像の near が作者の near より手前なので、投影分離の対象外");
             Assert.That(driverB.EffectiveLog2ViewScale, Is.EqualTo(scaleB).Within(1e-6f));
 
             RadialGlobalRenderSystem.RestoreCameraOverrides(cameraA);
@@ -153,6 +153,7 @@ namespace Omni.Editor.Manager.Tests
                 camera.fieldOfView, camera.aspect, out float cosMin), Is.True);
             Assert.That(Omni.Logical.NearClipMath.TryGetSafeRenderNear(
                 in expectedSettings, driver.EffectiveNearClip, cosMin, out float expectedHardwareNear), Is.True);
+            float authoredNear = camera.nearClipPlane;
             RadialGlobalRenderSystem.ApplyForCamera(camera);
             Assert.That(RadialViewRegistry.TryGetCurrent(camera.GetEntityId(), out ViewSnapshot snapshot), Is.True);
             Assert.That(snapshot.IsRadialActive, Is.True);
@@ -167,7 +168,11 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(snapshot.Settings.Log2ViewScale, Is.EqualTo(snapshot.GpuFrame.Log2ViewScale));
                 Assert.That(Shader.GetGlobalFloat("_RadialGlobal_Log2ViewScale"), Is.EqualTo(authoredLog2Scale).Within(1e-6f));
                 Assert.That(snapshot.RenderNearClip, Is.EqualTo(expectedHardwareNear).Within(expectedHardwareNear * 2e-6f));
-                Assert.That(camera.nearClipPlane, Is.EqualTo(snapshot.RenderNearClip), "同期 hardware near 自体は維持します。");
+                // 自動投影は、写像の視錐台を作者の視錐台が包むとき(写像の near が作者の near 以上)投影分離
+                // (Docs/Plans/RadialPhysicalShadowProjection.md)になり、Camera の near は作者の値のまま(写像の near は RenderNearClip と GPU の深度行で渡す)。
+                // 包まないときは従来どおり、写像の near を Camera へ書く。
+                float expectedCameraNear = snapshot.RenderNearClip >= authoredNear ? authoredNear : snapshot.RenderNearClip;
+                Assert.That(camera.nearClipPlane, Is.EqualTo(expectedCameraNear), "投影分離なら作者の near、そうでなければ同期した写像の near です。");
                 Assert.That(Omni.Logical.NearClipMath.TryGetSafeRenderNear(
                     snapshot.Settings, driver.EffectiveNearClip, cosMin, out float safeNearForPublishedMapping), Is.True);
                 Assert.That(snapshot.RenderNearClip, Is.LessThanOrEqualTo(safeNearForPublishedMapping * 1.000002f),

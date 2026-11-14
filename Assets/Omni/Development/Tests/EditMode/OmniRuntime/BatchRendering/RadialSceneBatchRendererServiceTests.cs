@@ -378,7 +378,7 @@ namespace Omni.BatchRendering.Tests
             long baseline = backend.CameraRelativeTransformUploadBytes;
             logical.LocalPosition = Vector("1000000000000000000000000.126", "2", "3");
             RadialSceneBatchRendererService.ProcessPendingChanges();
-            Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(3 * 32),
+            Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(3 * ResidentUploadBytes),
                 "3カメラへ変更1件ずつ送る。無関係なresidentを再送しない");
             AssertCameraResidentPosition(backend, first, slotA, centerA);
             AssertCameraResidentPosition(backend, first, slotB, centerB);
@@ -387,7 +387,7 @@ namespace Omni.BatchRendering.Tests
             baseline = backend.CameraRelativeTransformUploadBytes;
             logical.LocalScale = Vector("-4", "5", "6");
             RadialSceneBatchRendererService.ProcessPendingChanges();
-            Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(3 * 32));
+            Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(3 * ResidentUploadBytes));
             AssertCameraResidentPosition(backend, first, slotA, centerA);
             baseline = backend.CameraRelativeTransformUploadBytes;
             RadialSceneBatchRendererService.ProcessPendingChanges();
@@ -470,7 +470,7 @@ namespace Omni.BatchRendering.Tests
             var handle = RadialBatchRendererRegistry.Register(added);
             RadialSceneBatchRendererService.ProcessPendingChanges();
             Assert.That(CameraTestBackend(), Is.SameAs(backend));
-            Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(32));
+            Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(ResidentUploadBytes));
             AssertCameraResidentPosition(backend, added, slot, center);
             AssertCameraResidentPosition(backend, first, slot, center);
             RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(added, out var oldResident);
@@ -491,7 +491,7 @@ namespace Omni.BatchRendering.Tests
             handle = RadialBatchRendererRegistry.Register(added);
             RadialSceneBatchRendererService.ProcessPendingChanges();
             AssertCameraResidentPosition(backend, added, slot, center);
-            Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(32));
+            Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(ResidentUploadBytes));
             Assert.That(RadialBatchRendererRegistry.Unregister(handle), Is.True);
             LogAssert.NoUnexpectedReceived();
         }
@@ -516,17 +516,17 @@ namespace Omni.BatchRendering.Tests
             long baseline = backend.CameraRelativeTransformUploadBytes;
             logical.LocalPosition = Vector("101", "2", "3");
             RadialSceneBatchRendererService.ProcessPendingChanges();
-            Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(3 * 32));
+            Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(3 * ResidentUploadBytes));
             AssertCameraResidentPosition(backend, first, slotA, center);
             AssertCameraResidentPosition(backend, first, slotB, center);
             baseline = backend.CameraRelativeTransformUploadBytes;
             center = new Omni.Logical.Position3(Vector("91", "2", "3"));
             PublishCameraForResidentTest(backend, cameraA, center, true);
-            Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(2 * 32));
+            Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(2 * ResidentUploadBytes));
             AssertCameraResidentPosition(backend, first, slotA, center);
             baseline = backend.CameraRelativeTransformUploadBytes;
             PublishCameraForResidentTest(backend, cameraA, Omni.Logical.Position3.Zero, false);
-            Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(2 * 32));
+            Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(2 * ResidentUploadBytes));
             AssertCameraResidentPosition(backend, first, slotA, Omni.Logical.Position3.Zero);
             LogAssert.NoUnexpectedReceived();
         }
@@ -563,7 +563,7 @@ namespace Omni.BatchRendering.Tests
                 logical.LocalScale = Vector("-4", "5", "6");
             }
             RadialSceneBatchRendererService.ProcessPendingChanges();
-            Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(3 * 2 * 32));
+            Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(3 * 2 * ResidentUploadBytes));
             MeshRenderer added = CreateRendererSharing(first, "New GPU Resident");
             added.gameObject.AddComponent<Omni.Logical.Transform>().LocalPosition = Vector("105.25", "2", "3");
             var registered = RadialBatchRendererRegistry.Register(added);
@@ -571,7 +571,7 @@ namespace Omni.BatchRendering.Tests
             {
                 RadialSceneBatchRendererService.ProcessPendingChanges();
                 renderers.Add(added);
-                Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(4 * 2 * 32));
+                Assert.That(backend.CameraRelativeTransformUploadBytes - baseline, Is.EqualTo(4 * 2 * ResidentUploadBytes));
                 var buffer = CameraBackendField<GraphicsBuffer>(backend, "m_Buffer");
                 var layout = CameraBackendField<RadialSceneBatchGpuLayout>(backend, "m_Layout");
                 // 一時manifestを所有する同期テスト区間内で実GPUデータを確認します。
@@ -966,6 +966,12 @@ namespace Omni.BatchRendering.Tests
             typeof(RadialSceneBatchRendererService).GetMethod("ForwardSharedCameraPacket", flags)
                 .Invoke(null, new[] { (object)camera, packet });
         }
+        /// <summary>
+        /// カメラごとの常駐物 1 つあたりの送る量(バイト): 相対位置・指数・描画の中心(物体座標)の上位・下位の float4 が 4 つ
+        /// (2026-11-13 に描画の中心の 2 つが加わり、32 から 64 になった)。
+        /// </summary>
+        private const int ResidentUploadBytes = 4 * 4 * sizeof(float);
+
         private static object CreateCameraPacketForResidentTest(Camera camera,
             Omni.Logical.Position3 center, bool relative, bool suppressComparisonTargets = false)
         {
@@ -976,20 +982,34 @@ namespace Omni.BatchRendering.Tests
             object parameters = global.GetMethod("CreateIdentityParameters", flags)
                 .Invoke(null, new object[] { camera });
             var packetType = global.GetNestedType("SharedCameraPacket", flags);
+            // 引数の数ではなく名前で選ぶ(後から省略できる引数が足されても、同じ構築子を使う。投影分離の splitProjection など)。
             var constructor = System.Array.Find(packetType.GetConstructors(flags),
-                candidate => candidate.GetParameters().Length == 8);
-            return constructor.Invoke(
-                new object[]
+                candidate => System.Array.Exists(candidate.GetParameters(),
+                    parameter => parameter.Name == "suppressRadialComparisonTargets"));
+            Assert.That(constructor, Is.Not.Null, "SharedCameraPacket の構築子(suppressRadialComparisonTargets を受け取るもの)");
+            var named = new System.Collections.Generic.Dictionary<string, object>
+            {
+                ["enabled"] = true,
+                ["labelVisible"] = true,
+                ["usesCameraRelativeInstanceData"] = relative,
+                ["hasLogicalCenter"] = relative,
+                ["logicalCenter"] = center,
+                ["parameters"] = parameters,
+                ["originRelative"] = Vector4.zero,
+                ["suppressRadialComparisonTargets"] = suppressComparisonTargets,
+            };
+            System.Reflection.ParameterInfo[] infos = constructor.GetParameters();
+            var arguments = new object[infos.Length];
+            for (int i = 0; i < infos.Length; i++)
+            {
+                if (named.TryGetValue(infos[i].Name, out object value)) { arguments[i] = value; }
+                else
                 {
-                    true,
-                    true,
-                    relative,
-                    relative,
-                    center,
-                    parameters,
-                    Vector4.zero,
-                    suppressComparisonTargets,
-                });
+                    Assert.That(infos[i].HasDefaultValue, Is.True, "SharedCameraPacket の構築子に、試験が知らない必須の引数があります: " + infos[i].Name);
+                    arguments[i] = infos[i].DefaultValue ?? System.Activator.CreateInstance(infos[i].ParameterType);
+                }
+            }
+            return constructor.Invoke(arguments);
         }
         private static void AssertCameraResidentPosition(RadialSceneBatchBackend backend, MeshRenderer renderer,
             int slot, Omni.Logical.Position3 center)

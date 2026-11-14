@@ -97,14 +97,34 @@ namespace Omni.Logical
                 Assert.That(record.Resolved, Is.True);
                 Assert.That(record.HardwarePlaneMatches, Is.False);
                 Assert.That(record.RenderNear, Is.GreaterThan(originalNear));
+                // 自動投影の透視 Camera は投影分離(Docs/Plans/RadialPhysicalShadowProjection.md)で、描画中も Camera の near は
+                // 作者の値のまま(Unity の影の生成が標準と同じ投影を使う)。写像の near は RenderNear と GPU の深度行で渡す。
                 Assert.That(
                     camera.nearClipPlane,
-                    Is.EqualTo(record.RenderNear),
-                    "投影上書き中はCameraのnearプロパティもGPU投影と同期する必要があります");
+                    Is.EqualTo(originalNear),
+                    "投影分離では Camera の near プロパティは作者の値を保ちます");
                 Assert.That(
                     record.CenterUnderClipRatio,
                     Is.GreaterThanOrEqualTo(0f).And.LessThan(1f));
             }
+        }
+
+        [Test]
+        public void ApplyForCamera_CustomProjectionSynchronizesMappedNear()
+        {
+            //投影分離の対象外(独自投影)の Camera は、写像した near を Camera のプロパティと GPU 投影の両方へ書くことのテスト。
+            RadialCamera driver = CreateDriver(logicalNear: Logical("0.3"));
+            Camera camera = driver.GetComponent<Camera>();
+            UseCustomProjection(camera);
+
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+
+            Assert.That(TryGetNearClip(camera, out Omni.Logical.OmniNearClip record), Is.True);
+            Assert.That(record.Resolved, Is.True);
+            Assert.That(
+                camera.nearClipPlane,
+                Is.EqualTo(record.RenderNear),
+                "投影上書き中はCameraのnearプロパティもGPU投影と同期する必要があります");
         }
 
         [Test]
@@ -124,7 +144,8 @@ namespace Omni.Logical
             Matrix4x4 originalProjection = camera.projectionMatrix;
 
             RadialGlobalRenderSystem.ApplyForCamera(camera);
-            Assert.That(camera.nearClipPlane, Is.GreaterThan(originalNear));
+            // 自動投影は投影分離で、near は作者の値のまま、far は要る奥行きまで広げる。
+            Assert.That(camera.nearClipPlane, Is.EqualTo(originalNear));
             Assert.That(camera.farClipPlane, Is.GreaterThanOrEqualTo(originalFar));
             Assert.That(camera.TryGetCullingParameters(false, out _), Is.True);
 
@@ -232,6 +253,7 @@ namespace Omni.Logical
             RadialCamera driver = CreateDriver(
                 logicalNear: Logical("0.3"));
             Camera camera = driver.GetComponent<Camera>();
+            UseCustomProjection(camera);
             Matrix4x4 standardProjection = camera.projectionMatrix;
             Matrix4x4 standardCulling = camera.cullingMatrix;
 
@@ -261,6 +283,7 @@ namespace Omni.Logical
             RadialCamera driver = CreateDriver(
                 logicalNear: Logical("0.3"));
             Camera camera = driver.GetComponent<Camera>();
+            UseCustomProjection(camera);
             float standardNear = camera.nearClipPlane;
             float standardFar = camera.farClipPlane;
             Matrix4x4 standardProjection = camera.projectionMatrix;
@@ -519,6 +542,8 @@ namespace Omni.Logical
             destroyedCamera.farClipPlane = 800f;
             survivingCamera.nearClipPlane = 0.75f;
             survivingCamera.farClipPlane = 1200f;
+            UseCustomProjection(destroyedCamera);
+            UseCustomProjection(survivingCamera);
             float survivingNear = survivingCamera.nearClipPlane;
             float survivingFar = survivingCamera.farClipPlane;
             Matrix4x4 survivingProjection = survivingCamera.projectionMatrix;
@@ -572,6 +597,7 @@ namespace Omni.Logical
             RadialCamera driver = CreateDriver(
                 logicalNear: Logical("0.3"));
             Camera camera = driver.GetComponent<Camera>();
+            UseCustomProjection(camera);
             float standardNear = camera.nearClipPlane;
             float standardFar = camera.farClipPlane;
             Matrix4x4 standardProjection = camera.projectionMatrix;
@@ -683,6 +709,19 @@ namespace Omni.Logical
         }
 
         /// <summary>Logical計算を終えた値を行列入力用floatへ変換します。</summary>
+        /// <summary>
+        /// 自動投影の透視 Camera は投影分離(Docs/Plans/RadialPhysicalShadowProjection.md)の対象で、描画中も near と投影は作者の値のまま。
+        /// 写像した near・投影を Camera へ書いて描画後に戻す経路(独自投影など、投影分離の対象外)を確かめる試験は、これで独自投影にする。
+        /// 自動投影とビット単位で一致しないよう、わずかに偏心させる(写像の投影は偏心を使わない)。
+        /// </summary>
+        private static void UseCustomProjection(Camera camera)
+        {
+            Matrix4x4 projection = Matrix4x4.Perspective(
+                camera.fieldOfView, camera.aspect, camera.nearClipPlane, camera.farClipPlane);
+            projection.m02 = 1.0e-3f;
+            camera.projectionMatrix = projection;
+        }
+
         private static bool MatricesAreApproximatelyEqual(Matrix4x4 a, Matrix4x4 b) => Omni.Editor.Manager.Tests.LogicalTestValues.MatricesAreApproximatelyEqual(a, b);
 
         private static float RenderDistance(in Omni.Logical.Scalar logicalDistance)

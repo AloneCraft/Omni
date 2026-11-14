@@ -1,6 +1,5 @@
 using System.IO;
 using System.Collections.Generic;
-using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Omni.BatchRendering;
 using Omni.Editor.BatchRendering;
@@ -11,6 +10,10 @@ using UnityEngine.TestTools;
 namespace Omni.Editor.Manager.Tests
 {
     /// <summary>全Passのコンパイル、キャッシュ済み診断、依存変更を検証します。</summary>
+    /// <remarks>
+    /// 判定はコンパイルの診断の文(DirectDraw の理由)で確かめます。Console のエラーの有無には頼りません
+    /// (Unity 6000.6.6 では Shader のコンパイルのエラーが Console のエラーとしても届いたが、6000.6.8 では Editor.log にだけ出る)。
+    /// </remarks>
     public sealed class RadialBrgCompileDecisionTests
     {
         private const string Path = "Assets/BrgCompileDecisionFixture.shader";
@@ -43,7 +46,6 @@ namespace Omni.Editor.Manager.Tests
             material.EnableKeyword("DOTS_INSTANCING_ON");
             try
             {
-                LogAssert.Expect(LogType.Error, new Regex("Shader error in 'Hidden/Omni/CompileDecisionFixture': Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata"));
                 Assert.That(RadialSceneBrgEditorIntegration.HasBrgCompileError(material, out var first), Is.True);
                 StringAssert.Contains("Duplicate constant buffer declaration", first);
                 Assert.That(RadialSceneBrgEditorIntegration.HasBrgCompileError(material, out var cached), Is.True,
@@ -60,8 +62,6 @@ namespace Omni.Editor.Manager.Tests
             material.EnableKeyword("DOTS_INSTANCING_ON");
             try
             {
-                var expected = new Regex("Shader error in 'Hidden/Omni/CompileDecisionFixture': Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata");
-                LogAssert.Expect(LogType.Error, expected);
                 Assert.That(RadialSceneBrgEditorIntegration.HasBrgCompileError(material, out string first), Is.True);
                 var saved = new RadialBrgMaterialManifestEntry();
                 saved.Initialize(material, null, "unchanged", true, first);
@@ -72,7 +72,6 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(saved.DirectDrawReason, Is.EqualTo(first));
                 material.shader = AssetDatabase.LoadAssetAtPath<Shader>(Path);
                 material.EnableKeyword("DOTS_INSTANCING_ON");
-                LogAssert.Expect(LogType.Error, expected);
                 Assert.That(RadialSceneBrgEditorIntegration.HasBrgCompileError(material, out string after), Is.True,
                     "Reimport at the build boundary must not make a cached bad program eligible for BRG.");
                 Assert.That(after, Is.EqualTo(first));
@@ -95,8 +94,6 @@ namespace Omni.Editor.Manager.Tests
                 AssetDatabase.CreateAsset(source, sourcePath);
                 owner = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 owner.GetComponent<MeshRenderer>().sharedMaterial = source;
-                var expectedError = new Regex("Shader error in 'Omni/Generated/BRG/" + AssetDatabase.AssetPathToGUID(Path) + "': Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata");
-                LogAssert.Expect(LogType.Error, expectedError);
                 Assert.That(RadialSceneBrgEditorIntegration.TryEnsureLoadedSceneSidecarsForTests(false, out var failure), Is.True, failure?.Reason);
                 var manifest = AssetDatabase.LoadAssetAtPath<RadialBrgMaterialManifest>("Assets/Radial/BRG/Editor/RadialBrgMaterialManifest.asset");
                 Assert.That(manifest.IsDirectDraw(source), Is.True);
@@ -104,6 +101,7 @@ namespace Omni.Editor.Manager.Tests
                 RadialBrgMaterialManifestEntry entry = null;
                 foreach (var item in manifest.Entries) if (item.SourceMaterial == source) entry = item;
                 Assert.That(entry, Is.Not.Null);
+                StringAssert.Contains("Duplicate constant buffer declaration", entry.DirectDrawReason);
                 generated.Add("Assets/Radial/BRG/Materials/" + AssetDatabase.AssetPathToGUID(sourcePath) + "_BRG.mat");
                 generated.Add(AssetDatabase.GetAssetPath(RadialSceneBrgEditorIntegration.GetExpectedBrgShaderForTests(source.shader)));
                 Assert.That(entry.SidecarMaterial, Is.Null, "The failed shader must not become a Player dependency.");
@@ -117,7 +115,8 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(RadialSceneBrgEditorIntegration.TryValidateLoadedPlayManifest(manifest, out var reason), Is.True, reason);
                 Assert.That(RadialSceneBrgEditorIntegration.TryBuildSceneManifestEntries(scene, out var embedded, out reason), Is.True, reason);
                 Assert.That(embedded.Exists(item => item.SourceMaterial == source && item.DirectDraw && item.SidecarMaterial == null), Is.True);
-                LogAssert.Expect(LogType.Error, expectedError);
+                // 直す前の生成 Shader は、取り込み直しのときに Console のエラーを出す(Unity 6000.6.8。判定のときには出ない)。
+                LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("Shader error in 'Omni/Generated/BRG/" + AssetDatabase.AssetPathToGUID(Path) + "': Duplicate constant buffer declaration: UnityDOTSInstancing_UserPropertyMetadata"));
                 source.shader = WriteShader(false); EditorUtility.SetDirty(source); AssetDatabase.SaveAssetIfDirty(source);
                 Assert.That(RadialSceneBrgEditorIntegration.TryEnsureLoadedSceneSidecarsForTests(false, out failure), Is.True, failure?.Reason);
                 Assert.That(manifest.IsDirectDraw(source), Is.False);
