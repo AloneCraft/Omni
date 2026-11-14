@@ -3,6 +3,8 @@
     "rootNamespace": "Omni.CosmicScale.Editor",
     "references": [
         "Omni.CosmicScale.Runtime",
+        "Omni.Sequencer.Runtime",
+        "Unity.Timeline",
         "Radial.Runtime",
         "Omni.BatchRendering.Runtime",
         "Omni.RadialObserver",

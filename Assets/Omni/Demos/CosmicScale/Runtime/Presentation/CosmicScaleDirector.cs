@@ -71,6 +71,9 @@ namespace Omni.CosmicScale{
         // Play 中の再生位置の正本(Timeline の時刻)。u はこの時刻から CosmicScaleTimeline で求める。Edit Mode では使わない。
         private LogicalTimelineClock m_Clock;
         private LogicalTimelineDriver m_Timeline;
+        [Tooltip("自動再生の Timeline(デザイン時に保存した見本。CosmicScaleAutomation の build-autoplay-timeline が作る)。台本(CosmicScaleTimeline)と同じ並びのときだけ使う。")]
+        [SerializeField] private UnityEngine.Timeline.TimelineAsset m_AutoplayTimeline;
+        public UnityEngine.Timeline.TimelineAsset AutoplayTimeline{get=>this.m_AutoplayTimeline;set=>this.m_AutoplayTimeline=value;}
         private readonly CosmicDragScrub m_Drag=new CosmicDragScrub();
         private bool m_DragByTouch;
 
@@ -160,7 +163,14 @@ namespace Omni.CosmicScale{
             this.m_Clock=new LogicalTimelineClock(CosmicScaleTimeline.Duration,LogicalTimelineWrap.Loop){Playing=this.m_Playing};
             this.m_Clock.Seek(seconds);
             if(!this.TryGetComponent(out PlayableDirector director)){director=this.gameObject.AddComponent<PlayableDirector>();director.hideFlags=HideFlags.DontSave;}
-            this.m_Timeline=LogicalTimelineDriver.Create(director,(MonoBehaviour)this,CosmicScaleTimeline.Clips(),"CosmicScale Autoplay");
+            // デザイン時に保存した Timeline(Timeline ウィンドウで並びを見る・スクラブする見本)があり、台本と同じ並びならそれを使う。
+            // 時刻の正本は台本(CosmicScaleTimeline)。アセットのクリップを動かしても再生は変わらないので、食い違ったら知らせて実行時に組む。
+            var clips=CosmicScaleTimeline.Clips();
+            if(this.m_AutoplayTimeline!=null){
+                if(LogicalTimelineDriver.Matches(this.m_AutoplayTimeline,clips,out string difference)){this.m_Timeline=LogicalTimelineDriver.Use(director,this.m_AutoplayTimeline,this);return;}
+                Debug.LogWarning("[CosmicScale] Autoplay timeline asset does not match the script (CosmicScaleTimeline); using a runtime timeline. Rebuild it with 'build-autoplay-timeline'. "+difference,this.m_AutoplayTimeline);
+            }
+            this.m_Timeline=LogicalTimelineDriver.Create(director,(MonoBehaviour)this,clips,"CosmicScale Autoplay");
         }
 
         /// <summary>時計の今の時刻を Timeline で評価し、受け取った u で書く。</summary>

@@ -3054,6 +3054,8 @@ MonoBehaviour:
   material: {fileID: 2100000, guid: db179367fc3013240bac015c1aec8220, type: 2}
   soccerMesh: {fileID: 4300000, guid: 1c07d9af53f84f947a380d29699e8a3f, type: 2}
   golfMesh: {fileID: 4300000, guid: 39557985bb51e9743a56f55d3900c115, type: 2}
+  pixelNoiseShading: 1
+  terrainGeomorph: 1
 --- !u!114 &608445905
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3084,14 +3086,26 @@ MonoBehaviour:
   generationBudget: 32
   enableFrustumCulling: 1
   enableOcclusionCulling: 1
+  lodBudgetMode: 0
+  lodBudgetSignals: 7
+  indexedTerrain: 0
+  gpuTerrainRecords: 0
+  geomorph: 0
   targetPixels: 2
   hysteresis: 0.1
   maximumLevel: 16
   skirtQuads: 2
   horizonCulling: 1
+  errorMetric: 1
+  minimumGrazingSine: 0.1
+  gpuGenerationShader: {fileID: 0}
+  maximumGpuInFlightCells: 256
+  packedTerrain: 0
+  exactTerrainSlots: 1024
   radius: 1737400
   heightShiftThreshold: 1024
   buildMillisecondsPerFrame: 4
+  gridQuads: 64
   workerCount: 6
 --- !u!1 &640413734
 GameObject:
@@ -3233,6 +3247,7 @@ GameObject:
   - component: {fileID: 686458371}
   - component: {fileID: 686458374}
   - component: {fileID: 686458375}
+  - component: {fileID: 686458376}
   m_Layer: 0
   m_Name: CosmicScale Director
   m_TagString: Untagged
@@ -3261,6 +3276,7 @@ MonoBehaviour:
   m_Observer: {fileID: 2045834567}
   m_VolumeBake: {fileID: 7200000, guid: 12939ec7b5d937b47a907461313dfae2, type: 3}
   m_GasGiantMaps: {fileID: 11400000, guid: eaa8f734f99f51d4bbec2f36f3f9912e, type: 2}
+  m_AutoplayTimeline: {fileID: 11400000, guid: b92ff5262134fa442adb9435376a4e81, type: 2}
 --- !u!114 &686458372
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3322,6 +3338,25 @@ MonoBehaviour:
   m_Follow: {fileID: 992634479}
   m_FollowTarget: {fileID: 1138040236}
   m_HeightOverride: 0
+--- !u!320 &686458376
+PlayableDirector:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 686458370}
+  m_Enabled: 1
+  serializedVersion: 3
+  m_PlayableAsset: {fileID: 11400000, guid: b92ff5262134fa442adb9435376a4e81, type: 2}
+  m_InitialState: 0
+  m_WrapMode: 2
+  m_DirectorUpdateMode: 3
+  m_InitialTime: 0
+  m_SceneBindings:
+  - key: {fileID: 997218486968571761, guid: b92ff5262134fa442adb9435376a4e81, type: 2}
+    value: {fileID: 686458371}
+  m_ExposedReferences:
+    m_References: []
 --- !u!1 &736934340
 GameObject:
   m_ObjectHideFlags: 0
@@ -4518,7 +4553,7 @@ MonoBehaviour:
     AngularDampingMode: 0
     RotationDamping: {x: 1, y: 1, z: 1}
     QuaternionDamping: 1
-  FollowOffset: {x: 0.077679485, y: 5.1912026, z: 0.6326486}
+  FollowOffset: {x: 0.0685211, y: 4.5791616, z: 0.5580595}
 --- !u!114 &992634480
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4545,8 +4580,8 @@ MonoBehaviour:
   Lens:
     FieldOfView: 20
     OrthographicSize: 10
-    NearClipPlane: 0.03361093
-    FarClipPlane: 336.1093
+    NearClipPlane: 0.033549268
+    FarClipPlane: 335.49268
     Dutch: 0
     ModeOverride: 0
     PhysicalProperties:

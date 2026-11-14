@@ -47,7 +47,8 @@ Cosmic Scale は、陽子から観測可能な宇宙まで、カメラがほぼ�
 - 起動引数・URL クエリ `cosmic-wipe=0` で俯瞰を消して始める（主カメラが画面全体。性能の切り分け用）。
 - 起動引数・URL クエリ `cosmic-debug=<番号>`（診断の表示、`_CosmicDebugView`）: 不透明面（`CosmicOpaquePass`）が照明の結果の代わりに入力の項を色で出す。1 = 視線、2 = 法線、3 = UV の細かい縞、4 = 法線・視線の内積、5 = 法線・主光源の内積。Player（WebGPU など）で、どの項が乱れているかを切り分けるため。
 - 自動再生: 1 段 7 秒（2026-10-21 に 6 → 7 秒。台詞を速めて収めると画面と合わなかった）、最初に 3 秒、最後に 10 秒止まって最初へ戻る。
-  - Play 中の再生位置は Logical Timeline（2026-11-11、`Docs/refactoring-designs/20261110-2207-logical-timeline.md`）で持つ。`CosmicScaleTimeline` が「始めの静止 → 各段 → 終わりの静止」をクリップに並べ、時刻 → u を区分的な直線で求める。時計（`LogicalTimelineClock`、1周でループ）が時刻の正本で、`PlayableDirector`（手動更新、実行時に作り Scene に保存しない）が有効なクリップを監督クラスへ渡し、監督クラスの `Apply` が今までどおり書く。
+  - Play 中の再生位置は Logical Timeline（2026-11-11、`Docs/refactoring-designs/20261110-2207-logical-timeline.md`）で持つ。`CosmicScaleTimeline` が「始めの静止 → 各段 → 終わりの静止」をクリップに並べ、時刻 → u を区分的な直線で求める。時計（`LogicalTimelineClock`、1周でループ）が時刻の正本で、`PlayableDirector`（手動更新）が有効なクリップを監督クラスへ渡し、監督クラスの `Apply` が今までどおり書く。
+  - Timeline の設定の見本として、同じ並びをデザイン時のアセット `Timeline/CosmicScaleAutoplay.playable`（44クリップ、338.4秒）に保存し、`CosmicScale Director` の PlayableDirector へ割り当ててある（2026-11-11）。Play 前に Timeline ウィンドウで開くと並びが見え、スクラブするとカメラと球がその時刻へ動く。時刻の正本は台本（`CosmicScaleTimeline`）で、アセットのクリップを動かしても再生は変わらない。台本と食い違うアセットは使わず、警告を出して実行時に組んだ Timeline で再生する（`LogicalTimelineDriver.Matches`）。台本を変えたら CosmicScale の自動化コマンド `build-autoplay-timeline` で作り直す（`autoplay-timeline-scrub:<秒>` で Edit Mode の評価を確かめる）。
   - u は時刻だけで決まり、通しで着いても Seek で飛んでも同じ。以前は毎フレーム dt÷段の秒数を足していたため、静止の終わりと月の段の境で約3フレーム遅れていた（`CosmicScaleTimelineTests` が差を4フレーム以内に固定）。
   - ドラッグ・勢い・前後の段への移動・ホイール・Seek は u を動かし、時計をその時刻へ移す（u = 0 は動き始める時刻、Home は始めの静止から）。月の接地待ちは時計のゲート。Edit Mode はこの時計を使わず、スライダーの u を直接写す。
   - Space 一時停止、←→ 前後の段へ移動、ホイール 0.1 段、Home 最初から、End 最後の段へ、L 言語、M 音楽、O 俯瞰、H UI 非表示、F3 技術情報。

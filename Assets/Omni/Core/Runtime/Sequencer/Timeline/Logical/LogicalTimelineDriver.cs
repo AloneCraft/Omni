@@ -65,6 +65,57 @@ namespace Omni.Sequencer.Path{
             return Build(director,relay,clips,name);
         }
 
+        /// <summary>
+        /// プロジェクトに保存した Timeline(デザイン時に作ったアセット)を <paramref name="director"/> で使い、
+        /// 中の <see cref="LogicalTimelineTrack"/> をすべて <paramref name="sink"/> へ結ぶ。アセットは破棄しない。
+        /// </summary>
+        public static LogicalTimelineDriver Use(PlayableDirector director,TimelineAsset asset,MonoBehaviour sink){
+            if(director==null)throw new ArgumentNullException(nameof(director));
+            if(asset==null)throw new ArgumentNullException(nameof(asset));
+            if(!(sink is ILogicalTimelineSink))throw new ArgumentException("The sink must implement ILogicalTimelineSink.",nameof(sink));
+            if(director.playableAsset!=asset)director.playableAsset=asset;
+            foreach(var track in asset.GetOutputTracks())if(track is LogicalTimelineTrack)director.SetGenericBinding(track,sink);
+            var driver=new LogicalTimelineDriver(director);
+            director.RebuildGraph();
+            return driver;
+        }
+
+        /// <summary>
+        /// 保存した Timeline の Logical のクリップ(識別子・開始・長さ)が <paramref name="clips"/> と同じか。
+        /// 台本(コード)が時刻の正本で、保存したアセットはその見える版なので、食い違ったら使わない。
+        /// </summary>
+        public static bool Matches(TimelineAsset asset,IReadOnlyList<LogicalTimelineClipSpec> clips,out string difference){
+            difference=null;
+            if(asset==null){difference="asset is missing";return false;}
+            var actual=new List<(string id,double start,double duration)>();
+            foreach(var track in asset.GetOutputTracks())if(track is LogicalTimelineTrack)foreach(var clip in track.GetClips()){
+                if(clip.asset is LogicalTimelineClip logical)actual.Add((logical.ClipId,clip.start,clip.duration));
+            }
+            actual.Sort((a,b)=>a.start.CompareTo(b.start));
+            if(actual.Count!=clips.Count){difference="clip count "+actual.Count+" != "+clips.Count;return false;}
+            const double tolerance=1e-6;
+            for(int i=0;i<clips.Count;i++){
+                var spec=clips[i];var clip=actual[i];
+                if(clip.id!=spec.ClipId||Math.Abs(clip.start-spec.Start)>tolerance||Math.Abs(clip.duration-spec.Duration)>tolerance){
+                    difference=$"clip {i}: '{clip.id}' {clip.start:R}+{clip.duration:R} != '{spec.ClipId}' {spec.Start:R}+{spec.Duration:R}";return false;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>保存用の Timeline の中身(Logical のトラック1本とクリップ)を <paramref name="asset"/> へ足す。作った物を返す(エディタがアセットへ保存する)。</summary>
+        public static LogicalTimelineTrack AddClips(TimelineAsset asset,IReadOnlyList<LogicalTimelineClipSpec> clips,string trackName="Logical"){
+            if(asset==null)throw new ArgumentNullException(nameof(asset));
+            if(clips==null||clips.Count==0)throw new ArgumentException("At least one clip is required.",nameof(clips));
+            var track=asset.CreateTrack<LogicalTimelineTrack>(null,trackName);
+            foreach(var spec in clips){
+                var clip=track.CreateClip<LogicalTimelineClip>();
+                clip.start=spec.Start;clip.duration=spec.Duration;clip.displayName=spec.ClipId;
+                ((LogicalTimelineClip)clip.asset).ClipId=spec.ClipId;
+            }
+            return track;
+        }
+
         private static LogicalTimelineDriver Build(PlayableDirector director,MonoBehaviour sink,IReadOnlyList<LogicalTimelineClipSpec> clips,string name){
             if(clips==null||clips.Count==0)throw new ArgumentException("At least one clip is required.",nameof(clips));
             var asset=ScriptableObject.CreateInstance<TimelineAsset>();
