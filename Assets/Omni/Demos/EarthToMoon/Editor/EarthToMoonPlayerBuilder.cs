@@ -213,6 +213,10 @@ namespace Omni.EarthToMoon.Editor{
             // 実行時に既定の材質を使うコードも無いので残さない(使うならSceneか実行時の名前検索の宣言の理由で残る)。
             var request=new OmniBuildShaderRequest{Label="EarthToMoonビルド",Target=target,SkipTerrainDetailShadersWhenNoDetails=true,StripUnclassifiedHidden=true};
             request.ScenePaths.Add(EarthToMoonSceneBuilder.ScenePath);
+            // 実行時に名前で探す Shader の宣言(OmniRuntimeShaderLookup)は、EarthToMoon が使うアセンブリに無い。VG のメッシュ版
+            // (VirtualGeometryRenderer、URP の .vgshader 4 本、圧縮前で約 110 MB)・SolarSystem・検証の宣言で残していたので、どれも対象にしない
+            // (2026-11-14、WebGPU 版が 270.8 MB で上限 200 MB を超えたため。EarthToMoon は VG を地形の .vgshader の材質でだけ使う)。
+            request.RuntimeLookupAssemblies=new HashSet<string>(StringComparer.Ordinal);
             return request;
         }
 

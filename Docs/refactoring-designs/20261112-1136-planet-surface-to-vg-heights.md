@@ -409,7 +409,11 @@
 - WebGPU Player は 2026-11-14 に複製プロジェクト（`F:\Unity\OmniE2Build`、作業ツリーを写したもの。コミット 636031bfc の交点方式の取り除きと近傍切り出しを含む）で作り、ブラウザ受入に合格した（`Logs/EarthToMoon/WebGPU/edge-2026-11-14T03-47-14-848Z`、Edge 157、NVIDIA Lovelace、1280x720）。
   - ショット S1・S3・W1・C1・S8 はすべて合格。NaN/Inf 0、未準備 0、コンソールのエラー 0。黒画素は S8（月面の星空）の 19.85% が最大、ほかは 0%。平均輝度は 0.16〜0.68。
   - Console に、交点方式を使わず奥行き対数補間で描く旨と、交点方式の SubShader がビルドに入っていない旨が出た（`OmniFacePlaneShaderStripper` が取り除いた）。
-  - 出力の合計は 270.8 MB で、Unity Play に上げる上限 200 MB を超えた（ビルダーは上限超えで失敗と判定。出力そのものはそろう）。大きいのは VG のシェーダー 3 本（圧縮前で計約 108 MB）と BRG のシェーダー（約 80 MB）。SolarSystem の Resources のフォントなど、EarthToMoon が使わない資産も入る。減らし方は未決。
+  - 出力の合計は、最初のビルドで 270.8 MB になり、Unity Play に上げる上限 200 MB を超えた。次の 3 つを直し、194.1 MB に収めた（同日の 3 回目のビルド。ブラウザ受入 `edge-2026-11-14T04-27-46-644Z` も 5 ショットとも同じ値で合格）。
+    - CosmicScale のガイドの一覧（`CosmicGuideLibrary`、圧縮前で約 39 MB）が、efcc31ffe で `ProjectSettings.asset` の preloadedAssets に残ったまま保存され、どのデモの Player にも入っていた。外し、ビルドの外で残っていたら落ちる試験（`CosmicScaleTests.GuideLibraryIsNotLeftInPreloadedAssetsOutsideABuild`）を足した。
+    - EarthToMoon のビルダーが、実行時に名前で探す Shader の宣言を全部残していた（VG のメッシュ版の URP の .vgshader 4 本で圧縮前に約 110 MB、ほかに SolarSystem・検証）。EarthToMoon はどれも使わないので、対象にしない（`EarthToMoonPlayerBuilder.CreateShaderRequest`）。
+    - git で追わない StreamingInspector の試験データ（19 MB）が、作業ツリーの複製に写って入っていた。複製を作るときに除く。
+    - 残る大きいものは BRG の Shader（圧縮前で約 80 MB）と、SolarSystem の Resources のフォント・ノイズ（圧縮前で約 26 MB。EarthToMoon は使わない）。
   - 受入の手順で分かったこと: `-nographics` を付けてビルドすると、VG の compute shader の kernel が見つからず失敗する（付けない）。Chrome が `AppData\Local` に入っている PC では `Tools/Invoke-EarthToMoonBrowser.mjs chrome` が起動できないので、Edge を使った。node は Unity 同梱のもの（`Editor/Data/PlaybackEngines/WebGLSupport/BuildTools/Emscripten/node/node.exe`）を使った。
   - WebGPU 版を作る前に、Moon のパック作成が済んでいる必要がある（パックは `Assets/StreamingAssets/MoonPacks` にあり、git で追わない生成物）。
 - 基地の縁の外の地面が施設を埋めていないかは、施設が写る画角ではまだ見ていない（S8 は足元の画角）。

@@ -1216,6 +1216,18 @@ namespace Omni.CosmicScale.Tests{
             }finally{DeleteTemporaryAsset(kept);DeleteTemporaryAsset(gone);DeleteTemporaryAsset(added);}
         }
 
+        /// <summary>
+        /// ガイドの一覧（CosmicGuideLibrary、約 39 MB）は CosmicScale のビルドの間だけ preloadedAssets に入れる。ビルドの外で残っていると、
+        /// どのデモの Player にも入る（efcc31ffe で ProjectSettings に残ったまま保存され、EarthToMoon の WebGPU 版が 200 MB を超えた。2026-11-14）。
+        /// </summary>
+        [Test]
+        public void GuideLibraryIsNotLeftInPreloadedAssetsOutsideABuild(){
+            foreach(UnityEngine.Object item in UnityEditor.PlayerSettings.GetPreloadedAssets()){
+                if(item==null){continue;}
+                Assert.That(UnityEditor.AssetDatabase.GetAssetPath(item),Is.Not.EqualTo(CosmicGuideLibrary.EditorPath),"ビルドの外で preloadedAssets にガイドの一覧が残っている");
+            }
+        }
+
         [Test]
         public void NeptuneAdamsArcsCoverAboutOneTenthOfTheRing(){
             string path=System.IO.Path.Combine(Application.dataPath,"Omni/Demos/CosmicScale/Shaders/Common/CosmicSaturnRingShading.hlsl");
