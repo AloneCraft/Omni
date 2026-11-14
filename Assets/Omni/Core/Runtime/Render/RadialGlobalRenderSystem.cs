@@ -4995,7 +4995,6 @@ namespace Omni
 
             if (renderer == null || s_RuntimeOriginalMaterials.ContainsKey(renderer))
                 return;
-            public float LogicalFarClip;
 
             Material[] originals = renderer.sharedMaterials;
             if (originals == null || originals.Length == 0)
@@ -5604,6 +5603,11 @@ namespace Omni
                 {
                     parameters.LogicalNearClip = logicalNear;
                 }
+                if (driver.EffectiveFarClip.TryToFloat(out float logicalFar) &&
+                    float.IsFinite(logicalFar) && logicalFar > 0f)
+                {
+                    parameters.LogicalFarClip = logicalFar;
+                }
             }
 
             if (!TryResolveWarpCenter(
@@ -5634,11 +5638,6 @@ namespace Omni
                 !Omni.Logical.Position3.TryDifference(
                     eye, center, out Omni.Logical.Vector3 eyeRelative) ||
                 !Omni.Rendering.Radial.DrawTransform.TryEncodeRelativeVector(
-                if (driver.EffectiveFarClip.TryToFloat(out float logicalFar) &&
-                    float.IsFinite(logicalFar) && logicalFar > 0f)
-                {
-                    parameters.LogicalFarClip = logicalFar;
-                }
                     eyeRelative, out Vector3 eyeMantissa, out float eyeExponent))
             {
                 return false;
@@ -6321,6 +6320,7 @@ namespace Omni
                 s_SharedPacketCommandBuffer.SetGlobalVector(s_SharedStateId, packet.State);
                 s_SharedPacketCommandBuffer.SetGlobalVector(s_SplitProjectionId, packet.SplitProjection);
                 s_SharedPacketCommandBuffer.SetGlobalFloat(s_LogicalNearClipId, packet.LogicalNearClip);
+                s_SharedPacketCommandBuffer.SetGlobalFloat(s_LogicalFarClipId, packet.LogicalFarClip);
                 s_SharedPacketCommandBuffer.SetGlobalVector(s_PreviousSplitProjectionId, packet.PreviousSplitProjection);
                 s_SharedPacketCommandBuffer.SetGlobalVector(s_SharedCurveId, packet.Curve);
                 s_SharedPacketCommandBuffer.SetGlobalVector(
@@ -6351,9 +6351,9 @@ namespace Omni
             {
                 // Built-in preCullと明示Applyは即時実行です。SRP callbackだけが上の順序付き経路を使います。
                 Shader.SetGlobalVector(s_SharedStateId, packet.State);
-                s_SharedPacketCommandBuffer.SetGlobalFloat(s_LogicalFarClipId, packet.LogicalFarClip);
                 Shader.SetGlobalVector(s_SplitProjectionId, packet.SplitProjection);
                 Shader.SetGlobalFloat(s_LogicalNearClipId, packet.LogicalNearClip);
+                Shader.SetGlobalFloat(s_LogicalFarClipId, packet.LogicalFarClip);
                 Shader.SetGlobalVector(s_PreviousSplitProjectionId, packet.PreviousSplitProjection);
                 Shader.SetGlobalVector(s_SharedCurveId, packet.Curve);
                 Shader.SetGlobalVector(s_SharedEyeRelativeId, packet.EyeRelative);
@@ -6384,9 +6384,9 @@ namespace Omni
         private static void ReleaseSharedPacketCommandBuffer()
         {
             Shader.SetGlobalVector(s_SharedStateId, Vector4.zero);
-                Shader.SetGlobalFloat(s_LogicalFarClipId, packet.LogicalFarClip);
             Shader.SetGlobalVector(s_SplitProjectionId, Vector4.zero);
             Shader.SetGlobalFloat(s_LogicalNearClipId, 0f);
+            Shader.SetGlobalFloat(s_LogicalFarClipId, 0f);
             Shader.SetGlobalVector(s_PreviousSplitProjectionId, Vector4.zero);
             Shader.SetGlobalVector(s_SharedPreviousStateId, Vector4.zero);
             if (s_SharedPacketCommandBuffer != null)
@@ -6417,7 +6417,6 @@ namespace Omni
                 preciseFallbacks, sharedPacketWrites);
         }
         /// <summary>
-            Shader.SetGlobalFloat(s_LogicalFarClipId, 0f);
         /// グローバル uniform 側へ書きます。
         /// <para>
         /// 非 DOTS 版の <c>RadialInject.hlsl</c> は <c>_RadialGlobal_*</c> を独自の CBUFFER

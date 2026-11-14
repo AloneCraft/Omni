@@ -203,6 +203,7 @@ Color、Depth、Picking、境界の投影は同じ空間契約を満たします
 - DepthNormals系の元HLSL（Lit、BakedLit、SimpleLit、Unlit、共通`DepthNormalsPass.hlsl`、`Terrain/TerrainLitDepthNormalsPass.hlsl`）もfork対象にし、Forwardと同じ深度へ写します。
 - URP 17.6のParticle Passが使う`GetParticleVertexPositionInputs`は、Radialの頂点フックより前に定義されるため変換されません。Forwardと同じく、深度・選択のPassでもフック済みの`GetVertexPositionInputs`へ置き換えます。
 - Shader Graphの物体用Pass（ForwardLit、Unlit、DepthOnly、DepthNormals、DepthNormalsOnly）も同じ深度を書きます（`RadialWarpNode.hlsl`がURPのvert/fragを包む）。方向の正規化は`normalize`型で書きます。`v / length(v)`はGPUの最適化でPassごとに別の命令列になり、深度が数ulpずれてDepth Primingで画素が欠けました（`LogDepthGpuTests.GeneratedGraph_*`、`run-shader-graph-module-verification`で検査）。
+- Radialを使わないCamera（RadialCameraが無い、または無効）で描くときも同じです。色Passの`GetVertexPositionInputs`は、深度のPassの`TransformObjectToHClip`と同じ`OmniRadialInvariantObjectClip`（precise）でclip位置を求めます（`RadialVertexHooks.hlsl`）。URP標準の関数（preciseなし）のままだと、同じ式でも命令列が変わってclip zが数ulpずれ、回転や拡大のかかった物体の色が三角形のかけら状に落ちました（材質だけ対数へ切り替わり、SceneのCameraにRadialCameraが無いOasisの岩と敷物。`LogDepthGpuTests.GeneratedLit_DepthPrimingEqualPreservesEveryCoveredPixelWithoutRadial`で検査）。
 - 生成した対数のURP Shaderでこの契約が成り立つことは `LogDepthRegressionTests.ProductShaders_DepthPrepassesWriteFragmentDepthWhenForwardDoes` が検査します。Depth Primingを無効にしたときだけ正しく見えることを、対応済みの根拠にしません。
 - 長い三角形の奥行き（新方式、面と視線の交点）: Lit・SimpleLit・BakedLit・Unlitの色・DepthOnly・DepthNormalsの10個の元HLSLは、`HlslRadialFacePlaneRewrite`が今の写しから新方式の写し（`Assets/Radial/Hlsl/FacePlane/`）も作ります。生成Shaderは、新方式のSubShader（先頭、タグ`"OmniRadialDepth" = "FacePlane"`、`#pragma use_dxc`と`#pragma require barycentrics`）と今の方式のSubShaderを持ちます。3頂点の値を読めない環境（WebGPU、古いGPU）では先頭が使えないので、Unityが今の方式を選びます。選択のPassも同じSubShaderの中で交点から奥行きを作り、OmniのGPUピッカーは目印のタグがある材質にだけ新方式のピッカー（`Hidden/Omni/RadialGpuPickerFacePlane`）を使います。設計と確認結果は`Docs/refactoring-designs/20261113-1500-radial-face-plane-depth.md`。
 
@@ -213,7 +214,6 @@ ShadowCasterとMetaは描画カメラ基準のRadial投影を行わず、physica
 Camera MotionVectorsの差し替え（SSAOのShaderも同様）は、対数への切替が完了したときに `RadialRenderingSwitch.EnsureRadialRendererResources` が保存し、Player buildへ含まれます。Shader内でcamera packetの有無を分岐するため、通常CameraとOmni Cameraが同じ共有resourceを使用できます。URP標準参照へ戻す処理は `OmniUniversalRendererResourceInstaller.RestoreDefault` で、Omni ManagerのShadersタブ「Camera MotionVectors / SSAO」欄のボタンと、開発用の `Menu Inventory` の「Omni 導入前の状態を再現する」 が呼びます。
 
 URP更新時はアンカー不一致を部分変換せず失敗させます。Unity／URPを更新した後はsidecar再生成、validator、golden、生成Shaderコンパイルを必ず実行し、新版のpass構成を確認してから対応済みとします。
-- Radialを使わないCamera（RadialCameraが無い、または無効）で描くときも同じです。色Passの`GetVertexPositionInputs`は、深度のPassの`TransformObjectToHClip`と同じ`OmniRadialInvariantObjectClip`（precise）でclip位置を求めます（`RadialVertexHooks.hlsl`）。URP標準の関数（preciseなし）のままだと、同じ式でも命令列が変わってclip zが数ulpずれ、回転や拡大のかかった物体の色が三角形のかけら状に落ちました（材質だけ対数へ切り替わり、SceneのCameraにRadialCameraが無いOasisの岩と敷物。`LogDepthGpuTests.GeneratedLit_DepthPrimingEqualPreservesEveryCoveredPixelWithoutRadial`で検査）。
 
 ## Scene BRG sidecar
 
