@@ -598,6 +598,26 @@ namespace Omni.BatchRendering
             return false;
         }
 
+        /// <summary>
+        /// commit済みslotのRenderer Entity IDを返します。破棄済みRendererはfake-null参照から
+        /// IDを読めない場合があるため、登録時に記録したIDを正本にします。
+        /// </summary>
+        internal bool TryGetEntityIdBySlot(int slot, out ulong entityId)
+        {
+            if (slot > 0 && slot < m_Slots.Count)
+            {
+                SlotState state = m_Slots[slot];
+                if (state.IsCommitted && state.EntityId != 0UL)
+                {
+                    entityId = state.EntityId;
+                    return true;
+                }
+            }
+
+            entityId = 0UL;
+            return false;
+        }
+
         internal bool MarkDirty(
             RadialSceneResidentHandle handle,
             RadialSceneResidentDirtyFlags flags)

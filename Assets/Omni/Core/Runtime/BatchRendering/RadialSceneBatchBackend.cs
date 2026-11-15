@@ -765,6 +765,10 @@ namespace Omni.BatchRendering
             Camera camera,
             in RadialGlobalRenderSystem.SharedCameraPacket packet)
         {
+            // 影（Light view）はこの値で描画中Cameraの枠を選びます。準備が途中で終わったとき
+            // （早期return・枠不足・例外）に直前のCameraの枠が残ると、このCameraの影を別Cameraの
+            // camera相対データで描きます。入口で変換しない枠0へ戻し、成功したときだけ設定します。
+            Volatile.Write(ref m_CurrentRenderingCameraPacketSlot, 0);
             if (camera == null || m_Disposed || m_Buffer == null ||
                 !m_CameraPacketUpload.IsCreated || m_CameraBatchIds.Length == 0)
             {
@@ -877,10 +881,6 @@ namespace Omni.BatchRendering
                 Volatile.Write(
                     ref m_CameraPacketSlotSuppressComparisonTargets[slot], 0);
                 Volatile.Write(ref m_CameraPacketSlotViewIds[slot], 0L);
-                if (Volatile.Read(ref m_CurrentRenderingCameraPacketSlot) == slot)
-                {
-                    Volatile.Write(ref m_CurrentRenderingCameraPacketSlot, 0);
-                }
                 if (!m_CameraRelativeTransferFailureLogged)
                 {
                     m_CameraRelativeTransferFailureLogged = true;
@@ -1490,6 +1490,12 @@ namespace Omni.BatchRendering
         }
 
         /// <summary>
+        /// テスト専用: 所有権の受け渡しで 1 つの Renderer を候補へ加えた直後に呼ばれます。
+        /// 例外を投げると、途中で失敗したときの巻き戻しを確かめられます。製品コードからは設定しません。
+        /// </summary>
+        internal static Action<MeshRenderer> OwnershipActivationStepHookForTests;
+
+        /// <summary>
         /// 旧backendのRenderer所有権を描画状態を戻さず候補へ移します。
         /// 新規Rendererは全参照を事前検証してから抑止するため、構築失敗では既存描画を維持します。
         /// </summary>
@@ -1514,6 +1520,12 @@ namespace Omni.BatchRendering
                 }
             }
 
+            // 候補へ加えた順に、旧backendから移した物ならその元の記録を、新しく抑止した物ならnullを持ちます。
+            // 途中で失敗したとき、これを逆順にたどって所有を元へ戻します。
+            int ownershipStart = m_Ownership.Count;
+            var activationOrigins =
+                new List<RendererOwnership?>(m_PendingOwnership.Count);
+            MeshRenderer warpExcludedWithoutLease = null;
             try
             {
                 foreach (PendingRendererOwnership pending in m_PendingOwnership)
@@ -1522,15 +1534,19 @@ namespace Omni.BatchRendering
                     if (previous != null &&
                         previous.TryTransferOwnership(
                             renderer,
-                            out RadialRendererSuppressionLease transferredLease))
+                            out RadialRendererSuppressionLease transferredLease,
+                            out RendererOwnership previousOwnership))
                     {
                         m_Ownership.Add(new RendererOwnership(
                             pending.Handle,
                             renderer,
                             transferredLease));
+                        activationOrigins.Add(previousOwnership);
+                        OwnershipActivationStepHookForTests?.Invoke(renderer);
                         continue;
                     }
 
+                    warpExcludedWithoutLease = renderer;
                     RadialGlobalRenderSystem.SetWarpExcluded(renderer, true);
                     RadialRendererSuppressionLease lease =
                         RadialRendererSuppressionRegistry.AcquirePersistent(renderer);
@@ -1538,6 +1554,9 @@ namespace Omni.BatchRendering
                         pending.Handle,
                         renderer,
                         lease));
+                    activationOrigins.Add(null);
+                    warpExcludedWithoutLease = null;
+                    OwnershipActivationStepHookForTests?.Invoke(renderer);
                 }
 
                 m_PendingOwnership.Clear();
@@ -1548,16 +1567,85 @@ namespace Omni.BatchRendering
             catch (Exception exception)
             {
                 reason = exception.Message;
+                // serviceは失敗時に旧backendを稼働させたまま候補をDisposeします。移した所有を
+                // 戻さないと、候補のDisposeが元Rendererの抑止を解き、旧backendもBRGで描く二重描画になります。
+                RollbackOwnershipActivation(
+                    previous,
+                    ownershipStart,
+                    activationOrigins,
+                    warpExcludedWithoutLease);
                 EnterFatalFault(reason);
                 return false;
             }
         }
 
+        /// <summary>
+        /// 途中で失敗した所有権の受け渡しを巻き戻します。旧backendから移した物は旧backendへ戻し、
+        /// 新しく抑止した物は通常描画へ戻します。1つのRendererはちょうど1つの所有者に抑止される、
+        /// という不変条件を失敗後も保ちます。
+        /// </summary>
+        /// <remarks>
+        /// 戻す処理自体が失敗したら、どの所有者が正しいかを確定できません。その場合は旧backendも
+        /// Faultedにして所有を手放させ（次のTickで通常描画へ戻る）、残りは候補のDisposeが解放します。
+        /// 二重描画より、通常描画へ倒すFail Closedを選びます。
+        /// </remarks>
+        private void RollbackOwnershipActivation(
+            RadialSceneBatchBackend previous,
+            int ownershipStart,
+            List<RendererOwnership?> activationOrigins,
+            MeshRenderer warpExcludedWithoutLease)
+        {
+            try
+            {
+                if (warpExcludedWithoutLease != null)
+                {
+                    RadialGlobalRenderSystem.SetWarpExcluded(warpExcludedWithoutLease, false);
+                }
+
+                for (int index = activationOrigins.Count - 1; index >= 0; index--)
+                {
+                    int ownershipIndex = ownershipStart + index;
+                    RendererOwnership current = m_Ownership[ownershipIndex];
+                    RendererOwnership? origin = activationOrigins[index];
+                    if (origin.HasValue && previous != null)
+                    {
+                        RadialRendererSuppressionLease returnedLease =
+                            RadialRendererSuppressionRegistry.TransferPersistent(
+                                current.Lease,
+                                current.Renderer);
+                        previous.m_Ownership.Add(new RendererOwnership(
+                            origin.Value.Handle,
+                            current.Renderer,
+                            returnedLease));
+                    }
+                    else
+                    {
+                        RadialRendererSuppressionRegistry.ReleasePersistent(current.Lease);
+                        if (current.Renderer != null)
+                        {
+                            RadialGlobalRenderSystem.SetWarpExcluded(current.Renderer, false);
+                        }
+                    }
+
+                    m_Ownership.RemoveAt(ownershipIndex);
+                    activationOrigins.RemoveAt(index);
+                }
+            }
+            catch (Exception exception)
+            {
+                previous?.EnterFatalFault(
+                    "Ownership rollback after a failed backend activation failed: " +
+                    exception.Message);
+            }
+        }
+
         private bool TryTransferOwnership(
             MeshRenderer renderer,
-            out RadialRendererSuppressionLease transferredLease)
+            out RadialRendererSuppressionLease transferredLease,
+            out RendererOwnership previousOwnership)
         {
             transferredLease = default;
+            previousOwnership = default;
             for (int index = 0; index < m_Ownership.Count; index++)
             {
                 RendererOwnership ownership = m_Ownership[index];
@@ -1566,6 +1654,7 @@ namespace Omni.BatchRendering
                     ownership.Lease,
                     renderer);
                 m_Ownership.RemoveAt(index);
+                previousOwnership = ownership;
                 return true;
             }
             return false;

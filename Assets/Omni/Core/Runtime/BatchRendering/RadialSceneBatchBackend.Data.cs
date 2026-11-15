@@ -61,6 +61,7 @@ namespace Omni.BatchRendering
                 m_RuntimeMaterialCache?.SyncProperties();
             }
 
+            RequestRemovalOfDestroyedRenderers();
             var update = new UpdateTransformsJob
             {
                 NewFrame = newFrame,
@@ -101,6 +102,74 @@ namespace Omni.BatchRendering
             }
 
             return UploadDirtyResidentData();
+        }
+
+        /// <summary>1回の常駐データ更新で必ず確かめるslot数の下限です。</summary>
+        private const int DestroyedRendererScanMinimumPerUpdate = 256;
+
+        /// <summary>全slotを確かめ終えるまでの更新回数の上限です。</summary>
+        private const int DestroyedRendererScanSweepUpdates = 32;
+
+        private int m_DestroyedRendererScanCursor = 1;
+
+        /// <summary>
+        /// GameObjectを残してMeshRendererの部品だけが壊されたresidentを探し、membership削除を要求します。
+        /// GameObjectごとの破棄はVisibilityRelay.OnDestroyが知らせますが、部品だけの破棄には通知が無く、
+        /// Editorのhierarchy差分も無いPlayerでは、壊れたRendererのMeshをBRGが描き続けます。
+        /// </summary>
+        /// <remarks>
+        /// 毎回の更新で全slotは見ず、カーソルから一部だけを確かめます（最低256、全体の1/32）。
+        /// 破棄済みの判定はUnityの管理側の参照確認だけで、全slotを最大32回の更新で確かめ終えます。
+        /// </remarks>
+        private void RequestRemovalOfDestroyedRenderers()
+        {
+            int length = m_RendererByResident.Length;
+            if (length <= 1)
+            {
+                return;
+            }
+
+            int budget = Math.Min(
+                length - 1,
+                Math.Max(
+                    DestroyedRendererScanMinimumPerUpdate,
+                    (length + DestroyedRendererScanSweepUpdates - 1) /
+                    DestroyedRendererScanSweepUpdates));
+            int cursor = m_DestroyedRendererScanCursor;
+            for (int step = 0; step < budget; step++)
+            {
+                if (cursor <= 0 || cursor >= length)
+                {
+                    cursor = 1;
+                }
+
+                MeshRenderer renderer = m_RendererByResident[cursor];
+                if (!ReferenceEquals(renderer, null) && renderer == null)
+                {
+                    RequestDestroyedRendererRemoval(cursor);
+                }
+
+                cursor++;
+            }
+
+            m_DestroyedRendererScanCursor = cursor;
+        }
+
+        /// <summary>
+        /// 破棄済みRendererのresidentを、次のmembership Patchで外れるまで描かないようにし、削除を要求します。
+        /// </summary>
+        private void RequestDestroyedRendererRemoval(int residentIndex)
+        {
+            SetResidentVisibility(residentIndex, null, hierarchyActive: false);
+            if (m_ResidentStateIndex.TryGetEntityIdBySlot(residentIndex, out ulong entityId))
+            {
+                RadialSceneBatchRendererService.RequestKnownMembershipRemoval(entityId);
+                return;
+            }
+
+            // Rendererが残っているのにcommit済みIDが無いのは登録の不整合です。
+            // 特定の1件に頼らず、Scene全体の差分照合で正本へ戻します。
+            RadialSceneBatchRendererService.RequestPatch();
         }
 
         /// <summary>
@@ -244,6 +313,15 @@ namespace Omni.BatchRendering
                     residentIndex < m_PreciseRendererByResident.Length
                         ? m_PreciseRendererByResident[residentIndex]
                         : null;
+                if (!ReferenceEquals(renderer, null) && renderer == null)
+                {
+                    // GameObjectを残してMeshRendererだけが壊された場合です。Playerには
+                    // Editorのhierarchy差分が無いので、ここでmembership削除を要求し、
+                    // Scene BRG全体は止めません。姿勢は壊れたRendererから読みません。
+                    RequestDestroyedRendererRemoval(residentIndex);
+                    continue;
+                }
+
                 if (renderer == null)
                 {
                     EnterFatalFault(

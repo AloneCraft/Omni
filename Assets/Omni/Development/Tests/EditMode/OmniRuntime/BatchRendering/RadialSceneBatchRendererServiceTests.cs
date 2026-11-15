@@ -2351,6 +2351,206 @@ namespace Omni.BatchRendering.Tests
         }
 
         /// <summary>
+        /// Player には Editor の hierarchy 差分が無いので、GameObject を残して MeshRenderer の部品だけを
+        /// 壊しても、毎回の常駐データ更新で見つけて登録から外します（CORE-O3-07）。
+        /// Logical を持つ物でも、姿勢が変わった時点で Scene BRG 全体を Fatal で止めません。
+        /// テストは同期で進むため、Editor 連携（ObjectChangeEvents は後の Editor 更新で届く）は間に入りません。
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DestroyedRendererComponentOnly_IsRemovedWithoutFatal(bool logical)
+        {
+            CreateRenderer(
+                out MeshRenderer removedRenderer,
+                out _,
+                out Material source,
+                out Material sidecar);
+            Omni.Logical.Transform logicalTransform = logical
+                ? removedRenderer.gameObject.AddComponent<Omni.Logical.Transform>()
+                : null;
+            MeshRenderer survivorRenderer =
+                DuplicateRenderer(removedRenderer, "Surviving Resident");
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            Assert.That(RadialSceneBatchRendererService.IsActive, Is.True);
+            ulong removedEntityId = EntityId.ToULong(removedRenderer.GetEntityId());
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForEntityDiagnostics(
+                    removedEntityId,
+                    out _),
+                Is.True);
+            int backendGeneration =
+                RadialSceneBatchRendererService.BackendGenerationForDiagnostics;
+            GameObject keptObject = removedRenderer.gameObject;
+
+            Object.DestroyImmediate(removedRenderer);
+            Assert.That(keptObject != null, Is.True, "GameObject は残し、部品だけを壊す");
+            if (logical)
+            {
+                Quaternion rotation = Quaternion.Euler(0f, 30f, 0f);
+                Assert.That(Omni.Logical.Quaternion.TryFromFloat4(
+                    rotation.x, rotation.y, rotation.z, rotation.w,
+                    out Omni.Logical.Quaternion logicalRotation), Is.True);
+                logicalTransform.LocalRotation = logicalRotation;
+            }
+
+            // 1 回目で見つけて取り除く要求を出し、2 回目の安全な境界で差分として外す。
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+
+            Assert.That(
+                RadialSceneBatchRendererService.BackendState,
+                Is.EqualTo(RadialBatchBackendState.Active));
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForEntityDiagnostics(
+                    removedEntityId,
+                    out _),
+                Is.False);
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    survivorRenderer,
+                    out _),
+                Is.True);
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(1));
+            Assert.That(
+                RadialSceneBatchRendererService.BackendGenerationForDiagnostics,
+                Is.EqualTo(backendGeneration),
+                "全体の作り直しではなく、差分で外す");
+            Assert.That(survivorRenderer.forceRenderingOff, Is.True);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>
+        /// 所有権の受け渡しの途中で例外が出ても、旧 backend から移した lease を旧 backend へ戻し、
+        /// 新しく抑止した Renderer は元へ戻します（CORE-O3-02）。
+        /// 1 つの Renderer はちょうど 1 つの所有者に抑止される、という不変条件を確かめます。
+        /// </summary>
+        [Test]
+        public void OwnershipActivation_FailureMidway_ReturnsTransferredLeasesToPreviousBackend()
+        {
+            CreateRenderer(
+                out MeshRenderer existingRenderer,
+                out _,
+                out Material source,
+                out Material sidecar);
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            RadialSceneBatchBackend previous = CameraTestBackend();
+            Assert.That(previous, Is.Not.Null);
+            Assert.That(previous.OwnedRendererCount, Is.EqualTo(1));
+            Assert.That(existingRenderer.forceRenderingOff, Is.True);
+
+            MeshRenderer addedRenderer =
+                CreateRendererSharing(existingRenderer, "Ownership Rollback Added");
+            int steps = 0;
+            RadialSceneBatchBackend.OwnershipActivationStepHookForTests = _ =>
+            {
+                // 2 つ目（移した物と新しく抑止した物の両方を候補へ加えた後）で失敗させる。
+                if (++steps == 2)
+                {
+                    throw new System.InvalidOperationException("injected ownership failure");
+                }
+            };
+            LogAssert.Expect(
+                LogType.Error,
+                new Regex(@"\[Omni\]\[Scene BRG\] Fatal fault.*injected ownership failure"));
+            LogAssert.Expect(
+                LogType.Error,
+                new Regex(@"\[Omni\]\[Scene BRG\] Ownership activation failed: injected ownership failure"));
+            try
+            {
+                RadialSceneBatchRendererService.RequestRebuild();
+                RadialSceneBatchRendererService.ProcessPendingChanges();
+            }
+            finally
+            {
+                RadialSceneBatchBackend.OwnershipActivationStepHookForTests = null;
+            }
+
+            Assert.That(steps, Is.EqualTo(2), "候補は 2 つの Renderer を受け取ろうとした");
+            Assert.That(CameraTestBackend(), Is.SameAs(previous), "旧 backend が稼働を続ける");
+            Assert.That(previous.State, Is.EqualTo(RadialBatchBackendState.Active));
+            Assert.That(previous.OwnedRendererCount, Is.EqualTo(1),
+                "旧 backend が描き続ける物は、旧 backend の所有に戻る");
+            Assert.That(existingRenderer.forceRenderingOff, Is.True,
+                "旧 backend が BRG で描くので、元の Renderer は抑止したまま（二重に描かない）");
+            Assert.That(
+                RadialSceneBatchRendererService.IsRendererWarpExcludedForTests(existingRenderer),
+                Is.True);
+            Assert.That(addedRenderer.forceRenderingOff, Is.False,
+                "どの backend も描かない物は、通常の描画に戻る");
+            Assert.That(
+                RadialSceneBatchRendererService.IsRendererWarpExcludedForTests(addedRenderer),
+                Is.False);
+
+            // 戻した lease は旧 backend の解放で正しく元へ戻せる（世代が一致している）。
+            RadialBatchRendererRegistry.Mode = RadialSceneBatchBackendMode.Legacy;
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(existingRenderer.forceRenderingOff, Is.False);
+            Assert.That(
+                RadialSceneBatchRendererService.IsRendererWarpExcludedForTests(existingRenderer),
+                Is.False);
+        }
+
+        /// <summary>
+        /// 影（Light view）は描画中の Camera の枠を使います。Camera B の準備が失敗したら、
+        /// 直前の Camera A の枠を B の影に使わず、変換しない枠 0 に落とします（CORE-O3-03）。
+        /// 失敗は枠の不足で起こします（63 個の Camera で枠を使い切る）。
+        /// </summary>
+        [Test]
+        public void CameraPacketPreparationFailure_DoesNotLeavePreviousCameraSlotForShadows()
+        {
+            CreateRenderer(out _, out _, out Material source, out Material sidecar);
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            RadialSceneBatchBackend backend = CameraTestBackend();
+            Camera cameraA = CreateCameraForResidentTest();
+            int slotA = PublishCameraForResidentTest(
+                backend, cameraA, Omni.Logical.Position3.Zero, relative: false);
+            for (int index = 2; index < RadialSceneBatchGpuLayout.CameraPacketCapacity; index++)
+            {
+                PublishCameraForResidentTest(
+                    backend,
+                    CreateCameraForResidentTest(),
+                    Omni.Logical.Position3.Zero,
+                    relative: false);
+            }
+
+            // A をもう一度準備して、描画中の枠を A にしてから B を準備する。
+            Assert.That(
+                PublishCameraForResidentTest(
+                    backend, cameraA, Omni.Logical.Position3.Zero, relative: false),
+                Is.EqualTo(slotA));
+            Assert.That(CameraBackendField<int>(backend, "m_CurrentRenderingCameraPacketSlot"),
+                Is.EqualTo(slotA));
+
+            Camera cameraB = CreateCameraForResidentTest();
+            var instanceFlags = System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic;
+            object packetB = CreateCameraPacketForResidentTest(
+                cameraB, Omni.Logical.Position3.Zero, relative: false);
+            Assert.That(
+                backend.GetType().GetMethod("SetSharedCameraPacket", instanceFlags)
+                    .Invoke(backend, new[] { (object)cameraB, packetB }),
+                Is.EqualTo(false),
+                "枠が足りないので B の準備は失敗する");
+
+            Assert.That(CameraBackendField<int>(backend, "m_CurrentRenderingCameraPacketSlot"),
+                Is.Zero, "B の影に A の枠を使わない");
+            object[] arguments =
+            {
+                BatchCullingViewType.Light,
+                cameraB.GetEntityId(),
+                -1,
+            };
+            object batchId = backend.GetType().GetMethod("ResolveCullingBatchId", instanceFlags)
+                .Invoke(backend, arguments);
+            Assert.That(arguments[2], Is.Zero, "B の影は変換しない枠 0 を使う");
+            Assert.That(batchId, Is.EqualTo(CameraBackendField<BatchID>(backend, "m_BatchId")));
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>
         /// 非アクティブとRenderer.enabled=falseはresident登録を解放せず、可視IDだけを
         /// 切り替えます。復帰後も同じHandleを使用します。
         /// </summary>
