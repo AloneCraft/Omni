@@ -312,7 +312,7 @@ namespace Omni.SolarSystem{
             this.m_Panel.Add(details);
             this.m_PanelRows=new VisualElement{pickingMode=PickingMode.Ignore};this.m_PanelRows.style.marginTop=8;details.Add(this.m_PanelRows);
             VisualElement primary=Row();primary.style.flexWrap=Wrap.NoWrap;primary.style.flexShrink=0;primary.style.marginTop=10;this.m_Panel.Add(primary);
-            this.m_NamedButtons["explorePlanet"]=this.AddButton(primary,"探索",()=>{var s=this.m_Director.SelectedBody;if(s.HasValue&&s.Value>=SolarBody.Mercury&&s.Value<=SolarBody.Neptune&&s.Value!=SolarBody.Moon){this.m_Director.ExplorePlanet(s.Value);}},84);
+            this.m_NamedButtons["explorePlanet"]=this.AddButton(primary,SolarSystemStrings.Get("menu.explore"),()=>{var s=this.m_Director.SelectedBody;if(s.HasValue&&s.Value>=SolarBody.Mercury&&s.Value<=SolarBody.Neptune&&s.Value!=SolarBody.Moon){this.m_Director.ExplorePlanet(s.Value);}},84);
             this.AddButton(primary,SolarSystemStrings.Get("panel.close"),()=>this.m_Director.Select(null),72);
             var actions=new ScrollView(ScrollViewMode.Horizontal){verticalScrollerVisibility=ScrollerVisibility.Hidden};
             actions.style.height=64;actions.style.minHeight=64;actions.style.maxHeight=64;actions.style.flexShrink=0;this.m_Panel.Add(actions);
@@ -448,9 +448,10 @@ namespace Omni.SolarSystem{
             var credit=Text(SolarSystemStrings.Get("app.credit"),18);credit.style.whiteSpace=WhiteSpace.Normal;credit.style.width=new Length(100,LengthUnit.Percent);about.Add(credit);
             this.m_MenuButtons=Row();this.m_MenuButtons.name="solar-menu-buttons";this.m_MenuButtons.style.position=Position.Absolute;this.m_MenuButtons.style.right=42;this.m_MenuButtons.style.top=30;this.m_MenuButtons.style.flexWrap=Wrap.NoWrap;this.m_Ui.Add(this.m_MenuButtons);
             for(int index=0;index<3;index++){
-                int section=index;string title=index==0?SolarSystemStrings.Get("menu.display"):index==1?SolarSystemStrings.Get("menu.controls"):"about";
+                int section=index;string title=index==0?SolarSystemStrings.Get("menu.display"):index==1?SolarSystemStrings.Get("menu.controls"):SolarSystemStrings.Get("menu.about");
                 var button=new Button(()=>this.ShowMenuSection(section)){text=title,name=index==0?"solar-menu-button":index==1?"solar-controls-button":"solar-about-button",tooltip=title};
-                button.style.width=88;button.style.height=44;button.style.backgroundColor=ButtonColor;button.style.color=Color.white;button.style.fontSize=MinimumFontSize;
+                // 「このデモについて」は 88 画素に収まらないので、幅は文字に合わせて広げる（文字は縮めない）。
+                button.style.minWidth=88;button.style.height=44;button.style.backgroundColor=ButtonColor;button.style.color=Color.white;button.style.fontSize=MinimumFontSize;
                 button.RegisterCallback<NavigationSubmitEvent>(evt=>{this.ShowMenuSection(section);evt.StopImmediatePropagation();},TrickleDown.TrickleDown);
                 this.m_MenuButtons.Add(button);if(index==0)this.m_MenuButton=button;
             }

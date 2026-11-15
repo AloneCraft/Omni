@@ -1,4 +1,8 @@
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Omni.SolarSystem.Ephemeris;
 using UnityEngine;
@@ -41,6 +45,88 @@ namespace Omni.SolarSystem.Tests{
                 Object.DestroyImmediate(directorGo);
                 Object.DestroyImmediate(panel);
             }
+        }
+
+        /// <summary>メニューの「このデモについて」と情報パネルの「探索」も、言語を切り替えて HUD を作り直すと文言表の今の言語になる。</summary>
+        [Test]
+        public void MenuAndExploreButtonsFollowTheLanguage(){
+            var previous=SolarSystemStrings.Language;
+            var go=new GameObject("SolarSystemHud language");
+            var directorGo=new GameObject("SolarSystemDirector language");
+            var panel=ScriptableObject.CreateInstance<PanelSettings>();
+            try{
+                var document=go.AddComponent<PanelRenderer>();document.panelSettings=panel;
+                var director=directorGo.AddComponent<SolarSystemDirector>();
+                var hud=go.AddComponent<SolarSystemHud>();hud.Configure(director);
+                hud.enabled=false;hud.enabled=true;UpdateRuntimePanels();
+                foreach(SolarLanguage language in new[]{SolarLanguage.English,SolarLanguage.Japanese}){
+                    hud.SetLanguage(language);
+                    VisualElement root=hud.Root;
+                    Assert.That(root,Is.Not.Null);
+                    Assert.That(root.Q<Button>("solar-about-button").text,Is.EqualTo(SolarSystemStrings.Get("menu.about")),$"{SolarSystemStrings.Language} のメニュー");
+                    Assert.That(root.Query<Button>().ToList().Any(b=>b.text==SolarSystemStrings.Get("menu.explore")),Is.True,$"{SolarSystemStrings.Language} の探索ボタン");
+                }
+            }finally{
+                SolarSystemStrings.Language=previous;
+                Object.DestroyImmediate(go);Object.DestroyImmediate(directorGo);Object.DestroyImmediate(panel);
+            }
+        }
+
+        private const string HudSourcePath="Omni/Demos/SolarSystem/Runtime/Presentation/SolarSystemHud.cs";
+        private static readonly Regex JapaneseText=new Regex(@"[぀-ヿ㐀-鿿＀-￯]");
+        /// <summary>英単語だけの文字列（"about"・"Explore" など）。ID（"menu.about"）、要素名（"solar-menu"）、数値の書式（"0.00"）、単位（" km"）、記号（"+"）は当たらない。</summary>
+        private static readonly Regex EnglishWords=new Regex(@"^[A-Za-z]{2,}( [A-Za-z]+)*$");
+
+        /// <summary>
+        /// 文言表の約束（HUD が画面に出す文字列はすべて SolarSystemStrings の ID を通す）を、HUD のソースの検査に移したもの。
+        /// 日本語を含む文字列は例外なく禁止。英単語だけの文字列は、画面に出ない次の使い道だけを許す:
+        /// m_NamedButtons の鍵（ボタンを内部で引く名前）、DescribeButtons の KeyValuePair の鍵（自動化へ渡す位置の記録）、
+        /// MinorLabelEntries の (小天体の表の名前, "minor.名前") の組の前半（表を引く鍵で、表示は後半の ID を通す）。
+        /// </summary>
+        [Test]
+        public void HudSourcePassesEveryVisibleWordThroughTheStringsTable(){
+            string source=File.ReadAllText(Path.Combine(Application.dataPath,HudSourcePath));
+            var literals=StringLiterals(source);
+            Assert.That(literals.Any(l=>l.value=="menu.display"),Is.True,"文字列の取り出しが働いている（既知の ID が見つかる）");
+            var violations=new List<string>();
+            foreach((int start,int end,string value) in literals){
+                if(JapaneseText.IsMatch(value)){violations.Add(Describe(source,start,value,"日本語の直書き"));continue;}
+                if(!EnglishWords.IsMatch(value)){continue;}
+                string before=source.Substring(0,start).TrimEnd();
+                string after=source.Substring(end,System.Math.Min(64,source.Length-end));
+                if(before.EndsWith("m_NamedButtons[",System.StringComparison.Ordinal)){continue;}
+                if(before.EndsWith("KeyValuePair<string,Button>(",System.StringComparison.Ordinal)){continue;}
+                if(after.StartsWith(",\"minor."+value+"\"",System.StringComparison.Ordinal)){continue;}
+                violations.Add(Describe(source,start,value,"英語の直書き"));
+            }
+            Assert.That(violations,Is.Empty,"文言表を通さない文字列:\n"+string.Join("\n",violations));
+        }
+        private static string Describe(string source,int start,string value,string kind){
+            int line=1;for(int i=0;i<start;i++){if(source[i]=='\n'){line++;}}
+            return $"{HudSourcePath}:{line} {kind} \"{value}\"";
+        }
+        /// <summary>C# のソースから文字列リテラル（開始位置・終了位置の次・中身）を取り出す。コメントと文字リテラルは飛ばす。</summary>
+        private static List<(int start,int end,string value)> StringLiterals(string source){
+            var result=new List<(int,int,string)>();
+            int i=0;
+            while(i<source.Length){
+                char c=source[i];
+                if(c=='/'&&i+1<source.Length&&source[i+1]=='/'){while(i<source.Length&&source[i]!='\n'){i++;}continue;}
+                if(c=='/'&&i+1<source.Length&&source[i+1]=='*'){int close=source.IndexOf("*/",i+2,System.StringComparison.Ordinal);i=close<0?source.Length:close+2;continue;}
+                if(c=='\''){i++;while(i<source.Length&&source[i]!='\''){if(source[i]=='\\'){i++;}i++;}i++;continue;}
+                if(c=='"'){
+                    bool verbatim=i>0&&(source[i-1]=='@'||source[i-1]=='$'&&i>1&&source[i-2]=='@');
+                    int start=i;var text=new StringBuilder();i++;
+                    while(i<source.Length){
+                        if(verbatim){if(source[i]=='"'){if(i+1<source.Length&&source[i+1]=='"'){text.Append('"');i+=2;continue;}break;}}
+                        else{if(source[i]=='\\'&&i+1<source.Length){text.Append(source,i,2);i+=2;continue;}if(source[i]=='"'){break;}}
+                        text.Append(source[i]);i++;
+                    }
+                    result.Add((start,i+1,text.ToString()));i++;continue;
+                }
+                i++;
+            }
+            return result;
         }
 
         [UnityEngine.TestTools.UnityTest]

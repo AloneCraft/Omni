@@ -8,7 +8,7 @@ namespace Omni.SolarSystem{
 
     /// <summary>
     /// HUD の文言表（日英）。HUD が画面に出す文字列はすべてこの表の ID を通し、表にない文字列は出しません
-    /// （完全性は EditMode テストで検査: 全 ID に日英、{n} の並びが一致、HUD のソースの参照 ID が表にある）。
+    /// （完全性は EditMode テストで検査: 全 ID に日英、{n} の並びが一致、HUD のソースの参照 ID が表にある、HUD のソースに表を通さない日本語・英語の直書きが無い）。
     /// 言語は <see cref="Resolve"/>: 起動引数・URL クエリ solar-lang=ja|en、無ければ実行環境の言語（Editor は Editor の言語、Player は OS の言語）。日本語のフォントが無い環境では英語にします。
     /// </summary>
     public static class SolarSystemStrings{
