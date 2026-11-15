@@ -111,6 +111,93 @@ namespace Omni.Editor.Manager.Tests
                 "外すと通常の代理（float で表せない world 姿勢は原点）へ戻ります。");
         }
 
+        /// <summary>
+        /// VFX の生成・破棄や Camera の入れ替えを繰り返しても、(Renderer, Camera) ごとの履歴が
+        /// 増え続けないこと。Release した Renderer の履歴は消えます。
+        /// </summary>
+        [Test]
+        public void ReleaseDropsTheRendererHistories_AndTheCountDoesNotGrow()
+        {
+            RadialVfxAnchorTable.Clear();
+            Assert.That(RadialVfxAnchorTable.HistoryCount, Is.Zero);
+            try
+            {
+                for (int round = 0; round < 5; round++)
+                {
+                    GameObject owner = Create("History renderer " + round);
+                    var renderer = owner.AddComponent<MeshRenderer>();
+                    RadialVfxAnchorTable.BeginRefresh();
+                    Assert.That(RadialVfxAnchorTable.AssignSlotForTesting(renderer), Is.True);
+                    for (ulong camera = 1; camera <= 3; camera++)
+                    {
+                        RadialVfxAnchorTable.RecordHistoryForTesting(renderer, camera + (ulong)round * 10, Time.frameCount);
+                    }
+                    Assert.That(RadialVfxAnchorTable.HistoryCount, Is.EqualTo(3));
+
+                    // 今回の収集で再登録されない = 割り当てが外れる。履歴も同時に消えること。
+                    RadialVfxAnchorTable.EndRefresh();
+                    Assert.That(RadialVfxAnchorTable.TryGetSlot(renderer, out _), Is.False);
+                    Assert.That(RadialVfxAnchorTable.HistoryCount, Is.Zero,
+                        "Release した Renderer の履歴が残っています（round " + round + "）。");
+                }
+            }
+            finally
+            {
+                RadialVfxAnchorTable.Clear();
+            }
+        }
+
+        /// <summary>Camera が入れ替わって使われなくなった履歴は、一定フレーム後に捨てられます。</summary>
+        [Test]
+        public void StaleHistories_OfReplacedCameras_ArePruned()
+        {
+            RadialVfxAnchorTable.Clear();
+            GameObject owner = Create("Stale history renderer");
+            var renderer = owner.AddComponent<MeshRenderer>();
+            try
+            {
+                int now = Time.frameCount;
+                RadialVfxAnchorTable.RecordHistoryForTesting(renderer, 1, now - RadialVfxAnchorTable.HistoryStaleFrames - 1);
+                RadialVfxAnchorTable.RecordHistoryForTesting(renderer, 2, now - RadialVfxAnchorTable.HistoryStaleFrames);
+                RadialVfxAnchorTable.RecordHistoryForTesting(renderer, 3, now);
+                Assert.That(RadialVfxAnchorTable.HistoryCount, Is.EqualTo(3));
+
+                RadialVfxAnchorTable.PruneStaleHistories(now);
+
+                Assert.That(RadialVfxAnchorTable.HistoryCount, Is.EqualTo(2),
+                    "閾値を超えた古い Camera の履歴だけが消えます。");
+            }
+            finally
+            {
+                RadialVfxAnchorTable.Clear();
+            }
+        }
+
+        [Test]
+        public void ReleaseDropsTheHistories_OfADestroyedRenderer()
+        {
+            RadialVfxAnchorTable.Clear();
+            try
+            {
+                GameObject owner = Create("Destroyed history renderer");
+                var renderer = owner.AddComponent<MeshRenderer>();
+                RadialVfxAnchorTable.BeginRefresh();
+                Assert.That(RadialVfxAnchorTable.AssignSlotForTesting(renderer), Is.True);
+                RadialVfxAnchorTable.RecordHistoryForTesting(renderer, 7, Time.frameCount);
+                RadialVfxAnchorTable.RecordHistoryForTesting(renderer, 8, Time.frameCount);
+                Assert.That(RadialVfxAnchorTable.HistoryCount, Is.EqualTo(2));
+
+                Object.DestroyImmediate(owner);
+                RadialVfxAnchorTable.EndRefresh();
+                Assert.That(RadialVfxAnchorTable.HistoryCount, Is.Zero,
+                    "破棄された Renderer の履歴が残っています。");
+            }
+            finally
+            {
+                RadialVfxAnchorTable.Clear();
+            }
+        }
+
         [Test]
         public void PresentationPlaceholderDoesNotApplyInsidePhysicalSafety()
         {

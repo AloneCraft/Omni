@@ -56,6 +56,11 @@ namespace Omni
         private static readonly Omni.Logical.Transform[] s_Logicals = new Omni.Logical.Transform[Capacity];
         // 破棄された Renderer は Unity の比較で null になるので、使用中かどうかは別に持ちます。
         private static readonly bool[] s_Used = new bool[Capacity];
+        // 破棄された Renderer からは Entity ID を引けないことがあるので、履歴の掃除用に割り当て時の値を持ちます。
+        private static readonly ulong[] s_RendererIds = new ulong[Capacity];
+        private static readonly List<HistoryKey> s_HistoryRemoval = new();
+        /// <summary>この Unity フレーム数より長く更新されない履歴は、入れ替わった Camera のものとして捨てます。</summary>
+        internal const int HistoryStaleFrames = 3600;
         private static readonly Dictionary<Renderer, int> s_Slots = new();
         private static readonly HashSet<Renderer> s_Seen = new();
         private static readonly List<Renderer> s_Release = new();
@@ -74,6 +79,8 @@ namespace Omni
                 m_Renderer = renderer;
                 m_Camera = camera;
             }
+
+            internal ulong Renderer => m_Renderer;
 
             public bool Equals(HistoryKey other) => m_Renderer == other.m_Renderer && m_Camera == other.m_Camera;
             public override bool Equals(object obj) => obj is HistoryKey other && Equals(other);
@@ -120,6 +127,37 @@ namespace Omni
             return renderer != null && s_Slots.TryGetValue(renderer, out slot);
         }
 
+        /// <summary>(Renderer, Camera) ごとの履歴の数。増え続けないことの検証用です。</summary>
+        internal static int HistoryCount => s_Histories.Count;
+
+        /// <summary>Logical Transform を持たない Renderer へ番号を割り当てます（Release と履歴の検証用）。</summary>
+        internal static bool AssignSlotForTesting(Renderer renderer)
+        {
+            if (renderer == null || s_Slots.ContainsKey(renderer))
+            {
+                return false;
+            }
+            int slot = FindFreeSlot();
+            if (slot < 0)
+            {
+                return false;
+            }
+            s_Slots.Add(renderer, slot);
+            s_Used[slot] = true;
+            s_Renderers[slot] = renderer;
+            s_RendererIds[slot] = EntityId.ToULong(renderer.GetEntityId());
+            s_AssignedCount++;
+            return true;
+        }
+
+        /// <summary>PublishForCamera が書く履歴を、描画系を介さずに 1 件書きます（検証用）。</summary>
+        internal static void RecordHistoryForTesting(Renderer renderer, ulong cameraId, int unityFrame)
+        {
+            var current = default(Omni.Rendering.Radial.DrawTransform);
+            s_Histories[new HistoryKey(EntityId.ToULong(renderer.GetEntityId()), cameraId)] =
+                new History { UnityFrame = unityFrame, Current = current, Previous = current };
+        }
+
         /// <summary>対象の収集（RefreshTargets）の開始。<see cref="EndRefresh"/> までに再登録されなかった割り当てを外します。</summary>
         internal static void BeginRefresh()
         {
@@ -158,6 +196,7 @@ namespace Omni
                 s_Slots.Add(renderer, slot);
                 s_Used[slot] = true;
                 s_Renderers[slot] = renderer;
+                s_RendererIds[slot] = EntityId.ToULong(renderer.GetEntityId());
                 s_AssignedCount++;
             }
 
@@ -184,6 +223,32 @@ namespace Omni
             }
             s_Release.Clear();
             s_Seen.Clear();
+            PruneStaleHistories(Time.frameCount);
+        }
+
+        /// <summary>
+        /// 長く更新されていない履歴を捨てます。Camera が入れ替わると、古い Camera の ID の履歴は二度と使われないためです。
+        /// 描画間隔の長い Camera の履歴を捨てても、次の 1 フレームの「前の位置」が現在と同じになるだけです。
+        /// </summary>
+        internal static void PruneStaleHistories(int unityFrame)
+        {
+            if (s_Histories.Count == 0)
+            {
+                return;
+            }
+            s_HistoryRemoval.Clear();
+            foreach (KeyValuePair<HistoryKey, History> pair in s_Histories)
+            {
+                if (unityFrame - pair.Value.UnityFrame > HistoryStaleFrames)
+                {
+                    s_HistoryRemoval.Add(pair.Key);
+                }
+            }
+            for (int i = 0; i < s_HistoryRemoval.Count; i++)
+            {
+                s_Histories.Remove(s_HistoryRemoval[i]);
+            }
+            s_HistoryRemoval.Clear();
         }
 
         /// <summary>全ての割り当てを外します（描画系の停止、Scene の切替）。</summary>
@@ -375,6 +440,28 @@ namespace Omni
             return -1;
         }
 
+        /// <summary>その Renderer の (Renderer, Camera) 履歴を全て消します。</summary>
+        private static void RemoveHistoriesOf(ulong rendererId)
+        {
+            if (s_Histories.Count == 0)
+            {
+                return;
+            }
+            s_HistoryRemoval.Clear();
+            foreach (HistoryKey key in s_Histories.Keys)
+            {
+                if (key.Renderer == rendererId)
+                {
+                    s_HistoryRemoval.Add(key);
+                }
+            }
+            for (int i = 0; i < s_HistoryRemoval.Count; i++)
+            {
+                s_Histories.Remove(s_HistoryRemoval[i]);
+            }
+            s_HistoryRemoval.Clear();
+        }
+
         private static void Release(Renderer renderer)
         {
             if (!s_Slots.TryGetValue(renderer, out int slot))
@@ -384,6 +471,8 @@ namespace Omni
 
             s_Slots.Remove(renderer);
             s_Used[slot] = false;
+            RemoveHistoriesOf(s_RendererIds[slot]);
+            s_RendererIds[slot] = 0;
             Omni.Logical.Transform logical = s_Logicals[slot];
             s_Renderers[slot] = null;
             s_Logicals[slot] = null;
