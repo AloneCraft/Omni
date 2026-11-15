@@ -163,11 +163,12 @@ namespace Omni
         }
 
         /// <summary>
-        /// clip値を同期しない経路です。物理投影は明示行列で一時的に失うモードも保存します。
+        /// clip値を同期しない経路です。物理投影は明示行列で一時的に失うモードも、
+        /// 非物理カメラの外部が設定した明示行列も、<see cref="Restore"/>で元へ戻せるよう常に保存します。
         /// </summary>
         internal static void ApplyMatrixOnly(Camera camera,Matrix4x4 projection)
         {
-            if (camera.usePhysicalProperties && !s_ProjectionStates.ContainsKey(camera))
+            if (!s_ProjectionStates.ContainsKey(camera))
             {
                 s_ProjectionStates.Add(camera, new CameraProjectionState(camera));
             }

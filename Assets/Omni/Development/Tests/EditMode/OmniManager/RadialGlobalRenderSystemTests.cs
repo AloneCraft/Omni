@@ -83,6 +83,62 @@ namespace Omni.Editor.Manager.Tests{
             }
         }
 
+        /// <summary>
+        /// 非物理カメラの外部が設定した明示の投影行列は、ApplyMatrixOnly → Restore で元の行列へ戻ります。
+        /// </summary>
+        [Test]
+        public void ApplyMatrixOnly_NonPhysicalCustomProjection_IsRestoredByRestore()
+        {
+            var owner = new GameObject("Non-physical custom projection regression");
+            try
+            {
+                Camera camera = owner.AddComponent<Camera>();
+                Assert.That(camera.usePhysicalProperties, Is.False);
+                camera.projectionMatrix = Matrix4x4.Perspective(35f, 1.6f, 0.3f, 400f);
+                Matrix4x4 custom = camera.projectionMatrix;
+                Assert.That(RadialCameraProjectionOverrides.HasAutomaticProjection(camera), Is.False);
+
+                Matrix4x4 mapped = Matrix4x4.Perspective(60f, 1.6f, 0.02f, 2000f);
+                RadialCameraProjectionOverrides.ApplyMatrixOnly(camera, mapped);
+                Assert.That(camera.projectionMatrix, Is.EqualTo(mapped));
+                RadialCameraProjectionOverrides.Restore(camera);
+
+                Assert.That(camera.projectionMatrix, Is.EqualTo(custom),
+                    "外部の明示投影は正本です。Restore で自動投影へ捨ててはいけません。");
+            }
+            finally
+            {
+                RadialCameraProjectionOverrides.Restore(owner.GetComponent<Camera>());
+                Object.DestroyImmediate(owner);
+            }
+        }
+
+        /// <summary>自動投影の非物理カメラは、Restore 後も自動投影（aspect に追従）のままです。</summary>
+        [Test]
+        public void ApplyMatrixOnly_NonPhysicalAutomaticProjection_StaysAutomaticAfterRestore()
+        {
+            var owner = new GameObject("Non-physical automatic projection regression");
+            try
+            {
+                Camera camera = owner.AddComponent<Camera>();
+                camera.aspect = 1.6f;
+                RadialCameraProjectionOverrides.ApplyMatrixOnly(
+                    camera, Matrix4x4.Perspective(60f, 1.6f, 0.02f, 2000f));
+                RadialCameraProjectionOverrides.Restore(camera);
+
+                Assert.That(RadialCameraProjectionOverrides.HasAutomaticProjection(camera), Is.True);
+                Matrix4x4 before = camera.projectionMatrix;
+                camera.aspect = 1.0f;
+                Assert.That(camera.projectionMatrix, Is.Not.EqualTo(before),
+                    "自動投影は aspect の変更に追従します。");
+            }
+            finally
+            {
+                RadialCameraProjectionOverrides.Restore(owner.GetComponent<Camera>());
+                Object.DestroyImmediate(owner);
+            }
+        }
+
         [Test]
         public void ResolveIncludeUnwarpedCullingVolume_DirectionalShadowState(){
             Light[] previousLights=Object.FindObjectsByType<Light>();
