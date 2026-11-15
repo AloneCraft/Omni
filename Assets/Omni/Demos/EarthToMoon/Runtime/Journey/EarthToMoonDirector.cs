@@ -102,21 +102,28 @@ namespace Omni.EarthToMoon{
         /// <summary>
         /// 時刻 <paramref name="seconds"/> の章を、今の Timeline のアセットの字幕のクリップから求める(クリップが正本。動かすと字幕の時刻が変わる)。
         /// その時刻より前に始まった最後のクリップの章(クリップの間の隙間は前の章のまま。最初のクリップより前は最初の章)。
-        /// <paramref name="ordinal"/> は字幕のクリップの中の順番(0 から)。字幕のクリップが無い・章番号が未設定なら false。
+        /// 最後のクリップが終わった後は、その次の章(最後の章。本編と月側確認区間の終わりで「自由に観察」を出すため。最後のクリップの章が最後の章なら、その章のまま)。
+        /// <paramref name="ordinal"/> は字幕のクリップの中の順番(0 から。最後の章の後は字幕のクリップの数)。字幕のクリップが無い・章番号が未設定なら false。
         /// </summary>
         public bool TryChapterAt(double seconds,out int chapter,out int ordinal){
             chapter=-1;ordinal=-1;
             if(this.m_Timeline==null||!(this.m_Timeline.playableAsset is TimelineAsset timeline)){return false;}
-            var starts=new List<(double start,int chapter)>();
+            var clips=new List<(double start,double end,int chapter)>();
             foreach(TrackAsset output in timeline.GetOutputTracks()){
                 if(!(output is EarthToMoonPresentationTrack)){continue;}
-                foreach(TimelineClip clip in output.GetClips()){if(clip.asset is EarthToMoonPresentationPlayableClip c){starts.Add((clip.start,c.Chapter));}}
+                foreach(TimelineClip clip in output.GetClips()){if(clip.asset is EarthToMoonPresentationPlayableClip c){clips.Add((clip.start,clip.start+clip.duration,c.Chapter));}}
             }
-            if(starts.Count==0){return false;}
-            starts.Sort((a,b)=>a.start.CompareTo(b.start));
+            if(clips.Count==0){return false;}
+            clips.Sort((a,b)=>a.start.CompareTo(b.start));
+            var last=clips[clips.Count-1];
+            double lastEnd=double.MinValue;
+            foreach(var c in clips){lastEnd=Math.Max(lastEnd,c.end);}
+            if(seconds>=lastEnd&&last.chapter>=0&&last.chapter+1<EarthToMoonRideModel.Titles.Length){
+                chapter=last.chapter+1;ordinal=clips.Count;return true;
+            }
             int found=0;
-            for(int i=1;i<starts.Count;i++){if(seconds>=starts[i].start){found=i;}else{break;}}
-            chapter=starts[found].chapter;ordinal=found;
+            for(int i=1;i<clips.Count;i++){if(seconds>=clips[i].start){found=i;}else{break;}}
+            chapter=clips[found].chapter;ordinal=found;
             return chapter>=0&&chapter<EarthToMoonRideModel.Titles.Length;
         }
 

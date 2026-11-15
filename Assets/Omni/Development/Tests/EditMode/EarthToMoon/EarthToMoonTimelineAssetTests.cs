@@ -54,6 +54,32 @@ namespace Omni.EarthToMoon.Tests{
             }
         }
 
+        // 最後の字幕のクリップが終わった時刻(タイムラインの終わり)から、章の最後(章 10「自由に観察」)を出す。本編と月側確認区間の両方。
+        [Test]
+        public void TheFinalChapterStartsWhenTheLastCaptionClipEnds(){
+            foreach(string name in new[]{"Journey","LunarGate"}){
+                var asset=AssetDatabase.LoadAssetAtPath<TimelineAsset>(Folder+"Timeline/"+name+".playable");
+                Assert.That(asset,Is.Not.Null,name);
+                var clips=CaptionClips(asset);
+                TimelineClip last=clips[clips.Count-1];
+                double end=last.start+last.duration;
+                var go=new GameObject("final-chapter"){hideFlags=HideFlags.HideAndDontSave};
+                try{
+                    var playable=go.AddComponent<PlayableDirector>();
+                    var director=go.AddComponent<EarthToMoonDirector>();
+                    director.Configure(null,playable,null,null,null,null,null);
+                    playable.playableAsset=asset;
+                    Assert.That(director.TryChapterAt(end-0.01,out int chapter,out _),Is.True,name);
+                    Assert.That(chapter,Is.EqualTo(((EarthToMoonPresentationPlayableClip)last.asset).Chapter),name+" just before the end");
+                    Assert.That(director.TryChapterAt(end,out chapter,out int ordinal),Is.True,name);
+                    Assert.That(chapter,Is.EqualTo(EarthToMoonRideModel.Titles.Length-1),name+" at the end");
+                    Assert.That(ordinal,Is.EqualTo(clips.Count),name+" the chapter after the last caption clip");
+                }finally{
+                    Object.DestroyImmediate(go);
+                }
+            }
+        }
+
         // 0 秒で x = 0 m、1 秒で x = 10 m の焼き込みを、5 秒から始まるクリップに置くと、5.5 秒で x = 5 m(クリップの中の時刻で読む)。
         [Test]
         public void MovingThePoseBakeClipShiftsTheMotion(){
