@@ -739,17 +739,41 @@ def memory_ready(config):
         raise SharedInfrastructureError("MemoryGuard must be healthy and codingActive with memory below 80%")
 
 
+class ActivityLease:
+    """Set by the refresh thread when MemoryGuard stops accepting the activity token."""
+
+    def __init__(self):
+        self.lost = None
+
+    def check(self):
+        if self.lost:
+            raise SharedInfrastructureError(
+                f"MemoryGuard activity protection was lost ({self.lost}); later work is not protected")
+
+
+def leased(lease, run_stage):
+    """A stage may neither start nor be accepted unless protection held throughout it."""
+    def guarded(stage):
+        lease.check()
+        result = run_stage(stage)
+        lease.check()
+        return result
+    return guarded
+
+
 @contextlib.contextmanager
 def activity(config):
     token = guard_call(config, "--activity-start")["token"]
     stopped = threading.Event()
+    lease = ActivityLease()
 
     def refresh():
         while not stopped.wait(20):
             try:
                 guard_call(config, "--activity-refresh", token)
             except (OSError, ValueError, subprocess.SubprocessError) as error:
-                print(f"MemoryGuard refresh failed: {type(error).__name__}", file=sys.stderr)
+                lease.lost = type(error).__name__
+                print(f"MemoryGuard refresh failed: {lease.lost}", file=sys.stderr)
                 return
 
     thread = threading.Thread(target=refresh, daemon=True)
@@ -763,7 +787,7 @@ def activity(config):
                 stopped.wait(1)
         else:
             memory_ready(config)
-        yield
+        yield lease
     finally:
         stopped.set()
         thread.join()
@@ -786,6 +810,9 @@ def create_project(source, project, expected_sha, harness_dir):
 
 
 class Execution:
+    # Set by worker() to the activity lease; every Unity launch and Player build checks it.
+    lease = None
+
     def __init__(self, config, profile, args, sources, names, run, package, inputs):
         self.config, self.profile, self.args = config, profile, args
         self.sources, self.names, self.run, self.package = sources, names, run, package
@@ -813,6 +840,8 @@ class Execution:
         return project
 
     def unity(self, run, name, project, step, method=None, extra=()):
+        if self.lease is not None:
+            self.lease.check()
         memory_ready(self.config)
         try:
             result = harness.unity(run, name, project, step, method, extra,
@@ -919,6 +948,8 @@ class Execution:
 
     def build_player(self, run, name, project, without_camera=(), step="build"):
         self.unity(run, name, project, step, "Build", ("-acceptanceBuildOrder", "authored"))
+        if self.lease is not None:
+            self.lease.check()
         memory_ready(self.config)
         grass_mode = ("standard" if step == "build-standard" else "radial") if name == "grass" else None
         # The Player inherits this environment; only scenes the Editor saw without a Game camera are listed.
@@ -1209,7 +1240,7 @@ def verify_runtime(run):
 def worker(config, profile, args, sources, names, run):
     if (run / "runtime-manifest.json").is_file():
         verify_runtime(run)
-    with activity(config):
+    with activity(config) as lease:
         handed_over = getattr(args, "tree_identity", None)
         with timed(run, "worker-identity", precomputedTrees=bool(handed_over) and not args.resume):
             trees = load_tree_identity(run, handed_over, sources) if handed_over else None
@@ -1235,12 +1266,13 @@ def worker(config, profile, args, sources, names, run):
         if harness.sha(package) != args.sha256:
             raise RuntimeError("Frozen Core archive changed")
         execution = Execution(config, profile, args, sources, names, run, package, inputs)
+        execution.lease = lease
         if args.resume:
             for stage in ("samples", "player"):
                 for name in names:
                     load_sample_checkpoint(run, stage, name, execution.temp)
         selected = selected_stages(args.full, bool(names), args.stop_after, args.with_player)
-        return evaluate(report, selected, execution.stage, lambda: harness.write(report_path, report))
+        return evaluate(report, selected, leased(lease, execution.stage), lambda: harness.write(report_path, report))
 
 
 def main():
