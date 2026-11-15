@@ -171,12 +171,20 @@ namespace Omni
             // 視点を求められない Camera(選択用の描画・見本の列など)では、前の Camera で作った Patch をそのまま残す。
             // Patch は面そのものの正しい形なので、別の視点で作った物でも正しく重なる。以前はここで全部隠していたため、
             // Scene View の選択(別の Camera で描く)で Patch が候補から外れ、カメラの近くの長い物を選べなかった(D07 で実入力で確認)。
-            if (!RadialGlobalRenderSystem.TryResolveNearPatchEye(camera, out Omni.Logical.Position3 eye))
-                return;
+            bool hasEye = RadialGlobalRenderSystem.TryResolveNearPatchEye(camera, out Omni.Logical.Position3 eye);
             for (int i = 0; i < s_Patches.Count; i++)
             {
                 OmniNearPatch patch = s_Patches[i];
                 if (patch == null || !patch.isActiveAndEnabled) continue;
+                // 元の Renderer を無効にした物は、切り出した部分も描かない(元を隠したのに Patch だけが残らない)。
+                // 視点を求められない Camera でも隠す。
+                MeshRenderer source = patch.GetComponent<MeshRenderer>();
+                if (source == null || !source.enabled)
+                {
+                    if (s_Objects.TryGetValue(patch, out Patch hidden) && hidden.Renderer != null) hidden.Renderer.enabled = false;
+                    continue;
+                }
+                if (!hasEye) continue;
                 Patch made = Ensure(patch);
                 if (made == null) continue;
                 bool any = TryBuild(patch, eye, made);

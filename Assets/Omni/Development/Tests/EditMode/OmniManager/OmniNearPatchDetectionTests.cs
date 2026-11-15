@@ -93,6 +93,44 @@ namespace Omni.Editor.Manager.Tests{
             }
         }
 
+        /// <summary>
+        /// 元の MeshRenderer を無効にした物は、視点の近くの Patch も描かない。元の物を隠したのに切り出した部分だけが残らない。
+        /// 元を有効に戻すと、次の準備で Patch も描かれる。
+        /// </summary>
+        [Test, Category("Unit")]
+        public void 元のRendererを無効にするとPatchも描かない(){
+            (GameObject pillar,MeshFilter _)=Cube(1.0e9);
+            var cameraOwner=new GameObject("Near Patch Camera (test)");
+            try{
+                pillar.AddComponent<Omni.OmniNearPatch>();
+                var camera=cameraOwner.AddComponent<Camera>();
+                camera.enabled=false;
+                var logical=cameraOwner.AddComponent<Omni.Logical.Transform>();
+                Assert.That(Omni.Logical.Vector3.TryFromFloat3(new Unity.Mathematics.float3(0f,0f,-5f),out var position),Is.True);
+                logical.LocalPosition=position;
+                logical.SyncUnityTransform();
+
+                Omni.OmniNearPatchSystem.Prepare(camera);
+                Renderer patch=null;
+                foreach(Renderer r in Omni.OmniNearPatch.PatchRenderers)
+                    if(Omni.OmniNearPatch.TryGetPatchOwner(r,out GameObject o)&&o==pillar) patch=r;
+                Assert.That(patch!=null,Is.True,"Patch が作られる");
+                Assert.That(patch.enabled,Is.True,"元が有効なら Patch を描く");
+
+                var source=pillar.GetComponent<MeshRenderer>();
+                source.enabled=false;
+                Omni.OmniNearPatchSystem.Prepare(camera);
+                Assert.That(patch.enabled,Is.False,"元の Renderer が無効なら Patch も描かない");
+
+                source.enabled=true;
+                Omni.OmniNearPatchSystem.Prepare(camera);
+                Assert.That(patch.enabled,Is.True,"元を有効に戻すと Patch も描く");
+            }finally{
+                Object.DestroyImmediate(pillar);
+                Object.DestroyImmediate(cameraOwner);
+            }
+        }
+
         [Test, Category("Unit")]
         public void 部品は三角形を写して保存する(){
             (GameObject owner,MeshFilter _)=Cube(1.0e9);
