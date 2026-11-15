@@ -38,6 +38,37 @@ namespace Omni.Editor.Manager.Tests
             }
             finally{Object.DestroyImmediate(material);Object.DestroyImmediate(owner);}
         }
+        /// <summary>
+        /// 候補が 0 件でも、内部の準備不足・失敗（メッシュ／材質、描画姿勢、Picking Pass）で
+        /// 落ちた物が 1 件でもあれば、確定の空クリック（Miss）にしません。
+        /// 利用者の設定による除外だけなら Miss のままです。
+        /// </summary>
+        [TestCase(1, 0, 0)]
+        [TestCase(0, 1, 0)]
+        [TestCase(0, 0, 1)]
+        [TestCase(3, 2, 5)]
+        public void NoCandidates_WithInternalRejection_IsNotReadyNotMiss(int mesh, int pose, int pass)
+        {
+            OmniSelfCenteredRadialGpuPicker.PickResult result =
+                OmniSelfCenteredRadialGpuPicker.ResolveNoCandidateResult(mesh, pose, pass);
+
+            Assert.That(result.Status, Is.EqualTo(OmniSelfCenteredRadialGpuPicker.PickStatus.NotReady),
+                "内部の失敗で候補が 0 件になったとき、空クリックと断定してはいけません。");
+            Assert.That(result.Status, Is.Not.EqualTo(OmniSelfCenteredRadialGpuPicker.PickStatus.Miss));
+            Assert.That(result.Hit, Is.Null);
+        }
+
+        [Test]
+        public void NoCandidates_WithOnlyUserExclusions_IsMiss()
+        {
+            OmniSelfCenteredRadialGpuPicker.PickResult result =
+                OmniSelfCenteredRadialGpuPicker.ResolveNoCandidateResult(0, 0, 0);
+
+            Assert.That(result.Status, Is.EqualTo(OmniSelfCenteredRadialGpuPicker.PickStatus.Miss));
+            Assert.That(result.FailureStage,
+                Is.EqualTo(OmniSelfCenteredRadialGpuPicker.PickFailureStage.NoCandidates));
+        }
+
         [Test]
         public void ConservativeDepthMaterialAndMpb()
         {

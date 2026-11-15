@@ -36,6 +36,8 @@ namespace Omni.Editor.Overlay
             InvalidInput,
             Snapshot,
             NoCandidates,
+            /// <summary>候補が 0 件で、内部の準備不足・失敗（メッシュ／材質、描画姿勢、Picking Pass）の棄却がある。</summary>
+            CandidatesNotPrepared,
             Resources,
             CommandBuffer,
         }
@@ -1291,6 +1293,26 @@ namespace Omni.Editor.Overlay
                    snapshot.Frustum.IsValid;
         }
 
+        /// <summary>
+        /// 候補が 0 件のときの結果を決めます。内部の理由での棄却の数だけを渡します。
+        /// メッシュ／材質・描画姿勢・Picking Pass の棄却は、準備不足か内部の失敗なので、
+        /// 1 件でもあれば空クリックと断定せず NotReady（Unavailable 相当）にします。
+        /// 非表示・Picking 無効・非アクティブ・LayerMask・除外指定・Authoring 契約外は
+        /// 利用者の設定による除外なので、それだけが理由なら Miss です。
+        /// </summary>
+        internal static PickResult ResolveNoCandidateResult(
+            int meshOrMaterialRejections, int renderPoseRejections, int pickingPassRejections)
+        {
+            if (meshOrMaterialRejections > 0 || renderPoseRejections > 0 || pickingPassRejections > 0)
+            {
+                return new PickResult(
+                    PickStatus.NotReady, null, PickFailureStage.CandidatesNotPrepared, 0, 0, 0);
+            }
+
+            return new PickResult(
+                PickStatus.Miss, null, PickFailureStage.NoCandidates, 0, 0, 0);
+        }
+
         private static PickResult RenderAndRead(
             EntityId viewId,
             Camera camera,
@@ -1346,8 +1368,10 @@ namespace Omni.Editor.Overlay
             if (s_ObjectsById.Count <= 1)
             {
                 s_HitIds.Clear();
-                return new PickResult(
-                    PickStatus.Miss, null, PickFailureStage.NoCandidates, 0, 0, 0);
+                return ResolveNoCandidateResult(
+                    s_RejectionCounts[(int)CandidateRejection.MeshOrMaterial],
+                    s_RejectionCounts[(int)CandidateRejection.RenderPose],
+                    s_RejectionCounts[(int)CandidateRejection.PickingPass]);
             }
             if (!EnsureResources(viewId, width, height))
             {
