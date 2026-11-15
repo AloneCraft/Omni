@@ -570,6 +570,48 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(report.reasons, Is.Empty);
         }
 
+        /// <summary>要求したテスト名を読めないときは、不合格が無ければ合格にしません（全件か名前付きかを区別できないため）。</summary>
+        [Test]
+        public void ClassifyTestRunWithFilterState_UnknownFilters_PassedRunIsUnavailable()
+        {
+            OmniObservationReport report = OmniObservationPreconditions.ClassifyTestRunWithFilterState(
+                Observer,
+                new OmniTestRunCounts { passed = 4 },
+                false,
+                null,
+                new[] { new OmniTestNode("Omni.A.Tests.Fixture", 4) });
+
+            AssertUnavailable(report, OmniObservationReason.TestFilterStateUnknown);
+        }
+
+        [Test]
+        public void ClassifyTestRunWithFilterState_UnknownFilters_FailureStaysFailed()
+        {
+            OmniObservationReport report = OmniObservationPreconditions.ClassifyTestRunWithFilterState(
+                Observer,
+                new OmniTestRunCounts { passed = 3, failed = 1 },
+                false,
+                null,
+                new[] { new OmniTestNode("Omni.A.Tests.Fixture", 4) });
+
+            Assert.That(report.Outcome, Is.EqualTo(OmniObservationOutcome.Failed));
+            Assert.That(report.reasons, Does.Contain(nameof(OmniObservationReason.TestFilterStateUnknown)));
+        }
+
+        [Test]
+        public void ClassifyTestRunWithFilterState_KnownFullRun_PassesWithoutNameCheck()
+        {
+            OmniObservationReport report = OmniObservationPreconditions.ClassifyTestRunWithFilterState(
+                Observer,
+                new OmniTestRunCounts { passed = 4 },
+                true,
+                null,
+                new[] { new OmniTestNode("Omni.A.Tests.Fixture", 4) });
+
+            Assert.That(report.Outcome, Is.EqualTo(OmniObservationOutcome.Passed), report.detail);
+            Assert.That(report.reasons, Is.Empty);
+        }
+
         [TestCase("Omni.A.Tests.Fixture", true, TestName = "IsFilterMatched_ExactFixtureName")]
         [TestCase("Omni.A.Tests.Fixture.Method", true, TestName = "IsFilterMatched_ExactMethodName")]
         [TestCase("Omni.A.Tests.Fixture.Param", true, TestName = "IsFilterMatched_ParameterizedMethodWithNamedCases")]

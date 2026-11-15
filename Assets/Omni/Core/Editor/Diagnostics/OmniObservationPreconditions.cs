@@ -418,8 +418,41 @@ namespace Omni.Editor.Diagnostics
             IReadOnlyList<string> requestedFilters,
             IReadOnlyList<OmniTestNode> nodes)
         {
+            return ClassifyTestRunCore(observer, counts, requestedFilters, false, nodes);
+        }
+
+        /// <summary>
+        /// 要求したテスト名を読めたかを添えてテスト実行を分類します。読めなかった（<paramref name="filtersKnown"/> が false）
+        /// 要求は、全件の実行か名前付きの実行かを区別できません。不合格が無ければ合格にせず、
+        /// <see cref="OmniObservationReason.TestFilterStateUnknown"/> の Unavailable にします。
+        /// </summary>
+        public static OmniObservationReport ClassifyTestRunWithFilterState(
+            string observer,
+            OmniTestRunCounts counts,
+            bool filtersKnown,
+            IReadOnlyList<string> requestedFilters,
+            IReadOnlyList<OmniTestNode> nodes)
+        {
+            return filtersKnown
+                ? ClassifyTestRunCore(observer, counts, requestedFilters, false, nodes)
+                : ClassifyTestRunCore(observer, counts, null, true, nodes);
+        }
+
+        private static OmniObservationReport ClassifyTestRunCore(
+            string observer,
+            OmniTestRunCounts counts,
+            IReadOnlyList<string> requestedFilters,
+            bool filtersUnknown,
+            IReadOnlyList<OmniTestNode> nodes)
+        {
             var reasons = new List<OmniObservationReason>();
             var detail = new StringBuilder();
+            if (filtersUnknown)
+            {
+                reasons.Add(OmniObservationReason.TestFilterStateUnknown);
+                AppendDetail(detail, "requested test names were not recorded; the name check was not evaluated");
+            }
+
             if (counts.Total == 0)
             {
                 reasons.Add(OmniObservationReason.ZeroTests);

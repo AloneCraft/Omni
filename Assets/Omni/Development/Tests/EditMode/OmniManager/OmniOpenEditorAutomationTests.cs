@@ -331,7 +331,7 @@ namespace Omni.Editor.Manager.Tests
                 "<test-suite type=\"TestFixture\" fullname=\"Omni.A.Tests.Fixture\">" +
                 "<test-case fullname=\"Omni.A.Tests.Fixture.Method\" result=\"Passed\" />" +
                 "</test-suite></test-run>";
-            object[] arguments = { xml, null, null, null };
+            object[] arguments = { xml, null, null, null, true };
 
             bool parsed = (bool)m_TryBuildTestResultResponse.Invoke(null, arguments);
 
@@ -355,7 +355,7 @@ namespace Omni.Editor.Manager.Tests
                 "skipped=\"0\" inconclusive=\"0\" duration=\"0.01\" />";
             object[] arguments =
             {
-                xml, new[] { "Omni.Editor.Manager.Tests.DoesNotExistTests" }, null, null,
+                xml, new[] { "Omni.Editor.Manager.Tests.DoesNotExistTests" }, null, null, true,
             };
 
             bool parsed = (bool)m_TryBuildTestResultResponse.Invoke(null, arguments);
@@ -385,9 +385,9 @@ namespace Omni.Editor.Manager.Tests
                 "<test-case fullname=\"Omni.A.Tests.Fixture.Ignored\" result=\"Skipped\" />" +
                 "<test-case fullname=\"Omni.A.Tests.Fixture.Other\" result=\"Passed\" />" +
                 "</test-suite></test-run>";
-            object[] matched = { xml, new[] { "Omni.A.Tests.Fixture.Method" }, null, null };
-            object[] absent = { xml, new[] { "Omni.A.Tests.Fixture.Renamed" }, null, null };
-            object[] skippedOnly = { xml, new[] { "Omni.A.Tests.Fixture.Ignored" }, null, null };
+            object[] matched = { xml, new[] { "Omni.A.Tests.Fixture.Method" }, null, null, true };
+            object[] absent = { xml, new[] { "Omni.A.Tests.Fixture.Renamed" }, null, null, true };
+            object[] skippedOnly = { xml, new[] { "Omni.A.Tests.Fixture.Ignored" }, null, null, true };
 
             Assert.That((bool)m_TryBuildTestResultResponse.Invoke(null, matched), Is.True);
             Assert.That((bool)m_TryBuildTestResultResponse.Invoke(null, absent), Is.True);
@@ -403,6 +403,77 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 ((OmniObservationReport)skippedOnly[2]).Outcome,
                 Is.EqualTo(OmniObservationOutcome.Unavailable));
+        }
+
+        /// <summary>
+        /// 要求したテスト名が読めない（要求の記録が無い）完了では、他のテストが合格でも合格にしません。
+        /// 名前を読めた全件の実行（記録に名前が無い）は、従来どおり合格にします。
+        /// </summary>
+        [Test]
+        public void CompletedTestResultsXml_FilterStateUnknown_IsUnavailableNotPassed()
+        {
+            const string xml =
+                "<test-run result=\"Passed\" passed=\"2\" failed=\"0\" " +
+                "skipped=\"0\" inconclusive=\"0\" duration=\"0.5\">" +
+                "<test-suite type=\"TestFixture\" fullname=\"Omni.A.Tests.Fixture\">" +
+                "<test-case fullname=\"Omni.A.Tests.Fixture.One\" result=\"Passed\" />" +
+                "<test-case fullname=\"Omni.A.Tests.Fixture.Two\" result=\"Passed\" />" +
+                "</test-suite></test-run>";
+            object[] unknown = { xml, null, null, null, false };
+            object[] fullRun = { xml, null, null, null, true };
+
+            Assert.That((bool)m_TryBuildTestResultResponse.Invoke(null, unknown), Is.True);
+            var unknownReport = (OmniObservationReport)unknown[2];
+            Assert.That(unknownReport.Outcome, Is.EqualTo(OmniObservationOutcome.Unavailable));
+            Assert.That(unknownReport.reasons, Is.EqualTo(new[] { "TestFilterStateUnknown" }));
+            Assert.That((string)unknown[3], Does.StartWith(
+                "omni-observation-outcome=Unavailable; reasons=TestFilterStateUnknown\n"));
+
+            Assert.That((bool)m_TryBuildTestResultResponse.Invoke(null, fullRun), Is.True);
+            var fullRunReport = (OmniObservationReport)fullRun[2];
+            Assert.That(fullRunReport.Outcome, Is.EqualTo(OmniObservationOutcome.Passed));
+            Assert.That(fullRunReport.reasons, Is.Empty);
+        }
+
+        /// <summary>
+        /// 要求 ID ごとの応答ファイルを書けなかったとき、Editor のログにエラーを残します。
+        /// 書き込みの失敗を黙って捨てると、呼び出し側は時間切れまで待つだけになります。
+        /// 応答の移動を失敗させるため、同じ名前の既存ディレクトリを置きます。
+        /// </summary>
+        [Test]
+        public void WriteResponse_WhenRequestResponseCannotBeWritten_LogsError()
+        {
+            const string id = "omni-open-editor-write-failure";
+            const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+            MethodInfo writeResponse = m_AutomationType.GetMethod("WriteResponse", flags);
+            FieldInfo responsesDirectory = m_AutomationType.GetField("ResponsesDirectoryPath", flags);
+            Assert.That(writeResponse, Is.Not.Null);
+            Assert.That(responsesDirectory, Is.Not.Null);
+
+            string directory = (string)responsesDirectory.GetValue(null);
+            string blocker = Path.Combine(directory, id + ".txt");
+            string temporary = blocker + ".tmp";
+            Directory.CreateDirectory(blocker);
+            try
+            {
+                UnityEngine.TestTools.LogAssert.Expect(
+                    UnityEngine.LogType.Error,
+                    new System.Text.RegularExpressions.Regex(
+                        System.Text.RegularExpressions.Regex.Escape(id)));
+
+                writeResponse.Invoke(null, new object[] { id, true, "body" });
+            }
+            finally
+            {
+                if (File.Exists(temporary))
+                {
+                    File.Delete(temporary);
+                }
+                if (Directory.Exists(blocker))
+                {
+                    Directory.Delete(blocker, true);
+                }
+            }
         }
 
         private sealed class FakeResultNode

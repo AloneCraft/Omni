@@ -11650,7 +11650,7 @@ public static class OmniOpenEditorAutomation
 
         var nodes = new List<OmniTestNode>();
         CollectTestNodes(result, nodes);
-        OmniObservationReport report = OmniObservationPreconditions.ClassifyTestRun(
+        OmniObservationReport report = OmniObservationPreconditions.ClassifyTestRunWithFilterState(
             TestRunObserverName,
             new OmniTestRunCounts
             {
@@ -11659,7 +11659,8 @@ public static class OmniOpenEditorAutomation
                 skipped = result.SkipCount,
                 inconclusive = result.InconclusiveCount,
             },
-            filtersKnown ? requestedFilters : null,
+            filtersKnown,
+            requestedFilters,
             nodes);
         bool succeeded = report.IsPassed;
         string body =
@@ -11748,8 +11749,8 @@ public static class OmniOpenEditorAutomation
         {
             AppendResponseLine(
                 builder,
-                "filters-unknown: the requested test names of this request were not found; " +
-                "UnmatchedTestFilter was not evaluated.");
+                "filters-unknown: the requested test names of this request were not recorded; " +
+                "the name check was not evaluated, so the run is Unavailable (TestFilterStateUnknown).");
         }
         if (report.reasons.Length > 0)
         {
@@ -11989,19 +11990,14 @@ public static class OmniOpenEditorAutomation
                     File.ReadAllText(path, Encoding.UTF8),
                     filtersKnown ? requestedFilters : null,
                     out OmniObservationReport report,
-                    out string summary))
+                    out string summary,
+                    filtersKnown))
             {
                 return false;
             }
 
             succeeded = report.IsPassed;
-            // PrependMarker は先頭の既存マーカー行を置き換えるため、補足を足してもマーカーは1行だけです。
-            body = filtersKnown
-                ? summary
-                : report.PrependMarker(
-                    summary + Environment.NewLine +
-                    "filters-unknown: the requested test names of this request were not found; " +
-                    "UnmatchedTestFilter was not evaluated.");
+            body = summary;
             return true;
         }
         catch (IOException)
@@ -12037,7 +12033,8 @@ public static class OmniOpenEditorAutomation
         string xml,
         string[] requestedFilters,
         out OmniObservationReport report,
-        out string body)
+        out string body,
+        bool filtersKnown)
     {
         report = null;
         body = string.Empty;
@@ -12073,7 +12070,7 @@ public static class OmniOpenEditorAutomation
                 nodes.Add(new OmniTestNode(element.GetAttribute("fullname"), executed));
             }
 
-            report = OmniObservationPreconditions.ClassifyTestRun(
+            report = OmniObservationPreconditions.ClassifyTestRunWithFilterState(
                 TestRunObserverName,
                 new OmniTestRunCounts
                 {
@@ -12082,6 +12079,7 @@ public static class OmniOpenEditorAutomation
                     skipped = skipped,
                     inconclusive = inconclusive,
                 },
+                filtersKnown,
                 requestedFilters,
                 nodes);
             body = AppendTestObservationDetail(
@@ -12091,7 +12089,7 @@ public static class OmniOpenEditorAutomation
                 Environment.NewLine +
                 "Recovered from TestResults.xml after a domain reload.",
                 report,
-                filtersKnown: true);
+                filtersKnown);
             return true;
         }
         catch (XmlException)
@@ -12449,8 +12447,11 @@ public static class OmniOpenEditorAutomation
                 File.Move(temporary, target);
             }
         }
-        catch (IOException)
+        catch (IOException exception)
         {
+            // 呼び出し側はこの要求 ID の応答を待つため、書けなかった事実を Editor のログに残します。再試行はしません。
+            Debug.LogError(
+                $"Failed to write the response for request '{id}' to '{ResponsesDirectoryPath}': {exception.Message}");
         }
 
         File.WriteAllText(ResponsePath, text, new UTF8Encoding(false));

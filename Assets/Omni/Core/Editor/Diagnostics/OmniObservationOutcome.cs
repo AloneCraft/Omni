@@ -114,6 +114,9 @@ namespace Omni.Editor.Diagnostics
 
         /// <summary>観測の間に、別の自動化の要求が受理されました。その要求が送る合成イベントを、届いた入力と区別できません。</summary>
         ConcurrentAutomationRequest,
+
+        /// <summary>要求したテスト名を読めませんでした。要求の記録が無く、全件か名前付きかを区別できません。</summary>
+        TestFilterStateUnknown,
     }
 
     /// <summary>
