@@ -5,6 +5,7 @@ using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Rendering;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Omni.Editor.Build
 {
@@ -21,6 +22,8 @@ namespace Omni.Editor.Build
         private readonly OmniBuildShaderRequest m_Request;
         private readonly Dictionary<string, int> m_Stripped = new Dictionary<string, int>(StringComparer.Ordinal);
         private readonly Dictionary<string, int> m_UnclassifiedHidden = new Dictionary<string, int>(StringComparer.Ordinal);
+        private readonly Dictionary<string, int> m_StrippedByKeyword = new Dictionary<string, int>(StringComparer.Ordinal);
+        private readonly List<string> m_KeywordWarnings = new List<string>();
         private bool m_Disposed;
 
         private OmniBuildShaderScope(OmniBuildShaderRequest request, OmniBuildShaderClosure closure)
@@ -56,6 +59,20 @@ namespace Omni.Editor.Build
             this.m_Stripped[shaderName] = count + variants;
         }
 
+        /// <summary>このビルドで、含んでいたら variant を外すキーワード（<see cref="OmniBuildShaderRequest.StripKeywords"/>）。</summary>
+        internal HashSet<string> StripKeywords => this.m_Request.StripKeywords;
+
+        internal void RecordKeywordStrip(string keyword)
+        {
+            this.m_StrippedByKeyword.TryGetValue(keyword, out int count);
+            this.m_StrippedByKeyword[keyword] = count + 1;
+        }
+
+        internal void RecordKeywordWarning(string message)
+        {
+            this.m_KeywordWarnings.Add(message);
+        }
+
         internal void RecordUnclassifiedHidden(string shaderName, int variants)
         {
             this.m_UnclassifiedHidden.TryGetValue(shaderName, out int count);
@@ -83,6 +100,19 @@ namespace Omni.Editor.Build
                     this.m_UnclassifiedHidden.Count + " 個（variant " + this.m_UnclassifiedHidden.Values.Sum() + " 件）: " +
                     string.Join(", ", this.m_UnclassifiedHidden.OrderByDescending(pair => pair.Value)
                         .Select(pair => pair.Key + "(" + pair.Value + ")")));
+            }
+
+            if (this.m_StrippedByKeyword.Count > 0)
+            {
+                // 1 つの variant が複数のキーワードを含むときは、最初に見つかったキーワードで数える。
+                Debug.Log("[" + this.m_Request.Label + "] 使わないキーワードを含む variant " + this.m_StrippedByKeyword.Values.Sum() +
+                    " 件を外しました: " + string.Join(", ", this.m_StrippedByKeyword.OrderByDescending(pair => pair.Value)
+                        .Select(pair => pair.Key + "(" + pair.Value + ")")));
+            }
+
+            foreach (string warning in this.m_KeywordWarnings.Distinct())
+            {
+                Debug.LogWarning("[" + this.m_Request.Label + "] " + warning);
             }
 
             if (this.m_Stripped.Count == 0)
@@ -136,8 +166,67 @@ namespace Omni.Editor.Build
                     data.Clear();
                     return;
                 default:
+                    StripVariantsWithKeywords(scope, shader, snippet, data);
                     return;
             }
+        }
+
+        /// <summary>
+        /// 残す Shader の variant から、<see cref="OmniBuildShaderScope.StripKeywords"/> のキーワードを含むものを外す。
+        /// 全部が外れる場合は外さない（その Pass を描ける variant が無くなるため）。
+        /// </summary>
+        private static void StripVariantsWithKeywords(
+            OmniBuildShaderScope scope, Shader shader, ShaderSnippetData snippet, IList<ShaderCompilerData> data)
+        {
+            HashSet<string> keywords = scope.StripKeywords;
+            if (keywords.Count == 0 || data.Count == 0)
+            {
+                return;
+            }
+
+            var remove = new List<int>();
+            var found = new List<string>();
+            for (int index = 0; index < data.Count; index++)
+            {
+                string keyword = FirstStrippedKeyword(data[index].shaderKeywordSet.GetShaderKeywords(), keywords);
+                if (keyword != null)
+                {
+                    remove.Add(index);
+                    found.Add(keyword);
+                }
+            }
+
+            if (remove.Count == 0)
+            {
+                return;
+            }
+
+            if (remove.Count == data.Count)
+            {
+                scope.RecordKeywordWarning("使わないキーワードで外すと " + shader.name + " の " + snippet.passName +
+                    " を描ける variant が無くなるので、外しませんでした(" + string.Join(", ", found.Distinct()) + ")。");
+                return;
+            }
+
+            for (int index = remove.Count - 1; index >= 0; index--)
+            {
+                data.RemoveAt(remove[index]);
+                scope.RecordKeywordStrip(found[index]);
+            }
+        }
+
+        /// <summary><paramref name="variantKeywords"/> のうち、<paramref name="strip"/> にある最初のキーワード（無ければ null）。</summary>
+        internal static string FirstStrippedKeyword(ShaderKeyword[] variantKeywords, ISet<string> strip)
+        {
+            foreach (ShaderKeyword keyword in variantKeywords)
+            {
+                if (strip.Contains(keyword.name))
+                {
+                    return keyword.name;
+                }
+            }
+
+            return null;
         }
     }
 }

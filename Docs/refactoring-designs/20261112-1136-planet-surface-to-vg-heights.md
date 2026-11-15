@@ -413,8 +413,14 @@
     - CosmicScale のガイドの一覧（`CosmicGuideLibrary`、圧縮前で約 39 MB）が、efcc31ffe で `ProjectSettings.asset` の preloadedAssets に残ったまま保存され、どのデモの Player にも入っていた。外し、ビルドの外で残っていたら落ちる試験（`CosmicScaleTests.GuideLibraryIsNotLeftInPreloadedAssetsOutsideABuild`）を足した。
     - EarthToMoon のビルダーが、実行時に名前で探す Shader の宣言を全部残していた（VG のメッシュ版の URP の .vgshader 4 本で圧縮前に約 110 MB、ほかに SolarSystem・検証）。EarthToMoon はどれも使わないので、対象にしない（`EarthToMoonPlayerBuilder.CreateShaderRequest`）。
     - git で追わない StreamingInspector の試験データ（19 MB）が、作業ツリーの複製に写って入っていた。複製を作るときに除く。
-    - 残る大きいものは BRG の Shader（圧縮前で約 80 MB）と、SolarSystem の Resources のフォント・ノイズ（圧縮前で約 26 MB。EarthToMoon は使わない）。
-  - 受入の手順で分かったこと: `-nographics` を付けてビルドすると、VG の compute shader の kernel が見つからず失敗する（付けない）。Chrome が `AppData\Local` に入っている PC では `Tools/Invoke-EarthToMoonBrowser.mjs chrome` が起動できないので、Edge を使った。node は Unity 同梱のもの（`Editor/Data/PlaybackEngines/WebGLSupport/BuildTools/Emscripten/node/node.exe`）を使った。
+  - 2026-11-16 に、EarthToMoon が使わない描き方のキーワード（ライトマップ・霧・LOD の切り替えのぼかし・ライトのクッキー・デカール。`EarthToMoonPlayerBuilder.UnusedKeywords`）を含む variant を外し、151.3 MB にした（`OmniBuildShaderRequest.StripKeywords`。外した variant は 4,177 件。ブラウザ受入 `edge-2026-11-15T16-26-26-310Z` で 5 ショットとも合格）。
+    - どのキーワードが組み合わせを増やしているかは、`OmniShaderVariantProbe` の census（earthtomoon-webgpu）で測った。BRG 用 Lit の ForwardLit は 1,024 通りで、上のキーワードがそれぞれ半分の組み合わせに入っていた。
+    - EarthToMoon がこれらを使わないことは `EarthToMoonBuildKeywordTests` で確かめる（霧が切ってある、ライトマップの割り当てが無い、LODGroup・クッキー・DecalProjector が無い）。
+    - デカールの内部 Shader（`DBufferClear`）は全 variant が `_DBUFFER_MRT3` を含むので外さない（外すと描けるものが無くなるため、間引きが警告を出して残す）。
+    - S8 の平均輝度が 0.1610 から 0.1582 に変わったが、キーワードを何も外さない版（194.3 MB）でも 0.1582 だったので、キーワードとは関係ない。2026-11-14 と 11-15 の間の環境の変化（ブラウザかドライバーの更新と推定）による。
+    - キーワードを何も外さない版の受入では、C1 が地面の読み込みの終わる前に撮られて不合格になった（黒画素 76%、収束しない）。キーワードを外した 3 回のビルドでは C1 は合格している。受入の待ち時間のゆらぎと推定し、原因は調べていない。
+    - 残る大きいものは、SolarSystem の Resources のフォント・ノイズ（圧縮前で約 26 MB）、Moon デモの Resources の POM の高さ（約 5.6 MB）、使っていない `com.unity.ai.inference` の compute shader（約 8.7 MB）。どれも EarthToMoon は使わないが、ほかのデモやプロジェクト全体に関わるので、外すかは未決。
+  - 受入の手順で分かったこと: `-nographics` を付けてビルドすると、VG の compute shader の kernel が見つからず失敗する（付けない）。ビルダーの間引きの設定（`CreateShaderRequest`）だけを変えたときは、複製の `Library/PlayerDataCache` を消してからビルドする（消さないと、Unity が前のビルドのデータを使い回し、間引きがやり直されない。ログに「player data was not rebuilt」と出る）。複製の `ProjectSettings/QualitySettings.asset` が、ビルドの後に品質の段階が 1 つだけになって壊れたことが 2 回あった（2026-11-13 の Windows 用の複製、11-14 の WebGPU 用の複製）。11-16 の 4 回のビルドでは起きなかった。原因は分かっていない。ビルドの前に作業ツリーの同じファイルと比べる。Chrome が `AppData\Local` に入っている PC では `Tools/Invoke-EarthToMoonBrowser.mjs chrome` が起動できないので、Edge を使った。node は Unity 同梱のもの（`Editor/Data/PlaybackEngines/WebGLSupport/BuildTools/Emscripten/node/node.exe`）を使った。
   - WebGPU 版を作る前に、Moon のパック作成が済んでいる必要がある（パックは `Assets/StreamingAssets/MoonPacks` にあり、git で追わない生成物）。
 - 基地の縁の外の地面が施設を埋めていないかは、施設が写る画角ではまだ見ていない（S8 は足元の画角）。
 - 階層 4 以下の Cell はパックの高さそのもので作るので、SLDEM・地ならし・クレーターは入らない（遠くから見るときだけ。階層 5 から入る）。

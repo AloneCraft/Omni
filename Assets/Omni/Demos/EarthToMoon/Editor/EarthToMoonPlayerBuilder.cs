@@ -206,6 +206,19 @@ namespace Omni.EarthToMoon.Editor{
         /// 残すシェーダーの計算(OmniBuildShaderScope)へ渡す入力です。Sceneの依存、
         /// 対象ビルドのURP資産、シェーダー自身のDependency/UsePass/Fallbackの宣言から、使うシェーダーを集めます。
         /// </summary>
+        /// <summary>
+        /// EarthToMoon が使わない描き方のキーワード。含む variant をビルドに入れない(<see cref="OmniBuildShaderRequest.StripKeywords"/>)。
+        /// ライトマップ(焼いた照明が無い)、霧(Scene の霧は切ってある)、LOD の切り替えのぼかし(LODGroup が無い)、ライトのクッキー、デカール。
+        /// どれかを使い始めたら、ここから外す(EarthToMoonBuildKeywordTests が知らせる)。
+        /// </summary>
+        internal static readonly string[] UnusedKeywords={
+            "LIGHTMAP_ON","DIRLIGHTMAP_COMBINED","DYNAMICLIGHTMAP_ON","SHADOWS_SHADOWMASK","LIGHTMAP_SHADOW_MIXING",
+            "FOG_LINEAR","FOG_EXP","FOG_EXP2",
+            "LOD_FADE_CROSSFADE",
+            "_LIGHT_COOKIES",
+            "_DBUFFER_MRT1","_DBUFFER_MRT2","_DBUFFER_MRT3",
+        };
+
         private static OmniBuildShaderRequest CreateShaderRequest(BuildTarget target){
             // 地表は表面LODで描き、Terrainの細部を実行時に足さないので、細部のあるTerrainが無ければTerrain細部・草のShaderは残さない。
             // 理由の無いHidden/も外す: censusで、理由なしに残るのはTerrainの無いSceneでのURP原本のTerrainと細部・草、Editor専用の2個、
@@ -217,6 +230,9 @@ namespace Omni.EarthToMoon.Editor{
             // (VirtualGeometryRenderer、URP の .vgshader 4 本、圧縮前で約 110 MB)・SolarSystem・検証の宣言で残していたので、どれも対象にしない
             // (2026-11-14、WebGPU 版が 270.8 MB で上限 200 MB を超えたため。EarthToMoon は VG を地形の .vgshader の材質でだけ使う)。
             request.RuntimeLookupAssemblies=new HashSet<string>(StringComparer.Ordinal);
+            // EarthToMoon が使わない描き方のキーワードを含む variant は作らない(2026-11-16、WebGPU 版の大きさを減らすため)。
+            // census で、BRG 用 Lit の ForwardLit の 1,024 通りを倍々に増やしていたもの。使わないことは EarthToMoonBuildKeywordTests で確かめる。
+            foreach(string keyword in UnusedKeywords){request.StripKeywords.Add(keyword);}
             return request;
         }
 

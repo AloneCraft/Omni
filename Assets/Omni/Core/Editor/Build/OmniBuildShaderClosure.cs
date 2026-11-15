@@ -53,6 +53,13 @@ namespace Omni.Editor.Build
         /// </summary>
         public bool SkipTerrainDetailShadersWhenNoDetails;
 
+        /// <summary>
+        /// 残す Shader の variant のうち、ここにあるキーワードを 1 つでも含むものを外す（<see cref="OmniBuildShaderStripper"/>）。
+        /// 既定は空（何も外さない）。Scene とコードがそのキーワードを使わないと確かめたビルドだけで足す（開発用ビルド限定）。
+        /// ある Pass の variant が全部外れる場合は外さず、警告を出す。
+        /// </summary>
+        public readonly HashSet<string> StripKeywords = new HashSet<string>(StringComparer.Ordinal);
+
         internal readonly List<KeyValuePair<Shader, string>> ExtraKeep = new List<KeyValuePair<Shader, string>>();
 
         /// <summary>理由つきで残す Shader を足す。理由はログに出る。</summary>
