@@ -47,9 +47,16 @@ namespace Omni.CosmicScale{
         public void Configure(CosmicEventsDirector director){this.m_Director=director;}
         public VisualElement Root=>this.m_Root;
 
-        private void OnEnable(){this.m_Built=false;}
+        // 言語の切り替えの購読は、無効にして戻したとき（Domain Reload や Edit Mode の Inspector のボタンも使う）にも続くよう OnEnable でも行います
+        // （Start は最初の 1 回だけ。CosmicScaleHud と同じ形）。
+        private void OnEnable(){this.m_Built=false;this.SubscribeLanguage();}
         private void OnDisable(){this.m_Root=null;this.m_Built=false;if(this.m_Director!=null){this.m_Director.LanguageToggleRequested-=this.ToggleLanguage;}}
-        private void Start(){if(this.m_Director!=null){this.m_Director.LanguageToggleRequested+=this.ToggleLanguage;}}
+        private void Start(){this.SubscribeLanguage();}
+
+        private void SubscribeLanguage(){
+            if(this.m_Director==null){return;}
+            this.m_Director.LanguageToggleRequested-=this.ToggleLanguage;this.m_Director.LanguageToggleRequested+=this.ToggleLanguage;
+        }
 
         private void ToggleLanguage(){
             if(CosmicFonts.IsWeb){return;}

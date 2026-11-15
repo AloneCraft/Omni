@@ -280,7 +280,7 @@ namespace Omni.CosmicScale{
             s_DebugSkyOff=skyDebug=="off";s_DebugSgrAOff=skyDebug=="sgra-off";
             string[] arguments=Environment.GetCommandLineArgs();
             string start=CosmicScaleDirector.FindArgument(CosmicScaleDirector.StartArgument,arguments,Application.absoluteURL);
-            this.m_U=start!=null&&double.TryParse(start,NumberStyles.Float,CultureInfo.InvariantCulture,out double u)?u:this.m_StartU;
+            this.m_U=CosmicScaleDirector.ParseStartU(start,this.m_StartU);
             if(CosmicScaleDirector.FindArgument(CosmicScaleDirector.AutoplayArgument,arguments,Application.absoluteURL)=="0"){this.m_Playing=false;}
             this.m_SimulationTime=ParseEpoch(CosmicScaleDirector.FindArgument(EpochArgument,arguments,Application.absoluteURL),DateTime.UtcNow);
             string seed=CosmicScaleDirector.FindArgument(FlybySeedArgument,arguments,Application.absoluteURL);

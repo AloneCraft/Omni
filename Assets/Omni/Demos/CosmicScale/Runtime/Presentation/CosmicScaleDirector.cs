@@ -131,13 +131,21 @@ namespace Omni.CosmicScale{
         /// <summary>言語の切り替えを HUD に頼みます（L キー、Edit Mode は Inspector のボタン）。</summary>
         public void RequestLanguageToggle()=>this.LanguageToggleRequested?.Invoke();
 
+        /// <summary>
+        /// 起動引数・URL の開始位置 u（cosmic-u）を読みます。数として読めない値と有限でない値（NaN・無限大）は <paramref name="fallback"/>。
+        /// 有限でない u は時刻への変換が例外になり、Start が途中で止まって毎フレーム例外が出るため。範囲の丸めは呼び出し側が行います。
+        /// </summary>
+        public static double ParseStartU(string text,double fallback){
+            return text!=null&&double.TryParse(text,NumberStyles.Float,CultureInfo.InvariantCulture,out double u)&&double.IsFinite(u)?u:fallback;
+        }
+
         private void Start(){
             if(!Application.isPlaying){this.EnsureEditMode();return;}
             this.m_Layout=CosmicLayout.Default;
             this.m_State=new CosmicShotState(CosmicCatalog.Count);
             string[] arguments=Environment.GetCommandLineArgs();
             string start=FindArgument(StartArgument,arguments,Application.absoluteURL);
-            this.m_U=start!=null&&double.TryParse(start,NumberStyles.Float,CultureInfo.InvariantCulture,out double u)?u:this.m_StartU;
+            this.m_U=ParseStartU(start,this.m_StartU);
             // Edit Mode（EnsureEditMode）は m_Playing = false にする。その状態を Play に持ち越さず、Play は既定で自動再生にする（cosmic-autoplay=0 のときだけ止める）。
             this.m_Playing=FindArgument(AutoplayArgument,arguments,Application.absoluteURL)!="0";
             // 診断の表示（cosmic-debug=<番号>。CosmicCommon.hlsl の _CosmicDebugView）。
