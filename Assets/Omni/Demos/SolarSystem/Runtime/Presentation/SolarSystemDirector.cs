@@ -85,14 +85,12 @@ namespace Omni.SolarSystem{
         private readonly SolarLandingProgress m_LandingProgress=new SolarLandingProgress();
         /// <summary>地形準備による減速を連続化した現在の着陸速度倍率。</summary>
         public double LandingRate=>this.m_CameraController.Surface is ISolarSurfaceMotion motion?motion.Rate:this.m_LandingProgress.Rate;
-        /// <summary>着陸を始めてからの進み（秒）。現在の描画cutが不足する間は <see cref="LandingWaitSpeed"/> へ連続的に減速する。</summary>
+        /// <summary>着陸を始めてからの進み（秒）。地形の準備が予定経路に届いていない間は進まない（準備できた区間までだけ進む）。</summary>
         public double LandingElapsedSeconds=>this.m_LandingPlayback!=null?this.m_LandingPlayback.Elapsed:this.m_LandingFinalElapsed;
         private double m_LandingFinalElapsed;
         public string LandingFailure{get;private set;}
         /// <summary>着陸の所要時間（秒。地形が落ち着いている間は実時間）。</summary>
         public const double LandingSeconds=14;
-        /// <summary>地形（高さ・色）が追いついていない間の、着陸の進む速さ（倍）。止めはしない（データが来なくても固まらない）。</summary>
-        public const double LandingWaitSpeed=0.15;
         /// <summary>着陸の始めの高度の上限（赤道半径の倍数）。これより遠ければ、まずこの高さから降り始めます。</summary>
         public const double LandingStartRadii=4;
         /// <summary>既定の着地点の太陽高度（度）。陰影で起伏が見える昼側。</summary>

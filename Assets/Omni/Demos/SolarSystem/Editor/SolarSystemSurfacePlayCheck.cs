@@ -157,7 +157,7 @@ namespace Omni.SolarSystem.Editor{
             }
         }
 
-        // 着陸の確認の撮影時刻（着陸の進み。SolarSystemDirector.LandingElapsedSeconds）。地形が追いつくまで進みが遅くなるので、実時間ではなく進みで撮る。
+        // 着陸の確認の撮影時刻（着陸の進み。SolarSystemDirector.LandingElapsedSeconds）。地形が追いつくまで進みが止まるので、実時間ではなく進みで撮る。
         private static readonly double[] LandingTimes={3,8,SolarSystemDirector.LandingSeconds-0.05};
         private static bool s_LandingBegun;
         private static double s_LandingStartReal;
