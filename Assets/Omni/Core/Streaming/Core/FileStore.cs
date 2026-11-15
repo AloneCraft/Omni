@@ -80,13 +80,15 @@ namespace Omni.Streaming{
                 using(FileStream stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read)){
                     if(stream.Length!=item.Size||stream.Length>int.MaxValue){this.Drop(in id,item,path);return false;}
                     PooledBuffer rented=this.pool.Rent((int)stream.Length);
-                    int read=0;
-                    Memory<byte> memory=rented.Memory;
-                    while(read<memory.Length){
-                        int n=stream.Read(memory.Span.Slice(read));
-                        if(n<=0){rented.Release();this.Drop(in id,item,path);return false;}
-                        read+=n;
-                    }
+                    try{
+                        int read=0;
+                        Memory<byte> memory=rented.Memory;
+                        while(read<memory.Length){
+                            int n=stream.Read(memory.Span.Slice(read));
+                            if(n<=0){rented.Release();this.Drop(in id,item,path);return false;}
+                            read+=n;
+                        }
+                    }catch{rented.Release();throw;}
                     item.Access=++this.accessCounter;
                     buffer=rented;
                     return true;
@@ -185,13 +187,15 @@ namespace Omni.Streaming{
                     if(location.End>stream.Length){return CompletedByteRequest.Failure("range "+location+" is outside "+path+" ("+stream.Length+" bytes)");}
                     stream.Seek(location.Offset,SeekOrigin.Begin);
                     PooledBuffer buffer=pool.Rent(location.Length);
-                    Memory<byte> memory=buffer.Memory;
-                    int read=0;
-                    while(read<memory.Length){
-                        int n=stream.Read(memory.Span.Slice(read));
-                        if(n<=0){buffer.Release();return CompletedByteRequest.Failure("unexpected end of "+path);}
-                        read+=n;
-                    }
+                    try{
+                        Memory<byte> memory=buffer.Memory;
+                        int read=0;
+                        while(read<memory.Length){
+                            int n=stream.Read(memory.Span.Slice(read));
+                            if(n<=0){buffer.Release();return CompletedByteRequest.Failure("unexpected end of "+path);}
+                            read+=n;
+                        }
+                    }catch{buffer.Release();throw;}
                     return CompletedByteRequest.Success(buffer);
                 }
             }catch(IOException error){return CompletedByteRequest.Failure(error.Message);}

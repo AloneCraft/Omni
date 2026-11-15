@@ -155,6 +155,22 @@ namespace Omni.Streaming.Tests{
             Assert.AreEqual(PayloadState.Resident,host3.GetState(world3.Keys[0]));
             Assert.AreEqual(0,world3.Source.Log.Count);
         }
+
+        [Test]
+        public void FailedReadGivesTheRentedBufferBack(){
+            Assume.That(Environment.OSVersion.Platform==PlatformID.Win32NT,"the byte-range lock that makes the read fail is Windows-only");
+            var pool=new ArrayBufferPool();
+            var store=new FileStore(this.directory,1<<20,pool);
+            byte[] data=new byte[500];new Random(2).NextBytes(data);
+            ContentId id=ContentId.Compute(data);
+            PooledBuffer put=Make(pool,data);store.Put(id,put);put.Release();
+            string file=Directory.GetFiles(this.directory,"*.bin",SearchOption.AllDirectories).Single();
+            using(var locker=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite)){
+                locker.Lock(0,locker.Length);
+                Assert.IsFalse(store.TryGet(id,out _),"the locked range cannot be read, so the get fails");
+            }
+            Assert.AreEqual(ArrayBufferPool.SizeClass(data.Length),pool.RetainedBytes,"the rented buffer went back to the pool");
+        }
     }
 
     public sealed class FileByteSourceTests{
@@ -178,6 +194,23 @@ namespace Omni.Streaming.Tests{
                 IByteRequest gone=source.Begin(new ByteLocation(missing,0,1),pool);
                 Assert.IsFalse(gone.IsSuccess);
                 Assert.IsNotNull(gone.Error);
+            }finally{File.Delete(path);}
+        }
+
+        [Test]
+        public void FailedReadGivesTheRentedBufferBack(){
+            Assume.That(Environment.OSVersion.Platform==PlatformID.Win32NT,"the byte-range lock that makes the read fail is Windows-only");
+            string path=Path.Combine(Path.GetTempPath(),"omni-file-source-lock-"+Guid.NewGuid().ToString("N"));
+            File.WriteAllBytes(path,new byte[500]);
+            try{
+                var source=new FileByteSource();
+                int container=source.Add(path);
+                var pool=new ArrayBufferPool();
+                using(var locker=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite)){
+                    locker.Lock(0,locker.Length);
+                    Assert.IsFalse(source.Begin(new ByteLocation(container,0,500),pool).IsSuccess,"the locked range cannot be read");
+                }
+                Assert.AreEqual(ArrayBufferPool.SizeClass(500),pool.RetainedBytes,"the rented buffer went back to the pool");
             }finally{File.Delete(path);}
         }
     }
