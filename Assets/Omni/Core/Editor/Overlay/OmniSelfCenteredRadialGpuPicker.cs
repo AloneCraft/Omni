@@ -199,6 +199,12 @@ namespace Omni.Editor.Overlay
             public OmniRenderCacheStamp Stamp;
             public bool FrameValid;
 
+            // このフレームを作ったときの、内部の理由（メッシュ／材質・描画姿勢・Picking Pass）の棄却数です。
+            // フレームは再利用されるので、候補が 0 件のときに Miss か NotReady かを後から決めるために残します。
+            public int MeshOrMaterialRejections;
+            public int RenderPoseRejections;
+            public int PickingPassRejections;
+
             // Readbackへ現在のフレームの画素が入っているかです。輪郭の合成にはGPUのマスクだけを使い、
             // 画素の読み戻し（GPU待ち）はポインター判定が要求したときだけ行います。
             public bool PixelsValid;
@@ -645,6 +651,9 @@ namespace Omni.Editor.Overlay
                     projectionContract,
                     excluded: null,
                     objectsById: resources.Objects);
+                resources.MeshOrMaterialRejections = s_RejectionCounts[(int)CandidateRejection.MeshOrMaterial];
+                resources.RenderPoseRejections = s_RejectionCounts[(int)CandidateRejection.RenderPose];
+                resources.PickingPassRejections = s_RejectionCounts[(int)CandidateRejection.PickingPass];
                 if (s_DrawEntries.Count > 0)
                 {
                     RenderHoverFrame(
@@ -843,8 +852,10 @@ namespace Omni.Editor.Overlay
             int candidateCount = frame.Objects.Count - 1;
             if (candidateCount <= 0)
             {
-                return new PickResult(
-                    PickStatus.Miss, null, PickFailureStage.NoCandidates, 0, 0, 0);
+                return ResolveNoCandidateResult(
+                    frame.MeshOrMaterialRejections,
+                    frame.RenderPoseRejections,
+                    frame.PickingPassRejections);
             }
 
             int x = Mathf.FloorToInt(pixelPosition.x);

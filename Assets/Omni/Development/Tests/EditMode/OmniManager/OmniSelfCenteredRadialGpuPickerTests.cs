@@ -533,6 +533,47 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
+        /// ホバーも、候補が 0 件で内部の理由（ここではメッシュが無い）の棄却があれば、
+        /// 確定の空クリック（Miss）にせず Unavailable にします。判定用のフレームは再利用されるので、
+        /// 棄却の有無がフレームに残っていないと、2 回目以降の判定で Miss に戻ります。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator HoverFrame_NoCandidatesWithInternalRejection_IsUnavailableNotMiss()
+        {
+            using var fixture = new HoverFixture();
+            yield return fixture.Prepare();
+            MeshFilter filter = fixture.Cube.GetComponent<MeshFilter>();
+            Mesh mesh = filter.sharedMesh;
+            try
+            {
+                filter.sharedMesh = null;
+                OmniSelfCenteredRadialGpuPicker.NotifySceneChangedForTesting();
+                for (int frame = 0; frame < 3; frame++)
+                {
+                    fixture.View.Repaint();
+                    yield return null;
+                }
+
+                OmniPointerSurfaceStatus first = OmniPointerSurfaceResolver.TryResolveHoverTarget(
+                    fixture.View, fixture.State, fixture.Center, out GameObject target);
+                // 2 回目は、作り済みのフレームを再利用します。
+                OmniPointerSurfaceStatus second = OmniPointerSurfaceResolver.TryResolveHoverTarget(
+                    fixture.View, fixture.State, fixture.Center + new Vector2(1.0f, 1.0f), out _);
+                string diagnostic = OmniSelfCenteredRadialGpuPicker.LastCandidateDiagnostic;
+
+                Assert.That(target, Is.Null);
+                Assert.That(first, Is.EqualTo(OmniPointerSurfaceStatus.Unavailable), diagnostic);
+                Assert.That(second, Is.EqualTo(OmniPointerSurfaceStatus.Unavailable),
+                    "再利用したフレームでも、内部の棄却を空クリックにしてはいけません。");
+            }
+            finally
+            {
+                filter.sharedMesh = mesh;
+                OmniSelfCenteredRadialGpuPicker.NotifySceneChangedForTesting();
+            }
+        }
+
+        /// <summary>
         /// ホバー輪郭用マスクは対象単体だけを描きます。手前に別の物体があっても、遮蔽された画素まで
         /// 対象IDで埋まる（遮蔽の境界が輪郭にならない）ことと、状態が同じ間は描き直さないことを固定します。
         /// </summary>
