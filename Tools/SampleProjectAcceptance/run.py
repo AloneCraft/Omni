@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import time
+import xml.etree.ElementTree as ET
 
 REPO = Path(__file__).resolve().parents[2]
 SAMPLES = Path(r"G:\Unity\6.6\SampleProjects")
@@ -221,15 +222,69 @@ class MemoryPrerequisiteError(RuntimeError):
     """The system-wide memory limit was exceeded immediately before launch."""
 
 
-def unity(run, name, project, step, method=None, extra=(), *, temp_root=None, editor=None):
+class StaleReceiptError(RuntimeError):
+    """受領書が、今回の引数と入力で実行したものだと確かめられない。"""
+
+
+def request_identity(args, project, inputs):
+    """1回の実行の指紋。Unity へ渡す引数と、その実行が読む入力ファイルの内容から作る。"""
+    files = {Path(path).relative_to(project).as_posix(): sha(path) for path in inputs}
+    text = json.dumps({'args': args, 'inputs': files}, ensure_ascii=False, sort_keys=True)
+    return {'sha256': hashlib.sha256(text.encode('utf-8')).hexdigest(), 'inputs': files}
+
+
+def matching_receipt(receipt, request):
+    """指紋が同じ受領書だけを返す。違う、または指紋を持たない受領書は、上書きせずに止める。"""
+    if not receipt.exists():
+        return None
+    saved = json.loads(receipt.read_text(encoding='utf-8'))
+    recorded = saved.get('request') if isinstance(saved, dict) else None
+    if not isinstance(recorded, dict) or recorded.get('sha256') != request['sha256']:
+        raise StaleReceiptError(f'{receipt} was recorded for different arguments or inputs; use a new Run ID')
+    return saved
+
+
+def inspect_test_results(path):
+    """-testResults の XML から、実行した件数で判定する。0件や XML なしは合否を言えない。"""
+    path = Path(path)
+    result = {'path': str(path), 'outcome': 'Unavailable'}
+    try:
+        root = ET.parse(path).getroot()
+        total, passed, failed = (int(root.get(key, '0')) for key in ('total', 'passed', 'failed'))
+    except (OSError, ET.ParseError, ValueError) as error:
+        return {**result, 'reason': f'{type(error).__name__}: {error}'}
+    result.update(total=total, passed=passed, failed=failed)
+    if failed > 0:
+        result['outcome'] = 'Failed'
+    elif total <= 0 or passed <= 0:
+        result['reason'] = 'No test was executed'
+    elif root.get('result') != 'Passed':
+        result['reason'] = 'Result is not Passed although no test failed'
+    else:
+        result['outcome'] = 'Passed'
+    return result
+
+
+def execution_outcome(observations):
+    """要求した段の受領書と試験の結果から、Failed（1）・Unavailable（2）・Passed（0）を決める。"""
+    tests = [o['tests']['outcome'] for o in observations if o.get('tests')]
+    if any(o['process'] and o['process']['exitCode'] != 0 for o in observations) or 'Failed' in tests:
+        return 'Failed'
+    if any(o['process'] is None for o in observations) or 'Unavailable' in tests:
+        return 'Unavailable'
+    return 'Passed'
+
+
+def unity(run, name, project, step, method=None, extra=(), *, temp_root=None, editor=None, inputs=None):
+    """inputs を渡さない呼び出し（通しの段と accept.py）は、受領書があればそのまま返して再開する。
+
+    inputs を渡す呼び出し（--only-step）は、引数と入力の指紋が同じ受領書だけを再利用する。
+    """
     result = run / 'results' / name
     result.mkdir(parents=True, exist_ok=True)
     receipt = result / f'{step}.process.json'
-    if receipt.exists():
+    if inputs is None and receipt.exists():
         return json.loads(receipt.read_text(encoding='utf-8'))
-    load = memory_load()
-    if load >= 80:
-        raise MemoryPrerequisiteError(f'Memory prerequisite not met: {load}% >= 80%; no Unity started')
     log = result / f'{step}.log'
     args = [str(editor or default_editor()), '-batchmode', '-projectPath', str(project), '-logFile', str(log),
             '-job-worker-count', '4', '-background-job-worker-count', '2',
@@ -241,6 +296,15 @@ def unity(run, name, project, step, method=None, extra=(), *, temp_root=None, ed
     elif '-runTests' not in extra:
         args += ['-quit']
     args += list(extra)
+    request = None
+    if inputs is not None:
+        request = request_identity(args, project, inputs)
+        saved = matching_receipt(receipt, request)
+        if saved is not None:
+            return saved
+    load = memory_load()
+    if load >= 80:
+        raise MemoryPrerequisiteError(f'Memory prerequisite not met: {load}% >= 80%; no Unity started')
     print(f'START {name} {step} memory={load}%', flush=True)
     started = dt.datetime.now(dt.timezone.utc).isoformat()
     env = os.environ.copy()
@@ -271,6 +335,8 @@ def unity(run, name, project, step, method=None, extra=(), *, temp_root=None, ed
                'lastTundraSuccess': content.rfind('Tundra build success'),
                'lastCompileError': max([m.start() for m in re.finditer(r'error CS\d+', content)], default=-1),
                'args': args}
+    if request is not None:
+        summary['request'] = request
     write(receipt, summary)
     print(f'END {name} {step} exit={code} errorCS={len(errors)}', flush=True)
     return summary
@@ -391,6 +457,7 @@ def main():
         raise RuntimeError('The run package is immutable; use a new Run ID for a different archive')
     if not args.prepare_only and not package.exists() and args.stop_after != 'baseline':
         raise RuntimeError('Specify --package for the first run')
+    stale, test_results = {}, {}
     for name in args.samples:
         if args.only_step:
             project = prepare(run, name, args.work_root)
@@ -402,6 +469,9 @@ def main():
             imported = unity(run, name, project, 'import', extra=['-nographics'] if light else [])
             if imported['exitCode'] != 0 or imported['compileErrors']:
                 continue
+            # prepare() が毎回最新へ写し直すハーネスも、この段の入力に数える。
+            step_inputs = [project / 'Assets/OmniAcceptance/Editor/SampleAcceptance.cs',
+                           project / 'Assets/OmniAcceptance/SamplePlayerAcceptance.cs']
             if args.only_step in ['store-tests', 'vfx-tests']:
                 tests = project / 'Assets/OmniAcceptance/Tests/Editor'
                 tests.mkdir(parents=True, exist_ok=True)
@@ -411,10 +481,12 @@ def main():
                 write(tests / 'Omni.SampleAcceptance.Tests.asmdef', {'name': 'Omni.SampleAcceptance.Tests',
                     'references': ['Omni.Manager'], 'includePlatforms': ['Editor'],
                     'optionalUnityReferences': ['TestAssemblies']})
+                step_inputs += [tests / (fixture + '.cs'), tests / 'Omni.SampleAcceptance.Tests.asmdef']
+                test_results[name] = run / 'results' / name / (args.only_step + '.xml')
                 method = None
                 extra = ['-runTests', '-testPlatform', 'EditMode', '-assemblyNames', 'Omni.SampleAcceptance.Tests',
                          '-testFilter', 'Omni.Editor.Manager.Tests.' + fixture,
-                         '-testResults', str(run / 'results' / name / (args.only_step + '.xml'))]
+                         '-testResults', str(test_results[name])]
                 if args.only_step == 'store-tests':
                     extra += ['-nographics']
             else:
@@ -423,7 +495,13 @@ def main():
                 extra = ['-aiShader', args.ai_shader] if args.ai_shader else []
                 if light:
                     extra += ['-nographics']
-            outcome = unity(run, name, project, args.only_step, method, extra)
+            try:
+                outcome = unity(run, name, project, args.only_step, method, extra, inputs=step_inputs)
+            except StaleReceiptError as error:
+                # 前の実行の証跡を上書きしない。この段は今回実行していないので、判定不能として残す。
+                stale[name] = str(error)
+                print(f'STALE {name} {args.only_step}: {error}', flush=True)
+                continue
             if args.only_step == 'build' and outcome['exitCode'] == 0:
                 player(run, name, project, 'build')
         elif args.prepare_only:
@@ -440,17 +518,20 @@ def main():
             for step in required:
                 receipt = run / 'results' / name / f'{step}.process.json'
                 data = json.loads(receipt.read_text(encoding='utf-8')) if receipt.exists() else None
-                observations.append({'sample': name, 'step': step, 'process': data})
+                observation = {'sample': name, 'step': step, 'process': data}
+                if step == args.only_step and name in stale:
+                    observation.update(process=None, reason=stale[name])
+                elif step == args.only_step and name in test_results and data is not None:
+                    observation['tests'] = inspect_test_results(test_results[name])
+                observations.append(observation)
             if (args.stop_after == 'build' and not args.only_step) or args.only_step == 'build':
                 for step in (['build'] if args.only_step else ['baseline-build', 'build']):
                     receipt = run / 'results' / name / (step + '-player') / 'process.json'
                     data = json.loads(receipt.read_text(encoding='utf-8')) if receipt.exists() else None
                     observations.append({'sample': name, 'step': step + '-player', 'process': data})
-        failed = any(o['process'] and o['process']['exitCode'] != 0 for o in observations)
-        missing = any(o['process'] is None for o in observations)
-        write(run / 'execution.json', {'outcome': 'Failed' if failed else 'Unavailable' if missing else 'Passed',
-                                       'observations': observations})
-        return 1 if failed else 2 if missing else 0
+        outcome = execution_outcome(observations)
+        write(run / 'execution.json', {'outcome': outcome, 'observations': observations})
+        return {'Failed': 1, 'Unavailable': 2, 'Passed': 0}[outcome]
     return 0
 
 

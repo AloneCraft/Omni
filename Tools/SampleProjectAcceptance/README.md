@@ -44,6 +44,8 @@ Grass のサンプル工程は、標準復元の Scene と Asset を保存し、
 通常の個別サンプルのエラーは記録して次へ進みます。明示した先行サンプルの判定、または MemoryGuard や実行プロセスの隔離証跡など共通の前提が成立しない場合は後続を保留します。共通前提による停止は工程結果の `infrastructureFailure` と `notRun` に記録します。ブローカーがワーカーを取り消した場合は、`broker-result.json` の終端状態と、その工程の `corpus-execution.json` に残る最後の対象・未着手一覧を照合します。この一覧は当該実行の途中記録で、対象の合格や実行中を示しません。
 
 - `broker.json`はプロセス調停の結果、`execution.json`は要求した段階の実行結果、Scene別JSONは観測事実。未実行、0件、撮影失敗を合格に数えない。
+- `run.py`の終了コードは、Failedが1、Unavailableが2、Passedが0。`store-tests`と`vfx-tests`は`-testResults`のXMLも読む。Unityが0で終わっても、XMLが無い、または実行した試験が0件ならUnavailableとし、結果を`execution.json`の`tests`に残す。
+- `-OnlyStep`の受領書（`<step>.process.json`）には、Unityへ渡した引数と入力（複製へ写したハーネスと試験のファイル）の指紋を`request`として残す。同じRunで同じ段をもう一度呼ぶと、指紋が同じときだけ受領書を再利用する。指紋が違う、または指紋の無い受領書があるときは、Unityを起動せず、前の証跡も上書きせずにUnavailable（終了コード2）で終わるので、新しいRun IDで実行する。通しの段（baseline〜reenter）の再開は従来どおり、受領書があればその段を飛ばす。
 - Standardへの切替と、パッケージの削除やプロジェクトのリセットを同じ操作と見なさない。ここでは製品の公開切替APIを使う。
 - Editor画像と背景実行のWindows Player画像は、URPの`RenderPipeline.SubmitRenderRequest`（`StandardRequest`、描画先はRenderTexture）で撮る。Camera.Renderの直接呼出しは使わない（2026-11-02）。Playerは実行中のCameraへ4秒間frameごとに描画要求を出してから撮る。描画要求に対応しないCameraはUnavailableとして記録する。空の画像は受入不能と記録する。実OS入力や可視ウィンドウの操作試験の代用とはしない。Editor batchmodeのVFX画像だけでVFXを受け入れない。
 - 画像比較の数値は差を探すための観測で、意図した物体が描画された証明ではない。対象画素と同じ条件の参照画像を確認する。

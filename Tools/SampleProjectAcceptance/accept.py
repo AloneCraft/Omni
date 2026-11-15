@@ -700,7 +700,7 @@ def identity(config, profile, args, sources, requested, trees=None):
     }
 
 
-def evaluate(report, requested, run_stage, save):
+def evaluate(report, requested, run_stage, save, record=None):
     for stage in STAGES:
         if stage not in requested:
             continue
@@ -712,6 +712,9 @@ def evaluate(report, requested, run_stage, save):
         except Exception as error:
             report["stages"][stage] = {"status": "Failed", "reason": f"{type(error).__name__}: {error}"}
         report["stages"][stage].update(started=started, ended=datetime.now(timezone.utc).isoformat())
+        if record is not None:
+            # report.json のこの段は再開で上書きされる。上書きの前の結果を、追記だけの履歴へ先に残す。
+            record(stage, report["stages"][stage])
         save()
         status = report["stages"][stage]["status"]
         if status != "Passed":
@@ -1136,6 +1139,18 @@ class Execution:
         return {"status": "Passed", "evidence": str(run), "sha256": digest_tree(run)}
 
 
+def representative_attempts(run, name):
+    """evaluate() の record。代表の段（environment・shaders・render）も、代表サンプルの試行として同じ履歴へ残す。
+
+    samples と player は sample_stage がサンプルごとに残すので、ここでは残さない。
+    """
+    def record(stage, entry):
+        if stage not in ("samples", "player"):
+            record_sample_attempt(run, stage, name, entry["status"], entry.get("reason", ""),
+                                  entry.get("evidence", ""))
+    return record
+
+
 def record_sample_attempt(run, stage, name, outcome, reason, evidence):
     """Append-only history, written after every sample, so a later pass cannot hide an earlier failure."""
     path = Path(run) / "sample-attempts.json"
@@ -1275,7 +1290,8 @@ def worker(config, profile, args, sources, names, run):
                 for name in names:
                     load_sample_checkpoint(run, stage, name, execution.temp)
         selected = selected_stages(args.full, bool(names), args.stop_after, args.with_player)
-        return evaluate(report, selected, leased(lease, execution.stage), lambda: harness.write(report_path, report))
+        return evaluate(report, selected, leased(lease, execution.stage), lambda: harness.write(report_path, report),
+                        representative_attempts(run, profile["representative"]))
 
 
 def main():

@@ -10,7 +10,8 @@
   },
   "runs": ["同じ候補 SHA で流した他の Run（D や中断した F）をすべて列挙する"],
   "classifiedFailures": [
-    {"run": "<Run ID>", "sample": "<sample>", "stage": "samples|player", "kind": "environment|harness",
+    {"run": "<Run ID>", "sample": "<sample。代表の工程は代表サンプルの名前>",
+     "stage": "environment|shaders|render|samples|player", "kind": "environment|harness",
      "reason": "製品の不具合ではない根拠"}
   ],
   "manual": {

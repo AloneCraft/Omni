@@ -192,6 +192,26 @@ class StageTests(unittest.TestCase):
         self.assertEqual(self.report["stages"]["samples"]["status"], "Unavailable")
         self.assertEqual(self.report["stages"]["player"]["status"], "NotRun")
 
+    def test_representative_attempts_are_appended_before_a_resume_overwrites_them(self):
+        with tempfile.TemporaryDirectory() as folder:
+            record = accept.representative_attempts(Path(folder), "grass")
+            self.assertEqual(self.run_stages_recorded("shaders", record), 1)
+            self.assertEqual(self.run_stages_recorded(None, record), 0)  # 再開。report は全て Passed になる。
+            history = [(row["stage"], row["sample"], row["outcome"])
+                       for row in accept.read(Path(folder) / "sample-attempts.json")]
+            self.assertEqual(history, [("environment", "grass", "Passed"), ("shaders", "grass", "Failed"),
+                                       ("shaders", "grass", "Passed"), ("render", "grass", "Passed")])
+            self.assertIn("representative regression",
+                          accept.read(Path(folder) / "sample-attempts.json")[1]["reason"])
+
+    def run_stages_recorded(self, failure, record):
+        def run_stage(stage):
+            if stage == failure:
+                raise RuntimeError("representative regression")
+            return {"status": "Passed"}
+
+        return accept.evaluate(self.report, accept.STAGES, run_stage, lambda: None, record)
+
     def test_lost_memory_protection_still_exits_as_failed(self):
         lease = accept.ActivityLease()
         lease.lost = "TimeoutExpired"
@@ -999,6 +1019,114 @@ class BrokerIsolationTests(unittest.TestCase):
         for missing_start in (None, 0, True):
             with self.subTest(process_start=missing_start), self.assertRaises(RuntimeError):
                 accept.verify_unity_isolation(receipt, 123, job, missing_start)
+
+
+class OnlyStepReceiptTests(unittest.TestCase):
+    """run.py --only-step: 前回の受領書を、引数と入力が同じときだけ再利用する（Unity は起動しない）。"""
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.root = Path(self.folder.name)
+        self.project = self.root / "project"
+        self.fixture = self.project / "Assets/OmniAcceptance/Tests/Editor/StoreTests.cs"
+        self.fixture.parent.mkdir(parents=True)
+        self.fixture.write_text("// first", encoding="utf-8")
+        self.extra = ["-runTests", "-testFilter", "Omni.Editor.Manager.Tests.StoreTests"]
+        self.receipt = self.root / "results/base/store-tests.process.json"
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def unity(self, extra=None, inputs="fixture"):
+        """Unity を起動しようとしたら AssertionError にする。"""
+        inputs = [self.fixture] if inputs == "fixture" else inputs
+        with mock.patch.object(run.subprocess, "Popen", side_effect=AssertionError("Unity started")), \
+                mock.patch.object(run, "memory_load", return_value=10):
+            return run.unity(self.root, "base", self.project, "store-tests", None, extra or self.extra,
+                             editor=self.root / "Unity.exe", temp_root=self.root / "temp", inputs=inputs)
+
+    def record(self, extra=None):
+        """今の引数と入力で実行が終わったときの受領書を置く。"""
+        args = self.started_arguments(extra)
+        run.write(self.receipt, {"exitCode": 0, "compileErrors": [], "args": args,
+                                 "request": run.request_identity(args, self.project, [self.fixture])})
+
+    def started_arguments(self, extra=None):
+        with mock.patch.object(run.subprocess, "Popen", side_effect=AssertionError("Unity started")) as popen, \
+                mock.patch.object(run, "memory_load", return_value=10), self.assertRaises(AssertionError):
+            run.unity(self.root, "base", self.project, "store-tests", None, extra or self.extra,
+                      editor=self.root / "Unity.exe", temp_root=self.root / "temp", inputs=[self.fixture])
+        return popen.call_args.args[0]
+
+    def test_same_arguments_and_inputs_reuse_the_receipt(self):
+        self.record()
+        self.assertEqual(self.unity()["exitCode"], 0)
+
+    def test_changed_arguments_do_not_reuse_the_receipt(self):
+        self.record()
+        before = self.receipt.read_bytes()
+        with self.assertRaisesRegex(run.StaleReceiptError, "new Run ID"):
+            self.unity(self.extra[:2] + ["Omni.Editor.Manager.Tests.Other"])
+        self.assertEqual(self.receipt.read_bytes(), before)  # 前の証跡は上書きしない
+
+    def test_changed_input_file_does_not_reuse_the_receipt(self):
+        self.record()
+        self.fixture.write_text("// second", encoding="utf-8")
+        with self.assertRaisesRegex(run.StaleReceiptError, "new Run ID"):
+            self.unity()
+
+    def test_receipt_without_a_fingerprint_is_not_reused_by_only_step(self):
+        run.write(self.receipt, {"exitCode": 0, "compileErrors": [], "args": ["old"]})
+        with self.assertRaises(run.StaleReceiptError):
+            self.unity()
+
+    def test_pipeline_resume_still_returns_the_saved_receipt(self):
+        # 通しの段（baseline〜reenter）と accept.py は inputs を渡さない。受領書があれば起動せずに返す。
+        saved = {"exitCode": 1, "compileErrors": [], "args": ["old"]}
+        run.write(self.receipt, saved)
+        self.assertEqual(self.unity(["-different"], inputs=None), saved)
+
+    def test_a_new_only_step_receipt_carries_its_fingerprint(self):
+        process = mock.Mock(pid=1, _handle=0)
+        process.wait.return_value = 0
+        with mock.patch.object(run.subprocess, "Popen", return_value=process), \
+                mock.patch.object(run, "memory_load", return_value=10), \
+                mock.patch.object(run, "process_start_filetime", return_value=1):
+            first = run.unity(self.root, "base", self.project, "store-tests", None, self.extra,
+                              editor=self.root / "Unity.exe", temp_root=self.root / "temp", inputs=[self.fixture])
+        self.assertEqual(first["request"]["inputs"],
+                         {"Assets/OmniAcceptance/Tests/Editor/StoreTests.cs": run.sha(self.fixture)})
+        self.assertEqual(self.unity(), first)  # 同じ要求は、起動せずに再利用する
+
+    def write_xml(self, attributes):
+        path = self.root / "store-tests.xml"
+        path.write_text(f"<test-run {attributes}></test-run>", encoding="utf-8")
+        return path
+
+    def test_test_results_are_judged_by_executed_count(self):
+        cases = [('total="0" passed="0" failed="0" result="Passed"', "Unavailable"),
+                 ('total="3" passed="0" failed="0" skipped="3" result="Skipped"', "Unavailable"),
+                 ('total="3" passed="3" failed="0" result="Passed"', "Passed"),
+                 ('total="3" passed="2" failed="1" result="Failed"', "Failed")]
+        for attributes, expected in cases:
+            with self.subTest(attributes):
+                self.assertEqual(run.inspect_test_results(self.write_xml(attributes))["outcome"], expected)
+        self.assertEqual(run.inspect_test_results(self.root / "missing.xml")["outcome"], "Unavailable")
+
+    def test_clean_exit_with_no_executed_test_is_unavailable(self):
+        clean = {"exitCode": 0}
+        empty = run.inspect_test_results(self.write_xml('total="0" passed="0" failed="0" result="Passed"'))
+        ran = run.inspect_test_results(self.write_xml('total="3" passed="3" failed="0" result="Passed"'))
+        imported = {"sample": "base", "step": "import", "process": clean}
+        step = {"sample": "base", "step": "store-tests", "process": clean}
+        self.assertEqual(run.execution_outcome([imported, {**step, "tests": empty}]), "Unavailable")
+        self.assertEqual(run.execution_outcome([imported, {**step, "tests": ran}]), "Passed")
+        self.assertEqual(run.execution_outcome([imported, {**step, "process": {"exitCode": 2}, "tests": empty}]),
+                         "Failed")
+        # 試験でない段の判定は変えない。
+        self.assertEqual(run.execution_outcome([imported, step]), "Passed")
+        self.assertEqual(run.execution_outcome([imported, {**step, "process": None}]), "Unavailable")
+        self.assertEqual(run.execution_outcome([imported, {**step, "process": {"exitCode": 1}}]), "Failed")
 
 
 class BrokerResultTests(unittest.TestCase):

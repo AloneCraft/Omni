@@ -303,6 +303,31 @@ class VerdictTests(unittest.TestCase):
         self.fixture.scope["classifiedFailures"][0]["kind"] = "product"
         self.assertIn("R5", self.failed(self.fixture.judge()))
 
+    def test_representative_failure_before_a_resumed_pass_must_be_classified(self):
+        # render が一度 Failed になり、同じ Run の再開で Passed になる。report.json には Passed だけが残る。
+        run, sample = self.fixture.run, RELEASE_ENVIRONMENT["representative"]
+        report = accept.read(run / "report.json")
+        passed = report["stages"]["render"]
+        report["stages"]["render"] = {"status": "NotRun"}
+        outcomes = iter([{"status": "Failed", "reason": "Representative render failed"}, passed])
+
+        def worker():
+            return accept.evaluate(report, ("render",), lambda stage: next(outcomes),
+                                   lambda: write(run / "report.json", report),
+                                   accept.representative_attempts(run, sample))
+
+        self.assertEqual([worker(), worker()], [1, 0])
+        self.assertEqual(accept.read(run / "report.json")["stages"]["render"]["status"], "Passed")
+        result = self.fixture.judge()
+        self.assertIn("R5", self.failed(result))
+        self.assertEqual([(a["run"], a["stage"], a["sample"], a["outcome"]) for a in result["failedAttempts"]],
+                         [("formal", "render", sample, "Failed")])
+        self.fixture.scope["classifiedFailures"] = [{"run": "formal", "sample": sample, "stage": "render",
+                                                     "kind": "harness", "reason": "capture script bug"}]
+        self.assertTrue(self.fixture.judge()["releasable"])
+        self.fixture.scope["classifiedFailures"][0]["kind"] = "product"
+        self.assertIn("R5", self.failed(self.fixture.judge()))
+
     def test_changed_evidence_fails(self):
         (self.fixture.run / "render-1" / "results/grass/render.json").write_text("{\"x\":1}", encoding="utf-8")
         self.assertIn("R4", self.failed(self.fixture.judge()))
