@@ -1,6 +1,6 @@
 # SampleProjects の配布パッケージ受入
 
-元の `SampleProjects/<name>` と既存の `omni_*` を変更せず、実際のtgzを専用プロジェクトへ導入する。Unity 6000.6.6f1、URP 17.6.0を使う。Shaderの機械判定と、実描画の確認は別の結果である。
+元の `SampleProjects/<name>` と既存の `omni_*` を変更せず、実際のtgzを専用プロジェクトへ導入する。Unity 6000.6.8f1（`ProjectSettings/ProjectVersion.txt` が正本で、`run.py`直接実行の既定Editorもここから導く）、URP 17.6.0を使う。Shaderの機械判定と、実描画の確認は別の結果である。
 
 これは固定環境の受入harnessである。`G:/Unity/6.3/SampleProjects` の全入力・版別リハーサルの対象範囲と実行入口は、そのフォルダーの台帳・現行設計・版別adapterに従う。このharnessの既定12件や環境の正規化を、全入力や異なるUnity/URP版の受入へ読み替えない。
 

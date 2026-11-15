@@ -20,7 +20,18 @@ import time
 
 REPO = Path(__file__).resolve().parents[2]
 SAMPLES = Path(r"G:\Unity\6.6\SampleProjects")
-UNITY = Path(r"C:\Program Files\Unity\Hub\Editor\6000.6.6f1\Editor\Unity.exe")
+def unity_version():
+    """prepare() が複製へ写す ProjectSettings/ProjectVersion.txt を、実行する Editor の版の唯一の出どころにする。"""
+    text = (REPO / 'ProjectSettings/ProjectVersion.txt').read_text(encoding='utf-8-sig')
+    match = re.search(r'^m_EditorVersion:\s*(\S+)', text, re.M)
+    if not match:
+        raise RuntimeError('ProjectVersion.txt has no m_EditorVersion')
+    return match.group(1)
+
+
+def default_editor():
+    # import時には読まない（凍結runtimeはREPOを持たず、editor=を明示して呼ぶため）。
+    return Path(r"C:\Program Files\Unity\Hub\Editor") / unity_version() / 'Editor' / 'Unity.exe'
 NAMES = ['outline', 'base', 'urp', 'shadergraph', 'vfx', 'ecs', 'water',
          'shadingrate', 'toon', 'mml', 'fantasy', 'BoatAttack']
 
@@ -201,7 +212,7 @@ def prepare(run, name, work_root=None):
     # harness owns scene enumeration and does not inherit their substring exclusions.
     normalization = normalize_owned_sample(project, run, name)
     write(marker, {'source': str(source), 'sourceManifest': before,
-                   'alignedManifest': manifest['dependencies'], 'unity': '6000.6.6f1',
+                   'alignedManifest': manifest['dependencies'], 'unity': unity_version(),
                    'archivedEmbeddedPackages': embedded, 'sourceNormalization': normalization})
     return project
 
@@ -220,7 +231,7 @@ def unity(run, name, project, step, method=None, extra=(), *, temp_root=None, ed
     if load >= 80:
         raise MemoryPrerequisiteError(f'Memory prerequisite not met: {load}% >= 80%; no Unity started')
     log = result / f'{step}.log'
-    args = [str(editor or UNITY), '-batchmode', '-projectPath', str(project), '-logFile', str(log),
+    args = [str(editor or default_editor()), '-batchmode', '-projectPath', str(project), '-logFile', str(log),
             '-job-worker-count', '4', '-background-job-worker-count', '2',
             '-acceptanceOutput', str(result), '-acceptanceStep', step]
     if '-nographics' not in extra:
