@@ -93,6 +93,9 @@ namespace Omni.BatchRendering
                 m_State == (int)RadialBatchBackendState.Faulted)
                 return default;
 
+            // 出力メモリはUnityへ渡すまでこのメソッドが所有する。渡す前に例外が出たら、catchで解放する。
+            OutputAllocation allocation = default;
+            bool allocationHandedToUnity = false;
             try
             {
                 System.Threading.Interlocked.Increment(
@@ -225,12 +228,14 @@ namespace Omni.BatchRendering
                     return default;
                 }
 
-                OutputAllocation allocation = AllocateOutput(
+                allocation = AllocateOutput(
                     visibleCount,
                     commandCount);
                 if (!allocation.IsCreated)
                 {
                     allocation.Dispose();
+                    // 解放済みなので、後続の例外でcatchが二重に解放しないよう空にする。
+                    allocation = default;
                     EnterFatalFault("Culling output allocation failed.");
                     *outputCommands = default;
                     return default;
@@ -258,10 +263,13 @@ namespace Omni.BatchRendering
                     instanceSortingPositions = allocation.SortingPositions,
                     instanceSortingPositionFloatCount = actualVisibleCount * 3
                 };
+                allocationHandedToUnity = true;
                 return default;
             }
             catch (Exception exception)
             {
+                if (!allocationHandedToUnity)
+                    allocation.Dispose();
                 *outputCommands = default;
                 EnterFatalFault(exception.Message);
                 return default;
