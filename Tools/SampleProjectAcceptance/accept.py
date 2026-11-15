@@ -713,8 +713,10 @@ def evaluate(report, requested, run_stage, save):
             report["stages"][stage] = {"status": "Failed", "reason": f"{type(error).__name__}: {error}"}
         report["stages"][stage].update(started=started, ended=datetime.now(timezone.utc).isoformat())
         save()
-        if report["stages"][stage]["status"] != "Passed":
-            return 1
+        status = report["stages"][stage]["status"]
+        if status != "Passed":
+            # Docs/Verification.md: Failed=1, Unavailable=2. Later stages stay NotRun either way.
+            return 2 if status == "Unavailable" else 1
     return 0
 
 
@@ -1083,7 +1085,8 @@ class Execution:
                     manifest = proof / "sample-evidence.json"
                     sample_proof = Path(read(manifest)[name]) if manifest.is_file() else proof / "results" / name
                     outcome, reason = self.player_sample(run, name, sample_proof)
-                    if outcome == "Unavailable" and name == "grass":
+                    if outcome == "Unavailable":
+                        # Missing receipts or captures are not a product failure; keep the reason.
                         unavailable_visual[name] = {"outcome": outcome, "reason": reason}
                     elif outcome != "Passed":
                         raise RuntimeError(f"Player evidence is {outcome} ({reason}): {run / 'results' / name}")

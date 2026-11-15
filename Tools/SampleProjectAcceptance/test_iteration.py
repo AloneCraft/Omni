@@ -51,6 +51,33 @@ class TimingTests(unittest.TestCase):
             path.write_text('<test-run total="1" result="Passed" failed="0"/>')
             self.assertEqual("Unavailable", workflow.plan_issue(issue, root)["steps"]["reproduction"]["status"])
 
+    def test_reproduction_rejects_empty_runs_and_aborted_processes(self):
+        # Docs/Verification.md: 0 件の実行と前提が崩れた観測は Unavailable で、再現の証拠にしない。
+        unavailable = {
+            "empty.xml": '<test-run total="0" passed="0" failed="0" result="Failed"/>',
+            "skipped.xml": '<test-run total="2" passed="0" failed="0" skipped="2" result="Skipped"/>',
+            "inconclusive.xml": '<test-run total="1" passed="0" failed="0" inconclusive="1" result="Inconclusive"/>',
+            "crash.process.json": '{"exitCode": 1, "compileErrors": []}',
+            "compile.process.json": '{"exitCode": 0, "compileErrors": ["Assets/A.cs(1,1): error CS1002"]}',
+            "passed-after-crash.json": '{"exitCode": 3, "outcome": "Passed"}',
+        }
+        failed = {
+            "failed.xml": '<test-run total="2" passed="1" failed="1" result="Failed"/>',
+            "verdict.json": '{"exitCode": 1, "compileErrors": [], "outcome": "Failed"}',
+        }
+        with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as folder:
+            root = Path(folder)
+            for cases, expected_status, expected_step in ((unavailable, "Unavailable", "Unavailable"),
+                                                          (failed, "Failed", "Passed")):
+                for name, text in cases.items():
+                    with self.subTest(name=name):
+                        path = root / name
+                        path.write_text(text, encoding="utf-8")
+                        self.assertEqual(expected_status, workflow.evidence(path)["status"])
+                        ref = {"path": name, "sha256": workflow.evidence(path)["sha256"], "expected": "Failed"}
+                        plan = workflow.plan_issue({"id": "repro", "evidence": {"reproduction": [ref]}}, root)
+                        self.assertEqual(expected_step, plan["steps"]["reproduction"]["status"])
+
     def test_conflicting_restoration_is_failed(self):
         with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as folder:
             path = Path(folder) / "restoration.json"

@@ -50,17 +50,29 @@ def evidence(path):
         if path.suffix == ".xml":
             data = ET.parse(path).getroot()
             count = int(data.get("total", data.get("testcasecount", "0")))
-            result.update(count=count, status="Passed" if count > 0 and data.get("result") == "Passed"
-                          and int(data.get("failed", "0")) == 0 else "Failed")
+            passed, failed = int(data.get("passed", "0")), int(data.get("failed", "0"))
+            result["count"] = count
+            # A run with no executed test (empty, all skipped or inconclusive) is not a verdict either way.
+            if count <= 0 or passed + failed == 0:
+                result["reason"] = "No test passed or failed"
+            elif failed > 0:
+                result["status"] = "Failed"
+            elif data.get("result") == "Passed":
+                result["status"] = "Passed"
+            else:
+                result["reason"] = "Result is not Passed although no test failed"
         elif path.suffix == ".json":
             data = read(path)
             status = data.get("outcome", data.get("status"))
             # Arbitrary successful experiment JSON is not a formal package acceptance.
             result["status"] = status if status in ("Passed", "Failed", "NotRun", "Unavailable") else "Unavailable"
-            if "exitCode" in data:
-                result["status"] = "Failed" if data["exitCode"] != 0 or data.get("compileErrors") else "Unavailable"
-            elif isinstance(data.get("passed"), bool):
+            if isinstance(data.get("passed"), bool):
                 result["status"] = "Passed" if data["passed"] and not data.get("failure") and not data.get("errors") else "Failed"
+            # A process receipt (run.py *.process.json) carries no product verdict; an abnormal exit
+            # or compile error only means the observation's premise broke, never a reproduced failure.
+            if "exitCode" in data and (data["exitCode"] != 0 or data.get("compileErrors")):
+                if result["status"] != "Failed":
+                    result.update(status="Unavailable", reason="Process ended abnormally without a product failure verdict")
             restore_keys = ("sourceRestored", "sampleRestored", "packageRestored", "generatedAbsent", "candidateFilesRemoved")
             if path.name == "restoration.json":
                 checks = [data[key] for key in restore_keys if key in data]

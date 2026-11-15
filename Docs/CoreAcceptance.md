@@ -17,7 +17,7 @@
 ./Tools/Invoke-OmniAcceptance.ps1 -Profile OmniRelease -Config <ホストJSON> -RunId <ID> -Sha256 <SHA> -Full -PlanOnly
 ```
 
-issueの証拠は `{ "path": "...", "sha256": "..." }` のリストを `evidence` に登録する。工程は `reproduction, regression, product, package, ordinary, restoration, render, player`。再現時に不合格を期待する証拠だけ `expected: Failed` を指定できる。製品・package工程には対応する `productSha256`／`packageSha256` も記録する。これらは残作業を決める索引であり、正式受入は元の全工程を必要とする。異なるscopeや未完了区間の比較では10倍達成を判定しない。
+issueの証拠は `{ "path": "...", "sha256": "..." }` のリストを `evidence` に登録する。工程は `reproduction, regression, product, package, ordinary, restoration, render, player`。再現時に不合格を期待する証拠だけ `expected: Failed` を指定できる。Failed と読むのは `failed` が1以上の結果 XML と、製品の判定（`outcome`／`status`／`passed`）が不合格の JSON だけである。0件・全件 Skip／Inconclusive の XML と、製品の判定が無く終了コードが0以外またはコンパイルエラーのある `*.process.json` は Unavailable とし、再現の証拠にしない。製品・package工程には対応する `productSha256`／`packageSha256` も記録する。これらは残作業を決める索引であり、正式受入は元の全工程を必要とする。異なるscopeや未完了区間の比較では10倍達成を判定しない。
 
 同一Runの `-Resume` は合格済みsamples/playerをサンプル単位で再利用する。`sample-progress.json`、証拠ディレクトリ、Playerへ渡すAssets/Packages/ProjectSettingsを照合する。証拠・入力変更時は停止し、失敗項目には新しいattemptを作る。旧形式Runは従来通り実行する。候補や環境、入力、ハーネスが異なる場合は新Runが必要。
 
@@ -81,7 +81,7 @@ $sha = (Get-FileHash -Algorithm SHA256 F:\OmniDistribution\Omni-0.1.0.tgz).Hash
 
 `-Samples` と `-Full` を省くと工程3まで実行する。`-StopAfter shaders` のように指定するとその工程までで止まり、残りは `NotRun` とする。再開時は同じ候補と対象範囲で `-Resume` を指定し、`-StopAfter` を後の工程に変更または省略できる。指定工程が選択範囲外の場合は拒否する。`player` まで実行するには `-Full` が必要である。ただし `-Samples base,grass,outline -WithPlayer` のように指定すると、その集合だけで Player まで進む先行確認になる。これはリリースの証拠にはならない（正式な Player 受入は `-Full`）。`-StopAfter` は工程の選択であり、Unity の非干渉や GPU を使用しないことの保証ではない。現行の代表 Shader 工程も Direct3D を使うため、共有 BGO の描画経路が未受入の環境では実行しない。
 
-対象固有の失敗・判定不能は対象別に記録し、同じ工程内の独立した後続対象を続行する。共通の隔離・メモリ監視などの障害で後続の結果を信頼できない場合や、明示した先行 Gate が通らない場合は、理由と未実行対象を記録する。失敗した工程に依存する後続工程は `NotRun` として残る。結果の正本は `<results>/<RunId>/report.json` で、`sample-attempts.json` と工程別の `corpus-execution.json` を合わせて対象別の試行と中断範囲を照合する。`-Resume` は候補・Editor・URP 原本・コーパス入力・ランナー・ハーネス・選択サンプルの指紋と、合格済み工程の証跡ハッシュを照合する。失敗工程の再実行は新しい専用コピーを使う。入力を更新した場合は新しい Run ID を使う。
+対象固有の失敗・判定不能は対象別に記録し、同じ工程内の独立した後続対象を続行する。共通の隔離・メモリ監視などの障害で後続の結果を信頼できない場合や、明示した先行 Gate が通らない場合は、理由と未実行対象を記録する。失敗した工程に依存する後続工程は `NotRun` として残る。worker は最初に合格しなかった工程で止まり、その工程が Unavailable なら終了コード2、Failed なら1、選んだ工程が全て Passed なら0で終わる。Player 工程で受領記録や撮影が無い対象も、理由を残して Unavailable とする（メモリ監視が外れた工程は Failed）。ただし BGO は worker の0以外の終了コードを全て Failed（1）にまとめるため、入口 `Invoke-OmniAcceptance.ps1` の終了コードだけでは1と2を区別できない。判定は `report.json` の工程の `status` で確かめる。結果の正本は `<results>/<RunId>/report.json` で、`sample-attempts.json` と工程別の `corpus-execution.json` を合わせて対象別の試行と中断範囲を照合する。`-Resume` は候補・Editor・URP 原本・コーパス入力・ランナー・ハーネス・選択サンプルの指紋と、合格済み工程の証跡ハッシュを照合する。失敗工程の再実行は新しい専用コピーを使う。入力を更新した場合は新しい Run ID を使う。
 
 候補に対象環境の認定 Grass プロファイルが0件の場合、Grass は Editor 起動前に `NotRun` とし、`report.json` の `notRunReasons` と試行履歴に理由を記録する。独立した後続対象は続行するが、Grass を `-FirstSamples` に指定した場合は後続対象を保留する。Grass が未実行のサンプル工程は合格にならない。
 

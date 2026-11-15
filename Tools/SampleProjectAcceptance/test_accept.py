@@ -181,6 +181,39 @@ class StageTests(unittest.TestCase):
         self.assertEqual(self.called, ["environment"])
         self.assertEqual(self.report["stages"]["shaders"]["status"], "NotRun")
 
+    def test_unavailable_stage_exits_with_unavailable_code(self):
+        # Docs/Verification.md: Passed=0, Failed=1, Unavailable=2.
+        def run_stage(stage):
+            self.called.append(stage)
+            return {"status": "Unavailable" if stage == "samples" else "Passed", "reason": "prerequisite missing"}
+
+        self.assertEqual(accept.evaluate(self.report, accept.STAGES, run_stage, lambda: None), 2)
+        self.assertEqual(self.called, ["environment", "shaders", "render", "samples"])
+        self.assertEqual(self.report["stages"]["samples"]["status"], "Unavailable")
+        self.assertEqual(self.report["stages"]["player"]["status"], "NotRun")
+
+    def test_lost_memory_protection_still_exits_as_failed(self):
+        lease = accept.ActivityLease()
+        lease.lost = "TimeoutExpired"
+        guarded = accept.leased(lease, lambda stage: {"status": "Unavailable"})
+        self.assertEqual(accept.evaluate(self.report, ("environment",), guarded, lambda: None), 1)
+        self.assertEqual(self.report["stages"]["environment"]["status"], "Failed")
+
+    def test_player_unavailable_keeps_its_reason_instead_of_failing(self):
+        with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as folder:
+            root = Path(folder).resolve()
+            instance = object.__new__(accept.Execution)
+            instance.run = root / "run"; instance.run.mkdir()
+            instance.temp = root / "temp"; instance.temp.mkdir()
+            instance.names = ["terrain"]
+            accept.harness.write(instance.run / "report.json",
+                                 {"stages": {"samples": {"evidence": str(root / "samples")}}})
+            instance.player_sample = lambda run, name, proof: ("Unavailable", "Scene 0 capture is missing")
+            report = instance.sample_stage("player")
+            self.assertEqual(report["status"], "Unavailable")
+            self.assertEqual(report["visual"]["terrain"]["reason"], "Scene 0 capture is missing")
+            self.assertNotIn("failures", report)
+
     def test_omni_release_environment_requires_the_selected_urp_rule(self):
         def unique_properties(pairs):
             values = dict(pairs)
