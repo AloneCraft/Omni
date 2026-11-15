@@ -560,6 +560,18 @@ namespace Omni.BatchRendering
                 countJob);
         }
 
+        /// <summary>
+        /// 描画命令の flags。UnityはHasMotionを持つdrawだけをObject MotionVectors passで描くので、
+        /// 設定がObjectならHasMotionを付けます(Scene BRGのRadialSceneBatchBackendと同じ規則)。
+        /// filterSettings.motionModeだけではObjectのMotionVectors passを通りません。
+        /// </summary>
+        internal static BatchDrawCommandFlags DrawCommandFlags(MotionVectorGenerationMode motionMode)
+        {
+            return motionMode == MotionVectorGenerationMode.Object
+                ? BatchDrawCommandFlags.HasMotion
+                : BatchDrawCommandFlags.None;
+        }
+
         private JobHandle ScheduleDrawOutput(
             in BatchCullingContext cullingContext,
             BatchCullingOutput cullingOutput,
@@ -581,7 +593,7 @@ namespace Omni.BatchRendering
             {
                 allocation.DrawCommands[0] = new BatchDrawCommand
                 {
-                    flags = BatchDrawCommandFlags.None,
+                    flags = DrawCommandFlags(m_Configuration.MotionMode),
                     batchID = resources.BatchId,
                     materialID = m_MaterialId,
                     meshID = m_MeshId,
