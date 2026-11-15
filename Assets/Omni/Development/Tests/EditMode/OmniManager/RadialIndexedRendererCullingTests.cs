@@ -274,6 +274,76 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(after - before, Is.Zero);
         }
 
+        /// <summary>
+        /// 透明のMeshやLocal ParticleのRendererを作っては壊しても、一時的なworld Boundsの記録が
+        /// 増え続けないこと。dirty時の掃除（RestoreMissing）が、壊れたRendererの記録を捨てます。
+        /// </summary>
+        [Test]
+        public void RestoreMissing_DestroyedTransientWorldRenderers_DropsTheirRecords()
+        {
+            Scene scene = this.CreatePreviewScene();
+            MeshRenderer kept = this.CreateRenderer(scene, "Transient Kept");
+            var active = new HashSet<Renderer> { kept };
+            Bounds transientBounds = new(new Vector3(0.0f, 0.0f, 10.0f), Vector3.one * 20.0f);
+            Assert.That(RadialRendererBoundsRegistry.TransientWorldRecordCount, Is.Zero);
+
+            for (int index = 0; index < 4; index++)
+            {
+                MeshRenderer transient = this.CreateRenderer(scene, "Transient Destroyed " + index);
+                Assert.That(
+                    RadialRendererBoundsRegistry.TryApplyTransientWorld(transient, in transientBounds),
+                    Is.True);
+                // 偶数番は描画の終わりの復元を済ませてから、奇数番は適用中のまま壊します。
+                if ((index & 1) == 0)
+                {
+                    RadialRendererBoundsRegistry.RestoreAllTransientWorldBounds();
+                }
+
+                UnityEngine.Object.DestroyImmediate(transient.gameObject);
+            }
+
+            Assert.That(RadialRendererBoundsRegistry.TransientWorldRecordCount, Is.EqualTo(4),
+                "前提: 壊す前に、一時的なworld Boundsの記録が作られている必要があります。");
+
+            RadialRendererBoundsRegistry.RestoreMissing(active);
+
+            Assert.That(RadialRendererBoundsRegistry.TransientWorldRecordCount, Is.Zero,
+                "壊れたRendererの一時的なworld Boundsの記録が残っています。");
+            Assert.DoesNotThrow(RadialRendererBoundsRegistry.RestoreAllTransientWorldBounds);
+        }
+
+        /// <summary>
+        /// 集めた集合から外れた（生きている）Rendererは、適用中の一時的なworld Boundsを元へ戻してから
+        /// 記録を捨てます。集合に残るRendererの適用中の値と記録は触りません。
+        /// </summary>
+        [Test]
+        public void RestoreMissing_TransientWorldRendererOutsideActiveSet_RestoresBoundsAndDropsRecord()
+        {
+            Scene scene = this.CreatePreviewScene();
+            MeshRenderer kept = this.CreateRenderer(scene, "Transient Kept");
+            MeshRenderer missing = this.CreateRenderer(scene, "Transient Missing");
+            Bounds keptOriginal = kept.bounds;
+            Bounds missingOriginal = missing.bounds;
+            Bounds transientBounds = new(new Vector3(0.0f, 0.0f, 10.0f), Vector3.one * 20.0f);
+            Assert.That(
+                RadialRendererBoundsRegistry.TryApplyTransientWorld(kept, in transientBounds), Is.True);
+            Assert.That(
+                RadialRendererBoundsRegistry.TryApplyTransientWorld(missing, in transientBounds), Is.True);
+            Bounds keptApplied = kept.bounds;
+            Assert.That(keptApplied, Is.Not.EqualTo(keptOriginal));
+            Assert.That(missing.bounds, Is.Not.EqualTo(missingOriginal));
+
+            RadialRendererBoundsRegistry.RestoreMissing(new HashSet<Renderer> { kept });
+
+            Assert.That(missing.bounds, Is.EqualTo(missingOriginal),
+                "集合から外れたRendererへ、一時的なworld Boundsを残してはいけません。");
+            Assert.That(kept.bounds, Is.EqualTo(keptApplied));
+            Assert.That(RadialRendererBoundsRegistry.TransientWorldRecordCount, Is.EqualTo(1));
+
+            RadialRendererBoundsRegistry.RestoreAllTransientWorldBounds();
+            Assert.That(kept.bounds, Is.EqualTo(keptOriginal));
+        }
+
         [Test]
         public void IndexedGate_SelfCenteredView_DoesNotRequireLegacyShellPermission()
         {

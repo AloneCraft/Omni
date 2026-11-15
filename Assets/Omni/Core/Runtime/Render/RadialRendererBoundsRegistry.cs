@@ -131,6 +131,9 @@ namespace Omni
         /// <summary>Camera非依存の有限fail-open world Boundsを保持するshared Renderer数です。</summary>
         public static int SharedFailOpenCount => s_SharedFailOpenRecords.Count;
 
+        /// <summary>一時的なworld Boundsの記録数です（適用中でない、使い回し用の記録も含みます）。</summary>
+        internal static int TransientWorldRecordCount => s_TransientWorldRecords.Count;
+
         /// <summary>
         /// 1回のCamera viewを開始します。未完了viewがあれば差分確定してから新しいrevisionへ進めます。
         /// 通常Camera間ではRecordと適用済みBoundsを保持するため、managed allocationを発生させません。
@@ -704,6 +707,7 @@ namespace Omni
 
         /// <summary>
         /// 登録元一覧から外れたRendererを復元し、再利用Recordからも除去します。
+        /// 一時的なworld Boundsの記録も同じ条件で掃除します。
         /// dirty時専用で、Camera/Repaint Hot Pathからは呼びません。
         /// </summary>
         /// <param name="activeRenderers">引き続き登録されるRenderer集合。nullなら全破棄します。</param>
@@ -736,6 +740,36 @@ namespace Omni
                 {
                     s_Records.Remove(renderer);
                 }
+            }
+
+            s_RendererScratch.Clear();
+
+            // 一時的なworld Boundsの記録は、描画の終わりに適用を解いても辞書に残します（次の適用で使い回すため）。
+            // ここで掃除しないと、作っては壊した透明RendererやLocal Particleの分だけ増え続けます。
+            foreach (Renderer renderer in s_TransientWorldRecords.Keys)
+            {
+                if (renderer == null || !activeRenderers.Contains(renderer))
+                {
+                    s_RendererScratch.Add(renderer);
+                }
+            }
+
+            for (int i = 0; i < s_RendererScratch.Count; i++)
+            {
+                Renderer renderer = s_RendererScratch[i];
+                if (ReferenceEquals(renderer, null))
+                {
+                    continue;
+                }
+
+                if (s_TransientWorldRecords.TryGetValue(renderer, out TransientWorldRecord transient) &&
+                    transient.IsApplied)
+                {
+                    // 生きているRendererは元のworld Boundsへ戻し、壊れたRendererは適用中の一覧から外すだけです。
+                    RestoreTransientWorldRecordAt(transient.AppliedIndex);
+                }
+
+                s_TransientWorldRecords.Remove(renderer);
             }
 
             s_RendererScratch.Clear();
