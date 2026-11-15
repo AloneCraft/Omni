@@ -419,7 +419,8 @@
     - デカールの内部 Shader（`DBufferClear`）は全 variant が `_DBUFFER_MRT3` を含むので外さない（外すと描けるものが無くなるため、間引きが警告を出して残す）。
     - S8 の平均輝度が 0.1610 から 0.1582 に変わったが、キーワードを何も外さない版（194.3 MB）でも 0.1582 だったので、キーワードとは関係ない。2026-11-14 と 11-15 の間の環境の変化（ブラウザかドライバーの更新と推定）による。
     - キーワードを何も外さない版の受入では、C1 が地面の読み込みの終わる前に撮られて不合格になった（黒画素 76%、収束しない）。キーワードを外した 3 回のビルドでは C1 は合格している。受入の待ち時間のゆらぎと推定し、原因は調べていない。
-    - 残る大きいものは、SolarSystem の Resources のフォント・ノイズ（圧縮前で約 26 MB）、Moon デモの Resources の POM の高さ（約 5.6 MB）、使っていない `com.unity.ai.inference` の compute shader（約 8.7 MB）。どれも EarthToMoon は使わないが、ほかのデモやプロジェクト全体に関わるので、外すかは未決。
+    - 同日、どこからも使っていない `com.unity.ai.inference`（Sentis。2026-10-08 に AI Assistant と一緒に入れたが、AI Assistant は依存しない）と、それだけが使っていた App UI をプロジェクトから外した。定義 `SENTIS_ANALYTICS_ENABLED`・`FORCE_SENTIS_ANALYTICS`・`APP_UI_EDITOR_ONLY` も消した。WebGPU 版は 150.7 MB（compute shader は圧縮前で約 8.7 MB だったが、圧縮後は約 0.6 MB しか減らなかった）。ブラウザ受入 `edge-2026-11-15T17-48-21-204Z` で 5 ショットとも同じ値で合格。
+    - 残る大きいものは、SolarSystem の Resources のフォント・ノイズ（圧縮前で約 26 MB）、Moon デモの Resources の POM の高さ（約 5.6 MB）。どちらも EarthToMoon は使わないが、ほかのデモに関わるので、外すかは未決。
   - 受入の手順で分かったこと: `-nographics` を付けてビルドすると、VG の compute shader の kernel が見つからず失敗する（付けない）。ビルダーの間引きの設定（`CreateShaderRequest`）だけを変えたときは、複製の `Library/PlayerDataCache` を消してからビルドする（消さないと、Unity が前のビルドのデータを使い回し、間引きがやり直されない。ログに「player data was not rebuilt」と出る）。複製の `ProjectSettings/QualitySettings.asset` が、ビルドの後に品質の段階が 1 つだけになって壊れたことが 2 回あった（2026-11-13 の Windows 用の複製、11-14 の WebGPU 用の複製）。11-16 の 4 回のビルドでは起きなかった。原因は分かっていない。ビルドの前に作業ツリーの同じファイルと比べる。Chrome が `AppData\Local` に入っている PC では `Tools/Invoke-EarthToMoonBrowser.mjs chrome` が起動できないので、Edge を使った。node は Unity 同梱のもの（`Editor/Data/PlaybackEngines/WebGLSupport/BuildTools/Emscripten/node/node.exe`）を使った。
   - WebGPU 版を作る前に、Moon のパック作成が済んでいる必要がある（パックは `Assets/StreamingAssets/MoonPacks` にあり、git で追わない生成物）。
 - 基地の縁の外の地面が施設を埋めていないかは、施設が写る画角ではまだ見ていない（S8 は足元の画角）。
