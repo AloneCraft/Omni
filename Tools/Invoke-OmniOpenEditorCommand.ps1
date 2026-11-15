@@ -5,6 +5,9 @@ param(
     [ValidateScript({
         $fixed = @(
             'refresh',
+            'observation-preconditions',
+            'pointer-log-start',
+            'pointer-log-read',
             'begin-external-edit-batch',
             'diagnostic-force-script-compilation',
             'build-log-depth-verification',
@@ -100,13 +103,7 @@ param(
             'build-rendering-regression-webgpu',
             'run-earthtomoon-tests',
             'run-virtual-object-tests',
-            'run-hud-tooltip-tests',
             'run-virtual-geometry-tests',
-            'capture-long-triangle-depth',
-            'capture-face-plane-precision-limit',
-            'capture-terrain-coverage',
-            'build-basics',
-            'capture-basics',
             'run-terrain-jobs-regression-tests',
             'run-streaming-tests',
             'run-moon-tests',
@@ -118,9 +115,7 @@ param(
             'verify-overlay-brg',
             'run-galaxy-acceptance-contract-tests',
             'build-interaction-test-scenes',
-            'build-galaxy-bisection-scenes',
             'run-interaction-stage-tests',
-            'run-galaxy-intermediate-scene-tests',
             'run-logical-projection-regression-test',
             'run-camera-combination-regression-tests',
             'run-precise-basis-resident-tests',
@@ -130,12 +125,7 @@ param(
             'run-shader-pipeline-validator-tests',
             'run-galaxy-interaction-regression-tests',
             'run-scene-brg-editmode-tests',
-            'run-galaxy-tests',
-            'run-saturn-editmode-tests',
-            'run-saturn-playmode-tests',
-            'run-saturn-gpu-tests',
             'generate-radial-shaders',
-            'manufacture-standard-urp-shaders',
             'build-standard-urp-verification',
             'build-dots-radial-sample',
             'validate-dots-radial-sample',
@@ -247,10 +237,7 @@ param(
             'generate-rendering-regression-vfx',
             'generate-build-radial-vfx',
             'check-generated-shader-errors',
-            'build-galaxy-scene',
-            'rebuild-galaxy-spheres',
             'rebuild-camera-combination-spheres',
-            'rebuild-galaxy-shows',
             'rebake-logical-radial',
             'rebake-garden-radial',
             'bake-oasis-radial',
@@ -299,7 +286,6 @@ param(
             'open-logical-radial-transform-scene',
             'open-logical-transform-scene',
             'open-oasis-scene',
-            'open-saturn-scene',
             'open-scale-scene',
             'open-terminal-scene',
             'open-interaction-stage-s00',
@@ -383,7 +369,6 @@ param(
             'clear-console-buffer',
             'console-buffer-state',
             'abort-profiler-capture',
-            'galaxy-diagnose',
             'galaxy-scale-probe')
         $commandText = [string]$_
         $profilerPrefix = 'export-profiler:'
@@ -780,6 +765,56 @@ param(
         if ($_ -eq 'build-performance') {
             throw "build-performance requires an allowed interaction stage, Galaxy, Scale, Saturn, Garden, or Terminal."
         }
+        # observation-preconditions:<Assets/...unity|Packages/...unity|require-foreground>[|...]
+        $observationPreconditionsPrefix = 'observation-preconditions:'
+        if ($commandText.StartsWith(
+                $observationPreconditionsPrefix,
+                [System.StringComparison]::Ordinal)) {
+            $items = $commandText.Substring($observationPreconditionsPrefix.Length).Split('|')
+            foreach ($item in $items) {
+                $item = $item.Trim()
+                $isScenePath = ($item.StartsWith('Assets/', [System.StringComparison]::Ordinal) -or
+                    $item.StartsWith('Packages/', [System.StringComparison]::Ordinal)) -and
+                    $item.EndsWith('.unity', [System.StringComparison]::Ordinal)
+                if (-not $isScenePath -and $item -cne 'require-foreground') {
+                    throw "observation-preconditions items must be Scene asset paths (Assets/...unity or Packages/...unity) or require-foreground: '$item'"
+                }
+            }
+            return $true
+        }
+        # pointer-log-start:<window filter, 1-64 chars, no '|' or control chars>
+        # pointer-log-read:<32 lowercase hex session>[|<utc ticks>[|<Kind:arg>[,<Kind:arg>...]]]
+        # pointer-log-stop:<32 lowercase hex session>  (a bare pointer-log-stop is not allowed: a stop
+        # must name the session it started, so it can never stop another run's session)
+        # The checks are case-sensitive (-cnotmatch) and end with \z (not $, which also matches before a
+        # trailing newline), so the grammar is the same as the Editor side.
+        $pointerLogStartPrefix = 'pointer-log-start:'
+        if ($commandText.StartsWith($pointerLogStartPrefix, [System.StringComparison]::Ordinal)) {
+            $pointerLogFilter = $commandText.Substring($pointerLogStartPrefix.Length)
+            if ($pointerLogFilter -cnotmatch '^[^\x00-\x1F\x7F|]{1,64}\z') {
+                throw "pointer-log-start requires a window filter of 1-64 characters without '|' or control characters."
+            }
+            return $true
+        }
+        $pointerLogReadPrefix = 'pointer-log-read:'
+        if ($commandText.StartsWith($pointerLogReadPrefix, [System.StringComparison]::Ordinal)) {
+            $pointerLogReadArgument = $commandText.Substring($pointerLogReadPrefix.Length)
+            $pointerLogReadPattern = '^[0-9a-f]{32}(\|[0-9]{1,19}(\|[A-Za-z]+:[A-Za-z0-9-]{1,16}(,[A-Za-z]+:[A-Za-z0-9-]{1,16}){0,7})?)?\z'
+            if ($pointerLogReadArgument -cnotmatch $pointerLogReadPattern) {
+                throw "pointer-log-read requires <32 hex session>[|<utc ticks>[|<Kind:arg,...>]]."
+            }
+            return $true
+        }
+        $pointerLogStopPrefix = 'pointer-log-stop:'
+        if ($commandText.StartsWith($pointerLogStopPrefix, [System.StringComparison]::Ordinal)) {
+            if ($commandText.Substring($pointerLogStopPrefix.Length) -cnotmatch '^[0-9a-f]{32}\z') {
+                throw "pointer-log-stop requires the 32 hex session returned by pointer-log-start."
+            }
+            return $true
+        }
+        if ($commandText -eq 'pointer-log-stop') {
+            throw "pointer-log-stop requires the 32 hex session returned by pointer-log-start."
+        }
         $benchmarkValidationPrefix = 'validate-saturn-benchmark:'
         if ($commandText.StartsWith(
                 $benchmarkValidationPrefix,
@@ -845,8 +880,6 @@ param(
         }
         $prefixes = @(
             'verify-sceneview',
-            'verify-galaxy',
-            'play-galaxy',
             'scene-noise',
             'run-verification-editmode-tests',
             'run-virtual-geometry-tests',
@@ -926,6 +959,9 @@ param(
     [switch]$PassThru
 )
 
+# Exit codes: 0 = Passed, 1 = Failed, 2 = Unavailable (the observation itself was invalid).
+. (Join-Path $PSScriptRoot 'OmniObservationOutcome.ps1')
+
 if ($Command -eq 'capture-terminal-lighting-comparison') {
     $steps = @(
         'capture-terminal-lighting-comparison-prepare-native',
@@ -968,64 +1004,196 @@ $responsePath = Join-Path $automationDirectory 'response.txt'
 $requestId = [Guid]::NewGuid().ToString('N')
 $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 
+# True while a Unity Editor (not an asset import worker) has this project open. The Editor writes
+# Library\EditorInstance.json with its process id; a crashed Editor can leave the file behind, so the
+# process is checked too. Without the file, a Unity.exe whose -projectPath is this project counts.
+# When the process list cannot be read, the Editor is assumed to be running (the request is then
+# handled by the normal accept timeout).
+function Test-OmniProjectEditorRunning {
+    param([string]$ProjectRoot)
+    $instancePath = Join-Path $ProjectRoot 'Library\EditorInstance.json'
+    if (Test-Path -LiteralPath $instancePath -PathType Leaf) {
+        try {
+            $instance = Get-Content -Raw -Encoding UTF8 -LiteralPath $instancePath | ConvertFrom-Json
+            $instanceProcess = Get-Process -Id ([int]$instance.process_id) -ErrorAction Stop
+            if ($instanceProcess.ProcessName -eq 'Unity') { return $true }
+        } catch {
+            # A stale or unreadable instance file falls through to the process list.
+        }
+    }
+
+    $normalizedRoot = [System.IO.Path]::GetFullPath($ProjectRoot).TrimEnd('\', '/').ToLowerInvariant()
+    try {
+        $candidates = @(Get-CimInstance -ClassName Win32_Process -Filter "Name = 'Unity.exe'" -ErrorAction Stop)
+    } catch {
+        return $true
+    }
+    foreach ($candidate in $candidates) {
+        $commandLine = [string]$candidate.CommandLine
+        if ([string]::IsNullOrEmpty($commandLine) -or $commandLine -match '(?i)AssetImportWorker') { continue }
+        $match = [regex]::Match($commandLine, '(?i)-projectpath\s+(?:"([^"]+)"|(\S+))')
+        if (-not $match.Success) { continue }
+        $candidatePath = if ($match.Groups[1].Success) { $match.Groups[1].Value } else { $match.Groups[2].Value }
+        try {
+            $candidateRoot = [System.IO.Path]::GetFullPath($candidatePath).TrimEnd('\', '/').ToLowerInvariant()
+        } catch {
+            continue
+        }
+        if ($candidateRoot -eq $normalizedRoot) { return $true }
+    }
+    return $false
+}
+
+# Withdraws this request while the Editor has not taken it: the per-request file (protocol v2) still
+# exists, or request.txt still holds this request id (single-file protocol).
+function Remove-OmniOwnPendingRequest {
+    try {
+        if ($perRequestFiles) {
+            $ownRequestPath = Join-Path $requestsDirectory "$requestId.txt"
+            if (Test-Path -LiteralPath $ownRequestPath -PathType Leaf) {
+                Remove-Item -LiteralPath $ownRequestPath -Force -ErrorAction Stop
+                return $true
+            }
+            return $false
+        }
+        if (Test-Path -LiteralPath $requestPath -PathType Leaf) {
+            $pendingRequest = [string](Get-Content -Raw -Encoding UTF8 -LiteralPath $requestPath)
+            if ($pendingRequest.StartsWith("$requestId|")) {
+                Remove-Item -LiteralPath $requestPath -Force -ErrorAction Stop
+                return $true
+            }
+        }
+    } catch {
+        return $false
+    }
+    return $false
+}
+
+function Write-OmniUnavailableResult {
+    param([string]$Reason, [string]$Detail)
+    $unavailableBody = "omni-observation-outcome=Unavailable; reasons=$Reason`n$Detail"
+    if ($PassThru) {
+        return [pscustomobject]@{
+            RequestId = $requestId
+            Succeeded = $false
+            Body = $unavailableBody
+            ElapsedSeconds = [Math]::Round($stopwatch.Elapsed.TotalSeconds, 3)
+            Outcome = 'Unavailable'
+            ExitCode = 2
+            Reasons = [string[]]@($Reason)
+        }
+    }
+    "elapsedSeconds=$([Math]::Round($stopwatch.Elapsed.TotalSeconds, 3))"
+    $unavailableBody
+}
+
+# Without an Editor nothing polls the request: a request written now would wait for the whole timeout
+# and then run as a ghost request whenever the Editor starts. Report Unavailable (2) at once instead.
+if (-not (Test-OmniProjectEditorRunning -ProjectRoot $projectRoot)) {
+    Write-OmniUnavailableResult -Reason 'EditorNotRunning' -Detail (
+        "No Unity Editor has this project open ($projectRoot); the request was not written: $Command")
+    if ($PassThru) { return }
+    exit 2
+}
+
 New-Item -ItemType Directory -Force -Path $automationDirectory | Out-Null
 # Several sessions can use one Editor. When the Editor writes protocol-v2.txt, each request has its own
 # request and response file, so another session cannot overwrite or delete this request's response.
 # Otherwise (an Editor without this support) fall back to the single request.txt / response.txt.
 $perRequestFiles = Test-Path -LiteralPath (Join-Path $automationDirectory 'protocol-v2.txt')
-if ($perRequestFiles) {
-    $requestsDirectory = Join-Path $automationDirectory 'requests'
-    $responsesDirectory = Join-Path $automationDirectory 'responses'
-    New-Item -ItemType Directory -Force -Path $requestsDirectory, $responsesDirectory | Out-Null
-    $responsePath = Join-Path $responsesDirectory "$requestId.txt"
-    $temporaryRequest = Join-Path $requestsDirectory "$requestId.tmp"
-    Set-Content -LiteralPath $temporaryRequest -Value "$requestId|$Command" -Encoding UTF8
-    Move-Item -LiteralPath $temporaryRequest -Destination (Join-Path $requestsDirectory "$requestId.txt") -Force
-} else {
-    if (Test-Path -LiteralPath $responsePath) {
-        Remove-Item -LiteralPath $responsePath -Force
-    }
-    Set-Content -LiteralPath $requestPath -Value "$requestId|$Command" -Encoding UTF8
-}
-$deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
-while ([DateTime]::UtcNow -lt $deadline) {
-    if (Test-Path -LiteralPath $responsePath) {
-        $response = [string](Get-Content -Raw -Encoding UTF8 -LiteralPath $responsePath)
-        if ($response.StartsWith("$requestId|")) {
-            $lineBreakIndex = $response.IndexOf("`n")
-            $statusLine = if ($lineBreakIndex -ge 0) {
-                $response.Substring(0, $lineBreakIndex)
-            } else {
-                $response
-            }
-            $body = if ($lineBreakIndex -ge 0) {
-                $response.Substring($lineBreakIndex + 1)
-            } else {
-                ''
-            }
-            $succeeded = $statusLine -eq "$requestId|OK"
-
-            if ($PassThru) {
-                [pscustomobject]@{
-                    RequestId = $requestId
-                    Succeeded = $succeeded
-                    Body = $body
-                    ElapsedSeconds = [Math]::Round($stopwatch.Elapsed.TotalSeconds, 3)
-                }
-                return
-            }
-
-            if ($perRequestFiles) {
-                Remove-Item -LiteralPath $responsePath -Force -ErrorAction SilentlyContinue
-            }
-            "elapsedSeconds=$([Math]::Round($stopwatch.Elapsed.TotalSeconds, 3))"
-            $response
-            if ($succeeded) { exit 0 }
-            exit 1
+$requestsDirectory = Join-Path $automationDirectory 'requests'
+$requestFinished = $false
+try {
+    if ($perRequestFiles) {
+        $responsesDirectory = Join-Path $automationDirectory 'responses'
+        New-Item -ItemType Directory -Force -Path $requestsDirectory, $responsesDirectory | Out-Null
+        $responsePath = Join-Path $responsesDirectory "$requestId.txt"
+        $temporaryRequest = Join-Path $requestsDirectory "$requestId.tmp"
+        Set-Content -LiteralPath $temporaryRequest -Value "$requestId|$Command" -Encoding UTF8
+        Move-Item -LiteralPath $temporaryRequest -Destination (Join-Path $requestsDirectory "$requestId.txt") -Force
+    } else {
+        if (Test-Path -LiteralPath $responsePath) {
+            Remove-Item -LiteralPath $responsePath -Force
         }
+        Set-Content -LiteralPath $requestPath -Value "$requestId|$Command" -Encoding UTF8
     }
 
-    Start-Sleep -Milliseconds 250
-}
+    $editorCheckInterval = [TimeSpan]::FromSeconds(5)
+    $nextEditorCheck = [DateTime]::UtcNow.Add($editorCheckInterval)
+    $editorExited = $false
+    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+    while ([DateTime]::UtcNow -lt $deadline) {
+        if (Test-Path -LiteralPath $responsePath) {
+            $response = [string](Get-Content -Raw -Encoding UTF8 -LiteralPath $responsePath)
+            if ($response.StartsWith("$requestId|")) {
+                $requestFinished = $true
+                $parsed = ConvertFrom-OmniAutomationResponse -RequestId $requestId -Response $response
 
-throw "Unity Editor automation timed out: $Command"
+                if ($PassThru) {
+                    [pscustomobject]@{
+                        RequestId = $requestId
+                        Succeeded = $parsed.Succeeded
+                        Body = $parsed.Body
+                        ElapsedSeconds = [Math]::Round($stopwatch.Elapsed.TotalSeconds, 3)
+                        Outcome = $parsed.Outcome
+                        ExitCode = $parsed.ExitCode
+                        Reasons = $parsed.Reasons
+                    }
+                    return
+                }
+
+                if ($perRequestFiles) {
+                    Remove-Item -LiteralPath $responsePath -Force -ErrorAction SilentlyContinue
+                }
+                "elapsedSeconds=$([Math]::Round($stopwatch.Elapsed.TotalSeconds, 3))"
+                $response
+                if (-not [string]::IsNullOrEmpty($parsed.ProtocolError)) {
+                    "observation-protocol-error=$($parsed.ProtocolError)"
+                }
+                exit $parsed.ExitCode
+            }
+        }
+
+        if ([DateTime]::UtcNow -ge $nextEditorCheck) {
+            $nextEditorCheck = [DateTime]::UtcNow.Add($editorCheckInterval)
+            if (-not (Test-OmniProjectEditorRunning -ProjectRoot $projectRoot)) {
+                $editorExited = $true
+                break
+            }
+        }
+
+        Start-Sleep -Milliseconds 250
+    }
+
+    # Not answered. While this request is still pending, the Editor never took it (it keeps the request
+    # while compiling or updating, and nothing reads it after the Editor exits): withdraw it so it does
+    # not run later as a ghost request, and report Unavailable (2). A request the Editor took but did
+    # not answer stays a failure (1): it can be a product hang or crash, which is not an invalid
+    # observation.
+    $requestFinished = $true
+    if (Remove-OmniOwnPendingRequest) {
+        if ($editorExited) {
+            Write-OmniUnavailableResult -Reason 'EditorNotRunning' -Detail (
+                "The Unity Editor for this project exited before it took the request; " +
+                "the request was withdrawn: $Command")
+        } else {
+            Write-OmniUnavailableResult -Reason 'RequestNotAccepted' -Detail (
+                "Unity Editor did not accept the request within $TimeoutSeconds seconds " +
+                "(compiling, updating, or not polling); the request was withdrawn: $Command")
+        }
+        if ($PassThru) { return }
+        exit 2
+    }
+
+    if ($editorExited) {
+        throw "Unity Editor exited after it took the request and before it answered: $Command"
+    }
+    throw "Unity Editor automation timed out: $Command"
+} finally {
+    # Ctrl+C or an unexpected error between writing and finishing: do not leave this request behind.
+    # (A killed process cannot run this block; Test-OmniProjectEditorRunning above keeps requests from
+    # being written while no Editor reads them.)
+    if (-not $requestFinished) {
+        Remove-OmniOwnPendingRequest | Out-Null
+    }
+}

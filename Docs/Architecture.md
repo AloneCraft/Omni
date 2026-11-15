@@ -115,4 +115,4 @@ Earth to Moonは惑星表面（地球・月ともVG（Virtual Geometry）の地�
 - 説明の文言は部品の外で言語を決める（各デモの文言表。SolarSystem は `tip.<ボタンの題の ID>` と `SolarSystemStrings.TooltipFor`、CosmicScale は `tip.*`、EarthToMoon は `T(英, 日)`、Core の部品は `OmniL10n`）。デモの言語規則（Editor は Editor の言語、Player は OS の言語、Web は英語のみ）に従う。
 - マウスを自分で読んでいる HUD（CosmicHierarchy・CosmicEvents のシークバー）は、`OmniHudTooltip.Hover(owner)` で持ち主を直接指す。
 - 検証用のパネル（`OmniVerificationUiText.AttachHelp`）は、これより前から独自の説明（`PointerEnter` で出す）を持つので、そのまま。
-- 検証: `run-hud-tooltip-tests`（`Omni.HudTooltip.Tests` と、説明の文言を足した各デモの文言表のテスト）。実際のホバーは Play と OS 実入力（`Tools/Invoke-OmniUserQaInput.ps1`）で撮影して確かめる。
+- 検証: テストは `Assets/Omni/Development/Tests/EditMode/OmniRuntime/HudTooltip/OmniHudTooltipTests.cs`（板の部品）と `Assets/Omni/Development/Tests/EditMode/SolarSystem/SolarSystemTooltipTests.cs`（SolarSystem の文言表）の `Omni.HudTooltip.Tests` で、Unity の Test Runner から実行する。`run-editmode-tests:` は Manager のテスト専用で、この名前空間は 0 件になるため使えない（専用の自動化コマンドは今は無い）。実際のホバーは Play と OS 実入力（`Tools/Invoke-OmniUserQaInput.ps1`）で撮影して確かめる。
