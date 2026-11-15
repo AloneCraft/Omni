@@ -32,10 +32,17 @@ namespace Omni.Verification.Editor
         private const float SampleEarlySeconds = 5f;
         private const float BootTimeoutSeconds = 1500f;
 
+        /// <summary>Play に入ってから、再生秒数に加えて待つ上限（実時間の秒）。Play 中に止まっても batch の Editor を終わらせる。</summary>
+        internal const float PlayTimeoutMarginSeconds = 600f;
+
+        // Play に入るときの Domain Reload で static は消えるので、記録の行は SessionState にも置いて引き継ぐ。
+        private const string LinesSessionKey = "Omni.Verification.TerrainSandMeasureProbe.Lines";
+
         private static readonly List<string> s_Lines = new List<string>();
         private static bool s_Finished;
         private static bool s_EarlySampled;
         private static float s_PlayStart = -1f;
+        private static float s_PlayStartRealtime = -1f;
 
         [InitializeOnLoadMethod]
         private static void Subscribe()
@@ -48,7 +55,14 @@ namespace Omni.Verification.Editor
             s_Finished = false;
             s_EarlySampled = false;
             s_PlayStart = -1f;
+            s_PlayStartRealtime = -1f;
             s_Lines.Clear();
+            string saved = SessionState.GetString(LinesSessionKey, string.Empty);
+            if (saved.Length > 0)
+            {
+                s_Lines.AddRange(saved.Split('\n'));
+            }
+
             EditorApplication.update -= Tick;
             EditorApplication.update += Tick;
         }
@@ -88,6 +102,33 @@ namespace Omni.Verification.Editor
                 return;
             }
 
+            RunGuarded(TickBody, WriteAndExit);
+        }
+
+        /// <summary>
+        /// <paramref name="body"/> を実行し、例外が出たら理由を付けて <paramref name="exit"/>（終了コード 1）で終えます。
+        /// 撮影などで例外が出たまま -batchMode の Editor が終わらず、毎フレーム同じ失敗を繰り返すのを防ぐ。
+        /// </summary>
+        internal static void RunGuarded(Action body, Action<string, int> exit)
+        {
+            try
+            {
+                body();
+            }
+            catch (Exception exception)
+            {
+                exit("failed: " + exception, 1);
+            }
+        }
+
+        /// <summary>Play に入った実時間 <paramref name="playStartRealtime"/> から、再生秒数と余裕を超えたかを返します。</summary>
+        internal static bool PlayTimedOut(float playStartRealtime, float nowRealtime, float seconds)
+        {
+            return nowRealtime - playStartRealtime > seconds + PlayTimeoutMarginSeconds;
+        }
+
+        private static void TickBody()
+        {
             if (!EditorApplication.isPlaying)
             {
                 if (Time.realtimeSinceStartup > BootTimeoutSeconds)
@@ -101,11 +142,18 @@ namespace Omni.Verification.Editor
             if (s_PlayStart < 0f)
             {
                 s_PlayStart = Time.time;
+                s_PlayStartRealtime = Time.realtimeSinceStartup;
                 Note("play started");
             }
 
             float played = Time.time - s_PlayStart;
             float seconds = ReadSeconds();
+            if (PlayTimedOut(s_PlayStartRealtime, Time.realtimeSinceStartup, seconds))
+            {
+                WriteAndExit("timed out in Play Mode (played=" + played.ToString("F2") + "s)", 3);
+                return;
+            }
+
             if (!s_EarlySampled && played >= SampleEarlySeconds)
             {
                 s_EarlySampled = true;
@@ -197,6 +245,7 @@ namespace Omni.Verification.Editor
         private static void Note(string line)
         {
             s_Lines.Add(line);
+            SessionState.SetString(LinesSessionKey, string.Join("\n", s_Lines));
             Debug.Log("[TerrainSandMeasureProbe] " + line);
         }
 
