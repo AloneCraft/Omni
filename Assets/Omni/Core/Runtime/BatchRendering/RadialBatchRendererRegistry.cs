@@ -121,6 +121,11 @@ namespace Omni.BatchRendering
                 return new RadialBatchInstanceHandle(existingIndex, existing.Generation);
             }
 
+            // Providerの検証（非有限値などでの例外）を、空きindexや索引へ触れる前に済ませる。
+            // ここで例外が出ても登録の状態は何も変わらず、例外は呼び出し側へ伝わる。
+            var values = new Dictionary<int, Vector4>();
+            provider?.WriteInstanceData(new RadialBatchInstanceWriter(values));
+
             int index = s_FreeIndices.Count > 0 ? s_FreeIndices.Pop() : s_Entries.Count;
             Entry entry;
             if (index == s_Entries.Count)
@@ -137,9 +142,8 @@ namespace Omni.BatchRendering
             entry.Renderer = renderer;
             entry.RendererEntityId = EntityId.ToULong(renderer.GetEntityId());
             entry.Provider = provider;
-            entry.Values = new Dictionary<int, Vector4>();
+            entry.Values = values;
             entry.DirtyFlags = RadialBatchDirtyFlags.All;
-            RefreshProvider(entry);
             RemoveExplicitExclusion(renderer);
             s_IndexByRenderer.Add(renderer, index);
             AttachLifecycleRelay(renderer, index, entry.Generation);

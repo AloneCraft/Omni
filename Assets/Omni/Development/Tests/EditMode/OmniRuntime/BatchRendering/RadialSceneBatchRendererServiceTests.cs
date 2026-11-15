@@ -1059,6 +1059,54 @@ namespace Omni.BatchRendering.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
+        /// <summary>
+        /// Providerが例外を出したRegisterは、Entry・空きindex・索引のどれも変えず、
+        /// 例外を呼び出し側へそのまま伝えます（CORE-S2-03）。
+        /// </summary>
+        [Test]
+        public void Register_ProviderThrows_LeavesNoPartialRegistration()
+        {
+            CreateRenderer(out MeshRenderer probeRenderer, out _, out _, out _);
+            CreateRenderer(out MeshRenderer failingRenderer, out _, out _, out _);
+            CreateRenderer(out MeshRenderer nextRenderer, out _, out _, out _);
+            int registeredBefore = RadialBatchRendererRegistry.RegisteredRendererCount;
+
+            // 空きindexを1つ作っておき、失敗したRegisterがそれを持ち去らないことを見る。
+            RadialBatchInstanceHandle probe = RadialBatchRendererRegistry.Register(probeRenderer);
+            Assert.That(RadialBatchRendererRegistry.Unregister(probe), Is.True);
+
+            Assert.Throws<System.ArgumentOutOfRangeException>(() =>
+                RadialBatchRendererRegistry.Register(
+                    failingRenderer, new ThrowingInstanceDataProvider()));
+
+            Assert.That(
+                RadialBatchRendererRegistry.RegisteredRendererCount,
+                Is.EqualTo(registeredBefore));
+            var collected = new List<MeshRenderer>();
+            RadialBatchRendererRegistry.AppendRegisteredRenderers(collected);
+            Assert.That(collected.Contains(failingRenderer), Is.False,
+                "失敗したRegisterの中途半端なEntryがBRGの自動収集へ渡っている");
+
+            RadialBatchInstanceHandle next = RadialBatchRendererRegistry.Register(nextRenderer);
+            try
+            {
+                Assert.That(next.Index, Is.EqualTo(probe.Index),
+                    "失敗したRegisterが空きindexを返さず持ち去っている");
+            }
+            finally
+            {
+                RadialBatchRendererRegistry.Unregister(next);
+            }
+        }
+
+        private sealed class ThrowingInstanceDataProvider : IRadialBatchInstanceDataProvider
+        {
+            public void WriteInstanceData(RadialBatchInstanceWriter writer)
+            {
+                writer.SetFloat(Shader.PropertyToID("_OmniTestThrowing"), float.NaN);
+            }
+        }
+
         /// <summary>除外マーカーがない通常の地形を調べるだけでEditorのmissing-component文字列を生成しません。</summary>
         [Test]
         public void ExclusionCheck_MissingMarker_DoesNotAllocate()
