@@ -168,6 +168,32 @@ namespace Omni.SolarSystem.Tests{
             Assert.That(SolarSystemExposure.Step(0f,-1f,0.1f),Is.EqualTo(-0.1f).Within(1e-6));
         }
 
+        /// <summary>時計を速めても露出は 1 フレームに MaxStepEv ずつ変わり、時刻を飛ばす操作（SetUtc）のときだけ目標へ一気に合わせる。</summary>
+        [Test]
+        public void ExposureStepsGraduallyWhileTheClockRunsFastAndSnapsOnlyWhenTimeJumps(){
+            var go=new UnityEngine.GameObject("SolarSystemExposure smoothing test");
+            try{
+                var exposure=go.AddComponent<SolarSystemExposure>();
+                var clock=new SolarSystemClock(new DateTime(2026,9,26,0,0,0,DateTimeKind.Utc));
+                clock.SetScale(SolarSystemClock.Steps[SolarSystemClock.Steps.Length-1]);
+                exposure.AdvanceFrame(0f,clock);
+                Assert.That(exposure.CurrentEv,Is.EqualTo(0f),"最初のフレームは目標へ合わせる");
+                // 1 年/秒・60 fps では 1 フレームに暦の秒が約 52 万秒進むが、時刻を飛ばしたのではない。
+                for(int frame=1;frame<=5;frame++){
+                    clock.Advance(1.0/60);exposure.AdvanceFrame(3f,clock);
+                    Assert.That(exposure.CurrentEv,Is.EqualTo(frame*SolarSystemExposure.MaxStepEv).Within(1e-5),$"速い時計の {frame} フレーム目");
+                }
+                // 逆行へ切り替えても、時刻は続いている。
+                clock.ToggleReverse();clock.Advance(1.0/60);exposure.AdvanceFrame(3f,clock);
+                Assert.That(exposure.CurrentEv,Is.EqualTo(6*SolarSystemExposure.MaxStepEv).Within(1e-5),"逆行の切替では合わせ直さない");
+                // 日付の指定（現在へ戻す・時刻の指定）は時刻を飛ばすので、一気に合わせる。
+                clock.SetUtc(new DateTime(2030,1,1,0,0,0,DateTimeKind.Utc));exposure.AdvanceFrame(3f,clock);
+                Assert.That(exposure.CurrentEv,Is.EqualTo(3f),"時刻を飛ばしたら目標へ合わせる");
+                clock.Advance(1.0/60);exposure.AdvanceFrame(-1f,clock);
+                Assert.That(exposure.CurrentEv,Is.EqualTo(3f-SolarSystemExposure.MaxStepEv).Within(1e-5),"飛ばした後はまた少しずつ");
+            }finally{UnityEngine.Object.DestroyImmediate(go);}
+        }
+
         // ---- シェーダーの静的な約束 ----
 
         private static string[] PassBlocks(string text)=>Regex.Split(text,@"\n\s*Pass\s*\n").Skip(1).ToArray();

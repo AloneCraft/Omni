@@ -42,6 +42,11 @@ namespace Omni.SolarSystem{
         public bool Paused=>this.m_Paused;
         /// <summary>有効範囲の端で止まったとき true。時刻を範囲内へ戻すと false になります。</summary>
         public bool RangeLimited{get;private set;}
+        /// <summary>
+        /// 時刻を飛ばした回数（<see cref="SetUtc"/> のたびに増える）。<see cref="Advance"/> の普通の進みは、倍率が大きく 1 フレームに何日進んでも数えません。
+        /// 露出のなめらかな変化など、「時刻が飛んだ」と「速く進んだ」を区別したい側が使います。
+        /// </summary>
+        public int JumpCount{get;private set;}
         /// <summary>現在の時間倍率（符号付き、停止中は 0）。</summary>
         public double Scale=>this.m_Paused?0:(this.m_Reverse?-Steps[this.m_StepIndex]:Steps[this.m_StepIndex]);
         public string ScaleLabel=>this.m_Paused?"PAUSED":(this.m_Reverse?"-":"")+StepNames[this.m_StepIndex];
@@ -50,6 +55,7 @@ namespace Omni.SolarSystem{
         public void SetUtc(DateTime utc){
             if(!Units.Duration.TryFromSeconds(SolarTime.UtcToTtSeconds(utc),out Units.Duration value)){throw new ArgumentOutOfRangeException(nameof(utc));}
             this.m_Elapsed=value;this.RangeLimited=false;this.ClampToRange();
+            this.JumpCount++;
         }
 
         /// <summary>実時間の差分（秒）だけ進めます。</summary>

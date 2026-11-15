@@ -10,7 +10,8 @@ namespace Omni.SolarSystem{
     /// 目標 EV は、照明の対象（見かけの大きさが最大の天体、または選択中の天体）で、画面に映る昼面の明るさ（放射照度 × 平均反射率 × 太陽円板の可視率）が
     /// 地球と同じ明るさになるように求めます。太陽に近いほど明るく、遠い惑星や反射率の低い月は大きく持ち上げます。
     /// 屋外の補正はMinEv〜MaxEv。ガス内部では最大6EVのカメラ順応を加えます（光源の物理値は変えません）。
-    /// 規則は EarthToMoonPhaseExposure と同じで、変化は 1 フレームあたり <see cref="MaxStepEv"/> 以下、時刻が 1 秒を超えて飛んだときと最初のフレームだけ目標へ合わせます。
+    /// 変化の上限は EarthToMoonPhaseExposure と同じで、変化は 1 フレームあたり <see cref="MaxStepEv"/> 以下、時刻を飛ばしたとき（日付の指定・現在へ戻す）と最初のフレームだけ目標へ合わせます。
+    /// 時計の倍率を上げて 1 フレームに何日進んでも、時刻を飛ばしたことにはしません。
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class SolarSystemExposure:MonoBehaviour{
@@ -24,7 +25,8 @@ namespace Omni.SolarSystem{
         [SerializeField]private Volume m_Volume;
         private ColorAdjustments m_Adjustments;
         private bool m_Settled;
-        private double m_LastTime;
+        private SolarSystemClock m_LastClock;
+        private int m_LastJumpCount;
         private float m_GasAdaptation;
         private double m_LastGasAltitude=double.NaN;
         private SolarBody m_LastGasBody;
@@ -81,12 +83,20 @@ namespace Omni.SolarSystem{
             if(discontinuity){m_GasAdaptation=desired;this.m_Settled=false;}
             else m_GasAdaptation=Mathf.MoveTowards(m_GasAdaptation,desired,seconds*2.5f);
             m_LastGasAltitude=nearest;m_LastGasBody=nearestBody;
-            this.TargetEv+=m_GasAdaptation;
-            double time=this.m_Director.Clock.TtSeconds;
-            if(!this.m_Settled||Math.Abs(time-this.m_LastTime)>1){this.CurrentEv=this.TargetEv;this.m_Settled=true;}
-            else{this.CurrentEv=Step(this.CurrentEv,this.TargetEv,MaxStepEv);}
-            this.m_LastTime=time;
+            this.AdvanceFrame(this.TargetEv+m_GasAdaptation,this.m_Director.Clock);
             this.m_Adjustments.postExposure.value=this.CurrentEv;
+        }
+
+        /// <summary>
+        /// 1 フレーム分、<see cref="CurrentEv"/> を目標へ近づけます。時刻が飛んだか（<see cref="SolarSystemClock.JumpCount"/> の変化、時計の置き換え）で判定し、
+        /// 暦の秒の差では判定しません（倍率を上げると 1 フレームに 1 秒を超えて進むのは普通の進みで、飛んだのではないため）。
+        /// </summary>
+        internal void AdvanceFrame(float targetEv,SolarSystemClock clock){
+            this.TargetEv=targetEv;
+            bool jumped=!ReferenceEquals(clock,this.m_LastClock)||clock.JumpCount!=this.m_LastJumpCount;
+            if(!this.m_Settled||jumped){this.CurrentEv=this.TargetEv;this.m_Settled=true;}
+            else{this.CurrentEv=Step(this.CurrentEv,this.TargetEv,MaxStepEv);}
+            this.m_LastClock=clock;this.m_LastJumpCount=clock.JumpCount;
         }
 
         private static readonly SolarBody[] GasBodies={SolarBody.Saturn,SolarBody.Jupiter,SolarBody.Uranus,SolarBody.Neptune};
