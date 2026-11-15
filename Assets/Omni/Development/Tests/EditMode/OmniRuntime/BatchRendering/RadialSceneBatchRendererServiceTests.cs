@@ -873,6 +873,140 @@ namespace Omni.BatchRendering.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
+        /// <summary>
+        /// 差分更新で加えたresidentも、全体の作り直しと同じ規則で環境光SHをGPUへ書きます。
+        /// SHが0のままだとURPのDOTS経路で環境光が消え、黒く描かれます（CORE-O3-01）。
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DynamicPatch_AddedResident_WritesSameShAsFullRebuild(bool fullDiscovery)
+        {
+            SphericalHarmonicsL2 previousAmbient = RenderSettings.ambientProbe;
+            try
+            {
+                var ambient = new SphericalHarmonicsL2();
+                ambient.AddAmbientLight(new Color(0.6f, 0.4f, 0.2f));
+                RenderSettings.ambientProbe = ambient;
+                CreateRenderer(out MeshRenderer first, out _, out Material source, out Material sidecar);
+                RadialBrgMaterialManifest manifest = CreateManifest(source, sidecar);
+                SetManifest(manifest);
+                ProcessBrgRebuild();
+                RadialSceneBatchBackend backend = CameraTestBackend();
+                Assert.That(backend, Is.Not.Null);
+
+                MeshRenderer added = CreateRendererSharing(first, "SH Patch Addition");
+                added.transform.position = new Vector3(3f, 1f, -2f);
+                RadialSceneBatchPatchResult result = fullDiscovery
+                    ? backend.TryPatchMembership(manifest, out string reason)
+                    : backend.TryPatchKnownMembership(
+                        manifest,
+                        new[] { added },
+                        null,
+                        null,
+                        out reason);
+                Assert.That(result, Is.EqualTo(RadialSceneBatchPatchResult.Applied), reason);
+                Assert.That(CameraTestBackend(), Is.SameAs(backend));
+                float[] patched = ReadResidentSh(backend.ResidentBufferDiagnosticsForRenderer(added.name));
+
+                RadialSceneBatchRendererService.RequestRebuild();
+                RadialSceneBatchRendererService.ProcessPendingChanges();
+                RadialSceneBatchBackend rebuilt = CameraTestBackend();
+                Assert.That(rebuilt, Is.Not.SameAs(backend), "全体の作り直しで新しいbackendへ替わる");
+                float[] expected = ReadResidentSh(rebuilt.ResidentBufferDiagnosticsForRenderer(added.name));
+
+                Assert.That(System.Array.Exists(expected, value => System.Math.Abs(value) > 1e-3f), Is.True,
+                    "前提: 全体の作り直しで入ったresidentのSHは0ではない");
+                for (int index = 0; index < expected.Length; index++)
+                {
+                    Assert.That(patched[index], Is.EqualTo(expected[index]).Within(1e-4f),
+                        $"差分更新で入ったresidentのSH成分{index}が全体の作り直しと一致しない");
+                }
+                LogAssert.NoUnexpectedReceived();
+            }
+            finally
+            {
+                RenderSettings.ambientProbe = previousAmbient;
+            }
+        }
+
+        /// <summary>
+        /// 差分更新で加える物のLight Probe焼成空間が解決できないときは、全体の作り直しと同じく
+        /// Fail Closedにします。根拠のないSHで描かず、変更前の状態を保ったまま差分更新を失敗させます。
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DynamicPatch_UnresolvableLightProbeSpace_FailsClosedWithoutMutation(bool fullDiscovery)
+        {
+            var displayRoot = new GameObject("Unresolvable Probe Display Root");
+            var bakedRoot = new GameObject("Unresolvable Probe Baked Root");
+            SceneManager.MoveGameObjectToScene(displayRoot, m_TestScene);
+            SceneManager.MoveGameObjectToScene(bakedRoot, m_TestScene);
+            m_Objects.Add(displayRoot);
+            m_Objects.Add(bakedRoot);
+            // 表示位置1e10を焼成空間へ写すと1e40になり、floatで有限に表せません。
+            bakedRoot.transform.localScale = new Vector3(1e30f, 1f, 1f);
+            displayRoot.AddComponent<OmniLightProbeSpace>().Configure(bakedRoot.transform);
+
+            CreateRenderer(out MeshRenderer first, out _, out Material source, out Material sidecar);
+            RadialBrgMaterialManifest manifest = CreateManifest(source, sidecar);
+            SetManifest(manifest);
+            ProcessBrgRebuild();
+            RadialSceneBatchBackend backend = CameraTestBackend();
+            Assert.That(backend, Is.Not.Null);
+            int residentsBefore = RadialSceneBatchRendererService.ResidentInstanceCount;
+            Assert.That(RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                first, out RadialSceneResidentHandle firstBefore), Is.True);
+
+            MeshRenderer added = CreateRendererSharing(first, "Unresolvable Probe Addition");
+            added.transform.SetParent(displayRoot.transform, false);
+            added.transform.localPosition = new Vector3(1e10f, 0f, 0f);
+            RadialSceneBatchPatchResult result = fullDiscovery
+                ? backend.TryPatchMembership(manifest, out string reason)
+                : backend.TryPatchKnownMembership(
+                    manifest,
+                    new[] { added },
+                    null,
+                    null,
+                    out reason);
+
+            Assert.That(result, Is.EqualTo(RadialSceneBatchPatchResult.Failed), reason);
+            StringAssert.Contains("OmniLightProbeSpace", reason);
+            StringAssert.Contains(
+                "rendererEntityId=" + EntityId.ToULong(added.GetEntityId()),
+                reason);
+            Assert.That(backend.State, Is.EqualTo(RadialBatchBackendState.Active),
+                "検証で止めた差分更新は旧backendを壊さない");
+            Assert.That(CameraTestBackend(), Is.SameAs(backend));
+            Assert.That(RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(added, out _), Is.False);
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(residentsBefore));
+            Assert.That(RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                first, out RadialSceneResidentHandle firstAfter), Is.True);
+            Assert.That(firstAfter, Is.EqualTo(firstBefore));
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>GPUバッファから読み戻した診断文字列のSHAr/SHAg/SHAbを12成分へ戻します。</summary>
+        private static float[] ReadResidentSh(string diagnostics)
+        {
+            var values = new float[12];
+            string[] names = { "shAr", "shAg", "shAb" };
+            for (int vector = 0; vector < names.Length; vector++)
+            {
+                Match match = Regex.Match(diagnostics, "/" + names[vector] + @"=\(([^)]*)\)");
+                Assert.That(match.Success, Is.True, "SHを読み戻せない: " + diagnostics);
+                string[] parts = match.Groups[1].Value.Split(',');
+                Assert.That(parts.Length, Is.EqualTo(4), diagnostics);
+                for (int component = 0; component < 4; component++)
+                {
+                    values[vector * 4 + component] = float.Parse(
+                        parts[component].Trim(),
+                        System.Globalization.CultureInfo.InvariantCulture);
+                }
+            }
+
+            return values;
+        }
+
         [Test]
         public void CameraPacketSlot_PublishesComparisonSuppressionPerCameraAndClearsOnUpdate()
         {

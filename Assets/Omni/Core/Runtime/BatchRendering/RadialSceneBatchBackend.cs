@@ -79,6 +79,8 @@ namespace Omni.BatchRendering
         private readonly List<InstanceBuildRecord> m_KnownPatchRebindInstances = new();
         private readonly List<DrawReferenceBuildRecord> m_KnownPatchReferences = new();
         private readonly List<int> m_KnownPatchAddedSlots = new();
+        // 差分更新で追加する物のSHを、変更前に追加順で検証・計算して置く作業領域です。
+        private readonly List<SHCoefficients> m_AddedResidentSHScratch = new();
         private readonly HashSet<MeshRenderer> m_BuildRendererSeen = new();
         private readonly Dictionary<Material, Material> m_BuildManifestMaterials = new();
         private readonly List<Material> m_BuildMaterials = new(4);

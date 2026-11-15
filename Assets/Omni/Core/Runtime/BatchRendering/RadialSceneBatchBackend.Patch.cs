@@ -5,6 +5,7 @@ using Omni.Core;
 using Omni.Localization;
 using Unity.Collections;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Omni.BatchRendering
 {
@@ -127,6 +128,12 @@ namespace Omni.BatchRendering
                     return RadialSceneBatchPatchResult.NoChanges;
                 }
 
+                if (!TryPrepareAddedResidentSH(additions, out reason))
+                {
+                    RollbackResidentRegistration();
+                    return RadialSceneBatchPatchResult.Failed;
+                }
+
                 EnsureBatchResources(references);
                 CreateBatchArrays(
                     references,
@@ -141,7 +148,7 @@ namespace Omni.BatchRendering
                 for (int index = 0; index < additions.Count; index++)
                 {
                     InstanceBuildRecord addition = additions[index];
-                    AddResident(in addition);
+                    AddResident(in addition, m_AddedResidentSHScratch[index]);
                 }
 
                 CommitResidentRegistration();
@@ -499,6 +506,12 @@ namespace Omni.BatchRendering
                     return RadialSceneBatchPatchResult.NoChanges;
                 }
 
+                if (!TryPrepareAddedResidentSH(instances, out reason))
+                {
+                    RollbackResidentRegistration();
+                    return RadialSceneBatchPatchResult.Failed;
+                }
+
                 references.Sort(
                     s_DrawReferenceComparison);
                 EnsureBatchResources(references);
@@ -515,7 +528,7 @@ namespace Omni.BatchRendering
                 for (int index = 0; index < instances.Count; index++)
                 {
                     InstanceBuildRecord addition = instances[index];
-                    AddResident(in addition);
+                    AddResident(in addition, m_AddedResidentSHScratch[index]);
                 }
 
                 for (int index = 0; index < rebindInstances.Count; index++)
@@ -603,8 +616,46 @@ namespace Omni.BatchRendering
                 source.Renderer.localToWorldMatrix);
         }
 
-        /// <summary>新しいresident 1件を既存pageへ配置し、元Rendererの所有権を取得します。</summary>
-        private void AddResident(in InstanceBuildRecord source)
+        /// <summary>
+        /// 追加resident全件のSHを、slotやRenderer所有権を変更する前に全体の作り直しと同じ規則で求めます。
+        /// Light Probeの焼成空間を解決できない物が1件でもあれば、全体の作り直しと同じくFail Closedとし、
+        /// 呼出元は変更前の状態のまま差分更新を失敗させます。結果は追加順に
+        /// <see cref="m_AddedResidentSHScratch"/>へ置きます。
+        /// </summary>
+        private bool TryPrepareAddedResidentSH(
+            List<InstanceBuildRecord> additions,
+            out string reason)
+        {
+            reason = string.Empty;
+            List<SHCoefficients> coefficients = m_AddedResidentSHScratch;
+            coefficients.Clear();
+            for (int index = 0; index < additions.Count; index++)
+            {
+                MeshRenderer renderer = additions[index].Renderer;
+                Matrix4x4 objectToWorld = renderer.localToWorldMatrix;
+                if (!TryComputeResidentSHCoefficients(
+                        renderer,
+                        in objectToWorld,
+                        out SHCoefficients value,
+                        out reason))
+                {
+                    coefficients.Clear();
+                    return false;
+                }
+
+                coefficients.Add(value);
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// 新しいresident 1件を既存pageへ配置し、元Rendererの所有権を取得します。
+        /// SHは<see cref="TryPrepareAddedResidentSH"/>で事前に検証・計算した値を受け取ります。
+        /// </summary>
+        private void AddResident(
+            in InstanceBuildRecord source,
+            in SHCoefficients sphericalHarmonics)
         {
             int resident = source.ResidentIndex;
             if (resident <= 0 || resident >= m_Layout.InstanceCapacity)
@@ -622,6 +673,7 @@ namespace Omni.BatchRendering
             m_PreviousObjectToWorld[resident] = m_ObjectToWorld[resident];
             m_PreviousWorldToObject[resident] = m_WorldToObject[resident];
             m_LightmapScaleOffset[resident] = renderer.lightmapScaleOffset;
+            m_SphericalHarmonics[resident] = sphericalHarmonics;
             m_UseRadialTransform[resident] = source.UsesRadialPose ? 1f : -1f;
             m_UseRigidAnchor[resident] =
                 source.CameraFacingLabel

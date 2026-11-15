@@ -854,30 +854,57 @@ namespace Omni.BatchRendering
         /// 通常RendererでUnityが自動的に行うper-object補間を経由せず、per-instance
         /// メタデータunity_SHCoefficientsから読まれます。これを埋めないとBRG描画は常に
         /// 環境光ゼロになり、直射光の乏しいシーンでは完全な黒として描画されます。
+        /// 全体の作り直しでは、焼成空間を解決できない物があれば構築全体を失敗させます。
         /// </summary>
         private static SHCoefficients ComputeResidentSHCoefficients(
             MeshRenderer renderer, in Matrix4x4 objectToWorld)
         {
+            if (!TryComputeResidentSHCoefficients(
+                    renderer,
+                    in objectToWorld,
+                    out SHCoefficients coefficients,
+                    out string reason))
+            {
+                throw new InvalidOperationException(reason);
+            }
+
+            return coefficients;
+        }
+
+        /// <summary>
+        /// 全体の作り直しと差分更新で共有するSHの規則です。Light Probeの焼成空間を
+        /// 解決できない場合はfalseと理由を返し、根拠のない環境光を作りません(Fail Closed)。
+        /// </summary>
+        private static bool TryComputeResidentSHCoefficients(
+            MeshRenderer renderer,
+            in Matrix4x4 objectToWorld,
+            out SHCoefficients coefficients,
+            out string reason)
+        {
+            coefficients = default;
+            reason = string.Empty;
             if (renderer.lightProbeUsage == LightProbeUsage.Off)
             {
                 // 通常Rendererと同じ既定値: プローブ補間を使わない場合はシーンの
                 // ambient probeがそのまま使われます。
-                return new SHCoefficients(RenderSettings.ambientProbe);
+                coefficients = new SHCoefficients(RenderSettings.ambientProbe);
+                return true;
             }
 
             if (!RadialLightProbeSampling.TryResolve(
                     renderer,
                     in objectToWorld,
                     out Vector3 position,
-                    out string reason))
+                    out string resolveReason))
             {
-                throw new InvalidOperationException(
-                    reason + FormatRendererFailureIdentity(renderer));
+                reason = resolveReason + FormatRendererFailureIdentity(renderer);
+                return false;
             }
 
             LightProbes.GetInterpolatedProbe(
                 position, renderer, out SphericalHarmonicsL2 sh);
-            return new SHCoefficients(sh);
+            coefficients = new SHCoefficients(sh);
+            return true;
         }
 
         /// <summary>
