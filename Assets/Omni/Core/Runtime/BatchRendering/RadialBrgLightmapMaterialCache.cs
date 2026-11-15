@@ -18,7 +18,19 @@ namespace Omni.BatchRendering
         private readonly Dictionary<CacheKey, Material> materials = new();
         private readonly Dictionary<int, TextureSet> textures = new();
         private readonly List<CacheKey> unused = new();
+        private readonly Func<Texture2D, int, string, Texture2DArray> copyTexture;
         private bool disposed;
+
+        public RadialBrgLightmapMaterialCache() : this(CopySingleTexture)
+        {
+        }
+
+        /// <summary>変換処理を差し替えられる入口です。変換途中の失敗を検証するテストが使います。</summary>
+        internal RadialBrgLightmapMaterialCache(
+            Func<Texture2D, int, string, Texture2DArray> copyTexture)
+        {
+            this.copyTexture = copyTexture ?? throw new ArgumentNullException(nameof(copyTexture));
+        }
 
         /// <summary>現在所有するlightmap textureとMaterial variantの診断値です。</summary>
         internal string Diagnostics
@@ -101,16 +113,22 @@ namespace Omni.BatchRendering
                     return false;
                 }
 
+                // 3枚を別々の変数で受け、途中で失敗したときに作済みの分を確実に破棄する。
+                Texture2DArray colorArray = null;
+                Texture2DArray directionArray = null;
+                Texture2DArray shadowMaskArray = null;
                 try
                 {
-                    set = new TextureSet(
-                        CopySingleTexture(data.lightmapColor, lightmapIndex, "Color"),
-                        CopySingleTexture(data.lightmapDir, lightmapIndex, "Direction"),
-                        CopySingleTexture(data.shadowMask, lightmapIndex, "ShadowMask"));
+                    colorArray = copyTexture(data.lightmapColor, lightmapIndex, "Color");
+                    directionArray = copyTexture(data.lightmapDir, lightmapIndex, "Direction");
+                    shadowMaskArray = copyTexture(data.shadowMask, lightmapIndex, "ShadowMask");
+                    set = new TextureSet(colorArray, directionArray, shadowMaskArray);
                 }
                 catch (Exception exception)
                 {
-                    set.Dispose();
+                    DestroyOwned(colorArray);
+                    DestroyOwned(directionArray);
+                    DestroyOwned(shadowMaskArray);
                     reason = $"Lightmap {lightmapIndex} could not be converted for BRG: " +
                         exception.Message;
                     return false;
@@ -201,7 +219,17 @@ namespace Omni.BatchRendering
                 anisoLevel = source.anisoLevel,
                 hideFlags = HideFlags.DontSave
             };
-            Graphics.CopyTexture(source, 0, result, 0);
+            try
+            {
+                Graphics.CopyTexture(source, 0, result, 0);
+            }
+            catch
+            {
+                // 呼び出し側へ渡る前に失敗したので、ここで作った配列を破棄する。
+                DestroyOwned(result);
+                throw;
+            }
+
             return result;
         }
 

@@ -821,6 +821,67 @@ namespace Omni.BatchRendering.Tests
                 Object.DestroyImmediate(manifest);
             }
         }
+        /// <summary>
+        /// 3枚のうち後ろの変換で失敗しても、既に作ったTexture2DArrayを漏らさず、
+        /// 失敗をキャッシュせず理由つきで返します（CORE-S2-01）。
+        /// </summary>
+        [Test, Category("Unit")]
+        public void LightmapMaterialCache_変換が途中で失敗したら作済みのArrayを破棄する()
+        {
+            LightmapData[] originalLightmaps = LightmapSettings.lightmaps;
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            Assert.That(shader, Is.Not.Null);
+            var source = new Material(shader) { name = "Lightmapped BRG Sidecar" };
+            var color = new Texture2D(4, 4, TextureFormat.RGBA32, false, false);
+            var direction = new Texture2D(4, 4, TextureFormat.RGBA32, false, true);
+            var mask = new Texture2D(4, 4, TextureFormat.RGBA32, false, true);
+            var created = new List<Texture2DArray>();
+            var cache = new RadialBrgLightmapMaterialCache(
+                (texture, index, component) =>
+                {
+                    if (component == "ShadowMask")
+                        throw new System.InvalidOperationException("mask copy failed");
+                    var array = new Texture2DArray(4, 4, 1, TextureFormat.RGBA32, false, false)
+                    {
+                        hideFlags = HideFlags.DontSave
+                    };
+                    created.Add(array);
+                    return array;
+                });
+            try
+            {
+                LightmapSettings.lightmaps = new[]
+                {
+                    new LightmapData
+                    {
+                        lightmapColor = color,
+                        lightmapDir = direction,
+                        shadowMask = mask
+                    }
+                };
+
+                Assert.That(
+                    cache.TryResolve(source, 0, out Material resolved, out string reason),
+                    Is.False);
+                Assert.That(resolved, Is.Null);
+                Assert.That(reason, Does.Contain("mask copy failed"));
+                Assert.That(created.Count, Is.EqualTo(2), "Color と Direction が先に作られている前提");
+                foreach (Texture2DArray array in created)
+                    Assert.That(array == null, Is.True, "失敗時に作済みのArrayが破棄されていない");
+            }
+            finally
+            {
+                cache.Dispose();
+                foreach (Texture2DArray array in created)
+                    if (array != null) Object.DestroyImmediate(array);
+                LightmapSettings.lightmaps = originalLightmaps;
+                Object.DestroyImmediate(mask);
+                Object.DestroyImmediate(direction);
+                Object.DestroyImmediate(color);
+                Object.DestroyImmediate(source);
+            }
+        }
+
         /// <summary>DOTS Litが参照するlightmap arrayとkeywordをruntime variantへ設定します。</summary>
         [Test, Category("Unit")]
         public void LightmapMaterialCache_DotsLightmapArray契約を構築する()
