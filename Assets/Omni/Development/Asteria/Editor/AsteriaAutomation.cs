@@ -15,6 +15,8 @@ namespace Omni.Asteria.Editor{
     /// <summary>
     /// Asteria 専用のファイル要求ブリッジ。Temp/Asteria/request.txt を読み、response.txt へ結果を書きます（Tools/Invoke-Asteria.ps1）。
     /// 他のデモのブリッジ（Temp/CosmicScale など）とは別のファイルを使い、要求を奪い合いません。
+    /// 要求の 1 行目が「request-id=&lt;番号&gt;」なら、応答の 1 行目に同じ行を付けて返します（後から届いた前の要求の応答を、今の結果と取り違えないため）。
+    /// 番号の無い古い形式の要求には、今までどおり番号なしで返します。
     /// コマンド: status | refresh | test | build | open | play | stop
     ///   view:&lt;緯度&gt;:&lt;経度&gt;:&lt;高度 m&gt;[:&lt;俯角°&gt;[:&lt;方位°&gt;[:&lt;視野角°&gt;]]]  … Play 中のカメラを置きます（俯角 90 = 真下、方位 0 = 北、視野角は省略で惑星が収まる値）。
     ///   shot:&lt;名前&gt;:&lt;緯度&gt;:&lt;経度&gt;:&lt;高度 m&gt;[:...]  … カメラを置き、地表の LOD の収束を待って撮影・検査します。
@@ -45,8 +47,12 @@ namespace Omni.Asteria.Editor{
         private const double ShotUpdateBudgetMilliseconds=40;
         /// <summary>地表の LOD の収束を待つ上限（秒）。過ぎたら未収束のまま撮り、記録します。</summary>
         private const double ShotDeadlineSeconds=240;
+        private const string RequestIdHeader="request-id=";
         private static double s_Next;
         private static Job s_Job;
+        /// <summary>いま受け付けた要求の番号（古い形式の要求なら null）。後で応答を書く処理は、始めたときにこの値を控えます。</summary>
+        private static string s_RequestId;
+        internal static string CurrentRequestId=>s_RequestId;
         /// <summary>sun コマンドで動かす前の、主星が真上にある地点（sun:reset で戻す）。</summary>
         private static Vector2? s_DefaultSubsolar;
         private static readonly string[] RelatedTests={
@@ -68,8 +74,11 @@ namespace Omni.Asteria.Editor{
             s_Next=EditorApplication.timeSinceStartup+0.3;
             if(s_Job!=null){PollJob();return;}
             if(!File.Exists(Request)){return;}
-            string text=File.ReadAllText(Request).Trim();
+            string raw=File.ReadAllText(Request);
             File.Delete(Request);
+            string text;
+            try{text=ParseRequest(raw,out s_RequestId);}
+            catch(FormatException e){s_RequestId=null;Write("ERROR\n"+e.Message);Debug.LogException(e);return;}
             try{
                 if(text=="test"){RunTests();return;}
                 if(text=="test-actor-config"){RunSelectedTests(new[]{
@@ -255,10 +264,35 @@ namespace Omni.Asteria.Editor{
             File.AppendAllText(BenchPath,text);
         }
 
-        internal static void Write(string body){
+        /// <summary>いま受け付けた要求への応答を書きます。</summary>
+        internal static void Write(string body)=>Write(body,s_RequestId);
+
+        /// <summary>番号 <paramref name="requestId"/> の要求への応答を書きます（null なら古い形式で番号を付けない）。</summary>
+        internal static void Write(string body,string requestId){
             Directory.CreateDirectory(Path.GetDirectoryName(Response));
-            File.WriteAllText(Response,body);
+            File.WriteAllText(Response,FormatResponse(requestId,body));
         }
+
+        /// <summary>
+        /// 要求のファイルの中身から、コマンドと要求の番号を取り出します。1 行目が「request-id=&lt;番号&gt;」なら番号を返し、
+        /// 2 行目以降をコマンドにします。番号の行が無い古い形式なら、番号は null で、全体がコマンドです。
+        /// 番号が空・長すぎる・英数字と - 以外を含むときは FormatException。
+        /// </summary>
+        internal static string ParseRequest(string raw,out string requestId){
+            requestId=null;
+            string text=(raw??"").Trim();
+            if(!text.StartsWith(RequestIdHeader,StringComparison.Ordinal)){return text;}
+            int newline=text.IndexOf('\n');
+            string id=(newline<0?text.Substring(RequestIdHeader.Length):text.Substring(RequestIdHeader.Length,newline-RequestIdHeader.Length)).Trim();
+            bool valid=id.Length>0&&id.Length<=64;
+            foreach(char c in id){if(!(c=='-'||c>='0'&&c<='9'||c>='a'&&c<='z'||c>='A'&&c<='Z')){valid=false;}}
+            if(!valid){throw new FormatException("要求の番号の行が不正です: "+id);}
+            requestId=id;
+            return newline<0?"":text.Substring(newline+1).Trim();
+        }
+
+        /// <summary>応答の本文に、要求の番号の行を先頭に付けます（番号が null なら本文のまま）。</summary>
+        internal static string FormatResponse(string requestId,string body)=>requestId==null?body:RequestIdHeader+requestId+"\n"+body;
 
         private static double Number(string text)=>double.Parse(text,NumberStyles.Float,CultureInfo.InvariantCulture);
 
@@ -308,7 +342,7 @@ namespace Omni.Asteria.Editor{
             // 空の Scene にして Asteria.unity を閉じます（Scene のファイルを git で戻す前に。開いたまま戻すと「外部で変更」の確認が出て止まる）
             if(text=="close"){
                 if(EditorApplication.isPlaying){throw new InvalidOperationException("Play 中は閉じられません。");}
-                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+                Close(DirtyScenePaths(),()=>EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single));
                 return "closed";
             }
             if(text=="play"){OpenSceneSingle();EditorApplication.isPlaying=true;return "entering play";}
@@ -448,10 +482,24 @@ namespace Omni.Asteria.Editor{
             if(EditorApplication.isPlaying){throw new InvalidOperationException("既に Play 中です。");}
             Scene active=SceneManager.GetActiveScene();
             if(active.path==AsteriaSceneBuilder.ScenePath&&SceneManager.sceneCount==1){return;}
-            var dirty=new List<string>();
-            for(int i=0;i<SceneManager.sceneCount;i++){Scene scene=SceneManager.GetSceneAt(i);if(scene.isDirty){dirty.Add(string.IsNullOrEmpty(scene.path)?"(untitled)":scene.path);}}
+            List<string> dirty=DirtyScenePaths();
             if(dirty.Count>0){throw new InvalidOperationException("未保存の Scene があるため Asteria を開きません: "+string.Join(", ",dirty));}
             EditorSceneManager.OpenScene(AsteriaSceneBuilder.ScenePath,OpenSceneMode.Single);
+        }
+
+        /// <summary>
+        /// close: 未保存の Scene（<paramref name="dirtyScenes"/>）があれば断り、無ければ <paramref name="openEmptyScene"/> で空の Scene にします。
+        /// 空の Scene にすると開いている Scene の変更は確認なしに捨てられるので、open と同じく未保存の変更を黙って消しません。
+        /// </summary>
+        internal static void Close(IReadOnlyList<string> dirtyScenes,Action openEmptyScene){
+            if(dirtyScenes.Count>0){throw new InvalidOperationException("未保存の Scene があるため閉じません（保存するか元に戻してから close してください）: "+string.Join(", ",dirtyScenes));}
+            openEmptyScene();
+        }
+
+        private static List<string> DirtyScenePaths(){
+            var dirty=new List<string>();
+            for(int i=0;i<SceneManager.sceneCount;i++){Scene scene=SceneManager.GetSceneAt(i);if(scene.isDirty){dirty.Add(string.IsNullOrEmpty(scene.path)?"(untitled)":scene.path);}}
+            return dirty;
         }
 
         /// <summary>地形が落ち着いた状態が続くべき秒数(撮影の収束の判定)。</summary>
@@ -689,6 +737,8 @@ namespace Omni.Asteria.Editor{
             public int LastLeaves=-1;
             public readonly StringBuilder Report=new();
             public int Passed,Failed;
+            /// <summary>撮影を頼んだ要求の番号（応答に付けます）。</summary>
+            public string RequestId;
         }
 
         /// <summary>地面の高さ（m）と、そのときの俯角（度）。軌道から地面まで、遠景が画面の下の天体の円盤を見る向きから、地平線を見る向きへ移す。</summary>
@@ -1184,7 +1234,7 @@ namespace Omni.Asteria.Editor{
         private static void BeginShots(string[] specs,bool inPlace=false){
             if(!EditorApplication.isPlaying){throw new InvalidOperationException("Play 中だけ撮影できます（play を先に実行してください）。");}
             AsteriaViewScale.ScreenHeightOverride=CaptureHeight;
-            var job=new Job{Folder=LogFolder+"/Shots/"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture)};
+            var job=new Job{Folder=LogFolder+"/Shots/"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture),RequestId=s_RequestId};
             foreach(string spec in specs){Shot shot=Shot.Parse(spec);shot.InPlace=inPlace;job.Shots.Enqueue(shot);}
             Directory.CreateDirectory(job.Folder);
             s_Job=job;
@@ -1228,7 +1278,7 @@ namespace Omni.Asteria.Editor{
                 s_Job=null;
                 AsteriaViewScale.ScreenHeightOverride=0;
                 if(EditorApplication.isPlaying&&job.Current!=null){OverrideBudget(job.Current.Body,null);}
-                Write("ERROR\n"+job.Report+"\n"+e);Debug.LogException(e);
+                Write("ERROR\n"+job.Report+"\n"+e,job.RequestId);Debug.LogException(e);
             }
         }
 
@@ -1237,7 +1287,7 @@ namespace Omni.Asteria.Editor{
             AsteriaViewScale.ScreenHeightOverride=0;
             string summary=FormattableString.Invariant($"passed={job.Passed} failed={job.Failed} folder={Path.GetFullPath(job.Folder)}");
             File.WriteAllText(job.Folder+"/summary.txt",summary+"\n"+job.Report);
-            Write((job.Failed>0?"ERROR\n":"OK\n")+summary+"\n"+job.Report+Status());
+            Write((job.Failed>0?"ERROR\n":"OK\n")+summary+"\n"+job.Report+Status(),job.RequestId);
         }
 
         /// <summary>
@@ -1355,7 +1405,9 @@ namespace Omni.Asteria.Editor{
         private sealed class TestCallbacks:ICallbacks{
             private readonly TestRunnerApi m_Api;
             private readonly string[] m_ExpectedNames;
-            public TestCallbacks(TestRunnerApi api,string[] expectedNames=null){this.m_Api=api;this.m_ExpectedNames=expectedNames;}
+            // テストは非同期に終わり、その間に次の要求が来ることがあるので、頼んだ要求の番号を控えて応答に付ける。
+            private readonly string m_RequestId;
+            public TestCallbacks(TestRunnerApi api,string[] expectedNames=null){this.m_Api=api;this.m_ExpectedNames=expectedNames;this.m_RequestId=s_RequestId;}
             public void RunStarted(ITestAdaptor testsToRun){}
             public void RunFinished(ITestResultAdaptor result){
                 var failures=new StringBuilder();
@@ -1369,7 +1421,7 @@ namespace Omni.Asteria.Editor{
                 string status=result.FailCount>0||result.PassCount==0||failures.Length>0?"ERROR":"OK";
                 string body=status+"\n"+summary+"\n"+failures+"\nexecuted:\n"+names;
                 File.WriteAllText(LogFolder+"/Tests/last.txt",body);
-                Write(body);
+                Write(body,this.m_RequestId);
                 this.m_Api.UnregisterCallbacks(this);
                 UnityEngine.Object.DestroyImmediate(this.m_Api);
             }

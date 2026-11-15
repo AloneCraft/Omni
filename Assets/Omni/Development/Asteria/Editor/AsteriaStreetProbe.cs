@@ -43,6 +43,7 @@ namespace Omni.Asteria.Editor{
         private static float fieldOfViewWas;
         private static RenderTexture targetWas;
         private static bool running;
+        private static string requestId;
         private static UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset pipelineAsset;
         private static UnityEngine.Rendering.Universal.HDRColorBufferPrecision precisionWas;
 
@@ -61,6 +62,8 @@ namespace Omni.Asteria.Editor{
                 case "hop":BeginHop(street,p);break;
                 default:throw new ArgumentException("streetprobe:err|sweep|hop:... の形式で指定します: "+argument);
             }
+            // 結果は後のフレームで書くので、頼んだ要求の番号を控えて応答に付ける（その間に次の要求が来ても取り違えない）
+            requestId=AsteriaAutomation.CurrentRequestId;
             return "street probe started: "+argument;
         }
 
@@ -189,7 +192,7 @@ namespace Omni.Asteria.Editor{
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 File.AppendAllText(path,"["+DateTime.Now.ToString("HH:mm:ss",CultureInfo.InvariantCulture)+"] "+report+"\r\n");
             }catch(Exception e){Debug.LogException(e);}
-            AsteriaAutomation.Write((error?"ERROR\n":"OK\n")+report);
+            AsteriaAutomation.Write((error?"ERROR\n":"OK\n")+report,requestId);
         }
 
         private static void Tick(){
