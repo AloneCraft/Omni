@@ -1,4 +1,4 @@
-// 奥行きの改善の歴史の見本(旧方式、Raster): 写像後の頂点の Z をラスタが補間した値をそのまま奥行きにする(SV_Depth を書かない。最初の方式)。交わる面・長い面の前後が崩れる。
+// 奥行きの改善の歴史の見本(奥行き線形補間、Raster): 写像後の頂点の Z をラスタが補間した値をそのまま奥行きにする(SV_Depth を書かない。最初の方式)。交わる面・長い面の前後が崩れる。
 // 製品の変換器の出力ではなく、固定した手書き扱いの写しです(変換器が変わっても追従しない)。
 // 作り直し: Tools/Make-DepthHistoryVerificationShaders.py --force
 Shader "Hidden/OmniVerification/DepthHistoryRasterLit"

@@ -1,4 +1,4 @@
-// 奥行きの改善の歴史の見本(旧方式、Interpolated): 頂点の物体座標を補間し、画素で写像し直して SV_Depth に書く(段階 2 の前の製品の方式)。三角形がとても長いと奥行きが崩れる。
+// 奥行きの改善の歴史の見本(奥行き対数補間、Interpolated): 頂点の物体座標を補間し、画素で写像し直して SV_Depth に書く(段階 2 の前の製品の方式)。三角形がとても長いと奥行きが崩れる。
 // 製品の変換器の出力ではなく、固定した手書き扱いの写しです(変換器が変わっても追従しない)。
 // 作り直し: Tools/Make-DepthHistoryVerificationShaders.py --force
 Shader "Hidden/OmniVerification/DepthHistoryInterpolatedLit"
