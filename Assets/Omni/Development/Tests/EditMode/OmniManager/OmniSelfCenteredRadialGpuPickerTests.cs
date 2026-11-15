@@ -533,6 +533,79 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
+        /// Edit Mode で、Editor への通知なしに Unity の Transform が動いた物（Timeline・Animation の
+        /// プレビューや ExecuteAlways のスクリプトと同じ動かし方）を、ホバー判定が追うこと。
+        /// 動かない間は、Editor が何フレーム進んでも描き直しません。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator HoverFrame_FollowsTransformMovedWithoutNotification()
+        {
+            using var fixture = new HoverFixture();
+            yield return fixture.Prepare();
+            // 追加直後のCubeがtarget収集と描画キャッシュの世代更新に載るまで済ませます。
+            for (int pass = 0; pass < 3; pass++)
+            {
+                OmniPointerSurfaceResolver.TryResolveHoverTarget(
+                    fixture.View, fixture.State, fixture.Center, out _);
+                OmniPointerSurfaceResolver.TryResolveTarget(
+                    fixture.View, fixture.State, fixture.Center, out _);
+            }
+
+            for (int frame = 0; frame < 3; frame++)
+            {
+                fixture.View.Repaint();
+                yield return null;
+            }
+
+            OmniPointerSurfaceStatus hover = OmniPointerSurfaceResolver.TryResolveHoverTarget(
+                fixture.View, fixture.State, fixture.Center, out GameObject hoverTarget);
+            Assert.That(hover, Is.EqualTo(OmniPointerSurfaceStatus.Hit),
+                OmniSelfCenteredRadialGpuPicker.LastCandidateDiagnostic);
+            Assert.That(hoverTarget, Is.SameAs(fixture.Cube));
+            int builds = OmniSelfCenteredRadialGpuPicker.HoverFrameBuildCount;
+
+            // 対照: 何も動かさずに Editor を進めても、同じフレームを使います。
+            for (int frame = 0; frame < 3; frame++)
+            {
+                fixture.View.Repaint();
+                yield return null;
+            }
+
+            hover = OmniPointerSurfaceResolver.TryResolveHoverTarget(
+                fixture.View, fixture.State, fixture.Center, out hoverTarget);
+            Assert.That(hover, Is.EqualTo(OmniPointerSurfaceStatus.Hit));
+            Assert.That(
+                OmniSelfCenteredRadialGpuPicker.HoverFrameBuildCount - builds,
+                Is.EqualTo(0),
+                "動いた物が無い間は、Editor が進んでも描き直してはいけません。");
+
+            // Undo も変更通知も使わずに、Transform を直接動かして画面の外へ出します。
+            fixture.Cube.transform.position += new Vector3(200.0f, 0.0f, 0.0f);
+            for (int frame = 0; frame < 3; frame++)
+            {
+                fixture.View.Repaint();
+                yield return null;
+            }
+
+            hover = OmniPointerSurfaceResolver.TryResolveHoverTarget(
+                fixture.View, fixture.State, fixture.Center, out hoverTarget);
+            Assert.That(
+                OmniSelfCenteredRadialGpuPicker.HoverFrameBuildCount - builds,
+                Is.EqualTo(1),
+                "通知なしで動いた物があれば、ホバーの ID 画像を作り直す必要があります。");
+            Assert.That(hover, Is.EqualTo(OmniPointerSurfaceStatus.Miss),
+                "動く前の位置に、前の画像の物が残っています。");
+            Assert.That(hoverTarget, Is.Null);
+
+            // 動いた後の状態が続く間は、作り直した画像を使い回します。
+            OmniPointerSurfaceResolver.TryResolveHoverTarget(
+                fixture.View, fixture.State, fixture.Center + new Vector2(1.0f, 1.0f), out _);
+            Assert.That(
+                OmniSelfCenteredRadialGpuPicker.HoverFrameBuildCount - builds,
+                Is.EqualTo(1));
+        }
+
+        /// <summary>
         /// ホバーも、候補が 0 件で内部の理由（ここではメッシュが無い）の棄却があれば、
         /// 確定の空クリック（Miss）にせず Unavailable にします。判定用のフレームは再利用されるので、
         /// 棄却の有無がフレームに残っていないと、2 回目以降の判定で Miss に戻ります。

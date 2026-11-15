@@ -199,6 +199,11 @@ namespace Omni.Editor.Overlay
             public OmniRenderCacheStamp Stamp;
             public bool FrameValid;
 
+            // このフレームへ描いたRendererと、描いたときの姿勢（localToWorldMatrix）のまとめ値です。
+            // 再利用の前に同じRendererの今の姿勢と比べ、Editorへの通知なしに動いた物を見つけます。
+            public readonly List<Renderer> PoseRenderers = new();
+            public ulong PoseSignature;
+
             // このフレームを作ったときの、内部の理由（メッシュ／材質・描画姿勢・Picking Pass）の棄却数です。
             // フレームは再利用されるので、候補が 0 件のときに Miss か NotReady かを後から決めるために残します。
             public int MeshOrMaterialRejections;
@@ -216,6 +221,8 @@ namespace Omni.Editor.Overlay
             public HoverFrameKey OutlineKey;
             public OmniRenderCacheStamp OutlineStamp;
             public bool OutlineValid;
+            public readonly List<Renderer> OutlinePoseRenderers = new();
+            public ulong OutlinePoseSignature;
         }
 
         private static readonly Dictionary<EntityId, PickerResources> s_Resources = new();
@@ -447,6 +454,8 @@ namespace Omni.Editor.Overlay
         /// <summary>
         /// 全画面IDフレームを描き直さずに再利用できる入力です。カメラ・投影・Radial GPU frameと、
         /// Sceneの変更世代だけを比較します。ポインター位置は含めません。
+        /// 通知なしに動いた物は、このキーではなく、描いたRendererの姿勢のまとめ値
+        /// （<see cref="ComputePoseSignature"/>）で見つけます。
         /// </summary>
         private readonly struct HoverFrameKey : IEquatable<HoverFrameKey>
         {
@@ -530,7 +539,9 @@ namespace Omni.Editor.Overlay
         }
 
         // Scene／Project／Undo／可視状態の変更を数えます。IDフレームの候補集合と
-        // Picking Pass判定はこれらの変更でだけ変わるため、変更が無い間は再描画しません。
+        // Picking Pass判定はこれらの変更でだけ変わるため、変更が無い間は候補を集め直しません。
+        // 物の位置だけは、Timeline・Animationのプレビューや ExecuteAlways のスクリプトが
+        // これらの通知なしに変えるので、姿勢のまとめ値（ComputePoseSignature）で別に比べます。
         private static ulong s_SceneRevision;
 
         // 全画面IDフレームの再利用に依存する描画キャッシュ領域です。View領域は
@@ -560,6 +571,59 @@ namespace Omni.Editor.Overlay
 
         /// <summary>診断用に、全画面IDフレームを描き直した累計回数を返します。</summary>
         internal static int HoverFrameBuildCount { get; private set; }
+
+        /// <summary>
+        /// 直前の<see cref="BuildDrawEntries"/>が受理したRendererを控え、その姿勢のまとめ値を返します。
+        /// </summary>
+        private static ulong CaptureDrawnPoses(List<Renderer> renderers)
+        {
+            renderers.Clear();
+            for (int index = 0; index < s_DrawEntries.Count; index++)
+            {
+                renderers.Add(s_DrawEntries[index].Renderer);
+            }
+
+            return ComputePoseSignature(renderers);
+        }
+
+        /// <summary>
+        /// Rendererの並びの今の姿勢（localToWorldMatrixの回転・拡縮・位置の12要素）をまとめた値です。
+        /// Edit Modeでは、Timeline・Animationのプレビューや ExecuteAlways のスクリプトが、Editorへの通知
+        /// （hierarchyChanged、ObjectChangeEvents、Undo）なしにUnityのTransformを動かします。
+        /// 描いたときの値と違えば、IDフレームを描き直します。費用は描いたRendererの数に比例する
+        /// 行列の読み出しだけで、候補の集め直しとGPUの描画・読み戻しは、動いたときにだけ行います。
+        /// </summary>
+        private static ulong ComputePoseSignature(List<Renderer> renderers)
+        {
+            const ulong Prime = 1099511628211UL;
+            ulong hash = 14695981039346656037UL;
+            for (int index = 0; index < renderers.Count; index++)
+            {
+                Renderer renderer = renderers[index];
+                if (renderer == null)
+                {
+                    // 壊れた物は階層の変更通知で描き直されます。ここでは並びの位置だけを値へ残します。
+                    hash = (hash ^ 0xFFFFFFFFUL) * Prime;
+                    continue;
+                }
+
+                Matrix4x4 matrix = renderer.localToWorldMatrix;
+                hash = (hash ^ (uint)BitConverter.SingleToInt32Bits(matrix.m00)) * Prime;
+                hash = (hash ^ (uint)BitConverter.SingleToInt32Bits(matrix.m01)) * Prime;
+                hash = (hash ^ (uint)BitConverter.SingleToInt32Bits(matrix.m02)) * Prime;
+                hash = (hash ^ (uint)BitConverter.SingleToInt32Bits(matrix.m03)) * Prime;
+                hash = (hash ^ (uint)BitConverter.SingleToInt32Bits(matrix.m10)) * Prime;
+                hash = (hash ^ (uint)BitConverter.SingleToInt32Bits(matrix.m11)) * Prime;
+                hash = (hash ^ (uint)BitConverter.SingleToInt32Bits(matrix.m12)) * Prime;
+                hash = (hash ^ (uint)BitConverter.SingleToInt32Bits(matrix.m13)) * Prime;
+                hash = (hash ^ (uint)BitConverter.SingleToInt32Bits(matrix.m20)) * Prime;
+                hash = (hash ^ (uint)BitConverter.SingleToInt32Bits(matrix.m21)) * Prime;
+                hash = (hash ^ (uint)BitConverter.SingleToInt32Bits(matrix.m22)) * Prime;
+                hash = (hash ^ (uint)BitConverter.SingleToInt32Bits(matrix.m23)) * Prime;
+            }
+
+            return hash;
+        }
 
         /// <summary>
         /// 現在のカメラ状態に対する全画面IDフレームを返します。キーが変わらない間は前回の
@@ -612,7 +676,8 @@ namespace Omni.Editor.Overlay
             HoverFrameKey key = HoverFrameKey.Capture(
                 camera, projectionContract, in snapshot, in context);
             if (resources.FrameValid && resources.Key.Equals(key) &&
-                OmniRenderCacheCoherency.IsCurrent(in resources.Stamp, HoverFrameDependencies))
+                OmniRenderCacheCoherency.IsCurrent(in resources.Stamp, HoverFrameDependencies) &&
+                resources.PoseSignature == ComputePoseSignature(resources.PoseRenderers))
             {
                 if (needPixels && !resources.PixelsValid && resources.Objects.Count > 1 &&
                     !TryReadHoverFramePixels(resources, camera))
@@ -654,6 +719,7 @@ namespace Omni.Editor.Overlay
                 resources.MeshOrMaterialRejections = s_RejectionCounts[(int)CandidateRejection.MeshOrMaterial];
                 resources.RenderPoseRejections = s_RejectionCounts[(int)CandidateRejection.RenderPose];
                 resources.PickingPassRejections = s_RejectionCounts[(int)CandidateRejection.PickingPass];
+                resources.PoseSignature = CaptureDrawnPoses(resources.PoseRenderers);
                 if (s_DrawEntries.Count > 0)
                 {
                     RenderHoverFrame(
@@ -937,7 +1003,9 @@ namespace Omni.Editor.Overlay
             if (!(resources.OutlineValid && resources.OutlineObject == target &&
                   resources.OutlineKey.Equals(key) &&
                   OmniRenderCacheCoherency.IsCurrent(
-                      in resources.OutlineStamp, HoverFrameDependencies)))
+                      in resources.OutlineStamp, HoverFrameDependencies) &&
+                  resources.OutlinePoseSignature ==
+                      ComputePoseSignature(resources.OutlinePoseRenderers)))
             {
                 resources.OutlineValid = false;
                 using var marker = OmniSceneViewPerformanceDiagnostics.HoverMaskRender.Auto();
@@ -958,6 +1026,8 @@ namespace Omni.Editor.Overlay
                         return false;
                     }
 
+                    resources.OutlinePoseSignature =
+                        CaptureDrawnPoses(resources.OutlinePoseRenderers);
                     RenderHoverFrame(
                         resources, resources.OutlineTarget, camera, in snapshot, radial,
                         fixedId: OutlineMaskId);
@@ -2266,6 +2336,8 @@ namespace Omni.Editor.Overlay
             resources.OutlineObject = null;
             resources.Objects.Clear();
             resources.IndexOf.Clear();
+            resources.PoseRenderers.Clear();
+            resources.OutlinePoseRenderers.Clear();
         }
 
         internal static void ReleaseHoverMask(EntityId viewId)
