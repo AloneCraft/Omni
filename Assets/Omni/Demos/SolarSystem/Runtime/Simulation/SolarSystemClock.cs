@@ -64,8 +64,9 @@ namespace Omni.SolarSystem{
             this.m_Elapsed=next;this.ClampToRange();
         }
 
-        public void Faster(){if(this.m_Paused){this.m_Paused=false;return;}this.m_StepIndex=Math.Min(this.m_StepIndex+1,Steps.Length-1);}
-        public void Slower(){if(this.m_Paused){this.m_Paused=false;return;}this.m_StepIndex=Math.Max(this.m_StepIndex-1,0);}
+        // 一時停止中の Faster/Slower は、倍率を変えずに再開だけする。Space・逆行と同じく、範囲の止まりも ResumeFromLimit で解く。
+        public void Faster(){if(this.m_Paused){this.m_Paused=false;this.ResumeFromLimit();return;}this.m_StepIndex=Math.Min(this.m_StepIndex+1,Steps.Length-1);}
+        public void Slower(){if(this.m_Paused){this.m_Paused=false;this.ResumeFromLimit();return;}this.m_StepIndex=Math.Max(this.m_StepIndex-1,0);}
         public void ToggleReverse(){this.m_Reverse=!this.m_Reverse;this.ResumeFromLimit();}
         public void TogglePause(){this.m_Paused=!this.m_Paused;if(!this.m_Paused){this.ResumeFromLimit();}}
         public void SetPaused(bool paused){this.m_Paused=paused;}

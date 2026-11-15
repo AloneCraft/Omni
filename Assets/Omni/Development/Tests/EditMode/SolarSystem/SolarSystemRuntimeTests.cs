@@ -122,6 +122,29 @@ namespace Omni.SolarSystem.Tests{
             Assert.That(clock.RangeLimited,Is.True);Assert.That(clock.Utc,Is.EqualTo(SolarTime.ValidFromUtc).Within(TimeSpan.FromMilliseconds(1)));
         }
 
+        /// <summary>範囲の端で止まった後、Space・逆行・倍率の変更のどれで再開しても、内向きなら範囲の警告が消え、外向きなら次の進みで端に止まり直す。</summary>
+        [TestCase("Space",true)][TestCase("Reverse",true)][TestCase("Faster",true)][TestCase("Slower",true)]
+        [TestCase("Space",false)][TestCase("Faster",false)][TestCase("Slower",false)]
+        public void ResumingFromTheRangeLimitClearsTheWarningOnlyWhenMovingInward(string resume,bool inward){
+            var clock=new SolarSystemClock(new DateTime(2026,9,26,0,0,0,DateTimeKind.Utc));
+            clock.SetScale(86400*7);
+            // 最大側の端で止める。内向きの再開は逆行、外向きの再開は順行。Reverse の再開だけは操作そのものが向きを変える。
+            if(inward&&resume!="Reverse"){clock.ToggleReverse();}
+            clock.SetUtc(new DateTime(2100,1,1,0,0,0,DateTimeKind.Utc));
+            Assert.That(clock.RangeLimited,Is.True);Assert.That(clock.Paused,Is.True);
+            switch(resume){
+                case "Space":clock.TogglePause();break;
+                case "Reverse":clock.ToggleReverse();break;
+                case "Faster":clock.Faster();break;
+                default:clock.Slower();break;
+            }
+            Assert.That(clock.Paused,Is.False);
+            Assert.That(clock.RangeLimited,Is.Not.EqualTo(inward),"内向きの再開では警告が消え、外向きの再開ではまだ端に居る。");
+            double before=clock.TtSeconds;clock.Advance(1);
+            if(inward){Assert.That(clock.TtSeconds,Is.LessThan(before));Assert.That(clock.RangeLimited,Is.False);}
+            else{Assert.That(clock.RangeLimited,Is.True);Assert.That(clock.Paused,Is.True);Assert.That(clock.TtSeconds,Is.EqualTo(before));}
+        }
+
         /// <summary>追従中は天体が 1e12 m 動いても、カメラと天体の Logical の差（オフセット）が raw 値のまま保たれること。</summary>
         [Test]
         public void FollowKeepsTheLogicalOffsetExactWhileTheBodyMoves(){
