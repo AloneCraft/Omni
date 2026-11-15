@@ -1001,5 +1001,29 @@ class BrokerIsolationTests(unittest.TestCase):
                 accept.verify_unity_isolation(receipt, 123, job, missing_start)
 
 
+class BrokerResultTests(unittest.TestCase):
+    # BGO (Program.cs PrintResult) prints {"task": {...}, "outcome": ...} and exits 1 for every
+    # non-zero worker exit code. The worker's own code is in task.exitCode.
+    @staticmethod
+    def reply(status, exit_code, outcome):
+        return json.dumps({'task': {'id': 't1', 'status': status, 'exitCode': exit_code, 'reason': ''},
+                           'outcome': outcome})
+
+    def test_worker_unavailable_keeps_exit_code_two_through_bgo(self):
+        code, record = accept.broker_result(1, self.reply('Failed', 2, 'Failed'))
+        self.assertEqual(2, code)
+        self.assertEqual((1, 2), (record['exitCode'], record['workerExitCode']))
+
+    def test_other_bgo_results_keep_bgo_exit_code(self):
+        cases = ((0, self.reply('Succeeded', 0, 'Passed'), 0),
+                 (1, self.reply('Failed', 1, 'Failed'), 1),
+                 (2, self.reply('Cancelled', 2, 'Unavailable'), 2),
+                 (1, json.dumps({'error': 'broker down'}), 1),
+                 (1, 'not json', 1))
+        for returncode, stdout, expected in cases:
+            with self.subTest(stdout=stdout):
+                self.assertEqual(expected, accept.broker_result(returncode, stdout)[0])
+
+
 if __name__ == "__main__":
     unittest.main()

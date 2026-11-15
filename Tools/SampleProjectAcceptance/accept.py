@@ -1355,20 +1355,37 @@ def main():
     harness.write(spec_path, acceptance_spec(config, args.run_id, run, worker_args))
     result = subprocess.run(broker_command(config, "run", "--spec", str(spec_path)),
                             env=env, capture_output=True, encoding="utf-8")
-    try:
-        reply = json.loads(result.stdout)
-        task = reply.get("task") or {}
-        harness.write(run / "broker-result.json", {
-            "exitCode": result.returncode, "error": reply.get("error"),
-            "task": {key: task.get(key) for key in
-                     ("id", "status", "reason", "submittedAt", "startedAt", "endedAt", "artifactDirectory")},
-        })
-    except ValueError:
-        harness.write(run / "broker-result.json", {"exitCode": result.returncode, "error": "Invalid BGO response"})
+    code, record = broker_result(result.returncode, result.stdout)
+    harness.write(run / "broker-result.json", record)
     if result.stderr:
         print(result.stderr, file=sys.stderr, end="")
     print("BGO result: " + str(run / "broker-result.json"))
-    return result.returncode
+    return code
+
+
+def broker_result(returncode, stdout):
+    """Return (exit code, broker-result.json record) for one BGO run.
+
+    BGO marks every non-zero child exit as Failed and exits 1, but keeps the child's code in
+    task.exitCode. A worker that ended Unavailable (2) therefore stays 2 here
+    (Docs/Verification.md: Failed=1, Unavailable=2). BGO's own Cancelled/Unavailable stays as BGO returned it.
+    """
+    try:
+        reply = json.loads(stdout)
+        if not isinstance(reply, dict):
+            raise ValueError("BGO response is not an object")
+    except ValueError:
+        return returncode, {"exitCode": returncode, "error": "Invalid BGO response"}
+    task = reply.get("task") if isinstance(reply.get("task"), dict) else {}
+    worker_code = task.get("exitCode")
+    record = {
+        "exitCode": returncode, "workerExitCode": worker_code, "error": reply.get("error"),
+        "task": {key: task.get(key) for key in
+                 ("id", "status", "reason", "submittedAt", "startedAt", "endedAt", "artifactDirectory")},
+    }
+    if returncode == 1 and task.get("status") == "Failed" and worker_code == 2:
+        return 2, record
+    return returncode, record
 
 
 if __name__ == "__main__":
