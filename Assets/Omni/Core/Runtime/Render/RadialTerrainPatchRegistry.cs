@@ -21,7 +21,7 @@ namespace Omni
         /// <summary>全patchが有効で、Native Terrain surfaceを停止しています。</summary>
         Ready,
 
-        /// <summary>Heightmap更新に伴い一部patchを再構築しています。</summary>
+        /// <summary>Heightmapまたは穴の更新に伴い一部patchを再構築しています。</summary>
         Rebuilding,
 
         /// <summary>Native Terrainを表示する安全側の代替状態です。</summary>
@@ -43,7 +43,7 @@ namespace Omni
         /// <summary>生成済みの33×33相当patch数です。</summary>
         public readonly int PatchCount;
 
-        /// <summary>Heightmap変更を受けて再構築待ちになっているpatch数です。</summary>
+        /// <summary>Heightmapまたは穴の変更を受けて再構築待ちになっているpatch数です。</summary>
         public readonly int DirtyPatchCount;
 
         /// <summary>v1固定LODです。quadtree LOD導入まで常に0です。</summary>
@@ -81,6 +81,10 @@ namespace Omni
     /// これはGalaxy/Saturn等のSceneへコンポーネントを保存しないRuntime registryです。Native Terrainを
     /// 隠すのは全patchを構築できた<see cref="RadialTerrainBackendState.Ready"/>後だけで、構築失敗・
     /// 解除・Scene境界では必ず元の<see cref="Terrain.drawHeightmap"/>へ戻します。
+    /// </para>
+    /// <para>
+    /// 写像しないCameraが描く間は、patchを壊さずに隠して元の表示へ戻します
+    /// （<see cref="HideForCamera"/>／<see cref="ShowAfterCamera"/>）。写像するCameraと交互に描いても作り直しません。
     /// </para>
     /// <para>
     /// 現段階は33×33相当の固定LOD 0を提供する安全な土台です。カメラ依存quadtree選択は、
@@ -122,6 +126,8 @@ namespace Omni
             internal TerrainLayer[] Layers;
             internal bool OriginalDrawHeightmap;
             internal bool NativeHeightmapSuppressed;
+            /// <summary>写像しないCameraが描く間だけ、patchを隠して元の表示へ戻している場合はtrueです。</summary>
+            internal bool HiddenForCamera;
             internal RadialTerrainBackendState State;
             internal string FaultReason;
             internal readonly List<PatchRecord> Patches = new();
@@ -167,6 +173,9 @@ namespace Omni
                 };
                 s_Records.Add(terrain, record);
             }
+
+            // 有効化を求めるのは写像するCameraです。直前のCameraのために隠したままにしません。
+            ShowPatches(record);
 
             if (record.State == RadialTerrainBackendState.Ready && !HasDefinitionChanged(record))
             {
@@ -239,6 +248,90 @@ namespace Omni
                     patch.Dirty = true;
                 }
             }
+        }
+
+        /// <summary>
+        /// TerrainCallbacksから受け取った穴の変更範囲をdirtyとして記録します。
+        /// </summary>
+        /// <param name="terrain">変更されたTerrainです。未登録の場合は何もしません。</param>
+        /// <param name="changedQuads">
+        /// 変更された穴のtexel矩形です。穴の1 texelはheightmapの1 quadに対応します。
+        /// 空の矩形は範囲不明として全patchを再構築対象にします。
+        /// </param>
+        public static void MarkHolesDirty(Terrain terrain, RectInt changedQuads)
+        {
+            if (terrain == null || !s_Records.TryGetValue(terrain, out TerrainRecord record))
+            {
+                return;
+            }
+
+            if (record.State != RadialTerrainBackendState.Ready &&
+                record.State != RadialTerrainBackendState.Rebuilding)
+            {
+                return;
+            }
+
+            if (changedQuads.width <= 0 || changedQuads.height <= 0)
+            {
+                MarkAllDirty(record);
+                return;
+            }
+
+            for (int i = 0; i < record.Patches.Count; i++)
+            {
+                PatchRecord patch = record.Patches[i];
+                if (patch == null)
+                {
+                    continue;
+                }
+
+                // SampleRectは頂点の範囲なので、quadの範囲は各軸で1つ少なくなります。
+                var patchQuads = new RectInt(
+                    patch.SampleRect.xMin,
+                    patch.SampleRect.yMin,
+                    patch.SampleRect.width - 1,
+                    patch.SampleRect.height - 1);
+                if (patchQuads.Overlaps(changedQuads))
+                {
+                    patch.Dirty = true;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 写像しないCameraが描く間だけ、patchを隠して元のNative Terrain表示へ戻します。patchは壊しません。
+        /// </summary>
+        /// <param name="terrain">対象Terrain。未登録・Ready以外・既に隠している場合は何もしません。</param>
+        /// <returns>
+        /// 隠した場合はtrueです。呼び出し側はそのCameraの描画の後で<see cref="ShowAfterCamera"/>を呼びます。
+        /// </returns>
+        public static bool HideForCamera(Terrain terrain)
+        {
+            if (terrain == null || !s_Records.TryGetValue(terrain, out TerrainRecord record) ||
+                record.State != RadialTerrainBackendState.Ready || record.HiddenForCamera)
+            {
+                return false;
+            }
+
+            SetPatchRenderingOff(record, true);
+            RadialTerrainVegetationBackend.SetCameraVisibility(terrain, null, false);
+            RestoreNativeHeightmap(record);
+            record.HiddenForCamera = true;
+            return true;
+        }
+
+        /// <summary>
+        /// <see cref="HideForCamera"/>で隠したpatchを表示へ戻し、Native Terrain surfaceを再び止めます。
+        /// </summary>
+        /// <param name="terrain">対象Terrain。未登録または隠していない場合は何もしません。</param>
+        public static void ShowAfterCamera(Terrain terrain)
+        {
+            if (ReferenceEquals(terrain, null) || !s_Records.TryGetValue(terrain, out TerrainRecord record))
+            {
+                return;
+            }
+
+            ShowPatches(record);
         }
 
         /// <summary>
@@ -867,6 +960,36 @@ namespace Omni
             record.NativeHeightmapSuppressed = false;
         }
 
+        private static void ShowPatches(TerrainRecord record)
+        {
+            if (!record.HiddenForCamera)
+            {
+                return;
+            }
+
+            record.HiddenForCamera = false;
+            if (record.State != RadialTerrainBackendState.Ready || record.Terrain == null)
+            {
+                return;
+            }
+
+            SetPatchRenderingOff(record, false);
+            record.Terrain.drawHeightmap = false;
+            record.NativeHeightmapSuppressed = true;
+        }
+
+        private static void SetPatchRenderingOff(TerrainRecord record, bool off)
+        {
+            for (int i = 0; i < record.Patches.Count; i++)
+            {
+                MeshRenderer renderer = record.Patches[i]?.Renderer;
+                if (renderer != null)
+                {
+                    renderer.forceRenderingOff = off;
+                }
+            }
+        }
+
         private static void DestroyPatches(TerrainRecord record)
         {
             if (record != null) RadialTerrainVegetationBackend.Release(record.Terrain);
@@ -888,6 +1011,7 @@ namespace Omni
             }
 
             record.Patches.Clear();
+            record.HiddenForCamera = false;
             DestroyUnityObject(record.PatchMaterial);
             record.PatchMaterial = null;
             record.MaterialTemplateCrc = 0;
@@ -911,6 +1035,7 @@ namespace Omni
             }
 
             TerrainCallbacks.heightmapChanged += OnHeightmapChanged;
+            TerrainCallbacks.textureChanged += OnTextureChanged;
             SceneManager.sceneUnloaded += OnSceneUnloaded;
             Application.quitting += ReleaseAll;
 #if UNITY_EDITOR
@@ -929,6 +1054,7 @@ namespace Omni
             }
 
             TerrainCallbacks.heightmapChanged -= OnHeightmapChanged;
+            TerrainCallbacks.textureChanged -= OnTextureChanged;
             SceneManager.sceneUnloaded -= OnSceneUnloaded;
             Application.quitting -= ReleaseAll;
 #if UNITY_EDITOR
@@ -942,6 +1068,16 @@ namespace Omni
         private static void OnHeightmapChanged(Terrain terrain, RectInt heightRegion, bool synched)
         {
             MarkHeightmapDirty(terrain, heightRegion);
+        }
+
+        private static void OnTextureChanged(Terrain terrain, string textureName, RectInt texelRegion, bool synched)
+        {
+            // patchは穴のquadの三角形を出さないことで穴を表すため、穴の変更だけがMeshの形を変えます。
+            // alphamapはTerrainDataのテクスチャをそのまま参照しているので、作り直しは要りません。
+            if (textureName == TerrainData.HolesTextureName)
+            {
+                MarkHolesDirty(terrain, texelRegion);
+            }
         }
 
         private static void OnSceneUnloaded(Scene scene)

@@ -503,6 +503,8 @@ namespace Omni
         private static readonly List<(Terrain Terrain, bool Heightmap, bool Foliage)>
             s_CameraHiddenTerrains = new();
         private static readonly List<(Terrain Terrain, bool Foliage)> s_CameraTerrainFoliage = new();
+        // 写像しないCameraが描く間だけ、patchを隠して元の地形を描いているTerrainです。
+        private static readonly List<Terrain> s_CameraHiddenTerrainPatches = new();
         private static readonly HashSet<EntityId> s_CompatibilityWarnings = new();
         private static readonly HashSet<CompatibilityWarningKind> s_CompatibilityWarningKinds = new();
         // Camera callback内で型判定・警告整形を繰り返さないため、dirty時に分類した小集合です。
@@ -3906,11 +3908,15 @@ namespace Omni
                         ResetStandardCullingMatrix(camera);
                         RadialCullingSystem.ClearAll();
                     }
+                    // 保守BoundsはCameraの物理位置を中心に置きます。Logicalの位置を持つCameraは、Unityの位置が
+                    // 有限でなくても相対frameを作れますが、そのときは箱を置く位置の根拠がありません。
+                    // 原点などの代わりの位置へ置かず、保守Boundsを使わない側（元Bounds）へ倒します。
                     canRetainConservativeBounds =
-                        !identity && hasCameraRelativeFrame && source.HasDriver;
+                        !identity && hasCameraRelativeFrame && source.HasDriver &&
+                        IsFinite(camera.transform.position);
                     if (!canRetainConservativeBounds)
                     {
-                        // identity／非Radialへの遷移だけは元Boundsへ完全復元する。Record容量は再利用する。
+                        // identity／非Radial／位置が有限でないCameraへの遷移は元Boundsへ完全復元する。Record容量は再利用する。
                         RadialRendererBoundsRegistry.RestoreActiveBounds();
                     }
                 }
@@ -3928,6 +3934,11 @@ namespace Omni
                 if (canRetainConservativeBounds)
                 {
                     EnsureSharedFailOpenCameraCoverage(camera);
+                }
+                if (WarpEnabled && (identity || !hasCameraRelativeFrame))
+                {
+                    // 互換性の非表示がdrawHeightmapを控える前に、元の地形の表示へ戻しておきます。
+                    HideTerrainPatchesForCamera();
                 }
                 ApplyMaterialCompatibility(identity, camera, in logicalContext);
 
@@ -4038,12 +4049,9 @@ namespace Omni
                     out mappedEyeDistance);
             // GPUは最終的にcamera-relativeのmapped空間を投影するため、Unity標準カリングへ渡す
             // Boundsの中心は常に描画中Cameraの物理位置に置きます。Observerのdriver位置へ置くと、
-            // 別Cameraの錐台で正しく描画される物をCPU側で取りこぼします。
+            // 別Cameraの錐台で正しく描画される物をCPU側で取りこぼします。位置が有限でないCameraは
+            // canRetainConservativeBoundsがfalseなので、保守Boundsの経路はこの値を使いません。
             Vector3 physicalWarpCenter = camera.transform.position;
-            if (!IsFinite(physicalWarpCenter))
-            {
-                physicalWarpCenter = camera.transform.position;
-            }
             ulong cameraBoundsRevision = EntityId.ToULong(camera.GetEntityId());
             // Forward（Forward+ ではない）の追加ライトは、Unity が Renderer の Bounds とライトの範囲の重なりで決める
             // 物体ごとの一覧で渡ります。Bounds がワープ後のカメラ近傍だけだと、物理位置のライトと重ならず一覧が空になるので、
@@ -4375,15 +4383,22 @@ namespace Omni
                 // TerrainはURP native surfaceが頂点ワープを解釈できないため、RadialTransform契約を
                 // 持つ生成materialだけを非保存MeshRenderer patch backendへ切り替えます。shaderまたは
                 // mesh構築が失敗した場合はRegistryがNative surfaceを復元するので、ここで強制しません。
-                bool canUseTerrainPatchBackend =
-                    !identity &&
+                bool terrainSupportsPatchBackend =
                     !terrainIdentity &&
-                    hasCameraRelativeFrame &&
                     t.materialTemplate != null &&
                     RadialMaterialContract.DeclaresRadialTransform(t.materialTemplate);
-                if (!canUseTerrainPatchBackend)
+                if (!WarpEnabled || !terrainSupportsPatchBackend)
                 {
+                    // Warpの停止とTerrain側の理由は、どのCameraでも変わりません。patchを破棄します。
                     RadialTerrainPatchRegistry.Release(t);
+                    continue;
+                }
+
+                if (identity || !hasCameraRelativeFrame)
+                {
+                    // このCameraだけが写像しない場合は、patchを壊しません。HideTerrainPatchesForCameraが
+                    // このCameraの間だけ隠して元の地形を描き、描画の後で表示へ戻します。写像するCameraと
+                    // 交互に描くたびに全patchを作り直さないためです。
                     continue;
                 }
 
@@ -4817,6 +4832,22 @@ namespace Omni
             return true;
         }
 
+        /// <summary>
+        /// 写像しないCameraでは、Radial用のTerrain patchを壊さずにこのCameraの間だけ隠し、元の地形を描きます。
+        /// <see cref="RestoreCameraScopedVisibility"/>が描画の後で表示へ戻します。
+        /// </summary>
+        private static void HideTerrainPatchesForCamera()
+        {
+            for (int i = 0; i < s_TerrainTargets.Count; i++)
+            {
+                Terrain terrain = s_TerrainTargets[i];
+                if (RadialTerrainPatchRegistry.HideForCamera(terrain))
+                {
+                    s_CameraHiddenTerrainPatches.Add(terrain);
+                }
+            }
+        }
+
         private static bool HideTerrainForCamera(
             Camera camera, Terrain terrain, CompatibilityWarningKind warningKind)
         {
@@ -5193,6 +5224,13 @@ namespace Omni
             }
 
             s_CameraHiddenTerrains.Clear();
+            // 上で戻したdrawHeightmapは元の地形の表示です。patchを表示へ戻し、元の地形を再び止めます。
+            for (int i = 0; i < s_CameraHiddenTerrainPatches.Count; i++)
+            {
+                RadialTerrainPatchRegistry.ShowAfterCamera(s_CameraHiddenTerrainPatches[i]);
+            }
+
+            s_CameraHiddenTerrainPatches.Clear();
             for (int i = 0; i < s_CameraTerrainFoliage.Count; i++)
             {
                 var state = s_CameraTerrainFoliage[i];

@@ -166,6 +166,104 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(block.GetFloat("_RadialGlobal_Mode"), Is.EqualTo(0f));
         }
 
+        /// <summary>
+        /// RadialのCameraと、RadialCameraの無い（恒等の）Cameraが交互に描いても、地形のpatchを作り直しません。
+        /// 恒等のCameraの間だけpatchを隠して元の地形を描き、RadialのCameraでは元の地形を描きません（CORE-F4-02）。
+        /// </summary>
+        [Test]
+        public void ApplyForCamera_IdentityCameraBetweenRadialCameras_KeepsTerrainPatchesAndShowsNativeSurface()
+        {
+            Terrain terrain = CreateTerrain("IdentityWarp_Terrain_Alternating", CreateRadialTerrainMaterial());
+            terrain.transform.position = new Vector3(-16f, -5f, 20f);
+            Camera radialCamera = CreateOwnerCamera("IdentityWarp_Alternating_Radial");
+            var plainObject = new GameObject("IdentityWarp_Alternating_Plain");
+            m_Objects.Add(plainObject);
+            Camera plainCamera = plainObject.AddComponent<Camera>();
+
+            RadialGlobalRenderSystem.MarkDirty();
+            RadialGlobalRenderSystem.ApplyForCamera(radialCamera);
+
+            var patches = new List<MeshRenderer>();
+            Assert.That(RadialTerrainPatchRegistry.TryGetPatchRenderers(terrain, patches), Is.True);
+            Assert.That(patches, Has.Count.EqualTo(1));
+            MeshRenderer patch = patches[0];
+            Mesh mesh = patch.GetComponent<MeshFilter>().sharedMesh;
+            EntityId patchId = patch.GetEntityId();
+            EntityId meshId = mesh.GetEntityId();
+            Assert.That(terrain.drawHeightmap, Is.False);
+            Assert.That(patch.forceRenderingOff, Is.False);
+
+            RadialGlobalRenderSystem.ApplyForCamera(plainCamera);
+
+            Assert.That(patch != null && mesh != null, Is.True,
+                "恒等のCameraが描くだけで、patchを壊してはいけません。");
+            Assert.That(patch.forceRenderingOff, Is.True,
+                "恒等のCameraにpatchが写ってはいけません。");
+            Assert.That(terrain.drawHeightmap, Is.True,
+                "恒等のCameraは元の地形を描く必要があります。");
+
+            RadialGlobalRenderSystem.ApplyForCamera(radialCamera);
+
+            patches.Clear();
+            Assert.That(RadialTerrainPatchRegistry.TryGetPatchRenderers(terrain, patches), Is.True);
+            Assert.That(patches, Has.Count.EqualTo(1));
+            Assert.That(patches[0].GetEntityId(), Is.EqualTo(patchId));
+            Assert.That(patches[0].GetComponent<MeshFilter>().sharedMesh.GetEntityId(), Is.EqualTo(meshId),
+                "RadialのCameraへ戻ったとき、patchのMeshを作り直してはいけません。");
+            Assert.That(patches[0].forceRenderingOff, Is.False);
+            Assert.That(terrain.drawHeightmap, Is.False,
+                "RadialのCameraに元の地形が写ってはいけません。");
+
+            // 恒等のCameraの描画が終わったら、patchを表示する状態へ戻します。
+            RadialGlobalRenderSystem.ApplyForCamera(plainCamera);
+            RadialGlobalRenderSystem.RestoreCameraOverrides(plainCamera);
+            Assert.That(patches[0].forceRenderingOff, Is.False);
+            Assert.That(terrain.drawHeightmap, Is.False);
+        }
+
+        /// <summary>
+        /// Cameraの位置が有限でないときは、その位置を中心にした保守Boundsを作れません。
+        /// 根拠の無い位置の箱へ差し替えず、Rendererの元のBoundsへ戻します（CORE-F4-05）。
+        /// </summary>
+        [Test]
+        public void ApplyForCamera_NonFiniteCameraPosition_RestoresNativeBounds()
+        {
+            MeshRenderer renderer = CreateMeshRenderer("NonFiniteCamera_Target", CreateMesh(), CreateRadialMaterial());
+            renderer.gameObject.AddComponent<Omni.Logical.Transform>();
+            renderer.transform.position = new Vector3(0f, 0f, 50f);
+            Bounds nativeBounds = renderer.bounds;
+            Camera camera = CreateOwnerCamera("NonFiniteCamera_Camera");
+            // Logicalの位置を持つCameraは、Unityの位置が壊れてもLogicalの位置から写像を作れます。
+            camera.gameObject.AddComponent<Omni.Logical.Transform>();
+
+            RadialGlobalRenderSystem.MarkDirty();
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            Assert.That(renderer.bounds, Is.Not.EqualTo(nativeBounds),
+                "前提: 位置が有限のCameraでは、Camera中心の保守Boundsへ差し替わります。");
+
+            // Unityは有限でない値の代入を断るので、親の拡大率との掛け算で桁あふれさせます。
+            var parent = new GameObject("NonFiniteCamera_Parent");
+            m_Objects.Add(parent);
+            parent.transform.localScale = new Vector3(1.0e30f, 1.0e30f, 1.0e30f);
+            camera.transform.SetParent(parent.transform, false);
+            camera.transform.localPosition = new Vector3(1.0e30f, 0f, 0f);
+            Vector3 position = camera.transform.position;
+            Assert.That(float.IsFinite(position.x) && float.IsFinite(position.y) && float.IsFinite(position.z),
+                Is.False, "前提: Cameraの位置が有限ではありません。");
+
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+
+            position = camera.transform.position;
+            Assert.That(float.IsFinite(position.x) && float.IsFinite(position.y) && float.IsFinite(position.z),
+                Is.False, "前提: 適用の後もCameraの位置は有限ではありません。");
+            Bounds bounds = renderer.bounds;
+            Assert.That(float.IsFinite(bounds.center.x) && float.IsFinite(bounds.center.y) &&
+                float.IsFinite(bounds.center.z) && float.IsFinite(bounds.extents.x) &&
+                float.IsFinite(bounds.extents.y) && float.IsFinite(bounds.extents.z), Is.True);
+            Assert.That(bounds, Is.EqualTo(nativeBounds),
+                "位置が有限でないCameraでは保守Boundsを使わず、元のBoundsへ戻す必要があります。");
+        }
+
         [Test]
         public void SceneBatchExclusion_MarkedRendererIsExcluded()
         {

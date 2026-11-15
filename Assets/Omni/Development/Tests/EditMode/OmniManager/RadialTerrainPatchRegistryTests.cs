@@ -143,6 +143,75 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
+        /// 穴を塗ったら、Unityの通知（textureChanged、名前は"holes"）を受けて、重なるpatchだけを作り直します。
+        /// 作り直したpatchは穴のquadの三角形を持ちません（CORE-F4-01）。
+        /// </summary>
+        [Test]
+        public void SetHoles_NextActivate_RebuildsOnlyIntersectingPatchWithoutHoleTriangles()
+        {
+            Terrain terrain = CreateTerrain("Terrain patch holes", 65);
+            Assert.That(RadialTerrainPatchRegistry.TryActivate(terrain, out _), Is.True);
+            var patches = new List<MeshRenderer>();
+            Assert.That(RadialTerrainPatchRegistry.TryGetPatchRenderers(terrain, patches), Is.True);
+            Assert.That(patches, Has.Count.EqualTo(4));
+            var meshesBefore = new Mesh[patches.Count];
+            for (int index = 0; index < patches.Count; index++)
+            {
+                meshesBefore[index] = patches[index].GetComponent<MeshFilter>().sharedMesh;
+            }
+            uint fullIndexCount = (uint)(RadialTerrainPatchRegistry.PatchQuadResolution *
+                RadialTerrainPatchRegistry.PatchQuadResolution * 6);
+            Assert.That(meshesBefore[0].GetIndexCount(0), Is.EqualTo(fullIndexCount));
+
+            // 左下のpatch（quad 0〜31）の内側だけに、2×2 quadの穴を開けます。falseが穴です。
+            var holeRegion = new RectInt(2, 3, 2, 2);
+            string notifiedName = null;
+            RectInt notifiedRegion = default;
+            TerrainCallbacks.TextureChangedCallback probe = (changed, textureName, texelRegion, synched) =>
+            {
+                if (changed == terrain)
+                {
+                    notifiedName = textureName;
+                    notifiedRegion = texelRegion;
+                }
+            };
+            TerrainCallbacks.textureChanged += probe;
+            try
+            {
+                terrain.terrainData.SetHoles(
+                    holeRegion.xMin, holeRegion.yMin, new bool[holeRegion.height, holeRegion.width]);
+            }
+            finally
+            {
+                TerrainCallbacks.textureChanged -= probe;
+            }
+
+            Assert.That(notifiedName, Is.EqualTo(TerrainData.HolesTextureName),
+                "Unityは穴の変更をTerrainCallbacks.textureChangedで知らせます。");
+            Assert.That(notifiedRegion, Is.EqualTo(holeRegion));
+
+            Assert.That(RadialTerrainPatchRegistry.TryGetDiagnostics(terrain, out RadialTerrainPatchDiagnostics dirty),
+                Is.True);
+            Assert.That(dirty.DirtyPatchCount, Is.EqualTo(1),
+                "穴の変更範囲に重なるpatchだけを作り直しの対象にします。");
+
+            // 描画のたびに呼ばれる有効化が、次の更新として作り直します。
+            Assert.That(RadialTerrainPatchRegistry.TryActivate(terrain, out RadialTerrainPatchDiagnostics rebuilt),
+                Is.True);
+            Assert.That(rebuilt.DirtyPatchCount, Is.Zero);
+            patches.Clear();
+            Assert.That(RadialTerrainPatchRegistry.TryGetPatchRenderers(terrain, patches), Is.True);
+            Assert.That(patches[0].GetComponent<MeshFilter>().sharedMesh.GetIndexCount(0),
+                Is.EqualTo(fullIndexCount - (uint)(holeRegion.width * holeRegion.height * 6)),
+                "穴のquadは三角形を出しません。");
+            for (int index = 1; index < patches.Count; index++)
+            {
+                Assert.That(patches[index].GetComponent<MeshFilter>().sharedMesh, Is.SameAs(meshesBefore[index]),
+                    "穴に重ならないpatchは作り直しません。");
+            }
+        }
+
+        /// <summary>
         /// patchはTerrainの外で描くため、TerrainLitの基本Passが読む制御テクスチャとレイヤーの値を自分で持ちます。
         /// GetSplatMaterialPropertyBlockは利用者の値しか返さず、写さないとRadial時の地形が黒くなりました。
         /// </summary>
