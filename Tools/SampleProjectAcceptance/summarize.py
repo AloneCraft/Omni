@@ -39,14 +39,18 @@ def classify_stage(receipt, data, step):
     if receipt.get('compileErrors') or receipt['exitCode'] != 0:
         return {'outcome': 'Failed', 'details': f"Process exit={receipt['exitCode']}; compile errors={len(receipt.get('compileErrors', []))}", 'sceneCount': 0}
     log = Path(receipt['log']) if receipt.get('log') else None
+    # Without the console log the exception/shader/assert scan cannot run, so no pass may be claimed.
+    log_missing = log is None or not log.is_file()
     post_errors = []
-    if log and log.is_file():
+    if not log_missing:
         post_errors = re.findall(r'^(?:[\w.]*Exception:|Shader error in|Assertion failed).*$',
                                  log.read_text(encoding='utf-8', errors='replace'), re.M)
     if post_errors:
         return {'outcome': 'Failed', 'details': f'Exception/shader/assert log entries={len(post_errors)} (includes shutdown)',
                 'sceneCount': len(data.get('scenes', [])) if data else 0, 'logErrors': post_errors}
     if step == 'import':
+        if log_missing:
+            return {'outcome': 'Unavailable', 'details': 'Console log missing; exception check not performed', 'sceneCount': 0}
         return {'outcome': 'Passed', 'details': 'Process completed; identity checked in installed stage', 'sceneCount': 0}
     if data is None:
         return {'outcome': 'Unavailable', 'details': 'No structured stage report', 'sceneCount': 0}
@@ -56,6 +60,8 @@ def classify_stage(receipt, data, step):
             status, details = 'Failed', f"Build result={data.get('result')}; errors={data.get('errors')}"
         elif not scenes:
             status, details = 'Unavailable', 'Build contains no scenes'
+        elif log_missing:
+            status, details = 'Unavailable', 'Console log missing; exception check not performed'
         return {'outcome': status, 'details': details, 'sceneCount': len(scenes)}
     if not scenes or not all(isinstance(s, dict) for s in scenes):
         return {'outcome': 'Unavailable', 'details': 'No scene observations', 'sceneCount': len(scenes)}
@@ -76,9 +82,11 @@ def classify_stage(receipt, data, step):
     no_subject_observation = sum(s.get('activeRenderers', 0) == 0 for s in eligible)
     details = (f'logged errors={errors}; rejected={rejected}; defects={defects}; missing actions={missing_switches}; '
                f'missing captures={missing_images}; no active Renderer observations={no_subject_observation}')
+    if log_missing:
+        details += '; console log missing, exception check not performed'
     if errors or defects or rejected:
         status = 'Failed'
-    elif missing_switches or missing_images or no_subject_observation:
+    elif missing_switches or missing_images or no_subject_observation or log_missing:
         status = 'Unavailable'
     return {'outcome': status, 'details': details, 'sceneCount': len(eligible),
             'excludedSceneCount': len(scenes)-len(eligible),
