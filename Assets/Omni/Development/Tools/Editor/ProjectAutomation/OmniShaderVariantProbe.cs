@@ -185,10 +185,13 @@ internal sealed class OmniShaderVariantProbe : IPreprocessShaders
     /// </summary>
     internal static string RunCensus(string target)
     {
-        if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.StandaloneWindows64)
+        // earthtomoon-webgpu は、複製のプロジェクトを -buildTarget WebGL で開いて測る（WebGPU 版の大きさの内訳を調べるため。2026-11-16）。
+        bool webGpu = target == "earthtomoon-webgpu";
+        BuildTarget buildTarget = webGpu ? BuildTarget.WebGL : BuildTarget.StandaloneWindows64;
+        if (EditorUserBuildSettings.activeBuildTarget != buildTarget)
         {
             throw new InvalidOperationException(
-                "Switch the active target to StandaloneWindows64 before the shader census.");
+                "Switch the active target to " + buildTarget + " before the shader census (" + target + ").");
         }
 
         string outputFolder = "Temp/OmniShaderCensus/" + target;
@@ -198,6 +201,10 @@ internal sealed class OmniShaderVariantProbe : IPreprocessShaders
         {
             case "regression":
                 build = () => RenderingRegressionPlayerBuilder.BuildWindowsD3D12();
+                break;
+            case "earthtomoon-webgpu":
+                // 出力は Build/EarthToMoon/WebGPU（固定の場所）。census の Player は Shader が無く動かないので、測った後は作り直す。
+                build = () => EarthToMoonPlayerBuilder.BuildWebGpu();
                 break;
             case "earthtomoon":
             case "earthtomoon-baseline":
@@ -212,7 +219,8 @@ internal sealed class OmniShaderVariantProbe : IPreprocessShaders
         }
 
         bool previousForwardPlus = OmniForwardPlusOnlyBuildScope.Enabled;
-        if (target != "regression")
+        // WebGPU は、実際のビルドと同じ条件で測るため、Forward+ だけに絞る切り替えに触らない。
+        if (target != "regression" && !webGpu)
         {
             OmniForwardPlusOnlyBuildScope.Enabled = !target.EndsWith("-baseline", StringComparison.Ordinal);
             forwardPlus = "off";
@@ -229,7 +237,7 @@ internal sealed class OmniShaderVariantProbe : IPreprocessShaders
         s_CensusEmpty = new SortedSet<string>(StringComparer.Ordinal);
         s_CensusKeywords = new Dictionary<CensusEntry, Dictionary<string, int>>();
         s_CensusScopeSeen = false;
-        string[] urpAssets = DescribeUrpAssets(BuildTarget.StandaloneWindows64);
+        string[] urpAssets = DescribeUrpAssets(buildTarget);
         DateTime censusStartUtc = DateTime.UtcNow;
         var stopwatch = Stopwatch.StartNew();
         string buildResult;
@@ -273,7 +281,7 @@ internal sealed class OmniShaderVariantProbe : IPreprocessShaders
         var report = new CensusReport
         {
             label = target,
-            buildTarget = BuildTarget.StandaloneWindows64.ToString(),
+            buildTarget = buildTarget.ToString(),
             urpAssets = urpAssets,
             forwardPlusOnlyScope = forwardPlus,
             shaderScopeSeen = s_CensusScopeSeen,
@@ -306,6 +314,26 @@ internal sealed class OmniShaderVariantProbe : IPreprocessShaders
         }
 
         return "Shader census written under " + folder + "\n" + summary;
+    }
+
+    /// <summary>
+    /// 複製のプロジェクトのバッチモードから、EarthToMoon の WebGPU 版の census を取ります（-buildTarget WebGL で開く）。
+    /// 結果は TestResults/ShaderCensus/earthtomoon-webgpu。終わったら Editor を終了します（失敗なら終了コード 1）。
+    /// </summary>
+    public static void EarthToMoonWebGpuCensusCommandLine()
+    {
+        int code = 0;
+        try
+        {
+            Debug.Log(RunCensus("earthtomoon-webgpu"));
+        }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception);
+            code = 1;
+        }
+
+        EditorApplication.Exit(code);
     }
 
     /// <summary>Shader が Radial 対象か（fork の置き場、生成物の置き場、Omni の Shader 名）。</summary>
@@ -398,11 +426,8 @@ internal sealed class OmniShaderVariantProbe : IPreprocessShaders
         entry.variants += data.Count;
         entry.calls++;
         entry.maxCall = Math.Max(entry.maxCall, data.Count);
-        // 1 回の呼出しが 4,096 件を超える組は、どのキーワードが何件に入っているかも残す（variant 予算の 8,192 を超える原因の切り分け用）。
-        if (data.Count > 4096)
-        {
-            AddKeywordCounts(entry, data);
-        }
+        // どのキーワードが何件に入っているかも残す（どのキーワードが組合せを増やしているかの切り分け用）。
+        AddKeywordCounts(entry, data);
 
         // 数えるだけで、コンパイルはさせない。
         data.Clear();
