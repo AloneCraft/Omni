@@ -81,6 +81,27 @@ namespace Omni.SolarSystem.Tests{
                 }
             }finally{SolarSystemStrings.Language=previous;}
         }
+        /// <summary>Scene View の Host は言語が変わっても View を作り直さないので、表示の詳しさの選択肢と検索欄の見出しも描き直しで切り替える。</summary>
+        [Test] public void LanguageChangeRelabelsProfileChoicesAndSearchKeepingTheSelection(){
+            var previous=SolarSystemStrings.Language;
+            try{
+                SolarSystemStrings.Language=SolarLanguage.Japanese;
+                using(var session=new ExplorationSession(Catalog()))using(var view=new SolarCatalogView(session)){
+                    session.SetProfile(ExplorationProfile.Standard);
+                    var profile=view.Root.Q<DropdownField>("catalog-profile");var query=view.Root.Q<TextField>("catalog-query");
+                    Assert.That(profile.index,Is.EqualTo((int)ExplorationProfile.Standard));
+                    Assert.That(profile.choices,Is.EqualTo(new[]{"代表","詳細","全件"}));Assert.That(query.label,Is.EqualTo("検索"));
+                    // 言語の見張りが呼ぶのと同じ描き直しを、公開の入口（着陸失敗の表示）から呼ぶ。
+                    SolarSystemStrings.Language=SolarLanguage.English;view.SetLandingFailure(true);
+                    Assert.That(profile.choices,Is.EqualTo(new[]{"Highlights","Detailed","All"}));Assert.That(query.label,Is.EqualTo("Search"));
+                    Assert.That(profile.index,Is.EqualTo((int)ExplorationProfile.Standard),"選んでいる番号を保つ");Assert.That(profile.value,Is.EqualTo("Detailed"));
+                    Assert.That(session.Profile,Is.EqualTo(ExplorationProfile.Standard));
+                    SolarSystemStrings.Language=SolarLanguage.Japanese;view.SetLandingFailure(false);
+                    Assert.That(profile.choices,Is.EqualTo(new[]{"代表","詳細","全件"}));Assert.That(query.label,Is.EqualTo("検索"));
+                    Assert.That(profile.index,Is.EqualTo((int)ExplorationProfile.Standard));Assert.That(profile.value,Is.EqualTo("詳細"));
+                }
+            }finally{SolarSystemStrings.Language=previous;}
+        }
         [Test] public void CatalogShowsDetailsOnDemandAndCountsOnlyDuringSearch(){
             var state=new SolarCatalogViewState();
             using(var session=new ExplorationSession(Catalog()))using(var view=new SolarCatalogView(session,state)){

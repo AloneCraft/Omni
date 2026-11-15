@@ -82,8 +82,8 @@ namespace Omni.SolarSystem.Exploration.Ui{
             this.Root=new ScrollView(ScrollViewMode.Vertical){name="solar-catalog-view",horizontalScrollerVisibility=ScrollerVisibility.Hidden,verticalScrollerVisibility=ScrollerVisibility.Hidden};this.Root.style.flexDirection=FlexDirection.Column;
             this.Root.style.maxWidth=new Length(100,LengthUnit.Percent);
             var settings=Row();this.Root.Add(settings);
-            this.profile=new DropdownField(new List<string>{Text("代表","Highlights"),Text("詳細","Detailed"),Text("全件","All")},(int)session.Profile){name="catalog-profile"};this.profile.style.flexGrow=1;settings.Add(this.profile);
-            this.query=new TextField{name="catalog-query",label=Text("検索","Search")};this.Root.Add(this.query);
+            this.profile=new DropdownField(ProfileChoices(),(int)session.Profile){name="catalog-profile"};this.profile.style.flexGrow=1;settings.Add(this.profile);
+            this.query=new TextField{name="catalog-query",label=QueryLabel()};this.Root.Add(this.query);
             this.query.labelElement.style.minWidth=78;this.query.labelElement.style.width=78;
             this.context=new Button(()=>{if(this.session.Query.Length==0){this.state.ToggleContext();this.Render();}}){name="catalog-galactic-context",focusable=false};this.context.style.unityTextAlign=TextAnchor.MiddleLeft;this.context.style.whiteSpace=WhiteSpace.Normal;this.Root.Add(this.context);
             this.context.style.backgroundColor=new Color(.06f,.12f,.16f);this.context.style.color=SolarCatalogTheme.Accent;
@@ -118,6 +118,9 @@ namespace Omni.SolarSystem.Exploration.Ui{
             this.layoutPoll=this.Root.schedule.Execute(this.FitResults).Every(100);
             this.languagePoll=this.Root.schedule.Execute(()=>{if(!this.disposed&&this.renderedLanguage!=SolarSystemStrings.Language)this.Render();}).Every(100);
         }
+        /// <summary>表示の詳しさの選択肢（ExplorationProfile の順）と検索欄の見出し。Scene View の Host は言語が変わっても View を作り直さないので、Render が言語の変化で設定し直す。</summary>
+        private static List<string> ProfileChoices()=>new List<string>{Text("代表","Highlights"),Text("詳細","Detailed"),Text("全件","All")};
+        private static string QueryLabel()=>Text("検索","Search");
         private static VisualElement Row(){var row=new VisualElement();row.style.flexDirection=FlexDirection.Row;row.style.flexWrap=Wrap.Wrap;row.style.flexShrink=0;return row;}
         private void FitResults(){
             if(this.disposed||this.Root is not ScrollView view)return;
@@ -218,6 +221,8 @@ namespace Omni.SolarSystem.Exploration.Ui{
         private void Render(){
             if(this.disposed){return;}
             bool languageChanged=this.renderedLanguage!=SolarSystemStrings.Language;this.renderedLanguage=SolarSystemStrings.Language;
+            // 選んでいる番号は session.Profile が正本なので、選択肢を替えても直後の SetValueWithoutNotify で同じ番号へ戻る。
+            if(languageChanged){this.profile.choices=ProfileChoices();this.query.label=QueryLabel();}
             this.query.SetValueWithoutNotify(this.session.Query);this.profile.SetValueWithoutNotify(this.profile.choices[(int)this.session.Profile]);
             bool searching=this.session.Query.Length>0;
             bool matchesChanged=!ReferenceEquals(this.renderedMatches,this.session.Matches);
