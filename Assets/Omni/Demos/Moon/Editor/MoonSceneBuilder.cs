@@ -78,6 +78,10 @@ namespace Omni.Moon.Editor{
             terrain.Material=material;
             var setup=moon.AddComponent<MoonStreamingSetup>();
             setup.Configure(settings,material);
+            setup.ConfigurePom(
+                AssetDatabase.LoadAssetAtPath<TextAsset>(MoonPomHeightBuilder.BytesPath),
+                AssetDatabase.LoadAssetAtPath<TextAsset>(MoonPomHeightBuilder.FineBytesPath),
+                AssetDatabase.LoadAssetAtPath<TextAsset>(MoonPomHeightBuilder.MicroBytesPath));
             moon.SetActive(true);
 
             var sunObject=new GameObject("Sun");

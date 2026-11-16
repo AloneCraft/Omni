@@ -123,10 +123,6 @@ namespace Omni.Moon{
         public const float PomFineFadeStartMeters=0.8f,PomFineFadeEndMeters=2.5f,PomMicroFadeStartMeters=0.05f,PomMicroFadeEndMeters=0.2f;
         /// <summary>細層・微層を追跡する層数(粗層の命中点の先を、浅い視線でも最大でこの層数で刻む)。</summary>
         public const int PomFineSteps=16;
-        public const string PomFineHeightResource="MoonPomHeightFine",PomMicroHeightResource="MoonPomHeightMicro";
-
-        /// <summary>高さテクスチャ(RHalf、<see cref="PomTextureSize"/> 画素の正方形、ミップ全段つきの生のバイト列。MoonPomHeightBuilder が作る)の Resources の名前。無ければ POM は無効。</summary>
-        public const string PomHeightResource="MoonPomHeight";
 
         public static string AlbedoPackName(int face){
             if(face<0||face>=FaceCount){throw new ArgumentOutOfRangeException(nameof(face));}

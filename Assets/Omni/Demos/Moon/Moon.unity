@@ -618,6 +618,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Omni.Moon.Runtime::Omni.Moon.MoonStreamingSetup
   settings: {fileID: 11400000, guid: e28502b3d38688147a8d835547f36394, type: 2}
   material: {fileID: 2100000, guid: a82b879c7ab7e664b9c5a73a8772c187, type: 2}
+  pomHeight: {fileID: 4900000, guid: 838c5f3bf7b4cf249856851aeb604efd, type: 3}
+  pomFineHeight: {fileID: 4900000, guid: 245fe7f2a8905d9458ca5cdf8707bfc1, type: 3}
+  pomMicroHeight: {fileID: 4900000, guid: 8afc6524e2b37ba4396e558edee64253, type: 3}
 --- !u!114 &1980802808
 MonoBehaviour:
   m_ObjectHideFlags: 0

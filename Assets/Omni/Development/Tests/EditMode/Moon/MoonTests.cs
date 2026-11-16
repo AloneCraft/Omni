@@ -298,8 +298,29 @@ namespace Omni.Moon.Tests{
     /// (継ぎ目があると、層の周期ごとに線が見える)。
     /// </summary>
     public sealed class MoonPomHeightResourceTests{
+        /// <summary>
+        /// POM の高さテクスチャは Resources に置かず、Moon デモの Scene の MoonStreamingSetup から参照する(Resources だと月を使わないデモの Player にも入るため)。
+        /// EarthToMoon と共有する MoonStreamingSettings からは参照しない(参照すると EarthToMoon にも入る)。
+        /// </summary>
+        [Test]
+        public void TheHeightDataIsReferencedOnlyFromTheMoonScenes(){
+            Assert.That(System.IO.Directory.Exists("Assets/Omni/Demos/Moon/Resources"),Is.False,"Moon デモに Resources フォルダーが戻っている");
+            string[] guids={
+                UnityEditor.AssetDatabase.AssetPathToGUID(Omni.Moon.Editor.MoonPomHeightBuilder.BytesPath),
+                UnityEditor.AssetDatabase.AssetPathToGUID(Omni.Moon.Editor.MoonPomHeightBuilder.FineBytesPath),
+                UnityEditor.AssetDatabase.AssetPathToGUID(Omni.Moon.Editor.MoonPomHeightBuilder.MicroBytesPath),
+            };
+            foreach(string guid in guids){Assert.That(guid,Is.Not.Empty,"高さテクスチャが見つからない");}
+            foreach(string scene in new[]{"Assets/Omni/Demos/Moon/Moon.unity","Assets/Omni/Demos/Moon/OldMoon.unity"}){
+                string text=System.IO.File.ReadAllText(scene);
+                foreach(string guid in guids){StringAssert.Contains(guid,text,scene+" の MoonStreamingSetup が高さテクスチャを参照していない");}
+            }
+            string settings=System.IO.File.ReadAllText("Assets/Omni/Demos/Moon/Configuration/MoonStreamingSettings.asset");
+            foreach(string guid in guids){StringAssert.DoesNotContain(guid,settings,"共有の MoonStreamingSettings が高さテクスチャを参照している(EarthToMoon にも入る)");}
+        }
+
         private static float[] Level0(string resource,int size){
-            TextAsset asset=Resources.Load<TextAsset>(resource);
+            TextAsset asset=UnityEditor.AssetDatabase.LoadAssetAtPath<TextAsset>(resource);
             Assert.That(asset,Is.Not.Null,resource+" is missing (run Window/Omni Development/Moon/Build POM Height (fine layers))");
             byte[] bytes=asset.bytes;
             // RHalf、ミップ全段つき(合計 = size²·2·(4/3) バイト、端数は各ミップの切り上げ)。先頭がミップ 0。
@@ -309,9 +330,9 @@ namespace Omni.Moon.Tests{
             return values;
         }
 
-        [TestCase(MoonDefinition.PomHeightResource,MoonDefinition.PomTextureSize)]
-        [TestCase(MoonDefinition.PomFineHeightResource,MoonDefinition.PomFineTextureSize)]
-        [TestCase(MoonDefinition.PomMicroHeightResource,MoonDefinition.PomMicroTextureSize)]
+        [TestCase(Omni.Moon.Editor.MoonPomHeightBuilder.BytesPath,MoonDefinition.PomTextureSize)]
+        [TestCase(Omni.Moon.Editor.MoonPomHeightBuilder.FineBytesPath,MoonDefinition.PomFineTextureSize)]
+        [TestCase(Omni.Moon.Editor.MoonPomHeightBuilder.MicroBytesPath,MoonDefinition.PomMicroTextureSize)]
         public void EachLayerIsNormalizedAndTilesWithoutASeam(string resource,int size){
             float[] h=Level0(resource,size);
             double sum=0;float minimum=float.MaxValue,maximum=float.MinValue;
@@ -335,7 +356,7 @@ namespace Omni.Moon.Tests{
         // 小石(土から突き出て、頂が面に届く凸)が入っている: 面に届く高さ(0.99 以上)の画素が、クレーターと起伏だけのときの上端の 0.1% より多く(実測 0.55%)、全体の数%以内。
         [Test]
         public void TheCoarseLayerHasPebblesThatReachTheSurface(){
-            float[] h=Level0(MoonDefinition.PomHeightResource,MoonDefinition.PomTextureSize);
+            float[] h=Level0(Omni.Moon.Editor.MoonPomHeightBuilder.BytesPath,MoonDefinition.PomTextureSize);
             int top=0;
             foreach(float value in h){if(value>=0.99f){top++;}}
             double fraction=(double)top/h.Length;
@@ -344,8 +365,8 @@ namespace Omni.Moon.Tests{
 
         [Test]
         public void TheFineLayersAreDifferentPatternsFromTheCoarseOne(){
-            float[] coarse=Level0(MoonDefinition.PomHeightResource,MoonDefinition.PomTextureSize);
-            float[] fine=Level0(MoonDefinition.PomFineHeightResource,MoonDefinition.PomFineTextureSize);
+            float[] coarse=Level0(Omni.Moon.Editor.MoonPomHeightBuilder.BytesPath,MoonDefinition.PomTextureSize);
+            float[] fine=Level0(Omni.Moon.Editor.MoonPomHeightBuilder.FineBytesPath,MoonDefinition.PomFineTextureSize);
             Assert.That(coarse.Length,Is.EqualTo(fine.Length));
             double difference=0;
             for(int i=0;i<coarse.Length;i++){difference+=Math.Abs(coarse[i]-fine[i]);}

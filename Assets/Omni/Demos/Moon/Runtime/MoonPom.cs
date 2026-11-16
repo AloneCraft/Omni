@@ -57,7 +57,7 @@ namespace Omni.Moon{
     }
 
     /// <summary>
-    /// 粗層の高さテクスチャ(RHalf、ミップ全段の生のバイト列)を CPU で読む。GPU の trilinear(wrap)と同じ式。値は 0〜1(<see cref="MoonDefinition.PomHeightResource"/> の正規化のまま)。
+    /// 粗層の高さテクスチャ(RHalf、ミップ全段の生のバイト列)を CPU で読む。GPU の trilinear(wrap)と同じ式。値は 0〜1(MoonStreamingSetup の粗層の高さテクスチャの正規化のまま)。
     /// 読み取り専用なので、複数のスレッドから同時に呼べる。
     /// </summary>
     public sealed class MoonPomHeightField{

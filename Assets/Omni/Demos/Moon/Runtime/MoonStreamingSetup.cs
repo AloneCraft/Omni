@@ -24,6 +24,12 @@ namespace Omni.Moon{
     public sealed class MoonStreamingSetup:MonoBehaviour{
         [SerializeField] private MoonStreamingSettings settings;
         [SerializeField] private Material material;
+        // POM の高さテクスチャ(RHalf、ミップ全段つきの生のバイト列。MoonPomHeightBuilder が作る)。Resources に置くと月を使わないデモの Player にも
+        // 入るので、Moon デモの Scene のこの部品から参照する(2026-11-16)。EarthToMoon と共有する MoonStreamingSettings には置かない
+        // (置くと EarthToMoon にも入る)。無い層は POM を無効にしてエラーを出す。
+        [SerializeField] private TextAsset pomHeight;
+        [SerializeField] private TextAsset pomFineHeight;
+        [SerializeField] private TextAsset pomMicroHeight;
 
         private MoonStreaming streaming;
         private MoonInitialColorInterest initialColorInterest;
@@ -118,6 +124,11 @@ namespace Omni.Moon{
             this.settings=streamingSettings;this.material=terrainMaterial;
         }
 
+        /// <summary>POM の高さテクスチャ(粗層・細層・微層)を設定します(Scene ビルダーが呼ぶ)。</summary>
+        public void ConfigurePom(TextAsset coarse,TextAsset fine,TextAsset micro){
+            this.pomHeight=coarse;this.pomFineHeight=fine;this.pomMicroHeight=micro;
+        }
+
         private void Awake(){
             if(Application.isPlaying){this.Initialize();}
         }
@@ -188,7 +199,7 @@ namespace Omni.Moon{
             bool pomRequested=Array.IndexOf(Environment.GetCommandLineArgs(),"-moonPomWithDisplacement")>=0||MoonWebQuery.Get("moon-pom")=="1";
             if(this.displacement){
                 if(!pomRequested){this.pomEnabled=false;}
-                TextAsset coarse=Resources.Load<TextAsset>(MoonDefinition.PomHeightResource);
+                TextAsset coarse=this.pomHeight;
                 if(coarse!=null){
                     try{
                         this.heights=new MoonPomDisplacementProvider(craters,new MoonPomHeightField(coarse.bytes,MoonDefinition.PomTextureSize),MoonDefinition.PomPeriodMeters,this.displacementRange);
@@ -388,21 +399,23 @@ namespace Omni.Moon{
         }
 
         private void CreatePomTexture(){
-            this.pomTexture=LoadPomTexture(MoonDefinition.PomHeightResource,MoonDefinition.PomTextureSize,"MoonPomHeight",PomHeightId);
+            this.pomTexture=LoadPomTexture(this.pomHeight,MoonDefinition.PomTextureSize,"MoonPomHeight",PomHeightId);
             // 細層・微層(無ければその層だけ無効。粗層は必須)。
-            this.pomFineTexture=LoadPomTexture(MoonDefinition.PomFineHeightResource,MoonDefinition.PomFineTextureSize,"MoonPomHeightFine",PomFineHeightId);
-            this.pomMicroTexture=LoadPomTexture(MoonDefinition.PomMicroHeightResource,MoonDefinition.PomMicroTextureSize,"MoonPomHeightMicro",PomMicroHeightId);
+            this.pomFineTexture=LoadPomTexture(this.pomFineHeight,MoonDefinition.PomFineTextureSize,"MoonPomHeightFine",PomFineHeightId);
+            this.pomMicroTexture=LoadPomTexture(this.pomMicroHeight,MoonDefinition.PomMicroTextureSize,"MoonPomHeightMicro",PomMicroHeightId);
         }
 
         // Resources の生のバイト列(RHalf、ミップ全段)から、繰り返す高さテクスチャを作って global にする。無い・形式が合わないときは null(global は黒)。
-        private static Texture2D LoadPomTexture(string resource,int size,string textureName,int globalId){
-            TextAsset bytes=Resources.Load<TextAsset>(resource);
-            if(bytes==null){Shader.SetGlobalTexture(globalId,Texture2D.blackTexture);return null;}
+        private static Texture2D LoadPomTexture(TextAsset bytes,int size,string textureName,int globalId){
+            if(bytes==null){
+                Debug.LogError("[Moon] The POM height texture '"+textureName+"' is not set on MoonStreamingSetup; the layer is disabled.");
+                Shader.SetGlobalTexture(globalId,Texture2D.blackTexture);return null;
+            }
             var texture=new Texture2D(size,size,TextureFormat.RHalf,true,true){name=textureName,wrapMode=TextureWrapMode.Repeat,filterMode=FilterMode.Trilinear,anisoLevel=1};
             try{
                 texture.LoadRawTextureData(bytes.GetData<byte>());
             }catch(Exception error){
-                Debug.LogError("[Moon] The POM height texture '"+resource+"' does not match the expected format ("+error.Message+"); the layer is disabled.");
+                Debug.LogError("[Moon] The POM height texture '"+textureName+"' does not match the expected format ("+error.Message+"); the layer is disabled.");
                 DestroyAsset(ref texture);Shader.SetGlobalTexture(globalId,Texture2D.blackTexture);return null;
             }
             texture.Apply(false,true);

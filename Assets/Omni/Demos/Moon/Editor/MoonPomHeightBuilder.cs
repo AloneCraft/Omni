@@ -9,11 +9,11 @@ namespace Omni.Moon.Editor{
     /// 中身は、実寸の高さ場(m): 小さなクレーター(半径 3〜16 cm の冪分布、深さ/直径 ≈ 0.18 × 風化、縁の盛り上がりつき)と、小石(半径 4 mm〜5 cm、凸)と、細かい起伏(周期的な勾配ノイズ、波長 4 mm〜0.5 m)。
     /// 最も高い所を 1、最も深い所を 0 に正規化して(外れ値は両端の 0.1% で切る)、ミップ全段つきの生のバイト列として書く。
     /// 実際の深さ(m)は shader の _MoonPomParams.y(<see cref="MoonDefinition.PomDepthMeters"/>)で決まる。結果は決定的(乱数の種が固定)。
-    /// 出力: Assets/Omni/Demos/Moon/Resources/MoonPomHeight.bytes(TextAsset。実行時に <see cref="MoonDefinition.PomHeightResource"/> で読む。
+    /// 出力: Assets/Omni/Demos/Moon/Data/MoonPomHeight.bytes(TextAsset。実行時は Moon デモの Scene の MoonStreamingSetup の参照から読む。
     /// MoonStreamingSettings は MoonStreaming.cs の中にありファイル名と一致しないため、資産の参照(m_Script)が結ばれない。そこに参照を持たせず Resources にした)。
     /// </summary>
     public static class MoonPomHeightBuilder{
-        public const string BytesPath="Assets/Omni/Demos/Moon/Resources/MoonPomHeight.bytes";
+        public const string BytesPath="Assets/Omni/Demos/Moon/Data/MoonPomHeight.bytes";
         /// <summary>
         /// 小石(粗層の 1 周期 = 2.048 m 四方に置く数と半径 m)。累積数 N(>r) ∝ r^-2.5。礫(半径 3〜10 mm、テクセル 2 mm の 1.5〜5 個分)と、小石(半径 1〜6 cm、半径 1 cm 以上が約 13 個/m²)の 2 群
         /// (アポロ 11 の足跡写真の土の部分: 1 m 四方に 1〜3 cm の小石が十数個、細かい礫が一面に散らばる)。
@@ -61,7 +61,7 @@ namespace Omni.Moon.Editor{
         /// <summary>
         /// 細層(周期 <see cref="MoonDefinition.PomFinePeriodMeters"/>、<see cref="MoonDefinition.PomFineTextureSize"/>² RHalf)。目の高さ 1 cm(1 画素 0.0145 mm)で、粗層(2 mm/テクセル)が
         /// 130 倍に拡大されてぼけるのを補う。粗層と同じ累積数 N(>r) ∝ r⁻² の冪分布・同じ形を、半径 2〜10 mm へ縮めたもの(密度は粗層 143/m² @ 3 cm から外挿して約 130 個/周期)。
-        /// 出力: Assets/Omni/Demos/Moon/Resources/MoonPomHeightFine.bytes(粗層は変えない)。
+        /// 出力: Assets/Omni/Demos/Moon/Data/MoonPomHeightFine.bytes(粗層は変えない)。
         /// </summary>
         public static void BuildFineLayers(){
             // 細層の起伏の最短の波長は 1 mm(周期 64 mm の 1/64)。以前は 0.25 mm(最終 octave 8)まで入れて、目の高さ 1 cm(テクセルが約 4 画素)で、勾配ノイズの等高線が
@@ -77,8 +77,8 @@ namespace Omni.Moon.Editor{
             catch(Exception error){Debug.LogException(error);EditorApplication.Exit(1);}
         }
 
-        public const string FineBytesPath="Assets/Omni/Demos/Moon/Resources/MoonPomHeightFine.bytes";
-        public const string MicroBytesPath="Assets/Omni/Demos/Moon/Resources/MoonPomHeightMicro.bytes";
+        public const string FineBytesPath="Assets/Omni/Demos/Moon/Data/MoonPomHeightFine.bytes";
+        public const string MicroBytesPath="Assets/Omni/Demos/Moon/Data/MoonPomHeightMicro.bytes";
 
         /// <summary>
         /// 1 層の高さテクスチャ(周期 periodMeters で継ぎ目なく繰り返す)を作って bytesPath へ書く。粗層と同じ作り: 周期的な勾配ノイズ(Hurst 0.55、波長 0.5 m で振幅 2 cm からの冪)+ 小クレーター

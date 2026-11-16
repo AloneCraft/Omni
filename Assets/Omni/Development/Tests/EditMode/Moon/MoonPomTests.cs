@@ -230,7 +230,7 @@ namespace Omni.Moon.Tests{
         }
 
         private static MoonPomDisplacementProvider Provider(out MoonPomHeightField field){
-            TextAsset asset=Resources.Load<TextAsset>(MoonDefinition.PomHeightResource);
+            TextAsset asset=UnityEditor.AssetDatabase.LoadAssetAtPath<TextAsset>(Omni.Moon.Editor.MoonPomHeightBuilder.BytesPath);
             Assert.That(asset,Is.Not.Null,"the coarse height resource");
             field=new MoonPomHeightField(asset.bytes,MoonDefinition.PomTextureSize);
             return new MoonPomDisplacementProvider(PlanetZeroHeightProvider.Instance,field,MoonDefinition.PomPeriodMeters,MoonDefinition.PomPhysicalRangeMeters);
