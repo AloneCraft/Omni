@@ -65,6 +65,8 @@ namespace Omni.EarthToMoon.Editor{
             bool automatic=PlayerSettings.GetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64);
             GraphicsDeviceType[] apis=PlayerSettings.GetGraphicsAPIs(BuildTarget.StandaloneWindows64);
             bool frameTiming=PlayerSettings.enableFrameTimingStats;
+            // SSAO の接続と保存は、品質を絞る前・ビルドを始める前に済ませる(SynchronizeSsao の説明)。
+            SynchronizeSsao(true);
             try{
                 PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64,false);
                 PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64,new[]{GraphicsDeviceType.Direct3D12});
@@ -96,6 +98,8 @@ namespace Omni.EarthToMoon.Editor{
             WebGLCompressionFormat compression=PlayerSettings.WebGL.compressionFormat;
             bool fallback=PlayerSettings.WebGL.decompressionFallback;
             int maximumMemory=PlayerSettings.WebGL.maximumMemorySize;
+            // SSAO の接続と保存は、品質を絞る前・ビルドを始める前に済ませる(SynchronizeSsao の説明)。
+            SynchronizeSsao(true);
             try{
                 PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.WebGL,false);
                 PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL,new[]{GraphicsDeviceType.WebGPU});
@@ -242,7 +246,12 @@ namespace Omni.EarthToMoon.Editor{
         /// 「SSAO runtime shader cache is stale」として止まります。全Rendererを読み込んでから同期を明示的に呼びます。
         /// 同期はOmni.Editorの内部の処理なので、名前で呼び、見つからなければ中止します。
         /// </summary>
-        internal static void SynchronizeSsao(){
+        /// <param name="allowInstall">
+        /// true なら、未接続のとき接続して保存する(ビルドを始める前だけ)。ビルドの途中(Scene の処理中)に接続して保存すると、Player にはもう集めた
+        /// URP 標準の SSAO が入り、さらに Unity が書き出し先向けに絞っている品質設定がそのまま保存されて壊れた(2026-11-16 に確認)。
+        /// ビルドの途中は false で呼び、未接続ならビルドを止める。
+        /// </param>
+        internal static void SynchronizeSsao(bool allowInstall){
             // 同期したcacheはRendererの読み込み中だけ有効なので、ビルドが終わるまで参照を持ち続けて解放させません。
             s_Renderers.Clear();
             foreach(string guid in AssetDatabase.FindAssets("t:UniversalRendererData")){
@@ -265,6 +274,9 @@ namespace Omni.EarthToMoon.Editor{
                 bool valid=(bool)validate.Invoke(null,arguments);
                 // URP の GlobalSettings は、保存された状態では URP 標準の SSAO の Shader を指す(Omni の生成物へは、使うときに接続する)。
                 // 未接続のまま(複製プロジェクト、Omni Manager を開いていない Editor)だとビルドの検査で止まるので、ここで接続する(Asteria のビルダーと同じ)。
+                if(!valid&&!allowInstall){
+                    throw new InvalidOperationException("SSAO の resource が Omni の生成物へ接続されていません(ビルドの途中では接続しません。"+arguments[0]+")。");
+                }
                 if(!valid){
                     MethodInfo install=adapter.GetMethod("TryInstall",BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Public);
                     if(install!=null){
@@ -396,7 +408,7 @@ namespace Omni.EarthToMoon.Editor{
         public int callbackOrder=>-400;
         public void OnProcessScene(Scene scene,BuildReport report){
             if(report==null||!EarthToMoonPlayerBuilder.Building){return;}
-            EarthToMoonPlayerBuilder.SynchronizeSsao();
+            EarthToMoonPlayerBuilder.SynchronizeSsao(false);
         }
     }
 }
