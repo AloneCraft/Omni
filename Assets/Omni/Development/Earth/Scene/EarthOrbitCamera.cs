@@ -1,0 +1,133 @@
+using System;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using LogicalQuaternion=Omni.Logical.Quaternion;
+using LogicalScalar=Omni.Logical.Scalar;
+using LogicalTransform=Omni.Logical.Transform;
+using LogicalVector3=Omni.Logical.Vector3;
+
+namespace Omni.Earth.Demo{
+    /// <summary>
+    /// 地球を見るカメラ。姿勢は「緯度・経度・高度・向き・俯角」で持ち、位置は倍精度で組み立てて Logical へ書く(Unity の Transform は表示用)。
+    /// 高度は基準半径(海面)からの高さ。向きは 0 度が北、90 度が東。俯角は 0 度が水平、−90 度が真下。
+    /// Play 中: 左ドラッグで周回、右ドラッグで向きと俯角、ホイールで高度(対数)、数字キーで定点。
+    /// Edit Mode でも値を変えると動く(自動化の撮影が使う)。
+    /// </summary>
+    [ExecuteAlways]
+    [DisallowMultipleComponent]
+    public sealed class EarthOrbitCamera:MonoBehaviour{
+        /// <summary>高度の下限。雲の層(高さ 0.8〜9.8 km)の中へ入れるよう 1 km にしている(地表の近景の段階で 1.7 m まで下げる)。</summary>
+        public const double MinimumAltitudeMeters=1000.0,MaximumAltitudeMeters=6.0e7;
+
+        [SerializeField] private double latitudeDegrees=20,longitudeDegrees=0,altitudeMeters=2.0e7;
+        [SerializeField] private double headingDegrees=0,pitchDegrees=-90;
+        [SerializeField] private RadialCamera radial;
+
+        private LogicalTransform logical;
+
+        public double LatitudeDegrees=>this.latitudeDegrees;
+        public double LongitudeDegrees=>this.longitudeDegrees;
+        public double AltitudeMeters=>this.altitudeMeters;
+        public double HeadingDegrees=>this.headingDegrees;
+        public double PitchDegrees=>this.pitchDegrees;
+
+        /// <summary>定点(緯度、経度、高度 m、向き、俯角)。数字キー 1〜5。</summary>
+        public static readonly double[][] Presets={
+            new[]{20.0,0.0,2.0e7,0.0,-90.0},
+            new[]{30.0,-90.0,4.0e5,0.0,-90.0},
+            new[]{30.0,-90.0,4.0e5,0.0,-20.0},
+            new[]{10.0,-60.0,2.0e4,0.0,-10.0},
+            new[]{10.0,-60.0,1.0e4,0.0,-5.0},
+        };
+
+        public void Configure(RadialCamera radialCamera){this.radial=radialCamera;}
+
+        /// <summary>姿勢を決めて、すぐに書く。</summary>
+        public void SetPose(double latitude,double longitude,double altitude,double heading,double pitch){
+            this.latitudeDegrees=Math.Clamp(latitude,-89.9,89.9);
+            this.longitudeDegrees=WrapDegrees(longitude);
+            this.altitudeMeters=Math.Clamp(altitude,MinimumAltitudeMeters,MaximumAltitudeMeters);
+            this.headingDegrees=WrapDegrees(heading);
+            this.pitchDegrees=Math.Clamp(pitch,-90.0,89.0);
+            this.Apply();
+        }
+
+        private static double WrapDegrees(double degrees){
+            degrees%=360.0;
+            if(degrees>180.0){degrees-=360.0;}
+            if(degrees<-180.0){degrees+=360.0;}
+            return degrees;
+        }
+
+        private void OnEnable(){this.Apply();}
+
+        private void Update(){
+            if(Application.isPlaying){this.ReadInput();}
+            this.Apply();
+        }
+
+        private void ReadInput(){
+            Keyboard keyboard=Keyboard.current;Mouse mouse=Mouse.current;
+            if(keyboard!=null){
+                for(int i=0;i<Presets.Length;i++){
+                    if(keyboard[Key.Digit1+i].wasPressedThisFrame){double[] p=Presets[i];this.SetPose(p[0],p[1],p[2],p[3],p[4]);return;}
+                }
+            }
+            if(mouse==null){return;}
+            Vector2 delta=mouse.delta.ReadValue();
+            // 画面の 1 画素の動きが、地表の同じくらいの距離になるように、高度に比例させる。
+            double degreesPerPixel=Math.Clamp(this.altitudeMeters/EarthDefinition.RadiusMeters,1.0e-4,1.0)*0.15;
+            if(mouse.leftButton.isPressed){
+                this.longitudeDegrees=WrapDegrees(this.longitudeDegrees-delta.x*degreesPerPixel);
+                this.latitudeDegrees=Math.Clamp(this.latitudeDegrees-delta.y*degreesPerPixel,-89.9,89.9);
+            }
+            if(mouse.rightButton.isPressed){
+                this.headingDegrees=WrapDegrees(this.headingDegrees+delta.x*0.2);
+                this.pitchDegrees=Math.Clamp(this.pitchDegrees+delta.y*0.2,-90.0,89.0);
+            }
+            float scroll=mouse.scroll.ReadValue().y;
+            if(scroll!=0f){
+                this.altitudeMeters=Math.Clamp(this.altitudeMeters*Math.Pow(1.15,-Math.Sign(scroll)),MinimumAltitudeMeters,MaximumAltitudeMeters);
+            }
+        }
+
+        /// <summary>緯度・経度・向き・俯角から、外向きの方向と視線の前・上を求める(倍精度、地球の局所の軸)。</summary>
+        public static void ViewVectors(double latitudeDegrees,double longitudeDegrees,double headingDegrees,double pitchDegrees,
+            out Vector3d outward,out Vector3d forward,out Vector3d up){
+            double latitude=latitudeDegrees*Math.PI/180.0,longitude=longitudeDegrees*Math.PI/180.0;
+            double heading=headingDegrees*Math.PI/180.0,pitch=pitchDegrees*Math.PI/180.0;
+            double cl=Math.Cos(latitude),sl=Math.Sin(latitude),co=Math.Cos(longitude),so=Math.Sin(longitude);
+            outward=new Vector3d(cl*co,sl,cl*so);
+            var east=new Vector3d(-so,0,co);
+            var north=new Vector3d(-sl*co,cl,-sl*so);
+            Vector3d level=north*Math.Cos(heading)+east*Math.Sin(heading);
+            forward=level*Math.Cos(pitch)+outward*Math.Sin(pitch);
+            up=outward*Math.Cos(pitch)-level*Math.Sin(pitch);
+        }
+
+        /// <summary>倍精度の 3 成分(このカメラの計算だけで使う)。</summary>
+        public readonly struct Vector3d{
+            public readonly double X,Y,Z;
+            public Vector3d(double x,double y,double z){this.X=x;this.Y=y;this.Z=z;}
+            public static Vector3d operator+(Vector3d a,Vector3d b)=>new Vector3d(a.X+b.X,a.Y+b.Y,a.Z+b.Z);
+            public static Vector3d operator-(Vector3d a,Vector3d b)=>new Vector3d(a.X-b.X,a.Y-b.Y,a.Z-b.Z);
+            public static Vector3d operator*(Vector3d a,double s)=>new Vector3d(a.X*s,a.Y*s,a.Z*s);
+        }
+
+        /// <summary>論理 near(m)。高度に比例させる(高い所でも低い所でも、画面に対して同じくらいの近さ)。</summary>
+        public static double NearMeters(double altitudeMeters)=>Math.Max(0.05,altitudeMeters*0.01);
+
+        private void Apply(){
+            if(this.logical==null){this.logical=this.GetComponent<LogicalTransform>();}
+            if(this.logical==null){return;}
+            ViewVectors(this.latitudeDegrees,this.longitudeDegrees,this.headingDegrees,this.pitchDegrees,out Vector3d outward,out Vector3d forward,out Vector3d up);
+            Vector3d position=outward*(EarthDefinition.RadiusMeters+this.altitudeMeters);
+            if(!LogicalScalar.TryFromDouble(position.X,out LogicalScalar px)||!LogicalScalar.TryFromDouble(position.Y,out LogicalScalar py)||!LogicalScalar.TryFromDouble(position.Z,out LogicalScalar pz)){return;}
+            this.logical.LocalPosition=new LogicalVector3(in px,in py,in pz);
+            Quaternion rotation=Quaternion.LookRotation(new Vector3((float)forward.X,(float)forward.Y,(float)forward.Z),new Vector3((float)up.X,(float)up.Y,(float)up.Z));
+            if(LogicalQuaternion.TryFromFloat4(rotation.x,rotation.y,rotation.z,rotation.w,out LogicalQuaternion q)){this.logical.LocalRotation=q;}
+            this.logical.SyncUnityTransform();
+            if(this.radial!=null&&LogicalScalar.TryFromDouble(NearMeters(this.altitudeMeters),out LogicalScalar near)){this.radial.nearClip=near;}
+        }
+    }
+}

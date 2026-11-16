@@ -1,0 +1,22 @@
+{
+    "name": "Omni.Earth.Demo",
+    "rootNamespace": "Omni.Earth.Demo",
+    "references": [
+        "Omni.Earth.Runtime",
+        "Radial.Runtime",
+        "Omni.VirtualGeometry.Runtime",
+        "Unity.InputSystem",
+        "Unity.Mathematics",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -1324,6 +1324,33 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "run-earth-tests")
+            {
+                StartTests(id, "earth-editmode", new[] { "Omni.Earth.Tests" }, TestMode.EditMode);
+                return;
+            }
+
+            // Earth のテストを名前（クラスかメソッドの完全修飾名）で絞る。
+            const string filteredEarthPrefix = "run-earth-tests:";
+            if (command.StartsWith(filteredEarthPrefix, StringComparison.Ordinal))
+            {
+                string testName = command.Substring(filteredEarthPrefix.Length).Trim();
+                if (!testName.StartsWith("Omni.Earth.Tests.", StringComparison.Ordinal) ||
+                    !IsValidAbortActiveTestRequestId(testName))
+                {
+                    WriteResponse(id, false, "Invalid Earth EditMode test name.");
+                    return;
+                }
+
+                StartTests(
+                    id,
+                    "earth-editmode-filtered",
+                    new[] { "Omni.Earth.Tests" },
+                    TestMode.EditMode,
+                    new[] { testName });
+                return;
+            }
+
             if (command == "run-streaming-tests")
             {
                 // ストリーミングのランタイム（Omni.Streaming.Tests）、VG との接続（Omni.Development.VirtualGeometry.Streaming.Tests）、Moon デモ（Omni.Moon.Tests）。

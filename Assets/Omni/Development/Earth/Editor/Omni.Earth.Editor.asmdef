@@ -1,0 +1,27 @@
+{
+    "name": "Omni.Earth.Editor",
+    "rootNamespace": "Omni.Earth.Editor",
+    "references": [
+        "Omni.Earth.Runtime",
+        "Omni.Earth.Demo",
+        "Radial.Runtime",
+        "Omni.VirtualGeometry.Runtime",
+        "Omni.VirtualGeometry.Editor",
+        "Omni.Editor",
+        "Unity.Mathematics",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Universal.Editor"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
