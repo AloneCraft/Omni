@@ -117,6 +117,25 @@ namespace Omni.SolarSystem.Tests{
                 Assert.That(view.Root.Q<Label>("catalog-count").style.display.value,Is.EqualTo(DisplayStyle.Flex));
             }
         }
+        /// <summary>状態表示の文字が空・短い・長いのどれでも、欄の高さは同じ。高さが変わるとリストが縮み、クリックした行がずれる。</summary>
+        [Test] public void StatusLineKeepsTheSameHeightWhateverItShows(){
+            var previous=SolarSystemStrings.Language;
+            try{
+                SolarSystemStrings.Language=SolarLanguage.Japanese;
+                using(var session=new ExplorationSession(Catalog()))using(var view=new SolarCatalogView(session)){
+                    var status=view.Root.Q<Label>("catalog-status");
+                    float expected=SolarCatalogView.StatusLines*SolarCatalogView.StatusLineHeight;
+                    void AssertFixed(string when){
+                        Assert.That(status.style.display.value,Is.EqualTo(DisplayStyle.Flex),when);
+                        Assert.That(status.style.height.value.value,Is.EqualTo(expected),when);
+                        Assert.That(status.style.minHeight.value.value,Is.EqualTo(expected),when);Assert.That(status.style.maxHeight.value.value,Is.EqualTo(expected),when);
+                    }
+                    Assert.That(status.text,Is.Empty);AssertFixed("空のとき");
+                    view.SetLandingFailure(true);Assert.That(status.text,Is.Not.Empty);AssertFixed("着陸失敗のとき");
+                    view.SetLandingFailure(false);AssertFixed("空に戻ったとき");
+                }
+            }finally{SolarSystemStrings.Language=previous;}
+        }
         [Test] public void ExpandedDetailSurvivesViewReattachAndClosesWhenAncestorIsFolded(){
             var state=new SolarCatalogViewState();var id=SolarExplorationCatalog.IdOf(SolarBody.Earth);
             using(var session=new ExplorationSession(Catalog())){

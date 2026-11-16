@@ -72,6 +72,8 @@ namespace Omni.SolarSystem.Exploration.Ui{
         /// <summary>TreeView の複合ルート内で最後にフォーカスした天体行。</summary>
         internal Button FocusedTargetButton=>this.focusedTarget.IsEmpty?null:this.results.Q<Button>("catalog-target-"+this.focusedTarget.Value);
         private static string Text(string ja,string en)=>Japanese?ja:en;
+        /// <summary>状態表示に確保する行数と、文字18の1行の高さ（倍率100%）。最も長い文（着陸失敗）が2行に収まる。</summary>
+        internal const int StatusLines=2;internal const float StatusLineHeight=26;
         /// <summary>所有hostが検出した着陸失敗を、選択や入力を変えずに表示する。</summary>
         public void SetLandingFailure(bool failed){if(this.disposed||this.landingFailed==failed)return;this.landingFailed=failed;this.Render();}
         public bool TextInputFocused{
@@ -93,8 +95,10 @@ namespace Omni.SolarSystem.Exploration.Ui{
             resultsScroll.verticalScrollerVisibility=ScrollerVisibility.Hidden;resultsScroll.horizontalScrollerVisibility=ScrollerVisibility.Hidden;
             this.results.AddToClassList("catalog-results");this.results.makeItem=this.MakeRow;this.results.bindItem=this.BindRow;this.results.unbindItem=(element,index)=>{var row=(VirtualRow)element.userData;row.Index=-1;};this.Root.Add(this.results);
             this.countLabel=new Label{name="catalog-count"};this.countLabel.AddToClassList("catalog-small");this.Root.Add(this.countLabel);
-            this.movement=new Label();this.movement.AddToClassList("catalog-small");this.Root.Add(this.movement);
-            this.movement.style.whiteSpace=WhiteSpace.Normal;
+            // 状態表示の文字が出る・変わるたびにリストの高さが変わると、クリックした行が押した位置からずれる。
+            // そのため状態表示は空でも消さず、2行分の固定の高さを常に確保する。
+            this.movement=new Label{name="catalog-status"};this.movement.AddToClassList("catalog-small");this.Root.Add(this.movement);
+            this.movement.style.whiteSpace=WhiteSpace.Normal;this.movement.style.overflow=Overflow.Hidden;this.movement.style.flexShrink=0;
             this.query.RegisterValueChangedCallback(evt=>session.SetQuery(evt.newValue));
             this.query.RegisterCallback<FocusInEvent>(evt=>this.TextInputFocusChanged?.Invoke(true));
             this.query.RegisterCallback<FocusOutEvent>(evt=>this.TextInputFocusChanged?.Invoke(false));
@@ -259,8 +263,9 @@ namespace Omni.SolarSystem.Exploration.Ui{
             if(this.landingFailed){this.movement.text=Text("着陸できませんでした（地表の接触を確認できません）","Landing failed: surface contact unavailable");}
             else if(this.session.NavigationNotice!=null){this.movement.text=Text("移動できません（データや操作環境を確認してください）","Navigation unavailable: check data and host");}
             else if(this.session.LastActivationAction==ExplorationAction.Approach){this.movement.text+=Text(" 安全な近景（着陸ではありません）"," Safe close view (no landing)");}
-            this.movement.style.display=this.movement.text.Length==0?DisplayStyle.None:DisplayStyle.Flex;
             SolarCatalogTheme.Apply(this.Root,this.state.UiPercent);
+            float statusHeight=StatusLines*StatusLineHeight*this.state.UiPercent/100f;
+            this.movement.style.height=statusHeight;this.movement.style.minHeight=statusHeight;this.movement.style.maxHeight=statusHeight;
         }
         private string Describe(ExplorationTarget current){
             string description=DisplayName(current)+"\n"+Kind(current)+"\n"+(current.EstimatedRadius?Text("推定半径 ","Estimated radius "):Text("半径 ","Radius "))+current.RadiusMeters.ToString("G6",CultureInfo.InvariantCulture)+" m";
