@@ -3,6 +3,7 @@
     "rootNamespace": "Omni.Earth",
     "references": [
         "Radial.Runtime",
+        "Omni.BatchRendering.Runtime",
         "Omni.VirtualGeometry.Runtime",
         "Unity.Mathematics",
         "Unity.RenderPipelines.Core.Runtime",

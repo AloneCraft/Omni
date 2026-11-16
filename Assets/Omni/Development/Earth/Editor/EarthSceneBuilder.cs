@@ -21,6 +21,8 @@ namespace Omni.Earth.Editor{
         public const string SkyMaterialPath=Folder+"/Materials/EarthSky.mat";
         public const string SkyShaderPath=Folder+"/Shaders/EarthSky.shader";
         public const string LutShaderPath=Folder+"/Shaders/EarthAtmosphereLut.shader";
+        public const string RockShaderPath=Folder+"/Shaders/EarthRock.shader";
+        public const string RockMaterialPath=Folder+"/Materials/EarthRock.mat";
         /// <summary>標高と画像の元(EarthToMoon のデモ。移植までは場所を動かさない)。</summary>
         public const string SharedFolder="Assets/Omni/Demos/EarthToMoon";
         public const string HeightPath=SharedFolder+"/Data/earth-gebco08-2880x1440-meters.bytes";
@@ -87,6 +89,12 @@ namespace Omni.Earth.Editor{
             orbit.Configure(radial);
             orbit.SetPose(20,0,2.0e7,0,-90);
 
+            // 地表の岩(カメラの近くの区画だけ実行時に作る)。地球の Root の子で、回転なし・原点は地球の中心。
+            var scatterObject=new GameObject("GroundScatter");
+            scatterObject.AddComponent<L.Transform>();
+            scatterObject.transform.SetParent(earth.transform,false);
+            scatterObject.AddComponent<EarthGroundScatter>().Configure(EnsureRockMaterial(),camera,setup);
+
             RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Flat;RenderSettings.ambientLight=Color.black;
             RenderSettings.skybox=EnsureSky();RenderSettings.fog=false;
             if(!EditorSceneManager.SaveScene(scene,ScenePath)){throw new IOException("Could not save scene: "+ScenePath);}
@@ -117,6 +125,25 @@ namespace Omni.Earth.Editor{
             material.SetColor("_BaseColor",Color.white);
             EditorUtility.SetDirty(material);
             return material;
+        }
+
+        private static Material EnsureRockMaterial(){
+            var shader=AssetDatabase.LoadAssetAtPath<Shader>(RockShaderPath);
+            if(shader==null){throw new InvalidOperationException("岩のシェーダーがありません: "+RockShaderPath);}
+            var rock=AssetDatabase.LoadAssetAtPath<Material>(RockMaterialPath);
+            if(rock==null){
+                rock=new Material(shader){name="EarthRock"};
+                AssetDatabase.CreateAsset(rock,RockMaterialPath);
+            }
+            rock.shader=shader;
+            rock.SetTexture("_BaseMap",RequireTexture(DayPath));
+            // 石の反射率(リニア)。0.10〜0.30 では、暗い草地の中で岩だけが白く浮いた。
+            rock.SetVector("_EarthRockDark",new Vector4(0.07f,0.066f,0.06f,1));
+            rock.SetVector("_EarthRockLight",new Vector4(0.22f,0.205f,0.185f,1));
+            rock.SetFloat("_EarthRockTint",0.35f);
+            EditorUtility.SetDirty(rock);
+            AssetDatabase.SaveAssetIfDirty(rock);
+            return rock;
         }
 
         private static Texture2D RequireTexture(string path){

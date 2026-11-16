@@ -5,6 +5,7 @@
         "Omni.Earth.Runtime",
         "Omni.Earth.Demo",
         "Radial.Runtime",
+        "Omni.BatchRendering.Runtime",
         "Omni.VirtualGeometry.Runtime",
         "Omni.VirtualGeometry.Editor",
         "Omni.Editor",

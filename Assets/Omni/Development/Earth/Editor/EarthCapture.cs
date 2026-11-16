@@ -33,6 +33,7 @@ namespace Omni.Earth.Editor{
         private static bool unsettled,started,needNext;
         private static EarthSurfaceSetup setup;
         private static EarthOrbitCamera orbit;
+        private static EarthGroundScatter scatter;
         private static Camera camera;
         private static RenderTexture target;
 
@@ -77,7 +78,7 @@ namespace Omni.Earth.Editor{
                 index=Math.Max(-1,SessionState.GetInt(IndexKey,-1)-2);
                 needNext=true;
                 unsettled=SessionState.GetBool(UnsettledKey,false);
-                setup=null;orbit=null;camera=null;target=null;started=false;
+                setup=null;orbit=null;scatter=null;camera=null;target=null;started=false;
                 runStart=EditorApplication.timeSinceStartup;
                 EditorApplication.update-=Tick;
                 EditorApplication.update+=Tick;
@@ -111,6 +112,8 @@ namespace Omni.Earth.Editor{
                 if(sky==null){throw new InvalidOperationException("Earth.unity に大気の部品がありません。");}
                 sky.CloudMode=mode;
             }
+            // 岩の区画は実行時に作って Scene BRG に登録する。登録した Renderer を描くには材質の sidecar が要るので、Scene を開いた直後に同期で用意する。
+            report.Append("brg ").Append(Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration.PrepareLoadedSceneSidecarsForAutomation()).Append('\n');
             started=true;
         }
 
@@ -175,7 +178,8 @@ namespace Omni.Earth.Editor{
                 Render();
                 var renderer=setup.GeometryRenderer;
                 int drawn=renderer.DrawnCount;
-                bool settled=renderer.PendingGeneration==0&&drawn>0&&drawn==lastDrawn&&string.IsNullOrEmpty(renderer.DrawError);
+                if(scatter==null){scatter=setup.GetComponentInChildren<EarthGroundScatter>();}
+                bool settled=renderer.PendingGeneration==0&&drawn>0&&drawn==lastDrawn&&string.IsNullOrEmpty(renderer.DrawError)&&(scatter==null||scatter.PendingCount==0);
                 stable=settled?stable+1:0;lastDrawn=drawn;
                 bool timeout=now-poseStart>PoseTimeoutSeconds;
                 if((stable<StableTicks||now-poseStart<MinimumPoseSeconds)&&!timeout){return;}
@@ -188,6 +192,7 @@ namespace Omni.Earth.Editor{
                     .Append(" drawn=").Append(drawn).Append(" selected=").Append(renderer.SelectedCount).Append(" deepest=").Append(renderer.DeepestSelectedLevel)
                     .Append(" pending=").Append(renderer.PendingGeneration).Append(" error=").Append(renderer.DrawError??"-")
                     .Append(" sky=").Append(SkyState())
+                    .Append(" rocks=").Append(ScatterState())
                     .Append(" seconds=").Append(F(now-poseStart)).Append('\n');
                 Flush();
                 Next(now);
@@ -224,7 +229,7 @@ namespace Omni.Earth.Editor{
         // 地球のシェーダーにコンパイルエラーがあれば記録して true を返す(エラーのまま撮った画像を合格にしない)。
         private static bool ShaderErrors(){
             bool any=false;
-            foreach(string path in new[]{EarthSceneBuilder.ShaderPath,EarthSceneBuilder.SkyShaderPath,EarthSceneBuilder.LutShaderPath}){
+            foreach(string path in new[]{EarthSceneBuilder.ShaderPath,EarthSceneBuilder.SkyShaderPath,EarthSceneBuilder.LutShaderPath,EarthSceneBuilder.RockShaderPath}){
                 var shader=AssetDatabase.LoadAssetAtPath<Shader>(path);
                 if(shader==null){report.Append("SHADER MISSING ").Append(path).Append((char)10);any=true;continue;}
                 if(ShaderUtil.ShaderHasError(shader)){
@@ -246,6 +251,13 @@ namespace Omni.Earth.Editor{
             return sky.Status==null
                 ?"ok/"+sky.EnqueuedCount+" clouds="+sky.ActiveCloudMode+" stages=["+sky.LastStages+"] volume="+(sky.CloudStatus??"-")+" volumeMiB="+(sky.CloudAllocatedBytes/1048576.0).ToString("0.0",CultureInfo.InvariantCulture)+" gpuMs="+sky.GpuMilliseconds
                 :"unavailable("+sky.Status+")";
+        }
+
+        // 岩の状態(区画の数・岩の数・頂点の数・作る範囲 m・未作成の区画・1 区画を作る時間 ms。置かない理由があればそれ)。
+        private static string ScatterState(){
+            if(scatter==null){return "none";}
+            if(scatter.Status!=null){return "unavailable("+scatter.Status+")";}
+            return "tiles="+scatter.TileCount+" count="+scatter.RockCount+" vertices="+scatter.VertexCount+" rangeM="+F(scatter.BuildRange)+" pending="+scatter.PendingCount+" buildMs="+F(scatter.LastBuildMilliseconds);
         }
 
         private static void Next(double now){
