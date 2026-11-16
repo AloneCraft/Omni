@@ -21,6 +21,8 @@ namespace Omni.Earth.Editor{
 
         private const double PoseTimeoutSeconds=180,StartTimeoutSeconds=120;
         private const int StableTicks=20;
+        /// <summary>姿勢ごとに最低限待つ秒数(地表の組み立てが進む前に「落ち着いた」と取り違えないため。1.5 秒で作りかけの区画のまま撮ったことがある)。</summary>
+        private const double MinimumPoseSeconds=5;
 
         private static readonly List<Pose> poses=new List<Pose>();
         private static readonly StringBuilder report=new StringBuilder();
@@ -176,13 +178,13 @@ namespace Omni.Earth.Editor{
                 bool settled=renderer.PendingGeneration==0&&drawn>0&&drawn==lastDrawn&&string.IsNullOrEmpty(renderer.DrawError);
                 stable=settled?stable+1:0;lastDrawn=drawn;
                 bool timeout=now-poseStart>PoseTimeoutSeconds;
-                if(stable<StableTicks&&!timeout){return;}
+                if((stable<StableTicks||now-poseStart<MinimumPoseSeconds)&&!timeout){return;}
                 if(timeout){unsettled=true;}
                 Render();
                 Save(pose.Name);
                 report.Append(pose.Name).Append(timeout?" UNSETTLED":" settled")
                     .Append(" latitude=").Append(F(pose.Latitude)).Append(" longitude=").Append(F(pose.Longitude)).Append(" altitudeKm=").Append(F(pose.AltitudeMeters/1000.0))
-                    .Append(" heading=").Append(F(pose.Heading)).Append(" pitch=").Append(F(pose.Pitch))
+                    .Append(" heading=").Append(F(pose.Heading)).Append(" pitch=").Append(F(pose.Pitch)).Append(" groundM=").Append(F(orbit.GroundMeters))
                     .Append(" drawn=").Append(drawn).Append(" selected=").Append(renderer.SelectedCount).Append(" deepest=").Append(renderer.DeepestSelectedLevel)
                     .Append(" pending=").Append(renderer.PendingGeneration).Append(" error=").Append(renderer.DrawError??"-")
                     .Append(" sky=").Append(SkyState())

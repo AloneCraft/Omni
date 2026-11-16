@@ -9,21 +9,26 @@ using LogicalVector3=Omni.Logical.Vector3;
 namespace Omni.Earth.Demo{
     /// <summary>
     /// 地球を見るカメラ。姿勢は「緯度・経度・高度・向き・俯角」で持ち、位置は倍精度で組み立てて Logical へ書く(Unity の Transform は表示用)。
-    /// 高度は基準半径(海面)からの高さ。向きは 0 度が北、90 度が東。俯角は 0 度が水平、−90 度が真下。
+    /// 高度は足元の地面(地表の高さの正本 <see cref="EarthSurfaceSetup.Heights"/>。海は海面)からの高さ。向きは 0 度が北、90 度が東。俯角は 0 度が水平、−90 度が真下。
+    /// 地表がまだ用意されていないときは、海面からの高さとして置く。
     /// Play 中: 左ドラッグで周回、右ドラッグで向きと俯角、ホイールで高度(対数)、数字キーで定点。
     /// Edit Mode でも値を変えると動く(自動化の撮影が使う)。
     /// </summary>
     [ExecuteAlways]
     [DisallowMultipleComponent]
     public sealed class EarthOrbitCamera:MonoBehaviour{
-        /// <summary>高度の下限。雲の層(高さ 0.8〜9.8 km)の中へ入れるよう 1 km にしている(地表の近景の段階で 1.7 m まで下げる)。</summary>
-        public const double MinimumAltitudeMeters=1000.0,MaximumAltitudeMeters=6.0e7;
+        /// <summary>高度の下限(目の高さ 1.7 m)と上限。</summary>
+        public const double MinimumAltitudeMeters=1.7,MaximumAltitudeMeters=6.0e7;
 
         [SerializeField] private double latitudeDegrees=20,longitudeDegrees=0,altitudeMeters=2.0e7;
         [SerializeField] private double headingDegrees=0,pitchDegrees=-90;
         [SerializeField] private RadialCamera radial;
 
         private LogicalTransform logical;
+        private EarthSurfaceSetup surface;
+
+        /// <summary>最後に置いたときの、足元の地面の海面からの高さ(m)。</summary>
+        public double GroundMeters{get;private set;}
 
         public double LatitudeDegrees=>this.latitudeDegrees;
         public double LongitudeDegrees=>this.longitudeDegrees;
@@ -114,6 +119,14 @@ namespace Omni.Earth.Demo{
             public static Vector3d operator*(Vector3d a,double s)=>new Vector3d(a.X*s,a.Y*s,a.Z*s);
         }
 
+        // 足元の地面の、海面からの高さ(m)。地表のメッシュと同じ高さの正本を、全部の細かさ(間隔 0)で読む。海は 0。
+        private double Ground(Vector3d outward){
+            if(this.surface==null){this.surface=FindAnyObjectByType<EarthSurfaceSetup>();}
+            var heights=this.surface!=null?this.surface.Heights:null;
+            if(heights==null){return 0;}
+            return Math.Max(0,heights.SampleHeightMeters(outward.X,outward.Y,outward.Z,0));
+        }
+
         /// <summary>論理 near(m)。高度に比例させる(高い所でも低い所でも、画面に対して同じくらいの近さ)。</summary>
         public static double NearMeters(double altitudeMeters)=>Math.Max(0.05,altitudeMeters*0.01);
 
@@ -121,7 +134,8 @@ namespace Omni.Earth.Demo{
             if(this.logical==null){this.logical=this.GetComponent<LogicalTransform>();}
             if(this.logical==null){return;}
             ViewVectors(this.latitudeDegrees,this.longitudeDegrees,this.headingDegrees,this.pitchDegrees,out Vector3d outward,out Vector3d forward,out Vector3d up);
-            Vector3d position=outward*(EarthDefinition.RadiusMeters+this.altitudeMeters);
+            this.GroundMeters=this.Ground(outward);
+            Vector3d position=outward*(EarthDefinition.RadiusMeters+this.GroundMeters+this.altitudeMeters);
             if(!LogicalScalar.TryFromDouble(position.X,out LogicalScalar px)||!LogicalScalar.TryFromDouble(position.Y,out LogicalScalar py)||!LogicalScalar.TryFromDouble(position.Z,out LogicalScalar pz)){return;}
             this.logical.LocalPosition=new LogicalVector3(in px,in py,in pz);
             Quaternion rotation=Quaternion.LookRotation(new Vector3((float)forward.X,(float)forward.Y,(float)forward.Z),new Vector3((float)up.X,(float)up.Y,(float)up.Z));

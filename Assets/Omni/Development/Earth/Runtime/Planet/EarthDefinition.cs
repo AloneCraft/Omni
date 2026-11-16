@@ -17,6 +17,20 @@ namespace Omni.Earth{
         /// <summary>標高の格子(GEBCO、float32 メートル、北の行から南へ、経度 −180 度の列から東へ)の寸法。</summary>
         public const int HeightWidth=2880,HeightRows=1440;
 
+        /// <summary>標高の格子の 1 画素の、赤道での長さ(m。約 13.9 km)。</summary>
+        public const double HeightTexelMeters=2*Math.PI*RadiusMeters/HeightWidth;
+
+        /// <summary>
+        /// 地形の細部(<see cref="EarthReliefHeightProvider"/>)。標高の格子の 2 画素ぶんの波長(約 28 km。格子が表せる最も短い波)から 0.5 m まで足す。
+        /// 28 km の波の高さが 800 m で、波長が半分になるごとに 2^−0.75 倍(山地の地形の粗さの典型)。
+        /// (250 m では、アルプスの上で近景がほぼ平らな草地になった。本物のアルプスは谷と峰の差が 2,000 m 前後)
+        /// </summary>
+        public const double ReliefCutoffMeters=2*HeightTexelMeters,ReliefAmplitudeMeters=800,ReliefHurst=0.75,ReliefMinimumWavelengthMeters=0.5;
+        public const uint ReliefSeed=0x5eed2026u;
+        /// <summary>細部を弱める標高(m): 海岸(この高さ未満)では 0、低い平地では <see cref="ReliefLowlandWeight"/>、山地(この高さ以上)で 1。</summary>
+        public const double ReliefCoastMeters=30,ReliefMountainMeters=2500,ReliefLowlandMeters=300;
+        public const double ReliefLowlandWeight=0.1;
+
         /// <summary>階層 level の Cell の 1 quad の弧の長さ(m)。</summary>
         public static double QuadArcMeters(int level)=>Math.PI*0.5*RadiusMeters*Math.Pow(2.0,-level)/64.0;
 

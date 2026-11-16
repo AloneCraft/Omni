@@ -86,6 +86,7 @@ Shader "Omni/Earth/EarthTerrain"
             #include "Assets/Omni/Development/Earth/Shaders/Common/EarthFrame.hlsl"
             #include "Assets/Omni/Development/Earth/Shaders/Common/EarthAtmosphere.hlsl"
             #include "Assets/Omni/Development/Earth/Shaders/Common/EarthClouds.hlsl"
+            #include "Assets/Omni/Development/Earth/Shaders/Common/EarthGround.hlsl"
 
             // VG が Cell ごとに MaterialPropertyBlock で書く値。xyz = Cell の原点の外向きの単位方向(地球の局所)、w = 地球の中心からの距離。
             float4 _PlanetCellUp;
@@ -183,6 +184,31 @@ Shader "Omni/Earth/EarthTerrain"
                 float3 normal = normalize(EarthWorldToBody(input.normalWS));
                 float3 view = normalize(EarthWorldToBody(input.logicalViewDirectionWS));
                 float3 sun = normalize(_EarthAtmSun.xyz);
+                float water = saturate(1.0 - land);
+                // 近景の細部(EarthGround.hlsl)。座標は目からの差で作り、1 画素の広さより細かい形は足しません(遠くでは何も変わらない)。
+                float3 localM = EarthGroundLocal(input.shadowWS);
+                float footprintM = length(fwidth(localM));
+                float oceanAlpha = max(_OceanRoughness, 0.02);
+                if (EarthGroundEnabled())
+                {
+                    float detailHeight, albedo;
+                    EarthGroundDetail(localM, footprintM, day, 1.0 - saturate(dot(normal, up)), detailHeight, albedo);
+                    float3 groundNormal = EarthGroundBumpNormal(localM, normal, detailHeight * (1.0 - water));
+                    day *= lerp(albedo, 1.0, water);
+                    if (water > 0.001)
+                    {
+                        // 波: 描いた波の傾きの分だけ、粗さ(描かない細かい波の傾きの広がり)を差し引きます。遠くでは描く波が無いので、粗さは元のまま。
+                        float resolved;
+                        float waveHeight = EarthOceanHeight(localM, up, footprintM, _Time.y, resolved);
+                        float3 waveNormal = EarthGroundBumpNormal(localM, up, waveHeight);
+                        oceanAlpha = sqrt(max(oceanAlpha * oceanAlpha - 2.0 * resolved, 0.05 * 0.05));
+                        normal = normalize(lerp(groundNormal, waveNormal, water));
+                    }
+                    else
+                    {
+                        normal = groundNormal;
+                    }
+                }
                 float irradiance = _EarthAtmSun.w;
                 float nl = saturate(dot(normal, sun));
                 float nv = saturate(dot(normal, view));
@@ -195,11 +221,10 @@ Shader "Omni/Earth/EarthTerrain"
                 // 拡散面: 反射率 ÷ π × 放射照度。
                 float3 color = day * (direct * nl + skyIrradiance) / PI;
 
-                // 海: 波で荒れた水面の鏡面反射(GGX。_OceanRoughness は波の傾きの広がり)と、空の映り込み(空の平均の明るさ × フレネル)。
-                float water = saturate(1.0 - land);
+                // 海: 波で荒れた水面の鏡面反射(GGX。粗さは、描いていない細かい波の傾きの広がり)と、空の映り込み(空の平均の明るさ × フレネル)。
                 if (water > 0.001)
                 {
-                    float alpha = max(_OceanRoughness, 0.02);
+                    float alpha = oceanAlpha;
                     float alpha2 = alpha * alpha;
                     float3 halfVector = normalize(sun + view);
                     float nh = saturate(dot(normal, halfVector));

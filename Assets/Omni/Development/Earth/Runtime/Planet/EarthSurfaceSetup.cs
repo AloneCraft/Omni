@@ -6,7 +6,8 @@ using VirtualizedGeometry;
 namespace Omni.Earth{
     /// <summary>
     /// 地球の地表を、汎用の VG(同じ GameObject の <see cref="VirtualGeometryGeometryRenderer"/>)で描く。
-    /// 高さは標高の格子(正距円筒、海は 0)を <see cref="PlanetEquirectangularHeightProvider"/> で補間した値。一度に読むので、高さのパックは使わない。
+    /// 高さは標高の格子(正距円筒、海は 0)を <see cref="PlanetEquirectangularHeightProvider"/> で補間し、格子より短い起伏を足した値
+    /// (<see cref="EarthReliefHeightProvider"/>)。一度に読むので、高さのパックは使わない。
     /// 向きは VG と同じ(<see cref="EarthDefinition"/>)。色はシェーダーが方向から画像を引く。
     /// Edit Mode でも用意する。<c>OnDisable</c> と Edit Mode を出るときに片付ける。
     /// </summary>
@@ -57,7 +58,8 @@ namespace Omni.Earth{
             float[] values=this.baseHeight.GetData<float>().ToArray();
             if(values.Length!=(long)this.heightWidth*this.heightRows){this.Fail("標高の寸法が合いません: "+values.Length+" != "+this.heightWidth+" x "+this.heightRows);return;}
             try{
-                this.heights=new PlanetEquirectangularHeightProvider(values,this.heightWidth,this.heightRows,EarthDefinition.RadiusMeters);
+                // 標高の格子に、格子より短い波長の起伏を足す(海と海岸は足さない)。
+                this.heights=new EarthReliefHeightProvider(new PlanetEquirectangularHeightProvider(values,this.heightWidth,this.heightRows,EarthDefinition.RadiusMeters));
                 this.source=new PlanetMeshGeometrySource(this.heights,null,null,placement,(float)EarthDefinition.RadiusMeters,EarthDefinition.MaximumLevel,
                     key=>(float)EarthDefinition.QuadArcMeters(key.Level));
                 this.source.MaximumPublicationRegions=EarthDefinition.DrawSlots;

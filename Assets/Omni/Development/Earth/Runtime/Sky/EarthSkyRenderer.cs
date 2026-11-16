@@ -48,6 +48,10 @@ namespace Omni.Earth{
         private static readonly int CloudNoiseId=Shader.PropertyToID("_EarthCloudNoise");
         private static readonly int CloudParamsId=Shader.PropertyToID("_EarthCloudParams");
         private static readonly int SkyBlendId=Shader.PropertyToID("_EarthSkyBlend");
+        private static readonly int EyeFractionId=Shader.PropertyToID("_EarthEyeFraction");
+        private static readonly int DetailNoiseId=Shader.PropertyToID("_EarthDetailNoise");
+        /// <summary>近景の細部の座標の格子(m)。地表のシェーダーのノイズの周期は全てこれを割り切る(EarthGround.hlsl)。</summary>
+        public const double DetailGridMeters=1024;
 
         /// <summary>多重散乱 LUT の大きさ(横: 太陽の天頂角の余弦、縦: 高度)と、天空照度 LUT の横の大きさ(シェーダーと同じ)。</summary>
         public const int MultiScatteringSize=32,SkyIrradianceWidth=64;
@@ -233,6 +237,9 @@ namespace Omni.Earth{
             kmPixels=VirtualObjectSelector.LinearScreenSize(1000f,(float)(cloudDistanceKm*1000.0),scale);
         }
 
+        /// <summary>value(m)の、<see cref="DetailGridMeters"/> の格子の端数(0 以上、格子未満)。</summary>
+        public static double GridFraction(double value)=>value-Math.Floor(value/DetailGridMeters)*DetailGridMeters;
+
         /// <summary>雲の層のいちばん高い頂(km。EarthClouds.hlsl の EarthCloudTopKm(1))。</summary>
         public const double EarthCloudTopKm=0.8+1.5+7.5;
 
@@ -257,6 +264,7 @@ namespace Omni.Earth{
             if(this.skyMaterial==null||this.lutMaterial==null){return;}
             // 先に、このカメラの値を無効にする(他のカメラの目の位置を使わせない)。
             Shader.SetGlobalVector(CameraId,Vector4.zero);
+            Shader.SetGlobalVector(EyeFractionId,Vector4.zero);
             if(camera.cameraType!=CameraType.Game&&camera.cameraType!=CameraType.SceneView){return;}
             if(this.sun==null){this.Status="太陽の Light が設定されていません。";return;}
             var data=camera.GetUniversalAdditionalCameraData();
@@ -304,6 +312,11 @@ namespace Omni.Earth{
             this.LastStages="atmosphere="+state.Stages.AtmosphereLevel+"("+atmosphereWeight.ToString("0.00")+") cloud="+state.Stages.CloudLevel
                 +"(volume "+volumeWeight.ToString("0.00")+") earthPx="+earthPixels.ToString("0.#")+" kmPx="+(double.IsInfinity(kmPixels)?"inf":kmPixels.ToString("0.###"));
 
+            // 近景の細部: 目の位置(m、天体座標)の、格子の端数。地表のシェーダーが「端数 + 目からの差」で細部の座標を作る(格子の分はノイズの周期で消える)。
+            if(this.cloudNoise!=null){
+                Shader.SetGlobalTexture(DetailNoiseId,this.cloudNoise);
+                Shader.SetGlobalVector(EyeFractionId,new Vector4((float)GridFraction(ex*1000.0),(float)GridFraction(ey*1000.0),(float)GridFraction(ez*1000.0),1));
+            }
             var eyeVector=new Vector4((float)ex,(float)ey,(float)ez,visible?1:0);
             Shader.SetGlobalVector(CameraId,eyeVector);
             this.commands.Clear();
