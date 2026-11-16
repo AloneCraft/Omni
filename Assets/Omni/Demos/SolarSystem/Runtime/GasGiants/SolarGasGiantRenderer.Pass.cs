@@ -10,6 +10,26 @@ namespace Omni.SolarSystem
 {
     internal sealed partial class SolarGasGiantRenderer
     {
+        internal const long GpuBudgetBytes=64L*1024*1024;
+        internal const int MaxVolumeDivisor=8;
+        /// <summary>体積雲を描く解像度の段と、そのとき確保するGPUメモリ。</summary>
+        internal readonly struct VolumePlan{
+            internal readonly bool Fits;internal readonly int Divisor,Width,Height;internal readonly long Bytes;
+            internal VolumePlan(bool fits,int divisor,int width,int height,long bytes){Fits=fits;Divisor=divisor;Width=width;Height=height;Bytes=bytes;}
+        }
+        /// <summary>
+        /// 画面の大きさから、ノイズと合わせて上限（GpuBudgetBytes）に収まる最も細かい段を選ぶ。ふつうは縦横1/2。
+        /// 収まらなければ1/3、1/4…と粗くし、1/MaxVolumeDivisorでも収まらないときだけ Fits=false（描かない）を返す。
+        /// </summary>
+        internal static VolumePlan PlanVolume(int colorWidth,int colorHeight,long noiseBytes){
+            for(int divisor=2;divisor<=MaxVolumeDivisor;divisor++){
+                int width=Mathf.Max(1,(colorWidth+divisor-1)/divisor),height=Mathf.Max(1,(colorHeight+divisor-1)/divisor);
+                // 履歴4枚（色2・motion2）と今のフレームの2枚。どれもRGBA16F（1画素8バイト）。
+                long bytes=(long)width*height*8*6;
+                if(noiseBytes+bytes<=GpuBudgetBytes)return new VolumePlan(true,divisor,width,height,bytes);
+            }
+            return default;
+        }
         /// <summary>SolarSystemの体積積分、履歴制限、合成と相対motion。履歴はCamera Component IDで分離する。</summary>
         private sealed class GasPass:ScriptableRenderPass,IDisposable
         {
@@ -51,23 +71,24 @@ namespace Omni.SolarSystem
                 var depth=resources.cameraDepthTexture;
                 if(!depth.IsValid()){owner.Status="GasCameraDepthUnavailable";return;}
                 var color=resources.activeColorTexture;var desc=graph.GetTextureDesc(color);
-                int width=Mathf.Max(1,(desc.width+1)/2),height=Mathf.Max(1,(desc.height+1)/2);
+                var plan=PlanVolume(desc.width,desc.height,owner.noiseBytes);
+                if(!plan.Fits){
+                    // 履歴を確保する前にやめ、持っていた履歴も返す。表面は体積雲が引き継ぐ前提で薄くなるので、
+                    // その薄めも止めて、雲の中が抜けた絵にしない（このフレームの表面の描画は、この後に実行される）。
+                    ReleaseHistories();Shader.SetGlobalFloat("_GasActiveBody",-1);owner.Status="GasGpuMemoryBudgetExceeded";return;
+                }
+                int width=plan.Width,height=plan.Height;
                 var state=GetHistory(camera.GetEntityId(),width,height);
-                // noise + four persistent half-res histories + two half-res current buffers + full-res scene copy.
-                AllocatedBytes=(long)width*height*8*6+(long)desc.width*desc.height*8;
-                if(owner.noiseBytes+AllocatedBytes>64L*1024*1024){owner.Status="GasGpuMemoryBudgetExceeded";return;}
+                // ノイズ＋縮小した履歴4枚＋縮小した今のフレーム2枚。画面の色はブレンドで直接合成し、全解像度の写しを持たない。
+                AllocatedBytes=plan.Bytes;
                 var historyColor=graph.ImportTexture(state.Color[1-state.Write]);var historyMotion=graph.ImportTexture(state.Motion[1-state.Write]);
                 var resolvedColor=graph.ImportTexture(state.Color[state.Write]);var resolvedMotion=graph.ImportTexture(state.Motion[state.Write]);
-                desc.name="Gas scene source";desc.clearBuffer=false;var source=graph.CreateTexture(desc);
-                using(var builder=graph.AddRasterRenderPass<Data>("Gas scene copy",out var d)){
-                    d.Source=color;builder.UseTexture(color,AccessFlags.Read);builder.SetRenderAttachment(source,0,AccessFlags.Write);
-                    builder.SetRenderFunc((Data data,RasterGraphContext c)=>Blitter.BlitTexture(c.cmd,data.Source,new Vector4(1,1,0,0),0,false));
-                }
                 var half=new TextureDesc(width,height){colorFormat=GraphicsFormat.R16G16B16A16_SFloat,filterMode=FilterMode.Bilinear,clearBuffer=false,name="Gas current radiance/transmittance"};
                 var cloud=graph.CreateTexture(half);half.name="Gas current velocity/depth";var velocity=graph.CreateTexture(half);
                 using(var builder=graph.AddRasterRenderPass<Data>("Gas fractal integration",out var d,march)){
-                    d.Material=material;d.Source=source;d.Depth=depth;
-                    builder.UseTexture(source,AccessFlags.Read);builder.UseTexture(depth,AccessFlags.Read);
+                    // 積分は画面の色を読まない。Blitの入力には深度を渡す。
+                    d.Material=material;d.Source=depth;d.Depth=depth;
+                    builder.UseTexture(depth,AccessFlags.Read);
                     builder.SetRenderAttachment(cloud,0,AccessFlags.Write);builder.SetRenderAttachment(velocity,1,AccessFlags.Write);
                     builder.SetRenderFunc((Data data,RasterGraphContext c)=>{data.Material.SetTexture("_GasDepth",data.Depth);Blitter.BlitTexture(c.cmd,data.Source,new Vector4(1,1,0,0),data.Material,0);});
                 }
@@ -83,16 +104,19 @@ namespace Omni.SolarSystem
                     });
                 }
                 using(var builder=graph.AddRasterRenderPass<Data>("Gas volume composite",out var d,composite)){
-                    d.Material=material;d.Source=source;d.Volume=resolvedColor;
-                    builder.UseTexture(source,AccessFlags.Read);builder.UseTexture(resolvedColor,AccessFlags.Read);builder.SetRenderAttachment(color,0,AccessFlags.Write);
+                    // Shader側のブレンドで「画面×(1−不透明度)＋雲」を作るので、画面の色は読み込んだまま書き足す。
+                    d.Material=material;d.Source=resolvedColor;d.Volume=resolvedColor;
+                    builder.UseTexture(resolvedColor,AccessFlags.Read);builder.SetRenderAttachment(color,0,AccessFlags.ReadWrite);
                     builder.SetRenderFunc((Data data,RasterGraphContext c)=>{data.Material.SetTexture("_GasVolume",data.Volume);Blitter.BlitTexture(c.cmd,data.Source,new Vector4(1,1,0,0),data.Material,1);});
                 }
                 if(resources.motionVectorColor.IsValid())using(var builder=graph.AddRasterRenderPass<Data>("Gas relative motion",out var d,motion)){
-                    d.Material=material;d.Source=source;d.Motion=resolvedMotion;
-                    builder.UseTexture(source,AccessFlags.Read);builder.UseTexture(resolvedMotion,AccessFlags.Read);builder.SetRenderAttachment(resources.motionVectorColor,0,AccessFlags.ReadWrite);
+                    d.Material=material;d.Source=resolvedMotion;d.Motion=resolvedMotion;
+                    builder.UseTexture(resolvedMotion,AccessFlags.Read);builder.SetRenderAttachment(resources.motionVectorColor,0,AccessFlags.ReadWrite);
                     builder.SetRenderFunc((Data data,RasterGraphContext c)=>{data.Material.SetTexture("_GasVolumeMotion",data.Motion);Blitter.BlitTexture(c.cmd,data.Source,new Vector4(1,1,0,0),data.Material,2);});
                 }
                 owner.VolumeDraws++;
+                // 上限に収めるために1/2より粗くしたときは、その段をStatusに残す。
+                owner.Status=plan.Divisor==2?Backend:Backend+"/ReducedResolution1of"+plan.Divisor;
                 if(MotionEvidenceTarget!=null&&MotionEvidenceCamera==camera){
                     var target=graph.ImportTexture(MotionEvidenceTarget);
                     using(var builder=graph.AddRasterRenderPass<Data>("Gas measured relative motion",out var d)){
@@ -103,7 +127,8 @@ namespace Omni.SolarSystem
                     owner.MotionEvidenceFrame=Time.frameCount;
                 }
             }
-            public void Dispose(){foreach(var state in histories.Values)state.Dispose();histories.Clear();AllocatedBytes=0;}
+            private void ReleaseHistories(){foreach(var state in histories.Values)state.Dispose();histories.Clear();AllocatedBytes=0;}
+            public void Dispose(){ReleaseHistories();}
         }
     }
 }

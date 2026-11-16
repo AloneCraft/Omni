@@ -16,7 +16,7 @@ namespace Omni.SolarSystem
     {
         private Material volume;private GasPass pass;private SolarSystemShading physicalLighting;
         private bool disposed;private Camera owner,currentOwner;private SolarBody? currentBody;
-        private double currentTime;private int frame=-1;private uint revision;
+        private double currentTime,weatherEpoch;private int frame=-1;private uint revision;
         private Double3 currentEye,previousEye;private Matrix4x4 currentProjection,previousProjection;private double previousTime;
         internal int Submitted=>0;internal int Drawn=>0; // 旧VG測定との互換。体積成功を捏造しない。
         internal int VolumeDraws{get;private set;}
@@ -34,6 +34,46 @@ namespace Omni.SolarSystem
         internal int MotionEvidenceFrame{get;private set;}=-1;
         private long noiseBytes;
         private static readonly SolarBody[] Giants={SolarBody.Jupiter,SolarBody.Saturn,SolarBody.Uranus,SolarBody.Neptune};
+        internal const double LightningPeriodSeconds=3.7;
+        internal const long LightningCycleSpan=1L<<20;
+        /// <summary>固定の基準時刻（2026-10-30 23:43:35 UTC）の前後で、渦と風の基準を動かさない幅（秒、約48.5日）。この中は固定の基準時刻からの秒をそのまま渡す（floatの刻みは0.25秒以下）。</summary>
+        internal const double FixedWeatherEpochRangeSeconds=1<<22;
+        /// <summary>固定の幅の外で、渦と風の基準を置く間隔（秒）。置いた直後の秒は±半分以内で、floatの刻みは約0.0005秒以下。</summary>
+        internal const double WeatherEpochGridSeconds=8192;
+        /// <summary>Shaderへ渡す雲の時刻。固定の基準時刻からの秒をそのままfloatにすると、離れた日付で刻みが秒単位まで粗くなる。doubleのまま小さい値にしてから渡す。</summary>
+        internal readonly struct StormClock{
+            /// <summary>渦と風に使う秒。渦と風の基準（ResolveWeatherEpoch）からの秒。</summary>
+            internal readonly float WeatherSeconds;
+            /// <summary>雷の周期の中の秒（0以上 LightningPeriodSeconds 以下）。</summary>
+            internal readonly float LightningPhaseSeconds;
+            /// <summary>雷の周期の番号（位置を決める乱数の種）。floatが整数を区別できる ±LightningCycleSpan/2 に折り返す。</summary>
+            internal readonly float LightningCycle;
+            internal StormClock(float weatherSeconds,float lightningPhaseSeconds,float lightningCycle){
+                WeatherSeconds=weatherSeconds;LightningPhaseSeconds=lightningPhaseSeconds;LightningCycle=lightningCycle;
+            }
+        }
+        /// <summary>
+        /// 前のフレームから雲の絵が続いているか。続いていないのは、前のフレームに同じ天体の雲を描いていないときと、
+        /// 1フレームの時刻の差で渦の中心が1周以上回るとき（時刻を飛ばした、または1日/秒以上の速送り）。
+        /// </summary>
+        internal static bool WeatherContinues(bool drawnLastFrame,double stepSeconds,double vortexRadiansPerSecond)=>drawnLastFrame&&Math.Abs(stepSeconds*vortexRadiansPerSecond)<2*Math.PI;
+        /// <summary>
+        /// 渦と風の基準（固定の基準時刻からの秒）を決める。渦と風は時間とともに巻き続ける量なので、基準を動かすと雲の配置が切り替わる。
+        /// 絵が続いている間は動かさず、続いていないフレームでだけ選び直す。固定の基準時刻の近くは0（固定の基準時刻そのもの）、遠くは今に最も近い格子の点。
+        /// </summary>
+        internal static double ResolveWeatherEpoch(double epoch,double now,bool continuous){
+            if(continuous)return epoch;
+            return Math.Abs(now)<=FixedWeatherEpochRangeSeconds?0:Math.Round(now/WeatherEpochGridSeconds)*WeatherEpochGridSeconds;
+        }
+        /// <summary>前のフレームの絵を混ぜてよいか。渦と風の基準を付け替えたフレームと、時刻がふつうの進みの2倍（最低0.5秒）以上動いたフレームは混ぜない。</summary>
+        internal static bool WeatherHistoryUsable(double stepSeconds,double ordinaryStepSeconds,bool timeOverridden,bool rebased)=>!rebased&&Math.Abs(stepSeconds)<(timeOverridden?.5:Math.Max(.5,ordinaryStepSeconds*2));
+        /// <summary>固定の基準時刻からの秒を、Shaderへ渡す形にする。雷は時刻だけで決まり、渦と風は weatherEpoch からの秒になる。</summary>
+        internal static StormClock ResolveStormClock(double now,double weatherEpoch){
+            long cycle=(long)Math.Floor(now/LightningPeriodSeconds);
+            double phase=Math.Min(Math.Max(now-cycle*LightningPeriodSeconds,0),LightningPeriodSeconds);
+            long half=LightningCycleSpan/2,folded=((cycle+half)%LightningCycleSpan+LightningCycleSpan)%LightningCycleSpan-half;
+            return new StormClock((float)(now-weatherEpoch),(float)phase,folded);
+        }
         internal SolarGasGiantRenderer(){}
         private bool Ensure(){
             if(volume!=null)return true;
@@ -68,20 +108,27 @@ namespace Omni.SolarSystem
             var worldBasis=director.BodyToWorld(body.Value)*basis;
             var eyeKm=basis.Transposed*(bodyEye-up*radius)*.001;
             AltitudeKm=(bodyEye.Length-radius)*.001;
-            double now=SaturnRingAppearance.TimeOverride??director.Clock.TtSeconds-SolarTime.UtcToTtSeconds(new DateTime(2026,10,30,23,43,35,DateTimeKind.Utc));
+            double? overridden=SaturnRingAppearance.TimeOverride;
+            double now=overridden??director.Clock.TtSeconds-SolarTime.UtcToTtSeconds(new DateTime(2026,10,30,23,43,35,DateTimeKind.Utc));
             bool sameFrame=frame==Time.frameCount&&currentOwner==camera;
             if(!sameFrame){
-                double ordinaryStep=Math.Abs(director.Clock.Scale*director.CameraDeltaSeconds);
-                double stepLimit=SaturnRingAppearance.TimeOverride.HasValue ? .5 : Math.Max(.5,ordinaryStep*2);
-                HistoryValid=currentBody==body&&currentOwner==camera&&frame>=0&&Time.frameCount-frame<=2&&revision==SaturnRingAppearance.MotionRevision&&Math.Abs(now-currentTime)<stepLimit;
+                bool drawnBefore=currentBody==body&&frame>=0&&Time.frameCount-frame<=2;
+                double step=now-currentTime,ordinaryStep=Math.Abs(director.Clock.Scale*director.CameraDeltaSeconds);
+                // 録画・検査の固定の時刻（TimeOverride）は、固定の基準時刻からの秒をそのまま渡す。
+                double epoch=overridden.HasValue?0:ResolveWeatherEpoch(weatherEpoch,now,WeatherContinues(drawnBefore,step,profile.VortexRadiansPerSecond));
+                // 渦と風の基準を付け替えたフレームは雲の配置が前と続かないので、前フレームの絵を混ぜない。
+                HistoryValid=drawnBefore&&currentOwner==camera&&revision==SaturnRingAppearance.MotionRevision&&WeatherHistoryUsable(step,ordinaryStep,overridden.HasValue,epoch!=weatherEpoch);
+                weatherEpoch=epoch;
                 previousEye=currentEye;previousProjection=currentProjection;previousTime=currentTime;
             }
+            var clock=ResolveStormClock(now,weatherEpoch);
             Samples=SaturnRingAppearance.QualityLevel>=2?32:AltitudeKm<=profile.TopKm?64:48;
             Shader.SetGlobalVector("_GasEye",Vector(eyeKm,(float)(radius*.001)));
             Shader.SetGlobalColor("_GasCloudColor",profile.CloudColor.linear);Shader.SetGlobalColor("_GasDeepColor",profile.DeepColor.linear);
             Shader.SetGlobalVector("_GasSettings",new Vector4(0,profile.Density,profile.StormRadiusKm,0));
             Shader.SetGlobalVector("_GasLayer",new Vector4(profile.TopKm,profile.BottomKm,profile.Seed,Samples));
-            Shader.SetGlobalVector("_GasStorm",new Vector4((float)now,profile.Lightning,profile.VortexRadiansPerSecond,profile.VerticalShear));
+            Shader.SetGlobalVector("_GasStorm",new Vector4(clock.WeatherSeconds,profile.Lightning,profile.VortexRadiansPerSecond,profile.VerticalShear));
+            Shader.SetGlobalVector("_GasLightningClock",new Vector4(clock.LightningPhaseSeconds,clock.LightningCycle,0,0));
             Shader.SetGlobalVector("_GasNorth",Vector(basis.Transposed*new Double3(0,1,0)));
             new GasGiantCloudParameters(profile).ApplyGlobals();noiseBytes=profile.NoiseBytes;
             var sun=lighting.Data.Sun[(int)body.Value];Shader.SetGlobalVector("_GasSun",Vector(basis.Transposed*new Double3(sun.x,sun.y,sun.z),sun.w));

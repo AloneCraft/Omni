@@ -111,11 +111,8 @@ Shader "Omni/SolarSystem/GasGiantVolume"
             }
             MarchOutput result;result.color=current;result.motion=motion;return result;
         }
-        half4 Composite(Varyings input):SV_Target{
-            half4 scene=SAMPLE_TEXTURE2D_X(_BlitTexture,sampler_LinearClamp,input.texcoord);
-            half4 cloud=SAMPLE_TEXTURE2D(_GasVolume,sampler_LinearClamp,input.texcoord);
-            return half4(scene.rgb*(1-cloud.a)+cloud.rgb,scene.a);
-        }
+        // 画面の色は読まない。PassのBlendが「画面×(1−不透明度)＋雲」を作り、画面のalphaは残す（全解像度の写しを持たない）。
+        half4 Composite(Varyings input):SV_Target{return SAMPLE_TEXTURE2D(_GasVolume,sampler_LinearClamp,input.texcoord);}
         half4 Motion(Varyings input):SV_Target{half4 m=SAMPLE_TEXTURE2D(_GasVolumeMotion,sampler_PointClamp,input.texcoord);return half4(m.xy,0,m.a);}
         ENDHLSL
         Pass{Name "GasVolume" HLSLPROGRAM
@@ -124,7 +121,7 @@ Shader "Omni/SolarSystem/GasGiantVolume"
             #pragma fragment March
             ENDHLSL
         }
-        Pass{Name "GasComposite" HLSLPROGRAM
+        Pass{Name "GasComposite" Blend One OneMinusSrcAlpha,Zero One HLSLPROGRAM
             #pragma target 4.5
             #pragma vertex Vert
             #pragma fragment Composite

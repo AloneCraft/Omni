@@ -4,6 +4,11 @@ float4 _GasEye,_GasSun,_GasCloudColor,_GasDeepColor,_GasSettings,_GasLayer,_GasS
 float4 _GasRight,_GasUp,_GasForward,_GasNorth,_GasShape,_GasWind,_GasVortex;
 float4x4 _GasPreviousViewProjection;
 float4 _GasPreviousEye,_GasHistory,_GasTemporal;
+// 時刻はC#（SolarGasGiantRenderer.ResolveStormClock）がdoubleのまま小さい値にして渡す。
+// _GasStorm.x: 渦と風の秒。C#が決めた基準（ResolveWeatherEpoch）からの秒で、雲の絵が続いている間は基準が動かない。
+// 前フレームの位置は、この秒から _GasHistory.y（前フレームとの差。C#がdoubleで求める）を引いて求める。
+// _GasLightningClock.x: 雷の周期の中の秒、.y: 雷の周期の番号（乱数の種）。
+float4 _GasLightningClock;
 float4 _GasLobes[8]; // 旧VG資産の比較Shaderだけで使用する。
 Texture3D<float4> _GasBaseNoise,_GasDetailNoise,_GasCurlNoise;
 SamplerState sampler_GasBaseNoise;
@@ -83,7 +88,7 @@ float4 GasField(float3 p,float detail){
 }
 float GasDensity(float3 p){return GasField(p,1).x;}
 float GasLightning(float3 p){
-    float cycle=floor(_GasStorm.x/3.7),t=frac(_GasStorm.x/3.7)*3.7;
+    float cycle=_GasLightningClock.y,t=_GasLightningClock.x;
     float pulse=exp(-pow((t-.25)/.045,2))+.45*exp(-pow((t-.40)/.07,2));
     uint hash=GasHash(int3((int)cycle,0,0),(uint)_GasLayer.z);
     float angle=(hash&65535u)*.000095875;
