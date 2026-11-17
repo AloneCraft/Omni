@@ -195,7 +195,3 @@ Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/native-reference
 
 # 樹木の描画比較は撮影記録のSHA-256を保持する。
 Docs/VerificationArtifacts/SceneBrgColor/20261106-product-latest-38/render-comparison.json -text
-
-# 入門リファレンス（Site/）は GitHub Pages の自動処理で LFS を取らずに組み立てるので、画像も通常のファイルで持つ。
-Site/** !lfs !filter !diff !merge
-Site/**/*.png binary
