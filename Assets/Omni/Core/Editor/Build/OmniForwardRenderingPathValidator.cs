@@ -482,7 +482,7 @@ namespace Omni.Editor.Build
             return property?.intValue ?? -1;
         }
 
-        private static bool TryResolveRendererData(
+        internal static bool TryResolveRendererData(
             UniversalRenderPipelineAsset pipeline,
             int requestedIndex,
             out ScriptableRendererData rendererData,

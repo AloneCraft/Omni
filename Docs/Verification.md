@@ -478,6 +478,8 @@ Light Probe空間診断は、表示Rootに付けた `Omni Light Probe Space` の
 
 `AdaptiveProbeVolumes.unity` は同じ球と表示RootにAPVのProbe Volume、LegacyのLight Probe Group、および両空間契約を配置します。URP assetのLight Probe System設定により描画時はどちらか一方を選びます。移動済みRootのLegacy補間はScene BRG経路で検証し、通常MeshRendererだけの比較で保証しません。
 
+`AdaptiveProbeVolumes.unity` をアクティブにしている間は、既定 Renderer の SSAO Feature と Pass に標準・対数両対応の Omni 版を使います。シーンを切り替えると、APV 検証が差し替えた Shader を元に戻します。共有 URP 設定への保存やライトマップの再ベイクは不要です。隔離 GPU Editor で `AdaptiveProbeVolumes_CompareStandardAndRadialSsao` を名前指定して実行すると、床・奥壁の描画と SSAO の寄与を比較できます。
+
 `AdaptiveProbeVolumes.unity` を開き、Scene Viewの「Omni Verification」Overlay（または主CameraのInspector）の `Bake Legacy Light Probes` と `Bake Adaptive Probe Volumes` で各データを保存した後、`Capture Shared APV and Light Probe Comparison` を実行します。LegacyベイクはGPUがあるEditorで行い、`-nographics`を使いません。このコマンドは同じ球をLegacy A0、APV B、Legacy A1の順でStandard／Radial CameraからHDR・Depth・Normal・GPU ID maskへ撮影し、APV時のみ表示Rootの平行移動を加えて公式worldOffsetの追従を確認します。RenderTexture要求ではURPが通常CameraのVolume更新を省くため、検証コードが要求中だけCamera固有stackを構成・復元し、実描画時のBaking SetとworldOffsetも確認します。結果は `TestResults/AdaptiveProbeComparison/<RunId>/summary.txt` と同じRun IDの画像・指標ファイルへ保存します。Light ProbeとAPVの色差、および既存のStandard/Radial色差は情報として記録し、同値の合格条件にはしません。
 
 暖色・寒色のGI Source(点光源2灯)は `LightmapBakeType.Baked` で、APVとLegacy Light Probeへ位置で変わる色付きの間接光を焼きます。Realtimeのままだと両方に一様な環境光しか入らず、Legacy/APV比較とworldOffset追従は中身のない一致になります(2026-09-25まで、ビルダーがベイク結果の `Light.bakingOutput` だけを書いていたため保存済みSceneはRealtimeでした)。`install-moving-apv-witness`(`Menu Inventory` の「APV とライトプローブの比較条件を設定」)が保存済みSceneを冪等に移行し、変更したときは `rebakeRequired=True` を返すので、Legacy Light ProbeとAPVをベイクし直します。比較撮影はGI SourceがBakedでなければ失敗します。

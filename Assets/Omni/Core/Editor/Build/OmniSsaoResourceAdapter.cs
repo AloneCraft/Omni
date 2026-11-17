@@ -214,7 +214,27 @@ namespace Omni.Editor.Build
                 return false;
 
             TryHealMissingGenerated(out _);
-            Shader product = AssetDatabase.LoadAssetAtPath<Shader>(GeneratedShaderPath);
+            if (!TryPrepareGeneratedShader(out Shader product, out error))
+                return false;
+
+            Shader source = AssetDatabase.LoadAssetAtPath<Shader>(SourceShaderPath);
+            Shader current = (Shader)s_Field.GetValue(resources);
+            if (current != source && current != product)
+            {
+                error =
+                    "URP SSAO resource was customized by another owner; Omni did not " +
+                    $"overwrite it. Current={AssetDatabase.GetAssetPath(current)}.";
+                return false;
+            }
+
+            s_Property.SetValue(resources, product);
+            SaveAndReinitialize();
+            return TryValidateInstalled(out error);
+        }
+
+        private static bool TryPrepareGeneratedShader(out Shader product, out string error)
+        {
+            product = AssetDatabase.LoadAssetAtPath<Shader>(GeneratedShaderPath);
             // 生成物があっても、ドメインに1回は現在の変換器で作り直して判定を記録します（どの変換器で作ったかが分からない
             // 古い生成物を、そのまま接続しないため）。生成に失敗したら古い生成物は使いません。
             if (product == null || !s_Regenerated)
@@ -230,19 +250,49 @@ namespace Omni.Editor.Build
                 return false;
             }
 
+            error = string.Empty;
+            return true;
+        }
+
+        /// <summary>照明検証用に Feature 内の Shader と Pass だけを差し替え、元に戻す操作を返します。</summary>
+        internal static bool TryBindVerificationFeature(
+            ScreenSpaceAmbientOcclusion feature, out Action restore, out string error)
+        {
+            restore = null;
+            if (!TryGetResources(out object resources, out error))
+                return false;
+            Shader shared = s_Field.GetValue(resources) as Shader;
+            if (shared != null && AssetDatabase.GetAssetPath(shared) == GeneratedShaderPath)
+                return true;
+
             Shader source = AssetDatabase.LoadAssetAtPath<Shader>(SourceShaderPath);
-            Shader current = (Shader)s_Field.GetValue(resources);
-            if (current != source && current != product)
+            if (source == null || shared != source)
             {
-                error =
-                    "URP SSAO resource was customized by another owner; Omni did not " +
-                    $"overwrite it. Current={AssetDatabase.GetAssetPath(current)}.";
+                error = "The shared SSAO resource is unavailable or is owned by another shader.";
                 return false;
             }
+            if (!TryPrepareGeneratedShader(out Shader product, out error))
+                return false;
 
-            s_Property.SetValue(resources, product);
-            SaveAndReinitialize();
-            return TryValidateInstalled(out error);
+            Shader previous = s_FeatureShader.GetValue(feature) as Shader;
+            if (!TrySynchronizeFeature(feature, product, out error))
+            {
+                RestoreIfOwned();
+                return false;
+            }
+            restore = RestoreIfOwned;
+            return true;
+
+            void RestoreIfOwned()
+            {
+                if (feature == null || s_FeatureShader.GetValue(feature) as Shader != product ||
+                    IsConnectedToGenerated())
+                {
+                    return;
+                }
+                if (!TrySynchronizeFeature(feature, previous != null ? previous : source, out string restoreError))
+                    Debug.LogError("[Omni SSAO] " + restoreError, feature);
+            }
         }
 
         /// <summary>

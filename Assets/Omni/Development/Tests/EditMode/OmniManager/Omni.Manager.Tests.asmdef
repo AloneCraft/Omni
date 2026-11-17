@@ -19,6 +19,7 @@
         "Omni.RadialObserver",
         "Omni.RadialObserver.Cinemachine",
         "OmniVerification.Runtime",
+        "OmniVerification.Editor",
         "Unity.TextMeshPro",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime",

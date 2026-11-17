@@ -6,9 +6,12 @@ using System.Reflection;
 using NUnit.Framework;
 using Omni.BatchRendering;
 using Omni.Core;
+using Omni.Editor.Build;
+using Omni.Editor.Overlay;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
 using Omni.Verification;
+using Omni.Verification.Editor;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -29,6 +32,235 @@ namespace Omni.Editor.Manager.Tests
         private const string TerminalScenePath = "Assets/Scenes/Terminal/TerminalScene.unity";
         private const int Width = 1440;
         private const int Height = 520;
+
+        /// <summary>APV の部屋を同じ視点から撮り、SSAO の有無とシェーダーの違いを調べます。</summary>
+        [Test, Explicit("隔離 GPU Editor で実行する APV の診断です。")]
+        public void AdaptiveProbeVolumes_CompareStandardAndRadialSsao()
+        {
+            Scene previousScene = SceneManager.GetActiveScene();
+            Assert.That(SceneManager.loadedSceneCount, Is.EqualTo(1));
+            Assert.That(previousScene.isDirty, Is.False);
+            if (previousScene.path == LightingVerificationPaths.AdaptiveProbeVolumeScene)
+            {
+                CompareAdaptiveProbeSsao(previousScene);
+                return;
+            }
+
+            // バッチの Test Runner が作る未保存の既定 Scene から、APV 単独の描画に移ります。
+            Assert.That(previousScene.path, Is.Empty);
+            string[] previousRoots = previousScene.GetRootGameObjects().Select(root => root.name).ToArray();
+            Assert.That(previousRoots, Is.Empty.Or.EquivalentTo(new[] { "Main Camera", "Directional Light" }));
+            Scene scene = EditorSceneManager.OpenScene(
+                LightingVerificationPaths.AdaptiveProbeVolumeScene, OpenSceneMode.Single);
+            try
+            {
+                CompareAdaptiveProbeSsao(scene);
+            }
+            finally
+            {
+                EditorSceneManager.NewScene(previousRoots.Length == 0
+                    ? NewSceneSetup.EmptyScene : NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
+            }
+        }
+
+        private static void CompareAdaptiveProbeSsao(Scene scene)
+        {
+            const int width = 960;
+            const int height = 540;
+            Assert.That(scene.isDirty, Is.False);
+            GameObject[] roots = scene.GetRootGameObjects();
+            var controller = roots.SelectMany(root =>
+                root.GetComponentsInChildren<LightingVerificationController>(true)).Single();
+            Renderer[] room = roots.SelectMany(root => root.GetComponentsInChildren<MeshRenderer>(true))
+                .Where(renderer => renderer.name == "Floor" || renderer.name == "Back Wall").ToArray();
+            Assert.That(room.Select(renderer => renderer.name), Is.EquivalentTo(new[] { "Floor", "Back Wall" }));
+            Camera source = controller.CaptureCamera;
+            Assert.That(source, Is.Not.Null);
+            RadialCamera radial = source.GetComponent<RadialCamera>();
+            Assert.That(radial, Is.Not.Null);
+            bool previousRadialEnabled = radial.enabled;
+            // 報告時の Scene View に近い、室内の同一視点で全条件を撮影します。
+            var position = new Vector3(0.522f, 1.48f, -0.158f);
+            Assert.That(Omni.Logical.Position3.TryFromFloat3(
+                new Unity.Mathematics.float3(position.x, position.y, position.z), out var logicalEye), Is.True);
+            Quaternion rotation = Quaternion.Euler(13.579f, 336.691f, 1.537f);
+            string output = Path.GetFullPath(Path.Combine("TestResults", "AdaptiveProbeSsao",
+                DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff")));
+            Directory.CreateDirectory(output);
+            TestContext.WriteLine("APV SSAO output=" + output);
+
+            // URP は Scene のパイプライン差し替え後、最初の通常描画で VolumeManager を初期化します。
+            // 比較用の SingleCameraRequest は、その後で Camera 固有の Volume stack を作ります。
+            RenderTexture warmup = RenderTexture.GetTemporary(64, 64, 24);
+            try
+            {
+                RenderPipeline.SubmitRenderRequest(controller.StandardCaptureCamera,
+                    new RenderPipeline.StandardRequest { destination = warmup });
+                Assert.That(VolumeManager.instance.isInitialized, Is.True);
+            }
+            finally
+            {
+                RenderTexture.ReleaseTemporary(warmup);
+            }
+
+            SceneView owned = ScriptableObject.CreateInstance<SceneView>();
+            try
+            {
+                Assert.That(owned.rootVisualElement.panel, Is.Null, "診断用 Scene View が表示されました。");
+                using var overlay = new OmniSceneOverlayController(owned, () => { });
+                Camera camera = owned.camera;
+                Assert.That(camera, Is.Not.Null);
+                overlay.State.OverlayHidden = false;
+                overlay.SetExploreFromSceneView(true);
+                camera.orthographic = false;
+                camera.fieldOfView = source.fieldOfView;
+                camera.nearClipPlane = source.nearClipPlane;
+                camera.farClipPlane = source.farClipPlane;
+                camera.cullingMask = source.cullingMask;
+                camera.clearFlags = source.clearFlags;
+                camera.backgroundColor = source.backgroundColor;
+                camera.aspect = (float)width / height;
+
+                var pipeline = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+                Assert.That(pipeline, Is.Not.Null);
+                Assert.That(pipeline.lightProbeSystem, Is.EqualTo(LightProbeSystem.ProbeVolumes));
+                bool originallyConnected = OmniSsaoResourceAdapter.IsConnectedToGenerated();
+                string convertedPath = OmniShaderGenerator.GenerateSsao();
+                Assert.That(convertedPath, Is.EqualTo(OmniSsaoResourceAdapter.GeneratedShaderPath));
+                Shader converted = AssetDatabase.LoadAssetAtPath<Shader>(convertedPath);
+                Shader urp = AssetDatabase.LoadAssetAtPath<Shader>(OmniSsaoResourceAdapter.SourceShaderPath);
+                Assert.That(urp, Is.Not.Null);
+                Assert.That(converted, Is.Not.Null);
+                using var slot = new FeatureSlot(pipeline.scriptableRenderer);
+                TestContext.WriteLine("SSAO original feature/pass=" + slot.ReadOriginalBinding());
+
+                SelectSource(null);
+                using var standardOn = Take(slot, "00-standard-urp-on", urp, true);
+                using var standardOff = Take(slot, "01-standard-off", urp, false);
+                Assert.That(standardOn.RadialActive || standardOff.RadialActive, Is.False);
+                Measure("standard URP", standardOn, standardOff);
+
+                // Scene を開いたフレームには通常の遅延差し替えがまだ走りません。
+                // 比較 Scene と同じスコープで壁・床の対数マテリアルを用意します。
+                using var radialMaterials = RadialComparisonScope.Apply(scene);
+                RadialSceneBatchRendererService.ProcessPendingChanges();
+                using var radialSlot = new FeatureSlot(pipeline.scriptableRenderer);
+                radial.enabled = true;
+                SelectSource(source);
+                using var radialUrp = Take(radialSlot, "10-radial-urp-on", urp, true);
+                using var radialOff = Take(radialSlot, "11-radial-off", urp, false);
+                using var radialOmni = Take(radialSlot, "12-radial-omni-on", converted, true);
+                Assert.That(radialUrp.RadialActive && radialOff.RadialActive && radialOmni.RadialActive, Is.True);
+                Measure("radial URP", radialUrp, radialOff);
+                Assert.That(Measure("radial Omni", radialOmni, radialOff), Is.GreaterThan(0.002));
+
+                AdaptiveProbeVolumeSsao.Refresh();
+                Assert.That(radialSlot.ReadOriginalBinding(), Is.EqualTo(convertedPath));
+                Assert.That(OmniSsaoResourceAdapter.IsConnectedToGenerated(), Is.EqualTo(originallyConnected));
+                using var radialAutomatic = Capture(camera, "13-radial-automatic-on");
+                Assert.That(radialAutomatic.RadialActive, Is.True);
+                Assert.That(Measure("radial automatic", radialAutomatic, radialOff), Is.GreaterThan(0.002));
+
+                SelectSource(null);
+                using var standardAutomatic = Capture(camera, "20-standard-automatic-on");
+                using var standardAutomaticOff = Take(radialSlot, "21-standard-automatic-off", converted, false);
+                Assert.That(standardAutomatic.RadialActive, Is.False);
+                Assert.That(Measure("standard automatic", standardAutomatic, standardAutomaticOff), Is.GreaterThan(0.002));
+                using var game = LightingVerificationCaptureService.CaptureHdr(
+                    controller.StandardCaptureCamera, room[0], output, "30-standard-game", width, height,
+                    requireInputBuffers: false, previewDisplayColor: true);
+                Assert.That(game.Mask.Any(covered => covered), Is.True, "標準 Game Camera の床が描かれていません。");
+
+                Scene other = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+                try
+                {
+                    if (SceneManager.GetActiveScene() != other)
+                        Assert.That(SceneManager.SetActiveScene(other), Is.True);
+                    Assert.That(SceneManager.GetActiveScene(), Is.EqualTo(other));
+                    Assert.That(radialSlot.ReadOriginalBinding(), Is.EqualTo(originallyConnected ? convertedPath :
+                        OmniSsaoResourceAdapter.SourceShaderPath));
+                    Assert.That(OmniSsaoResourceAdapter.IsConnectedToGenerated(), Is.EqualTo(originallyConnected));
+                }
+                finally
+                {
+                    if (SceneManager.GetActiveScene() != scene)
+                        Assert.That(SceneManager.SetActiveScene(scene), Is.True);
+                    Assert.That(EditorSceneManager.CloseScene(other, removeScene: true), Is.True);
+                }
+
+                void SelectSource(Camera driver)
+                {
+                    overlay.SetRadialCamera(driver);
+                    Assert.That(RadialGlobalEditorDriver.ResolveDriverForTesting(camera).HasDriver,
+                        Is.EqualTo(driver != null));
+                    Assert.That(Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                        owned, logicalEye, rotation), Is.True);
+                    // 非表示 View の通常 Repaint は姿勢を Camera へ転送しません。
+                    if (driver == null) camera.transform.SetPositionAndRotation(position, rotation);
+                    else camera.transform.rotation = rotation;
+                }
+
+                LightingVerificationCaptureService.Capture Take(
+                    FeatureSlot captureSlot, string stem, Shader shader, bool enabled)
+                {
+                    var feature = (ScreenSpaceAmbientOcclusion)captureSlot.Clone;
+                    Assert.That(OmniSsaoResourceAdapter.TrySynchronizeFeature(feature, shader, out string error),
+                        Is.True, error);
+                    feature.SetActive(enabled);
+                    TestContext.WriteLine(stem + " feature/pass=" + FeatureSlot.ReadBoundShader(feature));
+                    using (captureSlot.UseForCapture())
+                        return Capture(camera, stem);
+                }
+
+                LightingVerificationCaptureService.Capture Capture(Camera view, string stem)
+                {
+                    view.GetUniversalAdditionalCameraData().resetHistory = true;
+                    return LightingVerificationCaptureService.CaptureHdr(view, room[0], output, stem,
+                        width, height, captureRendererMask: false, previewDisplayColor: true);
+                }
+
+                double Measure(string label, LightingVerificationCaptureService.Capture on,
+                    LightingVerificationCaptureService.Capture off)
+                {
+                    Assert.That(on.DepthPixels.SequenceEqual(off.DepthPixels), Is.True, label + " depth");
+                    Assert.That(on.NormalPixels.SequenceEqual(off.NormalPixels), Is.True, label + " normals");
+                    double minimumLoss = double.PositiveInfinity;
+                    foreach (Renderer surface in room)
+                    {
+                        bool[] mask = LightingVerificationCaptureService.CaptureRendererGpuMask(
+                            camera, new[] { surface }, output, label.Replace(' ', '-') + "-" + surface.name,
+                            width, height);
+                        int matched = CountMainDepthMatches(camera, on, new[] { surface }, mask);
+                        Assert.That(matched, Is.GreaterThan(0), label + " " + surface.name + " main depth");
+                        int darkened = 0;
+                        double luminanceLoss = 0;
+                        int covered = 0;
+                        for (int i = 0; i < mask.Length; i++)
+                        {
+                            if (!mask[i]) continue;
+                            Color before = off.Pixels[i];
+                            Color after = on.Pixels[i];
+                            Assert.That(Finite(before) && Finite(after), Is.True);
+                            float difference = before.grayscale - after.grayscale;
+                            if (difference > 1e-4f) darkened++;
+                            luminanceLoss += difference;
+                            covered++;
+                        }
+                        double meanLoss = luminanceLoss / covered;
+                        minimumLoss = Math.Min(minimumLoss, meanLoss);
+                        TestContext.WriteLine($"{label} {surface.name}: covered={covered}, " +
+                            $"mainDepthMatched={matched}, ssaoDarkened={darkened}, meanLoss={meanLoss:R}");
+                    }
+                    return minimumLoss;
+                }
+            }
+            finally
+            {
+                radial.enabled = previousRadialEnabled;
+                Object.DestroyImmediate(owned);
+                Assert.That(scene.isDirty, Is.False);
+            }
+        }
 
         [Test]
         public void HiddenOwnedView_RadialSsaoOnOffOn_HasTargetGpuEvidence()
@@ -503,6 +735,20 @@ namespace Omni.Editor.Manager.Tests
                 shaderField.SetValue(Clone, shader);
                 Clone.Create();
                 Clone.SetActive(true);
+            }
+
+            public string ReadOriginalBinding() => ReadBoundShader((ScreenSpaceAmbientOcclusion)original);
+
+            public static string ReadBoundShader(ScreenSpaceAmbientOcclusion feature)
+            {
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                Type type = typeof(ScreenSpaceAmbientOcclusion);
+                Shader shader = type.GetField("m_RasterizationShader", flags)?.GetValue(feature) as Shader;
+                object pass = type.GetField("m_AAOPass", flags)?.GetValue(feature);
+                Material material = pass?.GetType().GetField("m_Material", flags)?.GetValue(pass) as Material;
+                Assert.That(shader, Is.Not.Null, "SSAO Feature の Shader を取得できませんでした。");
+                Assert.That(material?.shader, Is.SameAs(shader), "SSAO Feature と AAO Pass の Shader が不一致です。");
+                return AssetDatabase.GetAssetPath(shader);
             }
 
             public IDisposable UseForCapture()
