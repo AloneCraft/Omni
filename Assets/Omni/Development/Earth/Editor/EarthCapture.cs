@@ -33,13 +33,13 @@ namespace Omni.Earth.Editor{
         private static bool unsettled,started,needNext;
         private static EarthSurfaceSetup setup;
         private static EarthOrbitCamera orbit;
-        private static EarthGroundScatter scatter;
+        private static EarthGroundScatter[] scatters;
         private static Camera camera;
         private static RenderTexture target;
 
         private const string ActiveKey="EarthCapture.Active",OutputKey="EarthCapture.Output",SizeKey="EarthCapture.Size",PosesKey="EarthCapture.Poses",
             SunKey="EarthCapture.Sun",DebugKey="EarthCapture.SkyDebug",IndexKey="EarthCapture.Index",UnsettledKey="EarthCapture.Unsettled",
-            CloudsKey="EarthCapture.Clouds";
+            CloudsKey="EarthCapture.Clouds",PlayKey="EarthCapture.Play";
 
         public static void RunCommandLine(){
             try{
@@ -50,6 +50,7 @@ namespace Omni.Earth.Editor{
                 SessionState.SetString(SunKey,Argument("-earthSun")??"");
                 SessionState.SetString(DebugKey,Argument("-earthSkyDebug")??"");
                 SessionState.SetString(CloudsKey,Argument("-earthClouds")??"");
+                SessionState.SetBool(PlayKey,HasArgument("-earthPlay"));
                 SessionState.SetInt(IndexKey,-1);
                 SessionState.SetBool(UnsettledKey,false);
                 SessionState.SetBool(ActiveKey,true);
@@ -78,7 +79,7 @@ namespace Omni.Earth.Editor{
                 index=Math.Max(-1,SessionState.GetInt(IndexKey,-1)-2);
                 needNext=true;
                 unsettled=SessionState.GetBool(UnsettledKey,false);
-                setup=null;orbit=null;scatter=null;camera=null;target=null;started=false;
+                setup=null;orbit=null;scatters=null;camera=null;target=null;started=false;
                 runStart=EditorApplication.timeSinceStartup;
                 EditorApplication.update-=Tick;
                 EditorApplication.update+=Tick;
@@ -91,7 +92,19 @@ namespace Omni.Earth.Editor{
 
         // Scene を開き、太陽を置く。スクリプトの読み直しが落ち着いてから行う(RunCommandLine の中で開くと、直後の読み直しで進行が消える)。
         private static void Begin(){
-            if(EditorSceneManager.GetActiveScene().path!=EarthSceneBuilder.ScenePath){EditorSceneManager.OpenScene(EarthSceneBuilder.ScenePath,OpenSceneMode.Single);}
+            bool play=SessionState.GetBool(PlayKey,false);
+            // Play へ切り替えている途中は待つ(Scene を開き直さない)。
+            if(play&&EditorApplication.isPlayingOrWillChangePlaymode&&!EditorApplication.isPlaying){return;}
+            // Play Mode で撮る(-earthPlay): Edit Mode で Scene を開いて BRG の sidecar を用意してから Play に入り、入った後に続きを行う。
+            // Play に入るときのスクリプトの読み直しで static の状態は消えるが、依頼は SessionState にあるので Resume から続く。
+            if(play&&!EditorApplication.isPlaying){
+                if(EditorSceneManager.GetActiveScene().path!=EarthSceneBuilder.ScenePath){EditorSceneManager.OpenScene(EarthSceneBuilder.ScenePath,OpenSceneMode.Single);}
+                Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration.PrepareLoadedSceneSidecarsForAutomation();
+                EditorApplication.isPlaying=true;
+                return;
+            }
+            if(!play&&EditorSceneManager.GetActiveScene().path!=EarthSceneBuilder.ScenePath){EditorSceneManager.OpenScene(EarthSceneBuilder.ScenePath,OpenSceneMode.Single);}
+            if(play){report.Append("mode Play\n");}
             string sun=SessionState.GetString(SunKey,"");
             if(!string.IsNullOrEmpty(sun)){
                 double[] v=Numbers(sun,2);
@@ -113,7 +126,8 @@ namespace Omni.Earth.Editor{
                 sky.CloudMode=mode;
             }
             // 岩の区画は実行時に作って Scene BRG に登録する。登録した Renderer を描くには材質の sidecar が要るので、Scene を開いた直後に同期で用意する。
-            report.Append("brg ").Append(Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration.PrepareLoadedSceneSidecarsForAutomation()).Append('\n');
+            if(!play){report.Append("brg ").Append(Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration.PrepareLoadedSceneSidecarsForAutomation()).Append('\n');}
+            else{report.Append("brg state=").Append(Omni.BatchRendering.RadialSceneBatchRendererService.BackendState).Append(" residents=").Append(Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount).Append('\n');}
             started=true;
         }
 
@@ -178,8 +192,10 @@ namespace Omni.Earth.Editor{
                 Render();
                 var renderer=setup.GeometryRenderer;
                 int drawn=renderer.DrawnCount;
-                if(scatter==null){scatter=setup.GetComponentInChildren<EarthGroundScatter>();}
-                bool settled=renderer.PendingGeneration==0&&drawn>0&&drawn==lastDrawn&&string.IsNullOrEmpty(renderer.DrawError)&&(scatter==null||scatter.PendingCount==0);
+                if(scatters==null){scatters=setup.GetComponentsInChildren<EarthGroundScatter>();}
+                bool scattersDone=true;
+                foreach(EarthGroundScatter item in scatters){if(item!=null&&item.PendingCount>0){scattersDone=false;}}
+                bool settled=renderer.PendingGeneration==0&&drawn>0&&drawn==lastDrawn&&string.IsNullOrEmpty(renderer.DrawError)&&scattersDone;
                 stable=settled?stable+1:0;lastDrawn=drawn;
                 bool timeout=now-poseStart>PoseTimeoutSeconds;
                 if((stable<StableTicks||now-poseStart<MinimumPoseSeconds)&&!timeout){return;}
@@ -193,6 +209,10 @@ namespace Omni.Earth.Editor{
                     .Append(" pending=").Append(renderer.PendingGeneration).Append(" error=").Append(renderer.DrawError??"-")
                     .Append(" sky=").Append(SkyState())
                     .Append(" rocks=").Append(ScatterState())
+                    // 岩と木の区画が出た後の Scene BRG の状態(開始時は区画がまだ無く、空で Disabled になる)
+                    .Append(" brg=").Append(Omni.BatchRendering.RadialSceneBatchRendererService.BackendState)
+                    .Append("/residents=").Append(Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount)
+                    .Append("/failure=").Append(string.IsNullOrEmpty(Omni.BatchRendering.RadialSceneBatchRendererService.LastFailureReason)?"-":Omni.BatchRendering.RadialSceneBatchRendererService.LastFailureReason)
                     .Append(" seconds=").Append(F(now-poseStart)).Append('\n');
                 Flush();
                 Next(now);
@@ -249,15 +269,30 @@ namespace Omni.Earth.Editor{
             var sky=setup.GetComponent<EarthSkyRenderer>();
             if(sky==null){return "none";}
             return sky.Status==null
-                ?"ok/"+sky.EnqueuedCount+" clouds="+sky.ActiveCloudMode+" stages=["+sky.LastStages+"] volume="+(sky.CloudStatus??"-")+" volumeMiB="+(sky.CloudAllocatedBytes/1048576.0).ToString("0.0",CultureInfo.InvariantCulture)+" gpuMs="+sky.GpuMilliseconds
+                ?"ok/"+sky.EnqueuedCount
+                    // 目の位置の光: 太陽(太陽に垂直な面)・空(水平な面)の放射照度の輝度と、太陽の天頂角の余弦。skyRatio = 空 ÷(太陽 × 余弦 + 空)= 水平な日陰と日なたの明るさの比
+                    +" light=[sun="+sky.LastSunLuminance.ToString("0.0",CultureInfo.InvariantCulture)+" sky="+sky.LastSkyLuminance.ToString("0.0",CultureInfo.InvariantCulture)
+                    +" cosSun="+sky.LastSunCosine.ToString("0.000",CultureInfo.InvariantCulture)
+                    +" skyRatio="+(sky.LastSkyLuminance/Mathf.Max(1e-6f,sky.LastSunLuminance*Mathf.Max(0,sky.LastSunCosine)+sky.LastSkyLuminance)).ToString("0.000",CultureInfo.InvariantCulture)+"]"
+                    +" clouds="+sky.ActiveCloudMode+" stages=["+sky.LastStages+"] volume="+(sky.CloudStatus??"-")+" volumeMiB="+(sky.CloudAllocatedBytes/1048576.0).ToString("0.0",CultureInfo.InvariantCulture)+" gpuMs="+sky.GpuMilliseconds
                 :"unavailable("+sky.Status+")";
         }
 
         // 岩の状態(区画の数・岩の数・頂点の数・作る範囲 m・未作成の区画・1 区画を作る時間 ms。置かない理由があればそれ)。
         private static string ScatterState(){
-            if(scatter==null){return "none";}
-            if(scatter.Status!=null){return "unavailable("+scatter.Status+")";}
-            return "tiles="+scatter.TileCount+" count="+scatter.RockCount+" vertices="+scatter.VertexCount+" rangeM="+F(scatter.BuildRange)+" pending="+scatter.PendingCount+" buildMs="+F(scatter.LastBuildMilliseconds);
+            if(scatters==null||scatters.Length==0){return "none";}
+            var text=new StringBuilder();
+            foreach(EarthGroundScatter scatter in scatters){
+                if(scatter==null){continue;}
+                text.Append('[').Append(scatter.Kind).Append(' ');
+                if(scatter.Status!=null){text.Append("unavailable(").Append(scatter.Status).Append(")]");continue;}
+                text.Append("tiles=").Append(scatter.TileCount).Append(" count=").Append(scatter.RockCount).Append(" vertices=").Append(scatter.VertexCount)
+                    .Append(" rangeM=").Append(F(scatter.BuildRange)).Append(" pending=").Append(scatter.PendingCount).Append(" buildMs=").Append(F(scatter.LastBuildMilliseconds));
+                // 木の絵(遠くの木): 撮るのにかかった時間(ms)と、GPU の絵の大きさ(MB)
+                if(scatter.ImpostorBytes>0){text.Append(" impostorBakeMs=").Append(F(scatter.ImpostorBakeMilliseconds)).Append(" impostorMB=").Append(F(scatter.ImpostorBytes/1048576.0));}
+                text.Append(']');
+            }
+            return text.ToString();
         }
 
         private static void Next(double now){
@@ -307,6 +342,8 @@ namespace Omni.Earth.Editor{
         }
 
         private static string F(double value)=>value.ToString("0.###",CultureInfo.InvariantCulture);
+
+        private static bool HasArgument(string name)=>Array.IndexOf(Environment.GetCommandLineArgs(),name)>=0;
 
         private static string Argument(string name){
             string[] arguments=Environment.GetCommandLineArgs();

@@ -36,13 +36,20 @@ namespace Omni.Earth.Demo{
         public double HeadingDegrees=>this.headingDegrees;
         public double PitchDegrees=>this.pitchDegrees;
 
-        /// <summary>定点(緯度、経度、高度 m、向き、俯角)。数字キー 1〜5。</summary>
+        /// <summary>
+        /// 定点(緯度、経度、高度 m、向き、俯角)。数字キー 1〜9。1〜5 は宇宙と雲、6〜9 はアルプス(地表へ降りる場所)の 10 km・1 km・森の 100 m・目の高さ。
+        /// ホイールは 1 目盛りで高度 15% なので、宇宙から目の高さまで約 170 目盛りかかる。
+        /// </summary>
         public static readonly double[][] Presets={
             new[]{20.0,0.0,2.0e7,0.0,-90.0},
             new[]{30.0,-90.0,4.0e5,0.0,-90.0},
             new[]{30.0,-90.0,4.0e5,0.0,-20.0},
             new[]{10.0,-60.0,2.0e4,0.0,-10.0},
             new[]{10.0,-60.0,1.0e4,0.0,-5.0},
+            new[]{46.4,9.9,1.0e4,200.0,-15.0},
+            new[]{46.4,9.9,1.0e3,200.0,-12.0},
+            new[]{46.2,9.6,100.0,300.0,-20.0},
+            new[]{46.42,9.86,1.7,200.0,-10.0},
         };
 
         public void Configure(RadialCamera radialCamera){this.radial=radialCamera;}

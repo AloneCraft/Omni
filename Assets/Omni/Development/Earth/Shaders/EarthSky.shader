@@ -220,9 +220,20 @@ Shader "Hidden/Omni/Earth/Sky"
                     if (ratio < 1.1) return half4(0, 1, 0, 1);
                     return half4(0, 0, 1, 1);
                 }
-                if (!sky && distanceKm > _EarthAtmPlanet.w && ground.x > 0)
+                if (!sky && distanceKm > _EarthAtmPlanet.w)
                 {
-                    distanceKm = ground.x;
+                    // 遠くの地面は、深度から戻した距離の代わりに球との解析交点を使う。球の半径は、当たった所の標高の格子(約 50 km の平均)の分だけ上げる。
+                    // 海面の球のままでは、高原(チベット 約 5 km)の上で視線が地面の下の濃い空気まで伸び、20 km より先が白〜桃色の霞に覆われた。
+                    float groundKm = EarthGroundBasisMeters(normalize(origin + direction * distanceKm), 2.0) * 0.001;
+                    float2 raised = EarthRaySphere(origin, direction, _EarthAtmPlanet.x + max(groundKm, 0.0));
+                    if (raised.x > 0)
+                    {
+                        distanceKm = raised.x;
+                    }
+                    else if (ground.x > 0)
+                    {
+                        distanceKm = ground.x;
+                    }
                 }
                 bool inside = length(origin) < _EarthAtmPlanet.y;
                 bool froxel = inside && _EarthSkyDebug < 8.5;
@@ -303,7 +314,8 @@ Shader "Hidden/Omni/Earth/Sky"
                     color = lerp(withShell, withVolume, volumeWeight);
                 }
                 // 大気の重み(VO の段の切替で 0.5 秒かけて動く)。0 に向かう間は、大気を足す前の色へ近づけます。
-                return half4(lerp(scene, color, _EarthSkyBlend.x), 1);
+                // 最後に露出(_EarthSkyBlend.y。カメラの高度で決まる。宇宙では 1、地表の近くで 2)を掛けます。
+                return half4(lerp(scene, color, _EarthSkyBlend.x) * max(_EarthSkyBlend.y, 1.0), 1);
             }
             ENDHLSL
         }

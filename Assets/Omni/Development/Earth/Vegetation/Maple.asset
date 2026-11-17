@@ -1,0 +1,74 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 15065567a3bc0a1478ed1ec09a3be800, type: 3}
+  m_Name: Maple
+  m_EditorClassIdentifier: Omni.ProceduralTree.Runtime::Omni.ProceduralTree.ProceduralTreeSpecies
+  form: 1
+  leafStyle: 4
+  barkStyle: 4
+  height: 25
+  trunkBaseRadius: 0.38
+  trunkTopRadius: 0.015
+  rootFlare: 1.5
+  trunkBend: 0.02
+  trunkSides: 10
+  trunkSegments: 12
+  crownBase: 0.1
+  whorlSpacing: 0.45
+  branchesPerWhorl: 5
+  branchesBetweenWhorls: 3
+  branchAngle: 100
+  topBranchAngle: 50
+  bottomBranchLength: 3.8
+  topBranchLength: 0.25
+  crownShape: 0.9
+  branchDroop: 0.45
+  branchTipUp: 0.2
+  branchRadiusRatio: 0.11
+  branchSides: 4
+  branchSegments: 5
+  branchJitter: 0.25
+  sprayLength: 0.8
+  sprayHalfWidth: 0.5
+  sprayDroop: 30
+  sprayOverlap: 0.45
+  sideSprayAngle: 55
+  sideSprayLength: 0.9
+  hangingSprays: 0.6
+  hangingLength: 0.8
+  leaderSprays: 3
+  forkHeight: 0.35
+  leaders: 4
+  leaderAngle: 30
+  lowerBranches: 2
+  branchLevels: 3
+  childrenPerMeter: 1.2
+  childAngle: 40
+  childLengthRatio: 0.62
+  branchUpCurve: 0.35
+  twigDroop: 0.1
+  crownWidth: 15
+  leafClusterSize: 0.9
+  leafClustersPerMeter: 3
+  barkColor: {r: 0.42, g: 0.4, b: 0.36, a: 1}
+  barkSecondColor: {r: 0.25, g: 0.22, b: 0.19, a: 1}
+  needleColor: {r: 0.1, g: 0.2, b: 0.06, a: 1}
+  needleTipColor: {r: 0.25, g: 0.38, b: 0.1, a: 1}
+  needleDensity: 1.1
+  barkRoughness: 0.6
+  trunkSway: 0.008
+  trunkFrequency: 0.25
+  branchSway: 0.05
+  branchFrequency: 0.9
+  sprayFlutter: 0.03
+  flutterFrequency: 5
+  shader: {fileID: 4800000, guid: 0e9b9007ddfb52448930fa5406dd61e5, type: 3}

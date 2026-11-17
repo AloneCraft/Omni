@@ -30,6 +30,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _EarthRockTint: 0.35
+    - _EarthScatterChannel: 0
     - _RadialGlobal_EyeRelativeExponent: 0
     - _RadialGlobal_LinearRadius: 10
     - _RadialGlobal_Log2ViewScale: 0

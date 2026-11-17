@@ -195,3 +195,6 @@ Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/native-reference
 
 # 樹木の描画比較は撮影記録のSHA-256を保持する。
 Docs/VerificationArtifacts/SceneBrgColor/20261106-product-latest-38/render-comparison.json -text
+
+# Earth demo baked regional data (Alps elevation, rivers, lakes)
+Assets/Omni/Development/Earth/Data/**/*.bytes lfs

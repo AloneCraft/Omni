@@ -27,15 +27,28 @@ namespace Omni.Earth{
     [RequireComponent(typeof(L.Transform))]
     public sealed class EarthGroundScatter:MonoBehaviour,IRadialBatchMaterialDependencyProvider{
         public const double RockDiameter=0.8,RockPixels=6,MinimumRange=40,MaximumRange=240,ReleaseFactor=1.3;
+        /// <summary>
+        /// 近くの木の範囲: 代表の樹冠(直径 6 m)が 6 画素に見える距離を、60〜80 m に収める。
+        /// 森の形(手続きの木を 1 本ずつ)では、80 m で約 560 本・約 340 万頂点(細部の段を使って)。その先は遠くの木(木の絵)。
+        /// (150〜300 m では約 7,700 本になり、いちばん軽い形でも約 4,600 万頂点で重すぎる。2026-11-17 利用者と決めた)
+        /// </summary>
+        public const double TreeDiameter=6,TreeMinimumRange=60,TreeMaximumRange=80;
+        /// <summary>遠くの木の範囲: 樹冠(直径 6 m)が 2 画素に見える距離を、600〜1,500 m に収める。</summary>
+        public const double FarTreePixels=2,FarTreeMinimumRange=600,FarTreeMaximumRange=1500;
         /// <summary>岩を縮め始める距離・消し終わる距離(範囲に対する割合)。</summary>
         public const float FadeStartFraction=0.6f,FadeEndFraction=0.9f;
         /// <summary>1 フレームに作る区画の数。</summary>
-        public const int TilesPerFrame=2;
+        public const int TilesPerFrame=2,FarTilesPerFrame=8;
         /// <summary>登録を解いてから破棄するまでのフレーム数(解除と同じフレームの破棄を避ける)。</summary>
         private const int DeferredDestructionFrames=30;
         private static readonly int FadeId=Shader.PropertyToID("_EarthScatterFade");
+        private static readonly int TreeFadeId=Shader.PropertyToID("_EarthTreeFade");
+        private static readonly int TreeFarFadeId=Shader.PropertyToID("_EarthTreeFarFade");
 
+        [SerializeField] private EarthScatterKind kind=EarthScatterKind.Rocks;
         [SerializeField] private Material material;
+        /// <summary>近くの木の影の材質(EarthTreeShadow。区画のメッシュの 2 つ目の submesh を描く)。木以外と、無いときは影なし。</summary>
+        [SerializeField] private Material shadowMaterial;
         [SerializeField] private Camera viewer;
         [SerializeField] private EarthSurfaceSetup surface;
 
@@ -45,6 +58,54 @@ namespace Omni.Earth{
             public MeshRenderer Renderer;
             public RadialBatchInstanceHandle Handle;
             public int Rocks;
+            /// <summary>森の形(<see cref="Forest"/>)のときの木(1 本 = 1 つの置き物)。</summary>
+            public List<ForestTree> Trees;
+        }
+
+        /// <summary>森の木 1 本。足元(天体座標、m)と、今の細部の段。</summary>
+        private sealed class ForestTree{
+            public GameObject Owner;
+            public MeshFilter Filter;
+            public MeshRenderer Renderer;
+            public RadialBatchInstanceHandle Handle;
+            public int Kind,Variant,Detail;
+            public double X,Y,Z;
+        }
+
+        /// <summary>
+        /// 森の形の木の種類(トウヒ、カラマツ、ブナ、白樺、カエデの順)。5 つそろうと、近くの木(<see cref="EarthScatterKind.Trees"/>)を
+        /// 円錐の結合メッシュではなく、手続きの木を 1 本ずつ BRG のインスタンシングで描く(描き方 A。Docs/Plans/ProceduralTreeDesign.md)。
+        /// </summary>
+        [SerializeField] private Omni.ProceduralTree.ProceduralTreeSpecies[] forestSpecies;
+        /// <summary>手続きの木のシェーダーを使う資産の材質(BRG の sidecar の元。実行時の材質はこの sidecar の shader へ写して描く)。</summary>
+        [SerializeField] private Material forestTemplate;
+        /// <summary>細部の段を切り替える距離(m)。これより近いと EarthForestLibrary.Details の 1 段目、次が 2 段目、その先が 3 段目。</summary>
+        public static readonly float[] ForestDetailDistances={25f,50f};
+        private EarthForestLibrary forestLibrary;
+        private static readonly int ForestFadeId=Shader.PropertyToID("_ProceduralTreeFade");
+
+        private bool Forest=>this.kind==EarthScatterKind.Trees&&this.forestSpecies!=null&&this.forestSpecies.Length>=5&&this.forestTemplate!=null;
+        /// <summary>
+        /// 遠くの木を木の絵(インポスター)で描くか。種類が 5 つそろった遠くの木の部品。材質は EarthTreeImpostor.shader。
+        /// 初めに一度、全部の種類 × 種の木の絵を撮り(撮るための木の形と絵はすぐ捨てる)、GPU の 2 枚の絵を global に置く。
+        /// </summary>
+        private bool ForestFar=>this.kind==EarthScatterKind.TreesFar&&this.forestSpecies!=null&&this.forestSpecies.Length>=5;
+        // 実行時だけの値(Editor の再読み込みで private の欄も保存されるので、保存しない印を付ける。付けないと null が長さ 0 の配列になる)
+        [NonSerialized] private Omni.ProceduralTree.ProceduralTreeImpostorAtlas impostors;
+        [NonSerialized] private float[] speciesHeights;
+        private static readonly int ImpostorAlbedoId=Shader.PropertyToID("_EarthTreeImpostorAlbedo");
+        private static readonly int ImpostorNormalId=Shader.PropertyToID("_EarthTreeImpostorNormal");
+        private static readonly int ImpostorLayoutId=Shader.PropertyToID("_EarthTreeImpostorLayout");
+        /// <summary>木の絵を撮るのにかかった時間(ミリ秒。撮っていなければ 0)。</summary>
+        public double ImpostorBakeMilliseconds{get;private set;}
+        /// <summary>木の絵の GPU の大きさ(バイト)。</summary>
+        public long ImpostorBytes=>this.impostors?.Bytes??0;
+        public int ForestTreeCount{get;private set;}
+        public int ForestMeshCount=>this.forestLibrary?.MeshCount??0;
+
+        /// <summary>近くの木を森の形(手続きの木を 1 本ずつ)にする。</summary>
+        public void ConfigureForest(Omni.ProceduralTree.ProceduralTreeSpecies[] species,Material template){
+            this.forestSpecies=species;this.forestTemplate=template;
         }
 
         private EarthGroundScatterModel model;
@@ -70,13 +131,35 @@ namespace Omni.Earth{
         /// <summary>岩を置いていない理由(置いているか、置く範囲の外なら null)。</summary>
         public string Status{get;private set;}
 
-        public void Configure(Material rockMaterial,Camera viewerCamera,EarthSurfaceSetup surfaceSetup){
-            this.material=rockMaterial;this.viewer=viewerCamera;this.surface=surfaceSetup;
+        public void Configure(Material rockMaterial,Camera viewerCamera,EarthSurfaceSetup surfaceSetup,EarthScatterKind scatterKind=EarthScatterKind.Rocks,Material treeShadowMaterial=null){
+            this.material=rockMaterial;this.viewer=viewerCamera;this.surface=surfaceSetup;this.kind=scatterKind;this.shadowMaterial=treeShadowMaterial;
+        }
+
+        public EarthScatterKind Kind=>this.kind;
+
+        private int FadeProperty=>this.kind==EarthScatterKind.Trees?TreeFadeId:this.kind==EarthScatterKind.TreesFar?TreeFarFadeId:FadeId;
+
+        /// <summary>種類ごとの範囲(m)。</summary>
+        public static double RangeFor(EarthScatterKind kind,double fovRadians,double screenHeight){
+            if(kind==EarthScatterKind.Rocks){return RangeFor(fovRadians,screenHeight);}
+            if(kind==EarthScatterKind.TreesFar){
+                if(!(screenHeight>0)||!(fovRadians>0)){return FarTreeMaximumRange;}
+                double far=VirtualObjectSelector.DistanceForPixels(TreeDiameter,FarTreePixels,fovRadians,screenHeight);
+                return double.IsFinite(far)?Math.Clamp(far,FarTreeMinimumRange,FarTreeMaximumRange):FarTreeMaximumRange;
+            }
+            if(!(screenHeight>0)||!(fovRadians>0)){return TreeMaximumRange;}
+            double distance=VirtualObjectSelector.DistanceForPixels(TreeDiameter,RockPixels,fovRadians,screenHeight);
+            return double.IsFinite(distance)?Math.Clamp(distance,TreeMinimumRange,TreeMaximumRange):TreeMaximumRange;
         }
 
         /// <summary>実行時に作る区画の材質を、BRG の sidecar の生成へ知らせる。</summary>
         public void CollectBatchMaterialDependencies(List<Material> destination){
             if(this.material!=null){destination.Add(this.material);}
+            if(this.shadowMaterial!=null&&this.kind==EarthScatterKind.Trees){destination.Add(this.shadowMaterial);}
+            if(this.Forest){
+                destination.Add(this.forestTemplate);
+                this.forestLibrary?.CollectMaterials(destination);
+            }
         }
 
         /// <summary>範囲(m): 代表の岩が <see cref="RockPixels"/> 画素に見える距離を、最小〜最大に収めた値。</summary>
@@ -90,7 +173,35 @@ namespace Omni.Earth{
             this.ReleaseAll();
             this.Flush(true);
             this.model=null;
-            Shader.SetGlobalVector(FadeId,Vector4.zero);
+            Shader.SetGlobalVector(this.FadeProperty,Vector4.zero);
+            if(this.forestLibrary!=null){
+                Shader.SetGlobalVector(ForestFadeId,Vector4.zero);
+                this.forestLibrary.Dispose();
+                this.forestLibrary=null;
+            }
+            if(this.impostors!=null){
+                Shader.SetGlobalVector(ImpostorLayoutId,Vector4.zero);
+                this.impostors.Dispose();
+                this.impostors=null;
+            }
+        }
+
+        // 木の絵を撮る(無いか、GPU の絵が失われたとき)。URP がまだ一度も描いていなければ撮れないので、次のフレームを待つ。
+        private bool EnsureImpostors(){
+            if(this.impostors!=null&&this.impostors.IsValid){return true;}
+            if(string.IsNullOrEmpty(Shader.globalRenderPipeline)){return false;}
+            this.impostors?.Dispose();
+            var watch=System.Diagnostics.Stopwatch.StartNew();
+            using(var library=new EarthForestLibrary(this.forestSpecies)){
+                this.speciesHeights=library.SpeciesHeights();
+                this.impostors=library.BakeImpostors();
+            }
+            this.ImpostorBakeMilliseconds=watch.Elapsed.TotalMilliseconds;
+            Vector2Int tiles=this.impostors.Tiles;
+            Shader.SetGlobalTexture(ImpostorAlbedoId,this.impostors.Albedo);
+            Shader.SetGlobalTexture(ImpostorNormalId,this.impostors.Normal);
+            Shader.SetGlobalVector(ImpostorLayoutId,new Vector4(tiles.x,tiles.y,this.impostors.TreesPerRow,1));
+            return true;
         }
 
         private void Update(){
@@ -108,15 +219,28 @@ namespace Omni.Earth{
             if(this.material==null||this.viewer==null||this.surface==null){this.Fail("岩の材質・カメラ・地表の参照がありません。EarthSceneBuilder を実行してください。");return;}
             var heights=this.surface.Heights;
             if(heights==null){this.Fail("地表がまだ用意されていません。");return;}
-            if(this.model==null||!ReferenceEquals(this.model.Heights,heights)){
+            if(this.model==null||!ReferenceEquals(this.model.Heights,heights)||this.model.Kind!=this.kind){
                 // 高さの正本が替わった(地表を用意し直した)ら、作った区画は全部古い。
                 this.ReleaseAll();
-                this.model=new EarthGroundScatterModel(heights,EarthDefinition.RadiusMeters);
+                this.model=new EarthGroundScatterModel(heights,EarthDefinition.RadiusMeters,EarthGroundScatterModel.DefaultSeed,this.kind);
             }
             if(!this.TryViewer(out double ex,out double ey,out double ez)){this.Fail("カメラの位置を Logical から求められません。");return;}
             this.Status=null;
-            this.BuildRange=RangeFor(this.viewer.fieldOfView*Math.PI/180.0,this.viewer.pixelHeight);
-            Shader.SetGlobalVector(FadeId,new Vector4((float)(this.BuildRange*FadeStartFraction),(float)(this.BuildRange*FadeEndFraction),0,0));
+            this.BuildRange=RangeFor(this.kind,this.viewer.fieldOfView*Math.PI/180.0,this.viewer.pixelHeight);
+            if(this.kind==EarthScatterKind.TreesFar){
+                // 遠くの木: 範囲の端で縮めて消し、近くの木が消える距離(近くの木の範囲の 0.6〜0.9 倍)で画面のディザで現す(同じ木が入れ替わる)
+                double nearTrees=RangeFor(EarthScatterKind.Trees,this.viewer.fieldOfView*Math.PI/180.0,this.viewer.pixelHeight);
+                Shader.SetGlobalVector(TreeFarFadeId,new Vector4((float)(this.BuildRange*0.75),(float)(this.BuildRange*0.95),(float)(nearTrees*FadeStartFraction),(float)(nearTrees*FadeEndFraction)));
+            }else{
+                Shader.SetGlobalVector(this.FadeProperty,new Vector4((float)(this.BuildRange*FadeStartFraction),(float)(this.BuildRange*FadeEndFraction),0,0));
+            }
+            if(this.kind==EarthScatterKind.TreesFar&&!this.ForestFar){this.Fail("遠くの木には、森の木の種類(5 つ)が要ります。EarthSceneBuilder を実行してください。");return;}
+            if(this.ForestFar&&!this.EnsureImpostors()){this.Fail("木の絵を撮るのを待っています(URP がまだ描いていません)。");return;}
+            if(this.Forest){
+                if(this.forestLibrary==null){this.forestLibrary=new EarthForestLibrary(this.forestSpecies);}
+                // 手続きの木は、範囲の端で画面のディザで消す(遠くの木の絵が、同じ距離で残りの画素に現れる)
+                Shader.SetGlobalVector(ForestFadeId,new Vector4((float)(this.BuildRange*FadeStartFraction),(float)(this.BuildRange*FadeEndFraction),0,0));
+            }
             double r=Math.Sqrt(ex*ex+ey*ey+ez*ez);
             double ux=ex/r,uy=ey/r,uz=ez/r;
             double above=r-EarthDefinition.RadiusMeters-Math.Max(0,this.model.GroundMeters(ux,uy,uz));
@@ -130,11 +254,35 @@ namespace Omni.Earth{
             this.CollectWanted(ux,uy,uz);
             int built=0;
             foreach(var (_,key) in this.wanted){
-                if(built>=TilesPerFrame){break;}
+                if(built>=(this.kind==EarthScatterKind.TreesFar?FarTilesPerFrame:TilesPerFrame)){break;}
                 this.Create(key);
                 built++;
             }
             this.PendingCount=this.wanted.Count-built;
+            if(this.Forest){this.UpdateForestDetails(ex,ey,ez);}
+        }
+
+        // 森の木の細部の段を、目からの距離で選び直す(段が変わった木だけ、メッシュを差し替えて BRG に登録し直す)。
+        private void UpdateForestDetails(double ex,double ey,double ez){
+            foreach(Tile tile in this.tiles.Values){
+                if(tile.Trees==null){continue;}
+                foreach(ForestTree tree in tile.Trees){
+                    int detail=ForestDetail(tree,ex,ey,ez);
+                    if(detail==tree.Detail){continue;}
+                    if(tree.Handle.IsValid){RadialBatchRendererRegistry.Unregister(tree.Handle);}
+                    tree.Filter.sharedMesh=this.forestLibrary.Mesh(tree.Kind,tree.Variant,detail,out Material[] materials);
+                    tree.Renderer.sharedMaterials=materials;
+                    tree.Detail=detail;
+                    tree.Handle=RadialBatchRendererRegistry.Register(tree.Renderer);
+                }
+            }
+        }
+
+        private static int ForestDetail(ForestTree tree,double ex,double ey,double ez){
+            double dx=tree.X-ex,dy=tree.Y-ey,dz=tree.Z-ez;
+            double distance=Math.Sqrt(dx*dx+dy*dy+dz*dz);
+            for(int i=0;i<ForestDetailDistances.Length;i++){if(distance<ForestDetailDistances[i]){return i;}}
+            return ForestDetailDistances.Length;
         }
 
         private void Fail(string reason){
@@ -191,10 +339,15 @@ namespace Omni.Earth{
         }
 
         private void Create(long key){
+            if(this.Forest){this.CreateForest(key);return;}
             var watch=System.Diagnostics.Stopwatch.StartNew();
-            EarthGroundScatterModel.MeshData data=this.model.BuildTile(key,out EarthGroundScatterModel.Frame frame);
-            Mesh mesh=data.ToMesh("EarthRocks"+key);
-            var owner=new GameObject("Rocks"+key){hideFlags=HideFlags.DontSave};
+            EarthGroundScatterModel.Frame frame;
+            EarthGroundScatterModel.MeshData data=this.ForestFar
+                ?this.model.BuildImpostorTile(key,this.speciesHeights,this.impostors.Bounds,out frame)
+                :this.model.BuildTile(key,out frame);
+            string prefix=this.kind.ToString();
+            Mesh mesh=data.ToMesh("Earth"+prefix+key);
+            var owner=new GameObject(prefix+key){hideFlags=HideFlags.DontSave};
             // Logical Transform は SetParent より先に付ける(祖先の検査のため)。
             var tilePose=owner.AddComponent<L.Transform>();
             owner.transform.SetParent(this.transform,false);
@@ -208,7 +361,8 @@ namespace Omni.Earth{
             tilePose.SyncUnityTransform();
             owner.AddComponent<MeshFilter>().sharedMesh=mesh;
             var renderer=owner.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial=this.material;
+            if(mesh.subMeshCount>1&&this.shadowMaterial!=null){renderer.sharedMaterials=new[]{this.material,this.shadowMaterial};}
+            else{renderer.sharedMaterial=this.material;}
             renderer.shadowCastingMode=ShadowCastingMode.Off;
             renderer.receiveShadows=false;
             var tile=new Tile{Owner=owner,Mesh=mesh,Renderer=renderer,Rocks=data.RockCount};
@@ -220,9 +374,67 @@ namespace Omni.Earth{
             this.LastBuildMilliseconds=watch.Elapsed.TotalMilliseconds;
         }
 
+        // 森の区画: 区画を Logical の子として置き、その子に木を 1 本ずつ置く(Logical の位置・向き・大きさ)。
+        // 木のメッシュは種類・種・細部の段ごとに共有するので、BRG が同じ形の木をまとめて描く(インスタンシング)。
+        private void CreateForest(long key){
+            var watch=System.Diagnostics.Stopwatch.StartNew();
+            EarthGroundScatterModel.Frame frame=this.model.FrameOf(key);
+            GameObject owner=CreateLogicalChild(this.transform,"Forest"+key,frame.X,frame.Y,frame.Z,frame.Rotation,1.0);
+            var tile=new Tile{Owner=owner,Trees=new List<ForestTree>()};
+            this.TryViewer(out double ex,out double ey,out double ez);
+            if(this.speciesHeights==null||this.speciesHeights.Length<this.forestSpecies.Length){this.speciesHeights=this.forestLibrary.SpeciesHeights();}
+            foreach(EarthGroundScatterModel.Rock tree in this.model.Trees(key)){
+                // 遠くの木の絵と同じ選び方(同じ場所に同じ木)
+                EarthForestLibrary.Pick(in tree,this.speciesHeights,out int kind,out int variant,out double scale);
+                Vector3 local=frame.Local(tree.X,tree.Y,tree.Z);
+                Quaternion yaw=Quaternion.AngleAxis(tree.Yaw*Mathf.Rad2Deg,Vector3.up);
+                GameObject treeObject=CreateLogicalChild(owner.transform,"Tree",local.x,local.y,local.z,yaw,scale,true);
+                var forestTree=new ForestTree{Owner=treeObject,Kind=kind,Variant=variant,X=tree.X,Y=tree.Y,Z=tree.Z};
+                forestTree.Detail=ForestDetail(forestTree,ex,ey,ez);
+                forestTree.Filter=treeObject.AddComponent<MeshFilter>();
+                forestTree.Renderer=treeObject.AddComponent<MeshRenderer>();
+                forestTree.Filter.sharedMesh=this.forestLibrary.Mesh(kind,variant,forestTree.Detail,out Material[] materials);
+                forestTree.Renderer.sharedMaterials=materials;
+                forestTree.Renderer.shadowCastingMode=ShadowCastingMode.Off;
+                forestTree.Renderer.receiveShadows=false;
+                forestTree.Handle=RadialBatchRendererRegistry.Register(forestTree.Renderer);
+                tile.Trees.Add(forestTree);
+            }
+            this.tiles.Add(key,tile);
+            this.RockCount+=tile.Trees.Count;
+            this.ForestTreeCount+=tile.Trees.Count;
+            this.LastBuildMilliseconds=watch.Elapsed.TotalMilliseconds;
+        }
+
+        // Logical の子を作る。local = true なら、位置・向き・大きさは親(区画)の局所。false なら位置は天体座標(地球の中心から、m)。
+        private static GameObject CreateLogicalChild(Transform parent,string name,double x,double y,double z,Quaternion rotation,double scale,bool local=false){
+            var owner=new GameObject(name){hideFlags=HideFlags.DontSave};
+            // Logical Transform は SetParent より先に付ける(祖先の検査のため)。
+            var pose=owner.AddComponent<L.Transform>();
+            owner.transform.SetParent(parent,false);
+            if(!L.Scalar.TryFromDouble(x,out L.Scalar px)||!L.Scalar.TryFromDouble(y,out L.Scalar py)||!L.Scalar.TryFromDouble(z,out L.Scalar pz)||
+               !L.Scalar.TryFromDouble(scale,out L.Scalar s)||
+               !L.Quaternion.TryFromFloat4(rotation.x,rotation.y,rotation.z,rotation.w,out L.Quaternion logicalRotation)){
+                DestroyNow(owner);
+                throw new ArithmeticException("森の置き方を Logical へ変換できません: "+name);
+            }
+            pose.LocalPosition=new L.Vector3(in px,in py,in pz);
+            pose.LocalRotation=logicalRotation;
+            pose.LocalScale=new L.Vector3(in s,in s,in s);
+            pose.SyncUnityTransform();
+            return owner;
+        }
+
         private void Release(long key){
             if(!this.tiles.TryGetValue(key,out Tile tile)){return;}
             this.tiles.Remove(key);
+            if(tile.Trees!=null){
+                foreach(ForestTree tree in tile.Trees){
+                    if(tree.Handle.IsValid){RadialBatchRendererRegistry.Unregister(tree.Handle);}
+                    if(tree.Renderer!=null){tree.Renderer.enabled=false;}
+                }
+                this.ForestTreeCount-=tile.Trees.Count;
+            }
             if(tile.Handle.IsValid){RadialBatchRendererRegistry.Unregister(tile.Handle);}
             if(tile.Mesh!=null){this.VertexCount-=tile.Mesh.vertexCount;}
             this.RockCount-=tile.Rocks;

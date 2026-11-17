@@ -14,12 +14,18 @@ CBUFFER_START(UnityPerMaterial)
     float4 _EarthRockLight;
     // 地域の色(昼の画像の色合い)を、石の色へ混ぜる割合。
     float  _EarthRockTint;
+    // 0: 岩(_EarthScatterFade で縮める)、1: 木(_EarthTreeFade で縮める)
+    float  _EarthScatterChannel;
 CBUFFER_END
 
 TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
 
 // x: 岩を縮め始める距離(m)、y: 消し終わる距離(m)。EarthGroundScatter が毎フレーム書きます。y が x 以下なら縮めません。
 float4 _EarthScatterFade;
+// 木の縮め方(x: 縮め始める距離、y: 消し終わる距離。EarthGroundScatter の木の部品が書く)
+float4 _EarthTreeFade;
+// 遠くの木(x〜y: 範囲の端で縮める距離、z〜w: 近くの木が消える距離で伸ばす。材質の _EarthScatterChannel = 2)
+float4 _EarthTreeFarFade;
 
 struct EarthRockAttributes
 {
@@ -43,12 +49,19 @@ struct EarthRockVaryings
 // 岩の大きさの倍率(1 = そのまま、0 = 足元の点へ縮めて見えない)。足元の点の、目からの物理距離で決めます。
 float EarthRockScale(float3 footOS)
 {
-    if (_EarthScatterFade.y <= _EarthScatterFade.x)
+    float4 fade = _EarthScatterChannel > 1.5 ? _EarthTreeFarFade : (_EarthScatterChannel > 0.5 ? _EarthTreeFade : _EarthScatterFade);
+    if (fade.y <= fade.x)
     {
         return 1.0;
     }
     float distance = length(OmniRadialObjectToLogicalCameraRelative(footOS));
-    return smoothstep(_EarthScatterFade.y, _EarthScatterFade.x, distance);
+    float scale = smoothstep(fade.y, fade.x, distance);
+    // 遠くの木は、近くの木が消える距離(z〜w)で伸ばして現す
+    if (_EarthScatterChannel > 1.5)
+    {
+        scale *= smoothstep(fade.z, fade.w, distance);
+    }
+    return scale;
 }
 
 EarthRockVaryings EarthRockVertex(EarthRockAttributes input)
@@ -114,9 +127,13 @@ void EarthRockFragment(EarthRockVaryings input, out half4 outputColor : SV_Targe
     float irradiance = _EarthAtmSun.w;
     float nl = saturate(dot(normal, sun));
     // 地表と同じ式: 太陽の光 = 大気の外の放射照度 × 大気の透過率 × 雲の影。空からの光は、面の向きで上半分の空の割合を掛けます。
-    float3 direct = irradiance * EarthSunTransmittance(litKm, sun) * EarthCloudShadow(litKm, length(fwidth(positionKm)));
+    float3 direct = irradiance * EarthSunTransmittance(litKm, sun) * EarthCloudShadow(litKm, length(fwidth(positionKm))) * EarthRegionSunShadow(positionKm, sun);
     float3 skyIrradiance = irradiance * EarthSampleSkyIrradiance(up, sun) * (0.5 + 0.5 * dot(normal, up));
-    float3 color = albedo * (direct * nl + skyIrradiance * occlusion) / PI;    outputColor = half4(color, 1);
+    // 地面からの照り返し: 周りの地面(反射率 約 0.15 とみなす)が受けた太陽と空の光が、下を向く面に届く。
+    // 無いと、太陽と反対の面が空の光だけになり、明るい草地の中で岩が真っ黒に見えた。
+    float3 groundIrradiance = direct * saturate(dot(up, sun)) + irradiance * EarthSampleSkyIrradiance(up, sun);
+    float3 bounce = 0.15 * groundIrradiance * saturate(0.5 - 0.5 * dot(normal, up));
+    float3 color = albedo * (direct * nl + skyIrradiance * occlusion + bounce) / PI;    outputColor = half4(color, 1);
 #elif defined(EARTH_ROCK_PASS_DEPTH_NORMALS)
     outputColor = half4(normalize(normalWS) * 0.5 + 0.5, 0);
 #else

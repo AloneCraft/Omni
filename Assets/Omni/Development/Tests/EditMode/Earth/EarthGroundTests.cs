@@ -64,6 +64,46 @@ namespace Omni.Earth.Tests{
             Assert.That(EarthReliefHeightProvider.Weight(EarthDefinition.ReliefMountainMeters),Is.EqualTo(1).Within(1e-9));
         }
 
+        // ノイズの微分は、差分で求めた傾きと合う(傾きで細部を弱める重ね方は、この微分を使う)。
+        [Test]
+        public void ErodedNoise_DerivativeMatchesFiniteDifference(){
+            const double e=1e-5;
+            for(int i=0;i<200;i++){
+                double x=i*0.731-40.2,y=i*0.377+3.9,z=-i*0.519+11.1;
+                EarthErodedRelief.Noise(x,y,z,77u,out double dx,out double dy,out double dz);
+                double fx=(EarthErodedRelief.Noise(x+e,y,z,77u,out _,out _,out _)-EarthErodedRelief.Noise(x-e,y,z,77u,out _,out _,out _))/(2*e);
+                double fy=(EarthErodedRelief.Noise(x,y+e,z,77u,out _,out _,out _)-EarthErodedRelief.Noise(x,y-e,z,77u,out _,out _,out _))/(2*e);
+                double fz=(EarthErodedRelief.Noise(x,y,z+e,77u,out _,out _,out _)-EarthErodedRelief.Noise(x,y,z-e,77u,out _,out _,out _))/(2*e);
+                Assert.That(dx,Is.EqualTo(fx).Within(1e-4));
+                Assert.That(dy,Is.EqualTo(fy).Within(1e-4));
+                Assert.That(dz,Is.EqualTo(fz).Within(1e-4));
+            }
+        }
+
+        // 急な斜面ほど、細かい起伏が小さい(侵食で削られたような形)。粗いメッシュの値と細かいメッシュの値の差は、落とした波長の振幅の和を超えない。
+        [Test]
+        public void ErodedRelief_IsSmootherOnSteepSlopes(){
+            var relief=new EarthErodedRelief(EarthDefinition.RadiusMeters,EarthDefinition.ReliefCutoffMeters,EarthDefinition.ReliefAmplitudeMeters,
+                EarthDefinition.ReliefHurst,EarthDefinition.ReliefMinimumWavelengthMeters,EarthDefinition.ReliefSeed);
+            const double coarseSpacing=2000;
+            double dropped=0;
+            for(double l=EarthDefinition.ReliefCutoffMeters;l>=EarthDefinition.ReliefMinimumWavelengthMeters;l*=0.5){
+                if(PlanetAmplifiedHeightProvider.BandWeight(l,coarseSpacing)<1){dropped+=EarthDefinition.ReliefAmplitudeMeters*Math.Pow(l/EarthDefinition.ReliefCutoffMeters,EarthDefinition.ReliefHurst);}
+            }
+            double flat=0,steep=0;
+            for(int i=0;i<400;i++){
+                Direction(-50+(i%20)*4.3,-170+(i/20)*16.1,out double x,out double y,out double z);
+                double coarse=relief.DetailMeters(x,y,z,coarseSpacing);
+                Assert.That(Math.Abs(relief.DetailMeters(x,y,z,0)-coarse),Is.LessThanOrEqualTo(dropped+1e-6));
+                // 地面に沿う向きの傾き 0.6(31 度)。地面に垂直な傾きは無視される
+                double tx=-z,tz=x,length=Math.Sqrt(tx*tx+tz*tz);
+                flat+=Math.Abs(relief.DetailMeters(x,y,z,0,1,0,0,0));
+                steep+=Math.Abs(relief.DetailMeters(x,y,z,0,1,0.6*tx/length,0,0.6*tz/length));
+                Assert.That(relief.DetailMeters(x,y,z,0,1,5*x,5*y,5*z),Is.EqualTo(relief.DetailMeters(x,y,z,0)).Within(1e-9));
+            }
+            Assert.That(steep,Is.LessThan(flat*0.5),"急な斜面の細部は、平らな所より小さい");
+        }
+
         // 目の位置の端数は 0 以上・格子未満で、元の値との差は格子のちょうど整数倍。
         [Test]
         public void EyeFraction_StaysWithinTheGrid(){

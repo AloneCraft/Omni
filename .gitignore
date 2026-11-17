@@ -404,3 +404,4 @@ __pycache__/
 /Docs/VerificationArtifacts/SceneBrgColor/20261104-edge34/provenance.json
 /Docs/VerificationArtifacts/SceneBrgColor/20261104-edge34/radial-results.xml
 /Docs/VerificationArtifacts/SceneBrgColor/20261104-edge34/scene-split-comparison.json
+!/Tools/EarthData/

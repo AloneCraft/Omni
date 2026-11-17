@@ -186,7 +186,44 @@ namespace Omni.Earth{
             Shader.SetGlobalVector(CameraId,Vector4.zero);
             Shader.SetGlobalVector(PlanetId,Vector4.zero);
             Shader.SetGlobalVector(CloudParamsId,Vector4.zero);
+            Shader.SetGlobalVector(TreeSunId,Vector4.zero);
+            Shader.SetGlobalVector(TreeAmbientId,Vector4.zero);
+            this.skyIrradianceRow=null;
         }
+
+        private static readonly int TreeSunId=Shader.PropertyToID("_ProceduralTreeSunColor");
+        private static readonly int TreeAmbientId=Shader.PropertyToID("_ProceduralTreeAmbientColor");
+        /// <summary>天空照度の LUT の 1 行目(CPU の写し。太陽の天頂角の余弦で引く)。写し終わるまで null。</summary>
+        private Color[] skyIrradianceRow;
+
+        /// <summary>
+        /// 手続きの木(Omni/ProceduralTree/Tree)へ、地表・岩と同じ式の光を渡す(目の位置で評価する。木は目の近く 80 m までなので差は小さい)。
+        /// 太陽の光 = 太陽の放射照度 ÷ π × 目から太陽への大気の透過率(EarthAtmosphereModel、C# の参照実装)。
+        /// 空の光 = 太陽の放射照度 ÷ π × 天空照度の LUT(GPU から写したもの。写し終わるまでは渡さない = 根拠のない値を出さない)。
+        /// </summary>
+        private void PublishTreeLighting(double ex,double ey,double ez,Vector3 toSun){
+            double radiusKm=EarthDefinition.RadiusMeters*0.001;
+            double[] t=EarthAtmosphereModel.SunTransmittance(radiusKm,ex,ey,ez,toSun.x,toSun.y,toSun.z);
+            float scale=this.sunIrradiance/Mathf.PI;
+            Shader.SetGlobalVector(TreeSunId,new Vector4((float)t[0]*scale,(float)t[1]*scale,(float)t[2]*scale,1));
+            Color[] row=this.skyIrradianceRow;
+            if(row==null){Shader.SetGlobalVector(TreeAmbientId,Vector4.zero);return;}
+            double length=Math.Sqrt(ex*ex+ey*ey+ez*ez);
+            double muS=length>0?(ex*toSun.x+ey*toSun.y+ez*toSun.z)/length:1;
+            // EarthAtmosphere.hlsl の EarthSkyIrradianceUv と同じ写像(画素の中心を線形補間)
+            double f=Math.Clamp((muS*0.5+0.5)*(row.Length-1),0,row.Length-1);
+            int i0=(int)Math.Floor(f),i1=Math.Min(i0+1,row.Length-1);
+            Color sky=Color.Lerp(row[i0],row[i1],(float)(f-i0));
+            Shader.SetGlobalVector(TreeAmbientId,new Vector4(sky.r*scale,sky.g*scale,sky.b*scale,1));
+            this.LastSunLuminance=(float)(0.2126*t[0]+0.7152*t[1]+0.0722*t[2])*this.sunIrradiance;
+            this.LastSkyLuminance=(0.2126f*sky.r+0.7152f*sky.g+0.0722f*sky.b)*this.sunIrradiance;
+            this.LastSunCosine=(float)muS;
+        }
+
+        /// <summary>診断: 目の位置の、太陽に垂直な面が受ける太陽の放射照度の輝度(W/m² 相当)、水平な面が空から受ける放射照度の輝度、太陽の天頂角の余弦。空の光が写し終わる前は 0。</summary>
+        public float LastSunLuminance{get;private set;}
+        public float LastSkyLuminance{get;private set;}
+        public float LastSunCosine{get;private set;}
 
         private static RenderTexture CreateLut(string name,int width,int height){
             var texture=new RenderTexture(width,height,0,GraphicsFormat.R16G16B16A16_SFloat){name=name,wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear,hideFlags=HideFlags.DontSave};
@@ -235,6 +272,20 @@ namespace Omni.Earth{
             if(cloudDistanceKm<=0){kmPixels=double.PositiveInfinity;return;}
             float scale=VirtualObjectSelector.ProjectionScale((float)fovRadians,(float)screenHeight);
             kmPixels=VirtualObjectSelector.LinearScreenSize(1000f,(float)(cloudDistanceKm*1000.0),scale);
+        }
+
+        /// <summary>露出を上げ始める高度・上げ終わる高度(km、海面から)と、地表の近くの露出(倍)。</summary>
+        public const double ExposureSpaceKm=100,ExposureGroundKm=2,ExposureGround=2;
+
+        /// <summary>
+        /// カメラの高度(km、海面から)の露出(倍)。宇宙(100 km 以上)は 1 で、宇宙から見た絵(写真との比較)は変えない。
+        /// 地表の近く(2 km 以下)は 2(+1 段)。間は高度の対数でなめらかにつなぐ。人の目やカメラが場面の明るさに慣れるのと同じ考え。
+        /// 針葉樹の森(反射率 0.03〜0.05)などの地上の景色が、宇宙用の固定の露出では黒くつぶれた。
+        /// </summary>
+        public static double ExposureFor(double altitudeKm){
+            double t=Math.Clamp((Math.Log10(Math.Max(altitudeKm,1e-3))-Math.Log10(ExposureGroundKm))/(Math.Log10(ExposureSpaceKm)-Math.Log10(ExposureGroundKm)),0,1);
+            t=t*t*(3-2*t);
+            return ExposureGround+(1-ExposureGround)*t;
         }
 
         /// <summary>value(m)の、<see cref="DetailGridMeters"/> の格子の端数(0 以上、格子未満)。</summary>
@@ -307,7 +358,7 @@ namespace Omni.Earth{
             }
             // x: 雲を描くか(0 / 1)、y: 濃さ、z: 立体の重み(0 = 殻だけ、1 = 立体だけ)。
             Shader.SetGlobalVector(CloudParamsId,new Vector4(clouds==EarthCloudMode.None?0:1,this.cloudDensity,volumeWeight,0));
-            Shader.SetGlobalVector(SkyBlendId,new Vector4(atmosphereWeight,0,0,0));
+            Shader.SetGlobalVector(SkyBlendId,new Vector4(atmosphereWeight,(float)ExposureFor(eyeKm-radius),0,0));
             if(clouds==EarthCloudMode.Volume&&!plan.Fits){this.CloudStatus="BudgetExceeded";}
             this.LastStages="atmosphere="+state.Stages.AtmosphereLevel+"("+atmosphereWeight.ToString("0.00")+") cloud="+state.Stages.CloudLevel
                 +"(volume "+volumeWeight.ToString("0.00")+") earthPx="+earthPixels.ToString("0.#")+" kmPx="+(double.IsInfinity(kmPixels)?"inf":kmPixels.ToString("0.###"));
@@ -328,8 +379,18 @@ namespace Omni.Earth{
                 this.commands.DrawProcedural(Matrix4x4.identity,this.lutMaterial,2,MeshTopology.Triangles,3);
                 this.commands.SetRenderTarget(this.skyIrradiance);
                 this.commands.DrawProcedural(Matrix4x4.identity,this.lutMaterial,3,MeshTopology.Triangles,3);
+                // 天空照度の LUT を CPU へ 1 回だけ写す(手続きの木に、地表と同じ空の光を渡すため)
+                this.skyIrradianceRow=null;
+                this.commands.RequestAsyncReadback(this.skyIrradiance,0,TextureFormat.RGBAFloat,request=>{
+                    if(request.hasError){return;}
+                    Unity.Collections.NativeArray<Color> row=request.GetData<Color>();
+                    var copy=new Color[SkyIrradianceWidth];
+                    for(int i=0;i<copy.Length&&i<row.Length;i++){copy[i]=row[i];}
+                    this.skyIrradianceRow=copy;
+                });
                 this.staticLutsReady=true;
             }
+            this.PublishTreeLighting(ex,ey,ez,toSun);
             this.LastEyeKm=eyeVector;this.LastToSun=toSun;this.Status=null;
             state.Eye=new Vector3((float)ex,(float)ey,(float)ez);
             this.pass.State=state;

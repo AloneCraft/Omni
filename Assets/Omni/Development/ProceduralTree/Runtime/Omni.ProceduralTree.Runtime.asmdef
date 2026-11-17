@@ -1,0 +1,14 @@
+{
+    "name": "Omni.ProceduralTree.Runtime",
+    "rootNamespace": "Omni.ProceduralTree",
+    "references": [],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

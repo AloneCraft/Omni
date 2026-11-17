@@ -1203,6 +1203,22 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            // 手続きの木を見本と同じ描き方で撮る(TestResults/ProceduralTree)。参照を増やさないよう、名前で呼ぶ。
+            // 引数: なし = 既定の値(トウヒ)、"all" = 全部の木の既定の値、"preset:名前"、または資産のパス。
+            if (command == "capture-procedural-tree" || command.StartsWith("capture-procedural-tree:", StringComparison.Ordinal))
+            {
+                string speciesPath = command.Length > "capture-procedural-tree:".Length ? command.Substring("capture-procedural-tree:".Length) : string.Empty;
+                Type capture = Type.GetType("Omni.ProceduralTree.Editor.ProceduralTreeCapture, Omni.ProceduralTree.Editor");
+                if (capture == null)
+                {
+                    WriteResponse(id, false, "capture-procedural-tree: ProceduralTreeCapture が見つかりません。");
+                    return;
+                }
+                object treeReport = capture.GetMethod("Capture").Invoke(null, new object[] { speciesPath });
+                WriteResponse(id, true, "capture-procedural-tree: " + treeReport);
+                return;
+            }
+
             if (command == "repaint-all-views")
             {
                 // Game View は変更のあとに自動では描き直されないことがある。実画面の撮影の前に描画を確定させる。
@@ -1326,7 +1342,8 @@ public static class OmniOpenEditorAutomation
 
             if (command == "run-earth-tests")
             {
-                StartTests(id, "earth-editmode", new[] { "Omni.Earth.Tests" }, TestMode.EditMode);
+                // 地球の森が使う手続きの木(Omni.ProceduralTree)のテストも一緒に回す
+                StartTests(id, "earth-editmode", new[] { "Omni.Earth.Tests", "Omni.ProceduralTree.Tests" }, TestMode.EditMode);
                 return;
             }
 

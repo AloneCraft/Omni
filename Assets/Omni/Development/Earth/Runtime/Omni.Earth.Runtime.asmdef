@@ -5,6 +5,7 @@
         "Radial.Runtime",
         "Omni.BatchRendering.Runtime",
         "Omni.VirtualGeometry.Runtime",
+        "Omni.ProceduralTree.Runtime",
         "Unity.Mathematics",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime"

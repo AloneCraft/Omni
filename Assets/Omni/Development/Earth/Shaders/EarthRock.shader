@@ -9,6 +9,8 @@ Shader "Omni/Earth/EarthRock"
         _EarthRockDark("Dark Stone Albedo (linear)", Vector) = (0.07, 0.066, 0.06, 1)
         _EarthRockLight("Light Stone Albedo (linear)", Vector) = (0.22, 0.205, 0.185, 1)
         _EarthRockTint("Region Tint", Range(0, 1)) = 0.35
+        // 0: 岩、1: 木(遠くで縮めて消す距離の global を選ぶ)
+        _EarthScatterChannel("Scatter Channel (0 rocks, 1 trees)", Float) = 0
         // Radial ワープ用プロパティ(MaterialPropertyBlock で上書きされる)。宣言が無いと上書きが静かに無視されます。
         [HideInInspector] _RadialGlobal_RadialScale("_RadialGlobal_RadialScale", Float) = 1
         [HideInInspector] _RadialGlobal_Mode("_RadialGlobal_Mode", Float) = 2
@@ -61,6 +63,7 @@ Shader "Omni/Earth/EarthRock"
             #include "Assets/Omni/Development/Earth/Shaders/Common/EarthFrame.hlsl"
             #include "Assets/Omni/Development/Earth/Shaders/Common/EarthAtmosphere.hlsl"
             #include "Assets/Omni/Development/Earth/Shaders/Common/EarthClouds.hlsl"
+            #include "Assets/Omni/Development/Earth/Shaders/Common/EarthRegion.hlsl"
             #include "Assets/Omni/Development/Earth/Shaders/Common/EarthRockPass.hlsl"
             ENDHLSL
         }

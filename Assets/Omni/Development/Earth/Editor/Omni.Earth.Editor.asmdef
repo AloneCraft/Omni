@@ -8,6 +8,7 @@
         "Omni.BatchRendering.Runtime",
         "Omni.VirtualGeometry.Runtime",
         "Omni.VirtualGeometry.Editor",
+        "Omni.ProceduralTree.Runtime",
         "Omni.Editor",
         "Unity.Mathematics",
         "Unity.RenderPipelines.Core.Runtime",

@@ -96,6 +96,7 @@ param(
             'report-shader-keywords',
             'report-material-keyword-mismatch',
             'repaint-all-views',
+            'capture-procedural-tree',
             'build-earthtomoon-windows',
             'build-earthtomoon-windows-baseline',
             'build-solarsystem-windows',
@@ -880,6 +881,7 @@ param(
             throw "validate-galaxy-benchmark requires baseline.json|candidate.json."
         }
         $prefixes = @(
+            'capture-procedural-tree',
             'verify-sceneview',
             'scene-noise',
             'run-verification-editmode-tests',

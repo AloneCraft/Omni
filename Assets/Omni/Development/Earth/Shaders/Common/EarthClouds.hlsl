@@ -26,6 +26,39 @@ bool EarthCloudsEnabled()
     return _EarthCloudParams.x > 0.5;
 }
 
+// 地面の高さ(m、海は 0。地球全体の標高の格子 GEBCO を RHalf の画像にしたもの。EarthSurfaceSetup が global に置く)。
+// 立体の雲の層は「海面からの高さ − 地面の高さ」で測る。海面から測ると、標高 2〜5 km の高原(ロッキー、チベット、アンデス)で
+// 地形が雲の層の中に入り込み、10 km から見て地面が厚い雲の板に覆われた。
+TEXTURE2D(_EarthGroundHeight);
+SAMPLER(sampler_EarthGroundHeight);
+// x: 1 で有効
+float4 _EarthGroundHeightParams;
+// 地面の高さの上限(km)。雲の層を積分する範囲の上を、この分だけ上げる。
+#define EARTH_CLOUD_GROUND_MAX_KM 6.0
+
+// 方向 direction(単位)の下の、標高の格子の高さ(m。手続きの起伏を足す前)。lod: 0 で約 14 km、2 で約 50 km の平均。無効なら 0。
+float EarthGroundBasisMeters(float3 direction, float lod)
+{
+    if (_EarthGroundHeightParams.x < 0.5)
+    {
+        return 0.0;
+    }
+    float2 uv = float2(atan2(direction.z, direction.x) / (2.0 * PI) + 0.5, asin(clamp(direction.y, -1.0, 1.0)) / PI + 0.5);
+    return SAMPLE_TEXTURE2D_LOD(_EarthGroundHeight, sampler_EarthGroundHeight, uv, lod).r;
+}
+
+// 点 p の下の地面の高さ(km)。約 50 km の平均(mip 2)で読み、谷ごとに雲の層が上下しないようにする。
+float EarthCloudGroundKm(float3 p)
+{
+    return clamp(EarthGroundBasisMeters(normalize(p), 2.0) * 0.001, 0.0, EARTH_CLOUD_GROUND_MAX_KM);
+}
+
+// 立体の雲の層の中での高さ(km。海面からの高さ − 地面の高さ)。
+float EarthCloudAltitudeKm(float3 p)
+{
+    return length(p) - _EarthAtmPlanet.x - EarthCloudGroundKm(p);
+}
+
 float EarthCloudRemap(float v, float l0, float h0, float l1, float h1)
 {
     return l1 + saturate((v - l0) / max(h0 - l0, 1e-4)) * (h1 - l1);
@@ -119,7 +152,7 @@ float EarthCloudProfile(float h01)
 // cheap = true では縁の細かいノイズを読みません(太陽の方向へ光の通りを調べるときに使う)。
 float EarthCloudVolumeDensity(float3 p, float pixelKm, float stepKm, bool cheap)
 {
-    float h = length(p) - _EarthAtmPlanet.x;
+    float h = EarthCloudAltitudeKm(p);
     if (h <= EARTH_CLOUD_BOTTOM_KM)
     {
         return 0.0;
@@ -195,7 +228,7 @@ float3 EarthCloudLightAt(float3 p, float3 sun, float phase, float pixelKm)
     float sunCosine = dot(sun, up);
     float coverage = EarthCloudCoverage(p, pixelKm);
     float thickness = EarthCloudTopKm(coverage) - EARTH_CLOUD_BOTTOM_KM;
-    float h01 = saturate((length(p) - _EarthAtmPlanet.x - EARTH_CLOUD_BOTTOM_KM) / thickness);
+    float h01 = saturate((EarthCloudAltitudeKm(p) - EARTH_CLOUD_BOTTOM_KM) / thickness);
     float nearDepth = EarthCloudVolumeDensity(p + sun * 0.15, pixelKm, 0.6, true) * 0.15
         + EarthCloudVolumeDensity(p + sun * 0.6, pixelKm, 0.6, true) * 0.45;
     float remaining = (1.0 - h01) * thickness / max(sunCosine, 0.05);
@@ -211,7 +244,8 @@ float4 EarthMarchCloudVolume(float3 origin, float3 direction, float maxT, float 
 {
     depthKm = 0.0;
     float rb = _EarthAtmPlanet.x + EARTH_CLOUD_BOTTOM_KM;
-    float rt = _EarthAtmPlanet.x + EarthCloudTopKm(1.0);
+    // 層の頂は、地面の高さの分(最大 EARTH_CLOUD_GROUND_MAX_KM)だけ上がりうる
+    float rt = _EarthAtmPlanet.x + EarthCloudTopKm(1.0) + (_EarthGroundHeightParams.x > 0.5 ? EARTH_CLOUD_GROUND_MAX_KM : 0.0);
     float2 top = EarthRaySphere(origin, direction, rt);
     if (top.y <= 0.0)
     {

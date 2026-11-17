@@ -87,6 +87,7 @@ Shader "Omni/Earth/EarthTerrain"
             #include "Assets/Omni/Development/Earth/Shaders/Common/EarthAtmosphere.hlsl"
             #include "Assets/Omni/Development/Earth/Shaders/Common/EarthClouds.hlsl"
             #include "Assets/Omni/Development/Earth/Shaders/Common/EarthGround.hlsl"
+            #include "Assets/Omni/Development/Earth/Shaders/Common/EarthRegion.hlsl"
 
             // VG が Cell ごとに MaterialPropertyBlock で書く値。xyz = Cell の原点の外向きの単位方向(地球の局所)、w = 地球の中心からの距離。
             float4 _PlanetCellUp;
@@ -188,11 +189,61 @@ Shader "Omni/Earth/EarthTerrain"
                 // 近景の細部(EarthGround.hlsl)。座標は目からの差で作り、1 画素の広さより細かい形は足しません(遠くでは何も変わらない)。
                 float3 localM = EarthGroundLocal(input.shadowWS);
                 float footprintM = length(fwidth(localM));
+                // 地面の材質(森・草地・砂利・岩肌・雪)。近くだけ。海は昼の画像のまま。
+                // 傾きは大きな斜面で決める: 地域の実在の標高がある所はその格子(約 90 m)の法線。メッシュの法線は数 m の起伏まで含み、
+                // 目の近くで小さな凸凹ごとに雪や岩が切り替わって斑点と縞になった。地域の外はメッシュの法線。
+                float altitudeM = (length(positionKm) - _EarthAtmPlanet.x) * 1000.0;
+                float regionWeight;
+                float3 macroNormal = EarthRegionNormal(up, regionWeight);
+                float3 materialNormal = normalize(lerp(normal, macroNormal, regionWeight));
+                float basisAltitudeM = lerp(EarthGroundBasisMeters(up, 0.0), altitudeM, regionWeight);
+                // 広い高原では雪線と森林限界が高い(山塊の効果)。緯度からの規則だけでは、コロラド(北緯 39.5 度)の森林限界が約 2,600 m(実際 約 3,500 m)で
+                // 高原の全体が岩になり、チベット(北緯 31 度)の雪線が約 4,500 m(実際 約 5,800 m)で丘が一面の雪になった。
+                // 約 50 km の平均の標高が 1,000 m を超える分の 35% を足す。値は推測を含む初期値。
+                // 地域(アルプス)は木の置き場所(C# の EarthGroundScatterModel)と同じ規則のままにするため、上げない。
+                float massLiftM = (1.0 - regionWeight) * 0.35 * max(0.0, EarthGroundBasisMeters(up, 2.0) - 1000.0);
+                float forest;
+                day = lerp(EarthGroundMaterial(day, altitudeM, basisAltitudeM, massLiftM, materialNormal, up, localM, footprintM, regionWeight, forest), day, water);
+                // 地域の湖と川(水の地図)。水面は海と同じ描き方で、色は湖の暗い青緑(推測を含む値)。
+                if (regionWeight > 0.0)
+                {
+                    float2 ll = EarthLatitudeLongitude(up);
+                    float lake = EarthRegionWaterAt(ll.x, ll.y) * regionWeight;
+                    day = lerp(day, float3(0.015, 0.040, 0.045), lake);
+                    water = max(water, lake);
+                }
                 float oceanAlpha = max(_OceanRoughness, 0.02);
                 if (EarthGroundEnabled())
                 {
                     float detailHeight, albedo;
                     EarthGroundDetail(localM, footprintM, day, 1.0 - saturate(dot(normal, up)), detailHeight, albedo);
+                    // 大きさの手がかり(EarthGround.hlsl): 森の樹冠と影、斜面の沢筋、地面の岩の点。水の上は除く。
+                    float3 sunTangent = sun - up * dot(sun, up);
+                    sunTangent = dot(sunTangent, sunTangent) > 1e-8 ? normalize(sunTangent) : float3(1, 0, 0);
+                    float canopyHeight, canopyShade;
+                    EarthForestCanopy(localM, footprintM, forest * (1.0 - water), sunTangent, canopyHeight, canopyShade);
+                    detailHeight += canopyHeight;
+                    albedo *= canopyShade;
+                    // 森の床: 木のメッシュがある近く(1 画素 0.5 m より細かい所)では、木の陰で地面を暗くする(木は影を落とさないので、その近似)。
+                    albedo *= lerp(1.0, 0.55, forest * (1.0 - water) * (1.0 - smoothstep(0.1, 0.5, footprintM)));
+                    float3 downhill = materialNormal - up * dot(materialNormal, up);
+                    float horizontal = length(downhill);
+                    float macroSlope = degrees(asin(saturate(horizontal)));
+                    // 沢筋は 2 つの大きさ(約 16 m おきと約 64 m おき)。遠くでも、その距離で 1〜2 画素になる大きさの溝が残る。
+                    if (horizontal > 1e-4)
+                    {
+                        float steepness = smoothstep(12.0, 25.0, macroSlope) * (1.0 - smoothstep(50.0, 60.0, macroSlope)) * (1.0 - water);
+                        float gullyHeight, gullyShade;
+                        EarthGullies(localM, footprintM, downhill / horizontal, steepness, 128.0, gullyHeight, gullyShade);
+                        detailHeight += gullyHeight;
+                        albedo *= gullyShade;
+                        EarthGullies(localM, footprintM, downhill / horizontal, steepness, 512.0, gullyHeight, gullyShade);
+                        detailHeight += gullyHeight;
+                        albedo *= gullyShade;
+                    }
+                    // 岩の点: 草地では少なく、森林限界より上(砂利・岩肌)ほど多い。森の中は除く。
+                    float alpineRocks = smoothstep(EarthSnowlineMeters(degrees(asin(clamp(up.y, -1.0, 1.0)))) - 1400.0, EarthSnowlineMeters(degrees(asin(clamp(up.y, -1.0, 1.0)))) - 600.0, altitudeM);
+                    albedo *= EarthBoulderShade(localM, footprintM, sunTangent, (0.35 + 0.65 * alpineRocks) * (1.0 - forest) * (1.0 - water));
                     float3 groundNormal = EarthGroundBumpNormal(localM, normal, detailHeight * (1.0 - water));
                     day *= lerp(albedo, 1.0, water);
                     if (water > 0.001)
@@ -216,10 +267,21 @@ Shader "Omni/Earth/EarthTerrain"
                 float3 direct = irradiance * EarthSunTransmittance(litKm, sun);
                 // 雲の影。見えている雲と同じ関数で、太陽方向の雲の厚さから求めます(空からの光は弱めません)。
                 direct *= EarthCloudShadow(litKm, length(fwidth(positionKm)));
+                // 周りの地面が受ける太陽の光(照り返しの元)。山の影を掛ける前の値: 影の中の斜面にも、向かいの日なたの斜面からの照り返しが届く。
+                float3 surroundingDirect = direct;
+                // 山の影(地域の実在の標高をたどる)。
+                direct *= EarthRegionSunShadow(positionKm, sun);
                 // 空からの光(天空照度): 水平な面が空から受ける放射照度。
                 float3 skyIrradiance = irradiance * EarthSampleSkyIrradiance(up, sun);
+                // 空からの光は、面の向きで見える空の割合(上半分の空のうち、面の前にある分)を掛ける。岩(EarthRockPass.hlsl)と同じ式。
+                float skyView = 0.5 + 0.5 * dot(normal, up);
+                // 地面からの照り返し: 周りの地面が受けた太陽と空の光を、周りの地面の反射率で返す。面から見える地面の割合(1 − 空の割合)を掛ける。
+                // 周りの反射率は、この画素の材質の反射率で代える(雪の斜面の周りは雪、岩の周りは岩とみなす)。
+                // 無いと、影の中の雪の斜面が空の光(太陽の約 1/16)だけになり、ほぼ黒く見えた。岩は反射率 0.15 の固定(草地の中に置く物のため)。
+                float surroundingAlbedo = clamp(dot(day, float3(0.2126, 0.7152, 0.0722)), 0.04, 0.9);
+                float3 bounce = surroundingAlbedo * (surroundingDirect * saturate(dot(up, sun)) + skyIrradiance) * (1.0 - skyView);
                 // 拡散面: 反射率 ÷ π × 放射照度。
-                float3 color = day * (direct * nl + skyIrradiance) / PI;
+                float3 color = day * (direct * nl + skyIrradiance * skyView + bounce) / PI;
 
                 // 海: 波で荒れた水面の鏡面反射(GGX。粗さは、描いていない細かい波の傾きの広がり)と、空の映り込み(空の平均の明るさ × フレネル)。
                 if (water > 0.001)
