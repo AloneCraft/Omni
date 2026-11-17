@@ -1,5 +1,15 @@
 # Omni Verification
 
+## 利用者向けの比較シーン
+
+[Distance_FarSurfaceSeparation.unity](Examples/Distance_FarSurfaceSeparation.unity) を直接開き、Game View を見てください。標準 Unity、Omni 対数、CPU の見本を同じ視点で表示します。上段は 50 km 先の 472 m 離れた二面です。青い面の内側に奥の橙色が出るかを見ます。下段は 12 m 先の近距離の対照です。
+
+Scene View には Omni 対数用の面を表示します。標準用の面と CPU の見本を貼る板には、シーンを開いたときに Unity の Scene Visibility を設定します。Scene View も24ビット深度の Renderer を使います。開発環境の `capture-distance-aligned-sceneview` は、対数カメラの位置と向きに合わせ、Game View と同じ投影で Scene View を撮影します。
+
+標準と対数は、同じ URP Forward の 24 ビット深度を使います。Unity `6000.6.8f1` の Direct3D 12 で、標準側の上段に細い橙色の縞が出て、対数側の青い面の内側は CPU の見本と揃うことを確認しました。深度形式によって見え方が変わります。
+
+## 統合回帰の Hub
+
 `Hub.unity`は、Omniを導入したプロジェクトで描画、深度、尺度、VFX、ECS/BRG、Cameraの状態を同じ操作系で確認する入口です。
 
 ## 必要な環境

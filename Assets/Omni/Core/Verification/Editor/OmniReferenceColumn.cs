@@ -35,6 +35,20 @@ namespace Omni.Verification.Editor
         public static Camera Add(Camera source, Transform sceneRoot, string cameraName, Rect rect,
             List<OmniVerificationSceneControls.ColumnLabel> labels, float noteWidth, string extraDetail = null, string extraDetailEnglish = null)
         {
+            Camera camera = Create(source, sceneRoot, cameraName, rect);
+            var anchor = new GameObject("Reference label").transform;
+            anchor.SetParent(camera.transform, false);
+            anchor.localPosition = new Vector3(0f, -OmniVerificationSceneControls.ColumnLabelHeight - 2.2f, 1f);
+            string detail = string.IsNullOrEmpty(extraDetail) ? Detail : Detail + "\n" + extraDetail;
+            string detailEnglish = string.IsNullOrEmpty(extraDetailEnglish) ? DetailEnglish : DetailEnglish + "\n" + extraDetailEnglish;
+            labels.Add(new OmniVerificationSceneControls.ColumnLabel(Title, TitleEnglish, anchor, detail, detailEnglish)
+                { camera = camera, width = noteWidth, placement = OmniVerificationSceneControls.PlacementColumnTop });
+            return camera;
+        }
+
+        /// <summary>見本を描くカメラと表示面を作ります。列名は呼び出し元の画面が表示します。</summary>
+        internal static Camera Create(Camera source, Transform sceneRoot, string cameraName, Rect rect)
+        {
             var owner = new GameObject(cameraName + " Reference");
             owner.AddComponent<RadialSwitchExcludedCamera>();
             Camera camera = owner.AddComponent<Camera>();
@@ -72,13 +86,6 @@ namespace Omni.Verification.Editor
             view.SceneRoot = sceneRoot;
             view.Display = display;
 
-            var anchor = new GameObject("Reference label").transform;
-            anchor.SetParent(owner.transform, false);
-            anchor.localPosition = new Vector3(0f, -OmniVerificationSceneControls.ColumnLabelHeight - 2.2f, 1f);
-            string detail = string.IsNullOrEmpty(extraDetail) ? Detail : Detail + "\n" + extraDetail;
-            string detailEnglish = string.IsNullOrEmpty(extraDetailEnglish) ? DetailEnglish : DetailEnglish + "\n" + extraDetailEnglish;
-            labels.Add(new OmniVerificationSceneControls.ColumnLabel(Title, TitleEnglish, anchor, detail, detailEnglish)
-                { camera = camera, width = noteWidth, placement = OmniVerificationSceneControls.PlacementColumnTop });
             return camera;
         }
 

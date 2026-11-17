@@ -38,6 +38,8 @@ namespace Omni.Verification.Editor
             LightingMaterialRoot + "OmniRed.mat",
             LightingMaterialRoot + "OmniRough.mat",
             LightingMaterialRoot + "OmniVeryRough.mat",
+            DistanceComparisonSceneBuilder.Materials + "/BlueSurface.mat",
+            DistanceComparisonSceneBuilder.Materials + "/OrangeSurface.mat",
         };
 
         static RadialComparisonAssets()
@@ -92,7 +94,8 @@ namespace Omni.Verification.Editor
 
             return (path.StartsWith(ModuleMaterialRoot, StringComparison.Ordinal) &&
                     !path.StartsWith(ModuleUnsupportedMaterialRoot, StringComparison.Ordinal)) ||
-                path.StartsWith(LightingMaterialRoot, StringComparison.Ordinal);
+                path.StartsWith(LightingMaterialRoot, StringComparison.Ordinal) ||
+                path.StartsWith(DistanceComparisonSceneBuilder.Materials + "/", StringComparison.Ordinal);
         }
 
         /// <summary>比較の列の印、Lightingの検証のController、またはRadial版の候補のMaterialを持つSceneならtrueです。</summary>

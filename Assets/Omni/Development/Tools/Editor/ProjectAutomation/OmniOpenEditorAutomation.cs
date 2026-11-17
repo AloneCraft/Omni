@@ -1605,6 +1605,22 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "capture-distance-aligned-sceneview")
+            {
+                string summary = null;
+                StartEditorCoroutine(id, Omni.Verification.Editor.DistanceComparisonSceneBuilder.CaptureAlignedSceneView(text => summary = text),
+                    () => summary ?? "Aligned Scene View capture completed without a summary.");
+                return;
+            }
+
+            if (command == "capture-distance-comparison")
+            {
+                string summary = null;
+                StartEditorCoroutine(id, Omni.Verification.Editor.DistanceComparisonSceneBuilder.CaptureLoaded(text => summary = text),
+                    () => summary ?? "Distance comparison finished without a summary.");
+                return;
+            }
+
             // Omni の基礎を標準の Unity と並べて見せる Scene(Functions/Basics)を作る。"build-basics:<名前>" か "build-basics:all"。
             const string basicsBuildPrefix = "build-basics:";
             if (command.StartsWith(basicsBuildPrefix, StringComparison.Ordinal))
