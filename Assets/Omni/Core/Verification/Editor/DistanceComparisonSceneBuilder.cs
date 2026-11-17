@@ -3,6 +3,7 @@ using System.Collections;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -40,43 +41,31 @@ namespace Omni.Verification.Editor
         [MenuItem("Window/Omni Development/Build Distance Comparison")]
         private static void BuildFromMenu() => Debug.Log(Build());
 
-        internal static string Build()
+        /// <summary>開発用のメニューと Editor 自動化から、距離と共通シーンを再生成します。</summary>
+        public static string Build()
         {
             SceneSetup[] previous = RequireCleanEditMode();
             if (!ScenePath.StartsWith("Assets/", StringComparison.Ordinal))
                 throw new InvalidOperationException("書き込みできる Omni の開発プロジェクトで再生成してください。");
 
-            string guid = AssetDatabase.AssetPathToGUID(ScenePath);
             try
             {
-                D05.EnsureFolder(Path.GetDirectoryName(ScenePath)?.Replace('\\', '/'));
+                BuildSharedCameras();
                 Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 var comparison = new Comparison();
                 comparison.SetFar(Distance, Gap);
-                UniversalRenderPipelineAsset pipeline = CreatePipeline();
-                Camera reference = OmniReferenceColumn.Create(comparison.Radial, comparison.RadialRoot, "Distance", new Rect(0, 0, 1, 1));
-
-                var owner = new GameObject("Distance comparison");
-                var display = owner.AddComponent<Camera>();
-                display.cullingMask = 0;
-                display.clearFlags = CameraClearFlags.SolidColor;
-                display.backgroundColor = comparison.Standard.backgroundColor;
-                display.allowHDR = false;
-                display.allowMSAA = false;
-                display.depth = 10;
-                owner.AddComponent<RadialSwitchExcludedCamera>();
-                owner.AddComponent<OmniVerificationPipelineScope>().Configure(pipeline);
-                var document = owner.AddComponent<UIDocument>();
-                document.panelSettings = AssetDatabase.LoadAssetAtPath<PanelSettings>(RenderingRegressionSceneBuilder.PanelSettingsPath);
-                if (document.panelSettings == null) throw new InvalidOperationException("比較画面の PanelSettings が見つかりません。");
-                owner.AddComponent<DistanceComparisonPresentation>().Configure(comparison.Standard, comparison.Radial,
-                    reference.GetComponent<OmniReferenceView>(), pipeline,
+                var owner = new GameObject("Comparison Sample", typeof(LogicalTransform));
+                var viewpoint = D05.CreateLogical(owner.transform, "Initial Viewpoint");
+                SceneAsset cameras = AssetDatabase.LoadAssetAtPath<SceneAsset>(OmniComparisonSceneLoader.SharedCameraPath);
+                owner.AddComponent<OmniComparisonSample>().Configure(comparison.StandardRoot, comparison.RadialRoot, viewpoint,
+                    new[] { new OmniComparisonSample.SharedScene(cameras) },
+                    "Which surface stays in front at a distance?", "遠くでも、手前の面は手前に見える？",
+                    "Look for green inside the upper blue surface. The lower pair is the near-distance control.",
+                    "上段の青い面に奥の緑が出るか見てください。下段は近距離の対照です。",
                     "Upper: 50 km, 472 m apart. Lower: 12 m, 19 cm apart.",
                     "上：50 km先・面間隔472 m　下：12 m先・面間隔19 cm");
 
-                if (!EditorSceneManager.SaveScene(scene, ScenePath)) throw new IOException("シーンを保存できません: " + ScenePath);
-                if (!string.IsNullOrEmpty(guid) && guid != AssetDatabase.AssetPathToGUID(ScenePath))
-                    throw new IOException("シーンを再生成したときに GUID が変わりました: " + ScenePath);
+                SaveScene(scene, ScenePath);
                 AssetDatabase.SaveAssets();
             }
             finally
@@ -84,6 +73,52 @@ namespace Omni.Verification.Editor
                 if (previous.Length != 0) EditorSceneManager.RestoreSceneManagerSetup(previous);
             }
             return ScenePath;
+        }
+
+        private static void BuildSharedCameras()
+        {
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var owner = new GameObject("Three-column comparison");
+            Camera standard = CreateCamera(owner.transform, StandardCamera, StandardLayer);
+            standard.gameObject.AddComponent<RadialSwitchExcludedCamera>();
+            standard.gameObject.SetActive(false);
+            Camera logarithmic = CreateCamera(null, RadialCameraName, RadialLayer);
+            logarithmic.gameObject.AddComponent<RadialSwitchExcludedCamera>();
+            logarithmic.gameObject.AddComponent<LogicalTransform>();
+            // 非アクティブなカメラも Omni の基準カメラ候補に列挙されるため、ひな型のドライバも止めます。
+            logarithmic.gameObject.AddComponent<RadialCamera>().enabled = false;
+            logarithmic.gameObject.SetActive(false);
+
+            Camera reference = OmniReferenceColumn.Create(null, null, "CPU", new Rect(0, 0, 1, 1));
+            reference.transform.SetParent(owner.transform, false);
+            reference.enabled = false;
+            var view = reference.GetComponent<OmniReferenceView>();
+            view.enabled = false;
+
+            var display = owner.AddComponent<Camera>();
+            display.enabled = false;
+            display.cullingMask = 0;
+            display.clearFlags = CameraClearFlags.SolidColor;
+            display.backgroundColor = standard.backgroundColor;
+            display.allowHDR = false;
+            display.allowMSAA = false;
+            display.depth = 10;
+            owner.AddComponent<RadialSwitchExcludedCamera>();
+            var document = owner.AddComponent<UIDocument>();
+            document.enabled = false;
+            document.panelSettings = AssetDatabase.LoadAssetAtPath<PanelSettings>(RenderingRegressionSceneBuilder.PanelSettingsPath);
+            if (document.panelSettings == null) throw new InvalidOperationException("比較画面の PanelSettings が見つかりません。");
+            owner.AddComponent<DistanceComparisonPresentation>().Configure(standard, logarithmic, display, view, CreatePipeline());
+            SaveScene(scene, OmniComparisonSceneLoader.SharedCameraPath);
+        }
+
+        private static void SaveScene(Scene scene, string path)
+        {
+            D05.EnsureFolder(Path.GetDirectoryName(path)?.Replace('\\', '/'));
+            string guid = AssetDatabase.AssetPathToGUID(path);
+            if (!EditorSceneManager.SaveScene(scene, path)) throw new IOException("シーンを保存できません: " + path);
+            if (!string.IsNullOrEmpty(guid) && guid != AssetDatabase.AssetPathToGUID(path))
+                throw new IOException("シーンを再生成したときに GUID が変わりました: " + path);
         }
 
         /// <summary>GPU を有効にした Unity バッチでシーンを再生成し、保存済みシーンを撮り直します。</summary>
@@ -139,7 +174,8 @@ namespace Omni.Verification.Editor
             using (RadialComparisonScope.Apply(scene))
             {
                 yield return OmniVerificationEditorRoutine.Frames(8);
-                var presentation = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<DistanceComparisonPresentation>()).Single();
+                var presentation = OmniComparisonSceneLoader.GetPresentation(scene) ??
+                    throw new InvalidOperationException("3Cameras の比較が接続されていません。");
                 Camera standard = presentation.StandardCamera;
                 Camera radial = presentation.LogarithmicCamera;
                 OmniReferenceView view = presentation.ReferenceView;
@@ -161,7 +197,7 @@ namespace Omni.Verification.Editor
                 SaveStrip(directory, standardPixels, radialPixels, referencePixels);
                 yield return RecordDepthProjections(directory, standard, radial);
                 CheckPixels(directory, standardPixels, radialPixels, referencePixels, view.LastImage.HitPixels);
-                if (!Application.isPlaying) yield return CapturePanel(scene, directory);
+                if (!Application.isPlaying) yield return CaptureGameView(directory);
             }
 
             done("Distance comparison captured: " + directory);
@@ -216,27 +252,23 @@ namespace Omni.Verification.Editor
             File.WriteAllLines(Path.Combine(directory, "depth-projections.txt"), new[] { standardProjection, radialProjection, sceneProjection });
         }
 
-        private static IEnumerator CapturePanel(Scene scene, string directory)
+        private static IEnumerator CaptureGameView(string directory)
         {
-            UIDocument document = scene.GetRootGameObjects().Select(root => root.GetComponent<UIDocument>()).Single(value => value != null);
-            PanelSettings original = document.panelSettings;
-            var preview = Object.Instantiate(original);
-            var target = new RenderTexture(1440, 900, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-            try
+            Type type = typeof(EditorWindow).Assembly.GetType("UnityEditor.GameView");
+            FieldInfo textureField = type?.GetField("m_RenderTexture", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (textureField == null) yield break;
+            foreach (EditorWindow view in Resources.FindObjectsOfTypeAll(type).OfType<EditorWindow>())
             {
-                target.Create();
-                preview.targetTexture = target;
-                document.panelSettings = preview;
-                yield return OmniVerificationEditorRoutine.Frames(8);
-                Color32[] pixels = Read(target, out byte[] png);
-                if (pixels.Count(IsBlue) > 1000 && pixels.Count(IsOrange) > 1000)
-                    File.WriteAllBytes(Path.Combine(directory, "comparison-ui.png"), png);
-            }
-            finally
-            {
-                document.panelSettings = original;
-                Object.DestroyImmediate(preview);
-                Object.DestroyImmediate(target);
+                for (int frame = 0; frame < 8; frame++)
+                {
+                    view.Repaint();
+                    yield return OmniVerificationEditorRoutine.Frames(1);
+                    if (textureField.GetValue(view) is not RenderTexture target || !target.IsCreated()) continue;
+                    Color32[] pixels = Read(target, out byte[] png, flipVertically: SystemInfo.graphicsUVStartsAtTop);
+                    if (pixels.Count(IsBlue) <= 1000 || pixels.Count(IsGreen) <= 1000) continue;
+                    File.WriteAllBytes(Path.Combine(directory, "game-view.png"), png);
+                    yield break;
+                }
             }
         }
 
@@ -269,9 +301,13 @@ namespace Omni.Verification.Editor
             SceneView view = SceneView.lastActiveSceneView;
             if (scene.path != ScenePath || view == null || view.camera == null)
                 throw new InvalidOperationException("距離比較シーンと Scene View を開いてください。");
-            Camera source = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<DistanceComparisonPresentation>())
-                .Single().LogarithmicCamera;
+            for (int frame = 0; frame < 12 && OmniComparisonSceneLoader.GetPresentation(scene) == null; frame++)
+                yield return null;
+            Camera source = OmniComparisonSceneLoader.GetPresentation(scene)?.LogarithmicCamera;
+            if (source == null) throw new InvalidOperationException("3Cameras の比較が接続されていません。");
             Camera editorCamera = view.camera;
+            var viewState = Omni.Editor.State.OmniViewStateRegistry.GetOrCreate(view);
+            Camera selected = viewState.WarpCameraOverride;
             Matrix4x4 gameProjection = default;
             Quaternion gameRotation = source.transform.rotation;
             var gamePosition = source.GetComponent<LogicalTransform>().LocalPosition;
@@ -314,7 +350,7 @@ namespace Omni.Verification.Editor
                         using var pipelineData = new SerializedObject(pipeline);
                         int defaultIndex = pipelineData.FindProperty("m_DefaultRendererIndex").intValue;
                         var renderer = (UniversalRendererData)pipeline.rendererDataList[defaultIndex];
-                        evidence = FormattableString.Invariant($"game-eye={gamePosition}\nscene-eye={eye}\ngame-angle={gameRotation}\nangle-error={Quaternion.Angle(camera.transform.rotation, gameRotation):R}\nvertical-fov={fov:R}\nprojection-near={clip.zNear:R}\nprojection-far={clip.zFar:R}\nprojection={gameProjection}\nscene-renderer-depth={renderer.depthAttachmentFormat}\nsame-projection={camera.projectionMatrix == gameProjection}\n");
+                        evidence = FormattableString.Invariant($"game-eye={gamePosition}\nscene-eye={eye}\ngame-angle={gameRotation}\nangle-error={Quaternion.Angle(camera.transform.rotation, gameRotation):R}\nvertical-fov={fov:R}\nprojection-near={clip.zNear:R}\nprojection-far={clip.zFar:R}\nprevious-source-scene={selected?.gameObject.scene.path}\nsource-scene={viewState.WarpCameraOverride?.gameObject.scene.path}\northographic={camera.orthographic}\nprojection={gameProjection}\nscene-renderer-depth={renderer.depthAttachmentFormat}\nsame-projection={camera.projectionMatrix == gameProjection}\n");
                     }
                 }
             }
@@ -329,6 +365,7 @@ namespace Omni.Verification.Editor
                 camera.targetTexture = originalTarget;
             }
 
+            viewState.WarpCameraOverride = source;
             Omni.Editor.Diagnostics.OmniSceneViewVerification.RequestViewSyncToRadialSourceForVerification();
             yield return OmniVerificationEditorRoutine.Frames(6);
             Matrix4x4 original = editorCamera.projectionMatrix;
@@ -392,7 +429,7 @@ namespace Omni.Verification.Editor
             return result;
         }
 
-        private static Color32[] Read(RenderTexture target, out byte[] png)
+        private static Color32[] Read(RenderTexture target, out byte[] png, bool flipVertically = false)
         {
             var pixels = new Texture2D(target.width, target.height, TextureFormat.RGBA32, false);
             RenderTexture previous = RenderTexture.active;
@@ -401,8 +438,20 @@ namespace Omni.Verification.Editor
                 RenderTexture.active = target;
                 pixels.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
                 pixels.Apply(false, false);
+                Color32[] colors = pixels.GetPixels32();
+                if (flipVertically)
+                {
+                    for (int y = 0; y < target.height / 2; y++)
+                    {
+                        int top = y * target.width;
+                        int bottom = (target.height - y - 1) * target.width;
+                        for (int x = 0; x < target.width; x++)
+                            (colors[top + x], colors[bottom + x]) = (colors[bottom + x], colors[top + x]);
+                    }
+                    pixels.SetPixels32(colors);
+                }
                 png = pixels.EncodeToPNG();
-                return pixels.GetPixels32();
+                return colors;
             }
             finally
             {
@@ -432,11 +481,11 @@ namespace Omni.Verification.Editor
         }
 
         private static bool IsBlue(Color32 color) => color.b > 130 && color.b > color.r * 1.4f;
-        private static bool IsOrange(Color32 color) => color.r > 130 && color.r > color.b * 1.4f;
+        private static bool IsGreen(Color32 color) => color.g > 110 && color.g > color.r * 1.4f && color.g > color.b * 1.4f;
 
         private static void CheckPixels(string directory, Color32[] standard, Color32[] radial, Color32[] cpu, int hitPixels)
         {
-            int farCount = 0, farStandardOrange = 0, farRadialBlue = 0, farStandardBlue = 0;
+            int farCount = 0, farStandardGreen = 0, farRadialBlue = 0, farStandardBlue = 0;
             int nearCount = 0, nearStandardBlue = 0, nearRadialBlue = 0;
             for (int y = 2; y < Height - 2; y++)
             for (int x = 2; x < Width - 2; x++)
@@ -454,20 +503,20 @@ namespace Omni.Verification.Editor
                 else
                 {
                     farCount++;
-                    if (IsOrange(standard[index])) farStandardOrange++;
+                    if (IsGreen(standard[index])) farStandardGreen++;
                     if (IsBlue(standard[index])) farStandardBlue++;
                     if (IsBlue(radial[index])) farRadialBlue++;
                 }
             }
 
             bool passed = hitPixels > 1000 && farCount > 1000 && nearCount > 1000 &&
-                farStandardBlue > farCount * .75 && farStandardOrange > farCount * .01 && farStandardOrange < farCount * .20 &&
+                farStandardBlue > farCount * .75 && farStandardGreen > farCount * .01 && farStandardGreen < farCount * .20 &&
                 farRadialBlue > farCount * .995 && nearStandardBlue > nearCount * .995 && nearRadialBlue > nearCount * .995 &&
                 IsRearVisible(standard) && IsRearVisible(radial) && IsRearVisible(cpu);
             string report =
                 $"passed={passed}\nunity={Application.unityVersion}\napi={SystemInfo.graphicsDeviceType}\ndevice={SystemInfo.graphicsDeviceName}\n" +
                 $"depth={DistanceComparisonPresentation.DepthFormat}\ndistance-m={Distance}\ngap-m={Gap}\n" +
-                $"cpu-hit-pixels={hitPixels}\nfar-sample={farCount}\nfar-standard-blue={farStandardBlue}\nfar-standard-orange={farStandardOrange}\nfar-radial-blue={farRadialBlue}\n" +
+                $"cpu-hit-pixels={hitPixels}\nfar-sample={farCount}\nfar-standard-blue={farStandardBlue}\nfar-standard-green={farStandardGreen}\nfar-radial-blue={farRadialBlue}\n" +
                 $"near-sample={nearCount}\nnear-standard-blue={nearStandardBlue}\nnear-radial-blue={nearRadialBlue}\n" +
                 $"far-rear-visible: standard={IsRearVisible(standard)}, logarithmic={IsRearVisible(radial)}, cpu={IsRearVisible(cpu)}";
             File.WriteAllText(Path.Combine(directory, "result.txt"), report);
@@ -478,14 +527,32 @@ namespace Omni.Verification.Editor
         {
             int count = 0;
             for (int index = pixels.Length / 2; index < pixels.Length; index++)
-                if (IsOrange(pixels[index])) count++;
+                if (IsGreen(pixels[index])) count++;
             return count > 1000;
+        }
+
+        private static Camera CreateCamera(Transform parent, string name, int layer)
+        {
+            var owner = new GameObject(name);
+            owner.transform.SetParent(parent, false);
+            var camera = owner.AddComponent<Camera>();
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color(.024f, .033f, .052f);
+            camera.cullingMask = 1 << layer;
+            camera.fieldOfView = 45;
+            camera.nearClipPlane = Near;
+            camera.farClipPlane = Far;
+            camera.allowHDR = false;
+            camera.allowMSAA = false;
+            var data = camera.GetUniversalAdditionalCameraData();
+            data.renderPostProcessing = false;
+            data.renderShadows = false;
+            return camera;
         }
 
         private sealed class Comparison
         {
-            public readonly Camera Standard;
-            public readonly Camera Radial;
+            public readonly Transform StandardRoot;
             public readonly Transform RadialRoot;
             private readonly Pair m_Front;
             private readonly Pair m_Back;
@@ -496,30 +563,30 @@ namespace Omni.Verification.Editor
                 Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
                 if (shader == null) throw new InvalidOperationException("URP Unlit が見つかりません。");
                 Material blue = D05.SaveMaterial(Materials, "BlueSurface", shader, new Color(.04f, .30f, .85f), null, Vector2.one);
-                Material orange = D05.SaveMaterial(Materials, "OrangeSurface", shader, new Color(.91f, .32f, .04f), null, Vector2.one);
-                // 同じ深度に量子化されたときの結果が、描画順の偶然に依存しないよう両列で揃える。
+                string oldRear = Materials + "/OrangeSurface.mat";
+                string newRear = Materials + "/GreenSurface.mat";
+                if (AssetDatabase.LoadAssetAtPath<Material>(oldRear) != null &&
+                    AssetDatabase.LoadAssetAtPath<Material>(newRear) == null)
+                {
+                    string error = AssetDatabase.MoveAsset(oldRear, newRear);
+                    if (!string.IsNullOrEmpty(error)) throw new IOException(error);
+                }
+                Material green = D05.SaveMaterial(Materials, "GreenSurface", shader, new Color(.06f, .65f, .12f), null, Vector2.one);
                 // URP がインポート時に Queue を作り直すので、元の Offset にも反映します。
-                orange.SetFloat("_QueueOffset", 1);
-                orange.renderQueue = (int)RenderQueue.Geometry + 1;
-                EditorUtility.SetDirty(orange);
+                green.SetFloat("_QueueOffset", 1);
+                green.renderQueue = (int)RenderQueue.Geometry + 1;
+                EditorUtility.SetDirty(green);
 
-                var standardRoot = new GameObject("Standard Unity").transform;
-                standardRoot.gameObject.AddComponent<RadialComparisonColumn>().Configure(RadialComparisonColumn.ColumnKind.Urp);
+                StandardRoot = new GameObject("Standard Unity").transform;
+                StandardRoot.gameObject.AddComponent<RadialComparisonColumn>().Configure(RadialComparisonColumn.ColumnKind.Urp);
                 RadialRoot = new GameObject("Omni logarithmic", typeof(LogicalTransform)).transform;
                 RadialRoot.gameObject.AddComponent<RadialComparisonColumn>().Configure(RadialComparisonColumn.ColumnKind.RadialLog);
-                Standard = CreateCamera(standardRoot, StandardCamera, StandardLayer);
-                Standard.gameObject.AddComponent<RadialSwitchExcludedCamera>();
-                Radial = CreateCamera(RadialRoot, RadialCameraName, RadialLayer);
-                Radial.gameObject.AddComponent<LogicalTransform>();
-                var radial = Radial.gameObject.AddComponent<RadialCamera>();
-                radial.nearClip = L.ScalarField.FromString("0.3");
-                radial.farClip = D05.ParseScalar("200000");
 
                 Mesh mesh = CreateSurfaceMesh();
-                m_Front = new Pair("Far front surface", standardRoot, RadialRoot, mesh, blue);
-                m_Back = new Pair("Far rear surface", standardRoot, RadialRoot, mesh, orange);
-                new Pair("Near front surface", standardRoot, RadialRoot, mesh, blue).Place(12, 0, -.14, .28, .19);
-                new Pair("Near rear surface", standardRoot, RadialRoot, mesh, orange).Place(12, .19, -.14, .34, .23);
+                m_Front = new Pair("Far front surface", StandardRoot, RadialRoot, mesh, blue);
+                m_Back = new Pair("Far rear surface", StandardRoot, RadialRoot, mesh, green);
+                new Pair("Near front surface", StandardRoot, RadialRoot, mesh, blue).Place(12, 0, -.14, .28, .19);
+                new Pair("Near rear surface", StandardRoot, RadialRoot, mesh, green).Place(12, .19, -.14, .34, .23);
                 AssetDatabase.SaveAssets();
             }
 
@@ -528,25 +595,6 @@ namespace Omni.Verification.Editor
                 m_Front.Place(distance, 0, .15, .32, .20);
                 m_Back.Place(distance, gap, .15, .38, .25);
                 RadialGlobalRenderSystem.MarkDirty();
-            }
-
-            private static Camera CreateCamera(Transform parent, string name, int layer)
-            {
-                var owner = new GameObject(name);
-                owner.transform.SetParent(parent, false);
-                var camera = owner.AddComponent<Camera>();
-                camera.clearFlags = CameraClearFlags.SolidColor;
-                camera.backgroundColor = new Color(.024f, .033f, .052f);
-                camera.cullingMask = 1 << layer;
-                camera.fieldOfView = 45;
-                camera.nearClipPlane = Near;
-                camera.farClipPlane = Far;
-                camera.allowHDR = false;
-                camera.allowMSAA = false;
-                var data = camera.GetUniversalAdditionalCameraData();
-                data.renderPostProcessing = false;
-                data.renderShadows = false;
-                return camera;
             }
 
             private static Mesh CreateSurfaceMesh()

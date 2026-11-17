@@ -2,11 +2,13 @@
 
 ## 利用者向けの比較シーン
 
-[Distance_FarSurfaceSeparation.unity](Examples/Distance_FarSurfaceSeparation.unity) を直接開き、Game View を見てください。標準 Unity、Omni 対数、CPU の見本を同じ視点で表示します。上段は 50 km 先の 472 m 離れた二面です。青い面の内側に奥の橙色が出るかを見ます。下段は 12 m 先の近距離の対照です。
+[Distance_FarSurfaceSeparation.unity](Examples/Distance_FarSurfaceSeparation.unity) を Project ウィンドウでダブルクリックすると、[3Cameras.unity](SharedScenes/3Cameras.unity) が追加で開きます。Play 前の Game View に標準 Unity、Omni 対数、CPU の見本を同じ視点で表示します。上段は 50 km 先の 472 m 離れた二面です。青い面の内側に奥の緑が出るかを見ます。下段は 12 m 先の近距離の対照です。
 
-Scene View には Omni 対数用の面を表示します。標準用の面と CPU の見本を貼る板には、シーンを開いたときに Unity の Scene Visibility を設定します。Scene View も24ビット深度の Renderer を使います。開発環境の `capture-distance-aligned-sceneview` は、対数カメラの位置と向きに合わせ、Game View と同じ投影で Scene View を撮影します。
+必要なシーンはサンプルの `Comparison Sample` を選び、Inspector の `Omni Comparison Sample > 共通シーン` で指定できます。開いている共通シーンは再利用します。依存が欠けているときは Console にサンプル名と不足しているアセット名を表示します。
 
-標準と対数は、同じ URP Forward の 24 ビット深度を使います。Unity `6000.6.8f1` の Direct3D 12 で、標準側の上段に細い橙色の縞が出て、対数側の青い面の内側は CPU の見本と揃うことを確認しました。深度形式によって見え方が変わります。
+Scene View には Omni 対数用の面を表示します。対数カメラを選び「位置を同期」と「向きを合わせる」を使うと、位置、向き、縦画角、Near/Far を比較に使う実カメラに揃えます。Scene View も24ビット深度の Renderer を使います。
+
+標準と対数は、同じ URP Forward の 24 ビット深度を使います。Unity `6000.6.8f1` の Direct3D 12 では、標準側の上段に奥の色の細い縞が出ます。対数側は青い面の前後関係が CPU の見本と揃います。深度形式によって見え方が変わります。
 
 ## 統合回帰の Hub
 

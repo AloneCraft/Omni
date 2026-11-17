@@ -61,7 +61,11 @@ namespace Omni.Editor.SceneViewRadial
                 return RadialWarpSource.None;
             }
 
-            if (!state.ExploreFromSceneView)
+            // 距離サンプルの位置追従時は、比較列と同じカーブを使います。探索用アンカーは
+            // Scene View 独自の Near から倍率を作るため、視点が同じでも深度範囲が変わります。
+            bool followsComparison = state.FollowSourceCamera &&
+                Omni.Logical.WarpCameraSelection.IsTransientComparisonCamera(selectedDriver.GetComponent<Camera>());
+            if (!state.ExploreFromSceneView || followsComparison)
             {
                 // 基準カメラの RadialCamera を返します。Scene View比較ではRadial Shadingの
                 // 実物URP Rendererを表示するため、RenderSystem側でObserverカリングをfail-open

@@ -303,7 +303,10 @@ namespace Omni.Editor.Manager
             {
                 foreach (RadialCamera radial in root.GetComponentsInChildren<RadialCamera>(true))
                 {
-                    if ((radial.hideFlags & HideFlags.DontSaveInEditor) != 0)
+                    // 自動付与はコンポーネントだけを保存対象外にします。比較シーンなどが所有する
+                    // 一時 GameObject のドライバにも、このフラグが継承されるため区別します。
+                    if ((radial.hideFlags & HideFlags.DontSaveInEditor) != 0 &&
+                        (radial.gameObject.hideFlags & HideFlags.DontSaveInEditor) == 0)
                     {
                         Object.DestroyImmediate(radial);
                     }

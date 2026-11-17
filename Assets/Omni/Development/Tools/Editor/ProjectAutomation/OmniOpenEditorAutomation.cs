@@ -1605,6 +1605,12 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "build-distance-comparison")
+            {
+                WriteResponse(id, true, Omni.Verification.Editor.DistanceComparisonSceneBuilder.Build());
+                return;
+            }
+
             if (command == "capture-distance-aligned-sceneview")
             {
                 string summary = null;

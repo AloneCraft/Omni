@@ -7,7 +7,7 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: OrangeSurface
+  m_Name: GreenSurface
   m_Shader: {fileID: 4800000, guid: 650dd9526735d5b46b79224bc6e94025, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
@@ -52,8 +52,8 @@ Material:
     - _XRMotionVectorsPass: 1
     - _ZWrite: 1
     m_Colors:
-    - _BaseColor: {r: 0.91, g: 0.32, b: 0.04, a: 1}
-    - _Color: {r: 0.91, g: 0.31999996, b: 0.04, a: 1}
+    - _BaseColor: {r: 0.06, g: 0.65, b: 0.12, a: 1}
+    - _Color: {r: 0.059999965, g: 0.65, b: 0.11999995, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
 --- !u!114 &1516873944074807810

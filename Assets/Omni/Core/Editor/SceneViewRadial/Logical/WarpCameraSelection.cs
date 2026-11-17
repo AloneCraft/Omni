@@ -29,6 +29,12 @@ namespace Omni.Logical
 
         private static readonly List<Camera> s_Candidates = new();
         private static readonly List<RadialCamera> s_Drivers = new();
+        private static Camera s_TransientComparisonCamera;
+
+        /// <summary>利用者向け比較で接続中の実カメラを、保存対象外のまま Scene View で選べるようにします。</summary>
+        internal static void SetTransientComparisonCamera(Camera camera) => s_TransientComparisonCamera = camera;
+
+        internal static bool IsTransientComparisonCamera(Camera camera) => camera != null && camera == s_TransientComparisonCamera;
 
         /// <summary>指定したScene Viewが設定元として選択した実カメラを返します。</summary>
         /// <returns>有効な設定元カメラ。未選択または失効時は<c>null</c>。</returns>
@@ -52,7 +58,8 @@ namespace Omni.Logical
             if (camera == null || EditorUtility.IsPersistent(camera) ||
                 !camera.gameObject.scene.IsValid() || !camera.gameObject.scene.isLoaded ||
                 EditorSceneManager.IsPreviewScene(camera.gameObject.scene) ||
-                (camera.hideFlags & (HideFlags.HideAndDontSave | HideFlags.DontSave)) != 0)
+                (camera != s_TransientComparisonCamera &&
+                 (camera.hideFlags & (HideFlags.HideAndDontSave | HideFlags.DontSave)) != 0))
             {
                 return false;
             }
@@ -110,6 +117,8 @@ namespace Omni.Logical
                 }
             }
             s_Drivers.Clear();
+            if (IsSelectableWarpCamera(s_TransientComparisonCamera) && !s_Candidates.Contains(s_TransientComparisonCamera))
+                s_Candidates.Add(s_TransientComparisonCamera);
             SortByInitialSelectionOrder(s_Candidates);
             for (int i = 0; i < s_Candidates.Count; i++)
             {

@@ -2612,13 +2612,18 @@ namespace Omni.Logical
             // Observer/比較モードは基準カメラのNear/Farを使うため下の同期は行いませんが、
             // Scene View自身のcameraDistanceを青天井にしてよい理由にはなりません。
             bool useVirtualViewport = UsesVirtualViewport(viewState);
-            if (useVirtualViewport && !viewState.ExploreFromSceneView)
+            Camera comparison = WarpCameraSelection.Resolve(viewState);
+            bool compareProjection = WarpCameraSelection.IsTransientComparisonCamera(comparison) &&
+                (viewState.FollowSourceCamera || !viewState.ExploreFromSceneView);
+            if (!compareProjection && useVirtualViewport && !viewState.ExploreFromSceneView)
             {
                 ClampCameraDistance(sceneView);
                 return;
             }
 
-            (float near, float far) = useVirtualViewport
+            (float near, float far) = compareProjection
+                ? (comparison.nearClipPlane, comparison.farClipPlane)
+                : useVirtualViewport
                 ? (RadialFixedCameraNearClip, RadialFixedCameraFarClip)
                 : (OmniEditorSettings.instance.StandardSceneViewNearClip,
                    OmniEditorSettings.instance.StandardSceneViewFarClip);

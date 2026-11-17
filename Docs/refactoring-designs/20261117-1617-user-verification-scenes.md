@@ -88,6 +88,14 @@ Omni の利用者が、距離・巨大な物体・微小な物体で得られる
 
 ## 距離シーンの実装と確認
 
+### 共通シーン構成（2026-11-17 合意）
+
+距離シーンで共通シーンの Additive 読み込みを先に確認する。Project ウィンドウで開くサンプルは `Verification/Examples` の直下に置き、比較対象・初期視点・見るポイント・共通シーン一覧を保存する。`Verification/SharedScenes/3Cameras.unity` が3列の表示、カメラ同期、CPU の見本を受け持つ。CPU の相対座標計算に合わせ、標準・対数カメラは接続中だけ各対象ルートの下に置く。
+
+依存をすべて開いてから比較を表示する。切り替え時は前の表示を解除し、自動で開いた未使用かつ未変更のシーンだけを閉じる。まず距離の緑の奥面、Scene View の橙色の選択輪郭、Edit Mode・Editor Play、検証用の4シーン構成を確認する。
+
+### 共通化前の深度条件
+
 - [距離シーン](../../Assets/Omni/Core/Verification/Examples/Distance_FarSurfaceSeparation.unity) は上段を 50 km・面間隔 472 m、下段を 12 m・面間隔 19 cm とした。両カメラは Near 0.3 m、Far 200 km、同じ URP Forward の 24 ビット固定小数点深度。奥の橙色の面を少し大きく作り、両面の存在と重なっている領域の前後を見分けられるようにした。深度値が等しくなったときの比較を再現できるよう、橙色の面は両経路で青い面の直後に描く。
 - Unity `6000.6.8f1`、URP `17.6.0`、Direct3D 12 で、GPU の二列と CPU 参照列を撮影した。遠方の CPU 青領域の内側で、標準の 20,619 画素中 1,299 画素（6.3%）に橙色が現れ、対数は全画素が青だった。近距離の対照は、標準と対数の両方が 16,951 画素すべてで青だった。
 - [生成と撮影](../../Assets/Omni/Core/Verification/Editor/DistanceComparisonSceneBuilder.cs) は `Omni.Verification.Editor.DistanceComparisonSceneBuilder.BuildAndCaptureBatch`。GPU を有効にした Editor で実行すると `Logs/DistanceComparison/Capture-<UTC時刻>/` に画面、各列、測定結果を保存する。上記の数値は両経路を 24 ビット深度に揃えた条件で得た。

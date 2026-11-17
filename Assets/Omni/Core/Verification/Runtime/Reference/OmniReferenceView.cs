@@ -49,6 +49,30 @@ namespace Omni.Verification.Reference
         private bool m_JobFull, m_ShownFull;
         private static int s_SceneVersion;
 
+        /// <summary>共通シーンの参照列を接続し、以前のサンプルの描画を切り離します。</summary>
+        internal void Bind(Camera source, Transform sceneRoot)
+        {
+            m_Source = source;
+            m_SceneRoot = sceneRoot;
+            if (m_Job != null)
+            {
+                // ワーカーは取得済みのデータだけを使います。完了しても旧サンプルの画像を貼りません。
+                _ = m_Job.ContinueWith(job => Debug.LogException(job.Exception),
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
+                m_Job = null;
+            }
+            m_ShownKey = null;
+            LastImage = null;
+            LastNotes = string.Empty;
+            if (m_Display != null) m_Display.SetPropertyBlock(null);
+            if (m_Texture != null)
+            {
+                if (Application.isPlaying) Destroy(m_Texture);
+                else DestroyImmediate(m_Texture);
+                m_Texture = null;
+            }
+        }
+
         private void OnEnable()
         {
 #if UNITY_EDITOR
@@ -141,7 +165,8 @@ namespace Omni.Verification.Reference
         private string Key(int width, int height)
         {
             var key = new StringBuilder();
-            key.Append(width).Append('x').Append(height).Append('|').Append(s_SceneVersion).Append('|').Append(m_Source.fieldOfView.ToString("R"));
+            key.Append(width).Append('x').Append(height).Append('|').Append(s_SceneVersion).Append('|').Append(m_Source.fieldOfView.ToString("R"))
+                .Append('|').Append(m_Source.nearClipPlane.ToString("R")).Append('|').Append(m_Source.farClipPlane.ToString("R"));
             if (OmniReferenceScene.TryLevels(m_Source.transform, m_SceneRoot, out DLevel[] levels))
             {
                 foreach (DLevel level in levels)

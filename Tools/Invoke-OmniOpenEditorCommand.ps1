@@ -11,6 +11,7 @@ param(
             'begin-external-edit-batch',
             'diagnostic-force-script-compilation',
             'build-log-depth-verification',
+            'build-distance-comparison',
             'capture-distance-comparison',
             'capture-distance-aligned-sceneview',
             'build-long-triangle-depth',
