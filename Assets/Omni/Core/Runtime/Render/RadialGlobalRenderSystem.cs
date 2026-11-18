@@ -5024,7 +5024,8 @@ namespace Omni
             if (!Application.isPlaying)
                 return;
 
-            if (renderer == null || s_RuntimeOriginalMaterials.ContainsKey(renderer))
+            if (renderer == null || OmniNearPatchSystem.IsPatchRenderer(renderer) ||
+                s_RuntimeOriginalMaterials.ContainsKey(renderer))
                 return;
 
             Material[] originals = renderer.sharedMaterials;
@@ -5102,28 +5103,40 @@ namespace Omni
             WriteMaterialParametersForCachedInstances(s_RuntimeMaterialInstanceCache, in parameters);
             WriteMaterialParametersForCachedInstances(
                 s_RuntimeIdentityMaterialInstanceCache, in identityParameters);
+            // Near Patch のスロットは既にパッチが単独所有する描画用複製。
+            if (Application.isPlaying && OmniNearPatchSystem.Count != 0)
+            {
+                foreach (Renderer renderer in OmniNearPatchSystem.Renderers)
+                {
+                    renderer.GetSharedMaterials(s_SharedMaterialScratch);
+                    WarpParameters current = s_IdentityWarp.Contains(renderer) ? identityParameters : parameters;
+                    foreach (Material material in s_SharedMaterialScratch)
+                        WriteRuntimeMaterialParameters(material, in current);
+                }
+                s_SharedMaterialScratch.Clear();
+            }
         }
 
         private static void WriteMaterialParametersForCachedInstances(
             Dictionary<Material, Material> cache, in WarpParameters parameters)
         {
             foreach (Material instance in cache.Values)
-            {
-                if (instance == null || !RadialMaterialContract.DeclaresRadialTransform(instance))
-                    continue;
+                WriteRuntimeMaterialParameters(instance, in parameters);
+        }
 
-                // Non-persistent shared instances are used because some URP shader
-                // variants do not honor MPB overrides for plain material uniforms.
-                instance.SetFloat(s_ScaleId, parameters.RadialScale);
-                instance.SetFloat(s_ModeId, parameters.Mode);
-                instance.SetFloat(s_LinearR, parameters.LinearRadius);
-                instance.SetFloat(s_Log2ViewScaleId, parameters.Log2ViewScale);
-                instance.SetVector(s_EyeRelativeId, parameters.EyeRelative);
-                instance.SetFloat(s_EyeRelativeExponentId, parameters.EyeRelativeExponent);
-                instance.SetVector(s_ViewRow0Id, parameters.ViewRow0);
-                instance.SetVector(s_ViewRow1Id, parameters.ViewRow1);
-                instance.SetVector(s_ViewRow2Id, parameters.ViewRow2);
-            }
+        private static void WriteRuntimeMaterialParameters(Material instance, in WarpParameters parameters)
+        {
+            if (instance == null || !RadialMaterialContract.DeclaresRadialTransform(instance))
+                return;
+            instance.SetFloat(s_ScaleId, parameters.RadialScale);
+            instance.SetFloat(s_ModeId, parameters.Mode);
+            instance.SetFloat(s_LinearR, parameters.LinearRadius);
+            instance.SetFloat(s_Log2ViewScaleId, parameters.Log2ViewScale);
+            instance.SetVector(s_EyeRelativeId, parameters.EyeRelative);
+            instance.SetFloat(s_EyeRelativeExponentId, parameters.EyeRelativeExponent);
+            instance.SetVector(s_ViewRow0Id, parameters.ViewRow0);
+            instance.SetVector(s_ViewRow1Id, parameters.ViewRow1);
+            instance.SetVector(s_ViewRow2Id, parameters.ViewRow2);
         }
 
         private static void RestoreRuntimeMaterialInstances()

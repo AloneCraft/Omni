@@ -1,5 +1,7 @@
 using NUnit.Framework;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Omni.Editor.Manager.Tests{
     /// <summary>
@@ -28,6 +30,39 @@ namespace Omni.Editor.Manager.Tests{
             }finally{
                 Object.DestroyImmediate(small);
                 Object.DestroyImmediate(large);
+            }
+        }
+
+        [Test, Category("Unit")]
+        public void PatchFollowsSourceSceneAcrossMoves()
+        {
+            Scene first = EditorSceneManager.NewPreviewScene();
+            Scene second = EditorSceneManager.NewPreviewScene();
+            (GameObject pillar, MeshFilter _) = Cube(1e9);
+            var cameraOwner = new GameObject("Near Patch Camera (scene ownership)");
+            try
+            {
+                SceneManager.MoveGameObjectToScene(pillar, first);
+                pillar.AddComponent<Omni.OmniNearPatch>();
+                var camera = cameraOwner.AddComponent<Camera>();
+                camera.enabled = false;
+                var logical = cameraOwner.AddComponent<Omni.Logical.Transform>();
+                Assert.That(Omni.Logical.Vector3.TryFromFloat3(
+                    new Unity.Mathematics.float3(0f, 0f, -5f), out var position), Is.True);
+                logical.LocalPosition = position;
+                logical.SyncUnityTransform();
+                Renderer proxy = PrepareFor(pillar, camera);
+                Assert.That(proxy.gameObject.scene, Is.EqualTo(first));
+
+                SceneManager.MoveGameObjectToScene(pillar, second);
+                Assert.That(PrepareFor(pillar, camera).gameObject.scene, Is.EqualTo(second));
+            }
+            finally
+            {
+                Object.DestroyImmediate(pillar);
+                Object.DestroyImmediate(cameraOwner);
+                EditorSceneManager.ClosePreviewScene(second);
+                EditorSceneManager.ClosePreviewScene(first);
             }
         }
 
@@ -129,6 +164,201 @@ namespace Omni.Editor.Manager.Tests{
                 Object.DestroyImmediate(pillar);
                 Object.DestroyImmediate(cameraOwner);
             }
+        }
+
+        [TestCase("Shader")]
+        [TestCase("Color")]
+        [TestCase("SecondSlot")]
+        [TestCase("ShadowCasting")]
+        public void PreparedPatchUsesCurrentSource(string change)
+        {
+            (GameObject pillar, _) = Cube(1e9);
+            var cameraA = new GameObject("Patch A");
+            var cameraB = new GameObject("Patch B");
+            var source = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            var other = new Material(source);
+            try
+            {
+                Camera a = PatchCamera(cameraA, new Vector3(0, 0, -5));
+                Camera b = PatchCamera(cameraB, new Vector3(0, 32, -9));
+                var owner = pillar.GetComponent<MeshRenderer>();
+                source.SetColor("_BaseColor", Color.red);
+                other.SetColor("_BaseColor", Color.green);
+                owner.sharedMaterials = new[] { source, source };
+                pillar.AddComponent<Omni.OmniNearPatch>();
+                Renderer patch = PrepareFor(pillar, a);
+                var mesh = patch.GetComponent<MeshFilter>().sharedMesh;
+                Vector3[] firstA = mesh.vertices;
+                Assert.That(firstA, Is.Not.Empty);
+                Assert.That(patch.sharedMaterial.GetColor("_BaseColor"), Is.EqualTo(Color.red));
+                PrepareFor(pillar, b);
+                Assert.That(mesh.vertices, Is.Not.EqualTo(firstA), "視点 B で別の部分が切り出される");
+                PrepareFor(pillar, a);
+                Assert.That(mesh.vertices, Is.EqualTo(firstA), "A → B → A で同じ幾何に戻る");
+
+                switch (change)
+                {
+                    case "Shader":
+                        source.shader = Shader.Find("Universal Render Pipeline/Lit");
+                        break;
+                    case "Color":
+                        source.SetColor("_BaseColor", Color.green);
+                        break;
+                    case "SecondSlot":
+                        owner.sharedMaterials = new[] { source, other };
+                        break;
+                    case "ShadowCasting":
+                        owner.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                        break;
+                }
+
+                PrepareFor(pillar, a);
+                Material bound = patch.sharedMaterials[1];
+                string expected = change == "Shader" ? "Lit" : "Unlit";
+                Assert.That(bound.shader.name, Is.EqualTo("Omni/Radial/com.unity.render-pipelines.universal/Shaders/" + expected));
+                Assert.That(bound.GetColor("_BaseColor"), Is.EqualTo(owner.sharedMaterials[1].GetColor("_BaseColor")));
+                Assert.That(patch.shadowCastingMode, Is.EqualTo(owner.shadowCastingMode));
+            }
+            finally
+            {
+                Object.DestroyImmediate(pillar);
+                Object.DestroyImmediate(cameraA);
+                Object.DestroyImmediate(cameraB);
+                Object.DestroyImmediate(other);
+                Object.DestroyImmediate(source);
+            }
+        }
+
+        private static Camera PatchCamera(GameObject owner, Vector3 position)
+        {
+            Camera camera = owner.AddComponent<Camera>();
+            camera.enabled = false;
+            var logical = owner.AddComponent<Omni.Logical.Transform>();
+            Assert.That(Omni.Logical.Vector3.TryFromFloat3(position, out var value), Is.True);
+            logical.LocalPosition = value;
+            logical.SyncUnityTransform();
+            return camera;
+        }
+
+        [Test]
+        public void NearPatchCameraDrawMatchesFreshMaterialAfterColorChange()
+        {
+            (GameObject pillar, _) = Cube(1e9);
+            var first = new GameObject("Patch image A");
+            var second = new GameObject("Patch image B");
+            var source = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            var fresh = new Material(source);
+            var target = RenderTexture.GetTemporary(128, 128, 24);
+            var directory = System.IO.Path.Combine("TestResults", "NearPatchOrder",
+                System.DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff"));
+            var originalTarget = RenderTexture.active;
+            var image = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
+            try
+            {
+                System.IO.Directory.CreateDirectory(directory);
+                pillar.layer = 30;
+                Camera a = PatchCamera(first, new Vector3(0, 0, -5));
+                Camera b = PatchCamera(second, new Vector3(1, 32, -8));
+                foreach (Camera camera in new[] { a, b })
+                {
+                    camera.targetTexture = target;
+                    camera.cullingMask = 1 << pillar.layer;
+                    camera.clearFlags = CameraClearFlags.SolidColor;
+                    camera.backgroundColor = Color.black;
+                }
+                var renderer = pillar.GetComponent<MeshRenderer>();
+                renderer.sharedMaterial = source;
+                // 元の柱の画素が代理の材質不一致を覆わないようにする。
+                renderer.forceRenderingOff = true;
+                pillar.AddComponent<Omni.OmniNearPatch>();
+                source.SetColor("_BaseColor", Color.red);
+                fresh.SetColor("_BaseColor", Color.green);
+
+                Color32[] Capture(Camera camera, string name)
+                {
+                    PrepareFor(pillar, camera);
+                    camera.Render();
+                    RenderTexture.active = target;
+                    image.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+                    image.Apply();
+                    System.IO.File.WriteAllBytes(System.IO.Path.Combine(directory, name + ".png"), image.EncodeToPNG());
+                    return image.GetPixels32();
+                }
+
+                var red = Capture(a, "A-red");
+                source.SetColor("_BaseColor", Color.green);
+                var warm = Capture(a, "A-green");
+                var offset = Capture(b, "B-green");
+                var returned = Capture(a, "A-green-return");
+                renderer.sharedMaterial = fresh;
+                var cold = Capture(a, "A-green-fresh");
+                Shader standard = source.shader;
+                source.shader = Shader.Find("Omni/Radial/com.unity.render-pipelines.universal/Shaders/Unlit");
+                renderer.sharedMaterial = source;
+                var direct = Capture(a, "A-radial-material");
+                source.shader = standard;
+                var restored = Capture(a, "A-standard-material-return");
+                int redCount = System.Array.FindAll(red, p => p.r > 128 && p.g < 64).Length;
+                int greenCount = System.Array.FindAll(cold, p => p.g > 128 && p.r < 64).Length;
+                int changed = 0, order = 0, differentView = 0, shaderOrder = 0;
+                for (int i = 0; i < cold.Length; i++)
+                {
+                    if (!warm[i].Equals(cold[i])) changed++;
+                    if (!returned[i].Equals(warm[i])) order++;
+                    if (!returned[i].Equals(offset[i])) differentView++;
+                    if (!direct[i].Equals(cold[i]) || !restored[i].Equals(cold[i])) shaderOrder++;
+                }
+                string counts = $"play={Application.isPlaying}, red={redCount}, greenControl={greenCount}, warmVsCold={changed}, AafterB={order}, AvsB={differentView}, shaderOrder={shaderOrder}";
+                System.IO.File.WriteAllText(System.IO.Path.Combine(directory, "counts.txt"), counts);
+                TestContext.WriteLine(directory + " " + counts);
+                Assert.That(redCount, Is.GreaterThan(100), counts);
+                Assert.That(greenCount, Is.GreaterThan(100), counts);
+                Assert.That(differentView, Is.GreaterThan(100), counts);
+                Assert.That(changed, Is.Zero, counts);
+                Assert.That(order, Is.Zero, counts);
+                Assert.That(shaderOrder, Is.Zero, counts);
+            }
+            finally
+            {
+                Object.DestroyImmediate(first);
+                Object.DestroyImmediate(second);
+                Object.DestroyImmediate(pillar);
+                Object.DestroyImmediate(source);
+                Object.DestroyImmediate(fresh);
+                RenderTexture.active = originalTarget;
+                Object.DestroyImmediate(image);
+                RenderTexture.ReleaseTemporary(target);
+            }
+        }
+
+        [UnityEngine.TestTools.UnityTest]
+        public System.Collections.IEnumerator PlayModePatchDrawMatchesEditModeContract()
+        {
+            Assert.That(UnityEditor.SceneManagement.EditorSceneManager.playModeStartScene, Is.Null);
+            Assert.That(UnityEngine.SceneManagement.SceneManager.GetActiveScene().path, Is.Empty,
+                "Unity Test Framework の一時シーンで実行する");
+            yield return new UnityEngine.TestTools.EnterPlayMode();
+            NearPatchCameraDrawMatchesFreshMaterialAfterColorChange();
+            yield return new UnityEngine.TestTools.ExitPlayMode();
+        }
+
+        [UnityEngine.TestTools.UnityTearDown]
+        public System.Collections.IEnumerator LeavePlayAfterPatchTest()
+        {
+            if (Application.isPlaying && TestContext.CurrentContext.Test.MethodName == nameof(PlayModePatchDrawMatchesEditModeContract))
+                yield return new UnityEngine.TestTools.ExitPlayMode();
+        }
+
+        private static Renderer PrepareFor(GameObject pillar, Camera camera)
+        {
+            Omni.OmniNearPatchSystem.Prepare(camera);
+            foreach (Renderer renderer in Omni.OmniNearPatch.PatchRenderers)
+                if (Omni.OmniNearPatch.TryGetPatchOwner(renderer, out GameObject owner) && owner == pillar)
+                {
+                    Assert.That(renderer.enabled, Is.True);
+                    return renderer;
+                }
+            throw new AssertionException("柱の近傍パッチが生成されていません。");
         }
 
         [Test, Category("Unit")]

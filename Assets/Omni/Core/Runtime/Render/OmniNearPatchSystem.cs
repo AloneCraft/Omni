@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
 
 namespace Omni
 {
@@ -19,13 +20,15 @@ namespace Omni
             public MeshFilter Filter;
             public MeshRenderer Renderer;
             public Mesh Mesh;
+            public readonly List<Material> Materials = new();
+            public bool SlotsBound;
         }
 
         private static readonly List<OmniNearPatch> s_Patches = new();
         private static readonly Dictionary<OmniNearPatch, Patch> s_Objects = new();
         private static readonly List<Renderer> s_Renderers = new();
         private static readonly HashSet<Renderer> s_PatchRenderers = new();
-        private static readonly Dictionary<Material, Material> s_PatchMaterials = new();
+        private static readonly List<Material> s_SourceSlots = new();
 
         /// <summary>
         /// URP のシェーダーから、変換済みの対数描画用のシェーダー(Omni/Radial/...)への対応。Patch は Scene BRG に載せず通常の描画で
@@ -40,25 +43,72 @@ namespace Omni
             { "Universal Render Pipeline/Complex Lit", "Omni/Radial/com.unity.render-pipelines.universal/Shaders/ComplexLit" },
         };
 
-        /// <summary>Patch で使う材質(変換済みのシェーダーへ差し替えた写し)。作れない材質は null。</summary>
-        private static Material PatchMaterial(Material source)
+        private static Shader PatchShader(Material source)
         {
             if (source == null || source.shader == null) return null;
-            if (source.shader.name.StartsWith("Omni/Radial/", StringComparison.Ordinal)) return source;
-            if (s_PatchMaterials.TryGetValue(source, out Material made) && made != null) return made;
-            if (!s_RadialShaderNames.TryGetValue(source.shader.name, out string radialName)) return null;
-            Shader radial = Shader.Find(radialName);
-            if (radial == null) return null;
-            made = new Material(source) { name = source.name + " (Omni Near Patch)", hideFlags = HideFlags.HideAndDontSave, shader = radial };
-            s_PatchMaterials[source] = made;
-            return made;
+            string name = source.shader.name;
+            if (name.StartsWith("Omni/Radial/", StringComparison.Ordinal)) return source.shader;
+            if (!s_RadialShaderNames.TryGetValue(name, out string radialName)) return null;
+            return Shader.Find(radialName);
         }
 
-        private static Material[] PatchMaterials(Material[] sources)
+        // 各スロットの複製だけを所有する。Shader・材質値・影の設定は描画前の元 Renderer が正本。
+        private static void SyncSurface(Patch patch, MeshRenderer source)
         {
-            var result = new Material[sources.Length];
-            for (int i = 0; i < sources.Length; i++) result[i] = PatchMaterial(sources[i]);
-            return result;
+            if (patch.Owner.scene != source.gameObject.scene)
+                SceneManager.MoveGameObjectToScene(patch.Owner, source.gameObject.scene);
+            source.GetSharedMaterials(s_SourceSlots);
+            List<Material> slots = patch.Materials;
+            bool rebind = !patch.SlotsBound || slots.Count != s_SourceSlots.Count;
+            bool compatibilityChanged = false;
+            for (int i = slots.Count - 1; i >= s_SourceSlots.Count; i--)
+            {
+                if (slots[i] != null) DestroyObject(slots[i]);
+                slots.RemoveAt(i);
+            }
+            for (int i = 0; i < s_SourceSlots.Count; i++)
+            {
+                if (i == slots.Count) slots.Add(null);
+                Material current = s_SourceSlots[i];
+                Material owned = slots[i];
+                Shader shader = PatchShader(current);
+                if (shader == null)
+                {
+                    if (owned == null) continue;
+                    slots[i] = null;
+                    DestroyObject(owned);
+                    rebind = true;
+                    continue;
+                }
+                if (owned == null)
+                {
+                    slots[i] = owned = new Material(shader)
+                    {
+                        name = current.name + " (Omni Near Patch)",
+                        hideFlags = HideFlags.HideAndDontSave
+                    };
+                    rebind = true;
+                }
+                else if (owned.shader != shader)
+                {
+                    owned.shader = shader;
+                    compatibilityChanged = true;
+                }
+                int previousQueue = owned.renderQueue;
+                owned.CopyPropertiesFromMaterial(current);
+                compatibilityChanged |= previousQueue != owned.renderQueue;
+            }
+            if (rebind)
+            {
+                patch.Renderer.SetSharedMaterials(slots);
+                patch.SlotsBound = true;
+            }
+            if (rebind || compatibilityChanged)
+                RadialGlobalRenderSystem.NotifyRendererCompatibilityChanged(patch.Renderer);
+            patch.Renderer.shadowCastingMode = source.shadowCastingMode;
+            patch.Renderer.receiveShadows = source.receiveShadows;
+            patch.Owner.layer = source.gameObject.layer;
+            s_SourceSlots.Clear();
         }
 
         internal static bool IsPatchRenderer(Renderer renderer) => renderer != null && s_PatchRenderers.Contains(renderer);
@@ -184,9 +234,13 @@ namespace Omni
                     if (s_Objects.TryGetValue(patch, out Patch hidden) && hidden.Renderer != null) hidden.Renderer.enabled = false;
                     continue;
                 }
-                if (!hasEye) continue;
+                if (!hasEye)
+                {
+                    if (s_Objects.TryGetValue(patch, out Patch visible)) SyncSurface(visible, source);
+                    continue;
+                }
                 Patch made = Ensure(patch);
-                if (made == null) continue;
+                SyncSurface(made, source);
                 bool any = TryBuild(patch, eye, made);
                 made.Renderer.enabled = any;
             }
@@ -196,27 +250,20 @@ namespace Omni
         {
             foreach (Patch made in s_Objects.Values) Destroy(made);
             s_Objects.Clear();
-            foreach (Material material in s_PatchMaterials.Values) if (material != null) DestroyObject(material);
-            s_PatchMaterials.Clear();
         }
 
         private static Patch Ensure(OmniNearPatch patch)
         {
-            MeshRenderer source = patch.GetComponent<MeshRenderer>();
-            if (source == null) return null;
             if (s_Objects.TryGetValue(patch, out Patch made) && made.Owner != null)
-            {
-                if (made.Renderer.sharedMaterials.Length != source.sharedMaterials.Length ||
-                    !ReferenceEquals(made.Renderer.sharedMaterial, PatchMaterial(source.sharedMaterial)))
-                    made.Renderer.sharedMaterials = PatchMaterials(source.sharedMaterials);
-                made.Owner.layer = patch.gameObject.layer;
                 return made;
-            }
             var owner = new GameObject("Omni Near Patch: " + patch.name)
             {
                 hideFlags = HideFlags.HideAndDontSave,
                 layer = patch.gameObject.layer,
             };
+            // 比較カメラは元オブジェクトの所属シーンで描画範囲を絞る。
+            if (owner.scene != patch.gameObject.scene)
+                SceneManager.MoveGameObjectToScene(owner, patch.gameObject.scene);
             made = new Patch
             {
                 Owner = owner,
@@ -227,14 +274,10 @@ namespace Omni
             };
             made.Mesh.MarkDynamic();
             made.Filter.sharedMesh = made.Mesh;
-            made.Renderer.sharedMaterials = PatchMaterials(source.sharedMaterials);
-            made.Renderer.shadowCastingMode = source.shadowCastingMode;
-            made.Renderer.receiveShadows = source.receiveShadows;
             // Scene BRG は形の変わらない物を前提にするので、毎回作り直す Patch は通常の描画で描く
             // (RadialSceneBatchRendererExclusion.IsExcluded が IsPatchRenderer を見る)。
             s_Objects[patch] = made;
             s_PatchRenderers.Add(made.Renderer);
-            RadialGlobalRenderSystem.MarkDirty();
             return made;
         }
 
@@ -244,6 +287,8 @@ namespace Omni
             if (made.Renderer != null) s_PatchRenderers.Remove(made.Renderer);
             if (made.Mesh != null) DestroyObject(made.Mesh);
             if (made.Owner != null) DestroyObject(made.Owner);
+            foreach (Material material in made.Materials)
+                if (material != null) DestroyObject(material);
         }
 
         private static void DestroyObject(UnityEngine.Object value)
@@ -278,8 +323,7 @@ namespace Omni
                 Reach = patch.Reach,
                 LongEdge = patch.LongEdge,
             };
-            MeshRenderer source = patch.GetComponent<MeshRenderer>();
-            int submeshCount = source != null ? Mathf.Max(1, source.sharedMaterials.Length) : 1;
+            int submeshCount = Mathf.Max(1, made.Materials.Count);
             if (!NearPatchClipper.Clip(input, submeshCount, s_OutPositions, s_OutNormals, s_OutTangents, s_OutUvs, s_OutIndices))
                 return false;
 
