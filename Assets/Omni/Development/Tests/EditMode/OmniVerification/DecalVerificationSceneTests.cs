@@ -896,8 +896,10 @@ namespace Omni.Verification.Tests
         // Unityの内部アサート（AssetDatabase.GetDependencies、1回観測）が出るため。
         [UnityTest] public IEnumerator SurfaceChecker_BrgExplicitRebuildPreservesMainDraw_ForwardOrigin_NoRead() => SurfaceCheckerAfterImport(false);
         [UnityTest] public IEnumerator SurfaceChecker_BrgExplicitRebuildPreservesMainDraw_ForwardOrigin_ReadResident() => SurfaceCheckerAfterImport(true);
+        [UnityTest] public IEnumerator SurfaceChecker_BrgReturnsToSameImageAfterShaderChange() =>
+            SurfaceCheckerAfterImport(false, changeRuntimeShader: true);
 
-        private IEnumerator SurfaceCheckerAfterImport(bool readResidentGpu)
+        private IEnumerator SurfaceCheckerAfterImport(bool readResidentGpu, bool changeRuntimeShader = false)
         {
             for (int wait = 0; wait < 300 && (EditorApplication.isUpdating || EditorApplication.isCompiling); wait++)
             {
@@ -905,10 +907,10 @@ namespace Omni.Verification.Tests
                 yield return null;
             }
             for (int settle = 0; settle < 4; settle++) { EditorApplication.QueuePlayerLoopUpdate(); yield return null; }
-            SurfaceCheckerExplicitRebuildBody(readResidentGpu);
+            SurfaceCheckerExplicitRebuildBody(readResidentGpu, changeRuntimeShader);
         }
 
-        private void SurfaceCheckerExplicitRebuildBody(bool readResidentGpu)
+        private void SurfaceCheckerExplicitRebuildBody(bool readResidentGpu, bool changeRuntimeShader)
         {
             Assert.That(EditorApplication.isPlaying, Is.False);
             for (int index = 0; index < SceneManager.sceneCount; index++)
@@ -917,10 +919,17 @@ namespace Omni.Verification.Tests
             RadialSceneBatchBackendMode previousBackend = RadialBatchRendererRegistry.Mode;
             bool previousWarp = RadialGlobalRenderSystem.WarpEnabled;
             string directory = Path.GetFullPath(Path.Combine("TestResults", "DecalBrgRebuild",
-                DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + $"-Forward-origin-brg-readback-{readResidentGpu}"));
+                DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff") +
+                (changeRuntimeShader ? "-same-material-shader" : $"-Forward-origin-brg-readback-{readResidentGpu}")));
             Directory.CreateDirectory(directory);
             var report = new BrgRebuildReport { readResidentGpu = readResidentGpu };
             RadialLoadedScenesScope radialScope = null;
+            Material runtimeMaterial = null;
+            Material savedMaterial = null;
+            MeshRenderer runtimeRenderer = null;
+            RadialBatchInstanceHandle runtimeHandle = default;
+            RadialBrgMaterialManifest savedManifest = null;
+            RadialBrgMaterialManifest shaderManifest = null;
             try
             {
                 // 成功している床チェッカーと同じ準備順。材質・位置・Stepは途中で変更しない。
@@ -941,6 +950,40 @@ namespace Omni.Verification.Tests
                 camera.enabled = true;
                 RadialCamera radial = camera.GetComponent<RadialCamera>();
                 radial.SetViewScale(1f / (1f));
+                if (changeRuntimeShader)
+                {
+                    runtimeRenderer = (MeshRenderer)receiver;
+                    savedMaterial = runtimeRenderer.sharedMaterial;
+                    savedManifest = AssetDatabase.LoadAssetAtPath<RadialBrgMaterialManifest>(
+                        "Assets/Radial/BRG/Editor/RadialBrgMaterialManifest.asset");
+                    Assert.That(savedManifest, Is.Not.Null);
+                    RadialBrgMaterialManifestEntry initial = savedManifest.Entries.Single(entry =>
+                        entry?.SourceMaterial == savedMaterial && entry.SidecarMaterial != null);
+                    RadialBrgMaterialManifestEntry alternate = savedManifest.Entries.First(entry =>
+                        entry?.SourceMaterial != null && entry.SidecarMaterial != null && entry.SidecarMaterial.enableInstancing &&
+                        entry.SourceMaterial.shader.name == "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Unlit");
+                    shaderManifest = ScriptableObject.CreateInstance<RadialBrgMaterialManifest>();
+                    // Use the two real sidecars selected for this fixture, so unrelated Lit mappings
+                    // that require different sidecars cannot make a custom runtime material ambiguous.
+                    shaderManifest.ReplaceEntries(savedManifest.Entries.Where(entry =>
+                        entry?.SourceMaterial != null &&
+                        (entry == initial || entry == alternate ||
+                            (entry.SourceMaterial.shader != savedMaterial.shader &&
+                             entry.SourceMaterial.shader != alternate.SourceMaterial.shader))).ToList());
+                    SetShaderTestManifest(shaderManifest);
+                    runtimeMaterial = new Material(savedMaterial)
+                    {
+                        name = "Runtime shader round trip",
+                        enableInstancing = true,
+                        hideFlags = HideFlags.HideAndDontSave
+                    };
+                    runtimeRenderer.sharedMaterial = runtimeMaterial;
+                    runtimeHandle = RadialBatchRendererRegistry.Register(runtimeRenderer);
+                    RadialSceneBatchRendererService.ProcessPendingChanges();
+                    VerifyRuntimeShaderRoundTrip(camera, runtimeRenderer, runtimeMaterial,
+                        alternate.SourceMaterial.shader, runtimeHandle, directory);
+                    return;
+                }
                 report.states.Add(ReadBrgRebuildState(camera, receiver, "before-initial-render", readResidentGpu));
                 // 独立ID/DepthOnlyのCommandBufferは一度も実行せず、本来のURP描画のみを観測する。
                 using var before = CaptureWithShaderDiagnostics(camera, receiver, directory,
@@ -994,6 +1037,17 @@ namespace Omni.Verification.Tests
             }
             finally
             {
+                if (runtimeMaterial != null)
+                {
+                    RadialBatchRendererRegistry.Unregister(runtimeHandle);
+                    if (runtimeRenderer != null) runtimeRenderer.sharedMaterial = savedMaterial;
+                    UnityEngine.Object.DestroyImmediate(runtimeMaterial);
+                }
+                if (shaderManifest != null)
+                {
+                    SetShaderTestManifest(savedManifest);
+                    UnityEngine.Object.DestroyImmediate(shaderManifest);
+                }
                 radialScope?.Dispose();
                 try
                 {
@@ -1015,6 +1069,57 @@ namespace Omni.Verification.Tests
                         RadialSceneBatchRendererService.ProcessPendingChanges();
                     }
                 }
+            }
+        }
+
+        private static void SetShaderTestManifest(RadialBrgMaterialManifest manifest)
+        {
+            MethodInfo setter = typeof(RadialSceneBatchRendererService).GetMethod(
+                "SetEditorManifest", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(setter, Is.Not.Null);
+            setter.Invoke(null, new object[] { manifest });
+        }
+
+        private void VerifyRuntimeShaderRoundTrip(Camera camera, MeshRenderer receiver, Material material,
+            Shader alternate, RadialBatchInstanceHandle handle, string directory)
+        {
+            Shader original = material.shader;
+            ulong materialId = EntityId.ToULong(material.GetEntityId());
+            using var before = Capture("initial");
+            ChangeShader(alternate);
+            using var changed = Capture("changed");
+            ChangeShader(original);
+            using var returned = Capture("returned");
+            var report = new BrgRebuildReport();
+            MeasureBrgRebuildImages(before, returned, report);
+            int changedPixels = before.Pixels.Zip(changed.Pixels, (a, b) => a.Equals(b)).Count(equal => !equal);
+            int returnedPixels = before.Pixels.Zip(returned.Pixels, (a, b) => a.Equals(b)).Count(equal => !equal);
+            File.WriteAllText(Path.Combine(directory, "shader-order.txt"),
+                $"material={materialId}, shader={original.name} -> {alternate.name} -> {original.name}\n" +
+                $"changedPixels={changedPixels}, returnedPixels={returnedPixels}, red={report.redBefore}/{report.redAfter}, " +
+                $"green={report.greenBefore}/{report.greenAfter}, rawDepthDifference={report.maxRawDepthError:R}\n");
+            TestContext.WriteLine(directory);
+            Assert.That(changedPixels, Is.GreaterThan(1024));
+            Assert.That(report.redBefore, Is.GreaterThan(1024));
+            Assert.That(report.greenBefore, Is.GreaterThan(1024));
+            Assert.That(returnedPixels, Is.Zero);
+
+            void ChangeShader(Shader shader)
+            {
+                material.shader = shader;
+                Assert.That(RadialBatchRendererRegistry.MarkDirty(handle, RadialBatchDirtyFlags.GeometryOrMaterial), Is.True);
+                RadialSceneBatchRendererService.ProcessPendingChanges();
+            }
+
+            LightingVerificationCaptureService.Capture Capture(string name)
+            {
+                var capture = CaptureWithShaderDiagnostics(camera, receiver, directory, name, captureRendererMask: false);
+                File.WriteAllText(Path.Combine(directory, name + "-brg.json"),
+                    JsonUtility.ToJson(ReadBrgRebuildState(camera, receiver, name, false), true));
+                Assert.That(RadialSceneBatchRendererService.IsActive, Is.True, RadialSceneBatchRendererService.LastFailureReason);
+                Assert.That(receiver.forceRenderingOff, Is.True, name + " must be drawn by BRG.");
+                Assert.That(receiver.sharedMaterial.GetEntityId(), Is.EqualTo(material.GetEntityId()));
+                return capture;
             }
         }
 

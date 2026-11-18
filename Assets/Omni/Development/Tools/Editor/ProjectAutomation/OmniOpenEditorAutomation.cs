@@ -94,6 +94,7 @@ public static class OmniOpenEditorAutomation
     {
         "Omni.Verification.Tests.DecalVerificationSceneTests.SurfaceChecker_BrgExplicitRebuildPreservesMainDraw_ForwardOrigin_NoRead",
         "Omni.Verification.Tests.DecalVerificationSceneTests.SurfaceChecker_BrgExplicitRebuildPreservesMainDraw_ForwardOrigin_ReadResident",
+        "Omni.Verification.Tests.DecalVerificationSceneTests.SurfaceChecker_BrgReturnsToSameImageAfterShaderChange",
     };
     private static readonly string[] DecalSurfaceInputTests =
     {

@@ -29,6 +29,8 @@ namespace Omni.BatchRendering{
             // shader切替はqueueを既定値へ戻すため、切替後に明示的に復元します。
             material.renderQueue=source.renderQueue;
             material.shaderKeywords=source.shaderKeywords;
+            // DOTS は描画先の契約。元の通常材質からコピーしたキーワードには含まれない。
+            material.EnableKeyword("DOTS_INSTANCING_ON");
             material.globalIlluminationFlags=source.globalIlluminationFlags;
             material.doubleSidedGI=source.doubleSidedGI;
             for(int pass=0;pass<source.passCount;pass++){
