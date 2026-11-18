@@ -1758,6 +1758,45 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        [TestCase("shader")]
+        [TestCase("instancing")]
+        [TestCase("manifest")]
+        public void RuntimeMaterialCache_WarmBindingAgreesWithFreshResolution(string change)
+        {
+            Material authoring = CreateInstancedMaterial("Universal Render Pipeline/Unlit", "Source");
+            Material sidecar = CreateInstancedMaterial("Universal Render Pipeline/Lit", "Sidecar");
+            Material runtime = CreateInstancedMaterial("Universal Render Pipeline/Unlit", "Runtime");
+            var manifest = ScriptableObject.CreateInstance<RadialBrgMaterialManifest>();
+            using var warm = new RadialBrgRuntimeMaterialCache();
+            using var cold = new RadialBrgRuntimeMaterialCache();
+            var entries = new List<RadialBrgMaterialManifestEntry> { CreateEntry(authoring, sidecar, "A") };
+            try
+            {
+                manifest.ReplaceEntries(entries);
+                Assert.That(warm.TryResolve(runtime, manifest, out Material original), Is.True);
+                if (change == "shader") runtime.shader = sidecar.shader;
+                if (change == "instancing") runtime.enableInstancing = false;
+                if (change == "manifest") manifest.ReplaceEntries(new List<RadialBrgMaterialManifestEntry>());
+                Assert.That(cold.TryResolve(runtime, manifest, out _), Is.False, "対照に対応する sidecar は無い");
+                Assert.That(warm.TryResolve(runtime, manifest, out Material unavailable), Is.False);
+                Assert.That(unavailable, Is.Null);
+                runtime.shader = authoring.shader;
+                runtime.enableInstancing = true;
+                manifest.ReplaceEntries(entries);
+                Assert.That(warm.TryResolve(runtime, manifest, out Material restored), Is.True);
+                Assert.That(restored.shader, Is.SameAs(original.shader));
+                var secondSidecar = CreateInstancedMaterial("Universal Render Pipeline/Simple Lit", "Second sidecar");
+                manifest.ReplaceEntries(new List<RadialBrgMaterialManifestEntry> { CreateEntry(authoring, secondSidecar, "B") });
+                Assert.That(warm.TryResolve(runtime, manifest, out Material second), Is.True);
+                Assert.That(second.shader, Is.SameAs(secondSidecar.shader));
+                Assert.That(original.shader, Is.SameAs(sidecar.shader), "BRG が参照中の旧登録も解放まで有効");
+                warm.Prune(new HashSet<Material> { second });
+                Assert.That(original == null, Is.True);
+                Assert.That(second != null, Is.True);
+            }
+            finally { Object.DestroyImmediate(manifest); }
+        }
+
         private Material CreateInstancedMaterial(string shaderName, string name)
         {
             Shader shader = Shader.Find(shaderName);

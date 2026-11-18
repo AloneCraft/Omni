@@ -5,21 +5,27 @@ using UnityEngine;
 namespace Omni.BatchRendering{
     /// <summary>動的textureを持つ材質を検証済みBRG shaderへ複製し、backendの寿命中所有します。</summary>
     public sealed class RadialBrgRuntimeMaterialCache:IDisposable{
-        private readonly Dictionary<Material,Material> materials=new();
-        private readonly List<Material> unused=new();
+        private readonly Dictionary<(Material Source, Shader SourceShader, Shader SidecarShader), Material> materials = new();
+        private readonly List<(Material Source, Shader SourceShader, Shader SidecarShader)> unused = new();
         private bool disposed;
         /// <summary>元shaderの一致だけではBRG適合としません。manifest内の実sidecar shaderへ変換します。</summary>
         public bool TryResolve(Material source,RadialBrgMaterialManifest manifest,out Material material){
             if(this.disposed){throw new ObjectDisposedException(nameof(RadialBrgRuntimeMaterialCache));}
             material=null;
-            if(source==null||manifest==null){return false;}
-            if(this.materials.TryGetValue(source,out material)){return material!=null;}
             if(!TryResolveShader(source,manifest,out Shader shader)){return false;}
-            // 元材質のtexture/keywords/queueを保持し、Shaderだけを生成済みDOTS対応版へ切り替えます。
-            material=new Material(source){
-                name=source.name+" (BRG Runtime)",shader=shader,
-                enableInstancing=true,hideFlags=HideFlags.DontSave
-            };
+            // 登録可否はその時の manifest が決める。以前の登録先は BRG の解除まで生かす。
+            var key = (source, source.shader, shader);
+            if (!this.materials.TryGetValue(key, out material) || material == null)
+            {
+                material = new Material(shader)
+                {
+                    name = source.name + " (BRG Runtime)",
+                    hideFlags = HideFlags.DontSave
+                };
+                this.materials[key] = material;
+            }
+            material.CopyPropertiesFromMaterial(source);
+            material.enableInstancing = true;
             // shader切替はqueueを既定値へ戻すため、切替後に明示的に復元します。
             material.renderQueue=source.renderQueue;
             material.shaderKeywords=source.shaderKeywords;
@@ -29,7 +35,7 @@ namespace Omni.BatchRendering{
                 string passName=source.GetPassName(pass);
                 material.SetShaderPassEnabled(passName,source.GetShaderPassEnabled(passName));
             }
-            this.materials.Add(source,material);return true;
+            return true;
         }
         /// <summary>
         /// 実行時Materialを変換できる検証済みsidecar shaderを返します。Play前のEditor検証も同じ規則で判定し、
@@ -55,7 +61,9 @@ namespace Omni.BatchRendering{
         public void SyncProperties(){
             if(this.disposed){return;}
             foreach(var pair in this.materials){
-                if(pair.Key!=null&&pair.Value!=null){pair.Value.CopyMatchingPropertiesFromMaterial(pair.Key);}
+                Material source = pair.Key.Source;
+                if (source != null && source.shader == pair.Key.SourceShader && pair.Value != null)
+                    pair.Value.CopyMatchingPropertiesFromMaterial(source);
             }
         }
         /// <summary>BRG登録解除後に呼び、動的Rendererの削除で使われなくなった複製を解放します。</summary>
@@ -64,7 +72,7 @@ namespace Omni.BatchRendering{
             if(referenced==null){throw new ArgumentNullException(nameof(referenced));}
             this.unused.Clear();
             foreach(var pair in this.materials){if(!referenced.Contains(pair.Value)){this.unused.Add(pair.Key);}}
-            foreach(Material source in this.unused){DestroyOwned(this.materials[source]);this.materials.Remove(source);}
+            foreach(var key in this.unused){DestroyOwned(this.materials[key]);this.materials.Remove(key);}
             this.unused.Clear();
         }
         /// <summary>複製だけを解放します。元材質とtextureの寿命は変更しません。</summary>
