@@ -64,7 +64,6 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/SpatialMappingW
             struct v2g
             {
                 float4 projectionSpaceVertex : SV_POSITION;
-                float4 worldSpacePosition : TEXCOORD1;
                 float4 omniDepthPositionOS : TEXCOORD2;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
@@ -78,7 +77,6 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/SpatialMappingW
 
                 VertexPositionInputs vertexInput = GetVertexPositionInputs(input.positionOS.xyz);
                 output.projectionSpaceVertex = vertexInput.positionCS;
-                output.worldSpacePosition = float4(_OmniRadialTrueWS, 1.0f);
                 output.omniDepthPositionOS =
                     OmniRadialInvariantDepthPosition(input.positionOS.xyz);
 
@@ -88,7 +86,6 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/SpatialMappingW
             struct g2f
             {
                 float4 projectionSpaceVertex : SV_POSITION;
-                float4 worldSpacePosition : TEXCOORD0;
                 float4 dist : TEXCOORD1;
                 float4 omniDepthPositionOS : TEXCOORD2;
                 UNITY_VERTEX_OUTPUT_STEREO
@@ -118,25 +115,25 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/SpatialMappingW
 
                 g2f o;
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-                o.worldSpacePosition = i[0].worldSpacePosition;
                 o.omniDepthPositionOS = i[0].omniDepthPositionOS;
                 o.projectionSpaceVertex = i[0].projectionSpaceVertex;
-                o.dist.xyz = float3( (area / length(edge0)), 0.0, 0.0) * o.projectionSpaceVertex.w * wireThickness;
-                o.dist.w = 1.0 / o.projectionSpaceVertex.w;
+                float physicalW0 = o.projectionSpaceVertex.w / max(o.omniDepthPositionOS.w, 1.0e-30f);
+                o.dist = float4(float3( (area / length(edge0)), 0.0, 0.0) * physicalW0 * wireThickness, rcp(physicalW0))
+                    * o.omniDepthPositionOS.w;
                 triangleStream.Append(o);
 
-                o.worldSpacePosition = i[1].worldSpacePosition;
                 o.omniDepthPositionOS = i[1].omniDepthPositionOS;
                 o.projectionSpaceVertex = i[1].projectionSpaceVertex;
-                o.dist.xyz = float3(0.0, (area / length(edge1)), 0.0) * o.projectionSpaceVertex.w * wireThickness;
-                o.dist.w = 1.0 / o.projectionSpaceVertex.w;
+                float physicalW1 = o.projectionSpaceVertex.w / max(o.omniDepthPositionOS.w, 1.0e-30f);
+                o.dist = float4(float3(0.0, (area / length(edge1)), 0.0) * physicalW1 * wireThickness, rcp(physicalW1))
+                    * o.omniDepthPositionOS.w;
                 triangleStream.Append(o);
 
-                o.worldSpacePosition = i[2].worldSpacePosition;
                 o.omniDepthPositionOS = i[2].omniDepthPositionOS;
                 o.projectionSpaceVertex = i[2].projectionSpaceVertex;
-                o.dist.xyz = float3(0.0, 0.0, (area / length(edge2))) * o.projectionSpaceVertex.w * wireThickness;
-                o.dist.w = 1.0 / o.projectionSpaceVertex.w;
+                float physicalW2 = o.projectionSpaceVertex.w / max(o.omniDepthPositionOS.w, 1.0e-30f);
+                o.dist = float4(float3(0.0, 0.0, (area / length(edge2))) * physicalW2 * wireThickness, rcp(physicalW2))
+                    * o.omniDepthPositionOS.w;
                 triangleStream.Append(o);
             }
 
@@ -145,6 +142,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/SpatialMappingW
             {
                 outputDepth = OmniRadialResolveFragmentDepth(
                     i.omniDepthPositionOS, i.projectionSpaceVertex.z);
+                i.dist /= max(i.omniDepthPositionOS.w, 1.0e-30f);
                 float minDistanceToEdge = min(i.dist[0], min(i.dist[1], i.dist[2])) * i.dist[3];
 
                 // Early out if we know we are not on a line segment.
@@ -170,7 +168,8 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/SpatialMappingW
                         half4(1.0, 1.0, 1.0, 1.0)   // White
                     };
 
-                float cameraToVertexDistance = length(_WorldSpaceCameraPos - i.worldSpacePosition.xyz);
+                float3 physicalPositionWS = OmniRadialReconstructPhysicalWorldPosition(i.omniDepthPositionOS);
+                float cameraToVertexDistance = length(_WorldSpaceCameraPos - physicalPositionWS);
                 int index = clamp(floor(cameraToVertexDistance), 0, 10);
                 half4 wireColor = colors[index];
 

@@ -71,7 +71,9 @@ Shader "Omni/Radial/SharedAssets/FirstPersonController/Mobile/UI/UI_Cirkle_Shade
                 // The positions in this struct must have the SV_POSITION semantic.
                 float4 positionHCS  : SV_POSITION;
                 float2 uv           : TEXCOORD0;
-            };
+
+float4 omniCustomDepthOS : TEXCOORD1;
+};
 
             // The vertex shader definition with properties defined in the Varyings
             // structure. The type of the vert function must match the type (struct)
@@ -86,14 +88,17 @@ Shader "Omni/Radial/SharedAssets/FirstPersonController/Mobile/UI/UI_Cirkle_Shade
 
                 OUT.uv = IN.uv;
                 // Returning the output.
-                return OUT;
+                OUT.omniCustomDepthOS = OmniRadialInvariantDepthPosition(IN.positionOS.xyz);
+return OUT;
             }
 
             float4 _Color;
 
             // The fragment shader definition.
-            half4 frag(Varyings IN) : SV_Target
+            half4 frag(Varyings IN, out float omniDepthOutput : SV_Depth) : SV_Target
             {
+omniDepthOutput = OmniRadialResolveFragmentDepth(IN.omniCustomDepthOS, IN.positionHCS.z);
+
                 // Defining the color variable and returning it.
                 half4 customColor;
                 customColor = half4(0.5, 0, 0, 1);

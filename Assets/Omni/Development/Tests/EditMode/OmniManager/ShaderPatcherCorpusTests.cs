@@ -6,7 +6,9 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
+using Omni.Editor.Manager.Hlsl;
 using Omni.Editor.Manager.Radial;
+using Omni.Editor.Manager.ShaderLab;
 using UnityEditor;
 using UnityEngine.TestTools;
 
@@ -907,6 +909,35 @@ namespace Omni.Editor.Manager.Tests
                 int includes = Count(r.Text, include) - Count(source, include);
                 int defines = Count(r.Text, expect) - Count(source, expect);
 
+                // 注入診断は交点方式の複製前の件数。複製側も各 Pass の位置アサーションを保持する。
+                List<SubShaderNode> subShaders = ParseSubShaders(r.Text);
+                for (int index = 0; index < subShaders.Count; index++)
+                {
+                    SubShaderNode copy = subShaders[index];
+                    if (!IsFacePlane(copy)) continue;
+
+                    Assert.That(index + 1, Is.LessThan(subShaders.Count), path);
+                    SubShaderNode original = subShaders[index + 1];
+                    Assert.That(IsFacePlane(original), Is.False, path);
+                    Assert.That(copy.Passes.Count, Is.EqualTo(original.Passes.Count), path);
+                    for (int passIndex = 0; passIndex < copy.Passes.Count; passIndex++)
+                    {
+                        PassNode pass = copy.Passes[passIndex];
+                        PassNode originalPass = original.Passes[passIndex];
+                        string copyText = new TextSpan(pass.OpenBrace, pass.CloseBrace + 1).Of(r.Text);
+                        string originalText = new TextSpan(originalPass.OpenBrace, originalPass.CloseBrace + 1)
+                            .Of(r.Text);
+                        int copyIncludes = Count(copyText, include);
+                        int copyDefines = Count(copyText, expect);
+                        Assert.That(copyIncludes, Is.EqualTo(Count(originalText, include)),
+                            $"{path}: FacePlane {pass.Label} の注入 include");
+                        Assert.That(copyDefines, Is.EqualTo(Count(originalText, expect)),
+                            $"{path}: FacePlane {pass.Label} の位置アサーション");
+                        includes -= copyIncludes;
+                        defines -= copyDefines;
+                    }
+                }
+
                 if (includes != r.InjectedCount || defines != r.InjectedCount)
                 {
                     failures.Add($"{path}: 注入 {r.InjectedCount} / include {includes} / define {defines}");
@@ -1055,10 +1086,13 @@ namespace Omni.Editor.Manager.Tests
 
             OmniShaderPatcher.PatchResult result = OmniShaderGenerator.PatchText(source, path);
 
-            Assert.AreEqual(sourceCount, Count(result.Text, radial),
-                "注入済みMotionVectors/XRMotionVectors passがcamera-relative helperへ接続されていません");
-            Assert.AreEqual(0, Count(result.Text, standard),
-                "Litの注入済みMotionVectors passにURP標準helperが残っています");
+            foreach (string subShader in GetLitDepthVariants(result.Text))
+            {
+                Assert.AreEqual(sourceCount, Count(subShader, radial),
+                    "注入済みMotionVectors/XRMotionVectors passがcamera-relative helperへ接続されていません");
+                Assert.AreEqual(0, Count(subShader, standard),
+                    "Litの注入済みMotionVectors passにURP標準helperが残っています");
+            }
         }
 
         /// <summary>
@@ -1081,10 +1115,13 @@ namespace Omni.Editor.Manager.Tests
             OmniShaderPatcher.PatchResult result = OmniShaderGenerator.PatchText(source, path);
 
             Assert.Greater(result.InjectedCount, 0, "前提: Litへ頂点フックが注入されていません");
-            Assert.AreEqual(sourceCount, Count(result.Text, radial),
-                "注入済みShadowCaster passが物理位置helperへ接続されていません");
-            Assert.AreEqual(0, Count(result.Text, standard),
-                "Litの注入済みShadowCaster passにURP標準helperが残っています");
+            foreach (string subShader in GetLitDepthVariants(result.Text))
+            {
+                Assert.AreEqual(sourceCount, Count(subShader, radial),
+                    "注入済みShadowCaster passが物理位置helperへ接続されていません");
+                Assert.AreEqual(0, Count(subShader, standard),
+                    "Litの注入済みShadowCaster passにURP標準helperが残っています");
+            }
         }
         /// <summary>
         /// 独自ShaderのShadowCaster passが本文で TransformObjectToWorld を直接呼ぶ場合、Core.hlslの直後に
@@ -1339,15 +1376,8 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.IsTrue(r.Parsed);
             Assert.Greater(r.InjectedCount, 0, "前提: 少なくとも1パスへワープが注入されていること");
-            Assert.AreEqual(1, Count(r.Text, "\"LightMode\" = \"Picking\""),
-                "ScenePickingPass が追加されていません");
-            Assert.AreEqual(1, Count(r.Text, "\"LightMode\" = \"SceneSelectionPass\""),
-                "SceneSelectionPass が追加されていません");
-            Assert.IsTrue(r.Text.Contains("Assets/Omni/Core/Runtime/Sharders/RadialPickingPass.hlsl"));
             const string dotsPragmas =
                 "#include_with_pragmas \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl\"";
-            Assert.AreEqual(Count(source, dotsPragmas) + 2, Count(r.Text, dotsPragmas),
-                "PickingとSceneSelectionの両方にEntities Graphics用DOTS variantが必要です");
             const string pickingPlatformTargetsAndDots =
                 "#if UNITY_PLATFORM_ANDROID || (UNITY_PLATFORM_WEBGL && !SHADER_API_WEBGPU) || UNITY_PLATFORM_UWP\n" +
                 "                #pragma target 3.5\n" +
@@ -1355,8 +1385,18 @@ namespace Omni.Editor.Manager.Tests
                 "                #pragma target 4.5\n" +
                 "            #endif\n" +
                 "            #include_with_pragmas \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl\"";
-            Assert.AreEqual(2, Count(r.Text, pickingPlatformTargetsAndDots),
-                "URP DOTS.hlslと同じプラットフォーム別Shader ModelとDOTS variantが両選択パスに必要です");
+            foreach (string subShader in GetLitDepthVariants(r.Text))
+            {
+                Assert.AreEqual(1, Count(subShader, "\"LightMode\" = \"Picking\""),
+                    "各 SubShader に ScenePickingPass が1つ必要です");
+                Assert.AreEqual(1, Count(subShader, "\"LightMode\" = \"SceneSelectionPass\""),
+                    "各 SubShader に SceneSelectionPass が1つ必要です");
+                Assert.AreEqual(2, Count(subShader, "Assets/Omni/Core/Runtime/Sharders/RadialPickingPass.hlsl"));
+                Assert.AreEqual(Count(source, dotsPragmas) + 2, Count(subShader, dotsPragmas),
+                    "PickingとSceneSelectionの両方にEntities Graphics用DOTS variantが必要です");
+                Assert.AreEqual(2, Count(subShader, pickingPlatformTargetsAndDots),
+                    "URP DOTS.hlslと同じプラットフォーム別Shader ModelとDOTS variantが両選択パスに必要です");
+            }
             StringAssert.Contains("_RadialGlobal_UseRadialTransform(",
                 r.Text, "ワープ注入済みシェーダーにRadialTransform対応プロパティがありません");
         }
@@ -1578,6 +1618,29 @@ namespace Omni.Editor.Manager.Tests
             int length = Math.Min(text.Length - start, 180);
             return text.Substring(start, length).Replace("\n", "\\n");
         }
+
+        /// <summary>Lit の交点方式とフォールバックを描画時の選択順で取得します。</summary>
+        private static IEnumerable<string> GetLitDepthVariants(string text)
+        {
+            List<SubShaderNode> subShaders = ParseSubShaders(text);
+            Assert.That(subShaders, Has.Count.EqualTo(2));
+            Assert.That(IsFacePlane(subShaders[0]), Is.True, "交点方式は先頭に必要です");
+            Assert.That(IsFacePlane(subShaders[1]), Is.False, "従来方式へのフォールバックが必要です");
+            return subShaders.Select(subShader =>
+                new TextSpan(subShader.OpenBrace, subShader.CloseBrace + 1).Of(text));
+        }
+
+        private static List<SubShaderNode> ParseSubShaders(string text)
+        {
+            bool parsed = ShaderLabParser.TryParse(
+                text, out ShaderLabDocument document, out string error, out int errorOffset);
+            Assert.That(parsed, Is.True, $"ShaderLab の解析に失敗しました ({errorOffset}): {error}");
+            return document.Shader.SubShaders;
+        }
+
+        private static bool IsFacePlane(SubShaderNode subShader) =>
+            subShader.Tags?.Find(HlslRadialFacePlaneRewrite.FacePlaneTagName) ==
+                HlslRadialFacePlaneRewrite.FacePlaneTagValue;
 
         private static int Count(string haystack, string needle)
         {
