@@ -165,6 +165,9 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
             float4 _PlanetCellUp;
             // メッシュより細かい凹凸の法線(Moon デモの足元。値が無ければ働かない)。
             #include "Assets/Omni/Demos/Shared/Moon/Shaders/Common/LunarDetailInputs.hlsl"
+            // VGがCellごとに書く基準点との差(xyz = Cellの原点 − 基準点、w = 基準点があれば 1)。着地した球の接触の影(球が無い場面では何も変えない)。
+            float4 _PlanetCellRef;
+            #include "Assets/Omni/Demos/Shared/Moon/Shaders/Common/LunarContactShade.hlsl"
 
             // 月の画像のUV(equirect。u = atan2(z, x) / 2π + 0.5、v = asin(y) / π + 0.5)を方向から求めます。
             // 月の局所は VG の向き(+Y が北極、+X が経度0、+Z が東経90度。Moon デモのパックと同じ。2026-11-12 より前は +Z が北極、+Y が経度0)。
@@ -395,6 +398,13 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
 
                 smoothness = lerp(smoothness, 1 - detailRoughness, detailBlend);
                 half occlusion = 1;
+                // 着地した球の接触の影(基準点と球が無ければ 1)。遮蔽は環境光に、落ち影は主光源の拡散に掛ける。
+                float contactOcclusion = 1.0, contactShadow = 1.0;
+                if (_PlanetCellRef.w > 0.5)
+                {
+                    float3 contactNormalOS = normalize(input.normalOS / max(input.positionOS.w, 1.0e-30f));
+                    LunarContactShade(_PlanetCellRef.xyz + input.cellOS, contactNormalOS, contactOcclusion, contactShadow);
+                }
                 #ifdef _OCCLUSIONMAP
                 half occlusionMap = SAMPLE_TEXTURE2D(_OcclusionMap, sampler_OcclusionMap, uv).g;
                 occlusion = lerp(1, occlusionMap, _OcclusionStrength);
@@ -430,7 +440,7 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
                 surfaceData.metallic = metallic;
                 surfaceData.smoothness = smoothness;
                 surfaceData.normalTS = normalTS;
-                surfaceData.occlusion = occlusion;
+                surfaceData.occlusion = occlusion * contactOcclusion;
                 surfaceData.emission = emission;
                 surfaceData.alpha = color.a;
 
@@ -446,6 +456,12 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
                     finalColor.rgb -= color.rgb * (1.0 - metallic) * 0.96 * mainLight.color * mainLight.distanceAttenuation * lambert * (1.0 - omniShadow);
                     attenuation = mainLight.distanceAttenuation * omniShadow;
                 #endif
+                    // 着地した球の落ち影: 掛かっていた拡散の分を引き、以降の差分にも同じ影を掛ける。
+                    if (contactShadow < 1.0)
+                    {
+                        finalColor.rgb -= color.rgb * (1.0 - metallic) * 0.96 * mainLight.color * attenuation * lambert * (1.0 - contactShadow);
+                        attenuation *= contactShadow;
+                    }
                     // 誘電体(metallic 0)のURP拡散反射率は albedo*0.96 です。
                     finalColor.rgb += color.rgb * (1.0 - metallic) * 0.96 * mainLight.color * attenuation * (lunarDiffuse - lambert);
                 }

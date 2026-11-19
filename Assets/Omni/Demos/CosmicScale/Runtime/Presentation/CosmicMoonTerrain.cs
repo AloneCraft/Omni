@@ -66,13 +66,39 @@ namespace Omni.CosmicScale{
             terrain.Geomorph=this.terrainGeomorph;
         }
 
+        private static readonly int ContactBallsId=Shader.PropertyToID("_LunarContactBalls");
+        private static readonly int ContactLightId=Shader.PropertyToID("_LunarContactLight");
+        // 接触の影の主光源は、着地した後も主光源の変化（着地の区間で地平線すれすれ → 標準）に追従させる。
+        private Q m_LandingInverse=Q.identity;
+        private bool m_HasLandingInverse;
+
         private void Update(){
             // Play では接地を解けるまで毎フレーム試す（Edit Mode は解く前の見積もりのまま）。
             if(Application.isPlaying&&!this.LandingSolved){this.SolveLanding();}
+            if(this.LandingSolved&&this.m_HasLandingInverse){this.WriteContactLight(this.m_LandingInverse);}
+        }
+
+        private void WriteContactLight(Q inverse){
+            Vector3 light=CosmicScaleDirector.ActiveKeyLight;
+            CosmicVector lightLocal=CosmicVector.Rotate(inverse,new CosmicVector(light.x,light.y,light.z));
+            Shader.SetGlobalVector(ContactLightId,new Vector4((float)lightLocal.X,(float)lightLocal.Y,(float)lightLocal.Z,0));
+        }
+
+        // 着地したボール 2 つ（基準点からの相対、月の局所）と、主光源の向き（月の局所）を、共通の月のシェーダー（LunarContactShade.hlsl）の global へ。
+        private void WriteContactGlobals(CosmicVector pointRead,CosmicVector soccerWorld,CosmicVector golfWorld,Func<CosmicVector,CosmicVector> toLocal,Q inverse){
+            CosmicVector soccerLocal=toLocal(soccerWorld)-pointRead,golfLocal=toLocal(golfWorld)-pointRead;
+            this.m_LandingInverse=inverse;this.m_HasLandingInverse=true;
+            Shader.SetGlobalVectorArray(ContactBallsId,new[]{
+                new Vector4((float)soccerLocal.X,(float)soccerLocal.Y,(float)soccerLocal.Z,(float)CosmicMoonApproach.SoccerRadius),
+                new Vector4((float)golfLocal.X,(float)golfLocal.Y,(float)golfLocal.Z,(float)CosmicMoonApproach.GolfRadius),
+            });
+            this.WriteContactLight(inverse);
         }
 
         private void OnDisable(){
-            this.LandingSolved=false;this.m_ContactRegistered=false;this.m_LandingAttempts=0;
+            this.LandingSolved=false;this.m_ContactRegistered=false;this.m_LandingAttempts=0;this.m_HasLandingInverse=false;
+            // 着地した球を消す（半径 0 = 無し）。他の場面の月に接触の影を残さない。
+            Shader.SetGlobalVectorArray(ContactBallsId,new Vector4[2]);
             CosmicMoonApproach.ClearLanding();
         }
 
@@ -113,6 +139,7 @@ namespace Omni.CosmicScale{
             this.LandingSolved=true;
             // 基準点（着地点）を決める（着地点の近くの Cell の頂点の桁を保つ）。
             source.SetReferencePoint(in point);
+            this.WriteContactGlobals(pointRead,soccer,golf,Local,inverse);
             this.LandingMilliseconds=(System.Diagnostics.Stopwatch.GetTimestamp()-start)*1000.0/System.Diagnostics.Stopwatch.Frequency;
             report.Append("soccer ").Append(soccerReport).Append("; golf ").Append(golfReport).Append("; terrainTriangles=").Append(terrain.TriangleCount);
             this.LandingReport=report.ToString();
