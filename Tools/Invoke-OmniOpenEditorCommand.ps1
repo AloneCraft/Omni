@@ -64,6 +64,7 @@ param(
             'build-terrain-coverage',
             'run-log-depth-tests',
             'run-radial-depth-unification-tests',
+            'capture-nested-position-sync',
             'sync-csharp-project',
             'run-editmode-tests',
             'run-solarsystem-interaction-tests',

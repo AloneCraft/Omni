@@ -334,7 +334,7 @@ namespace Omni.Editor.Manager.Tests
         public void ViewRegistry_RestoresSourceAndModeAfterTransientClear()
         {
             const string SourceScenePath =
-                "Assets/Omni/Development/Scenes/LogDepthVerification/LogDepthVerification.unity";
+                "Assets/Omni/Development/Verification/Fixtures/Geometry/LogDepthVerification/LogDepthVerification.unity";
             SceneView owner = ScriptableObject.CreateInstance<SceneView>();
             Scene sourceScene = SceneManager.GetSceneByPath(SourceScenePath);
             bool openedForTest = !sourceScene.IsValid() || !sourceScene.isLoaded;
@@ -515,6 +515,51 @@ namespace Omni.Editor.Manager.Tests
                 state.WarpCameraOverride = oldOverride;
                 state.ExploreFromSceneView = oldExplore;
                 state.OverlayHidden = oldHidden;
+                RadialGlobalEditorAnchor.Dispose();
+            }
+        }
+
+        [Test]
+        public void ComparisonSource_KeepsSelfCenteredCurveWhenPositionSyncChanges()
+        {
+            SceneView view = SceneViewTestHost.AcquireLastActive();
+            Assert.That(view, Is.Not.Null);
+            OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
+            Camera previousOverride = state.WarpCameraOverride;
+            bool previousExplore = state.ExploreFromSceneView;
+            bool previousFollow = state.FollowSourceCamera;
+            bool previousHidden = state.OverlayHidden;
+            float previousNear = view.camera.nearClipPlane;
+            var sources = new List<Camera>();
+            Omni.Logical.WarpCameraSelection.BuildChoices(new List<string>(), sources);
+            Camera previousComparison = sources.FirstOrDefault(Omni.Logical.WarpCameraSelection.IsTransientComparisonCamera);
+            (Camera source, RadialCamera driver) = CreateCamera("Comparison Source", 10f);
+            try
+            {
+                source.nearClipPlane = 0.03f;
+                driver.SetViewScale(2f);
+                view.camera.nearClipPlane = source.nearClipPlane;
+                Omni.Logical.WarpCameraSelection.SetTransientComparisonCamera(source);
+                state.WarpCameraOverride = source;
+                state.OverlayHidden = false;
+                state.ExploreFromSceneView = true;
+                foreach (bool follow in new[] { true, false, true })
+                {
+                    state.FollowSourceCamera = follow;
+                    RadialWarpSource frame = RadialGlobalEditorDriver.ResolveDriverForTesting(view.camera);
+                    Assert.That(frame.IsSelfCentered, Is.True);
+                    Assert.That(frame.Driver.EffectiveNearClip, Is.EqualTo(driver.EffectiveNearClip));
+                    Assert.That(frame.Driver.EffectiveLog2ViewScale, Is.EqualTo(driver.EffectiveLog2ViewScale).Within(1e-6f));
+                }
+            }
+            finally
+            {
+                Omni.Logical.WarpCameraSelection.SetTransientComparisonCamera(previousComparison);
+                state.WarpCameraOverride = previousOverride;
+                state.ExploreFromSceneView = previousExplore;
+                state.FollowSourceCamera = previousFollow;
+                state.OverlayHidden = previousHidden;
+                view.camera.nearClipPlane = previousNear;
                 RadialGlobalEditorAnchor.Dispose();
             }
         }

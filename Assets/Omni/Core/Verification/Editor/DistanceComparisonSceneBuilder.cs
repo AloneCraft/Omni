@@ -1318,6 +1318,198 @@ half4 OmniGrassInputProbe(GrassVertexOutput input) : SV_Target
             done("Aligned Scene View captured: " + directory);
         }
 
+        public static IEnumerator CaptureNestedPositionSync(Action<string> done)
+        {
+            RequireCleanEditMode();
+            Scene sample = SceneManager.GetActiveScene();
+            SceneView view = SceneView.lastActiveSceneView;
+            if (sample.name != "Coordinates_NestedTransforms" || view == null || view.camera == null)
+                throw new InvalidOperationException("Coordinates_NestedTransforms と Scene View を開いてください。");
+            string companionPath = OmniProductPaths.Combine("Verification/Examples/Coordinates_RadialChildTransforms.unity");
+            if (SceneManager.GetSceneByPath(companionPath).isLoaded)
+                throw new InvalidOperationException("単体の状態から検証してください。");
+            for (int i = 0; i < 24 && OmniComparisonSceneLoader.GetPresentation(sample) == null; i++)
+                yield return null;
+            var presentation = OmniComparisonSceneLoader.GetPresentation(sample);
+            Camera source = presentation?.LogarithmicCamera;
+            if (source == null)
+                throw new InvalidOperationException("3Cameras の比較が接続されていません。");
+
+            string directory = Path.GetFullPath(Path.Combine("TestResults", "NestedPositionSync",
+                DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture)));
+            Directory.CreateDirectory(directory);
+            var state = Omni.Editor.State.OmniViewStateRegistry.GetOrCreate(view);
+            var visibility = SceneVisibilityManager.instance;
+            if (!view.TryGetOverlay(Omni.Editor.Overlay.OmniSceneOverlay.OverlayId, out var overlay))
+                throw new InvalidOperationException("Omni オーバーレイが見つかりません。");
+            bool previousDisplayed = overlay.displayed, previousCollapsed = overlay.collapsed;
+            Camera previousSource = state.WarpCameraOverride;
+            bool previousFollow = state.FollowSourceCamera, previousExplore = state.ExploreFromSceneView;
+            var camera = view.camera;
+            Scene companion = default;
+            Shader depthShader = null;
+            Material depthMaterial = null;
+            var errors = new System.Collections.Generic.List<string>();
+            try
+            {
+                depthShader = ShaderUtil.CreateShaderAsset(
+                    "Shader \"Hidden/Omni/NestedPositionSyncDepth\" { SubShader { Pass { ZTest Always ZWrite Off Cull Off\nHLSLPROGRAM\n" +
+                    "#pragma vertex V\n#pragma fragment F\nTexture2D<float> _OmniNestedSceneDepth;\n" +
+                    "float4 V(uint id : SV_VertexID) : SV_POSITION { return float4((id==1?3:-1),(id==2?3:-1),0,1); }\n" +
+                    "float F(float4 p : SV_POSITION) : SV_Target { return _OmniNestedSceneDepth.Load(int3(p.xy,0)); }\nENDHLSL\n} } }", false);
+                depthMaterial = new Material(depthShader) { hideFlags = HideFlags.HideAndDontSave };
+                companion = EditorSceneManager.OpenScene(companionPath, OpenSceneMode.Additive);
+                SceneManager.SetActiveScene(sample);
+                var logRoot = sample.GetRootGameObjects().Select(root => root.GetComponent<OmniComparisonSample>())
+                    .First(component => component != null).LogarithmicRoot;
+                var cubes = logRoot.GetComponentsInChildren<MeshRenderer>()
+                    .Where(renderer => renderer.name.EndsWith("Cube", StringComparison.Ordinal)).ToArray();
+                if (cubes.Length != 2)
+                    throw new InvalidOperationException("比較対象の立方体2つを特定できませんでした。");
+                File.WriteAllLines(Path.Combine(directory, "renderers.txt"), cubes.Select(renderer =>
+                    FormattableString.Invariant($"{renderer.gameObject.scene.path}/{renderer.name} id={renderer.GetEntityId()} position={renderer.transform.localPosition:G9} rotation={renderer.transform.localRotation:G9} bounds={renderer.bounds}")));
+                state.ExploreFromSceneView = true;
+                state.WarpCameraOverride = source;
+                view.orthographic = false;
+                overlay.displayed = true;
+                overlay.collapsed = false;
+                view.Repaint();
+                yield return OmniVerificationEditorRoutine.Frames(6);
+                foreach (string setup in new[] { "pair", "single" })
+                {
+                    if (setup == "single") EditorSceneManager.CloseScene(companion, true);
+                    SetPositionSync(true);
+                    state.PendingRotationSync = true;
+                    yield return Snapshot(setup + "-on", null);
+                    SetPositionSync(false);
+                    yield return Snapshot(setup + "-off", null);
+                    if (setup == "single")
+                    {
+                        for (int i = 0; i < cubes.Length; i++)
+                            yield return Snapshot(setup + "-off-hide-" + i, cubes[i].gameObject);
+                    }
+                    var moved = new L.Position3(new L.Vector3(D05.ParseScalar("0.8"), L.Scalar.Zero, L.Scalar.Zero));
+                    if (!Omni.Editor.Diagnostics.OmniSceneViewVerification.TryMoveLogicalCameraForAutomation(
+                            view, in moved, view.rotation, out string failure))
+                        throw new InvalidOperationException(failure);
+                    yield return Snapshot(setup + "-off-moved", null);
+                    SetPositionSync(true);
+                    yield return Snapshot(setup + "-reon", null);
+                }
+                File.WriteAllLines(Path.Combine(directory, "capture-errors.txt"), errors);
+                done("Nested position sync captured: " + directory);
+            }
+            finally
+            {
+                state.FollowSourceCamera = previousFollow;
+                state.ExploreFromSceneView = previousExplore;
+                state.WarpCameraOverride = previousSource;
+                overlay.collapsed = previousCollapsed;
+                overlay.displayed = previousDisplayed;
+                if (companion.IsValid() && companion.isLoaded && !companion.isDirty)
+                    EditorSceneManager.CloseScene(companion, true);
+                if (depthMaterial != null) Object.DestroyImmediate(depthMaterial);
+                if (depthShader != null) Object.DestroyImmediate(depthShader);
+                view.Repaint();
+            }
+
+            void SetPositionSync(bool value)
+            {
+                var toggle = view.rootVisualElement.panel?.visualTree.Q<Toggle>(Omni.Editor.Overlay.OmniSceneOverlay.SyncToggleName);
+                if (toggle == null)
+                    throw new InvalidOperationException("Scene View の Omni オーバーレイを展開してください。");
+                toggle.value = value;
+                if (state.FollowSourceCamera != value)
+                    throw new InvalidOperationException("位置を同期のUI通知が Scene View の状態に届きませんでした。");
+            }
+
+            IEnumerator Snapshot(string stage, GameObject hide)
+            {
+                bool hiddenHere = hide != null && !visibility.IsHidden(hide);
+                if (hiddenHere) visibility.Hide(hide, false);
+                bool captured = false;
+                void End(ScriptableRenderContext context, Camera actual)
+                {
+                    if (actual != camera || captured) return;
+                    RenderTexture target = actual.targetTexture ?? actual.activeTexture;
+                    if (target == null || !target.IsCreated()) return;
+                    captured = true;
+                    try
+                    {
+                        ComparisonCapture.Read(target, out byte[] png);
+                        File.WriteAllBytes(Path.Combine(directory, stage + "-scene.png"), png);
+                        Omni.Logical.SceneViewViewportController.TryGetLogicalNavigationEye(view, out L.Position3 eye);
+                        var driver = Omni.Editor.SceneViewRadial.RadialGlobalEditorDriver.ResolveDriverForTesting(actual);
+                        File.WriteAllLines(Path.Combine(directory, stage + ".txt"), new[]
+                        {
+                            FormattableString.Invariant($"eye={eye}\nposition={actual.transform.position:G9}\nrotation={actual.transform.rotation:G9}"),
+                            FormattableString.Invariant($"fov={actual.fieldOfView:R}\nnear={actual.nearClipPlane:R}\nfar={actual.farClipPlane:R}"),
+                            $"projection={actual.projectionMatrix.ToString("G9")}\nview={actual.worldToCameraMatrix.ToString("G9")}",
+                            $"targetDepth={target.depthStencilFormat}\nmask={actual.overrideSceneCullingMask:X}\nlayerMask={actual.cullingMask:X}",
+                            FormattableString.Invariant($"selfCentered={driver.IsSelfCentered}\nlogicalNear={driver.Driver?.EffectiveNearClip}\nlog2Scale={driver.Driver?.EffectiveLog2ViewScale:R}"),
+                            $"sceneMasks={EditorSceneManager.GetSceneCullingMask(sample):X} / {(companion.IsValid() && companion.isLoaded ? EditorSceneManager.GetSceneCullingMask(companion) : 0):X}",
+                            $"width={target.width}\nheight={target.height}\nmsaa={target.antiAliasing}"
+                        });
+                        if (target.depthStencilFormat != GraphicsFormat.None && target.antiAliasing == 1)
+                            ReadSceneDepth(target, depthMaterial, Path.Combine(directory, stage + "-depth.exr"));
+                    }
+                    catch (Exception exception) { errors.Add(stage + ": " + exception); }
+                }
+                try
+                {
+                    view.Repaint();
+                    yield return OmniVerificationEditorRoutine.Frames(3);
+                    RenderPipelineManager.endCameraRendering += End;
+                    for (int i = 0; i < 15 && !captured; i++)
+                    {
+                        view.Repaint();
+                        yield return null;
+                    }
+                    if (!captured) errors.Add(stage + ": Scene View target unavailable.");
+                    foreach (EditorWindow window in Resources.FindObjectsOfTypeAll(GameViewType).OfType<EditorWindow>())
+                    {
+                        window.Repaint();
+                        yield return OmniVerificationEditorRoutine.Frames(1);
+                        if (GameViewTexture?.GetValue(window) is not RenderTexture game || !game.IsCreated()) continue;
+                        ComparisonCapture.Read(game, out byte[] gamePng, flipVertically: SystemInfo.graphicsUVStartsAtTop);
+                        File.WriteAllBytes(Path.Combine(directory, stage + "-game.png"), gamePng);
+                        break;
+                    }
+                }
+                finally
+                {
+                    RenderPipelineManager.endCameraRendering -= End;
+                    if (hiddenHere) visibility.Show(hide, false);
+                }
+            }
+        }
+
+        private static void ReadSceneDepth(RenderTexture target, Material material, string path)
+        {
+            RenderTexture previous = RenderTexture.active;
+            var depth = RenderTexture.GetTemporary(target.width, target.height, 0, RenderTextureFormat.RFloat, RenderTextureReadWrite.Linear);
+            var cpu = new Texture2D(target.width, target.height, TextureFormat.RFloat, false, true);
+            using var command = new CommandBuffer { name = "Nested transforms depth evidence" };
+            try
+            {
+                command.SetGlobalTexture("_OmniNestedSceneDepth", target, RenderTextureSubElement.Depth);
+                command.SetRenderTarget(depth);
+                command.DrawProcedural(Matrix4x4.identity, material, 0, MeshTopology.Triangles, 3);
+                command.SetGlobalTexture("_OmniNestedSceneDepth", Texture2D.blackTexture);
+                Graphics.ExecuteCommandBuffer(command);
+                RenderTexture.active = depth;
+                cpu.ReadPixels(new Rect(0, 0, depth.width, depth.height), 0, 0, false);
+                cpu.Apply(false, false);
+                File.WriteAllBytes(path, cpu.EncodeToEXR(Texture2D.EXRFlags.OutputAsFloat));
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                RenderTexture.ReleaseTemporary(depth);
+                Object.DestroyImmediate(cpu);
+            }
+        }
+
         private static UniversalRendererData GetOrCreateRenderer(string path, DepthFormat format, RenderingMode mode)
         {
             var renderer = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(path);

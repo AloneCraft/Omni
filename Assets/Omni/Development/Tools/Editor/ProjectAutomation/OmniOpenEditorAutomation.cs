@@ -1623,6 +1623,14 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "capture-nested-position-sync")
+            {
+                string summary = null;
+                StartEditorCoroutine(id, Omni.Verification.Editor.DistanceComparisonSceneBuilder.CaptureNestedPositionSync(text => summary = text),
+                    () => summary ?? "Nested position sync capture completed without a summary.");
+                return;
+            }
+
             if (command == "capture-distance-aligned-sceneview")
             {
                 string summary = null;

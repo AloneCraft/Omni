@@ -2613,8 +2613,9 @@ namespace Omni.Logical
             // Scene View自身のcameraDistanceを青天井にしてよい理由にはなりません。
             bool useVirtualViewport = UsesVirtualViewport(viewState);
             Camera comparison = WarpCameraSelection.Resolve(viewState);
-            bool compareProjection = WarpCameraSelection.IsTransientComparisonCamera(comparison) &&
-                (viewState.FollowSourceCamera || !viewState.ExploreFromSceneView);
+            // 比較用カメラを設定元にしている間は、位置追従を外しても同じ深度投影を使います。
+            bool compareProjection = !viewState.OverlayHidden &&
+                WarpCameraSelection.IsTransientComparisonCamera(comparison);
             if (!compareProjection && useVirtualViewport && !viewState.ExploreFromSceneView)
             {
                 ClampCameraDistance(sceneView);

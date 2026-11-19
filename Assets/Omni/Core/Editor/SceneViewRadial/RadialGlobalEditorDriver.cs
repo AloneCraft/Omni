@@ -61,11 +61,7 @@ namespace Omni.Editor.SceneViewRadial
                 return RadialWarpSource.None;
             }
 
-            // 距離サンプルの位置追従時は、比較列と同じカーブを使います。探索用アンカーは
-            // Scene View 独自の Near から倍率を作るため、視点が同じでも深度範囲が変わります。
-            bool followsComparison = state.FollowSourceCamera &&
-                Omni.Logical.WarpCameraSelection.IsTransientComparisonCamera(selectedDriver.GetComponent<Camera>());
-            if (!state.ExploreFromSceneView || followsComparison)
+            if (!state.ExploreFromSceneView)
             {
                 // 基準カメラの RadialCamera を返します。Scene View比較ではRadial Shadingの
                 // 実物URP Rendererを表示するため、RenderSystem側でObserverカリングをfail-open
@@ -80,9 +76,11 @@ namespace Omni.Editor.SceneViewRadial
             // ただしシェルカリングは Edit モード限定で、Play 中は Game カメラへ譲る）。
             // 設定は選択したRadialCameraから描画のたびに読み、中心だけをScene View自身へ置く。
             var settings = RadialSettings.FromDriver(selectedDriver);
+            // 比較サンプルの論理Nearは設定元の値を使い、主観で移動しても比較用カーブを保ちます。
+            bool comparison = Omni.Logical.WarpCameraSelection.IsTransientComparisonCamera(selectedDriver.GetComponent<Camera>());
             RadialCamera anchorDriver = RadialGlobalEditorAnchor.Update(
                 camera, camera.transform.position, camera.nearClipPlane,
-                state.NearClip, settings);
+                comparison ? selectedDriver.EffectiveNearClip : state.NearClip, settings);
             return RadialWarpSource.SelfCentered(anchorDriver, allowShellCulling);
         }
 
