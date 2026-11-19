@@ -69,3 +69,39 @@
 **仮説2**　元の URP 資産を選ぶと黒い床が再現し、その一時コピーなら描画できる。両方のコピーでの測定後に、最初の失敗と同じ元資産を選ぶ回帰を、同じ Editor、同じシーン、同じ Material の Shader 往復で再実行した。元資産でも BRG の市松が描かれ、Shader を替えた時に228,916画素が変化し、元に戻した差は色・実深度とも0。元資産を使うだけで欠落するという予測は外れた。Renderer インスタンスの内部状態と床を初めに失った理由は未確定。次回は失敗時のカラーと深度が分かれた段階で、実際の URP 描画要求と Forward カラーパスを観測する。[元資産での試験](../../TestResults/DecalSwitchDesign/20261119-stages/05-brg-shader-source-return.xml)・[カメラ出力の照合](../../TestResults/DecalSwitchDesign/20261119-stages/05-brg-probe-hashes.json)
 
 **仮説3**　原本の Decal fixture で、直前に `DecalMatrixTests.SameProjectorAndCamera_ReturnToTheSameFloorAndDecal` を実行すると、次の BRG の Lit で床が欠ける。復元した原本では最初のこの順序で初期・復帰 Lit の有効深度が各7,356画素（目印のみ）、中間 Unlit が236,270画素（床あり）となった。復帰差0でも赤・緑が各0のため不合格とした。18:55 の失敗で初期 Lit の床の深度が残った事例とは観測が異なる。同じ原本で直接 BRG を実行し、次に同じ行列試験 → BRG を再度実行した。どちらの BRG も初期・復帰 Lit で赤114,459・緑114,457画素を描き、復帰差0。行列試験が直前だったことだけでは再現しない。実際のコマンドと材質 ID は各段で取得できている。再発時の識別点は提出された実行時 Lit sidecar の各 Pass 有効値とローカルキーワード。元の Material の診断にはこの実行時の値は含まれない。[失敗時の3段](../../TestResults/DecalBrgRebuild/20261118-193600-034-same-material-shader/shader-order.txt)・[直接対照](../../TestResults/DecalSwitchDesign/20261119-stages/07-brg-direct-control.xml)・[同じ行列の対照](../../TestResults/DecalSwitchDesign/20261119-stages/07-matrix-before-brg.xml)・[行列直後の BRG](../../TestResults/DecalSwitchDesign/20261119-stages/07-brg-after-matrix.xml)
+
+**仮説4**　床が消えた Lit と表示された Lit で、BRG が実行した描画パス、variant のキーワード、または深度状態が異なる。Frame Debugger 無効の対照と、同じ行列試験直後の有効時の Shader 往復を採取した。判定不能。今回は両方で床が表示され、保存済み失敗回には draw 単位の記録がなかった。成功時の初期・復帰 Lit はともに SubShader 0 の `DepthNormals`（Pass 4、LessEqual、ZWrite 有効）と `ForwardLit`（Pass 0、Equal、ZWrite 無効）を実行した。両パスで `DOTS_INSTANCING_ON`、ForwardLit では `_CLUSTER_LIGHT_LOOP` とローカルの `_ENVIRONMENTREFLECTIONS_OFF` も有効。各段で実イベントを選び直した後の全画素の色・深度は、選択前と一致した。この欠落の仮説検証は4件に達した。[実イベントと失敗・成功の比較](../../TestResults/DecalBrgDraw/20261119-0026-astra/RESULT.md)
+
+### 2026-11-19 Forward+／BRG の追加調査（仮説5〜8）
+
+同じ Material の Lit → Unlit → Lit の往復について、依頼により4件追加した。仮説5〜7は、Unity 6000.6.8f1／URP 17.6.0／DX12 が撮影した失敗2回（18:55、19:36 UTC）と成功1回（19:38 UTC）の全9状態を同じ測定法で再解析したもの。Projector は無効で、測定対象は受け側の床。元の失敗と画像は保持した。[18:55 の生データ](../../TestResults/DecalBrgRebuild/20261118-185529-393-same-material-shader)・[19:36 の生データ](../../TestResults/DecalBrgRebuild/20261118-193600-034-same-material-shader)・[成功対照](../../TestResults/DecalBrgRebuild/20261118-193803-328-same-material-shader)
+
+**仮説5　失敗時は別カメラのスロットか異なる写像中心を参照している。反証（記録された範囲）。** 各状態でカメラ Component Entity ID と BRG が読み戻した packet の view ID を照合し、成功対照の同じ段と比較した。9/9で自カメラの slot 1、バイトオフセット 1,170,720。写像中心、視点、写像係数、3行の基底もログの表示精度で一致した。この測定は指定スロットの GPU バッファーを読み戻す。失敗 draw が実際にバインドしたバッファーと数値の下位ビットは未採取。[9状態のカメラと packet](../../TestResults/DecalBrgDraw/20261119-additional-four/05-camera-packet.json)
+
+**仮説6　カリング結果から床のインスタンスが落ちるか、可視インデックスの順序が変わる。反証（提出時）。** バックエンド世代ごとにカリング後の描画コマンドを成功対照と照合した。9/9で sequence 1、1コマンド、batch 2、mesh 1、可視範囲 0+2、インデックス順は 1,0。登録メッシュも全件 Plane の submesh 0。19:36 の失敗では、この同じ提出内容で Unlit の床だけが描けた。GPU が読み出したインスタンスデータ本体は当時の採取対象外。[提出されたコマンドと登録](../../TestResults/DecalBrgDraw/20261119-additional-four/06-visible-instances.json)
+
+**仮説7　失敗時にも暗い市松があり、色の閾値または PNG への変換で消える。反証。** 成功時の線形 EXR の赤・緑から床228,916画素の座標を固定し、失敗時の浮動小数点 RGB を同じ位置のまま各フレームの背景色と比較した。18:55 の初期 Lit は、床の全画素が背景と完全一致し、同じ全画素に有効な実深度があった。19:36 の復帰 Lit は228,914画素が背景と完全一致し、残り2画素のみ有効深度。いずれも床領域内の非有限 RGB は0。成功時は初期・復帰とも背景との一致が0画素で、赤114,459／緑114,457画素。深度は診断画像の G チャンネル（reversed Z、閾値 1e-7）を用いた。2種類の失敗の違いは HDR と実深度の段階ですでに存在する。[チャンネル別の全画素測定](../../TestResults/DecalBrgDraw/20261119-additional-four/07-linear-rgb.json)・[再測定スクリプト](../../TestResults/DecalBrgDraw/20261119-additional-four/compare_linear.py)
+
+**仮説8　Depth Priming を Forced にすると、Lit のカラーがプリパス深度との Equal テストに落ち、床が消える。反証（Forced 単独条件）。** 既存 Editor で一時コピーの Forward+ Renderer を Forced → Disabled → Forced とし、各条件で同じ Material の Lit → Unlit → Lit を実行した。最初の部分試行は、実描画前に URP が Renderer を置き換えたため検査で停止。比較に使った本試行では対象カメラの45回のコールバックで同じ Renderer を確認した。Frame Debugger の実イベントでは、復帰 Lit の ForwardLit が Equal／ZWrite 無効 → LessEqual／ZWrite 有効 → Equal／ZWrite 無効と切り替わった。DepthNormals は3条件とも LessEqual／ZWrite 有効。床の深度は9状態すべて228,916画素、画面全体の有効深度は236,270画素。対応する Shader の段で HDR と深度のハッシュも3条件間で一致した。Forced のみで常に消えるという予測は外れたが、欠落した過去のフレームでどの draw が深度を書いたかは未確定。[実パスと全画素の比較](../../TestResults/DecalBrgDraw/20261119-0108-priming/comparison.json)・[完走した試験](../../TestResults/DecalBrgDraw/20261119-0108-priming/run2.xml)・[部分試行](../../TestResults/DecalBrgDraw/20261119-0108-priming/first-partial.xml)
+
+一時コピーで得た3群同士の比較と、過去の元資産との比較には差がある。元資産の成功回に対して、一時コピーの復帰 Lit は深度 EXR が一致し、床の色は228,916画素中228,883画素で異なった（RGB の最大絶対差 0.187988）。いずれも床の市松は見えており、コピーと履歴の間には Depth Priming 以外の条件差があり得る。色差の原因と過去の消失との関係は未確定。[元資産との色差](../../TestResults/DecalBrgDraw/20261119-0108-priming/clone-vs-historical-color.json)・[調査区間の Console](../../TestResults/DecalBrgDraw/20261119-0108-priming/console.json)
+
+診断終了後は試験コード、QualitySettings、元 Renderer、Decal シーンの SHA-256 が開始時と一致し、復元コンパイルも成功した。未保存シーンは0件。並行作業を含む終了時に、開いていた2シーンの列挙順が入れ替わっていた。アクティブシーンは開始時と同じ。別撮影処理の例外を含む Editor ログは実行区間ごと保存した。[復元照合](../../TestResults/DecalBrgDraw/20261119-0108-priming/restoration.json)・[実行ログ](../../TestResults/DecalBrgDraw/20261119-0108-priming/console-slice.log)
+
+### 2026-11-19 元パイプラインでの実イベント採取（追加実験1）
+
+- **症状**。通常の Forward+／BRG 回帰の01:58 UTCの実行で、初期 Lit の床は深度だけを出し、中間 Unlit と復帰 Lit では色・深度とも欠けた。比較対象は Projector を無効にした床。
+- **仮説**。Frame Debugger を構えた描画でも元の URP 資産であれば欠落を観測できる。前回の恒久診断は一時コピーの Renderer で動かすため、元資産とコピーの違いを含んでいた。
+- **変更条件**。Unity 6000.6.8f1／URP 17.6.0／DX12。最初に元の URP 資産・Forward+ Renderer を使ったまま Frame Debugger を有効にし、同じ Material の Lit → Unlit → Lit を実行した。直後に同じ元資産で Frame Debugger 無効の通常回帰を1回実行した。各段で HDR、実深度、法線および BRG のカメラ情報を比較した。
+- **判定**。未再現。どちらも全3段で床228,914画素に市松と深度があり、3段の HDR、実深度、法線の9ファイルは条件間で SHA-256 が一致した。元資産の診断では Lit の `DepthNormals` は LessEqual／ZWrite 1、`ForwardLit` は Equal／ZWrite 0。個別イベント選択後の完全描画は診断の最初の画像と一致した。欠落回の実イベントは引き続き未取得。
+- **証跡**。[診断 XML](../../TestResults/DecalBrgDraw/20261119-original-pipeline/SurfaceChecker_BrgRecordsOriginalPipelineDrawEvents.xml)・[通常回帰 XML](../../TestResults/DecalBrgDraw/20261119-original-pipeline/SurfaceChecker_BrgReturnsToSameImageAfterShaderChange.xml)・[条件間の画像ハッシュ](../../TestResults/DecalBrgDraw/20261119-original-pipeline/image-comparison.json)・[復帰 Lit の実イベント](../../TestResults/DecalBrgRebuild/20261119-022539-589-original-pipeline-draw-events/returned-event.txt)
+- **復元と残件**。品質設定、元 Renderer、シーン資産の SHA-256 は開始時と一致。元のシーン構成と選択を保持した。次に再現した際の診断入口として、元資産の専用試験を残した。[Editor 終了時の状態](../../TestResults/DecalBrgDraw/20261119-original-pipeline/editor-after.json)・[Console](../../TestResults/DecalBrgDraw/20261119-original-pipeline/console-slice.log)
+
+### 2026-11-19 元 Material のパスコンパイル状態の照合（追加実験2）
+
+- **仮説と判定条件**。01:58 UTC の失敗では、元 Lit Material の `ScenePickingPass` がコンパイル済みを返さず、直後の成功ではコンパイル済みを返した。この値が失敗条件であれば、保存済みの別の初期 Lit の失敗でも同じ値になるはず。
+- **判定**。反証。保存済みの初期 Lit 7回（失敗3回、成功4回）を照合した。古い2回の失敗では `ScenePickingPass` がコンパイル済みを返しており、同じ `ForwardLit`・`DepthNormals`・`ScenePickingPass` の値の組で成功した回もあった。この記録は元 Material の状態で、BRG が実行した sidecar の variant は未観測。[色・深度と元 Material のパス状態](../../TestResults/DecalBrgDraw/20261119-original-pipeline/source-pass-control.json)
+
+### 2026-11-19 元の通常 Game View で3シーンを切り替えた確認
+
+Projector を切った BRG の床試験とは別に、表示機能を使う `Decal_ProjectedChecker → Texture_FloorUvAtHighViewScale → Decal_CheckerFootprint` の順を通常の Editor で実行した。最初の採取で標準・対数・CPU の床は108,674／108,408／108,174画素、青い投影は142,817／143,373／143,317画素。GPU の深度は D24S8。欠落は未再現で、同一フレームの欠落診断は発動しなかった。品質設定・例示シーンの SHA-256、シーン構成、選択、Scene View は実行前後で一致した。[通常 Game View](../../Logs/ExampleComparison/Decal_CheckerFootprint/Capture-20261119-024721/game-view.png)・[採点結果](../../TestResults/DecalRendererSwitch/20261119-024722-036-2e18ebfe870c4193b1858be5d784a83a/results.json)

@@ -36,6 +36,8 @@ param(
             'build-comparison-axes',
             'run-comparison-axis-smoke',
             'run-comparison-axis-pairwise',
+            'run-comparison-axis-three-way',
+            'run-comparison-axis-four-way',
             'build-comparison-axis-apv',
             'run-comparison-axis-apv',
             'run-comparison-axis-apv-placement',

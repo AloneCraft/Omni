@@ -1691,6 +1691,14 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command is "run-comparison-axis-three-way" or "run-comparison-axis-four-way")
+            {
+                Omni.Verification.Editor.AxisTests.ComparisonAxisAuthoring.RunHigherOrder(
+                    command == "run-comparison-axis-four-way",
+                    path => WriteComparisonAxisResponse(id, path), error => WriteResponse(id, false, error.ToString()));
+                return;
+            }
+
             const string comparisonFailuresPrefix = "run-comparison-axis-failures:";
             const string comparisonReplayPrefix = "run-comparison-axis-replay:";
             bool replayComparison = command.StartsWith(comparisonReplayPrefix, StringComparison.Ordinal);

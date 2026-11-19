@@ -258,6 +258,22 @@ namespace Omni.Verification.Editor.AxisTests
             ComparisonAxisRunner.Run(plan.Cases, null, completed, failed, plan);
         }
 
+        /// <summary>同じ対象に5軸を適用し、有効な3因子または4因子の組を実描画で検査します。</summary>
+        public static void RunHigherOrder(bool fourWay, Action<string> completed, Action<Exception> failed)
+        {
+            var values = new Dictionary<string, string[]>
+            {
+                ["distance"] = new[] { "low", "middle" },
+                ["feature"] = new[] { "normal", "shadow" },
+                ["shadow-method"] = new[] { "default", "cascade" },
+                ["motion"] = new[] { "static", "translate" },
+                ["placement"] = new[] { "center", "right" }
+            };
+            var mode = fourWay ? ComparisonGenerationMode.FourWay : ComparisonGenerationMode.ThreeWay;
+            ComparisonAxisPlan plan = ComparisonAxisPlan.Create(values, mode, 0, 1);
+            ComparisonAxisRunner.Run(plan.Cases, null, completed, failed, plan);
+        }
+
         /// <summary>影方式を距離と長さに組み合わせ、1ケースずつ同じ3列で撮影します。</summary>
         public static void RunShadowMethod(Action<string> completed, Action<Exception> failed)
         {

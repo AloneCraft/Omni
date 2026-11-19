@@ -997,8 +997,18 @@ namespace Omni.Verification.Tests
         [UnityTest] public IEnumerator SurfaceChecker_BrgExplicitRebuildPreservesMainDraw_ForwardOrigin_ReadResident() => SurfaceCheckerAfterImport(true);
         [UnityTest] public IEnumerator SurfaceChecker_BrgReturnsToSameImageAfterShaderChange() =>
             SurfaceCheckerAfterImport(false, changeRuntimeShader: true);
+        [UnityTest, Explicit("Enables the Unity Frame Debugger for an isolated BRG draw.")]
+        public IEnumerator SurfaceChecker_BrgRecordsShaderRoundTripDrawEvents() =>
+            SurfaceCheckerAfterImport(false, changeRuntimeShader: true, drawEvents: BrgDrawEventMode.PrimingComparison);
 
-        private IEnumerator SurfaceCheckerAfterImport(bool readResidentGpu, bool changeRuntimeShader = false)
+        [UnityTest, Explicit("Enables the Unity Frame Debugger with the original Decal fixture pipeline.")]
+        public IEnumerator SurfaceChecker_BrgRecordsOriginalPipelineDrawEvents() =>
+            SurfaceCheckerAfterImport(false, changeRuntimeShader: true, drawEvents: BrgDrawEventMode.OriginalPipeline);
+
+        private enum BrgDrawEventMode { None, OriginalPipeline, PrimingComparison }
+
+        private IEnumerator SurfaceCheckerAfterImport(bool readResidentGpu, bool changeRuntimeShader = false,
+            BrgDrawEventMode drawEvents = BrgDrawEventMode.None)
         {
             for (int wait = 0; wait < 300 && (EditorApplication.isUpdating || EditorApplication.isCompiling); wait++)
             {
@@ -1006,10 +1016,11 @@ namespace Omni.Verification.Tests
                 yield return null;
             }
             for (int settle = 0; settle < 4; settle++) { EditorApplication.QueuePlayerLoopUpdate(); yield return null; }
-            SurfaceCheckerExplicitRebuildBody(readResidentGpu, changeRuntimeShader);
+            SurfaceCheckerExplicitRebuildBody(readResidentGpu, changeRuntimeShader, drawEvents);
         }
 
-        private void SurfaceCheckerExplicitRebuildBody(bool readResidentGpu, bool changeRuntimeShader)
+        private void SurfaceCheckerExplicitRebuildBody(bool readResidentGpu, bool changeRuntimeShader,
+            BrgDrawEventMode drawEvents)
         {
             Assert.That(EditorApplication.isPlaying, Is.False);
             for (int index = 0; index < SceneManager.sceneCount; index++)
@@ -1019,7 +1030,9 @@ namespace Omni.Verification.Tests
             bool previousWarp = RadialGlobalRenderSystem.WarpEnabled;
             string directory = Path.GetFullPath(Path.Combine("TestResults", "DecalBrgRebuild",
                 DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff") +
-                (changeRuntimeShader ? "-same-material-shader" : $"-Forward-origin-brg-readback-{readResidentGpu}")));
+                (changeRuntimeShader
+                    ? (drawEvents == BrgDrawEventMode.OriginalPipeline ? "-original-pipeline-draw-events" : "-same-material-shader")
+                    : $"-Forward-origin-brg-readback-{readResidentGpu}")));
             Directory.CreateDirectory(directory);
             var report = new BrgRebuildReport { readResidentGpu = readResidentGpu };
             RadialLoadedScenesScope radialScope = null;
@@ -1032,6 +1045,7 @@ namespace Omni.Verification.Tests
             RenderPipelineAsset previousFixturePipeline = null;
             int previousFixtureAntiAliasing = 0;
             bool fixturePipelineEntered = false;
+            var ownedPipelineObjects = new List<UnityEngine.Object>();
             try
             {
                 Scene scene = EditorSceneManager.OpenScene(DecalVerificationSceneBuilder.ScenePath, OpenSceneMode.Single);
@@ -1040,6 +1054,8 @@ namespace Omni.Verification.Tests
                 var fixturePipeline = Find<OmniVerificationPipelineScope>(scene,
                     DecalVerificationSceneBuilder.CameraName).PipelineAsset as UniversalRenderPipelineAsset;
                 Assert.That(fixturePipeline, Is.Not.Null, "Decal fixture のカメラに設定された URP 資産が必要です。");
+                if (drawEvents == BrgDrawEventMode.PrimingComparison)
+                    fixturePipeline = CloneBrgDiagnosticPipeline(fixturePipeline, ownedPipelineObjects);
                 previousFixturePipeline = QualitySettings.renderPipeline;
                 previousFixtureAntiAliasing = QualitySettings.antiAliasing;
                 OmniVerificationPipelineScope.Enter(fixturePipeline);
@@ -1099,9 +1115,38 @@ namespace Omni.Verification.Tests
                     runtimeRenderer.sharedMaterial = runtimeMaterial;
                     runtimeHandle = RadialBatchRendererRegistry.Register(runtimeRenderer);
                     RadialSceneBatchRendererService.ProcessPendingChanges();
-                    VerifyRuntimeShaderRoundTrip(camera, runtimeRenderer, runtimeMaterial,
-                        alternate.SourceMaterial.shader, initial.SidecarMaterial.shader,
-                        alternate.SidecarMaterial.shader, runtimeHandle, directory);
+                    if (drawEvents == BrgDrawEventMode.PrimingComparison)
+                    {
+                        var renderer = (UniversalRenderer)camera.GetUniversalAdditionalCameraData().scriptableRenderer;
+                        var originalPriming = renderer.depthPrimingMode;
+                        var observedCameras = new List<BrgRenderedCamera>();
+                        try
+                        {
+                            foreach (var mode in new[] { DepthPrimingMode.Forced, DepthPrimingMode.Disabled })
+                            {
+                                renderer = (UniversalRenderer)camera.GetUniversalAdditionalCameraData().scriptableRenderer;
+                                renderer.depthPrimingMode = mode;
+                                VerifyRuntimeShaderRoundTrip(camera, runtimeRenderer, runtimeMaterial,
+                                    alternate.SourceMaterial.shader, initial.SidecarMaterial.shader,
+                                    alternate.SidecarMaterial.shader, runtimeHandle, Path.Combine(directory, mode.ToString()),
+                                    mode, observedCameras);
+                            }
+                            Assert.That(observedCameras.Count, Is.EqualTo(6));
+                            Assert.That(observedCameras.All(observed =>
+                                IsSameBrgRenderer(observedCameras[0], observed)), Is.True,
+                                "The depth states must come from the same camera, renderer and pipeline.");
+                        }
+                        finally { renderer.depthPrimingMode = originalPriming; }
+                    }
+                    else
+                    {
+                        DepthPrimingMode? observedPriming = drawEvents == BrgDrawEventMode.OriginalPipeline
+                            ? ((UniversalRenderer)camera.GetUniversalAdditionalCameraData().scriptableRenderer).depthPrimingMode
+                            : null;
+                        VerifyRuntimeShaderRoundTrip(camera, runtimeRenderer, runtimeMaterial,
+                            alternate.SourceMaterial.shader, initial.SidecarMaterial.shader,
+                            alternate.SidecarMaterial.shader, runtimeHandle, directory, observedPriming);
+                    }
                     report.passed = true;
                     return;
                 }
@@ -1210,8 +1255,16 @@ namespace Omni.Verification.Tests
                         }
                         finally
                         {
-                            RadialSceneBatchRendererService.SetMode(previousBackend);
-                            RadialSceneBatchRendererService.ProcessPendingChanges();
+                            try
+                            {
+                                RadialSceneBatchRendererService.SetMode(previousBackend);
+                                RadialSceneBatchRendererService.ProcessPendingChanges();
+                            }
+                            finally
+                            {
+                                foreach (var owned in ownedPipelineObjects)
+                                    UnityEngine.Object.DestroyImmediate(owned);
+                            }
                         }
                     }
                 }
@@ -1226,16 +1279,364 @@ namespace Omni.Verification.Tests
             setter.Invoke(null, new object[] { manifest });
         }
 
+        private static UniversalRenderPipelineAsset CloneBrgDiagnosticPipeline(
+            UniversalRenderPipelineAsset source, List<UnityEngine.Object> owned)
+        {
+            var pipeline = UnityEngine.Object.Instantiate(source);
+            owned.Add(pipeline);
+            pipeline.hideFlags = HideFlags.HideAndDontSave;
+            using var serialized = new SerializedObject(pipeline);
+            var renderers = serialized.FindProperty("m_RendererDataList");
+            int found = 0;
+            for (int index = 0; index < renderers.arraySize; index++)
+            {
+                var slot = renderers.GetArrayElementAtIndex(index);
+                if (slot.objectReferenceValue is not UniversalRendererData sourceRenderer ||
+                    sourceRenderer.name != "RenderingRegression_ForwardPlusRenderer") continue;
+                var renderer = UnityEngine.Object.Instantiate(sourceRenderer);
+                owned.Add(renderer);
+                renderer.name = sourceRenderer.name;
+                renderer.hideFlags = HideFlags.HideAndDontSave;
+                for (int featureIndex = 0; featureIndex < renderer.rendererFeatures.Count; featureIndex++)
+                {
+                    var original = renderer.rendererFeatures[featureIndex];
+                    if (original == null) continue;
+                    var feature = UnityEngine.Object.Instantiate(original);
+                    owned.Add(feature);
+                    feature.name = original.name;
+                    feature.hideFlags = HideFlags.HideAndDontSave;
+                    renderer.rendererFeatures[featureIndex] = feature;
+                }
+                renderer.depthPrimingMode = DepthPrimingMode.Forced;
+                slot.objectReferenceValue = renderer;
+                found++;
+            }
+            Assert.That(found, Is.EqualTo(1));
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            return pipeline;
+        }
+
+        [Serializable]
+        private sealed class BrgRenderedCamera
+        {
+            public int cameraBegins, cameraEnds, otherCameraBegins, rendererIdentity;
+            public string cameraEntityId, pipelineEntityId, rendererType, depthPriming;
+        }
+
+        private sealed class BrgCameraObservation : IDisposable
+        {
+            private readonly Camera camera;
+            public readonly BrgRenderedCamera state;
+
+            public BrgCameraObservation(Camera camera, BrgRenderedCamera state = null)
+            {
+                this.camera = camera;
+                this.state = state ?? new BrgRenderedCamera();
+                RenderPipelineManager.beginCameraRendering += Begin;
+                RenderPipelineManager.endCameraRendering += End;
+            }
+
+            private void Begin(ScriptableRenderContext context, Camera rendered)
+            {
+                if (rendered != camera)
+                {
+                    state.otherCameraBegins++;
+                    return;
+                }
+                state.cameraBegins++;
+                state.cameraEntityId = EntityId.ToULong(rendered.GetEntityId()).ToString();
+                var pipeline = UniversalRenderPipeline.asset;
+                state.pipelineEntityId = pipeline == null ? "" : EntityId.ToULong(pipeline.GetEntityId()).ToString();
+                var renderer = rendered.GetUniversalAdditionalCameraData().scriptableRenderer;
+                state.rendererType = renderer?.GetType().Name;
+                state.rendererIdentity = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(renderer);
+                state.depthPriming = (renderer as UniversalRenderer)?.depthPrimingMode.ToString();
+            }
+
+            private void End(ScriptableRenderContext context, Camera rendered)
+            {
+                if (rendered == camera) state.cameraEnds++;
+            }
+
+            public void Dispose()
+            {
+                RenderPipelineManager.beginCameraRendering -= Begin;
+                RenderPipelineManager.endCameraRendering -= End;
+            }
+        }
+
+        [Serializable]
+        private sealed class BrgFloorRoundTrip
+        {
+            public BrgFloorSignal[] frames;
+        }
+
+        [Serializable]
+        private sealed class BrgFloorSignal
+        {
+            public string stage;
+            public int footprint, red, green, depth, checkerDepth;
+
+            public IEnumerable<string> Failures()
+            {
+                if (red <= 1024) yield return $"{stage}: red={red}";
+                if (green <= 1024) yield return $"{stage}: green={green}";
+                if (depth <= 4096) yield return $"{stage}: depth={depth}";
+                if (checkerDepth <= 4096) yield return $"{stage}: checkerDepth={checkerDepth}";
+            }
+        }
+
+        private static BrgFloorSignal MeasureBrgFloor(string stage, bool[] mask, Color[] color,
+            Color[] depth, float clearDepth)
+        {
+            Assert.That(color.Length, Is.EqualTo(mask.Length));
+            Assert.That(depth.Length, Is.EqualTo(mask.Length));
+            var result = new BrgFloorSignal { stage = stage };
+            for (int index = 0; index < mask.Length; index++)
+            {
+                if (!mask[index]) continue;
+                result.footprint++;
+                bool red = IsRed(color[index]);
+                bool green = IsGreen(color[index]);
+                if (red) result.red++;
+                if (green) result.green++;
+                float raw = depth[index].g;
+                if (!float.IsFinite(raw) || Mathf.Abs(raw - clearDepth) <= 1e-7f) continue;
+                result.depth++;
+                if (red || green) result.checkerDepth++;
+            }
+            return result;
+        }
+
+        private static LightingVerificationCaptureService.Capture CaptureBrgEvents(
+            Camera camera, string directory, string stage, Shader sidecar, DepthPrimingMode priming,
+            BrgRenderedCamera original, Func<string, LightingVerificationCaptureService.Capture> draw, out bool complete)
+        {
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+            const string prefix = "UnityEditorInternal.FrameDebuggerInternal.";
+            string logPath = Path.Combine(directory, stage + "-event.txt");
+            var log = new List<string>();
+            var assembly = typeof(EditorWindow).Assembly;
+            var utility = assembly.GetType(prefix + "FrameDebuggerUtility");
+            var dataType = assembly.GetType(prefix + "FrameDebuggerEventData");
+            complete = false;
+            if (utility == null || dataType == null || UnityEngine.FrameDebugger.enabled)
+            {
+                Directory.CreateDirectory(directory);
+                File.WriteAllText(logPath, "Unavailable: a local Frame Debugger must be available and unowned.");
+                return draw(stage);
+            }
+
+            object Call(string name, params object[] args) => utility.GetMethod(name, flags).Invoke(null, args);
+            object Property(string name) => utility.GetProperty(name, flags).GetValue(null);
+            void SetLimit(int value) => utility.GetProperty("limit", flags).SetValue(null, value);
+            object Field(object target, string name) => target.GetType().GetField(name).GetValue(target);
+            string Label(int index) => (string)Call("GetFrameEventInfoName", index);
+            int[] FindEvents(string label)
+            {
+                var events = (Array)Call("GetFrameEvents");
+                return Enumerable.Range(0, events.Length).Where(index =>
+                    Field(events.GetValue(index), "m_Type").ToString() == "HybridBatch" &&
+                    Label(index).Contains(label, StringComparison.Ordinal)).ToArray();
+            }
+
+            LightingVerificationCaptureService.Capture ScopedDraw(string stem)
+            {
+                Call("EnterCapturingScope");
+                try { return draw(stem); }
+                finally { Call("LeaveCapturingScope"); }
+            }
+
+            bool ReadEvent(int index, string provenance, bool depthPass)
+            {
+                var data = Activator.CreateInstance(dataType, true);
+                dataType.GetField("m_FrameEventIndex").SetValue(data, -1);
+                if (!(bool)Call("GetFrameEventData", index, data) ||
+                    (int)Field(data, "m_FrameEventIndex") != index) return false;
+                string shader = (string)Field(data, "m_RealShaderName");
+                string pass = (string)Field(data, "m_PassName");
+                var depth = Field(data, "m_DepthState");
+                string zTest = Field(depth, "m_DepthFunc").ToString().Replace(" ", "");
+                int zWrite = Convert.ToInt32(Field(depth, "m_DepthWrite"));
+                var keywords = ((Array)Field(Field(data, "m_ShaderInfo"), "m_Keywords"))
+                    .Cast<object>().Select(keyword => (string)Field(keyword, "m_Name")).ToArray();
+                log.Add($"{provenance}: event={index} label={Label(index)} shader={shader} pass={pass} " +
+                    $"ZTest={zTest} ZWrite={zWrite} keywords={string.Join(" ", keywords)}");
+                bool equal = !depthPass && priming == DepthPrimingMode.Forced;
+                return IsExpectedBrgEvent(shader, sidecar.name, pass, depthPass, stage == "changed",
+                    zTest, zWrite, equal, keywords);
+            }
+
+            int oldLimit = (int)Property("limit");
+            int oldRemote = (int)Call("GetRemotePlayerGUID");
+            LightingVerificationCaptureService.Capture frame = null;
+            try
+            {
+                Call("SetEnabled", true, UnityEditorInternal.ProfilerDriver.connectedProfiler);
+                frame = ScopedDraw(stage);
+                bool matched = UnityEngine.FrameDebugger.enabled && IsSingleBrgCamera(original);
+                bool selected = false;
+                foreach (string role in new[] { "DrawDepthNormalPrepass", "DrawOpaqueObjects" })
+                {
+                    bool depthPass = role == "DrawDepthNormalPrepass";
+                    int[] candidates = FindEvents(role);
+                    if (candidates.Length != 1)
+                    {
+                        log.Add($"Unavailable: {role} has {candidates.Length} HybridBatch candidates.");
+                        matched = false;
+                        continue;
+                    }
+                    int index = candidates[0];
+                    if (ReadEvent(index, selected ? "replay-full" : "captured-full", depthPass)) continue;
+                    selected = true;
+                    bool confirmed = false;
+                    for (int attempt = 0; attempt < 2 && !confirmed; attempt++)
+                    {
+                        candidates = FindEvents(role);
+                        if (candidates.Length != 1) break;
+                        index = candidates[0];
+                        SetLimit(index + 1);
+                        var observation = new BrgCameraObservation(camera);
+                        using (observation)
+                        using (ScopedDraw(stage + "-" + role + "-selection-" + attempt)) { }
+                        confirmed = MatchesBrgCamera(original, observation.state) &&
+                            FindEvents(role).SequenceEqual(new[] { index }) &&
+                            ReadEvent(index, "selected-replay", depthPass);
+                    }
+                    if (!confirmed) log.Add($"Unavailable: {role} could not be attributed to the target replay.");
+                    matched &= confirmed;
+                    SetLimit((int)Property("count"));
+                    var fullObservation = new BrgCameraObservation(camera);
+                    using (fullObservation)
+                    using (var full = ScopedDraw(stage + "-" + role + "-replay-full"))
+                    {
+                        bool same = MatchesBrgCamera(original, fullObservation.state) &&
+                            frame.Pixels.SequenceEqual(full.Pixels) && frame.DepthPixels.SequenceEqual(full.DepthPixels);
+                        log.Add($"replay-full: original HDR and depth match={same}");
+                        matched &= same;
+                    }
+                }
+                complete = matched;
+                log.Add(matched ? "Observed" : "Unavailable: event identity or expected depth state was not verified.");
+                return frame;
+            }
+            catch
+            {
+                frame?.Dispose();
+                throw;
+            }
+            finally
+            {
+                try { Call("SetEnabled", false, oldRemote); }
+                finally
+                {
+                    if ((int)Property("limit") != oldLimit) SetLimit(oldLimit);
+                    Directory.CreateDirectory(directory);
+                    File.WriteAllLines(logPath, log);
+                }
+            }
+        }
+
+        private static bool IsSingleBrgCamera(BrgRenderedCamera state) =>
+            state.cameraBegins == 1 && state.cameraEnds == 1 && state.otherCameraBegins == 0;
+
+        private static bool MatchesBrgCamera(BrgRenderedCamera expected, BrgRenderedCamera actual) =>
+            IsSingleBrgCamera(actual) && IsSameBrgRenderer(expected, actual) &&
+            actual.depthPriming == expected.depthPriming;
+
+        private static bool IsSameBrgRenderer(BrgRenderedCamera expected, BrgRenderedCamera actual) =>
+            actual.cameraEntityId == expected.cameraEntityId && actual.rendererIdentity == expected.rendererIdentity &&
+            actual.pipelineEntityId == expected.pipelineEntityId;
+
+        private static bool IsExpectedBrgEvent(string shader, string expectedShader, string pass,
+            bool depthPass, bool unlit, string zTest, int zWrite, bool equal, string[] keywords)
+        {
+            string expectedPass = depthPass ? (unlit ? "DepthNormalsOnly" : "DepthNormals") :
+                (unlit ? "Unlit" : "ForwardLit");
+            return shader == expectedShader && pass == expectedPass &&
+                zTest == (equal ? "Equal" : "LessEqual") && zWrite == (equal ? 0 : 1) &&
+                keywords.Contains("DOTS_INSTANCING_ON");
+        }
+
+        [Test]
+        public void SurfaceChecker_BrgFloorPresenceRejectsIdenticalMissingFrames()
+        {
+            const int count = 5000;
+            bool[] mask = Enumerable.Range(0, count + 1).Select(index => index < count).ToArray();
+            Color[] checker = Enumerable.Range(0, count + 1)
+                .Select(index => index % 2 == 0 ? Color.red : Color.green).ToArray();
+            var background = new Color[count + 1];
+            Color[] floorDepth = Enumerable.Repeat(new Color(0f, .005f, 0f), count + 1).ToArray();
+            var markerDepth = new Color[count + 1];
+            markerDepth[count] = floorDepth[count];
+            BrgFloorSignal Measure(string stage, Color[] color, Color[] depth) =>
+                MeasureBrgFloor(stage, mask, color, depth, 0f);
+            Assert.That(new[] { "initial", "changed", "returned" }.SelectMany(stage =>
+                Measure(stage, checker, floorDepth).Failures()), Is.Empty);
+            Assert.That(new[] { "initial", "returned" }.SelectMany(stage =>
+                Measure(stage, background, markerDepth).Failures()), Has.Member("returned: depth=0"));
+            Assert.That(Measure("initial", background, floorDepth).Failures(),
+                Is.EquivalentTo(new[] { "initial: red=0", "initial: green=0", "initial: checkerDepth=0" }));
+            Assert.That(Measure("changed", checker, markerDepth).Failures(),
+                Is.EquivalentTo(new[] { "changed: depth=0", "changed: checkerDepth=0" }));
+        }
+
+        [Test]
+        public void SurfaceChecker_BrgEventRejectsOtherDrawEvidence()
+        {
+            var camera = new BrgRenderedCamera { cameraBegins = 1, cameraEnds = 1, cameraEntityId = "11" };
+            var other = new BrgRenderedCamera { cameraBegins = 1, cameraEnds = 1, cameraEntityId = "22" };
+            Assert.That(MatchesBrgCamera(camera, other), Is.False);
+            camera.otherCameraBegins++;
+            Assert.That(MatchesBrgCamera(camera, camera), Is.False);
+            var keywords = new[] { "DOTS_INSTANCING_ON" };
+            Assert.That(IsExpectedBrgEvent("test", "test", "ForwardLit", false, false, "Equal", 0, true, keywords), Is.True);
+            Assert.That(IsExpectedBrgEvent("other", "test", "ForwardLit", false, false, "Equal", 0, true, keywords), Is.False);
+            Assert.That(IsExpectedBrgEvent("test", "test", "ForwardLit", false, false, "LessEqual", 1, true, keywords), Is.False);
+        }
+
         private void VerifyRuntimeShaderRoundTrip(Camera camera, MeshRenderer receiver, Material material,
-            Shader alternate, Shader originalSidecar, Shader alternateSidecar, RadialBatchInstanceHandle handle, string directory)
+            Shader alternate, Shader originalSidecar, Shader alternateSidecar, RadialBatchInstanceHandle handle,
+            string directory, DepthPrimingMode? diagnosePriming = null, List<BrgRenderedCamera> observedCameras = null)
         {
             Shader original = material.shader;
             ulong materialId = EntityId.ToULong(material.GetEntityId());
-            using var before = Capture("initial", original, originalSidecar);
+            const string initialStage = "initial";
+            const string changedStage = "changed";
+            const string returnedStage = "returned";
+            var incompleteEvents = new List<string>();
+            using var before = Capture(initialStage, original, originalSidecar, 1);
             ChangeShader(alternate);
-            using var changed = Capture("changed", alternate, alternateSidecar);
+            using var changed = Capture(changedStage, alternate, alternateSidecar, 2);
             ChangeShader(original);
-            using var returned = Capture("returned", original, originalSidecar);
+            using var returned = Capture(returnedStage, original, originalSidecar, 3);
+            foreach (var capture in new[] { changed, returned })
+            {
+                Assert.That(capture.ViewMatrix, Is.EqualTo(before.ViewMatrix));
+                Assert.That(capture.ProjectionMatrix, Is.EqualTo(before.ProjectionMatrix));
+                Assert.That(capture.GpuProjectionMatrix, Is.EqualTo(before.GpuProjectionMatrix));
+            }
+            // 本描画をすべて保存してから、同じ投影で床の評価範囲だけを独立描画します。
+            bool[] mask = LightingVerificationCaptureService.CaptureRendererGpuMask(camera,
+                new[] { receiver }, directory, "floor-footprint", before.Width, before.Height, before);
+            var markers = new[] { "Left", "Right", "Near", "Far" }
+                .Select(name => Find<Renderer>(receiver.gameObject.scene, "Decal Footprint " + name)).ToArray();
+            bool[] markerMask = LightingVerificationCaptureService.CaptureRendererGpuMask(camera,
+                markers, directory, "footprint-markers", before.Width, before.Height, before);
+            for (int index = 0; index < mask.Length; index++)
+                mask[index] &= !markerMask[index];
+            float clearDepth = SystemInfo.usesReversedZBuffer ? 0f : 1f;
+            var floor = new BrgFloorRoundTrip
+            {
+                frames = new[]
+                {
+                    MeasureBrgFloor(initialStage, mask, before.Pixels, before.DepthPixels, clearDepth),
+                    MeasureBrgFloor(changedStage, mask, changed.Pixels, changed.DepthPixels, clearDepth),
+                    MeasureBrgFloor(returnedStage, mask, returned.Pixels, returned.DepthPixels, clearDepth)
+                }
+            };
+            File.WriteAllText(Path.Combine(directory, "floor-presence.json"), JsonUtility.ToJson(floor, true));
+            Assert.That(floor.frames.SelectMany(frame => frame.Failures()), Is.Empty);
             var report = new BrgRebuildReport();
             MeasureBrgRebuildImages(before, returned, report);
             int changedPixels = before.Pixels.Zip(changed.Pixels, (a, b) => a.Equals(b)).Count(equal => !equal);
@@ -1246,9 +1647,11 @@ namespace Omni.Verification.Tests
                 $"green={report.greenBefore}/{report.greenAfter}, rawDepthDifference={report.maxRawDepthError:R}\n");
             TestContext.WriteLine(directory);
             Assert.That(changedPixels, Is.GreaterThan(1024));
-            Assert.That(report.redBefore, Is.GreaterThan(1024));
-            Assert.That(report.greenBefore, Is.GreaterThan(1024));
             Assert.That(returnedPixels, Is.Zero);
+            Assert.That(report.changedDepthCoverageFraction, Is.Zero);
+            Assert.That(report.maxRawDepthError, Is.LessThanOrEqualTo(1e-6f));
+            if (incompleteEvents.Count != 0)
+                Assert.Inconclusive("実描画イベントが判定不能: " + string.Join(", ", incompleteEvents));
 
             void ChangeShader(Shader shader)
             {
@@ -1257,13 +1660,45 @@ namespace Omni.Verification.Tests
                 RadialSceneBatchRendererService.ProcessPendingChanges();
             }
 
-            LightingVerificationCaptureService.Capture Capture(string name, Shader sourceShader, Shader sidecarShader)
+            LightingVerificationCaptureService.Capture Capture(string name, Shader sourceShader, Shader sidecarShader,
+                int sequence)
             {
-                var capture = CaptureWithShaderDiagnostics(camera, receiver, directory, name, captureRendererMask: false);
+                var renderedCamera = new BrgRenderedCamera();
+                BrgRebuildState state = null;
+                LightingVerificationCaptureService.Capture Draw(string stem)
+                {
+                    if (stem != name)
+                        return LightingVerificationCaptureService.CaptureHdrWithoutExrForTests(
+                            camera, receiver, directory, stem, captureRendererMask: false, standardRequest: false);
+                    LightingVerificationCaptureService.Capture frame;
+                    using (new BrgCameraObservation(camera, renderedCamera))
+                        frame = CaptureWithShaderDiagnostics(camera, receiver, directory, stem, captureRendererMask: false);
+                    try
+                    {
+                        state = ReadBrgRebuildState(camera, receiver, name, false);
+                        state.captureSequence = sequence;
+                        state.renderedCamera = renderedCamera;
+                        File.WriteAllText(Path.Combine(directory, name + "-brg.json"), JsonUtility.ToJson(state, true));
+                        return frame;
+                    }
+                    catch
+                    {
+                        frame.Dispose();
+                        throw;
+                    }
+                }
+                bool eventsObserved = true;
+                var capture = diagnosePriming.HasValue
+                    ? CaptureBrgEvents(camera, directory, name, sidecarShader, diagnosePriming.Value,
+                        renderedCamera, Draw, out eventsObserved)
+                    : Draw(name);
+                if (!eventsObserved) incompleteEvents.Add(name);
                 try
                 {
-                    BrgRebuildState state = ReadBrgRebuildState(camera, receiver, name, false);
-                    File.WriteAllText(Path.Combine(directory, name + "-brg.json"), JsonUtility.ToJson(state, true));
+                    Assert.That(IsSingleBrgCamera(renderedCamera), Is.True, name);
+                    if (diagnosePriming.HasValue)
+                        Assert.That(renderedCamera.depthPriming, Is.EqualTo(diagnosePriming.Value.ToString()), name);
+                    observedCameras?.Add(renderedCamera);
                     Assert.That(state.active, Is.True, state.lastFailure);
                     Assert.That(state.receiverSuppressed && state.hasCulling && state.visible > 0 && state.commands > 0,
                         Is.True, name + " must be drawn by BRG.");
@@ -1446,6 +1881,8 @@ namespace Omni.Verification.Tests
         [Serializable]
         private sealed class BrgRebuildState
         {
+            public int captureSequence;
+            public BrgRenderedCamera renderedCamera;
             public string stage, cameraEntityId, cameraGameObjectEntityId, rebuildReasons, lastFailure;
             public string packets, packetBuffer, drawCommands, residents, residentBuffer, registrations;
             public int generation, rebuildAttempts, residentCount, cameraCullCount, sequence, visible, commands;

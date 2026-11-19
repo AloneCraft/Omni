@@ -24,6 +24,16 @@
 
 2026年11月19日に段階実装と回帰条件を合意した。
 
+## BRG の Shader 往復と描画証跡
+
+初期 Lit、中間 Unlit、復帰 Lit の HDR・実深度を先に保存する。独立 ID 描画で求めた床領域内で各段の赤・緑、有効深度、市松と深度の重複を評価し、床の存在を確認してから復帰差を判定する。対象カメラの描画開始時の Renderer、BRG の提出状態、保存した画像を段ごとに結び付ける。明示実行の Frame Debugger 診断では実パスとキーワード・深度状態を採取する。個別イベント選択などによる後続描画は別の証跡に保存し、通常回帰の欠落を保持する。
+
+既存の Editor コマンド `run-verification-editmode-tests:Omni.Verification.Tests.DecalVerificationSceneTests.SurfaceChecker_BrgReturnsToSameImageAfterShaderChange` で通常回帰を実行する。実イベントが必要な場合は末尾を `SurfaceChecker_BrgRecordsShaderRoundTripDrawEvents` に替える。診断では一時コピーの Forward+ Renderer で Depth Priming の Forced と Disabled をそれぞれ取得する。再描画で取得したイベントは `selected-replay` として保存し、完全描画に戻した後に色と実深度が一致することを照合する。
+
+元の Decal fixture と同じ URP 資産・Renderer のままで Frame Debugger を有効にする場合は、末尾に `SurfaceChecker_BrgRecordsOriginalPipelineDrawEvents` を指定する。この経路は深度設定の切り替えを行わず、診断時の資産の複製による影響を切り分けるために使う。
+
+`TestResults/DecalBrgRebuild/<RunId>/` に各段の画像、`*-brg.json`、`floor-presence.json` を保存する。床の集計領域は目印の ID マスクを除く。診断では条件別サブフォルダーに `*-event.txt` と再描画の PNG を追加する。
+
 ## 基準固定の結果
 
 保存済みの欠落回では撮影コマンドと外側の回帰は失敗していたが、同じ撮影の `result.txt` が別撮りの結果だけで合格になっていた。通常表示の合否と別撮りの投影の合否を個別に記録し、どちらかが失敗すれば撮影全体を失敗にする。保存画像を用いた Unity Edit Mode の2件が合格。標準列の青画素は欠落例0、対照142,817、別撮りは両方34,515。PowerShell の回帰でも各画像の結果は失敗／成功だった。[固定した画像](../VerificationArtifacts/DecalCaptureReplay/README.md)・[Unity の試験結果](../../TestResults/DecalSwitchDesign/20261119-stages/00-display-replay.xml)

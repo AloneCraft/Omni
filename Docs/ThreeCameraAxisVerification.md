@@ -84,6 +84,10 @@ GPU モーションベクトルは `Axes_Motion.unity` の Play 中に `capture-
 
 起動中の Editor には `Tools/Invoke-OmniOpenEditorCommand.ps1` の `build-comparison-axes`、`run-comparison-axis-smoke`、`run-comparison-axis-pairwise` を使用できます。失敗だけの実行には `run-comparison-axis-failures:TestResults/ComparisonAxes/<run>/results.json` を渡します。
 
+`run-comparison-axis-three-way` と `run-comparison-axis-four-way` は、距離・描画機能・シャドウ方式・動き・横方向の配置の5軸から、それぞれ3因子・4因子の有効な組を生成します。影のケースは既存の互換条件に従い、10 m の中央配置で実行します。共通の3列撮影と採点を通し、全ケースと網羅した組を `results.json` に保存します。
+
+Unity 6000.6.8f1／URP 17.6.0／Direct3D 12 では、3因子の11ケースで56組、4因子の12ケースで42組をすべて網羅しました。初回と保存 JSON からの再実行は全件合格し、対応する比較 PNG も全件で一致しました。通常描画では対象の形状と実深度、影のケースでは両 GPU 列の影の存在と形状を既存の採点で確認しました。 [3因子の結果](../TestResults/ComparisonAxes/20261119-025605-e17bc17b/results.json)・[4因子の結果](../TestResults/ComparisonAxes/20261119-025643-0e4cc7c6/results.json)・[網羅・画像・再実行の照合](../TestResults/ComparisonAxes/20261119-higher-order-with-shadow/coverage-image-replay-audit.json)
+
 デカールの登録回帰は `Tools/Invoke-OmniDecalRendererSwitchRegression.ps1` で確認できます。起動中の Editor で `Decal_ProjectedChecker → Texture_FloorUvAtHighViewScale → Decal_CheckerFootprint` を開き、デカール例を再生成した直後と、同じ順で開き直した後も採点します。この3シーンは現在同じ Renderer を使うため、`Lighting_SixWay` を描いてから戻り、撮影記録で Renderer が異なることも確認します。Play と Edit Mode 復帰直後を含む各段階で、標準・対数の青い投影画素を個別に数えます。Edit Mode では通常の Game View の両列にも青い投影が必要です。結果は `TestResults/DecalRendererSwitch/<run>/results.json` に保存します。
 
 単体・組み合わせ・公開サンプルのいずれかでデカールが欠けたら、[デカール表示欠落の調査手順と記録](VerificationArtifacts/DecalHypotheses.md)に従います。発生ごとに最大4つの仮説を1つずつ試します。各結果と元の不合格を残し、解決できた時点か上限に達した時点で、欠落に依存しない作業へ進みます。

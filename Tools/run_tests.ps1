@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory = $true)][string[]]$Tests,
     [string]$Root = (Split-Path -Parent $PSScriptRoot),
-    [string]$OutDir = (Join-Path (Split-Path -Parent $PSScriptRoot) 'TestResults\RunTests')
+    [string]$OutDir = (Join-Path (Split-Path -Parent $PSScriptRoot) 'TestResults\RunTests'),
+    [ValidateSet('Auto','Legacy','InProcess')][string]$ExecutionMode = 'Auto'
 )
 # Run test classes one at a time through the open Editor, keep each result XML,
 # and print the counts and the failures.
@@ -14,6 +15,7 @@ param(
 # A run with failed tests is Failed even when another reason is present.
 # Exit code: 0 = all Passed, 1 = any Failed, 2 = otherwise any Unavailable (also for no entries).
 . (Join-Path $PSScriptRoot 'OmniObservationOutcome.ps1')
+. (Join-Path $PSScriptRoot 'OmniVerificationTooling.ps1')
 
 function Get-RunTestsXmlCount {
     param($Node, [string]$Name)
@@ -45,14 +47,38 @@ function Test-RunTestsFilterMatched {
 }
 
 New-Item -ItemType Directory -Force $OutDir | Out-Null
+$Root = [IO.Path]::GetFullPath($Root)
+$bridge = Join-Path $Root 'Tools\Invoke-OmniOpenEditorCommand.ps1'
+$mode = Get-OmniToolingSelection $Root $ExecutionMode
+$watch = [Diagnostics.Stopwatch]::StartNew()
+$ownedResponses = New-Object 'System.Collections.Generic.List[object]'
+$bridgeMilliseconds = 0.0
+$editorWaitMilliseconds = 0.0
 $xmlPath = Join-Path $Root 'Temp\OmniOpenEditorAutomation\TestResults.xml'
 $exitCodes = New-Object 'System.Collections.Generic.List[int]'
 foreach ($entry in $Tests) {
     $kind, $name = $entry.Split(':', 2)
     $command = if ($kind -eq 'v') { "run-verification-tests:$name" } else { "run-editmode-tests:$name" }
     $before = if (Test-Path $xmlPath) { (Get-Item $xmlPath).LastWriteTimeUtc } else { [DateTime]::MinValue }
-    $output = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'Tools\Invoke-OmniOpenEditorCommand.ps1') -Command $command -TimeoutSeconds 2400 2>&1
-    $childExitCode = $LASTEXITCODE
+    $bridgeWatch = [Diagnostics.Stopwatch]::StartNew()
+    if ($mode -eq 'InProcess') {
+        try {
+            $response = & $bridge -Command $command -TimeoutSeconds 2400 -PassThru -OwnResponse
+            $output = @("elapsedSeconds=$($response.ElapsedSeconds)")
+            if ($response.RawResponse) { $output += $response.RawResponse } else { $output += $response.Body }
+            if ($response.OwnedResponsePath) { $ownedResponses.Add($response) }
+            $childExitCode = $response.ExitCode
+        } catch {
+            $output = @($_.Exception.Message)
+            $childExitCode = 1
+        }
+    } else {
+        $output = & powershell -NoProfile -ExecutionPolicy Bypass -File $bridge -Command $command -TimeoutSeconds 2400 2>&1
+        $childExitCode = $LASTEXITCODE
+    }
+    $bridgeMilliseconds += $bridgeWatch.Elapsed.TotalMilliseconds
+    $elapsedMatch = [regex]::Match(($output | Out-String), '(?m)^elapsedSeconds=([0-9.]+)')
+    if ($elapsedMatch.Success) { $editorWaitMilliseconds += [double]$elapsedMatch.Groups[1].Value * 1000 }
     $text = ($output | Out-String)
     $markerMatch = [regex]::Match(
         $text,
@@ -122,9 +148,41 @@ foreach ($entry in $Tests) {
 }
 
 $aggregateExitCode = Get-OmniAggregateExitCode -ExitCodes $exitCodes.ToArray()
+$quarantined = 0
+if ($aggregateExitCode -eq 0) {
+    foreach ($owned in $ownedResponses) {
+        if (Move-OmniOwnedResponse $Root $owned) { $quarantined++ }
+    }
+}
+try {
+    $collection = @(Invoke-OmniResponseGc $Root -Apply -Scheduled)
+    Write-OmniToolingRun $Root @{
+        Mode = $mode; CacheHit = ($ExecutionMode -eq 'Auto' -and $mode -eq 'InProcess')
+        Requests = $Tests.Count; ChildStarts = $(if ($mode -eq 'Legacy') { $Tests.Count } else { 0 })
+        TotalMilliseconds = [Math]::Round($watch.Elapsed.TotalMilliseconds, 2)
+        BridgeMilliseconds = [Math]::Round($bridgeMilliseconds, 2)
+        EditorRoundTripMilliseconds = [Math]::Round($editorWaitMilliseconds, 2)
+        Quarantined = $quarantined; Removed = @($collection | Where-Object Removed).Count
+        RemovedBytes = ($collection | Where-Object Removed | Measure-Object -Property Bytes -Sum).Sum
+        ExitCode = $aggregateExitCode
+    }
+} catch {
+    Write-Verbose "Verification tooling maintenance skipped: $($_.Exception.Message)"
+}
 $passedCount = @($exitCodes | Where-Object { $_ -eq 0 }).Count
 $failedCount = @($exitCodes | Where-Object { $_ -ne 0 -and $_ -ne 2 }).Count
 $unavailableCount = @($exitCodes | Where-Object { $_ -eq 2 }).Count
 $aggregateOutcome = switch ($aggregateExitCode) { 0 { 'Passed' } 2 { 'Unavailable' } default { 'Failed' } }
 "run_tests: outcome={0} passed={1} failed={2} unavailable={3}" -f $aggregateOutcome, $passedCount, $failedCount, $unavailableCount
+if ($aggregateExitCode -eq 0 -and $ExecutionMode -eq 'Auto' -and $mode -eq 'Legacy') {
+    try {
+        if ((Test-Path -LiteralPath (Join-Path $Root 'Temp/OmniOpenEditorAutomation/protocol-v2.txt')) -and
+            (Test-OmniToolingCalibrationNeeded $Root 20)) {
+            $calibration = @{ Root = $Root; Action = 'Calibrate'; MinimumRequests = 20; Pairs = 4; IfNeeded = $true }
+            & (Join-Path $PSScriptRoot 'Invoke-OmniVerificationToolMaintenance.ps1') @calibration | Out-Null
+        }
+    } catch {
+        Write-Verbose "Verification tooling calibration deferred: $($_.Exception.Message)"
+    }
+}
 exit $aggregateExitCode
