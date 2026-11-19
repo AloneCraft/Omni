@@ -26,7 +26,7 @@ Shader "Omni/CosmicScale/CosmicHierarchySky"
             CBUFFER_START(UnityPerMaterial)
                 float _Exposure;
             CBUFFER_END
-            #include "Assets/Omni/Demos/CosmicScale/Shaders/Common/CosmicNoise.hlsl"
+            #include "Assets/Omni/Demos/Shared/Shaders/CosmicNoise.hlsl"
             #include "Assets/Omni/Demos/CosmicScale/Shaders/Common/CosmicHierarchySkyShading.hlsl"
 
             struct Attributes { float4 positionOS : POSITION; };

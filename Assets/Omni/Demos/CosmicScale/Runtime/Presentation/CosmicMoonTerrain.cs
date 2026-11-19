@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Generic;
+using Omni.Moon;
 using UnityEngine;
 using VirtualGeometry.World;
 using L=Omni.Logical;
@@ -7,135 +7,85 @@ using Q=UnityEngine.Quaternion;
 
 namespace Omni.CosmicScale{
     /// <summary>
-    /// 月の地形（VG の <see cref="PlanetHeightTerrainSource"/>）。高さは LOLA の実データ（5760×2880 を 2880×1440 に平均した全球の標高）に、
-    /// 波長が 7.6 km より短い細部（Hurst 指数 0.87 の gradient noise）と、波長 1 m 以下の砂（レゴリス）の細かい凸凹を足したもの。
+    /// CosmicScale の月の差し込み。月そのものはデモ共通の月の Prefab（Demos/Shared/Moon/Moon.prefab、<see cref="MoonSurface"/>）の写しで、
+    /// 高さ（pack の LOLA・細部・砂・生成クレーター）と色は月の共通の部品が作る。この部品は CosmicScale だけの物を足す: Cell の最大の階層（<see cref="MaximumLevel"/>）と、ボールの接地。
     /// 落ちたボールの接地点には接地の領域（<see cref="PlanetLayerSource.SetContactRegions"/>）を登録し、その Cell を階層 <see cref="ContactLevel"/>（quad 約 2.5 mm）まで細かくして
     /// 退避させず、ボールのメッシュと地形の三角形（描く三角形そのもの）から接地の位置を厳密に解く（<see cref="PlanetTerrainContact"/>。隙間もめり込みも無い）。
+    /// 接地点の高さは pack から届くので、届くまで毎フレーム解き直す（解く前は <see cref="CosmicMoonApproach.DefaultLanding"/>。Director は着地の区間の前で解けるのを待つ）。
     /// 解いた位置は <see cref="CosmicMoonApproach.Landing"/> へ書く。月の位置・向きは Logical の Transform（同じ GameObject）、描画の配置は VG の <c>OmniPlanetPlacement</c>（同じ GameObject）。
+    /// 2026-11-19 に CosmicScale 専用の月（起動時に読む LOLA の高さと CosmicMoonTerrain.shader）から、デモ共通の月の Prefab へ置き換えた。
     /// </summary>
     [ExecuteAlways]
     [DisallowMultipleComponent]
-    public sealed class CosmicMoonTerrain:MonoBehaviour{
+    [DefaultExecutionOrder(-90)]
+    [RequireComponent(typeof(MoonSurface))]
+    public sealed class CosmicMoonTerrain:MonoBehaviour,IMoonSurfaceCells{
         /// <summary>接地の領域の Cell の階層（月で quad = R·(π/2)·2^-L/64 ≈ 2.5 mm、Cell ≈ 16 cm）と、領域の半径（m）。</summary>
         public const int ContactLevel=24;
         public const float ContactRadius=0.6f;
         public const int MaximumLevel=26;
-        /// <summary>
-        /// LOLA の帯域より上の細部（増幅）: その振幅、Hurst 指数。遮断波長は LOLA の 2 画素の波長（このデモの実データの細かさで決まる）。
-        /// 細部・砂の値とシードは、月を描く全てのデモで共通の正本（<see cref="Omni.Demos.Bodies.BodySurfaceProfiles.Moon"/>）から読む（2026-11-12 に細部のシードを 20261015 から共通の 20261019 へ揃えた）。
-        /// </summary>
-        public static double DetailAmplitudeMeters=>Omni.Demos.Bodies.BodySurfaceProfiles.Moon.DetailAmplitudeMeters;
-        public static double DetailHurst=>Omni.Demos.Bodies.BodySurfaceProfiles.Moon.DetailHurst;
-        /// <summary>砂の凸凹: 遮断波長（m）、その振幅（m）、Hurst 指数。波長 10 cm で約 8 mm、1 cm で約 1.3 mm。</summary>
-        public static double RegolithWavelengthMeters=>Omni.Demos.Bodies.BodySurfaceProfiles.Moon.RegolithWavelengthMeters;
-        public static double RegolithAmplitudeMeters=>Omni.Demos.Bodies.BodySurfaceProfiles.Moon.RegolithAmplitudeMeters;
-        public static double RegolithHurst=>Omni.Demos.Bodies.BodySurfaceProfiles.Moon.RegolithHurst;
-        /// <summary>細部・砂の最も短い波長（m）。描く細かさの品質の値（このデモ）。</summary>
-        public const double MinimumWavelengthMeters=0.0026;
-        private static uint DetailSeed=>Omni.Demos.Bodies.BodySurfaceProfiles.Moon.DetailSeed;
-        private static uint RegolithSeed=>Omni.Demos.Bodies.BodySurfaceProfiles.Moon.RegolithSeed;
-
-        [SerializeField] private TextAsset heightData;
-        [SerializeField] private int heightWidth=5760,heightHeight=2880;
-        [SerializeField] private Material material;
+        /// <summary>Cell の頂点を作る 1 フレームの予算（ミリ秒）。</summary>
+        public const float BuildMillisecondsPerFrame=6f;
         [SerializeField] private Mesh soccerMesh,golfMesh;
-        [SerializeField] private bool pixelNoiseShading=true;
         [SerializeField] private bool terrainGeomorph=true;
 
-        private PlanetHeightTerrainSource source;
-        private IPlanetHeightProvider heights;
-        private bool initialized;
-        private double initializeMilliseconds;
+        private MoonSurface m_Surface;
+        private bool m_ContactRegistered;
+        private int m_LandingAttempts;
 
-        public void Configure(TextAsset data,int width,int height,Material terrainMaterial,Mesh soccer,Mesh golf){
-            this.heightData=data;this.heightWidth=width;this.heightHeight=height;this.material=terrainMaterial;this.soccerMesh=soccer;this.golfMesh=golf;
+        public void Configure(Mesh soccer,Mesh golf){
+            this.soccerMesh=soccer;this.golfMesh=golf;
         }
 
-        public PlanetHeightTerrainSource Source=>this.source;
-        public IPlanetHeightProvider Heights=>this.heights;
-        /// <summary>細部の陰影を画素の大きさで選ぶ。形と接地の高さは変えない。有効中の変更は Cell を再生成する。</summary>
-        public bool PixelNoiseShading{get=>this.pixelNoiseShading;set{if(this.pixelNoiseShading==value){return;}this.pixelNoiseShading=value;if(this.initialized){this.ConfigureTerrain();}}}
+        private MoonSurface Surface=>this.m_Surface!=null?this.m_Surface:(this.m_Surface=this.GetComponent<MoonSurface>());
+        /// <summary>月の地形の Cell を作る供給元（月の共通の部品が持つ）。用意する前は null。</summary>
+        public PlanetHeightTerrainSource Source=>this.Surface!=null&&this.Surface.Initialized?this.Surface.Terrain:null;
+        /// <summary>接地が使う高さ（月の共通の部品が組み立てた物）。用意する前は null。</summary>
+        public IPlanetHeightProvider Heights=>this.Surface!=null?this.Surface.SurfaceHeights:null;
         /// <summary>地形の形の階層間補間。起動引数 -vgGeomorph があればその指定を優先する。</summary>
-        public bool TerrainGeomorph{get=>this.terrainGeomorph;set{this.terrainGeomorph=value;if(this.source!=null){this.source.Geomorph=value;}}}
-        public bool Initialized=>this.initialized;
-        public double InitializeMilliseconds=>this.initializeMilliseconds;
+        public bool TerrainGeomorph{get=>this.terrainGeomorph;set{this.terrainGeomorph=value;if(this.Source!=null){this.Source.Geomorph=value;}}}
+        public bool Initialized=>this.Source!=null;
+        /// <summary>接地を解こうとした回数（接地点の高さが届くまで毎フレーム試す）。</summary>
+        public int LandingAttempts=>this.m_LandingAttempts;
         /// <summary>接地を地形から解いたか（解く前は <see cref="CosmicMoonApproach.DefaultLanding"/>）。</summary>
         public bool LandingSolved{get;private set;}
         public double LandingMilliseconds{get;private set;}
         /// <summary>接地を解き、接地の Cell と、そこへ降りる道が生成済みか（<see cref="PlanetLayerSource.ContactRegionsReady"/>）。着地の区間はこれが true になってから進める。</summary>
-        public bool ContactReady=>this.LandingSolved&&this.source!=null&&this.source.ContactRegionsReady;
+        public bool ContactReady=>this.LandingSolved&&this.Source!=null&&this.Source.ContactRegionsReady;
         /// <summary>解いた接地の記録（検証用）。ボールごとの落下の距離、接触の種類、使った三角形の数。</summary>
         public string LandingReport{get;private set;}
 
-        // 接触の影の主光源は、着地した後も主光源の変化（着地の区間で地平線すれすれ → 標準）に追従させる。
-        private Q m_LandingInverse=Q.identity;
-        private bool m_HasLandingInverse;
+        // ---- IMoonSurfaceCells（月の共通の部品が、地形を用意するときに呼ぶ）----
+
+        int IMoonSurfaceCells.MaximumLevel=>MaximumLevel;
+        float IMoonSurfaceCells.TargetPixels=>MoonSurface.DefaultTargetPixels;
+        IPlanetHeightProvider IMoonSurfaceCells.WrapHeights(PlanetCraterHeightProvider heights)=>heights;
+        IPlanetCellPropertySource IMoonSurfaceCells.WrapCellProperties(IPlanetCellPropertySource inner)=>inner;
+        void IMoonSurfaceCells.ConfigureTerrain(PlanetHeightTerrainSource terrain){
+            terrain.BuildMillisecondsPerFrame=BuildMillisecondsPerFrame;
+            terrain.Geomorph=this.terrainGeomorph;
+        }
 
         private void Update(){
-            if(!this.LandingSolved||!this.m_HasLandingInverse){return;}
-            this.WriteContactLight(this.m_LandingInverse);
-        }
-
-        private void WriteContactLight(Q inverse){
-            Vector3 light=CosmicScaleDirector.ActiveKeyLight;
-            CosmicVector lightLocal=CosmicVector.Rotate(inverse,new CosmicVector(light.x,light.y,light.z));
-            Shader.SetGlobalVector(ContactLightId,new Vector4((float)lightLocal.X,(float)lightLocal.Y,(float)lightLocal.Z,0));
-        }
-
-        private void Start(){
-            this.Initialize();
-            // Play では起動時に接地を解く（Edit Mode は解く前の見積もりのまま）。
-            if(Application.isPlaying){this.SolveLanding();}
+            // Play では接地を解けるまで毎フレーム試す（Edit Mode は解く前の見積もりのまま）。
+            if(Application.isPlaying&&!this.LandingSolved){this.SolveLanding();}
         }
 
         private void OnDisable(){
-            this.initialized=false;this.LandingSolved=false;this.source=null;this.heights=null;
+            this.LandingSolved=false;this.m_ContactRegistered=false;this.m_LandingAttempts=0;
             CosmicMoonApproach.ClearLanding();
         }
 
-        /// <summary>高さの供給元を作り、VG の Layer に設定して、接地の領域を登録する。接地の解（<see cref="SolveLanding"/>）は呼び出し側が行う。</summary>
-        public void Initialize(){
-            if(this.initialized){return;}
-            this.source=this.GetComponent<PlanetHeightTerrainSource>();
-            if(this.source==null||this.heightData==null){return;}
-            long start=System.Diagnostics.Stopwatch.GetTimestamp();
-            double radius=CosmicMoonApproach.MoonRadius;
-            IPlanetHeightProvider basis=CreateLolaProvider(this.heightData,this.heightWidth,this.heightHeight,radius);
-            double texel=2*Math.PI*radius/this.heightWidth*2;
-            var detail=new PlanetAmplifiedHeightProvider(basis,radius,texel*2,DetailAmplitudeMeters,DetailHurst,MinimumWavelengthMeters,DetailSeed);
-            this.heights=new PlanetAmplifiedHeightProvider(detail,radius,RegolithWavelengthMeters,RegolithAmplitudeMeters,RegolithHurst,MinimumWavelengthMeters,RegolithSeed);
-            if(this.material!=null){this.source.Material=this.material;}
-            this.source.BuildMillisecondsPerFrame=6f;
-            this.ConfigureTerrain();
-            this.initialized=true;
-            this.initializeMilliseconds=(System.Diagnostics.Stopwatch.GetTimestamp()-start)*1000.0/System.Diagnostics.Stopwatch.Frequency;
-        }
-
-        private void ConfigureTerrain(){
-            PlanetNoiseShadingSource shading=this.pixelNoiseShading?PlanetNoiseShadingSource.Create(this.heights,this.source.PoolCapacity):null;
-            float pixels=this.initialized?this.source.TargetPixels:4f;
-            this.source.CellProperties=shading;
-            this.source.Configure(shading??this.heights,(float)CosmicMoonApproach.MoonRadius,MaximumLevel,pixels);
-            this.source.Geomorph=this.terrainGeomorph;
-        }
-
-        /// <summary>LOLA の格子（float32、メートル。北の行から南へ、経度 −180° から東へ）から、全球の高さの供給元を作る。幅と高さが偶数なら 2×2 の平均で半分にして持つ。</summary>
-        public static IPlanetHeightProvider CreateLolaProvider(TextAsset data,int width,int height,double radius){
-            var values=data.GetData<float>().ToArray();
-            if(values.Length!=width*height){throw new InvalidOperationException("月の標高の画像の大きさが合いません: "+values.Length+" != "+width+"×"+height);}
-            if(width%2==0&&height%2==0){
-                values=PlanetEquirectangularHeightProvider.Downsample(values,width,height,out int w,out int h);width=w;height=h;
-            }
-            return new PlanetEquirectangularHeightProvider(values,width,height,radius);
-        }
-
         /// <summary>
-        /// ボール 2 つを月へ落としたときの接地の位置を、地形の三角形とボールのメッシュから解き、<see cref="CosmicMoonApproach.Landing"/> へ書く。
+        /// ボール 2 つを月へ落としたときの接地の位置を、地形の三角形とボールのメッシュから解き、<see cref="CosmicMoonApproach.Landing"/> へ書く。接地点の高さが届いていなければ false。
         /// ボールは世界の +X へ落ちる（月の中心から −X の側の面）。月の向きは <see cref="CosmicLayout.OrientationOf"/>。
         /// </summary>
         public bool SolveLanding(){
-            this.Initialize();
-            if(!this.initialized||this.source.Selector==null||this.soccerMesh==null||this.golfMesh==null){return false;}
+            PlanetHeightTerrainSource source=this.Source;
+            if(source==null||source.Selector==null||this.soccerMesh==null||this.golfMesh==null){
+                this.LandingReport="接地を解く準備ができていません: source="+(source!=null)+" selector="+(source?.Selector!=null)+" soccer="+(this.soccerMesh!=null)+" golf="+(this.golfMesh!=null);
+                return false;
+            }
             long start=System.Diagnostics.Stopwatch.GetTimestamp();
             double radius=CosmicMoonApproach.MoonRadius;
             Q rotation=CosmicLayout.OrientationOf(CosmicCatalog.Find("Moon"));
@@ -150,36 +100,23 @@ namespace Omni.CosmicScale{
             CosmicVector pointRead=CosmicMath.Read(point);
             // 接地の領域を登録（描く Cell を階層に固定する）。
             // prefetch: 月が視錐台に入る前から、接地の Cell へ降りる道と周囲を作って残す（近づく・着地・引く間に、粗い Cell が見えたり、接地の三角形と描く三角形が違ったりしない）。
-            this.source.SetContactRegions(new[]{new PlanetContactRegion(in point,ContactRadius,ContactLevel)},true);
+            // 登録が接地点の高さの取得も始める（届くまで TryBuildContactTerrain は失敗する）。
+            if(!this.m_ContactRegistered){source.SetContactRegions(new[]{new PlanetContactRegion(in point,ContactRadius,ContactLevel)},true);this.m_ContactRegistered=true;}
+            this.m_LandingAttempts++;
             var terrain=new PlanetTriangleSoup();
-            if(!this.source.TryBuildContactTerrain(in point,ContactRadius,ContactLevel,terrain)){return false;}
+            if(!source.TryBuildContactTerrain(in point,ContactRadius,ContactLevel,terrain)){this.LandingReport="接地点の高さを待っています（階層 "+ContactLevel+"、"+this.m_LandingAttempts+" 回目）。";return false;}
             var report=new System.Text.StringBuilder();
             CosmicVector soccer=SolveBall(this.soccerMesh,CosmicMoonApproach.SoccerRadius*2,CosmicMoonApproach.SoccerLateral,Local,pointRead,up,fall,terrain,inverse,out string soccerReport);
             CosmicVector golf=SolveBall(this.golfMesh,CosmicMoonApproach.GolfRadius*2,CosmicMoonApproach.GolfLateral,Local,pointRead,up,fall,terrain,inverse,out string golfReport);
             if(double.IsNaN(soccer.X)||double.IsNaN(golf.X)){this.LandingReport="接地を解けません: "+soccerReport+" / "+golfReport;return false;}
             CosmicMoonApproach.Landing=new CosmicBallLanding(soccer,golf);
             this.LandingSolved=true;
-            // 基準点（着地点）を決め、着地したボール 2 つの位置をシェーダーへ書く（接触の影）。
-            this.source.SetReferencePoint(in point);
-            this.WriteContactGlobals(pointRead,soccer,golf,Local,inverse);
+            // 基準点（着地点）を決める（着地点の近くの Cell の頂点の桁を保つ）。
+            source.SetReferencePoint(in point);
             this.LandingMilliseconds=(System.Diagnostics.Stopwatch.GetTimestamp()-start)*1000.0/System.Diagnostics.Stopwatch.Frequency;
             report.Append("soccer ").Append(soccerReport).Append("; golf ").Append(golfReport).Append("; terrainTriangles=").Append(terrain.TriangleCount);
             this.LandingReport=report.ToString();
             return true;
-        }
-
-        private static readonly int ContactBallsId=Shader.PropertyToID("_CosmicContactBalls");
-        private static readonly int ContactLightId=Shader.PropertyToID("_CosmicContactLight");
-
-        // 着地したボール 2 つ（基準点からの相対、惑星の局所）と、主光源の向き（惑星の局所）を、shader の global へ。
-        private void WriteContactGlobals(CosmicVector pointRead,CosmicVector soccerWorld,CosmicVector golfWorld,Func<CosmicVector,CosmicVector> toLocal,Q inverse){
-            CosmicVector soccerLocal=toLocal(soccerWorld)-pointRead,golfLocal=toLocal(golfWorld)-pointRead;
-            this.m_LandingInverse=inverse;this.m_HasLandingInverse=true;
-            Shader.SetGlobalVectorArray(ContactBallsId,new[]{
-                new Vector4((float)soccerLocal.X,(float)soccerLocal.Y,(float)soccerLocal.Z,(float)CosmicMoonApproach.SoccerRadius),
-                new Vector4((float)golfLocal.X,(float)golfLocal.Y,(float)golfLocal.Z,(float)CosmicMoonApproach.GolfRadius),
-            });
-            this.WriteContactLight(inverse);
         }
 
         // 1 つのボールを、地面の基準点の真上（横にずらして）から世界の +X（局所では fall）へ落とし、接地したときの中心の位置を、月の中心からの差（世界の軸）で返す。解けなければ NaN。

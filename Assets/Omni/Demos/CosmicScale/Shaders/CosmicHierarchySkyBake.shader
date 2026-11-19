@@ -22,7 +22,7 @@ Shader "Hidden/Omni/CosmicScale/CosmicHierarchySkyBake"
             #pragma target 4.5
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Assets/Omni/Demos/CosmicScale/Shaders/Common/CosmicNoise.hlsl"
+            #include "Assets/Omni/Demos/Shared/Shaders/CosmicNoise.hlsl"
             #include "Assets/Omni/Demos/CosmicScale/Shaders/Common/CosmicHierarchySkyShading.hlsl"
 
             float4 _CosmicHierarchySkyBakeOrigin;

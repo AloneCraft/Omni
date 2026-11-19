@@ -235,7 +235,7 @@
       "script": "Tools/PrepareEarthToMoonIsland.py"
     },
     {
-      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Moon/MoonDetailA.png",
+      "path": "Assets/Omni/Demos/Shared/Moon/Textures/MoonDetailA.png",
       "bytes": 9663619,
       "sha256": "1f94718d92b8c31890bc14bfd0b8fad14f104d61208dde3fb9d9bb1dce8e9897",
       "source": "polyhaven:moon_01,moon_flat_macro_01,moon_dusted_02,moon_footprints_01,moon_track_01",
@@ -243,7 +243,7 @@
       "script": "Tools/PrepareEarthToMoonMoon.py"
     },
     {
-      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Moon/MoonDetailN.png",
+      "path": "Assets/Omni/Demos/Shared/Moon/Textures/MoonDetailN.png",
       "bytes": 8852775,
       "sha256": "d25d3a2c68284de15b31d68e197fda9b06c9ca0b29aff13d1f7545015d8a7cd0",
       "source": "polyhaven:moon_01,moon_flat_macro_01,moon_dusted_02,moon_footprints_01,moon_track_01",
@@ -251,7 +251,7 @@
       "script": "Tools/PrepareEarthToMoonMoon.py"
     },
     {
-      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Moon/MoonLayers.json",
+      "path": "Assets/Omni/Demos/Shared/Moon/Textures/MoonLayers.json",
       "bytes": 740,
       "sha256": "6d28260d5b179052b533c3ee3b02f169d2c4265609b9687cb66c7aed36b89ac5",
       "source": "polyhaven:moon_01,moon_flat_macro_01,moon_dusted_02,moon_footprints_01,moon_track_01",
@@ -259,7 +259,7 @@
       "script": "Tools/PrepareEarthToMoonMoon.py"
     },
     {
-      "path": "Assets/Omni/Demos/EarthToMoon/Data/moon-rock-shapes.json",
+      "path": "Assets/Omni/Demos/Shared/Moon/Data/moon-rock-shapes.json",
       "bytes": 6599,
       "sha256": "735b1db37274dfb108f3ad90564e0b94d641b7809607213d54702ff074917871",
       "source": "polyhaven:moon_rock_01,moon_rock_02,moon_rock_03,moon_rock_04,moon_rock_05,moon_rock_06,moon_rock_07",

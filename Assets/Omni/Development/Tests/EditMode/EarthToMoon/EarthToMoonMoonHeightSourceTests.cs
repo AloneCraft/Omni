@@ -1,3 +1,4 @@
+using Omni.Moon;
 using System;
 using NUnit.Framework;
 using Omni.EarthToMoon.Editor;
@@ -13,7 +14,7 @@ namespace Omni.EarthToMoon.Tests{
     /// 月全体の標高はパックの代わりに解析的な高さを使います(組み立ての契約はパックの有無に依らない)。
     /// </summary>
     public sealed class EarthToMoonMoonHeightSourceTests{
-        private const double MinimumSpacing=EarthToMoonMoonSurface.MinimumMeshSpacingMeters;
+        private const double MinimumSpacing=MoonSurface.MinimumMeshSpacingMeters;
 
         /// <summary>パックの代わりの、なめらかな月全体の標高(m)。</summary>
         private sealed class Basis:IThreadSafePlanetHeightProvider{
@@ -30,7 +31,7 @@ namespace Omni.EarthToMoon.Tests{
         private const string ContractPath="Assets/Omni/Development/Tests/EditMode/EarthToMoon/EarthToMoonMoonFrameContract.compute";
 
         private static PlanetCraterHeightProvider Create(out PlanetLayeredHeightProvider grading)=>
-            EarthToMoonMoonSurface.CreateHeightSource(new Basis(),Regional(),EarthToMoonSceneBuilder.MoonRegionalHash,out grading);
+            EarthToMoonMoonHeights.CreateHeightSource(new Basis(),Regional(),EarthToMoonSceneBuilder.MoonRegionalHash,out grading);
 
         private static double PlaneRadius=>EarthToMoonMath.Read(EarthToMoonMath.MoonRadius)+EarthToMoonRideModel.MoonAnchorElevation;
 
@@ -79,7 +80,7 @@ namespace Omni.EarthToMoon.Tests{
             // 粗い間隔(128 m)の高さは SLDEM の格子の補間そのもの。
             var source=Create(out _);
             float[] regional=Regional();
-            double radius=EarthToMoonMoonSurface.RadiusMeters;
+            double radius=MoonSurface.RadiusMeters;
             foreach(var p in new[]{(5000.0,1200.0),(-3000.0,-6500.0),(7800.0,-7800.0)}){
                 PlanetDouble3 d=Direction(p.Item1,p.Item2);
                 double e=PlanetDouble3.Dot(d,EarthToMoonMoonFrame.East),forward=PlanetDouble3.Dot(d,EarthToMoonMoonFrame.Up),n=PlanetDouble3.Dot(d,EarthToMoonMoonFrame.North);
@@ -99,7 +100,7 @@ namespace Omni.EarthToMoon.Tests{
             var source=Create(out _);
             var basis=new Basis();
             var moon=Omni.Demos.Bodies.BodySurfaceProfiles.Moon;
-            double radius=EarthToMoonMoonSurface.RadiusMeters;
+            double radius=MoonSurface.RadiusMeters;
             var detail=new PlanetAmplifiedHeightProvider(basis,radius,2*Omni.Moon.MoonDefinition.QuadArcMeters(Omni.Moon.MoonDefinition.PackMaximumLevel),
                 moon.DetailAmplitudeMeters,moon.DetailHurst,Omni.Moon.MoonDefinition.MinimumWavelengthMeters,moon.DetailSeed);
             var regolith=new PlanetAmplifiedHeightProvider(detail,radius,moon.RegolithWavelengthMeters,moon.RegolithAmplitudeMeters,moon.RegolithHurst,Omni.Moon.MoonDefinition.MinimumWavelengthMeters,moon.RegolithSeed);

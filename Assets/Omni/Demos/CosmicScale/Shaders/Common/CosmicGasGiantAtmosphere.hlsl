@@ -3,7 +3,7 @@
 #ifndef COSMIC_GAS_GIANT_ATMOSPHERE_INCLUDED
 #define COSMIC_GAS_GIANT_ATMOSPHERE_INCLUDED
 
-#include "Assets/Omni/Demos/CosmicScale/Shaders/Common/CosmicNoise.hlsl"
+#include "Assets/Omni/Demos/Shared/Shaders/CosmicNoise.hlsl"
 #include "Assets/Omni/Demos/CosmicScale/Shaders/Common/CosmicGasGiantMap.hlsl"
 
 // 緯度（sinφ = b）ごとの相対風速（自転に対する、右回りを正）。木星は赤道の強い順行ジェットと交互のジェット、海王星は赤道が逆行。

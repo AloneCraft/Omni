@@ -369,7 +369,7 @@ namespace Omni.CosmicScale{
         public double TerrainWaitedTotal{get;private set;}
 
         /// <summary>
-        /// 月が近づき始めてから月の段の手前までは、接地の Cell（と降りる道）が生成済みになってから進める。先読みで普通は待たない。
+        /// 月が近づき始めてから月の段の手前までは、接地を解き（接地点の高さは pack から届く）、接地の Cell（と降りる道）が生成済みになってから進める。先読みで普通は待たない。
         /// 間に合わないまま進むと、粗い Cell にボールが埋まり、Cell の切れ目が見える。
         /// </summary>
         private bool HoldForMoonTerrain(double dt){
@@ -377,7 +377,7 @@ namespace Omni.CosmicScale{
             if(!CosmicMoonApproach.NeedsTerrain(this.m_U)){this.m_TerrainWaited=0;this.m_TerrainTimedOut=false;return false;}
             if(this.m_MoonTerrainSource==null&&this.m_MoonTerrain!=null){this.m_MoonTerrainSource=this.m_MoonTerrain.GetComponent<CosmicMoonTerrain>();}
             CosmicMoonTerrain terrain=this.m_MoonTerrainSource;
-            if(terrain==null||!terrain.LandingSolved||terrain.ContactReady||this.m_TerrainTimedOut){return false;}
+            if(terrain==null||terrain.ContactReady||this.m_TerrainTimedOut){return false;}
             this.m_TerrainWaited+=dt;this.TerrainWaitedTotal+=dt;
             if(this.m_TerrainWaited>=TerrainWaitSeconds){
                 this.m_TerrainTimedOut=true;

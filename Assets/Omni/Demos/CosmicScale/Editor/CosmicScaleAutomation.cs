@@ -234,7 +234,7 @@ namespace Omni.CosmicScale.Editor{
                 report.Append("brgMode="+Omni.BatchRendering.RadialBatchRendererRegistry.Mode+" registered="+Omni.BatchRendering.RadialBatchRendererRegistry.RegisteredRendererCount);
                 foreach(CosmicMoonTerrain terrain in UnityEngine.Object.FindObjectsByType<CosmicMoonTerrain>()){
                     var source=terrain.Source;
-                    report.Append("\n"+terrain.name+": initialized="+terrain.Initialized+" init="+terrain.InitializeMilliseconds.ToString("0")+"ms landingSolved="+terrain.LandingSolved+" landing="+terrain.LandingMilliseconds.ToString("0")+"ms");
+                    report.Append("\n"+terrain.name+": initialized="+terrain.Initialized+" landingAttempts="+terrain.LandingAttempts+" landingSolved="+terrain.LandingSolved+" landing="+terrain.LandingMilliseconds.ToString("0")+"ms report="+terrain.LandingReport);
                     if(source!=null){
                         report.Append(" drawn="+source.LastDrawnCells+" selected="+source.LastSelected.Count+" notReady="+source.LastNotReadyCells+" used="+source.UsedSlots+" pending="+source.PendingGeneration+
                             " built="+source.BuiltCells+" failed="+source.FailedCells+" starved="+source.StarvedRequests+" pinned="+source.PinnedCells+" contactReady="+source.ContactRegionsReady+" lastBuild="+source.LastFrameBuildMilliseconds.ToString("0.0")+"ms");

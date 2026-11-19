@@ -1,0 +1,127 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &7486624804766201580
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6039396602356278854}
+  - component: {fileID: 8981862586992440769}
+  - component: {fileID: 393389425368373479}
+  - component: {fileID: 5688004152394341762}
+  - component: {fileID: 4717987109892865455}
+  m_Layer: 0
+  m_Name: Moon
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6039396602356278854
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7486624804766201580}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &8981862586992440769
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7486624804766201580}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
+  m_PositionX: 000000000000000000000000000000000000000000000000q
+  m_PositionY: 000000000000000000000000000000000000000000000000q
+  m_PositionZ: 000000000000000000000000000000000000000000000000q
+  m_RotationX: 00000000000000000000000000000000q
+  m_RotationY: 00000000000000000000000000000000q
+  m_RotationZ: 00000000000000000000000000000000q
+  m_RotationW: 00000000000000000000000000000040q
+  m_ScaleX: 000000000000000000000000010000000000000000000000q
+  m_ScaleY: 000000000000000000000000010000000000000000000000q
+  m_ScaleZ: 000000000000000000000000010000000000000000000000q
+--- !u!114 &393389425368373479
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7486624804766201580}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 73ea4352f66527e4cbb435978b69e0c4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.VirtualGeometry.Runtime::VirtualGeometry.World.PlanetHeightTerrainSource
+  material: {fileID: 0}
+  poolCapacity: 3072
+  generationBudget: 32
+  enableFrustumCulling: 1
+  enableOcclusionCulling: 1
+  lodBudgetMode: 0
+  lodBudgetSignals: 7
+  indexedTerrain: 0
+  gpuTerrainRecords: 0
+  geomorph: 0
+  targetPixels: 2
+  hysteresis: 0.1
+  maximumLevel: 16
+  skirtQuads: 2
+  horizonCulling: 1
+  errorMetric: 1
+  minimumGrazingSine: 0.1
+  gpuGenerationShader: {fileID: 0}
+  maximumGpuInFlightCells: 256
+  packedTerrain: 0
+  exactTerrainSlots: 1024
+  radius: 1737400
+  heightShiftThreshold: 1024
+  buildMillisecondsPerFrame: 4
+  gridQuads: 64
+  workerCount: 6
+--- !u!114 &5688004152394341762
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7486624804766201580}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2ae0abdc7f2288346b14452484a7961f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.VirtualGeometry.Runtime::VirtualGeometry.Omni.OmniPlanetPlacement
+--- !u!114 &4717987109892865455
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7486624804766201580}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 196fb093912afb648b0da1774620056d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Demos.Moon::Omni.Moon.MoonSurface
+  m_Material: {fileID: 2100000, guid: d17bd043a2e31d146b474915ff7f51aa, type: 2}
+  m_RockMaterial: {fileID: 2100000, guid: ba58f20694805fc4a82d93931cc288fa, type: 2}
+  m_Viewer: {fileID: 0}
+  m_RockShapes: {fileID: 4900000, guid: 169afecd97b886549a6fffb4c77ae466, type: 3}
+  m_StreamingSettings: {fileID: 11400000, guid: e28502b3d38688147a8d835547f36394, type: 2}
+  m_Rocks: 1

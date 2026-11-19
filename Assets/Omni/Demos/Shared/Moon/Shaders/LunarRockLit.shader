@@ -1,4 +1,4 @@
-// EarthToMoonの月面の岩(EarthToMoonMoonRocks)用のRadial Lit(Omni/EarthToMoon/LunarRockLit)。岩は月面の高さ正本の上へ置く通常のMeshなので、
+// 月面の岩(デモ共通の MoonRocks)用のRadial Lit(Omni/EarthToMoon/LunarRockLit)。岩は月面の高さ正本の上へ置く通常のMeshなので、
 // 材質は、近景の詳細層(Common/E2LunarSurface.hlsl)と主光源のLunar-Lambert・衝効果、Radial契約(OmniRadialタグ、_RadialGlobal_*、SV_Depth)を持つ
 // 通常のURP Lit系シェーダーです(月の地形は、同じ層をVGで描くLunarTerrainVG)。岩の複製材質だけ_E2LunarRock=1にします。
 Shader "Omni/EarthToMoon/LunarRockLit"
@@ -117,9 +117,9 @@ Shader "Omni/EarthToMoon/LunarRockLit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Demos/EarthToMoon/Shaders/Common/E2DepthInvariance.hlsl"
+            #include "Assets/Omni/Demos/Shared/Moon/Shaders/Common/LunarDepthInvariance.hlsl"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialVertexHooks.hlsl"
-            #include "Assets/Omni/Demos/EarthToMoon/Shaders/Common/E2LunarSurface.hlsl"
+            #include "Assets/Omni/Demos/Shared/Moon/Shaders/Common/E2LunarSurface.hlsl"
 
             TEXTURE2D(_BaseMap);            SAMPLER(sampler_BaseMap);
             TEXTURE2D_ARRAY(_PlanetAlbedoTiles); SAMPLER(sampler_PlanetAlbedoTiles);
@@ -437,7 +437,7 @@ Shader "Omni/EarthToMoon/LunarRockLit"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Demos/EarthToMoon/Shaders/Common/E2DepthInvariance.hlsl"
+            #include "Assets/Omni/Demos/Shared/Moon/Shaders/Common/LunarDepthInvariance.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
 
@@ -523,7 +523,7 @@ Shader "Omni/EarthToMoon/LunarRockLit"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Demos/EarthToMoon/Shaders/Common/E2DepthInvariance.hlsl"
+            #include "Assets/Omni/Demos/Shared/Moon/Shaders/Common/LunarDepthInvariance.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);

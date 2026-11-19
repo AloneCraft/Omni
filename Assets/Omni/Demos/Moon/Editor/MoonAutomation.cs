@@ -9,7 +9,7 @@ namespace Omni.Moon.Editor{
     /// <summary>
     /// Moon 専用のファイル要求ブリッジ。Temp/Moon/request.txt を読み、Temp/Moon/response.txt へ結果を書く(Tools/Invoke-Moon.ps1)。
     /// ほかのデモのブリッジとは別のファイルを使い、要求を奪い合わない。共有 Editor で他の作業を止めないよう、Play 中・コンパイル中は待つ。
-    /// コマンド: status | update-scenes(Moon と OldMoon に星空・周回の Timeline・HUD の PanelRenderer を当てて保存) | inspect-terrain(地形の部品の今の設定) | revert-moon-scene(Moon の未保存の変更を捨てて開き直す) | timeline-scrub:&lt;秒&gt;(Edit Mode で Timeline を評価)
+    /// コマンド: status | update-scenes(Moon に星空・周回の Timeline・HUD の PanelRenderer を当てて保存) | inspect-terrain(地形の部品の今の設定) | revert-moon-scene(Moon の未保存の変更を捨てて開き直す) | timeline-scrub:&lt;秒&gt;(Edit Mode で Timeline を評価)
     /// </summary>
     [InitializeOnLoad]
     public static class MoonAutomation{
@@ -47,6 +47,11 @@ namespace Omni.Moon.Editor{
             if(text=="revert-moon-scene"){return RevertMoonScene();}
             // 診断: Edit Mode で周回のカメラを RenderTexture へ描いて Logs/Moon/<名前>.png に保存する(Timeline のスクラブの見た目の確認)。
             if(text=="edit-state"){return EditState();}
+            // play-check:<起動の指定> — 開いている Editor で MoonPlayCheck を撮る(Editor を閉じない。終わると Play を止め、出力先に report.txt を書く)。
+            // build-scene — Moon.unity を作り直す(月はデモ共通の月の Prefab の写し)。開いていた Scene は作った後に開き直す(共有の Editor の作業を閉じない)。保存していない Scene があれば始めない。
+            if(text=="build-scene"){return BuildScene();}
+            const string playCheck="play-check:";
+            if(text.StartsWith(playCheck,StringComparison.Ordinal)){return MoonPlayCheck.RunInEditor(text.Substring(playCheck.Length));}
             const string capture="edit-capture:";
             if(text.StartsWith(capture,StringComparison.Ordinal)){return EditCapture(text.Substring(capture.Length));}
             const string scrub="timeline-scrub:";
@@ -58,6 +63,20 @@ namespace Omni.Moon.Editor{
         }
 
         // 診断: 地形の用意と描画の状態(Edit Mode でも Play でも)。
+        private static string BuildScene(){
+            if(EditorApplication.isPlayingOrWillChangePlaymode){throw new InvalidOperationException("build-scene needs Edit Mode.");}
+            var saved=UnityEditor.SceneManagement.EditorSceneManager.GetSceneManagerSetup();
+            foreach(var item in saved){
+                if(string.IsNullOrEmpty(item.path)||UnityEngine.SceneManagement.SceneManager.GetSceneByPath(item.path).isDirty){throw new InvalidOperationException("Open scenes must be saved and clean.");}
+            }
+            try{
+                MoonSceneBuilder.Build();
+            }finally{
+                if(saved.Length>0){UnityEditor.SceneManagement.EditorSceneManager.RestoreSceneManagerSetup(saved);}
+            }
+            return "built "+MoonSceneBuilder.ScenePath;
+        }
+
         private static string EditState(){
             var report=new StringBuilder();
             var setup=UnityEngine.Object.FindAnyObjectByType<MoonStreamingSetup>();

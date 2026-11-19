@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
-using Omni.CosmicScale;
 using Omni.Demos.Bodies;
 using Omni.SolarSystem.Ephemeris;
 using Omni.SolarSystem.Surface;
@@ -42,15 +41,6 @@ namespace Omni.Demos.Bodies.Tests{
             //月以外の天体にはクレーターを生成しない(値を決めていない)
             Assert.That(SolarSurfaceCatalog.TryGetForBake(SolarBody.Mercury,out SolarSurfaceDefinition mercury),Is.True);
             Assert.That(SolarSurfaceController.CreateCraterField(mercury),Is.Null);
-        }
-
-        [Test]
-        public void CosmicScaleMoonUsesTheSharedMoonProfile(){
-            Assert.That(CosmicMoonTerrain.DetailAmplitudeMeters,Is.EqualTo(Moon.DetailAmplitudeMeters));
-            Assert.That(CosmicMoonTerrain.DetailHurst,Is.EqualTo(Moon.DetailHurst));
-            Assert.That(CosmicMoonTerrain.RegolithWavelengthMeters,Is.EqualTo(Moon.RegolithWavelengthMeters));
-            Assert.That(CosmicMoonTerrain.RegolithAmplitudeMeters,Is.EqualTo(Moon.RegolithAmplitudeMeters));
-            Assert.That(CosmicMoonTerrain.RegolithHurst,Is.EqualTo(Moon.RegolithHurst));
         }
 
         [Test]

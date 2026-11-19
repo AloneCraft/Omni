@@ -1,3 +1,4 @@
+using Omni.Moon;
 using System;
 using System.Linq;
 using System.Collections.Generic;
@@ -358,7 +359,7 @@ namespace Omni.EarthToMoon.Editor{
             if(text.StartsWith("moon-budget:",StringComparison.Ordinal)){
                 // 診断専用: 月面LODの更新予算(ミリ秒)を変えます。0で既定値へ戻します。
                 if(!EditorApplication.isPlaying){throw new InvalidOperationException("moon-budgetはPlay中の診断専用です。");}
-                var moon=UnityEngine.Object.FindAnyObjectByType<EarthToMoonMoonSurface>();
+                var moon=UnityEngine.Object.FindAnyObjectByType<MoonSurface>();
                 double value=double.Parse(text.Substring(12),CultureInfo.InvariantCulture);
                 double? budget=null;
                 if(value>0){budget=value;}
@@ -920,7 +921,7 @@ namespace Omni.EarthToMoon.Editor{
             // 待機中だけ対象の天体の表面LODの更新予算を増やし、補間なしで細分化を重ねて、収束までの時間を縮めます(撮影後に戻します)。
             // 月面は予算を上げないと、岩や詳細の生成が地形の作業を数秒止めた間に「葉の数が5秒変わらない」が成立し、level 2で撮れました。
             var earth=UnityEngine.Object.FindAnyObjectByType<EarthToMoonEarthSurface>();
-            var moon=UnityEngine.Object.FindAnyObjectByType<EarthToMoonMoonSurface>();
+            var moon=UnityEngine.Object.FindAnyObjectByType<MoonSurface>();
             if(EarthToMoonShots.OnMoon(id)){
                 if(moon!=null){moon.OverrideUpdateBudget(ShotUpdateBudgetMilliseconds);}
             }else if(earth!=null){earth.OverrideUpdateBudget(ShotUpdateBudgetMilliseconds);}
@@ -931,7 +932,7 @@ namespace Omni.EarthToMoon.Editor{
         private static void RestoreUpdateBudget(){
             var earth=UnityEngine.Object.FindAnyObjectByType<EarthToMoonEarthSurface>();
             if(earth!=null){earth.OverrideUpdateBudget(null);}
-            var moon=UnityEngine.Object.FindAnyObjectByType<EarthToMoonMoonSurface>();
+            var moon=UnityEngine.Object.FindAnyObjectByType<MoonSurface>();
             if(moon!=null){moon.OverrideUpdateBudget(null);}
         }
 
@@ -951,9 +952,9 @@ namespace Omni.EarthToMoon.Editor{
             director.TogglePause();
             // シークで準備中の待機が終わり、予算は既定値へ戻ります。診断で予算を変えるときは、その後に設定します。
             if(parts.Length==5){
-                UnityEngine.Object.FindAnyObjectByType<EarthToMoonMoonSurface>().OverrideUpdateBudget(double.Parse(parts[4],CultureInfo.InvariantCulture));
+                UnityEngine.Object.FindAnyObjectByType<MoonSurface>().OverrideUpdateBudget(double.Parse(parts[4],CultureInfo.InvariantCulture));
             }
-            var diagnosed=UnityEngine.Object.FindAnyObjectByType<EarthToMoonMoonSurface>();
+            var diagnosed=UnityEngine.Object.FindAnyObjectByType<MoonSurface>();
             if(diagnosed!=null&&diagnosed.Terrain!=null){diagnosed.Terrain.GenerationDiagnosticsEnabled=true;}
             Directory.CreateDirectory(CaptureFolder);
             s_Descent=new PendingDescent{Times=times.ToArray(),Label=parts[3],Deadline=EditorApplication.timeSinceStartup+900};
@@ -967,7 +968,7 @@ namespace Omni.EarthToMoon.Editor{
                 var director=FindDirector();
                 if(EditorApplication.timeSinceStartup>descent.Deadline||director.Free){throw new InvalidOperationException("降下の再生が"+descent.Times[descent.Index].ToString("F1",CultureInfo.InvariantCulture)+"秒に届きません(本編時刻"+director.TimeSeconds.ToString("F1",CultureInfo.InvariantCulture)+"秒)。");}
                 // 描画が細かくしたいのに Cell が無くて待った数(PlanetLayerSource.VisibleWaitingCells)を、frame ごとに 1 回数える。
-                var waitingMoon=UnityEngine.Object.FindAnyObjectByType<EarthToMoonMoonSurface>();
+                var waitingMoon=UnityEngine.Object.FindAnyObjectByType<MoonSurface>();
                 if(waitingMoon!=null&&waitingMoon.Terrain!=null&&Time.frameCount!=descent.LastFrame){
                     descent.LastFrame=Time.frameCount;int waiting=waitingMoon.Terrain.VisibleWaitingCells;
                     descent.WaitFrames++;descent.WaitSum+=waiting;descent.WaitMax=Math.Max(descent.WaitMax,waiting);if(waiting>0){descent.WaitingFrames++;}
@@ -975,7 +976,7 @@ namespace Omni.EarthToMoon.Editor{
                 if(director.TimeSeconds<descent.Times[descent.Index]){return;}
                 string name="descent_"+descent.Label+"_"+director.TimeSeconds.ToString("000.0",CultureInfo.InvariantCulture);
                 ScreenCapture.CaptureScreenshot(Path.GetFullPath(CaptureFolder+"/"+name+".png"));
-                var moon=UnityEngine.Object.FindAnyObjectByType<EarthToMoonMoonSurface>();
+                var moon=UnityEngine.Object.FindAnyObjectByType<MoonSurface>();
                 double clearance=double.NaN;
                 string lod="-";
                 if(moon!=null){
@@ -1017,14 +1018,15 @@ namespace Omni.EarthToMoon.Editor{
                     bool ready=false;
                     string level="none";
                     // 地球・月ともVGの地形。選ばれたCellがすべて描けて作っているCellが無い状態が5秒続けば収束とみなします。
-                    bool hasTerrain=false;EarthToMoonTerrainDiagnostics terrain=default;
+                    bool hasTerrain=false,rocksIdle=true;PlanetTerrainDiagnostics terrain=default;
                     if(pending.Moon){
-                        var moonSurface=UnityEngine.Object.FindAnyObjectByType<EarthToMoonMoonSurface>();
-                        if(moonSurface!=null){terrain=moonSurface.Diagnostics;hasTerrain=true;}
+                        var moonSurface=UnityEngine.Object.FindAnyObjectByType<MoonSurface>();
+                        if(moonSurface!=null){terrain=moonSurface.Diagnostics;hasTerrain=true;rocksIdle=moonSurface.Rocks==null||moonSurface.Rocks.IsIdle;}
                     }else if(earth!=null){terrain=earth.Diagnostics;hasTerrain=true;}
                     if(hasTerrain){
                         if(terrain.DrawnCells!=pending.LastLeaves){pending.LastLeaves=terrain.DrawnCells;pending.LeavesSince=now;}
-                        ready=terrain.IsSettled&&now-pending.LeavesSince>=5;
+                        // 月面では近くの岩の作業(問い合わせ・組み立て・公開)が終わるのも待つ(撮るたびに岩の有無が変わらないように)。
+                        ready=terrain.IsSettled&&rocksIdle&&now-pending.LeavesSince>=5;
                         level="L"+terrain.DeepestLevel+" cells="+terrain.DrawnCells+" notReady="+terrain.NotReadyCells+" waited="+(now-pending.RenderAt+4).ToString("F0",CultureInfo.InvariantCulture)+"s";
                     }
                     if(!ready){pending.ReadySince=-1;}

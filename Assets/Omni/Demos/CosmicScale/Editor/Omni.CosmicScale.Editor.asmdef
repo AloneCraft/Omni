@@ -2,6 +2,8 @@
     "name": "Omni.CosmicScale.Editor",
     "rootNamespace": "Omni.CosmicScale.Editor",
     "references": [
+        "Omni.Demos.Moon.Editor",
+        "Omni.Demos.Moon",
         "Omni.CosmicScale.Runtime",
         "Omni.Sequencer.Runtime",
         "Unity.Timeline",

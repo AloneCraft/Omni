@@ -23,7 +23,7 @@ float4 _E2MoonUp;
 // 診断表示(EarthToMoonAutomationのlunar-debug、受入のe2-lunardebug)。0=通常、1=生成クレーターなし、2=(使わない。0を返す)、3=月面座標の有効フラグ。
 float _E2LunarDebug;
 
-#include "Assets/Omni/Demos/EarthToMoon/Shaders/Common/E2LunarPlane.hlsl"
+#include "Assets/Omni/Demos/Shared/Moon/Shaders/Common/E2LunarPlane.hlsl"
 
 #define E2_MOON_LAYER_REGOLITH 0
 #define E2_MOON_LAYER_FINE 1

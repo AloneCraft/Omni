@@ -40,11 +40,8 @@ Assets 配下の shader、HLSL、Shader Graph、template を hidden/ignored を�
 |`Assets/Omni/Demos/CosmicScale/Shaders/CosmicSpacetimeGrid.shader`|Core共通|単一のCore深度符号化|
 |`Assets/Omni/Demos/EarthToMoon/Shaders/Common/E2DepthInvariance.hlsl`|互換|旧名はCoreへの薄い委譲|
 |`Assets/Omni/Demos/EarthToMoon/Shaders/EarthTerrainVG.shader`|Core共通|単一のCore深度符号化|
-|`Assets/Omni/Demos/EarthToMoon/Shaders/LunarRockLit.shader`|Core共通|単一のCore深度符号化|
-|`Assets/Omni/Demos/EarthToMoon/Shaders/LunarTerrainVG.shader`|Core共通|単一のCore深度符号化|
-|`Assets/Omni/Demos/Moon/Shaders/Common/MoonDepthInvariance.hlsl`|互換|旧名はCoreへの薄い委譲|
-|`Assets/Omni/Demos/Moon/Shaders/Common/MoonPom.hlsl`|Core共通|単一のCore深度符号化|
-|`Assets/Omni/Demos/Moon/Shaders/Common/MoonTerrainPass.hlsl`|特殊交点+Core|POM/raymarch/点中心などの交点位置は保持しCoreで符号化|
+|`Assets/Omni/Demos/Shared/Moon/Shaders/LunarRockLit.shader`|Core共通|単一のCore深度符号化|
+|`Assets/Omni/Demos/Shared/Moon/Shaders/LunarTerrainVG.shader`|Core共通|単一のCore深度符号化|
 |`Assets/Omni/Demos/SolarSystem/Resources/SolarSystem/SolarSaturnRingRock.shader`|特殊交点+Core|POM/raymarch/点中心などの交点位置は保持しCoreで符号化|
 |`Assets/Omni/Demos/SolarSystem/Resources/SolarSystem/SolarSelectedMinor.shader`|Core共通|単一のCore深度符号化|
 |`Assets/Omni/Demos/SolarSystem/Shaders/Common/SolarDepthInvariance.hlsl`|互換|旧名はCoreへの薄い委譲|

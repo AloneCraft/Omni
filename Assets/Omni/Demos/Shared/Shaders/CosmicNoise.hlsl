@@ -1,4 +1,4 @@
-// CosmicScale の手続き生成の部品（材質の定数や global を持たない）: 整数ハッシュ（pcg3d）のノイズ、画素の大きさによるオクターブのフェード、
+// デモ共通の手続き生成の部品（CosmicScale と、SolarSystem・CosmicScale の土星の環の SaturnRingIce.hlsl が使う。2026-11-19 に CosmicScale から移した。材質の定数や global を持たない）: 整数ハッシュ（pcg3d）のノイズ、画素の大きさによるオクターブのフェード、
 // 動く Worley、回転、2位相の周期リセット、黒体の色、光線と球の交点。天体のシェーダーは CosmicCommon.hlsl 経由で、スカイボックスは直接読みます。
 // ハッシュは sin を使わない整数演算なので、D3D12 と WebGPU で同じ模様になります。
 #ifndef COSMIC_NOISE_INCLUDED

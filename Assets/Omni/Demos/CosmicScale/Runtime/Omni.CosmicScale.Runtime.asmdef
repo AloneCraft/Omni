@@ -2,6 +2,7 @@
     "name": "Omni.CosmicScale.Runtime",
     "rootNamespace": "Omni.CosmicScale",
     "references": [
+        "Omni.Demos.Moon",
         "Radial.Runtime",
         "Omni.Demos.Bodies",
         "Omni.Sequencer.Runtime",

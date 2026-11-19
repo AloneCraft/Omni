@@ -1,3 +1,4 @@
+using Omni.Moon;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -109,9 +110,7 @@ namespace Omni.EarthToMoon.Editor{
             var cameraPose=Root(world,"Main Camera",L.Vector3.Zero,Q.identity);
             Camera camera=ConfigureCamera(cameraPose.gameObject);
             ConfigureMoonPool(moonRoot.GetComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>());
-            var moonSurface=moonRoot.GetComponent<EarthToMoonMoonSurface>();if(moonSurface==null){moonSurface=moonRoot.gameObject.AddComponent<EarthToMoonMoonSurface>();}
-            moonSurface.Configure(Load<Omni.Moon.MoonStreamingSettings>(MoonStreamingSettingsPath),LunarTerrainMaterial(),LunarMaterial(),cameraPose,Load<TextAsset>(MoonRegionalPath),MoonRegionalHash,Load<TextAsset>(Folder+"/Data/moon-rock-shapes.json"));
-            EditorUtility.SetDirty(moonSurface);
+            var moonSurface=ConfigureMoonSurface(moonRoot,cameraPose);
             var earthSurface=earthRoot.GetComponent<EarthToMoonEarthSurface>();if(earthSurface==null){earthSurface=earthRoot.gameObject.AddComponent<EarthToMoonEarthSurface>();}
             earthSurface.Configure(Load<TextAsset>(EarthHeightPath),EarthHeightWidth,EarthHeightRows,earthMaterial,cameraPose,islandHeights,islandHash);
             EditorUtility.SetDirty(earthSurface);
@@ -210,26 +209,26 @@ namespace Omni.EarthToMoon.Editor{
             if(owned!=null){UnityEngine.Object.DestroyImmediate(owned.gameObject);}
         }
 
-        public static readonly string LunarShaderPath=Folder+"/Shaders/LunarRockLit.shader";
+        public static readonly string LunarShaderPath="Assets/Omni/Demos/Shared/Moon/Shaders/LunarRockLit.shader";
 
         /// <summary>月面の岩の材質の元(LunarRockLit)。値は資産(LunarSurface.mat)が持ち、シェーダーと近景の詳細層だけを組み直します。月の地形(VG)の材質もこの値を写します。</summary>
         private static Material LunarMaterial(){
             // 岩の材質の元(LunarSurface.mat)。値(月面のカラー・滑らかさなど)はこの資産が持ち、シェーダー(LunarRockLit)と近景の詳細の画像だけを組み直す。
-            string path=Folder+"/Materials/LunarSurface.mat";
+            string path="Assets/Omni/Demos/Shared/Moon/Materials/LunarSurface.mat";
             Material material=AssetDatabase.LoadAssetAtPath<Material>(path);
             if(material==null){throw new InvalidOperationException(path+"がありません。");}
             material.shader=Load<Shader>(LunarShaderPath);
-            material.SetTexture("_MoonDetailA",Load<Texture2DArray>(Folder+"/Textures/Moon/MoonDetailA.png"));
-            material.SetTexture("_MoonDetailN",Load<Texture2DArray>(Folder+"/Textures/Moon/MoonDetailN.png"));
+            material.SetTexture("_MoonDetailA",Load<Texture2DArray>("Assets/Omni/Demos/Shared/Moon/Textures/MoonDetailA.png"));
+            material.SetTexture("_MoonDetailN",Load<Texture2DArray>("Assets/Omni/Demos/Shared/Moon/Textures/MoonDetailN.png"));
             EditorUtility.SetDirty(material);
             return material;
         }
-        public static readonly string LunarTerrainShaderPath=Folder+"/Shaders/LunarTerrainVG.vgshader";
+        public static readonly string LunarTerrainShaderPath="Assets/Omni/Demos/Shared/Moon/Shaders/LunarTerrainVG.vgshader";
         /// <summary>月の地形(VG)の材質(LunarTerrain.mat)。LunarRockLitの材質(LunarSurface.mat)の値を写し、シェーダーだけLunarTerrainVG.vgshaderにします。</summary>
         private static Material LunarTerrainMaterial(){
             Material source=LunarMaterial();
             Shader shader=Load<Shader>(LunarTerrainShaderPath);
-            string path=Folder+"/Materials/LunarTerrain.mat";
+            string path="Assets/Omni/Demos/Shared/Moon/Materials/LunarTerrain.mat";
             Material material=AssetDatabase.LoadAssetAtPath<Material>(path);
             if(material==null){material=new Material(shader){name="LunarTerrain"};AssetDatabase.CreateAsset(material,path);}
             material.shader=shader;
@@ -242,7 +241,7 @@ namespace Omni.EarthToMoon.Editor{
         }
         /// <summary>
         /// 保存済みのEarthToMoon.unityの月(MoonRoot)を、VGの地形へ直接更新します(月の代替の球MoonFallback_*を消し、PlanetHeightTerrainSource・OmniPlanetPlacementを足し、
-        /// EarthToMoonMoonSurfaceを組み直す)。Build()はSceneの全体を作り直すので、島の元データ(Tools/PrepareEarthToMoonIsland.py)が無い環境では走りません。
+        /// MoonSurfaceを組み直す)。Build()はSceneの全体を作り直すので、島の元データ(Tools/PrepareEarthToMoonIsland.py)が無い環境では走りません。
         /// その代わり、月だけを更新できます。Build()の月の組み立て(Populate)と同じ結果になります(MoonRoot の回転は EarthToMoonRideModel.MoonBodyRotation)。
         /// 共有のEditorで開いているSceneを置き換えないよう、EarthToMoon.unityは追加で開き、開いていなかった場合は保存後に閉じます。
         /// </summary>
@@ -270,9 +269,7 @@ namespace Omni.EarthToMoon.Editor{
             if(moonRoot.GetComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>()==null){moonRoot.gameObject.AddComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>();}
             if(moonRoot.GetComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>()==null){moonRoot.gameObject.AddComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>();}
             ConfigureMoonPool(moonRoot.GetComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>());
-            var moonSurface=moonRoot.GetComponent<EarthToMoonMoonSurface>();if(moonSurface==null){moonSurface=moonRoot.gameObject.AddComponent<EarthToMoonMoonSurface>();}
-            moonSurface.Configure(Load<Omni.Moon.MoonStreamingSettings>(MoonStreamingSettingsPath),LunarTerrainMaterial(),LunarMaterial(),director.CameraPose,Load<TextAsset>(MoonRegionalPath),MoonRegionalHash,Load<TextAsset>(Folder+"/Data/moon-rock-shapes.json"));
-            EditorUtility.SetDirty(moonSurface);
+            ConfigureMoonSurface(moonRoot,director.CameraPose);
             EditorSceneManager.MarkSceneDirty(scene);
             if(!EditorSceneManager.SaveScene(scene)){throw new InvalidOperationException("Sceneを保存できません: "+ScenePath);}
             // 月を描くVGの描画Featureを、品質レベルの両方のRenderer(PC High=Windows、Mobile High=WebGPU)に足します。足さないRendererでは月が描かれません。
@@ -287,6 +284,21 @@ namespace Omni.EarthToMoon.Editor{
             }finally{
                 if(opened&&scene.IsValid()&&scene.isLoaded){EditorSceneManager.CloseScene(scene,true);}
             }
+        }
+        /// <summary>
+        /// MoonRoot の月の部品(デモ共通の <see cref="MoonSurface"/>)を組み直し、EarthToMoon の高さの組み立て(<see cref="EarthToMoonMoonHeights"/>、SLDEM と地ならし)を足します。
+        /// 材質・読み込みの設定・岩の型はデモ共通の資産(Demos/Shared/Moon)を使います。
+        /// </summary>
+        private static MoonSurface ConfigureMoonSurface(L.Transform moonRoot,L.Transform viewer){
+            // MoonRoot はデモ共通の月の Prefab(Demos/Shared/Moon/Moon.prefab)の写し。名前・位置・向きは写しの上書きとして保つ。
+            Omni.Moon.Editor.MoonPrefabBuilder.ConvertToPrefabInstance(moonRoot.gameObject);
+            var moonSurface=moonRoot.GetComponent<MoonSurface>();if(moonSurface==null){moonSurface=moonRoot.gameObject.AddComponent<MoonSurface>();}
+            moonSurface.Configure(Load<MoonStreamingSettings>(MoonStreamingSettingsPath),LunarTerrainMaterial(),LunarMaterial(),viewer,Load<TextAsset>(Omni.Moon.Editor.MoonPrefabBuilder.RockShapesPath));
+            EditorUtility.SetDirty(moonSurface);
+            var heights=moonRoot.GetComponent<EarthToMoonMoonHeights>();if(heights==null){heights=moonRoot.gameObject.AddComponent<EarthToMoonMoonHeights>();}
+            heights.Configure(Load<TextAsset>(MoonRegionalPath),MoonRegionalHash);
+            EditorUtility.SetDirty(heights);
+            return moonSurface;
         }
         /// <summary>月の地形のCellのpool。降下は約1500個のCellを使うので、既定の1024では足りず(要求が割り当てられず描けない)、2048にします(頂点buffer約290 MB)。WebGPUはVG側が上限(128 MiB)に収まる数へ減らします。</summary>
         public const int MoonPoolCapacity=3072;
@@ -373,7 +385,7 @@ namespace Omni.EarthToMoon.Editor{
             g.transform.rotation=EarthToMoonPhaseLighting.SunRotation(0);
             return light;
         }
-        private static EarthToMoonDirector ConfigureDirector(Scene scene,L.Transform cameraPose,Camera camera,EarthToMoonMoonSurface moonSurface,Light sun,L.Transform[] vehicles,Transform[] doors,Transform[] grips){
+        private static EarthToMoonDirector ConfigureDirector(Scene scene,L.Transform cameraPose,Camera camera,MoonSurface moonSurface,Light sun,L.Transform[] vehicles,Transform[] doors,Transform[] grips){
             GameObject g=RootObject(scene,"Demo Director");
             var timeline=g.GetComponent<PlayableDirector>();if(timeline==null){timeline=g.AddComponent<PlayableDirector>();}
             timeline.playOnAwake=false;timeline.extrapolationMode=DirectorWrapMode.Hold;

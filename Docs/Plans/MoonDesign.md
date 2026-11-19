@@ -1,6 +1,6 @@
 # Moon デモ(月のデータのストリーミング)
 
-> 2026-11-15 に Scene の名前を入れ替えた: `Moon.unity` は汎用メッシュの VG 版(旧 Moon2)、`OldMoon.unity` は比べる相手の Surface 版(旧 Moon)。
+> 2026-11-19 から、`Moon.unity` の月はデモ共通の月の Prefab(`Demos/Shared/Moon/Moon.prefab`、部品 `MoonSurface`、地表の描き方 `PlanetHeightTerrainSource`、シェーダー `LunarTerrainVG`)の写しで、Moon は差し込みの部品 `MoonStreamingSetup`(最大 30 段、頂点の変位、メッシュより細かい凹凸の法線)を足す。POM は使わない(利用者の判断: 比較の B)。太陽は URP の平行光源(`MoonSun` と `_MoonSun` は無くした)。比べる相手の `OldMoon.unity` と汎用メッシュの描き方の部品は消した。下の POM の節と旧シェーダー `MoonTerrain.shader` の記述は、置き換える前の記録で、文書の整理(段 4)で書き直す。
 
 月の高さのデータをネットワークから取得し、全球から地面まで連続して詳細化しながら、距離と角度を変えて周回する。ストリーミングが成立していることを、HUD(届いたデータの数・通信量・要求数・キャッシュの当たり)と通信ログで示す。
 状態: **実装中**(2026-10-19)。ストリーミングのランタイム(`Omni.Streaming`、`Docs/Plans/StreamingRuntime.md`)、VG との接続(高さ・色)、Windows(DX12)での Play 確認は実装・検証済み。地面の POM は Editor(D3D12)で実装・撮影済み(下の「地面の POM」)。WebGPU の Chrome での通し再生(Range 206・キャッシュ)は確認済み(下の「WebGPU の確認」)。公開は済み(Pages・Release、下の「公開」。再生: https://alonecraft.github.io/Moon/WebGPU/index.html)。
@@ -18,10 +18,10 @@ VGのクラスタ移行は [共有indexの実装設計](VirtualGeometryIndexedTe
 ## 構成
 
 `Assets/Omni/Demos/Moon/`
-- `Runtime/`: `MoonDefinition`(定数)、`MoonStreamingSettings`/`MoonStreaming`(設定と組み立て)、`MoonStreamingSetup`(月の GameObject に接続)、`MoonWebProbe`(Web 版だけ、状態を 1 秒ごとにコンソールへ)、`MoonWebQuery`(Web 版の URL のクエリ `moon-packs`・`moon-lane` で取得元とレーンを上書き。取得元は `./`・`../` の相対 URL も可)、`MoonSun`、`MoonOrbitTour`(台本と内挿 `MoonTourMath`)、`MoonHud`。
+- `Runtime/`: `MoonDefinition`(定数)、`MoonStreamingSettings`/`MoonStreaming`(設定と組み立て)、`MoonStreamingSetup`(月の GameObject に接続)、`MoonWebProbe`(Web 版だけ、状態を 1 秒ごとにコンソールへ)、`MoonWebQuery`(Web 版の URL のクエリ `moon-packs`・`moon-lane` で取得元とレーンを上書き。取得元は `./`・`../` の相対 URL も可)、`MoonOrbitTour`(台本と内挿 `MoonTourMath`)、`MoonHud`。
 - `Editor/`: `MoonPackBuilder`(LOLA → 6 面の高さの pack)、`MoonAlbedoPackBuilder`(LROC → 6 面の色の pack)、`MoonSceneBuilder`(`Moon.unity`)、`MoonPlayerBuilder`(WebGPU の Player。pack は含めず相対 URL にする)、`MoonPlayCheck`(batch で Play し、周回の主な段階を撮って通信・Cell・タイルを記録。`-moonDebugViews` で診断の表示)、`MoonAlbedoPackCheck`(色の pack のタイルと元の画像の比較)。開発用の操作は `Window > Omni Development > Menu Inventory`、batch は `-executeMethod`。
-- `Shaders/`: `MoonTerrain.shader` + `.vgshader`(VG 用に複製される)、`Common/MoonDepthInvariance.hlsl`、`Common/MoonTerrainPass.hlsl`。深度の不変条件は Core の RadialInject.hlsl に共有し、MoonDepthInvariance.hlsl は既存の custom shader 用の互換委譲とする。照明は `_MoonSun`(URP のライトの位置は使わない)。
-- `Materials/MoonTerrain.mat`、`Moon.unity`。読み込みの設定 `MoonStreamingSettings.asset` はデモ共通の `Demos/Shared/Moon/Configuration` にある(2026-11-19 に移した。EarthToMoon も使う)。
+- シェーダーと材質はデモ共通(`Demos/Shared/Moon/Shaders/LunarTerrainVG.shader` + `.vgshader`、`Materials/LunarTerrain.mat`)。照明は URP の主光源(Scene の平行光源)。2026-11-19 に Moon 専用の `MoonTerrain.shader`・`MoonTerrainPass.hlsl`・`MoonPom.hlsl`・`MoonTerrain.mat` を消した。
+- `Materials/MoonSky.mat`、`Moon.unity`。読み込みの設定 `MoonStreamingSettings.asset` はデモ共通の `Demos/Shared/Moon/Configuration` にある(2026-11-19 に移した。EarthToMoon も使う)。
 
 ランタイム側(このデモの外): `Assets/Omni/Experimental/VirtualGeometry/Streaming/Common/`(Core・Formats・Unity)、`Assets/Omni/Experimental/VirtualGeometry/Streaming/`(`CellHeightGrid`、`StreamedCellHeightSource`、`StreamedPlanetHeightProvider`、`CellHeightPackBaker`、`StreamedTerrainConnector`、色: `CellTileCache`、`StreamedCellTileSource`、`CellAlbedoPackBaker`)。VG 本体には `PlanetCellMeshBuilder.BuildFromHeights/GridDirections`、`IPlanetCellHeightSource`(`PlanetHeightTerrainSource.CellHeights`)を足した。
 
@@ -102,7 +102,7 @@ VGのクラスタ移行は [共有indexの実装設計](VirtualGeometryIndexedTe
 - **地平線を見せる**: 周回の台本のまま下を向くと、地面だけで画面が埋まる区間があった(Tycho への接近から上昇まで)。台本の経路では、地平線(目から見た球の縁)が画面の上端より `MoonTourMath.SkyBandDegrees`(10 度)以上下に来るよう、下向きの角度を抑える(`HorizonPitchLimitDegrees`、`KeepHorizonInView`)。上限から 2 度以上離れた角度は変えないので、月の全体を見る高い所は台本のまま。検査用の固定の姿勢(`ManualPose`)は抑えない。HUD の数値と同じ姿勢を使う。地平線は平均の球で求めるので、Tycho の底のように周りが高い所では、縁の山が空の帯の一部を隠す(Play で撮った 12 枚では、どれも空が見えた)。
 - **Logical の Timeline（アセットが正本、2026-11-15）**: 経路は `Timeline/MoonOrbitTour.playable` の `LogicalKeyframeTrack` のクリップ 1 本のキーが正本（標準の Animation クリップのキーと同じく、時刻と値がアセットにある）。キーは経由点 15 個で、チャンネルは `latitude, longitude, altitude, heading, pitch`（double）、名前は区間の名前。クリップを動かす・Clip In・速さ・キーの値（Inspector）を変えると、経路が変わる。経由点の間の補間（単調な 3 次エルミート、`MoonTourMath.Evaluate`）は周回の部品（リグ）が持つ。アセットが無い・不正なら、エラーを 1 回出して周回しない（コードの値へ戻らない）。既定値 `MoonTourDefaults` は、アセットを最初に作るとき（`MoonSceneBuilder.EnsureTimelineAsset`）だけ使う。再生位置は `LogicalTimelineClock` が持ち、地形待ちと減速はこれまでどおり `MoonOrbitTour` が決める。Timeline ウィンドウのスクラブは、高度を平均の半径から測った姿勢でカメラを動かし、プレビューを終えると元の値へ戻る（`ILogicalTimelinePreview` で Logical Transform・Transform・RadialCamera を登録）。
 - **HUD**: 表示を UI Document から PanelRenderer(Unity 6.6 の後継の部品)へ移した。UI は PanelRenderer が作り直すたびに組み直す。
-- **作り方**: 保存済みの Scene へは `Tools/Invoke-Moon.ps1 update-scenes`(Moon と OldMoon に星空・Timeline・HUD を当てて保存。地形などは作り直さない)。Edit Mode の確かめは `timeline-scrub:<秒>`。新しく作るときは `MoonSceneBuilder.Build` が同じ構成にする。
+- **作り方**: 保存済みの Scene へは `Tools/Invoke-Moon.ps1 update-scenes`(Moon に星空・Timeline・HUD を当てて保存。地形などは作り直さない)。Edit Mode の確かめは `timeline-scrub:<秒>`。新しく作るときは `MoonSceneBuilder.Build` が同じ構成にする。
 - **確認**: Moon の EditMode テスト 96 件合格(足したテスト: 地平線の帯、抑え方の性質、星空の材質と Scene、クリップの並び、Scene の Timeline と PanelRenderer)。Editor の D3D12 で Play し、20 秒ごとに 12 枚撮って(`Logs/Moon/SkyHorizon/`)、全景・接近・低空・1 cm・上昇の全てで星空と地平線と HUD を確かめた。Play 中の `[Moon]` のエラーは 0。Player(Windows・WebGPU)と `MoonPlayCheck` の batch は未確認。
 
 ## Edit Mode の本物の地形(2026-11-15)

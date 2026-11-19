@@ -65,7 +65,7 @@ namespace Omni.CosmicScale.Tests{
         }
 
         // 保存済みの小さな Scene（検証用の Lit の Scene）。開いていた Scene へ戻ることを確かめるために開く。
-        private const string SavedScene="Assets/Omni/Core/Verification/Functions/Shaders/Modules/03_Lit.unity";
+        private const string SavedScene="Assets/Omni/Core/Verification/Fixtures/Shaders/StandardModules/03_Lit.unity";
 
         /// <summary>
         /// 保存済みの Scene を開いた状態で流しても、終わった後にその Scene が開いていること。
@@ -103,7 +103,7 @@ namespace Omni.CosmicScale.Tests{
             Assert.That(ShaderUtil.ShaderHasError(hand),Is.False,handShader);
             Assert.That(ShaderUtil.ShaderHasError(graph),Is.False,graphShader);
             // デモの材質（アセット）は Graph を使っている（手書き版へ戻っていないこと）。月の球の材質（Moon.mat）は CosmicScale の Scene では使わない
-            // （Scene の月は VG の地形で描く。材質は MoonTerrain.mat の .vgshader）ので、手書きのまま。
+            // （Scene の月はデモ共通の月の Prefab の VG の地形で描く）ので、手書きのまま。
             if(body!="Moon"){Assert.That(material.shader,Is.SameAs(graph),body+": デモの材質が Graph（"+graphShader+"）を使っていません");}
 
             // Shader のバリアントを非同期でコンパイルしている間は、そのバリアントの物体が描かれない。同期でコンパイルさせる。

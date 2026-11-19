@@ -5467,7 +5467,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Omni.VirtualGeometry.Runtime::VirtualGeometry.World.PlanetHeightTerrainSource
   material: {fileID: 0}
   poolCapacity: 3072
-  maximumDrawSlots: 2304
   generationBudget: 32
   enableFrustumCulling: 1
   enableOcclusionCulling: 1
@@ -70184,32 +70183,15 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonGeneratedRole
   m_Id: Visual
---- !u!1 &1410715206
+--- !u!1 &1410715206 stripped
 GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
+  m_CorrespondingSourceObject: {fileID: 7486624804766201580, guid: b38b7d4b46fca954c8dc3e6da7525091, type: 3}
+  m_PrefabInstance: {fileID: 1798698039}
   m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1410715208}
-  - component: {fileID: 1410715210}
-  - component: {fileID: 1410715209}
-  - component: {fileID: 1410715207}
-  - component: {fileID: 1410715212}
-  - component: {fileID: 1410715211}
-  m_Layer: 0
-  m_Name: MoonRoot
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &1410715207
+--- !u!114 &1410715207 stripped
 MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
+  m_CorrespondingSourceObject: {fileID: 4717987109892865455, guid: b38b7d4b46fca954c8dc3e6da7525091, type: 3}
+  m_PrefabInstance: {fileID: 1798698039}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1410715206}
   m_Enabled: 1
@@ -70217,50 +70199,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 196fb093912afb648b0da1774620056d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonMoonSurface
-  m_Material: {fileID: 2100000, guid: d17bd043a2e31d146b474915ff7f51aa, type: 2}
-  m_RockMaterial: {fileID: 2100000, guid: ba58f20694805fc4a82d93931cc288fa, type: 2}
-  m_Viewer: {fileID: 1449257935}
-  m_RegionalHeight: {fileID: 4900000, guid: e2b77644b1f17644aac3e2299d5e72b9, type: 3}
-  m_RegionalDataHash: b0626f4be0f50ed008fa3ec2ba89b03093f35b89c434625cdde105cda79e8e06
-  m_RockShapes: {fileID: 4900000, guid: 169afecd97b886549a6fffb4c77ae466, type: 3}
-  m_StreamingSettings: {fileID: 11400000, guid: e28502b3d38688147a8d835547f36394, type: 2}
---- !u!4 &1410715208
+--- !u!4 &1410715208 stripped
 Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
+  m_CorrespondingSourceObject: {fileID: 6039396602356278854, guid: b38b7d4b46fca954c8dc3e6da7525091, type: 3}
+  m_PrefabInstance: {fileID: 1798698039}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1410715206}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0.7071068, z: 0, w: 0.7071068}
-  m_LocalPosition: {x: 0, y: 0, z: 384400000}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 1806519130}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1410715209
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1410715206}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
-  m_PositionX: 000000000000000000000000000000000000000000000000q
-  m_PositionY: 000000000000000000000000000000000000000000000000q
-  m_PositionZ: 000000000000000000000000807ae9160000000000000000q
-  m_RotationX: 00000000000000000000000000000000q
-  m_RotationY: c0ff98db6c625f16219977fecc3c412dq
-  m_RotationZ: 00000000000000000000000000000000q
-  m_RotationW: c0ff98db6c625f16219977fecc3c412dq
-  m_ScaleX: 000000000000000000000000010000000000000000000000q
-  m_ScaleY: 000000000000000000000000010000000000000000000000q
-  m_ScaleZ: 000000000000000000000000010000000000000000000000q
 --- !u!114 &1410715210
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -70274,7 +70217,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonGeneratedRole
   m_Id: MoonRoot
---- !u!114 &1410715211
+--- !u!114 &1410715213
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -70283,48 +70226,11 @@ MonoBehaviour:
   m_GameObject: {fileID: 1410715206}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 2ae0abdc7f2288346b14452484a7961f, type: 3}
+  m_Script: {fileID: 11500000, guid: 09541b30c7ee487428e24cca3d13db64, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Omni.VirtualGeometry.Runtime::VirtualGeometry.Omni.OmniPlanetPlacement
---- !u!114 &1410715212
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1410715206}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 73ea4352f66527e4cbb435978b69e0c4, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Omni.VirtualGeometry.Runtime::VirtualGeometry.World.PlanetHeightTerrainSource
-  material: {fileID: 0}
-  poolCapacity: 3072
-  maximumDrawSlots: 2304
-  generationBudget: 32
-  enableFrustumCulling: 1
-  enableOcclusionCulling: 1
-  lodBudgetMode: 0
-  lodBudgetSignals: 7
-  indexedTerrain: 0
-  gpuTerrainRecords: 0
-  geomorph: 0
-  targetPixels: 2
-  hysteresis: 0.1
-  maximumLevel: 16
-  skirtQuads: 2
-  horizonCulling: 1
-  errorMetric: 1
-  minimumGrazingSine: 0.1
-  gpuGenerationShader: {fileID: 0}
-  maximumGpuInFlightCells: 256
-  packedTerrain: 0
-  exactTerrainSlots: 1024
-  radius: 1737400
-  heightShiftThreshold: 1024
-  buildMillisecondsPerFrame: 4
-  gridQuads: 64
-  workerCount: 6
+  m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonMoonHeights
+  m_RegionalHeight: {fileID: 4900000, guid: e2b77644b1f17644aac3e2299d5e72b9, type: 3}
+  m_RegionalDataHash: b0626f4be0f50ed008fa3ec2ba89b03093f35b89c434625cdde105cda79e8e06
 --- !u!1 &1411119821
 GameObject:
   m_ObjectHideFlags: 0
@@ -88075,6 +87981,97 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonGeneratedRole
   m_Id: Visual
+--- !u!1001 &1798698039
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1806519130}
+    m_Modifications:
+    - target: {fileID: 4717987109892865455, guid: b38b7d4b46fca954c8dc3e6da7525091, type: 3}
+      propertyPath: m_Viewer
+      value: 
+      objectReference: {fileID: 1449257935}
+    - target: {fileID: 4717987109892865455, guid: b38b7d4b46fca954c8dc3e6da7525091, type: 3}
+      propertyPath: m_EditorClassIdentifier
+      value: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonMoonSurface
+      objectReference: {fileID: 0}
+    - target: {fileID: 6039396602356278854, guid: b38b7d4b46fca954c8dc3e6da7525091, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6039396602356278854, guid: b38b7d4b46fca954c8dc3e6da7525091, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6039396602356278854, guid: b38b7d4b46fca954c8dc3e6da7525091, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 384400000
+      objectReference: {fileID: 0}
+    - target: {fileID: 6039396602356278854, guid: b38b7d4b46fca954c8dc3e6da7525091, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: 6039396602356278854, guid: b38b7d4b46fca954c8dc3e6da7525091, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6039396602356278854, guid: b38b7d4b46fca954c8dc3e6da7525091, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: 6039396602356278854, guid: b38b7d4b46fca954c8dc3e6da7525091, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6039396602356278854, guid: b38b7d4b46fca954c8dc3e6da7525091, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6039396602356278854, guid: b38b7d4b46fca954c8dc3e6da7525091, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6039396602356278854, guid: b38b7d4b46fca954c8dc3e6da7525091, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7486624804766201580, guid: b38b7d4b46fca954c8dc3e6da7525091, type: 3}
+      propertyPath: m_Name
+      value: MoonRoot
+      objectReference: {fileID: 0}
+    - target: {fileID: 8981862586992440769, guid: b38b7d4b46fca954c8dc3e6da7525091, type: 3}
+      propertyPath: 'm_PositionZ.Array.data[1]'
+      value: 1650985428582400000
+      objectReference: {fileID: 0}
+    - target: {fileID: 8981862586992440769, guid: b38b7d4b46fca954c8dc3e6da7525091, type: 3}
+      propertyPath: 'm_RotationW.Array.data[0]'
+      value: 1612115411302154176
+      objectReference: {fileID: 0}
+    - target: {fileID: 8981862586992440769, guid: b38b7d4b46fca954c8dc3e6da7525091, type: 3}
+      propertyPath: 'm_RotationW.Array.data[1]'
+      value: 3260954456333195553
+      objectReference: {fileID: 0}
+    - target: {fileID: 8981862586992440769, guid: b38b7d4b46fca954c8dc3e6da7525091, type: 3}
+      propertyPath: 'm_RotationY.Array.data[0]'
+      value: 1612115411302154176
+      objectReference: {fileID: 0}
+    - target: {fileID: 8981862586992440769, guid: b38b7d4b46fca954c8dc3e6da7525091, type: 3}
+      propertyPath: 'm_RotationY.Array.data[1]'
+      value: 3260954456333195553
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 7486624804766201580, guid: b38b7d4b46fca954c8dc3e6da7525091, type: 3}
+      insertIndex: 1
+      addedObject: {fileID: 1410715210}
+    - targetCorrespondingSourceObject: {fileID: 7486624804766201580, guid: b38b7d4b46fca954c8dc3e6da7525091, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1410715213}
+  m_SourcePrefab: {fileID: 100100000, guid: b38b7d4b46fca954c8dc3e6da7525091, type: 3}
 --- !u!1 &1800261885
 GameObject:
   m_ObjectHideFlags: 0

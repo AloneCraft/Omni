@@ -1,3 +1,4 @@
+using Omni.Moon;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -25,7 +26,7 @@ namespace Omni.EarthToMoon{
         [SerializeField]private PlayableAsset m_MainTimeline,m_PreviewTimeline;
         [SerializeField]private string m_SceneGuid,m_MainGuid,m_MainHash,m_PreviewGuid,m_PreviewHash;
         [SerializeField]private EarthToMoonRideRig m_Rig;
-        [SerializeField]private EarthToMoonMoonSurface m_MoonSurface;
+        [SerializeField]private MoonSurface m_MoonSurface;
         [SerializeField]private EarthToMoonEarthSurface m_EarthSurface;
         private readonly List<EarthToMoonRideModel.Pose> m_FreePath=new List<EarthToMoonRideModel.Pose>();
         private bool m_Free,m_Returning,m_RightLook;
@@ -78,10 +79,10 @@ namespace Omni.EarthToMoon{
         public PlayableDirector Timeline=>this.m_Timeline;
         public bool Playing=>this.m_Timeline.state==PlayState.Playing;
         public string FramePacingLabel=>this.m_FramePacingLabel;
-        public EarthToMoonMoonSurface MoonSurface=>this.m_MoonSurface;
+        public MoonSurface MoonSurface=>this.m_MoonSurface;
 
         /// <summary>Builderが同じSceneの参照を設定します。</summary>
-        public void Configure(EarthToMoonDefinition definition,PlayableDirector timeline,L.BakePlaybackController control,L.Transform pose,Camera camera,AudioSource ambience,EarthToMoonMoonSurface moonSurface){
+        public void Configure(EarthToMoonDefinition definition,PlayableDirector timeline,L.BakePlaybackController control,L.Transform pose,Camera camera,AudioSource ambience,MoonSurface moonSurface){
             this.m_Definition=definition;this.m_Timeline=timeline;this.m_BakeControl=control;this.m_CameraPose=pose;this.m_Camera=camera;this.m_Ambience=ambience;this.m_MoonSurface=moonSurface;
         }
         /// <summary>Builderが本編と確認区間のTimeline・Bake検証値を設定します。</summary>
@@ -184,7 +185,7 @@ namespace Omni.EarthToMoon{
         /// <summary>
         /// 地形(VG)の準備判定です。選ばれたCellがすべて描けて、作っているCellが無い状態(IsSettled)が、WarmupStableSeconds続けば準備済みです。
         /// </summary>
-        public static bool TerrainReady(EarthToMoonTerrainDiagnostics diagnostics,double stableSeconds){
+        public static bool TerrainReady(PlanetTerrainDiagnostics diagnostics,double stableSeconds){
             return diagnostics.IsSettled&&stableSeconds>=WarmupStableSeconds;
         }
 
@@ -204,7 +205,7 @@ namespace Omni.EarthToMoon{
         private void UpdateWarmup(){
             double now=UnityEngine.Time.realtimeSinceStartupAsDouble;
             bool ready=true;
-            if(this.TryGetWarmupDiagnostics(out EarthToMoonTerrainDiagnostics d)){
+            if(this.TryGetWarmupDiagnostics(out PlanetTerrainDiagnostics d)){
                 if(d.DrawnCells!=this.m_WarmupLeaves){this.m_WarmupLeaves=d.DrawnCells;this.m_WarmupLeavesSince=now;}
                 ready=TerrainReady(d,now-this.m_WarmupLeavesSince);
             }
@@ -221,7 +222,7 @@ namespace Omni.EarthToMoon{
             if(this.m_MoonSurface!=null){this.m_MoonSurface.OverrideUpdateBudget(null);}
         }
         /// <summary>カメラに近い天体(月が近ければ月、そうでなければ地球)の地形の診断値です。まだ初期化されていなければfalseです。</summary>
-        private bool TryGetWarmupDiagnostics(out EarthToMoonTerrainDiagnostics diagnostics){
+        private bool TryGetWarmupDiagnostics(out PlanetTerrainDiagnostics diagnostics){
             diagnostics=default;
             if(this.MoonIsWarmupTarget()){diagnostics=this.m_MoonSurface.Diagnostics;return true;}
             if(this.m_EarthSurface!=null&&this.m_EarthSurface.isActiveAndEnabled&&this.m_EarthSurface.Terrain!=null){diagnostics=this.m_EarthSurface.Diagnostics;return true;}
@@ -271,7 +272,7 @@ namespace Omni.EarthToMoon{
         public int LastPrefetchMissing{get;private set;}
 
         /// <summary>
-        /// 台本どおりに再生している間、先の時刻のカメラの視点で見える月の Cell を前もって作らせます(<see cref="EarthToMoonMoonSurface.Prefetch"/>)。
+        /// 台本どおりに再生している間、先の時刻のカメラの視点で見える月の Cell を前もって作らせます(<see cref="MoonSurface.Prefetch"/>)。
         /// 視点は再生と同じ Timeline のアセットのカメラの焼き込み(<see cref="TrySampleCamera"/>)から求めます。自由視点・戻り・止めている間は取り消します。
         /// </summary>
         private void UpdatePrefetch(){

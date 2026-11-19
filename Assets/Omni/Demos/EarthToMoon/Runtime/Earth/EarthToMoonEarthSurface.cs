@@ -1,3 +1,4 @@
+using Omni.Moon;
 using System;
 using Unity.Collections;
 using UnityEngine;
@@ -41,7 +42,7 @@ namespace Omni.EarthToMoon{
         /// <summary>VGの地形のCellを作る供給元(EarthRootのPlanetHeightTerrainSource)。Start前はnullです。</summary>
         public PlanetHeightTerrainSource Terrain=>this.m_Terrain;
         /// <summary>現在の地形の診断値を返します。地形が未初期化なら既定値(IsSettledはfalse)です。</summary>
-        public EarthToMoonTerrainDiagnostics Diagnostics=>EarthToMoonTerrainDiagnostics.Read(this.m_Terrain);
+        public PlanetTerrainDiagnostics Diagnostics=>PlanetTerrainDiagnostics.Read(this.m_Terrain);
         /// <summary>地球の基準半径(m)。天体カタログの値です。</summary>
         public double RadiusMeters=>EarthToMoonMath.Read(EarthToMoonMath.EarthRadius);
 

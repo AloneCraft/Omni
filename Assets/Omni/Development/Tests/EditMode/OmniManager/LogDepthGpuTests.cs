@@ -1265,8 +1265,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [TestCase("Assets/Omni/Demos/EarthToMoon/Shaders/EarthTerrainVG.shader", false)]
-        [TestCase("Assets/Omni/Demos/EarthToMoon/Shaders/LunarTerrainVG.shader", false)]
-        [TestCase("Assets/Omni/Demos/Moon/Shaders/MoonTerrain.shader", false)]
+        [TestCase("Assets/Omni/Demos/Shared/Moon/Shaders/LunarTerrainVG.shader", false)]
         [TestCase("Assets/Omni/Demos/SolarSystem/Shaders/SolarTerrainLit.shader", false)]
         [TestCase("Assets/Omni/Development/VirtualGeometry/Shaders/RadialScaledPlane.shader", false)]
         [TestCase("Assets/Omni/Development/VirtualGeometry/Demo/Shaders/BallLit.shader", false)]
@@ -1367,10 +1366,9 @@ namespace Omni.Editor.Manager.Tests
         {
             string[] paths = {
                 Shaders + "CosmicPlanetLit.shader", Shaders + "CosmicMicroLit.shader", Shaders + "CosmicSpacetimeGrid.shader",
-                Shaders + "CosmicGasGiant.shader", Shaders + "CosmicMoonTerrain.shader", Shaders + "CosmicStarSurface.shader",
+                Shaders + "CosmicGasGiant.shader", Shaders + "CosmicStarSurface.shader",
                 "Assets/Omni/Demos/EarthToMoon/Shaders/EarthTerrainVG.shader",
-                "Assets/Omni/Demos/EarthToMoon/Shaders/LunarTerrainVG.shader",
-                "Assets/Omni/Demos/Moon/Shaders/MoonTerrain.shader",
+                "Assets/Omni/Demos/Shared/Moon/Shaders/LunarTerrainVG.shader",
                 "Assets/Omni/Demos/SolarSystem/Shaders/SolarTerrainLit.shader",
                 "Assets/Omni/Demos/SolarSystem/Shaders/SolarBodyLit.shader",
                 "Assets/Omni/Demos/SolarSystem/Shaders/SolarRing.shader",

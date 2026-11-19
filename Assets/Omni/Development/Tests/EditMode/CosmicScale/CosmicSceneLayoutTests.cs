@@ -51,7 +51,7 @@ namespace Omni.CosmicScale.Tests{
         }
 
         /// <summary>
-        /// 月は 1 つの GameObject（Moon）に、VG の地形（CosmicMoonTerrain・PlanetHeightTerrainSource・OmniPlanetPlacement）を持たせます。
+        /// 月は 1 つの GameObject（Moon、デモ共通の月の Prefab の写し）に、VG の地形（MoonSurface・CosmicMoonTerrain・PlanetHeightTerrainSource・OmniPlanetPlacement）を持たせます。
         /// 球のメッシュを描かないのに無効な MeshRenderer・MeshFilter が残ったもの、別の GameObject「Moon Terrain」、
         /// 倍率が月の直径の Moon（VG の配置は倍率を掛けるので地形が破綻する）が Scene にあってはいけません。
         /// Director が毎フレーム動かす月の Transform も、この 1 つであることを確かめます。
@@ -70,6 +70,9 @@ namespace Omni.CosmicScale.Tests{
                 GameObject moon=moons[0];
                 Assert.That(moon.name,Is.EqualTo("Moon"));
                 Assert.That(moon.GetComponent<CosmicMoonTerrain>(),Is.Not.Null,"地形の Component");
+                // 2026-11-19 から、月はデモ共通の月の Prefab（Demos/Shared/Moon/Moon.prefab）の写し。
+                Assert.That(moon.GetComponent<Omni.Moon.MoonSurface>(),Is.Not.Null,"デモ共通の月の部品");
+                Assert.That(UnityEditor.PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(moon),Is.EqualTo("Assets/Omni/Demos/Shared/Moon/Moon.prefab"),"デモ共通の月の Prefab の写し");
                 // テスト assembly は VG assembly を参照しないので、型の完全名で引く。
                 Assert.That(moon.GetComponent("VirtualGeometry.World.PlanetHeightTerrainSource"),Is.Not.Null,"VG の地形の供給元");
                 Assert.That(moon.GetComponent("VirtualGeometry.Omni.OmniPlanetPlacement"),Is.Not.Null,"VG の配置");

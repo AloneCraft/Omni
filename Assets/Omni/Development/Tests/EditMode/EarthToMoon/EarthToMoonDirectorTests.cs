@@ -1,3 +1,4 @@
+using Omni.Moon;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -9,12 +10,12 @@ namespace Omni.EarthToMoon.Tests{
         [Test]
         public void TerrainReady(){
             //選ばれたCellがすべて描けて作っているCellが無い状態が、WarmupStableSeconds続けば準備済み
-            var settled=new EarthToMoonTerrainDiagnostics(16,200,0,0);
+            var settled=new PlanetTerrainDiagnostics(16,200,0,0);
             Assert.That(EarthToMoonDirector.TerrainReady(settled,EarthToMoonDirector.WarmupStableSeconds),Is.True);
             Assert.That(EarthToMoonDirector.TerrainReady(settled,EarthToMoonDirector.WarmupStableSeconds-0.1),Is.False);
             //未準備のCellや作成中のCellがあれば、時間が経っても準備済みにしない
-            Assert.That(EarthToMoonDirector.TerrainReady(new EarthToMoonTerrainDiagnostics(16,200,3,0),10),Is.False);
-            Assert.That(EarthToMoonDirector.TerrainReady(new EarthToMoonTerrainDiagnostics(16,200,0,2),10),Is.False);
+            Assert.That(EarthToMoonDirector.TerrainReady(new PlanetTerrainDiagnostics(16,200,3,0),10),Is.False);
+            Assert.That(EarthToMoonDirector.TerrainReady(new PlanetTerrainDiagnostics(16,200,0,2),10),Is.False);
             //初期化直後(何も描いていない)は、準備済みにしない(Play直後の粗い地形で再生を始めない)
             Assert.That(EarthToMoonDirector.TerrainReady(default,10),Is.False);
         }

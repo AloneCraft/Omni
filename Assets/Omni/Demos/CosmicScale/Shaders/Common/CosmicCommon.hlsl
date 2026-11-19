@@ -5,7 +5,7 @@
 
 #define COSMIC_MAX_BODIES 64
 
-#include "Assets/Omni/Demos/CosmicScale/Shaders/Common/CosmicNoise.hlsl"
+#include "Assets/Omni/Demos/Shared/Shaders/CosmicNoise.hlsl"
 
 // x = 表示の重み（0 で消す）、y = 発光の倍率（比較の演出）。添字は材質の _CosmicBody.x（梯子の段の番号）。
 float4 _CosmicState[COSMIC_MAX_BODIES];

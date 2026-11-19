@@ -53,8 +53,8 @@ namespace Omni.EarthToMoon.Tests{
 
         [Test]
         public void ParseRockShapes(){
-            var file=AssetDatabase.LoadAssetAtPath<TextAsset>(EarthToMoonSceneBuilder.Folder+"/Data/moon-rock-shapes.json");
-            Vector3[][] shapes=EarthToMoonMoonSurface.ParseRockShapes(file);
+            var file=AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Omni/Demos/Shared/Moon/Data/moon-rock-shapes.json");
+            Vector3[][] shapes=MoonSurface.ParseRockShapes(file);
             {
                 //スキャン岩7種類、各12頂点、水平の直径が1
                 Assert.That(shapes.Length,Is.EqualTo(7));
@@ -97,7 +97,7 @@ namespace Omni.EarthToMoon.Tests{
 
         [Test]
         public void LunarMaterial(){
-            var lunar=AssetDatabase.LoadAssetAtPath<Material>(EarthToMoonSceneBuilder.Folder+"/Materials/LunarSurface.mat");
+            var lunar=AssetDatabase.LoadAssetAtPath<Material>("Assets/Omni/Demos/Shared/Moon/Materials/LunarSurface.mat");
             Assert.That(lunar,Is.Not.Null,"月面の岩の材質(LunarSurface.mat)がありません。");
             {
                 //岩の専用シェーダーと近景の詳細層を持つ
@@ -106,13 +106,13 @@ namespace Omni.EarthToMoon.Tests{
                 Assert.That(lunar.GetTexture("_MoonDetailN"),Is.InstanceOf<Texture2DArray>());
             }
             {
-                //岩の見分け(EarthToMoonMoonSurface.RockFlagProperty)は材質のプロパティで、地面の材質では0
-                Assert.That(lunar.HasProperty(EarthToMoonMoonSurface.RockFlagProperty),Is.True);
-                Assert.That(lunar.GetFloat(EarthToMoonMoonSurface.RockFlagProperty),Is.EqualTo(0));
+                //岩の見分け(MoonSurface.RockFlagProperty)は材質のプロパティで、地面の材質では0
+                Assert.That(lunar.HasProperty(MoonSurface.RockFlagProperty),Is.True);
+                Assert.That(lunar.GetFloat(MoonSurface.RockFlagProperty),Is.EqualTo(0));
             }
             {
                 //月の地形(VG)の材質は、同じ値でシェーダーだけLunarTerrainVG
-                var terrain=AssetDatabase.LoadAssetAtPath<Material>(EarthToMoonSceneBuilder.Folder+"/Materials/LunarTerrain.mat");
+                var terrain=AssetDatabase.LoadAssetAtPath<Material>("Assets/Omni/Demos/Shared/Moon/Materials/LunarTerrain.mat");
                 Assert.That(terrain,Is.Not.Null);
                 Assert.That(terrain.shader.name,Does.EndWith("Omni/EarthToMoon/LunarTerrainVG"));
             }
@@ -121,11 +121,11 @@ namespace Omni.EarthToMoon.Tests{
         [Test]
         public void MoonTerrainDiagnosticsAreSettledOnlyWhenEveryCellIsReady(){
             //描いているCellがあり、未準備と作成中が無いときだけ落ち着いている
-            Assert.That(new EarthToMoonTerrainDiagnostics(10,50,0,0).IsSettled,Is.True);
-            Assert.That(new EarthToMoonTerrainDiagnostics(10,50,3,0).IsSettled,Is.False);
-            Assert.That(new EarthToMoonTerrainDiagnostics(10,50,0,2).IsSettled,Is.False);
+            Assert.That(new PlanetTerrainDiagnostics(10,50,0,0).IsSettled,Is.True);
+            Assert.That(new PlanetTerrainDiagnostics(10,50,3,0).IsSettled,Is.False);
+            Assert.That(new PlanetTerrainDiagnostics(10,50,0,2).IsSettled,Is.False);
             //何も描いていない(未初期化)間は落ち着いたとみなさない
-            Assert.That(default(EarthToMoonTerrainDiagnostics).IsSettled,Is.False);
+            Assert.That(default(PlanetTerrainDiagnostics).IsSettled,Is.False);
         }
     }
 }

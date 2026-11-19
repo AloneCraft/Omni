@@ -27,7 +27,7 @@ namespace Omni.Moon.Editor{
             }
 
             public void Sample(double x,double y,double z,out byte r,out byte g,out byte b){
-                // shader(MoonTerrainPass.hlsl の MoonUvFromDirection)と同じ規則: Y が北極、u = (atan2(z, x) + π) / 2π、v = asin(y) / π + 0.5。
+                // 月全体の色の画像(LrocGlobal4k)の規則: Y が北極、u = (atan2(z, x) + π) / 2π、v = asin(y) / π + 0.5。
                 double u=(Math.Atan2(z,x)+Math.PI)/(2.0*Math.PI);
                 double v=Math.Asin(Math.Max(-1.0,Math.Min(1.0,y)))/Math.PI+0.5;
                 double fx=u*this.width-0.5,fy=v*this.height-0.5;

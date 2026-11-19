@@ -73,7 +73,7 @@ VirtualizedGeometry.Editor.VirtualGeometryRendererSetup.EnsureFeature(universalR
 
 手続きの細部の陰影を Cell の階層から切り離す `PlanetNoiseShadingSource` も追加しています。`Create(元の高さ供給元, cache容量)` で増幅層の鎖を分離し、返された供給元を `PlanetHeightTerrainSource.Configure` と `CellProperties` の両方へ渡します。形の高さと上界は元の供給元へ委譲し、頂点法線は増幅前の基の高さから作ります。対応する shader は `PlanetNoiseShading.hlsl` を使い、画素が地表を覆う大きさで octave の勾配を連続的に弱めます。法線へ同じ細部を二重に足しません。最大 64 octave、各層は同じ半径を使う契約です。各 octave の格子原点は独立して保持し、Cell ごとの値は容量付き LRU で再利用します。
 
-初回の接続先は CosmicScale の `CosmicMoonTerrain` / `CosmicMoonTerrain.shader` です。デモの `PixelNoiseShading` と `TerrainGeomorph` は初期値 true（VG の Layer 全体の既定とは別）。他の材質へ使うときも、Forward と DepthNormals の両方に同じ陰影の関数を接続します。既存の残差補償を持つ Moon デモには接続していません。実画像・動画と性能の比較は進行中です。
+初回の接続先は CosmicScale の月でしたが、2026-11-19 に CosmicScale の月はデモ共通の月の Prefab（`LunarTerrainVG`）へ置き換え、この陰影は使わなくなりました。今の利用者は SolarSystem の地表（`SolarSurfaceProperties`）です。他の材質へ使うときも、Forward と DepthNormals の両方に同じ陰影の関数を接続します。既存の残差補償を持つ Moon デモには接続していません。実画像・動画と性能の比較は進行中です。
 
 平面（`PlanarTerrainSource`）と球（`PlanetHeightTerrainSource`）は、どちらも **Cell の四分木を CPU で選ぶ**。平面は、選んだ Cell を **共有の単位格子（メッシュ版 VG の page）の instance** として描く（頂点は Cell ごとに作らず、描くときに Cell の大きさを掛ける。材質の uv は Cell ごとの [0,1] で、面全体の uv にはならない）。球は、頂点を CPU で作って Layer の頂点の pool へ写し、同じ単位格子の階層で Cell ごとの instance として描く（`Docs/Plans/VirtualGeometryTerrainMigration.md` の S2）。Cell の原点は Logical で正確に求め、頂点は Cell の原点からの相対位置なので、一辺が 2^25 m の平面でも精度が保たれる。
 

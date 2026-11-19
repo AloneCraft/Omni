@@ -1,3 +1,4 @@
+using Omni.Moon;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -283,7 +284,7 @@ namespace Omni.EarthToMoon{
         /// 撮影で再生が止まらないように、画面は読み取ってテクスチャで持ち、PNGへの変換は降下の後にまとめて行います。
         /// </summary>
         private IEnumerator Descent(EarthToMoonDirector director){
-            var moon=FindAnyObjectByType<EarthToMoonMoonSurface>();
+            var moon=FindAnyObjectByType<MoonSurface>();
             // e2-prefetch=0 で、台本の先読み(EarthToMoonDirector.UpdatePrefetch)を止めて比べる。
             director.PrefetchDisabled=ReadOption("e2-prefetch")=="0";
             if(director.PrefetchDisabled){this.m_Report.variants=string.IsNullOrEmpty(this.m_Report.variants)?"prefetch=0":this.m_Report.variants+",prefetch=0";}
@@ -352,7 +353,7 @@ namespace Omni.EarthToMoon{
         private static double SurfaceClearance(EarthToMoonDirector director,string id){
             L.Vector3 position=director.CameraPose.LocalPosition;
             if(EarthToMoonShots.OnMoon(id)){
-                var moon=FindAnyObjectByType<EarthToMoonMoonSurface>();
+                var moon=FindAnyObjectByType<MoonSurface>();
                 if(moon!=null){return moon.GetSurfaceClearanceMeters(position);}
                 return 0;
             }
@@ -372,7 +373,7 @@ namespace Omni.EarthToMoon{
             director.Seek(time);
             director.PlaceFree(position,rotation);
             var earth=FindAnyObjectByType<EarthToMoonEarthSurface>();
-            var moon=FindAnyObjectByType<EarthToMoonMoonSurface>();
+            var moon=FindAnyObjectByType<MoonSurface>();
             bool onMoon=EarthToMoonShots.OnMoon(id)&&moon!=null;
             if(onMoon){
                 moon.OverrideUpdateBudget(ShotUpdateBudgetMilliseconds);
@@ -389,7 +390,7 @@ namespace Omni.EarthToMoon{
                     double now=Time.realtimeSinceStartupAsDouble;
                     bool ready=true;
                     // 地球・月ともVGの地形。選ばれたCellがすべて描けて作っているCellが無い状態が、ShotStableSeconds続けば収束とみなします。
-                    EarthToMoonTerrainDiagnostics terrain=default;bool hasTerrain=false;
+                    PlanetTerrainDiagnostics terrain=default;bool hasTerrain=false;
                     if(onMoon){terrain=moon.Diagnostics;hasTerrain=true;}
                     else if(earth!=null){terrain=earth.Diagnostics;hasTerrain=true;}
                     if(hasTerrain){

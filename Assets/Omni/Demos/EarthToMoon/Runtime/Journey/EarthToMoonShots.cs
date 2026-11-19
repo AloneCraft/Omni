@@ -1,3 +1,4 @@
+using Omni.Moon;
 using System;
 using L=Omni.Logical;
 using V=UnityEngine.Vector3;
@@ -96,7 +97,7 @@ namespace Omni.EarthToMoon{
                 // 月面到着施設から約57m(東45m、北35m)、目線1.6m(参照写真と同じ)、見下ろし20度。
                 // 太陽(方位35度、高度12度)に対して横向き(方位125度)に見て、長い影が画面を横切るようにします。
                 time=300;
-                var moon=UnityEngine.Object.FindAnyObjectByType<EarthToMoonMoonSurface>();
+                var moon=UnityEngine.Object.FindAnyObjectByType<MoonSurface>();
                 if(moon==null||!UnityEngine.Application.isPlaying){throw new InvalidOperationException("S8は実行中だけ撮れます。");}
                 L.Vector3 ground=moon.SetParentSpaceSurfaceClearance(EarthToMoonRideModel.MoonPoint(45,0,35),1.6);
                 position=ground;

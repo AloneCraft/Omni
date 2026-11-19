@@ -18,6 +18,12 @@ namespace Omni.Moon{
         }
         /// <summary>メートルの座標から Logical の位置を作ります。</summary>
         public static L.Vector3 Local(double x,double y,double z)=>new L.Vector3(Number(x),Number(y),Number(z));
+        /// <summary>Logical の回転を Unity の回転(float)にします(向きだけの表示の境界用)。</summary>
+        public static UnityEngine.Quaternion UnityRotation(L.Quaternion rotation){
+            if(!L.Quaternion.TryRotate(rotation,Local(0,0,1),out L.Vector3 forward)||!L.Quaternion.TryRotate(rotation,Local(0,1,0),out L.Vector3 up)){throw new ArithmeticException("回転を読めません。");}
+            return UnityEngine.Quaternion.LookRotation(new UnityEngine.Vector3((float)Read(forward.X),(float)Read(forward.Y),(float)Read(forward.Z)),
+                new UnityEngine.Vector3((float)Read(up.X),(float)Read(up.Y),(float)Read(up.Z)));
+        }
         /// <summary>親空間の位置を、指定した Logical Transform のローカル座標(メートル)へ変換します。</summary>
         public static bool TryToLocal(L.Vector3 position,L.Transform frame,out double x,out double y,out double z){
             x=0;y=0;z=0;

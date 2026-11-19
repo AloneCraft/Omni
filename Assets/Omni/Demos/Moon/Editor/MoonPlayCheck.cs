@@ -18,6 +18,8 @@ namespace Omni.Moon.Editor{
     public static class MoonPlayCheck{
         private const string ActiveKey="MoonPlayCheck.Active";
         private const string PlayRequestedKey="MoonPlayCheck.PlayRequested";
+        // 開いている Editor から始めたときの起動の指定(空白で区切る)。空ならコマンドラインを読む(batch)。
+        private const string ArgumentsKey="MoonPlayCheck.Arguments";
         private const string OutputFolder="TestResults/Streaming/moon-play";
         private static int Width=>ParseSize(0,1280);
         private static int Height=>ParseSize(1,720);
@@ -79,14 +81,36 @@ namespace Omni.Moon.Editor{
             }
         }
 
+        /// <summary>
+        /// 開いている Editor で撮る(共有の Editor を閉じない)。起動の指定は batch と同じ書き方を空白で区切って渡す(例: "-moonGround -moonOut TestResults/Moon/x")。
+        /// 終わったら Play を止め、report.txt を書く(Editor は終了しない)。読み込みのキャッシュは消さない。
+        /// </summary>
+        public static string RunInEditor(string arguments){
+            if(SessionState.GetBool(ActiveKey,false)){throw new InvalidOperationException("MoonPlayCheck is already running.");}
+            if(EditorApplication.isPlaying){throw new InvalidOperationException("MoonPlayCheck needs Edit Mode to start.");}
+            SessionState.SetString(ArgumentsKey,arguments??string.Empty);
+            started=false;step=0;report.Clear();manualPoses=null;ProbeTimes=NormalProbeTimes;ProbeModes=null;waitingSince=-1;lastFrame=-1;
+            Directory.CreateDirectory(outputFolder);
+            foreach(string old in Directory.GetFiles(outputFolder)){File.Delete(old);}
+            SessionState.SetBool(ActiveKey,true);
+            SessionState.SetBool(PlayRequestedKey,false);
+            Resume();
+            return "started; output="+outputFolder;
+        }
+
+        private static string[] Arguments(){
+            string stored=SessionState.GetString(ArgumentsKey,string.Empty);
+            return string.IsNullOrEmpty(stored)?Environment.GetCommandLineArgs():stored.Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries);
+        }
+
         private static string ArgumentValue(string name){
-            string[] arguments=Environment.GetCommandLineArgs();
+            string[] arguments=Arguments();
             for(int i=0;i+1<arguments.Length;i++){if(arguments[i]==name){return arguments[i+1];}}
             return null;
         }
 
         private static bool HasArgument(string name){
-            foreach(string argument in Environment.GetCommandLineArgs()){if(argument==name){return true;}}
+            foreach(string argument in Arguments()){if(argument==name){return true;}}
             return false;
         }
 
@@ -276,30 +300,18 @@ namespace Omni.Moon.Editor{
                 for(int i=0;i<ProbeModes.Length;i++){ProbeModes[i]=viewMode;}
             }
             // 穴の検出: 背景を洋紅にして、地面の中に洋紅が残っていないか(Depth Priming の穴)を画像で数える。
+            // 太陽(URP の主光源)の強さと色を撮る前に変える(明暗をアポロ写真の目標に合わせる調整用): -moonSunIntensity F、-moonSunColor white。
+            Light sunLight=RenderSettings.sun;
+            string sunIntensity=ArgumentValue("-moonSunIntensity");
+            if(sunLight!=null&&!string.IsNullOrEmpty(sunIntensity)&&float.TryParse(sunIntensity,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float sunIntensityValue)){sunLight.intensity=sunIntensityValue;}
+            if(sunLight!=null&&ArgumentValue("-moonSunColor")=="white"){sunLight.color=Color.white;}
+            if(sunLight!=null){report.AppendLine("sun: intensity="+sunLight.intensity.ToString("R",System.Globalization.CultureInfo.InvariantCulture)+" color="+sunLight.color);}
             if(ArgumentValue("-moonBackground")=="magenta"){camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=new Color(1,0,1,1);}
-            string pom=ArgumentValue("-moonPom");
-            if(pom=="off"){setup.PomEnabled=false;}
-            string depth=ArgumentValue("-moonPomDepth");
-            if(!string.IsNullOrEmpty(depth)&&float.TryParse(depth,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float depthValue)){setup.PomDepth=depthValue;}
-            if(ArgumentValue("-moonPomShadow")=="off"){setup.PomSelfShadow=false;}
             // メッシュより細かい凹凸: off = 足さない、nocomp = メッシュが落とした octave だけ(頂点の法線が弱めた分は補わない)。
             string detail=ArgumentValue("-moonDetail");
             if(detail=="off"){setup.DetailEnabled=false;}else if(detail=="nocomp"){setup.DetailCompensate=false;}
-            // 細層・微層(目の高さ 1 cm の足元の細部): -moonPomFine off で切る。-moonPomFineSteps N で追跡の層数。
-            if(ArgumentValue("-moonPomFine")=="off"){setup.PomFineEnabled=false;}
-            string fineDepth=ArgumentValue("-moonPomFineDepth"),microDepth=ArgumentValue("-moonPomMicroDepth");
-            if(!string.IsNullOrEmpty(fineDepth)&&float.TryParse(fineDepth,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float fineDepthValue)){setup.PomFineDepth=fineDepthValue;}
-            if(!string.IsNullOrEmpty(microDepth)&&float.TryParse(microDepth,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float microDepthValue)){setup.PomMicroDepth=microDepthValue;}
-            string minimumLod=ArgumentValue("-moonPomMinLod");
-            if(!string.IsNullOrEmpty(minimumLod)&&float.TryParse(minimumLod,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float minimumLodValue)){setup.PomMinimumLod=minimumLodValue;}
-            string fineSteps=ArgumentValue("-moonPomFineSteps");
-            if(!string.IsNullOrEmpty(fineSteps)&&int.TryParse(fineSteps,out int fineStepValue)){setup.PomFineSteps=fineStepValue;}
-            string pomPixel=ArgumentValue("-moonPomResidualPixel");
-            if(!string.IsNullOrEmpty(pomPixel)&&float.TryParse(pomPixel,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float pomPixelValue)){setup.PomResidualPixelScale=pomPixelValue;}
             string minimumWeight=ArgumentValue("-moonDetailMinWeight");
             if(!string.IsNullOrEmpty(minimumWeight)&&float.TryParse(minimumWeight,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float weightValue)){setup.DetailMinimumWeight=weightValue;}
-            string steps=ArgumentValue("-moonPomSteps");
-            if(!string.IsNullOrEmpty(steps)&&int.TryParse(steps,out int stepValue)){setup.PomSteps=stepValue;}
             if(ArgumentValue("-moonRadial")=="off"){
                 var radial=camera.GetComponent<Omni.RadialCamera>();
                 if(radial!=null){radial.enabled=false;}
@@ -336,8 +348,8 @@ namespace Omni.Moon.Editor{
             report.AppendLine("Moon play check  "+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
             report.AppendLine("source: "+setup.Streaming.Location+"  http="+setup.Streaming.IsHttp+"  simulated="+(setup.Streaming.Impaired!=null));
             report.AppendLine("graphics: "+SystemInfo.graphicsDeviceType+"  "+SystemInfo.graphicsDeviceName+"   tiles: "+(setup.TileCache!=null?(setup.TileCache.IsBc1?"BC1":"RGBA32"):"none"));
-            report.AppendLine("terrain: "+(setup.Displacement?"displacement (coarse layer in the mesh)":"POM only")+"  targetPixels="+setup.Terrain.TargetPixels);
-            report.AppendLine("detail: enabled="+setup.DetailEnabled+" compensate="+setup.DetailCompensate+" minimumWeight="+setup.DetailMinimumWeight+"  pom="+setup.PomEnabled+"  pomFine="+setup.PomFineEnabled+" (available "+setup.PomFineAvailable+", steps "+setup.PomFineSteps+")");
+            report.AppendLine("terrain: "+(setup.Displacement?"displacement (coarse layer in the mesh)":"no displacement")+"  targetPixels="+setup.Terrain.TargetPixels+"  maximumLevel="+setup.Terrain.MaximumLevel);
+            report.AppendLine("detail: enabled="+setup.DetailEnabled+" compensate="+setup.DetailCompensate+" minimumWeight="+setup.DetailMinimumWeight+"  displacementRange="+setup.DisplacementRange.ToString("R",System.Globalization.CultureInfo.InvariantCulture));
             return true;
         }
 
@@ -457,6 +469,14 @@ namespace Omni.Moon.Editor{
             }catch(Exception error){Debug.LogException(error);}
             SessionState.SetBool(ActiveKey,false);
             if(camera!=null){camera.targetTexture=null;}
+            if(!Application.isBatchMode){
+                // 開いている Editor(共有)では終了しない。Play を止めて、次に備えて状態を戻す。
+                EditorApplication.update-=Tick;
+                SessionState.SetString(ArgumentsKey,string.Empty);
+                started=false;
+                EditorApplication.isPlaying=false;
+                return;
+            }
             EditorApplication.Exit(code);
         }
     }

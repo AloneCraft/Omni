@@ -1,3 +1,4 @@
+using Omni.Moon;
 using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -8,7 +9,7 @@ using Q=UnityEngine.Quaternion;
 namespace Omni.EarthToMoon{
     /// <summary>
     /// 歩行モード(P10)。自由カメラ中にGで切り替え、地球(島・パッド・施設)か月面の地表から2km以内なら、その真下へ降りて目線1.7mで歩きます。
-    /// 接地は描画と同じ高さ正本(EarthToMoonEarthSurface/EarthToMoonMoonSurface)へdoubleで投影し、施設はEarthToMoonWalkSurfaceの塊で表します。
+    /// 接地は描画と同じ高さ正本(EarthToMoonEarthSurface/MoonSurface)へdoubleで投影し、施設はEarthToMoonWalkSurfaceの塊で表します。
     /// Unityの物理は使いません。歩き1.4m/s、Shiftで走り4m/s、Spaceでジャンプ、右ドラッグで見回し。重力は地球9.81、月1.62で、月では歩くと小さく跳ねます。
     /// 海には入れません(地形の標高が海面以下の所へは進みません)。姿勢はEarthToMoonDirector.MoveFreeで書き、「演出へ復帰」の経路にも残します。
     /// </summary>
@@ -18,7 +19,7 @@ namespace Omni.EarthToMoon{
         private const float LookSensitivity=0.12f,MaximumPitch=85;
         [SerializeField]private EarthToMoonDirector m_Director;
         [SerializeField]private EarthToMoonEarthSurface m_Earth;
-        [SerializeField]private EarthToMoonMoonSurface m_Moon;
+        [SerializeField]private MoonSurface m_Moon;
         [SerializeField]private L.Transform m_EarthFrame;
         [SerializeField]private L.Transform m_MoonFrame;
         private EarthToMoonWalkSurface earthFacility,moonFacility;
@@ -35,7 +36,7 @@ namespace Omni.EarthToMoon{
         public string LastRefusal{get;private set;}=string.Empty;
 
         /// <summary>Builderから参照を設定します。</summary>
-        public void Configure(EarthToMoonDirector director,EarthToMoonEarthSurface earth,EarthToMoonMoonSurface moon,L.Transform earthFrame,L.Transform moonFrame){
+        public void Configure(EarthToMoonDirector director,EarthToMoonEarthSurface earth,MoonSurface moon,L.Transform earthFrame,L.Transform moonFrame){
             this.m_Director=director;this.m_Earth=earth;this.m_Moon=moon;this.m_EarthFrame=earthFrame;this.m_MoonFrame=moonFrame;
         }
 

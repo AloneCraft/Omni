@@ -2,7 +2,7 @@
 // 実座標・カメラ・深度・光源の取得は呼出し側が持ち、この部品はglobal状態を持たない。
 #ifndef OMNI_SATURN_RING_ICE_INCLUDED
 #define OMNI_SATURN_RING_ICE_INCLUDED
-#include "Assets/Omni/Demos/CosmicScale/Shaders/Common/CosmicNoise.hlsl"
+#include "Assets/Omni/Demos/Shared/Shaders/CosmicNoise.hlsl"
 // Visible coverage handoff is tested independently from the full optical column.
 float OmniSaturnFarCoverage(float opticalDepth,float absViewCosine,float resolved){
     float columnAlpha=1-exp(-max(0,opticalDepth)/max(absViewCosine,.015));

@@ -22,15 +22,8 @@ namespace Omni.Moon.Editor{
     /// </summary>
     public static class MoonSceneBuilder{
         public const string Folder="Assets/Omni/Demos/Moon";
-        /// <summary>Moon のデモの Scene(汎用メッシュの VG 版。<see cref="MoonGenericSceneBuilder"/> が <see cref="SurfaceScenePath"/> から作る)。</summary>
+        /// <summary>Moon のデモの Scene(月はデモ共通の月の Prefab の写し。2026-11-19 から <see cref="Build"/> が直接作る)。</summary>
         public const string ScenePath=Folder+"/Moon.unity";
-        /// <summary>
-        /// 比べる相手の Surface 版の Scene(惑星専用の地形の部品)。このクラスの <see cref="Build"/> が作り直す。
-        /// 2026-11-15 に名前を入れ替えた(旧 Moon = Surface 版 → OldMoon、旧 Moon2 = 汎用版 → Moon)。
-        /// </summary>
-        public const string SurfaceScenePath=Folder+"/OldMoon.unity";
-        public const string ShaderPath=Folder+"/Shaders/MoonTerrain.vgshader";
-        public const string MaterialPath=Folder+"/Materials/MoonTerrain.mat";
         public const string SettingsPath="Assets/Omni/Demos/Shared/Moon/Configuration/MoonStreamingSettings.asset";
         public const string PanelPath=Folder+"/Configuration/MoonPanel.asset";
         public const string ThemePath="Assets/Omni/Core/Runtime/UI/UnityDefaultRuntimeTheme.tss";
@@ -38,13 +31,13 @@ namespace Omni.Moon.Editor{
         public const string SkyMaterialPath=Folder+"/Materials/MoonSky.mat";
         /// <summary>星空の部品(Shader・星の表・升目の設定)の元。デモ共通(Demos/Shared/Sky)の材質から写す。</summary>
         public const string SharedSkyMaterialPath="Assets/Omni/Demos/Shared/Sky/Materials/SolarSky.mat";
-        /// <summary>周回の Timeline(Moon と OldMoon で共有)。キーフレームのクリップのキー(経由点)が経路の正本。</summary>
+        /// <summary>周回の Timeline。キーフレームのクリップのキー(経由点)が経路の正本。</summary>
         public const string TimelinePath=Folder+"/Timeline/MoonOrbitTour.playable";
 
         private static void BuildFromMenu(){
             if(!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()){return;}
             Build();
-            EditorSceneManager.OpenScene(SurfaceScenePath,OpenSceneMode.Single);
+            EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Single);
         }
 
         /// <summary>batchmode の入口(-executeMethod)。</summary>
@@ -58,38 +51,34 @@ namespace Omni.Moon.Editor{
             }
         }
 
+        /// <summary>太陽(URP の主光源)の強さと色。月の拡散の式(Lunar-Lambert)で、アポロ 11 号の足跡の写真の土の明暗に合わせる値(2026-11-19 に測り直す)。</summary>
+        public const float SunIntensity=1.6f;
+        public static readonly Color SunColor=new Color(1f,0.96f,0.9f);
+
         public static void Build(){
             Directory.CreateDirectory(Folder+"/Materials");Directory.CreateDirectory(Folder+"/Configuration");
             AssetDatabase.Refresh();
             MoonStreamingSettings settings=EnsureSettings();
-            Material material=EnsureMaterial();
             var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
 
-            GameObject moon=new GameObject("Moon");
+            // 月はデモ共通の月の Prefab(Demos/Shared/Moon/Moon.prefab)の写し。Moon の足元の作り方(頂点の変位・細部の法線・最大 30 段)は差し込み MoonStreamingSetup が足す。
+            var moon=(GameObject)PrefabUtility.InstantiatePrefab(Omni.Moon.Editor.MoonPrefabBuilder.LoadOrBuild(),scene);
+            moon.name="Moon";
             moon.SetActive(false);
-            moon.AddComponent<L.Transform>();
-            var terrain=moon.AddComponent<PlanetHeightTerrainSource>();
-            moon.AddComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>();
-            var so=new SerializedObject(terrain);
-            so.FindProperty("maximumLevel").intValue=MoonDefinition.MaximumLevel;
-            so.FindProperty("targetPixels").floatValue=MoonDefinition.TargetPixels;
-            so.FindProperty("poolCapacity").intValue=MoonDefinition.PoolCapacity;
-            so.ApplyModifiedPropertiesWithoutUndo();
-            terrain.Material=material;
+            var surface=moon.GetComponent<MoonSurface>();
+            // Timeline のスクラブで本物の地形を見る(Edit Mode の地形)、背面のタブでも読み込みを進める(Web 版)。近くの岩は使わない(目の高さ 1 cm で多面体の岩が浮くため)。
+            surface.EditModeTerrain=settings.EditModeTerrain;surface.BackgroundPump=true;surface.RocksEnabled=false;
+            PrefabUtility.RecordPrefabInstancePropertyModifications(surface);
             var setup=moon.AddComponent<MoonStreamingSetup>();
-            setup.Configure(settings,material);
-            setup.ConfigurePom(
-                AssetDatabase.LoadAssetAtPath<TextAsset>(MoonPomHeightBuilder.BytesPath),
-                AssetDatabase.LoadAssetAtPath<TextAsset>(MoonPomHeightBuilder.FineBytesPath),
-                AssetDatabase.LoadAssetAtPath<TextAsset>(MoonPomHeightBuilder.MicroBytesPath));
+            setup.ConfigurePom(AssetDatabase.LoadAssetAtPath<TextAsset>(MoonPomHeightBuilder.BytesPath));
             moon.SetActive(true);
 
+            // 太陽は URP の主光源(デモ共通の月の shader が月の拡散の式で照らす。光の色と強さは Moon のアポロ写真の明暗に合わせる)。
             var sunObject=new GameObject("Sun");
             var light=sunObject.AddComponent<Light>();
-            light.type=LightType.Directional;light.intensity=1f;light.shadows=LightShadows.None;
+            light.type=LightType.Directional;light.intensity=SunIntensity;light.color=SunColor;light.shadows=LightShadows.None;
             sunObject.transform.rotation=Quaternion.LookRotation(new Vector3(-0.78f,-0.28f,-0.56f).normalized,Vector3.up);
-            var sun=sunObject.AddComponent<MoonSun>();
-            sun.Sun=light;sun.Intensity=0.7f;
+            RenderSettings.sun=light;
 
             var cameraObject=new GameObject("Main Camera"){tag="MainCamera"};
             Camera camera=cameraObject.AddComponent<Camera>();
@@ -114,8 +103,7 @@ namespace Omni.Moon.Editor{
 
             RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Flat;RenderSettings.ambientLight=Color.black;
             RenderSettings.skybox=EnsureSky();RenderSettings.fog=false;
-            if(!EditorSceneManager.SaveScene(scene,SurfaceScenePath)){throw new IOException("Could not save scene: "+SurfaceScenePath);}
-            AssetDatabase.SaveAssetIfDirty(material);
+            if(!EditorSceneManager.SaveScene(scene,ScenePath)){throw new IOException("Could not save scene: "+ScenePath);}
             AssetDatabase.SaveAssetIfDirty(panel);
         }
 
@@ -126,22 +114,6 @@ namespace Omni.Moon.Editor{
                 AssetDatabase.CreateAsset(settings,SettingsPath);
             }
             return settings;
-        }
-
-        private static Material EnsureMaterial(){
-            var shader=AssetDatabase.LoadAssetAtPath<Shader>(ShaderPath);
-            if(shader==null){throw new InvalidOperationException("The Moon terrain shader was not found: "+ShaderPath);}
-            var material=AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
-            if(material==null){
-                material=new Material(shader){name="MoonTerrain"};
-                AssetDatabase.CreateAsset(material,MaterialPath);
-            }
-            material.shader=shader;
-            // 色は Cell ごとのタイルがストリーミングで届く(静的な画像は使わない)。
-            material.SetTexture("_BaseMap",null);
-            material.SetColor("_BaseColor",Color.white);
-            EditorUtility.SetDirty(material);
-            return material;
         }
 
         /// <summary>
@@ -237,7 +209,7 @@ namespace Omni.Moon.Editor{
         }
 
         /// <summary>
-        /// 保存済みの Moon と OldMoon の Scene に、星空の背景、周回の Timeline、HUD の PanelRenderer を当てて保存する。
+        /// 保存済みの Moon の Scene に、星空の背景、周回の Timeline、HUD の PanelRenderer を当てて保存する。
         /// 地形・ストリーミング・カメラのほかの設定は作り直さない。開いている Scene に未保存の変更があれば何もしない。
         /// </summary>
         public static string UpdateSavedScenes(){
@@ -251,7 +223,7 @@ namespace Omni.Moon.Editor{
             PanelSettings panel=EnsurePanel();
             var report=new StringBuilder();
             try{
-                foreach(string path in new[]{ScenePath,SurfaceScenePath}){
+                foreach(string path in new[]{ScenePath}){
                     Scene scene=EditorSceneManager.OpenScene(path,OpenSceneMode.Single);
                     var tours=UnityEngine.Object.FindObjectsByType<MoonOrbitTour>(FindObjectsInactive.Include);
                     var huds=UnityEngine.Object.FindObjectsByType<MoonHud>(FindObjectsInactive.Include);

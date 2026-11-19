@@ -28,7 +28,7 @@ Shader "Omni/CosmicScale/CosmicSky"
             CBUFFER_END
             // 空の切り替え（CosmicScaleDirector が書く global）。
             float4 _CosmicSky;
-            #include "Assets/Omni/Demos/CosmicScale/Shaders/Common/CosmicNoise.hlsl"
+            #include "Assets/Omni/Demos/Shared/Shaders/CosmicNoise.hlsl"
             #include "Assets/Omni/Demos/CosmicScale/Shaders/Common/CosmicSkyFunctions.hlsl"
 
             struct Attributes { float4 positionOS : POSITION; };

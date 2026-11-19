@@ -76,11 +76,6 @@ namespace Omni.CosmicScale.Editor{
         public static readonly string NebulaStarsShaderPath=ShaderFolder+"/CosmicNebulaStars.shader";
         /// <summary>星雲の星の点の半径の最小と最大（画素）。</summary>
         public const float NebulaStarMinRadius=1.5f,NebulaStarMaxRadius=5f;
-        /// <summary>月の VG の地形を描くシェーダー（.vgshader）と、その材質の名前の接尾辞（例: MoonTerrain.mat）。月の標高（LOLA、5760×2880 の float32）の資産。</summary>
-        /// <summary>月の地形の Cell の pool と、1 camera あたりに描く Cell の上限（<c>EarthToMoonSceneBuilder.MoonPoolCapacity</c> と同じ）。</summary>
-        public const int MoonTerrainPoolCapacity=3072;
-        public static readonly string TerrainShaderPath=ShaderFolder+"/CosmicMoonTerrain.vgshader",TerrainMaterialSuffix="Terrain";
-        public const string MoonHeightDataPath="Assets/Omni/Demos/Shared/Moon/Data/lola-5760x2880-meters.bytes";
         public const string PcRendererPath="Assets/Settings/PC/PC_High_Renderer.asset";
         /// <summary>広げたレンズ（並びのクエーサー型）の梯子の材質の名前の接尾辞（例: CygnusAWide.mat）。</summary>
         public const string WideLensMaterialSuffix="Wide";
@@ -176,20 +171,20 @@ namespace Omni.CosmicScale.Editor{
                 }
                 if(look.VgTerrain){
                     // VG の地形: 天体そのもの（<Id>）に付ける。位置・向きは天体の Logical Transform、倍率は 1（Cell の位置は Logical の原点からの差で求める）。
+                    // 月はデモ共通の月の Prefab（Demos/Shared/Moon/Moon.prefab）の写し。名前・位置・向き・CosmicScale の部品は写しの上書きとして保つ。
+                    // Cell の pool（3072。地表 0.45 m の視点と俯瞰の 2 台分）は Prefab の値。
                     L.Transform terrainPose=pose;
                     moonTerrainPose=terrainPose;
-                    var source=terrainPose.GetComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>();
-                    if(source==null){source=terrainPose.gameObject.AddComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>();}
-                    if(terrainPose.GetComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>()==null){terrainPose.gameObject.AddComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>();}
+                    Omni.Moon.Editor.MoonPrefabBuilder.ConvertToPrefabInstance(terrainPose.gameObject);
+                    var surface=terrainPose.GetComponent<Omni.Moon.MoonSurface>();
+                    // 視点は Main Camera（null）。ボールの接地を地形の三角形から解くので、近くの岩は置かない。Edit Mode でも月を描く。
+                    surface.Configure(Load<Omni.Moon.MoonStreamingSettings>(Omni.Moon.Editor.MoonPrefabBuilder.StreamingSettingsPath),
+                        Load<Material>(Omni.Moon.Editor.MoonPrefabBuilder.TerrainMaterialPath),Load<Material>(Omni.Moon.Editor.MoonPrefabBuilder.RockMaterialPath),null,
+                        Load<TextAsset>(Omni.Moon.Editor.MoonPrefabBuilder.RockShapesPath));
+                    surface.RocksEnabled=false;surface.EditModeTerrain=true;
                     var terrain=terrainPose.GetComponent<CosmicMoonTerrain>();if(terrain==null){terrain=terrainPose.gameObject.AddComponent<CosmicMoonTerrain>();}
-                    Material terrainMaterial=BodyMaterial(i,entry,look,TerrainMaterialSuffix,TerrainShaderPath);
-                    terrain.Configure(Load<TextAsset>(MoonHeightDataPath),5760,2880,terrainMaterial,sphere,golfBall);
-                    // 月面の Cell の pool。既定の 1024 は、地表 0.45 m の視点と俯瞰の 2 台分に足りず、選択の上限（pool の 0.2 倍）で細分化が止まって粗い Cell が残った
-                    // （分割面とボールの埋まり。2026-10-21 の実測: used=1024、selected=254、starved 増加）。EarthToMoon・Moon と同じ値にする。
-                    var terrainPool=new SerializedObject(source);
-                    terrainPool.FindProperty("poolCapacity").intValue=MoonTerrainPoolCapacity;
-                    terrainPool.ApplyModifiedPropertiesWithoutUndo();
-                    EditorUtility.SetDirty(terrain);EditorUtility.SetDirty(source);
+                    terrain.Configure(sphere,golfBall);
+                    EditorUtility.SetDirty(terrain);EditorUtility.SetDirty(surface);
                 }
                 if(entry.HasRings){
                     // 環の足元の氷の粒（近景）の殻: 土星と同じ位置・向きの別の Logical Transform（直径 × 見た目の広がりの殻、CosmicSaturnRing.shader）。
@@ -254,6 +249,7 @@ namespace Omni.CosmicScale.Editor{
             ConfigureHud(scene,director);
             ConfigurePostProcess(scene,director);
             ConfigureMusic(scene,director);
+            ConfigureMoonSun(scene);
             ConfigureNarration(scene,director);
             GameObject observer=ConfigureObserver(scene,camera.GetComponent<RadialCamera>());
             director.ConfigureObserver(observer);
@@ -556,6 +552,23 @@ namespace Omni.CosmicScale.Editor{
             var narration=g.GetComponent<CosmicScaleNarration>();if(narration==null){narration=g.AddComponent<CosmicScaleNarration>();}
             narration.Configure(director,cues.ToArray());
             EditorUtility.SetDirty(narration);EditorUtility.SetDirty(source);
+        }
+
+        /// <summary>月の光の強さと色（デモ共通の月のシェーダー LunarTerrainVG を URP の主光源で照らす。Moon デモと同じ値）。</summary>
+        public const float MoonSunIntensity=1.6f;
+        public static readonly Color MoonSunColor=new Color(1f,0.96f,0.9f);
+
+        /// <summary>
+        /// デモ共通の月を照らす URP の平行光源（Lunar Key Light。試験が「Moon」で始まる名前を月とみなすので、その名前を避ける）。向きは CosmicScale の主光源へ毎フレーム合わせる（<see cref="CosmicKeyLightSync"/>）。
+        /// CosmicScale のほかの天体のシェーダーは URP の光を使わないので、この光で見た目は変わらない。影は使わない（天文の距離で影の範囲が合わないため）。
+        /// </summary>
+        private static void ConfigureMoonSun(Scene scene){
+            GameObject sunObject=RootObject(scene,"Lunar Key Light");
+            var light=sunObject.GetComponent<Light>();if(light==null){light=sunObject.AddComponent<Light>();}
+            light.type=LightType.Directional;light.intensity=MoonSunIntensity;light.color=MoonSunColor;light.shadows=LightShadows.None;
+            if(sunObject.GetComponent<CosmicKeyLightSync>()==null){sunObject.AddComponent<CosmicKeyLightSync>();}
+            sunObject.transform.rotation=Quaternion.LookRotation(-CosmicScaleDirector.KeyLightDirection,Vector3.up);
+            EditorUtility.SetDirty(light);
         }
 
         private static void ConfigureMusic(Scene scene,CosmicScaleDirector director){

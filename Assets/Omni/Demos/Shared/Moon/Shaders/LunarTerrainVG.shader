@@ -1,4 +1,4 @@
-// EarthToMoonの月面を、VG(Virtual Geometry)の地形(PlanetHeightTerrainSource)で描くシェーダー(Omni/EarthToMoon/LunarTerrainVG)。
+// 月面を(デモ共通。2026-11-19 に EarthToMoon から Demos/Shared/Moon へ移した)、VG(Virtual Geometry)の地形(PlanetHeightTerrainSource)で描くシェーダー(Omni/EarthToMoon/LunarTerrainVG)。
 // LunarSurfaceLitからPlanetSurfaceの分割LOD専用の層(SurfaceMorph・SurfaceDetail・微小粒、法線atlas)を外した版で、
 // Common/E2LunarSurface.hlslの近景の詳細層(輝度比・法線・微小な自己影)、主光源のLunar-Lambert・衝効果、Radial契約は同じ。
 // 物体空間はCellの原点からの差で、頂点の法線は起伏のある地面の法線。UV(月の画像)は、Cellの原点の方向と物体空間の位置から画素ごとに求めます。
@@ -133,9 +133,9 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
                 #include "Assets/Omni/Core/Runtime/Render/VirtualShadows/OmniVirtualShadowSampling.hlsl"
             #endif
             #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Demos/EarthToMoon/Shaders/Common/E2DepthInvariance.hlsl"
+            #include "Assets/Omni/Demos/Shared/Moon/Shaders/Common/LunarDepthInvariance.hlsl"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialVertexHooks.hlsl"
-            #include "Assets/Omni/Demos/EarthToMoon/Shaders/Common/E2LunarSurface.hlsl"
+            #include "Assets/Omni/Demos/Shared/Moon/Shaders/Common/E2LunarSurface.hlsl"
             // 色タイルと色のゆらぎ(VG の共通部品。SolarSystem・Moon と同じ)。
             #include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetSurfaceColor.hlsl"
             // 生成クレーター(VG の共通部品。Moon・SolarSystem と同じ値。Cell ごとの値は PlanetCraterShadingSource が書く)。
@@ -163,6 +163,8 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
             CBUFFER_END
             // VGがCellごとにMaterialPropertyBlockで書く値(PlanetLayerSource.WriteCellProperties)。xyz = Cellの原点の外向きの単位方向(月の局所)、w = 月の中心からの距離。
             float4 _PlanetCellUp;
+            // メッシュより細かい凹凸の法線(Moon デモの足元。値が無ければ働かない)。
+            #include "Assets/Omni/Demos/Shared/Moon/Shaders/Common/LunarDetailInputs.hlsl"
 
             // 月の画像のUV(equirect。u = atan2(z, x) / 2π + 0.5、v = asin(y) / π + 0.5)を方向から求めます。
             // 月の局所は VG の向き(+Y が北極、+X が経度0、+Z が東経90度。Moon デモのパックと同じ。2026-11-12 より前は +Z が北極、+Y が経度0)。
@@ -246,6 +248,7 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
                 float4 positionOS : TEXCOORD7;
                 float3 shadowWS   : TEXCOORD9;
                 float3 cellOS     : TEXCOORD10;
+                float3 normalOS   : TEXCOORD11;
             };
 
             Varyings LitPassVertex(Attributes input)
@@ -285,6 +288,8 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
                 // Cell の面の UV(色タイルの位置)。他の Logical の値と同じく w を掛けて補間し、fragment で割り戻します。
                 output.uv = input.uv * output.positionOS.w;
                 output.cellOS = positionOS;
+                // 物体空間の法線(メッシュより細かい凹凸を足すため)。他の値と同じく w を掛けて補間する。
+                output.normalOS = input.normalOS * output.positionOS.w;
                 return output;
             }
 
@@ -329,6 +334,13 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
                 #endif
 
                 half3 normalWS = normalize(input.normalWS);
+                // メッシュより細かい凹凸(Moon デモの足元。形と同じ関数の、メッシュが落とした octave)を法線へ足す。陰影だけで、位置と深度は変えない。
+                if (LunarDetailActive())
+                {
+                    float3 normalOS = normalize(input.normalOS / max(input.positionOS.w, 1.0e-30f));
+                    float3 detailedOS = normalize(normalOS - LunarDetailGradient(input.cellOS, normalOS));
+                    normalWS = OmniRadialUsesLogicalTransform() ? OmniRadialObjectToLogicalNormal(detailedOS) : TransformObjectToWorldNormal(detailedOS);
+                }
                 #ifdef _NORMALMAP
                 half3 tangentWS = normalize(input.tangentWS.xyz);
                 half3 bitangentWS = normalize(cross(normalWS, tangentWS) * input.tangentWS.w);
@@ -553,7 +565,7 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Demos/EarthToMoon/Shaders/Common/E2DepthInvariance.hlsl"
+            #include "Assets/Omni/Demos/Shared/Moon/Shaders/Common/LunarDepthInvariance.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
 
@@ -641,7 +653,7 @@ Shader "Omni/EarthToMoon/LunarTerrainVG"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Demos/EarthToMoon/Shaders/Common/E2DepthInvariance.hlsl"
+            #include "Assets/Omni/Demos/Shared/Moon/Shaders/Common/LunarDepthInvariance.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);

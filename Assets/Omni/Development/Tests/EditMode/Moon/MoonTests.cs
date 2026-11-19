@@ -305,13 +305,12 @@ namespace Omni.Moon.Tests{
         [Test]
         public void TheHeightDataIsReferencedOnlyFromTheMoonScenes(){
             Assert.That(System.IO.Directory.Exists("Assets/Omni/Demos/Moon/Resources"),Is.False,"Moon デモに Resources フォルダーが戻っている");
+            // 頂点の変位に使う粗い層だけ(2026-11-19 から POM を使わないので、細層・微層は参照しない)。
             string[] guids={
                 UnityEditor.AssetDatabase.AssetPathToGUID(Omni.Moon.Editor.MoonPomHeightBuilder.BytesPath),
-                UnityEditor.AssetDatabase.AssetPathToGUID(Omni.Moon.Editor.MoonPomHeightBuilder.FineBytesPath),
-                UnityEditor.AssetDatabase.AssetPathToGUID(Omni.Moon.Editor.MoonPomHeightBuilder.MicroBytesPath),
             };
             foreach(string guid in guids){Assert.That(guid,Is.Not.Empty,"高さテクスチャが見つからない");}
-            foreach(string scene in new[]{"Assets/Omni/Demos/Moon/Moon.unity","Assets/Omni/Demos/Moon/OldMoon.unity"}){
+            foreach(string scene in new[]{"Assets/Omni/Demos/Moon/Moon.unity"}){
                 string text=System.IO.File.ReadAllText(scene);
                 foreach(string guid in guids){StringAssert.Contains(guid,text,scene+" の MoonStreamingSetup が高さテクスチャを参照していない");}
             }
@@ -473,7 +472,7 @@ namespace Omni.Moon.Tests{
             Assert.That(sky.GetVector("_SolarSkyRow1"),Is.EqualTo(new Vector4(0,1,0,0)));
             Assert.That(sky.GetVector("_SolarSkyRow2"),Is.EqualTo(new Vector4(0,0,1,0)));
             string guid=AssetDatabase.AssetPathToGUID(Omni.Moon.Editor.MoonSceneBuilder.SkyMaterialPath);
-            foreach(string scene in new[]{Omni.Moon.Editor.MoonSceneBuilder.ScenePath,Omni.Moon.Editor.MoonSceneBuilder.SurfaceScenePath}){
+            foreach(string scene in new[]{Omni.Moon.Editor.MoonSceneBuilder.ScenePath}){
                 string text=File.ReadAllText(scene);
                 StringAssert.Contains("m_SkyboxMaterial: {fileID: 2100000, guid: "+guid+", type: 2}",text,scene);
                 StringAssert.Contains("m_ClearFlags: 1\n",text.Replace("\r\n","\n"),scene+": the camera clears to the skybox");
@@ -529,14 +528,14 @@ namespace Omni.Moon.Tests{
             }finally{UnityEngine.Object.DestroyImmediate(clip);}
         }
 
-        // Moon と OldMoon の両方が、保存した Timeline を再生し、キーフレームのトラックを周回の部品へ結ぶ。HUD は PanelRenderer。
+        // Moon が、保存した Timeline を再生し、キーフレームのトラックを周回の部品へ結ぶ。HUD は PanelRenderer。
         [Test]
         public void BothScenesUseTheSavedTimelineAndAPanelRendererHud(){
             var asset=AssetDatabase.LoadAssetAtPath<TimelineAsset>(Omni.Moon.Editor.MoonSceneBuilder.TimelinePath);
             Assert.That(asset,Is.Not.Null);
             Assert.That(MoonOrbitTour.TryRouteFromTimeline(asset,out _,out string error),Is.True,error);
             string guid=AssetDatabase.AssetPathToGUID(Omni.Moon.Editor.MoonSceneBuilder.TimelinePath);
-            foreach(string scene in new[]{Omni.Moon.Editor.MoonSceneBuilder.ScenePath,Omni.Moon.Editor.MoonSceneBuilder.SurfaceScenePath}){
+            foreach(string scene in new[]{Omni.Moon.Editor.MoonSceneBuilder.ScenePath}){
                 string text=File.ReadAllText(scene).Replace("\r\n","\n");
                 StringAssert.Contains("m_PlayableAsset: {fileID: 11400000, guid: "+guid+", type: 2}",text,scene+": the PlayableDirector plays the saved timeline");
                 StringAssert.Contains("\nPanelRenderer:\n",text,scene);

@@ -73,7 +73,7 @@ namespace Omni.Moon{
             while(!this.setup.Initialized||this.tour==null){yield return null;}
             this.report.AppendLine("Moon player capture  "+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss",c));
             this.report.AppendLine("graphics: "+SystemInfo.graphicsDeviceType+"  "+SystemInfo.graphicsDeviceName+"  screen "+Screen.width+"x"+Screen.height+"  source: "+this.setup.Streaming.Location);
-            this.report.AppendLine("detail: enabled="+this.setup.DetailEnabled+" compensate="+this.setup.DetailCompensate+"  pom="+this.setup.PomEnabled);
+            this.report.AppendLine("detail: enabled="+this.setup.DetailEnabled+" compensate="+this.setup.DetailCompensate+"  displacement="+this.setup.Displacement+" range="+this.setup.DisplacementRange.ToString("R",c));
             this.tour.Paused=true;
             var stills=new List<(string name,double seconds,MoonWaypoint? pose)>();
             for(int i=0;i<MoonCheckPoses.TourSeconds.Length;i++){stills.Add(("tour"+i.ToString("00"),MoonCheckPoses.TourSeconds[i],null));}
