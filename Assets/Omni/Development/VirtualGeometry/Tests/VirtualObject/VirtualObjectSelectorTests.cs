@@ -115,5 +115,31 @@ namespace Omni.VirtualObject.Tests{
             Assert.That(VirtualObjectSelector.ProjectedPixels(0,10,fov,1080),Is.EqualTo(0));
             Assert.That(double.IsPositiveInfinity(VirtualObjectSelector.DistanceForPixels(0.8,0,fov,1080)),Is.True);
         }
+
+        /// <summary>
+        /// VO は VG を参照しないので、画面の大きさの式の写しを持つ。写しが VG の正本と bit 単位で同じ値を返すこと
+        /// （違うと、VG の地形と VO の物で、段が切り替わる境目がずれる）。
+        /// </summary>
+        [Test]
+        public void ScreenSizeFormulasMatchVirtualGeometryBitForBit(){
+            var random=new Random(20261117);
+            for(int i=0;i<2000;i++){
+                float fov=(float)(0.01+random.NextDouble()*3.0);
+                float height=(float)(1+random.NextDouble()*8000);
+                Assert.That(VirtualObjectSelector.ProjectionScale(fov,height),
+                    Is.EqualTo(VirtualizedGeometry.VirtualGeometryScreenSize.PerspectiveProjectionScaleRadians(fov,height)),"射影の倍率");
+                float length=(float)(random.NextDouble()*1e6),distance=(float)(1e-3+random.NextDouble()*1e9),scale=(float)(random.NextDouble()*1e4);
+                Assert.That(VirtualObjectSelector.LinearScreenSize(length,distance,scale),
+                    Is.EqualTo(VirtualizedGeometry.VirtualGeometryScreenSize.LinearPixels(length,distance,scale)),"線形の画素");
+                double radius=random.NextDouble()*1e4,far=random.NextDouble()*2e4;
+                Assert.That(VirtualObjectSelector.ProjectedPixels(radius,far,fov,height),
+                    Is.EqualTo(VirtualizedGeometry.VirtualGeometryScreenSize.AngularDiameterPixels(radius,far,fov,height)),"角直径の画素");
+            }
+            // 0・負・NaN の扱いも同じ
+            foreach(double bad in new[]{0.0,-1.0,double.NaN}){
+                Assert.That(VirtualObjectSelector.ProjectedPixels(bad,10,1,1080),Is.EqualTo(VirtualizedGeometry.VirtualGeometryScreenSize.AngularDiameterPixels(bad,10,1,1080)));
+                Assert.That(VirtualObjectSelector.ProjectedPixels(1,bad,1,1080),Is.EqualTo(VirtualizedGeometry.VirtualGeometryScreenSize.AngularDiameterPixels(1,bad,1,1080)));
+            }
+        }
     }
 }

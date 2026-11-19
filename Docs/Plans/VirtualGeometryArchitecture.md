@@ -237,7 +237,7 @@ internal にするときは、それを使っている public なメンバーも
 
 ## 影響範囲
 
-- ライブラリ: `Assets/Omni/Core/VirtualGeometry/**`、`Assets/Omni/Core/Streaming/Unity/**`。
+- ライブラリ: `Assets/Omni/Experimental/VirtualGeometry/**`、`Assets/Omni/Experimental/VirtualGeometry/Streaming/Common/Unity/**`。
 - 利用者（asmdef の参照、namespace、名前）: Demos の Moon、EarthToMoon、CosmicScale。Development の Asteria、VirtualGeometry（Demo、Editor、Tests、StreamingTests）、StreamingInspector。テストの `Omni.Moon.Tests`、`Omni.Asteria.Tests`、`Omni.Demo.Tests`（`CosmicSceneLayoutTests:74-75` の型名の文字列）。
 - ゲートと道具: `OmniOpenEditorAutomation.cs:1210-1329`（アセンブリ名と namespace のフィルター、`:1316` のリフレクションの型名）、追跡外の `Tools/*.ps1`（`Build-PrecisionPlayer.ps1` など）。
 - 文書: `Docs/Architecture.md`、`Docs/Verification.md`、`Docs/VirtualGeometryUsage.md`、`Docs/Plans/StreamingRuntime.md`、`Docs/Plans/VirtualGeometryRemainingWork.md`、`Docs/Plans/AsteriaVirtualObject.md`、各 README、`Docs/CurrentWork.md`。
@@ -339,7 +339,7 @@ internal にするときは、それを使っている public なメンバーも
 
 確認していないこと: Windows と WebGPU の Player の受入、デモ（EarthToMoon・SolarSystem・CosmicScale・Moon・Asteria）の Play、`OMNI_VG_PROTOTYPES` を付けた Unity でのコンパイル。上の「段階 1 の記録」の受入は取り込み前の枝での結果で、取り込み後の本線には当てはまらない。
 
-### Core への移動（2026-11-14）
+### Core への移動（2026-11-14。2026-11-17 に取り消し）
 
 利用者の判断（0.1 の前に Core へ入れる。API は変わることがあると書く）で、`Assets/Omni/Experimental/VirtualGeometry` を `Assets/Omni/Core/VirtualGeometry` へ、VG が頼る `Assets/Omni/Experimental/Streaming` を `Assets/Omni/Core/Streaming` へ移した（`.meta` ごと `git mv`。GUID は変わらない）。
 
@@ -348,3 +348,11 @@ internal にするときは、それを使っている public なメンバーも
 - シェーダー: 配布の道具はコードの拡張子の本文を書き換えないので、本体の VG のシェーダーの `#include "Assets/Omni/..."` を相対パスにした（10 か所）。`.vgshader` が埋め込む頂点入力の include は、取り込み役が GUID から実際の場所を求める。
 - 確認: Unity のコンパイル成功。テストは、Streaming と Moon 296 件、Moon 96 件、配布の道具 13 件、製品の配置 8 件、include のパス 4 件、デモの Scene 7 件が全て合格。VG 983 件は合格 982・不合格 1（`PlanetGpuRenderConnectionTests` の段数 2。Editor で Moon の Scene を開いていると落ち、Hub を開いた状態では合格。移動とは関係が無い、テストが開いている Scene の影響を受ける問題）。Python の道具で本体のパッケージを作り、中の VG の `#include` が全て解決することを確かめた（配布物の道具の単体テスト 64 件も合格）。
 - 確認していないこと: Windows・WebGPU の Player、パッケージを空のプロジェクトへ入れての取り込み、デモの Play。
+
+### Core から Experimental へ戻す（2026-11-17）
+
+利用者の判断（本体は小さく保ち、0.1 は本体だけを正式に配る。配布と版は 1 つのまま）で、上の 2026-11-14 の移動を取り消した。
+
+- 場所: `Assets/Omni/Core/VirtualGeometry` → `Assets/Omni/Experimental/VirtualGeometry`、`Assets/Omni/Core/Streaming` → `Assets/Omni/Experimental/VirtualGeometry/Streaming/Common`（使うのが VG だけのため）、VO（`Runtime/VirtualObject`）→ `Assets/Omni/Experimental/VirtualObject/Runtime`。`.meta` ごと移したので GUID は変わらない。組み立ての単位の名前も変えていない。
+- VO と VG の依存を切った: VO は新しい組み立ての単位 `Omni.VirtualObject.Runtime`（参照は `Radial.Runtime` と VFX Graph だけ）。画面の大きさの式は VO の中に写しを持ち、VG の `VirtualGeometryScreenSize` と bit 単位で同じ値になることを試験（`VirtualObjectSelectorTests.ScreenSizeFormulasMatchVirtualGeometryBitForBit`）で守る。VG の地形の Cell を VO の段にする `VgCellRepresentation` は、両方を参照する橋渡し `Omni.VirtualGeometry.VirtualObjectBridge`（`Experimental/VirtualGeometry/VirtualObjectBridge`）へ移した。
+- 層の参照の向きと組み合わせは [Architecture](../Architecture.md) の「層と組み合わせ」を正本とする。

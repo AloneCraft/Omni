@@ -40,7 +40,7 @@ namespace Omni.Editor.Manager
         private const string AttestationFileName=".attestation.p7m";
         private const double SigningTimeoutSeconds=600;
 
-        // 本体として収録する範囲（Assets/Omni/Core からの相対）。Demos は含めません。
+        // 本体として収録する範囲（Assets/Omni/Core からの相対）。Demos と Experimental（VirtualGeometry・Streaming を含む）は含めません。
         private static readonly string[] s_ProductRoots=
         {
             "Converter",
@@ -50,9 +50,7 @@ namespace Omni.Editor.Manager
             "Localization~",
             "Resources",
             "Runtime",
-            "Streaming",
             "Verification",
-            "VirtualGeometry",
         };
 
         // 本体の資産のうち、デモに依存するために、配布物では代わりの Scene（本体だけで動く小さなもの）に差し替えるもの。

@@ -1,0 +1,17 @@
+{
+    "name": "Omni.VirtualObject.Runtime",
+    "rootNamespace": "Omni.VirtualObject",
+    "references": [
+        "Radial.Runtime",
+        "Unity.VisualEffectGraph.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -85,7 +85,7 @@ CosmicVaryings CosmicOpaqueVertex(CosmicAttributes input)
 float4 _PlanetCellUp;
 // xyz = Cell の原点 − 基準点（惑星の局所、Logical で引いてから float にした値）、w = 基準点があれば 1。基準点の近くで mm の精度の位置が求まる。
 float4 _PlanetCellRef;
-#include "Assets/Omni/Core/VirtualGeometry/Shaders/PlanetNoiseShading.hlsl"
+#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetNoiseShading.hlsl"
 // 着地したボール 2 つ（CosmicMoonTerrain が書く）。xyz = 中心 − 基準点（惑星の局所）、w = 半径（0 なら無し）。_CosmicContactLight は主光源へ向かう向き（惑星の局所）。
 float4 _CosmicContactBalls[2];
 float4 _CosmicContactLight;

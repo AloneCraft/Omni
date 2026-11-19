@@ -18,7 +18,7 @@ namespace VirtualGeometry.World.Tests{
             typeof(VirtualGeometryClusterSource).GetField("poolCapacity",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(source,256);
             typeof(PlanetHeightTerrainSource).GetField("workerCount",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(source,0);
             source.GridQuads=n;source.HeightShiftThreshold=0;source.BuildMillisecondsPerFrame=1000;source.GenerationBudget=64;
-            source.Configure(provider,radius,30,4);source.GpuGenerationShader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Core/VirtualGeometry/Runtime/World/Gpu/PlanetGpuGeneration.compute");
+            source.Configure(provider,radius,30,4);source.GpuGenerationShader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Experimental/VirtualGeometry/Runtime/World/Gpu/PlanetGpuGeneration.compute");
             Assert.That(source.GpuGenerationShader,Is.Not.Null);if(packed){source.IndexedTerrain=true;source.ExactTerrainSlots=128;source.PackedTerrain=true;}go.SetActive(true);return source;
         }
         private static void Pump(PlanetHeightTerrainSource source){

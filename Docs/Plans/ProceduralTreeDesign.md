@@ -12,14 +12,14 @@
 - 葉: 小枝の板（針の並んだ小枝の絵を貼った板）。絵もパラメーターから手続きで作る。
 - 揺れ: 同じ揺れ方の式を 2 つの形で使う。ベイクした資産はボーンを風の部品が動かす。地球の森（BRG でまとめて描く）はシェーダーで同じ式を動かす。
 - 木どうしの違い: 種（乱数の元）を変えた木を 8 本ほど作り、向きと大きさを変えて使い回す。置いた 1 本は種を自分で決められる。
-- 置き場所: 地球に依存しない、Omni の中の共通の部品（`Assets/Omni/Development/ProceduralTree`）。描き方は Radial（対数の奥行き）と BRG に対応する。
+- 置き場所: 地球に依存しない、Omni の中の共通の部品（`Assets/Omni/Experimental/Nature`）。描き方は Radial（対数の奥行き）と BRG に対応する。
 - 確かめ方: Inspector の下の回せる見本と、ダブルクリックで開く専用の画面（Prefab を開くのと同じ見え方）。
 - 遠くの木（300 m〜1.5 km）も置き換える。生成した木をいろいろな向きから撮った絵（インポスター）を板で描く。
 
 ## 資産と流れ
 
-0. 開発用の機能（`Assets/Omni/Development` は配布に入らない）。メニューは全部「Omni Development」の下に出し、製品の「Omni」と分ける。Editor のアセンブリは `OMNI_DEVELOPMENT` の定義があるときだけコンパイルする。
-1. プロジェクトウィンドウで右クリック → Create → Omni Development → Procedural Tree で、パラメーターの資産（`ProceduralTreeSpecies`、ScriptableObject）を作る。中身は数値だけで、メッシュは書き込まない。
+0. 試験段階の部品（`Assets/Omni/Experimental/Nature`。2026-11-17 に `Development` から移した）。本体と同じ版で、選んで取り込む部分として配る（API と動作は保証しない）。メニューは全部「Omni Experimental」の下に出し、製品の「Omni」と分ける。参照してよいのは Core だけ（地球などのデモは Nature を参照してよいが、Nature はデモを参照しない）。
+1. プロジェクトウィンドウで右クリック → Create → Omni Experimental → Procedural Tree で、パラメーターの資産（`ProceduralTreeSpecies`、ScriptableObject）を作る。中身は数値だけで、メッシュは書き込まない。
 2. 選ぶと Inspector に数値と回せる見本（風で揺れる）が出る。ダブルクリックで専用の画面（Stage）が開き、光と地面の上で見る。
 3. 良ければ「ベイク」: メッシュ・ボーン・材質・手続きの絵を資産として書き出し、`SkinnedMeshRenderer` と風の部品を持つ Prefab を作る（他でも使える）。
 4. 配置: 資産をシーンへ置くと、`ProceduralTree` 部品が付いた物ができ、開くたびにパラメーターと種から生成する（生成物は保存しない）。地球の森は、資産から種違いの数本を生成して使い回す。
@@ -58,7 +58,7 @@
   - 形の作り方を 2 つにする。針葉樹の形（幹が頂まで通り、枝が輪で出る。トウヒ・カラマツ）と、広葉樹の形（幹が途中で分かれ、枝が枝を出す。ブナ・白樺・カエデ）。資産の「形」で選ぶ。
   - 葉の絵は種類ごと: トウヒの小枝、カラマツの針の房（短い針が束で出る）、ブナ（小さな楕円）、白樺（小さな三角で縁がぎざぎざ）、カエデ（手のひら形）。
   - 樹皮の絵も種類ごと: トウヒ（赤茶の鱗）、カラマツ（深い縦の溝）、ブナ（灰色でなめらか）、白樺（白に黒い横の皮目）、カエデ（灰色の剥がれる板）。
-  - 右クリック → Create → Omni Development → Procedural Tree Preset で、それぞれの既定の値の資産を作れる。
+  - 右クリック → Create → Omni Experimental → Procedural Tree Preset で、それぞれの既定の値の資産を作れる。
 - 草: 牧草地の草、高山の草花、シダ・下草は、木と同じく右クリックで作るパラメーターの資産（Procedural Plant）から生成する。目の近く（数十 m）にだけ密に並べ、その先は地面の色と模様につなぐ。
 - 苔: 形で作るほど厚みがないので、岩と地面の材質の層にする（岩の上を向いた面、森の床、木の根元）。
 - 負荷の考え方（利用者、2026-11-17）: 種類の資産はパラメーターだけなので、種類を増やしても容量はほとんど変わらない。重さを決めるのは、同時に画面に出す本数と 1 本の頂点の数（CPU の生成とメモリ）。配置では、種類の数ではなく「画面の中の量」に予算を置き、細かい形は近くて画面上で大きい木だけにする。
@@ -78,7 +78,7 @@
 
 ### 事実
 
-- VG の頂点は位置・法線・UV0 の 32 byte だけ（`Core/VirtualGeometry/Runtime/Rendering/VirtualGeometryPackedVertex.cs`）。`.vgshader` は UV1 以降を 0 にする（`Editor/Shaders/VirtualGeometryShaderSource.cs:233`）。木の揺れの値（UV2・UV3）と根元の位置は VG に入らない。
+- VG の頂点は位置・法線・UV0 の 32 byte だけ（`Experimental/VirtualGeometry/Runtime/Rendering/VirtualGeometryPackedVertex.cs`）。`.vgshader` は UV1 以降を 0 にする（`Editor/Shaders/VirtualGeometryShaderSource.cs:233`）。木の揺れの値（UV2・UV3）と根元の位置は VG に入らない。
 - VG の変換は、モデルの取り込み時に Editor で行う（`VirtualGeometryModelPostprocessor`）。実行時に生成した木のメッシュを VG にする入口は無い。
 - VG の簡略化は meshoptimizer で、離れた小さな部品は「小さい順に丸ごと消す」（`VirtualGeometryBuilder.cs` 660 行付近）。小枝の板（切り抜きの絵）の形を見た簡略化は無いので、遠くで葉が板ごと抜ける。切り抜きと両面の描画が VG の pass で動く記述は無い。
 - VG の置き物は 1 個 = 1 つの Renderer の部品で、1,024 個で記録 8.3 ms（`VirtualGeometryTerrainMigration.md`）。数千本には重い。

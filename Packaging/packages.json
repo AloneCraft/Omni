@@ -19,9 +19,7 @@
       "Localization~",
       "Resources",
       "Runtime",
-      "Streaming",
-      "Verification",
-      "VirtualGeometry"
+      "Verification"
     ],
     "files": ["Third-Party Notices.txt"],
     "dependencies": [

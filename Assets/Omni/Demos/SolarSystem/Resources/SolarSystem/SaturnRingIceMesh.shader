@@ -40,7 +40,7 @@ Shader "Omni/SolarSystem/SaturnRingIceMesh" {
         #include "Assets/Omni/Demos/Shared/Shaders/SaturnRingIce.hlsl"
         #include "Assets/Omni/Demos/SolarSystem/Shaders/Common/SaturnRingDetail.hlsl"
         #include "Assets/Omni/Demos/SolarSystem/Shaders/Common/SaturnRingMotion.hlsl"
-        #include "Assets/Omni/Core/VirtualGeometry/Shaders/VirtualGeometryVertexInput.hlsl"
+        #include "Assets/Omni/Experimental/VirtualGeometry/Shaders/VirtualGeometryVertexInput.hlsl"
         CBUFFER_START(UnityPerMaterial)
             float4 _RingTint;
             float _RingOpacity; float _RingNearCoverage; float _RingResolvedCoverage;

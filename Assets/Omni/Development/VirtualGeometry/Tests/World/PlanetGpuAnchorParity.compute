@@ -1,6 +1,6 @@
 #pragma kernel AnchorParity
 #pragma kernel SmallAngleProbe
-#include "../../../../Core/VirtualGeometry/Shaders/PlanetGpuAnchor.hlsl"
+#include "../../../../Experimental/VirtualGeometry/Shaders/PlanetGpuAnchor.hlsl"
 struct AnchorQuery {PlanetGpuAnchor anchor;PlanetGpuKey child;};
 struct AnchorAnswer {float4 sphereOffset;float4 direction;float4 fromCamera;};
 StructuredBuffer<AnchorQuery> _AnchorQueries;

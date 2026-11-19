@@ -1,6 +1,6 @@
 # Virtual Object（VO）実装依頼書
 
-他の AI に VO を実装・拡張してもらうための説明。参照実装は `Assets/Omni/Core/VirtualGeometry/Runtime/VirtualObject/`（名前空間 `Omni.VirtualObject`）にある。まずそれを読み、同じ契約で作ること。
+他の AI に VO を実装・拡張してもらうための説明。参照実装は `Assets/Omni/Experimental/VirtualObject/Runtime/`（名前空間 `Omni.VirtualObject`）にある。まずそれを読み、同じ契約で作ること。
 
 ## 1. VO とは
 

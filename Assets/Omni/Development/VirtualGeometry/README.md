@@ -1,6 +1,6 @@
 # Virtual Geometry のデモと確認（開発用）
 
-VG 本体（cluster の生成・cull・描画、Cell の選択、Omni への配置）は `Assets/Omni/Core/VirtualGeometry/`（配布予定の Experimental。README あり）にあります。
+VG 本体（cluster の生成・cull・描画、Cell の選択、Omni への配置）は `Assets/Omni/Experimental/VirtualGeometry/`（試験段階の部品。README あり）にあります。
 ここには、VG の面と「拡大しただけの面」を比べるデモ（`Demo/ScaleComparison.unity`）と、その Editor の確認、VG のテストを置いています（配布しない）。
 
 ## 何をするデモか

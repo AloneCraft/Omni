@@ -4,6 +4,7 @@
     "references": [
         "Radial.Runtime",
         "Omni.VirtualGeometry.Runtime",
+        "Omni.VirtualObject.Runtime",
         "Omni.BatchRendering.Runtime",
         "Omni.ContentDelivery.Runtime",
         "Unity.InputSystem",

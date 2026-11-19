@@ -3,6 +3,8 @@
     "rootNamespace": "VirtualGeometry.Omni",
     "references": [
         "Omni.VirtualGeometry.Runtime",
+        "Omni.VirtualObject.Runtime",
+        "Omni.VirtualGeometry.VirtualObjectBridge",
         "Radial.Runtime",
         "Unity.Mathematics",
         "Unity.InputSystem"

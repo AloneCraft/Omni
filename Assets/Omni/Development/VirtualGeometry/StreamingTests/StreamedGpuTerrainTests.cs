@@ -64,7 +64,7 @@ namespace VirtualGeometry.Streaming.Tests{
                     typeof(PlanetHeightTerrainSource).GetField("workerCount",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(terrain,0);
                     terrain.GridQuads=n;terrain.HeightShiftThreshold=0;terrain.GenerationBudget=1;terrain.BuildMillisecondsPerFrame=1000;
                     terrain.Configure(new PlanetAmplifiedHeightProvider(rig.Provider,1737400,1,.05,.8,.001,123),1737400,30,4);terrain.CellHeights=rig.Source;
-                    terrain.GpuGenerationShader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Core/VirtualGeometry/Runtime/World/Gpu/PlanetGpuGeneration.compute");Assert.That(terrain.GpuGenerationShader,Is.Not.Null);
+                    terrain.GpuGenerationShader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Experimental/VirtualGeometry/Runtime/World/Gpu/PlanetGpuGeneration.compute");Assert.That(terrain.GpuGenerationShader,Is.Not.Null);
                     if(packed){terrain.IndexedTerrain=true;terrain.ExactTerrainSlots=64;terrain.PackedTerrain=true;}go.SetActive(true);terrain.Request(in key,1);yield return Await(terrain,rig,()=>terrain.IsReady(in key));
                     Assert.That(terrain.GpuBuiltCells,Is.EqualTo(1));Assert.That(terrain.GpuFallbackInputs,Is.Zero);CompareCpu(terrain,in key);
                     Assert.That(terrain.TryReadbackCellForDiagnostics(in key,out _,out var built),Is.True);var point=built.Origin;

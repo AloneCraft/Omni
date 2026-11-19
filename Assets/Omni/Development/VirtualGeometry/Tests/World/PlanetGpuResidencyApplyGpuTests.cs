@@ -10,7 +10,7 @@ namespace VirtualGeometry.World.Tests{
         private static PlanetGpuResidentEntry Entry(int i,uint slot,uint generation)=>new PlanetGpuResidentEntry{Key=Key(i),Slot=slot,Generation=generation,Epoch=17,Occupied=1};
         private static ComputeShader Load(){
             if(!SystemInfo.supportsComputeShaders){Assert.Ignore("Compute unavailable; resident delta GPU unverified.");}
-            var shader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Core/VirtualGeometry/Runtime/Resources/VirtualGeometryCompute/VirtualGeometryResidencyApply.compute");Assert.That(shader,Is.Not.Null);return shader;
+            var shader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Experimental/VirtualGeometry/Runtime/Resources/VirtualGeometryCompute/VirtualGeometryResidencyApply.compute");Assert.That(shader,Is.Not.Null);return shader;
         }
         private static uint Dispatch(ComputeShader shader,GraphicsBuffer table,PlanetGpuResidentPatchEntry[] packets){
             using(var input=new GraphicsBuffer(GraphicsBuffer.Target.Structured,Math.Max(1,packets.Length),52))

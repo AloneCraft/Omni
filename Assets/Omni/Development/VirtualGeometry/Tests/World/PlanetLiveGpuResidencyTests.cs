@@ -21,7 +21,7 @@ namespace VirtualGeometry.World.Tests{
             typeof(PlanetHeightTerrainSource).GetField("workerCount",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(source,0);
             source.GridQuads=n;source.Configure(PlanetZeroHeightProvider.Instance,128,14,4);source.GenerationBudget=128;source.BuildMillisecondsPerFrame=1000;
             if(packed){source.IndexedTerrain=true;source.ExactTerrainSlots=32;source.PackedTerrain=true;}
-            if(gpu){source.GpuGenerationShader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Core/VirtualGeometry/Runtime/World/Gpu/PlanetGpuGeneration.compute");Assert.That(source.GpuGenerationShader,Is.Not.Null);}
+            if(gpu){source.GpuGenerationShader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Experimental/VirtualGeometry/Runtime/World/Gpu/PlanetGpuGeneration.compute");Assert.That(source.GpuGenerationShader,Is.Not.Null);}
             go.SetActive(true);return source;
         }
         private static void Flush(PlanetHeightTerrainSource source)=>typeof(PlanetLayerSource).GetMethod("FlushRequests",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(source,null);

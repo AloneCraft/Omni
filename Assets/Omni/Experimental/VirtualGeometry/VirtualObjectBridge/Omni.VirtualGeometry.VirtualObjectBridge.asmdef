@@ -1,0 +1,17 @@
+{
+    "name": "Omni.VirtualGeometry.VirtualObjectBridge",
+    "rootNamespace": "Omni.VirtualObject",
+    "references": [
+        "Omni.VirtualGeometry.Runtime",
+        "Omni.VirtualObject.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

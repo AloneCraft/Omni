@@ -57,7 +57,7 @@ namespace VirtualGeometry.World.Tests{
             if(!SystemInfo.supportsComputeShaders||!SystemInfo.supportsAsyncGPUReadback){Assert.Ignore("GPU asynchronous readback unavailable; lifecycle unverified.");}
             go=new GameObject("Real deferred VG generation");go.SetActive(false);var source=go.AddComponent<FenceSource>();
             typeof(VirtualGeometryClusterSource).GetField("poolCapacity",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(source,2);
-            source.Shader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Core/VirtualGeometry/Runtime/World/Gpu/PlanetGpuGeneration.compute");Assert.That(source.Shader,Is.Not.Null);
+            source.Shader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Experimental/VirtualGeometry/Runtime/World/Gpu/PlanetGpuGeneration.compute");Assert.That(source.Shader,Is.Not.Null);
             go.SetActive(true);return source;
         }
         private static IEnumerator Await(FenceSource source){
