@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
 using VirtualizedGeometry;
 using L=Omni.Logical;
@@ -18,6 +17,13 @@ namespace VirtualGeometry.World{
         private readonly Dictionary<PlanetSharedVertexKey,VirtualGeometrySharedVertex> canonicalMemo=new Dictionary<PlanetSharedVertexKey,VirtualGeometrySharedVertex>();
         private readonly Queue<PlanetSharedVertexKey> canonicalOrder=new Queue<PlanetSharedVertexKey>();
         private readonly Dictionary<VirtualGeometrySharedVertexId,VirtualGeometrySharedVertex> adjacentBoundaryScratch=new Dictionary<VirtualGeometrySharedVertexId,VirtualGeometrySharedVertex>();
+        // TryPrepareCut / TryRegion は main thread 専用。毎フレームの一時入れ物は作り直さず使い回す。
+        private readonly HashSet<PlanetCellKey> activeScratch=new HashSet<PlanetCellKey>();
+        private readonly List<PlanetCellKey> activeSnapshotScratch=new List<PlanetCellKey>();
+        private readonly List<int> orderedScratch=new List<int>();
+        private readonly HashSet<(int,int)> neededRegionsScratch=new HashSet<(int,int)>();
+        private readonly List<(int,int)> staleRegionsScratch=new List<(int,int)>();
+        private readonly List<VirtualGeometryVertexConnection> connectionScratch=new List<VirtualGeometryVertexConnection>(512);
         public Func<double,double,double,float,bool> EnsureCanonicalHeight{get;set;}
         public int MaximumPublicationRegions{get;set;}=2304;
         public string ConnectionWaitReason{get;private set;}
@@ -28,7 +34,7 @@ namespace VirtualGeometry.World{
             bool ready=true;
             // 同じ順序で境界だけ走査し、未準備の頂点はこれまでどおり再要求する。
             for(int y=0;y<=Quads;y++){int step=y==0||y==Quads?1:Quads;for(int x=0;x<=Quads;x+=step){
-                int index=y*Side+x;if(group.CanonicalBoundary.ContainsKey(index)){continue;}
+                int index=y*Side+x;if(group.CanonicalBoundary.Contains(index)){continue;}
                 var key=PlanetSharedVertexKey.Create(in group.Key,Quads,x,y);
                 if(TryCanonical(in key,out var vertex,priority)){group.CanonicalBoundary.Add(index,vertex);}else{ready=false;}
             }}
@@ -38,27 +44,29 @@ namespace VirtualGeometry.World{
         /// <summary>共有境界の高さ入力をまとめて要求し、2:1へ釣り合わせた完全cutだけを公開する。</summary>
         public bool TryPrepareCut(IReadOnlyList<int> selected,IVirtualGeometryGeometryResidency residency,Func<int,VirtualGeometryPackedVertex[]> vertices,VirtualGeometryConnectedCut previous,out VirtualGeometryConnectedCut cut){
             ConnectionWaitReason="";
-            cut=null;if(selected==null||selected.Count<roots.Length){ConnectionWaitReason="incomplete-cut";return false;}var active=new HashSet<PlanetCellKey>();foreach(int id in selected){if(!residency.IsReady(id)||vertices(id)==null){ConnectionWaitReason="selected-page:"+KeyFor(id);return false;}active.Add(KeyFor(id));}
+            cut=null;if(selected==null||selected.Count<roots.Length){ConnectionWaitReason="incomplete-cut";return false;}var active=activeScratch;active.Clear();for(int s=0;s<selected.Count;s++){int id=selected[s];if(!residency.IsReady(id)||vertices(id)==null){ConnectionWaitReason="selected-page:"+KeyFor(id);return false;}active.Add(KeyFor(id));}
             bool changed;
             do{
                 changed=false;bool pending=false;
-                foreach(var key in active.ToArray()){
-                    if(!active.Contains(key)){continue;}
+                var snapshot=activeSnapshotScratch;snapshot.Clear();snapshot.AddRange(active);
+                for(int k=0;k<snapshot.Count;k++){
+                    var key=snapshot[k];if(!active.Contains(key)){continue;}
                     for(int edge=0;edge<4;edge++){
                         var adjacent=key.Neighbor(edge);while(!active.Contains(adjacent)&&adjacent.Level>0){adjacent=adjacent.Parent();}
                         if(!active.Contains(adjacent)||key.Level<=adjacent.Level+1){continue;}
                         if(active.Count+3>MaximumPublicationRegions){ConnectionWaitReason="balanced-cut-budget:"+active.Count;return false;}
                         int id=IdFor(in adjacent);var children=Inputs(id);bool ready=true;
-                        foreach(int child in children){residency.Request(child,float.MaxValue*.25f);if(!residency.IsReady(child)||vertices(child)==null){ready=false;}}
+                        for(int c=0;c<children.Count;c++){int child=children[c];residency.Request(child,float.MaxValue*.25f);if(!residency.IsReady(child)||vertices(child)==null){ready=false;}}
                         if(!ready){ConnectionWaitReason="balance-page:"+adjacent;pending=true;continue;}
-                        active.Remove(adjacent);foreach(int child in children){active.Add(KeyFor(child));}changed=true;
+                        active.Remove(adjacent);for(int c=0;c<children.Count;c++){active.Add(KeyFor(children[c]));}changed=true;
                     }
                 }
                 if(pending){return false;}
             }while(changed);
-            var output=active.Select(key=>IdFor(in key)).OrderBy(id=>id).ToArray();
-            if(previous!=null&&previous.Matches(Epoch,output)){cut=previous;return true;}
-            var regions=new VirtualGeometryConnectedRegion[output.Length];bool complete=true;var neededRegions=new HashSet<(int,int)>();
+            var ordered=orderedScratch;ordered.Clear();foreach(var activeKey in active){ordered.Add(IdFor(in activeKey));}VirtualGeometryIntSort.SortAscending(ordered);
+            if(previous!=null&&previous.Matches(Epoch,ordered)){cut=previous;return true;}
+            int[] output=ordered.ToArray();
+            var regions=new VirtualGeometryConnectedRegion[output.Length];bool complete=true;var neededRegions=neededRegionsScratch;neededRegions.Clear();
             for(int i=0;i<output.Length;i++){
                 int id=output[i],pattern=0;var key=KeyFor(id);
                 for(int edge=0;edge<4;edge++){
@@ -72,7 +80,8 @@ namespace VirtualGeometry.World{
                 connectionRegions[(id,pattern)]=new WeakReference<VirtualGeometryConnectedRegion>(regions[i]);
                 pendingConnectionRegions[(id,pattern)]=regions[i];
             }
-            foreach(var old in pendingConnectionRegions.Keys.ToArray()){if(!neededRegions.Contains(old)){pendingConnectionRegions.Remove(old);}}
+            var stale=staleRegionsScratch;stale.Clear();foreach(var old in pendingConnectionRegions.Keys){if(!neededRegions.Contains((old.group,old.pattern))){stale.Add((old.group,old.pattern));}}
+            for(int i=0;i<stale.Count;i++){pendingConnectionRegions.Remove(stale[i]);}
             if(!complete){ConnectionWaitReason="canonical-height:"+pendingConnectionRegions.Count+"/"+output.Length;return false;}cut=new VirtualGeometryConnectedCut(Epoch,output,regions);pendingConnectionRegions.Clear();return true;
         }
 
@@ -80,8 +89,8 @@ namespace VirtualGeometry.World{
             if(canonicalMemo.TryGetValue(key,out vertex)){return true;}
             // Moonの形状関数と同じdouble精度で局所的に作り、絶対world座標へ狭小化せずLogical正本として保存する。
             double scale=Math.Pow(2,key.Shift);
-            double Component(System.Numerics.BigInteger value){double fraction=(double)value/scale;return Math.Abs(fraction)==1?fraction:Math.Tan(fraction*Math.PI*.25);}
-            double x=Component(key.X),y=Component(key.Y),z=Component(key.Z),length=Math.Sqrt(x*x+y*y+z*z);x/=length;y/=length;z/=length;
+            double Component(in PlanetLatticeInt value){double numerator=value.TryToExactDouble(out double exact)?exact:(double)value.ToBigInteger();double fraction=numerator/scale;return Math.Abs(fraction)==1?fraction:Math.Tan(fraction*Math.PI*.25);}
+            double x=Component(in key.LatticeX),y=Component(in key.LatticeY),z=Component(in key.LatticeZ),length=Math.Sqrt(x*x+y*y+z*z);x/=length;y/=length;z/=length;
             // pageの入力は要求元の優先度を保つ。独立したregion組立では既定の低優先度を使い、
             // 遠方を含むcutの全境界を接地用の最優先へ昇格させない。
             if(EnsureCanonicalHeight!=null&&!EnsureCanonicalHeight(x,y,z,priority)){vertex=default;return false;}
@@ -97,11 +106,10 @@ namespace VirtualGeometry.World{
             if(canonicalMemo.Count>=65536){canonicalMemo.Remove(canonicalOrder.Dequeue());}canonicalMemo.Add(key,vertex);canonicalOrder.Enqueue(key);return true;
         }
         private static VirtualGeometrySharedVertexId BoundaryIdentity(in PlanetSharedVertexKey key){
-            ulong hash=14695981039346656037UL;foreach(byte value in key.IdentityBytes()){hash=unchecked((hash^value)*1099511628211UL);}
-            return new VirtualGeometrySharedVertexId(BoundaryDomain,hash);
+            return new VirtualGeometrySharedVertexId(BoundaryDomain,key.IdentityHash());
         }
         private bool TryRegion(int id,int pattern,VirtualGeometryPackedVertex[] vertices,out VirtualGeometryConnectedRegion region){
-            region=null;if(vertices==null){return false;}var group=groups[id];var connections=new List<VirtualGeometryVertexConnection>(512);bool ready=true;float padding=0;
+            region=null;if(vertices==null){return false;}var group=groups[id];var connections=connectionScratch;connections.Clear();bool ready=true;float padding=0;
             // 細かい側のpageが保持する正本は、有限memoやnative入力の退避後も準備済みである。
             // 接続用の中間点を再取得せず、同じID/revision/Logical位置を粗い側から参照する。
             adjacentBoundaryScratch.Clear();
@@ -110,12 +118,12 @@ namespace VirtualGeometry.World{
                 var neighbor=group.Key.Neighbor(edge);
                 for(int child=0;child<4;child++){
                     var childKey=neighbor.Child(child);if(!ids.TryGetValue(childKey,out int fineId)){continue;}
-                    foreach(var value in groups[fineId].CanonicalBoundary.Values){adjacentBoundaryScratch[value.Id]=value;}
+                    groups[fineId].CanonicalBoundary.CopyInto(adjacentBoundaryScratch);
                 }
             }
             void Add(int localIndex,int gridQuads,int x,int y,Vector3 normal,Vector2 uv,Vector3 original){
                 VirtualGeometrySharedVertex vertex;
-                if(gridQuads==Quads&&group.CanonicalBoundary.TryGetValue(localIndex,out var prepared)){vertex=prepared;}
+                if(gridQuads==Quads&&group.CanonicalBoundary.TryGet(localIndex,out var prepared)){vertex=prepared;}
                 else{
                     var key=PlanetSharedVertexKey.Create(in group.Key,gridQuads,x,y);
                     if(adjacentBoundaryScratch.TryGetValue(BoundaryIdentity(in key),out var retained)){vertex=retained;ReusedPreparedBoundaryVertices++;}

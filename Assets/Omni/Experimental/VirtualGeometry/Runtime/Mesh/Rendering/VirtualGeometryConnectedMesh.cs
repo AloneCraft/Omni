@@ -21,13 +21,20 @@ namespace VirtualizedGeometry{
         public readonly uint[] TriangleIndices;
         public readonly float BoundsPadding;
         public readonly int DetailLevel;
+        [ThreadStatic] private static bool[] seenScratch;
         public VirtualGeometryConnectedRegion(int group,object pattern,VirtualGeometryPage topology,VirtualGeometryVertexConnection[] connections,uint[] triangleIndices,float boundsPadding,int detailLevel=0){
             if(pattern==null||topology==null||connections==null||triangleIndices==null||!float.IsFinite(boundsPadding)||boundsPadding<0){throw new ArgumentException("Invalid connected page description.");}
             if(group<0||detailLevel<0||triangleIndices.Length==0||triangleIndices.Length%3!=0){throw new ArgumentException("Invalid connected region or triangle count.");}
-            var connected=new HashSet<int>();
-            foreach(var connection in connections){
-                if(connection.LocalIndex<0||connection.LocalIndex>=topology.Vertices.Length||!connected.Add(connection.LocalIndex)||
-                    !float.IsFinite(connection.Normal.x)||!float.IsFinite(connection.Normal.y)||!float.IsFinite(connection.Normal.z)||!float.IsFinite(connection.Uv.x)||!float.IsFinite(connection.Uv.y)){throw new ArgumentException("Invalid or duplicate connected vertex reference.");}
+            // 重複の判定は、region を作るたびに集合を作らず、スレッドごとの印の配列で行う(終わったら印を消す)。
+            var seen=seenScratch;if(seen==null||seen.Length<topology.Vertices.Length){seen=seenScratch=new bool[topology.Vertices.Length];}
+            try{
+                foreach(var connection in connections){
+                    if(connection.LocalIndex<0||connection.LocalIndex>=topology.Vertices.Length||seen[connection.LocalIndex]||
+                        !float.IsFinite(connection.Normal.x)||!float.IsFinite(connection.Normal.y)||!float.IsFinite(connection.Normal.z)||!float.IsFinite(connection.Uv.x)||!float.IsFinite(connection.Uv.y)){throw new ArgumentException("Invalid or duplicate connected vertex reference.");}
+                    seen[connection.LocalIndex]=true;
+                }
+            }finally{
+                foreach(var connection in connections){if(connection.LocalIndex>=0&&connection.LocalIndex<seen.Length){seen[connection.LocalIndex]=false;}}
             }
             foreach(uint index in triangleIndices){if(index>=topology.Vertices.Length){throw new ArgumentException("Connected triangle index is outside the local vertex range.");}}
             // 公開済みの三角形と独立してGPUが別のLODを選ぶpageは、この接続契約では受け付けない。
@@ -47,9 +54,11 @@ namespace VirtualizedGeometry{
         public readonly int Epoch;
         public readonly int[] Groups;
         public readonly VirtualGeometryConnectedRegion[] Regions;
+        // 一意かどうかの確認用の入れ物(公開 cut を作るたびに集合を作らない)。
+        [ThreadStatic] private static HashSet<int> uniqueScratch;
         public VirtualGeometryConnectedCut(int epoch,int[] groups,VirtualGeometryConnectedRegion[] regions){
             if(groups==null||regions==null||groups.Length==0||groups.Length!=regions.Length){throw new ArgumentException("Invalid connected publication cut.");}
-            var unique=new HashSet<int>();for(int i=0;i<groups.Length;i++){if(regions[i]==null||groups[i]!=regions[i].Group||!unique.Add(groups[i])){throw new ArgumentException("Connected cut groups must be unique and match their region descriptions.");}}
+            var unique=uniqueScratch??(uniqueScratch=new HashSet<int>());unique.Clear();for(int i=0;i<groups.Length;i++){if(regions[i]==null||groups[i]!=regions[i].Group||!unique.Add(groups[i])){throw new ArgumentException("Connected cut groups must be unique and match their region descriptions.");}}
             Epoch=epoch;Groups=groups;Regions=regions;
         }
         public bool Matches(int epoch,IReadOnlyList<int> groups){

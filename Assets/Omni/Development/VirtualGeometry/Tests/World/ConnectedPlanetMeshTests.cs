@@ -187,5 +187,42 @@ namespace VirtualGeometry.World.Tests{
                 Assert.That(source.TryCanonical(in key,out _),Is.False);source.EnsureCanonicalHeight=(x,y,z,p)=>true;Assert.That(source.TryCanonical(in key,out _),Is.True);
             }
         }
+        /// <summary>
+        /// 毎フレーム呼ばれる経路なので、cut が変わらない(同じ選択を再び渡す)ときは、一時の集合・並べ替え・配列を作らず、
+        /// 前の cut をそのまま返す(GC.Alloc が 0 回)。結果の ID・region は前と同一。
+        /// </summary>
+        [Test]
+        public void RepeatedUnchangedCutIsPreparedWithoutManagedAllocation(){
+            using(var source=new PlanetMeshGeometrySource(new FlatHeight(),null,null,new Placement(),1737400,30,key=>1)){
+                var payloads=new Dictionary<int,VirtualGeometryPackedVertex[]>();
+                foreach(int id in source.Roots){
+                    Assert.That(source.Prepare(id,1),Is.True);
+                    payloads.Add(id,source.ReadAsync(id,System.Threading.CancellationToken.None).GetAwaiter().GetResult().Vertices);
+                }
+                var residency=new ReadyResidency();var selected=new List<int>(source.Roots);
+                System.Func<int,VirtualGeometryPackedVertex[]> payloadFor=id=>payloads[id];
+                Assert.That(source.TryPrepareCut(selected,residency,payloadFor,null,out var cut),Is.True);
+                // 2 回目で使い回しの入れ物が育つので、計測は 3 回目以降。
+                Assert.That(source.TryPrepareCut(selected,residency,payloadFor,cut,out var warm),Is.True);Assert.That(warm,Is.SameAs(cut));
+                var recorder=AllocationProbe.Start();bool allReused=true;VirtualGeometryConnectedCut again=null;
+                for(int i=0;i<64;i++){allReused&=source.TryPrepareCut(selected,residency,payloadFor,cut,out again)&&ReferenceEquals(again,cut);}
+                recorder.Stop();long allocations=AllocationProbe.Count(recorder);recorder.Dispose();
+                Assert.That(allReused,Is.True,"同じ選択なら前の cut を返す");Assert.That(again,Is.SameAs(cut));
+                Assert.That(allocations,Is.Zero,"cut が変わらない TryPrepareCut は割り当てを出さない");
+            }
+        }
+        [Test]
+        public void SortAscendingOrdersEveryShapeLikeArraySortWithoutAllocation(){
+            var rng=new System.Random(7);var cases=new List<List<int>>{new List<int>(),new List<int>{5},new List<int>{2,1},new List<int>{3,3,3,3},new List<int>{9,8,7,6,5,4,3,2,1,0,-1}};
+            foreach(int size in new[]{3,17,600,2304}){var random=new List<int>();var ascending=new List<int>();var duplicates=new List<int>();for(int i=0;i<size;i++){random.Add(rng.Next(-1000000,1000000));ascending.Add(i);duplicates.Add(rng.Next(0,5));}cases.Add(random);cases.Add(ascending);cases.Add(duplicates);var descending=new List<int>(ascending);descending.Reverse();cases.Add(descending);}
+            foreach(var original in cases){
+                var expected=original.ToArray();System.Array.Sort(expected);var actual=new List<int>(original);VirtualGeometryIntSort.SortAscending(actual);
+                Assert.That(actual,Is.EqualTo(expected));
+            }
+            var big=cases[cases.Count-4];var work=new List<int>(big);VirtualGeometryIntSort.SortAscending(work);
+            var recorder=AllocationProbe.Start();for(int i=0;i<64;i++){work.Reverse();VirtualGeometryIntSort.SortAscending(work);}
+            recorder.Stop();long allocations=AllocationProbe.Count(recorder);recorder.Dispose();
+            Assert.That(allocations,Is.Zero,"並べ替えは割り当てを出さない");
+        }
     }
 }

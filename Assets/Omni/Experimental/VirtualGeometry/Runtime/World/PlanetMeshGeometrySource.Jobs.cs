@@ -15,6 +15,8 @@ namespace VirtualGeometry.World{
             public readonly TaskCompletionSource<VirtualGeometryPagePayload> Completion=new TaskCompletionSource<VirtualGeometryPagePayload>(TaskCreationOptions.RunContinuationsAsynchronously);
         }
         private readonly List<NativeRead> nativeReads=new List<NativeRead>();
+        private readonly List<NativeRead> pumpSnapshot=new List<NativeRead>();
+        private bool pumping;
         private Task<VirtualGeometryPagePayload> ReadNative(in PlanetCellFrame frame,double[] height,double[] shading,CancellationTokenSource cancellation){
             var read=new NativeRead{Epoch=this.epoch,Frame=frame,Height=height,Shading=shading,Cancellation=cancellation,Burst=this.CpuBuildBackend==PlanetCpuBuildBackend.Jobs};this.nativeReads.Add(read);PlanetCellNativeBuild.RegisterPump(this.PumpNativeReads);this.PumpNativeReads();return read.Completion.Task;
         }
@@ -24,7 +26,11 @@ namespace VirtualGeometry.World{
             this.nativeReads.Add(read);PlanetCellNativeBuild.RegisterPump(this.PumpNativeReads);this.PumpNativeReads();return read.Completion.Task;
         }
         private void PumpNativeReads(){
-            foreach(var read in this.nativeReads.ToArray()){
+            // 毎フレーム呼ばれるので、一覧の写しは使い回す。入れ子で呼ばれたときだけ(まれ)新しい写しを作る。
+            bool nested=this.pumping;var snapshot=nested?new List<NativeRead>(this.nativeReads):this.pumpSnapshot;
+            if(!nested){snapshot.Clear();snapshot.AddRange(this.nativeReads);this.pumping=true;}
+            try{
+            for(int pumpIndex=0;pumpIndex<snapshot.Count;pumpIndex++){var read=snapshot[pumpIndex];
                 bool terminal=false;
                 try{
                     if(this.disposed||read.Epoch!=this.epoch||read.Cancellation.IsCancellationRequested||read.Lease!=null&&read.Lease.IsDisposed){read.Cancellation.Cancel();read.Lease?.Retire();read.Completion.TrySetCanceled();if(read.Preparation!=null&&!read.Preparation.IsCompleted)continue;if(read.Preparation?.IsFaulted==true)_=read.Preparation.Exception;terminal=true;continue;}
@@ -42,6 +48,7 @@ namespace VirtualGeometry.World{
                 }catch(Exception error){read.Lease?.Retire();read.Completion.TrySetException(error);terminal=true;}
                 finally{if(terminal){read.Cancellation.Dispose();read.Height=null;read.Shading=null;read.Noise=null;read.Preparation=null;this.nativeReads.Remove(read);}}
             }
+            }finally{if(!nested){this.pumping=false;snapshot.Clear();}}
             if(this.nativeReads.Count==0)PlanetCellNativeBuild.UnregisterPump(this.PumpNativeReads);
         }
     }

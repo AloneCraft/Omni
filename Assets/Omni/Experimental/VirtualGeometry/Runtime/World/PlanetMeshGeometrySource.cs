@@ -13,7 +13,7 @@ namespace VirtualGeometry.World{
             public int Id,Parent;public PlanetCellKey Key;public PlanetCellFrame Frame;
             public int[] Inputs;public bool Prepared,HasGrid,FramePrepared;public int PreparedFrame=-1;
             public Vector4 Bounds;public bool BoundsValid;
-            public readonly Dictionary<int,VirtualGeometrySharedVertex> CanonicalBoundary=new Dictionary<int,VirtualGeometrySharedVertex>();
+            public readonly PlanetBoundaryVertices CanonicalBoundary=new PlanetBoundaryVertices();
         }
         private readonly Dictionary<PlanetCellKey,int> ids=new Dictionary<PlanetCellKey,int>();
         private readonly List<Group> groups=new List<Group>();

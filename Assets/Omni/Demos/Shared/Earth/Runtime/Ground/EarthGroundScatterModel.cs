@@ -133,10 +133,11 @@ namespace Omni.Earth{
             double sign=(face&1)==0?1:-1;
             double a=-1+2.0*(ix+u)/TilesPerFace,b=-1+2.0*(iy+v)/TilesPerFace;
             double p=Math.Tan(a*Math.PI/4),q=Math.Tan(b*Math.PI/4);
-            var c=new double[3];
-            c[k]=sign;c[(k+1)%3]=p;c[(k+2)%3]=q;
-            double length=Math.Sqrt(c[0]*c[0]+c[1]*c[1]+c[2]*c[2]);
-            x=c[0]/length;y=c[1]/length;z=c[2]/length;
+            // 軸 k が面の法線(±1)、(k+1)%3 が p、(k+2)%3 が q。配列を作らず、3 通りを直接書く(毎フレームの区画ごとに呼ばれる)。
+            double c0,c1,c2;
+            if(k==0){c0=sign;c1=p;c2=q;}else if(k==1){c1=sign;c2=p;c0=q;}else{c2=sign;c0=p;c1=q;}
+            double length=Math.Sqrt(c0*c0+c1*c1+c2*c2);
+            x=c0/length;y=c1/length;z=c2/length;
         }
 
         public static void Center(long key,out double x,out double y,out double z)=>Direction(key,0.5,0.5,out x,out y,out z);

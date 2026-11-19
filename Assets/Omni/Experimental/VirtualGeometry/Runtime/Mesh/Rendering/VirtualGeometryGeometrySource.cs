@@ -101,25 +101,29 @@ namespace VirtualizedGeometry{
             if(!ReferenceEquals(previousSource,source)||epoch!=source.Epoch){history.Clear();epoch=source.Epoch;previousSource=source;}
             queue.Clear();cut.Clear();refined.Clear();output.Clear();complete.Clear();
             bool ready=true;
-            foreach(int id in source.Roots){residency.Request(id,float.MaxValue);if(!residency.IsReady(id)){ready=false;}}
+            // IReadOnlyList を foreach で回すと、列挙子が毎回ヒープに確保される(毎フレーム・Camera ごと)。番号で回す。
+            var roots=source.Roots;
+            for(int r=0;r<roots.Count;r++){int id=roots[r];residency.Request(id,float.MaxValue);if(!residency.IsReady(id)){ready=false;}}
             if(!ready){return;}
             graph.Reset(source,in view,residency);
-            foreach(int id in source.Roots){Discover(source,in view,residency,id,targetPixels,hysteresis);}
-            int prospective=source.Roots.Count;
+            for(int r=0;r<roots.Count;r++){Discover(source,in view,residency,roots[r],targetPixels,hysteresis);}
+            int prospective=roots.Count;
             while(queue.Count>0){
                 Candidate candidate=Pop();int id=candidate.Id;var inputs=source.Inputs(id);
                 if(inputs==null||inputs.Count==0||prospective+inputs.Count-1>maximumSelected){continue;}
-                bool complete=true;var distinct=new HashSet<int>();
+                bool complete=true;
                 for(int i=0;i<inputs.Count;i++){
                     int child=inputs[i];var description=source.Describe(child);
-                    if(!distinct.Add(child)||description.Parent!=id||description.DetailLevel<=source.Describe(id).DetailLevel){throw new InvalidOperationException("Invalid source replacement graph.");}
+                    // 置換入力は最大 4 個ほどなので、集合を作らず前の入力と見比べる(重複は不正)。
+                    bool duplicate=false;for(int earlier=0;earlier<i;earlier++){if(inputs[earlier]==child){duplicate=true;break;}}
+                    if(duplicate||description.Parent!=id||description.DetailLevel<=source.Describe(id).DetailLevel){throw new InvalidOperationException("Invalid source replacement graph.");}
                     residency.Request(child,candidate.Error);if(!residency.IsReady(child)){complete=false;}
                 }
                 if(!complete){continue;}
                 graph.Connect(id,inputs);prospective+=inputs.Count-1;
-                foreach(int child in inputs){Discover(source,in view,residency,child,targetPixels,hysteresis);}
+                for(int i=0;i<inputs.Count;i++){Discover(source,in view,residency,inputs[i],targetPixels,hysteresis);}
             }
-            var selected=VirtualGeometryGroupSelection.Select(graph,targetPixels,hysteresis,history);
+            var selected=selector.Select(graph,targetPixels,hysteresis,history);
             complete.AddRange(selected.Groups);
             foreach(int id in selected.Groups){
                 var group=source.Describe(id);
@@ -129,6 +133,7 @@ namespace VirtualizedGeometry{
             history.Clear();foreach(int id in selected.Refined){history.Add(id);}
         }
         private readonly SourceGraph graph=new SourceGraph();
+        private readonly VirtualGeometryGroupSelector selector=new VirtualGeometryGroupSelector();
         private void Discover(IVirtualGeometryGeometrySource source,in VirtualGeometryGeometryView view,IVirtualGeometryGeometryResidency residency,int id,float target,float hysteresis){
             var group=source.Describe(id);bool forced=source is IVirtualGeometryProtectedGroups protection&&protection.MustRefine(id);
             float error=forced?float.MaxValue:view.ScreenError(in group);graph.Add(id,error);
@@ -143,7 +148,7 @@ namespace VirtualizedGeometry{
             private readonly Dictionary<int,IReadOnlyList<int>> inputs=new Dictionary<int,IReadOnlyList<int>>();private readonly HashSet<int> roots=new HashSet<int>();
             public IReadOnlyList<int> CoarseToFine=>order;
             internal void Reset(IVirtualGeometryGeometrySource source,in VirtualGeometryGeometryView view,IVirtualGeometryGeometryResidency residency){
-                this.source=source;this.residency=residency;order.Clear();errors.Clear();inputs.Clear();roots.Clear();foreach(int root in source.Roots){roots.Add(root);}
+                this.source=source;this.residency=residency;order.Clear();errors.Clear();inputs.Clear();roots.Clear();var sourceRoots=source.Roots;for(int r=0;r<sourceRoots.Count;r++){roots.Add(sourceRoots[r]);}
             }
             internal void Add(int id,float error){if(errors.ContainsKey(id)){throw new InvalidOperationException("A source output is discovered twice.");}order.Add(id);errors.Add(id,error);}
             internal void Connect(int id,IReadOnlyList<int> children){inputs.Add(id,children);}

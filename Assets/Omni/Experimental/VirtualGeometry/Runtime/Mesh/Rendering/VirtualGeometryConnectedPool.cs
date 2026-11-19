@@ -12,6 +12,8 @@ namespace VirtualizedGeometry{
     internal sealed class VirtualGeometryConnectedPool:IDisposable{
         internal sealed class Entry{
             internal VirtualGeometrySharedVertex Vertex;internal int Slot,Owners;internal long Retirement;
+            /// <summary>どの登録(Binding)の組み立て中に数えたか。組み立て中に同じ頂点を二重に数えないための印(集合を作らずに済む)。</summary>
+            internal long OwnerStamp;
         }
         internal sealed class Frame:IDisposable{
             private readonly VirtualGeometryConnectedPool owner;
@@ -51,25 +53,47 @@ namespace VirtualizedGeometry{
                     if(dirtyFirst<dirtyEnd){return false;}
                     dirtyFirst=int.MaxValue;dirtyEnd=0;uploaded.Clear();foreach(var entry in owner.entries.Values){uploaded.Add(entry.Slot);}
                 }
-                foreach(var entry in lease.owned){if(!uploaded.Contains(entry.Slot)){return false;}}return true;
+                foreach(var binding in lease.Regions.Values){foreach(var entry in binding.Owned){if(!uploaded.Contains(entry.Slot)){return false;}}}return true;
             }
             internal Vector3 Position(Entry entry){int at=entry.Slot*3;return new Vector3(Float(words[at]),Float(words[at+1]),Float(words[at+2]));}
             public void Dispose(){if(retired){return;}retired=true;owner.frames.Remove(this);owner.retiringFrames.Add((owner.submitted()+1,this));}
             internal void Release(){Positions.Dispose();VirtualGeometryGpuBudget.Release(reservation);}
         }
+        /// <summary>
+        /// 1 つの region の接続頂点の登録。region は公開後に変わらないので、同じ region を含む公開(別 Camera・次の cut)で共有する。
+        /// 接続頂点(Entry)の持ち主はこの登録で、公開(Lease)は登録を参照するだけ。最後の公開が手放した時に頂点を手放す。
+        /// 辞書は使わない(1 つの登録に最大 500 件ほど入り、辞書だと拡張の途中の配列も含めて 1 つの region あたり数百 KB を確保した)。
+        /// </summary>
         internal sealed class Binding{
             internal VirtualGeometryConnectedRegion Region;
-            internal readonly Dictionary<int,Entry> Connections=new Dictionary<int,Entry>();
-            internal readonly Dictionary<int,VirtualGeometryVertexConnection> Overrides=new Dictionary<int,VirtualGeometryVertexConnection>();
+            /// <summary>Entries[k] は Connections[k] の接続頂点。LocalIndex は Connections[k].LocalIndex(重複なし)。公開の登録(Acquire)では Connections は Region.Connections そのもの。</summary>
+            internal Entry[] Entries=Array.Empty<Entry>();
+            internal VirtualGeometryVertexConnection[] Connections=Array.Empty<VirtualGeometryVertexConnection>();
+            /// <summary>Entries / Connections の使っている件数(配列の長さ以下)。合成の登録は配列を使い回すので、長さではなくこの件数で読む。</summary>
+            internal int Count;
+            /// <summary>この登録が持つ接続頂点(重複なし)。<see cref="Apply"/> が作る合成の登録では空。</summary>
+            internal Entry[] Owned=Array.Empty<Entry>();
+            /// <summary>この登録を参照している公開の数。</summary>
+            internal int Leases;
+            /// <summary><see cref="Apply"/> が反映した時の元の登録(同じ登録なら反映し直さない)。</summary>
+            internal Binding Source;
+            /// <summary>局所の頂点番号に結ばれた接続頂点(なければ null)。接続は多くても 500 件ほどで、呼ぶのは診断・当たり判定だけなので線形探索で足りる。</summary>
+            internal Entry Find(int localIndex){for(int i=0;i<Count;i++){if(Connections[i].LocalIndex==localIndex){return Entries[i];}}return null;}
+            /// <summary>合成の登録へ、作業用の並びの内容を写す。配列は足りるあいだ使い回す(反映のたびに作り直さない)。</summary>
+            internal void Assign(List<Entry> entries,List<VirtualGeometryVertexConnection> connections){
+                int count=entries.Count;
+                if(Entries.Length<count){int length=Math.Max(count,Entries.Length*2);Entries=new Entry[length];Connections=new VirtualGeometryVertexConnection[length];}
+                else{for(int i=count;i<Count;i++){Entries[i]=null;}}
+                entries.CopyTo(Entries);connections.CopyTo(Connections);Count=count;
+            }
         }
         internal sealed class Lease:IDisposable{
             private VirtualGeometryConnectedPool owner;
-            internal readonly Entry[] owned;
             internal readonly long Generation;
             internal readonly Dictionary<int,Binding> Regions;
             internal readonly VirtualGeometryConnectedCut Cut;
-            internal Lease(VirtualGeometryConnectedPool owner,VirtualGeometryConnectedCut cut,Entry[] owned,Dictionary<int,Binding> regions){this.owner=owner;Cut=cut;this.owned=owned;Regions=regions;Generation=++owner.generation;}
-            public void Dispose(){var pool=owner;owner=null;if(pool==null){return;}foreach(var entry in owned){if(--entry.Owners==0){entry.Retirement=pool.submitted()+1;pool.retiring.Add(entry);}}}
+            internal Lease(VirtualGeometryConnectedPool owner,VirtualGeometryConnectedCut cut,Dictionary<int,Binding> regions){this.owner=owner;Cut=cut;Regions=regions;Generation=++owner.generation;}
+            public void Dispose(){var pool=owner;owner=null;if(pool==null){return;}foreach(var binding in Regions.Values){pool.Release(binding);}}
         }
         private readonly int capacity,verticesPerSlot;
         private long generation;
@@ -82,6 +106,17 @@ namespace VirtualizedGeometry{
         private readonly List<(long submission,Frame frame)> retiringFrames=new List<(long,Frame)>();
         private readonly Dictionary<object,VirtualGeometryGpuPage> pages=new Dictionary<object,VirtualGeometryGpuPage>();
         private readonly Dictionary<int,Binding> applied=new Dictionary<int,Binding>();
+        /// <summary>どれかの公開が参照している region の登録。次の公開は同じ region をここから使い回す。</summary>
+        private readonly Dictionary<VirtualGeometryConnectedRegion,Binding> live=new Dictionary<VirtualGeometryConnectedRegion,Binding>();
+        // Acquire / Apply の毎回の一時入れ物(main thread 専用)。作り直さず使い回す。
+        private readonly List<VirtualGeometryConnectedRegion> addedScratch=new List<VirtualGeometryConnectedRegion>();
+        private readonly Dictionary<(VirtualGeometrySharedVertexId,ulong),VirtualGeometrySharedVertex> wantedScratch=new Dictionary<(VirtualGeometrySharedVertexId,ulong),VirtualGeometrySharedVertex>();
+        private readonly List<Entry> ownedScratch=new List<Entry>();
+        private long ownerStamp;
+        /// <summary>局所の頂点番号 → 合成中の並びの位置。使っていない間は全部 -1 に戻しておく。</summary>
+        private readonly int[] mergeIndex;
+        private readonly List<Entry> mergedEntries=new List<Entry>();
+        private readonly List<VirtualGeometryVertexConnection> mergedConnections=new List<VirtualGeometryVertexConnection>();
         private readonly GraphicsBuffer attributes,bounds;
         internal readonly GraphicsBuffer LocalPositions;
         private readonly uint[] attributeScratch,positionScratch;
@@ -96,6 +131,7 @@ namespace VirtualizedGeometry{
             this.verticesPerSlot=verticesPerSlot;this.attributes=attributes;this.bounds=bounds;this.clustersPerMesh=clustersPerMesh;this.submitted=submitted;capacity=boundaryCapacity;
             LocalPositions=new GraphicsBuffer(GraphicsBuffer.Target.Structured,checked(slots*verticesPerSlot*3),4);
             attributeScratch=new uint[verticesPerSlot*4];positionScratch=new uint[verticesPerSlot*3];
+            mergeIndex=new int[verticesPerSlot];for(int i=0;i<mergeIndex.Length;i++){mergeIndex[i]=-1;}
         }
         private static uint Word(float value)=>unchecked((uint)BitConverter.SingleToInt32Bits(value));
         private static float Float(uint value)=>BitConverter.Int32BitsToSingle(unchecked((int)value));
@@ -112,33 +148,64 @@ namespace VirtualizedGeometry{
             page=VirtualGeometryGpuPage.LoadAnchored(topology,attributes,LocalPositions,bounds,clustersPerMesh);page.SupportsIndependentRefinement=true;pages.Add(pattern,page);
             TemplateCreationCpuMilliseconds+=(System.Diagnostics.Stopwatch.GetTimestamp()-started)*1000.0/System.Diagnostics.Stopwatch.Frequency;return page;
         }
+        /// <summary>
+        /// cut を公開する。前の公開がまだ参照している region は登録を使い回し、新しい region の接続頂点だけを確かめて登録する
+        /// (降下中の cut は毎フレーム数個しか変わらない。全 region を登録し直すと、600 region で 1 回 約 200 ms かかった)。
+        /// 位置が食い違う頂点は例外、置き場が足りなければ null。どちらも pool を変えない。
+        /// </summary>
         internal Lease Acquire(VirtualGeometryConnectedCut cut){
-            var wanted=new Dictionary<(VirtualGeometrySharedVertexId,ulong),VirtualGeometrySharedVertex>();int needed=0;
-            foreach(var region in cut.Regions){
+            var added=addedScratch;added.Clear();var wanted=wantedScratch;wanted.Clear();
+            var cutRegions=cut.Regions;
+            for(int r=0;r<cutRegions.Length;r++){
+                var region=cutRegions[r];
+                if(live.ContainsKey(region)){continue;}
                 if(region.Topology.Vertices.Length!=verticesPerSlot){throw new InvalidDataException("Connected page does not match its source pool.");}
-                foreach(var connection in region.Connections){
-                if(connection.LocalIndex<0||connection.LocalIndex>=verticesPerSlot){throw new InvalidDataException("Connected page does not match its source pool.");}
-                var vertex=connection.Vertex;var key=(vertex.Id,vertex.Revision);
-                if(wanted.TryGetValue(key,out var other)&&!VirtualGeometrySharedVertexPool.Same(in other.Position,in vertex.Position)){throw new InvalidDataException("Conflicting canonical connection position.");}wanted[key]=vertex;
-            }}
-            foreach(var pair in wanted){
-                var requested=pair.Value;
-                if(entries.TryGetValue(pair.Key,out var entry)){if(!VirtualGeometrySharedVertexPool.Same(in entry.Vertex.Position,in requested.Position)){throw new InvalidDataException("A live canonical connection cannot be overwritten.");}}
-                else{needed++;}
+                added.Add(region);
+                var regionConnections=region.Connections;
+                for(int k=0;k<regionConnections.Length;k++){
+                    var connection=regionConnections[k];
+                    if(connection.LocalIndex<0||connection.LocalIndex>=verticesPerSlot){throw new InvalidDataException("Connected page does not match its source pool.");}
+                    var vertex=connection.Vertex;var key=(vertex.Id,vertex.Revision);
+                    if(wanted.TryGetValue(key,out var other)&&!VirtualGeometrySharedVertexPool.Same(in other.Position,in vertex.Position)){throw new InvalidDataException("Conflicting canonical connection position.");}wanted[key]=vertex;
+                }
+            }
+            int needed=0;
+            if(added.Count>0){
+                // 使い回す region の頂点は生きている(entries にある)ので、新しい頂点との食い違いもここで分かる。
+                foreach(var pair in wanted){
+                    var requested=pair.Value;
+                    if(entries.TryGetValue(pair.Key,out var entry)){if(!VirtualGeometrySharedVertexPool.Same(in entry.Vertex.Position,in requested.Position)){throw new InvalidDataException("A live canonical connection cannot be overwritten.");}}
+                    else{needed++;}
+                }
             }
             if(needed>free.Count+capacity-bySlot.Count){return null;}
-            var owned=new Entry[wanted.Count];int next=0;
-            foreach(var pair in wanted){
-                if(!entries.TryGetValue(pair.Key,out var entry)){
-                    int slot;
-                    if(free.Count>0){int last=free.Count-1;slot=free[last];free.RemoveAt(last);}else{slot=bySlot.Count;}
-                    entry=new Entry{Vertex=pair.Value,Slot=slot};entries.Add(pair.Key,entry);if(slot==bySlot.Count){bySlot.Add(entry);}else{bySlot[slot]=entry;}foreach(var frame in frames){frame.Add(entry);}
+            for(int a=0;a<added.Count;a++){
+                var region=added[a];var connections=region.Connections;
+                var bound=new Entry[connections.Length];var binding=new Binding{Region=region,Connections=connections,Entries=bound,Count=connections.Length};
+                long stamp=++ownerStamp;var owned=ownedScratch;owned.Clear();
+                for(int k=0;k<connections.Length;k++){
+                    var connection=connections[k];
+                    var key=(connection.Vertex.Id,connection.Vertex.Revision);
+                    if(!entries.TryGetValue(key,out var entry)){
+                        int slot;
+                        if(free.Count>0){int last=free.Count-1;slot=free[last];free.RemoveAt(last);}else{slot=bySlot.Count;}
+                        entry=new Entry{Vertex=wanted[key],Slot=slot};entries.Add(key,entry);if(slot==bySlot.Count){bySlot.Add(entry);}else{bySlot[slot]=entry;}foreach(var frame in frames){frame.Add(entry);}
+                    }
+                    bound[k]=entry;
+                    if(entry.OwnerStamp!=stamp){entry.OwnerStamp=stamp;entry.Owners++;owned.Add(entry);}
                 }
-                entry.Owners++;owned[next++]=entry;
+                binding.Owned=owned.ToArray();
+                live.Add(region,binding);
             }
-            var regions=new Dictionary<int,Binding>();
-            foreach(var region in cut.Regions){var binding=new Binding{Region=region};foreach(var vertex in region.Connections){binding.Connections.Add(vertex.LocalIndex,entries[(vertex.Vertex.Id,vertex.Vertex.Revision)]);binding.Overrides.Add(vertex.LocalIndex,vertex);}regions.Add(region.Group,binding);}
-            return new Lease(this,cut,owned,regions);
+            var regions=new Dictionary<int,Binding>(cutRegions.Length);
+            for(int r=0;r<cutRegions.Length;r++){var region=cutRegions[r];var binding=live[region];binding.Leases++;regions.Add(region.Group,binding);}
+            return new Lease(this,cut,regions);
+        }
+        // 公開が登録を手放す。最後の公開なら登録を捨て、誰も持たなくなった頂点を GPU の完了後に解放する。
+        private void Release(Binding binding){
+            if(--binding.Leases>0){return;}
+            live.Remove(binding.Region);
+            foreach(var entry in binding.Owned){if(--entry.Owners==0){entry.Retirement=submitted()+1;retiring.Add(entry);}}
         }
         internal Frame PrepareFrame(in L.Vector3 origin,Frame previous){
             if(previous!=null&&VirtualGeometrySharedVertexPool.Same(in previous.Origin,in origin)){return previous;}
@@ -149,28 +216,54 @@ namespace VirtualizedGeometry{
         internal void Apply(Lease lease,Func<int,int> slot,Func<int,VirtualGeometryPackedVertex[]> cpuVertices){
             foreach(var pair in lease.Regions){
                 int group=pair.Key;var binding=pair.Value;
-                if(applied.TryGetValue(group,out var prior)&&ReferenceEquals(prior.Region,binding.Region)){
-                    bool same=true;foreach(var connection in binding.Connections){if(!prior.Connections.TryGetValue(connection.Key,out var old)||!ReferenceEquals(old,connection.Value)){same=false;break;}}if(same){continue;}
-                }
+                if(applied.TryGetValue(group,out var prior)&&ReferenceEquals(prior.Source,binding)){continue;}
+                if(prior!=null&&ReferenceEquals(prior.Region,binding.Region)&&CoversSameEntries(prior,binding)){prior.Source=binding;continue;}
                 int target=slot(group);var payload=cpuVertices(group);if(target<0||payload==null){throw new InvalidOperationException("A published connected page lost its resident mesh.");}
                 for(int i=0;i<verticesPerSlot;i++){
                     var vertex=payload[i];int at=i*4;attributeScratch[at]=VirtualGeometryVertexCompression.EncodeNormal(vertex.Normal);attributeScratch[at+1]=Word(vertex.UV.x);attributeScratch[at+2]=Word(vertex.UV.y);attributeScratch[at+3]=(uint)(target*verticesPerSlot+i);
                 }
-                // 別Cameraや未完了drawが使う追加の辺頂点を、別patternの公開で消さない。
-                var merged=new Binding{Region=binding.Region};
-                if(prior!=null){foreach(var item in prior.Connections){if(ReferenceEquals(bySlot[item.Value.Slot],item.Value)){merged.Connections[item.Key]=item.Value;merged.Overrides[item.Key]=prior.Overrides[item.Key];}}}
-                foreach(var item in binding.Connections){merged.Connections[item.Key]=item.Value;merged.Overrides[item.Key]=binding.Overrides[item.Key];}
-                foreach(var pairOverride in merged.Overrides){
-                    var connection=pairOverride.Value;int at=connection.LocalIndex*4;attributeScratch[at]=VirtualGeometryVertexCompression.EncodeNormal(connection.Normal);attributeScratch[at+1]=Word(connection.Uv.x);attributeScratch[at+2]=Word(connection.Uv.y);attributeScratch[at+3]=0x80000000u|(uint)merged.Connections[connection.LocalIndex].Slot;
+                // 別Cameraや未完了drawが使う追加の辺頂点を、別patternの公開で消さない(前の反映のうち、まだ生きている頂点に今回の接続を重ねる)。
+                var entriesNow=mergedEntries;var connectionsNow=mergedConnections;entriesNow.Clear();connectionsNow.Clear();
+                try{
+                    if(prior!=null){for(int k=0;k<prior.Count;k++){var item=prior.Entries[k];if(ReferenceEquals(bySlot[item.Slot],item)){MergeConnection(prior.Connections[k],item);}}}
+                    for(int k=0;k<binding.Count;k++){MergeConnection(binding.Connections[k],binding.Entries[k]);}
+                    for(int k=0;k<connectionsNow.Count;k++){
+                        var connection=connectionsNow[k];int at=connection.LocalIndex*4;attributeScratch[at]=VirtualGeometryVertexCompression.EncodeNormal(connection.Normal);attributeScratch[at+1]=Word(connection.Uv.x);attributeScratch[at+2]=Word(connection.Uv.y);attributeScratch[at+3]=0x80000000u|(uint)entriesNow[k].Slot;
+                    }
+                    attributes.SetData(attributeScratch,0,target*verticesPerSlot*4,verticesPerSlot*4);
+                    // 反映済みの合成登録は applied だけが持つので、前の物を同じ group へ上書きして配列を使い回す。
+                    var merged=prior??new Binding();merged.Region=binding.Region;merged.Source=binding;merged.Assign(entriesNow,connectionsNow);applied[group]=merged;
+                }finally{
+                    for(int k=0;k<connectionsNow.Count;k++){mergeIndex[connectionsNow[k].LocalIndex]=-1;}
                 }
-                attributes.SetData(attributeScratch,0,target*verticesPerSlot*4,verticesPerSlot*4);applied[group]=merged;
+            }
+        }
+        // 局所の頂点番号が同じなら後から入れた接続で置き換え、新しい番号なら末尾へ足す(合成の並びは作業用の List)。
+        private void MergeConnection(in VirtualGeometryVertexConnection connection,Entry entry){
+            int at=mergeIndex[connection.LocalIndex];
+            if(at<0){mergeIndex[connection.LocalIndex]=mergedEntries.Count;mergedEntries.Add(entry);mergedConnections.Add(connection);}
+            else{mergedEntries[at]=entry;mergedConnections[at]=connection;}
+        }
+        // 前の反映が、今回の登録の接続を全て同じ頂点で含んでいるか(含んでいれば反映し直さない)。
+        private bool CoversSameEntries(Binding prior,Binding binding){
+            var priorConnections=prior.Connections;int priorCount=prior.Count;
+            for(int k=0;k<priorCount;k++){mergeIndex[priorConnections[k].LocalIndex]=k;}
+            try{
+                var connections=binding.Connections;
+                for(int k=0;k<binding.Count;k++){
+                    int at=mergeIndex[connections[k].LocalIndex];
+                    if(at<0||!ReferenceEquals(prior.Entries[at],binding.Entries[k])){return false;}
+                }
+                return true;
+            }finally{
+                for(int k=0;k<priorCount;k++){mergeIndex[priorConnections[k].LocalIndex]=-1;}
             }
         }
         internal void Invalidate(int group){applied.Remove(group);}
         internal bool Triangle(Lease lease,Frame frame,int group,int triangle,VirtualGeometryPackedVertex[] local,Vector3 high,Vector3 low,out VirtualGeometrySharedLocalTriangle value){
             value=default;if(lease==null||frame==null||local==null||!lease.Regions.TryGetValue(group,out var binding)||triangle<0||triangle>=binding.Region.TriangleIndices.Length/3){return false;}
             var indices=binding.Region.TriangleIndices;int at=triangle*3;uint a=indices[at],b=indices[at+1],c=indices[at+2];
-            Vector3 Point(uint index){if(binding.Connections.TryGetValue((int)index,out var canonical)){return frame.Position(canonical);}Vector3 p=local[index].Position;return new Vector3((p.x+low.x)+high.x,(p.y+low.y)+high.y,(p.z+low.z)+high.z);}
+            Vector3 Point(uint index){var canonical=binding.Find((int)index);if(canonical!=null){return frame.Position(canonical);}Vector3 p=local[index].Position;return new Vector3((p.x+low.x)+high.x,(p.y+low.y)+high.y,(p.z+low.z)+high.z);}
             var origin=frame.Origin;var canonicalTriangle=new VirtualGeometrySharedTriangle(lease.Generation,binding.Region.DetailLevel,a,b,c,origin,origin,origin);
             value=new VirtualGeometrySharedLocalTriangle(in canonicalTriangle,in origin,Point(a),Point(b),Point(c));return true;
         }
