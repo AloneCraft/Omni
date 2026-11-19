@@ -143,7 +143,11 @@ namespace Omni.Verification.Editor
                 {
                     Material[] materials = mesh.sharedMaterials.Select(material => material != null && material.HasProperty("_BaseColor")
                         ? CopySurfaceMaterial(material, lit: true) : LoadDefaultMaterial()).ToArray();
-                    scene.AddMesh(mesh, mesh.transform.position, mesh.transform.rotation, mesh.transform.lossyScale, materials);
+                    Vector3 position = mesh.transform.position;
+                    // 座標比較で、同一平面に重なる箱の上面の色が描画順に依存しないようにする。
+                    if (name == "Coordinates_NestedTransforms" && mesh.name == "Y軸回転Cube")
+                        position.y += 0.0625f;
+                    scene.AddMesh(mesh, position, mesh.transform.rotation, mesh.transform.lossyScale, materials);
                 }
                 paths.Add(scene.Save(name, title, guideEnglish, guideJapanese,
                     "Initial pose. CPU reference: geometry.", "開始時の配置。CPU の見本は形状。"));
