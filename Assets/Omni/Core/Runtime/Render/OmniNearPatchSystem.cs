@@ -188,28 +188,39 @@ namespace Omni
             return longest > longEdge;
         }
 
-        private static readonly HashSet<ulong> s_Warned = new();
+        private static bool s_MissingReported;
         private static float s_NextMissingCheck;
 
         /// <summary>
         /// Editor と開発用ビルドで、長い三角形を持つのに <see cref="OmniNearPatch"/> の無い物(実行時に大きくした物など)を探し、
-        /// 1 つにつき 1 回だけ警告します。重いので 2 秒に 1 回。
+        /// 見つけた物をまとめた警告を、起動してから 1 回だけ出します(同じ名前の物が何千個もあるデモで、物ごとに出して Console を埋めないため)。
+        /// 一度出したら探すのをやめます(以降に増えた物は警告しません)。探すのは重いので 2 秒に 1 回。
         /// </summary>
         private static void WarnMissing()
         {
-            if (!Debug.isDebugBuild && !Application.isEditor) return;
+            if (s_MissingReported || (!Debug.isDebugBuild && !Application.isEditor)) return;
             float now = Time.realtimeSinceStartup;
             if (now < s_NextMissingCheck) return;
             s_NextMissingCheck = now + 2f;
+            const int ListedNames = 5;
+            int count = 0;
+            MeshFilter first = null;
+            var names = new List<string>(ListedNames);
+            var listed = new HashSet<string>();
             foreach (MeshFilter filter in UnityEngine.Object.FindObjectsByType<MeshFilter>())
             {
                 if (filter == null || filter.GetComponent<OmniNearPatch>() != null || filter.GetComponentInParent<Omni.Logical.Transform>() == null) continue;
-                if (!NeedsPatch(filter) || !s_Warned.Add(EntityId.ToULong(filter.GetEntityId()))) continue;
-                Debug.LogWarning(Omni.Localization.OmniL10n.Tr(
-                    "{0} has triangles longer than 100 km but no OmniNearPatch, so near the camera they can be partly missing. " +
-                    "Add the OmniNearPatch component (or tick \"Near cut-out of long triangles\" in its Logical Transform).",
-                    filter.name), filter);
+                if (!NeedsPatch(filter)) continue;
+                count++;
+                first ??= filter;
+                if (names.Count < ListedNames && listed.Add(filter.name)) names.Add(filter.name);
             }
+            if (count == 0) return;
+            s_MissingReported = true;
+            Debug.LogWarning(Omni.Localization.OmniL10n.Tr(
+                "{0} objects have triangles longer than 100 km but no OmniNearPatch, so near the camera they can be partly missing (e.g. {1}). " +
+                "Add the OmniNearPatch component (or tick \"Near cut-out of long triangles\" in its Logical Transform). This is reported once.",
+                count, string.Join(", ", names)), first);
         }
 
         /// <summary>この Camera の視点で、すべての <see cref="OmniNearPatch"/> の Patch を作り直します。</summary>

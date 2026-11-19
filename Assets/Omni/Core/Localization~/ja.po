@@ -5295,8 +5295,8 @@ msgstr "OmniNearPatch(近傍切り出し)を付けます。100 km より長い�
 msgid "Added OmniNearPatch to {0}: it now has triangles longer than 100 km, whose parts near the camera are cut out (near cut-out) so they are not partly missing."
 msgstr "{0} に OmniNearPatch を付けました。100 km より長い三角形を持つようになったので、カメラの近くの部分を切り出して(近傍切り出し)一部が欠けないようにします。"
 
-msgid "{0} has triangles longer than 100 km but no OmniNearPatch, so near the camera they can be partly missing. Add the OmniNearPatch component (or tick \"Near cut-out of long triangles\" in its Logical Transform)."
-msgstr "{0} は 100 km より長い三角形を持ちますが OmniNearPatch がないので、カメラの近くで一部が欠けることがあります。OmniNearPatch を付けてください(Logical Transform の「近傍切り出し」にチェックを入れても付きます)。"
+msgid "{0} objects have triangles longer than 100 km but no OmniNearPatch, so near the camera they can be partly missing (e.g. {1}). Add the OmniNearPatch component (or tick \"Near cut-out of long triangles\" in its Logical Transform). This is reported once."
+msgstr "{0} 個の物が 100 km より長い三角形を持ちますが OmniNearPatch がないので、カメラの近くで一部が欠けることがあります(例: {1})。OmniNearPatch を付けてください(Logical Transform の「近傍切り出し」にチェックを入れても付きます)。この警告は 1 回だけ出します。"
 
 msgid "Rendering switch"
 msgstr "描画方式の切り替え"
