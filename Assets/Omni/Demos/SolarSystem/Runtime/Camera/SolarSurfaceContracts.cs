@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Omni.SolarSystem.Ephemeris;
 
@@ -41,6 +42,16 @@ namespace Omni.SolarSystem{
         IReadOnlyList<Double3> LandingSites(SolarBody body);
     }
 
+    /// <summary>
+    /// 地球の地面の高さを、既定の GEBCO08 の格子の代わりに作る供給元(デモ共通の地球 Demos/Shared/Earth の高さなど)。
+    /// SolarSystem は地球の中身を知らず、この取り決めだけを見る。<see cref="Create"/> は別スレッド(地表の事前準備)から呼ばれることがあるので、
+    /// 返す高さは複数のスレッドから読める(IThreadSafePlanetHeightProvider)こと。作れなければ null(既定の GEBCO08 に戻る)。
+    /// 別スレッドから呼ばれるので、GPU の計算(降りる場所の侵食)は使えない。Unity の API(メインスレッドだけ)も呼ばない。
+    /// </summary>
+    public interface ISolarEarthHeightFactory{
+        /// <summary>地球の高さを作る。radiusMeters は SolarSystem の地球の基準半径(m)。cancel が true になったら、作るのをやめて null を返す。</summary>
+        VirtualGeometry.World.IThreadSafePlanetHeightProvider Create(double radiusMeters,Func<bool> cancel);
+    }
     /// <summary>静的実mesh専用の三値。従来の安全上界を返すprobe boolは変更しない。</summary>
     public enum SolarMeshGroundStatus{Hit,Miss,Unavailable}
     public interface ISolarMeshSurfaceProbe{

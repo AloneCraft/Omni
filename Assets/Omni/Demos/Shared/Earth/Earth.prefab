@@ -1,0 +1,397 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &511650675031708799
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1760984350970847981}
+  - component: {fileID: 3174048784684416031}
+  - component: {fileID: 2061116006357918626}
+  m_Layer: 0
+  m_Name: GroundScatter
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1760984350970847981
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 511650675031708799}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1300335299895368635}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &3174048784684416031
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 511650675031708799}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
+  m_PositionX: 000000000000000000000000000000000000000000000000q
+  m_PositionY: 000000000000000000000000000000000000000000000000q
+  m_PositionZ: 000000000000000000000000000000000000000000000000q
+  m_RotationX: 00000000000000000000000000000000q
+  m_RotationY: 00000000000000000000000000000000q
+  m_RotationZ: 00000000000000000000000000000000q
+  m_RotationW: 00000000000000000000000000000040q
+  m_ScaleX: 000000000000000000000000010000000000000000000000q
+  m_ScaleY: 000000000000000000000000010000000000000000000000q
+  m_ScaleZ: 000000000000000000000000010000000000000000000000q
+--- !u!114 &2061116006357918626
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 511650675031708799}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 17c1ff4420501d64c8d36d8d33fe1ce5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Earth.Runtime::Omni.Earth.EarthGroundScatter
+  kind: 0
+  material: {fileID: 2100000, guid: d940e6e083ef1df4b8a39ae81a5ffad5, type: 2}
+  shadowMaterial: {fileID: 2100000, guid: b5977d1116424c144baf111f6054b52f, type: 2}
+  viewer: {fileID: 0}
+  surface: {fileID: 1444070383693230350}
+  forestSpecies: []
+  forestTemplate: {fileID: 0}
+--- !u!1 &2950442429048962500
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1807900419424705449}
+  - component: {fileID: 7584807589694205088}
+  - component: {fileID: 4021226785799805623}
+  m_Layer: 0
+  m_Name: TreeScatter
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1807900419424705449
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2950442429048962500}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1300335299895368635}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &7584807589694205088
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2950442429048962500}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
+  m_PositionX: 000000000000000000000000000000000000000000000000q
+  m_PositionY: 000000000000000000000000000000000000000000000000q
+  m_PositionZ: 000000000000000000000000000000000000000000000000q
+  m_RotationX: 00000000000000000000000000000000q
+  m_RotationY: 00000000000000000000000000000000q
+  m_RotationZ: 00000000000000000000000000000000q
+  m_RotationW: 00000000000000000000000000000040q
+  m_ScaleX: 000000000000000000000000010000000000000000000000q
+  m_ScaleY: 000000000000000000000000010000000000000000000000q
+  m_ScaleZ: 000000000000000000000000010000000000000000000000q
+--- !u!114 &4021226785799805623
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2950442429048962500}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 17c1ff4420501d64c8d36d8d33fe1ce5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Earth.Runtime::Omni.Earth.EarthGroundScatter
+  kind: 1
+  material: {fileID: 2100000, guid: 0b863ba4a611a0a43b73443f57ab68e4, type: 2}
+  shadowMaterial: {fileID: 2100000, guid: 158d55f81ba0b7d4892d8c7222149d78, type: 2}
+  viewer: {fileID: 0}
+  surface: {fileID: 1444070383693230350}
+  forestSpecies:
+  - {fileID: 11400000, guid: b4b859d7b85abbf4ba580d1b8f6cb1f0, type: 2}
+  - {fileID: 11400000, guid: a7bc332fad4ada946b5f97b0949a67d8, type: 2}
+  - {fileID: 11400000, guid: 8c489770f3d76544a90d0dca2cdbecd4, type: 2}
+  - {fileID: 11400000, guid: f0d71401807399a43b05bbfa724a86ab, type: 2}
+  - {fileID: 11400000, guid: 73a5c185615e480468797e23809abf75, type: 2}
+  forestTemplate: {fileID: 2100000, guid: 21472b1b3ecbeaf4696351716cdb364a, type: 2}
+--- !u!1 &3237629450824559109
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3969287289529581109}
+  - component: {fileID: 2964730728230071360}
+  - component: {fileID: 3186275801792412880}
+  m_Layer: 0
+  m_Name: FarTreeScatter
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3969287289529581109
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3237629450824559109}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1300335299895368635}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2964730728230071360
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3237629450824559109}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
+  m_PositionX: 000000000000000000000000000000000000000000000000q
+  m_PositionY: 000000000000000000000000000000000000000000000000q
+  m_PositionZ: 000000000000000000000000000000000000000000000000q
+  m_RotationX: 00000000000000000000000000000000q
+  m_RotationY: 00000000000000000000000000000000q
+  m_RotationZ: 00000000000000000000000000000000q
+  m_RotationW: 00000000000000000000000000000040q
+  m_ScaleX: 000000000000000000000000010000000000000000000000q
+  m_ScaleY: 000000000000000000000000010000000000000000000000q
+  m_ScaleZ: 000000000000000000000000010000000000000000000000q
+--- !u!114 &3186275801792412880
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3237629450824559109}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 17c1ff4420501d64c8d36d8d33fe1ce5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Earth.Runtime::Omni.Earth.EarthGroundScatter
+  kind: 2
+  material: {fileID: 2100000, guid: a082958d9b1e0cc4a940cb17142b7d67, type: 2}
+  shadowMaterial: {fileID: 0}
+  viewer: {fileID: 0}
+  surface: {fileID: 1444070383693230350}
+  forestSpecies:
+  - {fileID: 11400000, guid: b4b859d7b85abbf4ba580d1b8f6cb1f0, type: 2}
+  - {fileID: 11400000, guid: a7bc332fad4ada946b5f97b0949a67d8, type: 2}
+  - {fileID: 11400000, guid: 8c489770f3d76544a90d0dca2cdbecd4, type: 2}
+  - {fileID: 11400000, guid: f0d71401807399a43b05bbfa724a86ab, type: 2}
+  - {fileID: 11400000, guid: 73a5c185615e480468797e23809abf75, type: 2}
+  forestTemplate: {fileID: 0}
+--- !u!1 &4367312191653412880
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1300335299895368635}
+  - component: {fileID: 3830680632496453000}
+  - component: {fileID: 319632280117033768}
+  - component: {fileID: 8949875468373538154}
+  - component: {fileID: 1444070383693230350}
+  - component: {fileID: 3754395536328225109}
+  m_Layer: 0
+  m_Name: Earth
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1300335299895368635
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4367312191653412880}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1760984350970847981}
+  - {fileID: 1807900419424705449}
+  - {fileID: 3969287289529581109}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &3830680632496453000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4367312191653412880}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b163ecd84b6c1c43ae1642702e524da, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Radial.Runtime::Omni.Logical.Transform
+  m_PositionX: 000000000000000000000000000000000000000000000000q
+  m_PositionY: 000000000000000000000000000000000000000000000000q
+  m_PositionZ: 000000000000000000000000000000000000000000000000q
+  m_RotationX: 00000000000000000000000000000000q
+  m_RotationY: 00000000000000000000000000000000q
+  m_RotationZ: 00000000000000000000000000000000q
+  m_RotationW: 00000000000000000000000000000040q
+  m_ScaleX: 000000000000000000000000010000000000000000000000q
+  m_ScaleY: 000000000000000000000000010000000000000000000000q
+  m_ScaleZ: 000000000000000000000000010000000000000000000000q
+--- !u!114 &319632280117033768
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4367312191653412880}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2ae0abdc7f2288346b14452484a7961f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.VirtualGeometry.Runtime::VirtualGeometry.Omni.OmniPlanetPlacement
+--- !u!114 &8949875468373538154
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4367312191653412880}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a0d179c711cdf164387526e6c835bfd9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.VirtualGeometry.Runtime::VirtualizedGeometry.VirtualGeometryGeometryRenderer
+--- !u!114 &1444070383693230350
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4367312191653412880}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a00cbbb8fdfb2f54e98b3f2b5058f918, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Earth.Runtime::Omni.Earth.EarthSurfaceSetup
+  baseHeight: {fileID: 4900000, guid: 4709dcdeac2701112cf4c4ca40e6721b, type: 3}
+  heightWidth: 2880
+  heightRows: 1440
+  material: {fileID: 2100000, guid: dd23950be1d316f418da5f5fd5907387, type: 2}
+  regionCoarse: {fileID: 4900000, guid: 83abf635cfbbd17498f67176e6f9201b, type: 3}
+  regionFine: {fileID: 4900000, guid: eae7d86a8c676914a8d69c064769d35d, type: 3}
+  regionLakes: {fileID: 4900000, guid: f2839f8ae93733d44a2727c64f7ff8b9, type: 3}
+  regionRivers: {fileID: 4900000, guid: 277571973ff39da46a92ae3780d498fb, type: 3}
+  erosionShader: {fileID: 7200000, guid: 6e2a710774803e14ab5ce948df2751c9, type: 3}
+  erosion:
+    CenterLatitude: 46.4
+    CenterLongitude: 9.9
+    CellMeters: 4
+    Points: 3073
+    CoarseRatio: 4
+    CoarseIterations: 800
+    FineIterations: 250
+    ThermalEvery: 2
+    Dt: 0.05
+    Rain: 0.02
+    Gravity: 9.81
+    Capacity: 0.05
+    Dissolve: 0.3
+    Hardness: 0.3
+    Deposit: 0.3
+    Evaporation: 0.5
+    MinimumTilt: 0.05
+    DepthReference: 0.01
+    TalusDegrees: 35
+    ThermalRate: 0.5
+    CreepRate: 0.01
+    WeatherDegrees: 50
+    WeatherRate: 0.02
+    SeedAmplitude: 0.15
+    Seed: 1163022148
+    FeatherMeters: 1000
+  usage: 1
+  viewer: {fileID: 0}
+--- !u!114 &3754395536328225109
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4367312191653412880}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: eb2205ca16cb4df4aacae871ea751280, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Omni.Earth.Runtime::Omni.Earth.EarthSkyRenderer
+  skyShader: {fileID: 4800000, guid: b6a28697de7734240ace6c408c734405, type: 3}
+  lutShader: {fileID: 4800000, guid: 197d26c416f05d346a2129fda7d7f2b5, type: 3}
+  sun: {fileID: 0}
+  sunIrradiance: 4.08
+  atmosphereHeightKm: 100
+  multiScatteringAlbedo: 0.3
+  analyticGroundDistanceKm: 20
+  atmosphereVisible: 1
+  cloudMap: {fileID: 2800000, guid: d9e45beecd27d4635f09a5b30f37d059, type: 3}
+  cloudNoise: {fileID: 11700000, guid: 33d5ce3a4e0fa7345a4bb2f873779dac, type: 2}
+  cloudMode: 3
+  cloudDensity: 1
+  valleyHaze: 1
+  valleyHazePerKm: 0.1
+  valleyHazeBaseKm: 1.9
+  valleyHazeScaleKm: 0.6

@@ -109,19 +109,24 @@ namespace Omni.Earth.Tests{
             long key=KeyNear(46.5,9.5);
             EarthGroundScatterModel.MeshData data=model.BuildTile(key,out EarthGroundScatterModel.Frame frame);
             Assert.That(data.RockCount,Is.GreaterThan(0));
-            Assert.That(data.Positions.Count,Is.EqualTo(data.Indices.Count));
+            // 岩の頂点(三角形ごとに 3 つ)と、影の四角形の頂点(1 つに 4 つ、三角形 2 つ)
+            Assert.That(data.Positions.Count,Is.EqualTo(data.Indices.Count+data.ShadowIndices.Count/6*4));
+            Assert.That(data.ShadowIndices.Count,Is.GreaterThan(0),"大きな岩は影を落とす");
             Assert.That(data.Normals.Count,Is.EqualTo(data.Positions.Count));
             Assert.That(data.Rock.Count,Is.EqualTo(data.Positions.Count));
             var volumes=new Dictionary<Vector4,double>();
             for(int i=0;i<data.Indices.Count;i+=3){
-                Vector3 a=data.Positions[i],b=data.Positions[i+1],c=data.Positions[i+2];
-                Vector4 rock=data.Rock[i];
+                Vector3 a=data.Positions[data.Indices[i]],b=data.Positions[data.Indices[i+1]],c=data.Positions[data.Indices[i+2]];
+                Vector4 rock=data.Rock[data.Indices[i]];
                 Vector3 foot=new Vector3(rock.x,rock.y,rock.z);
-                // 面の法線は、三角形の巻き方(Unity の表)と同じ向き
+                // 頂点の法線は、三角形の巻き方(Unity の表)の向きから 25 度以内(なめらかな所は周りの面の平均、角は面の向き)で、長さ 1
                 Vector3 cross=Vector3.Cross(b-a,c-a).normalized;
-                Assert.That(Vector3.Dot(cross,data.Normals[i]),Is.GreaterThan(0.999f));
-                // 頂点は岩の大きさの中(足元からの距離は半径の 1.3 倍以内: ゆらし 1.07 倍 + 沈める 0.18 倍)
-                Assert.That((a-foot).magnitude,Is.LessThan(rock.w*1.3f+1e-3f));
+                for(int j=0;j<3;j++){
+                    Assert.That(Vector3.Dot(cross,data.Normals[data.Indices[i+j]]),Is.GreaterThan(0.9f));
+                    Assert.That(data.Normals[data.Indices[i+j]].magnitude,Is.EqualTo(1f).Within(1e-4f));
+                }
+                // 頂点は岩の大きさの中(足元からの距離は半径の 1.6 倍以内: 膨らみとゆらし 1.19 倍 + 沈める 0.4 倍)
+                Assert.That((a-foot).magnitude,Is.LessThan(rock.w*1.6f+1e-3f));
                 Assert.That(float.IsFinite(a.x)&&float.IsFinite(a.y)&&float.IsFinite(a.z),Is.True);
                 // 岩ごとの符号付きの体積(足元を原点に)。閉じた形の面が全部外を向いていれば正。
                 Vector3 pa=a-foot,pb=b-foot,pc=c-foot;

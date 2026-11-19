@@ -1390,6 +1390,105 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            // 地球の撮影(Demos/Shared/Earth)。
+            // capture-earth-erosion:<出力フォルダー>[|名前=値;...] は降りる場所の浸食を計算して陰影図などを書く(Scene は変えない。終わるまで待つ)。
+            // capture-earth:<出力フォルダー>|<姿勢>|<太陽>|<雲>|<play 0/1> は Earth.unity を開いて撮る(すぐ返る。終わりは report.txt の exit= の行)。
+            const string earthErosionPrefix = "capture-earth-erosion:";
+            const string earthCapturePrefix = "capture-earth:";
+            if (command.StartsWith(earthErosionPrefix, StringComparison.Ordinal) || command.StartsWith(earthCapturePrefix, StringComparison.Ordinal))
+            {
+                bool erosion = command.StartsWith(earthErosionPrefix, StringComparison.Ordinal);
+                string[] earthArgs = command.Substring(erosion ? earthErosionPrefix.Length : earthCapturePrefix.Length).Split('|');
+                System.Type earthType = System.Type.GetType(
+                    erosion ? "Omni.Earth.Editor.EarthErosionCapture, Omni.Earth.Editor" : "Omni.Earth.Editor.EarthCapture, Omni.Earth.Editor");
+                try
+                {
+                    object earthReport = erosion
+                        ? earthType.GetMethod("CaptureInEditor").Invoke(null, new object[] { earthArgs[0], earthArgs.Length > 1 ? earthArgs[1] : string.Empty })
+                        : earthType.GetMethod("StartInEditor").Invoke(null, new object[] {
+                            earthArgs[0], earthArgs.Length > 1 ? earthArgs[1] : string.Empty, earthArgs.Length > 2 ? earthArgs[2] : string.Empty,
+                            earthArgs.Length > 3 ? earthArgs[3] : string.Empty, earthArgs.Length > 4 && earthArgs[4] == "1" });
+                    WriteResponse(id, true, (erosion ? "capture-earth-erosion: " : "capture-earth: ") + earthReport);
+                }
+                catch (System.Exception error)
+                {
+                    WriteResponse(id, false, (error.InnerException ?? error).ToString());
+                }
+
+                return;
+            }
+
+            if (command == "wire-solarsystem-earth")
+            {
+                // SolarSystem の地球の高さを、デモ共通の地球(アルプスの実在の標高)にする資産の配線(SolarSharedEarthWiring.Wire)。
+                // SolarSystem.unity を開いて保存し、前に開いていた Scene を開き直す。保存していない Scene があれば始めない(Wire の中で調べる)。
+                System.Type wiring = System.Type.GetType("Omni.SolarSystem.Editor.SolarSharedEarthWiring, Omni.SolarSystem.Editor");
+                System.Reflection.MethodInfo wire = wiring?.GetMethod("Wire", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                if (wire == null)
+                {
+                    WriteResponse(id, false, "wire-solarsystem-earth: SolarSharedEarthWiring.Wire が見つかりません。");
+                    return;
+                }
+
+                try
+                {
+                    WriteResponse(id, true, "wire-solarsystem-earth: " + wire.Invoke(null, null));
+                }
+                catch (System.Exception error)
+                {
+                    WriteResponse(id, false, (error.InnerException ?? error).ToString());
+                }
+
+                return;
+            }
+
+            if (command == "build-earth-scene")
+            {
+                // 地球の Prefab と Earth.unity を作り直す(EarthSceneBuilder.Build)。Build は新しい Scene を開くので、
+                // 保存していない Scene があれば始めない。作り終えたら、前に開いていた Scene を開き直す。
+                for (int i = 0; i < SceneManager.sceneCount; i++)
+                {
+                    Scene loaded = SceneManager.GetSceneAt(i);
+                    if (loaded.isDirty)
+                    {
+                        WriteResponse(id, false, "build-earth-scene: 保存していない Scene があるので始めません: " + loaded.path);
+                        return;
+                    }
+                }
+                string[] previous = Enumerable.Range(0, SceneManager.sceneCount)
+                    .Select(i => SceneManager.GetSceneAt(i).path).Where(p => !string.IsNullOrEmpty(p)).ToArray();
+                System.Type earthBuilder = System.Type.GetType("Omni.Earth.Editor.EarthSceneBuilder, Omni.Earth.Editor");
+                System.Reflection.MethodInfo earthBuild = earthBuilder?.GetMethod(
+                    "Build", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                if (earthBuild == null)
+                {
+                    WriteResponse(id, false, "build-earth-scene: EarthSceneBuilder.Build が見つかりません。");
+                    return;
+                }
+
+                string earthResult;
+                bool earthOk;
+                try
+                {
+                    earthBuild.Invoke(null, null);
+                    earthOk = true;
+                    earthResult = "built Assets/Omni/Demos/Shared/Earth/Earth.prefab and Assets/Omni/Development/Earth/Earth.unity";
+                }
+                catch (System.Exception error)
+                {
+                    earthOk = false;
+                    earthResult = (error.InnerException ?? error).ToString();
+                }
+
+                for (int i = 0; i < previous.Length; i++)
+                {
+                    EditorSceneManager.OpenScene(previous[i], i == 0 ? OpenSceneMode.Single : OpenSceneMode.Additive);
+                }
+
+                WriteResponse(id, earthOk, earthResult + " (reopened " + string.Join(",", previous) + ")");
+                return;
+            }
+
             if (command == "build-parallax-measure-scene")
             {
                 // 視差の測定 Scene（Development/ParallaxMeasure/ParallaxMeasure.unity）を作る。開いている Scene は閉じない。

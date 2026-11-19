@@ -22,7 +22,7 @@ namespace Omni.SolarSystem.Surface{
     /// <summary>Hostはworkerか引継ぎ先の一方だけが所有する。main threadからは完了Taskだけを回収する。</summary>
     public sealed class SolarSurfacePrewarm{
         private sealed class Job{
-            public SolarSurfaceLoadConfiguration Config;public byte[] Earth;public volatile bool Cancel,Take,Ready;
+            public SolarSurfaceLoadConfiguration Config;public byte[] Earth;public ISolarEarthHeightFactory EarthFactory;public volatile bool Cancel,Take,Ready;
             public StreamKey[] Keys,ReadyKeys;public Task<SolarPreparedSurface> Task;
             public readonly System.Collections.Concurrent.ConcurrentQueue<SolarPrewarmEvent> Events=new System.Collections.Concurrent.ConcurrentQueue<SolarPrewarmEvent>();
             public void Event(string kind)=>this.Events.Enqueue(new SolarPrewarmEvent(kind,this.Config.Definition.Body));
@@ -36,6 +36,8 @@ namespace Omni.SolarSystem.Surface{
         public Action<string,long> Trace;
         public readonly System.Collections.Concurrent.ConcurrentQueue<SolarPrewarmEvent> Events=new System.Collections.Concurrent.ConcurrentQueue<SolarPrewarmEvent>();
         private void Event(string name){while(this.Events.Count>1024)this.Events.TryDequeue(out _);this.Trace?.Invoke(name,Stopwatch.GetTimestamp());}
+        /// <summary>地球の高さを GEBCO08 の格子の代わりに作る供給元(任意)。別スレッドから呼ぶ。</summary>
+        public ISolarEarthHeightFactory EarthFactory{get;set;}
         public void Request(SolarSurfaceLoadConfiguration config,byte[] earth=null){
             if(config==null){this.Cancel();return;}
             if(this.job!=null&&!this.job.Cancel&&this.job.Config.Identity==config.Identity)return;
@@ -56,7 +58,7 @@ namespace Omni.SolarSystem.Surface{
                 this.job=null;this.State=SolarPrewarmState.Cancelled;this.Event("cancelled");
             }
             if(this.job==null&&this.pending!=null){
-                var next=new Job{Config=this.pending,Earth=this.pendingEarth,Keys=BuildKeys(this.pending.Definition,this.pendingDirection)};
+                var next=new Job{Config=this.pending,Earth=this.pendingEarth,EarthFactory=this.EarthFactory,Keys=BuildKeys(this.pending.Definition,this.pendingDirection)};
                 this.pending=null;this.pendingEarth=null;this.pendingDirection=null;this.job=next;this.State=SolarPrewarmState.Preparing;this.Failure=null;
                 this.WorkerStartedAtTicks=Stopwatch.GetTimestamp();this.Event("worker-started");next.Task=Task.Run(()=>Run(next,this.factory));
             }
@@ -83,7 +85,12 @@ namespace Omni.SolarSystem.Surface{
                 job.Event("worker-started");
                 var d=job.Config.Definition;
                 if(d.LocalTerrain){
-                    if(d.Body==SolarBody.Earth){
+                    // デモ共通の地球の高さ(アルプスの実在の標高と浸食)。作れなければ(null)GEBCO08 の格子へ戻る。
+                    var shared=d.Body==SolarBody.Earth&&job.EarthFactory!=null?job.EarthFactory.Create(d.ReferenceRadiusMeters,()=>job.Cancel):null;
+                    if(job.Cancel)return null;
+                    if(shared!=null){
+                        result.Heights=shared;job.Earth=null;
+                    }else if(d.Body==SolarBody.Earth){
                         if(job.Earth==null||job.Earth.Length!=2880*1440*4)throw new InvalidOperationException("Earth height grid size mismatch");
                         var heights=new float[2880*1440];Buffer.BlockCopy(job.Earth,0,heights,0,job.Earth.Length);job.Earth=null;
                         for(int i=0;i<heights.Length;i++){if((i&4095)==0&&job.Cancel)return null;heights[i]=Math.Max(0,heights[i]);}

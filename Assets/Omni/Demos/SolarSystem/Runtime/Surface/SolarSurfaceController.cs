@@ -30,6 +30,22 @@ namespace Omni.SolarSystem.Surface{
         [SerializeField]private TextAsset m_EarthHeights;
         /// <summary>Sceneの地球標高を設定する。SolarSystemLiveCheckの準備処理が既存GEBCO08資産を配線する。</summary>
         public void ConfigureEarthHeights(TextAsset heights){this.m_EarthHeights=heights;}
+        /// <summary>デモ共通の地球の地域の標高(アルプス)の資産。設定されていれば、地球の高さに実在の標高を混ぜる(Demos/Shared/Earth の Data)。省略した資産は混ぜない。</summary>
+        [SerializeField]private TextAsset m_EarthRegionCoarse,m_EarthRegionFine,m_EarthRegionLakes,m_EarthRegionRivers;
+        public void ConfigureEarthRegion(TextAsset coarse,TextAsset fine,TextAsset lakes,TextAsset rivers){this.m_EarthRegionCoarse=coarse;this.m_EarthRegionFine=fine;this.m_EarthRegionLakes=lakes;this.m_EarthRegionRivers=rivers;this.m_EarthFactory=null;}
+        private ISolarEarthHeightFactory m_EarthFactory;
+        /// <summary>地球の高さを GEBCO08 の格子の代わりに作る供給元(デモ共通の地球の高さ)を設定する。null で既定の GEBCO08 に戻る。事前準備と局所セッションの両方で使う。</summary>
+        public void ConfigureEarthFactory(ISolarEarthHeightFactory factory){this.m_EarthFactory=factory;this.m_Prewarm.EarthFactory=factory;}
+        /// <summary>
+        /// 地球の高さの供給元(工場)を、まだ無く、地域の標高の資産が設定されていれば、資産から作る(メインスレッド。資産のバイトはここで読む)。
+        /// 事前準備(別スレッド)と局所セッションが、同じ工場を使う。資産が無い・標高が合わなければ null のまま(既定の GEBCO08)。
+        /// </summary>
+        private ISolarEarthHeightFactory EnsureEarthFactory(){
+            if(this.m_EarthFactory!=null||this.m_EarthRegionCoarse==null){return this.m_EarthFactory;}
+            ISolarEarthHeightFactory made=SolarSharedEarthHeights.Capture(this.m_EarthHeights,this.m_EarthRegionCoarse,this.m_EarthRegionFine,this.m_EarthRegionLakes,this.m_EarthRegionRivers);
+            if(made!=null){this.ConfigureEarthFactory(made);}
+            return this.m_EarthFactory;
+        }
 
 
 
@@ -364,6 +380,9 @@ namespace Omni.SolarSystem.Surface{
         private bool BeginLocalSession(SolarSurfaceDefinition definition){
             double radius=definition.ReferenceRadiusMeters;
             if(this.m_PreparedHeights!=null){this.m_Heights=this.m_PreparedHeights;this.m_PreparedHeights=null;}
+            else if(definition.Body==SolarBody.Earth&&this.EnsureEarthFactory()!=null&&(this.m_Heights=this.m_EarthFactory.Create(radius,()=>false))!=null){
+                // デモ共通の地球の高さ(アルプスの実在の標高)。事前準備を通らない開始では、ここ(メインスレッド)で作る。
+            }
             else if(definition.Body==SolarBody.Earth){
                 if(this.m_EarthHeights==null){throw new InvalidOperationException("Earth GEBCO08 height data is not configured");}
                 byte[] bytes=this.m_EarthHeights.bytes;

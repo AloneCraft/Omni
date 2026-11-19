@@ -67,6 +67,27 @@ Entityの標準選択輪郭を表示するには、Scene View上部の`Gizmos`�
 - ホバー用IDフレームの描画に失敗した場合は`Unavailable`を返し、輪郭を出しません（`Miss`と同一視しません）。
 - 同じ位置で深度が一致する重なり（LOD0／LOD1／LOD2など）では、ホバーとクリックが同じ兄弟Rendererを返すとは限りません。ラスタの深度同値をどちらが勝つかは投影の差に依存し、以前からの性質です。
 
+### クリックで選択輪郭（オレンジの枠線）が出る条件
+
+クリックしても輪郭が出ない理由は、次の2段のどちらかにあります（`OmniSelfCenteredRadialGpuPicker`と`OmniSelectionOutline`のコードから確認。2026-11-20）。
+
+1. **クリックで何も選べない**（Pickingが`Miss`または`Unavailable`）。候補のRendererが次のどれかに当たると、候補から外れます。コライダーは要りません。
+   - Rendererが無効、GameObjectが非アクティブ、Scene Viewで非表示、またはピッキング不可に設定されている。
+   - カメラのCulling Maskに、そのLayerが入っていない。
+   - Omniの描画経路（Radialの管理下、またはBRG所有）に載っていない（Warp除外のRenderer）。
+   - メッシュ（`MeshFilter`／`SkinnedMeshRenderer`のsharedMesh）か材質が無い。
+   - 論理座標での描画姿勢を解決できない（Logical Transform配下で値が不正、など）。
+   - 材質のシェーダーに選択用のパス（`ScenePickingPass`）が無い。
+2. **選べたのに輪郭が出ない**。輪郭は、選択したGameObjectと子の通常の`MeshFilter`のメッシュから作ります。次は輪郭を描きません。
+   - `MeshFilter`が無い物（`SkinnedMeshRenderer`、Rendererだけで描く物、BRGのインスタンスだけの物）。
+   - 頂点が2万を超えるメッシュ（`HighDensitySelectionOutline`が簡略メッシュで代わりに描く）。
+   - 文字ラベル（`SphereLabelBillboard`）。
+   - Entity Proxyなど、GameObjectではない選択（Unity標準の輪郭に任せる。Scene Viewの`Gizmos`メニューの`Selection Outline`をオンにする）。
+
+**実行時に作る物（地球の`GroundScatter`など）**: 動的に作ること自体は問題になりません。`MeshFilter`・`MeshRenderer`・材質があり、Omniの描画経路（`RadialBatchRendererRegistry`への登録）に載っていれば、クリックの対象です。ただし、区画は`HideFlags.DontSave`で、1フレームごとに作り直されることがあり、選んだ後に区画が消えると輪郭も消えます。木は`BRG`で描くため、材質の選択用パスがBRG側の複製にあるかが関係します。
+
+**未実装: 輪郭が出ない理由の表示。** 上の理由は、いまは診断ログ（`OmniInvariantMonitor`）に出るだけで、利用者の画面には何も出ません。クリックしても何も起きないと、利用者は原因を知る手段がありません。作るべき形: クリックが`Miss`／`Unavailable`、または輪郭が0本のとき、Scene Viewの隅に「選べません: （理由）」「輪郭を描けません: （理由）」を数秒出す。理由は、候補から外した数（`CandidateRejection`の内訳）と`PickFailureStage`を、上の一覧の言葉へ直す。実入力の回帰（`AGENTS.md`「ユーザー操作の回帰は直接API呼出しで代替しない」）で、クリックしてから理由が出ることを確かめる。まだ作っていない。
+
 透視パンは開始時の表面前方奥行きを使うため、同じ画面移動量でも遠い対象ほどLogical視点の空間移動量が大きくなります。正投影は開始時の投影サイズに従います。GUIポイントと描画ピクセルは開始時の`pixelsPerPoint`で相互変換し、各入力後の再描画で表面点とカーソルを1描画ピクセル以内に保つことを受入条件とします。
 
 ## RadialとStandard

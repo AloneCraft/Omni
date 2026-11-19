@@ -1,0 +1,335 @@
+// 降りる場所の周りの侵食(EarthErosionSimulator が起動のときに 1 回だけ使う)。
+// 水の流れは「管のモデル」(Mei, Decaudin, Hu 2007: Fast Hydraulic Erosion Simulation and Visualization on GPU)。
+// 各点は隣の 4 点と管でつながり、水面の高さの差で水が流れ、流れの速さと斜面の傾きで土を削って運び、遅くなった所へ置く。
+// 地面は「岩盤」と、その上の「崩れた石と土」(_Loose)の 2 層。高さ(_Terrain)は 2 つの和。
+// - 水は崩れた石を先に削り、岩盤は硬さの分だけ削りにくい。置いた土は崩れた石の層になる。
+// - 急な岩盤(崖)は少しずつ崩れて崩れた石になり(風化)、崩れた石は安息角より急な所から下へ崩れ落ちる。崖の下に石のたまり(崖錐)ができる。
+// 高さと水の深さは「点の間隔」を 1 とする単位(m ÷ 点の間隔)で持つ。傾きは単位なしになり、点の間隔が 16 m でも 4 m でも同じ値で動く。
+// 全ての計算は自分の点だけを書き(隣は読むだけ)、読む物と書く物を分けるので、同じ入力からは同じ結果になる。
+#pragma kernel Rain
+#pragma kernel Flux
+#pragma kernel Water
+#pragma kernel Erode
+#pragma kernel Transport
+#pragma kernel Thermal
+#pragma kernel Upsample
+#pragma kernel Clear
+
+// 地面の高さと崩れた石の厚さ(読む / 書く)。
+RWStructuredBuffer<float> _Terrain;
+RWStructuredBuffer<float> _TerrainOut;
+RWStructuredBuffer<float> _Loose;
+RWStructuredBuffer<float> _LooseOut;
+// 水の深さ、運ばれている土の量(読む / 書く)。
+RWStructuredBuffer<float> _Water;
+RWStructuredBuffer<float> _Sediment;
+RWStructuredBuffer<float> _SedimentOut;
+// 隣への水の流れ(x: 西、y: 東、z: 北、w: 南)。
+RWStructuredBuffer<float4> _Flux;
+// 水の速さ(x: 東向き、y: 南向き。点 / 秒)。
+RWStructuredBuffer<float2> _Velocity;
+// 流れた水の量の和(水の集まる所ほど大きい)。
+RWStructuredBuffer<float> _Flow;
+// 読むだけの入口(Erode・Transport。C# は _Sediment・_Velocity と同じバッファーを渡す)。
+// 書き込み可能の宣言は 1 つの計算で 8 個までしか使えないので、読むだけの所はこちらで読む。
+StructuredBuffer<float> _SedimentIn;
+StructuredBuffer<float2> _VelocityIn;
+// 粗い格子(Upsample の入力)。
+StructuredBuffer<float> _CoarseTerrain;
+StructuredBuffer<float> _CoarseLoose;
+StructuredBuffer<float> _CoarseFlow;
+
+int2 _Size;          // 点の数(x: 東西、y: 南北。行 0 が北)
+int2 _CoarseSize;
+int _Ratio;          // 細かい格子は粗い格子の何倍の細かさか(高さの単位の倍率も同じ)
+float _Dt;
+float _Rain;
+float _Gravity;
+float _Capacity;
+float _Dissolve;
+float _Hardness;     // 岩盤の削れやすさ(崩れた石を 1 とする)
+float _Deposit;
+float _Evaporation;
+float _MinimumTilt;
+float _DepthReference;
+float _Talus;        // 崩れた石の安息角の正接
+float _ThermalRate;
+float _Creep;        // 這い下がり: 1 回で上下左右の隣との差のこの割合を移す
+float _WeatherTilt;  // これより急な岩盤(傾きの正弦)は崩れる
+float _WeatherRate;
+float _SeedAmplitude;
+uint _Seed;
+
+int Index(int2 p)
+{
+    return p.y * _Size.x + p.x;
+}
+
+bool Inside(int2 p)
+{
+    return p.x >= 0 && p.y >= 0 && p.x < _Size.x && p.y < _Size.y;
+}
+
+int2 Clamp(int2 p)
+{
+    return clamp(p, int2(0, 0), _Size - 1);
+}
+
+// 作業用の値を 0 にする(地面の高さ以外)。
+[numthreads(8, 8, 1)]
+void Clear(uint3 id : SV_DispatchThreadID)
+{
+    int2 p = int2(id.xy);
+    if (!Inside(p)) return;
+    int i = Index(p);
+    _Water[i] = 0.0;
+    _Sediment[i] = 0.0;
+    _SedimentOut[i] = 0.0;
+    _Loose[i] = 0.0;
+    _LooseOut[i] = 0.0;
+    _Flow[i] = 0.0;
+    _Flux[i] = float4(0, 0, 0, 0);
+    _Velocity[i] = float2(0, 0);
+}
+
+[numthreads(8, 8, 1)]
+void Rain(uint3 id : SV_DispatchThreadID)
+{
+    int2 p = int2(id.xy);
+    if (!Inside(p)) return;
+    _Water[Index(p)] += _Rain * _Dt;
+}
+
+// 隣の点の水面の高さ。範囲の外は「地面の高さは自分と同じで、水は無い」とみなす(縁から水が流れ出る)。
+float Surface(int2 p, float selfTerrain)
+{
+    if (!Inside(p)) return selfTerrain;
+    int i = Index(p);
+    return _Terrain[i] + _Water[i];
+}
+
+[numthreads(8, 8, 1)]
+void Flux(uint3 id : SV_DispatchThreadID)
+{
+    int2 p = int2(id.xy);
+    if (!Inside(p)) return;
+    int i = Index(p);
+    float b = _Terrain[i];
+    float d = _Water[i];
+    float h = b + d;
+    float4 dh = float4(h - Surface(p + int2(-1, 0), b), h - Surface(p + int2(1, 0), b),
+                       h - Surface(p + int2(0, -1), b), h - Surface(p + int2(0, 1), b));
+    float4 f = max(0.0, _Flux[i] + _Dt * _Gravity * dh);
+    float total = f.x + f.y + f.z + f.w;
+    // 持っている水より多くは流さない
+    float k = total > 0.0 ? min(1.0, d / (total * _Dt)) : 0.0;
+    _Flux[i] = f * k;
+}
+
+float4 FluxAt(int2 p)
+{
+    return Inside(p) ? _Flux[Index(p)] : float4(0, 0, 0, 0);
+}
+
+[numthreads(8, 8, 1)]
+void Water(uint3 id : SV_DispatchThreadID)
+{
+    int2 p = int2(id.xy);
+    if (!Inside(p)) return;
+    int i = Index(p);
+    float4 f = _Flux[i];
+    float4 west = FluxAt(p + int2(-1, 0)), east = FluxAt(p + int2(1, 0));
+    float4 north = FluxAt(p + int2(0, -1)), south = FluxAt(p + int2(0, 1));
+    float inflow = west.y + east.x + north.w + south.z;
+    float outflow = f.x + f.y + f.z + f.w;
+    float d0 = _Water[i];
+    float d1 = max(0.0, d0 + _Dt * (inflow - outflow));
+    _Water[i] = d1;
+    float depth = max(0.5 * (d0 + d1), 1e-4);
+    float wx = 0.5 * (west.y - f.x + f.y - east.x);
+    float wy = 0.5 * (north.w - f.z + f.w - south.z);
+    float2 v = float2(wx, wy) / depth;
+    // 1 歩で 1 点より先へは運ばない(浅い所で速さが跳ねないように)
+    float speed = length(v);
+    float limit = 1.0 / _Dt;
+    _Velocity[i] = speed > limit ? v * (limit / speed) : v;
+}
+
+float TerrainAt(int2 p)
+{
+    return _Terrain[Index(Clamp(p))];
+}
+
+// 傾きの正弦(隣の点との差から)。
+float Sine(int2 p)
+{
+    float gx = 0.5 * (TerrainAt(p + int2(1, 0)) - TerrainAt(p + int2(-1, 0)));
+    float gy = 0.5 * (TerrainAt(p + int2(0, 1)) - TerrainAt(p + int2(0, -1)));
+    float g2 = gx * gx + gy * gy;
+    return sqrt(g2 / (1.0 + g2));
+}
+
+[numthreads(8, 8, 1)]
+void Erode(uint3 id : SV_DispatchThreadID)
+{
+    int2 p = int2(id.xy);
+    if (!Inside(p)) return;
+    int i = Index(p);
+    float b = _Terrain[i];
+    float loose = _Loose[i];
+    float sine = Sine(p);
+    float2 v = _VelocityIn[i];
+    float d = _Water[i];
+    float speed = length(v);
+    // 運べる土の量: 傾き × 速さ。水の膜がごく薄い所では弱める(乾いた所で速さの誤差から削らない)
+    float capacity = _Capacity * max(sine, _MinimumTilt) * speed * saturate(d / _DepthReference);
+    float s = _SedimentIn[i];
+    if (capacity > s)
+    {
+        // 崩れた石から先に削り、足りない分は岩盤を硬さの分だけ削る
+        float want = _Dissolve * (capacity - s) * _Dt;
+        float fromLoose = min(want, loose);
+        float fromRock = (want - fromLoose) * _Hardness;
+        loose -= fromLoose;
+        b -= fromLoose + fromRock;
+        s += fromLoose + fromRock;
+    }
+    else
+    {
+        float put = _Deposit * (s - capacity) * _Dt;
+        b += put;
+        loose += put;
+        s -= put;
+    }
+    // 急な岩盤の風化: 高さは変えずに、岩盤の一部を崩れた石にする
+    loose += _WeatherRate * _Dt * max(0.0, sine - _WeatherTilt);
+    _Flow[i] += d * speed * _Dt;
+    _TerrainOut[i] = b;
+    _LooseOut[i] = loose;
+    _SedimentOut[i] = s;
+}
+
+float SampleSediment(float2 q)
+{
+    q = clamp(q, 0.0, float2(_Size - 1));
+    int2 a = int2(floor(q));
+    int2 c = min(a + 1, _Size - 1);
+    float2 t = q - float2(a);
+    float s00 = _SedimentIn[Index(a)], s10 = _SedimentIn[Index(int2(c.x, a.y))];
+    float s01 = _SedimentIn[Index(int2(a.x, c.y))], s11 = _SedimentIn[Index(c)];
+    return lerp(lerp(s00, s10, t.x), lerp(s01, s11, t.x), t.y);
+}
+
+// 土を流れに乗せて運び(その点へ流れてくる元の位置の土を読む)、水を蒸発させる。
+[numthreads(8, 8, 1)]
+void Transport(uint3 id : SV_DispatchThreadID)
+{
+    int2 p = int2(id.xy);
+    if (!Inside(p)) return;
+    int i = Index(p);
+    _SedimentOut[i] = SampleSediment(float2(p) - _VelocityIn[i] * _Dt);
+    _Water[i] *= max(0.0, 1.0 - _Evaporation * _Dt);
+}
+
+// 崩れた石を、安息角より急な所から下へ崩す。隣の 8 点との組ごとに、差が安息角を超えた分の一部を高い方から低い方へ移す。
+// 移す量は、高い方の崩れた石の 1/8 まで(岩盤は崩さない)。組の両側が同じ値を計算するので、石の量は変わらない。
+[numthreads(8, 8, 1)]
+void Thermal(uint3 id : SV_DispatchThreadID)
+{
+    int2 p = int2(id.xy);
+    if (!Inside(p)) return;
+    int i = Index(p);
+    float b = _Terrain[i];
+    float looseHere = _Loose[i];
+    float change = 0.0;
+    [unroll]
+    for (int y = -1; y <= 1; y++)
+    {
+        [unroll]
+        for (int x = -1; x <= 1; x++)
+        {
+            if (x == 0 && y == 0) continue;
+            int2 q = p + int2(x, y);
+            if (!Inside(q)) continue;
+            int j = Index(q);
+            // 這い下がり(上下左右だけ。隣との差に比べた量で、安息角より緩くても動く)。点 1 つ分の幅の溝や縞をならす。
+            // 組の両側が同じ量を逆の向きに計算するので、高さの和は変わらない。崩れた石が足りなければ岩盤から削る(下で崩れた石は 0 で止める)。
+            if (x == 0 || y == 0)
+            {
+                change += _Creep * (_Terrain[j] - b);
+            }
+            float distance = (x != 0 && y != 0) ? 1.41421356 : 1.0;
+            float excess = abs(_Terrain[j] - b) - _Talus * distance;
+            if (excess <= 0.0) continue;
+            bool receive = _Terrain[j] > b;
+            float giverLoose = receive ? _Loose[j] : looseHere;
+            float amount = min(_ThermalRate * excess * 0.5, giverLoose) / 8.0;
+            change += receive ? amount : -amount;
+        }
+    }
+    _TerrainOut[i] = b + change;
+    _LooseOut[i] = max(0.0, looseHere + change);
+}
+
+uint Hash(uint x)
+{
+    x ^= x >> 16; x *= 0x7feb352du;
+    x ^= x >> 15; x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return x;
+}
+
+float Lattice(int2 c)
+{
+    return (Hash(Hash(uint(c.x) ^ _Seed) ^ (uint(c.y) * 0x9E3779B9u)) & 0xFFFFu) / 32767.5 - 1.0;
+}
+
+// 値のノイズ(1 点の大きさの格子を、なめらかにつなぐ)。
+float ValueNoise(float2 q)
+{
+    float2 f = floor(q);
+    float2 t = q - f;
+    t = t * t * (3.0 - 2.0 * t);
+    int2 c = int2(f);
+    return lerp(lerp(Lattice(c), Lattice(c + int2(1, 0)), t.x), lerp(Lattice(c + int2(0, 1)), Lattice(c + int2(1, 1)), t.x), t.y);
+}
+
+int CoarseIndex(int2 c)
+{
+    c = clamp(c, int2(0, 0), _CoarseSize - 1);
+    return c.y * _CoarseSize.x + c.x;
+}
+
+float4 CatmullRomWeights(float t)
+{
+    float t2 = t * t, t3 = t2 * t;
+    return float4(-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1.0, -1.5 * t3 + 2.0 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2);
+}
+
+// 粗い格子の結果を細かい格子へ広げる(高さは Catmull-Rom、崩れた石と流れは双一次)。細かい溝のきっかけになる小さな起伏(周期 2〜8 点)を足す。
+[numthreads(8, 8, 1)]
+void Upsample(uint3 id : SV_DispatchThreadID)
+{
+    int2 p = int2(id.xy);
+    if (!Inside(p)) return;
+    float2 q = float2(p) / float(_Ratio);
+    int2 a = int2(floor(q));
+    float2 t = q - float2(a);
+    float4 wx = CatmullRomWeights(t.x), wy = CatmullRomWeights(t.y);
+    float h = 0.0;
+    [unroll]
+    for (int j = 0; j < 4; j++)
+    {
+        float row = wx.x * _CoarseTerrain[CoarseIndex(a + int2(-1, j - 1))] + wx.y * _CoarseTerrain[CoarseIndex(a + int2(0, j - 1))]
+                  + wx.z * _CoarseTerrain[CoarseIndex(a + int2(1, j - 1))] + wx.w * _CoarseTerrain[CoarseIndex(a + int2(2, j - 1))];
+        h += wy[j] * row;
+    }
+    float2 fp = float2(p);
+    float seed = ValueNoise(fp / 8.0) + 0.5 * ValueNoise(fp / 4.0 + 37.0) + 0.25 * ValueNoise(fp / 2.0 + 91.0);
+    int i = Index(p);
+    _Terrain[i] = h * _Ratio + _SeedAmplitude * seed;
+    int i00 = CoarseIndex(a), i10 = CoarseIndex(a + int2(1, 0)), i01 = CoarseIndex(a + int2(0, 1)), i11 = CoarseIndex(a + int2(1, 1));
+    float loose = lerp(lerp(_CoarseLoose[i00], _CoarseLoose[i10], t.x), lerp(_CoarseLoose[i01], _CoarseLoose[i11], t.x), t.y);
+    _Loose[i] = loose * _Ratio;
+    _Flow[i] = lerp(lerp(_CoarseFlow[i00], _CoarseFlow[i10], t.x), lerp(_CoarseFlow[i01], _CoarseFlow[i11], t.x), t.y);
+}

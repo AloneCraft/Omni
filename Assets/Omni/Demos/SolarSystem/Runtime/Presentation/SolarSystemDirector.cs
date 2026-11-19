@@ -490,6 +490,9 @@ namespace Omni.SolarSystem{
             if(latitudeDegrees.HasValue&&longitudeDegrees.HasValue){
                 double lat=latitudeDegrees.Value*Math.PI/180,lon=longitudeDegrees.Value*Math.PI/180;
                 this.m_LandingDirection=new Double3(Math.Cos(lat)*Math.Cos(lon),Math.Sin(lat),Math.Cos(lat)*Math.Sin(lon));
+            }else if(body==SolarBody.Earth&&this.TryEarthLandingSite(toWorld,out Double3 bernina)){
+                // 地球は、地点を指定しなければ、デモ共通の地球の降りる場所(アルプスのベルニナの谷の森)へ降りる。その時刻に昼のときだけ。
+                this.m_LandingDirection=bernina;
             }else{
                 Double3 sunLocal=toWorld.Transposed*(-SolarSystemMath.Read(this.Position(body))).Normalized;
                 Double3 ideal=DaysideDirection(sunLocal,toWorld.Transposed*offset);
@@ -518,6 +521,20 @@ namespace Omni.SolarSystem{
             this.m_LandingPlayback=new SolarSurfacePathPlayback(path,body,LandingClipId,this.m_CameraController,this,this.PathDirector,this,this.AdvanceLandingWithoutMotion);
             this.m_LandingStart=UnityEngine.Time.realtimeSinceStartupAsDouble;
             this.UpdateLight(1);
+        }
+
+        /// <summary>地球の降りる場所(ベルニナの谷の森。デモ共通の地球 Demos/Shared/Earth の飛行の終わり)の緯度・経度(度)。</summary>
+        public const double EarthLandingLatitudeDegrees=46.488,EarthLandingLongitudeDegrees=9.905;
+        /// <summary>その場所の太陽高度(度)がこれ以上のときだけ、地球の既定の着陸地点にする(夜や日の出の暗い所へは降りない)。</summary>
+        public const double EarthLandingMinimumSunElevationDegrees=8;
+
+        /// <summary>地球の降りる場所へ降りてよいか(その時刻に太陽高度が <see cref="EarthLandingMinimumSunElevationDegrees"/> 以上)。よければその方向(天体固定座標)。</summary>
+        private bool TryEarthLandingSite(Matrix3 toWorld,out Double3 direction){
+            double lat=EarthLandingLatitudeDegrees*Math.PI/180,lon=EarthLandingLongitudeDegrees*Math.PI/180;
+            direction=new Double3(Math.Cos(lat)*Math.Cos(lon),Math.Sin(lat),Math.Cos(lat)*Math.Sin(lon));
+            Double3 sunLocal=toWorld.Transposed*(-SolarSystemMath.Read(this.Position(SolarBody.Earth))).Normalized;
+            double elevation=Math.Asin(Math.Clamp(Double3.Dot(direction,sunLocal),-1,1))*180/Math.PI;
+            return elevation>=EarthLandingMinimumSunElevationDegrees;
         }
 
         /// <summary>天体固定座標の太陽の向き sunLocal から、太陽高度が約 25° の地点（カメラのいる側 near へ寄せる）の方向。</summary>

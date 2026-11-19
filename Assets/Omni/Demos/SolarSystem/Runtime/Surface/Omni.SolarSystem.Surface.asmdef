@@ -7,6 +7,7 @@
         "Omni.SolarSystem.Ephemeris",
         "Radial.Runtime",
         "Omni.Demos.Bodies",
+        "Omni.Earth.Runtime",
         "Omni.VirtualGeometry.Runtime",
         "Omni.VirtualGeometry.Streaming",
         "Omni.Streaming.Core",

@@ -20,6 +20,8 @@ namespace Omni.SolarSystem.Surface{
             var config=SolarSurfaceStreaming.CaptureLocal(definition,this.PrewarmCacheRoot);
             if(config==null){this.CancelPrewarm();return;}
             if(this.m_PrewarmConfiguration?.Identity==config.Identity&&this.m_Prewarm.State!=SolarPrewarmState.Cancelled&&this.m_Prewarm.State!=SolarPrewarmState.Failed)return;
+            // 地球は、デモ共通の高さの供給元があれば、事前準備(別スレッド)もそれを使う(資産のバイトはここで読み済み)
+            if(definition.Body==SolarBody.Earth){this.EnsureEarthFactory();}
             byte[] earth=definition.Body==SolarBody.Earth&&definition.LocalTerrain?this.m_EarthHeights?.bytes:null;
             this.m_PrewarmConfiguration=config;this.m_Prewarm.Request(config,earth);
         }

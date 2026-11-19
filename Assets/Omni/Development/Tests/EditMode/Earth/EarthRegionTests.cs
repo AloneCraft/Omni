@@ -194,6 +194,28 @@ namespace Omni.Earth.Tests{
             foreach(UnityEngine.Vector3 p in data.Positions){Assert.That(float.IsFinite(p.x)&&float.IsFinite(p.y)&&float.IsFinite(p.z),Is.True);}
         }
 
+        // 降りる場所の侵食の高さ(EarthErodedHeightProvider)で包んでも、森は地域の高さで決まる(範囲の外は包む前と同じ木)。
+        // 包んだ型を見分けずに森の濃さを 0 にし、地球の全部で森が消えたことがある(R2、2026-11-20 に Play の撮影で確認)。
+        [Test]
+        public void Trees_StillGrow_WhenTheRegionIsWrappedByErosion(){
+            EarthRegionalHeightProvider regional=Regional(out _,1200);
+            var settings=new EarthErosionSettings{Points=129,CellMeters=4,CoarseRatio=4,FeatherMeters=100};
+            int n=settings.Points;
+            var patch=new EarthErosionPatch(settings,new float[n*n],new float[n*n],new float[n*n]);
+            var plain=new EarthGroundScatterModel(regional,EarthDefinition.RadiusMeters,EarthGroundScatterModel.DefaultSeed,EarthScatterKind.Trees);
+            var wrapped=new EarthGroundScatterModel(new EarthErodedHeightProvider(regional,patch),EarthDefinition.RadiusMeters,EarthGroundScatterModel.DefaultSeed,EarthScatterKind.Trees);
+            int plainCount=0,wrappedCount=0;
+            for(int i=0;i<30;i++){
+                // 侵食の範囲(46.40°N 9.90°E の周り 512 m)の外
+                EarthDefinition.Direction(46.4+i*0.007,9.4+i*0.009,out double x,out double y,out double z);
+                long key=EarthGroundScatterModel.KeyAt(x,y,z);
+                plainCount+=plain.Trees(key).Count;
+                wrappedCount+=wrapped.Trees(key).Count;
+            }
+            Assert.That(plainCount,Is.GreaterThan(0));
+            Assert.That(wrappedCount,Is.EqualTo(plainCount));
+        }
+
         // 遠くの木は、近くの木と同じ場所・同じ高さの木(段が替わっても、景色が同じ場所として続く)。形は木の絵の四角形 1 つ(4 頂点)で、
         // 近くの森の木と同じ種類・種・大きさ・向き(EarthForestLibrary.Pick)の絵を指す。
         [Test]

@@ -155,6 +155,20 @@ NASA Eyes on the Solar System のように、天体を選んで飛び、ホイ�
 - **検証**: EditMode(`SolarSurfaceTests`)と、batch の Play 確認(`SolarSystemSurfacePlayCheck`: 月を 12R から地上 2 m まで 10 段階と着陸。結果は `TestResults/SolarSystem/surface-play*/`)。保存した Scene の RadialCamera が有効であること(`DemoSceneRadialCameraTests`。無効だと遠方が Camera の far で切られ何も描かれない。fbdd4d21 の正規化で 5 シーンが無効になっていた)。
 - **Playerの受入導線**: Windows(D3D12・PC High)とWebGPU(Chrome・Mobile High)は別々に記録する。既存Editorのビルド入口で成果物をまとめて作り、反復ごとにビルドする旧通しスクリプトを通常確認に使わない。`Invoke-SolarSurfaceBrowser.mjs` はローカル・外部chunk・実形状を分け、`Invoke-SolarMeshWindows.mjs` は実形状の10段階と2m着陸、`Invoke-SolarSystemPlayer.mjs --modes stress` は100対象と再訪・所有資源を検査する。これらのwrapperはビルドしない。Farの対象画素は同Camera・同frameの対象あり／なし差分と投影円板を照合し、暗い色を明るさだけで未描画と判定しない。非同期読み戻し寿命と画素中心は `SolarSystemCaptureReadback.md` に従う。packをPlayer本体に埋め込まず、旧Range取得とmanifestのHTTP200 chunk配信を区別する。保存済みの古いビルド結果を新source全体の合格に拡張しない。最新の代表ケース・全体確認・未実行／Unavailableは統合台帳と各runの結果に記録する。重い処理は直列で実行し、起動前80%未満・処理中90%未満のメモリ条件を守る。
 
+## 地球の地表（デモ共通の地球の高さ、2026-11-20）
+
+地球を選んで「地表へ」（`BeginLanding(Earth)`）を選ぶと、地球の地面の高さが、GEBCO08 の格子（約 14 km）だけでなく、デモ共通の地球（`Demos/Shared/Earth`、`EarthDesign.md`）の高さになる。アルプス（北緯 45〜48・東経 6〜12）の中は実在の標高（90 m と 30 m の格子と、湖と川）で、格子より短い起伏を手続きで足す。降りる場所は、地点を指定しなければ、ベルニナの谷の森（北緯 46.488・東経 9.905）。その時刻に太陽高度が 8 度以上のときだけで、夜なら今までの昼側の地点（太陽高度 25 度）。
+
+- **差し込み口**: `ISolarEarthHeightFactory`（`Runtime/Camera/SolarSurfaceContracts.cs`）。`SolarSurfaceController` は地球の中身を知らず、この取り決めだけを見る。実装は `SolarSharedEarthHeights`（`Runtime/Surface`、`Omni.Earth.Runtime` を参照）。事前準備（別スレッド）と、事前準備を通らない開始（メインスレッド）の両方で、GEBCO08 の格子の代わりにこれを使う。資産（標高 4 つ）が Scene に渡っていない・標高が合わない・半径が地球の定義と違うときは、今までの GEBCO08 のまま。
+- **資産の配線**: `SolarSurfaceController.ConfigureEarthRegion`。`SolarSystem.unity` への配線は、開いている Editor で `wire-solarsystem-earth`（`Tools/Invoke-OmniOpenEditorCommand.ps1`）、batchmode で `-executeMethod Omni.SolarSystem.Editor.SolarSharedEarthWiring.WireCommandLine`。Scene の変更は資産 4 つの参照だけ（保存し直したとき、使われていない古い項目 `maximumDrawSlots` の行が消える。意味は変わらない）。
+- **座標**: SolarSystem の天体固定座標（X が本初子午線、Y が北極、Z が東経 90 度）と、地球の高さの座標（緯度 = asin(y)、経度 = atan2(z, x)）は同じ決まり。変換は要らない。
+- **入っていない物**（今回の範囲外。別の仕事）:
+  - 降りる場所の周りの侵食（GPU の計算。別スレッドの事前準備から呼べない）。溝と尾根の形は、侵食前の実在の標高 + 手続きの起伏。
+  - 地表の岩・森の木（`GroundScatter`。BRG の登録と、カメラ・太陽の口が要る）。
+  - 地球の地表のシェーダー（雪・岩肌・霞・大気・雲）。材質は SolarSystem の `SolarTerrainLit`（衛星画像の色）のまま。大気・雲・日食の影は、SolarSystem の今の表現。
+- **確かめたこと**（開いている Editor、EditMode）: SolarSystem の地表の試験 42 件、着陸の外形 2 件、近づく 8 件、地球の試験 77 件（工場が実際の資産でアルプスの実在の標高を返すこと、半径違いと取り消しで作らないことを含む）、層の決まり 6 件、Scene の配置 8 件がすべて合格。
+- **確かめていないこと**: SolarSystem を実際に再生して、地球へ降りた絵（画面のある Editor が開いていて、バッチの撮影が始められなかった。再生は前に固まった実績がある）。受入の撮影（Player・WebGPU）。事前準備を通る開始と通らない開始の見た目の一致。pack の検証（`SolarSurfaceStreaming.ValidateHeights`）は、地球のような局所地形（`LocalTerrain`）は `BeginLocalSession` の経路に入って通らない、とコードから読めた（実行しての確認はしていない）。
+
 ## 既知の制限
 
 - 月の級数と衛星の暦は Horizons の DE 暦への当てはめで、惑星摂動・衛星どうしの摂動の小さな項は含まない(誤差は上記、最大でもイアペトス 2.3 千 km・エンケラドス 0.9 千 km)。デモ全体の有効範囲は 1900〜2050 年(端で時間が止まる)。
