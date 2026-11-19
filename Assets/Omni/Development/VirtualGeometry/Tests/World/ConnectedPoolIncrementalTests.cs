@@ -103,6 +103,36 @@ namespace VirtualGeometry.World.Tests{
         }
 
         [Test]
+        public void AppliedConnectionsFollowOnlyTheirOwnGroupAfterAnotherGroupIsInvalidated(){
+            Create(4,1024);
+            var payload=new VirtualGeometryPackedVertex[VerticesPerSlot];
+            for(int i=0;i<payload.Length;i++){payload[i]=new VirtualGeometryPackedVertex(Vector3.zero,Vector3.up,Vector2.zero);}
+            // group 0 は局所の頂点 0〜4 を、group 1 は 10〜11 だけを共有の点へ結ぶ。
+            var first=pool.Acquire(Cut(Region(0,0,5)));
+            pool.Apply(first,group=>group,group=>payload);
+            pool.Invalidate(0);
+            var second=pool.Acquire(Cut(RegionAt(1,100,10,2)));
+            pool.Apply(second,group=>group,group=>payload);
+            var words=new uint[4*VerticesPerSlot*4];attributes.GetData(words);
+            bool Linked(int slot,int index)=>(words[(slot*VerticesPerSlot+index)*4+3]&0x80000000u)!=0;
+            for(int i=0;i<VerticesPerSlot;i++){Assert.That(Linked(1,i),Is.EqualTo(i==10||i==11),"group 1 の頂点 "+i);}
+            // group 1 を手放して、group 0 を入れ直しても、group 1 の古い接続は出ない。
+            pool.Invalidate(1);
+            var third=pool.Acquire(Cut(RegionAt(0,200,3,1)));
+            pool.Apply(third,group=>group,group=>payload);
+            attributes.GetData(words);
+            for(int i=0;i<VerticesPerSlot;i++){Assert.That(Linked(0,i),Is.EqualTo(i==3),"group 0 の頂点 "+i);}
+            first.Dispose();second.Dispose();third.Dispose();pool.Collect(10);
+            Assert.That(pool.ResidentBoundaryVertices,Is.Zero);
+        }
+        // group の局所の頂点 localFirst から count 個を、共有の点 first + k へ結ぶ。
+        private static VirtualGeometryConnectedRegion RegionAt(int group,long first,int localFirst,int count){
+            var connections=new VirtualGeometryVertexConnection[count];
+            for(int k=0;k<count;k++){connections[k]=new VirtualGeometryVertexConnection(localFirst+k,Vertex(first+k,first+k),Vector3.up,Vector2.zero);}
+            return new VirtualGeometryConnectedRegion(group,Page(),Page(),connections,new uint[]{0,1,2},0);
+        }
+
+        [Test]
         public void ReplacingAFewRegionsOfALargeCutCostsFarLessThanTheFullCut(){
             const int regions=600,points=256;
             Create(regions+8,262144);

@@ -44,7 +44,7 @@ namespace Omni.Earth.Tests{
             var count=ProfilerRecorder.StartNew(ProfilerCategory.Memory,"GC Allocation In Frame Count");
             var bytes=ProfilerRecorder.StartNew(ProfilerCategory.Memory,"GC Allocated In Frame");
             Assert.That(count.Valid&&bytes.Valid,Is.True,"GC の計測器が使える");
-            var flight=UnityEngine.Object.FindFirstObjectByType<EarthFlight>();
+            var flight=UnityEngine.Object.FindAnyObjectByType<EarthFlight>();
             Assert.That(flight,Is.Not.Null,"Earth.unity に EarthFlight がある");
 
             // 起動(侵食の計算など)が終わって飛行が始まるまで待つ。その間の割り当ては別に数える。
@@ -92,7 +92,7 @@ namespace Omni.Earth.Tests{
             Scene scene=EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Additive);
             Assert.That(SceneManager.SetActiveScene(scene),Is.True);
             yield return new EnterPlayMode();
-            var flight=UnityEngine.Object.FindFirstObjectByType<EarthFlight>();
+            var flight=UnityEngine.Object.FindAnyObjectByType<EarthFlight>();
             Assert.That(flight,Is.Not.Null);
             double waitStart=Time.realtimeSinceStartupAsDouble;
             while(!flight.Playing&&Time.realtimeSinceStartupAsDouble-waitStart<StartTimeoutSeconds){yield return null;}

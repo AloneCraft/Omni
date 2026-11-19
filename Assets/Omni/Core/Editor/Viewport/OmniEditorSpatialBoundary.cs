@@ -264,6 +264,11 @@ namespace Omni.Editor.Viewport
                 "LockIcon-On", OmniL10n.Tr("Outside the ±10000m edit boundary. Editable in the Inspector."));
         private static GUIStyle s_MeterLabelStyle;
         private static readonly GUIContent MeterLabelContent = new GUIContent();
+        // 軸ラベルの文字と大きさは、同じ値なら毎フレーム作り直さない。降下中は格子の位置が毎フレーム動くが、ラベルの値は
+        // 同じ刻みの中で同じ集合を繰り返す(作り直すと、1 フレームに文字列の組み立てと GUIStyle.CalcSize で数千回確保した)。
+        private const int LabelCacheLimit = 512;
+        private static readonly Dictionary<Omni.Logical.Scalar, string> AxisLabelTexts = new Dictionary<Omni.Logical.Scalar, string>();
+        private static readonly Dictionary<string, Vector2> MeterLabelSizes = new Dictionary<string, Vector2>();
         private static Font s_GpuGridFont;
         private static int s_GpuGridFontSize = 12;
         private static Texture s_GpuGridFontTexture;
@@ -4837,8 +4842,18 @@ namespace Omni.Editor.Viewport
             {
                 alignment = TextAnchor.MiddleLeft,
             };
-            MeterLabelContent.text = text;
-            Vector2 size = s_MeterLabelStyle.CalcSize(MeterLabelContent);
+            if (!MeterLabelSizes.TryGetValue(text, out Vector2 size))
+            {
+                MeterLabelContent.text = text;
+                size = s_MeterLabelStyle.CalcSize(MeterLabelContent);
+                if (MeterLabelSizes.Count >= LabelCacheLimit)
+                {
+                    MeterLabelSizes.Clear();
+                }
+
+                MeterLabelSizes.Add(text, size);
+            }
+
             Rect labelRect = new Rect(position.x + 4.0f, position.y - (size.y * 0.5f), size.x, size.y);
             if (!guiRect.Overlaps(labelRect))
             {
@@ -4862,6 +4877,13 @@ namespace Omni.Editor.Viewport
             // GPU glyph化に失敗したので、この行はIMGUIで描きます。キャッシュ再生では
             // 再実行されないため、このフレームを完全キャッシュとして記録させません。
             s_GridLabelFellBackToImgui = true;
+            // 大きさをキャッシュから読んだ回は、内容がこの文字とは限らないので、ここで合わせる(同じ文字なら何もしない)。
+            // GUI.Label(Rect, string, ...) は呼ぶたびに GUIContent を作って確保するので、使い回す内容を渡す。
+            if (!string.Equals(MeterLabelContent.text, text, StringComparison.Ordinal))
+            {
+                MeterLabelContent.text = text;
+            }
+
             Color previous = s_MeterLabelStyle.normal.textColor;
             // glyph生成に失敗した場合は欠落を作らず、GUIを可視側へ倒します。
             Color visibleColor = s_UseGpuGrid ? color : GetOverlayColor(color, IsOccluded(labelRect.center, depth));
@@ -4875,12 +4897,12 @@ namespace Omni.Editor.Viewport
                         labelRect.y + LabelOutlineOffsets[i].y,
                         labelRect.width,
                         labelRect.height),
-                    text,
+                    MeterLabelContent,
                     s_MeterLabelStyle);
             }
 
             s_MeterLabelStyle.normal.textColor = visibleColor;
-            GUI.Label(labelRect, text, s_MeterLabelStyle);
+            GUI.Label(labelRect, MeterLabelContent, s_MeterLabelStyle);
             s_MeterLabelStyle.normal.textColor = previous;
             LabelRects.Add(labelRect);
         }
@@ -4938,7 +4960,19 @@ namespace Omni.Editor.Viewport
 
         private static string FormatAxisLabel(in Omni.Logical.Scalar value)
         {
-            return value.ToString();
+            if (AxisLabelTexts.TryGetValue(value, out string text))
+            {
+                return text;
+            }
+
+            if (AxisLabelTexts.Count >= LabelCacheLimit)
+            {
+                AxisLabelTexts.Clear();
+            }
+
+            text = value.ToString();
+            AxisLabelTexts.Add(value, text);
+            return text;
         }
         /// <summary>
         /// 論理座標を、Logical差分からRadialのfloat描画座標へ一方向に写像します。
