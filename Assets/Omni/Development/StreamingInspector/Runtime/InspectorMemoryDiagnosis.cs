@@ -31,7 +31,7 @@ namespace Omni.StreamingInspector{
             if(setup==null||!setup.Initialized){return;}
             if(this.startedAt<0f){
                 this.startedAt=Time.realtimeSinceStartup;this.nextSample=0f;
-                this.hud=FindFirstObjectByType<InspectorHud>();
+                this.hud=FindAnyObjectByType<InspectorHud>();
                 this.camera=Camera.main;
                 this.monitor=this.GetComponent<InvariantMonitor>();
                 this.driver=this.GetComponent<InterestDriver>();

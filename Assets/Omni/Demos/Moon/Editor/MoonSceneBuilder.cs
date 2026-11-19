@@ -31,13 +31,13 @@ namespace Omni.Moon.Editor{
         public const string SurfaceScenePath=Folder+"/OldMoon.unity";
         public const string ShaderPath=Folder+"/Shaders/MoonTerrain.vgshader";
         public const string MaterialPath=Folder+"/Materials/MoonTerrain.mat";
-        public const string SettingsPath=Folder+"/Configuration/MoonStreamingSettings.asset";
+        public const string SettingsPath="Assets/Omni/Demos/Shared/Moon/Configuration/MoonStreamingSettings.asset";
         public const string PanelPath=Folder+"/Configuration/MoonPanel.asset";
         public const string ThemePath="Assets/Omni/Core/Runtime/UI/UnityDefaultRuntimeTheme.tss";
-        public const string LrocPath="Assets/Omni/Demos/Moon/Textures/LrocGlobal4k.png";
+        public const string LrocPath="Assets/Omni/Demos/Shared/Moon/Textures/LrocGlobal4k.png";
         public const string SkyMaterialPath=Folder+"/Materials/MoonSky.mat";
-        /// <summary>星空の部品(Shader・星の表・升目の設定)の元。SolarSystem の材質から写す。</summary>
-        public const string SharedSkyMaterialPath="Assets/Omni/Demos/SolarSystem/Materials/SolarSky.mat";
+        /// <summary>星空の部品(Shader・星の表・升目の設定)の元。デモ共通(Demos/Shared/Sky)の材質から写す。</summary>
+        public const string SharedSkyMaterialPath="Assets/Omni/Demos/Shared/Sky/Materials/SolarSky.mat";
         /// <summary>周回の Timeline(Moon と OldMoon で共有)。キーフレームのクリップのキー(経由点)が経路の正本。</summary>
         public const string TimelinePath=Folder+"/Timeline/MoonOrbitTour.playable";
 
@@ -145,7 +145,7 @@ namespace Omni.Moon.Editor{
         }
 
         /// <summary>
-        /// 星空の材質。Shader・星の表・升目の設定は SolarSystem の材質と同じにし、向き(_SolarSkyRow0〜2)は回転なしにする。
+        /// 星空の材質。Shader・星の表・升目の設定はデモ共通の材質(Demos/Shared/Sky/Materials/SolarSky.mat)と同じにし、向き(_SolarSkyRow0〜2)は回転なしにする。
         /// 表の方向は黄道座標(X = 春分点、Y = 黄道北、Z = 黄経 90 度)。月の北極は黄道の北極から約 1.5 度しか傾いていないので、
         /// 月のワールド(+Y = 月の北極、経度は +X から +Z へ東向きに増える)をそのまま黄道座標とみなす。
         /// 経度 0 の真上にどの星が来るかは、月が約 27.3 日で一回転するので決まった値は無い(X を春分点に置く)。

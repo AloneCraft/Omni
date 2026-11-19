@@ -12,5 +12,5 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 87444d161cfcfa54c977613367f923db, type: 3}
   m_Name: GasGiantMaps
   m_EditorClassIdentifier: Omni.CosmicScale.Runtime::Omni.CosmicScale.CosmicGasGiantMapSet
-  m_Jupiter: {fileID: 2800000, guid: e2b18898a264b964a9357c25e07e2162, type: 3}
-  m_Neptune: {fileID: 2800000, guid: 24333955f4d54e84faa82d731e01a112, type: 3}
+  m_Jupiter: {fileID: 2800000, guid: 2fc8395d7ec94f64a81b4a3ce048023b, type: 3}
+  m_Neptune: {fileID: 2800000, guid: c4bedb1d68b8b2b41bf1daad0a25226d, type: 3}

@@ -10,10 +10,10 @@ namespace Omni.Moon.Tests{
         [Test]
         public void TheSettingsAssetLoadsAsItsScriptableObject(){
             var settings=AssetDatabase.LoadAssetAtPath<MoonStreamingSettings>(SettingsPath);
-            Assert.That(settings,Is.Not.Null,"Assets/Omni/Demos/Moon/Configuration/MoonStreamingSettings.asset が MoonStreamingSettings として読めません(m_Script の結び付き)。");
+            Assert.That(settings,Is.Not.Null,"Assets/Omni/Demos/Shared/Moon/Configuration/MoonStreamingSettings.asset が MoonStreamingSettings として読めません(m_Script の結び付き)。");
             Assert.That(settings.ConcurrentRequests,Is.GreaterThan(0));
         }
 
-        private const string SettingsPath="Assets/Omni/Demos/Moon/Configuration/MoonStreamingSettings.asset";
+        private const string SettingsPath="Assets/Omni/Demos/Shared/Moon/Configuration/MoonStreamingSettings.asset";
     }
 }

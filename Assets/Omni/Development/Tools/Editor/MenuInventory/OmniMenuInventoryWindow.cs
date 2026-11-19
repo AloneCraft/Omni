@@ -176,7 +176,7 @@ namespace Omni.Development.MenuInventory
             Tool(DevelopmentPrefix + "Moon/Build OldMoon Scene",
                 "Omni.Moon.Editor.MoonSceneBuilder", "BuildFromMenu",
                 "月面 Surface 版：初期状態に戻す", "比べる相手の OldMoon.unity(Surface 版)を作り直し、月面のマテリアルとパネル設定を更新します。ストリーミング設定がなければ作成します。",
-                outputs: new[] { "Assets/Omni/Demos/Moon/" + "OldMoon.unity", "Assets/Omni/Demos/Moon/" + "Materials/MoonTerrain.mat", "Assets/Omni/Demos/Moon/" + "Configuration/MoonPanel.asset", "Assets/Omni/Demos/Moon/" + "Configuration/MoonStreamingSettings.asset" }),
+                outputs: new[] { "Assets/Omni/Demos/Moon/" + "OldMoon.unity", "Assets/Omni/Demos/Moon/" + "Materials/MoonTerrain.mat", "Assets/Omni/Demos/Moon/" + "Configuration/MoonPanel.asset", "Assets/Omni/Demos/Shared/Moon/" + "Configuration/MoonStreamingSettings.asset" }),
             Tool(DevelopmentPrefix + "CosmicScale/Edit Mode Animation",
                 "Omni.CosmicScale.Editor.CosmicEditModeAnimation", "ToggleEnabled",
                 "CosmicScale 編集時アニメ：切り替え", "Edit Mode のアニメーション再生をオン／オフします。", opensWindow: true),

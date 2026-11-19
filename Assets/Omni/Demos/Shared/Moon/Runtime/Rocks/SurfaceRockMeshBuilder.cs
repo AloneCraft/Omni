@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 using global::VirtualGeometry.World;
-namespace Omni.EarthToMoon{
+namespace Omni.Moon{
     /// <summary>近傍の一意な岩候補から、個数上限まで近いものだけ保持します。</summary>
     public sealed class SurfaceRockSelection{
         private struct Entry{

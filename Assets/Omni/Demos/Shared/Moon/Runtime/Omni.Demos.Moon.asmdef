@@ -1,0 +1,25 @@
+{
+    "name": "Omni.Demos.Moon",
+    "rootNamespace": "Omni.Moon",
+    "references": [
+        "Omni.Demos.Bodies",
+        "Omni.VirtualGeometry.Runtime",
+        "Omni.VirtualGeometry.Streaming",
+        "Omni.Streaming.Core",
+        "Omni.Streaming.Formats",
+        "Omni.Streaming.Unity",
+        "Unity.Mathematics",
+        "Radial.Runtime",
+        "Omni.BatchRendering.Runtime",
+        "Unity.RenderPipelines.Core.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

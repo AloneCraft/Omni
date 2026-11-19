@@ -216,7 +216,7 @@ namespace Omni.EarthToMoon.Editor{
                 // 長い三角形が前後関係を崩すかの切り分けに使います。元に戻すには Play をやり直します。
                 if(!EditorApplication.isPlaying){throw new InvalidOperationException("tether-maxはPlay中の診断専用です。");}
                 double max=double.Parse(text.Substring(11),CultureInfo.InvariantCulture);int count=0;
-                foreach(var pose in UnityEngine.Object.FindObjectsByType<Omni.Logical.Transform>(FindObjectsSortMode.None)){
+                foreach(var pose in UnityEngine.Object.FindObjectsByType<Omni.Logical.Transform>()){
                     if(pose.name!="Visual"||pose.transform.parent==null||pose.transform.parent.parent==null||!pose.transform.parent.parent.name.EndsWith("Tether",StringComparison.Ordinal)){continue;}
                     double length=EarthToMoonMath.Read(pose.LocalScale.Y);
                     if(length<=max){continue;}

@@ -21,9 +21,9 @@ VGのクラスタ移行は [共有indexの実装設計](VirtualGeometryIndexedTe
 - `Runtime/`: `MoonDefinition`(定数)、`MoonStreamingSettings`/`MoonStreaming`(設定と組み立て)、`MoonStreamingSetup`(月の GameObject に接続)、`MoonWebProbe`(Web 版だけ、状態を 1 秒ごとにコンソールへ)、`MoonWebQuery`(Web 版の URL のクエリ `moon-packs`・`moon-lane` で取得元とレーンを上書き。取得元は `./`・`../` の相対 URL も可)、`MoonSun`、`MoonOrbitTour`(台本と内挿 `MoonTourMath`)、`MoonHud`。
 - `Editor/`: `MoonPackBuilder`(LOLA → 6 面の高さの pack)、`MoonAlbedoPackBuilder`(LROC → 6 面の色の pack)、`MoonSceneBuilder`(`Moon.unity`)、`MoonPlayerBuilder`(WebGPU の Player。pack は含めず相対 URL にする)、`MoonPlayCheck`(batch で Play し、周回の主な段階を撮って通信・Cell・タイルを記録。`-moonDebugViews` で診断の表示)、`MoonAlbedoPackCheck`(色の pack のタイルと元の画像の比較)。開発用の操作は `Window > Omni Development > Menu Inventory`、batch は `-executeMethod`。
 - `Shaders/`: `MoonTerrain.shader` + `.vgshader`(VG 用に複製される)、`Common/MoonDepthInvariance.hlsl`、`Common/MoonTerrainPass.hlsl`。深度の不変条件は Core の RadialInject.hlsl に共有し、MoonDepthInvariance.hlsl は既存の custom shader 用の互換委譲とする。照明は `_MoonSun`(URP のライトの位置は使わない)。
-- `Configuration/MoonStreamingSettings.asset`、`Materials/MoonTerrain.mat`、`Moon.unity`。
+- `Materials/MoonTerrain.mat`、`Moon.unity`。読み込みの設定 `MoonStreamingSettings.asset` はデモ共通の `Demos/Shared/Moon/Configuration` にある(2026-11-19 に移した。EarthToMoon も使う)。
 
-ランタイム側(このデモの外): `Assets/Omni/Core/Streaming/`(Core・Formats・Unity)、`Assets/Omni/Core/VirtualGeometry/Streaming/`(`CellHeightGrid`、`StreamedCellHeightSource`、`StreamedPlanetHeightProvider`、`CellHeightPackBaker`、`StreamedTerrainConnector`、色: `CellTileCache`、`StreamedCellTileSource`、`CellAlbedoPackBaker`)。VG 本体には `PlanetCellMeshBuilder.BuildFromHeights/GridDirections`、`IPlanetCellHeightSource`(`PlanetHeightTerrainSource.CellHeights`)を足した。
+ランタイム側(このデモの外): `Assets/Omni/Experimental/VirtualGeometry/Streaming/Common/`(Core・Formats・Unity)、`Assets/Omni/Experimental/VirtualGeometry/Streaming/`(`CellHeightGrid`、`StreamedCellHeightSource`、`StreamedPlanetHeightProvider`、`CellHeightPackBaker`、`StreamedTerrainConnector`、色: `CellTileCache`、`StreamedCellTileSource`、`CellAlbedoPackBaker`)。VG 本体には `PlanetCellMeshBuilder.BuildFromHeights/GridDirections`、`IPlanetCellHeightSource`(`PlanetHeightTerrainSource.CellHeights`)を足した。
 
 ### 高さの届き方
 1. VG の選択が Cell を要求すると、`PlanetHeightTerrainSource` が `IPlanetCellHeightSource` に格子の高さ(外周 1 周を含む 67×67)を問い合わせる。
@@ -33,7 +33,7 @@ VGのクラスタ移行は [共有indexの実装設計](VirtualGeometryIndexedTe
 
 ## データと出典
 
-- 元: `Assets/Omni/Demos/Moon/Data/lola-5760x2880-meters.bytes`(2026-11-12 に旧 PlanetSurface から移した。EarthToMoon と CosmicScale も使う)(NASA LRO LOLA、SVS 4720、5760×2880、約 1.9 km/画素)。色は `Textures/LrocGlobal4k.png`(NASA LRO LROC)。NASA の公開データ。出典は HUD に表示する。
+- 元: `Assets/Omni/Demos/Shared/Moon/Data/lola-5760x2880-meters.bytes`(2026-11-12 に旧 PlanetSurface から移し、2026-11-19 にデモ共通の Shared へ移した。EarthToMoon と CosmicScale も使う)(NASA LRO LOLA、SVS 4720、5760×2880、約 1.9 km/画素)。色は `Demos/Shared/Moon/Textures/LrocGlobal4k.png`(NASA LRO LROC)。NASA の公開データ。出典は HUD に表示する。
 - 色の pack: 面ごとに 1 ファイル、階層 0〜4(各面 341 タイル)、**実測 6 ファイルで 17.07 MB**(1 タイル 8.7 KB の BC1。元の LROC 4k = 4096×2048 は階層 4 のタイルの 128 画素/Cell に対して約 2 倍の余裕がある)。
 - pack: 立方体の面ごとに 1 ファイル(`moon-height-f0..5.otp`)、階層 0〜4 の全 Cell(各面 341 Cell)。高さは 0.5 m 刻みの int16 を左隣との差で並べて Deflate。**実測: 6 ファイルで 13.7 MB**(1 Cell あたり約 7 KB)。生成物なので `Assets/StreamingAssets/MoonPacks` は追跡しない(`.gitignore`)。
 - 1 Cell の情報量は元データの分解能が決める: 予測器(左、平面、MED、平均、2 次)を実データで比べても、圧縮は 12% 縮む程度で、サイズはほぼ変わらない(2026-10-19 の実測)。サイズは階層ごとに約 4 倍(推定: 階層 5 で約 55 MB、6 で約 220 MB、7 で約 880 MB)。
@@ -98,7 +98,7 @@ VGのクラスタ移行は [共有indexの実装設計](VirtualGeometryIndexedTe
 
 ## 星空・地平線・Timeline・HUD(2026-11-14、Editor の D3D12 で確認)
 
-- **背景の星空**: 背景を黒一色から星空にした(`Materials/MoonSky.mat`)。SolarSystem・EarthToMoon と同じ部品(`SolarSky.shader` と実在の恒星の表)で描く。向きは回転なし: 月の北極は黄道の北極から約 1.5 度しか傾いていないので、月のワールド(+Y = 月の北極)をそのまま黄道座標とみなす。経度 0 の真上にどの星が来るかは、月が約 27.3 日で一回転するので決まった値は無い。穴の検出(`MoonPlayCheck` の `-moonBackground magenta`)は、背景を単色に戻して行う。
+- **背景の星空**: 背景を黒一色から星空にした(`Materials/MoonSky.mat`)。SolarSystem・EarthToMoon と同じデモ共通の部品(`Demos/Shared/Sky` の `SolarSky.shader` と実在の恒星の表)で描く。向きは回転なし: 月の北極は黄道の北極から約 1.5 度しか傾いていないので、月のワールド(+Y = 月の北極)をそのまま黄道座標とみなす。経度 0 の真上にどの星が来るかは、月が約 27.3 日で一回転するので決まった値は無い。穴の検出(`MoonPlayCheck` の `-moonBackground magenta`)は、背景を単色に戻して行う。
 - **地平線を見せる**: 周回の台本のまま下を向くと、地面だけで画面が埋まる区間があった(Tycho への接近から上昇まで)。台本の経路では、地平線(目から見た球の縁)が画面の上端より `MoonTourMath.SkyBandDegrees`(10 度)以上下に来るよう、下向きの角度を抑える(`HorizonPitchLimitDegrees`、`KeepHorizonInView`)。上限から 2 度以上離れた角度は変えないので、月の全体を見る高い所は台本のまま。検査用の固定の姿勢(`ManualPose`)は抑えない。HUD の数値と同じ姿勢を使う。地平線は平均の球で求めるので、Tycho の底のように周りが高い所では、縁の山が空の帯の一部を隠す(Play で撮った 12 枚では、どれも空が見えた)。
 - **Logical の Timeline（アセットが正本、2026-11-15）**: 経路は `Timeline/MoonOrbitTour.playable` の `LogicalKeyframeTrack` のクリップ 1 本のキーが正本（標準の Animation クリップのキーと同じく、時刻と値がアセットにある）。キーは経由点 15 個で、チャンネルは `latitude, longitude, altitude, heading, pitch`（double）、名前は区間の名前。クリップを動かす・Clip In・速さ・キーの値（Inspector）を変えると、経路が変わる。経由点の間の補間（単調な 3 次エルミート、`MoonTourMath.Evaluate`）は周回の部品（リグ）が持つ。アセットが無い・不正なら、エラーを 1 回出して周回しない（コードの値へ戻らない）。既定値 `MoonTourDefaults` は、アセットを最初に作るとき（`MoonSceneBuilder.EnsureTimelineAsset`）だけ使う。再生位置は `LogicalTimelineClock` が持ち、地形待ちと減速はこれまでどおり `MoonOrbitTour` が決める。Timeline ウィンドウのスクラブは、高度を平均の半径から測った姿勢でカメラを動かし、プレビューを終えると元の値へ戻る（`ILogicalTimelinePreview` で Logical Transform・Transform・RadialCamera を登録）。
 - **HUD**: 表示を UI Document から PanelRenderer(Unity 6.6 の後継の部品)へ移した。UI は PanelRenderer が作り直すたびに組み直す。
@@ -181,7 +181,7 @@ VGのクラスタ移行は [共有indexの実装設計](VirtualGeometryIndexedTe
 - 分割には時間がかかる(接地の姿勢で落ち着くまで約 18 秒)。Cell が切り替わると、落としていた帯域が急に現れる。
 
 ### 方式
-- CPU の `PlanetGradientNoise` と同じ値を返す GPU 版 `Assets/Omni/Core/VirtualGeometry/Shaders/PlanetGradientNoise.hlsl` を使う。格子番号は 64 ビット(uint2)。惑星の座標 ÷ 波長は 10^9 周期になるので、Cell の原点の格子番号と端数は CPU が double で求める(`PlanetNoiseLattice`、48 ビットを 24 ビット × 2 の float)。shader は原点からの差だけを float で足し、細かい octave は 2 倍を正確に繰り返して作る。
+- CPU の `PlanetGradientNoise` と同じ値を返す GPU 版 `Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetGradientNoise.hlsl` を使う。格子番号は 64 ビット(uint2)。惑星の座標 ÷ 波長は 10^9 周期になるので、Cell の原点の格子番号と端数は CPU が double で求める(`PlanetNoiseLattice`、48 ビットを 24 ビット × 2 の float)。shader は原点からの差だけを float で足し、細かい octave は 2 倍を正確に繰り返して作る。
 - `MoonCellProperties` が Cell ごとに、2 層(細部・砂)の格子(`_PlanetNoise{0,1}{A..D}`)を書く。
 - **陰影**(ForwardLit): メッシュが落とした octave(重み 1 − BandWeight)と、頂点の法線(2 quad 幅の中心差分)が弱めた分(1 − BandWeight·sinc)の勾配を、法線へ足す。画素の大きさの 2〜4 倍の波長で消す。画素の大きさは「距離 × 画素の角度 × 伸び」で、伸びは球面の法線に対する視線の 1/cos(20 倍まで)。
 - **POM**: 高さ場 = 小クレーターのテクスチャ + メッシュが落とした帯域(頂点で 0 にせず、位置だけで決める。ユーザーの決定)。帯域は画素ごとの面の変位として入れる。帯域の上界 bound だけ面を下げた所から、帯域の高さだけ戻した面で、テクスチャの凹みを探す。

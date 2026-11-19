@@ -6,14 +6,16 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using L=Omni.Logical;
 
-namespace Omni.EarthToMoon{
+namespace Omni.Moon{
     /// <summary>
     /// 月面の近くの岩。月の地形(VG)とは別に、視点の近く(<see cref="DrawDistanceMeters"/>以内)の岩を、月面の高さ正本の上へ決定的に置いた2つのMeshで描きます
     /// (旧PlanetSurfaceLodの岩の層と同じ候補の規則・Mesh生成で、地形のLODには依存しません)。2つのMeshは交互に作り直し、作り終えた方だけを見せます。
-    /// 岩は地表材質の複製(_E2LunarRock=1)で描くので、LunarSurfaceLitが岩の面を見分けられます。
+    /// 岩は地表材質の複製(<see cref="RockFlagProperty"/>=1)で描くので、月面の shader が岩の面を見分けられます。月を描くデモで共通の部品です(2026-11-19 に EarthToMoon から移した)。
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class EarthToMoonMoonRocks:MonoBehaviour{
+    public sealed class MoonRocks:MonoBehaviour{
+        /// <summary>岩の複製材質だけ 1 にする、月面の材質のプロパティ。</summary>
+        public const string RockFlagProperty="_E2LunarRock";
         /// <summary>岩の描画距離(メートル)。</summary>
         public const double DrawDistanceMeters=150;
         /// <summary>1フレームに岩の生成へ使うミリ秒の上限。</summary>
@@ -50,7 +52,7 @@ namespace Omni.EarthToMoon{
         /// <param name="scatterWeight">方向ごとの岩を置く重み(0..1。施設の地ならしでは 0)。</param>
         /// <param name="radius">月の基準半径(m)。</param>
         /// <param name="rocks">岩の分布とシード(天体の共通の値 BodySurfaceProfiles.Moon.Rocks)。</param>
-        /// <param name="material">月面の材質(LunarSurfaceLit)。複製して_E2LunarRock=1にします。</param>
+        /// <param name="material">月面の材質。複製して <see cref="RockFlagProperty"/>=1 にします。</param>
         /// <param name="viewer">Main CameraのLogical Transform(月と同じ親空間)。</param>
         /// <param name="shapeTemplates">岩の型。nullなら20面体です。</param>
         public void Initialize(IPlanetHeightProvider heights,Func<PlanetDouble3,double> scatterWeight,double radius,BodyRockDistribution rocks,Material material,L.Transform viewer,Vector3[][] shapeTemplates){
@@ -61,7 +63,7 @@ namespace Omni.EarthToMoon{
             this.workspace=new SurfaceRockMeshBuilder(MaximumRocks,radius,heights){ShapeTemplates=shapeTemplates};
             this.selection=new SurfaceRockSelection(new PlanetDouble3(1,0,0),radius,MaximumRocks);
             this.rockMaterial=new Material(material){name=material.name+" Rocks",hideFlags=HideFlags.DontSave};
-            this.rockMaterial.SetFloat(EarthToMoonMoonSurface.RockFlagProperty,1);
+            this.rockMaterial.SetFloat(RockFlagProperty,1);
             for(int i=0;i<2;i++){
                 this.meshes[i]=new Mesh{name="Moon Nearby Rocks "+i,hideFlags=HideFlags.DontSave};
                 this.meshes[i].MarkDynamic();
@@ -84,7 +86,7 @@ namespace Omni.EarthToMoon{
         private void Update(){
             if(this.field==null||this.viewer==null){return;}
             var pose=this.GetComponent<L.Transform>();
-            if(!EarthToMoonMath.TryToLocal(this.viewer.LocalPosition,pose,out double x,out double y,out double z)){return;}
+            if(!MoonLogical.TryToLocal(this.viewer.LocalPosition,pose,out double x,out double y,out double z)){return;}
             var point=new PlanetDouble3(x,y,z);
             double length=point.Length;
             if(length==0){return;}
@@ -139,7 +141,7 @@ namespace Omni.EarthToMoon{
             this.WorkStage="publish";
             int index=this.backBuffer;
             PlanetDouble3 origin=this.builder.Origin;
-            this.poses[index].LocalPosition=EarthToMoonMath.Local(origin.X,origin.Y,origin.Z);
+            this.poses[index].LocalPosition=MoonLogical.Local(origin.X,origin.Y,origin.Z);
             this.poses[index].SyncUnityTransform();
             this.VisibleRockCount=this.builder.CompletedRocks;
             for(int i=0;i<2;i++){

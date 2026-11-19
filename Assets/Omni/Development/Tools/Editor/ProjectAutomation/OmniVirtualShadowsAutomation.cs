@@ -96,7 +96,7 @@ namespace Omni.Development.Editor{
         /// <summary>影を落とす設定の Renderer を、大きい順に並べる(診断用)。名前、種類、大きさ、中心、見えるか(forceRenderingOff・enabled)、材質。</summary>
         private static string Casters(){
             var list=new List<(float Size,string Line)>();
-            foreach(Renderer renderer in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude,FindObjectsSortMode.None)){
+            foreach(Renderer renderer in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude)){
                 if(renderer.shadowCastingMode==UnityEngine.Rendering.ShadowCastingMode.Off){continue;}
                 Bounds b=renderer.bounds;
                 float size=b.size.magnitude;

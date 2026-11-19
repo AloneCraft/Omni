@@ -14,7 +14,7 @@ namespace Omni.Moon.Editor{
     /// 色は equirectangular 画像の双一次補間(経度は巻き込み、緯度は端で止める)。出力先の既定は高さの pack と同じ(Assets/StreamingAssets/MoonPacks)。
     /// </summary>
     public static class MoonAlbedoPackBuilder{
-        public const string LrocPath="Assets/Omni/Demos/Moon/Textures/LrocGlobal4k.png";
+        public const string LrocPath="Assets/Omni/Demos/Shared/Moon/Textures/LrocGlobal4k.png";
 
         /// <summary>equirectangular の画像(行は下から上、列は経度 −180° から東へ)の、方向の色(sRGB の 0〜255)。</summary>
         public sealed class EquirectangularSampler{

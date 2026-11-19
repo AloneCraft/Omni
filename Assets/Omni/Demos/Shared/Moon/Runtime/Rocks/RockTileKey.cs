@@ -1,7 +1,7 @@
 using System;
 using global::VirtualGeometry.World;
 
-namespace Omni.EarthToMoon{
+namespace Omni.Moon{
     /// <summary>岩を置く Cube-sphere の固定区画(面・階層・階層内座標)。旧 PlanetSurface の SurfaceTileKey と同じ規則です。</summary>
     public readonly struct RockTileKey:IEquatable<RockTileKey>{
         public RockTileKey(int face,int level,int x,int y){

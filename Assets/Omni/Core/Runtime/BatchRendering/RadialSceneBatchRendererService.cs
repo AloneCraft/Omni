@@ -80,8 +80,8 @@ namespace Omni.BatchRendering
 #if UNITY_EDITOR
         private static bool s_SimulatePlayerRuntimeForTests;
 #endif
-#if DEVELOPMENT_BUILD
-        // 読み手はTick()のDEVELOPMENT_BUILDブロックだけです。宣言・両方の書き手をこの
+#if UNITY_INCLUDE_INSTRUMENTATION
+        // 読み手はTick()のUNITY_INCLUDE_INSTRUMENTATIONブロックだけです。宣言・両方の書き手をこの
         // ガードでも囲まないと、Editor/製品ビルドで代入だけが残りCS0414になります。
         private static bool s_RuntimeDiagnosticsLogged;
 #endif
@@ -911,7 +911,7 @@ namespace Omni.BatchRendering
             bool residentDataChanged = s_Backend?.UpdateResidentData() == true;
             CompleteResidentDataUpdateRequest(
                 structuralPresentationChanged || residentDataChanged);
-#if DEVELOPMENT_BUILD
+#if UNITY_INCLUDE_INSTRUMENTATION
             if (Application.isPlaying && !s_RuntimeDiagnosticsLogged &&
                 s_Backend != null && s_Backend.CullingInvocationCount > 0)
             {
@@ -1116,7 +1116,7 @@ namespace Omni.BatchRendering
         private static void RuntimeInitialize()
         {
             s_ShuttingDown = false;
-#if DEVELOPMENT_BUILD
+#if UNITY_INCLUDE_INSTRUMENTATION
             s_RuntimeDiagnosticsLogged = false;
 #endif
             EnsureInitialized();

@@ -3,7 +3,7 @@
     "rootNamespace": "Omni.EarthToMoon.Editor",
     "references": [
         "Omni.EarthToMoon.Runtime",
-        "Omni.Moon.Runtime",
+        "Omni.Demos.Moon",
         "Radial.Runtime",
         "Omni.Sequencer.Runtime",
         "Omni.Celestial.Core",

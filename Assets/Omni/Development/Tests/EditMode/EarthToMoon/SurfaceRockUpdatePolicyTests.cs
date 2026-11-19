@@ -1,3 +1,4 @@
+using Omni.Moon;
 using NUnit.Framework;
 
 namespace Omni.EarthToMoon.Tests{

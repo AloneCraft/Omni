@@ -46,7 +46,7 @@ namespace Omni.CosmicScale.Editor{
         public static readonly string StarMapPath=CosmicScaleSceneBuilder.Folder+"/Data/HierarchySgrAStarMap.asset";
         public static readonly string WebSamplePath=CosmicScaleSceneBuilder.Folder+"/Editor/CosmicWebSample.compute";
         /// <summary>カタログを変換した小さなバイナリ（Tools/Build-CosmicHierarchyCatalogs.py が作る）。</summary>
-        public static readonly string StarDataPath=Folder+"/Data/HierarchyStars.bytes",GalaxyDataPath=Folder+"/Data/HierarchyGalaxies.bytes";
+        public static readonly string StarDataPath="Assets/Omni/Demos/Shared/Sky/Data/HierarchyStars.bytes",GalaxyDataPath=Folder+"/Data/HierarchyGalaxies.bytes";
         /// <summary>手続き生成の点の数とシード（推定の点群）。</summary>
         public const int MilkyWayPointCount=40000,WebPointCount=30000,MilkyWaySeed=7,WebSeed=11;
         /// <summary>網の点を置く外側の半径（体積の q）。外縁の CMB の殻と一様な減光の切れ目（0.94〜1）には置きません。</summary>

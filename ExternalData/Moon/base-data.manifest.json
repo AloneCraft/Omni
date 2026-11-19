@@ -18,7 +18,7 @@
       "files": [
         {
           "role": "global-height",
-          "path": "Assets/Omni/Demos/Moon/Data/lola-5760x2880-meters.bytes",
+          "path": "Assets/Omni/Demos/Shared/Moon/Data/lola-5760x2880-meters.bytes",
           "bytes": 66355200,
           "sha256": "9d1cb932718f4f6f88d3367d45a0c1a0ac0b14f480ed49285c81d16fab1d5ec3",
           "width": 5760,
@@ -29,7 +29,7 @@
         },
         {
           "role": "global-albedo",
-          "path": "Assets/Omni/Demos/Moon/Textures/LrocGlobal4k.png",
+          "path": "Assets/Omni/Demos/Shared/Moon/Textures/LrocGlobal4k.png",
           "bytes": 11446644,
           "sha256": "662eefb4e0852d331768a20cf0bb065f1401092630f27b25ddfb1e99cabfc5ec",
           "width": 4096,

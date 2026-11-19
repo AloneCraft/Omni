@@ -29,7 +29,8 @@
         "Unity.InputSystem.TestFramework",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime",
-        "Omni.Streaming.Formats"
+        "Omni.Streaming.Formats",
+        "Omni.Demos.Moon"
     ],
     "includePlatforms": [
         "Editor"

@@ -140,7 +140,7 @@ namespace Omni.Development.Lighting.Editor
 
             settings.bakedGI = true;
             settings.realtimeGI = false;
-            settings.lightmapper = LightingSettings.Lightmapper.ProgressiveCPU;
+            settings.lightmapper = LightingSettings.Lightmapper.UnityComputeGPU;
             settings.lightmapResolution = 20f;
             settings.lightmapPadding = 4;
             settings.directSampleCount = 32;

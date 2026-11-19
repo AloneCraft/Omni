@@ -40,11 +40,11 @@ namespace VirtualGeometry.Development{
             string path=Path.Combine(folder,"control.json");if(!File.Exists(path)){return;}
             try{
                 var request=JsonUtility.FromJson<ControlRequest>(File.ReadAllText(path));File.Delete(path);
-                if(!EditorApplication.isPlaying||active!=null||UnityEngine.Object.FindFirstObjectByType<CosmicScaleDirector>()==null){throw new InvalidOperationException("CosmicScale Play is required and recording must be idle");}
+                if(!EditorApplication.isPlaying||active!=null||UnityEngine.Object.FindAnyObjectByType<CosmicScaleDirector>()==null){throw new InvalidOperationException("CosmicScale Play is required and recording must be idle");}
                 if(request.action!="stats"&&request.action!="configure"){throw new ArgumentException("Unknown VG capture control");}
                 if(request.action=="configure"&&(request.mode!="cpu"&&request.mode!="gpu")){throw new ArgumentException("mode must be cpu or gpu");}
                 var report=new System.Text.StringBuilder("utc="+DateTime.UtcNow.ToString("O")+" frame="+Time.frameCount+" resolution="+Screen.width+"x"+Screen.height);
-                foreach(var source in UnityEngine.Object.FindObjectsByType<PlanetHeightTerrainSource>(FindObjectsSortMode.None)){
+                foreach(var source in UnityEngine.Object.FindObjectsByType<PlanetHeightTerrainSource>()){
                     if(request.action=="configure"){
                         EnsureIndexedMaterial(source);source.GpuTerrainRecords=false;source.GridQuads=request.grid;source.ErrorMetric=PlanetErrorMetric.ProjectedArea;source.Geomorph=true;source.LodBudgetMode=PlanetLodBudgetMode.Fixed;source.TargetPixels=request.pixels;source.IndexedTerrain=true;source.GpuTerrainRecords=request.mode=="gpu";
                     }
@@ -57,7 +57,7 @@ namespace VirtualGeometry.Development{
                     }
                     foreach(string resource in new[]{"VirtualGeometryTerrainRecords","VirtualGeometryTerrainUsage"}){report.Append("\nresource="+resource+" available="+(Resources.Load<ComputeShader>("VirtualGeometryCompute/"+resource)!=null));}
                     foreach(var pair in source.CameraDiagnostics){report.Append("\ncamera="+pair.Key+" "+pair.Value);}
-                    foreach(var camera in UnityEngine.Object.FindObjectsByType<Camera>(FindObjectsSortMode.None)){
+                    foreach(var camera in UnityEngine.Object.FindObjectsByType<Camera>()){
                         bool valid=source.TryGetIndexedDrawDiagnostics(camera,out var sample,out string error);
                         report.Append("\ndrawCamera="+camera.name+" valid="+valid+" sampleFrame="+sample.Frame+" selected="+sample.SelectedCells+" grid="+sample.GridInstances+" skirts="+sample.SkirtInstances+" triangles="+sample.SubmittedTriangles+" error="+error);
                     }
@@ -107,7 +107,7 @@ namespace VirtualGeometry.Development{
         public static void Begin(string path,double from,double to,string stopUtc){
             if(!EditorApplication.isPlaying){throw new InvalidOperationException("録画は Play 中に開始します。");}
             if(active!=null){throw new InvalidOperationException("録画が進行中です。");}
-            var director=UnityEngine.Object.FindFirstObjectByType<CosmicScaleDirector>();
+            var director=UnityEngine.Object.FindAnyObjectByType<CosmicScaleDirector>();
             if(director==null){throw new InvalidOperationException("CosmicScaleDirector がありません。");}
             var capture=new VgTerrainVideo();
             capture.output=Path.GetFullPath(path);capture.director=director;

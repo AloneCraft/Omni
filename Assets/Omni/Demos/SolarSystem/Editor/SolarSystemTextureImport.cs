@@ -11,7 +11,9 @@ namespace Omni.SolarSystem.Editor{
     public static class SolarSystemTextureImport{
         public static readonly string Folder=SolarSystemSceneBuilder.Folder+"/Textures";
         public static readonly string RingPath=Folder+"/SaturnRing.png";
-        public static string TexturePath(SolarBody body)=>Folder+"/"+body+".jpg";
+        /// <summary>CosmicScale も使う木星・海王星の画像は、デモ共通の場所（Demos/Shared/Planets）に置きます。</summary>
+        public const string SharedPlanetsFolder="Assets/Omni/Demos/Shared/Planets/Textures";
+        public static string TexturePath(SolarBody body)=>(body==SolarBody.Jupiter||body==SolarBody.Neptune?SharedPlanetsFolder:Folder)+"/"+body+".jpg";
 
         /// <summary>
         /// Standalone での上限（Unity の最大 16384）。元画像より大きい値は取り込みで拡大しないので、画像の解像度が上限を兼ねます
@@ -24,7 +26,7 @@ namespace Omni.SolarSystem.Editor{
         public static int Apply(){
             int changed=0;
             foreach(SolarBody body in SolarBodies.All){
-                // 地球は共有資産（EarthToMoon）を参照するので、取り込み設定には触れません。
+                // 地球はデモ共通の資産（Demos/Shared/Earth）を参照するので、取り込み設定には触れません。
                 if(body==SolarBody.Earth){continue;}
                 if(Configure(TexturePath(body),StandaloneMaxSize(body),Math.Min(WebGlMaxSize,StandaloneMaxSize(body)),false)){changed++;}
             }

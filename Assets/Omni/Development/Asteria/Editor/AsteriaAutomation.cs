@@ -622,7 +622,7 @@ namespace Omni.Asteria.Editor{
             AsteriaMoon[] moons=AsteriaMoon.Read(shading.World);
             if(body<1||body>moons.Length){throw new ArgumentOutOfRangeException(nameof(body),"天体の番号が寸法表にありません: "+body);}
             radius=moons[body-1].Radius;
-            foreach(AsteriaMoonSurface moon in UnityEngine.Object.FindObjectsByType<AsteriaMoonSurface>(FindObjectsSortMode.None)){
+            foreach(AsteriaMoonSurface moon in UnityEngine.Object.FindObjectsByType<AsteriaMoonSurface>()){
                 if(moon.Body!=body){continue;}
                 AsteriaPlanetSurface planet=UnityEngine.Object.FindAnyObjectByType<AsteriaPlanetSurface>();
                 if(planet==null||!AsteriaMath.TryGetWorldPosition(moon.transform,out L.Position3 m)||!AsteriaMath.TryGetWorldPosition(planet.transform,out L.Position3 o)||
@@ -639,7 +639,7 @@ namespace Omni.Asteria.Editor{
                 if(planet!=null){planet.OverrideUpdateBudget(milliseconds);}
                 return;
             }
-            foreach(AsteriaMoonSurface moon in UnityEngine.Object.FindObjectsByType<AsteriaMoonSurface>(FindObjectsSortMode.None)){
+            foreach(AsteriaMoonSurface moon in UnityEngine.Object.FindObjectsByType<AsteriaMoonSurface>()){
                 if(moon.Body==body){moon.OverrideUpdateBudget(milliseconds);}
             }
         }

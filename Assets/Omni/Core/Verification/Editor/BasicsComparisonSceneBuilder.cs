@@ -830,7 +830,7 @@ namespace Omni.Verification.Editor
 
             public void Finish()
             {
-                if (BakedLighting) SetupLightingBake(GeneratedFolder, LightingSettings.Lightmapper.ProgressiveCPU);
+                if (BakedLighting) SetupLightingBake(GeneratedFolder, LightingSettings.Lightmapper.UnityComputeGPU);
                 AddSun();
 
                 Camera omni = D05.CreateCamera(m_Omni.transform, CameraName, new Rect(1f / 3f, 0f, 1f / 3f, 1f), true);

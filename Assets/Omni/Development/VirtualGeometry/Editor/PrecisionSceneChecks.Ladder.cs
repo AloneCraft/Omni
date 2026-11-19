@@ -63,7 +63,7 @@ namespace VirtualGeometry.Omni.Editor{
             }
 
             // ---- 1. 距離の掃引（対数描画）----
-            double near=VirtualObjectLadderLayout.NearestDistance,far=VirtualObjectLadderLayout.FarthestDistance;
+            double far=VirtualObjectLadderLayout.FarthestDistance;
             Check("radial: starts with the Radial camera enabled",demo.RadialActive,"");
             yield return LadderSweep(demo,camera,"radial");
 

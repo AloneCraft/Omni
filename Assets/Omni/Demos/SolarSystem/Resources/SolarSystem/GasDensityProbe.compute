@@ -18,10 +18,13 @@ void Probe(uint3 id:SV_DispatchThreadID){
 [numthreads(9,1,1)]
 void AdvectionProbe(uint3 id:SV_DispatchThreadID){
     // 3姿勢×3フレームレートで、移流前後の天体固定座標が一致することをGPUで測る。
-    int index=(int)id.x;
-    float3 p=float3((index%3-1)*11,-45+(index%3)*12,(1-index%3)*7);
+    // 符号なしで割る(符号付きの割り算・剰余は遅いと警告される)。姿勢は index%3、フレームレートは index/3。
+    uint index=id.x;
+    float pose=(float)(index%3u);
+    uint rate=index/3u;
+    float3 p=float3((pose-1)*11,-45+pose*12,(1-pose)*7);
     float seconds=20;
-    float dt=index/3==0?1.0/30.0:index/3==1?1.0/60.0:1.0/120.0;
+    float dt=rate==0u?1.0/30.0:rate==1u?1.0/60.0:1.0/120.0;
     float3 fixedPosition=GasWeather(p,seconds);
     float3 previous=GasWeatherInverse(fixedPosition,seconds-dt);
     _GasProbeResult[index]=length(GasWeather(previous,seconds-dt)-fixedPosition);

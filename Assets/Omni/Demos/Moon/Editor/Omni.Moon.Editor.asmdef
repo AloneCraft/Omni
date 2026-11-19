@@ -16,7 +16,9 @@
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.RenderPipelines.Universal.Editor",
         "Omni.Sequencer.Runtime",
-        "Unity.Timeline"
+        "Unity.Timeline",
+        "Omni.Demos.Moon",
+        "Omni.Demos.Moon.Editor"
     ],
     "includePlatforms": [
         "Editor"

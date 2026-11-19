@@ -55,7 +55,7 @@ namespace Omni.Editor.Diagnostics
             if (filter == "frame-api")
             {
                 var text = new StringBuilder();
-                foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+                foreach (var assembly in UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies())
                     foreach (string name in new[] { "UnityEditorInternal.FrameDebuggerInternal.FrameDebuggerUtility", "UnityEditorInternal.FrameDebuggerInternal.FrameDebuggerEvent", "UnityEditorInternal.FrameDebuggerInternal.FrameDebuggerEventData" })
                     {
                         var type = assembly.GetType(name);
@@ -258,7 +258,7 @@ namespace Omni.Editor.Diagnostics
                 File.WriteAllText("Logs/SceneNoise/inventory.txt", report.ToString());
                 if (parts.Length > 2 && parts[2] == "frame")
                 {
-                    frameUtility = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType("UnityEditorInternal.FrameDebuggerInternal.FrameDebuggerUtility")).First(t => t != null);
+                    frameUtility = UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies().Select(a => a.GetType("UnityEditorInternal.FrameDebuggerInternal.FrameDebuggerUtility")).First(t => t != null);
                     frameUtility.GetMethod("SetEnabled").Invoke(null, new object[] { true, UnityEditorInternal.ProfilerDriver.connectedProfiler });
                     int ticks = 0;
                     frameTick = () =>

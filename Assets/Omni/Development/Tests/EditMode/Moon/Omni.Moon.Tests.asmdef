@@ -15,7 +15,9 @@
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
         "Omni.Sequencer.Runtime",
-        "Unity.Timeline"
+        "Unity.Timeline",
+        "Omni.Demos.Moon",
+        "Omni.Demos.Moon.Editor"
     ],
     "includePlatforms": [
         "Editor"

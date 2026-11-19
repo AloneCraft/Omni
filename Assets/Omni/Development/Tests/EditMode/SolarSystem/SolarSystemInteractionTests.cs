@@ -89,7 +89,12 @@ namespace Omni.SolarSystem.Tests{
                     Assert.That(root.Q<ScrollView>("catalog-details"),Is.Null);
                     Assert.That(float.IsFinite(list.worldBound.yMax)&&float.IsFinite(catalog.Root.worldBound.yMax),Is.True,"レイアウトが期限内に確定すること: list="+list.worldBound+" catalog="+catalog.Root.worldBound);
                     Assert.That(list.worldBound.xMax,Is.LessThanOrEqualTo(catalog.Root.worldBound.xMax));
-                    Assert.That(list.worldBound.yMax,Is.GreaterThan(catalog.Root.worldBound.yMax-80),"天体一覧はパネル下端まで伸びる");
+                    // 一覧の下には状態表示（catalog-status）が 2 行分の固定の高さで常にある（2026-11-16、クリックした行がずれないため）。
+                    // 一覧は状態表示のすぐ上まで伸び、状態表示はパネルの下端にある。
+                    var status=catalog.Root.Q<Label>("catalog-status");Assert.That(status,Is.Not.Null);
+                    string where=" list="+list.worldBound+" status="+status.worldBound+" catalog="+catalog.Root.worldBound+" size="+size+" language="+language;
+                    Assert.That(status.worldBound.yMin-list.worldBound.yMax,Is.InRange(-0.5f,16f),"天体一覧は状態表示のすぐ上まで伸びる"+where);
+                    Assert.That(catalog.Root.worldBound.yMax-status.worldBound.yMax,Is.InRange(-0.5f,40f),"状態表示はパネルの下端にある"+where);
                     catalog.Session.SetQuery("Earth");
                     for(int i=0;i<5;i++){SolarSystemHudEditModeTests.UpdateRuntimePanels();UnityEditor.EditorApplication.QueuePlayerLoopUpdate();UnityEditorInternal.InternalEditorUtility.RepaintAllViews();yield return null;}
                     Assert.That(((ScrollView)catalog.Root).verticalScroller.resolvedStyle.display,Is.EqualTo(DisplayStyle.None),"検索件数の表示でも外側に余分なスクロールバーを出さない");

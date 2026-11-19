@@ -63,7 +63,6 @@ namespace VirtualGeometry.Omni{
         private string failure;
         private float hudTime;
         private MoonContactReport lastReport;
-        private bool hasReport;
 
         public bool IsInitialized=>this.initialized;
         public string Failure=>this.failure;
@@ -233,7 +232,6 @@ namespace VirtualGeometry.Omni{
             DemoLogical.TryReadPosition(this.cameraLogical,out double3 viewpoint);
             DemoLogical.TryReadPosition(this.ballLogical,out double3 ballCenter);
             this.lastReport=new MoonContactReport(this.pair,ordinary,a,b,this.ordinarySeparation,this.meshGap,viewpoint,ballCenter);
-            this.hasReport=true;
             return this.lastReport;
         }
 

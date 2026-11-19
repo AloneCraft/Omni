@@ -25,7 +25,7 @@ namespace Omni.EarthToMoon.Editor{
         public const string Folder="Assets/Omni/Demos/EarthToMoon";
         public static readonly string ScenePath=Folder+"/EarthToMoon.unity";
         /// <summary>月のパックの読み込みの設定(Moon デモと共有。月全体の標高は Moon デモと同じパックを読みます)。</summary>
-        public const string MoonStreamingSettingsPath="Assets/Omni/Demos/Moon/Configuration/MoonStreamingSettings.asset";
+        public const string MoonStreamingSettingsPath="Assets/Omni/Demos/Shared/Moon/Configuration/MoonStreamingSettings.asset";
         /// <summary>到着地点(0N/0E)の SLDEM2015(344×344、float32 メートル)と、その内容の sha256。2026-11-12 に旧 PlanetSurface から移した。</summary>
         public const string MoonRegionalPath=Folder+"/Data/sldem-0n-0e-344x344-meters.bytes";
         public const string MoonRegionalHash="b0626f4be0f50ed008fa3ec2ba89b03093f35b89c434625cdde105cda79e8e06";
@@ -118,7 +118,7 @@ namespace Omni.EarthToMoon.Editor{
             if(earthRoot.GetComponent<EarthToMoonIslandShading>()==null){earthRoot.gameObject.AddComponent<EarthToMoonIslandShading>();}
             Light sun=ConfigureSun(scene);
             var atmosphere=cameraPose.GetComponent<EarthToMoonAtmosphere>();if(atmosphere==null){atmosphere=cameraPose.gameObject.AddComponent<EarthToMoonAtmosphere>();}
-            atmosphere.Configure(Load<Shader>(Folder+"/Shaders/AtmosphereComposite.shader"),Load<Shader>(Folder+"/Shaders/AtmosphereLut.shader"),Load<Texture2D>(Folder+"/Textures/Earth/EarthClouds8k.png"),camera,cameraPose,sun);
+            atmosphere.Configure(Load<Shader>(Folder+"/Shaders/AtmosphereComposite.shader"),Load<Shader>(Folder+"/Shaders/AtmosphereLut.shader"),Load<Texture2D>("Assets/Omni/Demos/Shared/Earth/Textures/EarthClouds8k.png"),camera,cameraPose,sun);
             // 体積雲(島の近くの立体的な積雲、DX12の拡張)を有効にします。WebGPUではEarthToMoonAtmosphereが常に描きません。
             atmosphere.ConfigureCloudVolume(CloudNoiseTexture(),true);
             EditorUtility.SetDirty(atmosphere);
@@ -332,7 +332,7 @@ namespace Omni.EarthToMoon.Editor{
             AssetDatabase.SaveAssets();
             return "removedFallback="+removed+"; earth terrain applied; island="+(islandHeights!=null);
         }
-        public static readonly string EarthHeightPath=Folder+"/Data/earth-gebco08-2880x1440-meters.bytes";
+        public static readonly string EarthHeightPath="Assets/Omni/Demos/Shared/Earth/Data/earth-gebco08-2880x1440-meters.bytes";
         /// <summary>地球の陸標高(EarthHeightPath)の寸法。</summary>
         public const int EarthHeightWidth=2880,EarthHeightRows=1440;
 
@@ -343,10 +343,10 @@ namespace Omni.EarthToMoon.Editor{
             Material material=AssetDatabase.LoadAssetAtPath<Material>(path);
             if(material==null){material=new Material(shader){name="EarthTerrain"};AssetDatabase.CreateAsset(material,path);}
             material.shader=shader;
-            material.SetTexture("_BaseMap",Load<Texture2D>(Folder+"/Textures/Earth/EarthDay8k.jpg"));
-            material.SetTexture("_NightMap",Load<Texture2D>(Folder+"/Textures/Earth/EarthNight8k.jpg"));
-            material.SetTexture("_LandMask",Load<Texture2D>(Folder+"/Textures/Earth/EarthLandMask8k.png"));
-            material.SetTexture("_CloudMap",Load<Texture2D>(Folder+"/Textures/Earth/EarthClouds8k.png"));
+            material.SetTexture("_BaseMap",Load<Texture2D>("Assets/Omni/Demos/Shared/Earth/Textures/EarthDay8k.jpg"));
+            material.SetTexture("_NightMap",Load<Texture2D>("Assets/Omni/Demos/Shared/Earth/Textures/EarthNight8k.jpg"));
+            material.SetTexture("_LandMask",Load<Texture2D>("Assets/Omni/Demos/Shared/Earth/Textures/EarthLandMask8k.png"));
+            material.SetTexture("_CloudMap",Load<Texture2D>("Assets/Omni/Demos/Shared/Earth/Textures/EarthClouds8k.png"));
             EditorUtility.SetDirty(material);
             return material;
         }

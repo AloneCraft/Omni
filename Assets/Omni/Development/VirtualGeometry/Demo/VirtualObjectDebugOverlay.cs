@@ -91,7 +91,7 @@ namespace VirtualGeometry.Omni{
         }
     }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
     /// <summary>
     /// VO 置換の可視化（デバッグ用、開発ビルドと Editor だけ。既定は無効）。シーンの <see cref="VirtualObjectBehaviour"/> ごとに、対象の位置に枠とラベルを描く:
     /// 枠の大きさは VO が測った画面上の大きさ（画素）、色は今描いている段、実線 = VO の表現に置き換わっている、点線 = 置き換えていない（元のまま）、

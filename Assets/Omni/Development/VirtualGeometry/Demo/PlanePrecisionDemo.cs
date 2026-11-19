@@ -51,7 +51,7 @@ namespace VirtualGeometry.Omni{
             "左の面の倍率を 10^7（一辺 10 万 km）にする。中心から離れると、面がボールを覆うか、境目がずれる。",
         };
 
-        [SerializeField] private PlanePrecisionLayout layout=PlanePrecisionLayout.Default;
+        private PlanePrecisionLayout layout=PlanePrecisionLayout.Default;
         [SerializeField] private GameObject leftFace;
         // 左の面の倍率ごとの物体（材質の _ObjectScale が倍率ごとに違うので、倍率ごとに 1 つ。使うのは倍率が合う 1 つだけ。
         // leftFace は先頭と同じ物体。空なら leftFace だけを使う）。

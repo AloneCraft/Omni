@@ -48,7 +48,7 @@ Cosmic Hierarchy は Cosmic Scale デモの 2 つ目の Scene（`Assets/Omni/Dem
 - 銀河: 2MASS 赤方偏移サーベイ（2MRS、Huchra et al. 2012、HEASARC の `twomassrsc`）の約 4.3 万銀河。距離は局所銀河群の重心系へ直した視線速度 ÷ H0（67.4 km/s/Mpc）で、500 km/s 未満は特異速度が支配的なので除く（局所銀河群・近傍の銀河はカタログ表の個別の値）。赤方偏移空間の歪み（銀河団の「神の指」）は直していない。
 - 2MRS は Ks ≤ 11.75 の明るい銀河だけなので、遠いほど暗い銀河を見落とし、外から見ると天の川を中心とする球になる（観測者が宇宙の中心に見える誤解を招く）。光度関数（Schechter、M* = −24.25（Kochanek et al. 2001 を h = 0.674 で）、α を −1 に丸める）で、見落とした光の割合 exp(−L限界/L*) の逆数を各銀河の光度に掛ける（上限 10 倍、約 250 Mpc より先は数が少なく補正が大きすぎるため）。点の数は変えない。
 - 天の川の円盤の大部分（指数円盤 スケール長 2.6 kpc・厚さ 300 pc、棒状のバルジ、ピッチ角 12° の 4 本腕。腕は明るさの濃淡で表す）と、2MRS より遠い宇宙の網は、手続き生成の推定。
-- 変換スクリプト `Tools/Build-CosmicHierarchyCatalogs.py`（ローカル専用・追跡しない）が、取得した VOTable から小さなバイナリ `Assets/Omni/Demos/CosmicScale/Data/HierarchyStars.bytes`（`CHS1`）・`HierarchyGalaxies.bytes`（`CHG1`）を作る。生のカタログは配布物に入れない。点群のメッシュは Scene の生成時に Editor が作る（実行時に解析しない）。
+- 変換スクリプト `Tools/Build-CosmicHierarchyCatalogs.py`（ローカル専用・追跡しない）が、取得した VOTable から小さなバイナリ `Assets/Omni/Demos/Shared/Sky/Data/HierarchyStars.bytes`（`CHS1`）・`HierarchyGalaxies.bytes`（`CHG1`）を作る。生のカタログは配布物に入れない。点群のメッシュは Scene の生成時に Editor が作る（実行時に解析しない）。
 
 ## カメラと演出
 

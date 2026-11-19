@@ -46,7 +46,7 @@ namespace Omni.EarthToMoon{
         public double RadiusMeters=>EarthToMoonMath.Read(EarthToMoonMath.EarthRadius);
 
         /// <summary>EarthToMoonSceneBuilderから参照を設定します。</summary>
-        /// <param name="baseHeight">地球の陸標高(Data/earth-gebco08-2880x1440-meters.bytes)。</param>
+        /// <param name="baseHeight">地球の陸標高(デモ共通の Demos/Shared/Earth/Data/earth-gebco08-2880x1440-meters.bytes)。</param>
         /// <param name="width">標高の横の画素数。</param>
         /// <param name="rows">標高の縦の画素数。</param>
         /// <param name="material">地球の地形の材質(EarthTerrainVG.vgshaderを使うEarthTerrain.mat)。</param>

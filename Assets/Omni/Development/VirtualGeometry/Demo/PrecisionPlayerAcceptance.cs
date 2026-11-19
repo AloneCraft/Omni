@@ -167,7 +167,7 @@ namespace VirtualGeometry.Omni{
 
         private IEnumerator MeshRoutine(){
             Line("LIMITS","maxComputeBufferInputsCompute="+SystemInfo.maxComputeBufferInputsCompute+" maxComputeWorkGroupSize="+SystemInfo.maxComputeWorkGroupSize+" supportsAsyncGPUReadback="+SystemInfo.supportsAsyncGPUReadback);
-            var renderers=FindObjectsByType<VirtualizedGeometry.VirtualGeometryRenderer>(FindObjectsSortMode.None);
+            var renderers=FindObjectsByType<VirtualizedGeometry.VirtualGeometryRenderer>();
             Check("renderers exist",renderers.Length>0,"count="+renderers.Length);
             Camera camera=Camera.main;
             Check("camera exists",camera!=null,"");

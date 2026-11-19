@@ -106,7 +106,7 @@ namespace Omni.SolarSystem.Editor{
             // shader-graph-text:<.shadergraph のパス> — Shader Graph の生成コードを Logs/SolarSystem/ShaderGraphText/ へ書き出し、そのパスを返す。
             if(text.StartsWith("shader-graph-text:",StringComparison.Ordinal)){
                 string path=text.Substring("shader-graph-text:".Length);
-                Type importer=AppDomain.CurrentDomain.GetAssemblies().Select(assembly=>assembly.GetType("UnityEditor.ShaderGraph.ShaderGraphImporter",false)).FirstOrDefault(type=>type!=null);
+                Type importer=UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies().Select(assembly=>assembly.GetType("UnityEditor.ShaderGraph.ShaderGraphImporter",false)).FirstOrDefault(type=>type!=null);
                 var method=importer?.GetMethods(System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.NonPublic)
                     .FirstOrDefault(m=>m.Name=="GetShaderText"&&m.GetParameters().Length==4&&m.GetParameters()[0].ParameterType==typeof(string));
                 if(method==null)throw new InvalidOperationException("ShaderGraphImporter.GetShaderText が見つかりません: importer="+(importer!=null)+" overloads="+(importer==null?"":string.Join(" | ",importer.GetMethods(System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.NonPublic).Where(m=>m.Name.Contains("ShaderText")).Select(m=>m.ToString()))));

@@ -59,13 +59,13 @@ namespace Omni.StreamingInspector.Editor{
                 }
                 return;
             }
-            var setup=UnityEngine.Object.FindFirstObjectByType<InspectorSetup>();
+            var setup=UnityEngine.Object.FindAnyObjectByType<InspectorSetup>();
             if(setup==null||!setup.Initialized){return;}
             if(playStartedAt<0){
                 playStartedAt=EditorApplication.timeSinceStartup;nextSample=0;
-                hud=UnityEngine.Object.FindFirstObjectByType<InspectorHud>();
-                monitor=UnityEngine.Object.FindFirstObjectByType<InvariantMonitor>();
-                driver=UnityEngine.Object.FindFirstObjectByType<InterestDriver>();
+                hud=UnityEngine.Object.FindAnyObjectByType<InspectorHud>();
+                monitor=UnityEngine.Object.FindAnyObjectByType<InvariantMonitor>();
+                driver=UnityEngine.Object.FindAnyObjectByType<InterestDriver>();
                 streaming=setup.GetComponent<Omni.Streaming.Unity.StreamingBehaviour>();
                 Debug.Log("[MemoryProbe] started");
             }

@@ -20,18 +20,18 @@ namespace Omni.CosmicScale.Editor{
     /// 構成: LogicalWorld（原点 = 天の川銀河の中心）の直下に梯子の各段（単位直径の球 + 種類ごとのシェーダー。ゴルフボール・原子・分子・赤血球・砂粒は専用のメッシュ。
     /// 恒星には同じ位置・向きのコロナの殻、薄い円盤型のブラックホールには降着円盤の粒子）と Main Camera。
     /// ルートに CosmicScale Director、CosmicScale HUD、Post Process。URP のライトは使いません（惑星は演出用の主光源の global で照らす）。
-    /// 地球と月の画像は既存の共有資産（EarthToMoon の地球画像、Moon デモの LROC 月画像）を参照し、取り込み設定には触れません。
+    /// 地球と月の画像はデモ共通の資産（Demos/Shared の地球画像と LROC 月画像）を参照し、取り込み設定には触れません。
     /// </summary>
     public static class CosmicScaleSceneBuilder{
         public static readonly string Folder="Assets/Omni/Demos/CosmicScale";
         private static (Texture2D color,Texture2D normal) s_GolfBallMaps;
         public static readonly string ScenePath=Folder+"/CosmicScale.unity";
         public static readonly string ShaderFolder=Folder+"/Shaders";
-        public const string EarthDayPath="Assets/Omni/Demos/EarthToMoon/Textures/Earth/EarthDay8k.jpg";
-        public const string EarthNightPath="Assets/Omni/Demos/EarthToMoon/Textures/Earth/EarthNight8k.jpg";
-        public const string EarthLandMaskPath="Assets/Omni/Demos/EarthToMoon/Textures/Earth/EarthLandMask8k.png";
-        public const string EarthCloudsPath="Assets/Omni/Demos/EarthToMoon/Textures/Earth/EarthClouds8k.png";
-        public const string MoonTexturePath="Assets/Omni/Demos/Moon/Textures/LrocGlobal4k.png";
+        public const string EarthDayPath="Assets/Omni/Demos/Shared/Earth/Textures/EarthDay8k.jpg";
+        public const string EarthNightPath="Assets/Omni/Demos/Shared/Earth/Textures/EarthNight8k.jpg";
+        public const string EarthLandMaskPath="Assets/Omni/Demos/Shared/Earth/Textures/EarthLandMask8k.png";
+        public const string EarthCloudsPath="Assets/Omni/Demos/Shared/Earth/Textures/EarthClouds8k.png";
+        public const string MoonTexturePath="Assets/Omni/Demos/Shared/Moon/Textures/LrocGlobal4k.png";
         public static readonly string SphereMeshPath=Folder+"/Meshes/CosmicSphere.asset";
         public static readonly string GolfBallMeshPath=Folder+"/Meshes/CosmicGolfBall.asset",AtomMarksMeshPath=Folder+"/Meshes/CosmicAtomMarks.asset",HemoglobinMeshPath=Folder+"/Meshes/CosmicHemoglobin.asset",
             ProtonMarksMeshPath=Folder+"/Meshes/CosmicProtonMarks.asset",
@@ -80,7 +80,7 @@ namespace Omni.CosmicScale.Editor{
         /// <summary>月の地形の Cell の pool と、1 camera あたりに描く Cell の上限（<c>EarthToMoonSceneBuilder.MoonPoolCapacity</c> と同じ）。</summary>
         public const int MoonTerrainPoolCapacity=3072;
         public static readonly string TerrainShaderPath=ShaderFolder+"/CosmicMoonTerrain.vgshader",TerrainMaterialSuffix="Terrain";
-        public const string MoonHeightDataPath="Assets/Omni/Demos/Moon/Data/lola-5760x2880-meters.bytes";
+        public const string MoonHeightDataPath="Assets/Omni/Demos/Shared/Moon/Data/lola-5760x2880-meters.bytes";
         public const string PcRendererPath="Assets/Settings/PC/PC_High_Renderer.asset";
         /// <summary>広げたレンズ（並びのクエーサー型）の梯子の材質の名前の接尾辞（例: CygnusAWide.mat）。</summary>
         public const string WideLensMaterialSuffix="Wide";

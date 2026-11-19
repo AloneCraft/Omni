@@ -38,7 +38,7 @@ namespace Omni.Editor.Build
             get
             {
                 var result = new List<Lookup>();
-                foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+                foreach (Assembly assembly in UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies())
                 {
                     if (assembly.IsDynamic)
                     {

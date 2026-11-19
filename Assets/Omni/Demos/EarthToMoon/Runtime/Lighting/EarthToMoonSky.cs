@@ -2,7 +2,7 @@ using System;
 
 namespace Omni.EarthToMoon{
     /// <summary>
-    /// EarthToMoon の星空の向きです。星は SolarSystem と同じ部品(Shaders/SolarSky.shader と、実在の恒星の表 SolarSkyCells・SolarSkyStars)で描きます。
+    /// EarthToMoon の星空の向きです。星は SolarSystem と同じデモ共通の部品(Demos/Shared/Sky の SolarSky.shader と、実在の恒星の表 SolarSkyCells・SolarSkyStars)で描きます。
     /// 表の星の方向は黄道座標(X = 春分点、Y = 黄道北、Z = 黄経 90 度)なので、EarthToMoon のワールドの方向を黄道座標へ回す行列を材質へ渡します。
     /// <para>
     /// EarthToMoon のワールドは、+Y が地球の北極(天の北極)、+Z が赤道上のアンカー(と月)の向きです。

@@ -315,7 +315,7 @@ namespace Omni.Moon.Tests{
                 string text=System.IO.File.ReadAllText(scene);
                 foreach(string guid in guids){StringAssert.Contains(guid,text,scene+" の MoonStreamingSetup が高さテクスチャを参照していない");}
             }
-            string settings=System.IO.File.ReadAllText("Assets/Omni/Demos/Moon/Configuration/MoonStreamingSettings.asset");
+            string settings=System.IO.File.ReadAllText("Assets/Omni/Demos/Shared/Moon/Configuration/MoonStreamingSettings.asset");
             foreach(string guid in guids){StringAssert.DoesNotContain(guid,settings,"共有の MoonStreamingSettings が高さテクスチャを参照している(EarthToMoon にも入る)");}
         }
 

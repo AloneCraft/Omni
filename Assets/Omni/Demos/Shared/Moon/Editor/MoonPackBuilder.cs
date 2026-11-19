@@ -16,7 +16,7 @@ namespace Omni.Moon.Editor{
     /// より細かい元データ(LOLA 64ppd など)を使うときは、元の取得(Tools/Get-PlanetSurfaceOriginal.ps1)の後に、ここの高さの供給元を差し替える。
     /// </summary>
     public static class MoonPackBuilder{
-        public const string LolaPath="Assets/Omni/Demos/Moon/Data/lola-5760x2880-meters.bytes";
+        public const string LolaPath="Assets/Omni/Demos/Shared/Moon/Data/lola-5760x2880-meters.bytes";
         public const int LolaWidth=5760,LolaHeight=2880;
         public const string DefaultOutput="Assets/StreamingAssets/MoonPacks";
 

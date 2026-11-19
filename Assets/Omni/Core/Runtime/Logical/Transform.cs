@@ -110,7 +110,7 @@ namespace Omni.Logical
         // 正本ではない Transform への外部書き込みを検出した警告も 1 度だけ出します。
         private bool m_NeutralizedPoseWriteWarningShown;
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         // 「1つのTransformには書き手が1人だけ」という不変条件のウォッチドッグです。
         // SyncUnityTransformが書いた姿勢を記録しておき、次回呼び出し時の書き込み前の
         // 実際の値と比較します。差があれば、定義上SyncUnityTransform以外の何かが
@@ -784,7 +784,7 @@ namespace Omni.Logical
                 // Logical revisionとBRG instance dataが追従するため全Renderer再収集は不要です。
                 CollectionsChanged?.Invoke();
             }
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
             if (checkInvariant)
             {
                 CheckSingleWriterInvariant();
@@ -805,7 +805,7 @@ namespace Omni.Logical
                 wrote = true;
             }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
             // 書き込みを省いた場合も必ず記録します。m_LastWritten*は非シリアライズのためUndoでは
             // 巻き戻らず、古いままだとUpdate()の監視が「Sceneビューでドラッグされた」と誤認して
             // CaptureFromTransformを呼び、固定小数点の論理値をfloat精度へ落としてしまいます。
@@ -1091,7 +1091,7 @@ namespace Omni.Logical
             return Absolute(value) <= limit;
         }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
         /// <summary>
         /// 前回<see cref="SyncUnityTransform"/>が書いた姿勢と現在のTransformを比較します。
         /// 誰も割り込んでいなければ一致するはずなので、差があれば定義上他の書き手が存在します。
@@ -1204,7 +1204,7 @@ namespace Omni.Logical
 
             transform.SetLocalPositionAndRotation(localPosition, localRotation);
             transform.localScale = localScale;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_ENABLE_CHECKS
             RecordWrittenPose();
 #endif
             result = new Omni.Logical.DetachResult(Omni.Logical.DetachStatus.Success, string.Empty);

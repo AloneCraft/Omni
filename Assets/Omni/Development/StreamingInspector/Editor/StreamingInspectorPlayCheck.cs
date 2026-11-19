@@ -91,9 +91,9 @@ namespace Omni.StreamingInspector.Editor{
             }
             if(!started){
                 if(waitingSince<0){waitingSince=EditorApplication.timeSinceStartup;}
-                setup=UnityEngine.Object.FindFirstObjectByType<InspectorSetup>();
-                scenario=UnityEngine.Object.FindFirstObjectByType<InspectorScenario>();
-                hud=UnityEngine.Object.FindFirstObjectByType<InspectorHud>();
+                setup=UnityEngine.Object.FindAnyObjectByType<InspectorSetup>();
+                scenario=UnityEngine.Object.FindAnyObjectByType<InspectorScenario>();
+                hud=UnityEngine.Object.FindAnyObjectByType<InspectorHud>();
                 Heartbeat("waiting for the scene objects  setup="+(setup!=null)+" initialized="+(setup!=null&&setup.Initialized));
                 if(setup!=null&&!setup.Initialized&&EditorApplication.timeSinceStartup-waitingSince>2.0){setup.Initialize();}
                 if(setup==null||scenario==null||hud==null||!setup.Initialized){

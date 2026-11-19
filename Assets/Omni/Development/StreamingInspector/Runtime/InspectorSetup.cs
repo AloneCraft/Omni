@@ -68,7 +68,6 @@ namespace Omni.StreamingInspector{
         private IContentStore store;
         private StreamingOptions options;
         private FrameBudget frameBudget;
-        private string frameBudgetText="";
         private bool updatedPackAvailable;
         private int version=1;
         private bool initialized;

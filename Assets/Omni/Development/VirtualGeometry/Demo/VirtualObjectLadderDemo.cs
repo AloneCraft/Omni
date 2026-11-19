@@ -276,7 +276,7 @@ namespace VirtualGeometry.Omni{
 
         /// <summary>VO 置換の枠とラベル（<see cref="VirtualObjectDebugOverlay"/>。開発ビルドと Editor だけ）。</summary>
         public bool OverlayShown{get{
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
             return this.overlay!=null&&this.overlay.Show;
 #else
             return false;
@@ -284,14 +284,14 @@ namespace VirtualGeometry.Omni{
         }}
 
         public void ToggleOverlay(){
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
             if(this.overlay==null){this.overlay=this.GetComponent<VirtualObjectDebugOverlay>();if(this.overlay==null){this.overlay=this.gameObject.AddComponent<VirtualObjectDebugOverlay>();}}
             this.overlay.ViewCamera=this.viewCamera;
             this.overlay.Show=!this.overlay.Show;
 #endif
         }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
         private VirtualObjectDebugOverlay overlay;
         public VirtualObjectDebugOverlay Overlay=>this.overlay;
 #endif

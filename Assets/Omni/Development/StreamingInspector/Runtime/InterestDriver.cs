@@ -26,7 +26,7 @@ namespace Omni.StreamingInspector{
         private float nextPinRefresh;
         private double tourStart;
 
-        public InspectorCamera Camera;
+        [System.NonSerialized] public InspectorCamera Camera;
         public bool Tour{get;set;}
         public bool SecondWriter{get;set;}
         public bool PinVisible{get;set;}

@@ -1072,8 +1072,8 @@ namespace Omni.CosmicScale.Tests{
         /// <summary>参照が空の資産（前回のビルドの戻し損ね）は、空を元の値にせず Scene Builder の既定の画像へ戻す。</summary>
         [Test]
         public void WebGpuBuildRestoresAnEmptyMapSetToTheDefaultImages(){
-            Assert.That(UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>(CosmicGasGiantMapBuilder.JupiterPath),Is.Not.Null,"Scene Builder が用意する木星の画像");
-            Assert.That(UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>(CosmicGasGiantMapBuilder.NeptunePath),Is.Not.Null,"Scene Builder が用意する海王星の画像");
+            Assert.That(UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>(CosmicGasGiantMapBuilder.JupiterPath),Is.Not.Null,"デモ共通の木星の画像（Demos/Shared/Planets）");
+            Assert.That(UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>(CosmicGasGiantMapBuilder.NeptunePath),Is.Not.Null,"デモ共通の海王星の画像（Demos/Shared/Planets）");
             string temporary=CosmicScaleSceneBuilder.Folder+"/Data/GasGiantMapsEmptyTemporary.asset";
             CreateTemporaryMapSet(temporary,null,null);
             try{

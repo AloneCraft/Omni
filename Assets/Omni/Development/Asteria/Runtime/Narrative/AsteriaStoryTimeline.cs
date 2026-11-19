@@ -183,7 +183,6 @@ namespace Omni.Asteria{
             AsteriaStoryPoint H(double lat,double lon,double h)=>AsteriaStoryPoint.Above(lat,lon,h);
             AsteriaStoryPoint X(double lat,double lon,double a)=>AsteriaStoryPoint.Absolute(lat,lon,a);
             AsteriaStoryPoint Sh(double r,double u,double f)=>AsteriaStoryPoint.Ship(r,u,f);
-            AsteriaStoryPoint M(int i,double x,double y,double z)=>AsteriaStoryPoint.Moon(i,x,y,z);
             AsteriaStoryPoint W(double x,double y,double z)=>AsteriaStoryPoint.Swarm(x,y,z);
             // 名所の塔の発着台（北緯 0.259°・東経 0.700° の塔の北 226 m、地面から 900 m）の上に立つ目の位置は、地面から 901.7 m。発着台では北の街並みを向く（東は双子の塔が遮る）
             const double TowerLat=0.259,TowerLon=0.700,PadHeight=901.7;

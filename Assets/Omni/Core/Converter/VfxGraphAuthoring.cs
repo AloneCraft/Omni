@@ -181,7 +181,7 @@ namespace Omni.Converter
         {
             // ブロックと演算子に同名の型（CustomHLSL など）があるので、完全名でも引けるようにします。
             bool full = name.Contains('.');
-            Type[] matches = AppDomain.CurrentDomain.GetAssemblies()
+            Type[] matches = UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies()
                 .Where(assembly => s_Assemblies.Contains(assembly.GetName().Name))
                 .SelectMany(SafeTypes)
                 .Where(type => full ? type.FullName == name : type.Name == name)

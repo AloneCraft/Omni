@@ -19,7 +19,7 @@ Copyright © Unity Technologies ApS.
 
 ## NASA lunar data
 
-`Assets/Omni/Demos/Moon/Data`・`Assets/Omni/Demos/Moon/Textures`の月面カラーおよび標高データと、`Assets/Omni/Demos/EarthToMoon/Data`の着陸地点の標高データ（SLDEM2015）は、NASA Scientific Visualization Studio、Lunar Reconnaissance Orbiter Camera（LROC）、Lunar Orbiter Laser Altimeter（LOLA）の公開データを加工したものです。SLDEM2015についてはBarker et al. (2016), *Icarus* 273, 346–355を参照しています。
+`Assets/Omni/Demos/Shared/Moon/Data`・`Assets/Omni/Demos/Shared/Moon/Textures`の月面カラーおよび標高データと、`Assets/Omni/Demos/EarthToMoon/Data`の着陸地点の標高データ（SLDEM2015）は、NASA Scientific Visualization Studio、Lunar Reconnaissance Orbiter Camera（LROC）、Lunar Orbiter Laser Altimeter（LOLA）の公開データを加工したものです。SLDEM2015についてはBarker et al. (2016), *Icarus* 273, 346–355を参照しています。
 
 - NASA SVS source: <https://svs.gsfc.nasa.gov/4720/>
 - Planetary Geology, Geophysics and Geochemistry Laboratory product information: <https://pgda.gsfc.nasa.gov/products/54>
@@ -28,7 +28,7 @@ Copyright © Unity Technologies ApS.
 
 ## Earth imagery, GEBCO elevation and Poly Haven textures (Earth to Moon demo)
 
-`Assets/Omni/Demos/EarthToMoon`（と、これを読むSolarSystemデモの地球）の資産は、次の出典を加工したものです。取得元URL、SHA-256、加工条件は`ExternalData/EarthToMoon/sources.json`と`derived.manifest.json`に記録されています（`Tools/Get-EarthToMoonOriginal.py`、`Tools/PrepareEarthToMoonEarth.py`などで再生成できます）。
+`Assets/Omni/Demos/EarthToMoon`と`Assets/Omni/Demos/Shared/Earth`（地球の画像と標高。EarthToMoon・SolarSystem・CosmicScaleが共通で使う）の資産は、次の出典を加工したものです。取得元URL、SHA-256、加工条件は`ExternalData/EarthToMoon/sources.json`と`derived.manifest.json`に記録されています（`Tools/Get-EarthToMoonOriginal.py`、`Tools/PrepareEarthToMoonEarth.py`などで再生成できます）。
 
 - 地球の昼の画像: NASA Earth Observatory, Blue Marble: Next Generation with Topography and Bathymetry (Reto Stöckli) — <https://visibleearth.nasa.gov/images/73751>
 - 地球の雲の画像: NASA Goddard Space Flight Center, Blue Marble clouds (Reto Stöckli) — <https://visibleearth.nasa.gov/images/57747>
@@ -65,13 +65,13 @@ SolarSystem デモは NASA・USGS・ESA の資料を描画用に加工してい�
 
 CosmicScaleデモは新しい外部の画像・動画・テクスチャを含みません。木星から先の天体（ガス惑星、恒星、ブラックホール、星雲、星団、銀河、大規模構造、観測可能な宇宙）と星空は、すべてシェーダーの手続き生成です。形は特定の写真や論文の図をなぞっていない概略です（宇宙マイクロ波背景放射のような殻も手続き生成の揺らぎで、Planckの観測図ではありません）。
 
-- 地球と月の画像は、上の「Earth imagery」と「NASA lunar data」の資産（`Demo/EarthToMoon/Textures/Earth/`、`Demo/Moon/Textures/LrocGlobal4k.png`）を参照で再利用しています。
+- 地球と月の画像は、上の「Earth imagery」と「NASA lunar data」の資産（`Demos/Shared/Earth/Textures/`、`Demos/Shared/Moon/Textures/LrocGlobal4k.png`）を参照で再利用しています。
 - 天体の寸法・質量・位置は公表された事実の値で、出典（NASA・ESAの資料と査読論文）を`Assets/Omni/Demos/CosmicScale/Runtime/Catalog/CosmicCatalog.cs`の各段に記録しています。説明文は出典の文章を写さず、独自に書いています。推定の幅が大きい値は画面に「大きさの推定には幅があります」と表示します。
 - 日本語の表示はOSのフォントを実行時に使うだけで、フォントを再配布しません。
 - BGM`Assets/Omni/Demos/CosmicScale/Audio/cosmic_navigation_loop.ogg`: Synth-thetic, "Cosmic Navigation" — <https://opengameart.org/content/cosmic-navigation>。CC0 1.0（パブリックドメイン相当）で、帰属の表示は不要ですが、出典として記載します。配布元のループ用FLACを、サンプル数を変えずにOGG Vorbisへ変換しました。
 - CosmicHierarchy（同じデモの2つ目のScene）のBGM`Assets/Omni/Demos/CosmicScale/Audio/outer_space_loop.ogg`: wipics, "Outer Space Loop" — <https://opengameart.org/content/outer-space-loop>。CC0 1.0（パブリックドメイン相当）で、帰属の表示は不要ですが、出典として記載します。配布元のMP3（`outer_space_2.mp3`）から、エンコーダーが前後に加えた無音（先頭528サンプル、末尾2165サンプル）を除き、OGG Vorbisへ変換しました（ループの継ぎ目に隙間を作らないため）。
 - CosmicHierarchyの天体・銀河・銀河団の位置・距離・寸法と座標系の定義は公表された事実の値で、出典を`Assets/Omni/Demos/CosmicScale/Runtime/Hierarchy/CosmicHierarchyCatalog.cs`の各ノードと`CosmicFrames.cs`・`CosmicOrbit.cs`に記録しています。推定で補った位置・形は画面に「推定」と表示します。
-- CosmicHierarchyの恒星の点群（`Assets/Omni/Demos/CosmicScale/Data/HierarchyStars.bytes`）: エール輝星カタログ第5版（Yale Bright Star Catalog, 5th Revised Ed.、Hoffleit & Warren 1991）。NASA HEASARCの`bsc5p`表から取得しました。パブリックドメインです。赤経・赤緯・V等級・B−V・スペクトル型・視差から、位置（一部はスペクトル型からの推定距離）・絶対等級・色を計算した小さなバイナリだけを同梱し、元の表は同梱しません。
+- CosmicHierarchyの恒星の点群（`Assets/Omni/Demos/Shared/Sky/Data/HierarchyStars.bytes`）: エール輝星カタログ第5版（Yale Bright Star Catalog, 5th Revised Ed.、Hoffleit & Warren 1991）。NASA HEASARCの`bsc5p`表から取得しました。パブリックドメインです。赤経・赤緯・V等級・B−V・スペクトル型・視差から、位置（一部はスペクトル型からの推定距離）・絶対等級・色を計算した小さなバイナリだけを同梱し、元の表は同梱しません。
 - CosmicHierarchyの銀河の点群（`Assets/Omni/Demos/CosmicScale/Data/HierarchyGalaxies.bytes`）: 2MASS Redshift Survey（Huchra et al. 2012, ApJS 199, 26）。NASA HEASARCの`twomassrsc`表から取得しました。赤経・赤緯・視線速度・Ks等級・形態から、位置・絶対等級・形態の区分を計算した小さなバイナリだけを同梱し、元の表は同梱しません。
   - This research has made use of data and/or software provided by the High Energy Astrophysics Science Archive Research Center (HEASARC), which is a service of the Astrophysics Science Division at NASA/GSFC.
   - This publication makes use of data products from the Two Micron All Sky Survey, which is a joint project of the University of Massachusetts and the Infrared Processing and Analysis Center/California Institute of Technology, funded by the National Aeronautics and Space Administration and the National Science Foundation.

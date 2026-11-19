@@ -3,7 +3,7 @@
   "generatedBy": "Tools/PrepareEarthToMoon*.py (each entry names its script)",
   "files": [
     {
-      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Earth/EarthDay8k.jpg",
+      "path": "Assets/Omni/Demos/Shared/Earth/Textures/EarthDay8k.jpg",
       "bytes": 9792350,
       "sha256": "b0008c3208c3eb778a5d9db47beb8eabb089886c696fbd60c48a8e3285f0a84a",
       "source": "earth-day-bmng-200407",
@@ -11,7 +11,7 @@
       "script": "Tools/PrepareEarthToMoonEarth.py"
     },
     {
-      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Earth/EarthNight8k.jpg",
+      "path": "Assets/Omni/Demos/Shared/Earth/Textures/EarthNight8k.jpg",
       "bytes": 4544910,
       "sha256": "efdf25497c72a15af863f0a858861320eb62191ed807fc7ae6b5529a9fb983a3",
       "source": "earth-night-blackmarble-2016",
@@ -19,7 +19,7 @@
       "script": "Tools/PrepareEarthToMoonEarth.py"
     },
     {
-      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Earth/EarthClouds8k.png",
+      "path": "Assets/Omni/Demos/Shared/Earth/Textures/EarthClouds8k.png",
       "bytes": 18953372,
       "sha256": "c28fdb3e8d9997bacd1a8ddf72dca25cd05f51d277b4400c4be66ae8549e9665",
       "source": "earth-clouds-bm",
@@ -27,7 +27,7 @@
       "script": "Tools/PrepareEarthToMoonEarth.py"
     },
     {
-      "path": "Assets/Omni/Demos/EarthToMoon/Textures/Earth/EarthLandMask8k.png",
+      "path": "Assets/Omni/Demos/Shared/Earth/Textures/EarthLandMask8k.png",
       "bytes": 537985,
       "sha256": "94f43ba23ec6c85ec25ac25d267c0314742832dbede89f6ddabd222f9d3c7f76",
       "source": "earth-elevation-gebco08",
@@ -35,7 +35,7 @@
       "script": "Tools/PrepareEarthToMoonEarth.py"
     },
     {
-      "path": "Assets/Omni/Demos/EarthToMoon/Data/earth-gebco08-2880x1440-meters.bytes",
+      "path": "Assets/Omni/Demos/Shared/Earth/Data/earth-gebco08-2880x1440-meters.bytes",
       "bytes": 16588800,
       "sha256": "4b21a1edbde37539e3d1d11e22a2e697f653e9e9e71d183416437620bf86d883",
       "source": "earth-elevation-gebco08",

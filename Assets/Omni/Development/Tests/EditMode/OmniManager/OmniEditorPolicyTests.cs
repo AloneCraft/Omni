@@ -90,6 +90,64 @@ namespace Omni.Editor.Manager.Tests
                 Environment.NewLine + string.Join(Environment.NewLine, forbiddenMenus));
         }
 
+        /// <summary>
+        /// 開発用のコード(Assets/Omni/Development。配布に入らない)は、右クリックの Create とプロジェクトウィンドウのメニューを
+        /// 製品の「Omni」ではなく「Omni Development」の下に出す(開発用と分かるように。2026-11-17 利用者の指示)。
+        /// </summary>
+        [Test]
+        public void DevelopmentCode_UsesDevelopmentAssetMenus()
+        {
+            // 文字列の検索では資産のパス("Assets/Omni/Development/...")とメニューを区別できないので、登録された属性を読む。
+            string projectRoot = GetProjectRoot();
+            string developmentRoot = Path.GetFullPath(Path.Combine(projectRoot, "Assets", "Omni", "Development"))
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            var developmentAssemblies = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var type in new[] { UnityEditor.Compilation.AssembliesType.Editor, UnityEditor.Compilation.AssembliesType.PlayerWithoutTestAssemblies })
+            {
+                foreach (UnityEditor.Compilation.Assembly assembly in UnityEditor.Compilation.CompilationPipeline.GetAssemblies(type))
+                {
+                    if (assembly.sourceFiles.Length > 0 && assembly.sourceFiles.All(file =>
+                            IsUnderAssets(file, projectRoot, developmentRoot)))
+                    {
+                        developmentAssemblies.Add(assembly.name);
+                    }
+                }
+            }
+            Assert.That(developmentAssemblies, Is.Not.Empty, "Assets/Omni/Development のアセンブリを列挙できませんでした。");
+            var violations = new List<string>();
+            foreach (Assembly assembly in UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies())
+            {
+                if (!developmentAssemblies.Contains(assembly.GetName().Name))
+                {
+                    continue;
+                }
+                foreach (Type type in GetLoadableTypes(assembly))
+                {
+                    foreach (UnityEngine.CreateAssetMenuAttribute create in type.GetCustomAttributes<UnityEngine.CreateAssetMenuAttribute>(false))
+                    {
+                        if (create.menuName != null && create.menuName.StartsWith("Omni/", StringComparison.Ordinal))
+                        {
+                            violations.Add($"Create/{create.menuName} ({type.FullName})");
+                        }
+                    }
+                    foreach (MethodInfo method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance))
+                    {
+                        foreach (MenuItem item in method.GetCustomAttributes<MenuItem>(false))
+                        {
+                            if (item.menuItem.StartsWith("Assets/Create/Omni/", StringComparison.Ordinal) ||
+                                item.menuItem.StartsWith("Assets/Omni/", StringComparison.Ordinal))
+                            {
+                                violations.Add($"{item.menuItem} ({type.FullName}.{method.Name})");
+                            }
+                        }
+                    }
+                }
+            }
+            Assert.That(violations, Is.Empty,
+                "開発用のメニューが製品の「Omni」の下にあります(「Omni Development」へ移す):" +
+                Environment.NewLine + string.Join(Environment.NewLine, violations));
+        }
+
         [Test]
         public void ProductAuthoringMenus_RemainAvailable()
         {
@@ -125,6 +183,84 @@ namespace Omni.Editor.Manager.Tests
                 source.Contains("Rebuild Shows", StringComparison.Ordinal),
                 Is.False,
                 "Galaxy show automation must not embed a menu path.");
+        }
+
+        // 層の参照の決まりの、今ある例外（直すかは利用者が決める。直したら消す）。
+        private static readonly HashSet<string> s_KnownLayerExceptions = new HashSet<string>(StringComparer.Ordinal)
+        {
+            // 2026-11-19 に月の共通の部品を Demos/Shared/Moon（Omni.Demos.Moon）へ移し、EarthToMoon → Moon の例外は無くなった。
+        };
+
+        /// <summary>
+        /// 一部分だけを取り込んでもコンパイルできるように、層の参照の向きを守る（Docs/Architecture.md の「層と組み合わせ」）。
+        /// Core はほかの層を参照しない。Extensions・Experimental の部品は Core（と Extensions）だけ。VirtualGeometry と VirtualObject は互いを参照せず、
+        /// 両方を参照してよいのは橋渡し（Experimental/VirtualGeometry/VirtualObjectBridge）だけ。デモは Core・Extensions・Experimental・Demos/Shared だけ。
+        /// </summary>
+        [Test]
+        public void DistributedLayers_ReferenceOnlyAllowedLayers()
+        {
+            string omniRoot = Path.Combine(GetProjectRoot(), "Assets", "Omni");
+            var parts = new Dictionary<string, string>(StringComparer.Ordinal);
+            var references = new Dictionary<string, string[]>(StringComparer.Ordinal);
+            var guids = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (string file in Directory.GetFiles(omniRoot, "*.asmdef", SearchOption.AllDirectories))
+            {
+                string relative = file.Substring(omniRoot.Length + 1).Replace('\\', '/');
+                string[] segments = relative.Split('/');
+                var definition = JsonUtility.FromJson<AssemblyDefinitionText>(File.ReadAllText(file));
+                string part = segments[0] == "Core" || segments[0] == "Development" ? segments[0] : segments[0] + "/" + segments[1];
+                if (relative.StartsWith(BridgePart + "/", StringComparison.Ordinal)) part = BridgePart;
+                parts[definition.name] = part;
+                references[definition.name] = definition.references ?? Array.Empty<string>();
+                string meta = File.ReadAllText(file + ".meta");
+                int guidAt = meta.IndexOf("guid: ", StringComparison.Ordinal);
+                if (guidAt >= 0) guids["GUID:" + meta.Substring(guidAt + 6, 32)] = definition.name;
+            }
+            Assert.That(parts.ContainsValue("Experimental/VirtualGeometry") && parts.ContainsValue("Experimental/VirtualObject") && parts.ContainsValue(BridgePart),
+                Is.True, "VirtualGeometry・VirtualObject・橋渡しの asmdef を見つけられませんでした。");
+
+            var violations = new List<string>();
+            foreach (KeyValuePair<string, string> pair in parts)
+            {
+                if (pair.Value == "Development") continue;
+                foreach (string raw in references[pair.Key])
+                {
+                    string target = guids.TryGetValue(raw, out string named) ? named : raw;
+                    if (!parts.TryGetValue(target, out string targetPart) || targetPart == pair.Value) continue;
+                    string edge = pair.Key + " -> " + target;
+                    if (!IsAllowedLayerReference(pair.Value, targetPart) && !s_KnownLayerExceptions.Contains(edge))
+                    {
+                        violations.Add(edge + " (" + pair.Value + " -> " + targetPart + ")");
+                    }
+                }
+            }
+            Assert.That(violations, Is.Empty, "層の参照の決まりに反しています:\n" + string.Join("\n", violations));
+        }
+
+        private const string BridgePart = "Experimental/VirtualGeometry/VirtualObjectBridge";
+
+        private static bool IsAllowedLayerReference(string from, string to)
+        {
+            if (to == "Development") return false;
+            if (from == "Core") return false;
+            if (to == "Core") return true;
+            if (from == BridgePart) return to == "Experimental/VirtualGeometry" || to == "Experimental/VirtualObject";
+            if (from.StartsWith("Extensions/", StringComparison.Ordinal)) return false;
+            if (from.StartsWith("Experimental/", StringComparison.Ordinal)) return to.StartsWith("Extensions/", StringComparison.Ordinal);
+            if (from.StartsWith("Demos/", StringComparison.Ordinal))
+            {
+                return to.StartsWith("Extensions/", StringComparison.Ordinal) ||
+                       to.StartsWith("Experimental/", StringComparison.Ordinal) ||
+                       to == "Demos/Shared";
+            }
+            return false;
+        }
+
+        [Serializable]
+        private sealed class AssemblyDefinitionText
+        {
+            public string name;
+            public string[] references;
         }
 
         private static string GetProjectRoot()

@@ -271,7 +271,7 @@ namespace Omni.SolarSystem.Editor{
                 }
                 var scene=EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Single);
                 var surface=UnityEngine.Object.FindAnyObjectByType<SolarSurfaceController>();
-                var data=AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Omni/Demos/EarthToMoon/Data/earth-gebco08-2880x1440-meters.bytes");
+                var data=AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Omni/Demos/Shared/Earth/Data/earth-gebco08-2880x1440-meters.bytes");
                 if(surface==null||data==null)throw new InvalidOperationException("Earth source or surface missing");
                 surface.ConfigureEarthHeights(data);EditorUtility.SetDirty(surface);EditorSceneManager.MarkSceneDirty(scene);EditorSceneManager.SaveScene(scene);
             }finally{EditorSceneManager.RestoreSceneManagerSetup(previous);}

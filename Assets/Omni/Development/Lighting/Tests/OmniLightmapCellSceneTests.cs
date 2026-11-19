@@ -17,7 +17,7 @@ namespace Omni.Development.Lighting.Tests
             if (!File.Exists(path))
                 OmniLightmapCellSceneBuilder.Build(path, origins, true);
             EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
-            return Object.FindFirstObjectByType<OmniLightmapCellAdapter>();
+            return Object.FindAnyObjectByType<OmniLightmapCellAdapter>();
         }
 
         private static Vector3 ViewOffset => new Vector3(0f, 2f, -8f);

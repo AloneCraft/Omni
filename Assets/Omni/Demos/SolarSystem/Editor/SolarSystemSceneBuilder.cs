@@ -37,14 +37,14 @@ namespace Omni.SolarSystem.Editor{
         public static readonly string MinorBodiesPath=Folder+"/Data/MinorBodies.bytes";
         public static readonly string MinorPointsShaderPath=Folder+"/Shaders/SolarMinorBodyPoints.shader";
         public static readonly string OrbitLinesShaderPath=Folder+"/Shaders/SolarOrbitLines.shader";
-        /// <summary>地球は共有資産（EarthToMoon の地球画像）を参照で再利用します。取り込み設定には触れません（月は SolarSystem/Textures/Moon.jpg、LROC の 16384 画素の地図から作った 8192 画素）。</summary>
-        public const string EarthDayPath="Assets/Omni/Demos/EarthToMoon/Textures/Earth/EarthDay8k.jpg";
-        public const string EarthNightPath="Assets/Omni/Demos/EarthToMoon/Textures/Earth/EarthNight8k.jpg";
-        public const string EarthLandMaskPath="Assets/Omni/Demos/EarthToMoon/Textures/Earth/EarthLandMask8k.png";
-        public const string EarthCloudsPath="Assets/Omni/Demos/EarthToMoon/Textures/Earth/EarthClouds8k.png";
+        /// <summary>地球はデモ共通の資産（Demos/Shared/Earth の地球画像）を参照で再利用します。取り込み設定には触れません（月は SolarSystem/Textures/Moon.jpg、LROC の 16384 画素の地図から作った 8192 画素）。</summary>
+        public const string EarthDayPath="Assets/Omni/Demos/Shared/Earth/Textures/EarthDay8k.jpg";
+        public const string EarthNightPath="Assets/Omni/Demos/Shared/Earth/Textures/EarthNight8k.jpg";
+        public const string EarthLandMaskPath="Assets/Omni/Demos/Shared/Earth/Textures/EarthLandMask8k.png";
+        public const string EarthCloudsPath="Assets/Omni/Demos/Shared/Earth/Textures/EarthClouds8k.png";
         /// <summary>BGM（SolarSystem 専用の claimed_by_the_void_loop.mp3）。</summary>
         public static readonly string MusicPath="Assets/Omni/Demos/SolarSystem/Audio/claimed_by_the_void_loop.mp3";
-        /// <summary>天体の表面の画像。地球は共有資産（EarthToMoon）、月を含む他の天体は SolarSystem/Textures。</summary>
+        /// <summary>天体の表面の画像。地球はデモ共通の資産（Demos/Shared/Earth）、木星・海王星は Demos/Shared/Planets、月を含む他の天体は SolarSystem/Textures。</summary>
         public static string BodyTexturePath(SolarBody body)=>body==SolarBody.Earth?EarthDayPath:SolarSystemTextureImport.TexturePath(body);
         public static readonly string SphereMeshPath=Folder+"/Meshes/SolarSystemSphere.asset";
         public static readonly string RingMeshPath=Folder+"/Meshes/SaturnRing.asset";

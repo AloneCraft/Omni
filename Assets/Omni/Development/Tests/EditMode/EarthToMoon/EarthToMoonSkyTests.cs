@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Omni.EarthToMoon.Tests{
     public sealed class EarthToMoonSkyTests{
         private const string MaterialPath="Assets/Omni/Demos/EarthToMoon/Materials/Starfield.mat";
-        private const string SolarSkyMaterialPath="Assets/Omni/Demos/SolarSystem/Materials/SolarSky.mat";
+        private const string SolarSkyMaterialPath="Assets/Omni/Demos/Shared/Sky/Materials/SolarSky.mat";
 
         // 赤経・赤緯(度) → 星の表の方向(黄道座標: X = 春分点、Y = 黄道北、Z = 黄経 90 度)。SolarSkyAuthoring.WorldDirection と同じ式。
         private static double[] Catalog(double ra,double dec){
@@ -58,7 +58,7 @@ namespace Omni.EarthToMoon.Tests{
                 Assert.That(row.y,Is.EqualTo(rows[i*3+1]).Within(1e-6));
                 Assert.That(row.z,Is.EqualTo(rows[i*3+2]).Within(1e-6));
             }
-            //SolarSystem の材質は回転なし(ワールドが黄道座標)
+            //デモ共通の SolarSky の材質は回転なし(ワールドが黄道座標)
             Assert.That(solar.GetVector("_SolarSkyRow0"),Is.EqualTo(new Vector4(1,0,0,0)));
             Assert.That(solar.GetVector("_SolarSkyRow1"),Is.EqualTo(new Vector4(0,1,0,0)));
             Assert.That(solar.GetVector("_SolarSkyRow2"),Is.EqualTo(new Vector4(0,0,1,0)));

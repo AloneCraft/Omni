@@ -2,7 +2,7 @@ using System;
 using global::VirtualGeometry.World;
 using Omni.Demos.Bodies;
 
-namespace Omni.EarthToMoon{
+namespace Omni.Moon{
     /// <summary>LODに依存しない岩のID・方向・実寸・形状seedです。地表高度は共通正本から別途評価します。</summary>
     public readonly struct SurfaceRockCandidate{
         public readonly RockTileKey Key;

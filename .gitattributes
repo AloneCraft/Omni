@@ -163,7 +163,7 @@ Assets/Scenes/Demo/Earth?to?Moon/Timeline/JourneyPoseBake.asset lfs
 Assets/Omni/Demos/SolarSystem/Meshes/*.asset lfs
 Assets/Omni/Demos/CosmicScale/Meshes/*.asset lfs
 # アセット再編でパスが変わり、旧パス指定のLFS規則から外れていた大きなファイル（2026-10-13）。
-Assets/Omni/Demos/Moon/Data/lola-5760x2880-meters.bytes lfs
+Assets/Omni/Demos/Shared/Moon/Data/lola-5760x2880-meters.bytes lfs
 
 # Acceptance harness: the corpus runner patches these files by exact LF text; keep LF on checkout.
 /Tools/SampleProjectAcceptance/** text eol=lf

@@ -234,7 +234,7 @@ namespace VirtualGeometry.Omni.Editor{
             meshRenderer.shadowCastingMode=shadows?ShadowCastingMode.On:ShadowCastingMode.Off;meshRenderer.receiveShadows=shadows;
             if(shadows){
                 // 影を受ける床と、影を落とす主光源。"-proxyshadow" は VG の影を使わず、Proxy の影(以前の動作)にする。
-                foreach(Light light in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None)){
+                foreach(Light light in UnityEngine.Object.FindObjectsByType<Light>()){
                     if(light.type==LightType.Directional){light.shadows=LightShadows.Soft;RenderSettings.sun=light;}
                 }
                 GameObject floor=GameObject.CreatePrimitive(PrimitiveType.Plane);

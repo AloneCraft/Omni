@@ -32,6 +32,7 @@ namespace Omni.Moon{
         [SerializeField] private TextAsset pomMicroHeight;
 
         private MoonStreaming streaming;
+        private MoonSurfaceStreams streams;
         private MoonInitialColorInterest initialColorInterest;
         private bool initialColorComplete;
         public bool InitialColorRequestsActive=>this.initialColorInterest!=null;
@@ -162,33 +163,21 @@ namespace Omni.Moon{
                 this.editHelper=new GameObject("Moon edit-mode streaming"){hideFlags=HideFlags.HideAndDontSave};
                 owner=this.editHelper;
             }
-            MoonStreamingSettings active=this.settings!=null?this.settings:ScriptableObject.CreateInstance<MoonStreamingSettings>();
-            this.streaming=MoonStreaming.Create(active);
-            this.StreamingFactoryCompleted=Time.realtimeSinceStartupAsDouble;
-            this.StartInitialColorInterest();
-            StreamingBehaviour driver=owner.GetComponent<StreamingBehaviour>();
-            if(driver==null){driver=owner.AddComponent<StreamingBehaviour>();}
-            driver.Attach(this.streaming.Host,this.streaming.FrameBudget);
+            // 読み込みと地形への接続は、月を描くデモで共通の部品(Demos/Shared/Moon の MoonSurfaceStreams)。
             // 背面のタブ(ブラウザが描画を約 1 fps に絞る)でも取得と展開を進める。host の Tick は通信と CPU の展開(Deflate・コピー)だけで、GPU への転送(CellTileCache)と Cell の組み立ては
             // フレームの Update(StreamedTerrainConnector など)が行うので、Update の外から Tick しても Unity の API には触れない。
-            driver.BackgroundPump=true;
-            this.connector=owner.GetComponent<StreamedTerrainConnector>();
-            if(this.connector==null){this.connector=owner.AddComponent<StreamedTerrainConnector>();}
-            if(this.terrain!=null){this.connector.Connect(this.terrain,this.streaming.Host,MoonDefinition.HeightLayer,MoonDefinition.PackMaximumLevel);}
-            else{this.connector.Connect(this.streaming.Host,MoonDefinition.HeightLayer,MoonDefinition.PackMaximumLevel);}
-
-            // 色のタイル: GPU の Texture2DArray に置き、shader の global(_MoonTiles)にする。Cell ごとの slice と変換は Cell の draw の値として渡る。
-            this.tileCache=new CellTileCache(MoonDefinition.TileCacheSlices,MoonDefinition.AlbedoTileSize);
+            this.streams=MoonSurfaceStreams.Create(owner,this.settings,this.terrain,true,-1,created=>{
+                this.streaming=created;
+                this.StreamingFactoryCompleted=Time.realtimeSinceStartupAsDouble;
+                this.StartInitialColorInterest();
+            });
+            this.connector=this.streams.Connector;
+            this.tileCache=this.streams.TileCache;
+            // 色のタイル: shader の global(_MoonTiles)にする。
             Shader.SetGlobalTexture(TilesId,this.tileCache.Texture);
-            this.connector.ConnectTiles(this.streaming.Host,MoonDefinition.AlbedoLayer,MoonDefinition.AlbedoMaximumLevel,this.tileCache,MoonDefinition.AlbedoBorder);
 
-            var streamed=new StreamedPlanetHeightProvider(this.connector.Source,MoonDefinition.HeightMaximumMeters);
-            // 実データの帯域の限界(2 quad の波長)より短い細部を足す。さらに波長 1 m 以下の砂。
-            double cutoff=2*MoonDefinition.QuadArcMeters(MoonDefinition.PackMaximumLevel);
-            var detail=new PlanetAmplifiedHeightProvider(streamed,MoonDefinition.RadiusMeters,cutoff,MoonDefinition.DetailAmplitudeMeters,MoonDefinition.DetailHurst,
-                MoonDefinition.MinimumWavelengthMeters,MoonDefinition.DetailSeed);
-            var regolith=new PlanetAmplifiedHeightProvider(detail,MoonDefinition.RadiusMeters,MoonDefinition.RegolithWavelengthMeters,MoonDefinition.RegolithAmplitudeMeters,
-                MoonDefinition.RegolithHurst,MoonDefinition.RegolithMinimumWavelengthMeters,MoonDefinition.RegolithSeed);
+            // 実データの帯域の限界(2 quad の波長)より短い細部を足す。さらに波長 1 m 以下の砂(目の高さ 1 cm まで寄るので、砂の最短の波長は 30 µm)。
+            var regolith=MoonHeightLayers.AddDetail(this.streams.StreamedHeights,MoonDefinition.RegolithMinimumWavelengthMeters,out PlanetAmplifiedHeightProvider detail);
             // 生成クレーター(月全体の共通部品。EarthToMoon・SolarSystem と同じ値)。凹みはメッシュで表せる大きさだけ、細かいものは shader の陰影。
             this.craterField=new PlanetCraterField(MoonDefinition.RadiusMeters,MoonDefinition.CraterSettings);
             var craters=PlanetCraterHeightProvider.Create(regolith,this.craterField,MoonDefinition.CraterMinimumSpacingMeters);
@@ -337,16 +326,14 @@ namespace Omni.Moon{
             this.WriteSourceVector(PomParams4Id,Vector4.zero);
             DestroyAsset(ref this.pomTexture);DestroyAsset(ref this.pomFineTexture);DestroyAsset(ref this.pomMicroTexture);
             if(this.genericRenderer!=null){this.genericRenderer.ReleaseGeometry();}
-            if(this.connector!=null){this.connector.Disconnect();}
+            this.streams?.Dispose();this.streams=null;
             if(!Application.isPlaying&&this.terrain!=null){
                 // Edit Mode の Surface 版は、用意する前と同じ高さ 0 の球へ戻す(片付けた高さを使い続けない)。
                 this.terrain.CellProperties=null;
                 this.terrain.Configure(PlanetZeroHeightProvider.Instance,(float)MoonDefinition.RadiusMeters,MoonDefinition.MaximumLevel,MoonDefinition.TargetPixels);
             }
             if(this.editHelper!=null){DestroyImmediate(this.editHelper);this.editHelper=null;}
-            this.streaming?.Dispose();
             this.streaming=null;
-            this.tileCache?.Dispose();
             this.tileCache=null;
             this.connector=null;this.geometry=null;this.heights=null;this.cellProperties=null;this.craterField=null;
             this.initializeFailed=false;

@@ -7,7 +7,7 @@
         "Omni.Celestial.Core",
         "Omni.VirtualGeometry.Runtime",
         "Omni.Demos.Bodies",
-        "Omni.Moon.Runtime",
+        "Omni.Demos.Moon",
         "Omni.VirtualGeometry.Streaming",
         "Omni.Streaming.Core",
         "Omni.Streaming.Unity",

@@ -17,11 +17,11 @@ namespace Omni.SolarSystem.Editor{
     /// 同じカタログからは同じ表ができます（乱数なし）。Edit Mode でだけ呼びます。
     /// </summary>
     public static class SolarSkyAuthoring{
-        public const string CatalogPath="Assets/Omni/Demos/CosmicScale/Data/HierarchyStars.bytes";
-        public static readonly string ShaderPath=SolarSystemSceneBuilder.Folder+"/Shaders/SolarSky.shader";
-        public static readonly string MaterialPath=SolarSystemSceneBuilder.Folder+"/Materials/SolarSky.mat";
-        public static readonly string CellsPath=SolarSystemSceneBuilder.Folder+"/Data/SolarSkyCells.asset";
-        public static readonly string StarsPath=SolarSystemSceneBuilder.Folder+"/Data/SolarSkyStars.asset";
+        public const string CatalogPath="Assets/Omni/Demos/Shared/Sky/Data/HierarchyStars.bytes";
+        public const string ShaderPath="Assets/Omni/Demos/Shared/Sky/Shaders/SolarSky.shader";
+        public const string MaterialPath="Assets/Omni/Demos/Shared/Sky/Materials/SolarSky.mat";
+        public const string CellsPath="Assets/Omni/Demos/Shared/Sky/Data/SolarSkyCells.asset";
+        public const string StarsPath="Assets/Omni/Demos/Shared/Sky/Data/SolarSkyStars.asset";
         /// <summary>面ごとの升目の分割数（1 升目は面の中心でおよそ 0.7°。表の大きさ＝リポジトリの容量を小さく保つため粗くし、星は余白の重ねで取りこぼさない）。</summary>
         public const int Resolution=128;
         /// <summary>星の近くの升目へ重ねる余白（度）。星の広がり（画素の約 2 個ぶん）がこの内に収まる。</summary>
