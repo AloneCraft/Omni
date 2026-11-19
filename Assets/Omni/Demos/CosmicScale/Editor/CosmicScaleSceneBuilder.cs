@@ -554,9 +554,9 @@ namespace Omni.CosmicScale.Editor{
             EditorUtility.SetDirty(narration);EditorUtility.SetDirty(source);
         }
 
-        /// <summary>月の光の強さと色（デモ共通の月のシェーダー LunarTerrainVG を URP の主光源で照らす。Moon デモと同じ値）。</summary>
-        public const float MoonSunIntensity=1.6f;
-        public static readonly Color MoonSunColor=new Color(1f,0.96f,0.9f);
+        /// <summary>月の光の強さと色（デモ共通の月のシェーダー LunarTerrainVG を URP の主光源で照らす。Moon デモと同じ共通の値）。</summary>
+        public const float MoonSunIntensity=Omni.Moon.Editor.MoonPrefabBuilder.SunIntensity;
+        public static readonly Color MoonSunColor=Omni.Moon.Editor.MoonPrefabBuilder.SunColor;
 
         /// <summary>
         /// デモ共通の月を照らす URP の平行光源（Lunar Key Light。試験が「Moon」で始まる名前を月とみなすので、その名前を避ける）。向きは CosmicScale の主光源へ毎フレーム合わせる（<see cref="CosmicKeyLightSync"/>）。

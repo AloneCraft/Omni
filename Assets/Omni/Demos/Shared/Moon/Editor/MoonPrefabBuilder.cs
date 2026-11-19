@@ -20,6 +20,13 @@ namespace Omni.Moon.Editor{
         public const string RockShapesPath=Folder+"/Data/moon-rock-shapes.json";
         /// <summary>月の地形の Cell の pool。降下は約 1500 個の Cell を使うので、既定の 1024 では足りない。WebGPU は VG 側が上限に収まる数へ減らす。</summary>
         public const int PoolCapacity=3072;
+        /// <summary>
+        /// 月を照らす太陽(URP の主光源)の強さと色。月の拡散の式(Lunar-Lambert)で、アポロ 11 号の足跡の写真の土の明暗に合わせた値(2026-11-19)。
+        /// 強さ 0.8・白で、Moon の 1.7 m は ばらつき 0.207・暗い所 4.1%、1 cm は 0.268・9.1%(置き換える前は 0.213・4.5% と 0.255・8.0%)。
+        /// CosmicScale の月も同じ値で、置き換える前の明るさに近い(u=7.55 の明るい画素の中央値 121 に対し、1.6・黄みでは 151)。
+        /// </summary>
+        public const float SunIntensity=0.8f;
+        public static readonly Color SunColor=Color.white;
 
         /// <summary>Prefab を作り直して返します。</summary>
         public static GameObject Build(){

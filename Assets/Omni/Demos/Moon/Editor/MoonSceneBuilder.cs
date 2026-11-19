@@ -51,9 +51,9 @@ namespace Omni.Moon.Editor{
             }
         }
 
-        /// <summary>太陽(URP の主光源)の強さと色。月の拡散の式(Lunar-Lambert)で、アポロ 11 号の足跡の写真の土の明暗に合わせる値(2026-11-19 に測り直す)。</summary>
-        public const float SunIntensity=1.6f;
-        public static readonly Color SunColor=new Color(1f,0.96f,0.9f);
+        /// <summary>太陽(URP の主光源)の強さと色は、デモ共通の値(<see cref="MoonPrefabBuilder.SunIntensity"/>・<see cref="MoonPrefabBuilder.SunColor"/>)。</summary>
+        public const float SunIntensity=MoonPrefabBuilder.SunIntensity;
+        public static readonly Color SunColor=MoonPrefabBuilder.SunColor;
 
         public static void Build(){
             Directory.CreateDirectory(Folder+"/Materials");Directory.CreateDirectory(Folder+"/Configuration");
