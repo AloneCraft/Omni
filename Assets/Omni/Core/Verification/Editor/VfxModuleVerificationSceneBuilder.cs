@@ -359,7 +359,7 @@ namespace Omni.Verification.Editor
         /// <summary>参照メッシュの色（sRGB）。粒子の色はこの色の線形の値です（生成器と同じ値）。</summary>
         public static readonly Color VfxReferenceColor = new Color(0.8f, 0.8f, 0.8f, 1f);
 
-        private static Material CreateMaterial(string path, string shaderName, Color color, float smoothness)
+        internal static Material CreateMaterial(string path, string shaderName, Color color, float smoothness)
         {
             Shader shader = Shader.Find(shaderName);
             if (shader == null) throw new InvalidOperationException("シェーダーが見つかりません: " + shaderName);

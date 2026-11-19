@@ -14,11 +14,13 @@ namespace Omni.Verification.Editor
     /// <summary>地形面、木、mesh detail、grass、billboardを識別できる元資産の基準シーンです。</summary>
     public static class TerrainCoverageSceneBuilder
     {
+        internal const string SceneRelativePath = "Fixtures/RenderingCoverage/TerrainVegetation.unity";
+
         public static string Build(string outputRoot=null)
         {
             string destination=(outputRoot??(OmniProductPaths.IsPackage?"Assets/OmniVerification":RenderingRegressionSceneBuilder.Root)).Replace('\\','/').TrimEnd('/');
             if(!destination.StartsWith("Assets/",StringComparison.Ordinal)||destination.Contains("..")||destination.Contains(":"))throw new ArgumentException("Output must be inside Assets.",nameof(outputRoot));
-            string scenePath=destination+"/Functions/RenderingCoverage/TerrainVegetation.unity";
+            string scenePath=destination+"/"+SceneRelativePath;
             Scene oldTarget=SceneManager.GetSceneByPath(scenePath);bool reload=oldTarget.IsValid()&&oldTarget.isLoaded;
             if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("Generation requires Edit Mode.");
             for(int i=0;i<SceneManager.sceneCount;i++)

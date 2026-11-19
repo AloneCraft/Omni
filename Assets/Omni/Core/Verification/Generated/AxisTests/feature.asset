@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbaab690f337fd74c9c44a8ab921890a, type: 3}
+  m_Name: feature
+  m_EditorClassIdentifier: OmniVerification.Editor::Omni.Verification.Editor.AxisTests.ComparisonAxisDefinition
+  m_Id: feature
+  m_Title: "\u63CF\u753B\u6A5F\u80FD"
+  m_Order: 4
+  m_DefaultValueId: normal
+  m_Parameter: feature
+  m_DemoScene: {fileID: 102900000, guid: f04ed7c5bdb39e143aa7db77167b01d6, type: 3}
+  m_Applicator: {fileID: 0}
+  m_Values:
+  - m_Id: normal
+    m_Title: "\u901A\u5E38"
+    m_RawValue: normal
+    m_IsBoundary: 0
+    m_Exclusions: []
+  - m_Id: shadow
+    m_Title: ShadowCaster
+    m_RawValue: shadow
+    m_IsBoundary: 0
+    m_Exclusions: []
+  - m_Id: decal
+    m_Title: Decal
+    m_RawValue: decal
+    m_IsBoundary: 0
+    m_Exclusions: []
+  - m_Id: apv
+    m_Title: "APV\uFF08\u30D9\u30A4\u30AF\u6E08\u307F\u306E\u5C02\u7528\u691C\u8A3C\uFF09"
+    m_RawValue: apv
+    m_IsBoundary: 0
+    m_Exclusions: []

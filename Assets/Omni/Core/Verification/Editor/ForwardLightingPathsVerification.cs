@@ -22,7 +22,7 @@ namespace Omni.Verification.Editor
     /// </summary>
     public static class ForwardLightingPathsVerification
     {
-        public const string SceneRelativePath = "Verification/Functions/Lighting/ForwardLightingPaths.unity";
+        public const string SceneRelativePath = LightingVerificationPaths.RootRelative + "/ForwardLightingPaths.unity";
         public const string ForwardCameraName = "Forward Camera";
         public const string ForwardPlusCameraName = "Forward+ Camera";
         public const string LaneAName = "Lane A - Standard Renderers";

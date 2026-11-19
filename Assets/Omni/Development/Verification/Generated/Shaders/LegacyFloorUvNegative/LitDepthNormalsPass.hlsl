@@ -88,10 +88,11 @@ Varyings DepthNormalsVertex(Attributes input)
         output.viewDirTS = viewDirTS;
     #endif
 
-    output.omniDepthPositionOS = OmniRadialDepthPosition(input.positionOS.xyz);
+    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz);
 #if defined(REQUIRES_UV_INTERPOLATOR)
     
 #endif
+    output.positionCS = OmniRadialLogicalNearRasterClip(output.positionCS);
     return output;
 }
 
@@ -104,7 +105,7 @@ void DepthNormalsFragment(
 )
 {
     UNITY_SETUP_INSTANCE_ID(input);
-    outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z);
+    outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z, 1.0f, true);
 #if defined(REQUIRES_UV_INTERPOLATOR)
     
 #endif

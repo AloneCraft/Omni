@@ -10,7 +10,7 @@ namespace Omni.Verification.Tests
     /// </summary>
     public sealed class OmniVerificationSceneActionsTests
     {
-        private const string ModuleRoot = "Assets/Omni/Core/Verification/Functions/Shaders/Modules";
+        private const string ModuleRoot = "Assets/Omni/Core/Verification/Fixtures/Shaders/StandardModules";
 
         [Test]
         public void Matches()
@@ -27,7 +27,7 @@ namespace Omni.Verification.Tests
                 var attribute = new OmniVerificationSceneActionAttribute(ModuleRoot + "/", "Capture");
                 Assert.That(attribute.Matches(ModuleRoot + "/01_BakedLit.unity"), Is.True);
                 Assert.That(attribute.Matches(ModuleRoot + "/Nested/01_BakedLit.unity"), Is.False);
-                Assert.That(attribute.Matches("Assets/Omni/Core/Verification/Functions/Shaders/EarthToMoonStandardComparison.unity"), Is.False);
+                Assert.That(attribute.Matches("Assets/Omni/Core/Verification/Fixtures/Shaders/EarthToMoonStandardComparison.unity"), Is.False);
             }
         }
 
@@ -49,6 +49,8 @@ namespace Omni.Verification.Tests
             Assert.That(Labels(LightingVerificationPaths.TerminalLightingScene),
                 Is.EqualTo(new[] { "Capture Terminal Lighting Comparison", "Capture Terminal Lighting Inputs" }));
             Assert.That(Labels(ModuleRoot + "/01_BakedLit.unity"), Is.EqualTo(new[] { "Capture Module" }));
+            Assert.That(Labels("Assets/Omni/Core/Verification/Fixtures/Shaders/Modules/90_UnsupportedShaderConversion.unity"),
+                Is.EqualTo(new[] { "Capture Module" }));
             Assert.That(Labels(LightingVerificationPaths.RealtimeShadowScene), Is.Empty);
         }
 

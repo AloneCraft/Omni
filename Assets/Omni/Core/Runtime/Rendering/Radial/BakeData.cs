@@ -37,6 +37,9 @@ namespace Omni.Rendering.Radial
         /// <summary>ベイク時点でのワープ設定です。RadialCameraの現在値と比較して陳腐化を検出します。</summary>
         public Omni.RadialSettings BakedSettings => m_BakedSettings;
 
+        /// <summary>カメラ可動領域が保存されているかを、領域データの読み取り可否と区別します。</summary>
+        internal bool HasCameraRegion => m_HasCameraRegion;
+
         /// <summary>ベイク時に想定したLogicalカメラ可動領域を返します。</summary>
         public bool TryGetCameraRegion(out Omni.Logical.Aabb cameraRegion)
         {
@@ -45,7 +48,7 @@ namespace Omni.Rendering.Radial
                 m_CameraRegion.TryGetValue(out cameraRegion);
         }
 
-        /// <summary>ベイク時のシーン内容（Renderer構成・Transform・Mesh）のハッシュです。</summary>
+        /// <summary>ベイク時のRenderer順序・Logical姿勢・物理Bounds・Meshなどのハッシュです。</summary>
         public string SceneContentHash => m_SceneContentHash;
 
         /// <summary>直列化されたBake schemaの版です。旧assetは0として扱います。</summary>

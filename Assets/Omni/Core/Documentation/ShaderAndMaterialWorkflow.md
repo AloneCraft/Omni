@@ -190,6 +190,6 @@ Scene BRGの現時点の制限（症状から引く説明は[よくある疑問�
 
 ## 更新と削除
 
-元のShaderやMaterialを削除・移動すると、`Assets/Radial`には対応する生成物だけが残ります。対数レンダリングへの切替が完了するたびに、元が消えたと確認できて、どこからも参照されていない生成物（生成Shader、生成Material、BRG用Material、管理Material）をOSのごみ箱へ移し、対応する記録を消します。確認ダイアログは出しません。まだSceneやPrefabから参照されているものと、元の有無を確定できないものは削除せずに残し、ConsoleとManager上部に件数と理由を表示します。Bakeデータ、`Resources`、Materialの対応表などには触れません。
+元のShaderやMaterialを削除・移動したときや、管理Materialの対応が変わったときは、Editorがアイドルになってから `Assets/Radial` の関連する生成物を調べます。元が消え、参照もないと確認できた生成Shader、生成Material、BRG用MaterialなどをOSのごみ箱へ移し、対応する記録を整理します。SceneやPrefabの未保存の参照も調べます。元の有無を確定できない生成物や参照が残る生成物は保持し、ConsoleとManager上部に件数と理由を表示します。
 
 Omni更新前に`Assets/Radial`と`ProjectSettings/Omni/Generated.manifest.json`をバージョン管理またはバックアップしてください。削除前はManager上部で標準レンダリングへ戻し、対象Materialが標準Shaderへ復元されたことを確認します。旧`Assets/Radial/Generated.manifest.json`は移行確認が済むまで読取専用の互換データとして保持してください。製品の`Radial/Universal Render Pipeline`と`Radial/Hlsl`を利用者環境で再製造する必要はありません。

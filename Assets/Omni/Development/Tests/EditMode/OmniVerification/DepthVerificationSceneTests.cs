@@ -74,6 +74,7 @@ namespace Omni.Verification.Tests
         private static readonly (string File, string Line)[] s_AllowedProductReferences =
         {
             ("Editor/AssemblyInfo.cs", "[assembly: InternalsVisibleTo(\"OmniVerification.Editor\")]"),
+            ("Editor/Manager/AssemblyInfo.cs", "[assembly: InternalsVisibleTo(\"OmniVerification.Editor\")]"),
         };
 
         [Test]

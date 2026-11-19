@@ -32,7 +32,7 @@ namespace Omni.Converter
     /// で元マテリアルを再構成できます。推測は入りません。
     /// </para>
     /// <para>
-    /// どこからも参照されていない孤児は、対数レンダリングへの切替完了後に
+    /// どこからも参照されていない孤児は、アセット変更後のEditorのアイドル時に
     /// <c>RadialOrphanGeneratedAssetSweeper</c>（Omni.Manager）がごみ箱へ移します。
     /// この復元が意味を持つのは、Scene等から参照されていて残された孤児です。
     /// </para>

@@ -117,6 +117,9 @@ namespace Omni.Editor.Diagnostics
 
         /// <summary>要求したテスト名を読めませんでした。要求の記録が無く、全件か名前付きかを区別できません。</summary>
         TestFilterStateUnknown,
+
+        /// <summary>比較ケースの中に未実行または有効な測定結果のないケースがありました。</summary>
+        IncompleteComparisonCases,
     }
 
     /// <summary>

@@ -9,7 +9,7 @@ namespace Omni.Verification
     /// <summary>
     /// Functions検証の入口Sceneに置く一覧です。Play中は一覧から1つのSceneを開き（Single）、
     /// 開いたSceneの <see cref="OmniVerificationSceneControls"/> から一覧へ戻れます。
-    /// Edit ModeではInspectorの一覧から各Sceneを開きます。一覧は生成器がFunctions配下を走査して設定します。
+    /// Edit ModeではInspectorの一覧から各Sceneを開きます。一覧は生成器がFunctionsとFixturesを走査して設定します。
     /// </summary>
     [AddComponentMenu("Omni/Verification/Functions Verification Launcher")]
     [DisallowMultipleComponent]

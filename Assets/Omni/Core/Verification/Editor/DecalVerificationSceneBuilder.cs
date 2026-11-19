@@ -15,7 +15,8 @@ namespace Omni.Verification.Editor
     /// <summary>固定64分割のDecal fixture Sceneを生成します。</summary>
     public static partial class DecalVerificationSceneBuilder
     {
-        public static readonly string ScenePath = RenderingRegressionSceneBuilder.Scenes + "/Decal.unity";
+        private static readonly string SceneFolder = RenderingRegressionSceneBuilder.Fixtures + "/RenderingCoverage";
+        public static readonly string ScenePath = SceneFolder + "/Decal.unity";
         public const string CameraName = "Decal Verification Camera";
         public const string ReceiverName = "Decal Checker Receiver";
         public const string ProjectorName = "Decal Checker Projector";
@@ -40,6 +41,14 @@ namespace Omni.Verification.Editor
         {
             var paths = new List<string> { ScenePath };
             AddDevelopmentScenePaths(paths);
+            return BuildScenes(paths, paths, CreateSceneMaterials, RadialMaterialConverter.SaveGuidManifest);
+        }
+
+        private static string BuildScenes(
+            IReadOnlyList<string> paths, IReadOnlyList<string> sceneKinds,
+            Func<(List<Material> Decals, Material Receiver, Material Marker)> getMaterials,
+            Action saveMaterialManifest = null)
+        {
             ValidateEditorState(paths);
             SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
             Scene previousActive = SceneManager.GetActiveScene();
@@ -56,18 +65,10 @@ namespace Omni.Verification.Editor
             Scene[] generatedScenes = new Scene[paths.Count];
             try
             {
-                EnsureFolder(RenderingRegressionSceneBuilder.Scenes);
-                EnsureFolder(RenderingRegressionSceneBuilder.Generated + "/Materials");
-                var decals = new List<Material> { CreateCheckerMaterial(CreateCheckerTexture()) };
-                Material receiver = CreateSurfaceMaterial(SurfaceCheckerMaterialPath,
-                    "Universal Render Pipeline/Lit", Color.white, CreateSurfaceCheckerTexture());
-                Material marker = CreateSurfaceMaterial(MarkerMaterialPath,
-                    "Universal Render Pipeline/Unlit", new Color(1f, 0.85f, 0.08f, 1f));
-                CreateInputCheckerMaterials();
-                AddDevelopmentSceneDecals(decals);
+                var (decals, receiver, marker) = getMaterials();
                 if (decals.Count != paths.Count)
                     throw new InvalidOperationException("Each Decal scene needs exactly one projector material.");
-                RadialMaterialConverter.SaveGuidManifest();
+                saveMaterialManifest?.Invoke();
                 for (int index = 0; index < paths.Count; index++)
                 {
                     EnsureFolder(Path.GetDirectoryName(paths[index])?.Replace('\\', '/'));
@@ -77,7 +78,7 @@ namespace Omni.Verification.Editor
                     if (previousTargets[index].IsValid() && previousTargets[index].isLoaded)
                         EditorSceneManager.CloseScene(previousTargets[index], true);
                     string rootName = FixtureRootName;
-                    ResolveDevelopmentRootName(paths[index], ref rootName);
+                    ResolveDevelopmentRootName(sceneKinds[index], ref rootName);
                     PopulateScene(decals[index], receiver, marker, rootName);
                     if (!EditorSceneManager.SaveScene(scene, paths[index]))
                         throw new IOException("Could not save Decal scene: " + paths[index]);
@@ -106,6 +107,20 @@ namespace Omni.Verification.Editor
                 "; restored lightmaps=" + previousLightmaps.Length + ", mode=" + previousLightmapsMode;
         }
 
+        private static (List<Material> Decals, Material Receiver, Material Marker) CreateSceneMaterials()
+        {
+            EnsureFolder(SceneFolder);
+            EnsureFolder(RenderingRegressionSceneBuilder.Generated + "/Materials");
+            var decals = new List<Material> { CreateCheckerMaterial(CreateCheckerTexture()) };
+            Material receiver = CreateSurfaceMaterial(SurfaceCheckerMaterialPath,
+                "Universal Render Pipeline/Lit", Color.white, CreateSurfaceCheckerTexture());
+            Material marker = CreateSurfaceMaterial(MarkerMaterialPath,
+                "Universal Render Pipeline/Unlit", new Color(1f, 0.85f, 0.08f, 1f));
+            CreateInputCheckerMaterials();
+            AddDevelopmentSceneDecals(decals);
+            return (decals, receiver, marker);
+        }
+
         // 開発環境だけの目視デモ（DecalOctaveDemo）は Assets/Omni/Development 側の partial が足す。
         // 配布パッケージでは実装が無く、呼び出しごと消える。
         static partial void AddDevelopmentScenePaths(List<string> paths);
@@ -119,7 +134,7 @@ namespace Omni.Verification.Editor
 
         static partial void AddDevelopmentSceneDecals(List<Material> decals);
 
-        private static LightmapData[] CopyLightmaps(LightmapData[] source)
+        internal static LightmapData[] CopyLightmaps(LightmapData[] source)
         {
             if (source == null) return Array.Empty<LightmapData>();
             var result = new LightmapData[source.Length];
@@ -152,13 +167,13 @@ namespace Omni.Verification.Editor
             return true;
         }
 
-        private static void RestoreLightmaps(LightmapsMode mode, LightmapData[] lightmaps)
+        internal static void RestoreLightmaps(LightmapsMode mode, LightmapData[] lightmaps)
         {
             // mode変更も配列更新を伴い得るため先に戻し、全Scene終了後の最後にtexture参照を復元します。
             if (LightmapSettings.lightmapsMode != mode) LightmapSettings.lightmapsMode = mode;
             if (!LightmapsMatch(lightmaps, LightmapSettings.lightmaps)) LightmapSettings.lightmaps = lightmaps;
             if (LightmapSettings.lightmapsMode != mode || !LightmapsMatch(lightmaps, LightmapSettings.lightmaps))
-                throw new InvalidOperationException("Decal generation could not restore the original LightmapSettings array/mode.");
+                throw new InvalidOperationException("元のライトマップ一覧とモードを復元できませんでした。");
         }
 
         private static void PopulateScene(Material decal, Material receiver, Material marker, string rootName)
@@ -422,7 +437,7 @@ namespace Omni.Verification.Editor
             }
         }
 
-        /// <summary>Functions/Decal の各入力を単独で測る元材質を、通常の変換器で準備します。</summary>
+        /// <summary>Fixtures/RenderingCoverage/Decal の各入力を単独で測る元材質を、通常の変換器で準備します。</summary>
         private static void CreateInputCheckerMaterials()
         {
             Shader lit = Shader.Find("Universal Render Pipeline/Lit");

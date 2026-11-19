@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using Omni.Converter;
 using Omni.Verification.Vfx;
@@ -10,6 +11,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.VFX;
 using Object = UnityEngine.Object;
 
 namespace Omni.Verification.Editor
@@ -381,6 +383,8 @@ namespace Omni.Verification.Editor
             using LightingVerificationCaptureService.Capture capture = LightingVerificationCaptureService.CaptureHdr(
                 camera, target, directory, stem, Width, Height,
                 requireInputBuffers: false, captureRendererMask: false);
+            if (shown != null)
+                File.WriteAllLines(Path.Combine(directory, stem + "-vfx.txt"), DescribeSimulation(shown));
             s_LastRadialActive = capture.HasRadialSnapshot && capture.RadialActive;
             s_LastRadialSettings = capture.HasRadialSnapshot
                 ? $"SmoothLog S={RadialSettings.RadialScale:0.###} log2M={capture.RadialSettings.Log2ViewScale:0.###}"
@@ -391,6 +395,58 @@ namespace Omni.Verification.Editor
         private static bool s_LastRadialActive;
         private static string s_LastRadialSettings;
         private static string s_LastVfxState;
+
+        internal static IEnumerable<string> DescribeSimulation(VisualEffect effect)
+        {
+            yield return $"layer={effect.gameObject.layer} name={effect.name} alive={effect.aliveParticleCount} " +
+                $"culled={effect.culled} paused={effect.pause} enabled={effect.enabled} initialEvent={effect.initialEventName}";
+
+            var systems = new List<string>();
+            effect.GetSpawnSystemNames(systems);
+            foreach (string name in systems)
+            {
+                using var state = effect.GetSpawnSystemInfo(name);
+                yield return FormattableString.Invariant(
+                    $"  spawner '{name}' playing={state.playing} time={state.totalTime:R} count={state.spawnCount:R} loop={state.loopIndex}");
+            }
+
+            systems.Clear();
+            effect.GetParticleSystemNames(systems);
+            foreach (string name in systems)
+            {
+                var state = effect.GetParticleSystemInfo(name);
+                yield return $"  particle system '{name}' alive={state.aliveCount} capacity={state.capacity} " +
+                    $"sleeping={state.sleeping} bounds={state.bounds}";
+            }
+        }
+
+        /// <summary>粒子数0の原因を切り分けるため、撮影時の Editor と VFX の登録状態を記録します。</summary>
+        internal static IEnumerable<string> DescribePreviewContext(VisualEffect[] effects, Camera standard, Camera radial)
+        {
+            const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+            string ReadNativeFlag(string name) =>
+                typeof(VFXManager).GetProperty(name, flags)?.GetValue(null)?.ToString() ?? "unavailable";
+
+            HashSet<VisualEffect> registered = VFXManager.GetComponents().ToHashSet();
+            yield return $"play={EditorApplication.isPlaying} paused={EditorApplication.isPaused} " +
+                $"activateVFX={ReadNativeFlag("activateVFX")} renderInSceneView={ReadNativeFlag("renderInSceneView")}";
+            yield return $"registered-effects={effects.Count(registered.Contains)}/{effects.Length} " +
+                $"pipeline={UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline?.name ?? "default"}";
+            foreach (Camera camera in new[] { standard, radial })
+                yield return $"camera={camera.name} enabled={camera.enabled} layer-mask={unchecked((uint)camera.cullingMask):X8} " +
+                    $"scene-mask={camera.overrideSceneCullingMask:X16}";
+            foreach (Scene scene in effects.Select(effect => effect.gameObject.scene).Distinct())
+                yield return $"effect-scene={scene.path} scene-mask={EditorSceneManager.GetSceneCullingMask(scene):X16}";
+            foreach (SceneView view in SceneView.sceneViews.OfType<SceneView>())
+            {
+                SceneView.SceneViewState state = view.sceneViewState;
+                yield return $"scene-view={view.GetEntityId()} always-refresh={state.alwaysRefresh} " +
+                    $"preview-vfx={state.showVisualEffectGraphs} scene-fx={state.fxEnabled}";
+            }
+            Type gameView = typeof(EditorWindow).Assembly.GetType("UnityEditor.GameView");
+            if (gameView != null)
+                yield return $"game-view-windows={Resources.FindObjectsOfTypeAll(gameView).Length}";
+        }
 
         /// <summary>
         /// <paramref name="withVfx"/> が <paramref name="empty"/>（VFX を隠した同じ撮影）から変わった画素を数え、下限以上なら合格にします。

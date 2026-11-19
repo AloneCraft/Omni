@@ -8,7 +8,8 @@ namespace Omni.Verification.Editor
     public static partial class RenderingRegressionSceneBuilder
     {
         public const string PerformanceScene =
-            DevelopmentVerificationPaths.Scenes + "/Diagnostics/Omni_Performance.unity";
+            PerformanceFolder + "/Omni_Performance.unity";
+        private const string PerformanceFolder = DevelopmentVerificationPaths.Root + "/Fixtures/Performance";
 
         static partial void BuildDevelopmentScenes(
             PanelSettings panel,
@@ -16,6 +17,7 @@ namespace Omni.Verification.Editor
             Material ecsMaterial,
             VisualEffectAsset[] vfxAssets)
         {
+            EnsureFolder(PerformanceFolder);
             BuildStandaloneScene(PerformanceScene, "Omni Performance", panel, fixture,
                 includeEcs: true, ecsMaterial: ecsMaterial, includeVfx: true, vfxAssets: vfxAssets);
         }

@@ -652,6 +652,10 @@ namespace Omni.Bake
             return TryGetValidatedSpatialIndex(binding, out _, out _);
         }
 
+        /// <summary>未接続のベイクデータについても、schemaとBVHペイロードを同じ規則で検査します。</summary>
+        internal static bool HasValidSpatialData(Omni.Rendering.Radial.BakeData data) =>
+            TryGetValidatedSpatialData(data, out _);
+
         /// <summary>
         /// Binding、fingerprint、Renderer参照、BVH構造を完全検証し、Camera間で再利用する
         /// 非保存contextを作ります。target refresh等のcold pathからだけ呼びます。
@@ -802,15 +806,6 @@ namespace Omni.Bake
             data = binding != null ? binding.Data : null;
             spatialIndex = default;
             if (data == null ||
-                !data.TryGetSpatialIndex(out spatialIndex) ||
-                !string.Equals(
-                    data.SpatialContentFingerprint,
-                    RadialBakeSpatialIndexBuilder.ComputeContentFingerprint(
-                        data.Entries,
-                        spatialIndex.SpatialNodes,
-                        spatialIndex.StaticEntryOrder,
-                        spatialIndex.FallbackEntryIndices),
-                    StringComparison.Ordinal) ||
                 binding.RendererCount != data.Entries.Length)
             {
                 return false;
@@ -824,7 +819,25 @@ namespace Omni.Bake
                 }
             }
 
-            return IsSpatialIndexStructurallyValid(data.Entries, in spatialIndex);
+            return TryGetValidatedSpatialData(data, out spatialIndex);
+        }
+
+        private static bool TryGetValidatedSpatialData(
+            Omni.Rendering.Radial.BakeData data,
+            out RadialBakeSpatialIndex spatialIndex)
+        {
+            spatialIndex = default;
+            return data != null &&
+                data.TryGetSpatialIndex(out spatialIndex) &&
+                string.Equals(
+                    data.SpatialContentFingerprint,
+                    RadialBakeSpatialIndexBuilder.ComputeContentFingerprint(
+                        data.Entries,
+                        spatialIndex.SpatialNodes,
+                        spatialIndex.StaticEntryOrder,
+                        spatialIndex.FallbackEntryIndices),
+                    StringComparison.Ordinal) &&
+                IsSpatialIndexStructurallyValid(data.Entries, in spatialIndex);
         }
 
         private static bool IsSpatialIndexStructurallyValid(

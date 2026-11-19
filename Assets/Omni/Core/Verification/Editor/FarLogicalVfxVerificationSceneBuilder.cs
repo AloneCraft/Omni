@@ -29,7 +29,7 @@ namespace Omni.Verification.Editor
     /// </summary>
     public static class FarLogicalVfxVerificationSceneBuilder
     {
-        public const string ScenePathRelative = RenderingRegressionSceneBuilder.ScenesRelative + "/Vfx/FarLogicalAccretionDisk.unity";
+        public const string ScenePathRelative = "Verification/Fixtures/Vfx/FarLogicalAccretionDisk.unity";
         public static readonly string ScenePath = OmniProductPaths.Combine(ScenePathRelative);
         public const string AccretionDiskVfxName = "VFX_AccretionDisk";
         public static readonly string AccretionDiskVfxPath = RenderingRegressionSceneBuilder.Generated + "/VFX/" + AccretionDiskVfxName + ".vfx";

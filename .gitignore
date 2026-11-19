@@ -203,6 +203,7 @@ __pycache__/
 !/Tools/Prepare-RadialDepthFixture.py
 # 観測の結果（Passed/Failed/Unavailable）を読む共通部品と、それを使う自動化の入口（Docs/Verification.md の観測の節）
 !/Tools/Invoke-OmniOpenEditorCommand.ps1
+!/Tools/Invoke-OmniDecalRendererSwitchRegression.ps1
 !/Tools/OmniObservationOutcome.ps1
 !/Tools/Test-OmniObservationOutcome.ps1
 !/Tools/run_tests.ps1

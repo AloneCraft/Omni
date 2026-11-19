@@ -111,6 +111,10 @@ namespace Omni.Bake
 #if UNITY_EDITOR
         private static RadialBakeRegistry s_EditorInstance;
 
+        /// <summary>既存のRegistryだけを読み取り、見つからない場合は生成しません。</summary>
+        internal static RadialBakeRegistry LoadForEditor() =>
+            UnityEditor.AssetDatabase.LoadAssetAtPath<RadialBakeRegistry>(AssetPath);
+
         /// <summary>
         /// Editor専用: アセットが無ければ生成し、あればロードして返します。
         /// </summary>
@@ -119,7 +123,7 @@ namespace Omni.Bake
             if (s_EditorInstance != null)
                 return s_EditorInstance;
 
-            s_EditorInstance = UnityEditor.AssetDatabase.LoadAssetAtPath<RadialBakeRegistry>(AssetPath);
+            s_EditorInstance = LoadForEditor();
             if (s_EditorInstance != null)
             {
                 s_Instance = s_EditorInstance;

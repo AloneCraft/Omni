@@ -548,9 +548,8 @@ public static class OmniOpenEditorAutomation
                 WriteResponse(id, true, BuildPerformancePlayer(command));
                 return;
             }
-            if (command.StartsWith(
-                    "restore-acceptance-state:",
-                    StringComparison.Ordinal))
+            if (command.StartsWith("restore-acceptance-state:", StringComparison.Ordinal) ||
+                command.StartsWith("restore-comparison-editor-state:", StringComparison.Ordinal))
             {
                 WriteResponse(id, true, RestoreAcceptanceState(command));
                 return;
@@ -1500,6 +1499,18 @@ public static class OmniOpenEditorAutomation
             }
 
             const string vfxShaderStatePrefix = "vfx-shader-state:";
+            if (command == vfxShaderStatePrefix + "terrain-sand-sources")
+            {
+                WriteResponse(id, true, ExportTerrainSandSources());
+                return;
+            }
+            if (command == vfxShaderStatePrefix + "terrain-sand-particles")
+            {
+                string output = null;
+                StartEditorCoroutine(id, Omni.Verification.Editor.DevelopmentSceneComparisonBuilder.CaptureTerrainSandParticles(
+                    result => output = result), () => output);
+                return;
+            }
             if (command.StartsWith(vfxShaderStatePrefix + "fresh:", StringComparison.Ordinal))
             {
                 string freshResult = null;
@@ -1620,22 +1631,256 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
-            if (command == "capture-distance-comparison")
+            if (command == "build-comparison-axes")
+            {
+                WriteResponse(id, true, Omni.Verification.Editor.AxisTests.ComparisonAxisAuthoring.Build());
+                return;
+            }
+
+            if (command == "build-comparison-axis-apv")
+            {
+                WriteResponse(id, true, Omni.Verification.Editor.AxisTests.ComparisonAxisAuthoring.BuildApv());
+                return;
+            }
+
+            if (command == "run-comparison-axis-apv")
+            {
+                Omni.Verification.Editor.AxisTests.ComparisonAxisAuthoring.RunApv(
+                    path => WriteComparisonAxisResponse(id, path), error => WriteResponse(id, false, error.ToString()));
+                return;
+            }
+
+            if (command == "run-comparison-axis-apv-placement")
+            {
+                Omni.Verification.Editor.AxisTests.ComparisonAxisAuthoring.RunApvPlacement(
+                    path => WriteComparisonAxisResponse(id, path), error => WriteResponse(id, false, error.ToString()));
+                return;
+            }
+
+            if (command == "run-comparison-axis-shadow-method")
+            {
+                Omni.Verification.Editor.AxisTests.ComparisonAxisAuthoring.RunShadowMethod(
+                    path => WriteComparisonAxisResponse(id, path), error => WriteResponse(id, false, error.ToString()));
+                return;
+            }
+
+            if (command == "run-comparison-axis-motion")
+            {
+                Omni.Verification.Editor.AxisTests.ComparisonAxisAuthoring.RunMotion(
+                    path => WriteComparisonAxisResponse(id, path), error => WriteResponse(id, false, error.ToString()));
+                return;
+            }
+
+            if (command is "run-comparison-axis-apv-motion" or "run-comparison-axis-decal-motion" or "run-comparison-axis-shadow-motion")
+            {
+                string feature = command.Split('-')[3];
+                Omni.Verification.Editor.AxisTests.ComparisonAxisAuthoring.RunFeatureMotion(
+                    feature,
+                    path => WriteComparisonAxisResponse(id, path), error => WriteResponse(id, false, error.ToString()));
+                return;
+            }
+
+            if (command == "run-comparison-axis-smoke" || command == "run-comparison-axis-pairwise")
+            {
+                void Completed(string path) => WriteComparisonAxisResponse(id, path);
+                void Failed(Exception error) => WriteResponse(id, false, error.ToString());
+                if (command == "run-comparison-axis-smoke")
+                    Omni.Verification.Editor.AxisTests.ComparisonAxisAuthoring.RunSmoke(Completed, Failed);
+                else
+                    Omni.Verification.Editor.AxisTests.ComparisonAxisAuthoring.RunPairwise(Completed, Failed);
+                return;
+            }
+
+            const string comparisonFailuresPrefix = "run-comparison-axis-failures:";
+            const string comparisonReplayPrefix = "run-comparison-axis-replay:";
+            bool replayComparison = command.StartsWith(comparisonReplayPrefix, StringComparison.Ordinal);
+            if (replayComparison || command.StartsWith(comparisonFailuresPrefix, StringComparison.Ordinal))
+            {
+                string root = Path.GetFullPath(Path.Combine("TestResults", "ComparisonAxes")) + Path.DirectorySeparatorChar;
+                string prefix = replayComparison ? comparisonReplayPrefix : comparisonFailuresPrefix;
+                string path = Path.GetFullPath(command.Substring(prefix.Length));
+                if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase) || Path.GetFileName(path) != "results.json")
+                    throw new ArgumentException("TestResults/ComparisonAxes の results.json を指定してください。");
+                void Completed(string summary) => WriteComparisonAxisResponse(id, summary);
+                void Failed(Exception error) => WriteResponse(id, false, error.ToString());
+                if (replayComparison) Omni.Verification.Editor.AxisTests.ComparisonAxisAuthoring.RunReplay(path, Completed, Failed);
+                else Omni.Verification.Editor.AxisTests.ComparisonAxisAuthoring.RunFailures(path, Completed, Failed);
+                return;
+            }
+
+            const string migrationExamplePrefix = "build-migration-example:";
+            if (command.StartsWith(migrationExamplePrefix, StringComparison.Ordinal))
+            {
+                string name = command.Substring(migrationExamplePrefix.Length);
+                WriteResponse(id, true, Omni.Verification.Editor.VerificationMigrationExampleBuilder.Build(name));
+                return;
+            }
+
+            if (command == "migrate-comparison-shared-depth")
+            {
+                WriteResponse(id, true, Omni.Verification.Editor.DistanceComparisonSceneBuilder.MigrateSharedDepth());
+                return;
+            }
+
+            if (command is "build-terrain-examples" or "build-terrain-vegetation-example")
+            {
+                WriteResponse(id, true, Omni.Verification.Editor.ShaderComparisonExampleBuilder.BuildTerrainExamples(
+                    vegetationOnly: command == "build-terrain-vegetation-example"));
+                return;
+            }
+
+            if (command == "build-billboard-example")
+            {
+                WriteResponse(id, true, Omni.Verification.Editor.ShaderComparisonExampleBuilder.BuildBillboardExample());
+                return;
+            }
+
+            if (command == "build-particle-examples")
+            {
+                WriteResponse(id, true, Omni.Verification.Editor.ShaderComparisonExampleBuilder.BuildParticleExamples());
+                return;
+            }
+
+            if (command == "build-shader-examples" || command == "build-wireframe-example")
+            {
+                WriteResponse(id, true, Omni.Verification.Editor.ShaderComparisonExampleBuilder.Build(
+                    wireframeOnly: command == "build-wireframe-example"));
+                return;
+            }
+
+            const string buildGraphExamplePrefix = "build-shader-graph-example:";
+            if (command.StartsWith(buildGraphExamplePrefix, StringComparison.Ordinal))
+            {
+                string graph = command.Substring(buildGraphExamplePrefix.Length);
+                WriteResponse(id, true, Omni.Verification.Editor.ShaderComparisonExampleBuilder.BuildGraphExample(graph));
+                return;
+            }
+
+            if (command == "build-geometry-examples")
+            {
+                WriteResponse(id, true, Omni.Verification.Editor.GeometryComparisonExampleBuilder.Build());
+                return;
+            }
+
+            if (command == "build-terrain-sand-examples")
+            {
+                WriteResponse(id, true, Omni.Verification.Editor.DevelopmentSceneComparisonBuilder.BuildTerrainSand());
+                return;
+            }
+
+            if (command == "rebuild-terrain-sand-fixtures")
+            {
+                WriteResponse(id, true, Omni.Verification.Editor.TerrainSandOnlySceneBuilder.Rebuild());
+                return;
+            }
+
+            if (command == "capture-solar-dust-scale")
+            {
+                string output = "TestResults/SolarSystem/DustScale/" +
+                    DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+                WriteResponse(id, true, Omni.SolarSystem.Editor.SolarDustScaleCapture.Start(output));
+                return;
+            }
+
+            const string rebuildVfxModulePrefix = "rebuild-vfx-module-fixture:";
+            if (command == "rebuild-vfx-unlit-quad-fixture" || command.StartsWith(rebuildVfxModulePrefix, StringComparison.Ordinal))
+            {
+                string module = command == "rebuild-vfx-unlit-quad-fixture"
+                    ? "01_UnlitQuad"
+                    : command.Substring(rebuildVfxModulePrefix.Length);
+                WriteResponse(id, true, Omni.Verification.Editor.VfxModuleFixtureAuthoring.RebuildFixture(module));
+                return;
+            }
+
+            if (command == "build-terminal-comparison-examples")
+            {
+                WriteResponse(id, true, Omni.Verification.Editor.TerminalComparisonExampleBuilder.Build());
+                return;
+            }
+
+            const string buildVfxExamplePrefix = "build-vfx-examples:";
+            if (command == "build-vfx-examples" || command.StartsWith(buildVfxExamplePrefix, StringComparison.Ordinal))
+            {
+                string module = command == "build-vfx-examples" ? null : command.Substring(buildVfxExamplePrefix.Length);
+                WriteResponse(id, true, Omni.Verification.Editor.VfxComparisonExampleBuilder.Build(module));
+                return;
+            }
+
+            if (command == "build-decal-examples")
+            {
+                WriteResponse(id, true, Omni.Verification.Editor.DecalComparisonExampleBuilder.Build());
+                return;
+            }
+
+            if (command is "build-lighting-examples" or "build-lightmap-example" or "build-reflection-example")
+            {
+                WriteResponse(id, true, Omni.Verification.Editor.LightingComparisonExampleBuilder.Build(
+                    lightmapOnly: command == "build-lightmap-example",
+                    reflectionOnly: command == "build-reflection-example"));
+                return;
+            }
+
+            if (command == "build-realtime-lighting-examples")
+            {
+                WriteResponse(id, true, Omni.Verification.Editor.LightingComparisonExampleBuilder.BuildRealtime());
+                return;
+            }
+
+            if (command is "capture-comparison-motion-vectors" or "capture-comparison-gpu-timing")
+            {
+                void Completed(string path, OmniObservationOutcome outcome)
+                {
+                    string response = path;
+                    if (outcome == OmniObservationOutcome.Unavailable)
+                        response = OmniObservationReport.Create(command, outcome,
+                            new[] { OmniObservationReason.IncompleteComparisonCases }, path).ToMarkerLine() + "\n" + path;
+                    WriteResponse(id, outcome == OmniObservationOutcome.Passed, response);
+                }
+                var routine = command == "capture-comparison-motion-vectors"
+                    ? Omni.Verification.Editor.AxisTests.ComparisonMotionVectorCapture.Run(Completed)
+                    : Omni.Verification.Editor.AxisTests.ComparisonGpuTiming.Run(Completed);
+                Omni.Verification.Editor.OmniVerificationEditorRoutine.Start(routine,
+                    error => WriteResponse(id, false, error.ToString()));
+                return;
+            }
+
+            if (command is "capture-distance-comparison" or "capture-comparison-example" or "capture-comparison-lighting-controls")
             {
                 string summary = null;
-                StartEditorCoroutine(id, Omni.Verification.Editor.DistanceComparisonSceneBuilder.CaptureLoaded(text => summary = text),
+                StartEditorCoroutine(id, Omni.Verification.Editor.DistanceComparisonSceneBuilder.CaptureLoaded(text => summary = text,
+                    lightingControls: command == "capture-comparison-lighting-controls"),
                     () => summary ?? "Distance comparison finished without a summary.");
                 return;
             }
 
-            // Omni の基礎を標準の Unity と並べて見せる Scene(Functions/Basics)を作る。"build-basics:<名前>" か "build-basics:all"。
+            // Omni の基礎を標準の Unity と並べて見せる Scene(Fixtures/Basics)を作る。"build-basics:<名前>" か "build-basics:all"。
             const string basicsBuildPrefix = "build-basics:";
             if (command.StartsWith(basicsBuildPrefix, StringComparison.Ordinal))
             {
                 string name = command.Substring(basicsBuildPrefix.Length).Trim();
-                WriteResponse(id, true, name == "all"
-                    ? Omni.Verification.Editor.BasicsComparisonSceneBuilder.BuildAll()
-                    : Omni.Verification.Editor.BasicsComparisonSceneBuilder.Build(name));
+                if (name is "examples" or "baked-examples" or "realtime-lighting-examples" or "depth-example" or
+                    "specular-example" or "baked-room-example" or "baked-room-trial")
+                {
+                    bool isolatedBake = name == "baked-room-trial";
+                    bool bakeLighting = isolatedBake || name is "baked-examples" or "specular-example" or "baked-room-example";
+                    string sourceName = name switch
+                    {
+                        "realtime-lighting-examples" => "L01_FarRealtimeLights",
+                        "depth-example" => "B03_DepthFighting",
+                        "specular-example" => "L03_SpecularReflections",
+                        "baked-room-example" or "baked-room-trial" => "L02_BakedLights",
+                        _ => null,
+                    };
+                    string summary = null;
+                    StartEditorCoroutine(id, Omni.Verification.Editor.BasicsComparisonSceneBuilder.BuildExamples(
+                        text => summary = text, bakeLighting, sourceName, isolatedBake), () => summary);
+                }
+                else
+                {
+                    WriteResponse(id, true, name == "all"
+                        ? Omni.Verification.Editor.BasicsComparisonSceneBuilder.BuildAll()
+                        : Omni.Verification.Editor.BasicsComparisonSceneBuilder.Build(name));
+                }
                 return;
             }
 
@@ -2127,6 +2372,8 @@ public static class OmniOpenEditorAutomation
                         "NormalizeMaterialSources_RegisteredRendererRuntimeCloneUsesBackendRule",
                         "Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests." +
                         "RuntimeMaterialCache_SyncPropertiesCopiesLaterSourceValues",
+                        "Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests." +
+                        "RuntimeMaterialCache_WarmBindingAgreesWithFreshResolution",
                         // 標準のPlayer（manifestを埋め込まない）では、manifestが無いことをErrorにしない（Boat Attackの受入）。
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
                         "ProcessPendingChanges_MissingManifest_RemainsFailure",
@@ -2210,6 +2457,7 @@ public static class OmniOpenEditorAutomation
                         "SpeedTreeFamily_MaterializesPhysicalLightingAndDepthContract",
                         "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
                         "SpeedTree7Common_MaterializesFragmentLightingAndDepthContract",
+                        "Omni.Editor.Manager.Tests.TerrainBillboardGeneratorTests",
                         "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
                         "TerrainLitPasses_MaterializesPhysicalLightingAndDepthContract",
                         "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
@@ -2883,6 +3131,8 @@ public static class OmniOpenEditorAutomation
                     Omni.Verification.Editor.ShaderGraphModuleVerification.Build(),
                 "author-shader-graph-samples" =>
                     Omni.Verification.Editor.GraphSampleAuthoring.AuthorAll(),
+                "author-shader-graph-black-hole" =>
+                    Omni.Verification.Editor.GraphSampleAuthoring.AuthorBlackHole(),
                 "author-cosmic-demo-graphs" =>
                     Omni.Verification.Editor.CosmicDemoGraphAuthoring.AuthorAll(),
                 "author-solar-motion-blur-graph" =>
@@ -2912,7 +3162,7 @@ public static class OmniOpenEditorAutomation
                 "open-garden-scene" => OpenGardenSceneForVerification(),
                 "open-camera-combination-scene" => OpenProductSceneForVerification(
                     "open-camera-combination-scene",
-                    "Assets/Omni/Development/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity"),
+                    "Assets/Omni/Development/Verification/Fixtures/Geometry/CameraCombinationVerification/CameraCombinationVerification.unity"),
                 "open-rendering-regression" => OpenProductSceneForVerification(
                     "open-rendering-regression",
                     "Assets/Omni/Core/Verification/Hub.unity"),
@@ -2994,19 +3244,19 @@ public static class OmniOpenEditorAutomation
                     "Assets/Omni/Development/Legacy/Galaxy/ScaleProbe.unity"),
                 "open-logical-original-transform-scene" => OpenProductSceneForVerification(
                     "open-logical-original-transform-scene",
-                    "Assets/Omni/Development/Scenes/Logical/OriginalTransform/LogicalOriginalTransform.unity"),
+                    "Assets/Omni/Development/Verification/Fixtures/Geometry/Logical/OriginalTransform/LogicalOriginalTransform.unity"),
                 "open-logical-radial-transform-scene" => OpenProductSceneForVerification(
                     "open-logical-radial-transform-scene",
-                    "Assets/Omni/Development/Scenes/Rendering/Radial/Transform/RadialTransformVerification.unity"),
+                    "Assets/Omni/Development/Verification/Fixtures/Geometry/Rendering/Radial/Transform/RadialTransformVerification.unity"),
                 "open-logical-transform-scene" => OpenProductSceneForVerification(
                     "open-logical-transform-scene",
-                    "Assets/Omni/Development/Scenes/Logical/Transform/LogicalTransform.unity"),
+                    "Assets/Omni/Development/Verification/Fixtures/Geometry/Logical/Transform/LogicalTransform.unity"),
                 "open-oasis-scene" => OpenProductSceneForVerification(
                     "open-oasis-scene",
                     "Assets/Scenes/Oasis/OasisScene.unity"),
                 "open-scale-scene" => OpenProductSceneForVerification(
                     "open-scale-scene",
-                    "Assets/Omni/Development/Scenes/Scale/Scale.unity"),
+                    "Assets/Omni/Development/Verification/Fixtures/Geometry/Scale/Scale.unity"),
                 "open-terminal-scene" => OpenProductSceneForVerification(
                     "open-terminal-scene",
                     "Assets/Scenes/Terminal/TerminalScene.unity"),
@@ -3325,7 +3575,7 @@ public static class OmniOpenEditorAutomation
     private static string BuildTmpRadialDiagnosticScenes()
     {
         const string sourcePath =
-            "Assets/Omni/Development/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity";
+            "Assets/Omni/Development/Verification/Fixtures/Geometry/CameraCombinationVerification/CameraCombinationVerification.unity";
         const string outputFolder = "Assets/Omni/Development/Tests/Fixtures/TmpRadialDiagnostics";
         const string dominantRootName = "0_Origin+Logical+Radial:Orange";
         string[] outputPaths =
@@ -3394,7 +3644,7 @@ public static class OmniOpenEditorAutomation
     private static string BuildTmpRadialSingleDiagnosticScene()
     {
         const string sourcePath =
-            "Assets/Omni/Development/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity";
+            "Assets/Omni/Development/Verification/Fixtures/Geometry/CameraCombinationVerification/CameraCombinationVerification.unity";
         const string outputFolder = "Assets/Omni/Development/Tests/Fixtures/TmpRadialDiagnostics";
         const string outputPath = outputFolder + "/TMP05_RadialLabelOnly_1.unity";
         const string dominantRootName = "0_Origin+Logical+Radial:Orange";
@@ -4866,7 +5116,7 @@ public static class OmniOpenEditorAutomation
     /// <summary>ユーザーの保存承認後に、検証シーンだけを保存します。他の未保存Sceneは変更しません。</summary>
     private static string SaveCameraCombinationScene()
     {
-        const string path = "Assets/Omni/Development/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity";
+        const string path = "Assets/Omni/Development/Verification/Fixtures/Geometry/CameraCombinationVerification/CameraCombinationVerification.unity";
         Scene scene = EditorSceneManager.GetSceneByPath(path);
         if (EditorApplication.isPlayingOrWillChangePlaymode || !scene.IsValid() || !scene.isLoaded)
         {
@@ -6679,7 +6929,7 @@ public static class OmniOpenEditorAutomation
     }
 
     /// <summary>
-    /// 対数切替後に掃除される、元を失ったAssets/Radial生成物の判定結果を返します。何も変更しません。
+    /// 元を失ったAssets/Radial生成物のプロジェクト全体の判定結果を返します。何も変更しません。
     /// </summary>
     private static string ReportRadialOrphanSweep()
     {
@@ -10420,6 +10670,7 @@ public static class OmniOpenEditorAutomation
     private static string ReportAccretionDiskState()
     {
         var text = new StringBuilder();
+        var boundsByRenderer = new List<(Renderer Renderer, Bounds Bounds)>();
         foreach (Omni.Verification.Vfx.AccretionDiskParticles disk in
                  UnityEngine.Object.FindObjectsByType<Omni.Verification.Vfx.AccretionDiskParticles>(FindObjectsInactive.Include))
         {
@@ -10436,6 +10687,11 @@ public static class OmniOpenEditorAutomation
                 $"proxy={(logical != null && logical.IsPoseNeutralizedForFiniteProxy)} placeholder={(logical != null && logical.IsUnityTransformPlaceholder)}"));
             if (renderer != null)
             {
+                Bounds world = renderer.bounds;
+                Bounds local = renderer.localBounds;
+                boundsByRenderer.Add((renderer, world));
+                text.Append(FormattableString.Invariant(
+                    $" forceOff={renderer.forceRenderingOff} layer={renderer.gameObject.layer} worldBounds={world.center:F5}/{world.size:F5} localBounds={local.center:F5}/{local.size:F5}"));
                 text.Append(" materials=").Append(string.Join(",", renderer.sharedMaterials.Select(material =>
                     material == null ? "null" : material.shader.name + "/" + material.renderQueue +
                     (material.HasProperty("_OmniRadialVfxPatched") ? "/patched" : "/unpatched"))));
@@ -10445,8 +10701,27 @@ public static class OmniOpenEditorAutomation
         foreach (Camera camera in Camera.allCameras)
         {
             var radial = camera.GetComponent<Omni.RadialCamera>();
+            bool hasLastMatrix = Omni.Logical.OmniCullingDebug.TryGetLastFrameCullingMatrix(
+                camera, out Matrix4x4 matrix, out string matrixSource);
+            Plane[] frustum = GeometryUtility.CalculateFrustumPlanes(hasLastMatrix ? matrix : camera.cullingMatrix);
             text.Append(FormattableString.Invariant(
-                $"camera {camera.name}: position={camera.transform.position} forward={camera.transform.forward} radial={(radial != null && radial.isActiveAndEnabled)}\n"));
+                $"camera {camera.name}: position={camera.transform.position} forward={camera.transform.forward} radial={(radial != null && radial.isActiveAndEnabled)} clips={camera.nearClipPlane:R}/{camera.farClipPlane:R} culling={matrixSource ?? "camera matrix"}"));
+            if (Omni.Logical.OmniCullingDebug.TryGetLastFrameNearClip(camera, out var near))
+                text.Append(FormattableString.Invariant($" nearLogical={near.Near} nearApplied={near.RenderNear:R}"));
+            if (hasLastMatrix)
+                text.Append(" lastMatrix=").Append(matrix.ToString("F5").Replace('\n', '|'));
+            foreach (var (renderer, bounds) in boundsByRenderer)
+            {
+                text.Append(FormattableString.Invariant(
+                    $" {renderer.name}: inFrustum={GeometryUtility.TestPlanesAABB(frustum, bounds)} inMask={(camera.cullingMask & (1 << renderer.gameObject.layer)) != 0}"));
+                text.Append(" planeMargins=").Append(string.Join(",", frustum.Select(plane =>
+                {
+                    Vector3 n = plane.normal;
+                    var absolute = new Vector3(Mathf.Abs(n.x), Mathf.Abs(n.y), Mathf.Abs(n.z));
+                    return (plane.GetDistanceToPoint(bounds.center) + Vector3.Dot(absolute, bounds.extents)).ToString("R", CultureInfo.InvariantCulture);
+                })));
+            }
+            text.Append('\n');
         }
         return text.Length == 0 ? "no accretion disk" : text.ToString().TrimEnd();
     }
@@ -10785,8 +11060,8 @@ public static class OmniOpenEditorAutomation
 
     private static string RestoreAcceptanceState(string command)
     {
-        const string prefix = "restore-acceptance-state:";
-        string path = command.Substring(prefix.Length).Trim();
+        bool comparisonOnly = command.StartsWith("restore-comparison-editor-state:", StringComparison.Ordinal);
+        string path = command.Substring(command.IndexOf(':') + 1).Trim();
         if (string.IsNullOrWhiteSpace(path))
         {
             throw new ArgumentException(
@@ -10844,13 +11119,16 @@ public static class OmniOpenEditorAutomation
         {
         RestoreAcceptanceSceneSetup(snapshot);
 
-        RestoreAcceptanceQuality(snapshot.qualityName);
-        RestoreAcceptanceGraphicsApis(snapshot);
-        RestoreAcceptanceRenderingMode(snapshot.renderingMode);
-        SetSceneBrgMode(snapshot.brgEnabled
-            ? RadialSceneBatchBackendMode.BatchRendererGroup
-            : RadialSceneBatchBackendMode.Legacy);
-        Omni.Logical.OmniCullingDebug.UseCulling = snapshot.cullingEnabled;
+        if (!comparisonOnly)
+        {
+            RestoreAcceptanceQuality(snapshot.qualityName);
+            RestoreAcceptanceGraphicsApis(snapshot);
+            RestoreAcceptanceRenderingMode(snapshot.renderingMode);
+            SetSceneBrgMode(snapshot.brgEnabled
+                ? RadialSceneBatchBackendMode.BatchRendererGroup
+                : RadialSceneBatchBackendMode.Legacy);
+            Omni.Logical.OmniCullingDebug.UseCulling = snapshot.cullingEnabled;
+        }
 
         SceneView sceneView = SceneView.lastActiveSceneView;
         if (sceneView == null)
@@ -11537,6 +11815,26 @@ public static class OmniOpenEditorAutomation
         done(text.ToString());
     }
 
+    private static string ExportTerrainSandSources()
+    {
+        const string path = "Assets/Omni/Development/Verification/Generated/TerrainSand/TerrainSandComparison.vfx";
+        var asset = AssetDatabase.LoadAssetAtPath<UnityEngine.VFX.VisualEffectAsset>(path);
+        if (asset == null) throw new FileNotFoundException("比較用の砂塵 Graph が見つかりません。", path);
+        var sources = VfxGraphAuthoring.ReadGeneratedSources(asset);
+        if (sources.Count == 0) throw new InvalidOperationException("比較用の砂塵 Graph に生成ソースがありません。");
+        var folder = Path.GetFullPath(Path.Combine("TestResults", "TerrainSandCpuAttribution", Guid.NewGuid().ToString("N")));
+        Directory.CreateDirectory(folder);
+        var manifest = new StringBuilder().AppendLine(path).AppendLine("unity=" + Application.unityVersion);
+        for (int index = 0; index < sources.Count; index++)
+        {
+            string file = $"{index:D2}.txt";
+            manifest.AppendLine($"{file}\t{sources[index].Name}");
+            File.WriteAllText(Path.Combine(folder, file), sources[index].Source);
+        }
+        File.WriteAllText(Path.Combine(folder, "sources.txt"), manifest.ToString());
+        return folder;
+    }
+
     private static string DescribeVfxShaderState(string assetPath)
     {
         var text = new StringBuilder();
@@ -11571,8 +11869,10 @@ public static class OmniOpenEditorAutomation
         {
             if (effect.visualEffectAsset == null || AssetDatabase.GetAssetPath(effect.visualEffectAsset) != assetPath) continue;
             Renderer renderer = effect.GetComponent<Renderer>();
-            text.Append($"effect '{effect.name}': enabled={effect.enabled} pause={effect.pause} alive={effect.aliveParticleCount} " +
-                $"culled={effect.culled} renderer={(renderer != null && renderer.enabled)} bounds={(renderer != null ? renderer.bounds.ToString() : "-")}\n");
+            text.AppendLine($"effect '{effect.name}': renderer={(renderer != null && renderer.enabled)} " +
+                $"bounds={(renderer != null ? renderer.bounds.ToString() : "-")}");
+            foreach (string line in Omni.Verification.Editor.VfxModuleVerification.DescribeSimulation(effect))
+                text.AppendLine(line);
         }
         return text.ToString();
     }
@@ -12495,6 +12795,25 @@ public static class OmniOpenEditorAutomation
                 m_Failures.AppendLine(result.StackTrace);
             }
         }
+    }
+
+    private static void WriteComparisonAxisResponse(string id, string path)
+    {
+        OmniObservationOutcome outcome;
+        try { outcome = Omni.Verification.Editor.AxisTests.ComparisonAxisAuthoring.ReadOutcome(path); }
+        catch (Exception exception)
+        {
+            WriteResponse(id, false, path + "\n" + exception);
+            return;
+        }
+        if (outcome == OmniObservationOutcome.Unavailable)
+        {
+            var observation = OmniObservationReport.Create("comparison-axis", outcome,
+                new[] { OmniObservationReason.IncompleteComparisonCases }, path);
+            WriteResponse(id, false, observation.ToMarkerLine() + "\n" + path);
+            return;
+        }
+        WriteResponse(id, outcome == OmniObservationOutcome.Passed, path);
     }
 
     private static void WriteResponse(string id, bool succeeded, string body)

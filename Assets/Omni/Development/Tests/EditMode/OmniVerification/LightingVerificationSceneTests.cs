@@ -23,12 +23,12 @@ namespace Omni.Verification.Tests
         {
             string[] scenePaths =
             {
-                "Assets/Omni/Core/Verification/Functions/Lighting/ReflectionProbes.unity",
-                "Assets/Omni/Core/Verification/Functions/Lighting/RealtimeShadows.unity",
-                "Assets/Omni/Development/Scenes/Lighting/TerminalShadowIsolation.unity",
-                "Assets/Omni/Development/Scenes/Lighting/TerminalLightingRegression.unity",
-                "Assets/Omni/Development/Scenes/Lighting/AdaptiveProbeVolumes.unity",
-                "Assets/Omni/Core/Verification/Functions/Lighting/Lightmaps.unity"
+                "Assets/Omni/Core/Verification/Fixtures/Lighting/ReflectionProbes.unity",
+                "Assets/Omni/Core/Verification/Fixtures/Lighting/RealtimeShadows.unity",
+                "Assets/Omni/Development/Verification/Fixtures/Lighting/TerminalShadowIsolation.unity",
+                "Assets/Omni/Development/Verification/Fixtures/Lighting/TerminalLightingRegression.unity",
+                "Assets/Omni/Development/Verification/Fixtures/Lighting/AdaptiveProbeVolumes.unity",
+                "Assets/Omni/Core/Verification/Fixtures/Lighting/Lightmaps.unity"
             };
 
             foreach (string scenePath in scenePaths)
@@ -106,7 +106,7 @@ namespace Omni.Verification.Tests
         public void ReflectionScene_HasBakedAndRealtimeProbeComparisonRig()
         {
             const string path =
-                "Assets/Omni/Core/Verification/Functions/Lighting/ReflectionProbes.unity";
+                "Assets/Omni/Core/Verification/Fixtures/Lighting/ReflectionProbes.unity";
             Scene scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
             try
             {
@@ -178,7 +178,7 @@ namespace Omni.Verification.Tests
         public void RealtimeShadowScene_SeparatesNativeAndSceneBrgRoutes()
         {
             const string path =
-                "Assets/Omni/Core/Verification/Functions/Lighting/RealtimeShadows.unity";
+                "Assets/Omni/Core/Verification/Fixtures/Lighting/RealtimeShadows.unity";
             Scene scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
             try
             {
@@ -322,7 +322,7 @@ namespace Omni.Verification.Tests
         }
 
         private const string TerminalShadowIsolationScenePath =
-            "Assets/Omni/Development/Scenes/Lighting/TerminalShadowIsolation.unity";
+            "Assets/Omni/Development/Verification/Fixtures/Lighting/TerminalShadowIsolation.unity";
 
         private static TerminalShadowIsolationRoute[] FindIsolationRoutes(Scene scene)
         {
@@ -616,7 +616,7 @@ namespace Omni.Verification.Tests
         public void ApvScene_HasSavedBakedDataAndSceneRegistration()
         {
             const string scenePath =
-                "Assets/Omni/Development/Scenes/Lighting/AdaptiveProbeVolumes.unity";
+                "Assets/Omni/Development/Verification/Fixtures/Lighting/AdaptiveProbeVolumes.unity";
             const string bakingSetPath =
                 "Assets/Omni/Development/Verification/Generated/Lighting/" +
                 "AdaptiveProbeVolumes Baking Set.asset";
@@ -665,7 +665,7 @@ namespace Omni.Verification.Tests
         public void ApvScene_HasBakedGiSourcesAndPairedMovingWitness()
         {
             const string scenePath =
-                "Assets/Omni/Development/Scenes/Lighting/AdaptiveProbeVolumes.unity";
+                "Assets/Omni/Development/Verification/Fixtures/Lighting/AdaptiveProbeVolumes.unity";
             Scene existingScene = SceneManager.GetSceneByPath(scenePath);
             bool closeWhenDone = !existingScene.IsValid() || !existingScene.isLoaded;
             Scene scene = closeWhenDone
@@ -713,7 +713,7 @@ namespace Omni.Verification.Tests
         public void LightmapScene_HasSavedBakedLightmapData()
         {
             const string scenePath =
-                "Assets/Omni/Core/Verification/Functions/Lighting/Lightmaps.unity";
+                "Assets/Omni/Core/Verification/Fixtures/Lighting/Lightmaps.unity";
             UnityEditor.SceneManagement.SceneSetup[] previousSetup =
                 EditorSceneManager.GetSceneManagerSetup();
             try

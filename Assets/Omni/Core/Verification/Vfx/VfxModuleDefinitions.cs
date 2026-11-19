@@ -23,7 +23,7 @@ namespace Omni.Verification.Vfx
     }
 
     /// <summary>
-    /// VFX の出力を1つずつ分離して確かめる Module Scene（<c>Functions/Vfx/Modules/NN_名前.unity</c>）の定義です。
+    /// VFX の出力を1つずつ分離して確かめる Module Scene（<c>Fixtures/Vfx/Modules/NN_名前.unity</c>）の定義です。
     /// fixture の <c>.vfx</c>（<c>Generated/VFX/Modules/NN_名前.vfx</c>）は開発環境の生成器が作ってコミットし、
     /// Scene の生成器と採点はこの表と、その資産だけを読みます。
     /// </summary>
@@ -73,7 +73,7 @@ namespace Omni.Verification.Vfx
     public static class VfxModuleDefinitions
     {
         public static readonly string FixtureFolder = OmniProductPaths.Combine("Verification/Generated/VFX/Modules");
-        public const string SceneFolderRelative = "Verification/Functions/Vfx/Modules";
+        public const string SceneFolderRelative = "Verification/Fixtures/Vfx/Modules";
         public static readonly string SceneFolder = OmniProductPaths.Combine(SceneFolderRelative);
         /// <summary>生成器が書く、各 Module の作成の結果（作れなかった出力と理由を含む）。</summary>
         public static readonly string ManifestPath = FixtureFolder + "/modules.json";
@@ -81,7 +81,11 @@ namespace Omni.Verification.Vfx
         /// <summary>粒子の格子（3×3）の間隔と大きさ（Graph の局所の単位）。</summary>
         public const float Spacing = 1.2f;
         public const float ParticleSize = 1f;
+        public const float OctagonCropFactor = 0.293f;
         public const int ParticleCount = 9;
+        public const float SoftParticleFadeDistance = 0.5f;
+        public const float DecalSmoothness = 0.5f;
+        public const string DefaultDotTexturePath = "Packages/com.unity.visualeffectgraph/Textures/DefaultDot.tga";
 
         public static readonly IReadOnlyList<VfxModuleDefinition> All = new[]
         {
@@ -95,7 +99,7 @@ namespace Omni.Verification.Vfx
                 "粒子ごとの球のメッシュ。遠い群は球のメッシュと重なる。"),
             new VfxModuleDefinition("05_UnlitCube", "VFXBasicCubeOutput", VfxModuleOutputKind.Unlit, VfxModuleReferenceShape.Cube,
                 "立方体の出力。world 位置を clip へ移す経路で、以前は写像が二重にかかっていた。",
-                knownIssue: "Unity 6.6（VFX Graph 17.6、URP 17.6）では、Radial の有無と注入の修正の前後によらず、標準の撮影でも何も描かれない（実験的な出力。原因は未確定、2026-10-04）。"),
+                knownIssue: "Unity 6.6 の元の Module Scene では標準・Radial の粒子出力を確認できない。3Cameras の Vfx_05_UnlitCube では両方を確認済み。"),
             new VfxModuleDefinition("06_UnlitQuadStrip", "VFXQuadStripOutput", VfxModuleOutputKind.Unlit, VfxModuleReferenceShape.None,
                 "粒子を結ぶ帯（Strip）。"),
             new VfxModuleDefinition("07_UnlitLine", "VFXLineOutput", VfxModuleOutputKind.Unlit, VfxModuleReferenceShape.None,

@@ -4,6 +4,7 @@ using System.Reflection;
 using Omni.Converter;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 namespace Omni.Verification.Editor
@@ -32,6 +33,9 @@ namespace Omni.Verification.Editor
             new List<(Renderer Renderer, Material[] Materials)>();
         private readonly List<(Terrain Terrain, Material Template)> m_Terrains =
             new List<(Terrain Terrain, Material Template)>();
+        private readonly List<(DecalProjector Projector, Material Material)> m_Projectors = new();
+        private readonly List<(BillboardRenderer Renderer, BillboardAsset Original, BillboardAsset Temporary)> m_Billboards = new();
+        private readonly List<(GraphSampleFullscreenPass Pass, Material Previous)> m_FullscreenPasses = new();
         private readonly List<StandardUrpShaderExplicitPassFixture> m_ExplicitPasses =
             new List<StandardUrpShaderExplicitPassFixture>();
         private readonly List<(LightingVerificationController Controller, Material Previous)> m_Controllers =
@@ -49,7 +53,7 @@ namespace Omni.Verification.Editor
         }
 
         /// <summary>差し替えたRendererの数です。</summary>
-        public int ReplacedRendererCount => m_Renderers.Count;
+        public int ReplacedRendererCount => m_Renderers.Count + m_Billboards.Count;
 
         /// <summary>差し替えたTerrainの数です。</summary>
         public int ReplacedTerrainCount => m_Terrains.Count;
@@ -98,6 +102,14 @@ namespace Omni.Verification.Editor
                         {
                             scope.ReplaceTerrain(terrain);
                         }
+                        foreach (DecalProjector projector in column.GetComponentsInChildren<DecalProjector>(true))
+                        {
+                            Material source = projector.material;
+                            if (source == null || RadialMaterialContract.DeclaresRadialTransform(source)) continue;
+                            Material radial = scope.GetRadial(source);
+                            scope.m_Projectors.Add((projector, source));
+                            projector.material = radial;
+                        }
                     }
 
                     // 印の無いRadialの列: Radial版の候補として登録したMaterial（Lightingの検証のOmni*.mat）を使うRenderer。
@@ -129,6 +141,12 @@ namespace Omni.Verification.Editor
 
                         fixture.SetRadialOverride(scope.GetRadial(fixture.OmniMaterial));
                         scope.m_ExplicitPasses.Add(fixture);
+                    }
+                    foreach (GraphSampleFullscreenPass pass in root.GetComponentsInChildren<GraphSampleFullscreenPass>(true))
+                    {
+                        if (!pass.ComparisonCamerasOnly || pass.Material == null) continue;
+                        scope.m_FullscreenPasses.Add((pass, pass.RadialMaterial));
+                        pass.RadialMaterial = scope.GetRadial(pass.Material);
                     }
                 }
             }
@@ -216,6 +234,23 @@ namespace Omni.Verification.Editor
             }
 
             m_Disposed = true;
+            for (int index = m_Billboards.Count - 1; index >= 0; index--)
+            {
+                var (renderer, original, temporary) = m_Billboards[index];
+                if (renderer != null && renderer.billboard == temporary) renderer.billboard = original;
+                UnityEngine.Object.DestroyImmediate(temporary);
+            }
+            m_Billboards.Clear();
+            for (int index = m_FullscreenPasses.Count - 1; index >= 0; index--)
+            {
+                var (pass, previous) = m_FullscreenPasses[index];
+                if (pass != null) pass.RadialMaterial = previous;
+            }
+            for (int index = m_Projectors.Count - 1; index >= 0; index--)
+            {
+                var (projector, material) = m_Projectors[index];
+                if (projector != null) projector.material = material;
+            }
             for (int index = m_Controllers.Count - 1; index >= 0; index--)
             {
                 if (m_Controllers[index].Controller != null)
@@ -251,6 +286,8 @@ namespace Omni.Verification.Editor
             m_Controllers.Clear();
             m_ExplicitPasses.Clear();
             m_Terrains.Clear();
+            m_Projectors.Clear();
+            m_FullscreenPasses.Clear();
             m_Renderers.Clear();
             Omni.BatchRendering.RadialSceneBatchRendererService.RequestRebuild();
             RadialGlobalRenderSystem.MarkDirty();
@@ -291,8 +328,30 @@ namespace Omni.Verification.Editor
             return method;
         }
 
+        private void ReplaceBillboard(BillboardRenderer renderer)
+        {
+            BillboardAsset original = renderer.billboard;
+            Material source = original != null ? original.material : null;
+            if (source == null || RadialMaterialContract.DeclaresRadialTransform(source)) return;
+
+            Material radial = GetRadial(source);
+            // BillboardRenderer は Terrain の植生と同様に、BillboardAsset が持つ材質を使います。
+            BillboardAsset temporary = UnityEngine.Object.Instantiate(original);
+            temporary.hideFlags = HideFlags.HideAndDontSave;
+            m_Billboards.Add((renderer, original, temporary));
+            temporary.material = radial;
+            renderer.billboard = temporary;
+        }
+
         private void ReplaceRenderer(Renderer renderer)
         {
+            // VFX Graph が出力する材質はカメラごとの VFX 経路が処理します。
+            if (renderer != null && renderer.GetComponent<UnityEngine.VFX.VisualEffect>() != null) return;
+            if (renderer is BillboardRenderer billboard)
+            {
+                ReplaceBillboard(billboard);
+                return;
+            }
             Material[] materials = renderer.sharedMaterials;
             Material[] replaced = null;
             for (int index = 0; index < materials.Length; index++)
@@ -318,6 +377,8 @@ namespace Omni.Verification.Editor
 
         private void ReplaceCandidateSlots(Renderer renderer)
         {
+            if (renderer.GetComponentInParent<RadialComparisonColumn>()?.Kind == RadialComparisonColumn.ColumnKind.Urp)
+                return;
             Material[] materials = renderer.sharedMaterials;
             Material[] replaced = null;
             for (int index = 0; index < materials.Length; index++)

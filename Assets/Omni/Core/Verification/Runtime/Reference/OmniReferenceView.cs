@@ -9,7 +9,7 @@ namespace Omni.Verification.Reference
     /// 画面を分けて比べる検証 Scene の「正解の見本」の列です。<see cref="Source"/>(最新の列の Camera)と同じ位置・向き・画角から
     /// <see cref="SceneRoot"/> の下を CPU の double で描き(<see cref="OmniReferenceTracer"/>)、この Camera の前の板に貼って映します。
     /// この Camera は標準の Unity のまま(正投影)で、板だけを映します(Layer <see cref="Layer"/>)。
-    /// 編集中は、Camera が動いたら、まず 4 分の 1 の画素数で、続けて全画素で描き直します(描くのは別のスレッド)。
+    /// 編集中に Camera が動いたら別のスレッドで描き直します。比較シーンでは初めから列と同じ解像度で描きます。
     /// </summary>
     [ExecuteAlways]
     [DisallowMultipleComponent]
@@ -43,6 +43,12 @@ namespace Omni.Verification.Reference
         public string LastNotes { get; private set; } = string.Empty;
 
         private Texture2D m_Texture;
+        private Material m_ReferenceMaterial;
+        private Material m_FullscreenMaterial;
+        private bool m_ProjectDecalColor;
+        private bool m_FullResolutionOnly;
+        private bool m_DisplayPostProcessing;
+        private ReflectionProbe[] m_ReflectionProbes;
         private MaterialPropertyBlock m_Block;
         private Task<OmniReferenceTracer.Image> m_Job;
         private string m_JobKey, m_ShownKey;
@@ -50,10 +56,18 @@ namespace Omni.Verification.Reference
         private static int s_SceneVersion;
 
         /// <summary>共通シーンの参照列を接続し、以前のサンプルの描画を切り離します。</summary>
-        internal void Bind(Camera source, Transform sceneRoot)
+        internal void Bind(Camera source, Transform sceneRoot, Material referenceMaterial = null, bool projectDecalColor = false,
+            ReflectionProbe[] reflectionProbes = null, bool fullResolutionOnly = false, bool displayPostProcessing = false,
+            Material fullscreenMaterial = null)
         {
             m_Source = source;
             m_SceneRoot = sceneRoot;
+            m_ReferenceMaterial = referenceMaterial;
+            m_FullscreenMaterial = fullscreenMaterial;
+            m_ProjectDecalColor = projectDecalColor;
+            m_ReflectionProbes = reflectionProbes;
+            m_FullResolutionOnly = fullResolutionOnly;
+            m_DisplayPostProcessing = displayPostProcessing;
             if (m_Job != null)
             {
                 // ワーカーは取得済みのデータだけを使います。完了しても旧サンプルの画像を貼りません。
@@ -102,14 +116,16 @@ namespace Omni.Verification.Reference
         private void LateUpdate() => Tick();
 
         /// <summary>今の視点で、<paramref name="width"/>×<paramref name="height"/> の見本を描き終えるまで待って貼ります(撮影用)。</summary>
-        public OmniReferenceTracer.Image RenderNow(int width, int height)
+        public OmniReferenceTracer.Image RenderNow(int width, int height, bool captureMeshDepth = false)
         {
             if (m_Source == null || m_SceneRoot == null) throw new InvalidOperationException("正解の見本の Source と SceneRoot を設定してください。");
             m_Job?.Wait();
             m_Job = null;
-            OmniReferenceScene scene = OmniReferenceScene.Capture(m_Source, m_SceneRoot, width / (float)height);
+            OmniReferenceScene scene = OmniReferenceScene.Capture(m_Source, m_SceneRoot, width / (float)height,
+                m_ReferenceMaterial, m_ProjectDecalColor, m_ReflectionProbes, m_DisplayPostProcessing, m_FullscreenMaterial);
             LastNotes = string.Join("\n", scene.Notes);
-            OmniReferenceTracer.Image image = OmniReferenceTracer.Render(scene, width, height);
+            OmniReferenceTracer.Image image = OmniReferenceTracer.Render(scene, width, height,
+                captureMeshDepth: captureMeshDepth);
             Show(image, width / (float)height);
             m_ShownKey = Key(width, height);
             m_ShownFull = true;
@@ -141,12 +157,13 @@ namespace Omni.Verification.Reference
             int width = Math.Max(1, self.pixelWidth), height = Math.Max(1, self.pixelHeight);
             string key = Key(width, height);
             if (key == m_ShownKey && m_ShownFull) return;
-            bool full = key == m_ShownKey;
+            bool full = m_FullResolutionOnly || key == m_ShownKey;
             int divisor = full ? 1 : 4;
             OmniReferenceScene scene;
             try
             {
-                scene = OmniReferenceScene.Capture(m_Source, m_SceneRoot, width / (float)height);
+                scene = OmniReferenceScene.Capture(m_Source, m_SceneRoot, width / (float)height,
+                    m_ReferenceMaterial, m_ProjectDecalColor, m_ReflectionProbes, m_DisplayPostProcessing, m_FullscreenMaterial);
             }
             catch (Exception exception)
             {
@@ -179,10 +196,11 @@ namespace Omni.Verification.Reference
         private void Show(OmniReferenceTracer.Image image, float aspect)
         {
             LastImage = image;
-            if (m_Texture == null || m_Texture.width != image.Width || m_Texture.height != image.Height)
+            TextureFormat format = image.HdrPixels == null ? TextureFormat.RGBA32 : TextureFormat.RGBAFloat;
+            if (m_Texture == null || m_Texture.width != image.Width || m_Texture.height != image.Height || m_Texture.format != format)
             {
                 if (m_Texture != null) DestroyImmediate(m_Texture);
-                m_Texture = new Texture2D(image.Width, image.Height, TextureFormat.RGBA32, false, false)
+                m_Texture = new Texture2D(image.Width, image.Height, format, false, image.HdrPixels != null)
                 {
                     name = "Omni Reference View",
                     hideFlags = HideFlags.HideAndDontSave,
@@ -190,7 +208,8 @@ namespace Omni.Verification.Reference
                     wrapMode = TextureWrapMode.Clamp,
                 };
             }
-            m_Texture.SetPixelData(image.Pixels, 0);
+            if (image.HdrPixels != null) m_Texture.SetPixelData(image.HdrPixels, 0);
+            else m_Texture.SetPixelData(image.Pixels, 0);
             m_Texture.Apply(false, false);
             m_Block ??= new MaterialPropertyBlock();
             m_Display.GetPropertyBlock(m_Block);

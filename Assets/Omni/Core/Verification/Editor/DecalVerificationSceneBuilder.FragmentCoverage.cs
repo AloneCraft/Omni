@@ -11,6 +11,8 @@ namespace Omni.Verification.Editor
 {
     public static partial class DecalVerificationSceneBuilder
     {
+        internal const string FragmentCoverageFolder = "Fixtures/RenderingCoverage";
+
         private static readonly string[] FragmentCoverageNames = { "AO", "MAOS", "NormalBlend", "NormalReplace" };
 
         /// <summary>色・発光を使わない Decal の元 Graph と元 Material を参照する4シーンを生成します。</summary>
@@ -23,7 +25,7 @@ namespace Omni.Verification.Editor
             string materials = destination + "/Generated/RenderingCoverage/Materials";
             var paths = new List<string>();
             foreach (string name in FragmentCoverageNames)
-                paths.Add(destination + "/Functions/RenderingCoverage/Decal" + name + ".unity");
+                paths.Add(destination + "/" + FragmentCoverageFolder + "/Decal" + name + ".unity");
             ValidateEditorState(paths);
             SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
             Scene previousActive = SceneManager.GetActiveScene();
@@ -40,7 +42,7 @@ namespace Omni.Verification.Editor
             try
             {
                 EnsureFolder(materials);
-                EnsureFolder(destination + "/Functions/RenderingCoverage");
+                EnsureFolder(destination + "/" + FragmentCoverageFolder);
                 Material receiver = CreateSurfaceMaterial(materials + "/Receiver_Source.mat",
                     "Universal Render Pipeline/Lit", Color.white, CreateInputCheckerTexture(materials + "/ReceiverChecker.asset", Color.white, new Color(.3f, .3f, .3f, 1f)));
                 Material marker = CreateSurfaceMaterial(materials + "/Marker_Source.mat",
@@ -48,7 +50,7 @@ namespace Omni.Verification.Editor
                 for (int index = 0; index < paths.Count; index++)
                 {
                     string name = FragmentCoverageNames[index];
-                    string graphPath = RenderingRegressionSceneBuilder.Root + "/Fixtures/RenderingCoverage/Decal" + name + ".shadergraph";
+                    string graphPath = RenderingRegressionSceneBuilder.Root + "/" + FragmentCoverageFolder + "/Decal" + name + ".shadergraph";
                     Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(graphPath);
                     if (shader == null) throw new FileNotFoundException("Decal coverage source Graph is missing.", graphPath);
                     Material decal = CreateSourceMaterial(materials + "/Decal" + name + "_Source.mat", shader);

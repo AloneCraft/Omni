@@ -32,7 +32,7 @@ namespace Omni.Verification.Editor
     /// </summary>
     public static class LongTriangleDepthVerificationSceneBuilder
     {
-        public const string ScenePathRelative = RenderingRegressionSceneBuilder.ScenesRelative + "/Depth/D05_LongTriangleBrg.unity";
+        public const string ScenePathRelative = DepthVerificationSceneBuilder.SceneFolderRelative + "/D05_LongTriangleBrg.unity";
         public static readonly string ScenePath = OmniProductPaths.Combine(ScenePathRelative);
         public static readonly string GeneratedFolder = RenderingRegressionSceneBuilder.Generated + "/D05";
         public const string RootName = "D05 Long Triangle Depth";
@@ -660,6 +660,10 @@ namespace Omni.Verification.Editor
 
         internal static LogicalTransform CreateLogical(Transform parent, string name)
         {
+            // 生成器では手動アタッチ用の確認を出さず、不完全な親階層を作成前に返します。
+            for (Transform ancestor = parent; ancestor != null; ancestor = ancestor.parent)
+                if (!ancestor.TryGetComponent<LogicalTransform>(out _))
+                    throw new InvalidOperationException($"{name} の親「{ancestor.name}」に LogicalTransform がありません。生成順を確認してください。");
             var owner = new GameObject(name);
             owner.transform.SetParent(parent, false);
             return owner.AddComponent<LogicalTransform>();

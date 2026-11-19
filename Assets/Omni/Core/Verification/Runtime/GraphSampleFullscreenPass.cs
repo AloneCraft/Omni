@@ -18,13 +18,23 @@ namespace Omni.Verification
     {
         [SerializeField] private Camera m_Camera;
         [SerializeField] private Material m_Material;
+        [SerializeField] private bool m_ComparisonCamerasOnly;
 
         private FullscreenPass m_Pass;
+        private Camera m_ComparisonStandard;
+        private Camera m_ComparisonRadial;
 
         public Camera Camera { get => m_Camera; set => m_Camera = value; }
         public Material Material { get => m_Material; set => m_Material = value; }
         /// <summary>RadialCamera が有効な Camera で使う Radial 版の Material（保存しません）。</summary>
         public Material RadialMaterial { get; set; }
+        public bool ComparisonCamerasOnly { get => m_ComparisonCamerasOnly; set => m_ComparisonCamerasOnly = value; }
+
+        internal void BindComparison(Camera standard, Camera radial)
+        {
+            m_ComparisonStandard = standard;
+            m_ComparisonRadial = radial;
+        }
 
         private void OnEnable()
         {
@@ -40,6 +50,7 @@ namespace Omni.Verification
         private void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
         {
             if (m_Material == null || camera == null) return;
+            if (m_ComparisonCamerasOnly && camera != m_ComparisonStandard && camera != m_ComparisonRadial) return;
             // 指定の Camera（未設定なら全ての Game の Camera）と、Scene View で描きます。
             bool sceneView = camera.cameraType == CameraType.SceneView;
             if (!sceneView && (camera.cameraType != CameraType.Game || (m_Camera != null && camera != m_Camera))) return;

@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbaab690f337fd74c9c44a8ab921890a, type: 3}
+  m_Name: motion
+  m_EditorClassIdentifier: OmniVerification.Editor::Omni.Verification.Editor.AxisTests.ComparisonAxisDefinition
+  m_Id: motion
+  m_Title: "\u52D5\u304D"
+  m_Order: 6
+  m_DefaultValueId: static
+  m_Parameter: motion
+  m_DemoScene: {fileID: 102900000, guid: 6d9d8ceb46869084c8facfe8d3b5f20a, type: 3}
+  m_Applicator: {fileID: 11400000, guid: b0a2fabd4f179fa429834264783c376f, type: 2}
+  m_Values:
+  - m_Id: static
+    m_Title: "\u9759\u6B62"
+    m_RawValue: static
+    m_IsBoundary: 0
+    m_Exclusions: []
+  - m_Id: translate
+    m_Title: "\u6A2A\u306B\u5F80\u5FA9"
+    m_RawValue: translate
+    m_IsBoundary: 0
+    m_Exclusions: []

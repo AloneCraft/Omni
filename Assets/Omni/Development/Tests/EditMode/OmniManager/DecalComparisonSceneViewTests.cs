@@ -28,7 +28,7 @@ namespace Omni.Editor.Manager.Tests
     /// </summary>
     public sealed class DecalComparisonSceneViewTests
     {
-        private const string ScenePath = "Assets/Omni/Core/Verification/Functions/Decal.unity";
+        private const string ScenePath = "Assets/Omni/Core/Verification/Fixtures/RenderingCoverage/Decal.unity";
         private const string CameraName = "Decal Verification Camera";
         private const string ProjectorName = "Decal Checker Projector";
         private const string ReceiverName = "Decal Checker Receiver";
@@ -347,6 +347,10 @@ namespace Omni.Editor.Manager.Tests
                     "A standard decal projector must not get an overlay before the switch.");
 
                 radialScope = RadialLoadedScenesScope.Enter(scene);
+                // 標準表示中に無効な設定元は解除されます。対数へ切り替えてから設定元を選び直します。
+                TestContext.WriteLine("Scene View camera after switching, before selecting it again: " +
+                    (state.WarpCameraOverride != null ? state.WarpCameraOverride.name : "none"));
+                state.WarpCameraOverride = camera;
                 for (int frame = 0; frame < 6; frame++)
                 {
                     view.Repaint();
@@ -496,8 +500,8 @@ namespace Omni.Editor.Manager.Tests
         private static readonly string[] DecalSceneAssets =
         {
             ScenePath,
-            "Assets/Omni/Development/Scenes/DecalOctaveDemo.unity",
-            "Assets/Omni/Development/Scenes/FloorUvDemo.unity",
+            "Assets/Omni/Development/Verification/Fixtures/RenderingCoverage/DecalOctaveDemo.unity",
+            "Assets/Omni/Development/Verification/Fixtures/RenderingCoverage/FloorUvDemo.unity",
         };
 
         /// <summary>撮影した画像に、Decalの市松（シアンとマゼンタ）が画面の縦横の両方向に変化して写っていることを確かめます。</summary>

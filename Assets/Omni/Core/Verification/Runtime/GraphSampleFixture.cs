@@ -8,7 +8,7 @@ namespace Omni.Verification
         /// <summary>見本の Graph と Custom Function の HLSL。</summary>
         public static readonly string ShaderFolder = OmniProductPaths.Combine("Verification/Shaders/GraphSamples");
         /// <summary>見本の Scene（1つの見本に1つ）。</summary>
-        public const string SceneFolderRelative = "Verification/Functions/Shaders/GraphSamples";
+        public const string SceneFolderRelative = "Verification/Fixtures/Shaders/GraphSamples";
         public static readonly string SceneFolder = OmniProductPaths.Combine(SceneFolderRelative);
         /// <summary>見本の Material（Scene は変換前の Material だけを保存します）。</summary>
         public static readonly string MaterialFolder = OmniProductPaths.Combine("Verification/Generated/Materials/GraphSamples");

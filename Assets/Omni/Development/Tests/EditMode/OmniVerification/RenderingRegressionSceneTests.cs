@@ -21,13 +21,13 @@ namespace Omni.Verification.Tests
         private static readonly (string Path, string CaseId,
             RenderingRegressionExecutionPath ExecutionPath)[] IsolationScenes =
         {
-            ("Assets/Omni/Core/Verification/Functions/Isolation/Omni_Test_VfxDecal.unity",
+            (Editor.RenderingRegressionSceneBuilder.VfxDecalIsolationScene,
                 "VFX-012", RenderingRegressionExecutionPath.VfxMonoBehaviour),
-            ("Assets/Omni/Core/Verification/Functions/Isolation/Omni_Test_ScaleProjection.unity",
+            (Editor.RenderingRegressionSceneBuilder.ScaleProjectionIsolationScene,
                 "SCL-001", RenderingRegressionExecutionPath.GameObjectMonoBehaviour),
-            ("Assets/Omni/Core/Verification/Functions/Isolation/Omni_Test_RenderBuffers.unity",
+            (Editor.RenderingRegressionSceneBuilder.RenderBuffersIsolationScene,
                 "BUF-001", RenderingRegressionExecutionPath.GameObjectMonoBehaviour),
-            ("Assets/Omni/Core/Verification/Functions/Isolation/Omni_Test_EcsVfxHistory.unity",
+            (Editor.RenderingRegressionSceneBuilder.EcsVfxHistoryIsolationScene,
                 "ECS-002", RenderingRegressionExecutionPath.EcsVfxHybrid),
         };
 
@@ -288,7 +288,7 @@ namespace Omni.Verification.Tests
             Assert.That(AssetDatabase.AssetPathToGUID(urpDecalGraphPath),
                 Is.EqualTo("9b4e681081e2b4c469111bb649e2f7ee"));
             Assert.That(AssetDatabase.IsValidFolder(
-                "Assets/Omni/Core/Verification/Functions/Decal"), Is.False);
+                "Assets/Omni/Core/Verification/Fixtures/RenderingCoverage/Decal"), Is.False);
 
             GameObject fixture = AssetDatabase.LoadAssetAtPath<GameObject>(
                 Editor.RenderingRegressionSceneBuilder.FixturePrefab);

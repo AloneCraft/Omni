@@ -16,7 +16,7 @@ namespace Omni{
     /// (3) 深度の前段の後に、画素ごとに要るページの印を付け(読み戻す)、段とページを引いて画面空間の影を書く。(4) 透明物の前でキーワードを戻す。
     /// </para>
     /// 使えないとき(ランダム書き込みが無い・WebGPU・主光源が無い・影なし)は何もしない(URP のカスケード影のまま)。理由を 1 回だけ警告する。
-    /// 対象は Game の主カメラ(Camera.main)だけ(置き場を 1 つにするため)。それ以外のカメラは URP のカスケード影のまま。
+    /// 通常は Game の主カメラ(Camera.main)に適用する。比較用の登録カメラには個別のページ置き場を使う。
     /// </summary>
     [DisallowMultipleRendererFeature("Omni Virtual Shadows")]
     public sealed class OmniVirtualShadowsFeature:ScriptableRendererFeature{
@@ -43,6 +43,7 @@ namespace Omni{
 
         private Material m_Material;
         private State m_State;
+        private readonly Dictionary<Camera, ComparisonCamera> m_ComparisonCameras = new();
         private PagePass m_PagePass;
         private ScreenPass m_ScreenPass;
         private RequestPass m_RequestPass;
@@ -89,8 +90,84 @@ namespace Omni{
         protected override void Dispose(bool disposing){
             RenderPipelineManager.beginCameraRendering-=this.OnBeginCamera;
             this.m_State?.Dispose();this.m_State=null;
+            // Renderer の再作成でも Dispose が呼ばれる。接続の寿命は比較画面が所有する。
+            foreach (ComparisonCamera comparison in this.m_ComparisonCameras.Values)
+            {
+                comparison.State?.Dispose();
+                comparison.State = null;
+                comparison.HasStatistics = false;
+            }
             CoreUtils.Destroy(this.m_Material);this.m_Material=null;
         }
+
+        /// <summary>比較用カメラと指向性ライトを登録する。返した登録を破棄するとカメラ専用のページを解放する。</summary>
+        public IDisposable RegisterComparisonCamera(Camera camera, Light light)
+        {
+            if (camera == null || camera.cameraType != CameraType.Game)
+                throw new ArgumentException("比較には Game カメラが必要です。", nameof(camera));
+            if (light == null || light.type != LightType.Directional)
+                throw new ArgumentException("比較には指向性ライトが必要です。", nameof(light));
+            var registration = new ComparisonCamera(this, camera, light);
+            if (!this.m_ComparisonCameras.TryAdd(camera, registration))
+                throw new InvalidOperationException("このカメラは既に仮想シャドウマップに登録されています。");
+            return registration;
+        }
+
+        /// <summary>登録したカメラが実際に VSM のページ処理を通ったとき、そのカメラの統計を返す。</summary>
+        public bool TryGetComparisonStatistics(Camera camera, out OmniVirtualShadowStatistics statistics)
+        {
+            statistics = default;
+            if (camera == null || !this.m_ComparisonCameras.TryGetValue(camera, out ComparisonCamera comparison) ||
+                !comparison.HasStatistics)
+                return false;
+            statistics = comparison.Statistics;
+            return true;
+        }
+
+        /// <summary>比較カメラの登録からページ要求までの状態を返します。</summary>
+        public string DescribeComparisonCamera(Camera camera)
+        {
+            if (camera == null || !this.m_ComparisonCameras.TryGetValue(camera, out ComparisonCamera comparison))
+                return "registered=false";
+            string statistics = comparison.HasStatistics ? comparison.Statistics.ToString() : "unavailable";
+            return $"registered=true active={this.isActive} suppressed={SuppressForComparison} skip={DiagnosticSkip} " +
+                $"begin={comparison.BeginStage} enqueue={comparison.EnqueueStage} " +
+                $"requests={comparison.Requests} readbacks={comparison.Readbacks} " +
+                $"readbackErrors={comparison.ReadbackErrors} nonempty={comparison.NonemptyReadbacks} " +
+                $"trackedCasters={comparison.State?.CasterHistory.Count ?? 0} " +
+                $"activeCasters={OmniVirtualShadowDynamicCaster.Active.Count} statistics={statistics}";
+        }
+
+        private sealed class ComparisonCamera : IDisposable
+        {
+            private readonly OmniVirtualShadowsFeature m_Owner;
+            private readonly Camera m_Camera;
+            internal readonly Light Light;
+            internal State State;
+            internal bool HasStatistics;
+            internal OmniVirtualShadowStatistics Statistics;
+            internal string BeginStage = "not-called", EnqueueStage = "not-called";
+            internal int Requests, Readbacks, ReadbackErrors, NonemptyReadbacks;
+
+            internal ComparisonCamera(OmniVirtualShadowsFeature owner, Camera camera, Light light)
+            {
+                this.m_Owner = owner;
+                this.m_Camera = camera;
+                this.Light = light;
+            }
+
+            public void Dispose()
+            {
+                if (!this.m_Owner.m_ComparisonCameras.TryGetValue(this.m_Camera, out ComparisonCamera current) ||
+                    current != this)
+                    return;
+                this.m_Owner.m_ComparisonCameras.Remove(this.m_Camera);
+                this.State?.Dispose();
+            }
+        }
+
+        private State StateFor(Camera camera) =>
+            this.m_ComparisonCameras.TryGetValue(camera, out ComparisonCamera comparison) ? comparison.State : this.m_State;
 
         private OmniVirtualShadowSettings Settings=>new OmniVirtualShadowSettings(16,4,128,128,Mathf.Clamp(this.m_PhysicalPagesPerAxis,8,64),Mathf.Max(1,this.m_PagesPerFrame),2000);
 
@@ -158,7 +235,8 @@ namespace Omni{
 
         private bool Enabled=>!SuppressForComparison&&(this.m_EnabledByDefault||OmniVirtualShadowsSceneSwitch.ActiveCount>0);
 
-        private bool IsTarget(Camera camera)=>this.Enabled&&camera!=null&&camera.cameraType==CameraType.Game&&camera==Camera.main;
+        private bool IsTarget(Camera camera) => camera != null && camera.cameraType == CameraType.Game &&
+            !SuppressForComparison && (this.m_ComparisonCameras.ContainsKey(camera) || (this.Enabled && camera == Camera.main));
 
         private string UnsupportedReason(){
             if(SystemInfo.supportedRandomWriteTargetCount<2){return "ランダム書き込み(UAV)が使えません。";}
@@ -184,15 +262,23 @@ namespace Omni{
         // URP がカスケードの数だけ先に作っているので、存在しない split になって何も描かれなかった。2026-11-12)。
         private void OnBeginCamera(ScriptableRenderContext context,Camera camera){
             if(!this.IsTarget(camera)){return;}
-            if(this.m_State==null){
-                if(this.UnsupportedReason()!=null){return;}
-                this.m_State=new State(this.Settings);
+            this.m_ComparisonCameras.TryGetValue(camera, out ComparisonCamera comparison);
+            if (comparison != null) { comparison.HasStatistics = false; comparison.BeginStage = "initializing"; }
+            State state = this.StateFor(camera);
+            if (state == null) {
+                string reason=this.UnsupportedReason();
+                if(reason!=null){if(comparison!=null)comparison.BeginStage=reason;return;}
+                state = new State(this.Settings);
+                if (comparison == null) this.m_State = state;
+                else comparison.State = state;
             }
-            State state=this.m_State;
             state.Planned=false;state.Plan.Clear();state.CullLightIndex=-1;
-            if(s_ResetRequested){state.Cache.Clear();state.HasPending=false;s_ResetRequested=false;}
-            Light light=state.Light!=null?state.Light:RenderSettings.sun;
-            if(light==null||light.type!=LightType.Directional||light.shadows==LightShadows.None||!light.isActiveAndEnabled){state.Light=null;return;}
+            if(comparison == null && s_ResetRequested){state.Cache.Clear();state.HasPending=false;s_ResetRequested=false;}
+            Light light = comparison != null ? comparison.Light : state.Light != null ? state.Light : RenderSettings.sun;
+            if(light==null||light.type!=LightType.Directional||light.shadows==LightShadows.None||!light.isActiveAndEnabled){
+                if(comparison!=null)comparison.BeginStage="shadow-light-unavailable";
+                state.Light=null;return;
+            }
             var settings=state.Clipmap.Settings;
             Quaternion lightRotation=light.transform.rotation;
             Vector3 anchor=camera.transform.position;
@@ -211,7 +297,7 @@ namespace Omni{
             state.LastAnchor=anchor;state.HasLast=true;
             state.Clipmap.Update(latticeAnchor,state.LastLight);
             if(!state.Clipmap.IsValid){return;}
-            if((DiagnosticSkip&4)==0){InvalidateDynamicCasters(state,new ShadowVector3d(chunkX*LatticeChunkMeters,chunkY*LatticeChunkMeters,chunkZ*LatticeChunkMeters),chunkChanged);}
+            if((DiagnosticSkip&4)==0){InvalidateDynamicCasters(state,new ShadowVector3d(chunkX*LatticeChunkMeters,chunkY*LatticeChunkMeters,chunkZ*LatticeChunkMeters),chunkChanged,comparison==null?null:camera);}
             for(int k=0;k<settings.Levels;k++){ref readonly var level=ref state.Clipmap.GetLevel(k);state.WindowX[k]=level.WindowX;state.WindowY[k]=level.WindowY;}
             if(state.HasPending){
                 state.Cache.SetRequests(state.PendingBits,state.PendingWindowX,state.PendingWindowY);state.HasPending=false;
@@ -224,6 +310,7 @@ namespace Omni{
                 state.Plan.Add(request);
             }
             state.Light=light;state.Anchor=anchor;state.Planned=true;
+            if(comparison!=null)comparison.BeginStage="planned";
             if(state.Plan.Count==0){return;}
             if(!camera.TryGetCullingParameters(out ScriptableCullingParameters parameters)){return;}
             parameters.shadowDistance=(float)Math.Min(settings.HalfExtent(settings.Levels-1),1.0e6);
@@ -261,28 +348,31 @@ namespace Omni{
         /// 動く物・形が変わる物(OmniVirtualShadowDynamicCaster)の、前の範囲と今の範囲に重なるページを「古い」にする。
         /// 範囲は、ページの格子の座標(Logical のワールド座標から区画の原点を引いた値)で覚える。
         /// </summary>
-        private static void InvalidateDynamicCasters(State state,ShadowVector3d chunkOrigin,bool chunkChanged){
-            var removed=OmniVirtualShadowDynamicCaster.Removed;
-            if(!chunkChanged){foreach(var box in removed){MarkStale(state,in box);}}
-            removed.Clear();
+        private static void InvalidateDynamicCasters(State state,ShadowVector3d chunkOrigin,bool chunkChanged,Camera comparisonCamera){
+            if(chunkChanged){state.CasterHistory.Clear();}
+            state.VisibleCasters.Clear();
             var casters=OmniVirtualShadowDynamicCaster.Active;
             for(int i=0;i<casters.Count;i++){
                 OmniVirtualShadowDynamicCaster caster=casters[i];
-                if(!caster.TryGetWorldBox(out ShadowVector3d center,out ShadowVector3d extents)){
-                    // 影を落とさなくなった: 前の範囲を描き直す。
-                    if(caster.HasLast&&!chunkChanged){MarkStale(state,in caster.Last);}
-                    caster.HasLast=false;caster.Changed=false;
-                    continue;
-                }
+                if(!caster.TryGetWorldBox(out ShadowVector3d center,out ShadowVector3d extents,comparisonCamera)){continue;}
+                state.VisibleCasters.Add(caster);
                 // 区画の原点を引いて、ページの格子の座標(カメラの基準点と同じ原点)にする。
                 var now=new OmniVirtualShadowDynamicCaster.LatticeBox{Center=center-chunkOrigin,Extents=extents};
-                // 区画をまたいだフレームは全部捨てているので、範囲だけ覚え直す。
-                if(!chunkChanged&&(caster.Changed||!caster.HasLast||now.Differs(in caster.Last,DynamicCasterToleranceMeters))){
-                    if(caster.HasLast){MarkStale(state,in caster.Last);}
+                bool tracked=state.CasterHistory.TryGetValue(caster,out var previous);
+                if(!chunkChanged&&(!tracked||previous.Revision!=caster.Revision||now.Differs(in previous.Box,DynamicCasterToleranceMeters))){
+                    if(tracked){MarkStale(state,in previous.Box);}
                     MarkStale(state,in now);
                 }
-                caster.Last=now;caster.HasLast=true;caster.Changed=false;
+                state.CasterHistory[caster]=(now,caster.Revision);
             }
+            state.RemovedCasters.Clear();
+            foreach(var previous in state.CasterHistory){
+                if(state.VisibleCasters.Contains(previous.Key)){continue;}
+                var old=previous.Value.Box;
+                MarkStale(state,in old);
+                state.RemovedCasters.Add(previous.Key);
+            }
+            foreach(var caster in state.RemovedCasters){state.CasterHistory.Remove(caster);}
         }
 
         private static void MarkStale(State state,in OmniVirtualShadowDynamicCaster.LatticeBox box){
@@ -381,10 +471,15 @@ namespace Omni{
             // フレーム時間の記録は、仮想シャドウマップを止めている間も続ける(止めた場合と比べるため)。
             if(camera!=null&&camera.cameraType==CameraType.Game&&camera==Camera.main){RecordFrameTime();}
             if(!IsTarget(camera)){return;}
-            if(!renderingData.shadowData.supportsMainLightShadows||renderingData.lightData.mainLightIndex<0){return;}
+            this.m_ComparisonCameras.TryGetValue(camera,out ComparisonCamera comparison);
+            if(!renderingData.shadowData.supportsMainLightShadows||renderingData.lightData.mainLightIndex<0){
+                if(comparison!=null)comparison.EnqueueStage=renderingData.lightData.mainLightIndex<0?"main-light-missing":"main-shadows-unsupported";
+                return;
+            }
             string reason=this.UnsupportedReason();
-            if(reason!=null){this.Warn(reason);return;}
-            this.m_State??=new State(this.Settings);
+            if(reason!=null){if(comparison!=null)comparison.EnqueueStage=reason;this.Warn(reason);return;}
+            if (this.StateFor(camera) == null) { if(comparison!=null)comparison.EnqueueStage="camera-state-missing"; return; }
+            if(comparison!=null)comparison.EnqueueStage="enqueued";
             this.m_PagePass.ConfigureInput(ScriptableRenderPassInput.None);
             this.m_ScreenPass.ConfigureInput(ScriptableRenderPassInput.Depth);
             renderer.EnqueuePass(this.m_PagePass);
@@ -417,6 +512,9 @@ namespace Omni{
             public long LastChunkX,LastChunkY,LastChunkZ;
             /// <summary>動く物のために「古い」にしたページの累計(診断用)。</summary>
             public int DynamicStalePages;
+            public readonly Dictionary<OmniVirtualShadowDynamicCaster,(OmniVirtualShadowDynamicCaster.LatticeBox Box,ulong Revision)> CasterHistory=new();
+            public readonly HashSet<OmniVirtualShadowDynamicCaster> VisibleCasters=new();
+            public readonly List<OmniVirtualShadowDynamicCaster> RemovedCasters=new();
             // 置き場が足りないときに全体を粗くする段の数(0 = 設定どおり。1 段ごとにテクセルが 2 倍、ページは約 1/4)。
             public int LevelBias;public int FramesSinceBias;public bool WarnedOverflow;
             public readonly long[] WindowX,WindowY;
@@ -469,15 +567,15 @@ namespace Omni{
             private readonly List<OmniVirtualShadowTiles.Tile> tiles=new List<OmniVirtualShadowTiles.Tile>();
 
             public override void RecordRenderGraph(RenderGraph graph,ContextContainer frameData){
-                State state=this.owner.m_State;
-                if(state==null||state.Disposed){return;}
                 var cameraData=frameData.Get<UniversalCameraData>();
+                State state = this.owner.StateFor(cameraData.camera);
+                if(state==null||state.Disposed){return;}
                 var lightData=frameData.Get<UniversalLightData>();
                 int lightIndex=lightData.mainLightIndex;
                 if(lightIndex<0){state.Light=null;return;}
                 // 主光源は URP が決める。計画に使った光と違えば、次のフレームからその光で計画する(このフレームは描かない)。
                 Light mainLight=lightData.visibleLights[lightIndex].light;
-                if(!state.Planned||mainLight!=state.Light){state.Light=mainLight;return;}
+                if(!state.Planned||mainLight!=state.Light){state.Light=mainLight;state.Planned=false;return;}
                 Light light=state.Light;
                 Vector3 anchor=state.Anchor;
                 var settings=state.Clipmap.Settings;
@@ -533,8 +631,19 @@ namespace Omni{
                     data.Atlas=atlas;data.Scratch=scratch;
                     builder.SetRenderFunc(static(PassData input,UnsafeGraphContext context)=>Execute(input,context));
                 }
-                UpdateSettleProbe(state.Cache.RequestedCount,state.Cache.PendingCount,plan.Count,tileCount);
-                LastStatistics=new OmniVirtualShadowStatistics(state.Cache.UsedSlots,state.Cache.RequestedCount,plan.Count,state.Cache.PendingCount,state.HasCasterBounds,anchor,cameraData.worldSpaceCameraPos,state.LevelBias,state.Cache.RequestedByLevel(),tileCount,state.DynamicStalePages);
+                var statistics = new OmniVirtualShadowStatistics(state.Cache.UsedSlots,state.Cache.RequestedCount,
+                    plan.Count,state.Cache.PendingCount,state.HasCasterBounds,anchor,cameraData.worldSpaceCameraPos,
+                    state.LevelBias,state.Cache.RequestedByLevel(),tileCount,state.DynamicStalePages);
+                if (this.owner.m_ComparisonCameras.TryGetValue(cameraData.camera, out ComparisonCamera comparison))
+                {
+                    comparison.Statistics = statistics;
+                    comparison.HasStatistics = true;
+                }
+                else
+                {
+                    UpdateSettleProbe(state.Cache.RequestedCount,state.Cache.PendingCount,plan.Count,tileCount);
+                    LastStatistics = statistics;
+                }
             }
 
             private TileDraw Acquire(PassData data){
@@ -639,9 +748,9 @@ namespace Omni{
             }
 
             public override void RecordRenderGraph(RenderGraph graph,ContextContainer frameData){
-                State state=this.owner.m_State;
-                if(state==null||state.Disposed||!state.Clipmap.IsValid||!state.Planned){return;}
                 var cameraData=frameData.Get<UniversalCameraData>();
+                State state = this.owner.StateFor(cameraData.camera);
+                if(state==null||state.Disposed||!state.Clipmap.IsValid||!state.Planned){return;}
                 var resources=frameData.Get<UniversalResourceData>();
                 // 描画の深度と、カメラの深度 texture の両方を読む(shader が手前の方を使う。Depth Priming の有無で、先に書かれる方が違う)。
                 TextureHandle depth=resources.activeDepthTexture.IsValid()?resources.activeDepthTexture:resources.cameraDepthTexture;
@@ -705,8 +814,9 @@ namespace Omni{
                 cmd.SetGlobalVector(s_Up,input.Up);
                 cmd.SetGlobalBuffer(s_PageTable,input.PageTable);
                 cmd.SetGlobalTexture(s_Atlas,input.Atlas);
-                material.SetTexture(s_SceneDepth,input.Depth);
-                material.SetTexture(s_SceneDepth2,input.Depth2);
+                // 出力先の深度は Texture オブジェクトを持たない RenderGraph の取り込みリソースにもなる。
+                cmd.SetGlobalTexture(s_SceneDepth,(RenderTargetIdentifier)input.Depth);
+                cmd.SetGlobalTexture(s_SceneDepth2,(RenderTargetIdentifier)input.Depth2);
                 cmd.SetGlobalVector(s_BlitScaleBias,new Vector4(1,1,0,0));
                 cmd.SetRenderTarget(input.Target);
                 cmd.DrawProcedural(Matrix4x4.identity,material,1,MeshTopology.Triangles,3);
@@ -729,14 +839,14 @@ namespace Omni{
 
             private sealed class PassData{
                 public Material Material;public TextureHandle Depth,Depth2,Target;public GraphicsBuffer Requests;public uint[] Zeros;
-                public State State;public long[] WindowX,WindowY;
+                public State State;public long[] WindowX,WindowY;public ComparisonCamera Comparison;
             }
 
             public override void RecordRenderGraph(RenderGraph graph,ContextContainer frameData){
-                State state=this.owner.m_State;
+                var cameraData=frameData.Get<UniversalCameraData>();
+                State state = this.owner.StateFor(cameraData.camera);
                 if(state==null||state.Disposed||!state.Clipmap.IsValid||!state.Resolved){return;}
                 state.Resolved=false;
-                var cameraData=frameData.Get<UniversalCameraData>();
                 var resources=frameData.Get<UniversalResourceData>();
                 TextureHandle depth=resources.activeDepthTexture.IsValid()?resources.activeDepthTexture:resources.cameraDepthTexture;
                 if(!depth.IsValid()){return;}
@@ -747,6 +857,7 @@ namespace Omni{
                     data.Material=this.owner.m_Material;data.Depth=depth;data.Depth2=depth2;data.Target=target;
                     GraphicsBuffer requests=state.Requests[state.RequestIndex];state.RequestIndex=(state.RequestIndex+1)%state.Requests.Length;
                     data.Requests=requests;data.Zeros=state.Zeros;data.State=state;
+                    this.owner.m_ComparisonCameras.TryGetValue(cameraData.camera,out data.Comparison);
                     data.WindowX=(long[])state.WindowX.Clone();data.WindowY=(long[])state.WindowY.Clone();
                     builder.UseTexture(depth,AccessFlags.Read);
                     if(depth2!=depth){builder.UseTexture(depth2,AccessFlags.Read);}
@@ -761,8 +872,8 @@ namespace Omni{
             private static void Execute(PassData input,UnsafeGraphContext context){
                 CommandBuffer cmd=CommandBufferHelpers.GetNativeCommandBuffer(context.cmd);
                 Material material=input.Material;
-                material.SetTexture(s_SceneDepth,input.Depth);
-                material.SetTexture(s_SceneDepth2,input.Depth2);
+                cmd.SetGlobalTexture(s_SceneDepth,(RenderTargetIdentifier)input.Depth);
+                cmd.SetGlobalTexture(s_SceneDepth2,(RenderTargetIdentifier)input.Depth2);
                 cmd.SetGlobalVector(s_BlitScaleBias,new Vector4(1,1,0,0));
                 // ビット列を消してから、画素ごとに印を付ける。
                 cmd.SetBufferData(input.Requests,input.Zeros);
@@ -771,10 +882,17 @@ namespace Omni{
                 cmd.DrawProcedural(Matrix4x4.identity,material,0,MeshTopology.Triangles,3);
                 cmd.ClearRandomWriteTargets();
                 State state=input.State;long[] windowX=input.WindowX,windowY=input.WindowY;
+                ComparisonCamera comparison=input.Comparison;
+                if(comparison!=null)comparison.Requests++;
                 cmd.RequestAsyncReadback(input.Requests,request=>{
-                    if(state.Disposed||request.hasError){return;}
+                    if(state.Disposed){return;}
+                    if(request.hasError){if(comparison!=null)comparison.ReadbackErrors++;return;}
                     state.PendingBits=request.GetData<uint>().ToArray();
                     state.PendingWindowX=windowX;state.PendingWindowY=windowY;state.HasPending=true;
+                    if(comparison!=null){
+                        comparison.Readbacks++;
+                        foreach(uint bits in state.PendingBits){if(bits!=0){comparison.NonemptyReadbacks++;break;}}
+                    }
                 });
             }
         }

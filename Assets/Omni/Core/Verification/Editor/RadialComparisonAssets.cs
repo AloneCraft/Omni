@@ -23,9 +23,10 @@ namespace Omni.Verification.Editor
     [InitializeOnLoad]
     public static class RadialComparisonAssets
     {
-        private static readonly string ModuleMaterialRoot = OmniProductPaths.Combine("Verification/Functions/Shaders/Materials/");
+        private static readonly string ModuleMaterialRoot = OmniProductPaths.Combine("Verification/Fixtures/Shaders/Materials/");
         private static readonly string ModuleUnsupportedMaterialRoot = ModuleMaterialRoot + "Unsupported/";
         private static readonly string LightingMaterialRoot = OmniProductPaths.Combine("Verification/Generated/Lighting/Materials/");
+        private static readonly string TerrainMaterialRoot = OmniProductPaths.Combine("Verification/Generated/RenderingCoverage/Terrain/");
 
         private static readonly HashSet<string> s_CandidatePaths = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -95,6 +96,7 @@ namespace Omni.Verification.Editor
             return (path.StartsWith(ModuleMaterialRoot, StringComparison.Ordinal) &&
                     !path.StartsWith(ModuleUnsupportedMaterialRoot, StringComparison.Ordinal)) ||
                 path.StartsWith(LightingMaterialRoot, StringComparison.Ordinal) ||
+                path.StartsWith(TerrainMaterialRoot, StringComparison.Ordinal) ||
                 path.StartsWith(DistanceComparisonSceneBuilder.Materials + "/", StringComparison.Ordinal);
         }
 

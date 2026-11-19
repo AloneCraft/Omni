@@ -12,7 +12,50 @@ param(
             'diagnostic-force-script-compilation',
             'build-log-depth-verification',
             'build-distance-comparison',
+            'build-shader-examples',
+            'author-shader-graph-black-hole',
+            'build-shader-graph-samples-document',
+            'build-terrain-examples',
+            'build-terrain-vegetation-example',
+            'build-billboard-example',
+            'build-particle-examples',
+            'build-wireframe-example',
+            'build-geometry-examples',
+            'build-terrain-sand-examples',
+            'rebuild-terrain-sand-fixtures',
+            'capture-solar-dust-scale',
+            'accretion-disk-state',
+            'verification-radial-on',
+            'verification-radial-off',
+            'rebuild-vfx-unlit-quad-fixture',
+            'build-terminal-comparison-examples',
+            'vfx-shader-state:Assets/Scenes/Oasis/VFX/VFXGraph/VFXG_TerrainSand.vfx',
+            'vfx-shader-state:terrain-sand-sources',
+            'vfx-shader-state:terrain-sand-particles',
+            'vfx-shader-state:reimport:Assets/Scenes/Oasis/VFX/VFXGraph/VFXG_TerrainSand.vfx',
+            'build-comparison-axes',
+            'run-comparison-axis-smoke',
+            'run-comparison-axis-pairwise',
+            'build-comparison-axis-apv',
+            'run-comparison-axis-apv',
+            'run-comparison-axis-apv-placement',
+            'run-comparison-axis-shadow-method',
+            'run-comparison-axis-motion',
+            'run-comparison-axis-apv-motion',
+            'run-comparison-axis-decal-motion',
+            'run-comparison-axis-shadow-motion',
+            'build-vfx-examples',
+            'build-decal-examples',
+            'build-lighting-examples',
+            'build-realtime-lighting-examples',
+            'build-lightmap-example',
+            'build-reflection-example',
             'capture-distance-comparison',
+            'capture-comparison-example',
+            'capture-comparison-motion-vectors',
+            'capture-comparison-gpu-timing',
+            'capture-comparison-lighting-controls',
+            'migrate-comparison-shared-depth',
             'capture-distance-aligned-sceneview',
             'build-long-triangle-depth',
             'build-face-plane-precision-limit',
@@ -376,6 +419,9 @@ param(
             'abort-profiler-capture',
             'galaxy-scale-probe')
         $commandText = [string]$_
+        if ($commandText -cmatch '^vfx-shader-state:(?:reimport:)?Assets/Omni/Core/Verification/Generated/VFX/(?:Modules/)?[A-Za-z0-9_]+\.vfx$') {
+            return $true
+        }
         $profilerPrefix = 'export-profiler:'
         if ($commandText.StartsWith($profilerPrefix, [System.StringComparison]::Ordinal)) {
             # Preserve the drive separator after the command delimiter.
@@ -406,7 +452,9 @@ param(
         if ($_ -eq 'export-profiler') {
             throw "export-profiler requires an absolute .data path."
         }
-        $restoreAcceptanceStatePrefix = 'restore-acceptance-state:'
+        $restoreAcceptanceStatePrefix = if ($commandText.StartsWith('restore-comparison-editor-state:', [StringComparison]::Ordinal)) {
+            'restore-comparison-editor-state:'
+        } else { 'restore-acceptance-state:' }
         if ($commandText.StartsWith(
                 $restoreAcceptanceStatePrefix,
                 [System.StringComparison]::Ordinal)) {
@@ -893,6 +941,13 @@ param(
             'capture-face-plane-precision-limit',
             'capture-terrain-coverage',
             'build-basics',
+            'build-migration-example',
+            'build-shader-graph-example',
+            'build-vfx-examples',
+            'rebuild-vfx-module-fixture',
+            'run-comparison-axis-failures',
+            'run-comparison-axis-replay',
+            'run-vfx-module-verification',
             'capture-basics',
             'run-moon-tests',
             'run-earth-tests',
@@ -963,7 +1018,8 @@ param(
     [string]$Command,
 
     [int]$TimeoutSeconds = 180,
-    [switch]$PassThru
+    [switch]$PassThru,
+    [switch]$OwnResponse
 )
 
 # Exit codes: 0 = Passed, 1 = Failed, 2 = Unavailable (the observation itself was invalid).
@@ -1145,6 +1201,8 @@ try {
                         Outcome = $parsed.Outcome
                         ExitCode = $parsed.ExitCode
                         Reasons = $parsed.Reasons
+                        RawResponse = $response
+                        OwnedResponsePath = if ($OwnResponse -and $perRequestFiles -and -not $parsed.ProtocolError) { $responsePath }
                     }
                     return
                 }

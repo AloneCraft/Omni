@@ -14,7 +14,7 @@ namespace Omni.Verification.Editor
     /// <para>
     /// 粒子はケプラー回転しながら内側へ渦を巻いて落ち、出力の段の Custom HLSL で、光線の表（<see cref="SchwarzschildLensTable"/>）を引いて
     /// 一次像と二次像の見かけの位置へ移ります。見た目は軌道に沿って伸びた細い筋です（雲の塊のテクスチャでは円盤が雲のように見えた）。
-    /// 駆動は <c>Omni.Verification.Vfx.AccretionDiskParticles</c>、確認は <c>Functions/Vfx/FarLogicalAccretionDisk.unity</c> です。
+    /// 駆動は <c>Omni.Verification.Vfx.AccretionDiskParticles</c>、確認は <see cref="FarLogicalVfxVerificationSceneBuilder.ScenePath"/> です。
     /// </para>
     /// <para>
     /// 組み立ては製品の <see cref="VfxGraphAuthoring"/> と <see cref="VfxGraphBuilder"/> を使います。生成物はコミットし、配布物の

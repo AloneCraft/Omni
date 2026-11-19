@@ -17,7 +17,7 @@ namespace Omni.Verification.Editor
     public static partial class LightingVerificationSceneBuilder
     {
         public const string TerminalBallIsolationScenePath =
-            "Assets/Omni/Core/Verification/Functions/Lighting/TerminalBallIsolation.unity";
+            "Assets/Omni/Development/Verification/Fixtures/Lighting/TerminalBallIsolation.unity";
 
         /// <summary>
         /// Terminalの球mesh/Materialと焼成反射Cubemapだけを原点へ移し、

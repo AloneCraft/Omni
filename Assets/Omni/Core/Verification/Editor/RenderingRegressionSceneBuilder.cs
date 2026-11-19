@@ -19,12 +19,11 @@ namespace Omni.Verification.Editor
     public static partial class RenderingRegressionSceneBuilder
     {
         public static readonly string Root = OmniProductPaths.Combine("Verification");
-        public const string ScenesRelative = "Verification/Functions";
-        public static readonly string Scenes = Root + "/Functions";
+        public static readonly string Fixtures = Root + "/Fixtures";
         public static readonly string Generated = Root + "/Generated";
         public static readonly string RuntimeScene = Root + "/Hub.unity";
-        public static readonly string EditorScene = Scenes + "/Diagnostics/Omni_EditorSceneView.unity";
-        public static readonly string IsolationScenes = Scenes + "/Isolation";
+        public static readonly string EditorScene = Fixtures + "/Diagnostics/Omni_EditorSceneView.unity";
+        public static readonly string IsolationScenes = Fixtures + "/Isolation";
         public static readonly string VfxDecalIsolationScene =
             IsolationScenes + "/Omni_Test_VfxDecal.unity";
         public static readonly string ScaleProjectionIsolationScene =
@@ -812,7 +811,7 @@ namespace Omni.Verification.Editor
             return target;
         }
 
-        private static ScriptableRendererFeature EnsureFeature(
+        internal static ScriptableRendererFeature EnsureFeature(
             UniversalRendererData rendererData,
             string rendererAssetPath,
             Type featureType,
@@ -832,7 +831,7 @@ namespace Omni.Verification.Editor
         }
 
         // Feature はすべてこの Renderer 資産の sub-asset にし、外部資産の Feature を参照しない。
-        private static void SetFeatures(
+        internal static void SetFeatures(
             UniversalRendererData rendererData,
             string rendererAssetPath,
             params ScriptableRendererFeature[] features)
@@ -1388,7 +1387,7 @@ namespace Omni.Verification.Editor
         private static void EnsureFolders()
         {
             EnsureFolder(Root);
-            EnsureFolder(Scenes);
+            EnsureFolder(Fixtures + "/Diagnostics");
             EnsureFolder(IsolationScenes);
             EnsureFolder(Generated);
             EnsureFolder(Generated + "/Prefabs");

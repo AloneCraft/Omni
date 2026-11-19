@@ -55,6 +55,9 @@ namespace Omni.Editor.Manager
         /// <summary>ベイク結果を保持する空のGameObjectの名前です（標準へ戻すとき、この名前の空の入れ物だけを取り除きます）。</summary>
         internal const string BindingHostName = "RadialBakeBinding";
 
+        // 旧ハッシュはEntry順や物理Boundsの一致を証明できないため、再接続には使いません。
+        private const string SceneContentHashPrefix = "radial-bake-physical-v1:";
+
         private const string GardenScenePath =
             "Assets/Scenes/Garden/GardenScene.unity";
 
@@ -76,11 +79,11 @@ namespace Omni.Editor.Manager
         // GardenはScene/Binding/Registryを変更しない専用asset-only経路だけから処理します。
         private static readonly string[] MigrationScenePaths =
         {
-            "Assets/Omni/Development/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity",
-            "Assets/Omni/Development/Scenes/Logical/OriginalTransform/LogicalOriginalTransform.unity",
-            "Assets/Omni/Development/Scenes/Rendering/Radial/Transform/RadialTransformVerification.unity",
-            "Assets/Omni/Development/Scenes/Logical/Transform/LogicalTransform.unity",
-            "Assets/Omni/Development/Scenes/Scale/Scale.unity",
+            "Assets/Omni/Development/Verification/Fixtures/Geometry/CameraCombinationVerification/CameraCombinationVerification.unity",
+            "Assets/Omni/Development/Verification/Fixtures/Geometry/Logical/OriginalTransform/LogicalOriginalTransform.unity",
+            "Assets/Omni/Development/Verification/Fixtures/Geometry/Rendering/Radial/Transform/RadialTransformVerification.unity",
+            "Assets/Omni/Development/Verification/Fixtures/Geometry/Logical/Transform/LogicalTransform.unity",
+            "Assets/Omni/Development/Verification/Fixtures/Geometry/Scale/Scale.unity",
         };
 
         public static void BakeActiveSceneMenuItem()
@@ -441,7 +444,7 @@ namespace Omni.Editor.Manager
             RadialBakeSpatialIndex spatialIndex =
                 RadialBakeSpatialIndexBuilder.Build(entries);
             string sceneGuid = AssetDatabase.AssetPathToGUID(scene.path);
-            string contentHash = ComputeSceneContentHash(renderersInEntryIdOrder);
+            string contentHash = ComputeSceneContentHash(renderersInEntryIdOrder, sceneGuid, out _);
 
             // ここまでの構築が全て成功してから一度だけ既存assetへcommitします。
             // Entry/Group/BVHの部分更新を避け、Scene側の参照配列には触れません。
@@ -511,6 +514,12 @@ namespace Omni.Editor.Manager
                 return null;
             }
 
+            return BakeScene(scene, driver, cameraRegion, RadialBakeRegistry.LoadForEditor());
+        }
+
+        private static Omni.Rendering.Radial.BakeData BakeScene(
+            Scene scene, RadialCamera driver, Omni.Logical.Aabb? cameraRegion, RadialBakeRegistry registry)
+        {
             RadialSettings settings = RadialSettings.FromDriver(driver);
 
             List<Renderer> renderers = CollectSceneTargets(scene);
@@ -540,10 +549,14 @@ namespace Omni.Editor.Manager
             RadialBakeSpatialIndex spatialIndex =
                 RadialBakeSpatialIndexBuilder.Build(entries);
 
-            string sceneGuid = AssetDatabase.AssetPathToGUID(scene.path);
-            string contentHash = ComputeSceneContentHash(renderers);
+            string sceneGuid = GetSceneGuid(scene);
+            string contentHash = ComputeSceneContentHash(renderers, sceneGuid, out _);
 
-            Omni.Rendering.Radial.BakeData data = LoadOrCreateBakeAsset(scene);
+            Omni.Rendering.Radial.BakeData registeredData = GetRegisteredBake(registry, sceneGuid);
+            Omni.Rendering.Radial.BakeData data = registeredData != null &&
+                registeredData.SceneGuid == sceneGuid && EditorUtility.IsPersistent(registeredData)
+                ? registeredData
+                : LoadOrCreateBakeAsset(scene, sceneGuid);
             data.SetData(
                 sceneGuid,
                 settings,
@@ -557,12 +570,10 @@ namespace Omni.Editor.Manager
 
             EnsureBinding(scene, data, renderers);
 
-            RadialBakeRegistry registry = RadialBakeRegistry.GetOrCreateForEditor();
-            bool registryChanged =
-                !registry.TryGetData(sceneGuid, out Omni.Rendering.Radial.BakeData registeredData) ||
-                registeredData != data;
+            bool registryChanged = !string.IsNullOrEmpty(sceneGuid) && registeredData != data;
             if (registryChanged)
             {
+                registry ??= RadialBakeRegistry.GetOrCreateForEditor();
                 registry.SetData(sceneGuid, data);
                 EditorUtility.SetDirty(registry);
             }
@@ -573,6 +584,111 @@ namespace Omni.Editor.Manager
                 AssetDatabase.SaveAssetIfDirty(registry);
             }
             return data;
+        }
+
+        /// <summary>
+        /// 対数への切替後、登録済みのベイクを有効な状態に戻します。
+        /// ManagerのLoaded Scenesでは、ベイクを登録していないSceneの初回生成を見送ります。
+        /// </summary>
+        internal static void UpdateSceneBakeAfterSwitch(
+            Scene scene, RadialCamera driver, RadialBakeRegistry registry, bool bakeUnregisteredScene)
+        {
+            if (Application.isPlaying || !scene.IsValid() || !scene.isLoaded ||
+                driver == null || !driver.isActiveAndEnabled || driver.gameObject.scene != scene)
+            {
+                return;
+            }
+
+            string sceneGuid = GetSceneGuid(scene);
+            Omni.Rendering.Radial.BakeData registeredData = GetRegisteredBake(registry, sceneGuid);
+            if (registeredData == null && !bakeUnregisteredScene)
+            {
+                return;
+            }
+
+            if (!IsBakeStale(scene, driver, out RadialBakeStaleReason reasonCode, out string reason))
+            {
+                return;
+            }
+
+            if (reasonCode == RadialBakeStaleReason.MissingBakeData && registeredData != null)
+            {
+                if (TryReconnectSceneBake(scene, driver, sceneGuid, registeredData, out string rejection))
+                {
+                    Debug.Log(OmniL10n.Tr("[RadialSwitch] Reconnected bake: {0}", scene.name));
+                    return;
+                }
+
+                reason = rejection;
+            }
+
+            Debug.Log(OmniL10n.Tr("[RadialSwitch] Bake needed: {0}: {1}", scene.name, reason));
+            BakeScene(scene, driver, null, registry);
+            Debug.Log(OmniL10n.Tr("[RadialSwitch] Bake complete: {0}", scene.name));
+        }
+
+        private static bool TryReconnectSceneBake(
+            Scene scene, RadialCamera driver, string sceneGuid, Omni.Rendering.Radial.BakeData data,
+            out string rejection)
+        {
+            if (!EditorUtility.IsPersistent(data) ||
+                data.SceneGuid != sceneGuid ||
+                !data.IsCurrentSchema)
+            {
+                rejection = $"Registered bake identity/schema mismatch: sceneGuid={sceneGuid}, " +
+                    $"bakedSceneGuid={data.SceneGuid}, path={AssetDatabase.GetAssetPath(data)}, schema={data.SchemaVersion}.";
+                return false;
+            }
+            RadialSettings settings = RadialSettings.FromDriver(driver);
+            if (!settings.Equals(data.BakedSettings))
+            {
+                rejection = $"Registered bake settings mismatch: camera={driver.name}, " +
+                    $"viewScale={settings.Log2ViewScale}/{data.BakedSettings.Log2ViewScale}, " +
+                    $"farClip={settings.FarClip}/{data.BakedSettings.FarClip}.";
+                return false;
+            }
+            if (data.SceneContentHash?.StartsWith(SceneContentHashPrefix, StringComparison.Ordinal) != true)
+            {
+                rejection = "Registered bake uses a previous input fingerprint.";
+                return false;
+            }
+
+            List<Renderer> renderers = CollectSceneTargets(scene);
+            renderers.Sort(CompareRenderersDeterministically);
+            if (renderers.Count != data.Entries.Length)
+            {
+                rejection = $"Registered bake Renderer count mismatch: current={renderers.Count}, baked={data.Entries.Length}.";
+                return false;
+            }
+
+            string currentHash = ComputeSceneContentHash(renderers, sceneGuid, out bool canReconnect);
+            if (currentHash != data.SceneContentHash || !canReconnect)
+            {
+                rejection = $"Registered bake input mismatch: current={currentHash}, baked={data.SceneContentHash}, " +
+                    $"inputsResolved={canReconnect}.";
+                return false;
+            }
+
+            // 切替による通常ベイクは、物理Boundsの合成をカメラ可動領域として使います。
+            bool hasRegion = TryComputeSceneRegion(renderers, out Omni.Logical.Aabb region);
+            if ((!hasRegion && renderers.Count > 0) ||
+                hasRegion != data.HasCameraRegion ||
+                (hasRegion && (!data.TryGetCameraRegion(out Omni.Logical.Aabb bakedRegion) || !region.Equals(bakedRegion))))
+            {
+                rejection = $"Registered bake camera region mismatch: current={hasRegion}, baked={data.HasCameraRegion}, " +
+                    $"center={region.Center}, extents={region.Extents}.";
+                return false;
+            }
+            if (!RadialBakeSpatialQuery.HasValidSpatialData(data))
+            {
+                rejection = "Registered bake BVH validation failed.";
+                return false;
+            }
+
+            // 資産・Registryには書き込まず、Scene内のRenderer対応表だけを再構築します。
+            EnsureBinding(scene, data, renderers);
+            rejection = string.Empty;
+            return true;
         }
 
         // ── エントリ構築 ──────────────────────────────────
@@ -601,7 +717,7 @@ namespace Omni.Editor.Manager
                     FarFieldGroup = -1,
                 };
 
-                // Renderer.localBounds はUnity側のメッシュ境界入力です。この境界を受け取った直後に
+                // 物理のローカルBoundsはUnity側のメッシュ境界入力です。この境界を受け取った直後に
                 // Logical姿勢でLogical AABBへ変換し、以降の位置・距離・サイズ演算にはfloatを使いません。
                 if (!TryGetRendererBounds(renderer, out Omni.Logical.Aabb logicalBounds) ||
                     !Omni.Logical.Vector3.TryLength(logicalBounds.Extents, out Omni.Logical.Scalar boundingRadius))
@@ -668,11 +784,14 @@ namespace Omni.Editor.Manager
             out Omni.Logical.Aabb bounds)
         {
             bounds = default;
-            if (renderer == null)
-            {
-                return false;
-            }
+            return renderer != null &&
+                Omni.Logical.RenderPose.TryResolve(renderer.transform, out Omni.Logical.RenderPose pose) &&
+                TryGetRendererBounds(renderer, in pose, out bounds);
+        }
 
+        private static bool TryGetRendererBounds(
+            Renderer renderer, in Omni.Logical.RenderPose pose, out Omni.Logical.Aabb bounds)
+        {
             // ordinary MeshRendererのlocalBoundsはfast-pathが一時的なfail-open値へ広げる場合がある。
             // Bakeは描画派生状態でなくMesh assetの正本Boundsを読み、MPB/localBoundsを変更しない。
             Bounds sourceLocalBounds = renderer.localBounds;
@@ -685,9 +804,7 @@ namespace Omni.Editor.Manager
                 }
             }
 
-            return renderer != null &&
-                Omni.Logical.RenderPose.TryResolve(renderer.transform, out Omni.Logical.RenderPose pose) &&
-                pose.TryGetWorldAabb(sourceLocalBounds, out bounds);
+            return pose.TryGetWorldAabb(sourceLocalBounds, out bounds);
         }
 
         private static float EstimateBoxProjectionError(
@@ -722,9 +839,8 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// シーン内の Radial 対象 Renderer を集めます。判定は
-        /// <see cref="RadialGlobalRenderSystem.Targets"/>（実行時のMPB配布対象と同一の収集結果）を
-        /// 再利用し、ベイク側で独自の分類ロジックを重複させません。
+        /// シーン内の Radial 対象 Renderer を集めます。Legacy warpの対象に加え、
+        /// BRGへ移管済みの元Rendererも物理ベイクの入力に含めます。
         /// </summary>
         private static List<Renderer> CollectSceneTargets(Scene scene)
         {
@@ -737,6 +853,19 @@ namespace Omni.Editor.Manager
             {
                 if (r != null && r.gameObject.scene == scene)
                     result.Add(r);
+            }
+
+            // BRGの所有権移管で変わるのは描画先です。元Rendererの姿勢・Meshは同じ物理入力です。
+            foreach (Renderer renderer in RadialGlobalRenderSystem.WarpExcludedRenderers)
+            {
+                if (renderer != null && renderer is MeshRenderer &&
+                    renderer.gameObject.scene == scene && renderer.gameObject.activeInHierarchy &&
+                    ((renderer.hideFlags | renderer.gameObject.hideFlags) & HideFlags.DontSaveInEditor) == 0 &&
+                    RadialRendererSuppressionRegistry.IsPersistentlySuppressed(renderer) &&
+                    RadialGlobalRenderSystem.UsesRadialShader(renderer))
+                {
+                    result.Add(renderer);
+                }
             }
             return result;
         }
@@ -997,47 +1126,63 @@ namespace Omni.Editor.Manager
         public static string ComputeCurrentSceneContentHash(Scene scene)
         {
             List<Renderer> renderers = CollectSceneTargets(scene);
-            return ComputeSceneContentHash(renderers);
+            renderers.Sort(CompareRenderersDeterministically);
+            return ComputeSceneContentHash(renderers, GetSceneGuid(scene), out _);
         }
 
         /// <summary>
-        /// シーン内容の陳腐化検出用ハッシュです。Renderer の階層パス・Logical姿勢・静的フラグ・
-        /// メッシュ名を、階層パスで安定ソートした順に連結して計算します
-        /// （FindObjectsByType は順序を保証しないため、ハッシュ計算前に必ずソートすること）。
-        /// <para>
-        /// 位置・基底は <see cref="Omni.Logical.RenderPose"/> のLogical正本を全精度・Invariantな文字列で
-        /// 記録します。これにより巨大座標でUnity Transformのfloatプロキシが同値に潰れても、
-        /// 論理的に異なる移動・変形を見逃しません。Logical姿勢を解決できない対象は明示sentinelを
-        /// 記録し、floatフォールバックを混ぜずに再ベイクが必要な状態として扱います。
-        /// </para>
+        /// Entryと同じRenderer順で、永続ID、Logical姿勢、物理Bounds、静的フラグ、Meshを照合します。
+        /// Rendererを永続IDで一意に特定できない場合や空間値を解決できない場合は再接続を許可しません。
         /// </summary>
-        private static string ComputeSceneContentHash(List<Renderer> renderers)
+        internal static string ComputeSceneContentHash(
+            IReadOnlyList<Renderer> renderers, string sceneGuid, out bool canReconnect)
         {
-            // Content hashはBinding/収集順から独立させる。階層pathが同じRenderer同士は
-            // Session依存のInstance IDでなくSceneへ永続化されたGlobalObjectIdで順序を固定する。
-            var canonicalOrder = new List<Renderer>(renderers);
-            canonicalOrder.Sort(CompareRenderersDeterministically);
-
             var sb = new StringBuilder();
-            sb.Append(canonicalOrder.Count).Append('|');
-            foreach (Renderer r in canonicalOrder)
+            sb.Append(renderers.Count).Append('|');
+            canReconnect = !string.IsNullOrEmpty(sceneGuid);
+            var sceneObjects = new HashSet<GlobalObjectId>();
+            foreach (Renderer renderer in renderers)
             {
-                sb.Append(GetHierarchyPath(r.transform)).Append(';');
-                sb.Append(GetPersistentGlobalObjectId(r)).Append(';');
-                if (Omni.Logical.RenderPose.TryResolve(r.transform, out Omni.Logical.RenderPose pose))
+                GlobalObjectId rendererId = GlobalObjectId.GetGlobalObjectIdSlow(renderer);
+                if (rendererId.targetObjectId == 0 ||
+                    !string.Equals(rendererId.assetGUID.ToString(), sceneGuid, StringComparison.Ordinal) ||
+                    !sceneObjects.Add(rendererId))
+                {
+                    canReconnect = false;
+                }
+
+                sb.Append(rendererId).Append(';');
+                AppendHashString(sb, GetHierarchyPath(renderer.transform));
+                if (Omni.Logical.RenderPose.TryResolve(renderer.transform, out Omni.Logical.RenderPose pose) &&
+                    TryGetRendererBounds(renderer, in pose, out Omni.Logical.Aabb bounds))
                 {
                     AppendPoseHash(sb, in pose);
+                    sb.Append(bounds.Center).Append(';').Append(bounds.Extents).Append(';');
                 }
                 else
                 {
-                    sb.Append("logical-pose-unresolved;");
+                    sb.Append("physical-input-unresolved;");
+                    canReconnect = false;
                 }
-                sb.Append(r.gameObject.isStatic).Append(';');
-                MeshFilter mf = r.GetComponent<MeshFilter>();
-                Mesh mesh = mf != null ? mf.sharedMesh : null;
-                sb.Append(mesh != null ? mesh.name : "none").Append('|');
+
+                sb.Append(renderer.gameObject.isStatic).Append(';');
+                Mesh mesh = renderer is SkinnedMeshRenderer skinned
+                    ? skinned.sharedMesh
+                    : renderer.GetComponent<MeshFilter>()?.sharedMesh;
+                AppendHashString(sb, mesh != null ? mesh.name : string.Empty);
+                if (mesh != null && AssetDatabase.TryGetGUIDAndLocalFileIdentifier(
+                        mesh, out string meshGuid, out long meshFileId))
+                {
+                    sb.Append(meshGuid).Append(';').Append(meshFileId);
+                }
+                sb.Append('|');
             }
-            return Hash128.Compute(sb.ToString()).ToString();
+            return SceneContentHashPrefix + Hash128.Compute(sb.ToString());
+        }
+
+        private static void AppendHashString(StringBuilder buffer, string value)
+        {
+            buffer.Append(value.Length).Append(':').Append(value).Append(';');
         }
 
         private static int CompareRenderersDeterministically(Renderer left, Renderer right)
@@ -1096,12 +1241,31 @@ namespace Omni.Editor.Manager
             return $"Assets/Radial/Bake/{sceneName}.RadialBake.asset";
         }
 
-        private static Omni.Rendering.Radial.BakeData LoadOrCreateBakeAsset(Scene scene)
+        private static string GetSceneGuid(Scene scene) =>
+            AssetDatabase.AssetPathToGUID(scene.path, AssetPathToGUIDOptions.OnlyExistingAssets);
+
+        private static Omni.Rendering.Radial.BakeData GetRegisteredBake(
+            RadialBakeRegistry registry, string sceneGuid) =>
+            registry != null && !string.IsNullOrEmpty(sceneGuid) &&
+            registry.TryGetData(sceneGuid, out Omni.Rendering.Radial.BakeData data)
+                ? data
+                : null;
+
+        private static Omni.Rendering.Radial.BakeData LoadOrCreateBakeAsset(Scene scene, string sceneGuid)
         {
             string path = GetBakeAssetPath(scene);
-            Omni.Rendering.Radial.BakeData existing = AssetDatabase.LoadAssetAtPath<Omni.Rendering.Radial.BakeData>(path);
+            UnityEngine.Object existing = AssetDatabase.LoadMainAssetAtPath(path);
+            if (existing is Omni.Rendering.Radial.BakeData existingData &&
+                (existingData.SceneGuid == sceneGuid || string.IsNullOrEmpty(existingData.SceneGuid)))
+            {
+                return existingData;
+            }
+
+            // 別フォルダーの同名Sceneや不一致のRegistryがあっても、他の既存資産を上書きしません。
             if (existing != null)
-                return existing;
+            {
+                path = AssetDatabase.GenerateUniqueAssetPath(path);
+            }
 
             string dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir) && !AssetDatabase.IsValidFolder(dir))
@@ -1276,14 +1440,7 @@ namespace Omni.Editor.Manager
             reason = null;
             if (driver == null) return false;
 
-            RadialBakeBinding binding = null;
-            GameObject[] roots = scene.GetRootGameObjects();
-            for (int i = 0; i < roots.Length; i++)
-            {
-                binding = roots[i].GetComponentInChildren<RadialBakeBinding>(true);
-                if (binding != null) break;
-            }
-
+            RadialBakeBinding binding = FindExistingBinding(scene);
             if (binding == null || binding.Data == null)
             {
                 reasonCode = RadialBakeStaleReason.MissingBakeData;
@@ -1298,15 +1455,6 @@ namespace Omni.Editor.Manager
             {
                 reasonCode = RadialBakeStaleReason.SettingsMismatch;
                 reason = OmniL10n.Tr("Does not match the current RadialCamera settings.");
-                return true;
-            }
-
-            string currentHash = ComputeCurrentSceneContentHash(scene);
-            if (currentHash != data.SceneContentHash)
-            {
-                reasonCode = RadialBakeStaleReason.ContentChanged;
-                reason = OmniL10n.Tr(
-                    "The scene's content has changed since baking (Renderer added/moved, Mesh changed, etc.).");
                 return true;
             }
 
@@ -1325,6 +1473,30 @@ namespace Omni.Editor.Manager
                     reason = OmniL10n.Tr("The RadialBakeBinding is missing a Renderer reference.");
                     return true;
                 }
+            }
+
+            string sceneGuid = GetSceneGuid(scene);
+            var currentRenderers = new HashSet<Renderer>(CollectSceneTargets(scene));
+            var renderersInEntryOrder = new List<Renderer>(binding.RendererCount);
+            for (int i = 0; i < binding.RendererCount; i++)
+            {
+                Renderer renderer = binding.GetRenderer(i);
+                if (currentRenderers.Remove(renderer))
+                {
+                    renderersInEntryOrder.Add(renderer);
+                }
+            }
+
+            // Gardenの既存Binding順など、明示的なEntry順で焼いた資産も、接続中はその順で照合します。
+            if (sceneGuid != data.SceneGuid ||
+                currentRenderers.Count != 0 ||
+                renderersInEntryOrder.Count != binding.RendererCount ||
+                ComputeSceneContentHash(renderersInEntryOrder, sceneGuid, out _) != data.SceneContentHash)
+            {
+                reasonCode = RadialBakeStaleReason.ContentChanged;
+                reason = OmniL10n.Tr(
+                    "The scene's content has changed since baking (Renderer added/moved, Mesh changed, etc.).");
+                return true;
             }
 
             if (!RadialBakeSpatialQuery.HasValidSpatialIndex(binding))

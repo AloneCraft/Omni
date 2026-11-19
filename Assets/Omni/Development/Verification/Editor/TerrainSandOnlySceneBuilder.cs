@@ -19,18 +19,16 @@ namespace Omni.Verification.Editor
     {
         private const string PrefabPath = "Assets/Scenes/Oasis/VFX/Prefabs/VFX_Oasis.prefab";
         private const string EffectObjectName = "VFXG_Terrain_Sand";
-        private const string SceneFolder = "Assets/Omni/Development/Scenes/TerrainSandOnly";
+        internal const string SceneFolder = DevelopmentVerificationPaths.Root + "/Fixtures/Vfx/TerrainSandOnly";
+        // 砂塵 Graph はキャッシュの点を Oasis の world Z = -157.44 m に配置します。
+        // VFX の親が原点にあるとローカルの Kill Box がずれ、生成された粒子がすべて消えます。
+        private static readonly Vector3 s_OasisPosition = new Vector3(0f, 0f, -157.44f);
 
         public static void Run()
         {
             try
             {
-                Directory.CreateDirectory(Path.Combine(Application.dataPath, "Omni/Development/Scenes/TerrainSandOnly"));
-                Build(withGround: true, "TerrainSandOnly_Ground.unity");
-                Build(withGround: false, "TerrainSandOnly_NoGround.unity");
-                AssetDatabase.SaveAssets();
-                AssetDatabase.Refresh();
-                Debug.Log("[TerrainSandOnlySceneBuilder] built 2 scenes in " + SceneFolder);
+                Debug.Log(BuildPair());
                 EditorApplication.Exit(0);
             }
             catch (Exception exception)
@@ -38,6 +36,27 @@ namespace Omni.Verification.Editor
                 Debug.LogError("[TerrainSandOnlySceneBuilder] failed: " + exception);
                 EditorApplication.Exit(1);
             }
+        }
+
+        internal static string Rebuild()
+        {
+            SceneSetup[] previous = DistanceComparisonSceneBuilder.RequireCleanEditMode();
+            try
+            {
+                return BuildPair();
+            }
+            finally
+            {
+                EditorSceneManager.RestoreSceneManagerSetup(previous);
+            }
+        }
+
+        private static string BuildPair()
+        {
+            LongTriangleDepthVerificationSceneBuilder.EnsureFolder(SceneFolder);
+            Build(withGround: true, "TerrainSandOnly_Ground.unity");
+            Build(withGround: false, "TerrainSandOnly_NoGround.unity");
+            return "[TerrainSandOnlySceneBuilder] built 2 scenes in " + SceneFolder;
         }
 
         private static void Build(bool withGround, string sceneFileName)
@@ -52,7 +71,7 @@ namespace Omni.Verification.Editor
 
             GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
             PrefabUtility.UnpackPrefabInstance(instance, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
-            instance.transform.position = Vector3.zero;
+            instance.transform.position = s_OasisPosition;
             instance.transform.rotation = Quaternion.identity;
 
             // VFX_Oasis の子のうち、Terrain_Sand 以外は取り除きます。
@@ -69,7 +88,7 @@ namespace Omni.Verification.Editor
             {
                 GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
                 ground.name = "Ground";
-                ground.transform.position = Vector3.zero;
+                ground.transform.position = s_OasisPosition;
                 ground.transform.localScale = new Vector3(40f, 1f, 40f);
             }
 
@@ -84,10 +103,11 @@ namespace Omni.Verification.Editor
             camera.fieldOfView = 60f;
             camera.nearClipPlane = 0.1f;
             camera.farClipPlane = 1000f;
-            cameraObject.transform.position = new Vector3(-8f, 4f, -30f);
-            cameraObject.transform.LookAt(new Vector3(-8f, 2f, -7f));
+            cameraObject.transform.SetPositionAndRotation(new Vector3(0f, 12f, -145f), Quaternion.Euler(8f, 180f, 0f));
 
-            EditorSceneManager.SaveScene(scene, SceneFolder + "/" + sceneFileName);
+            string path = SceneFolder + "/" + sceneFileName;
+            if (!EditorSceneManager.SaveScene(scene, path))
+                throw new IOException("砂塵の検証シーンを保存できません。 " + path);
         }
     }
 }

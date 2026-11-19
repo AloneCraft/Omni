@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Omni.Verification
 {
     /// <summary>
-    /// Shader Graph の Module Scene（<c>Functions/Shaders/Graphs</c>）の部品の参照を持ちます（生成器が置き、採点が使います）。
+    /// Shader Graph の Module Scene（<c>Fixtures/Shaders/Graphs</c>）の部品の参照を持ちます（生成器が置き、採点が使います）。
     /// 近い群（6 m 先）と遠い群（400 m 先）に、同じ Material の球と板を置きます。
     /// </summary>
     public sealed class ShaderGraphModuleVerificationFixture : MonoBehaviour

@@ -33,7 +33,7 @@ namespace Omni.Verification.Editor
     /// </summary>
     public static class ShaderGraphModuleVerification
     {
-        public const string SceneFolderRelative = "Verification/Functions/Shaders/Graphs";
+        public const string SceneFolderRelative = "Verification/Fixtures/Shaders/Graphs";
         public static readonly string SceneFolder = OmniProductPaths.Combine(SceneFolderRelative);
         private static readonly string MaterialFolder = RenderingRegressionSceneBuilder.Generated + "/Materials";
 

@@ -16,8 +16,8 @@ namespace Omni.Verification.Tests
     /// </summary>
     public sealed class RadialComparisonScopeTests
     {
-        private const string LightmapScene = "Assets/Omni/Core/Verification/Functions/Lighting/Lightmaps.unity";
-        private const string LitModuleScene = "Assets/Omni/Core/Verification/Functions/Shaders/Modules/03_Lit.unity";
+        private const string LightmapScene = "Assets/Omni/Core/Verification/Fixtures/Lighting/Lightmaps.unity";
+        private const string LitModuleScene = "Assets/Omni/Core/Verification/Fixtures/Shaders/StandardModules/03_Lit.unity";
 
         private SceneSetup[] m_Setup;
 
@@ -179,19 +179,22 @@ namespace Omni.Verification.Tests
         public void ComparisonMaterials_AreExcludedFromTheProjectSwitch()
         {
             Material source = AssetDatabase.LoadAssetAtPath<Material>(
-                "Assets/Omni/Core/Verification/Functions/Shaders/Materials/03_Lit_Source.mat");
+                "Assets/Omni/Core/Verification/Fixtures/Shaders/Materials/03_Lit_Source.mat");
             Material candidate = AssetDatabase.LoadAssetAtPath<Material>(
                 "Assets/Omni/Core/Verification/Generated/Lighting/Materials/OmniDiffuse.mat");
+            Material terrain = AssetDatabase.LoadAssetAtPath<Material>(
+                "Assets/Omni/Core/Verification/Generated/RenderingCoverage/Terrain/TerrainLit_Source.mat");
             Material unsupported = AssetDatabase.LoadAssetAtPath<Material>(
-                "Assets/Omni/Core/Verification/Functions/Shaders/Materials/Unsupported/LegacyDiffuse.mat");
+                "Assets/Omni/Core/Verification/Fixtures/Shaders/Materials/Unsupported/LegacyDiffuse.mat");
             Assert.That(OmniComparisonAssets.IsComparisonMaterial(source), Is.True);
             Assert.That(OmniComparisonAssets.IsComparisonMaterial(candidate), Is.True);
+            Assert.That(OmniComparisonAssets.IsComparisonMaterial(terrain), Is.True);
             Assert.That(OmniComparisonAssets.IsComparisonMaterial(unsupported), Is.False,
                 "変換不能の診断を見るModuleのMaterialは全体切替の対象に残します。");
 
             OmniMaterialShaderSwitchService.Plan plan =
-                OmniMaterialShaderSwitchService.Analyze(new[] { source, candidate });
-            Assert.That(plan.ExemptMaterials, Is.EquivalentTo(new[] { source, candidate }));
+                OmniMaterialShaderSwitchService.Analyze(new[] { source, candidate, terrain });
+            Assert.That(plan.ExemptMaterials, Is.EquivalentTo(new[] { source, candidate, terrain }));
         }
     }
 }

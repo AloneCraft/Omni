@@ -4,7 +4,8 @@ namespace Omni.Verification
     public static class DevelopmentVerificationPaths
     {
         public const string Root = "Assets/Omni/Development/Verification";
-        public const string Scenes = "Assets/Omni/Development/Scenes";
+        public const string Shared = Root + "/Shared";
+        public const string RenderingCoverageFixtures = Root + "/Fixtures/RenderingCoverage";
         public const string Generated = Root + "/Generated";
     }
 }

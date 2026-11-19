@@ -1,21 +1,28 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using Omni.Verification.Editor.AxisTests;
 using UnityEditor;
 using UnityEditor.Callbacks;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 namespace Omni.Verification.Editor
 {
-    /// <summary>Examples のアセットを開いたときだけ、共通シーンを追加して比較を接続します。</summary>
+    /// <summary>比較用のアセットを開いたとき、共通シーンを追加してカメラを接続します。</summary>
     [InitializeOnLoad]
     internal static class OmniComparisonSceneLoader
     {
         internal static readonly string SharedCameraPath = OmniProductPaths.Combine("Verification/SharedScenes/3Cameras.unity");
         private static readonly string ExamplesDirectory = OmniProductPaths.Combine("Verification/Examples");
+        internal const string DevelopmentExamplesDirectory = "Assets/Omni/Development/Verification/Examples";
+        internal const string TransientSamplePath = "Assets/Omni/Core/Verification/Editor/AxisTests/ComparisonScratch.unity";
         private const string OwnedScenesKey = "Omni.Comparison.AutoOpenedScenes";
         private static readonly HashSet<string> s_Owned = new HashSet<string>(
             SessionState.GetString(OwnedScenesKey, "").Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries),
@@ -23,8 +30,10 @@ namespace Omni.Verification.Editor
         private static readonly Dictionary<Scene, ulong> s_OriginalMasks = new Dictionary<Scene, ulong>();
 
         private static DistanceComparisonPresentation s_Presentation;
+        private static IDisposable s_ApvEnvironment;
         private static string s_PendingPath;
         private static Scene s_LastActiveScene;
+        private static Scene s_TransientSample;
         private static bool s_ConnectRequested;
         private static bool s_Connecting;
 
@@ -62,8 +71,38 @@ namespace Omni.Verification.Editor
                 s_Presentation.Sample.gameObject.scene == sample ? s_Presentation : null;
         }
 
-        private static bool IsExamplePath(string path) =>
-            !string.IsNullOrEmpty(path) && Path.GetDirectoryName(path)?.Replace('\\', '/') == ExamplesDirectory;
+        internal static bool IsExamplePath(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            string directory = Path.GetDirectoryName(path)?.Replace('\\', '/');
+            return directory == ExamplesDirectory || directory == DevelopmentExamplesDirectory;
+        }
+
+        /// <summary>組み合わせテストが所有する一時シーンを接続対象にします。</summary>
+        internal static void SetTransientSample(Scene scene)
+        {
+            if (scene.IsValid() && (!scene.isLoaded ||
+                (!string.IsNullOrEmpty(scene.path) && scene.path != TransientSamplePath)))
+                throw new ArgumentException("比較用の一時シーンを指定してください。", nameof(scene));
+            s_TransientSample = scene;
+            Schedule();
+        }
+
+        internal static void ReleaseTransientDependencies()
+        {
+            SetTransientSample(default);
+            Scene active = SceneManager.GetActiveScene();
+            var keep = new HashSet<string>(StringComparer.Ordinal) { active.path };
+            var sample = IsExamplePath(active.path) ? FindComponent<OmniComparisonSample>(active) : null;
+            if (sample != null)
+            {
+                foreach (OmniComparisonSample.SharedScene dependency in sample.SharedScenes)
+                {
+                    if (dependency?.Asset != null) keep.Add(AssetDatabase.GetAssetPath(dependency.Asset));
+                }
+            }
+            CloseUnusedScenes(keep);
+        }
 
         private static void Schedule()
         {
@@ -74,7 +113,7 @@ namespace Omni.Verification.Editor
         {
             Scene active = SceneManager.GetActiveScene();
             if (s_Connecting || (!s_ConnectRequested && active == s_LastActiveScene)) return;
-            if (BuildPipeline.isBuildingPlayer || PrefabStageUtility.GetCurrentPrefabStage() != null ||
+            if (BasicsComparisonSceneBuilder.IsBuildingExamples || BuildPipeline.isBuildingPlayer || PrefabStageUtility.GetCurrentPrefabStage() != null ||
                 EditorApplication.isCompiling || EditorApplication.isUpdating ||
                 (EditorApplication.isPlayingOrWillChangePlaymode && !EditorApplication.isPlaying)) return;
 
@@ -94,7 +133,7 @@ namespace Omni.Verification.Editor
                 if (!sampleScene.IsValid() || !sampleScene.isLoaded) return;
                 if (GetPresentation(sampleScene) != null) return;
                 Disconnect();
-                if (!IsExamplePath(sampleScene.path))
+                if (!IsExamplePath(sampleScene.path) && sampleScene != s_TransientSample)
                 {
                     CloseUnusedScenes(new HashSet<string> { sampleScene.path });
                     return;
@@ -158,11 +197,17 @@ namespace Omni.Verification.Editor
                 s_Presentation = FindComponent<DistanceComparisonPresentation>(cameraScene);
                 if (s_Presentation == null)
                     throw new InvalidOperationException("3Cameras.unity に比較表示がありません。");
+                s_ApvEnvironment = ComparisonAxisApvFixture.OpenEnvironment(subjects);
                 ulong sampleMask = ReserveMask(subjects, preserveDefaultVisibility: true);
                 ulong cameraMask = ReserveMask(new[] { cameraScene }, preserveDefaultVisibility: false);
-                s_Presentation.Bind(sample, sampleMask, cameraMask);
+                if (!Application.isPlaying)
+                    RadialComparisonPlayAndBuild.PrepareEditScene(sampleScene);
+                long generation = s_Presentation.Prepare(sample, sampleMask, cameraMask);
+                DecalRegistration.Connect(subjects);
                 Omni.Logical.WarpCameraSelection.SetTransientComparisonCamera(s_Presentation.LogarithmicCamera);
                 CloseUnusedScenes(paths);
+                Omni.BatchRendering.RadialSceneBatchRendererService.ProcessPendingChanges();
+                s_Presentation.Publish(generation);
                 EditorApplication.QueuePlayerLoopUpdate();
                 UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
             }
@@ -206,19 +251,123 @@ namespace Omni.Verification.Editor
                 s_OriginalMasks.Add(scene, previous);
                 // Game View の UI を描けるようにしたまま、CPU の表示面を Scene View から外します。
                 ulong visibility = preserveDefaultVisibility ? previous : previous & ~SceneCullingMasks.MainStageSceneViewObjects;
-                EditorSceneManager.SetSceneCullingMask(scene, visibility | bit);
+                SetSceneCullingMask(scene, visibility | bit);
             }
             return bit;
         }
 
+        private static void SetSceneCullingMask(Scene scene, ulong mask)
+        {
+            if (EditorSceneManager.GetSceneCullingMask(scene) != mask)
+            {
+                EditorSceneManager.SetSceneCullingMask(scene, mask);
+                // BRG の DrawRange も、比較シーンへの接続と解除でマスクを取り直す。
+                Omni.BatchRendering.RadialSceneBatchRendererService.RequestRebuild();
+            }
+            DecalRegistration.RefreshMasks(scene);
+        }
+
+        private static class DecalRegistration
+        {
+            private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            private static readonly FieldInfo SharedManager = typeof(DecalRendererFeature).GetField(
+                "sharedDecalEntityManager", BindingFlags.Static | BindingFlags.NonPublic);
+            private static readonly FieldInfo Manager = SharedManager?.FieldType.GetField("m_DecalEntityManager", Instance);
+            private static readonly FieldInfo Chunks = Manager?.FieldType.GetField("entityChunks", Instance);
+            private static readonly Type Chunk = Chunks?.FieldType.GetGenericArguments().SingleOrDefault();
+            private static readonly FieldInfo Projectors = Chunk?.GetField("decalProjectors", Instance);
+            private static readonly PropertyInfo Count = Chunk?.GetProperty("count", Instance);
+            private static readonly PropertyInfo Entity = typeof(DecalProjector).GetProperty("decalEntity", Instance);
+            private static readonly MethodInfo Add = SharedManager?.FieldType.GetMethod("OnDecalAdd", Instance);
+            private static readonly object EmptyEntity = Entity != null ? Activator.CreateInstance(Entity.PropertyType) : null;
+
+            private static DecalProjector[] s_Projectors = Array.Empty<DecalProjector>();
+            private static object s_ObservedManager;
+            private static bool s_ObservedManagerSet;
+
+            internal static void Connect(IEnumerable<Scene> scenes)
+            {
+                if (Projectors == null || Count == null || Entity == null || Add == null) return;
+                s_Projectors = scenes.SelectMany(FindProjectors).ToArray();
+                if (s_Projectors.Length != 0) RenderPipelineManager.beginCameraRendering += BeforeCamera;
+            }
+
+            internal static void Disconnect()
+            {
+                RenderPipelineManager.beginCameraRendering -= BeforeCamera;
+                s_Projectors = Array.Empty<DecalProjector>();
+                s_ObservedManager = null;
+                s_ObservedManagerSet = false;
+            }
+
+            internal static void RefreshMasks(Scene scene)
+            {
+                DecalProjector[] sceneProjectors = FindProjectors(scene).ToArray();
+                if (sceneProjectors.Length == 0 || Projectors == null || Count == null) return;
+                object shared = SharedManager.GetValue(null);
+                object manager = shared != null ? Manager.GetValue(shared) : null;
+                if (manager == null) return;
+                var registered = FindRegistered(manager);
+                foreach (DecalProjector projector in sceneProjectors)
+                    if (registered.Contains(projector)) projector.material = projector.material;
+            }
+
+            private static IEnumerable<DecalProjector> FindProjectors(Scene scene) => scene.GetRootGameObjects()
+                .SelectMany(root => root.GetComponentsInChildren<DecalProjector>())
+                .Where(projector => projector.isActiveAndEnabled);
+
+            private static void BeforeCamera(ScriptableRenderContext context, Camera camera)
+            {
+                if (s_Presentation == null || (camera != s_Presentation.StandardCamera &&
+                    camera != s_Presentation.LogarithmicCamera)) return;
+                object shared = SharedManager.GetValue(null);
+                object manager = shared != null ? Manager.GetValue(shared) : null;
+                if (s_ObservedManagerSet && ReferenceEquals(manager, s_ObservedManager)) return;
+                s_ObservedManager = manager;
+                s_ObservedManagerSet = true;
+
+                // URP 17.6 の登録 ID は index/version だけです。Renderer を切り替えると、
+                // 旧 manager の ID が新 manager の別の投影体と一致し、登録が飛ばされることがあります。
+                var registered = manager != null ? FindRegistered(manager) : null;
+                foreach (DecalProjector projector in s_Projectors)
+                {
+                    if (projector == null || !projector.isActiveAndEnabled) continue;
+                    if (registered?.Contains(projector) == true)
+                    {
+                        projector.material = projector.material;
+                        continue;
+                    }
+
+                    // 旧 ID で削除を通知すると別の投影体を消すため、ID を空にして登録だけを通知します。
+                    Entity.SetValue(projector, EmptyEntity);
+                    if (manager != null) Add.Invoke(shared, new object[] { projector });
+                }
+            }
+
+            private static HashSet<DecalProjector> FindRegistered(object manager)
+            {
+                var registered = new HashSet<DecalProjector>();
+                foreach (object chunk in (IEnumerable)Chunks.GetValue(manager))
+                {
+                    var projectors = (DecalProjector[])Projectors.GetValue(chunk);
+                    int count = (int)Count.GetValue(chunk);
+                    for (int index = 0; index < count; index++) registered.Add(projectors[index]);
+                }
+                return registered;
+            }
+        }
+
         private static void Disconnect()
         {
+            DecalRegistration.Disconnect();
             Omni.Logical.WarpCameraSelection.SetTransientComparisonCamera(null);
             if (s_Presentation != null) s_Presentation.Unbind();
             s_Presentation = null;
+            s_ApvEnvironment?.Dispose();
+            s_ApvEnvironment = null;
             foreach ((Scene scene, ulong mask) in s_OriginalMasks)
             {
-                if (scene.IsValid() && scene.isLoaded) EditorSceneManager.SetSceneCullingMask(scene, mask);
+                if (scene.IsValid() && scene.isLoaded) SetSceneCullingMask(scene, mask);
             }
             s_OriginalMasks.Clear();
         }
@@ -247,6 +396,7 @@ namespace Omni.Verification.Editor
 
         private static void OnSceneClosed(Scene scene)
         {
+            if (scene == s_TransientSample) s_TransientSample = default;
             if (s_Owned.Remove(scene.path)) SaveOwnership();
         }
 

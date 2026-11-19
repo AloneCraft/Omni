@@ -137,9 +137,10 @@ namespace Omni.Verification.Tests
         [Test]
         public void ShaderModulesOwnOneGeneratedCameraAndAreNotInstallerTargets()
         {
-            string moduleRoot = "Assets/Omni/Core/Verification/Functions/Shaders/Modules";
+            string moduleRoot = "Assets/Omni/Core/Verification/Fixtures/Shaders/StandardModules";
             string[] modulePaths = AssetDatabase.FindAssets("t:Scene", new[] { moduleRoot })
                 .Select(AssetDatabase.GUIDToAssetPath)
+                .Append("Assets/Omni/Core/Verification/Fixtures/Shaders/Modules/90_UnsupportedShaderConversion.unity")
                 .OrderBy(path => path, StringComparer.Ordinal)
                 .ToArray();
             foreach (string path in modulePaths)

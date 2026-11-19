@@ -5,6 +5,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using Omni.BatchRendering;
+using Omni.Editor.Manager.Hlsl;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -21,6 +22,8 @@ namespace Omni.Verification.Editor
         // 利用者の環境で生成した対数のLit（BuildSceneの前にEnsureSourceで用意します）。
         internal static readonly string SourceShaderPath = Omni.Converter.OmniStandardUrpSources.GetGeneratedShaderPath("Shaders/Lit.shader");
         internal static readonly string SourceIncludes = Omni.Converter.OmniStandardUrpSources.GetGeneratedHlslPath("Shaders").TrimEnd('/');
+        internal static readonly string FacePlaneSourceIncludes = HlslRadialFacePlaneRewrite.FacePlaneRoot + "/" +
+            Omni.Converter.OmniStandardUrpSources.GetSourcePath("Shaders");
 
         /// <summary>保存するDecalOctaveDemoの床と、FloorUvDemoの現行（Current）材質が使う標準URPのLitです（保存は標準状態。対数は切替で生成します）。</summary>
         internal const string StandardLitPath = "Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader";
@@ -36,9 +39,15 @@ namespace Omni.Verification.Editor
         internal const string ShaderName = "Hidden/Omni/Verification/LegacyFloorUvNegative";
         internal const string ProvenancePath = OutputRoot + "/provenance.json";
         internal const string Header = "// Omni verification: actual pre-fix surface UV interpolation; radial geometry/depth remain enabled.\n";
-        internal static readonly string[] PassFiles = { "LitForwardPass.hlsl", "DepthOnlyPass.hlsl", "LitDepthNormalsPass.hlsl" };
+        internal const string FacePlaneFolder = "FacePlane/";
+        internal static readonly string[] PassFiles =
+        {
+            "LitForwardPass.hlsl", "DepthOnlyPass.hlsl", "LitDepthNormalsPass.hlsl",
+            FacePlaneFolder + "LitForwardPass.hlsl", FacePlaneFolder + "DepthOnlyPass.hlsl",
+            FacePlaneFolder + "LitDepthNormalsPass.hlsl",
+        };
         internal const string HistoricalCommit = "e1af224c8864428c895081724355fbb868bcee04";
-        internal static readonly string ScenePath = DevelopmentVerificationPaths.Scenes + "/FloorUvDemo.unity";
+        internal static readonly string ScenePath = DevelopmentVerificationPaths.RenderingCoverageFixtures + "/FloorUvDemo.unity";
         internal const string FloorRootName = "Floor UV Demo";
         internal const string CurrentMaterialPath = DevelopmentVerificationPaths.Generated + "/Materials/FloorUvDemo_Current.mat";
         internal const string HistoricalMaterialPath = DevelopmentVerificationPaths.Generated + "/Materials/FloorUvDemo_Historical.mat";
@@ -234,7 +243,7 @@ namespace Omni.Verification.Editor
             var sources = new List<SourceRecord>();
             foreach (string file in PassFiles)
             {
-                string sourcePath = SourceIncludes + "/" + file;
+                string sourcePath = SourcePassPath(file);
                 string result = RevertSurfaceUv(File.ReadAllText(sourcePath), file, out int removed);
                 string destination = OutputRoot + "/" + file;
                 output.Add(destination, result);
@@ -248,6 +257,7 @@ namespace Omni.Verification.Editor
                     throw new InvalidOperationException("Unowned verification asset will not be overwritten: " + path);
             string previousGuid = AssetDatabase.AssetPathToGUID(ShaderPath);
             EnsureFolder(OutputRoot);
+            EnsureFolder(OutputRoot + "/FacePlane");
             foreach (var pair in output)
                 if (!File.Exists(pair.Key) || Normalize(File.ReadAllText(pair.Key)) != pair.Value)
                     File.WriteAllText(pair.Key, pair.Value, new UTF8Encoding(false));
@@ -271,14 +281,15 @@ namespace Omni.Verification.Editor
         /// <summary>現生成物から補正式だけを逆適用します。未知・欠損・二重挿入は理由付きで拒否します。</summary>
         internal static string RevertSurfaceUv(string source, string passFile, out int removedStatements)
         {
-            bool forward = passFile == "LitForwardPass.hlsl";
-            bool depth = passFile == "DepthOnlyPass.hlsl";
-            if (!forward && !depth && passFile != "LitDepthNormalsPass.hlsl")
+            string fileName = Path.GetFileName(passFile);
+            bool forward = fileName == "LitForwardPass.hlsl";
+            bool depth = fileName == "DepthOnlyPass.hlsl";
+            if (!forward && !depth && fileName != "LitDepthNormalsPass.hlsl")
                 throw new InvalidOperationException("Unsupported historical UV pass: " + passFile);
             string result = Normalize(source);
             string position = depth ? "input.position.xyz" : "input.positionOS.xyz";
             RequireCount(result, "output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(" + position + ");", 1);
-            RequireCount(result, "outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z);", 1);
+            RequireCount(result, HlslRadialDepthRewrite.FragmentDepthAssignment, 1);
             var statements = new List<string>
             {
                 "output.uv *= output.omniDepthPositionOS.w;",
@@ -292,6 +303,11 @@ namespace Omni.Verification.Editor
                     "output.dynamicLightmapUV *= output.omniDepthPositionOS.w;",
                     "input.dynamicLightmapUV /= max(input.omniDepthPositionOS.w, 1.0e-30f);"
                 });
+            if (passFile.StartsWith(FacePlaneFolder, StringComparison.Ordinal))
+            {
+                // 交点と深度は現行方式のまま、UV にだけ旧式のラスタ補間値を使います。
+                statements.Add("input.uv = OMNI_FACE_PLANE_LERP(input, omniFace_uv, omniFaceHit.barycentric);");
+            }
             foreach (string statement in statements)
             {
                 RequireCount(result, statement, 1);
@@ -302,7 +318,12 @@ namespace Omni.Verification.Editor
             return Header + result;
         }
 
-        /// <summary>固有名と3本の私有includeだけを変更します。Pass/Properties/Keywordsは元のままです。</summary>
+        internal static string SourcePassPath(string passFile) =>
+            passFile.StartsWith(FacePlaneFolder, StringComparison.Ordinal)
+                ? FacePlaneSourceIncludes + "/" + Path.GetFileName(passFile)
+                : SourceIncludes + "/" + passFile;
+
+        /// <summary>固有名と両方式の私有includeだけを変更します。Pass/Properties/Keywordsは元のままです。</summary>
         internal static string BuildShaderText(string source)
         {
             string result = Normalize(source);
@@ -311,7 +332,7 @@ namespace Omni.Verification.Editor
             result = result.Replace(declaration, "Shader \"" + ShaderName + "\"");
             foreach (string file in PassFiles)
             {
-                string before = SourceIncludes + "/" + file;
+                string before = SourcePassPath(file);
                 RequireCount(result, "\"" + before + "\"", 1);
                 result = result.Replace("\"" + before + "\"", "\"" + OutputRoot + "/" + file + "\"");
             }

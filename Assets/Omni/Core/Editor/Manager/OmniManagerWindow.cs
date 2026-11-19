@@ -963,14 +963,14 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// 対数切替後に行った、元を失った生成物の掃除の結果を通知にします。
+        /// 元を失った生成物の掃除の結果を通知にします。
         /// 参照中で残したもの・削除に失敗したものがあれば警告にします。
         /// </summary>
         private static void CollectOrphanSweepNotice(List<OmniManagerNotice> notices)
         {
             RadialOrphanGeneratedAssetSweeper.Result result =
                 RadialOrphanGeneratedAssetSweeper.LastResult;
-            if (result == null || (!result.HasWork && result.SkipReason == null))
+            if (result == null || (!result.HasWork && result.Unverifiable == 0 && result.SkipReason == null))
             {
                 return;
             }
@@ -1742,6 +1742,7 @@ namespace Omni.Editor.Manager
             Undo.undoRedoPerformed += OnUndoRedoPerformed;
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
             AssemblyReloadEvents.beforeAssemblyReload += OnBeforeAssemblyReload;
+            RadialOrphanGeneratedAssetSweeper.Finished += Repaint;
             RadialSceneBrgEditorIntegration.PreparationStatusChanged +=
                 OnSceneBrgPreparationStatusChanged;
             Omni.Converter.Guarantees.OmniConversionGuarantee.Changed += OnConversionVerdictsChanged;
@@ -1755,6 +1756,7 @@ namespace Omni.Editor.Manager
             Undo.undoRedoPerformed -= OnUndoRedoPerformed;
             EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
             AssemblyReloadEvents.beforeAssemblyReload -= OnBeforeAssemblyReload;
+            RadialOrphanGeneratedAssetSweeper.Finished -= Repaint;
             RadialSceneBrgEditorIntegration.PreparationStatusChanged -=
                 OnSceneBrgPreparationStatusChanged;
             Omni.Converter.Guarantees.OmniConversionGuarantee.Changed -= OnConversionVerdictsChanged;

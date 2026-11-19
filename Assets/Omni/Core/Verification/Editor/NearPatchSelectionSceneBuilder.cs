@@ -21,7 +21,7 @@ namespace Omni.Verification.Editor
     /// </summary>
     public static class NearPatchSelectionSceneBuilder
     {
-        public const string ScenePathRelative = RenderingRegressionSceneBuilder.ScenesRelative + "/Depth/D07_NearPatchSelection.unity";
+        public const string ScenePathRelative = DepthVerificationSceneBuilder.SceneFolderRelative + "/D07_NearPatchSelection.unity";
         public static readonly string ScenePath = OmniProductPaths.Combine(ScenePathRelative);
         public static readonly string GeneratedFolder = RenderingRegressionSceneBuilder.Generated + "/D07";
         public const string CameraName = "D07 Camera";

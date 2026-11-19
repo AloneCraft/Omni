@@ -127,14 +127,14 @@ namespace Omni.Verification.Editor
             for (int index = 0; index < SceneManager.sceneCount; index++)
             {
                 Scene scene = SceneManager.GetSceneAt(index);
-                if (s_EditScopes.ContainsKey(scene) || !RadialComparisonAssets.IsComparisonScene(scene))
+                if (!RadialComparisonAssets.IsComparisonScene(scene))
                 {
                     continue;
                 }
 
                 try
                 {
-                    s_EditScopes.Add(scene, RadialComparisonScope.Apply(scene));
+                    PrepareEditScene(scene);
                 }
                 catch (Exception exception)
                 {
@@ -142,6 +142,13 @@ namespace Omni.Verification.Editor
                         scene.path + ". " + exception.Message);
                 }
             }
+        }
+
+        /// <summary>比較カメラを有効にする前に、対数列が描ける材質を揃えます。</summary>
+        internal static void PrepareEditScene(Scene scene)
+        {
+            if (!s_EditScopes.ContainsKey(scene))
+                s_EditScopes.Add(scene, RadialComparisonScope.Apply(scene));
         }
 
         private static void RestoreEditScope(Scene scene)

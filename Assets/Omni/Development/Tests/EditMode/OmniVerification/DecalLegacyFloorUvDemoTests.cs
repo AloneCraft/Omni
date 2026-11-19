@@ -32,7 +32,7 @@ namespace Omni.Verification.Tests
             var provenance = JsonUtility.FromJson<LegacyFloorUvDemoBuilder.Provenance>(
                 File.ReadAllText(LegacyFloorUvDemoBuilder.ProvenancePath));
             Assert.That(provenance.historicalCommit, Is.EqualTo(LegacyFloorUvDemoBuilder.HistoricalCommit));
-            Assert.That(provenance.files.Length, Is.EqualTo(4));
+            Assert.That(provenance.files.Length, Is.EqualTo(LegacyFloorUvDemoBuilder.PassFiles.Length + 1));
             foreach (var record in provenance.files)
             {
                 // GUID は生成元 Radial 資産の環境ごとの割当てなので比較しません（内容は SHA256 で検査します）。
@@ -41,11 +41,13 @@ namespace Omni.Verification.Tests
             }
             foreach (string file in LegacyFloorUvDemoBuilder.PassFiles)
             {
-                string current = File.ReadAllText(LegacyFloorUvDemoBuilder.SourceIncludes + "/" + file);
+                string current = File.ReadAllText(LegacyFloorUvDemoBuilder.SourcePassPath(file));
                 string negative = LegacyFloorUvDemoBuilder.Normalize(
                     File.ReadAllText(LegacyFloorUvDemoBuilder.OutputRoot + "/" + file));
                 Assert.That(negative, Is.EqualTo(LegacyFloorUvDemoBuilder.RevertSurfaceUv(current, file, out int removed)));
-                Assert.That(removed, Is.EqualTo(file == "LitForwardPass.hlsl" ? 6 : 2));
+                int expected = Path.GetFileName(file) == "LitForwardPass.hlsl" ? 6 : 2;
+                if (file.StartsWith(LegacyFloorUvDemoBuilder.FacePlaneFolder, StringComparison.Ordinal)) expected++;
+                Assert.That(removed, Is.EqualTo(expected));
                 StringAssert.Contains("output.uv *= output.omniDepthPositionOS.w;", current);
                 StringAssert.Contains("input.uv /= max(input.omniDepthPositionOS.w, 1.0e-30f);", current);
                 StringAssert.DoesNotContain("output.uv *= output.omniDepthPositionOS.w;", negative);
@@ -148,7 +150,7 @@ namespace Omni.Verification.Tests
             var report = new HistoricalUvReport();
             if (persistentDemo) report.scope = "Persistent FloorUvDemo assets and floor-only native exclusion; global backend unchanged. Not original Terminal mesh or old Projector reconstruction.";
             var captures = new LightingVerificationCaptureService.Capture[6];
-            string[] sourcePaths = LegacyFloorUvDemoBuilder.PassFiles.Select(file => LegacyFloorUvDemoBuilder.SourceIncludes + "/" + file)
+            string[] sourcePaths = LegacyFloorUvDemoBuilder.PassFiles.Select(LegacyFloorUvDemoBuilder.SourcePassPath)
                 .Concat(new[] { LegacyFloorUvDemoBuilder.SourceShaderPath, DecalVerificationSceneBuilder.DemoScenePath }).ToArray();
             if (persistentDemo) sourcePaths = sourcePaths.Concat(new[] { LegacyFloorUvDemoBuilder.ScenePath,
                 LegacyFloorUvDemoBuilder.CurrentMaterialPath, LegacyFloorUvDemoBuilder.HistoricalMaterialPath,

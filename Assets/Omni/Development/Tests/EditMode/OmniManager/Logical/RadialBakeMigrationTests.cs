@@ -19,11 +19,6 @@ namespace Omni.Logical
 [global::UnityEngine.Scripting.APIUpdating.MovedFrom(true, sourceNamespace: "Omni.Editor.Manager.Tests", sourceAssembly: null, sourceClassName: "RadialBakeLogicalMigrationTests")]
     public sealed class RadialBakeMigrationTests
     {
-        private static readonly MethodInfo ComputeSceneContentHashMethod =
-            typeof(RadialBaker).GetMethod(
-                "ComputeSceneContentHash",
-                BindingFlags.Static | BindingFlags.NonPublic);
-
         private static readonly MethodInfo AreCullingCentersAlignedMethod =
             typeof(RadialGlobalRenderSystem).GetMethod(
                 "AreCullingCentersAligned",
@@ -82,6 +77,31 @@ namespace Omni.Logical
                 after,
                 Is.Not.EqualTo(before),
                 "Unity floatプロキシでは失われる1m差分も、Logical姿勢ハッシュでは陳腐化として検出します。");
+        }
+
+        [Test]
+        public void ContentHash_ChangesWhenSameMeshBoundsChange()
+        {
+            var target = new GameObject("Radial Bake Bounds Hash");
+            this.m_CreatedObjects.Add(target);
+            var mesh = new Mesh
+            {
+                name = "Bounds Hash Mesh",
+                bounds = new Bounds(UnityEngine.Vector3.zero, UnityEngine.Vector3.one),
+            };
+            this.m_CreatedObjects.Add(mesh);
+            MeshFilter filter = target.AddComponent<MeshFilter>();
+            filter.sharedMesh = mesh;
+            MeshRenderer renderer = target.AddComponent<MeshRenderer>();
+
+            string before = ComputeSceneContentHash(renderer);
+
+            // Cameraごとの表示用Boundsと、同一Meshの物理Boundsを別々に変える。
+            renderer.bounds = new Bounds(UnityEngine.Vector3.one, UnityEngine.Vector3.one * 100f);
+            Assert.That(ComputeSceneContentHash(renderer), Is.EqualTo(before));
+            mesh.bounds = new Bounds(UnityEngine.Vector3.zero, UnityEngine.Vector3.one * 2f);
+            Assert.That(filter.sharedMesh, Is.SameAs(mesh));
+            Assert.That(ComputeSceneContentHash(renderer), Is.Not.EqualTo(before));
         }
 
         [Test]
@@ -355,12 +375,8 @@ namespace Omni.Logical
             return (bool)AreCullingCentersAlignedMethod.Invoke(null, new object[] { camera, driver });
         }
 
-        private static string ComputeSceneContentHash(Renderer renderer)
-        {
-            Assert.That(ComputeSceneContentHashMethod, Is.Not.Null);
-            return (string)ComputeSceneContentHashMethod.Invoke(
-                null, new object[] { new List<Renderer> { renderer } });
-        }
+        private static string ComputeSceneContentHash(Renderer renderer) =>
+            RadialBaker.ComputeSceneContentHash(new[] { renderer }, string.Empty, out _);
 
         private static Omni.Logical.Vector3 Vector(string x, string y, string z) => Omni.Editor.Manager.Tests.LogicalTestValues.Vector(x, y, z);
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using Omni.Converter;
 using Omni.Verification.Vfx;
@@ -45,6 +46,15 @@ namespace Omni.Verification.Editor
 
         /// <summary>全ての Module を既定の置き場へ作り、結果の一覧を書きます。</summary>
         public static string AuthorAll() => AuthorAllTo(VfxModuleDefinitions.FixtureFolder, writeManifest: true);
+
+        /// <summary>指定の比較用 Graph を既存の GUID のまま再生成します。</summary>
+        internal static string RebuildFixture(string module)
+        {
+            VfxModuleDefinition definition = VfxModuleDefinitions.Find(module) ??
+                throw new ArgumentException("VFX モジュールが見つかりません。 " + module, nameof(module));
+            var asset = Author(VfxModuleDefinitions.FixtureFolder, definition, requireExistingGuid: true);
+            return AssetDatabase.GetAssetPath(asset);
+        }
 
         /// <summary><paramref name="folder"/> へ作ります（テストは一時フォルダを渡し、一覧は書きません）。</summary>
         internal static string AuthorAllTo(string folder, bool writeManifest)
@@ -94,10 +104,10 @@ namespace Omni.Verification.Editor
 
         private static string Escape(string text) => text.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", " ").Replace("\r", " ");
 
-        internal static VisualEffectAsset Author(string folder, VfxModuleDefinition definition)
+        internal static VisualEffectAsset Author(string folder, VfxModuleDefinition definition, bool requireExistingGuid = false)
         {
             string path = folder + "/" + definition.Name + ".vfx";
-            VisualEffectAsset asset = VfxGraphAuthoring.Author(path, graph => Build(graph, definition));
+            VisualEffectAsset asset = VfxGraphAuthoring.Author(path, graph => Build(graph, definition), requireExistingGuid);
             RadialVfxBackend.CountPatchedShaders(asset, out int renderShaders, out int patchedShaders);
             // Static Mesh の出力は、VFX がシェーダーを生成せず、指定した Shader の Material で描きます。
             if (renderShaders == 0 && definition.Context != "VFXStaticMeshOutput")
@@ -148,21 +158,29 @@ namespace Omni.Verification.Editor
             {
                 case "01_UnlitQuad":
                     output = Planar(g, "VFXPlanarPrimitiveOutput", "Quad");
+                    // Quad の輪郭を見比べます。既定の DefaultDot が粒子の輪郭に混ざらないようにします。
+                    g.Set(output, "useBaseColorMap", "None");
                     break;
                 case "02_UnlitTriangle":
                     output = Planar(g, "VFXPlanarPrimitiveOutput", "Triangle");
+                    g.Set(output, "useBaseColorMap", "None");
                     break;
                 case "03_UnlitOctagon":
                     output = Planar(g, "VFXPlanarPrimitiveOutput", "Octagon");
+                    g.Set(output, "useBaseColorMap", "None");
+                    g.SetValue(g.Slot(output, "cropFactor"), VfxModuleDefinitions.OctagonCropFactor);
                     break;
                 case "04_UnlitMesh":
                     output = g.Context("VFXMeshOutput", new Vector2(0, 800));
                     Opaque(g, output);
+                    g.Set(output, "useBaseColorMap", "None");
                     g.SetValue(g.Slot(output, "mesh"), PrimitiveMesh(PrimitiveType.Sphere));
                     break;
                 case "05_UnlitCube":
                     output = g.Context("VFXBasicCubeOutput", new Vector2(0, 800));
                     Opaque(g, output);
+                    // 既定の粒子テクスチャは立方体の各面に丸い模様を描きます。無地の CPU 見本と材質を揃えます。
+                    g.Set(output, "useBaseColorMap", "None");
                     break;
                 case "06_UnlitQuadStrip":
                     // Strip は Orient の FaceCameraPlane を使えない（VFX Graph がコード生成で例外を出す）。既定の向きのまま。
@@ -186,7 +204,7 @@ namespace Omni.Verification.Editor
                     g.Set(output, "blendMode", "Alpha");
                     g.Set(output, "useSoftParticle", true);
                     g.Set(output, "castShadows", false);
-                    g.SetValue(g.Slot(output, "softParticleFadeDistance"), 0.5f);
+                    g.SetValue(g.Slot(output, "softParticleFadeDistance"), VfxModuleDefinitions.SoftParticleFadeDistance);
                     g.Block(output, "Orient", ("mode", "FaceCameraPlane"));
                     break;
                 case "11_ShaderGraphQuad":
@@ -214,6 +232,10 @@ namespace Omni.Verification.Editor
                     break;
                 case "17_URPDecal":
                     output = g.Context("VFXDecalURPOutput", new Vector2(0, 800));
+                    g.SetValue(g.Slot(output, "smoothness"), VfxModuleDefinitions.DecalSmoothness);
+                    var decalDot = AssetDatabase.LoadAssetAtPath<Texture2D>(VfxModuleDefinitions.DefaultDotTexturePath);
+                    if (decalDot == null) throw new IOException("Decal 粒子のテクスチャが見つかりません。");
+                    g.SetValue(g.Slot(output, "baseColorMap"), decalDot);
                     break;
                 default:
                     throw new InvalidOperationException("Module の組み立てが定義されていません: " + definition.Name);

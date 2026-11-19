@@ -15,7 +15,8 @@ namespace Omni.Verification.Editor
     public static class DepthVerificationSceneBuilder
     {
         public static readonly string Root = OmniProductPaths.Combine("Verification");
-        public static readonly string ScenesFolder = Root + "/Functions/Depth";
+        internal const string SceneFolderRelative = "Verification/Fixtures/Depth";
+        public static readonly string ScenesFolder = OmniProductPaths.Combine(SceneFolderRelative);
         public static readonly string GeneratedFolder = Root + "/Generated";
         public static readonly string D01Path = Root + "/Hub.unity";
         public static readonly string D02Path = ScenesFolder + "/D02_EyePlaneStraddling.unity";

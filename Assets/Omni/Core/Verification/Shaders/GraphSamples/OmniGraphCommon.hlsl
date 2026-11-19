@@ -1,4 +1,4 @@
-// Shader Graph の見本（Verification/Functions/Shaders/GraphSamples）の Custom Function ノードが共通に使う部品。
+// Shader Graph の見本（Verification/Fixtures/Shaders/GraphSamples）の Custom Function ノードが共通に使う部品。
 // global も材質の定数も持たない自己完結のコードです（CosmicScale の Common/CosmicNoise.hlsl・CosmicSkyFunctions.hlsl と同じ式を写したもの。
 // 見本を CosmicScale のデモに依存させないため）。ハッシュは整数演算なので、D3D12 と WebGPU で同じ模様になります。
 #ifndef OMNI_GRAPH_COMMON_INCLUDED

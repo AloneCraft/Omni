@@ -3,7 +3,7 @@ namespace Omni.Verification
     // 開発環境だけの照明検証 Scene（Terminal の美術と APV）。配布パッケージには含めない。
     public static partial class LightingVerificationPaths
     {
-        public const string DevelopmentRoot = DevelopmentVerificationPaths.Scenes + "/Lighting";
+        public const string DevelopmentRoot = DevelopmentVerificationPaths.Root + "/Fixtures/Lighting";
         public const string TerminalShadowIsolationScene =
             DevelopmentRoot + "/TerminalShadowIsolation.unity";
         public const string TerminalLightingScene =

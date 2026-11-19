@@ -3,6 +3,7 @@
   "rootNamespace": "Omni.Verification",
   "references": [
     "Radial.Runtime",
+    "Omni.BatchRendering.Runtime",
     "Unity.Mathematics",
     "Unity.RenderPipelines.Core.Runtime",
     "Unity.InputSystem",

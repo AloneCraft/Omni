@@ -1319,7 +1319,7 @@ namespace Omni.Verification
         }
 
         /// <summary>
-        /// Functions/DecalとTerminal診断で、本描画時のpacketを独立Passへ供給します。
+        /// Fixtures/RenderingCoverage/DecalとTerminal診断で、本描画時のpacketを独立Passへ供給します。
         /// Renderer MPBとBRG所有権を変更せず、SRP globalは同じcommand内で復元します。
         /// </summary>
         internal sealed class CapturedSurfaceDrawScope : IDisposable

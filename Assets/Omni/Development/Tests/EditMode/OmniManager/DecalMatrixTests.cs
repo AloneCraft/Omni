@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using Omni.Bake;
 using Omni.Editor.Diagnostics;
 using Omni.Editor.State;
 using Omni.Editor.Viewport;
@@ -35,8 +36,8 @@ namespace Omni.Editor.Manager.Tests
         private const string ReceiverName = "Decal Checker Receiver";
         private const int MinimumDecalPixels = 2000;
 
-        private const string DecalScene = "Assets/Omni/Core/Verification/Functions/Decal.unity";
-        private const string OctaveScene = "Assets/Omni/Development/Scenes/DecalOctaveDemo.unity";
+        private const string DecalScene = "Assets/Omni/Core/Verification/Fixtures/RenderingCoverage/Decal.unity";
+        private const string OctaveScene = "Assets/Omni/Development/Verification/Fixtures/RenderingCoverage/DecalOctaveDemo.unity";
         // PC_High の Renderer の番号。0 = PC_High_Renderer（Forward+）、3 = RenderingRegression_ForwardRenderer（Forward）。
         private const int ForwardPlusRenderer = 0;
         private const int ForwardRenderer = 3;
@@ -60,6 +61,102 @@ namespace Omni.Editor.Manager.Tests
         [UnityTest, Timeout(900000)]
         public IEnumerator Decal_IsVisibleInEveryStateAndView_DecalScene_ForwardPlus_SceneScope() =>
             RunMatrix(DecalScene, true, ForwardPlusRenderer, managerSwitch: false);
+
+        [UnityTest]
+        public IEnumerator SameProjectorAndCamera_ReturnToTheSameFloorAndDecal()
+        {
+            SceneSetup[] previous = EditorSceneManager.GetSceneManagerSetup();
+            Assert.That(Enumerable.Range(0, SceneManager.sceneCount).Any(i => SceneManager.GetSceneAt(i).isDirty), Is.False);
+            string directory = Path.Combine("TestResults", "DecalMatrix",
+                DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + "-order");
+            Directory.CreateDirectory(directory);
+            bool wasEnabled = RadialGlobalRenderSystem.WarpEnabled;
+            RadialLoadedScenesScope scope = null;
+            try
+            {
+                Scene scene = EditorSceneManager.OpenScene(DecalScene, OpenSceneMode.Single);
+                Camera camera = Find<Camera>(scene, CameraName);
+                DecalProjector projector = Find<DecalProjector>(scene, ProjectorName);
+                Shader standardShader = projector.material.shader;
+                Assert.That(projector.enabled, Is.True);
+                Assert.That(Omni.Converter.RadialMaterialPreparationService.IsGeneratedRadialDecal(standardShader, out _), Is.False);
+                camera.GetUniversalAdditionalCameraData().SetRenderer(ForwardPlusRenderer);
+                RadialGlobalRenderSystem.WarpEnabled = true;
+
+                byte[] Capture(string name)
+                {
+                    TestContext.WriteLine($"{name}: projector={projector.GetEntityId()}, material={projector.material.GetEntityId()}, shader={projector.material.shader.name}");
+                    var pixels = RenderCamera(camera, Path.Combine(directory, name + ".png"), readColors: true);
+                    return Array.ConvertAll(pixels, p => IsCyan(p) ? (byte)1 : IsMagenta(p) ? (byte)2 :
+                        p.r > 100 && p.g < p.r / 2 && p.b < p.r / 2 ? (byte)3 :
+                        p.g > 100 && p.r < p.g / 2 && p.b < p.g / 2 ? (byte)4 : (byte)0);
+                }
+
+                RadialBakeBinding FindBinding() => scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<RadialBakeBinding>(true))
+                    .FirstOrDefault(binding => binding.Data != null);
+
+                scope = RadialLoadedScenesScope.Enter(scene);
+                yield return Settle(8);
+                Assert.That(Omni.Converter.RadialMaterialPreparationService.IsGeneratedRadialDecal(projector.material.shader, out _), Is.True);
+                byte[] log = Capture("log-first");
+                RadialBakeBinding initialBinding = FindBinding();
+                Assert.That(initialBinding, Is.Not.Null);
+                var bakedData = initialBinding.Data;
+                string bakePath = AssetDatabase.GetAssetPath(bakedData);
+                byte[] bakeBytes = File.ReadAllBytes(bakePath);
+                DateTime bakeWriteTime = File.GetLastWriteTimeUtc(bakePath);
+                scope.Dispose();
+                scope = null;
+                yield return Settle(8);
+                Assert.That(projector.material.shader.name, Is.EqualTo(standardShader.name));
+                Assert.That(FindBinding(), Is.Null, "標準への復帰でシーン内ベイク参照が外れます。");
+                byte[] standard = Capture("standard");
+                RadialBakeReuseImportObserver.Watch(bakePath, RadialBakeRegistry.AssetPath);
+                scope = RadialLoadedScenesScope.Enter(scene);
+                yield return Settle(8);
+                RadialBakeBinding reconnected = FindBinding();
+                int bakeImports = RadialBakeReuseImportObserver.ImportCount;
+                RadialBakeReuseImportObserver.Stop();
+                bool bakeReused = reconnected != null && reconnected.Data == bakedData &&
+                    RadialBakeSpatialQuery.HasValidSpatialIndex(reconnected) &&
+                    File.ReadAllBytes(bakePath).SequenceEqual(bakeBytes) &&
+                    File.GetLastWriteTimeUtc(bakePath) == bakeWriteTime && bakeImports == 0;
+                byte[] logAgain = Capture("log-after-standard");
+                scope.Dispose();
+                scope = null;
+                yield return Settle(8);
+                byte[] standardAgain = Capture("standard-return");
+                projector.enabled = false;
+                byte[] floorOnly = Capture("floor-only");
+                int projected = log.Count(x => x == 1 || x == 2);
+                int floor = floorOnly.Count(x => x >= 3);
+                int controlProjection = floorOnly.Count(x => x == 1 || x == 2);
+                int logDifference = log.Where((v, i) => v != logAgain[i]).Count();
+                int standardDifference = standard.Where((v, i) => v != standardAgain[i]).Count();
+                string counts = $"floorOnly={floor}, projectionOnFloorOnly={controlProjection}, logProjected={projected}, " +
+                    $"standardProjected={standard.Count(x => x == 1 || x == 2)}, logDiff={logDifference}, standardDiff={standardDifference}, " +
+                    $"bakeReused={bakeReused}, bakeImports={bakeImports}";
+                File.WriteAllText(Path.Combine(directory, "counts.txt"), counts);
+                TestContext.WriteLine(directory + " " + counts);
+                Assert.That(floor, Is.GreaterThan(MinimumDecalPixels), counts);
+                Assert.That(controlProjection, Is.Zero, counts);
+                Assert.That(projected, Is.GreaterThan(MinimumDecalPixels), counts);
+                Assert.That(standard.Count(x => x == 1 || x == 2), Is.GreaterThan(MinimumDecalPixels), counts);
+                Assert.That(logDifference, Is.Zero, counts);
+                Assert.That(standardDifference, Is.Zero, counts);
+                Assert.That(bakeReused, Is.True, counts);
+            }
+            finally
+            {
+                RadialBakeReuseImportObserver.Stop();
+                scope?.Dispose();
+                RadialGlobalRenderSystem.WarpEnabled = wasEnabled;
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                if (previous.Any(s => s.isLoaded && s.isActive && !string.IsNullOrEmpty(s.path)))
+                    EditorSceneManager.RestoreSceneManagerSetup(previous);
+            }
+        }
 
         /// <param name="managerSwitch">
         /// true: Manager のボタンと同じ API（<see cref="RadialRenderingSwitch.TrySwitch"/> と
@@ -314,7 +411,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>Game View と同じ通常の描画経路で、Camera を一度だけ RenderTexture へ描きます。</summary>
-        private static void RenderCamera(Camera camera, string path)
+        private static Color32[] RenderCamera(Camera camera, string path, bool readColors = false)
         {
             var target = new RenderTexture(960, 540, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             RenderTexture previousTarget = camera.targetTexture;
@@ -329,6 +426,7 @@ namespace Omni.Editor.Manager.Tests
                 texture.ReadPixels(new Rect(0, 0, 960, 540), 0, 0, false);
                 texture.Apply(false, false);
                 File.WriteAllBytes(path, texture.EncodeToPNG());
+                return readColors ? texture.GetPixels32() : null;
             }
             finally
             {

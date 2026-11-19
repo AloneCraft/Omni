@@ -73,23 +73,26 @@ namespace Omni.Verification.Editor
             object disk = g.AddVector4Property("Disk", "_Disk", BlackHoleDisk);
             object ring = g.AddVector4Property("Ring", "_Ring", BlackHoleRing);
             object look = g.AddVector4Property("Look", "_Look", BlackHoleLook);
+            object fixedTime = g.AddFloatProperty("Fixed Time", "_FixedTime", -1f);
 
             object position = g.AddNode("UnityEditor.ShaderGraph.PositionNode", new Vector2(-1100, -300), ("m_Space", "Object"));
             object camera = g.AddNode("UnityEditor.ShaderGraph.CameraNode", new Vector2(-1350, -100));
             object toObject = g.AddNode("UnityEditor.ShaderGraph.TransformNode", new Vector2(-1100, -100),
                 ("conversion", GraphSampleBuilder.Conversion("World", "Object")), ("conversionType", "Position"));
-            object screen = g.AddNode("UnityEditor.ShaderGraph.ScreenPositionNode", new Vector2(-1100, 100), ("screenSpaceType", "Default"));
+            object screen = g.AddNode("UnityEditor.ShaderGraph.ScreenPositionNode", new Vector2(-1100, 100), ("mode", "Default"));
             object depth = g.AddNode("UnityEditor.ShaderGraph.SceneDepthNode", new Vector2(-1100, 250), ("depthSamplingMode", "Raw"));
             object time = g.AddNode("UnityEditor.ShaderGraph.TimeNode", new Vector2(-1100, 400));
             object shapeNode = g.AddPropertyNode(shape, new Vector2(-1100, 550));
             object diskNode = g.AddPropertyNode(disk, new Vector2(-1100, 620));
             object ringNode = g.AddPropertyNode(ring, new Vector2(-1100, 690));
             object lookNode = g.AddPropertyNode(look, new Vector2(-1100, 760));
+            object fixedTimeNode = g.AddPropertyNode(fixedTime, new Vector2(-1100, 830));
             object function = g.AddCustomFunction("OmniGraphBlackHole", BlackHoleHlslPath, new Vector2(-600, 100),
                 new[]
                 {
                     ("PositionOS", "Vector3"), ("CameraOS", "Vector3"), ("ScreenUV", "Vector2"), ("SceneRawDepth", "Float"),
                     ("Time", "Float"), ("Shape", "Vector4"), ("Disk", "Vector4"), ("Ring", "Vector4"), ("Look", "Vector4"),
+                    ("FixedTime", "Float"),
                 },
                 new[] { ("Color", "Vector3"), ("Alpha", "Float") });
 
@@ -103,8 +106,9 @@ namespace Omni.Verification.Editor
             g.Connect(diskNode, 0, function, 6);
             g.Connect(ringNode, 0, function, 7);
             g.Connect(lookNode, 0, function, 8);
-            g.Connect(function, 9, g.Block("SurfaceDescription.BaseColor"), 0);
-            g.Connect(function, 10, g.Block("SurfaceDescription.Alpha"), 0);
+            g.Connect(fixedTimeNode, 0, function, 9);
+            g.Connect(function, 10, g.Block("SurfaceDescription.BaseColor"), 0);
+            g.Connect(function, 11, g.Block("SurfaceDescription.Alpha"), 0);
             g.Write(BlackHoleGraphPath);
             return BlackHoleGraphPath;
         }
@@ -139,7 +143,7 @@ namespace Omni.Verification.Editor
             object camera = g.AddNode("UnityEditor.ShaderGraph.CameraNode", new Vector2(-1350, -100));
             object toObject = g.AddNode("UnityEditor.ShaderGraph.TransformNode", new Vector2(-1100, -100),
                 ("conversion", GraphSampleBuilder.Conversion("World", "Object")), ("conversionType", "Position"));
-            object screen = g.AddNode("UnityEditor.ShaderGraph.ScreenPositionNode", new Vector2(-1100, 100), ("screenSpaceType", "Default"));
+            object screen = g.AddNode("UnityEditor.ShaderGraph.ScreenPositionNode", new Vector2(-1100, 100), ("mode", "Default"));
             object time = g.AddNode("UnityEditor.ShaderGraph.TimeNode", new Vector2(-1100, 250));
             object function = g.AddCustomFunction("OmniGraphNebula", NebulaHlslPath, new Vector2(-600, 100),
                 new[]
@@ -253,7 +257,7 @@ namespace Omni.Verification.Editor
             object torus = g.AddVector4Property("Torus", "_Torus", DepthMarchTorus);
             object look = g.AddVector4Property("Look", "_Look", DepthMarchLook);
 
-            object screen = g.AddNode("UnityEditor.ShaderGraph.ScreenPositionNode", new Vector2(-1100, -200), ("screenSpaceType", "Default"));
+            object screen = g.AddNode("UnityEditor.ShaderGraph.ScreenPositionNode", new Vector2(-1100, -200), ("mode", "Default"));
             object camera = g.AddNode("UnityEditor.ShaderGraph.CameraNode", new Vector2(-1100, 0));
             object time = g.AddNode("UnityEditor.ShaderGraph.TimeNode", new Vector2(-1100, 250));
             object sphereNode = g.AddPropertyNode(sphere, new Vector2(-1100, 400));

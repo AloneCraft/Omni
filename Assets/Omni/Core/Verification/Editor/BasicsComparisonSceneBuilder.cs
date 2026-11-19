@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -17,7 +18,7 @@ using D05 = Omni.Verification.Editor.LongTriangleDepthVerificationSceneBuilder;
 namespace Omni.Verification.Editor
 {
     /// <summary>
-    /// Omni の基礎を、標準の Unity と並べて見せる Scene(Functions/Basics/B01〜B05)を作ります。
+    /// Omni の基礎を、標準の Unity と並べて見せる Scene(Fixtures/Basics/B01〜B05)を作ります。
     /// 設計: Docs/refactoring-designs/20261114-0100-omni-basics-comparison-scenes.md
     /// <para>
     /// 画面を 3 つに分けます。左は標準の Unity(Logical を持たない普通の Transform と、RadialCamera の無い普通の Camera。Layer 30)、
@@ -28,10 +29,36 @@ namespace Omni.Verification.Editor
     /// </summary>
     public static class BasicsComparisonSceneBuilder
     {
-        public const string FolderRelative = RenderingRegressionSceneBuilder.ScenesRelative + "/Basics";
+        public const string FolderRelative = "Verification/Fixtures/Basics";
         public static readonly string GeneratedFolder = RenderingRegressionSceneBuilder.Generated + "/Basics";
+        private static readonly string ExampleMaterials = RenderingRegressionSceneBuilder.Generated + "/BasicExamples";
         public const int StandardLayer = 30, OmniLayer = 31;
         public const string CameraName = "Basics Camera";
+        internal const string PrecisionExampleName = "Precision_FarFromOrigin";
+        internal const string DepthExampleName = "Depth_DistantOverlappingSurfaces";
+        internal const string NearLitExampleName = "Rendering_NearLitParity";
+        internal const string NearAndFarExampleName = "Distance_NearFrameToSun";
+        internal const string FarPickingExampleName = "Precision_SmallTargetsFarFromOrigin";
+        internal const string FarLightingExampleName = "Lighting_PointLightFarFromOrigin";
+        internal const string FarRealtimeLightsExampleName = "Lighting_DistantPointAndSpot";
+        internal const string DistantStarlightExampleName = "Lighting_DistantStarlight";
+        internal const string BakedLightsExampleName = "Lighting_BakedRoom";
+        private const string ReflectionsExampleName = "Lighting_SpecularAndProbeReflections";
+        internal static bool IsBuildingExamples { get; private set; }
+
+        private static readonly (string Example, string Source, Action<Context> Build)[] s_ExampleScenes =
+        {
+            (PrecisionExampleName, "B02_FarFromOrigin", FarFromOrigin),
+            (DepthExampleName, "B03_DepthFighting", DepthFighting),
+            (NearLitExampleName, "B02_FarFromOrigin", context => Room(context, 0)),
+            (NearAndFarExampleName, "B01_NearAndFar", NearAndFar),
+            (FarPickingExampleName, "B04_FarPicking", FarPicking),
+            (FarLightingExampleName, "B05_FarLighting", FarLighting),
+            (FarRealtimeLightsExampleName, "L01_FarRealtimeLights", context => FarRealtimeLights(context, localLights: true, starlight: false)),
+            (DistantStarlightExampleName, "L01_FarRealtimeLights", context => FarRealtimeLights(context, localLights: false, starlight: true)),
+            (BakedLightsExampleName, "L02_BakedLights", BakedLights),
+            (ReflectionsExampleName, "L03_SpecularReflections", SpecularReflections),
+        };
 
         /// <summary>Scene の一覧(名前、見出し、説明)。</summary>
         public static readonly string[] SceneNames =
@@ -44,6 +71,120 @@ namespace Omni.Verification.Editor
 
         /// <summary>全部の Scene を作り直します。</summary>
         public static string BuildAll() => string.Join("\n", SceneNames.Select(Build));
+
+        /// <summary>基礎検証の対象と近距離の対照を、共通の3列表示で生成します。</summary>
+        public static IEnumerator BuildExamples(Action<string> completed, bool bakeLighting = false, string sourceName = null,
+            bool isolatedBake = false)
+        {
+            SceneSetup[] previous = EditorSceneManager.GetSceneManagerSetup();
+            if (IsBuildingExamples || Lightmapping.isRunning || EditorApplication.isPlayingOrWillChangePlaymode ||
+                previous.Any(setup => string.IsNullOrEmpty(setup.path)) ||
+                Enumerable.Range(0, SceneManager.sceneCount).Select(SceneManager.GetSceneAt).Any(scene => scene.isDirty))
+                throw new InvalidOperationException("保存済みのシーンを Edit Mode で開いてから実行してください。");
+
+            SceneAsset cameras = AssetDatabase.LoadAssetAtPath<SceneAsset>(OmniComparisonSceneLoader.SharedCameraPath);
+            if (cameras == null) throw new InvalidOperationException("共通シーン 3Cameras.unity が見つかりません。");
+            D05.EnsureFolder(ExampleMaterials);
+            string trialFolder = null;
+            if (isolatedBake)
+            {
+                if (!bakeLighting || sourceName != "L02_BakedLights")
+                    throw new ArgumentException("一時ベイクでは部屋の照明サンプルを指定してください。", nameof(sourceName));
+                trialFolder = AssetDatabase.GenerateUniqueAssetPath(ExampleMaterials + "/BakedRoomBakeTrial");
+                D05.EnsureFolder(trialFolder);
+            }
+            var outputs = new List<string>();
+            IsBuildingExamples = true;
+            try
+            {
+                foreach (var (example, source, build) in s_ExampleScenes)
+                {
+                    bool baked = example == BakedLightsExampleName || example == ReflectionsExampleName;
+                    if (baked != bakeLighting || (sourceName != null && source != sourceName)) continue;
+                    string path = trialFolder == null ? OmniProductPaths.Combine("Verification/Examples/" + example + ".unity") :
+                        trialFolder + "/" + example + ".unity";
+                    string guid = AssetDatabase.AssetPathToGUID(path);
+                    Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                    // Single で Scene を開き直した後に、保存するシーンのパイプラインを取得します。
+                    string pipelineName = source == "L01_FarRealtimeLights" ? "RealtimeLightingExamples" :
+                        example == ReflectionsExampleName ? "SpecularReflectionExamples" : "BasicExamples";
+                    var pipeline = DistanceComparisonSceneBuilder.CreateComparisonPipeline(
+                        ExampleMaterials, pipelineName, RenderingMode.ForwardPlus);
+                    var context = new Context(source, forExample: true,
+                        exampleShaderName: example switch
+                        {
+                            DepthExampleName => "Universal Render Pipeline/Unlit",
+                            PrecisionExampleName or NearLitExampleName => "Universal Render Pipeline/Lit",
+                            _ => null,
+                        });
+                    build(context);
+                    context.FinishExample(cameras, pipeline, example);
+
+                    if (!EditorSceneManager.SaveScene(scene, path) ||
+                        (!string.IsNullOrEmpty(guid) && AssetDatabase.AssetPathToGUID(path) != guid))
+                        throw new IOException("シーンを同じ GUID で保存できませんでした: " + path);
+                    if (context.BakedLighting) yield return BakeExampleLighting(scene, path, isolatedBake ? null : ExampleMaterials);
+                    outputs.Add(path);
+                }
+                AssetDatabase.SaveAssets();
+            }
+            finally
+            {
+                IsBuildingExamples = false;
+                if (previous.Length > 0) EditorSceneManager.RestoreSceneManagerSetup(previous);
+            }
+            completed(string.Join("\n", outputs));
+        }
+
+        private static IEnumerator BakeExampleLighting(Scene scene, string scenePath, string generated)
+        {
+            string unityBakeFolder = scenePath.Substring(0, scenePath.Length - ".unity".Length);
+            string output = generated == null ? null : $"{generated}/{Path.GetFileNameWithoutExtension(scenePath)}";
+            if (output != null && AssetDatabase.IsValidFolder(output)) MoveBakeFolder(output, unityBakeFolder);
+            bool baked = false;
+            void OnBakeCompleted() => baked = true;
+            Lightmapping.bakeCompleted += OnBakeCompleted;
+            try
+            {
+                // シーンを保存した更新を終えてから、照明の入力を取り込みます。
+                yield return null;
+                if (!scene.isLoaded || scene != SceneManager.GetActiveScene() || Lightmapping.isRunning || !Lightmapping.BakeAsync())
+                    throw new IOException("照明のベイクを開始できませんでした: " + scenePath);
+                do { yield return null; } while (Lightmapping.isRunning);
+                if (!baked || !scene.isLoaded || Lightmapping.GetLightingDataAssetForScene(scene) == null ||
+                    !EditorSceneManager.SaveScene(scene, scenePath))
+                    throw new IOException("照明をベイクして保存できませんでした: " + scenePath);
+            }
+            finally
+            {
+                Lightmapping.bakeCompleted -= OnBakeCompleted;
+                if (output != null && AssetDatabase.IsValidFolder(unityBakeFolder)) MoveBakeFolder(unityBakeFolder, output);
+            }
+        }
+
+        /// <summary>比較シーンの照明をベイクし、生成した資産を Examples の外へ移します。</summary>
+        internal static void BakeComparisonLighting(Scene scene, string scenePath, string generated)
+        {
+            string unityBakeFolder = scenePath.Substring(0, scenePath.Length - ".unity".Length);
+            string output = $"{generated}/{Path.GetFileNameWithoutExtension(scenePath)}";
+            if (AssetDatabase.IsValidFolder(output)) MoveBakeFolder(output, unityBakeFolder);
+            try
+            {
+                if (!Lightmapping.Bake() || !EditorSceneManager.SaveScene(scene, scenePath))
+                    throw new IOException("照明をベイクして保存できませんでした: " + scenePath);
+            }
+            finally
+            {
+                // Unity はシーンと同名のフォルダにベイクします。GUID を保って生成物用フォルダに戻します。
+                if (AssetDatabase.IsValidFolder(unityBakeFolder)) MoveBakeFolder(unityBakeFolder, output);
+            }
+        }
+
+        private static void MoveBakeFolder(string source, string destination)
+        {
+            string error = AssetDatabase.MoveAsset(source, destination);
+            if (!string.IsNullOrEmpty(error)) throw new IOException(error);
+        }
 
         /// <summary>1 つの Scene を作り直して保存します。開いていた Scene の構成は元へ戻します。</summary>
         public static string Build(string name)
@@ -132,7 +273,17 @@ namespace Omni.Verification.Editor
 
         private static void FarFromOrigin(Context c)
         {
-            c.Frame(1e7, 0, 0);
+            Room(c, 1e7);
+            c.Notes(
+                ("標準の Unity: 原点から 1,000 万 m の部屋。float の位置の刻みは約 1 m なので、机・コップ・本の頂点が 1 m 刻みに丸まる",
+                 "Standard Unity: a room 10 million m from the origin. Float positions step by about 1 m, so the desk, cup and book snap to 1 m"),
+                ("Omni: 同じ部屋を Logical の位置で描く。原点から遠くても、原点の近くと同じ形",
+                 "Omni: the same room with Logical positions. It looks the same as near the origin"));
+        }
+
+        private static void Room(Context c, double originX)
+        {
+            c.Frame(originX, 0, 0);
             Material desk = c.Material("Desk", new Color(0.55f, 0.4f, 0.25f, 1f));
             Material cup = c.Material("Cup", new Color(0.2f, 0.45f, 0.85f, 1f));
             Material book = c.Material("Book", new Color(0.8f, 0.2f, 0.2f, 1f));
@@ -141,11 +292,6 @@ namespace Omni.Verification.Editor
             c.Box("Desk", desk, 0, 0.75, 2, new Vector3(1.2f, 0.05f, 0.6f));
             c.Box("Cup", cup, -0.3, 0.83, 1.9, new Vector3(0.08f, 0.1f, 0.08f));
             c.Box("Book", book, 0.25, 0.79, 2.05, new Vector3(0.2f, 0.03f, 0.28f));
-            c.Notes(
-                ("標準の Unity: 原点から 1,000 万 m の部屋。float の位置の刻みは約 1 m なので、机・コップ・本の頂点が 1 m 刻みに丸まる",
-                 "Standard Unity: a room 10 million m from the origin. Float positions step by about 1 m, so the desk, cup and book snap to 1 m"),
-                ("Omni: 同じ部屋を Logical の位置で描く。原点から遠くても、原点の近くと同じ形",
-                 "Omni: the same room with Logical positions. It looks the same as near the origin"));
         }
 
         private static void DepthFighting(Context c)
@@ -201,19 +347,27 @@ namespace Omni.Verification.Editor
         /// L01: とても大きく、とても遠いリアルタイムの光(Point・Spot・Directional)。3 km 先の壁を照らす点光源、20 km 先の壁を照らす
         /// スポット、1.5×10¹¹ m 先(太陽と地球の距離)の「恒星」の点光源。Directional は弱くして、遠い光の効き目を見やすくする。
         /// </summary>
-        private static void FarRealtimeLights(Context c)
+        private static void FarRealtimeLights(Context c) => FarRealtimeLights(c, localLights: true, starlight: true);
+
+        private static void FarRealtimeLights(Context c, bool localLights, bool starlight)
         {
             c.Frame(0, 0, 0);
             c.SunIntensity = 0.12f;
             c.CameraHeight = 300;
             Material ground = c.Material("Ground", new Color(0.55f, 0.55f, 0.57f, 1f));
             Material wall = c.Material("Wall", new Color(0.85f, 0.85f, 0.85f, 1f));
-            c.Box("Ground", ground, 0, -0.01, 15000, new Vector3(40000f, 0.02f, 32000f));
+            // 両面材質の薄い箱では遠方で表裏の深度が近づき、標準列の床に裏面の照明が混ざります。
+            if (c.IsExample) c.Plane("Ground", ground, 0, 0, 15000, 40000f, 32000f);
+            else c.Box("Ground", ground, 0, -0.01, 15000, new Vector3(40000f, 0.02f, 32000f));
             c.Box("Wall 3 km", wall, -450, 400, 3000, new Vector3(800f, 800f, 1f));
             c.Box("Wall 20 km", wall, 2500, 2500, 20000, new Vector3(4800f, 5000f, 1f));
-            c.AddLight("Point 3 km", LightType.Point, -450, 150, 2700, Vector3.zero, 1200f, 3e5f, new Color(1f, 0.55f, 0.25f, 1f));
-            c.AddLight("Spot 20 km", LightType.Spot, 2500, 2500, 17000, Vector3.zero, 4500f, 2.7e7f, new Color(0.3f, 0.7f, 1f, 1f), spotAngle: 70f);
-            c.AddLight("Star 1.5e11 m", LightType.Point, 2e10, 8e10, -1.2e11, Vector3.zero, 3e11f, 3.2e22f, new Color(1f, 0.95f, 0.8f, 1f));
+            if (localLights)
+            {
+                c.AddLight("Point 3 km", LightType.Point, -450, 150, 2700, Vector3.zero, 1200f, 3e5f, new Color(1f, 0.55f, 0.25f, 1f));
+                c.AddLight("Spot 20 km", LightType.Spot, 2500, 2500, 17000, Vector3.zero, 4500f, 2.7e7f, new Color(0.3f, 0.7f, 1f, 1f), spotAngle: 70f);
+            }
+            if (starlight)
+                c.AddLight("Star 1.5e11 m", LightType.Point, 2e10, 8e10, -1.2e11, Vector3.zero, 3e11f, 3.2e22f, new Color(1f, 0.95f, 0.8f, 1f));
             c.Notes(
                 ("標準の Unity: far 1000 m より遠い壁は描かれず、far より遠い光も捨てられる",
                  "Standard Unity: walls beyond the 1000 m far plane are not drawn, and lights beyond it are dropped"),
@@ -227,7 +381,10 @@ namespace Omni.Verification.Editor
         /// </summary>
         private static void BakedLights(Context c)
         {
-            c.OmniOffsetX = 1000;
+            c.ShareBakedLighting = c.IsExample;
+            c.OmniOffsetX = c.IsExample ? 0 : 1000;
+            // URP の方向光の影はカメラの投影とワールド位置を揃えて比較します。
+            if (c.IsExample) c.StandardFar = DistanceComparisonPresentation.LogarithmicCameraFar;
             c.Frame(0, 0, 0);
             c.StaticObjects = true;
             c.BakedLighting = true;
@@ -250,7 +407,7 @@ namespace Omni.Verification.Editor
             c.Box("Red box", red, -1.8, 0.6, 6.5, new Vector3(1.2f, 1.2f, 1.2f));
             c.Sphere("Static sphere", ball, 1.8, 0.6, 6.5, 0.6);
             c.StaticObjects = false;
-            c.Sphere("Moving sphere (Light Probes)", ball, 0, 0.4, 4, 0.4);
+            c.Sphere("Moving sphere (Light Probes)", ball, 0, 0.4, 4, 0.4, shareProbeAnchor: c.IsExample);
             c.StaticObjects = true;
             c.LightProbes(new Vector3(-4.5f, 0.3f, 1f), new Vector3(4.5f, 3.5f, 10f), new Vector3Int(4, 3, 5));
             c.AddLight("Baked Point", LightType.Point, -3, 2.2, 8.5, Vector3.zero, 6f, 4f, new Color(1f, 0.6f, 0.3f, 1f), LightmapBakeType.Mixed);
@@ -269,10 +426,10 @@ namespace Omni.Verification.Editor
         /// </summary>
         private static void SpecularReflections(Context c)
         {
-            c.OmniOffsetX = 1000;
+            c.OmniOffsetX = c.IsExample ? 0 : 1000;
             c.Frame(0, 0, 0);
-            c.StaticObjects = true;
-            c.BakedLighting = true;
+            c.StaticObjects = !c.IsExample;
+            c.BakedLighting = !c.IsExample;
             c.CameraZ = -4;
             c.CameraHeight = 2.4;
             c.CameraPitch = 10f;
@@ -316,6 +473,9 @@ namespace Omni.Verification.Editor
         private sealed class Context
         {
             private readonly string m_Name;
+            private readonly string m_ExampleShaderName;
+            private readonly List<OmniComparisonSample.BakedLightingPair> m_SharedBakedLighting = new();
+            private readonly bool m_ForExample;
             private GameObject m_Root;
             private Transform m_Standard;
             private LogicalTransform m_Omni;
@@ -334,11 +494,18 @@ namespace Omni.Verification.Editor
             public bool StaticObjects;
             /// <summary>保存の前に Lightmap・Light Probe・Reflection Probe を焼くか。</summary>
             public bool BakedLighting;
+            public bool ShareBakedLighting;
             public MixedLightingMode MixedMode = MixedLightingMode.IndirectOnly;
+            public bool IsExample => m_ForExample;
             /// <summary>正解の見本の列に足す説明(日本語・英語)。</summary>
             public (string Japanese, string English) ReferenceDetail;
 
-            public Context(string name) => m_Name = name;
+            public Context(string name, bool forExample = false, string exampleShaderName = null)
+            {
+                m_Name = name;
+                m_ForExample = forExample;
+                m_ExampleShaderName = exampleShaderName;
+            }
 
             public void Frame(double x, double y, double z)
             {
@@ -358,6 +525,28 @@ namespace Omni.Verification.Editor
 
             public Material Material(string name, Color color, float smoothness = 0.5f, float metallic = 0f, bool emissive = false)
             {
+                string assetName = m_Name + "_" + name;
+                string path = GeneratedFolder + "/" + assetName + ".mat";
+                if (m_ForExample && m_ExampleShaderName == null)
+                    return AssetDatabase.LoadAssetAtPath<Material>(path) ??
+                        throw new IOException("基礎比較の材質が見つかりません: " + path);
+
+                if (m_ExampleShaderName != null)
+                {
+                    // 比較用材質は元の色を引き継ぎ、開発用シーンの材質とは別に保存します。
+                    Material source = AssetDatabase.LoadAssetAtPath<Material>(path) ??
+                        throw new IOException("基礎比較の材質が見つかりません: " + path);
+                    Shader shader = Shader.Find(m_ExampleShaderName);
+                    if (shader == null) throw new InvalidOperationException("比較用シェーダーが見つかりません: " + m_ExampleShaderName);
+                    Material example = D05.SaveMaterial(ExampleMaterials, assetName, shader, source.GetColor("_BaseColor"), null, Vector2.one);
+                    if (example.HasProperty("_EnvironmentReflections"))
+                    {
+                        // 現在の CPU 見本は反射プローブを再現しないため、この比較では直接光と環境光を比較します。
+                        example.SetFloat("_EnvironmentReflections", 0f);
+                        example.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+                    }
+                    return example;
+                }
                 Material material = D05.SaveMaterial(GeneratedFolder, m_Name + "_" + name, Shader.Find("Universal Render Pipeline/Lit"), color, null, Vector2.one);
                 material.SetFloat("_Smoothness", smoothness);
                 material.SetFloat("_Metallic", metallic);
@@ -374,10 +563,27 @@ namespace Omni.Verification.Editor
             public void Box(string name, Material material, double x, double y, double z, Vector3 scale) =>
                 Pair(name, Resources.GetBuiltinResource<Mesh>("Cube.fbx"), material, x, y, z, scale);
 
-            public void Sphere(string name, Material material, double x, double y, double z, double radius) =>
-                Pair(name, Resources.GetBuiltinResource<Mesh>("New-Sphere.fbx"), material, x, y, z, Vector3.one * (float)(radius * 2));
+            public void Plane(string name, Material material, double x, double y, double z, float width, float length)
+            {
+                GameObject template = GameObject.CreatePrimitive(PrimitiveType.Plane);
+                try
+                {
+                    Mesh mesh = template.GetComponent<MeshFilter>().sharedMesh;
+                    Vector3 size = mesh.bounds.size;
+                    Pair(name, mesh, material, x, y, z, new Vector3(width / size.x, 1f, length / size.z));
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(template);
+                }
+            }
 
-            private void Pair(string name, Mesh mesh, Material material, double x, double y, double z, Vector3 scale)
+            public void Sphere(string name, Material material, double x, double y, double z, double radius, bool shareProbeAnchor = false) =>
+                Pair(name, Resources.GetBuiltinResource<Mesh>("New-Sphere.fbx"), material, x, y, z,
+                    Vector3.one * (float)(radius * 2), shareProbeAnchor);
+
+            private void Pair(string name, Mesh mesh, Material material, double x, double y, double z, Vector3 scale,
+                bool shareProbeAnchor = false)
             {
                 var standard = new GameObject(name + " (Standard)");
                 standard.layer = StandardLayer;
@@ -385,7 +591,8 @@ namespace Omni.Verification.Editor
                 standard.transform.localPosition = new Vector3((float)x, (float)y, (float)z);
                 standard.transform.localScale = scale;
                 standard.AddComponent<MeshFilter>().sharedMesh = mesh;
-                standard.AddComponent<MeshRenderer>().sharedMaterial = material;
+                MeshRenderer standardRenderer = standard.AddComponent<MeshRenderer>();
+                standardRenderer.sharedMaterial = material;
                 if (StaticObjects) GameObjectUtility.SetStaticEditorFlags(standard, StaticEditorFlags.ContributeGI | StaticEditorFlags.ReflectionProbeStatic);
 
                 LogicalTransform omni = D05.CreateLogical(m_Omni.transform, name + " (Omni)");
@@ -394,8 +601,23 @@ namespace Omni.Verification.Editor
                 omni.LocalScale = V(scale.x, scale.y, scale.z);
                 omni.SyncUnityTransform();
                 omni.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
-                omni.gameObject.AddComponent<MeshRenderer>().sharedMaterial = material;
-                if (StaticObjects) GameObjectUtility.SetStaticEditorFlags(omni.gameObject, StaticEditorFlags.ContributeGI | StaticEditorFlags.ReflectionProbeStatic);
+                MeshRenderer logarithmicRenderer = omni.gameObject.AddComponent<MeshRenderer>();
+                logarithmicRenderer.sharedMaterial = material;
+                // 2列の球が、同じベイク位置の間接光を補間するようにします。
+                if (shareProbeAnchor) logarithmicRenderer.probeAnchor = standard.transform;
+                if (m_ForExample)
+                {
+                    // 距離サンプルと同じ経路で、両 GPU 列の MeshRenderer の描画を比較します。
+                    standard.AddComponent<Omni.BatchRendering.RadialSceneBatchRendererExclusion>();
+                    omni.gameObject.AddComponent<Omni.BatchRendering.RadialSceneBatchRendererExclusion>();
+                }
+                if (StaticObjects)
+                {
+                    if (ShareBakedLighting)
+                        m_SharedBakedLighting.Add(new OmniComparisonSample.BakedLightingPair(standardRenderer, logarithmicRenderer));
+                    else
+                        GameObjectUtility.SetStaticEditorFlags(omni.gameObject, StaticEditorFlags.ContributeGI | StaticEditorFlags.ReflectionProbeStatic);
+                }
             }
 
             public void PointLight(string name, double x, double y, double z, float range, float intensity, Color color)
@@ -419,7 +641,8 @@ namespace Omni.Verification.Editor
                 LightmapBakeType mode = LightmapBakeType.Realtime, float spotAngle = 60f, Vector2 areaSize = default,
                 LightShadows shadows = LightShadows.Soft)
             {
-                foreach (Transform parent in new[] { m_Standard, m_Omni.transform })
+                // 共通のライトは CPU も位置を読めるように対数側のルートに置きます。
+                foreach (Transform parent in ShareBakedLighting ? new[] { m_Omni.transform } : new[] { m_Standard, m_Omni.transform })
                 {
                     var owner = new GameObject(name);
                     owner.transform.SetParent(parent, false);
@@ -435,8 +658,18 @@ namespace Omni.Verification.Editor
                     light.lightmapBakeType = mode;
                     // 影を出す(焼く光は Lightmap に影を焼き、リアルタイムの光はシャドウマップで描く)。
                     light.shadows = shadows;
+                    if (m_ForExample && (type == LightType.Point || type == LightType.Spot))
+                    {
+                        // 2 列の点光源とスポットのシャドウマップが同じアトラスに収まる解像度を設定します。
+                        var additional = owner.AddComponent<UniversalAdditionalLightData>();
+                        using var settings = new SerializedObject(additional);
+                        settings.FindProperty("m_AdditionalLightsShadowResolutionTier").intValue =
+                            UniversalAdditionalLightData.AdditionalLightsShadowResolutionTierMedium;
+                        settings.ApplyModifiedPropertiesWithoutUndo();
+                    }
                     if (type == LightType.Rectangle) light.areaSize = areaSize == default ? Vector2.one : areaSize;
-                    light.cullingMask = 1 << (parent == m_Standard ? StandardLayer : OmniLayer);
+                    light.cullingMask = ShareBakedLighting ? (1 << StandardLayer) | (1 << OmniLayer) :
+                        1 << (parent == m_Standard ? StandardLayer : OmniLayer);
                 }
             }
 
@@ -451,7 +684,7 @@ namespace Omni.Verification.Editor
                     Vector3 t = new Vector3(count.x > 1 ? ix / (count.x - 1f) : 0.5f, count.y > 1 ? iy / (count.y - 1f) : 0.5f, count.z > 1 ? iz / (count.z - 1f) : 0.5f);
                     positions.Add(Vector3.Scale(max - min, t) + min);
                 }
-                foreach (Transform parent in new[] { m_Standard, m_Omni.transform })
+                foreach (Transform parent in ShareBakedLighting ? new[] { m_Standard } : new[] { m_Standard, m_Omni.transform })
                 {
                     var owner = new GameObject("Light Probes");
                     owner.transform.SetParent(parent, false);
@@ -473,6 +706,7 @@ namespace Omni.Verification.Editor
                     probe.boxProjection = true;
                     probe.resolution = 256;
                     probe.cullingMask = 1 << (parent == m_Standard ? StandardLayer : OmniLayer);
+                    if (m_ForExample) owner.layer = parent == m_Standard ? StandardLayer : OmniLayer;
                 }
             }
 
@@ -482,30 +716,108 @@ namespace Omni.Verification.Editor
                 m_OmniNote = omni;
             }
 
-            public void Finish()
+            public void FinishExample(SceneAsset cameras, RenderPipelineAsset pipeline, string example)
             {
+                bool room = example == PrecisionExampleName || example == NearLitExampleName;
+                bool closeUp = example == NearLitExampleName;
+                bool depth = example == DepthExampleName;
                 if (BakedLighting)
                 {
-                    string settingsPath = GeneratedFolder + "/" + m_Name + "_LightingSettings.lighting";
-                    LightingSettings settings = AssetDatabase.LoadAssetAtPath<LightingSettings>(settingsPath);
-                    if (settings == null)
-                    {
-                        settings = new LightingSettings { name = m_Name + " Lighting Settings" };
-                        AssetDatabase.CreateAsset(settings, settingsPath);
-                    }
-                    settings.bakedGI = true;
-                    settings.realtimeGI = false;
-                    settings.lightmapper = LightingSettings.Lightmapper.ProgressiveCPU;
-                    settings.lightmapResolution = 16f;
-                    settings.lightmapPadding = 4;
-                    settings.directSampleCount = 32;
-                    settings.indirectSampleCount = 128;
-                    settings.environmentSampleCount = 64;
-                    settings.maxBounces = 2;
-                    settings.mixedBakeMode = MixedMode;
-                    EditorUtility.SetDirty(settings);
-                    Lightmapping.lightingSettings = settings;
+                    // この部屋の従来のベイクは Progressive GPU で生成しています。
+                    var lightmapper = example == BakedLightsExampleName ? LightingSettings.Lightmapper.ProgressiveGPU :
+                        LightingSettings.Lightmapper.UnityComputeGPU;
+                    SetupLightingBake(ExampleMaterials, lightmapper);
                 }
+                if (!depth) AddSun();
+                RenderSettings.reflectionIntensity = example == ReflectionsExampleName ? 1 : 0;
+                m_Standard.gameObject.AddComponent<RadialComparisonColumn>().Configure(RadialComparisonColumn.ColumnKind.Urp);
+                m_Omni.gameObject.AddComponent<RadialComparisonColumn>().Configure(RadialComparisonColumn.ColumnKind.RadialLog);
+                var owner = new GameObject("Comparison Sample", typeof(LogicalTransform));
+                LogicalTransform viewpoint = D05.CreateLogical(owner.transform, "Initial Viewpoint");
+                viewpoint.LocalPosition = closeUp ? V(-0.5, 1.2, 0.85) : V(0, CameraHeight, CameraZ);
+                // 近距離では机の上面と、斜めの光で暗くなる小物の側面を見せます。
+                Quaternion orientation = closeUp ? Quaternion.LookRotation(new Vector3(0.5f, -0.43f, 1.15f)) :
+                    Quaternion.Euler(room ? 25f : CameraPitch, 0f, 0f);
+                if (!L.Quaternion.TryFromFloat4(orientation.x, orientation.y, orientation.z, orientation.w, out L.Quaternion rotation))
+                    throw new InvalidOperationException("初期視点の向きを Logical に変換できません。");
+                viewpoint.LocalRotation = rotation;
+                viewpoint.SyncUnityTransform();
+
+                var sample = owner.AddComponent<OmniComparisonSample>();
+                (string English, string Japanese) title = example switch
+                {
+                    NearLitExampleName => ("Does logarithmic rendering look the same at ordinary distances?", "近くの物は、対数でも同じ形と色に見える？"),
+                    PrecisionExampleName => ("Do small objects keep their shape far from the origin?", "原点から遠くても、小物の形は保たれる？"),
+                    DepthExampleName => ("Which of two distant surfaces is in front?", "遠くで重なった面は、どちらが手前に見える？"),
+                    NearAndFarExampleName => ("A window frame, the Moon and the Sun", "窓枠、月、太陽を同じカメラで見る"),
+                    FarPickingExampleName => ("Small targets far from the origin", "原点から遠い場所にある小さな箱"),
+                    FarLightingExampleName => ("A point light far from the origin", "原点から遠い場所の点光源"),
+                    DistantStarlightExampleName => ("Can a distant star light the walls?", "遠方の恒星の光は壁に届く？"),
+                    BakedLightsExampleName => ("Baked lighting", "ベイクした光と影"),
+                    ReflectionsExampleName => ("Highlights and probe reflections", "ハイライトと反射プローブ"),
+                    _ => ("Point and spot lights at distance", "数 km 先の点光源とスポットライト"),
+                };
+                (string English, string Japanese) detail = example switch
+                {
+                    NearLitExampleName => ("Desk about 1.3 m away. The GPU views share the same materials and light.", "机は約1.3 m先。標準と対数は同じ材質と光源を使用。"),
+                    PrecisionExampleName => ("The room is 10,000,000 m from the origin.", "部屋は原点から1,000万 m。"),
+                    DepthExampleName => ("Left: 1 km, 20 cm apart. Right: 100 km, 20 m apart.", "左の板は1 km先・間隔20 cm。右の板は100 km先・間隔20 m。"),
+                    NearAndFarExampleName => ("Window frame: 2 cm. Sun: 149.6 million km.", "窓枠は2 cm先、太陽は1億4,960万 km先。"),
+                    FarPickingExampleName => ("The boxes are 10 cm and 40 cm across, at an origin offset of one billion metres.", "原点から10億 m。箱の一辺は10 cmと40 cm。"),
+                    FarLightingExampleName => ("The viewpoint is 320 million metres from the origin. CPU shows the reference geometry.", "原点から3億2,000万 m。CPUは形状の見本。"),
+                    DistantStarlightExampleName => ("The star is about 146 million km away, beyond the 100 km camera range.", "恒星は約1億4,600万 km先。カメラの Far は100 km。"),
+                    BakedLightsExampleName => ("Both GPU views use the same lightmaps and probes. The CPU uses these data with its own shadow calculation.",
+                        "標準と対数は同じライトマップとプローブを使用。CPU はベイク済み照明を読み、影を別に計算。"),
+                    ReflectionsExampleName => ("All three columns use the same baked reflection cubemap.", "3列とも同じベイク済みキューブマップから反射色を計算。"),
+                    _ => ("Walls at 3 km and 20 km. The two lights are inside the camera range.", "壁は3 km・20 km先。2灯はカメラの描画範囲内。"),
+                };
+                (string English, string Japanese) guide = example switch
+                {
+                    PrecisionExampleName or NearLitExampleName => ("Compare the shapes and shading of the desk, cup and book.", "机・コップ・本の形と光の当たり方を見比べてください。"),
+                    DepthExampleName => ("Check whether blue shows through the front red surfaces.", "手前の赤い面に奥の青が出るか見てください。"),
+                    NearAndFarExampleName => ("Look for the window frame, the paper, and both bodies in the sky.", "窓枠と机の紙、空の月と太陽が同時に見えるか確かめてください。"),
+                    FarPickingExampleName => ("Look for both boxes. In Scene View, click a box to select it.", "大小の箱の輪郭を見比べ、Scene Viewで箱を選んでください。"),
+                    FarLightingExampleName => ("Compare the shape of the blue box and the pool of light on the floor.", "青い箱の輪郭と、床に落ちる点光源の明かりを見比べてください。"),
+                    DistantStarlightExampleName => ("Check which columns show the warm starlight on the walls and ground.", "壁と地面に届く暖色の恒星光が、どの列で見えるか確かめてください。"),
+                    BakedLightsExampleName => ("Compare the shadows and the lighting on the spheres and room surfaces.", "球と部屋の面に焼き込まれた光や影を見比べてください。"),
+                    ReflectionsExampleName => ("Compare the sharp reflections on the metal spheres and their change with smoothness.", "金属球の映り込みと、なめらかさによる違いを見比べてください。"),
+                    _ => ("Compare the warm light on the left wall and the blue light on the right wall.", "左の壁に当たる暖色の点光源と、右の壁に当たる青いスポットライトを見比べてください。"),
+                };
+                sample.Configure(m_Standard, m_Omni.transform, viewpoint,
+                    new[] { new OmniComparisonSample.SharedScene(cameras) },
+                    title.English, title.Japanese,
+                    guide.English, guide.Japanese,
+                    detail.English, detail.Japanese);
+                if (m_SharedBakedLighting.Count > 0) sample.ConfigureBakedLighting(m_SharedBakedLighting.ToArray());
+                bool distantLighting = example == FarRealtimeLightsExampleName || example == DistantStarlightExampleName;
+                float far = distantLighting ? 100000f : StandardFar;
+                // この視点から見える床や壁は数百 m 以上離れています。Near を被写体に合わせ、
+                // 24 ビットでも遠方の床の表裏を区別できる深度精度を確保します。
+                L.ScalarField near = distantLighting ? S(100f) : L.ScalarField.FromString(OmniNear);
+                sample.ConfigureRendering(closeUp ? 52f : 60f, near, S(far),
+                    pipeline, SunShadows || distantLighting);
+                if (example == BakedLightsExampleName) sample.RequireMatchingGpuImages();
+                if (example == ReflectionsExampleName)
+                {
+                    LightingComparisonExampleBuilder.EnableReflectionProbeOptions((UniversalRenderPipelineAsset)pipeline);
+                    var template = m_Standard.GetComponentInChildren<ReflectionProbe>();
+                    var duplicate = m_Omni.GetComponentInChildren<ReflectionProbe>();
+                    UnityEngine.Object.DestroyImmediate(duplicate.gameObject);
+                    ReflectionProbe shared = LightingComparisonExampleBuilder.BakeSharedReflection(template, pipeline,
+                        $"{ExampleMaterials}/{ReflectionsExampleName}_Shared.exr");
+                    UnityEngine.Object.DestroyImmediate(template.gameObject);
+                    sample.ConfigureReferenceProbes(new[] { shared });
+                    sample.RequireMatchingGpuImages();
+                }
+                if (depth)
+                {
+                    // 1 km 以上離れた被写体の比較なので、対数列の倍率を下げて 24 bit の深度で 20 m の差を分離します。
+                    sample.ConfigureRadialRange(S(30f), RadialCamera.DefaultFarClip);
+                }
+            }
+
+            private void AddSun()
+            {
                 var sun = new GameObject("Directional Light");
                 sun.transform.SetParent(m_Root.transform, false);
                 sun.transform.rotation = Quaternion.Euler(40f, -35f, 0f);
@@ -514,6 +826,12 @@ namespace Omni.Verification.Editor
                 light.intensity = SunIntensity;
                 light.lightmapBakeType = SunMode;
                 light.shadows = SunShadows ? LightShadows.Hard : LightShadows.None;
+            }
+
+            public void Finish()
+            {
+                if (BakedLighting) SetupLightingBake(GeneratedFolder, LightingSettings.Lightmapper.ProgressiveCPU);
+                AddSun();
 
                 Camera omni = D05.CreateCamera(m_Omni.transform, CameraName, new Rect(1f / 3f, 0f, 1f / 3f, 1f), true);
                 omni.cullingMask = 1 << OmniLayer;
@@ -569,6 +887,29 @@ namespace Omni.Verification.Editor
                 controls.ConfigureRadialOffNote(
                     "中の列は、対数描画を OFF にすると、原点から遠い物(安全域 1 万 m の外)を描きません。対数描画を ON に戻してください。",
                     "With logarithmic rendering off, the middle column does not draw objects beyond the 10,000 m safe range. Turn logarithmic rendering back on.");
+            }
+
+            private void SetupLightingBake(string folder, LightingSettings.Lightmapper lightmapper)
+            {
+                string path = folder + "/" + m_Name + "_LightingSettings.lighting";
+                LightingSettings settings = AssetDatabase.LoadAssetAtPath<LightingSettings>(path);
+                if (settings == null)
+                {
+                    settings = new LightingSettings { name = m_Name + " Lighting Settings" };
+                    AssetDatabase.CreateAsset(settings, path);
+                }
+                settings.bakedGI = true;
+                settings.realtimeGI = false;
+                settings.lightmapper = lightmapper;
+                settings.lightmapResolution = 16f;
+                settings.lightmapPadding = 4;
+                settings.directSampleCount = 32;
+                settings.indirectSampleCount = 128;
+                settings.environmentSampleCount = 64;
+                settings.maxBounces = 2;
+                settings.mixedBakeMode = MixedMode;
+                EditorUtility.SetDirty(settings);
+                Lightmapping.lightingSettings = settings;
             }
 
             private Transform StandardAnchor(Vector3 local)

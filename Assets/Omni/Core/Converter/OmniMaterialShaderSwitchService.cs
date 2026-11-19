@@ -24,6 +24,7 @@ namespace Omni.Converter{
             ProjectAssets,
         }
         private static OmniMaterialShaderMappingStore s_StoreOverrideForTests;
+        private static UniversalRenderPipelineAsset s_LoadedScenePipelineForTests;
         private static bool s_IgnoreProjectDirtySceneGuardForTests;
         public sealed class PlanItem{
             public Material Material;
@@ -96,14 +97,12 @@ namespace Omni.Converter{
         /// ロード済みSceneを対象に、必要なユーザーShader生成まで行って適用可能な計画を返します。
         /// 同梱Shaderは生成器へ渡しません。
         /// </summary>
-        public static Plan PrepareLoadedScenes(){
-            var materials=new HashSet<Material>();
-            var usageCount=new Dictionary<Material,int>();
-            CollectLoadedSceneMaterials(materials,usageCount);
-            Plan plan=Analyze(materials,usageCount,true);
-            AddLoadedSceneScopeDetails(plan,materials);
-            return plan;
-        }
+        public static Plan PrepareLoadedScenes()=>
+            BuildLoadedScenePlan(allowUserGeneration:true,includeProjectUsagesOnSuccess:true);
+
+        /// <summary>切替準備が止まった場合にだけ、プロジェクトの参照元を調べます。</summary>
+        internal static Plan PrepareLoadedScenesForSwitch()=>
+            BuildLoadedScenePlan(allowUserGeneration:true,includeProjectUsagesOnSuccess:false);
 
         /// <summary>ロード済みSceneの切替対象Materialを重複なく返します（解析や変更はしません）。</summary>
         public static HashSet<Material> CollectLoadedSceneMaterials(){
@@ -113,12 +112,19 @@ namespace Omni.Converter{
         }
 
         /// <summary>ロード済みSceneの永続Materialを重複なく収集し、変更せずに解析します。</summary>
-        public static Plan AnalyzeLoadedScenes(){
+        public static Plan AnalyzeLoadedScenes()=>
+            BuildLoadedScenePlan(allowUserGeneration:false,includeProjectUsagesOnSuccess:true);
+
+        /// <summary>確認画面では、適用可能な計画の件数は既存の材質解析から得ます。</summary>
+        internal static Plan AnalyzeLoadedScenesForReview()=>
+            BuildLoadedScenePlan(allowUserGeneration:false,includeProjectUsagesOnSuccess:false);
+
+        private static Plan BuildLoadedScenePlan(bool allowUserGeneration,bool includeProjectUsagesOnSuccess){
             var materials=new HashSet<Material>();
             var usageCount=new Dictionary<Material,int>();
             CollectLoadedSceneMaterials(materials,usageCount);
-            Plan plan=Analyze(materials,usageCount,false);
-            AddLoadedSceneScopeDetails(plan,materials);
+            Plan plan=Analyze(materials,usageCount,allowUserGeneration);
+            AddLoadedSceneScopeDetails(plan,materials,includeProjectUsagesOnSuccess||!plan.IsApplicable);
             return plan;
         }
 
@@ -1456,7 +1462,10 @@ namespace Omni.Converter{
                 AddMaterial(material,materials,usageCount);
             }
 
-            var pipeline=GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            var pipeline=s_LoadedScenePipelineForTests;
+            if(pipeline==null){
+                pipeline=GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            }
             foreach(Material material in CollectRenderObjectsOverrideMaterials(pipeline)){
                 AddMaterial(material,materials,usageCount);
             }
@@ -1521,11 +1530,19 @@ namespace Omni.Converter{
             return result;
         }
 
-        private static void AddLoadedSceneScopeDetails(Plan plan,HashSet<Material> materials){
+        private static void AddLoadedSceneScopeDetails(
+            Plan plan,HashSet<Material> materials,bool includeProjectUsages){
+            const string projectUsageScope="Project Scene and Prefab dependencies";
             plan.InvestigatedScopes.Add("Loaded Scenes (active and inactive objects)");
             AddLoadedSceneUsages(plan,materials);
-            AddProjectAssetUsages(plan,materials);
-            plan.InvestigatedScopes.Add("Project Scene and Prefab dependencies");
+            if(includeProjectUsages){
+                using(OmniSwitchActivity.Measure("projectMaterialUsages")){
+                    AddProjectAssetUsages(plan,materials);
+                }
+                plan.InvestigatedScopes.Add(projectUsageScope);
+            }else{
+                plan.UninvestigatedScopes.Add(projectUsageScope);
+            }
             plan.UninvestigatedScopes.Add(
                 "Runtime-created Materials and references loaded only by custom code or remote content");
         }
@@ -2558,6 +2575,11 @@ namespace Omni.Converter{
 
         internal static void SetStoreForTests(OmniMaterialShaderMappingStore store){
             s_StoreOverrideForTests=store;
+        }
+
+        /// <summary>SceneのMaterial収集だけに使うURPを一時的に指定します。nullで解除します。</summary>
+        internal static void SetLoadedScenePipelineForTests(UniversalRenderPipelineAsset pipeline){
+            s_LoadedScenePipelineForTests=pipeline;
         }
 
         internal static void SetProjectDirtySceneGuardOverrideForTests(bool ignore){

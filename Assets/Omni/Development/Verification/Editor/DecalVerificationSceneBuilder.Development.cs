@@ -13,10 +13,10 @@ using Object = UnityEngine.Object;
 namespace Omni.Verification.Editor
 {
     // 開発環境だけの目視デモ（Terminal の Decal Graph を使う DecalOctaveDemo）。配布パッケージには含めない。
-    // 自動検証の固定 fixture は Core/Verification/Functions/Decal.unity（ルート名 Decal Fixture）で、別の Scene。
+    // 自動検証の固定 fixture は Core/Verification/Fixtures/RenderingCoverage/Decal.unity（ルート名 Decal Fixture）で、別の Scene。
     public static partial class DecalVerificationSceneBuilder
     {
-        internal const string DemoScenePath = DevelopmentVerificationPaths.Scenes + "/DecalOctaveDemo.unity";
+        internal const string DemoScenePath = DevelopmentVerificationPaths.RenderingCoverageFixtures + "/DecalOctaveDemo.unity";
         internal const string DemoRootName = "Decal Octave Demo";
 
         static partial void ResolveDevelopmentRootName(string scenePath, ref string rootName)
@@ -34,6 +34,34 @@ namespace Omni.Verification.Editor
         static partial void AddDevelopmentScenePaths(List<string> paths)
         {
             paths.Add(DemoScenePath);
+        }
+
+        internal const string TestSceneFolderParent = "Assets/Omni/Development/Tests/Temp";
+        internal const string TestSceneFolderPrefix = "DecalBuildIsolation-";
+
+        /// <summary>既存の材質を読み取り、通常のScene生成・保存処理を試験所有の2ファイルへ実行します。</summary>
+        internal static string BuildTestScenes(string folder)
+        {
+            string parent = Path.GetDirectoryName(folder)?.Replace('\\', '/');
+            string name = Path.GetFileName(folder);
+            if (parent != TestSceneFolderParent || !name.StartsWith(TestSceneFolderPrefix, StringComparison.Ordinal) ||
+                !Guid.TryParseExact(name.Substring(TestSceneFolderPrefix.Length), "N", out _) ||
+                !AssetDatabase.IsValidFolder(folder))
+                throw new ArgumentException("Decal generation is limited to the owned test folder.", nameof(folder));
+
+            var sceneKinds = new[] { ScenePath, DemoScenePath };
+            var paths = new[] { folder + "/Decal.unity", folder + "/DecalOctaveDemo.unity" };
+            return BuildScenes(paths, sceneKinds, () => (
+                new List<Material> { ReadMaterial(CheckerMaterialPath), ReadMaterial(TerminalCheckerMaterialPath) },
+                ReadMaterial(SurfaceCheckerMaterialPath), ReadMaterial(MarkerMaterialPath)));
+
+            Material ReadMaterial(string path)
+            {
+                Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (material == null)
+                    throw new FileNotFoundException("The existing Decal test input is unavailable.", path);
+                return material;
+            }
         }
 
         static partial void AddDevelopmentSceneDecals(List<Material> decals)

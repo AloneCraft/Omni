@@ -5,6 +5,7 @@ using Omni.Converter;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using Mode = Omni.Editor.Manager.RadialRenderingSwitch.RenderingMode;
 
 namespace Omni.Editor.Manager.Tests
@@ -13,7 +14,7 @@ namespace Omni.Editor.Manager.Tests
     /// 切替の組み合わせ表: 範囲（ロード済み Scene／プロジェクト全体）×方向（標準／対数）×RadialCamera の自動付与（記録の入切）。
     /// 各セルで、同じ期待を表の 1 行として確かめます（Material の Shader、RadialCamera の有無と有効、描画方式の記録、台帳の記録数、
     /// 資産ファイルが生成物を参照しないこと）。標準へ戻した後の資産ファイルは、もう一度往復しても変わらないこと（冪等）も確かめます。
-    /// 実プロジェクトの資産には触れず、一時の Material と Scene、疑似ペア（Lit→Unlit）、一時の台帳で行います。
+    /// 一時の Material、Scene、URP、台帳を使い、切替で追加するカメラと既存のカメラを比べます。
     /// </summary>
     [TestFixture]
     public sealed class OmniSwitchMatrixTests
@@ -23,11 +24,16 @@ namespace Omni.Editor.Manager.Tests
         private SceneSetup[] m_PreviousSceneSetup;
         private OmniMaterialShaderMappingStore m_Store;
         private string m_ModeSettingsPath;
+        private int m_ResumedSuspensions;
         private Shader m_Source;
         private Shader m_Target;
         private Material m_Material;
         private GameObject m_Cube;
         private Camera m_Camera;
+        private Camera m_CameraWithExistingRadial;
+        private RadialCamera m_ExistingRadial;
+        private UniversalRenderPipelineAsset m_TestPipeline;
+        private UniversalRendererData m_TestRenderer;
 
         public enum Scope { LoadedScene, Project }
 
@@ -38,8 +44,20 @@ namespace Omni.Editor.Manager.Tests
             m_PreviousSceneSetup = EditorSceneManager.GetSceneManagerSetup();
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
+            // Scene切替のMaterial収集には、Renderer Featureの無い試験用URPを渡します。
+            m_TestRenderer = ScriptableObject.CreateInstance<UniversalRendererData>();
+            m_TestPipeline = UniversalRenderPipelineAsset.Create(m_TestRenderer);
+            OmniMaterialShaderSwitchService.SetLoadedScenePipelineForTests(m_TestPipeline);
+
             m_ModeSettingsPath = Path.Combine(Path.GetTempPath(), "omni-matrix-" + System.Guid.NewGuid().ToString("N") + ".json");
             OmniRenderingModeSettings.SetPathForTests(m_ModeSettingsPath);
+
+            // Test Runnerは通常の試験で自動付与を止めます。この行列では一時Sceneと設定の範囲で検証します。
+            m_ResumedSuspensions = OmniRenderingModeSettings.SuspendCountForTests;
+            for (int i = 0; i < m_ResumedSuspensions; i++)
+            {
+                OmniRenderingModeSettings.Resume();
+            }
 
             if (AssetDatabase.IsValidFolder(TestRoot)) AssetDatabase.DeleteAsset(TestRoot);
             Directory.CreateDirectory(Path.GetFullPath(TestRoot));
@@ -47,8 +65,8 @@ namespace Omni.Editor.Manager.Tests
 
             m_Source = Shader.Find("Universal Render Pipeline/Lit");
             m_Target = Shader.Find("Universal Render Pipeline/Unlit");
-            Assert.That(m_Source, Is.Not.Null);
-            Assert.That(m_Target, Is.Not.Null);
+            Assert.That(m_Source != null, Is.True);
+            Assert.That(m_Target != null, Is.True);
             OmniShaderCatalogResolver.SetPairForTests(m_Source, m_Target);
             m_Store = ScriptableObject.CreateInstance<OmniMaterialShaderMappingStore>();
             OmniMaterialShaderSwitchService.SetStoreForTests(m_Store);
@@ -61,6 +79,10 @@ namespace Omni.Editor.Manager.Tests
             m_Cube.GetComponent<Renderer>().sharedMaterial = m_Material;
             var cameraObject = new GameObject("MatrixCamera");
             m_Camera = cameraObject.AddComponent<Camera>();
+            var existingCameraObject = new GameObject("MatrixCameraWithExistingRadial");
+            m_CameraWithExistingRadial = existingCameraObject.AddComponent<Camera>();
+            m_ExistingRadial = existingCameraObject.AddComponent<RadialCamera>();
+            m_ExistingRadial.enabled = false;
         }
 
         [TearDown]
@@ -72,6 +94,14 @@ namespace Omni.Editor.Manager.Tests
             OmniMaterialShaderSwitchService.SetStoreForTests(null);
             if (m_Store != null) Object.DestroyImmediate(m_Store);
             m_Store = null;
+            OmniMaterialShaderSwitchService.SetLoadedScenePipelineForTests(null);
+            if (m_TestPipeline != null) Object.DestroyImmediate(m_TestPipeline);
+            if (m_TestRenderer != null) Object.DestroyImmediate(m_TestRenderer);
+            for (int i = 0; i < m_ResumedSuspensions; i++)
+            {
+                OmniRenderingModeSettings.Suspend();
+            }
+            m_ResumedSuspensions = 0;
             OmniRenderingModeSettings.SetPathForTests(null);
             if (!string.IsNullOrEmpty(m_ModeSettingsPath) && File.Exists(m_ModeSettingsPath)) File.Delete(m_ModeSettingsPath);
 
@@ -93,7 +123,8 @@ namespace Omni.Editor.Manager.Tests
         {
             if (scope == Scope.LoadedScene)
             {
-                return RadialRenderingSwitch.TrySwitch(mode);
+                // 行列の一時Sceneから、共有のUntitledベイク資産を更新しない経路を使います。
+                return RadialRenderingSwitch.TrySwitchWithoutGrass(mode, bakeAfterSwitch: false);
             }
 
             RadialRenderingSwitch.RadialRenderingSwitchResult project =
@@ -132,11 +163,16 @@ namespace Omni.Editor.Manager.Tests
             OmniRenderingModeSettings.SetMode(autoAttachBefore
                 ? OmniRenderingModeSettings.RenderingMode.Logarithmic
                 : OmniRenderingModeSettings.RenderingMode.Standard);
+            Assert.That(OmniRenderingModeSettings.AutoApplyActive, Is.EqualTo(autoAttachBefore));
 
-            Assert.That(m_Material.shader, Is.SameAs(m_Source));
-            Assert.That(m_Camera.GetComponent<RadialCamera>(), Is.Null);
+            HashSet<Material> gathered = OmniMaterialShaderSwitchService.CollectLoadedSceneMaterials();
+            Assert.That(gathered, Is.EquivalentTo(new[] { m_Material }), "the fixture owns every switchable Material");
+            Assert.That(m_Material.shader == m_Source, Is.True);
+            Assert.That(m_Camera.TryGetComponent(out RadialCamera _), Is.False);
+            Assert.That(m_ExistingRadial.enabled, Is.False);
 
             string firstStandardAfterRoundTrip = null;
+            int orphanProjectScans = RadialOrphanGeneratedAssetSweeper.ProjectScanCount;
             for (int round = 0; round < 2; round++)
             {
                 RadialRenderingSwitch.RadialRenderingSwitchResult toRadial = Switch(scope, Mode.Logarithmic);
@@ -144,22 +180,31 @@ namespace Omni.Editor.Manager.Tests
 
                 // 対数: Material は対数版、RadialCamera は付いて有効、描画方式の記録は対数（自動付与あり）。
                 Assert.That(IsRadial(m_Material.shader), Is.True, Describe(scope, round, "material is Radial", toRadial));
-                RadialCamera radial = m_Camera.GetComponent<RadialCamera>();
-                Assert.That(radial, Is.Not.Null, Describe(scope, round, "RadialCamera was added", toRadial));
+                Assert.That(m_Camera.TryGetComponent(out RadialCamera radial), Is.True,
+                    Describe(scope, round, "RadialCamera was added", toRadial));
                 Assert.That(radial.enabled, Is.True, Describe(scope, round, "RadialCamera is enabled", toRadial));
+                Assert.That((radial.hideFlags & HideFlags.DontSaveInEditor) != 0, Is.True,
+                    Describe(scope, round, "the added RadialCamera is temporary", toRadial));
+                Assert.That(m_CameraWithExistingRadial.GetComponent<RadialCamera>() == m_ExistingRadial, Is.True);
+                Assert.That(m_ExistingRadial.enabled, Is.True, Describe(scope, round, "the existing RadialCamera is enabled", toRadial));
                 Assert.That(OmniRenderingModeSettings.Mode, Is.EqualTo(OmniRenderingModeSettings.RenderingMode.Logarithmic),
                     Describe(scope, round, "a completed Radial switch records the mode", toRadial));
                 Assert.That(m_Store.Entries, Has.Count.EqualTo(1), Describe(scope, round, "ledger has the record", toRadial));
+                Assert.That(m_Store.Find(m_Material) != null, Is.True, Describe(scope, round, "ledger records the fixture Material", toRadial));
 
                 RadialRenderingSwitch.RadialRenderingSwitchResult toStandard = Switch(scope, Mode.Standard);
                 Assert.That(toStandard.Succeeded, Is.True, Describe(scope, round, "to Standard", toStandard));
+                Assert.That(RadialOrphanGeneratedAssetSweeper.ProjectScanCount, Is.EqualTo(orphanProjectScans),
+                    Describe(scope, round, "rendering switch leaves orphan discovery to maintenance", toStandard));
 
-                // 標準: Material は元の Shader、台帳に記録なし、RadialCamera は残して無効（外すのは別の操作）、資産ファイルは生成物を参照しない。
-                Assert.That(m_Material.shader, Is.SameAs(m_Source), Describe(scope, round, "material is Standard", toStandard));
+                // 標準へ戻すと、一時追加分は外し、既存のRadialCameraは同じComponentを無効にします。
+                Assert.That(m_Material.shader == m_Source, Is.True, Describe(scope, round, "material is Standard", toStandard));
                 Assert.That(m_Store.Entries, Is.Empty, Describe(scope, round, "ledger is cleared", toStandard));
-                Assert.That(m_Camera.GetComponent<RadialCamera>(), Is.Not.Null);
-                Assert.That(m_Camera.GetComponent<RadialCamera>().enabled, Is.False,
-                    Describe(scope, round, "RadialCamera is disabled, not removed", toStandard));
+                Assert.That(m_Camera.TryGetComponent(out RadialCamera _), Is.False,
+                    Describe(scope, round, "the temporary RadialCamera was withdrawn", toStandard));
+                Assert.That(m_CameraWithExistingRadial.GetComponent<RadialCamera>() == m_ExistingRadial, Is.True);
+                Assert.That(m_ExistingRadial.enabled, Is.False,
+                    Describe(scope, round, "the existing RadialCamera is disabled", toStandard));
                 string text = MaterialFileText();
                 StringAssert.DoesNotContain("Assets/Radial", text);
 

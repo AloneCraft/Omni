@@ -259,7 +259,7 @@ namespace Omni.Editor.Manager
         public static RadialRenderingSwitchResult TrySwitch(RenderingMode mode) =>
             TrySwitchWithoutGrass(mode);
 
-        internal static RadialRenderingSwitchResult TrySwitchWithoutGrass(RenderingMode mode)
+        internal static RadialRenderingSwitchResult TrySwitchWithoutGrass(RenderingMode mode, bool bakeAfterSwitch = true)
         {
             OmniSwitchActivity.Begin(mode == RenderingMode.Logarithmic
                 ? OmniL10n.Tr("Omni: Switching to Logarithmic rendering")
@@ -267,9 +267,10 @@ namespace Omni.Editor.Manager
             try
             {
                 Omni.Converter.OmniRadialOutputMigration.EnsureMigrated();
-                RadialRenderingSwitchResult switched = RecordRenderingMode(mode, mode == RenderingMode.Logarithmic
-                    ? SweepOrphansAfterRadial(EnsureRendererResourcesAfterRadial(TrySwitchToRadial()))
-                    : TrySwitchToUnity());
+                RadialRenderingSwitchResult result = mode == RenderingMode.Logarithmic
+                    ? EnsureRendererResourcesAfterRadial(TrySwitchToRadial(bakeAfterSwitch))
+                    : TrySwitchToUnity();
+                RadialRenderingSwitchResult switched = RecordRenderingMode(mode, result);
                 if (switched.Succeeded)
                 {
                     // 開発環境でDOTSの所有者がいれば、Shaderが変わった描画の作り直しを通知します。
@@ -322,8 +323,7 @@ namespace Omni.Editor.Manager
             {
                 Omni.Converter.OmniRadialOutputMigration.EnsureMigrated();
                 RadialRenderingSwitchResult switched=RecordRenderingMode(mode,mode==RenderingMode.Logarithmic
-                    ?SweepOrphansAfterRadial(
-                        EnsureRendererResourcesAfterRadial(TrySwitchProjectToRadial(unique)))
+                    ?EnsureRendererResourcesAfterRadial(TrySwitchProjectToRadial(unique))
                     :TrySwitchProjectToStandard(unique));
                 if(switched.Succeeded)
                     Omni.Editor.Build.OmniDotsRadialGuard.NotifyMaterialsSwitched();
@@ -517,25 +517,6 @@ namespace Omni.Editor.Manager
             return AssetDatabase.GetAssetPath(resources.cameraMotionVector)?.Replace('\\', '/') ?? string.Empty;
         }
 
-        /// <summary>
-        /// 対数への切替が完了した（変換エラーの診断表示を含む）ときだけ、元を失った生成物を
-        /// 掃除します。事前停止やロールバックでは何も触りません。掃除の成否は切替結果を変えません。
-        /// </summary>
-        private static RadialRenderingSwitchResult SweepOrphansAfterRadial(
-            RadialRenderingSwitchResult result)
-        {
-            if (result.Outcome == SwitchOutcome.Completed ||
-                result.Outcome == SwitchOutcome.CompletedWithConversionErrors)
-            {
-                using (OmniSwitchActivity.Measure("orphanSweep"))
-                {
-                    RadialOrphanGeneratedAssetSweeper.RunAfterRadialSwitch();
-                }
-            }
-
-            return result;
-        }
-
         private static RadialRenderingSwitchResult TrySwitchProjectToRadial(
             HashSet<Material> materials)
         {
@@ -701,7 +682,7 @@ namespace Omni.Editor.Manager
             }
         }
 
-        private static RadialRenderingSwitchResult TrySwitchToRadial()
+        private static RadialRenderingSwitchResult TrySwitchToRadial(bool bakeAfterSwitch)
         {
             // Omni 0.1 はDOTS／Entities Graphicsの描画を対数レンダリングの対象にしません。
             // Scene・Material・Cameraへ触れる前にFail Closedで止めます。
@@ -726,7 +707,8 @@ namespace Omni.Editor.Manager
             // 先回りで埋めます。安価な操作（manifest 規模のパス照合のみ）なので毎回無条件に呼びます。
             // これが無いと、シーンに既に適用されている・または生成済みだが manifest が古い
             // マテリアルが、Unityレンダリングへ戻すときに永久に解決できなくなります。
-            _ = RadialSourceResolver.BackfillSourceIds();
+            using (OmniSwitchActivity.Measure("backfillSourceIds"))
+                _ = RadialSourceResolver.BackfillSourceIds();
 
             List<Camera> allCameras = new List<Camera>(OmniCameraScanner.EnumerateCameras());
             var missing = new List<Camera>();
@@ -753,11 +735,15 @@ namespace Omni.Editor.Manager
 
             // 解析、必要なユーザーShader生成、生成後の再解析をScene変更前に完了します。
             // 同梱URP Shaderはカタログから解決され、製品Shader生成器へは渡されません。
-            ReconcileLedgerBeforeSwitch(
-                OmniMaterialShaderSwitchService.CollectLoadedSceneMaterials(),
-                OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes);
-            OmniMaterialShaderSwitchService.Plan materialPlan=
-                OmniMaterialShaderSwitchService.PrepareLoadedScenes();
+            using (OmniSwitchActivity.Measure("reconcileSceneMaterials"))
+            {
+                ReconcileLedgerBeforeSwitch(
+                    OmniMaterialShaderSwitchService.CollectLoadedSceneMaterials(),
+                    OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes);
+            }
+            OmniMaterialShaderSwitchService.Plan materialPlan;
+            using (OmniSwitchActivity.Measure("prepareSceneMaterials"))
+                materialPlan = OmniMaterialShaderSwitchService.PrepareLoadedScenesForSwitch();
             if(!materialPlan.IsApplicable)
             {
                 string issueReport=DescribeMaterialPlanIssues(materialPlan);
@@ -864,7 +850,10 @@ namespace Omni.Editor.Manager
             // こちら側にも同じ最終チェックを配線する。
             WarnIfBrokenPrefabMaterialSlots();
 
-            BakeStaleScenes();
+            using (OmniSwitchActivity.Measure("sceneBake"))
+            {
+                UpdateLoadedSceneBakes(allCameras, bakeUnregisteredScenes: bakeAfterSwitch);
+            }
 
             Debug.Log(OmniL10n.Tr(
                 "[RadialSwitch] Switched to Radial rendering: " +
@@ -881,58 +870,35 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// 有効な <see cref="RadialCamera"/> を持つロード済みシーンのうち、ベイクが未実行/
-        /// 陳腐化しているものを<b>無条件で</b>ベイクします。
+        /// 対数への切替対象のシーンで、登録済みのベイクを再接続または再生成します。
+        /// 初回生成は呼び出し側が要求した場合に行います。
         /// </summary>
-        /// <remarks>
-        /// 以前は確認ダイアログを出していましたが、ベイクは非破壊（描画最適化用のデータを
-        /// 作り直すだけで、スキップしてもレンダリング結果は変わらない）なので、切替のたびに
-        /// 判断を求める価値がありません。どのシーンをなぜベイクしたかは <c>Debug.Log</c> に
-        /// 残すので、ダイアログで見えていた情報は失われません。
-        /// <para>
-        /// すぐ上の <see cref="OfferRegenerateIfStale"/> は確認を残しています。あちらは
-        /// 生成シェーダーのアセットを作り直すため、性質が違います。
-        /// </para>
-        /// </remarks>
-        private static void BakeStaleScenes()
+        private static void UpdateLoadedSceneBakes(IReadOnlyList<Camera> cameras, bool bakeUnregisteredScenes)
         {
             if (Application.isPlaying)
             {
-                // RadialBaker.BakeScene 自体も Play Mode 中は何もしないが、ここで先に抜けておく。
-                // Play Mode の変更は終了時に破棄されるためベイクしても無意味な上、ダイアログで
-                // 「ベイクする」を選んでも実際には何も起きない、という混乱を避けるため。
-                Debug.Log(OmniL10n.Tr(
-                    "[RadialSwitch] Skipped the bake check because Play Mode is active."));
                 return;
             }
 
-            var staleScenes = new List<(Scene scene, string reason)>();
+            RadialBakeRegistry registry = RadialBakeRegistry.LoadForEditor();
             var seen = new HashSet<Scene>();
 
-            foreach (Camera cam in OmniCameraScanner.EnumerateCameras())
+            foreach (Camera cam in cameras)
             {
-                var rc = cam.GetComponent<RadialCamera>();
-                if (rc == null || !rc.enabled) continue;
-
+                if (cam == null)
+                {
+                    continue;
+                }
+                RadialCamera driver = cam.GetComponent<RadialCamera>();
+                if (driver == null || !driver.isActiveAndEnabled)
+                {
+                    continue;
+                }
                 Scene scene = cam.gameObject.scene;
-                if (!scene.IsValid() || !seen.Add(scene)) continue;
-
-                if (RadialBaker.IsBakeStale(scene, rc, out RadialBakeStaleReason _, out string reason))
-                    staleScenes.Add((scene, reason));
-            }
-
-            if (staleScenes.Count == 0) return;
-
-            foreach ((Scene scene, string reason) in staleScenes)
-                Debug.Log(OmniL10n.Tr("[RadialSwitch] Bake needed: {0}: {1}", scene.name, reason));
-
-            foreach ((Scene scene, string _) in staleScenes)
-            {
-                Omni.Rendering.Radial.BakeData data = RadialBaker.BakeScene(scene);
-                Debug.Log(data != null
-                    ? OmniL10n.Tr("[RadialSwitch] Bake complete: {0}", scene.name)
-                    : OmniL10n.Tr(
-                        "[RadialSwitch] Bake failed: {0} (no valid RadialCamera found)", scene.name));
+                if (seen.Add(scene))
+                {
+                    RadialBaker.UpdateSceneBakeAfterSwitch(scene, driver, registry, bakeUnregisteredScenes);
+                }
             }
         }
 
@@ -1177,6 +1143,7 @@ namespace Omni.Editor.Manager
         /// </summary>
         private static void WarnIfBrokenPrefabMaterialSlots()
         {
+            using var timing = OmniSwitchActivity.Measure("checkPrefabMaterialSlots");
             List<string> brokenSlots = RadialSceneMaterialState.FindBrokenPrefabMaterialSlots();
             if (brokenSlots.Count == 0)
             {

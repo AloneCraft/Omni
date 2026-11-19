@@ -13,6 +13,9 @@ namespace Omni.Converter
     {
         private static HashSet<Scene> s_Scenes;
 
+        /// <summary>プロジェクト全体に作用する保守処理を挟めない限定切替かを返します。</summary>
+        public static bool IsLimited => s_Scenes != null;
+
         /// <summary>Disposeまでの間、切替の対象を指定したSceneだけにします。入れ子にはできません。</summary>
         public static IDisposable Limit(IEnumerable<Scene> scenes)
         {

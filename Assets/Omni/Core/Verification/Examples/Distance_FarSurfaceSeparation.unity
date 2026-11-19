@@ -355,6 +355,18 @@ MonoBehaviour:
     m_Limbs: cdcccccccccccccccccccc4c000000000000000000000000q
   m_Far:
     m_Limbs: 000000000000000000000000400d03000000000000000000q
+  m_SeparateRadialRange: 0
+  m_RadialNear:
+    m_Limbs: ae47e17a14ae47e17a14ae07000000000000000000000000q
+  m_RadialFar:
+    m_Limbs: ffffffffffffffffffffffffffffffffffffffffffffff7fq
+  m_RenderPipeline: {fileID: 0}
+  m_RenderShadows: 0
+  m_UsePostProcessing: 0
+  m_RequireDepthTexture: 0
+  m_ReferenceOnly: []
+  m_ReferenceMaterial: {fileID: 0}
+  m_BakedLighting: []
   m_TitleEnglish: Which surface stays in front at a distance?
   m_TitleJapanese: "\u9060\u304F\u3067\u3082\u3001\u624B\u524D\u306E\u9762\u306F\u624B\u524D\u306B\u898B\u3048\u308B\uFF1F"
   m_GuideEnglish: Look for green inside the upper blue surface. The lower pair is the near-distance control.

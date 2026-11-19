@@ -14,12 +14,14 @@ namespace Omni.Verification.Editor
     /// <summary>2組のRGBローブと表裏のQuad、異なる方向の実光源を持つ元資産のシーンです。</summary>
     public static class SixWayVerificationSceneBuilder
     {
+        internal const string SceneRelativePath = "Fixtures/RenderingCoverage/SixWay.unity";
+
         public static string Build(string outputRoot = null)
         {
             string destination = (outputRoot ?? (OmniProductPaths.IsPackage ? "Assets/OmniVerification" : RenderingRegressionSceneBuilder.Root)).Replace('\\', '/').TrimEnd('/');
             if (!destination.StartsWith("Assets/", StringComparison.Ordinal) || destination.Contains("..") || destination.Contains(":"))
                 throw new ArgumentException("Coverage output must be inside Assets.", nameof(outputRoot));
-            string scenePath = destination + "/Functions/RenderingCoverage/SixWay.unity";
+            string scenePath = destination + "/" + SceneRelativePath;
             Scene previousTarget = SceneManager.GetSceneByPath(scenePath);
             bool reload = previousTarget.IsValid() && previousTarget.isLoaded;
             for (int i = 0; i < SceneManager.sceneCount; i++)

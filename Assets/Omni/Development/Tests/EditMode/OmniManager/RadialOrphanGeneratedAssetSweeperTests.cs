@@ -3,7 +3,9 @@ using System.IO;
 using NUnit.Framework;
 using Omni.Converter;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -33,7 +35,7 @@ namespace Omni.Editor.Manager.Tests
             m_Store = ScriptableObject.CreateInstance<OmniMaterialShaderMappingStore>();
             RadialOrphanGeneratedAssetSweeper.SetStoreForTests(m_Store, true);
             RadialOrphanGeneratedAssetSweeper.SetPathFiltersForTests(
-                ProjectRoot + "/", UserRoot + "/", BrgSidecarPath);
+                SourceRoot + "/", ProjectRoot + "/", UserRoot + "/", BrgSidecarPath);
             RadialOrphanGeneratedAssetSweeper.SetTrashOverrideForTests((paths, failed) =>
             {
                 foreach (string path in paths)
@@ -152,6 +154,132 @@ namespace Omni.Editor.Manager.Tests
 
             RadialOrphanGeneratedAssetSweeper.Execute(plan);
             Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<Material>(orphan));
+        }
+
+        [Test]
+        public void Execute_RechecksNewUnsavedSceneAndSavedPrefabReferences()
+        {
+            string scenePath = ProjectRoot + "/SceneMaterial.mat";
+            string prefabPath = ProjectRoot + "/PrefabMaterial.mat";
+            Material sceneMaterial = CreateMaterial(scenePath, LitShader());
+            Material prefabMaterial = CreateMaterial(prefabPath, LitShader());
+            RadialOrphanGeneratedAssetSweeper.Plan plan = RadialOrphanGeneratedAssetSweeper.CollectPlan();
+            AssertDecision(plan, scenePath, RadialOrphanGeneratedAssetSweeper.Decision.Delete);
+            AssertDecision(plan, prefabPath, RadialOrphanGeneratedAssetSweeper.Decision.Delete);
+
+            Scene scene = SceneManager.GetActiveScene();
+            // EditModeランナーが用意したuntitled Sceneだけを使用します。
+            Assert.That(SceneManager.sceneCount, Is.EqualTo(1));
+            Assert.That(scene.path, Is.Empty);
+            Assert.That(scene.isLoaded, Is.True);
+            GameObject cube = null;
+            GameObject prefabRoot = null;
+            try
+            {
+                cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                cube.GetComponent<MeshRenderer>().sharedMaterial = sceneMaterial;
+                EditorSceneManager.MarkSceneDirty(scene);
+                prefabRoot = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                prefabRoot.GetComponent<MeshRenderer>().sharedMaterial = prefabMaterial;
+                PrefabUtility.SaveAsPrefabAsset(prefabRoot, SourceRoot + "/AddedAfterPlan.prefab");
+                Object.DestroyImmediate(prefabRoot);
+
+                RadialOrphanGeneratedAssetSweeper.Result result = RadialOrphanGeneratedAssetSweeper.Execute(plan);
+                Assert.That(result.KeptReferenced, Is.EqualTo(2));
+                Assert.That(result.Trashed, Is.Empty);
+                Assert.That(AssetDatabase.LoadAssetAtPath<Material>(scenePath) != null, Is.True);
+                Assert.That(AssetDatabase.LoadAssetAtPath<Material>(prefabPath) != null, Is.True);
+                Assert.That(scene.isDirty, Is.True);
+            }
+            finally
+            {
+                if (prefabRoot != null) Object.DestroyImmediate(prefabRoot);
+                if (cube != null) Object.DestroyImmediate(cube);
+            }
+        }
+
+        [Test]
+        public void Execute_KeepsNewAssetAtPreviouslyApprovedPath()
+        {
+            string path = ProjectRoot + "/Replaced.mat";
+            CreateMaterial(path, LitShader());
+            RadialOrphanGeneratedAssetSweeper.Plan plan = RadialOrphanGeneratedAssetSweeper.CollectPlan();
+            AssertDecision(plan, path, RadialOrphanGeneratedAssetSweeper.Decision.Delete);
+            string originalGuid = AssetDatabase.AssetPathToGUID(path);
+            string replacementPath = SourceRoot + "/Replacement.mat";
+            CreateMaterial(replacementPath, LitShader());
+            string replacementGuid = AssetDatabase.AssetPathToGUID(replacementPath);
+            Assert.That(replacementGuid, Is.Not.EqualTo(originalGuid));
+            Assert.That(AssetDatabase.DeleteAsset(path), Is.True);
+            Assert.That(AssetDatabase.MoveAsset(replacementPath, path), Is.Empty);
+            Assert.That(AssetDatabase.AssetPathToGUID(path), Is.EqualTo(replacementGuid));
+
+            RadialOrphanGeneratedAssetSweeper.Result result = RadialOrphanGeneratedAssetSweeper.Execute(plan);
+            Assert.That(result.Trashed, Is.Empty);
+            Assert.That(AssetDatabase.LoadAssetAtPath<Material>(path) != null, Is.True);
+            Assert.That(AssetDatabase.AssetPathToGUID(path), Is.EqualTo(replacementGuid));
+        }
+
+        [Test]
+        public void Execute_KeepsChangedAssetWhenGuidIsUnchanged()
+        {
+            string path = ProjectRoot + "/ChangedAfterPlan.mat";
+            Material material = CreateMaterial(path, LitShader());
+            RadialOrphanGeneratedAssetSweeper.Plan plan = RadialOrphanGeneratedAssetSweeper.CollectPlan();
+            AssertDecision(plan, path, RadialOrphanGeneratedAssetSweeper.Decision.Delete);
+            string guid = AssetDatabase.AssetPathToGUID(path);
+            Hash128 dependencyHash = AssetDatabase.GetAssetDependencyHash(path);
+
+            material.renderQueue = 2457;
+            EditorUtility.SetDirty(material);
+            AssetDatabase.SaveAssetIfDirty(material);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
+            Assert.That(AssetDatabase.AssetPathToGUID(path), Is.EqualTo(guid));
+            Assert.That(AssetDatabase.GetAssetDependencyHash(path), Is.Not.EqualTo(dependencyHash));
+
+            RadialOrphanGeneratedAssetSweeper.Result result = RadialOrphanGeneratedAssetSweeper.Execute(plan);
+            Assert.That(result.Trashed, Is.Empty);
+            Assert.That(AssetDatabase.LoadAssetAtPath<Material>(path) != null, Is.True);
+        }
+
+        [Test]
+        public void SourceChange_UnrelatedFileDoesNotScanProjectOrSelectAnExistingOrphan()
+        {
+            string existingOrphan = ProjectRoot + "/ExistingOrphan.mat";
+            CreateMaterial(existingOrphan, LitShader());
+            int scans = RadialOrphanGeneratedAssetSweeper.ProjectScanCount;
+
+            RadialOrphanGeneratedAssetSweeper.Plan plan =
+                RadialOrphanGeneratedAssetSweeper.CollectSourceChangePlanForTests(SourceRoot + "/Icon.png", MissingGuid);
+
+            Assert.That(RadialOrphanGeneratedAssetSweeper.ProjectScanCount, Is.EqualTo(scans));
+            Assert.That(plan.Items, Is.Empty);
+            Assert.That(AssetDatabase.LoadAssetAtPath<Material>(existingOrphan) != null, Is.True);
+        }
+
+        [Test]
+        public void SourceChange_CollectsMirroredAndManifestOutputsInOneReferenceScan()
+        {
+            string sourcePath = SourceRoot + "/Source.mat";
+            string mirroredPath = ProjectRoot + "/Source.mat";
+            string manifestPath = ProjectRoot + "/MovedOutput.mat";
+            string unrelatedPath = ProjectRoot + "/OtherOrphan.mat";
+            CreateMaterial(sourcePath, LitShader());
+            CreateMaterial(mirroredPath, LitShader());
+            CreateMaterial(manifestPath, LitShader());
+            CreateMaterial(unrelatedPath, LitShader());
+            string sourceGuid = AssetDatabase.AssetPathToGUID(sourcePath);
+            WriteManifest((manifestPath, AssetDatabase.AssetPathToGUID(manifestPath), sourceGuid));
+            Assert.That(AssetDatabase.DeleteAsset(sourcePath), Is.True);
+            int scans = RadialOrphanGeneratedAssetSweeper.ProjectScanCount;
+
+            RadialOrphanGeneratedAssetSweeper.Plan plan =
+                RadialOrphanGeneratedAssetSweeper.CollectSourceChangePlanForTests(sourcePath, sourceGuid);
+
+            Assert.That(RadialOrphanGeneratedAssetSweeper.ProjectScanCount, Is.EqualTo(scans + 1));
+            AssertDecision(plan, mirroredPath, RadialOrphanGeneratedAssetSweeper.Decision.Delete);
+            AssertDecision(plan, manifestPath, RadialOrphanGeneratedAssetSweeper.Decision.Delete);
+            Assert.That(Find(plan, unrelatedPath), Is.Null);
         }
 
         [Test]

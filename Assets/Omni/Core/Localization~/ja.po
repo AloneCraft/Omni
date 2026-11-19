@@ -1082,7 +1082,7 @@ msgid "Bake Active Scene"
 msgstr "現在のシーンをベイク"
 
 msgid "Bake All Loaded Scenes"
-msgstr "ロード済み全シーンをベイク"
+msgstr "開いている全シーンをベイク"
 
 msgid "Bake complete: {0} → {1}"
 msgstr "ベイク完了: {0} → {1}"
@@ -3510,7 +3510,7 @@ msgid "Material Rendering Switch"
 msgstr "マテリアル切替"
 
 msgid "Target scope:"
-msgstr "対象範囲:"
+msgstr "対象"
 
 msgid "Loaded Scenes"
 msgstr "ロード済みScene"
@@ -3550,6 +3550,12 @@ msgstr "Project全体のMaterial切替はAssets配下の書換可能な資産を
 
 msgid "Refresh current tab"
 msgstr "現在のタブを更新"
+
+msgid "Place Observer Camera"
+msgstr "観察カメラを置く"
+
+msgid "Place a Radial Observer Camera that views the transformed world from another direction (uses Cinemachine)."
+msgstr "変形後の世界を別の方向から見る観察カメラ（Radial Observer Camera）をシーンに置きます（Cinemachine を使います）。"
 
 msgid "Invalid Reference"
 msgstr "不正参照"
@@ -3803,8 +3809,8 @@ msgstr "元を失った生成物: ごみ箱へ {0} / 参照中で残した {1} /
 msgid "See the Console for the paths and referrers."
 msgstr "パスと参照元はConsoleを確認してください。"
 
-msgid "[RadialOrphanSweep] Cleanup of orphaned generated assets failed. The rendering switch result is unaffected: {0}"
-msgstr "[RadialOrphanSweep] 元を失った生成物の掃除に失敗しました。描画方式の切替結果には影響しません: {0}"
+msgid "[RadialOrphanSweep] Cleanup of orphaned generated assets failed: {0}"
+msgstr "[RadialOrphanSweep] 元を失った生成物の掃除に失敗しました: {0}"
 
 msgid "Play Mode is active."
 msgstr "Play Mode中です。"
@@ -3814,6 +3820,12 @@ msgstr "スクリプトのコンパイル中、またはアセットのインポ
 
 msgid "A material switch transaction is still in progress."
 msgstr "Materialの切替処理がまだ完了していません。"
+
+msgid "A Player build is in progress."
+msgstr "Playerをビルドしています。"
+
+msgid "The material mapping or BRG manifest has unsaved changes."
+msgstr "Material対応表またはBRG manifestに未保存の変更があります。"
 
 msgid "The source asset of GUID {0} no longer exists."
 msgstr "GUID {0} の元アセットがもう存在しません。"
@@ -3872,8 +3884,8 @@ msgstr "  元を判定できないため残しました: {0}（{1}）"
 msgid "  Could not move to trash: {0}"
 msgstr "  ごみ箱へ移動できませんでした: {0}"
 
-msgid "Referenced orphans may be recoverable with Restore Orphaned Sources, or replace the references and switch again."
-msgstr "参照中の孤児は「元のマテリアルへ復元」（Restore Orphaned Sources）で元を作り直せる場合があります。または参照を差し替えてから、もう一度切り替えてください。"
+msgid "Referenced orphans may be recoverable with Restore Orphaned Sources. You can also replace the references to keep the project usable."
+msgstr "参照中の生成物は「元のマテリアルへ復元」（Restore Orphaned Sources）で元を作り直せる場合があります。参照先を差し替えることもできます。"
 
 
 msgid "Removed a ledger record whose Material no longer exists: {0}"
@@ -5285,3 +5297,153 @@ msgstr "{0} に OmniNearPatch を付けました。100 km より長い三角形�
 
 msgid "{0} has triangles longer than 100 km but no OmniNearPatch, so near the camera they can be partly missing. Add the OmniNearPatch component (or tick \"Near cut-out of long triangles\" in its Logical Transform)."
 msgstr "{0} は 100 km より長い三角形を持ちますが OmniNearPatch がないので、カメラの近くで一部が欠けることがあります。OmniNearPatch を付けてください(Logical Transform の「近傍切り出し」にチェックを入れても付きます)。"
+
+msgid "Rendering switch"
+msgstr "描画方式の切り替え"
+
+msgid "Current rendering state"
+msgstr "現在の描画状態"
+
+msgid "Desired rendering mode"
+msgstr "使いたい描画方式"
+
+msgid "Review changes"
+msgstr "変更内容を確認"
+
+msgid "Review rendering changes"
+msgstr "変更内容の確認"
+
+msgid "Mixed rendering"
+msgstr "混在（一部だけ切り替わっています）"
+
+msgid "No switch targets"
+msgstr "切り替え対象なし"
+
+msgid "Current: {0}  →  After applying: {1}"
+msgstr "現在：{0}　→　適用後：{1}"
+
+msgid "Materials to switch: {0}"
+msgstr "マテリアル {0} 件を切り替え"
+
+msgid "Materials to restore: {0}"
+msgstr "マテリアル {0} 件を標準に戻す"
+
+msgid "Changes to shared Materials also affect other Scenes that use them."
+msgstr "共有マテリアルへの変更は、同じマテリアルを使うほかのシーンにも反映されます。"
+
+msgid "RadialCamera: add to {0}, enable on {1}"
+msgstr "RadialCamera を {0} 台に追加、既存の {1} 台で有効化"
+
+msgid "RadialCamera: disable on {0}"
+msgstr "RadialCamera を {0} 台で無効化"
+
+msgid "Project-wide rendering settings"
+msgstr "プロジェクト共通の描画設定"
+
+msgid "These settings also affect other Scenes in the project."
+msgstr "この設定は、ほかのシーンにも反映されます。"
+
+msgid "Enable automatic RadialCamera setup for opening Scenes, Play and Build."
+msgstr "シーンを開くとき・Play・Build で RadialCamera を自動設定します。"
+
+msgid "Turn off automatic RadialCamera setup."
+msgstr "RadialCamera の自動設定をオフにします。"
+
+msgid "Breakdown"
+msgstr "内訳"
+
+msgid "Detailed diagnostics"
+msgstr "詳細診断"
+
+msgid "Back"
+msgstr "戻る"
+
+msgid "Review latest changes"
+msgstr "最新の変更内容を確認"
+
+msgid "Apply Logarithmic Rendering"
+msgstr "対数レンダリングを適用"
+
+msgid "Apply Standard Rendering"
+msgstr "標準レンダリングを適用"
+
+msgid "The changes were updated. Review them before applying."
+msgstr "対象が更新されました。適用前に変更内容を確認してください。"
+
+msgid "Configured"
+msgstr "設定済み"
+
+msgid "Configured automatically on switch"
+msgstr "切り替え時に自動設定"
+
+msgid "Keep current setting"
+msgstr "現在の設定を維持"
+
+msgid "Restore URP version on switch"
+msgstr "切り替え時に URP 標準へ戻す"
+
+msgid "A custom Shader is assigned: {0}"
+msgstr "独自のシェーダーが設定されています：{0}"
+
+msgid "The Omni motion vector Shader is missing."
+msgstr "Omni のモーションベクトル用シェーダーが見つかりません。"
+
+msgid "Check required: {0}"
+msgstr "確認が必要：{0}"
+
+msgid "Rendering effects are configured."
+msgstr "描画効果は設定済みです。"
+
+msgid "No automatic changes to rendering effects."
+msgstr "描画効果への自動変更はありません。"
+
+msgid "{0} rendering effect setting(s) will be configured automatically on switch."
+msgstr "切り替え時に描画効果 {0} 項目を自動で設定します。"
+
+msgid "{0} rendering effect setting(s) will be restored to URP."
+msgstr "切り替え時に描画効果 {0} 項目を URP 標準へ戻します。"
+
+msgid "Review the settings that need attention in the breakdown."
+msgstr "確認が必要な項目は内訳を参照してください。"
+
+msgid "Camera movement (motion vectors)"
+msgstr "カメラの動き（モーションベクトル）"
+
+msgid "Contact shading (SSAO)"
+msgstr "接触部分の陰影（SSAO）"
+
+msgid "Screen-space shadows"
+msgstr "スクリーンスペースの影"
+
+msgid "Applied: {0}"
+msgstr "{0}を適用しました。"
+
+msgid "No rendering changes were needed."
+msgstr "描画方式の変更は不要でした。"
+
+msgid "Materials in list: {0}   Standard: {1}   Logarithmic: {2}"
+msgstr "一覧のマテリアル {0} 件　標準 {1} 件　対数 {2} 件"
+
+msgid "Rendering effects"
+msgstr "描画効果"
+
+msgid "Change manually"
+msgstr "手動で変更"
+
+msgid "Omni version needs setup"
+msgstr "Omni 版の設定が必要"
+
+msgid "No further action is needed."
+msgstr "追加の操作は不要です。"
+
+msgid "Baking is optional and can improve performance. Rendering works without baking."
+msgstr "ベイクは描画を軽くするための任意の処理です。未ベイクでも描画できます。"
+
+msgid "Review failed: {0}"
+msgstr "変更内容を確認できませんでした：{0}"
+
+msgid "Open Scenes"
+msgstr "開いているシーン"
+
+msgid "Comparison Scene is open: {0}. Close it before applying logarithmic rendering."
+msgstr "比較用シーン「{0}」が開いています。閉じてから対数レンダリングを適用してください。"

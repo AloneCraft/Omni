@@ -1532,6 +1532,70 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void LoadedScenePlan_ReportsSavedPrefabUsageWhenRequestedOrBlocked()
+        {
+            var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            Assert.That(UnityEngine.SceneManagement.SceneManager.sceneCount, Is.EqualTo(1));
+            Assert.That(scene.path, Is.Empty);
+            Material material = CreateMaterial("UsageWitness", this.m_Source);
+            string materialPath = AssetDatabase.GetAssetPath(material);
+            string prefabPath = TestRoot + "/UsageWitness.prefab";
+            var cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var renderer = ScriptableObject.CreateInstance<UniversalRendererData>();
+            UniversalRenderPipelineAsset pipeline = UniversalRenderPipelineAsset.Create(renderer);
+            try
+            {
+                cube.GetComponent<Renderer>().sharedMaterial = material;
+                Assert.That(PrefabUtility.SaveAsPrefabAsset(cube, prefabPath) != null, Is.True);
+                OmniMaterialShaderSwitchService.SetLoadedScenePipelineForTests(pipeline);
+                using (RadialSwitchSceneScope.Limit(new[] { scene }))
+                {
+                    Assert.That(OmniMaterialShaderSwitchService.CollectLoadedSceneMaterials().SetEquals(new[] { material }), Is.True);
+                    string expectedUsage = prefabPath + " -> " + materialPath;
+                    const string projectUsageScope = "Project Scene and Prefab dependencies";
+
+                    // 通常の切替と確認画面では、同じ材質を解析し、保存済み資産の参照元までは調べません。
+                    foreach (OmniMaterialShaderSwitchService.Plan plan in new[]
+                    {
+                        OmniMaterialShaderSwitchService.PrepareLoadedScenesForSwitch(),
+                        OmniMaterialShaderSwitchService.AnalyzeLoadedScenesForReview(),
+                    })
+                    {
+                        Assert.That(plan.IsApplicable, Is.True, string.Join("\n", plan.HardIssues));
+                        Assert.That(plan.Items, Has.Count.EqualTo(1));
+                        Assert.That(plan.Items[0].Material == material, Is.True);
+                        Assert.That(plan.UsageLocations, Is.Empty);
+                        Assert.That(plan.UninvestigatedScopes, Does.Contain(projectUsageScope));
+                    }
+
+                    // 公開APIで明示的に計画を取得すると、従来どおり保存済みPrefabの参照元を返します。
+                    OmniMaterialShaderSwitchService.Plan detailed = OmniMaterialShaderSwitchService.PrepareLoadedScenes();
+                    Assert.That(detailed.UsageLocations, Does.Contain(expectedUsage));
+                    Assert.That(detailed.InvestigatedScopes, Does.Contain(projectUsageScope));
+
+                    // 永続Materialの台帳と現在のShaderを競合させ、失敗時の参照元も同じ経路で確かめます。
+                    this.m_Store.Add(new OmniMaterialShaderMappingStore.Entry
+                    {
+                        Material = material,
+                        OriginalShader = this.m_Source,
+                        OmniShader = this.m_Target,
+                    });
+                    OmniMaterialShaderSwitchService.Plan blocked = OmniMaterialShaderSwitchService.PrepareLoadedScenesForSwitch();
+                    Assert.That(blocked.IsApplicable, Is.False);
+                    Assert.That(blocked.LoadedUsageLocations, Is.Not.Empty);
+                    Assert.That(blocked.UsageLocations, Does.Contain(expectedUsage));
+                }
+            }
+            finally
+            {
+                OmniMaterialShaderSwitchService.SetLoadedScenePipelineForTests(null);
+                Object.DestroyImmediate(pipeline);
+                Object.DestroyImmediate(renderer);
+                Object.DestroyImmediate(cube);
+            }
+        }
+
+        [Test]
         public void ReconcileLedger_MaterialRestoredOutsideUnity_StandardRevertSucceeds()
         {
             Material material=CreateMaterial("RestoredOutsideRevert",this.m_Source);

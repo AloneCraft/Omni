@@ -194,7 +194,7 @@ namespace Omni.Verification
     /// <summary>照明検証で共有するシーンと出力の規約です。</summary>
     public static partial class LightingVerificationPaths
     {
-        public const string RootRelative = "Verification/Functions/Lighting";
+        public const string RootRelative = "Verification/Fixtures/Lighting";
         public const string ReflectionSceneRelative = RootRelative + "/ReflectionProbes.unity";
         public const string LightmapSceneRelative = RootRelative + "/Lightmaps.unity";
         public static readonly string Root = OmniProductPaths.Combine(RootRelative);

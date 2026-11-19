@@ -231,7 +231,7 @@ Varyings LitPassVertex(Attributes input)
 
     output.positionCS = vertexInput.positionCS;
 
-    output.omniDepthPositionOS = OmniRadialDepthPosition(input.positionOS.xyz);
+    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz);
     
 #if defined(LIGHTMAP_ON)
     
@@ -239,6 +239,7 @@ Varyings LitPassVertex(Attributes input)
 #if defined(DYNAMICLIGHTMAP_ON)
     
 #endif
+    output.positionCS = OmniRadialLogicalNearRasterClip(output.positionCS);
     return output;
 }
 
@@ -252,7 +253,7 @@ void LitPassFragment(
 )
 {
     UNITY_SETUP_INSTANCE_ID(input);
-    outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z);
+    outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z, 1.0f, true);
     
 #if defined(LIGHTMAP_ON)
     

@@ -59,17 +59,18 @@ Varyings DepthOnlyVertex(Attributes input)
     output.viewDirTS = GetViewDirectionTangentSpace(tangentWS, half3(normalInput.normalWS), viewDirWS);
 #endif
 
-    output.omniDepthPositionOS = OmniRadialDepthPosition(input.position.xyz);
+    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.position.xyz);
 #if defined(_ALPHATEST_ON)
     
 #endif
+    output.positionCS = OmniRadialLogicalNearRasterClip(output.positionCS);
     return output;
 }
 
 half DepthOnlyFragment(Varyings input, out float outputDepth : SV_Depth) : SV_TARGET
 {
     UNITY_SETUP_INSTANCE_ID(input);
-    outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z);
+    outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z, 1.0f, true);
 #if defined(_ALPHATEST_ON)
     
 #endif

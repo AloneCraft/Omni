@@ -11,15 +11,13 @@ namespace Omni{
     /// </para>
     /// 付けていない動く物の影は、順番の描き直し(Feature の「描き直すページの数」)で数秒遅れて追いつく。
     /// </summary>
+    [ExecuteAlways]
     [DisallowMultipleComponent]
     [AddComponentMenu("Omni/Rendering/Virtual Shadows Dynamic Caster")]
     public sealed class OmniVirtualShadowDynamicCaster:MonoBehaviour{
         private static readonly List<OmniVirtualShadowDynamicCaster> s_Active=new List<OmniVirtualShadowDynamicCaster>();
-        private static readonly List<LatticeBox> s_Removed=new List<LatticeBox>();
         /// <summary>有効な部品(Feature が毎フレーム見る)。</summary>
         internal static IReadOnlyList<OmniVirtualShadowDynamicCaster> Active=>s_Active;
-        /// <summary>無効になった部品が最後にあった範囲(Feature が古いページにしてから消す)。</summary>
-        internal static List<LatticeBox> Removed=>s_Removed;
 
         /// <summary>ページの格子の座標(カメラの Logical の位置に固定)での箱。</summary>
         internal struct LatticeBox{
@@ -32,15 +30,13 @@ namespace Omni{
         }
 
         private Renderer[] renderers;
-        internal LatticeBox Last;
-        internal bool HasLast;
-        internal bool Changed;
+        internal ulong Revision { get; private set; }
 
         /// <summary>位置は同じでも、影の形が変わったことを知らせる(メッシュの作り直しなど)。次のフレームで描き直される。</summary>
-        public void MarkChanged(){this.Changed=true;}
+        public void MarkChanged(){this.Revision++;}
 
         /// <summary>子の Renderer が増減したときに呼ぶ(有効になったときに 1 回集める)。</summary>
-        public void RefreshRenderers(){this.renderers=this.GetComponentsInChildren<Renderer>(true);this.Changed=true;}
+        public void RefreshRenderers(){this.renderers=this.GetComponentsInChildren<Renderer>(true);this.MarkChanged();}
 
         private void OnEnable(){
             this.RefreshRenderers();
@@ -49,7 +45,6 @@ namespace Omni{
 
         private void OnDisable(){
             s_Active.Remove(this);
-            if(this.HasLast){s_Removed.Add(this.Last);this.HasLast=false;}
         }
 
         /// <summary>
@@ -58,13 +53,20 @@ namespace Omni{
         /// Logical を使わない物は、RenderPose が Unity の Transform から同じ値を返す。
         /// 影を落とす設定(shadowCastingMode)は見ない(BRG が描く Renderer は、元の Renderer の設定が実際の描画と違うことがある)。
         /// </summary>
-        internal bool TryGetWorldBox(out ShadowVector3d center,out ShadowVector3d extents){
+        internal bool TryGetWorldBox(out ShadowVector3d center,out ShadowVector3d extents, Camera comparisonCamera=null){
             center=default;extents=default;
             if(this.renderers==null){return false;}
             bool any=false;
             double minX=0,minY=0,minZ=0,maxX=0,maxY=0,maxZ=0;
             foreach(Renderer renderer in this.renderers){
                 if(renderer==null||!renderer.enabled||!renderer.gameObject.activeInHierarchy){continue;}
+                if(comparisonCamera!=null){
+                    if((comparisonCamera.cullingMask&(1<<renderer.gameObject.layer))==0){continue;}
+#if UNITY_EDITOR
+                    ulong sceneMask=comparisonCamera.overrideSceneCullingMask;
+                    if(sceneMask!=0&&(sceneMask&renderer.gameObject.sceneCullingMask)==0){continue;}
+#endif
+                }
                 if(!Omni.Logical.RenderPose.TryResolve(renderer.transform,out Omni.Logical.RenderPose pose)||
                     !pose.TryGetWorldAabb(renderer.localBounds,out Omni.Logical.Aabb box)||
                     !box.Center.Value.X.TryToDouble(out double cx)||!box.Center.Value.Y.TryToDouble(out double cy)||!box.Center.Value.Z.TryToDouble(out double cz)||

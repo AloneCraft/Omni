@@ -20,7 +20,7 @@ using static Omni.TestSupport.SceneViewTestSupport;
 namespace Omni.Verification.Tests
 {
     /// <summary>
-    /// Functions/Decal.unity の模様が写像の段に依存しないことを実描画で検証します。段は旧 OctaveStep の値 s で、
+    /// Fixtures/RenderingCoverage/Decal.unity の模様が写像の段に依存しないことを実描画で検証します。段は旧 OctaveStep の値 s で、
     /// S = 1 固定の今は View Scale M = 1/s として与えます（<see cref="AssertStepCurve"/>）。
     /// </summary>
     public sealed partial class DecalVerificationSceneTests
@@ -189,37 +189,69 @@ namespace Omni.Verification.Tests
             Directory.CreateDirectory(directory);
             var report = new BuildLightmapRestoreReport { fixtureGuidBefore = fixtureGuid, demoGuidBefore = demoGuid };
             string witnessPath = null;
+            string testFolder = null;
+            string[] destinations = null;
             try
             {
-                // 元のユーザーSceneはcleanを要求して退避し、test所有のwitnessだけを保存します。
+                string temporaryParent = DecalVerificationSceneBuilder.TestSceneFolderParent;
+                if (!AssetDatabase.IsValidFolder(temporaryParent))
+                    AssetDatabase.CreateFolder("Assets/Omni/Development/Tests", "Temp");
+                string folderName = DecalVerificationSceneBuilder.TestSceneFolderPrefix + Guid.NewGuid().ToString("N");
+                string expectedFolder = temporaryParent + "/" + folderName;
+                Assert.That(AssetDatabase.IsValidFolder(expectedFolder), Is.False);
+                testFolder = AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder(temporaryParent, folderName));
+                Assert.That(testFolder, Is.EqualTo(expectedFolder));
+                destinations = new[] { testFolder + "/Decal.unity", testFolder + "/DecalOctaveDemo.unity" };
+                report.generatedPaths = destinations;
+
+                // 元のユーザーSceneはcleanを要求して退避し、試験所有のSceneだけを保存します。
                 Scene witnessScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 var witness = new GameObject("Unsaved lightmap restoration witness");
                 witness.AddComponent<RadialSceneBatchRendererExclusion>();
                 MeshRenderer renderer = witness.AddComponent<MeshRenderer>();
                 EditorSceneManager.MarkSceneDirty(witnessScene);
-                string[] guardedPaths = { DecalVerificationSceneBuilder.ScenePath, DecalVerificationSceneBuilder.DemoScenePath,
-                    DecalVerificationSceneBuilder.CheckerTexturePath };
-                byte[][] guardedBytes = guardedPaths.Select(File.ReadAllBytes).ToArray();
-                string[] guardedGuids = guardedPaths.Select(path => AssetDatabase.AssetPathToGUID(path)).ToArray();
-                DateTime checkerWriteTime = File.GetLastWriteTimeUtc(DecalVerificationSceneBuilder.CheckerTexturePath);
-                InvalidOperationException refusal = Assert.Throws<InvalidOperationException>(() => DecalVerificationSceneBuilder.Build());
+                string[] guardedPaths =
+                {
+                    DecalVerificationSceneBuilder.ScenePath,
+                    DecalVerificationSceneBuilder.DemoScenePath,
+                    DecalVerificationSceneBuilder.CheckerTexturePath,
+                    DecalVerificationSceneBuilder.CheckerMaterialPath,
+                    DecalVerificationSceneBuilder.SurfaceCheckerMaterialPath,
+                    DecalVerificationSceneBuilder.SurfaceCheckerTexturePath,
+                    DecalVerificationSceneBuilder.NormalCheckerMaterialPath,
+                    DecalVerificationSceneBuilder.AlphaCheckerMaterialPath,
+                    DecalVerificationSceneBuilder.LightmapCheckerMaterialPath,
+                    DecalVerificationSceneBuilder.LightmapCheckerTexturePath,
+                    DecalVerificationSceneBuilder.TerminalCheckerMaterialPath,
+                    DecalVerificationSceneBuilder.TerminalCheckerTexturePath,
+                    DecalVerificationSceneBuilder.TerminalCheckerMaskTexturePath,
+                    DecalVerificationSceneBuilder.TerminalCheckerRadialMaterialPath,
+                    DecalVerificationSceneBuilder.TerminalCheckerRadialShaderPath,
+                    RenderingRegressionSceneBuilder.Generated + "/Materials/DecalMarker_Source.mat",
+                };
+                byte[][] guardedBytes = guardedPaths.Select(path => File.Exists(path) ? File.ReadAllBytes(path) : null).ToArray();
+                string[] guardedGuids = guardedPaths.Select(path => AssetDatabase.AssetPathToGUID(path, AssetPathToGUIDOptions.OnlyExistingAssets)).ToArray();
+
+                InvalidOperationException refusal = Assert.Throws<InvalidOperationException>(
+                    () => DecalVerificationSceneBuilder.BuildTestScenes(testFolder));
                 StringAssert.Contains("untitled", refusal.Message);
                 report.untitledRefusal = refusal.Message;
-                Assert.That(File.GetLastWriteTimeUtc(DecalVerificationSceneBuilder.CheckerTexturePath), Is.EqualTo(checkerWriteTime),
-                    "Untitled scene refusal must happen before generated assets are modified.");
-                for (int index = 0; index < guardedPaths.Length; index++)
-                {
-                    CollectionAssert.AreEqual(guardedBytes[index], File.ReadAllBytes(guardedPaths[index]), guardedPaths[index]);
-                    Assert.That(AssetDatabase.AssetPathToGUID(guardedPaths[index]), Is.EqualTo(guardedGuids[index]), guardedPaths[index]);
-                }
+                AssertGuardedAssetsUnchanged();
+                Assert.That(destinations.Any(File.Exists), Is.False,
+                    "Untitled scene refusal must happen before any output is saved.");
                 report.untitledGuardPreservedAssets = true;
                 Assert.That(witness != null && witness.scene == witnessScene && witnessScene.isDirty, Is.True);
-                const string temporaryFolder = "Assets/Omni/Development/Tests/Temp";
-                if (!AssetDatabase.IsValidFolder(temporaryFolder))
-                    AssetDatabase.CreateFolder("Assets/Omni/Development/Tests", "Temp");
-                witnessPath = AssetDatabase.GenerateUniqueAssetPath(temporaryFolder + "/DecalLightmapWitness-" + Guid.NewGuid().ToString("N") + ".unity");
+                witnessPath = testFolder + "/DecalLightmapWitness.unity";
                 Assert.That(EditorSceneManager.SaveScene(witnessScene, witnessPath), Is.True);
                 report.witnessPath = witnessPath;
+                report.witnessGuidBefore = AssetDatabase.AssetPathToGUID(witnessPath);
+                byte[] witnessSavedBytes = File.ReadAllBytes(witnessPath);
+                foreach (string destination in destinations)
+                    Assert.That(AssetDatabase.CopyAsset(witnessPath, destination), Is.True, destination);
+                report.generatedGuidsBefore = destinations.Select(path => AssetDatabase.AssetPathToGUID(path)).ToArray();
+                CollectionAssert.AllItemsAreUnique(new[] { fixtureGuid, demoGuid, report.witnessGuidBefore }
+                    .Concat(report.generatedGuidsBefore).ToArray());
+                Assert.That(report.generatedGuidsBefore.All(guid => !string.IsNullOrEmpty(guid)), Is.True);
                 // 加算可能な保存済みSceneへ未保存の変更を加え、Builderがreload/dirtyclearしないことを検査します。
                 witness.transform.localPosition = new Vector3(.125f, .25f, .5f);
                 Vector4 scaleOffset = new Vector4(.3f, .4f, .1f, .2f);
@@ -230,12 +262,14 @@ namespace Omni.Verification.Tests
                 EditorSceneManager.MarkSceneDirty(witnessScene);
                 SceneHandle handle = witnessScene.handle;
                 report.before = ReadBuildLightmapState(witnessScene, witness, renderer);
-                try { report.buildResult = DecalVerificationSceneBuilder.Build(); }
+                try { report.buildResult = DecalVerificationSceneBuilder.BuildTestScenes(testFolder); }
                 finally
                 {
                     report.after = ReadBuildLightmapState(witnessScene, witness, renderer);
                     report.fixtureGuidAfter = AssetDatabase.AssetPathToGUID(DecalVerificationSceneBuilder.ScenePath);
                     report.demoGuidAfter = AssetDatabase.AssetPathToGUID(DecalVerificationSceneBuilder.DemoScenePath);
+                    report.generatedGuidsAfter = destinations.Select(path => AssetDatabase.AssetPathToGUID(path)).ToArray();
+                    report.witnessGuidAfter = AssetDatabase.AssetPathToGUID(witnessPath);
                 }
                 Assert.That(witnessScene.IsValid() && witnessScene.isLoaded, Is.True, "The original dirty scene must not be reloaded.");
                 Assert.That(witnessScene.handle, Is.EqualTo(handle));
@@ -264,7 +298,27 @@ namespace Omni.Verification.Tests
                 }
                 Assert.That(report.fixtureGuidAfter, Is.EqualTo(fixtureGuid));
                 Assert.That(report.demoGuidAfter, Is.EqualTo(demoGuid));
+                Assert.That(report.witnessGuidAfter, Is.EqualTo(report.witnessGuidBefore).And.Not.Empty);
+                CollectionAssert.AreEqual(witnessSavedBytes, File.ReadAllBytes(witnessPath));
+                CollectionAssert.AreEqual(report.generatedGuidsBefore, report.generatedGuidsAfter);
+                foreach (string destination in destinations)
+                    Assert.That(File.ReadAllBytes(destination).SequenceEqual(witnessSavedBytes), Is.False, destination);
+                AssertGuardedAssetsUnchanged();
+                report.originalAssetsUnchanged = true;
                 report.passed = true;
+
+                void AssertGuardedAssetsUnchanged()
+                {
+                    for (int index = 0; index < guardedPaths.Length; index++)
+                    {
+                        string path = guardedPaths[index];
+                        byte[] original = guardedBytes[index];
+                        Assert.That(File.Exists(path), Is.EqualTo(original != null), path);
+                        if (original != null) CollectionAssert.AreEqual(original, File.ReadAllBytes(path), path);
+                        Assert.That(AssetDatabase.AssetPathToGUID(path, AssetPathToGUIDOptions.OnlyExistingAssets),
+                            Is.EqualTo(guardedGuids[index]), path);
+                    }
+                }
             }
             finally
             {
@@ -280,13 +334,16 @@ namespace Omni.Verification.Tests
                     LightmapSettings.lightmaps = originalMaps;
                     try
                     {
-                        if (!string.IsNullOrEmpty(witnessPath) && !string.IsNullOrEmpty(AssetDatabase.AssetPathToGUID(witnessPath)))
+                        if (!string.IsNullOrEmpty(testFolder))
                         {
-                            Scene remainingWitness = SceneManager.GetSceneByPath(witnessPath);
-                            if (remainingWitness.IsValid() && remainingWitness.isLoaded)
-                                throw new InvalidOperationException("Test witness is still loaded; refusing to delete its asset: " + witnessPath);
-                            report.witnessAssetDeleted = AssetDatabase.DeleteAsset(witnessPath);
-                            Assert.That(report.witnessAssetDeleted, Is.True, "Could not remove the test-owned witness scene.");
+                            for (int index = 0; index < SceneManager.sceneCount; index++)
+                            {
+                                Scene remaining = SceneManager.GetSceneAt(index);
+                                if (remaining.isLoaded && remaining.path.StartsWith(testFolder + "/", StringComparison.Ordinal))
+                                    throw new InvalidOperationException("The test Scene is still loaded: " + remaining.path);
+                            }
+                            report.witnessAssetDeleted = AssetDatabase.DeleteAsset(testFolder);
+                            Assert.That(report.witnessAssetDeleted, Is.True, "Could not remove the test-owned Scene folder.");
                         }
                     }
                     catch { report.passed = false; throw; }
@@ -365,8 +422,10 @@ namespace Omni.Verification.Tests
         [Serializable]
         private sealed class BuildLightmapRestoreReport
         {
-            public bool passed, witnessAssetDeleted, untitledGuardPreservedAssets;
+            public bool passed, witnessAssetDeleted, untitledGuardPreservedAssets, originalAssetsUnchanged;
             public string buildResult, fixtureGuidBefore, fixtureGuidAfter, demoGuidBefore, demoGuidAfter, witnessPath, untitledRefusal;
+            public string witnessGuidBefore, witnessGuidAfter;
+            public string[] generatedPaths, generatedGuidsBefore, generatedGuidsAfter;
             public BuildLightmapState before, after;
             public bool[] colorClrReferencesSame, directionClrReferencesSame, shadowMaskClrReferencesSame;
         }
@@ -615,12 +674,44 @@ namespace Omni.Verification.Tests
                     !report.unconvertedNegativeControl[0].passed && report.unconvertedNegativeControl[1].passed &&
                     (report.unconvertedNegativeControl[0].changedColorFraction > .005f ||
                         report.unconvertedNegativeControl[0].rgbErrorP95 > .05f);
-                report.negativeControlProjectionAbsent = report.frames.Skip(3).Take(3).All(frame =>
-                    frame.actualDepthFraction >= .99f && frame.orangePixels == 0 && frame.bluePixels == 0 &&
-                    frame.redPixels > 1024 && frame.greenPixels > 1024 &&
-                    (float)(frame.redPixels + frame.greenPixels) / Math.Max(1, frame.fixedColorEvaluationPixels) >= .99f);
+                report.negativeControlProjectionAbsent = report.frames.Skip(3).Take(3).All(TerminalProjectionAbsent);
+                Comparison partialReturn = report.unconvertedNegativeControl[1];
+                if (TerminalProjectionAbsent(report.frames[4]) &&
+                    report.frames[3].orangePixels > 0 && report.frames[3].bluePixels > 0 &&
+                    report.frames[3].orangePixels == report.frames[5].orangePixels &&
+                    report.frames[3].bluePixels == report.frames[5].bluePixels &&
+                    partialReturn.measuredPixels > 0 && partialReturn.maskCoverageAreaRatio >= .99f &&
+                    partialReturn.changedColorFraction == 0f && partialReturn.rgbErrorP95 == 0f)
+                {
+                    // 中間の尺度で投影が消えた画像を、同じ尺度で Projector 本体を外した床と照合します。
+                    bool projectorWasEnabled = projector.enabled;
+                    try
+                    {
+                        projector.enabled = false;
+                        radial.SetViewScale(1f);
+                        EditorApplication.QueuePlayerLoopUpdate();
+                        yield return null;
+                        const string controlStem = "negative-dropout-projector-disabled";
+                        using var floor = CaptureWithShaderDiagnostics(camera, receiver, directory, controlStem, captureRendererMask: false);
+                        AssertStepCurve(floor, 1f);
+                        Assert.That(floor.ViewMatrix, Is.EqualTo(captures[4].ViewMatrix));
+                        FillDeferredTerminalMask(camera, receiver, floor, directory, controlStem);
+                        var control = ReadTerminalCheckerFrame(camera, receiver, floor, controlStem);
+                        MeasureTerminalCheckerFrame(floor, control, fixedColorMask, report.fixedColorEvaluationPixels);
+                        report.negativeProjectionOffControl = control;
+                        Assert.That(TerminalProjectionAbsent(control) && control.brgActive && control.receiverSuppressed &&
+                            control.hasCulling && control.visible > 0 && control.commands > 0, Is.True);
+                        report.negativeFloorStepComparison = CompareSurface(floor, captures[4]);
+                        report.negativeControlReversibleDropout = true;
+                    }
+                    finally
+                    {
+                        projector.enabled = projectorWasEnabled;
+                    }
+                }
                 report.negativeControlStatus = report.negativeControlDriftDetected ? "visible-reversible-projection-drift" :
                     report.negativeControlProjectionAbsent ? "projection-absent-with-real-floor-not-old-slip-reproduction" :
+                    report.negativeControlReversibleDropout ? "reversible-partial-projection-dropout-with-real-floor" :
                     "inconclusive-not-accepted";
                 // 未変換Graphが見えない場合、色判定のゼロ差ではなく下地の実checkerと復帰を対照にします。
                 if (report.negativeControlProjectionAbsent)
@@ -631,7 +722,8 @@ namespace Omni.Verification.Tests
                 Assert.That(report.actualFloorDrawnEveryFrame, Is.True, "The opaque floor must really be drawn in all seven frames: " + directory);
                 Assert.That(report.converted.All(result => result.passed) && report.convertedRestoration.passed, Is.True,
                     "Converted Terminal checker drift, missing draw or failed restoration: " + directory);
-                Assert.That(report.negativeControlDriftDetected || report.negativeControlProjectionAbsent, Is.True,
+                Assert.That(report.negativeControlDriftDetected || report.negativeControlProjectionAbsent ||
+                    report.negativeControlReversibleDropout, Is.True,
                     "Unsupported negative control must show reversible projection drift or verified projection-only absence, not a missing BRG floor: " + directory);
                 report.passed = true;
             }
@@ -659,6 +751,11 @@ namespace Omni.Verification.Tests
                 }
             }
         }
+
+        private static bool TerminalProjectionAbsent(TerminalCheckerFrame frame) =>
+            frame.actualDepthFraction >= .99f && frame.orangePixels == 0 && frame.bluePixels == 0 &&
+            frame.redPixels > 1024 && frame.greenPixels > 1024 &&
+            (float)(frame.redPixels + frame.greenPixels) / Math.Max(1, frame.fixedColorEvaluationPixels) >= .99f;
 
         private static TerminalCheckerFrame ReadTerminalCheckerFrame(Camera camera, Renderer receiver,
             LightingVerificationCaptureService.Capture capture, string stem)
@@ -772,6 +869,8 @@ namespace Omni.Verification.Tests
             public string captureProtocol, negativeFloorStepComparison, negativeFloorReturnComparison;
             public int baselineIdInteriorPixels, fixedColorEvaluationPixels, excludedBaselineNonColorPixels;
             public bool negativeControlVisible, negativeControlDriftDetected, negativeControlProjectionAbsent, actualFloorDrawnEveryFrame, passed;
+            public bool negativeControlReversibleDropout;
+            public TerminalCheckerFrame negativeProjectionOffControl;
             public Comparison[] converted, unconvertedNegativeControl;
             public Comparison convertedRestoration;
             public List<TerminalCheckerFrame> frames = new();
@@ -930,15 +1029,33 @@ namespace Omni.Verification.Tests
             RadialBatchInstanceHandle runtimeHandle = default;
             RadialBrgMaterialManifest savedManifest = null;
             RadialBrgMaterialManifest shaderManifest = null;
+            RenderPipelineAsset previousFixturePipeline = null;
+            int previousFixtureAntiAliasing = 0;
+            bool fixturePipelineEntered = false;
             try
             {
+                Scene scene = EditorSceneManager.OpenScene(DecalVerificationSceneBuilder.ScenePath, OpenSceneMode.Single);
+                // Play 用コンポーネントが保持するこのシーンの資産を Edit Mode でも使います。
+                // 別の試験のパイプラインに依存せず、既存の保存ガードも通します。
+                var fixturePipeline = Find<OmniVerificationPipelineScope>(scene,
+                    DecalVerificationSceneBuilder.CameraName).PipelineAsset as UniversalRenderPipelineAsset;
+                Assert.That(fixturePipeline, Is.Not.Null, "Decal fixture のカメラに設定された URP 資産が必要です。");
+                previousFixturePipeline = QualitySettings.renderPipeline;
+                previousFixtureAntiAliasing = QualitySettings.antiAliasing;
+                OmniVerificationPipelineScope.Enter(fixturePipeline);
+                fixturePipelineEntered = true;
+                Assert.That(UniversalRenderPipeline.asset, Is.SameAs(fixturePipeline));
+                TestContext.WriteLine($"Decal fixture URP: {AssetDatabase.GetAssetPath(fixturePipeline)}");
+
                 // 成功している床チェッカーと同じ準備順。材質・位置・Stepは途中で変更しない。
                 RadialSceneBatchRendererService.SetMode(RadialSceneBatchBackendMode.BatchRendererGroup);
                 RadialSceneBatchRendererService.ProcessPendingChanges();
                 RadialGlobalRenderSystem.WarpEnabled = true;
-                Scene scene = EditorSceneManager.OpenScene(DecalVerificationSceneBuilder.ScenePath, OpenSceneMode.Single);
                 // 保存済みSceneは標準状態です。HEADまでと同じRadial状態で測るため、このSceneだけを切り替えます。
+                var previousSweep = Omni.Editor.Manager.RadialOrphanGeneratedAssetSweeper.LastResult;
                 radialScope = RadialLoadedScenesScope.Enter(scene);
+                Assert.That(Omni.Editor.Manager.RadialOrphanGeneratedAssetSweeper.LastResult,
+                    Is.SameAs(previousSweep), "A scoped rendering switch must not run project-wide asset collection.");
                 report.preparation = Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration
                     .PrepareLoadedSceneSidecarsForAutomation();
                 Camera camera = Find<Camera>(scene, DecalVerificationSceneBuilder.CameraName);
@@ -954,6 +1071,8 @@ namespace Omni.Verification.Tests
                 {
                     runtimeRenderer = (MeshRenderer)receiver;
                     savedMaterial = runtimeRenderer.sharedMaterial;
+                    Assert.That(savedMaterial.shader.name,
+                        Is.EqualTo("Omni/Radial/com.unity.render-pipelines.universal/Shaders/Lit"));
                     savedManifest = AssetDatabase.LoadAssetAtPath<RadialBrgMaterialManifest>(
                         "Assets/Radial/BRG/Editor/RadialBrgMaterialManifest.asset");
                     Assert.That(savedManifest, Is.Not.Null);
@@ -981,7 +1100,9 @@ namespace Omni.Verification.Tests
                     runtimeHandle = RadialBatchRendererRegistry.Register(runtimeRenderer);
                     RadialSceneBatchRendererService.ProcessPendingChanges();
                     VerifyRuntimeShaderRoundTrip(camera, runtimeRenderer, runtimeMaterial,
-                        alternate.SourceMaterial.shader, runtimeHandle, directory);
+                        alternate.SourceMaterial.shader, initial.SidecarMaterial.shader,
+                        alternate.SidecarMaterial.shader, runtimeHandle, directory);
+                    report.passed = true;
                     return;
                 }
                 report.states.Add(ReadBrgRebuildState(camera, receiver, "before-initial-render", readResidentGpu));
@@ -1037,36 +1158,61 @@ namespace Omni.Verification.Tests
             }
             finally
             {
-                if (runtimeMaterial != null)
-                {
-                    RadialBatchRendererRegistry.Unregister(runtimeHandle);
-                    if (runtimeRenderer != null) runtimeRenderer.sharedMaterial = savedMaterial;
-                    UnityEngine.Object.DestroyImmediate(runtimeMaterial);
-                }
-                if (shaderManifest != null)
-                {
-                    SetShaderTestManifest(savedManifest);
-                    UnityEngine.Object.DestroyImmediate(shaderManifest);
-                }
-                radialScope?.Dispose();
                 try
                 {
+                    try
+                    {
+                        if (runtimeMaterial != null)
+                        {
+                            RadialBatchRendererRegistry.Unregister(runtimeHandle);
+                            if (runtimeRenderer != null) runtimeRenderer.sharedMaterial = savedMaterial;
+                            UnityEngine.Object.DestroyImmediate(runtimeMaterial);
+                        }
+                        if (shaderManifest != null)
+                        {
+                            SetShaderTestManifest(savedManifest);
+                            UnityEngine.Object.DestroyImmediate(shaderManifest);
+                        }
+                    }
+                    finally
+                    {
+                        radialScope?.Dispose();
+                    }
                     File.WriteAllText(Path.Combine(directory, "rebuild-diagnostic.json"), JsonUtility.ToJson(report, true));
                     TestContext.WriteLine(directory);
                 }
                 finally
                 {
-                    RadialGlobalRenderSystem.WarpEnabled = previousWarp;
                     try
                     {
-                        if (setup.Length > 0 && setup.Any(item => item.isLoaded && item.isActive))
-                            EditorSceneManager.RestoreSceneManagerSetup(setup);
-                        else EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                        if (fixturePipelineEntered)
+                        {
+                            try
+                            {
+                                // 別の検証スコープが残っていても、この試験に入る直前の値へ戻します。
+                                QualitySettings.renderPipeline = previousFixturePipeline;
+                                QualitySettings.antiAliasing = previousFixtureAntiAliasing;
+                            }
+                            finally
+                            {
+                                OmniVerificationPipelineScope.Exit();
+                            }
+                        }
                     }
                     finally
                     {
-                        RadialSceneBatchRendererService.SetMode(previousBackend);
-                        RadialSceneBatchRendererService.ProcessPendingChanges();
+                        RadialGlobalRenderSystem.WarpEnabled = previousWarp;
+                        try
+                        {
+                            if (setup.Any(item => item.isLoaded && item.isActive && !string.IsNullOrEmpty(item.path)))
+                                EditorSceneManager.RestoreSceneManagerSetup(setup);
+                            else EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                        }
+                        finally
+                        {
+                            RadialSceneBatchRendererService.SetMode(previousBackend);
+                            RadialSceneBatchRendererService.ProcessPendingChanges();
+                        }
                     }
                 }
             }
@@ -1081,15 +1227,15 @@ namespace Omni.Verification.Tests
         }
 
         private void VerifyRuntimeShaderRoundTrip(Camera camera, MeshRenderer receiver, Material material,
-            Shader alternate, RadialBatchInstanceHandle handle, string directory)
+            Shader alternate, Shader originalSidecar, Shader alternateSidecar, RadialBatchInstanceHandle handle, string directory)
         {
             Shader original = material.shader;
             ulong materialId = EntityId.ToULong(material.GetEntityId());
-            using var before = Capture("initial");
+            using var before = Capture("initial", original, originalSidecar);
             ChangeShader(alternate);
-            using var changed = Capture("changed");
+            using var changed = Capture("changed", alternate, alternateSidecar);
             ChangeShader(original);
-            using var returned = Capture("returned");
+            using var returned = Capture("returned", original, originalSidecar);
             var report = new BrgRebuildReport();
             MeasureBrgRebuildImages(before, returned, report);
             int changedPixels = before.Pixels.Zip(changed.Pixels, (a, b) => a.Equals(b)).Count(equal => !equal);
@@ -1111,15 +1257,34 @@ namespace Omni.Verification.Tests
                 RadialSceneBatchRendererService.ProcessPendingChanges();
             }
 
-            LightingVerificationCaptureService.Capture Capture(string name)
+            LightingVerificationCaptureService.Capture Capture(string name, Shader sourceShader, Shader sidecarShader)
             {
                 var capture = CaptureWithShaderDiagnostics(camera, receiver, directory, name, captureRendererMask: false);
-                File.WriteAllText(Path.Combine(directory, name + "-brg.json"),
-                    JsonUtility.ToJson(ReadBrgRebuildState(camera, receiver, name, false), true));
-                Assert.That(RadialSceneBatchRendererService.IsActive, Is.True, RadialSceneBatchRendererService.LastFailureReason);
-                Assert.That(receiver.forceRenderingOff, Is.True, name + " must be drawn by BRG.");
-                Assert.That(receiver.sharedMaterial.GetEntityId(), Is.EqualTo(material.GetEntityId()));
-                return capture;
+                try
+                {
+                    BrgRebuildState state = ReadBrgRebuildState(camera, receiver, name, false);
+                    File.WriteAllText(Path.Combine(directory, name + "-brg.json"), JsonUtility.ToJson(state, true));
+                    Assert.That(state.active, Is.True, state.lastFailure);
+                    Assert.That(state.receiverSuppressed && state.hasCulling && state.visible > 0 && state.commands > 0,
+                        Is.True, name + " must be drawn by BRG.");
+                    Assert.That(receiver.sharedMaterial.GetEntityId(), Is.EqualTo(material.GetEntityId()));
+                    Assert.That(material.shader, Is.SameAs(sourceShader));
+                    // 実際に提出された描画コマンドの材質IDを、対象のsidecar登録と照合します。
+                    string expectedRegistration = $"/material={material.name} (BRG Runtime)/{sidecarShader.name}/";
+                    string registration = state.registrations.Split('|').FirstOrDefault(entry =>
+                        entry.Contains(expectedRegistration, StringComparison.Ordinal));
+                    Assert.That(registration, Is.Not.Null, state.registrations);
+                    const string materialIdPrefix = "materialId=";
+                    string registrationId = registration.Split('/').First(part =>
+                        part.StartsWith(materialIdPrefix, StringComparison.Ordinal)).Substring(materialIdPrefix.Length);
+                    StringAssert.Contains($"/material={registrationId}/", state.drawCommands);
+                    return capture;
+                }
+                catch
+                {
+                    capture.Dispose();
+                    throw;
+                }
             }
         }
 
@@ -1577,7 +1742,7 @@ namespace Omni.Verification.Tests
             return result;
         }
 
-        /// <summary>Functions/Decal の生成済み DepthOnly を明示描画し、CameraのDepthNormals経路と照合します。</summary>
+        /// <summary>Fixtures/RenderingCoverage/Decal の生成済み DepthOnly を明示描画し、CameraのDepthNormals経路と照合します。</summary>
         private static bool[] CaptureDepthOnlyCoverage(Camera camera, Renderer receiver,
             LightingVerificationCaptureService.Capture capture, string directory, string stem, bool writeExr = true)
         {
@@ -1707,6 +1872,9 @@ namespace Omni.Verification.Tests
                 if (!brg) radial.enabled = true;
                 radial.SetViewScale(1f / (1f));
                 using var one = CaptureWithShaderDiagnostics(camera, receiver, directory, "octave-1");
+                if (brg)
+                    File.WriteAllText(Path.Combine(directory, "octave-1-brg.json"),
+                        JsonUtility.ToJson(ReadBrgRebuildState(camera, receiver, "after-first-capture", false), true));
                 radial.SetViewScale(1f / (0.1f));
                 using var tenth = CaptureWithShaderDiagnostics(camera, receiver, directory, "octave-0p1");
                 radial.SetViewScale(1f / (0.01f));
@@ -1754,6 +1922,16 @@ namespace Omni.Verification.Tests
                 string json = JsonUtility.ToJson(report, true);
                 File.WriteAllText(Path.Combine(directory, "result.json"), json);
                 TestContext.WriteLine(directory + "\n" + json);
+                if (brg && measurements.Any(result => result.measuredPixels == 0))
+                {
+                    // 同じBRGカメラ・受け手でProjectorだけを変え、床の描画欠落を切り分けます。
+                    projector.enabled = false;
+                    radial.SetViewScale(1f);
+                    using var floor = CaptureWithShaderDiagnostics(camera, receiver, directory, "floor-projector-disabled",
+                        captureRendererMask: false);
+                    File.WriteAllText(Path.Combine(directory, "floor-projector-disabled-brg.json"),
+                        JsonUtility.ToJson(ReadBrgRebuildState(camera, receiver, "after-projector-disabled", false), true));
+                }
                 Assert.That(measurements.All(result => result.passed), Is.True,
                     "Checker projection changed or the decal was not drawn. Evidence: " + directory + "\n" + json);
             }

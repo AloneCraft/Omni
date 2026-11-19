@@ -13,7 +13,7 @@ using UnityEngine.UIElements;
 namespace Omni.Verification.Editor
 {
     /// <summary>
-    /// DecalOctaveDemo（Assets/Omni/Development/Scenes。自動検証の固定fixture Decal.unity とは別Scene）の投影比較と、
+    /// DecalOctaveDemo（Development/Verification/Fixtures/RenderingCoverage）の投影比較と、
     /// 別FloorUvDemoの床UV比較を分離するEditor専用UIです。
     /// 通常操作は既知の永続材質参照とSだけを変更し、製品Shader・材質・描画ループは変更しません。
     /// </summary>
@@ -359,7 +359,7 @@ namespace Omni.Verification.Editor
             ready &= projector != null && radial != null;
             controls.SetEnabled(ready);
             status.text = ready ? "現在の View Scale M: " + Mathf.Pow(2f, radial.EffectiveLog2ViewScale).ToString("G6")
-                : "Assets/Omni/Development/Scenes/DecalOctaveDemo.unity をEdit Modeで開いてください（固定fixtureのDecal.unityでは操作できません）。";
+                : DecalVerificationSceneBuilder.DemoScenePath + " をEdit Modeで開いてください（固定fixtureのDecal.unityでは操作できません）。";
             if (!ready) return;
             bool prerequisites = HasComparisonPrerequisites(radial);
             status.text += "\n全体の対数描画: " + (RadialGlobalRenderSystem.WarpEnabled ? "ON" : "OFF") +

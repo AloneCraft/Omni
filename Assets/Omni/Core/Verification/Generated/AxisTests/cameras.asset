@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbaab690f337fd74c9c44a8ab921890a, type: 3}
+  m_Name: cameras
+  m_EditorClassIdentifier: OmniVerification.Editor::Omni.Verification.Editor.AxisTests.ComparisonAxisDefinition
+  m_Id: cameras
+  m_Title: "\u6BD4\u8F03\u30AB\u30E1\u30E9"
+  m_Order: 0
+  m_DefaultValueId: all
+  m_Parameter: 
+  m_DemoScene: {fileID: 102900000, guid: 6868816d1bd0e2646a5952c43dda7027, type: 3}
+  m_Applicator: {fileID: 0}
+  m_Values:
+  - m_Id: all
+    m_Title: "\u6A19\u6E96\u30FB\u5BFE\u6570\u30FBCPU"
+    m_RawValue: 
+    m_IsBoundary: 0
+    m_Exclusions: []

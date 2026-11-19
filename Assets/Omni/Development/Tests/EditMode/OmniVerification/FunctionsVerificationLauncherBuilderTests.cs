@@ -10,14 +10,14 @@ using UnityEngine.SceneManagement;
 
 namespace Omni.Verification.Tests
 {
-    /// <summary>Functions検証の入口Sceneが、Functions配下の全Sceneを漏れなく一覧にしていることを固定します。</summary>
+    /// <summary>検証一覧から Fixtures の Scene を開けることを確認します。</summary>
     public sealed class FunctionsVerificationLauncherBuilderTests
     {
         [Test]
-        public void CollectEntries_CoversEveryFunctionsSceneExceptEntry()
+        public void CollectEntries_CoversFixturesExceptEntry()
         {
-            string[] expected = Directory.GetFiles(
-                    Path.GetFullPath(FunctionsVerificationLauncherBuilder.FunctionsRoot), "*.unity", SearchOption.AllDirectories)
+            string fixtures = Path.GetFullPath("Assets/Omni/Core/Verification/Fixtures");
+            string[] expected = Directory.GetFiles(fixtures, "*.unity", SearchOption.AllDirectories)
                 .Select(ToAssetPath)
                 .Where(path => path != FunctionsVerificationLauncherBuilder.EntryScenePath)
                 .OrderBy(path => path, StringComparer.Ordinal)
@@ -28,17 +28,21 @@ namespace Omni.Verification.Tests
             Assert.That(entries.Select(entry => entry.ScenePath), Is.EquivalentTo(expected));
             Assert.That(entries.Select(entry => entry.Group), Has.None.Null.And.None.Empty);
             {
-                //直下のSceneは Functions、下位フォルダのSceneはFunctionsからの相対フォルダで分類します
                 Assert.That(FunctionsVerificationLauncherBuilder.GetGroup(
-                    FunctionsVerificationLauncherBuilder.FunctionsRoot + "/Decal.unity"), Is.EqualTo("Functions"));
+                    DecalVerificationSceneBuilder.ScenePath), Is.EqualTo("RenderingCoverage"));
                 Assert.That(FunctionsVerificationLauncherBuilder.GetGroup(
-                    FunctionsVerificationLauncherBuilder.FunctionsRoot + "/Shaders/Modules/01_BakedLit.unity"), Is.EqualTo("Shaders/Modules"));
+                    RenderingRegressionSceneBuilder.Fixtures + "/Shaders/StandardModules/01_BakedLit.unity"),
+                    Is.EqualTo("Shaders/StandardModules"));
+                Assert.That(FunctionsVerificationLauncherBuilder.GetGroup(
+                    RenderingRegressionSceneBuilder.EditorScene), Is.EqualTo("Diagnostics"));
             }
         }
 
         [Test]
-        public void EntryScene_ListMatchesFunctionsFolder()
+        public void EntryScene_ListMatchesVerificationFolders()
         {
+            Assert.That(FunctionsVerificationLauncherBuilder.EntryScenePath,
+                Is.EqualTo("Assets/Omni/Core/Verification/Fixtures/FunctionsVerification.unity"));
             Assert.That(AssetDatabase.LoadAssetAtPath<SceneAsset>(FunctionsVerificationLauncherBuilder.EntryScenePath), Is.Not.Null,
                 "入口Sceneがありません。Window/Omni Development/Verification/Build Functions Verification List で作成します。");
             Scene scene = SceneManager.GetSceneByPath(FunctionsVerificationLauncherBuilder.EntryScenePath);
@@ -54,9 +58,9 @@ namespace Omni.Verification.Tests
                     .SelectMany(root => root.GetComponentsInChildren<FunctionsVerificationLauncher>(true))
                     .ToArray();
                 Assert.That(launchers, Has.Length.EqualTo(1));
-                Assert.That(launchers[0].Entries.Select(entry => entry.ScenePath),
-                    Is.EqualTo(FunctionsVerificationLauncherBuilder.CollectEntries().Select(entry => entry.ScenePath)),
-                    "Functions配下のSceneが変わったら一覧を作り直します。");
+                Assert.That(launchers[0].Entries.Select(entry => (entry.Group, entry.ScenePath)),
+                    Is.EqualTo(FunctionsVerificationLauncherBuilder.CollectEntries().Select(entry => (entry.Group, entry.ScenePath))),
+                    "Fixtures の Scene が変わったら一覧を作り直します。");
                 Assert.That(scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Camera>(true)).Count(),
                     Is.EqualTo(1), "一覧のPlay表示にはCameraが1台必要です。");
             }

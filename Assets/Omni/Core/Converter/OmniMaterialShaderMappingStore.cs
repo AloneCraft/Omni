@@ -105,6 +105,9 @@ namespace Omni.Converter{
         public IReadOnlyList<DiagnosticReplacement> DiagnosticReplacements=>
             this.m_DiagnosticReplacements;
 
+        // 直接のシェーダー切替の記録と区別し、管理コピーの対応が外れたときだけ通知します。
+        internal static event Action<OmniMaterialShaderMappingStore> ManagedReplacementRemoved;
+
         public Entry Find(Material material){
             for(int index=0;index<this.m_Entries.Count;index++){
                 if(this.m_Entries[index].Material==material){
@@ -147,7 +150,9 @@ namespace Omni.Converter{
         }
 
         public void Remove(BuiltInReplacement entry){
-            this.m_BuiltInReplacements.Remove(entry);
+            if(this.m_BuiltInReplacements.Remove(entry)){
+                ManagedReplacementRemoved?.Invoke(this);
+            }
         }
 
         public DiagnosticReplacement FindDiagnostic(Material original){
@@ -173,7 +178,9 @@ namespace Omni.Converter{
         }
 
         public void Remove(DiagnosticReplacement entry){
-            this.m_DiagnosticReplacements.Remove(entry);
+            if(this.m_DiagnosticReplacements.Remove(entry)){
+                ManagedReplacementRemoved?.Invoke(this);
+            }
         }
 
         public void BeginTransaction(string id){

@@ -11,13 +11,12 @@ using UnityEngine.UIElements;
 namespace Omni.Verification.Editor
 {
     /// <summary>
-    /// Functions配下の全検証Sceneを一覧にした入口Scene（<see cref="EntryScenePath"/>）を作ります。
+    /// Fixtures にある検証 Scene の入口（<see cref="EntryScenePath"/>）を作ります。
     /// 一覧はフォルダを走査して作るため、Sceneを追加・削除したら作り直します（テストが一致を検査します）。
     /// </summary>
     public static class FunctionsVerificationLauncherBuilder
     {
-        public static readonly string FunctionsRoot = OmniProductPaths.Combine("Verification/Functions");
-        public static readonly string EntryScenePath = FunctionsRoot + "/FunctionsVerification.unity";
+        public static readonly string EntryScenePath = RenderingRegressionSceneBuilder.Fixtures + "/FunctionsVerification.unity";
         private const string LauncherObjectName = "Functions Verification Launcher";
         private const string CameraObjectName = "Launcher Camera";
 
@@ -27,10 +26,16 @@ namespace Omni.Verification.Editor
             Debug.Log(Build());
         }
 
-        /// <summary>Functions配下の検証Sceneを、フォルダ順・名前順に返します（入口Sceneは含めません）。</summary>
+        /// <summary>入口を除く検証 Scene を、相対フォルダ順・ファイル名順に返します。</summary>
         public static IReadOnlyList<FunctionsVerificationLauncher.Entry> CollectEntries()
         {
-            return AssetDatabase.FindAssets("t:SceneAsset", new[] { FunctionsRoot })
+            string fixtures = RenderingRegressionSceneBuilder.Fixtures;
+            if (!AssetDatabase.IsValidFolder(fixtures))
+            {
+                return Array.Empty<FunctionsVerificationLauncher.Entry>();
+            }
+
+            return AssetDatabase.FindAssets("t:SceneAsset", new[] { fixtures })
                 .Select(AssetDatabase.GUIDToAssetPath)
                 .Where(path => path.EndsWith(".unity", StringComparison.Ordinal))
                 .Where(path => !string.Equals(path, EntryScenePath, StringComparison.Ordinal))
@@ -98,12 +103,12 @@ namespace Omni.Verification.Editor
         internal static string GetGroup(string scenePath)
         {
             string directory = Path.GetDirectoryName(scenePath)?.Replace('\\', '/') ?? string.Empty;
-            if (string.Equals(directory, FunctionsRoot, StringComparison.Ordinal))
+            string fixtures = RenderingRegressionSceneBuilder.Fixtures;
+            if (string.Equals(directory, fixtures, StringComparison.Ordinal))
             {
-                return "Functions";
+                return "Fixtures";
             }
-
-            return directory.Substring(FunctionsRoot.Length + 1);
+            return directory.Substring(fixtures.Length + 1);
         }
 
         private static void CreateCamera()

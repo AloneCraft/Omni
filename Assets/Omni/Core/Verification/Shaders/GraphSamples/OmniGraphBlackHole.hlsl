@@ -17,6 +17,7 @@
 //   Disk: x = 最高温度（K）、y = 明るさ、z = 乱数の種、w = 内縁の回転の表示周期（秒）。
 //   Ring: x = リングの半径（Rs）、y = リングの幅（Rs）、z = 乱流の強さ、w = 厳密に曲げる範囲の半径 core（Rs）。
 //   Look: x = 星空の明るさ、y = 円盤の発光の倍率、z = 円盤の光学的厚さ、w = 光線の歩数。
+//   FixedTime: 0以上は指定した時刻（秒）、負の値は Time ノードの値を使います。
 #ifndef OMNI_GRAPH_BLACK_HOLE_INCLUDED
 #define OMNI_GRAPH_BLACK_HOLE_INCLUDED
 
@@ -66,11 +67,12 @@ float OmniGraphRedshift(float3 x, float r, float3 towardObserver)
 
 void OmniGraphBlackHole_float(
     float3 PositionOS, float3 CameraOS, float2 ScreenUV, float SceneRawDepth, float Time,
-    float4 Shape, float4 Disk, float4 Ring, float4 Look,
+    float4 Shape, float4 Disk, float4 Ring, float4 Look, float FixedTime,
     out float3 Color, out float Alpha)
 {
     Color = 0;
     Alpha = 0;
+    float time = FixedTime >= 0 ? FixedTime : Time;
     float3 origin = CameraOS;
     float3 direction = normalize(PositionOS - CameraOS);
     float2 hit = OmniGraphRaySphere(origin, direction, 0.5);
@@ -133,9 +135,9 @@ void OmniGraphBlackHole_float(
                 float profile = pow(rho / rin, -0.75) * pow(saturate(1.0 - sqrt(rin / rho)), 0.25) / 0.488;
                 float g = OmniGraphRedshift(m, rho, -normalize(vNext));
                 float footprint = max(pixelRs * 0.9, thickness * 0.5);
-                float turbulence = OmniGraphDiskTurbulence(m, rho, Time, innerPeriod, rin, footprint, seed, 3);
+                float turbulence = OmniGraphDiskTurbulence(m, rho, time, innerPeriod, rin, footprint, seed, 3);
                 float clump = saturate(turbulence - 0.15);
-                float patch = lerp(0.15, 1.0, OmniGraphDiskPatchiness(m, rho, Time, innerPeriod, rin, footprint, seed));
+                float patch = lerp(0.15, 1.0, OmniGraphDiskPatchiness(m, rho, time, innerPeriod, rin, footprint, seed));
                 float density = vertical * edge * clump * patch;
                 float temperature = peakTemperature * profile * g;
                 float3 chroma = OmniGraphBlackbodyChroma(temperature * OMNI_GRAPH_DISK_COLOR_TEMPERATURE_SCALE);
@@ -158,7 +160,7 @@ void OmniGraphBlackHole_float(
             if (shell > 1e-3 && rr > 1.05)
             {
                 float g = OmniGraphRedshift(xNext, rr, -normalize(vNext));
-                float turbulence = OmniGraphDiskTurbulence(xNext, rr, Time, innerPeriod, Ring.x, pixelRs * 0.9, seed, 2);
+                float turbulence = OmniGraphDiskTurbulence(xNext, rr, time, innerPeriod, Ring.x, pixelRs * 0.9, seed, 2);
                 float3 color = OmniGraphBlackbodyChroma(peakTemperature * g) * pow(g, 3.0) * shell * turbulence * (0.6 + Ring.z * 0.4);
                 emission += transmittance * color * dt * 0.9;
             }
@@ -178,6 +180,14 @@ void OmniGraphBlackHole_float(
     float3 background = captured || !sky ? 0 : OmniGraphStars(normalize(TransformObjectToWorldDir(endDirection)), pixelAngle) * Look.x;
     Color = emission * brightness * gain + background * transmittance * coverage;
     Alpha = max(coverage, 1.0 - transmittance);
+}
+
+void OmniGraphBlackHole_float(
+    float3 PositionOS, float3 CameraOS, float2 ScreenUV, float SceneRawDepth, float Time,
+    float4 Shape, float4 Disk, float4 Ring, float4 Look, out float3 Color, out float Alpha)
+{
+    OmniGraphBlackHole_float(PositionOS, CameraOS, ScreenUV, SceneRawDepth, Time,
+        Shape, Disk, Ring, Look, -1.0, Color, Alpha);
 }
 
 #endif

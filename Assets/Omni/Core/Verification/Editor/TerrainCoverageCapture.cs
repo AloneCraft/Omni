@@ -17,7 +17,7 @@ namespace Omni.Verification.Editor
     /// </summary>
     public static class TerrainCoverageCapture
     {
-        public static string ScenePath => RenderingRegressionSceneBuilder.Root + "/Functions/RenderingCoverage/TerrainVegetation.unity";
+        public static string ScenePath => RenderingRegressionSceneBuilder.Root + "/" + TerrainCoverageSceneBuilder.SceneRelativePath;
 
         /// <summary>
         /// 「名前|pitch|yaw|r|g|b|far|point」。光(Directional)の向き(度)と色、全体を +X へ動かす量(m。0 で動かさない)、

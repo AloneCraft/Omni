@@ -830,6 +830,9 @@ namespace Omni
         /// <summary>BRG等から明示的にLegacy warp対象外へ指定されたRenderer数です。</summary>
         internal static int WarpExcludedTargetCount => s_WarpExcluded.Count;
 
+        /// <summary>Legacy warpの除外対象です。物理ベイクは恒久抑止の有無も照合します。</summary>
+        internal static IReadOnlyCollection<Renderer> WarpExcludedRenderers => s_WarpExcluded;
+
         /// <summary>除外集合とLegacy対象集合へ同時に残る不正なRenderer数です。</summary>
         internal static int WarpExcludedLegacyOverlapCount
         {

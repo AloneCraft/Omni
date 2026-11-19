@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbaab690f337fd74c9c44a8ab921890a, type: 3}
+  m_Name: length
+  m_EditorClassIdentifier: OmniVerification.Editor::Omni.Verification.Editor.AxisTests.ComparisonAxisDefinition
+  m_Id: length
+  m_Title: "\u9577\u3055"
+  m_Order: 3
+  m_DefaultValueId: middle
+  m_Parameter: length
+  m_DemoScene: {fileID: 102900000, guid: 15bcc4a38cf5f4c4ea5309fbfc3f28e0, type: 3}
+  m_Applicator: {fileID: 0}
+  m_Values:
+  - m_Id: lowest
+    m_Title: "\u8D85\u77ED\uFF080.00025 m\uFF09"
+    m_RawValue: 0.00025
+    m_IsBoundary: 1
+    m_Exclusions: []
+  - m_Id: low
+    m_Title: "\u6975\u77ED\uFF080.025 m\uFF09"
+    m_RawValue: 0.025
+    m_IsBoundary: 0
+    m_Exclusions: []
+  - m_Id: middle
+    m_Title: "\u4E2D\uFF081 m\uFF09"
+    m_RawValue: 1
+    m_IsBoundary: 0
+    m_Exclusions: []
+  - m_Id: high
+    m_Title: "\u6975\u9577\uFF08250 m\uFF09"
+    m_RawValue: 250
+    m_IsBoundary: 0
+    m_Exclusions: []
+  - m_Id: highest
+    m_Title: "\u8D85\u9577\uFF0825000 m\uFF09"
+    m_RawValue: 25000
+    m_IsBoundary: 1
+    m_Exclusions: []
