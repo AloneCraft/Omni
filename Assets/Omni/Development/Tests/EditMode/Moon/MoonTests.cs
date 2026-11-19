@@ -330,8 +330,6 @@ namespace Omni.Moon.Tests{
         }
 
         [TestCase(Omni.Moon.Editor.MoonPomHeightBuilder.BytesPath,MoonDefinition.PomTextureSize)]
-        [TestCase(Omni.Moon.Editor.MoonPomHeightBuilder.FineBytesPath,MoonDefinition.PomFineTextureSize)]
-        [TestCase(Omni.Moon.Editor.MoonPomHeightBuilder.MicroBytesPath,MoonDefinition.PomMicroTextureSize)]
         public void EachLayerIsNormalizedAndTilesWithoutASeam(string resource,int size){
             float[] h=Level0(resource,size);
             double sum=0;float minimum=float.MaxValue,maximum=float.MinValue;
@@ -360,16 +358,6 @@ namespace Omni.Moon.Tests{
             foreach(float value in h){if(value>=0.99f){top++;}}
             double fraction=(double)top/h.Length;
             Assert.That(fraction,Is.InRange(0.003,0.03),"pebble tops reach the surface plane (a layer without pebbles has about 0.1% there)");
-        }
-
-        [Test]
-        public void TheFineLayersAreDifferentPatternsFromTheCoarseOne(){
-            float[] coarse=Level0(Omni.Moon.Editor.MoonPomHeightBuilder.BytesPath,MoonDefinition.PomTextureSize);
-            float[] fine=Level0(Omni.Moon.Editor.MoonPomHeightBuilder.FineBytesPath,MoonDefinition.PomFineTextureSize);
-            Assert.That(coarse.Length,Is.EqualTo(fine.Length));
-            double difference=0;
-            for(int i=0;i<coarse.Length;i++){difference+=Math.Abs(coarse[i]-fine[i]);}
-            Assert.That(difference/coarse.Length,Is.GreaterThan(0.05),"a different seed and content, not a copy");
         }
     }
 

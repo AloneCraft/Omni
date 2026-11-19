@@ -106,24 +106,6 @@ namespace Omni.Moon{
         public const double DisplacementRangeMeters=0.03;
         /// <summary>POM の座標(等角の立体射影、<see cref="MoonPomMapping"/>)の基準点。縮尺が <see cref="PomPeriodMeters"/> に合うのはここで、足元を見る着地点(周回の Ground)に置く。</summary>
         public const double PomChartLatitudeDegrees=-43.28,PomChartLongitudeDegrees=-11.38;
-        /// <summary>
-        /// 細層・微層(目の高さ 1 cm、1 画素 0.0145 mm で、粗層の 2 mm/テクセルが 130 倍に拡大されてぼけるのを補う)。周期は粗層(<see cref="PomPeriodMeters"/>)の整数分の 1
-        /// (1/32 = 64 mm、1/512 = 4 mm)なので、座標は粗層の位相(double で wrap)に整数倍率を掛けて作れて、位相の桁落ちは粗層と同じ。
-        /// 深さ(m): 細層の最深部、微層の最深部(shader の面から凹む量)。テクセルは細層 62.5 µm、微層 7.8 µm。
-        /// </summary>
-        public const double PomFinePeriodMeters=PomPeriodMeters/32.0,PomMicroPeriodMeters=PomPeriodMeters/512.0;
-        public const int PomFineScale=32,PomMicroScale=512,PomFineTextureSize=1024,PomMicroTextureSize=512;
-        /// 深さは、アポロ 11 の足跡写真の輝度のばらつき(0.25〜0.27)・暗い画素(6〜7%)に、目の高さ 1 cm・5 cm の見下ろしを合わせた値(細層 2 mm・微層 0.4 mm では 0.34・15% で、画素単位の黒い斑点が出た。
-        /// 細層 1 mm・微層 0.1 mm で 1 cm: 0.28・10%、5 cm: 0.26・8%。Editor、2026-10-23)。
-        public const float PomFineDepthMeters=0.001f,PomMicroDepthMeters=0.0001f;
-        /// <summary>
-        /// 細層・微層の効く目からの距離(m、開始〜終了で 0 へ落とす)。特徴(細層のクレーターの直径 4〜20 mm、微層の粒 0.2〜1 mm)が 1〜2 画素(≈ 距離 × 0.00145 × 1〜2)より小さくなる距離で消す。
-        /// 粗層(12〜40 m)と違い、遠くで平均の凹み(深さ × 0.38)が残らないように、層ごとに 0 へ落とす。
-        /// </summary>
-        public const float PomFineFadeStartMeters=0.8f,PomFineFadeEndMeters=2.5f,PomMicroFadeStartMeters=0.05f,PomMicroFadeEndMeters=0.2f;
-        /// <summary>細層・微層を追跡する層数(粗層の命中点の先を、浅い視線でも最大でこの層数で刻む)。</summary>
-        public const int PomFineSteps=16;
-
         public static string AlbedoPackName(int face){
             if(face<0||face>=FaceCount){throw new ArgumentOutOfRangeException(nameof(face));}
             return "moon-albedo-f"+face+".otp";

@@ -80,19 +80,7 @@ namespace Omni.Moon.Tests{
                     worstMeters=Math.Max(worstMeters,Math.Max(Math.Abs(WrappedDifference(w.x,exact.x)),Math.Abs(WrappedDifference(w.y,exact.y)))*Period);
                 }
             }
-            Assert.That(worstMeters,Is.LessThan(2e-6),"level "+level+": the worst coordinate error is "+worstMeters*1e6+" µm (the fine layer's texel is 62 µm)");
-            // 微層の座標(粗層の w × 512)の誤差は、微層のテクセル(7.8 µm)の 1/4 より小さい。
-            Assert.That(worstMeters,Is.LessThan(MoonDefinition.PomMicroPeriodMeters/MoonDefinition.PomMicroTextureSize/4.0),"the micro layer's coordinate error stays within a quarter texel");
-        }
-
-        [Test]
-        public void TheFineAndMicroPeriodsAreWholeFractionsOfTheCoarsePeriod(){
-            Assert.That(MoonDefinition.PomFinePeriodMeters*MoonDefinition.PomFineScale,Is.EqualTo(MoonDefinition.PomPeriodMeters).Within(1e-15));
-            Assert.That(MoonDefinition.PomMicroPeriodMeters*MoonDefinition.PomMicroScale,Is.EqualTo(MoonDefinition.PomPeriodMeters).Within(1e-15));
-            Assert.That(MoonDefinition.PomMicroScale%MoonDefinition.PomFineScale,Is.EqualTo(0),"each finer layer is a whole multiple of the one above (the phase of one is the other's times a whole number)");
-            // 1 画素(目の高さ 1 cm で約 0.0145 mm)に対して、層のテクセル: 粗層 2 mm(138 倍)、細層 62.5 µm(4.3 倍)、微層 7.8 µm(画素より細かい)。
-            Assert.That(MoonDefinition.PomFinePeriodMeters/MoonDefinition.PomFineTextureSize,Is.EqualTo(62.5e-6).Within(1e-9));
-            Assert.That(MoonDefinition.PomMicroPeriodMeters/MoonDefinition.PomMicroTextureSize,Is.LessThan(0.0145e-3));
+            Assert.That(worstMeters,Is.LessThan(2e-6),"level "+level+": the worst coordinate error is "+worstMeters*1e6+" µm (the coarse texel is 2 mm)");
         }
 
         [Test]

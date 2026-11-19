@@ -13,7 +13,7 @@ Omni は、Logical 空間の精度を維持したまま、Unity の Transform、
 | フォルダ | 内容 | 配布 |
 | --- | --- | --- |
 | `Assets/Omni/Core/` | 製品本体: `Runtime`、`Converter`、`Editor`、`Verification`（Hub と機能別 Scene）、`Localization`、`Resources`、`Documentation`、`Radial/Diagnostics` | UPM `com.omni.rendering` |
-| `Assets/Omni/Demos/` | デモ: EarthToMoon、SolarSystem、CosmicScale（3 Scene）、Moon。共有の部品 Shared（天体の表面の値 `Omni.Demos.Bodies`）と Materials | 別の unitypackage |
+| `Assets/Omni/Demos/` | デモ: EarthToMoon、SolarSystem、CosmicScale（3 Scene）、Moon。共有の部品 Shared（天体の表面の値 `Omni.Demos.Bodies`、月の Prefab `Shared/Moon/Moon.prefab` とその部品・シェーダー・データ、地球の絵とデータ、星空、木星・海王星の画像）と Materials。月の地面は Moon・EarthToMoon・CosmicScale が同じ Prefab の写しを使い、デモごとの違いは差し込みの部品で足す | 別の unitypackage |
 | `Assets/Omni/Experimental/` | 試験段階の部品: VirtualGeometry（Streaming を含む）、VirtualObject、Nature（木と草）、Exploration、DotsRadial | 本体と同じ版で、選んで取り込む部分として配る（API と動作は保証しない）。DotsRadial はしない |
 | `Assets/Omni/Extensions/` | 試験段階を終えた追加機能（今は無い） | 0.2 以降、本体と同じ版で、選んで取り込む部分として配る |
 | `Assets/Omni/Development/` | 開発専用。利用者に見せない | しない |

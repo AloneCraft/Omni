@@ -117,7 +117,10 @@ VGのクラスタ移行は [共有indexの実装設計](VirtualGeometryIndexedTe
 - **確認(2026-11-15、Editor の D3D12)**: 利用者が Editor を前面にして Moon でスクラブし、地形が出ることを確かめた。Edit Mode の用意の後、高さのタイル 807 件が届き、汎用版が Cell を描いた(診断の `Tools/Invoke-Moon.ps1 edit-state`)。Scene は変更扱いにならない。Play へ入ると Edit Mode の物を片付けて用意し直し(55 Cell を描いた)、Edit Mode へ戻るとまた用意する。OldMoon も同じく用意される。`run-moon-tests` 97 件が合格。
 - **注意**: Edit Mode のフレーム(`Time.frameCount`)は、Editor が前面に無いと進まない(自動化で背面のまま操作したときは 0 のまま)。そのとき地形の要求も描画も進まないので、背面の自動化では Edit Mode の見た目を確かめられない。`edit-capture:<名前>`(カメラを RenderTexture へ描く)では VG が写らないので、見た目は Game View で確かめる。
 
-## 地面の POM(視差オクルージョンマッピング)
+## 【記録・2026-11-19 にやめた】地面の POM(視差オクルージョンマッピング)
+
+> 利用者の判断(2026-11-19): POM は使わない。足元は「粗層を頂点の本物の高さにする変位」と「メッシュより細かい凹凸の法線」で描く(下の「粗層を Cell の頂点の本物の高さにする実験」で比べた B)。共通のシェーダーに POM は無く、Moon 専用の `MoonTerrain.shader`・`MoonPom.hlsl`・細層・微層のデータ(`MoonPomHeightFine/Micro.bytes`)・それを作る道具は消した。粗層(`MoonPomHeight.bytes`)は変位の高さ場として今も使う。この節と下の POM の記述は、やめた理由と測定の記録として残す(現行の仕様ではない)。
+
 
 目的: 地面の近く(目の高さ 0.3〜30 m)で、頂点が表せない細部を足して平坦に見えるのを直す。根拠は `Docs/Plans/PomSpike.md`(Radial 下でも成立。方式 2 = 論理視線で追跡し、交点から `OmniRadialResolveFragmentDepth` で SV_Depth を書く)。
 
@@ -224,7 +227,7 @@ VGのクラスタ移行は [共有indexの実装設計](VirtualGeometryIndexedTe
 - 経路の速さは、細かい Cell が目標の階層に追いつくまで 0.15〜0.4 倍に落とす(止めない)。足元の格子は `RequestGridAt` で毎フレーム確保し続ける。
 - 砂層は波長 30 µm まで(`RegolithMinimumWavelengthMeters`)、shader の octave は 16 まで。
 
-### 地面の POM を 3 層に
+### 【記録・やめた】地面の POM を 3 層に
 - 粗層(周期 2.048 m、深さ 3 cm、12〜40 m でフェード。クレーターと小石)、細層(周期 64 mm、1024²、深さ 1 mm、0.8〜2.5 m でフェード。波長 1 mm 以上)、微層(周期 4 mm、512²、深さ 0.1 mm、5〜20 cm でフェード。粒だけの等方なノイズ)。座標は粗層の位相に整数倍率(32 倍・512 倍)を掛けて作る(位相の桁落ちは粗層と同じ)。
 - 追跡は粗層の 128 層のあと、命中点の先を 16 層で刻み直す 2 段目で細層だけを足す。微層(深さ 0.1 mm)は追跡に入れず、陰影の法線にだけ使う。これは追跡コストを抑える選択であり、1 cm の視点で視差が知覚できないことを意味しない。粗層の LOD の下限は 2(`PomMinimumLod`、mm 級の高さを均す)。
 - 斑点の原因(測定): 細層の深さが 5 mm のとき、1 cm の足元で画素単位の黒い斑点が出た。探索の層を 128 に増やしても変わらず、深さを 2 mm に下げると収まった(法線の傾きが深さに比例して強かった)。細層 1 mm・微層 0.1 mm で、アポロ 11 の基準に合った(下の「実写との比較」)。
@@ -266,7 +269,7 @@ VGのクラスタ移行は [共有indexの実装設計](VirtualGeometryIndexedTe
 ### 粗層を Cell の頂点の本物の高さにする実験(ディスプレースメント)
 - 実装: `MoonPomDisplacementProvider`(CPU の高さ場 `MoonPomHeightField`、GPU の trilinear と同じ式、メッシュの間隔の 2 倍の幅でミップを落とす)。起動引数 `-moonDisplace`(戻すのは `-moonPomOnly`)・URL の `moon-displace=1`、山谷の差は `-moonDisplaceRange`(実寸は 0.0876 m)。既定は変位(POM なし。`MoonDefinition.DisplacementDefault = true`、山谷の差 `DisplacementRangeMeters` = 3 cm)。従来の POM は `-moonPomOnly`・URL の `moon-displace=0`、変位と POM は `-moonPomWithDisplacement`・`moon-pom=1`。shader は粗層の追跡(視差)を省き、自己影・谷の暗さは残し、メッシュが既に持つ傾きは引いて足す(二重に入れない)。CPU の地面の高さにも入る。単体テスト 4 件。
 - 実寸の山谷の差(8.8 cm)のままでは、1.7 m でコントラストが強すぎ(ばらつき 0.35〜0.48、基準 0.27)、5 cm では小石の縁が目の高さに近く山脈のように見える。POM と同じ 3 cm に揃えると基準に合う(1.7 m で 0.21〜0.28)。
-- 比較の採用判断は未確定。現行コードの既定は B(変位・POM なし、4 px)だが、今回の測定を根拠に利用者が採用したものとして扱わない。低負荷の候補は B、足元の質感を残す候補は C。D・F の細分化だけで、POM の品質と性能を一律に上回るとは言えない。
+- 採用の判断(2026-11-19、利用者): B(変位・POM なし、4 px)を採用した。月の共通の Prefab(`Demos/Shared/Moon/Moon.prefab`)の上に、Moon デモの差し込み `MoonStreamingSetup` が変位とメッシュより細かい凹凸の法線を足す。以前は「現行コードの既定は B だが、利用者が採用したものとして扱わない」としていた。低負荷の候補は B、足元の質感を残す候補は C。D・F の細分化だけで、POM の品質と性能を一律に上回るとは言えない。
 
 #### 六構成の比較(2026-10-25 に既存の原報告と画像から再集計)
 

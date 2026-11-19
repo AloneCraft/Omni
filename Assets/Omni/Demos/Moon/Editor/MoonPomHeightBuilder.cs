@@ -58,59 +58,6 @@ namespace Omni.Moon.Editor{
             catch(Exception error){Debug.LogException(error);EditorApplication.Exit(1);}
         }
 
-        /// <summary>
-        /// 細層(周期 <see cref="MoonDefinition.PomFinePeriodMeters"/>、<see cref="MoonDefinition.PomFineTextureSize"/>² RHalf)。目の高さ 1 cm(1 画素 0.0145 mm)で、粗層(2 mm/テクセル)が
-        /// 130 倍に拡大されてぼけるのを補う。粗層と同じ累積数 N(>r) ∝ r⁻² の冪分布・同じ形を、半径 2〜10 mm へ縮めたもの(密度は粗層 143/m² @ 3 cm から外挿して約 130 個/周期)。
-        /// 出力: Assets/Omni/Demos/Moon/Data/MoonPomHeightFine.bytes(粗層は変えない)。
-        /// </summary>
-        public static void BuildFineLayers(){
-            // 細層の起伏の最短の波長は 1 mm(周期 64 mm の 1/64)。以前は 0.25 mm(最終 octave 8)まで入れて、目の高さ 1 cm(テクセルが約 4 画素)で、勾配ノイズの等高線が
-            // 傾き 0.25(14°)の細かい輪(指紋のような模様)になった。1 mm より細かい粒は微層(周期 4 mm)が受け持つ。
-            BuildLayer(FineBytesPath,MoonDefinition.PomFineTextureSize,MoonDefinition.PomFinePeriodMeters,roughnessFirstOctave:2,roughnessLastOctave:6,
-                craterCount:130,minimumRadius:0.002,maximumRadius:0.010,seed:20261022);
-            BuildLayer(MicroBytesPath,MoonDefinition.PomMicroTextureSize,MoonDefinition.PomMicroPeriodMeters,roughnessFirstOctave:1,roughnessLastOctave:7,
-                craterCount:0,minimumRadius:0.0001,maximumRadius:0.0005,seed:20261023);   // 微層は粒(等方なノイズ)だけ。縁つきの小クレーターは、目の高さ 1 cm で同心円の「指紋」に見えた。
-        }
-
-        public static void BuildFineLayersCommandLine(){
-            try{BuildFineLayers();EditorApplication.Exit(0);}
-            catch(Exception error){Debug.LogException(error);EditorApplication.Exit(1);}
-        }
-
-        public const string FineBytesPath="Assets/Omni/Demos/Moon/Data/MoonPomHeightFine.bytes";
-        public const string MicroBytesPath="Assets/Omni/Demos/Moon/Data/MoonPomHeightMicro.bytes";
-
-        /// <summary>
-        /// 1 層の高さテクスチャ(周期 periodMeters で継ぎ目なく繰り返す)を作って bytesPath へ書く。粗層と同じ作り: 周期的な勾配ノイズ(Hurst 0.55、波長 0.5 m で振幅 2 cm からの冪)+ 小クレーター
-        /// (深さ/直径 ≈ 0.18 × 風化)。最も高い所を 1、最も深い所を 0 に正規化する。shader の深さ(m)は <c>MoonDefinition.Pom*DepthMeters</c> で別に決める。
-        /// </summary>
-        private static void BuildLayer(string bytesPath,int size,double periodMeters,int roughnessFirstOctave,int roughnessLastOctave,int craterCount,double minimumRadius,double maximumRadius,int seed){
-            double texel=periodMeters/size;
-            float[] field=new float[size*size];
-            AddRoughness(field,size,periodMeters,roughnessFirstOctave,roughnessLastOctave);
-            AddCraters(field,size,texel,periodMeters,craterCount,minimumRadius,maximumRadius,seed,rimHeight:0.04);
-            float[] sorted=(float[])field.Clone();
-            Array.Sort(sorted);
-            float low=sorted[(int)(sorted.Length*0.001)],high=sorted[(int)(sorted.Length*0.999)];
-            var half=new ushort[size*size];
-            var dither=new System.Random(20261024);
-            double sum=0;
-            for(int i=0;i<field.Length;i++){
-                float h=Mathf.Clamp01((field[i]-low)/(high-low));
-                sum+=h;
-                half[i]=ToHalfDithered(h,dither);
-            }
-            var texture=new Texture2D(size,size,TextureFormat.RHalf,true,true);
-            texture.SetPixelData(half,0);
-            texture.Apply(true,false);
-            byte[] bytes=texture.GetRawTextureData();
-            Directory.CreateDirectory(Path.GetDirectoryName(bytesPath));
-            File.WriteAllBytes(bytesPath,bytes);
-            UnityEngine.Object.DestroyImmediate(texture);
-            AssetDatabase.ImportAsset(bytesPath,ImportAssetOptions.ForceSynchronousImport);
-            Debug.Log("[Moon] POM layer built: "+bytesPath+" "+bytes.Length+" bytes, period "+periodMeters+" m, range(m) "+(high-low).ToString("0.000000")+" (physical peak-to-pit), mean level "+(sum/field.Length).ToString("0.000"));
-        }
-
         // 周期的な勾配ノイズの足し合わせ。波長 = 周期/格子数。Hurst 0.55(振幅 ∝ 波長^0.55)、実寸で波長 0.5 m の振幅を 2 cm とする。
         private static void AddRoughness(float[] field,int size)=>AddRoughness(field,size,MoonDefinition.PomPeriodMeters,2,9);
 
