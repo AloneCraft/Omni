@@ -132,3 +132,13 @@ R7 の記入例では、実測を確認した項目だけに `Passed` を設定�
 制御試験は `test_verdict.py`。CI（`.github/workflows/release.yml`）は Core を作らず、タグなどの検査だけを行う。Release は、判定が releasable になった後に手元で `Packaging/publish_accepted_release.py` が作る（手順は `Packaging/README.md` の「リリースの手順」）。
 
 実行中の Run の進み具合は `python -B Tools/SampleProjectAcceptance/progress.py <results>/<RunId>` で出す（BGO の照会はしない）。合格・失敗・判定不能・実行中・未実行の件数、画像判定の内訳、この Run のサンプル1件あたりの中央値から求めた残り時間を表示する。Player は、その Run で1件終わるまで未計測と表示する。
+
+## 受理した描画報告の回帰登録
+
+開発者が内容と再配布の可否を確認した後、独立再現済みの報告を次のコマンドで登録できます。同じ ID の上書きはエラーになります。
+
+```powershell
+python -B Tools/SampleProjectAcceptance/issue_cases.py $report --issue OMNI-123 --fixed-converter $converterBuild --fixed-rule $rule
+```
+
+登録先は `Tools/SampleProjectAcceptance/IssueCases/<ID>/` です。再現シーンと meta、発生時の版、修正した変換器・規約、確認済みの ROI と閾値を保存します。OmniRelease と UnityUpgrade の render 工程は、代表描画の合格後に登録ケースを隔離コピー内で再実行します。実行時のケースをハーネスとともに固定し、修正後の反復値・対照・判定を Run の `issue-<ID>.json` に残します。[利用者側での再現検証](../Assets/Omni/Core/Documentation/IssueReporting.md)

@@ -19,6 +19,7 @@ import run as harness
 import zlib
 
 import sample_visual
+import issue_cases
 
 
 HERE = Path(__file__).resolve().parent
@@ -687,7 +688,8 @@ def identity(config, profile, args, sources, requested, trees=None):
         "harness": {name: harness.sha(HERE / name) for name in (
             "accept.py", "profiles.json", "run.py", "SampleAcceptance.cs",
             "SamplePlayerAcceptance.cs", "RepresentativeAcceptance.cs",
-            "sample_visual.py", "visual-policy.json")},
+            "sample_visual.py", "visual-policy.json", "issue_cases.py")},
+        "issueCases": {p.relative_to(HERE).as_posix(): harness.sha(p) for p in issue_cases.files()},
         "catalogSha256": harness.sha(config["corpus"] / "_maintenance/samples.json"),
         "corpusProfilesSha256": harness.sha(config["corpus"] / "_maintenance/profiles.json"),
         "sampleRunner": {name: harness.sha(maintenance_path(config) / name)
@@ -1029,6 +1031,11 @@ class Execution:
             observed = self.inspect_identity(directory, stage)
             if not observed["passed"]:
                 raise RuntimeError(f"Representative {stage} failed: {directory}")
+            if stage == "render":
+                for entry in issue_cases.entries():
+                    issue_cases.replay(entry, project,
+                        lambda step, extra: self.unity(run, name, project, step,
+                            "RepresentativeAcceptance.ValidateReportedIssue", extra), directory)
             if stage == "environment":
                 if self.profile["compatibility"]:
                     if not observed["isolatedConverter"]:
@@ -1227,6 +1234,8 @@ def freeze_runtime(run, config):
     root = run / "runtime"
     root.mkdir()
     mapping = {}
+    for path in issue_cases.files():
+        mapping[Path("Tools/SampleProjectAcceptance") / path.relative_to(HERE)] = path
     for path in HERE.iterdir():
         if path.is_file() and path.suffix in (".py", ".cs", ".json") and not path.name.startswith("test_"):
             mapping[Path("Tools/SampleProjectAcceptance") / path.name] = path

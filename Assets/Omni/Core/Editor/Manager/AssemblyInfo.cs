@@ -5,4 +5,5 @@ using System.Runtime.CompilerServices;
 // 内部構造はテストからのみ見えるようにしています。
 [assembly: InternalsVisibleTo("Omni.Manager.Tests")]
 [assembly: InternalsVisibleTo("Omni.ShaderManufacturing")]
+[assembly: InternalsVisibleTo("OmniVerification.Editor")]
 [assembly: InternalsVisibleTo("Assembly-CSharp-Editor")]

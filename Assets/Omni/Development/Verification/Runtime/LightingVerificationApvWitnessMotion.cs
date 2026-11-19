@@ -8,7 +8,7 @@ namespace Omni.Verification
     /// ベイク済みProbe、ライト、Scene AssetはPlay中に変更しない。
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class LightingVerificationApvWitnessMotion : MonoBehaviour
+    public sealed class LightingVerificationApvWitnessMotion : MonoBehaviour, ILightingVerificationMotion
     {
         [SerializeField] private LightingVerificationController controller;
         [SerializeField] private Transform witness;

@@ -2116,6 +2116,9 @@ namespace Omni.Editor.Manager
 
                 GUILayout.FlexibleSpace();
 
+                if (GUILayout.Button(OmniL10n.Tr("Report Issue"), EditorStyles.toolbarButton, GUILayout.ExpandWidth(false)))
+                    Issues.OmniIssueReportWindow.CaptureAndOpen();
+
                 string refreshIconName = EditorGUIUtility.isProSkin ? "d_Refresh" : "Refresh";
                 var refreshContent = new GUIContent(
                     EditorGUIUtility.IconContent(refreshIconName).image,

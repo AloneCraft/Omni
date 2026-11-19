@@ -18,6 +18,14 @@ using PackageInfo = UnityEditor.PackageManager.PackageInfo;
 // Installed only after the disposable project has a Core package dependency.
 public static class RepresentativeAcceptance
 {
+    public static void ValidateReportedIssue()
+    {
+        SampleAcceptance.AssertAcceptanceIsolation();
+        // 旧配布物の検査にも同じハーネスを使うため、登録ケースがある時だけ入口を解決します。
+        var api = Type.GetType("Omni.Editor.Manager.Issues.OmniIssueValidation, Omni.Manager", true);
+        api.GetMethod("ValidateReproduction").Invoke(null, null);
+    }
+
     private const string Urp = "Packages/com.unity.render-pipelines.universal/";
     private const string Lit = Urp + "Shaders/Lit.shader";
     private const string Fixture = "Assets/OmniAcceptance/Representative";

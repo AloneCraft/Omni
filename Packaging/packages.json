@@ -24,6 +24,7 @@
     "files": ["Third-Party Notices.txt"],
     "dependencies": [
       "com.unity.render-pipelines.universal",
+      "com.unity.nuget.newtonsoft-json",
       "com.unity.inputsystem",
       "com.unity.timeline",
       "com.unity.visualeffectgraph",
@@ -51,7 +52,7 @@
       "Documentation/Licenses/com.unity.render-pipelines.universal-LICENSE.md",
       "Radial/Diagnostics/UnsupportedConversion.shader",
       "Verification/Hub.unity",
-      "Verification/Functions/FunctionsVerification.unity"
+      "Verification/Fixtures/FunctionsVerification.unity"
     ]
   },
   "samples": {

@@ -225,7 +225,7 @@ namespace Omni.Verification.Editor.AxisTests
                 throw new InvalidOperationException("APV worldOffset を適用できません。 " + reason);
 
             var components = new List<Behaviour> { controller };
-            components.AddRange(Components<LightingVerificationApvWitnessMotion>(scene));
+            components.AddRange(Components<MonoBehaviour>(scene).Where(item => item is ILightingVerificationMotion));
             components.AddRange(Components<Camera>(scene));
             components.AddRange(Components<RadialCamera>(scene));
             components.AddRange(Components<OmniVerificationFlyCamera>(scene));

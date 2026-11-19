@@ -8,6 +8,9 @@ using UnityEngine.Rendering.Universal;
 
 namespace Omni.Verification
 {
+    /// <summary>同じ照明状態で比較する間、停止と復元が必要な観察用の自動移動です。</summary>
+    public interface ILightingVerificationMotion { }
+
     /// <summary>独立照明シーンの比較対象、ベイク状態、リアルタイム更新を管理します。</summary>
     [ExecuteAlways]
     [DisallowMultipleComponent]

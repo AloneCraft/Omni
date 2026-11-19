@@ -39,7 +39,9 @@ namespace Omni.Verification.Editor
         private const string RadialCameraName = "Logarithmic camera";
 
         /// <summary>距離比較シーンを再生成します。既存の GUID と開いていたシーンを保持します。</summary>
+#if OMNI_DEVELOPMENT
         [MenuItem("Window/Omni Development/Build Distance Comparison")]
+#endif
         private static void BuildFromMenu() => Debug.Log(Build());
 
         /// <summary>開発用のメニューと Editor 自動化から、距離と共通シーンを再生成します。</summary>

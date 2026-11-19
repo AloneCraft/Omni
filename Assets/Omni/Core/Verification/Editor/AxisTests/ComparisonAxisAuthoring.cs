@@ -16,7 +16,9 @@ namespace Omni.Verification.Editor.AxisTests
         private static readonly string s_Definitions = OmniProductPaths.Combine("Verification/Generated/AxisTests");
         private static readonly string s_Examples = OmniProductPaths.Combine("Verification/Examples");
 
+#if OMNI_DEVELOPMENT
         [MenuItem("Window/Omni Development/Build Comparison Axis Scenes")]
+#endif
         private static void BuildMenu() => Debug.Log(Build());
 
         /// <summary>既定の軸を生成します。存在する軸資産・シーンは編集対象として保持します。</summary>
@@ -150,7 +152,9 @@ namespace Omni.Verification.Editor.AxisTests
             }
         }
 
+#if OMNI_DEVELOPMENT
         [MenuItem("Window/Omni Development/Build APV Comparison Axis Scene")]
+#endif
         private static void BuildApvMenu() => Debug.Log(BuildApv());
 
         /// <summary>焼成済みの元シーンを依存として使う APV 軸シーンを生成します。</summary>

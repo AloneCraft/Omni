@@ -159,36 +159,8 @@ namespace Omni.Verification.Editor.AxisTests
 
 
         /// <summary>撮影用 RenderTexture の画素を読み、同じ内容の PNG を作成します。</summary>
-        internal static Color32[] Read(RenderTexture target, out byte[] png, bool flipVertically = false)
-        {
-            var pixels = new Texture2D(target.width, target.height, TextureFormat.RGBA32, false);
-            RenderTexture previous = RenderTexture.active;
-            try
-            {
-                RenderTexture.active = target;
-                pixels.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
-                pixels.Apply(false, false);
-                Color32[] colors = pixels.GetPixels32();
-                if (flipVertically)
-                {
-                    for (int y = 0; y < target.height / 2; y++)
-                    {
-                        int top = y * target.width;
-                        int bottom = (target.height - y - 1) * target.width;
-                        for (int x = 0; x < target.width; x++)
-                            (colors[top + x], colors[bottom + x]) = (colors[bottom + x], colors[top + x]);
-                    }
-                    pixels.SetPixels32(colors);
-                }
-                png = pixels.EncodeToPNG();
-                return colors;
-            }
-            finally
-            {
-                RenderTexture.active = previous;
-                Object.DestroyImmediate(pixels);
-            }
-        }
+        internal static Color32[] Read(RenderTexture target, out byte[] png, bool flipVertically = false) =>
+            Omni.Editor.Diagnostics.OmniIssuePixels.Read(target, out png, flipVertically);
 
         private void SaveStrip(string directory) =>
             SaveStrip(Path.Combine(directory, "comparison.png"), new[] { Standard, Logarithmic, Reference });
@@ -196,15 +168,8 @@ namespace Omni.Verification.Editor.AxisTests
         /// <summary>RGB 差を4倍して、標準・対数、標準・CPU、対数・CPU の順に保存します。</summary>
         private void SaveDifference(string path)
         {
-            Color32[] Difference(Color32[] left, Color32[] right)
-            {
-                byte Delta(byte a, byte b) => (byte)Math.Min(255, 4 * Math.Abs(a - b));
-                var result = new Color32[left.Length];
-                for (int i = 0; i < left.Length; i++)
-                    result[i] = new Color32(Delta(left[i].r, right[i].r), Delta(left[i].g, right[i].g),
-                        Delta(left[i].b, right[i].b), 255);
-                return result;
-            }
+            Color32[] Difference(Color32[] left, Color32[] right) =>
+                Omni.Editor.Diagnostics.OmniIssuePixels.Difference(left, right);
             SaveStrip(path, new[] { Difference(Standard, Logarithmic), Difference(Standard, Reference),
                 Difference(Logarithmic, Reference) });
         }

@@ -429,7 +429,7 @@ namespace Omni.Verification
             UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
         }
 
-        private void RenderInitialEditorFrame()
+        internal void RenderInitialEditorFrame()
         {
             // 最初のパネルは、シェーダーが使える状態で3列のターゲットを描いてから表示する。
             // 非同期のまま描くと未コンパイルのパスをスキップして、更新されないターゲットが残り得る。

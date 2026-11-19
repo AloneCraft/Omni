@@ -8,6 +8,8 @@
     "Omni.Editor",
     "Omni.BatchRendering.Runtime",
     "Omni.RadialObserver",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.Mathematics",
     "Unity.RenderPipelines.Universal.Runtime"
   ],
   "includePlatforms": [

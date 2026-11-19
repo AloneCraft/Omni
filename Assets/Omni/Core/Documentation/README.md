@@ -4,6 +4,8 @@ Omniは、非常に小さい尺度から天体規模までの位置・姿勢をL
 
 ## 導入
 
+描画の不具合を撮影して提出する手順は [描画の不具合を報告する](IssueReporting.md) にあります。
+
 配布物はGitHub Releasesにあります（`<version>`はリリースのバージョンです）。
 
 1. `Window > Package Manager`を開き、`+`から`Add package from tarball...`で`Omni-<version>.tgz`（Omni本体、`com.omni.rendering`）を選びます。URP、Input System、Timeline、VFX Graph、Cinemachine、uGUIは依存として入ります。

@@ -52,7 +52,9 @@ namespace Omni.Verification.Editor.AxisTests
         private int m_FailureCount;
         private string m_ResultPath;
 
+#if OMNI_DEVELOPMENT
         [MenuItem("Window/Omni Development/3カメ比較テスト")]
+#endif
         internal static void Open()
         {
             var window = GetWindow<ComparisonAxisWindow>();
