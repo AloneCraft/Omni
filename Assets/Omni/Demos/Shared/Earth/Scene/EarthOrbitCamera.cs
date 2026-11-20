@@ -85,7 +85,7 @@ namespace Omni.Earth.Demo{
                     if(keyboard[Key.Digit1+i].wasPressedThisFrame){double[] p=Presets[i];this.SetPose(p[0],p[1],p[2],p[3],p[4]);return;}
                 }
             }
-            if(mouse==null){return;}
+            if(mouse==null||EarthFlight.PointerOverBar){return;}
             Vector2 delta=mouse.delta.ReadValue();
             // 画面の 1 画素の動きが、地表の同じくらいの距離になるように、高度に比例させる。
             double degreesPerPixel=Math.Clamp(this.altitudeMeters/EarthDefinition.RadiusMeters,1.0e-4,1.0)*0.15;
