@@ -53,12 +53,20 @@ namespace Omni.Earth.Demo{
         //   seek=49.76     その時刻(秒)へ移って止まって始める(再現用)
         //   trees=off      木(近く・遠く)を止める
         //   rocks=off      岩を止める
+        //   post=off       カメラの後処理(ブルーム・レンズフレアなど)を切る
         private void ApplyEditorFlags(){
             string path=System.IO.Path.Combine("Temp","EarthPlayFlags.txt");
             if(!System.IO.File.Exists(path)){return;}
             foreach(string line in System.IO.File.ReadAllLines(path)){
                 string flag=line.Trim().ToLowerInvariant();
                 if(flag.StartsWith("seek=",StringComparison.Ordinal)&&double.TryParse(flag.Substring(5),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double seconds)){this.Seek(seconds);}
+                else if(flag=="post=off"){
+                    // カメラの後処理(ブルーム・レンズフレアなど)を切る。URP を直に参照しないよう、名前で探して設定する。
+                    Camera camera=Camera.main;
+                    Component data=camera!=null?camera.GetComponent("UniversalAdditionalCameraData"):null;
+                    System.Reflection.PropertyInfo property=data!=null?data.GetType().GetProperty("renderPostProcessing"):null;
+                    if(property!=null){property.SetValue(data,false);}
+                }
                 else if(flag=="trees=off"||flag=="rocks=off"){
                     foreach(EarthGroundScatter item in FindObjectsByType<EarthGroundScatter>(FindObjectsInactive.Include,FindObjectsSortMode.None)){
                         bool isTree=item.gameObject.name.IndexOf("Tree",StringComparison.OrdinalIgnoreCase)>=0;
