@@ -156,7 +156,9 @@ Shader "Omni/Earth/EarthTerrain"
                 UNITY_SETUP_INSTANCE_ID(input);
                 input.cellOS = input.positionOS.xyz / max(input.positionOS.w, 1.0e-30f);
                 input.trueWS = OmniRadialReconstructPhysicalWorldPosition(input.positionOS);
-                input.shadowWS = OmniRadialObjectToLogicalCameraRelative(input.cellOS);
+                // 目からの位置 shadowWS は、頂点で求めた値の補間をそのまま使う。ここで cellOS(惑星規模の座標を w で割った値)から画素ごとに
+                // 求め直すと、桁落ちで位置に画素単位の雑音が乗り、細部の凹凸の微分(法線)がでたらめになって、動くたびにざらつきが入れ替わった。
+                // (位置は物体から目への移動・回転・拡大だけの変換なので、頂点の値の補間は正確。)
                 input.logicalViewDirectionWS = OmniRadialUsesLogicalTransform()
                     ? OmniRadialReconstructLogicalViewDirection(input.positionOS)
                     : GetWorldSpaceNormalizeViewDir(input.trueWS);

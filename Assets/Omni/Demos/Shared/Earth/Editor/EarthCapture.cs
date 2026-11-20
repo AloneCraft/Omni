@@ -182,10 +182,28 @@ namespace Omni.Earth.Editor{
                 if(sky==null){throw new InvalidOperationException("Earth.unity に大気の部品がありません。");}
                 sky.CloudMode=mode;
             }
+            // 点滅の原因を切り分ける実験用の旗(Temp/EarthCaptureFlags.txt の行。valleyhaze=off / trees=off / rocks=off)。ファイルが無ければ何もしない。
+            ApplyExperimentFlags();
             // 岩の区画は実行時に作って Scene BRG に登録する。登録した Renderer を描くには材質の sidecar が要るので、Scene を開いた直後に同期で用意する。
             if(!play){report.Append("brg ").Append(Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration.PrepareLoadedSceneSidecarsForAutomation()).Append('\n');}
             else{report.Append("brg state=").Append(Omni.BatchRendering.RadialSceneBatchRendererService.BackendState).Append(" residents=").Append(Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount).Append('\n');}
             started=true;
+        }
+
+        private static void ApplyExperimentFlags(){
+            string path=Path.Combine("Temp","EarthCaptureFlags.txt");
+            if(!File.Exists(path)){return;}
+            foreach(string line in File.ReadAllLines(path)){
+                string flag=line.Trim().ToLowerInvariant();
+                if(flag=="valleyhaze=off"){var sky=UnityEngine.Object.FindAnyObjectByType<EarthSkyRenderer>();if(sky!=null){sky.ValleyHaze=false;}report.Append("flag valleyhaze=off\n");}
+                else if(flag=="trees=off"||flag=="rocks=off"){
+                    foreach(EarthGroundScatter item in UnityEngine.Object.FindObjectsByType<EarthGroundScatter>(FindObjectsInactive.Include)){
+                        bool isTree=item.gameObject.name.IndexOf("Tree",StringComparison.OrdinalIgnoreCase)>=0;
+                        if((flag=="trees=off")==isTree){item.gameObject.SetActive(false);}
+                    }
+                    report.Append("flag ").Append(flag).Append('\n');
+                }
+            }
         }
 
         private static Light FindSun(){
@@ -203,6 +221,14 @@ namespace Omni.Earth.Editor{
                 poses.Add(new Pose{Name="global-lon180",Latitude=0,Longitude=180,AltitudeMeters=2.0e7,Pitch=-90});
                 poses.Add(new Pose{Name="global-lon270",Latitude=0,Longitude=-90,AltitudeMeters=2.0e7,Pitch=-90});
                 poses.Add(new Pose{Name="global-north",Latitude=89.9,Longitude=0,AltitudeMeters=2.0e7,Pitch=-90});
+                return;
+            }
+            // series:開始,終了,刻み(秒) は、決まった飛行を 1 フレームずつ連続で進めて描き、フレームごとの明るさと前のフレームとの差を series.csv に書く
+            // (降下中の光の点滅を数で見るため。姿勢ごとに落ち着くのを待たない)。
+            if(text.StartsWith("series:",StringComparison.Ordinal)){
+                double[] v=Numbers(text.Substring("series:".Length),3);
+                seriesStart=v[0];seriesEnd=v[1];seriesStep=v[2];seriesTime=seriesStart;seriesActive=true;
+                poses.Add(new Pose{Name="series"});
                 return;
             }
             // flight:0,16,32 は、決まった飛行(EarthFlightPath)のその時刻(秒)の姿勢を撮る。名前は flight-016s など。
@@ -255,6 +281,7 @@ namespace Omni.Earth.Editor{
                 }
                 if(target==null){target=new RenderTexture(width,height,24,RenderTextureFormat.ARGB32){name="EarthCapture"};}
                 if(needNext){needNext=false;Next(now);return;}
+                if(seriesActive){SeriesFrame(now);return;}
                 Pose pose=poses[index];
                 SampleMemory(now,pose.Name);
                 EditorApplication.QueuePlayerLoopUpdate();
@@ -415,6 +442,70 @@ namespace Omni.Earth.Editor{
             aimed.AltitudeMeters=1.7;
             found=FormattableString.Invariant($"latitude={bestLat:F6} longitude={bestLon:F6} radius={bestRadius:F2} offsetM={Math.Sqrt(best):F0}");
             return true;
+        }
+
+        private static bool seriesActive;
+        private static double seriesStart,seriesEnd,seriesStep,seriesTime;
+        private static float[] seriesPrevious;
+        private static int seriesFrame;
+        private static bool seriesPoseSet;
+
+        // 連続の 1 フレーム: 飛行の時刻を進めて姿勢を決め、描いて、明るさ(平均)と前のフレームとの平均の差、雲の段階を書く。
+        private static void SeriesFrame(double now){
+            Directory.CreateDirectory(output);
+            if(seriesFrame==0){File.WriteAllText(Path.Combine(output,"series.csv"),"frame,t,altitudeM,meanLuma,meanAbsDiff,maxBlockDiff,pixelNoise,stages\n",new UTF8Encoding(false));}
+            EarthFlightPath.Pose p=EarthFlightPath.Evaluate(seriesTime);
+            if(!seriesPoseSet){
+                if(orbit.TryGetComponent(out EarthFlight flight)){flight.Stop();}
+                orbit.SetPose(p.Latitude,p.Longitude,p.AltitudeMeters,p.Heading,p.Pitch);
+                seriesPoseSet=true;stable=0;lastDrawn=-1;poseStart=now;
+            }
+            EditorApplication.QueuePlayerLoopUpdate();
+            Render();
+            // 地面と岩・木の読み込みが終わるまで、同じ姿勢で描き続ける(実際の降下では読み込みが追いつくので、その状態を撮る)。
+            var geometry=setup.GeometryRenderer;
+            int drawnNow=geometry.DrawnCount;
+            if(scatters==null){scatters=setup.GetComponentsInChildren<EarthGroundScatter>();}
+            bool scattersDone=true;
+            foreach(EarthGroundScatter item in scatters){if(item!=null&&item.PendingCount>0){scattersDone=false;}}
+            bool settledNow=geometry.PendingGeneration==0&&drawnNow>0&&drawnNow==lastDrawn&&scattersDone;
+            stable=settledNow?stable+1:0;lastDrawn=drawnNow;
+            if(stable<3&&now-poseStart<20){return;}
+            seriesPoseSet=false;
+            var image=new Texture2D(width,height,TextureFormat.RGB24,false);
+            RenderTexture previous=RenderTexture.active;
+            Color32[] pixels;
+            try{RenderTexture.active=target;image.ReadPixels(new Rect(0,0,width,height),0,0);image.Apply();pixels=image.GetPixels32();}
+            finally{RenderTexture.active=previous;UnityEngine.Object.DestroyImmediate(image);}
+            // 16x16 画素の区画ごとの平均の明るさ(区画ごとの点滅も拾う)
+            const int Block=16;
+            int bw=width/Block,bh=height/Block;
+            var blocks=new float[bw*bh];
+            double total=0;
+            for(int by=0;by<bh;by++){for(int bx=0;bx<bw;bx++){
+                double sum=0;
+                for(int y=0;y<Block;y+=2){for(int x=0;x<Block;x+=2){Color32 c=pixels[(by*Block+y)*width+bx*Block+x];sum+=0.2126*c.r+0.7152*c.g+0.0722*c.b;}}
+                float mean=(float)(sum/(Block*Block/4)/255.0);blocks[by*bw+bx]=mean;total+=mean;
+            }}
+            // 画素どうしのざらつき: 左右の隣の平均との差(輝度)の平均。細かい白黒のつぶつぶが多いほど大きい。
+            double grain=0;int grainCount=0;
+            for(int y=0;y<height;y+=2){for(int x=1;x<width-1;x+=2){
+                Color32 a0=pixels[y*width+x-1],b0=pixels[y*width+x],c0=pixels[y*width+x+1];
+                double la=0.2126*a0.r+0.7152*a0.g+0.0722*a0.b,lb=0.2126*b0.r+0.7152*b0.g+0.0722*b0.b,lc=0.2126*c0.r+0.7152*c0.g+0.0722*c0.b;
+                grain+=Math.Abs(lb-(la+lc)*0.5);grainCount++;
+            }}
+            grain=grain/Math.Max(1,grainCount)/255.0;
+            double diff=0,maxDiff=0;
+            if(seriesPrevious!=null){
+                for(int i=0;i<blocks.Length;i++){double d=Math.Abs(blocks[i]-seriesPrevious[i]);diff+=d;if(d>maxDiff){maxDiff=d;}}
+                diff/=blocks.Length;
+            }
+            seriesPrevious=blocks;
+            var sky=UnityEngine.Object.FindAnyObjectByType<EarthSkyRenderer>();
+            File.AppendAllText(Path.Combine(output,"series.csv"),seriesFrame+","+F(seriesTime)+","+F(p.AltitudeMeters)+","+F(total/blocks.Length)+","+F(diff)+","+F(maxDiff)+","+F(grain)+","+(sky!=null?(sky.LastStages??"-").Replace(',',';'):"-")+"\n",new UTF8Encoding(false));
+            if(seriesFrame%40==0||diff>0.05||(seriesPrevious!=null&&seriesTime>=seriesEnd-seriesStep*0.5)){Save("series-"+seriesFrame.ToString("0000"));}
+            seriesFrame++;seriesTime+=seriesStep;
+            if(seriesTime>seriesEnd){seriesActive=false;report.Append("series frames=").Append(seriesFrame).Append('\n');Flush();Finish(0);}
         }
 
         private static void Render(){
