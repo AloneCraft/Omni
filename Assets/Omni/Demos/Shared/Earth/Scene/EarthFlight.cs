@@ -23,6 +23,10 @@ namespace Omni.Earth.Demo{
         private double time;
         private double altitudeMeters;
         private static bool pointerOverBar;
+#if UNITY_EDITOR
+        private int hdrDumpFrames;
+        private RenderTexture hdrTarget;
+#endif
 
         /// <summary>マウスがシークバーの上にあるか。カメラの操作(<see cref="EarthOrbitCamera"/>)がバーへの操作で動かないように見る。</summary>
         public static bool PointerOverBar=>pointerOverBar;
@@ -54,12 +58,68 @@ namespace Omni.Earth.Demo{
         //   trees=off      木(近く・遠く)を止める
         //   rocks=off      岩を止める
         //   post=off       カメラの後処理(ブルーム・レンズフレアなど)を切る
+        //   stopnan=on     カメラの Stop NaNs をオンにする
+        //   aa=off         カメラのアンチエイリアスを切る
+        //   hdrdump        120 フレーム後に HDR の画面を読み、NaN/Inf と大きな値の画素を Temp/EarthHdr.txt に書く
+        // 画面に出る前の明るさ(HDR)を浮動小数点のテクスチャへ描き、NaN/Inf と大きな値の画素の位置を Temp/EarthHdr.txt に書く(光点の元の画素を探す)。
+        private void DumpHdr(){
+            Camera camera=Camera.main;
+            if(camera==null){return;}
+            const int W=1280,H=720;
+            RenderTexture rt=this.hdrTarget!=null?this.hdrTarget:new RenderTexture(W,H,24,RenderTextureFormat.ARGBFloat);
+            Texture2D tex=new Texture2D(W,H,TextureFormat.RGBAFloat,false);
+            RenderTexture previousActive=RenderTexture.active;
+            try{
+                if(this.hdrTarget==null){RenderTexture previousTarget=camera.targetTexture;camera.targetTexture=rt;camera.Render();camera.targetTexture=previousTarget;}
+                RenderTexture.active=rt;tex.ReadPixels(new Rect(0,0,W,H),0,0);tex.Apply();
+            }finally{RenderTexture.active=previousActive;}
+            var pixels=tex.GetPixels();
+            var text=new System.Text.StringBuilder();
+            int bad=0,huge=0,saturated=0;float max=0;
+            var top=new System.Collections.Generic.List<(float v,int x,int y)>();
+            for(int i=0;i<pixels.Length;i++){
+                Color c=pixels[i];
+                float m=Mathf.Max(c.r,Mathf.Max(c.g,c.b));
+                int x=i%W,y=i/W;
+                if(float.IsNaN(c.r)||float.IsNaN(c.g)||float.IsNaN(c.b)||float.IsInfinity(c.r)||float.IsInfinity(c.g)||float.IsInfinity(c.b)){
+                    bad++;if(bad<=40){text.Append("NONFINITE x=").Append(x).Append(" y=").Append(y).Append(" rgb=").Append(c.r).Append(',').Append(c.g).Append(',').Append(c.b).Append('\n');}
+                    continue;
+                }
+                if(m>max){max=m;}
+                if(m>=0.999f){saturated++;}
+                if(m>200f){huge++;if(top.Count<40){top.Add((m,x,y));}}
+            }
+            text.Append("size=").Append(W).Append('x').Append(H).Append(" nonfinite=").Append(bad).Append(" saturated=").Append(saturated).Append(" over200=").Append(huge).Append(" maxFinite=").Append(max).Append('\n');
+            foreach(var t in top){text.Append("BIG v=").Append(t.v).Append(" x=").Append(t.x).Append(" y=").Append(t.y).Append('\n');}
+            System.IO.File.WriteAllText(System.IO.Path.Combine("Temp","EarthHdr.txt"),text.ToString());
+            camera.targetTexture=null;if(this.hdrTarget!=null){Destroy(this.hdrTarget);this.hdrTarget=null;}else{Destroy(rt);}
+            Destroy(tex);
+        }
+
         private void ApplyEditorFlags(){
             string path=System.IO.Path.Combine("Temp","EarthPlayFlags.txt");
             if(!System.IO.File.Exists(path)){return;}
             foreach(string line in System.IO.File.ReadAllLines(path)){
                 string flag=line.Trim().ToLowerInvariant();
                 if(flag.StartsWith("seek=",StringComparison.Ordinal)&&double.TryParse(flag.Substring(5),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double seconds)){this.Seek(seconds);}
+                else if(flag=="stopnan=on"||flag=="aa=off"){
+                    // URP のカメラの設定を、名前で探して切り替える(URP を直に参照しない)。stopNaN = NaN の画素を黒にする、aa=off = アンチエイリアスを切る。
+                    Camera camera=Camera.main;
+                    Component data=camera!=null?camera.GetComponent("UniversalAdditionalCameraData"):null;
+                    if(data!=null){
+                        if(flag=="stopnan=on"){data.GetType().GetProperty("stopNaN")?.SetValue(data,true);}
+                        else{
+                            System.Reflection.PropertyInfo aa=data.GetType().GetProperty("antialiasing");
+                            if(aa!=null){aa.SetValue(data,System.Enum.ToObject(aa.PropertyType,0));}
+                        }
+                    }
+                }
+                else if(flag=="hdrdump"){
+                    this.hdrDumpFrames=120;
+                    // カメラの通常のフレーム描画の出力先を、浮動小数点のテクスチャにする(強制描画では BRG などの状態が違うため)
+                    Camera camera=Camera.main;
+                    if(camera!=null){this.hdrTarget=new RenderTexture(1280,720,24,RenderTextureFormat.ARGBFloat);camera.targetTexture=this.hdrTarget;}
+                }
                 else if(flag=="post=off"){
                     // カメラの後処理(ブルーム・レンズフレアなど)を切る。URP を直に参照しないよう、名前で探して設定する。
                     Camera camera=Camera.main;
@@ -78,6 +138,9 @@ namespace Omni.Earth.Demo{
 #endif
 
         private void Update(){
+#if UNITY_EDITOR
+            if(this.hdrDumpFrames>0&&--this.hdrDumpFrames==0){this.DumpHdr();}
+#endif
             Keyboard keyboard=Keyboard.current;
             Mouse mouse=Mouse.current;
             pointerOverBar=this.showSeekBar&&mouse!=null&&BarRect().Contains(new Vector2(mouse.position.x.ReadValue(),Screen.height-mouse.position.y.ReadValue()));

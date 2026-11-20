@@ -77,6 +77,9 @@ namespace Omni.Earth.Editor{
             camera.allowHDR=true;camera.allowMSAA=false;
             var data=cameraObject.AddComponent<UniversalAdditionalCameraData>();
             data.SetRenderer(0);data.renderPostProcessing=true;data.antialiasing=AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            // NaN/Inf の画素を黒にする。山の斜面に、桁外れに明るい少数の画素(NaN/Inf)があり、ブルームが大きな白い円盤に広げて点滅して見えた(2026-11-20。
+            // seek=60.43 で再現し、Stop NaNs をオンにすると消えることを確かめた)。元の画素の特定は未了(docs/Plans/EarthDesign.md)。
+            data.stopNaN=true;
             cameraObject.AddComponent<L.Transform>();
             var radial=cameraObject.AddComponent<RadialCamera>();
             radial.nearClip=L.ScalarField.FromString("0.05");radial.farClip=L.Scalar.MaxValue;
