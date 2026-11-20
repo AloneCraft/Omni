@@ -43,7 +43,31 @@ namespace Omni.Earth.Demo{
             if(UnityEditor.SessionState.GetBool("EarthCapture.Active",false)){return;}
 #endif
             if(this.playOnStart){this.Play();}
+#if UNITY_EDITOR
+            this.ApplyEditorFlags();
+#endif
         }
+
+#if UNITY_EDITOR
+        // 点滅などの原因を層ごとに切り分けるための Editor 用の旗(Temp/EarthPlayFlags.txt の行)。ファイルが無ければ何もしない。
+        //   seek=49.76     その時刻(秒)へ移って止まって始める(再現用)
+        //   trees=off      木(近く・遠く)を止める
+        //   rocks=off      岩を止める
+        private void ApplyEditorFlags(){
+            string path=System.IO.Path.Combine("Temp","EarthPlayFlags.txt");
+            if(!System.IO.File.Exists(path)){return;}
+            foreach(string line in System.IO.File.ReadAllLines(path)){
+                string flag=line.Trim().ToLowerInvariant();
+                if(flag.StartsWith("seek=",StringComparison.Ordinal)&&double.TryParse(flag.Substring(5),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double seconds)){this.Seek(seconds);}
+                else if(flag=="trees=off"||flag=="rocks=off"){
+                    foreach(EarthGroundScatter item in FindObjectsByType<EarthGroundScatter>(FindObjectsInactive.Include,FindObjectsSortMode.None)){
+                        bool isTree=item.gameObject.name.IndexOf("Tree",StringComparison.OrdinalIgnoreCase)>=0;
+                        if((flag=="trees=off")==isTree){item.gameObject.SetActive(false);}
+                    }
+                }
+            }
+        }
+#endif
 
         private void Update(){
             Keyboard keyboard=Keyboard.current;

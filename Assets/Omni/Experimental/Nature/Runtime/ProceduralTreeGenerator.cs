@@ -198,7 +198,11 @@ namespace Omni.ProceduralTree{
                 float y=t*species.height;
                 Vector3 c=center(y);
                 Vector3 next=center(Mathf.Min(y+0.1f,species.height));
-                Vector3 axis=(next-c).normalized;
+                Vector3 axis=next-c;
+                // 最後の輪(y = 高さ)は next が c と同じ位置になり、軸が長さ 0 になる。接線(軸と半径の外積)も 0 になり、シェーダーの方向の変換が NaN を出して、
+                // ブルームが周りへ広げ、てっぺんの細い幹の所に白いにじみと黒い縦の線が出た(2026-11-20)。そのときは 1 つ手前の輪からの向きにする。
+                if(axis.sqrMagnitude<1e-10f){axis=c-center(Mathf.Max(y-0.1f,0f));}
+                axis=axis.normalized;
                 float r=radius(y);
                 for(int j=0;j<=sides;j++){
                     float a=6.2831853f*j/sides;

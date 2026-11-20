@@ -190,12 +190,35 @@ namespace Omni.Earth.Editor{
             started=true;
         }
 
+        private static bool aimSun;
+        private static double aimSunBelowDegrees,aimSunSweepDegrees;
+
+        // 太陽の向き(地球の座標)から、緯度経度の場所での方位(北から東回り)と俯角(上が正)を求める。
+        private static void SunAim(double latitudeDegrees,double longitudeDegrees,out double heading,out double pitch){
+            Vector4 sun=Shader.GetGlobalVector("_EarthAtmSun");
+            double la=latitudeDegrees*Math.PI/180.0,lo=longitudeDegrees*Math.PI/180.0;
+            double ux=Math.Cos(la)*Math.Cos(lo),uy=Math.Sin(la),uz=Math.Cos(la)*Math.Sin(lo);
+            double ex=-Math.Sin(lo),ey=0,ez=Math.Cos(lo);
+            double nx=-Math.Sin(la)*Math.Cos(lo),ny=Math.Cos(la),nz=-Math.Sin(la)*Math.Sin(lo);
+            double e=sun.x*ex+sun.y*ey+sun.z*ez,n=sun.x*nx+sun.y*ny+sun.z*nz,u=sun.x*ux+sun.y*uy+sun.z*uz;
+            heading=Math.Atan2(e,n)*180.0/Math.PI;
+            pitch=Math.Asin(Math.Clamp(u,-1.0,1.0))*180.0/Math.PI;
+        }
+
         private static void ApplyExperimentFlags(){
             string path=Path.Combine("Temp","EarthCaptureFlags.txt");
             if(!File.Exists(path)){return;}
             foreach(string line in File.ReadAllLines(path)){
                 string flag=line.Trim().ToLowerInvariant();
                 if(flag=="valleyhaze=off"){var sky=UnityEngine.Object.FindAnyObjectByType<EarthSkyRenderer>();if(sky!=null){sky.ValleyHaze=false;}report.Append("flag valleyhaze=off\n");}
+                else if(flag.StartsWith("aimsun=",StringComparison.Ordinal)){
+                    // aimsun=2 は、series の各フレームで、太陽の 2 度下(俯角)へカメラを向ける(太陽の光の揺れを測るため)
+                    string[] aim=flag.Substring(7).Split(';');
+                    double.TryParse(aim[0],NumberStyles.Float,CultureInfo.InvariantCulture,out aimSunBelowDegrees);aimSun=true;
+                    // aimsun=3;0.01 のように後ろに値があれば、フレームごとに俯角をその分だけずらす(円盤が画素をまたぐ動きの再現)
+                    if(aim.Length>1){double.TryParse(aim[1],NumberStyles.Float,CultureInfo.InvariantCulture,out aimSunSweepDegrees);}
+                    report.Append("flag ").Append(flag).Append('\n');
+                }
                 else if(flag=="trees=off"||flag=="rocks=off"){
                     foreach(EarthGroundScatter item in UnityEngine.Object.FindObjectsByType<EarthGroundScatter>(FindObjectsInactive.Include)){
                         bool isTree=item.gameObject.name.IndexOf("Tree",StringComparison.OrdinalIgnoreCase)>=0;
@@ -453,11 +476,13 @@ namespace Omni.Earth.Editor{
         // 連続の 1 フレーム: 飛行の時刻を進めて姿勢を決め、描いて、明るさ(平均)と前のフレームとの平均の差、雲の段階を書く。
         private static void SeriesFrame(double now){
             Directory.CreateDirectory(output);
-            if(seriesFrame==0){File.WriteAllText(Path.Combine(output,"series.csv"),"frame,t,altitudeM,meanLuma,meanAbsDiff,maxBlockDiff,pixelNoise,satPixels,satX,satY,stages\n",new UTF8Encoding(false));}
+            if(seriesFrame==0){File.WriteAllText(Path.Combine(output,"series.csv"),"frame,t,altitudeM,meanLuma,meanAbsDiff,maxBlockDiff,pixelNoise,satPixels,satX,satY,sunLumaSum,stages\n",new UTF8Encoding(false));}
             EarthFlightPath.Pose p=EarthFlightPath.Evaluate(seriesTime);
             if(!seriesPoseSet){
                 if(orbit.TryGetComponent(out EarthFlight flight)){flight.Stop();}
-                orbit.SetPose(p.Latitude,p.Longitude,p.AltitudeMeters,p.Heading,p.Pitch);
+                double heading=p.Heading,pitch=p.Pitch;
+                if(aimSun){SunAim(p.Latitude,p.Longitude,out heading,out pitch);pitch-=aimSunBelowDegrees+aimSunSweepDegrees*seriesFrame;}
+                orbit.SetPose(p.Latitude,p.Longitude,p.AltitudeMeters,heading,pitch);
                 seriesPoseSet=true;stable=0;lastDrawn=-1;poseStart=now;
             }
             EditorApplication.QueuePlayerLoopUpdate();
@@ -499,9 +524,17 @@ namespace Omni.Earth.Editor{
             int sat=0;double satX=0,satY=0;
             for(int y=0;y<height;y+=2){for(int x=0;x<width;x+=2){
                 Color32 c=pixels[y*width+x];
-                if(c.r>=250&&c.g>=250&&c.b>=250){sat++;satX+=x;satY+=y;}
+                if(c.r>=200&&c.g>=200&&c.b>=200){sat++;satX+=x;satY+=y;}
             }}
             if(sat>0){satX=satX/sat/width;satY=satY/sat/height;}
+            // 太陽の円盤の周り(重心から ±16 画素)の輝度の合計。縁が硬いと、カメラが動くたびに縁の画素が 0 と最大の間で跳ぶ。
+            double sunSum=0;
+            if(sat>0){
+                int cx=(int)(satX*width),cy=(int)(satY*height);
+                for(int y=Math.Max(0,cy-16);y<Math.Min(height,cy+17);y++){for(int x=Math.Max(0,cx-16);x<Math.Min(width,cx+17);x++){
+                    Color32 c=pixels[y*width+x];sunSum+=0.2126*c.r+0.7152*c.g+0.0722*c.b;
+                }}
+            }
             double diff=0,maxDiff=0;
             if(seriesPrevious!=null){
                 for(int i=0;i<blocks.Length;i++){double d=Math.Abs(blocks[i]-seriesPrevious[i]);diff+=d;if(d>maxDiff){maxDiff=d;}}
@@ -509,7 +542,7 @@ namespace Omni.Earth.Editor{
             }
             seriesPrevious=blocks;
             var sky=UnityEngine.Object.FindAnyObjectByType<EarthSkyRenderer>();
-            File.AppendAllText(Path.Combine(output,"series.csv"),seriesFrame+","+F(seriesTime)+","+F(p.AltitudeMeters)+","+F(total/blocks.Length)+","+F(diff)+","+F(maxDiff)+","+F(grain)+","+sat+","+F(satX)+","+F(satY)+","+(sky!=null?(sky.LastStages??"-").Replace(',',';'):"-")+"\n",new UTF8Encoding(false));
+            File.AppendAllText(Path.Combine(output,"series.csv"),seriesFrame+","+F(seriesTime)+","+F(p.AltitudeMeters)+","+F(total/blocks.Length)+","+F(diff)+","+F(maxDiff)+","+F(grain)+","+sat+","+F(satX)+","+F(satY)+","+F(sunSum)+","+(sky!=null?(sky.LastStages??"-").Replace(',',';'):"-")+"\n",new UTF8Encoding(false));
             if(seriesFrame%40==0||diff>0.05||(seriesPrevious!=null&&seriesTime>=seriesEnd-seriesStep*0.5)){Save("series-"+seriesFrame.ToString("0000"));}
             seriesFrame++;seriesTime+=seriesStep;
             if(seriesTime>seriesEnd){seriesActive=false;report.Append("series frames=").Append(seriesFrame).Append('\n');Flush();Finish(0);}

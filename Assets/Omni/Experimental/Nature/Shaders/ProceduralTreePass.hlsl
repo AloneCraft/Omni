@@ -137,17 +137,24 @@ ProceduralTreeVaryings ProceduralTreeVertex(ProceduralTreeAttributes input)
     ProceduralTreeVaryings output = (ProceduralTreeVaryings)0;
     UNITY_TRANSFER_INSTANCE_ID(input, output);
     precise float3 positionOS = ProceduralTreeDisplace(input);
+    // 長さ 0 の接線(幹の先端などの縮退した頂点)は、方向の変換(内部で正規化する)で NaN になり、ブルームが周りへ広げて点滅して見える。
+    // 法線に垂直な向きで代える(生成側は ProceduralTreeGenerator.AddTrunk で直した。ベイクした古い資産の保険)。
+    float3 tangentOS = input.tangentOS.xyz;
+    if (dot(tangentOS, tangentOS) < 1.0e-8)
+    {
+        tangentOS = abs(input.normalOS.y) < 0.99 ? cross(input.normalOS, float3(0, 1, 0)) : float3(1, 0, 0);
+    }
     if (OmniRadialUsesLogicalTransform())
     {
         output.positionCS = OmniRadialInvariantLogicalClip(positionOS);
         output.normalWS = OmniRadialObjectToLogicalNormal(input.normalOS);
-        output.tangentWS = float4(OmniRadialObjectToLogicalDirection(input.tangentOS.xyz), input.tangentOS.w);
+        output.tangentWS = float4(OmniRadialObjectToLogicalDirection(tangentOS), input.tangentOS.w);
     }
     else
     {
         output.positionCS = OmniRadialInvariantObjectClip(positionOS);
         output.normalWS = TransformObjectToWorldNormal(input.normalOS);
-        output.tangentWS = float4(TransformObjectToWorldDir(input.tangentOS.xyz), input.tangentOS.w);
+        output.tangentWS = float4(TransformObjectToWorldDir(tangentOS), input.tangentOS.w);
     }
 #if defined(PROCEDURAL_TREE_PASS_SHADOW)
     // 影の地図(Radial を使わない Scene・見本の画面だけ)。URP の影の bias を掛ける。
