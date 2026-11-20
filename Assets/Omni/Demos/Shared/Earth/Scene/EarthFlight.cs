@@ -104,7 +104,7 @@ namespace Omni.Earth.Demo{
         // 画面(左上が原点)の中のバーの長方形
         private static Rect BarRect(){
             float s=Scale;
-            float height=72f*s;
+            float height=100f*s;
             return new Rect(16f*s,Screen.height-height-16f*s,Screen.width-32f*s,height);
         }
 
@@ -121,7 +121,11 @@ namespace Omni.Earth.Demo{
             string altitude=this.altitudeMeters>=1000.0?(this.altitudeMeters/1000.0).ToString("0.00")+" km":this.altitudeMeters.ToString("0.0")+" m";
             string text="時刻 "+this.time.ToString("0.00")+" / "+EarthFlightPath.Duration.ToString("0.0")+" 秒    高度 "+altitude+"    (左右キー 0.1 秒、Shift 1 秒、スペース 再生/停止、H 隠す)";
             GUI.Label(new Rect(buttonRect.xMax+pad,bar.y+pad,bar.width-buttonRect.width-3f*pad,26f*s),text,label);
-            Rect sliderRect=new Rect(bar.x+pad,bar.y+pad+32f*s,bar.width-2f*pad,24f*s);
+            // 今のカメラの姿勢。そのまま撮影(EarthCapture の -earthPoses)へ貼れる形(名前=緯度,経度,高度km,向き,俯角)で出す。
+            if(this.orbit==null){this.orbit=this.GetComponent<EarthOrbitCamera>();}
+            string pose="姿勢 p="+this.orbit.LatitudeDegrees.ToString("0.0000")+","+this.orbit.LongitudeDegrees.ToString("0.0000")+","+(this.orbit.AltitudeMeters/1000.0).ToString("0.0000")+","+this.orbit.HeadingDegrees.ToString("0.0")+","+this.orbit.PitchDegrees.ToString("0.0")+"    (緯度,経度,高度km,向き,俯角)";
+            GUI.Label(new Rect(bar.x+pad,bar.y+pad+28f*s,bar.width-2f*pad,26f*s),pose,label);
+            Rect sliderRect=new Rect(bar.x+pad,bar.y+pad+62f*s,bar.width-2f*pad,24f*s);
             float value=GUI.HorizontalSlider(sliderRect,(float)this.time,0f,(float)EarthFlightPath.Duration);
             if(Mathf.Abs(value-(float)this.time)>1e-4f){this.Seek(value);}
         }

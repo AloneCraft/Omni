@@ -453,7 +453,7 @@ namespace Omni.Earth.Editor{
         // 連続の 1 フレーム: 飛行の時刻を進めて姿勢を決め、描いて、明るさ(平均)と前のフレームとの平均の差、雲の段階を書く。
         private static void SeriesFrame(double now){
             Directory.CreateDirectory(output);
-            if(seriesFrame==0){File.WriteAllText(Path.Combine(output,"series.csv"),"frame,t,altitudeM,meanLuma,meanAbsDiff,maxBlockDiff,pixelNoise,stages\n",new UTF8Encoding(false));}
+            if(seriesFrame==0){File.WriteAllText(Path.Combine(output,"series.csv"),"frame,t,altitudeM,meanLuma,meanAbsDiff,maxBlockDiff,pixelNoise,satPixels,satX,satY,stages\n",new UTF8Encoding(false));}
             EarthFlightPath.Pose p=EarthFlightPath.Evaluate(seriesTime);
             if(!seriesPoseSet){
                 if(orbit.TryGetComponent(out EarthFlight flight)){flight.Stop();}
@@ -495,6 +495,13 @@ namespace Omni.Earth.Editor{
                 grain+=Math.Abs(lb-(la+lc)*0.5);grainCount++;
             }}
             grain=grain/Math.Max(1,grainCount)/255.0;
+            // 飽和した画素(太陽の円盤とそのにじみ)の数と重心(画面の割合)。太陽の光の強さが揺れていないかを見る。
+            int sat=0;double satX=0,satY=0;
+            for(int y=0;y<height;y+=2){for(int x=0;x<width;x+=2){
+                Color32 c=pixels[y*width+x];
+                if(c.r>=250&&c.g>=250&&c.b>=250){sat++;satX+=x;satY+=y;}
+            }}
+            if(sat>0){satX=satX/sat/width;satY=satY/sat/height;}
             double diff=0,maxDiff=0;
             if(seriesPrevious!=null){
                 for(int i=0;i<blocks.Length;i++){double d=Math.Abs(blocks[i]-seriesPrevious[i]);diff+=d;if(d>maxDiff){maxDiff=d;}}
@@ -502,7 +509,7 @@ namespace Omni.Earth.Editor{
             }
             seriesPrevious=blocks;
             var sky=UnityEngine.Object.FindAnyObjectByType<EarthSkyRenderer>();
-            File.AppendAllText(Path.Combine(output,"series.csv"),seriesFrame+","+F(seriesTime)+","+F(p.AltitudeMeters)+","+F(total/blocks.Length)+","+F(diff)+","+F(maxDiff)+","+F(grain)+","+(sky!=null?(sky.LastStages??"-").Replace(',',';'):"-")+"\n",new UTF8Encoding(false));
+            File.AppendAllText(Path.Combine(output,"series.csv"),seriesFrame+","+F(seriesTime)+","+F(p.AltitudeMeters)+","+F(total/blocks.Length)+","+F(diff)+","+F(maxDiff)+","+F(grain)+","+sat+","+F(satX)+","+F(satY)+","+(sky!=null?(sky.LastStages??"-").Replace(',',';'):"-")+"\n",new UTF8Encoding(false));
             if(seriesFrame%40==0||diff>0.05||(seriesPrevious!=null&&seriesTime>=seriesEnd-seriesStep*0.5)){Save("series-"+seriesFrame.ToString("0000"));}
             seriesFrame++;seriesTime+=seriesStep;
             if(seriesTime>seriesEnd){seriesActive=false;report.Append("series frames=").Append(seriesFrame).Append('\n');Flush();Finish(0);}
