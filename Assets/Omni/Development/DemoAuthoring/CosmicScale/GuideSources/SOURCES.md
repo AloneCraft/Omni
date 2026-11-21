@@ -2,7 +2,7 @@
 
 CosmicScale の星雲は、公式の天体画像から作った「ガイド」（星を除いた 1024×1024 の RGBA）と、ガイドから除いた星の一覧（`<Id>Stars.csv`）を元に描きます。
 ガイドの光は星雲ごとの形の模型の体積と曲面に置き（`Assets/Omni/Demos/CosmicScale/Shaders/Common/CosmicVolumeShading.hlsl` の `CosmicGuidedNebula`）、
-星は 1 つずつ点で描きます（`CosmicNebulaStars.shader`）。設計は `Docs/Plans/CosmicNebula3D.md`。
+星は 1 つずつ点で描きます（`CosmicNebulaStars.shader`）。設計は `Docs/Plans/0.1.0/CosmicNebula3D.md`。
 元画像とガイドは開発用プロジェクトだけに置き、配布パッケージ（`Assets/Omni`）には含めません。ガイドが無い環境では手続き生成の形になります。
 ガイドを使った星雲を表示している間は、画面に出典とライセンスを表示します（`Guides/<Id>Credit.txt`）。
 
