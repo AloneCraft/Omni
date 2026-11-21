@@ -1,0 +1,31 @@
+# PcgWfc(手続き生成の基盤、実験段階)
+
+場所を決めて物を置く仕組み(PCG)と、隣どうしの規則を守って升目を埋める仕組み(WFC)。
+Omni・VO・VG・描画に依存しないので、このフォルダだけを Package にすれば、別のプロジェクトで使える。
+設計: `Docs/refactoring-designs/20261121-1630-pcgwfc.md`
+
+## いまあるもの(2026-11-21)
+| アセンブリ | 中身 |
+|---|---|
+| `PcgWfc.Core` | 順番に依存しない乱数(`PcgHash`)、生成の鍵(`GenerationKey`: 版と種)、区画(`RegionId`、`GridLayout2D`)、点の列(`PointSet`)、置いた記録(`PcgInstance`)、場(`IScalarField` と見本) |
+| `PcgWfc.Pcg` | グラフ(`PcgGraph`)、生成器(`PcgGenerator`: 1 フレームの予算で続けられる)、一番簡単な使い方(`PcgSimple`)、部品(点を出す・場でふるう・高さに載せる・段で間引く・向きと大きさ・置く) |
+| `PcgWfc.Preview` | 区画・点・置かない範囲を Scene に描く `PcgWfcPreview`(空の GameObject に付けるだけ) |
+| `PcgWfc.Tests` | テスト。`Tools/Invoke-OmniOpenEditorCommand.ps1 run-pcgwfc-tests` |
+
+WFC と、Omni とつなぐ橋は、まだ無い(設計の移行手順 3 以降)。
+
+## 一番簡単な使い方
+```csharp
+var graph=new PcgGraph(
+    new ScatterNode(id:1,spacing:2,minDistance:3),
+    new RandomizeNode(id:2,minScale:0.8f,maxScale:1.2f),
+    new SpawnNode(id:3,prototypes:new[]{0,1}));
+PcgInstance[] trees=PcgSimple.Generate(graph,min:new double3(0,0,0),max:new double3(100,0,100),seed:1234);
+```
+
+## 守ること
+- 部品の番号(id)は固定の番号。部品を足しても、他の部品の乱数は変わらない。重複はエラー。
+- 同じ版と種なら、区画を作る順番・実行の仕方によらず同じ結果。算法を直して結果が変わるときは、使う側が版を上げる。
+- 置く・置かない・選ぶ、の判断は整数で行う。場の値は整数に丸めてから比べる。
+- 場が有限でない値を返したら、生成は失敗(`PcgStatus.Failed`)になる。黙って別の結果を出さない。
+- 型引数で場を受け取る部品を Burst で動かすには、`[assembly: RegisterGenericJobType(typeof(FieldFilterNode<自分の場>.FilterJob))]` を書く。

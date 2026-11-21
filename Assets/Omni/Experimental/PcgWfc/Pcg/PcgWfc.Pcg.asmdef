@@ -1,0 +1,19 @@
+{
+    "name": "PcgWfc.Pcg",
+    "rootNamespace": "PcgWfc.Pcg",
+    "references": [
+        "PcgWfc.Core",
+        "Unity.Mathematics",
+        "Unity.Collections",
+        "Unity.Burst"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

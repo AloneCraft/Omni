@@ -1250,6 +1250,18 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "run-pcgwfc-tests")
+            {
+                // 手続き生成の基盤 PcgWfc(PcgWfc.Tests)。Experimental/PcgWfc/Tests。
+                StartTests(
+                    id,
+                    "pcgwfc-editmode",
+                    new[] { "PcgWfc.Tests" },
+                    TestMode.EditMode,
+                    new[] { "PcgWfc.Tests" });
+                return;
+            }
+
             if (command == "run-virtual-object-tests")
             {
                 // VO層の契約（Omni.VirtualObject.Tests）。Development/VirtualGeometry/Tests/VirtualObject。

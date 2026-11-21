@@ -157,6 +157,7 @@ param(
             'build-solarsystem-windows-baseline',
             'build-rendering-regression-webgpu',
             'run-earthtomoon-tests',
+            'run-pcgwfc-tests',
             'run-virtual-object-tests',
             'run-virtual-geometry-tests',
             'run-terrain-jobs-regression-tests',

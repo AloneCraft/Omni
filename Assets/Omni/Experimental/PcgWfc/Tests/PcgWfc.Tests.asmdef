@@ -1,0 +1,29 @@
+{
+    "name": "PcgWfc.Tests",
+    "rootNamespace": "PcgWfc.Tests",
+    "references": [
+        "PcgWfc.Core",
+        "PcgWfc.Pcg",
+        "PcgWfc.Preview",
+        "Unity.Mathematics",
+        "Unity.Collections",
+        "Unity.Burst",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
