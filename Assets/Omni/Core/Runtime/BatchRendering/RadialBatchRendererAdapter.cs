@@ -55,6 +55,7 @@ namespace Omni.BatchRendering
 
         /// <summary>
         /// 設定を作成します。
+        /// </summary>
         /// <param name="mesh">共有Mesh。nullではBRGを初期化せずMacroOnlyへ縮退します。</param>
         /// <param name="material">RadialBrgParticle.shader等のDOTS対応Material。nullでは縮退します。</param>
         /// <param name="globalBounds">全粒子を包むworld bounds。非有限または退化boundsでは縮退します。</param>
@@ -62,7 +63,6 @@ namespace Omni.BatchRendering
         /// <param name="submeshIndex">描画するsubmesh。通常は0です。</param>
         /// <param name="layer">Unity layer。通常は0です。</param>
         /// <param name="renderingLayerMask">URP rendering layer。通常は1です。</param>
-        /// </summary>
         public RadialBatchRendererConfiguration(
             Mesh mesh,
             Material material,
@@ -130,9 +130,9 @@ namespace Omni.BatchRendering
 
         /// <summary>
         /// adapterを作成します。生成時にはGPU資源を確保しません。
+        /// </summary>
         /// <param name="configuration">Mesh、Material、bounds、固定Resident数を含む設定です。</param>
         /// <param name="contentProvider">Jobで可視IDだけを生成するprovider。nullでは初期化時にMacroOnlyへ縮退します。</param>
-        /// </summary>
         public RadialBatchRendererAdapter(
             in RadialBatchRendererConfiguration configuration,
             IRadialBatchContentProvider contentProvider)
@@ -193,6 +193,7 @@ namespace Omni.BatchRendering
 
         /// <summary>
         /// BRG、RawBuffer契約、Mesh、Materialを初期化します。
+        /// </summary>
         /// <returns>Camera viewの登録を受けられる状態まで到達した場合true。falseならMacroOnlyまたはFaultedです。</returns>
         public bool Initialize()
         {
@@ -254,6 +255,7 @@ namespace Omni.BatchRendering
 
         /// <summary>
         /// Camera viewの初回GPU bufferを作成し、sentinelを含む固定32 byte粒子recordをアップロードします。
+        /// </summary>
         /// <param name="viewKey">対象CameraのEntityId由来キー。Game ViewとScene Viewで共有してはいけません。</param>
         /// <param name="frameRevision">headerが対応するCamera Snapshot revisionです。</param>
         /// <param name="header">Camera固有の投影・warpデータ。非有限値では更新せずMacroOnlyへ縮退します。</param>
@@ -356,6 +358,7 @@ namespace Omni.BatchRendering
 
         /// <summary>
         /// 既存viewのCamera固有headerだけを更新します。
+        /// </summary>
         /// <param name="viewKey">更新するCameraのキーです。</param>
         /// <param name="frameRevision">このheaderが対応するCamera Snapshot revisionです。</param>
         /// <param name="header">viewごとの投影・warpデータ。粒子recordの再アップロードは行いません。</param>
@@ -390,6 +393,7 @@ namespace Omni.BatchRendering
 
         /// <summary>
         /// Camera破棄またはScene unload時にview固有のBatchIDとGPU bufferを解放します。
+        /// </summary>
         /// <param name="viewKey">解放するCameraのEntityId由来キー。未登録なら何もしません。</param>
         public void RemoveView(in RadialBatchViewKey viewKey)
         {

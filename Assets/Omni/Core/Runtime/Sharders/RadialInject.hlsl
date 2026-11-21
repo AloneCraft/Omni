@@ -49,6 +49,8 @@ CBUFFER_START(RadialGlobalPerMaterial)
     float4 _RadialGlobal_RadialTransformNormalRow0;
     float4 _RadialGlobal_RadialTransformNormalRow1;
     float4 _RadialGlobal_RadialTransformNormalRow2;
+    float4 _RadialGlobal_FacePlaneEyeObjectHigh;
+    float4 _RadialGlobal_FacePlaneEyeObjectLow;
     float4 _RadialGlobal_PreviousRadialTransformRelative;
     float4 _RadialGlobal_PreviousRadialTransformExponents;
     float4 _RadialGlobal_PreviousRadialTransformBasisRow0;
@@ -242,8 +244,7 @@ float4 OmniRadialCameraViewRow2Value()
 }
 
 // 交点方式(面と視線の交点)用: 描画の中心を物体座標で表した値の上位(xyz、w = 使える印)と下位(xyz)。
-// Scene BRG が camera slot ごとに CPU で求めて書きます(Omni.Rendering.Radial.FacePlaneEyeObject)。
-// 渡されない経路(MaterialPropertyBlock、ほかの BRG、DOTS)では 0 を返し、最も近い頂点から測る交点方式へ戻ります。
+// Scene BRG と Near Patch 対象の Renderer は、描画中心を CPU の論理座標から物体座標へ変換して渡します。
 void OmniRadialFacePlaneEyeObject(out float4 high, out float3 low)
 {
 #if defined(UNITY_DOTS_INSTANCING_ENABLED) && defined(OMNI_BRG_SIDECAR)
@@ -254,8 +255,13 @@ void OmniRadialFacePlaneEyeObject(out float4 high, out float3 low)
         return;
     }
 #endif
+#if !defined(OMNI_RADIAL_SHADERGRAPH_PROPERTIES) && !defined(UNITY_DOTS_INSTANCING_ENABLED) && !defined(OMNI_BRG_SIDECAR)
+    high = _RadialGlobal_FacePlaneEyeObjectHigh;
+    low = _RadialGlobal_FacePlaneEyeObjectLow.xyz;
+#else
     high = float4(0.0f, 0.0f, 0.0f, 0.0f);
     low = float3(0.0f, 0.0f, 0.0f);
+#endif
 }
 
 float OmniRadialUseTransformValue()

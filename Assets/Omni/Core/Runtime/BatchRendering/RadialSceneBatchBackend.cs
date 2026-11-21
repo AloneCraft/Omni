@@ -1327,6 +1327,8 @@ namespace Omni.BatchRendering
                         .Append("/mesh=").Append(mesh)
                         .Append("/material=").Append(material)
                         .Append("/submesh=").Append(batch.SubmeshIndex)
+                        .Append("/layer=").Append(batch.Layer)
+                        .Append("/sceneMask=0x").Append(batch.SceneCullingMask.ToString("X16"))
                         .Append("/instances=").Append(batch.InstanceStart)
                         .Append('+').Append(batch.InstanceCount)
                         .Append("/transparent=").Append(batch.Transparent != 0);

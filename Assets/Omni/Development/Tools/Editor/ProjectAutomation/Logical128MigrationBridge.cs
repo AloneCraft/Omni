@@ -54,16 +54,16 @@ public static class Logical128MigrationBridge
     /// <summary>名前空間の責務に合わせて、残りのフォルダと検証SceneをGUID維持で移動します。</summary>
     public static void FinalizeLayout()
     {
-        EnsureFolder("Assets/Omni/Development/Scenes/Logical");
-        EnsureFolder("Assets/Omni/Development/Scenes/Rendering/Radial");
+        const string oldScenes = "Assets/Omni/Development/Scenes/";
+        const string fixtures = "Assets/Omni/Development/Verification/Fixtures/Geometry/";
 
         MoveIfNeeded("Assets/Omni/Core/Editor/SceneViewLogical", "Assets/Omni/Core/Editor/Viewport");
-        MoveIfNeeded("Assets/Omni/Development/Scenes/LogicalTransform", "Assets/Omni/Development/Scenes/Logical/Transform");
-        MoveIfNeeded("Assets/Omni/Development/Scenes/LogicalOriginalTransform", "Assets/Omni/Development/Scenes/Logical/OriginalTransform");
-        MoveIfNeeded("Assets/Omni/Development/Scenes/LogicalRadialTransform", "Assets/Omni/Development/Scenes/Rendering/Radial/Transform");
+        MoveFixture("Logical/Transform", "LogicalTransform");
+        MoveFixture("Logical/OriginalTransform", "LogicalOriginalTransform");
+        MoveFixture("Rendering/Radial/Transform", "LogicalRadialTransform");
         MoveIfNeeded(
-            "Assets/Omni/Development/Scenes/Rendering/Radial/Transform/LogicalRadialTransform.unity",
-            "Assets/Omni/Development/Scenes/Rendering/Radial/Transform/RadialTransformVerification.unity");
+            fixtures + "Rendering/Radial/Transform/LogicalRadialTransform.unity",
+            fixtures + "Rendering/Radial/Transform/RadialTransformVerification.unity");
 
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
@@ -71,6 +71,13 @@ public static class Logical128MigrationBridge
         File.WriteAllText(
             "Library/Logical128Migration/layout-complete.txt",
             "Namespace-aligned folders moved through AssetDatabase");
+
+        void MoveFixture(string relative, string original)
+        {
+            string intermediate = oldScenes + relative;
+            MoveIfNeeded(AssetDatabase.IsValidFolder(intermediate) ? intermediate : oldScenes + original,
+                fixtures + relative);
+        }
     }
 
     /// <summary>固定精度値を埋め込む派生アセットとRadial Bakeを現行コードから再生成します。</summary>

@@ -16,7 +16,7 @@ namespace Omni.Editor.Manager.Tests
         private const string SubstitutePath =
             "Assets/Omni/Development/Distribution/UrpPackageSamples/Samples3DTextRadialSource.shader";
         private const string DebugLinesPath = "Assets/Omni/Core/Verification/Shaders/DebugLines.shader";
-        private const string NoPropertiesPath = "Assets/Omni/Core/Verification/Functions/Shaders/Tests/UnsupportedUrpForward.shader";
+        private const string NoPropertiesPath = "Assets/Omni/Core/Verification/Fixtures/Shaders/Tests/UnsupportedUrpForward.shader";
 
         [Test]
         public void Select()

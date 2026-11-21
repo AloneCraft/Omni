@@ -8,7 +8,7 @@ namespace Omni
     /// 2 段に分けているのは、両者の安全性がまったく違うためです。
     /// <c>camera.cullingMatrix</c> は Unity がカメラごとに保持するプロパティなので、
     /// ワープ中心が描画中カメラ自身の位置と一致してさえいれば、誰が上書きしても
-    /// 他のカメラには影響しません。一方 <see cref="Renderer.forceRenderingOff"/> は
+    /// 他のカメラには影響しません。一方 <c>Renderer.forceRenderingOff</c> は
     /// カメラに紐付かないグローバルなフラグで、「1 フレーム内でカメラは順次描画され、
     /// 同時にアクティブなのは 1 台」という前提の上でしか安全に使えません
     /// （<see cref="RadialCullingSystem"/> 参照）。Play モード中は Game カメラと

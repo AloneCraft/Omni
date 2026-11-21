@@ -10,11 +10,11 @@ namespace Omni.Editor
     /// <summary>対数深度・重なり選択・Transform回転を確認する独立デモを生成します。</summary>
     public static class LogDepthVerificationBuilder
     {
-        public static readonly string ScenePath = "Assets/Omni/Development/Scenes/LogDepthVerification/LogDepthVerification.unity";
+        public static readonly string ScenePath = "Assets/Omni/Development/Verification/Fixtures/Geometry/LogDepthVerification/LogDepthVerification.unity";
 
         public static string Build()
         {
-            const string folder = "Assets/Omni/Development/Scenes/LogDepthVerification";
+            const string folder = "Assets/Omni/Development/Verification/Fixtures/Geometry/LogDepthVerification";
             Directory.CreateDirectory(folder);
             AssetDatabase.Refresh();
             Scene original = SceneManager.GetActiveScene();

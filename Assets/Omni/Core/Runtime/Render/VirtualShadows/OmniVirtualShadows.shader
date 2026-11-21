@@ -19,10 +19,10 @@ Shader "Hidden/Omni/VirtualShadows"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
-        #include "Assets/Omni/Core/Runtime/Sharders/RadialScreenSpaceShadows.hlsl"
+        #include "../../Sharders/RadialScreenSpaceShadows.hlsl"
 
         // 段・ページ表・置き場の値と、影を引く関数(地形などのシェーダーと共通)。
-        #include "Assets/Omni/Core/Runtime/Render/VirtualShadows/OmniVirtualShadowSampling.hlsl"
+        #include "OmniVirtualShadowSampling.hlsl"
 
         // 診断(0 = 通常)。1 = ページが見つかったら 0.5、無ければ 1。3 = 選んだ段 / 16。5 = 全画素 0.3。6 = 深度が背景なら 1、物があれば 0.3。
         float _VsmDebug;

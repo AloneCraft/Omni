@@ -16,10 +16,9 @@ namespace Omni
     /// 表から (対象 − 写像の中心) と基底を引いて、メッシュの精密な経路と同じ写像で描きます。
     /// </para>
     /// <para>
-    /// 印は Unity の原点の近く（0.5 m 以内）に置きます。VFXRenderer は Renderer.bounds / localBounds の上書きを受け付けず、
-    /// カリングには VFX 自身の Bounds（代理の Transform の周り）を使うためです。安全域外の Radial カメラの Unity 位置は原点に
-    /// 固定されるので、原点の周りの Bounds はカメラを含み、錐台から外れません。安全域内で原点から離れた Radial カメラからは、
-    /// 原点が錐台に入らないと描かれないことがあります（既知の制約）。
+    /// VFXRenderer のカリングには VFX 自身の Bounds（代理の Transform の周り）が使われます。
+    /// 通常の印は Unity の原点付近に置きます。描画中に有限の物理原点へ移る Radial カメラでは、
+    /// その位置から見えるように印も描画空間の視錐台内へ移し、描画後に原点付近へ戻します。
     /// </para>
     /// <para>
     /// 表はカメラの描画の直前（beginCameraRendering）に、共有のカメラの情報と同じ順序付きのコマンドで配ります。
@@ -51,6 +50,7 @@ namespace Omni
         private const int ViewPositionField = 12;   // xyz = VFX の局所空間でのカメラの位置
 
         private static readonly int s_AnchorsId = Shader.PropertyToID("_OmniVfxAnchors");
+        private static readonly int s_TagFrameId = Shader.PropertyToID("_OmniVfxAnchorTagFrame");
         private static readonly Vector4[] s_Data = new Vector4[Capacity * Stride];
         private static readonly Renderer[] s_Renderers = new Renderer[Capacity];
         private static readonly Omni.Logical.Transform[] s_Logicals = new Omni.Logical.Transform[Capacity];
@@ -66,6 +66,7 @@ namespace Omni
         private static readonly List<Renderer> s_Release = new();
         private static readonly Dictionary<HistoryKey, History> s_Histories = new();
         private static CommandBuffer s_CommandBuffer;
+        private static Camera s_TagCamera;
         private static int s_AssignedCount;
         private static bool s_CapacityWarningShown;
 
@@ -100,6 +101,9 @@ namespace Omni
         /// <summary>番号 <paramref name="slot"/> の印（代理の Unity Transform の world 位置）。</summary>
         internal static Vector3 PlaceholderPosition(int slot) => new((slot + 1) * TagSpacing, TagY, TagZ);
 
+        internal static Vector3 PlaceholderPosition(int slot, Vector4 frame)
+            => frame.w > 0 ? (Vector3)frame + PlaceholderPosition(slot) * frame.w : PlaceholderPosition(slot);
+
         /// <summary>
         /// 代理の world 位置から番号を読みます（RadialVfxInject.hlsl の OmniVfxAnchorSlot と同じ規則）。印でなければ false。
         /// </summary>
@@ -118,6 +122,38 @@ namespace Omni
             }
             slot = (int)index;
             return true;
+        }
+
+        internal static bool TryDecodeSlot(Vector3 translation, Vector4 frame, out int slot)
+            => TryDecodeSlot(frame.w > 0 ? (translation - (Vector3)frame) / frame.w : translation, out slot);
+
+        private static Vector4 TagFrameForCamera(Camera camera)
+        {
+            if (!RadialCameraPhysicalOrigin.UsesOwnedOrigin(camera)) return Vector4.zero;
+
+            // 精度を落とした Camera 原点は最大約 ±32768 m。印を4倍してから載せると、そこでの
+            // float の粒度や親の変換の丸めが、番号の間隔より十分に小さくなります。
+            const float scale = 4;
+            float radius = (Capacity + 1) * TagSpacing * scale * 0.5f;
+            float tangent = Mathf.Max(0.001f, Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad * 0.5f) * Mathf.Min(1, camera.aspect));
+            float near = camera.nearClipPlane, far = camera.farClipPlane;
+            float depth = Mathf.Min(Mathf.Max(near, radius / tangent) + radius, (near + far) * 0.5f);
+            Vector3 center = camera.ViewportToWorldPoint(new Vector3(0.5f, 0.5f, depth)) - Vector3.right * radius;
+            // 1/16 m に揃えると、格子点に足した印の差を GPU 側でも復元できます。
+            float Snap(float value) => Mathf.Round(value * 16) / 16;
+            return float.IsFinite(center.x) && float.IsFinite(center.y) && float.IsFinite(center.z)
+                ? new Vector4(Snap(center.x), Snap(center.y), Snap(center.z), scale) : Vector4.zero;
+        }
+
+        internal static void RestoreCameraTags(Camera camera = null)
+        {
+            if (ReferenceEquals(s_TagCamera, null) || camera != null && s_TagCamera != camera) return;
+            for (int slot = 0; slot < Capacity; slot++)
+            {
+                Omni.Logical.Transform logical = s_Logicals[slot];
+                if (s_Used[slot] && logical != null) logical.SetPresentationPlaceholder(PlaceholderPosition(slot));
+            }
+            s_TagCamera = null;
         }
 
         /// <summary>割り当て済みなら番号を返します。</summary>
@@ -254,6 +290,7 @@ namespace Omni
         /// <summary>全ての割り当てを外します（描画系の停止、Scene の切替）。</summary>
         internal static void Clear()
         {
+            s_TagCamera = null;
             s_Release.Clear();
             s_Release.AddRange(s_Slots.Keys);
             for (int i = 0; i < s_Release.Count; i++)
@@ -265,6 +302,7 @@ namespace Omni
             s_Histories.Clear();
             Array.Clear(s_Data, 0, s_Data.Length);
             s_CapacityWarningShown = false;
+            Shader.SetGlobalVector(s_TagFrameId, Vector4.zero);
         }
 
         /// <summary>
@@ -285,6 +323,9 @@ namespace Omni
                 return;
             }
 
+            RestoreCameraTags();
+            Vector4 tagFrame = enabled ? TagFrameForCamera(camera) : Vector4.zero;
+            if (tagFrame.w > 0) s_TagCamera = camera;
             ulong cameraId = EntityId.ToULong(camera.GetEntityId());
             int unityFrame = Time.frameCount;
             for (int slot = 0; slot < Capacity; slot++)
@@ -299,22 +340,20 @@ namespace Omni
                     continue;
                 }
 
-                if (!logical.IsPresentationPlaceholderApplied())
-                {
-                    // 親の Unity Transform が後から動くと印が外れます。書き直し、外れたままなら描きません。
-                    logical.SetPresentationPlaceholder(PlaceholderPosition(slot));
-                    if (!logical.IsPresentationPlaceholderApplied())
-                    {
-                        continue;
-                    }
-                }
-
                 if (!Omni.Logical.RenderPose.TryResolve(logical.transform, out Omni.Logical.RenderPose pose) ||
                     !RadialGlobalRenderSystem.TryGetRadialBasisResident(
                         renderer, in pose, out Omni.Rendering.Radial.BasisPacket basisPacket) ||
                     !Omni.Rendering.Radial.DrawTransform.TryCreate(
                         logicalCenter, in pose, in basisPacket, out Omni.Rendering.Radial.DrawTransform current))
                 {
+                    continue;
+                }
+
+                // 親が動いた場合も、この Camera の描画と同じ Transform に印を戻します。
+                logical.SetPresentationPlaceholder(PlaceholderPosition(slot, tagFrame));
+                if (!TryDecodeSlot(logical.transform.position, tagFrame, out int decoded) || decoded != slot)
+                {
+                    logical.SetPresentationPlaceholder(PlaceholderPosition(slot));
                     continue;
                 }
 
@@ -348,12 +387,14 @@ namespace Omni
             {
                 s_CommandBuffer ??= new CommandBuffer { name = "Omni Radial VFX Anchors" };
                 s_CommandBuffer.Clear();
+                s_CommandBuffer.SetGlobalVector(s_TagFrameId, tagFrame);
                 s_CommandBuffer.SetGlobalVectorArray(s_AnchorsId, s_Data);
                 context.ExecuteCommandBuffer(s_CommandBuffer);
                 s_CommandBuffer.Clear();
             }
             else
             {
+                Shader.SetGlobalVector(s_TagFrameId, tagFrame);
                 Shader.SetGlobalVectorArray(s_AnchorsId, s_Data);
             }
         }

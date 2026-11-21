@@ -13,9 +13,9 @@ using UnityEngine.SceneManagement;
 internal static class CameraCombinationVerificationSphereRebuildAutomation
 {
     private static readonly string ScenePath =
-        "Assets/Omni/Development/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity";
+        "Assets/Omni/Development/Verification/Fixtures/Geometry/CameraCombinationVerification/CameraCombinationVerification.unity";
     private const string PrefabPath =
-        "Assets/Omni/Development/Scenes/CameraCombinationVerification/Sphere.prefab";
+        "Assets/Omni/Development/Verification/Fixtures/Geometry/CameraCombinationVerification/Sphere.prefab";
     private const int ExpectedCount = 50;
 
     internal static string Execute()

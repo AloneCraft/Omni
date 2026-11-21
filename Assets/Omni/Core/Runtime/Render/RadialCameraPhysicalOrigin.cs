@@ -42,6 +42,10 @@ namespace Omni{
         /// <summary>元の位置の格子の幅（2^16 m）。Unity の world 位置がこれより遠い Camera は、元の位置を置き直します。</summary>
         internal const float OriginGridSize=65536f;
 
+        internal static bool UsesOwnedOrigin(Camera camera)=>
+            camera!=null&&camera.TryGetComponent(out Omni.Logical.Transform logical)&&
+            logical.IsPresentationPlaceholderOwnedBy(s_Owner);
+
         private static bool IsFarFromUnityOrigin(Vector3 position)=>
             !(Mathf.Abs(position.x)<=OriginGridSize&&Mathf.Abs(position.y)<=OriginGridSize&&Mathf.Abs(position.z)<=OriginGridSize);
 

@@ -1,12 +1,12 @@
 // 検証用(段階 1)の写し: Assets/Radial の生成済み HLSL を元に、奥行き・照明の位置・模様を「面と視線の交点」から作る形へ書き換えたもの。
 // 生成器の出力ではありません。元の生成物が変わったら Tools/Make-FacePlaneVerificationShaders.py で作り直します。
 // FacePlaneLit.shader(Radial 用 Lit の検証用の写し)と、BRG の生成器がそこから作る BRG 用の版だけが読み込みます。
-#include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
+#include "../../../Runtime/Sharders/RadialInject.hlsl"
 #ifndef UNIVERSAL_DEPTH_ONLY_PASS_INCLUDED
 #define UNIVERSAL_DEPTH_ONLY_PASS_INCLUDED
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-#include "Assets/Omni/Core/Runtime/Sharders/RadialFacePlane.hlsl"
+#include "../../../Runtime/Sharders/RadialFacePlane.hlsl"
 #if defined(LOD_FADE_CROSSFADE)
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
 #endif

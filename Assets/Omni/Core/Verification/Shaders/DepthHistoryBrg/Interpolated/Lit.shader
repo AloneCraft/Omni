@@ -211,8 +211,8 @@ Shader "Hidden/OmniVerification/DepthHistoryInterpolatedLit"
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Assets/Omni/Core/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/Omni/Core/Verification/Shaders/DepthHistoryBrg/Interpolated/LitForwardPass.hlsl"
+#include "../../../../Runtime/Sharders/RadialVertexInject.hlsl"
+            #include "LitForwardPass.hlsl"
 #pragma target 4.5
 
             ENDHLSL
@@ -264,7 +264,7 @@ Shader "Hidden/OmniVerification/DepthHistoryInterpolatedLit"
             // -------------------------------------
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
-            #include "Assets/Omni/Core/Runtime/Sharders/RadialShadowCasterPass.hlsl"
+            #include "../../../../Runtime/Sharders/RadialShadowCasterPass.hlsl"
             ENDHLSL
         }
 
@@ -355,7 +355,7 @@ Shader "Hidden/OmniVerification/DepthHistoryInterpolatedLit"
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Assets/Omni/Core/Runtime/Sharders/RadialVertexInject.hlsl"
+#include "../../../../Runtime/Sharders/RadialVertexInject.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitGBufferPass.hlsl"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/GBufferOutputFormat.hlsl"
             ENDHLSL
@@ -402,8 +402,8 @@ Shader "Hidden/OmniVerification/DepthHistoryInterpolatedLit"
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Assets/Omni/Core/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/Omni/Core/Verification/Shaders/DepthHistoryBrg/Interpolated/DepthOnlyPass.hlsl"
+#include "../../../../Runtime/Sharders/RadialVertexInject.hlsl"
+            #include "DepthOnlyPass.hlsl"
 #pragma target 4.5
 
             ENDHLSL
@@ -461,8 +461,8 @@ Shader "Hidden/OmniVerification/DepthHistoryInterpolatedLit"
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Assets/Omni/Core/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/Omni/Core/Verification/Shaders/DepthHistoryBrg/Interpolated/LitDepthNormalsPass.hlsl"
+#include "../../../../Runtime/Sharders/RadialVertexInject.hlsl"
+            #include "LitDepthNormalsPass.hlsl"
 #pragma target 4.5
 
             ENDHLSL
@@ -541,7 +541,7 @@ Shader "Hidden/OmniVerification/DepthHistoryInterpolatedLit"
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Assets/Omni/Core/Runtime/Sharders/RadialVertexInject.hlsl"
+#include "../../../../Runtime/Sharders/RadialVertexInject.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/Universal2D.hlsl"
             ENDHLSL
         }
@@ -559,8 +559,8 @@ Shader "Hidden/OmniVerification/DepthHistoryInterpolatedLit"
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Assets/Omni/Core/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include_with_pragmas "Assets/Omni/Core/Runtime/Sharders/RadialObjectMotionVectors.hlsl"
+#include "../../../../Runtime/Sharders/RadialVertexInject.hlsl"
+            #include_with_pragmas "../../../../Runtime/Sharders/RadialObjectMotionVectors.hlsl"
             ENDHLSL
         }
 
@@ -588,8 +588,8 @@ Shader "Hidden/OmniVerification/DepthHistoryInterpolatedLit"
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Assets/Omni/Core/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include_with_pragmas "Assets/Omni/Core/Runtime/Sharders/RadialObjectMotionVectors.hlsl"
+#include "../../../../Runtime/Sharders/RadialVertexInject.hlsl"
+            #include_with_pragmas "../../../../Runtime/Sharders/RadialObjectMotionVectors.hlsl"
             ENDHLSL
         }
 
@@ -611,8 +611,8 @@ Shader "Hidden/OmniVerification/DepthHistoryInterpolatedLit"
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingPickFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Core/Runtime/Sharders/RadialPickingPass.hlsl"
+            #include "../../../../Runtime/Sharders/RadialInject.hlsl"
+            #include "../../../../Runtime/Sharders/RadialPickingPass.hlsl"
             ENDHLSL
         }
 
@@ -634,8 +634,8 @@ Shader "Hidden/OmniVerification/DepthHistoryInterpolatedLit"
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingSelectionFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Core/Runtime/Sharders/RadialPickingPass.hlsl"
+            #include "../../../../Runtime/Sharders/RadialInject.hlsl"
+            #include "../../../../Runtime/Sharders/RadialPickingPass.hlsl"
             ENDHLSL
         }
     }

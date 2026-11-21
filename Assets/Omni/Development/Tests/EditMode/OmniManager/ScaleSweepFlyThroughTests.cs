@@ -10,7 +10,7 @@ using UnityEngine.SceneManagement;
 namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
-    /// <c>Assets/Omni/Development/Scenes/Scale/Scale.unity</c> の球列がナノメートルからメガメートルまで
+    /// <c>Assets/Omni/Development/Verification/Fixtures/Geometry/Scale/Scale.unity</c> の球列がナノメートルからメガメートルまで
     /// 連続していること、および <c>ScaleSweepFlyThrough</c> による連続ズームが
     /// 正しく構成されていることの回帰テストです。
     /// </summary>
@@ -30,7 +30,7 @@ namespace Omni.Editor.Manager.Tests
     [TestFixture]
     public sealed class ScaleSweepFlyThroughTests
     {
-        private static readonly string ScenePath = "Assets/Omni/Development/Scenes/Scale/Scale.unity";
+        private static readonly string ScenePath = "Assets/Omni/Development/Verification/Fixtures/Geometry/Scale/Scale.unity";
         private const string CameraName = "1_Origin+Logical+Radial:Black:Camera";
         private const int ExpectedSphereCount = 55;
         private static readonly Omni.Logical.Scalar ExpectedGrowthRatio =

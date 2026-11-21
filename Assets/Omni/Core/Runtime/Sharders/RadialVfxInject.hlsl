@@ -95,7 +95,7 @@ float3 OmniVfxSharedWorldToCameraRelative(float3 positionWS)
 }
 
 // 原点から遠い Logical の VFX（RadialVfxAnchorTable.cs）。代理の Transform の world 位置が表の番号の印
-// ((番号 + 1) × 間隔, OMNI_VFX_ANCHOR_TAG_Y, OMNI_VFX_ANCHOR_TAG_Z)（原点の近く）のとき、CPU がカメラごとに
+// ((番号 + 1) × 間隔, OMNI_VFX_ANCHOR_TAG_Y, OMNI_VFX_ANCHOR_TAG_Z) をカメラごとの原点・倍率で復号し、CPU が
 // Logical 精度で求めた (対象 − 写像の中心) と基底を表から引いて描きます。値は C# 側の定数と同じです。
 #define OMNI_VFX_ANCHOR_CAPACITY 32
 #define OMNI_VFX_ANCHOR_STRIDE 13
@@ -104,11 +104,10 @@ float3 OmniVfxSharedWorldToCameraRelative(float3 positionWS)
 #define OMNI_VFX_ANCHOR_TAG_Z (7.0f / 1024.0f)
 #define OMNI_VFX_ANCHOR_TAG_TOLERANCE (0.002f)
 float4 _OmniVfxAnchors[OMNI_VFX_ANCHOR_CAPACITY * OMNI_VFX_ANCHOR_STRIDE];
+float4 _OmniVfxAnchorTagFrame;
 
-int OmniVfxAnchorSlot()
+int OmniVfxDecodeAnchorSlot(float3 translation)
 {
-    float4x4 objectToWorld = VFXGetObjectToWorldMatrix();
-    float3 translation = float3(objectToWorld._m03, objectToWorld._m13, objectToWorld._m23);
     if (abs(translation.y - OMNI_VFX_ANCHOR_TAG_Y) > OMNI_VFX_ANCHOR_TAG_TOLERANCE ||
         abs(translation.z - OMNI_VFX_ANCHOR_TAG_Z) > OMNI_VFX_ANCHOR_TAG_TOLERANCE)
         return -1;
@@ -117,6 +116,20 @@ int OmniVfxAnchorSlot()
         abs(translation.x - (index + 1.0f) * OMNI_VFX_ANCHOR_TAG_SPACING) > OMNI_VFX_ANCHOR_TAG_TOLERANCE)
         return -1;
     return (int)index;
+}
+
+int OmniVfxAnchorSlot()
+{
+    float4x4 objectToWorld = VFXGetObjectToWorldMatrix();
+    float3 translation = float3(objectToWorld._m03, objectToWorld._m13, objectToWorld._m23);
+    if (_OmniVfxAnchorTagFrame.w > 0.0f)
+    {
+        int cameraSlot = OmniVfxDecodeAnchorSlot((translation - _OmniVfxAnchorTagFrame.xyz) / _OmniVfxAnchorTagFrame.w);
+        if (cameraSlot >= 0 && _OmniVfxAnchors[cameraSlot * OMNI_VFX_ANCHOR_STRIDE + 1].y > 0.5f)
+            return cameraSlot;
+    }
+    // カメラの表に登録できなかった VFX も原点側の印は保ち、標準経路へ漏れないようにします。
+    return OmniVfxDecodeAnchorSlot(translation);
 }
 
 float4 OmniVfxAnchorField(int slot, int field)
@@ -383,6 +396,22 @@ float4 OmniVfxTransformPositionWorldToClip(float3 positionWS)
         : VFXTransformPositionWorldToClip(positionWS);
 }
 
+#if defined(HAVE_VFX_MODIFICATION)
+// Shader Graph の Varyings は粒子のワールド位置を受け取ります。Local 空間の VFX では
+// 粒子ごとの行列ではなく VFX 全体の逆行列で戻してから、通常の VFX の投影を使います。
+float4 OmniVfxGraphWorldToClip(float3 positionWS)
+{
+    if (!OmniVfxUsesPresentationWarp() && OmniVfxAnchorSlot() < 0)
+        return TransformWorldToHClip(positionWS);
+#if VFX_LOCAL_SPACE
+    float3 positionVFX = mul(VFXGetWorldToObjectMatrix(), float4(positionWS, 1.0f)).xyz;
+#else
+    float3 positionVFX = positionWS;
+#endif
+    return OmniVfxTransformPositionVFXToClip(positionVFX);
+}
+#endif
+
 float3 OmniVfxTransformPositionVFXToView(float3 positionVFX)
 {
     if (OmniVfxAnchorSlot() >= 0)
@@ -516,6 +545,48 @@ float OmniVfxSampleDepthForSoftParticle(float4 posSS)
     return (rcp(adjustedEyeDepth) - _ZBufferParams.w) / _ZBufferParams.z;
 }
 #define VFXSampleDepth(posSS) OmniVfxSampleDepthForSoftParticle(posSS)
+
+#if defined(HAVE_VFX_MODIFICATION) && defined(REQUIRE_DEPTH_TEXTURE) && defined(SHADERGRAPH_SAMPLE_SCENE_DEPTH)
+#include "RadialScenePhysicalDepth.hlsl"
+// Graph の Scene Depth (Eye) を、同じ Graph の物理 Screen Position.w と比較できるメートル値で返します。
+float OmniVfxGraphSceneEyeDepth(float2 uv)
+{
+    float raw = SHADERGRAPH_SAMPLE_SCENE_DEPTH(uv);
+    if (!OmniVfxUsesPresentationWarp())
+        return LinearEyeDepth(raw, _ZBufferParams);
+#if UNITY_REVERSED_Z
+    if (raw <= 0.0f)
+#else
+    if (raw >= 1.0f)
+#endif
+        return _RadialGlobal_LogicalFarClip > 0.0f ? _RadialGlobal_LogicalFarClip : OMNI_RADIAL_PHYSICAL_FAR;
+
+    float3 mappedView = OmniRadialResolveMappedView(
+        UNITY_MATRIX_I_P, ComputeClipSpacePosition(uv, OmniRadialNdcFromRawDepth(raw)),
+        raw, OmniRadialMappedProjectionDepthRow(), OmniRadialSplitProjectionEnabled());
+    float3 row0 = OmniRadialCameraViewRow0Value().xyz;
+    float3 row1 = OmniRadialCameraViewRow1Value().xyz;
+    float3 row2 = OmniRadialCameraViewRow2Value().xyz;
+    float3 mappedRelative = row0 * mappedView.x + row1 * mappedView.y + row2 * mappedView.z;
+
+    float4 curve = OmniRadialCameraCurveValue();
+    float3 physicalMantissa;
+    float physicalExponent;
+    RadialUnmapRelativeExponent(mappedRelative + OmniRadialCameraEyeSample().mappedRelative,
+        curve.x, curve.y, curve.z, curve.w, physicalMantissa, physicalExponent);
+    if (OmniRadialCameraStateValue().z <= 0.5f)
+    {
+        float4 eye = OmniRadialCameraEyeRelativeValue();
+        float3 relativeMantissa;
+        float relativeExponent;
+        RadialAddExponentVectors(physicalMantissa, physicalExponent, -eye.xyz, eye.w,
+            relativeMantissa, relativeExponent);
+        physicalMantissa = relativeMantissa;
+        physicalExponent = relativeExponent;
+    }
+    return max(-dot(row2, physicalMantissa) * RadialExp2Finite(physicalExponent), 0.0f);
+}
+#endif
 
 #if defined(OMNI_RADIAL_VFX_DECAL_OUTPUT)
 // URP の VFX Decal は ComputeWorldSpacePosition(positionSS, depth, UNITY_MATRIX_I_VP) で受け面の位置を復元し、

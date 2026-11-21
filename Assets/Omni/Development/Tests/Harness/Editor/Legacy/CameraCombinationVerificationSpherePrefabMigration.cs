@@ -25,9 +25,9 @@ using UnityEngine.SceneManagement;
 public static class CameraCombinationVerificationSpherePrefabMigration
 {
     internal const string TargetScenePath =
-        "Assets/Omni/Development/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity";
+        "Assets/Omni/Development/Verification/Fixtures/Geometry/CameraCombinationVerification/CameraCombinationVerification.unity";
     internal const string SpherePrefabPath =
-        "Assets/Omni/Development/Scenes/CameraCombinationVerification/Sphere.prefab";
+        "Assets/Omni/Development/Verification/Fixtures/Geometry/CameraCombinationVerification/Sphere.prefab";
     internal const int UnifiedCount = 50;
 
     /// <summary>親を持たない旧世代の生成Rootに付いていた名前です。これだけを削除対象にします。</summary>

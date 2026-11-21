@@ -19,7 +19,7 @@ using UnityEngine.SceneManagement;
 internal static class OmniBrgMotionVectorVerification
 {
     internal static readonly string ScenePath =
-        "Assets/Omni/Core/Verification/Functions/Shaders/Modules/01_BakedLit.unity";
+        "Assets/Omni/Core/Verification/Fixtures/Shaders/StandardModules/01_BakedLit.unity";
     private const string TargetNamePrefix = "Omni - ";
     private const string ControlNamePrefix = "Source - ";
     private const string CaptureRendererName = "RenderingRegression_ForwardRenderer";

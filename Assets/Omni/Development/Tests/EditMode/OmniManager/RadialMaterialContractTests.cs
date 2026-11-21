@@ -56,6 +56,26 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        [Test]
+        public void BillboardUsesTheAssetMaterialForRadialClassification()
+        {
+            Material radial = CreateMaterial("Omni/RadialGlobalLit");
+            Material standard = CreateMaterial("Universal Render Pipeline/Lit");
+            var asset = new BillboardAsset();
+            var owner = new GameObject("Native Billboard");
+            m_Objects.Add(asset);
+            m_Objects.Add(owner);
+            var renderer = owner.AddComponent<BillboardRenderer>();
+
+            Assert.That(RadialGlobalRenderSystem.UsesRadialShader(renderer), Is.False);
+            renderer.billboard = asset;
+            asset.material = standard;
+            Assert.That(RadialGlobalRenderSystem.UsesRadialShader(renderer), Is.False);
+
+            asset.material = radial;
+            Assert.That(RadialGlobalRenderSystem.UsesRadialShader(renderer), Is.True);
+        }
+
         private Material CreateMaterial(string shaderName)
         {
             Shader shader = Shader.Find(shaderName);

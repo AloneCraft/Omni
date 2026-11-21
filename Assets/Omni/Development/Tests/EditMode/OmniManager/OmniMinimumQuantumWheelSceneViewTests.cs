@@ -21,7 +21,7 @@ namespace Omni.Editor.Manager.Tests
     public sealed class OmniMinimumQuantumWheelSceneViewTests
     {
         private static readonly string ScenePath =
-            "Assets/Omni/Development/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity";
+            "Assets/Omni/Development/Verification/Fixtures/Geometry/CameraCombinationVerification/CameraCombinationVerification.unity";
         private const string TargetName =
             "2.3283e-10,4.6566e-10";
         private const int WheelEventsPerLeg = 56;

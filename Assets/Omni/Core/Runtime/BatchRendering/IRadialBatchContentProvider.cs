@@ -99,6 +99,7 @@ namespace Omni.BatchRendering
 
         /// <summary>
         /// 可視IDを求めるJobをscheduleします。
+        /// </summary>
         /// <param name="input">Camera別の安全なculling入力。Unity ObjectやGPU資源は含みません。</param>
         /// <param name="visibleInstanceIndices">adapterが確保した長さResidentInstanceCountの出力配列。1始まりIDだけを書き込みます。</param>
         /// <param name="visibleInstanceCount">adapterが確保した1要素出力。書いた可視ID数を0..ResidentInstanceCountで設定します。</param>

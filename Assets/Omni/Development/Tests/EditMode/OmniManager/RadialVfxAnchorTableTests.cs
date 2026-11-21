@@ -9,8 +9,8 @@ namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
     /// 原点から遠い Logical の VFX を、カメラごとの精密な位置の表（<see cref="RadialVfxAnchorTable"/>）で描く経路の性質:
-    /// 代理の Transform の印が番号だけを表し原点の近くにあること（VFXRenderer は Bounds の上書きを受け付けず、
-    /// VFX 自身の Bounds でカリングされるため）、親が回っていても印の world 位置が保たれること、
+    /// 代理の Transform の印が番号を表してカメラの物理原点を切り替えても復号できること、
+    /// 親が回っていても印の world 位置が保たれること、
     /// カメラの描画の直前に配られる表が Logical 精度の (対象 − 写像の中心) を持つこと、安全域へ戻ると外れること。
     /// </summary>
     [TestFixture]
@@ -75,6 +75,21 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(RadialVfxAnchorTable.TryDecodeSlot(
                 RadialVfxAnchorTable.PlaceholderPosition(RadialVfxAnchorTable.Capacity), out _), Is.False);
             Assert.That(RadialVfxAnchorTable.TryDecodeSlot(RadialVfxAnchorTable.PlaceholderPosition(-1), out _), Is.False);
+        }
+
+        [Test]
+        public void PlaceholderTagsRoundTripAtFarCamerasFiniteOrigin()
+        {
+            var frame = new Vector4(-32765.9375f, -31224.75f, 32760.1875f, 4);
+            for (int slot = 0; slot < RadialVfxAnchorTable.Capacity; slot++)
+            {
+                Vector3 tag = RadialVfxAnchorTable.PlaceholderPosition(slot, frame);
+                // 大きな物理位置では、親子の Transform を往復すると float が1段階ずれることがあります。
+                tag += new Vector3(-0.00390625f, 0.00390625f, 0.00390625f);
+                Assert.That(RadialVfxAnchorTable.TryDecodeSlot(tag, frame, out int decoded), Is.True);
+                Assert.That(decoded, Is.EqualTo(slot));
+                Assert.That(RadialVfxAnchorTable.TryDecodeSlot(tag, out _), Is.False);
+            }
         }
 
         [Test]

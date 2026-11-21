@@ -7,6 +7,7 @@ using Omni.BatchRendering;
 using Omni.Converter;
 using Omni.Editor.BatchRendering;
 using Omni.Editor.Diagnostics;
+using Omni.Verification;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.SceneManagement;
@@ -342,7 +343,7 @@ namespace Omni.Editor.Manager.Tests
         public void NormalizeMaterialSources_ExcludesExternallyOwnedMaterial()
         {
             const string sourcePath =
-                "Assets/Omni/Core/Verification/Functions/Shaders/Materials/01_BakedLit_Source.mat";
+                "Assets/Omni/Core/Verification/Fixtures/Shaders/Materials/01_BakedLit_Source.mat";
             Material source = AssetDatabase.LoadAssetAtPath<Material>(sourcePath);
             Assert.That(source, Is.Not.Null, sourcePath);
             FieldInfo ownershipField = typeof(RadialMaterialConverter).GetField(
@@ -394,7 +395,7 @@ namespace Omni.Editor.Manager.Tests
         public void PrepareLoadedSceneSidecars_BakedLitVerificationScene_Succeeds()
         {
             const string scenePath =
-                "Assets/Omni/Core/Verification/Functions/Shaders/Modules/01_BakedLit.unity";
+                "Assets/Omni/Core/Verification/Fixtures/Shaders/StandardModules/01_BakedLit.unity";
             Scene scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive);
             m_Scenes.Add(scene);
 
@@ -648,7 +649,7 @@ namespace Omni.Editor.Manager.Tests
         public void ResolveBrgShader_GalaxySourceUsesGeneratedRadialShader()
         {
             const string sourcePath =
-                "Assets/Omni/Development/Scenes/Shared/Materials/GalaxyMoon.mat";
+                DevelopmentVerificationPaths.Shared + "/Materials/GalaxyMoon.mat";
             Material source = AssetDatabase.LoadAssetAtPath<Material>(sourcePath);
             Assert.That(source, Is.Not.Null, sourcePath);
 
@@ -660,6 +661,7 @@ namespace Omni.Editor.Manager.Tests
             string radialPath = AssetDatabase.GetAssetPath(radial);
             Assert.That(radial, Is.Not.Null, radialPath);
             Assert.That(radial.shader, Is.Not.Null, radialPath);
+            Assert.That(radialPath, Is.EqualTo(RadialMaterialConverter.GetOmniOutputPath(sourcePath)));
 
             Assert.That(
                 RadialSceneBrgEditorIntegration.TryResolveBrgShaderForTests(
@@ -942,7 +944,7 @@ namespace Omni.Editor.Manager.Tests
         public void PrepareLoadedSceneSidecars_TerrainBasemapScene_Succeeds()
         {
             const string scenePath =
-                "Assets/Omni/Core/Verification/Functions/Shaders/Modules/16_TerrainLitBasemapGen.unity";
+                "Assets/Omni/Core/Verification/Fixtures/Shaders/StandardModules/16_TerrainLitBasemapGen.unity";
             Scene scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive);
             m_Scenes.Add(scene);
 
@@ -1095,7 +1097,7 @@ namespace Omni.Editor.Manager.Tests
         public void PrepareLoadedSceneSidecars_LaterConversionFailureWritesNothing()
         {
             const string bakedLitScenePath =
-                "Assets/Omni/Core/Verification/Functions/Shaders/Modules/01_BakedLit.unity";
+                "Assets/Omni/Core/Verification/Fixtures/Shaders/StandardModules/01_BakedLit.unity";
             Scene bakedLit =
                 EditorSceneManager.OpenScene(bakedLitScenePath, OpenSceneMode.Additive);
             m_Scenes.Add(bakedLit);

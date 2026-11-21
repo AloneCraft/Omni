@@ -221,6 +221,19 @@ namespace Omni.Logical
             return true;
         }
 
+        /// <summary>Unity がワールド座標で生成した頂点から Logical ワールドへの姿勢を作ります。</summary>
+        internal bool TryForUnityWorldVertices(global::UnityEngine.Transform source, out Omni.Logical.RenderPose pose)
+        {
+            pose = default;
+            global::UnityEngine.Vector3 origin = source.position;
+            return TryCreateWorldBasis(source, out Omni.Logical.Matrix3x3 nativeBasis) &&
+                nativeBasis.TryInverse(out Omni.Logical.Matrix3x3 nativeInverse) &&
+                Omni.Logical.Matrix3x3.TryMultiply(Basis, nativeInverse, out Omni.Logical.Matrix3x3 drawBasis) &&
+                Omni.Logical.Vector3.TryFromFloat3(new float3(-origin.x, -origin.y, -origin.z), out Omni.Logical.Vector3 nativeOffset) &&
+                Omni.Logical.Matrix3x3.TryMultiplyVector(drawBasis, nativeOffset, out Omni.Logical.Vector3 positionOffset) &&
+                TryCreateWorldDerived(positionOffset, drawBasis, out pose);
+        }
+
         /// <summary>
         /// RendererのローカルBoundsをLogicalワールドAABBへ変換します。
         /// 下流のカリングはこのLogical値を権威値として保持できます。

@@ -214,7 +214,7 @@ Shader "Hidden/OmniVerification/FacePlaneNearestVertexLit"
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Assets/Omni/Core/Runtime/Sharders/RadialVertexInject.hlsl"
+#include "../../../Runtime/Sharders/RadialVertexInject.hlsl"
             #pragma use_dxc
             #define OMNI_FACE_PLANE_NEAREST_VERTEX 1
             #pragma require barycentrics
@@ -270,7 +270,7 @@ Shader "Hidden/OmniVerification/FacePlaneNearestVertexLit"
             // -------------------------------------
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
-            #include "Assets/Omni/Core/Runtime/Sharders/RadialShadowCasterPass.hlsl"
+            #include "../../../Runtime/Sharders/RadialShadowCasterPass.hlsl"
             ENDHLSL
         }
 
@@ -361,7 +361,7 @@ Shader "Hidden/OmniVerification/FacePlaneNearestVertexLit"
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Assets/Omni/Core/Runtime/Sharders/RadialVertexInject.hlsl"
+#include "../../../Runtime/Sharders/RadialVertexInject.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitGBufferPass.hlsl"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/GBufferOutputFormat.hlsl"
             ENDHLSL
@@ -408,7 +408,7 @@ Shader "Hidden/OmniVerification/FacePlaneNearestVertexLit"
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Assets/Omni/Core/Runtime/Sharders/RadialVertexInject.hlsl"
+#include "../../../Runtime/Sharders/RadialVertexInject.hlsl"
             #pragma use_dxc
             #define OMNI_FACE_PLANE_NEAREST_VERTEX 1
             #pragma require barycentrics
@@ -470,7 +470,7 @@ Shader "Hidden/OmniVerification/FacePlaneNearestVertexLit"
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Assets/Omni/Core/Runtime/Sharders/RadialVertexInject.hlsl"
+#include "../../../Runtime/Sharders/RadialVertexInject.hlsl"
             #pragma use_dxc
             #define OMNI_FACE_PLANE_NEAREST_VERTEX 1
             #pragma require barycentrics
@@ -553,7 +553,7 @@ Shader "Hidden/OmniVerification/FacePlaneNearestVertexLit"
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Assets/Omni/Core/Runtime/Sharders/RadialVertexInject.hlsl"
+#include "../../../Runtime/Sharders/RadialVertexInject.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/Universal2D.hlsl"
             ENDHLSL
         }
@@ -571,8 +571,8 @@ Shader "Hidden/OmniVerification/FacePlaneNearestVertexLit"
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Assets/Omni/Core/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include_with_pragmas "Assets/Omni/Core/Runtime/Sharders/RadialObjectMotionVectors.hlsl"
+#include "../../../Runtime/Sharders/RadialVertexInject.hlsl"
+            #include_with_pragmas "../../../Runtime/Sharders/RadialObjectMotionVectors.hlsl"
             ENDHLSL
         }
 
@@ -600,8 +600,8 @@ Shader "Hidden/OmniVerification/FacePlaneNearestVertexLit"
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Assets/Omni/Core/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include_with_pragmas "Assets/Omni/Core/Runtime/Sharders/RadialObjectMotionVectors.hlsl"
+#include "../../../Runtime/Sharders/RadialVertexInject.hlsl"
+            #include_with_pragmas "../../../Runtime/Sharders/RadialObjectMotionVectors.hlsl"
             ENDHLSL
         }
 
@@ -623,12 +623,12 @@ Shader "Hidden/OmniVerification/FacePlaneNearestVertexLit"
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingPickFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
+            #include "../../../Runtime/Sharders/RadialInject.hlsl"
             #define OMNI_FACE_PLANE_PICKING 1
             #pragma use_dxc
             #define OMNI_FACE_PLANE_NEAREST_VERTEX 1
             #pragma require barycentrics
-            #include "Assets/Omni/Core/Runtime/Sharders/RadialPickingPass.hlsl"
+            #include "../../../Runtime/Sharders/RadialPickingPass.hlsl"
             ENDHLSL
         }
 
@@ -650,12 +650,12 @@ Shader "Hidden/OmniVerification/FacePlaneNearestVertexLit"
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingSelectionFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
+            #include "../../../Runtime/Sharders/RadialInject.hlsl"
             #define OMNI_FACE_PLANE_PICKING 1
             #pragma use_dxc
             #define OMNI_FACE_PLANE_NEAREST_VERTEX 1
             #pragma require barycentrics
-            #include "Assets/Omni/Core/Runtime/Sharders/RadialPickingPass.hlsl"
+            #include "../../../Runtime/Sharders/RadialPickingPass.hlsl"
             ENDHLSL
         }
     }
@@ -770,7 +770,7 @@ Shader "Hidden/OmniVerification/FacePlaneNearestVertexLit"
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Assets/Omni/Core/Runtime/Sharders/RadialVertexInject.hlsl"
+#include "../../../Runtime/Sharders/RadialVertexInject.hlsl"
             #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
 #pragma target 4.5
 
@@ -823,7 +823,7 @@ Shader "Hidden/OmniVerification/FacePlaneNearestVertexLit"
             // -------------------------------------
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
-            #include "Assets/Omni/Core/Runtime/Sharders/RadialShadowCasterPass.hlsl"
+            #include "../../../Runtime/Sharders/RadialShadowCasterPass.hlsl"
             ENDHLSL
         }
 
@@ -914,7 +914,7 @@ Shader "Hidden/OmniVerification/FacePlaneNearestVertexLit"
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Assets/Omni/Core/Runtime/Sharders/RadialVertexInject.hlsl"
+#include "../../../Runtime/Sharders/RadialVertexInject.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitGBufferPass.hlsl"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/GBufferOutputFormat.hlsl"
             ENDHLSL
@@ -961,7 +961,7 @@ Shader "Hidden/OmniVerification/FacePlaneNearestVertexLit"
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Assets/Omni/Core/Runtime/Sharders/RadialVertexInject.hlsl"
+#include "../../../Runtime/Sharders/RadialVertexInject.hlsl"
             #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl"
 #pragma target 4.5
 
@@ -1020,7 +1020,7 @@ Shader "Hidden/OmniVerification/FacePlaneNearestVertexLit"
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Assets/Omni/Core/Runtime/Sharders/RadialVertexInject.hlsl"
+#include "../../../Runtime/Sharders/RadialVertexInject.hlsl"
             #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl"
 #pragma target 4.5
 
@@ -1100,7 +1100,7 @@ Shader "Hidden/OmniVerification/FacePlaneNearestVertexLit"
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Assets/Omni/Core/Runtime/Sharders/RadialVertexInject.hlsl"
+#include "../../../Runtime/Sharders/RadialVertexInject.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/Universal2D.hlsl"
             ENDHLSL
         }
@@ -1118,8 +1118,8 @@ Shader "Hidden/OmniVerification/FacePlaneNearestVertexLit"
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Assets/Omni/Core/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include_with_pragmas "Assets/Omni/Core/Runtime/Sharders/RadialObjectMotionVectors.hlsl"
+#include "../../../Runtime/Sharders/RadialVertexInject.hlsl"
+            #include_with_pragmas "../../../Runtime/Sharders/RadialObjectMotionVectors.hlsl"
             ENDHLSL
         }
 
@@ -1147,8 +1147,8 @@ Shader "Hidden/OmniVerification/FacePlaneNearestVertexLit"
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Assets/Omni/Core/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include_with_pragmas "Assets/Omni/Core/Runtime/Sharders/RadialObjectMotionVectors.hlsl"
+#include "../../../Runtime/Sharders/RadialVertexInject.hlsl"
+            #include_with_pragmas "../../../Runtime/Sharders/RadialObjectMotionVectors.hlsl"
             ENDHLSL
         }
 
@@ -1170,8 +1170,8 @@ Shader "Hidden/OmniVerification/FacePlaneNearestVertexLit"
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingPickFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Core/Runtime/Sharders/RadialPickingPass.hlsl"
+            #include "../../../Runtime/Sharders/RadialInject.hlsl"
+            #include "../../../Runtime/Sharders/RadialPickingPass.hlsl"
             ENDHLSL
         }
 
@@ -1193,8 +1193,8 @@ Shader "Hidden/OmniVerification/FacePlaneNearestVertexLit"
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingSelectionFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
-            #include "Assets/Omni/Core/Runtime/Sharders/RadialPickingPass.hlsl"
+            #include "../../../Runtime/Sharders/RadialInject.hlsl"
+            #include "../../../Runtime/Sharders/RadialPickingPass.hlsl"
             ENDHLSL
         }
     }

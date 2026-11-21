@@ -76,6 +76,30 @@ namespace Omni.Logical
         }
 
         [Test]
+        public void WorldGeneratedVertex_UsesNativeTransformOnceAndRetainsLogicalOrigin()
+        {
+            var target = new GameObject("World-generated vertex");
+            try
+            {
+                target.transform.SetPositionAndRotation(new UnityEngine.Vector3(8f, -4f, 3f),
+                    UnityEngine.Quaternion.Euler(12f, 37f, 17f));
+                target.transform.localScale = new UnityEngine.Vector3(2f, 3f, 4f);
+                var origin = new Position3(new Omni.Logical.Vector3(Logical("1e20"), Logical("-1e20"), Logical("1e20")));
+                Assert.That(RenderPose.TryCreate(origin, Matrix3x3.Identity, true, out RenderPose source), Is.True);
+                Assert.That(source.TryForUnityWorldVertices(target.transform, out RenderPose draw), Is.True);
+                var nativeVertex = target.transform.TransformPoint(new UnityEngine.Vector3(0.25f, -0.5f, 0.75f));
+                Assert.That(draw.TryGetWorldAabb(new Bounds(nativeVertex, UnityEngine.Vector3.zero), out Aabb mapped), Is.True);
+                Assert.That(Position3.TryDifference(mapped.Center, origin, out Omni.Logical.Vector3 relative), Is.True);
+                Assert.That(relative.TryToFloat3(out float3 offset), Is.True);
+                Assert.That(math.distance(offset, new float3(0.25f, -0.5f, 0.75f)), Is.LessThan(1e-5f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(target);
+            }
+        }
+
+        [Test]
         public void TryGetWorldAabb_TransformsCenterAndExtentsly()
         {
             var target = new GameObject("RenderPose AABB");

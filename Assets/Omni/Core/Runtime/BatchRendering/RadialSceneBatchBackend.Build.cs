@@ -941,7 +941,7 @@ namespace Omni.BatchRendering
         private static ulong GetSceneCullingMask(MeshRenderer renderer)
         {
 #if UNITY_EDITOR
-            return renderer.gameObject.sceneCullingMask;
+            return EditorSceneManager.GetSceneCullingMask(renderer.gameObject.scene);
 #else
             return 0UL;
 #endif

@@ -24,7 +24,7 @@ namespace Omni.Editor.Manager.Tests
         // RadialCameraを含まないScene。01_BakedLitは有効なRadialCameraを持つので、「RadialCameraを含まない
         // BuildはSubSceneがあっても対象外」を確かめる側には使えない。
         private const string OtherScene =
-            "Assets/Omni/Core/Verification/Functions/FunctionsVerification.unity";
+            "Assets/Omni/Core/Verification/Fixtures/FunctionsVerification.unity";
 
         private sealed class FakeDetector : OmniDotsRadialGuard.IDetector
         {

@@ -17,7 +17,7 @@ using UnityEngine.SceneManagement;
 /// </summary>
 public static class CameraCombinationVerificationCreateSphereMigration
 {
-    internal const string TargetScenePath = "Assets/Omni/Development/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity";
+    internal const string TargetScenePath = "Assets/Omni/Development/Verification/Fixtures/Geometry/CameraCombinationVerification/CameraCombinationVerification.unity";
     private const string LegacyCreateShpereGuid = "b738487b18aa0ec4a83792f12de38ffe";
 
     /// <summary>

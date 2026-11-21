@@ -278,7 +278,7 @@ namespace Omni.Editor.Manager.Tests
                     view, out Omni.Logical.Position3 previousEye);
 
             EditorSceneManager.OpenScene(
-                "Assets/Omni/Development/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity");
+                "Assets/Omni/Development/Verification/Fixtures/Geometry/CameraCombinationVerification/CameraCombinationVerification.unity");
             // 標準状態で保存されたSceneを、Radialで操作するために切り替えます。
             RadialLoadedScenesScope radial = RadialLoadedScenesScope.Enter();
             view = SceneViewTestHost.AcquireLastActive();
@@ -540,7 +540,7 @@ namespace Omni.Editor.Manager.Tests
                     view, out Omni.Logical.Position3 previousEye);
 
             EditorSceneManager.OpenScene(
-                "Assets/Omni/Development/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity");
+                "Assets/Omni/Development/Verification/Fixtures/Geometry/CameraCombinationVerification/CameraCombinationVerification.unity");
             // 標準状態で保存されたSceneを、Radialで操作するために切り替えます。
             RadialLoadedScenesScope radial = RadialLoadedScenesScope.Enter();
             view = SceneViewTestHost.AcquireLastActive();
@@ -751,7 +751,7 @@ namespace Omni.Editor.Manager.Tests
         public IEnumerator Demo_RadialCameraSelectionIsSeparatedInGpuSceneView()
         {
             EditorSceneManager.OpenScene(
-                "Assets/Omni/Development/Scenes/LogDepthVerification/LogDepthVerification.unity");
+                "Assets/Omni/Development/Verification/Fixtures/Geometry/LogDepthVerification/LogDepthVerification.unity");
             SceneView view = SceneViewTestHost.AcquireLastActive();
             Assert.That(view, Is.Not.Null);
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
@@ -970,7 +970,7 @@ namespace Omni.Editor.Manager.Tests
             LogAssert.ignoreFailingMessages = true;
             Application.logMessageReceived += captureError;
             EditorSceneManager.OpenScene(
-                "Assets/Omni/Development/Scenes/LogDepthVerification/LogDepthVerification.unity");
+                "Assets/Omni/Development/Verification/Fixtures/Geometry/LogDepthVerification/LogDepthVerification.unity");
             SceneView view = SceneViewTestHost.AcquireLastActive();
             Assert.That(view, Is.Not.Null);
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
@@ -1251,7 +1251,7 @@ namespace Omni.Editor.Manager.Tests
         public IEnumerator Demo_ReferenceCameraComparison_BothNoneHidesLegacyWithoutHierarchyMutation()
         {
             EditorSceneManager.OpenScene(
-                "Assets/Omni/Development/Scenes/LogDepthVerification/LogDepthVerification.unity");
+                "Assets/Omni/Development/Verification/Fixtures/Geometry/LogDepthVerification/LogDepthVerification.unity");
             SceneView view = SceneViewTestHost.AcquireLastActive();
             Assert.That(view, Is.Not.Null);
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
@@ -1573,8 +1573,8 @@ namespace Omni.Editor.Manager.Tests
             Application.logMessageReceived += captureError;
             EditorSceneManager.OpenScene(
                 panOnly
-                    ? "Assets/Omni/Development/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity"
-                    : "Assets/Omni/Development/Scenes/LogDepthVerification/LogDepthVerification.unity");
+                    ? "Assets/Omni/Development/Verification/Fixtures/Geometry/CameraCombinationVerification/CameraCombinationVerification.unity"
+                    : "Assets/Omni/Development/Verification/Fixtures/Geometry/LogDepthVerification/LogDepthVerification.unity");
             // CameraCombinationVerificationは標準状態で保存されているので、Radialで操作するために切り替えます。
             RadialLoadedScenesScope radial = null;
             if (panOnly)
@@ -2314,7 +2314,7 @@ namespace Omni.Editor.Manager.Tests
         [UnityTest]
         public IEnumerator OriginalYRotationCube_ReflectsEachAxisWithOverlayShownAndHidden()
         {
-            var scene = EditorSceneManager.OpenScene("Assets/Omni/Development/Scenes/Logical/OriginalTransform/LogicalOriginalTransform.unity");
+            var scene = EditorSceneManager.OpenScene("Assets/Omni/Development/Verification/Fixtures/Geometry/Logical/OriginalTransform/LogicalOriginalTransform.unity");
             var cube = GameObject.Find("Y軸回転Cube");
             Assert.That(cube, Is.Not.Null);
             var view = SceneViewTestHost.AcquireLastActive();

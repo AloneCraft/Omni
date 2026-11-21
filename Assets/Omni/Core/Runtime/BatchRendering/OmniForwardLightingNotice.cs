@@ -7,7 +7,7 @@ namespace Omni.BatchRendering
     /// デモの HUD と Omni Manager が使います。
     /// </summary>
     /// <remarks>
-    /// 理由は Omni 固有ではなく、標準の URP の制限です（検証 Scene <c>Functions/Lighting/ForwardLightingPaths.unity</c> で、
+    /// 理由は Omni 固有ではなく、標準の URP の制限です（検証 Scene <c>Fixtures/Lighting/ForwardLightingPaths.unity</c> で、
     /// Omni を通さない素の BatchRendererGroup でも同じ結果になることを確かめてあります）。
     /// Forward は点光源・スポットライトとその影を物体ごとのライト一覧で渡しますが、BRG の物体にはその一覧が無いため、
     /// Forward では BRG の物体にメインライトしか当たりません。Forward+ は一覧を使わないので影響を受けません。

@@ -18,6 +18,27 @@
 #endif
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/MotionVectorsCommon.hlsl"
 
+bool OmniRadialTryPreviousObjectRelative(float3 positionOS, out float3 mantissa, out float exponent)
+{
+    mantissa = 0.0f;
+    exponent = 0.0f;
+#if !defined(OMNI_RADIAL_SHADERGRAPH_PROPERTIES) && !defined(UNITY_DOTS_INSTANCING_ENABLED) && !defined(OMNI_BRG_SIDECAR)
+    float4 exponents = _RadialGlobal_PreviousRadialTransformExponents;
+    if (exponents.z > 0.5f && exponents.w > 0.5f)
+    {
+        float3 local = float3(
+            dot(_RadialGlobal_PreviousRadialTransformBasisRow0.xyz, positionOS),
+            dot(_RadialGlobal_PreviousRadialTransformBasisRow1.xyz, positionOS),
+            dot(_RadialGlobal_PreviousRadialTransformBasisRow2.xyz, positionOS));
+        // 前フレームの基準点で符号化済みのため、基準点の移動差を重ねない。
+        RadialAddExponentVectors(_RadialGlobal_PreviousRadialTransformRelative.xyz, exponents.x,
+            local, exponents.y, mantissa, exponent);
+        return true;
+    }
+#endif
+    return false;
+}
+
 float3 OmniRadialPreviousCameraRelative(float3 previousPositionOS)
 {
     float4 previousState = OmniRadialCameraPreviousStateValue();
@@ -39,9 +60,9 @@ float3 OmniRadialPreviousCameraRelative(float3 previousPositionOS)
             previousWorld, 0.0f,
             objectMantissa, objectExponent);
     }
-    else
+    else if (!OmniRadialTryPreviousObjectRelative(previousPositionOS, objectMantissa, objectExponent))
     {
-        // Precise/BRG packetのobject centerは現在のwarp center基準です。
+        // 前フレームの物体履歴を持たない経路のobject centerは現在のwarp center基準です。
         // centerの移動量（現在center - 前回center）を1回足すと、world originを
         // 中継せず（原点から遠いと近い位置がfloat仮数から消える）前回warp center基準へ移せます。
         float3 centerMantissa;

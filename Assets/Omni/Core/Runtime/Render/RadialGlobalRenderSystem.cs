@@ -106,6 +106,8 @@ namespace Omni
             Shader.PropertyToID("_RadialGlobal_PreviousRadialTransformBasisRow2");
         private static readonly int s_UseRigidAnchorId =
             Shader.PropertyToID("_RadialGlobal_UseRigidAnchor");
+        private static readonly int s_SpeedTreeNativeBillboardVerticesId =
+            Shader.PropertyToID("_OmniSpeedTree7NativeBillboardVertices");
         private static readonly int s_LabelVisibleId =
             Shader.PropertyToID("_RadialGlobal_LabelVisible");
         // Native Renderer上のMPBはDomain Reloadを跨ぐ一方、staticな所有集合は失われます。
@@ -118,6 +120,8 @@ namespace Omni
             Shader.PropertyToID("_OmniRadial_MpbConflict");
         private static readonly int s_SplitProjectionId = Shader.PropertyToID("_RadialGlobal_SplitProjection");
         private static readonly int s_LogicalNearClipId = Shader.PropertyToID("_RadialGlobal_LogicalNearClip");
+        private static readonly int s_FacePlaneEyeHighId = Shader.PropertyToID("_RadialGlobal_FacePlaneEyeObjectHigh");
+        private static readonly int s_FacePlaneEyeLowId = Shader.PropertyToID("_RadialGlobal_FacePlaneEyeObjectLow");
         // 論理の Far Clip(m)。Fullscreen Graph が Scene の深度を物理の基準で読むとき、何も描かれていない画素の距離にします
         // (RadialScenePhysicalDepth.hlsl。標準の「空はカメラの far」に当たる)。Radial でない Camera では 0。
         private static readonly int s_LogicalFarClipId = Shader.PropertyToID("_RadialGlobal_LogicalFarClip");
@@ -485,6 +489,7 @@ namespace Omni
         private struct PreciseHistory
         {
             internal int UnityFrame;
+            internal bool HasPreviousFrame;
             internal Omni.Rendering.Radial.DrawTransform Current;
             internal Omni.Rendering.Radial.DrawTransform Previous;
         }
@@ -1093,7 +1098,7 @@ namespace Omni
         /// <para>
         /// <b>この経路で必ず隠される対象は拒否権を持ちません。</b>
         /// <see cref="ApplyMaterialCompatibility"/>は、LogicalTransform配下で
-        /// <see cref="SupportsLogicalRadialMaterial"/>がfalseのRendererを
+        /// <c>SupportsLogicalRadialMaterial</c>がfalseのRendererを
         /// <see cref="Renderer.forceRenderingOff"/>で必ず隠します。仮想ビューポートを使うのは
         /// 対数(Radial)・比較モードのScene View、つまりその隠蔽が働く非identity経路だけなので、
         /// 隠される対象が誤配置されることは原理的にありません。
@@ -1515,6 +1520,7 @@ namespace Omni
         /// </summary>
         public static void RestoreAllCameraOverrides()
         {
+            RadialVfxAnchorTable.RestoreCameraTags();
             RadialIndexedRendererCulling.AbortActiveCamera();
             RadialRendererBoundsRegistry.AbortScope();
             RestoreAllFastUnityTransformState();
@@ -1547,6 +1553,7 @@ namespace Omni
         public static void RestoreCameraOverrides(Camera camera)
         {
             if (camera == null) return;
+            RadialVfxAnchorTable.RestoreCameraTags(camera);
             RestoreCameraScopedBounds();
             RestoreCameraScopedVisibility();
             RadialCullingSystem.ClearAll();
@@ -3300,6 +3307,13 @@ namespace Omni
         /// </summary>
         internal static bool UsesRadialShader(Renderer renderer)
         {
+            // BillboardRenderer draws with BillboardAsset.material even when its renderer slots are empty.
+            if (renderer is BillboardRenderer billboard)
+            {
+                Material material = billboard.billboard != null ? billboard.billboard.material : null;
+                return material != null && IsRadialMaterial(material);
+            }
+
             Material[] mats = renderer.sharedMaterials;
             for (int i = 0; i < mats.Length; i++)
             {
@@ -3512,6 +3526,7 @@ namespace Omni
 
         private static void OnEndContextRendering(ScriptableRenderContext context, System.Collections.Generic.List<Camera> cameras)
         {
+            RadialVfxAnchorTable.RestoreCameraTags();
             RadialLightPresentation.EndContext();
             RadialCameraPhysicalOrigin.EndContext();
         }
@@ -3569,6 +3584,7 @@ namespace Omni
                 }
                 catch
                 {
+                    RadialVfxAnchorTable.RestoreCameraTags(camera);
                     Omni.Logical.FiniteSkinnedPresentation.RestoreDefaultSuppression();
                     // callback途中の例外ではcamera別/共有Boundsとpacketを残さずAuthoring値へ戻します。
                     RestoreCameraScopedBounds();
@@ -4318,6 +4334,9 @@ namespace Omni
                     WriteLabelVisibility(
                         s_Block,
                         !s_RigidAnchor.Contains(r) || rigidLabelsVisible);
+                    // BillboardRenderer supplies the instance centre in POSITION. MeshRenderer supplies actual vertices.
+                    if (r is BillboardRenderer)
+                        s_Block.SetFloat(s_SpeedTreeNativeBillboardVerticesId, 1.0f);
                     renderTarget.SetPropertyBlock(s_Block);
                     materialPropertyBlockWriteCount++;
                 }
@@ -4376,11 +4395,18 @@ namespace Omni
                     materialPropertyBlockWriteCount++;
                 }
                 bool authoredTerrainFoliage = t.drawTreesAndFoliage;
-                if (!identity && !terrainIdentity && t.drawTreesAndFoliage)
+                bool hideNativeFoliage = !identity && !terrainIdentity && authoredTerrainFoliage;
+                if (hideNativeFoliage)
                 {
                     s_CameraTerrainFoliage.Add((t, true));
                     t.drawTreesAndFoliage = false;
-                    WarnCompatibilityOnce(t, CompatibilityWarningKind.TerrainFoliageHidden);
+                }
+
+                void ReportMissingFoliage()
+                {
+                    if (hideNativeFoliage && t.terrainData != null &&
+                        (t.terrainData.treeInstanceCount > 0 || t.terrainData.detailPrototypes.Length > 0))
+                        WarnCompatibilityOnce(t, CompatibilityWarningKind.TerrainFoliageHidden);
                 }
 
                 // TerrainはURP native surfaceが頂点ワープを解釈できないため、RadialTransform契約を
@@ -4394,6 +4420,7 @@ namespace Omni
                 {
                     // Warpの停止とTerrain側の理由は、どのCameraでも変わりません。patchを破棄します。
                     RadialTerrainPatchRegistry.Release(t);
+                    ReportMissingFoliage();
                     continue;
                 }
 
@@ -4402,6 +4429,7 @@ namespace Omni
                     // このCameraだけが写像しない場合は、patchを壊しません。HideTerrainPatchesForCameraが
                     // このCameraの間だけ隠して元の地形を描き、描画の後で表示へ戻します。写像するCameraと
                     // 交互に描くたびに全patchを作り直さないためです。
+                    ReportMissingFoliage();
                     continue;
                 }
 
@@ -4410,18 +4438,21 @@ namespace Omni
                         out RadialTerrainPatchDiagnostics _))
                 {
                     // Readyになる前はNative Terrainを描き続ける原子的なfail-open経路です。
+                    ReportMissingFoliage();
                     continue;
                 }
 
                 s_TerrainPatchRenderers.Clear();
                 if (!RadialTerrainPatchRegistry.TryGetAllPatchRenderers(
                         t,
-                        s_TerrainPatchRenderers))
+                        s_TerrainPatchRenderers, out bool vegetationReady))
                 {
                     RadialTerrainPatchRegistry.Release(t);
+                    ReportMissingFoliage();
                     continue;
                 }
 
+                if (!vegetationReady) ReportMissingFoliage();
                 RadialTerrainVegetationBackend.SetCameraVisibility(t, camera, authoredTerrainFoliage);
 
                 bool hasTerrainSafety = TryGetTerrainSafety(
@@ -4469,6 +4500,8 @@ namespace Omni
                         {
                             ClearRadialTransformParameters(s_Block);
                         }
+                        if (patchRenderer is BillboardRenderer)
+                            s_Block.SetFloat(s_SpeedTreeNativeBillboardVerticesId, 1.0f);
                         patchRenderer.SetPropertyBlock(s_Block);
                         materialPropertyBlockWriteCount++;
                     }
@@ -5174,6 +5207,7 @@ namespace Omni
         private static void OnEndCameraRendering(
             ScriptableRenderContext context, Camera camera)
         {
+            RadialVfxAnchorTable.RestoreCameraTags(camera);
             RadialLodGroupPresentation.RestoreAll();
             using var cleanupScope = OmniPerformanceMarkers.RadialCameraCleanup.Auto();
             Omni.Logical.FiniteSkinnedPresentation.RestoreDefaultSuppression();
@@ -5872,10 +5906,17 @@ namespace Omni
                 return;
             }
 
+            // Local simulation の Billboard 頂点は Unity がワールド座標で組み立てます。
+            // 通常の MeshRenderer と同じ姿勢を使うと、ParticleSystem の位置が二重に適用されます。
+            Omni.Logical.RenderPose drawPose = pose;
+            if (!identity && renderer is ParticleSystemRenderer particle && particle.renderMode == ParticleSystemRenderMode.Billboard &&
+                pose.TryForUnityWorldVertices(particle.transform, out Omni.Logical.RenderPose particlePose))
+                drawPose = particlePose;
+
             if (!TryGetRadialBasisResident(
-                    renderer, in pose, out Omni.Rendering.Radial.BasisPacket basisPacket) ||
+                    renderer, in drawPose, out Omni.Rendering.Radial.BasisPacket basisPacket) ||
                 !Omni.Rendering.Radial.DrawTransform.TryCreate(
-                    logicalCenter, in pose, in basisPacket, out Omni.Rendering.Radial.DrawTransform radialTransform))
+                    logicalCenter, in drawPose, in basisPacket, out Omni.Rendering.Radial.DrawTransform radialTransform))
             {
                 ClearRadialTransformParameters(block);
                 return;
@@ -5907,6 +5948,7 @@ namespace Omni
             }
             else if (history.UnityFrame != unityFrame)
             {
+                history.HasPreviousFrame = history.UnityFrame == unityFrame - 1;
                 history.Previous = history.Current;
                 history.Current = radialTransform;
                 history.UnityFrame = unityFrame;
@@ -5917,7 +5959,18 @@ namespace Omni
             }
             s_PreciseHistories[historyKey] = history;
             WriteRadialTransformParameters(
-                block, in radialTransform, in history.Previous);
+                block, in radialTransform, in history.Previous, history.HasPreviousFrame);
+
+            bool usesNearPatch = renderer.TryGetComponent(out OmniNearPatch nearPatch) && nearPatch.isActiveAndEnabled;
+            if (usesNearPatch || block.GetVector(s_FacePlaneEyeHighId).w > 0f)
+            {
+                Vector4 eyeHigh = Vector4.zero, eyeLow = Vector4.zero;
+                if (usesNearPatch && !identity && !rigidAnchor &&
+                    pose.TryGetRelative(logicalCenter, out Omni.Logical.Vector3 relative))
+                    Omni.Rendering.Radial.FacePlaneEyeObject.TryEncode(in pose.Basis, in relative, out eyeHigh, out eyeLow);
+                block.SetVector(s_FacePlaneEyeHighId, eyeHigh);
+                block.SetVector(s_FacePlaneEyeLowId, eyeLow);
+            }
 
             if (rigidAnchor && !identity)
             {
@@ -6096,21 +6149,23 @@ namespace Omni
         private static void WriteRadialTransformParameters(
             MaterialPropertyBlock block,
             in Omni.Rendering.Radial.DrawTransform current,
-            in Omni.Rendering.Radial.DrawTransform previous)
+            in Omni.Rendering.Radial.DrawTransform previous,
+            bool hasPreviousFrame)
         {
             WriteRadialTransformParameters(block, in current);
-            WritePreviousRadialTransformParameters(block, in previous);
+            WritePreviousRadialTransformParameters(block, in previous, hasPreviousFrame);
         }
 
         private static void WritePreviousRadialTransformParameters(
             MaterialPropertyBlock block,
-            in Omni.Rendering.Radial.DrawTransform value)
+            in Omni.Rendering.Radial.DrawTransform value,
+            bool hasPreviousFrame = false)
         {
             Vector3 relative = value.RelativePositionMantissa;
             block.SetVector(s_PreviousRadialTransformRelativeId,
                 new Vector4(relative.x, relative.y, relative.z, 0f));
             block.SetVector(s_PreviousRadialTransformExponentsId,
-                new Vector4(value.RelativePositionExponent, value.BasisExponent, 0f,
+                new Vector4(value.RelativePositionExponent, value.BasisExponent, hasPreviousFrame ? 1f : 0f,
                     value.PrecisionGuaranteed ? 1f : 0f));
             block.SetVector(s_PreviousRadialTransformBasisRow0Id, value.BasisRow0);
             block.SetVector(s_PreviousRadialTransformBasisRow1Id, value.BasisRow1);
@@ -6228,6 +6283,11 @@ namespace Omni
         public static void ClearRadialTransformParameters(MaterialPropertyBlock block)
         {
             block?.SetFloat(s_UseRadialTransformId, 0.0f);
+            if (block != null && block.GetVector(s_FacePlaneEyeHighId).w > 0f)
+            {
+                block.SetVector(s_FacePlaneEyeHighId, Vector4.zero);
+                block.SetVector(s_FacePlaneEyeLowId, Vector4.zero);
+            }
             block?.SetVector(s_PreviousRadialTransformRelativeId, Vector4.zero);
             block?.SetVector(s_PreviousRadialTransformExponentsId, Vector4.zero);
             block?.SetVector(s_PreviousRadialTransformBasisRow0Id, Vector4.zero);
@@ -6246,6 +6306,12 @@ namespace Omni
             if (RadialVfxRendererRegistry.Contains(renderer))
             {
                 return true;
+            }
+
+            if (renderer is BillboardRenderer billboard)
+            {
+                BillboardAsset asset = billboard.billboard;
+                return asset != null && RadialMaterialContract.DeclaresRadialTransform(asset.material);
             }
 
             s_SharedMaterialScratch.Clear();
