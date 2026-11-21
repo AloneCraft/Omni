@@ -37,8 +37,6 @@ namespace Omni.Asteria.Editor{
         public const string SurfaceShaderPath=Folder+"/Shaders/AsteriaSurface.shader";
         /// <summary>惑星と衛星の地形（VG）が使う .vgshader（SurfaceShaderPath の複製）。峡谷の段の通常のメッシュは SurfaceShaderPath のまま。</summary>
         public const string TerrainShaderPath=Folder+"/Shaders/AsteriaTerrain.vgshader";
-        /// <summary>地形の Cell の pool と、1 camera あたりに描く Cell の上限（EarthToMoon と同じ。WebGPU は VG が上限に収まる数へ減らす）。</summary>
-        public const int TerrainPoolCapacity=2048;
         public const string SurfaceMaterialPath=Folder+"/Materials/AsteriaSurface.mat";
         public const string StructureShaderPath=Folder+"/Shaders/AsteriaStructure.shader";
         public const string CityMaterialPath=Folder+"/Materials/AsteriaOrbitalCity.mat";
@@ -320,14 +318,12 @@ namespace Omni.Asteria.Editor{
             return material;
         }
 
-        /// <summary>VG の地形の部品（PlanetHeightTerrainSource・OmniPlanetPlacement）を足し、pool を設定します。</summary>
+        /// <summary>VG の地形の部品（VirtualGeometryGeometryRenderer・OmniPlanetPlacement）を足します。Earth と同じ汎用メッシュ VG の経路で、供給元と材質は実行時に各 Surface の部品が設定します。</summary>
         private static void AddTerrainComponents(GameObject target){
-            var source=target.GetComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>();
-            if(source==null){source=target.AddComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>();}
+            var old=target.GetComponent<global::VirtualGeometry.World.PlanetHeightTerrainSource>();
+            if(old!=null){UnityEngine.Object.DestroyImmediate(old);}
+            if(target.GetComponent<global::VirtualizedGeometry.VirtualGeometryGeometryRenderer>()==null){target.AddComponent<global::VirtualizedGeometry.VirtualGeometryGeometryRenderer>();}
             if(target.GetComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>()==null){target.AddComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>();}
-            var so=new SerializedObject(source);
-            so.FindProperty("poolCapacity").intValue=TerrainPoolCapacity;
-            so.ApplyModifiedPropertiesWithoutUndo();EditorUtility.SetDirty(source);
         }
 
         /// <summary>空（AsteriaSky、スカイボックス）。</summary>

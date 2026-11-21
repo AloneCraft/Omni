@@ -516,6 +516,10 @@ namespace Omni.Asteria.Editor{
                 if(surface!=null&&surface.Terrain!=null){
                     var d=surface.Diagnostics;
                     b.AppendLine(FormattableString.Invariant($"vg cells={d.DrawnCells} level={d.DeepestLevel} notReady={d.NotReadyCells} inFlight={d.CellsInFlight} settled={d.IsSettled}"));
+                    var geometry=surface.Terrain;
+                    b.AppendLine(FormattableString.Invariant($"vg geometry selected={geometry.SelectedCount} drawn={geometry.DrawnCount} pending={geometry.PendingGeneration} error={geometry.DrawError??"-"} source={(geometry.Source!=null)} published={geometry.PublishedGroupCount} complete={geometry.CompleteGroupCount} cameras={Camera.allCamerasCount}"));
+                    var streaming=geometry.StreamingStatistics;
+                    if(streaming!=null){b.AppendLine(FormattableString.Invariant($"vg streaming queued={streaming.Queued} loading={streaming.Loading} uploading={streaming.Uploading} resident={streaming.Resident} failed={streaming.Failed} error={streaming.LastError??"-"} selectMs={geometry.LastSelectMilliseconds:0.0} publishMs={geometry.LastPublicationMilliseconds:0.0} wait={(geometry.Source as global::VirtualGeometry.World.PlanetMeshGeometrySource)?.ConnectionWaitReason??"-"}"));}
                 }else{b.AppendLine("vg=none");}
                 b.AppendLine("BRG="+Omni.BatchRendering.RadialSceneBatchRendererService.BackendState+" residents="+Omni.BatchRendering.RadialSceneBatchRendererService.ResidentInstanceCount);
                 AsteriaCanyon canyon=UnityEngine.Object.FindAnyObjectByType<AsteriaCanyon>();

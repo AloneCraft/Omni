@@ -2,12 +2,13 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using global::VirtualGeometry.World;
+using VirtualizedGeometry;
 using L=Omni.Logical;
 
 namespace Omni.Asteria{
     /// <summary>
     /// Asteria.unity の Planet（惑星の中心の Logical Transform、原点・回転なし）に付き、惑星の地表を VG（Virtual Geometry）の地形（同じ Planet の
-    /// PlanetHeightTerrainSource）で表示します。高さは AsteriaHeightSource（配置の規則と同じ区画の値）、表示は AsteriaSurface シェーダー（.vgshader）。
+    /// 汎用メッシュ VG(PlanetMeshGeometrySource と VirtualGeometryGeometryRenderer)）で表示します。高さは AsteriaHeightSource（配置の規則と同じ区画の値）、表示は AsteriaSurface シェーダー（.vgshader）。
     /// 旧 PlanetSurfaceLod の分割は使いません（Cell は視錐台の外を作らず、地上で最も細かい階層まで届きます）。
     /// </summary>
     [DisallowMultipleComponent]
@@ -16,14 +17,16 @@ namespace Omni.Asteria{
         /// <summary>VG の Cell の最大階層（半径 6,500 km で 1 辺が約 0.6 m、頂点の間隔が約 9 mm）と、1 画素あたりの目標の quad の大きさ（画素）。</summary>
         public const int MaximumLevel=24;
         public const float TargetPixels=4f;
-        /// <summary>Cell の頂点を作る 1 フレームの既定の予算（ミリ秒）。</summary>
+        /// <summary>常駐させる Cell の数と、1 つの視点で同時に描ける Cell の数(衛星と GPU 予算を分け合う)。</summary>
+        public const int PoolCapacity=1536,DrawSlots=1152;
+        /// <summary>互換のための既定値(旧経路の予算、ミリ秒)。<see cref="OverrideUpdateBudget"/> の引数の検査だけに使う。</summary>
         public const float DefaultBuildMilliseconds=4f;
         [SerializeField]private Material m_Material;
         [SerializeField]private L.Transform m_Viewer;
         [SerializeField]private AsteriaShading m_Shading;
-        private PlanetHeightTerrainSource m_Terrain;
+        private VirtualGeometryGeometryRenderer m_Terrain;
+        private PlanetMeshGeometrySource m_Source;
         private AsteriaHeightSource m_HeightSource;
-        private double? m_BudgetOverride;
         private string m_ReportedReason;
         private int m_IdleFrames;
 
@@ -31,14 +34,12 @@ namespace Omni.Asteria{
         public AsteriaTerrainDiagnostics Diagnostics=>AsteriaTerrainDiagnostics.Read(this.m_Terrain);
 
         /// <summary>地表の Cell を作る供給元（Start より前は null）。</summary>
-        public PlanetHeightTerrainSource Terrain=>this.m_Terrain;
+        public VirtualGeometryGeometryRenderer Terrain=>this.m_Terrain;
 
-        /// <summary>撮影の待機中だけ、Cell を作る 1 フレームの予算（ミリ秒）を上げます。null で既定値に戻します。</summary>
+        /// <summary>撮影の待機中だけ Cell を作る予算を上げるための口(旧経路の互換)。汎用の描画器は 1 フレームの作成時間を持たず、作成は worker が進めるので、何もしません。引数は検査だけします。</summary>
         public void OverrideUpdateBudget(double? milliseconds){
             double value=milliseconds??DefaultBuildMilliseconds;
             if(!double.IsFinite(value)||value<=0){throw new ArgumentOutOfRangeException(nameof(milliseconds));}
-            this.m_BudgetOverride=milliseconds;
-            if(this.m_Terrain!=null){this.m_Terrain.BuildMillisecondsPerFrame=(float)value;}
         }
 
         /// <summary>描画・接地が共有する高さ。</summary>
@@ -70,24 +71,25 @@ namespace Omni.Asteria{
                 this.enabled=false;
                 return;
             }
-            this.m_Terrain=this.GetComponent<PlanetHeightTerrainSource>();
+            this.m_Terrain=this.GetComponent<VirtualGeometryGeometryRenderer>();
             if(this.m_Terrain==null||this.GetComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>()==null){
-                Debug.LogError("[Asteria] PlanetHeightTerrainSource と OmniPlanetPlacement が Planet にありません。AsteriaSceneBuilder を実行してください。");
+                Debug.LogError("[Asteria] VirtualGeometryGeometryRenderer と OmniPlanetPlacement が Planet にありません。AsteriaSceneBuilder を実行してください。");
                 this.enabled=false;
                 return;
             }
-            this.m_Terrain.Material=this.m_Material;
-            this.m_Terrain.BuildMillisecondsPerFrame=this.m_BudgetOverride.HasValue?(float)this.m_BudgetOverride.Value:DefaultBuildMilliseconds;
-            this.m_Terrain.Configure(this.HeightSource,(float)this.m_Shading.Layout.Radius,MaximumLevel,TargetPixels);
+            try{
+                this.m_Source=AsteriaSurfaceGeometry.Connect(this.m_Terrain,this.GetComponent<global::VirtualGeometry.Omni.OmniPlanetPlacement>(),this.HeightSource,this.m_Material,this.m_Shading.Layout.Radius,MaximumLevel,TargetPixels,PoolCapacity,DrawSlots);
+            }catch(Exception error){
+                Debug.LogError("[Asteria] 惑星の地表を用意できません: "+error.Message,this);
+                this.enabled=false;
+            }
         }
 
         /// <summary>VG が地表を描けない理由（Renderer に描画 Feature が無い・非対応の API など）を、変わったときに 1 回だけ警告へ出します。</summary>
         private void Update(){
             if(this.m_Terrain==null){return;}
-            string reason=this.m_Terrain.LastError;
-            Camera camera=Camera.main;
-            if(string.IsNullOrEmpty(reason)&&camera!=null){reason=this.m_Terrain.UnsupportedReason(camera);}
-            if(string.IsNullOrEmpty(reason)&&this.m_Terrain.UsedSlots==0&&++this.m_IdleFrames==300){reason="Cell が一度も選ばれません。使っている Renderer に VG の描画 Feature（Virtual Geometry）があるか確認してください。";}
+            string reason=this.m_Terrain.DrawError;
+            if(string.IsNullOrEmpty(reason)&&this.m_Terrain.CollectCalls==0&&++this.m_IdleFrames==300){reason="VG の描画器が一度も呼ばれません。使っている Renderer に VG の描画 Feature（Virtual Geometry）があるか確認してください。";}
             if(string.IsNullOrEmpty(reason)||reason==this.m_ReportedReason){return;}
             this.m_ReportedReason=reason;
             Debug.LogWarning("[AsteriaPlanet] VG: "+reason,this);

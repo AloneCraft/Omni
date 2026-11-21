@@ -3,7 +3,7 @@ using global::VirtualGeometry.World;
 
 namespace Omni.Asteria{
     /// <summary>
-    /// アステリアの地形の高さ（基準半径からのメートル、海面 = 0）。VG の地形（PlanetHeightTerrainSource）の高さの供給元として渡し、描画と接地が同じ正本を使います。
+    /// アステリアの地形の高さ（基準半径からのメートル、海面 = 0）。VG の地形（汎用メッシュ VG(PlanetMeshGeometrySource と VirtualGeometryGeometryRenderer)）の高さの供給元として渡し、描画と接地が同じ正本を使います。
     /// 陸と海は配置の規則（AsteriaLayout の L7 の格子の三角形補間）と同じ場から決め、岸はメッシュの間隔に応じた幅でなめらかにします（帯域制限）。
     /// 赤道の環状都市帯・子午線・極の中枢・中央都市区は地面を均し（構造物は別のメッシュで描く）、メガキャニオンは段の下の角を結ぶ斜面に掘り下げます
     /// （段そのものは近景のメッシュ。AsteriaLayout.CanyonTerrainDepth）。
