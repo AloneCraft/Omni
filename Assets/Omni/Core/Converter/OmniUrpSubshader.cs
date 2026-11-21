@@ -31,7 +31,7 @@ namespace Omni.Converter
 
         /// <summary>
         /// URPが選ぶSubShaderの番号を返します。<see cref="UnityEngine.Rendering.PassIdentifier"/>
-        /// （<see cref="ShaderUtil.GetPassKeywords(Shader, in PassIdentifier, ShaderType)"/> など）に使います。
+        /// （<c>ShaderUtil.GetPassKeywords(Shader, in PassIdentifier, ShaderType)</c> など）に使います。
         /// </summary>
         public static bool TryGetIndex(Shader shader, out int index)
         {

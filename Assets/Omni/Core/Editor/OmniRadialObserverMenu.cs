@@ -8,7 +8,9 @@ using UnityEngine;
 namespace Omni.Editor
 {
     /// <summary>
-    /// <c>GameObject &gt; Omni &gt; Radial Observer Camera</c>。変形後の世界を別方向から俯瞰する観察Rigをシーンへ置きます。
+    /// 変形後の世界を別方向から俯瞰する観察Rig(Radial Observer Camera)をシーンへ置きます。
+    /// 入口は Omni Manager のタブの並びの右の「観察カメラを置く」だけです(2026-11-17 利用者の判断。
+    /// GameObject &gt; Omni に 1 項目だけのメニューを置くと、起点が分かれて混乱するため)。
     /// <para>
     /// Rig Prefabは Cinemachine を使います。Cinemachine は Omni の必須環境ではないため、このメニューは
     /// Cinemachine の型を参照せず（型名で有無を調べ）、未導入なら確認のうえ Package Manager から追加します。
@@ -18,15 +20,14 @@ namespace Omni.Editor
     /// </summary>
     internal static class OmniRadialObserverMenu
     {
-        private const string MenuPath = "GameObject/Omni/Radial Observer Camera";
         private static readonly string PrefabPath = OmniProductPaths.Combine("Runtime/Observer/Prefabs/RadialObserverRig.prefab");
         private const string CinemachinePackageId = "com.unity.cinemachine";
         private const string CinemachineBrainTypeName = "Unity.Cinemachine.CinemachineBrain, Unity.Cinemachine";
 
         private static AddRequest s_AddRequest;
 
-        [MenuItem(MenuPath, false, 100)]
-        private static void CreateRig(MenuCommand command)
+        /// <summary>観察Rigを置きます。parent が null なら、選択中の GameObject の子(無ければ SceneMetaData の Root、それも無ければシーン直下)へ置きます。</summary>
+        internal static void CreateRig(GameObject parent)
         {
             if (!IsCinemachineAvailable())
             {
@@ -43,7 +44,10 @@ namespace Omni.Editor
             }
 
             var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
-            GameObject parent = command.context as GameObject;
+            if (parent == null)
+            {
+                parent = Selection.activeGameObject;
+            }
             if (parent == null)
             {
                 // SceneMetaDataを持つ複数シーン構成（Terminal／Garden／Cockpit／Oasis）では、Awakeで

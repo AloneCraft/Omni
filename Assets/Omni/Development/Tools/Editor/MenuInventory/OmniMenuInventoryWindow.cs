@@ -182,7 +182,7 @@ namespace Omni.Development.MenuInventory
             Tool(DevelopmentPrefix + "Verification/Build Forward Lighting Paths",
                 "Omni.Verification.Editor.ForwardLightingPathsVerification", "Build",
                 "Forward/Forward+ 照明比較：初期状態に戻す", "ForwardLightingPaths.unity と比較用のマテリアルを更新します。",
-                outputs: new[] { "Assets/Omni/Core/Verification/Functions/Lighting/ForwardLightingPaths.unity",
+                outputs: new[] { "Assets/Omni/Core/Verification/Fixtures/Lighting/ForwardLightingPaths.unity",
                     "Assets/Omni/Core/Verification/Generated/Lighting/Materials/ForwardPathsSurface.mat" }),
             Tool(DevelopmentPrefix + "Verification/Build Functions Verification List",
                 "Omni.Verification.Editor.FunctionsVerificationLauncherBuilder", "BuildMenu",

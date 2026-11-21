@@ -198,6 +198,51 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void ApplyPreparedMaterials_MissingShaderDoesNotCallGeneratorOrChangeMaterial()
+        {
+            Shader source = CreateTempShader();
+            string materialPath = TempFolder + "/ApplyPrepared.mat";
+            var material = new Material(source);
+            AssetDatabase.CreateAsset(material, materialPath);
+            byte[] before = File.ReadAllBytes(materialPath);
+            string output = RadialMaterialConverter.GetOmniOutputPath(TempShaderPath);
+            int generationCalls = 0;
+            RadialMaterialPreparationService.RegisterShaderGenerator(path =>
+            {
+                Assert.That(path, Is.EqualTo(TempShaderPath));
+                generationCalls++;
+                WriteShader(output, "Hidden/OmniTests/ApplyPrepared", declaresRadialTransform: true);
+                return output;
+            });
+            var store = ScriptableObject.CreateInstance<OmniMaterialShaderMappingStore>();
+            OmniMaterialShaderSwitchService.SetStoreForTests(store);
+            try
+            {
+                OmniMaterialShaderSwitchService.Plan plan =
+                    OmniMaterialShaderSwitchService.PrepareProjectAssets(new[] { material });
+                Assert.That(plan.Items, Has.Count.EqualTo(1), string.Join("\n", plan.Issues));
+                Assert.That(generationCalls, Is.EqualTo(1));
+                Assert.That(AssetDatabase.DeleteAsset(output), Is.True);
+
+                OmniMaterialShaderSwitchService.Result result = OmniMaterialShaderSwitchService.Apply(plan);
+
+                Assert.That(generationCalls, Is.EqualTo(1), "Apply must not replace the missing output.");
+                Assert.That(result.Succeeded, Is.False);
+                Assert.That(result.Changed, Is.Zero);
+                Assert.That(AssetDatabase.LoadAssetAtPath<Shader>(output), Is.Null);
+                Assert.That(material.shader, Is.SameAs(source));
+                Assert.That(File.ReadAllBytes(materialPath), Is.EqualTo(before));
+                Assert.That(store.Entries, Is.Empty);
+                Assert.That(store.TransactionInProgress, Is.False);
+            }
+            finally
+            {
+                OmniMaterialShaderSwitchService.SetStoreForTests(null);
+                UnityEngine.Object.DestroyImmediate(store);
+            }
+        }
+
+        [Test]
         public void PreparationService_RefreshOnlyAfterSuccess()
         {
             {
@@ -409,12 +454,16 @@ namespace Omni.Editor.Manager.Tests
             return shader;
         }
 
-        private static void WriteShader(string assetPath, string shaderName)
+        private static void WriteShader(string assetPath, string shaderName, bool declaresRadialTransform = false)
         {
             string directory = Path.GetDirectoryName(Path.GetFullPath(assetPath));
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+            string properties = declaresRadialTransform
+                ? "    Properties { _RadialGlobal_UseRadialTransform (\"Radial\", Float) = 1 }\n"
+                : string.Empty;
             File.WriteAllText(Path.GetFullPath(assetPath),
-                "Shader \"" + shaderName + "\"\n{\n    SubShader\n    {\n        Pass\n        {\n            HLSLPROGRAM\n" +
+                "Shader \"" + shaderName + "\"\n{\n" + properties +
+                "    SubShader\n    {\n        Pass\n        {\n            HLSLPROGRAM\n" +
                 "            #pragma vertex vert\n            #pragma fragment frag\n" +
                 "            float4 vert(float4 position : POSITION) : SV_POSITION { return position; }\n" +
                 "            float4 frag() : SV_Target { return 1; }\n            ENDHLSL\n        }\n    }\n}\n");

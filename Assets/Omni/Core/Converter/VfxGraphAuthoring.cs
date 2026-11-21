@@ -26,6 +26,22 @@ namespace Omni.Converter
     /// </summary>
     public static class VfxGraphAuthoring
     {
+        /// <summary>インポート済み VFX の生成ソースを、グラフを書き換えずに読み出します。</summary>
+        public static IReadOnlyList<(string Name, string Source)> ReadGeneratedSources(VisualEffectAsset asset)
+        {
+            if (asset == null) throw new ArgumentNullException(nameof(asset));
+            string path = AssetDatabase.GetAssetPath(asset);
+            object resource = VfxGraphReflection.GetResourceAtPath(path);
+            int count = (int)VfxGraphReflection.Invoke(resource, "GetShaderSourceCount");
+            var sources = new (string Name, string Source)[count];
+            for (int i = 0; i < count; i++)
+            {
+                sources[i] = ((string)VfxGraphReflection.Invoke(resource, "GetShaderSourceName", i),
+                    (string)VfxGraphReflection.Invoke(resource, "GetShaderSource", i));
+            }
+            return sources;
+        }
+
         // VFX Graph が新規作成時に書く内容と同じ、空のグラフだけを持つ YAML です（m_Script は package の VFXGraph の GUID）。
         private const string EmptyGraphYaml =
             "%YAML 1.1\n" +
@@ -135,6 +151,89 @@ namespace Omni.Converter
                 throw new InvalidOperationException("組み立てた VFX が取り込まれませんでした: " + path);
             }
             return asset;
+        }
+
+        /// <summary>元の Graph を保ち、指定のシステムの粒子範囲を自動計算する比較用の複製を保存します。</summary>
+        public static VisualEffectAsset CopyWithAutomaticBounds(VisualEffectAsset source, string path, params string[] systems)
+            => CopyWithAutomaticBounds(source, path, null, null, systems);
+
+        /// <summary>比較向けの複製で、指定した出力 Shader Graph も差し替えます。</summary>
+        public static VisualEffectAsset CopyWithAutomaticBounds(VisualEffectAsset source, string path,
+            UnityEngine.Object sourceShaderGraph, UnityEngine.Object replacementShaderGraph, params string[] systems)
+            => CopyWithAutomaticBounds(source, path, sourceShaderGraph, replacementShaderGraph, null, systems);
+
+        /// <summary>VFX の比較用の複製に、追加の計測ブロックなどを設定します。</summary>
+        public static VisualEffectAsset CopyWithAutomaticBounds(VisualEffectAsset source, string path,
+            UnityEngine.Object sourceShaderGraph, UnityEngine.Object replacementShaderGraph,
+            Action<VfxGraphBuilder> configure, params string[] systems)
+        {
+            string sourcePath = AssetDatabase.GetAssetPath(source);
+            if (source == null || string.IsNullOrEmpty(path) || !path.StartsWith("Assets/", StringComparison.Ordinal) ||
+                !path.EndsWith(".vfx", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(sourcePath, path, StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("別の .vfx アセットのパスを指定してください。", nameof(path));
+            if (systems == null || systems.Length == 0)
+                throw new ArgumentException("自動で範囲を求めるシステムを指定してください。", nameof(systems));
+            if ((sourceShaderGraph == null) != (replacementShaderGraph == null))
+                throw new ArgumentException("差し替え元と差し替え先の Shader Graph を指定してください。");
+
+            const ImportAssetOptions import = ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate;
+            byte[] previous = File.Exists(path) ? File.ReadAllBytes(path) : null;
+            try
+            {
+                if (previous == null)
+                {
+                    if (!AssetDatabase.CopyAsset(sourcePath, path))
+                        throw new IOException("VFX Graph を複製できません。 " + sourcePath);
+                }
+                else
+                {
+                    File.Copy(sourcePath, path, overwrite: true);
+                    AssetDatabase.ImportAsset(path, import);
+                }
+
+                object resource = VfxGraphReflection.GetResourceAtPath(path);
+                object graph = VfxGraphReflection.GetOrCreateGraph(resource);
+                Type initializeType = VfxGraphReflection.FindType("VFXBasicInitialize");
+                var remaining = new HashSet<string>(systems, StringComparer.Ordinal);
+                int replacedOutputs = 0;
+                foreach (object context in (IEnumerable)VfxGraphReflection.ReadProperty(graph, "children"))
+                {
+                    if (initializeType.IsInstanceOfType(context))
+                    {
+                        object data = VfxGraphReflection.Invoke(context, "GetData");
+                        string title = (string)VfxGraphReflection.GetField(data, "title");
+                        if (remaining.Remove(title)) VfxGraphReflection.SetSetting(data, "boundsMode", "Automatic");
+                    }
+                    if (sourceShaderGraph == null) continue;
+                    object setting = VfxGraphReflection.Invoke(context, "GetSetting", "shaderGraph");
+                    if (!(bool)VfxGraphReflection.ReadProperty(setting, "valid")) continue;
+                    if ((UnityEngine.Object)VfxGraphReflection.Invoke(context, "GetSettingValue", "shaderGraph") != sourceShaderGraph)
+                        continue;
+                    VfxGraphReflection.SetSetting(context, "shaderGraph", replacementShaderGraph);
+                    replacedOutputs++;
+                }
+                if (remaining.Count != 0)
+                    throw new InvalidOperationException("VFX の対象システムがありません。 " + string.Join(", ", remaining));
+                if (sourceShaderGraph != null && replacedOutputs == 0)
+                    throw new InvalidOperationException("指定された Shader Graph を使用する VFX 出力がありません。 " + sourcePath);
+                configure?.Invoke(new VfxGraphBuilder(graph));
+
+                VfxGraphReflection.WriteAssetWithSubAssets(resource);
+                AssetDatabase.ImportAsset(path, import);
+                return AssetDatabase.LoadAssetAtPath<VisualEffectAsset>(path) ??
+                    throw new InvalidOperationException("比較用 VFX を取り込めません。 " + path);
+            }
+            catch
+            {
+                if (previous == null) AssetDatabase.DeleteAsset(path);
+                else
+                {
+                    File.WriteAllBytes(path, previous);
+                    AssetDatabase.ImportAsset(path, import);
+                }
+                throw;
+            }
         }
 
         /// <summary>
@@ -313,6 +412,13 @@ namespace Omni.Converter
             PropertyInfo property = FindProperty(target.GetType(), name)
                 ?? throw new MissingMemberException(target.GetType().Name, name);
             property.SetValue(target, value);
+        }
+
+        public static object ReadProperty(object target, string name)
+        {
+            PropertyInfo property = FindProperty(target.GetType(), name)
+                ?? throw new MissingMemberException(target.GetType().Name, name);
+            return property.GetValue(target);
         }
 
         public static void SetFieldValue(object target, string name, object value)

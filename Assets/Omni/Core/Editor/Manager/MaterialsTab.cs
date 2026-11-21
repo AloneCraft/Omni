@@ -132,7 +132,8 @@ namespace Omni.Editor.Manager
         internal IReadOnlyList<MaterialEntry> MaterialEntriesForTesting=>m_MaterialEntries;
         internal string TargetScenesForTesting=>TargetScenesSnapshot;
         internal int TargetSceneCountForTesting=>TargetSceneCountSnapshot;
-        internal bool SceneRefreshPendingForTesting=>m_SceneRefreshPending;
+        internal bool SceneRefreshPending=>m_SceneRefreshPending;
+        internal bool SceneRefreshPendingForTesting=>SceneRefreshPending;
         internal float DetailsHeightForTesting=>m_DetailsHeight;
 
         /// <summary>直近のRepaintで描いた一覧の矩形です。通知の有無で動かないことの検証に使います。</summary>
@@ -267,6 +268,10 @@ namespace Omni.Editor.Manager
             EditorGUILayout.LabelField(
                 new GUIContent(targetLine,targetLine),EditorStyles.label,
                 GUILayout.Height(EditorGUIUtility.singleLineHeight));
+            EditorGUILayout.LabelField(OmniL10n.Tr(
+                "Materials in list: {0}   Standard: {1}   Logarithmic: {2}",
+                m_MaterialEntries.Count, m_RenderingComposition.StandardMaterials,
+                m_RenderingComposition.RadialMaterials), EditorStyles.wordWrappedLabel);
 
             using(new EditorGUILayout.HorizontalScope())
             {

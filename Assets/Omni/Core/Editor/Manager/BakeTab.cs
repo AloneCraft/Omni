@@ -33,7 +33,7 @@ namespace Omni.Editor.Manager
         {
             EditorGUILayout.HelpBox(
                 OmniL10n.Tr(
-                    "Bake is an optional performance optimization. Standard/Logarithmic rendering works without it; a bake failure does not undo a successful rendering switch."),
+                    "Baking is optional and can improve performance. Rendering works without baking."),
                 MessageType.Info);
             DrawToolbar();
             EditorGUILayout.Space();

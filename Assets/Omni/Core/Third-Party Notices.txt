@@ -4,11 +4,11 @@ Omni Third-Party Notices
 Standard URP shader derivatives
 -------------------------------
 
-Omni does not ship derivatives of the Universal Render Pipeline shaders.
-When a user switches a project to logarithmic rendering, Omni generates the
-logarithmic versions in that project (Assets/Radial, not tracked) from the
-shader, Shader Graph and HLSL source files of the com.unity.render-pipelines.universal
-package that the project already uses.
+The Core package includes modified ShaderLab, Shader Graph and HLSL from
+the Universal Render Pipeline in VersionedUrp~. The source package versions
+are recorded in its compatibility manifests. Source licenses and third-party
+notices accompany those files in VersionedUrp~/Notices. The Legacy converter
+can also generate derivatives into the local project's Assets/Radial folder.
 
 Copyright (c) Unity Technologies ApS (the URP source files the generated files derive from).
 Licensed under the Unity Companion License for Unity-dependent projects.

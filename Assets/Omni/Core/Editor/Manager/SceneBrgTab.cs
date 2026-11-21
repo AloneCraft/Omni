@@ -51,6 +51,15 @@ namespace Omni.Editor.Manager
 
             // 失敗詳細が長くても操作と状態を見失わないよう、タブ全体をスクロールします。
             m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll);
+            EditorGUILayout.LabelField(
+                OmniL10n.Tr("Status: {0}", SceneBrgStatusText.Readiness(readiness)),
+                EditorStyles.boldLabel);
+            string explanation = readiness == RadialSceneBrgReadiness.Ready
+                ? OmniL10n.Tr("No further action is needed.")
+                : readiness == RadialSceneBrgReadiness.Failed
+                    ? report?.Failure?.Reason ?? string.Empty
+                    : string.Empty;
+            EditorGUILayout.LabelField(explanation, EditorStyles.wordWrappedLabel);
             EditorGUILayout.HelpBox(
                 OmniL10n.Tr(
                     "BRG sidecars are generated per source material GUID and shared by every Scene that uses the material. They are required whenever the BRG backend draws, in both Standard and Logarithmic rendering."),
@@ -68,9 +77,6 @@ namespace Omni.Editor.Manager
                 EditorStyles.wordWrappedMiniLabel,
                 GUILayout.Height(LegacyNoteHeight));
 
-            EditorGUILayout.LabelField(
-                OmniL10n.Tr("Status: {0}", SceneBrgStatusText.Readiness(readiness)),
-                EditorStyles.boldLabel);
             EditorGUILayout.Space();
             DrawActions();
             EditorGUILayout.Space();

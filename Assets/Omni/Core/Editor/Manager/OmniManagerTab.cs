@@ -4,7 +4,7 @@ namespace Omni.Editor.Manager
 {
     /// <summary>
     /// Omni Manager のタブが実装すべきインターフェースです。
-    /// 新規タブを追加するときはこれを実装し、<see cref="OmniManagerWindow.s_Tabs"/> に追加してください。
+    /// 新規タブを追加するときはこれを実装し、<c>OmniManagerWindow.s_Tabs</c> に追加してください。
     /// </summary>
     public interface IOmniManagerTab
     {

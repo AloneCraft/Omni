@@ -18,7 +18,7 @@ namespace Omni.Editor.Manager.Tests
     public sealed class OmniTmpUrpMaterialMigrationTests
     {
         private const string CameraCombinationScenePath =
-            "Assets/Omni/Development/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity";
+            "Assets/Omni/Development/Verification/Fixtures/Geometry/CameraCombinationVerification/CameraCombinationVerification.unity";
         private const string FallbackFontAssetPath =
             "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/" +
             "LiberationSansSDF-Fallback.asset";

@@ -128,6 +128,25 @@ namespace Omni.Editor.Manager.Tests
             yield return SettleWindow();
         }
 
+        /// <summary>共通操作が狭い幅でタブの下へ収まることを、実際のレイアウトで確かめます。</summary>
+        [UnityTest]
+        public IEnumerator ObserverCameraButton_WrapsBelowTabsInNarrowWindow()
+        {
+            yield return OpenWindow(1100f);
+            yield return Repaint();
+            Assert.That(m_Window.LastTabRectForTesting.width, Is.GreaterThan(0f));
+            Assert.That(m_Window.ObserverCameraButtonRectForTesting.width, Is.GreaterThan(0f));
+            Assert.That(m_Window.ObserverCameraButtonRectForTesting.xMin,
+                Is.GreaterThanOrEqualTo(m_Window.LastTabRectForTesting.xMax));
+
+            m_Window.position = new Rect(60f, 60f, 640f, 760f);
+            yield return Repaint();
+            Assert.That(m_Window.ObserverCameraButtonRectForTesting.yMin,
+                Is.GreaterThanOrEqualTo(m_Window.LastTabRectForTesting.yMax));
+            Assert.That(m_Window.ObserverCameraButtonRectForTesting.xMax,
+                Is.LessThan(m_Window.position.width));
+        }
+
         private IEnumerator RepaintTwice()
         {
             yield return Repaint();

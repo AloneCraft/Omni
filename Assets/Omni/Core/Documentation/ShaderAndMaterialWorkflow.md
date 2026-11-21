@@ -2,14 +2,15 @@
 
 ## 標準／対数の統合切替
 
-Omni Manager上部の「標準レンダリング／対数レンダリング」が通常の切替入口です。対数レンダリングを選ぶと、全ロード済みSceneを対象として次の処理を一続きで行います。
+Omni Manager 上部で「対象」と「使いたい描画方式」を選び、「変更内容を確認」を押します。確認画面には対象のマテリアル、カメラの変更、プロジェクト共通の描画設定が表示されます。共有マテリアルと共有描画設定は、それらを使うほかのシーンにも影響します。「戻る」で元のタブへ戻り、「対数レンダリングを適用」で次の処理を一続きで行います。
+
+「シェーダー」タブの「描画効果」では、モーションベクトルと SSAO の自動設定の予定を確認できます。個別に導入・復元する場合は「手動で変更」を開きます。「ベイク最適化」は任意の性能最適化です。「Scene BRG」で準備完了と表示されていれば追加の操作は不要です。「観察カメラを置く」はタブ共通の操作です。
 
 1. Camera、Renderer、Terrain、Decal、VFXとMaterialを解析する
 2. 必要な独自Shaderだけを生成し、パッチの無いVFXを取り込み直す
 3. 生成物のコンパイルと対数描画契約を再検証する
 4. 全対象の準備完了後にRadialCameraを追加・有効化し、Materialへ対数Shaderを適用する
 5. Camera、Material、VFX、復元台帳を事後確認して完了状態を更新する
-6. 必要なSceneだけを最適化ベイクする
 
 RadialCameraを追加・有効化する対象はロード済みSceneのCameraです。Project範囲の切替でも、Materialを切り替えた後にロード済みSceneのCameraへ同じ追加・有効化を行います（標準へ戻すときは無効化。手動で付けたComponentは削除しません。自動で付けた分は下記のとおり外れます）。Materialが全て対数でもCameraのRadialCameraが無効または未追加なら「対数レンダリング」は選択済みと見なされず、選ぶと追加・有効化が走ります。観察Rig（`RadialObserverRig`）の枠Cameraと、保存されない隠しCamera（Scene Viewの隠しアンカー等）は対象外です。観察CameraへRadialCameraを付けると、そのCamera自身がワープ中心になって観察が成立しないためです。
 
@@ -17,7 +18,7 @@ RadialCameraを追加・有効化する対象はロード済みSceneのCameraで
 
 切替対象には非アクティブオブジェクトを含みます。Preview Scene、Prefab Stage、Editor専用一時オブジェクトは含みません。対象Scene名と件数はManager上部とMaterialタブに表示されます。Materialアセットを書き換える方式のため、同じMaterialを共有する未ロードSceneやPrefabにもShader変更が及ぶ場合があります。Materialタブの詳細欄で、ロード済みSceneのオブジェクト／スロットとプロジェクト内の依存箇所を確認できます。
 
-対数を選択しただけでは成功扱いになりません。処理中は「処理中」、事後確認後にだけ「標準」「対数」「混在」の実測状態を表示します。Prefab Stage、復元台帳の競合、診断Shader欠落、Asset書込み失敗など、安全な復元を保証できない問題はHardBlockerとして適用前に停止します。一方、厳密な対数Shaderがない、同梱カタログ外、生成失敗、コンパイル失敗など、元Material参照を安全に保持できる変換不能はDiagnosticEligibleとして扱います。正常対象は対数化し、変換不能の使用スロットは専用診断Materialへ置換して、結果を成功ではない`CompletedWithConversionErrors`とします。この場合は自動ロールバックしません。対象Cameraがすべて有効なRadialCameraを持てば、上部は「対数レンダリング」を選択済みとし、「現在: 対数（警告 N件）」と表示します（Nは診断表示のMaterial数）。切替の直後は、警告欄に「変換エラー・診断表示中: 変換できない Material N 件（使っている Renderer のスロット M か所）」と「標準レンダリング」で戻せることを表示し、詳細に変換できないMaterialごとのパスと原因を出します（1つのMaterialを複数のRendererが使うと、スロットの数の方が多くなります。この警告欄はManagerを開き直すと消えます）。Cameraが条件を満たさないときは「現在: 混在／エラー」です。診断表示のMaterialの行には「変換エラー・診断表示中」と表示します。
+対数を選択しただけでは成功扱いになりません。処理中は「処理中」、事後確認後にだけ「標準」「対数」「混在」の実測状態を表示します。Prefab Stage、復元台帳の競合、診断Shader欠落、Asset書込み失敗など、安全な復元を保証できない問題はHardBlockerとして適用前に停止します。一方、厳密な対数Shaderがない、同梱カタログ外、生成失敗、コンパイル失敗など、元Material参照を安全に保持できる変換不能はDiagnosticEligibleとして扱います。正常対象は対数化し、変換不能の使用スロットは専用診断Materialへ置換して、結果を成功ではない`CompletedWithConversionErrors`とします。この場合は自動ロールバックしません。対象Cameraがすべて有効なRadialCameraを持てば、上部の「現在の描画状態」に「対数（警告 N件）」と表示します（Nは診断表示のMaterial数）。切替の直後は、警告欄に「変換エラー・診断表示中: 変換できない Material N 件（使っている Renderer のスロット M か所）」と「標準レンダリング」で戻せることを表示し、詳細に変換できないMaterialごとのパスと原因を出します（1つのMaterialを複数のRendererが使うと、スロットの数の方が多くなります。この警告欄はManagerを開き直すと消えます）。Cameraが条件を満たさないときは「現在の描画状態」に混在と表示します。診断表示のMaterialの行には「変換エラー・診断表示中」と表示します。
 
 Omni 0.1 はDOTS／Entities Graphicsの描画を対数レンダリングの対象にしません。ロード済みSceneにSubScene、またはEditor WorldにEntities Graphicsの描画Entityがある場合、対数切替（ロード済みScene範囲・Project範囲とも）はCamera・Material・VFXへ触れる前に理由を示して停止します。Player Buildでも、有効なRadialCameraを含むSceneとSubSceneを含むSceneが同じBuildにあれば停止します。実行時にコードで作るEntityはBuild前に静的検出できないため、この検査の対象外です。
 
@@ -160,7 +161,7 @@ Shadersタブは、ロード済みScene（または`Assets`全体）が使うSha
 
 Scene BRG backendは、Rendererの元Materialごとに作るBRG用Materialで描画します。BRG用MaterialはScene単位ではなく元MaterialのGUID単位で`Assets/Radial/BRG`へ生成され、同じMaterialを使う全Sceneで共有されます。Editorでは、標準レンダリングでも対数レンダリングでも、BRG backendで描画する限りBRG用Materialが必要です（Player BuildでBRG用Materialを使うのは、対数を使うビルドだけです）。BRG用MaterialのShaderは元MaterialのShaderの対数版から作るので、標準レンダリングでも対数版のShaderを用意します（`Assets/Radial/User` など。Materialの写しは作りません）。Legacy backendは元のRendererで描画するため、BRG用Materialは描画の必須条件ではありません。
 
-BRG用MaterialはOmni Managerを開いていなくても、Sceneの開閉、Asset変更、Undo、Play開始、標準／対数の切替のあと、次のEditor更新でロード済みScene（非アクティブオブジェクトを含む）について自動的に準備されます。Manager上部の「Scene BRG」行と「Scene BRG」タブで、次の状態を確認できます。
+BRG用MaterialはOmni Managerを開いていなくても、Sceneの開閉、Asset変更、Undo、Play開始、標準／対数の切替のあと、次のEditor更新でロード済みScene（非アクティブオブジェクトを含む）について自動的に準備されます。Manager の「Scene BRG」タブで、次の状態を確認できます。
 
 - 準備完了: ロード済みSceneが必要とするBRG用Materialとmanifestが揃っています。
 - 準備中: 準備を予約済み、または実行中です。
@@ -186,7 +187,7 @@ Scene BRGの現時点の制限（症状から引く説明は[よくある疑問�
 
 ## ベイク最適化
 
-対数版URP Shaderは同梱済みであり、ベイクしなくても描画機能は成立します。ベイクは必要なキャッシュや生成物を事前準備する性能最適化です。統合切替の描画確認後に必要なSceneだけをベイクし、ベイクに失敗しても結果は「対数切替完了・最適化未完了」として報告します。描画切替そのものを失敗へ戻しません。
+対数版URP Shaderは同梱済みであり、ベイクしなくても描画機能は成立します。ベイクは必要なキャッシュや生成物を事前準備する性能最適化です。描画を確認してから「ベイク最適化」タブで対象を選び、ベイクに失敗しても結果は「対数切替完了・最適化未完了」として報告します。描画切替そのものを失敗へ戻しません。
 
 ## 更新と削除
 

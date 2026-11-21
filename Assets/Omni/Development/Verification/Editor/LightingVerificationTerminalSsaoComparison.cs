@@ -20,7 +20,7 @@ namespace Omni.Verification.Editor
         private static Camera CreateTerminalSsaoCamera(
             Camera source,
             bool radial,
-            out GameObject owner)
+            out GameObject owner, Scene? destinationScene = null)
         {
             owner = new GameObject(
                 radial ? "TerminalSsaoRadialCamera" :
@@ -28,7 +28,7 @@ namespace Omni.Verification.Editor
             {
                 hideFlags = HideFlags.HideAndDontSave
             };
-            SceneManager.MoveGameObjectToScene(owner, source.gameObject.scene);
+            SceneManager.MoveGameObjectToScene(owner, destinationScene ?? source.gameObject.scene);
             owner.transform.SetPositionAndRotation(
                 source.transform.position, source.transform.rotation);
             owner.transform.localScale = source.transform.lossyScale;

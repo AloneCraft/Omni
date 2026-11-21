@@ -71,7 +71,7 @@ namespace Omni.Converter{
             public readonly List<string> InvestigatedScopes=new List<string>();
             public readonly List<string> UninvestigatedScopes=new List<string>();
             internal readonly Dictionary<Material,byte[]> OriginalMaterialFiles=new Dictionary<Material,byte[]>();
-            internal bool AllowUserGeneration;
+            internal readonly Dictionary<string,Hash128> ShaderDependencyHashes=new Dictionary<string,Hash128>();
             internal ReferenceScope Scope=ReferenceScope.LoadedScenes;
             public bool IsApplicable=>this.HardIssues.Count==0;
         }
@@ -95,7 +95,7 @@ namespace Omni.Converter{
 
         /// <summary>
         /// ロード済みSceneを対象に、必要なユーザーShader生成まで行って適用可能な計画を返します。
-        /// 同梱Shaderは生成器へ渡しません。
+        /// Legacyの準備入口です。適用時は準備後の出力を読み取ります。
         /// </summary>
         public static Plan PrepareLoadedScenes()=>
             BuildLoadedScenePlan(allowUserGeneration:true,includeProjectUsagesOnSuccess:true);
@@ -200,17 +200,26 @@ namespace Omni.Converter{
                 return new Result(false,0,"Material switch plan contains unresolved issues.");
             }
 
-            OmniMaterialShaderMappingStore store=GetStore(true);
+            foreach(KeyValuePair<string,Hash128> shader in plan.ShaderDependencyHashes){
+                if(AssetDatabase.GetAssetDependencyHash(shader.Key)!=shader.Value){
+                    return new Result(false,0,"Shader changed after preflight. Analyze again before applying: "+shader.Key);
+                }
+            }
+
             Plan fresh;
             using(OmniSwitchActivity.Measure("reAnalyze")){
                 fresh=Analyze(
                     new HashSet<Material>(GetMaterials(plan)),
                     null,
-                    plan.AllowUserGeneration);
+                    allowUserGeneration:false,
+                    checkPatchExclusion:false);
             }
             fresh.Scope=plan.Scope;
             if(!fresh.IsApplicable||!SamePlan(plan,fresh)){
                 return new Result(false,0,"Material state changed after preflight. Analyze again before applying.");
+            }
+            if(plan.Items.Count==0&&plan.BuiltInItems.Count==0&&plan.DiagnosticItems.Count==0){
+                return new Result(true,0,string.Empty);
             }
             if(plan.Scope==ReferenceScope.ProjectAssets){
                 try{
@@ -220,6 +229,7 @@ namespace Omni.Converter{
                 }
             }
 
+            OmniMaterialShaderMappingStore store=GetStore(true);
             int undoGroup=Undo.GetCurrentGroup();
             Undo.SetCurrentGroupName("Omni: Apply Shaders In Place");
             Undo.RecordObject(store,"Omni: Apply Shaders In Place");
@@ -1219,8 +1229,8 @@ namespace Omni.Converter{
         }
 
         private static Plan Analyze(HashSet<Material> materials,
-            Dictionary<Material,int> usageCount,bool allowUserGeneration){
-            var plan=new Plan{AllowUserGeneration=allowUserGeneration};
+            Dictionary<Material,int> usageCount,bool allowUserGeneration,bool checkPatchExclusion=true){
+            var plan=new Plan();
             // Capture every standalone material before any per-material shader generation can save assets.
             foreach(Material candidate in materials){
                 string candidatePath=AssetDatabase.GetAssetPath(candidate);
@@ -1253,7 +1263,7 @@ namespace Omni.Converter{
                 // Sceneの独自Featureも、Project走査と同じ全Pass fullscreen解析に従います。
                 // 未解析・物体Pass混在・解析失敗は通常の変換/診断へ進め、推測で除外しません。
                 if(OmniRadialExemptShaders.IsExempt(material.shader)||
-                    RadialMaterialPreparationService.IsShaderPatchExcluded(material.shader)){
+                    (checkPatchExclusion&&RadialMaterialPreparationService.IsShaderPatchExcluded(material.shader))){
                     plan.ExemptMaterials.Add(material);
                     continue;
                 }
@@ -1388,7 +1398,29 @@ namespace Omni.Converter{
                 (left,right)=>string.CompareOrdinal(left.AssetPath,right.AssetPath));
             plan.DiagnosticItems.Sort(
                 (left,right)=>string.CompareOrdinal(left.AssetPath,right.AssetPath));
+            if(checkPatchExclusion){
+                // 再照合では選択済みの材質だけを調べます。ソースと出力が同じなら
+                // Fullscreen判定のパッチ解析を再実行せず、現在の参照と台帳を調べられます。
+                foreach(Material material in GetMaterials(plan)){
+                    RecordShaderDependencyHash(plan,material.shader);
+                }
+                foreach(PlanItem item in plan.Items){
+                    RecordShaderDependencyHash(plan,item.TargetShader);
+                }
+                foreach(BuiltInPlanItem item in plan.BuiltInItems){
+                    RecordShaderDependencyHash(plan,item.TargetShader);
+                }
+            }
             return plan;
+        }
+
+        private static void RecordShaderDependencyHash(Plan plan,Shader shader){
+            string path=AssetDatabase.GetAssetPath(shader);
+            if(!string.IsNullOrEmpty(path)&&
+               (path.StartsWith("Assets/",StringComparison.Ordinal)||path.StartsWith("Packages/",StringComparison.Ordinal))&&
+               !plan.ShaderDependencyHashes.ContainsKey(path)){
+                plan.ShaderDependencyHashes.Add(path,AssetDatabase.GetAssetDependencyHash(path));
+            }
         }
 
         /// <summary>
@@ -3294,15 +3326,15 @@ namespace Omni.Converter{
                     return false;
                 }
             }
+            // 準備は生成器の失敗理由を保持し、再照合は現在の出力を診断します。
+            // 文面が違っても、同じ材質が診断対象のままなら準備時の理由を通知に使います。
             for(int index=0;index<expected.DiagnosticItems.Count;index++){
                 if(expected.DiagnosticItems[index].OriginalMaterial!=
                         actual.DiagnosticItems[index].OriginalMaterial||
                     expected.DiagnosticItems[index].SourceShader!=
                         actual.DiagnosticItems[index].SourceShader||
                     !string.Equals(expected.DiagnosticItems[index].StateHash,
-                        actual.DiagnosticItems[index].StateHash,StringComparison.Ordinal)||
-                    !string.Equals(expected.DiagnosticItems[index].FailureReason,
-                        actual.DiagnosticItems[index].FailureReason,StringComparison.Ordinal)){
+                        actual.DiagnosticItems[index].StateHash,StringComparison.Ordinal)){
                     return false;
                 }
             }

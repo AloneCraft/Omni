@@ -107,6 +107,19 @@ namespace Omni.Converter
         /// <summary>Context の粒子のデータ（capacity、boundsMode などの設定を持つ）。</summary>
         public object DataOf(object context) => VfxGraphReflection.Invoke(context, "GetData");
 
+        /// <summary>既存の粒子システムの Update Context を名前で取得します。</summary>
+        public object ParticleUpdate(string systemName)
+        {
+            Type updateType = VfxGraphReflection.FindType("VFXBasicUpdate");
+            foreach (object context in (IEnumerable)VfxGraphReflection.ReadProperty(m_Graph, "children"))
+            {
+                if (updateType.IsInstanceOfType(context) &&
+                    (string)VfxGraphReflection.GetField(DataOf(context), "title") == systemName)
+                    return context;
+            }
+            throw new InvalidOperationException("VFX の Update Context が見つかりません。 " + systemName);
+        }
+
         /// <summary>Context の流れを繋ぎます（繋げない組み合わせは例外）。</summary>
         public void Link(object from, object to) => VfxGraphReflection.LinkContexts(from, to);
 

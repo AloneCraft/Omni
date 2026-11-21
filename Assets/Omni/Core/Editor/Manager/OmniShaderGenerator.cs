@@ -39,6 +39,8 @@ namespace Omni.Editor.Manager
         /// </summary>
         public static string Generate(string shaderPath)
         {
+            if (!string.IsNullOrEmpty(shaderPath) && TryUseProfileShader(shaderPath, out string installed))
+                return installed;
             // SSAOの変換器はGenerateSsaoで、この入口はHidden Shaderとして生成しません。門を通すと変換不能と記録してしまうため、
             // 判定はGenerateSsaoだけが作ります。
             // 分類（TryClassify）と同じく区切りを揃えて比べます。揃えないと、区切りの違う同じ元が門を通って変換不能と記録されます。
@@ -133,6 +135,7 @@ namespace Omni.Editor.Manager
         /// </summary>
         public static string GenerateSsao()
         {
+            if (TryUseProfileShader(SsaoShaderSourcePath, out string installed)) return installed;
             return OmniConversionGuarantee.RunGuarded(SsaoShaderSourcePath, _ => GenerateSsaoUnguarded());
         }
 
@@ -225,6 +228,7 @@ namespace Omni.Editor.Manager
         /// </summary>
         public static string GenerateScreenSpaceShadows()
         {
+            if (TryUseProfileShader(ScreenSpaceShadowsShaderSourcePath, out string installed)) return installed;
             return OmniConversionGuarantee.RunGuarded(
                 ScreenSpaceShadowsShaderSourcePath, _ => GenerateScreenSpaceShadowsUnguarded());
         }
@@ -579,7 +583,16 @@ namespace Omni.Editor.Manager
 
         /// <summary>製品の生成経路は版別変換の共通結果を使用します。</summary>
         internal static ShaderConversionResult PatchForGeneration(string sourceText, string srcPath) =>
-            new VersionedShaderConverter().Patch(sourceText, srcPath, GetUniqueShaderName(srcPath), new UnityShaderFileSystem());
+            (UrpProfileActivation.ReadActiveConverter() ?? new VersionedShaderConverter())
+                .Patch(sourceText, srcPath, GetUniqueShaderName(srcPath), new UnityShaderFileSystem());
+
+        private static bool TryUseProfileShader(string sourcePath, out string installed)
+        {
+            string output = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(sourcePath.Replace('\\', '/'));
+            if (!UrpProfileActivation.TryUseOwnedShader(output, out installed, out string reason)) return false;
+            if (installed == null) Skip(sourcePath, reason);
+            return true;
+        }
 
         internal static OmniShaderPatcher.PatchResult PatchText(
             string sourceText,

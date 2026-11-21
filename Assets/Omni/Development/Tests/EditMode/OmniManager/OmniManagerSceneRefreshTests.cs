@@ -19,16 +19,16 @@ namespace Omni.Editor.Manager.Tests
     public sealed class OmniManagerSceneRefreshTests
     {
         private const string BakedLitScene =
-            "Assets/Omni/Core/Verification/Functions/Shaders/Modules/01_BakedLit.unity";
+            "Assets/Omni/Core/Verification/Fixtures/Shaders/StandardModules/01_BakedLit.unity";
         private const string TerrainBasemapScene =
-            "Assets/Omni/Core/Verification/Functions/Shaders/Modules/16_TerrainLitBasemapGen.unity";
+            "Assets/Omni/Core/Verification/Fixtures/Shaders/StandardModules/16_TerrainLitBasemapGen.unity";
         private const string LitScene =
-            "Assets/Omni/Core/Verification/Functions/Shaders/Modules/03_Lit.unity";
+            "Assets/Omni/Core/Verification/Fixtures/Shaders/StandardModules/03_Lit.unity";
         private const string UnsupportedScene =
-            "Assets/Omni/Core/Verification/Functions/Shaders/Modules/90_UnsupportedShaderConversion.unity";
+            OmniStandardUrpShaderVerificationBuilder.UnsupportedModuleScenePath;
         private const string OasisScene="Assets/Scenes/Oasis/OasisScene.unity";
         private const string LegacyDiffuseMaterial=
-            "Assets/Omni/Core/Verification/Functions/Shaders/Materials/Unsupported/LegacyDiffuse.mat";
+            "Assets/Omni/Core/Verification/Fixtures/Shaders/Materials/Unsupported/LegacyDiffuse.mat";
 
         private SceneSetup[] m_PreviousSceneSetup;
         private OmniManagerWindow m_Window;

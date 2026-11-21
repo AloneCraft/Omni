@@ -217,6 +217,11 @@ namespace Omni.Editor.Build
             if (!TryPrepareGeneratedShader(out Shader product, out error))
                 return false;
 
+            return TryConnect(resources, product, out error);
+        }
+
+        private static bool TryConnect(object resources, Shader product, out string error)
+        {
             Shader source = AssetDatabase.LoadAssetAtPath<Shader>(SourceShaderPath);
             Shader current = (Shader)s_Field.GetValue(resources);
             if (current != source && current != product)
@@ -232,6 +237,24 @@ namespace Omni.Editor.Build
             return TryValidateInstalled(out error);
         }
 
+        /// <summary>確認画面用に、共有SSAОの参照を自動設定できる所有状態かだけを調べます。</summary>
+        internal static bool CanInstallFromCurrentResource(out string error)
+        {
+            if (!TryGetResources(out object resources, out error))
+                return false;
+
+            Shader current = (Shader)s_Field.GetValue(resources);
+            string path = AssetDatabase.GetAssetPath(current);
+            if (string.IsNullOrEmpty(path) || path == SourceShaderPath || path == GeneratedShaderPath)
+            {
+                error = string.Empty;
+                return true;
+            }
+
+            error = OmniL10n.Tr("A custom Shader is assigned: {0}", path);
+            return false;
+        }
+
         private static bool TryPrepareGeneratedShader(out Shader product, out string error)
         {
             product = AssetDatabase.LoadAssetAtPath<Shader>(GeneratedShaderPath);
@@ -241,9 +264,14 @@ namespace Omni.Editor.Build
             {
                 if (!TryRegenerate(out error))
                     return false;
-                product = AssetDatabase.LoadAssetAtPath<Shader>(GeneratedShaderPath);
             }
 
+            return TryLoadPreparedShader(out product, out error);
+        }
+
+        private static bool TryLoadPreparedShader(out Shader product, out string error)
+        {
+            product = AssetDatabase.LoadAssetAtPath<Shader>(GeneratedShaderPath);
             if (product == null || ShaderUtil.ShaderHasError(product))
             {
                 error = "Omni SSAO shader is missing or invalid: " + GeneratedShaderPath;

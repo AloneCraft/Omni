@@ -1800,6 +1800,23 @@ namespace Omni.Editor.Overlay
                     !string.IsNullOrEmpty(unavailableText) ? DisplayStyle.Flex : DisplayStyle.None;
             }
 
+            void OnSourceInspectorChanged(UnityEngine.Object target)
+            {
+                if (target == OmniInspectorTargets.ResolveActiveRadialDriver(state))
+                {
+                    showRadialDriverToggle.SetValueWithoutNotify(
+                        OmniInspectorTargets.IsPropertyEditorOpen(target));
+                }
+            }
+
+            root.RegisterCallback<AttachToPanelEvent>(_ =>
+            {
+                OmniInspectorTargets.PropertyEditorChanged += OnSourceInspectorChanged;
+                OnSourceInspectorChanged(OmniInspectorTargets.ResolveActiveRadialDriver(state));
+            });
+            root.RegisterCallback<DetachFromPanelEvent>(_ =>
+                OmniInspectorTargets.PropertyEditorChanged -= OnSourceInspectorChanged);
+
             root.Add(warpCameraRow);
             root.Add(noRadialSceneGuide);
             // 全行のラベル幅を「最長ラベルの文字幅」へ動的にそろえ、入力部の左端も揃えます。
@@ -1936,9 +1953,12 @@ namespace Omni.Editor.Overlay
                 }
             });
             showRadialDriverToggle.RegisterValueChangedCallback(change =>
-                OmniInspectorTargets.SetPropertyEditorOpen(
-                    OmniInspectorTargets.ResolveActiveRadialDriver(state),
-                    change.newValue));
+            {
+                RadialCamera driver = OmniInspectorTargets.ResolveActiveRadialDriver(state);
+                OmniInspectorTargets.SetPropertyEditorOpen(driver, change.newValue);
+                showRadialDriverToggle.SetValueWithoutNotify(
+                    OmniInspectorTargets.IsPropertyEditorOpen(driver));
+            });
             syncButton.RegisterValueChangedCallback(change =>
             {
                 if (!isRefreshing)

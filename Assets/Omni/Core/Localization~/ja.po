@@ -5447,3 +5447,84 @@ msgstr "開いているシーン"
 
 msgid "Comparison Scene is open: {0}. Close it before applying logarithmic rendering."
 msgstr "比較用シーン「{0}」が開いています。閉じてから対数レンダリングを適用してください。"
+
+msgid "URP profiles"
+msgstr "URPプロファイル"
+
+msgid "Check available profiles"
+msgstr "利用できるプロファイルを確認"
+
+msgid "Active profile"
+msgstr "現在のプロファイル"
+
+msgid "Activate selected profile"
+msgstr "選択したプロファイルを有効化"
+
+msgid "Select a URP profile"
+msgstr "URP プロファイルを選ぶ"
+
+msgid "Experimental candidates"
+msgstr "詳細候補"
+
+msgid "Restore previous URP profile"
+msgstr "前のプロファイルに戻す"
+
+msgid "Restore the previous Converter and Shader files. Material assignments are handled by the rendering controls."
+msgstr "変換器とシェーダーを前の状態に戻します。マテリアルの参照は、描画方式の操作から戻せます。"
+
+msgid "Invalid profile"
+msgstr "無効なプロファイル"
+
+msgid "Exact match and rendering verified"
+msgstr "完全一致・描画確認済み"
+
+msgid "Rendering verified in this environment"
+msgstr "この環境で描画確認済み"
+
+msgid "Same dependency contents, rendering unverified"
+msgstr "依存の内容が一致・描画未検証"
+
+msgid "Compatibility evidence available"
+msgstr "互換性の根拠あり"
+
+msgid "Suggested by version proximity"
+msgstr "バージョンの近さから提案"
+
+msgid "Experimental candidate"
+msgstr "詳細候補・試用向け"
+
+msgid "Unavailable"
+msgstr "利用不可"
+
+msgid "Dependency contents match"
+msgstr "依存の内容が一致"
+
+msgid "Dependency contents differ"
+msgstr "依存の内容が相違"
+
+msgid "Dependency contents are unknown"
+msgstr "依存の内容は未確認"
+
+msgid "Verified rendering cases"
+msgstr "描画確認済みのケース"
+
+msgid "No URP profiles are available for this project."
+msgstr "このプロジェクトで利用できるURPプロファイルはありません。"
+
+msgid "The saved profile or its environment changed. Select a profile again."
+msgstr "保存した選択のプロファイルか環境が変わりました。プロファイルを選び直してください。"
+
+msgid "Activate URP profile"
+msgstr "URPプロファイルを有効化"
+
+msgid "This profile has no rendering verification for the current Unity and dependencies. Activate it for evaluation?"
+msgstr "現在のUnityと依存パッケージでの描画は未検証です。試用のために有効化しますか？"
+
+msgid "Activate"
+msgstr "有効化"
+
+msgid "The selected profile or its environment changed. Review the candidates again."
+msgstr "選んだプロファイルか環境が変わりました。候補を確認し直してください。"
+
+msgid "URP profile activation requested."
+msgstr "URPプロファイルの有効化を開始しました。"

@@ -7,7 +7,7 @@ namespace Omni.Converter{
     /// <summary>
     /// ロード済みSceneのRenderer・Terrain・Decal Projectorからは見えない永続Materialを供給します。
     /// 閉じたSubSceneの依存Materialや、実行時にコードでEntityを作る所有者のMaterialが当たります。
-    /// 供給元は<see cref="Register"/>で登録します（Converterは供給元のassemblyを参照しません）。
+    /// 供給元は<c>Register</c>で登録します（Converterは供給元のassemblyを参照しません）。
     /// </summary>
     public interface IOmniExternalMaterialSource{
         /// <summary>切替の対象にする永続Materialを返します（nullや重複は呼び出し側が除きます）。</summary>

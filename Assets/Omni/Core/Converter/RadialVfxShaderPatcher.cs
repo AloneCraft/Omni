@@ -1,13 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 
 namespace Omni.Converter
 {
     /// <summary>外部化VFX presentation shaderへRadial描画フックを冪等注入します。</summary>
     public static class RadialVfxShaderPatcher
     {
-        public const int SchemaVersion = 7;
-        public const string SchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 7";
+        public const int SchemaVersion = 8;
+        public const string SchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 8";
         public const string SentinelProperty = "_OmniRadialVfxPatched";
         public static readonly string InjectInclude =
             "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialVfxInject.hlsl") + "\"";
@@ -16,6 +17,14 @@ namespace Omni.Converter
         private const string LegacySchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 1";
         private const string Schema5Marker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 5";
         private const string Schema6Marker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 6";
+        private const string Schema7Marker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 7";
+        private const string GraphVaryingsInclude =
+            "#include \"Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/Includes/Varyings.hlsl\"";
+        private const string GraphNativeEyeDepth =
+            "LinearEyeDepth(SHADERGRAPH_SAMPLE_SCENE_DEPTH(UV.xy), _ZBufferParams)";
+        private static readonly Regex s_GraphEyeDepth = new Regex(
+            @"void Unity_SceneDepth_Eye_(?:float|half)\([^\r\n]+\)\s*\{\s*if\s*\(unity_OrthoParams\.w == 1\.0\)\s*\{[^{}]+\}\s*else\s*\{[^{}]+\}",
+            RegexOptions.CultureInvariant);
         /// <summary>VFX パッケージの共通 include（TransformPositionVFXToWorld などを定義する）。注入はこの後ろにだけ入れます。</summary>
         private const string PackageVfxCommonInclude = "com.unity.visualeffectgraph/Shaders/VFXCommon.hlsl\"";
         private const string Schema4Marker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 4";
@@ -82,6 +91,8 @@ namespace Omni.Converter
             patched = patched.Replace(
                 "GetCameraRelativePositionWS(attributes.position)",
                 "OmniVfxSortPositionRWS(attributes.position)");
+            if (renderShader && patched.IndexOf("#define HAVE_VFX_MODIFICATION", StringComparison.Ordinal) >= 0)
+                patched = InjectShaderGraphPresentation(patched, newline);
 
             if (renderShader && !TryAddProperties(patched, newline, out patched))
             {
@@ -123,7 +134,9 @@ namespace Omni.Converter
 
         private static string RemovePreviousInjection(string source)
         {
-            return source.Replace(Schema6Marker + "\r\n", string.Empty)
+            return source.Replace(Schema7Marker + "\r\n", string.Empty)
+                .Replace(Schema7Marker + "\n", string.Empty)
+                .Replace(Schema6Marker + "\r\n", string.Empty)
                 .Replace(Schema6Marker + "\n", string.Empty)
                 .Replace(Schema5Marker + "\r\n", string.Empty)
                 .Replace(Schema5Marker + "\n", string.Empty)
@@ -139,6 +152,24 @@ namespace Omni.Converter
                 .Replace(DecalOutputMarker + "\n", string.Empty)
                 .Replace(InjectInclude + "\r\n", string.Empty)
                 .Replace(InjectInclude + "\n", string.Empty);
+        }
+
+        private static string InjectShaderGraphPresentation(string source, string newline)
+        {
+            // Shader Graph の VFX は VFXCommon の clip 関数を経由せず、URP の Varyings で world を直接投影します。
+            // 投影の置換を Varyings に限り、同じ Graph の照明と Screen Position が参照する物理 world は保ちます。
+            source = source.Replace(GraphVaryingsInclude,
+                "#if defined(HAVE_VFX_MODIFICATION)" + newline +
+                "#define TransformWorldToHClip(positionWS) OmniVfxGraphWorldToClip(positionWS)" + newline +
+                "#endif" + newline + GraphVaryingsInclude + newline +
+                "#if defined(HAVE_VFX_MODIFICATION)" + newline +
+                "#undef TransformWorldToHClip" + newline + "#endif");
+
+            // Shader Graph の関数本体は VFXCommon より前に出力されるので、深度の入口を先に宣言します。
+            return s_GraphEyeDepth.Replace(source, match =>
+                match.Value.IndexOf(GraphNativeEyeDepth, StringComparison.Ordinal) < 0 ? match.Value :
+                "float OmniVfxGraphSceneEyeDepth(float2 uv);" + newline +
+                match.Value.Replace(GraphNativeEyeDepth, "OmniVfxGraphSceneEyeDepth(UV.xy)"));
         }
 
         private static bool TryInjectAllVfxCommonPasses(

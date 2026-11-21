@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using Omni.Localization;
+using Omni.VersionedConversion;
 using UnityEditor;
 using UnityEditor.AssetImporters;
 using UnityEngine;
@@ -301,12 +302,23 @@ namespace Omni.Converter
         internal static byte[] CreateShaderGraphBytes(
             byte[] sourceBytes,string dstPath,string graphCategory)
         {
+            var graphConverter = ReadGraphConverter();
+            if (graphConverter != null)
+                return graphConverter.ConvertGraph(sourceBytes, dstPath, graphCategory);
             byte[] generatedBytes=OmniShaderGraphInjector.CreateInjectedGraphBytes(sourceBytes,dstPath);
             if(!string.IsNullOrEmpty(graphCategory))
             {
                 generatedBytes=OmniShaderGraphInjector.SetGraphCategory(generatedBytes,graphCategory);
             }
             return generatedBytes;
+        }
+
+        private static IVersionedShaderGraphConverter ReadGraphConverter()
+        {
+            var active = UrpProfileActivation.ReadActiveConverter();
+            if (active == null) return null;
+            return active as IVersionedShaderGraphConverter ??
+                throw new InvalidOperationException("The active URP profile has no Shader Graph converter.");
         }
 
         internal static string ConvertShaderGraphForTests(
@@ -391,7 +403,9 @@ namespace Omni.Converter
                 // 古いnative Shader状態を参照し得るため、検証済みのno-opだけを省きます。
                 byte[] generatedBytes = CreateShaderGraphBytes(sourceBytes, dstPath, graphCategory);
                 // Fullscreen Graph の Custom Function を包むファイル(生成した Graph が GUID で参照する)を先に用意します。
-                OmniShaderGraphInjector.WriteFullscreenFunctionWrappers(sourceBytes);
+                var graphConverter = ReadGraphConverter();
+                if (graphConverter != null) graphConverter.WriteGraphFunctions(sourceBytes);
+                else OmniShaderGraphInjector.WriteFullscreenFunctionWrappers(sourceBytes);
                 // 変換器が直せない視線の使い方は、確認済みでなければ変換のたびに知らせます（写しは作ります）。
                 OmniGraphViewWarnings.Result viewWarning = OmniGraphViewWarnings.Inspect(shaderGraphPath, sourceText);
                 if (viewWarning.ShouldWarn)

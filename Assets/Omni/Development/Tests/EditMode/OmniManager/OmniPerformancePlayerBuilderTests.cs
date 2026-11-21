@@ -24,7 +24,7 @@ namespace Omni.Editor.Manager.Tests{
             Assert.That(demoPath,Is.EqualTo("Assets/Omni/Demos/EarthToMoon/EarthToMoon.unity"));
             Assert.That(OmniPerformancePlayerBuilder.TryResolveScenePath(
                 "scale",out string scalePath),Is.True);
-            Assert.That(scalePath,Is.EqualTo("Assets/Omni/Development/Scenes/Scale/Scale.unity"));
+            Assert.That(scalePath,Is.EqualTo("Assets/Omni/Development/Verification/Fixtures/Geometry/Scale/Scale.unity"));
             Assert.That(OmniPerformancePlayerBuilder.TryResolveScenePath(
                 "SATURN",out _),Is.False);
             Assert.That(OmniPerformancePlayerBuilder.TryResolveScenePath(

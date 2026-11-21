@@ -1,12 +1,16 @@
 using System;
+using System.Collections;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using Omni.Editor.Overlay;
+using Omni.Editor.State;
 using Omni.Localization;
 using UnityEditor;
 using UnityEditor.Overlays;
 using UnityEngine;
+using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 using Object = UnityEngine.Object;
 
@@ -15,6 +19,65 @@ namespace Omni.Editor.Manager.Tests
     /// <summary>一つの世界のエディターで、三つのオーバーレイを統合した使い勝手と保存状態を検証します。</summary>
     public sealed class OmniNavigatorOverlayTests
     {
+        [UnityTest]
+        public IEnumerator SourceInspector_ClosingManagedWindowNotifiesOnce()
+        {
+            var target = new GameObject("Source Inspector lifecycle test");
+            EditorWindow sourceWindow = null;
+            int closedNotifications = 0;
+            void OnChanged(Object changed)
+            {
+                if (changed == target && !OmniInspectorTargets.IsPropertyEditorOpen(target))
+                    closedNotifications++;
+            }
+
+            OmniInspectorTargets.PropertyEditorChanged += OnChanged;
+            try
+            {
+                EditorWindow[] before = Resources.FindObjectsOfTypeAll<EditorWindow>();
+                OmniInspectorTargets.SetPropertyEditorOpen(target, true);
+                sourceWindow = Resources.FindObjectsOfTypeAll<EditorWindow>()
+                    .Single(window => window.GetType().Name == "PropertyEditor" && !before.Contains(window));
+                Assert.That(OmniInspectorTargets.IsPropertyEditorOpen(target), Is.True);
+
+                sourceWindow.Close();
+                for (int i = 0; i < 10 && closedNotifications == 0; i++)
+                    yield return null;
+
+                Assert.That(OmniInspectorTargets.IsPropertyEditorOpen(target), Is.False);
+                Assert.That(closedNotifications, Is.EqualTo(1));
+            }
+            finally
+            {
+                OmniInspectorTargets.PropertyEditorChanged -= OnChanged;
+                OmniInspectorTargets.SetPropertyEditorOpen(target, false);
+                if (sourceWindow != null) sourceWindow.Close();
+                Object.DestroyImmediate(target);
+            }
+        }
+
+        [Test]
+        public void PositionSync_SurvivesStateRecreationForTheSameViewOnly()
+        {
+            SceneView first = ScriptableObject.CreateInstance<SceneView>();
+            SceneView second = ScriptableObject.CreateInstance<SceneView>();
+            var original = new OmniViewState(first);
+            try
+            {
+                original.FollowSourceCamera = true;
+                Assert.That(new OmniViewState(first).FollowSourceCamera, Is.True);
+                Assert.That(new OmniViewState(second).FollowSourceCamera, Is.False);
+                original.FollowSourceCamera = false;
+                Assert.That(new OmniViewState(first).FollowSourceCamera, Is.False);
+            }
+            finally
+            {
+                original.FollowSourceCamera = false;
+                Object.DestroyImmediate(second);
+                Object.DestroyImmediate(first);
+            }
+        }
+
         [Test]
         public void CreateContent_HasCollapsedDiagnosticsAndSettingsSections()
         {

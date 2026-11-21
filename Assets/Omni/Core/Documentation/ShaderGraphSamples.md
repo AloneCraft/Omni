@@ -14,14 +14,14 @@ Omni は Shader Graph（URP の Lit／Unlit、Fullscreen、Decal）を、利用�
 | `Planet.unity` | `OmniGraphPlanet`（Unlit、不透明） | 月。UV を求める Custom Function → Sample Texture 2D → 照明の Custom Function | 月（`CosmicPlanetLit.shader`） |
 | `DepthMarch.unity` | `OmniGraphDepthMarch`（Fullscreen、Depth Write） | 全画面の光線追跡で描いた球と輪が、床・柱・箱のメッシュと深度で交わる | なし（全画面で深度を書く見本） |
 
-- Scene: `Assets/Omni/Core/Verification/Functions/Shaders/GraphSamples/`
+- Scene: `Assets/Omni/Core/Verification/Fixtures/Shaders/GraphSamples/`
 - Graph と Custom Function の HLSL: `Assets/Omni/Core/Verification/Shaders/GraphSamples/`
 - 見本の Material: `Assets/Omni/Core/Verification/Generated/Materials/GraphSamples/`
 - 手本の手書きのシェーダー（別配布のデモ。Scene には並べません）: `Assets/Omni/Demos/CosmicScale/Shaders/`
 
 ## Scene の見方
 
-物体の見本（BlackHole・Nebula・Star・Planet）は、ほかのシェーダーの検証 Scene（`Functions/Shaders/Modules`）と同じ並びの3列です。全ての列は同じ球のメッシュ（単位直径）で、列の見出しが物体の上に出ます。
+物体の見本（BlackHole・Nebula・Star・Planet）は、ほかのシェーダーの検証 Scene（`Fixtures/Shaders/StandardModules`）と同じ並びの3列です。全ての列は同じ球のメッシュ（単位直径）で、列の見出しが物体の上に出ます。
 
 | 列 | 中身 |
 | --- | --- |

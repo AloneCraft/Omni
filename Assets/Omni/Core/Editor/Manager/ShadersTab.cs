@@ -23,6 +23,9 @@ namespace Omni.Editor.Manager
 
         private DisplayFilter m_DisplayFilter;
         private bool m_ShowRendererResources;
+        private readonly OmniUrpProfiles m_UrpProfiles = new OmniUrpProfiles();
+        private bool m_ShowManualRendererResources;
+        private RendererResourceReview m_ResourceReview;
         private int m_ScanScope; // 0=シーン使用中, 1=Assets全体
         private float m_LastRefreshTime;
         private EditorWindow m_HostWindow;
@@ -275,6 +278,7 @@ namespace Omni.Editor.Manager
         public void OnGUI()
         {
             DrawToolbar();
+            m_UrpProfiles.Draw();
             // RadialCameraを含むPlayer buildは、URPの共有resource（Camera MotionVectors、SSAOを使う場合はSSAO）が
             // Omni版へ接続されていることを要求します（OmniForwardRenderingPathValidator）。接続は対数への切替が
             // 自動で行うため（RadialRenderingSwitch.EnsureRadialRendererResources）、ここは状態の確認と
@@ -294,68 +298,82 @@ namespace Omni.Editor.Manager
 
         private void DrawRendererResourceSettings()
         {
-            bool motionReady = OmniUniversalRendererResourceInstaller.TryValidateInstalled(out _);
-            bool ssaoReady = OmniSsaoResourceAdapter.TryValidateInstalled(out _);
-            // 見出しは、対数に必要な共有リソースがそろっているかを 1 語で示す。内訳は展開して見る。
-            string summary = motionReady && ssaoReady
-                ? OmniL10n.Tr("Shared URP resources for logarithmic rendering: ready")
-                : OmniL10n.Tr("Shared URP resources for logarithmic rendering: setup needed");
-            m_ShowRendererResources = EditorGUILayout.Foldout(m_ShowRendererResources || !(motionReady && ssaoReady), summary, true)
-                || !(motionReady && ssaoReady);
-            if (!m_ShowRendererResources)
-                return;
+            const RadialRenderingSwitch.RenderingMode mode = RadialRenderingSwitch.RenderingMode.Logarithmic;
+            if (Event.current.type == EventType.Layout)
+                m_ResourceReview = RendererResourceReview.Read(mode, includeShadows: false);
 
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
+                EditorGUILayout.LabelField(OmniL10n.Tr("Rendering effects"), EditorStyles.boldLabel);
                 EditorGUILayout.LabelField(
-                    OmniL10n.Tr("Logarithmic rendering needs these URP resources replaced with the Omni versions. Switching to logarithmic installs them automatically; use the buttons only to install or restore them by hand."),
-                    EditorStyles.wordWrappedMiniLabel);
-                DrawResourceRow(
-                    OmniL10n.Tr("Camera motion vectors"),
-                    OmniL10n.Tr("Used by motion blur, TAA and the motion vector debug view."),
-                    motionReady,
-                    () =>
-                    {
-                        if (OmniUniversalRendererResourceInstaller.TryInstall(out string error))
-                            AppendLog(OmniL10n.Tr("Installed the Omni Camera MotionVectors Shader."));
-                        else
-                            AppendLog(OmniL10n.Tr("Camera MotionVectors installation failed: {0}", error));
-                    },
-                    () =>
-                    {
-                        OmniUniversalRendererResourceInstaller.RestoreDefault();
-                        AppendLog(OmniL10n.Tr("Restored the URP Camera MotionVectors Shader."));
-                    });
-                DrawResourceRow(
-                    OmniL10n.Tr("SSAO (ambient occlusion)"),
-                    OmniL10n.Tr("Used when the SSAO Renderer Feature is enabled."),
-                    ssaoReady,
-                    () =>
-                    {
-                        if (OmniSsaoResourceAdapter.TryInstall(out string error))
-                            AppendLog(OmniL10n.Tr("Installed the Omni SSAO Shader."));
-                        else
-                            AppendLog(OmniL10n.Tr("SSAO installation failed: {0}", error));
-                    },
-                    () =>
-                    {
-                        if (OmniSsaoResourceAdapter.TryRestore(out string error))
-                            AppendLog(OmniL10n.Tr("Restored the URP SSAO Shader."));
-                        else
-                            AppendLog(OmniL10n.Tr("SSAO restore failed: {0}", error));
-                    });
-                if (!(motionReady && ssaoReady) && GUILayout.Button(OmniL10n.Tr("Install both Omni versions"), OmniGUI.WideButtonStyle))
+                    m_ResourceReview.Summary(mode), EditorStyles.wordWrappedLabel);
+                m_ShowRendererResources = EditorGUILayout.Foldout(
+                    m_ShowRendererResources, OmniL10n.Tr("Breakdown"), true);
+                if (m_ShowRendererResources || m_ResourceReview.NeedsAttention)
+                    m_ResourceReview.DrawRows();
+                using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode ||
+                    EditorApplication.isCompiling || EditorApplication.isUpdating))
                 {
-                    if (!motionReady && !OmniUniversalRendererResourceInstaller.TryInstall(out string motionError))
-                        AppendLog(OmniL10n.Tr("Camera MotionVectors installation failed: {0}", motionError));
-                    if (!ssaoReady && !OmniSsaoResourceAdapter.TryInstall(out string ssaoError))
-                        AppendLog(OmniL10n.Tr("SSAO installation failed: {0}", ssaoError));
+                    m_ShowManualRendererResources = EditorGUILayout.Foldout(
+                        m_ShowManualRendererResources, OmniL10n.Tr("Change manually"), true);
+                    if (m_ShowManualRendererResources)
+                        DrawManualRendererResourceSettings();
                 }
             }
         }
 
+        private void DrawManualRendererResourceSettings()
+        {
+            bool motionReady = OmniUniversalRendererResourceInstaller.TryValidateInstalled(out _);
+            bool ssaoReady = OmniSsaoResourceAdapter.TryValidateInstalled(out _);
+            EditorGUILayout.LabelField(
+                OmniL10n.Tr("These settings also affect other Scenes in the project."),
+                EditorStyles.wordWrappedLabel);
+            DrawResourceRow(
+                OmniL10n.Tr("Camera motion vectors"),
+                OmniL10n.Tr("Used by motion blur, TAA and the motion vector debug view."),
+                motionReady,
+                () =>
+                {
+                    if (OmniUniversalRendererResourceInstaller.TryInstall(out string error))
+                        AppendLog(OmniL10n.Tr("Installed the Omni Camera MotionVectors Shader."));
+                    else
+                        AppendLog(OmniL10n.Tr("Camera MotionVectors installation failed: {0}", error));
+                },
+                () =>
+                {
+                    OmniUniversalRendererResourceInstaller.RestoreDefault();
+                    AppendLog(OmniL10n.Tr("Restored the URP Camera MotionVectors Shader."));
+                });
+            DrawResourceRow(
+                OmniL10n.Tr("SSAO (ambient occlusion)"),
+                OmniL10n.Tr("Used when the SSAO Renderer Feature is enabled."),
+                ssaoReady,
+                () =>
+                {
+                    if (OmniSsaoResourceAdapter.TryInstall(out string error))
+                        AppendLog(OmniL10n.Tr("Installed the Omni SSAO Shader."));
+                    else
+                        AppendLog(OmniL10n.Tr("SSAO installation failed: {0}", error));
+                },
+                () =>
+                {
+                    if (OmniSsaoResourceAdapter.TryRestore(out string error))
+                        AppendLog(OmniL10n.Tr("Restored the URP SSAO Shader."));
+                    else
+                        AppendLog(OmniL10n.Tr("SSAO restore failed: {0}", error));
+                });
+            if (!(motionReady && ssaoReady) && GUILayout.Button(OmniL10n.Tr("Install both Omni versions"), OmniGUI.WideButtonStyle))
+            {
+                if (!motionReady && !OmniUniversalRendererResourceInstaller.TryInstall(out string motionError))
+                    AppendLog(OmniL10n.Tr("Camera MotionVectors installation failed: {0}", motionError));
+                if (!ssaoReady && !OmniSsaoResourceAdapter.TryInstall(out string ssaoError))
+                    AppendLog(OmniL10n.Tr("SSAO installation failed: {0}", ssaoError));
+            }
+        }
+
         /// <summary>
-        /// 共有リソース 1 項目の行: 名前、何に使うか、状態（✔ Omni 版／✖ URP 標準）、状態に合う 1 つのボタン。
+        /// 共有リソースの手動操作を、項目ごとに表示します。
         /// ready のときは「URP 標準へ戻す」、そうでなければ「Omni 版を入れる」だけを出す。
         /// </summary>
         private static void DrawResourceRow(
@@ -377,7 +395,7 @@ namespace Omni.Editor.Manager
                     normal = { textColor = ready ? new Color(0.3f, 0.85f, 0.3f) : new Color(0.95f, 0.55f, 0.2f) },
                 };
                 GUILayout.Label(
-                    ready ? OmniL10n.Tr("✔ Omni version") : OmniL10n.Tr("✖ URP standard (breaks logarithmic)"),
+                    ready ? OmniL10n.Tr("✔ Omni version") : OmniL10n.Tr("Omni version needs setup"),
                     badge, GUILayout.MinWidth(200f));
                 if (ready)
                 {

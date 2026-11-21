@@ -94,16 +94,15 @@ namespace Omni.Editor.Manager.Hlsl
                     ref matches) ||
                 !ReplaceOne(ref text,
                     "                float4 worldSpacePosition : TEXCOORD1;",
-                    "                float4 worldSpacePosition : TEXCOORD1;\n" +
                     "                float4 omniDepthPositionOS : TEXCOORD2;",
                     ref matches) ||
                 !ReplaceOne(ref text,
                     "                output.worldSpacePosition = mul(UNITY_MATRIX_M, input.positionOS);",
-                    "                output.worldSpacePosition = float4(_OmniRadialTrueWS, 1.0f);\n" +
                     "                output.omniDepthPositionOS =\n" +
                     "                    OmniRadialInvariantDepthPosition(input.positionOS.xyz);",
                     ref matches) ||
                 !ReplaceOne(ref text,
+                    "                float4 worldSpacePosition : TEXCOORD0;\n" +
                     "                float4 dist : TEXCOORD1;",
                     "                float4 dist : TEXCOORD1;\n" +
                     "                float4 omniDepthPositionOS : TEXCOORD2;",
@@ -112,14 +111,31 @@ namespace Omni.Editor.Manager.Hlsl
                 return Fail("SpatialMappingWireframe varying anchors changed.");
             }
 
-            for (int vertex = 0; vertex < 3; vertex++)
+            string[] edgeDistances =
             {
+                " (area / length(edge0)), 0.0, 0.0",
+                "0.0, (area / length(edge1)), 0.0",
+                "0.0, 0.0, (area / length(edge2))",
+            };
+            for (int vertex = 0; vertex < edgeDistances.Length; vertex++)
+            {
+                string edgeDistance = $"float3({edgeDistances[vertex]})";
                 string worldAssignment =
                     $"                o.worldSpacePosition = i[{vertex}].worldSpacePosition;";
-                string depthAssignment = worldAssignment + "\n" +
+                string depthAssignment =
                     $"                o.omniDepthPositionOS = i[{vertex}].omniDepthPositionOS;";
-                if (!ReplaceOne(
-                        ref text, worldAssignment, depthAssignment, ref matches))
+                // 画面上の三角形はそのまま使い、URP の線幅を決める値は写像前の透視補間に揃えます。
+                string stockDistance =
+                    $"                o.dist.xyz = {edgeDistance} * o.projectionSpaceVertex.w * wireThickness;\n" +
+                    "                o.dist.w = 1.0 / o.projectionSpaceVertex.w;\n" +
+                    "                triangleStream.Append(o);";
+                string weightedDistance =
+                    $"                float physicalW{vertex} = o.projectionSpaceVertex.w / max(o.omniDepthPositionOS.w, 1.0e-30f);\n" +
+                    $"                o.dist = float4({edgeDistance} * physicalW{vertex} * wireThickness, rcp(physicalW{vertex}))\n" +
+                    "                    * o.omniDepthPositionOS.w;\n" +
+                    "                triangleStream.Append(o);";
+                if (!ReplaceOne(ref text, worldAssignment, depthAssignment, ref matches) ||
+                    !ReplaceOne(ref text, stockDistance, weightedDistance, ref matches))
                 {
                     return Fail("SpatialMappingWireframe geometry append anchors changed.");
                 }
@@ -135,7 +151,13 @@ namespace Omni.Editor.Manager.Hlsl
                     "            {\n" +
                     "                outputDepth = OmniRadialResolveFragmentDepth(\n" +
                     "                    i.omniDepthPositionOS, i.projectionSpaceVertex.z);\n" +
+                    "                i.dist /= max(i.omniDepthPositionOS.w, 1.0e-30f);\n" +
                     "                float minDistanceToEdge",
+                    ref matches) ||
+                !ReplaceOne(ref text,
+                    "                float cameraToVertexDistance = length(_WorldSpaceCameraPos - i.worldSpacePosition.xyz);",
+                    "                float3 physicalPositionWS = OmniRadialReconstructPhysicalWorldPosition(i.omniDepthPositionOS);\n" +
+                    "                float cameraToVertexDistance = length(_WorldSpaceCameraPos - physicalPositionWS);",
                     ref matches))
             {
                 return Fail("SpatialMappingWireframe fragment anchors changed.");

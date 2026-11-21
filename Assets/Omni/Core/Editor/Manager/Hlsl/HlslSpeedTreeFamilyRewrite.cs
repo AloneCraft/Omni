@@ -9,6 +9,10 @@ namespace Omni.Editor.Manager.Hlsl
     /// </summary>
     internal static class HlslSpeedTreeFamilyRewrite
     {
+        private const string SpeedTree7UvRead = "    half2 uv = input.uvHueVariation.xy;";
+        private const string SpeedTree7BillboardUvRead =
+            "    half2 uv = input.uvHueVariation.xy / max(input.omniDepthPositionOS.w, 1.0e-30f);";
+
         internal static HlslRewriteRules.RuleResult Apply(string logicalPath, string source)
         {
             string path = (logicalPath ?? string.Empty).Replace('\\', '/');
@@ -128,6 +132,17 @@ namespace Omni.Editor.Manager.Hlsl
                     "        input.omniDepthPositionOS, input.clipPos.z);", ref matches))
                 return Fail("SpeedTree7 depth-normal fragment contract changed.");
 
+            const string texcoord = "    half3 uvHueVariation            : TEXCOORD0;";
+            if (!ReplaceAll(ref text, texcoord,
+                    "#if defined(UNIVERSAL_SPEEDTREE7BILLBOARD_PASSES_INCLUDED)\n" +
+                    "    float3 uvHueVariation           : TEXCOORD0;\n#else\n" + texcoord + "\n#endif", 3, ref matches) ||
+                !ReplaceAll(ref text, SpeedTree7UvRead,
+                    "#if defined(UNIVERSAL_SPEEDTREE7BILLBOARD_PASSES_INCLUDED) && !defined(SHADOW_CASTER)\n" +
+                    SpeedTree7BillboardUvRead + "\n#else\n" + SpeedTree7UvRead + "\n#endif", 3, ref matches) ||
+                !ReplaceOne(ref text, "SETUP_DEBUG_TEXTURE_DATA(inputData, input.uvHueVariation.xy);",
+                    "SETUP_DEBUG_TEXTURE_DATA(inputData, uv);", ref matches))
+                return Fail("SpeedTree7 billboard UV anchors changed.");
+
             text = "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialInject.hlsl") + "\"\n" + text;
             return new HlslRewriteRules.RuleResult { Text = text, MatchCount = matches };
         }
@@ -140,13 +155,18 @@ namespace Omni.Editor.Manager.Hlsl
 
             string text = source;
             int matches = 0;
-            if (billboard && !ReplaceAll(ref text,
+            if (billboard && (!ReplaceOne(ref text,
+                    "void InitializeData(inout SpeedTreeVertexInput input, out half2 outUV, out half outHueVariation)",
+                    "float _OmniSpeedTree7NativeBillboardVertices;\n\n" +
+                    "void InitializeData(inout SpeedTreeVertexInput input, out float2 outUV, out float outHueVariation)", ref matches) ||
+                !ReplaceAll(ref text,
                     "    InitializeData(input, output.uvHueVariation.xy, output.uvHueVariation.z);",
                     "    float3 omniBillboardInputCenter = input.vertex.xyz;\n" +
                     "    InitializeData(input, output.uvHueVariation.xy, output.uvHueVariation.z);\n" +
                     "#if !defined(SHADOW_CASTER)\n" +
-                    "    if (OmniRadialUsesAnyTransform()) input.vertex.xyz -= omniBillboardInputCenter;\n" +
-                    "#endif", 3, ref matches))
+                    "    if (_OmniSpeedTree7NativeBillboardVertices > 0.5 && OmniRadialUsesAnyTransform())\n" +
+                    "        input.vertex.xyz -= omniBillboardInputCenter;\n" +
+                    "#endif", 3, ref matches)))
                 return Fail("SpeedTree7 billboard center anchors changed.");
             if (!ReplaceAll(ref text,
                     "    VertexPositionInputs vertexInput = GetVertexPositionInputs(input.vertex.xyz);",
@@ -180,6 +200,13 @@ namespace Omni.Editor.Manager.Hlsl
                 "OUTPUT_SH4(_OmniRadialTrueWS,", ref matches);
             if (billboard)
             {
+                const string depthPosition = "    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.vertex.xyz);";
+                // 深度と同じ重みで、切り抜きに使う UV の物理空間の透視補間を保ちます。
+                if (!ReplaceAll(ref text, depthPosition,
+                        depthPosition + "\n#if !defined(SHADOW_CASTER)\n" +
+                        "    output.uvHueVariation.xy *= output.omniDepthPositionOS.w;\n#endif", 3, ref matches) ||
+                    !ReplaceOne(ref text, SpeedTree7UvRead, SpeedTree7BillboardUvRead, ref matches))
+                    return Fail("SpeedTree7 billboard UV interpolation anchors changed.");
                 if (!ReplaceOne(ref text,
                         "half4 SpeedTree7FragDepthNormalBillboard(SpeedTreeVertexDepthNormalOutput input) : SV_Target",
                         "half4 SpeedTree7FragDepthNormalBillboard(SpeedTreeVertexDepthNormalOutput input, out float outputDepth : SV_Depth) : SV_Target",

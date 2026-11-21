@@ -3,6 +3,7 @@
   "rootNamespace": "Omni.Converter",
   "references": [
     "Radial.Runtime",
+    "Omni.VersionedConversion",
     "Unity.Mathematics",
     "Unity.RenderPipelines.Core.Runtime",
     "Unity.RenderPipelines.Core.Editor",

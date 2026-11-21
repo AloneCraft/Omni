@@ -136,7 +136,7 @@ namespace Omni.Editor.Manager.Tests
             new Entry
             {
                 Id = "UnsupportedUrpForward",
-                Path = "Assets/Omni/Core/Verification/Functions/Shaders/Tests/UnsupportedUrpForward.shader",
+                Path = "Assets/Omni/Core/Verification/Fixtures/Shaders/Tests/UnsupportedUrpForward.shader",
                 IsReference = true,
                 Passed = false,
                 FailingStage = "J1",

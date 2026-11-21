@@ -874,7 +874,7 @@ namespace Omni.Editor.Manager.Tests
         {
             // 手書きの完全Radial Shaderの代表として、6Passを持つLunarRockLitを読みます（旧ProceduralSurfaceは削除済み）。
             const string path =
-                "Assets/Omni/Demos/EarthToMoon/Shaders/LunarRockLit.shader";
+                "Assets/Omni/Demos/Shared/Moon/Shaders/LunarRockLit.shader";
             string source = ReadSource(path);
             Assert.That(source, Is.Not.Null, path);
 

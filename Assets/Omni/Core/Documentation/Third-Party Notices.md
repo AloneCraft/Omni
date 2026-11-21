@@ -6,7 +6,7 @@ Omniに同梱される第三者提供データとサンプル資産の通知で�
 
 次の資産にはUnity Technologiesが提供するUnityまたはUniversal Render Pipelineのサンプルを利用しています。
 
-- URPのShaderの派生物は同梱しません。対数レンダリングへの切替で、お使いのプロジェクトのURP（`com.unity.render-pipelines.universal`）のShader・Shader Graph・HLSLから、そのプロジェクトの`Assets/Radial`（追跡しない）へ生成します。生成物はURPのソースファイルの派生物で、同じUnity Companion Licenseに従います。
+- Coreパッケージの `VersionedUrp~` は、Unity TechnologiesのURPから変換したShader、Shader Graph、HLSLを含みます。元のパッケージ版は互換性manifestに、各パッケージのライセンスと第三者表示は同フォルダの `Notices` に収録しています。これらの派生物と、Legacy経路でプロジェクトの `Assets/Radial` に生成する派生物にはUnity Companion Licenseが適用されます。
 - `Assets/Omni/Core/Runtime/UI/UnityDefaultRuntimeTheme.tss`
 
 Copyright © Unity Technologies ApS.

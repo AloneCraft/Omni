@@ -11,7 +11,7 @@ namespace Omni.Editor.State
 {
 
     /// <summary>
-    /// 1つのScene Viewに属する表示状態です。RadialCamera選択と探索モードは
+    /// 1つのScene Viewに属する表示状態です。RadialCamera選択・探索モード・位置同期は
     /// Scene ViewのEntity IDごとにEditor Sessionへ保存します。
     /// </summary>
     public sealed class OmniViewState
@@ -44,6 +44,8 @@ namespace Omni.Editor.State
                 false);
             m_ExploreFromSceneView = SessionState.GetBool(
                 m_ViewSessionPrefix + "ExploreFromSceneView", true);
+            m_FollowSourceCamera = SessionState.GetBool(
+                m_ViewSessionPrefix + "FollowSourceCamera", false);
             m_WarpCameraGlobalId = SessionState.GetString(
                 m_ViewSessionPrefix + "RadialCameraGlobalId", string.Empty);
             ulong.TryParse(
@@ -94,7 +96,14 @@ namespace Omni.Editor.State
         public bool FollowSourceCamera
         {
             get => m_FollowSourceCamera;
-            set => SetValue(ref m_FollowSourceCamera, value);
+            set
+            {
+                if (m_FollowSourceCamera == value) return;
+
+                if (m_ViewSessionPrefix != null)
+                    SessionState.SetBool(m_ViewSessionPrefix + "FollowSourceCamera", value);
+                SetValue(ref m_FollowSourceCamera, value);
+            }
         }
 
         /// <summary>

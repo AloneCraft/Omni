@@ -1,9 +1,11 @@
+using System;
 using System.Collections.Generic;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
 using Omni;
 using UnityEditor;
 using UnityEngine;
+using Object = UnityEngine.Object;
 
 namespace Omni.Editor.Overlay
 {
@@ -15,29 +17,13 @@ namespace Omni.Editor.Overlay
     internal static class OmniInspectorTargets
     {
         private static readonly Dictionary<Object, EditorWindow> s_OpenEditors = new();
-        private static readonly HashSet<Object> s_PresumedOpen = new();
+        internal static event Action<Object> PropertyEditorChanged;
 
         /// <summary>対象の Property Editor ウィンドウが（追跡できている範囲で）開いているかを返します。</summary>
         internal static bool IsPropertyEditorOpen(Object target)
         {
-            if (target == null)
-            {
-                return false;
-            }
-
-            if (s_OpenEditors.TryGetValue(target, out EditorWindow window))
-            {
-                if (window != null)
-                {
-                    return true;
-                }
-
-                s_OpenEditors.Remove(target);
-                s_PresumedOpen.Remove(target);
-                return false;
-            }
-
-            return s_PresumedOpen.Contains(target);
+            return target != null &&
+                s_OpenEditors.TryGetValue(target, out EditorWindow window) && window != null;
         }
 
         /// <summary>対象を Property Editor ウィンドウで開閉します。null なら何もしません。</summary>
@@ -50,16 +36,15 @@ namespace Omni.Editor.Overlay
 
             if (!open)
             {
-                if (s_OpenEditors.TryGetValue(target, out EditorWindow window))
+                if (s_OpenEditors.Remove(target, out EditorWindow window))
                 {
-                    s_OpenEditors.Remove(target);
                     if (window != null)
                     {
                         window.Close();
                     }
+                    StopWatchingWhenEmpty();
+                    PropertyEditorChanged?.Invoke(target);
                 }
-
-                s_PresumedOpen.Remove(target);
                 return;
             }
 
@@ -75,10 +60,42 @@ namespace Omni.Editor.Overlay
             EditorWindow opened = FindSingleNewWindow(before, after);
             if (opened != null)
             {
+                if (s_OpenEditors.Count == 0)
+                {
+                    EditorApplication.update += ObserveWindowClosures;
+                }
                 s_OpenEditors[target] = opened;
+                PropertyEditorChanged?.Invoke(target);
+            }
+        }
+
+        private static void ObserveWindowClosures()
+        {
+            List<Object> closed = null;
+            foreach (var pair in s_OpenEditors)
+            {
+                if (pair.Value == null)
+                {
+                    (closed ??= new List<Object>()).Add(pair.Key);
+                }
             }
 
-            s_PresumedOpen.Add(target);
+            if (closed == null) return;
+
+            foreach (Object target in closed)
+            {
+                s_OpenEditors.Remove(target);
+                PropertyEditorChanged?.Invoke(target);
+            }
+            StopWatchingWhenEmpty();
+        }
+
+        private static void StopWatchingWhenEmpty()
+        {
+            if (s_OpenEditors.Count == 0)
+            {
+                EditorApplication.update -= ObserveWindowClosures;
+            }
         }
 
         private static EditorWindow[] FindAllPropertyEditorWindows()

@@ -21,11 +21,13 @@ namespace Omni.Editor.Manager.Tests
         private const string TimelineDefinitionPath =
             "Assets/Omni/Demos/EarthToMoon/Configuration/LunarGate.asset";
         private const string MovedMaterialPath =
-            "Assets/Omni/Development/Scenes/Logical/OriginalTransform/Y軸回転Cube.mat";
+            "Assets/Omni/Development/Verification/Fixtures/Geometry/Logical/OriginalTransform/Y軸回転Cube.mat";
         private const string LegacyGeneratedMaterialPath =
             "Assets/Radial/Project/Scenes/LogicalOriginalTransform/Y軸回転Cube.mat";
+        private const string PreviousGeneratedMaterialPath =
+            "Assets/Radial/Project/Omni/Development/Scenes/Logical/OriginalTransform/Y軸回転Cube.mat";
         private const string BakedLitVerificationMaterialPath =
-            "Assets/Omni/Core/Verification/Functions/Shaders/Materials/01_BakedLit_Source.mat";
+            "Assets/Omni/Core/Verification/Fixtures/Shaders/Materials/01_BakedLit_Source.mat";
         private const string BakedLitPreparationTempPath =
             "Assets/Omni/Development/Tests/EditMode/OmniManager/BakedLitPreparation.Temp.mat";
 
@@ -113,6 +115,8 @@ namespace Omni.Editor.Manager.Tests
         {
             Material source = AssetDatabase.LoadAssetAtPath<Material>(MovedMaterialPath);
             Assert.That(source, Is.Not.Null, MovedMaterialPath);
+            string previousGuid = AssetDatabase.LoadAssetAtPath<Material>(PreviousGeneratedMaterialPath) != null
+                ? AssetDatabase.AssetPathToGUID(PreviousGeneratedMaterialPath) : string.Empty;
 
             Assert.That(
                 RadialMaterialPreparationService.TryEnsure(
@@ -134,6 +138,8 @@ namespace Omni.Editor.Manager.Tests
             // GUID の値は環境ごとの割当てなので固定値とは比べません。再生成しても同じ GUID を保つことを検査します。
             string guidAfterFirst = AssetDatabase.AssetPathToGUID(generatedPath);
             Assert.That(guidAfterFirst, Is.Not.Null.And.Not.Empty);
+            if (!string.IsNullOrEmpty(previousGuid))
+                Assert.That(guidAfterFirst, Is.EqualTo(previousGuid));
             Assert.That(
                 RadialMaterialPreparationService.TryEnsure(
                     source,
@@ -152,6 +158,8 @@ namespace Omni.Editor.Manager.Tests
                 AssetDatabase.LoadAssetAtPath<Material>(LegacyGeneratedMaterialPath),
                 Is.Null,
                 "同じsource identityの旧生成物を残してはいけません。");
+            Assert.That(AssetDatabase.LoadAssetAtPath<Material>(PreviousGeneratedMaterialPath), Is.Null,
+                "Fixtures への移動前の生成物を残してはいけません。");
         }
 
         /// <summary>

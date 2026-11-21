@@ -52,15 +52,19 @@ namespace Omni.Editor.Manager
 
             return EditorUtility.DisplayDialog(
                 OmniL10n.Tr("Confirm Radial switch in the development repository"),
-                OmniL10n.Tr(
+                ConfirmationMessage(),
+                OmniL10n.Tr("Continue"),
+                OmniL10n.Tr("Cancel"));
+        }
+
+        /// <summary>確認画面にも表示する、作業ツリーへの変更と復元の案内です。</summary>
+        internal static string ConfirmationMessage() =>
+            OmniL10n.Tr(
                     "The switch rewrites tracked source assets (.mat / .unity), so they show up as git changes.\n\n"
                     + "You may commit them in the converted state; include ProjectSettings/Omni/Generated.manifest.json in the same commit, "
                     + "because it keeps the GUIDs of the generated assets. To undo, use \"Standard Rendering\" in the Manager, not git restore alone: "
                     + "the ledger would go out of sync.\n\n"
-                    + "Continue?"),
-                OmniL10n.Tr("Continue"),
-                OmniL10n.Tr("Cancel"));
-        }
+                    + "Continue?");
 
         /// <summary>適用中の切替があるときだけ、通知を1件足します。</summary>
         internal static void Collect(List<OmniManagerNotice> notices)

@@ -423,8 +423,8 @@ namespace Omni.Converter
             string radialShaderPath=RadialMaterialConverter.GetOmniOutputPath(shaderPath);
             radialShader=LoadShader(radialShaderPath);
             // UPMの削除中に再importされたGraphは、同じGUIDのHLSLが復帰しても
-            // 無効なShaderを返すことがあります。生成可能な経路で既存の検証付き再生成へ渡します。
-            bool invalidImportedGraph = allowUserGeneration && radialShader != null &&
+            // 無効なShaderを返すことがあります。既存出力の照合でも、無効なままのGraphは使いません。
+            bool invalidImportedGraph = radialShader != null &&
                 radialShaderPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase) &&
                 !RadialMaterialConverter.TryValidateImportedShaderGraph(radialShaderPath, false, out _);
             // 旧い注入規約で生成されたDecal Graph（Radialのper-object propertyを宣言しない等）は

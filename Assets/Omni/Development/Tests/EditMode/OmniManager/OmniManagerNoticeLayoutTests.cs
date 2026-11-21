@@ -105,5 +105,19 @@ namespace Omni.Editor.Manager.Tests
             string onGui = materials.Substring(onGuiStart, onGuiEnd - onGuiStart);
             StringAssert.DoesNotContain("HelpBox", onGui);
         }
+
+        [Test]
+        public void RenderingEffectSummary_SeparatesAutomaticSetupFromUserAttention()
+        {
+            const RadialRenderingSwitch.RenderingMode mode = RadialRenderingSwitch.RenderingMode.Logarithmic;
+            string automatic = Omni.Localization.OmniL10n.Tr(
+                "{0} rendering effect setting(s) will be configured automatically on switch.", 1);
+            string attention = Omni.Localization.OmniL10n.Tr(
+                "Review the settings that need attention in the breakdown.");
+
+            Assert.That(RendererResourceReview.DescribeSummary(mode, 1, false), Is.EqualTo(automatic));
+            Assert.That(RendererResourceReview.DescribeSummary(mode, 1, true), Is.EqualTo(automatic + "\n" + attention));
+            Assert.That(RendererResourceReview.DescribeSummary(mode, 0, true), Does.Contain(attention));
+        }
     }
 }

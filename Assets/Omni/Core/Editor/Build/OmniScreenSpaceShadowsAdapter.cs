@@ -160,6 +160,11 @@ namespace Omni.Editor.Build
                 return false;
             }
 
+            return TryConnect(features, generatedPath, out error);
+        }
+
+        private static bool TryConnect(List<ScriptableRendererFeature> features, string generatedPath, out string error)
+        {
             var generated = AssetDatabase.LoadAssetAtPath<Shader>(generatedPath);
             var original = AssetDatabase.LoadAssetAtPath<Shader>(SourceShaderPath);
             if (generated == null)

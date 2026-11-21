@@ -795,7 +795,7 @@ namespace Omni.Editor.Manager
         /// プロジェクト全体の切替では、利用者のMaterialではないので、診断を出し続けず対象外にします。
         /// </summary>
         private static readonly string[] DiagnosticFixturePaths={
-            "Assets/Omni/Core/Verification/Functions/Shaders/Materials/Unsupported/",
+            "Assets/Omni/Core/Verification/Fixtures/Shaders/Materials/Unsupported/",
             "Assets/Omni/Core/Verification/Generated/Materials/RenderingRegression_ECS_BRG.mat",
         };
 
@@ -860,8 +860,7 @@ namespace Omni.Editor.Manager
                     return false;
 
                 // Fullscreen 判定は版別変換の共通結果を使い、旧 patcher 内部型に依存しない。
-                ShaderConversionResult patch=new VersionedShaderConverter().Patch(source,shaderPath,
-                    OmniShaderGenerator.GetUniqueShaderName(shaderPath),new UnityShaderFileSystem());
+                ShaderConversionResult patch=OmniShaderGenerator.PatchForGeneration(source,shaderPath);
                 int fullscreenPasses=0;
                 for(int index=0;index<patch.Diagnostics.Count;index++)
                 {

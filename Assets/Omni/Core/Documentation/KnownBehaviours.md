@@ -44,7 +44,7 @@
 
 - **症状**: Renderer を URP の Forward にすると、点光源とスポットライト、およびその影が、一括描画（BatchRendererGroup）の物体に当たりません。メインの平行光（とその影）だけ当たります。デモでは、Omni が一括描画を止めて通常の描画へ戻すため、HUD や Omni Manager に説明が出ます。
 - **原因**: Forward は、点光源やスポットライトを「物体ごとのライト一覧」でシェーダーへ渡します。BatchRendererGroup で描く物体には、この一覧がありません（Unity の DOTS instancing は一覧の数を常に 0 にします）。Forward+ は、画面を区切って光を割り当てる方式なので、一覧が要りません。
-- **標準の Unity では**: **同じです。Omni 固有ではありません。** Omni を通さない素の BatchRendererGroup で標準の URP/Lit を描いて、確かめました（検証 Scene `Verification/Functions/Lighting/ForwardLightingPaths.unity`、Unity 6000.6.4f1、URP 17.6）。通常の Renderer を 1 とした光の寄与の比は、次のとおりです。
+- **標準の Unity では**: **同じです。Omni 固有ではありません。** Omni を通さない素の BatchRendererGroup で標準の URP/Lit を描いて、確かめました（検証 Scene `Verification/Fixtures/Lighting/ForwardLightingPaths.unity`、Unity 6000.6.4f1、URP 17.6）。通常の Renderer を 1 とした光の寄与の比は、次のとおりです。
 
   | Renderer | メインライト | 点光源 | スポットライト |
   | --- | --- | --- | --- |
@@ -77,9 +77,9 @@
 - **症状**: Unity 標準の Plane を 50 倍にした床のような、とても大きな面が、近くの物体や台を覆います。何も映らなくなることもあります。
 - **原因**: 三角形 1 つが、写像が大きく曲がる範囲（論理距離で約 1/M より先）にまたがると、頂点ごとの写像では、被覆と深度が崩れます。
 - **標準の Unity では**: 標準では起きません。Omni（Radial）固有です。
-- **Omni の対応**: 検証 Scene `Depth/D04_HugeFloorLimit` で、分割数による違いを調べられます。既知の制約として扱っています。
+- **Omni の対応**: 検証 Scene `Fixtures/Depth/D04_HugeFloorLimit` で、分割数による違いを調べられます。既知の制約として扱っています。
 - **あなたがすること**: 大きな面は、細かく分割して作ってください（ある Scene の床で、200×200 に分けると、標準と同じ絵になりました）。
-- **とても長い物の限界**: DX12 の Scene BRG では、奥行きを面と視線の交点から作り、面までの距離を Mesh の座標で測ります。小さな Mesh を Logical の倍率で伸ばした柱は、長さ 10²¹ m まで正しく描けます。次の物は崩れます（検証 Scene `Depth/D06_FacePlanePrecisionLimit`、2026-11-13 に Edit Mode で確認）。
+- **とても長い物の限界**: DX12 の Scene BRG では、奥行きを面と視線の交点から作り、面までの距離を Mesh の座標で測ります。小さな Mesh を Logical の倍率で伸ばした柱は、長さ 10²¹ m まで正しく描けます。次の物は崩れます（検証 Scene `Fixtures/Depth/D06_FacePlanePrecisionLimit`、2026-11-13 に Edit Mode で確認）。
   - 長さ 10²⁴ m 以上の柱（細い線になる、または描かれない）。
   - 頂点を Mesh の原点から 10⁸ m 以上ずらした Mesh（float の刻みで太さが潰れる）。原点から遠い位置は Mesh に焼き込まず、Logical の位置で置いてください。
   - 長さ 10⁹ m 以上の柱を傾けたもの（近づくと被覆が壊れ、画面の広い範囲を覆う）。頂点の位置が float なので、遠い頂点を結ぶ辺の位置が「長さ × 約 6×10⁻⁸」だけずれます。長く傾いた物は分割してください。
@@ -102,7 +102,7 @@
 - **原因**: デモは標準レンダリングの状態で配布しています。Scene には RadialCamera が有効なまま保存してあり、Material が標準のままだと、Logical Transform の下の物体は Radial の画面に表示されません（安全のため、非対応の Material を持つ物体を隠します）。
 - **標準の Unity では**: 標準にはない、Omni 固有の挙動です。
 - **Omni の対応**: Scene を開くと、Scene View に案内を出します。
-- **あなたがすること**: Scene View の Omni の Overlay から Omni Manager を開き、上部の「対数レンダリング」を選んでください。Material の Shader が対数版へ切り替わり、表示されます。元に戻すときは「標準レンダリング」を選びます。
+- **あなたがすること**: Scene View の Omni Overlay から Omni Manager を開きます。「対数レンダリング」を選び、「変更内容を確認」から「対数レンダリングを適用」を押すと、マテリアルが対数版に切り替わります。「標準レンダリング」も同じ手順で適用できます。
 
 ### 7. 変換できない Material が、黄色と黒の斜線に赤い X で出る
 
