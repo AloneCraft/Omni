@@ -72,6 +72,8 @@ namespace VirtualizedGeometry{
             }
             }
             state.PublishedVisible.Clear();state.Offsets.Clear();int used=0,deepest=-1;var counts=new Dictionary<VirtualGeometryGpuPage,int>();
+            // 公開が無い・欠けた group がある・置けなかった group があるフレームの結果は、使い回さない(次のフレームでやり直す)。
+            state.Incomplete=state.Publication==null;
             using(PlacementMarker.Auto()){
             if(state.Publication!=null){foreach(var region in state.Publication.Cut.Regions){
                 int group=region.Group;var description=source.Describe(group);
@@ -80,9 +82,9 @@ namespace VirtualizedGeometry{
                     var high=new Vector3((float)dx,(float)dy,(float)dz);var low=new Vector3((float)(dx-high.x),(float)(dy-high.y),(float)(dz-high.z));state.Offsets[group]=(high,low);
                 }
                 if(!frame.IsVisible(in description)||!source.IsVisible(group,in frame)){continue;}
-                if(!pool.IsReady(group)){DrawError="A published page lost residency.";continue;}
+                if(!pool.IsReady(group)){DrawError="A published page lost residency.";state.Incomplete=true;continue;}
                 if(used==state.Items.Count){state.Items.Add(new Drawable(this));}var drawable=state.Items[used];
-                if(!source.TryPlace(group,in frame,drawable.Properties,out var pose)||!connected.TrySharedPlacement(group,in frame,state.SharedState,drawable.Properties,out var world)){continue;}
+                if(!source.TryPlace(group,in frame,drawable.Properties,out var pose)||!connected.TrySharedPlacement(group,in frame,state.SharedState,drawable.Properties,out var world)){state.Incomplete=true;continue;}
                 var page=pool.Connected.Page(region.Pattern,region.Topology);drawable.DrawPage=page;
                 drawable.Placement=new VirtualGeometryDrawPlacement{ObjectToWorld=world,ObjectToCull=pose.ObjectToCull,CameraPosition=pose.CullSpace.CameraPosition,
                     ViewProjection=pose.CullSpace.ViewProjection,Planes=pose.CullSpace.Planes,NearPlane=pose.CullSpace.NearPlane,MaximumScale=frame.Scale,
@@ -93,7 +95,6 @@ namespace VirtualizedGeometry{
             }}
             }
             for(int i=used;i<state.Alive;i++){state.Items[i].Active=false;}state.Alive=used;state.Frame=Time.frameCount;
-            state.Projection=frame.CullSpace.ViewProjection;state.Position=frame.CullSpace.CameraPosition;
             foreach(var pair in counts){pair.Key.RequireVisibleIndexBudget(this,checked(pair.Value*pair.Key.VisibleIndexCapacity),128*1024*1024/4);}
             LastPublicationMilliseconds=(float)((Stopwatch.GetTimestamp()-started)*1000.0/Stopwatch.Frequency);
             if(camera.cameraType==CameraType.Game){DeepestSelectedLevel=deepest;SelectedCount=state.PublishedVisible.Count;DrawnCount=used;LastProjectionScale=frame.Projection;LastSelectMilliseconds=LastPublicationMilliseconds;}

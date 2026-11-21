@@ -8,7 +8,7 @@ using L=Omni.Logical;
 
 namespace VirtualGeometry.World{
     /// <summary>惑星固有の格子・標高を、汎用VGの局所mesh/page producerへ変換する。選択・退避・描画は所有しない。</summary>
-    public sealed partial class PlanetMeshGeometrySource:IVirtualGeometryGeometrySource,IVirtualGeometryGeometryBoundsSink,IVirtualGeometryProtectedGroups,IVirtualGeometryVertexRecycler{
+    public sealed partial class PlanetMeshGeometrySource:IVirtualGeometryGeometrySource,IVirtualGeometryGeometryBoundsSink,IVirtualGeometryProtectedGroups,IVirtualGeometryVertexRecycler,IVirtualGeometryStableView{
         private sealed class Group{
             public int Id,Parent;public PlanetCellKey Key;public PlanetCellFrame Frame;
             public int[] Inputs;public bool Prepared,HasGrid,FramePrepared;public int PreparedFrame=-1;
@@ -196,6 +196,22 @@ namespace VirtualGeometry.World{
             frame=new VirtualGeometryGeometryView(planet.CameraLocal,planet.LocalToCull,planet.CullSpace,planet.LocalToCullScale,view.ProjectionScale,planet.CullSpace.NearPlane,view.Orthographic,planet);
             return true;
         }
+        /// <summary>
+        /// 前のフレームと同じ見え方か。惑星のローカルでの目の位置(Logical、完全一致)、ローカルから cull への行列、cull 空間(視錐台の行列・カメラの位置・near)、
+        /// 大きさ・投影の倍率・正投影かが全部同じなら、選択・公開・配置の結果は変わらない。
+        /// 描画空間の写像(<see cref="PlanetPlacementFrame.Display"/>。圧縮した空間を別のカメラから見る)があるカメラは、写像を毎フレーム作り直すので、同じとはみなさない。
+        /// </summary>
+        public bool SameView(in VirtualGeometryGeometryView previous,in VirtualGeometryGeometryView current)=>SameViewOf(in previous,in current);
+
+        public static bool SameViewOf(in VirtualGeometryGeometryView previous,in VirtualGeometryGeometryView current){
+            if(!(previous.PlacementState is PlanetPlacementFrame a)||!(current.PlacementState is PlanetPlacementFrame b)){return false;}
+            if(a.Display!=null||b.Display!=null){return false;}
+            return previous.Eye==current.Eye&&previous.LocalToCull==current.LocalToCull&&
+                previous.CullSpace.ViewProjection==current.CullSpace.ViewProjection&&previous.CullSpace.CameraPosition==current.CullSpace.CameraPosition&&
+                previous.CullSpace.NearPlane==current.CullSpace.NearPlane&&previous.Scale==current.Scale&&previous.Projection==current.Projection&&
+                previous.Near==current.Near&&previous.Orthographic==current.Orthographic;
+        }
+
         public bool TryPlace(int id,in VirtualGeometryGeometryView frame,MaterialPropertyBlock block,out VirtualGeometryInstancePose pose){
             pose=default;Group g=groups[id];
             var planet=(PlanetPlacementFrame)frame.PlacementState;

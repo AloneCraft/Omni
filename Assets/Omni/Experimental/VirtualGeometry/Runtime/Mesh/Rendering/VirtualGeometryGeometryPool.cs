@@ -81,6 +81,12 @@ namespace VirtualizedGeometry{
             }catch{if(Connected!=null){Connected.Dispose();}else{Page?.Dispose();}vertices?.Dispose();bounds?.Dispose();receipt?.Dispose();controller?.Dispose();VirtualGeometryGpuBudget.Release(reservation);throw;}
         }
         public bool IsReady(int id)=>slots.ContainsKey(id)&&controller.GetState(id)==VirtualGeometryPageState.Resident;
+        /// <summary>
+        /// 読み込み状態の版。group が常駐した(<see cref="Publish"/>)・外れた(<see cref="Invalidate"/>)ときに増える。
+        /// streaming controller は、Resident への出入りを必ずこの 2 つで知らせるので、版が同じなら <see cref="IsReady"/> の答えも変わっていない。
+        /// 描画器が、止まったカメラで選択をやり直すかどうかの判断に使う。
+        /// </summary>
+        internal int ResidencyVersion{get;private set;}
         public int Slot(int id)=>slots.TryGetValue(id,out int slot)?slot:-1;
         public bool TryBounds(int id,out Vector4 value)=>actualBounds.TryGetValue(id,out value);
         public void Request(int id,float priority){
@@ -122,8 +128,8 @@ namespace VirtualizedGeometry{
         }
         private readonly Dictionary<int,Vector4> pendingBounds=new Dictionary<int,Vector4>();
         public void UploadIndices(int slot,int offset,uint[] indices,int sourceOffset,int count){if(count!=0){throw new InvalidOperationException("The immutable topology owns indices.");}}
-        public void Publish(int page,int slot,int generation){slots[page]=slot;actualBounds[page]=pendingBounds[slot];if(Connected!=null){cpuVertices.TryGetValue(page,out var previousCpu);cpuVertices[page]=pendingVertices[slot];pendingVertices.Remove(slot);if(previousCpu!=null){recycler?.Release(previousCpu);}Connected.Invalidate(page);}if(source is IVirtualGeometryGeometryBoundsSink sink){sink.SetPublishedBounds(page,pendingBounds[slot]);}}
-        public void Invalidate(int page){slots.Remove(page);actualBounds.Remove(page);if(cpuVertices.Remove(page,out var removedCpu)){recycler?.Release(removedCpu);}Connected?.Invalidate(page);}
+        public void Publish(int page,int slot,int generation){ResidencyVersion++;slots[page]=slot;actualBounds[page]=pendingBounds[slot];if(Connected!=null){cpuVertices.TryGetValue(page,out var previousCpu);cpuVertices[page]=pendingVertices[slot];pendingVertices.Remove(slot);if(previousCpu!=null){recycler?.Release(previousCpu);}Connected.Invalidate(page);}if(source is IVirtualGeometryGeometryBoundsSink sink){sink.SetPublishedBounds(page,pendingBounds[slot]);}}
+        public void Invalidate(int page){ResidencyVersion++;slots.Remove(page);actualBounds.Remove(page);if(cpuVertices.Remove(page,out var removedCpu)){recycler?.Release(removedCpu);}Connected?.Invalidate(page);}
         internal VirtualGeometryPackedVertex[] CpuVertices(int page)=>cpuVertices.TryGetValue(page,out var data)?data:null;
         internal long RetainedCpuGeometryBytes{get{long total=0;foreach(var item in cpuVertices.Values){total+=(long)item.Length*32;}return total;}}
         internal long GeometryAllocationBytes=>reservation;

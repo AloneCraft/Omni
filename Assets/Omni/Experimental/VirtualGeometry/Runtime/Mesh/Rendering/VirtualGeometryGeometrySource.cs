@@ -78,6 +78,14 @@ namespace VirtualizedGeometry{
         bool MustRefine(int id);
     }
 
+    /// <summary>
+    /// 前のフレームと同じ見え方か(選択・公開・配置の結果が変わらないか)を、source が判断する。
+    /// 実装した source だけ、止まったカメラで描画器が選択をやり直さずに前の結果を使い回す。実装しない source は毎フレーム選び直す。
+    /// </summary>
+    public interface IVirtualGeometryStableView{
+        bool SameView(in VirtualGeometryGeometryView previous,in VirtualGeometryGeometryView current);
+    }
+
     /// <summary>可変数の置換入力を扱う、手続きsourceのlazyな完全cut。Cameraごとに履歴と出力を保持する。</summary>
     public sealed class VirtualGeometryGeometryCut{
         private readonly List<Candidate> queue=new List<Candidate>();
@@ -88,6 +96,25 @@ namespace VirtualizedGeometry{
         private readonly List<int> complete=new List<int>();
         private int epoch=-1;
         private IVirtualGeometryGeometrySource previousSource;
+        // 最後の選択で residency へ出した要求と印(Request・Touch)。選択を使い回すフレームでは、これを同じ順に出し直す(Replay)。
+        // 出し直さないと、使っている group の「使った」印が古くなり、別のカメラの要求で追い出される。
+        private readonly List<int> callIds=new List<int>();
+        private readonly List<float> callPriorities=new List<float>();
+        private readonly List<bool> callIsRequest=new List<bool>();
+        private bool outstanding;
+        /// <summary>
+        /// 最後の選択が、待ちの無い状態で終わったか(根と、要求した置換入力が全部常駐していて、選択器が足りない group を求めなかった)。診断用。
+        /// </summary>
+        public bool Settled{get;private set;}
+        /// <summary>
+        /// 最後の選択で、細かくした group の履歴(ヒステリシス)が前の選択と同じだったか。選択の結果は「見え方」「常駐の答え」「履歴」だけで決まるので、
+        /// これが true で、見え方と常駐が変わっていなければ、選び直しても同じ結果になる(待ちが残っていても、出し直す要求は同じ)。
+        /// 履歴が変わった直後は、次の選択で結果が変わりうるので、使い回してはいけない。
+        /// GPU の枠が満杯で、細かい group が載せられずに待ち続ける間(Earth で 2026-11-21 に確かめた)も、これで止まったカメラの選び直しを省ける。
+        /// </summary>
+        public bool Stable{get;private set;}
+        /// <summary>最後の選択で residency へ出した要求と印の数。</summary>
+        public int RecordedCalls=>callIds.Count;
         private readonly struct Candidate{
             public readonly int Id;public readonly float Error;
             public Candidate(int id,float error){Id=id;Error=error;}
@@ -100,12 +127,13 @@ namespace VirtualizedGeometry{
             if(!(targetPixels>0)||!float.IsFinite(targetPixels)||hysteresis<0||hysteresis>=1||maximumSelected<source.Roots.Count){throw new ArgumentOutOfRangeException();}
             if(!ReferenceEquals(previousSource,source)||epoch!=source.Epoch){history.Clear();epoch=source.Epoch;previousSource=source;}
             queue.Clear();cut.Clear();refined.Clear();output.Clear();complete.Clear();
+            callIds.Clear();callPriorities.Clear();callIsRequest.Clear();outstanding=false;Settled=false;Stable=false;
             bool ready=true;
             // IReadOnlyList を foreach で回すと、列挙子が毎回ヒープに確保される(毎フレーム・Camera ごと)。番号で回す。
             var roots=source.Roots;
-            for(int r=0;r<roots.Count;r++){int id=roots[r];residency.Request(id,float.MaxValue);if(!residency.IsReady(id)){ready=false;}}
+            for(int r=0;r<roots.Count;r++){int id=roots[r];Request(residency,id,float.MaxValue);if(!residency.IsReady(id)){ready=false;}}
             if(!ready){return;}
-            graph.Reset(source,in view,residency);
+            graph.Reset(source,in view,residency,this);
             for(int r=0;r<roots.Count;r++){Discover(source,in view,residency,roots[r],targetPixels,hysteresis);}
             int prospective=roots.Count;
             while(queue.Count>0){
@@ -117,7 +145,7 @@ namespace VirtualizedGeometry{
                     // 置換入力は最大 4 個ほどなので、集合を作らず前の入力と見比べる(重複は不正)。
                     bool duplicate=false;for(int earlier=0;earlier<i;earlier++){if(inputs[earlier]==child){duplicate=true;break;}}
                     if(duplicate||description.Parent!=id||description.DetailLevel<=source.Describe(id).DetailLevel){throw new InvalidOperationException("Invalid source replacement graph.");}
-                    residency.Request(child,candidate.Error);if(!residency.IsReady(child)){complete=false;}
+                    Request(residency,child,candidate.Error);if(!residency.IsReady(child)){complete=false;outstanding=true;}
                 }
                 if(!complete){continue;}
                 graph.Connect(id,inputs);prospective+=inputs.Count-1;
@@ -128,27 +156,37 @@ namespace VirtualizedGeometry{
             foreach(int id in selected.Groups){
                 var group=source.Describe(id);
                 if(!view.IsVisible(in group)||!source.IsVisible(id,in view)){continue;}
-                output.Add(id);residency.Touch(id,view.ScreenError(in group));
+                output.Add(id);Touch(residency,id,view.ScreenError(in group));
             }
+            int refinedCount=0;bool stable=true;
+            foreach(int id in selected.Refined){refinedCount++;if(!history.Contains(id)){stable=false;}}
+            if(refinedCount!=history.Count){stable=false;}
             history.Clear();foreach(int id in selected.Refined){history.Add(id);}
+            Settled=!outstanding;Stable=stable;
         }
+        /// <summary>最後の選択で出した要求と印を、同じ順に出し直す(選択を使い回すフレームで、常駐の印を保つ)。</summary>
+        public void Replay(IVirtualGeometryGeometryResidency residency){
+            for(int i=0;i<callIds.Count;i++){if(callIsRequest[i]){residency.Request(callIds[i],callPriorities[i]);}else{residency.Touch(callIds[i],callPriorities[i]);}}
+        }
+        private void Request(IVirtualGeometryGeometryResidency residency,int id,float priority){callIds.Add(id);callPriorities.Add(priority);callIsRequest.Add(true);residency.Request(id,priority);}
+        private void Touch(IVirtualGeometryGeometryResidency residency,int id,float priority){callIds.Add(id);callPriorities.Add(priority);callIsRequest.Add(false);residency.Touch(id,priority);}
         private readonly SourceGraph graph=new SourceGraph();
         private readonly VirtualGeometryGroupSelector selector=new VirtualGeometryGroupSelector();
         private void Discover(IVirtualGeometryGeometrySource source,in VirtualGeometryGeometryView view,IVirtualGeometryGeometryResidency residency,int id,float target,float hysteresis){
             var group=source.Describe(id);bool forced=source is IVirtualGeometryProtectedGroups protection&&protection.MustRefine(id);
             float error=forced?float.MaxValue:view.ScreenError(in group);graph.Add(id,error);
             if(!forced&&(!view.IsVisible(in group)||!source.IsVisible(id,in view))){return;}
-            residency.Touch(id,error);
+            Touch(residency,id,error);
             if(group.CanRefine&&(forced||VirtualGeometryReplacement.WantsRefinement(error,target,hysteresis,history.Contains(id)))){Push(new Candidate(id,error));}
         }
         /// <summary>生成済みの疎な置換graphを、通常mesh DAGと同じ選択器へ渡す。</summary>
         private sealed class SourceGraph:IVirtualGeometryGroupGraph{
-            private IVirtualGeometryGeometrySource source;private IVirtualGeometryGeometryResidency residency;
+            private IVirtualGeometryGeometrySource source;private IVirtualGeometryGeometryResidency residency;private VirtualGeometryGeometryCut owner;
             private readonly List<int> order=new List<int>();private readonly Dictionary<int,float> errors=new Dictionary<int,float>();
             private readonly Dictionary<int,IReadOnlyList<int>> inputs=new Dictionary<int,IReadOnlyList<int>>();private readonly HashSet<int> roots=new HashSet<int>();
             public IReadOnlyList<int> CoarseToFine=>order;
-            internal void Reset(IVirtualGeometryGeometrySource source,in VirtualGeometryGeometryView view,IVirtualGeometryGeometryResidency residency){
-                this.source=source;this.residency=residency;order.Clear();errors.Clear();inputs.Clear();roots.Clear();var sourceRoots=source.Roots;for(int r=0;r<sourceRoots.Count;r++){roots.Add(sourceRoots[r]);}
+            internal void Reset(IVirtualGeometryGeometrySource source,in VirtualGeometryGeometryView view,IVirtualGeometryGeometryResidency residency,VirtualGeometryGeometryCut owner){
+                this.source=source;this.residency=residency;this.owner=owner;order.Clear();errors.Clear();inputs.Clear();roots.Clear();var sourceRoots=source.Roots;for(int r=0;r<sourceRoots.Count;r++){roots.Add(sourceRoots[r]);}
             }
             internal void Add(int id,float error){if(errors.ContainsKey(id)){throw new InvalidOperationException("A source output is discovered twice.");}order.Add(id);errors.Add(id,error);}
             internal void Connect(int id,IReadOnlyList<int> children){inputs.Add(id,children);}
@@ -160,7 +198,7 @@ namespace VirtualizedGeometry{
             public bool IsRoot(int group)=>roots.Contains(group);
             public bool IsResident(int group)=>residency.IsReady(group);
             public float ScreenError(int group)=>errors[group];
-            public void Feedback(int group,float priority,bool missing){if(missing){residency.Request(group,priority);}else{residency.Touch(group,priority);}}
+            public void Feedback(int group,float priority,bool missing){if(missing){owner.outstanding=true;owner.Request(residency,group,priority);}else{owner.Touch(residency,group,priority);}}
         }
         private static bool Before(Candidate a,Candidate b)=>a.Error>b.Error||(a.Error==b.Error&&a.Id<b.Id);
         private void Push(Candidate value){

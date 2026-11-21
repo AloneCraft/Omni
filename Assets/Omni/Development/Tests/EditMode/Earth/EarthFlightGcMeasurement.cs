@@ -157,6 +157,153 @@ namespace Omni.Earth.Tests{
             TestContext.WriteLine("EARTH_FLIGHT_GC_ATTRIBUTION "+report.Replace("\n"," | "));
         }
 
+        /// <summary>
+        /// 飛行の 3 つの区間で、主スレッドの CPU の時間を「プロファイラーの分類ごと」と「自分の時間の長い関数ごと」に集計する。
+        /// A 上空(飛行の 20〜40 秒)、B 降りる(50〜62 秒)、C 止まった地上(飛行が終わって止まった後、生成が落ち着いてから 300 フレーム。確保の出どころも数える)。
+        /// Animation・GarbageCollector が本当に重いのか、グラフの色の取り違えなのかを数で確かめる。結果は <c>TestResults/EarthGc/flight-cpu-breakdown.txt</c>。
+        /// </summary>
+        [UnityTest,Explicit("実際の飛行をプロファイラ付きで再生し、CPU の時間を分類と関数ごとに集計する測定(約 3 分)。名前を指定して動かす。")]
+        [Timeout(900000)]
+        public IEnumerator FlightCpuBreakdown(){
+            Assert.That(SceneManager.GetSceneByPath(ScenePath).isLoaded,Is.False,"テストランナーの一時シーンで実行する。");
+            string directory=ResultDirectory();
+            foreach(string old in Directory.GetFiles(directory,"flight-cpu-*")){File.Delete(old);}
+            string[] names={"A 上空(飛行の 20〜40 秒)","B 降りる(飛行の 50〜62 秒)","C 止まった地上(70 秒で停止の後、300 フレーム)"};
+            string[] raws={Path.Combine(directory,"flight-cpu-a.raw"),Path.Combine(directory,"flight-cpu-b.raw"),Path.Combine(directory,"flight-cpu-c.raw")};
+            Scene scene=EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Additive);
+            Assert.That(SceneManager.SetActiveScene(scene),Is.True);
+            yield return new EnterPlayMode();
+            var flight=UnityEngine.Object.FindAnyObjectByType<EarthFlight>();
+            Assert.That(flight,Is.Not.Null);
+            // 試験の一時 Scene の既定のカメラ(位置 (0,1,-10)、画角 60 度)も地形を描いてしまうので止める(利用者が Earth.unity だけで Play するときには無い)。
+            var stopped=new List<string>();
+            foreach(Camera other in UnityEngine.Object.FindObjectsByType<Camera>(FindObjectsInactive.Exclude)){
+                if(other.gameObject.scene.path!=ScenePath&&other.enabled){other.enabled=false;stopped.Add(other.name+"("+other.gameObject.scene.name+")");}
+            }
+            double waitStart=Time.realtimeSinceStartupAsDouble;
+            while(!flight.Playing&&Time.realtimeSinceStartupAsDouble-waitStart<StartTimeoutSeconds){yield return null;}
+            Assert.That(flight.Playing,Is.True,"飛行が始まる");
+            double begin=Time.realtimeSinceStartupAsDouble;
+            bool TimedOut()=>Time.realtimeSinceStartupAsDouble-begin>FlightTimeoutSeconds;
+            // 区間ごとの、VG が止まったカメラで前の結果を使い回したフレーム数(全部の描画器の合計)
+            var reused=new int[3];var perType=new string[3];
+            // A・B: 飛行の時刻で区切る
+            double[][] windows={new[]{20.0,40.0},new[]{50.0,62.0}};
+            for(int w=0;w<2;w++){
+                while(flight.Playing&&flight.Time<windows[w][0]&&!TimedOut()){yield return null;}
+                int reusedStart=TotalReusedFrames();string typesStart=PerCameraType();StartRecording(raws[w],false);
+                while(flight.Playing&&flight.Time<windows[w][1]&&!TimedOut()){yield return null;}
+                StopRecording();reused[w]=TotalReusedFrames()-reusedStart;perType[w]="前: "+typesStart+" / 後: "+PerCameraType();
+            }
+            // C: 飛行が終わって止まった後、木・岩の区画の待ちが 0 の状態が 60 フレーム続くまで待ってから(最大 30 秒)、300 フレーム。
+            while(flight.Playing&&!TimedOut()){yield return null;}
+            double settleStart=Time.realtimeSinceStartupAsDouble;int quiet=0;
+            while(quiet<60&&Time.realtimeSinceStartupAsDouble-settleStart<30){
+                yield return null;
+                bool pending=false;
+                foreach(EarthGroundScatter scatter in UnityEngine.Object.FindObjectsByType<EarthGroundScatter>(FindObjectsInactive.Exclude)){if(scatter.PendingCount>0){pending=true;}}
+                quiet=pending?0:quiet+1;
+            }
+            int reusedStill=TotalReusedFrames();string typesStill=PerCameraType();
+            StartRecording(raws[2],true);
+            for(int i=0;i<300;i++){yield return null;}
+            StopRecording();reused[2]=TotalReusedFrames()-reusedStill;perType[2]="前: "+typesStill+" / 後: "+PerCameraType();
+            yield return new ExitPlayMode();
+            Scene loaded=SceneManager.GetSceneByPath(ScenePath);if(loaded.isLoaded){EditorSceneManager.CloseScene(loaded,true);}
+
+            var report=new StringBuilder();
+            report.Append("主スレッドの自分の時間の 1 フレーム平均(ms)。分類の合計は、主スレッドの全部のサンプルの自分の時間の和。").Append('\n');
+            report.Append("止めた Earth.unity 以外のカメラ: ").Append(stopped.Count==0?"なし":string.Join(", ",stopped)).Append('\n');
+            for(int w=0;w<3;w++){
+                string file=File.Exists(raws[w])?raws[w]:Path.ChangeExtension(raws[w],".data");
+                report.Append('\n').Append("==== ").Append(names[w]).Append(" ====").Append('\n');
+                report.Append("VG が前の結果を使い回したフレーム(全描画器・全カメラの合計)=").Append(reused[w]).Append('\n');
+                report.Append("VG の Camera の種類ごとの累計(使い回し/やり直し): ").Append(perType[w]).Append('\n');
+                if(!File.Exists(file)){report.Append("記録が無い: ").Append(raws[w]).Append('\n');continue;}
+                Assert.That(ProfilerDriver.LoadProfile(file,false),Is.True,"記録を読める: "+file);
+                report.Append(Breakdown(ProfilerDriver.firstFrameIndex,ProfilerDriver.lastFrameIndex));
+                if(w==2){report.Append("== 確保の出どころ(止まった地上) ==").Append('\n').Append(Attribute(ProfilerDriver.firstFrameIndex,ProfilerDriver.lastFrameIndex));}
+                ProfilerDriver.ClearAllFrames();
+            }
+            File.WriteAllText(Path.Combine(directory,"flight-cpu-breakdown.txt"),report.ToString());
+            TestContext.WriteLine("EARTH_FLIGHT_CPU_BREAKDOWN "+report.ToString().Replace("\n"," | "));
+        }
+
+        private static int TotalReusedFrames(){
+            int total=0;
+            foreach(var renderer in UnityEngine.Object.FindObjectsByType<VirtualizedGeometry.VirtualGeometryGeometryRenderer>(FindObjectsInactive.Exclude)){total+=renderer.ReusedFrames;}
+            return total;
+        }
+
+        // 全部の VG 描画器の、Camera の種類ごとの「使い回し/やり直し」の累計(区間の前後で読み、差で見る)。
+        private static string PerCameraType(){
+            var sb=new StringBuilder();
+            foreach(CameraType type in new[]{CameraType.Game,CameraType.SceneView,CameraType.Preview,CameraType.Reflection}){
+                int reused=0,recomputed=0;
+                foreach(var renderer in UnityEngine.Object.FindObjectsByType<VirtualizedGeometry.VirtualGeometryGeometryRenderer>(FindObjectsInactive.Exclude)){reused+=renderer.ReusedFramesOf(type);recomputed+=renderer.RecomputedFrames(type);}
+                if(reused+recomputed>0){sb.Append(type).Append('=').Append(reused).Append('/').Append(recomputed).Append(' ');}
+            }
+            // 描画器ごとの、使い回せなかった理由の累計
+            foreach(var renderer in UnityEngine.Object.FindObjectsByType<VirtualizedGeometry.VirtualGeometryGeometryRenderer>(FindObjectsInactive.Exclude)){
+                sb.Append("| ").Append(renderer.name).Append(':');
+                foreach(var pair in renderer.ReuseBlockers){sb.Append(' ').Append(pair.Key).Append('=').Append(pair.Value);}
+                sb.Append(' ');
+            }
+            return sb.ToString();
+        }
+
+        private static void StartRecording(string raw,bool callstacks){
+            Profiler.logFile=raw;Profiler.enableBinaryLog=true;Profiler.enableAllocationCallstacks=callstacks;Profiler.enabled=true;
+        }
+
+        private static void StopRecording(){
+            Profiler.enabled=false;Profiler.enableAllocationCallstacks=false;Profiler.enableBinaryLog=false;Profiler.logFile="";
+        }
+
+        // 主スレッド(番号 0)の各サンプルの自分の時間(その時間 − 直下の子の時間の和)を、分類と関数の名前ごとに足す。
+        private static string Breakdown(int first,int last){
+            var byCategory=new Dictionary<string,double>();var byMarker=new Dictionary<string,double>();
+            int frames=0;double frameMs=0,mainMs=0,gcMs=0;int gcCollect=0;long allocs=0,allocBytes=0;
+            for(int frame=first;frame<=last;frame++){
+                using(RawFrameDataView view=ProfilerDriver.GetRawFrameDataView(frame,0)){
+                    if(view==null||!view.valid){continue;}
+                    frames++;frameMs+=view.frameTimeMs;
+                    int count=view.sampleCount;
+                    for(int i=0;i<count;i++){
+                        // 名前・分類の名前が取れない記録もある(2026-11-21 に分類で見た)。捨てずに番号で数える
+                        string name=view.GetSampleName(i)??"(名前なし)";
+                        if(name=="GC.Alloc"){allocs++;allocBytes+=view.GetSampleMetadataCount(i)>0?view.GetSampleMetadataAsLong(i,0):0;continue;}
+                        double time=view.GetSampleTimeMs(i);
+                        int end=i+view.GetSampleChildrenCountRecursive(i);
+                        double children=0;
+                        for(int j=i+1;j<=end;j+=view.GetSampleChildrenCountRecursive(j)+1){children+=view.GetSampleTimeMs(j);}
+                        double self=Math.Max(0.0,time-children);
+                        ushort categoryIndex=view.GetSampleCategoryIndex(i);
+                        string category=view.GetCategoryInfo(categoryIndex).name??("(分類 "+categoryIndex+")");
+                        AddTime(byCategory,category,self);AddTime(byMarker,name,self);mainMs+=self;
+                        if(name.StartsWith("GC.",StringComparison.Ordinal)){gcMs+=self;if(name=="GC.Collect"){gcCollect++;}}
+                    }
+                }
+            }
+            var inv=CultureInfo.InvariantCulture;var sb=new StringBuilder();
+            if(frames==0){return "フレームが無い\n";}
+            sb.Append("frames=").Append(frames).Append(" frameMs(平均)=").Append((frameMs/frames).ToString("F1",inv))
+              .Append(" 主スレッドの合計(平均)=").Append((mainMs/frames).ToString("F1",inv)).Append('\n');
+            sb.Append("GC.* の自分の時間(平均)=").Append((gcMs/frames).ToString("F2",inv)).Append(" ms、GC.Collect=").Append(gcCollect).Append(" 回")
+              .Append("、GC.Alloc(平均)=").Append((allocs/(double)frames).ToString("F0",inv)).Append(" 回・").Append((allocBytes/(double)frames/1024.0).ToString("F0",inv)).Append(" KB").Append('\n');
+            sb.Append("== 分類(平均 ms) ==").Append('\n');
+            foreach(var pair in SortedTimes(byCategory)){sb.Append((pair.Value/frames).ToString("F2",inv)).Append('\t').Append(pair.Key).Append('\n');}
+            sb.Append("== 自分の時間の長い関数 上位 30(平均 ms) ==").Append('\n');
+            int n=0;foreach(var pair in SortedTimes(byMarker)){if(n++>=30){break;}sb.Append((pair.Value/frames).ToString("F2",inv)).Append('\t').Append(pair.Key).Append('\n');}
+            return sb.ToString();
+        }
+
+        private static void AddTime(Dictionary<string,double> map,string key,double value){map.TryGetValue(key,out double old);map[key]=old+value;}
+
+        private static List<KeyValuePair<string,double>> SortedTimes(Dictionary<string,double> map){
+            var list=new List<KeyValuePair<string,double>>(map);list.Sort((a,b)=>b.Value.CompareTo(a.Value));return list;
+        }
+
         private static string Attribute(int first,int last){
             var byPath=new Dictionary<string,long[]>();var byThread=new Dictionary<string,long[]>();int frames=0;
             for(int frame=first;frame<=last;frame++){

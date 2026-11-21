@@ -14,6 +14,7 @@ namespace VirtualizedGeometry{
     [ExecuteAlways]
     public sealed partial class VirtualGeometryGeometryRenderer:MonoBehaviour,IVirtualGeometryDrawableProvider{
         private static readonly ProfilerMarker CutSelectMarker=new ProfilerMarker("VG.Provider.CutSelect");
+        private static readonly ProfilerMarker ReuseMarker=new ProfilerMarker("VG.Provider.Reuse");
         private IVirtualGeometryGeometrySource source;
         private VirtualGeometryGeometryPool pool;
         private Material material,resolved;
@@ -32,7 +33,20 @@ namespace VirtualizedGeometry{
         public VirtualGeometryStreamingStatistics StreamingStatistics=>pool?.Statistics;
         public IVirtualGeometryGeometrySource Source=>source;
         public float TargetPixels=>targetPixels;
+        /// <summary>描画の Feature が、この描画器の収集を呼んだ回数(Camera を問わない)。0 のままなら、使っている Renderer に VG の描画 Feature が無い。画面の外で何も描かれないときは増える。</summary>
+        public int CollectCalls{get;private set;}
         public int PendingGeneration=>pool==null?0:pool.Statistics.Queued+pool.Statistics.Loading+pool.Statistics.Uploading;
+        /// <summary>止まったカメラで、選択・公開・配置をやり直さずに前のフレームの結果を使い回した回数(Camera を問わない)。</summary>
+        public int ReusedFrames{get;private set;}
+        /// <summary>選択・公開・配置を全部やり直した回数(使い回せなかった回数)。Camera の種類ごと(診断用。<see cref="CameraType"/> の値を番号に使う)。</summary>
+        public int RecomputedFrames(CameraType type)=>recomputed.TryGetValue(type,out int count)?count:0;
+        /// <summary>使い回した回数。Camera の種類ごと(診断用)。</summary>
+        public int ReusedFramesOf(CameraType type)=>reusedByType.TryGetValue(type,out int count)?count:0;
+        private readonly Dictionary<CameraType,int> recomputed=new Dictionary<CameraType,int>(),reusedByType=new Dictionary<CameraType,int>();
+        /// <summary>使い回せなかった理由ごとの回数(診断用。最初に当てはまった条件で数える)。</summary>
+        public IReadOnlyDictionary<string,int> ReuseBlockers=>reuseBlockers;
+        private readonly Dictionary<string,int> reuseBlockers=new Dictionary<string,int>();
+        private void Block(string reason){reuseBlockers.TryGetValue(reason,out int count);reuseBlockers[reason]=count+1;}
         public IReadOnlyList<int> SelectedForCamera(Camera camera)=>camera!=null&&cameras.TryGetValue(camera,out var state)?(state.Publication!=null?state.PublishedVisible:state.Cut.Selected):Array.Empty<int>();
         public bool IsReady(int id)=>pool!=null&&pool.IsReady(id);
         public void Request(int id,float priority){pool?.Request(id,priority);}
@@ -40,6 +54,8 @@ namespace VirtualizedGeometry{
             public readonly VirtualGeometryGeometryCut Cut=new VirtualGeometryGeometryCut();
             public readonly List<Drawable> Items=new List<Drawable>();
             public int Alive,Frame=-1;public Matrix4x4 Projection;public Vector3 Position;
+            // 前のフレームの結果を使い回せるか(全部をやり直したときの見え方と読み込み状態の版。途中で欠けた group があれば使い回さない)。
+            public bool CanReuse,Incomplete;public VirtualGeometryGeometryView LastView;public int LastResidencyVersion;
         }
         private sealed class Drawable:IVirtualGeometryDrawable{
             private readonly VirtualGeometryGeometryRenderer owner;
@@ -87,6 +103,7 @@ namespace VirtualizedGeometry{
         void IVirtualGeometryDrawableProvider.SetCameraSupport(Camera camera,string reason){if(camera!=null){unsupported[camera]=reason;}}
         void IVirtualGeometryDrawableProvider.CollectDrawables(Camera camera,in VirtualGeometryClusterView view,List<IVirtualGeometryDrawable> output){
             if(pool==null||source==null||pool.Failed||camera==null){return;}
+            CollectCalls++;
             if(source.Epoch!=pool.SourceEpoch){DrawError="The geometry source epoch changed. Configure a new source instance to drain and replace its GPU pool.";return;}
             if(unsupported.TryGetValue(camera,out string error)&&error!=null){DrawError=error;return;}
             if(!VirtualGeometryMaterials.TryResolveSource(material,out resolved,out pass,out string reason)){DrawError=reason;return;}
@@ -94,16 +111,37 @@ namespace VirtualizedGeometry{
             if(state.Frame==Time.frameCount&&state.Projection==view.ViewProjection&&state.Position==view.CameraPosition){
                 for(int i=0;i<state.Alive;i++){output.Add(state.Items[i]);}return;
             }
-            if(!source.TryBeginFrame(in view,this.transform,out VirtualGeometryGeometryView frame)){return;}
+            if(!source.TryBeginFrame(in view,this.transform,out VirtualGeometryGeometryView frame)){state.CanReuse=false;return;}
+            // 止まったカメラ: 見え方も読み込み状態も前に全部をやり直したときと同じで、選択の履歴が落ち着いていて途中の公開も無いなら、選択・公開・配置の結果は変わらない。
+            // 前の結果をそのまま出し、常駐の印(Request・Touch)だけ出し直す。止まっていても毎フレーム約 26 ms かかっていた(2026-11-21、Earth の FlightCpuBreakdown)。
+            if(state.CanReuse&&!state.Incomplete&&state.Cut.Stable&&state.PendingPublication==null&&state.LastResidencyVersion==pool.ResidencyVersion&&
+               source is IVirtualGeometryStableView stable&&stable.SameView(in state.LastView,in frame)){
+                using(ReuseMarker.Auto()){state.Cut.Replay(pool);}
+                for(int i=0;i<state.Alive;i++){output.Add(state.Items[i]);}
+                state.Frame=Time.frameCount;state.Projection=view.ViewProjection;state.Position=view.CameraPosition;ReusedFrames++;
+                reusedByType.TryGetValue(camera.cameraType,out int reusedCount);reusedByType[camera.cameraType]=reusedCount+1;
+                return;
+            }
+            recomputed.TryGetValue(camera.cameraType,out int recomputedCount);recomputed[camera.cameraType]=recomputedCount+1;
+            Block((!state.CanReuse?"FirstOrFailed":state.Incomplete?"Incomplete":!state.Cut.Stable?"NotStable":state.PendingPublication!=null?"PendingPublication":
+                state.LastResidencyVersion!=pool.ResidencyVersion?"ResidencyChanged":!(source is IVirtualGeometryStableView)?"NoStableView":"ViewChanged"));
+            state.CanReuse=false;
             long started=Stopwatch.GetTimestamp();
             using(CutSelectMarker.Auto()){state.Cut.Select(source,in frame,pool,targetPixels,0.1f,this.maximumSelected);}
-            if(pool.Connected!=null&&source is IVirtualGeometryConnectedMeshSource connected){CollectConnected(camera,state,in frame,connected,output,started);return;}
-            int used=0,deepest=-1;
+            if(pool.Connected!=null&&source is IVirtualGeometryConnectedMeshSource connected){
+                CollectConnected(camera,state,in frame,connected,output,started);
+                // 同じフレームの 2 回目(先に深度を書く段のあとの通常の段など)を使い回すための比較は、来た見え方の投影・位置で行う。
+                // 以前は公開の経路が cull 空間の投影・位置で上書きしていて一致せず、同じ見え方でも毎フレーム 2 回ずつ全部をやり直していた(2026-11-21)。
+                state.Projection=view.ViewProjection;state.Position=view.CameraPosition;
+                state.LastView=frame;state.LastResidencyVersion=pool.ResidencyVersion;state.CanReuse=true;
+                return;
+            }
+            int used=0,deepest=-1;state.Incomplete=false;
             foreach(int id in state.Cut.Selected){
-                if(!pool.IsReady(id)){continue;}
+                if(!pool.IsReady(id)){state.Incomplete=true;continue;}
                 if(used==state.Items.Count){state.Items.Add(new Drawable(this));}
                 Drawable drawable=state.Items[used];
-                if(!source.TryPlace(id,in frame,drawable.Properties,out VirtualGeometryInstancePose pose)){continue;}
+                if(!source.TryPlace(id,in frame,drawable.Properties,out VirtualGeometryInstancePose pose)){state.Incomplete=true;continue;}
                 var placed=new VirtualGeometryDrawPlacement{ObjectToWorld=pose.ObjectToWorld,ObjectToCull=pose.ObjectToCull,
                     CameraPosition=pose.CullSpace.CameraPosition,ViewProjection=pose.CullSpace.ViewProjection,Planes=pose.CullSpace.Planes,
                     NearPlane=pose.CullSpace.NearPlane,MaximumScale=frame.Scale,OcclusionAllowed=pose.CullSpace.OcclusionAllowed,
@@ -116,6 +154,7 @@ namespace VirtualizedGeometry{
             pool.Page.RequireVisibleIndexBudget(this,checked(used*pool.Page.VisibleIndexCapacity),128*1024*1024/4);
             LastSelectMilliseconds=(float)((Stopwatch.GetTimestamp()-started)*1000.0/Stopwatch.Frequency);
             DeepestSelectedLevel=deepest;SelectedCount=state.Cut.Selected.Count;DrawnCount=used;LastProjectionScale=view.ProjectionScale;DrawError=null;
+            state.LastView=frame;state.LastResidencyVersion=pool.ResidencyVersion;state.CanReuse=true;
         }
     }
 }

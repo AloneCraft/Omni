@@ -452,7 +452,7 @@ namespace VirtualizedGeometry{
                         this.Statistics.LastError="Page requires more GPU geometry slots than configured.";continue;
                     }
                     int slot=this.FindFreeSlots(page);
-                    if(slot<0){this.BeginEviction(page,frame,lastSubmitted,uploader);break;}
+                    if(slot<0){this.BeginEviction(page,this.EvictionDemand(page,frame),frame,lastSubmitted,uploader);break;}
                     long retired=0;
                     for(int s=slot;s<slot+this.pageSlots[page];s++){retired=Math.Max(retired,this.slotRetireAfter[s]);}
                     if(retired>0){
@@ -600,8 +600,9 @@ namespace VirtualizedGeometry{
         // wantedが要る数の連続slotを空ける。区間の中のpageがすべて退避してよい(固定でなく、常駐済みで、使用中でない)区間のうち、
         // 区間で最も最近使われたpageが最も古い区間を選び、その中のpageをすべて退避する。
         // 空きと退避中のslotだけで足りる区間があれば、退避の完了を待つ(余計に退避しない)。
-        private void BeginEviction(int wanted,long frame,long lastSubmitted,IVirtualGeometryPageUploader uploader){
+        private void BeginEviction(int wanted,int demand,long frame,long lastSubmitted,IVirtualGeometryPageUploader uploader){
             int count=this.pageSlots[wanted];Entry desire=this.entries[wanted];
+            if(count==1&&demand>1){this.BeginBatchEviction(wanted,demand,frame,lastSubmitted,uploader);return;}
             int best=-1;long bestNewest=long.MaxValue;float bestPriority=float.MaxValue;
             for(int start=this.rootSlots;start+count<=this.UsableSlotCount;start++){
                 bool usable=true;bool hasVictim=false;long newest=long.MinValue;float priority=0;
@@ -624,11 +625,54 @@ namespace VirtualizedGeometry{
                 int occupant=this.slotPages[s];
                 if(occupant>=0&&!this.entries[occupant].Retiring&&!victims.Contains(occupant)){victims.Add(occupant);}
             }
-            foreach(int victim in victims){
-                Entry entry=this.entries[victim];uploader.Invalidate(victim);
-                entry.State=VirtualGeometryPageState.Retiring;entry.Wanted=false;entry.Retiring=true;entry.RetireAfter=lastSubmitted+1;
-                this.Statistics.LastRetirementSubmission=entry.RetireAfter;this.Statistics.Evictions++;
+            foreach(int victim in victims){this.Evict(victim,lastSubmitted,uploader);}
+        }
+
+        // 置く場所を待つ 1 slot の page の数(wanted を含む)。上限は 1 frame の転送の上限で置ける数。
+        // 待つ page が多いのに 1 個ずつ空けると、「追い出す → GPU が使い終わるのを待つ → 置く」に毎回 2 frame かかり、止まったカメラでも常駐の出入りが何百 frame も続く。
+        private int EvictionDemand(int wanted,long frame){
+            if(this.pageSlots[wanted]!=1){return 1;}
+            int limit=Math.Max(1,this.settings.TransferBytesPerFrame/Math.Max(1,this.metadata.SlotGeometryBytes));
+            int demand=0;
+            foreach(int page in this.uploadCandidatePages){
+                Entry entry=this.entries[page];
+                if(entry.State!=VirtualGeometryPageState.Cached||entry.Slot>=0||entry.Payload==null||!entry.Wanted||this.pageSlots[page]!=1){continue;}
+                if(!this.pinned[page]&&frame-entry.LastRequested>this.settings.RequestTimeoutFrames){continue;}
+                if(++demand>=limit){break;}
             }
+            return Math.Max(1,demand);
+        }
+
+        // 1 slot の page がいくつも待つとき、その数だけ slot を空ける。退避中の slot はもう空く予定なので数に入れる(余計に退避しない)。
+        // 1 つ目は BeginEviction と同じ規則(使用中でも、待つ page より優先度が低ければ退避してよい)で選ぶ。残りは最近使われていない page だけから選び、使用中の page をまとめて追い出さない。
+        // どれも、最も長く使われていない page から(同じなら優先度の低い方、さらに同じなら前の slot から)。
+        private void BeginBatchEviction(int wanted,int demand,long frame,long lastSubmitted,IVirtualGeometryPageUploader uploader){
+            Entry desire=this.entries[wanted];
+            int retiring=0;
+            for(int s=this.rootSlots;s<this.UsableSlotCount;s++){int occupant=this.slotPages[s];if(occupant<0||this.entries[occupant].Retiring){retiring++;}}
+            int evicted=0;
+            for(int need=demand-retiring;need>0;need--){
+                bool allowInUse=retiring==0&&evicted==0;
+                int best=-1;
+                for(int s=this.rootSlots;s<this.UsableSlotCount;s++){
+                    int occupant=this.slotPages[s];
+                    if(occupant<0){continue;}
+                    Entry entry=this.entries[occupant];
+                    if(entry.Retiring||this.pinned[occupant]||entry.State!=VirtualGeometryPageState.Resident){continue;}
+                    if(entry.LastRequested>=frame-InUseFrames&&(!allowInUse||entry.Priority>=desire.Priority)){continue;}
+                    if(best<0){best=occupant;continue;}
+                    Entry current=this.entries[best];
+                    if(entry.LastRequested<current.LastRequested||(entry.LastRequested==current.LastRequested&&entry.Priority<current.Priority)){best=occupant;}
+                }
+                if(best<0){break;}
+                this.Evict(best,lastSubmitted,uploader);evicted++;
+            }
+        }
+
+        private void Evict(int victim,long lastSubmitted,IVirtualGeometryPageUploader uploader){
+            Entry entry=this.entries[victim];uploader.Invalidate(victim);
+            entry.State=VirtualGeometryPageState.Retiring;entry.Wanted=false;entry.Retiring=true;entry.RetireAfter=lastSubmitted+1;
+            this.Statistics.LastRetirementSubmission=entry.RetireAfter;this.Statistics.Evictions++;
         }
 
         private void RefreshStatistics(){
