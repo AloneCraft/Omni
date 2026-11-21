@@ -3,7 +3,7 @@ using UnityEngine.Rendering;
 
 namespace Omni.CosmicScale{
     /// <summary>
-    /// Shader Graph の見本の Scene（Assets/Omni/Core/Verification/Functions/Shaders/GraphSamples）で、比べる手書きの CosmicScale のシェーダーへ
+    /// Shader Graph の見本の Scene（Assets/Omni/Core/Verification/Fixtures/Shaders/GraphSamples）で、比べる手書きの CosmicScale のシェーダーへ
     /// shader の global（表示の重み・発光・時間・主光源・空）を書きます。CosmicScale Director の代わりで、全ての天体を表示の重み 1・発光 1 にし、
     /// 時間は Graph の Time ノードと同じ値（URP が描画ごとに設定する時間: Play 中は Time.time、Edit モードは Time.realtimeSinceStartup）にします。
     /// 描画の直前に毎回書くので、Edit モードでも Graph 版と同じ時刻の絵になります。

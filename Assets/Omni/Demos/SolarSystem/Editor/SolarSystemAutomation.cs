@@ -272,7 +272,7 @@ namespace Omni.SolarSystem.Editor{
                 return SolarBlurProbe.Start(ParseBody(parts[1]),float.Parse(parts[2],CultureInfo.InvariantCulture),float.Parse(parts[3],CultureInfo.InvariantCulture),parts[4]=="mv",Array.IndexOf(parts,"look")>4,Array.IndexOf(parts,"time")>4,parts[4]=="depth");
             }
             if(text=="blur-probe-status"){return SolarBlurProbe.Status;}
-            // blur-exaggerate:on|off — 確認用にモーションブラーを強調する(メニュー Omni/SolarSystem/モーションブラーを強調 と同じ)。
+            // blur-exaggerate:on|off — 確認用にモーションブラーを強調する(開発プロジェクトのメニュー Window/Omni Development/SolarSystem/モーションブラーを強調 と同じ)。
             if(text.StartsWith("blur-exaggerate:",StringComparison.Ordinal)){
                 SolarMotionBlurDebugMenu.Set(text.EndsWith(":on",StringComparison.Ordinal));
                 return "blur exaggerate "+Omni.Rendering.OmniMotionBlurFeature.DebugExaggerate;

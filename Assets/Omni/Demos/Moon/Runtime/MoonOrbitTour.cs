@@ -227,6 +227,30 @@ namespace Omni.Moon{
     }
 
     /// <summary>
+    /// 視点の高さの基準にする地面の高さ(m)。真下の地形の高さをそのまま基準にすると、起伏の上を飛ぶだけで視点が上下する。
+    /// そこで地形の高さを時間でならした値(時定数 <see cref="MoonOrbitTour.GroundSmoothingSeconds"/>)を基準にする。
+    /// 地面すれすれ(高度 <see cref="ExactBelowMeters"/> 以下)は、足元の接地のために今の地形の高さのまま。<see cref="SmoothAboveMeters"/> より上でならした値になり、間はなめらかに混ぜる。
+    /// どの高度でも、地形から高度の <see cref="MinimumClearanceFraction"/> 倍より下へは沈めない(ならした高さが地形に埋もれないように)。
+    /// 時刻が戻る・1 秒以上跳ぶとき(Seek・周回の折り返し)は、ならした値を今の地形の高さへ置き直す。
+    /// </summary>
+    public struct MoonGroundSmoother{
+        public const double ExactBelowMeters=0.5,SmoothAboveMeters=5,MinimumClearanceFraction=0.5,JumpSeconds=1;
+        private double smoothed,lastSeconds;
+        private bool valid;
+
+        /// <summary>exactGround: 今の地形の高さ(m)。altitudeMeters: 地面からの高度。seconds: 経路の時刻。返す値が視点の高さの基準(m)。</summary>
+        public double Step(double exactGround,double altitudeMeters,double seconds,double timeConstantSeconds){
+            double elapsed=seconds-this.lastSeconds;
+            if(!this.valid||elapsed<0||elapsed>JumpSeconds){this.smoothed=exactGround;}
+            else if(elapsed>0&&timeConstantSeconds>0){this.smoothed+=(exactGround-this.smoothed)*(1.0-Math.Exp(-elapsed/timeConstantSeconds));}
+            this.valid=true;this.lastSeconds=seconds;
+            double weight=MoonTourMath.Smooth((altitudeMeters-ExactBelowMeters)/(SmoothAboveMeters-ExactBelowMeters));
+            double blended=exactGround+(this.smoothed-exactGround)*weight;
+            return Math.Max(blended,exactGround-MinimumClearanceFraction*altitudeMeters);
+        }
+    }
+
+    /// <summary>
     /// 月を、距離と角度を変えながら周回する台本のカメラ。経路(<see cref="Route"/>)を時刻で内挿して、カメラの Logical の位置と向きを毎フレーム書く。
     /// 地面に近い区間(<see cref="GroundSamplingAltitudeMeters"/> 未満)は、地形の高さ(ストリーミングで届いたデータ+増幅)を足して、高度を地面から測る。
     /// 地形の高さが届いていない(NaN)間は、時刻を進めずに待つ(偽の高さで地面を作らない)。低い区間でどの Cell が描かれているかは、ストリーミングが決める。
@@ -244,6 +268,8 @@ namespace Omni.Moon{
     public sealed class MoonOrbitTour:MonoBehaviour,ILogicalKeyframeSink,ILogicalTimelinePreview{
         /// <summary>地形の高さを足す、地面からの高度の上限(m)。これより高い所は球の上の高度。</summary>
         public const double GroundSamplingAltitudeMeters=300000;
+        /// <summary>視点の高さの基準にする地形の高さを、ならす時定数(経路の秒。<see cref="MoonGroundSmoother"/>)。</summary>
+        public const double GroundSmoothingSeconds=3;
         // 経路の下の格子の取得の優先度(画面の Cell より先に届くように大きく)。
         private const float GroundPriority=1e6f;
         /// <summary>経路の速さ(1 = 台本どおり)。</summary>
@@ -264,6 +290,7 @@ namespace Omni.Moon{
         private MoonWaypoint preparedPose;
         private double preparedSeconds,preparedGround;
         private double groundHeight;
+        private MoonGroundSmoother groundSmoother;
         private double3 eyePosition,eyeForward;
         private bool eyeValid;
         private double lastWaitReportTime;
@@ -679,7 +706,11 @@ namespace Omni.Moon{
             MoonTourMath.Evaluate(Route,seconds,out int index);
             this.PhaseIndex=index;this.PhaseName=now.Name;
             double ground=0;
-            if(now.AltitudeMeters<GroundSamplingAltitudeMeters){ground=this.groundHeight;}
+            if(now.AltitudeMeters<GroundSamplingAltitudeMeters){
+                ground=this.groundHeight;
+                // 検査用の固定の姿勢は、指定どおりの地面からの高さにする。台本の経路は、地形の起伏で視点が上下しないよう、ならした地形の高さを基準にする。
+                if(!this.ManualPose.HasValue){ground=this.groundSmoother.Step(ground,now.AltitudeMeters,seconds,GroundSmoothingSeconds);}
+            }
             double3 n=MoonTourMath.Direction(now.LatitudeDegrees,now.LongitudeDegrees);
             double distance=MoonDefinition.RadiusMeters+ground+now.AltitudeMeters;
             double3 position=n*distance;

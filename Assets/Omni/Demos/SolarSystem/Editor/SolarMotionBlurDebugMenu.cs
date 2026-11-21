@@ -6,10 +6,12 @@ namespace Omni.SolarSystem.Editor
     /// <summary>
     /// 確認用に、奥行きを見るモーションブラーを強調する切り替え(<see cref="OmniMotionBlurFeature.DebugExaggerate"/>)。
     /// Play への切り替えでスクリプトが読み直されても、同じ Editor の間はオンのまま残す。
+    /// 開発用: メニューは開発プロジェクト(OMNI_DEVELOPMENT)の「Window/Omni Development」だけに出す。デモは配布に入るので、
+    /// 利用者のプロジェクトにはメニューを出さない(自動化の blur-exaggerate は、どちらでも Set を呼べる)。
     /// </summary>
     internal static class SolarMotionBlurDebugMenu
     {
-        private const string MenuPath = "Omni/SolarSystem/モーションブラーを強調 (確認用)";
+        private const string MenuPath = "Window/Omni Development/SolarSystem/モーションブラーを強調 (確認用)";
         private const string StateKey = "Omni.SolarSystem.MotionBlurExaggerate";
 
         private const string ReplacementKey = "Omni.SolarSystem.MotionBlurReplacement";
@@ -40,11 +42,13 @@ namespace Omni.SolarSystem.Editor
             SessionState.SetString(ReplacementKey, shader != null ? shaderName : "");
         }
 
+#if OMNI_DEVELOPMENT
         [MenuItem(MenuPath, false, 200)]
         private static void Toggle() { Set(!OmniMotionBlurFeature.DebugExaggerate); }
 
         [MenuItem(MenuPath, true)]
         private static bool ToggleValidate() { Menu.SetChecked(MenuPath, OmniMotionBlurFeature.DebugExaggerate); return true; }
+#endif
 
         internal static void Set(bool on)
         {

@@ -77,7 +77,7 @@ namespace Omni.Moon.Editor{
             var sunObject=new GameObject("Sun");
             var light=sunObject.AddComponent<Light>();
             light.type=LightType.Directional;light.intensity=SunIntensity;light.color=SunColor;light.shadows=LightShadows.None;
-            sunObject.transform.rotation=Quaternion.LookRotation(new Vector3(-0.78f,-0.28f,-0.56f).normalized,Vector3.up);
+            sunObject.transform.rotation=Quaternion.LookRotation(new Vector3(-(float)MoonTourDefaults.SunTowardMoon.x,-(float)MoonTourDefaults.SunTowardMoon.y,-(float)MoonTourDefaults.SunTowardMoon.z),Vector3.up);
             RenderSettings.sun=light;
 
             var cameraObject=new GameObject("Main Camera"){tag="MainCamera"};

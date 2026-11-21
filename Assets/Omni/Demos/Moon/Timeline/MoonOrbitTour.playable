@@ -151,16 +151,16 @@ MonoBehaviour:
   - time: 34
     label: Oblique pass
     values:
-    - -30
-    - 160
+    - -25
+    - 60
     - 800000
     - 45
     - 60
   - time: 52
-    label: South pole
+    label: Southern highlands
     values:
-    - -80
-    - -170
+    - -50
+    - 40
     - 200000
     - 90
     - 48
@@ -239,8 +239,8 @@ MonoBehaviour:
   - time: 190
     label: Far orbit
     values:
-    - 60
-    - 120
+    - 40
+    - 70
     - 1500000
     - 0
     - 70
@@ -248,7 +248,7 @@ MonoBehaviour:
     label: Global view
     values:
     - 10
-    - 200
+    - 60
     - 5000000
     - 0
     - 90

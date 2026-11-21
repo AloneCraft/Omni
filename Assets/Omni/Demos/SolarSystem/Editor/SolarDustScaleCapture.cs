@@ -16,7 +16,7 @@ namespace Omni.SolarSystem.Editor{
     /// <summary>SolarDustScale専用Sceneを作り、同じVFXを原点/1e20m、1/1000/1000000倍で固定seed・時刻に撮る。既存Scene構成は終了時に復元する。</summary>
     [InitializeOnLoad]
     public static class SolarDustScaleCapture{
-        public const string ScenePath="Assets/Omni/Development/Scenes/SolarDustScale/SolarDustScale.unity";
+        public const string ScenePath="Assets/Omni/Development/Verification/Fixtures/Vfx/SolarDustScale.unity";
         private static readonly string[] Scales={"500","500000","500000000"};
         private static SceneSetup[] s_Previous;
         private static bool s_Active,s_Entered,s_Cleaning,s_Simulated;

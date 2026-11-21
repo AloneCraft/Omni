@@ -483,6 +483,56 @@ namespace Omni.Moon.Tests{
     }
 
     public sealed class MoonTourTimelineTests{
+        // 視点の高さの基準は、真下の地形の起伏ではなく、ならした地形の高さ(高度 5 m より上)。起伏が大きくても、視点の上下は小さい。地形へは高度の半分より近づかない。
+        [Test]
+        public void TheViewHeightIgnoresTerrainBumpsHighUpButNeverSinksIntoTheTerrain(){
+            var smoother=new MoonGroundSmoother();
+            const double altitude=1000;
+            double minimumUsed=double.MaxValue,maximumUsed=double.MinValue,minimumGround=double.MaxValue,maximumGround=double.MinValue;
+            for(int i=0;i<1200;i++){
+                double seconds=i*0.05;
+                double ground=300*Math.Sin(seconds*2.0)+150*Math.Sin(seconds*5.3);
+                double used=smoother.Step(ground,altitude,seconds,MoonOrbitTour.GroundSmoothingSeconds);
+                Assert.That(used+altitude-ground,Is.GreaterThanOrEqualTo(altitude*MoonGroundSmoother.MinimumClearanceFraction-1e-9),"never closer to the terrain than half the altitude, at "+seconds+" s");
+                if(seconds<10){continue;}
+                minimumUsed=Math.Min(minimumUsed,used);maximumUsed=Math.Max(maximumUsed,used);
+                minimumGround=Math.Min(minimumGround,ground);maximumGround=Math.Max(maximumGround,ground);
+            }
+            Assert.That(maximumUsed-minimumUsed,Is.LessThan((maximumGround-minimumGround)*0.25),"the bumps are smoothed away");
+        }
+
+        // 地面すれすれ(高度 0.5 m 以下)は、足元の接地のため、今の地形の高さのまま。
+        [Test]
+        public void TheViewHeightFollowsTheTerrainExactlyAtTheGround(){
+            var smoother=new MoonGroundSmoother();
+            for(int i=0;i<200;i++){
+                double seconds=i*0.05,ground=2.0*Math.Sin(seconds*3.0);
+                Assert.That(smoother.Step(ground,0.1,seconds,MoonOrbitTour.GroundSmoothingSeconds),Is.EqualTo(ground).Within(1e-12),seconds+" s");
+            }
+        }
+
+        // 時刻が戻る・大きく跳ぶ(Seek・周回の折り返し)と、ならした値は今の地形の高さから始め直す(古い高さへ引きずられない)。
+        [Test]
+        public void TheSmoothedHeightRestartsWhenTheTimeJumps(){
+            var smoother=new MoonGroundSmoother();
+            smoother.Step(0,1000,0,3);smoother.Step(0,1000,0.05,3);
+            Assert.That(smoother.Step(500,1000,100,3),Is.EqualTo(500).Within(1e-9),"a jump forward");
+            smoother.Step(500,1000,100.05,3);
+            Assert.That(smoother.Step(-200,1000,1,3),Is.EqualTo(-200).Within(1e-9),"time going back");
+        }
+
+        // 経路は月の昼側を通る(太陽が地平線の上にある)。夜側を通ると画面が真っ暗になる(太陽の向きは MoonTourDefaults.SunTowardMoon)。
+        [Test]
+        public void TheRouteStaysOnTheSunlitSide(){
+            double lowest=double.MaxValue;string where="";
+            for(double seconds=0;seconds<=MoonTourAssetRoute.Duration;seconds+=0.25){
+                MoonWaypoint at=MoonTourMath.Evaluate(MoonTourAssetRoute.Route,seconds,out _);
+                double sunHeight=math.dot(MoonTourMath.Direction(at.LatitudeDegrees,at.LongitudeDegrees),MoonTourDefaults.SunTowardMoon);
+                if(sunHeight<lowest){lowest=sunHeight;where=at.Name+" at "+seconds+" s";}
+            }
+            Assert.That(lowest,Is.GreaterThan(0.2),"the darkest point of the route: "+where);
+        }
+
         // 保存したアセットのキーは、最初に作ったときの既定の経由点と同じ(移行の正しさ)。
         [Test]
         public void TheSavedKeysMatchTheDefaultWaypoints(){
