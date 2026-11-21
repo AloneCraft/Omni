@@ -8,7 +8,7 @@ namespace Omni.Asteria{
     /// 資産 AsteriaKitCatalog.asset はマスター（全変種）を持ち、City が参照する。ビルドでは容量ティアに合わせた採用結果の複製（AsteriaKitTierScope）が preloaded assets に入り、
     /// 読み込まれると <see cref="Current"/> になる（マスターより優先）。採用しなかった変種のメッシュはどこからも参照されないのでビルドに入らない。
     /// </summary>
-    [CreateAssetMenu(fileName="AsteriaKitCatalog",menuName="Omni/Asteria/Kit Catalog")]
+    [CreateAssetMenu(fileName="AsteriaKitCatalog",menuName="Omni Development/Asteria/Kit Catalog")]
     public sealed class AsteriaKitCatalog:ScriptableObject{
         public const string FacadePlacement="facade",InstancePlacement="instance";
 

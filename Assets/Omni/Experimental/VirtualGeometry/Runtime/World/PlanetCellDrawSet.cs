@@ -55,6 +55,8 @@ namespace VirtualGeometry.World{
             public readonly List<PlanetCellKey> Output=new List<PlanetCellKey>();
             public readonly List<Cell> Cells=new List<Cell>();
             public int Alive;
+            /// <summary>この Camera の直近の収集で、描いた Cell の数と、まだ描けなかった Cell の数。別の Camera の収集に上書きされない。</summary>
+            public int DrawnCells,NotReadyCells;
             public IVirtualGeometryDrawable Aggregate;
             // 直近に作った frame と視点(同じなら選択をやり直さない)。
             public int LastFrame=-1;

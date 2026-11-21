@@ -428,7 +428,7 @@
 - 階層 4 以下の Cell はパックの高さそのもので作るので、SLDEM・地ならし・クレーターは入らない（遠くから見るときだけ。階層 5 から入る）。
 - CosmicScale の月（シード変更）と Asteria の画面（Play）は見ていない。テストは通る。
 - `PlanetGpuRenderConnectionTests.NormalFeatureDrawsGpuRecordsWithTheSameCoverageAsCpuIndexed` が落ちる。一式の実行では階層 0 が通り、単独では階層 0 で落ちるので不安定な試験と推定。今回の変更の部品は使っていない。
-- `OmniEditorPolicyTests.ProductCode_DoesNotRegisterDebugMenus` が落ちる（SolarSystem の `SolarMotionBlurDebugMenu`。今回の変更とは無関係）。
+- `OmniEditorPolicyTests.ProductCode_DoesNotRegisterDebugMenus` が落ちていた（SolarSystem の `SolarMotionBlurDebugMenu`。今回の変更とは無関係）。2026-11-17 にメニューを `Window/Omni Development/SolarSystem/` へ移し、`OMNI_DEVELOPMENT` のときだけ登録するよう直した。
 
 ## 合意状態
 

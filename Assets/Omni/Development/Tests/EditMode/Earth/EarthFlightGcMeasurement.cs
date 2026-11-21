@@ -31,6 +31,54 @@ namespace Omni.Earth.Tests{
             string directory=Path.Combine(Directory.GetParent(Application.dataPath).FullName,"TestResults","EarthGc");Directory.CreateDirectory(directory);return directory;
         }
 
+        /// <summary>1 回の飛行の記録(フレームごと)。</summary>
+        private sealed class FlightRecording{
+            public readonly List<long> Counts=new List<long>(4096),Sizes=new List<long>(4096);public readonly List<double> FrameMs=new List<double>(4096),Times=new List<double>(4096);
+            public int VertexRecycled,VertexAllocated;public long StartupAllocations,StartupBytes;public int StartupFrames,Gc0,Gc1,Gc2;public double RealSeconds;public bool Finished;
+        }
+
+        /// <summary>
+        /// Play に入った後の記録。Play の出入り(<see cref="EnterPlayMode"/>)は入れ子の列挙子の中では動かないので、試験メソッドの最上位で行い、ここは null だけを返す。
+        /// </summary>
+        private static IEnumerator RecordFlight(FlightRecording recording){
+            int recycled0=VirtualGeometry.World.PlanetMeshGeometrySource.TotalVerticesRecycled,allocated0=VirtualGeometry.World.PlanetMeshGeometrySource.TotalVerticesAllocated;
+            var count=ProfilerRecorder.StartNew(ProfilerCategory.Memory,"GC Allocation In Frame Count");
+            var bytes=ProfilerRecorder.StartNew(ProfilerCategory.Memory,"GC Allocated In Frame");
+            Assert.That(count.Valid&&bytes.Valid,Is.True,"GC の計測器が使える");
+            var flight=UnityEngine.Object.FindFirstObjectByType<EarthFlight>();
+            Assert.That(flight,Is.Not.Null,"Earth.unity に EarthFlight がある");
+
+            // 起動(侵食の計算など)が終わって飛行が始まるまで待つ。その間の割り当ては別に数える。
+            double waitStart=Time.realtimeSinceStartupAsDouble;
+            while(!flight.Playing&&Time.realtimeSinceStartupAsDouble-waitStart<StartTimeoutSeconds){
+                yield return null;recording.StartupAllocations+=count.LastValue;recording.StartupBytes+=bytes.LastValue;recording.StartupFrames++;
+            }
+            Assert.That(flight.Playing,Is.True,"飛行が始まる");
+
+            int gc0=GC.CollectionCount(0),gc1=GC.CollectionCount(1),gc2=GC.CollectionCount(2);
+            double begin=Time.realtimeSinceStartupAsDouble;
+            while(flight.Playing&&Time.realtimeSinceStartupAsDouble-begin<FlightTimeoutSeconds){
+                yield return null;
+                recording.Counts.Add(count.LastValue);recording.Sizes.Add(bytes.LastValue);recording.FrameMs.Add(Time.unscaledDeltaTime*1000.0);recording.Times.Add(flight.Time);
+            }
+            recording.Gc0=GC.CollectionCount(0)-gc0;recording.Gc1=GC.CollectionCount(1)-gc1;recording.Gc2=GC.CollectionCount(2)-gc2;
+            recording.RealSeconds=Time.realtimeSinceStartupAsDouble-begin;recording.Finished=!flight.Playing;
+            recording.VertexRecycled=VirtualGeometry.World.PlanetMeshGeometrySource.TotalVerticesRecycled-recycled0;recording.VertexAllocated=VirtualGeometry.World.PlanetMeshGeometrySource.TotalVerticesAllocated-allocated0;
+            count.Dispose();bytes.Dispose();
+        }
+
+        private static void WriteFlightResults(FlightRecording r){
+            string directory=ResultDirectory();
+            var csv=new StringBuilder("flightTime,allocCount,allocBytes,frameMs\n");
+            for(int i=0;i<r.Counts.Count;i++){csv.Append(r.Times[i].ToString("F2",CultureInfo.InvariantCulture)).Append(',').Append(r.Counts[i]).Append(',').Append(r.Sizes[i]).Append(',').Append(r.FrameMs[i].ToString("F1",CultureInfo.InvariantCulture)).Append('\n');}
+            File.WriteAllText(Path.Combine(directory,"flight-gc.csv"),csv.ToString());
+            string summary=Summarize(r.Counts,r.Sizes,r.FrameMs,r.StartupFrames,r.StartupAllocations,r.StartupBytes,r.Gc0,r.Gc1,r.Gc2,r.RealSeconds,r.Finished)
+                +"\nvertexArrays recycled="+r.VertexRecycled+" allocated="+r.VertexAllocated;
+            File.WriteAllText(Path.Combine(directory,"flight-gc-summary.txt"),summary);
+            TestContext.WriteLine("EARTH_FLIGHT_GC "+summary.Replace("\n"," | "));
+            Assert.That(r.Counts.Count,Is.GreaterThan(30),"飛行のフレームを記録できた");
+        }
+
         /// <summary>1 フレームごとの GC.Alloc の回数・バイト数・フレーム時間と、GC の回数を <c>flight-gc.csv</c> / <c>flight-gc-summary.txt</c> に書く。</summary>
         [UnityTest,Explicit("実際の飛行を Play で再生する測定(約 2 分)。名前を指定して動かす。")]
         [Timeout(900000)]
@@ -40,41 +88,36 @@ namespace Omni.Earth.Tests{
             Assert.That(SceneManager.SetActiveScene(scene),Is.True);
             yield return new EnterPlayMode();
             Assert.That(Application.isPlaying,Is.True);
-
-            var count=ProfilerRecorder.StartNew(ProfilerCategory.Memory,"GC Allocation In Frame Count");
-            var bytes=ProfilerRecorder.StartNew(ProfilerCategory.Memory,"GC Allocated In Frame");
-            Assert.That(count.Valid&&bytes.Valid,Is.True,"GC の計測器が使える");
-            var flight=UnityEngine.Object.FindAnyObjectByType<EarthFlight>();
-            Assert.That(flight,Is.Not.Null,"Earth.unity に EarthFlight がある");
-
-            // 起動(侵食の計算など)が終わって飛行が始まるまで待つ。その間の割り当ては別に数える。
-            double waitStart=Time.realtimeSinceStartupAsDouble;long startupAllocations=0,startupBytes=0;int startupFrames=0;
-            while(!flight.Playing&&Time.realtimeSinceStartupAsDouble-waitStart<StartTimeoutSeconds){
-                yield return null;startupAllocations+=count.LastValue;startupBytes+=bytes.LastValue;startupFrames++;
-            }
-            Assert.That(flight.Playing,Is.True,"飛行が始まる");
-
-            var counts=new List<long>(4096);var sizes=new List<long>(4096);var frameMs=new List<double>(4096);var times=new List<double>(4096);
-            int gc0=GC.CollectionCount(0),gc1=GC.CollectionCount(1),gc2=GC.CollectionCount(2);
-            double begin=Time.realtimeSinceStartupAsDouble;
-            while(flight.Playing&&Time.realtimeSinceStartupAsDouble-begin<FlightTimeoutSeconds){
-                yield return null;
-                counts.Add(count.LastValue);sizes.Add(bytes.LastValue);frameMs.Add(Time.unscaledDeltaTime*1000.0);times.Add(flight.Time);
-            }
-            int gcCollect0=GC.CollectionCount(0)-gc0,gcCollect1=GC.CollectionCount(1)-gc1,gcCollect2=GC.CollectionCount(2)-gc2;
-            double realSeconds=Time.realtimeSinceStartupAsDouble-begin;bool finished=!flight.Playing;
-            count.Dispose();bytes.Dispose();
+            var recording=new FlightRecording();
+            yield return RecordFlight(recording);
             yield return new ExitPlayMode();
             Scene loaded=SceneManager.GetSceneByPath(ScenePath);if(loaded.isLoaded){EditorSceneManager.CloseScene(loaded,true);}
+            WriteFlightResults(recording);
+        }
 
-            string directory=ResultDirectory();
-            var csv=new StringBuilder("flightTime,allocCount,allocBytes,frameMs\n");
-            for(int i=0;i<counts.Count;i++){csv.Append(times[i].ToString("F2",CultureInfo.InvariantCulture)).Append(',').Append(counts[i]).Append(',').Append(sizes[i]).Append(',').Append(frameMs[i].ToString("F1",CultureInfo.InvariantCulture)).Append('\n');}
-            File.WriteAllText(Path.Combine(directory,"flight-gc.csv"),csv.ToString());
-            string summary=Summarize(counts,sizes,frameMs,startupFrames,startupAllocations,startupBytes,gcCollect0,gcCollect1,gcCollect2,realSeconds,finished);
-            File.WriteAllText(Path.Combine(directory,"flight-gc-summary.txt"),summary);
-            TestContext.WriteLine("EARTH_FLIGHT_GC "+summary.Replace("\n"," | "));
-            Assert.That(counts.Count,Is.GreaterThan(30),"飛行のフレームを記録できた");
+        /// <summary>
+        /// 手放された Cell の頂点配列(使い回しの対象)を NaN で潰した状態で、同じ飛行を通す。手放した後にその配列を読む持ち主がいれば、
+        /// 値が壊れて region の作成などが失敗し、エラーがログに出る。エラーが 0 件なら、使い回しの数え方に漏れがないことの実地の確認になる。
+        /// 割り当ての測定(<see cref="FlightAllocationPerFrame"/>と同じ記録)も同時に取る。
+        /// </summary>
+        [UnityTest,Explicit("手放した頂点配列を NaN で潰して飛行を通す測定(約 2 分)。名前を指定して動かす。")]
+        [Timeout(900000)]
+        public IEnumerator FlightWithPoisonedRecycledVerticesHasNoErrors(){
+            Assert.That(SceneManager.GetSceneByPath(ScenePath).isLoaded,Is.False,"テストランナーの一時シーンで実行する。");
+            int errors=0;string first=null;
+            Application.LogCallback handler=(condition,stack,type)=>{if(type==LogType.Error||type==LogType.Exception||type==LogType.Assert){System.Threading.Interlocked.Increment(ref errors);first??=condition;}};
+            Scene scene=EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Additive);
+            Assert.That(SceneManager.SetActiveScene(scene),Is.True);
+            yield return new EnterPlayMode();
+            Assert.That(Application.isPlaying,Is.True);
+            Application.logMessageReceivedThreaded+=handler;VirtualGeometry.World.PlanetMeshGeometrySource.PoisonRecycledVertices=true;
+            var recording=new FlightRecording();
+            yield return RecordFlight(recording);
+            Application.logMessageReceivedThreaded-=handler;VirtualGeometry.World.PlanetMeshGeometrySource.PoisonRecycledVertices=false;
+            yield return new ExitPlayMode();
+            Scene loaded=SceneManager.GetSceneByPath(ScenePath);if(loaded.isLoaded){EditorSceneManager.CloseScene(loaded,true);}
+            WriteFlightResults(recording);
+            Assert.That(errors,Is.Zero,"手放した配列を読む持ち主がいる(最初のエラー): "+first);
         }
 
         /// <summary>

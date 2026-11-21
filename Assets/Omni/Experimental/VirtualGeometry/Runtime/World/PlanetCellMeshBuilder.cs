@@ -129,10 +129,11 @@ namespace VirtualGeometry.World{
             Array.Copy(this.nx,x,count);Array.Copy(this.ny,y,count);Array.Copy(this.nz,z,count);
         }
         /// <summary>managed供給元の基底だけをworkerで取得し、noiseと組立の数値計算をJobへ渡す。</summary>
-        public PlanetNativeHeightInputs PrepareNativeInputs(in PlanetCellFrame frame,double radius,IPlanetHeightProvider heights,double spacing,System.Threading.CancellationToken cancellation=default){
+        /// <summary>heightBuffer / shadingBuffer は、呼び出し側が借りた配列(長さが合うときだけ使い、結果の Heights / Shading がそのまま持つ)。省略すると毎回確保する。</summary>
+        public PlanetNativeHeightInputs PrepareNativeInputs(in PlanetCellFrame frame,double radius,IPlanetHeightProvider heights,double spacing,System.Threading.CancellationToken cancellation=default,double[] heightBuffer=null,double[] shadingBuffer=null){
             this.ResetTiming();long mark=this.Clock();var prepared=PlanetPreparedHeightSampler.TryCreate(heights,spacing);if(prepared==null||!prepared.SupportsNative)return null;
             this.LastSampleTicks=this.Clock()-mark;mark=this.Clock();this.ComputeGrid(in frame,radius);this.LastGridTicks=this.Clock()-mark;mark=this.Clock();
-            int count=this.ring*this.ring;bool hasShading=heights is IPlanetShadingHeightProvider;var h=new double[count];var s=new double[hasShading?count:0];
+            int count=this.ring*this.ring;bool hasShading=heights is IPlanetShadingHeightProvider;var h=heightBuffer!=null&&heightBuffer.Length==count?heightBuffer:new double[count];var s=hasShading?(shadingBuffer!=null&&shadingBuffer.Length==count?shadingBuffer:new double[count]):Array.Empty<double>();
             prepared.SampleBasisBatch(this.nx,this.ny,this.nz,count,hasShading,h,s,cancellation);
             var result=prepared.Snapshot(h,s);this.LastSampleTicks+=this.Clock()-mark;this.LastSamples=count*(hasShading?2:1);return result.Layers.Length<=128&&result.Octaves.Length<=256?result:null;
         }

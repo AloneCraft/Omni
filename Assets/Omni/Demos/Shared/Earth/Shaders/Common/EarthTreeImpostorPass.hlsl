@@ -27,7 +27,7 @@ TEXTURE2D(_EarthTreeImpostorAlbedo); SAMPLER(sampler_EarthTreeImpostorAlbedo);
 TEXTURE2D(_EarthTreeImpostorNormal); SAMPLER(sampler_EarthTreeImpostorNormal);
 // x: 横の升の数、y: 縦の升の数、z: 1 列の木の本数、w: 1 = 絵がある(0 なら描かない)
 float4 _EarthTreeImpostorLayout;
-// 遠くの木(x〜y: 範囲の端で縮める距離、z〜w: 近くの木が消える距離で現す)
+// 遠くの木(x〜y: 範囲の端で、木ごとに距離をずらして 1 本ずつ間引く距離、z〜w: 近くの木が消える距離で現す)
 float4 _EarthTreeFarFade;
 
 #define EARTH_TREE_IMPOSTOR_AZIMUTHS 8
@@ -50,7 +50,7 @@ struct EarthTreeImpostorVaryings
     float4 positionOS : TEXCOORD0;
     // xy: 近い方位の升の UV、zw: 次の方位の升の UV(同次 w を掛けて渡す)
     float4 uv         : TEXCOORD1;
-    // x: 次の方位の割合、y: 色調、z: 現す割合(0〜1。ディザで切り抜く)、w: 向きの cos
+    // x: 次の方位の割合、y: 色調、z: 現す割合(0〜1。ディザで切り抜く。間引き・現れる時刻・近くの木との入れ替えの最小)、w: 向きの cos
     float4 blend      : TEXCOORD2;
     // 区画の局所の X・Y・Z 軸の、Logical の世界での向き(四角形の上で一定)。w: 向きの sin(X だけ)
     float4 axisX      : TEXCOORD3;
@@ -74,12 +74,20 @@ EarthTreeImpostorVaryings EarthTreeImpostorVertex(EarthTreeImpostorAttributes in
     UNITY_TRANSFER_INSTANCE_ID(input, output);
     float3 footOS = input.foot.xyz;
     float distance = length(OmniRadialObjectToLogicalCameraRelative(footOS));
-    // 範囲の端で縮めて消す(足元へ)。近くの木が消える距離では、大きさはそのままでディザで現す
+    // 範囲の端では、木ごとに距離をずらして 1 本ずつ間引く(縮めて消すと、木が地面から伸びて現れるように見えた)。
+    // 木ごとの値(0〜1)は、足元と向きから決める。thin は近いほど 1、遠いほど 0。木ごとの値が大きい木ほど、早く(近い距離から)薄くなり始める。
     float4 fade = _EarthTreeFarFade;
-    float shrink = fade.y > fade.x ? smoothstep(fade.y, fade.x, distance) : 1.0;
+    float treeHash = frac(sin(dot(float3(footOS.x, footOS.z, input.impostor.y), float3(12.9898, 78.233, 37.719))) * 43758.5453);
+    float thin = fade.y > fade.x ? 1.0 - smoothstep(fade.x, fade.y, distance) : 1.0;
+    float thinVisible = saturate((thin - treeHash * 0.8) / 0.2);
+    // 区画を作った時刻(UV1.y)から 0.8 秒かけて、木ごとにずらして現す。作るのが遅れても、いきなり現れない(古い区画・Edit Mode は 1)。
+    float age = saturate((_Time.y - input.tone.y) / 0.8);
+    float ageVisible = saturate((age - treeHash * 0.6) / 0.4);
+    // 近くの木が消える距離では、大きさはそのままでディザで現す
     float appear = fade.w > fade.z ? smoothstep(fade.z, fade.w, distance) : 1.0;
-    // 絵が無ければ描かない(大きさ 0)
-    shrink *= _EarthTreeImpostorLayout.w > 0.5 ? 1.0 : 0.0;
+    float visible = min(appear, min(thinVisible, ageVisible));
+    // 絵が無いか、見えない木は描かない(大きさ 0)
+    float shrink = (_EarthTreeImpostorLayout.w > 0.5 && visible > 0.0) ? 1.0 : 0.0;
 
     float3 centerOS = footOS + float3(0, input.foot.w * shrink, 0);
     float3 axisX = OmniRadialObjectToLogicalDirection(float3(1, 0, 0));
@@ -120,7 +128,7 @@ EarthTreeImpostorVaryings EarthTreeImpostorVertex(EarthTreeImpostorAttributes in
     float2 local = corner * 0.5 + 0.5;
     float tree = input.impostor.x;
     output.uv = float4(EarthTreeImpostorUv(tree, azimuth0, elevation, local), EarthTreeImpostorUv(tree, azimuth1, elevation, local)) * weight;
-    output.blend = float4(azimuthBlend, input.tone.x, appear, c);
+    output.blend = float4(azimuthBlend, input.tone.x, visible, c);
     output.axisX = float4(axisX, s);
     output.axisY = axisY;
     output.axisZ = axisZ;

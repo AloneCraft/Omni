@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 
 [assembly:InternalsVisibleTo("Omni.Development.VirtualGeometry.Tests")]
+[assembly:InternalsVisibleTo("Omni.Earth.Tests")]
 [assembly:InternalsVisibleTo("Omni.Development.VirtualGeometry.Editor")]
 [assembly:InternalsVisibleTo("Omni.SolarSystem.Runtime")]
 

@@ -8,7 +8,7 @@ using L=Omni.Logical;
 
 namespace VirtualGeometry.World{
     /// <summary>惑星固有の格子・標高を、汎用VGの局所mesh/page producerへ変換する。選択・退避・描画は所有しない。</summary>
-    public sealed partial class PlanetMeshGeometrySource:IVirtualGeometryGeometrySource,IVirtualGeometryGeometryBoundsSink,IVirtualGeometryProtectedGroups{
+    public sealed partial class PlanetMeshGeometrySource:IVirtualGeometryGeometrySource,IVirtualGeometryGeometryBoundsSink,IVirtualGeometryProtectedGroups,IVirtualGeometryVertexRecycler{
         private sealed class Group{
             public int Id,Parent;public PlanetCellKey Key;public PlanetCellFrame Frame;
             public int[] Inputs;public bool Prepared,HasGrid,FramePrepared;public int PreparedFrame=-1;
@@ -95,34 +95,95 @@ namespace VirtualGeometry.World{
             g.HasGrid=status==PlanetCellHeightStatus.Ready;
             g.Prepared=true;g.PreparedFrame=Time.frameCount;return true;
         }
+        // ---- 頂点配列の使い回し(1 Cell 約 143 KB)。持ち主は、streaming controller の控えと GPU pool の CPU 側の控え。
+        // 全員が手放したら(Release が数を 0 にしたら)入れ物へ戻す。数えるのは、この source が貸し出して登録した配列だけ(弱い参照なので、誰にも手放されなかった配列は漏れずに GC される)。
+        private sealed class HolderCount{public int Value;}
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<VirtualGeometryPackedVertex[],HolderCount> vertexHolders=new System.Runtime.CompilerServices.ConditionalWeakTable<VirtualGeometryPackedVertex[],HolderCount>();
+        private readonly Stack<VirtualGeometryPackedVertex[]> vertexPool=new Stack<VirtualGeometryPackedVertex[]>();
+        private readonly object vertexLock=new object();
+        private const int MaximumPooledVertexArrays=128;
+        /// <summary>試験用。手放された配列を NaN で潰し、手放した後に読む持ち主がいれば値が壊れて分かるようにする。</summary>
+        internal static bool PoisonRecycledVertices;
+        /// <summary>手放された配列を貸し出した回数と、新しく作った回数(試験・測定用)。</summary>
+        internal int VerticesRecycled{get;private set;}
+        internal int VerticesAllocated{get;private set;}
+        /// <summary>全 source の合計(飛行の測定が、使い回しが起きたかを見るため)。</summary>
+        internal static int TotalVerticesRecycled,TotalVerticesAllocated;
+        private VirtualGeometryPackedVertex[] RentVertices(int length){
+            lock(vertexLock){
+                if(vertexPool.Count>0&&vertexPool.Peek().Length==length){VerticesRecycled++;System.Threading.Interlocked.Increment(ref TotalVerticesRecycled);return vertexPool.Pop();}
+                VerticesAllocated++;System.Threading.Interlocked.Increment(ref TotalVerticesAllocated);
+            }
+            return new VirtualGeometryPackedVertex[length];
+        }
+        /// <summary>完成した配列を数え始める(持ち主は controller の控えの 1 人)。</summary>
+        private VirtualGeometryPackedVertex[] RegisterVertices(VirtualGeometryPackedVertex[] vertices){
+            lock(vertexLock){vertexHolders.Remove(vertices);vertexHolders.Add(vertices,new HolderCount{Value=1});}
+            return vertices;
+        }
+        public void Retain(VirtualGeometryPackedVertex[] vertices){
+            if(vertices==null){return;}
+            lock(vertexLock){if(vertexHolders.TryGetValue(vertices,out var count)){count.Value++;}}
+        }
+        public void Release(VirtualGeometryPackedVertex[] vertices){
+            if(vertices==null){return;}
+            lock(vertexLock){
+                if(!vertexHolders.TryGetValue(vertices,out var count)||count.Value<=0){return;}
+                if(--count.Value>0){return;}
+                vertexHolders.Remove(vertices);
+                if(PoisonRecycledVertices){var poison=new Vector3(float.NaN,float.NaN,float.NaN);for(int i=0;i<vertices.Length;i++){vertices[i].Position=poison;vertices[i].Normal=poison;}}
+                if(vertexPool.Count<MaximumPooledVertexArrays){vertexPool.Push(vertices);}
+            }
+        }
+        // ReadAsync が複製した高さの格子を、読み取りの間だけ貸し出す入れ物(長さが同じ配列だけを受け取る)。
+        private readonly Stack<double[]> ringPool=new Stack<double[]>();
+        private double[] RentRing(double[] template){var copy=RentBuffer(template.Length);Array.Copy(template,copy,copy.Length);return copy;}
+        /// <summary>中身は未定の配列を借りる(呼び出し側が全部書く)。Worker からも呼ぶので lock する。</summary>
+        private double[] RentBuffer(int length){
+            double[] buffer=null;
+            lock(ringPool){if(ringPool.Count>0&&ringPool.Peek().Length==length){buffer=ringPool.Pop();}}
+            return buffer??new double[length];
+        }
+        /// <summary>読み取りが借りていた配列を返す。準備の Task がまだ書き込み中の可能性があるとき(取り消し)は返さない(別の Cell の値を壊すため)。</summary>
+        private void ReleaseRented(NativeRead read){
+            var height=read.RentedHeight;var shading=read.RentedShading;read.RentedHeight=null;read.RentedShading=null;
+            ReturnRing(height);ReturnRing(shading);
+        }
+        private void ReturnRing(double[] array){
+            if(array==null||array.Length!=ringScratch.Length){return;}
+            lock(ringPool){if(ringPool.Count<64){ringPool.Push(array);}}
+        }
         public Task<VirtualGeometryPagePayload> ReadAsync(int page,CancellationToken cancellation){
             Group group=groups[page];
             if(!group.Prepared){throw new InvalidOperationException("Geometry was requested before its input became ready.");}
-            PlanetCellFrame frame=group.Frame;double[] grid=null,shading=null;
+            PlanetCellFrame frame=group.Frame;double[] grid=null,shading=null;bool ownsRing=false;
             if(group.HasGrid){
                 bool hasShading;
                 PlanetCellHeightStatus status=grids is IPlanetGridHeightSource variable?variable.TryGetRingHeights(in frame,64,float.MaxValue,ringScratch,shadeScratch,out hasShading):
                     grids.TryGetRingHeights(in frame.Key,float.MaxValue,ringScratch,shadeScratch,out hasShading);
                 if(status!=PlanetCellHeightStatus.Ready){throw new InvalidOperationException("A prepared height grid was lost before generation.");}
-                grid=(double[])ringScratch.Clone();if(hasShading){shading=(double[])shadeScratch.Clone();}
+                // ネイティブ生成では、複製は PlanetCellNativeBuild を作るまでの間だけ必要(作る時にネイティブ領域へ写す)ので、借りて返す
+                // (Cell ごとに約 36 KB を 1〜2 本、捨てていた)。Legacy の経路は Worker が最後まで使うので、これまでどおり複製する。
+                if(this.CpuBuildBackend!=PlanetCpuBuildBackend.Legacy&&PlanetCellNativeBuild.PlatformSupported){grid=RentRing(ringScratch);if(hasShading){shading=RentRing(shadeScratch);}ownsRing=true;}
+                else{grid=(double[])ringScratch.Clone();if(hasShading){shading=(double[])shadeScratch.Clone();}}
             }
             group.Prepared=false;
             CancellationTokenSource linked=CancellationTokenSource.CreateLinkedTokenSource(cancellation,shutdown.Token);
             bool preparedSampling=this.UsePreparedSampling;
-            if(grid!=null&&this.CpuBuildBackend!=PlanetCpuBuildBackend.Legacy&&PlanetCellNativeBuild.PlatformSupported)return this.ReadNative(in frame,grid,shading,linked);
+            if(grid!=null&&this.CpuBuildBackend!=PlanetCpuBuildBackend.Legacy&&PlanetCellNativeBuild.PlatformSupported)return this.ReadNative(in frame,grid,shading,linked,ownsRing);
             bool threadSafe=heights is IThreadSafePlanetHeightProvider&&(!(heights is PlanetAmplifiedHeightProvider amplified)||amplified.IsThreadSafe);
             if(grid==null&&preparedSampling&&this.CpuBuildBackend!=PlanetCpuBuildBackend.Legacy&&PlanetCellNativeBuild.PlatformSupported&&threadSafe&&PlanetPreparedHeightSampler.TryCreate(heights,Quad(frame.Key.Level))?.SupportsNative==true)return this.ReadNativeProvider(frame,linked);
             VirtualGeometryPagePayload Build(){
                 try{
                     linked.Token.ThrowIfCancellationRequested();
-                    var builder=workerBuilder??(workerBuilder=new PlanetCellMeshBuilder(64));var vertices=new VirtualGeometryPackedVertex[builder.SlotVertexCount];
+                    var builder=workerBuilder??(workerBuilder=new PlanetCellMeshBuilder(64));var vertices=RentVertices(builder.SlotVertexCount);
                     builder.UsePreparedSampling=preparedSampling;
                     float quad=Quad(frame.Key.Level);PlanetCellSelector.FaceRange(in frame.Key,out float s,out float t,out float size);
                     bool ok=grid!=null?builder.BuildFromHeights(in frame,radius,grid,shading??Array.Empty<double>(),quad*2,new Vector4(s,t,size,0),vertices,0,out _,out _,out _):
                         builder.Build(in frame,radius,heights,quad,quad*2,new Vector4(s,t,size,0),vertices,0,out _,out _,out _,linked.Token);
                     linked.Token.ThrowIfCancellationRequested();
                     if(!ok){throw new InvalidOperationException("The geometry input became unavailable during generation.");}
-                    return new VirtualGeometryPagePayload(vertices,Array.Empty<uint>());
+                    return new VirtualGeometryPagePayload(RegisterVertices(vertices),Array.Empty<uint>());
                 }finally{linked.Dispose();}
             }
             if(Application.platform==RuntimePlatform.WebGLPlayer||(grid==null&&!threadSafe)){return Task.FromResult(Build());}

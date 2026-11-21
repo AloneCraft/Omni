@@ -420,7 +420,7 @@ namespace Omni.Earth{
             float crown=height*(0.18f+0.06f*(float)Unit(HashSeed(tree.Seed,1u)));
             var attribute=new Vector4(foot.x,foot.y,foot.z,height*0.5f);
             int start=data.Positions.Count;
-            foreach(var corner in new[]{new Vector3(0,-1,0),new Vector3(0,1,0),new Vector3(1,1,0),new Vector3(1,-1,0)}){
+            foreach(var corner in ShadowCorners){
                 data.Positions.Add(foot);data.Normals.Add(corner);data.Rock.Add(attribute);data.Tone.Add(new Vector2(crown,2));
             }
             data.ShadowIndices.Add(start);data.ShadowIndices.Add(start+1);data.ShadowIndices.Add(start+2);
@@ -431,12 +431,13 @@ namespace Omni.Earth{
         /// 遠くの木を木の絵(インポスター)で描く区画: 木 1 本 = 四角形 1 つ(4 頂点、2 三角形)。近くの森の木と同じ種類・種・大きさ・向き
         /// (<see cref="EarthForestLibrary.Pick"/>)。頂点の位置は全部、木の絵の中心(足元 + 上 × 中心の高さ)で、
         /// カメラへ向けて広げるのはシェーダー(EarthTreeImpostor.shader)。
-        /// 頂点の値: 法線 = 角 (横 −1/+1, 縦 −1/+1, 0)、UV0 = 足元(局所座標)と中心の高さ(m)、UV1.x = 色調、
+        /// 頂点の値: 法線 = 角 (横 −1/+1, 縦 −1/+1, 0)、UV0 = 足元(局所座標)と中心の高さ(m)、UV1.x = 色調、UV1.y = 区画を作った時刻(秒)、
         /// UV2 = (木の絵の番号、向き(ラジアン)、横の半幅 m、縦の半幅 m)。
         /// </summary>
         /// <param name="speciesHeights">種類ごとの、資産の木の高さ(m)。</param>
         /// <param name="atlasBounds">木の絵の番号ごとの (中心の高さ、横の半幅、縦の半幅)(大きさ 1 の木の値。ProceduralTreeImpostorAtlas.Bounds)。</param>
-        public MeshData BuildImpostorTile(long key,IReadOnlyList<float> speciesHeights,IReadOnlyList<Vector4> atlasBounds,out Frame frame){
+        /// <param name="birthSeconds">区画を作った時刻(秒。シェーダーの _Time.y と同じ時計)。UV1.y に入れ、シェーダーが木を少しずつ現す。要らないときは大きな負の値。</param>
+        public MeshData BuildImpostorTile(long key,IReadOnlyList<float> speciesHeights,IReadOnlyList<Vector4> atlasBounds,out Frame frame,float birthSeconds=-1.0e4f){
             frame=this.FrameOf(key);
             var data=new MeshData();
             float padding=0;
@@ -448,11 +449,11 @@ namespace Omni.Earth{
                 Vector3 foot=frame.Local(tree.X,tree.Y,tree.Z);
                 float centerHeight=b.x*s;
                 var attribute=new Vector4(foot.x,foot.y,foot.z,centerHeight);
-                var tone=new Vector2(tree.Tone,0);
+                var tone=new Vector2(tree.Tone,birthSeconds);
                 var impostor=new Vector4(index,tree.Yaw,b.y*s,b.z*s);
                 padding=Mathf.Max(padding,Mathf.Max(b.y,b.z)*s);
                 int start=data.Positions.Count;
-                foreach(var corner in new[]{new Vector3(-1,-1,0),new Vector3(-1,1,0),new Vector3(1,1,0),new Vector3(1,-1,0)}){
+                foreach(var corner in ImpostorCorners){
                     data.Positions.Add(foot+Vector3.up*centerHeight);data.Normals.Add(corner);
                     data.Rock.Add(attribute);data.Tone.Add(tone);data.Impostor.Add(impostor);
                 }
@@ -480,6 +481,9 @@ namespace Omni.Earth{
 
         // ── 岩の形 ──
 
+        // 木 1 本ごとに配列を作らないよう、四角形の角は固定の配列を使う(区画ごとに数十〜160 本)。
+        private static readonly Vector3[] ShadowCorners={new Vector3(0,-1,0),new Vector3(0,1,0),new Vector3(1,1,0),new Vector3(1,-1,0)};
+        private static readonly Vector3[] ImpostorCorners={new Vector3(-1,-1,0),new Vector3(-1,1,0),new Vector3(1,1,0),new Vector3(1,-1,0)};
         private static readonly Vector3[][] SphereVertices=new Vector3[4][];
         private static readonly int[][] SphereTriangles=new int[4][];
 

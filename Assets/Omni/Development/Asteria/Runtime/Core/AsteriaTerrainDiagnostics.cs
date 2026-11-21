@@ -20,6 +20,8 @@ namespace Omni.Asteria{
 
         public static AsteriaTerrainDiagnostics Read(PlanetHeightTerrainSource terrain){
             if(terrain==null){return default;}
+            // Game Camera の値を優先する(Scene ビューの選択で全体の値が上書きされても、落ち着いたかの判定が変わらないように)。収集していなければ従来どおり全体の値。
+            if(terrain.TryGetGameCameraStats(out int gameDrawn,out int gameNotReady,out int gameDeepest)){return new AsteriaTerrainDiagnostics(System.Math.Max(0,gameDeepest),gameDrawn,gameNotReady,terrain.CellsInFlight);}
             int deepest=0;
             var selected=terrain.LastSelected;
             for(int i=0;i<selected.Count;i++){if(selected[i].Level>deepest){deepest=selected[i].Level;}}

@@ -37,8 +37,21 @@ namespace Omni.Earth{
         public const double FarTreePixels=2,FarTreeMinimumRange=600,FarTreeMaximumRange=1500;
         /// <summary>岩を縮め始める距離・消し終わる距離(範囲に対する割合)。</summary>
         public const float FadeStartFraction=0.6f,FadeEndFraction=0.9f;
-        /// <summary>1 フレームに作る区画の数。</summary>
+        /// <summary>1 フレームに、時間予算にかかわらず作る区画の数(最低保証)。</summary>
         public const int TilesPerFrame=2,FarTilesPerFrame=8;
+        /// <summary>1 フレームに作る区画の数の上限(時間予算の範囲で、ここまで増やす)。</summary>
+        public const int MaximumTilesPerFrame=8,MaximumFarTilesPerFrame=64;
+        /// <summary>
+        /// 先読み: 木の区画は、見え始める距離より外で、カメラの動きに先回りして作る。余裕は、範囲の外へ(近く 24 m、遠く 150 m)と、
+        /// 進む向きへ(速さ × 0.8 秒、最大 600 m)。木は範囲の外では、描かれない(シェーダーが消す)ので、先に作っても見えない。
+        /// </summary>
+        public const double NearCreateMargin=24,FarCreateMargin=150,LookaheadSeconds=0.8,MaximumLookahead=600;
+        /// <summary>近くの木の先読みの上限(m)。近くの木は 1 区画で 160 本ほどの置き物を作るので重い(約 15 ms)。先読みを長くすると、見えない区画を作りすぎる(測った)。</summary>
+        public const double NearMaximumLookahead=60;
+        /// <summary>遠くの木を間引く帯(範囲に対する割合)。木ごとに間引く距離をずらし、1 本ずつ消える。縮めて消すのはやめた。</summary>
+        public const float FarThinStartFraction=0.55f,FarThinEndFraction=0.85f;
+        /// <summary>細部の段の切り替え距離の、木ごとのずれ(± の割合)と、行き来でちらつかないための幅(m)。</summary>
+        public const float DetailJitter=0.15f,DetailHysteresis=3f;
         /// <summary>登録を解いてから破棄するまでのフレーム数(解除と同じフレームの破棄を避ける)。</summary>
         private const int DeferredDestructionFrames=30;
         private static readonly int FadeId=Shader.PropertyToID("_EarthScatterFade");
@@ -71,6 +84,8 @@ namespace Omni.Earth{
             public RadialBatchInstanceHandle Handle;
             public int Kind,Variant,Detail;
             public double X,Y,Z;
+            /// <summary>-1〜1。木の位置から決める(決定論)。細部の段の切り替え距離のずれに使う。</summary>
+            public float Jitter;
         }
 
         /// <summary>
@@ -120,7 +135,10 @@ namespace Omni.Earth{
 
         /// <summary>区画を作る範囲(m)。</summary>
         public double BuildRange{get;private set;}=MaximumRange;
-        public double ReleaseRange=>this.BuildRange*ReleaseFactor;
+        /// <summary>区画を作る範囲(m)。範囲 + 先読みの余裕(岩は余裕なし)。</summary>
+        public double CreateRange{get;private set;}=MaximumRange;
+        private double lookaheadMeters;
+        public double ReleaseRange=>(this.CreateRange+this.lookaheadMeters)*ReleaseFactor;
         public Camera Viewer=>this.viewer!=null?this.viewer:this.surface!=null?this.surface.Viewer:null;
         public int TileCount=>this.tiles.Count;
         /// <summary>まだ作っていない、範囲の中の区画の数(撮影の待ちに使う)。</summary>
@@ -129,6 +147,30 @@ namespace Omni.Earth{
         public int VertexCount{get;private set;}
         /// <summary>最後に区画を 1 つ作るのにかかった時間(ミリ秒)。</summary>
         public double LastBuildMilliseconds{get;private set;}
+
+        // 計測用(EarthFlight の旗 scatterlog が読む)。木が「間に合わず現れる」かどうかを数で見る。
+        /// <summary>このフレームに作った区画の数と、それにかかった時間(ミリ秒)。</summary>
+        public int BuiltThisFrame{get;private set;}
+        public double BuildMillisecondsThisFrame{get;private set;}
+        /// <summary>これまでに作った区画のうち、作った時点で、すでに木が見え始める距離の内側にあった数。</summary>
+        public int LateBuilds{get;private set;}
+        /// <summary>いちばん遅れた距離(m。木が見え始める距離 − 作った時点の区画までの距離の最大)。</summary>
+        public double WorstLatenessMeters{get;private set;}
+        /// <summary>カメラの速さ(m/s。前のフレームとの差から。なめらかにしてある)。</summary>
+        public double SpeedMetersPerSecond{get;private set;}
+        private double previousEyeX,previousEyeY,previousEyeZ,previousEyeTime=double.NaN;
+        private double eyeX,eyeY,eyeZ,velocityX,velocityY,velocityZ;
+        /// <summary>
+        /// 遅れの基準の距離(m)。これより内側に入ってから区画を作ったら「遅れ」と数える。直す前後で同じ値で比べるため、固定してある:
+        /// 近くの木は範囲の 0.9 倍(消える帯の外側)、遠くの木は範囲の 0.85 倍(直した後の間引く帯の外側)。
+        /// </summary>
+        public double VisibleDistance=>this.kind==EarthScatterKind.TreesFar?this.BuildRange*0.85:this.BuildRange*0.9;
+
+        /// <summary>近くの木の、先に作る処理が終わったか(近くの木でなければ true)。</summary>
+        public bool PrewarmComplete=>!this.Forest||(this.forestLibrary!=null&&this.forestLibrary.PrewarmComplete);
+
+        /// <summary>計測の数を 0 に戻す(区画はそのまま)。</summary>
+        public void ResetMeasurement(){this.LateBuilds=0;this.WorstLatenessMeters=0;}
         /// <summary>岩を置いていない理由(置いているか、置く範囲の外なら null)。</summary>
         public string Status{get;private set;}
 
@@ -234,17 +276,24 @@ namespace Omni.Earth{
                 this.model=new EarthGroundScatterModel(heights,EarthDefinition.RadiusMeters,EarthGroundScatterModel.DefaultSeed,this.kind);
             }
             if(!this.TryViewer(out double ex,out double ey,out double ez)){this.Fail("カメラの位置を Logical から求められません。");return;}
+            this.UpdateSpeed(ex,ey,ez);
             this.Status=null;
+            this.lookaheadMeters=0;
             this.BuildRange=RangeFor(this.kind,camera.fieldOfView*Math.PI/180.0,camera.pixelHeight);
             if(this.kind==EarthScatterKind.TreesFar){
-                // 遠くの木: 範囲の端で縮めて消し、近くの木が消える距離(近くの木の範囲の 0.6〜0.9 倍)で画面のディザで現す(同じ木が入れ替わる)
+                // 遠くの木: 範囲の端(範囲の 0.55〜0.85 倍)で、木ごとに距離をずらして 1 本ずつ間引き(縮めて消すと、木が地面から伸びて見えた)、
+                // 近くの木が消える距離(近くの木の範囲の 0.6〜0.9 倍)で画面のディザで現す(同じ木が入れ替わる)
                 double nearTrees=RangeFor(EarthScatterKind.Trees,camera.fieldOfView*Math.PI/180.0,camera.pixelHeight);
-                Shader.SetGlobalVector(TreeFarFadeId,new Vector4((float)(this.BuildRange*0.75),(float)(this.BuildRange*0.95),(float)(nearTrees*FadeStartFraction),(float)(nearTrees*FadeEndFraction)));
+                Shader.SetGlobalVector(TreeFarFadeId,new Vector4((float)(this.BuildRange*FarThinStartFraction),(float)(this.BuildRange*FarThinEndFraction),(float)(nearTrees*FadeStartFraction),(float)(nearTrees*FadeEndFraction)));
             }else{
                 Shader.SetGlobalVector(this.FadeProperty,new Vector4((float)(this.BuildRange*FadeStartFraction),(float)(this.BuildRange*FadeEndFraction),0,0));
             }
             if(this.kind==EarthScatterKind.TreesFar&&!this.ForestFar){this.Fail("遠くの木には、森の木の種類(5 つ)が要ります。EarthSceneBuilder を実行してください。");return;}
             if(this.ForestFar&&!this.EnsureImpostors()){this.Fail("木の絵を撮るのを待っています(URP がまだ描いていません)。");return;}
+            // 先読みの余裕(岩は今までどおり余裕なし)
+            double margin=this.kind==EarthScatterKind.TreesFar?FarCreateMargin:this.kind==EarthScatterKind.Trees?NearCreateMargin:0;
+            this.CreateRange=this.BuildRange+margin;
+            if(this.kind!=EarthScatterKind.Rocks){this.lookaheadMeters=Math.Clamp(this.SpeedMetersPerSecond*LookaheadSeconds,0,this.kind==EarthScatterKind.Trees?NearMaximumLookahead:MaximumLookahead);}
             if(this.Forest){
                 if(this.forestLibrary==null){this.forestLibrary=new EarthForestLibrary(this.forestSpecies);}
                 // 手続きの木は、範囲の端で画面のディザで消す(遠くの木の絵が、同じ距離で残りの画素に現れる)
@@ -253,7 +302,13 @@ namespace Omni.Earth{
             double r=Math.Sqrt(ex*ex+ey*ey+ez*ez);
             double ux=ex/r,uy=ey/r,uz=ez/r;
             double above=r-EarthDefinition.RadiusMeters-Math.Max(0,this.model.GroundMeters(ux,uy,uz));
-            bool near=above<=this.BuildRange;
+            // 目の高さが範囲(+余裕)より上なら、まだ区画は要らない。先読みの分だけ、高さが下がる向きにも早めに作り始める。
+            bool near=above<=this.CreateRange+this.lookaheadMeters;
+            // 近くの木の模様とメッシュを、使う前に 1 つずつ作っておく(初めて使うときに作ると、そのフレームが止まる)。高さが 30 km より下で始める。
+            // (区画を作る範囲の外でも進める。範囲に入ってから始めると、間に合わない)
+            // Play に入って 2 秒たってから: Play に入る途中(Scene BRG が Scene の材質を調べる前)や Edit Mode で作ると、実行時の木の材質が Scene に残り、
+            // Scene BRG の Play 準備が「保存された資産ではない材質」で中断する(測るときに起きた)。
+            if(this.Forest&&Application.isPlaying&&Time.timeSinceLevelLoad>2f&&above<30000){this.forestLibrary.PrewarmNext();}
             this.release.Clear();
             foreach(KeyValuePair<long,Tile> pair in this.tiles){
                 if(!near||this.TileDistance(pair.Key,ux,uy,uz)>this.ReleaseRange){this.release.Add(pair.Key);}
@@ -262,13 +317,41 @@ namespace Omni.Earth{
             if(!near){return;}
             this.CollectWanted(ux,uy,uz);
             int built=0;
+            // 最低保証の数は必ず作り、そのあとは時間予算(フレームの時間の一部)の間だけ、上限の数まで作る。
+            // 遠くの木の区画は 1 つ 0.5 ms ほどなので、遅いフレーム(Editor の 100 ms)でも、予算を使えば追いつける。
+            bool far=this.kind==EarthScatterKind.TreesFar;
+            int minimum=far?FarTilesPerFrame:TilesPerFrame,maximum=this.kind==EarthScatterKind.Rocks?minimum:far?MaximumFarTilesPerFrame:MaximumTilesPerFrame;
+            double budgetMilliseconds=this.kind==EarthScatterKind.Rocks?0:Math.Clamp(Time.unscaledDeltaTime*1000.0*(far?0.15:0.10),far?3.0:2.0,far?14.0:8.0);
+            var frameWatch=System.Diagnostics.Stopwatch.StartNew();
             foreach(var (_,key) in this.wanted){
-                if(built>=(this.kind==EarthScatterKind.TreesFar?FarTilesPerFrame:TilesPerFrame)){break;}
+                if(built>=maximum||(built>=minimum&&frameWatch.Elapsed.TotalMilliseconds>=budgetMilliseconds)){break;}
+                // 遅れは、目から区画までの距離(高さを含む)で数える。木のシェーダーの距離も、目からの距離。
+                double surfaceDistance=this.TileDistance(key,ux,uy,uz),height=Math.Max(0,above);
+                double lateness=this.VisibleDistance-Math.Sqrt(surfaceDistance*surfaceDistance+height*height);
+                if(lateness>0){this.LateBuilds++;this.WorstLatenessMeters=Math.Max(this.WorstLatenessMeters,lateness);}
                 this.Create(key);
                 built++;
             }
+            this.BuiltThisFrame=built;
+            this.BuildMillisecondsThisFrame=frameWatch.Elapsed.TotalMilliseconds;
             this.PendingCount=this.wanted.Count-built;
             if(this.Forest){this.UpdateForestDetails(ex,ey,ez);}
+        }
+
+        // カメラの速さ(m/s)。前のフレームとの差を、時間でなめらかにする。位置が跳んだ(止めた姿勢への移動など)ときは測り直す。
+        private void UpdateSpeed(double ex,double ey,double ez){
+            double now=Time.unscaledTimeAsDouble;
+            if(!double.IsNaN(this.previousEyeTime)){
+                double dt=now-this.previousEyeTime;
+                double dx=ex-this.previousEyeX,dy=ey-this.previousEyeY,dz=ez-this.previousEyeZ;
+                double distance=Math.Sqrt(dx*dx+dy*dy+dz*dz);
+                if(dt>1e-4&&dt<0.5&&distance<2000){
+                    this.velocityX=this.velocityX*0.8+dx/dt*0.2;this.velocityY=this.velocityY*0.8+dy/dt*0.2;this.velocityZ=this.velocityZ*0.8+dz/dt*0.2;
+                }else{this.velocityX=this.velocityY=this.velocityZ=0;}
+                this.SpeedMetersPerSecond=Math.Sqrt(this.velocityX*this.velocityX+this.velocityY*this.velocityY+this.velocityZ*this.velocityZ);
+            }
+            this.eyeX=ex;this.eyeY=ey;this.eyeZ=ez;
+            this.previousEyeX=ex;this.previousEyeY=ey;this.previousEyeZ=ez;this.previousEyeTime=now;
         }
 
         // 森の木の細部の段を、目からの距離で選び直す(段が変わった木だけ、メッシュを差し替えて BRG に登録し直す)。
@@ -276,7 +359,7 @@ namespace Omni.Earth{
             foreach(Tile tile in this.tiles.Values){
                 if(tile.Trees==null){continue;}
                 foreach(ForestTree tree in tile.Trees){
-                    int detail=ForestDetail(tree,ex,ey,ez);
+                    int detail=ForestDetail(tree,ex,ey,ez,tree.Detail);
                     if(detail==tree.Detail){continue;}
                     if(tree.Handle.IsValid){RadialBatchRendererRegistry.Unregister(tree.Handle);}
                     tree.Filter.sharedMesh=this.forestLibrary.Mesh(tree.Kind,tree.Variant,detail,out Material[] materials);
@@ -287,11 +370,25 @@ namespace Omni.Earth{
             }
         }
 
-        private static int ForestDetail(ForestTree tree,double ex,double ey,double ez){
+        private static float TreeJitter(double x,double z){
+            double h=Math.Sin(x*12.9898+z*78.233)*43758.5453;
+            return (float)((h-Math.Floor(h))*2.0-1.0);
+        }
+
+        // 細部の段。切り替え距離は、木ごとに ± DetailJitter ずらす(一斉に入れ替わらない)。今の段(current)から変えるには、
+        // 切り替え距離を DetailHysteresis(m)の半分だけ越えるまで待つ(境目で行き来してもちらつかない)。current < 0 なら、ずれだけで決める(作るとき)。
+        private static int ForestDetail(ForestTree tree,double ex,double ey,double ez,int current=-1){
             double dx=tree.X-ex,dy=tree.Y-ey,dz=tree.Z-ez;
             double distance=Math.Sqrt(dx*dx+dy*dy+dz*dz);
-            for(int i=0;i<ForestDetailDistances.Length;i++){if(distance<ForestDetailDistances[i]){return i;}}
-            return ForestDetailDistances.Length;
+            double scale=1.0+DetailJitter*tree.Jitter;
+            if(current<0){
+                for(int i=0;i<ForestDetailDistances.Length;i++){if(distance<ForestDetailDistances[i]*scale){return i;}}
+                return ForestDetailDistances.Length;
+            }
+            int detail=current;
+            while(detail>0&&distance<ForestDetailDistances[detail-1]*scale-DetailHysteresis*0.5){detail--;}
+            while(detail<ForestDetailDistances.Length&&distance>ForestDetailDistances[detail]*scale+DetailHysteresis*0.5){detail++;}
+            return detail;
         }
 
         private void Fail(string reason){
@@ -314,7 +411,7 @@ namespace Omni.Earth{
             double length=Math.Sqrt(ax*ax+az*az);
             if(length<1e-9){ax=1;ay=0;az=0;}else{ax/=length;az/=length;}
             double bx=uy*az-uz*ay,by=uz*ax-ux*az,bz=ux*ay-uy*ax;
-            double reach=this.BuildRange+this.model.TileHalfDiagonal*2;
+            double reach=this.CreateRange+this.lookaheadMeters+this.model.TileHalfDiagonal*2;
             double step=this.model.TileSize*0.5;
             int count=(int)Math.Ceiling(reach/step);
             double scale=1.0/EarthDefinition.RadiusMeters;
@@ -327,10 +424,28 @@ namespace Omni.Earth{
                     this.candidates.Add(EarthGroundScatterModel.KeyAt(px/pl,py/pl,pz/pl));
                 }
             }
+            // 進む向き(速さが 1 m/s 以上のとき)
+            double speed=this.SpeedMetersPerSecond;
+            double dirX=speed>1?this.velocityX/speed:0,dirY=speed>1?this.velocityY/speed:0,dirZ=speed>1?this.velocityZ/speed:0;
             foreach(long key in this.candidates){
                 if(this.tiles.ContainsKey(key)){continue;}
                 double distance=this.TileDistance(key,ux,uy,uz);
-                if(distance<=this.BuildRange){this.wanted.Add((distance,key));}
+                double priority=distance;
+                if(distance>this.CreateRange){
+                    // 範囲の外は、進む向きの区画だけを先読みする(進む向きとの角度の cos が 0.3 より大きく、先読みの距離の内側)
+                    if(this.lookaheadMeters<=0||distance>this.CreateRange+this.lookaheadMeters){continue;}
+                    EarthGroundScatterModel.Center(key,out double cx,out double cy,out double cz);
+                    double ox=cx-this.eyeX,oy=cy-this.eyeY,oz=cz-this.eyeZ;
+                    double offsetLength=Math.Sqrt(ox*ox+oy*oy+oz*oz);
+                    if(!(offsetLength>1e-6)||(ox*dirX+oy*dirY+oz*dirZ)/offsetLength<=0.3){continue;}
+                }else if(this.lookaheadMeters>0){
+                    // 範囲の中も、進む向きの区画を先に作る(距離 − 先読みの距離 × 進む向きとの cos)
+                    EarthGroundScatterModel.Center(key,out double cx,out double cy,out double cz);
+                    double ox=cx-this.eyeX,oy=cy-this.eyeY,oz=cz-this.eyeZ;
+                    double offsetLength=Math.Sqrt(ox*ox+oy*oy+oz*oz);
+                    if(offsetLength>1e-6){priority-=this.lookaheadMeters*Math.Max(0,(ox*dirX+oy*dirY+oz*dirZ)/offsetLength);}
+                }
+                this.wanted.Add((priority,key));
             }
             this.wanted.Sort((a,b)=>a.Distance.CompareTo(b.Distance));
         }
@@ -353,7 +468,7 @@ namespace Omni.Earth{
             var watch=System.Diagnostics.Stopwatch.StartNew();
             EarthGroundScatterModel.Frame frame;
             EarthGroundScatterModel.MeshData data=this.ForestFar
-                ?this.model.BuildImpostorTile(key,this.speciesHeights,this.impostors.Bounds,out frame)
+                ?this.model.BuildImpostorTile(key,this.speciesHeights,this.impostors.Bounds,out frame,Application.isPlaying?Time.timeSinceLevelLoad:-1.0e4f)
                 :this.model.BuildTile(key,out frame);
             string prefix=this.kind.ToString();
             Mesh mesh=data.ToMesh("Earth"+prefix+key);
@@ -402,6 +517,7 @@ namespace Omni.Earth{
                 Quaternion yaw=Quaternion.AngleAxis(tree.Yaw*Mathf.Rad2Deg,Vector3.up);
                 GameObject treeObject=CreateLogicalChild(owner.transform,"Tree",local.x,local.y,local.z,yaw,scale,true);
                 var forestTree=new ForestTree{Owner=treeObject,Kind=kind,Variant=variant,X=tree.X,Y=tree.Y,Z=tree.Z};
+                forestTree.Jitter=TreeJitter(tree.X,tree.Z);
                 forestTree.Detail=ForestDetail(forestTree,ex,ey,ez);
                 forestTree.Filter=treeObject.AddComponent<MeshFilter>();
                 forestTree.Renderer=treeObject.AddComponent<MeshRenderer>();

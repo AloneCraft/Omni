@@ -37,6 +37,16 @@ namespace VirtualizedGeometry{
     }
 
     /// <summary>
+    /// ストアが、payload の頂点配列を持ち主の数で数え、全員が手放したら使い回す(任意)。
+    /// 持ち主は、streaming controller の控え(<see cref="VirtualGeometryPagePayload"/>)と、GPU pool の CPU 側の控え。
+    /// <see cref="Retain"/> / <see cref="Release"/> は持ち主ごとに 1 回ずつ。ストアが知らない配列は無視する。main thread から呼ぶ。
+    /// </summary>
+    public interface IVirtualGeometryVertexRecycler{
+        void Retain(VirtualGeometryPackedVertex[] vertices);
+        void Release(VirtualGeometryPackedVertex[] vertices);
+    }
+
+    /// <summary>
     /// 実GPU転送とstate-machine試験の境界。公開前のpartial slotは描画対象にしない。
     /// slotはpageが使う連続slotの先頭。offsetはそこからの頂点・添字の位置で、pageの全体が連続した範囲に入る。
     /// </summary>
@@ -384,7 +394,7 @@ namespace VirtualizedGeometry{
             }else if(entry.State==VirtualGeometryPageState.Queued||entry.State==VirtualGeometryPageState.Cached||entry.State==VirtualGeometryPageState.Uploading){
                 // 未公開slotはどのdrawも参照しないため、取消時に直ちに返却できる。
                 if(entry.Slot>=0){this.FreeSlots(entry);}
-                if(entry.Payload!=null){this.Statistics.CpuBytes-=entry.Payload.ByteCount;entry.Payload=null;this.payloadPages.Remove(entry.Index);}
+                if(entry.Payload!=null){this.Statistics.CpuBytes-=entry.Payload.ByteCount;this.DropPayload(entry);this.payloadPages.Remove(entry.Index);}
                 entry.State=VirtualGeometryPageState.Cancelled;this.Statistics.Cancellations++;
             }
             this.RefreshStatistics();
@@ -438,7 +448,7 @@ namespace VirtualizedGeometry{
                 if(entry.Slot<0){
                     // 予算の全slotを使っても置けないpageは読めない。CPU予算を超えるpageと同じく失敗として報告する。
                     if(page!=0&&this.pageSlots[page]>this.slotPages.Length-this.rootSlots){
-                        this.Statistics.CpuBytes-=entry.Payload.ByteCount;entry.Payload=null;this.payloadPages.Remove(page);entry.State=VirtualGeometryPageState.Failed;
+                        this.Statistics.CpuBytes-=entry.Payload.ByteCount;this.DropPayload(entry);this.payloadPages.Remove(page);entry.State=VirtualGeometryPageState.Failed;
                         this.Statistics.LastError="Page requires more GPU geometry slots than configured.";continue;
                     }
                     int slot=this.FindFreeSlots(page);
@@ -498,7 +508,7 @@ namespace VirtualizedGeometry{
                     VirtualGeometryPagePayload payload=entry.Task.GetAwaiter().GetResult();
                     var descriptor=this.metadata.Pages[page];
                     if(payload.Words!=null?payload.Words.Length*4!=descriptor.ByteCount:payload.Vertices.Length!=descriptor.VertexCount||payload.Indices.Length!=descriptor.IndexCount){throw new InvalidDataException("Loaded page size differs from metadata.");}
-                    if(entry.CancellationRequested){entry.State=VirtualGeometryPageState.Cancelled;}
+                    if(entry.CancellationRequested){entry.State=VirtualGeometryPageState.Cancelled;this.ReleasePayload(payload);}
                     else{entry.Payload=payload;this.payloadPages.Add(page);this.Statistics.CpuBytes+=payload.ByteCount;entry.State=VirtualGeometryPageState.Cached;}
                     if(!(this.store is VirtualGeometryFilePageStore)){this.Statistics.IoBytes+=payload.ByteCount;}
                 }catch(OperationCanceledException){entry.State=VirtualGeometryPageState.Cancelled;}
@@ -533,6 +543,9 @@ namespace VirtualizedGeometry{
             }
         }
 
+        // controller の控え(entry.Payload)を手放す。頂点配列を数えるストアには、持ち主が 1 人減ったことを伝える(全員が手放すと使い回される)。
+        private void DropPayload(Entry entry){var payload=entry.Payload;entry.Payload=null;this.ReleasePayload(payload);}
+        private void ReleasePayload(VirtualGeometryPagePayload payload){if(payload!=null&&this.store is IVirtualGeometryVertexRecycler recycler){recycler.Release(payload.Vertices);}}
         private void TrimCache(long required){
             while(this.Statistics.CpuBytes+required>this.settings.CpuCacheBudgetBytes){
                 int oldest=-1;
@@ -543,7 +556,7 @@ namespace VirtualizedGeometry{
                     if(oldest<0||entry.LastRequested<this.entries[oldest].LastRequested||(entry.LastRequested==this.entries[oldest].LastRequested&&page<oldest)){oldest=page;}
                 }
                 if(oldest<0){return;}
-                Entry victim=this.entries[oldest];this.Statistics.CpuBytes-=victim.Payload.ByteCount;victim.Payload=null;this.payloadPages.Remove(oldest);if(victim.State==VirtualGeometryPageState.Cached){victim.State=VirtualGeometryPageState.Missing;}
+                Entry victim=this.entries[oldest];this.Statistics.CpuBytes-=victim.Payload.ByteCount;this.DropPayload(victim);this.payloadPages.Remove(oldest);if(victim.State==VirtualGeometryPageState.Cached){victim.State=VirtualGeometryPageState.Missing;}
             }
         }
 
@@ -639,7 +652,7 @@ namespace VirtualizedGeometry{
             if(this.disposed){return;}this.disposed=true;
             for(int page=0;page<this.entries.Length;page++){
                 Entry entry=this.entries[page];
-                if(entry.Payload!=null){this.Statistics.CpuBytes-=entry.Payload.ByteCount;entry.Payload=null;}
+                if(entry.Payload!=null){this.Statistics.CpuBytes-=entry.Payload.ByteCount;this.DropPayload(entry);}
                 if(entry.Task!=null){
                     if(!entry.Task.IsCompleted&&!entry.CancellationRequested){entry.Cancellation.Cancel();this.Statistics.Cancellations++;}
                     long reservation=ReservationBytes(this.metadata.Pages[page]);

@@ -178,6 +178,20 @@ namespace VirtualGeometry.World{
         public int LastDescribeFailedCells{get;private set;}
         /// <summary>直近の draw の選択で、draw にした Cell の数(診断用)。</summary>
         public int LastDrawnCells{get;private set;}
+        private Camera lastGameCamera;
+        /// <summary>
+        /// 最後に収集した Game Camera(Editor の Scene ビューや Preview ではない描画 Camera)の、描いた Cell の数・まだ描けなかった数・選んだ Cell の最も深い階層(選んだ Cell が無ければ -1)。
+        /// <see cref="LastDrawnCells"/> / <see cref="LastNotReadyCells"/> / <see cref="LastSelected"/> は、最後に収集した「どの Camera でも」の値で、Scene ビューが描画すると、その Scene ビューの選択
+        /// (遠くなら根の Cell だけ、または 0)に変わる。「落ち着いたか」の判定のような、Game Camera の状態を知りたい読み取りは、こちらを使う。Game Camera がまだ収集していなければ false。
+        /// </summary>
+        public bool TryGetGameCameraStats(out int drawnCells,out int notReadyCells,out int deepestLevel){
+            drawnCells=0;notReadyCells=0;deepestLevel=-1;
+            Camera camera=this.lastGameCamera;
+            if(camera==null||this.drawSet==null||!this.drawSet.TryGetExisting(camera,out PlanetCellDrawSet.CameraState state)){return false;}
+            drawnCells=state.DrawnCells;notReadyCells=state.NotReadyCells;
+            for(int i=0;i<state.Output.Count;i++){int level=state.Output[i].Level;if(level>deepestLevel){deepestLevel=level;}}
+            return true;
+        }
         /// <summary>直近の選択の診断: 射影の倍率（画面の高さ ÷ 2 tan(視野角 ÷ 2)）と、選んだ Cell の階層ごとの数（"階層:数" をコンマで）。</summary>
         public float LastProjectionScale{get;private set;}
         /// <summary>直近の選択の、階層ごとの数（"階層:数" をコンマで。呼んだ時点の選択結果から数える）。</summary>
@@ -301,6 +315,8 @@ namespace VirtualGeometry.World{
             if(!this.TryPrepareDraw()){return;}
             this.PrepareLodBudget(Time.frameCount,Time.unscaledDeltaTime);
             PlanetCellDrawSet.CameraState state=this.drawSet.GetState(camera);
+            // 同じ視点で再利用して早く戻る場合でも、最後の Game Camera として覚える(Scene ビューや Preview の収集を含めない)。
+            if(camera.cameraType==CameraType.Game){this.lastGameCamera=camera;}
             if(this.drawSet.TryReuse(state,in view,drawables)){return;}
             IPlanetPlacement current=this.placement;
             // 配置の component が無い、破棄された、または無効なら Unity の world 空間に置く。
@@ -328,7 +344,7 @@ namespace VirtualGeometry.World{
             int slotVertexCount=this.Layout.SlotVertexCount;
             IVirtualGeometryDrawable aggregate=null;
             bool indexed=this.TryCollectIndexed(camera,current,in frame,in selectionView,drawables,out aggregate,out used,out notReady,out skipped,out describeTicks,out propertyTicks);
-            if(!indexed&&this.PackedVertexStorageActive){this.drawError="Packed terrain requires a valid indexed batch: "+IndexedTerrainReason;this.drawSet.Finish(state,0,in view,null);this.LastNotReadyCells=this.output.Count;this.LastDrawnCells=0;return;}
+            if(!indexed&&this.PackedVertexStorageActive){this.drawError="Packed terrain requires a valid indexed batch: "+IndexedTerrainReason;this.drawSet.Finish(state,0,in view,null);this.LastNotReadyCells=this.output.Count;this.LastDrawnCells=0;state.NotReadyCells=this.output.Count;state.DrawnCells=0;return;}
             if(!indexed){
             for(int i=0;i<this.output.Count;i++){
                 if(!this.slotByKey.TryGetValue(this.output[i],out int slot)||!this.IsReady(slot)){notReady++;continue;}
@@ -362,7 +378,7 @@ namespace VirtualGeometry.World{
             this.LastPrepareMilliseconds=(float)((prepareEnd-flushEnd)*toMilliseconds);
             this.LastProjectionScale=view.ProjectionScale;
             this.LastSelectFrame=Time.frameCount;
-            this.LastNotReadyCells=notReady;this.LastDescribeFailedCells=describeFailed;
+            this.LastNotReadyCells=notReady;this.LastDescribeFailedCells=describeFailed;state.NotReadyCells=notReady;
             if(this.CollectCameraDiagnostics){
                 this.cameraDiagnostics[camera.name]="selected="+this.output.Count+" drawn="+used+" notReady="+notReady+" skipped="+skipped+" levels="+this.DescribeSelectedLevels()+" altitude="+selectionView.CameraAltitude.ToString("R")+" projection="+view.ProjectionScale.ToString("R")+" cone="+(frame.CullSpace.Planes!=null&&frame.CullSpace.Planes.Length>0&&frame.CullSpace.Planes[0].distance<1e29f)+
                     " budget="+this.selector.MaximumSelectedCells+this.DescribeDrawDiagnostics(camera,indexed)+
@@ -370,7 +386,7 @@ namespace VirtualGeometry.World{
                     " indexed="+(aggregate!=null)+" indexedReason="+this.IndexedTerrainReason+" geomorph="+this.Geomorph+" morphed="+this.LastMorphedCells+" unmorphable="+this.LastUnmorphableCells+
                     " basePixels="+this.TargetPixels.ToString("R")+" effectivePixels="+this.selector.TargetPixels.ToString("R")+" lodMultiplier="+this.LodBudgetMultiplier.ToString("R")+" lodBudget="+this.ActiveLodBudgetMode;
             }
-            this.LastDrawnCells=used;
+            this.LastDrawnCells=used;state.DrawnCells=used;
             this.LastDescribeMilliseconds=(float)(describeTicks*toMilliseconds);
             this.LastPropertiesMilliseconds=(float)(propertyTicks*toMilliseconds);
             if(Time.frameCount%120==0){this.drawSet.Sweep();this.SweepIndexedStates();}

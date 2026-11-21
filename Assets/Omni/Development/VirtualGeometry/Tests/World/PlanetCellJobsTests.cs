@@ -254,6 +254,44 @@ namespace VirtualGeometry.Omni.Tests{
                 Assert.That(source.Prepare(1,1),Is.True);var cancelled=source.ReadAsync(1,new CancellationToken(true));Assert.That(cancelled.IsCanceled,Is.True);
             }
         }
+        /// <summary>面ごとに違う高さの格子(同じ面の中でも点ごとに違う)。借りて返す配列が、前の Cell の値を残したまま次の Cell に使われていないことの確認用。</summary>
+        private sealed class FaceGrid:IPlanetCellHeightSource{
+            public static void Fill(int face,double[] ring){double h=100*(face+1);for(int i=0;i<ring.Length;i++){ring[i]=h+(i%7)*0.5;}}
+            public PlanetCellHeightStatus TryGetRingHeights(in PlanetCellKey key,float priority,double[] ring,double[] shading,out bool hasShading){hasShading=false;Fill(key.Face,ring);return PlanetCellHeightStatus.Ready;}
+        }
+        [Test]public void ReusedRingArraysNeverLeakOneCellsHeightsIntoTheNext(){
+            using(var source=new PlanetMeshGeometrySource(PlanetZeroHeightProvider.Instance,new FaceGrid(),null,new Placement(),2439400,26,key=>1)){
+                source.CpuBuildBackend=PlanetCpuBuildBackend.Jobs;var builder=new PlanetCellMeshBuilder(64);
+                // 6 面を 1 つずつ(前の読み取りが終わってから)読む。2 面目以降は、前の面が返した配列を使い回す。
+                for(int page=0;page<6;page++){
+                    var key=source.KeyFor(page);var frame=source.Frame(in key);
+                    var task=source.ReadAsync(page,CancellationToken.None);var timer=System.Diagnostics.Stopwatch.StartNew();
+                    while(!task.IsCompleted&&timer.Elapsed.TotalSeconds<10){PlanetCellNativeBuild.PumpRetired();Thread.Sleep(1);}
+                    Assert.That(task.IsCompleted&&!task.IsFaulted,Is.True,"page="+page);var actual=task.GetAwaiter().GetResult().Vertices;
+                    var ring=new double[67*67];FaceGrid.Fill(key.Face,ring);var expected=new VirtualGeometryPackedVertex[actual.Length];
+                    float quad=2439400f*(Mathf.PI*0.5f)*Mathf.Pow(2,-key.Level)/64;PlanetCellSelector.FaceRange(in key,out float s,out float t,out float size);
+                    Assert.That(builder.BuildFromHeights(in frame,2439400,ring,Array.Empty<double>(),quad*2,new Vector4(s,t,size,0),expected,0,out _,out _,out _),Is.True);
+                    for(int i=0;i<actual.Length;i++){Assert.That((actual[i].Position-expected[i].Position).magnitude,Is.LessThan(0.05f),"page="+page+" vertex="+i);}
+                }
+            }
+        }
+        /// <summary>プロバイダー経路(格子なし)でも、借りて返す高さの配列が次の Cell へ前の値を持ち込まない(ネイティブ生成 = 通常の CPU 生成と同じ頂点)。</summary>
+        [Test]public void ReusedProviderBuffersNeverLeakOneCellsHeightsIntoTheNext(){
+            IPlanetHeightProvider provider=PlanetNoiseShadingSource.Create(new PlanetAmplifiedHeightProvider(PlanetZeroHeightProvider.Instance,2439400,4000,30,.85,.1,57),8);
+            using(var source=new PlanetMeshGeometrySource(provider,null,null,new Placement(),2439400,26,key=>1)){
+                source.CpuBuildBackend=PlanetCpuBuildBackend.Jobs;var builder=new PlanetCellMeshBuilder(64);
+                for(int page=0;page<6;page++){
+                    var key=source.KeyFor(page);var frame=source.Frame(in key);
+                    var task=source.ReadAsync(page,CancellationToken.None);var timer=System.Diagnostics.Stopwatch.StartNew();
+                    while(!task.IsCompleted&&timer.Elapsed.TotalSeconds<10){PlanetCellNativeBuild.PumpRetired();Thread.Sleep(1);}
+                    Assert.That(task.IsCompleted&&!task.IsFaulted,Is.True,"page="+page);var actual=task.GetAwaiter().GetResult().Vertices;
+                    var expected=new VirtualGeometryPackedVertex[actual.Length];float quad=2439400f*(Mathf.PI*0.5f)*Mathf.Pow(2,-key.Level)/64;PlanetCellSelector.FaceRange(in key,out float s,out float t,out float size);
+                    Assert.That(builder.Build(in frame,2439400,provider,quad,quad*2,new Vector4(s,t,size,0),expected,0,out _,out _,out _),Is.True);
+                    for(int i=0;i<actual.Length;i++){Assert.That((actual[i].Position-expected[i].Position).magnitude,Is.LessThan(0.05f),"page="+page+" vertex="+i);}
+                }
+                Assert.That(source.ProviderReadsRented,Is.EqualTo(6),"プロバイダー経路を通った(貸し出しの試験になっている)");
+            }
+        }
         [Test]public void TaskAdapterDoesNotKeepDisposedNativeWorkPending(){
             using(var source=new PlanetMeshGeometrySource(PlanetZeroHeightProvider.Instance,new ReadyGrid(),null,new Placement(),2439400,26,key=>1)){
                 source.CpuBuildBackend=PlanetCpuBuildBackend.Jobs;Assert.That(source.Prepare(0,1),Is.True);var task=source.ReadAsync(0,CancellationToken.None);source.Dispose();Assert.That(task.IsCanceled||task.IsCompletedSuccessfully,Is.True);PlanetCellNativeBuild.CompleteAll();

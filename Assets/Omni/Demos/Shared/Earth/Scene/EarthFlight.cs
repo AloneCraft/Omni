@@ -29,6 +29,13 @@ namespace Omni.Earth.Demo{
         private bool smoothingEnabled=true;
 #if UNITY_EDITOR
         private int hdrDumpFrames,heightLogFrames;
+        // 旗 scatterlog: 木の区画の作り方の記録(下の ScatterLogFrame)
+        private int scatterLogState,scatterQuietFrames;
+        private double scatterLogStart;
+        private float scatterLogDeadline;
+        private EarthGroundScatter[] scatters;
+        private readonly System.Text.StringBuilder scatterCsv=new System.Text.StringBuilder();
+        private readonly System.Collections.Generic.List<float> frameMilliseconds=new System.Collections.Generic.List<float>();
         private RenderTexture hdrTarget;
 #endif
 
@@ -67,6 +74,7 @@ namespace Omni.Earth.Demo{
         //   stopnan=off    カメラの Stop NaNs を切る(Scene の既定と同じ)
         //   aa=off         カメラのアンチエイリアスを切る
         //   hdrdump        120 フレーム後に HDR の画面を読み、NaN/Inf と大きな値の画素を Temp/EarthHdr.txt に書く
+        //   scatterlog=44  その時刻で止まって始め、木の区画がそろったら実時間で飛び、飛び終わるまでの木の区画の作り方(遅れて作った数・生成時間・速さ)を Temp/EarthScatter.csv と Temp/EarthScatter.txt に書く
         //   smooth=off     飛行の視点の高さを、足元の地面の凸凹に追従させる(ならさない。上下の揺れの比較用)
         //   heightlog      60 フレーム後に、道筋を 0.1 秒ごとにたどり、視点の海面からの高さの揺れを Temp/EarthHeight.csv と Temp/EarthHeight.txt に書く
         // 画面に出る前の明るさ(HDR)を浮動小数点のテクスチャへ描き、NaN/Inf と大きな値の画素の位置を Temp/EarthHdr.txt に書く(光点の元の画素を探す)。
@@ -130,6 +138,62 @@ namespace Omni.Earth.Demo{
             this.Seek(0);
         }
 
+        // 木の区画の作り方の記録。まず止まった姿勢で区画がそろうのを待ち(待ちが 0 の状態が 20 フレーム続くまで)、そろったら実時間で飛ぶ。
+        // 飛んでいる間、1 フレームごとに (飛行の時刻、フレームの時間、近い木・遠い木の「作った数・作った時間・待ち・速さ・遅れて作った数」) を書く。
+        private void ScatterLogFrame(){
+            if(this.scatters==null||this.scatters.Length==0){this.scatters=FindObjectsByType<EarthGroundScatter>(FindObjectsInactive.Exclude);}
+            if(UnityEngine.Time.realtimeSinceStartup>this.scatterLogDeadline){this.FinishScatterLog("timeout");return;}
+            if(this.scatterLogState==1){
+                bool ready=this.scatters.Length>0;
+                foreach(EarthGroundScatter scatter in this.scatters){
+                    if(scatter==null||scatter.Kind==EarthScatterKind.Rocks){continue;}
+                    // 近くの木は、高さが範囲(80 m)より上なら、区画が 0 のままが正しい。遠くの木は 1.5 km より下なら区画がある。
+                    if(scatter.PendingCount>0||!scatter.PrewarmComplete||(scatter.Kind==EarthScatterKind.TreesFar&&scatter.TileCount==0)){ready=false;}
+                }
+                this.scatterQuietFrames=ready?this.scatterQuietFrames+1:0;
+                if(this.scatterQuietFrames<20){return;}
+                foreach(EarthGroundScatter scatter in this.scatters){if(scatter!=null){scatter.ResetMeasurement();}}
+                this.scatterCsv.Clear();this.frameMilliseconds.Clear();
+                this.scatterCsv.Append("flightT,frameMs");
+                foreach(EarthGroundScatter scatter in this.scatters){if(scatter!=null&&scatter.Kind!=EarthScatterKind.Rocks){string k=scatter.Kind.ToString();this.scatterCsv.Append(',').Append(k).Append("Built,").Append(k).Append("BuildMs,").Append(k).Append("Pending,").Append(k).Append("SpeedMps,").Append(k).Append("LateBuilds,").Append(k).Append("WorstLateM");}}
+                this.scatterCsv.Append((char)10);
+                this.Playing=true;this.scatterLogState=2;
+                return;
+            }
+            var inv=System.Globalization.CultureInfo.InvariantCulture;
+            float ms=UnityEngine.Time.unscaledDeltaTime*1000f;
+            this.frameMilliseconds.Add(ms);
+            this.scatterCsv.Append(this.time.ToString("0.000",inv)).Append(',').Append(ms.ToString("0.0",inv));
+            foreach(EarthGroundScatter scatter in this.scatters){
+                if(scatter==null||scatter.Kind==EarthScatterKind.Rocks){continue;}
+                this.scatterCsv.Append(',').Append(scatter.BuiltThisFrame).Append(',').Append(scatter.BuildMillisecondsThisFrame.ToString("0.0",inv)).Append(',').Append(scatter.PendingCount)
+                    .Append(',').Append(scatter.SpeedMetersPerSecond.ToString("0",inv)).Append(',').Append(scatter.LateBuilds).Append(',').Append(scatter.WorstLatenessMeters.ToString("0.0",inv));
+            }
+            this.scatterCsv.Append((char)10);
+            if(!this.Playing){this.FinishScatterLog("done");}
+        }
+
+        private void FinishScatterLog(string reason){
+            var inv=System.Globalization.CultureInfo.InvariantCulture;
+            var text=new System.Text.StringBuilder();
+            text.Append("reason=").Append(reason).Append(" frames=").Append(this.frameMilliseconds.Count).Append((char)10);
+            if(this.frameMilliseconds.Count>0){
+                var sorted=new System.Collections.Generic.List<float>(this.frameMilliseconds);sorted.Sort();
+                float sum=0;foreach(float m in sorted){sum+=m;}
+                text.Append("frameMs mean=").Append((sum/sorted.Count).ToString("0.0",inv)).Append(" p95=").Append(sorted[(int)(sorted.Count*0.95)].ToString("0.0",inv)).Append(" max=").Append(sorted[sorted.Count-1].ToString("0.0",inv)).Append((char)10);
+            }
+            if(this.scatters!=null){
+                foreach(EarthGroundScatter scatter in this.scatters){
+                    if(scatter==null||scatter.Kind==EarthScatterKind.Rocks){continue;}
+                    text.Append(scatter.Kind).Append(" lateBuilds=").Append(scatter.LateBuilds).Append(" worstLatenessM=").Append(scatter.WorstLatenessMeters.ToString("0.0",inv))
+                        .Append(" visibleDistanceM=").Append(scatter.VisibleDistance.ToString("0.0",inv)).Append(" buildRangeM=").Append(scatter.BuildRange.ToString("0.0",inv)).Append((char)10);
+                }
+            }
+            System.IO.File.WriteAllText(System.IO.Path.Combine("Temp","EarthScatter.csv"),this.scatterCsv.ToString());
+            System.IO.File.WriteAllText(System.IO.Path.Combine("Temp","EarthScatter.txt"),text.ToString());
+            this.scatterLogState=0;
+        }
+
         private void ApplyEditorFlags(){
             string path=System.IO.Path.Combine("Temp","EarthPlayFlags.txt");
             if(!System.IO.File.Exists(path)){return;}
@@ -148,6 +212,11 @@ namespace Omni.Earth.Demo{
                             if(aa!=null){aa.SetValue(data,System.Enum.ToObject(aa.PropertyType,0));}
                         }
                     }
+                }
+                else if(flag.StartsWith("scatterlog",StringComparison.Ordinal)){
+                    double start=44;
+                    if(flag.StartsWith("scatterlog=",StringComparison.Ordinal)){double.TryParse(flag.Substring(11),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out start);}
+                    this.scatterLogStart=start;this.Seek(start);this.scatterLogState=1;this.scatterQuietFrames=0;this.scatterLogDeadline=UnityEngine.Time.realtimeSinceStartup+240f;this.scatters=null;
                 }
                 else if(flag=="smooth=off"){this.smoothingEnabled=false;this.smoothGround=null;}
                 else if(flag=="heightlog"){this.heightLogFrames=60;}
@@ -177,6 +246,7 @@ namespace Omni.Earth.Demo{
         private void Update(){
 #if UNITY_EDITOR
             if(this.hdrDumpFrames>0&&--this.hdrDumpFrames==0){this.DumpHdr();}
+            if(this.scatterLogState!=0){this.ScatterLogFrame();}
             if(this.heightLogFrames>0&&--this.heightLogFrames==0){this.HeightLog();return;}
 #endif
             Keyboard keyboard=Keyboard.current;

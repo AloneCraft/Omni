@@ -18,6 +18,9 @@ namespace Omni.Moon{
         /// <summary>地形の供給元から診断値を読みます。nullなら既定値(IsSettledはfalse)です。</summary>
         public static PlanetTerrainDiagnostics Read(global::VirtualGeometry.World.PlanetHeightTerrainSource terrain){
             if(terrain==null){return default;}
+            // Game Camera の値を優先する。全体の値(LastDrawnCells など)は、最後に収集した Camera のもので、Editor の Scene ビューが遠くにあると、その選択に上書きされ、
+            // 実際には落ち着いていても IsSettled が false のままになる。Game Camera がまだ収集していなければ(Edit モードなど)、従来どおり全体の値を使う。
+            if(terrain.TryGetGameCameraStats(out int gameDrawn,out int gameNotReady,out int gameDeepest)){return new PlanetTerrainDiagnostics(System.Math.Max(0,gameDeepest),gameDrawn,gameNotReady,terrain.CellsInFlight);}
             int deepest=0;
             var selected=terrain.LastSelected;
             for(int i=0;i<selected.Count;i++){if(selected[i].Level>deepest){deepest=selected[i].Level;}}

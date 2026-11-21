@@ -39,6 +39,25 @@ namespace Omni.Earth{
             }
         }
 
+        private int prewarmCursor;
+        /// <summary>先に作る処理(<see cref="PrewarmNext"/>)が全部終わったか。</summary>
+        public bool PrewarmComplete=>this.prewarmCursor>=this.entries.Length*Variants*Details.Length;
+
+        /// <summary>
+        /// 使う前に、次の 1 つ(種類の模様か、細部の段のメッシュ)を作る。初めて使うときに作ると、そのフレームが数百 ms 止まって木が遅れて現れる。
+        /// 最初に使う細部の段(いちばん粗い段)から順に、1 フレームに 1 つずつ作る。全部作ったら false。
+        /// </summary>
+        public bool PrewarmNext(){
+            int perDetail=this.entries.Length*Variants;
+            int total=perDetail*Details.Length;
+            if(this.prewarmCursor>=total){return false;}
+            int index=this.prewarmCursor++;
+            int detail=Details.Length-1-index/perDetail;
+            int within=index%perDetail;
+            this.Mesh(within/Variants,within%Variants,detail,out _);
+            return this.prewarmCursor<total;
+        }
+
         public ProceduralTreeSpecies Species(int kind)=>this.entries[kind].Species;
         public float SpeciesHeight(int kind)=>this.entries[kind].Species.height;
 

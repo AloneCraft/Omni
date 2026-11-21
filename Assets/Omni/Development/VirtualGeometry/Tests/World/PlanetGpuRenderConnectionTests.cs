@@ -64,7 +64,7 @@ ENDHLSL
         private static IEnumerator Run(int level){
             if(!SystemInfo.supportsComputeShaders||!SystemInfo.supportsAsyncGPUReadback){Assert.Ignore("GPU terrain record rendering unavailable");}
             var converted=VirtualGeometryShaderSource.Convert(ShaderSource,null,_=>null,true);Assert.That(converted.Error,Is.Null);
-            Shader shader=null;Material material=null;PlanetHeightTerrainSource source=null;GameObject go=null,cameraGo=null,secondCameraGo=null;RenderTexture target=null;Texture2D pixels=null;
+            Shader shader=null;Material material=null;PlanetHeightTerrainSource source=null;GameObject go=null,cameraGo=null,secondCameraGo=null,observerGo=null;RenderTexture target=null,observerTarget=null;Texture2D pixels=null;
             NormalsRequirement normals=null;List<ScriptableRendererFeature> runtimeFeatures=null;
             try{
                 shader=ShaderUtil.CreateShaderAsset(converted.Source,true);Assert.That(ShaderUtil.ShaderHasError(shader),Is.False,string.Join("\n",Array.ConvertAll(ShaderUtil.GetShaderMessages(shader),m=>m.message)));
@@ -87,9 +87,22 @@ ENDHLSL
                     RenderPipeline.SubmitRenderRequest(camera,new RenderPipeline.StandardRequest{destination=target});GL.Flush();
                 }
                 Color32[] Capture(){var previous=RenderTexture.active;try{RenderTexture.active=target;pixels.ReadPixels(new Rect(0,0,128,128),0,0);pixels.Apply();return pixels.GetPixels32();}finally{RenderTexture.active=previous;}}
-                for(int i=0;i<16;i++){Render();yield return null;}
+                // 別の Camera(Editor の Scene ビューなど)が、このテストの Camera の後に描画して、source 全体の「直近の選択」(LastDrawnCells、DeepestSelectedLevel)を
+                // 上書きする状況を、毎回同じ条件で作る。遠くの Camera は、細かい Cell を選ばず根の Cell だけを選ぶ。
+                observerGo=new GameObject("VG distant observer camera");var observer=observerGo.AddComponent<Camera>();observer.CopyFrom(camera);observer.enabled=false;observer.cameraType=CameraType.SceneView;observer.transform.position=new Vector3(0,0,-20000);observer.transform.LookAt(Vector3.zero);
+                observerTarget=new RenderTexture(16,16,24,RenderTextureFormat.ARGB32);observerTarget.Create();
+                void RenderObserver(){RenderPipeline.SubmitRenderRequest(observer,new RenderPipeline.StandardRequest{destination=observerTarget});GL.Flush();}
+                for(int i=0;i<16;i++){Render();RenderObserver();yield return null;}
                 Debug.Log("VG normals requirement: calls="+normals.Calls+" active="+normals.isActive+" sameRenderer="+ReferenceEquals(renderer,camera.GetUniversalAdditionalCameraData().scriptableRenderer)+" retained="+runtimeFeatures.Contains(normals));
-                Assert.That(source.LastDrawnCells,Is.GreaterThan(0));if(level>0){Assert.That(source.DeepestSelectedLevel,Is.GreaterThan(0));}var cpu=Capture();int lit=0;foreach(var p in cpu){if(p.r>200){lit++;}}Assert.That(lit,Is.GreaterThan(100),"background-only parity is not accepted");
+                // source 全体の「直近の選択」(LastDrawnCells、DeepestSelectedLevel)は、最後に収集した Camera の値で、別の Camera(Editor の Scene ビューなど)が描画すると
+                // その Camera の値に変わる(待つ間に Scene ビューが遠くにあると、根の Cell だけ、または 0 になり、以前は最深階層が 0 で失敗した)。
+                // このテスト自身の Camera の選択は、Camera ごとの選択で読む。描かれたことは、すぐ下の画素の確認が保証する。
+                // Game Camera の統計(診断が「落ち着いたか」の判定に使う)は、Scene ビューと同じ種類の観測カメラが描画しても、このテストの Camera の値のまま。
+                Assert.That(source.TryGetGameCameraStats(out int gameDrawn,out int gameNotReady,out int gameDeepest),Is.True);
+                Assert.That(gameDrawn,Is.GreaterThan(0),"Game Camera の描いた Cell");Assert.That(gameNotReady,Is.Zero,"Game Camera に描けない Cell が残らない");
+                if(level>0){Assert.That(gameDeepest,Is.GreaterThan(0),"Game Camera の選択が細かい Cell まで細分された");}
+                var ownSelection=source.SelectedForCamera(camera);int ownDeepest=-1;for(int i=0;i<ownSelection.Count;i++){ownDeepest=Math.Max(ownDeepest,ownSelection[i].Level);}
+                Assert.That(ownSelection.Count,Is.GreaterThan(0),"この Camera の選択");if(level>0){Assert.That(ownDeepest,Is.GreaterThan(0),"この Camera の選択が細かい Cell まで細分された");}var cpu=Capture();int lit=0;foreach(var p in cpu){if(p.r>200){lit++;}}Assert.That(lit,Is.GreaterThan(100),"background-only parity is not accepted");
                 var directory=Path.Combine("TestResults","Geomorph","20261025-135846","normal-gpu-records");Directory.CreateDirectory(directory);File.WriteAllBytes(Path.Combine(directory,"level"+level+"-cpu.png"),pixels.EncodeToPNG());
                 // SceneのPlay開始等で生じる、managed参照が残るUnity-nullを再現する。元Resources assetは破棄しない。
                 foreach(var pair in new[]{("indexedRecordShader","VirtualGeometryTerrainRecords"),("indexedUsageShader","VirtualGeometryTerrainUsage")}){
@@ -158,7 +171,7 @@ ENDHLSL
             }finally{
                 if(go!=null){UnityEngine.Object.DestroyImmediate(go);}AsyncGPUReadback.WaitAllRequests();PlanetGpuTerrainDispatcher.DrainForShutdown();
                 if(normals!=null){runtimeFeatures?.Remove(normals);normals.Dispose();UnityEngine.Object.DestroyImmediate(normals);}
-                if(secondCameraGo!=null){UnityEngine.Object.DestroyImmediate(secondCameraGo);}if(cameraGo!=null){UnityEngine.Object.DestroyImmediate(cameraGo);}if(target!=null){target.Release();UnityEngine.Object.DestroyImmediate(target);}if(pixels!=null){UnityEngine.Object.DestroyImmediate(pixels);}if(material!=null){UnityEngine.Object.DestroyImmediate(material);}if(shader!=null){UnityEngine.Object.DestroyImmediate(shader);}
+                if(observerGo!=null){UnityEngine.Object.DestroyImmediate(observerGo);}if(observerTarget!=null){observerTarget.Release();UnityEngine.Object.DestroyImmediate(observerTarget);}if(secondCameraGo!=null){UnityEngine.Object.DestroyImmediate(secondCameraGo);}if(cameraGo!=null){UnityEngine.Object.DestroyImmediate(cameraGo);}if(target!=null){target.Release();UnityEngine.Object.DestroyImmediate(target);}if(pixels!=null){UnityEngine.Object.DestroyImmediate(pixels);}if(material!=null){UnityEngine.Object.DestroyImmediate(material);}if(shader!=null){UnityEngine.Object.DestroyImmediate(shader);}
             }
         }
     }

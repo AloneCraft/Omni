@@ -6,6 +6,8 @@ namespace VirtualizedGeometry{
     /// <summary>通常meshと同じStreamingControllerで、手続きpageを同じ要求/退避/転送状態機械へ接続する。</summary>
     internal sealed class VirtualGeometryGeometryPool:IVirtualGeometryPageUploader,IVirtualGeometryGeometryResidency,IDisposable{
         private readonly IVirtualGeometryGeometrySource source;
+        /// <summary>頂点配列を持ち主の数で数えるストア(なければ null。配列は使い回されない)。pendingVertices / cpuVertices が持つ間は Retain する。</summary>
+        private readonly IVirtualGeometryVertexRecycler recycler;
         private readonly VirtualGeometryStreamMetadata metadata;
         private readonly VirtualGeometryStreamingController controller;
         private readonly Dictionary<int,int> slots=new Dictionary<int,int>();
@@ -36,7 +38,7 @@ namespace VirtualizedGeometry{
         internal readonly int SourceEpoch;
         public bool Failed=>lifetime.Failed;
         public VirtualGeometryGeometryPool(IVirtualGeometryGeometrySource source,int capacity,long cpuBytes,int concurrency){
-            this.source=source??throw new ArgumentNullException(nameof(source));
+            this.source=source??throw new ArgumentNullException(nameof(source));this.recycler=source as IVirtualGeometryVertexRecycler;
             SourceEpoch=source.Epoch;
             var topology=source.Topology;vertexCount=topology.Vertices.Length;
             if(vertexCount==0||topology.MaterialCount!=1||source.CatalogCapacity<capacity||source.Roots.Count<1){throw new ArgumentException("Invalid procedural topology or catalog.");}
@@ -102,7 +104,11 @@ namespace VirtualizedGeometry{
         public void UploadVertices(int slot,int offset,VirtualGeometryPackedVertex[] payload,int sourceOffset,int count){
             if(Connected!=null){Connected.Upload(slot,offset,payload,sourceOffset,count);}else{vertices.SetData(payload,sourceOffset,slot*vertexCount+offset,count);}
             if(offset+count!=payload.Length){return;}
-            if(Connected!=null){pendingVertices[slot]=payload;}
+            if(Connected!=null){
+                // 同じ配列を同じ slot へ置き直すときは数え直さない。別の配列が前に待っていたら、その持ち主を手放す。
+                pendingVertices.TryGetValue(slot,out var previous);
+                if(!ReferenceEquals(previous,payload)){recycler?.Retain(payload);pendingVertices[slot]=payload;if(previous!=null){recycler?.Release(previous);}}
+            }
             Vector3 allLow=new Vector3(float.MaxValue,float.MaxValue,float.MaxValue),allHigh=-allLow;
             for(int c=0;c<clustersPerMesh;c++){
                 Vector3 low=new Vector3(float.MaxValue,float.MaxValue,float.MaxValue),high=-low;
@@ -116,8 +122,8 @@ namespace VirtualizedGeometry{
         }
         private readonly Dictionary<int,Vector4> pendingBounds=new Dictionary<int,Vector4>();
         public void UploadIndices(int slot,int offset,uint[] indices,int sourceOffset,int count){if(count!=0){throw new InvalidOperationException("The immutable topology owns indices.");}}
-        public void Publish(int page,int slot,int generation){slots[page]=slot;actualBounds[page]=pendingBounds[slot];if(Connected!=null){cpuVertices[page]=pendingVertices[slot];pendingVertices.Remove(slot);Connected.Invalidate(page);}if(source is IVirtualGeometryGeometryBoundsSink sink){sink.SetPublishedBounds(page,pendingBounds[slot]);}}
-        public void Invalidate(int page){slots.Remove(page);actualBounds.Remove(page);cpuVertices.Remove(page);Connected?.Invalidate(page);}
+        public void Publish(int page,int slot,int generation){slots[page]=slot;actualBounds[page]=pendingBounds[slot];if(Connected!=null){cpuVertices.TryGetValue(page,out var previousCpu);cpuVertices[page]=pendingVertices[slot];pendingVertices.Remove(slot);if(previousCpu!=null){recycler?.Release(previousCpu);}Connected.Invalidate(page);}if(source is IVirtualGeometryGeometryBoundsSink sink){sink.SetPublishedBounds(page,pendingBounds[slot]);}}
+        public void Invalidate(int page){slots.Remove(page);actualBounds.Remove(page);if(cpuVertices.Remove(page,out var removedCpu)){recycler?.Release(removedCpu);}Connected?.Invalidate(page);}
         internal VirtualGeometryPackedVertex[] CpuVertices(int page)=>cpuVertices.TryGetValue(page,out var data)?data:null;
         internal long RetainedCpuGeometryBytes{get{long total=0;foreach(var item in cpuVertices.Values){total+=(long)item.Length*32;}return total;}}
         internal long GeometryAllocationBytes=>reservation;
