@@ -220,7 +220,7 @@ strip 後に実際に残っている軸だけを挙げます（`TestResults/Shad
 |---|---|---|
 | M0 | 品質レベルの和による variant の増え方 | Standalone の品質レベルを {PC High} と、keyword に効く設定を変えた品質レベルを足した組で `probe-shader-variants:census` を比べる（PC Low は 2026-10-01 に削除したので、比べる品質レベルは隔離した複製で作る）。設定を変える測定は隔離した複製で行う |
 | M1 | 命令数・レジスタ・`?:` の両側評価・読まれない varying | `ShaderData.Pass.CompileVariant`（外部ツール用出力）で URP Lit、Radial Lit、BRG sidecar を census 上位の keyword で出して比べる。RGA などの外部ツールの取得には利用者の許可が要る |
-| M2 | GPU 時間 | 既存の `Omni_Performance`（開発環境の `Assets/Omni/Development/Scenes/Diagnostics/Omni_Performance.unity`）行列（120 warmup＋1,000 frame、中央値と p95）と EarthToMoon 受入の `e2-warp=0/1` で Radial の有効／無効、URP 原本の Material との差、Depth Priming の Forced／Disabled と穴の数を取る。足りなければ overdraw・頂点・画素の負荷を分けた小さな Scene を `Assets/Omni/Development` に作る |
+| M2 | GPU 時間 | [Omni_Performance](../Assets/Omni/Development/Verification/Fixtures/Performance/Omni_Performance.unity) の行列（120 warmup＋1,000 frame、中央値と p95）と EarthToMoon 受入の `e2-warp=0/1` で Radial の有効／無効、URP 原本の Material との差、Depth Priming の Forced／Disabled と穴の数を取る。足りなければ overdraw・頂点・画素の負荷を分けた小さな Scene を `Assets/Omni/Development` に作る |
 | M3 | 品質レベルの実行時切替 | 別の URP 資産の品質レベルへ `QualitySettings.SetQualityLevel` で切り替えた後（パイプラインの再生成）も、camera packet と BRG が古い状態を残さないことの回帰テスト |
 
 判断規則（初期値。計測後に Fact として書き直す）:

@@ -131,6 +131,10 @@ InitTestScene*.unity*
 /[Aa]ssets/Radial.meta
 # Omni Managerで選んだ描画方式（対数モード）。開発リポジトリのSceneは標準状態で保存するため追跡しない。
 /ProjectSettings/Omni/RenderingMode.json
+/ProjectSettings/Omni/UrpProfileActivation~/
+/ProjectSettings/Omni/UrpProfileCandidates~/
+/Assets/OmniActiveShaderConverter/
+/Assets/OmniActiveShaderConverter.meta
 
 # Machine-local AI tooling config written by unity-mcp / Unity AI Assistant (absolute relay paths)
 /.codex/
@@ -199,6 +203,7 @@ __pycache__/
 /ExploratoryDebugging/
 /Tools/*
 !/Tools/Invoke-OmniAcceptance.ps1
+!/Tools/Restore-OmniUrpProfileFiles.ps1
 !/Tools/Build-MoonWindowsPlayer.ps1
 !/Tools/Prepare-RadialDepthFixture.py
 # 観測の結果（Passed/Failed/Unavailable）を読む共通部品と、それを使う自動化の入口（Docs/Verification.md の観測の節）

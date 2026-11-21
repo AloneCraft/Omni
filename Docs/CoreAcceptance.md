@@ -44,6 +44,8 @@ Omni のチェックアウトを Unity で開かず、同梱の `Tools/Invoke-Om
 2. 同じ配布候補の SHA-256 を固定し、各環境に専用のクリーンプロジェクトと Run ID を用意する。`UnityUpgrade` の Preflight 後に実行し、版別アセンブリのコンパイル境界、実際に選択された変換器と依存の実体を確認してから、下記の工程を順に進める。正式受入は `-Full` で実行し、先行確認や `-StopAfter` で止めた結果は実行した工程の証跡として使う。
 3. 各 Run の `report.json` をもとに、公開前にリリースノートの対応表を更新する。行は Editor 完全版と URP 版の組み合わせごととし、変換器 ID、確認日、Run ID と候補 SHA-256、試験範囲、判定（受入合格・一部検証・失敗・未試験）を記載する。Editor と各 Player 対象の実施状況を分け、未実行・判定不能・対象外は理由とともに示す。同じ Unity 系列、URP の表示版、変換器フォルダー名から別パッチの合格を推定しない。対応表にない環境は認定対象外と案内する。
 
+Unity Editor または URP の更新時は、パッチ更新も含め、比較シーンのデカール登録に関する公式修正情報を確認する。同じ不具合の修正が公表されたときも、[デカール登録の回避策を外す条件](CurrentWork.md#デカール登録の回避策を外す条件)に従って見直す。
+
 公開項目と認定条件は [版別変換器の設計](Plans/VersionedConverterIsolation.md#リリース時の検証状況の公開)を参照する。
 
 ## 外部入力と起動
@@ -74,7 +76,7 @@ $sha = (Get-FileHash -Algorithm SHA256 F:\OmniDistribution\Omni-0.1.0.tgz).Hash
 - **数値判定と現象分類を併記する。** 数値による合否と、現象の分類およびその根拠を同じ結果に記録する。現象分類を正式な合格条件に反映する場合は変更点を明示し、判定規則と実装をそろえる。
 
 1. **環境**。Unity の起動ログから完全版と revision、Editor から解決済み URP の版・パス・由来を記録する。OmniRelease では、選択された URP ルールがプロファイルの指定と一致し、判定が `InRange` の場合だけ後続へ進む。UnityUpgrade では変換器の asmdef 制約とロードされたアセンブリを照合する。現行の単一共有変換器はこのコンパイル境界を満たさず、この段階で止まる。ゼロ・複数・未対応時の案内を実機で検証できる製品側の公開導線も未整備であり、判定不能のまま後続を許可しない。
-2. **代表シェーダーと復元**。Terrain Lit、SpeedTree 7 のメッシュ・ビルボード、SpeedTree 8、BakedLit、粒子3種、SSAO／GTAO を候補 Core で生成する。URP 用 SubShader を明示して全 Pass の頂点・フラグメントをコンパイルし、SSAO と GTAO はキーワードを分けて確認する。パス名・段階・キーワード・診断を残し、元 Material と Shader の参照が復元されることを調べる。
+2. **代表シェーダーと復元**。Terrain Lit、SpeedTree 7 のメッシュ・ビルボード、SpeedTree 8、BakedLit、粒子3種、SSAO／GTAO を候補 Core で生成する。URP 用 SubShader を明示して全 Pass の頂点・フラグメントをコンパイルし、SSAO と GTAO はキーワードを分けて確認する。Face Plane は D3D12 で対象 SubShader が実際に選ばれたこととパスの順序を照合し、その全 Pass を Unity の通常描画経路で同期コンパイルする。パス名・段階・キーワード・診断を残し、元 Material と Shader の参照が復元されることを調べる。
 3. **小規模描画**。URP Lit の専用シーンで霧と太陽影を有効にし、標準近距離・Omni 近距離・100m・共通論理座標 `1e21` を撮影する。標準100mも比較用に撮影する。対象あり・非表示の対照画像で RGB の最大チャンネル差が16を超える画素を数え、対象が描かれたことを先に確かめる。標準と Omni のそれぞれで、近距離では太陽影を切った画像、100mでは霧を切った画像を撮り、各対照で同じ指標の画素が16を超えて変わることを確かめる。標準と Omni の対応比較および Omni 近距離と巨大座標では、同じ指標の画素が0を合格条件とする。この専用試験は実サンプルの Terrain、LOD、ビルボード描画を代替しない。
 4. **サンプル**。明示 `-Samples` はその集合のみを確認する。`-Full` を付けた新しい Run ID で全変換対象を走らせる。標準・導入後・変換・再変換・標準復元・再適用を確認し、既存の版別ランナーの工程を使う。Grass の変換以降は一つの Editor セッションで Manager と共通の切り替え処理を呼び、Grass 生成後の再コンパイルをまたいで４工程を確認する。ほかのサンプルは各工程を別々の Editor 起動で確認する。画像は全サンプルで標準との一致を判定する（`sample_visual.py`、閾値は `visual-policy.json`）。導入後（標準）の画像を基準に、変換・再変換・再適用・標準復元の画像でRGBの最大チャンネル差が16を超える画素が0.1%以下なら一致とする。標準の2回の起動（標準・導入後）で画像が食い違う場面、背景だけの場面、撮影できるCameraが無い場面は判定不能とし、合格に数えない。判定不能は `visual-policy.json` の `agreements` に理由・合意者・日付を記録した場合だけ許す。不一致を合意で合格に変えることはできない。fixture専用の判定（outlineの水色画素）がある場合は両方の合格を要する。各サンプルの結果は `visual-parity.json`、サンプルごとの試行の履歴は Run 直下の `sample-attempts.json` に追記する。代表の工程（環境・代表シェーダー・小規模描画）の試行も、代表サンプルの名前で同じファイルに追記する。`report.json` の工程は再開で上書きされるが、この履歴は消えない。Pillowは不要。復元後はシーン別の Material・Shader・Queue・keyword の観測を導入直後と比較し、差があれば停止する。永続 ID を持つ Renderer の素材スロットと Terrain の materialTemplate も、導入直後と復元後で照合する。永続 ID を取得できない参照は件数を記録する。Omni が Terrain の植生を一部だけ準備した警告（`[Omni] Terrain vegetation was partially prepared`）はエラーとして扱う。Grass は各工程の設定・Material・Shader の GUID を記録し、復元と再適用まで揃わなければ合格にしない。この記録は Grass の実描画や Player 動作の証明には代用しない。
 5. **Player**。`-Full` の全サンプル工程に合格してから、保存済みの変換状態とハッシュが一致する専用コピーで Player をビルドして起動する。既存の Player ハーネスの完了結果、カメラ、画像、エラーを確認する。サンプル工程の開始時に退避した元の `EditorBuildSettings.asset`（SHA-256 付き）を専用コピーへ戻し、有効かつ受入対象の Scene を元の起動順で先に並べる。続けて元の Build Settings にない受入対象の Scene も `Assets/` から追加する。正式判定では Build の Scene 一覧と Player がロードした各 Scene を、固定した対象表および実行結果と照合する。Editor の標準撮影で Game Camera が無かった Scene（Loader 等）だけは、Player でも読込とエラー0を確認し、画像を求めない。Omni の Build 準備 API が見つからない場合はビルドせずに失敗とする。
@@ -93,7 +95,7 @@ Grass は、固定した Core の同梱台帳について、全行の必須項�
 
 制御部分は Unity を起動せずに `python -B Tools/SampleProjectAcceptance/test_accept.py` と `test_visual.py` で確認できる。実行ログがない組合せや Pass は未検証として記録する。
 
-開始前に、この Windows ユーザーの Omni の EditorPrefs を確認する。Unity が保存する Omni Manager と Menu Inventory のウィンドウ配置の各5項目（`x`、`y`、`w`、`h`、`z`）は判定と入力指紋から除外する（位置と大きさだけで、受入の動作に影響しない）。それ以外の Omni の設定は、言語の自動設定（`Omni.L10n.Locale_*` が空）のみ許可し、入力指紋に Python の版と共に含める。
+開始前に、この Windows ユーザーの Omni の EditorPrefs を確認する。Unity が保存する Omni Manager、Menu Inventory、Light Probe Space Validation のウィンドウ配置の各5項目（`x`、`y`、`w`、`h`、`z`）は判定と入力指紋から除外する（受入の動作に影響しない）。プロジェクトのローカル描画報告を再開するときだけ使用する照合キーも除外する。それ以外の Omni の設定は、言語の自動設定（`Omni.L10n.Locale_*` が空）のみ許可し、入力指紋に Python の版と共に含める。
 
 ## 候補の受取証とリリース判定
 
@@ -132,7 +134,6 @@ R7 の記入例では、実測を確認した項目だけに `Passed` を設定�
 制御試験は `test_verdict.py`。CI（`.github/workflows/release.yml`）は Core を作らず、タグなどの検査だけを行う。Release は、判定が releasable になった後に手元で `Packaging/publish_accepted_release.py` が作る（手順は `Packaging/README.md` の「リリースの手順」）。
 
 実行中の Run の進み具合は `python -B Tools/SampleProjectAcceptance/progress.py <results>/<RunId>` で出す（BGO の照会はしない）。合格・失敗・判定不能・実行中・未実行の件数、画像判定の内訳、この Run のサンプル1件あたりの中央値から求めた残り時間を表示する。Player は、その Run で1件終わるまで未計測と表示する。
-
 ## 受理した描画報告の回帰登録
 
 開発者が内容と再配布の可否を確認した後、独立再現済みの報告を次のコマンドで登録できます。同じ ID の上書きはエラーになります。

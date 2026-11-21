@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Omni のリリース手順と対応環境</title>
+<style>
+:root { color-scheme: light; --ink: #142f40; --accent: #006c64; --line: #cbdcd9; }
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); background: #f6f9f8; font: 1rem/1.85 "Source Sans 3","Yu Gothic UI",Meiryo,sans-serif; overflow-wrap: anywhere; }
+header { color: white; background: #143443; border-bottom: .45rem solid #62d5b6; }
+.wrap, main { max-width: 66rem; padding: 0 clamp(1.1rem,5vw,4rem); margin: auto; }
+header .wrap { padding-block: 2.6rem; }
+h1,h2,h3 { line-height: 1.45; }
+h1 { font-size: clamp(2rem,5vw,3.1rem); margin: .4rem 0 .7rem; }
+header p { max-width: 46rem; margin: 0; }
+nav { display: flex; flex-wrap: wrap; gap: .4rem 1.4rem; padding: 1rem 0; border-bottom: 1px solid var(--line); }
+a { color: var(--accent); text-underline-offset: .2em; }
+a:focus-visible,summary:focus-visible { outline: 3px solid #bf6200; outline-offset: 3px; }
+section { margin: 2.6rem 0; }
+h2 { font-size: clamp(1.4rem,3vw,1.9rem); margin: 0 0 .8rem; }
+h3 { font-size: 1.08rem; margin: 1.3rem 0 .25rem; }
+p { margin: .4rem 0 1rem; }
+.note,details { padding: .85rem 1.15rem; border: 1px solid var(--line); background: white; }
+.note { border-left: .3rem solid var(--accent); }
+.steps { padding-left: 1.85rem; }
+.steps li { padding: 0 0 .85rem .35rem; }
+.steps li::marker { color: var(--accent); font-weight: bold; }
+.steps strong { display: block; }
+code,pre { font-family: "IBM Plex Mono",Consolas,monospace; font-size: .94em; }
+pre { padding: 1rem; background: #183746; color: #effbf7; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: .35rem; line-height: 1.65; }
+table { width: 100%; border-collapse: collapse; background: white; }
+th,td { padding: .65rem .8rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+thead { background: #dceee9; }
+summary { cursor: pointer; color: var(--accent); font-weight: bold; }
+footer { padding-block: 1.5rem 3rem; border-top: 1px solid var(--line); }
+@media(max-width:38rem) { th,td { padding: .5rem .35rem; } }
+@media print { body { background: white; } nav { display: none; } h2,h3 { break-after: avoid; } tr,li { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<header><div class="wrap"><p>Omni 開発ガイド</p>
+<h1>リリース手順と対応環境</h1>
+<p>Omni を使うときは、自分の Unity と URP の組を確認します。Omni を配るときは、新しい組で描画と復元を確かめ、合格するたびに対応環境を増やします。</p></div></header>
+<main>
+<nav aria-label="目次"><a href="#support">保証の読み方</a><a href="#procedure">新版を試す手順</a><a href="#files">配るもの</a><a href="#example">中間版を足す例</a><a href="#publish">GitHub で公開する</a></nav>
+<section id="support"><h2>自分の環境が保証されているか</h2>
+<p>URP は Unity の描画を担当するパッケージです。Unity の完全な版はエディターの「About Unity」、URP の版は Package Manager の「Universal RP」で確認できます。使いたい Omni の <a href="https://github.com/AloneCraft/Omni/releases">GitHub Releases</a> を開き、そのリリースの保証表で両方が同じ行にあるかを確認してください。</p>
+<div class="note"><strong>保証は、配布した Omni の版ごとに決まります。</strong> 表の各行には「Omni 版・Unity 完全版・URP 版・確認した機能と制限」を載せます。一致する行が見つからない環境は未確認です。近い版での合格を当てはめません。</div>
+<p>たとえば <code>6000.6.8f1-URP17.6.0</code> は、Unity と URP を組にした保存名です。このガイドを作成した時点で、開発ツリーのこの組は同梱候補で、<a href="../Assets/Omni/Core/VersionedUrp~/Compatibility/6000.6.8f1-URP17.6.0.json">対応記録</a>の描画検証欄は空です。フォルダができた段階では保証表への掲載を保留します。</p></section>
+<section id="procedure"><h2>未検証の Unity を開いたら</h2>
+<ol class="steps">
+<li><strong>試す環境を記録する。</strong>検証用のプロジェクトをその Unity で開きます。開発者は対象にする版を選び、ツールで起動した Editor の完全版・revision（同じ版を識別する番号）と、実際に読み込んだ URP・描画の共通部品・Shader Graph の版と中身を記録します。</li>
+<li><strong>その組の変換器と URP シェーダーを用意する。</strong>変換器は、シェーダーを Omni の描画方式に合わせる道具です。候補生成ツールで、変換器と変換済みの標準 URP シェーダーを一組用意します。開発者は前の組との違いを確認し、必要なら新しい版用の処理を追加します。</li>
+<li><strong>実際に配る Core を固める。</strong>候補と対応記録を Core に入れ、署名付きパッケージを書き出します。SHA-256（ファイルの中身から計算する照合値）を記録し、以下の試験と公開に同じファイルを使います。</li>
+<li><strong>新しい組で受入テストをする。</strong>受入テストは「この状態で利用者に渡せるか」を確かめる試験です。新しい Unity には <code>UnityUpgrade</code> を使います。環境と変換器の選択、代表シェーダーの変換と復元、小さいシーンの描画、全対象サンプルとビルドしたゲームの順に確認します。候補がゼロ件・複数件のときに選択が止まり、利用者に理由が伝わることも確かめます。</li>
+<li><strong>合格した組を一行追加する。</strong>開発者が結果、画像、エラー・警告、対象外の機能を確認します。正式受入が合格した組だけを、その配布版の保証表に追加します。失敗・途中停止・未実行なら候補のままです。修正によって配布ファイルの中身が変わった場合は、新しい候補として受入を行います。</li>
+</ol>
+<p>次の未検証版が来たら同じ手順を繰り返します。合格した環境ごとに、保証表の行、利用できる変換器、同梱 URP シェーダーの対応先が増えます。同じ中身は、複数の組で共有できます。Omni 自体の新版を既に確認した環境で試す場合は <code>OmniRelease</code> を使います。</p>
+<details><summary>開発者用の実行入口と記録</summary><p><code>Tools/Invoke-OmniAcceptance.ps1</code> の <code>-Profile</code> で試験を選びます。候補の SHA-256、環境設定、Run ID（試験一回分の識別名）を指定し、正式受入は全工程を対象にします。保証表の元になる記録には、各行の revision、依存ファイルの照合値、候補の SHA-256、Run ID と結果を残します。引数と合格条件は<a href="CoreAcceptance.md">配布 Core の受入手順</a>にあります。</p></details>
+</section>
+<section id="files"><h2>配るものと、開発用に残すもの</h2>
+<table><thead><tr><th scope="col">誰が使うか</th><th scope="col">どこに何を置くか</th></tr></thead><tbody>
+<tr><th scope="row">利用者</th><td>Core を導入し、Omni Manager、説明書の <code>Documentation/</code>、確認シーンの <code>Verification/</code> を使います。Quick Start とデモは必要な人が別途入れます。</td></tr>
+<tr><th scope="row">Omni Manager</th><td>Core の <code>VersionedUrp~/</code> から選んだ組を読みます。有効な変換器は <code>Assets/OmniActiveShaderConverter/Editor/</code> に一組、シェーダーは <code>Assets/Radial/</code> に展開します。</td></tr>
+<tr><th scope="row">Omni 開発者</th><td><code>Assets/Omni/Development/</code> で候補を作り、<code>Tools/</code> で検証し、<code>Packaging/</code> で配布物を準備します。試験の詳細は <code>TestResults/</code> に、公開候補と受取証は <code>Distribution/</code> に保管します。</td></tr>
+</tbody></table>
+<h3>変換器と一緒に Core へ入れるもの</h3>
+<pre>VersionedUrp~/
+├─ Converter/組のID/     その環境で使う変換器
+├─ Shaders/URP/組のID/   変換済みシェーダーと .meta
+├─ Compatibility/       どの環境でどの組を使うかの記録
+└─ Notices/             元の素材のライセンスと第三者の表示</pre>
+<p>ここでいう「同梱 URP」は、Omni 用に用意した標準 URP シェーダーとその関連ファイルを指します。プロジェクトで使う URP パッケージ自体は Package Manager が管理します。</p></section>
+<section id="example"><h2>6.0.0 と 6.6.0 の間に 6.3.0 を足す例</h2>
+<p>ここでは版を短く書いています。最初に 6.0.0 を丸ごと保存し、次に 6.6.0 で変わったファイルだけを保存して公開したとします。その後、6.3.0 と 6.6.1 も検証できたら、次の配布物ではこう並べます。</p>
+<pre>6.0.0   最初の一式を保存
+6.3.0   新規。6.0.0 から変わる分を保存
+6.6.0   以前の完成品を、6.3.0 からの差分で表す
+6.6.1   新規。6.6.0 から変わる分を保存</pre>
+<p>たとえば、影を描くファイルが 6.3.0 と 6.6.0 で同じなら、次の配布物では 6.3.0 に一つ置けば足ります。6.6.0 側の重複コピーを外しても、6.6.0 を選ぶと同じ影のファイルが展開されます。逆に、6.3.0 だけが使うファイルには、6.6.0 の削除一覧に名前を載せます。これで以前の 6.6.0 に余分なファイルが混ざりません。</p>
+<p><strong>URP を追加するときも同じです。</strong> 同じ Unity で別の URP が合格した場合も、新しい組を一つ登録します。変換器とシェーダーの差分は別々に計算します。URP の表示版が同じでも中身が変わったら再検証し、既存の記録と名前が衝突する場合は別々に識別できるようにしてから登録します。</p>
+<div class="note"><strong>中間版を挟むときの合格条件</strong><br>既存の各組を展開し直し、変換器とシェーダーの照合値が組み替え前と一致することを確認します。.meta に記録された Unity の参照先も維持し、何も有効化していない新規プロジェクトでも必要なシェーダーが読み込めることを確かめます。公開済みのパッケージは保存し、この整理は次のリリースに入れます。</div>
+<p>候補生成、差分の読み込み・照合、受入の実行には既存ツールがあります。「中間版の挿入から、影響する全組の展開比較まで」を一度に行う操作は今後の自動化対象です。</p></section>
+<section id="publish"><h2>GitHub Releases で公開する</h2>
+<ol class="steps"><li><strong>合格した配布物を確定する。</strong>正式受入の結果と署名済み Core を照合し、リリース判定が <code>releasable</code>（公開可）になったことを確認します。</li>
+<li><strong>公開する版にタグを付ける。</strong>変更履歴に今回の版を記載します。合格品と同じ Core の元ファイルを持つコミットにタグを付け、GitHub 上の自動検査を確認します。</li>
+<li><strong>下書きで内容を確認してから公開する。</strong><code>Packaging/publish_accepted_release.py</code> をまず試運転し、次に <code>--create-draft</code> で下書きを作ります。開発者は対象の版、保証表と制限、Core・Samples・Demo・照合値一覧を確認します。確認後、<code>--publish</code> で公開します。</li></ol>
+</section>
+<footer><strong>開発者用の詳しい手順</strong><br><a href="../Packaging/README.md">署名から GitHub 公開まで</a> ／ <a href="CoreAcceptance.md">正式受入の実行方法</a> ／ <a href="../Packaging/packages.json">配布対象のファイル一覧</a></footer>
+</main></body></html>

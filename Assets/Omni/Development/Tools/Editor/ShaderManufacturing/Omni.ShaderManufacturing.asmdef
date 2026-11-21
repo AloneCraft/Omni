@@ -4,6 +4,7 @@
     "references": [
         "Omni.Manager",
         "Omni.Converter",
+        "Omni.VersionedConversion",
         "Omni.BatchRendering.Runtime",
         "Omni.Editor",
         "Radial.Runtime",

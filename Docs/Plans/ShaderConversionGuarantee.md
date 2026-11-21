@@ -27,9 +27,9 @@ URP 標準 Shader の Radial 版を「変換済みの写し（カタログ）」
   - `Assets/Scenes` 87、`Assets/Omni/Core/Verification` 29、`Assets/Omni/Development` 25、`Assets/Omni/Demos` 17
   - `Assets/Settings/UniversalRenderPipelineGlobalSettings.asset` 1（SSAO）
 - 比較の根拠となる Scene:
-  - 手書き Shader: `Functions/Shaders/Modules`
-  - URP 同梱の Graph 5本: `Functions/Shaders/Graphs`（近い群のみ）
-  - VFX の出力: `Functions/Vfx/Modules`
+  - 手書き Shader: `Fixtures/Shaders/StandardModules`
+  - URP 同梱の Graph 5本: `Fixtures/Shaders/Graphs`（近い群のみ）
+  - VFX の出力: `Fixtures/Vfx/Modules`
   - TMP にはありません。
 
 ## 決定（2026-10-04）

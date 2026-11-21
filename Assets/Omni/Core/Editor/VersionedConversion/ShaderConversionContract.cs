@@ -1,7 +1,18 @@
 using System.Collections.Generic;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Omni.Manager")]
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Omni.Converter")]
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Omni.ShaderManufacturing")]
+
 namespace Omni.VersionedConversion
 {
+    /// <summary>Shader Graphの本体と、Graphが参照する関数を同じ版で変換します。</summary>
+    public interface IVersionedShaderGraphConverter
+    {
+        byte[] ConvertGraph(byte[] source, string destination, string category);
+        void WriteGraphFunctions(byte[] source);
+    }
+
     /// <summary>版別変換器がシェーダーの論理パスを読み取る境界です。</summary>
     public interface IShaderSourceAccess
     {

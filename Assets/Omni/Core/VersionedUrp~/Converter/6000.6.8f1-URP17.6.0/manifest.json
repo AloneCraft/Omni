@@ -1,0 +1,284 @@
+{
+  "schemaVersion": 1,
+  "profileId": "6000.6.8f1-URP17.6.0",
+  "kind": "converter",
+  "mode": "full",
+  "parent": "",
+  "parentResolvedHash": "",
+  "overrides": [
+    {
+      "path": "Graph/OmniShaderGraphInjector.DecalFragment.cs",
+      "hash": "db1c1b0900f38a0af71002b70eaa257c4208592d7407786e22822b1bf1ecc537"
+    },
+    {
+      "path": "Graph/OmniShaderGraphInjector.DecalFragment.cs.meta",
+      "hash": "7ae9f61c390606757cc000c6615f4d05ab9dfecfdb8db55555dc26d23481dea9"
+    },
+    {
+      "path": "Graph/OmniShaderGraphInjector.FullscreenFunctions.cs",
+      "hash": "04395d0b97ae20641617fe8a86c88fcf061e1d20836aa261135c897eac378d99"
+    },
+    {
+      "path": "Graph/OmniShaderGraphInjector.FullscreenFunctions.cs.meta",
+      "hash": "9c5712a3f18d9f578e98d082671844115a43c0e8fff169b0dd031c179e269a9e"
+    },
+    {
+      "path": "Graph/OmniShaderGraphInjector.cs",
+      "hash": "e94c8d86f7cbc52977662aa62bfdeb3c7c7b2e925738dcb97660725fb7f02ebf"
+    },
+    {
+      "path": "Graph/OmniShaderGraphInjector.cs.meta",
+      "hash": "8ad2444422df8ad5498677c49fa00785a73b4f55b90a03171b3f5f04ccec0af9"
+    },
+    {
+      "path": "Graph/OmniShaderGraphLegacyUpgrader.cs",
+      "hash": "a906e5f7c885253bbc3a38ee16e74d6a370a83c3027b751de471c3c9c4207570"
+    },
+    {
+      "path": "Graph/OmniShaderGraphLegacyUpgrader.cs.meta",
+      "hash": "bf717e47845dc59066f3cff3123acdf0ec3cade0a0e526fb7d2de0c283a55a9d"
+    },
+    {
+      "path": "Graph/OmniShaderGraphViewDirection.cs",
+      "hash": "1a23cffdb70611a93b4e560d4677950106d97c2ab2d6ee0340fbffc6f7da8004"
+    },
+    {
+      "path": "Graph/OmniShaderGraphViewDirection.cs.meta",
+      "hash": "0957f1bb3628df1e18fca094f9b4b6b800e11e2758bc7b94a5fb97e500eda6ea"
+    },
+    {
+      "path": "Hlsl/HlslDirectiveScanner.cs",
+      "hash": "19e6ee00136de68158912a5f98f635ec8c5de5df5936f5f6c86b8a5586d10c88"
+    },
+    {
+      "path": "Hlsl/HlslDirectiveScanner.cs.meta",
+      "hash": "18ec49583180c42f0971a7c231505daeed14b68bcb2c6ad6cfa91c8617b82a53"
+    },
+    {
+      "path": "Hlsl/HlslForwardFamilyRewrite.cs",
+      "hash": "2ccc37b6541e520a878d64eeab3e5f77eedc1a02636de8714e66359d507f8d76"
+    },
+    {
+      "path": "Hlsl/HlslForwardFamilyRewrite.cs.meta",
+      "hash": "bc26a2032b07532b6203fd845ed7270e118214ce3be0e84b27341b36b79e6f18"
+    },
+    {
+      "path": "Hlsl/HlslIncludeGraph.cs",
+      "hash": "813178dda87a579a29cd3700821e7c1669d71fe0409c5b020ff8a58d1fcf68d9"
+    },
+    {
+      "path": "Hlsl/HlslIncludeGraph.cs.meta",
+      "hash": "417c8303655ef5191deeb0f3bf375e88486548155de2893dc7cf63ce3ac96160"
+    },
+    {
+      "path": "Hlsl/HlslIncludeResolver.cs",
+      "hash": "0621f3c0fefe90b9e93505418cbb066780455bc67a8f34ce48f1a8f22c5e3e30"
+    },
+    {
+      "path": "Hlsl/HlslIncludeResolver.cs.meta",
+      "hash": "02a1412df9dae88a8c1271a47295dbc50a04e22806a319b3f4fefb0567363ffd"
+    },
+    {
+      "path": "Hlsl/HlslIslandParser.cs",
+      "hash": "14d796ed6806f9bddf32ddc37c9d2f458b4497d85e4fc8b07df9e439b0e37673"
+    },
+    {
+      "path": "Hlsl/HlslIslandParser.cs.meta",
+      "hash": "c78f93de29385daca872b7092f7180c69fab23c89a8517e8dfbf091412ee3a28"
+    },
+    {
+      "path": "Hlsl/HlslLexer.cs",
+      "hash": "4d5a10775e159e99e0083386018512669d0140d065257113c56b2c3317d9a97d"
+    },
+    {
+      "path": "Hlsl/HlslLexer.cs.meta",
+      "hash": "c2f789d733405c66e39185aeed2381371c200bbb0d776f9994505f9e6b1eb027"
+    },
+    {
+      "path": "Hlsl/HlslParticleFamilyRewrite.cs",
+      "hash": "a5c3db3d136585b8650f6462b8673d628974093b41492a332087cb9296043947"
+    },
+    {
+      "path": "Hlsl/HlslParticleFamilyRewrite.cs.meta",
+      "hash": "2739343e8e6773701057bddbb6fa79e2ae63d0bc7316f1a42bf4df110492a616"
+    },
+    {
+      "path": "Hlsl/HlslRadialDepthRewrite.cs",
+      "hash": "548c226fcd4428e587484e916410503ba27280f95cd112c08836e4938ca67a3c"
+    },
+    {
+      "path": "Hlsl/HlslRadialDepthRewrite.cs.meta",
+      "hash": "32fa4899a95868057f98676a50ef647b6586086de037b6d7c312ed6b73950e04"
+    },
+    {
+      "path": "Hlsl/HlslRadialFacePlaneRewrite.cs",
+      "hash": "4f3a364e4cc28a8ab94a377c15cdec1fdbb69b83c97cba847626d81401361ec3"
+    },
+    {
+      "path": "Hlsl/HlslRadialFacePlaneRewrite.cs.meta",
+      "hash": "dd7a453d22f6a1d5fc73704391c7aa774b8a211f62fb6170553dde370ef74e2f"
+    },
+    {
+      "path": "Hlsl/HlslRadialSurfaceNormalRewrite.cs",
+      "hash": "618efb3440ca25de9dfa043cb7292c1a46aae809c186a55e4d9cc6366644b926"
+    },
+    {
+      "path": "Hlsl/HlslRadialSurfaceNormalRewrite.cs.meta",
+      "hash": "3a5d710abb2dbbb048b54d1437fde4acbf47fb58ea69b3a91316527c087000a9"
+    },
+    {
+      "path": "Hlsl/HlslRewrite.cs",
+      "hash": "f86a663304978f5d5cc66d762e4a27faa2ffa9ebf60fcd644af1cf127e647965"
+    },
+    {
+      "path": "Hlsl/HlslRewrite.cs.meta",
+      "hash": "afc41c2ba8b71fd4c0686dddf5e921de6d6ccffc0ea7186a8da77f5af477b062"
+    },
+    {
+      "path": "Hlsl/HlslRewriteRules.cs",
+      "hash": "ef3727d8848665760c851aef28332cf28d00058d358472f03db3a607dcf813f1"
+    },
+    {
+      "path": "Hlsl/HlslRewriteRules.cs.meta",
+      "hash": "dfd6678d53fde0b58eac14b11cd8707c9d92285ffef89c48d15b95214a349874"
+    },
+    {
+      "path": "Hlsl/HlslShaderRelativeIncludeFork.cs",
+      "hash": "3bb39391e1f9596cbdf35b579d5e793ca9d9c77f4d7b19e883418b76a8b3679b"
+    },
+    {
+      "path": "Hlsl/HlslShaderRelativeIncludeFork.cs.meta",
+      "hash": "45f3542bd131807e05f19d825bfa0ede2f25f1e029005ce82632a4780511aadd"
+    },
+    {
+      "path": "Hlsl/HlslSidecarMaterializer.cs",
+      "hash": "f7946b7be212fee146a2cdd6b79f713f1858fa8443106529bd5526afea46baa7"
+    },
+    {
+      "path": "Hlsl/HlslSidecarMaterializer.cs.meta",
+      "hash": "01bbcc1537ce6d83bc66d84fa6eb5e0375de2d6af0161bda17e630217c868a37"
+    },
+    {
+      "path": "Hlsl/HlslSpatialMappingFamilyRewrite.cs",
+      "hash": "9e9c38918beadf7ca6bb1e79bf868cf163c2d661e15b81c3f9053fcf24688a2e"
+    },
+    {
+      "path": "Hlsl/HlslSpatialMappingFamilyRewrite.cs.meta",
+      "hash": "600b1c47093f21cdb3a7f9448a55396cb3e7550fca5c1115aed0fa5972bb462a"
+    },
+    {
+      "path": "Hlsl/HlslSpeedTreeFamilyRewrite.cs",
+      "hash": "9d7e388320c91d2121ced79453f736c842489ff5ed6175721f540d3aef6ff89c"
+    },
+    {
+      "path": "Hlsl/HlslSpeedTreeFamilyRewrite.cs.meta",
+      "hash": "be3737deac5d31d1112ce28e8d1b21e8e22ac47ba587b44344f0b7c1d87c6067"
+    },
+    {
+      "path": "Hlsl/HlslSsaoFamilyRewrite.cs",
+      "hash": "68a197000d37939bcab367a7c1314fb03e22203a016e14fc8f499fc2e2872842"
+    },
+    {
+      "path": "Hlsl/HlslSsaoFamilyRewrite.cs.meta",
+      "hash": "f66ba8422e7eeaf028b640ef803e66cebc104ede6b88fed5f245f6802dda483b"
+    },
+    {
+      "path": "Hlsl/HlslSyntax.cs",
+      "hash": "9cf7a9bd8be49aad5dd77f87b39b867977372f700e58d200cbd906df66360f31"
+    },
+    {
+      "path": "Hlsl/HlslSyntax.cs.meta",
+      "hash": "ca05d74dba3a4148f85b200fb51d46bc0c9f7cfda301a78f6a95abfd18601df2"
+    },
+    {
+      "path": "Hlsl/HlslTerrainFamilyRewrite.cs",
+      "hash": "8399a24bfb2f255b31bca48da71adbf75b22534148777905129431604bc69819"
+    },
+    {
+      "path": "Hlsl/HlslTerrainFamilyRewrite.cs.meta",
+      "hash": "2ffbe84b89a9e33234e7c1b7cc741cc35687831dd45b1f2ebbe749c0940da4b1"
+    },
+    {
+      "path": "Hlsl/IShaderFileSystem.cs",
+      "hash": "b2c8f2e10f8d7f82975256c4e752215d113253eed1eac5fc996bb66c325dc563"
+    },
+    {
+      "path": "Hlsl/IShaderFileSystem.cs.meta",
+      "hash": "5ddc0f67e00df1facbbd8580d4c0bb49bbac9f2513e1402f071976e542c57657"
+    },
+    {
+      "path": "Omni.ActiveShaderConverter.asmdef",
+      "hash": "ff5c746a9c6c40b3c2a477b0f2e5cc44b3d2ef48bd77bf5fc329795ff56db594"
+    },
+    {
+      "path": "Omni.ActiveShaderConverter.asmdef.meta",
+      "hash": "c605d581a28c6b8d1b3278f27959f6887805953de0ff87e78079b7053f6bb65c"
+    },
+    {
+      "path": "ProfileConverterEntry.cs",
+      "hash": "035011811f0ed103eac1f515eab0c51b0a7773f773f9699d0c56976e39faeb4c"
+    },
+    {
+      "path": "ProfileConverterEntry.cs.meta",
+      "hash": "2f76731adcfe089611b843752942c91fd2ff445d9c0ed57592b581f472f5fd5c"
+    },
+    {
+      "path": "Radial/6.6.8f1/OmniFixedFunctionShaderConversion.cs",
+      "hash": "bdde4653846bbe1ac66135f1f0053cc67e79479b43760e45e6def4560935a4fa"
+    },
+    {
+      "path": "Radial/6.6.8f1/OmniFixedFunctionShaderConversion.cs.meta",
+      "hash": "7174196f1e4a794a9aee7fe3c7c82af05491d6c361be78de5eda48533d9525ed"
+    },
+    {
+      "path": "Radial/6.6.8f1/OmniShaderPatcher.cs",
+      "hash": "32d009932a40ae1f79bf139df80acd1340eec0b2e67cd50d1eab95ecb01624da"
+    },
+    {
+      "path": "Radial/6.6.8f1/OmniShaderPatcher.cs.meta",
+      "hash": "5f2c95fe4f0b7da43f897ae769525f2276175d0dce4e9bdcde91ee4eecd5803f"
+    },
+    {
+      "path": "Radial/6.6.8f1/RadialPipelineProfile.cs",
+      "hash": "9938294f8b519e8a5fbe7d43b981d1ed534c24d89f3cbd7993af2666c5820067"
+    },
+    {
+      "path": "Radial/6.6.8f1/RadialPipelineProfile.cs.meta",
+      "hash": "8b8bd3438f755622e8d19d625abe29218853836564bcabbc1ce8c88ef497d935"
+    },
+    {
+      "path": "Radial/6.6.8f1/VersionedShaderConverter.cs",
+      "hash": "5c8088825ea97446aafa380dc954affa1e824ab3e8269a77d811efd7b32d93a0"
+    },
+    {
+      "path": "Radial/6.6.8f1/VersionedShaderConverter.cs.meta",
+      "hash": "50e9fc9f12042549777e711c2b0661abe36ae163497ad0ac307c3f863989cde9"
+    },
+    {
+      "path": "ShaderLab/ShaderLabLexer.cs",
+      "hash": "6f0cd75f100d0412fe28a81898939f2388401cd89aaee5804c0d1fc6ddc5c809"
+    },
+    {
+      "path": "ShaderLab/ShaderLabLexer.cs.meta",
+      "hash": "a83a8769a43d0519fc81b7877e7919202654e867eeba2f068c5f92e8ea1678b5"
+    },
+    {
+      "path": "ShaderLab/ShaderLabParser.cs",
+      "hash": "8d7d9a28ceaf13283ab53c00aae9e1082bf8ba34b739abe053eceede113b844c"
+    },
+    {
+      "path": "ShaderLab/ShaderLabParser.cs.meta",
+      "hash": "373023e4713a7a17846a132fc3c8f37596324168e2b0d7005804b61b99432643"
+    },
+    {
+      "path": "ShaderLab/ShaderLabSyntax.cs",
+      "hash": "662790fc10d2524f2f9ac2a5f00e6fb5507e3b7deb930b7fbf8c6ebb4151eaab"
+    },
+    {
+      "path": "ShaderLab/ShaderLabSyntax.cs.meta",
+      "hash": "a4423cb894ae4f8e1ae9e54b3341685717dcf7e6187e8fd45994ad095f8e51a5"
+    }
+  ],
+  "deletes": [],
+  "resolvedHash": "3f11c97bab2111ed374eda50721e046bc228e258c4e931d7cee6af00a5e4370b"
+}

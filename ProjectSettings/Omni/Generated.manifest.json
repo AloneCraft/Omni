@@ -58,6 +58,13 @@
             "sourceName": ""
         },
         {
+            "path": "Assets/Radial/Bake/Earth.RadialBake.asset",
+            "guid": "1097d7e7dba57544aaf377ced3b54484",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
             "path": "Assets/Radial/Bake/FloorUvDemo.RadialBake.asset",
             "guid": "b89453e6bebbcb640be6844f3644edf4",
             "sourceGuid": "",
@@ -114,151 +121,536 @@
             "sourceName": "Lit"
         },
         {
-            "path": "Assets/Radial/Project/Omni/Core/Verification/Functions/Shaders/Materials/01_BakedLit_Source.mat",
+            "path": "Assets/Radial/Packages/com.unity.render-pipelines.universal/Runtime/Materials/TerrainLit.mat",
+            "guid": "ceef8c2f712dffa4982b2970da15b62e",
+            "sourceGuid": "594ea882c5a793440b60ff72d896021e",
+            "sourceLocalId": 2100000,
+            "sourceName": "TerrainLit"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/EarthToMoonStandardComparison/Materials/StandardAmber.mat",
+            "guid": "13eaff74078e56941b62fb81c5b1d9b7",
+            "sourceGuid": "a9624c2464bb3a94cbb642b026788d93",
+            "sourceLocalId": 2100000,
+            "sourceName": "StandardAmber"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/EarthToMoonStandardComparison/Materials/StandardBlue.mat",
+            "guid": "b84bc8901c00f6f4bb86748d311b7334",
+            "sourceGuid": "3259206c23bb36046abc3ee12fcba925",
+            "sourceLocalId": 2100000,
+            "sourceName": "StandardBlue"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/EarthToMoonStandardComparison/Materials/StandardDark.mat",
+            "guid": "d068b62f9aa86b04089b5ba3448b68b5",
+            "sourceGuid": "359ca16f21c4c7b42a02bff817eab930",
+            "sourceLocalId": 2100000,
+            "sourceName": "StandardDark"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/EarthToMoonStandardComparison/Materials/StandardGround.mat",
+            "guid": "74cfb9e8dfbafce48be6ade3d6b2c6ae",
+            "sourceGuid": "c8f099db1192b6943840c73674b61f9c",
+            "sourceLocalId": 2100000,
+            "sourceName": "StandardGround"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/EarthToMoonStandardComparison/Materials/StandardRock.mat",
+            "guid": "98ba7cb2f5da4dd4bbe9adebc538bfda",
+            "sourceGuid": "0927aeeea1ae5ad4eb89bb23c34524b4",
+            "sourceLocalId": 2100000,
+            "sourceName": "StandardRock"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/EarthToMoonStandardComparison/Materials/StandardWhite.mat",
+            "guid": "16c2fbd4942efc64ebc3a6049b68c69a",
+            "sourceGuid": "0d151d61fde3e784ea558b2f1b882ea3",
+            "sourceLocalId": 2100000,
+            "sourceName": "StandardWhite"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/Materials/01_BakedLit_Source.mat",
             "guid": "b28ce7d06e25717438bf8fb0771c34b6",
             "sourceGuid": "802d69c6343bb75459d8c11da10c8602",
             "sourceLocalId": 2100000,
             "sourceName": "01_BakedLit_Source"
         },
         {
-            "path": "Assets/Radial/Project/Omni/Core/Verification/Functions/Shaders/Materials/02_ComplexLit_Source.mat",
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/Materials/02_ComplexLit_Source.mat",
             "guid": "43f1c63b4b9f9db45bf6eefe93cae477",
             "sourceGuid": "35ecf3d1dd8694b4d8e3460c6b4d680a",
             "sourceLocalId": 2100000,
             "sourceName": "02_ComplexLit_Source"
         },
         {
-            "path": "Assets/Radial/Project/Omni/Core/Verification/Functions/Shaders/Materials/03_Lit_Source.mat",
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/Materials/03_Lit_Source.mat",
             "guid": "9bcc89208954c0f418c29f10243d4900",
             "sourceGuid": "3d0f12a1db393c54f9b9ba905d92d753",
             "sourceLocalId": 2100000,
             "sourceName": "03_Lit_Source"
         },
         {
-            "path": "Assets/Radial/Project/Omni/Core/Verification/Functions/Shaders/Materials/04_SpeedTree7_Source.mat",
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/Materials/04_SpeedTree7_Source.mat",
             "guid": "c24cb393f0c10c6428632c9936ce025b",
             "sourceGuid": "48fd796ef2bfebb4ba264d418d2907da",
             "sourceLocalId": 2100000,
             "sourceName": "04_SpeedTree7_Source"
         },
         {
-            "path": "Assets/Radial/Project/Omni/Core/Verification/Functions/Shaders/Materials/05_SpeedTree7Billboard_Source.mat",
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/Materials/05_SpeedTree7Billboard_Source.mat",
             "guid": "b2d22a9b06dd27843af43a60ff1ea448",
             "sourceGuid": "02e20dce19af55d4b8895f0d81663075",
             "sourceLocalId": 2100000,
             "sourceName": "05_SpeedTree7Billboard_Source"
         },
         {
-            "path": "Assets/Radial/Project/Omni/Core/Verification/Functions/Shaders/Materials/06_SpeedTree8_Source.mat",
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/Materials/06_SpeedTree8_Source.mat",
             "guid": "efc8b4f4f6874c744a4848acde49319b",
             "sourceGuid": "433dff02de57c734ca898013c1fe1d37",
             "sourceLocalId": 2100000,
             "sourceName": "06_SpeedTree8_Source"
         },
         {
-            "path": "Assets/Radial/Project/Omni/Core/Verification/Functions/Shaders/Materials/07_ParticlesLit_Source.mat",
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/Materials/07_ParticlesLit_Source.mat",
             "guid": "402c06e159697064597890543f3ba510",
             "sourceGuid": "3babf5b04313bba4cbe296e4655b6ad3",
             "sourceLocalId": 2100000,
             "sourceName": "07_ParticlesLit_Source"
         },
         {
-            "path": "Assets/Radial/Project/Omni/Core/Verification/Functions/Shaders/Materials/08_ParticlesSimpleLit_Source.mat",
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/Materials/08_ParticlesSimpleLit_Source.mat",
             "guid": "0c64fb8d4151cab469611010549bf0c0",
             "sourceGuid": "b265c89800fc7724bbb5f45d26ee33ee",
             "sourceLocalId": 2100000,
             "sourceName": "08_ParticlesSimpleLit_Source"
         },
         {
-            "path": "Assets/Radial/Project/Omni/Core/Verification/Functions/Shaders/Materials/09_ParticlesUnlit_Source.mat",
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/Materials/09_ParticlesUnlit_Source.mat",
             "guid": "e8e3a2c366906304ca90462e5d1be78c",
             "sourceGuid": "e2a80537a41abe0448fc766417a21082",
             "sourceLocalId": 2100000,
             "sourceName": "09_ParticlesUnlit_Source"
         },
         {
-            "path": "Assets/Radial/Project/Omni/Core/Verification/Functions/Shaders/Materials/10_SimpleLit_Source.mat",
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/Materials/10_SimpleLit_Source.mat",
             "guid": "0b84fe9e0ad0e44468afef9e8275a217",
             "sourceGuid": "c2b7a9fd36004dc47a7aec0a41c2045e",
             "sourceLocalId": 2100000,
             "sourceName": "10_SimpleLit_Source"
         },
         {
-            "path": "Assets/Radial/Project/Omni/Core/Verification/Functions/Shaders/Materials/11_SpatialMappingOcclusion_Source.mat",
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/Materials/11_SpatialMappingOcclusion_Source.mat",
             "guid": "1250191f718fe56438b3930cde678033",
             "sourceGuid": "c8dc0d176a0a38a4a9b5abb7b36208e8",
             "sourceLocalId": 2100000,
             "sourceName": "11_SpatialMappingOcclusion_Source"
         },
         {
-            "path": "Assets/Radial/Project/Omni/Core/Verification/Functions/Shaders/Materials/12_SpatialMappingWireframe_Source.mat",
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/Materials/12_SpatialMappingWireframe_Source.mat",
             "guid": "828fb344efb32024face99946aba19cd",
             "sourceGuid": "e601d91be933432479c32979108d122f",
             "sourceLocalId": 2100000,
             "sourceName": "12_SpatialMappingWireframe_Source"
         },
         {
-            "path": "Assets/Radial/Project/Omni/Core/Verification/Functions/Shaders/Materials/13_TerrainLit_Source.mat",
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/Materials/13_TerrainLit_Source.mat",
             "guid": "775a02c2e241ae74c8cfbd8e360a0c7c",
             "sourceGuid": "5f0a5e05ed8305d448e446fef4d1d8f7",
             "sourceLocalId": 2100000,
             "sourceName": "13_TerrainLit_Source"
         },
         {
-            "path": "Assets/Radial/Project/Omni/Core/Verification/Functions/Shaders/Materials/14_TerrainLitAdd_ClosureSource.mat",
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/Materials/14_TerrainLitAdd_ClosureSource.mat",
             "guid": "83960541242ec6b43976a64c3c0d049e",
             "sourceGuid": "26e3acbbc28929041bfda57347ecdf28",
             "sourceLocalId": 2100000,
             "sourceName": "14_TerrainLitAdd_ClosureSource"
         },
         {
-            "path": "Assets/Radial/Project/Omni/Core/Verification/Functions/Shaders/Materials/14_TerrainLitAdd_Source.mat",
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/Materials/14_TerrainLitAdd_Source.mat",
             "guid": "e1f3abec0eac80241a3772c11d977b3d",
             "sourceGuid": "9bb5b61a8bca764409dcf2a804857969",
             "sourceLocalId": 2100000,
             "sourceName": "14_TerrainLitAdd_Source"
         },
         {
-            "path": "Assets/Radial/Project/Omni/Core/Verification/Functions/Shaders/Materials/15_TerrainLitBase_ClosureSource.mat",
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/Materials/15_TerrainLitBase_ClosureSource.mat",
             "guid": "00ea0491bc206cb40a2cabfee004ac08",
             "sourceGuid": "795cedf328a6b664f904e91ba286014e",
             "sourceLocalId": 2100000,
             "sourceName": "15_TerrainLitBase_ClosureSource"
         },
         {
-            "path": "Assets/Radial/Project/Omni/Core/Verification/Functions/Shaders/Materials/15_TerrainLitBase_Source.mat",
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/Materials/15_TerrainLitBase_Source.mat",
             "guid": "1b480fd1cdbabb94cbfbf926b1d2a5bb",
             "sourceGuid": "7c5c8320300713a48b46a8ddb172cfc8",
             "sourceLocalId": 2100000,
             "sourceName": "15_TerrainLitBase_Source"
         },
         {
-            "path": "Assets/Radial/Project/Omni/Core/Verification/Functions/Shaders/Materials/16_TerrainLitBasemapGen_ClosureSource.mat",
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/Materials/16_TerrainLitBasemapGen_ClosureSource.mat",
             "guid": "777341a130f7d0f44a05852a3ea46c6c",
             "sourceGuid": "28201833e388fc048883bb5cc1bfcb48",
             "sourceLocalId": 2100000,
             "sourceName": "16_TerrainLitBasemapGen_ClosureSource"
         },
         {
-            "path": "Assets/Radial/Project/Omni/Core/Verification/Functions/Shaders/Materials/16_TerrainLitBasemapGen_Source.mat",
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/Materials/16_TerrainLitBasemapGen_Source.mat",
             "guid": "df3ba25c1d2de2342b1d47de22547a4a",
             "sourceGuid": "6bfe825e69b54334491b52a9de409042",
             "sourceLocalId": 2100000,
             "sourceName": "16_TerrainLitBasemapGen_Source"
         },
         {
-            "path": "Assets/Radial/Project/Omni/Core/Verification/Functions/Shaders/Materials/17_Unlit_Source.mat",
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/Materials/17_Unlit_Source.mat",
             "guid": "a5474adcc5ea8b643bee777f2a9a730a",
             "sourceGuid": "64fc006316a908341afc286a607ff04b",
             "sourceLocalId": 2100000,
             "sourceName": "17_Unlit_Source"
         },
         {
-            "path": "Assets/Radial/Project/Omni/Core/Verification/Functions/Shaders/Materials/ShadowReceiver.mat",
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Fixtures/Shaders/Materials/ShadowReceiver.mat",
             "guid": "65e36ff0a5c2c584f87cceef0de06389",
             "sourceGuid": "9cd7b0054abed564d8f339e83c17ba6e",
             "sourceLocalId": 2100000,
             "sourceName": "ShadowReceiver"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/AxisTests/AxisShadowReceiver.mat",
+            "guid": "4755c90ab853e924e8a442e901f6cc0a",
+            "sourceGuid": "b7796324c4d899e43906db82e19ff4b7",
+            "sourceLocalId": 2100000,
+            "sourceName": "AxisShadowReceiver"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/AxisTests/AxisTargetLit.mat",
+            "guid": "5864c90f2e8ac784b93443ca531aa231",
+            "sourceGuid": "58505a71464eb4d4a84ed1f7fe0da0b0",
+            "sourceLocalId": 2100000,
+            "sourceName": "AxisTargetLit"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/BasicExamples/B02_FarFromOrigin_Book.mat",
+            "guid": "8031d61d108aa7c408bfb765dc5f9136",
+            "sourceGuid": "a5e48709534bfba488ed2bc99612ea3b",
+            "sourceLocalId": 2100000,
+            "sourceName": "B02_FarFromOrigin_Book"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/BasicExamples/B02_FarFromOrigin_Cup.mat",
+            "guid": "b5b7f9aa8b8a26645b7dc4149fd364e5",
+            "sourceGuid": "e864201193e0d0e4cbbb1b7001424058",
+            "sourceLocalId": 2100000,
+            "sourceName": "B02_FarFromOrigin_Cup"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/BasicExamples/B02_FarFromOrigin_Desk.mat",
+            "guid": "73786b483cac2ec4a9b750897d711dc1",
+            "sourceGuid": "c68bb83c1af121f4488b21c6a75aefc7",
+            "sourceLocalId": 2100000,
+            "sourceName": "B02_FarFromOrigin_Desk"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/BasicExamples/B02_FarFromOrigin_Floor.mat",
+            "guid": "2b940ac174f184749ad9a1dde79ecc9e",
+            "sourceGuid": "cd8f8be28e2e7134d80db789bc18b5c2",
+            "sourceLocalId": 2100000,
+            "sourceName": "B02_FarFromOrigin_Floor"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/BasicExamples/B03_DepthFighting_Blue.mat",
+            "guid": "5b6ad955a43582b4d9ece8224caa76d4",
+            "sourceGuid": "8d8717d3febfa0a4d959b1346b5b61b9",
+            "sourceLocalId": 2100000,
+            "sourceName": "B03_DepthFighting_Blue"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/BasicExamples/B03_DepthFighting_Red.mat",
+            "guid": "bf7caea0b8e1f5b4aa3509232b6d6106",
+            "sourceGuid": "d99d1b6b7434e8a43bdd10abfcf89168",
+            "sourceLocalId": 2100000,
+            "sourceName": "B03_DepthFighting_Red"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/BasicExamples/TerrainDetailReference_fa1c8a272503c2b439d1bbbf59af1009_1.mat",
+            "guid": "94ebdf151596acf4d9305970c75a4cd7",
+            "sourceGuid": "3e1395abdc416dc49a3579d0ba9e781c",
+            "sourceLocalId": 2100000,
+            "sourceName": "TerrainDetailReference_fa1c8a272503c2b439d1bbbf59af1009_1"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/BasicExamples/TerrainDetailReference_fa1c8a272503c2b439d1bbbf59af1009_2.mat",
+            "guid": "0a59ca44ba753ce4b8cee1f9521c2ae1",
+            "sourceGuid": "cbc77f6a2223dd94fa7803b69ab51ba2",
+            "sourceLocalId": 2100000,
+            "sourceName": "TerrainDetailReference_fa1c8a272503c2b439d1bbbf59af1009_2"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/BasicExamples/TerrainReference.mat",
+            "guid": "2bf6f8f5aba8898438adccb92bd0fceb",
+            "sourceGuid": "1362bfb998b3754419504e0bd766128f",
+            "sourceLocalId": 2100000,
+            "sourceName": "TerrainReference"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Basics/L01_FarRealtimeLights_Ground.mat",
+            "guid": "f4027d200e43ee145a610974aa376b38",
+            "sourceGuid": "aec71b66fcc1c9f4eaa2e77482873d6b",
+            "sourceLocalId": 2100000,
+            "sourceName": "L01_FarRealtimeLights_Ground"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Basics/L01_FarRealtimeLights_Wall.mat",
+            "guid": "ec69029ac7c6a614ab15c32bd5b4c65a",
+            "sourceGuid": "8db6fd03775bb2a4286eec7c2e9b9b22",
+            "sourceLocalId": 2100000,
+            "sourceName": "L01_FarRealtimeLights_Wall"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Basics/L02_BakedLights_Ball.mat",
+            "guid": "20afe1e59e998b14094912b188729827",
+            "sourceGuid": "6bfe1b2c755e1d746ac8dbebd01bd107",
+            "sourceLocalId": 2100000,
+            "sourceName": "L02_BakedLights_Ball"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Basics/L02_BakedLights_Floor.mat",
+            "guid": "f9ff674439c9f8a479eccebb23cce174",
+            "sourceGuid": "9ebedd7b2dbf962449e0db4ee86262ed",
+            "sourceLocalId": 2100000,
+            "sourceName": "L02_BakedLights_Floor"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Basics/L02_BakedLights_Red.mat",
+            "guid": "f796ee3e50251234db29b446812bd0ce",
+            "sourceGuid": "ef3de2b0cd68f0b44b836831bba3957d",
+            "sourceLocalId": 2100000,
+            "sourceName": "L02_BakedLights_Red"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Basics/L02_BakedLights_Wall.mat",
+            "guid": "fdbd553e72c51a648948ce560cec66ae",
+            "sourceGuid": "880e0265fea286c4189dbf0926e47de4",
+            "sourceLocalId": 2100000,
+            "sourceName": "L02_BakedLights_Wall"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Basics/L03_SpecularReflections_Floor.mat",
+            "guid": "08481d685c457bd4c96d159e8dd8e739",
+            "sourceGuid": "232abc7f713644c49adf56a05bec32bc",
+            "sourceLocalId": 2100000,
+            "sourceName": "L03_SpecularReflections_Floor"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Basics/L03_SpecularReflections_Green.mat",
+            "guid": "da507a836260e824ab983a50087f9a3e",
+            "sourceGuid": "02511cdf19a586147bfc92926e18badd",
+            "sourceLocalId": 2100000,
+            "sourceName": "L03_SpecularReflections_Green"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Basics/L03_SpecularReflections_Metal0.mat",
+            "guid": "963dfde98dc72e646b04166aa2a05c68",
+            "sourceGuid": "aed631736c51eff479329b5b4ac900ee",
+            "sourceLocalId": 2100000,
+            "sourceName": "L03_SpecularReflections_Metal0"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Basics/L03_SpecularReflections_Metal1.mat",
+            "guid": "b56f3e17caa22904eb8e58fc2f2c0e8b",
+            "sourceGuid": "16f69c429da6f1e47afa59d110e444d7",
+            "sourceLocalId": 2100000,
+            "sourceName": "L03_SpecularReflections_Metal1"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Basics/L03_SpecularReflections_Metal2.mat",
+            "guid": "2451cf7ca8390694daa1c5f50d13590f",
+            "sourceGuid": "27567aee1351b4644a7565701170d862",
+            "sourceLocalId": 2100000,
+            "sourceName": "L03_SpecularReflections_Metal2"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Basics/L03_SpecularReflections_Metal3.mat",
+            "guid": "db1eda21bcdf1d44aa50ba18537ccd1e",
+            "sourceGuid": "e3188946af2341940afe43a320e5dee2",
+            "sourceLocalId": 2100000,
+            "sourceName": "L03_SpecularReflections_Metal3"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Basics/L03_SpecularReflections_Plastic0.mat",
+            "guid": "e767955bc2ecb01478e56f980fbd74c9",
+            "sourceGuid": "fa7bb3eca6dda4f479c8a1affbce455d",
+            "sourceLocalId": 2100000,
+            "sourceName": "L03_SpecularReflections_Plastic0"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Basics/L03_SpecularReflections_Plastic1.mat",
+            "guid": "8cdb8515330b30b4b83f418adff0f64f",
+            "sourceGuid": "b36eaf9f4c4f0bf4bae87bfc7097daae",
+            "sourceLocalId": 2100000,
+            "sourceName": "L03_SpecularReflections_Plastic1"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Basics/L03_SpecularReflections_Plastic2.mat",
+            "guid": "b112dca9b2abd37409b097487e84bd8e",
+            "sourceGuid": "c8d4b9cc3d0faa541b9d951bc12c7993",
+            "sourceLocalId": 2100000,
+            "sourceName": "L03_SpecularReflections_Plastic2"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Basics/L03_SpecularReflections_Plastic3.mat",
+            "guid": "dd507c1cf2c55624185d2d2a416efe68",
+            "sourceGuid": "e88d53c0900d8fe41af9c57357d82c31",
+            "sourceLocalId": 2100000,
+            "sourceName": "L03_SpecularReflections_Plastic3"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Basics/L03_SpecularReflections_Red.mat",
+            "guid": "7c2be05651466c644ba9c5e67ae24e71",
+            "sourceGuid": "2e4ce7325f4bd6044a63c7d224a17476",
+            "sourceLocalId": 2100000,
+            "sourceName": "L03_SpecularReflections_Red"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Basics/L03_SpecularReflections_Wall.mat",
+            "guid": "0a7e9ac65812d0b4cb73c8076ecc2743",
+            "sourceGuid": "7a36fdd749b977d4fad6844306df53ed",
+            "sourceLocalId": 2100000,
+            "sourceName": "L03_SpecularReflections_Wall"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/DecalExamples/DecalFootprintChecker.mat",
+            "guid": "d7b3c3f405e060145a8b5aa4622a019f",
+            "sourceGuid": "a7a00ac9d5fa9494e9a8259e336b852b",
+            "sourceLocalId": 2100000,
+            "sourceName": "DecalFootprintChecker"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/DecalExamples/FloorUvChecker.mat",
+            "guid": "6d9bb2c773288fd41ab1153d89ed424c",
+            "sourceGuid": "4240b075f5b99e647af269527c03f04c",
+            "sourceLocalId": 2100000,
+            "sourceName": "FloorUvChecker"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/DistanceComparison/BlueSurface.mat",
+            "guid": "2269016d506878e46a5c4498254312cf",
+            "sourceGuid": "c43b26190eacac944aac76c14dd16485",
+            "sourceLocalId": 2100000,
+            "sourceName": "BlueSurface"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/DistanceComparison/GreenSurface.mat",
+            "guid": "b113173f7be3db34d804ea6a942bf921",
+            "sourceGuid": "8c23237aafa8a8e49a9d814481002cf3",
+            "sourceLocalId": 2100000,
+            "sourceName": "GreenSurface"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/GeometryExamples/Depth_2b5bdece6e7b4174b8c13e221ae235ad.mat",
+            "guid": "1a3099f49a8ffcd45b4f1e9879e9f31f",
+            "sourceGuid": "29c22845ffe1a0a479c99e8244996940",
+            "sourceLocalId": 2100000,
+            "sourceName": "Depth_2b5bdece6e7b4174b8c13e221ae235ad"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/GeometryExamples/Depth_5752ad4f1eca804408c2c1d490beb933.mat",
+            "guid": "4c6c12fae1993a344835ab34222e9fa1",
+            "sourceGuid": "5f4e99f5cfae0da42a4ae37235b408fc",
+            "sourceLocalId": 2100000,
+            "sourceName": "Depth_5752ad4f1eca804408c2c1d490beb933"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/GeometryExamples/Depth_918917e86d66b8748903e608512f69fc.mat",
+            "guid": "78eb9fd289dda934abe384afb74f1784",
+            "sourceGuid": "942d473f9ce2ac644b4cca682d17f1cd",
+            "sourceLocalId": 2100000,
+            "sourceName": "Depth_918917e86d66b8748903e608512f69fc"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/GeometryExamples/Depth_99ef5b8cb52b0824983ab5a873d93030.mat",
+            "guid": "e9c78ba583f9dfa40b1627d44854efac",
+            "sourceGuid": "b198f789ddda0b540b48696be13c4a81",
+            "sourceLocalId": 2100000,
+            "sourceName": "Depth_99ef5b8cb52b0824983ab5a873d93030"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/GeometryExamples/Depth_a1e48b5a06424354fb2633855e244e85.mat",
+            "guid": "a4b466add8148d04cb0ecb35336bb47a",
+            "sourceGuid": "37517f4b81ebfa642ae4248dc2a587f9",
+            "sourceLocalId": 2100000,
+            "sourceName": "Depth_a1e48b5a06424354fb2633855e244e85"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/GeometryExamples/Depth_d93321003d3be834fa8d2b90e2724560.mat",
+            "guid": "3013b4f6bdd68824d80dc6867328ba6f",
+            "sourceGuid": "19e6033dbda57544099a026d2f7fdd2c",
+            "sourceLocalId": 2100000,
+            "sourceName": "Depth_d93321003d3be834fa8d2b90e2724560"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/GeometryExamples/Lit_0ce7c251abb038749bea2299085b21f4.mat",
+            "guid": "bedbaf88f1cd74e47b7f6005d2d41f7b",
+            "sourceGuid": "f9d8f7c77ea3cd4438bce5b894fde32d",
+            "sourceLocalId": 2100000,
+            "sourceName": "Lit_0ce7c251abb038749bea2299085b21f4"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/GeometryExamples/Lit_15a49e0c6c4fff74492e1ca7e388263d.mat",
+            "guid": "e0af2e4581831be46b234a86fc0d3d97",
+            "sourceGuid": "2040c0c883ad6574da58de45c73649fe",
+            "sourceLocalId": 2100000,
+            "sourceName": "Lit_15a49e0c6c4fff74492e1ca7e388263d"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/GeometryExamples/Lit_3081dde6922afa24fad4b2dd645612c4.mat",
+            "guid": "d543da102f491f4428001517f96c41af",
+            "sourceGuid": "ef9ce7325867b7b4787a897a3035133d",
+            "sourceLocalId": 2100000,
+            "sourceName": "Lit_3081dde6922afa24fad4b2dd645612c4"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/GeometryExamples/Lit_31321ba15b8f8eb4c954353edc038b1d.mat",
+            "guid": "b52a42ac22512064fb7c67c087e8bb6c",
+            "sourceGuid": "900e5fc911a21674e8547283d283b8b9",
+            "sourceLocalId": 2100000,
+            "sourceName": "Lit_31321ba15b8f8eb4c954353edc038b1d"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/GeometryExamples/Lit_5da71410e4978054691ec59f8f3a039c.mat",
+            "guid": "d4ee1f6a925c531419a1625085110dc6",
+            "sourceGuid": "d131e3f8f20d17944ab53417db71772f",
+            "sourceLocalId": 2100000,
+            "sourceName": "Lit_5da71410e4978054691ec59f8f3a039c"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/GeometryExamples/Lit_97d5e4dafd0da0d4b9d20e492e8b0bb1.mat",
+            "guid": "7f46a9f8084de2649b97f9bcdcfd392a",
+            "sourceGuid": "22ddbc64268ddb4469c2954bfc9ce450",
+            "sourceLocalId": 2100000,
+            "sourceName": "Lit_97d5e4dafd0da0d4b9d20e492e8b0bb1"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/GeometryExamples/Lit_a89647cd5381e5d4cb4bd2a752b3c076.mat",
+            "guid": "0b60fe981a914814dad5f4146a1424f9",
+            "sourceGuid": "afab5aca49fc12048b52792069f42d26",
+            "sourceLocalId": 2100000,
+            "sourceName": "Lit_a89647cd5381e5d4cb4bd2a752b3c076"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Lighting/Materials/ForwardPathsSurface.mat",
+            "guid": "ad6f1c8c31afb724fa930cdda63b4fae",
+            "sourceGuid": "7c611477cf9f6fb41b95b95905b9f383",
+            "sourceLocalId": 2100000,
+            "sourceName": "ForwardPathsSurface"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Lighting/Materials/Neutral.mat",
+            "guid": "bf0d627cb6d9c5e45a25c99fa2e94039",
+            "sourceGuid": "1fab44ed721e67f4595b6a84ce1ad179",
+            "sourceLocalId": 2100000,
+            "sourceName": "Neutral"
         },
         {
             "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Lighting/Materials/OmniBlue.mat",
@@ -322,6 +714,13 @@
             "sourceGuid": "448b284f4bb77e74e9d4abf87de799c1",
             "sourceLocalId": 2100000,
             "sourceName": "OmniVeryRough"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Lighting/Materials/StandardDiffuse.mat",
+            "guid": "90b05e007deb1344bad0bc70e74fdff9",
+            "sourceGuid": "cac1dc6698ad3f74685736ea31218187",
+            "sourceLocalId": 2100000,
+            "sourceName": "StandardDiffuse"
         },
         {
             "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/Materials/DecalAlphaChecker_Source.mat",
@@ -478,6 +877,55 @@
             "sourceName": "VfxModule_ReferenceUnlit"
         },
         {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/RenderingCoverage/SixWay/Receiver_Source.mat",
+            "guid": "b183ef29777380c4b99f56ff0624504a",
+            "sourceGuid": "f5a3e6bbf827f6c4abaaaf9a031ef0f1",
+            "sourceLocalId": 2100000,
+            "sourceName": "Receiver_Source"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/RenderingCoverage/SixWay/SixWay_Source.mat",
+            "guid": "1c5d2cb596577c746acda589d2c79c2b",
+            "sourceGuid": "0a1745dd58b1b984b9e322bfc8bc3734",
+            "sourceLocalId": 2100000,
+            "sourceName": "SixWay_Source"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/RenderingCoverage/Terrain/Bark_Source.mat",
+            "guid": "699262355d42a7b4db9bf7caf1c1357d",
+            "sourceGuid": "95b360144c87fb14baa30c36998f85e5",
+            "sourceLocalId": 2100000,
+            "sourceName": "Bark_Source"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/RenderingCoverage/Terrain/Leaves_Source.mat",
+            "guid": "acec4bd2952418046bb076fdbbdc2e31",
+            "sourceGuid": "6b75141c81b6a7949b5e8f2e0e4af305",
+            "sourceLocalId": 2100000,
+            "sourceName": "Leaves_Source"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/RenderingCoverage/Terrain/MeshDetail_Source.mat",
+            "guid": "21824577f763c45469e2cca1a23a75c9",
+            "sourceGuid": "9a9621677ffe0c1418f2956c8e1bb7e1",
+            "sourceLocalId": 2100000,
+            "sourceName": "MeshDetail_Source"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/RenderingCoverage/Terrain/TerrainGraph_Source.mat",
+            "guid": "512e32a93f079124d8980a41eb97575b",
+            "sourceGuid": "28bcdeeaafc82be448055fceb154a453",
+            "sourceLocalId": 2100000,
+            "sourceName": "TerrainGraph_Source"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Core/Verification/Generated/RenderingCoverage/Terrain/TerrainLit_Source.mat",
+            "guid": "9da9ffeb92870b045844176ef48c8292",
+            "sourceGuid": "99979bcbbddf39e408d6532f38c46c9e",
+            "sourceLocalId": 2100000,
+            "sourceName": "TerrainLit_Source"
+        },
+        {
             "path": "Assets/Radial/Project/Omni/Development/Asteria/Generated/StreetActors/Materials/AndroidBase.mat",
             "guid": "3cd81fa69161333458b9e742ff069090",
             "sourceGuid": "70d34ffee756db347a18012100a099f5",
@@ -499,18 +947,11 @@
             "sourceName": "Mech_MAT2"
         },
         {
-            "path": "Assets/Radial/Project/Omni/Development/Scenes/Logical/OriginalTransform/Y軸回転Cube.mat",
+            "path": "Assets/Radial/Project/Omni/Development/Verification/Fixtures/Geometry/Logical/OriginalTransform/Y軸回転Cube.mat",
             "guid": "4ec7a2e8e31317a44b26e7a2bb31c190",
             "sourceGuid": "0ce7c251abb038749bea2299085b21f4",
             "sourceLocalId": 2100000,
             "sourceName": "Y軸回転Cube"
-        },
-        {
-            "path": "Assets/Radial/Project/Omni/Development/Scenes/Shared/Materials/GalaxyMoon.mat",
-            "guid": "0dbc1d28e56c76e4794e49ae91b2b7b4",
-            "sourceGuid": "49f64218df68a084181d0fd6f389b0cd",
-            "sourceLocalId": 2100000,
-            "sourceName": "GalaxyMoon"
         },
         {
             "path": "Assets/Radial/Project/Omni/Development/Verification/Generated/Materials/DecalTerminalChecker_Source.mat",
@@ -525,6 +966,13 @@
             "sourceGuid": "4ab9cb292befa4946aa42e6e1efefafd",
             "sourceLocalId": 2100000,
             "sourceName": "Floor UV - current correction"
+        },
+        {
+            "path": "Assets/Radial/Project/Omni/Development/Verification/Shared/Materials/GalaxyMoon.mat",
+            "guid": "0dbc1d28e56c76e4794e49ae91b2b7b4",
+            "sourceGuid": "49f64218df68a084181d0fd6f389b0cd",
+            "sourceLocalId": 2100000,
+            "sourceName": "GalaxyMoon"
         },
         {
             "path": "Assets/Radial/Project/Scenes/Terminal/Art/Architechture/Materials/BrushedMetal_02_Mat.mat",

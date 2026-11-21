@@ -1,0 +1,1 @@
+{"name":"Omni.ActiveShaderConverter","includePlatforms":["Editor"],"autoReferenced":false,"references":["Omni.VersionedConversion","Radial.Runtime","Omni.Converter"]}

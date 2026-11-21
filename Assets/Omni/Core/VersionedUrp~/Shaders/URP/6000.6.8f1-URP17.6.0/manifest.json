@@ -1,0 +1,508 @@
+{
+  "schemaVersion": 1,
+  "profileId": "6000.6.8f1-URP17.6.0",
+  "kind": "shaders",
+  "mode": "full",
+  "parent": "",
+  "parentResolvedHash": "",
+  "overrides": [
+    {
+      "path": "Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/BakedLitDepthNormalsPass.hlsl",
+      "hash": "2bba38c6e3ecac6a9ade5042ce4f07d555138ff407c3118a316692ae10b446a1"
+    },
+    {
+      "path": "Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/BakedLitDepthNormalsPass.hlsl.meta",
+      "hash": "37f5b496b5957c09710e48526733abcea93f975e8edf8de3cf0c590e97c20414"
+    },
+    {
+      "path": "Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/BakedLitForwardPass.hlsl",
+      "hash": "87743c59224aeafcb71991c832f0bd3fd62f63ef63202b812549c13ebaa30fee"
+    },
+    {
+      "path": "Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/BakedLitForwardPass.hlsl.meta",
+      "hash": "a2a4148f91805d96d57af6a8170287cb4bb275f515c9dfe56ba1eecc2219f907"
+    },
+    {
+      "path": "Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/DepthNormalsPass.hlsl",
+      "hash": "98cdd99403e8030000734e0845aa61c02c969d8b2a3c8a4d1b1dc0397b76c7c9"
+    },
+    {
+      "path": "Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/DepthNormalsPass.hlsl.meta",
+      "hash": "9da25b8de48fd976e9e9265c4b3f5e8a1b581f9aed05ceba2c92db064a8f3a5b"
+    },
+    {
+      "path": "Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl",
+      "hash": "605349b6c7ceb139d91716a27c6876749ffbe5ce5a477e134a119b2159be97bd"
+    },
+    {
+      "path": "Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl.meta",
+      "hash": "e1e35bd5b5338ea7c94ae4a0a62bc253645b9994207902495a49f130430fca34"
+    },
+    {
+      "path": "Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl",
+      "hash": "6bb7cff46eb4f28b885acf0098fdc7375934b2bbaa19d5d5e9b893b52db8a04d"
+    },
+    {
+      "path": "Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl.meta",
+      "hash": "a540733912dc35e258b0540ab0cdbb3551c4e2fdbbd544e4d946eab60a58822f"
+    },
+    {
+      "path": "Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl",
+      "hash": "bbacef649919f2827641836e533dc743fd4f4258414ff6e8b4436bfa5e1827f1"
+    },
+    {
+      "path": "Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl.meta",
+      "hash": "bb95b15d0690d117a767d8ad83d792ad615e83bb57b49012bcc1951a7d5e087c"
+    },
+    {
+      "path": "Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/SimpleLitDepthNormalsPass.hlsl",
+      "hash": "d33a2bb656930c4f5c421690cbe4a6eb9b72ff3cfa7cfe97ae58ab297d8b0b4b"
+    },
+    {
+      "path": "Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/SimpleLitDepthNormalsPass.hlsl.meta",
+      "hash": "76c07236050ecaae57dea3be723af8417daf3e8bd818a5ac7cf7e0a800cd470b"
+    },
+    {
+      "path": "Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/SimpleLitForwardPass.hlsl",
+      "hash": "f4940bc8481ddb633469871973d531272447ef2e0a12638e1f9861db397c49b6"
+    },
+    {
+      "path": "Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/SimpleLitForwardPass.hlsl.meta",
+      "hash": "8a2546c57329e3cdbe89eb1b4510c9998227db80735b551e6ac312edfd45450f"
+    },
+    {
+      "path": "Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/UnlitDepthNormalsPass.hlsl",
+      "hash": "7c5d5197b54af1372594a5f866fa75c9cfbecf66894935276e8c3364c7ae3d8d"
+    },
+    {
+      "path": "Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/UnlitDepthNormalsPass.hlsl.meta",
+      "hash": "47083831fb738db2663cee5eed2d7bba8788728c401d678d17f571bbfa67cfa9"
+    },
+    {
+      "path": "Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/UnlitForwardPass.hlsl",
+      "hash": "f7d29e65c10dcb1e0354092955d20d4ccf47e3e084fea8baa16d9dee30bb22ef"
+    },
+    {
+      "path": "Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/UnlitForwardPass.hlsl.meta",
+      "hash": "6f0010b664c0124af8ad4dc4b1a1db45771a91d2b2e9322af03b0c101bb42546"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl",
+      "hash": "035d44a03fdf76fcc376b7145ac7d080f2812efd1fe795c5e80b6dcb1cdb5e34"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl.meta",
+      "hash": "b07b989c761323545e21050426de4a54ed21f2c11ab278667d5620773cfe28fd"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/BakedLitDepthNormalsPass.hlsl",
+      "hash": "aa8bf5fe38f68d2164f4874d6a7a18e60a3fae862b76937f4d999644daf39786"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/BakedLitDepthNormalsPass.hlsl.meta",
+      "hash": "d532c7fce3b1b3a378cf464b581ec5999f34554e2d19662bc3bf2861301f2e21"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/BakedLitForwardPass.hlsl",
+      "hash": "cb9f975e8f1e3602ad570199d61aa4e5f98785f9f5a1712428cbe19633523472"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/BakedLitForwardPass.hlsl.meta",
+      "hash": "3ad110bdbda62f5ea6bd761cbc7f2bc1a46a2c957a2f75f16648df427047dc47"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/DepthNormalsPass.hlsl",
+      "hash": "9a79c3f1e801fe364651039862ce8e5338532286d31def2e7316f15eb7de43f7"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/DepthNormalsPass.hlsl.meta",
+      "hash": "40e4fe329fe280bbc24a321b5f6dcd707d467bf621a4b117d3e273ba45824010"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl",
+      "hash": "02b988f7038e1c634822102f7ce94ce7f5fe6ac1241adef416fd6f551babf7a5"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl.meta",
+      "hash": "1b504b23494f58997401069f2e6d670db7c827b95dd754c654460a773c82bf54"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl",
+      "hash": "0c595f9b2bfe428ab9a842869779a7fe85b4a2431ac164118954ef6b7fd60b0a"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl.meta",
+      "hash": "d95a8b96b7d2ed7b4663eab1bea17f74d1b6795473394e59a35a7b1960700f01"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl",
+      "hash": "630c8509c302d963abb15010ec5ca5b080c4fa7eba33ba9dbfdae9ea73b7e141"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl.meta",
+      "hash": "74242c3000bcabd99d0e019a4574d9d18c193d8ba8e94562bf6bffee2d1d7ed2"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7BillboardPasses.hlsl",
+      "hash": "3f59e9517b51f0c4937a5bcc5f5d852576a3bb8a673251ab0a8c79b512d575b0"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7BillboardPasses.hlsl.meta",
+      "hash": "48d7ce93841c98b18a03c78debf084dfd8452c533622117ecf89971b428cc0a6"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7CommonPasses.hlsl",
+      "hash": "e7f7b477b3937ae3a081582ecad5f87ad810a0d065f22d29faef5707e8c57b94"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7CommonPasses.hlsl.meta",
+      "hash": "d05e0688060cf7b114b68d9ccf156b58d34afee3f156c40d412e041f88b7ae43"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7Passes.hlsl",
+      "hash": "8da32c1ed901dbc36657086e9611ed884dc860e95818fb3d5b18201a13db818d"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7Passes.hlsl.meta",
+      "hash": "34386394001b5f81d5d830e3924bbd1d9208010de932c03f535849d1e98b1bab"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Passes.hlsl",
+      "hash": "ebdeebb1388c768d901256e7dd6c4fc80b3fedc7e86c50c1307911b9b82c53c9"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Passes.hlsl.meta",
+      "hash": "e00e0935debbc9a0c7abbe403cd9fc604356e3888a6da1492291e07f4c25e899"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesDepthNormalsPass.hlsl",
+      "hash": "2da893e1001486e67bbb1332d1048d842aa0997c12c5b7bd74fc01915b289f0d"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesDepthNormalsPass.hlsl.meta",
+      "hash": "413fb87c7b2647edb0814da2532d97500a0996ec1c3289c803941196b8193e2d"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesDepthOnlyPass.hlsl",
+      "hash": "3902a866c7b96c431ff2dc6eeeedfe4d4ea53fae525c41f9dcb10e21afd56bc8"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesDepthOnlyPass.hlsl.meta",
+      "hash": "5a923d92bbc6fe102375c9031a1e19c10ec61296ebb8ae15e21d3ae8e152dd54"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesEditorPass.hlsl",
+      "hash": "198cdc80f920d2a361077fea0952626924501c0a92234cae2f35c54111fc0aea"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesEditorPass.hlsl.meta",
+      "hash": "83fd9324d6cde5bbb5a986341a45e9fdf7bb26fa8f5e9ca3c212fa50c0e6c574"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesInput.hlsl",
+      "hash": "15656fafac89048a14aa027dfd1040245d15f73b7a53ba09d5cdc8c27f7a118f"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesInput.hlsl.meta",
+      "hash": "35dac4c1e958a28129597d257fafa49bf5ae5617ca84e357732606227d481b52"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitForwardPass.hlsl",
+      "hash": "f60d4e18f6ef44820319dfb349c6067d636c50dbf0bbf09226be34db1ab24ee7"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitForwardPass.hlsl.meta",
+      "hash": "944e9bfda562d646bd9b76aaa9268854b61791f0d3721b953f34650ecb9d1b6f"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitInput.hlsl",
+      "hash": "ba1a0618e9791cd053f6b98c625f048c7c1273d43648b9449953a53e250600b8"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitInput.hlsl.meta",
+      "hash": "c04edb0d804d3f375354a4039a2afd0fd29bc5acfc3b9561be32e489219f5951"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLitForwardPass.hlsl",
+      "hash": "28374208a7b71865ba01d64f0b93ef4ee76233a2720292aee7682070da04cfe1"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLitForwardPass.hlsl.meta",
+      "hash": "4bf388eca71cdd33eec94a75f50d6a2adc4bcc5b3e2f81c2eb500ed18ac94354"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLitInput.hlsl",
+      "hash": "80654cf9ad92ebd4ac5630508912d163f0fe456923b392c4a193f0b554751fb1"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLitInput.hlsl.meta",
+      "hash": "c24506305fec2549d90b5b79fb109286ca130f8be5f9dbed28ea1eccaaf4f9f1"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesUnlitForwardPass.hlsl",
+      "hash": "3d23ae8a0ad7e855d0fdba456854ba91f2b8b4028ac9ca725e0d7114291dc9fe"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesUnlitForwardPass.hlsl.meta",
+      "hash": "ed0789f738ea7510f1fbcc7d06e6d52c59e2bb90128b2387ea90e29bad939c5a"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesUnlitInput.hlsl",
+      "hash": "0e408d1bd70e2e1c591a58e8fc1ddd8a3d9dc7399f51bde5036ccf519a438435"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesUnlitInput.hlsl.meta",
+      "hash": "90510e9c6618fc8a017b0853db339e654bbabc86488c2062fb81fe60592ee743"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/SimpleLitDepthNormalsPass.hlsl",
+      "hash": "4e8a2689b6849b2fdd91de2476d98ba09dfaf1cda0de8ce564dc4c76551d0d97"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/SimpleLitDepthNormalsPass.hlsl.meta",
+      "hash": "b0a570ff8682e368c34d411a14c10fef25a3ad07d6f4cd7991bec3561c6b0e4a"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/SimpleLitForwardPass.hlsl",
+      "hash": "271a2fe429740c36bc7faff38edc147f732707c698fe0329a470ac56908b12b2"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/SimpleLitForwardPass.hlsl.meta",
+      "hash": "76b19777da4c4c819fa7edb7293964c8f2a7647072382e68c867e1b01b4077da"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitDepthNormalsPass.hlsl",
+      "hash": "215fa2d886c49634cb9da44fb402869b5e58852ed590416ea654486e8fc756ca"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitDepthNormalsPass.hlsl.meta",
+      "hash": "6e68ca59cadf9540fd1d6ea4f53db8ddbcc3694334ebac1c0194a9c6b372b112"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl",
+      "hash": "ecd1ecf92ab29ce537e8506e7c062bd893430cd107550af877cd4089a8b4cdce"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl.meta",
+      "hash": "1d9f1cae692f39427d002894f9d27f804ebf94a2f859ac8aafca0c81e6f06316"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/UnlitDepthNormalsPass.hlsl",
+      "hash": "8e25b4f80fff08499eb69d835223fabe5d544f1896e97d4ca74f0e5efdb6232a"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/UnlitDepthNormalsPass.hlsl.meta",
+      "hash": "7c22b25ef2ef045dfa6a669250cbd4e662fad43f52cddde0090a17ec4917b7d6"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/UnlitForwardPass.hlsl",
+      "hash": "1623d5a946da52d8df2f272df7cb83b5249fcf8f76e44acd00309b1d15323c73"
+    },
+    {
+      "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/UnlitForwardPass.hlsl.meta",
+      "hash": "60bf3a376d5fa093c17bbd0a5541a2c302d9ff61f498d39c40012ba00644e335"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/AutodeskInteractive/AutodeskInteractive.shadergraph",
+      "hash": "d60fb88a06f698a59a7a3384be7b331e7212e0c4a0db429cdd849ebb9e84a187"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/AutodeskInteractive/AutodeskInteractive.shadergraph.meta",
+      "hash": "9524a0da8ccc06087d34d6d03fd97f0d0c546b266cb132b58306595cac0113a0"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/AutodeskInteractive/AutodeskInteractiveMasked.shadergraph",
+      "hash": "fc0f047daf9659eb0ba3e613c9f06388ff67a59c4f7c70cb273e8e71b812c973"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/AutodeskInteractive/AutodeskInteractiveMasked.shadergraph.meta",
+      "hash": "9f73d5e9b2b1407af45d19c867356715bf760ad077f96a56856d8f3d40c363ed"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/AutodeskInteractive/AutodeskInteractiveTransparent.shadergraph",
+      "hash": "1e74e30c041172e53faa94fdc23aa52fb12ecd47a0fc08fb3334193cadcee116"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/AutodeskInteractive/AutodeskInteractiveTransparent.shadergraph.meta",
+      "hash": "78b6f9895a812efc1155b545fc3513d66bcdebf19460740e4c6e828a3c5768f0"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/BakedLit.shader",
+      "hash": "a27ac2c26f7694916421658564228e0698839aca977e065656522ca20f1ffa36"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/BakedLit.shader.meta",
+      "hash": "a3319f6e8b19279af0ca6bc1d989f744fc9f06a9f922b8495f6037d4c7d8c5d4"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/ComplexLit.shader",
+      "hash": "8e352ae24754c75232e8da04edf3ebf666b2b276a206ae158fd84eb75b6fcd49"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/ComplexLit.shader.meta",
+      "hash": "1bde216d5057cfdc2b6cbdd7df1b8d12993c89e5c899611a9e3ce68cd86f01ac"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Decal.shadergraph",
+      "hash": "201af471ac94dcf04164f4ba774f6ff9fcb08a7b747ce9f4792390cf5c268b6b"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Decal.shadergraph.meta",
+      "hash": "cc26fea9807405e3f43b47b28e92daba9bb767ab46053560822db0d95bca133e"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader",
+      "hash": "fc22924a39f0d665898db26bda0bbc5949bc2b8fea693a8934596076106babcf"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader.meta",
+      "hash": "8b1617d6053875e8302174e53f2e9a2e4c381629467f6cf92af695175fb3d701"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7.shader",
+      "hash": "e6c624fee82d8427e60c95dc05cdf375c1ba6a16fae9c74a0ff68b1a7ed8f990"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7.shader.meta",
+      "hash": "8bb916b25fa3ee6ca8d118a759494d99f609633d90dd15ae7dc14a8b606c9c0f"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7Billboard.shader",
+      "hash": "0f920549f0aa8e40575f9457b0fc76e3c8d1a28b6cf9a3e6f554ee71fa8e2a9a"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7Billboard.shader.meta",
+      "hash": "cab7cf77b9458844d502c837fe54d1483bbe4fbd3cd8bce471ca6590bc3c7c81"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8.shader",
+      "hash": "5db03ff666211edc506b156d984307f4b7fc1c877d6b98ce8808e23830e7711d"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8.shader.meta",
+      "hash": "ee1931c9d4065a4227915d53166a04c3c66d9268091f16a3777e2931852ad2f5"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8_PBRLit.shadergraph",
+      "hash": "6520f14dd82414f857805300499883ee4df72c947fa871b6326bcaaf89dff294"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8_PBRLit.shadergraph.meta",
+      "hash": "0fb84111894f6a4cf6fb86e35ddc9d8d98a2976c8444aace8904444ce30fcb86"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree9_URP.shadergraph",
+      "hash": "c9f4a0060ccfaa3d8a17cb89d8caa7bb83c140a53dcd9a2746e51b2967f825fa"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree9_URP.shadergraph.meta",
+      "hash": "4d4199e66b7b9e625fe13d9f22d0238f0610c30f0bd2bfe86e550a78a409079f"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLit.shader",
+      "hash": "6673232df1c246c2193fbcd37d637358f859f0336810d5efd2d8a4b6edb0c883"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLit.shader.meta",
+      "hash": "3395729c6b0a3b860bfb4fced6e3fa8cc8f9127ec7bc42ac6e9ce6e59096b071"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLit.shader",
+      "hash": "26440f480e4ae3ae2524bfb91281c15a6df20393829bbca1a93f1124d3bd19fb"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLit.shader.meta",
+      "hash": "405289b96454e6ecd813af082e1321f3d0fbc75e4f330ab0a6e6d695ddfb130b"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesUnlit.shader",
+      "hash": "ff3d98a598a8fc9d3dab273fbb990c17c0927ae4504baa8d2b2aa89623fa0aea"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesUnlit.shader.meta",
+      "hash": "a5ee73776d4e3c43ae08db30936055b68b3a4b5c43099b6f6b828f26d1c5752f"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/SimpleLit.shader",
+      "hash": "5b0cda4596f9437575f9dec07fadc3e537d62185861dd8e3115bf3e5ad0c7804"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/SimpleLit.shader.meta",
+      "hash": "1ae5bfe42c9427335f3ecc764586143210ff1f135148d3dfa2fbffac6eec1638"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/SpatialMappingOcclusion.shader",
+      "hash": "6ad8bd568ffc8c825509b866e0580d99adf314fd40146933f8c4c6f3af1cb1bd"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/SpatialMappingOcclusion.shader.meta",
+      "hash": "0ff3ad18f995f0a9c2326978fd33c4a7574a9eb2f83073750ffdb849fa293ec6"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/SpatialMappingWireframe.shader",
+      "hash": "569fd191a3932efec5e896cb0fab969376290ea49255c443f2d836465682cda6"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/SpatialMappingWireframe.shader.meta",
+      "hash": "6362bd67789d644239354b9c981c9c9a862c2ad9cf08993fc84afad243c8e300"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit.shader",
+      "hash": "fb2465f7fea434a299ffc949f173a94b1fa8d970ce6b9e672d6aae9309ef30f6"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit.shader.meta",
+      "hash": "ec3dcdacc1355d3fb1832fed982d50681266a2f387cb09fe79e7b9333cf31b35"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitAdd.shader",
+      "hash": "10efa1327e82af53104d55e0d229e18c66b7dfca0db22f7f1fbbb167370f8c43"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitAdd.shader.meta",
+      "hash": "7f73c6503056e880b245ed558c16f7680e543659ff71a44b95060066d1b4349c"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBase.shader",
+      "hash": "4ce9c1e8793da2a4bb9e624a6e9684b912d04e797066e554111d28c1dfe47708"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBase.shader.meta",
+      "hash": "798fc4ec5c1b82670043a9c5eb52a777b15b37c48ae8ca665affdb5b82c39afb"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBasemapGen.shader",
+      "hash": "5c50f38d1b627f08b2ae7dc0b43b4d0bcb57f9a1c0ac1f3acd83a0d31d8c474a"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBasemapGen.shader.meta",
+      "hash": "701a56e5aad88784d15105a3096ca24fd7b11aef577cf10b63355d39b4720bc3"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Unlit.shader",
+      "hash": "85a5cf0ad6c25900982aca8039237bbd2e755537ab1cfdedcb6f55ca1adc9eb8"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Unlit.shader.meta",
+      "hash": "567d07075f101068a6516fea895e802442963002222a735ddfbb351a3601e76e"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ScreenSpaceAmbientOcclusion.shader",
+      "hash": "885af3dc27d9c629dd09a504796693b8f06d2761fada9ecb1d37a124bf1afad7"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ScreenSpaceAmbientOcclusion.shader.meta",
+      "hash": "88ee4b7bc5e9038c7340e2b691fdcf207c288d419ec6a8afd7f7dcb71d21af26"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ScreenSpaceShadows.shader",
+      "hash": "e7dd2ffce1464e5e5e7d63ad2f03bd50a0d45fa9d01c6fef4028c664c5bb8795"
+    },
+    {
+      "path": "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ScreenSpaceShadows.shader.meta",
+      "hash": "c1e85b3653f3a7562cfd702aad8ce5d67bdf0c8fb08ba3c31f55db306e2b35d6"
+    }
+  ],
+  "deletes": [],
+  "resolvedHash": "d1e8356485b736fbf02d109f9f56f2fe14b76f6e546911c18f1034b5cdc31b8f"
+}

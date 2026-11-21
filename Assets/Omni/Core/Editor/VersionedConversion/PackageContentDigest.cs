@@ -17,9 +17,7 @@ namespace Omni.VersionedConversion
         {
             if (string.IsNullOrWhiteSpace(root)) throw new ArgumentException("Package root is missing.", nameof(root));
             string full = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            if (Path.DirectorySeparatorChar == '\\' && !full.StartsWith(@"\\?\", StringComparison.Ordinal))
-                full = full.StartsWith(@"\\", StringComparison.Ordinal)
-                    ? @"\\?\UNC\" + full.Substring(2) : @"\\?\" + full;
+            full = ToLongPath(full);
             if (!Directory.Exists(full)) throw new DirectoryNotFoundException(full);
             List<string> files = EnumerateFiles(full);
             using (var digest = SHA256.Create())
@@ -48,6 +46,13 @@ namespace Omni.VersionedConversion
                 digest.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
                 return BitConverter.ToString(digest.Hash).Replace("-", "").ToLowerInvariant();
             }
+        }
+
+        internal static string ToLongPath(string absolute)
+        {
+            if (Path.DirectorySeparatorChar != '\\' || absolute.StartsWith(@"\\?\", StringComparison.Ordinal)) return absolute;
+            return absolute.StartsWith(@"\\", StringComparison.Ordinal)
+                ? @"\\?\UNC\" + absolute.Substring(2) : @"\\?\" + absolute;
         }
 
         private static List<string> EnumerateFiles(string root)

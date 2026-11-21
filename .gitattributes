@@ -198,3 +198,6 @@ Docs/VerificationArtifacts/SceneBrgColor/20261106-product-latest-38/render-compa
 
 # Earth demo baked regional data (Alps elevation, rivers, lakes)
 Assets/Omni/Demos/Shared/Earth/Data/**/*.bytes lfs
+
+# Versioned URP manifests verify the exact bytes shipped, including deployed .meta files.
+/Assets/Omni/Core/VersionedUrp~/** -text !eol

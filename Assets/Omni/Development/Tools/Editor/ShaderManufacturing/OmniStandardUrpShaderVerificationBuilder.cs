@@ -27,11 +27,13 @@ namespace Omni.Editor.Manager
         public const int ModuleCount=17;
 
         public const string ModuleSceneRoot=
-            "Assets/Omni/Core/Verification/Functions/Shaders/Modules";
+            "Assets/Omni/Core/Verification/Fixtures/Shaders/StandardModules";
+        private const string UnsupportedModuleSceneRoot=
+            "Assets/Omni/Core/Verification/Fixtures/Shaders/Modules";
         public const string UnsupportedModuleScenePath=
-            ModuleSceneRoot+"/90_UnsupportedShaderConversion.unity";
+            UnsupportedModuleSceneRoot+"/90_UnsupportedShaderConversion.unity";
         private const string MaterialRoot=
-            "Assets/Omni/Core/Verification/Functions/Shaders/Materials";
+            "Assets/Omni/Core/Verification/Fixtures/Shaders/Materials";
         private const string ShadowReceiverMaterialPath=
             MaterialRoot+"/ShadowReceiver.mat";
         private const string TerrainFixtureRoot=
@@ -309,6 +311,8 @@ namespace Omni.Editor.Manager
         /// </summary>
         [OmniVerificationSceneAction(ModuleSceneRoot+"/","Capture Module",Order=10,
             Tooltip="Render this module with its main camera and record magenta and non-background pixels under TestResults/ShaderVerification/Modules.")]
+        [OmniVerificationSceneAction(UnsupportedModuleScenePath,"Capture Module",Order=10,
+            Tooltip="Capture the three unsupported shader diagnostics and confirm the restore to standard rendering.")]
         public static string CaptureModuleScene(string scenePath)
         {
             string result=null;
@@ -1129,6 +1133,7 @@ namespace Omni.Editor.Manager
                         "URP Deferred-only",root.transform.Find("UnsupportedUrpForward")),
                 });
 
+            EnsureFolder(UnsupportedModuleSceneRoot);
             if(!EditorSceneManager.SaveScene(module,UnsupportedModuleScenePath,false))
                 throw new IOException("Could not save unsupported shader module: "+
                     UnsupportedModuleScenePath);
@@ -1973,7 +1978,7 @@ namespace Omni.Editor.Manager
 
         /// <summary>
         /// 比較Module Sceneを持つ標準URPのShaderです（<see cref="OmniStandardUrpSources.ModuleSources"/>の順）。
-        /// URP既定のDecal Graphは、Meshの比較対にならないため除き、<c>Functions/Decal.unity</c>で検証します。
+        /// URP既定のDecal Graphは、Meshの比較対にならないため除き、<c>Fixtures/RenderingCoverage/Decal.unity</c>で検証します。
         /// </summary>
         public static IReadOnlyList<ModuleSpec> GetModuleSpecs()
         {

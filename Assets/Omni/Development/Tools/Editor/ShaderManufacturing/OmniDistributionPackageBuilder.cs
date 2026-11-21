@@ -5,8 +5,10 @@ using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using Omni.Converter;
 using Omni.Converter.Guarantees;
+using Omni.VersionedConversion;
 using UnityEditor;
 using UnityEditor.Compilation;
 using UnityEditor.PackageManager;
@@ -26,6 +28,12 @@ namespace Omni.Editor.Manager
         internal const string ProductVersion = "0.1.0";
         internal const string DemoSourceRoot = "Assets/Omni/Demos";
         internal const string DevelopmentSourceRoot = "Assets/Omni/Core";
+        private const string VersionedUrpFolder = "VersionedUrp~";
+        private const string NearestVertexShaderPath = "Verification/Shaders/FacePlaneNearestVertex/Lit.shader";
+        private const string NearestVertexProfileId = "6000.6.8f1-URP17.6.0";
+        private static readonly Regex NearestVertexGeneratedInclude = new Regex(
+            @"(^[ \t]*#[ \t]*include[ \t]+""Assets/Radial/)(Hlsl/[^""\r\n]+)""",
+            RegexOptions.Multiline | RegexOptions.CultureInvariant);
         internal const string PackageAssetRoot = "Packages/" + OmniProductPaths.PackageName;
         internal static readonly string DemoSampleRoot = "Assets/Samples/Omni/" + ProductVersion + "/Demos";
 
@@ -68,6 +76,7 @@ namespace Omni.Editor.Manager
         private static readonly string[][] s_PackageDependencies=
         {
             new[]{"com.unity.render-pipelines.universal","17.6.0"},
+            new[]{"com.unity.nuget.newtonsoft-json","3.2.2"},
             new[]{"com.unity.inputsystem","1.20.0"},
             new[]{"com.unity.timeline","6.6.0"},
             new[]{"com.unity.visualeffectgraph","17.6.0"},
@@ -1012,6 +1021,7 @@ namespace Omni.Editor.Manager
             {
                 AddFile(projectRoot,DevelopmentSourceRoot+"/"+s_ProductFiles[index],entries,seen,PackagePathOf);
             }
+            CollectVersionedUrp(projectRoot, entries);
             for(int index=0;index<s_StandIns.Length;index++)
             {
                 string product=s_StandIns[index][0];
@@ -1027,6 +1037,63 @@ namespace Omni.Editor.Manager
             }
             RemoveEmptyFolders(entries);
             return entries;
+        }
+
+        private static void CollectVersionedUrp(string projectRoot, List<Entry> entries)
+        {
+            string relativeRoot=DevelopmentSourceRoot+"/"+VersionedUrpFolder;
+            string fullRoot=Path.Combine(projectRoot,relativeRoot);
+            // AssetDatabaseの管理外なので、manifestとファイル実体を直接検査します。
+            _=PackageContentDigest.Compute(fullRoot);
+            var candidates=new UrpProfileStore(fullRoot).ReadCandidates().ToArray();
+            if(candidates.Length==0)
+                throw new InvalidDataException("The package has no URP profile: "+relativeRoot);
+            string injection=PackageContentDigest.Compute(Path.Combine(projectRoot,DevelopmentSourceRoot,"Runtime/Sharders"));
+            foreach(var candidate in candidates)
+            {
+                if(candidate.IntegrityError!=null)
+                    throw new InvalidDataException(candidate.IntegrityError);
+                var profile=candidate.Profile;
+                if(!UrpProfileManifestResolver.HashesMatch(candidate.ResolvedConverterHash,profile.converterResolvedHash)||
+                   !UrpProfileManifestResolver.HashesMatch(candidate.ResolvedShadersHash,profile.shadersResolvedHash)||
+                   !UrpProfileManifestResolver.HashesMatch(injection,profile.injectionSha256))
+                    throw new InvalidDataException("URP profile hashes do not match the Core payload: "+profile.profileId);
+            }
+            ValidateNearestVertexIncludes(projectRoot, fullRoot, candidates);
+            string root=PackageContentDigest.ToLongPath(Path.GetFullPath(fullRoot));
+            foreach(string file in Directory.EnumerateFiles(root,"*",SearchOption.AllDirectories))
+            {
+                string relative=file.Substring(root.Length+1).Replace('\\','/');
+                UrpProfileManifestResolver.ValidatePath(relative);
+                string extension=Path.GetExtension(relative);
+                if((extension==".shader"||extension==".shadergraph"||extension==".hlsl")&&
+                    File.ReadAllText(file).Contains(DevelopmentSourceRoot+"/",StringComparison.Ordinal))
+                    throw new InvalidDataException("A packaged Shader still points to the development Core: "+relative);
+                // .meta はこのフォルダでは取込用メタではなく、展開先のGUIDを固定する配布データです。
+                entries.Add(new Entry
+                {
+                    SourceAssetPath=relativeRoot+"/"+relative,
+                    SourceFullPath=file,
+                    Target=VersionedUrpFolder+"/"+relative,
+                });
+            }
+        }
+
+        private static void ValidateNearestVertexIncludes(string projectRoot,string profileRoot,
+            UrpProfileSelection.Candidate[] candidates)
+        {
+            // この検証Shaderのパス群はURP 17.6.0の面交点比較を固定したものです。
+            // プロファイルを展開する前から読めるよう、その完全版に収録されたHLSLを直接参照します。
+            string manifest="Shaders/URP/"+NearestVertexProfileId+"/manifest.json";
+            if(!candidates.Any(candidate=>candidate.Profile.profileId==NearestVertexProfileId &&
+                candidate.Profile.shadersManifest==manifest))
+                throw new InvalidDataException("Missing the packaged Face Plane verification baseline: "+manifest);
+            var files=new HashSet<string>(new UrpProfileStore(profileRoot).Resolve(manifest,"shaders").Paths,
+                StringComparer.Ordinal);
+            string shader=File.ReadAllText(Path.Combine(projectRoot,DevelopmentSourceRoot,NearestVertexShaderPath));
+            foreach(Match include in NearestVertexGeneratedInclude.Matches(shader))
+                if(!files.Contains(include.Groups[2].Value))
+                    throw new InvalidDataException("Missing a Face Plane verification include: "+include.Groups[2].Value);
         }
 
         /// <summary>
@@ -1228,7 +1295,7 @@ namespace Omni.Editor.Manager
             // 無いと配布物ではどの変換も保証済みにならない（表が無い＝無効として読む）ので、書き出しで止める。
             Require(paths,DevelopmentSourceRoot+"/"+OmniConversionGuaranteeTable.RelativePath);
             Require(paths,"Assets/Omni/Core/Verification/Hub.unity");
-            Require(paths,"Assets/Omni/Core/Verification/Functions/FunctionsVerification.unity");
+            Require(paths,DevelopmentSourceRoot+"/Verification/Fixtures/FunctionsVerification.unity");
             if(includeDemos)
             {
                 Require(paths,"Assets/Omni/Demos/EarthToMoon/EarthToMoon.unity");
@@ -1251,7 +1318,7 @@ namespace Omni.Editor.Manager
             var violations=new List<string>();
             foreach(Entry entry in entries)
             {
-                if(entry.IsFolder)
+                if(entry.IsFolder||entry.Target.StartsWith(VersionedUrpFolder+"/",StringComparison.Ordinal))
                 {
                     continue;
                 }
@@ -1311,6 +1378,8 @@ namespace Omni.Editor.Manager
 
         private static bool ShouldRewrite(string targetPath,bool demo)
         {
+            if(targetPath.StartsWith(VersionedUrpFolder+"/",StringComparison.Ordinal))
+                return false;
             string extension=Path.GetExtension(targetPath);
             if(Array.FindIndex(s_TextExtensions,
                    candidate=>candidate.Equals(extension,StringComparison.OrdinalIgnoreCase))<0)
@@ -1355,6 +1424,13 @@ namespace Omni.Editor.Manager
             }
             string text=Encoding.UTF8.GetString(raw);
             string rewritten=ShouldRewrite(entry.Target,demo)?RewriteDevelopmentPaths(text):text;
+            if(!demo&&entry.Target==NearestVertexShaderPath)
+            {
+                string includes=PackageAssetRoot+"/"+VersionedUrpFolder+"/Shaders/URP/"+NearestVertexProfileId+"/";
+                rewritten=NearestVertexGeneratedInclude.Replace(rewritten,match=>
+                    match.Groups[1].Value.Substring(0,match.Groups[1].Value.Length-"Assets/Radial/".Length)+
+                    includes+match.Groups[2].Value+"\"");
+            }
             for(int index=0;index<s_PersonalMarkers.Length;index++)
             {
                 if(rewritten.IndexOf(s_PersonalMarkers[index],StringComparison.Ordinal)>=0)

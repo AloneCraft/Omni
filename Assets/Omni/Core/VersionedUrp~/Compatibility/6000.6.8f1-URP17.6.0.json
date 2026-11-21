@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "profileId": "6000.6.8f1-URP17.6.0",
+  "unityVersion": "6000.6.8f1",
+  "converterManifest": "Converter/6000.6.8f1-URP17.6.0/manifest.json",
+  "shadersManifest": "Shaders/URP/6000.6.8f1-URP17.6.0/manifest.json",
+  "converterResolvedHash": "3f11c97bab2111ed374eda50721e046bc228e258c4e931d7cee6af00a5e4370b",
+  "shadersResolvedHash": "d1e8356485b736fbf02d109f9f56f2fe14b76f6e546911c18f1034b5cdc31b8f",
+  "dependencyHashSpecification": "package-tree-sha256-v1",
+  "dependencies": [
+    {
+      "name": "com.unity.render-pipelines.universal",
+      "version": "17.6.0",
+      "contentSha256": "8aa18fbe5fae6f920fff289c4cc811af5a619a0cbf3be920c56dd09883079ae8"
+    },
+    {
+      "name": "com.unity.render-pipelines.core",
+      "version": "17.6.0",
+      "contentSha256": "e9a2da1730e23b2e43dc326a012af6f3d7951fd91390f8f8264021ffb58aca95"
+    },
+    {
+      "name": "com.unity.shadergraph",
+      "version": "17.6.0",
+      "contentSha256": "bdf9a99b1eab651356236b16c4e4524b1037c5b84f75714893bd0c379452257c"
+    }
+  ],
+  "runtimeContract": "omni-radial/1",
+  "controllerInterfaceVersion": 1,
+  "requiredCapabilities": [],
+  "incompatibleFacts": [],
+  "features": [
+    "ShaderLab",
+    "Shader Graph",
+    "Terrain",
+    "SSAO",
+    "Screen Space Shadows"
+  ],
+  "injectionSha256": "27632d0b2ceb4f4fea65cb0366c6ddacc0b3daa72e13ce648ac5bdcd694eb255",
+  "converterSettings": "Built from the Omni Legacy candidate for Unity 6000.6.8f1. References to the Omni Runtime includes target the UPM installation path. Package qualification recorded separately until the packaged payload is tested.",
+  "sourceCommit": "",
+  "verification": []
+}
