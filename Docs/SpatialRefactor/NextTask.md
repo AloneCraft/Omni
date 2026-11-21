@@ -1,16 +1,16 @@
 # 空間責務整理: 完了・再開条件
 
-2026-09-27、元のPhase04と、その後に依頼されたCamera投影状態・Settings転写・Logical階層通知・proxy分類通知の所有分離を検収完了しました。現在、自動継続するproduction移動の次フェーズはありません。現行HEADまでの要件別監査は `History/20260927-FinalAudit/Completion.md` に保存しました。
+2026-09-27、元のPhase04と、その後に依頼されたCamera投影状態・Settings転写・Logical階層通知・proxy分類通知の所有分離を検収完了しました。現在、自動継続するproduction移動の次フェーズはありません。完了記録はGit履歴から参照します。
 
 - Phase02: 投影数値契約の所有移動。コミット `51a2ec1f`。
 - Phase03: 照明位置契約の回帰整備。コミット `68af02e2`。
-- Phase04: 現行sourceと保存証跡の最終照合。記録は `History/20260927-Phase04/Completion.md`。
+- Phase04: 現行sourceと保存証跡の最終照合。
 
-- 追加単位: Camera投影の保存・適用・復元の所有分離。コミット `35f6277b`。契約は `CameraProjectionOwnership.md`、検収は `History/20260927-ProjectionOwnership/Completion.md`。前後31件＋限定GPU各1件、後Far9件が成功。
-- 継続単位: SettingsのComponent転写所有分離。コミット `d5ad2e44`。契約は `SettingsAuthoringOwnership.md`、検収は `History/20260927-SettingsAuthoring/Completion.md`。Settings18、anchor関連2、投影回帰31の前後各51件が成功。GPU/Player/性能は本単位NOT RUN。
-- 継続単位: Logical階層通知のcharacterization。コミット `7ede92b9`。テスト3件を追加し、通知除去で追加3件だけが失敗することを確認。production復元後はveto6、cache6、BRG resident134の146/146が成功。検収は `History/20260927-LogicalHierarchyCharacterization/Completion.md`。
-- 継続単位: Logical階層通知の所有分離。コミット `c857a1b5`。Logicalの後段eventをGlobalが購読し、公開queryは収集前に購読を保証。前後154/154、LegacyでDomain Reload無効のPlay各2往復が成功。契約は `LogicalHierarchyOwnership.md`、検収は `History/20260927-LogicalHierarchyOwnership/Completion.md`。
-- 継続単位: proxy分類通知の所有分離。コミット `f1a0aa4d`。分類遷移時も同じeventを使い、Logical TransformからGlobalへの最後の直接呼出しを除去。前後187/187成功。RadialCamera型依存は残る。検収は `History/20260927-ProxyClassificationOwnership/Completion.md`。
+- 追加単位: Camera投影の保存・適用・復元の所有分離。コミット `35f6277b`。契約は `CameraProjectionOwnership.md`。前後31件＋限定GPU各1件、後Far9件が成功。
+- 継続単位: SettingsのComponent転写所有分離。コミット `d5ad2e44`。契約は `SettingsAuthoringOwnership.md`。Settings18、anchor関連2、投影回帰31の前後各51件が成功。GPU/Player/性能は本単位NOT RUN。
+- 継続単位: Logical階層通知のcharacterization。コミット `7ede92b9`。テスト3件を追加し、通知除去で追加3件だけが失敗することを確認。production復元後はveto6、cache6、BRG resident134の146/146が成功。
+- 継続単位: Logical階層通知の所有分離。コミット `c857a1b5`。Logicalの後段eventをGlobalが購読し、公開queryは収集前に購読を保証。前後154/154、LegacyでDomain Reload無効のPlay各2往復が成功。契約は `LogicalHierarchyOwnership.md`。
+- 継続単位: proxy分類通知の所有分離。コミット `f1a0aa4d`。分類遷移時も同じeventを使い、Logical TransformからGlobalへの最後の直接呼出しを除去。前後187/187成功。RadialCamera型依存は残る。
 
 現在有効な構造・判断・保証範囲は `State.md`、共通制約は `Charter.md` と `../OmniUniversalInvariants.md` を参照してください。過去の依頼と予定はHistoryに保存しており、未実施の自動実行タスクではありません。
 

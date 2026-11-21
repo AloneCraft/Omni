@@ -29,4 +29,4 @@ useUnityStandardCullingは現行ApplyForCameraでtrueに固定され、同期fal
 
 run-logical-projection-regression-testはCamera交換・通知例外の追加2件を含みます。追加先は既にfilterに含まれるNearClipCameraStateTestsなので、filter定義の変更は不要です。テストは新所有者のprivateコレクションではなく、元のNear/Far・投影、Camera別M、例外ログと復元結果を確認します。
 
-今回の実行結果、限定GPU比較、保証範囲は [追加単位の検収記録](History/20260927-ProjectionOwnership/Completion.md) に保存しています。実Domain/Scene Reload、可視Scene ViewのOS入力、BRG全経路、Player、性能はこの限定受入から保証しません。
+今回の実行結果、限定GPU比較、保証範囲は Git履歴上の完了記録とコミットに対応付けます。実Domain/Scene Reload、可視Scene ViewのOS入力、BRG全経路、Player、性能はこの限定受入から保証しません。

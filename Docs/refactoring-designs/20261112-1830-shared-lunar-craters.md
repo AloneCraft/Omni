@@ -16,7 +16,7 @@ EarthToMoon の降下中の月面に、真円の穴が等間隔に並んでい�
 
 - `20261112-1136-planet-surface-to-vg-heights.md`: 同じ天体は同じシード・分布。月の正本は `BodySurfaceProfiles.Moon`。高さは VG の部品（`IPlanetHeightProvider` の層）で組む。
 - `20261112-1700-planet-surface-color-shared.md`: 地面の画素ごとの帯域の出し入れは VG の部品（VO ではない）。
-- EarthToMoon のクレーターの決まり（`Docs/Plans/EarthToMoonDesign.md` E3）: 分布は Gault の平衡分布＋大きいものは生成分布、実データ（SLDEM）で分かる直径 250 m 以上は実データの範囲に置かない、到着施設の近くに大きなものを置かない、造成面には出さない、地形メッシュが表せる大きさだけ凹ませ陰影は shader で 1 回だけ付ける。
+- EarthToMoon のクレーターの決まり（`Docs/Plans/0.1.0/EarthToMoonDesign.md` E3）: 分布は Gault の平衡分布＋大きいものは生成分布、実データ（SLDEM）で分かる直径 250 m 以上は実データの範囲に置かない、到着施設の近くに大きなものを置かない、造成面には出さない、地形メッシュが表せる大きさだけ凹ませ陰影は shader で 1 回だけ付ける。
 
 ## 目的
 

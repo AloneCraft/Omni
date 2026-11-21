@@ -281,7 +281,7 @@
   - CosmicScale の月：細部のシードが変わるので、細かい凸凹が変わる。
   - Asteria、Moon、SolarSystem：変わらない。
 - 検証の自動化：`OmniOpenEditorAutomation.cs:1244`（`Omni.PlanetSurface.Tests`）、`EarthToMoonAutomation.cs:310-316`、`run-planet-surface-tests`。
-- 文書：`Docs/Architecture.md`、`Docs/README.md:62`、`Docs/Plans/EarthToMoon*.md`、`Docs/Plans/MoonDesign.md`、`Third-Party Notices.md`。
+- 文書：`Docs/Architecture.md`、`Docs/README.md:62`、`Docs/Plans/EarthToMoon*.md`、`Docs/Plans/0.1.0/MoonDesign.md`、`Third-Party Notices.md`。
 
 ## 移行手順
 

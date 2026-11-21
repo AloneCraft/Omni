@@ -123,7 +123,7 @@ GetProcessTimesでEditor全体のCPU時間を測り、summaryに`processCpuSecon
 
 共有Editorの`--cpu-capture`は降下進行2秒から1frame warmup / 16frameの近接CPU captureを別runで取り、自動exportする。Profiler付きrunは性能比較へ入れない。未保存の単一Sceneは追加Sceneとして保持し、既存rootの有効状態をPlay内だけ休止して終了時に戻す。混在した未保存Sceneは破棄せず受付を拒否する。
 
-品質撮影の寸法と固定rateは`--capture-width 1920 --capture-height 1080 --capture-rate 15`で指定できる。画像付きrunを自然dtの性能比較へ入れない。2026-11-01の最終比較と残るStreaming.Tickの長いframeは`Docs/Plans/SolarSystemJobsBurstFinalVerification.md`を参照する。
+品質撮影の寸法と固定rateは`--capture-width 1920 --capture-height 1080 --capture-rate 15`で指定できる。画像付きrunを自然dtの性能比較へ入れない。2026-11-01の最終比較と残るStreaming.Tickの長いframeは`Docs/Plans/History/SolarSystemJobsBurstFinalVerification.md`を参照する。
 
 ### ローカルI/Oと最終採用判定
 
@@ -131,4 +131,4 @@ Windows Editorのローカルpackは`--local-io worker`（既定）で有界I/O�
 
 `Tools/RunSolarTerrainAcceptance.py --stage near --output TestResults/SolarSystem/<RunId>/near`で水星/火星の順序交替各6対を実行する。合格後に`--stage all`を別出力先で実行する。Editorが閉じている場合だけ`--owned-batch`を付ける。別Unity検出時は新規開始を抑止し、開始後なら所有SolarLive要求だけを取消してUnavailableにする。source削除/変更・GC条件・実解像度・実backend・cleanupも判定する。出力先は空にし、取消/Unavailableを同じRun IDで撮り直さない。
 
-Jobsを再び既定にする場合の合格条件は全8 CPU比70%以下、惑星別の移動中Descend/Observe中央値とp95・全8実時間比105%以内。全6対と順序別各3対の比率中央値を両方要求する。現在の採用決定は有界I/O有効・Legacy既定・Jobs明示選択で確定している。上記の反復比較は将来のJobs再既定化用であり、追加計測を現在の採用判断の条件にしない。採用状態は`Docs/Plans/SolarSystemStreamingFrameStalls.md`を参照する。
+Jobsを再び既定にする場合の合格条件は全8 CPU比70%以下、惑星別の移動中Descend/Observe中央値とp95・全8実時間比105%以内。全6対と順序別各3対の比率中央値を両方要求する。現在の採用決定は有界I/O有効・Legacy既定・Jobs明示選択で確定している。上記の反復比較は将来のJobs再既定化用であり、追加計測を現在の採用判断の条件にしない。採用状態は`Docs/Plans/History/SolarSystemStreamingFrameStalls.md`を参照する。

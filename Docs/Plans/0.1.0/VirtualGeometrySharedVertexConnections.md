@@ -1,0 +1,68 @@
+# 汎用VGの共有頂点とインデックスによる領域接続
+
+## 承認された方針と対象
+
+2026-10-27のユーザー指定に基づく。Moon2移行で必要な境界接続を先行し、通常の不規則meshにも使える契約を作る。接続の正しさを明示indexで成立させてから、規則格子のindexテンプレートを評価する。SolarSystem等への移行はMoonの見た目受入後という既存順序を維持する。
+
+## 現行実装から分かった制約
+
+- 通常meshのclusterは `VirtualGeometryCluster.FirstIndex/IndexCount` で共通index列を参照し、groupは可変入力のDAGを構成する。三角形単位の座標複製は基本形式では不要。
+- streamingはpageの頂点・indexをslotへ置き、page tableとslot世代で公開する。退役はsubmission完了を待つ。既存のGPU slot寿命は再利用する。
+- 動的gridは共通index雛形を使うが、頂点は `VertexBase + localIndex` で各cellの独立連続領域を参照する。現在のままでは別cellの境界頂点を同じGPUアドレスで参照できない。
+- 静的圧縮はpage等の局所量子化範囲を持つ。別々に符号化した同じ境界点を同一座標と仮定できない。
+- `VirtualGeometryConnection` / v7は共通local float frameの境界鎖を保持する既存契約。Logical座標そのもの、共有頂点pool、描画receiptを所有するhostではない。connected archiveのGPU拒否は解除しない。
+- shaderの頂点読込はindex展開後にlocal positionを取得し、instanceごとに配置する。共有位置へ別々のlocal行列を適用すると、同じ頂点IDでも描画位置の一致を保証できない。
+
+既存の設計 `VirtualGeometryCommonClusterContract.md`、`VirtualGeometryArchiveConnections.md`、Moon移行計画に追加する。静的資産ABIや既存v7の意味を上書きしない。 2026-10-26 の候補で行った惑星格子と独立archiveのCPU比較は[条件・結果・負例](../../VerificationArtifacts/VirtualGeometry/20261026-archive-grid-comparison/README.md)を参照する。これはGPU描画や現候補の受入を示さない。
+
+## 頂点、属性、公開集合
+
+共有位置のidentityはdomainと安定番号で表し、更新revisionを分離する。Logical座標は同じidentity/revisionに対して一意で、不一致を近似溶接で吸収しない。通常meshは供給側の明示ID、惑星は面を跨いでも同じ標本になる正規化した格子IDを供給する。
+
+三角形は共有位置のindexを持つ。UV、法線、材質境界で属性が異なる場合はcorner属性または位置参照表を分離し、座標の正本を属性都合で複製しない。最初のCPU実装は位置と明示indexの接続・寿命を扱い、既存packed vertexへ暗黙変換しない。
+
+一つの公開世代は、参加pageの準備状態、共有頂点のrevision、明示index、境界鎖とLODを固定する。参加pageが未準備、頂点pool予算が不足、取消済みなら新集合を公開せず、呼出し側が持つ現在の準備済みsnapshotを維持する。CPU接地はsnapshotの同じ頂点・index・世代から三角形を取得する。
+
+snapshotを退役させても、page参照と全Cameraの描画receiptが残っている間は位置slotを再利用しない。公開前の失敗で一部頂点だけを確保しない。世代更新は既存位置を上書きせず、新revisionを準備する。CPU頂点参照とGPU読取完了は別に管理する。
+
+## 同LODと異LODの接続
+
+同LODでは両側が同じID列を逆向きに参照する。面境界・角も同じIDを使う。境界鎖の各辺は全index内で両側から一度ずつ逆向きに現れることを検査する。頂点一致だけでは合格にしない。
+
+異LODでは粗い辺 `(a,b)` の隣接三角形を、細かい側の正本境界鎖 `(a,m1,...,b)` で再分割する。新しい境界位置を補間で作らず、細かい側と同じIDを使う。複数辺の分割は更新済みのindexへ順に適用し、既存の三角形を残したまま接続面を重ねない。内側の辺、所有三角形が曖昧な辺、頂点の重複、退化三角形、重複面、同じ向きの辺の重複を拒否する。宣言された境界鎖は両向きの辺を照合する。任意の非平面・自己交差形状の一般的な再三角形化と交差検証が必要な場合、供給側が検証済みの明示indexを渡す。
+
+規則格子のtemplateは、この明示index結果との一致と実測の後にだけ採用する。`VirtualGeometrySharedIndexTemplates` は全index語の一致を確認し、同じ明示indexを参照するpageとCamera間でGPU bufferを共有する。最後の所有者のGPU完了後に解放し、空きcacheや予算の自動拡大は持たない。異なるindexを格子の形だけで同一視せず、格子、子4つ、2:1比を汎用契約の前提にしない。
+
+## GPU配置
+
+惑星全体を一つの絶対float frameや量子化範囲へ入れない。各Camera/描画空間について、共有slotのLogical位置から同一のLogical view原点を引いてからfloatへ変換し、共通のcamera-relative位置bufferへ一度だけ書く。隣接instanceはこの同一位置を参照し、位置に独立local行列や独立量子化を再適用しない。法線・UVの変換と照明位置、Radialの投影、Depth/DepthNormals/Shadowも同じ空間契約に揃える。
+
+GPU形式3は位置wordsと属性wordsを分離する。位置はslotごとに3個のfloat bit列、属性は法線3・UV2・位置slot1の6 wordsで、プラットフォームごとのfloat3構造体paddingをABIへ持ち込まない。`VirtualGeometrySharedGpuView` は同じsnapshotのindexと属性位置参照を照合し、許容float局所化誤差と固定のgeometry予算を超えるviewを公開しない。通常のVG Featureは形式3の位置・属性bufferをRenderGraphの読取として宣言する。
+
+GPU viewの所有者は全描画を同じqueueへ提出してから `AfterSubmission` を呼ぶ。明示呼出し前に `Dispose` する場合も、退役時点のqueueへreceiptを要求する。所有者は先に将来の描画対象からviewを外す。viewは強参照でsnapshotとGPU bufferを保持し、成功した実readback receiptより前に退役資源を解放しない。失敗receiptでは隔離を維持する。停止・reload時の `Drain` はそのview自身の要求だけを待つ。既存v7 archiveをこのhostへ接続したことにはならず、そのGPU拒否を維持する。
+
+接地利用者は `TryGetLocalTriangle` でGPUへ書いたfloatと同じ位置、Logical原点、共有slot、LODと公開世代を取得できる。Logical正本の `TryGetTriangle` と局所化後の問い合わせを区別する。退役後は新しい接地問い合わせを受け付けない。
+
+camera-relative変換のCPU bit一致は、GPU画像やRadial/照明の合格証拠と分離する。Moon2への自動接続と常時streamingは未受入である。
+
+## 検証と実測
+
+不規則mesh、複数入力・page、同LOD、任意数の細分点、角、Logical巨大原点と異なるlocal原点を検査する。未準備・予算不足・退役・再読込・revision更新・複数Camera・未完了receiptを含める。
+
+CPU座標、indexの有向辺、多様体性、接地三角形、GPU color/depthを別々に報告する。変更前後の頂点/index数と容量は入力fixtureごとに算出する。CPU/GPU常駐量、生成時間、描画時間は同一条件で実測する。実fixtureの削減結果を全球や全資産へ一般化しない。
+
+## 現在の受入状態
+
+実装ファイルは `VirtualGeometrySharedVertices.cs`、`VirtualGeometryGpuPage.Shared.cs`、`VirtualGeometrySharedGpuView.cs`、`PlanetSharedVertexCatalog.cs`。共有位置pool、明示index接続、snapshot寿命、惑星の正規化dyadic keyとLogical正本位置、通常VG Featureの形式3の読込を追加した。
+
+Editorで共有契約14件・精度/描画接地照合2件・惑星key4件とGPU画像fixture4件が成功した。不規則な異LOD入力では接続前の324画素の穴を再現し、正しい独立meshと共有VGの画像差分0を確認した。Logical原点1e20と異なる共通描画原点、月半径のcube面境界と異LOD、規則格子2領域のindex共有、実Camera2つの保持と最終解放も照合した。GPU画像は法線・UVの診断色を含む。変換器が1行に複数宣言された属性を読み落とす問題は、診断色の4試験すべての失敗を再現して修正した。これはMoon2の実データ・材質・周回、Radial、Depth/DepthNormals、実照明の受入ではない。
+
+不規則fixtureの座標レコードは10から7へ共有できたが、属性参照とpool容量を含むGPU geometry確保量は504 Bで、正しい通常Meshの独立表現392 Bより増えた。規則格子2領域では位置162から153、描画index768個に対して常駐template384個となる。頂点/index確保量は通常Mesh比では8,256 Bから7,260 Bへ減ったが、既存VGの圧縮独立page比では5,664 Bから7,260 Bへ増えた。metadata/選択を含む所有GPU bufferは既存VGが10,024 B、共有VGが11,624 B。indexの共有による削減は確認したが、VG全体の容量削減は未達。driverを含むGPU総常駐量、CPU総常駐量、手続き標高生成・CPU公開の時間、実Moonの性能受入を残す。小fixtureの比率を全球へ一般化しない。
+
+規則格子fixtureでは、既存VGの圧縮独立pageと共有VGを比較し、準備済みデータからGPU資源を作るCPU時間、CameraのCPU提出時間、Camera全体のGPU timestampを別に測定する。12対のwarm-up後に同じCamera/材質/128×128のA/B順を交互に変え、32対を記録する。GPU計時は同じqueueのCustomSamplerを使い、有効なtimestampの取得数を報告する。標高生成・CPU公開はこの計時範囲に含めない。小fixtureでは共有側の資源作成時間が増え、描画GPU時間のばらつきも大きいため安定した速度改善は判定しない。詳細な中央値/p95と条件はRun ID配下の `gpu/regular-index-template/performance/timings.json` を参照する。
+
+共有VG実装を反映した全回帰は789件成功・失敗0・1件スキップだった。共有接続のGPU4件と性能測定1件を含む。スキップは `OMNI_VG_GRANULARITY=1` のときだけ実行する既存測定。Moon 86件、Streaming 260件も成功した。全回帰後は試験の比較基準を既存VGへ拡張し、GPU4件と性能測定1件を再実行して成功した。実装のsource hashはこの間に変化していない。全回帰と追加試験のXML・試験ソースhashを区別して管理する。
+
+先行実行で既存の惑星GPU描画試験が2つ目のCameraのcompletion budget待ちとなり、描画Featureと頂点読込を変更前へ戻した比較でも再現した。診断追加後の単独・全体実行で成功したが、診断は挙動を変えておらず根本原因の修正とは扱わない。診断色を追加した実行では属性変換の4失敗を記録した。再現履歴と修正後の結果を区別して保持する。
+
+実行ごとのXML、画像、容量値と比較条件は `TestResults/MoonGenericMesh/SharedVertices-20261027/` に保存する。内部辺の誤分割と空の準備済み表現も拒否し、GPUへ渡すindexと接地snapshotが異なる場合は公開しない。float局所化の許容誤差を超える絶対frameもGPU確保前に拒否する。

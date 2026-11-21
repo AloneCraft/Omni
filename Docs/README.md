@@ -33,13 +33,17 @@ VG の移行(Cell 単位から Nanite 方式へ)の間、次の言葉を使い�
 | 作業 | 正本 |
 | --- | --- |
 | 全体構造と責務 | [Architecture.md](Architecture.md) |
+| Omni 0.1.0 の現在仕様 | [Plans/0.1.0/README.md](Plans/0.1.0/README.md) |
+| Omni 0.2.0 の計画と対象 | [Plans/0.2.0/README.md](Plans/0.2.0/README.md) |
+| 仕様の履歴・試行・失敗記録 | [Plans/History/README.md](Plans/History/README.md) |
 | 全機能に共通する制約 | [OmniUniversalInvariants.md](OmniUniversalInvariants.md) |
 | テスト、受入、証拠の扱い | [Verification.md](Verification.md) |
+| 手続き生成の基盤 PcgWfc(PCG と WFC。実験段階) | [Assets/Omni/Experimental/PcgWfc/README.md](../Assets/Omni/Experimental/PcgWfc/README.md)、設計は [refactoring-designs/20261121-1630-pcgwfc.md](refactoring-designs/20261121-1630-pcgwfc.md) |
 | 描画統合回帰のScene・Case・ECS/VFX境界 | [RenderingRegression.md](RenderingRegression.md) |
-| Forward Shaderテストと統合描画テストの責務 | [Plans/ForwardShaderTestOwnership.md](Plans/ForwardShaderTestOwnership.md) |
+| Forward Shaderテストと統合描画テストの責務 | [Plans/0.1.0/ForwardShaderTestOwnership.md](Plans/0.1.0/ForwardShaderTestOwnership.md) |
 | Shader の変換保証と保証表の更新 | [RadialGenerator.md の変換保証](RadialGenerator.md#変換保証)、[Verification.md の通常の Gate](Verification.md#通常のgate) |
-| 開発環境での DOTS の対数への切替（設計・未実装） | [Plans/DotsRadialDevelopmentSwitch.md](Plans/DotsRadialDevelopmentSwitch.md) |
-| VG の地形をクラスタ単位へ移行する設計（承認済み。E2 実装、geomorph 検証中） | [Plans/VirtualGeometryNaniteMigration.md](Plans/VirtualGeometryNaniteMigration.md) |
+| 開発環境での DOTS の対数への切替（設計・未実装） | [Plans/0.2.0/DotsRadialDevelopmentSwitch.md](Plans/0.2.0/DotsRadialDevelopmentSwitch.md) |
+| VG の地形をクラスタ単位へ移行する設計（承認済み。E2 実装、geomorph 検証中） | [Plans/0.1.0/VirtualGeometryNaniteMigration.md](Plans/0.1.0/VirtualGeometryNaniteMigration.md) |
 | 現在の未解決事項 | [CurrentWork.md](CurrentWork.md) |
 | Git の作業とコミットの判断（副作用と意図した変更の切り分け） | [GitWorkflow.md](GitWorkflow.md) |
 | Logical Near と精度 | [LogicalNearClip仕様.md](LogicalNearClip仕様.md) |
@@ -48,16 +52,16 @@ VG の移行(Cell 単位から Nanite 方式へ)の間、次の言葉を使い�
 | Shader variant の設計原則と検査 | [ShaderVariantPolicy.md](ShaderVariantPolicy.md) |
 | Standard/Radial 比較表示 | [RadialComparisonDisplay.md](RadialComparisonDisplay.md) |
 | Radial 観察カメラ（Game/Player で変形後の世界を俯瞰） | [RadialObserverCamera.md](RadialObserverCamera.md) |
-| 描画キャッシュと BRG の所有権 | [Plans/OmniRenderCacheCoherencyArchitecture.md](Plans/OmniRenderCacheCoherencyArchitecture.md) |
-| Earth to Moon デモの仕様と検証 | [Plans/EarthToMoonQualityGate.md](Plans/EarthToMoonQualityGate.md) |
-| Earth to Moon デモの設計 | [Plans/EarthToMoonDesign.md](Plans/EarthToMoonDesign.md) |
-| Solar System デモ | [Plans/SolarSystemDesign.md](Plans/SolarSystemDesign.md) |
-| 土星の輪のVG・2D粒・透過テクスチャと連続反射 | [Plans/SaturnRingDistanceRendering.md](Plans/SaturnRingDistanceRendering.md) |
+| 描画キャッシュと BRG の所有権 | [Plans/0.1.0/OmniRenderCacheCoherencyArchitecture.md](Plans/0.1.0/OmniRenderCacheCoherencyArchitecture.md) |
+| Earth to Moon デモの仕様と検証 | [Plans/0.1.0/EarthToMoonQualityGate.md](Plans/0.1.0/EarthToMoonQualityGate.md) |
+| Earth to Moon デモの設計 | [Plans/0.1.0/EarthToMoonDesign.md](Plans/0.1.0/EarthToMoonDesign.md) |
+| Solar System デモ | [Plans/0.1.0/SolarSystemDesign.md](Plans/0.1.0/SolarSystemDesign.md) |
+| 土星の輪のVG・2D粒・透過テクスチャと連続反射 | [Plans/0.1.0/SaturnRingDistanceRendering.md](Plans/0.1.0/SaturnRingDistanceRendering.md) |
 | 火星の砂塵VFX・Logical巨大化比較 | [SolarMarsDust.md](SolarMarsDust.md) |
-| Cosmic Scale デモ（陽子から観測可能な宇宙まで） | [Plans/CosmicScaleDesign.md](Plans/CosmicScaleDesign.md) |
-| Cosmic Hierarchy（同じデモの2つ目の Scene、入れ子の階層） | [Plans/CosmicHierarchyDesign.md](Plans/CosmicHierarchyDesign.md) |
-| Asteria デモ（人工惑星、移民船の到着から地上まで。M0 の段階） | [Plans/AsteriaDesign.md](Plans/AsteriaDesign.md) |
-| 描画旧資産の移行・削除Gate | [Plans/RenderingRegressionMigration.md](Plans/RenderingRegressionMigration.md) |
+| Cosmic Scale デモ（陽子から観測可能な宇宙まで） | [Plans/0.1.0/CosmicScaleDesign.md](Plans/0.1.0/CosmicScaleDesign.md) |
+| Cosmic Hierarchy（同じデモの2つ目の Scene、入れ子の階層） | [Plans/0.1.0/CosmicHierarchyDesign.md](Plans/0.1.0/CosmicHierarchyDesign.md) |
+| Asteria デモ（人工惑星、移民船の到着から地上まで。M0 の段階） | [Plans/0.1.0/AsteriaDesign.md](Plans/0.1.0/AsteriaDesign.md) |
+| 描画旧資産の移行・削除Gate | [Plans/0.1.0/RenderingRegressionMigration.md](Plans/0.1.0/RenderingRegressionMigration.md) |
 | 論理数値の式入力 | [論理数値の式入力と共通Math.md](%E8%AB%96%E7%90%86%E6%95%B0%E5%80%A4%E3%81%AE%E5%BC%8F%E5%85%A5%E5%8A%9B%E3%81%A8%E5%85%B1%E9%80%9AMath.md) |
 | 月の基礎データ（LOLA・LROC・SLDEM の出典と配置） | [ExternalData/Moon/base-data.manifest.json](../ExternalData/Moon/base-data.manifest.json) |
 

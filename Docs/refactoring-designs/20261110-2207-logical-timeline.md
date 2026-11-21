@@ -335,7 +335,7 @@
   - 載せない: 旅行（JumpTo・カタログの Frame／CloseView・接近 BeginApproach）と土星の環ツアー。既にカメラ制御の中で予測と配置が同じ関数（`UpdateTravel`／`UpdateRingTravel`、予測は同じ制御の複製で同じ関数を回す）を通り、地表の移動許可（`SolarMotionKind.Path`）も受けているため。名場面（PlaceShot）は移動ではなく1回で置くだけなので対象外。
   - 確認: `run-solarsystem-interaction-tests` 273 件、`run-logical-timeline-tests` 44 件が合格。水星の探索（乗り換えを含む）13.32 秒で完走、観察時の地面からの高さ 2.0045 m。PullBack を Play で再生し、カメラが経路を進み、新しい例外が無いことを確認（終わりまでの再生は未確認）。小天体への移動の Play での確認は未実施（既存の `SolarMinorNavigationTests` などは合格）。
   - その後（2026-11-12）: 名場面と PullBack はユーザー判断で機能ごと取り除いた。Timeline に載る宇宙での移動は、探索の乗り換えの弧・土星の区間と最後の演出・小天体への移動になった。
-- 段6.4（手動操作、2026-11-11）: 手動にも粗い進行を使い、足元は「カメラが描画中のメッシュの内側へ入らない」ことで守る（詳細と計測は `Docs/Plans/SolarSystemProgressiveExploration.md` の「手動操作への拡張」）。月面の前進 30 秒で、進めた割合は従来の 8.3% から 84.4%、最長停止は 1.87 秒から 0.14 秒。計測入口 `manual-profile:<天体>[:strict]` を追加。近さと視線方向の先読みの優先度は、既存の手動の予測（今の入力が続く仮定で将来の視点を作る）のままで、新しい調整はしていない。
+- 段6.4（手動操作、2026-11-11）: 手動にも粗い進行を使い、足元は「カメラが描画中のメッシュの内側へ入らない」ことで守る（詳細と計測は `Docs/Plans/0.1.0/SolarSystemProgressiveExploration.md` の「手動操作への拡張」）。月面の前進 30 秒で、進めた割合は従来の 8.3% から 84.4%、最長停止は 1.87 秒から 0.14 秒。計測入口 `manual-profile:<天体>[:strict]` を追加。近さと視線方向の先読みの優先度は、既存の手動の予測（今の入力が続く仮定で将来の視点を作る）のままで、新しい調整はしていない。
   - 共有 Editor の注意: Edit Mode でコンパイルを繰り返した後、SolarSystem の Scene を開いたまま Play すると、監督クラスの開始済みの印だけが残って初期化されず例外になる。Play の前に Scene を開き直す（別の Scene を開いてから戻す）。
 
 ## Timeline のアセットを正本にする（2026-11-15）
@@ -346,7 +346,7 @@
 ### 実施済み
 
 - 段 1（Core）: `LogicalKeyframeClip`／`LogicalKeyframeTrack`（double のキー）、`LogicalKeyframeSequence.TryRead`、`LogicalTimelineDriver.TryReadClips`（アセットの並びの読み出し。不正なら理由を返す）。`ILogicalTimelinePreview`（`GatherPreviewProperties` で書き換える部品を登録、`EndPreview` で Scene に無い状態を戻す。Edit Mode でグラフが壊されたときにミキサーが呼ぶ）。
-- 段 2（Moon／Moon2）: 経由点 15 個を `Timeline/MoonOrbitTour.playable` のキーフレームのクリップ 1 本のキーにした（`Docs/Plans/MoonDesign.md`）。
+- 段 2（Moon／Moon2）: 経由点 15 個を `Timeline/MoonOrbitTour.playable` のキーフレームのクリップ 1 本のキーにした（`Docs/Plans/0.1.0/MoonDesign.md`）。
 - 段 3（CosmicScale・CosmicEvents・CosmicHierarchy）: 3 つとも `Timeline/<名前>Autoplay.playable` をクリップの並びの正本にし、Scene の PlayableDirector と監督クラスの `m_AutoplayTimeline` へ結ぶ。時刻 ↔ 再生位置（u・場面の位置・τ）の対応は、各台本（`CosmicScaleTimeline` など）の `TryUse` がアセットの並びから求める。アセットが無い・不正なら自動再生は進まない（エラーを 1 回。コードの並びへ戻らない）。コードの並び（`Clips()`）は、アセットを最初に作るとき（`CosmicScaleTimelineAuthoring`、`build-autoplay-timeline`。読めるアセットには触らない）だけ使う。
   - クリップの長さの意味: CosmicScale の段は長さに対する割合（以前と同じ）。CosmicEvents の場面と CosmicHierarchy の旅・突入は実時間のまま進み、伸ばすと最後の値で止まり、縮めるとそこで切れる（標準の Animation クリップと同じ）。
   - Edit Mode のスクラブ: 主カメラ・Radial・球（CosmicScale）、場面の根の有効化と場面の中の Logical Transform（CosmicEvents）、ノード・本体・軌道線（CosmicHierarchy）を登録する。再生位置はプレビューの前の値へ戻す（`EndPreview`）。CosmicHierarchy の突入は Play 中だけなので、スクラブでは最後の場面で見せる。

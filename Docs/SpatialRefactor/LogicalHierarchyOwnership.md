@@ -39,4 +39,4 @@ Domain ReloadなしのPlay切替では、Logicalのstatic eventとGlobalの購�
 
 実際の未購読状態からの登録は、階層通知の所有分離時に一時診断の公開 `MarkDirty` 呼出しで観測しました。初期化前の最初の公開query→変更→queryは実行しておらず、query入口の保証はコードと独立レビューによる確認です。Play往復の保証はLegacyに限定し、BRGのPlay再入、GPU、Player、IL2CPP、性能へ拡張しません。
 
-階層通知の実行結果と証拠は `History/20260927-LogicalHierarchyOwnership/Completion.md`、後続のproxy分類通知は `History/20260927-ProxyClassificationOwnership/Completion.md` に保存します。
+階層通知の実行結果と証拠は該当Gitコミットと検証結果に保存します。後続のproxy分類通知も同じ記録規則に従います。

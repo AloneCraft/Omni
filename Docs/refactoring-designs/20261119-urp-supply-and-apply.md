@@ -2,7 +2,7 @@
 
 ## 背景と目的
 
-標準URP用のシェーダーを検証済みの配布資産から供給する。既存の確認画面、Materialの復元台帳、GUIDを引き継ぐ。版別Converterの依存境界は [VersionedConverterIsolation](../Plans/VersionedConverterIsolation.md) を参照する。版別データの名前と差分の継承には、今回決まった Unity完全版・URP版の組を使う。
+標準URP用のシェーダーを検証済みの配布資産から供給する。既存の確認画面、Materialの復元台帳、GUIDを引き継ぐ。版別Converterの依存境界は [VersionedConverterIsolation](../Plans/0.2.0/VersionedConverterIsolation.md) を参照する。版別データの名前と差分の継承には、今回決まった Unity完全版・URP版の組を使う。
 
 ## 現状の観察
 

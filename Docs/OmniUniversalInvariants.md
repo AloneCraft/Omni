@@ -15,7 +15,7 @@
 
 ## 描画と照明
 
-- object位置からのfragment深度はCoreの `OmniRadialResolveFragmentDepth` に集約する。2引数APIは通常clip、3引数APIは明示的なConservative opt-inを受ける。`OmniRadialRasterClip` と同じopt-inを全対象passへ渡し、同じpreciseなprojected値で真near/farと深度を求める。頂点clipと同次object位置は `OmniRadialInvariantLogicalClip` / `OmniRadialInvariantObjectClip` / `OmniRadialInvariantDepthPosition` を通す。デモの旧helperは互換委譲で、深度の別実装を持たない。POM・raymarch・点中心の入力位置、および既存深度のコピー・履歴・scene depth復元は用途を維持する（[深度統合](Plans/RadialDepthUnification.md)、[監査](Plans/RadialDepthAudit.md)）。
+- object位置からのfragment深度はCoreの `OmniRadialResolveFragmentDepth` に集約する。2引数APIは通常clip、3引数APIは明示的なConservative opt-inを受ける。`OmniRadialRasterClip` と同じopt-inを全対象passへ渡し、同じpreciseなprojected値で真near/farと深度を求める。頂点clipと同次object位置は `OmniRadialInvariantLogicalClip` / `OmniRadialInvariantObjectClip` / `OmniRadialInvariantDepthPosition` を通す。デモの旧helperは互換委譲で、深度の別実装を持たない。POM・raymarch・点中心の入力位置、および既存深度のコピー・履歴・scene depth復元は用途を維持する（[深度統合](Plans/0.1.0/RadialDepthUnification.md)、[監査](Plans/0.1.0/RadialDepthAudit.md)）。
 
 - Legacy Renderer、BRG、Terrain、VFX、Scene View、Game View、Player は、それぞれの責務を保ったまま同じ Logical／Radial 空間規約へ接続する。
 - 製品対応済みの URP Renderer は `Forward` と `Forward+` に限定する。`Deferred`、`Deferred+`、独自 Renderer は対応済みとして扱わず、Radial Camera を含む Player build では生成前に Fail Closed とする。この検証は、カメラが使う Renderer だけでなく、ビルド対象の品質レベルが参照する URP 資産の全 Renderer に及ぶ（URP は 1 つでも Deferred の Renderer があると、使わなくても全 Shader の GBuffer パスを Player に入れ、Shader variant のコンパイルを増やすため。`OmniForwardRenderingPathValidator.TryValidateBuildTargetRenderers`）。2D Rendererは、RadialCameraのカメラが使うPlayer buildをFail Closedとする（URPの2D ShaderはRadial変換の対象外で、Radial版もアダプターも持たない。別カメラで描いて合成する）。同じ検証は、ビルド対象のURP資産のRenderer一覧に`Assets/Omni/Development`のRendererが入っていることも拒否する（開発用サンプルが製品のURP資産を書き換えると、URPが全Rendererの和でShader variantを残し、ビルドが大きく長くなり、variantの上限も超えるため。`OmniForwardRenderingPathValidator.DescribeDevelopmentRenderers`）。
@@ -68,9 +68,9 @@
 - 追加ライト（Spot／Point）の影の caster は、URP が Unity Transform の位置で錐台判定する（world custom Bounds は見ない）。影を落とす追加ライトがある間だけ、安全域外の MeshRenderer と Light の Unity Transform を、描画 Camera ごとの「native Camera 位置 + Logical 相対位置」へ所有権つきの表示用代理として置く。代理は Logical の正本を変えず、安全域内の対象には付けず、culling 前に親から順に確定させ、ライトの影の解除・Radial の解除・`RenderProxyRegistry` の復元で必ず解放する。`FiniteSkinnedPresentation` の専用 root は所有者自身が同じ物理位置へ置き、毎フレーム原点へ戻す（SHADOW-HUGE-001）。
 - 安全域外の Point／Spot は、影の有無によらず、描画 Camera ごとに「Camera の元の位置 + Logical の差」へ置く（`RadialLightPresentation`。光とその安全域外の Logical の祖先を、所有権つきの表示用代理として置く）。Camera の元の位置は、安全域外で Unity の world 位置が原点から 2¹⁶ m より遠い Camera にも、原点の近くの格子の端数として与える（`RadialCameraPhysicalOrigin`）。Logical の祖先を持たない安全域外の光は置き直せないので、`OmniValidator` が知らせる。写像して描く Camera の far は、Point／Spot の照らす範囲まで広げる（物は写像で far の内側に描くので見え方は変わらない）。far は near との比の上限で縮められるので、それより遠く Camera が範囲の中にある光は、描く間だけ平行光（Camera の位置での減衰を掛けた強さ）として見せ、描き終わったら戻す。Camera が範囲の外で遠くの物だけを照らす光は照らさない（LIGHT-FAR-001、`OmniValidator` が知らせる）。
 - Renderer 抑止、BRG 所有、visible packet、GPU 画像は別の観測点である。画像比較の前に対象が実際に描画されていることを確認する。
-- fragment深度を全対象passで書くshaderだけが、能力Tagと既定offの `_OmniRadialConservativeDepth` で保守的raster深度へopt-inできる。真のnear/far範囲とdepthはfragmentで判定し、可視・Depth・DepthNormals・両Picking経路へ同じ実効material/MPB値を渡す。Shadow等の非対応passへ無条件適用しない。詳細は [SolarMeshConservativeRasterDepth](Plans/SolarMeshConservativeRasterDepth.md)。
+- fragment深度を全対象passで書くshaderだけが、能力Tagと既定offの `_OmniRadialConservativeDepth` で保守的raster深度へopt-inできる。真のnear/far範囲とdepthはfragmentで判定し、可視・Depth・DepthNormals・両Picking経路へ同じ実効material/MPB値を渡す。Shadow等の非対応passへ無条件適用しない。詳細は [SolarMeshConservativeRasterDepth](Plans/0.1.0/SolarMeshConservativeRasterDepth.md)。
 - Sceneの自動収集対象の `MeshRenderer.enabled` を実行時に変更する所有者は、`RadialSceneBatchRendererService.NotifyRendererVisibilityChanged` でresident可視性の更新を通知する。明示登録の対象は既存handleの `MarkDirty(Visibility)` を使う。通知だけのために登録・解除して所有権や自動収集の扱いを変えない。
-- キャッシュの正本、version stamp、lease、resident slot と generation、復元条件は [OmniRenderCacheCoherencyArchitecture](Plans/OmniRenderCacheCoherencyArchitecture.md) を正本とする。
+- キャッシュの正本、version stamp、lease、resident slot と generation、復元条件は [OmniRenderCacheCoherencyArchitecture](Plans/0.1.0/OmniRenderCacheCoherencyArchitecture.md) を正本とする。
 
 ## 生成物
 

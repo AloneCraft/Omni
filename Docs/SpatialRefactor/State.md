@@ -2,7 +2,7 @@
 
 更新日: 2026-09-27。対象: `D:\Unity\6.6\Omni`。状態: **元のPhase01〜04は完了。Camera投影状態分離は `35f6277b`、SettingsのComponent転写所有分離は `d5ad2e44`、Logical階層通知のcharacterizationは `7ede92b9`、階層通知の所有分離は `c857a1b5` にコミット済み。proxy分類通知の所有分離は `f1a0aa4d` にコミット済みです。投影数値契約は `51a2ec1f`、照明位置回帰は `68af02e2` に保存済み。新Coreと残る大規模分離候補は保留します。**
 
-`Charter.md` が全フェーズ共通契約です。`NextTask.md` は現在、自動継続対象がないことと再開条件を記録します。現行HEADまでの要件別監査は `History/20260927-FinalAudit/Completion.md` です。本書では **Fact**（実読/実行で確認）、**Decision**（採用判断）、**Hypothesis**（原因や意図の推測）、**NOT RUN**（未実行）を区別します。コードの存在、数値試験、実描画試験の保証範囲は別です。
+`Charter.md` が全フェーズ共通契約です。`NextTask.md` は現在、自動継続対象がないことと再開条件を記録します。完了記録はGit履歴から参照します。本書では **Fact**（実読/実行で確認）、**Decision**（採用判断）、**Hypothesis**（原因や意図の推測）、**NOT RUN**（未実行）を区別します。コードの存在、数値試験、実描画試験の保証範囲は別です。
 
 ## 1. 採用判断と実装状態
 
@@ -10,7 +10,7 @@
 
 **Fact:** `SyncUnityTransform` の分類変化時の直接Global呼出しを、元の位置の `CollectionsChanged` 発火へ移しました。Globalの既存購読を再利用し、分類flag更新→失効→native姿勢書込みの順を維持します。Logical TransformからGlobalへの直接実行依存はなくなり、RadialCamera型による分類は残っています。契約は [LogicalHierarchyOwnership.md](LogicalHierarchyOwnership.md) です。
 
-**Fact:** placeholder単独遷移と通知時点の2ケースを移動前に追加し、前後ともTransformSync8、cache6、veto7、BRG134、投影31、lifetime1の187/187が成功、失敗/skipは0です。Legacyで実Play各2往復の階層通知回帰も維持しました。4,098対象ファイル中4,095はhash一致、差分は製品コード1・購読コメント1・既存テスト1です。検収は `History/20260927-ProxyClassificationOwnership/Completion.md` を参照してください。
+**Fact:** placeholder単独遷移と通知時点の2ケースを移動前に追加し、前後ともTransformSync8、cache6、veto7、BRG134、投影31、lifetime1の187/187が成功、失敗/skipは0です。Legacyで実Play各2往復の階層通知回帰も維持しました。4,098対象ファイル中4,095はhash一致、差分は製品コード1・購読コメント1・既存テスト1です。
 
 **Decision:** 新eventや枝通知を増やさず、同じ分類内の通常移動では全体収集を失効させません。未購読中の分類変化だけではGlobalを起動せず、Globalの初期化/queryが購読と初期失効を所有します。実coldのquery連鎖はNOT RUNのままです。既存不具合や性能改善の報告ではありません。GPU/Player/IL2CPP/性能、BRG Play往復は本単位NOT RUNです。
 
@@ -18,7 +18,7 @@
 
 **Fact:** Logicalは既存の枝通知を終えてから `CollectionsChanged` を配送し、Globalがこれを購読して一覧・vetoを失効させます。公開 `EnsureTargetsCollected` は収集前に購読を保証します。枝通知が例外を投げた場合に後段失効へ進まない既存順序を維持しました。現在の契約は [LogicalHierarchyOwnership.md](LogicalHierarchyOwnership.md) です。
 
-**Fact:** production変更前後でveto7、lifetime1、cache6、transform-sync6、BRG resident134の各154/154が成功し、失敗/skipは0です。Legacy backendでDomain Reload無効の実Playを各2往復し、6つの同期変更それぞれで通知1回・関連generation +1と一覧/vetoを確認しました。開始時4,096対象ファイル中4,093はhash一致、変更はproduction2と既存テスト1、新規はlifetimeテスト/metaです。復元と証跡は `History/20260927-LogicalHierarchyOwnership/Completion.md` に記録しています。
+**Fact:** production変更前後でveto7、lifetime1、cache6、transform-sync6、BRG resident134の各154/154が成功し、失敗/skipは0です。Legacy backendでDomain Reload無効の実Playを各2往復し、6つの同期変更それぞれで通知1回・関連generation +1と一覧/vetoを確認しました。開始時4,096対象ファイル中4,093はhash一致、変更はproduction2と既存テスト1、新規はlifetimeテスト/metaです。
 
 **Decision:** 未初期化GlobalはLogical階層変更だけで起動せず、自身の初期化/queryで購読・初期失効します。実初回登録は未購読→公開MarkDirty→購読済みを前後観測しました。初期化前の公開query連鎖自体はNOT RUNで、query入口はコードと独立レビューで確認しています。この単位ではproxy分類変化の直接Global通知とRadialCamera型依存を残し、後続でproxy分類通知だけを同じeventへ移しました。BRGのPlay往復、GPU/Player/IL2CPP/性能は階層単位ではNOT RUNです。
 
@@ -26,7 +26,7 @@
 
 **Fact:** 既存veto fixtureへ3件を追加し、親へのLogical追加、対象のactive往復、lifecycle終了前のGlobal失効を、刺激後の手動dirtyやEditor updateなしで確認しました。この先行単位ではproductionを変更していません。末尾のGlobal通知だけを一時除去した対照では、既存3件は成功し追加3件だけが失敗、元のbytesへ戻すと6/6成功しました。
 
-**Fact:** 復元後はveto6、cache6、BRG resident134の計146/146成功・失敗/skipなし。4,096対象ファイルのうち4,095のhashが一致し、ソース差分はテスト1ファイルだけです。検収と負例の証拠は `History/20260927-LogicalHierarchyCharacterization/Completion.md` を参照してください。
+**Fact:** 復元後はveto6、cache6、BRG resident134の計146/146成功・失敗/skipなし。4,096対象ファイルのうち4,095のhashが一致し、ソース差分はテスト1ファイルだけです。
 
 **Decision:** このcharacterizationは `7ede92b9` にコミット済みです。cold cacheの初回収集とGlobalの実初回購読は区別します。後続の所有移動と購読寿命・例外の検証は上記の独立単位で扱っています。
 
@@ -34,7 +34,7 @@
 
 **Fact:** `RadialSettings.ApplyTo` のComponent書込みを既存 `RadialCamera.TryApplySettings` へ移し、公開互換入口はUnity null判定と委譲を維持しました。Scene View anchorはCameraのinternal入口を使用します。設定値の計算、失敗時の全フィールド保持、最後のraw Near上書きの順序は維持しています。現在の契約は [SettingsAuthoringOwnership.md](SettingsAuthoringOwnership.md) を参照してください。
 
-**Fact:** Settings18、anchor関連2、投影回帰31の前後各51件が成功し、失敗/skipは0です。追加5ケースはnull、Cameraなしfallback、3種類の導出失敗で6フィールド保持を確認します。対象4,096ファイル中の差分はproduction3とテスト1だけでした。検収記録は `History/20260927-SettingsAuthoring/Completion.md` です。
+**Fact:** Settings18、anchor関連2、投影回帰31の前後各51件が成功し、失敗/skipは0です。追加5ケースはnull、Cameraなしfallback、3種類の導出失敗で6フィールド保持を確認します。対象4,096ファイル中の差分はproduction3とテスト1だけでした。
 
 **Decision:** Component mutationの所有だけを移し、SettingsのFromDriver/Defaultsと公開APIは維持しました。この単位は `d5ad2e44` にコミット済みです。Logical階層通知は後続の独立単位で検証・移動しました。GPU/Player/性能はSettings単位ではNOT RUNです。
 
@@ -42,7 +42,7 @@
 
 **Fact:** 読み取り再調査後の継続依頼により、Cameraごとの投影保存・適用・復元を既存Radial.Runtime内の `RadialCameraProjectionOverrides` へ移しました。`RadialCamera` は設定Nearをこの所有者から取得します。Globalは投影の数式・適用経路・通知順・他の描画状態の統括を維持します。現在の契約は [CameraProjectionOwnership.md](CameraProjectionOwnership.md) を参照してください。
 
-**Fact:** 追加2件を含む投影回帰は前後31/31、限定GPUは前後1/1、移動後のFar回帰は9/9でした。失敗・skipはありません。GPUは実hardware Near上書きを要求し、4フレームの色/depth/IDが前後で全byte一致しました。検収と未実施範囲は `History/20260927-ProjectionOwnership/Completion.md` に分離して記録しています。
+**Fact:** 追加2件を含む投影回帰は前後31/31、限定GPUは前後1/1、移動後のFar回帰は9/9でした。失敗・skipはありません。GPUは実hardware Near上書きを要求し、4フレームの色/depth/IDが前後で全byte一致しました。
 
 **Decision:** この単位は保存状態の所有だけを分離し、`35f6277b` にコミットしました。後続Settings転写とLogical階層通知の分離は上記の独立した単位で検収しています。照明共通化と描画調停全体の分離は保留します。
 
@@ -54,7 +54,7 @@
 
 **Decision:** 照明位置の3契約は統合しません。Logical/表示/照明/非線形Radial/Viewの空間、Camera/frame/scene単位の状態所有を維持し、今回必要だった純粋数値契約の逆依存だけを解消しました。残る構造上の候補は自動継続する実装計画ではなく、具体的な需要と回帰証拠が得られるまで保留します。
 
-検収記録と根拠は `History/20260927-Phase04/Completion.md`、`verification-summary.json` を参照してください。未解決事項とNOT RUNは第8節・第9節に限定して残します。Charterと製品不変条件は変更していません。
+完了記録と検証概要はGit履歴から参照します。未解決事項とNOT RUNは第8節・第9節に限定して残します。Charterと製品不変条件は変更していません。
 
 ### 照明位置変換の実利用契約（Phase03）
 
@@ -72,7 +72,7 @@ Validator fixtureをEditor実行にも対応させました。単一でcleanな�
 
 TerminalScene単独・dirty=falseへ復元し、selection、SceneView姿勢/pivot/size、Logical raw、Radial/BRG/culling設定を維持しました。Domain ReloadによるView Entity ID（29686813982529→20890720960330）だけが変化し、playing/compiling/updatingはfalseです。SH方向、APV GPU/streaming、ベイク互換、Player、性能は本フェーズNOT RUNです。
 
-実行証拠は `TestResults/SpatialRefactor/Phase03-20260927/`。保存版は `History/20260927-Phase03/Completion.md`、`verification-summary.json`、基準/最終XMLです。実行した依頼は同Historyの `ExecutionTask.md`。Phase03のテスト/文書14ファイルはコミット `68af02e21fb3abf4e727ab64a7859aafc9eab4fc` に保存済みです。
+実行証拠は `TestResults/SpatialRefactor/Phase03-20260927/`。完了記録と基準/最終XMLは該当Gitコミットに保存されています。Phase03のテスト/文書14ファイルはコミット `68af02e21fb3abf4e727ab64a7859aafc9eab4fc` に保存済みです。
 
 ### 投影数値契約の所有移動（Phase02）
 
@@ -83,9 +83,9 @@ TerminalScene単独・dirty=falseへ復元し、selection、SceneView姿勢/pivo
 - 移動前後のUnity: 両方でNearClipCulling 8/8、RadialFarClip 9/9、LogicalProjection回帰29/29、追加RadialProjectionContract 12/12が成功。純粋契約は128回warmup後4,096回の計測でmanaged allocation 0 bytes。
 - LogicalMathCheck: 移動前後とも2,241チェック成功、core allocation/100は0 bytes。
 - 移動前後GPU: 所有Camera、固定2平面、320×180、near 1/far 500、Direct3D12でStandard/Radialを描画し、4frameの色/実depth/ID binが全byte一致。near赤2,916画素、far青2,970画素の対象ID内部について、実色と有限・非背景の実raw depthが全画素で陽性。材質は既存canonical generated Litのblack metallic（`_Metallic = 1`）と赤/青emissionで、diffuse/specularによる色混入を除いて固定しました。
-- 恒久追加は `RadialProjectionContractTests.cs` の12ケースです。2^20の境界と直後のfloat、安全farのbit保持、最大有限値、subnormal near/除算overflow、非正/非有限値とNaN payload・符号付きzeroの保持、割当を扱います。GPU fixtureと.metaは検証後にAssetsから除去し、再現sourceを `History/20260927-Phase02/VerifiedGpuFixture.cs.txt` に保存しました。日付指定が必要なfixtureを通常のManager全回帰へ常設しません。
+- 恒久追加は `RadialProjectionContractTests.cs` の12ケースです。2^20の境界と直後のfloat、安全farのbit保持、最大有限値、subnormal near/除算overflow、非正/非有限値とNaN payload・符号付きzeroの保持、割当を扱います。GPU fixtureと.metaは検証後にAssetsから除去し、再現sourceは該当Git履歴に保存されています。日付指定が必要なfixtureを通常のManager全回帰へ常設しません。
 
-実行証拠は `TestResults/SpatialRefactor/Phase02-20260927/`。production適用時の対象hashは `candidate/applied.json`、移動前GPU成功は `baseline/projection-gpu-lit-emission/` と `baseline/gpu/report.json`、移動後は `candidate/projection-gpu/` と `candidate/gpu/report.json` を参照します。`baseline/projection-gpu/` 等の初期試行には失敗結果があるため、ディレクトリ名だけで最新成功と扱いません。Editor中断時の状態と当時の再開案は `History/20260927-Phase02/Resume.md` に履歴として保持し、現在の未着手状態を示すものとは扱いません。
+実行証拠は `TestResults/SpatialRefactor/Phase02-20260927/`。production適用時の対象hashは `candidate/applied.json`、移動前GPU成功は `baseline/projection-gpu-lit-emission/` と `baseline/gpu/report.json`、移動後は `candidate/projection-gpu/` と `candidate/gpu/report.json` を参照します。`baseline/projection-gpu/` 等の初期試行には失敗結果があるため、ディレクトリ名だけで最新成功と扱いません。Editor中断時の状態と再開案はGit履歴に保存されています。
 
 **最終復元と差分（Fact）:** 一時GPU fixture除去後の最新Tundra build successは保存ログの7948行、C# errorは0。関連assemblyの再コンパイルで既存CS0618等のunique warning 32件が出ていますが、変更したRuntime2ファイルと追加characterization由来のwarningは0件です。基準1,242ファイルの内容差は予定したRuntime2ファイルのみで、他1,240ファイルは一致しました。`verification-summary.json` を総括証拠とします。
 
@@ -112,7 +112,7 @@ TerminalScene単独・dirty=falseへ復元し、selection、SceneView姿勢/pivo
 | オフライン試験 | .NET SDK 11.0.100-preview.5.26302.115で既存net10.0試験を実行。UnityEngine.CoreModule参照は6000.6.0f1。Unity全体コンパイルとは別。 |
 | 指示 | ルートAGENTS、共有AI_RULES、Docs入口/不変条件/Verificationを実読。調査範囲で追加AGENTSとルート `.ai-rules.md` は未発見。 |
 
-Phase01の開始HEAD、既存69 tracked/210 untracked差分、外部コミットによるHEAD移動、1,593ファイルの再ハッシュ結果は [History/20260927-Phase01](History/20260927-Phase01/) の `workspace-start.json`、`git-status-start.txt`、`existing-working.patch`、`existing-staged.patch`、`environment-and-drift.json`、`external-head-change-stat.txt` を正本とします。これらは初回調査時点の履歴であり、現在のproduction無変更やEditor未実行を意味しません。途中working treeのsnapshotは、HEADだけから同一状態を再現できる基準ではありません。
+Phase01の開始HEAD、既存差分、外部コミットによるHEAD移動、再ハッシュ結果は該当Git履歴に保存されています。これらは初回調査時点の履歴であり、現在のproduction無変更やEditor未実行を意味しません。途中working treeのsnapshotは、HEADだけから同一状態を再現できる基準ではありません。
 
 ## 3. 現在の依存と責務
 
@@ -138,7 +138,7 @@ flowchart TD
 
 これは**現在の構造**の要約です。Phase02で `RadialProjectionContract` から管理クラスへの数値判定の逆依存を除去しました。Global側の互換入口と実利用経路は残り、同じ契約型へ委譲します。照明空間とBVHは別の責務を維持します。
 
-37個のasmdefと0個のasmrefをAssets/Packagesの範囲で確認しました。全一覧は `History/20260927-Phase01/assembly-inventory.json`。PackageCache全体のasmrefが0という意味ではありません。
+37個のasmdefと0個のasmrefをAssets/Packagesの範囲で確認しました。完全一覧は該当Git履歴に保存されています。PackageCache全体のasmrefが0という意味ではありません。
 
 | assembly | 主な対象と依存 |
 | --- | --- |
@@ -282,7 +282,7 @@ Phase02の実行証拠は `TestResults/SpatialRefactor/Phase02-20260927/` 配下
 | 移動前後PASS | `baseline/` と `candidate/` それぞれの `near-clip-culling/` 8件、`radial-far-clip/` 9件、`logical-projection/` 29件、`projection-contract/` 12件。 | 各58件、両方とも失敗/skipなし。既存の透視/正投影、自己中心/Observer、複数Camera、projection復元、View Scale feedbackと純粋数値境界を検証。追加契約のwarmup128回、計測4,096回でallocation 0 bytes。 |
 | 移動前後GPU PASS | 前: `baseline/projection-gpu-lit-emission/` と `baseline/gpu/`。後: `candidate/projection-gpu/` と `candidate/gpu/`。各report.json、色/入力depth/入力normal/ID画像とbin。 | 320×180、DX12、所有Game Camera、native Renderer、generated Lit black metallic＋emission、near 1/far 500。Standard/Radialのnear赤2,916画素・far青2,970画素すべてでID/色/有限非背景raw depthの陽性を確認。同一mode反復のdepth一致、Standard/RadialのID coverage一致と既存色許容差を確認。移動前後4frameは色/depth/IDの全byte一致を要求して成功し、保存binのSHA-256も4組すべて一致。対象全体のShader/BRG/Player受入ではない。 |
 | 移動前後PASS | `& ./Tools/LogicalMathCheck/Run.ps1`。`baseline/logical-math.log` / `candidate/logical-math.log`。 | 両方 `bits=128 fractional=32 checks=2241`、対象core演算100回のmanaged allocation=0 bytes。算術・丸め・parse/roundtripのオフライン確認であり描画性能ではない。 |
-| 既存FAIL・変更対象外 | Phase01の `& ./Tools/Test-Logical128Migration.ps1`。`History/20260927-Phase01/logical128-migration-exit-verified.log` / `logical128-result.json`。 | `Checked=83307, Overflow=5, RoundedToZero=3`、終了code 1。責務移動前の資産で発生した表現可能性検査の失敗。保存/再ベイクは行わない。 |
+| 既存FAIL・変更対象外 | Phase01の `& ./Tools/Test-Logical128Migration.ps1`。結果は該当Git履歴に保存されています。 | `Checked=83307, Overflow=5, RoundedToZero=3`、終了code 1。責務移動前の資産で発生した表現可能性検査の失敗。保存/再ベイクは行わない。 |
 | Phase03 PASS | `Phase03-20260927/candidate/brg-resident/`。Probe14、APV33、Validator23、BRG周辺64。 | 134/134、失敗/skipなし。CPU位置契約、Authoring/BuildGuard、状態解除/復帰、既存BRG管理回帰。基準129件中21失敗は試験Scene準備であり、helper修正後は全件assertまで実行成功。 |
 | NOT RUN | SH方向、APV GPU/streaming、BVHの追加fixture、BRG backendの実Play往復、可視SceneView/Player、全Renderer/BRG経路、bake。 | Legacy backendの実Playは第1節の後続単位で前後各2往復成功。CPU契約・限定Camera・Legacy寿命試験から横断成功を主張しない。必要になった機能の独立した受入で扱う。 |
 | NOT RUN | Editor/GameのCPU/GPU frame time、BRG/Burst/Jobs、SRP Batcher性能。 | 0-byte純粋処理の結果を描画loop全体のGC/性能へ一般化しない。 |
@@ -291,7 +291,7 @@ Phase02の実行証拠は `TestResults/SpatialRefactor/Phase02-20260927/` 配下
 
 比較fixtureを既存generated Lit black metallic＋emissionへ変更したところ、移動前の全陽性条件が成立しました。この材質差はUnlit経路への依存を切り分ける観測であり、既存Shaderの原因確定や製品修正の完了を意味しません。失敗試行を成功基準の上書きで消さず、限定GPU比較は成立した同一fixture同士を使います。
 
-**既存データ移行FAILの範囲:** `Assets/Radial/Bake/` 内5資産の旧 `m_BakedSettings.m_FarClip.m_Limbs` がchecker上で約1e30となり、現行128bit・小数32bitに収まりません。3件のrounded-to-zeroは位置未確定です。資産名とhashは `History/20260927-Phase01/legacy-bake-observations.json` に保存済みです。現行 `ScalarField.OnAfterDeserialize` / `IntRaw.FromLimbArray` の入力解釈と、checkerの表現可能性判定、実Unityでの再保存結果を混同しません。本移行はこれらの資産を再保存・再ベイクしません。
+**既存データ移行FAILの範囲:** `Assets/Radial/Bake/` 内5資産の旧 `m_BakedSettings.m_FarClip.m_Limbs` がchecker上で約1e30となり、現行128bit・小数32bitに収まりません。3件のrounded-to-zeroは位置未確定です。資産名とhashは該当Git履歴に保存されています。現行 `ScalarField.OnAfterDeserialize` / `IntRaw.FromLimbArray` の入力解釈と、checkerの表現可能性判定、実Unityでの再保存結果を混同しません。本移行はこれらの資産を再保存・再ベイクしません。
 
 ## 9. Phase01〜04の最終結果と保留事項
 

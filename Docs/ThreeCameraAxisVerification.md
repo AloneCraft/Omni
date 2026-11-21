@@ -118,7 +118,7 @@ VSM の影ページが成立しない場合や、影方式の Renderer で GPU �
 
 距離と長さを固定して両方式を実行する代表コマンドは `run-comparison-axis-shadow-method` です。
 
-影の縁や接地部を詳しく調べるときは、[カスケード影の3列サンプル](../Assets/Omni/Core/Verification/Examples/Lighting_VirtualShadowDistance.unity) と [VSM の距離別測定](Plans/VirtualShadowMaps.md) を利用できます。CPU 列は光線で遮蔽を判定します。距離別測定の「縁のずれ」は、壁の上辺が落とす影の境界から求めた直線に対する最大偏差です。
+影の縁や接地部を詳しく調べるときは、[カスケード影の3列サンプル](../Assets/Omni/Core/Verification/Examples/Lighting_VirtualShadowDistance.unity) と [VSM の距離別測定](Plans/0.1.0/VirtualShadowMaps.md) を利用できます。CPU 列は光線で遮蔽を判定します。距離別測定の「縁のずれ」は、壁の上辺が落とす影の境界から求めた直線に対する最大偏差です。
 
 保存済みの結果を開くと、結果一覧の「全件を記録順で再実行」から、前のケースの状態が後のケースに影響する条件を再現できます。「失敗を再実行」は元の順序を保って失敗・エラーだけを選びます。いずれも新しい結果に元の `results.json` を `ReplayOf` として記録します。全件の再実行では、元のケース入力、並び順、網羅対象を引き継ぎます。
 
@@ -126,4 +126,4 @@ VSM の影ページが成立しない場合や、影方式の Renderer で GPU �
 
 GPU を使える Unity を `-batchmode -executeMethod Omni.Verification.Editor.AxisTests.ComparisonAxisAuthoring.RunBatch` で起動する場合も、同じ終了コードを使います。元の順序で全件を実行するには `-omniComparisonReplay <results.json>`、失敗ケースだけを実行するには `-omniComparisonResults <results.json>` を追加します。
 
-[設計](refactoring-designs/20261117-three-camera-axis-tests.md) · [比較サンプルの移植](VerificationExampleMigration.md)
+[設計](refactoring-designs/20261117-three-camera-axis-tests.md)

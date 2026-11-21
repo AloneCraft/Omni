@@ -108,6 +108,6 @@ Omni の利用者が、距離・巨大な物体・微小な物体で得られる
 
 ## 残りの検証シーン
 
-対象と移植先は [移植対象一覧](../VerificationExampleMigration.md) に載せる。再生成には `build-basics:examples`、`build-shader-examples`、`build-geometry-examples` を使う。利用者向けシーンの色・形・前後関係は、対象の描画画素を確認してから比較する。拡張された描画効果は標準列・対数列を比較し、CPU が描画する範囲を各シーンに示す。
+対象と移植先は `Assets/Omni/Core/Verification/` と `Assets/Omni/Development/Verification/` を正本として管理する。再生成には `build-basics:examples`、`build-shader-examples`、`build-geometry-examples` を使う。利用者向けシーンの色・形・前後関係は、対象の描画画素を確認してから比較する。拡張された描画効果は標準列・対数列を比較し、CPU が描画する範囲を各シーンに示す。
 
 L01 の点光源とスポットライトは、3 km・20 km の壁に当たる2灯の光を `Lighting_DistantPointAndSpot` で比較する。恒星光は `Lighting_DistantStarlight` で単独に観察する。両方のサンプルで壁の配置とカメラの Far 100 km を共用する。

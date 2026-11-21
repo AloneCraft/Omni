@@ -1,7 +1,7 @@
 # 独立汎用メッシュarchive接続: CPU完了報告
 
 2026-10-26。G:/Unity/6.6/Omni、branch 0.1.0、開始HEAD 27ce45848d14d47ed933a43ff6a1b878f8263a09。
-設計正本: `Docs/Plans/VirtualGeometryArchiveConnections.md`。
+設計正本: `Docs/Plans/0.1.0/VirtualGeometryArchiveConnections.md`。
 判定: **共通local frame/格子と明示境界を持つ有限接続集合についてCPU実装・検証済み。GPU/Editor受入は対象外。**
 
 ## Fact: 原因の再確認

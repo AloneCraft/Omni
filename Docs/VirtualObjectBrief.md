@@ -93,6 +93,6 @@
 
 ## 7. 関連文書
 
-- 設計の背景: `Docs/Plans/AsteriaVirtualObject.md`
+- 設計の背景: `Docs/Plans/0.1.0/AsteriaVirtualObject.md`
 - 使い方: `Docs/VirtualGeometryUsage.md`
 - 共通の制約: `Docs/OmniUniversalInvariants.md`

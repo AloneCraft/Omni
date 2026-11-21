@@ -12,12 +12,12 @@
 
 ## 月のデータのストリーミング（Omni.Streaming と Moon デモ、2026-10-19）
 
-- 実装済み・検証済み: ストリーミングの中核（`Assets/Omni/Experimental/VirtualGeometry/Streaming/Common/Core`）、`.otp` 形式（`Formats`）、Unity 接続（`Unity`: `HttpByteSource`、`StreamingBehaviour`、`FileSystemSync`）、VG との接続（`Experimental/VirtualGeometry/Streaming`、`PlanetCellMeshBuilder.BuildFromHeights`、`IPlanetCellHeightSource`）。仕様は `Docs/Plans/StreamingRuntime.md`、デモは `Docs/Plans/MoonDesign.md`。
+- 実装済み・検証済み: ストリーミングの中核（`Assets/Omni/Experimental/VirtualGeometry/Streaming/Common/Core`）、`.otp` 形式（`Formats`）、Unity 接続（`Unity`: `HttpByteSource`、`StreamingBehaviour`、`FileSystemSync`）、VG との接続（`Experimental/VirtualGeometry/Streaming`、`PlanetCellMeshBuilder.BuildFromHeights`、`IPlanetCellHeightSource`）。仕様は `Docs/Plans/0.1.0/StreamingRuntime.md`、デモは `Docs/Plans/0.1.0/MoonDesign.md`。
 - Fact: 純 C# の部分は `dotnet test`（Unity 無し）で先に検証し、同じソースを Unity の EditMode でも通した（`Omni.Streaming.Tests`）。VG の既存テスト 141 件に回帰なし。
-- 2026-10-19 追記: 色のストリーミング（Cell ごとの BC1 タイル、`CellTileCache`/`StreamedCellTileSource`/`CellAlbedoPackBaker`）も実装済み。Windows(DX12) の Play（`MoonPlayCheck`）で周回の 10 段階すべてが 3 秒以内に落ち着き、172 要求・5.72 MB。Cell の境界で色が段になった原因は、`SAMPLE_TEXTURE2D_ARRAY` へ `(uint)` の動的な slice を渡すと奇数の slice が化ける挙動（float の `round` で解消）。詳細は `Docs/Plans/MoonDesign.md`。
-- 2026-10-19 追記: ストリーミングの試験台 `StreamingInspector`（`Assets/Omni/Development/StreamingInspector/`）を追加。合成データで状態を色分けして見せ、遅延・帯域・失敗・破損・上限を変えて、不変条件 I1〜I4 を毎フレーム監視する。batch の台本は全 10 段階合格（D3D12）。WebGPU（Chrome、取得元 memory・real とも）でも全 10 段階合格、Range は 206、再読み込み後の内容要求は 0。WebGPU で `ImpairedByteSource` の不具合を 1 件見つけて修正（`StreamingRuntime.md` の「試験台」）。背面タブの遅さは opt-in の背面ポンプで直した。Edge・回線を絞った通し・30 分の長時間・UI の作用を確認し、台本の変異確認 4 種はすべて検出した(同時要求の上限の破れは最初の台本では見逃したので強めた)。Firefox 158 でも全合格。背面ポンプは Moon でも有効化(背面の Pending 35→6、前面は変化なし)。待機中のメモリ増加は、URP の描画経路が 1 回の描画ごとに約 250 バイトのネイティブメモリを溜めることまで特定(WebGPU の Player のみ。Omni のコードではない。標準パイプラインでは 0)。未確認: Safari、Moon での同量の確認、Unity 側の修正。仕様は `Docs/Plans/StreamingRuntime.md` の「試験台」。
-- 2026-10-19 追記: 地面の POM を実装し Editor(D3D12) で撮影・計測した（`Docs/Plans/MoonDesign.md` の「地面の POM」。Player・WebGPU は未検証）。
-- 2026-10-19 追記: Moon の WebGPU ビルドを作り、ローカルと公開サイト（<https://alonecraft.github.io/Moon/WebGPU/index.html>、リポジトリ <https://github.com/AloneCraft/Moon>、Release `moon-data-v1`）で Chrome の通し再生を確認した（Range の 206、IndexedDB キャッシュ、HUD の数値）。色タイルの転送順で Cell が 1 フレームだけ黒く抜ける不具合も直した（`Docs/Plans/MoonDesign.md` の「WebGPU の確認」「公開」）。
+- 2026-10-19 追記: 色のストリーミング（Cell ごとの BC1 タイル、`CellTileCache`/`StreamedCellTileSource`/`CellAlbedoPackBaker`）も実装済み。Windows(DX12) の Play（`MoonPlayCheck`）で周回の 10 段階すべてが 3 秒以内に落ち着き、172 要求・5.72 MB。Cell の境界で色が段になった原因は、`SAMPLE_TEXTURE2D_ARRAY` へ `(uint)` の動的な slice を渡すと奇数の slice が化ける挙動（float の `round` で解消）。詳細は `Docs/Plans/0.1.0/MoonDesign.md`。
+- 2026-10-19 追記: ストリーミングの試験台 `StreamingInspector`（`Assets/Omni/Development/StreamingInspector/`）を追加。合成データで状態を色分けして見せ、遅延・帯域・失敗・破損・上限を変えて、不変条件 I1〜I4 を毎フレーム監視する。batch の台本は全 10 段階合格（D3D12）。WebGPU（Chrome、取得元 memory・real とも）でも全 10 段階合格、Range は 206、再読み込み後の内容要求は 0。WebGPU で `ImpairedByteSource` の不具合を 1 件見つけて修正（`StreamingRuntime.md` の「試験台」）。背面タブの遅さは opt-in の背面ポンプで直した。Edge・回線を絞った通し・30 分の長時間・UI の作用を確認し、台本の変異確認 4 種はすべて検出した(同時要求の上限の破れは最初の台本では見逃したので強めた)。Firefox 158 でも全合格。背面ポンプは Moon でも有効化(背面の Pending 35→6、前面は変化なし)。待機中のメモリ増加は、URP の描画経路が 1 回の描画ごとに約 250 バイトのネイティブメモリを溜めることまで特定(WebGPU の Player のみ。Omni のコードではない。標準パイプラインでは 0)。未確認: Safari、Moon での同量の確認、Unity 側の修正。仕様は `Docs/Plans/0.1.0/StreamingRuntime.md` の「試験台」。
+- 2026-10-19 追記: 地面の POM を実装し Editor(D3D12) で撮影・計測した（`Docs/Plans/0.1.0/MoonDesign.md` の「地面の POM」。Player・WebGPU は未検証）。
+- 2026-10-19 追記: Moon の WebGPU ビルドを作り、ローカルと公開サイト（<https://alonecraft.github.io/Moon/WebGPU/index.html>、リポジトリ <https://github.com/AloneCraft/Moon>、Release `moon-data-v1`）で Chrome の通し再生を確認した（Range の 206、IndexedDB キャッシュ、HUD の数値）。色タイルの転送順で Cell が 1 フレームだけ黒く抜ける不具合も直した（`Docs/Plans/0.1.0/MoonDesign.md` の「WebGPU の確認」「公開」）。
 - **未了:** 地面の手続きの色の細部（設計案は `MoonDesign.md` の「低解像度の補完」）、LOLA 64ppd / LROC 16k など細かい元データの取得と焼き込み（取得はユーザーの承認が要る）、後半の「選んだ Cell が 1〜3 個 1 フレーム減る」欠けの原因、Pages での Chrome の HTTP キャッシュ干渉による Range 要求の失敗、Actions。
 - 注意: 同じ作業ツリーで複数のセッションが Unity を使うと、project の lock（同じ project を 2 つの Unity は開けない）と、編集途中のファイルによる一時的なコンパイルエラーが起きる。
 
@@ -358,13 +358,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 ### RENDER-SRPB-001: 非DOTS版RadialShaderのcbuffer配置によるBRG拒否（ver0.2で対応）
 
-- 状態: 原因特定済み・製品0.1.0には入れない（ユーザー判断 2026-09-28）。ver0.2で生成器を修正する。
-- 症状: 同じRadial Shaderの非DOTS版がEditorセッション内でロード・コンパイルされた後（MeshRendererでの描画、Shader再取り込み等）、Entities Graphics等のBRGが「A BatchDrawCommand is using a pass ... not SRP Batcher compatible. Reason: Material property is found in another cbuffer than UnityPerMaterial (_RadialGlobal_RadialScale)」でdrawを拒否し、マゼンタになる。Console errorでError Pauseもかかる。Editor再起動後、非DOTS版を使うまでは発生しない。
-- 原因: `Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl` が非DOTS版で `_RadialGlobal_*`（ShaderのPropertiesにあるMaterialプロパティ）を独自の `RadialGlobalPerMaterial` cbufferへ宣言している。
-- 根拠（実験）: 再起動直後は0件。ParticlesUnlitだけ `_RadialGlobal_*` を `UnityPerMaterial` へ移すと、Shader再取り込み後のエラーはBakedLit／ComplexLit／SimpleLit／ParticlesLit／ParticlesSimpleLitの5件となり、ParticlesUnlitは消えた（実験変更は元に戻し済み）。
-- 修正案（ver0.2）: 生成器で各Input HLSLを複製し、`CBUFFER_START(UnityPerMaterial)` の末尾へ `_RadialGlobal_*` を追加して識別マクロを定義する（無い／複数ならFail Closed）。ShadowCaster／Metaを含む全Passが同じInputを使うようにし、`RadialInject.hlsl` はマクロがあるとき独自cbufferとsidecar用static constを出さない。Shader内にcbufferを直接持つSpatial Mapping等はShaderパッチャー側で同様に扱う（2Dの fork は RENDER-2D-001 で削除済み）。製品17 Shader（2D の5組を外した後。RENDER-2D-001）、goldens、BRG sidecar、購入者生成Shaderを再生成する。
-- 受入: 非DOTS版を使った同一セッションでもBRG拒否0件・マゼンタ画素0。ShaderPatcherCorpus、HlslSidecarMaterializer、BRG Resident、Logical Projection、Camera組合せ、DOTSサンプルの各Gateが通ること。DOTSサンプルREADMEの「Unlitはcbuffer配置でBRGが拒否」の記述とEG経路の割り当てを再評価する。
-- Guardrail: エラー抑制、Error Pause解除、Editor再起動を修正として扱わない。
+- 詳細は [0.2.0/SRPBatcherCbuffer.md](Plans/0.2.0/SRPBatcherCbuffer.md)へ移しました。
 
 ### RENDER-PLAYER-001: 回帰Playerで、MeshRenderer経路の6件が描画されない（解決済み）
 
@@ -410,11 +404,11 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 - SpeedTreeの色・影の修正（2026-11-04）: 標準対Omniの差>16が46925画素だった原因は、Scene切替からFullscreen霧Materialが漏れ、CubeMapFogが標準用Shaderのまま対数深度を読んでいたこと。FullScreenPassRendererFeature.passMaterialを収集して既存の物理深度復元へ接続し、同じ旧構図で43画素へ減った。初めて撮った100mでは太陽の影が欠落し、物理Boundsを含めるだけで復帰したため、ResolveIncludeUnwarpedCullingVolumeに影付きDirectional Lightも含めた。Spot／Point専用placeholderは維持する。霧・太陽修正時点の候補SHAは432cc848518596a75c61f6497ce32ce9df2d78258e5e704fd982789d34b5b0b4。
 - 巨大座標の原因と対策: LODGroupがproxy Transformから誤った距離を読んでいたことと、Cameraの全軸ゼロproxyで物理shadow空間の丸めが変わることを切り分けた。描画中だけLogical位置・sizeをLODGroupへ渡し、所有権APIで有限Camera原点を保持・復元する。近距離と共通1e21のRGBA全画素一致を、後述の最新製品Coreでも確認した。
-- 投影分離の製品統合（2026-11-05）: 残る標準との差は、写像Camera投影をUnityの影生成へ渡すことでカスケード条件が変わることが原因だった。自己中心・自動透視投影で物理視錐台が写像視錐台を包含するとき、影用の自動投影と画面用の深度行を分離する。未適合条件は既存経路を維持する。Runtime 104ソース、代表Shader147段階と参照復元、カメラ状態EditMode5/5を経てMainへ反映し、Mainコンパイル終了0・Tundra成功・Coreハッシュ不変を確認した。設計と適用条件は `Docs/Plans/RadialPhysicalShadowProjection.md`。
+- 投影分離の製品統合（2026-11-05）: 残る標準との差は、写像Camera投影をUnityの影生成へ渡すことでカスケード条件が変わることが原因だった。自己中心・自動透視投影で物理視錐台が写像視錐台を包含するとき、影用の自動投影と画面用の深度行を分離する。未適合条件は既存経路を維持する。Runtime 104ソース、代表Shader147段階と参照復元、カメラ状態EditMode5/5を経てMainへ反映し、Mainコンパイル終了0・Tundra成功・Coreハッシュ不変を確認した。設計と適用条件は `Docs/Plans/History/RadialPhysicalShadowProjection.md`。
 - 最新製品4条件（`Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/README.md`）: 正式生成器の候補Core SHA-256は `1d2d5d11a0e031b03d39eac0aae4122aa0ec1dc6141b6f6d1980671f294d0647`。実験側のCamera投影上書きなしで、同一プロセス・同一時刻の標準対照を撮影した。標準との差>16は近距離・100mとも0画素、最大差は4／3で、標準と完全一致ではない。Omni近距離対共通1e21はRGBA全画素一致。HeightFog・CubeMapFog・SSAO・太陽影、BRG地面と通常描画の木3本を維持し、除外マーカー0・DirectDraw4件・木Renderer抑止0、PlayMode1/1と全入力ハッシュ復元を確認した。カスケード球は標準と一致。4原画像と標準100mの追加対照、木・影を除いた対照、比較JSON・XML・候補Coreを恒久保存した。全体Manager試験は再実行していない。
 - 同じ製品Coreのモーション履歴: `SpeedTreeMotionObservationTests.ProductCameraHistory` 1/1。480×270の6サンプルで非有限値0、移動する前景63,236画素、カメラの往復・別Camera挿入後の最大ベクトル差0。全入力ハッシュを復元し、元のfloatバッファと試験コードを上の恒久保存先の`motion`へ保存した。色の4条件や147段階の代表コンパイルを繰り返していない。
 - 小規模Player受入: 候補Core `9847a6e71a34f5e29c6d912857dfe25cb8dd8282eee202d0911d08b5247cf7c0` は、DirectDraw専用Graphの不適合DOTS除外と、Import時の呼出元pipeline状態保持を含む。Runtime・HLSL・変換器は4条件画像・motion検証時から不変。現行4クラスはMainと同じUnity `6000.6.6f1`／URP `17.6.0`の隔離環境で17/17、正常終了、全入力復元を確認。実サンプルのUnity `6000.6.8f1`／URP `17.6.0`ではシーン準備・正規変換・Playerビルド・実行の4工程がPassedで、Build Error0・Warning40、実行時Shader Error0、1シーン失敗0。実画像は木3本、木の有無81,273画素・影の有無19,104画素、設定上の太陽影強度1、split=1、Renderer設定と全入力復元を確認した。描画外のCPU Shader変数は0のままで、これを必須条件にしたPlayer08の元Failedは保持する。Player09は観測コードだけを修正し、太陽の有効な影設定と独立した画像対照を必須とした。これはSpeedTree9の1シーンの証拠であり、7/8・全サンプル・一般LOD・警告40件の新旧比較の合格には広げない。証跡は恒久保存先の `candidate/import-state-03`、`player/build-import-state08`、`player/build-shadow-observation09`。Main本体の85%取消による未実行17件は元のNotRunを維持し、隔離環境の成功と区別する。残る全対象受入ではGrassの収集と間接描画、Terrainメタデータ、版別の実動作を継続する。
-- Grass間接描画（近距離の隔離修正成立、製品統合は未完）: 通常のMaterial収集からScriptableObject所有のGrass Materialが漏れ、既存の外部登録APIでは列挙できる。正規Shader生成はworld→clipを自前で構成するPassへ注入できず診断する。さらに通常投影のchunkDepthをmapped sceneDepthと比較して大部分を誤除外する。標準とOmniのCPU行列・視錐台・対象5チャンクの位置/Bounds/生成数は一致するが、Compute出力は647,100→26,423だった。同一プロセスでForward写像を保持しsceneDepthを逆写像して通常raw深度へ戻すと642,196へ回復し、草151,396画素・影23,020画素、反復/非表示復帰/元Shader復帰の差16超は各0。霧・影・元の遮蔽条件とphysical biasを保持し、全入力を復元した。証跡は `VerificationArtifacts/GrassIndirect/20261105-culling-observation08` と `20261105-depth-input11`。この専用コピーの近距離結果を巨大アンカー・複数Camera・正規生成・Playerの成功へ広げない。資源の明示登録256組・重複拒否・二重Disposeと合成アンカー一致を確認し、全7ルートへ実際に共通1e21を加えた検査では、通常Unity Cameraのplaceholder入力による近距離との差170,424画素を、Logical差によるnative Camera入力でRGB全画素一致へ修正した。巨大座標で草152,512・影24,493、復帰と全raw復元も確認。証跡は `VerificationArtifacts/GrassIndirect/20261105-resource-anchor12` と `20261105-actual-huge16`。時刻固定の描画であり、Physics/入力/複数Camera/巨大座標からの初回生成は未検証。既存APIを用いる生成bridgeの局所実装とimport/復元は下記。次は[統合設計](Plans/GrassIndirectDrawConversion.md)に従って通常のcollector/生成/再検査/復元へ接続する。
+- Grass間接描画（近距離の隔離修正成立、製品統合は未完）: 通常のMaterial収集からScriptableObject所有のGrass Materialが漏れ、既存の外部登録APIでは列挙できる。正規Shader生成はworld→clipを自前で構成するPassへ注入できず診断する。さらに通常投影のchunkDepthをmapped sceneDepthと比較して大部分を誤除外する。標準とOmniのCPU行列・視錐台・対象5チャンクの位置/Bounds/生成数は一致するが、Compute出力は647,100→26,423だった。同一プロセスでForward写像を保持しsceneDepthを逆写像して通常raw深度へ戻すと642,196へ回復し、草151,396画素・影23,020画素、反復/非表示復帰/元Shader復帰の差16超は各0。霧・影・元の遮蔽条件とphysical biasを保持し、全入力を復元した。証跡は `VerificationArtifacts/GrassIndirect/20261105-culling-observation08` と `20261105-depth-input11`。この専用コピーの近距離結果を巨大アンカー・複数Camera・正規生成・Playerの成功へ広げない。資源の明示登録256組・重複拒否・二重Disposeと合成アンカー一致を確認し、全7ルートへ実際に共通1e21を加えた検査では、通常Unity Cameraのplaceholder入力による近距離との差170,424画素を、Logical差によるnative Camera入力でRGB全画素一致へ修正した。巨大座標で草152,512・影24,493、復帰と全raw復元も確認。証跡は `VerificationArtifacts/GrassIndirect/20261105-resource-anchor12` と `20261105-actual-huge16`。時刻固定の描画であり、Physics/入力/複数Camera/巨大座標からの初回生成は未検証。既存APIを用いる生成bridgeの局所実装とimport/復元は下記。次は[統合設計](Plans/0.1.0/GrassIndirectDrawConversion.md)に従って通常のcollector/生成/再検査/復元へ接続する。
 - Grass正規生成への局所実装: `Tools/NativeDrawAdapters/Grass` にsource fingerprint、版別Runtime/HLSL、生成計画とmanifest復元を実装。制御21/21。専用コピーのUnity6000.6.8/URP17.6では11ファイルを正規生成し、全2 Passと4 Compute kernel、Settings/Material各1件の実参照切替、原本/生成物/metadata計25ファイルの復元が成功した。元source不変・全入力復元・正常終了も確認。初回はJsonUtilityのnull→空文字列差で所有権検査に失敗したため、その修正と回帰を加えた結果である。警告比較21/22ではnative8件に対し生成後9件で、新規のCameraEyeSample警告1件を特定した。Coreの当該関数だけを明示的なゼロsampleへ変え、候補3807で元と同じ8件・新規0、6入力/全9 GPU値が元と完全一致した（`VerificationArtifacts/GrassIndirect/20261106-eye-sample24`）。通常Manager入口、正規生成後の実描画/Player、6000.7環境の実行は未完。証跡: `VerificationArtifacts/GrassIndirect/20261105-canonical-generation20`。共有計画器の変更による旧版への波及も未評価であり、テンプレートの版別コピーだけで完全凍結を保証しない。
 - 残る検証範囲: 自動LOD／ビルボード全般、大量の木、SpeedTree Player、以前のManager失敗群は今回の画像から合格としない。以前のManager画像失敗群のTemp画像は現在存在せず、この木の4条件画像で別の全失敗原因まで説明したことにはしない。
 
@@ -577,7 +571,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   - ボールの右の縁に、白い点が帯状に出る。月を隠す（`show:Moon:0`）と消える。粒子の明るさ 0、Depth Priming の無効化、縁でボールの法線の凹凸を戻すことでは消えない。
   - 月の面には、渦状の白い点の筋（指紋のような模様）が出る。
 - 原因（数値の見積もり。GPU の値での確認はしていない）: 月は単位球を直径 3,475 km に拡大して描いていた。物体空間の座標（float、|x| ≤ 0.5）の分解能は約 0.2 m で、画面の 1 画素（面の上で約 0.2 mm）よりはるかに粗い。模様・法線・SV_Depth が 0.2 m 刻みで量子化され、模様は点の筋になる。月の深度も ±0.1 m ほど揺れ、ボールの縁（月の面の 3.3 cm 手前）を越えて手前に出る。
-- 対応: 月を球のメッシュで描かない。2026-10-04 は EarthToMoon と共通の分割した地面（`PlanetSurfaceLod`）で描き、2026-10-15（`59ad5272`）に VG の地形（`CosmicMoonTerrain`）へ置き換えた（`CosmicPlanetSurface` は削除済み）。Scene の月は 1 つの GameObject「Moon」（倍率 1、VG の地形を持つ）で、2026-10-18 に無効な MeshRenderer と別の「Moon Terrain」を統合した。仕様は `Plans/CosmicScaleDesign.md`、Scene の構成は `CosmicSceneLayoutTests.MoonIsOneGameObjectThatCarriesTheVgTerrain` で固定。
+- 対応: 月を球のメッシュで描かない。2026-10-04 は EarthToMoon と共通の分割した地面（`PlanetSurfaceLod`）で描き、2026-10-15（`59ad5272`）に VG の地形（`CosmicMoonTerrain`）へ置き換えた（`CosmicPlanetSurface` は削除済み）。Scene の月は 1 つの GameObject「Moon」（倍率 1、VG の地形を持つ）で、2026-10-18 に無効な MeshRenderer と別の「Moon Terrain」を統合した。仕様は `Plans/0.1.0/CosmicScaleDesign.md`、Scene の構成は `CosmicSceneLayoutTests.MoonIsOneGameObjectThatCarriesTheVgTerrain` で固定。
 
 ### デカールの表示不具合の履歴
 
@@ -677,7 +671,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 深度の食い違いという以前の仮説は、出力深度を最前面に固定しても直らないため、それだけでは説明できない。
 - 再現・切り分けの手順: `open-scene-single:Assets/Omni/Core/Verification/Fixtures/Shaders/StandardModules/13_TerrainLit.unity`、`switch-rendering-radial`、`diagnose-module:floor-size:<幅>x<高さ>`（各列のTerrain面の画素数。画像は `TestResults/ModuleDiagnostics/`）。実画面の撮影の前には `repaint-all-views`（Game Viewは変更後に自動では描き直されない）。
 - 次（必要になったら）: GPUキャプチャ（Frame Debugger等）で、恒等TerrainのForwardLitの描画が発行されているか、発行されてもどのテストで落ちるかを見る。
-- 決定（ユーザー判断、2026-10-04）: 比較 Scene では全体切替を使わない。押されたら理由を出して止める。URP の列は常に URP 原本で描き、Radial の列だけを比較スコープで一時的に差し替える（[Plans/ShaderConversionGuarantee.md](Plans/ShaderConversionGuarantee.md)、未実装）。
+- 決定（ユーザー判断、2026-10-04）: 比較 Scene では全体切替を使わない。押されたら理由を出して止める。URP の列は常に URP 原本で描き、Radial の列だけを比較スコープで一時的に差し替える（[Plans/0.1.0/ShaderConversionGuarantee.md](Plans/0.1.0/ShaderConversionGuarantee.md)、未実装）。
 - Guardrail: 床を隠して合格にしない。恒等のTerrainを床から離して隠さない。
 
 ### SHADER-DEMO-001: デモのForward+専用ビルド（OmniForwardPlusOnlyBuildScope）はコンパイル数を変えない
@@ -695,7 +689,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 ### SHADER-CONVERT-001: 同梱カタログから変換方式と変換保証表への移行
 
-- 現行の仕様と検証手順は [変換保証](RadialGenerator.md#変換保証) と [通常の Gate](Verification.md#通常のgate)。移行時の判断は [ShaderConversionGuarantee.md](Plans/ShaderConversionGuarantee.md) を参照。
+- 現行の仕様と検証手順は [変換保証](RadialGenerator.md#変換保証) と [通常の Gate](Verification.md#通常のgate)。移行時の判断は [ShaderConversionGuarantee.md](Plans/0.1.0/ShaderConversionGuarantee.md) を参照。
 - 済み（2026-10-07）:
   - P0: 同じ環境で製造を2回行い、全出力がバイト単位で一致した。コミット済みmanifestのTerrain 4本の`outputHash`は中身と合っていなかった（改行を正規化せず生のバイトで取っていた）。別の環境での一致は未確認。
   - P1: 標準URPのModule 17 SceneとLightingの比較Sceneを、元のMaterialだけを保存して比較スコープで差し替える形にした（9f774f78、3b536dd2）。規則は [RadialGenerator.md](RadialGenerator.md) の「比較Scene」。
@@ -705,7 +699,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 残り:
   - 新しいURPテンプレートへのクリーンimportと、実Playerの受入、censusの測り直し。
   - 文書と`Third-Party Notices`は更新済み。計画の文書（`Plans/ShaderConversionGuarantee*.md`）は、P3の実装に合わせて状態と段の記述を直した（2026-10-09）。
-  - 済み（2026-10-07）: DotsRadialの17件は標準URPで保存し、開発環境ではOmni Managerの「対数レンダリング」で切り替える形にした（許可の登録と所有者の仕組み。設計は [Plans/DotsRadialDevelopmentSwitch.md](Plans/DotsRadialDevelopmentSwitch.md)、規則はサンプルのREADMEの「標準からRadialへの変換」）。
+  - 済み（2026-10-07）: DotsRadialの17件は標準URPで保存し、開発環境ではOmni Managerの「対数レンダリング」で切り替える形にした（許可の登録と所有者の仕組み。設計は [Plans/0.2.0/DotsRadialDevelopmentSwitch.md](Plans/0.2.0/DotsRadialDevelopmentSwitch.md)、規則はサンプルのREADMEの「標準からRadialへの変換」）。
   - P3（2026-10-09、実装済み・6000.6.4f1の表を記入済み）: 指紋（`OmniFingerprint*`、`OmniSourceFingerprints`、`OmniRadialContractVersion`）、4つの規約（`OmniConversionRuleRegistry`）、生成器を包む門と判定（`OmniConversionGuarantee`）、保証表（`OmniConversionGuaranteeTable`、`Assets/Omni/Core/Converter/Guarantees/OmniConversionGuarantees.json`、同梱は空の有効な表）、表示（`OmniConversionReport`、Managerの通知）、更新器（`update-conversion-guarantees`、`report-conversion-verdicts`）。規則は [RadialGenerator.md](RadialGenerator.md) の「変換保証」。生成の失敗を無視していた経路（`RadialMaterialPreparationService`、`OmniSsaoResourceAdapter`、sidecarの1本ずつの書き込み、`Prepare`の早期return）も直した。反証検証で見つかった穴も直した: 接続済みのSSAOも切替と`Prepare`でドメインに1回作り直し、失敗したら前の生成物を外してURP原本へ戻す。作り直し済みの元が後で「変換不能」と記録されたら次の準備で作り直しを試みる。指紋の計算の例外は「指紋が取れない」として記録する。`OmniRegenerateAll`の分類された元は門を通す。Unityではテストを1件も実行しておらず（オフラインコンパイルだけ）、保証表は空なので、今は分類された元が全て「検査のみ合格」になる。
   - P3の検証（2026-10-09、6000.6.4f1）: `run-shader-pipeline-validator-tests` 232/232 合格（追加の9クラスと回帰の`OmniL10nTests.Tr_SourceLiteralsHaveJapaneseCatalogEntries`・`OmniManagerNoticeLayoutTests`を結果XMLの完全修飾名で確認）、関連する既存クラス（`RadialSsaoCompatibilityTests`・`GraphRadialContractTests`・`UrpShaderCoverageTests`・`RadialMaterialPreparationServiceTests`・`OmniMaterialShaderSwitchServiceTests`・`OmniScenePipelineSwitcherTests`・`GraphViewDirectionTests`）も合格。
   - universal-config: 古いテンプレート由来の埋め込み版（`MAX_VISIBLE_LIGHT_COUNT_DESKTOP` 32）は、2026-10-09 のユーザー判断で開発プロジェクトから削除し（`git rm` で 22 ファイル、`packages-lock.json` は組み込み 17.6.0）、Unity 6.6 の URP テンプレートと同じ組み込み版（256）にそろえた。Editor が解決し直さないときは `Client.Resolve()` を呼ぶ。更新器は組み込みの原本と同じ入力でだけ動く（違えば書かずに止める）。この Project に残る 32 光源以上の Scene は Terminal（Light 67）だけで、Garden（24）と各デモは 32 以下なので描画は変わらない（Scene の Light 数を走査）。G: の URPDemo の埋め込み版は別プロジェクトで、この Project の対象外（埋め込み版を持つプロジェクトでは ShaderLab の項目が「検査のみ合格」＝違うファイル `ShaderConfig.cs.hlsl`）。
@@ -842,13 +836,9 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 ### LIGHT-PROBE-SPACE-001: Light Probe空間変換の対象範囲
 
-- 対応時期（ユーザー判断 2026-11-11、2026-10-10 の判断を更新）:
-  - **0.1.0 に入れる**: 通常の描画経路（Legacy）で、Unity 標準と同じ位置（Renderer の本来の境界の中心）でLight Probeを引く修正。Radial の保守Boundsが中心を原点へ動かし、Garden の正式視点でランタンが暗くなった（`Docs/Plans/OmniUrp668ReleaseAcceptance.md` の Garden の行）ため。
-  - **ver0.2.0 で行う**: 対数に対応した独自ベイク、またはUnityのベイクとの間をつなぐアダプターを作る。下の未対応（Legacy経路の焼成空間への写像・`SkinnedMeshRenderer`・Light Probe Proxy Volume・BRGの補間sample位置）と、Terminalで消えたLight Probe空間の契約（22e8343c）は、この作業に含める。
-- 診断のテスト（`OmniLightProbeSpaceValidatorTests`）: 永続でないMaterialのRendererはScene BRGからもこの診断からも外れる（9a63e998）のが意図した設計。テストはメモリ上のMaterialを使うため、Fixtureの間だけその判定を外す（2026-10-10、ユーザー判断）。
-- 原因（確定、2026-11-11、`garden-light-probe-position-check`）: Legacy経路の共有保守Bounds（一辺約2万 m、中心が原点）が、probe anchorの無いRendererのLight Probe参照位置（Unity標準はworld Boundsの中心）を原点へ動かした。Gardenのランタンは約76 m離れた暗いProbeを読み、標準との差16超が686画素（ランタン2領域は295／208）出た。参照位置を元の中心へ固定すると10画素（2領域は0）。
-- 0.1.0の修正: `RadialRendererBoundsRegistry.TryApplySharedFailOpen` が、Camera領域を包みつつ中心を適用前の中心に保つBoundsを作る。固定するテスト: `SharedFailOpenBounds_KeepAuthoringCenterForLightProbeSampling`。限界: 動く物体の中心は適用時のまま更新しない。Cameraごとに計算する精密経路（`TryApply`）のBoundsは対象外。Gardenの画面では、修正後のファイル1本だけを差し替えた診断用パッケージで標準対Omni の差が670から55画素（上位2領域は0）へ減ったことを確認済み（`garden-probe-center-fix-check`）。署名済み候補での正式受入は未実施。
-- 状態: `RadialLightProbeSampling` の空間変換はScene BRGのMeshRendererだけに入る。BRGを使わない経路（Legacy）のRendererと `SkinnedMeshRenderer` には入っていない（ver0.2.0）。Light Probe Proxy Volumeは未対応。Scene BRGの補間sample位置はprobe anchorが無ければ物体のpivot（objectToWorldの平行移動）で、Unity標準のbounds中心とは異なる。
+- 0.2.0の詳細は [0.2.0/LightProbeSpace.md](Plans/0.2.0/LightProbeSpace.md)へ移しました。
+- 0.1.0ではLegacyのProbe参照位置を修正済みです。
+- 設計、焼成空間、対象経路、受入条件は分離先を正本とします。
 
 ### RADIAL-SAFE-002: 自己中心Radialのvarying補間補正
 
@@ -900,7 +890,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 再利用対象: Rendering Regression の Case ID、Fixture、独立期待値、画像比較、結果形式です。
 - 完了条件: 同じ Case ID を Entities Graphics 経路で実行し、Forward/Forward+、複数 Camera、MotionVectors、Windows Standalone を確認します。
 - Guardrail: DOTS 駆動 VFX Hybrid または Omni BRG の成功を、Entities Graphics ネイティブ描画の成功として扱いません。
-- 詳細: [OmniEntitiesGraphicsIntegration](Plans/OmniEntitiesGraphicsIntegration.md)。
+- 詳細: [OmniEntitiesGraphicsIntegration](Plans/0.2.0/OmniEntitiesGraphicsIntegration.md）。
 
 ### SHADER-QUALITY-001: Radial fork の画素側の費用の計測（品質プロファイルを持たない判断の後続）
 

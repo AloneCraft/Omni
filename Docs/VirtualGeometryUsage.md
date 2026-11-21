@@ -4,18 +4,18 @@
 作業ツリーは `G:\Unity\6.6\Omni`（ブランチ `0.1.0`。正本は `origin/0.1.0`）。コードの詳しい構成は `Assets/Omni/Experimental/VirtualGeometry/README.md`、試験と計測は `Assets/Omni/Development/VirtualGeometry/README.md`。
 実験段階（Experimental）の機能で、API と動作環境は保証しません。
 
-地形のクラスタ移行は進行中です。`PlanetHeightTerrainSource.GridQuads` は8/16/64（既定64）、`PlanetLayerSource.IndexedTerrain` は共有index描画への明示的な切替（既定OFF）です。共有indexには `.vgshader` のImporter側の `IndexedTerrain` も必要で、アンカー共通の材質プロパティ契約を満たさないLayerは従来描画を使います。同じ頂点間隔には64→8で最大・接地LODを3段深くします。`CellHeights` の従来の固定67×67格子は64用です。8/16で使用する供給元は `IPlanetGridHeightSource` を実装し、正本のframeと指定の格子数に対応するhaloを返します。`StreamedCellHeightSource` はこの契約に対応しています。Moonは担当との調整まで切り替えません。コードの適用・コンパイルと一部のネイティブ描画は確認済みですが、画像・性能・WebGPUの受入は継続中です（[実装設計](Plans/VirtualGeometryIndexedTerrain.md)）。
+地形のクラスタ移行は進行中です。`PlanetHeightTerrainSource.GridQuads` は8/16/64（既定64）、`PlanetLayerSource.IndexedTerrain` は共有index描画への明示的な切替（既定OFF）です。共有indexには `.vgshader` のImporter側の `IndexedTerrain` も必要で、アンカー共通の材質プロパティ契約を満たさないLayerは従来描画を使います。同じ頂点間隔には64→8で最大・接地LODを3段深くします。`CellHeights` の従来の固定67×67格子は64用です。8/16で使用する供給元は `IPlanetGridHeightSource` を実装し、正本のframeと指定の格子数に対応するhaloを返します。`StreamedCellHeightSource` はこの契約に対応しています。Moonは担当との調整まで切り替えません。コードの適用・コンパイルと一部のネイティブ描画は確認済みですが、画像・性能・WebGPUの受入は継続中です（[実装設計](Plans/0.1.0/VirtualGeometryIndexedTerrain.md)）。
 
-GPU生成と非同期完了管理も適用済みです。`PlanetHeightTerrainSource.GpuGenerationShader` へ生成kernelを明示指定すると、対応したN=8/16の入力をGPUで生成します。零高さ・増幅ノイズ・画素陰影の分離を共通Runtimeで扱い、他の基の高さは `IPlanetGpuHeightInputSource` の係数契約で接続します。ストリーミング実データも、各primary tileの双三次補間の係数として接続済みです。cube面を跨ぐ細かいCellは非線形の座標写像を保つためCPU生成を使います。未対応の供給元は理由を残してCPU生成を使い、入力待ちでは親を維持します。生成中のslotは再利用せず、完了結果の世代・要求番号・status・boundsを確認してから公開します。接地領域はCPU生成を維持し、GPU生成済みの場所へ接地が移動した後の頂点bit一致も確認済みです。直近のストリーミング試験は249成功、地形側World試験は561成功・失敗0（計測用1件スキップ）。直近の全VG回帰は760成功・失敗0・計測用1件スキップで、追跡したソース/DLLの指紋は実行前後で同一でした。通常描画のGPU record/countと資源保持は明示指定で接続済みです。GPU全階層選択と、実デモの画像・性能・WebGPUの最終受入は未完了です。shader未指定とN=64は従来CPUで、デモの既定は変更していません。材質変位・色tile・映像・WebGPUの受入は残ります（[GPU高さ生成の詳細](Plans/VirtualGeometryGpuHeightGeneration.md)）。
+GPU生成と非同期完了管理も適用済みです。`PlanetHeightTerrainSource.GpuGenerationShader` へ生成kernelを明示指定すると、対応したN=8/16の入力をGPUで生成します。零高さ・増幅ノイズ・画素陰影の分離を共通Runtimeで扱い、他の基の高さは `IPlanetGpuHeightInputSource` の係数契約で接続します。ストリーミング実データも、各primary tileの双三次補間の係数として接続済みです。cube面を跨ぐ細かいCellは非線形の座標写像を保つためCPU生成を使います。未対応の供給元は理由を残してCPU生成を使い、入力待ちでは親を維持します。生成中のslotは再利用せず、完了結果の世代・要求番号・status・boundsを確認してから公開します。接地領域はCPU生成を維持し、GPU生成済みの場所へ接地が移動した後の頂点bit一致も確認済みです。直近のストリーミング試験は249成功、地形側World試験は561成功・失敗0（計測用1件スキップ）。直近の全VG回帰は760成功・失敗0・計測用1件スキップで、追跡したソース/DLLの指紋は実行前後で同一でした。通常描画のGPU record/countと資源保持は明示指定で接続済みです。GPU全階層選択と、実デモの画像・性能・WebGPUの最終受入は未完了です。shader未指定とN=64は従来CPUで、デモの既定は変更していません。材質変位・色tile・映像・WebGPUの受入は残ります（[GPU高さ生成の詳細](Plans/0.1.0/VirtualGeometryGpuHeightGeneration.md)）。
 
 共有indexの描画数は `TryGetIndexedDrawDiagnostics(camera, out sample, out error)` から取得します。`CollectDrawDiagnostics` が有効なForward batchだけで、120 frame以上の間隔・同時1件の非同期読取りを行います。返値trueかつerrorがnullのとき、sampleのFrame・SelectedCells・GridInstances・SkirtInstances・SubmittedTrianglesを参照できます。古いsampleと現在の選択を混同せず、未取得/失敗を0三角形の成功として扱いません。これはdrawへ提出した三角形数で、画素被覆やfpsではありません。CameraDiagnosticsも `drawPath=indexed` を明示し、旧可視index容量の値を混ぜません。
 
-GPU選択の前提となる実slotの常駐/ready表も接続しました。`PlanetLayerSource.TryProbeGpuResidency` でconsumer別snapshotを照合し、初回以外は変更した表entryとready世代だけを転送します。接地登録、生成完了、退避/再利用、Rebuildとreadbackの寿命をNative8件で確認済みです。さらに `TryRefineGpuSelection` で、実snapshotのE1/E2・視錐台/地平線判定、予算内の分割1回、不足する子の実要求を接続しNative11件を確認しました。自動描画の集合は引き続きCPUで、全階層のGPU制御・優先度整列・GPU描画と実frame時間は未受入です（[GPU選択の接続状況](Plans/VirtualGeometryGpuSelection.md)）。
+GPU選択の前提となる実slotの常駐/ready表も接続しました。`PlanetLayerSource.TryProbeGpuResidency` でconsumer別snapshotを照合し、初回以外は変更した表entryとready世代だけを転送します。接地登録、生成完了、退避/再利用、Rebuildとreadbackの寿命をNative8件で確認済みです。さらに `TryRefineGpuSelection` で、実snapshotのE1/E2・視錐台/地平線判定、予算内の分割1回、不足する子の実要求を接続しNative11件を確認しました。自動描画の集合は引き続きCPUで、全階層のGPU制御・優先度整列・GPU描画と実frame時間は未受入です（[GPU選択の接続状況](Plans/0.1.0/VirtualGeometryGpuSelection.md)）。
 
-N=8/16・共有indexでは `PlanetHeightTerrainSource.PackedTerrain`（既定false）で混合poolを使えます。非接地は12 B、CPUアンカーと接地は元の32 Bを別枠に保持します。`ExactTerrainSlots`（既定1024、root6個を含む）で別枠を指定し、接地から外れたslotは圧縮へ戻して再利用します。容量不足を準備済みにせず、親を維持して `PackedStorageReason` へ理由を出します。自身・親・skirtの復号とCPU接地bit一致はNativeで確認済みです。対応したGPU入力は最大256要求分の一時bufferで生成し、同じqueueで圧縮poolへ書きます。112 B/要求の完了結果とslot表を照合してから公開します。CPUアンカーと接地は元の32 Bを維持します。動画・安定した画質/性能・WebGPUの受入は残ります（[混合poolの詳細](Plans/VirtualGeometryPackedTerrain.md)）。
+N=8/16・共有indexでは `PlanetHeightTerrainSource.PackedTerrain`（既定false）で混合poolを使えます。非接地は12 B、CPUアンカーと接地は元の32 Bを別枠に保持します。`ExactTerrainSlots`（既定1024、root6個を含む）で別枠を指定し、接地から外れたslotは圧縮へ戻して再利用します。容量不足を準備済みにせず、親を維持して `PackedStorageReason` へ理由を出します。自身・親・skirtの復号とCPU接地bit一致はNativeで確認済みです。対応したGPU入力は最大256要求分の一時bufferで生成し、同じqueueで圧縮poolへ書きます。112 B/要求の完了結果とslot表を照合してから公開します。CPUアンカーと接地は元の32 Bを維持します。動画・安定した画質/性能・WebGPUの受入は残ります（[混合poolの詳細](Plans/0.1.0/VirtualGeometryPackedTerrain.md)）。
 
 
-GPU描画用の寿命管理は別段階として接続中です。共通のslot/世代/epoch表へ複数viewの使用frameを記録し、退避予約でreadyを0にします。同じ世代のgeometry差分でreadyを復活させず、旧世代・旧予約の取消を拒否するGPU試験を確認しました。pool再構築時の旧bufferも、生成と読取りの両方が完了するまで保持する契約を追加し、圧縮/従来poolで確認しました。実Layerの候補作成と、GPU承認後のCPU再検査・解放・取消も接続しました。使用/接地/親子関係が変われば解放せず、pool世代と予約番号の古い返答を拒否します。永続表の所有者と全camera後のdispatcherも実装し、実SRPのcamera終了後の提出、最後のworkまでの保持、終了時drainを対象試験で確認しました。通常RenderFeatureからこの所有者を使う配線と、view専用の描画資源の保持は未了です（[GPU寿命契約](Plans/VirtualGeometryGpuSlotLifetime.md)）。
+GPU描画用の寿命管理は別段階として接続中です。共通のslot/世代/epoch表へ複数viewの使用frameを記録し、退避予約でreadyを0にします。同じ世代のgeometry差分でreadyを復活させず、旧世代・旧予約の取消を拒否するGPU試験を確認しました。pool再構築時の旧bufferも、生成と読取りの両方が完了するまで保持する契約を追加し、圧縮/従来poolで確認しました。実Layerの候補作成と、GPU承認後のCPU再検査・解放・取消も接続しました。使用/接地/親子関係が変われば解放せず、pool世代と予約番号の古い返答を拒否します。永続表の所有者と全camera後のdispatcherも実装し、実SRPのcamera終了後の提出、最後のworkまでの保持、終了時drainを対象試験で確認しました。通常RenderFeatureからこの所有者を使う配線と、view専用の描画資源の保持は未了です（[GPU寿命契約](Plans/0.1.0/VirtualGeometryGpuSlotLifetime.md)）。
 
 
 ## 0. 3 行でまとめ
@@ -69,13 +69,13 @@ VirtualizedGeometry.Editor.VirtualGeometryRendererSetup.EnsureFeature(universalR
 
 ## 3. 実行時に作る地形（平面・球）
 
-球の地形には、階層間で位置と法線を親の面へ寄せる `PlanetLayerSource.Geomorph` を試作しています。既定は false です。検証起動時だけ `-vgGeomorph on|off` で切り替えられます。接地 Cell と親が未準備の Cell は変形しません。Moon は shader の細部補償との調整前なので無効のままです。画像・性能・変形後のカリング・水密性は検証中で、既存 skirt を残しています。受入状況は [移行設計](Plans/VirtualGeometryNaniteMigration.md) §2.3.4 を参照してください。
+球の地形には、階層間で位置と法線を親の面へ寄せる `PlanetLayerSource.Geomorph` を試作しています。既定は false です。検証起動時だけ `-vgGeomorph on|off` で切り替えられます。接地 Cell と親が未準備の Cell は変形しません。Moon は shader の細部補償との調整前なので無効のままです。画像・性能・変形後のカリング・水密性は検証中で、既存 skirt を残しています。受入状況は [移行設計](Plans/0.1.0/VirtualGeometryNaniteMigration.md) §2.3.4 を参照してください。
 
 手続きの細部の陰影を Cell の階層から切り離す `PlanetNoiseShadingSource` も追加しています。`Create(元の高さ供給元, cache容量)` で増幅層の鎖を分離し、返された供給元を `PlanetHeightTerrainSource.Configure` と `CellProperties` の両方へ渡します。形の高さと上界は元の供給元へ委譲し、頂点法線は増幅前の基の高さから作ります。対応する shader は `PlanetNoiseShading.hlsl` を使い、画素が地表を覆う大きさで octave の勾配を連続的に弱めます。法線へ同じ細部を二重に足しません。最大 64 octave、各層は同じ半径を使う契約です。各 octave の格子原点は独立して保持し、Cell ごとの値は容量付き LRU で再利用します。
 
 初回の接続先は CosmicScale の月でしたが、2026-11-19 に CosmicScale の月はデモ共通の月の Prefab（`LunarTerrainVG`）へ置き換え、この陰影は使わなくなりました。今の利用者は SolarSystem の地表（`SolarSurfaceProperties`）です。他の材質へ使うときも、Forward と DepthNormals の両方に同じ陰影の関数を接続します。既存の残差補償を持つ Moon デモには接続していません。実画像・動画と性能の比較は進行中です。
 
-平面（`PlanarTerrainSource`）と球（`PlanetHeightTerrainSource`）は、どちらも **Cell の四分木を CPU で選ぶ**。平面は、選んだ Cell を **共有の単位格子（メッシュ版 VG の page）の instance** として描く（頂点は Cell ごとに作らず、描くときに Cell の大きさを掛ける。材質の uv は Cell ごとの [0,1] で、面全体の uv にはならない）。球は、頂点を CPU で作って Layer の頂点の pool へ写し、同じ単位格子の階層で Cell ごとの instance として描く（`Docs/Plans/VirtualGeometryTerrainMigration.md` の S2）。Cell の原点は Logical で正確に求め、頂点は Cell の原点からの相対位置なので、一辺が 2^25 m の平面でも精度が保たれる。
+平面（`PlanarTerrainSource`）と球（`PlanetHeightTerrainSource`）は、どちらも **Cell の四分木を CPU で選ぶ**。平面は、選んだ Cell を **共有の単位格子（メッシュ版 VG の page）の instance** として描く（頂点は Cell ごとに作らず、描くときに Cell の大きさを掛ける。材質の uv は Cell ごとの [0,1] で、面全体の uv にはならない）。球は、頂点を CPU で作って Layer の頂点の pool へ写し、同じ単位格子の階層で Cell ごとの instance として描く（`Docs/Plans/0.1.0/VirtualGeometryTerrainMigration.md` の S2）。Cell の原点は Logical で正確に求め、頂点は Cell の原点からの相対位置なので、一辺が 2^25 m の平面でも精度が保たれる。
 
 ### 平面の組み立て（Scene の GameObject に 3 つ付ける）
 
@@ -96,7 +96,7 @@ VirtualizedGeometry.Editor.VirtualGeometryRendererSetup.EnsureFeature(universalR
 
 **Cell の選択（`PlanetCellSelector`）の約束（2026-10-21）**
 - 選ぶ Cell の数の上限は pool × 0.2（`MaximumSelectedCells`。バランス補正で最大 1.25 倍）。**この上限は描画の容量と一緒に決まる**（`PlanetCellDrawBudget`）: 描く Cell は簡略化されず 1 Cell が 27,648 index を要り、描画の共有の可視 index buffer（既定 16 Mi index = 約 607 Cell）を超えた cluster は黙って捨てられて画面に穴（背景の黒）が開く。`PlanetLayerSource`・`PlanarTerrainSource` は、選びうる Cell の最大数（上限 × 1.25 + 接地の領域）に合わせて buffer を広げる（機器の上限: WebGPU 32 Mi index、それ以外 256 Mi index = 1 GiB、約 9,700 Cell）。上限に収まらない上限は下げる（粗い親を描き続ける。穴にはしない）。Editor では `PlanetLayerSource.CollectDrawDiagnostics`（既定 true）が 120 frame ごとに溢れた cluster の数（`DroppedClusters`、0 が正常）を読み戻し、あれば警告する。TargetPixels を下げて Cell が増えるときは、pool と `SelectedBudgetFraction` を上げる（上限の分だけ描画の buffer も増える: 1 Cell あたり約 110 KB）。主カメラと俯瞰など、**カメラごとに別に選ぶが pool は共有**する。pool は「カメラ数 × 上限 × 約 1.4 + 接地の領域の固定分」を目安にする（足りないと `StarvedRequests` が増え、`PlanetLayerSource` が警告を出す。以前は数えるだけで気づけなかった）。
-- **誤差の定義(2026-10-24、既定は E2)**: `PlanetLayerSource.ErrorMetric`。`ProjectedArea`(E2、既定)は、quad の一辺の画素数に sqrt(視線と地面のなす角の正弦、下限 0.1)を掛ける(斜めに見る地面の奥行き方向の縮みを半分見込む)。`QuadSize`(E1)は従来(角度を見ない)。Moon の stand8・4 px で、選ぶ Cell が 611 → 346、描画時間 25 → 15.5 ms、画像の差は小さい(目の高さ 1 cm の足元では小石の影が少し減る)。起動引数 `-vgErrorMetric quad|area` が優先する(検証用)。写像(Display)つきの俯瞰カメラと正射影は E1 のまま。詳細と測定は `Docs/Plans/VirtualGeometryNaniteMigration.md` §2.3.1。
+- **誤差の定義(2026-10-24、既定は E2)**: `PlanetLayerSource.ErrorMetric`。`ProjectedArea`(E2、既定)は、quad の一辺の画素数に sqrt(視線と地面のなす角の正弦、下限 0.1)を掛ける(斜めに見る地面の奥行き方向の縮みを半分見込む)。`QuadSize`(E1)は従来(角度を見ない)。Moon の stand8・4 px で、選ぶ Cell が 611 → 346、描画時間 25 → 15.5 ms、画像の差は小さい(目の高さ 1 cm の足元では小石の影が少し減る)。起動引数 `-vgErrorMetric quad|area` が優先する(検証用)。写像(Display)つきの俯瞰カメラと正射影は E1 のまま。詳細と測定は `Docs/Plans/0.1.0/VirtualGeometryNaniteMigration.md` §2.3.1。
 - 細分化は **画面の誤差の大きい Cell から順**（最良優先）。上限に達したら残りは粗いまま描く。粗さは誤差の小さい所へ寄る（深さ優先だった頃は、先に訪れた枝が上限を使い切り、後の枝が誤差によらず粗いまま残って、平らな粗い面が見えた）。接地の領域（`ContactRegions`）は誤差によらず先に確定し、上限の対象外。
 - **Radial で圧縮した空間を別のカメラ（俯瞰）が見る**ときは、`IPlanetPlacement` が描画空間の写像（`IPlanetDisplayMapping`。`OmniPlanetPlacement` が `RadialSettings.TryProject` で作る）を渡し、選択は写像後の距離・大きさで誤差を求め、そのカメラの実際の視錐台（側面 4 枚）で cull する（従来は全面を通し、実距離で誤差を求めていた）。俯瞰の Logical eye は、warp 中心からの差が描画空間の位置（Unity の m）そのままの点で、写像した位置ではない。写せない Cell は落とさず従来の方法に戻す。接地の領域の降り道の先読み（`SetContactRegions` の prefetch）は、pool の 1/4 を超えるなら使わない（領域の点が面の中心だと、Cell の角が全階層で 4 本の鎖に分かれて 408 slot になり、WebGPU の約 900 slot では選択の slot を圧迫するため。月で、Windows の 3072 では使い、900 では領域の 76 slot だけ）。大きい Cell の cull の半径は、点ごとの圧縮の違いを見込んだ必ず囲める値（`cullRadius`）にする（小さく見積もると、面が欠ける）。
 - **将来の視点の先読み**（`PlanetLayerSource.Predict`、`PredictionEnabled` を true にした利用者だけ）: 描画の選択・履歴を変えずに、将来の視点で要る Cell を低い優先度で頼む（pool の 1 割まで）。まだ作っていない Cell は高さの範囲が分からず、起伏の振幅いっぱいの範囲で選ばれるので、カメラが振幅より地表に近いと最も細かい段まで選んでしまう。Cell ごとの高さの範囲を返せない供給元（`UseLocalHeightBounds` が使えない）では、`PredictionLevelsBeyondGenerated` で生成済みの Cell から先の段数を限る（EarthToMoon は 1。既定の負の値は制限なし）。描画が細かくしたいのに Cell が無くて待った数は `VisibleWaitingCells`（診断用）で測れる。
@@ -120,7 +120,7 @@ floor.SetActive(true);
 
 ### 球
 
-`PlanetHeightTerrainSource` + `IPlanetHeightProvider`（高さの正本。CPU の double）。Cell の格子の高さを外から受け取る入口（`CellHeights`、ストリーミング）もある。月の例は `Assets/Omni/Demos/Moon`、`Docs/Plans/MoonDesign.md`。
+`PlanetHeightTerrainSource` + `IPlanetHeightProvider`（高さの正本。CPU の double）。Cell の格子の高さを外から受け取る入口（`CellHeights`、ストリーミング）もある。月の例は `Assets/Omni/Demos/Moon`、`Docs/Plans/0.1.0/MoonDesign.md`。
 
 ### 高さを組み立てる部品（2026-11-12）
 

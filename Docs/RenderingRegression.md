@@ -11,7 +11,7 @@
 - Renderer A/B は Case ごとに Forward→Forward+ を隣接実行し、2枚目では時計、VFX generation、particle slotを再初期化しません。診断 A/B は同じ採点時刻で A を全機能有効、B を選択機能だけ無効にします。診断は動的 global bitmask であり、Shader variant を組合せ数だけ生成しません。
 - 診断 global は controller 無効化時に元の値へ復元します。
 - 動的 Mask の実効対応は現時点で Geometry、Depth write、Decal projector、Object MotionVectors、VFX MotionVectors です。定数だけ存在して HLSL 分岐が未接続の Normals、Lighting、Shadow、Decal receiver、VFX Output 個別ビットは要求値に残しても実効値から除外し、対応済みと表示しません。
-- Shader生成・HLSL構造契約と実描画回帰の所有境界は [Forward Shader テスト責務](Plans/ForwardShaderTestOwnership.md) を正本とします。既存GPUテストは対応Caseの実合格まで削除しません。
+- Shader生成・HLSL構造契約と実描画回帰の所有境界は [Forward Shader テスト責務](Plans/0.1.0/ForwardShaderTestOwnership.md) を正本とします。既存GPUテストは対応Caseの実合格まで削除しません。
 
 ## Scene
 

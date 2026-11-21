@@ -26,4 +26,4 @@ Cameraは現在の同一GameObject上の `Camera.nearClipPlane` を `TryGetCompo
 - `run-editmode-tests:Omni.Editor.Manager.Tests.OmniSmallScaleNavigationTests.InterleavedSceneRendering_UsesOwnNearAndPreservesGameCamera`
 - `run-logical-projection-regression-test`
 
-Settingsとanchorの試験は投影回帰gateに含まれないため、個別入口で実行します。試験日時・件数・実行名・限定した保証範囲は `History/20260927-SettingsAuthoring/Completion.md` に記録します。
+Settingsとanchorの試験は投影回帰gateに含まれないため、個別入口で実行します。試験日時・件数・実行名・限定した保証範囲はGitの該当コミットと検証結果に記録します。
