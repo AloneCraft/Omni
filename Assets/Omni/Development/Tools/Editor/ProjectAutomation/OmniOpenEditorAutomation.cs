@@ -1959,6 +1959,23 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command is "preview-radial-overhead-doc" or "capture-radial-overhead-doc")
+            {
+                string summary = null;
+                StartEditorCoroutine(id, Omni.Verification.Editor.LightingVerificationSceneBuilder
+                    .CaptureRadialOverheadDocumentation(command == "preview-radial-overhead-doc", value => summary = value),
+                    () => summary ?? "Overhead capture did not produce a summary.");
+                return;
+            }
+
+            if (command is "capture-radial-motion-doc" or "preview-radial-motion-doc" or "capture-radial-motion-doc-hd")
+            {
+                WriteResponse(id, true, Omni.Verification.Editor.LightingVerificationSceneBuilder
+                    .CaptureRadialMotionDocumentation(command == "preview-radial-motion-doc",
+                        command == "capture-radial-motion-doc-hd"));
+                return;
+            }
+
             if (command is "capture-distance-comparison" or "capture-comparison-example" or "capture-comparison-lighting-controls")
             {
                 string summary = null;

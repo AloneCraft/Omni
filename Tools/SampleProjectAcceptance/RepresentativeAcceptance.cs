@@ -124,6 +124,7 @@ public static class RepresentativeAcceptance
     {
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         SampleAcceptance.EnsurePipeline();
+        InitializeShaderPipeline();
         Directory.CreateDirectory(Fixture);
         AssetDatabase.Refresh();
         var renderers = new List<Renderer>();
@@ -193,6 +194,51 @@ public static class RepresentativeAcceptance
         return AssetDatabase.LoadAssetAtPath<Shader>(output);
     }
 
+    private static void InitializeShaderPipeline()
+    {
+        var cameraObject = new GameObject("Representative Shader Pipeline");
+        var texture = RenderTexture.GetTemporary(32, 32, 24);
+        try
+        {
+            var camera = cameraObject.AddComponent<Camera>();
+            camera.enabled = false;
+            var request = new RenderPipeline.StandardRequest { destination = texture };
+            Require(RenderPipeline.SupportsRenderRequest(camera, request), "StandardRequest unavailable");
+            RenderPipeline.SubmitRenderRequest(camera, request);
+        }
+        finally
+        {
+            RenderTexture.ReleaseTemporary(texture);
+            Object.DestroyImmediate(cameraObject);
+        }
+    }
+
+    private static void CompileFacePlane(Shader shader, ShaderData.Subshader expected, string name, Report report)
+    {
+        // CompileVariant の D3D 指定では Face Plane の DXC / barycentrics パスが診断なしで失敗する。
+        // D3D12 が選んだ同じ SubShader の各パスを Unity の通常描画経路でコンパイルする。
+        var material = new Material(shader);
+        try
+        {
+            Require(material.GetTag("OmniRadialDepth", false) == "FacePlane" &&
+                material.passCount == expected.PassCount, name + ": D3D12 did not select the Face Plane SubShader");
+            Require(material.passCount > 0, name + ": no Face Plane passes to compile");
+            for (int index = 0; index < material.passCount; index++)
+            {
+                string pass = material.GetPassName(index);
+                Require(pass == expected.GetPass(index).Name, name + ": Face Plane pass order differs");
+                ShaderUtil.CompilePass(material, index, true);
+                string label = name + " FacePlane D3D12 pass " + index + " " + pass;
+                if (ShaderUtil.IsPassCompiled(material, index)) report.checks.Add(label);
+                else report.errors.Add(label + ": pass did not compile");
+            }
+        }
+        finally
+        {
+            Object.DestroyImmediate(material);
+        }
+    }
+
     private static void Compile(Shader shader, string name, Report report)
     {
         Require(shader != null && shader.isSupported, "Unsupported generated Shader: " + name);
@@ -200,6 +246,19 @@ public static class RepresentativeAcceptance
             "No URP SubShader: " + name);
         Require(SystemInfo.graphicsDeviceType == GraphicsDeviceType.Direct3D12,
             "Representative Shader compilation requires the D3D12 profile");
+        if (subshader.FindTagValue(new ShaderTagId("OmniRadialDepth")).name == "FacePlane")
+            CompileFacePlane(shader, subshader, name, report);
+        else
+            CompileVariants(subshader, name, report);
+        foreach (var message in ShaderUtil.GetShaderMessages(shader))
+        {
+            if (message.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error)
+                report.errors.Add(name + ": " + message.message);
+        }
+    }
+
+    private static void CompileVariants(ShaderData.Subshader subshader, string name, Report report)
+    {
         int compiledStages = 0;
         for (int passIndex = 0; passIndex < subshader.PassCount; passIndex++)
         {
@@ -237,11 +296,6 @@ public static class RepresentativeAcceptance
             }
         }
         Require(compiledStages > 0, "No URP Shader stages compiled: " + name);
-        foreach (var message in ShaderUtil.GetShaderMessages(shader))
-        {
-            if (message.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error)
-                report.errors.Add(name + ": " + message.message);
-        }
     }
 
     public static void Render() => Run("render", report =>

@@ -604,6 +604,15 @@ class EditorPrefsTests(unittest.TestCase):
                      "Omni.Development.MenuInventory.OtherWindowx_h3"):
             self.assertTrue(accept.is_acceptance_editor_pref(name))
 
+    def test_local_diagnostic_metadata_is_excluded(self):
+        for field in "xywhz":
+            self.assertFalse(accept.is_acceptance_editor_pref(
+                f"Omni.Editor.BatchRendering.OmniLightProbeSpaceValidationWindow{field}_h1"))
+        self.assertFalse(accept.is_acceptance_editor_pref("Omni.Issue." + "a" * 32 + "_h1"))
+        for name in ("Omni.Editor.BatchRendering.OmniLightProbeSpaceValidationWindowMode_h1",
+                     "Omni.Issue.Enabled_h1", "Omni.Issue." + "a" * 32 + "_h1_extra"):
+            self.assertTrue(accept.is_acceptance_editor_pref(name))
+
     def test_only_the_automatic_locale_is_default(self):
         accept.require_default_editor_prefs({})
         accept.require_default_editor_prefs({"Omni.L10n.Locale_h1": ""})

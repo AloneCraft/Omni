@@ -79,16 +79,18 @@ NO_CAMERA_VARIABLE = "OMNI_ACCEPT_NO_CAMERA_SCENES"
 GRASS_PLAYER_VARIABLE = "OMNI_ACCEPT_GRASS_PLAYER"
 BUILD_SETTINGS = "ProjectSettings/EditorBuildSettings.asset"
 NO_CAMERA_NOTE = "Unavailable: no active Game camera"
-# 画面の位置と大きさだけの保存値。受入の動作に影響しないので、既定値との比較から除く。
-MANAGER_WINDOW_LAYOUT = re.compile(
+# ウィンドウ配置と、ローカルの描画報告を再開するときだけ使う照合キー。
+NON_BEHAVIOR_EDITOR_PREF = re.compile(
     r"Omni\.Editor\.Manager\.OmniManagerWindow[xywhz]_h[0-9]+"
-    r"|Omni\.Development\.MenuInventory\.OmniMenuInventoryWindow[xywhz]_h[0-9]+")
+    r"|Omni\.Development\.MenuInventory\.OmniMenuInventoryWindow[xywhz]_h[0-9]+"
+    r"|Omni\.Editor\.BatchRendering\.OmniLightProbeSpaceValidationWindow[xywhz]_h[0-9]+"
+    r"|Omni\.Issue\.[0-9a-f]{32}_h[0-9]+")
 # GrassEnvironmentProfileCatalog's 10,000-item quota allows 1,428 flat v1 rows on Unity Mono.
 GRASS_CATALOG_MAX_PROFILES = 1428
 
 
 def is_acceptance_editor_pref(name):
-    return name.startswith("Omni") and MANAGER_WINDOW_LAYOUT.fullmatch(name) is None
+    return name.startswith("Omni") and NON_BEHAVIOR_EDITOR_PREF.fullmatch(name) is None
 
 
 def omni_editor_prefs():
