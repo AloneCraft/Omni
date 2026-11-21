@@ -23,8 +23,12 @@ namespace Omni.Earth.Demo{
         private double time;
         private double altitudeMeters;
         private static bool pointerOverBar;
+        // 道筋の下の地面を、山の凸凹で視点が上下しないようにならした高さ(海面から m。0.1 秒ごと)。足元の地面の高さの正本が用意できてから、1 回だけ作る。
+        private double[] smoothGround;
+        private const double SmoothStep=0.1,SmoothMaxHalfSeconds=6.0,SmoothSigmaSeconds=2.0;
+        private bool smoothingEnabled=true;
 #if UNITY_EDITOR
-        private int hdrDumpFrames;
+        private int hdrDumpFrames,heightLogFrames;
         private RenderTexture hdrTarget;
 #endif
 
@@ -55,12 +59,16 @@ namespace Omni.Earth.Demo{
 #if UNITY_EDITOR
         // 点滅などの原因を層ごとに切り分けるための Editor 用の旗(Temp/EarthPlayFlags.txt の行)。ファイルが無ければ何もしない。
         //   seek=49.76     その時刻(秒)へ移って止まって始める(再現用)
+        //   from=44        その時刻(秒)から飛び始める(地表に近い区間だけを飛びながら撮る)
         //   trees=off      木(近く・遠く)を止める
         //   rocks=off      岩を止める
         //   post=off       カメラの後処理(ブルーム・レンズフレアなど)を切る
-        //   stopnan=on     カメラの Stop NaNs をオンにする
+        //   stopnan=on     カメラの Stop NaNs をオンにする(Scene は切って保存してある。光点が NaN かどうかの切り分け用)
+        //   stopnan=off    カメラの Stop NaNs を切る(Scene の既定と同じ)
         //   aa=off         カメラのアンチエイリアスを切る
         //   hdrdump        120 フレーム後に HDR の画面を読み、NaN/Inf と大きな値の画素を Temp/EarthHdr.txt に書く
+        //   smooth=off     飛行の視点の高さを、足元の地面の凸凹に追従させる(ならさない。上下の揺れの比較用)
+        //   heightlog      60 フレーム後に、道筋を 0.1 秒ごとにたどり、視点の海面からの高さの揺れを Temp/EarthHeight.csv と Temp/EarthHeight.txt に書く
         // 画面に出る前の明るさ(HDR)を浮動小数点のテクスチャへ描き、NaN/Inf と大きな値の画素の位置を Temp/EarthHdr.txt に書く(光点の元の画素を探す)。
         private void DumpHdr(){
             Camera camera=Camera.main;
@@ -96,24 +104,53 @@ namespace Omni.Earth.Demo{
             Destroy(tex);
         }
 
+        // 0.1 秒ごとの、足元の地面・地面からの高さ・視点の海面からの高さ。揺れは、36〜62 秒(地面から 1 km 以下)の高さの 2 階差(m/(0.1 秒)^2)で見る。
+        private void HeightLog(){
+            if(this.orbit==null){this.orbit=this.GetComponent<EarthOrbitCamera>();}
+            int n=(int)Math.Round(EarthFlightPath.Duration/0.1)+1;
+            var height=new double[n];
+            var csv=new System.Text.StringBuilder("t,groundM,altitudeM,heightAboveSeaM"+(char)10);
+            for(int i=0;i<n;i++){
+                this.Seek(i*0.1);
+                height[i]=this.orbit.HeightAboveSeaMeters;
+                csv.Append((i*0.1).ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)).Append(',').Append(this.orbit.GroundMeters.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture)).Append(',').Append(this.altitudeMeters.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture)).Append(',').Append(height[i].ToString("0.00",System.Globalization.CultureInfo.InvariantCulture)).Append((char)10);
+            }
+            int from=(int)Math.Round(36.0/0.1),to=(int)Math.Round(62.0/0.1);
+            double sum=0,max=0;int reversals=0,count=0;double previousSlope=0;
+            for(int i=from;i<=to;i++){
+                double second=(height[i+1]-2*height[i]+height[i-1])/(0.1*0.1);
+                sum+=second*second;max=Math.Max(max,Math.Abs(second));count++;
+                double slope=height[i+1]-height[i-1];
+                if(i>from&&slope*previousSlope<0&&Math.Abs(slope)>0.2){reversals++;}
+                if(Math.Abs(slope)>0.2){previousSlope=slope;}
+            }
+            string summary="smoothing="+(this.smoothingEnabled?"on":"off")+" 36-62s: rms(h'')="+Math.Sqrt(sum/count).ToString("0.00",System.Globalization.CultureInfo.InvariantCulture)+" m/s^2 max|h''|="+max.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture)+" m/s^2 slopeReversals="+reversals;
+            System.IO.File.WriteAllText(System.IO.Path.Combine("Temp","EarthHeight.csv"),csv.ToString());
+            System.IO.File.WriteAllText(System.IO.Path.Combine("Temp","EarthHeight.txt"),summary+(char)10);
+            this.Seek(0);
+        }
+
         private void ApplyEditorFlags(){
             string path=System.IO.Path.Combine("Temp","EarthPlayFlags.txt");
             if(!System.IO.File.Exists(path)){return;}
             foreach(string line in System.IO.File.ReadAllLines(path)){
                 string flag=line.Trim().ToLowerInvariant();
                 if(flag.StartsWith("seek=",StringComparison.Ordinal)&&double.TryParse(flag.Substring(5),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double seconds)){this.Seek(seconds);}
-                else if(flag=="stopnan=on"||flag=="aa=off"){
+                else if(flag.StartsWith("from=",StringComparison.Ordinal)&&double.TryParse(flag.Substring(5),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double from)){this.Seek(from);this.Playing=true;}
+                else if(flag=="stopnan=on"||flag=="stopnan=off"||flag=="aa=off"){
                     // URP のカメラの設定を、名前で探して切り替える(URP を直に参照しない)。stopNaN = NaN の画素を黒にする、aa=off = アンチエイリアスを切る。
                     Camera camera=Camera.main;
                     Component data=camera!=null?camera.GetComponent("UniversalAdditionalCameraData"):null;
                     if(data!=null){
-                        if(flag=="stopnan=on"){data.GetType().GetProperty("stopNaN")?.SetValue(data,true);}
+                        if(flag!="aa=off"){data.GetType().GetProperty("stopNaN")?.SetValue(data,flag=="stopnan=on");}
                         else{
                             System.Reflection.PropertyInfo aa=data.GetType().GetProperty("antialiasing");
                             if(aa!=null){aa.SetValue(data,System.Enum.ToObject(aa.PropertyType,0));}
                         }
                     }
                 }
+                else if(flag=="smooth=off"){this.smoothingEnabled=false;this.smoothGround=null;}
+                else if(flag=="heightlog"){this.heightLogFrames=60;}
                 else if(flag=="hdrdump"){
                     this.hdrDumpFrames=120;
                     // カメラの通常のフレーム描画の出力先を、浮動小数点のテクスチャにする(強制描画では BRG などの状態が違うため)
@@ -140,6 +177,7 @@ namespace Omni.Earth.Demo{
         private void Update(){
 #if UNITY_EDITOR
             if(this.hdrDumpFrames>0&&--this.hdrDumpFrames==0){this.DumpHdr();}
+            if(this.heightLogFrames>0&&--this.heightLogFrames==0){this.HeightLog();return;}
 #endif
             Keyboard keyboard=Keyboard.current;
             Mouse mouse=Mouse.current;
@@ -178,7 +216,48 @@ namespace Omni.Earth.Demo{
             if(this.orbit==null){this.orbit=this.GetComponent<EarthOrbitCamera>();}
             EarthFlightPath.Pose p=EarthFlightPath.Evaluate(this.time);
             this.altitudeMeters=p.AltitudeMeters;
-            this.orbit.SetPose(p.Latitude,p.Longitude,p.AltitudeMeters,p.Heading,p.Pitch);
+            double smooth=double.NaN;
+            if(this.smoothingEnabled){
+                if(this.smoothGround==null){this.BuildSmoothGround();}
+                if(this.smoothGround!=null){smooth=this.SmoothGroundAt(this.time);}
+            }
+            this.orbit.SetPose(p.Latitude,p.Longitude,p.AltitudeMeters,p.Heading,p.Pitch,smooth);
+        }
+
+        // 道筋の下の地面の高さを 0.1 秒ごとに読み、山の頂をまたぐ幅(前後 6 秒)の最大でふくらませてから、ぼかす(標準偏差 2 秒)。
+        // ふくらませる幅をぼかしの 3 倍にするのは、頂(2〜3 秒で 300 m ほど上下する)でぼかした高さが頂より低くなると、視点がその頂に追従して上下するため(前後 1.5 秒・標準偏差 3 秒では、頂で地面に追従した)。
+        private void BuildSmoothGround(){
+            int n=(int)Math.Round(EarthFlightPath.Duration/SmoothStep)+1;
+            var ground=new double[n];
+            for(int i=0;i<n;i++){
+                EarthFlightPath.Pose p=EarthFlightPath.Evaluate(i*SmoothStep);
+                double g=this.orbit.GroundAtMeters(p.Latitude,p.Longitude);
+                if(double.IsNaN(g)){return;}
+                ground[i]=g;
+            }
+            int half=(int)Math.Round(SmoothMaxHalfSeconds/SmoothStep),reach=(int)Math.Round(3.0*SmoothSigmaSeconds/SmoothStep);
+            var widened=new double[n];
+            for(int i=0;i<n;i++){
+                double m=double.MinValue;
+                for(int j=Math.Max(0,i-half);j<=Math.Min(n-1,i+half);j++){m=Math.Max(m,ground[j]);}
+                widened[i]=m;
+            }
+            var weights=new double[2*reach+1];
+            for(int k=-reach;k<=reach;k++){double x=k*SmoothStep/SmoothSigmaSeconds;weights[k+reach]=Math.Exp(-0.5*x*x);}
+            var result=new double[n];
+            for(int i=0;i<n;i++){
+                double sum=0,total=0;
+                for(int k=-reach;k<=reach;k++){int j=Math.Clamp(i+k,0,n-1);sum+=weights[k+reach]*widened[j];total+=weights[k+reach];}
+                result[i]=sum/total;
+            }
+            this.smoothGround=result;
+        }
+
+        private double SmoothGroundAt(double seconds){
+            double x=Math.Clamp(seconds,0.0,EarthFlightPath.Duration)/SmoothStep;
+            int i=Math.Min((int)x,this.smoothGround.Length-2);
+            double u=x-i;
+            return this.smoothGround[i]*(1-u)+this.smoothGround[i+1]*u;
         }
 
         /// <summary>道筋の上の時刻(秒)へ移り、そこで止める。</summary>

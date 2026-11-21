@@ -30,6 +30,12 @@ namespace Omni.Earth.Demo{
         /// <summary>最後に置いたときの、足元の地面の海面からの高さ(m)。</summary>
         public double GroundMeters{get;private set;}
 
+        /// <summary>最後に置いたときの、カメラの海面からの高さ(m)。</summary>
+        public double HeightAboveSeaMeters{get;private set;}
+
+        // 飛行のときだけ使う、ならした地面の高さ(海面から m。NaN なら使わない)。足元の細かい凸凹に視点が追従して上下しないための基準。
+        private double smoothGroundMeters=double.NaN;
+
         public double LatitudeDegrees=>this.latitudeDegrees;
         public double LongitudeDegrees=>this.longitudeDegrees;
         public double AltitudeMeters=>this.altitudeMeters;
@@ -56,6 +62,15 @@ namespace Omni.Earth.Demo{
 
         /// <summary>姿勢を決めて、すぐに書く。</summary>
         public void SetPose(double latitude,double longitude,double altitude,double heading,double pitch){
+            this.SetPose(latitude,longitude,altitude,heading,pitch,double.NaN);
+        }
+
+        /// <summary>
+        /// 姿勢を決めて、すぐに書く。smoothGround(海面から m)を渡すと、地面から altitude の高さを、足元の凸凹ではなく、ならした地面から測る。
+        /// 地面より下へは潜らない(ならした高さが地面より低い所は、足元の地面から測る)。地面に近づく(altitude が 2〜60 m)ほど、足元の地面へ寄せる(目の高さで地面に着くため)。
+        /// </summary>
+        public void SetPose(double latitude,double longitude,double altitude,double heading,double pitch,double smoothGround){
+            this.smoothGroundMeters=smoothGround;
             this.latitudeDegrees=Math.Clamp(latitude,-89.9,89.9);
             this.longitudeDegrees=WrapDegrees(longitude);
             this.altitudeMeters=Math.Clamp(altitude,MinimumAltitudeMeters,MaximumAltitudeMeters);
@@ -89,6 +104,7 @@ namespace Omni.Earth.Demo{
             Vector2 delta=mouse.delta.ReadValue();
             // 画面の 1 画素の動きが、地表の同じくらいの距離になるように、高度に比例させる。
             double degreesPerPixel=Math.Clamp(this.altitudeMeters/EarthDefinition.RadiusMeters,1.0e-4,1.0)*0.15;
+            if(mouse.leftButton.isPressed||mouse.rightButton.isPressed||mouse.scroll.ReadValue().y!=0f){this.smoothGroundMeters=double.NaN;}
             if(mouse.leftButton.isPressed){
                 this.longitudeDegrees=WrapDegrees(this.longitudeDegrees-delta.x*degreesPerPixel);
                 this.latitudeDegrees=Math.Clamp(this.latitudeDegrees-delta.y*degreesPerPixel,-89.9,89.9);
@@ -127,6 +143,14 @@ namespace Omni.Earth.Demo{
         }
 
         // 足元の地面の、海面からの高さ(m)。地表のメッシュと同じ高さの正本を、全部の細かさ(間隔 0)で読む。海は 0。
+        /// <summary>緯度・経度の下の地面の、海面からの高さ(m)。地表の高さがまだ無ければ NaN。</summary>
+        public double GroundAtMeters(double latitudeDegrees,double longitudeDegrees){
+            if(this.surface==null){this.surface=FindAnyObjectByType<EarthSurfaceSetup>();}
+            if(this.surface==null||this.surface.Heights==null){return double.NaN;}
+            ViewVectors(latitudeDegrees,longitudeDegrees,0,0,out Vector3d outward,out _,out _);
+            return this.Ground(outward);
+        }
+
         private double Ground(Vector3d outward){
             if(this.surface==null){this.surface=FindAnyObjectByType<EarthSurfaceSetup>();}
             var heights=this.surface!=null?this.surface.Heights:null;
@@ -142,7 +166,13 @@ namespace Omni.Earth.Demo{
             if(this.logical==null){return;}
             ViewVectors(this.latitudeDegrees,this.longitudeDegrees,this.headingDegrees,this.pitchDegrees,out Vector3d outward,out Vector3d forward,out Vector3d up);
             this.GroundMeters=this.Ground(outward);
-            Vector3d position=outward*(EarthDefinition.RadiusMeters+this.GroundMeters+this.altitudeMeters);
+            double lift=0;
+            if(!double.IsNaN(this.smoothGroundMeters)){
+                double t=Math.Clamp((this.altitudeMeters-2.0)/58.0,0.0,1.0);
+                lift=Math.Max(0.0,this.smoothGroundMeters-this.GroundMeters)*(t*t*(3.0-2.0*t));
+            }
+            this.HeightAboveSeaMeters=this.GroundMeters+this.altitudeMeters+lift;
+            Vector3d position=outward*(EarthDefinition.RadiusMeters+this.HeightAboveSeaMeters);
             if(!LogicalScalar.TryFromDouble(position.X,out LogicalScalar px)||!LogicalScalar.TryFromDouble(position.Y,out LogicalScalar py)||!LogicalScalar.TryFromDouble(position.Z,out LogicalScalar pz)){return;}
             this.logical.LocalPosition=new LogicalVector3(in px,in py,in pz);
             Quaternion rotation=Quaternion.LookRotation(new Vector3((float)forward.X,(float)forward.Y,(float)forward.Z),new Vector3((float)up.X,(float)up.Y,(float)up.Z));

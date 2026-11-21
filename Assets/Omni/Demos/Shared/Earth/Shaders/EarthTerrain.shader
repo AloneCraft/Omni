@@ -154,7 +154,17 @@ Shader "Omni/Earth/EarthTerrain"
                 out float outputDepth : SV_Depth)
             {
                 UNITY_SETUP_INSTANCE_ID(input);
-                input.cellOS = input.positionOS.xyz / max(input.positionOS.w, 1.0e-30f);
+                // 頂点で w を掛けた位置を、補間のあと w で割って面の上の位置へ戻す。
+                // 三角形の縁の画素では、画面の微分(ddx・ddy・fwidth、テクスチャの mip)が、2x2 の組のうち三角形の外にある画素の値も使う。
+                // ほぼ真横から見た面の輪郭では、外の画素の w が面の外へ外挿されて 0 以下になる。それを小さな正の数に置き換えて割ると、位置が 1e30 倍に飛び、
+                // 鉛直の向き(up)の正規化があふれて NaN になった。外の画素の NaN は、微分を通して面の上の画素へ入る(波の高さの微分 → 波の法線 → 色)。
+                // その 1 画素をブルームが広げ、山の輪郭の上の白い丸い光点になった(2026-11-21 に確かめた)。
+                // 外挿された画素では、w を掛けずに補間した位置(頂点の cellOS)をそのまま使う。面の続きとしてなめらかで、微分が有限のまま保たれる。
+                // 面の上の画素(w > 0)の値は変わらない。物体空間の位置は惑星の大きさ(約 1e7 m)を超えないので、1e12 m を超えて戻る値は外挿とみなす。
+                float surfaceWeight = input.positionOS.w;
+                float largestWeighted = max(abs(input.positionOS.x), max(abs(input.positionOS.y), abs(input.positionOS.z)));
+                bool onSurface = surfaceWeight > max(largestWeighted * 1.0e-12, 1.0e-30);
+                input.cellOS = onSurface ? input.positionOS.xyz / (onSurface ? surfaceWeight : 1.0) : input.cellOS;
                 input.trueWS = OmniRadialReconstructPhysicalWorldPosition(input.positionOS);
                 // 目からの位置 shadowWS は、頂点で求めた値の補間をそのまま使う。ここで cellOS(惑星規模の座標を w で割った値)から画素ごとに
                 // 求め直すと、桁落ちで位置に画素単位の雑音が乗り、細部の凹凸の微分(法線)がでたらめになって、動くたびにざらつきが入れ替わった。
@@ -162,7 +172,8 @@ Shader "Omni/Earth/EarthTerrain"
                 input.logicalViewDirectionWS = OmniRadialUsesLogicalTransform()
                     ? OmniRadialReconstructLogicalViewDirection(input.positionOS)
                     : GetWorldSpaceNormalizeViewDir(input.trueWS);
-                input.normalWS /= max(input.positionOS.w, 1.0e-30f);
+                // 法線も頂点で w を掛けてある。外挿された画素では向きだけを使う(w が負なら向きが反転しているので戻す)。
+                input.normalWS /= onSurface ? surfaceWeight : (surfaceWeight < 0.0 ? -1.0 : 1.0);
                 precise float3 cellPosition = input.cellOS;
                 if (_MoonMeshToMaterial.w > 0.5)
                 {
@@ -185,7 +196,8 @@ Shader "Omni/Earth/EarthTerrain"
                 float3 up = normalize(positionKm);
                 // 透過率 LUT は地表より上で定義されるので、海面より下へは入れません。
                 float3 litKm = up * max(length(positionKm), _EarthAtmPlanet.x + 0.001);
-                float3 normal = normalize(EarthWorldToBody(input.normalWS));
+                // 外挿された画素では法線の長さが 0 や巨大になりうるので、そのときは鉛直を使う(その画素の値は、隣の画素の微分にだけ使われる)。
+                float3 normal = OmniRadialSafeNormalize(EarthWorldToBody(input.normalWS), up);
                 float3 view = normalize(EarthWorldToBody(input.logicalViewDirectionWS));
                 float3 sun = normalize(_EarthAtmSun.xyz);
                 float water = saturate(1.0 - land);
