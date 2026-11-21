@@ -403,11 +403,13 @@ namespace Omni
                     if (instances.Length == 0) continue;
                     if (radial == null) throw new InvalidOperationException("Missing generated detail material " + prototypeIndex);
                     Mesh mesh = prototype.usePrototypeMesh
-                        ? DetailMesh(sourceMesh, instances) : GrassMesh(prototype, instances);
+                        ? DetailMesh(sourceMesh, instances) : GrassMesh(data, prototype, instances);
                     mesh.name = "Radial Terrain Detail " + prototypeIndex + " " + x + "," + z;mesh.hideFlags = HideFlags.DontSave;record.Meshes.Add(mesh);
                     GameObject owner = Root(record, mesh.name);owner.AddComponent<MeshFilter>().sharedMesh = mesh;
                     MeshRenderer renderer = owner.AddComponent<MeshRenderer>();renderer.sharedMaterial = radial;
-                    renderer.shadowCastingMode = ShadowCastingMode.On;renderer.receiveShadows = true;
+                    // URP の Terrain テクスチャ草は受影だけを行います。
+                    renderer.shadowCastingMode = prototype.usePrototypeMesh ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                    renderer.receiveShadows = true;
                     record.Items.Add(new Item { Renderer = renderer, PoseSource = record.Terrain.transform, Detail = true, LocalDetailBounds = detailBounds, GrassPrototype = prototype.usePrototypeMesh ? -1 : prototypeIndex });s_Poses.Add(renderer, record.Terrain.transform);
                 }
                 }
@@ -450,15 +452,27 @@ namespace Omni
                 throw;
             }
         }
-        private static Mesh GrassMesh(DetailPrototype prototype, DetailInstanceTransform[] instances)
+        private static Mesh GrassMesh(TerrainData terrainData, DetailPrototype prototype, DetailInstanceTransform[] instances)
         {
             bool billboard = prototype.renderMode == DetailRenderMode.GrassBillboard;
+            Vector3 terrainSize = terrainData.size;
             var vertices = new List<Vector3>();var normals = new List<Vector3>();var uv = new List<Vector2>();
             var tangents = new List<Vector4>();var colors = new List<Color>();var indices = new List<int>();
             foreach (DetailInstanceTransform instance in instances)
             {
                 Vector3 center = new Vector3(instance.posX, instance.posY, instance.posZ);
+                // 草の板は直立させ、照明用の法線は根元の地形の傾斜に合わせる。
+                Vector3 groundNormal = terrainData.GetInterpolatedNormal(center.x / terrainSize.x, center.z / terrainSize.z);
                 Quaternion yaw = Quaternion.Euler(0f, instance.rotationY * Mathf.Rad2Deg, 0f);
+                // Unity の個体サイズに使われた比率を、健康色と乾燥色の補間にも使います。
+                float healthyRatio;
+                if (prototype.minWidth < prototype.maxWidth)
+                    healthyRatio = Mathf.InverseLerp(prototype.minWidth, prototype.maxWidth, instance.scaleXZ);
+                else if (prototype.minHeight < prototype.maxHeight)
+                    healthyRatio = Mathf.InverseLerp(prototype.minHeight, prototype.maxHeight, instance.scaleY);
+                else
+                    healthyRatio = Mathf.PerlinNoise(instance.posX * prototype.noiseSpread, instance.posZ * prototype.noiseSpread);
+                Color tint = Color.Lerp(prototype.dryColor, prototype.healthyColor, healthyRatio);
                 int planes = billboard ? 1 : 2;
                 for (int plane = 0; plane < planes; ++plane)
                 {
@@ -468,9 +482,12 @@ namespace Omni
                         float side = (corner & 1) == 0 ? -.5f : .5f;float height = corner < 2 ? 0f : 1f;
                         Vector3 offset = new Vector3(side * instance.scaleXZ, height * instance.scaleY, 0f);
                         if (plane != 0) offset = new Vector3(0f, offset.y, offset.x);
-                        vertices.Add(billboard ? center : center + yaw * offset);normals.Add(Vector3.up);
+                        vertices.Add(billboard ? center : center + yaw * offset);normals.Add(groundNormal);
                         uv.Add(new Vector2((corner & 1), height));tangents.Add(billboard ? new Vector4(side * instance.scaleXZ, height * instance.scaleY, 0f, 1f) : new Vector4(1f, 0f, 0f, 1f));
-                        Color color = prototype.healthyColor;color.a = height;colors.Add(color);
+                        // URP 標準の草の頂点色を測ると、根元は先端の約 0.62 倍の明るさになる。
+                        Color color = tint * Mathf.Lerp(0.622f, 1f, height);
+                        color.a = height;
+                        colors.Add(color);
                     }
                     indices.Add(start);indices.Add(start + 2);indices.Add(start + 1);indices.Add(start + 1);indices.Add(start + 2);indices.Add(start + 3);
                 }

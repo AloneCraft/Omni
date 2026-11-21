@@ -367,14 +367,18 @@ namespace Omni
         }
 
         /// <summary>Mesh と Billboard の両方を描画対象として取得します。</summary>
-        public static bool TryGetAllPatchRenderers(Terrain terrain, List<Renderer> destination)
+        public static bool TryGetAllPatchRenderers(Terrain terrain, List<Renderer> destination) =>
+            TryGetAllPatchRenderers(terrain, destination, out _);
+
+        internal static bool TryGetAllPatchRenderers(Terrain terrain, List<Renderer> destination, out bool vegetationReady)
         {
+            vegetationReady = false;
             if (terrain == null || destination == null || !s_Records.TryGetValue(terrain, out TerrainRecord record) ||
                 record.State != RadialTerrainBackendState.Ready) return false;
             int before = destination.Count;
             foreach (var patch in record.Patches) if (patch?.Renderer != null) destination.Add(patch.Renderer);
             if (terrain.TryGetComponent(out RadialTerrainVegetationBinding binding) && binding.enabled)
-                RadialTerrainVegetationBackend.TryPrepareAll(terrain, destination, out _);
+                vegetationReady = RadialTerrainVegetationBackend.TryPrepareAll(terrain, destination, out _);
             return destination.Count > before;
         }
 
@@ -792,12 +796,14 @@ namespace Omni
             // Terrainが描画時に渡す制御テクスチャやレイヤーの値を含みません。patchはTerrainの外で描くため、
             // それらをTerrainDataから明示的に写します（写さないとTerrainLitのアルベドが0になり黒く描かれました）。
             terrain.GetSplatMaterialPropertyBlock(block);
-            WriteTerrainSplatInputs(terrain.terrainData, block);
+            bool terrainLitGraph = renderer.sharedMaterial != null &&
+                renderer.sharedMaterial.GetTag("ShaderGraphTargetId", false) == "UniversalTerrainLitSubTarget";
+            WriteTerrainSplatInputs(terrain.terrainData, block, terrainLitGraph);
             renderer.SetPropertyBlock(block);
         }
 
         /// <summary>URP TerrainLitの基本Pass（最初の4レイヤー）が読む制御テクスチャとレイヤーの値を書きます。</summary>
-        private static void WriteTerrainSplatInputs(TerrainData data, MaterialPropertyBlock block)
+        private static void WriteTerrainSplatInputs(TerrainData data, MaterialPropertyBlock block, bool terrainLitGraph)
         {
             Texture2D[] alphamaps = data.alphamapTextures;
             if (alphamaps.Length > 0 && alphamaps[0] != null)
@@ -820,14 +826,14 @@ namespace Omni
                     continue;
                 }
 
-                if (layer.diffuseTexture != null)
+                Texture2D diffuse = layer.diffuseTexture;
+                bool diffuseHasAlpha = diffuse != null && GraphicsFormatUtility.HasAlphaChannel(diffuse.graphicsFormat);
+                if (diffuse != null)
                 {
-                    Texture2D diffuse = layer.diffuseTexture;
                     block.SetTexture("_Splat" + index, diffuse);
                     block.SetVector("_Splat" + index + "_TexelSize",
                         new Vector4(1.0f / diffuse.width, 1.0f / diffuse.height, diffuse.width, diffuse.height));
-                    block.SetFloat("_DiffuseHasAlpha" + index,
-                        GraphicsFormatUtility.HasAlphaChannel(diffuse.graphicsFormat) ? 1.0f : 0.0f);
+                    block.SetFloat("_DiffuseHasAlpha" + index, diffuseHasAlpha ? 1.0f : 0.0f);
                 }
 
                 Vector2 tileSize = layer.tileSize;
@@ -851,7 +857,19 @@ namespace Omni
                 }
                 block.SetFloat("_LayerHasMask" + index, layer.maskMapTexture != null ? 1.0f : 0.0f);
                 block.SetFloat("_Metallic" + index, layer.metallic);
-                block.SetFloat("_Smoothness" + index, layer.smoothness);
+                // Native Terrain supplies a unit coefficient in diffuse-alpha mode.
+                // Terrain Lit Graph reads this coefficient directly when no mask map is present.
+                float smoothness = terrainLitGraph && diffuseHasAlpha &&
+                    layer.smoothnessSource == TerrainLayerSmoothnessSource.DiffuseAlphaChannel
+                    ? 1.0f : layer.smoothness;
+                block.SetFloat("_Smoothness" + index, smoothness);
+                // TerrainLit は選択された source をそのまま解釈する。RGB の暗黙の alpha=1 を
+                // Smoothness に使わないよう、Native Terrain と同じくレイヤーの値へ戻す。
+                TerrainLayerSmoothnessSource smoothnessSource = layer.smoothnessSource;
+                if (!terrainLitGraph && !diffuseHasAlpha &&
+                    smoothnessSource == TerrainLayerSmoothnessSource.DiffuseAlphaChannel)
+                    smoothnessSource = TerrainLayerSmoothnessSource.ConstantOnly;
+                block.SetFloat("_SmoothnessSource" + index, (float)smoothnessSource);
                 block.SetVector("_DiffuseRemapScale" + index, layer.diffuseRemapMax);
                 block.SetVector("_MaskMapRemapOffset" + index, layer.maskMapRemapMin);
                 block.SetVector("_MaskMapRemapScale" + index, layer.maskMapRemapMax - layer.maskMapRemapMin);

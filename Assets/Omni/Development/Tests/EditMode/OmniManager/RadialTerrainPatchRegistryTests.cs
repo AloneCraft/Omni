@@ -223,6 +223,8 @@ namespace Omni.Editor.Manager.Tests
                 Terrain terrain = CreateTerrain("Terrain patch splat", 33);
                 TerrainLayer first = CreateLayer("Layer A", new Vector2(8.0f, 4.0f), new Vector2(2.0f, 1.0f));
                 TerrainLayer second = CreateLayer("Layer B", new Vector2(16.0f, 16.0f), Vector2.zero);
+                first.smoothnessSource = TerrainLayerSmoothnessSource.DiffuseAlphaChannel;
+                second.smoothnessSource = TerrainLayerSmoothnessSource.ConstantOnly;
                 terrain.terrainData.terrainLayers = new[] { first, second };
 
                 Assert.That(RadialTerrainPatchRegistry.TryActivate(terrain, out _), Is.True);
@@ -234,6 +236,8 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(block.GetVector("_Splat0_ST"),
                     Is.EqualTo(new Vector4(size.x / 8.0f, size.z / 4.0f, 2.0f / 8.0f, 1.0f / 4.0f)));
                 Assert.That(block.GetFloat("_NumLayersCount"), Is.EqualTo(2.0f));
+                Assert.That(block.GetFloat("_SmoothnessSource0"), Is.EqualTo((float)first.smoothnessSource));
+                Assert.That(block.GetFloat("_SmoothnessSource1"), Is.EqualTo((float)second.smoothnessSource));
 
                 //レイヤーを差し替えたら、次の有効化でpatchを作り直して新しい値を写します
                 TerrainLayer replacement = CreateLayer("Layer C", new Vector2(4.0f, 4.0f), Vector2.zero);
@@ -258,6 +262,53 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(faulted.FaultReason, Does.Contain("4"));
                 Assert.That(terrain.drawHeightmap, Is.True);
             }
+        }
+
+        [TestCase(TextureFormat.RGBA32, TerrainLayerSmoothnessSource.DiffuseAlphaChannel, 1f)]
+        [TestCase(TextureFormat.RGB24, TerrainLayerSmoothnessSource.DiffuseAlphaChannel, 0.35f)]
+        [TestCase(TextureFormat.RGBA32, TerrainLayerSmoothnessSource.ConstantOnly, 0.35f)]
+        [TestCase(TextureFormat.RGBA32, TerrainLayerSmoothnessSource.ConstantMultipliedByDiffuseAlpha, 0.35f)]
+        public void TryActivate_TerrainLitGraphUsesNativeSmoothnessCoefficient(
+            TextureFormat format, TerrainLayerSmoothnessSource source, float expected)
+        {
+            const string graphPath = "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/GraphTemplates/Terrain Standard 4 Layers URP.shadergraph";
+            Shader graph = AssetDatabase.LoadAssetAtPath<Shader>(graphPath);
+            Assert.That(graph, Is.Not.Null);
+            var material = new Material(graph);
+            m_CreatedAssets.Add(material);
+            Terrain terrain = CreateTerrain("Terrain Lit Graph smoothness", 33);
+            terrain.materialTemplate = material;
+
+            TerrainLayer layer = CreateLayer("Graph layer", Vector2.one, Vector2.zero);
+            var diffuse = new Texture2D(2, 2, format, false);
+            m_CreatedAssets.Add(diffuse);
+            layer.diffuseTexture = diffuse;
+            layer.smoothness = 0.35f;
+            layer.smoothnessSource = source;
+            terrain.terrainData.terrainLayers = new[] { layer };
+
+            Assert.That(RadialTerrainPatchRegistry.TryActivate(terrain, out _), Is.True);
+            Assert.That(PatchBlock(terrain).GetFloat("_Smoothness0"), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void TryActivate_TerrainLitUsesLayerSmoothnessWhenDiffuseHasNoAlpha()
+        {
+            Terrain terrain = CreateTerrain("TerrainLit RGB smoothness", 33);
+            TerrainLayer layer = CreateLayer("RGB layer", Vector2.one, Vector2.zero);
+            var diffuse = new Texture2D(2, 2, TextureFormat.RGB24, false);
+            m_CreatedAssets.Add(diffuse);
+            layer.diffuseTexture = diffuse;
+            layer.smoothness = 0.35f;
+            layer.smoothnessSource = TerrainLayerSmoothnessSource.DiffuseAlphaChannel;
+            terrain.terrainData.terrainLayers = new[] { layer };
+
+            Assert.That(RadialTerrainPatchRegistry.TryActivate(terrain, out _), Is.True);
+            MaterialPropertyBlock block = PatchBlock(terrain);
+            Assert.That(block.GetFloat("_Smoothness0"), Is.EqualTo(layer.smoothness));
+            Assert.That(block.GetFloat("_SmoothnessSource0"),
+                Is.EqualTo((float)TerrainLayerSmoothnessSource.ConstantOnly));
+            Assert.That(layer.smoothnessSource, Is.EqualTo(TerrainLayerSmoothnessSource.DiffuseAlphaChannel));
         }
 
         private static MaterialPropertyBlock PatchBlock(Terrain terrain)

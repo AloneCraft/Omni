@@ -35,14 +35,17 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>読み込み済みSceneの植生を持つTerrainへBindingを付けます。例外は投げず、失敗は診断に載せます。</summary>
-        internal static Result Apply()
+        internal static Result Apply() => Apply(Converter.RadialSceneMaterialState.EnumerateTerrains());
+
+        /// <summary>指定の Terrain に植生の Binding を付けます。</summary>
+        internal static Result Apply(IEnumerable<Terrain> targets)
         {
             var diagnostics = new List<string>();
             int terrains = 0, bound = 0;
             var cache = new Dictionary<Material, Material>();
             var failed = new Dictionary<Material, string>();
             var readableMeshes = new Dictionary<Mesh, Mesh>();
-            foreach (Terrain terrain in Converter.RadialSceneMaterialState.EnumerateTerrains())
+            foreach (Terrain terrain in targets)
             {
                 TerrainData data = terrain != null ? terrain.terrainData : null;
                 if (data == null) continue;

@@ -166,7 +166,8 @@ namespace Omni.Editor.Manager.NativeDraw.Grass
             RequireContext();
             RadialRenderingSwitch.RadialRenderingSwitchResult result = default;
             Apply(reapply, () => {
-                result = RadialRenderingSwitch.TrySwitchWithoutGrass(RadialRenderingSwitch.RenderingMode.Logarithmic);
+                result = RadialRenderingSwitch.TrySwitchWithoutGrass(
+                    RadialRenderingSwitch.RenderingMode.Logarithmic, bakeAfterSwitch: false);
                 if (!result.IsCompleted)
                     throw new InvalidOperationException("Grass Scene switch failed: " + result.Reason);
             });

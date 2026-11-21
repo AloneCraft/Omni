@@ -59,7 +59,7 @@ Shader "Omni/RadialTerrainGrass"
         [HideInInspector] _RadialGlobal_RadialTransformNormalRow2("_RadialGlobal_RadialTransformNormalRow2", Vector) = (0, 0, 1, 0)
         [HideInInspector] _RadialGlobal_UseRigidAnchor("_RadialGlobal_UseRigidAnchor", Float) = 0
         // Terrain detail grass: x=wind speed, y=wave size, z=bending strength, w=1 for billboard grass.
-        _GrassWave("Grass Wave (speed, size, bending, billboard)", Vector) = (0, 0, 0, 0)
+        _GrassWave("Terrain Grass Wave (speed, amount, strength, billboard)", Vector) = (0, 0, 0, 0)
         _GrassTint("Grass Waving Tint", Color) = (0.5, 0.5, 0.5, 1)
     }
 
@@ -277,7 +277,7 @@ Shader "Omni/RadialTerrainGrass"
                 #endif
 
                 InputData inputData = (InputData)0;
-                // Mappedはラスタ専用です。PBRの位置・視線方向・影は物理/Logical空間を使います。
+                // Mappedはラスタ専用です。照明の位置・視線方向・影は物理/Logical空間を使います。
                 inputData.positionWS = input.trueWS;
                 inputData.normalWS = normalWS;
                 inputData.viewDirectionWS = normalize(input.logicalViewDirectionWS);
@@ -308,7 +308,8 @@ Shader "Omni/RadialTerrainGrass"
                 }
                 #endif
 
-                half4 finalColor = UniversalFragmentPBR(inputData, surfaceData);
+                // URP の WavingGrass と同じ照明式で比較します。
+                half4 finalColor = UniversalFragmentBlinnPhong(inputData, surfaceData);
                 finalColor.rgb = MixFog(finalColor.rgb, inputData.fogCoord);
                 outputColor = finalColor;
                 outputDepth = OmniRadialResolveFragmentDepth(

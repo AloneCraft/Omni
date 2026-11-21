@@ -13147,6 +13147,7 @@ MonoBehaviour:
   m_Direction: 1
   m_LinkedSlots:
   - {fileID: 8926484042661618120}
+  - {fileID: 8926484042661618131}
 --- !u!114 &8926484042661617537
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -27246,7 +27247,7 @@ MonoBehaviour:
       m_Type:
         m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral,
           PublicKeyToken=b77a5c561934e089
-      m_SerializableObject: 504
+      m_SerializableObject: 1
     m_Space: -1
   m_Property:
     name: Max
@@ -27254,4 +27255,5 @@ MonoBehaviour:
       m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral,
         PublicKeyToken=b77a5c561934e089
   m_Direction: 0
-  m_LinkedSlots: []
+  m_LinkedSlots:
+  - {fileID: 8926484042661617536}

@@ -23,7 +23,7 @@ namespace Omni.Editor.Manager.Tests
     /// </summary>
     public sealed class RadialBrgTerrainInputRewriterTests
     {
-        private const string ModuleRoot = "Assets/Omni/Core/Verification/Functions/Shaders/Modules/";
+        private const string ModuleRoot = "Assets/Omni/Core/Verification/Fixtures/Shaders/StandardModules/";
         private const int CaptureSize = 256;
 
         /// <summary>
