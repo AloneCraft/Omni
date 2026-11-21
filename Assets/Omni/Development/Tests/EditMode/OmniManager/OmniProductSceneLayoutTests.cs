@@ -28,12 +28,12 @@ namespace Omni.Editor.Tests
             "Assets/Scenes/Garden/GardenScene.unity",
         };
         // 2026-09-29に全Moduleを単独で開けるSceneへ変え、Moduleを加算ロードする旧Hubを削除しました。
-        private const string RemovedHubScene=
-            "Assets/Omni/Core/Verification/Functions/Shaders/StandardUrpShaders.unity";
+        private const string RemovedHubSceneName="StandardUrpShaders";
+        private const string VerificationRoot="Assets/Omni/Core/Verification";
         private const string MaterialRoot=
-            "Assets/Omni/Core/Verification/Functions/Shaders/Materials";
+            "Assets/Omni/Core/Verification/Fixtures/Shaders/Materials";
         private const string ModuleRoot=
-            "Assets/Omni/Core/Verification/Functions/Shaders/Modules";
+            "Assets/Omni/Core/Verification/Fixtures/Shaders/StandardModules";
 
         // デモの配布物は Assets/Omni/Demos を丸ごと同梱します（Packaging/packages.json の demo.source）。
         // 製品に含めない開発用のデモ（Asteria など）は Assets/Omni/Development に置き、ここへ残骸を残さないことを保証します。
@@ -61,7 +61,12 @@ namespace Omni.Editor.Tests
                 .ToArray();
             Assert.That(demoScenes,Does.Contain(DemoScene));
             Assert.That(demoScenes,Is.SubsetOf(AllowedDemoScenes));
-            Assert.That(AssetDatabase.LoadAssetAtPath<SceneAsset>(RemovedHubScene),Is.Null);
+            string[] legacyHubs=AssetDatabase.FindAssets("t:Scene "+RemovedHubSceneName,new[]{VerificationRoot})
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .Where(path=>string.Equals(Path.GetFileNameWithoutExtension(path),RemovedHubSceneName,
+                    System.StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            Assert.That(legacyHubs,Is.Empty,"廃止したシェーダー検証 Hub を配布用の検証フォルダに戻さないでください。");
             Assert.That(EditorBuildSettings.scenes.Select(scene=>scene.path),
                 Is.EqualTo(BuildScenes));
             Assert.That(EditorBuildSettings.scenes.All(scene=>scene.enabled),Is.True);
@@ -75,7 +80,7 @@ namespace Omni.Editor.Tests
                 Has.None.EqualTo(OmniProductDemo.CosmicEventsScenePath));
             string[] modules=Directory.GetFiles(
                 Path.GetFullPath(ModuleRoot),"*.unity",SearchOption.TopDirectoryOnly);
-            Assert.That(modules.Length,Is.EqualTo(18));
+            Assert.That(modules.Length,Is.EqualTo(OmniStandardUrpShaderVerificationBuilder.ModuleCount));
             Assert.That(AssetDatabase.LoadAssetAtPath<SceneAsset>(
                 OmniStandardUrpShaderVerificationBuilder.UnsupportedModuleScenePath),Is.Not.Null);
         }
@@ -110,7 +115,7 @@ namespace Omni.Editor.Tests
                     Assert.That(
                         AssetDatabase.GetAssetPath(shadowReceiver.sharedMaterial),
                         Is.EqualTo(
-                            "Assets/Omni/Core/Verification/Functions/Shaders/Materials/ShadowReceiver.mat"),
+                            "Assets/Omni/Core/Verification/Fixtures/Shaders/Materials/ShadowReceiver.mat"),
                         module+": Package Materialを直接参照するとProject Material切替をHardBlockします。");
                     Assert.That(roots.Select(root=>root.name),
                         Has.None.EqualTo("RadialBakeBinding"),
