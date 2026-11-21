@@ -81,7 +81,7 @@ World Space Canvas／Graphic は世界内の対数空間へ接続する。画面
 
 ### 6. 検証シーンと証拠を実装の一部にする
 
-`Assets/Omni/Core/Verification/Functions/RenderingCoverage/` を新規シーンの候補配置とし、既存の Decal／Terrain シーンを拡張できる場合は builder を正本として更新する。生成資産は `Verification/Generated/RenderingCoverage/` へ置く。最終配置は既存 builder とメニュー構成を調査して統一する。
+`Assets/Omni/Core/Verification/Fixtures/RenderingCoverage/` を新規シーンの候補配置とし、既存の Decal／Terrain シーンを拡張できる場合は builder を正本として更新する。生成資産は `Verification/Generated/RenderingCoverage/` へ置く。最終配置は既存 builder とメニュー構成を調査して統一する。
 
 各シーンは対象を識別できる witness、効果の on/off／Standard 対照、実画像内の対象確認を持つ。World Space UI と world Sprite は近傍と安全域外の Logical 配置を検証し、HUD は固定位置の対照とする。GPU 画像に対象がない場合は Unavailable とする。
 

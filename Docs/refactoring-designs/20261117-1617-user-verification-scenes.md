@@ -99,3 +99,15 @@ Omni の利用者が、距離・巨大な物体・微小な物体で得られる
 - [距離シーン](../../Assets/Omni/Core/Verification/Examples/Distance_FarSurfaceSeparation.unity) は上段を 50 km・面間隔 472 m、下段を 12 m・面間隔 19 cm とした。両カメラは Near 0.3 m、Far 200 km、同じ URP Forward の 24 ビット固定小数点深度。奥の橙色の面を少し大きく作り、両面の存在と重なっている領域の前後を見分けられるようにした。深度値が等しくなったときの比較を再現できるよう、橙色の面は両経路で青い面の直後に描く。
 - Unity `6000.6.8f1`、URP `17.6.0`、Direct3D 12 で、GPU の二列と CPU 参照列を撮影した。遠方の CPU 青領域の内側で、標準の 20,619 画素中 1,299 画素（6.3%）に橙色が現れ、対数は全画素が青だった。近距離の対照は、標準と対数の両方が 16,951 画素すべてで青だった。
 - [生成と撮影](../../Assets/Omni/Core/Verification/Editor/DistanceComparisonSceneBuilder.cs) は `Omni.Verification.Editor.DistanceComparisonSceneBuilder.BuildAndCaptureBatch`。GPU を有効にした Editor で実行すると `Logs/DistanceComparison/Capture-<UTC時刻>/` に画面、各列、測定結果を保存する。上記の数値は両経路を 24 ビット深度に揃えた条件で得た。
+
+## 基礎検証からの少数移植
+
+- B02 の机・コップ・本を `Precision_FarFromOrigin`、B03 の重なった板を `Depth_DistantOverlappingSurfaces` に移す。B02 は原点から1,000万 m の同じ部屋を、机の上を見下ろす視点で比較する。B03 は1 km・100 kmの2組で、DX12 の32ビット浮動小数点深度で手前の面が一致するかを Unlit 材質で比較する。
+- `Rendering_NearLitParity` は B02 と同じ部屋を原点の近くに置き、約1.3 m先から上面と側面の陰影を見せる。部屋の2本は Lit 材質と平行光を共有し、スクリーンスペース AO と環境反射を外す。近距離の合否は標準・対数の画素差と対数・CPU の形状差で判定し、CPU の陰影差は別に計測する。
+- 利用者向けシーンは `build-basics:examples` で再生成でき、`capture-comparison-example` で各列と画素計測を保存する。旧 B02・B03 は自由飛行と任意視点からの開発用撮影を提供するため、これらの経路の移管までは残す。
+
+## 残りの検証シーン
+
+対象と移植先は [移植対象一覧](../VerificationExampleMigration.md) に載せる。再生成には `build-basics:examples`、`build-shader-examples`、`build-geometry-examples` を使う。利用者向けシーンの色・形・前後関係は、対象の描画画素を確認してから比較する。拡張された描画効果は標準列・対数列を比較し、CPU が描画する範囲を各シーンに示す。
+
+L01 の点光源とスポットライトは、3 km・20 km の壁に当たる2灯の光を `Lighting_DistantPointAndSpot` で比較する。恒星光は `Lighting_DistantStarlight` で単独に観察する。両方のサンプルで壁の配置とカメラの Far 100 km を共用する。

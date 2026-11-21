@@ -9,8 +9,8 @@ Omni は、広い尺度の空間を Logical 座標で保持し、Unity の有限
 | 用途 | 場所 |
 | --- | --- |
 | デモ | `Assets/Omni/Demos/EarthToMoon/EarthToMoon.unity`、`SolarSystem/SolarSystem.unity`、`CosmicScale/{CosmicScale,CosmicHierarchy,CosmicEvents}.unity` |
-| 導入確認（購入者向け） | `Assets/Omni/Core/Verification/Hub.unity`、機能別は `Core/Verification/Functions/FunctionsVerification.unity` の一覧から |
-| 開発用の確認 Scene（手で開く） | `Assets/Omni/Development/Scenes/` |
+| 導入確認（購入者向け） | `Assets/Omni/Core/Verification/Hub.unity`、3列比較は `Assets/Omni/Core/Verification/Examples/` |
+| 開発用の確認 Scene（手で開く） | `Assets/Omni/Development/Verification/Examples/`（3列比較）、`Assets/Omni/Development/Verification/Fixtures/`（個別の診断・計測） |
 | 自動テストの Scene | `Assets/Omni/Development/Tests/Fixtures/`（段階 Scene S00〜S05 は `OmniInteractionStages/Scenes/`） |
 | 配布の例 | `Assets/Omni/Development/Distribution/PackageSamples/QuickStart/` |
 | 取り込みテスト（URP 3D Sample） | `Assets/Scenes/{Terminal,Cockpit,Oasis,Garden}/` |

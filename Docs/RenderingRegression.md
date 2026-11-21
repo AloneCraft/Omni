@@ -19,13 +19,13 @@
 | --- | --- |
 | `Hub` | D01 の巨大三角形・交差条件、共通 Fixture、Light/Decal、実 VFX、ECS→Omni BRG を統合する Runtime 入口 |
 | `Omni_EditorSceneView` | 共通 Fixture を使う Scene View、Selection、Picking、Gizmo、複数 View の入口 |
-| `Omni_Performance` | 同じ Fixture / VFX / ECS 経路を使う負荷計測入口（開発環境だけ。`Assets/Omni/Development/Scenes/Diagnostics/`） |
+| [Omni_Performance](../Assets/Omni/Development/Verification/Fixtures/Performance/Omni_Performance.unity) | 同じ Fixture / VFX / ECS 経路を使う開発用の負荷計測入口 |
 | `Isolation/Omni_Test_VfxDecal` | VFX-012 URP Lit Decalだけを開く短時間調査Scene |
 | `Isolation/Omni_Test_ScaleProjection` | SCL-001とLogical camera配置を開く短時間調査Scene |
 | `Isolation/Omni_Test_RenderBuffers` | BUF-001のPass／補助buffer調査Scene |
 | `Isolation/Omni_Test_EcsVfxHistory` | ECS-002の固定時計・generation・履歴調査Scene |
 
-`Assets/Omni/Core/Verification/Generated/Prefabs/RenderingRegressionFixture.prefab` は基準球の直径および基準 Box の最大辺長を D とする共通 Fixture です。Particle System、1 bone の実 Skinned Mesh、有限な 8×2×8 の TerrainData を専用子 Fixture として分離しています。これらの存在・参照契約は自動検証しますが、変形軌道・Terrain layer・画像採点はまだ `NotRun` です。Decal Projector の子 Fixture と照明 Fixture の Projector は、URP の Decal Graph（package 内の資産を GUID で参照）へ Omni が生成した模様（中央の円だけ不透明）を割り当てた `RenderingRegression_Decal.mat` を使います。URP 既定の `Decal.mat` は投影範囲の全面を白く塗り、同じ範囲に置く VFX などの色を上書きするため使いません。DEC-001〜003 は描画の証跡を記録しますが、Decal の見た目の期待値を測らないため `NotRun` です。Decal の投影位置と OctaveStep 不変性は `Functions/Decal.unity` の専用テスト（`run-decal-verification-tests`）で判定します。
+`Assets/Omni/Core/Verification/Generated/Prefabs/RenderingRegressionFixture.prefab` は基準球の直径および基準 Box の最大辺長を D とする共通 Fixture です。Particle System、1 bone の実 Skinned Mesh、有限な 8×2×8 の TerrainData を専用子 Fixture として分離しています。これらの存在・参照契約は自動検証しますが、変形軌道・Terrain layer・画像採点はまだ `NotRun` です。Decal Projector の子 Fixture と照明 Fixture の Projector は、URP の Decal Graph（package 内の資産を GUID で参照）へ Omni が生成した模様（中央の円だけ不透明）を割り当てた `RenderingRegression_Decal.mat` を使います。URP 既定の `Decal.mat` は投影範囲の全面を白く塗り、同じ範囲に置く VFX などの色を上書きするため使いません。DEC-001〜003 は描画の証跡を記録しますが、Decal の見た目の期待値を測らないため `NotRun` です。Decal の投影位置と OctaveStep 不変性は `Fixtures/RenderingCoverage/Decal.unity` の専用テスト（`run-decal-verification-tests`）で判定します。
 
 ## スケールと Case
 
@@ -106,7 +106,7 @@ VFX-006（Soft particle/depth fade）は `VFX_SoftParticle` を撮り、色の�
 
 Case の件数が 1 のときは、大きさ 0.05D の粒子が1個だけ写ります（撮影では数画素）。VFX の Case は「前景 1 画素以上」で判定しているので、見た目の妥当性はまだ採点していません。（原因の切り分け、2026-10-18: 粒子が写らなかったのではなく、Effect の縮尺 0.05D の粒子 1 個を、カメラが 16D 離れて撮るため、約 1 画素の点になっていた。Radial 版の VFX は描かれており、粒子の暫定停止（`cbc3192c`）は無関係。2 個以上のときは粒子の大きさ 0.4D・発生範囲は個数の立方根に比例（`RenderingRegressionEcsVfxBridge.CalculateReadableParticleLayout`）で写す。Suite の 1 個は従来どおり。）
 
-VFX の Case の Renderer A/B（Forward ↔ Forward+）は、両方が同じ誤った位置で照明しても一致します。照明が物理位置で計算されているか（Lit の出力）は、出力ごとの Module Scene（`Functions/Vfx/Modules`、`VfxModuleVerification`）で確かめます。
+VFX の Case の Renderer A/B（Forward ↔ Forward+）は、両方が同じ誤った位置で照明しても一致します。照明が物理位置で計算されているか（Lit の出力）は、出力ごとの Module Scene（`Fixtures/Vfx/Modules`、`VfxModuleVerification`）で確かめます。
 - 近い群: 標準と Radial の画像を比べる（写像は視線の向きを保つので、照明が物理位置で計算されていれば、違うのは深度だけ）。
 - 遠い群: 同じ場所に置いた URP Lit／Unlit の参照メッシュと、形と明るさを比べる。
 

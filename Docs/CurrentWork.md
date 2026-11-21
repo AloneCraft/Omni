@@ -317,13 +317,17 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - far は near との比の上限（通常は `RadialProjectionContract.MaxSafeCullingFarNearRatio` = 2²⁰。光の照らす範囲のためだけなら `MaxSafeLightFarNearRatio` = 2²² まで、光の要る奥行きに限って緩める）と 10⁶ m で縮められる（near 0.03 m なら、光のためには約 126 km まで）。2026-11-14 に D05 で 50 km 先の点光源が照らすことを確かめた（試験 `FarLightReachGpuTests`。緩める前は 0 画素）。それより遠く、Camera が光の範囲の中にある Point／Spot は、描く間だけ Directional として Unity に見せる（`RadialLightPresentation.ConvertLightsBeyondReach`。向きは光から Camera、強さは Camera の位置での URP の減衰）。誤差は Camera から r の所で向き r/d、強さ約 2r/d（d は光までの距離）で、恒星（10¹¹ m）ではほぼ 0、上限のすぐ外の光では大きい。確認: L01 の 1.5×10¹¹ m の「恒星」が Omni の列で照らし、正解の見本との差 15%（`Logs/OmniBasics/L01_FarRealtimeLights-star.png`）。試験 `RadialFarLightDirectionalTests`。
 - 残る限界: Camera が範囲の外にあり、遠くの物だけを照らす光（例: 10⁸ m 先、範囲 5×10⁷ m）は照らさない（`OmniValidator` が警告する）。平行光として見せた光の影は、URP の主光源に選ばれたときだけ描かれる。
 
-### TERRAIN-VEG-001: Terrain の木・mesh detail・texture／billboard 草の Radial 描画（製品化済み、風の時間項はネイティブとの較正が未実施、2026-11-02）
+### TERRAIN-VEG-001: Terrain の木・mesh detail・texture／billboard 草の Radial 描画（風の起点と直接光を調査中）
 
 - 実装: `RadialRenderingSwitch` の切替で `OmniTerrainVegetationBinder` が Terrain へ `RadialTerrainVegetationBinding`（元の TerrainData・木 Prefab・Material は変更しない）を付け、`RadialTerrainVegetationBackend` が非保存の描画物を組み立てる。標準へ戻すと Binding を外す。組み立てられない木・detail の prototype はそのprototypeだけを外して診断に出し、他は描画する（Terrain に Logical Transform が無い場合は Fail Closed）。
-- texture grass と billboard 草は、手書きの `Omni/RadialTerrainGrass`（`RadialTerrainGrass.shader`、風の揺れ・waving tint・billboard 展開・alpha clip・両面）で描く。揺れの形（sin^4、waving tint は曲がり量を掛ける前、bending を量と移動の 2 回）は URP 17.6 の `TerrainWaveGrass` と同じ順序（`RadialGrassWind.hlsl`）。時間項（`_Time.y` × 風速）はネイティブの `_WaveAndDistance.x` との較正が未実施。ネイティブの風も再生時間（scaled time）で進むことは確認済み（timeScale 0 で草の画像差 0、`20261102-r61-native-pause-result`）。速さは、1 コマ 0.02 秒固定で画像が元に戻る時間から測る方法を試したが、Omni は 2.5 秒で戻る（式どおり）のに対しネイティブは 15 秒の間にきれいに戻らず決められなかった（`20261102-r60-native-period-long-result`）。`_WaveAndDistance` はグローバルではない（`Shader.GetGlobalVector` は 0）。healthy/dry の色補間は未実装。
-- 風を止める条件: URP と同じく waving tint は bending に依存しないため、bending だけ 0 では色が時間で変わる。止めた状態の比較は風速（`_GrassWave.x`）と bending（`.z`）の両方を 0 にする。
+- texture grass と billboard 草は、手書きの `Omni/RadialTerrainGrass`（`RadialTerrainGrass.shader`、風の揺れ・waving tint・billboard 展開・alpha clip・両面）で描く。揺れの計算順序は URP 17.6 の `TerrainWaveGrass` に従う。ネイティブの `_WaveAndDistance` はシェーダーから読み出して測定する。`Shader.GetGlobalVector` では取得できない。
+- 風は TerrainData の Speed × 0.4 を波の細かさ、Amount × 6 を曲がり量、Strength × 0.05 を時間値の毎秒増分に使う。波形には URP の `FastSinCos` と同じ正弦の近似式を使う。通常の草は正規化した頂点高さに曲がり量を掛け、ビルボード草は頂点の実寸の高さを使う。風を止める撮影では3値をすべて0にする。標準の時間値は TerrainData の風設定を触らずに `Terrain.Flush()` だけを実行した場合にも戻った。対数はゲームの経過時間を使う。撮影用シェーダーの差し替えに Flush が必要なため、通常描画の起点は引き続き調査中。 [標準の実測](../Logs/ExampleComparison/Terrain_Vegetation/Capture-20261118-015204/grass-wind-phase/phase.csv)
 - 確認（専用コピー、通常 PlayMode、試験側の行列・Transform 書換え無し、`TestResults/SampleProjects/20261102-r55b-wind-acceptance-result`、候補 Core r55）: 木 3202 画素・texture/billboard を含む detail 29589 画素が on/off 差で確認できた。風を止めた状態の近距離と 1e21 移動後は、影を切ると全植生込みで差 0 画素（影ありは影の輪郭 1835 画素）。風ありで 0.7 秒進めた 2 枚は 3831 画素差（差は 3 種の草の上だけ）、風を止めた材質では 0 画素差。切替・標準復元後の Binding と Material の復元も確認。
-- 残り: 風の時間項のネイティブ描画との較正、healthy/dry の色補間、Terrain Lit Graph 地形の植生の影響、再変換・再読込、Scene／Game／Player、実入力。
+- 健康色と乾燥色の補間には、Unity が生成した草の個体サイズの比率を使う。標準の草の頂点色と UV の高さを4,217画素で測ると、2種類の草と2枚の地形のすべてで、明るさが根元の約0.622倍から先端の1倍まで線形に増えた。対数の草メッシュにこの勾配を加えると、風と直接光を止めた前景平均 ΔE00 は0.815から0.132に、通常 Play の撮影では2.87から2.21に減少した。 [変更前の対照](../Logs/ExampleComparison/Terrain_Vegetation/Capture-20261118-015903/without-scene-lights/without-grass-wind/image-comparison.txt) [変更後の対照](../Logs/ExampleComparison/Terrain_Vegetation/Capture-20261118-020053/without-scene-lights/without-grass-wind/image-comparison.txt)
+- 標準の草は地形の傾斜に沿った法線で照らされる。対数の草にも根元の地形法線を使うと、同じ風・影なし条件で、主光源との内積の画像の差は95パーセンタイルで6から1階調に減少した。地形と木を含む前景の平均 ΔE00 は2.062から1.877に減少した。 [変更前の法線](../Logs/ExampleComparison/Terrain_Vegetation/Capture-20261118-020733/without-grass-wind/grass-lighting-inputs/normal/comparison.png) [変更後の法線](../Logs/ExampleComparison/Terrain_Vegetation/Capture-20261118-020843/without-grass-wind/grass-lighting-inputs/normal/comparison.png)
+- Terrain Lit Graph の `DiffuseAlphaChannel` では、アルファ付きの拡散テクスチャを使う場合に Unity が `_Smoothness` へ1を渡す。Omni の地形パッチもこの値を再現する。アルファなしのテクスチャ、定数、定数とアルファの積を指定した場合は TerrainLayer の設定値を渡す。4条件を Play Mode のシェーダー出力で照合した。植生とリアルタイム影を止めた右の地表では、RGB 差が3階調を超える画素が6,729から0に減った。 [変更前の画像](../Logs/ExampleComparison/Terrain_Vegetation/Capture-20261118-021028/terrain-without-foliage-or-shadows/comparison.png) [変更後の画像](../Logs/ExampleComparison/Terrain_Vegetation/Capture-20261118-022627/terrain-without-foliage-or-shadows/comparison.png)
+- CPU 見本の草は、風なしの位置と地形法線を使い、健康色と乾燥色を個体サイズから求める。根元から先端への頂点色は光線が当たった位置で補間し、テクスチャ草は影を落とさない。風とリアルタイム影を止めた条件では、草4,217画素における対数と CPU の緑成分の平均絶対差が14.06から0.12階調、前景全体の平均 ΔE00 が1.346から0.103になった。 `build-terrain-vegetation-example` で地形・植生の比較シーンだけを再生成できる。 [変更前](../Logs/ExampleComparison/Terrain_Vegetation/Capture-20261118-022627/without-grass-wind/without-realtime-shadows/comparison.png) [変更後](../Logs/ExampleComparison/Terrain_Vegetation/Capture-20261118-023415/without-grass-wind/without-realtime-shadows/comparison.png)
+- 残り: 風の起点、草の配置と輪郭の残差、風ありの GPU と風なしの CPU の条件差、再変換・再読込、Scene／Game／Player、実入力。
 
 ### LOGSWITCH-001: 「プロジェクト全体」→「対数」の画面が標準と違う（Cockpitは解決、残りは範囲を特定済み）
 
@@ -483,7 +487,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
     - 近い群（標準 ↔ Radial）の明るさの比: 0.64・0.62・0.60
     - 遠い群（Radial、参照 ↔ VFX）の明るさの比: 0.41・0.39
   - 修正後（schema 7、20261004-162645）: 16/17 合格。Lit の3つも合格した。
-  - 不合格の Cube（`VFXBasicCubeOutput`、VFX Graph の実験的な出力）は、修正の前後どちらでも標準の撮影でも何も描かれない。照明とは別の既知の問題（原因未確定）として、Module の定義に `KnownIssue` で残した。
+  - 当時の Module の撮影では、Cube（`VFXBasicCubeOutput`、VFX Graph の実験的な出力）が修正の前後とも標準で描画されなかった。後日の3列サンプルと元の Module の結果は下記を参照。
   - EditMode テスト（`VfxModuleVerificationTests`）の最初の実行は 34/36 だった。
     - Cube の他に 01_UnlitQuad が落ちた。テストの最初の1件だけ、標準の撮影で VFX が写らなかった（推測: 初めて描くシェーダーの非同期コンパイル）。
 - 撮影の注意（採点の作り）:
@@ -537,7 +541,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   - Fact（20:50、実験。対照の Quad が描かれる Editor の状態で確かめた）:
     - 両面描画（`cullMode = Off`）にしても描かれない。面の向き（裏面の除去）の問題ではない。
     - 表示用シェーダーはコンパイルエラーが 0（`vfx-shader-state` で確認）。
-  - 結論: Unity 6.6 の URP（VFX Graph 17.6）では、実験的な `VFXBasicCubeOutput`（Output Particle Cube、カテゴリ「Output Debug」、通常の作成メニューには出ない）が描画まで届かない。Unity 側の問題として扱い、Module の `KnownIssue` のまま残す。Unity を更新したら再確認する。
+  - 更新（2026-11-18）: 元の Module は Play で近距離・遠距離とも両 GPU の描画画素が0で、原因は未確定。同じ `VFXBasicCubeOutput` の3Cameras サンプルは Edit／Play で描画され、立方体の形と色は CPU の見本まで一致した。 `KnownIssue` は元の Module に適用する。 [元の Module 結果](../Logs/OmniVfxModules/20261118-045818/summary.md) [3Cameras の Game View](../Logs/ExampleComparison/Vfx_05_UnlitCube/Capture-20261117-195959/game-view.png)
   - 診断: 自動化の `vfx-shader-state:<資産のパス>` が、VFX 資産の表示用シェーダーのエラー・メッセージ・パッチの有無と、読み込み済みの Scene の VisualEffect の状態を返す。
 
 ### RADIAL-SG-001: Shader Graph の Radial 化の一般化（解決、2026-10-04）
@@ -552,7 +556,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   - URP の VFX の 2D Sprite 用の Graph 2つは、対象外の一覧へ足した（RENDER-2D-001 の判断どおり）。
   - URP 同梱の全シェーダーの分類を `UrpShaderCoverageTests` で固定した。
 - Fact（GPU、写像が ThresholdLinearLog だったとき。Smooth Log での再確認は RENDER-VFX-004 と同じ）: 5件とも一般の経路で Radial 版を生成して切り替えられた。近い群の標準 ↔ Radial は5件とも合格した（20261004-162755、`ShaderGraphModuleVerificationTests` 5/5）。AutodeskInteractive の旧形式の上げも成功した（`UrpShaderCoverageTests` 13/13）。
-  - 単体 Scene: `Functions/Shaders/Graphs`
+  - 単体 Scene: `Fixtures/Shaders/Graphs`
   - 採点: `ShaderGraphModuleVerification`、自動化 `run-shader-graph-module-verification`
   - 遠い群の採点（2026-10-09、P5）: 「描かれている」だけだったものを、標準（物理どおりの基準）↔ Radial の比較（一致率 0.9、色の誤差 P95 0.1、明るさの比 0.07。VFX の遠い群と同じ許容）へ上げた。5/5 合格（20261009-100110）。
     - Fact: 比較を足すと SpeedTree9_URP の遠い群が明るさの比 1.115 で不合格になった。標準を2回撮った対照は一致率 1.000・比 1.000・P95 0.000（時間変動のノイズではない）。EXR では、前景 9533 画素の輝度の和 585 のうち 554（標準）／622（Radial）が1画素の鏡面反射で、残りの画素はほぼ同じ（P95 0.005）。
@@ -574,6 +578,62 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   - 月の面には、渦状の白い点の筋（指紋のような模様）が出る。
 - 原因（数値の見積もり。GPU の値での確認はしていない）: 月は単位球を直径 3,475 km に拡大して描いていた。物体空間の座標（float、|x| ≤ 0.5）の分解能は約 0.2 m で、画面の 1 画素（面の上で約 0.2 mm）よりはるかに粗い。模様・法線・SV_Depth が 0.2 m 刻みで量子化され、模様は点の筋になる。月の深度も ±0.1 m ほど揺れ、ボールの縁（月の面の 3.3 cm 手前）を越えて手前に出る。
 - 対応: 月を球のメッシュで描かない。2026-10-04 は EarthToMoon と共通の分割した地面（`PlanetSurfaceLod`）で描き、2026-10-15（`59ad5272`）に VG の地形（`CosmicMoonTerrain`）へ置き換えた（`CosmicPlanetSurface` は削除済み）。Scene の月は 1 つの GameObject「Moon」（倍率 1、VG の地形を持つ）で、2026-10-18 に無効な MeshRenderer と別の「Moon Terrain」を統合した。仕様は `Plans/CosmicScaleDesign.md`、Scene の構成は `CosmicSceneLayoutTests.MoonIsOneGameObjectThatCarriesTheVgTerrain` で固定。
+
+### デカールの表示不具合の履歴
+
+現在の表示仕様は [Radial 比較表示](RadialComparisonDisplay.md) と [検証手順](Verification.md) を参照。以下の結果は各行のシーン、描画経路、試験条件に対応する。
+
+#### 確認済みの事例
+
+**2026-11-17 の Game View で標準列だけ投影が消える。** Unity 6000.6.8f1、DX12、URP 17.6、Forward の Edit Mode で `Examples/Decal_CheckerFootprint.unity` を単体で開き、`3Cameras` を自動で加算ロードした。床と目印は両 GPU 列に写り、標準列の橙・青の投影が欠けた。URP の `DecalEntityManager.UpdateDecalEntityData` は登録時やプロパティ変更時に `DecalProjector` のシーンマスクを取得し、`DecalCreateDrawCallSystem` がカメラのマスクと照合する。最初の対策は、`OmniComparisonSceneLoader.SetSceneCullingMask` で割り当てと復元の直後に URP の材質 setter を通してキャッシュも更新することだった。対数側の材質差し替えでもキャッシュが更新される経路をコードで確認した。初回の撮影は、各投影体のキャッシュ更新時刻とマスクの実値が未計測のため、材質差し替えが初回の左右差を生んだかは未確定。
+
+- 初回の比較前後はどちらも D24S8 で、標準・対数それぞれの投影設定も同一。標準列の青は 0 → 34,515 画素、対数列は 34,638 画素。RGB の差が3階調を超えた252画素はすべて色境界に隣接した。CPU 列は床と目印を描く。通常の Game View でも標準・対数に両色を確認した。[初回の修正前](../Logs/ExampleComparison/Decal_CheckerFootprint/Capture-20261117-125821/)・[マスク更新を追加した後](../Logs/ExampleComparison/Decal_CheckerFootprint/Capture-20261117-130029/)
+- 再生成後と、`Decal_ProjectedChecker` → `Texture_FloorUvAtHighViewScale` → `Decal_CheckerFootprint` の切り替えで標準列の青が再び0画素になった。切り替え時の計測では、標準カメラの比較用ビットは `0x1`、両投影体のシーンマスクは `0xE000000000000001`、両方に `DBufferProjector` パスがあった。投影体には両方とも登録 ID `0/1`（index/version）が残っており、URP の登録一覧には対数側だけが存在した。URP の共有 manager は Renderer の切り替えで再作成され、ID の有効判定が index と version だけなので、前の manager の ID が別の投影体の新しい ID と一致すると登録を飛ばす。[再生成後の再発](../Logs/ExampleComparison/Decal_CheckerFootprint/Capture-20261117-133518/)・[切り替え後の再発と実測](../Logs/ExampleComparison/Decal_CheckerFootprint/Capture-20261117-134212/decal-masks.txt)
+- 比較ローダーはカメラの描画開始時に比較対象シーンの投影体と現在の URP manager の登録先を照合する。実際に登録済みの投影体のマスクを更新し、登録が欠けている投影体の古い ID を空にして登録をやり直す。古い ID を使った解除を呼ぶと別の投影体を外すため、登録だけをやり直す。同じ切り替え手順の再実行では標準側 `1/1`、対数側 `0/1` が別々に登録され、通常の Game View の両列と撮影用の両カメラで投影を確認した。[修正後の撮影と登録値](../Logs/ExampleComparison/Decal_CheckerFootprint/Capture-20261117-134552/)
+- 月の比較から再生成して開き直す手順、Play Mode、Edit Mode への復帰でも、標準と対数の両列に投影を確認した。[再生成後](../Logs/ExampleComparison/Decal_CheckerFootprint/Capture-20261117-134632/)・[Play Mode の画面](../Logs/VerificationMigrationWork/decal-play-final.png)・[Edit Mode へ復帰後](../Logs/ExampleComparison/Decal_CheckerFootprint/Capture-20261117-134636/)
+- 登録の修正後、元の `DecalOctaveDemo` の Forward と Manager 切り替えを対象とした表示行列を再実行し、合格を確認した。[最終修正後の回帰結果](../Logs/VerificationMigrationWork/DecalOctaveForward-20261117-1348.xml)
+- CPU の見本に橙／青が出なかったのは、CPU が受け面だけを描いていたため。床との交点を投影体のローカル座標に直し、体積内の点で市松テクスチャの色を求めるようにした。既存の切り替え手順と Play 前後で3列への表示を確認。比較用画像では対数列と CPU 列の投影69,276画素で模様の位置が一致し、全画像で RGB の最大差は1階調だった。[Edit Mode の測定](../Logs/ExampleComparison/Decal_CheckerFootprint/Capture-20261117-135906/decal-reference.txt)・[Play Mode の Game View](../Logs/VerificationMigrationWork/decal-cpu-play-ready.png)
+
+**2026-11-17 の Scene View の切り替え回帰で床の代理メッシュが0件になる。** `Decal.unity`、`DecalOctaveDemo.unity`、`FloorUvDemo.unity` を標準状態で数回描いて対数へ切り替える `StandardShading_ShowsDecalAfterSwitchingARenderedStandardScene` の3件が、床の代理メッシュの検査で止まった。標準表示中は、無効になった Scene View の基準カメラ選択が解除される。対数へ戻した直後、再選択の前の値は3件とも `none` だった。テストは対数へ切り替えてから同じ基準カメラを選び直し、床と2色の存在を測る手順へ修正した。3件とも合格した。投影体のシーンマスクとは別の、Scene View の撮影の前提条件。今回の分割実行では行列テスト5件と Scene View の6件を確認した。[修正前の Scene View 結果](../Logs/VerificationMigrationWork/DecalSceneView-20261117-1313.xml)・[再選択後の3件](../Logs/VerificationMigrationWork/DecalStandardSwitch-20261117-1324.xml)・[行列テスト5件](../Logs/VerificationMigrationWork/DecalMatrix-Only-20261117-1310.xml)
+
+| 条件と症状 | 確認した原因と対策 | 再現と証跡 |
+|---|---|---|
+| Scene View の変形前で、標準表示用の代理メッシュに Projector の模様が出ない | Projector は代理メッシュに直接届かない。変形前の表示で Radial 版 Graph の `DBufferMesh` を重ねる。Mesh Pass に URP が `_DecalLayerMaskFromDecal` を設定しないため、重ね描きの MPB でレイヤーを許可する。投影行列には URP と同じ `−Y → Z` の回転、Scale Mode、Offset、Size を使う。軸が合わない場合は市松の一軸が潰れて縞になる。 | RenderDoc のレイヤー値の確認、`DecalComparisonSceneViewTests.StandardShading_ShowsDecalOnProxy`、コミット `5dfe6df3d`。[座標と投影の契約](RadialComparisonDisplay.md#座標と投影の契約) |
+| 標準で一度描いた Scene View を対数へ切り替えると、変形前で模様が消える | 同じ Material の Shader が切り替わるため、Material をキーにした対象外判定が残った。重ね描き対象のキャッシュを Shader で引く。 | `StandardShading_ShowsDecalAfterSwitchingARenderedStandardScene` の3シーン。[座標と投影の契約](RadialComparisonDisplay.md#座標と投影の契約) |
+| Forward の変形前で、直前のカメラ描画によって投影が出たり消えたりする | `Renderer.bounds` はカメラごとに対数描画用の保守範囲に置き換わる。投影体との交差には、元 Mesh と物理 Transform から求める `RadialPhysicalBounds` を使う。 | UB-060。物理の床は原点の 12×0×12、消えた回の Bounds 中央は `(0, 14.85, −8.44)`。`StandardShading_ShowsDecalWhenRendererBoundsAreNotPhysical` とコミット `f96af22d1`。[Bug Hunt](UserBugHunt.md) |
+| 対数へ切り替えた床に、変換に失敗した標準用 Projector が残る | 標準用 Graph は対数の深度で投影位置を誤る。Projector の材質が変換不能なら、材質を書き換える前に切り替えを止める。 | UB-059、`DecalMixedStateTests.SwitchToLogarithmic_FailsAndRollsBack_WhenTheDecalMaterialCannotBeConverted`、コミット `23870b254`。[Bug Hunt](UserBugHunt.md) |
+| Game View や主観の Scene View で View Scale M が大きいと投影が近い側から欠ける | 物理位置で描いた投影体と対数のシーン深度が `ZTest Greater` で食い違う。対数で投影体の深度を Far に置き、復元位置で体積内外を判定する。 | RENDER-DECAL-002。床のみを対照とした `Checker_RemainsDrawnWhenViewScaleIsLarge`、M=2¹⁰〜2⁷⁰ の対象4件、コミット `7e8b32d09`。 |
+| 客観の Scene View で視点 E が写像中心 C から離れると、投影が歪む、直線で切れる、消える | Projector に Renderer の MPB が届かず、復元に必要な視点の項が欠けた。物理の投影体の画面範囲も写像後の床を覆えなかった。camera packet から視点を読み、E≠C の間は画面全体を覆う形から復元位置で体積を絞る。 | RENDER-DECAL-002、`ObserverEye_KeepsDecalOnItsFootprint` の6条件、コミット `d3505c8ae`。[2026-11-17 の再実行](../Logs/VerificationMigrationWork/DecalObserver-20261117-1312.xml) |
+| 粗い2三角形の床に貼った模様が、View Scale を変えると滑る | 旧式の床 UV 補間は写像後の clip-W を使う。現行式は物理の clip-W に基づく。床材質の検査では Projector を無効にし、Depth と形状を保ったまま現行式と旧式を比較する。 | `run-legacy-floor-uv-demo-tests`、`TestResults/DecalLegacyFloorUv`。配布用の現行式は [M=100 の撮影](../Logs/ExampleComparison/Texture_FloorUvAtHighViewScale/Capture-20261117-132936/) で確認。[床 UV の試験手順](Verification.md#床uvの実旧式との比較) |
+| Projector は描けるが、変換した Graph の Mesh 用 Pass がコンパイルで失敗する | Graph の Blackboard に Radial の per-object プロパティ宣言が無かった。全 Pass の `UnityPerMaterial` から読めるよう宣言を加え、旧生成物を再生成する。 | RENDER-DECAL-001、`PackageDecalShaderGraph_AllPassesCompileAfterRadialConversion`。Graph の import とは別に各 Pass をコンパイルして確認した。 |
+| URP が一度も描いていない Editor や batchmode で、Decal の Projector Pass が無いと判定される | Material 経由の Pass 照会が代替 SubShader を見ていた。URP に対応する SubShader を ShaderData から明示して Pass とタグを読む。 | SUBSHADER-SELECTION-001。クリーンな URP プロジェクトで初回描画前の1 Pass と描画後の7 Pass を比較。`ApplyAndRevert_BeforeUrpHasRendered_RestoresDisabledPass` とコミット `c72fc2cb`。 |
+| Windows Player で Decal がマゼンタになり、検証領域を覆う | 起動後に選ぶ検証用 URP 資産がビルド時の品質レベルに含まれず、Decal の全 variant が除去された。検証用 URP 資産を品質レベルに割り当てて除去判定に含める。 | VERIFICATION-PLAYER-001。D3D11 のビルドログで除去後0、品質レベル調整後の Player Smoke 20件合格。 |
+| 検証の Play で Scene BRG 所有の床を含む材質を差し替えると sidecar が無効になる | その Renderer を一時生成した Radial 材質へ差し替えると、既存の BRG 所有情報に一致する sidecar が無い。比較スコープの材質差し替えから BRG 所有の Renderer を外す。 | RENDER-VERIF-VIEW-001。`Decal`、`DecalDemo` などの Play 開始時に `BRG sidecar is missing/stale`、修正後の全シーン撮影と `RadialComparisonScopeTests` 5件。 |
+
+#### デカール登録の回避策を外す条件
+
+1. Unity Editor／URP の更新時、または関連する公式修正の公表時に、Unity Issue Tracker とリリースノートを確認する。対象は、Renderer の切り替えで作り直された URP の共有マネージャー上で、古い `DecalProjector` の登録 ID（index/version）が別の投影体の ID と一致し、再登録されない問題。公式 Issue ID・URL、修正を含む版、Omni で解決された URP の実際の版、および同じ原因と判断した根拠を記録する。
+2. 評価用の変更では、[比較ローダー](../Assets/Omni/Core/Verification/Editor/OmniComparisonSceneLoader.cs) の登録回避処理だけを外し、シーンマスクの更新と深度シェーダーの処理を維持する。既知の切り替え順序 `Decal_ProjectedChecker` → `Texture_FloorUvAtHighViewScale` → `Decal_CheckerFootprint` に加え、再生成後の開き直しと Play Mode から Edit Mode への復帰を確認する。Renderer の切り替えで共有マネージャーが再作成される経路を実際に通し、切り替え直後に両投影体の ID がそれぞれ正しい登録先を指すことと、標準・対数の両列に投影部分の画素が出ることを確かめる。実行環境、登録ログ、比較画像を残す。
+3. この回避策が適用されるサポート対象の Unity／URP の組み合わせすべてで、回避処理を外した状態で合格したら削除する。失敗・未確認の環境をサポートする間は、その環境で回避策を維持する。再現手順と回帰検証は削除後も残す。
+
+#### 観測済みで原因は未確定
+
+- Forward+ の BRG で同じ実行時 Material の Shader を `Lit → Unlit → Lit` と差し替えると、切り替え中に228,916画素が変化し、復帰後の色画像と計測点の深度差は0でした。3段階すべてで Renderer は BRG 所有、可視2件、描画コマンド1件でした。再実行も同じ画素差を記録しましたが、テスト全体は180秒の制限を超過しました。対数切り替えの614.5秒のうち、不要な生成物の走査・回収は301.2秒を占め、実際に回収した資産は0件でした。 [実描画の往復](../TestResults/DecalBrgRebuild/20261118-140706-542-same-material-shader/shader-order.txt) [再実行の画像測定](../TestResults/DecalBrgRebuild/20261118-154834-983-same-material-shader/shader-order.txt) [時間超過の結果](../TestResults/DecalBrgRebuild/20261118-final-check/test.xml)
+- 対象シーンを指定した切り替えからプロジェクト全体の生成物回収を外しました。同じ BRG 回帰は12.3秒で合格し、対数への切り替えは8.9秒でした。回収処理を呼んでいないことと、Shader 復帰後に前回と同じ0画素差になることを検査しました。両実行のインポート条件は揃えていません。 [コンパイルとテスト結果](../TestResults/DecalBrgRebuild/20261118-scoped-switch/test.xml) [切り替え時間](../TestResults/DecalBrgRebuild/20261118-scoped-switch/timing.txt) [画像測定](../TestResults/DecalBrgRebuild/20261118-160324-411-same-material-shader/shader-order.txt)
+- `DecalOctaveDemo` で倍率変更後の市松が一瞬斜めに見えたという目視報告がある。`DECAL-SKEW-001` の変換済み `0.01 → 1 → 0.01` の静止画には歪みが出ていない。発生フレームと継続時間は未確定。
+- 起動直後やテスト順序によって、Scene BRG の床が0画素になる。`SurfaceInputs_RemainFixedAcrossOctaveSteps` は生成物が揃った単独実行で合格した回がある。失敗時も CPU 側の登録、カリング、描画コマンドは合格時と同じだった。`TestResults/DecalOctave` と `RADIAL-GEN-002` に記録あり。今回のシーンマスクや深度形式との因果関係は未確認。
+
+#### 未検証の候補
+
+- 倍率変更直後の歪みは、床の写像と投影復元が異なるフレームのパラメータを使う一時的な現象と、粗い三角形の補間による定常誤差を区別する。変更直後の連続フレームと、倍率を固定してカメラだけ動かした対照を比較する。
+- 客観の視点で見えるはずの投影体が、GPU で復元する前に URP の物理錐台や距離で除外される条件は未検証。`ObserverEye_KeepsDecalOnItsFootprint` の目の位置は物理錐台内を前提とする。
+
+#### 再発時の確認順
+
+1. 視点・時刻・深度形式・Renderer を揃えて、床と投影が実際に描かれたかを別々に記録する。Game View／Scene View／Player、標準／対数、切り替え直後／定常のどこで再現するかを絞る。必要に応じて Projector を無効にした床だけの対照も撮る。
+2. 加算ロード直後に床が写って標準列の投影が消えた場合は、比較カメラのシーンマスクと URP が保持する投影体のシーンマスクの実値を最初に照合する。投影体ごとの登録 ID と、現在の登録一覧でその ID が指す投影体も確認する。描画コマンドが出ていなければ、カリング、Renderer Feature、レイヤー、距離条件を確認する。コマンドが出ていれば、深度と Stencil、投影位置の復元、材質と Pass を確認する。
+3. 床自体が消える場合は BRG の所有権と sidecar を調べる。Scene View の変形前だけで消える場合は、切り替え後の基準カメラ、代理メッシュ、重ね描きの順で確認する。
+4. 投影の両色が標準と対数の双方に描かれた画像で画素差を測る。関係するシーンの開き直しと標準・対数の往復でも確認し、撮影条件と結果を保存する。
 
 ### RENDER-DECAL-001: Radial化したDecal GraphのMesh用Passがコンパイルできない（解決）
 
@@ -615,7 +675,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 左が表示される理由（事実）: `switch-rendering-radial` は開いているSceneの全MaterialをRadial Shaderへ替えるので、左の「URP原本」Terrainも、描画時には右と同じOmni RadialのTerrainLit（`_RadialGlobal_UseRadialTransform=1`、Mode=0）になる。`diagnose-module:floor-size:1065x720` の出力 `atBeginCameraRendering:` で、Source（左）とOmni（右）は同じShaderと値、Identity（中）だけ Use=0・Mode=-1 と確認した。Standardへ戻すと元のURP Shaderに戻る。つまりRadial有効では左は「URP原本」ではなく、右と同じ対数のTerrain（見た目が近いのは、この近距離では写像がほぼ線形のため）。したがって `RadialIdentityWarp` の説明にある「URP、恒等、対数を同じCamera・同じフレームで並べて比べる」は、Radial有効ではURP列に当たらない。
 - 中（恒等）が消える条件（事実。床あり、`camera.Render()`でも実画面と同じく再現）: 床（Plane。対数で写像される）が有効だと消え、影だけが落ちる。床を消す、または診断Maskの Geometry（bit0）を切る（床が写像されなくなる）と出る。次には関係しなかった: Depth Priming（`Forced`→`Disabled`）、Scene BRG（Active／Legacy）、撮影の大きさと縦横比、床の高さ（100 m下げても消える）、Terrainの位置（左と中を入れ替えると、消えるのは位置ではなく物体に付く）、恒等のTerrainの出力深度を最前面へ固定しても消える。DEPTH_WRITE（bit1）を切ると3つとも消える。
 - 深度の食い違いという以前の仮説は、出力深度を最前面に固定しても直らないため、それだけでは説明できない。
-- 再現・切り分けの手順: `open-scene-single:Assets/Omni/Core/Verification/Functions/Shaders/Modules/13_TerrainLit.unity`、`switch-rendering-radial`、`diagnose-module:floor-size:<幅>x<高さ>`（各列のTerrain面の画素数。画像は `TestResults/ModuleDiagnostics/`）。実画面の撮影の前には `repaint-all-views`（Game Viewは変更後に自動では描き直されない）。
+- 再現・切り分けの手順: `open-scene-single:Assets/Omni/Core/Verification/Fixtures/Shaders/StandardModules/13_TerrainLit.unity`、`switch-rendering-radial`、`diagnose-module:floor-size:<幅>x<高さ>`（各列のTerrain面の画素数。画像は `TestResults/ModuleDiagnostics/`）。実画面の撮影の前には `repaint-all-views`（Game Viewは変更後に自動では描き直されない）。
 - 次（必要になったら）: GPUキャプチャ（Frame Debugger等）で、恒等TerrainのForwardLitの描画が発行されているか、発行されてもどのテストで落ちるかを見る。
 - 決定（ユーザー判断、2026-10-04）: 比較 Scene では全体切替を使わない。押されたら理由を出して止める。URP の列は常に URP 原本で描き、Radial の列だけを比較スコープで一時的に差し替える（[Plans/ShaderConversionGuarantee.md](Plans/ShaderConversionGuarantee.md)、未実装）。
 - Guardrail: 床を隠して合格にしない。恒等のTerrainを床から離して隠さない。
@@ -929,7 +989,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   - Hub の Smoke の Failed 2 件（`VFX-012`、`VFX_LitDecal`）は、今回の変更より前の旧 `.unitypackage` の受入（Run `20261008-full`）でも同じく Failed で、分割の影響ではない。原因は未調査（Decal の描画サンプルが得られない）。
   - Entities を足した構成と Windows Player（`-WithEntities -WithPlayer`）の受入は、分割の後に実行していない。
   - 解決済み（2026-10-11）: package で `Localization/ja.po` が「will not be compiled」（または「assembly definition was not found」）を出していた。`.meta` が `LocalizationImporter` で、Unity の翻訳機能に取り込ませようとしていたため。Omni の翻訳はファイルを直接読む独自方式なので、カタログのフォルダを `Assets/Omni/Core/Localization~`（Unity が取り込まない、`.meta` 無し）へ移した。package の作り方（`Packaging/omni_pkg.py`、`OmniDistributionPackageBuilder`）は、名前が `~` で終わるフォルダの中を `.meta` 無しで収録する。
-- 今回の変更と関係なく失敗している既存のテスト（2026-10-08 に確認）: `OmniL10nTests.Tr_SourceLiteralsHaveJapaneseCatalogEntries`（`ja.po` に未翻訳の文字列）、`UpstreamContractTests.SceneViewComparison_UsesGpuForWireframeAndShading`（`hideSceneViewRenderers` の行が別の作業で消えた）、`OmniManagerSceneRefreshTests.TerrainBasemapModule_ManifestIoFailureStillRestoresStandardState`（保存先が既にあると「保存の延期」にならない状態依存。失敗すると `Assets/Omni/Core/Verification/Functions/Shaders/Materials/16_TerrainLitBasemapGen_*.mat` を Radial の生成物の参照のまま残し、追跡ファイルを汚す。書き出しの検査が止めるので気づける）、`RadialBrgSceneMaterialCollectionTests` の `Assets/Scenes` の Scene に依存する数件、SolarSystem の冥王星のテスト。
+- 今回の変更と関係なく失敗している既存のテスト（2026-10-08 に確認）: `OmniL10nTests.Tr_SourceLiteralsHaveJapaneseCatalogEntries`（`ja.po` に未翻訳の文字列）、`UpstreamContractTests.SceneViewComparison_UsesGpuForWireframeAndShading`（`hideSceneViewRenderers` の行が別の作業で消えた）、`OmniManagerSceneRefreshTests.TerrainBasemapModule_ManifestIoFailureStillRestoresStandardState`（保存先が既にあると「保存の延期」にならない状態依存。失敗すると `Assets/Omni/Core/Verification/Fixtures/Shaders/Materials/16_TerrainLitBasemapGen_*.mat` を Radial の生成物の参照のまま残し、追跡ファイルを汚す。書き出しの検査が止めるので気づける）、`RadialBrgSceneMaterialCollectionTests` の `Assets/Scenes` の Scene に依存する数件、SolarSystem の冥王星のテスト。
 
 ## 製品判断待ち
 

@@ -94,3 +94,7 @@ You are a professional assistant. You must conduct all interactions, explanation
 - Galaxy 総合受入には `Tools/Invoke-OmniGalaxyFull.ps1` を使用する。Run ID ごとの `TestResults/GalaxyFull/<RunId>/galaxy-full.json` を正本とし、結果 JSON、結果 XML、GPU Capture、Player ログ、性能 JSON を同じ Run ID に対応付けて残す。
 - Galaxy の既知の DX12 upload buffer 警告を無条件に握り潰さない。発生条件、定常挙動、GPU 画像、GC への影響を記録し、製品回帰と検証基盤／Unity 環境に由来する警告を区別する。
 <!-- END managed:omni-debugging-contract -->
+
+## デカールの表示欠落
+
+デカールが描画されない場合は [デカール表示欠落の調査記録](Docs/VerificationArtifacts/DecalHypotheses.md) に従います。1回の欠落につき最大4つの仮説を1つずつ検証し、未再現・反証・判定不能も実行条件と証跡付きで残します。解決した時点、または上限に達した時点で、欠落に依存しない検証や移植作業を続けます。

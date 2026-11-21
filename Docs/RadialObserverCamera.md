@@ -4,7 +4,7 @@
 
 ## 構成
 
-`Assets/Omni/Core/Runtime/Observer/Prefabs/RadialObserverRig.prefab`（生成器 `RadialObserverRigBuilder` が正本。手編集しない）。シーンには `GameObject > Omni > Radial Observer Camera` で置く。
+`Assets/Omni/Core/Runtime/Observer/Prefabs/RadialObserverRig.prefab`（生成器 `RadialObserverRigBuilder` が正本。手編集しない）。シーンには Omni Manager のタブの並びの右の「観察カメラを置く」で置く（選択中の GameObject があればその子。`GameObject > Omni` のメニューは 2026-11-17 に廃止）。
 
 ```text
 RadialObserverRig       RadialObserverRig（登録・仮想論理視点・枠取り・レイアウト）

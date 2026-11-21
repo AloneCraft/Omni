@@ -231,7 +231,7 @@ flowchart TD
 
 - L/OmniLightingSpace.cs:12-13 logicalOrigin/lightingSpaceRoot、L/OmniLightProbeSpace.cs:13 bakedSpaceRoot、両RequirementのexpectedBakedSpaceRoot(:13 / :11)がserialized field。
 - Assets/Scenes/Terminal/TerminalScene.unity:25938,25951はbakedSpaceRoot/expectedBakedSpaceRootにfileID0を保存。nullは有効な既存契約であり未設定エラーへ変更しない。
-- Assets/Omni/Core/Verification/Functions/Lighting/Lightmaps.unity:884-886にはRadial.Runtime::Omni.Lighting.OmniLightingSpaceおよびlogicalOrigin/lightingSpaceRoot参照が保存済み。他Lighting fixtureにも同Componentあり。
+- Assets/Omni/Core/Verification/Fixtures/Lighting/Lightmaps.unity:884-886にはRadial.Runtime::Omni.Lighting.OmniLightingSpaceおよびlogicalOrigin/lightingSpaceRoot参照が保存済み。他Lighting fixtureにも同Componentあり。
 - 現行Lighting csでFormerlySerializedAs/MovedFromを未発見。型renameやassembly移動はfield rename対策だけで安全ではない。Component/.meta GUID/Scene参照/Assembly名を維持する。
 - LightingはAssets/Omni/Core/Runtime/Radial.Runtime.asmdef（URP/Core参照）所属。BatchRenderingは独立Omni.BatchRendering.RuntimeがRadial.Runtimeを参照、Editorは両方参照。新asmdefを導入する必然性は本調査から得られない。
 - shared VolumeProfile、LightmapSettings、既存bakeデータ、生成Shader property/keyword/metadataを「共通空間計算」と一緒に移さない。
