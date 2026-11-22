@@ -1,5 +1,6 @@
 using System;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -9,7 +10,7 @@ namespace Omni.PcgWfc.Dots{
     /// 動くブロックの描画。Entities Graphics は使わない(Omni 0.1 の Guard が、Entities Graphics の描画 Entity を止めるため)。
     /// 位置(float4)と向き(float4)の配列を GraphicsBuffer へ送り、<see cref="Graphics.RenderMeshIndirect"/> 1 回で全部描く(シェーダーが SV_InstanceID で引く)。
     /// </summary>
-    public sealed class DebrisRenderer:IDisposable{
+    public sealed class IndirectDebrisRenderer:IDebrisRenderer{
         private static readonly int PositionsId=Shader.PropertyToID("_DebrisPositions");
         private static readonly int RotationsId=Shader.PropertyToID("_DebrisRotations");
 
@@ -27,7 +28,7 @@ namespace Omni.PcgWfc.Dots{
         /// <summary>最後の描画で、送るのにかかった時間(ms。主スレッドの時間)。</summary>
         public double UploadMilliseconds{get;private set;}
 
-        public DebrisRenderer(Material material){
+        public IndirectDebrisRenderer(Material material){
             this.material=material??throw new ArgumentNullException(nameof(material));
             mesh=CreateCube(0.5f);
             arguments=new GraphicsBuffer(GraphicsBuffer.Target.IndirectArguments,1,GraphicsBuffer.IndirectDrawIndexedArgs.size);
@@ -70,8 +71,11 @@ namespace Omni.PcgWfc.Dots{
         public Material Material=>material;
 
         /// <summary>count 個のブロックの位置と向きを、GraphicsBuffer へ送る(フレームに 1 回)。描くのは <see cref="Submit"/>。</summary>
-        public void Upload(NativeArray<float4> positionData,NativeArray<float4> rotationData,int count){
+        public unsafe void Upload(in UnsafeList<float4> positionList,in UnsafeList<float4> rotationList,int count){
             var watch=System.Diagnostics.Stopwatch.StartNew();
+            // UnsafeList の中身を、そのまま NativeArray として見る(コピーしない)。
+            NativeArray<float4> positionData=CollectionHelper.ConvertExistingDataToNativeArray<float4>(positionList.Ptr,positionList.Length,Allocator.None,true);
+            NativeArray<float4> rotationData=CollectionHelper.ConvertExistingDataToNativeArray<float4>(rotationList.Ptr,rotationList.Length,Allocator.None,true);
             uploadedCount=Mathf.Max(0,count);
             if(uploadedCount==0){UploadedBytes=0;UploadMilliseconds=0;return;}
             EnsureCapacity(uploadedCount);

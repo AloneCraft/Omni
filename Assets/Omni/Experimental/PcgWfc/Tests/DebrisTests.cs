@@ -205,7 +205,7 @@ namespace PcgWfc.Tests{
             Assert.That(arena.HasPhysicsWorld,Is.True);
             Assert.That(FindColumn(out int3 top),Is.True);
             long before=arena.TotalBlocks;
-            var removed=new NativeList<int3>(64,Allocator.Temp);
+            var removed=new NativeList<int3>(64,Allocator.TempJob);
             try{
                 int count=arena.RemoveSphere(arena.CellCenter(top),3f,removed,int.MaxValue);
                 Assert.That(count,Is.GreaterThan(0));
@@ -315,55 +315,86 @@ namespace PcgWfc.Tests{
                     var c=first+new int3(dx,0,dz);
                     if(arena.InRange(c)&&!arena.IsSolid(c)&&arena.IsSolid(c-new int3(0,1,0))){arena.SetBlock(c,true);}
                 }}
-                Assert.That(demo.TryFindFreeCell(landing,out int3 far,out DebrisDemo.DropReason reason),Is.True,"範囲を広げたので、見つかる");
-                Assert.That(reason,Is.EqualTo(DebrisDemo.DropReason.None));
+                Assert.That(demo.TryFindFreeCell(landing,out int3 far,out DropReason reason),Is.True,"範囲を広げたので、見つかる");
+                Assert.That(reason,Is.EqualTo(DropReason.None));
                 Assert.That(far.y,Is.EqualTo(first.y),"同じ高さに広がる");
                 Assert.That(math.max(math.abs(far.x-first.x),math.abs(far.z-first.z)),Is.GreaterThanOrEqualTo(4),"前の範囲(3 セル)の外");
                 Assert.That(arena.IsSolid(far),Is.False);
                 // 立方体の外に着地した場合は、理由が「範囲の外」になる。
                 var outside=new DebrisLanding{HitPosition=landing.HitPosition+new float3(0,1000,0),HitNormal=new float3(0,1,0)};
-                Assert.That(demo.TryFindFreeCell(outside,out _,out DebrisDemo.DropReason outsideReason),Is.False);
-                Assert.That(outsideReason,Is.EqualTo(DebrisDemo.DropReason.OutOfRange));
+                Assert.That(demo.TryFindFreeCell(outside,out _,out DropReason outsideReason),Is.False);
+                Assert.That(outsideReason,Is.EqualTo(DropReason.OutOfRange));
             }finally{UnityEngine.Object.DestroyImmediate(demoHost);}
+        }
+
+        private static void AddBlock(EntityManager em,DebrisBlock block){
+            Entity e=em.CreateEntity(ComponentType.ReadWrite<DebrisBlock>());
+            em.SetComponentData(e,block);
         }
 
         [Test]
         public void TheMoveSystemMovesBlocksByTheirFormulaAndRemovesFinishedOnes(){
             using var world=new World("DebrisTestWorld",WorldFlags.Game);
-            var group=world.GetOrCreateSystemManaged<SimulationSystemGroup>();
-            var endCommands=world.GetOrCreateSystemManaged<EndSimulationEntityCommandBufferSystem>();
-            var system=world.GetOrCreateSystemManaged<DebrisMoveSystem>();
-            group.AddSystemToUpdateList(system);
-            group.AddSystemToUpdateList(endCommands);
-            group.SortSystems();
-            EntityManager em=world.EntityManager;
+            using var sim=new DebrisSimulation(world);
+            EntityManager em=sim.EntityManager;
             float3 gravity=new float3(0,-9.8f,0);
-            Entity flying=em.CreateEntity(ComponentType.ReadWrite<DebrisBlock>());
-            Entity lands=em.CreateEntity(ComponentType.ReadWrite<DebrisBlock>());
-            Entity falls=em.CreateEntity(ComponentType.ReadWrite<DebrisBlock>());
-            em.SetComponentData(flying,new DebrisBlock{P0=new float3(1,2,3),V0=new float3(4,5,6),T0=0,SpinAxis=new float3(0,1,0),SpinRate=2f,SpinStart=1f,EndTime=10f,Lands=0});
-            em.SetComponentData(lands,new DebrisBlock{P0=float3.zero,V0=new float3(1,0,0),T0=0,SpinAxis=new float3(0,1,0),SpinRate=0,EndTime=1f,Lands=1,HitPosition=new float3(7,8,9),HitNormal=new float3(0,1,0)});
-            em.SetComponentData(falls,new DebrisBlock{P0=float3.zero,V0=new float3(1,0,0),T0=0,SpinAxis=new float3(0,1,0),SpinRate=0,EndTime=1f,Lands=0});
-            system.Clock=0.5f;system.Gravity=gravity;
-            group.Update();
-            Assert.That(system.InstanceCount,Is.EqualTo(3));
-            // 1 つ目(index は Entity の並びに依らないので、位置の集合で確かめる)。
+            sim.Gravity=gravity;
+            AddBlock(em,new DebrisBlock{P0=new float3(1,2,3),V0=new float3(4,5,6),T0=0,SpinAxis=new float3(0,1,0),SpinRate=2f,SpinStart=1f,EndTime=10f,Lands=0});
+            AddBlock(em,new DebrisBlock{P0=float3.zero,V0=new float3(1,0,0),T0=0,SpinAxis=new float3(0,1,0),SpinRate=0,EndTime=1f,Lands=1,HitPosition=new float3(7,8,9),HitNormal=new float3(0,1,0)});
+            AddBlock(em,new DebrisBlock{P0=float3.zero,V0=new float3(1,0,0),T0=0,SpinAxis=new float3(0,1,0),SpinRate=0,EndTime=1f,Lands=0});
+            sim.Clock=0.5f;
+            sim.Update();
+            Assert.That(sim.InstanceCount,Is.EqualTo(3));
+            // 位置は、Entity の並びに依らないので、位置の集合で確かめる。
             float3 expected=DebrisPlanner.Position(new float3(1,2,3),new float3(4,5,6),gravity,0.5f);
+            Unity.Collections.LowLevel.Unsafe.UnsafeList<float4> positions=sim.Positions;
             bool found=false;
-            for(int i=0;i<system.InstanceCount;i++){
-                if(math.length(system.Positions[i].xyz-expected)<1e-4f){found=true;}
+            for(int i=0;i<sim.InstanceCount;i++){
+                if(math.length(positions[i].xyz-expected)<1e-4f){found=true;}
             }
             Assert.That(found,Is.True,"位置は、打ち出した位置・初速・重力から決まる");
-            Assert.That(system.Landings.Count,Is.EqualTo(0),"まだ終わっていない");
+            Assert.That(sim.PendingLandings,Is.EqualTo(0),"まだ終わっていない");
             // 終わる時刻を過ぎると、Entity が消え、着地だけが記録に入る。
-            system.Clock=1.5f;
-            group.Update();
-            Assert.That(system.Landings.Count,Is.EqualTo(1));
-            Assert.That(system.Landings.TryDequeue(out DebrisLanding landing),Is.True);
+            sim.Clock=1.5f;
+            sim.Update();
+            Assert.That(sim.PendingLandings,Is.EqualTo(1));
+            Assert.That(sim.TryTakeLanding(out DebrisLanding landing),Is.True);
             Assert.That(landing.HitPosition,Is.EqualTo(new float3(7,8,9)));
-            system.Clock=1.6f;
-            group.Update();
-            Assert.That(system.InstanceCount,Is.EqualTo(1),"終わったブロックの Entity は消えた");
+            Assert.That(sim.PendingLandings,Is.EqualTo(0),"取り出した分は、無くなる");
+            Assert.That(sim.TryTakeLanding(out _),Is.False);
+            sim.Clock=1.6f;
+            sim.Update();
+            Assert.That(sim.InstanceCount,Is.EqualTo(1),"終わったブロックの Entity は消えた");
+        }
+
+        [Test]
+        public void TheMoveSystemRunsIndependentlyInEachWorldItIsPlacedIn(){
+            // 管理されたフィールドを持たない ISystem なので、別々の World に置いても、互いに影響しない。
+            using var worldA=new World("DebrisTestWorldA",WorldFlags.Game);
+            using var worldB=new World("DebrisTestWorldB",WorldFlags.Game);
+            using var a=new DebrisSimulation(worldA);
+            using var b=new DebrisSimulation(worldB);
+            for(int i=0;i<5;i++){AddBlock(a.EntityManager,new DebrisBlock{P0=new float3(i,0,0),EndTime=100f,SpinAxis=new float3(0,1,0)});}
+            for(int i=0;i<2;i++){AddBlock(b.EntityManager,new DebrisBlock{P0=new float3(0,i,0),EndTime=100f,SpinAxis=new float3(0,1,0)});}
+            a.Clock=1f;b.Clock=2f;
+            a.Update();b.Update();
+            Assert.That(a.InstanceCount,Is.EqualTo(5));
+            Assert.That(b.InstanceCount,Is.EqualTo(2));
+        }
+
+        [Test]
+        public void TheOutputBuffersGrowWithTheNumberOfBlocks(){
+            using var world=new World("DebrisTestWorldGrow",WorldFlags.Game);
+            using var sim=new DebrisSimulation(world);
+            const int count=5000;       // 最初の容量(1024)を超える。
+            for(int i=0;i<count;i++){AddBlock(sim.EntityManager,new DebrisBlock{P0=new float3(i,0,0),EndTime=100f,SpinAxis=new float3(0,1,0)});}
+            sim.Update();
+            Assert.That(sim.InstanceCount,Is.EqualTo(count));
+            Assert.That(sim.Positions.Length,Is.GreaterThanOrEqualTo(count));
+            Unity.Collections.LowLevel.Unsafe.UnsafeList<float4> positions=sim.Positions;
+            float sum=0;
+            for(int i=0;i<count;i++){sum+=positions[i].x;}
+            Assert.That(sum,Is.EqualTo((count-1)*count*0.5f).Within(1f),"全部のブロックの位置が書かれている");
         }
     }
 }

@@ -45,10 +45,11 @@ namespace Omni.PcgWfc.Dots{
         [SerializeField,Min(1)] private int meshesPerFrame=8;
 
         private GridLayout3D layout;
+        /// <summary>チャンクの立方体のデータ(ビット列・ブロック数・変更の印)。管理されたオブジェクトを持たない。Job と System から、そのまま読み書きできる。</summary>
+        private VoxelWorld voxels;
+        /// <summary>チャンクごとの、見た目と当たり判定(管理されたオブジェクト)。データは <see cref="voxels"/> にある。</summary>
         private Chunk[] chunks;
         private double3 arenaOrigin;
-        private long totalBlocks;
-        private int dirtyCount;
         private bool worldDirty;
         private bool physicsCreated;
         private Unity.Physics.PhysicsWorld physicsWorld;
@@ -58,12 +59,9 @@ namespace Omni.PcgWfc.Dots{
         private NativeList<int> scratchIndices;
 
         private sealed class Chunk{
-            public VoxelChunk Bits;
-            public int Count;
             public GameObject Go;
             public Mesh Mesh;
             public BlobAssetReference<PhysicsCollider> Collider;
-            public bool Dirty;
             /// <summary>当たり判定が、いまの形と合っていない(作り直しが要る)。作るのは、問い合わせが要るとき(<see cref="RefreshPhysicsWorld"/>)まで後回しにする。</summary>
             public bool ColliderStale;
             public double3 Origin;
@@ -74,13 +72,15 @@ namespace Omni.PcgWfc.Dots{
         public Vector3Int MinChunk{get=>minChunk;set=>minChunk=value;}
         public Vector3Int ChunkCounts{get=>chunkCounts;set=>chunkCounts=value;}
         public double EstimatedTotalBlocks{get=>estimatedTotalBlocks;set=>estimatedTotalBlocks=value;}
-        public bool IsGenerated=>chunks!=null;
+        public bool IsGenerated=>chunks!=null&&voxels.IsCreated;
+        /// <summary>チャンクの立方体のデータ。Job や、DOTS の System に渡して、読み書きできる(メッシュと当たり判定は、<see cref="RebuildDirty"/> が、変更の印から作り直す)。</summary>
+        public VoxelWorld Voxels=>voxels;
         /// <summary>立方体の一辺のブロックの数。</summary>
         public int3 CellCounts=>new int3(chunkCounts.x,chunkCounts.y,chunkCounts.z)*ChunkBlocks;
         /// <summary>いま埋まっているブロックの数(この立方体の中。正確な値)。</summary>
-        public long TotalBlocks=>totalBlocks;
+        public long TotalBlocks=>voxels.IsCreated?voxels.TotalBlocks:0;
         /// <summary>メッシュの作り直しを待つチャンクの数。</summary>
-        public int DirtyCount=>dirtyCount;
+        public int DirtyCount=>voxels.IsCreated?voxels.DirtyCount:0;
         /// <summary>立方体の最小の角(配置の空間の座標)。</summary>
         public double3 Origin=>arenaOrigin;
         public Unity.Physics.PhysicsWorld PhysicsWorld=>physicsWorld;
@@ -105,7 +105,14 @@ namespace Omni.PcgWfc.Dots{
 
         private void OnDestroy(){Release();}
 
+        /// <summary>1 フレームに作り直すチャンクの数(自分で作り直すとき。DOTS の System に任せるときは、System の設定)。</summary>
+        public int MeshesPerFrame=>meshesPerFrame;
+
+        /// <summary>true なら、メッシュの作り直しを DOTS の System(<see cref="VoxelMeshSystem"/>)に任せ、自分では作り直さない。</summary>
+        public bool MeshesDrivenBySystem{get;set;}
+
         private void Update(){
+            if(MeshesDrivenBySystem){return;}
             RebuildDirty(meshesPerFrame);
         }
 
@@ -119,6 +126,7 @@ namespace Omni.PcgWfc.Dots{
             SubdivisionRules rules=SubdivisionRules.Megastructure();
             var node=new SubdivideNode(NodeId,layout,rules,MaxDivision,MaxDivision-chunkDivision,500_000,true);
             int count=chunkCounts.x*chunkCounts.y*chunkCounts.z;
+            voxels=new VoxelWorld(new int3(chunkCounts.x,chunkCounts.y,chunkCounts.z),Allocator.Persistent);
             chunks=new Chunk[count];
             scratchBits=new NativeArray<ulong>(7*VoxelChunk.Words,Allocator.Persistent,NativeArrayOptions.ClearMemory);
             scratchVertices=new NativeList<float3>(4096,Allocator.Persistent);
@@ -132,13 +140,10 @@ namespace Omni.PcgWfc.Dots{
                             RegionBounds bounds=layout.Bounds(region);
                             generator.Begin(Key,region,bounds);
                             if(generator.Step()!=PcgStatus.Ready){throw new InvalidOperationException("チャンク "+region+" を作れません: "+generator.FailureReason);}
-                            var chunk=new Chunk{Bits=new VoxelChunk(Allocator.Persistent),Origin=bounds.Min};
-                            new VoxelFillJob{Chunk=chunk.Bits,Points=generator.Points,Origin=bounds.Min,BlockSize=BlockSize}.Run();
-                            chunk.Count=chunk.Bits.Count();
-                            chunk.Dirty=chunk.Count>0;
-                            if(chunk.Dirty){dirtyCount++;}
-                            totalBlocks+=chunk.Count;
-                            chunks[ChunkIndex(cx,cy,cz)]=chunk;
+                            int index=voxels.ChunkIndex(new int3(cx,cy,cz));
+                            new VoxelFillJob{Chunk=voxels.Chunk(index),Points=generator.Points,Origin=bounds.Min,BlockSize=BlockSize}.Run();
+                            voxels.RecountChunk(index);
+                            chunks[index]=new Chunk{Origin=bounds.Min};
                             if(cx==0&&cy==0&&cz==0){arenaOrigin=bounds.Min;}
                         }
                     }
@@ -146,65 +151,17 @@ namespace Omni.PcgWfc.Dots{
             }
         }
 
-        private int ChunkIndex(int cx,int cy,int cz)=>cx+chunkCounts.x*(cy+chunkCounts.y*cz);
-
-        private bool TryChunk(int3 cell,out Chunk chunk,out int3 local,out int3 chunkCoord){
-            chunk=null;local=default;chunkCoord=default;
-            if(chunks==null||!InRange(cell)){return false;}
-            chunkCoord=cell>>5;local=cell&31;
-            chunk=chunks[ChunkIndex(chunkCoord.x,chunkCoord.y,chunkCoord.z)];
-            return chunk!=null;
-        }
-
-        public bool IsSolid(int3 cell){
-            return TryChunk(cell,out Chunk chunk,out int3 local,out _)&&chunk.Count>0&&chunk.Bits.Get(local.x,local.y,local.z);
-        }
+        public bool IsSolid(int3 cell)=>voxels.IsCreated&&voxels.Get(cell);
 
         /// <summary>ブロックを埋める・消す。変わったら true(触れたチャンクと、境目なら隣のチャンクも作り直しに回す)。</summary>
-        public bool SetBlock(int3 cell,bool solid){
-            if(!TryChunk(cell,out Chunk chunk,out int3 local,out int3 coord)){return false;}
-            if(chunk.Bits.Get(local.x,local.y,local.z)==solid){return false;}
-            chunk.Bits.Set(local.x,local.y,local.z,solid);
-            chunk.Count+=solid?1:-1;
-            totalBlocks+=solid?1:-1;
-            MarkDirty(chunk);
-            for(int axis=0;axis<3;axis++){
-                if(local[axis]==0){MarkNeighborDirty(coord,axis,-1);}
-                if(local[axis]==ChunkBlocks-1){MarkNeighborDirty(coord,axis,1);}
-            }
-            return true;
-        }
-
-        private void MarkNeighborDirty(int3 coord,int axis,int sign){
-            int3 n=coord;n[axis]+=sign;
-            if(n.x<0||n.y<0||n.z<0||n.x>=chunkCounts.x||n.y>=chunkCounts.y||n.z>=chunkCounts.z){return;}
-            Chunk chunk=chunks[ChunkIndex(n.x,n.y,n.z)];
-            if(chunk!=null&&chunk.Count>0){MarkDirty(chunk);}
-        }
-
-        private void MarkDirty(Chunk chunk){
-            if(chunk.Dirty){return;}
-            chunk.Dirty=true;dirtyCount++;
-        }
+        public bool SetBlock(int3 cell,bool solid)=>voxels.IsCreated&&voxels.Set(cell,solid);
 
         /// <summary>中心 center・半径 radius(m)の球の中の、埋まったブロックを消し、消したブロックの番号を removed に足す(最大 max 個)。消した数を返す。</summary>
         public int RemoveSphere(float3 center,float radius,NativeList<int3> removed,int max){
             int before=removed.Length;
-            double3 c=(double3)center-arenaOrigin;
-            int3 lo=math.max((int3)math.floor((c-radius)/BlockSize),0),hi=math.min((int3)math.floor((c+radius)/BlockSize),CellCounts-1);
-            double r2=(double)radius*radius;
-            for(int z=lo.z;z<=hi.z;z++){
-                for(int y=lo.y;y<=hi.y;y++){
-                    for(int x=lo.x;x<=hi.x;x++){
-                        if(removed.Length-before>=max){return removed.Length-before;}
-                        var cell=new int3(x,y,z);
-                        double3 d=((double3)cell+0.5)*BlockSize-c;
-                        if(math.lengthsq(d)>r2||!IsSolid(cell)){continue;}
-                        SetBlock(cell,false);
-                        removed.Add(cell);
-                    }
-                }
-            }
+            new VoxelRemoveSphereJob{
+                World=voxels,Center=(double3)center-arenaOrigin,Radius=radius,BlockSize=BlockSize,Max=max,Removed=removed,
+            }.Run();
             return removed.Length-before;
         }
 
@@ -224,45 +181,66 @@ namespace Omni.PcgWfc.Dots{
         /// 作り直しを待つチャンクのメッシュ(と、静的な当たり判定)を、最大 budget 個作り直す。作り直した数を返す。
         /// </summary>
         public int RebuildDirty(int budget){
-            if(chunks==null||dirtyCount==0){return 0;}
+            if(chunks==null||!voxels.IsCreated||voxels.DirtyCount==0){return 0;}
             int done=0;
-            for(int cz=0;cz<chunkCounts.z&&done<budget;cz++){
-                for(int cy=0;cy<chunkCounts.y&&done<budget;cy++){
-                    for(int cx=0;cx<chunkCounts.x&&done<budget;cx++){
-                        Chunk chunk=chunks[ChunkIndex(cx,cy,cz)];
-                        if(chunk==null||!chunk.Dirty){continue;}
-                        BuildMesh(chunk,cx,cy,cz);
-                        chunk.Dirty=false;dirtyCount--;done++;
-                    }
-                }
+            for(int index=0;index<chunks.Length&&done<budget;index++){
+                if(!voxels.IsDirty(index)){continue;}
+                int3 coord=voxels.ChunkCoord(index);
+                BuildMesh(chunks[index],index,coord.x,coord.y,coord.z);
+                voxels.ClearDirty(index);done++;
             }
             return done;
         }
 
         /// <summary>チャンクの貪欲法のメッシュを、scratch の 3 つの配列へ作る(Mesh にも当たり判定にも使う)。</summary>
-        private void FillScratch(Chunk chunk,int cx,int cy,int cz){
+        private void FillScratch(int index,int cx,int cy,int cz){
             // 本体(スロット 0)と、-X・+X・-Y・+Y・-Z・+Z の隣(スロット 1〜6)のビット列をそろえる。無い隣は空。
-            for(int i=0;i<scratchBits.Length;i++){scratchBits[i]=0;}
-            chunk.Bits.CopyTo(scratchBits,0);
-            int3[] offsets={new int3(-1,0,0),new int3(1,0,0),new int3(0,-1,0),new int3(0,1,0),new int3(0,0,-1),new int3(0,0,1)};
-            for(int s=0;s<6;s++){
-                int nx=cx+offsets[s].x,ny=cy+offsets[s].y,nz=cz+offsets[s].z;
-                if(nx<0||ny<0||nz<0||nx>=chunkCounts.x||ny>=chunkCounts.y||nz>=chunkCounts.z){continue;}
-                Chunk neighbor=chunks[ChunkIndex(nx,ny,nz)];
-                if(neighbor!=null&&neighbor.Count>0){neighbor.Bits.CopyTo(scratchBits,s+1);}
-            }
+            voxels.AssembleMeshInput(new int3(cx,cy,cz),scratchBits);
             scratchVertices.Clear();scratchNormals.Clear();scratchIndices.Clear();
-            if(chunk.Count>0){
+            if(voxels.Counts[index]>0){
                 new GreedyMeshJob{Bits=scratchBits,BlockSize=(float)BlockSize,Vertices=scratchVertices,Normals=scratchNormals,Indices=scratchIndices}.Run();
             }
         }
 
-        private void BuildMesh(Chunk chunk,int cx,int cy,int cz){
-            FillScratch(chunk,cx,cy,cz);
+        private void BuildMesh(Chunk chunk,int index,int cx,int cy,int cz){
+            FillScratch(index,cx,cy,cz);
+            ApplyMesh(chunk,index,scratchVertices.AsArray(),scratchNormals.AsArray(),scratchIndices.AsArray());
+        }
+
+        /// <summary>
+        /// DOTS の System(<see cref="VoxelMeshSystem"/>)が作ったメッシュを、チャンクの GameObject と Mesh へ載せる(管理されたオブジェクトに触るのは、ここだけ)。
+        /// 載せたら、出力の列を空にする。載せたチャンクの数を返す。
+        /// </summary>
+        public unsafe int ApplyMeshOutput(ref VoxelMeshOutput output){
+            int applied=0;
+            try{
+            if(chunks!=null){
+                for(int i=0;i<output.Items.Length;i++){
+                    VoxelMeshItem item=output.Items[i];
+                    // Mesh へは、安全装置のある NativeList(作業用)へ写してから渡す(UnsafeList の見方のままでは、Mesh が受け付けない)。
+                    scratchVertices.Clear();scratchNormals.Clear();scratchIndices.Clear();
+                    if(item.VertexCount>0){
+                        scratchVertices.AddRange(output.Vertices.Ptr+item.VertexStart,item.VertexCount);
+                        scratchNormals.AddRange(output.Normals.Ptr+item.VertexStart,item.VertexCount);
+                        scratchIndices.AddRange(output.Indices.Ptr+item.IndexStart,item.IndexCount);
+                    }
+                    ApplyMesh(chunks[item.Chunk],item.Chunk,scratchVertices.AsArray(),scratchNormals.AsArray(),scratchIndices.AsArray());
+                    applied++;
+                }
+            }
+            }finally{
+                // 例外が出ても、列は空にする(出さないと、毎フレーム増え続ける)。
+                output.Items.Clear();output.Vertices.Clear();output.Normals.Clear();output.Indices.Clear();
+            }
+            return applied;
+        }
+
+        private void ApplyMesh(Chunk chunk,int index,NativeArray<float3> vertices,NativeArray<float3> normals,NativeArray<int> indices){
+            int cx=voxels.ChunkCoord(index).x,cy=voxels.ChunkCoord(index).y,cz=voxels.ChunkCoord(index).z;
             // 当たり判定は、いまの形と合わなくなる。作り直すのは、問い合わせが要るときまで後回しにする(木の構築が重いため)。
             if(chunk.Collider.IsCreated){chunk.Collider.Dispose();chunk.Collider=default;}
-            chunk.ColliderStale=scratchVertices.Length>0;
-            if(scratchVertices.Length==0){
+            chunk.ColliderStale=vertices.Length>0;
+            if(vertices.Length==0){
                 if(chunk.Go!=null){chunk.Go.SetActive(false);}
                 worldDirty=true;
                 return;
@@ -278,17 +256,17 @@ namespace Omni.PcgWfc.Dots{
             }
             chunk.Go.SetActive(true);
             chunk.Mesh.Clear();
-            chunk.Mesh.SetVertices(scratchVertices.AsArray());
-            chunk.Mesh.SetNormals(scratchNormals.AsArray());
-            chunk.Mesh.SetIndices(scratchIndices.AsArray(),MeshTopology.Triangles,0,false);
+            chunk.Mesh.SetVertices(vertices);
+            chunk.Mesh.SetNormals(normals);
+            chunk.Mesh.SetIndices(indices,MeshTopology.Triangles,0,false);
             chunk.Mesh.bounds=new Bounds(new Vector3(8,8,8),new Vector3(16,16,16));
             worldDirty=true;
         }
 
         /// <summary>当たり判定が古ければ、作り直す。</summary>
-        private void EnsureCollider(Chunk chunk,int cx,int cy,int cz){
+        private void EnsureCollider(Chunk chunk,int index,int cx,int cy,int cz){
             if(!chunk.ColliderStale){return;}
-            FillScratch(chunk,cx,cy,cz);
+            FillScratch(index,cx,cy,cz);
             if(chunk.Collider.IsCreated){chunk.Collider.Dispose();chunk.Collider=default;}
             if(scratchVertices.Length>0){
                 chunk.Collider=PhysicsMeshCollider.Create(scratchVertices.AsArray(),scratchIndices.AsArray().Reinterpret<int3>(UnsafeUtility.SizeOf<int>()));
@@ -304,10 +282,12 @@ namespace Omni.PcgWfc.Dots{
         public bool RefreshPhysicsWorld(){
             if(chunks==null){return false;}
             RebuildDirty(int.MaxValue);
-            for(int cz=0;cz<chunkCounts.z;cz++){for(int cy=0;cy<chunkCounts.y;cy++){for(int cx=0;cx<chunkCounts.x;cx++){
-                Chunk chunk=chunks[ChunkIndex(cx,cy,cz)];
-                if(chunk!=null&&chunk.ColliderStale){EnsureCollider(chunk,cx,cy,cz);}
-            }}}
+            for(int i=0;i<chunks.Length;i++){
+                Chunk stale=chunks[i];
+                if(stale==null||!stale.ColliderStale){continue;}
+                int3 coord=voxels.ChunkCoord(i);
+                EnsureCollider(stale,i,coord.x,coord.y,coord.z);
+            }
             if(physicsCreated&&!worldDirty){return false;}
             if(physicsCreated){physicsWorld.Dispose();physicsCreated=false;}
             int n=0;
@@ -334,7 +314,6 @@ namespace Omni.PcgWfc.Dots{
             if(chunks!=null){
                 foreach(Chunk chunk in chunks){
                     if(chunk==null){continue;}
-                    chunk.Bits.Dispose();
                     if(chunk.Collider.IsCreated){chunk.Collider.Dispose();}
                     if(chunk.Mesh!=null){if(Application.isPlaying){Destroy(chunk.Mesh);}else{DestroyImmediate(chunk.Mesh);}}
                     if(chunk.Go!=null){if(Application.isPlaying){Destroy(chunk.Go);}else{DestroyImmediate(chunk.Go);}}
@@ -345,7 +324,8 @@ namespace Omni.PcgWfc.Dots{
             if(scratchVertices.IsCreated){scratchVertices.Dispose();}
             if(scratchNormals.IsCreated){scratchNormals.Dispose();}
             if(scratchIndices.IsCreated){scratchIndices.Dispose();}
-            totalBlocks=0;dirtyCount=0;worldDirty=false;
+            if(voxels.IsCreated){voxels.Dispose();}
+            worldDirty=false;
         }
 
         /// <summary>

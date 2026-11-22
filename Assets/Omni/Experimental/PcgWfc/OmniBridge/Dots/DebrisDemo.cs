@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Entities;
 using Unity.Jobs;
 using Unity.Mathematics;
@@ -95,11 +96,10 @@ namespace Omni.PcgWfc.Dots{
         [SerializeField,Min(0.01f)] private float castStep=0.05f;
         [SerializeField] private int seed=7;
 
-        private World world;
-        private SimulationSystemGroup simulationGroup;
-        private DebrisMoveSystem moveSystem;
-        private EntityArchetype archetype;
-        private DebrisRenderer debrisRenderer;
+        /// <summary>動くブロックの System を、専用の World に置いて動かす窓口。</summary>
+        private DebrisSimulation simulation;
+        /// <summary>動くブロックの描画(境界)。今は <see cref="IndirectDebrisRenderer"/>。</summary>
+        private IDebrisRenderer debrisRenderer;
         private float clock;
         private int launchCount;
         private bool hasPendingCenter;
@@ -112,10 +112,6 @@ namespace Omni.PcgWfc.Dots{
         private readonly List<float> frames=new List<float>();
         private int peakActive;
         private double lastRealTime;
-        private int landedTotal;
-        private int droppedTotal;
-        private int droppedOutOfRange;
-        private int droppedNoSpace;
         [Tooltip("1 フレームに書き戻す着地の数の上限(超えた分は、次のフレームへ回す。引っかかりを防ぐ)。")]
         [SerializeField,Min(1)] private int maxLandingsPerFrame=40000;
 
@@ -137,16 +133,16 @@ namespace Omni.PcgWfc.Dots{
 
         public DebrisLaunchStats LastLaunch{get;private set;}
         public float Clock=>clock;
-        public int ActiveBlocks=>moveSystem!=null?moveSystem.InstanceCount:0;
-        public int LandedTotal=>landedTotal;
+        public int ActiveBlocks=>simulation!=null?simulation.InstanceCount:0;
+        public int LandedTotal=>simulation!=null?(int)simulation.WriteStats.Written:0;
         /// <summary>着地したのに、空いた場所が見つからず、書き戻せなかったブロックの数。</summary>
-        public int DroppedTotal=>droppedTotal;
+        public int DroppedTotal=>DroppedOutOfRange+DroppedNoSpace;
         /// <summary>書き戻せなかった理由の内訳: 立方体の外。</summary>
-        public int DroppedOutOfRange=>droppedOutOfRange;
+        public int DroppedOutOfRange=>simulation!=null?(int)simulation.WriteStats.DroppedOutOfRange:0;
         /// <summary>書き戻せなかった理由の内訳: 探す範囲に空きが無かった。</summary>
-        public int DroppedNoSpace=>droppedNoSpace;
+        public int DroppedNoSpace=>simulation!=null?(int)simulation.WriteStats.DroppedNoSpace:0;
         /// <summary>書き戻しを待っている着地の数。</summary>
-        public int PendingLandings=>moveSystem!=null?moveSystem.Landings.Count:0;
+        public int PendingLandings=>simulation!=null?simulation.PendingLandings:0;
         public int LaunchCount=>launchCount;
         public bool IsStressRunning=>stressRunning;
         public DebrisStressReport StressReport=>stress;
@@ -164,7 +160,7 @@ namespace Omni.PcgWfc.Dots{
             if(arena==null){throw new InvalidOperationException("VoxelArena がありません。");}
             if(!arena.IsGenerated){arena.Generate();}
             CreateWorld();
-            debrisRenderer=new DebrisRenderer(debrisMaterial);
+            debrisRenderer=new IndirectDebrisRenderer(debrisMaterial);
             probe=SphereColliderFactory.Create(probeRadius);
             arena.RebuildDirty(int.MaxValue);
             arena.RefreshPhysicsWorld();
@@ -172,15 +168,9 @@ namespace Omni.PcgWfc.Dots{
         }
 
         private void CreateWorld(){
-            world=new World("VoidDebris",WorldFlags.Game);
-            simulationGroup=world.GetOrCreateSystemManaged<SimulationSystemGroup>();
-            var endCommands=world.GetOrCreateSystemManaged<EndSimulationEntityCommandBufferSystem>();
-            moveSystem=world.GetOrCreateSystemManaged<DebrisMoveSystem>();
-            simulationGroup.AddSystemToUpdateList(moveSystem);
-            simulationGroup.AddSystemToUpdateList(endCommands);
-            simulationGroup.SortSystems();
-            var componentTypes=new ComponentType[]{ComponentType.ReadWrite<DebrisBlock>()};
-            archetype=world.EntityManager.CreateArchetype(componentTypes);
+            simulation=new DebrisSimulation("VoidDebris");
+            simulation.AttachVoxelWorld(arena.Voxels,arena.Origin,maxLandingsPerFrame,arena.MeshesPerFrame);
+            arena.MeshesDrivenBySystem=true;
         }
 
         private void OnEnable(){
@@ -193,7 +183,7 @@ namespace Omni.PcgWfc.Dots{
 
         /// <summary>カメラが描き始めるたびに、動くブロックの描画を積む(撮影用のカメラ、Scene ビューにも出る)。</summary>
         private void OnBeginCameraRendering(UnityEngine.Rendering.ScriptableRenderContext context,Camera camera){
-            if(debrisRenderer==null||world==null||!world.IsCreated||arena==null||!arena.IsGenerated){return;}
+            if(debrisRenderer==null||simulation==null||arena==null||!arena.IsGenerated){return;}
             if(camera.cameraType!=CameraType.Game&&camera.cameraType!=CameraType.SceneView){return;}
             debrisRenderer.Submit(DrawBounds(),camera);
         }
@@ -205,8 +195,9 @@ namespace Omni.PcgWfc.Dots{
         }
 
         private void OnDestroy(){
-            if(world!=null&&world.IsCreated){world.Dispose();}
-            world=null;
+            if(arena!=null){arena.MeshesDrivenBySystem=false;}
+            simulation?.Dispose();
+            simulation=null;
             if(probe.IsCreated){probe.Dispose();}
             debrisRenderer?.Dispose();
             debrisRenderer=null;
@@ -218,14 +209,16 @@ namespace Omni.PcgWfc.Dots{
             double realNow=Time.realtimeSinceStartupAsDouble;
             float frameMilliseconds=lastRealTime>0?(float)((realNow-lastRealTime)*1000.0):dt*1000f;
             lastRealTime=realNow;
-            if(world==null||!world.IsCreated){return;}
+            if(simulation==null){return;}
             clock+=dt;
-            moveSystem.Clock=clock;moveSystem.Gravity=gravity;
-            simulationGroup.Update();
-            int landed=DrainLandings();
-            landedTotal+=landed;
-            debrisRenderer.Upload(moveSystem.Positions,moveSystem.Rotations,moveSystem.InstanceCount);
-            peakActive=Mathf.Max(peakActive,moveSystem.InstanceCount);
+            simulation.Clock=clock;simulation.Gravity=(float3)gravity;
+            long writtenBefore=simulation.WriteStats.Written;
+            simulation.Update();
+            simulation.FlushMeshOutput(arena);
+            VoxelWriteStats writeStats=simulation.WriteStats;
+            int landed=(int)(writeStats.Written-writtenBefore);
+            debrisRenderer.Upload(simulation.Positions,simulation.Rotations,simulation.InstanceCount);
+            peakActive=Mathf.Max(peakActive,simulation.InstanceCount);
             RecordFrame(frameMilliseconds,landed);
             if(stressRunning){UpdateStress();}
         }
@@ -234,74 +227,18 @@ namespace Omni.PcgWfc.Dots{
         /// Editor から camera.Render() で撮る直前に呼ぶ。いまの位置を送り直す(描画を積むのは、カメラが描き始める合図の中)。
         /// </summary>
         public void DrawForCapture(){
-            if(world==null||debrisRenderer==null){return;}
-            debrisRenderer.Upload(moveSystem.Positions,moveSystem.Rotations,moveSystem.InstanceCount);
-        }
-
-        /// <summary>着地を、静的な塊へ書き戻す。書き戻した数を返す。</summary>
-        private int DrainLandings(){
-            int written=0;
-            int processed=0;
-            while(processed<maxLandingsPerFrame&&moveSystem.Landings.TryDequeue(out DebrisLanding landing)){
-                processed++;
-                if(TryFindFreeCell(landing,out int3 cell,out DropReason reason)&&arena.SetBlock(cell,true)){written++;}
-                else{
-                    droppedTotal++;
-                    if(reason==DropReason.OutOfRange){droppedOutOfRange++;}else{droppedNoSpace++;}
-                }
-            }
-            return written;
-        }
-
-        /// <summary>書き戻せなかった理由。</summary>
-        public enum DropReason{
-            None=0,
-            /// <summary>着地した場所が、チャンクの立方体の外だった。</summary>
-            OutOfRange=1,
-            /// <summary>探す範囲の中に、空いた場所が無かった。</summary>
-            NoSpace=2,
+            if(simulation==null||debrisRenderer==null){return;}
+            debrisRenderer.Upload(simulation.Positions,simulation.Rotations,simulation.InstanceCount);
         }
 
         /// <summary>横に広げて探す最大の距離(セル)。</summary>
-        public const int MaxSearchRing=8;
+        public const int MaxSearchRing=VoxelLanding.MaxSearchRing;
 
         public bool TryFindFreeCell(DebrisLanding landing,out int3 cell)=>TryFindFreeCell(landing,out cell,out _);
 
-        /// <summary>
-        /// 当たった所の、空いたブロックの番号を探す。面の向き(法線のいちばん大きい軸)を上とし、
-        /// 球の中心(面から probeRadius 離れた所)を含む場所から、同じ高さで近い順に横へ(最大 <see cref="MaxSearchRing"/> セル)広げ、
-        /// 空いていなければ 1 段ずつ上へ(最大 5 段)、最後に斜面のため下へ(2 段)探す。下に静的なブロックがある(支えのある)場所を先に選び、
-        /// 無ければ、最初に見つかった空いた場所を使う。見つからなければ、理由を返して false。
-        /// </summary>
-        public bool TryFindFreeCell(DebrisLanding landing,out int3 cell,out DropReason reason){
-            float3 normal=landing.HitNormal;
-            float3 absolute=math.abs(normal);
-            int axis=absolute.x>=absolute.y&&absolute.x>=absolute.z?0:(absolute.y>=absolute.z?1:2);
-            int3 up=default;up[axis]=normal[axis]>=0f?1:-1;
-            int lateralA=(axis+1)%3,lateralB=(axis+2)%3;
-            int3 start=arena.CellOf(landing.HitPosition);
-            reason=DropReason.None;
-            if(!arena.InRange(start)){cell=default;reason=DropReason.OutOfRange;return false;}
-            bool haveFree=false;int3 firstFree=default;
-            for(int stepIndex=0;stepIndex<8;stepIndex++){
-                int step=stepIndex<=5?stepIndex:-(stepIndex-5);
-                for(int ring=0;ring<=MaxSearchRing;ring++){
-                    for(int da=-ring;da<=ring;da++){
-                        for(int db=-ring;db<=ring;db++){
-                            if(math.max(math.abs(da),math.abs(db))!=ring){continue;}
-                            int3 candidate=start+up*step;
-                            candidate[lateralA]+=da;candidate[lateralB]+=db;
-                            if(!arena.InRange(candidate)||arena.IsSolid(candidate)){continue;}
-                            if(arena.IsSolid(candidate-up)){cell=candidate;return true;}
-                            if(!haveFree){haveFree=true;firstFree=candidate;}
-                        }
-                    }
-                }
-            }
-            cell=firstFree;
-            if(!haveFree){reason=DropReason.NoSpace;}
-            return haveFree;
-        }
+        /// <summary>当たった所の、空いたブロックの番号を探す(System が使うのと同じ <see cref="VoxelLanding.TryFindFreeCell"/>)。</summary>
+        public bool TryFindFreeCell(DebrisLanding landing,out int3 cell,out DropReason reason)
+            =>VoxelLanding.TryFindFreeCell(arena.Voxels,arena.Origin,in landing,out cell,out reason);
 
         /// <summary>次に切り出す球の中心を決める(面を上から見て、決まった乱数で選んだ柱のいちばん上)。決まった後は、<see cref="FocusCenter"/> で分かる。</summary>
         public float3 PlanCenter(float radius){
@@ -326,7 +263,7 @@ namespace Omni.PcgWfc.Dots{
         public DebrisLaunchStats LaunchCut(float radius,int maxBlocks=int.MaxValue){
             var stats=new DebrisLaunchStats{Radius=radius};
             var total=System.Diagnostics.Stopwatch.StartNew();
-            if(world==null||!arena.IsGenerated){stats.Failure="まだ準備ができていません。";LastLaunch=stats;return stats;}
+            if(simulation==null||!arena.IsGenerated){stats.Failure="まだ準備ができていません。";LastLaunch=stats;return stats;}
             if(!hasPendingCenter||math.abs(pendingRadius-radius)>1e-4f){PlanCenter(radius);}
             float3 center=pendingCenter;hasPendingCenter=false;
             stats.Center=center;
@@ -390,11 +327,9 @@ namespace Omni.PcgWfc.Dots{
                     for(int i=0;i<n;i++){if(lands[i]!=0){stats.Landing++;}}
 
                     watch.Restart();
-                    EntityManager em=world.EntityManager;
-                    var entities=new NativeArray<Entity>(n,Allocator.TempJob,NativeArrayOptions.UninitializedMemory);
+                    NativeArray<Entity> entities=simulation.CreateBlocks(n,Allocator.TempJob);
                     try{
-                        em.CreateEntity(archetype,entities);
-                        ComponentLookup<DebrisBlock> lookup=moveSystem.GetBlockLookup();
+                        ComponentLookup<DebrisBlock> lookup=simulation.BlockLookup();
                         new FillEntitiesJob{
                             Entities=entities,Positions=positions,Velocities=velocities,SpinAxes=spinAxes,SpinRates=spinRates,SpinStarts=spinStarts,
                             EndTimes=endTimes,Lands=lands,HitPositions=hitPositions,HitNormals=hitNormals,LaunchTime=clock,Blocks=lookup,
@@ -426,7 +361,7 @@ namespace Omni.PcgWfc.Dots{
         private void RecordFrame(float ms,int landed){
             frames.Add(ms);
             if(frames.Count>600){frames.RemoveAt(0);}
-            jobMs.Add((float)moveSystem.JobMilliseconds);
+            jobMs.Add((float)simulation.UpdateMilliseconds);
             uploadMs.Add((float)debrisRenderer.UploadMilliseconds);
             if(jobMs.Count>600){jobMs.RemoveAt(0);uploadMs.RemoveAt(0);}
             framesInStage++;
@@ -446,17 +381,20 @@ namespace Omni.PcgWfc.Dots{
         /// <summary>診断用: 描画の積み方の状態。</summary>
         public string RenderText(){
             if(debrisRenderer==null){return "render=-";}
-            Shader shader=debrisRenderer.Material!=null?debrisRenderer.Material.shader:null;
-            return "render=[submits="+debrisRenderer.SubmitCount+" "+debrisRenderer.LastSubmitInfo+" shader="+(shader!=null?shader.name+" supported="+shader.isSupported+" passes="+debrisRenderer.Material.passCount:"null")+"]";
+            var indirect=debrisRenderer as IndirectDebrisRenderer;
+            if(indirect==null){return "render="+debrisRenderer.GetType().Name;}
+            Shader shader=indirect.Material!=null?indirect.Material.shader:null;
+            return "render=[submits="+indirect.SubmitCount+" "+indirect.LastSubmitInfo+" shader="+(shader!=null?shader.name+" supported="+shader.isSupported+" passes="+indirect.Material.passCount:"null")+"]";
         }
 
         /// <summary>診断用: 先頭と真ん中のブロックの位置(世界の座標)。</summary>
         public string SampleText(Camera camera){
-            if(moveSystem==null||moveSystem.InstanceCount==0){return "sample=-";}
+            if(simulation==null||simulation.InstanceCount==0){return "sample=-";}
             var text=new StringBuilder("sample=");
-            int count=moveSystem.InstanceCount;
+            int count=simulation.InstanceCount;
+            UnsafeList<float4> positionList=simulation.Positions;
             foreach(int i in new[]{0,count/2,count-1}){
-                float4 p=moveSystem.Positions[i];
+                float4 p=positionList[i];
                 string view="-";
                 if(camera!=null){Vector3 v=camera.WorldToViewportPoint(new Vector3(p.x,p.y,p.z));view=string.Format(CultureInfo.InvariantCulture,"view({0:0.00},{1:0.00},z={2:0.0})",v.x,v.y,v.z);}
                 text.Append(string.Format(CultureInfo.InvariantCulture,"[{0}:({1:0.0},{2:0.0},{3:0.0}) {4}]",i,p.x,p.y,p.z,view));
@@ -471,8 +409,8 @@ namespace Omni.PcgWfc.Dots{
                 :"static=-";
             return string.Format(CultureInfo.InvariantCulture,
                 "launches={0} active={1} peakActive={2} landed={3} dropped={9}(range={10},space={11}) pending={12} {4} frameP95={5:0.0}ms jobP95={6:0.00}ms uploadP95={7:0.00}ms stress={8}",
-                launchCount,ActiveBlocks,peakActive,landedTotal,stat,Percentile(frames,0.95),Percentile(jobMs,0.95),Percentile(uploadMs,0.95),
-                stressRunning?(stressBaseline?"baseline":"stage"+stressStage):(stress!=null?"done":"-"),droppedTotal,droppedOutOfRange,droppedNoSpace,PendingLandings);
+                launchCount,ActiveBlocks,peakActive,LandedTotal,stat,Percentile(frames,0.95),Percentile(jobMs,0.95),Percentile(uploadMs,0.95),
+                stressRunning?(stressBaseline?"baseline":"stage"+stressStage):(stress!=null?"done":"-"),DroppedTotal,DroppedOutOfRange,DroppedNoSpace,PendingLandings);
         }
 
         // ---- 負荷試験 ----
@@ -548,10 +486,10 @@ namespace Omni.PcgWfc.Dots{
             currentStage.uploadP50Ms=Percentile(uploadMs,0.5);
             currentStage.uploadP95Ms=Percentile(uploadMs,0.95);
             currentStage.gcBytesPerFrame=framesInStage>0?System.Math.Max(0,GC.GetTotalMemory(false)-gcStart)/framesInStage:0;
-            currentStage.landed=landedTotal;
-            currentStage.dropped=droppedTotal;
-            currentStage.droppedOutOfRange=droppedOutOfRange;
-            currentStage.droppedNoSpace=droppedNoSpace;
+            currentStage.landed=LandedTotal;
+            currentStage.dropped=DroppedTotal;
+            currentStage.droppedOutOfRange=DroppedOutOfRange;
+            currentStage.droppedNoSpace=DroppedNoSpace;
             stress.stages.Add(currentStage);
             if(currentStage.extraP50Ms<=1000.0/60.0){stress.limit60Blocks=currentStage.blocks;}
             if(currentStage.extraP50Ms<=1000.0/30.0){stress.limit30Blocks=currentStage.blocks;}

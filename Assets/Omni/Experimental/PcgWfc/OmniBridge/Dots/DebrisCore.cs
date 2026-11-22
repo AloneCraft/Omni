@@ -2,6 +2,7 @@ using System;
 using PcgWfc;
 using Unity.Burst;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Entities;
 using Unity.Jobs;
 using Unity.Mathematics;
@@ -234,24 +235,42 @@ namespace Omni.PcgWfc.Dots{
         }
     }
 
+    /// <summary>System の入力(singleton)。駆動する側が、毎フレーム、時刻を書く。</summary>
+    public struct DebrisFrame:IComponentData{
+        /// <summary>いまの時刻(秒。ブロックの打ち出した時刻 <see cref="DebrisBlock.T0"/> と同じ時計)。</summary>
+        public float Clock;
+        public float3 Gravity;
+    }
+
     /// <summary>
-    /// 毎フレーム、全ブロックの位置と向きを、時間の式から並列に計算し、描画用の配列(位置 float4、向き float4)へ書く。
+    /// System の出力(singleton、unmanaged)。位置と向きは、描画用の配列(位置 float4、向き float4)で、先頭から <see cref="InstanceCount"/> 個が有効。
+    /// 着地の記録は、駆動する側が、書き戻した分を末尾から取り除く(<see cref="DebrisSimulation.TryTakeLanding"/>)。
+    /// </summary>
+    public struct DebrisBuffers:IComponentData{
+        public UnsafeList<float4> Positions;
+        public UnsafeList<float4> Rotations;
+        public UnsafeList<DebrisLanding> Landings;
+        public int InstanceCount;
+    }
+
+    /// <summary>
+    /// 毎フレーム、全ブロックの位置と向きを、時間の式から並列に計算し、描画用の配列へ書く。
     /// 終わった(着地・消える)ブロックは、Entity を消し、着地は記録の列へ入れる。
     /// </summary>
     [BurstCompile(FloatMode=FloatMode.Strict,FloatPrecision=FloatPrecision.Standard)]
-    public partial struct DebrisMoveJob:IJobEntity{
+    public unsafe partial struct DebrisMoveJob:IJobEntity{
         public float Time;
         public float3 Gravity;
-        [NativeDisableParallelForRestriction] public NativeArray<float4> Positions;
-        [NativeDisableParallelForRestriction] public NativeArray<float4> Rotations;
+        [NativeDisableUnsafePtrRestriction] public float4* Positions;
+        [NativeDisableUnsafePtrRestriction] public float4* Rotations;
         public EntityCommandBuffer.ParallelWriter Commands;
-        public NativeQueue<DebrisLanding>.ParallelWriter Landings;
+        public UnsafeList<DebrisLanding>.ParallelWriter Landings;
 
         public void Execute(Entity entity,[EntityIndexInQuery] int index,in DebrisBlock block){
             float age=Time-block.T0;
             if(age>=block.EndTime){
                 Commands.DestroyEntity(index,entity);
-                if(block.Lands!=0){Landings.Enqueue(new DebrisLanding{HitPosition=block.HitPosition,HitNormal=block.HitNormal});}
+                if(block.Lands!=0){Landings.AddNoResize(new DebrisLanding{HitPosition=block.HitPosition,HitNormal=block.HitNormal});}
                 // この 1 フレームは、最後の位置に置いておく(描画の配列が 1 つ空かないように)。
                 age=block.EndTime;
             }
@@ -264,66 +283,70 @@ namespace Omni.PcgWfc.Dots{
     }
 
     /// <summary>
-    /// 動くブロックの System(専用の World の中だけで動く)。描画用の配列(位置・向き)を持ち、毎フレーム <see cref="DebrisMoveJob"/> で埋める。
-    /// 配列は、Job が終わった後(OnUpdate の最後で完了を待つ)に、主スレッドが読む。
+    /// 動くブロックの System(Burst の <see cref="ISystem"/>)。どの World にも、そのまま置ける(<see cref="DebrisSimulation"/> が、World への置き方を包む)。
+    /// 状態は、singleton の部品(<see cref="DebrisFrame"/>・<see cref="DebrisBuffers"/>)だけに持つ。管理されたフィールドを持たない。
+    /// 配列の大きさは、ブロックの数に合わせて、System の中で(Burst のまま)作り直す。
     /// </summary>
     [DisableAutoCreation]
-    public sealed partial class DebrisMoveSystem:SystemBase{
+    [BurstCompile]
+    public partial struct DebrisMoveSystem:ISystem{
         private EntityQuery query;
-        private EndSimulationEntityCommandBufferSystem commandSystem;
-        public NativeArray<float4> Positions;
-        public NativeArray<float4> Rotations;
-        public NativeQueue<DebrisLanding> Landings;
-        /// <summary>いまの時刻(秒。動くブロックの打ち出した時刻と同じ時計)。</summary>
-        public float Clock;
-        public float3 Gravity;
-        /// <summary>この更新で、位置と向きを書いたブロックの数(配列の先頭からこの数だけ有効)。</summary>
-        public int InstanceCount{get;private set;}
-        /// <summary>配列の容量(ブロックの数がこれを超えたら、大きくして作り直す)。</summary>
-        public int Capacity=>Positions.IsCreated?Positions.Length:0;
-        /// <summary>この更新の、Job を出して終わるまでの時間(ms)。</summary>
-        public double JobMilliseconds{get;private set;}
 
-        /// <summary>動くブロックの部品を、並列に書き込める形で引く表(Entity を作った後、値を入れるのに使う)。</summary>
-        public ComponentLookup<DebrisBlock> GetBlockLookup()=>GetComponentLookup<DebrisBlock>(false);
-
-        protected override void OnCreate(){
-            query=GetEntityQuery(ComponentType.ReadOnly<DebrisBlock>());
-            commandSystem=World.GetOrCreateSystemManaged<EndSimulationEntityCommandBufferSystem>();
-            Landings=new NativeQueue<DebrisLanding>(Allocator.Persistent);
-            Positions=new NativeArray<float4>(1024,Allocator.Persistent);
-            Rotations=new NativeArray<float4>(1024,Allocator.Persistent);
-        }
-
-        protected override void OnDestroy(){
-            CompleteDependency();
-            if(Landings.IsCreated){Landings.Dispose();}
-            if(Positions.IsCreated){Positions.Dispose();}
-            if(Rotations.IsCreated){Rotations.Dispose();}
-        }
-
-        private void EnsureCapacity(int count){
-            if(count<=Positions.Length){return;}
-            int capacity=math.max(count,Positions.Length*2);
-            Positions.Dispose();Rotations.Dispose();
-            Positions=new NativeArray<float4>(capacity,Allocator.Persistent);
-            Rotations=new NativeArray<float4>(capacity,Allocator.Persistent);
-        }
-
-        protected override void OnUpdate(){
-            int count=query.CalculateEntityCount();
-            InstanceCount=count;
-            if(count==0){JobMilliseconds=0;return;}
-            EnsureCapacity(count);
-            var watch=System.Diagnostics.Stopwatch.StartNew();
-            EntityCommandBuffer commands=commandSystem.CreateCommandBuffer();
-            var job=new DebrisMoveJob{
-                Time=Clock,Gravity=Gravity,Positions=Positions,Rotations=Rotations,
-                Commands=commands.AsParallelWriter(),Landings=Landings.AsParallelWriter(),
+        public void OnCreate(ref SystemState state){
+            query=state.GetEntityQuery(ComponentType.ReadOnly<DebrisBlock>());
+            Entity single=state.EntityManager.CreateEntity(typeof(DebrisFrame),typeof(DebrisBuffers));
+            state.EntityManager.SetComponentData(single,new DebrisFrame{Clock=0,Gravity=new float3(0,-9.8f,0)});
+            var buffers=new DebrisBuffers{
+                Positions=new UnsafeList<float4>(1024,Allocator.Persistent),
+                Rotations=new UnsafeList<float4>(1024,Allocator.Persistent),
+                Landings=new UnsafeList<DebrisLanding>(1024,Allocator.Persistent),
             };
-            Dependency=job.ScheduleParallel(query,Dependency);
-            Dependency.Complete();
-            JobMilliseconds=watch.Elapsed.TotalMilliseconds;
+            buffers.Positions.Resize(1024,NativeArrayOptions.UninitializedMemory);
+            buffers.Rotations.Resize(1024,NativeArrayOptions.UninitializedMemory);
+            state.EntityManager.SetComponentData(single,buffers);
         }
+
+        public void OnDestroy(ref SystemState state){
+            if(SystemAPI.TryGetSingletonRW<DebrisBuffers>(out RefRW<DebrisBuffers> buffers)){
+                if(buffers.ValueRW.Positions.IsCreated){buffers.ValueRW.Positions.Dispose();}
+                if(buffers.ValueRW.Rotations.IsCreated){buffers.ValueRW.Rotations.Dispose();}
+                if(buffers.ValueRW.Landings.IsCreated){buffers.ValueRW.Landings.Dispose();}
+            }
+        }
+
+        [BurstCompile]
+        public unsafe void OnUpdate(ref SystemState state){
+            DebrisFrame frame=SystemAPI.GetSingleton<DebrisFrame>();
+            RefRW<DebrisBuffers> buffersRef=SystemAPI.GetSingletonRW<DebrisBuffers>();
+            ref DebrisBuffers buffers=ref buffersRef.ValueRW;
+            int count=query.CalculateEntityCount();
+            buffers.InstanceCount=count;
+            if(count==0){return;}
+            if(buffers.Positions.Length<count){
+                int capacity=math.max(count,buffers.Positions.Length*2);
+                buffers.Positions.Resize(capacity,NativeArrayOptions.UninitializedMemory);
+                buffers.Rotations.Resize(capacity,NativeArrayOptions.UninitializedMemory);
+            }
+            // 着地の列は、書き戻しを待つ分 + このフレームで増えうる分(最大 count)の容量を、先に用意する(並列に、大きさを変えずに足すため)。
+            if(buffers.Landings.Capacity<buffers.Landings.Length+count){buffers.Landings.SetCapacity(buffers.Landings.Length+count);}
+            var commands=new EntityCommandBuffer(Allocator.TempJob);
+            var job=new DebrisMoveJob{
+                Time=frame.Clock,Gravity=frame.Gravity,Positions=buffers.Positions.Ptr,Rotations=buffers.Rotations.Ptr,
+                Commands=commands.AsParallelWriter(),Landings=buffers.Landings.AsParallelWriter(),
+            };
+            state.Dependency=job.ScheduleParallel(query,state.Dependency);
+            state.Dependency.Complete();
+            commands.Playback(state.EntityManager);
+            commands.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// 部品の表(<see cref="ComponentLookup{T}"/>)を、System の外へ出すための入れ物。ブロックの Entity を作った直後に、値を並列に入れるのに使う。
+    /// </summary>
+    [DisableAutoCreation]
+    public sealed partial class DebrisAccessSystem:SystemBase{
+        protected override void OnUpdate(){}
+        public ComponentLookup<DebrisBlock> BlockLookup()=>GetComponentLookup<DebrisBlock>(false);
     }
 }
