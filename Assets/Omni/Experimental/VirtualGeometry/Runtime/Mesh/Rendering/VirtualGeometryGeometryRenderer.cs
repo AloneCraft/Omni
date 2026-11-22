@@ -98,21 +98,25 @@ namespace VirtualizedGeometry{
             long creationStarted=Stopwatch.GetTimestamp();
             try{this.pool=new VirtualGeometryGeometryPool(geometry,capacity,cpuBytes,Application.platform==RuntimePlatform.WebGLPlayer?1:workers);ResourceCreationCpuMilliseconds=(float)((Stopwatch.GetTimestamp()-creationStarted)*1000.0/Stopwatch.Frequency);}
             catch{geometry.Dispose();this.source=null;throw;}
-            VirtualGeometryDrawableProviders.Add(this);
+            VirtualGeometryDrawableProviders.Add(this);VirtualGeometryFrameClock.AddEditModeTick(EditModeTick);
         }
+        // Edit Mode では Unity の Update が回る保証が無いので、Editor の更新からも同じ処理を呼ぶ(VirtualGeometryFrameClock)。同じ番号の二度目は飛ばす。
+        private Action editModeTick;
+        private Action EditModeTick=>editModeTick??=Update;
         private void Update(){
-            if(pool==null||lastTick==Time.frameCount){return;}lastTick=Time.frameCount;
+            int frameNumber=VirtualGeometryFrameClock.Current;
+            if(pool==null||lastTick==frameNumber){return;}lastTick=frameNumber;
             if(source.Epoch!=pool.SourceEpoch){DrawError="The geometry source epoch changed. Configure a new source instance to drain and replace its GPU pool.";return;}
             using(TouchMarker.Auto()){TouchPublications();}
             if(source is IVirtualGeometryProtectedGroups protection){foreach(int id in protection.ProtectedGroups){pool.Request(id,float.MaxValue*0.5f);pool.Touch(id,float.MaxValue*0.5f);}}
-            using(PoolTickMarker.Auto()){pool.Tick(Time.frameCount);}
+            using(PoolTickMarker.Auto()){pool.Tick(frameNumber);}
         }
-        private void OnEnable(){if(pool!=null){VirtualGeometryDrawableProviders.Add(this);}}
+        private void OnEnable(){if(pool!=null){VirtualGeometryDrawableProviders.Add(this);VirtualGeometryFrameClock.AddEditModeTick(EditModeTick);}}
         private void OnDisable(){Release();}
         /// <summary>設定した形と GPU の資源を手放す(Edit Mode の片付けで、設定した側が呼ぶ)。もう一度 <see cref="Configure"/> するまで描かない。</summary>
         public void ReleaseGeometry(){Release();}
         private void Release(){
-            VirtualGeometryDrawableProviders.Remove(this);
+            VirtualGeometryDrawableProviders.Remove(this);VirtualGeometryFrameClock.RemoveEditModeTick(EditModeTick);
             foreach(var camera in cameras.Values){foreach(var item in camera.Items){item.Active=false;}}
             DisposePublications();
             cameras.Clear();unsupported.Clear();pool?.Dispose();pool=null;source=null;lastTick=-1;
@@ -125,7 +129,8 @@ namespace VirtualizedGeometry{
             if(unsupported.TryGetValue(camera,out string error)&&error!=null){DrawError=error;return;}
             if(!VirtualGeometryMaterials.TryResolveSource(material,out resolved,out pass,out string reason)){DrawError=reason;return;}
             if(!cameras.TryGetValue(camera,out CameraState state)){state=new CameraState();cameras.Add(camera,state);}
-            if(state.Frame==Time.frameCount&&state.Projection==view.ViewProjection&&state.Position==view.CameraPosition){
+            int frameNumber=VirtualGeometryFrameClock.Current;
+            if(state.Frame==frameNumber&&state.Projection==view.ViewProjection&&state.Position==view.CameraPosition){
                 for(int i=0;i<state.Alive;i++){output.Add(state.Items[i]);}return;
             }
             if(!source.TryBeginFrame(in view,this.transform,out VirtualGeometryGeometryView frame)){state.CanReuse=false;return;}
@@ -137,7 +142,7 @@ namespace VirtualizedGeometry{
                source is IVirtualGeometryStableView stable&&stable.SameView(in state.LastView,in frame)){
                 using(ReuseMarker.Auto()){state.Cut.Replay(pool);}
                 for(int i=0;i<state.Alive;i++){output.Add(state.Items[i]);}
-                state.Frame=Time.frameCount;state.Projection=view.ViewProjection;state.Position=view.CameraPosition;ReusedFrames++;
+                state.Frame=frameNumber;state.Projection=view.ViewProjection;state.Position=view.CameraPosition;ReusedFrames++;
                 reusedByType.TryGetValue(camera.cameraType,out int reusedCount);reusedByType[camera.cameraType]=reusedCount+1;
                 return;
             }
@@ -169,7 +174,7 @@ namespace VirtualizedGeometry{
                 deepest=Math.Max(deepest,source.Describe(id).DetailLevel);
             }
             for(int i=used;i<state.Alive;i++){state.Items[i].Active=false;}
-            state.Alive=used;state.Frame=Time.frameCount;state.Projection=view.ViewProjection;state.Position=view.CameraPosition;
+            state.Alive=used;state.Frame=frameNumber;state.Projection=view.ViewProjection;state.Position=view.CameraPosition;
             pool.Page.RequireVisibleIndexBudget(this,checked(used*pool.Page.VisibleIndexCapacity),128*1024*1024/4);
             LastSelectMilliseconds=(float)((Stopwatch.GetTimestamp()-started)*1000.0/Stopwatch.Frequency);
             DeepestSelectedLevel=deepest;SelectedCount=state.Cut.Selected.Count;DrawnCount=used;LastProjectionScale=view.ProjectionScale;DrawError=null;

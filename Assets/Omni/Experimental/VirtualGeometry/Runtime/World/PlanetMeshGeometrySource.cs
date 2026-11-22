@@ -80,7 +80,7 @@ namespace VirtualGeometry.World{
         /// <summary>測定用。Prepare が呼ばれた回数、同じフレームで済んでいた回数、高さ・境目の入力を待って false を返した回数。</summary>
         internal static long PrepareCalls,PrepareSameFrame,PrepareWaitRings,PrepareWaitBoundary;
         public bool Prepare(int id,float priority){
-            if(disposed){return false;}PrepareCalls++;Group g=groups[id];if(g.Prepared&&g.PreparedFrame==Time.frameCount){PrepareSameFrame++;return true;}
+            if(disposed){return false;}PrepareCalls++;Group g=groups[id];if(g.Prepared&&g.PreparedFrame==VirtualizedGeometry.VirtualGeometryFrameClock.Current){PrepareSameFrame++;return true;}
             bool shading=false;PlanetCellHeightStatus status=PlanetCellHeightStatus.NotProvided;
             if(grids!=null){
                 using(RingsMarker.Auto()){
@@ -99,7 +99,7 @@ namespace VirtualGeometry.World{
             bool boundary;using(BoundaryMarker.Auto()){boundary=PrepareBoundary(g,priority);}
             if(!boundary){PrepareWaitBoundary++;return false;}
             g.HasGrid=status==PlanetCellHeightStatus.Ready;
-            g.Prepared=true;g.PreparedFrame=Time.frameCount;return true;
+            g.Prepared=true;g.PreparedFrame=VirtualizedGeometry.VirtualGeometryFrameClock.Current;return true;
         }
         // ---- 頂点配列の使い回し(1 Cell 約 143 KB)。持ち主は、streaming controller の控えと GPU pool の CPU 側の控え。
         // 全員が手放したら(Release が数を 0 にしたら)入れ物へ戻す。数えるのは、この source が貸し出して登録した配列だけ(弱い参照なので、誰にも手放されなかった配列は漏れずに GC される)。

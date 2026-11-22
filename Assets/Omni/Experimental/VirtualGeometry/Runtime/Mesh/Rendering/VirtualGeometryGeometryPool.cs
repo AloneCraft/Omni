@@ -150,7 +150,7 @@ namespace VirtualizedGeometry{
         internal long RetainedCpuGeometryBytes{get{long total=0;foreach(var item in cpuVertices.Values){total+=(long)item.Length*32;}return total;}}
         internal long GeometryAllocationBytes=>reservation;
         internal int PatternCount=>Connected?.TemplateCount??1;
-        internal int CanonicalBudget{get{if(canonicalFrame!=Time.frameCount){canonicalFrame=Time.frameCount;canonicalBudget=1024*1024;}return canonicalBudget;}}
+        internal int CanonicalBudget{get{int frameNumber=VirtualGeometryFrameClock.Current;if(canonicalFrame!=frameNumber){canonicalFrame=frameNumber;canonicalBudget=1024*1024;}return canonicalBudget;}}
         internal void ConsumeCanonicalBudget(int bytes){canonicalBudget=Math.Max(0,canonicalBudget-bytes);}
         private void OnContextEnded(UnityEngine.Rendering.ScriptableRenderContext context,List<Camera> cameras){
             if(disposed){return;}

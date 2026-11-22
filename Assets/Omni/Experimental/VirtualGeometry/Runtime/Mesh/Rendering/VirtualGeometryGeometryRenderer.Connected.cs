@@ -129,7 +129,7 @@ namespace VirtualizedGeometry{
                 DrawableMarker.End();
             }}
             }
-            for(int i=used;i<state.Alive;i++){state.Items[i].Active=false;}state.Alive=used;state.Frame=Time.frameCount;
+            for(int i=used;i<state.Alive;i++){state.Items[i].Active=false;}state.Alive=used;state.Frame=VirtualGeometryFrameClock.Current;
             foreach(var pair in counts){pair.Key.RequireVisibleIndexBudget(this,checked(pair.Value*pair.Key.VisibleIndexCapacity),128*1024*1024/4);}
             LastPublicationMilliseconds=(float)((Stopwatch.GetTimestamp()-started)*1000.0/Stopwatch.Frequency);
             if(camera.cameraType==CameraType.Game){DeepestSelectedLevel=deepest;SelectedCount=state.PublishedVisible.Count;DrawnCount=used;LastProjectionScale=frame.Projection;LastSelectMilliseconds=LastPublicationMilliseconds;}
