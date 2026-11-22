@@ -120,6 +120,13 @@ namespace Omni.PcgWfc.Dots{
         /// <summary>メッシュの出力(列の見方。載せる前の中身を確かめる試験用)。</summary>
         public VoxelMeshOutput MeshOutput=>world.EntityManager.GetComponentData<VoxelMeshOutput>(voxelEntity);
 
+        /// <summary>検証用: メッシュを、最小メッシュの代わりに貪欲法で作る(true)か。</summary>
+        public void SetUseGreedyMesher(bool value){
+            VoxelMeshSettings settings=world.EntityManager.GetComponentData<VoxelMeshSettings>(voxelEntity);
+            settings.UseGreedy=value?1:0;
+            world.EntityManager.SetComponentData(voxelEntity,settings);
+        }
+
         /// <summary>1 フレームに書き戻す着地の数の上限を変える。</summary>
         public void SetMaxLandingsPerFrame(int value){
             VoxelWriteStats stats=WriteStats;

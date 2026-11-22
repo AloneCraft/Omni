@@ -198,6 +198,13 @@ namespace Omni.PcgWfc.Dots.Editor{
                     job.Report.AppendLine(FormattableString.Invariant($"sun shadowBias={bias} normalBias={bias*4f}"));
                     job.Current=null;return;
                 }
+                if(step.StartsWith("greedy:",StringComparison.Ordinal)){
+                    bool greedy=Arg(step)>0.5f;
+                    demo.Arena.UseGreedyMesher=greedy;
+                    demo.SetGreedyMesher(greedy);
+                    job.Report.AppendLine("greedyMesher="+greedy);
+                    job.Current=null;return;
+                }
                 if(step.StartsWith("lod:",StringComparison.Ordinal)){
                     demo.Arena.LodEnabled=Arg(step)>0.5f;
                     int changed=demo.Arena.UpdateLevelsFromCamera();

@@ -400,6 +400,8 @@ namespace Omni.PcgWfc.Dots{
         /// <summary>Radial のカメラで、Omni の外部描画経路(自前の描画の段)を使うか。既定は true(チャンクの Material が Radial へ切り替わる前提。<see cref="IndirectDebrisRenderer.UseRadialPass"/> の理由)。</summary>
         public void SetRadialPass(bool value){radialPass=value;if(debrisRenderer!=null){debrisRenderer.UseRadialPass=value;}}
         public bool RadialPass=>radialPass;
+        /// <summary>検証用: System のメッシュ作成を、貪欲法にする。</summary>
+        public void SetGreedyMesher(bool value){simulation?.SetUseGreedyMesher(value);}
         public bool CastShadows=>debrisRenderer!=null&&debrisRenderer.CastShadows;
 
         /// <summary>診断用: 描画の積み方の状態。</summary>

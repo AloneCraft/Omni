@@ -158,6 +158,18 @@ namespace Omni.PcgWfc.Dots{
         /// <summary>遠距離の大きなブロック(LOD)を使うか。変えたあとは、<see cref="UpdateLevelsFromCamera"/> でレベルが変わり、メッシュが作り直される。</summary>
         public bool LodEnabled{get=>lodEnabled;set=>lodEnabled=value;}
 
+        /// <summary>検証用: true なら、見た目のメッシュを貪欲法で作る(最小メッシュと画像で比べるため)。変えたあと、全チャンクを作り直す印を立てる。</summary>
+        public bool UseGreedyMesher{
+            get=>useGreedyMesher;
+            set{
+                if(useGreedyMesher==value){return;}
+                useGreedyMesher=value;
+                if(!voxels.IsCreated){return;}
+                for(int i=0;i<voxels.ChunkCount;i++){if(voxels.Counts[i]>0){voxels.MarkDirty(i);}}
+            }
+        }
+        private bool useGreedyMesher;
+
         /// <summary>
         /// 比較用: 同じチャンクを、細かいブロックのまま、貪欲法(長方形のまとめ、頂点は 1 長方形あたり 4 つ)で作ったときの頂点の総数。
         /// 頂点がどれだけ減ったかを測るためのもので、メッシュは作らない(中身のあるチャンクの数だけ、ジョブを走らせるので重い)。
@@ -322,7 +334,7 @@ namespace Omni.PcgWfc.Dots{
             voxels.AssembleMeshInput(new int3(cx,cy,cz),scratchBits);
             scratchVertices.Clear();scratchNormals.Clear();scratchIndices.Clear();
             if(voxels.Counts[index]>0){
-                if(display){
+                if(display&&!useGreedyMesher){
                     voxels.CoarsenMeshInput(new int3(cx,cy,cz),scratchBits,voxels.WantedLevel(index));
                     new MinimalMeshJob{Bits=scratchBits,BlockSize=(float)BlockSize,Vertices=scratchVertices,Normals=scratchNormals,Indices=scratchIndices}.Run();
                 }else{

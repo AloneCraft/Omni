@@ -78,6 +78,8 @@ namespace Omni.PcgWfc.Dots{
     public struct VoxelMeshSettings:IComponentData{
         /// <summary>1 フレームに作り直すチャンクの数の上限。</summary>
         public int ChunksPerFrame;
+        /// <summary>1 なら、最小メッシュの代わりに、貪欲法で作る(検証用: 頂点を省いたことによる画素の隙間を、画像で比べるため)。</summary>
+        public int UseGreedy;
     }
 
     /// <summary>作り直したチャンク 1 つのメッシュの場所(<see cref="VoxelMeshOutput"/> の配列の中)。頂点が 0 個なら、メッシュは空。</summary>
@@ -154,7 +156,9 @@ namespace Omni.PcgWfc.Dots{
         public unsafe void OnUpdate(ref SystemState state){
             VoxelWorld world=SystemAPI.GetSingleton<VoxelWorldData>().World;
             if(world.DirtyCount==0){return;}
-            int budget=SystemAPI.GetSingleton<VoxelMeshSettings>().ChunksPerFrame;
+            VoxelMeshSettings settings=SystemAPI.GetSingleton<VoxelMeshSettings>();
+            int budget=settings.ChunksPerFrame;
+            bool useGreedy=settings.UseGreedy!=0;
             RefRW<VoxelMeshOutput> outputRef=SystemAPI.GetSingletonRW<VoxelMeshOutput>();
             ref VoxelMeshOutput output=ref outputRef.ValueRW;
             var input=new NativeArray<ulong>(7*VoxelWorld.Words,Allocator.Temp,NativeArrayOptions.UninitializedMemory);
@@ -170,7 +174,11 @@ namespace Omni.PcgWfc.Dots{
                 if(world.Counts[chunk]>0){
                     // 遠いチャンクは、大きなブロックにまとめてから、頂点がいちばん少なくなるメッシュを作る。
                     world.CoarsenMeshInput(world.ChunkCoord(chunk),input,level);
-                    new MinimalMeshJob{Bits=input,BlockSize=(float)VoxelArena.BlockSize,Vertices=vertices,Normals=normals,Indices=indices}.Execute();
+                    if(useGreedy){
+                        new GreedyMeshJob{Bits=input,BlockSize=(float)VoxelArena.BlockSize,Vertices=vertices,Normals=normals,Indices=indices}.Execute();
+                    }else{
+                        new MinimalMeshJob{Bits=input,BlockSize=(float)VoxelArena.BlockSize,Vertices=vertices,Normals=normals,Indices=indices}.Execute();
+                    }
                 }
                 world.SetBuiltLevel(chunk,level);
                 output.Items.Add(new VoxelMeshItem{
