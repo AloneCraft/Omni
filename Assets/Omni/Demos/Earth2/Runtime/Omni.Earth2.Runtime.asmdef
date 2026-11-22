@@ -6,6 +6,7 @@
         "Omni.VirtualGeometry.Runtime",
         "Omni.Earth.Runtime",
         "Omni.Earth.Demo",
+        "Unity.VisualEffectGraph.Runtime",
         "Unity.InputSystem",
         "Unity.Mathematics",
         "Unity.RenderPipelines.Core.Runtime",

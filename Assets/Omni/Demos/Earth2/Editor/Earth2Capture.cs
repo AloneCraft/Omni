@@ -180,6 +180,18 @@ namespace Omni.Earth2.Editor{
                 if(target==null){target=new RenderTexture(width,height,24,RenderTextureFormat.ARGBHalf){name="Earth2Capture"};}
                 if(needNext){needNext=false;Next(now);return;}
                 EditorApplication.QueuePlayerLoopUpdate();
+                // 降水の時間を進め、カメラの足元へ置き直す(編集中の画面では LateUpdate が毎フレームは呼ばれない)。
+                var precipitationTick=UnityEngine.Object.FindAnyObjectByType<Earth2Precipitation>();
+                if(precipitationTick!=null){
+                    precipitationTick.Refresh(0.05f);
+                    // 編集中は VFX の時間が進まないので、検証の VFX(VfxComparisonInitialState)と同じく、手で進める。
+                    var rainEffect=precipitationTick.Effect;
+                    if(rainEffect!=null&&rainEffect.enabled&&!Application.isPlaying){
+                        if(ticks==0){rainEffect.resetSeedOnPlay=false;rainEffect.startSeed=48u;rainEffect.Reinit();}
+                        rainEffect.Simulate(1f/60f,2u);
+                    }
+                }
+                UnityEngine.Object.FindAnyObjectByType<Earth2Storm>()?.UpdateVeil(0.05f);
                 Render();
                 ticks++;
                 if(ticks<MinimumTicks||now-poseStart<MinimumPoseSeconds){return;}
@@ -205,6 +217,9 @@ namespace Omni.Earth2.Editor{
                     .Append(" weather=").Append(weatherPreset).Append("/cloudDensity=").Append(sky==null?"-":F(sky.CloudDensity)).Append("/groundHaze=").Append(sky==null?"-":F(sky.GroundHazePerKm))
                     // 太陽の高度角(見ている場所の鉛直から。90 度が真上)と向き。天候の太陽が効いているかを見る。
                     .Append("/sunElevation=").Append(F(SunElevationDegrees()))
+                    .Append("/rain=").Append(RainState())
+                    // 地形の地域の癖(尾根の強さ / 振れ幅の倍率 / 追加の指数)。
+                    .Append("/character=").Append(CharacterState(pose.Latitude,pose.Longitude))
                     // シェーダーへ届いた雲の値(x: 雲の描き方、y: 濃さ、z: 立体の重み、w: 雲の量の加算)
                     .Append("/cloudParams=").Append(Shader.GetGlobalVector("_EarthCloudParams").ToString("F2"))
                     .Append(gapState!=null?" "+gapState:"").Append(sceneState!=null?" "+sceneState:"").Append('\n');
@@ -231,6 +246,8 @@ namespace Omni.Earth2.Editor{
             // 天候の太陽の高度角は、カメラの足元から見た角度なので、姿勢を決めた後に当て直す。
             var weatherAfter=UnityEngine.Object.FindAnyObjectByType<Earth2Weather>();
             if(weatherAfter!=null){weatherAfter.Refit();}
+            var precipitationAfter=UnityEngine.Object.FindAnyObjectByType<Earth2Precipitation>();
+            if(precipitationAfter!=null){precipitationAfter.Refresh(0f);}
             ticks=0;poseStart=now;
         }
 
@@ -374,6 +391,22 @@ namespace Omni.Earth2.Editor{
             if(string.IsNullOrEmpty(text)){return;}
             string[] paths=text.Split('|');
             for(int i=0;i<paths.Length;i++){EditorSceneManager.OpenScene(paths[i],i==0?OpenSceneMode.Single:OpenSceneMode.Additive);}
+        }
+
+        private static string CharacterState(double latitude,double longitude){
+            double la=latitude*System.Math.PI/180.0,lo=longitude*System.Math.PI/180.0;
+            var up=new Unity.Mathematics.double3(System.Math.Cos(la)*System.Math.Cos(lo),System.Math.Sin(la),System.Math.Cos(la)*System.Math.Sin(lo));
+            Earth2HeightModel.Character(up,out double ridge,out double amplitude,out double hurst);
+            return F(ridge)+"/"+F(amplitude)+"/"+F(hurst);
+        }
+
+        // 雨の VFX の状態(有効か・生きている粒子の数・ホストの位置)。雨が写らない時の切り分けに使う。
+        private static string RainState(){
+            var precipitation=UnityEngine.Object.FindAnyObjectByType<Earth2Precipitation>();
+            if(precipitation==null){return "none";}
+            var effect=precipitation.Effect;
+            if(effect==null){return "noEffect";}
+            return "intensity="+F(precipitation.Intensity)+",enabled="+effect.enabled+",alive="+effect.aliveParticleCount+",culled="+effect.culled+",cameraPos="+(Camera.main!=null?Camera.main.transform.position.ToString("F1"):"-")+",bounds="+(effect.GetComponent<Renderer>()!=null?effect.GetComponent<Renderer>().bounds.ToString("F0"):"-")+",hostLogical="+(effect.GetComponent<Omni.Logical.Transform>()!=null?effect.GetComponent<Omni.Logical.Transform>().LocalPosition.ToString():"-")+",paused="+effect.pause+",rendererEnabled="+(effect.GetComponent<Renderer>()!=null&&effect.GetComponent<Renderer>().enabled)+",pos="+effect.transform.position.ToString("F1");
         }
 
         private static string F(double value)=>value.ToString("0.###",CultureInfo.InvariantCulture);

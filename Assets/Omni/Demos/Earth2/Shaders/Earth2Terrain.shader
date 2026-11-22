@@ -68,6 +68,7 @@ Shader "Omni/Earth2/Terrain"
         nointerpolation float2 tile : TEXCOORD4; // 段と、区画ごとの 0〜1 の値(診断の色)
         float2 height : TEXCOORD5;        // x: 地面の海面からの高さ × w、y: 同じ高さ(w を掛けない)
         float4 slope : TEXCOORD6;         // xyz: 頂点で使った細部の波の傾き、w: 頂点で使った波の細かさ(m)
+        float3 character : TEXCOORD7;     // 地域の癖(尾根の強さ・振れ幅・粗さ。頂点で 1 回求めた値を補間する)
     };
 
     Earth2Varyings Earth2Vert(Earth2Attributes input)
@@ -81,6 +82,7 @@ Shader "Omni/Earth2/Terrain"
         output.positionOS = vertex.positionOS;
         output.height = float2(vertex.height * output.depthPosition.w, vertex.height);
         output.slope = float4(vertex.slope, vertex.detailSpacing);
+        output.character = vertex.character;
         float4 c = _Earth2Tiles[input.instance * 3 + 2];
         float4 b = _Earth2Tiles[input.instance * 3 + 1];
         output.tile = float2(c.z, frac(sin(dot(b.xyz, float3(12.9898, 78.233, 37.719))) * 43758.5453));
@@ -146,7 +148,7 @@ Shader "Omni/Earth2/Terrain"
                 // 海面の高さの点の目からの位置(細部のノイズの座標。頂点と同じ点で引く)
                 float3 seaFromEye = positionOS - up * max(height, 0.0);
                 float footprint = max(length(fwidth(positionOS)), 1.0e-3);
-                outputColor = half4(Earth2SurfaceColor(up, seaFromEye, positionOS, height, footprint, input.slope.xyz, input.slope.w), 1);
+                outputColor = half4(Earth2SurfaceColor(up, seaFromEye, positionOS, height, footprint, input.slope.xyz, input.slope.w, input.character), 1);
             }
             ENDHLSL
         }

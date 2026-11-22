@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Omni.Earth.Demo;
 using Omni.Earth.Editor;
@@ -60,6 +61,7 @@ namespace Omni.Earth2.Editor{
             orbit.SetPose(22,80,2.0e7,10,-90);
             // 決まった飛行(Play に入ると宇宙からカイラス山の近くの地上まで自動で飛ぶ。手で動かすと止まり、F で飛び直す)と自由飛行。
             cameraObject.AddComponent<Earth2Flight>();
+            cameraObject.AddComponent<Earth2Cinematic>();
             cameraObject.AddComponent<Earth2FreeFlight>();
 
             // 天体: 原点・回転なし。組み立ての間は無効にしておく(有効だと Edit Mode の描画の登録が途中の状態で走る)。
@@ -79,6 +81,52 @@ namespace Omni.Earth2.Editor{
             // 天候(晴れ・薄曇り・曇り・霧・夕焼け・朝霧。既定は晴れ)。Inspector の Preset で切り替える。
             earth.AddComponent<Earth2Weather>().Configure(sky,light);
             earth.SetActive(true);
+
+            // 降水(雨)の VFX。カメラの足元に追従する(Earth2Precipitation)。VFX の資産が無い場合(author-earth2-vfx の前)は置かない。
+            var rainAsset=AssetDatabase.LoadAssetAtPath<UnityEngine.VFX.VisualEffectAsset>(Earth2VfxAuthoring.RainPath);
+            if(rainAsset!=null){
+                var rain=new GameObject("Rain");
+                rain.AddComponent<L.Transform>();
+                var effect=rain.AddComponent<UnityEngine.VFX.VisualEffect>();
+                effect.visualEffectAsset=rainAsset;
+                rain.AddComponent<Earth2Precipitation>().Configure(effect,orbit);
+            }
+            // 嵐の全画面の後処理(暗さと閃光)。
+            var stormShader=AssetDatabase.LoadAssetAtPath<Shader>("Assets/Omni/Demos/Earth2/Shaders/Earth2Storm.shader");
+            if(stormShader!=null){
+                var storm=new GameObject("Storm");
+                storm.AddComponent<Earth2Storm>().Configure(stormShader);
+            }
+            // 稲妻の VFX(同じく、カメラの足元に追従する局所の枠)。
+            var boltAsset=AssetDatabase.LoadAssetAtPath<UnityEngine.VFX.VisualEffectAsset>(Earth2VfxAuthoring.LightningPath);
+            if(boltAsset!=null){
+                var bolt=new GameObject("Lightning");
+                bolt.AddComponent<L.Transform>();
+                var boltEffect=bolt.AddComponent<UnityEngine.VFX.VisualEffect>();
+                boltEffect.visualEffectAsset=boltAsset;
+                bolt.AddComponent<Earth2Lightning>().Configure(boltEffect,orbit);
+            }
+
+            // 巨大なビームと連なる爆発(脚本の二〜三幕で 4 発。規模 1,000 km・100 km・10 km・1 km)。VFX の資産が無ければ置かない。
+            var beamAsset=AssetDatabase.LoadAssetAtPath<UnityEngine.VFX.VisualEffectAsset>(Earth2VfxAuthoring.BeamPath);
+            if(beamAsset!=null){
+                for(int i=0;i<Earth2Cinematic.Shots.Length;i++){
+                    var beam=new GameObject("GiantBeam"+(i+1));
+                    beam.AddComponent<L.Transform>();
+                    var beamEffect=beam.AddComponent<UnityEngine.VFX.VisualEffect>();
+                    beamEffect.visualEffectAsset=beamAsset;
+                    beam.AddComponent<Earth2GiantBeam>().Configure(beamEffect,Earth2Cinematic.Shots[i][1],7f+i*13f,i);
+                }
+            }
+
+            // 効果音(CC0 の素材。出典は Audio/CREDITS.md)。無ければ置かない。
+            AudioClip Clip(string path)=>AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Omni/Demos/Earth2/Audio/"+path+".ogg");
+            AudioClip[] Clips(string folder,string name,int count){var list=new List<AudioClip>();for(int i=0;i<count;i++){var c=Clip(folder+"/"+name+"_00"+i);if(c!=null){list.Add(c);}}return list.ToArray();}
+            AudioClip rainThunderClip=Clip("OpenGameArt/rain-thunder");
+            if(rainThunderClip!=null){
+                cameraObject.AddComponent<Earth2Audio>().Configure(rainThunderClip,Clip("OpenGameArt/wind-woosh-loop"),Clip("Kenney/spaceEngineLow_000"),
+                    Clips("Kenney","explosionCrunch",5),Clips("Kenney","lowFrequency_explosion",2),Clips("Kenney","laserLarge",3),Clips("Kenney","forceField",5),Clips("Kenney","computerNoise",4));
+            }
 
             RenderSettings.sun=light;
             RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Flat;RenderSettings.ambientLight=Color.black;

@@ -40,6 +40,9 @@ namespace Omni.Earth2{
 #endif
             // Player の測定(起動の引数 -earth2Measure)では、記録の部品が待ちの後に飛び始める。
             if(Application.isPlaying&&Earth2FlightRecorder.RequestedOutput()!=null){this.gameObject.AddComponent<Earth2FlightRecorder>();return;}
+            // 脚本つきの飛行(Earth2Cinematic)があれば、そちらが最初から飛ぶ(F キーでこの決まった飛行へ)。
+            var cinematic=this.GetComponent<Earth2Cinematic>();
+            if(cinematic!=null&&cinematic.PlayOnStart){return;}
             if(this.playOnStart&&Application.isPlaying){this.Play();}
         }
 

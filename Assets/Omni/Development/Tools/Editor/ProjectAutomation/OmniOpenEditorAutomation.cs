@@ -1570,6 +1570,29 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "author-earth2-vfx")
+            {
+                // Earth2 の天候の VFX(雨・しぶき・稲妻)を、コードで VFX Graph として作る(Earth2VfxAuthoring)。
+                System.Reflection.MethodInfo earth2Vfx = System.Type.GetType("Omni.Earth2.Editor.Earth2VfxAuthoring, Omni.Earth2.Editor")?.GetMethod(
+                    "AuthorAll", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                if (earth2Vfx == null)
+                {
+                    WriteResponse(id, false, "author-earth2-vfx: Earth2VfxAuthoring.AuthorAll が見つかりません。");
+                    return;
+                }
+
+                try
+                {
+                    WriteResponse(id, true, "author-earth2-vfx: " + earth2Vfx.Invoke(null, null));
+                }
+                catch (System.Exception error)
+                {
+                    WriteResponse(id, false, (error.InnerException ?? error).ToString());
+                }
+
+                return;
+            }
+
             if (command == "run-earth2-tests")
             {
                 StartTests(id, "earth2-editmode", new[] { "Omni.Earth2.Tests" }, TestMode.EditMode);

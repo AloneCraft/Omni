@@ -14,7 +14,10 @@ SAMPLER(sampler_EarthCloudNoise);
 float4 _EarthCloudParams;
 
 // 殻の高さ(雲の層の中ほど)と、雲の画像の 1 画素の大きさ、ノイズの周期(km)。
-#define EARTH_CLOUD_SHELL_KM 3.0
+// 既定 3 km。_EarthCloudShellKm が 0 より大きいときはその値(km)にする(Earth2 は、チベット高原やヒマラヤが 3 km の殻を突き抜けて雲が等高線で切れるので、高く上げる)。
+// グローバルが未設定のとき 0 なので、設定しない場面(今の Earth)は 3 km のまま。
+float _EarthCloudShellKm;
+#define EARTH_CLOUD_SHELL_KM (_EarthCloudShellKm > 0.5 ? _EarthCloudShellKm : 3.0)
 #define EARTH_CLOUD_MAP_TEXEL_KM 4.9
 #define EARTH_CLOUD_NOISE_KM 48.0
 #define EARTH_CLOUD_NOISE_SIZE 128.0

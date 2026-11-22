@@ -36,8 +36,8 @@ namespace Omni.Earth2{
         /// <summary>区画を分ける距離の倍率(区画の目安の大きさの何倍より近ければ分けるか)。大きいほど細かい。</summary>
         // 既定 2(1 マスが画面の 約 6〜12 画素。細かさは画素の向きで出す)。3 では 2560×1440 の地上で区画が 約 1.5 倍になり、1 フレームが 約 6 ms 遅かった(2026-11-22)。
         [SerializeField,Min(2f)] private float splitDistance=2f;
-        /// <summary>段の上限(地球で段 20 の 1 マスが約 0.2〜0.4 m)。</summary>
-        [SerializeField,Range(0,24)] private int maxLevel=20;
+        /// <summary>段の上限(地球で段 19 の 1 マスが約 0.4〜0.8 m)。20 だと平原の地面付近が 2560×1440 で平均 20 ms(2026-11-23。19 で 16 ms。見た目は同じ、すき間 0)。</summary>
+        [SerializeField,Range(0,24)] private int maxLevel=18;
         /// <summary>1 つのカメラで描く区画の数の上限。</summary>
         [SerializeField,Min(64)] private int capacity=4096;
         [SerializeField] private Earth2DebugView debugView=Earth2DebugView.None;

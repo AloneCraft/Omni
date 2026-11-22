@@ -117,27 +117,54 @@ namespace Omni.Earth2{
             double gebco=this.Gebco(up);
             double weight=MountainWeight(gebco);
             if(weight<=0){return gebco;}
+            Character(up,out double ridgeMultiplier,out double amplitudeMultiplier,out double extraHurst);
             double sum=0;double3 slope=0;
             for(int i=0;i<Octaves;i++){
                 double w=OctaveWeight(this.wavelengths[i],spacing);
                 if(w<=0){break;}
                 double3 c=math.mul(Powers[i],position)/this.wavelengths[i];
                 double value=Noise(c,out double3 gradient);
-                // 尾根: 山の所では、波 2 から先を「1 − 2|n|」に寄せ、とがった尾根の形にする(シェーダーと同じ式)。
-                double ridge=i>=2?0.6*weight:0.0;
-                double sign=value<0?-1.0:1.0;
-                gradient=math.lerp(gradient,-1.2*sign*gradient,ridge);
-                value=math.lerp(value,0.6-1.2*Math.Abs(value),ridge);
+                // 尾根: 山の所では、波 2 から先を「1 − 2|n|」(折れ目を丸めた絶対値)に寄せ、尾根の形にする(シェーダーと同じ式)。
+                // 強さは地域の癖(ridgeMultiplier)で変わり、細かい波ほど弱い(削ったような細かい折れ目を作らない)。
+                double ridge=i>=2?0.6*weight*ridgeMultiplier*RidgeFade(i):0.0;
+                double smoothAbs=Math.Sqrt(value*value+RidgeRounding*RidgeRounding)-RidgeRounding;
+                double smoothSign=value/Math.Sqrt(value*value+RidgeRounding*RidgeRounding);
+                gradient=math.lerp(gradient,-1.2*smoothSign*gradient,ridge);
+                value=math.lerp(value,0.6-1.2*smoothAbs,ridge);
                 // 勾配を元の軸へ戻し(R^i の転置)、地面に沿う成分(傾き)だけを使う。
                 double3 g=math.mul(math.transpose(Powers[i]),gradient)/this.wavelengths[i];
                 g-=up*math.dot(g,up);
-                double amplitude=this.amplitudes[i]*weight*w;
+                double amplitude=this.amplitudes[i]*weight*w*amplitudeMultiplier*HurstScale(i,extraHurst);
                 double damp=1.0/(1.0+math.dot(slope,slope));
                 sum+=amplitude*value*damp;
                 slope+=amplitude*g*damp;
             }
             return gebco+sum;
         }
+
+        /// <summary>尾根の折れ目を丸める幅(ノイズの値の単位。|n| を sqrt(n² + s²) − s に置き換える)。</summary>
+        public const double RidgeRounding=0.1;
+
+        /// <summary>
+        /// 地域の癖(約 1,000 km の広がりで、なめらかに変わる 3 つの値)。地面の向き up(単位ベクトル)だけで決まる。
+        /// ridgeMultiplier = 尾根の強さの倍率(0.1 = まるい丘、1 = 尾根のはっきりした岩山)、
+        /// amplitudeMultiplier = 細部の振れ幅の倍率(0.45〜1。1 より大きくしない = 高さの範囲の見積もりが今のまま成り立つ)、
+        /// extraHurst = 細かい波ほど弱くする追加の指数(0〜0.15。大きいほどなめらか。0 以上なので振れ幅は増えない)。
+        /// 低周波ノイズ 1 つの値と傾きから作るので、組み合わせは地域ごとにばらける。シェーダーの Earth2Character と同じ式。
+        /// </summary>
+        public static void Character(double3 up,out double ridgeMultiplier,out double amplitudeMultiplier,out double extraHurst){
+            // ノイズは 1 回だけ引き、値・傾きの x 成分・傾きの y 成分から 3 つの値を作る(GPU の負荷を抑えるため。シェーダーと同じ式)。
+            double a=Noise(up*3.0+new double3(17.3,4.1,9.7),out double3 g);
+            ridgeMultiplier=math.lerp(0.1,1.0,math.smoothstep(0.3,0.7,0.5+1.1*a));
+            amplitudeMultiplier=math.lerp(0.6,1.0,math.smoothstep(0.25,0.75,0.5+0.6*g.x));
+            extraHurst=0.15*math.smoothstep(0.3,0.7,0.5+0.6*g.y);
+        }
+
+        /// <summary>細かい波(波 5 から 9)ほど尾根の形を弱める倍率(1 → 0.35)。</summary>
+        public static double RidgeFade(int octave)=>math.lerp(1.0,0.35,math.smoothstep(5.0,9.0,octave));
+
+        /// <summary>波 i の振れ幅へ掛ける、追加の指数の分(長い波は 1 に近く、細かい波ほど小さくなる)。</summary>
+        public static double HurstScale(int octave,double extraHurst)=>Math.Pow(Wavelength(octave)/ReferenceWavelength,extraHurst);
 
         /// <summary>描く地面の高さ(m。海は海面 0 にそろえる)。カメラの地面の問い合わせに使う(全部の波)。</summary>
         public double SurfaceHeight(double3 position,double spacing=0)=>Math.Max(0.0,this.Height(position,spacing));

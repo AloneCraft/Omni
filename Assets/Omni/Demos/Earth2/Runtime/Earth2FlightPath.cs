@@ -30,13 +30,16 @@ namespace Omni.Earth2{
         public static double Duration=>Keys[Keys.Length-1][0];
 
         /// <summary>時刻 t(秒。範囲の外は端の姿勢)の姿勢。</summary>
-        public static Pose Evaluate(double t){
-            t=Math.Clamp(t,0.0,Duration);
+        public static Pose Evaluate(double t)=>Evaluate(Keys,t);
+
+        /// <summary>点の列(最初の 6 列は <see cref="Keys"/> と同じ。後ろに列があっても無視する)の時刻 t の姿勢。脚本(<see cref="Earth2Cinematic"/>)も同じつなぎ方を使う。</summary>
+        public static Pose Evaluate(double[][] keys,double t){
+            t=Math.Clamp(t,0.0,keys[keys.Length-1][0]);
             int i=0;
-            while(i<Keys.Length-2&&t>Keys[i+1][0]){i++;}
-            double t0=Keys[i][0],t1=Keys[i+1][0];
+            while(i<keys.Length-2&&t>keys[i+1][0]){i++;}
+            double t0=keys[i][0],t1=keys[i+1][0];
             double u=(t-t0)/(t1-t0);
-            double[] a=Keys[Math.Max(i-1,0)],b=Keys[i],c=Keys[i+1],d=Keys[Math.Min(i+2,Keys.Length-1)];
+            double[] a=keys[Math.Max(i-1,0)],b=keys[i],c=keys[i+1],d=keys[Math.Min(i+2,keys.Length-1)];
             double lat=CatmullRom(a[1],b[1],c[1],d[1],u);
             double lon=CatmullRom(a[2],b[2],c[2],d[2],u);
             double altitude=Math.Exp(Monotone(Math.Log(a[3]),Math.Log(b[3]),Math.Log(c[3]),Math.Log(d[3]),a[0],b[0],c[0],d[0],u));

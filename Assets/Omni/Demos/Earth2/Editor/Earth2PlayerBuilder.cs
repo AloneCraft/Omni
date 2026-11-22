@@ -103,8 +103,14 @@ namespace Omni.Earth2.Editor{
         private static int SetPlatformDefaultQuality(string platform,int level){
             var settings=AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/QualitySettings.asset");
             if(settings.Length==0){throw new InvalidOperationException("QualitySettings を読めません。");}
-            var serialized=new SerializedObject(settings[0]);
-            SerializedProperty defaults=serialized.FindProperty("m_PerPlatformDefaultQuality");
+            // 先頭の物とは限らない(読み込みの順が変わる)ので、この項目を持つ物を探す。
+            SerializedObject serialized=null;SerializedProperty defaults=null;
+            foreach(UnityEngine.Object candidate in settings){
+                var trial=new SerializedObject(candidate);
+                SerializedProperty found=trial.FindProperty("m_PerPlatformDefaultQuality");
+                if(found!=null){serialized=trial;defaults=found;break;}
+            }
+            if(defaults==null){throw new InvalidOperationException("QualitySettings に既定の品質の項目がありません("+settings.Length+" 個を調べた)。");}
             for(int i=0;i<defaults.arraySize;i++){
                 SerializedProperty element=defaults.GetArrayElementAtIndex(i);
                 if(element.FindPropertyRelative("first").stringValue!=platform){continue;}

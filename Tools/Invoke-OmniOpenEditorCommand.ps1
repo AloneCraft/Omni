@@ -168,6 +168,7 @@ param(
             'run-earth2-tests',
             'build-earth2-scene',
             'build-earth2-windows',
+            'author-earth2-vfx',
             'wire-solarsystem-earth',
             'run-parallax-measure-tests',
             'build-parallax-measure-scene',

@@ -9,6 +9,8 @@
 // 天候の霧(Earth2Weather が global に置く。x: 地面のすぐ上の霧の消散係数(1/km)、y: その霧の厚さ(地面からの高さ km)、z: 谷の霞の消散係数(1/km)、w: 1 で有効)。
 // 今の Earth の霧(EarthHaze.hlsl)は地域の標高がある所だけで効くので、Earth2 では地表の画素が自分で、距離に応じて空の色へ混ぜる(空気遠近)。
 float4 _Earth2Fog;
+// 地面の濡れ(0〜1)。Earth2Weather が降水の強さから global に置く。0 なら乾いたまま。
+float _Earth2Wetness;
 
 TEXTURE2D(_BaseMap);   SAMPLER(sampler_BaseMap);
 TEXTURE2D(_NightMap);  SAMPLER(sampler_NightMap);
@@ -122,7 +124,7 @@ float3 Earth2NearAlbedo(float3 day, float3 up, float steep, float height, float 
 
 // 地表の色。up: 外向きの単位方向、seaFromEye: 海面の高さの点の目からの位置、height: 地面の海面からの高さ(海は 0)、footprint: 1 画素の広さ(m)。
 // coarseSlope・vertexSpacing: 頂点で使った細部の波の傾きと細かさ(画素はそれより細かい波だけを足す)。
-float3 Earth2SurfaceColor(float3 up, float3 seaFromEye, float3 positionFromEye, float height, float footprint, float3 coarseSlope, float vertexSpacing)
+float3 Earth2SurfaceColor(float3 up, float3 seaFromEye, float3 positionFromEye, float height, float footprint, float3 coarseSlope, float vertexSpacing, float3 character)
 {
     float2 uv = EarthUvFromDirection(up);
     float3 day = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv).rgb * _BaseColor.rgb;
@@ -142,7 +144,7 @@ float3 Earth2SurfaceColor(float3 up, float3 seaFromEye, float3 positionFromEye, 
     {
         // 色むらは高さの計算の中の波 8(約 78 m)の値を使い回す(1 画素より細かいときは 0 で、色むらも消える)。
         float detailValue;
-        noiseSlope = coarseSlope + Earth2FineSlope(seaFromEye, up, footprint, vertexSpacing, coarseSlope, detailValue);
+        noiseSlope = coarseSlope + Earth2FineSlope(seaFromEye, up, footprint, vertexSpacing, coarseSlope, character, detailValue);
         detail = saturate(0.5 + 0.5 * detailValue);
         Earth2GebcoWithSlope(up, gebcoSlope);
     }
@@ -152,6 +154,10 @@ float3 Earth2SurfaceColor(float3 up, float3 seaFromEye, float3 positionFromEye, 
     float3 normal = normalize(lerp(landNormal, waterNormal, water));
     float steep = 1.0 - saturate(dot(landNormal, up));
     float3 albedo = Earth2NearAlbedo(day, up, steep, max(height, 0.0), detail, near * (1.0 - water));
+    // 爆発の跡: 焼けて暗くなる(威力に比例した範囲)。熱の光は照明のあとで足す。
+    float blastBurn, blastGlow;
+    Earth2BlastHeight(up, blastBurn, blastGlow);
+    albedo *= lerp(1.0, 0.12, blastBurn * (1.0 - water));
 
     float3 sun = normalize(_EarthAtmSun.xyz);
     // 透過率の表は地表より上で定義されるので、少しだけ上の点で引く。
@@ -182,6 +188,30 @@ float3 Earth2SurfaceColor(float3 up, float3 seaFromEye, float3 positionFromEye, 
         color += water * direct * nl * distribution * visibility * fresnel;
         float skyFresnel = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
         color += water * skyFresnel * skyIrradiance / PI;
+    }
+    color += float3(1.0, 0.33, 0.06) * (blastGlow * 3.0 * (1.0 - water));
+    // 濡れた地面(雨): 暗くなり(水を含む)、平らで低い所は水たまりのように空と太陽を鏡のように映す。傾いた所は薄い水膜のつやだけ。
+    // 近くの陸だけ(遠くは地球の画像のまま、海は別の式)。_Earth2Wetness は Earth2Weather が降水の強さから置く。
+    float wet = _Earth2Wetness * near * (1.0 - water);
+    if (wet > 0.001)
+    {
+        float flat01 = smoothstep(0.985, 0.999, dot(landNormal, up));
+        float puddle = flat01 * smoothstep(0.45, 0.7, detail) * smoothstep(0.2, 0.7, wet);
+        float sheen = 0.25 * wet;
+        float gloss = saturate(puddle + sheen);
+        float alphaWet = lerp(0.35, 0.05, puddle);
+        float alphaWet2 = alphaWet * alphaWet;
+        float3 halfWet = normalize(sun + view);
+        float nhWet = saturate(dot(normal, halfWet));
+        float vhWet = saturate(dot(view, halfWet));
+        float denominatorWet = nhWet * nhWet * (alphaWet2 - 1.0) + 1.0;
+        float distributionWet = alphaWet2 / (PI * denominatorWet * denominatorWet);
+        float visibilityWet = 0.5 / max(nl * sqrt(nv * nv * (1.0 - alphaWet2) + alphaWet2) + nv * sqrt(nl * nl * (1.0 - alphaWet2) + alphaWet2), 1.0e-4);
+        float fresnelWet = 0.02 + 0.98 * pow(1.0 - vhWet, 5.0);
+        float skyFresnelWet = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
+        // 水を含んで暗くなる(つやの分は別に足す)。水たまりでは、元の色を水の下の暗い色へ寄せる。
+        color *= lerp(1.0, 0.6, wet * (1.0 - puddle * 0.5));
+        color += gloss * (direct * nl * distributionWet * visibilityWet * fresnelWet + skyFresnelWet * skyIrradiance / PI);
     }
     // 夜の街明かりは、太陽が地平線より下の所でだけ光らせる。都市は遠くから見た画像の光で表し、近くは自然の地面のまま。
     float night = smoothstep(0.08, -0.12, dot(up, sun));
