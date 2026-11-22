@@ -1,0 +1,24 @@
+{
+    "name": "Omni.PcgWfc.Dots.Editor",
+    "rootNamespace": "Omni.PcgWfc.Dots.Editor",
+    "references": [
+        "Omni.PcgWfc.Dots",
+        "Omni.PcgWfc.VirtualObject",
+        "OmniVerification.Runtime",
+        "Radial.Runtime",
+        "PcgWfc.Core",
+        "PcgWfc.Pcg",
+        "Unity.Mathematics"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

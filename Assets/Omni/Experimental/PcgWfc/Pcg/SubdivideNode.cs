@@ -26,14 +26,19 @@ namespace PcgWfc.Pcg{
         public int MaxDivision{get;}
         public int ExtraDivisions{get;}
         public int MaxBoxes{get;}
+        /// <summary>
+        /// true なら、区画より大きい箱(祖先の Whole や中身)を、「最小の角を含む区画だけ」ではなく、重なる区画のすべてが、区画の範囲で切り取って出す。
+        /// 区画 1 つだけで、その中の形が全部そろう(ブロックのチャンクを塗るため)。出した箱の StableId は切り取る前の箱の ID なので、区画の間で同じ値になる。
+        /// </summary>
+        public bool ClipToRegion{get;}
 
-        public SubdivideNode(uint id,GridLayout3D layout,SubdivisionRules rules,int maxDivision,int extraDivisions,int maxBoxes=200_000):base(id){
+        public SubdivideNode(uint id,GridLayout3D layout,SubdivisionRules rules,int maxDivision,int extraDivisions,int maxBoxes=200_000,bool clipToRegion=false):base(id){
             if(layout.CellSize<=0){throw new ArgumentException("配置が作られていません。",nameof(layout));}
             if(maxDivision<0||maxDivision>40){throw new ArgumentOutOfRangeException(nameof(maxDivision));}
             if(extraDivisions<0){throw new ArgumentOutOfRangeException(nameof(extraDivisions));}
             if(maxBoxes<1){throw new ArgumentOutOfRangeException(nameof(maxBoxes));}
             Layout=layout;Rules=rules??throw new ArgumentNullException(nameof(rules));
-            MaxDivision=maxDivision;ExtraDivisions=extraDivisions;MaxBoxes=maxBoxes;
+            MaxDivision=maxDivision;ExtraDivisions=extraDivisions;MaxBoxes=maxBoxes;ClipToRegion=clipToRegion;
         }
 
         /// <summary>箱の ID。区画や部品の番号は混ぜない(どの区画から作っても、同じ箱は同じ値)。</summary>
@@ -49,7 +54,7 @@ namespace PcgWfc.Pcg{
             var job=new SubdivideJob{
                 NodeState=context.Key.NodeState(Id),Table=table,CellSize=Layout.CellSize,
                 RegionLevel=region.Level,RegionX=region.A,RegionY=region.B,RegionZ=region.C,
-                DepthLimit=Math.Min(MaxDivision,region.Level+ExtraDivisions),MaxBoxes=MaxBoxes,
+                DepthLimit=Math.Min(MaxDivision,region.Level+ExtraDivisions),MaxBoxes=MaxBoxes,Clip=ClipToRegion,
                 Origin=context.Bounds.Min,Points=buffers.Points,Failures=buffers.Failures,
             };
             if(inline){
@@ -72,6 +77,7 @@ namespace PcgWfc.Pcg{
             public long RegionX,RegionY,RegionZ;
             public int DepthLimit;
             public int MaxBoxes;
+            public bool Clip;
             public double3 Origin;
             public PointSet Points;
             public NativeReference<int> Failures;
@@ -210,17 +216,24 @@ namespace PcgWfc.Pcg{
             /// </summary>
             private bool Owns(int level,long x,long y,long z,int3 lo){
                 int shift=RegionLevel-level;
-                if(shift<=0){return true;}
+                if(shift<=0||Clip){return true;}
                 long half=1L<<(shift-1);
                 return RegionX==(x<<shift)+lo.x*half&&RegionY==(y<<shift)+lo.y*half&&RegionZ==(z<<shift)+lo.z*half;
             }
 
             /// <summary>箱を出す。lo と hi は、子の大きさを単位にした箱の中の範囲(各軸 0〜1。立方体全体なら 0 と 1)。</summary>
             private bool Emit(int level,long x,long y,long z,int role,int3 lo,int3 hi,int start){
-                if(Points.Length-start>=MaxBoxes){Failures.Value=Failures.Value+1;return false;}
                 double size=BoxSize(CellSize,level),half=size*0.5;
                 var corner=new double3(x*size,y*size,z*size);
                 double3 min=corner+(double3)lo*half,max=corner+((double3)hi+1)*half;
+                if(Clip){
+                    // 区画の範囲で切り取る。区画の外にしか無い箱は、何も出さない(失敗ではない)。
+                    double regionSize=BoxSize(CellSize,RegionLevel);
+                    var regionMin=new double3(RegionX*regionSize,RegionY*regionSize,RegionZ*regionSize);
+                    min=math.max(min,regionMin);max=math.min(max,regionMin+regionSize);
+                    if(math.any(max<=min)){return true;}
+                }
+                if(Points.Length-start>=MaxBoxes){Failures.Value=Failures.Value+1;return false;}
                 double3 center=(min+max)*0.5;
                 Points.Add(center,(float3)(center-Origin),(uint)level,BoxId(level,x,y,z));
                 int last=Points.Length-1;

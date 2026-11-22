@@ -8,7 +8,7 @@ Omni・VO・VG・描画に依存しないので、このフォルダだけを Pa
 | アセンブリ | 中身 |
 |---|---|
 | `PcgWfc.Core` | 順番に依存しない乱数(`PcgHash`)、生成の鍵(`GenerationKey`: 版と種)、区画(`RegionId`、`GridLayout2D`、3 次元の `GridLayout3D`)、点の列(`PointSet`)、置いた記録(`PcgInstance`)、場(`IScalarField` と見本) |
-| `PcgWfc.Pcg` | グラフ(`PcgGraph`)、生成器(`PcgGenerator`: 1 フレームの予算で続けられる)、一番簡単な使い方(`PcgSimple`)、部品(点を出す・場でふるう・高さに載せる・段で間引く・向きと大きさ・置く)、入れ子の分割(`SubdivideNode` と役つきの規則の表 `SubdivisionRules`)、箱の見える面(`BoxSurface`) |
+| `PcgWfc.Pcg` | ブロックのチャンク(`VoxelChunk`: 32³ のビット列、`VoxelFillJob`、貪欲法のメッシュ `GreedyMeshJob`)、グラフ(`PcgGraph`)、生成器(`PcgGenerator`: 1 フレームの予算で続けられる)、一番簡単な使い方(`PcgSimple`)、部品(点を出す・場でふるう・高さに載せる・段で間引く・向きと大きさ・置く)、入れ子の分割(`SubdivideNode` と役つきの規則の表 `SubdivisionRules`)、箱の見える面(`BoxSurface`) |
 | `PcgWfc.Preview` | 区画・点・置かない範囲を Scene に描く `PcgWfcPreview`(空の GameObject に付けるだけ) |
 | `PcgWfc.Tests` | テスト。`Tools/Invoke-OmniOpenEditorCommand.ps1 run-pcgwfc-tests` |
 
@@ -19,6 +19,10 @@ WFC は、まだ無い(設計の移行手順 4 以降)。
 |---|---|
 | `Omni.PcgWfc.VirtualObject` | 見本「虚空に浮かぶ入れ子の巨大構造物」(`VoidMegastructure`)。区画ごとに VO 1 つ、vo数ごとに割る回数を変える |
 | `Omni.PcgWfc.VirtualObject.Editor` | 見本の Scene を作り、撮影する受け口。`Tools/Invoke-PcgWfcSample.ps1 build`、`play`、`shots` |
+| `Omni.PcgWfc.Dots` | 見本「静的なブロックの塊から切り出して、DOTS で動かす」。`VoxelArena`(0.5 m のブロックのチャンク、静的な当たり判定)、`DebrisDemo`(切り出し・軌道・着地の書き戻し・負荷試験)、動くブロックの System と描画(`RenderMeshIndirect`)。Unity Physics は、静的な塊の問い合わせにだけ使う |
+| `Omni.PcgWfc.Dots.Editor` | Scene `VoidDebris.unity` を作り、撮影・計測する受け口。`Tools/Invoke-PcgWfcDebris.ps1 build`、`play`、`steps:plan:12,shot:before,cut:12,wait:1,snap:flying,stress` |
+
+設計(ブロックのチャンクと動くブロック): `Docs/refactoring-designs/20261122-1736-pcgwfc-voxel-chunks-dots-debris.md`
 
 設計: `Docs/refactoring-designs/20261121-2035-pcgwfc-void-megastructure.md`
 

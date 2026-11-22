@@ -72,6 +72,7 @@ namespace Omni.PcgWfc.VirtualObject{
         private readonly List<Region> regions=new List<Region>();
         private string failure;
         private int reportedFailures;
+        private readonly List<Bounds> suppressBounds=new List<Bounds>();
 
         /// <summary>組み立てに失敗した理由(なければ null)。</summary>
         public string Failure=>failure;
@@ -98,6 +99,35 @@ namespace Omni.PcgWfc.VirtualObject{
                     pending++;
                 }
                 return pending;
+            }
+        }
+
+        /// <summary>
+        /// 世界の座標の範囲 bounds と重なる最上位の区画を、描かない(別のもの、例えばブロックのチャンクが、その範囲を代わりに描くとき)。
+        /// 作る前に呼んでもよい(作るときに当てる)。
+        /// </summary>
+        public void SuppressRegions(Bounds bounds){
+            suppressBounds.Add(bounds);
+            ApplySuppression();
+        }
+
+        private void ApplySuppression(){
+            if(layout.CellSize<=0||suppressBounds.Count==0){return;}
+            foreach(Region region in regions){
+                if(region.Tier!=0||region.Suppressed){continue;}
+                RegionBounds box=layout.Bounds(region.Id);
+                var min=new Vector3((float)box.Min.x,(float)box.Min.y,(float)box.Min.z);
+                var max=new Vector3((float)box.Max.x,(float)box.Max.y,(float)box.Max.z);
+                var regionBox=new Bounds((min+max)*0.5f,max-min);
+                foreach(Bounds b in suppressBounds){
+                    if(!regionBox.Intersects(b)){continue;}
+                    region.Suppressed=true;
+                    if(region.Vo!=null){
+                        region.Vo.Controller?.ReleaseAll();
+                        region.Vo.enabled=false;
+                    }
+                    break;
+                }
             }
         }
 
@@ -186,6 +216,7 @@ namespace Omni.PcgWfc.VirtualObject{
                     }
                 }
             }
+            ApplySuppression();
             return true;
         }
 
@@ -331,6 +362,8 @@ namespace Omni.PcgWfc.VirtualObject{
             public RegionRepresentation[] Meshes;
             /// <summary>いちばん細かい vo数(小さな区画の集まり)。最後の層では null。</summary>
             public RegionSetRepresentation Set;
+            /// <summary>別のものが代わりに描くので、描かない(<see cref="SuppressRegions"/>)。</summary>
+            public bool Suppressed;
 
             /// <summary>vo数 k の表現が理由つきで止まっていれば、その理由。</summary>
             public string LevelFailure(int k){
