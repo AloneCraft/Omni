@@ -49,6 +49,8 @@ namespace Omni.PcgWfc.Dots{
         public long gcBytesPerFrame;
         public int landed;
         public int dropped;
+        public int droppedOutOfRange;
+        public int droppedNoSpace;
     }
 
     [Serializable]
@@ -112,6 +114,10 @@ namespace Omni.PcgWfc.Dots{
         private double lastRealTime;
         private int landedTotal;
         private int droppedTotal;
+        private int droppedOutOfRange;
+        private int droppedNoSpace;
+        [Tooltip("1 フレームに書き戻す着地の数の上限(超えた分は、次のフレームへ回す。引っかかりを防ぐ)。")]
+        [SerializeField,Min(1)] private int maxLandingsPerFrame=40000;
 
         // 負荷試験
         private DebrisStressReport stress;
@@ -135,6 +141,12 @@ namespace Omni.PcgWfc.Dots{
         public int LandedTotal=>landedTotal;
         /// <summary>着地したのに、空いた場所が見つからず、書き戻せなかったブロックの数。</summary>
         public int DroppedTotal=>droppedTotal;
+        /// <summary>書き戻せなかった理由の内訳: 立方体の外。</summary>
+        public int DroppedOutOfRange=>droppedOutOfRange;
+        /// <summary>書き戻せなかった理由の内訳: 探す範囲に空きが無かった。</summary>
+        public int DroppedNoSpace=>droppedNoSpace;
+        /// <summary>書き戻しを待っている着地の数。</summary>
+        public int PendingLandings=>moveSystem!=null?moveSystem.Landings.Count:0;
         public int LaunchCount=>launchCount;
         public bool IsStressRunning=>stressRunning;
         public DebrisStressReport StressReport=>stress;
@@ -229,29 +241,51 @@ namespace Omni.PcgWfc.Dots{
         /// <summary>着地を、静的な塊へ書き戻す。書き戻した数を返す。</summary>
         private int DrainLandings(){
             int written=0;
-            while(moveSystem.Landings.TryDequeue(out DebrisLanding landing)){
-                if(TryFindFreeCell(landing,out int3 cell)&&arena.SetBlock(cell,true)){written++;}
-                else{droppedTotal++;}
+            int processed=0;
+            while(processed<maxLandingsPerFrame&&moveSystem.Landings.TryDequeue(out DebrisLanding landing)){
+                processed++;
+                if(TryFindFreeCell(landing,out int3 cell,out DropReason reason)&&arena.SetBlock(cell,true)){written++;}
+                else{
+                    droppedTotal++;
+                    if(reason==DropReason.OutOfRange){droppedOutOfRange++;}else{droppedNoSpace++;}
+                }
             }
             return written;
         }
 
+        /// <summary>書き戻せなかった理由。</summary>
+        public enum DropReason{
+            None=0,
+            /// <summary>着地した場所が、チャンクの立方体の外だった。</summary>
+            OutOfRange=1,
+            /// <summary>探す範囲の中に、空いた場所が無かった。</summary>
+            NoSpace=2,
+        }
+
+        /// <summary>横に広げて探す最大の距離(セル)。</summary>
+        public const int MaxSearchRing=8;
+
+        public bool TryFindFreeCell(DebrisLanding landing,out int3 cell)=>TryFindFreeCell(landing,out cell,out _);
+
         /// <summary>
-        /// 当たった所の、空いたブロックの番号を探す。球の中心(面から probeRadius 離れた所)を含む場所を先に試し、
-        /// 埋まっていれば、面の法線の向きへ 1 ブロックずつ離れて探す(積み上がる)。
+        /// 当たった所の、空いたブロックの番号を探す。面の向き(法線のいちばん大きい軸)を上とし、
+        /// 球の中心(面から probeRadius 離れた所)を含む場所から、同じ高さで近い順に横へ(最大 <see cref="MaxSearchRing"/> セル)広げ、
+        /// 空いていなければ 1 段ずつ上へ(最大 5 段)、最後に斜面のため下へ(2 段)探す。下に静的なブロックがある(支えのある)場所を先に選び、
+        /// 無ければ、最初に見つかった空いた場所を使う。見つからなければ、理由を返して false。
         /// </summary>
-        public bool TryFindFreeCell(DebrisLanding landing,out int3 cell){
-            // 面の向き(法線のいちばん大きい軸)を上とする。球の中心を含む場所から始め、近い順に、横へ広げながら探す。
-            // 下に静的なブロックがある(支えがある)空いた場所を先に選び、無ければ、最初に見つかった空いた場所を使う。
+        public bool TryFindFreeCell(DebrisLanding landing,out int3 cell,out DropReason reason){
             float3 normal=landing.HitNormal;
             float3 absolute=math.abs(normal);
             int axis=absolute.x>=absolute.y&&absolute.x>=absolute.z?0:(absolute.y>=absolute.z?1:2);
             int3 up=default;up[axis]=normal[axis]>=0f?1:-1;
             int lateralA=(axis+1)%3,lateralB=(axis+2)%3;
             int3 start=arena.CellOf(landing.HitPosition);
+            reason=DropReason.None;
+            if(!arena.InRange(start)){cell=default;reason=DropReason.OutOfRange;return false;}
             bool haveFree=false;int3 firstFree=default;
-            for(int step=0;step<6;step++){
-                for(int ring=0;ring<=3;ring++){
+            for(int stepIndex=0;stepIndex<8;stepIndex++){
+                int step=stepIndex<=5?stepIndex:-(stepIndex-5);
+                for(int ring=0;ring<=MaxSearchRing;ring++){
                     for(int da=-ring;da<=ring;da++){
                         for(int db=-ring;db<=ring;db++){
                             if(math.max(math.abs(da),math.abs(db))!=ring){continue;}
@@ -265,6 +299,7 @@ namespace Omni.PcgWfc.Dots{
                 }
             }
             cell=firstFree;
+            if(!haveFree){reason=DropReason.NoSpace;}
             return haveFree;
         }
 
@@ -435,9 +470,9 @@ namespace Omni.PcgWfc.Dots{
                 ?string.Format(CultureInfo.InvariantCulture,"static={0} estimatedTotal={1:0} chunksDirty={2}",arena.TotalBlocks,arena.EstimatedTotalBlocks,arena.DirtyCount)
                 :"static=-";
             return string.Format(CultureInfo.InvariantCulture,
-                "launches={0} active={1} peakActive={2} landed={3} dropped={9} {4} frameP95={5:0.0}ms jobP95={6:0.00}ms uploadP95={7:0.00}ms stress={8}",
+                "launches={0} active={1} peakActive={2} landed={3} dropped={9}(range={10},space={11}) pending={12} {4} frameP95={5:0.0}ms jobP95={6:0.00}ms uploadP95={7:0.00}ms stress={8}",
                 launchCount,ActiveBlocks,peakActive,landedTotal,stat,Percentile(frames,0.95),Percentile(jobMs,0.95),Percentile(uploadMs,0.95),
-                stressRunning?(stressBaseline?"baseline":"stage"+stressStage):(stress!=null?"done":"-"),droppedTotal);
+                stressRunning?(stressBaseline?"baseline":"stage"+stressStage):(stress!=null?"done":"-"),droppedTotal,droppedOutOfRange,droppedNoSpace,PendingLandings);
         }
 
         // ---- 負荷試験 ----
@@ -480,7 +515,7 @@ namespace Omni.PcgWfc.Dots{
             }
             if(stressWaiting){
                 // 空になるまで待つ(最大 20 秒)。
-                if(ActiveBlocks==0||clock-stressStageStart>20f){
+                if((ActiveBlocks==0&&PendingLandings==0)||clock-stressStageStart>30f){
                     stressWaiting=false;
                     arena.RebuildDirty(int.MaxValue);
                     frames.Clear();jobMs.Clear();uploadMs.Clear();peakActive=0;framesInStage=0;stressSampling=false;
@@ -515,6 +550,8 @@ namespace Omni.PcgWfc.Dots{
             currentStage.gcBytesPerFrame=framesInStage>0?System.Math.Max(0,GC.GetTotalMemory(false)-gcStart)/framesInStage:0;
             currentStage.landed=landedTotal;
             currentStage.dropped=droppedTotal;
+            currentStage.droppedOutOfRange=droppedOutOfRange;
+            currentStage.droppedNoSpace=droppedNoSpace;
             stress.stages.Add(currentStage);
             if(currentStage.extraP50Ms<=1000.0/60.0){stress.limit60Blocks=currentStage.blocks;}
             if(currentStage.extraP50Ms<=1000.0/30.0){stress.limit30Blocks=currentStage.blocks;}

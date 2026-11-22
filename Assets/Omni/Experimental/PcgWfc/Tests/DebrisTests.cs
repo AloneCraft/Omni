@@ -290,12 +290,40 @@ namespace PcgWfc.Tests{
                 Assert.That(arena.IsSolid(second-new int3(0,1,0)),Is.True,"下に支えがある");
                 Assert.That(second.y,Is.EqualTo(first.y),"同じ高さに広がる");
                 // 周りが全部埋まっていれば、積み上がる(1 つ上へ)。
-                for(int dx=-3;dx<=3;dx++){for(int dz=-3;dz<=3;dz++){
+                int ring=DebrisDemo.MaxSearchRing;
+                for(int dx=-ring;dx<=ring;dx++){for(int dz=-ring;dz<=ring;dz++){
                     var c=first+new int3(dx,0,dz);
                     if(arena.InRange(c)&&!arena.IsSolid(c)&&arena.IsSolid(c-new int3(0,1,0))){arena.SetBlock(c,true);}
                 }}
                 Assert.That(demo.TryFindFreeCell(landing,out int3 stacked),Is.True);
                 Assert.That(stacked.y,Is.GreaterThan(first.y),"同じ高さが埋まったら、上に積み上がる");
+            }finally{UnityEngine.Object.DestroyImmediate(demoHost);}
+        }
+
+        [Test]
+        public void ALandingFindsASpotBeyondTheOldSearchRangeAndReportsWhyItFails(){
+            Assert.That(FindColumn(out int3 top),Is.True);
+            var demoHost=new GameObject("DebrisDemoHost");
+            try{
+                var demo=demoHost.AddComponent<DebrisDemo>();
+                demo.Arena=arena;
+                float topFaceY=arena.CellCenter(top).y+(float)VoxelArena.BlockSize*0.5f;
+                var landing=new DebrisLanding{HitPosition=new float3(arena.CellCenter(top).x,topFaceY+0.2f,arena.CellCenter(top).z),HitNormal=new float3(0,1,0)};
+                Assert.That(demo.TryFindFreeCell(landing,out int3 first),Is.True);
+                // 前の探す範囲(横 3 セル)の中を、支えのある場所ごと全部埋める。
+                for(int dx=-3;dx<=3;dx++){for(int dz=-3;dz<=3;dz++){
+                    var c=first+new int3(dx,0,dz);
+                    if(arena.InRange(c)&&!arena.IsSolid(c)&&arena.IsSolid(c-new int3(0,1,0))){arena.SetBlock(c,true);}
+                }}
+                Assert.That(demo.TryFindFreeCell(landing,out int3 far,out DebrisDemo.DropReason reason),Is.True,"範囲を広げたので、見つかる");
+                Assert.That(reason,Is.EqualTo(DebrisDemo.DropReason.None));
+                Assert.That(far.y,Is.EqualTo(first.y),"同じ高さに広がる");
+                Assert.That(math.max(math.abs(far.x-first.x),math.abs(far.z-first.z)),Is.GreaterThanOrEqualTo(4),"前の範囲(3 セル)の外");
+                Assert.That(arena.IsSolid(far),Is.False);
+                // 立方体の外に着地した場合は、理由が「範囲の外」になる。
+                var outside=new DebrisLanding{HitPosition=landing.HitPosition+new float3(0,1000,0),HitNormal=new float3(0,1,0)};
+                Assert.That(demo.TryFindFreeCell(outside,out _,out DebrisDemo.DropReason outsideReason),Is.False);
+                Assert.That(outsideReason,Is.EqualTo(DebrisDemo.DropReason.OutOfRange));
             }finally{UnityEngine.Object.DestroyImmediate(demoHost);}
         }
 
