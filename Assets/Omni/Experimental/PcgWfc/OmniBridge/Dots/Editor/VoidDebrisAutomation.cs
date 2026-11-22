@@ -190,6 +190,14 @@ namespace Omni.PcgWfc.Dots.Editor{
                     job.Report.AppendLine("castShadows="+demo.CastShadows);
                     job.Current=null;return;
                 }
+                if(step.StartsWith("sunbias:",StringComparison.Ordinal)){
+                    // 検証用: 太陽の影の bias を変えて、影の縞(acne)が消えるかを見る。sunbias:<bias>、法線の bias は bias の 4 倍。
+                    Light sun=UnityEngine.Object.FindFirstObjectByType<Light>();
+                    float bias=Arg(step);
+                    if(sun!=null){sun.shadowBias=bias;sun.shadowNormalBias=bias*4f;}
+                    job.Report.AppendLine(FormattableString.Invariant($"sun shadowBias={bias} normalBias={bias*4f}"));
+                    job.Current=null;return;
+                }
                 if(step.StartsWith("lod:",StringComparison.Ordinal)){
                     demo.Arena.LodEnabled=Arg(step)>0.5f;
                     int changed=demo.Arena.UpdateLevelsFromCamera();

@@ -323,7 +323,7 @@ namespace Omni.PcgWfc.Dots{
             scratchVertices.Clear();scratchNormals.Clear();scratchIndices.Clear();
             if(voxels.Counts[index]>0){
                 if(display){
-                    VoxelLod.Coarsen(scratchBits,7,voxels.WantedLevel(index));
+                    voxels.CoarsenMeshInput(new int3(cx,cy,cz),scratchBits,voxels.WantedLevel(index));
                     new MinimalMeshJob{Bits=scratchBits,BlockSize=(float)BlockSize,Vertices=scratchVertices,Normals=scratchNormals,Indices=scratchIndices}.Run();
                 }else{
                     new GreedyMeshJob{Bits=scratchBits,BlockSize=(float)BlockSize,Vertices=scratchVertices,Normals=scratchNormals,Indices=scratchIndices}.Run();

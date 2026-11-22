@@ -12,37 +12,43 @@ namespace PcgWfc.Pcg{
     public static class VoxelLod{
         public const int MaxLevel=5;
 
-        /// <summary>bits(スロット 7 つ、各 <see cref="VoxelChunk.Words"/>)の、先頭から slots 個のスロットを、レベル level で粗くする。level が 0 以下なら何もしない。</summary>
+        /// <summary>bits(スロット 7 つ、各 <see cref="VoxelChunk.Words"/>)の、先頭から slots 個のスロットを、すべてレベル level で粗くする。level が 0 以下なら何もしない。</summary>
         public static void Coarsen(NativeArray<ulong> bits,int slots,int level){
+            if(level<=0){return;}
+            for(int slot=0;slot<slots;slot++){CoarsenSlot(bits,slot,level);}
+        }
+
+        /// <summary>
+        /// スロット slot だけを、レベル level で粗くする。メッシュの入力は、本体(スロット 0)は本体のレベル、隣(スロット 1〜6)は、その隣が実際に描いているレベルで
+        /// 粗くする。そうすると、境目の細かい 1 マスごとに、「片方の面が描かれ、もう片方は描かれない」が、隙間も重なりもなく決まる。
+        /// </summary>
+        public static void CoarsenSlot(NativeArray<ulong> bits,int slot,int level){
             if(level<=0){return;}
             level=math.min(level,MaxLevel);
             int size=VoxelChunk.Size;
             int groups=size>>level;
+            int offset=slot*VoxelChunk.Words;
+            bool any=false;
+            for(int w=0;w<VoxelChunk.Words;w++){if(bits[offset+w]!=0){any=true;break;}}
+            if(!any){return;}
             var occupied=new NativeArray<byte>(groups*groups*groups,Allocator.Temp);
-            for(int slot=0;slot<slots;slot++){
-                int offset=slot*VoxelChunk.Words;
-                bool any=false;
-                for(int w=0;w<VoxelChunk.Words;w++){if(bits[offset+w]!=0){any=true;break;}}
-                if(!any){continue;}
-                for(int i=0;i<occupied.Length;i++){occupied[i]=0;}
-                for(int z=0;z<size;z++){
-                    for(int y=0;y<size;y++){
-                        for(int x=0;x<size;x++){
-                            int i=VoxelChunk.Index(x,y,z);
-                            if(((bits[offset+(i>>6)]>>(i&63))&1UL)!=0){
-                                occupied[((z>>level)*groups+(y>>level))*groups+(x>>level)]=1;
-                            }
+            for(int z=0;z<size;z++){
+                for(int y=0;y<size;y++){
+                    for(int x=0;x<size;x++){
+                        int i=VoxelChunk.Index(x,y,z);
+                        if(((bits[offset+(i>>6)]>>(i&63))&1UL)!=0){
+                            occupied[((z>>level)*groups+(y>>level))*groups+(x>>level)]=1;
                         }
                     }
                 }
-                for(int z=0;z<size;z++){
-                    for(int y=0;y<size;y++){
-                        for(int x=0;x<size;x++){
-                            int i=VoxelChunk.Index(x,y,z);
-                            ulong bit=1UL<<(i&63);
-                            if(occupied[((z>>level)*groups+(y>>level))*groups+(x>>level)]!=0){bits[offset+(i>>6)]|=bit;}
-                            else{bits[offset+(i>>6)]&=~bit;}
-                        }
+            }
+            for(int z=0;z<size;z++){
+                for(int y=0;y<size;y++){
+                    for(int x=0;x<size;x++){
+                        int i=VoxelChunk.Index(x,y,z);
+                        ulong bit=1UL<<(i&63);
+                        if(occupied[((z>>level)*groups+(y>>level))*groups+(x>>level)]!=0){bits[offset+(i>>6)]|=bit;}
+                        else{bits[offset+(i>>6)]&=~bit;}
                     }
                 }
             }

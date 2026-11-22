@@ -169,7 +169,7 @@ namespace Omni.PcgWfc.Dots{
                 int level=world.WantedLevel(chunk);
                 if(world.Counts[chunk]>0){
                     // 遠いチャンクは、大きなブロックにまとめてから、頂点がいちばん少なくなるメッシュを作る。
-                    VoxelLod.Coarsen(input,7,level);
+                    world.CoarsenMeshInput(world.ChunkCoord(chunk),input,level);
                     new MinimalMeshJob{Bits=input,BlockSize=(float)VoxelArena.BlockSize,Vertices=vertices,Normals=normals,Indices=indices}.Execute();
                 }
                 world.SetBuiltLevel(chunk,level);

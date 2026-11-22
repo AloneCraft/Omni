@@ -131,7 +131,35 @@ namespace PcgWfc.Pcg{
 
         /// <summary>いまのメッシュを作ったときのレベルを記録する。</summary>
         public void SetBuiltLevel(int chunk,int level){
-            Flags[chunk]=(byte)((Flags[chunk]&~BuiltMask)|(math.clamp(level,0,VoxelLod.MaxLevel)<<BuiltShift));
+            level=math.clamp(level,0,VoxelLod.MaxLevel);
+            int before=BuiltLevel(chunk);
+            Flags[chunk]=(byte)((Flags[chunk]&~BuiltMask)|(level<<BuiltShift));
+            if(before==level){return;}
+            // 隣のチャンクのメッシュは、このチャンクが描くレベルで、面を隠すかを決めている。レベルが変わったら、隣も作り直す。
+            int3 coord=ChunkCoord(chunk);
+            for(int s=0;s<6;s++){
+                int3 n=coord;
+                n[s>>1]+=(s&1)==0?-1:1;
+                if(!ChunkInRange(n)){continue;}
+                int index=ChunkIndex(n);
+                if(Counts[index]>0){MarkDirty(index);}
+            }
+        }
+
+        /// <summary>
+        /// メッシュの入力(<see cref="AssembleMeshInput"/> の 7 スロット)を、レベルに合わせて粗くする。本体(スロット 0)は bodyLevel、
+        /// 隣(スロット 1〜6)は、その隣が実際に描いているレベル(<see cref="BuiltLevel"/>)。無い隣は空なので、何も起きない。
+        /// </summary>
+        public void CoarsenMeshInput(int3 chunkCoord,NativeArray<ulong> input,int bodyLevel){
+            VoxelLod.CoarsenSlot(input,0,bodyLevel);
+            for(int s=0;s<6;s++){
+                int3 n=chunkCoord;
+                n[s>>1]+=(s&1)==0?-1:1;
+                if(!ChunkInRange(n)){continue;}
+                int index=ChunkIndex(n);
+                if(Counts[index]==0){continue;}
+                VoxelLod.CoarsenSlot(input,s+1,BuiltLevel(index));
+            }
         }
 
         public void ClearDirty(int chunk){
