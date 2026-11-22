@@ -1,0 +1,26 @@
+{
+    "name": "Omni.Earth2.Editor",
+    "rootNamespace": "Omni.Earth2.Editor",
+    "references": [
+        "Omni.Earth2.Runtime",
+        "Omni.Earth.Runtime",
+        "Omni.Earth.Demo",
+        "Omni.Earth.Editor",
+        "Radial.Runtime",
+        "Omni.Editor",
+        "Unity.Mathematics",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

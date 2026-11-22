@@ -1501,6 +1501,78 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            // Earth2(Docs/Plans/0.2.0/Earth2Design.md)の場面を作る・試験を回す・撮る。
+            if (command == "build-earth2-scene")
+            {
+                // Earth2.unity と材質を作り直す(Earth2SceneBuilder.Build)。保存していない Scene があれば始めない。作り終えたら前の Scene を開き直す。
+                for (int i = 0; i < SceneManager.sceneCount; i++)
+                {
+                    Scene loaded = SceneManager.GetSceneAt(i);
+                    if (loaded.isDirty)
+                    {
+                        WriteResponse(id, false, "build-earth2-scene: 保存していない Scene があるので始めません: " + loaded.path);
+                        return;
+                    }
+                }
+                string[] previousEarth2 = Enumerable.Range(0, SceneManager.sceneCount)
+                    .Select(i => SceneManager.GetSceneAt(i).path).Where(p => !string.IsNullOrEmpty(p)).ToArray();
+                System.Reflection.MethodInfo earth2Build = System.Type.GetType("Omni.Earth2.Editor.Earth2SceneBuilder, Omni.Earth2.Editor")?.GetMethod(
+                    "Build", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                if (earth2Build == null)
+                {
+                    WriteResponse(id, false, "build-earth2-scene: Earth2SceneBuilder.Build が見つかりません。");
+                    return;
+                }
+
+                string earth2Result;
+                bool earth2Ok;
+                try
+                {
+                    earth2Build.Invoke(null, null);
+                    earth2Ok = true;
+                    earth2Result = "built Assets/Omni/Demos/Earth2/Earth2.unity";
+                }
+                catch (System.Exception error)
+                {
+                    earth2Ok = false;
+                    earth2Result = (error.InnerException ?? error).ToString();
+                }
+
+                for (int i = 0; i < previousEarth2.Length; i++)
+                {
+                    EditorSceneManager.OpenScene(previousEarth2[i], i == 0 ? OpenSceneMode.Single : OpenSceneMode.Additive);
+                }
+
+                WriteResponse(id, earth2Ok, earth2Result + " (reopened " + string.Join(",", previousEarth2) + ")");
+                return;
+            }
+
+            if (command == "run-earth2-tests")
+            {
+                StartTests(id, "earth2-editmode", new[] { "Omni.Earth2.Tests" }, TestMode.EditMode);
+                return;
+            }
+
+            // capture-earth2:<出力フォルダー>|<姿勢>|<太陽>|<選択 mode=normal|tiles|gaps;size=WxH> は Earth2.unity を開いて撮る(すぐ返る。終わりは report.txt の exit= の行)。
+            const string earth2CapturePrefix = "capture-earth2:";
+            if (command.StartsWith(earth2CapturePrefix, StringComparison.Ordinal))
+            {
+                string[] earth2Args = command.Substring(earth2CapturePrefix.Length).Split('|');
+                try
+                {
+                    object earth2Report = System.Type.GetType("Omni.Earth2.Editor.Earth2Capture, Omni.Earth2.Editor").GetMethod("StartInEditor").Invoke(null, new object[] {
+                        earth2Args[0], earth2Args.Length > 1 ? earth2Args[1] : string.Empty, earth2Args.Length > 2 ? earth2Args[2] : string.Empty,
+                        earth2Args.Length > 3 ? earth2Args[3] : string.Empty });
+                    WriteResponse(id, true, "capture-earth2: " + earth2Report);
+                }
+                catch (System.Exception error)
+                {
+                    WriteResponse(id, false, (error.InnerException ?? error).ToString());
+                }
+
+                return;
+            }
+
             if (command == "build-parallax-measure-scene")
             {
                 // 視差の測定 Scene（Development/ParallaxMeasure/ParallaxMeasure.unity）を作る。開いている Scene は閉じない。

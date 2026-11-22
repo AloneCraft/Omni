@@ -1,4 +1,4 @@
-# Earth2.unity の設計(2026-11-22。未実装。地表は独立した描画で作ると決定): 2010 年のデモと同じ「宇宙から地上まで切れ目なく」を、今の Earth とは別の作りで実現する
+# Earth2.unity の設計(2026-11-22。段階 1 まで実装。地表は独立した描画で作ると決定): 2010 年のデモと同じ「宇宙から地上まで切れ目なく」を、今の Earth とは別の作りで実現する
 
 ## Context(なぜ作るか)
 - 利用者が内蔵ブラウザーで開いているのは「Infinity: The Quest of Earth - Tech Demo Video 2010」。2010 年の PC で、宇宙から惑星の地上までを切れ目なく飛んでいる。
@@ -70,7 +70,7 @@
 - `Assets/Omni/Demos/Earth2/Shaders/`: `Earth2Terrain.shader`、`Earth2Height.hlsl`(高さの式)、`Earth2Surface.hlsl`(色と光)
 - `Assets/Omni/Demos/Earth2/Editor/`: `Earth2SceneBuilder.cs`(場面・材質・ノイズ画像を作る。生成物の正本)、`Earth2Capture`(撮影。今の `EarthCapture` の流れを手本に)
 - `Assets/Omni/Development/Tests/EditMode/Earth2/`: 試験と飛行の測定
-- 自動化の命令(`OmniOpenEditorAutomation.cs`): `build-earth2-scene`、`run-earth2-tests`、`capture-earth2:`
+- 自動化の命令(`OmniOpenEditorAutomation.cs`): `build-earth2-scene`、`run-earth2-tests`、`capture-earth2:<出力>|<姿勢>|<太陽>|<mode=normal|tiles|gaps;size=WxH>`
 - 使い回す既存の物: `EarthSkyRenderer`・`EarthAtmosphere.hlsl`・`EarthClouds.hlsl`・地球の画像と GEBCO(`Assets/Omni/Demos/Shared/Earth`)、`RadialInject.hlsl`、`OmniRadialCull`(VG のアセンブリに `InternalsVisibleTo` を 1 行足す)、`RadialCamera`、`EarthOrbitCamera`
 
 ### 7. VG の枠組みとの関係(速さへの影響。2026-11-22 にコードと実測から整理)
@@ -103,6 +103,17 @@
 5. **カメラ**: 決まった飛行と自由飛行。
 6. **測定と調整**: 飛行の測定で 1 フレームの内訳を見て、細かさ(段の数・重ねる波の数)を目標に合わせる。Player のビルドでも測る。
 7. **文書**: 設計書(`Docs/Plans/0.2.0/Earth2Design.md`)と検証の手順(`Docs/Verification.md`)。
+
+## 実装の状態(段階ごとの結果)
+### 段階 1 骨組み(2026-11-22 済み)
+- 場面: `build-earth2-scene` が `Assets/Omni/Demos/Earth2/Earth2.unity` と材質を作る。天体は原点・回転なし。地表は `Earth2Surface`、大気と雲は今の `EarthSkyRenderer`、カメラは今の `EarthOrbitCamera`。
+- 中身の分け方(入れ方 A。B へ移しやすい形): 選択 `Earth2Quadtree.Select`(値だけの静的関数)・一覧づくり `Earth2Quadtree.WriteInstance`・用意 `Earth2TerrainDraw.TryPrepare`・描画 `Earth2TerrainDraw.Draw`。描く段 `Earth2TerrainPass` はこれらを呼ぶだけ。奥行きの段で作った一覧を、同じカメラの色の段で使い回す。
+- 物体空間は「目が原点・天体の局所の軸」(Radial の値は目の位置に天体の基底で置いた姿勢 1 つ)。区画の中心の目からの差は倍精度で引いてから float にし、区画の中の点は中心からの小さな差で球面の位置を作る(`Earth2Height.hlsl`)。float の誤差は試験で地上の近く 約 0.008 mm、遠く 距離の 約 1.2e-7 倍。
+- 寄せ方: 奇数の頂点を、隣の 2 頂点を結ぶ直線の中点へ寄せる(両方奇数なら三角形の対角線の中点)。片側の頂点へつぶす方式は、立方体の面の境で向きが逆になり、寄せの途中にすき間が出るので採らない。分ける倍率 k に対し、寄せ始め (k + 1.5 + 0.05k) × 区画の目安の大きさ、寄せ終わり 1.9k ×(段 0 は寄せない)。境目で「細かい側は寄せ終わり・粗い側はまだ寄せない」ことと、隣の段の差が 1 までのことを、8 つの目の位置で全部の境目について試験で確かめた。
+- 縁の「すそ」: 隣の区画は境目の頂点をそれぞれ自分の中心から float で求めるので丸めの分ずれ、段の境目では細かい側の頂点が粗い側の辺の途中に乗る。これで 2560×1440 の 1 画面に 1〜7 画素の穴が開いた(宇宙・高度 400 km では 0)。縁に 1 マスの半分の深さのすそを付け、宇宙・400 km・40 km・5 km・300 m・2 m の 6 つで穴が 0 画素になった(`capture-earth2:...|||mode=gaps`)。
+- URP は AfterRenderingPrePasses の前に奥行きの画像を写し終えるので、奥行きの段で地表を描いた後に写し直す(`CopyDepthPass`。VG と同じ)。
+- 実測(Editor、1280×720 の撮影、分ける倍率 3、段の上限 20): 区画の数 宇宙 42・400 km 234・40 km 456・5 km 663・300 m 945・2 m 1,243。選んで送る時間 0.05〜2.2 ms。1 フレームの時間は未測定(段階 6)。地上 2 m で区画が 1,243(1 区画 8,192 三角形)は見込み(150〜400)より多い。段階 6 で、分ける倍率と GPU の時間を測って決める。
+- 今の Earth との見比べ: 同じ姿勢(宇宙 20,000 km)で撮ろうとしたが、今の Earth が 180 秒で地表を描き終わらず(drawn=0)比べられなかった。Earth2 の宇宙の画像は、地球の画像・雲・大気が描けている。
 
 ## 目標と、見込み(見込みは測って確かめる)
 - 目標: 2560×1440 で、宇宙から地上まで 60 fps(1 フレーム 16.6 ms 以下)。読み込み待ちが無いので、どれだけ速く降りても地形が遅れて出てこない。

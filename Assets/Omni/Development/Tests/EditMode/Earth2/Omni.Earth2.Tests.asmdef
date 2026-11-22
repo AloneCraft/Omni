@@ -1,0 +1,28 @@
+{
+    "name": "Omni.Earth2.Tests",
+    "rootNamespace": "Omni.Earth2.Tests",
+    "references": [
+        "Omni.Earth2.Runtime",
+        "Omni.Earth2.Editor",
+        "Omni.Earth.Runtime",
+        "Radial.Runtime",
+        "Unity.Mathematics",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

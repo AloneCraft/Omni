@@ -1,0 +1,296 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using Omni.Earth.Demo;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering.Universal;
+
+namespace Omni.Earth2.Editor{
+    /// <summary>
+    /// Earth2.unity を Edit Mode で開き、決めた姿勢ごとにカメラの画像を撮る(Tools/Invoke-OmniOpenEditorCommand.ps1 の capture-earth2)。今の EarthCapture の流れを手本にした。
+    /// 引数: 出力フォルダー | 姿勢 "名前=緯度,経度,高度km,向き,俯角;..." | 太陽 "緯度,経度"(省くと場面のまま) | 選択 "mode=normal|tiles|gaps;size=1280x720"。
+    /// mode=tiles は区画の色分け、mode=gaps は地表を真っ白・背景を黒・空と後処理を止めて描き、球に当たるはずの画素のうち黒い画素(すき間)を数える。
+    /// 結果: &lt;フォルダー&gt;/&lt;名前&gt;.png と report.txt(最後の行が exit=0 なら全部撮れた、1 は失敗)。終わったら前に開いていた場面を開き直す。
+    /// </summary>
+    public static class Earth2Capture{
+        private struct Pose{public string Name;public double Latitude,Longitude,AltitudeMeters,Heading,Pitch;}
+
+        private const double MinimumPoseSeconds=2.5,StartTimeoutSeconds=60;
+        private const int MinimumTicks=12;
+        private const string ActiveKey="Earth2Capture.Active",OutputKey="Earth2Capture.Output",PosesKey="Earth2Capture.Poses",SunKey="Earth2Capture.Sun",
+            OptionsKey="Earth2Capture.Options",IndexKey="Earth2Capture.Index",ReopenKey="Earth2Capture.Reopen";
+
+        private static readonly List<Pose> poses=new List<Pose>();
+        private static readonly StringBuilder report=new StringBuilder();
+        private static string output,mode="normal";
+        private static int width=1280,height=720,index,ticks;
+        private static double poseStart,runStart;
+        private static bool started,needNext;
+        private static Earth2Surface surface;
+        private static EarthOrbitCamera orbit;
+        private static Camera camera;
+        private static RenderTexture target;
+        private static int failures;
+
+        /// <summary>開いている Editor で撮り始める。保存していない場面があるとき・Play 中・前の撮影が終わっていないときは始めない。</summary>
+        public static string StartInEditor(string outputFolder,string posesText,string sunText,string optionsText){
+            if(SessionState.GetBool(ActiveKey,false)){throw new InvalidOperationException("前の撮影が終わっていません。");}
+            if(EditorApplication.isPlayingOrWillChangePlaymode){throw new InvalidOperationException("Play 中は始めません。");}
+            if(string.IsNullOrEmpty(outputFolder)){throw new ArgumentException("出力フォルダーがありません。");}
+            var previous=new List<string>();
+            for(int i=0;i<UnityEngine.SceneManagement.SceneManager.sceneCount;i++){
+                var scene=UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
+                if(scene.isDirty){throw new InvalidOperationException("保存していない場面があるので始めません: "+scene.path);}
+                if(!string.IsNullOrEmpty(scene.path)){previous.Add(scene.path);}
+            }
+            Directory.CreateDirectory(outputFolder);
+            if(File.Exists(Path.Combine(outputFolder,"report.txt"))){File.Delete(Path.Combine(outputFolder,"report.txt"));}
+            SessionState.SetString(OutputKey,outputFolder);
+            SessionState.SetString(PosesKey,posesText??"");
+            SessionState.SetString(SunKey,sunText??"");
+            SessionState.SetString(OptionsKey,optionsText??"");
+            SessionState.SetInt(IndexKey,-1);
+            SessionState.SetString(ReopenKey,string.Join("|",previous));
+            SessionState.SetBool(ActiveKey,true);
+            Resume();
+            return "started "+outputFolder+" (reopen after: "+string.Join(",",previous)+")";
+        }
+
+        // スクリプトの読み直しで static の状態は消えるので、依頼は SessionState に置き、読み直しの後に続ける。
+        [InitializeOnLoadMethod]
+        private static void Resume(){
+            if(!SessionState.GetBool(ActiveKey,false)){return;}
+            try{
+                output=SessionState.GetString(OutputKey,"");
+                ParseOptions(SessionState.GetString(OptionsKey,""));
+                ParsePoses(SessionState.GetString(PosesKey,""));
+                index=Math.Max(-1,SessionState.GetInt(IndexKey,-1)-1);
+                needNext=true;started=false;surface=null;orbit=null;camera=null;target=null;failures=0;
+                runStart=EditorApplication.timeSinceStartup;
+                EditorApplication.update-=Tick;
+                EditorApplication.update+=Tick;
+            }catch(Exception error){
+                Debug.LogException(error);
+                report.Append("ERROR ").Append(error.Message).Append('\n');
+                Finish(1);
+            }
+        }
+
+        private static void ParseOptions(string text){
+            mode="normal";width=1280;height=720;
+            if(string.IsNullOrWhiteSpace(text)){return;}
+            foreach(string item in text.Split(';')){
+                string[] pair=item.Split('=');
+                if(pair.Length!=2){continue;}
+                string key=pair[0].Trim(),value=pair[1].Trim();
+                if(key=="mode"){
+                    if(value!="normal"&&value!="tiles"&&value!="gaps"){throw new ArgumentException("mode は normal / tiles / gaps です: "+value);}
+                    mode=value;
+                }else if(key=="size"){
+                    string[] parts=value.Split('x');
+                    if(parts.Length!=2||!int.TryParse(parts[0],out width)||!int.TryParse(parts[1],out height)){throw new ArgumentException("size は 1280x720 の形です: "+value);}
+                }else{throw new ArgumentException("知らない選択: "+key);}
+            }
+        }
+
+        private static void ParsePoses(string text){
+            poses.Clear();
+            if(string.IsNullOrWhiteSpace(text)){
+                text="space=20,0,20000,0,-90;orbit=30,-90,400,0,-20;high=46.4,9.9,40,200,-15;mid=46.4,9.9,5,200,-10;low=46.4,9.9,0.3,200,-8;ground=46.4,9.9,0.002,200,-5";
+            }
+            foreach(string item in text.Split(';')){
+                if(string.IsNullOrWhiteSpace(item)){continue;}
+                string[] pair=item.Split('=');
+                if(pair.Length!=2){throw new ArgumentException("姿勢は 名前=緯度,経度,高度km,向き,俯角 の形です: "+item);}
+                double[] v=Numbers(pair[1],5);
+                poses.Add(new Pose{Name=pair[0].Trim(),Latitude=v[0],Longitude=v[1],AltitudeMeters=v[2]*1000.0,Heading=v[3],Pitch=v[4]});
+            }
+        }
+
+        private static double[] Numbers(string text,int count){
+            string[] parts=text.Split(',');
+            if(parts.Length!=count){throw new ArgumentException(count+" 個の数が要ります: "+text);}
+            var values=new double[count];
+            for(int i=0;i<count;i++){
+                if(!double.TryParse(parts[i],NumberStyles.Float,CultureInfo.InvariantCulture,out values[i])){throw new ArgumentException("数値として読めません: "+parts[i]);}
+            }
+            return values;
+        }
+
+        private static void Begin(){
+            if(EditorSceneManager.GetActiveScene().path!=Earth2SceneBuilder.ScenePath){EditorSceneManager.OpenScene(Earth2SceneBuilder.ScenePath,OpenSceneMode.Single);}
+            surface=UnityEngine.Object.FindAnyObjectByType<Earth2Surface>();
+            orbit=UnityEngine.Object.FindAnyObjectByType<EarthOrbitCamera>();
+            if(surface==null||orbit==null||!orbit.TryGetComponent(out camera)){throw new InvalidOperationException("Earth2.unity に地表かカメラの部品がありません。build-earth2-scene を実行してください。");}
+            string sun=SessionState.GetString(SunKey,"");
+            if(!string.IsNullOrEmpty(sun)){
+                double[] v=Numbers(sun,2);
+                Light light=RenderSettings.sun;
+                if(light==null){throw new InvalidOperationException("太陽の Light がありません。");}
+                Omni.Earth.Editor.EarthSceneBuilder.SetSunDirection(light,v[0],v[1]);
+            }
+            if(mode=="gaps"){
+                // すき間を数える描き方: 地表は真っ白、背景は黒。空・雲・自動露出・後処理・画面のぼかしは止める(すき間の黒い画素を埋めたり明るさを変えたりしないように)。
+                surface.DebugView=Earth2DebugView.Solid;
+                var sky=surface.GetComponent<Omni.Earth.EarthSkyRenderer>();
+                if(sky!=null){sky.enabled=false;}
+                camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=Color.black;
+                var data=camera.GetUniversalAdditionalCameraData();
+                data.renderPostProcessing=false;data.antialiasing=AntialiasingMode.None;
+            }else if(mode=="tiles"){
+                surface.DebugView=Earth2DebugView.Tiles;
+            }else{
+                surface.DebugView=Earth2DebugView.None;
+            }
+            report.Append("mode=").Append(mode).Append(" size=").Append(width).Append('x').Append(height)
+                .Append(" split=").Append(F(surface.SplitDistance)).Append(" maxLevel=").Append(surface.MaxLevel).Append('\n');
+            Flush();
+            started=true;
+        }
+
+        private static void Tick(){
+            try{
+                if(EditorApplication.isCompiling||EditorApplication.isUpdating){return;}
+                double now=EditorApplication.timeSinceStartup;
+                if(!started){
+                    if(now-runStart>StartTimeoutSeconds){throw new TimeoutException("始められません。");}
+                    Begin();return;
+                }
+                if(target==null){target=new RenderTexture(width,height,24,RenderTextureFormat.ARGBHalf){name="Earth2Capture"};}
+                if(needNext){needNext=false;Next(now);return;}
+                EditorApplication.QueuePlayerLoopUpdate();
+                Render();
+                ticks++;
+                if(ticks<MinimumTicks||now-poseStart<MinimumPoseSeconds){return;}
+                Pose pose=poses[index];
+                Render();
+                Earth2SelectionStats stats=surface.LastStats;
+                string gapState=mode=="gaps"?CountGaps(pose):null;
+                Save(pose.Name);
+                var sky=surface.GetComponent<Omni.Earth.EarthSkyRenderer>();
+                report.Append(pose.Name)
+                    .Append(" latitude=").Append(F(pose.Latitude)).Append(" longitude=").Append(F(pose.Longitude)).Append(" altitudeKm=").Append(F(pose.AltitudeMeters/1000.0))
+                    .Append(" heading=").Append(F(pose.Heading)).Append(" pitch=").Append(F(pose.Pitch))
+                    .Append(" tiles=").Append(stats.Selected).Append(" deepest=").Append(stats.DeepestLevel).Append(" visited=").Append(stats.Visited)
+                    .Append(" frustumCulled=").Append(stats.FrustumCulled).Append(" horizonCulled=").Append(stats.HorizonCulled).Append(" overflow=").Append(stats.Overflow)
+                    .Append(" prepareMs=").Append(F(surface.LastPrepareMilliseconds)).Append(" failure=").Append(surface.LastFailure??"-")
+                    .Append(" sky=").Append(sky==null?"none":!sky.enabled?"off":sky.Status??"ok")
+                    .Append(gapState!=null?" "+gapState:"").Append('\n');
+                Flush();
+                Next(now);
+            }catch(Exception error){
+                Debug.LogException(error);
+                report.Append("ERROR ").Append(error.Message).Append('\n');
+                Finish(1);
+            }
+        }
+
+        private static void Next(double now){
+            index++;
+            SessionState.SetInt(IndexKey,index+1);
+            if(index>=poses.Count){Finish(failures>0?1:0);return;}
+            Pose pose=poses[index];
+            orbit.SetPose(pose.Latitude,pose.Longitude,pose.AltitudeMeters,pose.Heading,pose.Pitch);
+            ticks=0;poseStart=now;
+        }
+
+        /// <summary>
+        /// 球に当たるはずの画素のうち、白くない画素(すき間)を数える。画素ごとに目からの向きで球(高さ 0)との交わりを解く。
+        /// 球の縁のごく近く(粗い区画の平らな三角形が球の内側へ入る分 = 高度 ÷ 倍率² と 1 m の大きいほう)は数えない。
+        /// Game View(目が Radial の中心)では Radial は距離だけを写し向きを変えないので、この判定がそのまま使える。
+        /// </summary>
+        private static string CountGaps(Pose pose){
+            var image=new Texture2D(width,height,TextureFormat.RGBAHalf,false,true);
+            RenderTexture previous=RenderTexture.active;
+            Color[] pixels;
+            try{RenderTexture.active=target;image.ReadPixels(new Rect(0,0,width,height),0,0);image.Apply();pixels=image.GetPixels();}
+            finally{RenderTexture.active=previous;UnityEngine.Object.DestroyImmediate(image);}
+            double radius=surface.Radius;
+            EarthOrbitCamera.ViewVectors(orbit.LatitudeDegrees,orbit.LongitudeDegrees,orbit.HeadingDegrees,orbit.PitchDegrees,out EarthOrbitCamera.Vector3d outward,out _,out _);
+            double eyeRadius=radius+orbit.HeightAboveSeaMeters;
+            double ex=outward.X*eyeRadius,ey=outward.Y*eyeRadius,ez=outward.Z*eyeRadius;
+            double split=surface.SplitDistance;
+            double margin=Math.Max(1.0,orbit.HeightAboveSeaMeters/(split*split));
+            double inner=radius-margin;
+            Quaternion rotation=camera.transform.rotation;
+            double tanY=Math.Tan(camera.fieldOfView*0.5*Math.PI/180.0),tanX=tanY*width/height;
+            int expected=0,gaps=0,white=0;
+            var gapSamples=new StringBuilder();
+            for(int y=0;y<height;y++){
+                for(int x=0;x<width;x++){
+                    Color c=pixels[y*width+x];
+                    bool lit=c.r>0.5f&&c.g>0.5f&&c.b>0.5f;
+                    if(lit){white++;}
+                    Vector3 local=new Vector3((float)(((x+0.5)/width*2-1)*tanX),(float)(((y+0.5)/height*2-1)*tanY),1f);
+                    Vector3 d=(rotation*local).normalized;
+                    double along=ex*d.x+ey*d.y+ez*d.z;
+                    if(along>=0){continue;}
+                    double cx=ex-along*d.x,cy=ey-along*d.y,cz=ez-along*d.z;
+                    double closest=Math.Sqrt(cx*cx+cy*cy+cz*cz);
+                    if(closest>=inner){continue;}
+                    expected++;
+                    if(!lit){
+                        gaps++;
+                        if(gaps<=8){gapSamples.Append(gapSamples.Length>0?",":"").Append(x).Append(':').Append(y);}
+                    }
+                }
+            }
+            if(expected==0||white==0){failures++;}
+            if(gaps>0){failures++;}
+            return "gaps="+gaps+" expected="+expected+" white="+white+" marginM="+F(margin)+(gaps>0?" gapPixels="+gapSamples:"");
+        }
+
+        private static void Render(){
+            RenderTexture previous=camera.targetTexture;
+            try{camera.targetTexture=target;camera.Render();}
+            finally{camera.targetTexture=previous;}
+        }
+
+        private static void Save(string name){
+            var image=new Texture2D(width,height,TextureFormat.RGB24,false);
+            var ldr=RenderTexture.GetTemporary(width,height,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+            RenderTexture previous=RenderTexture.active;
+            try{
+                Graphics.Blit(target,ldr);
+                RenderTexture.active=ldr;image.ReadPixels(new Rect(0,0,width,height),0,0);image.Apply();
+                File.WriteAllBytes(Path.Combine(output,name+".png"),image.EncodeToPNG());
+            }finally{
+                RenderTexture.active=previous;RenderTexture.ReleaseTemporary(ldr);UnityEngine.Object.DestroyImmediate(image);
+            }
+        }
+
+        private static void Flush(){
+            if(report.Length==0||string.IsNullOrEmpty(output)){return;}
+            Directory.CreateDirectory(output);
+            File.AppendAllText(Path.Combine(output,"report.txt"),report.ToString(),new UTF8Encoding(false));
+            report.Clear();
+        }
+
+        private static void Finish(int code){
+            EditorApplication.update-=Tick;
+            SessionState.SetBool(ActiveKey,false);
+            try{
+                report.Append("exit=").Append(code).Append('\n');
+                Flush();
+                if(target!=null){target.Release();UnityEngine.Object.DestroyImmediate(target);target=null;}
+            }finally{
+                Reopen();
+            }
+        }
+
+        // 前に開いていた場面を開き直す(撮るために変えた値は保存しないので捨てられる)。
+        private static void Reopen(){
+            string text=SessionState.GetString(ReopenKey,"");
+            SessionState.SetString(ReopenKey,"");
+            if(string.IsNullOrEmpty(text)){return;}
+            string[] paths=text.Split('|');
+            for(int i=0;i<paths.Length;i++){EditorSceneManager.OpenScene(paths[i],i==0?OpenSceneMode.Single:OpenSceneMode.Additive);}
+        }
+
+        private static string F(double value)=>value.ToString("0.###",CultureInfo.InvariantCulture);
+    }
+}
