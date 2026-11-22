@@ -113,11 +113,11 @@
 | 1 骨組み | 場面を作る命令、高さ 0 の球を区画の選択 + インスタンス描画 + Radial で描く、すき間が無い、宇宙の画像を今の Earth と見比べる | 合格 | `build-earth2-scene`。`Earth2QuadtreeTests`(覆う・段の差 1 まで・境目の寄せ方、倍率 2 と 3)。すき間 0 画素(`TestResults/Earth2/s6-gaps/report.txt`、6 つの高さ)。見比べ `TestResults/Earth2/s1-earth-compare-play/space.png` と `s1-earth2-compare/space.png` |
 | 2 精度 | 地上 2 m で震えない・ずれない(倍精度との差の試験)、Game View と Scene View | 合格 | `Earth2QuadtreeTests.FloatVertexPositionsMatchDoublePrecision`(近く 約 0.008 mm)。6 つの高さの Game View と Scene View `TestResults/Earth2/final-views/`(全部 `sceneview=saved`、失敗なし) |
 | 3 高さ | GEBCO + 細部、CPU の写しと GPU の答えが合う、カメラが地面に沿う | 合格 | `Earth2HeightTests`(GPU と CPU の差 0.5 m 以内、区画の高さの範囲、実在の地形)。撮影の `groundM` と基準の高さが一致(`final-views/report.txt`) |
-| 4 色と光・海 | 遠くの画像から近くの岩・草・雪へ、海、夜の街の光 | 合格(見た目の調整は続く) | `final-views/` の 6 枚(宇宙〜地上)。海と夜の光は `TestResults/Earth2/s1-normal/orbit.png` |
+| 4 色と光・海 | 遠くの画像から近くの岩・草・雪へ、海、夜の街の光 | 合格(見た目の調整は続く) | `Earth2TerrainShaderTests`(シェーダーがエラー無しでコンパイルでき、3 つの段がある・材質が地球の画像を持つ)。`final-views/` の 6 枚(宇宙〜地上)。海と夜の光は `TestResults/Earth2/s1-normal/orbit.png` |
 | 5 カメラ | 決まった飛行と自由飛行 | 合格 | `Earth2Flight`・`Earth2FlightPath`・`Earth2FreeFlight`。飛行の測定で道筋を最後まで飛んだ(`Earth2FlightMeasurement`、Player の `Earth2FlightRecorder`) |
 | 6 測定と調整 | 区間ごとの 1 フレーム、2560×1440 で宇宙から地上まで 60 fps、Editor と Player | 合格 | Player `TestResults/Earth2Flight/player-20261122-150502.txt`(全区間で平均・95% の値とも 16.6 ms 以下)。Editor `TestResults/Earth2Flight/20261122-*.txt` |
 | 7 文書 | 設計書と検証の手順 | 合格 | この節と `Docs/Verification.md` の「Earth2 の検証」 |
-| 検証 | `run-earth2-tests`、`run-earth-tests`、ログのエラーと警告 | 合格 | `run-earth2-tests` 19 件合格・1 件飛ばし(飛行の測定。印のファイルがある時だけ。`TestResults/Earth2/final-earth2-tests.xml`)。`run-earth-tests` 88 件全部合格(`TestResults/Earth2/final-earth-tests.xml`。今の Earth を壊していない)。ログに Earth2 によるエラー・警告なし |
+| 検証 | `run-earth2-tests`、`run-earth-tests`、ログのエラーと警告 | 合格 | `run-earth2-tests` 21 件合格・1 件飛ばし(飛行の測定。印のファイルがある時だけ。`TestResults/Earth2/final-earth2-tests.xml`)。`run-earth-tests` 88 件全部合格(`TestResults/Earth2/final-earth-tests.xml`。今の Earth を壊していない)。ログに Earth2 によるエラー・警告なし |
 
 ### 段階 1 骨組み(2026-11-22 済み)
 - 場面: `build-earth2-scene` が `Assets/Omni/Demos/Earth2/Earth2.unity` と材質を作る。天体は原点・回転なし。地表は `Earth2Surface`、大気と雲は今の `EarthSkyRenderer`、カメラは今の `EarthOrbitCamera`。
