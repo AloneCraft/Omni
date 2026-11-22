@@ -1,0 +1,24 @@
+{
+    "name": "Omni.PcgWfc.VirtualObject.Editor",
+    "rootNamespace": "Omni.PcgWfc.VirtualObject.Editor",
+    "references": [
+        "Omni.PcgWfc.VirtualObject",
+        "Omni.VirtualObject.Runtime",
+        "OmniVerification.Runtime",
+        "Radial.Runtime",
+        "PcgWfc.Core",
+        "PcgWfc.Pcg",
+        "Unity.Mathematics"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

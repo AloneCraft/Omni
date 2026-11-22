@@ -4,15 +4,23 @@
 Omni・VO・VG・描画に依存しないので、このフォルダだけを Package にすれば、別のプロジェクトで使える。
 設計: `Docs/refactoring-designs/20261121-1630-pcgwfc.md`
 
-## いまあるもの(2026-11-21)
+## いまあるもの(2026-11-22)
 | アセンブリ | 中身 |
 |---|---|
-| `PcgWfc.Core` | 順番に依存しない乱数(`PcgHash`)、生成の鍵(`GenerationKey`: 版と種)、区画(`RegionId`、`GridLayout2D`)、点の列(`PointSet`)、置いた記録(`PcgInstance`)、場(`IScalarField` と見本) |
-| `PcgWfc.Pcg` | グラフ(`PcgGraph`)、生成器(`PcgGenerator`: 1 フレームの予算で続けられる)、一番簡単な使い方(`PcgSimple`)、部品(点を出す・場でふるう・高さに載せる・段で間引く・向きと大きさ・置く) |
+| `PcgWfc.Core` | 順番に依存しない乱数(`PcgHash`)、生成の鍵(`GenerationKey`: 版と種)、区画(`RegionId`、`GridLayout2D`、3 次元の `GridLayout3D`)、点の列(`PointSet`)、置いた記録(`PcgInstance`)、場(`IScalarField` と見本) |
+| `PcgWfc.Pcg` | グラフ(`PcgGraph`)、生成器(`PcgGenerator`: 1 フレームの予算で続けられる)、一番簡単な使い方(`PcgSimple`)、部品(点を出す・場でふるう・高さに載せる・段で間引く・向きと大きさ・置く)、入れ子の分割(`SubdivideNode` と役つきの規則の表 `SubdivisionRules`)、箱の見える面(`BoxSurface`) |
 | `PcgWfc.Preview` | 区画・点・置かない範囲を Scene に描く `PcgWfcPreview`(空の GameObject に付けるだけ) |
 | `PcgWfc.Tests` | テスト。`Tools/Invoke-OmniOpenEditorCommand.ps1 run-pcgwfc-tests` |
 
-WFC と、Omni とつなぐ橋は、まだ無い(設計の移行手順 3 以降)。
+WFC は、まだ無い(設計の移行手順 4 以降)。
+
+## Omni とつなぐ橋(`OmniBridge/`、製品の外)
+| アセンブリ | 中身 |
+|---|---|
+| `Omni.PcgWfc.VirtualObject` | 見本「虚空に浮かぶ入れ子の巨大構造物」(`VoidMegastructure`)。区画ごとに VO 1 つ、vo数ごとに割る回数を変える |
+| `Omni.PcgWfc.VirtualObject.Editor` | 見本の Scene を作り、撮影する受け口。`Tools/Invoke-PcgWfcSample.ps1 build`、`play`、`shots` |
+
+設計: `Docs/refactoring-designs/20261121-2035-pcgwfc-void-megastructure.md`
 
 ## 一番簡単な使い方
 ```csharp
@@ -28,4 +36,5 @@ PcgInstance[] trees=PcgSimple.Generate(graph,min:new double3(0,0,0),max:new doub
 - 同じ版と種なら、区画を作る順番・実行の仕方によらず同じ結果。算法を直して結果が変わるときは、使う側が版を上げる。
 - 置く・置かない・選ぶ、の判断は整数で行う。場の値は整数に丸めてから比べる。
 - 場が有限でない値を返したら、生成は失敗(`PcgStatus.Failed`)になる。黙って別の結果を出さない。
+- 入れ子の分割の箱は、箱の役・分割数・番号と鍵だけで決まる(隣を見ない)。続いてほしい形(柱、床)は、候補を選ぶ軸(`SubdivisionKey`)で続ける。
 - 型引数で場を受け取る部品を Burst で動かすには、`[assembly: RegisterGenericJobType(typeof(FieldFilterNode<自分の場>.FilterJob))]` を書く。

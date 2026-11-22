@@ -1,0 +1,22 @@
+{
+    "name": "Omni.PcgWfc.VirtualObject",
+    "rootNamespace": "Omni.PcgWfc.VirtualObject",
+    "references": [
+        "PcgWfc.Core",
+        "PcgWfc.Pcg",
+        "Omni.VirtualObject.Runtime",
+        "Radial.Runtime",
+        "Unity.Mathematics",
+        "Unity.Collections",
+        "Unity.Burst"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
