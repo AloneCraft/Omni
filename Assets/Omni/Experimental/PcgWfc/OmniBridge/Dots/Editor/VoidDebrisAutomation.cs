@@ -190,6 +190,18 @@ namespace Omni.PcgWfc.Dots.Editor{
                     job.Report.AppendLine("castShadows="+demo.CastShadows);
                     job.Current=null;return;
                 }
+                if(step.StartsWith("lod:",StringComparison.Ordinal)){
+                    demo.Arena.LodEnabled=Arg(step)>0.5f;
+                    int changed=demo.Arena.UpdateLevelsFromCamera();
+                    job.Report.AppendLine("lodEnabled="+demo.Arena.LodEnabled+" levelsChanged="+changed);
+                    job.Current=null;return;
+                }
+                if(step=="vertices"){
+                    VoxelArena a=demo.Arena;
+                    int[] levels=a.LevelCounts();
+                    job.Report.AppendLine(FormattableString.Invariant($"vertices: current={a.TotalVertexCount} greedyLevel0={a.GreedyVertexCount()} dirty={a.DirtyCount} chunks={a.ChunkTotal} levels=[{string.Join(",",levels)}]"));
+                    job.Current=null;return;
+                }
                 if(step.StartsWith("radialpass:",StringComparison.Ordinal)){
                     demo.SetRadialPass(Arg(step)>0.5f);
                     job.Report.AppendLine("radialPass="+demo.RadialPass);

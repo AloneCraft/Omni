@@ -78,7 +78,7 @@ namespace PcgWfc.Tests{
         }
 
         [Test]
-        public void TheMeshSystemMakesTheSameMeshAsTheGreedyJobAndClearsTheDirtyMarks(){
+        public void TheMeshSystemMakesTheSameMeshAsTheMinimalJobAndClearsTheDirtyMarks(){
             VoxelWorld voxels=MakeFloor();
             using var world=new World("VoxelSystemTestWorldMesh",WorldFlags.Game);
             try{
@@ -91,7 +91,7 @@ namespace PcgWfc.Tests{
                 var indices=new NativeList<int>(Allocator.TempJob);
                 try{
                     voxels.AssembleMeshInput(int3.zero,input);
-                    new GreedyMeshJob{Bits=input,BlockSize=0.5f,Vertices=vertices,Normals=normals,Indices=indices}.Run();
+                    new MinimalMeshJob{Bits=input,BlockSize=0.5f,Vertices=vertices,Normals=normals,Indices=indices}.Run();
                     sim.Update();
                     VoxelMeshOutput output=sim.MeshOutput;
                     Assert.That(output.Items.Length,Is.EqualTo(1));

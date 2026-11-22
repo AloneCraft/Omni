@@ -166,9 +166,13 @@ namespace Omni.PcgWfc.Dots{
                 if(!world.IsDirty(chunk)){continue;}
                 world.AssembleMeshInput(world.ChunkCoord(chunk),input);
                 vertices.Clear();normals.Clear();indices.Clear();
+                int level=world.WantedLevel(chunk);
                 if(world.Counts[chunk]>0){
-                    new GreedyMeshJob{Bits=input,BlockSize=(float)VoxelArena.BlockSize,Vertices=vertices,Normals=normals,Indices=indices}.Execute();
+                    // 遠いチャンクは、大きなブロックにまとめてから、頂点がいちばん少なくなるメッシュを作る。
+                    VoxelLod.Coarsen(input,7,level);
+                    new MinimalMeshJob{Bits=input,BlockSize=(float)VoxelArena.BlockSize,Vertices=vertices,Normals=normals,Indices=indices}.Execute();
                 }
+                world.SetBuiltLevel(chunk,level);
                 output.Items.Add(new VoxelMeshItem{
                     Chunk=chunk,VertexStart=output.Vertices.Length,VertexCount=vertices.Length,IndexStart=output.Indices.Length,IndexCount=indices.Length,
                 });

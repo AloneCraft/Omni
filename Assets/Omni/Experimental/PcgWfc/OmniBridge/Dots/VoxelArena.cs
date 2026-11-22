@@ -48,6 +48,14 @@ namespace Omni.PcgWfc.Dots{
         [Header("見た目")]
         [SerializeField] private Material material;
         [SerializeField,Min(1)] private int meshesPerFrame=8;
+        [Header("距離ごとの大きさ(LOD)")]
+        [Tooltip("遠いチャンクを、大きなブロックにまとめて描く。Radial でしか表せない遠距離ほど、頂点が減る。")]
+        [SerializeField] private bool lodEnabled=true;
+        [Tooltip("この距離(m)より近いチャンクは、細かいブロックのまま。以後、距離が 2 倍になるごとに、ブロックの大きさが 2 倍になる。")]
+        [SerializeField,Min(1f)] private float lodBaseDistance=48f;
+        [Tooltip("ブロックの大きさの最大の倍率(2 の何乗か。5 で、チャンク全体が 1 つのブロック)。")]
+        [SerializeField,Range(0,5)] private int maxLodLevel=5;
+        [SerializeField,Min(1)] private int lodUpdateFrames=10;
 
         private GridLayout3D layout;
         /// <summary>チャンクの立方体のデータ(ビット列・ブロック数・変更の印)。管理されたオブジェクトを持たない。Job と System から、そのまま読み書きできる。</summary>
@@ -71,6 +79,8 @@ namespace Omni.PcgWfc.Dots{
             /// <summary>当たり判定が、いまの形と合っていない(作り直しが要る)。作るのは、問い合わせが要るとき(<see cref="RefreshPhysicsWorld"/>)まで後回しにする。</summary>
             public bool ColliderStale;
             public double3 Origin;
+            /// <summary>いまのメッシュの頂点の数。</summary>
+            public int VertexCount;
         }
 
         public GenerationKey Key=>new GenerationKey(version,unchecked((ulong)seed));
@@ -87,6 +97,8 @@ namespace Omni.PcgWfc.Dots{
         public long TotalBlocks=>voxels.IsCreated?voxels.TotalBlocks:0;
         /// <summary>メッシュの作り直しを待つチャンクの数。</summary>
         public int DirtyCount=>voxels.IsCreated?voxels.DirtyCount:0;
+        /// <summary>チャンクの数(空のチャンクも含む)。</summary>
+        public int ChunkTotal=>voxels.IsCreated?voxels.ChunkCount:0;
         /// <summary>立方体の最小の角(配置の空間の座標)。</summary>
         public double3 Origin=>arenaOrigin;
         /// <summary>
@@ -123,8 +135,83 @@ namespace Omni.PcgWfc.Dots{
         public bool MeshesDrivenBySystem{get;set;}
 
         private void Update(){
+            if(lodEnabled&&voxels.IsCreated&&Time.frameCount%lodUpdateFrames==0){UpdateLevelsFromCamera();}
             if(MeshesDrivenBySystem){return;}
             RebuildDirty(meshesPerFrame);
+        }
+
+        /// <summary>遠距離の大きなブロック(LOD)を使うか。変えたあとは、<see cref="UpdateLevelsFromCamera"/> でレベルが変わり、メッシュが作り直される。</summary>
+        public bool LodEnabled{get=>lodEnabled;set=>lodEnabled=value;}
+
+        /// <summary>
+        /// 比較用: 同じチャンクを、細かいブロックのまま、貪欲法(長方形のまとめ、頂点は 1 長方形あたり 4 つ)で作ったときの頂点の総数。
+        /// 頂点がどれだけ減ったかを測るためのもので、メッシュは作らない(中身のあるチャンクの数だけ、ジョブを走らせるので重い)。
+        /// </summary>
+        public long GreedyVertexCount(){
+            long sum=0;
+            if(!voxels.IsCreated){return 0;}
+            for(int i=0;i<voxels.ChunkCount;i++){
+                if(voxels.Counts[i]==0){continue;}
+                int3 coord=voxels.ChunkCoord(i);
+                voxels.AssembleMeshInput(coord,scratchBits);
+                scratchVertices.Clear();scratchNormals.Clear();scratchIndices.Clear();
+                new GreedyMeshJob{Bits=scratchBits,BlockSize=(float)BlockSize,Vertices=scratchVertices,Normals=scratchNormals,Indices=scratchIndices}.Run();
+                sum+=scratchVertices.Length;
+            }
+            return sum;
+        }
+
+        /// <summary>メッシュの頂点の総数(いまのレベルの、チャンクの合計)。</summary>
+        public long TotalVertexCount{
+            get{
+                long sum=0;
+                if(chunks!=null){foreach(Chunk chunk in chunks){if(chunk!=null){sum+=chunk.VertexCount;}}}
+                return sum;
+            }
+        }
+
+        /// <summary>レベルごとの、中身のあるチャンクの数(0 〜 5)。</summary>
+        public int[] LevelCounts(){
+            var counts=new int[VoxelLod.MaxLevel+1];
+            if(!voxels.IsCreated){return counts;}
+            for(int i=0;i<voxels.ChunkCount;i++){
+                if(voxels.Counts[i]>0){counts[voxels.WantedLevel(i)]++;}
+            }
+            return counts;
+        }
+
+        /// <summary>
+        /// 視点(アリーナの原点からの位置、m)から、チャンクごとの距離を測り、レベルを決める。変わったチャンクは、メッシュの作り直しに回る。
+        /// 決めたレベルの違うチャンクの数を返す。
+        /// </summary>
+        public int UpdateLevels(double3 viewerLocal){
+            if(!voxels.IsCreated){return 0;}
+            int changed=0;
+            for(int i=0;i<voxels.ChunkCount;i++){
+                if(voxels.Counts[i]==0){continue;}
+                int3 coord=voxels.ChunkCoord(i);
+                double3 center=((double3)coord+0.5)*ChunkSize;
+                int level=lodEnabled?VoxelLod.LevelForDistance(math.length(center-viewerLocal),lodBaseDistance,maxLodLevel):0;
+                if(voxels.WantedLevel(i)!=level){changed++;}
+                voxels.SetWantedLevel(i,level);
+            }
+            return changed;
+        }
+
+        /// <summary>
+        /// メインのカメラから、視点を決めてレベルを更新する。Radial のカメラでは、Logical の差(アリーナのアンカーとカメラの目)から測るので、
+        /// float で表せない遠距離でも、距離が正しい。Radial でなければ、Unity の位置から測る。
+        /// </summary>
+        public int UpdateLevelsFromCamera(){
+            Camera camera=Camera.main;
+            if(camera==null||anchor==null){return 0;}
+            double3 viewer=(double3)(float3)camera.transform.position-arenaOrigin;
+            if(Omni.RadialViewRegistry.TryGetLatest(camera.GetEntityId(),out Omni.Rendering.Radial.ViewSnapshot snapshot)&&snapshot.IsRadialActive&&
+               Omni.Logical.RenderPose.TryResolve(anchor,out Omni.Logical.RenderPose pose)&&
+               Omni.Logical.Position3.TryDifference(snapshot.Eye,pose.Position,out Omni.Logical.Vector3 difference)&&difference.TryToFloat3(out float3 local)){
+                viewer=local;
+            }
+            return UpdateLevels(viewer);
         }
 
         /// <summary>チャンクを作る(前の物は捨てる)。失敗したら理由つきの例外。</summary>
@@ -204,18 +291,27 @@ namespace Omni.PcgWfc.Dots{
             return done;
         }
 
-        /// <summary>チャンクの貪欲法のメッシュを、scratch の 3 つの配列へ作る(Mesh にも当たり判定にも使う)。</summary>
-        private void FillScratch(int index,int cx,int cy,int cz){
+        /// <summary>
+        /// チャンクのメッシュを、scratch の 3 つの配列へ作る。display が true なら、見た目用: レベルに応じて大きなブロックにまとめ、頂点がいちばん少ない形(<see cref="MinimalMeshJob"/>)。
+        /// false なら、当たり判定用: 細かいブロックのままの貪欲法(<see cref="GreedyMeshJob"/>)。
+        /// </summary>
+        private void FillScratch(int index,int cx,int cy,int cz,bool display=false){
             // 本体(スロット 0)と、-X・+X・-Y・+Y・-Z・+Z の隣(スロット 1〜6)のビット列をそろえる。無い隣は空。
             voxels.AssembleMeshInput(new int3(cx,cy,cz),scratchBits);
             scratchVertices.Clear();scratchNormals.Clear();scratchIndices.Clear();
             if(voxels.Counts[index]>0){
-                new GreedyMeshJob{Bits=scratchBits,BlockSize=(float)BlockSize,Vertices=scratchVertices,Normals=scratchNormals,Indices=scratchIndices}.Run();
+                if(display){
+                    VoxelLod.Coarsen(scratchBits,7,voxels.WantedLevel(index));
+                    new MinimalMeshJob{Bits=scratchBits,BlockSize=(float)BlockSize,Vertices=scratchVertices,Normals=scratchNormals,Indices=scratchIndices}.Run();
+                }else{
+                    new GreedyMeshJob{Bits=scratchBits,BlockSize=(float)BlockSize,Vertices=scratchVertices,Normals=scratchNormals,Indices=scratchIndices}.Run();
+                }
             }
         }
 
         private void BuildMesh(Chunk chunk,int index,int cx,int cy,int cz){
-            FillScratch(index,cx,cy,cz);
+            FillScratch(index,cx,cy,cz,true);
+            voxels.SetBuiltLevel(index,voxels.WantedLevel(index));
             ApplyMesh(chunk,index,scratchVertices.AsArray(),scratchNormals.AsArray(),scratchIndices.AsArray());
         }
 
@@ -252,6 +348,7 @@ namespace Omni.PcgWfc.Dots{
             // 当たり判定は、いまの形と合わなくなる。作り直すのは、問い合わせが要るときまで後回しにする(木の構築が重いため)。
             if(chunk.Collider.IsCreated){chunk.Collider.Dispose();chunk.Collider=default;}
             chunk.ColliderStale=vertices.Length>0;
+            chunk.VertexCount=vertices.Length;
             if(vertices.Length==0){
                 if(chunk.Go!=null){chunk.Go.SetActive(false);}
                 worldDirty=true;

@@ -21,12 +21,17 @@ namespace PcgWfc.Pcg{
         public NativeArray<ulong> Bits;
         /// <summary>チャンクごとの、埋まったブロックの数。</summary>
         public NativeArray<int> Counts;
-        /// <summary>チャンクごとの印。bit 0: 変更があり、メッシュが古い。</summary>
+        /// <summary>
+        /// チャンクごとの印(1 バイト)。bit 0: 変更があり、メッシュが古い。bit 1〜3: あるべき距離のレベル(<see cref="VoxelLod"/>。0 が細かいブロック、大きいほど大きなブロック)。
+        /// bit 4〜6: いまのメッシュを作ったときのレベル。(レベルを別の配列にすると、構造体の並びが変わり、Burst の古い結果が残って読み違えたので、1 バイトにまとめた。)
+        /// </summary>
         public NativeArray<byte> Flags;
         /// <summary>[0] 埋まったブロックの総数、[1] メッシュが古いチャンクの数。</summary>
         public NativeArray<long> Totals;
 
         private const byte DirtyBit=1;
+        private const int WantedShift=1,BuiltShift=4;
+        private const int WantedMask=7<<WantedShift,BuiltMask=7<<BuiltShift;
 
         public VoxelWorld(int3 chunkCounts,Allocator allocator){
             if(math.any(chunkCounts<1)){throw new ArgumentOutOfRangeException(nameof(chunkCounts),"チャンクの数は、各軸 1 以上にします。");}
@@ -107,6 +112,26 @@ namespace PcgWfc.Pcg{
             if((Flags[chunk]&DirtyBit)!=0){return;}
             Flags[chunk]=(byte)(Flags[chunk]|DirtyBit);
             Totals[1]+=1;
+        }
+
+        /// <summary>
+        /// チャンクの、あるべきレベルを決める。いまのメッシュのレベルと違い、中身があれば、メッシュを作り直す印を立てる。
+        /// </summary>
+        public void SetWantedLevel(int chunk,int level){
+            level=math.clamp(level,0,VoxelLod.MaxLevel);
+            Flags[chunk]=(byte)((Flags[chunk]&~WantedMask)|(level<<WantedShift));
+            if(Counts[chunk]>0&&BuiltLevel(chunk)!=level){MarkDirty(chunk);}
+        }
+
+        /// <summary>チャンクの、あるべきレベル。</summary>
+        public int WantedLevel(int chunk)=>(Flags[chunk]&WantedMask)>>WantedShift;
+
+        /// <summary>チャンクの、いまのメッシュを作ったときのレベル。</summary>
+        public int BuiltLevel(int chunk)=>(Flags[chunk]&BuiltMask)>>BuiltShift;
+
+        /// <summary>いまのメッシュを作ったときのレベルを記録する。</summary>
+        public void SetBuiltLevel(int chunk,int level){
+            Flags[chunk]=(byte)((Flags[chunk]&~BuiltMask)|(math.clamp(level,0,VoxelLod.MaxLevel)<<BuiltShift));
         }
 
         public void ClearDirty(int chunk){
