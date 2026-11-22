@@ -29,6 +29,7 @@ namespace Omni.Earth2.Editor{
         private static string output,mode="normal";
         private static Earth2WeatherPreset weatherPreset=Earth2WeatherPreset.Clear;
         private static bool sunAuto;
+        private static Omni.Earth.EarthCloudMode? cloudMode;
         private static int width=1280,height=720,index,ticks;
         private static double poseStart,runStart;
         private static bool started,needNext;
@@ -83,13 +84,16 @@ namespace Omni.Earth2.Editor{
         }
 
         private static void ParseOptions(string text){
-            mode="normal";width=1280;height=720;weatherPreset=Earth2WeatherPreset.Clear;sunAuto=false;
+            mode="normal";width=1280;height=720;weatherPreset=Earth2WeatherPreset.Clear;sunAuto=false;cloudMode=null;
             if(string.IsNullOrWhiteSpace(text)){return;}
             foreach(string item in text.Split(';')){
                 string[] pair=item.Split('=');
                 if(pair.Length!=2){continue;}
                 string key=pair[0].Trim(),value=pair[1].Trim();
-                if(key=="sun"){
+                if(key=="clouds"){
+                    if(!Enum.TryParse(value,true,out Omni.Earth.EarthCloudMode parsed)){throw new ArgumentException("clouds は None / Shell / Volume / Auto です: "+value);}
+                    cloudMode=parsed;
+                }else if(key=="sun"){
                     if(value!="auto"){throw new ArgumentException("sun は auto です(太陽の緯度・経度は 3 つ目の引数): "+value);}
                     sunAuto=true;
                 }else if(key=="weather"){
@@ -142,6 +146,10 @@ namespace Omni.Earth2.Editor{
             }
             var weather=UnityEngine.Object.FindAnyObjectByType<Earth2Weather>();
             if(weather!=null){weather.Preset=weatherPreset;}
+            if(cloudMode.HasValue){
+                var skyForClouds=UnityEngine.Object.FindAnyObjectByType<Omni.Earth.EarthSkyRenderer>();
+                if(skyForClouds!=null){skyForClouds.CloudMode=cloudMode.Value;}
+            }
             if(mode=="gaps"){
                 // すき間を数える描き方: 地表は真っ白、背景は黒。空・雲・自動露出・後処理・画面のぼかしは止める(すき間の黒い画素を埋めたり明るさを変えたりしないように)。
                 surface.DebugView=Earth2DebugView.Solid;
@@ -195,6 +203,10 @@ namespace Omni.Earth2.Editor{
                     .Append(" prepareMs=").Append(F(surface.LastPrepareMilliseconds)).Append(" referenceM=").Append(F(surface.LastReferenceHeight)).Append(" groundM=").Append(F(orbit.GroundMeters)).Append(" failure=").Append(surface.LastFailure??"-")
                     .Append(" sky=").Append(sky==null?"none":!sky.enabled?"off":sky.Status??"ok")
                     .Append(" weather=").Append(weatherPreset).Append("/cloudDensity=").Append(sky==null?"-":F(sky.CloudDensity)).Append("/groundHaze=").Append(sky==null?"-":F(sky.GroundHazePerKm))
+                    // 太陽の高度角(見ている場所の鉛直から。90 度が真上)と向き。天候の太陽が効いているかを見る。
+                    .Append("/sunElevation=").Append(F(SunElevationDegrees()))
+                    // シェーダーへ届いた雲の値(x: 雲の描き方、y: 濃さ、z: 立体の重み、w: 雲の量の加算)
+                    .Append("/cloudParams=").Append(Shader.GetGlobalVector("_EarthCloudParams").ToString("F2"))
                     .Append(gapState!=null?" "+gapState:"").Append(sceneState!=null?" "+sceneState:"").Append('\n');
                 Flush();
                 Next(now);
@@ -305,6 +317,16 @@ namespace Omni.Earth2.Editor{
                 if(sceneViewOpened&&sceneView!=null){sceneView.Close();}
                 sceneView=null;sceneViewOpened=false;
             }
+        }
+
+        // 太陽の高度角(度)。カメラの足元の鉛直(天体の中心から見た向き)に対する、太陽の向きの高さ。
+        private static double SunElevationDegrees(){
+            Light light=RenderSettings.sun;
+            if(light==null||camera==null){return double.NaN;}
+            Omni.Earth.EarthDefinition.Direction(orbit.LatitudeDegrees,orbit.LongitudeDegrees,out double ux,out double uy,out double uz);
+            Vector3 up=surface.transform.rotation*new Vector3((float)ux,(float)uy,(float)uz);
+            Vector3 toSun=-light.transform.forward;
+            return Math.Asin(Math.Clamp(Vector3.Dot(up,toSun),-1.0f,1.0f))*180.0/Math.PI;
         }
 
         private static void Render(){

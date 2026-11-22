@@ -31,10 +31,12 @@ namespace Omni.Earth2{
         /// <summary>プリセットの値。</summary>
         public readonly struct Values{
             public readonly float CloudDensity,GroundHazePerKm,ValleyHazePerKm,CoverageBoost;
+            /// <summary>雲の描き方を殻に固定するか(曇り。立体の雲は被覆の加算を受け付けず、空が一面の雲にならないため)。false なら場面のまま。</summary>
+            public readonly bool ShellClouds;
             /// <summary>太陽の高度角(度。見ている場所の地平線から。負なら使わず、場面のまま)。</summary>
             public readonly float SunElevation;
-            public Values(float cloudDensity,float groundHazePerKm,float valleyHazePerKm,float sunElevation,float coverageBoost=0f){
-                this.CloudDensity=cloudDensity;this.GroundHazePerKm=groundHazePerKm;this.ValleyHazePerKm=valleyHazePerKm;this.SunElevation=sunElevation;this.CoverageBoost=coverageBoost;
+            public Values(float cloudDensity,float groundHazePerKm,float valleyHazePerKm,float sunElevation,float coverageBoost=0f,bool shellClouds=false){
+                this.CloudDensity=cloudDensity;this.GroundHazePerKm=groundHazePerKm;this.ValleyHazePerKm=valleyHazePerKm;this.SunElevation=sunElevation;this.CoverageBoost=coverageBoost;this.ShellClouds=shellClouds;
             }
         }
 
@@ -42,7 +44,7 @@ namespace Omni.Earth2{
         public static Values Resolve(Earth2WeatherPreset preset){
             switch(preset){
                 case Earth2WeatherPreset.Hazy:return new Values(1.6f,1.4f,0.20f,-1f,0.25f);
-                case Earth2WeatherPreset.Overcast:return new Values(3.2f,1.0f,0.14f,-1f,0.9f);
+                case Earth2WeatherPreset.Overcast:return new Values(2.0f,1.2f,0.16f,-1f,0.95f,true);
                 case Earth2WeatherPreset.Fog:return new Values(1.2f,9.0f,0.9f,-1f);
                 case Earth2WeatherPreset.Sunset:return new Values(1.1f,1.2f,0.16f,6f);
                 case Earth2WeatherPreset.MorningMist:return new Values(0.9f,5.0f,0.7f,10f);
@@ -101,6 +103,8 @@ namespace Omni.Earth2{
         private static readonly int FogId=Shader.PropertyToID("_Earth2Fog");
 
         private static void Apply(EarthSkyRenderer sky,in Values values){
+            // 曇りは殻の雲に固定し、それ以外は場面の描き方(既定 Auto)へ戻す。
+            sky.CloudMode=values.ShellClouds?EarthCloudMode.Shell:EarthCloudMode.Auto;
             sky.CloudDensity=values.CloudDensity;sky.GroundHazePerKm=values.GroundHazePerKm;sky.ValleyHazePerKm=values.ValleyHazePerKm;sky.CloudCoverageBoost=values.CoverageBoost;
             // 地表の霧(Earth2Surface.hlsl の _Earth2Fog)。晴れ(既定)は霧なし(w = 0)で、地表の色は変わらない。
             bool fog=values.GroundHazePerKm>1.05f||values.ValleyHazePerKm>0.11f;
@@ -109,10 +113,11 @@ namespace Omni.Earth2{
 
         // 太陽を、今のカメラの足元から見て高度角 elevation(度)にする。方位は元の太陽の向きの、地面に沿う成分のまま。
         private void AimSun(float elevation){
-            Camera camera=Camera.main;
-            if(camera==null){return;}
-            Vector3 up=(camera.transform.position-this.transform.position).normalized;
-            if(up.sqrMagnitude<0.5f){return;}
+            // 鉛直は、カメラの緯度・経度から作る(カメラの Unity の位置は表示用の小さな値で、Radial の Logical の位置が正本のため、位置から求めると鉛直が合わない。2026-11-22)。
+            Omni.Earth.Demo.EarthOrbitCamera orbit=Camera.main!=null?Camera.main.GetComponent<Omni.Earth.Demo.EarthOrbitCamera>():FindAnyObjectByType<Omni.Earth.Demo.EarthOrbitCamera>();
+            if(orbit==null){return;}
+            Omni.Earth.EarthDefinition.Direction(orbit.LatitudeDegrees,orbit.LongitudeDegrees,out double ux,out double uy,out double uz);
+            Vector3 up=this.transform.rotation*new Vector3((float)ux,(float)uy,(float)uz);
             Vector3 toSun=-(this.defaultSunRotation*Vector3.forward);
             Vector3 horizontal=toSun-up*Vector3.Dot(toSun,up);
             if(horizontal.sqrMagnitude<1e-6f){horizontal=Vector3.Cross(up,Vector3.right);}
