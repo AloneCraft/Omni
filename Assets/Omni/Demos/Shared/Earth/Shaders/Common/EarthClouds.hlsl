@@ -89,7 +89,9 @@ float EarthCloudCoverage(float3 p, float pixelKm)
     float value = SAMPLE_TEXTURE2D_LOD(_EarthCloudMap, sampler_EarthCloudMap, uv, lod).r;
     // 画像の暗い値(6% 以下)は、圧縮の 8x8 の四角いむらで、雲ではありません。0 にして、その上はなだらかにつなぎます
     // (残すと、晴れた海の上に薄い霞が広がり、値 0 の四角だけが抜けて、近くで四角い穴に見えた)。
-    return saturate((value - EARTH_CLOUD_MAP_FLOOR) / (1.0 - EARTH_CLOUD_MAP_FLOOR));
+    float coverage = saturate((value - EARTH_CLOUD_MAP_FLOOR) / (1.0 - EARTH_CLOUD_MAP_FLOOR));
+    // 天候の加算(_EarthCloudParams.w。0 なら今までと同じ)。曇りでは雲の量を増やし、画像で雲のある所を広げる(値の小さい所は大きく、大きい所は小さく足して、1 を超えない)。
+    return saturate(coverage + _EarthCloudParams.w * (1.0 - coverage) * smoothstep(0.0, 0.4, coverage + 0.15));
 }
 
 // 殻の雲の、真上から見た光学的厚さ。

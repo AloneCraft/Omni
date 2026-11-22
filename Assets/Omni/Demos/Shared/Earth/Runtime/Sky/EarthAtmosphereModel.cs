@@ -40,15 +40,20 @@ namespace Omni.Earth{
             double discriminant=r*r*(mu*mu-1)+top*top;
             double length=Math.Max(-r*mu+Math.Sqrt(Math.Max(discriminant,0)),0);
             double dt=length/steps;
-            var depth=new double[3];
+            // 積分の途中で配列を作らない(以前は 1 歩ごとに Extinction が配列を返し、1 回の透過率で 40 個の配列を確保していた。毎フレームの GC のスパイクの元。
+            // 2026-11-22、Earth2 の飛行の確保の測定で、1 フレーム 40 回の最大の出どころだった)。結果は同じ。
+            double depth0=0,depth1=0,depth2=0;
             for(int i=0;i<steps;i++){
                 double t=dt*(i+0.5);
                 double x=sin*t,y=r+mu*t;
                 double height=Math.Sqrt(x*x+y*y)-groundRadius;
-                double[] e=Extinction(height);
-                for(int c=0;c<3;c++){depth[c]+=e[c]*dt;}
+                Density(height,out double rayleigh,out double mie,out double ozone);
+                double mieExtinction=(MieScattering+MieAbsorption)*mie;
+                depth0+=(RayleighScattering[0]*rayleigh+mieExtinction+OzoneAbsorption[0]*ozone)*dt;
+                depth1+=(RayleighScattering[1]*rayleigh+mieExtinction+OzoneAbsorption[1]*ozone)*dt;
+                depth2+=(RayleighScattering[2]*rayleigh+mieExtinction+OzoneAbsorption[2]*ozone)*dt;
             }
-            return new[]{Math.Exp(-depth[0]),Math.Exp(-depth[1]),Math.Exp(-depth[2])};
+            return new[]{Math.Exp(-depth0),Math.Exp(-depth1),Math.Exp(-depth2)};
         }
 
         /// <summary>透過率LUTの画素中心(ix,iy)が表す半径rと余弦mu(Bruneton 2017の写像の逆変換)。</summary>

@@ -6,6 +6,10 @@
 #ifndef EARTH2_SURFACE_INCLUDED
 #define EARTH2_SURFACE_INCLUDED
 
+// 天候の霧(Earth2Weather が global に置く。x: 地面のすぐ上の霧の消散係数(1/km)、y: その霧の厚さ(地面からの高さ km)、z: 谷の霞の消散係数(1/km)、w: 1 で有効)。
+// 今の Earth の霧(EarthHaze.hlsl)は地域の標高がある所だけで効くので、Earth2 では地表の画素が自分で、距離に応じて空の色へ混ぜる(空気遠近)。
+float4 _Earth2Fog;
+
 TEXTURE2D(_BaseMap);   SAMPLER(sampler_BaseMap);
 TEXTURE2D(_NightMap);  SAMPLER(sampler_NightMap);
 TEXTURE2D(_LandMask);  SAMPLER(sampler_LandMask);
@@ -60,25 +64,60 @@ float3 Earth2WaveSlope(float3 seaFromEye, float3 up, float footprint)
     return slope;
 }
 
-// 近くの材質: 傾き(steep = 1 − 法線·鉛直)・海面からの高さ・緯度から、岩・雪・砂の割合を決め、草地は地球の画像の色のまま。
-float3 Earth2NearAlbedo(float3 day, float3 up, float steep, float height, float detail)
+// 近くの地形の差(Docs/Plans/0.2.0/Earth2Design.md の「自然らしさ」)。
+// 色の基準は、遠くから近くまで同じ地球の画像の色(day)で、近づいても色相は変えない。近くで足すのは、
+// 画像の色に掛ける「明るさ・彩度の倍率」だけ(遠くから近づくと途中で色が変わって見えたため。2026-11-22 利用者の指摘)。
+// 倍率は、地球の画像から読み取った緑の濃さ(植生)・乾き・水気と、傾き・高さ・緯度・細部の斑で決める:
+//   草原 = 明るく鮮やか / 森 = 暗く細かい斑 / 低木の荒れ地 = 斑のある黄ばみ / 砂漠 = 明るく砂紋の斑 / 湿地 = 暗い /
+//   岩山 = 彩度を下げて割れ目の縞 / 雪 = 雪線より上で明るく彩度を下げる(吹きだまり)/ ツンドラ = 彩度を下げる。
+// strength(0〜1)は距離で連続的に増える。値は推測を含む初期値。
+float3 Earth2NearAlbedo(float3 day, float3 up, float steep, float height, float detail, float strength)
 {
-    // 雪線: 赤道〜緯度 30 度で 約 6,000 m、緯度 70 度で 約 500 m(実際の地球の雪線の大まかな形。推測を含む値)。
-    // (lerp(5200, 700, |sin 緯度|^1.5) では北緯 28 度で 約 3,800 m になり、ヒマラヤの 5,000 m の谷が一面の雪になった。
-    //  5,800 m・緯度 25 度からでも、乾いたチベット高原(5,000〜5,700 m)が一面の雪になった)
     float latitude = degrees(asin(clamp(up.y, -1.0, 1.0)));
+    // 雪線: 赤道〜緯度 30 度で 約 6,000 m、緯度 70 度で 約 500 m(実際の地球の雪線の大まかな形。推測を含む値)。
     float snowline = lerp(6000.0, 500.0, smoothstep(30.0, 70.0, abs(latitude)));
-    float rock = smoothstep(0.22, 0.42, steep);
-    float snow = smoothstep(snowline - 250.0, snowline + 250.0, height + 400.0 * detail) * (1.0 - smoothstep(0.30, 0.50, steep));
-    float sand = (1.0 - smoothstep(2.0, 12.0, height)) * (1.0 - rock);
-    // 地球の画像の色合い(明るさをそろえた色)を岩と砂に少し残す(遠くの色とつながるように)。
     float luminance = max(dot(day, float3(0.2126, 0.7152, 0.0722)), 1.0e-3);
-    float3 tint = clamp(day / luminance, 0.5, 1.6);
-    float3 albedo = day;
-    albedo = lerp(albedo, Earth2SandAlbedo * lerp(1.0, tint, 0.3), sand);
-    albedo = lerp(albedo, Earth2RockAlbedo * lerp(1.0, tint, 0.25), rock);
-    albedo = lerp(albedo, Earth2SnowAlbedo, snow);
-    return albedo * (0.82 + 0.36 * detail);
+    float green = saturate((day.g - 0.5 * (day.r + day.b)) / luminance * 2.2);
+    float dry = saturate((day.r - day.b) / luminance * 0.8) * (1.0 - green);
+    float wet = saturate(green * (1.0 - luminance * 1.6));
+    float patch = saturate(detail * 1.6 - 0.3);
+    float blotch = saturate(abs(detail - 0.5) * 3.2);
+    // 明るさの倍率(植生ごと)
+    float wForest = smoothstep(0.55, 0.85, green);
+    float wGrass = smoothstep(0.25, 0.55, green) * (1.0 - wForest);
+    float wDesert = smoothstep(0.35, 0.65, dry);
+    float wMarsh = smoothstep(0.45, 0.8, wet) * (1.0 - smoothstep(8.0, 60.0, height));
+    float brightness = 1.0;
+    brightness *= lerp(1.0, lerp(0.55, 0.85, patch), wForest);
+    brightness *= lerp(1.0, lerp(1.05, 1.3, patch), wGrass);
+    brightness *= lerp(1.0, lerp(0.9, 1.25, blotch), wDesert);
+    brightness *= lerp(1.0, 0.7, wMarsh);
+    // 彩度の倍率(1 でそのまま。1 より小さいと灰色へ)
+    float saturation = lerp(1.0, 1.25, wGrass * patch);
+    // 高い所は樹木が減って荒れ地へ(森林限界は緯度で下がる)。明るく少し彩度を下げる。
+    float treeline = lerp(4200.0, 1200.0, smoothstep(25.0, 65.0, abs(latitude)));
+    float bare = smoothstep(treeline - 300.0, treeline + 500.0, height);
+    brightness *= lerp(1.0, 1.15, bare);
+    saturation *= lerp(1.0, 0.75, bare);
+    // 岩: 急な斜面は彩度を下げて、割れ目の縞(細かい斑)で明暗をつける。緑が濃い所は苔で覆われて出にくい。
+    float rock = smoothstep(0.20 + 0.10 * green, 0.40 + 0.10 * green, steep);
+    brightness *= lerp(1.0, 0.7 + 0.6 * blotch, rock);
+    saturation *= lerp(1.0, 0.35, rock);
+    // ツンドラ: 高緯度は彩度を下げる。
+    saturation *= lerp(1.0, 0.7, smoothstep(55.0, 70.0, abs(latitude)));
+    // 雪: 雪線より上の緩い斜面で、明るく彩度を下げる(画像の色を基準に、白へ寄せるだけ)。
+    float snow = smoothstep(snowline - 250.0, snowline + 250.0, height + 400.0 * (detail - 0.5)) * (1.0 - smoothstep(0.30, 0.50, steep));
+    float3 albedo = day * brightness;
+    float grey = dot(albedo, float3(0.2126, 0.7152, 0.0722));
+    albedo = lerp(float3(grey, grey, grey), albedo, saturation);
+    albedo = lerp(albedo, albedo * 0.4 + Earth2SnowAlbedo * 0.6, snow * 0.8);
+    // 砂浜: 海岸(高さ 0〜10 m)は明るく彩度を下げる。
+    float beach = (1.0 - smoothstep(2.0, 12.0, height)) * (1.0 - rock);
+    albedo = lerp(albedo, albedo * 1.2, beach * 0.5);
+    // 小さな明暗(落ち葉・石ころ・影の斑)
+    albedo *= 0.82 + 0.36 * detail;
+    // 画像の色(基準)と、倍率を掛けた色を、距離で連続的に混ぜる。strength = 0 で画像の色そのまま。
+    return lerp(day, albedo, strength);
 }
 
 // 地表の色。up: 外向きの単位方向、seaFromEye: 海面の高さの点の目からの位置、height: 地面の海面からの高さ(海は 0)、footprint: 1 画素の広さ(m)。
@@ -91,8 +130,10 @@ float3 Earth2SurfaceColor(float3 up, float3 seaFromEye, float3 positionFromEye, 
     float distance = length(positionFromEye);
     float3 view = -positionFromEye / max(distance, 1.0e-6);
     float near = 1.0 - smoothstep(EARTH2_NEAR_START, EARTH2_NEAR_END, distance);
-    // 海: 遠くは陸と海の画像、近くは地面の高さで決める(標高のデータは海を 0 m で持つ。陸の 30 m 未満は細部を足さないので、0.5 m 以下を海とみなす)。
-    float water = lerp(saturate(1.0 - land), height <= 0.5 ? 1.0 : 0.0, near);
+    // 水: 遠くも近くも、陸と海の画像(陸地マスク)で決める。近くで地面の高さに切り替えると、標高のデータが持たない湖(海抜の高い水面)が、
+    // 近づくと陸に変わって色が途中で変わった(2026-11-22)。
+    // 湖の水面は、標高のデータでは陸の高さのまま(海抜に水平な面にならない)だが、色だけは水として描く。
+    float water = saturate(1.0 - land);
     // 画素の向き: 標高の傾き + 細部のノイズの傾き(1 画素より細かい波は省く)。海は波の傾き。
     float3 noiseSlope = 0;
     float3 gebcoSlope = 0;
@@ -110,7 +151,7 @@ float3 Earth2SurfaceColor(float3 up, float3 seaFromEye, float3 positionFromEye, 
     float3 waterNormal = water > 0.001 ? normalize(up - Earth2WaveSlope(seaFromEye, up, footprint)) : up;
     float3 normal = normalize(lerp(landNormal, waterNormal, water));
     float steep = 1.0 - saturate(dot(landNormal, up));
-    float3 albedo = lerp(day, Earth2NearAlbedo(day, up, steep, max(height, 0.0), detail), near * (1.0 - water));
+    float3 albedo = Earth2NearAlbedo(day, up, steep, max(height, 0.0), detail, near * (1.0 - water));
 
     float3 sun = normalize(_EarthAtmSun.xyz);
     // 透過率の表は地表より上で定義されるので、少しだけ上の点で引く。
@@ -145,6 +186,18 @@ float3 Earth2SurfaceColor(float3 up, float3 seaFromEye, float3 positionFromEye, 
     // 夜の街明かりは、太陽が地平線より下の所でだけ光らせる。都市は遠くから見た画像の光で表し、近くは自然の地面のまま。
     float night = smoothstep(0.08, -0.12, dot(up, sun));
     color += SAMPLE_TEXTURE2D(_NightMap, sampler_NightMap, uv).rgb * _NightIntensity * night * (1.0 - 0.8 * near);
+    // 天候の霧: 視線に沿う霧の厚さ(地面のすぐ上の層は高さで指数的に薄れ、谷の霞はほぼ一様)から透過率を求め、視線の向きの空の色へ混ぜる。
+    if (_Earth2Fog.w > 0.5)
+    {
+        float distanceKm = distance * 0.001;
+        float heightKm = max(height, 0.0) * 0.001;
+        // 地面のすぐ上の霧: 厚さ y(km)で 1/e に薄れる層を、目と地面の高さの差で近似(水平に近い視線なら距離 × 係数、真下なら層の厚さ分)
+        float layer = _Earth2Fog.x * min(distanceKm, _Earth2Fog.y * 4.0) * exp(-heightKm / max(_Earth2Fog.y, 1.0e-3));
+        float valley = _Earth2Fog.z * distanceKm;
+        float transmittance = exp(-(layer + valley));
+        float3 skyColor = EarthSampleSkyView(-view) * _EarthAtmSun.w;
+        color = lerp(skyColor, color, saturate(transmittance));
+    }
     return color;
 }
 #endif

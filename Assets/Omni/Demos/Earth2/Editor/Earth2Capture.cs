@@ -27,6 +27,8 @@ namespace Omni.Earth2.Editor{
         private static readonly List<Pose> poses=new List<Pose>();
         private static readonly StringBuilder report=new StringBuilder();
         private static string output,mode="normal";
+        private static Earth2WeatherPreset weatherPreset=Earth2WeatherPreset.Clear;
+        private static bool sunAuto;
         private static int width=1280,height=720,index,ticks;
         private static double poseStart,runStart;
         private static bool started,needNext;
@@ -81,13 +83,18 @@ namespace Omni.Earth2.Editor{
         }
 
         private static void ParseOptions(string text){
-            mode="normal";width=1280;height=720;
+            mode="normal";width=1280;height=720;weatherPreset=Earth2WeatherPreset.Clear;sunAuto=false;
             if(string.IsNullOrWhiteSpace(text)){return;}
             foreach(string item in text.Split(';')){
                 string[] pair=item.Split('=');
                 if(pair.Length!=2){continue;}
                 string key=pair[0].Trim(),value=pair[1].Trim();
-                if(key=="mode"){
+                if(key=="sun"){
+                    if(value!="auto"){throw new ArgumentException("sun は auto です(太陽の緯度・経度は 3 つ目の引数): "+value);}
+                    sunAuto=true;
+                }else if(key=="weather"){
+                    if(!Enum.TryParse(value,true,out weatherPreset)){throw new ArgumentException("weather は Clear / Hazy / Overcast / Fog / Sunset / MorningMist です: "+value);}
+                }else if(key=="mode"){
                     if(value!="normal"&&value!="tiles"&&value!="gaps"){throw new ArgumentException("mode は normal / tiles / gaps です: "+value);}
                     mode=value;
                 }else if(key=="size"){
@@ -133,6 +140,8 @@ namespace Omni.Earth2.Editor{
                 if(light==null){throw new InvalidOperationException("太陽の Light がありません。");}
                 Omni.Earth.Editor.EarthSceneBuilder.SetSunDirection(light,v[0],v[1]);
             }
+            var weather=UnityEngine.Object.FindAnyObjectByType<Earth2Weather>();
+            if(weather!=null){weather.Preset=weatherPreset;}
             if(mode=="gaps"){
                 // すき間を数える描き方: 地表は真っ白、背景は黒。空・雲・自動露出・後処理・画面のぼかしは止める(すき間の黒い画素を埋めたり明るさを変えたりしないように)。
                 surface.DebugView=Earth2DebugView.Solid;
@@ -185,6 +194,7 @@ namespace Omni.Earth2.Editor{
                     .Append(" frustumCulled=").Append(stats.FrustumCulled).Append(" horizonCulled=").Append(stats.HorizonCulled).Append(" overflow=").Append(stats.Overflow)
                     .Append(" prepareMs=").Append(F(surface.LastPrepareMilliseconds)).Append(" referenceM=").Append(F(surface.LastReferenceHeight)).Append(" groundM=").Append(F(orbit.GroundMeters)).Append(" failure=").Append(surface.LastFailure??"-")
                     .Append(" sky=").Append(sky==null?"none":!sky.enabled?"off":sky.Status??"ok")
+                    .Append(" weather=").Append(weatherPreset).Append("/cloudDensity=").Append(sky==null?"-":F(sky.CloudDensity)).Append("/groundHaze=").Append(sky==null?"-":F(sky.GroundHazePerKm))
                     .Append(gapState!=null?" "+gapState:"").Append(sceneState!=null?" "+sceneState:"").Append('\n');
                 Flush();
                 Next(now);
@@ -200,7 +210,15 @@ namespace Omni.Earth2.Editor{
             SessionState.SetInt(IndexKey,index+1);
             if(index>=poses.Count){Finish(failures>0?1:0);return;}
             Pose pose=poses[index];
+            // sun=auto: 太陽を、見る場所の昼側(場所の緯度・経度に対し、東へ 40 度、緯度は同じ)に置く。夜側の場所でも地表を見られるように。
+            if(sunAuto){
+                Light light=RenderSettings.sun;
+                if(light!=null){Omni.Earth.Editor.EarthSceneBuilder.SetSunDirection(light,pose.Latitude*0.7,pose.Longitude+40.0);}
+            }
             orbit.SetPose(pose.Latitude,pose.Longitude,pose.AltitudeMeters,pose.Heading,pose.Pitch);
+            // 天候の太陽の高度角は、カメラの足元から見た角度なので、姿勢を決めた後に当て直す。
+            var weatherAfter=UnityEngine.Object.FindAnyObjectByType<Earth2Weather>();
+            if(weatherAfter!=null){weatherAfter.Refit();}
             ticks=0;poseStart=now;
         }
 

@@ -76,6 +76,8 @@ namespace Omni.Earth2.Editor{
             sky.Configure(skyShader,lutShader,light);
             sky.ConfigureClouds(RequireTexture(EarthSceneBuilder.CloudPath),EarthCloudNoiseBuilder.EnsureAsset());
             sky.CloudMode=Omni.Earth.EarthCloudMode.Auto;
+            // 天候(晴れ・薄曇り・曇り・霧・夕焼け・朝霧。既定は晴れ)。Inspector の Preset で切り替える。
+            earth.AddComponent<Earth2Weather>().Configure(sky,light);
             earth.SetActive(true);
 
             RenderSettings.sun=light;

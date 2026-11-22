@@ -110,6 +110,16 @@ namespace Omni.Earth{
         private static readonly int GroundHazeId=Shader.PropertyToID("_EarthGroundHaze");
         /// <summary>谷の霞と光の筋を描くか。</summary>
         public bool ValleyHaze{get=>this.valleyHaze;set=>this.valleyHaze=value;}
+        /// <summary>
+        /// 天候(Earth2 の Earth2Weather など)が、雲の濃さの倍率・地面のすぐ上の霧の濃さ(1/km)・谷の霞の濃さ(1/km)を変えるための入口。
+        /// 既定の値は Scene に保存した値のまま(入口を使わなければ動きは変わらない)。
+        /// </summary>
+        public float CloudDensity{get=>this.cloudDensity;set=>this.cloudDensity=Mathf.Max(0,value);}
+        /// <summary>雲の量(被覆)の加算(0〜1。0 で画像のまま。曇りで増やす)。</summary>
+        public float CloudCoverageBoost{get=>this.cloudCoverageBoost;set=>this.cloudCoverageBoost=Mathf.Clamp01(value);}
+        private float cloudCoverageBoost;
+        public float GroundHazePerKm{get=>this.groundHazePerKm;set=>this.groundHazePerKm=Mathf.Max(0,value);}
+        public float ValleyHazePerKm{get=>this.valleyHazePerKm;set=>this.valleyHazePerKm=Mathf.Max(0,value);}
 
         private Material skyMaterial,lutMaterial;
         private SkyPass pass;
@@ -475,7 +485,7 @@ namespace Omni.Earth{
                 Shader.SetGlobalTexture(CloudNoiseId,this.cloudNoise);
             }
             // x: 雲を描くか(0 / 1)、y: 濃さ、z: 立体の重み(0 = 殻だけ、1 = 立体だけ)。
-            Shader.SetGlobalVector(CloudParamsId,new Vector4(clouds==EarthCloudMode.None?0:1,this.cloudDensity,volumeWeight,0));
+            Shader.SetGlobalVector(CloudParamsId,new Vector4(clouds==EarthCloudMode.None?0:1,this.cloudDensity,volumeWeight,this.cloudCoverageBoost));
             double altitudeKm=eyeKm-radius;
             Shader.SetGlobalVector(SkyBlendId,new Vector4(atmosphereWeight,(float)ExposureFor(altitudeKm),(float)Math.Log(ExposureKey,2),0));
             // 自動露出: 範囲(log2)、測った値へ寄せる割合、前のフレームの露出があるか。描き始めのカメラは、最初の測定でそのまま目標へ合わせる。
