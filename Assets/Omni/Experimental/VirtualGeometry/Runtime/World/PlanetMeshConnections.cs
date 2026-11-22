@@ -14,11 +14,13 @@ namespace VirtualGeometry.World{
         private readonly Dictionary<int,uint[]> connectionTriangles=new Dictionary<int,uint[]>();
         private readonly Dictionary<(int group,int pattern),WeakReference<VirtualGeometryConnectedRegion>> connectionRegions=new Dictionary<(int,int),WeakReference<VirtualGeometryConnectedRegion>>();
         private readonly Dictionary<(int group,int pattern),VirtualGeometryConnectedRegion> pendingConnectionRegions=new Dictionary<(int,int),VirtualGeometryConnectedRegion>();
-        private readonly Dictionary<PlanetSharedVertexKey,VirtualGeometrySharedVertex> canonicalMemo=new Dictionary<PlanetSharedVertexKey,VirtualGeometrySharedVertex>();
+        // 正本頂点の控え。共有の入れ物で持ち、同じ頂点を使う region・境目の頂点の置き場へ同じ物を渡す(写さない)。
+        private readonly Dictionary<PlanetSharedVertexKey,VirtualGeometrySharedVertexReference> canonicalMemo=new Dictionary<PlanetSharedVertexKey,VirtualGeometrySharedVertexReference>();
         private readonly Queue<PlanetSharedVertexKey> canonicalOrder=new Queue<PlanetSharedVertexKey>();
-        private readonly Dictionary<VirtualGeometrySharedVertexId,VirtualGeometrySharedVertex> adjacentBoundaryScratch=new Dictionary<VirtualGeometrySharedVertexId,VirtualGeometrySharedVertex>();
+        private readonly Dictionary<VirtualGeometrySharedVertexId,VirtualGeometrySharedVertexReference> adjacentBoundaryScratch=new Dictionary<VirtualGeometrySharedVertexId,VirtualGeometrySharedVertexReference>();
         // TryPrepareCut / TryRegion は main thread 専用。毎フレームの一時入れ物は作り直さず使い回す。
         private readonly HashSet<PlanetCellKey> activeScratch=new HashSet<PlanetCellKey>();
+        private readonly HashSet<PlanetCellKey> coveredScratch=new HashSet<PlanetCellKey>();
         private readonly List<PlanetCellKey> activeSnapshotScratch=new List<PlanetCellKey>();
         private readonly List<int> orderedScratch=new List<int>();
         private readonly HashSet<(int,int)> neededRegionsScratch=new HashSet<(int,int)>();
@@ -28,16 +30,63 @@ namespace VirtualGeometry.World{
         public int MaximumPublicationRegions{get;set;}=2304;
         public string ConnectionWaitReason{get;private set;}
         public long ReusedPreparedBoundaryVertices{get;private set;}
+        /// <summary>作った region の数(初めての group と境界の形の組)。</summary>
+        public long CreatedConnectionRegions{get;private set;}
+        /// <summary>前に作った region が GC に回収された後で、同じ組をもう一度作った数。</summary>
+        public long RecreatedConnectionRegions{get;private set;}
+        /// <summary>前に作った region を、そのまま使い回した数。</summary>
+        public long ReusedConnectionRegions{get;private set;}
 
+        private static readonly Unity.Profiling.ProfilerMarker BalanceMarker=new Unity.Profiling.ProfilerMarker("VG.PrepareCut.Balance"),RegionsMarker=new Unity.Profiling.ProfilerMarker("VG.PrepareCut.Regions");
+        private static readonly int SharedFrameOffsetHighId=Shader.PropertyToID("_VGSharedFrameOffsetHigh"),SharedFrameOffsetLowId=Shader.PropertyToID("_VGSharedFrameOffsetLow"),MeshToMaterialId=Shader.PropertyToID("_MoonMeshToMaterial"),MeshToMaterialLowId=Shader.PropertyToID("_MoonMeshToMaterialLow");
         private bool PrepareBoundary(Group group,float priority){
             if(group.CanonicalBoundary.Count==Quads*4){return true;}
+            // 高さを別スレッドから引けて、高さの入力の要求(EnsureCanonicalHeight)が無いときは、控えに無い点の計算を並行で行う。
+            if(EnsureCanonicalHeight==null&&heights is IThreadSafePlanetHeightProvider){return PrepareBoundaryParallel(group);}
             bool ready=true;
             // 同じ順序で境界だけ走査し、未準備の頂点はこれまでどおり再要求する。
             for(int y=0;y<=Quads;y++){int step=y==0||y==Quads?1:Quads;for(int x=0;x<=Quads;x+=step){
                 int index=y*Side+x;if(group.CanonicalBoundary.Contains(index)){continue;}
                 var key=PlanetSharedVertexKey.Create(in group.Key,Quads,x,y);
-                if(TryCanonical(in key,out var vertex,priority)){group.CanonicalBoundary.Add(index,vertex);}else{ready=false;}
+                if(TryCanonicalShared(in key,out var vertex,priority)){group.CanonicalBoundary.Add(index,vertex);}else{ready=false;}
             }}
+            return ready;
+        }
+
+        // 新しい Cell の境界 256 点のうち控えに無い点は、1 点ごとに地形の高さを計算する(降りる区間で 1 フレーム約 8 ms、2026-11-22 の測定)。
+        // 計算は点ごとに独立なので、控えを引いた後に足りない点だけを並行で計算し、控えと境界への登録は主スレッドで、1 点ずつ作るときと同じ順に行う。
+        // 頂点の値・ID・控えの中身と順序は、1 点ずつ作るときと同じになる。
+        private const int ParallelBoundaryMinimum=16;
+        private readonly List<int> boundaryMissingIndex=new List<int>(Quads*4);
+        private PlanetSharedVertexKey[] boundaryMissingKeys=new PlanetSharedVertexKey[Quads*4];
+        private readonly VirtualGeometrySharedVertex[] boundaryComputed=new VirtualGeometrySharedVertex[Quads*4];
+        private readonly bool[] boundaryComputedOk=new bool[Quads*4];
+        private readonly VirtualGeometrySharedVertexReference[] boundaryKnown=new VirtualGeometrySharedVertexReference[Quads*4];
+        private bool PrepareBoundaryParallel(Group group){
+            // 準備の済んでいない外周の点を集める(局所の番号だけ。鍵づくりと控えの検索は、下の並行の中で行う)
+            var missing=boundaryMissingIndex;missing.Clear();
+            for(int y=0;y<=Quads;y++){int step=y==0||y==Quads?1:Quads;for(int x=0;x<=Quads;x+=step){
+                int index=y*Side+x;if(!group.CanonicalBoundary.Contains(index)){missing.Add(index);}
+            }}
+            int count=missing.Count;if(count==0){return true;}
+            // 点ごとに: 鍵を作り、控えを引き(並行の間は誰も控えへ書かないので、読むだけなら同時でよい)、無ければ頂点を計算する。
+            var cell=group.Key;var keys=boundaryMissingKeys;var known=boundaryKnown;var computed=boundaryComputed;var ok=boundaryComputedOk;var memo=canonicalMemo;
+            void One(int i){
+                int index=missing[i];int y=index/Side,x=index-y*Side;
+                keys[i]=PlanetSharedVertexKey.Create(in cell,Quads,x,y);
+                if(memo.TryGetValue(keys[i],out known[i])){ok[i]=true;return;}
+                ok[i]=TryComputeCanonical(in keys[i],out computed[i]);
+            }
+            if(count<ParallelBoundaryMinimum){for(int i=0;i<count;i++){One(i);}}
+            else{System.Threading.Tasks.Parallel.For(0,count,One);}
+            // 控えと境界への登録は主スレッドで、外周を回る順に行う(1 点ずつ作るときと同じ控えの中身と順序)
+            bool ready=true;
+            for(int i=0;i<count;i++){
+                if(!ok[i]){ready=false;continue;}
+                var shared=known[i];known[i]=null;
+                if(shared==null&&!canonicalMemo.TryGetValue(keys[i],out shared)){shared=new VirtualGeometrySharedVertexReference(in computed[i]);RememberCanonical(in keys[i],shared);}
+                group.CanonicalBoundary.Add(missing[i],shared);
+            }
             return ready;
         }
 
@@ -45,6 +94,11 @@ namespace VirtualGeometry.World{
         public bool TryPrepareCut(IReadOnlyList<int> selected,IVirtualGeometryGeometryResidency residency,Func<int,VirtualGeometryPackedVertex[]> vertices,VirtualGeometryConnectedCut previous,out VirtualGeometryConnectedCut cut){
             ConnectionWaitReason="";
             cut=null;if(selected==null||selected.Count<roots.Length){ConnectionWaitReason="incomplete-cut";return false;}var active=activeScratch;active.Clear();for(int s=0;s<selected.Count;s++){int id=selected[s];if(!residency.IsReady(id)||vertices(id)==null){ConnectionWaitReason="selected-page:"+KeyFor(id);return false;}active.Add(KeyFor(id));}
+            BalanceMarker.Begin();
+            // active の区画の祖先の集合。隣がこれに入っていれば、隣はこちらより細かく分かれていて、こちらから見る釣り合いの条件は無い。
+            // 以前は親を根(段 0)までたどって active を探し、見つからないことで同じ結論を出していた(1 回に最大 24 回の検索)。
+            var covered=coveredScratch;covered.Clear();
+            foreach(var activeKey in active){var parent=activeKey;while(parent.Level>0){parent=parent.Parent();if(!covered.Add(parent)){break;}}}
             bool changed;
             do{
                 changed=false;bool pending=false;
@@ -52,19 +106,22 @@ namespace VirtualGeometry.World{
                 for(int k=0;k<snapshot.Count;k++){
                     var key=snapshot[k];if(!active.Contains(key)){continue;}
                     for(int edge=0;edge<4;edge++){
-                        var adjacent=key.Neighbor(edge);while(!active.Contains(adjacent)&&adjacent.Level>0){adjacent=adjacent.Parent();}
+                        var adjacent=key.Neighbor(edge);
+                        if(!active.Contains(adjacent)){if(covered.Contains(adjacent)){continue;}while(!active.Contains(adjacent)&&adjacent.Level>0){adjacent=adjacent.Parent();}}
                         if(!active.Contains(adjacent)||key.Level<=adjacent.Level+1){continue;}
-                        if(active.Count+3>MaximumPublicationRegions){ConnectionWaitReason="balanced-cut-budget:"+active.Count;return false;}
+                        if(active.Count+3>MaximumPublicationRegions){ConnectionWaitReason="balanced-cut-budget:"+active.Count;BalanceMarker.End();return false;}
                         int id=IdFor(in adjacent);var children=Inputs(id);bool ready=true;
                         for(int c=0;c<children.Count;c++){int child=children[c];residency.Request(child,float.MaxValue*.25f);if(!residency.IsReady(child)||vertices(child)==null){ready=false;}}
                         if(!ready){ConnectionWaitReason="balance-page:"+adjacent;pending=true;continue;}
-                        active.Remove(adjacent);for(int c=0;c<children.Count;c++){active.Add(KeyFor(children[c]));}changed=true;
+                        active.Remove(adjacent);covered.Add(adjacent);for(int c=0;c<children.Count;c++){active.Add(KeyFor(children[c]));}changed=true;
                     }
                 }
-                if(pending){return false;}
+                if(pending){BalanceMarker.End();return false;}
             }while(changed);
+            BalanceMarker.End();
             var ordered=orderedScratch;ordered.Clear();foreach(var activeKey in active){ordered.Add(IdFor(in activeKey));}VirtualGeometryIntSort.SortAscending(ordered);
             if(previous!=null&&previous.Matches(Epoch,ordered)){cut=previous;return true;}
+            using var regionsScope=RegionsMarker.Auto();
             int[] output=ordered.ToArray();
             var regions=new VirtualGeometryConnectedRegion[output.Length];bool complete=true;var neededRegions=neededRegionsScratch;neededRegions.Clear();
             for(int i=0;i<output.Length;i++){
@@ -75,8 +132,11 @@ namespace VirtualGeometry.World{
                 }
                 neededRegions.Add((id,pattern));
                 if(pendingConnectionRegions.TryGetValue((id,pattern),out var prepared)){regions[i]=prepared;continue;}
-                if(connectionRegions.TryGetValue((id,pattern),out var cached)&&cached.TryGetTarget(out var prior)){regions[i]=prior;continue;}
+                bool known=connectionRegions.TryGetValue((id,pattern),out var cached);
+                if(known&&cached.TryGetTarget(out var prior)){regions[i]=prior;ReusedConnectionRegions++;continue;}
                 if(!TryRegion(id,pattern,vertices(id),out regions[i])){complete=false;continue;}
+                // 作った region の数を、初めての(group, 境界の形)と、GC に回収された後に作り直した物に分けて数える(減らし方を選ぶため)
+                if(known){RecreatedConnectionRegions++;}else{CreatedConnectionRegions++;}
                 connectionRegions[(id,pattern)]=new WeakReference<VirtualGeometryConnectedRegion>(regions[i]);
                 pendingConnectionRegions[(id,pattern)]=regions[i];
             }
@@ -86,24 +146,44 @@ namespace VirtualGeometry.World{
         }
 
         internal bool TryCanonical(in PlanetSharedVertexKey key,out VirtualGeometrySharedVertex vertex,float priority=.5f){
-            if(canonicalMemo.TryGetValue(key,out vertex)){return true;}
-            // Moonの形状関数と同じdouble精度で局所的に作り、絶対world座標へ狭小化せずLogical正本として保存する。
+            if(TryCanonicalShared(in key,out var shared,priority)){vertex=shared.Value;return true;}
+            vertex=default;return false;
+        }
+        /// <summary><see cref="TryCanonical"/> と同じ頂点を、共有の入れ物で返す(控えにあれば同じ物)。</summary>
+        internal bool TryCanonicalShared(in PlanetSharedVertexKey key,out VirtualGeometrySharedVertexReference shared,float priority=.5f){
+            if(canonicalMemo.TryGetValue(key,out shared)){return true;}
+            shared=null;
+            if(EnsureCanonicalHeight!=null){
+                // pageの入力は要求元の優先度を保つ。独立したregion組立では既定の低優先度を使い、
+                // 遠方を含むcutの全境界を接地用の最優先へ昇格させない。
+                CanonicalDirection(in key,out double ux,out double uy,out double uz);
+                if(!EnsureCanonicalHeight(ux,uy,uz,priority)){return false;}
+            }
+            if(!TryComputeCanonical(in key,out var vertex)){return false;}
+            shared=new VirtualGeometrySharedVertexReference(in vertex);RememberCanonical(in key,shared);return true;
+        }
+        private void RememberCanonical(in PlanetSharedVertexKey key,VirtualGeometrySharedVertexReference shared){
+            if(canonicalMemo.Count>=65536){canonicalMemo.Remove(canonicalOrder.Dequeue());}canonicalMemo.Add(key,shared);canonicalOrder.Enqueue(key);
+        }
+        private static void CanonicalDirection(in PlanetSharedVertexKey key,out double x,out double y,out double z){
             double scale=Math.Pow(2,key.Shift);
             double Component(in PlanetLatticeInt value){double numerator=value.TryToExactDouble(out double exact)?exact:(double)value.ToBigInteger();double fraction=numerator/scale;return Math.Abs(fraction)==1?fraction:Math.Tan(fraction*Math.PI*.25);}
-            double x=Component(in key.LatticeX),y=Component(in key.LatticeY),z=Component(in key.LatticeZ),length=Math.Sqrt(x*x+y*y+z*z);x/=length;y/=length;z/=length;
-            // pageの入力は要求元の優先度を保つ。独立したregion組立では既定の低優先度を使い、
-            // 遠方を含むcutの全境界を接地用の最優先へ昇格させない。
-            if(EnsureCanonicalHeight!=null&&!EnsureCanonicalHeight(x,y,z,priority)){vertex=default;return false;}
+            x=Component(in key.LatticeX);y=Component(in key.LatticeY);z=Component(in key.LatticeZ);double length=Math.Sqrt(x*x+y*y+z*z);x/=length;y/=length;z/=length;
+        }
+        /// <summary>正本頂点を計算する(控え・要求に触れない。別スレッドから呼べる: 高さが IThreadSafePlanetHeightProvider のとき)。</summary>
+        private bool TryComputeCanonical(in PlanetSharedVertexKey key,out VirtualGeometrySharedVertex vertex){
+            vertex=default;
+            // Moonの形状関数と同じdouble精度で局所的に作り、絶対world座標へ狭小化せずLogical正本として保存する。
+            CanonicalDirection(in key,out double x,out double y,out double z);
             double height=heights.SampleHeightMeters(x,y,z,Quad(maximumLevel));
-            if(!double.IsFinite(height)){vertex=default;return false;}
+            if(!double.IsFinite(height)){return false;}
             double distance=radius+height;L.Vector3 position;
             if(radius*Math.Pow(2,-49)<=1e-7){
-                if(!L.Scalar.TryFromDouble(x*distance,out var px)||!L.Scalar.TryFromDouble(y*distance,out var py)||!L.Scalar.TryFromDouble(z*distance,out var pz)){vertex=default;return false;}position=new L.Vector3(in px,in py,in pz);
+                if(!L.Scalar.TryFromDouble(x*distance,out var px)||!L.Scalar.TryFromDouble(y*distance,out var py)||!L.Scalar.TryFromDouble(z*distance,out var pz)){return false;}position=new L.Vector3(in px,in py,in pz);
             }else{
-                if(!key.TryDirection(out var exactDirection)||!L.Scalar.TryFromDouble(height,out var h)||!L.Scalar.TryAdd(in logicalRadius,in h,out var radial)||!L.Vector3.TryScale(in exactDirection,in radial,out position)){vertex=default;return false;}
+                if(!key.TryDirection(out var exactDirection)||!L.Scalar.TryFromDouble(height,out var h)||!L.Scalar.TryAdd(in logicalRadius,in h,out var radial)||!L.Vector3.TryScale(in exactDirection,in radial,out position)){return false;}
             }
-            vertex=new VirtualGeometrySharedVertex(BoundaryIdentity(in key),1,in position);
-            if(canonicalMemo.Count>=65536){canonicalMemo.Remove(canonicalOrder.Dequeue());}canonicalMemo.Add(key,vertex);canonicalOrder.Enqueue(key);return true;
+            vertex=new VirtualGeometrySharedVertex(BoundaryIdentity(in key),1,in position);return true;
         }
         private static VirtualGeometrySharedVertexId BoundaryIdentity(in PlanetSharedVertexKey key){
             return new VirtualGeometrySharedVertexId(BoundaryDomain,key.IdentityHash());
@@ -122,16 +202,16 @@ namespace VirtualGeometry.World{
                 }
             }
             void Add(int localIndex,int gridQuads,int x,int y,Vector3 normal,Vector2 uv,Vector3 original){
-                VirtualGeometrySharedVertex vertex;
-                if(gridQuads==Quads&&group.CanonicalBoundary.TryGet(localIndex,out var prepared)){vertex=prepared;}
+                // 頂点は共有の入れ物のまま接続へ渡す(写さない)。Cell の境目の置き場・隣の細かい Cell・控えの、どれかにある同じ物を使う。
+                VirtualGeometrySharedVertexReference vertex;
+                if(gridQuads==Quads&&group.CanonicalBoundary.TryGetShared(localIndex,out var prepared)){vertex=prepared;}
                 else{
                     var key=PlanetSharedVertexKey.Create(in group.Key,gridQuads,x,y);
                     if(adjacentBoundaryScratch.TryGetValue(BoundaryIdentity(in key),out var retained)){vertex=retained;ReusedPreparedBoundaryVertices++;}
-                    else if(!TryCanonical(in key,out vertex)){ready=false;return;}
+                    else if(!TryCanonicalShared(in key,out vertex)){ready=false;return;}
                 }
-                var absolute=vertex.Position;
-                if(!L.Vector3.TrySubtract(in absolute,in group.Frame.Origin,out var relative)||!relative.TryToFloat3(out Unity.Mathematics.float3 local)){ready=false;return;}
-                padding=Math.Max(padding,Vector3.Distance(local,original));connections.Add(new VirtualGeometryVertexConnection(localIndex,in vertex,normal,uv));
+                if(!L.Vector3.TrySubtract(in vertex.Value.Position,in group.Frame.Origin,out var relative)||!relative.TryToFloat3(out Unity.Mathematics.float3 local)){ready=false;return;}
+                padding=Math.Max(padding,Vector3.Distance(local,original));connections.Add(new VirtualGeometryVertexConnection(localIndex,vertex,normal,uv));
             }
             for(int y=0;y<=Quads;y++){for(int x=0;x<=Quads;x++){
                 if(x!=0&&x!=Quads&&y!=0&&y!=Quads){continue;}int index=y*Side+x;var value=vertices[index];Add(index,Quads,x,y,value.Normal,value.UV,value.Position);
@@ -216,7 +296,7 @@ namespace VirtualGeometry.World{
             if(!placement.Describe(in planet,in shared.Frame,out objectToWorld,out _,properties)||!L.Vector3.TrySubtract(groups[group].Frame.Origin,in shared.Frame.Origin,out var difference)||
                 !difference.X.TryToDouble(out double x)||!difference.Y.TryToDouble(out double y)||!difference.Z.TryToDouble(out double z)){return false;}
             var high=new Vector3((float)x,(float)y,(float)z);var low=new Vector3((float)(x-high.x),(float)(y-high.y),(float)(z-high.z));
-            properties.SetVector("_VGSharedFrameOffsetHigh",high);properties.SetVector("_VGSharedFrameOffsetLow",low);properties.SetVector("_MoonMeshToMaterial",new Vector4(-high.x,-high.y,-high.z,1));properties.SetVector("_MoonMeshToMaterialLow",new Vector4(-low.x,-low.y,-low.z,0));return true;
+            properties.SetVector(SharedFrameOffsetHighId,high);properties.SetVector(SharedFrameOffsetLowId,low);properties.SetVector(MeshToMaterialId,new Vector4(-high.x,-high.y,-high.z,1));properties.SetVector(MeshToMaterialLowId,new Vector4(-low.x,-low.y,-low.z,0));return true;
         }
 
         /// <summary>公開済み接続三角形のうち、問い合わせ点を含むclusterだけを描画と同じfloat位置で照合する。</summary>

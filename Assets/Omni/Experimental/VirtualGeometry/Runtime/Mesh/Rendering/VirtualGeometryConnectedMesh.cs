@@ -4,13 +4,29 @@ using UnityEngine;
 using L=Omni.Logical;
 
 namespace VirtualizedGeometry{
+    /// <summary>
+    /// 正本頂点を 1 回だけ持つ入れ物。同じ頂点を使う接続(隣の region・Cell の境目の頂点の置き場)で共有する。作った後は変えない。
+    /// 接続 1 点ごとに頂点(約 104 バイト)を写すと、新しい region ごとに 30〜70 KB を確保し、GC の大半になった(2026-11-22)。
+    /// </summary>
+    public sealed class VirtualGeometrySharedVertexReference{
+        public readonly VirtualGeometrySharedVertex Value;
+        public VirtualGeometrySharedVertexReference(in VirtualGeometrySharedVertex value){Value=value;}
+    }
     /// <summary>局所meshの頂点を、共有Logical正本へ結ぶ供給側の明示参照。追加の接続頂点も同じ契約を使う。</summary>
     public readonly struct VirtualGeometryVertexConnection{
         public readonly int LocalIndex;
-        public readonly VirtualGeometrySharedVertex Vertex;
+        private readonly VirtualGeometrySharedVertexReference shared;
+        /// <summary>結ぶ正本頂点(共有の入れ物の中身を参照で返す。写さない)。</summary>
+        public ref readonly VirtualGeometrySharedVertex Vertex=>ref shared.Value;
+        /// <summary>正本頂点の共有の入れ物(同じ頂点を使う接続どうしで同じ物)。</summary>
+        public VirtualGeometrySharedVertexReference SharedVertex=>shared;
         public readonly Vector3 Normal;
         public readonly Vector2 Uv;
-        public VirtualGeometryVertexConnection(int localIndex,in VirtualGeometrySharedVertex vertex,Vector3 normal,Vector2 uv){LocalIndex=localIndex;Vertex=vertex;Normal=normal;Uv=uv;}
+        /// <summary>頂点を渡すと、この接続だけの入れ物を作る。多くの接続で同じ頂点を使うなら、共有の入れ物を渡す版を使う。</summary>
+        public VirtualGeometryVertexConnection(int localIndex,in VirtualGeometrySharedVertex vertex,Vector3 normal,Vector2 uv):this(localIndex,new VirtualGeometrySharedVertexReference(in vertex),normal,uv){}
+        public VirtualGeometryVertexConnection(int localIndex,VirtualGeometrySharedVertexReference vertex,Vector3 normal,Vector2 uv){
+            LocalIndex=localIndex;shared=vertex??throw new ArgumentNullException(nameof(vertex));Normal=normal;Uv=uv;
+        }
     }
     /// <summary>同じpageと境界パターンの準備済み三角形。LODは公開cutが決める。配列は供給元が所有し、公開後は変更しない。</summary>
     public sealed class VirtualGeometryConnectedRegion{

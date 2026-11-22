@@ -33,13 +33,47 @@ namespace Omni.Rendering.Radial
             out Vector4 high,
             out Vector4 low)
         {
-            high = Vector4.zero;
-            low = Vector4.zero;
+            PreparedBasis prepared = Prepare(basis);
+            return TryEncode(in prepared, in objectMinusCenter, out high, out low);
+        }
+
+        /// <summary>
+        /// 基底だけで決まる部分(列ごとの 2 の指数と、大きさを揃えた基底の逆行列)。
+        /// 逆行列は固定小数点の掛け算と割り算を多く使って重いので、基底が変わらない間は使い回します
+        /// (BRG はカメラが動くたびに全部の物の値を作り直すので、森の 2,000 本ほどで 1 フレーム約 29 ms かかっていた。2026-11-21)。
+        /// </summary>
+        internal readonly struct PreparedBasis
+        {
+            internal readonly bool HasValue;
+            internal readonly bool Valid;
+            internal readonly Omni.Logical.Matrix3x3 Basis;
+            internal readonly Omni.Logical.Matrix3x3 Inverse;
+            internal readonly int K0, K1, K2;
+
+            internal PreparedBasis(in Omni.Logical.Matrix3x3 basis, bool valid,
+                in Omni.Logical.Matrix3x3 inverse, int k0, int k1, int k2)
+            {
+                HasValue = true;
+                Valid = valid;
+                Basis = basis;
+                Inverse = inverse;
+                K0 = k0;
+                K1 = k1;
+                K2 = k2;
+            }
+
+            /// <summary>この準備が、指定の基底から作ったものか。</summary>
+            internal bool Matches(in Omni.Logical.Matrix3x3 basis) => HasValue && Basis.Equals(basis);
+        }
+
+        /// <summary>基底から <see cref="PreparedBasis"/> を作ります。逆に解けない基底は Valid = false。</summary>
+        internal static PreparedBasis Prepare(in Omni.Logical.Matrix3x3 basis)
+        {
             if (!TryColumnExponent(basis.M00, basis.M10, basis.M20, out int k0) ||
                 !TryColumnExponent(basis.M01, basis.M11, basis.M21, out int k1) ||
                 !TryColumnExponent(basis.M02, basis.M12, basis.M22, out int k2))
             {
-                return false;
+                return new PreparedBasis(basis, false, Omni.Logical.Matrix3x3.Identity, 0, 0, 0);
             }
 
             // B' = B · diag(2^k)。2 の累乗を掛けるだけなので、向きの情報は落ちない。
@@ -47,17 +81,34 @@ namespace Omni.Rendering.Radial
                 !Scale(basis.M10, k0, out var m10) || !Scale(basis.M11, k1, out var m11) || !Scale(basis.M12, k2, out var m12) ||
                 !Scale(basis.M20, k0, out var m20) || !Scale(basis.M21, k1, out var m21) || !Scale(basis.M22, k2, out var m22))
             {
-                return false;
+                return new PreparedBasis(basis, false, Omni.Logical.Matrix3x3.Identity, 0, 0, 0);
             }
 
             var normalized = new Omni.Logical.Matrix3x3(m00, m01, m02, m10, m11, m12, m20, m21, m22);
             // B⁻¹ = diag(2^k) · B'⁻¹
-            if (!normalized.TryInverse(out Omni.Logical.Matrix3x3 inverse) ||
+            if (!normalized.TryInverse(out Omni.Logical.Matrix3x3 inverse))
+            {
+                return new PreparedBasis(basis, false, Omni.Logical.Matrix3x3.Identity, 0, 0, 0);
+            }
+
+            return new PreparedBasis(basis, true, inverse, k0, k1, k2);
+        }
+
+        /// <summary><see cref="TryEncode(in Omni.Logical.Matrix3x3, in Omni.Logical.Vector3, out Vector4, out Vector4)"/> と同じ値を、準備済みの基底から作ります。</summary>
+        internal static bool TryEncode(
+            in PreparedBasis prepared,
+            in Omni.Logical.Vector3 objectMinusCenter,
+            out Vector4 high,
+            out Vector4 low)
+        {
+            high = Vector4.zero;
+            low = Vector4.zero;
+            if (!prepared.Valid ||
                 !Omni.Logical.Vector3.TryNegate(objectMinusCenter, out Omni.Logical.Vector3 centerMinusObject) ||
-                !Omni.Logical.Matrix3x3.TryMultiplyVector(inverse, centerMinusObject, out Omni.Logical.Vector3 scaled) ||
-                !TrySplit(scaled.X, k0, out float hx, out float lx) ||
-                !TrySplit(scaled.Y, k1, out float hy, out float ly) ||
-                !TrySplit(scaled.Z, k2, out float hz, out float lz))
+                !Omni.Logical.Matrix3x3.TryMultiplyVector(prepared.Inverse, centerMinusObject, out Omni.Logical.Vector3 scaled) ||
+                !TrySplit(scaled.X, prepared.K0, out float hx, out float lx) ||
+                !TrySplit(scaled.Y, prepared.K1, out float hy, out float ly) ||
+                !TrySplit(scaled.Z, prepared.K2, out float hz, out float lz))
             {
                 return false;
             }

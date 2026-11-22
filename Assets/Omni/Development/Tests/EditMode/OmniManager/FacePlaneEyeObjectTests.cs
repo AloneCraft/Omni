@@ -54,6 +54,28 @@ namespace Omni.Editor.Manager.Tests{
             }
         }
 
+        /// <summary>
+        /// 基底の準備(逆行列)を使い回しても、中心ごとに作り直した値とビット単位で同じ。
+        /// BRG はカメラが動くたびに全部の物の値を作るので、基底が変わらない間は準備を使い回す(2026-11-21)。
+        /// </summary>
+        [Test, Category("Unit")]
+        public void TryEncode_準備した基底を使い回しても同じ値を返す(
+            [Values(1.0e3,1.0e18)] double length,[Values(0.0,30.0)] double angle){
+            Omni.Logical.Matrix3x3 basis=Basis(2.0,length,3.0,angle);
+            var prepared=Omni.Rendering.Radial.FacePlaneEyeObject.Prepare(basis);
+            Assert.That(prepared.Valid,Is.True);
+            Assert.That(prepared.Matches(basis),Is.True);
+            foreach(double side in new[]{1.0,4.0,16.0,250.0}){
+                var objectMinusCenter=new Omni.Logical.Vector3(S(-side),S(0.7*side),S(-0.2));
+                Assert.That(Omni.Rendering.Radial.FacePlaneEyeObject.TryEncode(basis,objectMinusCenter,out Vector4 freshHigh,out Vector4 freshLow),Is.True);
+                Assert.That(Omni.Rendering.Radial.FacePlaneEyeObject.TryEncode(in prepared,in objectMinusCenter,out Vector4 reusedHigh,out Vector4 reusedLow),Is.True);
+                Assert.That(reusedHigh,Is.EqualTo(freshHigh),$"side={side}");
+                Assert.That(reusedLow,Is.EqualTo(freshLow),$"side={side}");
+            }
+            Assert.That(prepared.Matches(Basis(2.0,length*2.0,3.0,angle)),Is.False,"基底が違えば作り直す");
+            Assert.That(default(Omni.Rendering.Radial.FacePlaneEyeObject.PreparedBasis).Matches(basis),Is.False,"まだ準備していない");
+        }
+
         /// <summary>倍率 0 の軸がある(退化した)基底は作れず、両方 0(GPU は最も近い頂点から測る交点方式へ戻る)。</summary>
         [Test, Category("Unit")]
         public void TryEncode_退化した基底は使えない印を返す(){
@@ -62,6 +84,14 @@ namespace Omni.Editor.Manager.Tests{
 
             Assert.That(Omni.Rendering.Radial.FacePlaneEyeObject.TryEncode(
                 basis,objectMinusCenter,out Vector4 high,out Vector4 low),Is.False);
+            Assert.That(high,Is.EqualTo(Vector4.zero));
+            Assert.That(low,Is.EqualTo(Vector4.zero));
+            // 準備も「使えない」を覚え、使い回しても同じく両方 0
+            var prepared=Omni.Rendering.Radial.FacePlaneEyeObject.Prepare(basis);
+            Assert.That(prepared.Valid,Is.False);
+            Assert.That(prepared.Matches(basis),Is.True);
+            Assert.That(Omni.Rendering.Radial.FacePlaneEyeObject.TryEncode(
+                in prepared,in objectMinusCenter,out high,out low),Is.False);
             Assert.That(high,Is.EqualTo(Vector4.zero));
             Assert.That(low,Is.EqualTo(Vector4.zero));
         }

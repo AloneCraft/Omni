@@ -25,7 +25,7 @@ namespace Omni.Earth{
     [ExecuteAlways]
     [DisallowMultipleComponent]
     [RequireComponent(typeof(L.Transform))]
-    public sealed class EarthGroundScatter:MonoBehaviour,IRadialBatchMaterialDependencyProvider{
+    public sealed partial class EarthGroundScatter:MonoBehaviour,IRadialBatchMaterialDependencyProvider{
         public const double RockDiameter=0.8,RockPixels=6,MinimumRange=40,MaximumRange=240,ReleaseFactor=1.3;
         /// <summary>
         /// 近くの木の範囲: 代表の樹冠(直径 6 m)が 6 画素に見える距離を、60〜80 m に収める。
@@ -74,6 +74,12 @@ namespace Omni.Earth{
             public int Rocks;
             /// <summary>森の形(<see cref="Forest"/>)のときの木(1 本 = 1 つの置き物)。</summary>
             public List<ForestTree> Trees;
+            /// <summary>まとめ描きの木の本数(まとめ描きでなければ 0)。</summary>
+            public int BatchedTrees;
+            /// <summary>森の形のときの下草(<see cref="EarthForestUndergrowth"/>。区画の子の置き物 1 つ)。</summary>
+            public Mesh CoverMesh;
+            public MeshRenderer CoverRenderer;
+            public RadialBatchInstanceHandle CoverHandle;
         }
 
         /// <summary>森の木 1 本。足元(天体座標、m)と、今の細部の段。</summary>
@@ -127,7 +133,37 @@ namespace Omni.Earth{
         private EarthGroundScatterModel model;
         private L.Transform pose;
         private readonly Dictionary<long,Tile> tiles=new Dictionary<long,Tile>();
-        private readonly Queue<(int Frame,GameObject Owner,Mesh Mesh)> deferred=new Queue<(int,GameObject,Mesh)>();
+        /// <summary>形を別のスレッドで作っている最中の岩の区画(<see cref="StartRockBuild"/>)。</summary>
+        private sealed class PendingRocks{
+            public System.Threading.Tasks.Task<EarthGroundScatterModel.MeshData> Task;
+            public EarthGroundScatterModel.Frame Frame;
+            public List<EarthGroundScatterModel.Rock> Rocks;
+        }
+        // 区画の形の入れ物と岩の一覧の置き場(主スレッドだけが出し入れする)。同期で作る区画は syncMeshData を使い回す。
+        private readonly Stack<EarthGroundScatterModel.MeshData> meshDataPool=new Stack<EarthGroundScatterModel.MeshData>();
+        private readonly Stack<List<EarthGroundScatterModel.Rock>> rockListPool=new Stack<List<EarthGroundScatterModel.Rock>>();
+        private readonly EarthGroundScatterModel.MeshData syncMeshData=new EarthGroundScatterModel.MeshData();
+        private readonly List<EarthGroundScatterModel.Rock> forestTreeScratch=new List<EarthGroundScatterModel.Rock>();
+        private readonly EarthForestUndergrowth.MeshData coverData=new EarthForestUndergrowth.MeshData();
+        private readonly Dictionary<long,PendingRocks> building=new Dictionary<long,PendingRocks>();
+        private readonly List<long> finished=new List<long>();
+        /// <summary>同時に形を作る岩の区画の数の上限。</summary>
+        private const int MaximumRockBuilds=8;
+        private readonly Queue<(int Frame,GameObject Owner,Mesh Mesh,List<ForestTree> Trees)> deferred=new Queue<(int,GameObject,Mesh,List<ForestTree>)>();
+        // 外した森の木の置き物の置き場。木の GameObject を作る・壊すのが森の近くで 1 フレーム 10 ms を超えた(2026-11-22)ので、
+        // 区画を壊すときに木だけを外して取っておき、次の区画で使い回す。取っておくのは BRG から外して 30 フレーム後
+        // (同じ Renderer を同じ反映の中で外して足すと、BRG が全部を作り直すため)。
+        private readonly Stack<ForestTree> treePool=new Stack<ForestTree>();
+        private const int MaximumPooledTrees=8192;
+        // 森でない区画(岩・遠くの木の絵など)の置き物の置き場。遠くの木の区画は上空 20 秒で 3,000 個以上作られ、作る手間が 1 フレーム 3〜5 ms だった(2026-11-22)。
+        private readonly Stack<(GameObject Owner,L.Transform Pose,MeshFilter Filter,MeshRenderer Renderer)> tileOwnerPool=new Stack<(GameObject,L.Transform,MeshFilter,MeshRenderer)>();
+        private const int MaximumPooledTileOwners=1024;
+        /// <summary>使い回した区画の置き物の数と、新しく作った数(試験・測定用)。</summary>
+        public int TilesReused{get;private set;}
+        public int TilesCreated{get;private set;}
+        /// <summary>使い回した木の数と、新しく作った木の数(試験・測定用)。</summary>
+        public int TreesReused{get;private set;}
+        public int TreesCreated{get;private set;}
         private readonly HashSet<long> candidates=new HashSet<long>();
         private readonly List<(double Distance,long Key)> wanted=new List<(double,long)>();
         private readonly List<long> release=new List<long>();
@@ -214,7 +250,10 @@ namespace Omni.Earth{
 
         private void OnDisable(){
             this.ReleaseAll();
+            this.DisposeForestBatching();
             this.Flush(true);
+            while(this.treePool.Count>0){DestroyNow(this.treePool.Pop().Owner);}
+            while(this.tileOwnerPool.Count>0){DestroyNow(this.tileOwnerPool.Pop().Owner);}
             this.model=null;
             Shader.SetGlobalVector(this.FadeProperty,Vector4.zero);
             if(this.forestLibrary!=null){
@@ -249,7 +288,7 @@ namespace Omni.Earth{
 
         private void Update(){
             this.frame++;
-            this.Flush(false);
+            using(FlushMarker.Auto()){this.Flush(false);}
             this.Step();
 #if UNITY_EDITOR
             // Edit Mode: 作りかけ・破棄待ちの区画がある間だけ、次のフレームを頼む。
@@ -313,9 +352,13 @@ namespace Omni.Earth{
             foreach(KeyValuePair<long,Tile> pair in this.tiles){
                 if(!near||this.TileDistance(pair.Key,ux,uy,uz)>this.ReleaseRange){this.release.Add(pair.Key);}
             }
-            foreach(long key in this.release){this.Release(key);}
+            foreach(KeyValuePair<long,PendingRocks> pair in this.building){
+                if(!near||this.TileDistance(pair.Key,ux,uy,uz)>this.ReleaseRange){this.release.Add(pair.Key);}
+            }
+            using(ReleaseMarker.Auto()){foreach(long key in this.release){this.Release(key);}}
             if(!near){return;}
-            this.CollectWanted(ux,uy,uz);
+            this.FinishRockBuilds();
+            using(CollectMarker.Auto()){this.CollectWanted(ux,uy,uz);}
             int built=0;
             // 最低保証の数は必ず作り、そのあとは時間予算(フレームの時間の一部)の間だけ、上限の数まで作る。
             // 遠くの木の区画は 1 つ 0.5 ms ほどなので、遅いフレーム(Editor の 100 ms)でも、予算を使えば追いつける。
@@ -325,18 +368,40 @@ namespace Omni.Earth{
             var frameWatch=System.Diagnostics.Stopwatch.StartNew();
             foreach(var (_,key) in this.wanted){
                 if(built>=maximum||(built>=minimum&&frameWatch.Elapsed.TotalMilliseconds>=budgetMilliseconds)){break;}
+                if(this.kind==EarthScatterKind.Rocks&&this.building.Count>=MaximumRockBuilds){break;}
                 // 遅れは、目から区画までの距離(高さを含む)で数える。木のシェーダーの距離も、目からの距離。
                 double surfaceDistance=this.TileDistance(key,ux,uy,uz),height=Math.Max(0,above);
                 double lateness=this.VisibleDistance-Math.Sqrt(surfaceDistance*surfaceDistance+height*height);
                 if(lateness>0){this.LateBuilds++;this.WorstLatenessMeters=Math.Max(this.WorstLatenessMeters,lateness);}
-                this.Create(key);
+                using(CreateMarkers[(int)this.kind].Auto()){
+                    if(this.kind==EarthScatterKind.Rocks){this.StartRockBuild(key);}else{this.Create(key);}
+                }
                 built++;
             }
             this.BuiltThisFrame=built;
             this.BuildMillisecondsThisFrame=frameWatch.Elapsed.TotalMilliseconds;
-            this.PendingCount=this.wanted.Count-built;
-            if(this.Forest){this.UpdateForestDetails(ex,ey,ez);}
+            // 形を作っている最中の岩の区画も、まだ出来ていない数に入れる(撮影・飛行の待ちが、出来上がりを待つように)
+            this.PendingCount=this.wanted.Count-built+this.building.Count;
+            if(this.Forest){using(DetailsMarker.Auto()){this.UpdateForestDetails(ex,ey,ez);}}
         }
+        // Step の中の内訳(2026-11-21、降りる区間で木の作成・破棄が重く、どこが重いかを分けるため)
+        private static readonly Unity.Profiling.ProfilerMarker CollectMarker=new Unity.Profiling.ProfilerMarker("Earth.Scatter.Collect");
+        private static readonly Unity.Profiling.ProfilerMarker[] CreateMarkers=CreateMarkersByKind();
+        private static Unity.Profiling.ProfilerMarker[] CreateMarkersByKind(){
+            var kinds=(EarthScatterKind[])Enum.GetValues(typeof(EarthScatterKind));int count=0;foreach(var k in kinds){count=Math.Max(count,(int)k+1);}
+            var markers=new Unity.Profiling.ProfilerMarker[count];
+            for(int i=0;i<count;i++){markers[i]=new Unity.Profiling.ProfilerMarker("Earth.Scatter.Create."+(EarthScatterKind)i);}
+            return markers;
+        }
+        // 区画を作る中の内訳(形を作る・置き物を作る・BRG に登録する)
+        private static readonly Unity.Profiling.ProfilerMarker TileMeshMarker=new Unity.Profiling.ProfilerMarker("Earth.Scatter.TileMesh");
+        private static readonly Unity.Profiling.ProfilerMarker ToMeshMarker=new Unity.Profiling.ProfilerMarker("Earth.Scatter.ToMesh");
+        private static readonly Unity.Profiling.ProfilerMarker TreeMeshMarker=new Unity.Profiling.ProfilerMarker("Earth.Scatter.TreeMesh");
+        private static readonly Unity.Profiling.ProfilerMarker ObjectsMarker=new Unity.Profiling.ProfilerMarker("Earth.Scatter.Objects");
+        private static readonly Unity.Profiling.ProfilerMarker RegisterMarker=new Unity.Profiling.ProfilerMarker("Earth.Scatter.Register");
+        private static readonly Unity.Profiling.ProfilerMarker DetailsMarker=new Unity.Profiling.ProfilerMarker("Earth.Scatter.Details");
+        private static readonly Unity.Profiling.ProfilerMarker ReleaseMarker=new Unity.Profiling.ProfilerMarker("Earth.Scatter.Release");
+        private static readonly Unity.Profiling.ProfilerMarker FlushMarker=new Unity.Profiling.ProfilerMarker("Earth.Scatter.Destroy");
 
         // カメラの速さ(m/s)。前のフレームとの差を、時間でなめらかにする。位置が跳んだ(止めた姿勢への移動など)ときは測り直す。
         private void UpdateSpeed(double ex,double ey,double ez){
@@ -356,15 +421,26 @@ namespace Omni.Earth{
 
         // 森の木の細部の段を、目からの距離で選び直す(段が変わった木だけ、メッシュを差し替えて BRG に登録し直す)。
         private void UpdateForestDetails(double ex,double ey,double ez){
+            this.UpdateForestBatchDetails(ex,ey,ez);
             foreach(Tile tile in this.tiles.Values){
                 if(tile.Trees==null){continue;}
                 foreach(ForestTree tree in tile.Trees){
                     int detail=ForestDetail(tree,ex,ey,ez,tree.Detail);
                     if(detail==tree.Detail){continue;}
-                    if(tree.Handle.IsValid){RadialBatchRendererRegistry.Unregister(tree.Handle);}
-                    tree.Filter.sharedMesh=this.forestLibrary.Mesh(tree.Kind,tree.Variant,detail,out Material[] materials);
-                    tree.Renderer.sharedMaterials=materials;
+                    Mesh next=this.forestLibrary.Mesh(tree.Kind,tree.Variant,detail,out Material[] materials);
+                    Mesh current=tree.Filter.sharedMesh;
                     tree.Detail=detail;
+                    // 材質(種類ごとに同じ)と submesh の並びは段で変わらないので、BRG には形の差し替えだけを知らせる。
+                    // 登録を外してすぐ付け直すと、BRG はまだ常駐している物の再登録とみなし、Scene の全部を作り直す
+                    // (2026-11-21、森の近くの 83 フレームで 45 回、1 回最大 211 ms)。
+                    if(tree.Handle.IsValid&&current!=null&&current.subMeshCount==next.subMeshCount){
+                        tree.Filter.sharedMesh=next;
+                        RadialBatchRendererRegistry.MarkDirty(tree.Handle,RadialBatchDirtyFlags.MeshBinding);
+                        continue;
+                    }
+                    if(tree.Handle.IsValid){RadialBatchRendererRegistry.Unregister(tree.Handle);}
+                    tree.Filter.sharedMesh=next;
+                    tree.Renderer.sharedMaterials=materials;
                     tree.Handle=RadialBatchRendererRegistry.Register(tree.Renderer);
                 }
             }
@@ -428,7 +504,7 @@ namespace Omni.Earth{
             double speed=this.SpeedMetersPerSecond;
             double dirX=speed>1?this.velocityX/speed:0,dirY=speed>1?this.velocityY/speed:0,dirZ=speed>1?this.velocityZ/speed:0;
             foreach(long key in this.candidates){
-                if(this.tiles.ContainsKey(key)){continue;}
+                if(this.tiles.ContainsKey(key)||this.building.ContainsKey(key)){continue;}
                 double distance=this.TileDistance(key,ux,uy,uz);
                 double priority=distance;
                 if(distance>this.CreateRange){
@@ -463,37 +539,85 @@ namespace Omni.Earth{
             return x*x+y*y+z*z>0;
         }
 
+        /// <summary>
+        /// 岩の区画: 置き場所(区画の向きと岩の一覧。地面の高さを読む)だけを主スレッドで決め、形づくりは別のスレッドへ渡す。
+        /// 出来上がった区画は <see cref="FinishRockBuilds"/> が次のフレーム以降に置く。岩は範囲の端で縮めて消すので、1〜2 フレーム遅れても見えない。
+        /// </summary>
+        private void StartRockBuild(long key){
+            EarthGroundScatterModel.Frame frame=this.model.FrameOf(key);
+            // 岩の一覧と形の入れ物は、置き場から借りて、区画を置いた後に返す(作業中に捨てた区画の分は返さない。別のスレッドがまだ使っているかもしれないため)
+            List<EarthGroundScatterModel.Rock> rocks=this.rockListPool.Count>0?this.rockListPool.Pop():new List<EarthGroundScatterModel.Rock>();
+            EarthGroundScatterModel.MeshData reuse=this.meshDataPool.Count>0?this.meshDataPool.Pop():new EarthGroundScatterModel.MeshData();
+            using(TileMeshMarker.Auto()){this.model.Rocks(key,rocks);}
+            var task=System.Threading.Tasks.Task.Run(()=>EarthGroundScatterModel.BuildRockMesh(frame,rocks,reuse));
+            this.building.Add(key,new PendingRocks{Task=task,Frame=frame,Rocks=rocks});
+        }
+
+        /// <summary>形が出来上がった岩の区画を置く。形づくりで起きた例外は、ここで主スレッドへ投げ直す(握りつぶさない)。</summary>
+        private void FinishRockBuilds(){
+            if(this.building.Count==0){return;}
+            this.finished.Clear();
+            foreach(KeyValuePair<long,PendingRocks> pair in this.building){if(pair.Value.Task.IsCompleted){this.finished.Add(pair.Key);}}
+            foreach(long key in this.finished){
+                PendingRocks pending=this.building[key];
+                this.building.Remove(key);
+                EarthGroundScatterModel.MeshData data=pending.Task.GetAwaiter().GetResult();
+                using(CreateMarkers[(int)this.kind].Auto()){this.CreateTile(key,data,pending.Frame,System.Diagnostics.Stopwatch.StartNew());}
+                // Mesh へ写したので、入れ物と一覧を置き場へ返す
+                this.meshDataPool.Push(data);this.rockListPool.Push(pending.Rocks);
+            }
+        }
+
         private void Create(long key){
             if(this.Forest){this.CreateForest(key);return;}
             var watch=System.Diagnostics.Stopwatch.StartNew();
             EarthGroundScatterModel.Frame frame;
-            EarthGroundScatterModel.MeshData data=this.ForestFar
-                ?this.model.BuildImpostorTile(key,this.speciesHeights,this.impostors.Bounds,out frame,Application.isPlaying?Time.timeSinceLevelLoad:-1.0e4f)
-                :this.model.BuildTile(key,out frame);
-            string prefix=this.kind.ToString();
-            Mesh mesh=data.ToMesh("Earth"+prefix+key);
-            var owner=new GameObject(prefix+key){hideFlags=HideFlags.DontSave};
-            // Logical Transform は SetParent より先に付ける(祖先の検査のため)。
-            var tilePose=owner.AddComponent<L.Transform>();
-            owner.transform.SetParent(this.transform,false);
+            EarthGroundScatterModel.MeshData data;
+            using(TileMeshMarker.Auto()){
+                data=this.ForestFar
+                    ?this.model.BuildImpostorTile(key,this.speciesHeights,this.impostors.Bounds,out frame,Application.isPlaying?Time.timeSinceLevelLoad:-1.0e4f,this.syncMeshData)
+                    :this.model.BuildTile(key,out frame);
+            }
+            this.CreateTile(key,data,frame,watch);
+        }
+
+        // 組み立てたメッシュの中身から、区画の置き物を作って BRG に登録する。
+        private void CreateTile(long key,EarthGroundScatterModel.MeshData data,EarthGroundScatterModel.Frame frame,System.Diagnostics.Stopwatch watch){
+            Mesh mesh;string prefix=this.kind.ToString();
+            using(ToMeshMarker.Auto()){mesh=data.ToMesh("Earth"+prefix+key);}
+            ObjectsMarker.Begin();
+            GameObject owner;L.Transform tilePose;MeshFilter filter;MeshRenderer renderer;
+            if(this.tileOwnerPool.Count>0){
+                // 取っておいた区画の置き物を使い回す(作り直さない。親はもとから this.transform)
+                var reused=this.tileOwnerPool.Pop();owner=reused.Owner;tilePose=reused.Pose;filter=reused.Filter;renderer=reused.Renderer;
+                renderer.enabled=true;this.TilesReused++;
+            }else{
+                owner=new GameObject(prefix+key){hideFlags=HideFlags.DontSave};
+                // Logical Transform は SetParent より先に付ける(祖先の検査のため)。
+                tilePose=owner.AddComponent<L.Transform>();
+                owner.transform.SetParent(this.transform,false);
+                filter=owner.AddComponent<MeshFilter>();renderer=owner.AddComponent<MeshRenderer>();
+                this.TilesCreated++;
+            }
             if(!L.Scalar.TryFromDouble(frame.X,out L.Scalar px)||!L.Scalar.TryFromDouble(frame.Y,out L.Scalar py)||!L.Scalar.TryFromDouble(frame.Z,out L.Scalar pz)||
                !L.Quaternion.TryFromFloat4(frame.Rotation.x,frame.Rotation.y,frame.Rotation.z,frame.Rotation.w,out L.Quaternion rotation)){
+                ObjectsMarker.End();
                 DestroyNow(owner);DestroyNow(mesh);
                 throw new ArithmeticException("岩の区画の置き方を Logical へ変換できません: "+key);
             }
             tilePose.LocalPosition=new L.Vector3(in px,in py,in pz);
             tilePose.LocalRotation=rotation;
             tilePose.SyncUnityTransform();
-            owner.AddComponent<MeshFilter>().sharedMesh=mesh;
-            var renderer=owner.AddComponent<MeshRenderer>();
+            filter.sharedMesh=mesh;
             // 影の材質が無ければ影の部分を描かない(岩の材質で描かれないように)
             if(mesh.subMeshCount>1&&this.shadowMaterial==null){mesh.subMeshCount=1;}
             if(mesh.subMeshCount>1&&this.shadowMaterial!=null){renderer.sharedMaterials=new[]{this.material,this.shadowMaterial};}
             else{renderer.sharedMaterial=this.material;}
             renderer.shadowCastingMode=ShadowCastingMode.Off;
             renderer.receiveShadows=false;
+            ObjectsMarker.End();
             var tile=new Tile{Owner=owner,Mesh=mesh,Renderer=renderer,Rocks=data.RockCount};
-            if(mesh.vertexCount>0){tile.Handle=RadialBatchRendererRegistry.Register(renderer);}
+            if(mesh.vertexCount>0){using(RegisterMarker.Auto()){tile.Handle=RadialBatchRendererRegistry.Register(renderer);}}
             else{renderer.enabled=false;}
             this.tiles.Add(key,tile);
             this.VertexCount+=mesh.vertexCount;
@@ -510,35 +634,105 @@ namespace Omni.Earth{
             var tile=new Tile{Owner=owner,Trees=new List<ForestTree>()};
             this.TryViewer(out double ex,out double ey,out double ez);
             if(this.speciesHeights==null||this.speciesHeights.Length<this.forestSpecies.Length){this.speciesHeights=this.forestLibrary.SpeciesHeights();}
-            foreach(EarthGroundScatterModel.Rock tree in this.model.Trees(key)){
+            this.model.Trees(key,this.forestTreeScratch);
+            // 木の影(EarthForestShadow。木 1 本に四角形 1 つ)。影の材質が無ければ作らない。
+            EarthGroundScatterModel.MeshData shadows=this.shadowMaterial!=null?this.syncMeshData:null;
+            shadows?.Clear();
+            // まとめ描き: 木ごとの GameObject と BRG の登録を作らず、区画の一覧にする(EarthGroundScatter.ForestBatch.cs)。木の影と下草は今までどおり。
+            bool batched=this.CanBatchForest();
+            if(batched){
+                ObjectsMarker.Begin();
+                this.CreateForestBatch(key,owner,frame,ex,ey,ez,shadows);
+                ObjectsMarker.End();
+            }
+            foreach(EarthGroundScatterModel.Rock tree in batched?EmptyTrees:this.forestTreeScratch){
                 // 遠くの木の絵と同じ選び方(同じ場所に同じ木)
                 EarthForestLibrary.Pick(in tree,this.speciesHeights,out int kind,out int variant,out double scale);
                 Vector3 local=frame.Local(tree.X,tree.Y,tree.Z);
                 Quaternion yaw=Quaternion.AngleAxis(tree.Yaw*Mathf.Rad2Deg,Vector3.up);
-                GameObject treeObject=CreateLogicalChild(owner.transform,"Tree",local.x,local.y,local.z,yaw,scale,true);
-                var forestTree=new ForestTree{Owner=treeObject,Kind=kind,Variant=variant,X=tree.X,Y=tree.Y,Z=tree.Z};
+                ObjectsMarker.Begin();
+                ForestTree forestTree;
+                if(this.treePool.Count>0){
+                    // 取っておいた木を、この区画の子として置き直す(作り直さない)
+                    forestTree=this.treePool.Pop();
+                    PlaceLogicalChild(forestTree.Owner,owner.transform,"Tree",local.x,local.y,local.z,yaw,scale);
+                    forestTree.Renderer.enabled=true;
+                    this.TreesReused++;
+                }else{
+                    GameObject treeObject=CreateLogicalChild(owner.transform,"Tree",local.x,local.y,local.z,yaw,scale,true);
+                    forestTree=new ForestTree{Owner=treeObject,Filter=treeObject.AddComponent<MeshFilter>(),Renderer=treeObject.AddComponent<MeshRenderer>()};
+                    this.TreesCreated++;
+                }
+                forestTree.Handle=default;forestTree.Kind=kind;forestTree.Variant=variant;forestTree.X=tree.X;forestTree.Y=tree.Y;forestTree.Z=tree.Z;
                 forestTree.Jitter=TreeJitter(tree.X,tree.Z);
                 forestTree.Detail=ForestDetail(forestTree,ex,ey,ez);
-                forestTree.Filter=treeObject.AddComponent<MeshFilter>();
-                forestTree.Renderer=treeObject.AddComponent<MeshRenderer>();
-                forestTree.Filter.sharedMesh=this.forestLibrary.Mesh(kind,variant,forestTree.Detail,out Material[] materials);
+                ObjectsMarker.End();
+                Mesh treeMesh;Material[] materials;
+                using(TreeMeshMarker.Auto()){treeMesh=this.forestLibrary.Mesh(kind,variant,forestTree.Detail,out materials);}
+                forestTree.Filter.sharedMesh=treeMesh;
                 forestTree.Renderer.sharedMaterials=materials;
                 forestTree.Renderer.shadowCastingMode=ShadowCastingMode.Off;
                 forestTree.Renderer.receiveShadows=false;
-                forestTree.Handle=RadialBatchRendererRegistry.Register(forestTree.Renderer);
+                using(RegisterMarker.Auto()){forestTree.Handle=RadialBatchRendererRegistry.Register(forestTree.Renderer);}
                 tile.Trees.Add(forestTree);
+                if(shadows!=null){EarthForestShadow.Add(shadows,local,treeMesh,(float)scale);}
             }
+            // 影は区画の置き物に、影だけのメッシュとして付ける(片付けるときは区画のメッシュと同じく、登録を解いて破棄する)
+            if(shadows!=null&&shadows.RockCount>0){
+                Mesh shadowMesh;
+                using(ToMeshMarker.Auto()){shadowMesh=shadows.ToMesh("EarthForestShadow"+key);}
+                owner.AddComponent<MeshFilter>().sharedMesh=shadowMesh;
+                var shadowRenderer=owner.AddComponent<MeshRenderer>();
+                shadowRenderer.sharedMaterial=this.shadowMaterial;
+                shadowRenderer.shadowCastingMode=ShadowCastingMode.Off;
+                shadowRenderer.receiveShadows=false;
+                tile.Mesh=shadowMesh;tile.Renderer=shadowRenderer;
+                using(RegisterMarker.Auto()){tile.Handle=RadialBatchRendererRegistry.Register(shadowRenderer);}
+                this.VertexCount+=shadowMesh.vertexCount;
+            }
+            using(UndergrowthMarker.Auto()){this.CreateUndergrowth(key,frame,owner,tile);}
             this.tiles.Add(key,tile);
-            this.RockCount+=tile.Trees.Count;
-            this.ForestTreeCount+=tile.Trees.Count;
+            int treeCount=batched&&this.forestBatches.TryGetValue(key,out ForestBatch made)?made.Trees.Count:tile.Trees.Count;
+            tile.BatchedTrees=batched?treeCount:0;
+            this.RockCount+=treeCount;
+            this.ForestTreeCount+=treeCount;
             this.LastBuildMilliseconds=watch.Elapsed.TotalMilliseconds;
+        }
+
+        private static readonly List<EarthGroundScatterModel.Rock> EmptyTrees=new List<EarthGroundScatterModel.Rock>();
+        private static readonly Unity.Profiling.ProfilerMarker UndergrowthMarker=new Unity.Profiling.ProfilerMarker("Earth.Scatter.Undergrowth");
+
+        // 森の区画の下草(シダ)。区画の子に、区画と同じ置き方(局所の原点・回転なし)の置き物を 1 つ作り、下草のメッシュを付ける。
+        // 材質は、トウヒの小枝の材質(BRG の sidecar の生成へは、森の木の材質として知らせてある)。
+        private void CreateUndergrowth(long key,EarthGroundScatterModel.Frame frame,GameObject owner,Tile tile){
+            EarthForestUndergrowth.Build(this.model,key,frame,this.forestTreeScratch,EarthDefinition.RadiusMeters,this.coverData);
+            if(this.coverData.Clumps==0){return;}
+            this.forestLibrary.Mesh((int)EarthForestLibrary.Kind.Spruce,0,EarthForestLibrary.Details.Length-1,out Material[] spruce);
+            Mesh mesh;
+            using(ToMeshMarker.Auto()){mesh=this.coverData.ToMesh("EarthForestUndergrowth"+key);}
+            GameObject cover=CreateLogicalChild(owner.transform,"Undergrowth",0,0,0,Quaternion.identity,1.0,true);
+            cover.AddComponent<MeshFilter>().sharedMesh=mesh;
+            var renderer=cover.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial=spruce[1];
+            renderer.shadowCastingMode=ShadowCastingMode.Off;
+            renderer.receiveShadows=false;
+            tile.CoverMesh=mesh;tile.CoverRenderer=renderer;
+            using(RegisterMarker.Auto()){tile.CoverHandle=RadialBatchRendererRegistry.Register(renderer);}
+            this.VertexCount+=mesh.vertexCount;
         }
 
         // Logical の子を作る。local = true なら、位置・向き・大きさは親(区画)の局所。false なら位置は天体座標(地球の中心から、m)。
         private static GameObject CreateLogicalChild(Transform parent,string name,double x,double y,double z,Quaternion rotation,double scale,bool local=false){
             var owner=new GameObject(name){hideFlags=HideFlags.DontSave};
             // Logical Transform は SetParent より先に付ける(祖先の検査のため)。
-            var pose=owner.AddComponent<L.Transform>();
+            owner.AddComponent<L.Transform>();
+            PlaceLogicalChild(owner,parent,name,x,y,z,rotation,scale);
+            return owner;
+        }
+
+        // Logical Transform を持つ置き物を parent の子にして、局所の位置・向き・大きさを置く(作るときと、使い回すときで同じ手順)。
+        private static void PlaceLogicalChild(GameObject owner,Transform parent,string name,double x,double y,double z,Quaternion rotation,double scale){
+            var pose=owner.GetComponent<L.Transform>();
             owner.transform.SetParent(parent,false);
             if(!L.Scalar.TryFromDouble(x,out L.Scalar px)||!L.Scalar.TryFromDouble(y,out L.Scalar py)||!L.Scalar.TryFromDouble(z,out L.Scalar pz)||
                !L.Scalar.TryFromDouble(scale,out L.Scalar s)||
@@ -550,10 +744,11 @@ namespace Omni.Earth{
             pose.LocalRotation=logicalRotation;
             pose.LocalScale=new L.Vector3(in s,in s,in s);
             pose.SyncUnityTransform();
-            return owner;
         }
 
         private void Release(long key){
+            // 形を作っている最中なら、出来上がっても使わない(作業はそのまま終わらせて捨てる)
+            if(this.building.Remove(key)){return;}
             if(!this.tiles.TryGetValue(key,out Tile tile)){return;}
             this.tiles.Remove(key);
             if(tile.Trees!=null){
@@ -563,20 +758,46 @@ namespace Omni.Earth{
                 }
                 this.ForestTreeCount-=tile.Trees.Count;
             }
+            if(tile.BatchedTrees>0){this.ForestTreeCount-=tile.BatchedTrees;}
+            this.ReleaseForestBatch(key);
+            // 下草: 登録を解いて描画を止め、メッシュは区画と同じく数フレーム後に破棄する(置き物は区画の子なので、区画と一緒に破棄される)
+            if(tile.CoverHandle.IsValid){RadialBatchRendererRegistry.Unregister(tile.CoverHandle);}
+            if(tile.CoverRenderer!=null){tile.CoverRenderer.enabled=false;}
+            if(tile.CoverMesh!=null){
+                this.VertexCount-=tile.CoverMesh.vertexCount;
+                this.deferred.Enqueue((this.frame+DeferredDestructionFrames,null,tile.CoverMesh,null));
+            }
             if(tile.Handle.IsValid){RadialBatchRendererRegistry.Unregister(tile.Handle);}
             if(tile.Mesh!=null){this.VertexCount-=tile.Mesh.vertexCount;}
             this.RockCount-=tile.Rocks;
             if(tile.Renderer!=null){tile.Renderer.enabled=false;}
-            this.deferred.Enqueue((this.frame+DeferredDestructionFrames,tile.Owner,tile.Mesh));
+            this.deferred.Enqueue((this.frame+DeferredDestructionFrames,tile.Owner,tile.Mesh,tile.Trees));
         }
 
         private void ReleaseAll(){
+            this.building.Clear();
             foreach(long key in new List<long>(this.tiles.Keys)){this.Release(key);}
         }
 
         private void Flush(bool force){
             while(this.deferred.Count>0&&(force||this.deferred.Peek().Frame<=this.frame)){
                 var pending=this.deferred.Dequeue();
+                // 壊す前に、木を区画から外して置き場へ取っておく(BRG から外して 30 フレーム経っている)。全部を片付けるときは取っておかない。
+                if(!force&&pending.Trees!=null&&pending.Owner!=null){
+                    foreach(ForestTree tree in pending.Trees){
+                        if(this.treePool.Count>=MaximumPooledTrees||tree.Owner==null||tree.Renderer==null){continue;}
+                        tree.Owner.transform.SetParent(this.transform,false);
+                        this.treePool.Push(tree);
+                    }
+                }
+                // 森でない区画の置き物(GameObject と部品)は、壊さずに取っておいて次の区画で使い回す(メッシュは区画ごとなので壊す)
+                if(!force&&pending.Trees==null&&pending.Owner!=null&&this.tileOwnerPool.Count<MaximumPooledTileOwners&&
+                   pending.Owner.TryGetComponent(out L.Transform pose)&&pending.Owner.TryGetComponent(out MeshFilter filter)&&pending.Owner.TryGetComponent(out MeshRenderer renderer)){
+                    filter.sharedMesh=null;
+                    this.tileOwnerPool.Push((pending.Owner,pose,filter,renderer));
+                    DestroyNow(pending.Mesh);
+                    continue;
+                }
                 DestroyNow(pending.Owner);
                 DestroyNow(pending.Mesh);
             }

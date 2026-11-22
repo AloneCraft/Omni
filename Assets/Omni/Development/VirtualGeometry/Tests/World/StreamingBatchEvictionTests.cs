@@ -65,7 +65,9 @@ namespace VirtualGeometry.World.Tests{
                 bool all=true;for(int p=11;p<=18;p++){all&=uploader.Resident.Contains(p);}
                 if(all){break;}
             }
-            Assert.That(maxPerTick,Is.EqualTo(4),"待つ page が 8 個なら、1 frame に置ける 4 個分をまとめて追い出す");
+            // 退避した slot は GPU が使い終わるまで数 frame 空かないので、1 frame に置ける数(4)の 4 frame 分まで先に追い出す(2026-11-22 から。前は 4 個まで)。
+            // ただし待っている page の数(8)を超えては追い出さない。
+            Assert.That(maxPerTick,Is.EqualTo(8),"待つ page が 8 個なら、8 個をまとめて追い出す(置ける数 4 × 4 frame の 16 個までで、待つ数を超えない)");
             Assert.That(frames,Is.LessThanOrEqualTo(8),"8 個が数 frame で常駐する(1 個ずつなら約 16 frame)");
             for(int p=0;p<=10;p++){if(!uploader.Resident.Contains(p)){Assert.That(p,Is.Not.EqualTo(0),"root は追い出さない");}}
         }

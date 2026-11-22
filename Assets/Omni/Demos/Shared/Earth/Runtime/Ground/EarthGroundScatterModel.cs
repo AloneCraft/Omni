@@ -172,11 +172,14 @@ namespace Omni.Earth{
         }
 
         /// <summary>区画の岩。海と海岸には置かない。</summary>
-        public List<Rock> Rocks(long key){
-            var rocks=new List<Rock>();
+        public List<Rock> Rocks(long key){var rocks=new List<Rock>();this.Rocks(key,rocks);return rocks;}
+
+        /// <summary><see cref="Rocks(long)"/> と同じ岩を、渡した一覧へ詰める(一覧は先に空にする)。</summary>
+        public void Rocks(long key,List<Rock> rocks){
+            rocks.Clear();
             Center(key,out double cx,out double cy,out double cz);
             double density=this.Density(cx,cy,cz);
-            if(density<=0){return rocks;}
+            if(density<=0){return;}
             double cluster=0.2+1.6*Unit(this.Hash(key,1u));
             int count=(int)Math.Round(MaximumRocks*density*cluster);
             int boulders=Unit(this.Hash(key,2u))<BoulderChance*density?1+(int)(this.Hash(key,3u)%2u):0;
@@ -195,7 +198,6 @@ namespace Omni.Earth{
                     (float)(Unit(this.Hash(key,6000u+n))*Math.PI*2),
                     this.Hash(key,7000u+n)));
             }
-            return rocks;
         }
 
         /// <summary>区画のメッシュの中身(区画の局所座標)。</summary>
@@ -214,6 +216,12 @@ namespace Omni.Earth{
             /// <summary>外接箱を広げる幅(m。シェーダーが頂点を広げる分)。</summary>
             public float BoundsPadding;
             public int RockCount;
+
+            /// <summary>中身を空にする(入れ物の大きさは残す)。Mesh へ写した後に使い回すため(区画ごとに作り直すと、降りる区間で 1 秒に数十 MB 確保した。2026-11-21)。</summary>
+            public void Clear(){
+                this.Positions.Clear();this.Normals.Clear();this.Rock.Clear();this.Tone.Clear();this.Indices.Clear();this.ShadowIndices.Clear();this.Impostor.Clear();
+                this.BoundsPadding=0;this.RockCount=0;
+            }
 
             public Mesh ToMesh(string name){
                 var mesh=new Mesh{name=name,hideFlags=HideFlags.DontSave};
@@ -242,16 +250,36 @@ namespace Omni.Earth{
             }
         }
 
+        // 岩の区画を作る中の内訳(置き場所を決める = 地面の高さ・水の量を調べる、形を作る)
+        private static readonly Unity.Profiling.ProfilerMarker RockPlacementMarker=new Unity.Profiling.ProfilerMarker("Earth.Scatter.RockPlacement");
+        private static readonly Unity.Profiling.ProfilerMarker RockShapeMarker=new Unity.Profiling.ProfilerMarker("Earth.Scatter.RockShape");
+
         /// <summary>区画の岩(または木)を、区画の局所座標で組み立てる。</summary>
         public MeshData BuildTile(long key,out Frame frame){
             frame=this.FrameOf(key);
             var data=new MeshData();
             if(this.Kind==EarthScatterKind.Trees){
-                foreach(Rock tree in this.Trees(key)){AddTree(data,frame,tree);AddTreeShadow(data,frame,tree);data.RockCount++;}
+                this.Trees(key,this.treeScratch);
+                foreach(Rock tree in this.treeScratch){AddTree(data,frame,tree);AddTreeShadow(data,frame,tree);data.RockCount++;}
             }else if(this.Kind==EarthScatterKind.TreesFar){
                 throw new InvalidOperationException("遠くの木の区画は BuildImpostorTile で作ります(木の絵の大きさが要る)。");
             }else{
-                foreach(Rock rock in this.Rocks(key)){
+                List<Rock> rocks;
+                using(RockPlacementMarker.Auto()){rocks=this.Rocks(key);}
+                return BuildRockMesh(frame,rocks);
+            }
+            return data;
+        }
+
+        /// <summary>
+        /// 岩の一覧から、区画のメッシュの中身を組み立てる(<see cref="BuildTile"/> の岩と同じ結果)。
+        /// Unity の物を触らない計算だけなので、別のスレッドで呼んでよい(岩の区画は 1 つ平均 11 ms かかり、主スレッドを止めていた。2026-11-21)。
+        /// </summary>
+        /// <param name="reuse">使い回す入れ物(空にしてから詰める)。null なら新しく作る。別のスレッドで呼ぶときは、ほかの誰も使っていない入れ物を渡す。</param>
+        public static MeshData BuildRockMesh(Frame frame,List<Rock> rocks,MeshData reuse=null){
+            var data=reuse??new MeshData();data.Clear();
+            using(RockShapeMarker.Auto()){
+                foreach(Rock rock in rocks){
                     AddRock(data,frame,rock);data.RockCount++;
                     // 半径 15 cm 以上の岩は、地面に影を落とす(影が無いと、草の上に乗せた物に見えた)
                     if(rock.Radius>=RockShadowMinimumRadius){AddRockShadow(data,frame,rock);}
@@ -309,11 +337,17 @@ namespace Omni.Earth{
         }
 
         /// <summary>区画の木(Radius = 木の高さ)。区画の 15% は空き地にする。</summary>
-        public List<Rock> Trees(long key){
-            var trees=new List<Rock>();
+        public List<Rock> Trees(long key){var trees=new List<Rock>();this.Trees(key,trees);return trees;}
+
+        // 区画を組み立てる間だけ使う木の一覧(主スレッド専用。組み立て中に呼び直さない)
+        private readonly List<Rock> treeScratch=new List<Rock>();
+
+        /// <summary><see cref="Trees(long)"/> と同じ木を、渡した一覧へ詰める(一覧は先に空にする)。</summary>
+        public void Trees(long key,List<Rock> trees){
+            trees.Clear();
             Center(key,out double cx,out double cy,out double cz);
             double density=this.ForestDensity(cx,cy,cz);
-            if(density<=0||Unit(this.Hash(key,8u))<0.15){return trees;}
+            if(density<=0||Unit(this.Hash(key,8u))<0.15){return;}
             double cluster=0.4+1.2*Unit(this.Hash(key,1u));
             int count=(int)Math.Round(MaximumTrees*density*cluster);
             for(int i=0;i<count;i++){
@@ -326,7 +360,6 @@ namespace Omni.Earth{
                 trees.Add(new Rock(x*r,y*r,z*r,(float)height,1,(float)Unit(this.Hash(key,5000u+n)),
                     (float)(Unit(this.Hash(key,6000u+n))*Math.PI*2),this.Hash(key,7000u+n)));
             }
-            return trees;
         }
 
         /// <summary>
@@ -437,11 +470,13 @@ namespace Omni.Earth{
         /// <param name="speciesHeights">種類ごとの、資産の木の高さ(m)。</param>
         /// <param name="atlasBounds">木の絵の番号ごとの (中心の高さ、横の半幅、縦の半幅)(大きさ 1 の木の値。ProceduralTreeImpostorAtlas.Bounds)。</param>
         /// <param name="birthSeconds">区画を作った時刻(秒。シェーダーの _Time.y と同じ時計)。UV1.y に入れ、シェーダーが木を少しずつ現す。要らないときは大きな負の値。</param>
-        public MeshData BuildImpostorTile(long key,IReadOnlyList<float> speciesHeights,IReadOnlyList<Vector4> atlasBounds,out Frame frame,float birthSeconds=-1.0e4f){
+        /// <param name="reuse">使い回す入れ物(空にしてから詰める)。null なら新しく作る。</param>
+        public MeshData BuildImpostorTile(long key,IReadOnlyList<float> speciesHeights,IReadOnlyList<Vector4> atlasBounds,out Frame frame,float birthSeconds=-1.0e4f,MeshData reuse=null){
             frame=this.FrameOf(key);
-            var data=new MeshData();
+            var data=reuse??new MeshData();data.Clear();
             float padding=0;
-            foreach(Rock tree in this.Trees(key)){
+            this.Trees(key,this.treeScratch);
+            foreach(Rock tree in this.treeScratch){
                 EarthForestLibrary.Pick(in tree,speciesHeights,out int kind,out int variant,out double scale);
                 int index=EarthForestLibrary.ImpostorIndex(kind,variant);
                 Vector4 b=atlasBounds[index];
@@ -534,6 +569,19 @@ namespace Omni.Earth{
             sinkFraction=angular?0.22f:0.35f;
         }
 
+        /// <summary>岩の形づくりの作業用の配列(スレッドごと)。大きさは一番細かい球(642 頂点・1,280 面)と、切る面の最大(9 枚)に合わせる。</summary>
+        private sealed class RockScratch{
+            public readonly Vector3[] Normals=new Vector3[16];
+            public readonly float[] Depths=new float[16];
+            public readonly Vector3[] LobeDirections=new Vector3[6];
+            public readonly float[] LobeAmounts=new float[6];
+            public readonly Vector3[] Points=new Vector3[642];
+            public readonly Vector3[] Smooth=new Vector3[642];
+            public readonly Vector3[] FaceNormals=new Vector3[1280];
+            public readonly bool[] Flipped=new bool[1280];
+        }
+        [ThreadStatic] private static RockScratch rockScratch;
+
         private static void AddRock(MeshData data,Frame frame,Rock rock){
             int detail=Detail(rock.Radius);
             Vector3[] sphere=SphereVertices[detail];
@@ -542,8 +590,10 @@ namespace Omni.Earth{
             Quaternion spin=Quaternion.Euler(0,rock.Yaw*Mathf.Rad2Deg,0);
             Shape(rock,out bool angular,out float flatten,out float sinkFraction);
             int planes=angular?6+(int)(HashSeed(rock.Seed,1u)%4u):3+(int)(HashSeed(rock.Seed,1u)%3u);
-            var normals=new Vector3[planes];
-            var depths=new float[planes];
+            // 作業用の配列は、スレッドごとに 1 組を使い回す(岩 1 個ごとに 8 本作ると、1 区画で数千本になり、GC のスパイクの元になった。2026-11-21)
+            RockScratch scratch=rockScratch??=new RockScratch();
+            Vector3[] normals=scratch.Normals;
+            float[] depths=scratch.Depths;
             for(int k=0;k<planes;k++){
                 // 切る面: 向きは球面上で一様。中心からの距離は、角ばった岩で 0.55〜0.85、丸い岩で 0.72〜0.95
                 // (全部を 0.55 より深く切ると、大きな岩が平らな面の多いテントのような形になった)
@@ -559,8 +609,8 @@ namespace Omni.Earth{
             // なめらかな膨らみとへこみ(向きを乱数で決めた 6 つの塊。角ばった岩 ±8%、丸い岩 ±15%)で、ごつごつした岩にする。頂点ごとのばらばらの揺らしは、
             // 細かい球ほど小さくする(3 回細分の球に ±7% を入れると、とげとげの表面になる)。
             const int Lobes=6;
-            var lobeDirections=new Vector3[Lobes];
-            var lobeAmounts=new float[Lobes];
+            Vector3[] lobeDirections=scratch.LobeDirections;
+            float[] lobeAmounts=scratch.LobeAmounts;
             for(int k=0;k<Lobes;k++){
                 float z=2f*(float)Unit(HashSeed(rock.Seed,40u+(uint)k))-1f;
                 float a=2f*Mathf.PI*(float)Unit(HashSeed(rock.Seed,50u+(uint)k));
@@ -569,7 +619,7 @@ namespace Omni.Earth{
                 lobeAmounts[k]=(angular?0.16f:0.30f)*((float)Unit(HashSeed(rock.Seed,60u+(uint)k))-0.5f);
             }
             float jitter=0.14f/(1<<detail);
-            var p=new Vector3[sphere.Length];
+            Vector3[] p=scratch.Points;
             for(int i=0;i<sphere.Length;i++){
                 float lumps=0f;
                 for(int k=0;k<Lobes;k++){
@@ -590,9 +640,11 @@ namespace Omni.Earth{
             // 面の向きと、頂点ごとのなめらかな向き(まわりの面の平均)。面の向きとなめらかな向きが 25 度以内ならなめらかな向きを使い、
             // それより開いた所(平面で切り落とした縁)だけを角にする。全部を面の向きにすると、角ばった作り物の多面体に見えた。
             int count=triangles.Length/3;
-            var faceNormals=new Vector3[count];
-            var flipped=new bool[count];
-            var smooth=new Vector3[sphere.Length];
+            Vector3[] faceNormals=scratch.FaceNormals;
+            bool[] flipped=scratch.Flipped;
+            Vector3[] smooth=scratch.Smooth;
+            // 足し合わせる・印を付ける配列は、使う範囲を毎回 0 に戻す(新しく作った配列と同じ始まりにする)
+            Array.Clear(faceNormals,0,count);Array.Clear(flipped,0,count);Array.Clear(smooth,0,sphere.Length);
             for(int t=0;t<count;t++){
                 Vector3 a=p[triangles[3*t]],b=p[triangles[3*t+1]],c=p[triangles[3*t+2]];
                 Vector3 normal=Vector3.Cross(b-a,c-a);

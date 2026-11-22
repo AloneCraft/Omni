@@ -8,6 +8,8 @@
 
 // x: 谷底の消散係数(1/km)、y: 谷底の高さ(km)、z: 高さの尺度(km)、w: 1 で有効(EarthSkyRenderer が置く)
 float4 _EarthHaze;
+// 地面のすぐ上の層。x: 地面での消散係数(1/km)、y: 地面からの高さの尺度(km)。切り替えは _EarthHaze.w と同じ(EarthSkyRenderer が置く)。
+float4 _EarthGroundHaze;
 
 #define EARTH_HAZE_MAX_KM 40.0
 #define EARTH_HAZE_STEPS 40
@@ -41,11 +43,16 @@ float EarthHazeDensity(float3 p)
     }
     float altitude = length(p) - _EarthAtmPlanet.x;
     float ground = EarthRegionHeightAt(ll.x, ll.y) * 0.001;
+    // 地面のすぐ上の層(地面からの高さで薄くなる)。地面の高さは地域の標高の格子(約 90 m)で、見えている地面とは数 m〜数十 m ずれる。
+    // 格子より下の点も地面の濃さにする(0 にすると、目の高さの点が格子の下に入る所で、霞が消えたり急に濃くなったりする)。
+    float nearGround = _EarthGroundHaze.y > 0.0 ? _EarthGroundHaze.x * exp(-max(0.0, altitude - ground) / _EarthGroundHaze.y) : 0.0;
     if (altitude < ground)
     {
-        return 0.0;
+        return weight * nearGround;
     }
-    return weight * _EarthHaze.x * exp(-max(0.0, altitude - _EarthHaze.y) / _EarthHaze.z);
+    // 谷の霞(低い所ほど濃い)
+    float valley = _EarthHaze.x * exp(-max(0.0, altitude - _EarthHaze.y) / _EarthHaze.z);
+    return weight * (valley + nearGround);
 }
 
 // 霞の点から太陽が見えるか(0〜1)。地面の山の影(EarthRegionSunShadow)の軽い版: 100 m から約 30 km まで 20 歩(1.35 倍ずつ)。

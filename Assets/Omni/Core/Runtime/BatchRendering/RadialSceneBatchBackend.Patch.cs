@@ -403,48 +403,70 @@ namespace Omni.BatchRendering
                 // BeginRegistrationのcommitは「見なかった既存entity」を削除するため、
                 // 削除対象以外のHandleだけを正本slotのまま保持します。ここでは材質、
                 // Mesh、BatchKeyなどのUnityプロパティは読み直しません。
-                for (int resident = 1;
-                     resident < m_RendererByResident.Length;
-                     resident++)
+                using (s_PatchRetainMarker.Auto())
                 {
-                    MeshRenderer renderer = m_RendererByResident[resident];
-                    if (ReferenceEquals(renderer, null) ||
-                        removalSlots.Contains(resident))
+                    for (int resident = 1;
+                         resident < m_RendererByResident.Length;
+                         resident++)
                     {
-                        continue;
-                    }
+                        MeshRenderer renderer = m_RendererByResident[resident];
+                        if (ReferenceEquals(renderer, null) ||
+                            removalSlots.Contains(resident))
+                        {
+                            continue;
+                        }
 
-                    if (renderer == null)
-                    {
-                        reason = OmniL10n.Tr(
-                            "Resident slot {0} was destroyed without a known removal.",
-                            resident);
-                        RollbackResidentRegistration();
-                        return RadialSceneBatchPatchResult.RequiresLayoutRebuild;
-                    }
+                        if (renderer == null)
+                        {
+                            reason = OmniL10n.Tr(
+                                "Resident slot {0} was destroyed without a known removal.",
+                                resident);
+                            RollbackResidentRegistration();
+                            return RadialSceneBatchPatchResult.RequiresLayoutRebuild;
+                        }
 
-                    RadialSceneResidentHandle retained =
-                        m_ResidentStateIndex.Acquire(
-                            EntityId.ToULong(renderer.GetEntityId()));
-                    if (retained.Slot != resident)
-                    {
-                        reason = OmniL10n.Tr(
-                            "Resident slot {0} changed to {1} while retaining membership.",
-                            resident,
-                            retained.Slot);
-                        RollbackResidentRegistration();
-                        return RadialSceneBatchPatchResult.RequiresLayoutRebuild;
+                        RadialSceneResidentHandle retained =
+                            m_ResidentStateIndex.Acquire(
+                                EntityId.ToULong(renderer.GetEntityId()));
+                        if (retained.Slot != resident)
+                        {
+                            reason = OmniL10n.Tr(
+                                "Resident slot {0} changed to {1} while retaining membership.",
+                                resident,
+                                retained.Slot);
+                            RollbackResidentRegistration();
+                            return RadialSceneBatchPatchResult.RequiresLayoutRebuild;
+                        }
                     }
                 }
 
-                for (int index = 0; index < m_DrawReferences.Count; index++)
+                // 足す分の登録(BuildRecords)は重い(木が数千本なら 1 回数百 ms)。容量が足りないことが登録の前に分かるなら、
+                // 登録をしてから取り消すのではなく、ここで全体の作り直しへ切り替える(登録の後の確認は、下限で見落とした場合のために残す)。
+                int minimumGpuCapacity = m_ResidentStateIndex.MinimumGpuCapacityAfterAdding(
+                    additionCandidates.Count,
+                    removals.Count);
+                if (minimumGpuCapacity > m_Layout.InstanceCapacity)
                 {
-                    DrawReferenceBuildRecord reference =
-                        m_DrawReferences[index];
-                    if (!removalSlots.Contains(reference.ResidentIndex) &&
-                        !rebindSlots.Contains(reference.ResidentIndex))
+                    m_ResidentStateIndex.ReserveGpuCapacityForGrowth(m_Layout.InstanceCapacity);
+                    RollbackResidentRegistration();
+                    reason = OmniL10n.Tr(
+                        "Resident page capacity {0} is insufficient for {1} slots.",
+                        m_Layout.InstanceCapacity,
+                        minimumGpuCapacity);
+                    return RadialSceneBatchPatchResult.RequiresLayoutRebuild;
+                }
+
+                using (s_PatchReferencesMarker.Auto())
+                {
+                    for (int index = 0; index < m_DrawReferences.Count; index++)
                     {
-                        references.Add(reference);
+                        DrawReferenceBuildRecord reference =
+                            m_DrawReferences[index];
+                        if (!removalSlots.Contains(reference.ResidentIndex) &&
+                            !rebindSlots.Contains(reference.ResidentIndex))
+                        {
+                            references.Add(reference);
+                        }
                     }
                 }
 
@@ -512,56 +534,74 @@ namespace Omni.BatchRendering
                     return RadialSceneBatchPatchResult.Failed;
                 }
 
-                references.Sort(
-                    s_DrawReferenceComparison);
-                EnsureBatchResources(references);
-                CreateBatchArrays(
-                    references,
-                    out nextBatches,
-                    out nextBatchInstanceIds);
-
-                for (int index = 0; index < removals.Count; index++)
+                using (s_PatchBatchesMarker.Auto())
                 {
-                    RemoveResident(removals[index]);
+                    references.Sort(
+                        s_DrawReferenceComparison);
+                    EnsureBatchResources(references);
+                    CreateBatchArrays(
+                        references,
+                        out nextBatches,
+                        out nextBatchInstanceIds);
                 }
 
-                for (int index = 0; index < instances.Count; index++)
+                using (s_PatchApplyMarker.Auto())
                 {
-                    InstanceBuildRecord addition = instances[index];
-                    AddResident(in addition, m_AddedResidentSHScratch[index]);
+                    for (int index = 0; index < removals.Count; index++)
+                    {
+                        RemoveResident(removals[index]);
+                    }
+
+                    for (int index = 0; index < instances.Count; index++)
+                    {
+                        InstanceBuildRecord addition = instances[index];
+                        AddResident(in addition, m_AddedResidentSHScratch[index]);
+                    }
+
+                    for (int index = 0; index < rebindInstances.Count; index++)
+                    {
+                        InstanceBuildRecord rebind = rebindInstances[index];
+                        RebindResidentMesh(in rebind);
+                    }
                 }
 
-                for (int index = 0; index < rebindInstances.Count; index++)
+                using (s_PatchCommitMarker.Auto())
                 {
-                    InstanceBuildRecord rebind = rebindInstances[index];
-                    RebindResidentMesh(in rebind);
+                    CommitResidentRegistration();
+                    SwapBatchSnapshots(
+                        references,
+                        ref nextBatches,
+                        ref nextBatchInstanceIds);
                 }
-
-                CommitResidentRegistration();
-                SwapBatchSnapshots(
-                    references,
-                    ref nextBatches,
-                    ref nextBatchInstanceIds);
                 m_ResidentCount = m_ResidentStateIndex.LiveCount;
                 SortSlotsAscendingWithoutAllocation(addedSlots);
-                if (addedSlots.Count > 0)
+                using (s_PatchUploadMarker.Auto())
                 {
-                    bool fullUpload = UploadAddedResidents(addedSlots);
-                    m_ResidentStateIndex.RecordGpuUpload(
-                        addedSlots.Count,
-                        fullUpload);
+                    if (addedSlots.Count > 0)
+                    {
+                        bool fullUpload = UploadAddedResidents(addedSlots);
+                        m_ResidentStateIndex.RecordGpuUpload(
+                            addedSlots.Count,
+                            fullUpload);
+                    }
                 }
 
-                if (!RefreshActiveCameraRelativeTransformData(addedSlots))
+                using (s_PatchRefreshMarker.Auto())
                 {
-                    throw new InvalidOperationException(
-                        "Failed to refresh camera-relative BRG transform data " +
-                        "after known membership patch.");
+                    if (!RefreshActiveCameraRelativeTransformData(addedSlots))
+                    {
+                        throw new InvalidOperationException(
+                            "Failed to refresh camera-relative BRG transform data " +
+                            "after known membership patch.");
+                    }
                 }
 
                 m_ResidentStateIndex.RecordPatch(changedResidentCount);
                 m_ResidentStateIndex.RecordRebind(rebindInstances.Count);
-                PruneUnusedBatchResources(references);
+                using (s_PatchPruneMarker.Auto())
+                {
+                    PruneUnusedBatchResources(references);
+                }
                 return RadialSceneBatchPatchResult.Applied;
             }
             catch (Exception exception)
@@ -689,7 +729,7 @@ namespace Omni.BatchRendering
             }
             m_Instances[resident] =
                 CreateInstanceData(renderer, localBounds, objectToWorld);
-            m_RendererByResident[resident] = renderer;
+            SetResidentRenderer(resident, renderer);
             m_MeshByResident[resident] = source.Mesh;
 
             int transformIndex = m_Transforms.length;
@@ -702,7 +742,7 @@ namespace Omni.BatchRendering
                 WriteRadialTransform(resident, in source.RadialTransform);
                 WriteCameraRelativeTransform(0, resident, in source.RadialTransform);
                 m_LogicalPoseByResident[resident] = source.LogicalPose;
-                m_Residents.Add(new Resident(
+                AddResidentEntry(new Resident(
                     source.ResidentHandle,
                     renderer));
                 m_PreciseRendererByResident[resident] = renderer;
@@ -718,7 +758,7 @@ namespace Omni.BatchRendering
                 .AddComponent<RadialSceneBatchVisibilityRelay>();
             relay.hideFlags = HideFlags.HideAndDontSave;
             relay.Configure(this, resident, renderer);
-            m_VisibilityRelays.Add(relay);
+            AddVisibilityRelay(relay);
             m_VisibilityRelayByResident[resident] = relay;
 
             RadialGlobalRenderSystem.SetWarpExcluded(renderer, true);
@@ -762,12 +802,18 @@ namespace Omni.BatchRendering
 
         private void RemovePreciseResident(RadialSceneResidentHandle handle)
         {
-            for (int index = m_Residents.Count - 1; index >= 0; index--)
+            if (m_ResidentListIndex.Remove(handle, out int listIndex))
             {
-                if (m_Residents[index].Handle == handle)
+                // 最後の要素をこの位置へ移して消す(並び順に意味は無い)
+                int last = m_Residents.Count - 1;
+                if (listIndex != last)
                 {
-                    m_Residents.RemoveAt(index);
+                    Resident moved = m_Residents[last];
+                    m_Residents[listIndex] = moved;
+                    m_ResidentListIndex[moved.Handle] = listIndex;
                 }
+
+                m_Residents.RemoveAt(last);
             }
 
             RemoveDependencies(handle);
@@ -781,28 +827,48 @@ namespace Omni.BatchRendering
         {
             List<ulong> emptyDependencies = m_EmptyDependencyScratch;
             emptyDependencies.Clear();
-            foreach (KeyValuePair<ulong, List<RadialSceneResidentHandle>> pair
-                     in m_Dependents)
+            // 登録した鍵だけを見る
+            if (m_DependencyKeysByResident.Remove(handle, out List<ulong> keys))
             {
-                for (int index = pair.Value.Count - 1; index >= 0; index--)
+                for (int keyIndex = 0; keyIndex < keys.Count; keyIndex++)
                 {
-                    if (pair.Value[index] == handle)
+                    ulong key = keys[keyIndex];
+                    if (!m_Dependents.TryGetValue(key, out List<RadialSceneResidentHandle> list))
                     {
-                        pair.Value.RemoveAt(index);
+                        continue;
+                    }
+
+                    for (int index = list.Count - 1; index >= 0; index--)
+                    {
+                        if (list[index] == handle)
+                        {
+                            list.RemoveAt(index);
+                        }
+                    }
+
+                    if (list.Count == 0 && !emptyDependencies.Contains(key))
+                    {
+                        emptyDependencies.Add(key);
                     }
                 }
 
-                if (pair.Value.Count == 0)
+                keys.Clear();
+                m_DependencyKeyListPool.Push(keys);
+                for (int index = 0; index < emptyDependencies.Count; index++)
                 {
-                    emptyDependencies.Add(pair.Key);
+                    m_Dependents.Remove(emptyDependencies[index]);
                 }
+
+                return;
             }
 
-            for (int index = 0; index < emptyDependencies.Count; index++)
-            {
-                m_Dependents.Remove(emptyDependencies[index]);
-            }
+            // 控えに無い常駐物は、依存を 1 つも登録していない(登録はすべて RegisterDependencies を通り、そこで鍵を控える)。
+        }
 
+        private void AddVisibilityRelay(RadialSceneBatchVisibilityRelay relay)
+        {
+            m_VisibilityRelayIndex[relay] = m_VisibilityRelays.Count;
+            m_VisibilityRelays.Add(relay);
         }
 
         private void RemoveVisibilityRelay(int resident)
@@ -812,13 +878,19 @@ namespace Omni.BatchRendering
                     ? m_VisibilityRelayByResident[resident]
                     : null;
             m_VisibilityRelayByResident[resident] = null;
-            for (int index = m_VisibilityRelays.Count - 1; index >= 0; index--)
+            if (!ReferenceEquals(relay, null) &&
+                m_VisibilityRelayIndex.Remove(relay, out int listIndex))
             {
-                if (ReferenceEquals(m_VisibilityRelays[index], relay) ||
-                    m_VisibilityRelays[index] == null)
+                // 最後の要素をこの位置へ移して消す(並び順に意味は無い)
+                int last = m_VisibilityRelays.Count - 1;
+                if (listIndex != last)
                 {
-                    m_VisibilityRelays.RemoveAt(index);
+                    RadialSceneBatchVisibilityRelay moved = m_VisibilityRelays[last];
+                    m_VisibilityRelays[listIndex] = moved;
+                    m_VisibilityRelayIndex[moved] = listIndex;
                 }
+
+                m_VisibilityRelays.RemoveAt(last);
             }
 
             if (relay == null)
@@ -899,9 +971,10 @@ namespace Omni.BatchRendering
             m_Instances[resident] = default;
             m_StaticBatchResidents.Remove(resident);
             m_TransformChangedResidents[resident] = default;
-            m_RendererByResident[resident] = null;
+            SetResidentRenderer(resident, null);
             m_MeshByResident[resident] = null;
             m_LogicalPoseByResident[resident] = default;
+            m_FacePlaneBasisByResident[resident] = default;
         }
 
         private void SwapBatchSnapshots(

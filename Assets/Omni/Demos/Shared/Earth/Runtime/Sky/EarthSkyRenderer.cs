@@ -48,6 +48,7 @@ namespace Omni.Earth{
         private static readonly int CloudNoiseId=Shader.PropertyToID("_EarthCloudNoise");
         private static readonly int CloudParamsId=Shader.PropertyToID("_EarthCloudParams");
         private static readonly int SkyBlendId=Shader.PropertyToID("_EarthSkyBlend");
+        private static readonly int ExposureParamsId=Shader.PropertyToID("_EarthExposureParams");
         private static readonly int EyeFractionId=Shader.PropertyToID("_EarthEyeFraction");
         private static readonly int DetailNoiseId=Shader.PropertyToID("_EarthDetailNoise");
         /// <summary>近景の細部の座標の格子(m)。地表のシェーダーのノイズの周期は全てこれを割り切る(EarthGround.hlsl)。</summary>
@@ -98,7 +99,15 @@ namespace Omni.Earth{
         [SerializeField,Min(0)] private float valleyHazePerKm=0.1f;
         [SerializeField,Min(0)] private float valleyHazeBaseKm=1.9f;
         [SerializeField,Min(0.01f)] private float valleyHazeScaleKm=0.6f;
+        /// <summary>
+        /// 地面のすぐ上の湿った空気の層(谷の霞と同じ地域・同じ切り替え)。地面での消散係数 groundHazePerKm(1/km)、地面からの高さ groundHazeScaleKm ごとに 1/e。
+        /// 谷の霞(谷底で 0.1/km)だけでは、森の中の 100 m 先が 1% しかかすまず、近くの木と 80 m 先の木が同じ濃さで並んで奥行きが無かった(2026-11-22)。
+        /// 値は推測を含む初期値(森の中で 100 m 先が約 1 割、300 m 先が約 2.5 割かすむ)。
+        /// </summary>
+        [SerializeField,Min(0)] private float groundHazePerKm=1.0f;
+        [SerializeField,Min(0.001f)] private float groundHazeScaleKm=0.03f;
         private static readonly int HazeId=Shader.PropertyToID("_EarthHaze");
+        private static readonly int GroundHazeId=Shader.PropertyToID("_EarthGroundHaze");
         /// <summary>谷の霞と光の筋を描くか。</summary>
         public bool ValleyHaze{get=>this.valleyHaze;set=>this.valleyHaze=value;}
 
@@ -121,6 +130,8 @@ namespace Omni.Earth{
         /// <summary>診断: 最後に描いたカメラの段と重み、立体の雲の GPU メモリ(バイト)。</summary>
         public string LastStages{get;private set;}
         public long CloudAllocatedBytes{get;private set;}
+        /// <summary>診断: 最後に CPU へ写せた、自動露出で使った露出(倍。数フレーム遅れる)。まだ写せていなければ 0。</summary>
+        public float LastExposure{get;private set;}
         /// <summary>診断: 立体の雲の積分・履歴と混ぜる処理・合成の GPU 時間(ミリ秒。計測できない環境では 0)。</summary>
         public string GpuMilliseconds=>this.pass==null?"-":this.pass.March.gpuElapsedTime.ToString("0.00")+"/"+this.pass.Resolve.gpuElapsedTime.ToString("0.00")+"/"+this.pass.Composite.gpuElapsedTime.ToString("0.00");
         /// <summary>診断: 合成のパスが記録された回数。</summary>
@@ -195,9 +206,12 @@ namespace Omni.Earth{
             CoreUtils.Destroy(this.skyMaterial);this.skyMaterial=null;this.pass=null;
             CoreUtils.Destroy(this.lutMaterial);this.lutMaterial=null;
             ReleaseLut(ref this.transmittance);ReleaseLut(ref this.skyView);ReleaseLut(ref this.multiScattering);ReleaseLut(ref this.skyIrradiance);
+            ReleaseLut(ref this.regionShadow);this.regionShadowValid=false;
+            Shader.SetGlobalVector(RegionShadowSunId,Vector4.zero);
             this.commands?.Release();this.commands=null;
-            foreach(CameraState state in this.states.Values){state.ReleaseHistory();}
+            foreach(CameraState state in this.states.Values){state.Release();}
             this.states.Clear();
+            this.LastExposure=0;
             this.CloudAllocatedBytes=0;
             // 大気の値を消す(地表のシェーダーは、値が無ければ大気なしで照らす)。
             Shader.SetGlobalVector(CameraId,Vector4.zero);
@@ -205,8 +219,62 @@ namespace Omni.Earth{
             Shader.SetGlobalVector(CloudParamsId,Vector4.zero);
             Shader.SetGlobalVector(TreeSunId,Vector4.zero);
             Shader.SetGlobalVector(HazeId,Vector4.zero);
+            Shader.SetGlobalVector(GroundHazeId,Vector4.zero);
             Shader.SetGlobalVector(TreeAmbientId,Vector4.zero);
             this.skyIrradianceRow=null;
+        }
+
+        // 山の影の地図(Common/EarthRegion.hlsl の EarthRegionSunShadowFast が読む)。Game のカメラの地面の真下を中心に、約 60 km 四方を 1024x1024 点で持つ。
+        // 太陽の向きが RegionShadowSunDegrees より変わったとき、カメラが地図の幅の 1/8 より動いたとき、地域の標高が替わったときだけ作り直す(LUT の Pass 4)。
+        // 目の高さが RegionShadowMaximumAltitudeKm より上では作り直さない(地図の範囲は画面のわずかで、速く動くと毎フレーム作り直しになるため。範囲の外はたどる計算のまま)。
+        private const int RegionShadowSize=1024;
+        private const double RegionShadowHalfKm=30.0,RegionShadowSunDegrees=0.02,RegionShadowMaximumAltitudeKm=30.0;
+        private static readonly int RegionShadowMapId=Shader.PropertyToID("_EarthRegionShadowMap");
+        private static readonly int RegionShadowWindowId=Shader.PropertyToID("_EarthRegionShadowWindow");
+        private static readonly int RegionShadowSunId=Shader.PropertyToID("_EarthRegionShadowSun");
+        private static readonly int RegionGridId=Shader.PropertyToID("_EarthRegionGrid");
+        private static readonly int RegionHeightId=Shader.PropertyToID("_EarthRegionHeight");
+        private RenderTexture regionShadow;
+        private bool regionShadowValid;
+        private Vector3 regionShadowSun;
+        private double regionShadowLatitude,regionShadowLongitude;
+        private Texture regionShadowHeight;
+        private Vector4 regionShadowGrid;
+        /// <summary>山の影の地図を作り直した回数(診断用)。</summary>
+        public int RegionShadowBuilds{get;private set;}
+
+        private void UpdateRegionShadow(Camera camera,double ex,double ey,double ez,Vector3 toSun){
+            if(camera.cameraType!=CameraType.Game){return;}
+            Vector4 grid=Shader.GetGlobalVector(RegionGridId);
+            Texture height=Shader.GetGlobalTexture(RegionHeightId);
+            if(grid.w<0.5f||height==null){
+                if(this.regionShadowValid){this.regionShadowValid=false;Shader.SetGlobalVector(RegionShadowSunId,Vector4.zero);}
+                return;
+            }
+            double r=Math.Sqrt(ex*ex+ey*ey+ez*ez),radiusKm=EarthDefinition.RadiusMeters*0.001;
+            if(!(r>0)||r-radiusKm>RegionShadowMaximumAltitudeKm){return;}
+            // 緯度・経度はシェーダー(EarthLatitudeLongitude)と同じ式: 緯度 = asin(y)、経度 = atan2(z, x)
+            double latitude=Math.Asin(Math.Clamp(ey/r,-1.0,1.0))*180.0/Math.PI,longitude=Math.Atan2(ez,ex)*180.0/Math.PI;
+            double halfLatitude=RegionShadowHalfKm/radiusKm*180.0/Math.PI;
+            double halfLongitude=halfLatitude/Math.Max(Math.Cos(latitude*Math.PI/180.0),0.05);
+            bool sunChanged=!this.regionShadowValid||Vector3.Dot(toSun,this.regionShadowSun)<Math.Cos(RegionShadowSunDegrees*Math.PI/180.0);
+            bool moved=!this.regionShadowValid||Math.Abs(latitude-this.regionShadowLatitude)>halfLatitude*0.25||Math.Abs(longitude-this.regionShadowLongitude)>halfLongitude*0.25;
+            bool regionChanged=!ReferenceEquals(height,this.regionShadowHeight)||grid!=this.regionShadowGrid;
+            if(!sunChanged&&!moved&&!regionChanged){return;}
+            if(this.regionShadow==null||!this.regionShadow.IsCreated()){
+                GraphicsFormat format=SystemInfo.IsFormatSupported(GraphicsFormat.R16G16_UNorm,GraphicsFormatUsage.Render)?GraphicsFormat.R16G16_UNorm:GraphicsFormat.R8G8_UNorm;
+                this.regionShadow=new RenderTexture(RegionShadowSize,RegionShadowSize,0,format){name="EarthRegionShadow",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear,hideFlags=HideFlags.DontSave};
+                this.regionShadow.Create();
+            }
+            var window=new Vector4((float)(latitude+halfLatitude),(float)(longitude-halfLongitude),(float)(2*halfLatitude/RegionShadowSize),(float)(2*halfLongitude/RegionShadowSize));
+            this.commands.SetGlobalVector(RegionShadowWindowId,window);
+            this.commands.SetGlobalVector(RegionShadowSunId,new Vector4(toSun.x,toSun.y,toSun.z,0));
+            this.commands.SetRenderTarget(this.regionShadow);
+            this.commands.DrawProcedural(Matrix4x4.identity,this.lutMaterial,4,MeshTopology.Triangles,3);
+            this.commands.SetGlobalTexture(RegionShadowMapId,this.regionShadow);
+            this.commands.SetGlobalVector(RegionShadowSunId,new Vector4(toSun.x,toSun.y,toSun.z,1));
+            this.regionShadowValid=true;this.regionShadowSun=toSun;this.regionShadowLatitude=latitude;this.regionShadowLongitude=longitude;
+            this.regionShadowHeight=height;this.regionShadowGrid=grid;this.RegionShadowBuilds++;
         }
 
         private static readonly int TreeSunId=Shader.PropertyToID("_ProceduralTreeSunColor");
@@ -301,9 +369,38 @@ namespace Omni.Earth{
         /// 針葉樹の森(反射率 0.03〜0.05)などの地上の景色が、宇宙用の固定の露出では黒くつぶれた。
         /// </summary>
         public static double ExposureFor(double altitudeKm){
+            return ExposureGround+(1-ExposureGround)*(1-ExposureGroundWeight(altitudeKm));
+        }
+
+        /// <summary>地表の近さの重み(地表の近く 2 km 以下で 1、宇宙 100 km 以上で 0、間は高度の対数でなめらかにつなぐ)。</summary>
+        public static double ExposureGroundWeight(double altitudeKm){
             double t=Math.Clamp((Math.Log10(Math.Max(altitudeKm,1e-3))-Math.Log10(ExposureGroundKm))/(Math.Log10(ExposureSpaceKm)-Math.Log10(ExposureGroundKm)),0,1);
-            t=t*t*(3-2*t);
-            return ExposureGround+(1-ExposureGround)*t;
+            return 1-t*t*(3-2*t);
+        }
+
+        /// <summary>
+        /// 自動露出(EarthSky.shader の Pass 4)。地表の近くで、高度で決まる露出(<see cref="ExposureFor"/>)から下げてよい段数・上げてよい段数(1 段 = 2 倍)、
+        /// 目標の明るさ(画面の明るさの対数平均 × 露出 = この値。18% の灰色)、慣れる速さ(秒。この時間で差の 1 − 1/e を詰める)。
+        /// 森の中は、陰の地面(反射率 約 0.08、空の光だけ)が多く、高度だけの露出では画面の中ほどが 255 のうち 12 まで沈んだ(2026-11-22、地上 1.7 m の撮影)。
+        /// 人の目やカメラが暗い場面で露出を上げるのと同じ考えで、物理の光の量は変えず、写し方だけを変える。値は推測を含む初期値。
+        /// 下げる側は 0(暗い場面を明るくするだけ)。1 段下げてよくしたら、雲が画面を占める上空 3 km で露出が 1 倍まで下がり、白い雲が灰色に写った(2026-11-22)。
+        /// </summary>
+        public const double ExposureAdaptDownStops=0,ExposureAdaptUpStops=3,ExposureKey=0.18,ExposureAdaptSeconds=1;
+
+        /// <summary>
+        /// 高度(km、海面から)の自動露出の範囲(log2)。宇宙(100 km 以上)は下限・上限とも 0(1 倍の固定。宇宙から見た絵と写真の比較を変えない)。
+        /// 地表の近くは、高度で決まる露出から下へ <see cref="ExposureAdaptDownStops"/> 段、上へ <see cref="ExposureAdaptUpStops"/> 段。間は地表の近さの重みで狭める。
+        /// </summary>
+        public static void ExposureRangeFor(double altitudeKm,out double minLog2,out double maxLog2){
+            double baseLog2=Math.Log(ExposureFor(altitudeKm),2);
+            double weight=ExposureGroundWeight(altitudeKm);
+            minLog2=baseLog2-ExposureAdaptDownStops*weight;
+            maxLog2=baseLog2+ExposureAdaptUpStops*weight;
+        }
+
+        /// <summary>前のフレームから deltaSeconds 秒たったとき、測った値へ寄せる割合(0〜1)。</summary>
+        public static double ExposureAdaptBlend(double deltaSeconds){
+            return 1-Math.Exp(-Math.Max(0,deltaSeconds)/ExposureAdaptSeconds);
         }
 
         /// <summary>value(m)の、<see cref="DetailGridMeters"/> の格子の端数(0 以上、格子未満)。</summary>
@@ -324,7 +421,7 @@ namespace Omni.Earth{
                 if(pair.Value!=state&&now-pair.Value.LastSeen>StateTimeoutSeconds){(stale??=new List<EntityId>()).Add(pair.Key);}
             }
             if(stale!=null){
-                foreach(EntityId id in stale){this.states[id].ReleaseHistory();this.states.Remove(id);}
+                foreach(EntityId id in stale){this.states[id].Release();this.states.Remove(id);}
             }
             return state;
         }
@@ -345,6 +442,7 @@ namespace Omni.Earth{
             float radius=(float)(EarthDefinition.RadiusMeters*0.001);
             Shader.SetGlobalVector(SunId,new Vector4(toSun.x,toSun.y,toSun.z,this.sunIrradiance));
             Shader.SetGlobalVector(HazeId,new Vector4(this.valleyHazePerKm,this.valleyHazeBaseKm,Mathf.Max(0.01f,this.valleyHazeScaleKm),this.valleyHaze?1:0));
+            Shader.SetGlobalVector(GroundHazeId,new Vector4(this.groundHazePerKm,Mathf.Max(0.001f,this.groundHazeScaleKm),0,0));
             Shader.SetGlobalVector(PlanetId,new Vector4(radius,radius+this.atmosphereHeightKm,this.multiScatteringAlbedo,this.analyticGroundDistanceKm));
             Shader.SetGlobalVector(BodyRow0Id,toBody.GetRow(0));
             Shader.SetGlobalVector(BodyRow1Id,toBody.GetRow(1));
@@ -378,7 +476,11 @@ namespace Omni.Earth{
             }
             // x: 雲を描くか(0 / 1)、y: 濃さ、z: 立体の重み(0 = 殻だけ、1 = 立体だけ)。
             Shader.SetGlobalVector(CloudParamsId,new Vector4(clouds==EarthCloudMode.None?0:1,this.cloudDensity,volumeWeight,0));
-            Shader.SetGlobalVector(SkyBlendId,new Vector4(atmosphereWeight,(float)ExposureFor(eyeKm-radius),0,0));
+            double altitudeKm=eyeKm-radius;
+            Shader.SetGlobalVector(SkyBlendId,new Vector4(atmosphereWeight,(float)ExposureFor(altitudeKm),(float)Math.Log(ExposureKey,2),0));
+            // 自動露出: 範囲(log2)、測った値へ寄せる割合、前のフレームの露出があるか。描き始めのカメラは、最初の測定でそのまま目標へ合わせる。
+            ExposureRangeFor(altitudeKm,out double exposureMin,out double exposureMax);
+            Shader.SetGlobalVector(ExposureParamsId,new Vector4((float)exposureMin,(float)exposureMax,state.HasExposure?(float)ExposureAdaptBlend(delta):1f,state.HasExposure?1:0));
             if(clouds==EarthCloudMode.Volume&&!plan.Fits){this.CloudStatus="BudgetExceeded";}
             this.LastStages="atmosphere="+state.Stages.AtmosphereLevel+"("+atmosphereWeight.ToString("0.00")+") cloud="+state.Stages.CloudLevel
                 +"(volume "+volumeWeight.ToString("0.00")+") earthPx="+earthPixels.ToString("0.#")+" kmPx="+(double.IsInfinity(kmPixels)?"inf":kmPixels.ToString("0.###"));
@@ -391,6 +493,15 @@ namespace Omni.Earth{
             var eyeVector=new Vector4((float)ex,(float)ey,(float)ez,visible?1:0);
             Shader.SetGlobalVector(CameraId,eyeVector);
             this.commands.Clear();
+            if(state.HasExposure){
+                // 診断: 前のフレームで使った露出(倍、log2 で保存)を CPU へ写す(1x1。描画は待たない)。
+                this.commands.RequestAsyncReadback(state.Exposure[state.ExposureRead].rt,request=>{
+                    if(request.hasError){return;}
+                    Unity.Collections.NativeArray<float> value=request.GetData<float>();
+                    if(value.Length>0){this.LastExposure=Mathf.Pow(2,value[0]);}
+                });
+            }
+            this.UpdateRegionShadow(camera,ex,ey,ez,toSun);
             if(!this.staticLutsReady||!this.transmittance.IsCreated()){
                 // 透過率 → 多重散乱 → 天空照度の順(後の LUT が前の LUT を読む)。値は太陽とカメラに依らないので 1 回だけ作る。
                 this.commands.SetRenderTarget(this.transmittance);
@@ -440,6 +551,24 @@ namespace Omni.Earth{
             public Matrix4x4 PreviousViewProjection;
             public Vector3 PreviousEye,Eye;
             public float LastSeen=-1;
+            /// <summary>自動露出(log2、1x1)を 2 枚交互に使う。合成は ExposureRead の側を読み、測定はもう一方へ書く。雲の履歴とは別に持つ(殻だけの段でも残す)。</summary>
+            public readonly RTHandle[] Exposure=new RTHandle[2];
+            public int ExposureRead;
+            public bool HasExposure;
+
+            public void EnsureExposure(){
+                if(this.Exposure[0]!=null){return;}
+                for(int i=0;i<2;i++){
+                    this.Exposure[i]=RTHandles.Alloc(1,1,colorFormat:GraphicsFormat.R32_SFloat,filterMode:FilterMode.Point,wrapMode:TextureWrapMode.Clamp,name:"Earth exposure "+i);
+                }
+                this.HasExposure=false;
+            }
+
+            public void Release(){
+                this.ReleaseHistory();
+                for(int i=0;i<2;i++){this.Exposure[i]?.Release();this.Exposure[i]=null;}
+                this.HasExposure=false;
+            }
 
             public void EnsureHistory(int width,int height){
                 if(this.Color[0]!=null&&this.Width==width&&this.Height==height){return;}
@@ -478,8 +607,10 @@ namespace Omni.Earth{
             /// <summary>空気遠近の froxel(32^3 を 8x4 枚に並べたアトラス)の大きさ(EarthSky.shader の EARTH_FROXEL_SIZE と同じ)。</summary>
             private const int FroxelSize=32;
             /// <summary>シェーダーのパスの番号(EarthSky.shader の順)。</summary>
-            public const int CompositePass=0,FroxelPass=1,CloudVolumePass=2,CloudResolvePass=3;
-            private sealed class PassData{public TextureHandle Source;public TextureHandle Depth;public TextureHandle Inscatter;public TextureHandle Transmittance;public TextureHandle Cloud;public TextureHandle CloudMotion;public bool HasCloud;public Material Material;public Matrix4x4 ViewProjection;}
+            public const int CompositePass=0,FroxelPass=1,CloudVolumePass=2,CloudResolvePass=3,ExposurePass=4;
+            private static readonly int ExposurePrevious=Shader.PropertyToID("_EarthExposurePrevious");
+            private sealed class PassData{public TextureHandle Source;public TextureHandle Depth;public TextureHandle Inscatter;public TextureHandle Transmittance;public TextureHandle Cloud;public TextureHandle CloudMotion;public TextureHandle Exposure;public bool HasCloud;public Material Material;public Matrix4x4 ViewProjection;}
+            private sealed class ExposureData{public TextureHandle Source,Previous;public Material Material;}
             private sealed class FroxelData{public Material Material;}
             private sealed class CloudData{
                 public TextureHandle Depth,Current,CurrentMotion,History,HistoryMotion;public Material Material;public Vector4 Size,PreviousEye,ResolveParams;
@@ -535,6 +666,14 @@ namespace Omni.Earth{
                 TextureHandle cloud=TextureHandle.nullHandle,cloudMotion=TextureHandle.nullHandle;
                 bool hasCloud=this.State!=null&&this.VolumeWeight>0&&this.RecordCloud(renderGraph,resources,desc,viewProjection,out cloud,out cloudMotion);
                 if(!hasCloud){this.owner.CloudAllocatedBytes=0;}
+                // 自動露出の 2 枚(カメラごと)。合成は前のフレームの側を読み、測定はもう一方へ書く。
+                CameraState exposureState=this.State;
+                TextureHandle exposurePrevious=TextureHandle.nullHandle,exposureNext=TextureHandle.nullHandle;
+                if(exposureState!=null){
+                    exposureState.EnsureExposure();
+                    exposurePrevious=renderGraph.ImportTexture(exposureState.Exposure[exposureState.ExposureRead]);
+                    exposureNext=renderGraph.ImportTexture(exposureState.Exposure[1-exposureState.ExposureRead]);
+                }
                 using(var builder=renderGraph.AddRasterRenderPass<PassData>("Earth Sky",out var data,this.Composite)){
                     // _CameraDepthTexture の複製はこの時点で束縛されない場合があるため、カメラの深度アタッチメントを直接読む。
                     data.Source=copy;data.Depth=resources.activeDepthTexture;data.Material=this.material;
@@ -545,9 +684,14 @@ namespace Omni.Earth{
                     builder.UseTexture(inscatter,AccessFlags.Read);
                     builder.UseTexture(transmittance,AccessFlags.Read);
                     if(hasCloud){builder.UseTexture(cloud,AccessFlags.Read);builder.UseTexture(cloudMotion,AccessFlags.Read);}
+                    data.Exposure=exposurePrevious;
+                    if(exposurePrevious.IsValid()){builder.UseTexture(exposurePrevious,AccessFlags.Read);}
                     builder.SetRenderAttachment(color,0,AccessFlags.Write);
                     builder.SetRenderFunc((PassData d,RasterGraphContext ctx)=>{
                         d.Material.SetTexture(DepthTexture,d.Depth);
+                        // 前のフレームの露出が無いとき(_EarthExposureParams.w = 0)、シェーダーは読まない。
+                        if(d.Exposure.IsValid()){d.Material.SetTexture(ExposurePrevious,d.Exposure);}
+                        else{d.Material.SetTexture(ExposurePrevious,Texture2D.blackTexture);}
                         d.Material.SetTexture(FroxelInscatter,d.Inscatter);
                         d.Material.SetTexture(FroxelTransmittance,d.Transmittance);
                         d.Material.SetMatrix(ViewProjection,d.ViewProjection);
@@ -556,6 +700,23 @@ namespace Omni.Earth{
                         else{d.Material.SetTexture(CloudVolumeTexture,Texture2D.blackTexture);d.Material.SetTexture(CloudVolumeMotion,Texture2D.blackTexture);}
                         Blitter.BlitTexture(ctx.cmd,d.Source,new Vector4(1,1,0,0),d.Material,CompositePass);
                     });
+                }
+                // 自動露出の測定(Pass 4): 合成の後の画面を読み、次のフレームの露出を 1x1 へ書く。
+                if(exposureState!=null){
+                    using(var builder=renderGraph.AddRasterRenderPass<ExposureData>("Earth Exposure",out var e)){
+                        e.Source=color;e.Previous=exposurePrevious;e.Material=this.material;
+                        builder.UseTexture(color,AccessFlags.Read);
+                        builder.UseTexture(exposurePrevious,AccessFlags.Read);
+                        builder.SetRenderAttachment(exposureNext,0,AccessFlags.Write);
+                        // 書いた値はこのフレームでは誰も読まない(次のフレームが読む)ので、省かれないようにする。
+                        builder.AllowPassCulling(false);
+                        builder.SetRenderFunc((ExposureData d,RasterGraphContext ctx)=>{
+                            d.Material.SetTexture(ExposurePrevious,d.Previous);
+                            Blitter.BlitTexture(ctx.cmd,d.Source,new Vector4(1,1,0,0),d.Material,ExposurePass);
+                        });
+                    }
+                    exposureState.ExposureRead=1-exposureState.ExposureRead;
+                    exposureState.HasExposure=true;
                 }
             }
 

@@ -319,9 +319,20 @@ namespace Omni.Earth.Editor{
                 bool timeout=now-poseStart>PoseTimeoutSeconds;
                 if((stable<StableTicks||now-poseStart<MinimumPoseSeconds)&&!timeout){return;}
                 if(timeout){unsettled=true;}
+                // 名前が scene- で始まる姿勢は、Scene View も撮る(Game View と Scene View で同じに描けるかを見る)。
+                // Scene View は自分の Logical の位置を持つので、Unity の位置を合わせても同じ場所にならない。Omni の自動化の入口で、
+                // 設定元を RadialCamera にして位置・向き・画角を合わせ(次の Scene View の描画で反映される)、数フレーム待ってから撮る。
+                bool scenePose=pose.Name.StartsWith("scene-",StringComparison.Ordinal);
+                if(scenePose&&sceneViewStage==0){sceneViewStage=BeginSceneViewSync();sceneViewTicks=0;if(sceneViewStage==1){return;}}
+                if(sceneViewStage==1){
+                    sceneViewTicks++;sceneView?.Repaint();
+                    if(sceneViewTicks<SceneViewSyncTicks){return;}
+                }
                 Render();
                 Save(pose.Name);
-                report.Append(pose.Name).Append(timeout?" UNSETTLED":" settled")
+                string sceneViewState=scenePose?SaveSceneView(pose.Name+"-sceneview"):null;
+                sceneViewStage=0;
+                report.Append(pose.Name).Append(timeout?" UNSETTLED":" settled").Append(sceneViewState!=null?" "+sceneViewState:"")
                     .Append(" latitude=").Append(F(pose.Latitude)).Append(" longitude=").Append(F(pose.Longitude)).Append(" altitudeKm=").Append(F(pose.AltitudeMeters/1000.0))
                     .Append(" heading=").Append(F(pose.Heading)).Append(" pitch=").Append(F(pose.Pitch)).Append(" groundM=").Append(F(orbit.GroundMeters))
                     .Append(" drawn=").Append(drawn).Append(" selected=").Append(renderer.SelectedCount).Append(" deepest=").Append(renderer.DeepestSelectedLevel)
@@ -393,6 +404,8 @@ namespace Omni.Earth.Editor{
                     +" light=[sun="+sky.LastSunLuminance.ToString("0.0",CultureInfo.InvariantCulture)+" sky="+sky.LastSkyLuminance.ToString("0.0",CultureInfo.InvariantCulture)
                     +" cosSun="+sky.LastSunCosine.ToString("0.000",CultureInfo.InvariantCulture)
                     +" skyRatio="+(sky.LastSkyLuminance/Mathf.Max(1e-6f,sky.LastSunLuminance*Mathf.Max(0,sky.LastSunCosine)+sky.LastSkyLuminance)).ToString("0.000",CultureInfo.InvariantCulture)+"]"
+                    // 自動露出で使った露出(倍。数フレーム遅れ。0 はまだ測れていない)。
+                    +" exposure="+sky.LastExposure.ToString("0.00",CultureInfo.InvariantCulture)
                     +" clouds="+sky.ActiveCloudMode+" stages=["+sky.LastStages+"] volume="+(sky.CloudStatus??"-")+" volumeMiB="+(sky.CloudAllocatedBytes/1048576.0).ToString("0.0",CultureInfo.InvariantCulture)+" gpuMs="+sky.GpuMilliseconds
                 :"unavailable("+sky.Status+")";
         }
@@ -546,6 +559,45 @@ namespace Omni.Earth.Editor{
             if(seriesFrame%40==0||diff>0.05||(seriesPrevious!=null&&seriesTime>=seriesEnd-seriesStep*0.5)){Save("series-"+seriesFrame.ToString("0000"));}
             seriesFrame++;seriesTime+=seriesStep;
             if(seriesTime>seriesEnd){seriesActive=false;report.Append("series frames=").Append(seriesFrame).Append('\n');Flush();Finish(0);}
+        }
+
+        // Scene View の合わせ方の段(0: まだ、1: 合わせを頼んで待っている、2: 合わせられない)と、待ったフレームの数
+        private static int sceneViewStage,sceneViewTicks;
+        private const int SceneViewSyncTicks=30;
+        private static SceneView sceneView;
+        private static bool sceneViewOpened;
+        private static string sceneViewFailure;
+
+        // Scene View の設定元を RadialCamera にし、位置・向き・画角の合わせを頼む(OmniSceneViewVerification の自動化の入口)。
+        // Scene View の窓が無ければ、撮る間だけ開く(撮り終えたら閉じる)。頼めれば 1、できなければ 2(理由は sceneViewFailure)。
+        private static int BeginSceneViewSync(){
+            sceneViewFailure=null;sceneViewOpened=false;
+            sceneView=SceneView.lastActiveSceneView;
+            if(sceneView==null&&SceneView.sceneViews.Count>0){sceneView=SceneView.sceneViews[0] as SceneView;}
+            if(sceneView==null){sceneView=EditorWindow.CreateWindow<SceneView>();sceneViewOpened=sceneView!=null;}
+            if(sceneView==null){sceneViewFailure="no-sceneview";return 2;}
+            sceneView.Focus();
+            try{
+                Omni.Editor.Diagnostics.OmniSceneViewVerification.ConfigureRadialModeForVerification(true);
+                Omni.Editor.Diagnostics.OmniSceneViewVerification.RequestViewSyncToRadialSourceForVerification();
+            }catch(Exception error){sceneViewFailure=error.Message.Replace(' ','_');return 2;}
+            return 1;
+        }
+
+        // 合わせた後の Scene View のカメラで描き、画像にする(カメラは動かさない)。
+        private static string SaveSceneView(string name){
+            try{
+                if(sceneViewStage!=1||sceneView==null||sceneView.camera==null){return "sceneview=failed("+(sceneViewFailure??"none")+")";}
+                Camera sceneCamera=sceneView.camera;
+                RenderTexture previous=sceneCamera.targetTexture;
+                try{sceneCamera.targetTexture=target;sceneCamera.Render();}
+                finally{sceneCamera.targetTexture=previous;}
+                Save(name);
+                return "sceneview=saved";
+            }finally{
+                if(sceneViewOpened&&sceneView!=null){sceneView.Close();}
+                sceneView=null;sceneViewOpened=false;
+            }
         }
 
         private static void Render(){

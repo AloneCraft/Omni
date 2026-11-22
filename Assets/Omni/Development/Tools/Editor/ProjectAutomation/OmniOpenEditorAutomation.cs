@@ -2443,6 +2443,8 @@ public static class OmniOpenEditorAutomation
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
                         "HierarchyChange_Reparent_RefreshesOnlyAffectedDependencies",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "HierarchyChange_ReparentAncestor_RefreshesDescendantResidentOnly",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
                         "CameraRelativeUpload_PreservesPrecisionAndUpdatedBasis",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
                         "CameraResidentDelta_UpdatesOnlyChangedTargetsForAllActiveCameras",

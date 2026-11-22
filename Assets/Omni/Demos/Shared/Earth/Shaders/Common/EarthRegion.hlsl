@@ -99,6 +99,49 @@ float EarthRegionSunShadow(float3 positionKm, float3 sun)
     return visibility;
 }
 
+// 山の影の地図(EarthSkyRenderer が Game のカメラの周りに、太陽の向きが変わったときとカメラが端に近づいたときだけ作る)。
+// 点ごとに R: 格子の地面の高さでの山の影、G: その EARTH_REGION_SHADOW_LIFT_KM 上での山の影(どちらも EarthRegionSunShadow で求めた値)。
+// 画素ごとに 28 歩たどる代わりに 1 回読む(止まった地上で山の影が 1 フレーム約 10 ms かかっていた。2026-11-22)。
+TEXTURE2D(_EarthRegionShadowMap);
+SAMPLER(sampler_EarthRegionShadowMap);
+// x: 北端の緯度、y: 西端の経度、z: 1 点の緯度の幅(度)、w: 1 点の経度の幅(度)
+float4 _EarthRegionShadowWindow;
+// xyz: 地図を作ったときの太陽の向き(天体座標)、w: 1 = 地図がある
+float4 _EarthRegionShadowSun;
+#define EARTH_REGION_SHADOW_MAP_SIZE 1024.0
+#define EARTH_REGION_SHADOW_LIFT_KM 0.1
+
+// 地図の uv(0〜1)の緯度・経度(度)。点 i の中心は uv = (i + 0.5) / 大きさ。
+float2 EarthRegionShadowMapLatitudeLongitude(float2 uv)
+{
+    float2 texel = uv * EARTH_REGION_SHADOW_MAP_SIZE;
+    return float2(_EarthRegionShadowWindow.x - texel.y * _EarthRegionShadowWindow.z, _EarthRegionShadowWindow.y + texel.x * _EarthRegionShadowWindow.w);
+}
+
+// 山の影。地図があり、地図を作ったときと同じ太陽の向きで、地図の範囲の中なら地図を読む。それ以外は EarthRegionSunShadow でたどる。
+// 地図の 2 つの値の間は、格子の地面からの高さで補間する(たどる始点は、地面より高い点ではその高さ。低い点は地面へ持ち上げる)。
+float EarthRegionSunShadowFast(float3 positionKm, float3 sun)
+{
+    if (_EarthRegionShadowSun.w > 0.5 && dot(sun, _EarthRegionShadowSun.xyz) > 0.9999998)
+    {
+        float3 up = normalize(positionKm);
+        float2 ll = EarthLatitudeLongitude(up);
+        float2 uv = float2((ll.y - _EarthRegionShadowWindow.y) / _EarthRegionShadowWindow.w, (_EarthRegionShadowWindow.x - ll.x) / _EarthRegionShadowWindow.z) / EARTH_REGION_SHADOW_MAP_SIZE;
+        float edge = 1.0 / EARTH_REGION_SHADOW_MAP_SIZE;
+        if (all(uv > edge) && all(uv < 1.0 - edge))
+        {
+            if (EarthRegionWeight(ll.x, ll.y) <= 0.0 || dot(sun, up) < -0.2)
+            {
+                return 1.0;
+            }
+            float2 visibility = SAMPLE_TEXTURE2D_LOD(_EarthRegionShadowMap, sampler_EarthRegionShadowMap, uv, 0).rg;
+            float lift = (length(positionKm) - _EarthAtmPlanet.x) - EarthRegionHeightAt(ll.x, ll.y) * 0.001;
+            return lerp(visibility.x, visibility.y, saturate(lift / EARTH_REGION_SHADOW_LIFT_KM));
+        }
+    }
+    return EarthRegionSunShadow(positionKm, sun);
+}
+
 // 地域の標高の大きな斜面の法線(天体座標。格子の間隔の差分)。weight は混ぜる重み(範囲の外は 0 で、up を返す)。
 float3 EarthRegionNormal(float3 up, out float weight)
 {

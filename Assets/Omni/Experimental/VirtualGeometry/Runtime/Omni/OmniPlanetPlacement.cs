@@ -66,9 +66,12 @@ namespace VirtualGeometry.Omni{
             if(!OmniRadialCull.TryGetSnapshot(view.Camera,out this.snapshot,out float near,out string failure)){
                 return this.Fail(failure);
             }
+            // 前の frame の Describe の答えは使わない(カメラ・時刻で eye と warp 中心が変わる)
+            this.beginStamp++;
             if(!LogicalRenderPose.TryResolve(planet,out this.planetPose)){
                 return this.Fail("惑星の Logical 姿勢を解決できない。");
             }
+            this.ForgetOriginsIfPlanetMoved();
             if(!OmniRadialCull.TryToMatrix(in this.planetPose.Basis,out this.basis)){
                 return this.Fail("惑星の基底を float にできない。");
             }
@@ -189,22 +192,64 @@ namespace VirtualGeometry.Omni{
 
         public bool Describe(in PlanetPlacementFrame frame,in PlanetCellFrame cell,out Matrix4x4 objectToWorld,out Matrix4x4 objectToCull,MaterialPropertyBlock properties){
             objectToWorld=default;objectToCull=default;
-            // Cell の原点の Logical 位置 = 惑星 + 基底·cell.Origin(どちらも Logical のまま)。描画も cull もここからの相対で行う。
-            if(!LogicalMatrix3x3.TryMultiplyVector(in this.planetPose.Basis,in cell.Origin,out LogicalVector3 offset)||
-                !LogicalPosition3.TryAdd(this.planetPose.Position,offset,out LogicalPosition3 origin)||
-                !LogicalRenderPose.TryCreate(origin,this.planetPose.Basis,this.planetPose.PrecisionGuaranteed,out LogicalRenderPose pose)||
-                !DrawTransform.TryCreate(this.snapshot.WarpCenter,in pose,out DrawTransform drawTransform)||
-                !LogicalPosition3.TryDifference(origin,this.snapshot.Eye,out LogicalVector3 fromEye)||
-                !fromEye.TryToFloat3(out float3 relative)){
-                this.lastFailure="Cell の Logical 位置を求められない。";
+            // 同じ frame(TryBeginFrame から次の TryBeginFrame まで)で同じ Cell を聞かれたら、前の答えを使う。
+            // 連続した公開(Connected)は、全部の region について、同じ共有の基準の Cell を聞く(約 1,000 回同じ計算をしていた。2026-11-22)。
+            ref DescribeCache hit=ref this.describeA;bool found=this.describeA.Matches(this.beginStamp,in cell.Origin);
+            if(!found&&this.describeB.Matches(this.beginStamp,in cell.Origin)){hit=ref this.describeB;found=true;}
+            if(!found){
+                if(!this.TryCellOrigin(in cell.Origin,out LogicalPosition3 origin)||
+                    !LogicalRenderPose.TryCreate(origin,this.planetPose.Basis,this.planetPose.PrecisionGuaranteed,out LogicalRenderPose pose)||
+                    !DrawTransform.TryCreate(this.snapshot.WarpCenter,in pose,out DrawTransform drawTransform)||
+                    !LogicalPosition3.TryDifference(origin,this.snapshot.Eye,out LogicalVector3 fromEye)||
+                    !fromEye.TryToFloat3(out float3 relative)){
+                    this.lastFailure="Cell の Logical 位置を求められない。";
+                    return false;
+                }
+                // 2 つの入れ物を交互に使う(共有の基準の Cell と、region の Cell が交互に来るので、共有の基準の答えが残る)
+                hit=ref this.describeNext?ref this.describeB:ref this.describeA;this.describeNext=!this.describeNext;
+                // 照明は Omni の契約どおり Unity Proxy の行列から物理位置を作る。
+                hit=new DescribeCache(this.beginStamp,in cell.Origin,in drawTransform,
+                    this.planetProxy*Matrix4x4.Translate(cell.ApproximateOrigin),Matrix4x4.Translate(relative)*this.basis);
+            }
+            RadialGlobalRenderSystem.WriteRadialTransformParameters(properties,in hit.Draw);
+            RadialGlobalRenderSystem.WriteGpuFrameParameters(properties,in this.snapshot.GpuFrame);
+            objectToWorld=hit.World;
+            objectToCull=hit.Cull;
+            return true;
+        }
+
+        /// <summary>
+        /// Cell の原点の Logical 位置 = 惑星 + 基底·cell.Origin(どちらも Logical のまま)。描画も cull もここからの相対で行う。
+        /// カメラに依らないので、惑星の姿勢が変わらない間は Cell ごとに覚える(固定小数点の 3×3 の掛け算を毎フレーム region ごとにしていた。2026-11-22)。
+        /// </summary>
+        private bool TryCellOrigin(in LogicalVector3 cellOrigin,out LogicalPosition3 origin){
+            if(this.originCache.TryGetValue(cellOrigin,out origin)){return true;}
+            if(!LogicalMatrix3x3.TryMultiplyVector(in this.planetPose.Basis,in cellOrigin,out LogicalVector3 offset)||
+                !LogicalPosition3.TryAdd(this.planetPose.Position,offset,out origin)){
                 return false;
             }
-            RadialGlobalRenderSystem.WriteRadialTransformParameters(properties,in drawTransform);
-            RadialGlobalRenderSystem.WriteGpuFrameParameters(properties,in this.snapshot.GpuFrame);
-            // 照明は Omni の契約どおり Unity Proxy の行列から物理位置を作る。
-            objectToWorld=this.planetProxy*Matrix4x4.Translate(cell.ApproximateOrigin);
-            objectToCull=Matrix4x4.Translate(relative)*this.basis;
+            if(this.originCache.Count>=OriginCacheCapacity){this.originCache.Clear();}
+            this.originCache.Add(cellOrigin,origin);
             return true;
+        }
+
+        // 惑星の姿勢が変わったら、Cell の原点の覚えを捨てる
+        private void ForgetOriginsIfPlanetMoved(){
+            if(this.originCachePose.HasValue&&this.originCachePose.Value.Position.Equals(this.planetPose.Position)&&this.originCachePose.Value.Basis.Equals(this.planetPose.Basis)){return;}
+            this.originCache.Clear();this.originCachePose=this.planetPose;
+        }
+
+        private const int OriginCacheCapacity=16384;
+        private readonly System.Collections.Generic.Dictionary<LogicalVector3,LogicalPosition3> originCache=new System.Collections.Generic.Dictionary<LogicalVector3,LogicalPosition3>();
+        private LogicalRenderPose? originCachePose;
+        // TryBeginFrame ごとに進む番号(Describe の答えを、同じ frame の中だけで使い回すため)
+        private int beginStamp;
+        private DescribeCache describeA,describeB;private bool describeNext;
+        private readonly struct DescribeCache{
+            public readonly bool Valid;public readonly int Stamp;public readonly LogicalVector3 CellOrigin;
+            public readonly DrawTransform Draw;public readonly Matrix4x4 World,Cull;
+            public DescribeCache(int stamp,in LogicalVector3 cellOrigin,in DrawTransform draw,Matrix4x4 world,Matrix4x4 cull){Valid=true;Stamp=stamp;CellOrigin=cellOrigin;Draw=draw;World=world;Cull=cull;}
+            public bool Matches(int stamp,in LogicalVector3 cellOrigin)=>Valid&&Stamp==stamp&&CellOrigin.Equals(cellOrigin);
         }
 
         private bool Fail(string reason){

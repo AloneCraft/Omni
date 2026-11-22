@@ -97,6 +97,9 @@ Shader "Omni/Earth/EarthTerrain"
             // 名前は VG の本体が書く名前に合わせる(月のシェーダーと同じ決まり)。まとめて描かない経路では w = 0。
             float4 _MoonMeshToMaterial;
             float4 _MoonMeshToMaterialLow;
+            // 近くの木を縮めて消す距離(global。EarthGroundScatter が置く。x: 始め、y: 終わり(m)。0 なら近くの木が無い)。
+            // 近くの木の影(EarthTreeShadow)も同じ距離で消えるので、その先の森の床は一様に暗くして影の代わりにする。
+            float4 _EarthTreeFade;
 
             struct Attributes
             {
@@ -240,17 +243,28 @@ Shader "Omni/Earth/EarthTerrain"
                 float oceanAlpha = max(_OceanRoughness, 0.02);
                 if (EarthGroundEnabled())
                 {
+                    // 森の床(EarthGround.hlsl): 近くの木がある距離では、森の地面を落ち葉・針葉・土・苔で描き、上から見た樹冠の模様は描かない。
+                    float floorDistance = EarthForestFloorDistanceWeight(length(input.shadowWS));
+                    float floorWeight = forest * (1.0 - water) * floorDistance;
+                    if (floorWeight > 0.0)
+                    {
+                        float treelineM = max(0.0, EarthSnowlineMeters(degrees(asin(clamp(up.y, -1.0, 1.0)))) + massLiftM - 1100.0);
+                        day = lerp(day, EarthForestFloor(localM, footprintM, altitudeM, treelineM, smoothstep(0.3, 0.8, erosionMaps.y)), floorWeight);
+                    }
                     float detailHeight, albedo;
                     EarthGroundDetail(localM, footprintM, day, 1.0 - saturate(dot(normal, up)), detailHeight, albedo);
                     // 大きさの手がかり(EarthGround.hlsl): 森の樹冠と影、斜面の沢筋、地面の岩の点。水の上は除く。
                     float3 sunTangent = sun - up * dot(sun, up);
                     sunTangent = dot(sunTangent, sunTangent) > 1e-8 ? normalize(sunTangent) : float3(1, 0, 0);
                     float canopyHeight, canopyShade;
-                    EarthForestCanopy(localM, footprintM, forest * (1.0 - water), sunTangent, canopyHeight, canopyShade);
+                    EarthForestCanopy(localM, footprintM, forest * (1.0 - water) * (1.0 - floorDistance), sunTangent, canopyHeight, canopyShade);
                     detailHeight += canopyHeight;
                     albedo *= canopyShade;
-                    // 森の床: 木のメッシュがある近く(1 画素 0.5 m より細かい所)では、木の陰で地面を暗くする(木は影を落とさないので、その近似)。
-                    albedo *= lerp(1.0, 0.55, forest * (1.0 - water) * (1.0 - smoothstep(0.1, 0.5, footprintM)));
+                    // 森の床の暗さ。近くの木がある所は、樹冠が空を遮る分だけ(0.8 倍、推測を含む値)にし、太陽の陰は木ごとの影(EarthTreeShadow)に任せる。
+                    // 近くの木と影が消える距離から先は、影の代わりに一様に 0.55 倍(木が影を落とさなかった間の近似の値)。
+                    // (近くでも 0.55 倍のままでは、木の影と重なって暗すぎる。先でも 0.8 倍では、影が消える距離で森の床が急に明るくなる)
+                    float beyondShadows = _EarthTreeFade.y > _EarthTreeFade.x ? smoothstep(_EarthTreeFade.x, _EarthTreeFade.y, length(input.shadowWS)) : 1.0;
+                    albedo *= lerp(1.0, lerp(0.8, 0.55, beyondShadows), floorWeight);
                     float3 downhill = materialNormal - up * dot(materialNormal, up);
                     float horizontal = length(downhill);
                     float macroSlope = degrees(asin(saturate(horizontal)));
@@ -303,7 +317,7 @@ Shader "Omni/Earth/EarthTerrain"
                 // 周りの地面が受ける太陽の光(照り返しの元)。山の影を掛ける前の値: 影の中の斜面にも、向かいの日なたの斜面からの照り返しが届く。
                 float3 surroundingDirect = direct;
                 // 山の影(地域の実在の標高をたどる)。
-                direct *= EarthRegionSunShadow(positionKm, sun);
+                direct *= EarthRegionSunShadowFast(positionKm, sun);
                 // 空からの光(天空照度): 水平な面が空から受ける放射照度。
                 float3 skyIrradiance = irradiance * EarthSampleSkyIrradiance(up, sun);
                 // 空からの光は、面の向きで見える空の割合(上半分の空のうち、面の前にある分)を掛ける。岩(EarthRockPass.hlsl)と同じ式。

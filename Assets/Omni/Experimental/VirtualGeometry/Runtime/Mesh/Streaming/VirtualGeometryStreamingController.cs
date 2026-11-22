@@ -28,6 +28,8 @@ namespace VirtualizedGeometry{
         public long Requests;public long ReRequests;public long Deduplicated;public long Misses;public long QueueOverflow;public long Evictions;public long Cancellations;
         public long QualityTargetMisses;public long UnsafeSlotReuses;public long CompletedSubmission;public long LastRetirementSubmission;public long LastReuseRetirementSubmission;public long LastReuseCompletedSubmission;public int LastReuseGeneration;
         public int Queued;public int Loading;public int Uploading;public int Resident;public int Failed;
+        /// <summary>読み込み済みで GPU の置き場を待つ page の数と、GPU が使い終わるのを待って退避中の page の数(どこで詰まっているかを見る、診断用)。</summary>
+        public int Cached;public int Retiring;
         public int TransferBytesThisFrame;public int PeakTransferBytesPerFrame;public int PeakIoConcurrency;
         public string LastError;
     }
@@ -119,6 +121,10 @@ namespace VirtualizedGeometry{
         // 状態ごとの件数と、作業のあるpageの集合(Tickが進める対象)。OnStateChanged が保つ。
         private readonly int[] stateCounts=new int[Enum.GetValues(typeof(VirtualGeometryPageState)).Length];
         private readonly HashSet<int> queuedPages=new HashSet<int>();
+        // 列が満杯のときの「一番優先度の低い待ち」の控え(要求のたびに列の全部を見ないため。止まった地上で 1 フレーム約 340 回、
+        // 1 回 1,024 件を見ていた。2026-11-22)。同じ frame の中では、待ちの優先度は上がるだけ(ObservePriority は窓の最大値)なので、
+        // 控えた page が待ちのままで優先度も変わらず、列に新しく入った page も無ければ、一番低いままである。
+        private int cachedWorst=-1;private long cachedWorstFrame=-1;private float cachedWorstPriority;private int cachedWorstVersion;private int queueVersion;
         private readonly HashSet<int> loadingPages=new HashSet<int>();
         private readonly HashSet<int> uploadCandidatePages=new HashSet<int>();
         private readonly HashSet<int> retiringPages=new HashSet<int>();
@@ -132,6 +138,12 @@ namespace VirtualizedGeometry{
         private readonly int[] pageSlots;private readonly int rootSlots;private int generation;
         private long transferFrame=-1;private bool disposed;
         public VirtualGeometryStreamingStatistics Statistics{get;}=new VirtualGeometryStreamingStatistics();
+        // Tick の中の内訳(2026-11-21、降りる区間で描画器の Update の自分の時間が約 9 ms あり、どこが重いかを分けるため)
+        private static readonly Unity.Profiling.ProfilerMarker PollMarker=new Unity.Profiling.ProfilerMarker("VG.Stream.PollIo");
+        private static readonly Unity.Profiling.ProfilerMarker StartIoMarker=new Unity.Profiling.ProfilerMarker("VG.Stream.StartIo");
+        private static readonly Unity.Profiling.ProfilerMarker EvictMarker=new Unity.Profiling.ProfilerMarker("VG.Stream.Evict");
+        private static readonly Unity.Profiling.ProfilerMarker UploadMarker=new Unity.Profiling.ProfilerMarker("VG.Stream.Upload");
+        private static readonly Unity.Profiling.ProfilerMarker PublishMarker=new Unity.Profiling.ProfilerMarker("VG.Stream.Publish");
         public int SlotCount=>this.slotPages.Length;
         /// <summary>縮小の途中は、縮小の後に残る slot の数。新しい page は、この範囲だけに置く。</summary>
         public int UsableSlotCount=>this.shrinkTarget>=0?this.shrinkTarget:this.slotPages.Length;
@@ -277,7 +289,7 @@ namespace VirtualizedGeometry{
                 case VirtualGeometryPageState.Resident:this.residentBytes-=this.metadata.Pages[page].DecodedBytes;break;
             }
             switch(to){
-                case VirtualGeometryPageState.Queued:this.queuedPages.Add(page);break;
+                case VirtualGeometryPageState.Queued:this.queuedPages.Add(page);this.queueVersion++;break;
                 case VirtualGeometryPageState.Loading:this.loadingPages.Add(page);break;
                 case VirtualGeometryPageState.Cached:
                 case VirtualGeometryPageState.Uploading:this.uploadCandidatePages.Add(page);break;
@@ -348,9 +360,16 @@ namespace VirtualizedGeometry{
             this.Statistics.Misses++;
             int queued=this.queuedPages.Count;int worst=-1;
             if(queued>=this.settings.RequestQueueCapacity){
-                foreach(int i in this.queuedPages){
-                    if(this.pinned[i]){continue;}
-                    if(worst<0||this.entries[i].Priority<this.entries[worst].Priority||(this.entries[i].Priority==this.entries[worst].Priority&&i<worst)){worst=i;}
+                if(this.cachedWorst>=0&&this.cachedWorstFrame==frame&&this.cachedWorstVersion==this.queueVersion&&
+                   this.entries[this.cachedWorst].State==VirtualGeometryPageState.Queued&&this.entries[this.cachedWorst].Priority==this.cachedWorstPriority){
+                    worst=this.cachedWorst;
+                }else{
+                    foreach(int i in this.queuedPages){
+                        if(this.pinned[i]){continue;}
+                        if(worst<0||this.entries[i].Priority<this.entries[worst].Priority||(this.entries[i].Priority==this.entries[worst].Priority&&i<worst)){worst=i;}
+                    }
+                    this.cachedWorst=worst;this.cachedWorstFrame=frame;this.cachedWorstVersion=this.queueVersion;
+                    this.cachedWorstPriority=worst>=0?this.entries[worst].Priority:0;
                 }
             }
             if(queued>=this.settings.RequestQueueCapacity){
@@ -409,8 +428,7 @@ namespace VirtualizedGeometry{
 
         public void Tick(long frame,long lastSubmitted,long completedSubmission,IVirtualGeometryPageUploader uploader){
             if(this.disposed){return;}
-            if(this.transferFrame!=frame){this.transferFrame=frame;this.Statistics.TransferBytesThisFrame=0;}
-            this.Statistics.CompletedSubmission=completedSubmission;
+            if(this.transferFrame!=frame){this.transferFrame=frame;this.Statistics.TransferBytesThisFrame=0;}            this.Statistics.CompletedSubmission=completedSubmission;
             if(!this.needsTick){return;}
             // 固定pageはGPU feedbackを待たずに要求し直す。専用描画はそれらの常駐後に始まるため、feedbackだけに頼ると要求queueが溢れたときに永久にProxyのままになる。
             if(this.pinnedActionablePages.Count>0){
@@ -427,7 +445,7 @@ namespace VirtualizedGeometry{
                 if(entry.Wanted&&frame-entry.LastRequested>this.settings.RequestTimeoutFrames&&
                     (entry.State==VirtualGeometryPageState.Queued||entry.State==VirtualGeometryPageState.Cached||entry.State==VirtualGeometryPageState.Uploading)){this.Cancel(page);}
             }
-            this.PollIo(frame);
+            using(PollMarker.Auto()){this.PollIo(frame);}
             if(this.retiringPages.Count>0){
                 this.scratch.Clear();this.scratch.AddRange(this.retiringPages);
                 foreach(int page in this.scratch){
@@ -440,7 +458,7 @@ namespace VirtualizedGeometry{
                 }
             }
             this.ContinueShrink(lastSubmitted,completedSubmission,uploader);
-            this.StartIo(frame);
+            using(StartIoMarker.Auto()){this.StartIo(frame);}
             for(int iteration=0;iteration<this.entries.Length;iteration++){
                 int page=this.FindUploadCandidate(frame);
                 if(page<0){break;}
@@ -452,7 +470,7 @@ namespace VirtualizedGeometry{
                         this.Statistics.LastError="Page requires more GPU geometry slots than configured.";continue;
                     }
                     int slot=this.FindFreeSlots(page);
-                    if(slot<0){this.BeginEviction(page,this.EvictionDemand(page,frame),frame,lastSubmitted,uploader);break;}
+                    if(slot<0){using(EvictMarker.Auto()){this.BeginEviction(page,this.EvictionDemand(page,frame),frame,lastSubmitted,uploader);}break;}
                     long retired=0;
                     for(int s=slot;s<slot+this.pageSlots[page];s++){retired=Math.Max(retired,this.slotRetireAfter[s]);}
                     if(retired>0){
@@ -475,7 +493,7 @@ namespace VirtualizedGeometry{
                 }else{
                     int vertexCount=Math.Min(entry.Payload.Vertices.Length-entry.VerticesUploaded,remaining/32);
                     if(vertexCount>0){
-                        uploader.UploadVertices(entry.Slot,entry.VerticesUploaded,entry.Payload.Vertices,entry.VerticesUploaded,vertexCount);
+                        using(UploadMarker.Auto()){uploader.UploadVertices(entry.Slot,entry.VerticesUploaded,entry.Payload.Vertices,entry.VerticesUploaded,vertexCount);}
                         entry.VerticesUploaded+=vertexCount;this.Statistics.TransferBytesThisFrame+=vertexCount*32;remaining-=vertexCount*32;
                     }
                     if(entry.VerticesUploaded<entry.Payload.Vertices.Length){break;}
@@ -488,7 +506,7 @@ namespace VirtualizedGeometry{
                     }
                     if(entry.IndicesUploaded<entry.Payload.Indices.Length){break;}
                 }
-                uploader.Publish(page,entry.Slot,entry.Generation);entry.State=VirtualGeometryPageState.Resident;entry.EverResident=true;
+                using(PublishMarker.Auto()){uploader.Publish(page,entry.Slot,entry.Generation);}entry.State=VirtualGeometryPageState.Resident;entry.EverResident=true;
                 if(this.Statistics.TransferBytesThisFrame>=this.settings.TransferBytesPerFrame){break;}
             }
             this.Statistics.PeakTransferBytesPerFrame=Math.Max(this.Statistics.PeakTransferBytesPerFrame,this.Statistics.TransferBytesThisFrame);
@@ -517,9 +535,12 @@ namespace VirtualizedGeometry{
             }
         }
 
+        // 同時に読み込む数の、設定の代わりに使う値(0 なら設定のまま)。描画器が、カメラが止まっている間だけ増やす(VirtualGeometryGeometryPool.SetStillCamera)。
+        private int ioConcurrencyOverride;
+        internal int IoConcurrencyLimit{get=>this.ioConcurrencyOverride>0?this.ioConcurrencyOverride:this.settings.IoConcurrency;set=>this.ioConcurrencyOverride=Math.Max(0,value);}
         private void StartIo(long frame){
             int loading=this.stateCounts[(int)VirtualGeometryPageState.Loading];
-            while(loading<this.settings.IoConcurrency){
+            while(loading<this.IoConcurrencyLimit){
                 int next=-1;
                 if(this.queuedPages.Count==0){break;}
                 this.scratch.Clear();this.scratch.AddRange(this.queuedPages);
@@ -630,9 +651,13 @@ namespace VirtualizedGeometry{
 
         // 置く場所を待つ 1 slot の page の数(wanted を含む)。上限は 1 frame の転送の上限で置ける数。
         // 待つ page が多いのに 1 個ずつ空けると、「追い出す → GPU が使い終わるのを待つ → 置く」に毎回 2 frame かかり、止まったカメラでも常駐の出入りが何百 frame も続く。
+        // 退避した slot は GPU が使い終わるまで(数 frame)空かない。1 frame に置ける数だけを退避中に保つと、空く速さは「置ける数 ÷ 待ちの frame 数」に落ちる
+        // (Earth の止まった地上で 21 個 ÷ 約 3 frame = 1 frame 約 7 個になり、作り終えた 900 個以上が置き場を待って、仕上がりに 20 秒近くかかった。2026-11-22)。
+        // 待ちの frame 数ぶん先に空けて、毎 frame 置ける数を置き続けられるようにする。
+        private const int EvictionPipelineFrames=4;
         private int EvictionDemand(int wanted,long frame){
             if(this.pageSlots[wanted]!=1){return 1;}
-            int limit=Math.Max(1,this.settings.TransferBytesPerFrame/Math.Max(1,this.metadata.SlotGeometryBytes));
+            int limit=Math.Max(1,this.settings.TransferBytesPerFrame/Math.Max(1,this.metadata.SlotGeometryBytes))*EvictionPipelineFrames;
             int demand=0;
             foreach(int page in this.uploadCandidatePages){
                 Entry entry=this.entries[page];
@@ -680,6 +705,7 @@ namespace VirtualizedGeometry{
             this.Statistics.Queued=this.stateCounts[(int)VirtualGeometryPageState.Queued];this.Statistics.Loading=this.stateCounts[(int)VirtualGeometryPageState.Loading];
             this.Statistics.Uploading=this.stateCounts[(int)VirtualGeometryPageState.Uploading];this.Statistics.Resident=this.stateCounts[(int)VirtualGeometryPageState.Resident];
             this.Statistics.Failed=this.stateCounts[(int)VirtualGeometryPageState.Failed];this.Statistics.GpuResidentBytes=this.residentBytes;
+            this.Statistics.Cached=this.stateCounts[(int)VirtualGeometryPageState.Cached];this.Statistics.Retiring=this.stateCounts[(int)VirtualGeometryPageState.Retiring];
             bool ready=this.pinnedNotResident==0;
             // Tickが進める作業: 読込待ち・読込中・転送中・退避中、要求されて読み込み済みの転送待ち、固定pageの要求し直し。
             bool pending=this.queuedPages.Count>0||this.loadingPages.Count>0||this.retiringPages.Count>0||this.pinnedActionablePages.Count>0||

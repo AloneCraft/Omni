@@ -43,6 +43,16 @@ namespace VirtualizedGeometry{
         }
         public bool IsVisible(in VirtualGeometryGeometryGroup group){
             if(!TryBounds(in group,out Vector3 center,out float radius)){return true;}
+            return InsidePlanes(center,radius);
+        }
+        /// <summary><see cref="ScreenError"/> と <see cref="IsVisible"/> を、相対位置の計算(Logical の引き算)1 回で同時に求める。答えはそれぞれを呼んだときと同じ。</summary>
+        public void Measure(in VirtualGeometryGeometryGroup group,out float screenError,out bool visible){
+            if(!TryBounds(in group,out Vector3 center,out float radius)){screenError=float.PositiveInfinity;visible=true;return;}
+            float distance=Orthographic?1:Mathf.Max(Near,Vector3.Distance(CullSpace.CameraPosition,center)-radius);
+            screenError=group.GeometricError*Scale*Projection/distance;
+            visible=InsidePlanes(center,radius);
+        }
+        private bool InsidePlanes(Vector3 center,float radius){
             var planes=CullSpace.Planes;
             for(int i=0;planes!=null&&i<planes.Length;i++){if(planes[i].GetDistanceToPoint(center)< -radius){return false;}}
             return true;
@@ -113,6 +123,12 @@ namespace VirtualizedGeometry{
         /// GPU の枠が満杯で、細かい group が載せられずに待ち続ける間(Earth で 2026-11-21 に確かめた)も、これで止まったカメラの選び直しを省ける。
         /// </summary>
         public bool Stable{get;private set;}
+        /// <summary>最後の選択で細かくした group の数と、前の履歴に比べて増えた数・減った数(Stable が false になる理由を数で見る、診断用)。</summary>
+        public int LastRefinedCount{get;private set;}
+        public int LastRefinedAdded{get;private set;}
+        public int LastRefinedRemoved{get;private set;}
+        /// <summary>最後の選択で、選べる区画の上限(maximumSelected)のために細かくするのを見送った group があったか(診断用)。</summary>
+        public bool LastCapped{get;private set;}
         /// <summary>最後の選択で residency へ出した要求と印の数。</summary>
         public int RecordedCalls=>callIds.Count;
         private readonly struct Candidate{
@@ -126,7 +142,7 @@ namespace VirtualizedGeometry{
             if(source==null||residency==null){throw new ArgumentNullException();}
             if(!(targetPixels>0)||!float.IsFinite(targetPixels)||hysteresis<0||hysteresis>=1||maximumSelected<source.Roots.Count){throw new ArgumentOutOfRangeException();}
             if(!ReferenceEquals(previousSource,source)||epoch!=source.Epoch){history.Clear();epoch=source.Epoch;previousSource=source;}
-            queue.Clear();cut.Clear();refined.Clear();output.Clear();complete.Clear();
+            queue.Clear();cut.Clear();refined.Clear();output.Clear();complete.Clear();measured.Clear();
             callIds.Clear();callPriorities.Clear();callIsRequest.Clear();outstanding=false;Settled=false;Stable=false;
             bool ready=true;
             // IReadOnlyList を foreach で回すと、列挙子が毎回ヒープに確保される(毎フレーム・Camera ごと)。番号で回す。
@@ -135,32 +151,39 @@ namespace VirtualizedGeometry{
             if(!ready){return;}
             graph.Reset(source,in view,residency,this);
             for(int r=0;r<roots.Count;r++){Discover(source,in view,residency,roots[r],targetPixels,hysteresis);}
-            int prospective=roots.Count;
+            int prospective=roots.Count;LastCapped=false;
             while(queue.Count>0){
-                Candidate candidate=Pop();int id=candidate.Id;var inputs=source.Inputs(id);
-                if(inputs==null||inputs.Count==0||prospective+inputs.Count-1>maximumSelected){continue;}
+                Candidate candidate=Pop();int id=candidate.Id;IReadOnlyList<int> inputs;using(InputsMarker.Auto()){inputs=source.Inputs(id);}
+                if(inputs==null||inputs.Count==0){continue;}
+                if(prospective+inputs.Count-1>maximumSelected){LastCapped=true;continue;}
                 bool complete=true;
                 for(int i=0;i<inputs.Count;i++){
                     int child=inputs[i];var description=source.Describe(child);
                     // 置換入力は最大 4 個ほどなので、集合を作らず前の入力と見比べる(重複は不正)。
                     bool duplicate=false;for(int earlier=0;earlier<i;earlier++){if(inputs[earlier]==child){duplicate=true;break;}}
                     if(duplicate||description.Parent!=id||description.DetailLevel<=source.Describe(id).DetailLevel){throw new InvalidOperationException("Invalid source replacement graph.");}
-                    Request(residency,child,candidate.Error);if(!residency.IsReady(child)){complete=false;outstanding=true;}
+                    using(RequestMarker.Auto()){Request(residency,child,candidate.Error);}if(!residency.IsReady(child)){complete=false;outstanding=true;}
                 }
                 if(!complete){continue;}
                 graph.Connect(id,inputs);prospective+=inputs.Count-1;
                 for(int i=0;i<inputs.Count;i++){Discover(source,in view,residency,inputs[i],targetPixels,hysteresis);}
             }
-            var selected=selector.Select(graph,targetPixels,hysteresis,history);
+            VirtualGeometryGroupCut selected;using(SelectorMarker.Auto()){selected=selector.Select(graph,targetPixels,hysteresis,history);}
             complete.AddRange(selected.Groups);
+            OutputMarker.Begin();
             foreach(int id in selected.Groups){
-                var group=source.Describe(id);
-                if(!view.IsVisible(in group)||!source.IsVisible(id,in view)){continue;}
-                output.Add(id);Touch(residency,id,view.ScreenError(in group));
+                // 見つけたとき(Discover)に測った答えを使う。選ばれる group は必ず Discover を通っている。
+                float screenError;bool visible;
+                if(measured.TryGetValue(id,out var known)){screenError=known.Error;visible=known.Visible;}
+                else{var group=source.Describe(id);view.Measure(in group,out screenError,out bool inView);visible=inView&&source.IsVisible(id,in view);}
+                if(!visible){continue;}
+                output.Add(id);Touch(residency,id,screenError);
             }
-            int refinedCount=0;bool stable=true;
-            foreach(int id in selected.Refined){refinedCount++;if(!history.Contains(id)){stable=false;}}
+            OutputMarker.End();
+            int refinedCount=0,added=0;bool stable=true;
+            foreach(int id in selected.Refined){refinedCount++;if(!history.Contains(id)){stable=false;added++;}}
             if(refinedCount!=history.Count){stable=false;}
+            LastRefinedCount=refinedCount;LastRefinedAdded=added;LastRefinedRemoved=history.Count-(refinedCount-added);
             history.Clear();foreach(int id in selected.Refined){history.Add(id);}
             Settled=!outstanding;Stable=stable;
         }
@@ -171,12 +194,28 @@ namespace VirtualizedGeometry{
         private void Request(IVirtualGeometryGeometryResidency residency,int id,float priority){callIds.Add(id);callPriorities.Add(priority);callIsRequest.Add(true);residency.Request(id,priority);}
         private void Touch(IVirtualGeometryGeometryResidency residency,int id,float priority){callIds.Add(id);callPriorities.Add(priority);callIsRequest.Add(false);residency.Touch(id,priority);}
         private readonly SourceGraph graph=new SourceGraph();
+        // Discover で測った、group ごとの見え方の誤差と、見えるか(出力の段で同じ計算を繰り返さないため)。
+        private readonly struct Measured{public readonly float Error;public readonly bool Visible;public Measured(float error,bool visible){Error=error;Visible=visible;}}
+        private readonly Dictionary<int,Measured> measured=new Dictionary<int,Measured>();
         private readonly VirtualGeometryGroupSelector selector=new VirtualGeometryGroupSelector();
+        // 選択の中の内訳(2026-11-22、選択が 1 フレーム約 14 ms で、どこが重いかを分けるため)
+        private static readonly Unity.Profiling.ProfilerMarker InputsMarker=new Unity.Profiling.ProfilerMarker("VG.Select.Inputs");
+        private static readonly Unity.Profiling.ProfilerMarker RequestMarker=new Unity.Profiling.ProfilerMarker("VG.Select.Request");
+        private static readonly Unity.Profiling.ProfilerMarker SelectorMarker=new Unity.Profiling.ProfilerMarker("VG.Select.Selector");
+        private static readonly Unity.Profiling.ProfilerMarker OutputMarker=new Unity.Profiling.ProfilerMarker("VG.Select.Output");
+        private static readonly Unity.Profiling.ProfilerMarker ErrorMarker=new Unity.Profiling.ProfilerMarker("VG.Select.Error");
+        private static readonly Unity.Profiling.ProfilerMarker VisibleMarker=new Unity.Profiling.ProfilerMarker("VG.Select.Visible");
+        private static readonly Unity.Profiling.ProfilerMarker TouchMarker=new Unity.Profiling.ProfilerMarker("VG.Select.Touch");
         private void Discover(IVirtualGeometryGeometrySource source,in VirtualGeometryGeometryView view,IVirtualGeometryGeometryResidency residency,int id,float target,float hysteresis){
+            ErrorMarker.Begin();
             var group=source.Describe(id);bool forced=source is IVirtualGeometryProtectedGroups protection&&protection.MustRefine(id);
-            float error=forced?float.MaxValue:view.ScreenError(in group);graph.Add(id,error);
-            if(!forced&&(!view.IsVisible(in group)||!source.IsVisible(id,in view))){return;}
-            Touch(residency,id,error);
+            view.Measure(in group,out float screenError,out bool inView);
+            float error=forced?float.MaxValue:screenError;graph.Add(id,error);
+            ErrorMarker.End();
+            bool selfVisible;using(VisibleMarker.Auto()){selfVisible=inView&&source.IsVisible(id,in view);}
+            measured[id]=new Measured(screenError,selfVisible);
+            if(!(forced||selfVisible)){return;}
+            using(TouchMarker.Auto()){Touch(residency,id,error);}
             if(group.CanRefine&&(forced||VirtualGeometryReplacement.WantsRefinement(error,target,hysteresis,history.Contains(id)))){Push(new Candidate(id,error));}
         }
         /// <summary>生成済みの疎な置換graphを、通常mesh DAGと同じ選択器へ渡す。</summary>

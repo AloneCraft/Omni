@@ -551,12 +551,29 @@ namespace Omni.BatchRendering
                 return;
             }
 
+            using var profile = s_HierarchyChangedMarker.Auto();
             Transform branch = changed.transform;
             bool affected = false;
-            for (int resident = 1; resident < m_RendererByResident.Length; resident++)
+            // 変わった枝の下にある(非activeを含む)Rendererのうち、residentのものだけを調べます。
+            // 「全residentのうち枝の下にあるもの」と同じ集合で、費用は常駐数ではなく枝の大きさに比例します。
+            // 処理の順は従来と同じresidentの昇順にします。
+            List<int> residents = m_HierarchyResidentScratch;
+            residents.Clear();
+            m_HierarchyRendererScratch.Clear();
+            branch.GetComponentsInChildren(true, m_HierarchyRendererScratch);
+            foreach (MeshRenderer candidate in m_HierarchyRendererScratch)
+            {
+                if (m_ResidentByRenderer.TryGetValue(candidate, out int slot))
+                {
+                    residents.Add(slot);
+                }
+            }
+            m_HierarchyRendererScratch.Clear();
+            residents.Sort();
+            foreach (int resident in residents)
             {
                 MeshRenderer renderer = m_RendererByResident[resident];
-                if (renderer == null || !renderer.transform.IsChildOf(branch))
+                if (renderer == null)
                 {
                     continue;
                 }
@@ -587,6 +604,40 @@ namespace Omni.BatchRendering
             {
                 RadialSceneBatchRendererService.RequestResidentDataUpdate();
             }
+        }
+
+        /// <summary>residentのRendererを書き換え、逆引きも同じ内容に保ちます。</summary>
+        private void SetResidentRenderer(int resident, MeshRenderer renderer)
+        {
+            MeshRenderer previous = m_RendererByResident[resident];
+            if (!ReferenceEquals(previous, null) &&
+                m_ResidentByRenderer.TryGetValue(previous, out int mapped) &&
+                mapped == resident)
+            {
+                m_ResidentByRenderer.Remove(previous);
+            }
+
+            m_RendererByResident[resident] = renderer;
+            if (!ReferenceEquals(renderer, null))
+            {
+                m_ResidentByRenderer[renderer] = resident;
+            }
+        }
+
+        /// <summary>residentのRenderer表を作り直し、逆引きを空にします。</summary>
+        private void ResetResidentRenderers(MeshRenderer[] renderers)
+        {
+            m_RendererByResident = renderers;
+            m_ResidentByRenderer.Clear();
+        }
+
+        /// <summary>破棄済みでも同じ参照を同じキーとして扱う比較(UnityEngine.Objectの==は破棄済みをnullと等しくみなすため)。</summary>
+        private sealed class RendererReferenceComparer : IEqualityComparer<MeshRenderer>
+        {
+            internal static readonly RendererReferenceComparer Instance = new();
+            public bool Equals(MeshRenderer x, MeshRenderer y) => ReferenceEquals(x, y);
+            public int GetHashCode(MeshRenderer obj) =>
+                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
         }
 
         private static string GetHierarchyPath(Transform transform)
@@ -784,15 +835,42 @@ namespace Omni.BatchRendering
         {
             using var profile = s_CameraRelativeUploadMarker.Auto();
             m_CameraRelativeUploadResidentScratch.Clear();
-            foreach (Resident resident in m_Residents)
+            int residentCount = m_Residents.Count;
+            if (residentCount >= ParallelCameraRelativeMinimum)
             {
-                int residentIndex = resident.ResidentIndex;
-                if (!TryWriteCameraRelativePosition(cameraPacketSlot, residentIndex, in logicalCenter))
+                // camera の原点が動くと、全部の常駐物の相対位置を計算し直す(降りる区間で 1 フレーム約 4.5 ms、2026-11-22)。
+                // 常駐物ごとに書き込む場所が別で、互いの値を読まないので、並行に計算する。値は 1 つずつ計算したときと同じ。
+                Omni.Logical.Position3 center = logicalCenter;
+                int failed = 0;
+                System.Threading.Tasks.Parallel.For(0, residentCount, index =>
+                {
+                    if (!TryWriteCameraRelativePosition(cameraPacketSlot, m_Residents[index].ResidentIndex, in center))
+                    {
+                        System.Threading.Volatile.Write(ref failed, 1);
+                    }
+                });
+                if (failed != 0)
                 {
                     return false;
                 }
 
-                m_CameraRelativeUploadResidentScratch.Add(residentIndex);
+                for (int index = 0; index < residentCount; index++)
+                {
+                    m_CameraRelativeUploadResidentScratch.Add(m_Residents[index].ResidentIndex);
+                }
+            }
+            else
+            {
+                foreach (Resident resident in m_Residents)
+                {
+                    int residentIndex = resident.ResidentIndex;
+                    if (!TryWriteCameraRelativePosition(cameraPacketSlot, residentIndex, in logicalCenter))
+                    {
+                        return false;
+                    }
+
+                    m_CameraRelativeUploadResidentScratch.Add(residentIndex);
+                }
             }
 
             UploadCameraRelativeTransformRanges(cameraPacketSlot);
@@ -803,7 +881,10 @@ namespace Omni.BatchRendering
             return true;
         }
 
-        /// <summary>全更新と差分更新で、同じLogical減算後の位置符号化を使用します。</summary>
+        /// <summary>これ以上の常駐物があるとき、camera 相対の位置を並行に計算します。</summary>
+        private const int ParallelCameraRelativeMinimum = 256;
+
+        /// <summary>全更新と差分更新で、同じLogical減算後の位置符号化を使用します。別スレッドから常駐物ごとに呼べます(書き込むのはその常駐物の場所だけ)。</summary>
         private bool TryWriteCameraRelativePosition(int cameraPacketSlot, int residentIndex,
             in Omni.Logical.Position3 logicalCenter)
         {
@@ -824,8 +905,17 @@ namespace Omni.BatchRendering
             m_CameraRelativeTransformExponents[destination] = exponents;
             // 交点方式が面までの距離を物体座標で測るための値。作れない物(退化した基底、範囲外)は 0 にして、
             // GPU は最も近い頂点から測る交点方式(最も近い頂点の相対位置)へ戻る。
+            // 基底だけで決まる逆行列は、基底が変わらない間は使い回す(カメラが動いても基底は変わらない)。
+            ref Omni.Rendering.Radial.FacePlaneEyeObject.PreparedBasis prepared =
+                ref m_FacePlaneBasisByResident[residentIndex];
+            if (!prepared.Matches(in m_LogicalPoseByResident[residentIndex].Basis))
+            {
+                prepared = Omni.Rendering.Radial.FacePlaneEyeObject.Prepare(
+                    in m_LogicalPoseByResident[residentIndex].Basis);
+            }
+
             Omni.Rendering.Radial.FacePlaneEyeObject.TryEncode(
-                in m_LogicalPoseByResident[residentIndex].Basis, in relative,
+                in prepared, in relative,
                 out Vector4 eyeHigh, out Vector4 eyeLow);
             m_CameraRelativeFacePlaneEyeHigh[destination] = eyeHigh;
             m_CameraRelativeFacePlaneEyeLow[destination] = eyeLow;
@@ -1161,6 +1251,7 @@ namespace Omni.BatchRendering
                 else UnityEngine.Object.DestroyImmediate(relay);
             }
             m_VisibilityRelays.Clear();
+            m_VisibilityRelayIndex.Clear();
 
             if (restoreRenderers)
             {
@@ -1238,15 +1329,25 @@ namespace Omni.BatchRendering
             DisposeArray(ref m_TransformChangedResidents);
             DisposeArray(ref m_TransformResidentIndices);
             m_Residents.Clear();
+            m_ResidentListIndex.Clear();
             m_Dependents.Clear();
+            foreach (List<ulong> keys in m_DependencyKeysByResident.Values)
+            {
+                keys.Clear();
+                m_DependencyKeyListPool.Push(keys);
+            }
+
+            m_DependencyKeysByResident.Clear();
             m_DirtyResidents.Clear();
             m_DirtyDependencyResidents.Clear();
             m_LogicalPoseChangedResidentScratch.Clear();
             m_DrawReferences.Clear();
-            m_RendererByResident = Array.Empty<MeshRenderer>();
+            ResetResidentRenderers(Array.Empty<MeshRenderer>());
             m_MeshByResident = Array.Empty<Mesh>();
             m_PreciseRendererByResident = Array.Empty<MeshRenderer>();
             m_LogicalPoseByResident = Array.Empty<Omni.Logical.RenderPose>();
+            m_FacePlaneBasisByResident =
+                Array.Empty<Omni.Rendering.Radial.FacePlaneEyeObject.PreparedBasis>();
             m_VisibilityRelayByResident =
                 Array.Empty<RadialSceneBatchVisibilityRelay>();
             m_TransformIndexByResident = Array.Empty<int>();

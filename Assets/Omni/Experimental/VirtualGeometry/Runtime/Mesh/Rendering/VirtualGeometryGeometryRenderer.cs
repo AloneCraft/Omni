@@ -14,6 +14,8 @@ namespace VirtualizedGeometry{
     [ExecuteAlways]
     public sealed partial class VirtualGeometryGeometryRenderer:MonoBehaviour,IVirtualGeometryDrawableProvider{
         private static readonly ProfilerMarker CutSelectMarker=new ProfilerMarker("VG.Provider.CutSelect");
+        private static readonly ProfilerMarker TouchMarker=new ProfilerMarker("VG.Provider.TouchPublications");
+        private static readonly ProfilerMarker PoolTickMarker=new ProfilerMarker("VG.Provider.PoolTick");
         private static readonly ProfilerMarker ReuseMarker=new ProfilerMarker("VG.Provider.Reuse");
         private IVirtualGeometryGeometrySource source;
         private VirtualGeometryGeometryPool pool;
@@ -46,6 +48,21 @@ namespace VirtualizedGeometry{
         /// <summary>使い回せなかった理由ごとの回数(診断用。最初に当てはまった条件で数える)。</summary>
         public IReadOnlyDictionary<string,int> ReuseBlockers=>reuseBlockers;
         private readonly Dictionary<string,int> reuseBlockers=new Dictionary<string,int>();
+        // 履歴が落ち着かなかった理由の細目(診断用): 見え方が前と同じか、常駐が前と同じか、前の選択で細かくした group が何個増えて何個減ったか。
+        // 止まった地上でも NotStable が続き、選び直しを省けなかった(2026-11-22、300 フレームで 11 回しか使い回せなかった)ので、原因を分けるため。
+        public long NotStableRefinedAdded{get;private set;}
+        public long NotStableRefinedRemoved{get;private set;}
+        private string NotStableReason(CameraState state,in VirtualGeometryGeometryView frame){
+            NotStableRefinedAdded+=state.Cut.LastRefinedAdded;NotStableRefinedRemoved+=state.Cut.LastRefinedRemoved;
+            bool sameView=source is IVirtualGeometryStableView stable&&stable.SameView(in state.LastView,in frame);
+            bool sameResidency=state.LastResidencyVersion==pool.ResidencyVersion;
+            // 毎回文字列をつなげると、選び直すフレームごとに確保が出るので、決まった文字列から選ぶ。
+            return NotStableReasons[(sameView?4:0)+(sameResidency?2:0)+(state.Cut.LastCapped?1:0)];
+        }
+        private static readonly string[] NotStableReasons={
+            "NotStable/Moved/ResidencyChanged","NotStable/Moved/ResidencyChanged/Capped","NotStable/Moved/SameResidency","NotStable/Moved/SameResidency/Capped",
+            "NotStable/SameView/ResidencyChanged","NotStable/SameView/ResidencyChanged/Capped","NotStable/SameView/SameResidency","NotStable/SameView/SameResidency/Capped",
+        };
         private void Block(string reason){reuseBlockers.TryGetValue(reason,out int count);reuseBlockers[reason]=count+1;}
         public IReadOnlyList<int> SelectedForCamera(Camera camera)=>camera!=null&&cameras.TryGetValue(camera,out var state)?(state.Publication!=null?state.PublishedVisible:state.Cut.Selected):Array.Empty<int>();
         public bool IsReady(int id)=>pool!=null&&pool.IsReady(id);
@@ -86,9 +103,9 @@ namespace VirtualizedGeometry{
         private void Update(){
             if(pool==null||lastTick==Time.frameCount){return;}lastTick=Time.frameCount;
             if(source.Epoch!=pool.SourceEpoch){DrawError="The geometry source epoch changed. Configure a new source instance to drain and replace its GPU pool.";return;}
-            TouchPublications();
+            using(TouchMarker.Auto()){TouchPublications();}
             if(source is IVirtualGeometryProtectedGroups protection){foreach(int id in protection.ProtectedGroups){pool.Request(id,float.MaxValue*0.5f);pool.Touch(id,float.MaxValue*0.5f);}}
-            pool.Tick(Time.frameCount);
+            using(PoolTickMarker.Auto()){pool.Tick(Time.frameCount);}
         }
         private void OnEnable(){if(pool!=null){VirtualGeometryDrawableProviders.Add(this);}}
         private void OnDisable(){Release();}
@@ -112,6 +129,8 @@ namespace VirtualizedGeometry{
                 for(int i=0;i<state.Alive;i++){output.Add(state.Items[i]);}return;
             }
             if(!source.TryBeginFrame(in view,this.transform,out VirtualGeometryGeometryView frame)){state.CanReuse=false;return;}
+            // Game のカメラが前のフレームと同じ見え方なら、止まっているとみなして、同時に作る数を増やす(動き出したら戻す)。
+            if(camera.cameraType==CameraType.Game){pool.SetStillCamera(state.CanReuse&&source is IVirtualGeometryStableView still&&still.SameView(in state.LastView,in frame));}
             // 止まったカメラ: 見え方も読み込み状態も前に全部をやり直したときと同じで、選択の履歴が落ち着いていて途中の公開も無いなら、選択・公開・配置の結果は変わらない。
             // 前の結果をそのまま出し、常駐の印(Request・Touch)だけ出し直す。止まっていても毎フレーム約 26 ms かかっていた(2026-11-21、Earth の FlightCpuBreakdown)。
             if(state.CanReuse&&!state.Incomplete&&state.Cut.Stable&&state.PendingPublication==null&&state.LastResidencyVersion==pool.ResidencyVersion&&
@@ -123,7 +142,7 @@ namespace VirtualizedGeometry{
                 return;
             }
             recomputed.TryGetValue(camera.cameraType,out int recomputedCount);recomputed[camera.cameraType]=recomputedCount+1;
-            Block((!state.CanReuse?"FirstOrFailed":state.Incomplete?"Incomplete":!state.Cut.Stable?"NotStable":state.PendingPublication!=null?"PendingPublication":
+            Block((!state.CanReuse?"FirstOrFailed":state.Incomplete?"Incomplete":!state.Cut.Stable?NotStableReason(state,in frame):state.PendingPublication!=null?"PendingPublication":
                 state.LastResidencyVersion!=pool.ResidencyVersion?"ResidencyChanged":!(source is IVirtualGeometryStableView)?"NoStableView":"ViewChanged"));
             state.CanReuse=false;
             long started=Stopwatch.GetTimestamp();

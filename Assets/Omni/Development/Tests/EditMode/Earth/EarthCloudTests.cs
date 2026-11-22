@@ -122,13 +122,14 @@ namespace Omni.Earth.Tests{
             }
         }
 
-        // EarthSkyRenderer が番号で呼ぶパスの順(0 = 合成、1 = froxel、2 = 立体の雲の積分、3 = 履歴と混ぜる)。
+        // EarthSkyRenderer が番号で呼ぶパスの順(0 = 合成、1 = froxel、2 = 立体の雲の積分、3 = 履歴と混ぜる、4 = 自動露出の測定)。
         [Test]
         public void SkyShader_PassOrder(){
             var shader=UnityEditor.AssetDatabase.LoadAssetAtPath<Shader>(EarthSceneBuilder.SkyShaderPath);
             Assert.That(shader,Is.Not.Null);
             var data=UnityEditor.ShaderUtil.GetShaderData(shader).GetSubshader(0);
-            Assert.That(data.PassCount,Is.EqualTo(4));
+            Assert.That(data.PassCount,Is.EqualTo(5));
+            Assert.That(data.GetPass(4).Name,Is.EqualTo("EarthExposure"));
             Assert.That(data.GetPass(0).Name,Is.EqualTo("EarthSkyComposite"));
             Assert.That(data.GetPass(1).Name,Is.EqualTo("EarthSkyFroxel"));
             Assert.That(data.GetPass(2).Name,Is.EqualTo("EarthCloudVolume"));

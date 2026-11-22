@@ -39,5 +39,18 @@ namespace VirtualGeometry.World.Tests{
             Assert.That(boundary.Contains(Side+1),Is.False,"内側の点は持たない");
             Assert.Throws<ArgumentOutOfRangeException>(()=>boundary.Add(Side+1,Vertex(5)));
         }
+        [Test]
+        public void SharedReferencesAreKeptAndCopiedWithoutCopyingTheVertex(){
+            var boundary=new PlanetBoundaryVertices();
+            var shared=new VirtualGeometrySharedVertexReference(Vertex(42));
+            boundary.Add(0,shared);
+            Assert.That(boundary.TryGetShared(0,out var found),Is.True);
+            Assert.That(found,Is.SameAs(shared),"渡した入れ物をそのまま持つ");
+            Assert.That(boundary.TryGet(0,out var value),Is.True);Assert.That(value.Id.Value,Is.EqualTo(42UL));
+            var copied=new Dictionary<VirtualGeometrySharedVertexId,VirtualGeometrySharedVertexReference>();boundary.CopyInto(copied);
+            Assert.That(copied[shared.Value.Id],Is.SameAs(shared),"写す先にも同じ入れ物");
+            Assert.That(boundary.TryGetShared(1,out _),Is.False);
+            Assert.Throws<ArgumentNullException>(()=>boundary.Add(1,(VirtualGeometrySharedVertexReference)null));
+        }
     }
 }

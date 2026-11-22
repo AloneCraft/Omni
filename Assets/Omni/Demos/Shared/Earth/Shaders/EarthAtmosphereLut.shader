@@ -1,6 +1,7 @@
 // 地球の大気 LUT の生成。EarthSkyRenderer がカメラ描画の前に DrawProcedural(3 頂点)で描きます。
 // Pass 0: 透過率 LUT(256x64、起動時に 1 回)。Pass 1: SkyView LUT(192x108、カメラごとに毎フレーム)。
 // Pass 2: 多重散乱 LUT(32x32、透過率 LUT の後に 1 回)。Pass 3: 天空照度 LUT(64x2、多重散乱 LUT の後に 1 回)。
+// Pass 4: 山の影の地図(1024x1024、太陽の向きが変わったときと、Game のカメラが地図の端に近づいたとき。Common/EarthRegion.hlsl)。
 // compute を使わないのは、ブラウザ版(WebGPU)でも同じ経路で生成するためです。式は Common/EarthAtmosphere.hlsl にあります。
 Shader "Hidden/Omni/Earth/AtmosphereLut"
 {
@@ -221,6 +222,33 @@ Shader "Hidden/Omni/Earth/AtmosphereLut"
                 }
                 // 上半球(立体角 2π)を 64 方向で等分しています。
                 return float4(irradiance * (2 * PI / 64), 1);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "RegionShadow"
+            HLSLPROGRAM
+            #pragma vertex LutVert
+            #pragma fragment RegionShadowFrag
+            #pragma target 4.5
+            #include "Assets/Omni/Demos/Shared/Earth/Shaders/Common/EarthRegion.hlsl"
+
+            // 山の影の地図(1024x1024、R8G8)。点ごとに、格子の地面の高さと、その EARTH_REGION_SHADOW_LIFT_KM 上での山の影を、
+            // 地表と同じ EarthRegionSunShadow で求める。範囲(_EarthRegionShadowWindow)と太陽(_EarthRegionShadowSun.xyz)は EarthSkyRenderer が置く。
+            float4 RegionShadowFrag(LutVaryings input) : SV_Target
+            {
+                float2 ll = EarthRegionShadowMapLatitudeLongitude(input.uv);
+                if (EarthRegionWeight(ll.x, ll.y) <= 0.0)
+                {
+                    return float4(1, 1, 0, 1);
+                }
+                float latitude = radians(ll.x), longitude = radians(ll.y);
+                float3 up = float3(cos(latitude) * cos(longitude), sin(latitude), cos(latitude) * sin(longitude));
+                float3 sun = _EarthRegionShadowSun.xyz;
+                float3 ground = up * (_EarthAtmPlanet.x + EarthRegionHeightAt(ll.x, ll.y) * 0.001);
+                return float4(EarthRegionSunShadow(ground, sun), EarthRegionSunShadow(ground + up * EARTH_REGION_SHADOW_LIFT_KM, sun), 0, 1);
             }
             ENDHLSL
         }

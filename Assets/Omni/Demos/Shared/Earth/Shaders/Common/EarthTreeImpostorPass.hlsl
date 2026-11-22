@@ -56,7 +56,29 @@ struct EarthTreeImpostorVaryings
     float4 axisX      : TEXCOORD3;
     float3 axisY      : TEXCOORD4;
     float3 axisZ      : TEXCOORD5;
+    // 樹冠の陰の見積もり用。xyz: 絵の右の向き(Logical の世界)、w: 絵の横の位置(−1〜1。同次 w を掛けて渡す)
+    float4 side       : TEXCOORD6;
+    // 目への向き(Logical の世界、四角形の上で一定)
+    float3 toEyeDir   : TEXCOORD7;
+#if defined(EARTH_TREE_IMPOSTOR_PASS_FORWARD)
+    // 山の影(0〜1)。木 1 本ごとに、頂点関数で木の中心で求める(四角形の上で一定)
+    float regionShadow : TEXCOORD8;
+#endif
 };
+
+// 樹冠の太陽と反対の側の、太陽の光の残る割合。近くの木(ProceduralTreePass.hlsl の ProceduralTreeCrownSideShade)と同じ式。変えるときは両方を変える。
+float EarthTreeImpostorSideShade(float3 outward, float3 up, float3 sun)
+{
+    float3 sunHorizontal = sun - up * dot(sun, up);
+    float3 outwardHorizontal = outward - up * dot(outward, up);
+    float sunSide = length(sunHorizontal);
+    if (sunSide < 1.0e-4 || dot(outwardHorizontal, outwardHorizontal) < 1.0e-8)
+    {
+        return 1.0;
+    }
+    float away = saturate(-dot(normalize(outwardHorizontal), sunHorizontal / sunSide));
+    return 1.0 - 0.6 * smoothstep(0.0, 0.8, away) * saturate(sunSide * 1.5);
+}
 
 // 升 (方位, 仰角) の中の点 (0〜1) の、アトラスの UV
 float2 EarthTreeImpostorUv(float tree, float azimuth, float elevation, float2 local)
@@ -132,6 +154,19 @@ EarthTreeImpostorVaryings EarthTreeImpostorVertex(EarthTreeImpostorAttributes in
     output.axisX = float4(axisX, s);
     output.axisY = axisY;
     output.axisZ = axisZ;
+    output.side = float4(axisX * right.x + axisY * right.y + axisZ * right.z, corner.x * weight);
+    output.toEyeDir = axisX * toEye.x + axisY * toEye.y + axisZ * toEye.z;
+#if defined(EARTH_TREE_IMPOSTOR_PASS_FORWARD)
+    // 山の影は、木 1 本ごとに木の中心で 1 回だけ求める。画素ごとに 28 歩たどると、重なった木の絵の画素の数だけ繰り返し、
+    // 止まった地上で 1 フレーム約 4.6 ms かかっていた(2026-11-22、2560×1440)。木の絵は 20 m 以下で、山の影の最初の 1 歩(60 m)と
+    // ぼかしの幅(15 m 以上)より小さいので、木の中の位置による違いはほぼ無い。大気の値が無いときは画素の側で黒にする(ここは 1 のまま)。
+    output.regionShadow = 1.0;
+    if (shrink > 0.0 && EarthAtmosphereReady() && dot(_EarthAtmCamera.xyz, _EarthAtmCamera.xyz) >= 1.0)
+    {
+        float3 centerKm = _EarthAtmCamera.xyz + EarthWorldToBody(OmniRadialObjectToLogicalCameraRelative(centerOS)) * 0.001;
+        output.regionShadow = EarthRegionSunShadowFast(centerKm, normalize(_EarthAtmSun.xyz));
+    }
+#endif
     return output;
 }
 
@@ -188,9 +223,13 @@ void EarthTreeImpostorFragment(EarthTreeImpostorVaryings input, out half4 output
     float nl = dot(normal, sun);
     float wrap = saturate((nl + 0.35) / 1.35);
     float back = saturate(-nl) * saturate(dot(-view, sun) * 0.5 + 0.5);
-    float3 direct = irradiance * EarthSunTransmittance(litKm, sun) * EarthCloudShadow(litKm, length(fwidth(positionKm))) * EarthRegionSunShadow(positionKm, sun);
+    float3 direct = irradiance * EarthSunTransmittance(litKm, sun) * EarthCloudShadow(litKm, length(fwidth(positionKm))) * input.regionShadow;
     float3 sky = irradiance * EarthSampleSkyIrradiance(upBody, sun) * (0.5 + 0.5 * dot(normal, upBody));
-    color *= (direct * (wrap + translucency * back) * shade.x + sky * shade.y) / PI;
+    // 樹冠の陰: 絵の中の横の位置から、樹冠を目に向いた半球とみなして外への向きを見積もる(近くの木は小枝の位置から求める)
+    float lateral = clamp(input.side.w * inverseWeight, -1.0, 1.0);
+    float3 outwardWS = input.side.xyz * lateral + input.toEyeDir * sqrt(saturate(1.0 - lateral * lateral));
+    float sideShade = EarthTreeImpostorSideShade(EarthWorldToBody(outwardWS), upBody, sun);
+    color *= (direct * (wrap + translucency * back) * shade.x * sideShade + sky * shade.y) / PI;
     outputColor = half4(color, 1);
 #elif defined(EARTH_TREE_IMPOSTOR_PASS_DEPTH_NORMALS)
     outputColor = half4(normalWS * 0.5 + 0.5, 0);

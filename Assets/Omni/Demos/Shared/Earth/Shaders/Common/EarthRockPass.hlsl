@@ -140,7 +140,7 @@ void EarthRockFragment(EarthRockVaryings input, out half4 outputColor : SV_Targe
     float irradiance = _EarthAtmSun.w;
     float nl = saturate(dot(normal, sun));
     // 地表と同じ式: 太陽の光 = 大気の外の放射照度 × 大気の透過率 × 雲の影。空からの光は、面の向きで上半分の空の割合を掛けます。
-    float3 direct = irradiance * EarthSunTransmittance(litKm, sun) * EarthCloudShadow(litKm, length(fwidth(positionKm))) * EarthRegionSunShadow(positionKm, sun);
+    float3 direct = irradiance * EarthSunTransmittance(litKm, sun) * EarthCloudShadow(litKm, length(fwidth(positionKm))) * EarthRegionSunShadowFast(positionKm, sun);
     float3 skyIrradiance = irradiance * EarthSampleSkyIrradiance(up, sun) * (0.5 + 0.5 * dot(normal, up));
     // 地面からの照り返し: 周りの地面(反射率 約 0.15 とみなす)が受けた太陽と空の光が、下を向く面に届く。
     // 無いと、太陽と反対の面が空の光だけになり、明るい草地の中で岩が真っ黒に見えた。

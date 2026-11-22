@@ -12,6 +12,8 @@ Omni 0.2.0で製品化する計画項目を、このフォルダーに集約し�
 | RENDER-SRPB-001 | 非DOTS Radial ShaderのSRP Batcher互換 cbuffer配置 | [SRPBatcherCbuffer.md](SRPBatcherCbuffer.md) |
 | LIGHT-PROBE-SPACE-001 | Radial対応の焼成空間とLight Probeの統合 | [LightProbeSpace.md](LightProbeSpace.md) |
 | DOTS開発環境切替 | 開発環境でDOTSの対数切替とPlayer Buildを許可する設計 | [DotsRadialDevelopmentSwitch.md](DotsRadialDevelopmentSwitch.md) |
+| Burst移行の準備 | 重い計算を値だけの核に分け、将来Burst・DOTSへ移せる形にそろえる規約と対象 | [BurstReadyCores.md](BurstReadyCores.md) |
+| Earth2(設計済み・未実装) | 宇宙から地上まで切れ目なく 60 fps で飛べる、高さの式で描く別の地球の場面 | [Earth2Design.md](Earth2Design.md) |
 
 ## 完了条件
 

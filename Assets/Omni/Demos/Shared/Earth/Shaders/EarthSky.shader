@@ -37,6 +37,24 @@ Shader "Hidden/Omni/Earth/Sky"
             float3 nearWS = ComputeWorldSpacePosition(uv, UNITY_NEAR_CLIP_VALUE, UNITY_MATRIX_I_VP);
             return EarthWorldToBody(normalize(nearWS - _WorldSpaceCameraPos));
         }
+
+        // x: 大気の重み(0〜1)、y: 高度で決まる露出の基準(倍)、z: 自動露出の目標(画面の対数平均の明るさを、この値(log2)に写す)。EarthSkyRenderer がカメラごとに渡します。
+        float4 _EarthSkyBlend;
+        // 自動露出。x: 露出の下限(log2)、y: 上限(log2)、z: 今回の測定値へ寄せる割合(0〜1)、w: 前のフレームの露出があるか(1 / 0)。
+        // 下限と上限は高度で決まり、宇宙(100 km 以上)では両方 0(露出 1 倍の固定。写真と比べる絵を変えない)。
+        float4 _EarthExposureParams;
+        // 前のフレームの露出(log2、1x1)。カメラごと(Pass 4 が書きます)。
+        TEXTURE2D(_EarthExposurePrevious);
+
+        // このフレームで使う露出(log2)。前のフレームの値を、今の高度の下限と上限に収めます(宇宙へ出た瞬間に 1 倍へ戻る)。
+        // 前のフレームの値が無いカメラ(描き始め)は、高度で決まる基準を使います。合成(Pass 0)と測定(Pass 4)が同じ値を使います。
+        float EarthExposureLog2()
+        {
+            float value = _EarthExposureParams.w > 0.5
+                ? LOAD_TEXTURE2D(_EarthExposurePrevious, int2(0, 0)).r
+                : log2(max(_EarthSkyBlend.y, 1.0));
+            return clamp(value, _EarthExposureParams.x, _EarthExposureParams.y);
+        }
         ENDHLSL
 
         HLSLINCLUDE
@@ -104,8 +122,6 @@ Shader "Hidden/Omni/Earth/Sky"
             // 立体の雲(Pass 3 が履歴と混ぜた結果)。色は不透明度を掛けた後の放射輝度と不透明度、動きの z は雲までの距離(km)。
             TEXTURE2D(_EarthCloudVolume);
             TEXTURE2D(_EarthCloudVolumeMotion);
-            // x: 大気の重み(0〜1)。EarthSkyRenderer がカメラごとに渡します。
-            float4 _EarthSkyBlend;
             static const int ViewSteps = 32;
 
             // 背景(星空)を、手前の空の明るさに応じて弱めます。昼の空では星は見えません(空の明るさに比べて、星は桁違いに暗い)。
@@ -326,8 +342,8 @@ Shader "Hidden/Omni/Earth/Sky"
                     color = lerp(withShell, withVolume, volumeWeight);
                 }
                 // 大気の重み(VO の段の切替で 0.5 秒かけて動く)。0 に向かう間は、大気を足す前の色へ近づけます。
-                // 最後に露出(_EarthSkyBlend.y。カメラの高度で決まる。宇宙では 1、地表の近くで 2)を掛けます。
-                return half4(lerp(scene, color, _EarthSkyBlend.x) * max(_EarthSkyBlend.y, 1.0), 1);
+                // 最後に露出を掛けます(EarthExposureLog2。画面の明るさに合わせて動く。宇宙では 1 倍の固定)。
+                return half4(lerp(scene, color, _EarthSkyBlend.x) * exp2(EarthExposureLog2()), 1);
             }
             ENDHLSL
         }
@@ -507,6 +523,43 @@ Shader "Hidden/Omni/Earth/Sky"
                     o.motion.z = lerp(motion.z, oldMotion.z, _EarthCloudResolveParams.y);
                 }
                 return o;
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            // 自動露出の測定(1x1 へ描く)。合成(Pass 0)の後の画面を読み、そのフレームで掛けた露出で割って、露出を掛ける前の明るさに戻します。
+            // 画面を 32x18 の点で読み、明るさの対数を平均します(真ん中を重く、四隅は半分の重み)。空の明るい画素や太陽に引っぱられにくくするためです。
+            // 目標の露出は「対数平均の明るさ × 露出 = 目標(_EarthSkyBlend.z)」となる値で、高度で決まる下限と上限に収め、少しずつ寄せます(人の目が慣れるのと同じ)。
+            Name "EarthExposure"
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment FragExposure
+            #pragma target 4.5
+
+            float FragExposure(Varyings input) : SV_Target
+            {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                float previous = EarthExposureLog2();
+                float inverse = exp2(-previous);
+                float sum = 0;
+                float weightSum = 0;
+                [loop] for (int y = 0; y < 18; y++)
+                {
+                    [loop] for (int x = 0; x < 32; x++)
+                    {
+                        float2 uv = (float2(x, y) + 0.5) / float2(32, 18);
+                        float3 c = SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, uv, 0).rgb;
+                        float luminance = dot(c, float3(0.2126, 0.7152, 0.0722)) * inverse;
+                        float2 d = uv * 2.0 - 1.0;
+                        float weight = 1.0 - 0.25 * dot(d, d);
+                        sum += weight * log2(max(luminance, 1.0e-5));
+                        weightSum += weight;
+                    }
+                }
+                float target = clamp(_EarthSkyBlend.z - sum / weightSum, _EarthExposureParams.x, _EarthExposureParams.y);
+                return lerp(previous, target, _EarthExposureParams.z);
             }
             ENDHLSL
         }

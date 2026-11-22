@@ -230,6 +230,66 @@ void EarthForestCanopy(float3 localM, float footprintM, float forest, float3 sun
     shade = lerp(1.0, lerp(0.75, lerp(0.25, 1.15, crown), density) * (1.0 - 0.55 * shadow), visible);
 }
 
+// 森の床を描く度合い(目からの距離 m で決める)。近くの木(手続きの木のメッシュ、60〜80 m)がある所では、森の地面を木の下の床として描き、
+// その先(90〜180 m)で、上から見た樹冠の色と模様(EarthForestCanopy)へつなぐ。木の下の地面に樹冠の模様(約 8 m の明暗の丸と 6 m の凹凸)と
+// 樹冠の暗い緑(反射率 約 0.04)を描くと、森の中の地面が一面の暗い緑に見えた(2026-11-22、地上 1.7 m の画面)。
+float EarthForestFloorDistanceWeight(float eyeDistanceM)
+{
+    return 1.0 - smoothstep(90.0, 180.0, eyeDistanceM);
+}
+
+// なめらかなノイズ(R。平均 約 0.83)を、中心 0.5 の 0〜1 へ広げる。
+float EarthSmoothNoise01(float r)
+{
+    return saturate((r - 0.83) * 3.0 + 0.5);
+}
+
+// 森の床の色(反射率、線形)。treelineM: 森林限界(m)、wetness: 水の集まる所(0〜1)。
+// 木の種類は、置き場所の規則(EarthForestLibrary.Choose)と同じ: 森林限界に対する高さ t が 0.55〜0.75 で広葉樹が減る。
+// 広葉樹(ブナ・カエデ・白樺)の下は茶色の落ち葉、トウヒ・カラマツの下は赤茶の針葉と苔。色の値は推測を含む初期値。
+// 大きさの層: 約 4 m と約 1 m の塊(周期 16 m・4 m のなめらかなノイズ)で、落ち葉・むき出しの土・苔の斑に分け、
+// 約 12 cm の細胞(周期 4 m の A と、ずらした周期 1 m の G。1 周期に 32・8 個)で、葉 1 枚ずつの明暗を付ける。
+// 1 画素が葉より粗い所では、葉の明暗の代わりに平均の割合(EARTH_FOREST_FLOOR_LEAF_COVERAGE、推測)を使い、遠くでも色の平均を変えない。
+#define EARTH_FOREST_FLOOR_LEAF_COVERAGE 0.45
+float3 EarthForestFloor(float3 localM, float footprintM, float altitudeM, float treelineM, float wetness)
+{
+    float t = treelineM > 1.0 ? altitudeM / treelineM : 1.0;
+    float broadleaf = 1.0 - smoothstep(0.55, 0.75, t);
+    float lod16 = max(0.0, log2(max(footprintM, 1e-4) * EARTH_GROUND_NOISE_SIZE / 16.0));
+    float lod4 = max(0.0, log2(max(footprintM, 1e-4) * EARTH_GROUND_NOISE_SIZE / 4.0));
+    float lod1 = max(0.0, log2(max(footprintM, 1e-4) * EARTH_GROUND_NOISE_SIZE / 1.0));
+    float p16 = lerp(0.5, EarthSmoothNoise01(SAMPLE_TEXTURE3D_LOD(_EarthDetailNoise, sampler_EarthDetailNoise, localM / 16.0, lod16).r), EarthGroundOctaveWeight(16.0, footprintM));
+    float4 n4 = SAMPLE_TEXTURE3D_LOD(_EarthDetailNoise, sampler_EarthDetailNoise, localM / 4.0, lod4);
+    float p4 = lerp(0.5, EarthSmoothNoise01(n4.r), EarthGroundOctaveWeight(4.0, footprintM));
+    // (周期 1 m は座標を 0.37 周期ずらして読む。周期 4 m の細胞と格子を重ねないため)
+    float4 n1 = SAMPLE_TEXTURE3D_LOD(_EarthDetailNoise, sampler_EarthDetailNoise, localM / 1.0 + 0.37, lod1);
+    float p1 = lerp(0.5, EarthSmoothNoise01(n1.r), EarthGroundOctaveWeight(1.0, footprintM));
+    float patches = 0.6 * p16 + 0.4 * p4;
+
+    // 落ち葉の色: 乾いたブナの葉の橙がかった茶(25 cm ほどの塊で、赤みと灰色みを振る)と、針葉の赤茶。
+    float3 leafDry = lerp(float3(0.115, 0.075, 0.045), float3(0.165, 0.085, 0.038), p1);
+    float3 needles = lerp(float3(0.070, 0.048, 0.030), float3(0.100, 0.060, 0.032), p1);
+    float3 litter = lerp(needles, leafDry, broadleaf);
+    // 葉 1 枚ずつ: 葉の上は明るく、葉と葉の間(下の古い葉と影)は暗い。針葉は細かいので明暗を弱める。
+    float leafVisible = 1.0 - smoothstep(0.015, 0.05, footprintM);
+    float leaves = EARTH_FOREST_FLOOR_LEAF_COVERAGE;
+    if (leafVisible > 0.0)
+    {
+        float l = max(smoothstep(0.55, 0.85, n4.a), smoothstep(0.55, 0.85, n1.g));
+        leaves = lerp(EARTH_FOREST_FLOOR_LEAF_COVERAGE, l, leafVisible);
+    }
+    litter *= lerp(1.0, lerp(0.55, 1.15, leaves), lerp(0.45, 1.0, broadleaf));
+    // 湿って朽ちた葉(塊の低い所と、水の集まる所ほど暗く青みに寄る)
+    float decay = saturate((1.0 - smoothstep(0.30, 0.55, patches)) * 0.6 + 0.5 * wetness);
+    float3 color = lerp(litter, litter * float3(0.60, 0.62, 0.70), decay);
+    // むき出しの土(塊のいちばん低い所)
+    color = lerp(color, float3(0.042, 0.031, 0.022), 1.0 - smoothstep(0.12, 0.28, patches));
+    // 苔(塊の高い所。針葉樹の下と、湿った所ほど多い)。苔の中にも 25 cm ほどの明暗
+    float3 moss = lerp(float3(0.040, 0.068, 0.016), float3(0.080, 0.120, 0.028), p1);
+    float mossWeight = smoothstep(0.62, 0.80, patches + 0.15 * (1.0 - broadleaf) + 0.20 * wetness);
+    return lerp(color, moss, mossWeight);
+}
+
 // 雪線(m)。赤道から南北 25 度までは 5,000 m、46 度で 3,100 m(アルプスの夏)、70 度で 0 m。値は推測を含む初期値(2,900 m ではアルプスの峰が雪をかぶりすぎた)。
 float EarthSnowlineMeters(float latitudeDegrees)
 {

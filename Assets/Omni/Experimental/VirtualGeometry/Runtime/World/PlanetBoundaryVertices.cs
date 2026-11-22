@@ -10,8 +10,8 @@ namespace VirtualGeometry.World{
     /// </summary>
     internal sealed class PlanetBoundaryVertices{
         private const int Quads=64,Side=Quads+1,SlotCount=Quads*4;
-        private VirtualGeometrySharedVertex[] vertices;
-        private bool[] present;
+        // 頂点は共有の入れ物で持つ(接続の region と同じ物を指す。1 点 8 バイト。2026-11-22)。空きの印は null。
+        private VirtualGeometrySharedVertexReference[] vertices;
         /// <summary>準備済みの点の数。</summary>
         internal int Count{get;private set;}
         /// <summary>局所の頂点番号が外周なら、その並びの番号(0〜255)。外周でなければ -1。上辺 0〜64、左右の辺は 1 行に 2 点、下辺 191〜255。</summary>
@@ -24,24 +24,37 @@ namespace VirtualGeometry.World{
             if(x==Quads){return Side+(y-1)*2+1;}
             return -1;
         }
-        internal bool Contains(int localIndex){int slot=SlotOf(localIndex);return slot>=0&&present!=null&&present[slot];}
+        internal bool Contains(int localIndex){int slot=SlotOf(localIndex);return slot>=0&&vertices!=null&&vertices[slot]!=null;}
         internal bool TryGet(int localIndex,out VirtualGeometrySharedVertex vertex){
-            int slot=SlotOf(localIndex);
-            if(slot>=0&&present!=null&&present[slot]){vertex=vertices[slot];return true;}
+            if(TryGetShared(localIndex,out var shared)){vertex=shared.Value;return true;}
             vertex=default;return false;
         }
-        /// <summary>外周の点を足す(すでにある点は置き換える)。外周でない番号は不正。</summary>
-        internal void Add(int localIndex,in VirtualGeometrySharedVertex vertex){
+        /// <summary>準備済みの点の、共有の入れ物。</summary>
+        internal bool TryGetShared(int localIndex,out VirtualGeometrySharedVertexReference vertex){
+            int slot=SlotOf(localIndex);
+            vertex=slot>=0&&vertices!=null?vertices[slot]:null;
+            return vertex!=null;
+        }
+        /// <summary>外周の点を足す(すでにある点は置き換える)。外周でない番号は不正。頂点を渡すと、新しい入れ物を作る。</summary>
+        internal void Add(int localIndex,in VirtualGeometrySharedVertex vertex){Add(localIndex,new VirtualGeometrySharedVertexReference(in vertex));}
+        /// <summary>外周の点を、共有の入れ物で足す(すでにある点は置き換える)。</summary>
+        internal void Add(int localIndex,VirtualGeometrySharedVertexReference vertex){
+            if(vertex==null){throw new System.ArgumentNullException(nameof(vertex));}
             int slot=SlotOf(localIndex);
             if(slot<0){throw new System.ArgumentOutOfRangeException(nameof(localIndex));}
-            if(vertices==null){vertices=new VirtualGeometrySharedVertex[SlotCount];present=new bool[SlotCount];}
-            if(!present[slot]){present[slot]=true;Count++;}
+            if(vertices==null){vertices=new VirtualGeometrySharedVertexReference[SlotCount];}
+            if(vertices[slot]==null){Count++;}
             vertices[slot]=vertex;
         }
         /// <summary>準備済みの点を、頂点 ID をキーにして辞書へ写す(隣の細かい Cell の境界を粗い側から参照するため)。</summary>
         internal void CopyInto(Dictionary<VirtualGeometrySharedVertexId,VirtualGeometrySharedVertex> destination){
-            if(present==null){return;}
-            for(int slot=0;slot<SlotCount;slot++){if(present[slot]){var value=vertices[slot];destination[value.Id]=value;}}
+            if(vertices==null){return;}
+            for(int slot=0;slot<SlotCount;slot++){var value=vertices[slot];if(value!=null){destination[value.Value.Id]=value.Value;}}
+        }
+        /// <summary>準備済みの点の共有の入れ物を、頂点 ID をキーにして辞書へ写す。</summary>
+        internal void CopyInto(Dictionary<VirtualGeometrySharedVertexId,VirtualGeometrySharedVertexReference> destination){
+            if(vertices==null){return;}
+            for(int slot=0;slot<SlotCount;slot++){var value=vertices[slot];if(value!=null){destination[value.Value.Id]=value;}}
         }
     }
 }

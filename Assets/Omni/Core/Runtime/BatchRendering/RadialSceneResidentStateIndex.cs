@@ -277,6 +277,18 @@ namespace Omni.BatchRendering
             RoundUpToPage(Math.Max(1, m_Slots.Count), m_PageSize));
 
         /// <summary>
+        /// additions 個を足し、そのうち replacements 個は外す常駐物の slot を引き継ぐときに、少なくとも要る GPU の容量。
+        /// 空き slot は全部使えるものとして数える(下限)。これが今の容量を超えるなら、足した後の確認でも必ず超える。
+        /// </summary>
+        internal int MinimumGpuCapacityAfterAdding(int additions, int replacements)
+        {
+            int newSlots = Math.Max(0, additions - Math.Max(0, replacements) - m_FreeSlots.Count);
+            return Math.Max(
+                m_ReservedGpuCapacity,
+                RoundUpToPage(Math.Max(1, checked(m_Slots.Count + newSlots)), m_PageSize));
+        }
+
+        /// <summary>
         /// 動的追加で現在のGPU pageを越えた場合だけ、次回backend用capacityを幾何級数的に
         /// 予約します。静的な初期構築は実際の必要量のままにし、大規模Sceneを無条件に倍化しません。
         /// </summary>

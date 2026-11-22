@@ -66,6 +66,8 @@ namespace Omni.BatchRendering
             Dictionary<Material, Material> manifestMaterials =
                 m_BuildManifestMaterials;
             manifestMaterials.Clear();
+            Dictionary<Material, Material> runtimeMaterials = m_BuildRuntimeMaterials;
+            runtimeMaterials.Clear();
             List<Material> materials = m_BuildMaterials;
             materials.Clear();
             List<Material> sidecars = m_BuildSidecars;
@@ -99,7 +101,13 @@ namespace Omni.BatchRendering
                 }
 
                 // 通常描画の判定は、MPB検証・resident取得より先に全slotへ適用します。
-                if (manifest != null && manifest.TryGetDirectDrawReason(renderer, materials, out string directReason))
+                bool direct;
+                string directReason = null;
+                using (s_BuildDirectMarker.Auto())
+                {
+                    direct = manifest != null && manifest.TryGetDirectDrawReason(renderer, materials, out directReason);
+                }
+                if (direct)
                 {
                     if (!string.IsNullOrEmpty(directReason))
                         RadialSceneBatchRendererExclusion.LogNativeExclusionOnce(renderer, directReason);
@@ -150,73 +158,84 @@ namespace Omni.BatchRendering
                             rendererEntityId)
                         : m_ResidentStateIndex.Acquire(rendererEntityId);
                 int residentIndex = residentHandle.Slot;
-                for (int draw = 0; draw < drawCount; draw++)
+                using (s_BuildMaterialsMarker.Auto())
                 {
-                    int materialIndex = Math.Min(draw, materials.Count - 1);
-                    Material source = materials[materialIndex];
-                    Material sidecar = null;
-                    bool resolved = source != null &&
-                        TryResolveBuildManifestMaterial(manifest, manifestMaterials, source, out sidecar);
-                    Material authoring = null;
-                    bool hasAuthoring = !resolved &&
-                        RadialGlobalRenderSystem.TryGetRuntimeOriginalMaterial(
-                            renderer, materialIndex, out authoring);
-                    if (!resolved && hasAuthoring)
+                    for (int draw = 0; draw < drawCount; draw++)
                     {
-                        resolved = TryResolveBuildManifestMaterial(manifest, manifestMaterials, authoring, out sidecar);
-                    }
-                    if (!resolved && explicitlyRegistered)
-                    {
-                        // 動的textureを保ちつつ、実際のBRG shaderへ複製します。
-                        // Source Shaderが既知というだけではSRP/DOTS互換性の証拠になりません。
-                        this.m_RuntimeMaterialCache ??= new RadialBrgRuntimeMaterialCache();
-                        resolved = this.m_RuntimeMaterialCache.TryResolve(source, manifest, out sidecar);
-                    }
+                        int materialIndex = Math.Min(draw, materials.Count - 1);
+                        Material source = materials[materialIndex];
+                        Material sidecar = null;
+                        bool resolved = source != null &&
+                            TryResolveBuildManifestMaterial(manifest, manifestMaterials, source, out sidecar);
+                        Material authoring = null;
+                        bool hasAuthoring = !resolved &&
+                            RadialGlobalRenderSystem.TryGetRuntimeOriginalMaterial(
+                                renderer, materialIndex, out authoring);
+                        if (!resolved && hasAuthoring)
+                        {
+                            resolved = TryResolveBuildManifestMaterial(manifest, manifestMaterials, authoring, out sidecar);
+                        }
+                        if (!resolved && explicitlyRegistered)
+                        {
+                            // 動的textureを保ちつつ、実際のBRG shaderへ複製します。
+                            // Source Shaderが既知というだけではSRP/DOTS互換性の証拠になりません。
+                            if (runtimeMaterials.TryGetValue(source, out sidecar))
+                            {
+                                resolved = sidecar != null;
+                            }
+                            else
+                            {
+                                this.m_RuntimeMaterialCache ??= new RadialBrgRuntimeMaterialCache();
+                                resolved = this.m_RuntimeMaterialCache.TryResolve(source, manifest, out sidecar);
+                                runtimeMaterials.Add(source, resolved ? sidecar : null);
+                            }
+                        }
 
-                    if (!resolved)
-                    {
-                        reason = OmniL10n.Tr(
-                            "{0}: BRG sidecar is missing for submesh {1}; material={2}, " +
-                            "shader={3}, registered={4}, authoringFound={5}, authoring={6}.",
-                            renderer.name,
-                            firstSubmesh + Math.Min(draw, submeshCount - 1),
-                            source?.name ?? "<null>",
-                            source?.shader?.name ?? "<null>",
-                            explicitlyRegistered,
-                            hasAuthoring,
-                            authoring?.name ?? "<null>") +
-                            FormatRendererFailureIdentity(renderer) +
-                            OmniL10n.Tr(
-                                " Hint: a Material created at run time (new Material) or taken from a Prefab that no build Scene references has no BRG sidecar. " +
-                                "Add the RadialSceneBatchRendererExclusion component to this renderer to keep it on the regular path, " +
-                                "or assign a persistent Material asset that a build Scene references.");
-                        return RadialSceneBatchInitializationResult.Failed;
-                    }
-
-                    if (renderer.lightmapIndex >= 0 && renderer.lightmapIndex < 65534)
-                    {
-                        m_LightmapMaterialCache ??= new RadialBrgLightmapMaterialCache();
-                        if (!m_LightmapMaterialCache.TryResolve(
-                                sidecar,
-                                renderer.lightmapIndex,
-                                out sidecar,
-                                out string lightmapReason))
+                        if (!resolved)
                         {
                             reason = OmniL10n.Tr(
-                                "{0}: Scene BRG lightmap material preparation failed: {1}",
+                                "{0}: BRG sidecar is missing for submesh {1}; material={2}, " +
+                                "shader={3}, registered={4}, authoringFound={5}, authoring={6}.",
                                 renderer.name,
-                                lightmapReason) + FormatRendererFailureIdentity(renderer);
+                                firstSubmesh + Math.Min(draw, submeshCount - 1),
+                                source?.name ?? "<null>",
+                                source?.shader?.name ?? "<null>",
+                                explicitlyRegistered,
+                                hasAuthoring,
+                                authoring?.name ?? "<null>") +
+                                FormatRendererFailureIdentity(renderer) +
+                                OmniL10n.Tr(
+                                    " Hint: a Material created at run time (new Material) or taken from a Prefab that no build Scene references has no BRG sidecar. " +
+                                    "Add the RadialSceneBatchRendererExclusion component to this renderer to keep it on the regular path, " +
+                                    "or assign a persistent Material asset that a build Scene references.");
                             return RadialSceneBatchInitializationResult.Failed;
                         }
-                    }
-                    if (!sidecar.enableInstancing)
-                    {
-                        reason = OmniL10n.Tr(
-                            "{0}: sidecar instancing is disabled ({1}).", renderer.name, sidecar.name);
-                        return RadialSceneBatchInitializationResult.Failed;
-                    }
 
-                    sidecars.Add(sidecar);
+                        if (renderer.lightmapIndex >= 0 && renderer.lightmapIndex < 65534)
+                        {
+                            m_LightmapMaterialCache ??= new RadialBrgLightmapMaterialCache();
+                            if (!m_LightmapMaterialCache.TryResolve(
+                                    sidecar,
+                                    renderer.lightmapIndex,
+                                    out sidecar,
+                                    out string lightmapReason))
+                            {
+                                reason = OmniL10n.Tr(
+                                    "{0}: Scene BRG lightmap material preparation failed: {1}",
+                                    renderer.name,
+                                    lightmapReason) + FormatRendererFailureIdentity(renderer);
+                                return RadialSceneBatchInitializationResult.Failed;
+                            }
+                        }
+                        if (!sidecar.enableInstancing)
+                        {
+                            reason = OmniL10n.Tr(
+                                "{0}: sidecar instancing is disabled ({1}).", renderer.name, sidecar.name);
+                            return RadialSceneBatchInitializationResult.Failed;
+                        }
+
+                        sidecars.Add(sidecar);
+                    }
                 }
 
                 bool knownResident = preserveResidentPoses &&
@@ -236,7 +255,10 @@ namespace Omni.BatchRendering
                 else
                 {
                     BuildPoseResolutionCount++;
-                    poseResolved = TryResolveResidentPose(renderer, out pose, out cameraFacingLabel);
+                    using (s_BuildPoseMarker.Auto())
+                    {
+                        poseResolved = TryResolveResidentPose(renderer, out pose, out cameraFacingLabel);
+                    }
                 }
                 bool precise = poseResolved && pose.PrecisionGuaranteed;
                 bool usesRadialPose = precise || cameraFacingLabel;
@@ -428,10 +450,12 @@ namespace Omni.BatchRendering
             m_CameraRelativeUploadResidentScratch.Capacity = Math.Max(
                 m_CameraRelativeUploadResidentScratch.Capacity,
                 instances.Count);
-            m_RendererByResident = new MeshRenderer[capacity];
+            ResetResidentRenderers(new MeshRenderer[capacity]);
             m_MeshByResident = new Mesh[capacity];
             m_PreciseRendererByResident = new MeshRenderer[capacity];
             m_LogicalPoseByResident = new Omni.Logical.RenderPose[capacity];
+            m_FacePlaneBasisByResident =
+                new Omni.Rendering.Radial.FacePlaneEyeObject.PreparedBasis[capacity];
             m_VisibilityRelayByResident =
                 new RadialSceneBatchVisibilityRelay[capacity];
             m_TransformIndexByResident = new int[capacity];
@@ -445,7 +469,7 @@ namespace Omni.BatchRendering
                 transforms[index] = source.Renderer.transform;
                 m_TransformResidentIndices[index] = resident;
                 m_TransformIndexByResident[resident] = index;
-                m_RendererByResident[resident] = source.Renderer;
+                SetResidentRenderer(resident, source.Renderer);
                 m_MeshByResident[resident] = source.Mesh;
                 Matrix4x4 objectToWorld = source.Renderer.localToWorldMatrix;
                 Matrix4x4 worldToObject = objectToWorld.inverse;
@@ -479,7 +503,7 @@ namespace Omni.BatchRendering
                         resident,
                         in source.RadialTransform);
                     m_LogicalPoseByResident[resident] = source.LogicalPose;
-                    m_Residents.Add(new Resident(
+                    AddResidentEntry(new Resident(
                         source.ResidentHandle,
                         source.Renderer));
                     m_PreciseRendererByResident[resident] = source.Renderer;
@@ -536,7 +560,20 @@ namespace Omni.BatchRendering
                 }
 
                 residents.Add(residentHandle);
+                if (!m_DependencyKeysByResident.TryGetValue(residentHandle, out List<ulong> keys))
+                {
+                    keys = m_DependencyKeyListPool.Count > 0 ? m_DependencyKeyListPool.Pop() : new List<ulong>();
+                    m_DependencyKeysByResident.Add(residentHandle, keys);
+                }
+
+                keys.Add(dependencyEntityId);
             }
+        }
+
+        private void AddResidentEntry(Resident resident)
+        {
+            m_ResidentListIndex[resident.Handle] = m_Residents.Count;
+            m_Residents.Add(resident);
         }
 
         /// <summary>Mesh/Materialを登録し、BatchKeyごとの連続Native範囲を確定します。</summary>

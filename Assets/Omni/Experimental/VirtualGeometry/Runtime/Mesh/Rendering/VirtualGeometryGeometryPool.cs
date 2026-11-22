@@ -19,7 +19,9 @@ namespace VirtualizedGeometry{
         private static readonly HashSet<VirtualGeometryGeometryPool> owners=new HashSet<VirtualGeometryGeometryPool>();
         private readonly int vertexCount,clustersPerMesh;
         private readonly Vector4[] boundsScratch;
-        private readonly List<int>[] clusterVertices;
+        private readonly int[][] clusterVertices;
+        // まとまりごとの最小・最大(全体の範囲を、並行に求めた後で順に畳むため)
+        private readonly Vector3[] clusterLow,clusterHigh;
         private readonly long reservation;
         private readonly VirtualGeometrySourceLifetime lifetime=new VirtualGeometrySourceLifetime();
         private readonly GraphicsBuffer receipt;
@@ -37,17 +39,24 @@ namespace VirtualizedGeometry{
         public int Capacity=>controller.SlotCount;
         internal readonly int SourceEpoch;
         public bool Failed=>lifetime.Failed;
+        // カメラが止まっている間の、同時に作る数(動いている間は Configure の数)。
+        // 止まった後に残った仕事(降りる間に追いつかなかった細かい区画)を早く片付けて、選択を使い回せる状態へ早く入る。
+        // 動いている間に増やすと、1 フレームに仕上がる区画が増えて主スレッドの後始末(送る・公開・選択)が重くなった(2026-11-22、Earth の降りる区間で 55→73 ms)ので、止まっている間だけ。
+        private readonly int stillConcurrency;
+        /// <summary>Game のカメラが止まっているか(前のフレームと同じ見え方か)を、描画器が毎フレーム知らせる。止まっている間だけ同時に作る数を増やす。</summary>
+        internal void SetStillCamera(bool still){if(controller!=null){controller.IoConcurrencyLimit=still?stillConcurrency:0;}}
         public VirtualGeometryGeometryPool(IVirtualGeometryGeometrySource source,int capacity,long cpuBytes,int concurrency){
+            stillConcurrency=Math.Max(concurrency,Math.Min(concurrency*2,Environment.ProcessorCount-4));
             this.source=source??throw new ArgumentNullException(nameof(source));this.recycler=source as IVirtualGeometryVertexRecycler;
             SourceEpoch=source.Epoch;
             var topology=source.Topology;vertexCount=topology.Vertices.Length;
             if(vertexCount==0||topology.MaterialCount!=1||source.CatalogCapacity<capacity||source.Roots.Count<1){throw new ArgumentException("Invalid procedural topology or catalog.");}
             clustersPerMesh=topology.Clusters.Length;boundsScratch=new Vector4[clustersPerMesh];
-            clusterVertices=new List<int>[clustersPerMesh];
+            clusterVertices=new int[clustersPerMesh][];clusterLow=new Vector3[clustersPerMesh];clusterHigh=new Vector3[clustersPerMesh];
             for(int c=0;c<clustersPerMesh;c++){
                 var used=new HashSet<int>();var cluster=topology.Clusters[c];
                 for(uint j=0;j<cluster.IndexCount;j++){used.Add((int)topology.Indices[cluster.FirstIndex+j]);}
-                clusterVertices[c]=new List<int>(used);
+                clusterVertices[c]=new List<int>(used).ToArray();
             }
             long bytesPerSlot=(long)vertexCount*(source is IVirtualGeometryConnectedMeshSource?28:32);
             if(SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.WebGPU){capacity=(int)Math.Min(capacity,128L*1024*1024/bytesPerSlot);}
@@ -89,12 +98,13 @@ namespace VirtualizedGeometry{
         internal int ResidencyVersion{get;private set;}
         public int Slot(int id)=>slots.TryGetValue(id,out int slot)?slot:-1;
         public bool TryBounds(int id,out Vector4 value)=>actualBounds.TryGetValue(id,out value);
+        private static readonly Unity.Profiling.ProfilerMarker PrepareMarker=new Unity.Profiling.ProfilerMarker("VG.Request.Prepare"),ControllerMarker=new Unity.Profiling.ProfilerMarker("VG.Request.Controller");
         public void Request(int id,float priority){
             var state=controller.GetState(id);
             if(state==VirtualGeometryPageState.Missing||state==VirtualGeometryPageState.Cancelled||state==VirtualGeometryPageState.Queued){
-                if(!source.Prepare(id,priority)){return;}
+                using(PrepareMarker.Auto()){if(!source.Prepare(id,priority)){return;}}
             }
-            controller.Request(id,priority,frame);
+            using(ControllerMarker.Auto()){controller.Request(id,priority,frame);}
         }
         public void Touch(int id,float priority){controller.Touch(id,priority,frame);}
         public void Tick(long frame){
@@ -115,16 +125,22 @@ namespace VirtualizedGeometry{
                 pendingVertices.TryGetValue(slot,out var previous);
                 if(!ReferenceEquals(previous,payload)){recycler?.Retain(payload);pendingVertices[slot]=payload;if(previous!=null){recycler?.Release(previous);}}
             }
+            // まとまりごとの境界球は互いに独立なので並行に求める(1 区画 4,225 頂点を 1 フレームに 20 区画ほど送るため、主スレッドで約 7 ms かかっていた)。
+            // 最小・最大は求める順に依らないので、答えは 1 つずつ求めたときと同じ。
+            if(clustersPerMesh>=8){System.Threading.Tasks.Parallel.For(0,clustersPerMesh,c=>ClusterBounds(c,payload));}
+            else{for(int c=0;c<clustersPerMesh;c++){ClusterBounds(c,payload);}}
             Vector3 allLow=new Vector3(float.MaxValue,float.MaxValue,float.MaxValue),allHigh=-allLow;
-            for(int c=0;c<clustersPerMesh;c++){
-                Vector3 low=new Vector3(float.MaxValue,float.MaxValue,float.MaxValue),high=-low;
-                foreach(int v in clusterVertices[c]){low=Vector3.Min(low,payload[v].Position);high=Vector3.Max(high,payload[v].Position);}
-                Vector3 center=(low+high)*0.5f;float radius=0;
-                foreach(int v in clusterVertices[c]){radius=Math.Max(radius,Vector3.Distance(center,payload[v].Position));}
-                boundsScratch[c]=new Vector4(center.x,center.y,center.z,radius);allLow=Vector3.Min(allLow,low);allHigh=Vector3.Max(allHigh,high);
-            }
+            for(int c=0;c<clustersPerMesh;c++){allLow=Vector3.Min(allLow,clusterLow[c]);allHigh=Vector3.Max(allHigh,clusterHigh[c]);}
             bounds.SetData(boundsScratch,0,slot*clustersPerMesh,clustersPerMesh);
             Vector3 middle=(allLow+allHigh)*0.5f;pendingBounds[slot]=new Vector4(middle.x,middle.y,middle.z,((allHigh-allLow)*0.5f).magnitude);
+        }
+        private void ClusterBounds(int c,VirtualGeometryPackedVertex[] payload){
+            var members=clusterVertices[c];
+            Vector3 low=new Vector3(float.MaxValue,float.MaxValue,float.MaxValue),high=-low;
+            for(int i=0;i<members.Length;i++){var p=payload[members[i]].Position;low=Vector3.Min(low,p);high=Vector3.Max(high,p);}
+            Vector3 center=(low+high)*0.5f;float radius=0;
+            for(int i=0;i<members.Length;i++){radius=Math.Max(radius,Vector3.Distance(center,payload[members[i]].Position));}
+            boundsScratch[c]=new Vector4(center.x,center.y,center.z,radius);clusterLow[c]=low;clusterHigh[c]=high;
         }
         private readonly Dictionary<int,Vector4> pendingBounds=new Dictionary<int,Vector4>();
         public void UploadIndices(int slot,int offset,uint[] indices,int sourceOffset,int count){if(count!=0){throw new InvalidOperationException("The immutable topology owns indices.");}}

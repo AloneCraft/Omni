@@ -1475,6 +1475,52 @@ namespace Omni.Logical
             "CinemachineCamera",
         };
 
+        // 上の名前を持つ部品の型(読み込まれているアセンブリから、最初に使うときに 1 回だけ探す)。
+        // Domain Reload で static は作り直されるので、読み込むアセンブリが変わっても探し直される。
+        private static Type[] s_ConflictingCinemachineTypes;
+
+        private static Type[] ResolveConflictingCinemachineTypes()
+        {
+            if (s_ConflictingCinemachineTypes != null)
+            {
+                return s_ConflictingCinemachineTypes;
+            }
+
+            var found = new List<Type>();
+            foreach (System.Reflection.Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                // 全アセンブリの型を調べると最初の 1 回が重いので、Cinemachine のアセンブリ(Unity.Cinemachine など)だけを調べる。
+                if (assembly.GetName().Name.IndexOf("Cinemachine", StringComparison.OrdinalIgnoreCase) < 0)
+                {
+                    continue;
+                }
+
+                Type[] types;
+                try
+                {
+                    types = assembly.GetTypes();
+                }
+                catch (System.Reflection.ReflectionTypeLoadException exception)
+                {
+                    types = exception.Types;
+                }
+
+                foreach (Type type in types)
+                {
+                    if (type == null || !typeof(Component).IsAssignableFrom(type) ||
+                        Array.IndexOf(s_ConflictingCinemachineComponentNames, type.Name) < 0)
+                    {
+                        continue;
+                    }
+
+                    found.Add(type);
+                }
+            }
+
+            s_ConflictingCinemachineTypes = found.ToArray();
+            return s_ConflictingCinemachineTypes;
+        }
+
         /// <summary>
         /// 同じGameObjectに、Transformを独自に書き換える既知のコンポーネント
         /// （CinemachineBrain/vcam・CharacterController・非kinematic Rigidbody）が
@@ -1483,11 +1529,14 @@ namespace Omni.Logical
         /// </summary>
         private void WarnIfConflictingWriterPresent()
         {
-            // 型参照ではなく文字列で調べています。このアセンブリ(Radial.Runtime)は
-            // Cinemachineに依存させない設計方針のためです。
-            foreach (string componentName in s_ConflictingCinemachineComponentNames)
+            // 型参照ではなく名前で調べています。このアセンブリ(Radial.Runtime)は
+            // Cinemachineに依存させない設計方針のためです。名前から型を探すのは最初の 1 回だけにします
+            // (GetComponent(string) は呼ぶたびに名前から型を探し直し、森の木を作るフレームで有効化が 1 本約 0.1 ms かかった。2026-11-22)。
+            Type[] conflictingTypes = ResolveConflictingCinemachineTypes();
+            for (int index = 0; index < conflictingTypes.Length; index++)
             {
-                if (GetComponent(componentName) != null)
+                string componentName = conflictingTypes[index].Name;
+                if (GetComponent(conflictingTypes[index]) != null)
                 {
                     Debug.LogError(
                         OmniL10n.Tr(

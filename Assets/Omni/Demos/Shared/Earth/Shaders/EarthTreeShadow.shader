@@ -53,6 +53,17 @@ Shader "Omni/Earth/EarthTreeShadow"
             Cull Off
             ZTest LEqual
             ZWrite Off
+            // 影が重なる所は 1 回だけ暗くする(ステンシルの最上位の 1 桁を「もう影にした」印に使う)。掛け合わせのまま重ねると、
+            // 日陰の明るさ(約 0.08)が 2 回掛かって森の地面が真っ黒になった(2026-11-22、森の形の木に影を付けた撮影 ground-look-2)。
+            // 本物の影も、2 つ重なっても「空の光だけ」の明るさで、それ以上は暗くならない。縁は画面のディザで切るので、先に描いた影の縁が後の影の内側を薄くすることもない。
+            Stencil
+            {
+                Ref 128
+                ReadMask 128
+                WriteMask 128
+                Comp NotEqual
+                Pass Replace
+            }
 
             HLSLPROGRAM
             #pragma vertex EarthTreeShadowVertex
@@ -60,6 +71,7 @@ Shader "Omni/Earth/EarthTreeShadow"
             #pragma target 4.5
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Random.hlsl"
             #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
             #include "Assets/Omni/Demos/Shared/Earth/Shaders/Common/EarthFrame.hlsl"
             #include "Assets/Omni/Demos/Shared/Earth/Shaders/Common/EarthAtmosphere.hlsl"
@@ -185,9 +197,10 @@ Shader "Omni/Earth/EarthTreeShadow"
                               * saturate(dot(ground, sun));
                 float3 sky = irradiance * EarthSampleSkyIrradiance(up, sun);
                 float3 shaded = sky / max(direct + sky, 1e-4);
-                // 縁をぼかす(横の端と、先の端)
-                float coverage = EARTH_TREE_SHADOW_DENSITY * (1.0 - smoothstep(0.55, 1.0, abs(shape.x))) * (1.0 - smoothstep(0.75, 1.0, shape.y));
-                outputColor = half4(lerp(float3(1, 1, 1), shaded, coverage), 1);
+                // 縁をぼかす(横の端と、先の端)。ぼかしは画面のディザで画素を間引いて表す(半透明で重ねると、重なりでステンシルの印が先に付いて縁の薄さが残る)
+                float edge = (1.0 - smoothstep(0.55, 1.0, abs(shape.x))) * (1.0 - smoothstep(0.75, 1.0, shape.y));
+                clip(edge - InterleavedGradientNoise(input.positionCS.xy, 0) - 1.0e-4);
+                outputColor = half4(lerp(float3(1, 1, 1), shaded, EARTH_TREE_SHADOW_DENSITY), 1);
             }
             ENDHLSL
         }

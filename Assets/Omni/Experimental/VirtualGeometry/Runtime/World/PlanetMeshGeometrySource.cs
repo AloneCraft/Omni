@@ -76,13 +76,18 @@ namespace VirtualGeometry.World{
             if(g.Inputs==null){g.Inputs=new int[4];for(int i=0;i<4;i++){g.Inputs[i]=Add(g.Key.Child(i),id);}}
             return g.Inputs;
         }
+        private static readonly Unity.Profiling.ProfilerMarker RingsMarker=new Unity.Profiling.ProfilerMarker("VG.Prepare.Rings"),BoundaryMarker=new Unity.Profiling.ProfilerMarker("VG.Prepare.Boundary");
+        /// <summary>測定用。Prepare が呼ばれた回数、同じフレームで済んでいた回数、高さ・境目の入力を待って false を返した回数。</summary>
+        internal static long PrepareCalls,PrepareSameFrame,PrepareWaitRings,PrepareWaitBoundary;
         public bool Prepare(int id,float priority){
-            if(disposed){return false;}Group g=groups[id];if(g.Prepared&&g.PreparedFrame==Time.frameCount){return true;}
+            if(disposed){return false;}PrepareCalls++;Group g=groups[id];if(g.Prepared&&g.PreparedFrame==Time.frameCount){PrepareSameFrame++;return true;}
             bool shading=false;PlanetCellHeightStatus status=PlanetCellHeightStatus.NotProvided;
             if(grids!=null){
+                using(RingsMarker.Auto()){
                 status=grids is IPlanetGridHeightSource variable?variable.TryGetRingHeights(in g.Frame,64,priority,ringScratch,shadeScratch,out shading):
                     grids.TryGetRingHeights(in g.Key,priority,ringScratch,shadeScratch,out shading);
-                if(status==PlanetCellHeightStatus.Pending||status==PlanetCellHeightStatus.Unavailable){return false;}
+                }
+                if(status==PlanetCellHeightStatus.Pending||status==PlanetCellHeightStatus.Unavailable){PrepareWaitRings++;return false;}
             }
             if(!g.FramePrepared){
                 double h=PlanetCellMeshBuilder.CenterHeight(in g.Frame,heights,Quad(g.Key.Level));
@@ -91,7 +96,8 @@ namespace VirtualGeometry.World{
                 g.FramePrepared=true;
             }
             // geometryだけをReadyにすると、選択器が境界入力のない細部へ進み、全cutの公開を待たせる。
-            if(!PrepareBoundary(g,priority)){return false;}
+            bool boundary;using(BoundaryMarker.Auto()){boundary=PrepareBoundary(g,priority);}
+            if(!boundary){PrepareWaitBoundary++;return false;}
             g.HasGrid=status==PlanetCellHeightStatus.Ready;
             g.Prepared=true;g.PreparedFrame=Time.frameCount;return true;
         }
@@ -212,13 +218,15 @@ namespace VirtualGeometry.World{
                 previous.Near==current.Near&&previous.Orthographic==current.Orthographic;
         }
 
+        // 値の名前は番号で持つ(区画ごとに文字列から番号を引いていた)
+        private static readonly int PlanetCellUpId=Shader.PropertyToID("_PlanetCellUp"),PlanetCellQuadId=Shader.PropertyToID("_PlanetCellQuad"),PlanetCellRefId=Shader.PropertyToID("_PlanetCellRef");
         public bool TryPlace(int id,in VirtualGeometryGeometryView frame,MaterialPropertyBlock block,out VirtualGeometryInstancePose pose){
             pose=default;Group g=groups[id];
             var planet=(PlanetPlacementFrame)frame.PlacementState;
             if(!placement.Describe(in planet,in g.Frame,out Matrix4x4 world,out Matrix4x4 cull,block)){return false;}
             Vector3 up=g.Frame.ApproximateOrigin.normalized;
-            block.SetVector("_PlanetCellUp",new Vector4(up.x,up.y,up.z,radius+g.Frame.HeightShift));
-            block.SetVector("_PlanetCellQuad",new Vector4(Quad(g.Key.Level),0,0,0));block.SetVector("_PlanetCellRef",Vector4.zero);
+            block.SetVector(PlanetCellUpId,new Vector4(up.x,up.y,up.z,radius+g.Frame.HeightShift));
+            block.SetVector(PlanetCellQuadId,new Vector4(Quad(g.Key.Level),0,0,0));block.SetVector(PlanetCellRefId,Vector4.zero);
             var group=Describe(id);float priority=frame.ScreenError(in group);
             if(!float.IsFinite(priority)||priority<0){priority=0;}
             properties?.WriteProperties(in g.Key,priority,block);

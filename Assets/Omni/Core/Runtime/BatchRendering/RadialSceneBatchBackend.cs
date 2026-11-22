@@ -54,16 +54,37 @@ namespace Omni.BatchRendering
         // 動的LODが誘発した描画コストも、地形の更新時間と分けて実測します。
         private static readonly Unity.Profiling.ProfilerMarker s_MembershipPatchMarker = new("Omni.BRG.MembershipPatch");
         private static readonly Unity.Profiling.ProfilerMarker s_BuildRecordsMarker = new("Omni.BRG.BuildRecords");
+        // 差分の反映(MembershipPatch)と記録づくり(BuildRecords)の内訳(2026-11-22、森の近くで 1 フレーム約 12 ms。どこが重いかを分けるため)
+        private static readonly Unity.Profiling.ProfilerMarker s_PatchRetainMarker = new("Omni.BRG.Patch.Retain");
+        private static readonly Unity.Profiling.ProfilerMarker s_PatchReferencesMarker = new("Omni.BRG.Patch.References");
+        private static readonly Unity.Profiling.ProfilerMarker s_PatchBatchesMarker = new("Omni.BRG.Patch.Batches");
+        private static readonly Unity.Profiling.ProfilerMarker s_PatchApplyMarker = new("Omni.BRG.Patch.Apply");
+        private static readonly Unity.Profiling.ProfilerMarker s_PatchCommitMarker = new("Omni.BRG.Patch.Commit");
+        private static readonly Unity.Profiling.ProfilerMarker s_PatchUploadMarker = new("Omni.BRG.Patch.Upload");
+        private static readonly Unity.Profiling.ProfilerMarker s_PatchRefreshMarker = new("Omni.BRG.Patch.Refresh");
+        private static readonly Unity.Profiling.ProfilerMarker s_PatchPruneMarker = new("Omni.BRG.Patch.Prune");
+        private static readonly Unity.Profiling.ProfilerMarker s_BuildDirectMarker = new("Omni.BRG.Build.Direct");
+        private static readonly Unity.Profiling.ProfilerMarker s_BuildMaterialsMarker = new("Omni.BRG.Build.Materials");
+        private static readonly Unity.Profiling.ProfilerMarker s_BuildPoseMarker = new("Omni.BRG.Build.Pose");
         private static readonly Unity.Profiling.ProfilerMarker s_UpdateResidentDataMarker = new("Omni.BRG.UpdateResidentData");
         private static readonly Unity.Profiling.ProfilerMarker s_CameraRelativeUploadMarker = new("Omni.BRG.CameraRelativeUpload");
-        private static readonly Comparison<DrawReferenceBuildRecord>
+        private static readonly Unity.Profiling.ProfilerMarker s_HierarchyChangedMarker = new("Omni.BRG.HierarchyChanged");        private static readonly Comparison<DrawReferenceBuildRecord>
             s_DrawReferenceComparison = CompareDrawReferences;
         private readonly List<RendererOwnership> m_Ownership = new();
         private readonly List<Resident> m_Residents = new();
+        // m_Residents の中の位置(常駐物を外すとき、一覧の全体を探さずに最後の要素と入れ替えて消すため。並び順に意味は無い)。
+        private readonly Dictionary<RadialSceneResidentHandle, int> m_ResidentListIndex = new();
         private readonly Dictionary<ulong, List<RadialSceneResidentHandle>>
             m_Dependents = new();
+        // 常駐物ごとに、m_Dependents のどの鍵へ登録したか(外すとき、表の全部の鍵を見ずに済ませるため。
+        // 木が数千本ある森では、1 本外すたびに全部の鍵を見ていて、まとめて外すと本数の 2 乗の処理になった。2026-11-22)。
+        private readonly Dictionary<RadialSceneResidentHandle, List<ulong>> m_DependencyKeysByResident = new();
+        private readonly Stack<List<ulong>> m_DependencyKeyListPool = new();
         private readonly List<PendingRendererOwnership> m_PendingOwnership = new();
         private readonly List<RadialSceneBatchVisibilityRelay> m_VisibilityRelays = new();
+        // m_VisibilityRelays の中の位置(外すとき、一覧の全体を null の判定をしながら探さずに、最後の要素と入れ替えて消すため。
+        // 森の木は数千本あり、1 本外すたびに全部を見ていた。2026-11-22)。並び順に意味は無い(片付けで全部を回すだけ)。
+        private readonly Dictionary<RadialSceneBatchVisibilityRelay, int> m_VisibilityRelayIndex = new();
         private readonly List<DrawReferenceBuildRecord> m_DrawReferences = new();
         // LODの既知差分は毎フレームではないものの、数千resident分の一時配列を都度GCへ
         // 渡さないようbackend寿命で再利用します。内容は各処理境界で必ずClearします。
@@ -83,6 +104,10 @@ namespace Omni.BatchRendering
         private readonly List<SHCoefficients> m_AddedResidentSHScratch = new();
         private readonly HashSet<MeshRenderer> m_BuildRendererSeen = new();
         private readonly Dictionary<Material, Material> m_BuildManifestMaterials = new();
+        // 構築 1 回の中で、同じ元の材質から作った実行時の BRG 材質(失敗は null)。元の材質は構築の途中で変わらないので、
+        // 写し直しは 1 回でよい。森の木は数種類の材質を数千本で共有し、1 本ずつ一覧の走査と値の写しをやり直して、
+        // 足すフレームで約 6 ms かかっていた(2026-11-22)。次の構築へは持ち越さない(毎回、元の材質の今の値を写す)。
+        private readonly Dictionary<Material, Material> m_BuildRuntimeMaterials = new();
         private readonly List<Material> m_BuildMaterials = new(4);
         private readonly List<Material> m_BuildSidecars = new(4);
         private readonly List<SceneBatchData> m_BatchBuildScratch = new();
@@ -177,7 +202,16 @@ namespace Omni.BatchRendering
         // 親替え後の再解決時に、旧Logical親への依存を新しい親へ付け替えます。
         private readonly HashSet<int> m_DirtyDependencyResidents = new();
         private MeshRenderer[] m_RendererByResident = Array.Empty<MeshRenderer>();
+        // m_RendererByResident の逆引き(Renderer → resident)。常に同じ内容に保つため、書き換えは SetResidentRenderer / ResetResidentRenderers だけで行います。
+        // 論理親子の変更通知で、全residentを IsChildOf で調べる代わりに、変わった枝の下のRendererだけを引くために使います
+        // (全residentを調べると、1回の通知が常駐数に比例し、地球の森で木を作るたびに約2,000件を調べていた。2026-11-21)。
+        private readonly Dictionary<MeshRenderer, int> m_ResidentByRenderer = new(RendererReferenceComparer.Instance);
+        private readonly List<MeshRenderer> m_HierarchyRendererScratch = new();
+        private readonly List<int> m_HierarchyResidentScratch = new();
         private Mesh[] m_MeshByResident = Array.Empty<Mesh>();
+        // residentごとの、交点方式の値を作るための基底の準備(逆行列)。基底と照合して使うので、古い値が残っても誤った値は出ません。
+        private Omni.Rendering.Radial.FacePlaneEyeObject.PreparedBasis[] m_FacePlaneBasisByResident =
+            Array.Empty<Omni.Rendering.Radial.FacePlaneEyeObject.PreparedBasis>();
         private MeshRenderer[] m_PreciseRendererByResident = Array.Empty<MeshRenderer>();
         private Omni.Logical.RenderPose[] m_LogicalPoseByResident =
             Array.Empty<Omni.Logical.RenderPose>();
@@ -1432,7 +1466,7 @@ namespace Omni.BatchRendering
                     .AddComponent<RadialSceneBatchVisibilityRelay>();
                 relay.hideFlags = HideFlags.HideAndDontSave;
                 relay.Configure(this, source.ResidentIndex, source.Renderer);
-                m_VisibilityRelays.Add(relay);
+                AddVisibilityRelay(relay);
                 m_VisibilityRelayByResident[source.ResidentIndex] = relay;
             }
         }

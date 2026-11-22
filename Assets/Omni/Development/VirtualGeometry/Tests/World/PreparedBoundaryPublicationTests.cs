@@ -44,11 +44,14 @@ namespace VirtualGeometry.World.Tests{
                 var coarse=Array.Find(cut.Regions,region=>region.Group==coarseFace);
                 Assert.That(coarse.Connections.Length,Is.EqualTo(512));
                 var finePositions=new Dictionary<VirtualGeometrySharedVertexId,VirtualGeometrySharedVertex>();
-                foreach(var region in cut.Regions){if(region.Group!=coarseFace){foreach(var connection in region.Connections){finePositions[connection.Vertex.Id]=connection.Vertex;}}}
+                var fineShared=new Dictionary<VirtualGeometrySharedVertexId,VirtualGeometrySharedVertexReference>();
+                foreach(var region in cut.Regions){if(region.Group!=coarseFace){foreach(var connection in region.Connections){finePositions[connection.Vertex.Id]=connection.Vertex;fineShared[connection.Vertex.Id]=connection.SharedVertex;}}}
                 foreach(var connection in coarse.Connections){
                     Assert.That(finePositions.TryGetValue(connection.Vertex.Id,out var fine),Is.True);
                     Assert.That(fine.Revision,Is.EqualTo(connection.Vertex.Revision));
                     Assert.That(fine.Position,Is.EqualTo(connection.Vertex.Position));
+                    // 同じ頂点は写さず、同じ入れ物を指す(接続ごとに頂点を写すと、新しい region ごとに数十 KB を確保した。2026-11-22)
+                    Assert.That(connection.SharedVertex,Is.SameAs(fineShared[connection.Vertex.Id]),"粗い側と細かい側の接続が、同じ頂点の入れ物を共有する");
                 }
             }
         }

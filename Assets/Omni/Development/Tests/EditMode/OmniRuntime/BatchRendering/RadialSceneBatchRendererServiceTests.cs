@@ -305,6 +305,49 @@ namespace Omni.BatchRendering.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
+        /// <summary>
+        /// residentの祖先(Rendererを持たない中間の枝)を親替えしても、その下のresidentだけを更新します。
+        /// 親子変更の通知は、変わった枝の下のRendererからresidentを引く(全residentを調べない)ので、子孫を取りこぼさないことを確かめます。
+        /// </summary>
+        [Test]
+        public void HierarchyChange_ReparentAncestor_RefreshesDescendantResidentOnly()
+        {
+            CreateRenderer(out MeshRenderer renderer, out _, out Material source, out Material sidecar);
+            var firstParentObject = new GameObject("Old Logical Parent");
+            var secondParentObject = new GameObject("New Logical Parent");
+            var branchObject = new GameObject("Intermediate Logical Branch");
+            SceneManager.MoveGameObjectToScene(firstParentObject, m_TestScene);
+            SceneManager.MoveGameObjectToScene(secondParentObject, m_TestScene);
+            SceneManager.MoveGameObjectToScene(branchObject, m_TestScene);
+            m_Objects.Add(firstParentObject);
+            m_Objects.Add(secondParentObject);
+            m_Objects.Add(branchObject);
+            firstParentObject.AddComponent<Omni.Logical.Transform>();
+            var secondParent = secondParentObject.AddComponent<Omni.Logical.Transform>();
+            branchObject.AddComponent<Omni.Logical.Transform>();
+            branchObject.transform.SetParent(firstParentObject.transform, false);
+            renderer.transform.SetParent(branchObject.transform, false);
+            renderer.gameObject.AddComponent<Omni.Logical.Transform>();
+            MeshRenderer unrelated = CreateRendererSharing(renderer, "Unrelated Logical Resident");
+            unrelated.gameObject.AddComponent<Omni.Logical.Transform>();
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            int baseline = RadialSceneBatchRendererService.PoseResolutionCountForDiagnostics;
+            int generation = RadialSceneBatchRendererService.BackendGenerationForDiagnostics;
+            branchObject.transform.SetParent(secondParentObject.transform, false);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(RadialSceneBatchRendererService.PoseResolutionCountForDiagnostics, Is.EqualTo(baseline + 1), "親替えした枝の下のresidentだけ");
+            secondParent.LocalScale = Vector("3", "2", "1");
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(RadialSceneBatchRendererService.PoseResolutionCountForDiagnostics, Is.EqualTo(baseline + 2), "新しい祖先への依存を登録");
+            Assert.That(Omni.Logical.RenderPose.TryResolve(renderer.transform, out Omni.Logical.RenderPose pose), Is.True);
+            Assert.That(Omni.Rendering.Radial.DrawTransform.TryCreate(Omni.Logical.Position3.Zero, in pose,
+                out Omni.Rendering.Radial.DrawTransform expected), Is.True);
+            Assert.That(RadialSceneBatchRendererService.FirstResidentRadialBasisRow0ForDiagnostics, Is.EqualTo(expected.BasisRow0));
+            Assert.That(RadialSceneBatchRendererService.BackendGenerationForDiagnostics, Is.EqualTo(generation));
+            LogAssert.NoUnexpectedReceived();
+        }
+
         /// <summary>カメラ相対位置だけを更新しても、巨大座標の微小差と更新済み基底を保持します。</summary>
         [Test]
         public void CameraRelativeUpload_PreservesPrecisionAndUpdatedBasis()
