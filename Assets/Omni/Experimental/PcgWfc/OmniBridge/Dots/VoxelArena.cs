@@ -64,6 +64,8 @@ namespace Omni.PcgWfc.Dots{
         private Chunk[] chunks;
         private double3 arenaOrigin;
         private Transform anchor;
+        /// <summary>Logical の位置に足す差(検証用: 塊を、float で表せない遠くへ動かす)。アリーナの中の局所の座標・当たり判定・物理は、この差に関わらない。</summary>
+        private double3 logicalOffset;
         private bool worldDirty;
         private bool physicsCreated;
         private Unity.Physics.PhysicsWorld physicsWorld;
@@ -140,6 +142,19 @@ namespace Omni.PcgWfc.Dots{
             RebuildDirty(meshesPerFrame);
         }
 
+        /// <summary>
+        /// 検証用: 塊の、Logical の位置を、delta(m)だけ動かす(アンカーとチャンクの GameObject)。float で表せない遠距離を作る。
+        /// 距離のレベルは、アンカーの Logical 位置から測るので、遠くなる。アリーナの中の座標・当たり判定は変わらない。
+        /// </summary>
+        public void TranslateLogical(double3 delta){
+            logicalOffset+=delta;
+            if(anchor!=null){PlaceLogical(anchor.gameObject,arenaOrigin+logicalOffset);}
+            if(chunks==null){return;}
+            foreach(Chunk chunk in chunks){
+                if(chunk!=null&&chunk.Go!=null){PlaceLogical(chunk.Go,chunk.Origin+logicalOffset);}
+            }
+        }
+
         /// <summary>遠距離の大きなブロック(LOD)を使うか。変えたあとは、<see cref="UpdateLevelsFromCamera"/> でレベルが変わり、メッシュが作り直される。</summary>
         public bool LodEnabled{get=>lodEnabled;set=>lodEnabled=value;}
 
@@ -202,14 +217,21 @@ namespace Omni.PcgWfc.Dots{
         /// メインのカメラから、視点を決めてレベルを更新する。Radial のカメラでは、Logical の差(アリーナのアンカーとカメラの目)から測るので、
         /// float で表せない遠距離でも、距離が正しい。Radial でなければ、Unity の位置から測る。
         /// </summary>
+        /// <summary>直近の <see cref="UpdateLevelsFromCamera"/> が、視点を何から決めたか(診断用)。</summary>
+        public string ViewerSource{get;private set;}="-";
+
         public int UpdateLevelsFromCamera(){
+            ViewerSource="camera なし";
             Camera camera=Camera.main;
             if(camera==null||anchor==null){return 0;}
             double3 viewer=(double3)(float3)camera.transform.position-arenaOrigin;
-            if(Omni.RadialViewRegistry.TryGetLatest(camera.GetEntityId(),out Omni.Rendering.Radial.ViewSnapshot snapshot)&&snapshot.IsRadialActive&&
-               Omni.Logical.RenderPose.TryResolve(anchor,out Omni.Logical.RenderPose pose)&&
-               Omni.Logical.Position3.TryDifference(snapshot.Eye,pose.Position,out Omni.Logical.Vector3 difference)&&difference.TryToFloat3(out float3 local)){
-                viewer=local;
+            ViewerSource="Unity の位置(Radial の値なし)";
+            if(Omni.RadialViewRegistry.TryGetLatest(camera.GetEntityId(),out Omni.Rendering.Radial.ViewSnapshot snapshot)){
+                if(!snapshot.IsRadialActive){ViewerSource="Unity の位置(Radial が無効)";}
+                else if(!Omni.Logical.RenderPose.TryResolve(anchor,out Omni.Logical.RenderPose pose)){ViewerSource="Unity の位置(アンカーの姿勢を取れない)";}
+                else if(!Omni.Logical.Position3.TryDifference(snapshot.Eye,pose.Position,out Omni.Logical.Vector3 difference)){ViewerSource="Unity の位置(Logical の差を取れない)";}
+                else if(!difference.TryToFloat3(out float3 local)){ViewerSource="Unity の位置(差を float にできない)";}
+                else{viewer=local;ViewerSource="Logical の差(Radial)";}
             }
             return UpdateLevels(viewer);
         }
@@ -358,7 +380,7 @@ namespace Omni.PcgWfc.Dots{
                 chunk.Go=new GameObject("Chunk "+cx+","+cy+","+cz);
                 chunk.Go.hideFlags=HideFlags.DontSave;
                 chunk.Go.transform.SetParent(transform,false);
-                PlaceLogical(chunk.Go,chunk.Origin);
+                PlaceLogical(chunk.Go,chunk.Origin+logicalOffset);
                 chunk.Mesh=new Mesh{name="Chunk "+cx+","+cy+","+cz,indexFormat=IndexFormat.UInt32};
                 chunk.Go.AddComponent<MeshFilter>().sharedMesh=chunk.Mesh;
                 chunk.Go.AddComponent<MeshRenderer>().sharedMaterial=material;
@@ -436,7 +458,7 @@ namespace Omni.PcgWfc.Dots{
             if(anchor!=null){return;}
             var go=new GameObject("Arena Anchor"){hideFlags=HideFlags.DontSave};
             go.transform.SetParent(transform,false);
-            PlaceLogical(go,arenaOrigin);
+            PlaceLogical(go,arenaOrigin+logicalOffset);
             anchor=go.transform;
         }
 

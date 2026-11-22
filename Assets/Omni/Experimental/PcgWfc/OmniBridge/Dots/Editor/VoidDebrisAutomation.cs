@@ -196,10 +196,16 @@ namespace Omni.PcgWfc.Dots.Editor{
                     job.Report.AppendLine("lodEnabled="+demo.Arena.LodEnabled+" levelsChanged="+changed);
                     job.Current=null;return;
                 }
+                if(step.StartsWith("far:",StringComparison.Ordinal)){
+                    double meters=System.Math.Pow(10.0,Arg(step));
+                    demo.Arena.TranslateLogical(new Unity.Mathematics.double3(meters,0,0));
+                    job.Report.AppendLine(FormattableString.Invariant($"far: 塊を Logical で +X へ {meters:E2} m 動かした"));
+                    job.Current=null;return;
+                }
                 if(step=="vertices"){
                     VoxelArena a=demo.Arena;
                     int[] levels=a.LevelCounts();
-                    job.Report.AppendLine(FormattableString.Invariant($"vertices: current={a.TotalVertexCount} greedyLevel0={a.GreedyVertexCount()} dirty={a.DirtyCount} chunks={a.ChunkTotal} levels=[{string.Join(",",levels)}]"));
+                    job.Report.AppendLine(FormattableString.Invariant($"vertices: current={a.TotalVertexCount} greedyLevel0={a.GreedyVertexCount()} dirty={a.DirtyCount} chunks={a.ChunkTotal} levels=[{string.Join(",",levels)}] viewer={a.ViewerSource}"));
                     job.Current=null;return;
                 }
                 if(step.StartsWith("radialpass:",StringComparison.Ordinal)){
