@@ -39,7 +39,7 @@ namespace Omni.PcgWfc.Dots.Editor{
 
         private sealed class Job{
             public readonly Queue<string> Steps=new Queue<string>();
-            public string Current;public double StepStart;public bool StepStarted;
+            public string Current;public double StepStart;public bool StepStarted;public string Shot;
             public string Folder;public string RequestId;
             public readonly StringBuilder Report=new StringBuilder();
         }
@@ -185,6 +185,24 @@ namespace Omni.PcgWfc.Dots.Editor{
                     job.Current=job.Steps.Dequeue();job.StepStart=now;job.StepStarted=false;
                 }
                 string step=job.Current;
+                if(step.StartsWith("viewpoint:",StringComparison.Ordinal)){
+                    // 検証用: Scene View の視点。viewpoint:0 が客観、viewpoint:1 が主観。
+                    string state=Omni.Editor.Diagnostics.OmniSceneViewVerification.ConfigureRadialModeForVerification(Arg(step)>0.5f);
+                    job.Report.AppendLine("viewpoint="+state);
+                    job.Current=null;return;
+                }
+                if(step.StartsWith("sceneshot:",StringComparison.Ordinal)){
+                    // 検証用: Scene View だけを PNG に撮る(画面全体の撮影は他のウィンドウが写り込む)。
+                    if(!job.StepStarted){
+                        string path=Path.GetFullPath(Path.Combine(job.Folder,step.Substring(10)+".png"));
+                        job.StepStarted=true;job.StepStart=now;job.Shot=null;
+                        Omni.Editor.Diagnostics.OmniSceneViewCapture.Begin(path,(ok,message)=>job.Shot=(ok?"ok ":"failed ")+message+" png="+path);
+                        return;
+                    }
+                    if(job.Shot==null&&now-job.StepStart<30){return;}
+                    job.Report.AppendLine("sceneshot: "+(job.Shot??"timeout"));
+                    job.Current=null;return;
+                }
                 if(step.StartsWith("shadows:",StringComparison.Ordinal)){
                     demo.SetCastShadows(Arg(step)>0.5f);
                     job.Report.AppendLine("castShadows="+demo.CastShadows);

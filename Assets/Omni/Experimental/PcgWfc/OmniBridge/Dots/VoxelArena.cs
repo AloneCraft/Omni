@@ -24,7 +24,7 @@ namespace Omni.PcgWfc.Dots{
     /// ブロックの番号(cell)は、立方体の最小の角を原点とするブロック単位の整数。位置は cell から決まる(<see cref="CellCenter"/>)。
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class VoxelArena:MonoBehaviour{
+    public sealed class VoxelArena:MonoBehaviour,Omni.BatchRendering.IRadialBatchMaterialDependencyProvider{
         public const double BlockSize=0.5;
         public const int ChunkBlocks=VoxelChunk.Size;
         public const double ChunkSize=BlockSize*ChunkBlocks;
@@ -87,6 +87,11 @@ namespace Omni.PcgWfc.Dots{
 
         public GenerationKey Key=>new GenerationKey(version,unchecked((ulong)seed));
         public Material Material{get=>material;set=>material=value;}
+
+        /// <summary>チャンクの Renderer は Play で初めて作られる。Edit での sidecar の生成に、チャンクの Material(永続の資産)を知らせる。</summary>
+        public void CollectBatchMaterialDependencies(System.Collections.Generic.List<Material> destination){
+            if(material!=null){destination.Add(material);}
+        }
         public Vector3Int MinChunk{get=>minChunk;set=>minChunk=value;}
         public Vector3Int ChunkCounts{get=>chunkCounts;set=>chunkCounts=value;}
         public double EstimatedTotalBlocks{get=>estimatedTotalBlocks;set=>estimatedTotalBlocks=value;}

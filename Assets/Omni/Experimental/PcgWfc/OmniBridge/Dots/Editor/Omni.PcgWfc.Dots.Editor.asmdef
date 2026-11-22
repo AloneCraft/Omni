@@ -6,6 +6,7 @@
         "Omni.PcgWfc.VirtualObject",
         "OmniVerification.Runtime",
         "Radial.Runtime",
+        "Omni.Editor",
         "Omni.Converter",
         "PcgWfc.Core",
         "PcgWfc.Pcg",

@@ -6,6 +6,7 @@
         "PcgWfc.Pcg",
         "Omni.PcgWfc.VirtualObject",
         "Radial.Runtime",
+        "Omni.BatchRendering.Runtime",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.Entities",
