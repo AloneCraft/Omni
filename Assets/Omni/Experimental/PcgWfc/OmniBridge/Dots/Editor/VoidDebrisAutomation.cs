@@ -251,7 +251,7 @@ namespace Omni.PcgWfc.Dots.Editor{
                     job.Report.AppendLine(FormattableString.Invariant($"stress baseline: frameP50={report.baselineFrameP50Ms:0.0}ms frameP95={report.baselineFrameP95Ms:0.0}ms"));
                     job.Report.AppendLine("stress: stages="+report.stages.Count+" limit60Blocks="+report.limit60Blocks+" limit30Blocks="+report.limit30Blocks+" stop="+report.stopReason+" file="+demo.StressReportPath);
                     foreach(DebrisStressStage g in report.stages){
-                        job.Report.AppendLine(FormattableString.Invariant($"  r={g.radius} blocks={g.blocks} peak={g.peakActive} plan={g.planMs:0}ms frameP50={g.frameP50Ms:0.0} extraP50={g.extraP50Ms:0.0} p95={g.frameP95Ms:0.0} max={g.frameMaxMs:0.0} job={g.jobP50Ms:0.00}/{g.jobP95Ms:0.00} upload={g.uploadP50Ms:0.00}/{g.uploadP95Ms:0.00} gcAlloc/frame={g.gcAllocatedBytesPerFrame}B(max {g.gcAllocatedBytesMax}B) heapDelta/frame={g.gcBytesPerFrame}B landed={g.landed} dropped={g.dropped}(range={g.droppedOutOfRange},space={g.droppedNoSpace})"));
+                        job.Report.AppendLine(FormattableString.Invariant($"  r={g.radius} blocks={g.blocks} peak={g.peakActive} plan={g.planMs:0}ms frameP50={g.frameP50Ms:0.0} extraP50={g.extraP50Ms:0.0} p95={g.frameP95Ms:0.0} max={g.frameMaxMs:0.0} job={g.jobP50Ms:0.00}/{g.jobP95Ms:0.00} upload={g.uploadP50Ms:0.00}/{g.uploadP95Ms:0.00} gcAllocCalls/frame={g.gcAllocatedBytesPerFrame}(max {g.gcAllocatedBytesMax}) heapDelta/frame={g.gcBytesPerFrame}B landed={g.landed} dropped={g.dropped}(range={g.droppedOutOfRange},space={g.droppedNoSpace})"));
                     }
                     job.Current=null;return;
                 }

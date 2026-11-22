@@ -49,9 +49,9 @@ namespace Omni.PcgWfc.Dots{
         public double uploadP95Ms;
         /// <summary>ヒープ全体の増減(<c>GC.GetTotalMemory</c>)を、フレーム数で割った値。GC の回収で 0 になり、Editor 側の確保も混ざるので、確保の測定ではない。</summary>
         public long gcBytesPerFrame;
-        /// <summary>主スレッドの、1 フレームの確保量(<c>ProfilerRecorder</c> の GC Allocated In Frame)の平均(バイト)。確保そのものの測定。Editor 側の確保(自動操作・ログ)も混ざる。</summary>
+        /// <summary>主スレッドの、1 フレームの GC.Alloc の回数の平均(<c>ProfilerRecorder</c>)。確保そのものの測定。Editor 側の確保(自動操作・ログ)も混ざる。</summary>
         public long gcAllocatedBytesPerFrame;
-        /// <summary>主スレッドの、1 フレームの確保量の最大(バイト)。</summary>
+        /// <summary>主スレッドの、1 フレームの GC.Alloc の回数の最大。</summary>
         public long gcAllocatedBytesMax;
         public int landed;
         public int dropped;
@@ -169,7 +169,9 @@ namespace Omni.PcgWfc.Dots{
             if(arena==null){throw new InvalidOperationException("VoxelArena がありません。");}
             if(!arena.IsGenerated){arena.Generate();}
             CreateWorld();
-            gcRecorder=new Unity.Profiling.ProfilerRecorder(Unity.Profiling.ProfilerCategory.Memory,"GC Allocated In Frame",1);
+            gcRecorder=new Unity.Profiling.ProfilerRecorder(Unity.Profiling.ProfilerCategory.Memory,"GC.Alloc",1,
+                Unity.Profiling.ProfilerRecorderOptions.WrapAroundWhenCapacityReached|Unity.Profiling.ProfilerRecorderOptions.SumAllSamplesInFrame|Unity.Profiling.ProfilerRecorderOptions.CollectOnlyOnCurrentThread);
+            gcRecorder.Start();
             debrisRenderer=new IndirectDebrisRenderer(debrisMaterial);
             debrisRenderer.UseRadialPass=radialPass;
             debrisRenderer.SetAnchor(arena.Anchor,(float3)arena.Origin);
@@ -379,9 +381,10 @@ namespace Omni.PcgWfc.Dots{
             if(jobMs.Count>600){jobMs.RemoveAt(0);uploadMs.RemoveAt(0);}
             framesInStage++;
             if(gcRecorder.Valid&&gcRecorder.Count>0){
-                long bytes=gcRecorder.LastValue;
-                gcAllocatedSum+=bytes;
-                if(bytes>gcAllocatedMax){gcAllocatedMax=bytes;}
+                // 主スレッドの、そのフレームの GC.Alloc の回数(Count)。Value はバイト数とは限らないので使わない。
+                long calls=gcRecorder.GetSample(0).Count;
+                gcAllocatedSum+=calls;
+                if(calls>gcAllocatedMax){gcAllocatedMax=calls;}
             }
         }
 
