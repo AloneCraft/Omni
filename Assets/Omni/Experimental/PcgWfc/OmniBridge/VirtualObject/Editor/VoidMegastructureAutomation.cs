@@ -84,9 +84,14 @@ namespace Omni.PcgWfc.VirtualObject.Editor{
                     case "build":Write("OK\n"+Build());return;
                     case "open":EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Single);Write("OK\nopened "+ScenePath);return;
                     case "play":
+                        // 他の人が別の Scene を Play している最中に、割り込まない(Scene を開き直せず、止めてしまうため)。
+                        if(EditorApplication.isPlaying&&SceneManager.GetActiveScene().path!=ScenePath){throw new InvalidOperationException("別の Scene を Play 中です: "+SceneManager.GetActiveScene().path+"。割り込まないので、何もしません。");}
                         if(SceneManager.GetActiveScene().path!=ScenePath){EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Single);}
                         EditorApplication.isPlaying=true;Write("OK\nplay requested");return;
-                    case "stop":EditorApplication.isPlaying=false;Write("OK\nstop requested");return;
+                    case "stop":
+                        // この見本の Play だけを止める。他の Scene の Play は止めない。
+                        if(EditorApplication.isPlaying&&SceneManager.GetActiveScene().path!=ScenePath){throw new InvalidOperationException("この見本ではない Scene を Play 中です: "+SceneManager.GetActiveScene().path+"。止めません。");}
+                        EditorApplication.isPlaying=false;Write("OK\nstop requested");return;
                     case "status":Write("OK\n"+Status());return;
                     case "shots":BeginShots(StandardShots);return;
                 }
@@ -141,6 +146,8 @@ namespace Omni.PcgWfc.VirtualObject.Editor{
             var root=new GameObject("Void Megastructure");
             VoidMegastructure mega=root.AddComponent<VoidMegastructure>();
             mega.Material=material;mega.ViewCamera=camera;
+            // 仮想シャドウマップ(Renderer の OmniVirtualShadowsFeature は、既定がオフなので、この Scene で使うと宣言する)。
+            root.AddComponent<OmniVirtualShadowsSceneSwitch>();
 
             EditorSceneManager.SaveScene(scene,ScenePath);
             AssetDatabase.SaveAssets();
@@ -152,7 +159,7 @@ namespace Omni.PcgWfc.VirtualObject.Editor{
             VoidMegastructure mega=UnityEngine.Object.FindAnyObjectByType<VoidMegastructure>();
             if(mega==null){return "playing=True mega=none";}
             Camera camera=mega.ViewCamera!=null?mega.ViewCamera:Camera.main;
-            return FormattableString.Invariant($"playing=True regions={mega.RegionCount} pending={mega.PendingCount} shownPerVo={string.Join(",",mega.ShownPerVo())} triangles={mega.ShownTriangles} failed={mega.FailedRepresentationCount} failure={mega.Failure??"-"} camera={(camera!=null?camera.transform.position.ToString("F1"):"-")}");
+            return FormattableString.Invariant($"playing=True regions={mega.RegionCount} pending={mega.PendingCount} shown={mega.ShownSummary()} triangles={mega.ShownTriangles} failed={mega.FailedRepresentationCount} failure={mega.Failure??"-"} camera={(camera!=null?camera.transform.position.ToString("F1"):"-")}");
         }
 
         private static void BeginShots(string[] specs){

@@ -212,11 +212,11 @@ namespace PcgWfc.Pcg{
             AddLinear(rules,"梁X",BeamX,Variants4((a,b)=>Children((x,y,z)=>y==a&&z==b?BeamX:-1)),SubdivisionKey.Y|SubdivisionKey.Z);
             AddLinear(rules,"梁Z",BeamZ,Variants4((a,b)=>Children((x,y,z)=>x==a&&y==b?BeamZ:-1)),SubdivisionKey.X|SubdivisionKey.Y);
             // 平らな面の表面: 角と縁は大きく欠け、面はまれにえぐれる。細かい所では、板の継ぎ目の溝が通る。
-            rules.Surface(6,
+            rules.Surface(9,
                 corner:Bands(0,150,300,350,350),
                 edge:Bands(0,80,150,200,220),
-                face:Bands(0,10,20,30,40),
-                groove:Bands(0,0,0,50,70));
+                face:Bands(0,15,30,50,70),
+                groove:Bands(0,0,40,100,150));
             return rules;
         }
 
