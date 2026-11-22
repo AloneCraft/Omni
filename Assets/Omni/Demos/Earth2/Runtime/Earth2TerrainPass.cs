@@ -9,6 +9,7 @@ namespace Omni.Earth2{
     /// 地表の描く段(奥行きと法線の段、または色の段)。中身は <see cref="Earth2TerrainDraw"/> を呼ぶだけ。
     /// 奥行きの段は URP の奥行きの前処理の後(AfterRenderingPrePasses)。URP はその前に奥行きの画像(_CameraDepthTexture)を写し終えているので、
     /// 地表を描いた後に写し直す(VG の描画の機能の CopyDepthPass と同じ。画面の陰 SSAO・空の合成が地表の奥行きを読めるように)。
+    /// 奥行きの段を使わない設定(<see cref="Earth2Surface.DepthPrepass"/> = false)では、色の段の後で写し直す。
     /// </summary>
     internal sealed class Earth2TerrainPass:ScriptableRenderPass{
         private readonly Earth2Surface owner;
@@ -18,20 +19,19 @@ namespace Omni.Earth2{
         private const string PrepassName="Earth2 Terrain Prepass",ColorName="Earth2 Terrain";
 
         private sealed class PassData{
-            public Earth2TerrainFrame Frame;public Mesh Grid;public Material Material;public int Pass;public float Radius,Debug;public MaterialPropertyBlock Properties;
+            public Earth2TerrainFrame Frame;public Mesh Grid;public Material Material;public int Pass;public float Radius,Debug;public Texture Heights;public MaterialPropertyBlock Properties;
         }
 
         public Earth2TerrainPass(Earth2Surface owner,bool prepass){
             this.owner=owner;this.prepass=prepass;
             this.renderPassEvent=prepass?RenderPassEvent.AfterRenderingPrePasses:RenderPassEvent.AfterRenderingOpaques;
             this.profilingSampler=new ProfilingSampler(prepass?PrepassName:ColorName);
-            if(prepass){
-                Shader copy=Shader.Find("Hidden/Universal Render Pipeline/CopyDepth");
-                if(copy!=null){this.depthCopy=new CopyDepthPass(RenderPassEvent.AfterRenderingPrePasses,copy);}
-            }
+            Shader copy=Shader.Find("Hidden/Universal Render Pipeline/CopyDepth");
+            if(copy!=null){this.depthCopy=new CopyDepthPass(this.renderPassEvent,copy);}
         }
 
         public void Dispose(){this.depthCopy?.Dispose();}
+        public void DisposeColor(){this.depthCopy?.Dispose();}
 
         public override void RecordRenderGraph(RenderGraph renderGraph,ContextContainer frameData){
             var resources=frameData.Get<UniversalResourceData>();
@@ -46,7 +46,7 @@ namespace Omni.Earth2{
             if(pass<0){return;}
             using(var builder=renderGraph.AddRasterRenderPass<PassData>(this.prepass?PrepassName:ColorName,out PassData data,this.profilingSampler)){
                 data.Frame=frame;data.Grid=this.owner.Grid;data.Material=material;data.Pass=pass;
-                data.Radius=(float)this.owner.Radius;data.Debug=(float)this.owner.DebugView;data.Properties=this.properties;
+                data.Radius=(float)this.owner.Radius;data.Debug=(float)this.owner.DebugView;data.Heights=this.owner.Heights!=null?this.owner.HeightTexture:null;data.Properties=this.properties;
                 if(this.prepass){
                     if(normals){builder.SetRenderAttachment(resources.cameraNormalsTexture,0,AccessFlags.Write);}
                 }else{
@@ -56,9 +56,11 @@ namespace Omni.Earth2{
                 builder.AllowPassCulling(false);
                 builder.AllowGlobalStateModification(false);
                 builder.SetRenderFunc(static (PassData d,RasterGraphContext context)=>
-                    Earth2TerrainDraw.Draw(context.cmd,d.Frame,d.Grid,d.Material,d.Pass,d.Radius,d.Debug,d.Properties));
+                    Earth2TerrainDraw.Draw(context.cmd,d.Frame,d.Grid,d.Material,d.Pass,d.Radius,d.Heights,d.Debug,d.Properties));
             }
-            if(this.prepass&&this.depthCopy!=null&&resources.cameraDepthTexture.IsValid()&&resources.cameraDepthTexture!=resources.activeDepthTexture){
+            // 奥行きの画像を写し直す: 奥行きの段で描いたときはその後、奥行きの段で描かないとき(Earth2Surface.DepthPrepass = false)は色の段の後。
+            bool copyHere=this.prepass||!this.owner.DepthPrepass;
+            if(copyHere&&this.depthCopy!=null&&resources.cameraDepthTexture.IsValid()&&resources.cameraDepthTexture!=resources.activeDepthTexture){
                 this.depthCopy.Render(renderGraph,frameData,resources.cameraDepthTexture,resources.activeDepthTexture,true,"Earth2 Camera Depth Sync");
             }
         }

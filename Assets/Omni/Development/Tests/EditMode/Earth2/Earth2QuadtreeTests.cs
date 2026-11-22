@@ -63,7 +63,11 @@ namespace Omni.Earth2.Tests{
 
         [TestCaseSource(nameof(Eyes))]
         public void TilesCoverSphereOnceAndNeighboursDifferByAtMostOneLevel(string name,double latitude,double longitude,double altitude){
-            Earth2SelectionSettings settings=Settings();
+            // 既定の倍率 2(Earth2Surface)と 3 の両方で確かめる
+            foreach(double split in new[]{2.0,3.0}){CheckCoverage(name+" split="+split,Settings(split),latitude,longitude,altitude);}
+        }
+
+        private static void CheckCoverage(string name,Earth2SelectionSettings settings,double latitude,double longitude,double altitude){
             Assert.IsNull(Earth2Quadtree.Validate(in settings));
             double3 eye=EyeAt(latitude,longitude,altitude);
             Earth2Tile[] tiles=Select(in settings,eye,out Earth2SelectionStats stats);

@@ -5,6 +5,7 @@
         "Omni.Earth2.Runtime",
         "Omni.Earth2.Editor",
         "Omni.Earth.Runtime",
+        "Omni.Earth.Demo",
         "Radial.Runtime",
         "Unity.Mathematics",
         "UnityEngine.TestRunner",

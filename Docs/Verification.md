@@ -650,3 +650,18 @@ Scene View hoverの現行構造では、`Omni.SceneView.Hover.Refresh`は静止�
 - `Hidden/`の扱い: どの理由にも当たらない`Hidden/`のShaderは、`StripUnclassifiedHidden`がfalse（`OmniBuildShaderRequest`の既定）のとき外さずにログへ出します。3つのビルダーはすべてtrueです。回帰Playerは、前回のビルドでコンパイルされた`Hidden/`の109個のうち107個が理由を持ち、残る2個（`Hidden/Omni/EditorGridDepth`、`Hidden/VoxelizeShader`）がEditor専用であることを`report-shader-closure`で確認しました。デモ（2026-09-30）は、censusで理由なしに残っていた9個が、Terrainの無いSceneでのURP原本のTerrainと細部・草、Editor専用の2個、Shader GraphのFallbackだけであることを確認しました。同じ判断で、デモが手書きで残していたURP Lit/Unlit、Radial Unlit、`Custom/StencilOnly`もやめました（Playerに変換が無く、実行時に既定の材質を使うコードも無い。使うならSceneか`runtime-lookup`の理由で残る）。
 - デモ（EarthToMoon、SolarSystem）は、ビルドの間だけ URP 資産の Forward の Renderer を Forward+ にします（`OmniForwardPlusOnlyBuildScope`。カメラが Forward の Renderer を使う Scene では止まり、終わったら元の設定へ戻して保存します。戻すときは Renderer を資産パスから読み直し、戻せない Renderer があれば、戻せた分を戻してから LogError と例外でビルドを失敗させます。CosmicScale の preloadedAssets の戻しも同じ作り）。回帰 Player は Forward と Forward+ の両方を検証するので使いません。
 - 外した数と、残した理由別の数は、ビルドの最後にログへ出ます。長いビルドは呼び出し側の待ち時間（1,800秒）を超えても、Editor内では続きます。完了は`Logs/Editor.log`の`Build Finished`で判定します。
+
+## Earth2 の検証
+
+設計と実装の状態は `Docs/Plans/0.2.0/Earth2Design.md`。命令は `Tools/Invoke-OmniOpenEditorCommand.ps1` で、共有 Editor で Play 中でないことを確かめてから流す。
+
+- 場面: `build-earth2-scene`(`Assets/Omni/Demos/Earth2/Earth2.unity` と材質を作り直す。保存していない Scene があれば始めない)。
+- 試験: `run-earth2-tests`(区画の選び方・境目の決まり・float の精度・高さの式・GPU と CPU の高さの一致。約 10 秒)。名前で絞るときは `run-earth2-tests:Omni.Earth2.Tests.<クラスかメソッド>`。
+- 撮影: `capture-earth2:<出力フォルダー>|<姿勢>|<太陽>|<選択>`。姿勢は `名前=緯度,経度,高度km,向き,俯角;...`(省くと飛行の道筋の 6 つ)。選択は `mode=normal|tiles|gaps;size=2560x1440`。終わりは `report.txt` の `exit=` の行。
+  - `mode=gaps`: 地表を真っ白・背景を黒にし、空・後処理・画面のぼかしを止めて、球に当たるはずの画素のうち黒い画素(区画の境のすき間)を数える。合格は全部の姿勢で `gaps=0`(`exit=0`)。
+  - `mode=tiles`: 区画の色分け(段で色相、区画ごとに明るさ)。
+- 飛行の測定: `Temp/Earth2FlightMeasurement.request` を置いてから `run-earth2-tests:Omni.Earth2.Tests.Earth2FlightMeasurement.FlightFrameTimes`。Play で決まった飛行(約 60 秒)を通し、区間(高さ)ごとの 1 フレームの時間・GPU の時間・地表の描く段の GPU の時間・区画の数を `TestResults/Earth2Flight/` に書く。画面の大きさは Game View の今の大きさ(結果に書く。目標の確認は 2560×1440)。
+  - 印の中身で比べる設定を変えられる(行ごとに `split=2`、`debug=tiles`)。測ると印は消える。
+  - 印が要る理由: `[Explicit]` だけでは、まとめて流す試験の実行(`run-earth2-tests`)に混ざって Play が動いた(2026-11-22。今の Earth の `EarthFlightGcMeasurement` も `run-earth-tests` に混ざって動く)。
+- Player の測定: `build-earth2-windows`(Earth2.unity だけの Windows の Player を `Build/Earth2/Windows/Earth2.exe` へ。約 3 分。D3D12 だけ・品質 PC High・スクリプトは Mono。設定はビルドの後に戻す)。測るときは `Earth2.exe -screen-width 2560 -screen-height 1440 -screen-fullscreen 0 -earth2Measure <出力の名前>` で起動すると、決まった飛行を記録して `<出力の名前>.txt`・`.csv` を書いて終わる(画面付きの起動は前面を取るので、利用者に確かめてから)。目標の確認(60 fps)は Player の値で行う(Editor では定期の処理で重いフレームが混ざる)。
+- 毎回、`Logs/Earth/flicker-editor6.log` のエラーと警告を確かめる(Unity のライセンスの通信・Account API の警告は環境に由来)。

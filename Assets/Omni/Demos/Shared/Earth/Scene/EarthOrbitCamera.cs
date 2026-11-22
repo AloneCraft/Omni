@@ -9,7 +9,7 @@ using LogicalVector3=Omni.Logical.Vector3;
 namespace Omni.Earth.Demo{
     /// <summary>
     /// 地球を見るカメラ。姿勢は「緯度・経度・高度・向き・俯角」で持ち、位置は倍精度で組み立てて Logical へ書く(Unity の Transform は表示用)。
-    /// 高度は足元の地面(地表の高さの正本 <see cref="EarthSurfaceSetup.Heights"/>。海は海面)からの高さ。向きは 0 度が北、90 度が東。俯角は 0 度が水平、−90 度が真下。
+    /// 高度は足元の地面(地表の高さの正本 <see cref="EarthSurfaceSetup.Heights"/>、または <see cref="EarthGroundSources.Active"/>。海は海面)からの高さ。向きは 0 度が北、90 度が東。俯角は 0 度が水平、−90 度が真下。
     /// 地表がまだ用意されていないときは、海面からの高さとして置く。
     /// Play 中: 左ドラッグで周回、右ドラッグで向きと俯角、ホイールで高度(対数)、数字キーで定点。
     /// Edit Mode でも値を変えると動く(自動化の撮影が使う)。
@@ -145,6 +145,12 @@ namespace Omni.Earth.Demo{
         // 足元の地面の、海面からの高さ(m)。地表のメッシュと同じ高さの正本を、全部の細かさ(間隔 0)で読む。海は 0。
         /// <summary>緯度・経度の下の地面の、海面からの高さ(m)。地表の高さがまだ無ければ NaN。</summary>
         public double GroundAtMeters(double latitudeDegrees,double longitudeDegrees){
+            // 今の Earth の地表が見つかっておらず、別の地面(Earth2 の地表)が答えるときは、そちらに聞く(EarthGroundSources)。
+            IEarthGroundSource active=EarthGroundSources.Active;
+            if(this.surface==null&&active!=null){
+                ViewVectors(latitudeDegrees,longitudeDegrees,0,0,out Vector3d direction,out _,out _);
+                return active.GroundHeightMeters(direction.X,direction.Y,direction.Z);
+            }
             if(this.surface==null){this.surface=FindAnyObjectByType<EarthSurfaceSetup>();}
             if(this.surface==null||this.surface.Heights==null){return double.NaN;}
             ViewVectors(latitudeDegrees,longitudeDegrees,0,0,out Vector3d outward,out _,out _);
@@ -152,6 +158,11 @@ namespace Omni.Earth.Demo{
         }
 
         private double Ground(Vector3d outward){
+            IEarthGroundSource active=EarthGroundSources.Active;
+            if(this.surface==null&&active!=null){
+                double height=active.GroundHeightMeters(outward.X,outward.Y,outward.Z);
+                return double.IsNaN(height)?0:Math.Max(0,height);
+            }
             if(this.surface==null){this.surface=FindAnyObjectByType<EarthSurfaceSetup>();}
             var heights=this.surface!=null?this.surface.Heights:null;
             if(heights==null){return 0;}

@@ -11,7 +11,8 @@ using L=Omni.Logical;
 namespace Omni.Earth2.Editor{
     /// <summary>
     /// Earth2 の場面(<see cref="ScenePath"/>)と材質を作る(生成物の正本。Docs/Plans/0.2.0/Earth2Design.md)。
-    /// 場面の構成: Earth(Logical の Transform、地表 <see cref="Earth2Surface"/>、大気と雲 <see cref="Omni.Earth.EarthSkyRenderer"/>)、Sun(太陽の向き)、Main Camera。
+    /// 場面の構成: Earth(Logical の Transform、地表 <see cref="Earth2Surface"/>、大気と雲 <see cref="Omni.Earth.EarthSkyRenderer"/>)、Sun(太陽の向き)、
+    /// Main Camera(今の Earth の EarthOrbitCamera と、決まった飛行 <see cref="Earth2Flight"/>・自由飛行 <see cref="Earth2FreeFlight"/>)。
     /// 天体は原点で回転なし。地球の画像・雲・星空は今の Earth と同じ資産(Demos/Shared/Earth)を使う。今の Earth の資産は変えない。
     /// </summary>
     public static class Earth2SceneBuilder{
@@ -56,13 +57,18 @@ namespace Omni.Earth2.Editor{
             cameraObject.AddComponent<AudioListener>();
             var orbit=cameraObject.AddComponent<EarthOrbitCamera>();
             orbit.Configure(radial);
-            orbit.SetPose(20,0,2.0e7,0,-90);
+            orbit.SetPose(22,80,2.0e7,10,-90);
+            // 決まった飛行(Play に入ると宇宙からカイラス山の近くの地上まで自動で飛ぶ。手で動かすと止まり、F で飛び直す)と自由飛行。
+            cameraObject.AddComponent<Earth2Flight>();
+            cameraObject.AddComponent<Earth2FreeFlight>();
 
             // 天体: 原点・回転なし。組み立ての間は無効にしておく(有効だと Edit Mode の描画の登録が途中の状態で走る)。
             var earth=new GameObject("Earth");
             earth.SetActive(false);
             earth.AddComponent<L.Transform>();
-            earth.AddComponent<Earth2Surface>().Configure(terrain);
+            var height=AssetDatabase.LoadAssetAtPath<TextAsset>(EarthSceneBuilder.HeightPath);
+            if(height==null){throw new InvalidOperationException("標高のデータがありません(Git LFS の取り込みを確かめる): "+EarthSceneBuilder.HeightPath);}
+            earth.AddComponent<Earth2Surface>().Configure(terrain,height);
             var skyShader=AssetDatabase.LoadAssetAtPath<Shader>(EarthSceneBuilder.SkyShaderPath);
             var lutShader=AssetDatabase.LoadAssetAtPath<Shader>(EarthSceneBuilder.LutShaderPath);
             if(skyShader==null||lutShader==null){throw new InvalidOperationException("大気のシェーダーがありません: "+EarthSceneBuilder.SkyShaderPath+" / "+EarthSceneBuilder.LutShaderPath);}

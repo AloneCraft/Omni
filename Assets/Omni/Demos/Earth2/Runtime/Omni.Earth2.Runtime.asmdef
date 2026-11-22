@@ -5,6 +5,8 @@
         "Radial.Runtime",
         "Omni.VirtualGeometry.Runtime",
         "Omni.Earth.Runtime",
+        "Omni.Earth.Demo",
+        "Unity.InputSystem",
         "Unity.Mathematics",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime"

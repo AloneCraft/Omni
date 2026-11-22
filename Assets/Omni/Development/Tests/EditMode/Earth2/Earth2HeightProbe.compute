@@ -1,0 +1,22 @@
+// Earth2 の高さの式(Earth2Height.hlsl)を GPU で計算し、CPU の写し(Earth2HeightModel)と比べるための試験用の計算(Earth2HeightTests)。
+#pragma kernel Probe
+#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
+#include "Assets/Omni/Demos/Earth2/Shaders/Earth2Height.hlsl"
+
+// 入力: xyz = 海面の高さの点の目からの位置、w = 頂点の間隔(m)。出力: x = 高さ(m)、y = 標高の画像だけの高さ(m)、zw = 傾きの xy
+StructuredBuffer<float4> _ProbeInput;
+// 外向きの単位方向(CPU が倍精度で求めて渡す)
+StructuredBuffer<float4> _ProbeUp;
+RWStructuredBuffer<float4> _ProbeOutput;
+uint _ProbeCount;
+
+[numthreads(64, 1, 1)]
+void Probe(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _ProbeCount) return;
+    float4 input = _ProbeInput[id.x];
+    float3 up = _ProbeUp[id.x].xyz;
+    float3 slope;
+    float height = Earth2Height(input.xyz, up, input.w, slope);
+    _ProbeOutput[id.x] = float4(height, Earth2Gebco(up), slope.xy);
+}

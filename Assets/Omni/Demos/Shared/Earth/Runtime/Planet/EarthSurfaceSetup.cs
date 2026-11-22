@@ -24,7 +24,7 @@ namespace Omni.Earth{
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(-80)]
     [ExecuteAlways]
-    public sealed class EarthSurfaceSetup:MonoBehaviour{
+    public sealed class EarthSurfaceSetup:MonoBehaviour,IEarthGroundSource{
         [SerializeField] private TextAsset baseHeight;
         [SerializeField] private int heightWidth=EarthDefinition.HeightWidth,heightRows=EarthDefinition.HeightRows;
         [SerializeField] private Material material;
@@ -53,6 +53,12 @@ namespace Omni.Earth{
         public PlanetMeshGeometrySource Source=>this.source;
         /// <summary>高さの正本(描画と接地が共有する。用意の前は null)。</summary>
         public IThreadSafePlanetHeightProvider Heights=>this.heights;
+
+        /// <summary>単位方向の下の地面の海面からの高さ(m。海は 0。<see cref="IEarthGroundSource"/>)。地表の高さがまだ無ければ NaN。</summary>
+        public double GroundHeightMeters(double x,double y,double z){
+            if(this.heights==null){return double.NaN;}
+            return System.Math.Max(0,this.heights.SampleHeightMeters(x,y,z,0));
+        }
         public bool Initialized=>this.source!=null;
         /// <summary>侵食の結果(使っていなければ null)と、その状態の説明。</summary>
         public EarthErosionPatch ErosionPatch{get;private set;}

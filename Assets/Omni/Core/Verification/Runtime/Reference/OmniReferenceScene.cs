@@ -486,7 +486,12 @@ namespace Omni.Verification.Reference
                     CullingMask = light.cullingMask,
                     Shadows = light.shadows != LightShadows.None &&
                         (light.type == LightType.Directional || urp == null || urp.supportsAdditionalLightShadows),
+#if UNITY_EDITOR
                     BakedOnly = light.lightmapBakeType == LightmapBakeType.Baked,
+#else
+                    // Light.lightmapBakeType は Editor でしか使えない(Player 向けのコンパイルが通らなかった。2026-11-22)。Player では焼いた光の区別をしない。
+                    BakedOnly = false,
+#endif
                 };
                 Color color = scene.LinearColorSpace ? light.color.linear : light.color;
                 D3 finalColor = ToD3(color) * light.intensity;

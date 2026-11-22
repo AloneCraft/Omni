@@ -100,7 +100,7 @@ namespace Omni.Earth2.Editor{
         private static void ParsePoses(string text){
             poses.Clear();
             if(string.IsNullOrWhiteSpace(text)){
-                text="space=20,0,20000,0,-90;orbit=30,-90,400,0,-20;high=46.4,9.9,40,200,-15;mid=46.4,9.9,5,200,-10;low=46.4,9.9,0.3,200,-8;ground=46.4,9.9,0.002,200,-5";
+                text="space=22,80,20000,10,-90;orbit=27,81,400,10,-40;high=30,81.3,40,10,-15;mid=30.6,81.3,5,15,-10;low=31,81.42,0.3,0,-6;ground=31.18,81.5,0.002,-124,3";
             }
             foreach(string item in text.Split(';')){
                 if(string.IsNullOrWhiteSpace(item)){continue;}
@@ -167,19 +167,25 @@ namespace Omni.Earth2.Editor{
                 ticks++;
                 if(ticks<MinimumTicks||now-poseStart<MinimumPoseSeconds){return;}
                 Pose pose=poses[index];
+                // 名前が scene- で始まる姿勢は、Scene View も撮る(Game View と Scene View で同じに描けるかを見る。今の EarthCapture と同じ合わせ方)。
+                bool scenePose=pose.Name.StartsWith("scene-",StringComparison.Ordinal);
+                if(scenePose&&sceneViewStage==0){sceneViewStage=BeginSceneViewSync();sceneViewTicks=0;if(sceneViewStage==1){return;}}
+                if(sceneViewStage==1){sceneViewTicks++;sceneView?.Repaint();if(sceneViewTicks<SceneViewSyncTicks){return;}}
                 Render();
                 Earth2SelectionStats stats=surface.LastStats;
                 string gapState=mode=="gaps"?CountGaps(pose):null;
                 Save(pose.Name);
+                string sceneState=scenePose?SaveSceneView(pose.Name+"-sceneview"):null;
+                sceneViewStage=0;
                 var sky=surface.GetComponent<Omni.Earth.EarthSkyRenderer>();
                 report.Append(pose.Name)
                     .Append(" latitude=").Append(F(pose.Latitude)).Append(" longitude=").Append(F(pose.Longitude)).Append(" altitudeKm=").Append(F(pose.AltitudeMeters/1000.0))
                     .Append(" heading=").Append(F(pose.Heading)).Append(" pitch=").Append(F(pose.Pitch))
                     .Append(" tiles=").Append(stats.Selected).Append(" deepest=").Append(stats.DeepestLevel).Append(" visited=").Append(stats.Visited)
                     .Append(" frustumCulled=").Append(stats.FrustumCulled).Append(" horizonCulled=").Append(stats.HorizonCulled).Append(" overflow=").Append(stats.Overflow)
-                    .Append(" prepareMs=").Append(F(surface.LastPrepareMilliseconds)).Append(" failure=").Append(surface.LastFailure??"-")
+                    .Append(" prepareMs=").Append(F(surface.LastPrepareMilliseconds)).Append(" referenceM=").Append(F(surface.LastReferenceHeight)).Append(" groundM=").Append(F(orbit.GroundMeters)).Append(" failure=").Append(surface.LastFailure??"-")
                     .Append(" sky=").Append(sky==null?"none":!sky.enabled?"off":sky.Status??"ok")
-                    .Append(gapState!=null?" "+gapState:"").Append('\n');
+                    .Append(gapState!=null?" "+gapState:"").Append(sceneState!=null?" "+sceneState:"").Append('\n');
                 Flush();
                 Next(now);
             }catch(Exception error){
@@ -242,6 +248,45 @@ namespace Omni.Earth2.Editor{
             if(expected==0||white==0){failures++;}
             if(gaps>0){failures++;}
             return "gaps="+gaps+" expected="+expected+" white="+white+" marginM="+F(margin)+(gaps>0?" gapPixels="+gapSamples:"");
+        }
+
+        // Scene View の合わせ方の段(0: まだ、1: 合わせを頼んで待っている、2: 合わせられない)と、待ったフレームの数
+        private static int sceneViewStage,sceneViewTicks;
+        private const int SceneViewSyncTicks=30;
+        private static SceneView sceneView;
+        private static bool sceneViewOpened;
+        private static string sceneViewFailure;
+
+        // Scene View の設定元を RadialCamera にし、位置・向き・画角の合わせを頼む(OmniSceneViewVerification の自動化の入口。Scene View の Unity の位置を
+        // 合わせるだけでは、Omni の精密な位置(Logical)が同じにならない)。窓が無ければ撮る間だけ開く。頼めれば 1、できなければ 2。
+        private static int BeginSceneViewSync(){
+            sceneViewFailure=null;sceneViewOpened=false;
+            sceneView=SceneView.lastActiveSceneView;
+            if(sceneView==null&&SceneView.sceneViews.Count>0){sceneView=SceneView.sceneViews[0] as SceneView;}
+            if(sceneView==null){sceneView=EditorWindow.CreateWindow<SceneView>();sceneViewOpened=sceneView!=null;}
+            if(sceneView==null){sceneViewFailure="no-sceneview";return 2;}
+            try{
+                Omni.Editor.Diagnostics.OmniSceneViewVerification.ConfigureRadialModeForVerification(true);
+                Omni.Editor.Diagnostics.OmniSceneViewVerification.RequestViewSyncToRadialSourceForVerification();
+            }catch(Exception error){sceneViewFailure=error.Message.Replace(' ','_');return 2;}
+            return 1;
+        }
+
+        // 合わせた後の Scene View のカメラで描き、画像にする。
+        private static string SaveSceneView(string name){
+            try{
+                if(sceneViewStage!=1||sceneView==null||sceneView.camera==null){return "sceneview=failed("+(sceneViewFailure??"none")+")";}
+                Camera sceneCamera=sceneView.camera;
+                RenderTexture previous=sceneCamera.targetTexture;
+                try{sceneCamera.targetTexture=target;sceneCamera.Render();}
+                finally{sceneCamera.targetTexture=previous;}
+                string tiles="sceneTiles="+surface.LastStats.Selected+"/camera="+(surface.LastCamera??"-")+"/failure="+(surface.LastFailure??"-").Replace(' ','_');
+                Save(name);
+                return "sceneview=saved "+tiles;
+            }finally{
+                if(sceneViewOpened&&sceneView!=null){sceneView.Close();}
+                sceneView=null;sceneViewOpened=false;
+            }
         }
 
         private static void Render(){

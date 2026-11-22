@@ -17,10 +17,23 @@ namespace Omni.Earth2{
         public double SplitDistance;
         /// <summary>段の上限(0 が面 1 枚)。</summary>
         public int MaxLevel;
-        /// <summary>地面の高さの下限と上限(球の半径からの差)。囲む球と地平線の判定に使う。高さ 0 の球なら両方 0。</summary>
+        /// <summary>全部の区画に足す、地面の高さの下限と上限(球の半径からの差)。視野と地平線で省く判定にだけ使う(分けるかどうかには使わない)。高さ 0 の球なら両方 0。</summary>
         public double MinHeight,MaxHeight;
+        /// <summary>地平線を作る、遮る球の高さ(球の半径からの差。地面の最も低い所。海を海面にそろえるなら海面の高さ)。</summary>
+        public double OccluderHeight;
         /// <summary>地平線の向こうを省かない(試験で、全部の区画が球を覆うことを確かめるため)。</summary>
         public bool SkipHorizonCulling;
+    }
+
+    /// <summary>区画の地面の高さの範囲を答える(視野と地平線で省くため)。値は基準の球(Earth2SelectionSettings.Radius)からの差。</summary>
+    public interface IEarth2TileHeights{
+        /// <param name="key">区画の番号(<see cref="Earth2Quadtree.TileKey"/>。答えを覚えるのに使ってよい)。</param>
+        void Range(long key,int level,double3 up,double size,out double low,out double high);
+    }
+
+    /// <summary>高さ 0 の球。</summary>
+    public struct FlatHeights:IEarth2TileHeights{
+        public void Range(long key,int level,double3 up,double size,out double low,out double high){low=0;high=0;}
     }
 
     /// <summary>選んだ結果の数(診断用)。</summary>
@@ -136,6 +149,16 @@ namespace Omni.Earth2{
         /// planes が null なら視野で省かない。stack は作業用(長さ 4 × (段の上限 + 2) 以上)。
         /// </summary>
         public static int Select(in Earth2SelectionSettings settings,double3 eye,float4[] planes,double3x3 localToWorld,Earth2Tile[] tiles,int4[] stack,out Earth2SelectionStats stats){
+            var flat=new FlatHeights();
+            return Select(in settings,eye,planes,localToWorld,tiles,stack,ref flat,out stats);
+        }
+
+        /// <summary>
+        /// 高さのある地面で選ぶ。分けるかどうか・寄せ方は高さ 0 の球(半径 = settings.Radius。呼ぶ側が目の真下の地面の高さを足した基準の球)で決め、
+        /// 視野と地平線で省く判定だけ、heights が答える区画の高さの範囲(基準の球からの差)を含めた球で行う。
+        /// こうすると、境目の決まり(隣の段の差が 1 まで、寄せ終わり・寄せ始め)は高さ 0 のときと同じに保たれる。
+        /// </summary>
+        public static int Select<THeights>(in Earth2SelectionSettings settings,double3 eye,float4[] planes,double3x3 localToWorld,Earth2Tile[] tiles,int4[] stack,ref THeights heights,out Earth2SelectionStats stats) where THeights:struct,IEarth2TileHeights{
             stats=default;
             int count=0;
             double radius=settings.Radius;
@@ -143,7 +166,7 @@ namespace Omni.Earth2{
             // 地平線: 目から見える最も遠い点までの距離 = 目から遮る球への接線の長さ + 区画の最も高い点から遮る球への接線の長さ。
             // 遮る球は地面の下限より少し小さくする(粗い区画の平らな三角形は球の内側へ入るため。地平線あたりの区画の弦の深さは 高度 ÷ (4 × 倍率²) ほど)。
             double altitude=math.max(0.0,eyeRadius-radius);
-            double occluder=radius+settings.MinHeight-(altitude/(settings.SplitDistance*settings.SplitDistance)+10.0);
+            double occluder=radius+settings.OccluderHeight-(altitude/(settings.SplitDistance*settings.SplitDistance)+10.0);
             bool horizon=!settings.SkipHorizonCulling&&occluder>0&&eyeRadius>occluder;
             double eyeHorizon=horizon?math.sqrt(eyeRadius*eyeRadius-occluder*occluder):0;
             double scale=math.max(math.length(localToWorld.c0),math.max(math.length(localToWorld.c1),math.length(localToWorld.c2)));
@@ -153,15 +176,23 @@ namespace Omni.Earth2{
                 int4 item=stack[--top];
                 int face=item.x,level=item.y,x=item.z,y=item.w;
                 stats.Visited++;
-                TileBounds(face,level,x,y,radius,settings.MinHeight,settings.MaxHeight,out double3 center,out double bound);
+                TileBounds(face,level,x,y,radius,0,0,out double3 center,out double bound);
                 double3 fromEye=center-eye;
                 double distance=math.length(fromEye);
+                // 省く判定の球: 区画の高さの範囲(基準の球からの差)と設定の範囲を合わせ、中心を外向きにずらして半径を広げる。
+                double3 up=center/math.length(center);
+                heights.Range(TileKey(face,level,x,y),level,up,NominalSize(radius,level),out double low,out double high);
+                low=math.min(low,settings.MinHeight);high=math.max(high,settings.MaxHeight);
+                double3 cullCenter=center+up*((low+high)*0.5);
+                double cullBound=bound+(high-low)*0.5;
+                double3 cullFromEye=cullCenter-eye;
+                double cullDistance=math.length(cullFromEye);
                 if(horizon){
-                    double topRadius=math.length(center)+bound;
+                    double topRadius=math.length(cullCenter)+cullBound;
                     double tileHorizon=topRadius>occluder?math.sqrt(topRadius*topRadius-occluder*occluder):0;
-                    if(distance-bound>eyeHorizon+tileHorizon){stats.HorizonCulled++;continue;}
+                    if(cullDistance-cullBound>eyeHorizon+tileHorizon){stats.HorizonCulled++;continue;}
                 }
-                if(planes!=null&&!InsideFrustum(planes,math.mul(localToWorld,fromEye),bound*scale)){stats.FrustumCulled++;continue;}
+                if(planes!=null&&!InsideFrustum(planes,math.mul(localToWorld,cullFromEye),cullBound*scale)){stats.FrustumCulled++;continue;}
                 double nearest=distance-bound;
                 if(level<settings.MaxLevel&&nearest<settings.SplitDistance*NominalSize(radius,level)){
                     if(top+4>stack.Length){stats.Overflow=true;continue;}
@@ -179,6 +210,9 @@ namespace Omni.Earth2{
             stats.Selected=count;
             return count;
         }
+
+        /// <summary>区画の番号(面 3 bit・段 5 bit・x と y 各 28 bit)。</summary>
+        public static long TileKey(int face,int level,int x,int y)=>((long)face<<61)|((long)level<<56)|((long)x<<28)|(long)y;
 
         /// <summary>作業用の stack に要る長さ。</summary>
         public static int StackLength(int maxLevel)=>4*(maxLevel+2)+8;

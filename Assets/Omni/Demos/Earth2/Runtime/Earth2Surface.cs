@@ -27,19 +27,33 @@ namespace Omni.Earth2{
     /// </summary>
     [ExecuteAlways]
     [DisallowMultipleComponent]
-    public sealed class Earth2Surface:MonoBehaviour{
+    public sealed class Earth2Surface:MonoBehaviour,Omni.Earth.IEarthGroundSource{
         public const string TerrainShaderName="Omni/Earth2/Terrain";
 
         [SerializeField] private Material material;
         /// <summary>球の半径(天体の局所の長さ。地球なら m)。</summary>
         [SerializeField] private double radius=Omni.Earth.EarthDefinition.RadiusMeters;
         /// <summary>区画を分ける距離の倍率(区画の目安の大きさの何倍より近ければ分けるか)。大きいほど細かい。</summary>
-        [SerializeField,Min(2f)] private float splitDistance=3f;
+        // 既定 2(1 マスが画面の 約 6〜12 画素。細かさは画素の向きで出す)。3 では 2560×1440 の地上で区画が 約 1.5 倍になり、1 フレームが 約 6 ms 遅かった(2026-11-22)。
+        [SerializeField,Min(2f)] private float splitDistance=2f;
         /// <summary>段の上限(地球で段 20 の 1 マスが約 0.2〜0.4 m)。</summary>
         [SerializeField,Range(0,24)] private int maxLevel=20;
         /// <summary>1 つのカメラで描く区画の数の上限。</summary>
         [SerializeField,Min(64)] private int capacity=4096;
         [SerializeField] private Earth2DebugView debugView=Earth2DebugView.None;
+        /// <summary>
+        /// 奥行きを先に書く段(AfterRenderingPrePasses)でも地表を描くか。描くと画面の陰(SSAO)が地表の奥行きと法線を使えるが、頂点の計算が 2 回になる
+        /// (2560×1440 の地上で地表の GPU が 約 2 倍。2026-11-22)。描かないときは、色の段の後で奥行きの画像を写す(空の合成などが地表の奥行きを読める)。
+        /// </summary>
+        [SerializeField] private bool depthPrepass=false;
+        /// <summary>実際の地球の標高(GEBCO、float32 の m、北の行から、<see cref="Omni.Earth.EarthDefinition.HeightWidth"/>×<see cref="Omni.Earth.EarthDefinition.HeightRows"/>)。無ければ高さ 0 の球。</summary>
+        [SerializeField] private TextAsset heightData;
+
+        private Earth2HeightModel heights;
+        private Texture2D heightTexture;
+        private string heightFailure;
+        private static readonly int GroundHeightId=Shader.PropertyToID("_EarthGroundHeight");
+        private static readonly int GroundHeightParamsId=Shader.PropertyToID("_EarthGroundHeightParams");
 
         private IDisposable externalDraw;
         private Mesh grid;
@@ -53,11 +67,20 @@ namespace Omni.Earth2{
         public float SplitDistance{get=>this.splitDistance;set=>this.splitDistance=value;}
         public int MaxLevel{get=>this.maxLevel;set=>this.maxLevel=value;}
         public Earth2DebugView DebugView{get=>this.debugView;set=>this.debugView=value;}
+        public bool DepthPrepass{get=>this.depthPrepass;set=>this.depthPrepass=value;}
         internal Mesh Grid=>this.grid;
+        /// <summary>地面の高さの式(標高のデータが無い・読めないときは null)。</summary>
+        public Earth2HeightModel Heights=>this.heights;
+        /// <summary>標高の画像(シェーダーが 4 点を読む。行 0 が南端)。</summary>
+        internal Texture2D HeightTexture=>this.heightTexture;
+        /// <summary>標高のデータを読めなかった理由(読めたら null)。</summary>
+        public string HeightFailure=>this.heightFailure;
 
         /// <summary>最後に描いたカメラの、区画の数・選んで送った時間・描けなかった理由(診断用)。</summary>
         public Earth2SelectionStats LastStats{get;private set;}
         public double LastPrepareMilliseconds{get;private set;}
+        /// <summary>最後に描いたカメラの基準の高さ(目の真下の地面 m)。</summary>
+        public double LastReferenceHeight{get;private set;}
         public string LastFailure{get;private set;}
         /// <summary>最後に描けたカメラの名前(診断用)。</summary>
         public string LastCamera{get;private set;}
@@ -65,12 +88,51 @@ namespace Omni.Earth2{
         public Earth2SelectionSettings Settings=>new Earth2SelectionSettings{
             Radius=this.radius,SplitDistance=this.splitDistance,MaxLevel=this.maxLevel,MinHeight=0,MaxHeight=0};
 
-        public void Configure(Material terrain){this.material=terrain;}
+        public void Configure(Material terrain,TextAsset height){this.material=terrain;this.heightData=height;}
+
+        /// <summary>
+        /// 単位方向 (x, y, z) の下の、描く地面の海面からの高さ(m。海は 0)。カメラが地面にもぐらないための問い合わせ(<see cref="Omni.Earth.IEarthGroundSource"/>)。
+        /// 頂点の高さは目からの距離で細かい波を省く。カメラの真下は最も細かい段なので、その段の頂点と同じ細かさで答える。標高のデータが無ければ NaN。
+        /// </summary>
+        public double GroundHeightMeters(double x,double y,double z){
+            if(this.heights==null){return double.NaN;}
+            var up=new Unity.Mathematics.double3(x,y,z);
+            // GPU の頂点と同じ細かさで求める(カメラの真下は最も細かい段。頂点は「間隔 × VertexDetailScale」より細かい波を使わない)。
+            double finest=Earth2Quadtree.NominalSize(this.radius,this.maxLevel)/Earth2Quadtree.GridCells*Earth2HeightModel.VertexDetailScale;
+            return this.heights.SurfaceHeight(up*this.heights.Radius,finest);
+        }
+
+        // 標高のデータから、高さの式と標高の画像を作る。画像は雲の層の高さ(_EarthGroundHeight。今の Earth と同じ global)にも使う。
+        private void LoadHeights(){
+            this.heightFailure=null;
+            if(this.heightData==null){this.heightFailure="標高のデータが無い(高さ 0 の球で描く)。";return;}
+            try{
+                int width=Omni.Earth.EarthDefinition.HeightWidth,rows=Omni.Earth.EarthDefinition.HeightRows;
+                this.heights=Earth2HeightModel.FromBytes(this.heightData.bytes,width,rows,this.radius);
+                float[] values=this.heights.RawHeights;
+                // 画像の行 0 は南端(シェーダーの v = 緯度 / π + 0.5 と同じ。今の Earth の EarthSurfaceSetup.PublishGround と同じ並び)。
+                var flipped=new float[values.Length];
+                for(int r=0;r<rows;r++){Array.Copy(values,(rows-1-r)*width,flipped,r*width,width);}
+                this.heightTexture=new Texture2D(width,rows,TextureFormat.RFloat,true,true){
+                    name="Earth2Height",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear,hideFlags=HideFlags.DontSave};
+                this.heightTexture.wrapModeU=TextureWrapMode.Repeat;
+                this.heightTexture.SetPixelData(flipped,0);
+                this.heightTexture.Apply(true,true);
+                Shader.SetGlobalTexture(GroundHeightId,this.heightTexture);
+                Shader.SetGlobalVector(GroundHeightParamsId,new Vector4(1,0,0,0));
+            }catch(Exception error){
+                this.heights=null;
+                this.heightFailure="標高のデータを読めない: "+error.Message;
+                Debug.LogError("[Earth2] "+this.heightFailure,this);
+            }
+        }
 
         private void OnEnable(){
             // Omni の Renderer が無い Scene View でも、Radial のカメラの値と描画を有効にさせる(VG の OmniPlanetPlacement と同じ)。
             this.externalDraw=ExternalDrawPaths.Register(RequireSceneViewContent);
             this.grid=Earth2TerrainDraw.CreateGrid();
+            this.LoadHeights();
+            Omni.Earth.EarthGroundSources.Active=this;
             this.prepass=new Earth2TerrainPass(this,true);
             this.colorPass=new Earth2TerrainPass(this,false);
             RenderPipelineManager.beginCameraRendering+=this.BeginCamera;
@@ -79,14 +141,22 @@ namespace Omni.Earth2{
 
         private void OnDisable(){
             if(this.hooked){RenderPipelineManager.beginCameraRendering-=this.BeginCamera;this.hooked=false;}
+            if(ReferenceEquals(Omni.Earth.EarthGroundSources.Active,this)){Omni.Earth.EarthGroundSources.Active=null;}
             this.externalDraw?.Dispose();this.externalDraw=null;
-            this.prepass?.Dispose();this.prepass=null;this.colorPass=null;
+            this.prepass?.Dispose();this.colorPass?.DisposeColor();this.prepass=null;this.colorPass=null;
             foreach(Earth2TerrainFrame frame in this.frames.Values){frame.Dispose();}
             this.frames.Clear();
             if(this.grid!=null){
                 if(Application.isPlaying){Destroy(this.grid);}else{DestroyImmediate(this.grid);}
                 this.grid=null;
             }
+            if(this.heightTexture!=null){
+                // global に置いた画像を消すので、雲の高さの値も「無し」に戻す(消した画像を指したままにしない)。
+                if(Shader.GetGlobalTexture(GroundHeightId)==this.heightTexture){Shader.SetGlobalVector(GroundHeightParamsId,Vector4.zero);}
+                if(Application.isPlaying){Destroy(this.heightTexture);}else{DestroyImmediate(this.heightTexture);}
+                this.heightTexture=null;
+            }
+            this.heights=null;
         }
 
         private static ExternalDrawRequirements RequireSceneViewContent()=>ExternalDrawRequirements.SceneViewContent;
@@ -97,7 +167,7 @@ namespace Omni.Earth2{
             if((camera.cullingMask&(1<<this.gameObject.layer))==0){return;}
             var data=camera.GetUniversalAdditionalCameraData();
             if(data==null||data.scriptableRenderer==null){return;}
-            data.scriptableRenderer.EnqueuePass(this.prepass);
+            if(this.depthPrepass){data.scriptableRenderer.EnqueuePass(this.prepass);}
             data.scriptableRenderer.EnqueuePass(this.colorPass);
         }
 
@@ -112,9 +182,9 @@ namespace Omni.Earth2{
                 this.frames.Add(camera,frame);
             }
             if(!prepassStage&&frame.PreparedForColor){frame.PreparedForColor=false;return frame.Count>0?frame:null;}
-            bool ok=Earth2TerrainDraw.TryPrepare(camera,this.transform,this.Settings,this.capacity,frame);
+            bool ok=Earth2TerrainDraw.TryPrepare(camera,this.transform,this.Settings,this.heights,this.capacity,frame);
             frame.PreparedForColor=prepassStage;
-            this.LastStats=frame.Stats;this.LastPrepareMilliseconds=frame.PrepareMilliseconds;this.LastFailure=frame.Failure;
+            this.LastStats=frame.Stats;this.LastPrepareMilliseconds=frame.PrepareMilliseconds;this.LastFailure=frame.Failure;this.LastReferenceHeight=frame.ReferenceHeight;
             if(ok){this.LastCamera=camera.name;}
             return ok?frame:null;
         }

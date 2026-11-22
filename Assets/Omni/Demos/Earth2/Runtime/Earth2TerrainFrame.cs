@@ -24,6 +24,11 @@ namespace Omni.Earth2{
         public bool PreparedForColor;
         /// <summary>描けなかった理由(描けたら null)。</summary>
         public string Failure;
+        /// <summary>選んだときの基準の高さ(目の真下の地面の高さ m)と基準の球の半径。区画はこの球で選び、頂点は地面の高さとの差だけ動かす。</summary>
+        public double ReferenceHeight,ReferenceRadius;
+        /// <summary>波ごとの目の位置の端数(Earth2HeightModel.OctaveEyeFractions。シェーダーの _Earth2OctaveEye)。</summary>
+        public readonly Vector4[] OctaveEye=new Vector4[Earth2TerrainDraw.OctaveSlots];
+        internal readonly float4[] OctaveScratch=new float4[Earth2HeightModel.Octaves];
 
         internal Earth2Tile[] Tiles=Array.Empty<Earth2Tile>();
         internal float4[] Upload=Array.Empty<float4>();
@@ -39,17 +44,23 @@ namespace Omni.Earth2{
         public static readonly int TilesId=Shader.PropertyToID("_Earth2Tiles");
         public static readonly int PlanetId=Shader.PropertyToID("_Earth2Planet");
         public static readonly int DebugId=Shader.PropertyToID("_Earth2Debug");
+        public static readonly int GebcoId=Shader.PropertyToID("_Earth2Gebco");
+        public static readonly int GebcoSizeId=Shader.PropertyToID("_Earth2GebcoSize");
+        public static readonly int OctaveEyeId=Shader.PropertyToID("_Earth2OctaveEye");
+        /// <summary>シェーダーの _Earth2OctaveEye の長さ(Earth2HeightModel.Octaves 以上)。</summary>
+        public const int OctaveSlots=16;
         private static readonly Unity.Profiling.ProfilerMarker PrepareMarker=new Unity.Profiling.ProfilerMarker("Earth2.Terrain.Prepare");
 
         /// <summary>
         /// このカメラで描く区画を選び、GPU の一覧へ送り、Radial の値を作る。描けないとき(カメラの Radial の値が無いなど)は false と frame.Failure。
         /// 物体空間は「目が原点・天体の局所の軸」。区画の中心の目からの差は倍精度で引いてから float にする。
         /// </summary>
-        public static bool TryPrepare(Camera camera,Transform planet,in Earth2SelectionSettings settings,int capacity,Earth2TerrainFrame frame){
+        public static bool TryPrepare(Camera camera,Transform planet,in Earth2SelectionSettings baseSettings,Earth2HeightModel heights,int capacity,Earth2TerrainFrame frame){
             using var profile=PrepareMarker.Auto();
             long start=Stopwatch.GetTimestamp();
             frame.Count=0;frame.Failure=null;frame.Stats=default;
             try{
+                Earth2SelectionSettings settings=baseSettings;
                 string invalid=Earth2Quadtree.Validate(in settings);
                 if(invalid!=null){frame.Failure=invalid;return false;}
                 if(!OmniRadialCull.TryGetSnapshot(camera,out Omni.Rendering.Radial.ViewSnapshot snapshot,out float near,out string failure)){frame.Failure=failure;return false;}
@@ -78,7 +89,22 @@ namespace Omni.Earth2{
                 int stackLength=Earth2Quadtree.StackLength(settings.MaxLevel);
                 if(frame.Stack.Length<stackLength){frame.Stack=new int4[stackLength];}
                 var eye=new double3(ex,ey,ez);
-                int count=Earth2Quadtree.Select(in settings,eye,frame.Planes,localToWorld,frame.Tiles,frame.Stack,out frame.Stats);
+                // 基準の球: 目の真下の地面の高さを足す(地上の近くで、区画の細かさを地面からの距離で決めるため)。
+                // 海を海面にそろえるので、地平線を作る球は海面(基準の球より基準の高さだけ低い)。
+                double reference=0;
+                if(heights!=null){
+                    double eyeRadius=math.length(eye);
+                    reference=eyeRadius>0?heights.SurfaceHeight(eye/eyeRadius*heights.Radius):0;
+                    Earth2HeightModel.OctaveEyeFractions(eye,frame.OctaveScratch);
+                    for(int i=0;i<Earth2HeightModel.Octaves;i++){float4 f=frame.OctaveScratch[i];frame.OctaveEye[i]=new Vector4(f.x,f.y,f.z,0);}
+                }
+                settings.Radius=baseSettings.Radius+reference;
+                settings.OccluderHeight=-reference;
+                frame.ReferenceHeight=reference;frame.ReferenceRadius=settings.Radius;
+                var tileHeights=new Earth2ModelHeights{Model=heights,ReferenceHeight=reference};
+                int count=heights!=null
+                    ?Earth2Quadtree.Select(in settings,eye,frame.Planes,localToWorld,frame.Tiles,frame.Stack,ref tileHeights,out frame.Stats)
+                    :Earth2Quadtree.Select(in settings,eye,frame.Planes,localToWorld,frame.Tiles,frame.Stack,out frame.Stats);
                 for(int i=0;i<count;i++){Earth2Quadtree.WriteInstance(in settings,in frame.Tiles[i],eye,frame.Upload,i);}
                 if(count>0){
                     if(frame.Buffer==null||frame.Buffer.count<count*3){
@@ -96,13 +122,19 @@ namespace Omni.Earth2{
         }
 
         /// <summary>選んだ区画を、インスタンス描画 1 回で描く。properties は毎回中身を書き直す。</summary>
-        public static void Draw(RasterCommandBuffer cmd,Earth2TerrainFrame frame,Mesh grid,Material material,int pass,float planetRadius,float debug,MaterialPropertyBlock properties){
+        public static void Draw(RasterCommandBuffer cmd,Earth2TerrainFrame frame,Mesh grid,Material material,int pass,float planetRadius,Texture gebco,float debug,MaterialPropertyBlock properties){
             if(frame.Count<=0||frame.Buffer==null||grid==null||material==null||pass<0){return;}
             properties.Clear();
             Omni.RadialGlobalRenderSystem.WriteRadialTransformParameters(properties,in frame.Transform);
             Omni.RadialGlobalRenderSystem.WriteGpuFrameParameters(properties,in frame.GpuFrame);
             properties.SetBuffer(TilesId,frame.Buffer);
-            properties.SetVector(PlanetId,new Vector4(planetRadius,0,0,0));
+            // x: 基準の球の半径、y: 基準の高さ、z: 球の半径(海面)、w: 1 なら地面の高さを足す
+            properties.SetVector(PlanetId,new Vector4((float)frame.ReferenceRadius,(float)frame.ReferenceHeight,planetRadius,gebco!=null?1:0));
+            if(gebco!=null){
+                properties.SetTexture(GebcoId,gebco);
+                properties.SetVector(GebcoSizeId,new Vector4(gebco.width,gebco.height,0,0));
+                properties.SetVectorArray(OctaveEyeId,frame.OctaveEye);
+            }
             properties.SetFloat(DebugId,debug);
             cmd.DrawMeshInstancedProcedural(grid,0,material,pass,frame.Count,properties);
         }

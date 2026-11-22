@@ -1547,9 +1547,48 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "build-earth2-windows")
+            {
+                // Earth2.unity だけの Windows の Player を作る(Earth2PlayerBuilder。速さの測定用。数十分かかる)。
+                System.Reflection.MethodInfo earth2Player = System.Type.GetType("Omni.Earth2.Editor.Earth2PlayerBuilder, Omni.Earth2.Editor")?.GetMethod(
+                    "BuildWindows", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                if (earth2Player == null)
+                {
+                    WriteResponse(id, false, "build-earth2-windows: Earth2PlayerBuilder.BuildWindows が見つかりません。");
+                    return;
+                }
+
+                try
+                {
+                    WriteResponse(id, true, RunDemoWindowsBuild("Earth2", false, () => (string)earth2Player.Invoke(null, null)));
+                }
+                catch (System.Exception error)
+                {
+                    WriteResponse(id, false, (error.InnerException ?? error).ToString());
+                }
+
+                return;
+            }
+
             if (command == "run-earth2-tests")
             {
                 StartTests(id, "earth2-editmode", new[] { "Omni.Earth2.Tests" }, TestMode.EditMode);
+                return;
+            }
+
+            // Earth2 のテストを名前(クラスかメソッドの完全修飾名)で絞る。飛行の測定(Explicit)はこれで動かす。
+            const string filteredEarth2Prefix = "run-earth2-tests:";
+            if (command.StartsWith(filteredEarth2Prefix, StringComparison.Ordinal))
+            {
+                string testName = command.Substring(filteredEarth2Prefix.Length).Trim();
+                if (!testName.StartsWith("Omni.Earth2.Tests.", StringComparison.Ordinal) ||
+                    !IsValidAbortActiveTestRequestId(testName))
+                {
+                    WriteResponse(id, false, "Invalid Earth2 EditMode test name.");
+                    return;
+                }
+
+                StartTests(id, "earth2-editmode-filtered", new[] { "Omni.Earth2.Tests" }, TestMode.EditMode, new[] { testName });
                 return;
             }
 

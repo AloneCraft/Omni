@@ -15,6 +15,7 @@ Shader "Omni/Earth2/Terrain"
         // 描画ごとに Earth2Surface が書く値(宣言が無いと MaterialPropertyBlock の上書きが無視される)。
         [HideInInspector] _Earth2Planet("_Earth2Planet", Vector) = (6371000, 0, 0, 0)
         [HideInInspector] _Earth2Debug("_Earth2Debug", Float) = 0
+        [HideInInspector] _Earth2GebcoSize("_Earth2GebcoSize", Vector) = (2880, 1440, 0, 0)
         // Radial ワープ用プロパティ(MaterialPropertyBlock で上書きされる)。
         [HideInInspector] _RadialGlobal_RadialScale("_RadialGlobal_RadialScale", Float) = 1
         [HideInInspector] _RadialGlobal_Mode("_RadialGlobal_Mode", Float) = 2
@@ -65,6 +66,8 @@ Shader "Omni/Earth2/Terrain"
         float3 up : TEXCOORD2;            // 外向きの方向(w を掛けない。外挿された画素の代わり)
         float3 positionOS : TEXCOORD3;    // 目からの位置(w を掛けない。外挿された画素の代わり)
         nointerpolation float2 tile : TEXCOORD4; // 段と、区画ごとの 0〜1 の値(診断の色)
+        float2 height : TEXCOORD5;        // x: 地面の海面からの高さ × w、y: 同じ高さ(w を掛けない)
+        float4 slope : TEXCOORD6;         // xyz: 頂点で使った細部の波の傾き、w: 頂点で使った波の細かさ(m)
     };
 
     Earth2Varyings Earth2Vert(Earth2Attributes input)
@@ -76,6 +79,8 @@ Shader "Omni/Earth2/Terrain"
         output.upWeighted = vertex.up * output.depthPosition.w;
         output.up = vertex.up;
         output.positionOS = vertex.positionOS;
+        output.height = float2(vertex.height * output.depthPosition.w, vertex.height);
+        output.slope = float4(vertex.slope, vertex.detailSpacing);
         float4 c = _Earth2Tiles[input.instance * 3 + 2];
         float4 b = _Earth2Tiles[input.instance * 3 + 1];
         output.tile = float2(c.z, frac(sin(dot(b.xyz, float3(12.9898, 78.233, 37.719))) * 43758.5453));
@@ -83,13 +88,14 @@ Shader "Omni/Earth2/Terrain"
     }
 
     // 補間の後に w で割って、面の上の値へ戻す。三角形の縁の外へ外挿された画素(w ≤ 0)では、w を掛けない補間の値を使う(EarthTerrain.shader と同じ理由)。
-    void Earth2Resolve(Earth2Varyings input, out float3 up, out float3 positionOS)
+    void Earth2Resolve(Earth2Varyings input, out float3 up, out float3 positionOS, out float height)
     {
         float w = input.depthPosition.w;
         float largest = max(abs(input.depthPosition.x), max(abs(input.depthPosition.y), abs(input.depthPosition.z)));
         bool onSurface = w > max(largest * 1.0e-12, 1.0e-30);
         up = normalize(onSurface ? input.upWeighted / w : input.up);
         positionOS = onSurface ? input.depthPosition.xyz / w : input.positionOS;
+        height = onSurface ? input.height.x / w : input.height.y;
     }
     ENDHLSL
 
@@ -135,10 +141,12 @@ Shader "Omni/Earth2/Terrain"
                     return;
                 }
                 float3 up, positionOS;
-                Earth2Resolve(input, up, positionOS);
-                float3 view = normalize(-positionOS);
-                float pixelKm = length(fwidth(positionOS)) * 0.001;
-                outputColor = half4(Earth2SurfaceColor(up, view, pixelKm), 1);
+                float height;
+                Earth2Resolve(input, up, positionOS, height);
+                // 海面の高さの点の目からの位置(細部のノイズの座標。頂点と同じ点で引く)
+                float3 seaFromEye = positionOS - up * max(height, 0.0);
+                float footprint = max(length(fwidth(positionOS)), 1.0e-3);
+                outputColor = half4(Earth2SurfaceColor(up, seaFromEye, positionOS, height, footprint, input.slope.xyz, input.slope.w), 1);
             }
             ENDHLSL
         }
@@ -182,9 +190,12 @@ Shader "Omni/Earth2/Terrain"
             void Earth2DepthNormalsFragment(Earth2Varyings input, out half4 outputColor : SV_Target, out float outputDepth : SV_Depth)
             {
                 float3 up, positionOS;
-                Earth2Resolve(input, up, positionOS);
+                float height;
+                Earth2Resolve(input, up, positionOS, height);
+                // 画面の陰(SSAO)用の法線は、標高の傾きまで(細部のノイズの傾きは色の段だけ。奥行きの段を軽く保つ)。
+                float3 normal = _Earth2Planet.w > 0.5 && height > 0.0 ? normalize(up - Earth2GebcoSlope(up)) : up;
                 RadialMapSample sample = OmniRadialObjectSample(positionOS);
-                float3 normalWS = OmniRadialObjectToMappedNormal(positionOS, up, sample);
+                float3 normalWS = OmniRadialObjectToMappedNormal(positionOS, normal, sample);
                 outputColor = half4(OmniRadialSafeNormalize(normalWS, float3(0, 1, 0)) * 0.5 + 0.5, 0);
                 outputDepth = OmniRadialResolveFragmentDepth(input.depthPosition, input.positionCS.z);
             }
