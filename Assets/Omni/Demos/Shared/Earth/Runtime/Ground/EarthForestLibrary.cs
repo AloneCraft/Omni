@@ -149,6 +149,9 @@ namespace Omni.Earth{
         private static double Smooth(double e0,double e1,double x){double t=Math.Clamp((x-e0)/(e1-e0),0,1);return t*t*(3-2*t);}
 
         /// <summary>BRG の sidecar の生成へ知らせる材質(実行時の材質は、同じシェーダーの資産の材質の sidecar へ写して描く)。</summary>
+        /// <summary>その種類の小枝の材質(まだ作っていなければ null)。下草はトウヒの小枝の材質で描く。</summary>
+        public Material SprayOf(Kind kind)=>this.entries[(int)kind].Spray;
+
         public void CollectMaterials(List<Material> destination){
             foreach(Entry e in this.entries){
                 if(e.Bark!=null){destination.Add(e.Bark);}

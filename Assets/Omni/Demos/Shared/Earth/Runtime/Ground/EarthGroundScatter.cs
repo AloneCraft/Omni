@@ -237,7 +237,15 @@ namespace Omni.Earth{
             if(this.shadowMaterial!=null&&(this.kind==EarthScatterKind.Trees||this.kind==EarthScatterKind.Rocks)){destination.Add(this.shadowMaterial);}
             if(this.Forest){
                 destination.Add(this.forestTemplate);
-                this.forestLibrary?.CollectMaterials(destination);
+                if(this.forestBatching&&this.CanBatchForest()){
+                    // まとめ描きの木は BRG で描かないので、木の材質は知らせない。BRG で描くのは下草(トウヒの小枝の材質)だけ。
+                    // 実行時に作った材質は、BRG に登録した部品が使っているときだけ許される。使っていない樹皮の材質を知らせると、
+                    // Scene BRG が「保存された資産ではない材質」で全体を止めた(2026-11-22、下草・岩・遠くの木が BRG で描かれなくなった)。
+                    Material spray=this.forestLibrary?.SprayOf(EarthForestLibrary.Kind.Spruce);
+                    if(spray!=null){destination.Add(spray);}
+                }else{
+                    this.forestLibrary?.CollectMaterials(destination);
+                }
             }
         }
 
