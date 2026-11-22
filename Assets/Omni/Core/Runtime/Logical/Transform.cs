@@ -1806,6 +1806,32 @@ namespace Omni.Logical
         }
 
         /// <summary>
+        /// コード(AI・スクリプト・シーン構築・試験)から <see cref="Omni.Logical.Transform"/> を足す専用の入口です。
+        /// 親に <see cref="Omni.Logical.Transform"/> が無ければ、ルートから順に黙って付けてから、<paramref name="target"/> に付けます。
+        /// <c>AddComponent</c> を直接呼ぶと、親に無いとき Editor が「親オブジェクトに LogicalTransform がありません」の
+        /// 確認の画面を出して止まるので、コードからはこちらを使います(<c>AGENTS.md</c>「LogicalTransform をコードから足すとき」)。
+        /// すでに付いていれば、それを返します。
+        /// </summary>
+        /// <param name="target">足す先の GameObject。</param>
+        /// <returns>付けた(または、すでに付いていた)Component。</returns>
+        public static Omni.Logical.Transform AddTo(global::UnityEngine.GameObject target)
+        {
+            if (target == null)
+            {
+                throw new System.ArgumentNullException(nameof(target));
+            }
+
+            if (target.TryGetComponent<Omni.Logical.Transform>(out Omni.Logical.Transform existing))
+            {
+                return existing;
+            }
+
+            // 祖先に先に付ける(ルートから順)。付いたあとの Reset は、祖先が揃っているので画面を出さない。
+            AttachTransformToAncestors(target.transform);
+            return target.AddComponent<Omni.Logical.Transform>();
+        }
+
+        /// <summary>
         /// <paramref name="start"/> の祖先のうち <see cref="Omni.Logical.Transform"/> を持たないものすべてに
         /// ルートまで付与します。
         /// </summary>

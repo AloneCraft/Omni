@@ -8,6 +8,11 @@ using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
+using LogicalPosition3=Omni.Logical.Position3;
+using LogicalQuaternion=Omni.Logical.Quaternion;
+using LogicalScalar=Omni.Logical.Scalar;
+using LogicalTransform=Omni.Logical.Transform;
+using LogicalVector3=Omni.Logical.Vector3;
 using PhysicsCollider=Unity.Physics.Collider;
 using PhysicsMeshCollider=Unity.Physics.MeshCollider;
 
@@ -50,6 +55,7 @@ namespace Omni.PcgWfc.Dots{
         /// <summary>チャンクごとの、見た目と当たり判定(管理されたオブジェクト)。データは <see cref="voxels"/> にある。</summary>
         private Chunk[] chunks;
         private double3 arenaOrigin;
+        private Transform anchor;
         private bool worldDirty;
         private bool physicsCreated;
         private Unity.Physics.PhysicsWorld physicsWorld;
@@ -83,6 +89,11 @@ namespace Omni.PcgWfc.Dots{
         public int DirtyCount=>voxels.IsCreated?voxels.DirtyCount:0;
         /// <summary>立方体の最小の角(配置の空間の座標)。</summary>
         public double3 Origin=>arenaOrigin;
+        /// <summary>
+        /// アリーナの原点(立方体の最小の角)に置いた、Logical の Transform(<see cref="Omni.Logical.Transform"/>)を持つ GameObject。
+        /// アリーナの中の位置(チャンクの番号・ブロックの位置・動くブロックの位置)は、これからの差で決まる。Radial の描画は、この姿勢を基準にする。
+        /// </summary>
+        public Transform Anchor=>anchor;
         public Unity.Physics.PhysicsWorld PhysicsWorld=>physicsWorld;
         public bool HasPhysicsWorld=>physicsCreated;
 
@@ -149,6 +160,7 @@ namespace Omni.PcgWfc.Dots{
                     }
                 }
             }
+            EnsureAnchor();
         }
 
         public bool IsSolid(int3 cell)=>voxels.IsCreated&&voxels.Get(cell);
@@ -249,7 +261,7 @@ namespace Omni.PcgWfc.Dots{
                 chunk.Go=new GameObject("Chunk "+cx+","+cy+","+cz);
                 chunk.Go.hideFlags=HideFlags.DontSave;
                 chunk.Go.transform.SetParent(transform,false);
-                chunk.Go.transform.position=(Vector3)(float3)chunk.Origin;
+                PlaceLogical(chunk.Go,chunk.Origin);
                 chunk.Mesh=new Mesh{name="Chunk "+cx+","+cy+","+cz,indexFormat=IndexFormat.UInt32};
                 chunk.Go.AddComponent<MeshFilter>().sharedMesh=chunk.Mesh;
                 chunk.Go.AddComponent<MeshRenderer>().sharedMaterial=material;
@@ -309,7 +321,30 @@ namespace Omni.PcgWfc.Dots{
             return true;
         }
 
+        /// <summary>GameObject の Logical の位置を position(配置の空間の座標、double)に決め、Unity の Transform を合わせる。決められなければ理由を例外で返す。</summary>
+        private static void PlaceLogical(GameObject go,double3 position){
+            // 親に LogicalTransform が無くても、確認の画面を出さずに足す専用の入口(AGENTS.md)。
+            LogicalTransform logical=LogicalTransform.AddTo(go);
+            if(!LogicalScalar.TryFromDouble(position.x,out LogicalScalar x)||!LogicalScalar.TryFromDouble(position.y,out LogicalScalar y)||!LogicalScalar.TryFromDouble(position.z,out LogicalScalar z)){
+                throw new InvalidOperationException(go.name+" の位置 "+position+" を Logical の値にできません。");
+            }
+            var logicalPosition=new LogicalPosition3(new LogicalVector3(x,y,z));
+            if(!logical.SetWorld(in logicalPosition,LogicalQuaternion.Identity,new LogicalVector3(LogicalScalar.One,LogicalScalar.One,LogicalScalar.One))){
+                throw new InvalidOperationException(go.name+" の Logical の位置を決められません。");
+            }
+            logical.SyncUnityTransform();
+        }
+
+        private void EnsureAnchor(){
+            if(anchor!=null){return;}
+            var go=new GameObject("Arena Anchor"){hideFlags=HideFlags.DontSave};
+            go.transform.SetParent(transform,false);
+            PlaceLogical(go,arenaOrigin);
+            anchor=go.transform;
+        }
+
         private void Release(){
+            if(anchor!=null){if(Application.isPlaying){Destroy(anchor.gameObject);}else{DestroyImmediate(anchor.gameObject);}anchor=null;}
             if(physicsCreated){physicsWorld.Dispose();physicsCreated=false;}
             if(chunks!=null){
                 foreach(Chunk chunk in chunks){

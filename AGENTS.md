@@ -54,6 +54,13 @@ You are a professional assistant. You must conduct all interactions, explanation
 - Shader、Material、VFX、Shader Graph の変更では、生成済み資産だけを直接直す前に、生成器、manifest、変換規約を確認する。再生成後も GUID、Scene 参照、Material の RenderQueue、Keywords、Pass、プロパティを保持する。
 - 対数シェーダーの不具合は、症状を再現した後、最初の修正実験として対象の生成済みシェーダーまたは生成 HLSL を一時的に直接編集する。同じ条件で修正前後を比較して仮説を確かめ、効果を確認できた変更を変換器に反映する。正規の経路で再生成し、同じ再現手順で修正が効くことを確認する。
 
+### LogicalTransform をコードから足すとき
+
+- AI・スクリプト・シーン構築・試験が `Omni.Logical.Transform` を足すときは、`AddComponent<Omni.Logical.Transform>()` を直接呼ばず、確認の画面を出さない専用の入口 `Omni.Logical.Transform.AddTo(GameObject)` を使う(祖先に無ければ、根から順に黙って付ける)。
+- 直接 `AddComponent` すると、親に `LogicalTransform` が無い場合、Editor が「親オブジェクトに LogicalTransform がありません。ルートまでアタッチしますか?」の確認の画面を出し、Editor・試験・自動操作が止まる(2026-11-22 に実際に止まった)。
+- 専用の入口が使えない場所(古い呼び出し)では、子に足す前に、祖先を根から順に足す。確認の画面を、AI が押したり、バッチ以外で出したままにしたりしない。
+- 画面が出て止まったら、利用者に押してもらう前に、原因の呼び出しを専用の入口へ直す。
+
 ### 入力・Picking・BRG の契約
 
 - Picking の結果は `Hit`、`Miss`、`Unavailable` を区別する。GPU／Unity Picking の結果だけから空クリックを断定しない。実入力の前に UI Toolkit Overlay、Toolbar、その他の Panel が入力点を覆っていないことを確認する。

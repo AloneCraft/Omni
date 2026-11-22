@@ -47,7 +47,12 @@ namespace Omni.PcgWfc.Dots{
         public double jobP95Ms;
         public double uploadP50Ms;
         public double uploadP95Ms;
+        /// <summary>ヒープ全体の増減(<c>GC.GetTotalMemory</c>)を、フレーム数で割った値。GC の回収で 0 になり、Editor 側の確保も混ざるので、確保の測定ではない。</summary>
         public long gcBytesPerFrame;
+        /// <summary>主スレッドの、1 フレームの確保量(<c>ProfilerRecorder</c> の GC Allocated In Frame)の平均(バイト)。確保そのものの測定。Editor 側の確保(自動操作・ログ)も混ざる。</summary>
+        public long gcAllocatedBytesPerFrame;
+        /// <summary>主スレッドの、1 フレームの確保量の最大(バイト)。</summary>
+        public long gcAllocatedBytesMax;
         public int landed;
         public int dropped;
         public int droppedOutOfRange;
@@ -100,6 +105,8 @@ namespace Omni.PcgWfc.Dots{
         private DebrisSimulation simulation;
         /// <summary>動くブロックの描画(境界)。今は <see cref="IndirectDebrisRenderer"/>。</summary>
         private IDebrisRenderer debrisRenderer;
+        [Tooltip("Radial のカメラで、Omni の外部描画経路(自前の描画の段)で描く。静的チャンクが Radial の描画で描かれているときだけ true にする(Editor の VoxelArenaRadialMaterialSource が、チャンクの Material を Radial への切り替えの対象にする)。")]
+        [SerializeField] private bool radialPass=true;
         private float clock;
         private int launchCount;
         private bool hasPendingCenter;
@@ -125,6 +132,8 @@ namespace Omni.PcgWfc.Dots{
         private static readonly float[] StressRadii={3,4,5,6,8,10,12,15,18,22,26,30,36,42,50,58};
         private long gcStart;
         private int framesInStage;
+        private Unity.Profiling.ProfilerRecorder gcRecorder;
+        private long gcAllocatedSum,gcAllocatedMax;
         /// <summary>切り出しの直後の引っかかり(軌道の計算・チャンクの作り直し)を避けるため、測り始めるまでの秒数。</summary>
         private const float StressSkipSeconds=0.35f;
         /// <summary>測る長さ(秒)。ほぼ全部のブロックが空中にある間だけを測る(着地の書き戻しを含めない)。</summary>
@@ -160,7 +169,10 @@ namespace Omni.PcgWfc.Dots{
             if(arena==null){throw new InvalidOperationException("VoxelArena がありません。");}
             if(!arena.IsGenerated){arena.Generate();}
             CreateWorld();
+            gcRecorder=new Unity.Profiling.ProfilerRecorder(Unity.Profiling.ProfilerCategory.Memory,"GC Allocated In Frame",1);
             debrisRenderer=new IndirectDebrisRenderer(debrisMaterial);
+            debrisRenderer.UseRadialPass=radialPass;
+            debrisRenderer.SetAnchor(arena.Anchor,(float3)arena.Origin);
             probe=SphereColliderFactory.Create(probeRadius);
             arena.RebuildDirty(int.MaxValue);
             arena.RefreshPhysicsWorld();
@@ -195,6 +207,7 @@ namespace Omni.PcgWfc.Dots{
         }
 
         private void OnDestroy(){
+            if(gcRecorder.Valid){gcRecorder.Dispose();}
             if(arena!=null){arena.MeshesDrivenBySystem=false;}
             simulation?.Dispose();
             simulation=null;
@@ -365,6 +378,11 @@ namespace Omni.PcgWfc.Dots{
             uploadMs.Add((float)debrisRenderer.UploadMilliseconds);
             if(jobMs.Count>600){jobMs.RemoveAt(0);uploadMs.RemoveAt(0);}
             framesInStage++;
+            if(gcRecorder.Valid&&gcRecorder.Count>0){
+                long bytes=gcRecorder.LastValue;
+                gcAllocatedSum+=bytes;
+                if(bytes>gcAllocatedMax){gcAllocatedMax=bytes;}
+            }
         }
 
         private static double Percentile(List<float> values,double p){
@@ -376,6 +394,9 @@ namespace Omni.PcgWfc.Dots{
 
         /// <summary>動くブロックが影を落とすかを切り替える(負荷の比べ用)。</summary>
         public void SetCastShadows(bool value){if(debrisRenderer!=null){debrisRenderer.CastShadows=value;}}
+        /// <summary>Radial のカメラで、Omni の外部描画経路(自前の描画の段)を使うか。既定は true(チャンクの Material が Radial へ切り替わる前提。<see cref="IndirectDebrisRenderer.UseRadialPass"/> の理由)。</summary>
+        public void SetRadialPass(bool value){radialPass=value;if(debrisRenderer!=null){debrisRenderer.UseRadialPass=value;}}
+        public bool RadialPass=>radialPass;
         public bool CastShadows=>debrisRenderer!=null&&debrisRenderer.CastShadows;
 
         /// <summary>診断用: 描画の積み方の状態。</summary>
@@ -456,7 +477,7 @@ namespace Omni.PcgWfc.Dots{
                 if((ActiveBlocks==0&&PendingLandings==0)||clock-stressStageStart>30f){
                     stressWaiting=false;
                     arena.RebuildDirty(int.MaxValue);
-                    frames.Clear();jobMs.Clear();uploadMs.Clear();peakActive=0;framesInStage=0;stressSampling=false;
+                    frames.Clear();jobMs.Clear();uploadMs.Clear();peakActive=0;framesInStage=0;gcAllocatedSum=0;gcAllocatedMax=0;stressSampling=false;
                     float radius=StressRadii[stressStage];
                     PlanCenter(radius);
                     gcStart=GC.GetTotalMemory(false);
@@ -470,7 +491,7 @@ namespace Omni.PcgWfc.Dots{
             if(!stressSampling){
                 // 切り出しの直後の引っかかりを捨てて、そこから測り始める。
                 if(clock-stressStageStart<StressSkipSeconds){return;}
-                frames.Clear();jobMs.Clear();uploadMs.Clear();peakActive=ActiveBlocks;framesInStage=0;stressSampling=true;
+                frames.Clear();jobMs.Clear();uploadMs.Clear();peakActive=ActiveBlocks;framesInStage=0;gcAllocatedSum=0;gcAllocatedMax=0;stressSampling=true;
                 gcStart=GC.GetTotalMemory(false);
                 stressStageStart=clock;
                 return;
@@ -485,6 +506,8 @@ namespace Omni.PcgWfc.Dots{
             currentStage.jobP95Ms=Percentile(jobMs,0.95);
             currentStage.uploadP50Ms=Percentile(uploadMs,0.5);
             currentStage.uploadP95Ms=Percentile(uploadMs,0.95);
+            currentStage.gcAllocatedBytesPerFrame=framesInStage>0?gcAllocatedSum/framesInStage:0;
+            currentStage.gcAllocatedBytesMax=gcAllocatedMax;
             currentStage.gcBytesPerFrame=framesInStage>0?System.Math.Max(0,GC.GetTotalMemory(false)-gcStart)/framesInStage:0;
             currentStage.landed=LandedTotal;
             currentStage.dropped=DroppedTotal;

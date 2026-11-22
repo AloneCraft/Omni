@@ -155,10 +155,17 @@ namespace Omni.PcgWfc.Dots{
     public interface IDebrisRenderer:IDisposable{
         /// <summary>動くブロックが影を落とすか。</summary>
         bool CastShadows{get;set;}
+        /// <summary>Radial のカメラで、Omni の外部描画経路(自前の描画の段)を使うか(<see cref="IndirectDebrisRenderer.UseRadialPass"/>)。</summary>
+        bool UseRadialPass{get;set;}
         /// <summary>最後の Upload で、送った量(バイト)。</summary>
         long UploadedBytes{get;}
         /// <summary>最後の Upload で、送るのにかかった時間(ms)。</summary>
         double UploadMilliseconds{get;}
+        /// <summary>
+        /// Radial の描画の基準(アリーナのアンカー。Logical の Transform を持つ)と、そのワールド座標(Unity)を渡す。位置と向きの配列は、
+        /// Unity のワールド座標のまま(Radial の描画は、ここで渡した原点を引いて、アンカーからの局所座標にする)。null で解除する。
+        /// </summary>
+        void SetAnchor(UnityEngine.Transform anchor,float3 worldOrigin);
         /// <summary>位置と向きの配列の先頭から count 個を、描画に送る(フレームに 1 回)。</summary>
         void Upload(in UnsafeList<float4> positions,in UnsafeList<float4> rotations,int count);
         /// <summary>送ったブロックを、描画に積む(カメラが描き始める合図の中で、カメラごとに呼ぶ)。</summary>

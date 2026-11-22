@@ -4,15 +4,25 @@ using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.RenderGraphModule;
+using UnityEngine.Rendering.Universal;
 
 namespace Omni.PcgWfc.Dots{
     /// <summary>
     /// 動くブロックの描画。Entities Graphics は使わない(Omni 0.1 の Guard が、Entities Graphics の描画 Entity を止めるため)。
-    /// 位置(float4)と向き(float4)の配列を GraphicsBuffer へ送り、<see cref="Graphics.RenderMeshIndirect"/> 1 回で全部描く(シェーダーが SV_InstanceID で引く)。
+    /// 位置(float4)と向き(float4)の配列を GraphicsBuffer へ送り、全部を 1 回で描く(シェーダーが SV_InstanceID で引く)。描き方は 2 つ:
+    ///  - Radial でないカメラ: <see cref="Graphics.RenderMeshIndirect"/>(影も落とす)。位置は Unity のワールド座標。
+    ///  - Radial のカメラ(<see cref="SetAnchor"/> でアンカーを渡してあるとき): Omni の外部描画経路(<see cref="ExternalDrawPaths"/>)に参加し、
+    ///    前段(深度・法線)と本描画の 2 つの <see cref="ScriptableRenderPass"/> を積み、DrawMeshInstancedProcedural で描く。位置はアンカーからの局所座標で、
+    ///    Radial の値はアンカーの <see cref="Omni.Logical.RenderPose"/> から作る。カメラの Radial の値が無ければ描かない(根拠のない位置に描かない)。
+    ///    影の地図には描かない(Radial の描画の影は未対応)。
     /// </summary>
     public sealed class IndirectDebrisRenderer:IDebrisRenderer{
         private static readonly int PositionsId=Shader.PropertyToID("_DebrisPositions");
         private static readonly int RotationsId=Shader.PropertyToID("_DebrisRotations");
+        private static readonly int LocalOriginId=Shader.PropertyToID("_DebrisLocalOrigin");
+        /// <summary>カメラの Radial の値が、これ以上古い(Unity のフレーム数)なら、Radial でないカメラとして扱う。</summary>
+        private const int MaxRadialSnapshotAge=2;
 
         private readonly Mesh mesh;
         private readonly Material material;
@@ -22,6 +32,11 @@ namespace Omni.PcgWfc.Dots{
         private GraphicsBuffer positions;
         private GraphicsBuffer rotations;
         private int capacity;
+        private Transform anchor;
+        private float3 anchorWorldOrigin;
+        private IDisposable externalDrawRegistration;
+        private RadialDebrisPass prepass;
+        private RadialDebrisPass opaquePass;
 
         /// <summary>最後の描画で、送った量(バイト)。</summary>
         public long UploadedBytes{get;private set;}
@@ -32,6 +47,29 @@ namespace Omni.PcgWfc.Dots{
             this.material=material??throw new ArgumentNullException(nameof(material));
             mesh=CreateCube(0.5f);
             arguments=new GraphicsBuffer(GraphicsBuffer.Target.IndirectArguments,1,GraphicsBuffer.IndirectDrawIndexedArgs.size);
+        }
+
+        /// <summary>
+        /// Radial の描画の基準(アリーナのアンカー。Logical の Transform を持つ)と、そのワールド座標(Unity)を渡す。
+        /// 渡すと、Omni の外部描画経路に参加し、Radial のカメラでは自前の描画の段で描く。null で解除する。
+        /// </summary>
+        /// <summary>
+        /// Radial のカメラで、Omni の外部描画経路(自前の描画の段)を使うか。false なら、Radial のカメラでも <see cref="Graphics.RenderMeshIndirect"/> で描く(標準の変換)。
+        /// 静的チャンクが Radial の描画(写像後の深度)で描かれているときだけ true にする。チャンクが標準の URP Lit のままだと、
+        /// 深度の体系が違い、手前の地形に隠れるはずのブロックが見える(2026-11-22 の実測。<c>Docs/refactoring-designs/20261122-1330-pcgwfc-radial.md</c>)。
+        /// </summary>
+        public bool UseRadialPass{get;set;}
+
+        public void SetAnchor(Transform anchor,float3 worldOrigin){
+            this.anchor=anchor;
+            anchorWorldOrigin=worldOrigin;
+            if(anchor!=null&&externalDrawRegistration==null){
+                externalDrawRegistration=ExternalDrawPaths.Register(()=>this.anchor!=null?ExternalDrawRequirements.CameraPacket|ExternalDrawRequirements.SceneViewContent:ExternalDrawRequirements.None);
+                prepass=new RadialDebrisPass(this,true);
+                opaquePass=new RadialDebrisPass(this,false);
+            }else if(anchor==null&&externalDrawRegistration!=null){
+                externalDrawRegistration.Dispose();externalDrawRegistration=null;
+            }
         }
 
         /// <summary>1 辺 size(m)の立方体(原点が中心、面ごとに頂点 4 つ。回り方は BoxSurface と同じで外向き)。</summary>
@@ -96,6 +134,15 @@ namespace Omni.PcgWfc.Dots{
         /// </summary>
         public void Submit(Bounds bounds,Camera camera=null){
             if(uploadedCount<=0||positions==null){return;}
+            if(UseRadialPass&&camera!=null&&anchor!=null&&IsRadialCamera(camera)){
+                UniversalAdditionalCameraData data=camera.GetUniversalAdditionalCameraData();
+                if(data==null||data.scriptableRenderer==null){return;}
+                data.scriptableRenderer.EnqueuePass(prepass);
+                data.scriptableRenderer.EnqueuePass(opaquePass);
+                SubmitCount++;
+                LastSubmitInfo="radial instances="+uploadedCount+" anchor="+anchor.name;
+                return;
+            }
             block.SetBuffer(PositionsId,positions);
             block.SetBuffer(RotationsId,rotations);
             var renderParams=new RenderParams(material){
@@ -106,7 +153,76 @@ namespace Omni.PcgWfc.Dots{
             LastSubmitInfo="instances="+uploadedCount+" indexCount="+mesh.GetIndexCount(0)+" bounds="+bounds.center.ToString("F0")+"/"+bounds.size.ToString("F0");
         }
 
+        // カメラが Radial で描かれているか(最近の Radial の値があり、写像が有効か)。Scene View も含む。外部描画経路に参加すると、Radial でないカメラにも値が出るので、IsRadialActive も見る。
+        private static bool IsRadialCamera(Camera camera){
+            return RadialViewRegistry.TryGetLatest(camera.GetEntityId(),out Omni.Rendering.Radial.ViewSnapshot snapshot)&&
+                   snapshot.IsRadialActive&&snapshot.GpuFrame.IsUsable&&Time.frameCount-snapshot.UnityFrameIndex<=MaxRadialSnapshotAge;
+        }
+
+        // このカメラの Radial の値と、アンカーの描画用の姿勢を揃える。揃わなければ false(描かない)。
+        private bool TryPrepareRadial(Camera camera,out Omni.Rendering.Radial.GpuFrame frame,out Omni.Rendering.Radial.DrawTransform transform){
+            frame=default;transform=default;
+            if(camera==null||anchor==null||uploadedCount<=0||positions==null){return false;}
+            if(!RadialViewRegistry.TryGetCurrent(camera.GetEntityId(),out Omni.Rendering.Radial.ViewSnapshot snapshot)||!snapshot.GpuFrame.IsUsable){return false;}
+            if(!Omni.Logical.RenderPose.TryResolve(anchor,out Omni.Logical.RenderPose pose)){return false;}
+            if(!Omni.Rendering.Radial.DrawTransform.TryCreate(snapshot.WarpCenter,in pose,out transform)){return false;}
+            frame=snapshot.GpuFrame;
+            return true;
+        }
+
+        private void DrawRadial(RasterCommandBuffer cmd,string shaderPass,in Omni.Rendering.Radial.DrawTransform transform,in Omni.Rendering.Radial.GpuFrame frame){
+            int passIndex=material.FindPass(shaderPass);
+            if(passIndex<0||positions==null||uploadedCount<=0){return;}
+            block.Clear();
+            RadialGlobalRenderSystem.WriteRadialTransformParameters(block,in transform);
+            RadialGlobalRenderSystem.WriteGpuFrameParameters(block,in frame);
+            block.SetBuffer(PositionsId,positions);
+            block.SetBuffer(RotationsId,rotations);
+            block.SetVector(LocalOriginId,new Vector4(anchorWorldOrigin.x,anchorWorldOrigin.y,anchorWorldOrigin.z,0f));
+            cmd.DrawMeshInstancedProcedural(mesh,0,material,passIndex,uploadedCount,block);
+        }
+
+        /// <summary>動くブロックの Radial の描画の段(奥行きを先に書く段、または色の段)。</summary>
+        private sealed class RadialDebrisPass:ScriptableRenderPass{
+            private readonly IndirectDebrisRenderer owner;
+            private readonly bool prepass;
+            private Omni.Rendering.Radial.GpuFrame frame;
+            private Omni.Rendering.Radial.DrawTransform transform;
+            private sealed class PassData{public RadialDebrisPass Pass;public string ShaderPass;}
+
+            public RadialDebrisPass(IndirectDebrisRenderer owner,bool prepass){
+                this.owner=owner;this.prepass=prepass;
+                renderPassEvent=prepass?RenderPassEvent.AfterRenderingPrePasses:RenderPassEvent.AfterRenderingOpaques;
+                profilingSampler=new ProfilingSampler(prepass?"PcgWfc Debris Prepass":"PcgWfc Debris");
+            }
+
+            public override void RecordRenderGraph(RenderGraph renderGraph,ContextContainer frameData){
+                var resources=frameData.Get<UniversalResourceData>();
+                var cameraData=frameData.Get<UniversalCameraData>();
+                // このカメラの Radial の値が無ければ描かない(根拠のない位置に描かない)。
+                if(!owner.TryPrepareRadial(cameraData.camera,out frame,out transform)){return;}
+                bool normals=prepass&&resources.cameraNormalsTexture.IsValid();
+                string shaderPass=prepass?(normals?"DepthNormals":"DepthOnly"):"ForwardLit";
+                using var builder=renderGraph.AddRasterRenderPass<PassData>(prepass?"PcgWfc Debris Prepass":"PcgWfc Debris",out PassData data,profilingSampler);
+                data.Pass=this;data.ShaderPass=shaderPass;
+                if(prepass){
+                    if(normals){builder.SetRenderAttachment(resources.cameraNormalsTexture,0,AccessFlags.Write);}
+                }else{
+                    builder.SetRenderAttachment(resources.activeColorTexture,0,AccessFlags.Write);
+                }
+                builder.SetRenderAttachmentDepth(resources.activeDepthTexture,AccessFlags.Write);
+                builder.AllowPassCulling(false);
+                builder.AllowGlobalStateModification(false);
+                builder.SetRenderFunc(static (PassData d,RasterGraphContext context)=>d.Pass.Execute(context,d.ShaderPass));
+            }
+
+            private void Execute(RasterGraphContext context,string shaderPass){
+                owner.DrawRadial(context.cmd,shaderPass,in transform,in frame);
+            }
+        }
+
         public void Dispose(){
+            externalDrawRegistration?.Dispose();externalDrawRegistration=null;
             positions?.Dispose();rotations?.Dispose();arguments?.Dispose();
             positions=null;rotations=null;
             if(mesh!=null){if(Application.isPlaying){UnityEngine.Object.Destroy(mesh);}else{UnityEngine.Object.DestroyImmediate(mesh);}}

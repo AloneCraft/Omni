@@ -265,7 +265,7 @@ namespace Omni.PcgWfc.VirtualObject{
             double3 center=layout.Center(id);
             var go=new GameObject("t"+tier+" Region "+id);
             go.transform.SetParent(transform,false);
-            var logical=go.AddComponent<LogicalTransform>();
+            var logical=LogicalTransform.AddTo(go);
             if(!TryLogicalPosition(center,out LogicalPosition3 position)||
                !logical.SetWorld(in position,LogicalQuaternion.Identity,new LogicalVector3(LogicalScalar.One,LogicalScalar.One,LogicalScalar.One))){
                 DestroyObject(go);
