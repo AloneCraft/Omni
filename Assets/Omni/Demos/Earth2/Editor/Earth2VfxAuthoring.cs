@@ -123,7 +123,7 @@ namespace Omni.Earth2.Editor{
         // ---- 巨大なビーム(ナウシカの巨神兵のような、地平線を左から右へ走る光と、連なる爆発) ----
         public const string BeamPath=Folder+"/Earth2GiantBeam.vfx";
         /// <summary>粒子の数: 0〜1 がビーム(芯と光の縁)、2 以降が爆発の火球。</summary>
-        public const int BeamCapacity=2048;
+        public const int BeamCapacity=6000;
 
         public static string AuthorBeam(){
             Directory.CreateDirectory(Folder);
@@ -168,30 +168,84 @@ namespace Omni.Earth2.Editor{
     else
     {
         uint j = id - 2u;
-        float n = 2000.0;
-        float u = ((float)j + 0.5) / n;
+        uint k = j % 6u;
         float r0 = frac(sin((float)j * 12.9898 + seed * 78.233) * 43758.5453) * 2.0 - 1.0;
         float r1 = frac(sin((float)j * 39.3468 + seed * 11.135) * 24634.6345) * 2.0 - 1.0;
         float r2 = frac(sin((float)j * 73.1561 + seed * 51.713) * 31718.9317) * 2.0 - 1.0;
         float r3 = frac(sin((float)j * 5.7123 + seed * 93.989) * 12345.6789) * 2.0 - 1.0;
-        float x = -halfLength + 2.0 * halfLength * u + r0 * halfLength / n * 3.0;
-        float zz = r1 * 0.05 * halfLength;
-        float age = tn - (u + abs(r2) * 0.25);
+        // 道筋の上に 6 つの爆発(音の 6 回と同じ時刻)。それぞれが、柱・傘・地面の煙・衝撃波を持つきのこ雲になる。
+        float tk = 0.08 + 0.17 * (float)k;
+        float cx = -halfLength + 2.0 * halfLength * tk;
         float life = 4.0;
-        float rm = 0.028 * scale * (0.45 + 0.55 * abs(r3));
+        float B = 0.06 * scale * (0.8 + 0.2 * frac(sin((float)k * 7.31 + seed * 3.17) * 9371.1));
+        float age = tn - tk;
         float a = max(age, 0.0);
-        float radius = rm * (1.0 - exp(-a * 3.0));
-        float rise = rm * 1.1 * (1.0 - exp(-a * 0.9)) * (0.4 + 0.6 * abs(r2));
-        float gy = -(x * x + zz * zz) / (2.0 * earthR);
-        attributes.position = float3(x, gy + radius * 0.35 + rise, zz);
-        float hot = exp(-a * 2.0);
-        float3 fire = lerp(float3(1.0, 0.32, 0.05), float3(1.0, 0.92, 0.7), hot);
-        float fade = 1.0 - smoothstep(life * 0.3, life, age);
+        // 正規化した寿命 nu(0〜1)。全部の動きを nu の曲線で決める。
+        // 参考: Niagara の講座「Stylized Nuke Explosion」(セクション 13)。頭・胴・煙・衝撃波を別の役にし、規模は最初に一気に立ち上がりその後ゆっくり、
+        // 頭は爆発のあともゆっくり上へ、煙は XY を広げて Z を抑える、衝撃波は上向きの輪が速く広がってゆっくり進み橙から透明へ消える。
+        float nu = saturate(a / life);
+        float quick = 1.0 - exp(-nu * 40.0);
+        float slow = nu * nu * (3.0 - 2.0 * nu);
+        float easeOut = 1.0 - (1.0 - nu) * (1.0 - nu);
+        float gy = -(cx * cx) / (2.0 * earthR);
+        float q = r3 * 0.5 + 0.5;
+        float headScale = 0.7 * quick + 0.8 * slow;
+        float headRise = B * (1.2 + 2.6 * easeOut) * (0.4 + 0.6 * quick);
+        float hot = exp(-nu * 9.0);
+        float fade = 1.0 - smoothstep(0.65, 1.0, nu);
         float visible = step(0.0, age) * step(age, life);
-        attributes.color = fire * lerp(0.7, 6.0, hot);
-        attributes.alpha = visible * fade * 0.07;
-        attributes.size = max(radius * 2.0, 1.0) * visible;
-        attributes.scaleY = 0.65 + 0.7 * abs(r1);
+        float3 fire = lerp(float3(1.0, 0.32, 0.05), float3(1.0, 0.92, 0.7), hot);
+        float3 position = float3(cx, gy, 0.0);
+        float diameter = B * 0.2;
+        float3 tint = fire * lerp(0.7, 5.0, hot);
+        float opacity = 0.05;
+        if (q < 0.18)
+        {
+            // 柱: 地面から傘の下まで、細く立つ。上ほど少し細い。
+            float t = abs(r1);
+            float rad = B * 0.2 * (1.0 - 0.35 * t) * (0.5 + 0.5 * quick);
+            position = float3(cx + r0 * rad, gy + t * headRise, r2 * rad);
+            diameter = B * 0.2;
+            tint = lerp(fire, float3(0.6, 0.45, 0.35), t * 0.5) * lerp(0.6, 3.0, hot);
+        }
+        else if (q < 0.55)
+        {
+            // 傘: 巻き込む輪(トーラス)。規模は headScale、爆発のあともゆっくり上へ。輝きは最初に強く、時間とともに引く。
+            float th = r0 * 3.14159265;
+            float ph = r2 * 3.14159265;
+            float R = B * 1.15 * headScale / 1.5 + B * 0.1;
+            float minor = 0.5 * R;
+            float ring = R + minor * cos(ph);
+            position = float3(cx + ring * cos(th), gy + headRise + minor * 0.8 * sin(ph), ring * sin(th));
+            diameter = B * 0.28 * (0.5 + 0.5 * headScale);
+            tint = lerp(float3(1.0, 0.4, 0.08), float3(1.0, 0.85, 0.55), hot) * lerp(1.0, 4.5, hot);
+            opacity = 0.06;
+        }
+        else if (q < 0.8)
+        {
+            // 地面の煙: XY を速く広げてからゆっくり、高さは抑える。輝きは付けず白っぽく。
+            float ang = r0 * 3.14159265;
+            float spread = B * 2.4 * (0.85 * (1.0 - exp(-nu * 14.0)) + 0.15 * slow) * sqrt(abs(r1) + 0.05);
+            position = float3(cx + spread * cos(ang), gy + B * 0.12 * abs(r2) * (0.4 + 0.6 * easeOut), spread * sin(ang));
+            diameter = B * 0.45 * (0.4 + 0.6 * quick);
+            tint = lerp(float3(0.85, 0.5, 0.25), float3(0.72, 0.7, 0.68), easeOut) * 1.0;
+            opacity = 0.045;
+        }
+        else
+        {
+            // 衝撃波: 地面に寝た輪。速く広がってゆっくり進み、橙から透明へ消える。
+            float phi = r2 * 3.14159265;
+            float R = B * 4.2 * (0.55 * (1.0 - exp(-nu * 22.0)) + 0.45 * easeOut);
+            position = float3(cx + R * cos(phi), gy + B * 0.03 + B * 0.1 * easeOut, R * sin(phi));
+            diameter = B * 0.14;
+            tint = lerp(float3(1.0, 0.6, 0.25), float3(0.9, 0.93, 1.0), nu) * 1.5;
+            opacity = 0.08 * (1.0 - smoothstep(0.0, 1.0, nu));
+        }
+        attributes.position = position;
+        attributes.color = tint;
+        attributes.alpha = visible * fade * opacity;
+        attributes.size = max(diameter, 1.0) * visible;
+        attributes.scaleY = 1.0;
     }
 }
 ";

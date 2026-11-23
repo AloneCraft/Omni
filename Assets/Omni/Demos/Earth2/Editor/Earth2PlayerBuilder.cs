@@ -7,6 +7,7 @@ using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace Omni.Earth2.Editor{
     /// <summary>
@@ -69,6 +70,123 @@ namespace Omni.Earth2.Editor{
                 PlayerSettings.enableFrameTimingStats=frameTiming;
                 PlayerSettings.SetScriptingBackend(namedTarget,backend);
                 AssetDatabase.SaveAssets();
+            }
+        }
+
+        public const string WebGpuOutput="Build/Earth2/WebGPU";
+        public const string WebGpuQualityLevel="Mobile High";
+
+        /// <summary>隔離した複製プロジェクトの batchmode(-buildTarget WebGL)から呼ぶ(Tools/Build-Earth2WebPlayer.ps1)。</summary>
+        public static void BuildWebGpuCommandLine(){
+            try{Debug.Log(LogPrefix+BuildWebGpu());EditorApplication.Exit(0);}
+            catch(Exception exception){Debug.LogError(LogPrefix+"WebGPU のビルドに失敗: "+exception);EditorApplication.Exit(1);}
+        }
+
+        /// <summary>WebGPU 単独の Player(Brotli、Forward+ の Mobile High だけ)。Web は WebGPU だけに対応する(Radial の制約)。</summary>
+        public static string BuildWebGpu(){
+            if(EditorUserBuildSettings.activeBuildTarget!=BuildTarget.WebGL){
+                throw new InvalidOperationException("ビルド対象が WebGL ではありません(現在: "+EditorUserBuildSettings.activeBuildTarget+")。-buildTarget WebGL で起動してください。");
+            }
+            string[] scenes={Earth2SceneBuilder.ScenePath};
+            bool automatic=PlayerSettings.GetUseDefaultGraphicsAPIs(BuildTarget.WebGL);
+            GraphicsDeviceType[] apis=PlayerSettings.GetGraphicsAPIs(BuildTarget.WebGL);
+            WebGLCompressionFormat compression=PlayerSettings.WebGL.compressionFormat;
+            bool fallback=PlayerSettings.WebGL.decompressionFallback;
+            int maximumMemory=PlayerSettings.WebGL.maximumMemorySize;
+            try{
+                PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.WebGL,false);
+                PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL,new[]{GraphicsDeviceType.WebGPU});
+                PlayerSettings.WebGL.compressionFormat=WebGLCompressionFormat.Brotli;
+                PlayerSettings.WebGL.decompressionFallback=true;
+                PlayerSettings.WebGL.maximumMemorySize=4096;
+                Action restoreQuality=RestrictQuality("WebGL",WebGpuQualityLevel);
+                Action restoreSsao=DisableSsao(WebGpuQualityLevel);
+                try{
+                    OmniRadialBuildPreparation.Prepare(scenes);
+                    string folder=WebGpuOutput;
+                    if(Directory.Exists(folder)){Directory.Delete(folder,true);}
+                    var request=new OmniBuildShaderRequest{Label="Earth2 WebGPU ビルド",Target=BuildTarget.WebGL,SkipTerrainDetailShadersWhenNoDetails=true,StripUnclassifiedHidden=true};
+                    request.ScenePaths.Add(Earth2SceneBuilder.ScenePath);
+                    request.RuntimeLookupAssemblies=new HashSet<string>(StringComparer.Ordinal){"Omni.Earth2.Runtime","Omni.Earth.Runtime"};
+                    BuildReport report;
+                    using(OmniForwardPlusOnlyBuildScope.Begin(BuildTarget.WebGL,scenes))
+                    using(OmniBuildShaderScope.Begin(request)){
+                        report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=scenes,locationPathName=folder,target=BuildTarget.WebGL,targetGroup=BuildTargetGroup.WebGL,options=BuildOptions.None});
+                    }
+                    if(report.summary.result!=BuildResult.Succeeded){
+                        throw new InvalidOperationException("ビルドに失敗しました: "+report.summary.result+" エラー "+report.summary.totalErrors+" 件");
+                    }
+                    long total=0;foreach(string file in Directory.GetFiles(folder,"*",SearchOption.AllDirectories)){total+=new FileInfo(file).Length;}
+                    return "built "+folder+" ("+(total/1048576.0).ToString("F1",System.Globalization.CultureInfo.InvariantCulture)+" MB, "+report.summary.totalTime.TotalSeconds.ToString("F0")+" s)";
+                }finally{
+                    restoreSsao();
+                    restoreQuality();
+                }
+            }finally{
+                PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL,apis);
+                PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.WebGL,automatic);
+                PlayerSettings.WebGL.compressionFormat=compression;
+                PlayerSettings.WebGL.decompressionFallback=fallback;
+                PlayerSettings.WebGL.maximumMemorySize=maximumMemory;
+                AssetDatabase.SaveAssets();
+            }
+        }
+
+        private const string SsaoFeatureTypeName="ScreenSpaceAmbientOcclusion";
+
+        /// <summary>
+        /// WebGPU 版の品質（Mobile High）の Renderer の SSAO を、ビルドの間だけ無効にして保存し、戻す Action を返す。
+        /// Earth2 の地表・雲・空は自前のシェーダーで SSAO を読まない。Mobile High の SSAO は AfterOpaque（描画した色へそのまま掛ける）なので、Radial の圧縮した深度から作る
+        /// 誤った遮蔽が画面全体の粒状ノイズになる（CosmicScale の WebGPU 版で確かめた: bb32ee6b）。既知の副作用: Player の起動で「Couldn't find the required resources for
+        /// the ScreenSpaceAmbientOcclusion render feature」が数回出る（描画への影響なし）。
+        /// </summary>
+        private static Action DisableSsao(string levelName){
+            int level=Array.IndexOf(QualitySettings.names,levelName);
+            var asset=level<0?null:QualitySettings.GetRenderPipelineAssetAt(level) as UniversalRenderPipelineAsset;
+            if(asset==null){throw new InvalidOperationException("品質「"+levelName+"」の URP の資産がありません。");}
+            SerializedProperty list=new SerializedObject(asset).FindProperty("m_RendererDataList");
+            var renderers=new List<ScriptableRendererData>();
+            for(int i=0;i<list.arraySize;i++){
+                var data=list.GetArrayElementAtIndex(i).objectReferenceValue as ScriptableRendererData;
+                if(data!=null){renderers.Add(data);}
+            }
+            // 戻せない Renderer（資産でないもの）があれば、何も変えないうちに止める。
+            var paths=new List<string>();
+            foreach(ScriptableRendererData data in renderers){
+                string path=AssetDatabase.GetAssetPath(data);
+                if(string.IsNullOrEmpty(path)){throw new InvalidOperationException("Renderer「"+data.name+"」は資産でないので、SSAO を無効にすると戻せません。");}
+                paths.Add(path);
+            }
+            var changed=new List<(string path,int index)>();
+            for(int r=0;r<renderers.Count;r++){
+                ScriptableRendererData data=renderers[r];
+                for(int i=0;i<data.rendererFeatures.Count;i++){
+                    ScriptableRendererFeature feature=data.rendererFeatures[i];
+                    if(feature==null||!feature.isActive||feature.GetType().Name!=SsaoFeatureTypeName){continue;}
+                    feature.SetActive(false);
+                    EditorUtility.SetDirty(feature);EditorUtility.SetDirty(data);
+                    changed.Add((paths[r],i));
+                }
+            }
+            AssetDatabase.SaveAssets();
+            return ()=>RestoreSsao(changed);
+        }
+
+        /// <summary>覚えた SSAO を全部有効へ戻してから、戻せなかったものをまとめて投げる。</summary>
+        private static void RestoreSsao(List<(string path,int index)> changed){
+            var missing=new List<string>();
+            foreach((string path,int index) in changed){
+                var data=AssetDatabase.LoadAssetAtPath<ScriptableRendererData>(path);
+                ScriptableRendererFeature feature=data!=null&&index<data.rendererFeatures.Count?data.rendererFeatures[index]:null;
+                if(feature==null||feature.GetType().Name!=SsaoFeatureTypeName){missing.Add(path+" の "+index+" 番目");continue;}
+                feature.SetActive(true);
+                EditorUtility.SetDirty(feature);EditorUtility.SetDirty(data);
+            }
+            AssetDatabase.SaveAssets();
+            if(missing.Count>0){
+                string message="SSAO を有効へ戻せません（読めない feature: "+string.Join(", ",missing)+"）。";
+                Debug.LogError(LogPrefix+message);
+                throw new InvalidOperationException(message);
             }
         }
 
