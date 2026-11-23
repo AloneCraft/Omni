@@ -67,8 +67,8 @@ namespace Omni.Earth2.Editor{
         }
 
         private static void BuildRain(VfxGraphBuilder g){
-            object radius=g.Parameter(typeof(float),"Radius",30f,new Vector2(-900,0));
-            object height=g.Parameter(typeof(float),"Height",30f,new Vector2(-900,100));
+            object radius=g.Parameter(typeof(float),"Radius",(float)Earth2Precipitation.BoxRadiusMeters,new Vector2(-900,0));
+            object height=g.Parameter(typeof(float),"Height",(float)Earth2Precipitation.BoxHeightMeters,new Vector2(-900,100));
             object intensity=g.Parameter(typeof(float),"Intensity",1f,new Vector2(-900,200));
             object wind=g.Parameter(typeof(Vector3),"Wind",new Vector3(2f,0f,0f),new Vector2(-900,300));
             object fall=g.Parameter(typeof(float),"FallSpeed",9f,new Vector2(-900,400));
@@ -76,6 +76,9 @@ namespace Omni.Earth2.Editor{
             object size=g.Parameter(typeof(float),"DropSize",0.012f,new Vector2(-900,600));
             // 経過時間(秒)。C#(Earth2Precipitation)が毎フレーム書く(VFX の Custom HLSL から総時間を直接読む関数の名前を確証できないため)。
             object time=g.Parameter(typeof(float),"Time",0f,new Vector2(-900,700));
+            // カメラが動いた量(局所の m、箱の大きさで巻き戻した値)と、カメラの速さ(局所の m/s)。C#(Earth2Precipitation)が毎フレーム書く。
+            object offset=g.Parameter(typeof(Vector3),"Offset",Vector3.zero,new Vector2(-900,800));
+            object cameraVelocity=g.Parameter(typeof(Vector3),"CameraVelocity",Vector3.zero,new Vector2(-900,900));
 
             object spawner=g.Context("VFXBasicSpawner",new Vector2(0,0));
             object burst=g.Block(spawner,"VFXSpawnerBurst",("repeat","Single"),("spawnMode","Constant"));
@@ -107,6 +110,9 @@ namespace Omni.Earth2.Editor{
             g.Connect(wind,g.Slot(move,"_wind"));
             g.Connect(fall,g.Slot(move,"_fallSpeed"));
             g.Connect(time,g.Slot(move,"_time"));
+            g.Connect(offset,g.Slot(move,"_offset"));
+            g.Connect(cameraVelocity,g.Slot(move,"_cameraVelocity"));
+            g.Connect(streak,g.Slot(move,"_streakSeconds"));
 
             object output=g.Context("VFXPlanarPrimitiveOutput",new Vector2(0,1100));
             g.Set(output,"primitiveType","Quad");
@@ -128,6 +134,7 @@ namespace Omni.Earth2.Editor{
         public static string AuthorBeam(){
             Directory.CreateDirectory(Folder);
             AssetDatabase.Refresh();
+            puff=EnsurePuffTexture();
             VisualEffectAsset asset=VfxGraphAuthoring.Author(BeamPath,BuildBeam);
             RadialVfxBackend.CountPatchedShaders(asset,out int renderShaders,out int patchedShaders);
             if(renderShaders==0){throw new InvalidOperationException("ビームの表示用シェーダーが生成されませんでした: "+BeamPath);}
@@ -168,87 +175,157 @@ namespace Omni.Earth2.Editor{
     else
     {
         uint j = id - 2u;
-        uint k = j % 6u;
+        uint role = j % 4u;
+        float m = (float)(j / 4u);
+        float rows = 1499.0;
+        // 道筋(一直線)の上の位置 u(0〜1)。各役は道筋を隙間なく埋める。道筋の全長にわたって、ビームの先端が通ると同時にきのこ雲の断面が立ち上がる。
+        float u = (m + 0.5) / (rows + 1.0);
         float r0 = frac(sin((float)j * 12.9898 + seed * 78.233) * 43758.5453) * 2.0 - 1.0;
         float r1 = frac(sin((float)j * 39.3468 + seed * 11.135) * 24634.6345) * 2.0 - 1.0;
         float r2 = frac(sin((float)j * 73.1561 + seed * 51.713) * 31718.9317) * 2.0 - 1.0;
         float r3 = frac(sin((float)j * 5.7123 + seed * 93.989) * 12345.6789) * 2.0 - 1.0;
-        // 道筋の上に 6 つの爆発(音の 6 回と同じ時刻)。それぞれが、柱・傘・地面の煙・衝撃波を持つきのこ雲になる。
-        float tk = 0.08 + 0.17 * (float)k;
-        float cx = -halfLength + 2.0 * halfLength * tk;
         float life = 4.0;
-        float B = 0.06 * scale * (0.8 + 0.2 * frac(sin((float)k * 7.31 + seed * 3.17) * 9371.1));
-        float age = tn - tk;
+        float B = 0.1 * scale;
+        float cx = -halfLength + 2.0 * halfLength * u + r0 * halfLength / rows;
+        float ts = 0.02 + 0.92 * u;
+        float age = tn - ts;
         float a = max(age, 0.0);
         // 正規化した寿命 nu(0〜1)。全部の動きを nu の曲線で決める。
         // 参考: Niagara の講座「Stylized Nuke Explosion」(セクション 13)。頭・胴・煙・衝撃波を別の役にし、規模は最初に一気に立ち上がりその後ゆっくり、
-        // 頭は爆発のあともゆっくり上へ、煙は XY を広げて Z を抑える、衝撃波は上向きの輪が速く広がってゆっくり進み橙から透明へ消える。
+        // 頭は爆発のあともゆっくり上へ、煙は XY を広げて Z を抑える、衝撃波は速く広がってゆっくり進み橙から透明へ消える。
+        // 発生の原理はきのこ雲(柱・傘の渦・地面の煙・衝撃波)だが、発生の位置は一直線: 道筋に沿った断面が連なる。
         float nu = saturate(a / life);
         float quick = 1.0 - exp(-nu * 40.0);
         float slow = nu * nu * (3.0 - 2.0 * nu);
         float easeOut = 1.0 - (1.0 - nu) * (1.0 - nu);
-        float gy = -(cx * cx) / (2.0 * earthR);
-        float q = r3 * 0.5 + 0.5;
         float headScale = 0.7 * quick + 0.8 * slow;
-        float headRise = B * (1.2 + 2.6 * easeOut) * (0.4 + 0.6 * quick);
-        float hot = exp(-nu * 9.0);
+        float headRise = B * (1.4 + 3.0 * easeOut) * (0.4 + 0.6 * quick);
+        float hot = exp(-nu * 7.0);
         float fade = 1.0 - smoothstep(0.65, 1.0, nu);
         float visible = step(0.0, age) * step(age, life);
+        float side = (r0 < 0.0) ? -1.0 : 1.0;
         float3 fire = lerp(float3(1.0, 0.32, 0.05), float3(1.0, 0.92, 0.7), hot);
-        float3 position = float3(cx, gy, 0.0);
-        float diameter = B * 0.2;
-        float3 tint = fire * lerp(0.7, 5.0, hot);
-        float opacity = 0.05;
-        if (q < 0.18)
+        // 冷えた煙(暗い茶灰色)。雲は上に塗るので、熱い間は橙に光り(1 を超える明るさ)、冷えると昼の空より暗い煙の塊になる。
+        float3 smoke = float3(0.30, 0.25, 0.21);
+        float zz = 0.0;
+        float yy = 0.0;
+        float diameter = B * 0.3;
+        float3 tint = fire;
+        float opacity = 0.03;
+        float frameStep = r3 * 0.5 + 0.5;
+        if (role == 0u)
         {
-            // 柱: 地面から傘の下まで、細く立つ。上ほど少し細い。
+            // 柱: 地面から傘の下まで、道筋に沿って壁のように立つ。上ほど少し細い。
             float t = abs(r1);
-            float rad = B * 0.2 * (1.0 - 0.35 * t) * (0.5 + 0.5 * quick);
-            position = float3(cx + r0 * rad, gy + t * headRise, r2 * rad);
-            diameter = B * 0.2;
-            tint = lerp(fire, float3(0.6, 0.45, 0.35), t * 0.5) * lerp(0.6, 3.0, hot);
+            float rad = B * 0.3 * (1.0 - 0.35 * t) * (0.5 + 0.5 * quick);
+            yy = t * headRise;
+            zz = r2 * rad;
+            diameter = B * 0.45;
+            tint = lerp(smoke * 1.1, fire * lerp(2.0, 12.0, hot), saturate(hot * 1.6 + (1.0 - t) * 0.25));
+            opacity = 0.65;
         }
-        else if (q < 0.55)
+        else if (role == 1u)
         {
-            // 傘: 巻き込む輪(トーラス)。規模は headScale、爆発のあともゆっくり上へ。輝きは最初に強く、時間とともに引く。
-            float th = r0 * 3.14159265;
-            float ph = r2 * 3.14159265;
-            float R = B * 1.15 * headScale / 1.5 + B * 0.1;
+            // 傘: 道筋の両側に、巻き込む 2 本の渦(断面の輪)。規模は headScale、爆発のあともゆっくり上へ。輝きは最初に強く、時間とともに引く。
+            float R = B * 1.35 * headScale / 1.5 + B * 0.15;
             float minor = 0.5 * R;
-            float ring = R + minor * cos(ph);
-            position = float3(cx + ring * cos(th), gy + headRise + minor * 0.8 * sin(ph), ring * sin(th));
-            diameter = B * 0.28 * (0.5 + 0.5 * headScale);
-            tint = lerp(float3(1.0, 0.4, 0.08), float3(1.0, 0.85, 0.55), hot) * lerp(1.0, 4.5, hot);
-            opacity = 0.06;
+            float ph = r2 * 3.14159265;
+            zz = side * (R + minor * cos(ph) * 0.9);
+            yy = headRise + minor * 0.85 * sin(ph);
+            diameter = B * 0.55 * (0.5 + 0.5 * headScale);
+            // 傘の上側は日に照らされて明るく、下側(内側)は火の照り返しで橙。熱い間は全体が光る。
+            float lit = 0.5 + 0.5 * sin(ph);
+            tint = lerp(smoke * lerp(1.0, 1.8, lit), fire * lerp(2.0, 16.0, hot), saturate(hot * 1.8 + (1.0 - lit) * 0.2));
+            // 大規模な爆発の傘の一部は凝結して白い雲になる(規模 10 km 以上ほど多い)。
+            float cloudy = step(0.55, frameStep) * smoothstep(3.5, 4.3, log10(scale));
+            tint = lerp(tint, float3(0.92, 0.94, 1.0) * 1.1, cloudy * smoothstep(0.1, 0.5, nu));
+            opacity = 0.7;
         }
-        else if (q < 0.8)
+        else if (role == 2u)
         {
-            // 地面の煙: XY を速く広げてからゆっくり、高さは抑える。輝きは付けず白っぽく。
-            float ang = r0 * 3.14159265;
-            float spread = B * 2.4 * (0.85 * (1.0 - exp(-nu * 14.0)) + 0.15 * slow) * sqrt(abs(r1) + 0.05);
-            position = float3(cx + spread * cos(ang), gy + B * 0.12 * abs(r2) * (0.4 + 0.6 * easeOut), spread * sin(ang));
-            diameter = B * 0.45 * (0.4 + 0.6 * quick);
-            tint = lerp(float3(0.85, 0.5, 0.25), float3(0.72, 0.7, 0.68), easeOut) * 1.0;
-            opacity = 0.045;
+            // 地面の煙: 道筋の両側へ速く広がってからゆっくり、高さは抑える。輝きは付けず白っぽく。
+            float spread = B * 2.6 * (0.85 * (1.0 - exp(-nu * 14.0)) + 0.15 * slow) * sqrt(abs(r1) + 0.05);
+            zz = side * spread;
+            yy = B * 0.18 * abs(r2) * (0.4 + 0.6 * easeOut);
+            diameter = B * 0.7 * (0.4 + 0.6 * quick);
+            tint = lerp(float3(0.75, 0.5, 0.3), float3(0.55, 0.5, 0.45), easeOut);
+            opacity = 0.4;
         }
         else
         {
-            // 衝撃波: 地面に寝た輪。速く広がってゆっくり進み、橙から透明へ消える。
-            float phi = r2 * 3.14159265;
-            float R = B * 4.2 * (0.55 * (1.0 - exp(-nu * 22.0)) + 0.45 * easeOut);
-            position = float3(cx + R * cos(phi), gy + B * 0.03 + B * 0.1 * easeOut, R * sin(phi));
-            diameter = B * 0.14;
+            // 衝撃波: 道筋の両側へ、地面に寝た壁。速く広がってゆっくり進み、橙から透明へ消える。
+            float Rs = B * 5.0 * (0.55 * (1.0 - exp(-nu * 22.0)) + 0.45 * easeOut);
+            zz = side * Rs;
+            yy = B * 0.03 + B * 0.12 * easeOut * abs(r2);
+            diameter = B * 0.22;
             tint = lerp(float3(1.0, 0.6, 0.25), float3(0.9, 0.93, 1.0), nu) * 1.5;
-            opacity = 0.08 * (1.0 - smoothstep(0.0, 1.0, nu));
+            opacity = 0.15 * (1.0 - smoothstep(0.0, 1.0, nu));
         }
-        attributes.position = position;
+        float gy = -(cx * cx + zz * zz) / (2.0 * earthR);
+        attributes.position = float3(cx, gy + yy, zz);
         attributes.color = tint;
         attributes.alpha = visible * fade * opacity;
         attributes.size = max(diameter, 1.0) * visible;
         attributes.scaleY = 1.0;
+        // 雲の画像(4×4 のコマ): コマは時間とともに進み、粒ごとに位相をずらす。
+        attributes.texIndex = floor(fmod(frameStep * 16.0 + nu * 12.0, 16.0));
     }
 }
 ";
+
+        public const string PuffPath=Folder+"/Earth2Puff.png";
+        private static Texture2D puff;
+        private const int PuffCell=128,PuffGrid=4;
+
+        // 立体の値ノイズ(格子の値を滑らかに補間)。コマの違いは z で決める(隣のコマとは滑らかにつながる)。
+        private static float Hash3(int x,int y,int z){
+            unchecked{uint h=(uint)(x*374761393+y*668265263+z*2147483647);h=(h^(h>>13))*1274126177u;h^=h>>16;return (h&0xffffff)/16777215f;}
+        }
+        private static float Noise3(float x,float y,float z){
+            int ix=Mathf.FloorToInt(x),iy=Mathf.FloorToInt(y),iz=Mathf.FloorToInt(z);
+            float fx=x-ix,fy=y-iy,fz=z-iz;
+            fx=fx*fx*(3f-2f*fx);fy=fy*fy*(3f-2f*fy);fz=fz*fz*(3f-2f*fz);
+            float Lerp(float a,float b,float t)=>a+(b-a)*t;
+            float c00=Lerp(Hash3(ix,iy,iz),Hash3(ix+1,iy,iz),fx),c10=Lerp(Hash3(ix,iy+1,iz),Hash3(ix+1,iy+1,iz),fx);
+            float c01=Lerp(Hash3(ix,iy,iz+1),Hash3(ix+1,iy,iz+1),fx),c11=Lerp(Hash3(ix,iy+1,iz+1),Hash3(ix+1,iy+1,iz+1),fx);
+            return Lerp(Lerp(c00,c10,fy),Lerp(c01,c11,fy),fz);
+        }
+
+        /// <summary>
+        /// 雲の画像(4×4 = 16 コマ、1 コマ 128 画素)を作る。柔らかく丸い雲のかたまり(中心ほど濃く、縁へ向けて消える)に、細かい渦のノイズを足したもの。
+        /// 16 コマは立体のノイズを少しずつ切った絵で、コマを進めると雲がもくもくと動く。アルファだけを使う。
+        /// </summary>
+        public static Texture2D EnsurePuffTexture(){
+            int size=PuffCell*PuffGrid;
+            var pixels=new Color32[size*size];
+            for(int frame=0;frame<PuffGrid*PuffGrid;frame++){
+                int fx=frame%PuffGrid,fy=frame/PuffGrid;
+                for(int y=0;y<PuffCell;y++){
+                    for(int x=0;x<PuffCell;x++){
+                        float u=(x+0.5f)/PuffCell*2f-1f,v=(y+0.5f)/PuffCell*2f-1f;
+                        float r=Mathf.Sqrt(u*u+v*v);
+                        float falloff=1f-Mathf.SmoothStep(0.25f,1f,r);
+                        float z=frame*0.22f;
+                        float n=0f,amp=0.55f,freq=1.6f;
+                        for(int o=0;o<4;o++){n+=amp*Noise3(u*freq+7.3f*o,v*freq+3.1f*o,z+11f*o);amp*=0.5f;freq*=2.1f;}
+                        float alpha=Mathf.Clamp01(falloff*(0.7f+1.5f*n)-0.05f);
+                        alpha=Mathf.SmoothStep(0f,1f,alpha);
+                        byte a=(byte)Mathf.RoundToInt(alpha*255f);
+                        pixels[(fy*PuffCell+y)*size+fx*PuffCell+x]=new Color32(255,255,255,a);
+                    }
+                }
+            }
+            var image=new Texture2D(size,size,TextureFormat.RGBA32,false,true);
+            image.SetPixels32(pixels);image.Apply();
+            File.WriteAllBytes(PuffPath,image.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(image);
+            AssetDatabase.ImportAsset(PuffPath,ImportAssetOptions.ForceUpdate);
+            var importer=(TextureImporter)AssetImporter.GetAtPath(PuffPath);
+            importer.sRGBTexture=false;importer.mipmapEnabled=false;importer.alphaSource=TextureImporterAlphaSource.FromInput;importer.alphaIsTransparency=false;
+            importer.wrapMode=TextureWrapMode.Clamp;importer.filterMode=FilterMode.Bilinear;importer.textureCompression=TextureImporterCompression.Uncompressed;
+            importer.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(PuffPath);
+        }
 
         private static void BuildBeam(VfxGraphBuilder g){
             object time=g.Parameter(typeof(float),"Time",0f,new Vector2(-900,0));
@@ -278,12 +355,16 @@ namespace Omni.Earth2.Editor{
 
             // 火球は丸く(八角形)、ビームは細長い四角形。向きは速度の向き(ビームは線に沿い、火球は上向き)。
             object output=g.Context("VFXPlanarPrimitiveOutput",new Vector2(0,1100));
-            g.Set(output,"primitiveType","Octagon");
-            g.Set(output,"blendMode","Additive");
+            g.Set(output,"primitiveType","Quad");
+            // 雲は上に塗る(アルファ合成。並べ替えは自動で奥から)。加算だと、明るい昼の空や地面の上で色を足すだけになり、近くの小さい規模の雲が背景に溶けて見えなかった(2026-11-23)。
+            g.Set(output,"blendMode","Alpha");
             g.Set(output,"castShadows",false);
             g.Set(output,"sortingPriority",30);
             g.Set(output,"zTestMode","Default");
-            g.Set(output,"useBaseColorMap","None");
+            g.Set(output,"useBaseColorMap","Alpha");
+            g.Set(output,"uvMode","Flipbook");
+            g.SetValue(g.Slot(output,"mainTexture"),puff);
+            g.SetValue(g.Slot(output,"flipBookSize"),g.FlipBook(PuffGrid,PuffGrid));
             g.Link(update,output);
             g.Block(output,"Orient",("mode","AlongVelocity"));
         }
@@ -425,8 +506,10 @@ namespace Omni.Earth2.Editor{
 
         // 更新の段: 粒子の番号と経過時間(露出パラメーター Time)で、周期的に落とす位置を毎フレーム求める。
         private const string RainUpdateCode=
-"void RainMove(inout VFXAttributes attributes, in float radius, in float height, in float3 wind, in float fallSpeed, in float time)\n" +
+"void RainMove(inout VFXAttributes attributes, in float radius, in float height, in float3 wind, in float fallSpeed, in float time, in float3 offset, in float3 cameraVelocity, in float streakSeconds)\n" +
 "{\n" +
+"    // 雨粒は地面に固定: 箱はカメラと一緒に動くので、カメラが動いた分 offset(局所の m。C# が箱の大きさで巻き戻す)だけ逆にずらし、箱の中へ巻き戻す。\n" +
+"    // 筋の向きと長さは、カメラから見た速さ(落ちる速さ + 風 - カメラの速さ)で決める。飛んでいると雨が前から流れてくる。\n" +
 "    uint id = attributes.particleId;\n" +
 "    uint h = id * 747796405u + 2891336453u;\n" +
 "    h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u; h = (h >> 22u) ^ h;\n" +
@@ -435,12 +518,22 @@ namespace Omni.Earth2.Editor{
 "    float r0 = (float)(h & 0xffffu) / 65535.0;\n" +
 "    float r1 = (float)(g & 0xffffu) / 65535.0;\n" +
 "    float r2 = (float)(k & 0xffffu) / 65535.0;\n" +
-"    float angle = 6.2831853 * r0;\n" +
-"    float distance = radius * sqrt(r1);\n" +
 "    float period = height / max(fallSpeed, 0.1);\n" +
 "    float phase = frac(time / period + r2);\n" +
 "    float3 drift = wind * (phase - 0.5) * period;\n" +
-"    attributes.position = float3(cos(angle) * distance + drift.x, height * (0.5 - phase), sin(angle) * distance + drift.z);\n" +
+"    float span = 2.0 * radius;\n" +
+"    float px = (r0 * 2.0 - 1.0) * radius + drift.x - offset.x;\n" +
+"    float pz = (r1 * 2.0 - 1.0) * radius + drift.z - offset.z;\n" +
+"    float py = height * (0.5 - phase) - offset.y;\n" +
+"    px = (frac((px + radius) / span) - 0.5) * span;\n" +
+"    pz = (frac((pz + radius) / span) - 0.5) * span;\n" +
+"    py = (frac(py / height + 0.5) - 0.5) * height;\n" +
+"    attributes.position = float3(px, py, pz);\n" +
+"    float3 relative = float3(wind.x, -fallSpeed, wind.z) - cameraVelocity;\n" +
+"    float speed = max(length(relative), 1e-3);\n" +
+"    attributes.velocity = relative;\n" +
+"    float drop = max(attributes.size, 1e-4);\n" +
+"    attributes.scaleY = clamp(min(speed * streakSeconds, 1.5) / drop, 1.0, 4000.0);\n" +
 "}\n";
     }
 }

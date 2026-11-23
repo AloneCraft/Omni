@@ -35,6 +35,15 @@ namespace Omni.Earth2{
         private bool lastValid;
         private float speed;
         private System.Random random=new System.Random(20261123);
+        // 各発の、撃った時のカメラから道筋までの距離(m)。脚本の点から決まるので、最初に 1 回だけ求める。
+        private static double[] shotDistancesCache;
+        private double[] shotDistances{get{
+            if(shotDistancesCache==null){
+                shotDistancesCache=new double[Earth2Cinematic.Shots.Length];
+                for(int i=0;i<shotDistancesCache.Length;i++){shotDistancesCache[i]=Earth2Cinematic.ShotDistance(i);}
+            }
+            return shotDistancesCache;
+        }}
 
         /// <summary>鳴らした一回きりの音の数(確かめの記録用)。</summary>
         public int EventsPlayed{get;private set;}
@@ -49,6 +58,17 @@ namespace Omni.Earth2{
             var source=child.AddComponent<AudioSource>();
             source.playOnAwake=false;source.loop=loop;source.spatialBlend=0f;source.clip=clip;source.volume=0f;
             return source;
+        }
+
+        private void OnEnable(){Earth2Lightning.Struck+=this.OnStruck;}
+        private void OnDisable(){Earth2Lightning.Struck-=this.OnStruck;}
+
+        // 稲妻が落ちた: 雷鳴は距離 ÷ 音速(縮めた値)だけ遅れて届く。近い稲妻には鋭い破裂音も付ける。
+        private void OnStruck(double distance){
+            if(!Application.isPlaying||this.rain==null){return;}
+            float volume=Mathf.Lerp(1f,0.45f,Mathf.Clamp01((float)((distance-1000.0)/9000.0)));
+            this.Schedule((float)(distance/SoundSpeedForDelay),this.rainThunder,this.master*volume,0.92f+0.16f*(float)this.random.NextDouble(),ThunderStartSeconds,9f);
+            if(distance<3000.0){this.Schedule(0f,Pick(this.explosions),this.master*0.5f,0.55f,0f,1.2f);}
         }
 
         private void Start(){
@@ -89,10 +109,16 @@ namespace Omni.Earth2{
             this.lastLat=lat;this.lastLon=lon;this.lastHeight=height;this.lastValid=true;
         }
 
+        /// <summary>カメラの所の空気の濃さ(0〜1)。宇宙(30 km より上)では 0 で、風・雨・爆発・雷のどれも聞こえない。</summary>
+        private float Air(){
+            double altitude=this.orbit!=null?this.orbit.AltitudeMeters:0;
+            return 1f-Mathf.SmoothStep(0f,1f,Mathf.Clamp01((float)((Math.Log10(Math.Max(altitude,10.0))-Math.Log10(500.0))/(Math.Log10(30000.0)-Math.Log10(500.0)))));
+        }
+
         private void UpdateBeds(){
             double altitude=this.orbit!=null?this.orbit.AltitudeMeters:0;
             // 大気の音(風・雨)は、高さが低いほど(空気が濃い所だけ)。30 km で消える。
-            float air=1f-Mathf.SmoothStep(0f,1f,Mathf.Clamp01((float)((Math.Log10(Math.Max(altitude,10.0))-Math.Log10(500.0))/(Math.Log10(30000.0)-Math.Log10(500.0)))));
+            float air=this.Air();
             float rainLevel=this.precipitation!=null?this.precipitation.Intensity:0f;
             float stormWind=this.precipitation!=null?Mathf.Clamp01(this.precipitation.Wind.magnitude/10f)*rainLevel:0f;
             // 雨(雷を含まない区間を繰り返す)
@@ -110,7 +136,7 @@ namespace Omni.Earth2{
             // 飛行音(エンジン): 宇宙でも鳴る(船内の音)。速さの対数で音程を上げ、静かに保つ。
             if(this.engine.clip!=null){
                 float speedLog=Mathf.Clamp01((float)(Math.Log10(Math.Max(this.speed,1f))/4.0));
-                this.engine.volume=this.master*0.22f;
+                this.engine.volume=this.master*0.22f*air;
                 this.engine.pitch=0.7f+0.5f*speedLog;
             }
         }
@@ -123,27 +149,26 @@ namespace Omni.Earth2{
             if(this.lastCinematicTime<0){this.lastCinematicTime=now-1e-4;}
             double from=this.lastCinematicTime;
             this.lastCinematicTime=now;
-            // 稲妻: 雷鳴は距離 ÷ 音速(縮めた値)だけ遅れて届く。近い稲妻には、鋭い破裂音も付ける。
-            foreach(double[] strike in Earth2Cinematic.Strikes){
-                if(strike[0]<=from||strike[0]>now){continue;}
-                double distance=strike[1];
-                float volume=Mathf.Lerp(1f,0.45f,Mathf.Clamp01((float)((distance-1000.0)/9000.0)));
-                this.Schedule((float)(distance/SoundSpeedForDelay),this.rainThunder,this.master*volume,0.92f+0.16f*(float)this.random.NextDouble(),ThunderStartSeconds,9f);
-                if(distance<3000.0){this.Schedule(0f,Pick(this.explosions),this.master*0.5f,0.55f,0f,1.2f);}
-            }
             // ビーム(規模ごと): 発射 → 爆発の連なり(道筋を走る間)→ 規模が大きければ電磁パルス。大きいほど低く、長く、ゆっくり。
             for(int i=0;i<Earth2Cinematic.Shots.Length;i++){
                 double t0=Earth2Cinematic.Shots[i][0],scale=Earth2Cinematic.Shots[i][1];
                 double sweep=Earth2GiantBeam.TimeScale(scale);
                 float l=(float)Math.Log10(scale/1000.0);
-                float pitch=1.25f-0.2f*l;
-                if(t0>from&&t0<=now){this.Schedule(0f,Pick(this.lasers),this.master*(0.55f+0.08f*l),Mathf.Clamp(1.15f-0.12f*l,0.6f,1.3f),0f,Mathf.Max(2f,(float)sweep));}
-                for(int k=0;k<6;k++){
-                    double t=t0+sweep*(0.08+0.17*k);
+                // 規模が大きいほど音は低く(音程 1.1 → 0.26)、長く、重くなる。音は道筋までの距離に応じて遅れて届く(距離 ÷ 1,500 m/s、最大 5 秒)。
+                float pitch=1.1f*Mathf.Pow(0.62f,l);
+                float travel=Mathf.Min(5f,(float)(this.shotDistances[i]/1500.0));
+                if(t0>from&&t0<=now){this.Schedule(travel*0.3f,Pick(this.lasers),this.master*(0.55f+0.08f*l),Mathf.Clamp(1.15f-0.12f*l,0.6f,1.3f),0f,Mathf.Max(2f,(float)sweep));}
+                // 道筋を薙ぎ払う間、一直線に爆発が起きる: 12 回の破裂を道筋に沿って等間隔に並べる。
+                const int Bursts=12;
+                for(int k=0;k<Bursts;k++){
+                    double t=t0+sweep*(0.04+0.9*k/(Bursts-1.0));
                     if(t<=from||t>now){continue;}
-                    AudioClip clip=scale>=1.0e5?Pick(this.lowExplosions):Pick(this.explosions);
-                    this.Schedule(0f,clip,this.master*(0.5f+0.1f*l),pitch*(0.95f+0.1f*(float)this.random.NextDouble()),0f,Mathf.Max(1.5f,(float)sweep*0.8f));
+                    AudioClip clip=scale>=1.0e4?Pick(this.lowExplosions):Pick(this.explosions);
+                    this.Schedule(travel,clip,this.master*Mathf.Clamp01(0.45f+0.1f*l),pitch*(0.92f+0.16f*(float)this.random.NextDouble()),0f,Mathf.Max(1.5f,(float)sweep*0.5f));
                 }
+                // 衝撃波が届く重い一発(規模が大きいほど低く長い)。
+                double tb=t0+sweep*0.6;
+                if(tb>from&&tb<=now){this.Schedule(travel*1.6f,Pick(this.lowExplosions),this.master*0.9f,pitch*0.7f,0f,Mathf.Max(2.5f,(float)sweep*0.8f));}
                 if(scale>=1.0e5){
                     double te=t0+sweep*1.0;
                     if(te>from&&te<=now){
@@ -175,7 +200,9 @@ namespace Omni.Earth2{
                 for(int i=0;i<PoolSize;i++){if(!this.pool[i].isPlaying){free=i;break;}}
                 if(free<0){continue;}
                 AudioSource source=this.pool[free];
-                source.clip=e.Clip;source.volume=e.Volume;source.pitch=e.Pitch;
+                float air=this.Air();
+                if(air<=0.001f){continue;}
+                source.clip=e.Clip;source.volume=e.Volume*air;source.pitch=e.Pitch;
                 source.time=Mathf.Clamp(e.Offset,0f,Mathf.Max(e.Clip.length-0.05f,0f));
                 source.Play();
                 this.poolStopAt[free]=now+e.Length;

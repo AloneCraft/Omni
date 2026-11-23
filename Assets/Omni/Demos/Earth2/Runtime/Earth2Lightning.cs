@@ -75,6 +75,9 @@ namespace Omni.Earth2{
             this.effect.SetFloat(FlashId,this.flash);
         }
 
+        /// <summary>稲妻が落ちた時に知らせる(水平の距離 m)。雷鳴(Earth2Audio)が、音の速さの遅れで鳴らす。</summary>
+        public static event System.Action<double> Struck;
+
         /// <summary>稲妻を 1 つ落とす。distance はカメラからの水平の距離(m)、bearing は北からの方位(度)。</summary>
         public void Strike(int seed,double distanceMeters,double bearingDegrees){
             if(this.effect==null||this.orbit==null){return;}
@@ -90,6 +93,7 @@ namespace Omni.Earth2{
             this.effect.SetFloat(SeedId,(seed&0xffff)*0.0137f+1f);
             this.strikeTime=this.elapsed;
             this.strikeDistance=distanceMeters;
+            Struck?.Invoke(distanceMeters);
         }
 
         // 閃光の強さ: 0.0 秒で立ち上がり、0.12 秒で 2 回目の強いパルス、その後に指数で減衰。

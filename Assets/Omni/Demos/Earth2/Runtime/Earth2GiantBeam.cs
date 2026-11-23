@@ -63,8 +63,8 @@ namespace Omni.Earth2{
             Shader.SetGlobalVectorArray(BlastAId,BlastA);Shader.SetGlobalVectorArray(BlastBId,BlastB);
         }
 
-        /// <summary>撃ってからの秒数 secondsSinceFire で描く。lat・lon・heading は、道筋の中心の地面の緯度・経度と、前(+Z)の向き(北から時計回りの度)。</summary>
-        public void Show(double secondsSinceFire,double lat,double lon,double heading){
+        /// <summary>撃ってからの秒数 secondsSinceFire で描く。lat・lon・heading は、道筋の中心の地面の緯度・経度と、前(+Z)の向き(北から時計回りの度)。groundMeters はその地点の地面の海面からの高さ(m)。</summary>
+        public void Show(double secondsSinceFire,double lat,double lon,double heading,double groundMeters=0.0){
             if(this.effect==null){return;}
             // 地形の跡は、撃った後はずっと残る(効果の表示が終わっても)。撃つ前は無し。
             this.SetTerrain(secondsSinceFire,lat,lon,heading);
@@ -74,7 +74,7 @@ namespace Omni.Earth2{
             if(this.logical==null){this.logical=this.GetComponent<L.Transform>();}
             if(this.logical==null){return;}
             EarthOrbitCamera.ViewVectors(lat,lon,heading,0,out EarthOrbitCamera.Vector3d outward,out EarthOrbitCamera.Vector3d forward,out _);
-            double radius=Omni.Earth.EarthDefinition.RadiusMeters;
+            double radius=Omni.Earth.EarthDefinition.RadiusMeters+groundMeters;
             if(!L.Scalar.TryFromDouble(outward.X*radius,out L.Scalar px)||!L.Scalar.TryFromDouble(outward.Y*radius,out L.Scalar py)||!L.Scalar.TryFromDouble(outward.Z*radius,out L.Scalar pz)){return;}
             this.logical.LocalPosition=new L.Vector3(in px,in py,in pz);
             var rotation=Quaternion.LookRotation(new Vector3((float)forward.X,(float)forward.Y,(float)forward.Z),new Vector3((float)outward.X,(float)outward.Y,(float)outward.Z));

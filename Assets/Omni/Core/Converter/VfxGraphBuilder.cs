@@ -189,6 +189,15 @@ namespace Omni.Converter
             return value;
         }
 
+        /// <summary>フリップブックのコマ数（UnityEditor.VFX.FlipBook。Vector2 は受け付けません）の値です。<see cref="SetValue"/> で flipBookSize の slot へ入れます。</summary>
+        public object FlipBook(int columns, int rows)
+        {
+            object value = Activator.CreateInstance(VfxGraphReflection.FindType("UnityEditor.VFX.FlipBook"));
+            VfxGraphReflection.SetFieldValue(value, "x", columns);
+            VfxGraphReflection.SetFieldValue(value, "y", rows);
+            return value;
+        }
+
         private object AddToGraph(string typeName, Vector2 position)
         {
             object model = VfxGraphReflection.Create(typeName);

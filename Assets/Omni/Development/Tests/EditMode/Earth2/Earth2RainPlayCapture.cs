@@ -24,7 +24,7 @@ namespace Omni.Earth2.Tests{
         [Timeout(300000)]
         public IEnumerator CaptureRain(){
             if(!File.Exists(RequestPath)){Assert.Ignore("頼む印("+RequestPath+")が無いので撮らない。");}
-            var preset=Earth2WeatherPreset.Rain;double[] pose={36.0,139.6,0.03,0,-3};int frames=90;double[] strike=null;double cinematicTime=-1;int shotView=-1;string outName="rain";
+            var preset=Earth2WeatherPreset.Rain;double[] pose={36.0,139.6,0.03,0,-3};int frames=90;double[] strike=null;double cinematicTime=-1;int shotView=-1;double[] sideView=null;string outName="rain";
             foreach(string line in File.ReadAllLines(RequestPath)){
                 string[] pair=line.Split('=');
                 if(pair.Length!=2){continue;}
@@ -38,6 +38,7 @@ namespace Omni.Earth2.Tests{
                 else if(key=="cinematic"){cinematicTime=double.Parse(value,CultureInfo.InvariantCulture);}
                 else if(key=="out"){outName=value;}
                 else if(key=="shot"){shotView=int.Parse(value,CultureInfo.InvariantCulture);}
+                else if(key=="side"){string[] v=value.Split(',');sideView=new double[3];for(int i=0;i<3;i++){sideView[i]=double.Parse(v[i],CultureInfo.InvariantCulture);}}
                 else if(key=="pose"){
                     string[] v=value.Split(',');pose=new double[5];
                     for(int i=0;i<5;i++){pose[i]=double.Parse(v[i],CultureInfo.InvariantCulture);}
@@ -69,7 +70,14 @@ namespace Omni.Earth2.Tests{
                 // shot=i: i 発目の爆発の跡を、規模の 1.4 倍の高さから真下に見る(撃った後の地形の変化を見るため)。
                 if(shotView>=0){
                     double[] anchor=Earth2Cinematic.ShotAnchor(shotView);
-                    orbit.SetPose(anchor[0],anchor[1],Earth2Cinematic.Shots[shotView][1]*1.4,anchor[2],-89.0);
+                    if(sideView!=null){
+                        // side=距離(規模の倍),高さ(規模の倍),俯角: 爆発の道筋を、正面(撃った時の向き)から、指定の距離・高さで見る。
+                        double scale=Earth2Cinematic.Shots[shotView][1],back=sideView[0]*scale,heading=anchor[2]*Math.PI/180.0;
+                        double lat=anchor[0]-Math.Cos(heading)*back/111320.0,lon=anchor[1]-Math.Sin(heading)*back/(111320.0*Math.Max(Math.Cos(anchor[0]*Math.PI/180.0),0.05));
+                        orbit.SetPose(lat,lon,sideView[1]*scale,anchor[2],sideView[2]);
+                    }else{
+                        orbit.SetPose(anchor[0],anchor[1],Earth2Cinematic.Shots[shotView][1]*1.4,anchor[2],-89.0);
+                    }
                 }
             }
             var lightning=UnityEngine.Object.FindAnyObjectByType<Earth2Lightning>();

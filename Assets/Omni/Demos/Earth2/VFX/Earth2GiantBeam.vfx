@@ -34,18 +34,18 @@ MonoBehaviour:
   m_UIIgnoredErrors: []
   m_Parent: {fileID: 0}
   m_Children:
-  - {fileID: 114350483966675113}
-  - {fileID: 114350483966675115}
-  - {fileID: 114350483966675117}
-  - {fileID: 114350483966675119}
-  - {fileID: 114350483966675121}
-  - {fileID: 114350483966675127}
-  - {fileID: 114350483966675142}
-  - {fileID: 114350483966675150}
+  - {fileID: 114350483966675440}
+  - {fileID: 114350483966675442}
+  - {fileID: 114350483966675444}
+  - {fileID: 114350483966675446}
+  - {fileID: 114350483966675448}
+  - {fileID: 114350483966675454}
+  - {fileID: 114350483966675469}
+  - {fileID: 114350483966675477}
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 1
   m_UISuperCollapsed: 0
-  m_UIInfos: {fileID: 114350483966675112}
+  m_UIInfos: {fileID: 114350483966675439}
   m_CustomAttributes: []
   m_ParameterInfo:
   - name: Time
@@ -112,7 +112,7 @@ MonoBehaviour:
   m_ResourceVersion: 0
   m_SubgraphDependencies: []
   m_CategoryPath: 
---- !u!114 &114350483966675112
+--- !u!114 &114350483966675439
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -133,7 +133,7 @@ MonoBehaviour:
     y: 0
     width: 0
     height: 0
---- !u!114 &114350483966675113
+--- !u!114 &114350483966675440
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -153,7 +153,7 @@ MonoBehaviour:
   m_UISuperCollapsed: 0
   m_InputSlots: []
   m_OutputSlots:
-  - {fileID: 114350483966675114}
+  - {fileID: 114350483966675441}
   m_ExposedName: Time
   m_Exposed: 1
   m_Order: 0
@@ -173,13 +173,13 @@ MonoBehaviour:
   m_Nodes:
   - m_Id: 0
     linkedSlots:
-    - outputSlot: {fileID: 114350483966675114}
-      inputSlot: {fileID: 114350483966675145}
+    - outputSlot: {fileID: 114350483966675441}
+      inputSlot: {fileID: 114350483966675472}
     position: {x: -900, y: 0}
     expandedSlots: []
     expanded: 1
     supecollapsed: 0
---- !u!114 &114350483966675114
+--- !u!114 &114350483966675441
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -197,9 +197,9 @@ MonoBehaviour:
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 1
   m_UISuperCollapsed: 0
-  m_MasterSlot: {fileID: 114350483966675114}
+  m_MasterSlot: {fileID: 114350483966675441}
   m_MasterData:
-    m_Owner: {fileID: 114350483966675113}
+    m_Owner: {fileID: 114350483966675440}
     m_Value:
       m_Type:
         m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
@@ -211,8 +211,8 @@ MonoBehaviour:
       m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
   m_Direction: 1
   m_LinkedSlots:
-  - {fileID: 114350483966675145}
---- !u!114 &114350483966675115
+  - {fileID: 114350483966675472}
+--- !u!114 &114350483966675442
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -232,7 +232,7 @@ MonoBehaviour:
   m_UISuperCollapsed: 0
   m_InputSlots: []
   m_OutputSlots:
-  - {fileID: 114350483966675116}
+  - {fileID: 114350483966675443}
   m_ExposedName: Scale
   m_Exposed: 1
   m_Order: 0
@@ -252,13 +252,13 @@ MonoBehaviour:
   m_Nodes:
   - m_Id: 0
     linkedSlots:
-    - outputSlot: {fileID: 114350483966675116}
-      inputSlot: {fileID: 114350483966675146}
+    - outputSlot: {fileID: 114350483966675443}
+      inputSlot: {fileID: 114350483966675473}
     position: {x: -900, y: 100}
     expandedSlots: []
     expanded: 1
     supecollapsed: 0
---- !u!114 &114350483966675116
+--- !u!114 &114350483966675443
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -276,9 +276,9 @@ MonoBehaviour:
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 1
   m_UISuperCollapsed: 0
-  m_MasterSlot: {fileID: 114350483966675116}
+  m_MasterSlot: {fileID: 114350483966675443}
   m_MasterData:
-    m_Owner: {fileID: 114350483966675115}
+    m_Owner: {fileID: 114350483966675442}
     m_Value:
       m_Type:
         m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
@@ -290,8 +290,8 @@ MonoBehaviour:
       m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
   m_Direction: 1
   m_LinkedSlots:
-  - {fileID: 114350483966675146}
---- !u!114 &114350483966675117
+  - {fileID: 114350483966675473}
+--- !u!114 &114350483966675444
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -311,7 +311,7 @@ MonoBehaviour:
   m_UISuperCollapsed: 0
   m_InputSlots: []
   m_OutputSlots:
-  - {fileID: 114350483966675118}
+  - {fileID: 114350483966675445}
   m_ExposedName: TimeScale
   m_Exposed: 1
   m_Order: 0
@@ -331,13 +331,13 @@ MonoBehaviour:
   m_Nodes:
   - m_Id: 0
     linkedSlots:
-    - outputSlot: {fileID: 114350483966675118}
-      inputSlot: {fileID: 114350483966675147}
+    - outputSlot: {fileID: 114350483966675445}
+      inputSlot: {fileID: 114350483966675474}
     position: {x: -900, y: 200}
     expandedSlots: []
     expanded: 1
     supecollapsed: 0
---- !u!114 &114350483966675118
+--- !u!114 &114350483966675445
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -355,9 +355,9 @@ MonoBehaviour:
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 1
   m_UISuperCollapsed: 0
-  m_MasterSlot: {fileID: 114350483966675118}
+  m_MasterSlot: {fileID: 114350483966675445}
   m_MasterData:
-    m_Owner: {fileID: 114350483966675117}
+    m_Owner: {fileID: 114350483966675444}
     m_Value:
       m_Type:
         m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
@@ -369,8 +369,8 @@ MonoBehaviour:
       m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
   m_Direction: 1
   m_LinkedSlots:
-  - {fileID: 114350483966675147}
---- !u!114 &114350483966675119
+  - {fileID: 114350483966675474}
+--- !u!114 &114350483966675446
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -390,7 +390,7 @@ MonoBehaviour:
   m_UISuperCollapsed: 0
   m_InputSlots: []
   m_OutputSlots:
-  - {fileID: 114350483966675120}
+  - {fileID: 114350483966675447}
   m_ExposedName: Seed
   m_Exposed: 1
   m_Order: 0
@@ -410,13 +410,13 @@ MonoBehaviour:
   m_Nodes:
   - m_Id: 0
     linkedSlots:
-    - outputSlot: {fileID: 114350483966675120}
-      inputSlot: {fileID: 114350483966675148}
+    - outputSlot: {fileID: 114350483966675447}
+      inputSlot: {fileID: 114350483966675475}
     position: {x: -900, y: 300}
     expandedSlots: []
     expanded: 1
     supecollapsed: 0
---- !u!114 &114350483966675120
+--- !u!114 &114350483966675447
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -434,9 +434,9 @@ MonoBehaviour:
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 1
   m_UISuperCollapsed: 0
-  m_MasterSlot: {fileID: 114350483966675120}
+  m_MasterSlot: {fileID: 114350483966675447}
   m_MasterData:
-    m_Owner: {fileID: 114350483966675119}
+    m_Owner: {fileID: 114350483966675446}
     m_Value:
       m_Type:
         m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
@@ -448,8 +448,8 @@ MonoBehaviour:
       m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
   m_Direction: 1
   m_LinkedSlots:
-  - {fileID: 114350483966675148}
---- !u!114 &114350483966675121
+  - {fileID: 114350483966675475}
+--- !u!114 &114350483966675448
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -464,26 +464,26 @@ MonoBehaviour:
   m_UIIgnoredErrors: []
   m_Parent: {fileID: 114350483966674976}
   m_Children:
-  - {fileID: 114350483966675123}
+  - {fileID: 114350483966675450}
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 0
   m_UISuperCollapsed: 0
   m_InputSlots: []
   m_OutputSlots: []
   m_Label: 
-  m_Data: {fileID: 114350483966675122}
+  m_Data: {fileID: 114350483966675449}
   m_InputFlowSlot:
   - link: []
   - link: []
   m_OutputFlowSlot:
   - link:
-    - context: {fileID: 114350483966675127}
+    - context: {fileID: 114350483966675454}
       slotIndex: 0
   loopDuration: 0
   loopCount: 0
   delayBeforeLoop: 0
   delayAfterLoop: 0
---- !u!114 &114350483966675122
+--- !u!114 &114350483966675449
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -503,8 +503,8 @@ MonoBehaviour:
   m_UISuperCollapsed: 0
   title: 
   m_Owners:
-  - {fileID: 114350483966675121}
---- !u!114 &114350483966675123
+  - {fileID: 114350483966675448}
+--- !u!114 &114350483966675450
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -517,21 +517,21 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Unity.VisualEffectGraph.Editor::UnityEditor.VFX.VFXSpawnerBurst
   m_UIIgnoredErrors: []
-  m_Parent: {fileID: 114350483966675121}
+  m_Parent: {fileID: 114350483966675448}
   m_Children: []
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 0
   m_UISuperCollapsed: 0
   m_InputSlots:
-  - {fileID: 114350483966675124}
-  - {fileID: 114350483966675125}
+  - {fileID: 114350483966675451}
+  - {fileID: 114350483966675452}
   m_OutputSlots: []
   m_Disabled: 0
-  m_ActivationSlot: {fileID: 114350483966675126}
+  m_ActivationSlot: {fileID: 114350483966675453}
   repeat: 0
   spawnMode: 0
   delayMode: 0
---- !u!114 &114350483966675124
+--- !u!114 &114350483966675451
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -549,9 +549,9 @@ MonoBehaviour:
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 1
   m_UISuperCollapsed: 0
-  m_MasterSlot: {fileID: 114350483966675124}
+  m_MasterSlot: {fileID: 114350483966675451}
   m_MasterData:
-    m_Owner: {fileID: 114350483966675123}
+    m_Owner: {fileID: 114350483966675450}
     m_Value:
       m_Type:
         m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
@@ -563,7 +563,7 @@ MonoBehaviour:
       m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
   m_Direction: 0
   m_LinkedSlots: []
---- !u!114 &114350483966675125
+--- !u!114 &114350483966675452
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -581,9 +581,9 @@ MonoBehaviour:
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 1
   m_UISuperCollapsed: 0
-  m_MasterSlot: {fileID: 114350483966675125}
+  m_MasterSlot: {fileID: 114350483966675452}
   m_MasterData:
-    m_Owner: {fileID: 114350483966675123}
+    m_Owner: {fileID: 114350483966675450}
     m_Value:
       m_Type:
         m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
@@ -595,7 +595,7 @@ MonoBehaviour:
       m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
   m_Direction: 0
   m_LinkedSlots: []
---- !u!114 &114350483966675126
+--- !u!114 &114350483966675453
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -613,9 +613,9 @@ MonoBehaviour:
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 1
   m_UISuperCollapsed: 0
-  m_MasterSlot: {fileID: 114350483966675126}
+  m_MasterSlot: {fileID: 114350483966675453}
   m_MasterData:
-    m_Owner: {fileID: 114350483966675123}
+    m_Owner: {fileID: 114350483966675450}
     m_Value:
       m_Type:
         m_SerializableType: System.Boolean, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
@@ -627,7 +627,7 @@ MonoBehaviour:
       m_SerializableType: System.Boolean, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
   m_Direction: 0
   m_LinkedSlots: []
---- !u!114 &114350483966675127
+--- !u!114 &114350483966675454
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -646,19 +646,19 @@ MonoBehaviour:
   m_UICollapsed: 0
   m_UISuperCollapsed: 0
   m_InputSlots:
-  - {fileID: 114350483966675128}
+  - {fileID: 114350483966675455}
   m_OutputSlots: []
   m_Label: 
-  m_Data: {fileID: 114350483966675141}
+  m_Data: {fileID: 114350483966675468}
   m_InputFlowSlot:
   - link:
-    - context: {fileID: 114350483966675121}
+    - context: {fileID: 114350483966675448}
       slotIndex: 0
   m_OutputFlowSlot:
   - link:
-    - context: {fileID: 114350483966675142}
+    - context: {fileID: 114350483966675469}
       slotIndex: 0
---- !u!114 &114350483966675128
+--- !u!114 &114350483966675455
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -673,14 +673,14 @@ MonoBehaviour:
   m_UIIgnoredErrors: []
   m_Parent: {fileID: 0}
   m_Children:
-  - {fileID: 114350483966675129}
-  - {fileID: 114350483966675133}
+  - {fileID: 114350483966675456}
+  - {fileID: 114350483966675460}
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 1
   m_UISuperCollapsed: 0
-  m_MasterSlot: {fileID: 114350483966675128}
+  m_MasterSlot: {fileID: 114350483966675455}
   m_MasterData:
-    m_Owner: {fileID: 114350483966675127}
+    m_Owner: {fileID: 114350483966675454}
     m_Value:
       m_Type:
         m_SerializableType: UnityEditor.VFX.AABox, Unity.VisualEffectGraph.Editor, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null
@@ -692,7 +692,7 @@ MonoBehaviour:
       m_SerializableType: UnityEditor.VFX.AABox, Unity.VisualEffectGraph.Editor, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null
   m_Direction: 0
   m_LinkedSlots: []
---- !u!114 &114350483966675129
+--- !u!114 &114350483966675456
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -705,15 +705,15 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Unity.VisualEffectGraph.Editor::UnityEditor.VFX.VFXSlotFloat3
   m_UIIgnoredErrors: []
-  m_Parent: {fileID: 114350483966675128}
+  m_Parent: {fileID: 114350483966675455}
   m_Children:
-  - {fileID: 114350483966675130}
-  - {fileID: 114350483966675131}
-  - {fileID: 114350483966675132}
+  - {fileID: 114350483966675457}
+  - {fileID: 114350483966675458}
+  - {fileID: 114350483966675459}
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 1
   m_UISuperCollapsed: 0
-  m_MasterSlot: {fileID: 114350483966675128}
+  m_MasterSlot: {fileID: 114350483966675455}
   m_MasterData:
     m_Owner: {fileID: 0}
     m_Value:
@@ -727,7 +727,7 @@ MonoBehaviour:
       m_SerializableType: UnityEngine.Vector3, UnityEngine.CoreModule, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null
   m_Direction: 0
   m_LinkedSlots: []
---- !u!114 &114350483966675130
+--- !u!114 &114350483966675457
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -740,12 +740,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Unity.VisualEffectGraph.Editor::UnityEditor.VFX.VFXSlotFloat
   m_UIIgnoredErrors: []
-  m_Parent: {fileID: 114350483966675129}
+  m_Parent: {fileID: 114350483966675456}
   m_Children: []
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 1
   m_UISuperCollapsed: 0
-  m_MasterSlot: {fileID: 114350483966675128}
+  m_MasterSlot: {fileID: 114350483966675455}
   m_MasterData:
     m_Owner: {fileID: 0}
     m_Value:
@@ -759,7 +759,7 @@ MonoBehaviour:
       m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
   m_Direction: 0
   m_LinkedSlots: []
---- !u!114 &114350483966675131
+--- !u!114 &114350483966675458
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -772,12 +772,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Unity.VisualEffectGraph.Editor::UnityEditor.VFX.VFXSlotFloat
   m_UIIgnoredErrors: []
-  m_Parent: {fileID: 114350483966675129}
+  m_Parent: {fileID: 114350483966675456}
   m_Children: []
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 1
   m_UISuperCollapsed: 0
-  m_MasterSlot: {fileID: 114350483966675128}
+  m_MasterSlot: {fileID: 114350483966675455}
   m_MasterData:
     m_Owner: {fileID: 0}
     m_Value:
@@ -791,7 +791,7 @@ MonoBehaviour:
       m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
   m_Direction: 0
   m_LinkedSlots: []
---- !u!114 &114350483966675132
+--- !u!114 &114350483966675459
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -804,12 +804,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Unity.VisualEffectGraph.Editor::UnityEditor.VFX.VFXSlotFloat
   m_UIIgnoredErrors: []
-  m_Parent: {fileID: 114350483966675129}
+  m_Parent: {fileID: 114350483966675456}
   m_Children: []
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 1
   m_UISuperCollapsed: 0
-  m_MasterSlot: {fileID: 114350483966675128}
+  m_MasterSlot: {fileID: 114350483966675455}
   m_MasterData:
     m_Owner: {fileID: 0}
     m_Value:
@@ -823,7 +823,7 @@ MonoBehaviour:
       m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
   m_Direction: 0
   m_LinkedSlots: []
---- !u!114 &114350483966675133
+--- !u!114 &114350483966675460
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -836,15 +836,15 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Unity.VisualEffectGraph.Editor::UnityEditor.VFX.VFXSlotFloat3
   m_UIIgnoredErrors: []
-  m_Parent: {fileID: 114350483966675128}
+  m_Parent: {fileID: 114350483966675455}
   m_Children:
-  - {fileID: 114350483966675134}
-  - {fileID: 114350483966675135}
-  - {fileID: 114350483966675136}
+  - {fileID: 114350483966675461}
+  - {fileID: 114350483966675462}
+  - {fileID: 114350483966675463}
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 1
   m_UISuperCollapsed: 0
-  m_MasterSlot: {fileID: 114350483966675128}
+  m_MasterSlot: {fileID: 114350483966675455}
   m_MasterData:
     m_Owner: {fileID: 0}
     m_Value:
@@ -858,7 +858,7 @@ MonoBehaviour:
       m_SerializableType: UnityEngine.Vector3, UnityEngine.CoreModule, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null
   m_Direction: 0
   m_LinkedSlots: []
---- !u!114 &114350483966675134
+--- !u!114 &114350483966675461
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -871,12 +871,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Unity.VisualEffectGraph.Editor::UnityEditor.VFX.VFXSlotFloat
   m_UIIgnoredErrors: []
-  m_Parent: {fileID: 114350483966675133}
+  m_Parent: {fileID: 114350483966675460}
   m_Children: []
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 1
   m_UISuperCollapsed: 0
-  m_MasterSlot: {fileID: 114350483966675128}
+  m_MasterSlot: {fileID: 114350483966675455}
   m_MasterData:
     m_Owner: {fileID: 0}
     m_Value:
@@ -890,7 +890,7 @@ MonoBehaviour:
       m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
   m_Direction: 0
   m_LinkedSlots: []
---- !u!114 &114350483966675135
+--- !u!114 &114350483966675462
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -903,12 +903,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Unity.VisualEffectGraph.Editor::UnityEditor.VFX.VFXSlotFloat
   m_UIIgnoredErrors: []
-  m_Parent: {fileID: 114350483966675133}
+  m_Parent: {fileID: 114350483966675460}
   m_Children: []
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 1
   m_UISuperCollapsed: 0
-  m_MasterSlot: {fileID: 114350483966675128}
+  m_MasterSlot: {fileID: 114350483966675455}
   m_MasterData:
     m_Owner: {fileID: 0}
     m_Value:
@@ -922,7 +922,7 @@ MonoBehaviour:
       m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
   m_Direction: 0
   m_LinkedSlots: []
---- !u!114 &114350483966675136
+--- !u!114 &114350483966675463
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -935,12 +935,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Unity.VisualEffectGraph.Editor::UnityEditor.VFX.VFXSlotFloat
   m_UIIgnoredErrors: []
-  m_Parent: {fileID: 114350483966675133}
+  m_Parent: {fileID: 114350483966675460}
   m_Children: []
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 1
   m_UISuperCollapsed: 0
-  m_MasterSlot: {fileID: 114350483966675128}
+  m_MasterSlot: {fileID: 114350483966675455}
   m_MasterData:
     m_Owner: {fileID: 0}
     m_Value:
@@ -954,7 +954,7 @@ MonoBehaviour:
       m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
   m_Direction: 0
   m_LinkedSlots: []
---- !u!114 &114350483966675141
+--- !u!114 &114350483966675468
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -974,9 +974,9 @@ MonoBehaviour:
   m_UISuperCollapsed: 0
   title: 
   m_Owners:
-  - {fileID: 114350483966675127}
-  - {fileID: 114350483966675142}
-  - {fileID: 114350483966675150}
+  - {fileID: 114350483966675454}
+  - {fileID: 114350483966675469}
+  - {fileID: 114350483966675477}
   dataType: 0
   capacity: 6000
   stripCapacity: 1
@@ -984,7 +984,7 @@ MonoBehaviour:
   needsComputeBounds: 0
   boundsMode: 1
   m_Space: 0
---- !u!114 &114350483966675142
+--- !u!114 &114350483966675469
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -999,28 +999,28 @@ MonoBehaviour:
   m_UIIgnoredErrors: []
   m_Parent: {fileID: 114350483966674976}
   m_Children:
-  - {fileID: 114350483966675144}
+  - {fileID: 114350483966675471}
   m_UIPosition: {x: 0, y: 700}
   m_UICollapsed: 0
   m_UISuperCollapsed: 0
   m_InputSlots: []
   m_OutputSlots: []
   m_Label: 
-  m_Data: {fileID: 114350483966675141}
+  m_Data: {fileID: 114350483966675468}
   m_InputFlowSlot:
   - link:
-    - context: {fileID: 114350483966675127}
+    - context: {fileID: 114350483966675454}
       slotIndex: 0
   m_OutputFlowSlot:
   - link:
-    - context: {fileID: 114350483966675150}
+    - context: {fileID: 114350483966675477}
       slotIndex: 0
   integration: 1
   angularIntegration: 0
   ageParticles: 1
   reapParticles: 1
   skipZeroDeltaUpdate: 0
---- !u!114 &114350483966675144
+--- !u!114 &114350483966675471
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -1033,26 +1033,26 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Unity.VisualEffectGraph.Editor::UnityEditor.VFX.Block.CustomHLSL
   m_UIIgnoredErrors: []
-  m_Parent: {fileID: 114350483966675142}
+  m_Parent: {fileID: 114350483966675469}
   m_Children: []
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 0
   m_UISuperCollapsed: 0
   m_InputSlots:
-  - {fileID: 114350483966675145}
-  - {fileID: 114350483966675146}
-  - {fileID: 114350483966675147}
-  - {fileID: 114350483966675148}
+  - {fileID: 114350483966675472}
+  - {fileID: 114350483966675473}
+  - {fileID: 114350483966675474}
+  - {fileID: 114350483966675475}
   m_OutputSlots: []
   m_Disabled: 0
-  m_ActivationSlot: {fileID: 114350483966675149}
+  m_ActivationSlot: {fileID: 114350483966675476}
   m_BlockName: Custom HLSL
-  m_HLSLCode: "void BeamUpdate(inout VFXAttributes attributes, in float time, in float scale, in float kk, in float seed)\n{\n    uint id = attributes.particleId;\n    float earthR = 6371000.0;\n    float halfLength = 0.6 * scale;\n    float tn = time / max(kk, 1e-3);\n    attributes.velocity = float3(0.0, 1.0, 0.0);\n    attributes.scaleY = 1.0;\n    if (id < 2u)\n    {\n        float head = saturate(tn);\n        float hx = -halfLength + 2.0 * halfLength * head;\n        float hy = -(hx * hx) / (2.0 * earthR);\n        float3 emitter = float3(-1.15 * halfLength, 0.45 * scale, -0.25 * scale);\n        float3 headPoint = float3(hx, hy, 0.0);\n        float3 seg = headPoint - emitter; float segLen = max(length(seg), 1.0);\n        float on = step(0.001, tn) * (1.0 - smoothstep(1.05, 1.6, tn));\n        float3 mid = 0.5 * (emitter + headPoint);\n        float w = (id == 0u) ? 0.0025 * scale : 0.009 * scale;\n        w = max(w, length(mid) * ((id == 0u) ? 0.002 : 0.006));\n        attributes.position = mid;\n        attributes.velocity = seg / segLen;\n        attributes.size = w * on;\n        attributes.scaleY = max(segLen * 1.02 / w, 1.0);\n        attributes.color = (id == 0u) ? float3(1.0, 0.95, 0.8) * 12.0 : float3(1.0, 0.55, 0.15) * 1.5;\n        attributes.alpha = on * ((id == 0u) ? 1.0 : 0.35);\n    }\n    else\n    {\n        uint j = id - 2u;\n        uint k = j % 6u;\n        float r0 = frac(sin((float)j * 12.9898 + seed * 78.233) * 43758.5453) * 2.0 - 1.0;\n        float r1 = frac(sin((float)j * 39.3468 + seed * 11.135) * 24634.6345) * 2.0 - 1.0;\n        float r2 = frac(sin((float)j * 73.1561 + seed * 51.713) * 31718.9317) * 2.0 - 1.0;\n        float r3 = frac(sin((float)j * 5.7123 + seed * 93.989) * 12345.6789) * 2.0 - 1.0;\n        // \u9053\u7B4B\u306E\u4E0A\u306B 6 \u3064\u306E\u7206\u767A(\u97F3\u306E 6 \u56DE\u3068\u540C\u3058\u6642\u523B)\u3002\u305D\u308C\u305E\u308C\u304C\u3001\u67F1\u30FB\u5098\u30FB\u5730\u9762\u306E\u7159\u30FB\u885D\u6483\u6CE2\u3092\u6301\u3064\u304D\u306E\u3053\u96F2\u306B\u306A\u308B\u3002\n        float tk = 0.08 + 0.17 * (float)k;\n        float cx = -halfLength + 2.0 * halfLength * tk;\n        float life = 4.0;\n        float B = 0.06 * scale * (0.8 + 0.2 * frac(sin((float)k * 7.31 + seed * 3.17) * 9371.1));\n        float age = tn - tk;\n        float a = max(age, 0.0);\n        // \u6B63\u898F\u5316\u3057\u305F\u5BFF\u547D nu(0\u301C1)\u3002\u5168\u90E8\u306E\u52D5\u304D\u3092 nu \u306E\u66F2\u7DDA\u3067\u6C7A\u3081\u308B\u3002\n        // \u53C2\u8003: Niagara \u306E\u8B1B\u5EA7\u300CStylized Nuke Explosion\u300D(\u30BB\u30AF\u30B7\u30E7\u30F3 13)\u3002\u982D\u30FB\u80F4\u30FB\u7159\u30FB\u885D\u6483\u6CE2\u3092\u5225\u306E\u5F79\u306B\u3057\u3001\u898F\u6A21\u306F\u6700\u521D\u306B\u4E00\u6C17\u306B\u7ACB\u3061\u4E0A\u304C\u308A\u305D\u306E\u5F8C\u3086\u3063\u304F\u308A\u3001\n        // \u982D\u306F\u7206\u767A\u306E\u3042\u3068\u3082\u3086\u3063\u304F\u308A\u4E0A\u3078\u3001\u7159\u306F XY \u3092\u5E83\u3052\u3066 Z \u3092\u6291\u3048\u308B\u3001\u885D\u6483\u6CE2\u306F\u4E0A\u5411\u304D\u306E\u8F2A\u304C\u901F\u304F\u5E83\u304C\u3063\u3066\u3086\u3063\u304F\u308A\u9032\u307F\u6A59\u304B\u3089\u900F\u660E\u3078\u6D88\u3048\u308B\u3002\n        float nu = saturate(a / life);\n        float quick = 1.0 - exp(-nu * 40.0);\n        float slow = nu * nu * (3.0 - 2.0 * nu);\n        float easeOut = 1.0 - (1.0 - nu) * (1.0 - nu);\n        float gy = -(cx * cx) / (2.0 * earthR);\n        float q = r3 * 0.5 + 0.5;\n        float headScale = 0.7 * quick + 0.8 * slow;\n        float headRise = B * (1.2 + 2.6 * easeOut) * (0.4 + 0.6 * quick);\n        float hot = exp(-nu * 9.0);\n        float fade = 1.0 - smoothstep(0.65, 1.0, nu);\n        float visible = step(0.0, age) * step(age, life);\n        float3 fire = lerp(float3(1.0, 0.32, 0.05), float3(1.0, 0.92, 0.7), hot);\n        float3 position = float3(cx, gy, 0.0);\n        float diameter = B * 0.2;\n        float3 tint = fire * lerp(0.7, 5.0, hot);\n        float opacity = 0.05;\n        if (q < 0.18)\n        {\n            // \u67F1: \u5730\u9762\u304B\u3089\u5098\u306E\u4E0B\u307E\u3067\u3001\u7D30\u304F\u7ACB\u3064\u3002\u4E0A\u307B\u3069\u5C11\u3057\u7D30\u3044\u3002\n            float t = abs(r1);\n            float rad = B * 0.2 * (1.0 - 0.35 * t) * (0.5 + 0.5 * quick);\n            position = float3(cx + r0 * rad, gy + t * headRise, r2 * rad);\n            diameter = B * 0.2;\n            tint = lerp(fire, float3(0.6, 0.45, 0.35), t * 0.5) * lerp(0.6, 3.0, hot);\n        }\n        else if (q < 0.55)\n        {\n            // \u5098: \u5DFB\u304D\u8FBC\u3080\u8F2A(\u30C8\u30FC\u30E9\u30B9)\u3002\u898F\u6A21\u306F headScale\u3001\u7206\u767A\u306E\u3042\u3068\u3082\u3086\u3063\u304F\u308A\u4E0A\u3078\u3002\u8F1D\u304D\u306F\u6700\u521D\u306B\u5F37\u304F\u3001\u6642\u9593\u3068\u3068\u3082\u306B\u5F15\u304F\u3002\n            float th = r0 * 3.14159265;\n            float ph = r2 * 3.14159265;\n            float R = B * 1.15 * headScale / 1.5 + B * 0.1;\n            float minor = 0.5 * R;\n            float ring = R + minor * cos(ph);\n            position = float3(cx + ring * cos(th), gy + headRise + minor * 0.8 * sin(ph), ring * sin(th));\n            diameter = B * 0.28 * (0.5 + 0.5 * headScale);\n            tint = lerp(float3(1.0, 0.4, 0.08), float3(1.0, 0.85, 0.55), hot) * lerp(1.0, 4.5, hot);\n            opacity = 0.06;\n        }\n        else if (q < 0.8)\n        {\n            // \u5730\u9762\u306E\u7159: XY \u3092\u901F\u304F\u5E83\u3052\u3066\u304B\u3089\u3086\u3063\u304F\u308A\u3001\u9AD8\u3055\u306F\u6291\u3048\u308B\u3002\u8F1D\u304D\u306F\u4ED8\u3051\u305A\u767D\u3063\u307D\u304F\u3002\n            float ang = r0 * 3.14159265;\n            float spread = B * 2.4 * (0.85 * (1.0 - exp(-nu * 14.0)) + 0.15 * slow) * sqrt(abs(r1) + 0.05);\n            position = float3(cx + spread * cos(ang), gy + B * 0.12 * abs(r2) * (0.4 + 0.6 * easeOut), spread * sin(ang));\n            diameter = B * 0.45 * (0.4 + 0.6 * quick);\n            tint = lerp(float3(0.85, 0.5, 0.25), float3(0.72, 0.7, 0.68), easeOut) * 1.0;\n            opacity = 0.045;\n        }\n        else\n        {\n            // \u885D\u6483\u6CE2: \u5730\u9762\u306B\u5BDD\u305F\u8F2A\u3002\u901F\u304F\u5E83\u304C\u3063\u3066\u3086\u3063\u304F\u308A\u9032\u307F\u3001\u6A59\u304B\u3089\u900F\u660E\u3078\u6D88\u3048\u308B\u3002\n            float phi = r2 * 3.14159265;\n            float R = B * 4.2 * (0.55 * (1.0 - exp(-nu * 22.0)) + 0.45 * easeOut);\n            position = float3(cx + R * cos(phi), gy + B * 0.03 + B * 0.1 * easeOut, R * sin(phi));\n            diameter = B * 0.14;\n            tint = lerp(float3(1.0, 0.6, 0.25), float3(0.9, 0.93, 1.0), nu) * 1.5;\n            opacity = 0.08 * (1.0 - smoothstep(0.0, 1.0, nu));\n        }\n        attributes.position = position;\n        attributes.color = tint;\n        attributes.alpha = visible * fade * opacity;\n        attributes.size = max(diameter, 1.0) * visible;\n        attributes.scaleY = 1.0;\n    }\n}\n"
+  m_HLSLCode: "void BeamUpdate(inout VFXAttributes attributes, in float time, in float scale, in float kk, in float seed)\n{\n    uint id = attributes.particleId;\n    float earthR = 6371000.0;\n    float halfLength = 0.6 * scale;\n    float tn = time / max(kk, 1e-3);\n    attributes.velocity = float3(0.0, 1.0, 0.0);\n    attributes.scaleY = 1.0;\n    if (id < 2u)\n    {\n        float head = saturate(tn);\n        float hx = -halfLength + 2.0 * halfLength * head;\n        float hy = -(hx * hx) / (2.0 * earthR);\n        float3 emitter = float3(-1.15 * halfLength, 0.45 * scale, -0.25 * scale);\n        float3 headPoint = float3(hx, hy, 0.0);\n        float3 seg = headPoint - emitter; float segLen = max(length(seg), 1.0);\n        float on = step(0.001, tn) * (1.0 - smoothstep(1.05, 1.6, tn));\n        float3 mid = 0.5 * (emitter + headPoint);\n        float w = (id == 0u) ? 0.0025 * scale : 0.009 * scale;\n        w = max(w, length(mid) * ((id == 0u) ? 0.002 : 0.006));\n        attributes.position = mid;\n        attributes.velocity = seg / segLen;\n        attributes.size = w * on;\n        attributes.scaleY = max(segLen * 1.02 / w, 1.0);\n        attributes.color = (id == 0u) ? float3(1.0, 0.95, 0.8) * 12.0 : float3(1.0, 0.55, 0.15) * 1.5;\n        attributes.alpha = on * ((id == 0u) ? 1.0 : 0.35);\n    }\n    else\n    {\n        uint j = id - 2u;\n        uint role = j % 4u;\n        float m = (float)(j / 4u);\n        float rows = 1499.0;\n        // \u9053\u7B4B(\u4E00\u76F4\u7DDA)\u306E\u4E0A\u306E\u4F4D\u7F6E u(0\u301C1)\u3002\u5404\u5F79\u306F\u9053\u7B4B\u3092\u9699\u9593\u306A\u304F\u57CB\u3081\u308B\u3002\u9053\u7B4B\u306E\u5168\u9577\u306B\u308F\u305F\u3063\u3066\u3001\u30D3\u30FC\u30E0\u306E\u5148\u7AEF\u304C\u901A\u308B\u3068\u540C\u6642\u306B\u304D\u306E\u3053\u96F2\u306E\u65AD\u9762\u304C\u7ACB\u3061\u4E0A\u304C\u308B\u3002\n        float u = (m + 0.5) / (rows + 1.0);\n        float r0 = frac(sin((float)j * 12.9898 + seed * 78.233) * 43758.5453) * 2.0 - 1.0;\n        float r1 = frac(sin((float)j * 39.3468 + seed * 11.135) * 24634.6345) * 2.0 - 1.0;\n        float r2 = frac(sin((float)j * 73.1561 + seed * 51.713) * 31718.9317) * 2.0 - 1.0;\n        float r3 = frac(sin((float)j * 5.7123 + seed * 93.989) * 12345.6789) * 2.0 - 1.0;\n        float life = 4.0;\n        float B = 0.1 * scale;\n        float cx = -halfLength + 2.0 * halfLength * u + r0 * halfLength / rows;\n        float ts = 0.02 + 0.92 * u;\n        float age = tn - ts;\n        float a = max(age, 0.0);\n        // \u6B63\u898F\u5316\u3057\u305F\u5BFF\u547D nu(0\u301C1)\u3002\u5168\u90E8\u306E\u52D5\u304D\u3092 nu \u306E\u66F2\u7DDA\u3067\u6C7A\u3081\u308B\u3002\n        // \u53C2\u8003: Niagara \u306E\u8B1B\u5EA7\u300CStylized Nuke Explosion\u300D(\u30BB\u30AF\u30B7\u30E7\u30F3 13)\u3002\u982D\u30FB\u80F4\u30FB\u7159\u30FB\u885D\u6483\u6CE2\u3092\u5225\u306E\u5F79\u306B\u3057\u3001\u898F\u6A21\u306F\u6700\u521D\u306B\u4E00\u6C17\u306B\u7ACB\u3061\u4E0A\u304C\u308A\u305D\u306E\u5F8C\u3086\u3063\u304F\u308A\u3001\n        // \u982D\u306F\u7206\u767A\u306E\u3042\u3068\u3082\u3086\u3063\u304F\u308A\u4E0A\u3078\u3001\u7159\u306F XY \u3092\u5E83\u3052\u3066 Z \u3092\u6291\u3048\u308B\u3001\u885D\u6483\u6CE2\u306F\u901F\u304F\u5E83\u304C\u3063\u3066\u3086\u3063\u304F\u308A\u9032\u307F\u6A59\u304B\u3089\u900F\u660E\u3078\u6D88\u3048\u308B\u3002\n        // \u767A\u751F\u306E\u539F\u7406\u306F\u304D\u306E\u3053\u96F2(\u67F1\u30FB\u5098\u306E\u6E26\u30FB\u5730\u9762\u306E\u7159\u30FB\u885D\u6483\u6CE2)\u3060\u304C\u3001\u767A\u751F\u306E\u4F4D\u7F6E\u306F\u4E00\u76F4\u7DDA: \u9053\u7B4B\u306B\u6CBF\u3063\u305F\u65AD\u9762\u304C\u9023\u306A\u308B\u3002\n        float nu = saturate(a / life);\n        float quick = 1.0 - exp(-nu * 40.0);\n        float slow = nu * nu * (3.0 - 2.0 * nu);\n        float easeOut = 1.0 - (1.0 - nu) * (1.0 - nu);\n        float headScale = 0.7 * quick + 0.8 * slow;\n        float headRise = B * (1.4 + 3.0 * easeOut) * (0.4 + 0.6 * quick);\n        float hot = exp(-nu * 7.0);\n        float fade = 1.0 - smoothstep(0.65, 1.0, nu);\n        float visible = step(0.0, age) * step(age, life);\n        float side = (r0 < 0.0) ? -1.0 : 1.0;\n        float3 fire = lerp(float3(1.0, 0.32, 0.05), float3(1.0, 0.92, 0.7), hot);\n        // \u51B7\u3048\u305F\u7159(\u6697\u3044\u8336\u7070\u8272)\u3002\u96F2\u306F\u4E0A\u306B\u5857\u308B\u306E\u3067\u3001\u71B1\u3044\u9593\u306F\u6A59\u306B\u5149\u308A(1 \u3092\u8D85\u3048\u308B\u660E\u308B\u3055)\u3001\u51B7\u3048\u308B\u3068\u663C\u306E\u7A7A\u3088\u308A\u6697\u3044\u7159\u306E\u584A\u306B\u306A\u308B\u3002\n        float3 smoke = float3(0.30, 0.25, 0.21);\n        float zz = 0.0;\n        float yy = 0.0;\n        float diameter = B * 0.3;\n        float3 tint = fire;\n        float opacity = 0.03;\n        float frameStep = r3 * 0.5 + 0.5;\n        if (role == 0u)\n        {\n            // \u67F1: \u5730\u9762\u304B\u3089\u5098\u306E\u4E0B\u307E\u3067\u3001\u9053\u7B4B\u306B\u6CBF\u3063\u3066\u58C1\u306E\u3088\u3046\u306B\u7ACB\u3064\u3002\u4E0A\u307B\u3069\u5C11\u3057\u7D30\u3044\u3002\n            float t = abs(r1);\n            float rad = B * 0.3 * (1.0 - 0.35 * t) * (0.5 + 0.5 * quick);\n            yy = t * headRise;\n            zz = r2 * rad;\n            diameter = B * 0.45;\n            tint = lerp(smoke * 1.1, fire * lerp(2.0, 12.0, hot), saturate(hot * 1.6 + (1.0 - t) * 0.25));\n            opacity = 0.65;\n        }\n        else if (role == 1u)\n        {\n            // \u5098: \u9053\u7B4B\u306E\u4E21\u5074\u306B\u3001\u5DFB\u304D\u8FBC\u3080 2 \u672C\u306E\u6E26(\u65AD\u9762\u306E\u8F2A)\u3002\u898F\u6A21\u306F headScale\u3001\u7206\u767A\u306E\u3042\u3068\u3082\u3086\u3063\u304F\u308A\u4E0A\u3078\u3002\u8F1D\u304D\u306F\u6700\u521D\u306B\u5F37\u304F\u3001\u6642\u9593\u3068\u3068\u3082\u306B\u5F15\u304F\u3002\n            float R = B * 1.35 * headScale / 1.5 + B * 0.15;\n            float minor = 0.5 * R;\n            float ph = r2 * 3.14159265;\n            zz = side * (R + minor * cos(ph) * 0.9);\n            yy = headRise + minor * 0.85 * sin(ph);\n            diameter = B * 0.55 * (0.5 + 0.5 * headScale);\n            // \u5098\u306E\u4E0A\u5074\u306F\u65E5\u306B\u7167\u3089\u3055\u308C\u3066\u660E\u308B\u304F\u3001\u4E0B\u5074(\u5185\u5074)\u306F\u706B\u306E\u7167\u308A\u8FD4\u3057\u3067\u6A59\u3002\u71B1\u3044\u9593\u306F\u5168\u4F53\u304C\u5149\u308B\u3002\n            float lit = 0.5 + 0.5 * sin(ph);\n            tint = lerp(smoke * lerp(1.0, 1.8, lit), fire * lerp(2.0, 16.0, hot), saturate(hot * 1.8 + (1.0 - lit) * 0.2));\n            // \u5927\u898F\u6A21\u306A\u7206\u767A\u306E\u5098\u306E\u4E00\u90E8\u306F\u51DD\u7D50\u3057\u3066\u767D\u3044\u96F2\u306B\u306A\u308B(\u898F\u6A21 10 km \u4EE5\u4E0A\u307B\u3069\u591A\u3044)\u3002\n            float cloudy = step(0.55, frameStep) * smoothstep(3.5, 4.3, log10(scale));\n            tint = lerp(tint, float3(0.92, 0.94, 1.0) * 1.1, cloudy * smoothstep(0.1, 0.5, nu));\n            opacity = 0.7;\n        }\n        else if (role == 2u)\n        {\n            // \u5730\u9762\u306E\u7159: \u9053\u7B4B\u306E\u4E21\u5074\u3078\u901F\u304F\u5E83\u304C\u3063\u3066\u304B\u3089\u3086\u3063\u304F\u308A\u3001\u9AD8\u3055\u306F\u6291\u3048\u308B\u3002\u8F1D\u304D\u306F\u4ED8\u3051\u305A\u767D\u3063\u307D\u304F\u3002\n            float spread = B * 2.6 * (0.85 * (1.0 - exp(-nu * 14.0)) + 0.15 * slow) * sqrt(abs(r1) + 0.05);\n            zz = side * spread;\n            yy = B * 0.18 * abs(r2) * (0.4 + 0.6 * easeOut);\n            diameter = B * 0.7 * (0.4 + 0.6 * quick);\n            tint = lerp(float3(0.75, 0.5, 0.3), float3(0.55, 0.5, 0.45), easeOut);\n            opacity = 0.4;\n        }\n        else\n        {\n            // \u885D\u6483\u6CE2: \u9053\u7B4B\u306E\u4E21\u5074\u3078\u3001\u5730\u9762\u306B\u5BDD\u305F\u58C1\u3002\u901F\u304F\u5E83\u304C\u3063\u3066\u3086\u3063\u304F\u308A\u9032\u307F\u3001\u6A59\u304B\u3089\u900F\u660E\u3078\u6D88\u3048\u308B\u3002\n            float Rs = B * 5.0 * (0.55 * (1.0 - exp(-nu * 22.0)) + 0.45 * easeOut);\n            zz = side * Rs;\n            yy = B * 0.03 + B * 0.12 * easeOut * abs(r2);\n            diameter = B * 0.22;\n            tint = lerp(float3(1.0, 0.6, 0.25), float3(0.9, 0.93, 1.0), nu) * 1.5;\n            opacity = 0.15 * (1.0 - smoothstep(0.0, 1.0, nu));\n        }\n        float gy = -(cx * cx + zz * zz) / (2.0 * earthR);\n        attributes.position = float3(cx, gy + yy, zz);\n        attributes.color = tint;\n        attributes.alpha = visible * fade * opacity;\n        attributes.size = max(diameter, 1.0) * visible;\n        attributes.scaleY = 1.0;\n        // \u96F2\u306E\u753B\u50CF(4\xD74 \u306E\u30B3\u30DE): \u30B3\u30DE\u306F\u6642\u9593\u3068\u3068\u3082\u306B\u9032\u307F\u3001\u7C92\u3054\u3068\u306B\u4F4D\u76F8\u3092\u305A\u3089\u3059\u3002\n        attributes.texIndex = floor(fmod(frameStep * 16.0 + nu * 12.0, 16.0));\n    }\n}\n"
   m_ShaderFile: {fileID: 0}
   m_AvailableFunction:
     selection: BeamUpdate
     selectedIndex: 0
---- !u!114 &114350483966675145
+--- !u!114 &114350483966675472
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -1070,9 +1070,9 @@ MonoBehaviour:
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 1
   m_UISuperCollapsed: 0
-  m_MasterSlot: {fileID: 114350483966675145}
+  m_MasterSlot: {fileID: 114350483966675472}
   m_MasterData:
-    m_Owner: {fileID: 114350483966675144}
+    m_Owner: {fileID: 114350483966675471}
     m_Value:
       m_Type:
         m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
@@ -1084,8 +1084,8 @@ MonoBehaviour:
       m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
   m_Direction: 0
   m_LinkedSlots:
-  - {fileID: 114350483966675114}
---- !u!114 &114350483966675146
+  - {fileID: 114350483966675441}
+--- !u!114 &114350483966675473
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -1103,9 +1103,9 @@ MonoBehaviour:
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 1
   m_UISuperCollapsed: 0
-  m_MasterSlot: {fileID: 114350483966675146}
+  m_MasterSlot: {fileID: 114350483966675473}
   m_MasterData:
-    m_Owner: {fileID: 114350483966675144}
+    m_Owner: {fileID: 114350483966675471}
     m_Value:
       m_Type:
         m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
@@ -1117,8 +1117,8 @@ MonoBehaviour:
       m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
   m_Direction: 0
   m_LinkedSlots:
-  - {fileID: 114350483966675116}
---- !u!114 &114350483966675147
+  - {fileID: 114350483966675443}
+--- !u!114 &114350483966675474
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -1136,9 +1136,9 @@ MonoBehaviour:
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 1
   m_UISuperCollapsed: 0
-  m_MasterSlot: {fileID: 114350483966675147}
+  m_MasterSlot: {fileID: 114350483966675474}
   m_MasterData:
-    m_Owner: {fileID: 114350483966675144}
+    m_Owner: {fileID: 114350483966675471}
     m_Value:
       m_Type:
         m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
@@ -1150,8 +1150,8 @@ MonoBehaviour:
       m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
   m_Direction: 0
   m_LinkedSlots:
-  - {fileID: 114350483966675118}
---- !u!114 &114350483966675148
+  - {fileID: 114350483966675445}
+--- !u!114 &114350483966675475
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -1169,9 +1169,9 @@ MonoBehaviour:
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 1
   m_UISuperCollapsed: 0
-  m_MasterSlot: {fileID: 114350483966675148}
+  m_MasterSlot: {fileID: 114350483966675475}
   m_MasterData:
-    m_Owner: {fileID: 114350483966675144}
+    m_Owner: {fileID: 114350483966675471}
     m_Value:
       m_Type:
         m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
@@ -1183,8 +1183,8 @@ MonoBehaviour:
       m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
   m_Direction: 0
   m_LinkedSlots:
-  - {fileID: 114350483966675120}
---- !u!114 &114350483966675149
+  - {fileID: 114350483966675447}
+--- !u!114 &114350483966675476
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -1202,9 +1202,9 @@ MonoBehaviour:
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 1
   m_UISuperCollapsed: 0
-  m_MasterSlot: {fileID: 114350483966675149}
+  m_MasterSlot: {fileID: 114350483966675476}
   m_MasterData:
-    m_Owner: {fileID: 114350483966675144}
+    m_Owner: {fileID: 114350483966675471}
     m_Value:
       m_Type:
         m_SerializableType: System.Boolean, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
@@ -1216,7 +1216,7 @@ MonoBehaviour:
       m_SerializableType: System.Boolean, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
   m_Direction: 0
   m_LinkedSlots: []
---- !u!114 &114350483966675150
+--- !u!114 &114350483966675477
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -1231,22 +1231,23 @@ MonoBehaviour:
   m_UIIgnoredErrors: []
   m_Parent: {fileID: 114350483966674976}
   m_Children:
-  - {fileID: 114350483966675155}
+  - {fileID: 114350483966675484}
   m_UIPosition: {x: 0, y: 1100}
   m_UICollapsed: 0
   m_UISuperCollapsed: 0
   m_InputSlots:
-  - {fileID: 114350483966675154}
+  - {fileID: 114350483966675481}
+  - {fileID: 114350483966675478}
   m_OutputSlots: []
   m_Label: 
-  m_Data: {fileID: 114350483966675141}
+  m_Data: {fileID: 114350483966675468}
   m_InputFlowSlot:
   - link:
-    - context: {fileID: 114350483966675142}
+    - context: {fileID: 114350483966675469}
       slotIndex: 0
   m_OutputFlowSlot:
   - link: []
-  blendMode: 0
+  blendMode: 1
   cullMode: 0
   zWriteMode: 0
   zTestMode: 0
@@ -1255,10 +1256,10 @@ MonoBehaviour:
   excludeFromTUAndAA: 0
   sortingPriority: 30
   m_SubOutputs:
-  - {fileID: 114350483966675153}
-  useBaseColorMap: 0
+  - {fileID: 114350483966675480}
+  useBaseColorMap: 2
   colorMapping: 0
-  uvMode: 0
+  uvMode: 1
   flipbookLayout: 0
   flipbookBlendFrames: 0
   flipbookMotionVectors: 0
@@ -1282,9 +1283,41 @@ MonoBehaviour:
     m_PropertyNames: []
     m_PropertyValues: []
     renderQueue: -1
-  primitiveType: 2
+  primitiveType: 1
   useGeometryShader: 0
---- !u!114 &114350483966675153
+--- !u!114 &114350483966675478
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 70a331b1d86cc8d4aa106ccbe0da5852, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.VisualEffectGraph.Editor::UnityEditor.VFX.VFXSlotTexture2D
+  m_UIIgnoredErrors: []
+  m_Parent: {fileID: 0}
+  m_Children: []
+  m_UIPosition: {x: 0, y: 0}
+  m_UICollapsed: 1
+  m_UISuperCollapsed: 0
+  m_MasterSlot: {fileID: 114350483966675478}
+  m_MasterData:
+    m_Owner: {fileID: 114350483966675477}
+    m_Value:
+      m_Type:
+        m_SerializableType: UnityEngine.Texture2D, UnityEngine.CoreModule, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null
+      m_SerializableObject: '{"obj":{"fileID":2800000,"guid":"66bb34ca09e5ef34b971ae0a69f7c965","type":3}}'
+    m_Space: -1
+  m_Property:
+    name: mainTexture
+    m_serializedType:
+      m_SerializableType: UnityEngine.Texture2D, UnityEngine.CoreModule, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null
+  m_Direction: 0
+  m_LinkedSlots: []
+--- !u!114 &114350483966675480
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -1302,7 +1335,7 @@ MonoBehaviour:
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 1
   m_UISuperCollapsed: 0
---- !u!114 &114350483966675154
+--- !u!114 &114350483966675481
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -1311,30 +1344,96 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f780aa281814f9842a7c076d436932e7, type: 3}
+  m_Script: {fileID: 11500000, guid: a47ff188772e4a443b98d4c0178ee98b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Unity.VisualEffectGraph.Editor::UnityEditor.VFX.VFXSlotFloat
+  m_EditorClassIdentifier: Unity.VisualEffectGraph.Editor::UnityEditor.VFX.VFXSlotFlipBook
   m_UIIgnoredErrors: []
   m_Parent: {fileID: 0}
+  m_Children:
+  - {fileID: 114350483966675482}
+  - {fileID: 114350483966675483}
+  m_UIPosition: {x: 0, y: 0}
+  m_UICollapsed: 1
+  m_UISuperCollapsed: 0
+  m_MasterSlot: {fileID: 114350483966675481}
+  m_MasterData:
+    m_Owner: {fileID: 114350483966675477}
+    m_Value:
+      m_Type:
+        m_SerializableType: UnityEditor.VFX.FlipBook, Unity.VisualEffectGraph.Editor, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null
+      m_SerializableObject: '{"x":4,"y":4}'
+    m_Space: -1
+  m_Property:
+    name: flipBookSize
+    m_serializedType:
+      m_SerializableType: UnityEditor.VFX.FlipBook, Unity.VisualEffectGraph.Editor, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null
+  m_Direction: 0
+  m_LinkedSlots: []
+--- !u!114 &114350483966675482
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4d246e354feb93041a837a9ef59437cb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.VisualEffectGraph.Editor::UnityEditor.VFX.VFXSlotInt
+  m_UIIgnoredErrors: []
+  m_Parent: {fileID: 114350483966675481}
   m_Children: []
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 1
   m_UISuperCollapsed: 0
-  m_MasterSlot: {fileID: 114350483966675154}
+  m_MasterSlot: {fileID: 114350483966675481}
   m_MasterData:
-    m_Owner: {fileID: 114350483966675150}
+    m_Owner: {fileID: 0}
     m_Value:
       m_Type:
-        m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
-      m_SerializableObject: 0.293
+        m_SerializableType: 
+      m_SerializableObject: 
     m_Space: -1
   m_Property:
-    name: cropFactor
+    name: x
     m_serializedType:
-      m_SerializableType: System.Single, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
+      m_SerializableType: System.Int32, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
   m_Direction: 0
   m_LinkedSlots: []
---- !u!114 &114350483966675155
+--- !u!114 &114350483966675483
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4d246e354feb93041a837a9ef59437cb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.VisualEffectGraph.Editor::UnityEditor.VFX.VFXSlotInt
+  m_UIIgnoredErrors: []
+  m_Parent: {fileID: 114350483966675481}
+  m_Children: []
+  m_UIPosition: {x: 0, y: 0}
+  m_UICollapsed: 1
+  m_UISuperCollapsed: 0
+  m_MasterSlot: {fileID: 114350483966675481}
+  m_MasterData:
+    m_Owner: {fileID: 0}
+    m_Value:
+      m_Type:
+        m_SerializableType: 
+      m_SerializableObject: 
+    m_Space: -1
+  m_Property:
+    name: y
+    m_serializedType:
+      m_SerializableType: System.Int32, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
+  m_Direction: 0
+  m_LinkedSlots: []
+--- !u!114 &114350483966675484
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -1347,7 +1446,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Unity.VisualEffectGraph.Editor::UnityEditor.VFX.Block.Orient
   m_UIIgnoredErrors: []
-  m_Parent: {fileID: 114350483966675150}
+  m_Parent: {fileID: 114350483966675477}
   m_Children: []
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 0
@@ -1355,11 +1454,11 @@ MonoBehaviour:
   m_InputSlots: []
   m_OutputSlots: []
   m_Disabled: 0
-  m_ActivationSlot: {fileID: 114350483966675156}
+  m_ActivationSlot: {fileID: 114350483966675485}
   mode: 6
   axes: 4
   faceRay: 1
---- !u!114 &114350483966675156
+--- !u!114 &114350483966675485
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -1377,9 +1476,9 @@ MonoBehaviour:
   m_UIPosition: {x: 0, y: 0}
   m_UICollapsed: 1
   m_UISuperCollapsed: 0
-  m_MasterSlot: {fileID: 114350483966675156}
+  m_MasterSlot: {fileID: 114350483966675485}
   m_MasterData:
-    m_Owner: {fileID: 114350483966675155}
+    m_Owner: {fileID: 114350483966675484}
     m_Value:
       m_Type:
         m_SerializableType: System.Boolean, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089

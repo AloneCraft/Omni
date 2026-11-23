@@ -106,8 +106,13 @@ namespace Omni.Earth.Demo{
             double degreesPerPixel=Math.Clamp(this.altitudeMeters/EarthDefinition.RadiusMeters,1.0e-4,1.0)*0.15;
             if(mouse.leftButton.isPressed||mouse.rightButton.isPressed||mouse.scroll.ReadValue().y!=0f){this.smoothGroundMeters=double.NaN;}
             if(mouse.leftButton.isPressed){
-                this.longitudeDegrees=WrapDegrees(this.longitudeDegrees-delta.x*degreesPerPixel);
-                this.latitudeDegrees=Math.Clamp(this.latitudeDegrees-delta.y*degreesPerPixel,-89.9,89.9);
+                // 地面をつかんで引く: 画面の右へ引くとカメラは左へ、上へ引くと後ろへ。向き(heading)に合わせて回すので、どの向きでも画面の上下左右と動きが一致する。
+                double heading=this.headingDegrees*Math.PI/180.0;
+                double north=delta.x*Math.Sin(heading)-delta.y*Math.Cos(heading);
+                double east=-delta.x*Math.Cos(heading)-delta.y*Math.Sin(heading);
+                double cosLatitude=Math.Max(Math.Cos(this.latitudeDegrees*Math.PI/180.0),0.05);
+                this.longitudeDegrees=WrapDegrees(this.longitudeDegrees+east*degreesPerPixel/cosLatitude);
+                this.latitudeDegrees=Math.Clamp(this.latitudeDegrees+north*degreesPerPixel,-89.9,89.9);
             }
             if(mouse.rightButton.isPressed){
                 this.headingDegrees=WrapDegrees(this.headingDegrees+delta.x*0.2);

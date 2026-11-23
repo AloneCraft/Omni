@@ -26,6 +26,13 @@ namespace Omni.Earth2{
         private Vector3 wind;
         private double elapsed;
         private L.Transform logical;
+        private static readonly int OffsetId=Shader.PropertyToID("Offset");
+        private static readonly int CameraVelocityId=Shader.PropertyToID("CameraVelocity");
+        private Vector3 offset,cameraVelocity;
+        private EarthOrbitCamera.Vector3d previous;
+        private bool hasPrevious;
+        /// <summary>カメラの速さ(局所の東・上・北、m/s)。雨粒の筋の向きに使う。</summary>
+        public Vector3 CameraVelocity=>this.cameraVelocity;
 
         /// <summary>降水の強さ(0〜1)。0 なら止める。</summary>
         public float Intensity{get=>this.intensity;set=>this.intensity=Mathf.Clamp01(value);}
@@ -48,10 +55,45 @@ namespace Omni.Earth2{
             if(!active){return;}
             this.elapsed+=deltaSeconds;
             this.Place();
+            this.Track(deltaSeconds);
             this.effect.SetFloat(IntensityId,this.intensity);
             this.effect.SetVector3(WindId,this.wind);
+            this.effect.SetVector3(OffsetId,this.offset);
+            this.effect.SetVector3(CameraVelocityId,this.cameraVelocity);
             // 経過時間は大きくなると float の精度が落ちるので、1 時間で巻き戻す(落ち方の周期より十分長い)。
             this.effect.SetFloat(TimeId,(float)(this.elapsed%3600.0));
+        }
+
+        /// <summary>雨粒の箱の水平の半分の幅と高さ(m)。VFX の Radius・Height の既定値と同じ。カメラの動いた量は、この大きさで巻き戻す。</summary>
+        public const double BoxRadiusMeters=30.0,BoxHeightMeters=30.0;
+        /// <summary>1 フレームでこれより大きく動いたら、飛び移った(Seek や姿勢の切り替え)とみなし、速さを 0 にする。</summary>
+        public const double TeleportMeters=2000.0;
+
+        // カメラの、前のフレームからの動き(局所の東・上・北、m)を足して、雨粒をずらす量と、カメラの速さを求める。
+        // 雨粒は地面に固定されて見える(箱はカメラと一緒に動き、粒はその逆へずれて箱の中へ巻き戻る)。
+        private void Track(float deltaSeconds){
+            EarthOrbitCamera.ViewVectors(this.orbit.LatitudeDegrees,this.orbit.LongitudeDegrees,0,0,out EarthOrbitCamera.Vector3d outward,out EarthOrbitCamera.Vector3d north,out _);
+            double radius=Omni.Earth.EarthDefinition.RadiusMeters+this.orbit.HeightAboveSeaMeters;
+            EarthOrbitCamera.Vector3d position=outward*radius;
+            if(!this.hasPrevious){this.previous=position;this.hasPrevious=true;this.cameraVelocity=Vector3.zero;return;}
+            EarthOrbitCamera.Vector3d d=position-this.previous;
+            this.previous=position;
+            // 東 = 外向き × 北(PlaceHost の枠の +X。LookRotation の右 = 上 × 前)
+            var east=new EarthOrbitCamera.Vector3d(outward.Y*north.Z-outward.Z*north.Y,outward.Z*north.X-outward.X*north.Z,outward.X*north.Y-outward.Y*north.X);
+            Vector3 step=StepInFrame(d,east,outward,north);
+            if(step.magnitude>TeleportMeters||deltaSeconds<=1e-5f){this.cameraVelocity=Vector3.zero;return;}
+            this.offset=WrapOffset(this.offset+step);
+            this.cameraVelocity=step/deltaSeconds;
+        }
+
+        private static Vector3 StepInFrame(EarthOrbitCamera.Vector3d d,EarthOrbitCamera.Vector3d east,EarthOrbitCamera.Vector3d up,EarthOrbitCamera.Vector3d north){
+            return new Vector3((float)(d.X*east.X+d.Y*east.Y+d.Z*east.Z),(float)(d.X*up.X+d.Y*up.Y+d.Z*up.Z),(float)(d.X*north.X+d.Y*north.Y+d.Z*north.Z));
+        }
+
+        /// <summary>雨粒をずらす量を、箱の大きさ(水平 2 × <see cref="BoxRadiusMeters"/>、高さ <see cref="BoxHeightMeters"/>)で巻き戻す(float の精度が落ちないように)。</summary>
+        public static Vector3 WrapOffset(Vector3 o){
+            float span=(float)(2.0*BoxRadiusMeters),height=(float)BoxHeightMeters;
+            return new Vector3(o.x-span*Mathf.Floor(o.x/span),o.y-height*Mathf.Floor(o.y/height),o.z-span*Mathf.Floor(o.z/span));
         }
 
         // ホストを、カメラの足元(緯度・経度・高度)へ置き、鉛直を上にする。位置は倍精度で作って Logical へ書く。

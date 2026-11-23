@@ -47,10 +47,52 @@ namespace Omni.Earth2.Tests{
                     Assert.Less(shots[i][1],shots[i-1][1],"規模が小さくならない: "+i);
                     Assert.Greater(Earth2GiantBeam.TimeScale(shots[i-1][1]),Earth2GiantBeam.TimeScale(shots[i][1]),"規模が大きいほどゆっくり");
                 }
-                double altitude=Earth2FlightPath.Evaluate(Earth2Cinematic.Keys,shots[i][0]).AltitudeMeters;
-                Assert.GreaterOrEqual(altitude,shots[i][1]*0.5,"カメラが規模より低すぎる: "+i);
-                Assert.LessOrEqual(altitude,shots[i][1]*4.0,"カメラが規模より遠すぎる: "+i);
+                // 目の前で見上げる: カメラの高さは規模の 0.1〜0.4 倍、俯角は浅い(爆発の壁が画面に入る)。
+                Earth2FlightPath.Pose pose=Earth2FlightPath.Evaluate(Earth2Cinematic.Keys,shots[i][0]);
+                Assert.GreaterOrEqual(pose.AltitudeMeters,shots[i][1]*0.1,"カメラが規模より低すぎる: "+i);
+                Assert.LessOrEqual(pose.AltitudeMeters,shots[i][1]*0.4,"カメラが規模より高すぎる(遠い): "+i);
+                Assert.GreaterOrEqual(pose.Pitch,-15.0,"俯角が深すぎて、立ち上がる雲が画面に入らない: "+i);
             }
+            Assert.AreEqual(1.0,Earth2GiantBeam.TimeScale(1000),1e-9,"1 km は 1 秒の単位");
+            Assert.AreEqual(System.Math.Pow(1000.0,0.4),Earth2GiantBeam.TimeScale(1.0e6),1e-9,"1,000 km は規模の 0.4 乗");
+        }
+
+        [Test]
+        public void BeamLinesAreCloseButCameraNeverFliesIntoThem(){
+            double[][] shots=Earth2Cinematic.Shots;
+            for(int i=0;i<shots.Length;i++){
+                double scale=shots[i][1],distance=Earth2Cinematic.ShotDistance(i);
+                // 目の前: 道筋までの距離は規模の 1.2 倍以内(画面の幅いっぱいに広がる)。
+                Assert.LessOrEqual(distance,scale*1.2,"道筋が遠すぎる: "+i+" distance="+distance);
+                // 雲が見えている間、カメラは道筋へ規模の 0.4 倍より近づかない。
+                double end=shots[i][0]+Earth2Cinematic.ShotVisibleUnits*Earth2GiantBeam.TimeScale(scale);
+                double closest=distance-Earth2Cinematic.TravelAlongHeading(shots[i][0],end);
+                Assert.GreaterOrEqual(closest,scale*0.4,"カメラが爆発へ突っ込む: "+i+" closest="+closest);
+            }
+        }
+
+        [Test]
+        public void ResumeBlendKeepsBothEndsAndTakesShortestTurn(){
+            double[] manual={46.0,179.0,500.0,170.0,-10.0};
+            double[] path={47.0,-179.0,5000.0,-170.0,-20.0};
+            double[] start=Earth2Cinematic.BlendPose(manual,path,0.0),end=Earth2Cinematic.BlendPose(manual,path,1.0),mid=Earth2Cinematic.BlendPose(manual,path,0.5);
+            for(int k=0;k<5;k++){Assert.AreEqual(manual[k],start[k],1e-9,"始まりは手で動かした姿勢 "+k);}
+            Assert.AreEqual(47.0,end[0],1e-9);Assert.AreEqual(5000.0,end[2],1e-6);Assert.AreEqual(-20.0,end[4],1e-9);
+            Assert.AreEqual(181.0,end[1],1e-9,"経度は日付変更線をまたいで近い回り");
+            Assert.AreEqual(190.0,end[3],1e-9,"向きは近い回り(170 → 190 = -170)");
+            Assert.AreEqual(180.0,mid[3],1e-9);
+            Assert.AreEqual(System.Math.Sqrt(500.0*5000.0),mid[2],1e-6,"高さは比で移す");
+        }
+
+        [Test]
+        public void RainOffsetWrapsIntoBox(){
+            UnityEngine.Vector3 o=Earth2Precipitation.WrapOffset(new UnityEngine.Vector3(-1.0f,95.0f,125.0f));
+            float span=(float)(2.0*Earth2Precipitation.BoxRadiusMeters),height=(float)Earth2Precipitation.BoxHeightMeters;
+            Assert.AreEqual(span-1.0f,o.x,1e-4f);Assert.AreEqual(95.0f-3*height,o.y,1e-4f);Assert.AreEqual(125.0f-2*span,o.z,1e-4f);
+        }
+
+        [Test]
+        public void BeamScaleTimeUnits(){
             Assert.AreEqual(1.0,Earth2GiantBeam.TimeScale(1000),1e-9,"1 km は 1 秒の単位");
             Assert.AreEqual(System.Math.Pow(1000.0,0.4),Earth2GiantBeam.TimeScale(1.0e6),1e-9,"1,000 km は規模の 0.4 乗");
         }
