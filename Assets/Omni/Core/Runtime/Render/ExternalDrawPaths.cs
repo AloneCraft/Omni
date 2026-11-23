@@ -36,6 +36,23 @@ namespace Omni
     public static class ExternalDrawPaths
     {
         /// <summary>
+        /// このカメラ（Scene View）で、比較表示が Radial 側の実物を隠す指示を出しているかを返します
+        /// （客観で、変形後が Shading 以外のとき）。外部描画経路はこれが true のカメラへ描いてはいけません。
+        /// Renderer・Terrain・BRG は Omni が隠しますが、外部経路は Omni が描画を止められないためです
+        /// （2026-11-23、Earth2 の地表が「変形後 None」でも Scene View に出続けた）。
+        /// </summary>
+        public static bool SuppressesComparisonTargets(UnityEngine.Camera camera)
+        {
+            if (camera == null || camera.cameraType != UnityEngine.CameraType.SceneView ||
+                RadialGlobalRenderSystem.SceneViewContextProvider == null)
+            {
+                return false;
+            }
+
+            return RadialGlobalRenderSystem.SceneViewContextProvider(camera).SuppressRadialComparisonTargets;
+        }
+
+        /// <summary>
         /// 外部描画経路の要件providerを登録します。戻り値をDisposeすると登録を解除します（複数回のDisposeは無視）。
         /// </summary>
         /// <param name="provider">現在の要件を返す関数。</param>

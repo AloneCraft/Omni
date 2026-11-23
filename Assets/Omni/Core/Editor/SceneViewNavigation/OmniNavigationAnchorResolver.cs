@@ -157,8 +157,8 @@ namespace Omni.Editor.SceneViewNavigation
         /// ホイールのアンカーを解決します。
         /// 選択があるときは、対象が画面外・背後にあっても選択対象のLogical中心をアンカーにします
         /// （向きは変えずに、目の位置だけが対象へ近づく・離れる）。
-        /// 何も選択していない透視投影では、Unity標準と同じくカーソル下の物体ではなく
-        /// Logical Pivot（標準のsize）を基準にします。それ以外は<see cref="TryResolve"/>と同じです。
+        /// 何も選択していない透視投影では、カーソル下の面（Rendererの表面、外部の面、物の中心の順）を基準にし、
+        /// 何も無いときだけLogical Pivot（標準のsize）を基準にします。それ以外は<see cref="TryResolve"/>と同じです。
         /// </summary>
         internal static bool TryResolveWheel(
             SceneView sceneView,
@@ -189,15 +189,26 @@ namespace Omni.Editor.SceneViewNavigation
                 }
             }
 
+            // 何も選択していない透視投影では、カーソルの下の物（普通の Renderer、次に外部の面）へ近づきます。
+            // 1 段の移動量はその物までの距離に比例するので、遠くを向けば大きく、近くでは細かく動きます。
+            // 以前は Unity 標準と同じく Pivot（前方 cameraDistance、多くは 1 m）を基準にしていたため、
+            // 地球の規模の Scene で 1 段が 1.5 cm のまま変えられませんでした（2026-11-23 の利用者判断で変更）。
+            // カーソルの下に何も無いときだけ Pivot へ戻します。
             if (active == null &&
                 sceneView?.camera != null && !sceneView.camera.orthographic &&
                 viewState != null &&
                 Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
-                    sceneView, out Omni.Logical.SceneViewViewportController.ViewportStateSnapshot snapshot) &&
-                TryResolvePivot(sceneView, viewState, snapshot.Pivot, out anchor))
+                    sceneView, out Omni.Logical.SceneViewViewportController.ViewportStateSnapshot snapshot))
             {
-                deferToUnity = false;
-                return true;
+                if (OmniPointerSurfaceResolver.TryResolveSurfaceAnchor(
+                        sceneView, viewState, mousePosition, out anchor) == OmniPointerSurfaceStatus.Hit ||
+                    TryResolveExternalSurfaceAnchor(sceneView, viewState, mousePosition, out anchor) ||
+                    TryResolvePointerAnchor(sceneView, viewState, mousePosition, out anchor) ||
+                    TryResolvePivot(sceneView, viewState, snapshot.Pivot, out anchor))
+                {
+                    deferToUnity = false;
+                    return true;
+                }
             }
 
             return TryResolve(sceneView, viewState, mousePosition, out anchor, out deferToUnity);
@@ -328,6 +339,62 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             return TryResolvePivot(sceneView, viewState, snapshot.Pivot, out anchor);
+        }
+
+        /// <summary>
+        /// カーソルの視線が、外部の面（<see cref="Omni.ExternalNavigationSurfaces"/>。Earth2 の地表など）に当たる点を、近づく先にします。
+        /// 視線は Scene View の Logical の目から、カーソルの向きへ伸ばします（主観の Radial では写像の中心が目なので、向きはそのまま一致します）。
+        /// </summary>
+        internal static bool TryResolveExternalSurfaceAnchor(
+            SceneView sceneView,
+            OmniViewState viewState,
+            Vector2 mousePosition,
+            out OmniNavigationAnchor anchor)
+        {
+            anchor = default;
+            if (sceneView?.camera == null ||
+                !Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    sceneView, out Omni.Logical.Position3 eye) ||
+                !eye.Value.X.TryToDouble(out double ox) ||
+                !eye.Value.Y.TryToDouble(out double oy) ||
+                !eye.Value.Z.TryToDouble(out double oz))
+            {
+                return false;
+            }
+
+            // GUI の点（左上が原点、論理画素）を、カメラの画素（左下が原点）へ直して視線の向きを作る（描画の途中でなくても使えるように）。
+            Camera camera = sceneView.camera;
+            float pixelsPerPoint = Mathf.Max(EditorGUIUtility.pixelsPerPoint, 1e-6f);
+            Vector3 pixel = new Vector3(mousePosition.x * pixelsPerPoint, camera.pixelHeight - mousePosition.y * pixelsPerPoint, 0f);
+            Vector3 direction = camera.ScreenPointToRay(pixel).direction.normalized;
+            if (!IsFinite(direction) ||
+                !Omni.ExternalNavigationSurfaces.TryCast(
+                    ox, oy, oz, direction.x, direction.y, direction.z, out double distance) ||
+                !Omni.Logical.Scalar.TryFromDouble(ox + direction.x * distance, out Omni.Logical.Scalar x) ||
+                !Omni.Logical.Scalar.TryFromDouble(oy + direction.y * distance, out Omni.Logical.Scalar y) ||
+                !Omni.Logical.Scalar.TryFromDouble(oz + direction.z * distance, out Omni.Logical.Scalar z))
+            {
+                return false;
+            }
+
+            var position = new Omni.Logical.Position3(new Omni.Logical.Vector3(in x, in y, in z));
+            if (!OmniNavigationProjection.TryProject(
+                    sceneView, viewState, position,
+                    out Vector3 display, out Vector2 gui, out float mappedDepth) ||
+                !IsFinite(gui))
+            {
+                return false;
+            }
+
+            anchor = new OmniNavigationAnchor(
+                OmniNavigationAnchorSource.PointerHit,
+                position,
+                Omni.Logical.Scalar.Zero,
+                display,
+                gui,
+                mappedDepth,
+                null);
+            return true;
         }
 
         internal static bool TryResolvePivot(

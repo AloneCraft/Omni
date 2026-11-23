@@ -606,6 +606,23 @@ public static class OmniOpenEditorAutomation
                     });
                 return;
             }
+            if (command == "verify-comparison-connection")
+            {
+                Omni.Editor.Diagnostics.OmniComparisonDisplayProbe.BeginConnectionVerification(
+                    (success, message) => WriteResponse(id, success, message));
+                return;
+            }
+            if (command == "comparison-status")
+            {
+                WriteResponse(id, true, Omni.Editor.Diagnostics.OmniComparisonDisplayProbe.Status());
+                return;
+            }
+            if (command.StartsWith("comparison-set:", StringComparison.Ordinal))
+            {
+                WriteResponse(id, true, Omni.Editor.Diagnostics.OmniComparisonDisplayProbe.Apply(
+                    command.Substring("comparison-set:".Length)));
+                return;
+            }
             if (command == "verify-comparison-brg")
             {
                 Omni.Editor.Diagnostics.OmniOverlayBrgRegression.BeginComparisonDisplay(

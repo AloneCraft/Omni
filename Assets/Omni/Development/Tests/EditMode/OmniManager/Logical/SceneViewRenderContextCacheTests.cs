@@ -1349,6 +1349,60 @@ namespace Omni.Logical
         }
 
         [Test]
+        public void ExternalNavigationSurfaces_ReturnsNearestHitAndForgetsDisposed()
+        {
+            // 外部の面は、登録した中で最も近い当たりを返し、外したものは使わない。
+            using (Omni.ExternalNavigationSurfaces.Register((double ox, double oy, double oz, double dx, double dy, double dz, out double d) => { d = 900.0; return true; }))
+            {
+                System.IDisposable near = Omni.ExternalNavigationSurfaces.Register(
+                    (double ox, double oy, double oz, double dx, double dy, double dz, out double d) => { d = 300.0; return true; });
+                Assert.That(Omni.ExternalNavigationSurfaces.TryCast(0, 0, 0, 0, 0, 1, out double distance), Is.True);
+                Assert.That(distance, Is.EqualTo(300.0));
+                near.Dispose();
+                near.Dispose();
+                Assert.That(Omni.ExternalNavigationSurfaces.TryCast(0, 0, 0, 0, 0, 1, out distance), Is.True);
+                Assert.That(distance, Is.EqualTo(900.0));
+            }
+
+            Assert.That(Omni.ExternalNavigationSurfaces.TryCast(0, 0, 0, 0, 0, 1, out _), Is.False);
+        }
+
+        [Test]
+        public void WheelAnchor_UsesExternalSurfaceUnderCursorAtItsDistance()
+        {
+            // 何も選択していないホイールは、カーソルの視線が外部の面（Earth2 の地表など）に当たる点へ近づく。
+            // 1 段の移動量はその距離に比例する（以前は前方 1 m の Pivot が基準で、地球の規模では 1 段 1.5 cm のままだった）。
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            Omni.Logical.SceneViewViewportController.ResolveRenderContext(m_SceneView.camera);
+            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+            const double SurfaceDistance = 4000.0;
+            using (Omni.ExternalNavigationSurfaces.Register(
+                       (double ox, double oy, double oz, double dx, double dy, double dz, out double d) => { d = SurfaceDistance; return true; }))
+            {
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryGetCameraPosition(m_SceneView, out Omni.Logical.Position3 eye),
+                    Is.True);
+                var center = new global::UnityEngine.Vector2(
+                    m_SceneView.camera.pixelWidth * 0.5f / Mathf.Max(EditorGUIUtility.pixelsPerPoint, 1e-6f),
+                    m_SceneView.camera.pixelHeight * 0.5f / Mathf.Max(EditorGUIUtility.pixelsPerPoint, 1e-6f));
+                Assert.That(
+                    OmniNavigationAnchorResolver.TryResolveExternalSurfaceAnchor(
+                        m_SceneView, viewState, center, out OmniNavigationAnchor anchor),
+                    Is.True);
+                Assert.That(anchor.Source, Is.EqualTo(OmniNavigationAnchorSource.PointerHit));
+                Assert.That(Omni.Logical.Position3.TryDifference(anchor.Position, eye, out Omni.Logical.Vector3 toAnchor), Is.True);
+                Assert.That(Omni.Logical.Vector3.TryLength(toAnchor, out Omni.Logical.Scalar length), Is.True);
+                Assert.That(length.TryToDouble(out double meters), Is.True);
+                Assert.That(meters, Is.EqualTo(SurfaceDistance).Within(SurfaceDistance * 1e-4));
+                Assert.That(
+                    OmniNavigationMath.ResolveWheelApproachStepRatio(anchor.Source),
+                    Is.Not.EqualTo(OmniNavigationMath.StandardWheelApproachStepRatio),
+                    "カーソル下の面へは、Pivot の標準の割合ではなく、設定の 1 ノッチの接近の割合で近づく。");
+            }
+        }
+
+        [Test]
         public void WheelAnchor_ApproachesSelectionBehindTheViewWithoutRotating()
         {
             // 選択対象がカメラの背後にあっても、ホイールは選択対象へ接近・離脱し、向きは変えない。

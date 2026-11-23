@@ -5619,7 +5619,7 @@ namespace Omni.Logical
         private static bool IsFinite(float value) =>
             !float.IsNaN(value) && !float.IsInfinity(value);
 
-        private static bool TryAddUnityDelta(
+        internal static bool TryAddUnityDelta(
             in Omni.Logical.Position3 position, global::UnityEngine.Vector3 delta, out Omni.Logical.Position3 result)
         {
             result = Omni.Logical.Position3.Zero;

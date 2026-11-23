@@ -175,6 +175,8 @@ param(
             'run-overlay-brg-regression-tests',
             'run-comparison-brg-target-tests',
             'verify-comparison-brg',
+            'comparison-status',
+            'verify-comparison-connection',
             'verify-overlay-brg',
             'run-galaxy-acceptance-contract-tests',
             'build-interaction-test-scenes',
@@ -434,6 +436,9 @@ param(
             'abort-profiler-capture',
             'galaxy-scale-probe')
         $commandText = [string]$_
+        if ($commandText -cmatch '^comparison-set:(?:(?:explore=(?:objective|subjective)|standard=(?:None|Wireframe|Shading)|radial=(?:None|Wireframe|Shading)|connection=(?:true|false)|move=-?[0-9.]+,-?[0-9.]+,-?[0-9.]+);?)+$') {
+            return $true
+        }
         if ($commandText -cmatch '^vfx-shader-state:(?:reimport:)?Assets/Omni/Core/Verification/Generated/VFX/(?:Modules/)?[A-Za-z0-9_]+\.vfx$') {
             return $true
         }

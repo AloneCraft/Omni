@@ -1199,8 +1199,8 @@ msgstr "Omni: 対数側ギズモで回転"
 msgid "Omni: Scale via Logarithmic-Side Gizmo"
 msgstr "Omni: 対数側ギズモでスケール"
 
-msgid "[Omni] '{0}' has {1} vertices, exceeding the limit of {2}, so it was excluded from the Standard/Radial comparison display (CPU-warping it every frame would freeze the Editor)."
-msgstr "[Omni] '{0}' は頂点数 {1} が上限 {2} を超えるため、Standard/Radial 比較表示の対象から除外しました（毎フレームCPUワープするとエディタが固まるため）。"
+msgid "[Omni] '{0}' has {1} vertices, exceeding the limit of {2}, so its selected outline was omitted from the Standard/Radial comparison display (CPU-warping it every frame would freeze the Editor). Its wireframe and connection wires are still drawn on the GPU."
+msgstr "[Omni] '{0}' は頂点数 {1} が上限 {2} を超えるため、Standard/Radial 比較表示で、選択中の輪郭だけを省きました（毎フレームCPUワープするとエディタが固まるため）。ワイヤーフレームと対応点の線は GPU で描きます。"
 
 msgid "[Omni] Shader Hidden/Omni/RadialWireDebug was not found. The Radial-side Wireframe display will be skipped."
 msgstr "[Omni] Hidden/Omni/RadialWireDebug シェーダーが見つかりません。Radial側のWireframe表示はスキップされます。"

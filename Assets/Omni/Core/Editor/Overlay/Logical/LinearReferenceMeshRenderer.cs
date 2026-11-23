@@ -397,12 +397,12 @@ namespace Omni.Logical
         }
 
         // ── 負荷の予算 ────────────────────────────────────────────────────
-        // 1オブジェクトあたりの頂点数上限。超えるメッシュは一度だけ警告して飛ばします。
+        // CPU で頂点をワープする処理（選択中の Shading 輪郭）の、1オブジェクトあたりの頂点数上限。
+        // 超えるメッシュは一度だけ警告して、その輪郭だけを飛ばします（GPU で描く Wireframe・接続線は描きます）。
         private const int MaxVerticesPerObject = 20000;
 
-        // 比較表示は選択の有無によらず全 Radial 対象を描くため、1フレームで CPU ワープする
-        // 合計頂点数を必ず区切ります。近い順に処理するので、打ち切られるのは常に
-        // 遠くて小さく見える物になります。
+        // 同じく CPU ワープの、1フレームの合計頂点数の上限。近い順に処理するので、打ち切られるのは
+        // 遠くて小さく見える物の輪郭になります。
         private const int MaxVerticesPerFrame = 150000;
 
         // Connection Wire を描く対象数のソフトな上限です（GPU描画自体はほぼコスト0ですが、
@@ -410,6 +410,7 @@ namespace Omni.Logical
         // カウントしてWireframe/Shadingごと打ち切っていた旧CPU版と異なり、これは
         // Connection Wire単体のスキップ判定にのみ使います（DrawComparisonBuffers参照）。
         private const int MaxLines = 4096;
+        private static int s_ConnectionTargetsThisFrame;
 
         // Terrain 格子の1辺の分割数。頂点数は (N+1)^2 で、48 なら 2401 頂点。
         private const int TerrainSegments = 48;
@@ -704,6 +705,108 @@ namespace Omni.Logical
         /// <summary>直近のSceneGUIでGPU接続線へ投入した頂点対の数です。</summary>
         internal static int ConnectionVertexCount => s_ConnectionVertexCount;
 
+        /// <summary>頂点数の上限で比較表示から外した対象です（診断用）。</summary>
+        internal static IReadOnlyCollection<GameObject> VertexLimitExcluded => s_VertexLimitWarned;
+
+        // 診断用: 接続線を渡した対象ごとの、画面上の線の長さ（変形前と変形後の位置の差、Scene View の画素）。
+        // 既存の Scene View の撮影は重ね描き（比較表示・接続線）を写さないため、線が見える長さかを数で確かめます。
+        private static bool s_RecordConnectionDiagnostics;
+        private static readonly List<string> s_ConnectionDiagnostics = new();
+
+        /// <summary>接続線の診断の記録を始め、前の記録を消します（次の SceneGUI から記録されます）。</summary>
+        internal static void BeginConnectionDiagnostics()
+        {
+            s_RecordConnectionDiagnostics = true;
+            s_ConnectionDiagnostics.Clear();
+        }
+
+        /// <summary>記録した接続線の診断（対象名、頂点数、画面上の線の長さの最大・中央の画素）を返し、記録を止めます。</summary>
+        internal static IReadOnlyList<string> EndConnectionDiagnostics()
+        {
+            s_RecordConnectionDiagnostics = false;
+            return s_ConnectionDiagnostics.ToArray();
+        }
+
+        /// <summary>接続線を配る、変形前と変形後の位置の差の下限（Scene View の画素）。これ未満の線は点に見えます。</summary>
+        private const float MinimumConnectionPixels = 1.0f;
+
+        /// <summary>
+        /// 対象の変形前と変形後の位置の差を、Scene View の画素で見積もります（メッシュの外形の箱の 8 つの角と中心の最大）。
+        /// 頂点を全部写像せず、角だけを写像するので安価です。写像できない場合は 0 を返します。
+        /// </summary>
+        private static float ConnectionDisplacementPixels(
+            in ComparisonTarget target, SceneView sceneView, global::UnityEngine.Vector3 warpCenter, in RadialSettings curve)
+        {
+            if (sceneView == null || sceneView.camera == null || target.OriginalMesh == null)
+            {
+                return 0f;
+            }
+
+            Bounds bounds = target.OriginalMesh.bounds;
+            Camera camera = sceneView.camera;
+            float max = 0f;
+            for (int corner = 0; corner < 9; corner++)
+            {
+                global::UnityEngine.Vector3 local = corner == 8
+                    ? bounds.center
+                    : bounds.center + global::UnityEngine.Vector3.Scale(bounds.extents, new global::UnityEngine.Vector3(
+                        (corner & 1) != 0 ? 1f : -1f, (corner & 2) != 0 ? 1f : -1f, (corner & 4) != 0 ? 1f : -1f));
+                global::UnityEngine.Vector3 world = target.LocalToWorld.MultiplyPoint3x4(local);
+                if (!Omni.Logical.Vector3.TryFromFloat3(ToFloat3(world - warpCenter), out Omni.Logical.Vector3 relative) ||
+                    !curve.TryMap(relative, out float3 mapped))
+                {
+                    continue;
+                }
+
+                global::UnityEngine.Vector3 a = camera.WorldToScreenPoint(world);
+                global::UnityEngine.Vector3 b = camera.WorldToScreenPoint(warpCenter + ToVector3(mapped));
+                if (a.z <= 0f && b.z <= 0f)
+                {
+                    continue;
+                }
+
+                max = Mathf.Max(max, new global::UnityEngine.Vector2(a.x - b.x, a.y - b.y).magnitude);
+            }
+
+            return max;
+        }
+
+        private static void RecordConnectionDiagnostic(
+            in ComparisonTarget target, SceneView sceneView, global::UnityEngine.Vector3 warpCenter, in RadialSettings curve)
+        {
+            if (s_ConnectionDiagnostics.Count >= 64 || sceneView == null || sceneView.camera == null)
+            {
+                return;
+            }
+
+            global::UnityEngine.Vector3[] vertices = target.LocalVertices;
+            Camera camera = sceneView.camera;
+            var lengths = new List<float>();
+            int step = System.Math.Max(1, vertices.Length / 64);
+            for (int i = 0; i < vertices.Length; i += step)
+            {
+                global::UnityEngine.Vector3 world = target.LocalToWorld.MultiplyPoint3x4(vertices[i]);
+                if (!Omni.Logical.Vector3.TryFromFloat3(ToFloat3(world - warpCenter), out Omni.Logical.Vector3 relative) ||
+                    !curve.TryMap(relative, out float3 mapped))
+                {
+                    continue;
+                }
+
+                global::UnityEngine.Vector3 a = camera.WorldToScreenPoint(world);
+                global::UnityEngine.Vector3 b = camera.WorldToScreenPoint(warpCenter + ToVector3(mapped));
+                lengths.Add(new global::UnityEngine.Vector2(a.x - b.x, a.y - b.y).magnitude);
+            }
+
+            lengths.Sort();
+            float max = lengths.Count > 0 ? lengths[lengths.Count - 1] : -1f;
+            float median = lengths.Count > 0 ? lengths[lengths.Count / 2] : -1f;
+            s_ConnectionDiagnostics.Add(string.Format(
+                System.Globalization.CultureInfo.InvariantCulture,
+                "{0}(v={1},maxPx={2:0.##},medianPx={3:0.##})",
+                target.Owner != null ? target.Owner.name : "?",
+                vertices.Length, max, median));
+        }
+
         /// <summary>現在存在するStandard Shadingプロキシ数です。</summary>
         internal static int StandardProxyCount => s_Proxies.Count;
 
@@ -936,6 +1039,7 @@ namespace Omni.Logical
             }
 
             int linesDrawn = 0;
+            s_ConnectionTargetsThisFrame = 0;
             s_TouchedThisFrame.Clear();
             s_ProxySetChanged = false;
             s_SelectedHighlightDrawn = false;
@@ -5151,15 +5255,20 @@ namespace Omni.Logical
             bool standardShading = state.StandardDisplayMode == OmniMeshDisplayMode.Shading;
             if (standardShading)
             {
+                // 上限を超えた対象は、プロキシだけを作らず（「描画していません」に数える）、GPU で描く
+                // Wireframe と接続線は続けて描きます。以前はここで打ち切り、遠い物（変形が大きく、接続線が
+                // 見えるはずの物）の線まで描かれませんでした（2026-11-23、EarthToMoon）。
                 if (s_StandardProxiesThisFrame >= MaxStandardProxies)
                 {
-                    return false;
+                    s_BudgetSkippedCount++;
                 }
-
-                s_StandardProxiesThisFrame++;
-                ComparisonMarkers.Proxy.Begin();
-                EnsureStandardProxy(target, warpCamera, sceneView);
-                ComparisonMarkers.Proxy.End();
+                else
+                {
+                    s_StandardProxiesThisFrame++;
+                    ComparisonMarkers.Proxy.Begin();
+                    EnsureStandardProxy(target, warpCamera, sceneView);
+                    ComparisonMarkers.Proxy.End();
+                }
             }
 
             bool isSelected = s_SelectedObjects.Contains(target.Owner);
@@ -5178,32 +5287,27 @@ namespace Omni.Logical
                 return true;
             }
 
-            if (drawnVertices >= MaxVerticesPerFrame)
-            {
-                if (standardShading)
-                {
-                    // 後続の対象にもプロキシが要るので、打ち切らず予算外の処理だけ飛ばします。
-                    s_BudgetSkippedCount++;
-                    return true;
-                }
-
-                return false;
-            }
-
-            global::UnityEngine.Vector3[] localVertices = target.LocalVertices;
-            if (localVertices.Length > MaxVerticesPerObject)
-            {
-                WarnOnceAboutVertexLimit(target.Owner, localVertices.Length);
-                return true;
-            }
-
             // CPU側の頂点ワープ（FillVertexPairs、Logical入力のcurve.TryMap）が必要なのは、選択中
             // オブジェクトのShading輪郭表示だけです。Wireframe表示（DrawWireframeGpu）と
             // Connection Wire（DrawConnectionWiresGpu）は元メッシュ・GPU頂点シェーダー側で
             // ワープするため、CPU側の頂点処理は不要です。
+            // MaxVerticesPerObject / MaxVerticesPerFrame はCPU頂点処理の予算なので、この輪郭だけに掛けます。
+            // 以前は GPU で描く Wireframe と接続線にも掛けていたため、頂点の多い物（EarthToMoon の発射台など）と、
+            // 近い順で予算を使い切った後の遠い物（変形が大きく、線が見えるはずの物）が、何も描かれませんでした（2026-11-23）。
             bool needsVertexData = isSelected &&
                 (state.StandardDisplayMode == OmniMeshDisplayMode.Shading ||
                  state.RadialDisplayMode == OmniMeshDisplayMode.Shading);
+            global::UnityEngine.Vector3[] localVertices = target.LocalVertices;
+            if (needsVertexData && localVertices.Length > MaxVerticesPerObject)
+            {
+                WarnOnceAboutVertexLimit(target.Owner, localVertices.Length);
+                needsVertexData = false;
+            }
+            else if (needsVertexData && drawnVertices >= MaxVerticesPerFrame)
+            {
+                s_BudgetSkippedCount++;
+                needsVertexData = false;
+            }
 
             if (needsVertexData)
             {
@@ -5213,14 +5317,29 @@ namespace Omni.Logical
                 FillVertexPairs(target, warpCenter, curve);
             }
 
+            // 接続線は、変形前と変形後の位置の差が画面で見える物だけに配ります。変形の中心の近く（線形の範囲）では
+            // 差が 0 で線が点になるので、上限（MaxLines）を消費させません。近い順に配ると、中心の近くの物で上限を
+            // 使い切り、線の見える遠い物に届かなかったためです（2026-11-23、EarthToMoon で線が 1 本も見えなかった）。
+            bool connectionVisible = state.ConnectionWireEnabled &&
+                ConnectionDisplacementPixels(target, sceneView, warpCenter, curve) >= MinimumConnectionPixels;
+
             ComparisonMarkers.Buffers.Begin();
+            int linesBefore = linesDrawn;
             DrawComparisonBuffers(
                 target, warpCamera, sceneView, state, isSelected, needsVertexData,
-                connectorColor,
+                connectionVisible, connectorColor,
                 ref linesDrawn);
             ComparisonMarkers.Buffers.End();
+            if (s_RecordConnectionDiagnostics && linesDrawn != linesBefore)
+            {
+                RecordConnectionDiagnostic(target, sceneView, warpCenter, curve);
+            }
 
-            drawnVertices += localVertices.Length;
+            if (needsVertexData)
+            {
+                drawnVertices += localVertices.Length;
+            }
+
             return true;
         }
 
@@ -5403,9 +5522,9 @@ namespace Omni.Logical
 
             Debug.LogWarning(
                 OmniL10n.Tr(
-                    "[Omni] '{0}' has {1} vertices, exceeding the limit of {2}, so it was excluded from " +
-                    "the Standard/Radial comparison display (CPU-warping it every frame would freeze the " +
-                    "Editor).",
+                    "[Omni] '{0}' has {1} vertices, exceeding the limit of {2}, so its selected outline was " +
+                    "omitted from the Standard/Radial comparison display (CPU-warping it every frame would " +
+                    "freeze the Editor). Its wireframe and connection wires are still drawn on the GPU.",
                     owner.name, vertexCount, MaxVerticesPerObject),
                 owner);
         }
@@ -5451,6 +5570,7 @@ namespace Omni.Logical
             OmniViewState state,
             bool isSelected,
             bool hasVertexData,
+            bool connectionVisible,
             Color connectorColor,
             ref int linesDrawn)
         {
@@ -5463,8 +5583,10 @@ namespace Omni.Logical
 
             // MaxLinesは接続線だけのソフトな上限です。超えたオブジェクトは接続線の描画だけを
             // 諦め、Wireframe/Shadingは通常どおり描き続けます。
-            if (state.ConnectionWireEnabled && linesDrawn < MaxLines)
+            // 上限は線を描く対象の数で数えます（頂点の数で数えると、頂点の多い 1 つで使い切り、他の物に線が出なかった）。
+            if (connectionVisible && s_ConnectionTargetsThisFrame < MaxLines)
             {
+                s_ConnectionTargetsThisFrame++;
                 DrawConnectionWiresGpu(target, warpCamera, sceneView, connectorColor);
                 linesDrawn += target.OriginalMesh != null ? target.OriginalMesh.vertexCount : 0;
             }

@@ -56,6 +56,7 @@ namespace Omni.Earth2{
         private static readonly int GroundHeightParamsId=Shader.PropertyToID("_EarthGroundHeightParams");
 
         private IDisposable externalDraw;
+        private IDisposable navigationSurface;
         private Mesh grid;
         private Earth2TerrainPass prepass,colorPass;
         private bool hooked;
@@ -102,6 +103,49 @@ namespace Omni.Earth2{
             return this.heights.SurfaceHeight(up*this.heights.Radius,finest);
         }
 
+        /// <summary>地面の高さの上限(m)。視線が地面に当たる所を探すとき、この高さの球から先だけを調べる。</summary>
+        private const double MaximumGroundMeters=9000.0;
+
+        /// <summary>
+        /// Logical の始点 (ox, oy, oz)(地球の中心が原点、m)から単位方向 (dx, dy, dz) への線が、描く地面に最初に当たる距離(m)。
+        /// Scene View のホイールで近づく先(<see cref="ExternalNavigationSurfaces"/>)に使う。地面より上から、高さの差の半分ずつ進み、越えたら二分で詰める。
+        /// </summary>
+        public bool CastGround(double ox,double oy,double oz,double dx,double dy,double dz,out double distance){
+            distance=0.0;
+            if(this.heights==null){return false;}
+            double top=this.radius+MaximumGroundMeters;
+            double b=ox*dx+oy*dy+oz*dz,c=ox*ox+oy*oy+oz*oz-top*top,disc=b*b-c;
+            if(disc<0.0){return false;}
+            double root=Math.Sqrt(disc),t=Math.Max(-b-root,0.0),end=-b+root;
+            if(end<=0.0){return false;}
+            double previous=t;
+            for(int i=0;i<512&&t<=end;i++){
+                double above=this.HeightAboveGround(ox+dx*t,oy+dy*t,oz+dz*t,Math.Max(t*1e-3,1.0));
+                if(double.IsNaN(above)){return false;}
+                if(above<=0.0){
+                    if(i==0){distance=t;return t>0.0;}
+                    double lo=previous,hi=t;
+                    for(int k=0;k<24;k++){
+                        double mid=0.5*(lo+hi);
+                        if(this.HeightAboveGround(ox+dx*mid,oy+dy*mid,oz+dz*mid,Math.Max(mid*1e-3,1.0))>0.0){lo=mid;}else{hi=mid;}
+                    }
+                    distance=hi;return true;
+                }
+                previous=t;
+                t+=Math.Max(above*0.5,Math.Max(t*1e-4,0.5));
+            }
+            return false;
+        }
+
+        // 点 (x, y, z)(地球の中心が原点)の、その下の地面からの高さ(m)。spacing は高さを求める細かさ(m)。
+        private double HeightAboveGround(double x,double y,double z,double spacing){
+            double length=Math.Sqrt(x*x+y*y+z*z);
+            if(length<=0.0){return double.NaN;}
+            var up=new Unity.Mathematics.double3(x/length,y/length,z/length);
+            double ground=this.heights.SurfaceHeight(up*this.heights.Radius,spacing);
+            return length-(this.radius+Math.Max(ground,0.0));
+        }
+
         // 標高のデータから、高さの式と標高の画像を作る。画像は雲の層の高さ(_EarthGroundHeight。今の Earth と同じ global)にも使う。
         private void LoadHeights(){
             this.heightFailure=null;
@@ -130,6 +174,7 @@ namespace Omni.Earth2{
         private void OnEnable(){
             // Omni の Renderer が無い Scene View でも、Radial のカメラの値と描画を有効にさせる(VG の OmniPlanetPlacement と同じ)。
             this.externalDraw=ExternalDrawPaths.Register(RequireSceneViewContent);
+            this.navigationSurface=ExternalNavigationSurfaces.Register(this.CastGround);
             this.grid=Earth2TerrainDraw.CreateGrid();
             this.LoadHeights();
             Omni.Earth.EarthGroundSources.Active=this;
@@ -143,6 +188,7 @@ namespace Omni.Earth2{
             if(this.hooked){RenderPipelineManager.beginCameraRendering-=this.BeginCamera;this.hooked=false;}
             if(ReferenceEquals(Omni.Earth.EarthGroundSources.Active,this)){Omni.Earth.EarthGroundSources.Active=null;}
             this.externalDraw?.Dispose();this.externalDraw=null;
+            this.navigationSurface?.Dispose();this.navigationSurface=null;
             this.prepass?.Dispose();this.colorPass?.DisposeColor();this.prepass=null;this.colorPass=null;
             foreach(Earth2TerrainFrame frame in this.frames.Values){frame.Dispose();}
             this.frames.Clear();
@@ -165,6 +211,8 @@ namespace Omni.Earth2{
             if(camera==null||this.material==null){return;}
             if(camera.cameraType!=CameraType.Game&&camera.cameraType!=CameraType.SceneView){return;}
             if((camera.cullingMask&(1<<this.gameObject.layer))==0){return;}
+            // Scene View の比較表示が実物を隠す(客観で変形後が Shading 以外)ときは、地表も描かない。地表は Omni の Renderer の外で描くので、自分で従う。
+            if(Omni.ExternalDrawPaths.SuppressesComparisonTargets(camera)){return;}
             var data=camera.GetUniversalAdditionalCameraData();
             if(data==null||data.scriptableRenderer==null){return;}
             if(this.depthPrepass){data.scriptableRenderer.EnqueuePass(this.prepass);}

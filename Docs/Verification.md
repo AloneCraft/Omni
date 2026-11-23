@@ -524,6 +524,7 @@ JSONは `succeeded`、`status`、`failure`（理由コード）、`detail`、`fo
   - Editorの自動準備だけは、読み込み済みSceneに有効なRadialCameraが無いとき、Radial投影契約を要求せずDOTS variantとinstance IDだけを要求します（標準ではRadial投影を使わないため）。その状態でRadialCameraが有効になったら、描画前にRadial投影まで要求して検査し直し、通らなければScene BRGを止めます（Play中は`RadialCamera.Enabled`、Edit ModeはInspector等のプロパティ変更）。
   - 対数を使うPlayer Build（ビルドするSceneのどれかに有効なRadialCameraがある等。判定は`OmniBuildRadialScope`、`RadialGenerator.md`の「Player Build の関与範囲」）の`RadialSceneBrgBuildValidator`と、製品RendererData監査は、常にRadial投影まで要求します（そのPlayerのScene BRGはBuild SceneのMeshRendererを描きます）。対数を使わないPlayer BuildにはOmniは関与せず（Render Objectsの検査、sidecarとmanifestの準備、Sceneへのmanifestの埋め込みをしない。2026-10-09のユーザー判断）、そのPlayerはScene BRGを使わずUnityのMeshRendererで描きます。Player Buildは、Editorで今選んでいる品質レベルの資産だけでなく、ビルドに入るURP資産（対象プラットフォームの品質レベルが参照する資産と既定の資産）の全Rendererを検査し、拒否文に非互換の全件（Renderer・Feature・Material・Shaderのパス、Layer）と直し方（上書きpassを契約に合わせる／featureを無効にするかLayer MaskをNothingにする）を並べます。UnityはIPreprocessBuildWithReportの1つが失敗しても残りを呼ぶため、Render Objectsの検査とsidecar manifestの準備は同じ型の中で順に行い、Render Objectsで止めたビルドではmanifestの準備（全sidecarの生成）をしません。
 - 既知のDX12 upload buffer警告は、発生条件、GPU画像、GCへの影響を記録して製品回帰と検証基盤・Unity環境の問題を分離します。
+- Scene View の比較表示（客観、変形前・変形後、対応点を結ぶ）は、`capture-sceneview` の画像には写りません（重ね描きを含まない）。対応点の線は、受入の対象 Scene（EarthToMoon など、頂点の多い物と遠い物を含む Scene）を開いて `verify-comparison-connection` を実行し、線を配った対象の数と画面上の長さで確かめます（[比較表示の負荷上限](RadialComparisonDisplay.md#比較表示の負荷上限)）。
 
 ## Light Probe空間診断
 
