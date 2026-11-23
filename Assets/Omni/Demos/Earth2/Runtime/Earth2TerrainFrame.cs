@@ -54,8 +54,9 @@ namespace Omni.Earth2{
         /// <summary>
         /// このカメラで描く区画を選び、GPU の一覧へ送り、Radial の値を作る。描けないとき(カメラの Radial の値が無いなど)は false と frame.Failure。
         /// 物体空間は「目が原点・天体の局所の軸」。区画の中心の目からの差は倍精度で引いてから float にする。
+        /// standard が true なら、Scene View の比較表示の変形前(写像しない、目からの物理の差 P − E)の値で作る(<see cref="Omni.ExternalDrawPaths.DrawsStandardComparison"/>)。
         /// </summary>
-        public static bool TryPrepare(Camera camera,Transform planet,in Earth2SelectionSettings baseSettings,Earth2HeightModel heights,int capacity,Earth2TerrainFrame frame){
+        public static bool TryPrepare(Camera camera,Transform planet,in Earth2SelectionSettings baseSettings,Earth2HeightModel heights,int capacity,Earth2TerrainFrame frame,bool standard=false){
             using var profile=PrepareMarker.Auto();
             long start=Stopwatch.GetTimestamp();
             frame.Count=0;frame.Failure=null;frame.Stats=default;
@@ -74,12 +75,18 @@ namespace Omni.Earth2{
                 }
                 // 描画の物体空間: 目の位置に、天体の基底で置く。
                 if(!L.RenderPose.TryCreate(snapshot.Eye,planetPose.Basis,planetPose.PrecisionGuaranteed,out L.RenderPose eyePose)||
-                    !Omni.Rendering.Radial.DrawTransform.TryCreate(snapshot.WarpCenter,in eyePose,out frame.Transform)){
+                    !Omni.Rendering.Radial.DrawTransform.TryCreate(standard?snapshot.Eye:snapshot.WarpCenter,in eyePose,out frame.Transform)){
                     frame.Failure="目の位置の Radial の値を作れない。";return false;
                 }
                 if(!OmniRadialCull.TryToMatrix(in planetPose.Basis,out Matrix4x4 basis)){frame.Failure="天体の基底を float にできない。";return false;}
-                frame.GpuFrame=snapshot.GpuFrame;
-                OmniRadialCull.BuildPlanes(in snapshot,near,frame.UnityPlanes);
+                if(standard){
+                    // 変形前は写像しないので、目からの物理の視野で区画を選べる(客観の変形後は視野が写像後と合わず全面を通す)。
+                    frame.GpuFrame=Omni.ExternalDrawPaths.CreateStandardComparisonFrame(snapshot.GpuFrame);
+                    BuildPhysicalPlanes(in snapshot,near,frame.UnityPlanes);
+                }else{
+                    frame.GpuFrame=snapshot.GpuFrame;
+                    OmniRadialCull.BuildPlanes(in snapshot,near,frame.UnityPlanes);
+                }
                 for(int i=0;i<6;i++){Plane p=frame.UnityPlanes[i];frame.Planes[i]=new float4(p.normal.x,p.normal.y,p.normal.z,p.distance);}
                 var localToWorld=new double3x3(
                     basis.m00,basis.m01,basis.m02,
@@ -119,6 +126,16 @@ namespace Omni.Earth2{
             }finally{
                 frame.PrepareMilliseconds=(Stopwatch.GetTimestamp()-start)*1000.0/Stopwatch.Frequency;
             }
+        }
+
+        // 目が原点・world の軸の物理の視野の面(far は無限遠)。OmniRadialCull.BuildPlanes の、視野が使える場合と同じ形。
+        private static void BuildPhysicalPlanes(in Omni.Rendering.Radial.ViewSnapshot snapshot,float near,Plane[] planes){
+            Omni.Rendering.Radial.Frustum frustum=snapshot.Frustum;
+            Quaternion rotation=Quaternion.LookRotation(frustum.Forward,frustum.Up);
+            Matrix4x4 worldToView=Matrix4x4.Scale(new Vector3(1.0f,1.0f,-1.0f))*Matrix4x4.Rotate(Quaternion.Inverse(rotation));
+            Matrix4x4 projection=Matrix4x4.Perspective(frustum.VerticalFieldOfViewDegrees,frustum.Aspect,near,near*1e6f);
+            GeometryUtility.CalculateFrustumPlanes(projection*worldToView,planes);
+            planes[5]=new Plane(-frustum.Forward,1e30f);
         }
 
         /// <summary>選んだ区画を、インスタンス描画 1 回で描く。properties は毎回中身を書き直す。</summary>

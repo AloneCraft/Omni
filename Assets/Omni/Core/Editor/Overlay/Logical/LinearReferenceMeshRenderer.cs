@@ -708,8 +708,8 @@ namespace Omni.Logical
         /// <summary>頂点数の上限で比較表示から外した対象です（診断用）。</summary>
         internal static IReadOnlyCollection<GameObject> VertexLimitExcluded => s_VertexLimitWarned;
 
-        // 診断用: 接続線を渡した対象ごとの、画面上の線の長さ（変形前と変形後の位置の差、Scene View の画素）。
-        // 既存の Scene View の撮影は重ね描き（比較表示・接続線）を写さないため、線が見える長さかを数で確かめます。
+        // 診断用: 接続線を渡した対象（名前と頂点数）。既存の Scene View の撮影は重ね描き（比較表示・接続線）を
+        // 写さないため、線を描いたことを数で確かめます。
         private static bool s_RecordConnectionDiagnostics;
         private static readonly List<string> s_ConnectionDiagnostics = new();
 
@@ -720,91 +720,25 @@ namespace Omni.Logical
             s_ConnectionDiagnostics.Clear();
         }
 
-        /// <summary>記録した接続線の診断（対象名、頂点数、画面上の線の長さの最大・中央の画素）を返し、記録を止めます。</summary>
+        /// <summary>記録した接続線の診断（対象名と頂点数）を返し、記録を止めます。</summary>
         internal static IReadOnlyList<string> EndConnectionDiagnostics()
         {
             s_RecordConnectionDiagnostics = false;
             return s_ConnectionDiagnostics.ToArray();
         }
 
-        /// <summary>接続線を配る、変形前と変形後の位置の差の下限（Scene View の画素）。これ未満の線は点に見えます。</summary>
-        private const float MinimumConnectionPixels = 1.0f;
-
-        /// <summary>
-        /// 対象の変形前と変形後の位置の差を、Scene View の画素で見積もります（メッシュの外形の箱の 8 つの角と中心の最大）。
-        /// 頂点を全部写像せず、角だけを写像するので安価です。写像できない場合は 0 を返します。
-        /// </summary>
-        private static float ConnectionDisplacementPixels(
-            in ComparisonTarget target, SceneView sceneView, global::UnityEngine.Vector3 warpCenter, in RadialSettings curve)
+        private static void RecordConnectionDiagnostic(in ComparisonTarget target)
         {
-            if (sceneView == null || sceneView.camera == null || target.OriginalMesh == null)
-            {
-                return 0f;
-            }
-
-            Bounds bounds = target.OriginalMesh.bounds;
-            Camera camera = sceneView.camera;
-            float max = 0f;
-            for (int corner = 0; corner < 9; corner++)
-            {
-                global::UnityEngine.Vector3 local = corner == 8
-                    ? bounds.center
-                    : bounds.center + global::UnityEngine.Vector3.Scale(bounds.extents, new global::UnityEngine.Vector3(
-                        (corner & 1) != 0 ? 1f : -1f, (corner & 2) != 0 ? 1f : -1f, (corner & 4) != 0 ? 1f : -1f));
-                global::UnityEngine.Vector3 world = target.LocalToWorld.MultiplyPoint3x4(local);
-                if (!Omni.Logical.Vector3.TryFromFloat3(ToFloat3(world - warpCenter), out Omni.Logical.Vector3 relative) ||
-                    !curve.TryMap(relative, out float3 mapped))
-                {
-                    continue;
-                }
-
-                global::UnityEngine.Vector3 a = camera.WorldToScreenPoint(world);
-                global::UnityEngine.Vector3 b = camera.WorldToScreenPoint(warpCenter + ToVector3(mapped));
-                if (a.z <= 0f && b.z <= 0f)
-                {
-                    continue;
-                }
-
-                max = Mathf.Max(max, new global::UnityEngine.Vector2(a.x - b.x, a.y - b.y).magnitude);
-            }
-
-            return max;
-        }
-
-        private static void RecordConnectionDiagnostic(
-            in ComparisonTarget target, SceneView sceneView, global::UnityEngine.Vector3 warpCenter, in RadialSettings curve)
-        {
-            if (s_ConnectionDiagnostics.Count >= 64 || sceneView == null || sceneView.camera == null)
+            if (s_ConnectionDiagnostics.Count >= 64)
             {
                 return;
             }
 
-            global::UnityEngine.Vector3[] vertices = target.LocalVertices;
-            Camera camera = sceneView.camera;
-            var lengths = new List<float>();
-            int step = System.Math.Max(1, vertices.Length / 64);
-            for (int i = 0; i < vertices.Length; i += step)
-            {
-                global::UnityEngine.Vector3 world = target.LocalToWorld.MultiplyPoint3x4(vertices[i]);
-                if (!Omni.Logical.Vector3.TryFromFloat3(ToFloat3(world - warpCenter), out Omni.Logical.Vector3 relative) ||
-                    !curve.TryMap(relative, out float3 mapped))
-                {
-                    continue;
-                }
-
-                global::UnityEngine.Vector3 a = camera.WorldToScreenPoint(world);
-                global::UnityEngine.Vector3 b = camera.WorldToScreenPoint(warpCenter + ToVector3(mapped));
-                lengths.Add(new global::UnityEngine.Vector2(a.x - b.x, a.y - b.y).magnitude);
-            }
-
-            lengths.Sort();
-            float max = lengths.Count > 0 ? lengths[lengths.Count - 1] : -1f;
-            float median = lengths.Count > 0 ? lengths[lengths.Count / 2] : -1f;
             s_ConnectionDiagnostics.Add(string.Format(
                 System.Globalization.CultureInfo.InvariantCulture,
-                "{0}(v={1},maxPx={2:0.##},medianPx={3:0.##})",
+                "{0}(v={1})",
                 target.Owner != null ? target.Owner.name : "?",
-                vertices.Length, max, median));
+                target.LocalVertices.Length));
         }
 
         /// <summary>現在存在するStandard Shadingプロキシ数です。</summary>
@@ -1053,6 +987,10 @@ namespace Omni.Logical
             try
             {
                 DrawComparisons(state, warpCamera, sceneView, curve, ref linesDrawn);
+                if (state.ConnectionWireEnabled)
+                {
+                    DrawExternalConnections(warpCamera, sceneView, ref linesDrawn);
+                }
             }
             finally
             {
@@ -5317,11 +5255,10 @@ namespace Omni.Logical
                 FillVertexPairs(target, warpCenter, curve);
             }
 
-            // 接続線は、変形前と変形後の位置の差が画面で見える物だけに配ります。変形の中心の近く（線形の範囲）では
-            // 差が 0 で線が点になるので、上限（MaxLines）を消費させません。近い順に配ると、中心の近くの物で上限を
-            // 使い切り、線の見える遠い物に届かなかったためです（2026-11-23、EarthToMoon で線が 1 本も見えなかった）。
-            bool connectionVisible = state.ConnectionWireEnabled &&
-                ConnectionDisplacementPixels(target, sceneView, warpCenter, curve) >= MinimumConnectionPixels;
+            // 接続線の上限（MaxLines）は線を描く対象の数で数えるので、写像の中心の近く（線が点になる）対象が
+            // 上限を使い切って遠い対象に届かない、ということは対象数が上限以下なら起きません。CPU で線の長さを見積もって
+            // 絞る方法は、客観で視点が写像の中心から離れると GPU の描く位置と合わず、見えている線まで消したため使いません（2026-11-23）。
+            bool connectionVisible = state.ConnectionWireEnabled;
 
             ComparisonMarkers.Buffers.Begin();
             int linesBefore = linesDrawn;
@@ -5332,7 +5269,7 @@ namespace Omni.Logical
             ComparisonMarkers.Buffers.End();
             if (s_RecordConnectionDiagnostics && linesDrawn != linesBefore)
             {
-                RecordConnectionDiagnostic(target, sceneView, warpCenter, curve);
+                RecordConnectionDiagnostic(target);
             }
 
             if (needsVertexData)
@@ -6012,17 +5949,7 @@ namespace Omni.Logical
                 return false;
             }
 
-            ref PacketFrame frameState = ref s_PacketFrames[side == MeshSide.Standard ? 0 : 1];
-            if (!s_InDrawComparisons || !frameState.Valid)
-            {
-                frameState.Ok = TryCreatePacketFrame(
-                    side, warpCamera, sceneView,
-                    out frameState.Context, out frameState.Source, out frameState.Frame);
-                frameState.HasCenter = frameState.Ok && TryResolveSelfCenteredCenter(
-                    in frameState, sceneView.camera, out frameState.Center);
-                frameState.Valid = s_InDrawComparisons;
-            }
-
+            ref PacketFrame frameState = ref EnsurePacketFrame(side, warpCamera, sceneView);
             if (!frameState.Ok)
             {
                 return false;
@@ -6040,6 +5967,26 @@ namespace Omni.Logical
 
             packet = new ComparisonDrawPacket(in frameState.Frame, in drawTransform);
             return true;
+        }
+
+        /// <summary>packetのうち対象に依存しない部分（側ごと）を、Repaint中は1回だけ作って返します。</summary>
+        private static ref PacketFrame EnsurePacketFrame(
+            MeshSide side,
+            Camera warpCamera,
+            SceneView sceneView)
+        {
+            ref PacketFrame frameState = ref s_PacketFrames[side == MeshSide.Standard ? 0 : 1];
+            if (!s_InDrawComparisons || !frameState.Valid)
+            {
+                frameState.Ok = TryCreatePacketFrame(
+                    side, warpCamera, sceneView,
+                    out frameState.Context, out frameState.Source, out frameState.Frame);
+                frameState.HasCenter = frameState.Ok && TryResolveSelfCenteredCenter(
+                    in frameState, sceneView.camera, out frameState.Center);
+                frameState.Valid = s_InDrawComparisons;
+            }
+
+            return ref frameState;
         }
 
         /// <summary>
@@ -6264,6 +6211,138 @@ namespace Omni.Logical
             // 頂点バッファは複製しない。頂点数を2倍にするだけで、シェーダー側が偶奇で
             // standard/radialを切り替える（GPU側の負担はほぼゼロ）。
             Graphics.DrawProceduralNow(MeshTopology.Lines, mesh.vertexCount * 2);
+        }
+
+        // ── 外部描画経路の接続線 ──────────────────────────────────────────
+
+        // 外部描画経路（Earth2 の地表など。ExternalDrawPaths.RegisterComparisonPoints）が渡す点の上限（1 経路あたり）。
+        private const int MaxExternalPointsPerSource = 8192;
+        private static readonly List<ExternalDrawPaths.ComparisonPointSource> s_ExternalPointSources = new();
+        private static readonly List<global::UnityEngine.Vector3> s_ExternalPoints = new();
+        private static readonly List<GraphicsBuffer> s_ExternalPointBuffers = new();
+
+        /// <summary>
+        /// 外部描画経路が渡した点から、対応点の線を描きます。Omni の Renderer 収集の外で描く物は、
+        /// 線を引く頂点を Omni が知らないため、経路が自分の面の上の点を渡します（2026-11-23、Earth2 の地表に線が無かった）。
+        /// 点は経路が決めた姿勢（anchor）の局所の位置で、Omni の対象と同じ packet（変形前・変形後）で GPU が両端を求めます。
+        /// 上限（MaxLines）は経路 1 つを対象 1 つとして数えます。
+        /// </summary>
+        private static void DrawExternalConnections(
+            Camera warpCamera,
+            SceneView sceneView,
+            ref int linesDrawn)
+        {
+            ExternalDrawPaths.CopyComparisonPointSources(s_ExternalPointSources);
+            if (s_ExternalPointSources.Count == 0)
+            {
+                return;
+            }
+
+            Material material = GetConnectionWireMaterial();
+            if (material == null)
+            {
+                s_ExternalPointSources.Clear();
+                return;
+            }
+
+            float pulse = (Mathf.Sin((float)EditorApplication.timeSinceStartup * 3.0f) + 1.0f) * 0.5f;
+            Color connectorColor = Color.Lerp(ConnectorColorLow, ConnectorColorHigh, pulse);
+            for (int i = 0; i < s_ExternalPointSources.Count && s_ConnectionTargetsThisFrame < MaxLines; i++)
+            {
+                ExternalDrawPaths.ComparisonPointSource source = s_ExternalPointSources[i];
+                s_ExternalPoints.Clear();
+                Omni.Logical.RenderPose anchor;
+                bool ok;
+                try
+                {
+                    ok = source(sceneView.camera, s_ExternalPoints, out anchor);
+                }
+                catch (Exception error)
+                {
+                    Debug.LogException(error);
+                    continue;
+                }
+
+                int count = Mathf.Min(s_ExternalPoints.Count, MaxExternalPointsPerSource);
+                if (!ok || count == 0 ||
+                    !TryCreatePoseDrawPacket(
+                        in anchor, MeshSide.Standard, warpCamera, sceneView,
+                        out ComparisonDrawPacket standardPacket) ||
+                    !TryCreatePoseDrawPacket(
+                        in anchor, MeshSide.Radial, warpCamera, sceneView,
+                        out ComparisonDrawPacket radialPacket))
+                {
+                    continue;
+                }
+
+                GraphicsBuffer positions = GetOrCreateExternalPointBuffer(i, count);
+                positions.SetData(s_ExternalPoints, 0, 0, count);
+                material.SetBuffer(PositionsId, positions);
+                material.SetColor(ColorId, connectorColor);
+                WriteComparisonDrawPacket(material, in s_StandardPacketIds, in standardPacket);
+                WriteComparisonDrawPacket(material, in s_RadialPacketIds, in radialPacket);
+                material.SetPass(0);
+                Graphics.DrawProceduralNow(MeshTopology.Lines, count * 2);
+                s_ConnectionTargetsThisFrame++;
+                linesDrawn += count;
+                if (s_RecordConnectionDiagnostics && s_ConnectionDiagnostics.Count < 64)
+                {
+                    string name = source.Target is UnityEngine.Object owner && owner != null ? owner.name : "external";
+                    s_ConnectionDiagnostics.Add(string.Format(
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        "{0}(external,p={1})", name, count));
+                }
+            }
+
+            s_ExternalPointSources.Clear();
+        }
+
+        /// <summary>Logical の姿勢 1 つから、比較用の有限 packet を作ります（外部描画経路の点用）。</summary>
+        private static bool TryCreatePoseDrawPacket(
+            in Omni.Logical.RenderPose pose,
+            MeshSide side,
+            Camera warpCamera,
+            SceneView sceneView,
+            out ComparisonDrawPacket packet)
+        {
+            packet = default;
+            ref PacketFrame frameState = ref EnsurePacketFrame(side, warpCamera, sceneView);
+            if (!frameState.Ok ||
+                !RadialGlobalRenderSystem.TryCreateCameraScopedRadialTransform(
+                    sceneView.camera,
+                    in frameState.Source,
+                    in frameState.Context,
+                    in pose,
+                    out Omni.Rendering.Radial.DrawTransform drawTransform))
+            {
+                return false;
+            }
+
+            packet = new ComparisonDrawPacket(in frameState.Frame, in drawTransform);
+            return true;
+        }
+
+        private static GraphicsBuffer GetOrCreateExternalPointBuffer(int index, int count)
+        {
+            while (s_ExternalPointBuffers.Count <= index)
+            {
+                s_ExternalPointBuffers.Add(null);
+            }
+
+            GraphicsBuffer buffer = s_ExternalPointBuffers[index];
+            if (buffer == null || !buffer.IsValid() || buffer.count < count)
+            {
+                buffer?.Release();
+                // stride 12 = sizeof(float3)。
+                buffer = new GraphicsBuffer(
+                    GraphicsBuffer.Target.Structured, Mathf.NextPowerOfTwo(count), 12)
+                {
+                    name = "Omni Connection Wire External Points"
+                };
+                s_ExternalPointBuffers[index] = buffer;
+            }
+
+            return buffer;
         }
 
         // ── Shading プロキシ ──────────────────────────────────────────────
@@ -6974,6 +7053,12 @@ namespace Omni.Logical
             }
 
             s_ConnectionPositionBuffers.Clear();
+            for (int i = 0; i < s_ExternalPointBuffers.Count; i++)
+            {
+                s_ExternalPointBuffers[i]?.Release();
+            }
+
+            s_ExternalPointBuffers.Clear();
 
             // Terrain格子のMeshは new Mesh() で確保した実体です（GameObjectに紐付いていないため
             // s_Proxiesの破棄では回収されません）。参照を破棄する前に明示的にDestroyします。

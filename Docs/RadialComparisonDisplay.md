@@ -9,7 +9,10 @@
 ## 対象契約
 
 - 比較対象集合は Legacy Renderer、BRG、Terrain を含む各対応描画経路から構成する。
-- `ExternalDrawPaths` で登録する外部描画経路（Earth2 の地表など、Omni の Renderer 収集の外で描く物）は、変形前の表示・Wireframe・対応点の線を持たない。客観で変形後が Shading 以外のカメラでは、`ExternalDrawPaths.SuppressesComparisonTargets(camera)` を見て、自分で描画を止める（Omni はこの経路の描画を止められない）。
+- `ExternalDrawPaths` で登録する外部描画経路（Earth2 の地表など、Omni の Renderer 収集の外で描く物）は、Omni が形を知らないため、比較表示へ自分で従う。
+  - 変形後: 客観で変形後が Shading 以外のカメラでは、`ExternalDrawPaths.SuppressesComparisonTargets(camera)` を見て描画を止める（Omni はこの経路の描画を止められない）。
+  - 変形前: `ExternalDrawPaths.DrawsStandardComparison(camera)` が true（客観で変形前が Shading）のとき、`CreateStandardComparisonFrame` の写像しない値と、目の位置を中心にした姿勢で、同じ物をもう 1 回描く。視野は物理の視野で選べる。変形前の Wireframe は描かない。描いた部品の数を `ReportStandardComparison` で報告する（`comparison-status` の `externalStandard`）。
+  - 対応点の線: `ExternalDrawPaths.RegisterComparisonPoints` で、面の上の点（経路が決めた姿勢の局所の位置）を渡す。Omni の対象と同じ変形前・変形後の packet で GPU が両端を求める。点は float なので、写像の中心の近くに基準の姿勢を置く。Earth2 は地球全体の 10 度ごとの格子と、写像の中心の真下から 10 m〜1,000 km の輪（8 方向）を渡す。
 - 無効（`enabled == false`）または非アクティブ（`activeInHierarchy == false`）の Renderer／Terrain は、Unity 標準の Scene View と同じく変形前・変形後・Wireframe・対応点の線・Picking のどれにも出さない。Scene BRG は非アクティブの Renderer も resident として保持し（描画はしない）、その恒久抑止から比較対象集合へ戻るため、集合は active で絞らず、描画と Picking の入口（`LinearReferenceMeshRenderer.TryGetTarget`／`TryGetTerrainTarget`）で判定する。
 - 表示、Picking、Hover、Outline、Shadow、カメラ単位の抑止は同じ対象集合と所有者情報を使う。見えている対象だけを別の規則で選択・非表示にしない。
 - Standard と Radial の切替は Scene View ごとの状態であり、別の Scene View、Game View、Player へ波及しない。
@@ -45,5 +48,5 @@
 
 - Standard Shadingは対象ごとに固有のMaterialPropertyBlockを持つプロキシRendererを描くため、同時に出す数を近い順に256個までに限ります（`MaxStandardProxies`）。数千個を同時に出すとGraphics Ring Bufferを使い切り、GPUが数秒止まってD3D12デバイスが失われます（2026-10-02に実際にEditorが落ちました）。打ち切った分はOverlayに「負荷上限のため N 件を描画していません」と出し、`Hit`／`Miss`の判定には影響しません。上限を超えた対象もプロキシを作らないだけで、Wireframe と対応点の線は描きます。
 - 頂点の予算（1 対象 `MaxVerticesPerObject`、1 フレーム `MaxVerticesPerFrame`）は、CPU で頂点をワープする選択中の Shading 輪郭だけに掛かります。Wireframe と対応点の線は GPU の頂点シェーダーでワープするので、頂点の多い対象（EarthToMoon の発射台の 138,508 頂点など）でも描きます。Radial Shading は実物の GPU 描画なので上限はありません。
-- 対応点の線は、変形前と変形後の位置の差が Scene View で 1 画素以上ある対象だけに配り、上限（`MaxLines`）は線を描く対象の数で数えます。写像の中心の近く（線形の範囲）や、視点が写像の中心と重なる場合は差が 0 で線が点になるため、配りません。以前は頂点の数で数えて近い順に配っていたため、中心の近くの対象と頂点の多い 1 対象で上限を使い切り、線の見える遠い対象に 1 本も届きませんでした（2026-11-23）。
-- 線が実際に配られたことは `verify-comparison-connection`（客観・対応点ありで視点を中心から横へずらし、線を配った対象が 1 つ以上あり、すべて 1 画素以上の長さであること）で確かめます。既存の `capture-sceneview` は Scene View の重ね描き（比較表示・対応点の線）を写さないので、画像の差分では線の有無を判定できません。状態と数は `comparison-status`、設定は `comparison-set:`（`explore`・`standard`・`radial`・`connection`・`move`）で読み書きします。
+- 対応点の線の上限（`MaxLines`）は、線を描く対象の数で数えます。以前は頂点の数で数えて近い順に配っていたため、写像の中心の近く（線が点になる）の対象と頂点の多い 1 対象で上限を使い切り、線の見える遠い対象に 1 本も届きませんでした（2026-11-23）。CPU で線の長さを見積もって配る対象を絞る方法は、客観で視点が写像の中心から離れると GPU の描く位置と合わず、見えている線まで消したので使いません。
+- 線が実際に配られたことは `verify-comparison-connection`（客観・対応点ありで、視点を設定元カメラに合わせたとき、横へずらしたとき、さらに左右へ 40 度ずつ向きを変えたときのどれでも、線を配った対象が 1 つ以上あること）で確かめます。外部描画経路の線がある Scene（Earth2）では、その経路が変形前を 1 区画以上描いたこと（`externalStandard`）も確かめます。既存の `capture-sceneview` は Scene View の重ね描き（比較表示・対応点の線）を写さないので、画像の差分では線の有無を判定できません。状態と数は `comparison-status`、設定は `comparison-set:`（`explore`・`standard`・`radial`・`connection`・`move`・`turn`・`align`）で読み書きします。

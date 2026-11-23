@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using Unity.Mathematics;
+using L=Omni.Logical;
 
 // 地表の材質のシェーダーは場面の材質から参照されるが、名前でも探す(材質が無いときの理由を出すため)。
 [assembly:Omni.OmniRuntimeShaderLookup(Omni.Earth2.Earth2Surface.TerrainShaderName,"Earth2 の地表(Earth2Surface)が、区画のインスタンス描画に使う")]
@@ -61,6 +63,9 @@ namespace Omni.Earth2{
         private Earth2TerrainPass prepass,colorPass;
         private bool hooked;
         private readonly Dictionary<Camera,Earth2TerrainFrame> frames=new Dictionary<Camera,Earth2TerrainFrame>();
+        // Scene View の比較表示の変形前を描く一覧(カメラごと。変形後の一覧とは区画の選び方が違う)。
+        private readonly Dictionary<Camera,Earth2TerrainFrame> standardFrames=new Dictionary<Camera,Earth2TerrainFrame>();
+        private IDisposable comparisonPoints;
         private readonly List<Camera> staleCameras=new List<Camera>();
 
         public Material Material{get=>this.material;set=>this.material=value;}
@@ -175,6 +180,7 @@ namespace Omni.Earth2{
             // Omni の Renderer が無い Scene View でも、Radial のカメラの値と描画を有効にさせる(VG の OmniPlanetPlacement と同じ)。
             this.externalDraw=ExternalDrawPaths.Register(RequireSceneViewContent);
             this.navigationSurface=ExternalNavigationSurfaces.Register(this.CastGround);
+            this.comparisonPoints=ExternalDrawPaths.RegisterComparisonPoints(this.ComparisonPoints);
             this.grid=Earth2TerrainDraw.CreateGrid();
             this.LoadHeights();
             Omni.Earth.EarthGroundSources.Active=this;
@@ -189,9 +195,12 @@ namespace Omni.Earth2{
             if(ReferenceEquals(Omni.Earth.EarthGroundSources.Active,this)){Omni.Earth.EarthGroundSources.Active=null;}
             this.externalDraw?.Dispose();this.externalDraw=null;
             this.navigationSurface?.Dispose();this.navigationSurface=null;
+            this.comparisonPoints?.Dispose();this.comparisonPoints=null;
             this.prepass?.Dispose();this.colorPass?.DisposeColor();this.prepass=null;this.colorPass=null;
             foreach(Earth2TerrainFrame frame in this.frames.Values){frame.Dispose();}
             this.frames.Clear();
+            foreach(Earth2TerrainFrame frame in this.standardFrames.Values){frame.Dispose();}
+            this.standardFrames.Clear();
             if(this.grid!=null){
                 if(Application.isPlaying){Destroy(this.grid);}else{DestroyImmediate(this.grid);}
                 this.grid=null;
@@ -211,11 +220,14 @@ namespace Omni.Earth2{
             if(camera==null||this.material==null){return;}
             if(camera.cameraType!=CameraType.Game&&camera.cameraType!=CameraType.SceneView){return;}
             if((camera.cullingMask&(1<<this.gameObject.layer))==0){return;}
-            // Scene View の比較表示が実物を隠す(客観で変形後が Shading 以外)ときは、地表も描かない。地表は Omni の Renderer の外で描くので、自分で従う。
-            if(Omni.ExternalDrawPaths.SuppressesComparisonTargets(camera)){return;}
+            // Scene View の比較表示が実物を隠す(客観で変形後が Shading 以外)ときは、変形後の地表を描かない。
+            // 変形前が Shading のときは、写像しない地表も描く。地表は Omni の Renderer の外で描くので、どちらも自分で従う。
+            bool radial=!Omni.ExternalDrawPaths.SuppressesComparisonTargets(camera);
+            bool standard=Omni.ExternalDrawPaths.DrawsStandardComparison(camera);
+            if(!radial&&!standard){return;}
             var data=camera.GetUniversalAdditionalCameraData();
             if(data==null||data.scriptableRenderer==null){return;}
-            if(this.depthPrepass){data.scriptableRenderer.EnqueuePass(this.prepass);}
+            if(this.depthPrepass&&radial){data.scriptableRenderer.EnqueuePass(this.prepass);}
             data.scriptableRenderer.EnqueuePass(this.colorPass);
         }
 
@@ -237,10 +249,90 @@ namespace Omni.Earth2{
             return ok?frame:null;
         }
 
+        /// <summary>このカメラ(Scene View)の比較表示の変形前の地表を用意する(写像しない値。診断の値は変形後のまま残す)。</summary>
+        internal Earth2TerrainFrame PrepareStandard(Camera camera){
+            if(!this.standardFrames.TryGetValue(camera,out Earth2TerrainFrame frame)){
+                this.ForgetDestroyedCameras();
+                frame=new Earth2TerrainFrame();
+                this.standardFrames.Add(camera,frame);
+            }
+            bool ok=Earth2TerrainDraw.TryPrepare(camera,this.transform,this.Settings,this.heights,this.capacity,frame,standard:true);
+            ExternalDrawPaths.ReportStandardComparison(this,ok?frame.Count:0,frame.Failure);
+            return ok?frame:null;
+        }
+
         private void ForgetDestroyedCameras(){
-            this.staleCameras.Clear();
-            foreach(Camera key in this.frames.Keys){if(key==null){this.staleCameras.Add(key);}}
-            foreach(Camera key in this.staleCameras){this.frames[key].Dispose();this.frames.Remove(key);}
+            Forget(this.frames,this.staleCameras);
+            Forget(this.standardFrames,this.staleCameras);
+        }
+
+        private static void Forget(Dictionary<Camera,Earth2TerrainFrame> frames,List<Camera> stale){
+            stale.Clear();
+            foreach(Camera key in frames.Keys){if(key==null){stale.Add(key);}}
+            foreach(Camera key in stale){frames[key].Dispose();frames.Remove(key);}
+        }
+
+        // 対応点の線を引く点の、地球の全体の格子の間隔(度)と、写像の中心の真下から測る距離(m)。
+        private const int ComparisonGridDegrees=10;
+        private static readonly double[] ComparisonRingMeters={10,100,1e3,1e4,1e5,1e6};
+        private const int ComparisonRingBearings=8;
+
+        /// <summary>
+        /// Scene View の比較表示の対応点の線を引く点(<see cref="ExternalDrawPaths.RegisterComparisonPoints"/>)。地表は Omni の Renderer の外で描くので、線の点を自分で渡す。
+        /// 点は地面の上: 地球の全体の 10 度ごとの格子と、写像の中心(設定元のカメラ)の真下の地面から 10 m〜1,000 km の輪(8 方向)。
+        /// 基準(anchor)は写像の中心の真下の地面に置く(写像の中心の近くの点ほど細かく見えるので、そこの float の精度を保つ)。
+        /// </summary>
+        private bool ComparisonPoints(Camera camera,List<Vector3> points,out L.RenderPose anchor){
+            anchor=default;
+            if(!L.RenderPose.TryResolve(this.transform,out L.RenderPose planetPose)||!planetPose.Basis.TryInverse(out L.Matrix3x3 inverse)){return false;}
+            // 写像の中心の真下の地面(天体の局所)。中心を求められなければ天体の中心を基準にする(遠い点だけなので精度は足りる)。
+            double3 center=double3.zero;
+            if(VirtualGeometry.Omni.OmniRadialCull.TryGetSnapshot(camera,out Omni.Rendering.Radial.ViewSnapshot snapshot,out _,out _)&&
+                L.Position3.TryDifference(snapshot.WarpCenter,planetPose.Position,out L.Vector3 fromPlanet)&&
+                L.Matrix3x3.TryMultiplyVector(in inverse,in fromPlanet,out L.Vector3 local)&&
+                local.X.TryToDouble(out double cx)&&local.Y.TryToDouble(out double cy)&&local.Z.TryToDouble(out double cz)){
+                center=new double3(cx,cy,cz);
+            }
+            double3 origin=double3.zero;
+            double centerLength=math.length(center);
+            if(centerLength>0.0){origin=this.SurfacePoint(center/centerLength);}
+            if(!L.Scalar.TryFromDouble(origin.x,out L.Scalar ox)||!L.Scalar.TryFromDouble(origin.y,out L.Scalar oy)||!L.Scalar.TryFromDouble(origin.z,out L.Scalar oz)){return false;}
+            var originVector=new L.Vector3(ox,oy,oz);
+            if(!L.Matrix3x3.TryMultiplyVector(in planetPose.Basis,in originVector,out L.Vector3 offset)||
+                !L.Position3.TryAdd(in planetPose.Position,in offset,out L.Position3 anchorPosition)||
+                !L.RenderPose.TryCreate(anchorPosition,planetPose.Basis,planetPose.PrecisionGuaranteed,out anchor)){
+                return false;
+            }
+            for(int lat=-90+ComparisonGridDegrees;lat<90;lat+=ComparisonGridDegrees){
+                double phi=math.radians((double)lat);
+                for(int lon=0;lon<360;lon+=ComparisonGridDegrees){
+                    double lambda=math.radians((double)lon);
+                    var up=new double3(math.cos(phi)*math.cos(lambda),math.sin(phi),math.cos(phi)*math.sin(lambda));
+                    points.Add((Vector3)(float3)(this.SurfacePoint(up)-origin));
+                }
+            }
+            if(centerLength>0.0){
+                double3 up=center/centerLength;
+                double3 east=math.cross(new double3(0,1,0),up);
+                if(math.lengthsq(east)<1e-12){east=new double3(1,0,0);}
+                east=math.normalize(east);
+                double3 north=math.cross(up,east);
+                foreach(double meters in ComparisonRingMeters){
+                    double angle=meters/this.radius;
+                    for(int i=0;i<ComparisonRingBearings;i++){
+                        double bearing=2.0*math.PI*i/ComparisonRingBearings;
+                        double3 tangent=east*math.cos(bearing)+north*math.sin(bearing);
+                        points.Add((Vector3)(float3)(this.SurfacePoint(up*math.cos(angle)+tangent*math.sin(angle))-origin));
+                    }
+                }
+            }
+            return points.Count>0;
+        }
+
+        // 単位方向 up の、描く地面の上の点(天体の局所、m)。
+        private double3 SurfacePoint(double3 up){
+            double height=this.GroundHeightMeters(up.x,up.y,up.z);
+            return up*(this.radius+(double.IsNaN(height)?0.0:Math.Max(height,0.0)));
         }
     }
 }

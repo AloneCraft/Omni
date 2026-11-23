@@ -64,6 +64,10 @@ namespace Omni.Editor.Diagnostics
             Omni.Logical.SceneViewRenderContext context =
                 Omni.Logical.SceneViewViewportController.GetLastRenderedContext(view.camera);
             text.Append(" suppressComparisonTargets=").Append(context.SuppressRadialComparisonTargets);
+            // 外部描画経路（Earth2 の地表など）が変形前を描いた結果（前回の呼び出しの後の描画）。読んだら消すので、次の呼び出しは新しい描画の値になる。
+            string standardReport = ExternalDrawPaths.LastStandardComparisonReport;
+            text.Append(" externalStandard=").Append(string.IsNullOrEmpty(standardReport) ? "none" : standardReport);
+            ExternalDrawPaths.ClearStandardComparisonReport();
             text.Append(" pivotDistance=").Append(view.cameraDistance.ToString("G4", CultureInfo.InvariantCulture));
             // 画面の中央にカーソルがあるときの、ホイールで近づく先（前回の Scene View の描画の中で求めた値）。
             // カーソル下の物を探す処理は Scene View の描画の中でしか動かないため、次の描画で 1 回求めておき、次の呼び出しで返す。
@@ -120,10 +124,11 @@ namespace Omni.Editor.Diagnostics
         }
 
         /// <summary>
-        /// 受入: 客観・接続線ありで、視点を変形の中心から横へずらしたとき、接続線が画面で見える長さ（1 画素以上）で、
-        /// 1 つ以上の対象へ配られることを確かめます。2026-11-23 に、線を近い順に配る上限を変形の中心の近く（線の長さ 0）で
-        /// 使い切り、頂点の多い物を丸ごと外していたため、EarthToMoon で線が 1 本も見えなかった見逃しの回帰の確認です。
-        /// 既存の Scene View の撮影は重ね描きを写さないため、画像ではなく、線を配った対象と画面上の長さの数で判定します。
+        /// 受入: 客観・接続線ありで、視点を写像の中心から横へずらし、さらに左右へ向きを変えても、接続線が 1 つ以上の対象へ
+        /// 配られ続けることを確かめます。2026-11-23 の見逃しの回帰の確認です（線を近い順に頂点の数で配る上限を写像の中心の近くで
+        /// 使い切り、頂点の多い物を丸ごと外していたため EarthToMoon で線が 1 本も見えなかった。直した後も、CPU で見積もった
+        /// 線の長さで絞ったため、向きを変えると見えている線まで消えた）。
+        /// 既存の Scene View の撮影は重ね描きを写さないため、画像ではなく、線を配った対象の数で判定します。
         /// 終わったら、比較表示の設定と視点を元に戻します。
         /// </summary>
         public static void BeginConnectionVerification(Action<bool, string> completion)
@@ -141,8 +146,18 @@ namespace Omni.Editor.Diagnostics
             bool connection = state.ConnectionWireEnabled;
             bool hadEye = Omni.Logical.SceneViewViewportController.TryGetCameraPosition(view, out Omni.Logical.Position3 eye);
             Quaternion rotation = view.rotation;
-            string moved = Apply("explore=objective;standard=Shading;radial=Shading;connection=true;move=300,200,600");
-            int frames = 0;
+            // 視点の段: 設定元カメラに合わせる（線は視線に沿って点になるが、配られてはいる）→ 横へずらす → 左へ 40 度 → 右へ 40 度（左から 80 度）。
+            // 最初の段は、CPU で見積もった線の長さで配る対象を絞っていた版で 0 になった視点。
+            string[] stages =
+            {
+                "explore=objective;standard=Shading;radial=Shading;connection=true;align=true",
+                "move=300,200,600",
+                "turn=-40",
+                "turn=80",
+            };
+            var report = new StringBuilder();
+            bool passed = true;
+            int stage = -1, frames = 0;
 
             void Restore()
             {
@@ -161,47 +176,56 @@ namespace Omni.Editor.Diagnostics
             void Tick()
             {
                 view.Repaint();
-                frames++;
-                if (frames == 3)
+                if (stage >= 0 && ++frames < 8)
                 {
-                    Omni.Logical.LinearReferenceMeshRenderer.BeginConnectionDiagnostics();
-                    return;
-                }
-
-                if (frames < 8)
-                {
-                    return;
-                }
-
-                EditorApplication.update -= Tick;
-                var lines = Omni.Logical.LinearReferenceMeshRenderer.EndConnectionDiagnostics();
-                int connectionVertices = Omni.Logical.LinearReferenceMeshRenderer.ConnectionVertexCount;
-                Restore();
-                if (moved.Contains("Unavailable"))
-                {
-                    completion(false, "verify-comparison-connection: outcome=Unavailable reason=move-failed");
-                    return;
-                }
-
-                int shortLines = 0;
-                foreach (string line in lines)
-                {
-                    int at = line.IndexOf("maxPx=", StringComparison.Ordinal);
-                    int end = at >= 0 ? line.IndexOf(',', at) : -1;
-                    if (at < 0 || end < 0 ||
-                        !float.TryParse(line.Substring(at + 6, end - at - 6), NumberStyles.Float, CultureInfo.InvariantCulture, out float px) ||
-                        px < 1f)
+                    if (frames == 3)
                     {
-                        shortLines++;
+                        Omni.Logical.LinearReferenceMeshRenderer.BeginConnectionDiagnostics();
+                        ExternalDrawPaths.ClearStandardComparisonReport();
                     }
+
+                    return;
                 }
 
-                bool passed = lines.Count > 0 && shortLines == 0 && connectionVertices > 0;
-                completion(passed, string.Format(CultureInfo.InvariantCulture,
-                    "verify-comparison-connection: outcome={0} scene={1} connectionTargets={2} shortLines={3} connectionVertices={4} first={5}",
-                    passed ? "Passed" : "Failed",
-                    UnityEngine.SceneManagement.SceneManager.GetActiveScene().name,
-                    lines.Count, shortLines, connectionVertices, lines.Count > 0 ? lines[0] : "none"));
+                if (stage >= 0)
+                {
+                    var lines = Omni.Logical.LinearReferenceMeshRenderer.EndConnectionDiagnostics();
+                    int vertices = Omni.Logical.LinearReferenceMeshRenderer.ConnectionVertexCount;
+                    // 外部描画経路（Earth2 の地表など）の線があるなら、その経路は変形前（Shading）も描いていなければならない
+                    // （2026-11-23、Earth2 の地表に変形前も線も無かった）。
+                    bool external = false;
+                    for (int i = 0; i < lines.Count; i++)
+                    {
+                        external |= lines[i].Contains("(external,");
+                    }
+
+                    string standardReport = ExternalDrawPaths.LastStandardComparisonReport;
+                    bool standardOk = !external ||
+                        (!string.IsNullOrEmpty(standardReport) && !standardReport.Contains("(parts=0"));
+                    bool ok = lines.Count > 0 && vertices > 0 && standardOk;
+                    passed &= ok;
+                    report.Append(" [").Append(stages[stage]).Append(": connectionTargets=").Append(lines.Count)
+                        .Append(" connectionVertices=").Append(vertices)
+                        .Append(" externalStandard=").Append(string.IsNullOrEmpty(standardReport) ? "none" : standardReport)
+                        .Append(" first=").Append(lines.Count > 0 ? lines[0] : "none").Append(ok ? "" : " FAILED").Append(']');
+                }
+
+                if (++stage >= stages.Length)
+                {
+                    EditorApplication.update -= Tick;
+                    Restore();
+                    completion(passed, "verify-comparison-connection: outcome=" + (passed ? "Passed" : "Failed") +
+                        " scene=" + UnityEngine.SceneManagement.SceneManager.GetActiveScene().name + report);
+                    return;
+                }
+
+                frames = 0;
+                if (Apply(stages[stage]).Contains("Unavailable"))
+                {
+                    EditorApplication.update -= Tick;
+                    Restore();
+                    completion(false, "verify-comparison-connection: outcome=Unavailable reason=view-change-failed stage=" + stages[stage]);
+                }
             }
 
             EditorApplication.update += Tick;
@@ -243,6 +267,28 @@ namespace Omni.Editor.Diagnostics
                     case "connection":
                         state.ConnectionWireEnabled = bool.Parse(value);
                         break;
+                    case "align":
+                        // align=true: Scene View の目と向きを設定元カメラへ合わせる（次の描画で反映）。
+                        if (state.WarpCameraOverride == null)
+                        {
+                            return "comparison-set: outcome=Unavailable reason=no-source-camera";
+                        }
+
+                        state.PendingViewSync = bool.Parse(value);
+                        break;
+                    case "turn":
+                    {
+                        // turn=度: Scene View のカメラを、目の位置を保ったまま、上の軸のまわりに回す（正 = 右、負 = 左）。
+                        float degrees = float.Parse(value, CultureInfo.InvariantCulture);
+                        Quaternion turned = Quaternion.AngleAxis(degrees, view.rotation * Vector3.up) * view.rotation;
+                        if (!Omni.Logical.SceneViewViewportController.TryGetCameraPosition(view, out Omni.Logical.Position3 at) ||
+                            !Omni.Logical.SceneViewViewportController.TryMoveCamera(view, at, turned))
+                        {
+                            return "comparison-set: outcome=Unavailable reason=turn-failed";
+                        }
+
+                        break;
+                    }
                     case "move":
                     {
                         // move=右,上,後ろ(m): Scene View のカメラを、向きを保ったまま、カメラの向きの軸で動かす（変形の中心から視点をずらして接続線を見るため）。

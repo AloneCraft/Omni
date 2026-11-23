@@ -436,7 +436,7 @@ param(
             'abort-profiler-capture',
             'galaxy-scale-probe')
         $commandText = [string]$_
-        if ($commandText -cmatch '^comparison-set:(?:(?:explore=(?:objective|subjective)|standard=(?:None|Wireframe|Shading)|radial=(?:None|Wireframe|Shading)|connection=(?:true|false)|move=-?[0-9.]+,-?[0-9.]+,-?[0-9.]+);?)+$') {
+        if ($commandText -cmatch '^comparison-set:(?:(?:explore=(?:objective|subjective)|standard=(?:None|Wireframe|Shading)|radial=(?:None|Wireframe|Shading)|connection=(?:true|false)|move=-?[0-9.]+,-?[0-9.]+,-?[0-9.]+|turn=-?[0-9.]+|align=(?:true|false));?)+$') {
             return $true
         }
         if ($commandText -cmatch '^vfx-shader-state:(?:reimport:)?Assets/Omni/Core/Verification/Generated/VFX/(?:Modules/)?[A-Za-z0-9_]+\.vfx$') {

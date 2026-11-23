@@ -15,11 +15,12 @@ namespace Omni.Earth2{
         private readonly Earth2Surface owner;
         private readonly bool prepass;
         private readonly MaterialPropertyBlock properties=new MaterialPropertyBlock();
+        private readonly MaterialPropertyBlock standardProperties=new MaterialPropertyBlock();
         private readonly CopyDepthPass depthCopy;
         private const string PrepassName="Earth2 Terrain Prepass",ColorName="Earth2 Terrain";
 
         private sealed class PassData{
-            public Earth2TerrainFrame Frame;public Mesh Grid;public Material Material;public int Pass;public float Radius,Debug;public Texture Heights;public MaterialPropertyBlock Properties;
+            public Earth2TerrainFrame Frame,StandardFrame;public Mesh Grid;public Material Material;public int Pass;public float Radius,Debug;public Texture Heights;public MaterialPropertyBlock Properties,StandardProperties;
         }
 
         public Earth2TerrainPass(Earth2Surface owner,bool prepass){
@@ -38,14 +39,18 @@ namespace Omni.Earth2{
             var cameraData=frameData.Get<UniversalCameraData>();
             Material material=this.owner.Material;
             if(material==null||this.owner.Grid==null){return;}
-            Earth2TerrainFrame frame=this.owner.Prepare(cameraData.camera,this.prepass);
-            if(frame==null){return;}
+            Camera camera=cameraData.camera;
+            // 変形後(実物)は、Scene View の比較表示が隠す指示を出していなければ描く。変形前は、比較表示が頼んだときだけ色の段で描く。
+            bool radial=this.prepass||!Omni.ExternalDrawPaths.SuppressesComparisonTargets(camera);
+            Earth2TerrainFrame frame=radial?this.owner.Prepare(camera,this.prepass):null;
+            Earth2TerrainFrame standardFrame=!this.prepass&&Omni.ExternalDrawPaths.DrawsStandardComparison(camera)?this.owner.PrepareStandard(camera):null;
+            if(frame==null&&standardFrame==null){return;}
             bool normals=this.prepass&&resources.cameraNormalsTexture.IsValid();
             string shaderPass=this.prepass?(normals?"Earth2DepthNormals":"Earth2Depth"):"Earth2Color";
             int pass=material.FindPass(shaderPass);
             if(pass<0){return;}
             using(var builder=renderGraph.AddRasterRenderPass<PassData>(this.prepass?PrepassName:ColorName,out PassData data,this.profilingSampler)){
-                data.Frame=frame;data.Grid=this.owner.Grid;data.Material=material;data.Pass=pass;
+                data.Frame=frame;data.StandardFrame=standardFrame;data.StandardProperties=this.standardProperties;data.Grid=this.owner.Grid;data.Material=material;data.Pass=pass;
                 data.Radius=(float)this.owner.Radius;data.Debug=(float)this.owner.DebugView;data.Heights=this.owner.Heights!=null?this.owner.HeightTexture:null;data.Properties=this.properties;
                 if(this.prepass){
                     if(normals){builder.SetRenderAttachment(resources.cameraNormalsTexture,0,AccessFlags.Write);}
@@ -55,8 +60,10 @@ namespace Omni.Earth2{
                 builder.SetRenderAttachmentDepth(resources.activeDepthTexture,AccessFlags.Write);
                 builder.AllowPassCulling(false);
                 builder.AllowGlobalStateModification(false);
-                builder.SetRenderFunc(static (PassData d,RasterGraphContext context)=>
-                    Earth2TerrainDraw.Draw(context.cmd,d.Frame,d.Grid,d.Material,d.Pass,d.Radius,d.Heights,d.Debug,d.Properties));
+                builder.SetRenderFunc(static (PassData d,RasterGraphContext context)=>{
+                    if(d.Frame!=null){Earth2TerrainDraw.Draw(context.cmd,d.Frame,d.Grid,d.Material,d.Pass,d.Radius,d.Heights,d.Debug,d.Properties);}
+                    if(d.StandardFrame!=null){Earth2TerrainDraw.Draw(context.cmd,d.StandardFrame,d.Grid,d.Material,d.Pass,d.Radius,d.Heights,d.Debug,d.StandardProperties);}
+                });
             }
             // 奥行きの画像を写し直す: 奥行きの段で描いたときはその後、奥行きの段で描かないとき(Earth2Surface.DepthPrepass = false)は色の段の後。
             bool copyHere=this.prepass||!this.owner.DepthPrepass;

@@ -28,6 +28,19 @@ namespace Omni.Editor.SceneViewRadial
                 OmniEditorSpatialBoundary.ResolveProjectionFarRequirement;
             RadialGlobalRenderSystem.EffectiveProjectionSink =
                 OmniEditorSpatialBoundary.RecordEffectiveProjection;
+            ExternalDrawPaths.StandardComparisonProvider = DrawsStandardComparison;
+        }
+
+        // 外部描画経路（Earth2 の地表など）に、変形前を Shading で描くよう頼むか。Omni の変形前の代わりの物（LinearReferenceMeshRenderer）と同じ条件です。
+        private static bool DrawsStandardComparison(Camera camera)
+        {
+            if (!TryResolveSceneView(camera, out SceneView sceneView))
+                return false;
+            OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
+            return state != null && !state.OverlayHidden && state.IsRadialSceneViewActive &&
+                !state.ExploreFromSceneView &&
+                state.StandardDisplayMode == OmniMeshDisplayMode.Shading &&
+                Omni.Logical.WarpCameraSelection.ResolveRadialCamera(state) != null;
         }
 
         private static RadialWarpSource ResolveDriver(Camera camera)
