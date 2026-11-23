@@ -1166,9 +1166,11 @@ namespace Omni.Editor.Manager
                 }
 
                 sb.Append(renderer.gameObject.isStatic).Append(';');
+                // MeshFilter を持たない Renderer（VFX など）もある。Editor の GetComponent は見つからないとき
+                // C# の null ではない偽物を返し、`?.` を素通りして MissingComponentException になるため、TryGetComponent で判定する。
                 Mesh mesh = renderer is SkinnedMeshRenderer skinned
                     ? skinned.sharedMesh
-                    : renderer.GetComponent<MeshFilter>()?.sharedMesh;
+                    : renderer.TryGetComponent(out MeshFilter meshFilter) ? meshFilter.sharedMesh : null;
                 AppendHashString(sb, mesh != null ? mesh.name : string.Empty);
                 if (mesh != null && AssetDatabase.TryGetGUIDAndLocalFileIdentifier(
                         mesh, out string meshGuid, out long meshFileId))
