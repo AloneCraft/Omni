@@ -111,6 +111,22 @@ namespace Omni.Editor.Diagnostics
             s_WheelReport = text.ToString();
         }
 
+        /// <summary>利用者が実際に行った、押す・ドラッグ・離す、矩形か、適用したかの記録(読み取りだけ)。</summary>
+        public static string PickingDiagnostic()
+        {
+            return "picking-diagnostic: lastMarquee=[" + Omni.Logical.LinearReferenceMeshRenderer.LastMarqueeSummary + "] " +
+                Omni.Logical.LinearReferenceMeshRenderer.SelfCenteredPickingDiagnostic;
+        }
+
+        /// <summary>矩形選択と同じ判定を、選択を変えずに行い、経路ごとの当たりと失敗の段階を返します(Scene View の点。左上が原点)。</summary>
+        public static string DiagnoseMarquee(Rect rect)
+        {
+            SceneView view = SceneView.lastActiveSceneView;
+            return view == null
+                ? "marquee-diagnose: outcome=Unavailable reason=no-scene-view"
+                : Omni.Logical.LinearReferenceMeshRenderer.DiagnoseMarquee(view, rect);
+        }
+
         private static string FinishStatus(StringBuilder text)
         {
             // 前回の呼び出しから記録した、接続線を渡した対象ごとの画面上の線の長さ。次の描画からまた記録する。
@@ -125,6 +141,7 @@ namespace Omni.Editor.Diagnostics
                     .Append(" sceneViewRenderClip=").Append(Omni.RadialCameraProjectionOverrides.LastSceneViewClip);
             }
 
+            text.Append(" wireEnclosing=").Append(Omni.Logical.LinearReferenceMeshRenderer.WireEnclosingSkipped);
             text.Append(" outline=").Append(Omni.Editor.Viewport.OmniSelectionOutlineOwnership.DescribeForDiagnostics());
             text.Append(" connectionTargets=").Append(lines.Count);
             if (lines.Count > 0)

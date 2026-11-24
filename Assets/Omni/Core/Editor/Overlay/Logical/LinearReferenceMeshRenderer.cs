@@ -281,8 +281,9 @@ namespace Omni.Logical
         // ── 色 ────────────────────────────────────────────────────────────
         private static readonly Color StandardColor = new(0.3f, 0.6f, 1.0f, 0.8f);
         private static readonly Color RadialColor = new(1.0f, 0.6f, 0.2f, 0.9f);
-        private static readonly Color StandardHighlight = new(0.6f, 1.0f, 1.0f, 1.0f);
-        private static readonly Color RadialHighlight = new(1.0f, 1.0f, 0.6f, 1.0f);
+        // 色の意味: 変形前は青、変形後は橙(ワイヤーフレーム・輪郭とも、選択中でも同じ系統の色のまま)。
+        // 選択中のワイヤーフレームの合図は、色を変えず、同じ色の明るさの点滅だけです(2026-11-24、利用者の指摘:
+        // 選択中の変形前が水色になり、青と水色のどちらが変形前か分からなかった)。
         // 接続線は対象1つにつき頂点数ぶん引かれるため、少し濃いだけで画面が白飛びし、
         // 奥のオブジェクトが見えなくなります。シェーダー側（RadialConnectionWireDebug）は
         // 既に SrcAlpha OneMinusSrcAlpha なので、アルファを下げるだけで奥が見えます。
@@ -413,6 +414,96 @@ namespace Omni.Logical
         // カウントしてWireframe/Shadingごと打ち切っていた旧CPU版と異なり、これは
         // Connection Wire単体のスキップ判定にのみ使います（DrawComparisonBuffers参照）。
         private const int MaxLines = 4096;
+
+        // 接続線の意味は、変形前と変形後の対応を見つけることです。線が多すぎると対応が読めなくなるので
+        // (CosmicScale では 1 フレームに 600 万本以上だった。2026-11-24、利用者の指摘)、
+        // 1 つの物から引く線を少数に絞り、選択中の物には多めに、1 フレーム全体にも上限を掛けます。
+        // 線は頂点番号を散らして選ぶので、物の全体に散らばります(ResolveConnectionSampleStride)。
+        internal const int ConnectionLinesPerObject = 12;
+        internal const int ConnectionLinesPerSelectedObject = 96;
+        internal const int ConnectionLinesPerFrame = 1500;
+        private static int s_ConnectionLinesThisFrame;
+        private static readonly int ConnectionSampleId = Shader.PropertyToID("_ConnectionSample");
+
+        /// <summary>
+        /// 頂点が<paramref name="vertexCount"/>個の物から<paramref name="lineCount"/>本の線を引くとき、頂点番号を散らす歩幅を返します。
+        /// 線 i は元の頂点 (i × 歩幅) % 頂点数 から引きます。歩幅は頂点数と互いに素な、頂点数の黄金比の近くの数なので、
+        /// 同じ頂点を二度選ばず、番号の並び(輪・列)に偏らずに散らばります。線が頂点数以上なら全頂点を使うので 0 です。
+        /// </summary>
+        internal static int ResolveConnectionSampleStride(int vertexCount, int lineCount)
+        {
+            if (vertexCount <= lineCount || vertexCount < 2)
+            {
+                return 0;
+            }
+
+            int stride = Mathf.Max(1, Mathf.RoundToInt(vertexCount * 0.6180339887f));
+            while (GreatestCommonDivisor(stride, vertexCount) != 1)
+            {
+                stride++;
+            }
+
+            return stride;
+        }
+
+        /// <summary>画面で半径この画素数ごとに、線を 1 本増やします(小さい物は 1 本で足ります)。</summary>
+        internal const float ConnectionPixelsPerLine = 48.0f;
+
+        /// <summary>
+        /// 1 つの物から引く線の本数を、画面での大きさ(半径の画素数)から決めます。
+        /// 遠い物は画面で点のように小さく、何本引いても同じ向きに重なるだけなので 1 本です。
+        /// 画面で大きい物ほど、対応を見つける手がかりが要るので増やし、<paramref name="cap"/>までです。
+        /// </summary>
+        internal static int ResolveConnectionLineCount(float projectedRadiusPixels, int cap)
+        {
+            if (!(projectedRadiusPixels > 0.0f) || float.IsNaN(projectedRadiusPixels))
+            {
+                return 1;
+            }
+
+            float lines = 1.0f + (projectedRadiusPixels / ConnectionPixelsPerLine);
+            return Mathf.Clamp(float.IsFinite(lines) ? (int)lines : cap, 1, Mathf.Max(1, cap));
+        }
+
+        /// <summary>
+        /// 対象を Scene View の目から見たとき、外接球が画面で占める半径(画素数)の見積もりを返します。
+        /// 目が球の内側のときは、画面の高さの半分です。求められないときは 0 です(本数は 1 本になります)。
+        /// </summary>
+        private static float EstimateProjectedRadiusPixels(in ComparisonTarget target, SceneView sceneView)
+        {
+            Camera view = sceneView != null ? sceneView.camera : null;
+            if (view == null || view.orthographic || target.SourceRenderer == null ||
+                !Omni.Logical.SceneViewViewportController.TryGetCameraPosition(sceneView, out Omni.Logical.Position3 eye) ||
+                !TryGetRelativeSphere(target.SourceRenderer, in eye, out float3 relative, out float radius) ||
+                !(radius > 0.0f))
+            {
+                return 0.0f;
+            }
+
+            float halfHeight = view.pixelHeight * 0.5f;
+            float distance = SafeLength(relative);
+            if (distance <= radius)
+            {
+                return halfHeight;
+            }
+
+            float tanHalfFov = Mathf.Tan(view.fieldOfView * 0.5f * Mathf.Deg2Rad);
+            float tanAngular = radius / Mathf.Sqrt((distance * distance) - (radius * radius));
+            float pixels = tanAngular / Mathf.Max(tanHalfFov, 1.0e-6f) * halfHeight;
+            return float.IsFinite(pixels) ? Mathf.Min(pixels, halfHeight) : halfHeight;
+        }
+
+        private static int GreatestCommonDivisor(int a, int b)
+        {
+            while (b != 0)
+            {
+                int rest = a % b;
+                a = b;
+                b = rest;
+            }
+
+            return a;
+        }
         private static int s_ConnectionTargetsThisFrame;
 
         // Terrain 格子の1辺の分割数。頂点数は (N+1)^2 で、48 なら 2401 頂点。
@@ -763,9 +854,10 @@ namespace Omni.Logical
                 if (r.enabled) { enabled++; } else { disabled++; if (firstDisabled == "-") { firstDisabled = entry.Key.Object.name; } }
                 if (entry.Key.Object.name.Contains(contains))
                 {
-                    foundation = string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}:enabled={1},active={2},bounds={3},mats={4},position={5},shader={6},layer={7}",
+                    foundation = string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}:enabled={1},active={2},bounds={3},mats={4},position={5},shader={6},layer={7},visible={8},queue={9}",
                         entry.Key.Object.name, r.enabled, entry.Value.activeInHierarchy, r.bounds.size.x.ToString("G3"), r.sharedMaterials.Length,
-                        entry.Value.transform.position, r.sharedMaterial != null && r.sharedMaterial.shader != null ? r.sharedMaterial.shader.name : "none", entry.Value.layer);
+                        entry.Value.transform.position, r.sharedMaterial != null && r.sharedMaterial.shader != null ? r.sharedMaterial.shader.name : "none", entry.Value.layer,
+                        r.isVisible, r.sharedMaterial != null ? r.sharedMaterial.renderQueue : -1);
                 }
             }
 
@@ -1010,6 +1102,8 @@ namespace Omni.Logical
 
             int linesDrawn = 0;
             s_ConnectionTargetsThisFrame = 0;
+            s_ConnectionLinesThisFrame = 0;
+            s_WireEnclosingSkipped = 0;
             s_TouchedThisFrame.Clear();
             s_ProxySetChanged = false;
             s_SelectedHighlightDrawn = false;
@@ -1027,6 +1121,8 @@ namespace Omni.Logical
                 {
                     DrawExternalConnections(warpCamera, sceneView, ref linesDrawn);
                 }
+
+                DrawSelectionRings(state, sceneView, warpCamera, curve);
             }
             finally
             {
@@ -3943,6 +4039,8 @@ namespace Omni.Logical
         {
             IReadOnlyList<Renderer> comparisonTargets = RefreshRadialTargetLookups();
             s_MarqueeHits.Clear();
+            string gpuSummary = "skipped";
+            int standardHitCount = 0;
 
             // OverlayHiddenを最優先で見ます。RadialGlobalEditorDriver.ResolveDriverと同じ
             // ゲートで、非表示中は画面がUnity標準描画のためGPU Radialピッキングを試みません。
@@ -3952,8 +4050,9 @@ namespace Omni.Logical
             {
                 Omni.Logical.SceneViewRenderContext context =
                     Omni.Logical.SceneViewViewportController.GetLastRenderedContext(sceneView.camera);
-                OmniSelfCenteredRadialGpuPicker.TryPickRect(
+                OmniSelfCenteredRadialGpuPicker.PickStatus gpuStatus = OmniSelfCenteredRadialGpuPicker.TryPickRect(
                     sceneView, in context, rect, s_MarqueeHits);
+                gpuSummary = gpuStatus + "(hits=" + s_MarqueeHits.Count + ")";
             }
 
             Camera viewCamera = ResolveViewCamera(sceneView);
@@ -3979,6 +4078,7 @@ namespace Omni.Logical
                     if (IntersectsMarquee(rect, bounds, viewCamera, warpCenter, curve, warped: false))
                     {
                         AddMarqueeHit(renderer.gameObject);
+                        standardHitCount++;
                     }
                 }
             }
@@ -3987,19 +4087,522 @@ namespace Omni.Logical
             // 委譲します（HandleUtility.PickRectObjectsはScene BRGのPicking cullingを
             // 起動し得るため撤廃済み）。ただしRadial対象は未ワープTransformで判定される
             // ため、GPU ID Pickingの結果以外は採用しません。
+            // 客観の GPU の ID 描画は、画面全体を囲んでも当たりが 0 件になり(2026-11-24、CosmicHierarchy)、変形前の物理の箱は
+            // 宇宙の大きさの物の多くで取れない(89 個中 55 個)。そこで、両側とも「両方を収める」と同じ Logical の相対位置から
+            // 画面の円を求め、矩形と重なる物も選びます(float の絶対座標に頼らない)。
+            int logicalHitCount = AddLogicalMarqueeHits(rect, sceneView, warpCamera, in curve, state, comparisonTargets);
+
             s_UnityMarqueeHits.Clear();
             OmniSelfCenteredRadialGpuPicker.TryPickUnityRectDetailed(
                 sceneView, rect, s_UnityMarqueeHits);
+            int unityAccepted = 0;
             for (int i = 0; i < s_UnityMarqueeHits.Count; i++)
             {
                 GameObject unityHit = s_UnityMarqueeHits[i];
                 if (!IsSelfCenteredRadialCpuTarget(unityHit))
                 {
                     AddMarqueeHit(unityHit);
+                    unityAccepted++;
                 }
             }
 
+            // 目が内側にある背景(宇宙全体・銀河の球など)は、矩形を引くたびに選ばれると邪魔なので除きます(2026-11-24、利用者の判断)。
+            // 変形後は距離を圧縮して全部の物を 1 点へ集めるので、変形前の側だけで外すと、その点を囲むたびに背景が選ばれていました。
+            RemoveEnclosingBackgrounds(s_MarqueeHits, sceneView, out int backgroundRemoved);
             ApplySelectionSet(s_MarqueeHits, e);
+            // 診断: 矩形選択を実際に行ったときの、経路ごとの当たりと、適用した直後の選択の数(picking-diagnostic で読む)。
+            s_LastMarqueeSummary =
+                "rect=" + rect.ToString("F0") + " gpuRadial=" + gpuSummary + " standardBox=" + standardHitCount +
+                " logical=" + logicalHitCount + " backgroundRemoved=" + backgroundRemoved +
+                " unityRaw=" + s_UnityMarqueeHits.Count + " unityAccepted=" + unityAccepted +
+                " applied=" + s_MarqueeHits.Count + " selectionAfter=" + Selection.objects.Length +
+                " shift=" + e.shift + " control=" + (e.control || e.command);
+        }
+
+        private static string s_LastMarqueeSummary = "none";
+
+        /// <summary>診断用: 直近の実際の矩形選択の、経路ごとの当たりの数と、適用した直後の選択の数。</summary>
+        internal static string LastMarqueeSummary => s_LastMarqueeSummary;
+
+        /// <summary>
+        /// 診断用: 矩形選択（<see cref="ApplyMarqueeSelection"/>）と同じ 3 つの経路の判定を、選択を変えずに行い、
+        /// 経路ごとの当たりと失敗の段階を返します（2026-11-24、CosmicHierarchy で矩形選択しても何も選ばれず、理由も出なかった）。
+        /// <paramref name="rect"/>は Scene View の画面の座標（点。左上が原点）です。
+        /// </summary>
+        internal static string DiagnoseMarquee(SceneView sceneView, Rect rect)
+        {
+            var text = new System.Text.StringBuilder("marquee-diagnose: rect=");
+            text.Append(rect.ToString("F0"));
+            OmniViewState state = sceneView != null ? OmniViewStateRegistry.GetOrCreate(sceneView) : null;
+            if (state == null || sceneView.camera == null ||
+                !TryResolveCurve(state, out Camera warpCamera, out RadialSettings curve))
+            {
+                return text.Append(" outcome=Unavailable reason=no-curve-or-camera").ToString();
+            }
+
+            IReadOnlyList<Renderer> targets = RefreshRadialTargetLookups();
+            text.Append(" targets=").Append(targets.Count);
+
+            // 1. 変形後（Radial 側）: GPU の ID 描画。
+            bool radialVisible = state.IsRadialSceneViewActive && state.RadialDisplayMode != OmniMeshDisplayMode.None;
+            text.Append(" radialVisible=").Append(radialVisible);
+            var gpuHits = new List<GameObject>();
+            if (radialVisible)
+            {
+                Omni.Logical.SceneViewRenderContext context =
+                    Omni.Logical.SceneViewViewportController.GetLastRenderedContext(sceneView.camera);
+                OmniSelfCenteredRadialGpuPicker.PickResult gpu =
+                    OmniSelfCenteredRadialGpuPicker.TryPickRectDetailed(sceneView, in context, rect, gpuHits);
+                text.Append(" gpuRadial=").Append(gpu.Status).Append('/').Append(gpu.FailureStage)
+                    .Append("(candidates=").Append(gpu.CandidateCount).Append(",draws=").Append(gpu.DrawCount)
+                    .Append(",hits=").Append(gpuHits.Count).Append(')');
+                AppendNames(text, " gpuHits", gpuHits);
+            }
+
+            // 2. 変形前（Standard 側）: 物理の箱を画面へ投影して矩形と重なるか。箱が取れない物（float に収まらない物）の数も出す。
+            Camera view = sceneView.camera;
+            float pointsPerPixel = 1.0f / Mathf.Max(EditorGUIUtility.pixelsPerPoint, 1.0e-6f);
+            int noBounds = 0, boundsOk = 0, behind = 0;
+            var aabbHits = new List<GameObject>();
+            for (int i = 0; i < targets.Count; i++)
+            {
+                Renderer renderer = targets[i];
+                if (renderer == null || !IsComparisonVisible(renderer))
+                {
+                    continue;
+                }
+
+                if (!TryGetSafePhysicalBounds(renderer, out Bounds bounds))
+                {
+                    noBounds++;
+                    continue;
+                }
+
+                boundsOk++;
+                float minX = float.PositiveInfinity, minY = float.PositiveInfinity;
+                float maxX = float.NegativeInfinity, maxY = float.NegativeInfinity;
+                bool any = false;
+                for (int corner = 0; corner < 8; corner++)
+                {
+                    var world = new global::UnityEngine.Vector3(
+                        (corner & 1) == 0 ? bounds.min.x : bounds.max.x,
+                        (corner & 2) == 0 ? bounds.min.y : bounds.max.y,
+                        (corner & 4) == 0 ? bounds.min.z : bounds.max.z);
+                    global::UnityEngine.Vector3 vp = view.WorldToViewportPoint(world);
+                    if (vp.z <= 0f)
+                    {
+                        continue;
+                    }
+
+                    float x = vp.x * view.pixelWidth * pointsPerPixel;
+                    float y = (1.0f - vp.y) * view.pixelHeight * pointsPerPixel;
+                    minX = Mathf.Min(minX, x);
+                    maxX = Mathf.Max(maxX, x);
+                    minY = Mathf.Min(minY, y);
+                    maxY = Mathf.Max(maxY, y);
+                    any = true;
+                }
+
+                if (!any)
+                {
+                    behind++;
+                    continue;
+                }
+
+                if (maxX >= rect.xMin && minX <= rect.xMax && maxY >= rect.yMin && minY <= rect.yMax)
+                {
+                    aabbHits.Add(renderer.gameObject);
+                }
+            }
+
+            text.Append(" standardBox=(boundsOk=").Append(boundsOk).Append(",noBounds=").Append(noBounds)
+                .Append(",behind=").Append(behind).Append(",hits=").Append(aabbHits.Count).Append(')');
+            AppendNames(text, " standardHits", aabbHits);
+
+            // 2b. Logical の相対位置から求めた画面の円（実際の矩形選択が足す判定）。
+            s_MarqueeHits.Clear();
+            int logical = AddLogicalMarqueeHits(rect, sceneView, warpCamera, in curve, state, targets);
+            var logicalHits = new List<GameObject>(s_MarqueeHits);
+            s_MarqueeHits.Clear();
+            text.Append(" logical=").Append(logical);
+            AppendNames(text, " logicalHits", logicalHits);
+
+            // 2c. 全対象の、両側の画面の円(中心・半径)。矩形に入らない物が、なぜ入らないかを見る(Body と Glow など名前で絞れる)。
+            AppendCircles(text, sceneView, warpCamera, in curve, state, targets, rect);
+
+            // 3. Unity 標準の GPU 矩形ピッキング（比較の対象外の物）。
+            var unityHits = new List<GameObject>();
+            OmniSelfCenteredRadialGpuPicker.PickResult unity =
+                OmniSelfCenteredRadialGpuPicker.TryPickUnityRectDetailed(sceneView, rect, unityHits);
+            text.Append(" unity=").Append(unity.Status).Append('/').Append(unity.FailureStage)
+                .Append("(candidates=").Append(unity.CandidateCount).Append(",hits=").Append(unityHits.Count).Append(')');
+            AppendNames(text, " unityHits", unityHits);
+            return text.ToString();
+        }
+
+        private static void AppendCircles(
+            System.Text.StringBuilder text, SceneView sceneView, Camera warpCamera, in RadialSettings curve, OmniViewState state,
+            IReadOnlyList<Renderer> targets, Rect rect)
+        {
+            Camera view = sceneView.camera;
+            if (view == null || !Omni.Logical.RenderPose.TryResolve(warpCamera.transform, out Omni.Logical.RenderPose centerPose) ||
+                !Omni.Logical.SceneViewViewportController.TryGetCameraPosition(sceneView, out Omni.Logical.Position3 eye) ||
+                !Omni.Logical.Position3.TryDifference(centerPose.Position, eye, out Omni.Logical.Vector3 centerFromEye) ||
+                !centerFromEye.TryToFloat3(out float3 centerFromEyeFloat))
+            {
+                return;
+            }
+
+            float pointsPerPixel = 1.0f / Mathf.Max(EditorGUIUtility.pixelsPerPoint, 1.0e-6f);
+            var viewSize = new Vector2(view.pixelWidth * pointsPerPixel, view.pixelHeight * pointsPerPixel);
+            text.Append(" circles=[");
+            int shown = 0;
+            for (int i = 0; i < targets.Count && shown < 400; i++)
+            {
+                Renderer renderer = targets[i];
+                if (renderer == null || !IsComparisonVisible(renderer))
+                {
+                    continue;
+                }
+
+                string standard = "-";
+                if (TryGetRelativeSphere(renderer, in eye, out float3 fromEye, out float radius))
+                {
+                    standard = TryProjectSphereToGui(fromEye, radius, view.transform.rotation, view.fieldOfView, viewSize, out Vector2 c, out float r, out ProjectionFailure why)
+                        ? string.Format(System.Globalization.CultureInfo.InvariantCulture, "({0:F0},{1:F0},r{2:F0}{3})", c.x, c.y, r, CircleIntersectsRect(c, r, rect) ? "*" : string.Empty)
+                        : why.ToString();
+                }
+
+                string radial = "-";
+                if (TryGetRelativeSphere(renderer, in centerPose.Position, out float3 fromCenter, out float centerRadius))
+                {
+                    float length = SafeLength(fromCenter);
+                    if (length > 0.0f && curve.TryMapLog2Distance(math.log2(length), out float mapped) && mapped > 0.0f)
+                    {
+                        float scale = mapped / length;
+                        radial = TryProjectSphereToGui((fromCenter * scale) + centerFromEyeFloat, centerRadius * scale, view.transform.rotation, view.fieldOfView, viewSize, out Vector2 c, out float r, out ProjectionFailure why)
+                            ? string.Format(System.Globalization.CultureInfo.InvariantCulture, "({0:F0},{1:F0},r{2:F0}{3})", c.x, c.y, r, CircleIntersectsRect(c, r, rect) ? "*" : string.Empty)
+                            : why.ToString();
+                    }
+                }
+
+                bool background = IsEyeInsideEnclosingShape(renderer, in eye);
+                text.Append(shown > 0 ? ";" : string.Empty).Append(renderer.name).Append(" std=").Append(standard).Append(" rad=").Append(radial)
+                    .Append(background ? " bg" : string.Empty);
+                shown++;
+            }
+
+            text.Append(']');
+        }
+
+        private static void AppendNames(System.Text.StringBuilder text, string label, List<GameObject> objects)
+        {
+            if (objects.Count == 0)
+            {
+                return;
+            }
+
+            text.Append(label).Append("=[");
+            for (int i = 0; i < objects.Count && i < 120; i++)
+            {
+                text.Append(i > 0 ? "," : string.Empty).Append(objects[i] != null ? objects[i].name : "null");
+            }
+
+            text.Append(objects.Count > 120 ? ",...]" : "]");
+        }
+
+        /// <summary>
+        /// 目から見た相対位置<paramref name="relative"/>と半径<paramref name="radius"/>の球を、Scene View の画面（点。左上が原点）の円へ写します。
+        /// 目が球の内側、または球が背後にあるときは false です（背景の物は矩形で選びません）。
+        /// 半径と距離の比から求めるので、10²³ m でも float が溢れません。
+        /// </summary>
+        internal static bool TryProjectSphereToGui(
+            float3 relative, float radius, global::UnityEngine.Quaternion cameraRotation, float verticalFovDegrees,
+            Vector2 viewSizePoints, out Vector2 center, out float radiusPoints)
+        {
+            return TryProjectSphereToGui(
+                relative, radius, cameraRotation, verticalFovDegrees, viewSizePoints, out center, out radiusPoints, out _);
+        }
+
+        /// <summary>診断用の理由: None、Behind(背後)、Inside(目が球の内側)、Invalid(値が不正)。</summary>
+        internal enum ProjectionFailure
+        {
+            None,
+            Behind,
+            Inside,
+            Invalid,
+        }
+
+        internal static bool TryProjectSphereToGui(
+            float3 relative, float radius, global::UnityEngine.Quaternion cameraRotation, float verticalFovDegrees,
+            Vector2 viewSizePoints, out Vector2 center, out float radiusPoints, out ProjectionFailure failure)
+        {
+            center = default;
+            radiusPoints = 0.0f;
+            failure = ProjectionFailure.Invalid;
+            if (!math.all(math.isfinite(relative)) || !(radius >= 0.0f) || !float.IsFinite(radius) ||
+                !(viewSizePoints.x > 0.0f) || !(viewSizePoints.y > 0.0f))
+            {
+                return false;
+            }
+
+            global::UnityEngine.Vector3 local = global::UnityEngine.Quaternion.Inverse(cameraRotation) * ToVector3(relative);
+            // 目が球の内側（目から球の中心までの距離が半径以下）か、球の全体が背後か。
+            float distanceToCenter = SafeLength(relative);
+            if (distanceToCenter <= radius)
+            {
+                failure = ProjectionFailure.Inside;
+                return false;
+            }
+
+            if (!(local.z > 0.0f) || local.z <= radius)
+            {
+                failure = local.z <= 0.0f ? ProjectionFailure.Behind : ProjectionFailure.Inside;
+                return false;
+            }
+
+            float tanHalf = Mathf.Tan(verticalFovDegrees * 0.5f * Mathf.Deg2Rad);
+            float aspect = viewSizePoints.x / viewSizePoints.y;
+            float ndcX = local.x / (local.z * tanHalf * aspect);
+            float ndcY = local.y / (local.z * tanHalf);
+            center = new Vector2(
+                ((ndcX * 0.5f) + 0.5f) * viewSizePoints.x,
+                (0.5f - (ndcY * 0.5f)) * viewSizePoints.y);
+            float ratio = radius / local.z;
+            float angular = ratio / Mathf.Sqrt(Mathf.Max(1.0f - (ratio * ratio), 1.0e-12f));
+            radiusPoints = angular / tanHalf * 0.5f * viewSizePoints.y;
+            failure = ProjectionFailure.None;
+            return float.IsFinite(center.x) && float.IsFinite(center.y) && float.IsFinite(radiusPoints);
+        }
+
+        /// <summary>円が矩形と重なるかを返します。</summary>
+        internal static bool CircleIntersectsRect(Vector2 center, float radius, Rect rect)
+        {
+            float nearestX = Mathf.Clamp(center.x, rect.xMin, rect.xMax);
+            float nearestY = Mathf.Clamp(center.y, rect.yMin, rect.yMax);
+            float dx = center.x - nearestX;
+            float dy = center.y - nearestY;
+            return (dx * dx) + (dy * dy) <= radius * radius;
+        }
+
+        /// <summary>
+        /// 客観の矩形選択で、変形前（実際の位置）と変形後（圧縮した位置）の画面の円が矩形と重なる物を選びます。
+        /// 変形前は<c>P−E</c>、変形後は<c>F(P−C) − (E−C)</c>（C は設定元カメラ、E は Scene View の目）で、「両方を収める」と同じ式です。
+        /// 表示していない側（None）は使いません。返り値は、この処理で足した当たりの数です。
+        /// </summary>
+        private static int AddLogicalMarqueeHits(
+            Rect rect, SceneView sceneView, Camera warpCamera, in RadialSettings curve, OmniViewState state,
+            IReadOnlyList<Renderer> targets)
+        {
+            Camera view = sceneView != null ? sceneView.camera : null;
+            if (view == null || view.orthographic || state == null ||
+                !Omni.Logical.RenderPose.TryResolve(warpCamera.transform, out Omni.Logical.RenderPose centerPose) ||
+                !Omni.Logical.SceneViewViewportController.TryGetCameraPosition(sceneView, out Omni.Logical.Position3 eye) ||
+                !Omni.Logical.Position3.TryDifference(centerPose.Position, eye, out Omni.Logical.Vector3 centerFromEye) ||
+                !centerFromEye.TryToFloat3(out float3 centerFromEyeFloat))
+            {
+                return 0;
+            }
+
+            float pointsPerPixel = 1.0f / Mathf.Max(EditorGUIUtility.pixelsPerPoint, 1.0e-6f);
+            var viewSize = new Vector2(view.pixelWidth * pointsPerPixel, view.pixelHeight * pointsPerPixel);
+            global::UnityEngine.Quaternion rotation = view.transform.rotation;
+            bool standardVisible = state.StandardDisplayMode != OmniMeshDisplayMode.None;
+            bool radialVisible = state.RadialDisplayMode != OmniMeshDisplayMode.None;
+            int added = 0;
+            for (int i = 0; i < targets.Count; i++)
+            {
+                Renderer renderer = targets[i];
+                if (renderer == null || !IsComparisonVisible(renderer))
+                {
+                    continue;
+                }
+
+                bool hit = false;
+                if (standardVisible &&
+                    TryGetRelativeSphere(renderer, in eye, out float3 fromEye, out float radius) &&
+                    TryProjectSphereToGui(fromEye, radius, rotation, view.fieldOfView, viewSize, out Vector2 standardCenter, out float standardRadius) &&
+                    CircleIntersectsRect(standardCenter, standardRadius, rect))
+                {
+                    hit = true;
+                }
+
+                if (!hit && radialVisible &&
+                    TryGetRelativeSphere(renderer, in centerPose.Position, out float3 fromCenter, out float centerRadius))
+                {
+                    float length = SafeLength(fromCenter);
+                    if (length > 0.0f && float.IsFinite(length) &&
+                        curve.TryMapLog2Distance(math.log2(length), out float mapped) && mapped > 0.0f)
+                    {
+                        float scale = mapped / length;
+                        // F(P−C) − (E−C) = F(P−C) + (C−E)
+                        float3 mappedFromEye = (fromCenter * scale) + centerFromEyeFloat;
+                        if (TryProjectSphereToGui(mappedFromEye, centerRadius * scale, rotation, view.fieldOfView, viewSize, out Vector2 radialCenter, out float radialRadius) &&
+                            CircleIntersectsRect(radialCenter, radialRadius, rect))
+                        {
+                            hit = true;
+                        }
+                    }
+                }
+
+                if (hit && !s_MarqueeHits.Contains(renderer.gameObject))
+                {
+                    s_MarqueeHits.Add(renderer.gameObject);
+                    added++;
+                }
+            }
+
+            return added;
+        }
+
+        /// <summary>選択中の物の輪郭の円を、いちどに描く数の上限(重なって読めなくなるのを避けます)。</summary>
+        internal const int SelectionRingMaxCount = 60;
+
+        /// <summary>輪郭の円のうち、名前を添える数の上限。</summary>
+        internal const int SelectionRingLabelMaxCount = 12;
+
+        internal const float SelectionRingMinRadiusPoints = 8.0f;
+        internal const float SelectionRingMaxRadiusPoints = 20000.0f;
+
+        /// <summary>
+        /// 輪郭の円の半径(画面の点)を、見える範囲へ収めます。小さすぎる物は点として消えないよう最小の大きさにし、
+        /// 近すぎる物は円の頂点が溢れないよう上限で止めます。
+        /// </summary>
+        internal static float ClampSelectionRingRadius(float radiusPoints)
+        {
+            return float.IsFinite(radiusPoints)
+                ? Mathf.Clamp(radiusPoints, SelectionRingMinRadiusPoints, SelectionRingMaxRadiusPoints)
+                : SelectionRingMinRadiusPoints;
+        }
+
+        private const int SelectionRingSegments = 48;
+        private static readonly global::UnityEngine.Vector3[] s_SelectionRingPoints =
+            new global::UnityEngine.Vector3[SelectionRingSegments + 1];
+        private static GUIStyle s_SelectionRingLabelStyle;
+
+        /// <summary>
+        /// 選択中の物の外接球を、画面の円と名前で示します。
+        /// 頂点が多い物(宇宙の球は 13 万個)は、CPU で毎フレーム変形する選択の輪郭を省くため、何を選んでいるか分からなくなります。
+        /// そこで、矩形選択と同じ Logical の相対位置から求めた円を、変形前は青、変形後は橙で描きます(明るさだけ点滅)。
+        /// 目が内側にある背景の物と、背後・画面外の物は描きません。
+        /// </summary>
+        private static void DrawSelectionRings(OmniViewState state, SceneView sceneView, Camera warpCamera, in RadialSettings curve)
+        {
+            GameObject[] selected = Selection.gameObjects;
+            Camera view = sceneView != null ? sceneView.camera : null;
+            if (selected == null || selected.Length == 0 || view == null || view.orthographic || state == null ||
+                !Omni.Logical.RenderPose.TryResolve(warpCamera.transform, out Omni.Logical.RenderPose centerPose) ||
+                !Omni.Logical.SceneViewViewportController.TryGetCameraPosition(sceneView, out Omni.Logical.Position3 eye) ||
+                !Omni.Logical.Position3.TryDifference(centerPose.Position, eye, out Omni.Logical.Vector3 centerFromEye) ||
+                !centerFromEye.TryToFloat3(out float3 centerFromEyeFloat))
+            {
+                return;
+            }
+
+            bool standardVisible = state.StandardDisplayMode != OmniMeshDisplayMode.None;
+            bool radialVisible = state.RadialDisplayMode != OmniMeshDisplayMode.None;
+            if (!standardVisible && !radialVisible)
+            {
+                return;
+            }
+
+            float pointsPerPixel = 1.0f / Mathf.Max(EditorGUIUtility.pixelsPerPoint, 1.0e-6f);
+            var viewSize = new Vector2(view.pixelWidth * pointsPerPixel, view.pixelHeight * pointsPerPixel);
+            var viewRect = new Rect(0.0f, 0.0f, viewSize.x, viewSize.y);
+            global::UnityEngine.Quaternion rotation = view.transform.rotation;
+            float pulse = (Mathf.Sin((float)EditorApplication.timeSinceStartup * 6.0f) + 1.0f) * 0.5f;
+
+            s_SelectionRingLabelStyle ??= new GUIStyle(EditorStyles.boldLabel) { fontSize = 11, clipping = TextClipping.Overflow };
+            Matrix4x4 savedMatrix = Handles.matrix;
+            Color savedColor = Handles.color;
+            Handles.BeginGUI();
+            Handles.matrix = Matrix4x4.identity;
+            try
+            {
+                int rings = 0;
+                int labels = 0;
+                for (int i = 0; i < selected.Length && rings < SelectionRingMaxCount; i++)
+                {
+                    Renderer renderer = selected[i] != null ? selected[i].GetComponent<Renderer>() : null;
+                    if (renderer == null || !s_ComparisonTargets.Contains(renderer) || !IsComparisonVisible(renderer) ||
+                        IsEyeInsideEnclosingShape(renderer, in eye))
+                    {
+                        continue;
+                    }
+
+                    if (standardVisible &&
+                        TryGetRelativeSphere(renderer, in eye, out float3 fromEye, out float radius) &&
+                        TryProjectSphereToGui(fromEye, radius, rotation, view.fieldOfView, viewSize, out Vector2 standardCenter, out float standardRadius))
+                    {
+                        rings += DrawSelectionRing(
+                            standardCenter, standardRadius, viewRect, StandardColor, pulse, renderer.name, "変形前", ref labels);
+                    }
+
+                    if (radialVisible &&
+                        TryGetRelativeSphere(renderer, in centerPose.Position, out float3 fromCenter, out float centerRadius))
+                    {
+                        float length = SafeLength(fromCenter);
+                        if (length > 0.0f && float.IsFinite(length) &&
+                            curve.TryMapLog2Distance(math.log2(length), out float mapped) && mapped > 0.0f)
+                        {
+                            float scale = mapped / length;
+                            if (TryProjectSphereToGui(
+                                    (fromCenter * scale) + centerFromEyeFloat, centerRadius * scale, rotation, view.fieldOfView, viewSize,
+                                    out Vector2 radialCenter, out float radialRadius))
+                            {
+                                rings += DrawSelectionRing(
+                                    radialCenter, radialRadius, viewRect, RadialColor, pulse, renderer.name, "変形後", ref labels);
+                            }
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                Handles.EndGUI();
+                Handles.matrix = savedMatrix;
+                Handles.color = savedColor;
+            }
+        }
+
+        /// <summary>円を 1 つ描き、名前の上限内なら名前も添えます。描いたら 1、画面外で描かなかったら 0 を返します。</summary>
+        private static int DrawSelectionRing(
+            Vector2 center, float radiusPoints, Rect viewRect, Color baseColor, float pulse, string objectName, string sideName,
+            ref int labels)
+        {
+            float radius = ClampSelectionRingRadius(radiusPoints);
+            if (!CircleIntersectsRect(center, radius, viewRect))
+            {
+                return 0;
+            }
+
+            Color color = ResolveSelectedWireColor(new Color(baseColor.r, baseColor.g, baseColor.b, 1.0f), pulse);
+            for (int i = 0; i <= SelectionRingSegments; i++)
+            {
+                float angle = (i % SelectionRingSegments) * (Mathf.PI * 2.0f / SelectionRingSegments);
+                s_SelectionRingPoints[i] = new global::UnityEngine.Vector3(
+                    center.x + (Mathf.Cos(angle) * radius), center.y + (Mathf.Sin(angle) * radius), 0.0f);
+            }
+
+            Handles.color = color;
+            Handles.DrawAAPolyLine(3.0f, s_SelectionRingPoints);
+            if (labels < SelectionRingLabelMaxCount)
+            {
+                labels++;
+                // 名前は、円の右上に置きます。円が画面の右端なら、はみ出さないよう画面の中へ寄せます。
+                float x = Mathf.Clamp(center.x + (radius * 0.7071f) + 4.0f, 2.0f, Mathf.Max(viewRect.width - 160.0f, 2.0f));
+                float y = Mathf.Clamp(center.y - (radius * 0.7071f) - 18.0f, 2.0f, Mathf.Max(viewRect.height - 20.0f, 2.0f));
+                var rect = new Rect(x, y, 200.0f, 18.0f);
+                string text = objectName + "(" + sideName + ")";
+                Color savedContent = GUI.contentColor;
+                GUI.contentColor = Color.black;
+                GUI.Label(new Rect(rect.x + 1.0f, rect.y + 1.0f, rect.width, rect.height), text, s_SelectionRingLabelStyle);
+                GUI.contentColor = color;
+                GUI.Label(rect, text, s_SelectionRingLabelStyle);
+                GUI.contentColor = savedContent;
+            }
+
+            return 1;
         }
 
         private static Camera ResolveViewCamera(SceneView sceneView)
@@ -5593,12 +6196,29 @@ namespace Omni.Logical
             // MaxLinesは接続線だけのソフトな上限です。超えたオブジェクトは接続線の描画だけを
             // 諦め、Wireframe/Shadingは通常どおり描き続けます。
             // 上限は線を描く対象の数で数えます（頂点の数で数えると、頂点の多い 1 つで使い切り、他の物に線が出なかった）。
-            if (connectionVisible && s_ConnectionTargetsThisFrame < MaxLines)
+            // 目が外接球の内側にある物(銀河・宇宙全体など)は、線が画面の全体へ広がって対応が読めないので引きません。
+            if (connectionVisible && s_ConnectionTargetsThisFrame < MaxLines &&
+                s_ConnectionLinesThisFrame < ConnectionLinesPerFrame &&
+                !IsEyeInsideTarget(in target, sceneView))
             {
                 s_ConnectionTargetsThisFrame++;
-                DrawConnectionWiresGpu(target, warpCamera, sceneView, connectorColor);
-                linesDrawn += target.OriginalMesh != null ? target.OriginalMesh.vertexCount : 0;
+                int drawn = DrawConnectionWiresGpu(target, warpCamera, sceneView, connectorColor, isSelected);
+                linesDrawn += drawn;
+                s_ConnectionLinesThisFrame += drawn;
             }
+        }
+
+        /// <summary>選択中のワイヤーフレームの色の暗さ(点滅の底)。色の系統は変えず、この倍率まで暗くなります。</summary>
+        internal const float SelectedWireDimFactor = 0.5f;
+
+        /// <summary>
+        /// 選択中のワイヤーフレームの色を返します。色の系統(青・橙)を変えず、明るさだけを<paramref name="pulse"/>(0〜1)で点滅させます。
+        /// 選択していないときの色は<paramref name="wireColor"/>そのままです(明るさの上限)。
+        /// </summary>
+        internal static Color ResolveSelectedWireColor(Color wireColor, float pulse)
+        {
+            float factor = Mathf.Lerp(SelectedWireDimFactor, 1.0f, Mathf.Clamp01(pulse));
+            return new Color(wireColor.r * factor, wireColor.g * factor, wireColor.b * factor, wireColor.a);
         }
 
         private static void DrawSide(
@@ -5616,8 +6236,6 @@ namespace Omni.Logical
                 return;
             }
 
-            Color highlightColor = side == MeshSide.Standard ? StandardHighlight : RadialHighlight;
-
             switch (mode)
             {
                 case OmniMeshDisplayMode.Wireframe:
@@ -5629,7 +6247,7 @@ namespace Omni.Logical
                     {
                         float pulse =
                             (Mathf.Sin((float)EditorApplication.timeSinceStartup * 6f) + 1f) * 0.5f;
-                        wireDrawColor = Color.Lerp(wireColor, highlightColor, 0.5f + (0.5f * pulse));
+                        wireDrawColor = ResolveSelectedWireColor(wireColor, pulse);
                         s_SelectedHighlightDrawn = true;
                     }
 
@@ -5860,6 +6478,91 @@ namespace Omni.Logical
 
         // ── Wireframe 描画 ────────────────────────────────────────────────
 
+        private static int s_WireEnclosingSkipped;
+
+        /// <summary>診断用: 直近の描画で、目が内側にあるため変形前のワイヤーフレームを省いた物の数(comparison-status の wireEnclosing)。</summary>
+        internal static int WireEnclosingSkipped => s_WireEnclosingSkipped;
+
+        /// <summary>診断用: <see cref="WireEnclosingSkipped"/>を 0 へ戻します。</summary>
+        internal static void ResetWireEnclosingSkipped() => s_WireEnclosingSkipped = 0;
+
+        /// <summary>
+        /// Scene View の目が、対象を「内側から見ている」背景かを返します(求められないときは false)。
+        /// 外接球ではなく、<b>箱に内接する楕円体</b>の内側かで見ます。外接球だと、目が球の中にあっても物の外にある
+        /// 大きく平たい物(床・地形)まで背景になり、ワイヤーフレームも矩形選択も外れてしまうためです。
+        /// 平たい物(箱のどれかの辺が 0)は、内側を持たないので背景ではありません。
+        /// </summary>
+        private static bool IsEyeInsideTarget(in ComparisonTarget target, SceneView sceneView)
+        {
+            return target.SourceRenderer != null && sceneView != null &&
+                Omni.Logical.SceneViewViewportController.TryGetCameraPosition(sceneView, out Omni.Logical.Position3 eye) &&
+                IsEyeInsideEnclosingShape(target.SourceRenderer, in eye);
+        }
+
+        /// <summary>目が、<paramref name="renderer"/>の箱に内接する楕円体の内側にあるかを返します。宇宙の大きさでも溢れません。</summary>
+        internal static bool IsEyeInsideEnclosingShape(Renderer renderer, in Omni.Logical.Position3 eye)
+        {
+            if (renderer == null ||
+                !Omni.Logical.RenderProxyRegistry.TryGetLocalBounds(renderer, out Bounds localBounds) ||
+                !Omni.Logical.RenderPose.TryResolve(renderer.transform, out Omni.Logical.RenderPose pose) ||
+                !Omni.Logical.Position3.TryDifference(eye, pose.Position, out Omni.Logical.Vector3 difference) ||
+                !difference.TryToFloat3(out float3 offset) ||
+                !TryBasisToFloat(in pose.Basis, out float3x3 basis))
+            {
+                return false;
+            }
+
+            float3 extents = localBounds.extents;
+            if (!(math.cmin(extents) > 0.0f))
+            {
+                return false;
+            }
+
+            // basis × local = offset を、一番大きい成分で割ってから解く(10²³ m でも 2 乗が溢れない)。
+            float largest = math.max(
+                math.cmax(math.abs(basis.c0)), math.max(math.cmax(math.abs(basis.c1)), math.cmax(math.abs(basis.c2))));
+            if (!(largest > 0.0f) || !float.IsFinite(largest))
+            {
+                return false;
+            }
+
+            float3x3 normalized = basis * (1.0f / largest);
+            if (!(math.abs(math.determinant(normalized)) > 1.0e-12f))
+            {
+                return false;
+            }
+
+            float3 local = math.mul(math.inverse(normalized), offset / largest);
+            if (!math.all(math.isfinite(local)))
+            {
+                return false;
+            }
+
+            float3 scaled = (local - (float3)localBounds.center) / extents;
+            return math.lengthsq(scaled) < 1.0f;
+        }
+
+        /// <summary>診断用: 目が背景として内側にある物の名前(直近の矩形選択で除いた物)。</summary>
+        private static void RemoveEnclosingBackgrounds(List<GameObject> hits, SceneView sceneView, out int removed)
+        {
+            removed = 0;
+            if (hits.Count == 0 || sceneView == null ||
+                !Omni.Logical.SceneViewViewportController.TryGetCameraPosition(sceneView, out Omni.Logical.Position3 eye))
+            {
+                return;
+            }
+
+            for (int i = hits.Count - 1; i >= 0; i--)
+            {
+                Renderer renderer = hits[i] != null ? hits[i].GetComponent<Renderer>() : null;
+                if (renderer != null && s_ComparisonTargets.Contains(renderer) && IsEyeInsideEnclosingShape(renderer, in eye))
+                {
+                    hits.RemoveAt(i);
+                    removed++;
+                }
+            }
+        }
+
         /// <summary>
         /// Wireframe表示を元Mesh＋有限Logical packet＋<c>GL.wireframe</c>で描きます。
         /// </summary>
@@ -5887,6 +6590,15 @@ namespace Omni.Logical
             Mesh mesh = target.OriginalMesh;
             if (mesh == null || mesh.vertexCount == 0)
             {
+                return;
+            }
+
+            // 目が物の外接球の内側にある物(CosmicHierarchy の銀河・超銀河団・宇宙全体など)は、変形前のワイヤーフレームを描きません。
+            // 内側からは辺が画面全体に広がり、頂点が 10 万個を超える球が何重にも重なって全体が青くなり、位置関係が読めなくなります
+            // (2026-11-24、利用者の報告)。Shading は内側からは裏向きで見えないので、描かない方が Shading と同じ見え方になります。
+            if (side == MeshSide.Standard && IsEyeInsideTarget(in target, sceneView))
+            {
+                s_WireEnclosingSkipped++;
                 return;
             }
 
@@ -6248,16 +6960,17 @@ namespace Omni.Logical
         /// 1オブジェクト分のConnection WireをGPUで描きます。StandardとRadialの端点は両方とも
         /// GPU頂点シェーダーが計算するため、CPU側の頂点ループは一切発生しません。
         /// </summary>
-        private static void DrawConnectionWiresGpu(
+        private static int DrawConnectionWiresGpu(
             in ComparisonTarget target,
             Camera warpCamera,
             SceneView sceneView,
-            Color connectorColor)
+            Color connectorColor,
+            bool isSelected)
         {
             Mesh mesh = target.OriginalMesh;
             if (mesh == null || mesh.vertexCount == 0)
             {
-                return;
+                return 0;
             }
 
             if (!TryCreateComparisonDrawPacket(
@@ -6267,21 +6980,28 @@ namespace Omni.Logical
                     target, MeshSide.Radial, warpCamera, sceneView,
                     out ComparisonDrawPacket radialPacket))
             {
-                return;
+                return 0;
             }
 
             GraphicsBuffer positions = GetOrCreateConnectionPositionBuffer(mesh);
             if (positions == null)
             {
-                return;
+                return 0;
             }
 
             Material material = GetConnectionWireMaterial();
             if (material == null)
             {
-                return;
+                return 0;
             }
 
+            int lineCap = isSelected ? ConnectionLinesPerSelectedObject : ConnectionLinesPerObject;
+            int lines = Mathf.Min(
+                mesh.vertexCount,
+                ResolveConnectionLineCount(EstimateProjectedRadiusPixels(in target, sceneView), lineCap));
+            material.SetVector(
+                ConnectionSampleId,
+                new Vector4(ResolveConnectionSampleStride(mesh.vertexCount, lines), mesh.vertexCount, 0.0f, 0.0f));
             material.SetBuffer(PositionsId, positions);
             material.SetColor(ColorId, connectorColor);
             WriteComparisonDrawPacket(
@@ -6292,7 +7012,8 @@ namespace Omni.Logical
             material.SetPass(0);
             // 頂点バッファは複製しない。頂点数を2倍にするだけで、シェーダー側が偶奇で
             // standard/radialを切り替える（GPU側の負担はほぼゼロ）。
-            Graphics.DrawProceduralNow(MeshTopology.Lines, mesh.vertexCount * 2);
+            Graphics.DrawProceduralNow(MeshTopology.Lines, lines * 2);
+            return lines;
         }
 
         // ── 両方を収める ──────────────────────────────────────────────────
@@ -6659,7 +7380,8 @@ namespace Omni.Logical
                     continue;
                 }
 
-                int count = Mathf.Min(s_ExternalPoints.Count, MaxExternalPointsPerSource);
+                int available = Mathf.Min(s_ExternalPoints.Count, MaxExternalPointsPerSource);
+                int count = Mathf.Min(available, ConnectionLinesPerSelectedObject);
                 if (!ok || count == 0 ||
                     !TryCreatePoseDrawPacket(
                         in anchor, MeshSide.Standard, warpCamera, sceneView,
@@ -6671,8 +7393,11 @@ namespace Omni.Logical
                     continue;
                 }
 
-                GraphicsBuffer positions = GetOrCreateExternalPointBuffer(i, count);
-                positions.SetData(s_ExternalPoints, 0, 0, count);
+                GraphicsBuffer positions = GetOrCreateExternalPointBuffer(i, available);
+                positions.SetData(s_ExternalPoints, 0, 0, available);
+                material.SetVector(
+                    ConnectionSampleId,
+                    new Vector4(ResolveConnectionSampleStride(available, count), available, 0.0f, 0.0f));
                 material.SetBuffer(PositionsId, positions);
                 material.SetColor(ColorId, connectorColor);
                 WriteComparisonDrawPacket(material, in s_StandardPacketIds, in standardPacket);

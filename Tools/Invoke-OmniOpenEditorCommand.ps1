@@ -180,6 +180,7 @@ param(
             'verify-comparison-matrix',
             'planet-status',
             'planet-pump',
+            'picking-diagnostic',
             'build-comparison-scale-scene',
             'verify-demo-cameras-outside',
             'verify-overlay-brg',
@@ -782,6 +783,9 @@ param(
                 throw "capture-gameview-window requires an absolute .png output path."
             }
 
+            return $true
+        }
+        if ($commandText -cmatch '^marquee-diagnose:-?[0-9.]+,-?[0-9.]+,[0-9.]+,[0-9.]+$') {
             return $true
         }
         $captureSceneViewWindowPrefix = 'capture-sceneview-window:'

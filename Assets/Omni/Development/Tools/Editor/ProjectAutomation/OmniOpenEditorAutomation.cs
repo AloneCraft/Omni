@@ -610,6 +610,11 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests.OmniWindowCaptureTests",
                         "Omni.Editor.Manager.Tests.OmniCameraInsideDetectorTests",
                         "Omni.Editor.Manager.Tests.OmniSlowFlightHintTests",
+                        "Omni.Editor.Manager.Tests.OmniConnectionSamplingTests",
+                        "Omni.Editor.Manager.Tests.OmniLogicalMarqueeTests",
+                        "Omni.Editor.Manager.Tests.OmniMarqueeBackgroundTests",
+                        "Omni.Editor.Manager.Tests.OmniWireColorTests",
+                        "Omni.Editor.Manager.Tests.OmniSelectionRingTests",
                     });
                 return;
             }
@@ -634,6 +639,30 @@ public static class OmniOpenEditorAutomation
             {
                 Omni.Editor.Diagnostics.OmniComparisonDisplayProbe.BeginMatrixVerification(
                     (success, message) => WriteResponse(id, success, message));
+                return;
+            }
+            if (command == "picking-diagnostic")
+            {
+                // 利用者が実際に行った、押す・ドラッグ・離す、矩形か、適用したかの記録を返す(読み取りだけ)。
+                WriteResponse(id, true, Omni.Editor.Diagnostics.OmniComparisonDisplayProbe.PickingDiagnostic());
+                return;
+            }
+            const string marqueeDiagnosePrefix = "marquee-diagnose:";
+            if (command.StartsWith(marqueeDiagnosePrefix, StringComparison.Ordinal))
+            {
+                // 矩形選択と同じ判定を、選択を変えずに行い、経路ごとの当たりと失敗の段階を返す(x,y,幅,高さ。Scene View の点)。
+                string[] marqueeParts = command.Substring(marqueeDiagnosePrefix.Length).Split(',');
+                if (marqueeParts.Length != 4 ||
+                    !float.TryParse(marqueeParts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float rx) ||
+                    !float.TryParse(marqueeParts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float ry) ||
+                    !float.TryParse(marqueeParts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float rw) ||
+                    !float.TryParse(marqueeParts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out float rh))
+                {
+                    throw new ArgumentException("marquee-diagnose:<x>,<y>,<幅>,<高さ>");
+                }
+
+                WriteResponse(id, true, Omni.Editor.Diagnostics.OmniComparisonDisplayProbe.DiagnoseMarquee(
+                    new Rect(rx, ry, rw, rh)));
                 return;
             }
             if (command == "planet-pump")

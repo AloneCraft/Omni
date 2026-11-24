@@ -33,6 +33,9 @@ Shader "Hidden/Omni/RadialConnectionWireDebug"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;
+                // x = 散らして選ぶ歩幅(0 なら全頂点を順に使う)、y = 頂点数。線が多すぎると対応が読めないので、
+                // 1 つの物から引く線を少数に絞り、頂点番号 i の線は元の頂点 (i × 歩幅) % 頂点数 から引く。
+                float4 _ConnectionSample;
 
                 float4 _StandardCurve;
                 float4 _StandardEyeRelative;
@@ -153,7 +156,11 @@ Shader "Hidden/Omni/RadialConnectionWireDebug"
             Varyings ConnectionWireVertex(uint vertexID : SV_VertexID)
             {
                 Varyings output;
-                uint srcIndex = vertexID >> 1;
+                uint sampleIndex = vertexID >> 1;
+                uint sourceCount = max((uint)_ConnectionSample.y, 1u);
+                uint srcIndex = _ConnectionSample.x > 0.5f
+                    ? (sampleIndex * (uint)_ConnectionSample.x) % sourceCount
+                    : sampleIndex;
                 bool isRadial = (vertexID & 1u) != 0u;
                 float3 positionOS = _Positions[srcIndex];
 
