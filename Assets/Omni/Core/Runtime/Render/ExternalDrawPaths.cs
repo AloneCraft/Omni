@@ -33,7 +33,7 @@ namespace Omni
     /// <see cref="RadialGlobalRenderSystem.WriteGpuFrameParameters"/>で物体ごとの値を受け取ります。
     /// </para>
     /// </remarks>
-    public static class ExternalDrawPaths
+    public static partial class ExternalDrawPaths
     {
         /// <summary>
         /// このカメラ（Scene View）で、比較表示が Radial 側の実物を隠す指示を出しているかを返します

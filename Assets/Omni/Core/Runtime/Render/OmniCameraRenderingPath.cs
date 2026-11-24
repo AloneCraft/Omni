@@ -18,6 +18,16 @@ namespace Omni
         /// </summary>
         internal static bool UsesForwardPerObjectLights(Camera camera)
         {
+            return TryGetUniversalRenderer(camera, out _, out RenderingMode mode) &&
+                mode == RenderingMode.Forward;
+        }
+
+        /// <summary>カメラが使用する Universal Renderer と設定された描画方式を取得します。</summary>
+        internal static bool TryGetUniversalRenderer(
+            Camera camera, out ScriptableRenderer renderer, out RenderingMode mode)
+        {
+            renderer = null;
+            mode = default;
             if (camera == null)
             {
                 return false;
@@ -29,7 +39,6 @@ namespace Omni
                 return false;
             }
 
-            ScriptableRenderer renderer = null;
             if (camera.TryGetComponent(out UniversalAdditionalCameraData cameraData))
             {
                 renderer = cameraData.scriptableRenderer;
@@ -54,8 +63,13 @@ namespace Omni
             {
                 if (pipeline.GetRenderer(index) == renderer)
                 {
-                    return rendererDataList[index] is UniversalRendererData universal &&
-                        universal.renderingMode == RenderingMode.Forward;
+                    if (rendererDataList[index] is UniversalRendererData universal)
+                    {
+                        mode = universal.renderingMode;
+                        return true;
+                    }
+
+                    break;
                 }
             }
 

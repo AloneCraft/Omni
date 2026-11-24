@@ -20,6 +20,9 @@ Omniが収集するRenderer・Terrain・BRGの外で描く経路（GPU駆動の�
 - `Omni.RadialViewRegistry.TryGetCurrent(EntityId, out ViewSnapshot)`: 描画中Cameraの`WarpCenter`（Logical）、`GpuFrame`、Logical錐台、near／farを読む。
 - `Omni.Rendering.Radial.DrawTransform.TryCreate(in Position3, in RenderPose, out DrawTransform)`: `WarpCenter`と物体のLogical姿勢から、物体ごとの変換（mantissa／exponent）を作る。`RenderPose.TryCreate`でLogical値から姿勢を作れる。
 - `RadialGlobalRenderSystem.WriteRadialTransformParameters`と`WriteGpuFrameParameters`: 上の値をdrawごとのMaterialPropertyBlockへ書く。precise物体のShader（`RadialInject.hlsl`の非DOTS経路）は、この物体ごとの値だけで写像・深度・物理Lighting dataを解く。
+- `Omni.ExternalDrawPaths.SuppressesComparisonTargets(Camera)`: そのCamera（Scene View）で、比較表示が実物を隠す指示を出しているか（客観で、変形後がShading以外のとき true）。Omniは外部経路の描画を止められないため、外部経路は描画の登録（`beginCameraRendering`でpassを積むなど）の前にこれを読み、trueなら描かない。シェーダーが対数かどうかによらず、Renderer収集外で描く経路はすべて従う。
+
+外部経路が持たないもの（現時点）: 比較表示の変形前の表示・Wireframe・対応点の線、Picking（`Unavailable`）、Omniが管理する影。これらを外部経路でも扱う共通の入口は未整備である。
 
 ## 実在includeと入口
 

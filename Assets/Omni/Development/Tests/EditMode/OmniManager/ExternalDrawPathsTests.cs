@@ -38,6 +38,55 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void Register_ManagedDrawsReleaseSharedRequirementsWithLastRegistration()
+        {
+            var firstOwner = new GameObject("外部描画 1");
+            var secondOwner = new GameObject("外部描画 2");
+            ExternalDrawRegistration first = null;
+            ExternalDrawRegistration second = null;
+            try
+            {
+                ExternalDrawSettings firstSettings = CreateSettings(firstOwner, layer: 0);
+                ExternalDrawSettings secondSettings = CreateSettings(secondOwner, layer: 1);
+                first = ExternalDrawPaths.Register(firstSettings, _ => {});
+                second = ExternalDrawPaths.Register(secondSettings, _ => {});
+                first.Update(CreateSettings(firstOwner, layer: 2));
+                Assert.That(first.Settings.Layer, Is.EqualTo(2));
+                Assert.That(second.Settings.Layer, Is.EqualTo(1));
+                Assert.Throws<ArgumentException>(() => first.Update(secondSettings));
+
+                first.Dispose();
+                first.Dispose();
+                Assert.Throws<ObjectDisposedException>(() => first.Update(firstSettings));
+                Assert.That(Requirements(), Is.EqualTo(
+                    RadialGlobalRenderSystem.SharedCameraPacketTargetRequirements.GlobalShaderPacket |
+                    RadialGlobalRenderSystem.SharedCameraPacketTargetRequirements.SceneViewViewportContent));
+
+                second.Dispose();
+                Assert.That(Requirements(), Is.EqualTo(
+                    RadialGlobalRenderSystem.SharedCameraPacketTargetRequirements.None));
+            }
+            finally
+            {
+                first?.Dispose();
+                second?.Dispose();
+                UnityEngine.Object.DestroyImmediate(firstOwner);
+                UnityEngine.Object.DestroyImmediate(secondOwner);
+            }
+        }
+
+        private static ExternalDrawSettings CreateSettings(GameObject owner, int layer)
+        {
+            var position = global::Omni.Logical.Position3.Zero;
+            var basis = global::Omni.Logical.Matrix3x3.Identity;
+            var extents = global::Omni.Logical.Vector3.Zero;
+            Assert.That(global::Omni.Logical.RenderPose.TryCreate(position, basis, true, out var pose), Is.True);
+            Assert.That(global::Omni.Logical.Aabb.TryCreate(position, extents, out var bounds), Is.True);
+            return new ExternalDrawSettings(owner, pose, bounds, layer,
+                ExternalDrawStage.OpaqueColor, ExternalDrawProjection.Standard);
+        }
+
+        [Test]
         public void Register_MapsRequirementsWithoutCameraRelativeInstanceData()
         {
             ExternalDrawRequirements current = ExternalDrawRequirements.None;
