@@ -12,7 +12,7 @@ namespace VirtualGeometry.World.Tests{
         private static readonly VirtualGeometryPackedVertex Canary=new VirtualGeometryPackedVertex(new Vector3(8123,9431,-317),Vector3.up,new Vector2(91,87));
         private static ComputeShader Shader(){
             if(!SystemInfo.supportsComputeShaders){Assert.Ignore("Compute GPU unavailable; generation unverified.");}
-            var shader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Experimental/VirtualGeometry/Runtime/World/Gpu/PlanetGpuGeneration.compute");Assert.That(shader,Is.Not.Null);return shader;
+            var shader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/World/Gpu/PlanetGpuGeneration.compute");Assert.That(shader,Is.Not.Null);return shader;
         }
         private static void Dispatch(ComputeShader shader,int n,int pool,PlanetGpuGenerationTask[] tasks,PlanetGpuCubicPatch[] patches,int patchCount,
             VirtualGeometryPackedVertex[] vertices,Vector4[] bounds,PlanetGpuGenerationResult[] results){

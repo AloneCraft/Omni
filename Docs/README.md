@@ -14,7 +14,7 @@ Omni は、広い尺度の空間を Logical 座標で保持し、Unity の有限
 | 自動テストの Scene | `Assets/Omni/Development/Tests/Fixtures/`（段階 Scene S00〜S05 は `OmniInteractionStages/Scenes/`） |
 | 配布の例 | `Assets/Omni/Development/Distribution/PackageSamples/QuickStart/` |
 | 取り込みテスト（URP 3D Sample） | `Assets/Scenes/{Terminal,Cockpit,Oasis,Garden}/` |
-| 実験 | `Assets/Omni/Experimental/DotsRadial/Scenes/` |
+| 実験 | `Assets/Omni/Experimental/Demos/` 内の Dots、VoidDebris、VoidMegastructure の各フォルダ直下 |
 
 フォルダ全体の構成と責務は [Architecture.md](Architecture.md) の「フォルダ構成」を参照してください。
 
@@ -38,7 +38,7 @@ VG の移行(Cell 単位から Nanite 方式へ)の間、次の言葉を使い�
 | 仕様の履歴・試行・失敗記録 | [Plans/History/README.md](Plans/History/README.md) |
 | 全機能に共通する制約 | [OmniUniversalInvariants.md](OmniUniversalInvariants.md) |
 | テスト、受入、証拠の扱い | [Verification.md](Verification.md) |
-| 手続き生成の基盤 PcgWfc(PCG と WFC。実験段階) | [Assets/Omni/Experimental/PcgWfc/README.md](../Assets/Omni/Experimental/PcgWfc/README.md)、設計は [refactoring-designs/20261121-1630-pcgwfc.md](refactoring-designs/20261121-1630-pcgwfc.md) |
+| 手続き生成の基盤 PcgWfc(PCG と WFC。実験段階) | [Assets/Omni/Experimental/Core/PcgWfc/README.md](../Assets/Omni/Experimental/Core/PcgWfc/README.md)、設計は [refactoring-designs/20261121-1630-pcgwfc.md](refactoring-designs/20261121-1630-pcgwfc.md) |
 | 描画統合回帰のScene・Case・ECS/VFX境界 | [RenderingRegression.md](RenderingRegression.md) |
 | Forward Shaderテストと統合描画テストの責務 | [Plans/0.1.0/ForwardShaderTestOwnership.md](Plans/0.1.0/ForwardShaderTestOwnership.md) |
 | Shader の変換保証と保証表の更新 | [RadialGenerator.md の変換保証](RadialGenerator.md#変換保証)、[Verification.md の通常の Gate](Verification.md#通常のgate) |

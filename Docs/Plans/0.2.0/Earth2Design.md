@@ -211,9 +211,9 @@
 
 ### 手本になる既存のコード(まず読む)
 - 自前の描画の段 + インスタンス描画 + Radial の値の渡し方: `Assets/Omni/Demos/Shared/Earth/Runtime/Ground/EarthGroundScatter.ForestBatch.cs`(2026-11-22 に作り、1 本ずつの描き方と画像が一致することを確かめた。`ForestBatchPass` の `RecordRenderGraph`・`Collect`・`Execute` がそのまま手本)。
-- カメラの目を天体の局所の倍精度で求める・区画の Radial の値を作る: `Assets/Omni/Experimental/VirtualGeometry/Runtime/Omni/OmniPlanetPlacement.cs`(`TryBeginFrame`・`Describe`)と `OmniRadialCull.cs`。
+- カメラの目を天体の局所の倍精度で求める・区画の Radial の値を作る: `Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/Omni/OmniPlanetPlacement.cs`(`TryBeginFrame`・`Describe`)と `OmniRadialCull.cs`。
 - 自前の描画の登録: `Assets/Omni/Core/Runtime/Render/ExternalDrawPaths.cs`(`OmniPlanetPlacement` の `OnEnable` が使用例)。
-- Radial のシェーダーの書き方(頂点・奥行き・照明の位置): `Assets/Omni/Demos/Shared/Earth/Shaders/EarthTerrain.shader` と `Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl`。シェーダーの Properties に `_RadialGlobal_*` の宣言が要る(無いと MaterialPropertyBlock の上書きが無視される。`Assets/Omni/Experimental/Nature/Shaders/ProceduralTreeInstanced.shader` が最小の例)。
+- Radial のシェーダーの書き方(頂点・奥行き・照明の位置): `Assets/Omni/Demos/Shared/Earth/Shaders/EarthTerrain.shader` と `Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl`。シェーダーの Properties に `_RadialGlobal_*` の宣言が要る(無いと MaterialPropertyBlock の上書きが無視される。`Assets/Omni/Experimental/Core/Nature/Shaders/ProceduralTreeInstanced.shader` が最小の例)。
 - 継ぎ目なく読める 3D のノイズと、カメラ位置の端数: `EarthSkyRenderer.cs` の `EyeFractionId`・`GridFraction`、`Shaders/Common/EarthGround.hlsl` の `_EarthDetailNoise` の読み方。
 - 光の式(大気の透過率・空の光・雲の影・海): `EarthTerrain.shader` の画素の処理と `Shaders/Common/EarthAtmosphere.hlsl`・`EarthClouds.hlsl`。
 - 場面を作る命令・撮影・測定の手本: `Editor/EarthSceneBuilder.cs`、`Editor/EarthCapture.cs`、`Assets/Omni/Development/Tests/EditMode/Earth/EarthFlightGcMeasurement.cs`(`FlightCpuBreakdown`。GPU の段ごとの時間は `Recorder.Get(段の名前).gpuElapsedNanoseconds` で取れる)。
@@ -221,7 +221,7 @@
 ### 描画の設定(確かめた事実)
 - 使われる描画の資産は `Assets/Settings/PC/PC_High_Renderer.asset`: Forward+、depth priming は常に有効、SSAO が有効(奥行きと法線の段が要る)。
 - 名前で探すシェーダーは、ビルドで消されないよう `[assembly:Omni.OmniRuntimeShaderLookup("シェーダー名","理由")]` を付ける。
-- `OmniRadialCull` は VG のアセンブリの内部の型。`Assets/Omni/Experimental/VirtualGeometry/Runtime/Mesh/AssemblyInfo.cs` に `InternalsVisibleTo` を足して使う(地球の実行のアセンブリは追加済み)。
+- `OmniRadialCull` は VG のアセンブリの内部の型。`Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/Mesh/AssemblyInfo.cs` に `InternalsVisibleTo` を足して使う(地球の実行のアセンブリは追加済み)。
 
 ### 道具の使い方
 - Editor は利用者が開いている 1 つを共有する(ログは `Logs/Earth/flicker-editor6.log`。`Logs/Editor.log` は古い)。Play 中は待つ。他の作業と測定を重ねない。

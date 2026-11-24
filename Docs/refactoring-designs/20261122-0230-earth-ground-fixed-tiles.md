@@ -67,7 +67,7 @@
 3. 見た目は、同じ場所の画像を今の版と並べて比べる(背景だけ一致する画像を合格にしない)。
 
 ### B 案で要る作業(2026-11-22 の調べ)
-- 木のシェーダー(`Assets/Omni/Experimental/Nature/Shaders/ProceduralTree.shader`)はインスタンス描画に対応していない(`multi_compile_instancing` が無い)。今は描くたびに Radial の値を MaterialPropertyBlock で渡し、BRG では変換したシェーダー(`Omni/Generated/BRG/...`)で描いている。
+- 木のシェーダー(`Assets/Omni/Experimental/Core/Nature/Shaders/ProceduralTree.shader`)はインスタンス描画に対応していない(`multi_compile_instancing` が無い)。今は描くたびに Radial の値を MaterialPropertyBlock で渡し、BRG では変換したシェーダー(`Omni/Generated/BRG/...`)で描いている。
 - B 案では、`ProceduralTreePass.hlsl` に「区画の Radial の値 1 つ + 木ごとの区画内の位置・向き・大きさの一覧(StructuredBuffer、`SV_InstanceID` で引く)」から位置を作る描き方を足す。変換器が作る BRG 版との整合(生成器・manifest)も確かめる。
 - 木は影を落とさない設定(`ShadowCastingMode.Off`)なので、影の道は要らない。照明は今と同じ URP の照明と `RadialInject.hlsl` を使う。
 - 確かめ方: 同じ場所の画像を今の版と並べて比べる(木が実際に描かれていることを先に確かめる)。`FlightCpuBreakdown` の森の近くで、木の作成(`Earth.Scatter.Create.Trees`)と BRG の差分の反映(`Omni.BRG.MembershipPatch`)が消えることを見る。

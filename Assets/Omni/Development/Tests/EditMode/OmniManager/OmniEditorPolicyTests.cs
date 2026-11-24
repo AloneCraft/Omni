@@ -194,7 +194,7 @@ namespace Omni.Editor.Manager.Tests
         /// <summary>
         /// 一部分だけを取り込んでもコンパイルできるように、層の参照の向きを守る（Docs/Architecture.md の「層と組み合わせ」）。
         /// Core はほかの層を参照しない。Extensions・Experimental の部品は Core（と Extensions）だけ。VirtualGeometry と VirtualObject は互いを参照せず、
-        /// 両方を参照してよいのは橋渡し（Experimental/VirtualGeometry/VirtualObjectBridge）だけ。デモは Core・Extensions・Experimental・Demos/Shared だけ。
+        /// 両方を参照してよいのは橋渡し（Experimental/Core/VirtualGeometry/VirtualObjectBridge）だけ。デモは Core・Extensions・Experimental・Demos/Shared だけ。
         /// </summary>
         [Test]
         public void DistributedLayers_ReferenceOnlyAllowedLayers()
@@ -216,7 +216,7 @@ namespace Omni.Editor.Manager.Tests
                 int guidAt = meta.IndexOf("guid: ", StringComparison.Ordinal);
                 if (guidAt >= 0) guids["GUID:" + meta.Substring(guidAt + 6, 32)] = definition.name;
             }
-            Assert.That(parts.ContainsValue("Experimental/VirtualGeometry") && parts.ContainsValue("Experimental/VirtualObject") && parts.ContainsValue(BridgePart),
+            Assert.That(parts.ContainsValue("Experimental/Core/VirtualGeometry") && parts.ContainsValue("Experimental/Core/VirtualObject") && parts.ContainsValue(BridgePart),
                 Is.True, "VirtualGeometry・VirtualObject・橋渡しの asmdef を見つけられませんでした。");
 
             var violations = new List<string>();
@@ -237,14 +237,14 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(violations, Is.Empty, "層の参照の決まりに反しています:\n" + string.Join("\n", violations));
         }
 
-        private const string BridgePart = "Experimental/VirtualGeometry/VirtualObjectBridge";
+        private const string BridgePart = "Experimental/Core/VirtualGeometry/VirtualObjectBridge";
 
         private static bool IsAllowedLayerReference(string from, string to)
         {
             if (to == "Development") return false;
             if (from == "Core") return false;
             if (to == "Core") return true;
-            if (from == BridgePart) return to == "Experimental/VirtualGeometry" || to == "Experimental/VirtualObject";
+            if (from == BridgePart) return to == "Experimental/Core/VirtualGeometry" || to == "Experimental/Core/VirtualObject";
             if (from.StartsWith("Extensions/", StringComparison.Ordinal)) return false;
             if (from.StartsWith("Experimental/", StringComparison.Ordinal)) return to.StartsWith("Extensions/", StringComparison.Ordinal);
             if (from.StartsWith("Demos/", StringComparison.Ordinal))

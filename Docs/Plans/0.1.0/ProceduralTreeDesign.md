@@ -12,13 +12,13 @@
 - 葉: 小枝の板（針の並んだ小枝の絵を貼った板）。絵もパラメーターから手続きで作る。
 - 揺れ: 同じ揺れ方の式を 2 つの形で使う。ベイクした資産はボーンを風の部品が動かす。地球の森（BRG でまとめて描く）はシェーダーで同じ式を動かす。
 - 木どうしの違い: 種（乱数の元）を変えた木を 8 本ほど作り、向きと大きさを変えて使い回す。置いた 1 本は種を自分で決められる。
-- 置き場所: 地球に依存しない、Omni の中の共通の部品（`Assets/Omni/Experimental/Nature`）。描き方は Radial（対数の奥行き）と BRG に対応する。
+- 置き場所: 地球に依存しない、Omni の中の共通の部品（`Assets/Omni/Experimental/Core/Nature`）。描き方は Radial（対数の奥行き）と BRG に対応する。
 - 確かめ方: Inspector の下の回せる見本と、ダブルクリックで開く専用の画面（Prefab を開くのと同じ見え方）。
 - 遠くの木（300 m〜1.5 km）も置き換える。生成した木をいろいろな向きから撮った絵（インポスター）を板で描く。
 
 ## 資産と流れ
 
-0. 試験段階の部品（`Assets/Omni/Experimental/Nature`。2026-11-17 に `Development` から移した）。本体と同じ版で、選んで取り込む部分として配る（API と動作は保証しない）。メニューは全部「Omni Experimental」の下に出し、製品の「Omni」と分ける。参照してよいのは Core だけ（地球などのデモは Nature を参照してよいが、Nature はデモを参照しない）。
+0. 試験段階の部品（`Assets/Omni/Experimental/Core/Nature`。2026-11-17 に `Development` から移した）。本体と同じ版で、選んで取り込む部分として配る（API と動作は保証しない）。メニューは全部「Omni Experimental」の下に出し、製品の「Omni」と分ける。参照してよいのは Core だけ（地球などのデモは Nature を参照してよいが、Nature はデモを参照しない）。
 1. プロジェクトウィンドウで右クリック → Create → Omni Experimental → Procedural Tree で、パラメーターの資産（`ProceduralTreeSpecies`、ScriptableObject）を作る。中身は数値だけで、メッシュは書き込まない。
 2. 選ぶと Inspector に数値と回せる見本（風で揺れる）が出る。ダブルクリックで専用の画面（Stage）が開き、光と地面の上で見る。
 3. 良ければ「ベイク」: メッシュ・ボーン・材質・手続きの絵を資産として書き出し、`SkinnedMeshRenderer` と風の部品を持つ Prefab を作る（他でも使える）。
@@ -78,7 +78,7 @@
 
 ### 事実
 
-- VG の頂点は位置・法線・UV0 の 32 byte だけ（`Experimental/VirtualGeometry/Runtime/Rendering/VirtualGeometryPackedVertex.cs`）。`.vgshader` は UV1 以降を 0 にする（`Editor/Shaders/VirtualGeometryShaderSource.cs:233`）。木の揺れの値（UV2・UV3）と根元の位置は VG に入らない。
+- VG の頂点は位置・法線・UV0 の 32 byte だけ（`Experimental/Core/VirtualGeometry/Runtime/Rendering/VirtualGeometryPackedVertex.cs`）。`.vgshader` は UV1 以降を 0 にする（`Editor/Shaders/VirtualGeometryShaderSource.cs:233`）。木の揺れの値（UV2・UV3）と根元の位置は VG に入らない。
 - VG の変換は、モデルの取り込み時に Editor で行う（`VirtualGeometryModelPostprocessor`）。実行時に生成した木のメッシュを VG にする入口は無い。
 - VG の簡略化は meshoptimizer で、離れた小さな部品は「小さい順に丸ごと消す」（`VirtualGeometryBuilder.cs` 660 行付近）。小枝の板（切り抜きの絵）の形を見た簡略化は無いので、遠くで葉が板ごと抜ける。切り抜きと両面の描画が VG の pass で動く記述は無い。
 - VG の置き物は 1 個 = 1 つの Renderer の部品で、1,024 個で記録 8.3 ms（`VirtualGeometryTerrainMigration.md`）。数千本には重い。

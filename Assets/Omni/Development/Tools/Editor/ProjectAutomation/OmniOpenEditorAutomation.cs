@@ -1373,7 +1373,7 @@ public static class OmniOpenEditorAutomation
 
             if (command == "run-pcgwfc-tests")
             {
-                // 手続き生成の基盤 PcgWfc(PcgWfc.Tests)。Experimental/PcgWfc/Tests。
+                // 手続き生成の基盤 PcgWfc(PcgWfc.Tests)。Experimental/Development/Tests/PcgWfc。
                 StartTests(
                     id,
                     "pcgwfc-editmode",

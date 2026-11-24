@@ -145,10 +145,10 @@ namespace Omni.Editor.Manager.Tests
                     {
                         ("PC_High > High", "Assets/Settings/PC/PC_High_Renderer.asset"),
                         ("PC_High > DotsRadialForwardPlusRenderer",
-                            "Assets/Omni/Experimental/DotsRadial/Generated/Rendering/DotsRadialForwardPlusRenderer.asset"),
+                            "Assets/Omni/Experimental/Demos/Dots/Generated/Rendering/DotsRadialForwardPlusRenderer.asset"),
                     });
                 StringAssert.Contains("PC_High > DotsRadialForwardPlusRenderer", reason);
-                StringAssert.Contains("Assets/Omni/Experimental/DotsRadial", reason);
+                StringAssert.Contains("Assets/Omni/Experimental/Demos/Dots", reason);
                 StringAssert.DoesNotContain("PC_High_Renderer.asset", reason);
             }
         }

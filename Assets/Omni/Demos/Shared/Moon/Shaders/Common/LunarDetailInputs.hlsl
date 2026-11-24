@@ -15,7 +15,7 @@ float4 _PlanetNoise1A, _PlanetNoise1B, _PlanetNoise1C, _PlanetNoise1D;
 // x = 有効(0/1)、y = 頂点の法線が弱めた勾配も補う(0/1)、z = noise の球の半径(m)、w = 評価する octave の重みの下限。
 float4 _MoonDetailParams;
 
-#include "Assets/Omni/Experimental/VirtualGeometry/Shaders/PlanetGradientNoise.hlsl"
+#include "Assets/Omni/Experimental/Core/VirtualGeometry/Shaders/PlanetGradientNoise.hlsl"
 
 // 論理空間(world 軸)の方向を物体空間へ。惑星全体で共通の基底の逆(Cell ごとの回転は無い)。
 float3 LunarLogicalToObjectDirection(float3 directionWS)

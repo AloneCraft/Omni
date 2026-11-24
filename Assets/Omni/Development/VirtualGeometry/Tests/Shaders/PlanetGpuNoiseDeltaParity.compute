@@ -1,5 +1,5 @@
 #pragma kernel Evaluate
-#include "../../../../Experimental/VirtualGeometry/Runtime/World/Gpu/PlanetGpuNoiseDelta.hlsl"
+#include "../../../../Experimental/Core/VirtualGeometry/Runtime/World/Gpu/PlanetGpuNoiseDelta.hlsl"
 struct Query{uint4 xy;uint4 zSeed;float4 fraction;float4 delta;};
 StructuredBuffer<Query> _Queries;
 RWStructuredBuffer<float2> _Results;

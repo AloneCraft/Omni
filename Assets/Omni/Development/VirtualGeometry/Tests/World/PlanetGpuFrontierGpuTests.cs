@@ -39,7 +39,7 @@ namespace VirtualGeometry.World.Tests{
         }
         private static void Run(PlanetGpuFrontierNode[] input,PlanetGpuSplitHint[] hints,PlanetGpuResidencyTable table,uint[] ready,int budget,int capacity,int requestCapacity,uint epoch){
             if(!SystemInfo.supportsComputeShaders){Assert.Ignore("Compute unavailable; frontier GPU unverified.");}
-            var shader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Experimental/VirtualGeometry/Runtime/Resources/VirtualGeometryCompute/VirtualGeometryTerrainSelect.compute");Assert.That(shader,Is.Not.Null);
+            var shader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/Resources/VirtualGeometryCompute/VirtualGeometryTerrainSelect.compute");Assert.That(shader,Is.Not.Null);
             var expected=PlanetGpuFrontier.Expand(input,hints,table,epoch,ready,budget,capacity,requestCapacity,6);
             var buffers=new Dictionary<string,GraphicsBuffer>();
             try{

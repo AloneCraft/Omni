@@ -43,20 +43,21 @@ footer { padding-block: 1.5rem 3rem; border-top: 1px solid var(--line); }
 <h1>リリース手順と対応環境</h1>
 <p>Omni を使うときは、自分の Unity と URP の組を確認します。Omni を配るときは、新しい組で描画と復元を確かめ、合格するたびに対応環境を増やします。</p></div></header>
 <main>
-<nav aria-label="目次"><a href="#support">保証の読み方</a><a href="#procedure">新版を試す手順</a><a href="#files">配るもの</a><a href="#example">中間版を足す例</a><a href="#publish">GitHub で公開する</a></nav>
+<nav aria-label="目次"><a href="#support">保証の読み方</a><a href="#procedure">未検証の版を試す手順</a><a href="#files">配るもの</a><a href="#example">飛ばした版を後から足す例</a><a href="#older-baseline">最古の対応版より古い版を足す</a><a href="#omni-version">Omni の版番号を決める</a><a href="#publish">GitHub で公開する</a></nav>
 <section id="support"><h2>自分の環境が保証されているか</h2>
 <p>URP は Unity の描画を担当するパッケージです。Unity の完全な版はエディターの「About Unity」、URP の版は Package Manager の「Universal RP」で確認できます。使いたい Omni の <a href="https://github.com/AloneCraft/Omni/releases">GitHub Releases</a> を開き、そのリリースの保証表で両方が同じ行にあるかを確認してください。</p>
 <div class="note"><strong>保証は、配布した Omni の版ごとに決まります。</strong> 表の各行には「Omni 版・Unity 完全版・URP 版・確認した機能と制限」を載せます。一致する行が見つからない環境は未確認です。近い版での合格を当てはめません。</div>
 <p>たとえば <code>6000.6.8f1-URP17.6.0</code> は、Unity と URP を組にした保存名です。このガイドを作成した時点で、開発ツリーのこの組は同梱候補で、<a href="../Assets/Omni/Core/VersionedUrp~/Compatibility/6000.6.8f1-URP17.6.0.json">対応記録</a>の描画検証欄は空です。フォルダができた段階では保証表への掲載を保留します。</p></section>
-<section id="procedure"><h2>未検証の Unity を開いたら</h2>
+<section id="procedure"><h2>未検証の Unity を保証表に追加する</h2>
+<p><strong>以前に飛ばした Unity も、後から検証して追加できます。</strong> 検証する順番は自由です。たとえば 6.6.0 を公開した後で 6.3.0 を選び、その版で検証用プロジェクトを開きます。正式受入に合格したら、実際に使った URP との組を次に公開する Omni の保証表に一行追加します。</p>
 <ol class="steps">
 <li><strong>試す環境を記録する。</strong>検証用のプロジェクトをその Unity で開きます。開発者は対象にする版を選び、ツールで起動した Editor の完全版・revision（同じ版を識別する番号）と、実際に読み込んだ URP・描画の共通部品・Shader Graph の版と中身を記録します。</li>
 <li><strong>その組の変換器と URP シェーダーを用意する。</strong>変換器は、シェーダーを Omni の描画方式に合わせる道具です。候補生成ツールで、変換器と変換済みの標準 URP シェーダーを一組用意します。開発者は前の組との違いを確認し、必要なら新しい版用の処理を追加します。</li>
 <li><strong>実際に配る Core を固める。</strong>候補と対応記録を Core に入れ、署名付きパッケージを書き出します。SHA-256（ファイルの中身から計算する照合値）を記録し、以下の試験と公開に同じファイルを使います。</li>
-<li><strong>新しい組で受入テストをする。</strong>受入テストは「この状態で利用者に渡せるか」を確かめる試験です。新しい Unity には <code>UnityUpgrade</code> を使います。環境と変換器の選択、代表シェーダーの変換と復元、小さいシーンの描画、全対象サンプルとビルドしたゲームの順に確認します。候補がゼロ件・複数件のときに選択が止まり、利用者に理由が伝わることも確かめます。</li>
+<li><strong>追加したい組で受入テストをする。</strong>受入テストは「この状態で利用者に渡せるか」を確かめる試験です。<code>UnityUpgrade</code> は、最新版を試すときも、以前に飛ばした版を試すときも使います。環境と変換器の選択、代表シェーダーの変換と復元、小さいシーンの描画、全対象サンプルとビルドしたゲームの順に確認します。候補がゼロ件・複数件のときに選択が止まり、利用者に理由が伝わることも確かめます。</li>
 <li><strong>合格した組を一行追加する。</strong>開発者が結果、画像、エラー・警告、対象外の機能を確認します。正式受入が合格した組だけを、その配布版の保証表に追加します。失敗・途中停止・未実行なら候補のままです。修正によって配布ファイルの中身が変わった場合は、新しい候補として受入を行います。</li>
 </ol>
-<p>次の未検証版が来たら同じ手順を繰り返します。合格した環境ごとに、保証表の行、利用できる変換器、同梱 URP シェーダーの対応先が増えます。同じ中身は、複数の組で共有できます。Omni 自体の新版を既に確認した環境で試す場合は <code>OmniRelease</code> を使います。</p>
+<p>ほかの未検証版に対応するときも同じ手順を繰り返します。合格した環境ごとに、保証表の行、利用できる変換器、同梱 URP シェーダーの対応先が増えます。同じ中身は、複数の組で共有できます。Omni 自体の新版を既に確認した環境で試す場合は <code>OmniRelease</code> を使います。</p>
 <details><summary>開発者用の実行入口と記録</summary><p><code>Tools/Invoke-OmniAcceptance.ps1</code> の <code>-Profile</code> で試験を選びます。候補の SHA-256、環境設定、Run ID（試験一回分の識別名）を指定し、正式受入は全工程を対象にします。保証表の元になる記録には、各行の revision、依存ファイルの照合値、候補の SHA-256、Run ID と結果を残します。引数と合格条件は<a href="CoreAcceptance.md">配布 Core の受入手順</a>にあります。</p></details>
 </section>
 <section id="files"><h2>配るものと、開発用に残すもの</h2>
@@ -82,6 +83,22 @@ footer { padding-block: 1.5rem 3rem; border-top: 1px solid var(--line); }
 <p><strong>URP を追加するときも同じです。</strong> 同じ Unity で別の URP が合格した場合も、新しい組を一つ登録します。変換器とシェーダーの差分は別々に計算します。URP の表示版が同じでも中身が変わったら再検証し、既存の記録と名前が衝突する場合は別々に識別できるようにしてから登録します。</p>
 <div class="note"><strong>中間版を挟むときの合格条件</strong><br>既存の各組を展開し直し、変換器とシェーダーの照合値が組み替え前と一致することを確認します。.meta に記録された Unity の参照先も維持し、何も有効化していない新規プロジェクトでも必要なシェーダーが読み込めることを確かめます。公開済みのパッケージは保存し、この整理は次のリリースに入れます。</div>
 <p>候補生成、差分の読み込み・照合、受入の実行には既存ツールがあります。「中間版の挿入から、影響する全組の展開比較まで」を一度に行う操作は今後の自動化対象です。</p></section>
+<section id="older-baseline"><h2>最古の対応版より古い Unity を足す</h2>
+<p>たとえば、対応している最古の版が Unity 6.0.n で、利用者から「Unity 2022.3 でも使いたい」と要望があった場合です。利用者が使う Unity の完全版と URP を確認し、その環境で現在の Omni が動くように対応します。</p>
+<div class="note"><strong>最古の対応版より古い Unity を追加するときは、追加する組と、既に保証しているすべての Unity・URP の組で、同じ配布候補を使って正式な受入テストをやり直します。</strong></div>
+<ol class="steps">
+<li><strong>古い Unity で動くようにする。</strong>専用の検証プロジェクトを開き、Omni 本体と変換器をその環境に対応させます。使った URP を記録し、その組の変換済みシェーダーを用意します。</li>
+<li><strong>同梱するファイルの置き方を決める。</strong>共通のファイルが多ければ、2022.3 用を一式保存し、6.0.n 用はそこからの追加・変更・削除だけを記録できます。別々に一式を置く方法もあります。差分に組み替えた場合は、6.0.n とそれを親にする版を展開し直し、変換器、シェーダー、<code>.meta</code> が組み替え前と一致することを確かめます。</li>
+<li><strong>署名済み Core を固定して試験する。</strong>どの環境でも同じファイルを使ったことを SHA-256 で照合します。各組でコンパイル、描画、復元、ビルドしたゲームの動作まで確かめます。実行方法は<a href="CoreAcceptance.md">正式受入の手順</a>にあります。</li>
+<li><strong>合格した結果を次のリリースに載せる。</strong>すべての対象が合格したら、次に公開する Omni の保証表に 2022.3 と URP の組を追加し、既存の行も今回の受入結果に更新します。候補を修正して SHA-256 が変わった場合は、修正後の候補で全対象を受け直します。</li>
+</ol></section>
+<section id="omni-version"><h2>Omni の版番号を決める</h2>
+<p>対応する Unity・URP の組を増やすときは、今の利用者が Omni を更新した後も、これまでのプロジェクトをそのまま使えるかで判断します。</p>
+<table><thead><tr><th scope="col">版番号の上げ方</th><th scope="col">判断基準</th></tr></thead><tbody>
+<tr><th scope="row">マイナー</th><td>既存の保証環境、利用者のスクリプトから呼ぶ公開 API、保存済みのシーンやマテリアルとの互換性を保ったまま、対応する組を増やす場合です。変換器以外の Omni 本体や配布設定にも修正が必要な場合を含みます。</td></tr>
+<tr><th scope="row">メジャー</th><td>既存利用者との互換性を壊す場合です。たとえば、公開 API を変更して利用者のスクリプトに修正が必要になる、保存済みのシーンに移行作業が必要になる、保証していた Unity・URP の組を対象から外す場合です。</td></tr>
+</tbody></table>
+</section>
 <section id="publish"><h2>GitHub Releases で公開する</h2>
 <ol class="steps"><li><strong>合格した配布物を確定する。</strong>正式受入の結果と署名済み Core を照合し、リリース判定が <code>releasable</code>（公開可）になったことを確認します。</li>
 <li><strong>公開する版にタグを付ける。</strong>変更履歴に今回の版を記載します。合格品と同じ Core の元ファイルを持つコミットにタグを付け、GitHub 上の自動検査を確認します。</li>

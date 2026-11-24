@@ -13,7 +13,7 @@ namespace VirtualGeometry.World.Tests{
     public sealed class PlanetPackedGpuGenerationTests{
         private static ComputeShader Shader(){
             if(!SystemInfo.supportsComputeShaders||!SystemInfo.supportsAsyncGPUReadback){Assert.Ignore("GPU packed generation unavailable; native verification required.");}
-            var shader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Experimental/VirtualGeometry/Runtime/World/Gpu/PlanetGpuGeneration.compute");Assert.That(shader,Is.Not.Null);return shader;
+            var shader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/World/Gpu/PlanetGpuGeneration.compute");Assert.That(shader,Is.Not.Null);return shader;
         }
         private static int Member(int cluster,int member,int n){
             int across=n/8,side=n+1,grid=across*across;

@@ -1,7 +1,7 @@
 # Virtual Geometry（VG）と Virtual Object（VO）の使い方・引き継ぎ
 
 別のチャット（別の Claude Code セッション）が、VG と VO を **使う側として組み込む**、または **開発を続ける** ための入口です。
-作業ツリーは `G:\Unity\6.6\Omni`（ブランチ `0.1.0`。正本は `origin/0.1.0`）。コードの詳しい構成は `Assets/Omni/Experimental/VirtualGeometry/README.md`、試験と計測は `Assets/Omni/Development/VirtualGeometry/README.md`。
+作業ツリーは `G:\Unity\6.6\Omni`（ブランチ `0.1.0`。正本は `origin/0.1.0`）。コードの詳しい構成は `Assets/Omni/Experimental/Core/VirtualGeometry/README.md`、試験と計測は `Assets/Omni/Development/VirtualGeometry/README.md`。
 実験段階（Experimental）の機能で、API と動作環境は保証しません。
 
 地形のクラスタ移行は進行中です。`PlanetHeightTerrainSource.GridQuads` は8/16/64（既定64）、`PlanetLayerSource.IndexedTerrain` は共有index描画への明示的な切替（既定OFF）です。共有indexには `.vgshader` のImporter側の `IndexedTerrain` も必要で、アンカー共通の材質プロパティ契約を満たさないLayerは従来描画を使います。同じ頂点間隔には64→8で最大・接地LODを3段深くします。`CellHeights` の従来の固定67×67格子は64用です。8/16で使用する供給元は `IPlanetGridHeightSource` を実装し、正本のframeと指定の格子数に対応するhaloを返します。`StreamedCellHeightSource` はこの契約に対応しています。Moonは担当との調整まで切り替えません。コードの適用・コンパイルと一部のネイティブ描画は確認済みですが、画像・性能・WebGPUの受入は継続中です（[実装設計](Plans/0.1.0/VirtualGeometryIndexedTerrain.md)）。

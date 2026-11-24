@@ -44,6 +44,7 @@
 - 自己中心Radial（Scene Viewの主観、Game View）では、写像が視線方向を保つため、安全域内の画像はStandardと同一画面でなければならない（位置・遮蔽・照明・影・Lightmap）。安全域外はStandardで表示できないため、Radial描画だけで表示する。
 - Scene Viewの補助描画（安全域の面・辺）は、同じRepaintでシーン描画が実際に使ったcamera packet（写像中心、eye marker、曲線とM）と深度補間の規約だけから座標系を作る。設定元RadialCameraから曲線や視点を組み直さない。packetが得られない回は描かない。面のラスタのクリップは、隅を含むfarまで広げた専用の投影（`_BoundaryClipVP`）で行い、シーンのfarやfar/near比の契約に依存させない。深度（SV_Depth）だけはシーンと同じ確定投影（`_BoundaryVP`）で出す。通常編集は境界線だけを表示し、シーンを覆う塗りつぶし面はScene View単位の明示設定でのみ表示する。
 - Renderer収集外の描画経路も独自のcamera packet writerを追加せず、`RadialGlobalRenderSystem`のCamera別packetへ要件登録する。Omniの外のパッケージは公開入口`ExternalDrawPaths.Register`を使い、BRG用camera-relative instance dataは要求できない。Shader globalの必要性、Scene Viewへ実ジオメトリを提出する事実、BRG用camera-relative instance dataは別の要件として合成し、一方の存在から他方を推論しない。
+- Renderer 収集外の描画経路（`ExternalDrawPaths` に登録する独自の描画）も、Scene View ごとの表示の指示に従う。Omni は Renderer・Terrain・BRG を自分で隠せるが、外部経路の描画は止められない。そのため外部経路は、カメラごとの指示（比較表示で実物を隠す `ExternalDrawPaths.SuppressesComparisonTargets` など）を自分で読み、描かない（2026-11-23、Earth2 の地表が「変形後 None」でも出続けた）。Omni が新しい表示の指示を足すときは、外部経路が読める公開の入口も同時に用意し、配布物のリファレンス（`Assets/Omni/Core/Documentation/ShaderApi.md` の「外部描画経路」）へ書く。シェーダーが対数かどうかは問わない。
 - 有効化した安全域の面は、ベイク・Probe・照明の入力にはならない。視線が箱へ入る側の面も描き、外側から見たとき境界の物体に半透明の色を乗せる（面より奥にある物体には色が乗り、面より手前の物体には乗らない。安全域の内側の物体の表面にも色が乗る）。境界面のGPU診断は実行中だけ面を有効化し、完了時に元のScene View設定へ復元する。
 
 ## Picking と入力
@@ -72,6 +73,12 @@
 - Sceneの自動収集対象の `MeshRenderer.enabled` を実行時に変更する所有者は、`RadialSceneBatchRendererService.NotifyRendererVisibilityChanged` でresident可視性の更新を通知する。明示登録の対象は既存handleの `MarkDirty(Visibility)` を使う。通知だけのために登録・解除して所有権や自動収集の扱いを変えない。
 - キャッシュの正本、version stamp、lease、resident slot と generation、復元条件は [OmniRenderCacheCoherencyArchitecture](Plans/0.1.0/OmniRenderCacheCoherencyArchitecture.md) を正本とする。
 
+## 負荷の上限
+
+- 上限（予算・件数の打ち切り）は、守る負荷の種類（CPU の頂点処理、描画ごとの定数、GPU の塗り）ごとに持ち、その負荷を生む処理だけに掛ける。処理の置き場所が変わったら（CPU から GPU へ移すなど）、掛けている上限を同じ変更で見直す。別の負荷の上限に達したことを理由に、関係の無い表示まで止めない（2026-11-23、CPU 時代の頂点上限が GPU で描く対応点の線とワイヤーフレームにも掛かり、EarthToMoon で線が 1 本も出なかった）。
+- 上限は注記に書いた単位（物の数、頂点の数）で数え、効果の無いもの（画面で 1 画素に満たない線など）には消費させない。打ち切る順番は、その機能が見せたいものが残る順にする（近い順に配ると、変形の中心の近くの「長さ 0 の線」で使い切った）。
+- 打ち切った件数は利用者に見える形で報告し、受入の確認では、上限に当たる規模の Scene（頂点の多い物と遠い物を含む）で、機能の出力が実際に出ることを数で確かめる。
+
 ## 生成物
 
 - Shader、Material、VFX、Shader Graph の生成物は生成元、manifest、変換規約から再生成できる状態を維持する。対数シェーダーの不具合調査では、[Radial Shader Generator の手順](RadialGenerator.md#正本と生成物)に従って一時編集で仮説を検証し、恒久修正を変換器に反映する。
@@ -79,7 +86,7 @@
 - 生成元から再生成できるもの（Radial 変換の出力、録画・動画、package sample の取り込み、ログ、テスト結果、ビルド出力）は git で管理せず、`.gitignore` に入れる。
 - Radial 変換の出力（`Assets/Radial`）は追跡しないが、GUID 台帳（`ProjectSettings/Omni/Generated.manifest.json`）は追跡する。追跡中の `.mat`／`.unity` が生成物を GUID で参照してよいのは、その GUID が台帳に載っているときだけ（`GeneratedShaderReferenceTests`）。出力先は元の根を写す（Assets 由来は `Assets/Radial/User`・`Project`、Packages 由来は `Assets/Radial/Packages`。`RadialMaterialConverter.GetOmniOutputPath`）。
 - 例外として管理するのは次のものに限る。(1) 追跡中の Scene、Prefab、設定、配布物から GUID で参照されるもの（生成器は既存の `.meta` が無いと GUID を保てない）。(2) 実行時や Player ビルドに必須で、自動生成の工程が無いもの。(3) 再生成が重い、または環境に依存するもの（ライトのベイクなど）。
-- 現在の例外は `Assets/Omni/Core/Generated/StandardUrp`、`Assets/Omni/Core/Verification/Generated`、`Assets/Omni/Development/Verification/Generated`、`Assets/Omni/Experimental/DotsRadial/Generated`、EarthToMoon のカメラの Timeline ベイク（`Timeline/*PoseBake.asset`）である。自動生成と GUID 固定の工程ができたものから、追跡を外す。例外の生成物は、生成元の変更と同時に再生成してコミットする（値の形式だけを変換で済ませない。変換した値は生成器の出力と一致しない）。
+- 現在の例外は `Assets/Omni/Core/Generated/StandardUrp`、`Assets/Omni/Core/Verification/Generated`、`Assets/Omni/Development/Verification/Generated`、`Assets/Omni/Experimental/Demos/Dots/Generated`、EarthToMoon のカメラの Timeline ベイク（`Timeline/*PoseBake.asset`）である。自動生成と GUID 固定の工程ができたものから、追跡を外す。例外の生成物は、生成元の変更と同時に再生成してコミットする（値の形式だけを変換で済ませない。変換した値は生成器の出力と一致しない）。
 - EarthToMoon の乗り物のベイク（`Timeline/JourneyRides.asset`・`LunarGateRides.asset`、2026-10-09 から）は追跡せず、`.meta` も管理しない。GUID はコードの定数（`EarthToMoonRideBakeAssets`）が正本で、Editor が無いときに固定 GUID で作り直す（起動・ドメイン再読み込みの後、`EarthToMoonSceneBuilder.Build()` と `EarthToMoonPlayerBuilder` の前、Player ビルドの前処理）。同じ生成器から作るカメラのベイクと揃っていなければならない。
 - URP 更新で include、関数、Pass、resource フィールドの anchor が変わった場合は、部分変換を継続せず生成または build を失敗させる。対象 Unity／URP 版で sidecar、Camera MotionVectors resource、Shader compile、Forward／Forward+ の回帰を再確認してから対応版とする。
 
@@ -101,6 +108,7 @@
 - 観測の後始末（Editor の状態の復元）の失敗と、前提を評価できなかった終了は、観測の外の基盤の失敗なので、前提が崩れていても `Failed` にする（崩れた前提の理由は併記する）。前提の報告として読めないもの（理由の無い `Unavailable`、理由のある `Passed`）は成功側へ倒さない。
 - 撮影や表示の状態を読む前に、対象の View の描画が設定の後に進んでいることを前提にする。進まないまま読んだ画像や状態は `Unavailable`。BRG の経路で描画が進んだのに BRG の culling が進まなかったことと、BRG が有効にならないことは製品の失敗で、前提の崩れではない（`Failed`）。
 - 比較型の観測で、比較の参照（期待画像）の対象画素が 0 または背景だけなら `Unavailable`。実際の画像だけで対象が背景になった（描画されない）のは計測の結果なので `Failed`。対象が見えること自体を検査する観測では、画素 0 は `Failed`。
+- 観測の手段が、確かめたい層を写すことを先に確かめる。`capture-sceneview` は Scene View の重ね描き（比較表示、対応点の線、Wireframe）を写さないので、その有無を画像の差分で判定しない（差 0 でも「描かれていない」の証拠にならない）。写らない層は、描いた数・長さなどの数で確かめる（`comparison-status`、`verify-comparison-connection`）。機能を有効にするだけで、出力が出たことを確かめない試験は、その機能の受入に数えない。
 - テスト実行は独立した観測の集まりとして扱う。実行されたテストに不合格があれば、他に無効の理由があっても `Failed`（理由は併記する）。
 - `Unavailable` を自動再試行で `Passed` に変えない。同じ Run ID の中で再実行しない。
 - 独立した複数の観測の集計は、`Failed` が 1 件でもあれば `Failed`、無ければ `Unavailable` が 1 件でもあれば `Unavailable`、全件 `Passed` のときだけ `Passed`。0 件の集計は `Unavailable`。

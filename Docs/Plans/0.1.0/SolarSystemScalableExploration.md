@@ -95,7 +95,7 @@ SolarSystemの探索・Surface・HUD・撮影/ビルド入口、共通UIとScene
 
 ## 現在の実装境界
 
-探索対象ID・選択履歴・決定的な手続き地表の純C#型は `Assets/Omni/Experimental/Exploration/Core/` の `Omni.Exploration.Core` に置く。このassemblyはUnity EngineとSolarSystemへ依存せず、SolarSystem Runtimeから明示参照する。既存の32天体とSMB1を統合する `SolarExplorationCatalog` はSolarSystem Runtimeの `Exploration` に置き、既存enum・binary・物理カタログを正本として維持する。
+探索対象ID・選択履歴・決定的な手続き地表の純C#型は `Assets/Omni/Experimental/Core/Exploration/Core/` の `Omni.Exploration.Core` に置く。このassemblyはUnity EngineとSolarSystemへ依存せず、SolarSystem Runtimeから明示参照する。既存の32天体とSMB1を統合する `SolarExplorationCatalog` はSolarSystem Runtimeの `Exploration` に置き、既存enum・binary・物理カタログを正本として維持する。
 
 `ChunkedByteSource` は既存の `Omni.Streaming.Core` に置く。論理packの範囲取得を最大4MiBの独立チャンクへ変換し、同時取得を共有し、SHA256照合後だけ公開するpoll式の本体である。`SolarContentSource` がmanifestと物理URLを登録し、`SolarSurfaceStreaming.Create(definition, location)` が `solar-content=` 指定時だけchunk経路を接続する。従来のlocal/`solar-surfaces=`は維持する。独立chunk用のHTTP取得はRange無し完全GETで、HTTP200かつ復号後body長がmanifestのbytesと一致した場合だけchunk hash照合へ渡す。従来Range取得の200警告と範囲切出しは変更しない。Hostを先に破棄してからcontent sourceを解放する。2026-10-26の実Unity+HTTP200でMarsのheight/albedo計12 rootをcold memory-only hostとfactoryの両方で取得・decodeし、hash/破損拒否/通信中取消/Dispose寿命を確認した。factoryは既存diskcacheが参加し得るため、cold hostのtransferと別に記録する。Runtime/Scene ViewのUI、カタログ描画、全LODの地表、Player/WebGPU配信、接地・降下は別々に受け入れる。現在の実行結果は最新の作業台帳と検証記録で確認し、保存済みのCPU/HTTP結果を描画・地表配信の成功へ拡張しない。証跡は `TestResults/ChatConsolidation/20261026-163640/Execution02/SolarHttpProbe/http-mars-whole-02/combined-result.json`。
 

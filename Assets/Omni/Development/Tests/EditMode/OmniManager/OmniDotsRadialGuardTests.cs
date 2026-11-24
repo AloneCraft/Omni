@@ -20,7 +20,7 @@ namespace Omni.Editor.Manager.Tests
     public sealed class OmniDotsRadialGuardTests
     {
         private const string RadialCameraScene =
-            "Assets/Omni/Experimental/DotsRadial/Scenes/DotsRadialResearchBase.unity";
+            "Assets/Omni/Experimental/Demos/Dots/DotsRadialResearchBase.unity";
         // RadialCameraを含まないScene。01_BakedLitは有効なRadialCameraを持つので、「RadialCameraを含まない
         // BuildはSubSceneがあっても対象外」を確かめる側には使えない。
         private const string OtherScene =
@@ -203,7 +203,7 @@ namespace Omni.Editor.Manager.Tests
         {
             var owner = new FakeOwner();
             m_Disposables.Add(OmniDotsRadialGuard.RegisterMaterialOwner(owner));
-            string path = "Assets/Omni/Experimental/DotsRadial/Generated/Materials/03_Lit.mat";
+            string path = "Assets/Omni/Experimental/Demos/Dots/Generated/Materials/03_Lit.mat";
             owner.Material = AssetDatabase.LoadAssetAtPath<Material>(path);
             Assert.That(owner.Material, Is.Not.Null, path);
             Assert.That(OmniExternalMaterialSources.Enumerate().Contains(owner.Material), Is.False,

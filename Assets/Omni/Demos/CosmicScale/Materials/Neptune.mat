@@ -21,7 +21,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Neptune
-  m_Shader: {fileID: -6465566751694194690, guid: 1c4ee8a7698a01b449eb4845d26a31d1, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: cb6c2f26772b0004da673047b343ff1f, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

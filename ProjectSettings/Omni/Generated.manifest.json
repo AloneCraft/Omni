@@ -37,6 +37,27 @@
             "sourceName": ""
         },
         {
+            "path": "Assets/Radial/Bake/ComparisonScale.RadialBake.asset",
+            "guid": "5c278b2619153ca488e18411dc9e6dbd",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
+            "path": "Assets/Radial/Bake/CosmicHierarchy.RadialBake.asset",
+            "guid": "267c73ede073efc468be7f0f28b0dfb3",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
+            "path": "Assets/Radial/Bake/CosmicScale.RadialBake.asset",
+            "guid": "9458f20c08c7b4249952ec2132ab3cd2",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
             "path": "Assets/Radial/Bake/D05_LongTriangleBrg.RadialBake.asset",
             "guid": "47514c326155a234ba2373134fcf82a7",
             "sourceGuid": "",
@@ -60,6 +81,13 @@
         {
             "path": "Assets/Radial/Bake/Earth.RadialBake.asset",
             "guid": "1097d7e7dba57544aaf377ced3b54484",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
+            "path": "Assets/Radial/Bake/Earth2.RadialBake.asset",
+            "guid": "0478e5043364bac4787c8aa1ba1ac61c",
             "sourceGuid": "",
             "sourceLocalId": 0,
             "sourceName": ""
@@ -93,6 +121,20 @@
             "sourceName": ""
         },
         {
+            "path": "Assets/Radial/Bake/LogDepthVerification.RadialBake.asset",
+            "guid": "47bda6cda367d524eac8853ed7b48b9c",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
+            "path": "Assets/Radial/Bake/Moon.RadialBake.asset",
+            "guid": "4e5df83e01123434d85e22b2c300b150",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
             "path": "Assets/Radial/Bake/OasisScene.RadialBake.asset",
             "guid": "2c28d79ba1eb7014ba45e42ee79029a9",
             "sourceGuid": "",
@@ -109,6 +151,13 @@
         {
             "path": "Assets/Radial/Bake/TerrainVegetation.RadialBake.asset",
             "guid": "2a017292feb6b4e4fb92d7052aaba437",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
+            "path": "Assets/Radial/Bake/VoidDebris.RadialBake.asset",
+            "guid": "3fc7ec8b0c125de4dbd854b48cec02af",
             "sourceGuid": "",
             "sourceLocalId": 0,
             "sourceName": ""

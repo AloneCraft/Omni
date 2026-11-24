@@ -237,7 +237,7 @@ internal にするときは、それを使っている public なメンバーも
 
 ## 影響範囲
 
-- ライブラリ: `Assets/Omni/Experimental/VirtualGeometry/**`、`Assets/Omni/Experimental/VirtualGeometry/Streaming/Common/Unity/**`。
+- ライブラリ: `Assets/Omni/Experimental/Core/VirtualGeometry/**`、`Assets/Omni/Experimental/Core/VirtualGeometry/Streaming/Common/Unity/**`。
 - 利用者（asmdef の参照、namespace、名前）: Demos の Moon、EarthToMoon、CosmicScale。Development の Asteria、VirtualGeometry（Demo、Editor、Tests、StreamingTests）、StreamingInspector。テストの `Omni.Moon.Tests`、`Omni.Asteria.Tests`、`Omni.Demo.Tests`（`CosmicSceneLayoutTests:74-75` の型名の文字列）。
 - ゲートと道具: `OmniOpenEditorAutomation.cs:1210-1329`（アセンブリ名と namespace のフィルター、`:1316` のリフレクションの型名）、追跡外の `Tools/*.ps1`（`Build-PrecisionPlayer.ps1` など）。
 - 文書: `Docs/Architecture.md`、`Docs/Verification.md`、`Docs/VirtualGeometryUsage.md`、`Docs/Plans/0.1.0/StreamingRuntime.md`、`Docs/Plans/History/VirtualGeometryRemainingWork.md`、`Docs/Plans/0.1.0/AsteriaVirtualObject.md`、各 README、`Docs/CurrentWork.md`。
@@ -341,7 +341,7 @@ internal にするときは、それを使っている public なメンバーも
 
 ### Core への移動（2026-11-14。2026-11-17 に取り消し）
 
-利用者の判断（0.1 の前に Core へ入れる。API は変わることがあると書く）で、`Assets/Omni/Experimental/VirtualGeometry` を `Assets/Omni/Core/VirtualGeometry` へ、VG が頼る `Assets/Omni/Experimental/Streaming` を `Assets/Omni/Core/Streaming` へ移した（`.meta` ごと `git mv`。GUID は変わらない）。
+利用者の判断（0.1 の前に Core へ入れる。API は変わることがあると書く）で、`Assets/Omni/Experimental/Core/VirtualGeometry` を `Assets/Omni/Core/VirtualGeometry` へ、VG が頼る `Assets/Omni/Experimental/Streaming` を `Assets/Omni/Core/Streaming` へ移した（`.meta` ごと `git mv`。GUID は変わらない）。
 
 - 組み立ての単位の名前: `Omni.Experimental.VirtualGeometry.Runtime`／`.Editor`／`.Streaming` を `Omni.VirtualGeometry.Runtime`／`.Editor`／`.Streaming` にした（利用者の判断）。名前空間・型名は変えていない（段階 2 以降の名前の整理で行う）。
 - 配布: `Packaging/packages.json` の `core.roots` と `OmniDistributionPackageBuilder.s_ProductRoots` に `VirtualGeometry`・`Streaming` を足し、本体の依存に `com.unity.burst` と `com.unity.modules.unitywebrequest` を足した。デモの別パッケージ（`demoSample`）の補助の範囲からは外した。
@@ -353,6 +353,6 @@ internal にするときは、それを使っている public なメンバーも
 
 利用者の判断（本体は小さく保ち、0.1 は本体だけを正式に配る。配布と版は 1 つのまま）で、上の 2026-11-14 の移動を取り消した。
 
-- 場所: `Assets/Omni/Core/VirtualGeometry` → `Assets/Omni/Experimental/VirtualGeometry`、`Assets/Omni/Core/Streaming` → `Assets/Omni/Experimental/VirtualGeometry/Streaming/Common`（使うのが VG だけのため）、VO（`Runtime/VirtualObject`）→ `Assets/Omni/Experimental/VirtualObject/Runtime`。`.meta` ごと移したので GUID は変わらない。組み立ての単位の名前も変えていない。
-- VO と VG の依存を切った: VO は新しい組み立ての単位 `Omni.VirtualObject.Runtime`（参照は `Radial.Runtime` と VFX Graph だけ）。画面の大きさの式は VO の中に写しを持ち、VG の `VirtualGeometryScreenSize` と bit 単位で同じ値になることを試験（`VirtualObjectSelectorTests.ScreenSizeFormulasMatchVirtualGeometryBitForBit`）で守る。VG の地形の Cell を VO の段にする `VgCellRepresentation` は、両方を参照する橋渡し `Omni.VirtualGeometry.VirtualObjectBridge`（`Experimental/VirtualGeometry/VirtualObjectBridge`）へ移した。
+- 場所: `Assets/Omni/Core/VirtualGeometry` → `Assets/Omni/Experimental/Core/VirtualGeometry`、`Assets/Omni/Core/Streaming` → `Assets/Omni/Experimental/Core/VirtualGeometry/Streaming/Common`（使うのが VG だけのため）、VO（`Runtime/VirtualObject`）→ `Assets/Omni/Experimental/Core/VirtualObject/Runtime`。`.meta` ごと移したので GUID は変わらない。組み立ての単位の名前も変えていない。
+- VO と VG の依存を切った: VO は新しい組み立ての単位 `Omni.VirtualObject.Runtime`（参照は `Radial.Runtime` と VFX Graph だけ）。画面の大きさの式は VO の中に写しを持ち、VG の `VirtualGeometryScreenSize` と bit 単位で同じ値になることを試験（`VirtualObjectSelectorTests.ScreenSizeFormulasMatchVirtualGeometryBitForBit`）で守る。VG の地形の Cell を VO の段にする `VgCellRepresentation` は、両方を参照する橋渡し `Omni.VirtualGeometry.VirtualObjectBridge`（`Experimental/Core/VirtualGeometry/VirtualObjectBridge`）へ移した。
 - 層の参照の向きと組み合わせは [Architecture](../../Architecture.md) の「層と組み合わせ」を正本とする。

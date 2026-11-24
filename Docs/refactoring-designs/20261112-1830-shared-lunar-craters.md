@@ -51,7 +51,7 @@ EarthToMoon の降下中の月面に、真円の穴が等間隔に並んでい�
 - 明るさ: 新しいものの内側をわずかに明るく、縁から 2r まで明るい噴出物の輪（最大 +25%）。
 - 描く細かさ: 画面で 3〜8 画素から描く（今は 4〜12）。
 
-### 部品（VG、`Assets/Omni/Experimental/VirtualGeometry`）
+### 部品（VG、`Assets/Omni/Experimental/Core/VirtualGeometry`）
 
 - `Runtime/World/PlanetCraterField.cs`: クレーターの定義（置き方・形・高さ）。CPU の正本。
 - `Runtime/World/PlanetCraterHeightProvider.cs`: `IPlanetHeightProvider` の層。土台の高さにクレーターの凹みを足す。メッシュの間隔で表せる大きさだけ（今の `GeometryWeight` と同じ帯域制限）。陰影用の高さ（`SampleShadingHeightMeters`）にはクレーターを入れない（陰影は shader で 1 回だけ）。

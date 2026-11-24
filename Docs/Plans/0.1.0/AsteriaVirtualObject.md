@@ -2,7 +2,7 @@
 
 惑星の遠景から着陸まで、カメラが動いても惑星・月・リング・軌道エレベーター・恒星・ブラックホールが矛盾なく見え、地面では 30 cm の視点で地面の質感と遺跡まで見えるようにする層。容量を増やさないため、形も模様も seed と Logical の位置だけから決まる手続き生成で作る。
 
-VO は VG（`Assets/Omni/Experimental/VirtualGeometry`）の上位互換として設計する。Asteria に依存しない部品（選択器 `VirtualObjectSelector`、表現の契約 `IVirtualRepresentation`、切替役 `VirtualObjectController`）は VG のランタイムの `Omni.VirtualObject`（`Runtime/VirtualObject/`）にあり、Asteria の対象（船・リング・都市）がそれを使う。VG の地形（R1）は、表現の契約で包んで接続する設計で、まだ接続していない（既存の地形の回帰を避けるため。下の「VO 層」）。
+VO は VG（`Assets/Omni/Experimental/Core/VirtualGeometry`）の上位互換として設計する。Asteria に依存しない部品（選択器 `VirtualObjectSelector`、表現の契約 `IVirtualRepresentation`、切替役 `VirtualObjectController`）は VG のランタイムの `Omni.VirtualObject`（`Runtime/VirtualObject/`）にあり、Asteria の対象（船・リング・都市）がそれを使う。VG の地形（R1）は、表現の契約で包んで接続する設計で、まだ接続していない（既存の地形の回帰を避けるため。下の「VO 層」）。
 
 ## 定義
 
@@ -51,7 +51,7 @@ VO は、Logical 精度の位置と大きさを持ち、**画面上の大きさ�
 | VO3 | 近景の区画の範囲を画素基準へ（`AsteriaViewScale`: 視野角 70°・画面の高さ 1080 画素の基準の範囲に 0.5〜1.5 倍の倍率。峡谷の段と建物、レイヤードシティ、都市、地面の岩・遺跡）。リング・索・名所は距離で作る・片付ける R2 化をしない（下の「リング・索・名所を R2 化しない理由」） | 済 |
 | VO4 | 恒星・ブラックホールの R0（位置と遮蔽） | 見送り（恒星とブラックホールは空のシェーダーのまま。遮蔽は不透明な惑星・月の描画が自然に受け持つので、登録簿にする利点は視差と近づいたときの表現の切替が要るようになってから） |
 | VO5 | カメラ連携（自由カメラ、空中通路、通しの確認） | 済（自由カメラ `AsteriaFreeCamera`・`fly:`・`snap:` と通しの確認。空中通路は未。通しの確認: `descent:<緯度>:<経度>` が、高度 1e8 m から地面 1.7 m まで 13 枚を連続で撮る。北緯 10°・東経 20° で全 13 枚が合格し、天体の円盤 → 大気 → 地面の質感と岩が途切れなく続く。自由カメラ: 下の「自由カメラ」） |
-| VO6 | VG へ統合、Omni へ移植 | 一部済（2026-10-15。2026-10-18 に汎用の表現 5 種と `VirtualObjectBehaviour` を VG のランタイムへ追加）: `VirtualObjectSelector` とそのテスト 9 件を VG のランタイム（`Assets/Omni/Experimental/VirtualObject/Runtime/`）と VG のテスト（`Development/VirtualGeometry/Tests/VirtualObject/`）へ移した（このブランチ内。D: の作業ツリーには触れていない）。`PlanetCellSelector.ScreenError` は `VirtualObjectSelector.LinearScreenSize`（長さ × 射影の倍率 ÷ 距離）を呼ぶようにして、式を一つにした（`ProjectionScale` も同じ関数）。残り（一般化する部品の移動）は下の手順 |
+| VO6 | VG へ統合、Omni へ移植 | 一部済（2026-10-15。2026-10-18 に汎用の表現 5 種と `VirtualObjectBehaviour` を VG のランタイムへ追加）: `VirtualObjectSelector` とそのテスト 9 件を VG のランタイム（`Assets/Omni/Experimental/Core/VirtualObject/Runtime/`）と VG のテスト（`Development/VirtualGeometry/Tests/VirtualObject/`）へ移した（このブランチ内。D: の作業ツリーには触れていない）。`PlanetCellSelector.ScreenError` は `VirtualObjectSelector.LinearScreenSize`（長さ × 射影の倍率 ÷ 距離）を呼ぶようにして、式を一つにした（`ProjectionScale` も同じ関数）。残り（一般化する部品の移動）は下の手順 |
 
 各段階の後にユーザーが確認する。
 
@@ -82,7 +82,7 @@ VO は、Logical 精度の位置と大きさを持ち、**画面上の大きさ�
 
 ## VO 層（2026-10-16）
 
-対象 1 つが「どの表現を描くか」を決める共通の仕組み。場所は VG のランタイム（`Assets/Omni/Experimental/VirtualObject/Runtime/`、Asteria の型に依存しない）、テストは `Development/VirtualGeometry/Tests/VirtualObject/`。
+対象 1 つが「どの表現を描くか」を決める共通の仕組み。場所は VG のランタイム（`Assets/Omni/Experimental/Core/VirtualObject/Runtime/`、Asteria の型に依存しない）、テストは `Development/VirtualGeometry/Tests/VirtualObject/`。
 - **`IVirtualRepresentation`**: 表現 1 つ（段 1 つぶん）。`IsReady`（描ける状態。描いている間は true のまま）、`IsShown`、`Prepare()`（準備を進める。望まれているのに未準備の間、毎回呼ばれる。1 回の量は表現が絞る）、`Show()`（IsReady のときだけ）、`Hide()`、`TriangleCount`、`ByteCount`。
 - **`VirtualObjectController`**: 段の配列（`levels[i]` が段 i。null は「何も描かない段」で準備不要）と選択器から、描く表現を 1 つ選ぶ。`Tick(pixels)` を毎フレーム呼ぶ。
   - 上がるとき: 望まれた段までの未準備の表現の `Prepare` を呼び、準備できた中でいちばん高い段へ上がる（準備待ちの間は今の段を描き続ける）。下がるとき: 望まれた段より上で、準備できた中でいちばん低い段へ（未準備なら今の段のまま）。

@@ -4,7 +4,7 @@
 
 - 天体の地面の高さを答える部品が、2組ある。
   - PlanetSurface（`Assets/Omni/Demos/PlanetSurface`）の組。EarthToMoon と Asteria が使う。
-  - VG の地形（`Assets/Omni/Experimental/VirtualGeometry/Runtime/World`）の組。CosmicScale、Moon、SolarSystem が使う。
+  - VG の地形（`Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/World`）の組。CosmicScale、Moon、SolarSystem が使う。
 - PlanetSurface は、もともと球を分割して描く仕組み（`PlanetSurfaceLod`）を持っていた。
   - 2026-10-15 のコミット `1e07675ef` で描画は VG の地形へ移り、高さの計算とデータだけが残った。
 - その結果、同じ役目の部品が2組並び、デモによって使う組が違う状態になっている。
@@ -131,7 +131,7 @@
 
 ## 提案設計
 
-### 1. VG に足す部品（`Assets/Omni/Experimental/VirtualGeometry/Runtime/World`）
+### 1. VG に足す部品（`Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/World`）
 
 - **重ね書き層** `PlanetLayeredHeightProvider`
   - PlanetSurface の `LayeredSurfaceHeightSource` と `LocalSurfaceHeightOverride` を、`IPlanetHeightProvider` の上へ移したもの。
@@ -154,7 +154,7 @@
     - 当初の決め方（跳びが目の高さ 1.7 m より十分小さい）は、どの階層でも満たせなかった。
     - 着陸地点の ±9.5 km は SLDEM の層が上書きするので、そこでの跳びは階層によらず 0 になる。接地と岩を使うのはこの範囲だけ。
     - そのため、容量が小さいまま跳びがいちばん小さい階層 3 を選んだ（外す LOLA 全体の約 63 MB より十分小さい）。
-  - 実装：`ResidentCellHeights`（`Experimental/VirtualGeometry/Streaming`）と `PlanetFallbackHeightProvider`。
+  - 実装：`ResidentCellHeights`（`Experimental/Core/VirtualGeometry/Streaming`）と `PlanetFallbackHeightProvider`。
   - 細かいデータがまだ届いていない場所は、粗い層で答える。
   - 描画も同じ規則にする。VG は届いていない Cell の代わりに親を描くので、接地と描画は「今いちばん細かく届いている層」で一致する。
   - データが届いた瞬間に地面の高さが変わり、カメラや岩が跳ぶことがある（ユーザー確認済みの許容事項）。
@@ -266,7 +266,7 @@
   - `Demos/PlanetSurface`（解体）
   - `Demos/EarthToMoon`（Runtime・Editor・Player 作成）
   - `Development/Asteria`（Runtime・Editor・テスト）
-  - `Experimental/VirtualGeometry/Runtime/World`（部品を足す）
+  - `Experimental/Core/VirtualGeometry/Runtime/World`（部品を足す）
   - `Demos/CosmicScale`（データの場所、asmdef の参照、月の値の参照）
   - `Demos/Moon`（データの場所、作成処理のパス、月の値の参照）
   - `Demos/SolarSystem`（月の値の参照）

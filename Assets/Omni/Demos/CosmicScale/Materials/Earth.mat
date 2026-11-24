@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Earth
-  m_Shader: {fileID: -6465566751694194690, guid: 64d918513c8acb948b53b488b78e1330, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: 31d657e6bea5f2243b5d14e34194808a, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

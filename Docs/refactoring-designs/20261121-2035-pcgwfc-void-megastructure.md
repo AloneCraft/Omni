@@ -75,7 +75,7 @@
 - 面の向きや役で色を変えるのは、まだ行っていない。今の `ProceduralMeshBuffer` が頂点の色を持たないためである。
 
 ### 見本の Scene と撮影
-- Scene: `Assets/Omni/Experimental/PcgWfc/OmniBridge/Samples/VoidMegastructure.unity`。材料は同じ場所の `VoidMegastructure.mat`。
+- シーンは `Assets/Omni/Experimental/Demos/VoidMegastructure/VoidMegastructure.unity`。マテリアルは同じデモの `Materials/VoidMegastructure.mat`。
 - 自動操作: `Tools/Invoke-PcgWfcSample.ps1`。受け口は `Editor/VoidMegastructureAutomation.cs` で、使える命令は次のとおり。
   - `build`、`open`、`play`、`stop`、`status`
   - `shot:名前:x:y:z:yaw:pitch`

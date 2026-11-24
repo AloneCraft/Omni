@@ -32,7 +32,7 @@ namespace VirtualGeometry.World.Tests{
         [TestCase(64,false,0,3)] [TestCase(64,true,0,1)] [TestCase(64,true,20,3)]
         public void CullingWritesEveryVisibleCandidateOnceWithinItsRegion(int n,bool frustum,float padding,int visibleCells){
             if(!SystemInfo.supportsComputeShaders){Assert.Ignore("Compute unavailable; GPU culling not verified.");}
-            var shader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Experimental/VirtualGeometry/Runtime/Resources/VirtualGeometryCompute/VirtualGeometryTerrainCull.compute");
+            var shader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/Resources/VirtualGeometryCompute/VirtualGeometryTerrainCull.compute");
             Assert.That(shader,Is.Not.Null);
             var topology=new PlanetClusterTopology(n);int clusters=topology.ClusterCount,grid=topology.GridClusterCount;
             var selected=new uint[]{0,2,5};var records=new PlanetClusterRecord[3];

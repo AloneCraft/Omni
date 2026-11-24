@@ -1,5 +1,5 @@
 #pragma kernel Evaluate
-#include "../../../../Experimental/VirtualGeometry/Runtime/World/Gpu/PlanetGpuCubicHeight.hlsl"
+#include "../../../../Experimental/Core/VirtualGeometry/Runtime/World/Gpu/PlanetGpuCubicHeight.hlsl"
 StructuredBuffer<PlanetGpuCubicPatch> _Patches;
 StructuredBuffer<int4> _Queries;
 RWStructuredBuffer<float2> _Results;

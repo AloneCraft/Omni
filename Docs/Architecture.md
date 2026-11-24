@@ -13,9 +13,8 @@ Omni は、Logical 空間の精度を維持したまま、Unity の Transform、
 | フォルダ | 内容 | 配布 |
 | --- | --- | --- |
 | `Assets/Omni/Core/` | 製品本体: `Runtime`、`Converter`、`Editor`、`Verification`（Hub と機能別 Scene）、`Localization`、`Resources`、`Documentation`、`Radial/Diagnostics` | UPM `com.omni.rendering` |
-| `Assets/Omni/Demos/` | デモ: EarthToMoon、SolarSystem、CosmicScale（3 Scene）、Moon。共有の部品 Shared（天体の表面の値 `Omni.Demos.Bodies`、月の Prefab `Shared/Moon/Moon.prefab` とその部品・シェーダー・データ、地球の絵とデータ、星空、木星・海王星の画像）と Materials。月の地面は Moon・EarthToMoon・CosmicScale が同じ Prefab の写しを使い、デモごとの違いは差し込みの部品で足す | 別の unitypackage |
-| `Assets/Omni/Experimental/` | 試験段階の部品: VirtualGeometry（Streaming を含む）、VirtualObject、Nature（木と草）、Exploration、DotsRadial | 本体と同じ版で、選んで取り込む部分として配る（API と動作は保証しない）。DotsRadial はしない |
-| `Assets/Omni/Extensions/` | 試験段階を終えた追加機能（今は無い） | 0.2 以降、本体と同じ版で、選んで取り込む部分として配る |
+| `Assets/Omni/Demos/` | EarthToMoon、SolarSystem、CosmicScale、Moon などのデモと共有資産 | 配布方針は UPM または Package Manager の Samples。現行の書き出し形式は `.unitypackage` |
+| `Assets/Omni/Experimental/` | `Core/` は再利用可能な実験機能、`Demos/` は Dots、VoidDebris、VoidMegastructure、`Development/Tests/` は開発用試験 | 実験機能と利用例を公開する。開発用試験は内部用。製品化まで API や挙動は変わり得る |
 | `Assets/Omni/Development/` | 開発専用。利用者に見せない | しない |
 | `Assets/Radial/` | 利用プロジェクトごとに再生成する生成物（git 管理外） | しない |
 | `Assets/Scenes/`、`SharedAssets/`、`Tutorials/`、`Tree*` | URP 3D Sample 由来の取り込みテスト用（提供元の構造のまま） | しない |
@@ -46,29 +45,30 @@ Omni は、Logical 空間の精度を維持したまま、Unity の Transform、
 | Generator | `Assets/Omni/Core/Editor/Manager/` | ShaderLab/HLSL/ShaderGraph変換、sidecar、manifest、Material適用、検証。 |
 | Verification | `Assets/Omni/Core/Verification/` | 購入者向けHub、深度fixture、機能別Scene、Playerでの導入確認。外部から取り込んだ資産もデモの資産も含まない（デモの資産を使う検証Sceneは、配布物では本体だけで動く代わりのSceneに差し替える）。 |
 | Demos | `Assets/Omni/Demos/` | Earth to Moon、Solar System、Cosmic Scale（大きさの比較、入れ子の階層、宇宙イベント）のデモ。本体の UPM パッケージには入れず、別の unitypackage（`Assets/Samples/Omni/<version>/Demos` へ取り込む）で配る。 |
-| Distribution | `Assets/Omni/Development/Tools/Editor/ShaderManufacturing/OmniDistributionPackageBuilder.cs`、`Assets/Omni/Development/Distribution/PackageSamples/`、`Assets/Omni/Development/Distribution/PackageStandIns/` | `Assets/Omni/Core` から UPM の `.tgz`、`Assets/Omni/Demos`（`com.omni.rendering`）とデモの `.unitypackage` を書き出し、検査する。Samples タブの例と代わりの Scene の元は `Assets/Omni/Development` に置く。詳細は [Verification](Verification.md) の「配布物の書き出しと受入」。 |
+| Distribution | `Assets/Omni/Development/Tools/Editor/ShaderManufacturing/OmniDistributionPackageBuilder.cs`、`Assets/Omni/Development/Distribution/PackageSamples/`、`Assets/Omni/Development/Distribution/PackageStandIns/` | 現行の書き出し元は、UPM の `.tgz`（`com.omni.rendering`）が `Assets/Omni/Core`、デモの `.unitypackage` が `Assets/Omni/Demos`。Samples タブの例と代わりの Scene の元は `Assets/Omni/Development` に置く。詳細は「配布物の書き出しと受入」を参照する。 [Verification](Verification.md) |
 | Development | `Assets/Omni/Development/`、`Tools/` | 内部テスト、Shader製造、検証自動化。開発専用の比較 Scene は `Verification/Examples/`、診断・計測 Scene は `Verification/Fixtures/`、月と星空の共用資産は `Verification/Shared/`。Asset Store配布対象外。 |
-| VirtualGeometry | `Assets/Omni/Experimental/VirtualGeometry/` | 試験段階（2026-11-17 に Core から分けた）。実行時に cluster を生成して GPU で cull・描画する経路、惑星の Cell の地形と接地、ビルド済みメッシュ（`Omni.VirtualGeometry.*`）。全てのデモが使う。`Streaming/Common` の Streaming（`Omni.Streaming.*`。取得元・カタログ・保存先・展開器を差し替えられる、データのストリーミングの長期ランタイム。純 C# の中核 + `.otp` 形式 + Unity 接続。仕様は `Docs/Plans/0.1.0/StreamingRuntime.md`）は、使うのが VG の Cell の高さの供給（`Omni.VirtualGeometry.Streaming`）と Moon デモだけなので VG の中に置く。VG は本体の `Radial.Runtime` だけを参照する。 |
-| VirtualObject | `Assets/Omni/Experimental/VirtualObject/` | 試験段階。物を画面上の大きさで表現の段に切り替える（`Omni.VirtualObject.Runtime`）。VG を参照しない（画面の大きさの式は VG と同じ式の写しを持ち、同じ値になることを試験で守る）。VG の地形の Cell を VO の段にする橋渡しは `Experimental/VirtualGeometry/VirtualObjectBridge`（`Omni.VirtualGeometry.VirtualObjectBridge`。VG と VO の両方を参照する唯一のまとまり）。 |
-| Nature | `Assets/Omni/Experimental/Nature/` | 試験段階。木と草を値（ScriptableObject）から手続きで作る（`Omni.ProceduralTree.*`）。メニューは「Omni Experimental」。仕様は [ProceduralTreeDesign](Plans/0.1.0/ProceduralTreeDesign.md)。 |
-| Experimental（その他） | `Assets/Omni/Experimental/` | DotsRadial は配布しない。Exploration（`Omni.Exploration.Core`）は探索対象ID・カタログ・選択履歴と地表provider契約を持つ純C#の共通基盤で、SolarSystemから参照する。仕様は [SolarSystemScalableExploration](Plans/0.1.0/SolarSystemScalableExploration.md) を参照する。 |
+| VirtualGeometry | `Assets/Omni/Experimental/Core/VirtualGeometry/` | 試験段階（2026-11-17 に Core から分けた）。実行時に cluster を生成して GPU で cull・描画する経路、惑星の Cell の地形と接地、ビルド済みメッシュ（`Omni.VirtualGeometry.*`）。全てのデモが使う。`Streaming/Common` の Streaming（`Omni.Streaming.*`。取得元・カタログ・保存先・展開器を差し替えられる、データのストリーミングの長期ランタイム。純 C# の中核 + `.otp` 形式 + Unity 接続。仕様は `Docs/Plans/0.1.0/StreamingRuntime.md`）は、使うのが VG の Cell の高さの供給（`Omni.VirtualGeometry.Streaming`）と Moon デモだけなので VG の中に置く。VG は本体の `Radial.Runtime` だけを参照する。 |
+| VirtualObject | `Assets/Omni/Experimental/Core/VirtualObject/` | 試験段階。物を画面上の大きさで表現の段に切り替える（`Omni.VirtualObject.Runtime`）。VG を参照しない（画面の大きさの式は VG と同じ式の写しを持ち、同じ値になることを試験で守る）。VG の地形の Cell を VO の段にする橋渡しは `Experimental/Core/VirtualGeometry/VirtualObjectBridge`（`Omni.VirtualGeometry.VirtualObjectBridge`。VG と VO の両方を参照する唯一のまとまり）。 |
+| Nature | `Assets/Omni/Experimental/Core/Nature/` | 試験段階。木と草を値（ScriptableObject）から手続きで作る（`Omni.ProceduralTree.*`）。メニューは「Omni Experimental」。仕様は [ProceduralTreeDesign](Plans/0.1.0/ProceduralTreeDesign.md)。 |
+| Exploration | `Assets/Omni/Experimental/Core/Exploration/` | 探索対象 ID、カタログ、選択履歴、地表 provider の契約を持つ純 C# の共通基盤。SolarSystem が利用する。 [SolarSystemScalableExploration](Plans/0.1.0/SolarSystemScalableExploration.md) |
+| 実験デモ | `Assets/Omni/Experimental/Demos/` | `Dots` は DOTS での Radial 描画経路を比較する。`VoidMegastructure` は手続き生成と VirtualObject を組み合わせる。`VoidDebris` はそのコンポーネントとマテリアルを使い、切り出したブロックを DOTS で動かす。入口シーンは各デモ直下に置く。 |
 | External templates | `Assets/Scenes/` など各提供物の既定パス | 提供元の構造を変更せず導入する検証用プロジェクト。Asset Store配布対象外。 |
 | User Generated | `Assets/Radial/`、`ProjectSettings/Omni/Generated.manifest.json` | 利用プロジェクト固有の変換、Bake、BRG、Shader生成物とGUIDマニフェスト。 |
 
-## 層と組み合わせ（2026-11-17 の決定）
+## 層と配布方針
 
-配布も版も 1 つ（`com.omni.rendering`）にする。部品ごとに別の版を持つと、本体の変更が試験段階の部品を壊したときに組み合わせの管理が難しくなるため。試験と受入は全部まとめて行う。そのうえで、一部分だけを取り込んでも使えるように、層の参照の向きを決める。
+Core は全体を Package Manager から配布し、デモは UPM パッケージまたは Package Manager の Samples として提供する。Experimental を公開し、利用者がデモを導入して Radial の利用例を確認できるようにする。現行の書き出し手順は上の Distribution 欄を参照する。
 
 | 層 | 参照してよい相手 |
 | --- | --- |
 | Core | なし（Unity のパッケージだけ） |
-| Extensions の各部品 | Core。ほかの Extensions の部品は明記したものだけ |
-| Experimental の各部品 | Core、Extensions。ほかの Experimental の部品は明記したものだけ（VirtualGeometry と VirtualObject は互いを参照しない。両方を参照するのは橋渡しの `Omni.VirtualGeometry.VirtualObjectBridge` だけ） |
-| Demos の各デモ | Core、Extensions、Experimental、`Demos/Shared`。ほかのデモは参照しない |
+| Experimental/Core の各部品 | Core と、明示した Experimental/Core の部品。VirtualGeometry と VirtualObject を接続する部品は `Omni.VirtualGeometry.VirtualObjectBridge` |
+| Demos と Experimental/Demos の各デモ | Core、Experimental/Core、`Demos/Shared` |
 | Development | どれでも（配布しない） |
+| Experimental/Development | 実験機能と実験デモの開発用試験（配布しない） |
 
-- 使える組み合わせ: Core だけ／Core + Extensions／Core + Experimental／Core + Experimental + Demos／Core +（Experimental を使わない）一部の Demos。今のデモは全部 VG の地形を使うので、Core + Experimental + そのデモになる。
-- Experimental の部品は、バグが無くなったら Extensions へ移して正式に配る（0.2 以降）。
+- デモの導入時に、必要な実験機能も解決できるようにする。VirtualGeometry の地形を使うデモには、Core とその実験機能が必要になる。
+- 製品化した機能は `Experimental/` を除いた同じ相対パスへ統合する。 [Experimental の配置と製品化先](refactoring-designs/20261124-experimental-layout.md)
 
 ## データフロー
 

@@ -32,7 +32,7 @@ EarthToMoon の月への降下中、月面に四角い模様と、真円の生�
 
 ## 提案設計
 
-VG（`Assets/Omni/Experimental/VirtualGeometry`）
+VG（`Assets/Omni/Experimental/Core/VirtualGeometry`）
 
 - `Runtime/World/PlanetNoiseColorSource.cs`：`IPlanetCellPropertySource`。内側の値の後に、Cell ごとの色のゆらぎの格子（`_VGColorNoiseInfo`、`_VGColorNoiseA〜D`）を書く。`SolarSurfaceProperties` の色の部分を移したもの。Info は x = octave 数、y = 色画像の 1 画素（m）、z = ゆらぎの強さ、w = 球の半径（m）。
 - `Shaders/PlanetSurfaceColor.hlsl`：

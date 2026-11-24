@@ -222,7 +222,7 @@ namespace Omni.Editor.Tests
             // VG と Streaming は本体（UPM com.omni.rendering）に入らない。試験段階の部品として選んで取り込む。
             Assert.That(Directory.Exists(Path.GetFullPath("Assets/Omni/Core/VirtualGeometry")),Is.False);
             Assert.That(Directory.Exists(Path.GetFullPath("Assets/Omni/Core/Streaming")),Is.False);
-            Assert.That(Directory.Exists(Path.GetFullPath("Assets/Omni/Experimental/VirtualGeometry/Streaming/Common")),Is.True);
+            Assert.That(Directory.Exists(Path.GetFullPath("Assets/Omni/Experimental/Core/VirtualGeometry/Streaming/Common")),Is.True);
             string distribution=Path.GetFullPath("Assets/Omni/Development/Distribution");
             Assert.That(Directory.GetDirectories(distribution)
                 .Select(Path.GetFileName),Is.EquivalentTo(new[] { "PackageSamples", "UrpPackageSamples" }));
