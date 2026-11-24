@@ -25,9 +25,13 @@ namespace VirtualGeometry.Omni{
     // 付けないと、Play を止めた Edit Mode の Game View・Scene View で、VG の面が Omni の配置に乗らず、何も表示されない。
     [ExecuteAlways]
     [DisallowMultipleComponent]
-    public sealed class OmniPlanetPlacement:MonoBehaviour,IPlanetPlacement{
+    public sealed class OmniPlanetPlacement:MonoBehaviour,IPlanetPlacement,IPlanetComparisonPlacement{
         private readonly Plane[] planes=new Plane[6];
         private IDisposable externalDraw;
+        private IDisposable comparisonPoints;
+        // Scene View の比較表示: 変形後を隠して変形前だけを描く frame か、変形後に加えて変形前も描く frame か。
+        private bool standardOnly,drawStandard;
+        private global::Omni.Rendering.Radial.GpuFrame standardFrame;
         private ViewSnapshot snapshot;
         private LogicalRenderPose planetPose;
         private Matrix4x4 planetProxy;
@@ -49,23 +53,40 @@ namespace VirtualGeometry.Omni{
         private void OnEnable(){
             // Omni の Renderer が無い Scene View でも、Radial の camera packet と描画を有効にさせる。
             this.externalDraw=ExternalDrawPaths.Register(RequireSceneViewContent);
+            this.comparisonPoints=ExternalDrawPaths.RegisterComparisonPoints(this.ComparisonPoints);
         }
 
         private void OnDisable(){
             if(this.externalDraw!=null){
                 this.externalDraw.Dispose();this.externalDraw=null;
             }
+            this.comparisonPoints?.Dispose();this.comparisonPoints=null;
         }
 
         private static ExternalDrawRequirements RequireSceneViewContent(){
             return ExternalDrawRequirements.SceneViewContent;
         }
 
+        /// <summary>直前の TryBeginFrame の camera で、変形後に加えて変形前も描くか（Scene View の比較表示）。</summary>
+        public bool DrawsStandard=>this.drawStandard;
+        /// <summary>直前の TryBeginFrame の camera で、変形後を隠して変形前だけを描くか。</summary>
+        public bool DrawsStandardOnly=>this.standardOnly;
+
         public bool TryBeginFrame(in VirtualGeometryClusterView view,Transform planet,out PlanetPlacementFrame frame){
             frame=default;
+            this.standardOnly=false;this.drawStandard=false;
+            // Scene View の比較表示: 変形後を隠す指示なら描かない。変形前を Shading で描く指示なら、変形前も描く（変形後を隠すときは変形前だけ）。
+            // VG の地形は Omni の Renderer の外で描くので、Omni は描画を止めることも、変形前を代わりに描くこともできない（2026-11-23、Moon で客観の比較ができなかった）。
+            bool hideRadial=ExternalDrawPaths.SuppressesComparisonTargets(view.Camera);
+            bool standard=ExternalDrawPaths.DrawsStandardComparison(view.Camera);
+            if(hideRadial&&!standard){return this.Fail("Scene View の比較表示が、変形後を隠している（変形前も描かない設定）。");}
             if(!OmniRadialCull.TryGetSnapshot(view.Camera,out this.snapshot,out float near,out string failure)){
+                if(standard){ExternalDrawPaths.ReportStandardComparison(this,0,failure);}
                 return this.Fail(failure);
             }
+            this.standardOnly=hideRadial;
+            this.drawStandard=standard&&!hideRadial;
+            if(standard){this.standardFrame=ExternalDrawPaths.CreateStandardComparisonFrame(this.snapshot.GpuFrame);}
             // 前の frame の Describe の答えは使わない(カメラ・時刻で eye と warp 中心が変わる)
             this.beginStamp++;
             if(!LogicalRenderPose.TryResolve(planet,out this.planetPose)){
@@ -83,11 +104,14 @@ namespace VirtualGeometry.Omni{
             }
             this.LastCullState="cone="+this.snapshot.CanUseConeCulling+" usable="+this.snapshot.IsCullingDataUsable+" radial="+this.snapshot.IsRadialActive+" eyeAtWarpCenter="+this.snapshot.IsEyeAtWarpCenter+" near="+near.ToString("R",System.Globalization.CultureInfo.InvariantCulture)+" eyeLocal="+(eyeLocal.TryToFloat3(out Unity.Mathematics.float3 eyeFloat)?eyeFloat.x.ToString("0.###",System.Globalization.CultureInfo.InvariantCulture)+","+eyeFloat.y.ToString("0.###",System.Globalization.CultureInfo.InvariantCulture)+","+eyeFloat.z.ToString("0.###",System.Globalization.CultureInfo.InvariantCulture):"?");
             this.planetProxy=planet.localToWorldMatrix;
-            Matrix4x4 viewProjection=OmniRadialCull.BuildPlanes(in this.snapshot,near,this.planes);
+            // 変形前だけを描くときは写像しないので、目からの物理の視野で絞り込める（客観の変形後は視野が写像後と合わず全面を通す）。
+            Matrix4x4 viewProjection=this.standardOnly
+                ?BuildPhysicalPlanes(in this.snapshot,near,this.planes)
+                :OmniRadialCull.BuildPlanes(in this.snapshot,near,this.planes);
             float scale=Mathf.Max(this.basis.GetColumn(0).magnitude,Mathf.Max(this.basis.GetColumn(1).magnitude,this.basis.GetColumn(2).magnitude));
             var space=new VirtualGeometryCullSpace(Vector3.zero,this.planes,viewProjection,near,false);
             // cull 空間は eye が原点なので、カメラの cull 空間での位置は 0、惑星のローカルの向きは基底で写す。
-            IPlanetDisplayMapping display=this.TryCreateDisplayMapping(in view);
+            IPlanetDisplayMapping display=this.standardOnly?null:this.TryCreateDisplayMapping(in view);
             frame=new PlanetPlacementFrame(in eyeLocal,this.basis,Vector3.zero,scale,space,display);
             this.lastFailure=null;
             return true;
@@ -199,7 +223,7 @@ namespace VirtualGeometry.Omni{
             if(!found){
                 if(!this.TryCellOrigin(in cell.Origin,out LogicalPosition3 origin)||
                     !LogicalRenderPose.TryCreate(origin,this.planetPose.Basis,this.planetPose.PrecisionGuaranteed,out LogicalRenderPose pose)||
-                    !DrawTransform.TryCreate(this.snapshot.WarpCenter,in pose,out DrawTransform drawTransform)||
+                    !DrawTransform.TryCreate(this.standardOnly?this.snapshot.Eye:this.snapshot.WarpCenter,in pose,out DrawTransform drawTransform)||
                     !LogicalPosition3.TryDifference(origin,this.snapshot.Eye,out LogicalVector3 fromEye)||
                     !fromEye.TryToFloat3(out float3 relative)){
                     this.lastFailure="Cell の Logical 位置を求められない。";
@@ -212,10 +236,106 @@ namespace VirtualGeometry.Omni{
                     this.planetProxy*Matrix4x4.Translate(cell.ApproximateOrigin),Matrix4x4.Translate(relative)*this.basis);
             }
             RadialGlobalRenderSystem.WriteRadialTransformParameters(properties,in hit.Draw);
-            RadialGlobalRenderSystem.WriteGpuFrameParameters(properties,in this.snapshot.GpuFrame);
+            RadialGlobalRenderSystem.WriteGpuFrameParameters(properties,this.standardOnly?this.standardFrame:this.snapshot.GpuFrame);
             objectToWorld=hit.World;
             objectToCull=hit.Cull;
             return true;
+        }
+
+        /// <summary>
+        /// 変形前（写像しない、目からの物理の差 P − E）の Cell の draw の値。変形後と同じ Cell を、写像の中心を目に置いた姿勢と写像しない GPU の値で描く。
+        /// cull と照明の行列は変形後と同じ（どちらも物理の位置）。
+        /// </summary>
+        public bool DescribeStandard(in PlanetPlacementFrame frame,in PlanetCellFrame cell,out Matrix4x4 objectToWorld,out Matrix4x4 objectToCull,MaterialPropertyBlock properties){
+            objectToWorld=default;objectToCull=default;
+            if(!this.drawStandard||
+                !this.TryCellOrigin(in cell.Origin,out LogicalPosition3 origin)||
+                !LogicalRenderPose.TryCreate(origin,this.planetPose.Basis,this.planetPose.PrecisionGuaranteed,out LogicalRenderPose pose)||
+                !DrawTransform.TryCreate(this.snapshot.Eye,in pose,out DrawTransform drawTransform)||
+                !LogicalPosition3.TryDifference(origin,this.snapshot.Eye,out LogicalVector3 fromEye)||
+                !fromEye.TryToFloat3(out float3 relative)){
+                return false;
+            }
+            RadialGlobalRenderSystem.WriteRadialTransformParameters(properties,in drawTransform);
+            RadialGlobalRenderSystem.WriteGpuFrameParameters(properties,in this.standardFrame);
+            objectToWorld=this.planetProxy*Matrix4x4.Translate(cell.ApproximateOrigin);
+            objectToCull=Matrix4x4.Translate(relative)*this.basis;
+            return true;
+        }
+
+        // 目が原点・world の軸の物理の視野の面（far は無限遠）。OmniRadialCull.BuildPlanes の、視野が使える場合と同じ形。
+        private static Matrix4x4 BuildPhysicalPlanes(in ViewSnapshot snapshot,float near,Plane[] planes){
+            global::Omni.Rendering.Radial.Frustum frustum=snapshot.Frustum;
+            Quaternion rotation=Quaternion.LookRotation(frustum.Forward,frustum.Up);
+            Matrix4x4 worldToView=Matrix4x4.Scale(new Vector3(1.0f,1.0f,-1.0f))*Matrix4x4.Rotate(Quaternion.Inverse(rotation));
+            Matrix4x4 projection=Matrix4x4.Perspective(frustum.VerticalFieldOfViewDegrees,frustum.Aspect,near,near*1e6f);
+            Matrix4x4 viewProjection=projection*worldToView;
+            GeometryUtility.CalculateFrustumPlanes(viewProjection,planes);
+            planes[5]=new Plane(-frustum.Forward,UnboundedDistance);
+            return viewProjection;
+        }
+
+        // 対応点の線を引く点の、惑星全体の格子の間隔（度）と、写像の中心の真下から測る距離（m）。
+        private const int ComparisonGridDegrees=10;
+        private static readonly double[] ComparisonRingMeters={10,100,1e3,1e4,1e5,1e6};
+        private const int ComparisonRingBearings=8;
+
+        /// <summary>
+        /// Scene View の比較表示の対応点の線を引く点（<see cref="ExternalDrawPaths.RegisterComparisonPoints"/>）。VG の地形は Omni の Renderer の外で描くので、点を自分で渡す。
+        /// 点は惑星の球（<see cref="PlanetLayerSource.Radius"/>。地形の高さは含めない）の上: 10 度ごとの格子と、写像の中心の真下から 10 m〜1,000 km の輪（8 方向）。
+        /// 基準（anchor）は写像の中心の真下の球面に置く（近い点ほど細かく見えるので、そこの float の精度を保つ）。
+        /// </summary>
+        private bool ComparisonPoints(Camera camera,System.Collections.Generic.List<Vector3> points,out LogicalRenderPose anchor){
+            anchor=default;
+            if(!this.isActiveAndEnabled||!this.TryGetComponent(out PlanetLayerSource layer)||!(layer.Radius>0f)||
+                !LogicalRenderPose.TryResolve(this.transform,out LogicalRenderPose pose)||!pose.Basis.TryInverse(out LogicalMatrix3x3 inverse)||
+                !OmniRadialCull.TryToMatrix(in pose.Basis,out Matrix4x4 basisMatrix)){
+                return false;
+            }
+            // 惑星のローカルの長さは、基底の倍率を掛けると Logical の長さになる（点は anchor の局所＝同じ基底の軸で渡す）。
+            double radius=layer.Radius;
+            double3 center=double3.zero;
+            if(OmniRadialCull.TryGetSnapshot(camera,out ViewSnapshot view,out _,out _)&&
+                LogicalPosition3.TryDifference(view.WarpCenter,pose.Position,out LogicalVector3 fromPlanet)&&
+                LogicalMatrix3x3.TryMultiplyVector(in inverse,in fromPlanet,out LogicalVector3 local)&&
+                local.X.TryToDouble(out double cx)&&local.Y.TryToDouble(out double cy)&&local.Z.TryToDouble(out double cz)){
+                center=new double3(cx,cy,cz);
+            }
+            double centerLength=math.length(center);
+            double3 origin=centerLength>0.0?center/centerLength*radius:double3.zero;
+            if(!LogicalScalar.TryFromDouble(origin.x,out LogicalScalar ox)||!LogicalScalar.TryFromDouble(origin.y,out LogicalScalar oy)||!LogicalScalar.TryFromDouble(origin.z,out LogicalScalar oz)){return false;}
+            var originVector=new LogicalVector3(ox,oy,oz);
+            if(!LogicalMatrix3x3.TryMultiplyVector(in pose.Basis,in originVector,out LogicalVector3 offset)||
+                !LogicalPosition3.TryAdd(pose.Position,offset,out LogicalPosition3 anchorPosition)||
+                !LogicalRenderPose.TryCreate(anchorPosition,pose.Basis,pose.PrecisionGuaranteed,out anchor)){
+                return false;
+            }
+            for(int lat=-90+ComparisonGridDegrees;lat<90;lat+=ComparisonGridDegrees){
+                double phi=math.radians((double)lat);
+                for(int lon=0;lon<360;lon+=ComparisonGridDegrees){
+                    double lambda=math.radians((double)lon);
+                    var up=new double3(math.cos(phi)*math.cos(lambda),math.sin(phi),math.cos(phi)*math.sin(lambda));
+                    points.Add((Vector3)(float3)(up*radius-origin));
+                }
+            }
+            if(centerLength>0.0){
+                double3 up=center/centerLength;
+                double3 east=math.cross(new double3(0,1,0),up);
+                if(math.lengthsq(east)<1e-12){east=new double3(1,0,0);}
+                east=math.normalize(east);
+                double3 north=math.cross(up,east);
+                double scale=math.max(math.length(((float4)basisMatrix.GetColumn(0)).xyz),1e-30);
+                foreach(double meters in ComparisonRingMeters){
+                    // 輪の距離は Logical の長さ（m）なので、惑星のローカルの長さへ直してから角度にする。
+                    double angle=meters/scale/radius;
+                    for(int i=0;i<ComparisonRingBearings;i++){
+                        double bearing=2.0*math.PI*i/ComparisonRingBearings;
+                        double3 tangent=east*math.cos(bearing)+north*math.sin(bearing);
+                        points.Add((Vector3)(float3)((up*math.cos(angle)+tangent*math.sin(angle))*radius-origin));
+                    }
+                }
+            }
+            return points.Count>0;
         }
 
         /// <summary>

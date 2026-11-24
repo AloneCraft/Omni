@@ -60,6 +60,7 @@ namespace VirtualGeometry.World{
             public IVirtualGeometryDrawable Aggregate;
             // 直近に作った frame と視点(同じなら選択をやり直さない)。
             public int LastFrame=-1;
+            public float LastTime;
             // cutの公開はFlushRequestsより前。初回/休止復帰でもFinishを待たず退避から保護する。
             public int SelectionFrame=-1;
             public Vector3 LastPosition;
@@ -84,8 +85,13 @@ namespace VirtualGeometry.World{
             }
         }
 
+        private const float EditModeReuseSeconds=0.05f;
         /// <summary>同じ frame・同じ視点で選択済みなら、その Cell を output へ足して true。</summary>
         public bool TryReuse(CameraState state,in VirtualGeometryClusterView view,List<IVirtualGeometryDrawable> output){
+            // Edit Mode では Time.frameCount が進まない(Scene View だけで動かすと 1〜2 のまま)ので、同じ値でも同じ frame とは限らない。
+            // 進まない値を信じて再利用すると、最初の(区画がまだ無い)結果を返し続け、生成が終わっても Scene View に何も出ない(2026-11-24、Moon)。
+            // そのため Edit Mode では、前回の収集から短い時間(同じ描画の中の別の pass)に限って再利用する。
+            if(!Application.isPlaying&&Time.realtimeSinceStartup-state.LastTime>EditModeReuseSeconds){return false;}
             if(state.LastFrame!=Time.frameCount||state.LastPosition!=view.CameraPosition||state.LastViewProjection!=view.ViewProjection){return false;}
             if(state.Aggregate!=null){
                 if(!state.Aggregate.IsAlive){return false;}
@@ -107,7 +113,7 @@ namespace VirtualGeometry.World{
             state.Aggregate=aggregate;
             for(int i=used;i<state.Alive;i++){state.Cells[i].Active=false;}
             state.Alive=used;
-            state.LastFrame=Time.frameCount;state.LastPosition=view.CameraPosition;state.LastViewProjection=view.ViewProjection;
+            state.LastFrame=Time.frameCount;state.LastTime=Time.realtimeSinceStartup;state.LastPosition=view.CameraPosition;state.LastViewProjection=view.ViewProjection;
         }
 
         /// <summary>破棄された camera の状態を捨てる。</summary>

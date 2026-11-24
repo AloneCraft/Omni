@@ -5528,3 +5528,15 @@ msgstr "選んだプロファイルか環境が変わりました。候補を確
 
 msgid "URP profile activation requested."
 msgstr "URPプロファイルの有効化を開始しました。"
+
+msgid "Fit Both Sides"
+msgstr "両方を収める"
+
+msgid "Moves the Scene View's eye once, keeping its orientation, to a place where both the pre-transform and the post-transform objects are in view. The eye goes straight back from the reference camera, because the post-transform objects shrink toward it as the eye moves away. The selected objects are framed if any, otherwise the nearest ones."
+msgstr "向きを保ったまま、変形前と変形後の両方が画面に入る位置へ、Scene Viewの目を1回だけ動かします。目は設定元カメラの真後ろへ下がります(変形後の物は、目が離れるほど設定元カメラのそばへ縮むためです)。選択中の物があればそれを、無ければ近い物を収めます。"
+
+msgid "Camera \"{0}\" is inside \"{1}\". All of its faces point away from the camera, so nothing is drawn in the Game View or the Scene View. Move the camera outside the object."
+msgstr "カメラ「{0}」が「{1}」の内側にあります。面がすべてカメラから見て裏向きになるので、Game View にも Scene View にも写りません。カメラを物の外へ動かしてください。"
+
+msgid "Select Camera"
+msgstr "カメラを選ぶ"

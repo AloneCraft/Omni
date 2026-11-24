@@ -51,6 +51,7 @@ namespace Omni.Editor.Overlay
         internal const string SyncToggleName = "omni-sync";
         internal const string SyncRotationButtonName = "omni-sync-rotation";
         internal const string SyncRowName = "omni-sync-row";
+        internal const string FitBothSidesButtonName = "omni-fit-both-sides";
         internal const string StandardDisplayModeFieldName = "omni-standard-display-mode";
         internal const string RadialDisplayModeFieldName = "omni-radial-display-mode";
         internal const string ConnectionWireToggleName = "omni-connection-wire";
@@ -1681,6 +1682,18 @@ namespace Omni.Editor.Overlay
                     "The display mode for the post-transform appearance (with the warp actually applied).\n" +
                     "None=hidden, Wireframe=wireframe, Shading=shaded proxy mesh.")
             };
+            var fitBothSidesButton = new Button(() => controller.RequestFitBothSides())
+            {
+                name = FitBothSidesButtonName,
+                text = OmniL10n.Tr("Fit Both Sides"),
+                tooltip = OmniL10n.Tr(
+                    "Moves the Scene View's eye once, keeping its orientation, to a place where both the " +
+                    "pre-transform and the post-transform objects are in view. The eye goes straight back " +
+                    "from the reference camera, because the post-transform objects shrink toward it as " +
+                    "the eye moves away. The selected objects are framed if any, otherwise the nearest ones."),
+            };
+            fitBothSidesButton.style.marginLeft = 4.0f;
+            fitBothSidesButton.style.alignSelf = Align.FlexStart;
             var connectionWireToggle = new Toggle(OmniL10n.Tr("Connect Corresponding Points"))
             {
                 name = ConnectionWireToggleName,
@@ -1782,6 +1795,8 @@ namespace Omni.Editor.Overlay
                 SetControlVisible(radialDisplayModeField,
                     cameraAvailable && !state.ExploreFromSceneView);
                 SetControlVisible(connectionWireToggle,
+                    cameraAvailable && !state.ExploreFromSceneView);
+                SetControlVisible(fitBothSidesButton,
                     cameraAvailable && !state.ExploreFromSceneView);
 
                 // 基準カメラを使う設定なのに、有効な RadialCamera を持つカメラが
@@ -1918,6 +1933,7 @@ namespace Omni.Editor.Overlay
             radialDetails.Add(standardDisplayModeField);
             radialDetails.Add(radialDisplayModeField);
             radialDetails.Add(connectionWireToggle);
+            radialDetails.Add(fitBothSidesButton);
             radialDetails.Add(comparisonUnavailableLabel);
             root.Add(radialDetails);
 

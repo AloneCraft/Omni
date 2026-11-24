@@ -25,6 +25,7 @@ namespace Omni.Editor.State
         private bool m_PendingViewSync;
         private bool m_FollowSourceCamera;
         private bool m_PendingRotationSync;
+        private bool m_PendingFitBothSides;
         private const string ShowSafetyBoundaryFacesSessionSuffix = "ShowSafetyBoundaryFaces";
         private bool m_ShowSafetyBoundaryFaces;
 
@@ -116,6 +117,16 @@ namespace Omni.Editor.State
         {
             get => m_PendingRotationSync;
             set => m_PendingRotationSync = value;
+        }
+
+        /// <summary>
+        /// 次のScene View描画時に、向きを保ったまま、変形前と変形後の両方が画面に入る位置へ目を動かす
+        /// 一回限りのフラグです。「両方を収める」ボタンで立ちます。UIの変更通知とは無関係な内部シグナルです。
+        /// </summary>
+        internal bool PendingFitBothSides
+        {
+            get => m_PendingFitBothSides;
+            set => m_PendingFitBothSides = value;
         }
 
         /// <summary>

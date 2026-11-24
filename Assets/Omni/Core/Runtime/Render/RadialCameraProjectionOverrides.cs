@@ -130,12 +130,20 @@ namespace Omni
         /// near/farプロパティと投影行列を同じ一時状態へ揃えます。Unityのネイティブカリングが
         /// プロパティから復元する錐台と、URPが使う投影行列の範囲をGame/Scene Viewで一致させます。
         /// </summary>
+        /// <summary>診断用: Scene View のカメラの描画の間に、最後に設定した near/far(comparison-status の sceneViewRenderClip)。</summary>
+        internal static string LastSceneViewClip="none";
+
         internal static void ApplySynchronized(
             Camera camera,float near,float far,Matrix4x4 projection)
         {
             if (camera==null)
             {
                 return;
+            }
+
+            if (camera.cameraType==CameraType.SceneView)
+            {
+                LastSceneViewClip=near.ToString("G4",System.Globalization.CultureInfo.InvariantCulture)+"/"+far.ToString("G4",System.Globalization.CultureInfo.InvariantCulture);
             }
 
             if (!s_ProjectionStates.TryGetValue(

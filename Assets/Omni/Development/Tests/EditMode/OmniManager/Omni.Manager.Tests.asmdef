@@ -25,7 +25,8 @@
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.VisualEffectGraph.Runtime",
         "Unity.Cinemachine",
-        "Omni.SkinnedTestHarness"
+        "Omni.SkinnedTestHarness",
+        "Omni.Development.WindowCapture"
     ],
     "includePlatforms": [
         "Editor"

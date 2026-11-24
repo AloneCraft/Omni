@@ -530,6 +530,21 @@ public static class OmniOpenEditorAutomation
                 BeginProfilerCapture(id, command, cpuOnly: true);
                 return;
             }
+            // 窓の撮影(利用者が見ているとおり。比較表示の重ね描きも写る)。部品は Omni.Development.WindowCapture.OmniWindowCapture。
+            const string captureGameViewWindowPrefix = "capture-gameview-window:";
+            if (command.StartsWith(captureGameViewWindowPrefix, StringComparison.Ordinal))
+            {
+                WriteResponse(id, true, Omni.Development.WindowCapture.OmniWindowCapture.SaveGameView(
+                    Path.GetFullPath(command.Substring(captureGameViewWindowPrefix.Length).Trim())));
+                return;
+            }
+            const string captureSceneViewWindowPrefix = "capture-sceneview-window:";
+            if (command.StartsWith(captureSceneViewWindowPrefix, StringComparison.Ordinal))
+            {
+                WriteResponse(id, true, Omni.Development.WindowCapture.OmniWindowCapture.SaveSceneView(
+                    Path.GetFullPath(command.Substring(captureSceneViewWindowPrefix.Length).Trim())));
+                return;
+            }
             if (command == CaptureSceneViewCommandName ||
                 command.StartsWith(CaptureSceneViewCommandPrefix, StringComparison.Ordinal))
             {
@@ -592,6 +607,8 @@ public static class OmniOpenEditorAutomation
                         "Omni.Logical.LinearReferenceMeshRendererBrgTargetsTests",
                         "Omni.Editor.Manager.Tests.OmniComparisonTargetCatalogTests",
                         "Omni.Editor.Manager.Tests.RadialSharedUnityTransformFastPathTests",
+                        "Omni.Editor.Manager.Tests.OmniWindowCaptureTests",
+                        "Omni.Editor.Manager.Tests.OmniCameraInsideDetectorTests",
                     });
                 return;
             }
@@ -610,6 +627,48 @@ public static class OmniOpenEditorAutomation
             {
                 Omni.Editor.Diagnostics.OmniComparisonDisplayProbe.BeginConnectionVerification(
                     (success, message) => WriteResponse(id, success, message));
+                return;
+            }
+            if (command == "verify-comparison-matrix")
+            {
+                Omni.Editor.Diagnostics.OmniComparisonDisplayProbe.BeginMatrixVerification(
+                    (success, message) => WriteResponse(id, success, message));
+                return;
+            }
+            if (command == "planet-pump")
+            {
+                // Edit Mode の Player Loop を 1 回進めて Scene View を描き直す（GPU 生成の readback などが frame を要するかの切り分け用）。
+                UnityEditor.EditorApplication.QueuePlayerLoopUpdate();
+                UnityEditor.SceneView.RepaintAll();
+                WriteResponse(id, true, "planet-pump: queued frame=" + Time.frameCount);
+                return;
+            }
+            if (command == "planet-status")
+            {
+                // 惑星の地表（PlanetLayerSource）の状態を、型の公開値から読むだけの診断（アセンブリの参照を増やさない）。収集の進み具合も出す。
+                var report = new System.Text.StringBuilder("planet-status: frame=" + Time.frameCount + " realtime=" + Time.realtimeSinceStartup.ToString("F1") + " focused=" + UnityEditorInternal.InternalEditorUtility.isApplicationActive + ";");
+                foreach (MonoBehaviour behaviour in UnityEngine.Object.FindObjectsByType<MonoBehaviour>())
+                {
+                    for (System.Type type = behaviour != null ? behaviour.GetType() : null; type != null; type = type.BaseType)
+                    {
+                        if (type.Name != "PlanetLayerSource")
+                        {
+                            continue;
+                        }
+
+                        report.Append(" [").Append(behaviour.name).Append(" enabled=").Append(behaviour.isActiveAndEnabled);
+                        foreach (string member in new[] { "LastNotReadyCells", "LastDrawnCells", "StarvedRequests", "DrawError", "LastCollectStage", "LastCollectedStage" })
+                        {
+                            System.Reflection.PropertyInfo property = type.GetProperty(member);
+                            report.Append(' ').Append(member).Append('=').Append(property?.GetValue(behaviour) ?? "null");
+                        }
+
+                        report.Append(']');
+                        break;
+                    }
+                }
+
+                WriteResponse(id, true, report.ToString());
                 return;
             }
             if (command == "comparison-status")
@@ -633,6 +692,21 @@ public static class OmniOpenEditorAutomation
             {
                 Omni.Editor.Diagnostics.OmniOverlayBrgRegression.Begin(
                     (success, message) => WriteResponse(id, success, message));
+                return;
+            }
+
+            if (command == "verify-demo-cameras-outside")
+            {
+                // 案 3: 全デモの保存済みの Scene を 1 つずつ開き、有効なカメラが物の内側にないかを確かめる(内側だと何も写らない)。
+                string report = VerifyDemoCamerasOutside(out bool passed);
+                WriteResponse(id, passed, report);
+                return;
+            }
+
+            if (command == "build-comparison-scale-scene")
+            {
+                // 比較表示の大きさの切り分け用の小さな Scene を作って開く(ComparisonScaleSceneBuilder)。
+                WriteResponse(id, true, Omni.Editor.ComparisonScaleSceneBuilder.Build());
                 return;
             }
 
@@ -10344,6 +10418,71 @@ public static class OmniOpenEditorAutomation
 
         return fullPath;
     }
+    /// <summary>
+    /// 全デモ(<c>Assets/Omni/Demos/&lt;デモ&gt;/*.unity</c>)の保存済みの Scene を 1 つずつ開き、有効な Game 用カメラが
+    /// 中身の詰まった物の内側にないかを確かめます(<see cref="Omni.Editor.Manager.OmniCameraInsideDetector"/>)。
+    /// 2026-11-24、Moon の保存されたカメラが月の中心にあり、Game View にも Scene View にも何も写らなかった。
+    /// Scene の作り直しや保存で同じことが起きたら、ここで止めます。開いていた Scene の組は最後に戻します。
+    /// 保存していない変更がある Scene が開いていれば、何もしません。
+    /// </summary>
+    private static string VerifyDemoCamerasOutside(out bool passed)
+    {
+        passed = false;
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            return "verify-demo-cameras-outside: outcome=Unavailable reason=play-mode";
+        }
+
+        for (int i = 0; i < SceneManager.sceneCount; i++)
+        {
+            if (SceneManager.GetSceneAt(i).isDirty)
+            {
+                return "verify-demo-cameras-outside: outcome=Unavailable reason=dirty-scene:" + SceneManager.GetSceneAt(i).path;
+            }
+        }
+
+        var scenes = new List<string>();
+        foreach (string demo in Directory.GetDirectories("Assets/Omni/Demos"))
+        {
+            foreach (string scene in Directory.GetFiles(demo, "*.unity", SearchOption.TopDirectoryOnly))
+            {
+                scenes.Add(scene.Replace('\\', '/'));
+            }
+        }
+
+        scenes.Sort(StringComparer.Ordinal);
+        var report = new System.Text.StringBuilder();
+        int failed = 0;
+        SceneSetup[] saved = EditorSceneManager.GetSceneManagerSetup();
+        try
+        {
+            foreach (string scene in scenes)
+            {
+                EditorSceneManager.OpenScene(scene, OpenSceneMode.Single);
+                if (Omni.Editor.Manager.OmniCameraInsideDetector.TryFind(out Omni.Editor.Manager.OmniCameraInsideDetector.Finding finding))
+                {
+                    failed++;
+                    report.Append(" [").Append(scene).Append(": FAILED camera=").Append(finding.Camera.name)
+                        .Append(" inside=").Append(finding.Enclosing.name).Append(' ').Append(finding.Detail).Append(']');
+                }
+                else
+                {
+                    report.Append(" [").Append(scene).Append(": OK]");
+                }
+            }
+        }
+        finally
+        {
+            if (saved.Length > 0)
+            {
+                EditorSceneManager.RestoreSceneManagerSetup(saved);
+            }
+        }
+
+        passed = failed == 0 && scenes.Count > 0;
+        return "verify-demo-cameras-outside: outcome=" + (passed ? "Passed" : "Failed") + " scenes=" + scenes.Count + " failed=" + failed + report;
+    }
+
     private static void BeginSceneViewCapture(string requestId, string command)
     {
         string outputPath = GetSceneViewCaptureOutputPath(command);

@@ -580,5 +580,27 @@ namespace Omni.Moon.Tests{
                 StringAssert.DoesNotContain("UnityEngine.UIElements.UIDocument",text,scene);
             }
         }
+
+        // Edit Mode のカメラは、経路の始めの姿勢(月の外)に置く。月の中心(原点)に残ると、月を内側から見て Game View も Scene View も星しか写らない(2026-11-24)。
+        [Test]
+        public void TheEditModeCameraIsPlacedAtTheRouteStartOutsideTheMoon(){
+            var asset=AssetDatabase.LoadAssetAtPath<TimelineAsset>(Omni.Moon.Editor.MoonSceneBuilder.TimelinePath);
+            Assert.That(MoonOrbitTour.TryRouteFromTimeline(asset,out MoonWaypoint[] route,out string error),Is.True,error);
+            var go=new GameObject("Moon edit camera test"){hideFlags=HideFlags.HideAndDontSave};
+            try{
+                Omni.Logical.Transform logical=Omni.Logical.Transform.AddTo(go);
+                var tour=go.AddComponent<MoonOrbitTour>();tour.TourTimeline=asset;
+                Assert.That(tour.PlaceAtRouteStartForEditing(),Is.True);
+                Omni.Logical.Vector3 p=logical.LocalPosition;
+                Assert.That(p.X.TryToDouble(out double x),Is.True);Assert.That(p.Y.TryToDouble(out double y),Is.True);Assert.That(p.Z.TryToDouble(out double z),Is.True);
+                double distance=Math.Sqrt(x*x+y*y+z*z);
+                Assert.That(distance,Is.GreaterThan(MoonDefinition.RadiusMeters),"the camera is outside the Moon");
+                if(route[0].AltitudeMeters>=MoonOrbitTour.GroundSamplingAltitudeMeters){
+                    Assert.That(distance,Is.EqualTo(MoonDefinition.RadiusMeters+route[0].AltitudeMeters).Within(1.0),"the first waypoint's altitude above the mean radius");
+                }
+            }finally{
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
     }
 }

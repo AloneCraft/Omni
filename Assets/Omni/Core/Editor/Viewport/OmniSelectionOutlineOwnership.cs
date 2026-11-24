@@ -156,6 +156,48 @@ namespace Omni.Editor.Viewport
             return hasDrawableMesh;
         }
 
+        /// <summary>診断用: 今の経路と、自前輪郭にできない最初の Renderer とその理由(comparison-status の outline)。</summary>
+        internal static string DescribeForDiagnostics()
+        {
+            string reason = "-";
+            foreach (Object selected in Selection.objects)
+            {
+                GameObject gameObject = selected as GameObject ?? (selected as Component)?.gameObject;
+                if (gameObject == null)
+                {
+                    reason = selected != null ? "non-gameobject:" + selected.GetType().Name : "-";
+                    break;
+                }
+
+                gameObject.GetComponentsInChildren(false, RendererScratch);
+                foreach (Renderer renderer in RendererScratch)
+                {
+                    if (renderer == null || !renderer.enabled)
+                    {
+                        continue;
+                    }
+
+                    MeshFilter filter = null;
+                    string why = renderer is not MeshRenderer ? "not-mesh-renderer:" + renderer.GetType().Name
+                        : !renderer.TryGetComponent(out filter) || filter.sharedMesh == null ? "no-mesh"
+                        : !filter.sharedMesh.isReadable ? "unreadable:" + filter.sharedMesh.name
+                        : filter.sharedMesh.vertexCount == 0 ? "empty:" + filter.sharedMesh.name : null;
+                    if (why != null)
+                    {
+                        reason = renderer.name + ":" + why;
+                        break;
+                    }
+                }
+
+                if (reason != "-")
+                {
+                    break;
+                }
+            }
+
+            return s_CurrentRoute + "(first=" + reason + ")";
+        }
+
         private static bool IsGameObjectOrComponent(Object selected)
         {
             return selected is GameObject || selected is Component;

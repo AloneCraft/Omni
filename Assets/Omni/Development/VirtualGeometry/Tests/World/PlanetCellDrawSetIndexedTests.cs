@@ -44,6 +44,18 @@ namespace VirtualGeometry.World.Tests{
         }
 
         [Test]
+        public void EditModeDoesNotReuseAnOldResultWhoseFrameCountNeverAdvanced(){
+            // Edit Mode の Time.frameCount は進まないので、時間が経った結果を再利用すると最初の(区画がまだ無い)結果を返し続ける。
+            var set=new PlanetCellDrawSet(new Owner());var state=new PlanetCellDrawSet.CameraState();var view=View();
+            set.Finish(state,12,in view,new Aggregate());
+            Assert.That(set.TryReuse(state,in view,new List<IVirtualGeometryDrawable>()),Is.True);
+            state.LastTime-=1.0f;
+            var result=new List<IVirtualGeometryDrawable>();
+            Assert.That(set.TryReuse(state,in view,result),Is.False);
+            Assert.That(result,Is.Empty);
+        }
+
+        [Test]
         public void DisablingTheAggregateInvalidatesTheSameFrameCache(){
             var set=new PlanetCellDrawSet(new Owner());var state=new PlanetCellDrawSet.CameraState();var view=View();
             var aggregate=new Aggregate();set.Finish(state,12,in view,aggregate);aggregate.Alive=false;

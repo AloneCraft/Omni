@@ -113,9 +113,10 @@ VGのクラスタ移行は [共有indexの実装設計](VirtualGeometryIndexedTe
 - **Scene を汚さない**: Edit Mode で足す部品(ストリーミングを進める `StreamingBehaviour`、高さと色をつなぐ `StreamedTerrainConnector`)は、隠した保存しない GameObject(`HideFlags.HideAndDontSave`)に置く。Scene に保存されず、変更扱いにもならない。
 - **進め方**: Edit Mode の Update はフレームが回らないと呼ばれないので、読み込みや組み立ての途中(高さの要求が残っている、組み立てを待つ Cell がある、カメラが動いた直後)だけ、次のフレームを頼む(`EditorApplication.QueuePlayerLoopUpdate`)。落ち着いたら止まり、Editor を回し続けない。Core の `StreamingBehaviour`・`StreamedTerrainConnector`・`VirtualGeometryGeometryRenderer` も Edit Mode で動かす(どれも Scene に保存されず、用意する部品が足したときだけ動く)。
 - **カメラの高さ**: スクラブの姿勢は、地形の高さが届いていれば Play と同じく地面から測る(低い区間が地面に埋まらない)。届いていなければ平均の半径から測って見せ、届いたら同じ時刻で置き直す。足元の精密な接地(Play の接地の待ち)は Edit Mode では行わない。
+- **Edit Mode のカメラの置き場所(2026-11-24)**: 保存するカメラの姿勢は、周回の経路の始め(0 秒、高度約 5,000 km)にする(`MoonOrbitTour.PlaceAtRouteStartForEditing`。`MoonSceneBuilder.Build` と `update-scenes` が保存の前に呼ぶ)。以前は月の中心(原点)のまま保存されていて、Edit Mode では月を内側から見るので、Game View も Scene View(位置を同期)も星しか写らなかった(区画は描かれていたが、面が裏向きで見えない)。Play では今までどおり `Start` が経路の始めへ置き直す。試験は `MoonTourTimelineTests.TheEditModeCameraIsPlacedAtTheRouteStartOutsideTheMoon`。
 - **止める口**: `MoonStreamingSettings` の Edit Mode の地形(既定で有効)を切ると、今までどおり Edit Mode では用意しない(重いとき・切り分け用)。
 - **確認(2026-11-15、Editor の D3D12)**: 利用者が Editor を前面にして Moon でスクラブし、地形が出ることを確かめた。Edit Mode の用意の後、高さのタイル 807 件が届き、汎用版が Cell を描いた(診断の `Tools/Invoke-Moon.ps1 edit-state`)。Scene は変更扱いにならない。Play へ入ると Edit Mode の物を片付けて用意し直し(55 Cell を描いた)、Edit Mode へ戻るとまた用意する。OldMoon も同じく用意される。`run-moon-tests` 97 件が合格。
-- **注意**: Edit Mode のフレーム(`Time.frameCount`)は、Editor が前面に無いと進まない(自動化で背面のまま操作したときは 0 のまま)。そのとき地形の要求も描画も進まないので、背面の自動化では Edit Mode の見た目を確かめられない。`edit-capture:<名前>`(カメラを RenderTexture へ描く)では VG が写らないので、見た目は Game View で確かめる。
+- **注意**: Edit Mode のフレーム(`Time.frameCount`)は、Editor が前面に無いと進まない(自動化で背面のまま操作したときは 0 のまま)。そのとき地形の要求も描画も進まないので、背面の自動化では Edit Mode の見た目を確かめられない。前面で読み込みが進んだ後なら、`edit-capture:<名前>`(カメラを RenderTexture へ描く)にも VG の月が写る(2026-11-24 に確かめた)。
 
 ## 【記録・2026-11-19 にやめた】地面の POM(視差オクルージョンマッピング)
 

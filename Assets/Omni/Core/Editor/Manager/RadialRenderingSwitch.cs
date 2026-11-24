@@ -181,12 +181,10 @@ namespace Omni.Editor.Manager
                 Materials.Vfx.IsReady;
 
             /// <summary>
-            /// マテリアルが1枚もRadial版を参照していない。カメラへの RadialCamera 付与・有効化の
-            /// 有無は問わない。変換済みマテリアルが無ければ、RadialCamera が付いていてもワープする
-            /// シェーダー自体が使われないため描画結果には何も影響せず、実効的には Unity レンダリング
-            /// のままだからです。以前はカメラ条件も必須にしていたため、初めて開いたシーンで
-            /// 「カメラには RadialCamera が付いているがマテリアルは1枚も変換していない」場合に
-            /// Unity/Radial のどちらも選択状態にならない詰みになっていました。
+            /// マテリアルが1枚もRadial版を参照せず、どのカメラの RadialCamera も有効でない（付いていて無効なのは可）。
+            /// 標準への切替は RadialCamera を外さず無効にするだけなので（<see cref="TrySwitchToUnity"/>）、付いていること自体は
+            /// 標準と矛盾しません。材質の無い Scene（Moon の VG 地形など）は RadialCamera を直接使って描くため、
+            /// RadialCamera が有効なら標準ではありません（2026-11-23 に、カメラの条件を判定に含めることを確認）。
             /// <para>
             /// <c>Materials.Unreliable</c> が立っているときは false を返します。Playモード中は
             /// <see cref="Omni.RadialGlobalRenderSystem"/> がRadial変換済みマテリアルを

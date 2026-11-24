@@ -177,6 +177,11 @@ param(
             'verify-comparison-brg',
             'comparison-status',
             'verify-comparison-connection',
+            'verify-comparison-matrix',
+            'planet-status',
+            'planet-pump',
+            'build-comparison-scale-scene',
+            'verify-demo-cameras-outside',
             'verify-overlay-brg',
             'run-galaxy-acceptance-contract-tests',
             'build-interaction-test-scenes',
@@ -436,7 +441,7 @@ param(
             'abort-profiler-capture',
             'galaxy-scale-probe')
         $commandText = [string]$_
-        if ($commandText -cmatch '^comparison-set:(?:(?:explore=(?:objective|subjective)|standard=(?:None|Wireframe|Shading)|radial=(?:None|Wireframe|Shading)|connection=(?:true|false)|move=-?[0-9.]+,-?[0-9.]+,-?[0-9.]+|turn=-?[0-9.]+|align=(?:true|false));?)+$') {
+        if ($commandText -cmatch '^comparison-set:(?:(?:explore=(?:objective|subjective)|standard=(?:None|Wireframe|Shading)|radial=(?:None|Wireframe|Shading)|connection=(?:true|false)|move=-?[0-9.]+,-?[0-9.]+,-?[0-9.]+|turn=-?[0-9.]+|align=(?:true|false)|fit=(?:true|false)|select=[A-Za-z0-9 _-]{1,64}|follow=(?:true|false));?)+$') {
             return $true
         }
         if ($commandText -cmatch '^vfx-shader-state:(?:reimport:)?Assets/Omni/Core/Verification/Generated/VFX/(?:Modules/)?[A-Za-z0-9_]+\.vfx$') {
@@ -769,6 +774,25 @@ param(
         }
         if ($_ -eq 'capture-playmode-brg-profiler') {
             throw "capture-playmode-brg-profiler requires an absolute .data output path."
+        }
+        if ($commandText.StartsWith('capture-gameview-window:', [System.StringComparison]::Ordinal)) {
+            $outputPath = $commandText.Substring('capture-gameview-window:'.Length).Trim()
+            if (-not ($outputPath -match '^[A-Za-z]:[\\/]') -or
+                -not [string]::Equals([System.IO.Path]::GetExtension($outputPath), '.png', [System.StringComparison]::OrdinalIgnoreCase)) {
+                throw "capture-gameview-window requires an absolute .png output path."
+            }
+
+            return $true
+        }
+        $captureSceneViewWindowPrefix = 'capture-sceneview-window:'
+        if ($commandText.StartsWith($captureSceneViewWindowPrefix, [System.StringComparison]::Ordinal)) {
+            $outputPath = $commandText.Substring($captureSceneViewWindowPrefix.Length).Trim()
+            if (-not ($outputPath -match '^[A-Za-z]:[\\/]') -or
+                -not [string]::Equals([System.IO.Path]::GetExtension($outputPath), '.png', [System.StringComparison]::OrdinalIgnoreCase)) {
+                throw "capture-sceneview-window requires an absolute .png output path."
+            }
+
+            return $true
         }
         $captureSceneViewPrefix = 'capture-sceneview:'
         if ($commandText.StartsWith($captureSceneViewPrefix, [System.StringComparison]::Ordinal)) {

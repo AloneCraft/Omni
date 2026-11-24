@@ -44,6 +44,21 @@ namespace VirtualGeometry.World{
     }
 
     /// <summary>
+    /// Scene View の比較表示で、変形前（写像しない、本当の位置）も描く配置（Omni の OmniPlanetPlacement）。
+    /// <see cref="PlanetLayerSource"/> は、<see cref="DrawsStandard"/> が true の frame では、選んだ Cell をもう 1 回、<see cref="DescribeStandard"/> の値で描く。
+    /// 変形後を隠して変形前だけを描く frame は、配置が <see cref="IPlanetPlacement.Describe"/> 自体を変形前の値にするので、ここは false。
+    /// 区画をまとめて描く方式（IndexedTerrain）では、もう 1 回は描かない（変形前は出ない）。
+    /// </summary>
+    public interface IPlanetComparisonPlacement{
+        /// <summary>直前の TryBeginFrame の camera で、変形後に加えて変形前も描くか。</summary>
+        bool DrawsStandard{get;}
+        /// <summary>直前の TryBeginFrame の camera で、変形後を隠して変形前だけを描くか（Describe 自体が変形前の値になる）。</summary>
+        bool DrawsStandardOnly{get;}
+        /// <summary>変形前の Cell の draw の値（<see cref="IPlanetPlacement.Describe"/> と同じ形）。</summary>
+        bool DescribeStandard(in PlanetPlacementFrame frame,in PlanetCellFrame cell,out Matrix4x4 objectToWorld,out Matrix4x4 objectToCull,MaterialPropertyBlock properties);
+    }
+
+    /// <summary>
     /// 惑星を置く座標系。既定(<see cref="StandardPlanetPlacement"/>)は Unity の world 空間で、惑星の GameObject の行列を使う。
     /// Omni の対数描画では、惑星の位置を Logical で持ち、カメラ相対の物理空間で cull し、Cell ごとに Omni の物体の値を書く実装を使う
     /// (VirtualGeometry.Omni の OmniPlanetPlacement。惑星と同じ GameObject に付けると <see cref="PlanetLayerSource"/> が使う)。

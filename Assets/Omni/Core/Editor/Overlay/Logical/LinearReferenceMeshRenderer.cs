@@ -373,6 +373,9 @@ namespace Omni.Logical
         // 1フレームに出すStandard Shadingプロキシの上限です。
         private const int MaxStandardProxies = 256;
 
+        // Standard プロキシの描画範囲の半径（m）。Transform が Scene View から何百万 m 離れていても、視錐台カリングで落とさない大きさです。
+        private const float ProxyCullingExtent = 1.0e9f;
+
         // 視錐台から外れたプロキシを破棄せず、この回数のRepaintだけ無効化して残します。
         // 視点を動かすたびに生成と破棄を繰り返すと、生成のたびにRadial対象の再収集が走り
         // 秒単位の停止になります（実測）。
@@ -744,6 +747,31 @@ namespace Omni.Logical
         /// <summary>現在存在するStandard Shadingプロキシ数です。</summary>
         internal static int StandardProxyCount => s_Proxies.Count;
 
+        /// <summary>Standard Shading プロキシの状態（診断用）: 有効・無効・Unity が描いた数（isVisible）と、名前に <paramref name="contains"/> を含む 1 つの状態。</summary>
+        internal static string StandardProxyState(string contains)
+        {
+            int enabled = 0, disabled = 0, visible = 0;
+            string firstDisabled = "-", foundation = "none";
+            foreach (KeyValuePair<(GameObject Object, MeshSide Side), GameObject> entry in s_Proxies)
+            {
+                if (entry.Key.Object == null || entry.Value == null || !entry.Value.TryGetComponent(out MeshRenderer r))
+                {
+                    continue;
+                }
+
+                if (r.isVisible) { visible++; }
+                if (r.enabled) { enabled++; } else { disabled++; if (firstDisabled == "-") { firstDisabled = entry.Key.Object.name; } }
+                if (entry.Key.Object.name.Contains(contains))
+                {
+                    foundation = string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}:enabled={1},active={2},bounds={3},mats={4},position={5},shader={6},layer={7}",
+                        entry.Key.Object.name, r.enabled, entry.Value.activeInHierarchy, r.bounds.size.x.ToString("G3"), r.sharedMaterials.Length,
+                        entry.Value.transform.position, r.sharedMaterial != null && r.sharedMaterial.shader != null ? r.sharedMaterial.shader.name : "none", entry.Value.layer);
+                }
+            }
+
+            return string.Format(System.Globalization.CultureInfo.InvariantCulture, "enabled={0},disabled={1},visible={4},firstDisabled={2},{3}", enabled, disabled, firstDisabled, foundation, visible);
+        }
+
         /// <summary>描画が有効な、Standard Proxy向けDecal重ね描きRendererの数です（検証用）。</summary>
         internal static int StandardDecalOverlayCount
         {
@@ -915,6 +943,14 @@ namespace Omni.Logical
                 s_StatsValid = false;
                 RemoveAllProxiesAndRestoreRenderers();
                 return;
+            }
+
+            if (state.PendingFitBothSides)
+            {
+                // 描く物の有無に関わらず、依頼は1回だけ処理します（表示が両方 None でも位置は動かせます）。
+                state.PendingFitBothSides = false;
+                s_LastFitReport = FitBothSides(sceneView, warpCamera, curve);
+                sceneView.Repaint();
             }
 
             bool standardActive = state.StandardDisplayMode != OmniMeshDisplayMode.None;
@@ -4856,6 +4892,15 @@ namespace Omni.Logical
             // 近い順に描きます。予算で打ち切られるのが常に「遠くて小さく見える物」に
             // なるようにするためです。
             ComparisonMarkers.Loop.Begin();
+            // Standard Shading のプロキシは MaxStandardProxies 個までなので、それを超えるときは、画面で大きく見える物
+            // （目からの距離 ÷ 大きさが小さい物）から選びます。以前は距離だけで並べていましたが、原点から遠い Scene
+            // （EarthToMoon）では安全な境界が求まらず距離が全部 0 になり、小さな物が先に選ばれて、大きな発射台の
+            // 円盤にプロキシが付かず、変形前が何も見えませんでした（2026-11-23）。
+            if (state.StandardDisplayMode == OmniMeshDisplayMode.Shading && s_Candidates.Count > MaxStandardProxies)
+            {
+                RankCandidatesByApparentSize(sceneView);
+            }
+
             s_Candidates.Sort(static (a, b) => a.SqrDistance.CompareTo(b.SqrDistance));
 
             int drawnVertices = 0;
@@ -4911,6 +4956,33 @@ namespace Omni.Logical
             return standardDisplayMode != OmniMeshDisplayMode.None ||
                 radialDisplayMode == OmniMeshDisplayMode.Wireframe ||
                 connectionWireEnabled;
+        }
+
+        /// <summary>
+        /// 候補の並べ替えの値を「目からの距離 ÷ 外接球の半径」の二乗（小さいほど画面で大きい）へ置き換えます。
+        /// 位置は Logical の差で求めるので、原点から遠くても求まります。求まらない物は最後へ回します。
+        /// </summary>
+        private static void RankCandidatesByApparentSize(SceneView sceneView)
+        {
+            if (!Omni.Logical.SceneViewViewportController.TryGetCameraPosition(sceneView, out Omni.Logical.Position3 eye))
+            {
+                return;
+            }
+
+            for (int i = 0; i < s_Candidates.Count; i++)
+            {
+                (float sqrDistance, Renderer renderer, Terrain terrain) = s_Candidates[i];
+                float key = float.MaxValue;
+                if (renderer != null &&
+                    TryGetRelativeSphere(renderer, in eye, out float3 relative, out float radius) && radius > 0.0f)
+                {
+                    // 距離と半径の比を先に求めてから 2 乗する(それぞれを 2 乗すると、宇宙の大きさで float が溢れる)。
+                    float ratio = SafeLength(relative) / radius;
+                    key = ratio * ratio;
+                }
+
+                s_Candidates[i] = (key, renderer, terrain);
+            }
         }
 
         /// <summary>Rendererが視錐台に入っていれば比較候補へ加えます。</summary>
@@ -5890,6 +5962,16 @@ namespace Omni.Logical
             out Bounds warped) =>
             TryGetWarpedBounds(in source, warpCenter, in curve, out warped);
 
+        /// <summary>「両方を収める」の、球 1 つが画面に入る最小の後退距離の計算を、テストへ返します。</summary>
+        internal static float FitNeedForSphereForTesting(
+            global::UnityEngine.Vector3 relative, float radius, global::UnityEngine.Quaternion rotation,
+            float tanX, float tanY, float need)
+        {
+            NeedForSphere(new float3(relative.x, relative.y, relative.z), radius,
+                global::UnityEngine.Quaternion.Inverse(rotation), tanX, tanY, ref need);
+            return need;
+        }
+
         /// <summary>安全な物理Boundsのキャッシュが、姿勢の変更で更新されることを固定します。</summary>
         internal static bool TryGetSafePhysicalBoundsForTesting(Renderer renderer, out Bounds bounds) =>
             TryGetSafePhysicalBounds(renderer, out bounds);
@@ -6213,6 +6295,320 @@ namespace Omni.Logical
             Graphics.DrawProceduralNow(MeshTopology.Lines, mesh.vertexCount * 2);
         }
 
+        // ── 両方を収める ──────────────────────────────────────────────────
+
+        private const int FitMaxSubjects = 8;
+        private const float FitFillFraction = 0.8f;
+        private const float FitBackgroundRatio = 20.0f;
+        private static readonly List<float> s_FitRadii = new();
+        private static string s_LastFitReport = "none";
+        private static readonly List<(float Distance, float3 Center, float Radius)> s_FitSubjects = new();
+
+        /// <summary>直近の「両方を収める」の結果（診断用。<c>comparison-status</c> の <c>fit</c>）。</summary>
+        internal static string LastFitReport => s_LastFitReport;
+
+        /// <summary>
+        /// 向きを保ったまま、変形前と変形後の両方が画面に入る位置へ、Scene View の目を動かします。
+        /// </summary>
+        /// <remarks>
+        /// 客観では、変形後は <c>F(P−C) − (E−C)</c>、変形前は <c>P − E</c> で描かれます（C は設定元カメラの位置）。
+        /// 目を C の真後ろ（視線の逆向き）へ距離 d だけ下げると、どちらも C からの相対位置に同じ <c>d × 前方向</c> が足されるだけです。
+        /// そのため、画面に入れたい球の相対位置から、入る d が画角から式で求まります
+        /// （カメラ座標の奥行き z に d が足されるので、<c>|x| ≤ (z+d)·tan、|y| ≤ (z+d)·tan</c> を満たす最小の d）。
+        /// 入れる物は、変形後は全部の球（<c>F(P−C)</c>）、変形前は C に最も近い物の中心だけ（<c>P−C</c>）です。
+        /// 位置は Logical の差で求めるので、地球の表面のように原点から遠い Scene でも float の安全な境界に頼りません。
+        /// 対象は、選択中の物があればそれ、無ければ C に近い順に最大 8 個です。変形前の物は C から遠くて大きく、
+        /// 変形後は C のそばに縮むので、変形前も全体を入れると変形後が点のように小さくなります。そのため変形前は
+        /// 中心だけを入れます（変形前は画面のどこかが大きく写り、変形後は全体が写ります）。
+        /// </remarks>
+        private static string FitBothSides(SceneView sceneView, Camera warpCamera, in RadialSettings curve)
+        {
+            Camera view = sceneView.camera;
+            IReadOnlyList<Renderer> targets = RefreshRadialTargetLookups();
+            RefreshSelectedHighlightOwners();
+            if (!Omni.Logical.RenderPose.TryResolve(warpCamera.transform, out Omni.Logical.RenderPose centerPose) ||
+                !Omni.Logical.SceneViewViewportController.TryGetCameraPosition(sceneView, out Omni.Logical.Position3 eye))
+            {
+                return "Unavailable(no-pose)";
+            }
+
+            s_FitSubjects.Clear();
+            // 診断: 選択中の物が対象の一覧にいくつあり、そのうち球を求められなかった物の数と最初の理由。
+            int selectedInTargets = 0;
+            string selectedFailure = "-";
+            for (int pass = 0; pass < 2 && s_FitSubjects.Count == 0; pass++)
+            {
+                for (int i = 0; i < targets.Count; i++)
+                {
+                    Renderer renderer = targets[i];
+                    if (renderer == null || (pass == 0 && !s_SelectedObjects.Contains(renderer.gameObject)))
+                    {
+                        continue;
+                    }
+
+                    if (pass == 0)
+                    {
+                        selectedInTargets++;
+                    }
+
+                    if (TryGetRelativeSphere(renderer, in centerPose.Position, out float3 relative, out float radius))
+                    {
+                        s_FitSubjects.Add((SafeLength(relative), relative, radius));
+                    }
+                    else if (pass == 0 && selectedFailure == "-")
+                    {
+                        selectedFailure = DescribeSphereFailure(renderer, in centerPose.Position);
+                    }
+                }
+            }
+
+            if (s_FitSubjects.Count == 0)
+            {
+                // Omni の Renderer 収集の外で描く物（Earth2 の地表など）は、対応点の線の点を収める対象にします。
+                AddExternalFitSubjects(sceneView, in centerPose);
+            }
+
+            if (s_FitSubjects.Count == 0)
+            {
+                int sphereFailed = 0;
+                string firstFailure = "none";
+                for (int i = 0; i < targets.Count; i++)
+                {
+                    if (targets[i] != null && !TryGetRelativeSphere(targets[i], in centerPose.Position, out _, out _))
+                    {
+                        if (sphereFailed == 0)
+                        {
+                            bool hasBounds = Omni.Logical.RenderProxyRegistry.TryGetLocalBounds(targets[i], out _);
+                            bool hasPose = Omni.Logical.RenderPose.TryResolve(targets[i].transform, out _);
+                            firstFailure = $"{targets[i].name}:bounds={hasBounds},pose={hasPose}";
+                        }
+
+                        sphereFailed++;
+                    }
+                }
+
+                int terrainCandidates = 0;
+                for (int i = 0; i < s_Candidates.Count; i++)
+                {
+                    if (s_Candidates[i].Terrain != null)
+                    {
+                        terrainCandidates++;
+                    }
+                }
+
+                return string.Format(
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    "Unavailable(no-targets,renderers={0},sphereFailed={1},candidates={2},terrains={3},first={4})",
+                    targets.Count, sphereFailed, s_Candidates.Count, terrainCandidates, firstFailure);
+            }
+
+            s_FitSubjects.Sort((x, y) => x.Distance.CompareTo(y.Distance));
+            int used = Mathf.Min(s_FitSubjects.Count, FitMaxSubjects);
+            // 地面や空のような背景（近い物の大きさの中央値の 20 倍を超える物）は収める対象から外します。
+            // これを入れないと、地面の上に立つと地球そのものが入って、目が何千 km も下がってしまいます。
+            // 全部が大きい Scene では中央値も大きいので、外れる物はありません。
+            s_FitRadii.Clear();
+            for (int i = 0; i < used; i++)
+            {
+                s_FitRadii.Add(s_FitSubjects[i].Radius);
+            }
+
+            s_FitRadii.Sort();
+            float background = s_FitRadii[s_FitRadii.Count / 2] * FitBackgroundRatio;
+            int excluded = 0;
+
+            global::UnityEngine.Quaternion rotation = view.transform.rotation;
+            global::UnityEngine.Vector3 forward = rotation * global::UnityEngine.Vector3.forward;
+            global::UnityEngine.Quaternion inverse = global::UnityEngine.Quaternion.Inverse(rotation);
+            float tanY = Mathf.Tan(view.fieldOfView * 0.5f * Mathf.Deg2Rad) * FitFillFraction;
+            float tanX = tanY * view.aspect;
+            float need = view.nearClipPlane * 2.0f;
+            bool anyRadial = false;
+            for (int i = 0; i < used; i++)
+            {
+                (float _, float3 relative, float radius) = s_FitSubjects[i];
+                if (radius > background)
+                {
+                    excluded++;
+                    continue;
+                }
+
+                // 変形前は、C に最も近い物の中心だけを入れます（変形前の物は C から遠く大きいので、全体を入れると
+                // 変形後が点になります。中心が入っていれば、変形前は画面のどこかに大きく写ります）。
+                if (i == 0)
+                {
+                    NeedForSphere(relative, 0.0f, inverse, tanX, tanY, ref need);
+                }
+
+                float length = SafeLength(relative);
+                if (length > 0.0f && float.IsFinite(length) &&
+                    curve.TryMapLog2Distance(math.log2(length), out float mapped) && mapped > 0.0f)
+                {
+                    anyRadial = true;
+                    float scale = mapped / length;
+                    NeedForSphere(relative * scale, radius * scale, inverse, tanX, tanY, ref need);
+                }
+            }
+
+            if (!float.IsFinite(need))
+            {
+                return "Unavailable(not-finite)";
+            }
+
+            // 目の移動量は Logical の差で求める: 新しい目 = C − 前方向 × need、今の目 = eye。
+            if (!Omni.Logical.Position3.TryDifference(centerPose.Position, eye, out Omni.Logical.Vector3 centerFromEye) ||
+                !centerFromEye.TryToFloat3(out float3 offset))
+            {
+                return "Unavailable(difference)";
+            }
+
+            global::UnityEngine.Vector3 delta = ToVector3(offset) - (forward * need);
+            if (!Omni.Logical.SceneViewViewportController.TryAddUnityDelta(eye, delta, out Omni.Logical.Position3 moved) ||
+                !Omni.Logical.SceneViewViewportController.TryMoveCamera(sceneView, moved, rotation))
+            {
+                return "Unavailable(move-failed)";
+            }
+
+            // 利用者が押したボタンによる、意図した一度きりの移動です。不変条件の監視に「入力なしの移動」と
+            // 誤って数えさせない(銀河の大きさでは 1 フレームで 10²¹ m 動くので「Move within bound」の警告が出ていた)。
+            Omni.Editor.Diagnostics.OmniInvariantMonitor.NotifyCameraDiscontinuity(sceneView, "fit both sides");
+
+            return string.Format(
+                System.Globalization.CultureInfo.InvariantCulture,
+                "Fitted(distance={0:G4},subjects={1},background={2},radial={3},selected={4}/{5},selectedFailure={6})",
+                need, used - excluded, excluded, anyRadial, selectedInTargets, s_SelectedObjects.Count, selectedFailure);
+        }
+
+        // 外部描画経路が渡した対応点を、設定元カメラからの相対位置（半径 0 の球）として収める対象へ足します。
+        // 点は経路が決めた姿勢（anchor）の局所の位置なので、anchor との Logical の差に基底を掛けた点を足します。
+        private static void AddExternalFitSubjects(SceneView sceneView, in Omni.Logical.RenderPose centerPose)
+        {
+            ExternalDrawPaths.CopyComparisonPointSources(s_ExternalPointSources);
+            for (int i = 0; i < s_ExternalPointSources.Count; i++)
+            {
+                s_ExternalPoints.Clear();
+                Omni.Logical.RenderPose anchor;
+                bool ok;
+                try
+                {
+                    ok = s_ExternalPointSources[i](sceneView.camera, s_ExternalPoints, out anchor);
+                }
+                catch (Exception error)
+                {
+                    Debug.LogException(error);
+                    continue;
+                }
+
+                if (!ok || s_ExternalPoints.Count == 0 ||
+                    !Omni.Logical.Position3.TryDifference(anchor.Position, centerPose.Position, out Omni.Logical.Vector3 difference) ||
+                    !difference.TryToFloat3(out float3 origin) ||
+                    !TryBasisToFloat(in anchor.Basis, out float3x3 basis))
+                {
+                    continue;
+                }
+
+                int count = Mathf.Min(s_ExternalPoints.Count, MaxExternalPointsPerSource);
+                for (int p = 0; p < count; p++)
+                {
+                    float3 relative = origin + math.mul(basis, (float3)s_ExternalPoints[p]);
+                    if (math.all(math.isfinite(relative)))
+                    {
+                        s_FitSubjects.Add((SafeLength(relative), relative, 0.0f));
+                    }
+                }
+            }
+
+            s_ExternalPointSources.Clear();
+            s_ExternalPoints.Clear();
+        }
+
+        // Renderer の、設定元カメラからの相対位置（中心）と外接球の半径。Logical の差で求めるので原点から遠くても精度が落ちません。
+        /// <summary>
+        /// 2 乗が float の上限を超える大きさ(約 1.8E+19 より長い。CosmicScale の銀河など)でも、無限大にならない長さ。
+        /// 一番大きい成分で割ってから長さを求め、掛け戻す。<c>math.length</c> は 2 乗して足すので、10²³ m の物で無限大になり、
+        /// 「両方を収める」が選んだ物を対象から外していた(2026-11-24)。
+        /// </summary>
+        internal static float SafeLength(float3 value)
+        {
+            float largest = math.cmax(math.abs(value));
+            if (!(largest > 0.0f) || !float.IsFinite(largest))
+            {
+                return largest > 0.0f ? largest : 0.0f;
+            }
+
+            return largest * math.length(value / largest);
+        }
+
+        // 診断: 球を求められなかった理由(どの段で外れたか)。
+        private static string DescribeSphereFailure(Renderer renderer, in Omni.Logical.Position3 reference)
+        {
+            if (!Omni.Logical.RenderProxyRegistry.TryGetLocalBounds(renderer, out _)) return renderer.name + ":no-bounds";
+            if (!Omni.Logical.RenderPose.TryResolve(renderer.transform, out Omni.Logical.RenderPose pose)) return renderer.name + ":no-pose";
+            if (!Omni.Logical.Position3.TryDifference(pose.Position, reference, out Omni.Logical.Vector3 difference)) return renderer.name + ":no-difference";
+            if (!difference.TryToFloat3(out _)) return renderer.name + ":difference-not-float";
+            if (!TryBasisToFloat(in pose.Basis, out _)) return renderer.name + ":basis-not-float";
+            TryGetRelativeSphere(renderer, in reference, out float3 relative, out float radius);
+            Omni.Logical.RenderProxyRegistry.TryGetLocalBounds(renderer, out Bounds local);
+            return renderer.name + ":not-finite(relative=" + relative + ",radius=" + radius + ",local=" + local + ")";
+        }
+
+        private static bool TryGetRelativeSphere(
+            Renderer renderer,
+            in Omni.Logical.Position3 reference,
+            out float3 relative,
+            out float radius)
+        {
+            relative = default;
+            radius = 0.0f;
+            if (!Omni.Logical.RenderProxyRegistry.TryGetLocalBounds(renderer, out Bounds local) ||
+                !Omni.Logical.RenderPose.TryResolve(renderer.transform, out Omni.Logical.RenderPose pose) ||
+                !Omni.Logical.Position3.TryDifference(pose.Position, reference, out Omni.Logical.Vector3 difference) ||
+                !difference.TryToFloat3(out float3 origin) ||
+                !TryBasisToFloat(in pose.Basis, out float3x3 basis))
+            {
+                return false;
+            }
+
+            float scale = math.max(SafeLength(basis.c0), math.max(SafeLength(basis.c1), SafeLength(basis.c2)));
+            relative = origin + math.mul(basis, (float3)local.center);
+            radius = local.extents.magnitude * scale;
+            return math.all(math.isfinite(relative)) && float.IsFinite(radius);
+        }
+
+        private static bool TryBasisToFloat(in Omni.Logical.Matrix3x3 value, out float3x3 result)
+        {
+            result = default;
+            if (!value.M00.TryToFloat(out float m00) || !value.M01.TryToFloat(out float m01) || !value.M02.TryToFloat(out float m02) ||
+                !value.M10.TryToFloat(out float m10) || !value.M11.TryToFloat(out float m11) || !value.M12.TryToFloat(out float m12) ||
+                !value.M20.TryToFloat(out float m20) || !value.M21.TryToFloat(out float m21) || !value.M22.TryToFloat(out float m22))
+            {
+                return false;
+            }
+
+            // 行列の第 (行, 列) 成分。列ベクトルの形で持つ。
+            result = new float3x3(
+                new float3(m00, m10, m20),
+                new float3(m01, m11, m21),
+                new float3(m02, m12, m22));
+            return true;
+        }
+
+        // 球（中心 relative、半径 radius。設定元カメラからの相対）を、目を設定元カメラの後ろへ d 下げたとき画面に入れる最小の d を need に取り込みます。
+        private static void NeedForSphere(
+            float3 relative,
+            float radius,
+            global::UnityEngine.Quaternion inverseRotation,
+            float tanX,
+            float tanY,
+            ref float need)
+        {
+            global::UnityEngine.Vector3 q = inverseRotation * ToVector3(relative);
+            // 球は、各軸へ ±radius の箱で包む（z は手前側へ radius 引いて、足りない側へ倒す）。
+            float z = q.z - radius;
+            float d = Mathf.Max(((Mathf.Abs(q.x) + radius) / tanX) - z, ((Mathf.Abs(q.y) + radius) / tanY) - z);
+            need = float.IsFinite(d) ? Mathf.Max(need, d) : float.PositiveInfinity;
+        }
+
         // ── 外部描画経路の接続線 ──────────────────────────────────────────
 
         // 外部描画経路（Earth2 の地表など。ExternalDrawPaths.RegisterComparisonPoints）が渡す点の上限（1 経路あたり）。
@@ -6440,6 +6836,14 @@ namespace Omni.Logical
                 target.Owner.transform.position,
                 target.Owner.transform.rotation);
             proxy.transform.localScale = target.Owner.transform.lossyScale;
+            // 画面のどこに描かれるかは下の packet（Logical の差）が決め、Unity の Transform は照明と並べ替えだけに使います。
+            // 原点から遠い Scene（EarthToMoon の地球の表面など）では、Transform の位置が Scene View カメラから何百万 m も
+            // 離れ、Unity の視錐台カリングが全部のプロキシを落として、変形前の Shading が何も出ませんでした
+            // （2026-11-23。isVisible が 256 個中 0）。描画範囲を十分大きくして、カリングで落とされないようにします。
+            if (renderer.localBounds.extents.x < ProxyCullingExtent)
+            {
+                renderer.localBounds = new Bounds(global::UnityEngine.Vector3.zero, global::UnityEngine.Vector3.one * (2.0f * ProxyCullingExtent));
+            }
 
             // Scene View Eye基準の恒等packetは毎フレーム書き直します。Play中は元Materialが元Materialごとの共有
             // ランタイムインスタンスへ差し替えられ、そちらへワープ値が直接書かれるため
@@ -6822,7 +7226,11 @@ namespace Omni.Logical
                 sceneView.camera,
                 in source,
                 in selfCenteredContext,
-                identity: true,
+                // 目を中心に、距離だけを対数で縮める(恒等にしない)。目から出る向きは変えないので、画面上の形・大きさ・位置は
+                // 縮めない場合と同じ。恒等だと、描画の間の遠い側(遠い側 ÷ 近い側 ≤ 2²⁰ で抑えられ、実測 3.8E+05 m)より
+                // 遠い変形前が切り取られ、CosmicScale では変形前がほぼ写らなかった(2026-11-24)。
+                // 代わりに、遠い変形前と変形後の前後は、正確な距離ではなく縮めた奥行きで決まる。
+                identity: false,
                 out parameters);
         }
 

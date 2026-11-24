@@ -414,6 +414,19 @@ namespace Omni.Moon{
             this.setup=streamingSetup;this.radial=radialCamera;this.unityCamera=camera;
         }
 
+        /// <summary>
+        /// Edit Mode で、カメラを経路の始め(0 秒)の姿勢に置く(Timeline のスクラブと同じ書き方)。シーンを組む処理と、保存済みシーンを直す処理が、保存の前に呼ぶ。
+        /// 保存した姿勢は Play では Start が経路の始めへ置き直すので、Edit Mode の Game View と Scene View(位置を同期)の見え方のためだけにある。
+        /// 置かないと月の中心(原点)に残り、月を内側から見るので、Game View も Scene View も星しか写らない。Play 中・経路が無いときは何もせず false。
+        /// </summary>
+        public bool PlaceAtRouteStartForEditing(){
+            if(Application.isPlaying){return false;}
+            MoonWaypoint[] r=this.Route;
+            if(r==null){return false;}
+            this.PresentEditPreview(MoonTourMath.Evaluate(r,0,out _),0);
+            return true;
+        }
+
         public void Restart(){this.Clock?.Seek(0);this.WaitedSeconds=0;this.poseTransaction.Reset();}
 
         /// <summary>経路の時刻 seconds へ移る(検査・撮影用)。以後の Update は <see cref="Paused"/> でなければそこから進む。</summary>

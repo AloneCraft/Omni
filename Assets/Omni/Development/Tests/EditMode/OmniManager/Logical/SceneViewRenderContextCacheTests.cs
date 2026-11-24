@@ -3071,6 +3071,55 @@ namespace Omni.Logical
         }
 
         /// <summary>
+        /// 「両方を収める」の後退距離: 正面の球は小さな距離で、横にずれた球は画角に入るまで大きな距離で入り、
+        /// 求めた距離だけ下がると球の端が画角の縁に収まる（式の取り違えを固定する）。
+        /// </summary>
+        /// <summary>
+        /// 宇宙の大きさ(10²³ m)でも、長さが無限大にならない。2 乗して足すと float が溢れて、「両方を収める」が
+        /// CosmicScale で選んだ銀河(Alcyoneus)を対象から外していた(2026-11-24)。
+        /// </summary>
+        [Test]
+        public void FitSafeLength_DoesNotOverflowAtCosmicScale()
+        {
+            float cosmic = Omni.Logical.LinearReferenceMeshRenderer.SafeLength(new float3(2.5e23f, 1.0e23f, 0.0f));
+            Assert.That(float.IsFinite(cosmic), Is.True);
+            Assert.AreEqual(2.6925824e23f, cosmic, 1.0e18f);
+            Assert.That(float.IsInfinity(math.length(new float3(2.5e23f, 1.0e23f, 0.0f))), Is.True, "math.length overflows at this scale");
+            Assert.AreEqual(5.0f, Omni.Logical.LinearReferenceMeshRenderer.SafeLength(new float3(3.0f, 4.0f, 0.0f)), 1.0e-5f);
+            Assert.AreEqual(0.0f, Omni.Logical.LinearReferenceMeshRenderer.SafeLength(float3.zero));
+        }
+
+        [Test]
+        public void FitNeedForSphere_MatchesFrustumGeometry()
+        {
+            global::UnityEngine.Quaternion identity = global::UnityEngine.Quaternion.identity;
+            const float tan = 1.0f;
+
+            // 正面（x=0, z=10）の点: すでに入っているので後退は 0 のまま。
+            Assert.AreEqual(0.0f, Omni.Logical.LinearReferenceMeshRenderer.FitNeedForSphereForTesting(
+                new global::UnityEngine.Vector3(0.0f, 0.0f, 10.0f), 0.0f, identity, tan, tan, 0.0f), 1.0e-4f);
+
+            // 横（x=30, z=10）の点: 奥行きを 30 にするには 20 下がる。
+            float side = Omni.Logical.LinearReferenceMeshRenderer.FitNeedForSphereForTesting(
+                new global::UnityEngine.Vector3(30.0f, 0.0f, 10.0f), 0.0f, identity, tan, tan, 0.0f);
+            Assert.AreEqual(20.0f, side, 1.0e-3f);
+
+            // 半径 2 の球（x=0, z=10）: 手前の端 z=8 で横幅 2 を入れるには、奥行き 2 が要る → 後退 0 のまま。
+            Assert.AreEqual(0.0f, Omni.Logical.LinearReferenceMeshRenderer.FitNeedForSphereForTesting(
+                new global::UnityEngine.Vector3(0.0f, 0.0f, 10.0f), 2.0f, identity, tan, tan, 0.0f), 1.0e-4f);
+
+            // 後ろ（z=-5）の点: 画面の後ろなので、前へ出る分まで下がる。x=0 でも z を正にするため 5 以上。
+            float behind = Omni.Logical.LinearReferenceMeshRenderer.FitNeedForSphereForTesting(
+                new global::UnityEngine.Vector3(0.0f, 0.0f, -5.0f), 0.0f, identity, tan, tan, 0.0f);
+            Assert.GreaterOrEqual(behind, 5.0f);
+
+            // 回した向き: 右へ 90 度向くカメラの正面は +X。(x=30, z=0) の点は正面にあるので後退 0。
+            global::UnityEngine.Quaternion right = global::UnityEngine.Quaternion.Euler(0.0f, 90.0f, 0.0f);
+            Assert.AreEqual(0.0f, Omni.Logical.LinearReferenceMeshRenderer.FitNeedForSphereForTesting(
+                new global::UnityEngine.Vector3(30.0f, 0.0f, 0.0f), 0.0f, right, tan, tan, 0.0f), 1.0e-3f);
+        }
+
+        /// <summary>
         /// <c>position + delta</c>を計算します。<c>SceneViewLogicalViewportController</c>内部の
         /// <c>TryAddUnityDelta</c>と同じ式ですが、privateなためテスト側で直接組み立てます。
         /// </summary>

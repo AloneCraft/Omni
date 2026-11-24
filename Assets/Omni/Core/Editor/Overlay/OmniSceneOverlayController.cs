@@ -68,6 +68,15 @@ namespace Omni.Editor.Overlay
             m_Repaint();
         }
 
+        /// <summary>向きを保ったまま、変形前と変形後の両方が画面に入る位置へ、目を1回だけ動かします。</summary>
+        internal void RequestFitBothSides()
+        {
+            if (m_IsDisposed) return;
+
+            State.PendingFitBothSides = true;
+            m_Repaint();
+        }
+
         internal void SetOrthoLogGridEnabled(bool value)
         {
             if (m_IsDisposed) return;

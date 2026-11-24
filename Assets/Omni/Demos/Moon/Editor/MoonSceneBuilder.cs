@@ -94,6 +94,7 @@ namespace Omni.Moon.Editor{
             var tour=cameraObject.AddComponent<MoonOrbitTour>();
             tour.Configure(setup,radial,camera);
             ConfigureTimeline(tour);
+            PlaceCameraAtRouteStart(tour);
 
             var hudObject=new GameObject("Moon HUD");
             PanelSettings panel=EnsurePanel();
@@ -233,15 +234,21 @@ namespace Omni.Moon.Editor{
                     camera.clearFlags=CameraClearFlags.Skybox;EditorUtility.SetDirty(camera);
                     RenderSettings.skybox=sky;
                     ConfigureTimeline(tour);
+                    PlaceCameraAtRouteStart(tour);
                     ConfigureHudRenderer(huds[0].gameObject,panel);
                     EditorSceneManager.MarkSceneDirty(scene);
                     if(!EditorSceneManager.SaveScene(scene)){throw new IOException("Could not save scene: "+path);}
-                    report.Append(path).Append(": sky, timeline, HUD PanelRenderer\n");
+                    report.Append(path).Append(": sky, timeline, camera at the route start, HUD PanelRenderer\n");
                 }
             }finally{
                 EditorSceneManager.RestoreSceneManagerSetup(saved);
             }
             return report.ToString();
+        }
+
+        // 保存するカメラの姿勢を、周回の経路の始めにする(月の中心に置いたままだと、Edit Mode の Game View と Scene View に月が写らない)。
+        private static void PlaceCameraAtRouteStart(MoonOrbitTour tour){
+            if(!tour.PlaceAtRouteStartForEditing()){throw new InvalidOperationException("The orbit tour camera could not be placed at the route start: "+tour.RouteError);}
         }
 
         private static PanelSettings EnsurePanel(){

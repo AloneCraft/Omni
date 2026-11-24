@@ -1,0 +1,16 @@
+{
+    "name": "Omni.Development.WindowCapture",
+    "rootNamespace": "Omni.Development.WindowCapture",
+    "references": [],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -16,7 +16,7 @@ namespace VirtualGeometry.World{
     /// Cell の原点と GPU に渡す値は Logical 精度で求める(<see cref="PlanetCellFrame"/>)。頂点の誤差は惑星の大きさではなく Cell の大きさに比例する。
     /// </summary>
     [ExecuteAlways]
-    public abstract partial class PlanetLayerSource:VirtualGeometryClusterSource,IPlanetCellResidency,IVirtualGeometryDrawableProvider,PlanetCellDrawSet.IOwner,global::Omni.Logical.INavigationBoundsSource{
+    public abstract partial class PlanetLayerSource:VirtualGeometryClusterSource,IPlanetCellResidency,IVirtualGeometryDrawableProvider,PlanetCellDrawSet.IOwner,global::Omni.Logical.INavigationBoundsSource,global::Omni.Logical.ISolidVolumeSource{
         public const int CellQuads=64;
         public const int ClusterQuads=8;
         /// <summary>選択・pool・生成で共通の格子。既存Layerは64、CPU高さの地形だけ移行時に変更できる。</summary>
@@ -88,6 +88,12 @@ namespace VirtualGeometry.World{
         /// Scene View の接近・飛行の基準になる大きさ(Renderer を持たないので宣言する)。既定は、この GameObject の原点を中心にした
         /// 半径 R+振幅の球を包む立方体。形が違う派生クラスは上書きする。
         /// </summary>
+        /// <summary>確実に地面の下の球(平均の半径から地形の振れ幅を引いた 99%)。カメラが惑星の中にあることを Editor が知らせるのに使う。</summary>
+        public virtual bool TryGetSolidLocalSphere(out Vector3 center,out float innerRadius){
+            center=Vector3.zero;innerRadius=(this.Radius-this.SelectionAmplitude)*0.99f;
+            return innerRadius>0f&&!float.IsNaN(innerRadius)&&!float.IsInfinity(innerRadius);
+        }
+
         public virtual bool TryGetNavigationLocalBounds(out Bounds localBounds){
             float size=(this.Radius+this.SelectionAmplitude)*2f;
             localBounds=new Bounds(Vector3.zero,new Vector3(size,size,size));
@@ -292,6 +298,10 @@ namespace VirtualGeometry.World{
         private string drawError;
         /// <summary>描画の準備(材質・GPU 資源)の失敗の理由。正常なら null。</summary>
         public string DrawError=>this.drawError;
+        /// <summary>直近の描画対象の収集がどこまで進んだか(診断用。最後に収集したカメラの種類つき)。</summary>
+        public string LastCollectStage{get;private set;}="never";
+        /// <summary>診断用: 使い回しではない、最後に実際に集めた結果(使い回しで上書きされない)。</summary>
+        public string LastCollectedStage{get;private set;}="never";
 
         // 共有の階層(単位格子)と、この Layer の pool の頂点・bounds からなる GPU 資源と、材質を準備する。描けなければ false(理由は DrawError)。
         private bool TryPrepareDraw(){
@@ -311,18 +321,20 @@ namespace VirtualGeometry.World{
 
         // ---- 選択の frame の組み立て(VG の描画が camera ごと・段ごとに呼ぶ。同じ frame・視点の 2 回目は前回の結果を返す) ----
         void IVirtualGeometryDrawableProvider.CollectDrawables(Camera camera,in VirtualGeometryClusterView view,List<IVirtualGeometryDrawable> drawables){
-            if(this.selector==null||camera==null||this.IsUnsupported(camera)){return;}
-            if(!this.TryPrepareDraw()){return;}
+            if(this.selector==null||camera==null){this.LastCollectStage="no-selector-or-camera";return;}
+            if(this.IsUnsupported(camera)){this.LastCollectStage="unsupported-camera:"+camera.cameraType;return;}
+            if(!this.TryPrepareDraw()){this.LastCollectStage="prepare-draw-failed";return;}
+            this.LastCollectStage="selecting:"+camera.cameraType;
             this.PrepareLodBudget(Time.frameCount,Time.unscaledDeltaTime);
             PlanetCellDrawSet.CameraState state=this.drawSet.GetState(camera);
             // 同じ視点で再利用して早く戻る場合でも、最後の Game Camera として覚える(Scene ビューや Preview の収集を含めない)。
             if(camera.cameraType==CameraType.Game){this.lastGameCamera=camera;}
-            if(this.drawSet.TryReuse(state,in view,drawables)){return;}
+            if(this.drawSet.TryReuse(state,in view,drawables)){this.LastCollectStage="reused:"+camera.cameraType+",frame="+Time.frameCount;return;}
             IPlanetPlacement current=this.placement;
             // 配置の component が無い、破棄された、または無効なら Unity の world 空間に置く。
             if(current is Behaviour behaviour&&(behaviour==null||!behaviour.isActiveAndEnabled)){current=null;}
             if(current==null){current=this.standardPlacement;}
-            if(!current.TryBeginFrame(in view,this.transform,out PlanetPlacementFrame frame)){return;}
+            if(!current.TryBeginFrame(in view,this.transform,out PlanetPlacementFrame frame)){this.LastCollectStage="placement-refused:"+camera.cameraType;this.LastCollectedStage=this.LastCollectStage;return;}
             var selectionView=new PlanetSelectionView(in frame.CameraLocal,this.selector.LogicalRadius,frame.LocalToCull,frame.CameraCull,frame.LocalToCullScale,
                 frame.CullSpace.Planes,view.ProjectionScale,frame.CullSpace.NearPlane,view.Orthographic,this.horizonCulling,frame.Display);
             long selectStart=Stopwatch.GetTimestamp();
@@ -344,7 +356,11 @@ namespace VirtualGeometry.World{
             int slotVertexCount=this.Layout.SlotVertexCount;
             IVirtualGeometryDrawable aggregate=null;
             bool indexed=this.TryCollectIndexed(camera,current,in frame,in selectionView,drawables,out aggregate,out used,out notReady,out skipped,out describeTicks,out propertyTicks);
+            this.LastCollectStage="collected:"+camera.cameraType+",selected="+this.output.Count+",indexed="+indexed+",notReady="+notReady+",used="+used+",camera="+frame.CameraLocal;this.LastCollectedStage=this.LastCollectStage;
             if(!indexed&&this.PackedVertexStorageActive){this.drawError="Packed terrain requires a valid indexed batch: "+IndexedTerrainReason;this.drawSet.Finish(state,0,in view,null);this.LastNotReadyCells=this.output.Count;this.LastDrawnCells=0;state.NotReadyCells=this.output.Count;state.DrawnCells=0;return;}
+            // Scene View の比較表示で、変形前も描く(同じ Cell を、写像しない値でもう 1 回)。
+            IPlanetComparisonPlacement comparison=current as IPlanetComparisonPlacement;
+            bool drawStandard=comparison!=null&&comparison.DrawsStandard;
             if(!indexed){
             for(int i=0;i<this.output.Count;i++){
                 if(!this.slotByKey.TryGetValue(this.output[i],out int slot)||!this.IsReady(slot)){notReady++;continue;}
@@ -367,9 +383,27 @@ namespace VirtualGeometry.World{
                 used++;
                 drawables.Add(cell);
                 this.OnCellDrawn(slot,in this.cellFrames[slot]);
+                if(drawStandard){
+                    PlanetCellDrawSet.Cell standardCell=this.drawSet.Acquire(state,used);
+                    MaterialPropertyBlock standardBlock=standardCell.Block;
+                    if(comparison.DescribeStandard(in frame,in this.cellFrames[slot],out Matrix4x4 standardWorld,out Matrix4x4 standardCull,standardBlock)){
+                        this.WriteCellProperties(standardBlock,slot,in this.cellFrames[slot]);
+                        this.WriteMorph(standardBlock,slot,in selectionView);
+                        VirtualGeometryDrawPlacement standardPlaced=PlanetCellDrawSet.MakePlacement(standardWorld,standardCull,in frame,standardBlock,Vector3.zero);
+                        standardPlaced.VertexBase=slot*slotVertexCount;standardPlaced.BoundsBase=slot;
+                        standardPlaced.BoundsPadding=this.MorphBoundsPadding(slot);
+                        standardCell.Placed=standardPlaced;standardCell.Active=true;
+                        used++;
+                        drawables.Add(standardCell);
+                    }
+                }
             }
             }
             this.drawSet.Finish(state,used,in view,aggregate);
+            // 比較表示の変形前を描いた結果を Omni へ報告する(comparison-status の externalStandard。数で確かめるため)。
+            if(comparison!=null&&(drawStandard||comparison.DrawsStandardOnly)){
+                global::Omni.ExternalDrawPaths.ReportStandardComparison(this,used,indexed&&drawStandard?"indexed terrain draws no extra standard cells":null);
+            }
             if(this.CollectDrawDiagnostics&&!indexed){this.RequestDrawDiagnostics(camera);}
             long prepareEnd=Stopwatch.GetTimestamp();
             double toMilliseconds=1000.0/Stopwatch.Frequency;
