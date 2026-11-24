@@ -1215,6 +1215,56 @@ namespace Omni.Editor.SceneViewNavigation
                 s_TargetCache.TryGet(renderer, in localBounds, out value);
         }
 
+        /// <summary>
+        /// 近くの物まで、今の飛行速度で何秒以上かかるなら「飛行が小さすぎる」とヒントを出すかの基準です(1 時間)。
+        /// 通常の Scene では出ず、宇宙の大きさ(CosmicHierarchy で、座標が 10¹⁴ m、飛行速度が 16 m/s など)で出ます。
+        /// </summary>
+        internal const double SlowFlightHintSeconds = 3600.0;
+
+        /// <summary>
+        /// 目から一番近い物までの距離を、今の速度で<paramref name="seconds"/>秒以内に飛べないかを返します。
+        /// 距離と速度は Logical のまま比べます(10²³ m でも溢れません)。速度が 0 以下のときは false です(飛行しない設定なので)。
+        /// </summary>
+        internal static bool IsFlightTooSlowToReach(
+            in Omni.Logical.Scalar speed, in Omni.Logical.Scalar distance, double seconds)
+        {
+            if (!(speed > Omni.Logical.Scalar.Zero) || !(distance > Omni.Logical.Scalar.Zero) ||
+                !Omni.Logical.Scalar.TryFromDouble(seconds, out Omni.Logical.Scalar logicalSeconds) ||
+                !Omni.Logical.Scalar.TryMultiply(speed, logicalSeconds, out Omni.Logical.Scalar reachable))
+            {
+                return false;
+            }
+
+            return distance > reachable;
+        }
+
+        /// <summary>
+        /// 何も選んでいないときの飛行は Unity 標準の速度(Scene View のカメラ設定の Speed)で、物の距離に合いません。
+        /// 宇宙の大きさでは、WASD で飛んでも座標がほとんど動かないので、その理由と対処をヒントとして返します
+        /// (2026-11-24、CosmicHierarchy で WASD の座標が動かなかった)。ヒントが要らないときは false です。
+        /// </summary>
+        internal static bool TryDescribeSlowFlightHint(SceneView sceneView, OmniViewState viewState, out string hint)
+        {
+            hint = null;
+            if (sceneView == null || viewState == null || sceneView.camera == null || sceneView.camera.orthographic ||
+                Selection.activeObject != null)
+            {
+                return false;
+            }
+
+            Omni.Logical.Scalar speed = ResolveStandardFlightSpeed(sceneView, viewState, false, 0.0, false);
+            if (!TryResolveVisibleReferenceDistance(sceneView, viewState, 1.0, out Omni.Logical.Scalar distance) ||
+                !IsFlightTooSlowToReach(in speed, in distance, SlowFlightHintSeconds))
+            {
+                return false;
+            }
+
+            hint = OmniL10n.Tr(
+                "The nearest object is {0} away, but the flight speed is only {1}. Select an object and the flight speed follows the distance (press F after selecting to move closer).",
+                OmniLengthFormat.FormatOverlay(distance), OmniLengthFormat.FormatOverlay(speed, "m/s"));
+            return true;
+        }
+
         private static bool TryResolveVisibleReferenceDistance(
             SceneView sceneView, OmniViewState viewState, double referenceIntervalSeconds,
             out Omni.Logical.Scalar distance)

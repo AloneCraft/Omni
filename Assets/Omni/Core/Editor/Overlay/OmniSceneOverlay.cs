@@ -1457,6 +1457,19 @@ namespace Omni.Editor.Overlay
 
         private static string BuildNavigationStatus(SceneView sceneView)
         {
+            string status = BuildNavigationStatusCore(sceneView);
+            // 何も選んでいないと、飛行は Unity 標準の速度なので、宇宙の大きさでは座標が動かない。理由と対処を足す。
+            if (sceneView != null && OmniViewStateRegistry.GetOrCreate(sceneView) is OmniViewState hintState &&
+                OmniFreeFlightDriver.TryDescribeSlowFlightHint(sceneView, hintState, out string hint))
+            {
+                return string.IsNullOrEmpty(status) ? hint : status + "\n" + hint;
+            }
+
+            return status;
+        }
+
+        private static string BuildNavigationStatusCore(SceneView sceneView)
+        {
             using var statusScope = NavigationStatusMarker.Auto();
             if (sceneView == null || sceneView.camera == null)
             {

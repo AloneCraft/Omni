@@ -5540,3 +5540,6 @@ msgstr "カメラ「{0}」が「{1}」の内側にあります。面がすべて
 
 msgid "Select Camera"
 msgstr "カメラを選ぶ"
+
+msgid "The nearest object is {0} away, but the flight speed is only {1}. Select an object and the flight speed follows the distance (press F after selecting to move closer)."
+msgstr "一番近い物まで {0} ありますが、飛行速度は {1} しかありません。物を選ぶと、飛行速度が距離に合います(選んでから F キーで寄ることもできます)。"
