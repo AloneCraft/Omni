@@ -59,10 +59,9 @@ Omniは独自の品質プロファイルや品質設定を持ちません。品�
 | `Runtime` | Logical座標、Radial投影、描画、Pickingなどの実行時コード |
 | `Editor` | Scene View統合、設定UI、変換・Bakeツール |
 | `Converter` | Shader、Material、VFXの変換と生成物GUID管理 |
-| `Resources` | Omniが実行時に読み込む設定と描画資産 |
 | `Localization` | Editor UIの翻訳カタログ |
 | `Verification` | 購入者が導入環境を確認できるHubと機能別fixture |
-| `Radial/Diagnostics` | 変換できないMaterialの使用箇所を示す診断Shader（`Omni/Radial/Diagnostics/UnsupportedConversion`） |
+| `RadialDiagnostics` | 変換できないMaterialの使用箇所を示す診断Shader（`Omni/Radial/Diagnostics/UnsupportedConversion`） |
 
 使い方の例（Quick Start）は別のパッケージ`com.omni.rendering.samples`です。デモ（`EarthToMoon`、`SolarSystem`、`CosmicScale`、`Moon`の各Sceneと、共有の部品`Shared`、`Materials`）は別のUnityプロジェクトです。どちらもこのパッケージには含まれません（上の「導入」を参照）。
 

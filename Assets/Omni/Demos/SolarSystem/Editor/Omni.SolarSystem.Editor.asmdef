@@ -15,6 +15,7 @@
         "Omni.SolarSystem.Ephemeris",
         "Radial.Runtime",
         "Omni.Celestial.Core",
+        "Omni.Demos.Celestial",
         "Omni.BatchRendering.Runtime",
         "Omni.Editor",
         "Omni.Manager",

@@ -54,7 +54,7 @@ namespace Omni.SolarSystem{
                 intensity=this.m_Director.Lighting.IntensityAt1Au;compensation=this.m_Director.Lighting.ExposureCompensation;
             }else{
                 if(this.m_EditSimulation==null){
-                    this.m_EditSimulation=new SolarSystemSimulation(SolarSystemSimulation.MoonMassFractionFromCatalog());
+                    this.m_EditSimulation=new SolarSystemSimulation(SolarSystemSimulation.MoonMassFractionFromCatalog(this.m_Director?.CelestialCatalog));
                     this.m_EditSimulation.Evaluate(SolarTime.UtcToTtSeconds(EditEpochUtc));
                 }
                 frame=this.m_EditSimulation.Frame;

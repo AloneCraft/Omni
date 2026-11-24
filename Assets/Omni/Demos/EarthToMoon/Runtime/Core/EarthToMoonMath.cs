@@ -14,9 +14,23 @@ namespace Omni.EarthToMoon{
         public static L.Scalar EarthRadius{get{Initialize();return s_EarthRadius;}}
         public static L.Scalar Distance{get{Initialize();return s_Distance;}}
         public static L.Vector3 MoonCenter=>new L.Vector3(L.Scalar.Zero,L.Scalar.Zero,Distance);
+        internal static CelestialCatalogSnapshot ReadCatalog(){
+#if UNITY_EDITOR
+            if(!Application.isPlaying){
+                return CelestialCatalogRuntime.GetSnapshotOrThrow(global::Omni.Demos.Celestial.DemoCelestialCatalog.LoadForEditor());
+            }
+#endif
+            var director=UnityEngine.Object.FindAnyObjectByType<EarthToMoonDirector>(FindObjectsInactive.Include);
+            var asset=director!=null?director.CelestialCatalog:null;
+#if UNITY_EDITOR
+            if(asset==null){asset=global::Omni.Demos.Celestial.DemoCelestialCatalog.LoadForEditor();}
+#endif
+            return CelestialCatalogRuntime.GetSnapshotOrThrow(asset);
+        }
+
         private static void Initialize(){
             if(s_Ready){return;}
-            CelestialCatalogSnapshot c=CelestialCatalogRuntime.GetSnapshotOrThrow();
+            CelestialCatalogSnapshot c=ReadCatalog();
             if(!c.TryGet("Earth",out CelestialBodySnapshot e)||!c.TryGet("Moon",out CelestialBodySnapshot m)||
                 !e.Physical.TryGetRadiusMeters(out s_EarthRadius)||!m.Physical.TryGetRadiusMeters(out s_MoonRadius)){
                 throw new InvalidOperationException("地球と月の共有カタログが不正です。");

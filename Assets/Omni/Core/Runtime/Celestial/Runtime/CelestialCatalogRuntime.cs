@@ -26,10 +26,14 @@ namespace Omni.Celestial{
         /// <param name="error">失敗時の日本語エラー。成功時は空文字。</param>
         /// <returns>assetと内容が有効な場合はtrue。</returns>
         public static bool TryGetSnapshot(out CelestialCatalogSnapshot snapshot,out string error){
-            CelestialCatalogAsset asset=Resources.Load<CelestialCatalogAsset>(ResourcePath);
+            return TryGetSnapshot(Resources.Load<CelestialCatalogAsset>(ResourcePath),out snapshot,out error);
+        }
+
+        /// <summary>明示的に指定されたカタログを検証します。</summary>
+        public static bool TryGetSnapshot(CelestialCatalogAsset asset,out CelestialCatalogSnapshot snapshot,out string error){
             if(asset==null){
                 snapshot=null;
-                error=$"共有CelestialCatalogAssetがResourcesにありません: {ResourcePath}";
+                error="天体カタログが指定されていません。";
                 return false;
             }
 
@@ -61,7 +65,12 @@ namespace Omni.Celestial{
         /// </summary>
         /// <returns>検証済みの共有Celestial Snapshot。</returns>
         public static CelestialCatalogSnapshot GetSnapshotOrThrow(){
-            if(TryGetSnapshot(out CelestialCatalogSnapshot snapshot,out string error)){
+            return GetSnapshotOrThrow(Resources.Load<CelestialCatalogAsset>(ResourcePath));
+        }
+
+        /// <summary>明示的に指定されたカタログから検証済みSnapshotを取得します。</summary>
+        public static CelestialCatalogSnapshot GetSnapshotOrThrow(CelestialCatalogAsset asset){
+            if(TryGetSnapshot(asset,out CelestialCatalogSnapshot snapshot,out string error)){
                 return snapshot;
             }
 

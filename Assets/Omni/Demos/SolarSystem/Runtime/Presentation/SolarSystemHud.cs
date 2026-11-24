@@ -819,7 +819,7 @@ namespace Omni.SolarSystem{
             if(now<this.m_NextPanelUpdate){return;}
             this.m_NextPanelUpdate=now+0.25;
             SolarBody body=selected.Value;
-            SolarBodyInfo info=SolarSystemBodyInfo.Compute(body,this.m_Director.Clock.TtSeconds,SolarSystemSimulation.MoonMassFractionFromCatalog());
+            SolarBodyInfo info=SolarSystemBodyInfo.Compute(body,this.m_Director.Clock.TtSeconds,SolarSystemSimulation.MoonMassFractionFromCatalog(this.m_Director.CelestialCatalog));
             this.m_PanelTitle.text=SolarSystemStrings.BodyName(body);
             this.m_PanelKind.text=SolarSystemStrings.Get(body==SolarBody.Sun?"panel.kind.star":SolarBodies.IsSatellite(body)?"panel.kind.moon":SolarBodies.IsDwarf(body)?"panel.kind.dwarf":"panel.kind.planet");
             this.m_PanelRows.Clear();

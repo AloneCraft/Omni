@@ -63,9 +63,9 @@ namespace Omni.SolarSystem{
         }
 
         /// <summary>共有カタログの地球と月の質量から μ を求めます。カタログが読めなければ DE440 の値を使います。</summary>
-        public static double MoonMassFractionFromCatalog(){
+        public static double MoonMassFractionFromCatalog(Celestial.CelestialCatalogAsset asset){
             try{
-                Celestial.CelestialCatalogSnapshot catalog=Celestial.CelestialCatalogRuntime.GetSnapshotOrThrow();
+                Celestial.CelestialCatalogSnapshot catalog=Celestial.CelestialCatalogRuntime.GetSnapshotOrThrow(asset);
                 // Mass は 10 進科学表記（kg）を正本に持つので、その文字列を倍精度へ読みます（比だけを使うため精度は十分）。
                 if(catalog.TryGet("Earth",out Celestial.CelestialBodySnapshot earth)&&catalog.TryGet("Moon",out Celestial.CelestialBodySnapshot moon)&&
                    double.TryParse(earth.Physical.Mass.ToString(),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double earthMass)&&

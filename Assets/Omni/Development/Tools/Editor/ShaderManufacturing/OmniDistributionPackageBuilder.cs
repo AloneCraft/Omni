@@ -54,9 +54,8 @@ namespace Omni.Editor.Manager
             "Converter",
             "Documentation",
             "Editor",
-            "Radial/Diagnostics",
+            "RadialDiagnostics",
             "Localization~",
-            "Resources",
             "Runtime",
             "Verification",
         };
@@ -1291,7 +1290,7 @@ namespace Omni.Editor.Manager
             Require(paths,"Assets/Omni/Core/Third-Party Notices.txt");
             Require(paths,
                 "Assets/Omni/Core/Documentation/Licenses/com.unity.render-pipelines.universal-LICENSE.md");
-            Require(paths,"Assets/Omni/Core/Radial/Diagnostics/UnsupportedConversion.shader");
+            Require(paths,"Assets/Omni/Core/RadialDiagnostics/UnsupportedConversion.shader");
             // 無いと配布物ではどの変換も保証済みにならない（表が無い＝無効として読む）ので、書き出しで止める。
             Require(paths,DevelopmentSourceRoot+"/"+OmniConversionGuaranteeTable.RelativePath);
             Require(paths,"Assets/Omni/Core/Verification/Hub.unity");

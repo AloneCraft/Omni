@@ -1,0 +1,8 @@
+{
+    "name": "Omni.Demos.Celestial",
+    "rootNamespace": "Omni.Demos.Celestial",
+    "references": [
+        "Omni.Celestial.Core"
+    ],
+    "autoReferenced": false
+}

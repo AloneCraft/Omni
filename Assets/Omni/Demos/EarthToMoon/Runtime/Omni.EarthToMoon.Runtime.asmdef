@@ -5,6 +5,7 @@
         "Radial.Runtime",
         "Omni.Sequencer.Runtime",
         "Omni.Celestial.Core",
+        "Omni.Demos.Celestial",
         "Omni.VirtualGeometry.Runtime",
         "Omni.Demos.Bodies",
         "Omni.Demos.Moon",

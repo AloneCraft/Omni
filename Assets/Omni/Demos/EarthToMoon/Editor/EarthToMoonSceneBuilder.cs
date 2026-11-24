@@ -391,6 +391,7 @@ namespace Omni.EarthToMoon.Editor{
             timeline.playOnAwake=false;timeline.extrapolationMode=DirectorWrapMode.Hold;
             var control=g.GetComponent<L.BakePlaybackController>();if(control==null){control=g.AddComponent<L.BakePlaybackController>();}
             var director=g.GetComponent<EarthToMoonDirector>();if(director==null){director=g.AddComponent<EarthToMoonDirector>();}
+            director.AssignCelestialCatalogForEditor();
             var sources=g.GetComponents<AudioSource>();
             AudioSource ambience;if(sources.Length>0){ambience=sources[0];}else{ambience=g.AddComponent<AudioSource>();}
             ambience.clip=Load<AudioClip>(Folder+"/Audio/CabinAmbience.wav");ambience.loop=true;ambience.volume=0.16f;ambience.playOnAwake=false;ambience.spatialBlend=0;

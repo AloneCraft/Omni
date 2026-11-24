@@ -7,6 +7,7 @@
         "Radial.Runtime",
         "Omni.Sequencer.Runtime",
         "Omni.Celestial.Core",
+        "Omni.Demos.Celestial",
         "Omni.VirtualGeometry.Editor",
         "Omni.VirtualGeometry.Runtime",
         "Omni.BatchRendering.Runtime",

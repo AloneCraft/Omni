@@ -16,6 +16,12 @@ namespace Omni.EarthToMoon{
     /// </summary>
     [ExecuteAlways]
     public sealed class EarthToMoonDirector:MonoBehaviour{
+        [SerializeField] private global::Omni.Celestial.CelestialCatalogAsset m_CelestialCatalog;
+        public global::Omni.Celestial.CelestialCatalogAsset CelestialCatalog => this.m_CelestialCatalog;
+#if UNITY_EDITOR
+        public void AssignCelestialCatalogForEditor() => this.m_CelestialCatalog = global::Omni.Demos.Celestial.DemoCelestialCatalog.LoadForEditor();
+#endif
+
         [SerializeField]private EarthToMoonDefinition m_Definition;
         [SerializeField]private PlayableDirector m_Timeline;
         [SerializeField]private L.BakePlaybackController m_BakeControl;

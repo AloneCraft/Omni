@@ -12,7 +12,7 @@ Omni は、Logical 空間の精度を維持したまま、Unity の Transform、
 
 | フォルダ | 内容 | 配布 |
 | --- | --- | --- |
-| `Assets/Omni/Core/` | 製品本体: `Runtime`、`Converter`、`Editor`、`Verification`（Hub と機能別 Scene）、`Localization`、`Resources`、`Documentation`、`Radial/Diagnostics` | UPM `com.omni.rendering` |
+| `Assets/Omni/Core/` | 製品本体: `Runtime`、`Converter`、`Editor`、`Verification`（Hub と機能別 Scene）、`Localization`、`Documentation`、`RadialDiagnostics` | UPM `com.omni.rendering` |
 | `Assets/Omni/Demos/` | EarthToMoon、SolarSystem、CosmicScale、Moon などのデモと共有資産 | 配布方針は UPM または Package Manager の Samples。現行の書き出し形式は `.unitypackage` |
 | `Assets/Omni/Experimental/` | `Core/` は再利用可能な実験機能、`Demos/` は Dots、VoidDebris、VoidMegastructure、`Development/Tests/` は開発用試験 | 実験機能と利用例を公開する。開発用試験は内部用。製品化まで API や挙動は変わり得る |
 | `Assets/Omni/Development/` | 開発専用。利用者に見せない | しない |
@@ -35,6 +35,8 @@ Omni は、Logical 空間の精度を維持したまま、Unity の Transform、
 | `Tools/`、`Manager/` | 検証自動化、Shader 製造、配布の書き出し |
 
 ## モジュール
+
+天体カタログのデータは `Demos/Shared/CelestialCatalog.asset` に置く。SolarSystem と EarthToMoon はシーンの参照を通じて共用し、Core はカタログの型と検証処理を提供する。片方のデモを削除する場合、もう片方が使う共有資産を残す。旧配布物から更新する場合は、同じ版のデモを取り込んでシーンの参照を更新する。
 
 | 領域 | 主な配置 | 責務 |
 | --- | --- | --- |

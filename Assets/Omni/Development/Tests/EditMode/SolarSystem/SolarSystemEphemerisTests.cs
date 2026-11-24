@@ -289,7 +289,7 @@ namespace Omni.SolarSystem.Tests{
         /// <summary>GM/G で求めた質量が、共有カタログの質量（太陽・惑星・月）と 1% 以内で一致すること（単位・桁の取り違えの検出）。</summary>
         [Test]
         public void GmMassesAgreeWithSharedCatalog(){
-            CelestialCatalogSnapshot catalog=CelestialCatalogRuntime.GetSnapshotOrThrow();
+            CelestialCatalogSnapshot catalog=CelestialCatalogRuntime.GetSnapshotOrThrow(global::Omni.Demos.Celestial.DemoCelestialCatalog.LoadForEditor());
             foreach(SolarBody body in SolarBodies.Primary){
                 Assert.That(catalog.TryGet(body.ToString(),out CelestialBodySnapshot snapshot),Is.True,body.ToString());
                 Assert.That(double.TryParse(snapshot.Physical.Mass.ToString(),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double catalogMass),Is.True,body.ToString());
@@ -314,7 +314,7 @@ namespace Omni.SolarSystem.Tests{
         /// <summary>IAU の極と軌道面の法線のなす角（逆行自転は 180° から引く）が、共有カタログの自転軸傾斜と 0.5° 以内で一致すること。</summary>
         [Test]
         public void AxialTiltsAgreeWithSharedCatalog(){
-            CelestialCatalogSnapshot catalog=CelestialCatalogRuntime.GetSnapshotOrThrow();
+            CelestialCatalogSnapshot catalog=CelestialCatalogRuntime.GetSnapshotOrThrow(global::Omni.Demos.Celestial.DemoCelestialCatalog.LoadForEditor());
             double t=SolarTime.UtcToTtSeconds(new DateTime(2026,9,26,0,0,0,DateTimeKind.Utc));
             var frame=new SolarSystemFrame();var later=new SolarSystemFrame();var soon=new SolarSystemFrame();
             SolarSystemEphemeris.Evaluate(t,SolarSystemEphemeris.DefaultMoonMassFraction,frame);
@@ -345,7 +345,7 @@ namespace Omni.SolarSystem.Tests{
 
         [Test]
         public void StandishSemiMajorAxesAgreeWithSharedCatalogOrbits(){
-            CelestialCatalogSnapshot catalog=CelestialCatalogRuntime.GetSnapshotOrThrow();
+            CelestialCatalogSnapshot catalog=CelestialCatalogRuntime.GetSnapshotOrThrow(global::Omni.Demos.Celestial.DemoCelestialCatalog.LoadForEditor());
             foreach((string key,int row) in new[]{("Earth",2),("Saturn",5)}){
                 Assert.That(catalog.TryGet(key,out CelestialBodySnapshot snapshot),Is.True);
                 Assert.That(snapshot.Orbit.IsDefined,Is.True,key);

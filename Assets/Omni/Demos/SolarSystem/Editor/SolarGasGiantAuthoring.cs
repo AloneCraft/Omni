@@ -60,7 +60,7 @@ namespace Omni.SolarSystem.Editor
             var baseNoise=GasGiantNoiseAuthoring.Build("GasBaseNoise",128,0);
             var detailNoise=GasGiantNoiseAuthoring.Build("GasDetailNoise",64,1);
             var curlNoise=GasGiantNoiseAuthoring.Build("GasCurlNoise",64,2);
-            var simulation=new SolarSystemSimulation(SolarSystemSimulation.MoonMassFractionFromCatalog());
+            var simulation=new SolarSystemSimulation(SolarSystemSimulation.MoonMassFractionFromCatalog(global::Omni.Demos.Celestial.DemoCelestialCatalog.LoadForEditor()));
             simulation.Evaluate(Omni.SolarSystem.Ephemeris.SolarTime.UtcToTtSeconds(new DateTime(2026,10,30,23,43,35,DateTimeKind.Utc)));
             foreach(var body in new[]{Omni.SolarSystem.Ephemeris.SolarBody.Saturn,Omni.SolarSystem.Ephemeris.SolarBody.Jupiter,Omni.SolarSystem.Ephemeris.SolarBody.Uranus,Omni.SolarSystem.Ephemeris.SolarBody.Neptune}){
                 var profile=AssetDatabase.LoadAssetAtPath<GasGiantCloudProfile>(Folder+body+"GasCloud.asset");

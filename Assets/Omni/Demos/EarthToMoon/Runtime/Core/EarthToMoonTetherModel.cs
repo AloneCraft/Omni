@@ -1,6 +1,5 @@
 using System;
 using System.Globalization;
-using Omni.Celestial;
 
 namespace Omni.EarthToMoon{
     /// <summary>旧EarthToMoonTetherModelと同一式のfork。デモの主リボン断面を求める1次元概念モデルで、動的構造解析ではありません。値の同一性はパリティテストで固定します。</summary>
@@ -15,7 +14,7 @@ namespace Omni.EarthToMoon{
         public static double MoonL1Altitude{get{Initialize();return s_MoonL1;}}
         private static void Initialize(){
             if(s_Ready){return;}
-            var catalog=CelestialCatalogRuntime.GetSnapshotOrThrow();
+            var catalog=EarthToMoonMath.ReadCatalog();
             if(!catalog.TryGet("Earth",out var earth)||!catalog.TryGet("Moon",out var moon)){throw new InvalidOperationException("天体カタログがありません。");}
             s_EarthMu=G*double.Parse(earth.Physical.Mass.ToString(),CultureInfo.InvariantCulture);
             s_MoonMu=G*double.Parse(moon.Physical.Mass.ToString(),CultureInfo.InvariantCulture);

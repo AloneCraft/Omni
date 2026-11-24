@@ -19,7 +19,7 @@ Assets 配下の shader、HLSL、Shader Graph、template を hidden/ignored を�
 |---|---|---|
 |`Assets/Omni/Core/Editor/Sharders/RadialBoundaryFace.shader`|Core共通|単一のCore深度符号化|
 |`Assets/Omni/Core/Editor/Sharders/RadialGpuPicker.shader`|Core共通|単一のCore深度符号化|
-|`Assets/Omni/Core/Radial/Diagnostics/UnsupportedConversion.shader`|Core共通|単一のCore深度符号化|
+|`Assets/Omni/Core/RadialDiagnostics/UnsupportedConversion.shader`|Core共通|単一のCore深度符号化|
 |`Assets/Omni/Core/Runtime/Sharders/RadialCameraMotionVectors.shader`|用途外|既存深度のコピー/履歴。object位置から再計算しない|
 |`Assets/Omni/Core/Runtime/Sharders/RadialConservativeDepth.hlsl`|互換|旧名はCoreへの薄い委譲|
 |`Assets/Omni/Core/Runtime/Sharders/RadialGlobalLit.shader`|Core共通|単一のCore深度符号化|

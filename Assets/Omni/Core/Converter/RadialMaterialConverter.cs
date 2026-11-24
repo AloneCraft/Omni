@@ -640,6 +640,8 @@ namespace Omni.Converter
                 // 同名のShaderがAssets/Radial/User/Omni/Core/Radialへ写され、同梱品と衝突します。
                 assetPath.StartsWith(
                     OmniProductRoot + "/Radial/", StringComparison.OrdinalIgnoreCase) ||
+                assetPath.StartsWith(OmniProductRoot + "/RadialDiagnostics/", StringComparison.OrdinalIgnoreCase) ||
+                assetPath.Equals(OmniProductRoot + "/Editor/Viewport/EditorGridDepth.shader", StringComparison.OrdinalIgnoreCase) ||
                 assetPath.StartsWith(
                     OmniProductRoot + "/Runtime/Sharders/", StringComparison.OrdinalIgnoreCase) ||
                 assetPath.StartsWith(

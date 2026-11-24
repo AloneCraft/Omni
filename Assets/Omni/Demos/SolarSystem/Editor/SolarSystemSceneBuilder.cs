@@ -114,7 +114,7 @@ namespace Omni.SolarSystem.Editor{
             GameObject worldObject=RootObject(scene,"LogicalWorld");
             if(worldObject.GetComponent<L.Transform>()==null){worldObject.AddComponent<L.Transform>();}
             Transform world=worldObject.transform;
-            var simulation=new SolarSystemSimulation(SolarSystemSimulation.MoonMassFractionFromCatalog());
+            var simulation=new SolarSystemSimulation(SolarSystemSimulation.MoonMassFractionFromCatalog(global::Omni.Demos.Celestial.DemoCelestialCatalog.LoadForEditor()));
             simulation.Evaluate(SolarTime.UtcToTtSeconds(BuildEpochUtc));
             var bodies=new SolarSystemBody[SolarBodies.Count];
             foreach(SolarBody body in SolarBodies.All){
@@ -138,6 +138,7 @@ namespace Omni.SolarSystem.Editor{
             RemoveRoot(scene,"Sunlight");
             GameObject directorObject=RootObject(scene,"SolarSystem Director");
             var director=directorObject.GetComponent<SolarSystemDirector>();if(director==null){director=directorObject.AddComponent<SolarSystemDirector>();}
+            director.AssignCelestialCatalogForEditor();
             director.Configure(bodies,cameraPose,camera);EditorUtility.SetDirty(director);
             var shading=ConfigureShading(scene,director);
             ConfigureSurface(scene,world,director,shading);

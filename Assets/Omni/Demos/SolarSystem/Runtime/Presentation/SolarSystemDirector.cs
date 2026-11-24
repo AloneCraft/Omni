@@ -21,6 +21,12 @@ namespace Omni.SolarSystem{
     public sealed partial class SolarSystemDirector:MonoBehaviour,SolarSystemCameraController.IBodyState,ISolarBodyFrames,ILogicalTimelineSink{
         public const string EpochArgument="solar-epoch=";
         public const string TimeScaleArgument="solar-timescale=";
+        [SerializeField] private global::Omni.Celestial.CelestialCatalogAsset m_CelestialCatalog;
+        public global::Omni.Celestial.CelestialCatalogAsset CelestialCatalog => this.m_CelestialCatalog;
+#if UNITY_EDITOR
+        public void AssignCelestialCatalogForEditor() => this.m_CelestialCatalog = global::Omni.Demos.Celestial.DemoCelestialCatalog.LoadForEditor();
+#endif
+
         [SerializeField]private SolarSystemBody[] m_Bodies=new SolarSystemBody[SolarBodies.Count];
         [SerializeField]private L.Transform m_CameraPose;
         [SerializeField]private Camera m_Camera;
@@ -162,7 +168,7 @@ namespace Omni.SolarSystem{
 
         private void Start(){
             if(!Application.isPlaying){return;}
-            this.m_Simulation=new SolarSystemSimulation(SolarSystemSimulation.MoonMassFractionFromCatalog());
+            this.m_Simulation=new SolarSystemSimulation(SolarSystemSimulation.MoonMassFractionFromCatalog(this.CelestialCatalog));
             this.m_Clock=new SolarSystemClock(ResolveEpoch(this.m_EpochOverrideUtc,Environment.GetCommandLineArgs(),Application.absoluteURL));
             this.m_Clock.SetScale(ResolveTimeScale(this.m_InitialTimeScale,Environment.GetCommandLineArgs(),Application.absoluteURL));
             this.m_CameraController.MinimumAltitudeFraction=this.m_MinimumAltitudeFraction;

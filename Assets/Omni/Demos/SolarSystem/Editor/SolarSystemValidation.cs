@@ -95,7 +95,7 @@ namespace Omni.SolarSystem.Editor{
         }
 
         private static void CheckCatalog(List<string> failures,List<string> notes){
-            CelestialCatalogSnapshot catalog=CelestialCatalogRuntime.GetSnapshotOrThrow();
+            CelestialCatalogSnapshot catalog=CelestialCatalogRuntime.GetSnapshotOrThrow(global::Omni.Demos.Celestial.DemoCelestialCatalog.LoadForEditor());
             foreach(SolarBody body in SolarBodies.Primary){
                 if(!catalog.TryGet(body.ToString(),out CelestialBodySnapshot snapshot)){failures.Add("共有カタログに天体がありません: "+body);continue;}
                 double catalogDiameter=SolarSystemMath.Read(snapshot.Physical.DiameterMeters);

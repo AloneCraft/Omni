@@ -17,6 +17,7 @@
         "Omni.Streaming.Core",
         "Omni.SolarSystem.Editor",
         "Omni.Celestial.Core",
+        "Omni.Demos.Celestial",
         "Omni.Sequencer.Runtime",
         "Unity.Timeline",
         "Omni.BatchRendering.Runtime",

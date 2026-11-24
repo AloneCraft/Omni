@@ -319,13 +319,13 @@ namespace Omni.Editor.Manager.Tests
 
         /// <summary>
         /// 利用者の環境で生成した対数のShader（Assets/Radial）と、Omniが自分で書いた対数のShader
-        /// （Assets/Omni/Core/Radial/Diagnostics）は、利用者のShaderとして作り直しません。作り直すと同名の写しができ、衝突します。
+        /// （Assets/Omni/Core/RadialDiagnostics）は、利用者のShaderとして作り直しません。作り直すと同名の写しができ、衝突します。
         /// </summary>
         [Test]
         public void GeneratedAndOmniOwnedRadialShaders_AreNeverRegeneratedAsUserShaders()
         {
             Assert.IsTrue(Converter.RadialMaterialConverter.ShouldSkip(
-                "Assets/Omni/Core/Radial/Diagnostics/UnsupportedConversion.shader"));
+                "Assets/Omni/Core/RadialDiagnostics/UnsupportedConversion.shader"));
             Assert.IsTrue(Converter.RadialMaterialConverter.ShouldSkip(
                 Converter.OmniStandardUrpSources.GetGeneratedShaderPath("Shaders/Lit.shader")));
             Assert.IsFalse(Converter.RadialMaterialConverter.ShouldSkip(

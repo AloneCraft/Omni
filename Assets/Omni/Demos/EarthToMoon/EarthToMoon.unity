@@ -27374,6 +27374,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3ef92f3fe09ab0f43880895154f8a26e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Omni.EarthToMoon.Runtime::Omni.EarthToMoon.EarthToMoonDirector
+  m_CelestialCatalog: {fileID: 11400000, guid: f97fb8a16e01c454bb4c2cbc8c7c4a30, type: 2}
   m_Definition: {fileID: 11400000, guid: f7dd0704669e3114abd924fa0e7de169, type: 2}
   m_Timeline: {fileID: 518455714}
   m_BakeControl: {fileID: 518455713}

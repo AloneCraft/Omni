@@ -4002,6 +4002,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9afd506de611c4f4cbd6840a527b89a1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Omni.SolarSystem.Runtime::Omni.SolarSystem.SolarSystemDirector
+  m_CelestialCatalog: {fileID: 11400000, guid: f97fb8a16e01c454bb4c2cbc8c7c4a30, type: 2}
   m_Bodies:
   - {fileID: 1355141002}
   - {fileID: 754530044}
