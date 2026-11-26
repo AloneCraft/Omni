@@ -443,6 +443,26 @@ namespace Omni.Editor.Build
             return InstallProblem.None;
         }
 
+        /// <summary>
+        /// シーン処理時に再読み込みされた Renderer の非永続キャッシュを、接続済みの共有シェーダーへ揃えます。
+        /// 共有リソースの設定や生成物は変更しません。
+        /// </summary>
+        internal static InstallProblem PrepareRendererForBuild(UniversalRendererData renderer, out string error)
+        {
+            InstallProblem problem = DiagnoseInstalled(out error, renderer);
+            if (problem != InstallProblem.StaleFeatureCache)
+                return problem;
+
+            Shader expected = AssetDatabase.LoadAssetAtPath<Shader>(GeneratedShaderPath);
+            foreach (ScreenSpaceAmbientOcclusion feature in renderer.rendererFeatures.OfType<ScreenSpaceAmbientOcclusion>())
+            {
+                if (feature.isActive && !TrySynchronizeFeature(feature, expected, out error))
+                    return InstallProblem.StaleFeatureCache;
+            }
+
+            return DiagnoseInstalled(out error, renderer);
+        }
+
         internal static bool TryRestore(out string error)
         {
             if (!TryGetResources(out object resources, out error))

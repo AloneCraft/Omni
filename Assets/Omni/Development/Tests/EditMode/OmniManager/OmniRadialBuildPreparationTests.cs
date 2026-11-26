@@ -200,6 +200,16 @@ namespace Omni.Editor.Manager.Tests
                 }
 
                 Assert.That(OmniSsaoResourceAdapter.TryValidateInstalled(out error), Is.True, error);
+
+                // Prepare 後に Renderer が再ロードされ、永続化されない shader cache を失う場合を再現する。
+                feature.Dispose();
+                shaderField.SetValue(feature, null);
+                Assert.That(OmniSsaoResourceAdapter.DiagnoseInstalled(out scopedError, renderer),
+                    Is.EqualTo(OmniSsaoResourceAdapter.InstallProblem.StaleFeatureCache), scopedError);
+                Assert.That(OmniSsaoResourceAdapter.PrepareRendererForBuild(renderer, out scopedError),
+                    Is.EqualTo(OmniSsaoResourceAdapter.InstallProblem.None), scopedError);
+                Assert.That(OmniSsaoResourceAdapter.DiagnoseInstalled(out scopedError, renderer),
+                    Is.EqualTo(OmniSsaoResourceAdapter.InstallProblem.None), scopedError);
             }
             finally
             {
