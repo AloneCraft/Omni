@@ -3235,6 +3235,44 @@ namespace Omni
             return new Bounds(terrain.transform.position + local.center, local.size);
         }
 
+        private static bool CanUseNativeTerrainSurface(
+            Camera camera, Terrain terrain, in SharedCameraPacket packet)
+        {
+            // The native Terrain LOD culls in physical space, so require the
+            // existing self-centered physical-raster projection contract.
+            if (!packet.Enabled || packet.SplitProjection.x <= 0.5f || packet.SplitProjection.y <= 0.5f ||
+                !packet.EyeRelative.Equals(Vector4.zero) ||
+                !terrain.drawInstanced || terrain.materialTemplate == null ||
+                terrain.materialTemplate.shader == null ||
+                terrain.materialTemplate.shader.name !=
+                    "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit" ||
+                terrain.terrainData == null ||
+                terrain.terrainData.treeInstanceCount != 0 ||
+                terrain.terrainData.detailPrototypes.Length != 0 ||
+                camera.nearClipPlane > packet.LogicalNearClip ||
+                !TryGetTerrainSafety(terrain, out var safety) || !safety.IsSafe)
+            {
+                return false;
+            }
+
+            Matrix4x4 physicalView = camera.worldToCameraMatrix;
+            if (!camera.cullingMatrix.Equals(camera.projectionMatrix * physicalView))
+            {
+                return false;
+            }
+
+            Vector3 minimum = safety.Minimum;
+            Vector3 maximum = safety.Maximum;
+            Vector3 center = (minimum + maximum) * 0.5f;
+            Vector3 extents = (maximum - minimum) * 0.5f;
+            float farthestDepth = -physicalView.MultiplyPoint3x4(center).z +
+                Mathf.Abs(physicalView.m20) * extents.x +
+                Mathf.Abs(physicalView.m21) * extents.y +
+                Mathf.Abs(physicalView.m22) * extents.z;
+            return float.IsFinite(farthestDepth) && farthestDepth < camera.farClipPlane;
+        }
+
+
         private static bool s_OcclusionWarningShown;
 
         /// <summary>
@@ -4394,6 +4432,17 @@ namespace Omni
                     t.SetSplatMaterialPropertyBlock(s_Block);
                     materialPropertyBlockWriteCount++;
                 }
+                if (!terrainIdentity && !identity && hasCameraRelativeFrame && !logicalContext.IsActive &&
+                    CanUseNativeTerrainSurface(camera, t, in sharedPacket))
+                {
+                    if (RadialTerrainPatchRegistry.HideForCamera(t))
+                    {
+                        s_CameraHiddenTerrainPatches.Add(t);
+                    }
+                    continue;
+                }
+
+
                 bool authoredTerrainFoliage = t.drawTreesAndFoliage;
                 bool hideNativeFoliage = !identity && !terrainIdentity && authoredTerrainFoliage;
                 if (hideNativeFoliage)
