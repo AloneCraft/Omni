@@ -201,3 +201,14 @@ Assets/Omni/Demos/Shared/Earth/Data/**/*.bytes lfs
 
 # Versioned URP manifests verify the exact bytes shipped, including deployed .meta files.
 /Assets/Omni/Core/VersionedUrp~/** -text !eol
+
+# Preserve the injection bytes pinned by the current URP compatibility profile.
+/Assets/Omni/Core/Runtime/Sharders/*.hlsl text eol=crlf
+/Assets/Omni/Core/Runtime/Sharders/*.shader text eol=crlf
+/Assets/Omni/Core/Runtime/Sharders/RadialCameraMotionVectors.shader text eol=lf
+/Assets/Omni/Core/Runtime/Sharders/RadialDepthEncoding.hlsl text eol=lf
+/Assets/Omni/Core/Runtime/Sharders/RadialFacePlane.hlsl text eol=lf
+/Assets/Omni/Core/Runtime/Sharders/RadialForwardSprite.shader text eol=lf
+/Assets/Omni/Core/Runtime/Sharders/RadialScenePhysicalDepth.hlsl text eol=lf
+/Assets/Omni/Core/Runtime/Sharders/RadialShadowCasterPass.hlsl text eol=lf
+/Assets/Omni/Core/Runtime/Sharders/RadialVfxInject.hlsl text eol=lf
