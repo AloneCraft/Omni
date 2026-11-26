@@ -402,10 +402,11 @@ namespace Omni.Editor.Build
         }
 
         /// <summary>
-        /// 共有 resource が Omni の SSAO shader を指し、読み込み済みの有効な SSAO feature の cache もそれに揃っているかを調べ、
+        /// 共有 resource が Omni の SSAO shader を指し、指定された Renderer
+        /// （指定がなければ読み込み済み）の有効な feature の cache もそれに揃っているかを調べ、
         /// 揃っていなければ理由の種類を返します（変更はしません）。
         /// </summary>
-        internal static InstallProblem DiagnoseInstalled(out string error)
+        internal static InstallProblem DiagnoseInstalled(out string error, UniversalRendererData renderer = null)
         {
             if (!TryGetResources(out object resources, out error))
                 return InstallProblem.Unavailable;
@@ -422,9 +423,12 @@ namespace Omni.Editor.Build
                 return InstallProblem.NotConnected;
             }
 
-            foreach (ScreenSpaceAmbientOcclusion feature in Resources.FindObjectsOfTypeAll<ScreenSpaceAmbientOcclusion>())
+            var features = renderer == null
+                ? Resources.FindObjectsOfTypeAll<ScreenSpaceAmbientOcclusion>()
+                : renderer.rendererFeatures.OfType<ScreenSpaceAmbientOcclusion>();
+            foreach (ScreenSpaceAmbientOcclusion feature in features)
             {
-                if (!EditorUtility.IsPersistent(feature) || !feature.isActive) continue;
+                if ((renderer == null && !EditorUtility.IsPersistent(feature)) || !feature.isActive) continue;
                 object pass = s_FeaturePass.GetValue(feature);
                 Material material = pass == null ? null : s_PassMaterial.GetValue(pass) as Material;
                 if (s_FeatureShader.GetValue(feature) as Shader != expected ||

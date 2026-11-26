@@ -355,7 +355,7 @@ namespace Omni.Editor.Build
             if (HasActiveSsao(universalRenderer))
             {
                 OmniSsaoResourceAdapter.InstallProblem ssaoProblem =
-                    OmniSsaoResourceAdapter.DiagnoseInstalled(out string ssaoError);
+                    OmniSsaoResourceAdapter.DiagnoseInstalled(out string ssaoError, universalRenderer);
                 if (ssaoProblem != OmniSsaoResourceAdapter.InstallProblem.None)
                 {
                     throw new BuildFailedException(DescribeSsaoBuildFailure(
