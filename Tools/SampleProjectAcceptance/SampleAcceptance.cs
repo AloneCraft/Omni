@@ -143,8 +143,11 @@ public static class SampleAcceptance
 
     private static void CheckAcceptanceIsolation()
     {
-        string name = Environment.GetEnvironmentVariable("OMNI_ACCEPT_BGO_JOB");
-        if (string.IsNullOrWhiteSpace(name)) throw new InvalidOperationException("BGO job identity is missing.");
+        string directDesktop = Environment.GetEnvironmentVariable("OMNI_ACCEPT_DIRECT_DESKTOP");
+        string name = string.IsNullOrEmpty(directDesktop)
+            ? Environment.GetEnvironmentVariable("OMNI_ACCEPT_BGO_JOB")
+            : Environment.GetEnvironmentVariable("OMNI_ACCEPT_DIRECT_JOB");
+        if (string.IsNullOrWhiteSpace(name)) throw new InvalidOperationException("Acceptance job identity is missing.");
         IntPtr job = OpenJobObject(4, false, name);
         if (job == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
         bool inside;
@@ -163,8 +166,11 @@ public static class SampleAcceptance
         var receipt = new IsolationReceipt { pid = currentProcess.Id, processStartFileTimeUtc = currentProcess.StartTime.ToUniversalTime().ToFileTimeUtc(),
             threadId = thread, jobName = name, threadDesktop = desktop, inputDesktop = inputName, inExpectedJob = inside };
         File.WriteAllText(Path.Combine(Output, Step + "-isolation.json"), JsonUtility.ToJson(receipt, true));
-        if (!inside || !desktop.StartsWith("BgoRender_", StringComparison.Ordinal) || desktop == inputName)
-            throw new InvalidOperationException("Unity does not belong to the expected BGO job and isolated desktop.");
+        bool expectedDesktop = string.IsNullOrEmpty(directDesktop)
+            ? desktop.StartsWith("BgoRender_", StringComparison.Ordinal)
+            : string.Equals(desktop, directDesktop, StringComparison.Ordinal);
+        if (!inside || !expectedDesktop || desktop == inputName)
+            throw new InvalidOperationException("Unity does not belong to the expected acceptance job and isolated desktop.");
     }
 
     /// <summary>パッケージ導入前の原本を同一Unity環境で観測する。</summary>
