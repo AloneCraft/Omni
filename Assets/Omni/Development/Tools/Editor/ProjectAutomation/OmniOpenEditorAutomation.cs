@@ -383,14 +383,18 @@ public static class OmniOpenEditorAutomation
                 HandlePointerLogCommand(id, command);
                 return;
             }
-            if (command == "export-omni-core-signed")
+            if (command == "export-omni-core-signed" || command == "export-omni-package-signed" ||
+                command == "export-omni-asset-store-signed" || command == "sign-omni-experimental")
             {
                 if (!Guid.TryParseExact(id, "N", out Guid requestId))
                 {
                     throw new InvalidOperationException("署名要求には GUID の要求 ID が必要です。");
                 }
-                OmniDistributionPackageBuilder.ExportSignedCoreForAutomation(
-                    requestId, (ok, message) => WriteResponse(id, ok, message));
+                OmniDistributionPackageBuilder.ExportSignedForAutomation(
+                    requestId, command == "export-omni-package-signed" || command == "export-omni-asset-store-signed",
+                    (ok, message) => WriteResponse(id, ok, message),
+                    assetStore: command == "export-omni-asset-store-signed",
+                    experimental: command == "sign-omni-experimental");
                 return;
             }
             if (command == "capture-terminal-natural-gameview" ||

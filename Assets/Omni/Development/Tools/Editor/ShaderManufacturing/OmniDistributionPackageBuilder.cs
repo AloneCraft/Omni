@@ -27,6 +27,12 @@ namespace Omni.Editor.Manager
     {
         internal const string ProductVersion = "0.1.0";
         internal const string DemoSourceRoot = "Assets/Omni/Demos";
+        private const string QuickStartSourceRoot = "Assets/Omni/Development/Distribution/PackageSamples/QuickStart";
+        private const string QuickStartTarget = "Samples~/QuickStart";
+        private const string ExperimentalPackageName = "com.omni.rendering.experimental";
+        private const string ExperimentalPackageRoot = "Packages/" + ExperimentalPackageName;
+        private const string ExperimentalSourceRoot = "Assets/Omni/Experimental/Core";
+        private const string DemoDevelopmentRoot = DemoSourceRoot + "/SolarSystem/Editor/Development";
         internal const string DevelopmentSourceRoot = "Assets/Omni/Core";
         private const string VersionedUrpFolder = "VersionedUrp~";
         private const string NearestVertexShaderPath = "Verification/Shaders/FacePlaneNearestVertex/Lit.shader";
@@ -36,6 +42,7 @@ namespace Omni.Editor.Manager
             RegexOptions.Multiline | RegexOptions.CultureInvariant);
         internal const string PackageAssetRoot = "Packages/" + OmniProductPaths.PackageName;
         internal static readonly string DemoSampleRoot = "Assets/Samples/Omni/" + ProductVersion + "/Demos";
+        private static readonly string ExperimentalSampleRoot = "Assets/Samples/Omni/" + ProductVersion + "/Experimental/Core";
 
         /// <summary>UPM のパッケージ（.tgz）の大きさの上限です。</summary>
         internal const long PackageSizeLimitBytes = 550L * 1024 * 1024;
@@ -198,7 +205,7 @@ namespace Omni.Editor.Manager
             BeginSigning(organizationId,includeDemos);
         }
 
-        internal static void ExportSignedCoreForAutomation(Guid requestId,Action<bool,string> complete)
+        internal static void ExportSignedForAutomation(Guid requestId,bool includeDemos,Action<bool,string> complete,bool assetStore=false,bool experimental=false)
         {
             if(s_SigningJob!=null)
             {
@@ -216,8 +223,8 @@ namespace Omni.Editor.Manager
             {
                 throw new InvalidOperationException("この署名要求の出力先は既に存在します: "+outputDirectory);
             }
-            BeginSigning(organizationId,includeDemos:false,outputDirectory:outputDirectory,
-                complete:complete,exportBeforeSigning:true);
+            BeginSigning(organizationId,includeDemos,outputDirectory:outputDirectory,
+                complete:complete,exportBeforeSigning:true,assetStore:assetStore,experimental:experimental);
         }
 
         /// <summary>書き出します。Radial の生成物を参照する資産があれば、標準へ戻して再実行するかを尋ねます。中止なら null です。</summary>
@@ -354,25 +361,31 @@ namespace Omni.Editor.Manager
         private static SigningJob s_SigningJob;
 
         private static void BeginSigning(string organizationId,bool includeDemos,
-            string outputDirectory=null,Action<bool,string> complete=null,bool exportBeforeSigning=false)
+            string outputDirectory=null,Action<bool,string> complete=null,bool exportBeforeSigning=false,bool assetStore=false,bool experimental=false)
         {
             outputDirectory??=Path.GetFullPath("TestResults/Distribution");
-            string packagePath=Path.Combine(outputDirectory,OmniProductPaths.PackageName+"-"+ProductVersion+".tgz");
+            string packageName=experimental?ExperimentalPackageName:OmniProductPaths.PackageName;
+            string manifestName=experimental?"Omni.Experimental":"Omni";
+            string packagePath=Path.Combine(outputDirectory,packageName+"-"+ProductVersion+".tgz");
             var job=new SigningJob
             {
                 OrganizationId=organizationId,
                 PackagePath=packagePath,
-                UnsignedPath=Path.Combine(outputDirectory,OmniProductPaths.PackageName+"-"+ProductVersion+".unsigned.tgz"),
+                UnsignedPath=Path.Combine(outputDirectory,packageName+"-"+ProductVersion+".unsigned.tgz"),
                 DemosPath=includeDemos?Path.Combine(outputDirectory,"Omni-Demos-"+ProductVersion+".unitypackage"):null,
-                ManifestPath=Path.Combine(outputDirectory,"Omni-"+ProductVersion+".package-manifest.json"),
+                ManifestPath=Path.Combine(outputDirectory,manifestName+"-"+ProductVersion+".package-manifest.json"),
                 WorkDirectory=Path.GetFullPath("Temp/OmniSign/"+Guid.NewGuid().ToString("N")),
                 Complete=complete,
             };
             try
             {
-                if(exportBeforeSigning)
+                if(experimental)
                 {
-                    Export(includeDemos,outputDirectory);
+                    PrepareExperimentalSigning(job);
+                }
+                else if(exportBeforeSigning)
+                {
+                    Export(includeDemos,outputDirectory,assetStore);
                 }
                 Directory.CreateDirectory(job.WorkDirectory);
                 ExtractTgz(packagePath,job.WorkDirectory);
@@ -388,6 +401,37 @@ namespace Omni.Editor.Manager
             s_SigningJob=job;
             EditorApplication.LockReloadAssemblies();
             EditorApplication.update+=PollSigning;
+        }
+
+        /// <summary>既存の Python エクスポーターが作った Experimental を要求専用フォルダーに固定します。</summary>
+        private static void PrepareExperimentalSigning(SigningJob job)
+        {
+            string source=Path.GetFullPath("TestResults/Distribution/asset-store-input/Omni.Experimental-"+ProductVersion+".tgz");
+            Directory.CreateDirectory(Path.GetDirectoryName(job.PackagePath));
+            File.Copy(source,job.PackagePath);
+            string packageJson=ReadTgzText(job.PackagePath,"package.json");
+            PackageJsonIdentity identity=JsonUtility.FromJson<PackageJsonIdentity>(packageJson);
+            if(identity==null||identity.name!=ExperimentalPackageName||identity.version!=ProductVersion)
+            {
+                throw new InvalidDataException("Experimental の技術名またはバージョンが一致しません: "+source);
+            }
+            var manifest=new PackageManifest
+            {
+                productVersion=ProductVersion,
+                unityVersion=Application.unityVersion,
+                packageSha256=ComputeHash(job.PackagePath),
+                packageBytes=new FileInfo(job.PackagePath).Length,
+                packageFiles=ReadTgzHashes(job.PackagePath).Keys.Select(StripRoot).OrderBy(path=>path,StringComparer.Ordinal).ToArray(),
+                demoFiles=Array.Empty<string>(),
+            };
+            File.WriteAllText(job.ManifestPath,JsonUtility.ToJson(manifest,true)+"\n",new UTF8Encoding(false));
+        }
+
+        [Serializable]
+        private sealed class PackageJsonIdentity
+        {
+            public string name = null;
+            public string version = null;
         }
 
         private static void PollSigning()
@@ -481,8 +525,11 @@ namespace Omni.Editor.Manager
             {
                 message+="\n\n"+(job.PackageJsonNote.Length>300?job.PackageJsonNote.Substring(0,300)+"…":job.PackageJsonNote);
             }
-            EditorUtility.RevealInFinder(job.PackagePath);
-            EditorUtility.DisplayDialog("Omni: パッケージを署名つきで書き出しました",message,"閉じる");
+            if(EditorUtility.DisplayDialog("Omni: パッケージを署名つきで書き出しました",
+                message,"出力先を開く","閉じる"))
+            {
+                EditorUtility.RevealInFinder(job.PackagePath);
+            }
         }
 
         /// <summary>署名した tgz を検証し、配布する tgz として置きます。成功なら null、失敗なら理由を返します。</summary>
@@ -921,17 +968,28 @@ namespace Omni.Editor.Manager
         private static string DependencyReportName(bool includeDemos) =>
             "Omni-"+ProductVersion+(includeDemos?"":"-Core")+".dependency-violations.txt";
 
-        private static string Export(bool includeDemos,string outputDirectory=null)
+        private static string Export(bool includeDemos,string outputDirectory=null,bool assetStore=false)
         {
             string projectRoot=Path.GetFullPath(".");
             outputDirectory??=Path.GetFullPath("TestResults/Distribution");
             Directory.CreateDirectory(outputDirectory);
 
             List<Entry> package=CollectPackageEntries(projectRoot);
-            List<Entry> demos=includeDemos?CollectDemoEntries(projectRoot):new List<Entry>();
+            if(assetStore)
+            {
+                // Quick Start は Asset Store 版の Package Manager Samples から取り込みます。
+                CollectTree(projectRoot,QuickStartSourceRoot,package,
+                    new HashSet<string>(package.Select(entry=>entry.SourceAssetPath),StringComparer.Ordinal),
+                    path=>QuickStartTarget+path.Substring(QuickStartSourceRoot.Length));
+                if(!package.Any(entry=>entry.Target==QuickStartTarget+"/QuickStart.unity"))
+                {
+                    throw new FileNotFoundException("Quick Start scene is missing: "+QuickStartSourceRoot);
+                }
+            }
+            List<Entry> demos=includeDemos?CollectDemoEntries(projectRoot,assetStore):new List<Entry>();
 
             var violations=new List<string>();
-            ValidatePaths(package.Concat(demos).Select(entry=>entry.SourceAssetPath).ToArray(),includeDemos);
+            ValidatePaths(package.Concat(demos).Select(entry=>entry.SourceAssetPath).ToArray(),includeDemos,assetStore);
             var packageSet=new HashSet<string>(package.Select(entry=>entry.SourceAssetPath),StringComparer.Ordinal);
             var demoSet=new HashSet<string>(demos.Select(entry=>entry.SourceAssetPath),StringComparer.Ordinal);
             // 代わりの Scene の元は、本体の資産の代わりに入るので、本体の一部として許す。
@@ -939,6 +997,14 @@ namespace Omni.Editor.Manager
             packageAllowed.UnionWith(package.Where(entry=>entry.DependencyAssetPath!=null)
                 .Select(entry=>entry.DependencyAssetPath));
             violations.AddRange(CollectDependencyViolations(package,packageAllowed,null,"package"));
+            if(assetStore&&includeDemos)
+            {
+                // 大型デモの依存は別途導入する Experimental UPM から解決します。
+                var experimental=new List<Entry>();
+                CollectTree(projectRoot,ExperimentalSourceRoot,experimental,
+                    new HashSet<string>(StringComparer.Ordinal),path=>path);
+                demoSet.UnionWith(experimental.Select(entry=>entry.SourceAssetPath));
+            }
             violations.AddRange(CollectDependencyViolations(demos,packageAllowed,demoSet,"demos"));
             string[] allPaths=packageSet.Concat(demoSet).OrderBy(path=>path,StringComparer.Ordinal).ToArray();
             violations.AddRange(CollectStandardStateViolations(allPaths));
@@ -949,10 +1015,10 @@ namespace Omni.Editor.Manager
             string reportPath=Path.Combine(outputDirectory,DependencyReportName(includeDemos));
 
             // 個人名・利用者のフォルダの検査は、書き出す本文（読み替え後）に対して行う。
-            WritePackageTgz(package,packagePath,violations);
+            WritePackageTgz(package,packagePath,violations,assetStore);
             if(includeDemos)
             {
-                WriteDemosUnityPackage(demos,demosPath,violations,projectRoot);
+                WriteDemosUnityPackage(demos,demosPath,violations,projectRoot,assetStore);
             }
 
             long packageBytes=new FileInfo(packagePath).Length;
@@ -1119,7 +1185,7 @@ namespace Omni.Editor.Manager
             entries.RemoveAll(entry=>entry.IsFolder&&!folderHasFile.Contains(entry.Target));
         }
 
-        private static List<Entry> CollectDemoEntries(string projectRoot)
+        private static List<Entry> CollectDemoEntries(string projectRoot,bool assetStore)
         {
             // 原本が無いデモを出荷しない。通知は依存検査の Asset 一覧へ混ぜず、tar に明示追加する。
             ReadDemoLegalFiles(projectRoot);
@@ -1129,7 +1195,13 @@ namespace Omni.Editor.Manager
             {
                 throw new DirectoryNotFoundException("Required demo root is missing: "+DemoSourceRoot);
             }
-            CollectTree(projectRoot,DemoSourceRoot,entries,seen,DemoPathOf);
+            CollectTree(projectRoot,DemoSourceRoot,entries,seen,DemoPathOf,
+                path=>path!=DemoDevelopmentRoot&&!path.StartsWith(DemoDevelopmentRoot+"/",StringComparison.Ordinal));
+            if(!assetStore)
+            {
+                CollectTree(projectRoot,ExperimentalSourceRoot,entries,seen,
+                    path=>ExperimentalSampleRoot+path.Substring(ExperimentalSourceRoot.Length));
+            }
             return entries;
         }
 
@@ -1160,13 +1232,18 @@ namespace Omni.Editor.Manager
         }
 
         private static void CollectTree(
-            string projectRoot,string root,List<Entry> entries,HashSet<string> seen,Func<string,string> map)
+            string projectRoot,string root,List<Entry> entries,HashSet<string> seen,Func<string,string> map,
+            Func<string,bool> include=null)
         {
             AddFolder(projectRoot,root,entries,seen,map);
             string fullRoot=Path.Combine(projectRoot,root);
             foreach(string directory in Directory.GetDirectories(fullRoot,"*",SearchOption.AllDirectories))
             {
-                AddFolder(projectRoot,ToAssetPath(projectRoot,directory),entries,seen,map);
+                string path=ToAssetPath(projectRoot,directory);
+                if(include==null||include(path))
+                {
+                    AddFolder(projectRoot,path,entries,seen,map);
+                }
             }
             foreach(string file in Directory.GetFiles(fullRoot,"*",SearchOption.AllDirectories))
             {
@@ -1177,7 +1254,11 @@ namespace Omni.Editor.Manager
                 {
                     continue;
                 }
-                AddFile(projectRoot,ToAssetPath(projectRoot,file),entries,seen,map);
+                string path=ToAssetPath(projectRoot,file);
+                if(include==null||include(path))
+                {
+                    AddFile(projectRoot,path,entries,seen,map);
+                }
             }
         }
 
@@ -1265,7 +1346,7 @@ namespace Omni.Editor.Manager
             }
         }
 
-        private static void ValidatePaths(string[] paths,bool includeDemos)
+        private static void ValidatePaths(string[] paths,bool includeDemos,bool assetStore)
         {
             ValidateSecrets(paths);
             string[] denied=
@@ -1275,6 +1356,12 @@ namespace Omni.Editor.Manager
             };
             for(int index=0;index<paths.Length;index++)
             {
+                // 許可済みの Quick Start のみ、開発ツリーから製品サンプルへ移します。
+                if(assetStore&&(paths[index]==QuickStartSourceRoot||
+                    paths[index].StartsWith(QuickStartSourceRoot+"/",StringComparison.Ordinal)))
+                {
+                    continue;
+                }
                 for(int deniedIndex=0;deniedIndex<denied.Length;deniedIndex++)
                 {
                     if(paths[index].StartsWith(denied[deniedIndex],StringComparison.OrdinalIgnoreCase))
@@ -1368,10 +1455,11 @@ namespace Omni.Editor.Manager
         /// それ以外の <c>Assets/Omni/Core</c> は package へ変えます。C# の本体は場所に依存しない書き方に直してあるので、
         /// 本体の C# と翻訳カタログは触りません（msgid が変わるため）。
         /// </summary>
-        internal static string RewriteDevelopmentPaths(string text)
+        internal static string RewriteDevelopmentPaths(string text,bool externalExperimental=false)
         {
             return text
                 .Replace(DemoSourceRoot,DemoSampleRoot)
+                .Replace(ExperimentalSourceRoot,externalExperimental?ExperimentalPackageRoot:ExperimentalSampleRoot)
                 .Replace(DevelopmentSourceRoot,PackageAssetRoot);
         }
 
@@ -1405,7 +1493,7 @@ namespace Omni.Editor.Manager
         /// 書き出す本文を返します。読み替えが要らないとき、または大きすぎる／バイナリのときは null（元ファイルをそのまま書く）です。
         /// 読み替えた本文は個人名・利用者のフォルダの検査も受けます。
         /// </summary>
-        private static byte[] RewrittenContent(Entry entry,bool demo,List<string> violations)
+        private static byte[] RewrittenContent(Entry entry,bool demo,List<string> violations,bool externalExperimental=false)
         {
             if(entry.IsFolder)
             {
@@ -1422,7 +1510,7 @@ namespace Omni.Editor.Manager
                 return null;
             }
             string text=Encoding.UTF8.GetString(raw);
-            string rewritten=ShouldRewrite(entry.Target,demo)?RewriteDevelopmentPaths(text):text;
+            string rewritten=ShouldRewrite(entry.Target,demo)?RewriteDevelopmentPaths(text,externalExperimental):text;
             if(!demo&&entry.Target==NearestVertexShaderPath)
             {
                 string includes=PackageAssetRoot+"/"+VersionedUrpFolder+"/Shaders/URP/"+NearestVertexProfileId+"/";
@@ -1466,7 +1554,7 @@ namespace Omni.Editor.Manager
 
         // ── 書き出し ──────────────────────────────────────────────
 
-        private static void WritePackageTgz(List<Entry> entries,string outputPath,List<string> violations)
+        private static void WritePackageTgz(List<Entry> entries,string outputPath,List<string> violations,bool assetStore)
         {
             using(FileStream file=File.Create(outputPath))
             using(var gzip=new GZipStream(file,System.IO.Compression.CompressionLevel.Optimal))
@@ -1492,14 +1580,14 @@ namespace Omni.Editor.Manager
                         tar.AddFile(name+".meta",entry.MetaFullPath);
                     }
                 }
-                AddGeneratedPackageFiles(tar);
+                AddGeneratedPackageFiles(tar,assetStore);
                 tar.Finish();
             }
         }
 
-        private static void AddGeneratedPackageFiles(TarWriter tar)
+        private static void AddGeneratedPackageFiles(TarWriter tar,bool assetStore)
         {
-            tar.AddFile("package/package.json",Encoding.UTF8.GetBytes(BuildPackageJson()));
+            tar.AddFile("package/package.json",Encoding.UTF8.GetBytes(BuildPackageJson(assetStore)));
             tar.AddFile("package/package.json.meta",Encoding.ASCII.GetBytes(BuildFileMeta("package.json")));
             // リポジトリ直下の LICENSE.md と CHANGELOG.md を、Packaging/build_packages.py（common_files）と同じく、パッケージの直下へ入れます。
             string projectRoot=Directory.GetParent(Application.dataPath)?.FullName;
@@ -1514,7 +1602,7 @@ namespace Omni.Editor.Manager
             }
         }
 
-        internal static string BuildPackageJson()
+        internal static string BuildPackageJson(bool includeQuickStart=false)
         {
             var builder=new StringBuilder();
             builder.Append("{\n");
@@ -1527,6 +1615,12 @@ namespace Omni.Editor.Manager
             builder.Append("  \"license\": \"SEE LICENSE IN LICENSE.md\",\n");
             builder.Append("  \"description\": \"Omni holds positions and orientations in Logical coordinates, from very small scales to astronomical ones, and projects them to finite display coordinates for the Scene View, Game View, Player and GPU.\",\n");
             builder.Append("  \"keywords\": [\"rendering\", \"large world\", \"logarithmic\", \"URP\"],\n");
+            if(includeQuickStart)
+            {
+                builder.Append("  \"samples\": [{\"displayName\": \"Quick Start\", ");
+                builder.Append("\"description\": \"Compare standard and logarithmic rendering across astronomical distances.\", ");
+                builder.Append("\"path\": \"").Append(QuickStartTarget).Append("\"}],\n");
+            }
             builder.Append("  \"dependencies\": {\n");
             for(int index=0;index<s_PackageDependencies.Length;index++)
             {
@@ -1577,7 +1671,7 @@ namespace Omni.Editor.Manager
             return result;
         }
 
-        private static void WriteDemosUnityPackage(List<Entry> entries,string outputPath,List<string> violations,string projectRoot)
+        private static void WriteDemosUnityPackage(List<Entry> entries,string outputPath,List<string> violations,string projectRoot,bool assetStore)
         {
             // 原本欠落や取り込み先の重複では、既存の archive を切り詰める前に失敗する。
             Dictionary<string,byte[]> legalFiles=ReadDemoLegalFiles(projectRoot);
@@ -1605,7 +1699,7 @@ namespace Omni.Editor.Manager
                     }
                     if(!entry.IsFolder)
                     {
-                        byte[] rewritten=RewrittenContent(entry,true,violations);
+                        byte[] rewritten=RewrittenContent(entry,true,violations,assetStore);
                         if(rewritten!=null)
                         {
                             tar.AddFile(guid+"/asset",rewritten);

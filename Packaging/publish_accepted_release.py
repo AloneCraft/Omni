@@ -85,10 +85,12 @@ def assemble(tag, archive, work, repo=REPO, ref=None):
         core = dist / f"Omni-{version}.tgz"
         shutil.copyfile(archive, core)
         python = sys.executable
+        run(python, "-B", "Packaging/build_packages.py", "experimental", "--tag", tag, "--out", str(dist), cwd=tree)
         run(python, "-B", "Packaging/build_packages.py", "samples", "--tag", tag, "--out", str(dist), cwd=tree)
         run(python, "-B", "Packaging/build_packages.py", "demo", "--tag", tag, "--out", str(dist),
-            "--core-tgz", str(core), cwd=tree)
-        files = [core, dist / f"Omni.Samples-{version}.tgz", dist / f"Omni.Demo-{version}.zip"]
+            "--core-tgz", str(core), "--experimental-tgz", str(dist / f"Omni.Experimental-{version}.tgz"), cwd=tree)
+        files = [core, dist / f"Omni.Experimental-{version}.tgz", dist / f"Omni.Samples-{version}.tgz",
+                 dist / f"Omni.Demo-{version}.zip"]
         manifest = {"version": version, "files": [{"name": f.name, "bytes": f.stat().st_size, "sha256": sha(f)}
                                                    for f in files]}
         unity = run(python, "-B", "-c", "import sys; sys.path.insert(0, 'Packaging'); import omni_pkg as op; "

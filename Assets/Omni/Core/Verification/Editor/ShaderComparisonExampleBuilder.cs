@@ -353,11 +353,9 @@ namespace Omni.Verification.Editor
                 var scene = new ExampleScene(cameras, pipeline, camera.transform.position * 1.6f,
                     Quaternion.LookRotation(new Vector3(0, 1, 8) - camera.transform.position * 1.6f),
                     camera.fieldOfView, camera.nearClipPlane, camera.farClipPlane);
-                Terrain[] radialTerrains = Find<Terrain>(source)
-                    .Select(terrain => scene.AddTerrain(terrain, terrain.transform.position, includeVegetation: true)).ToArray();
-                OmniTerrainVegetationBinder.Result vegetation = OmniTerrainVegetationBinder.Apply(radialTerrains);
-                if (vegetation.Bound == 0 || vegetation.Diagnostics.Count > 0)
-                    throw new IOException("比較シーンに地形の植生を準備できません。\n" + string.Join("\n", vegetation.Diagnostics));
+                // 配布シーンは標準状態で保存し、対数切替時に植生の Binding を生成します。
+                foreach (Terrain terrain in Find<Terrain>(source))
+                    scene.AddTerrain(terrain, terrain.transform.position, includeVegetation: true);
                 foreach (Light light in Find<Light>(source))
                     scene.AddLight(light, light.transform.position, light.transform.rotation);
                 paths.Add(scene.Save("Terrain_Vegetation", "Terrain and vegetation",

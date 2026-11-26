@@ -86,6 +86,11 @@ namespace Omni.Editor.Manager.Tests
             {
                 //対象が無い本文は変わらない
                 Assert.That(OmniDistributionPackageBuilder.RewriteDevelopmentPaths("Packages/x/y"), Is.EqualTo("Packages/x/y"));
+                Assert.That(
+                    OmniDistributionPackageBuilder.RewriteDevelopmentPaths(
+                        "Assets/Omni/Experimental/Core/Nature/Shaders/ProceduralTree.shader"),
+                    Is.EqualTo(
+                        "Assets/Samples/Omni/0.1.0/Experimental/Core/Nature/Shaders/ProceduralTree.shader"));
             }
         }
 
@@ -132,6 +137,25 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.DoesNotContain("\"samples\"", json);
             StringAssert.DoesNotContain("author", json);
             StringAssert.DoesNotContain("kazuh", json);
+        }
+
+        [Test]
+        public void AssetStorePackage_AdvertisesQuickStartWithoutExperimentalDependency()
+        {
+            string json = OmniDistributionPackageBuilder.BuildPackageJson(includeQuickStart: true);
+            StringAssert.Contains("\"displayName\": \"Quick Start\"", json);
+            StringAssert.Contains("\"path\": \"Samples~/QuickStart\"", json);
+            StringAssert.DoesNotContain("com.omni.rendering.experimental", json);
+        }
+
+        [Test]
+        public void AssetStoreDemo_ResolvesExperimentalThroughTheInstalledPackage()
+        {
+            string rewritten = OmniDistributionPackageBuilder.RewriteDevelopmentPaths(
+                "Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/Example.compute",
+                externalExperimental: true);
+            Assert.That(rewritten, Is.EqualTo(
+                "Packages/com.omni.rendering.experimental/VirtualGeometry/Runtime/Example.compute"));
         }
 
         [Test]

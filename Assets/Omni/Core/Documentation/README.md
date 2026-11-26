@@ -21,16 +21,12 @@ Omniは、非常に小さい尺度から天体規模までの位置・姿勢をL
 - Visual Effect Graph `17.6.0`（`Converter`が参照します）
 - Cinemachine `6.6.0`（パッケージの依存として自動で入ります。`RadialObserverRig`のCinemachine連携で使います）
 - Entities／Entities Graphicsは任意です（あるときだけDOTSの検査を有効にします）。
-- Burst（パッケージの依存として自動で入ります。`VirtualGeometry`の地形の生成で使います）
+- Burst（パッケージの依存として自動で入ります。[実験的機能](#実験的機能)の`VirtualGeometry`の地形の生成などで使います）
 - Windows EditorおよびWindows Playerを主な検証環境としています。
 
 URPなどのパッケージの版は、このパッケージを作成・検証した環境の版です。別バージョンへ導入する場合は、まず`Verification/Hub.unity`で描画経路を確認してください。
 
 Omniの変換規約はURPのシェーダーのソースを文字列として書き換えるので、規約を検証した版（URP `17.6.x`、Shader Graph `17.6.x`、VFX Graph `17.6.x`、Unity 6000.6系）より新しい版では、書き換え位置が合わずに変換が止まることがあります。Unity 7.0（URP `17.7.0`）は未対応です。URP Package Samplesを切り替えると、LitとParticles Unlitの材質が変換不能になり、診断表示になります（確認した環境では、診断表示になった39件のうち38件）。この状態を早く知らせるため、対応範囲の外の版にOmniを入れると、Editorの起動時に`[Omni]`の警告をConsoleへ1回出し、Omni Managerの通知パネルにも警告を出し続けます。対数への切替の直前にも同じ警告を出します。警告は変換を止めません。
-
-### Virtual Geometry と Streaming
-
-`VirtualGeometry`（GPUでLODを選んで描く地形とメッシュ）と`Streaming`（データを必要な分だけ取り寄せる部品）は、0.1の機能として本体に入っています。**これらのAPI（名前空間・型名）は、今後の版で変わることがあります。**
 
 ### ビルド対象（0.1）
 
@@ -62,6 +58,8 @@ Omniは独自の品質プロファイルや品質設定を持ちません。品�
 | `Localization` | Editor UIの翻訳カタログ |
 | `Verification` | 購入者が導入環境を確認できるHubと機能別fixture |
 | `RadialDiagnostics` | 変換できないMaterialの使用箇所を示す診断Shader（`Omni/Radial/Diagnostics/UnsupportedConversion`） |
+
+[実験的機能](#実験的機能)は`Assets/Omni/Experimental`に置きます（`Core`に仕組み、`Demos`にデモ）。
 
 使い方の例（Quick Start）は別のパッケージ`com.omni.rendering.samples`です。デモ（`EarthToMoon`、`SolarSystem`、`CosmicScale`、`Moon`の各Sceneと、共有の部品`Shared`、`Materials`）は別のUnityプロジェクトです。どちらもこのパッケージには含まれません（上の「導入」を参照）。
 
@@ -115,6 +113,24 @@ Hubの詳しい操作と機能別Sceneは[Verification README](../Verification/R
   - 操作はCosmicScaleと同じで、ドラッグで注視点のまわりを回せます（Homeで戻ります）。
 - `Assets/Omni/Demos/CosmicScale/CosmicEvents.unity`は、同じデモの3つ目のSceneです。宇宙で起きる突発的な現象を、時間の短いもの（ミリ秒のパルサー）から長いもの（億年の銀河衝突）へ続けて再生します。場面ごとに時間の速さを示し、画面下のシークバーで任意の場面へ移れます。
 - 公開デモSceneは`EarthToMoon.unity`、`SolarSystem.unity`、`CosmicScale.unity`、`CosmicHierarchy.unity`、`CosmicEvents.unity`です。Shaderと月面の確認Sceneは`Assets/Omni/Core/Verification`配下にあります。
+
+## 実験的機能
+
+実験的機能は、対数レンダリングを効果的に見せるための仕組みと、それを使ったデモです。Omni本体と一緒に配りますが、正式な製品には搭載せず、**正式にはサポートしません**。将来、一部をOmni本体へ取り込むことがあります。**APIと挙動（名前空間・型名・置き場所を含む）は変わることがあります。**
+
+| 機能 | 何ができるか |
+| --- | --- |
+| VirtualGeometry | 天体規模の地形と高ポリゴンのモデルを、画面に必要な細かさだけGPUで選んで描きます。Moon、EarthToMoon、SolarSystem、CosmicScaleなどのデモが使います |
+| Streaming | 実測の標高などのデータを、必要な分だけ取り寄せます（Windowsはファイル、WebはHTTP） |
+| VirtualObject | 物体が画面で何画素に見えるかで、描き方の段（点、地表、岩など）を切り替えます |
+| PcgWfc | 規則から物を置く手続き生成の基盤です。同じ版と種なら、いつも同じ結果になります |
+| VoidMegastructure（デモ） | 10 kmの遠景から0.5 mの欠けまでつながる、虚空の巨大構造物です |
+| VoidDebris（デモ） | 巨大構造物の一部を切り出し、数万個のブロックをDOTSで目の前で飛ばします |
+| ProceduralTree | 数値の資産から木と草を作り、ベイクしてPrefabにします |
+| Exploration | 天体の検索・選択・移動の指示を扱います（SolarSystemの天体カタログ） |
+| DOTS Radial（研究用のデモ） | DOTSで描いた物体を対数レンダリングで描く道筋を試します。Omni 0.1はDOTSの対数レンダリングを止めます |
+
+それぞれの動かし方、設定、中の仕組み、自分で試すときの手がかり、制限は[実験的機能](ExperimentalFeatures.md)にあります。
 
 ## 生成物
 

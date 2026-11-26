@@ -69,6 +69,12 @@ class FakeRepository:
                                     'requiredFiles': ['Runtime/A.txt']})
         self.config['samples']['items'] = [{'folder': 'QuickStart', 'source': 'Assets/Samples/QuickStart',
                                             'displayName': 'Quick Start', 'description': 'd'}]
+        self.config['experimental'].update({
+            'roots': ['Nature'], 'dependencies': [], 'requiredFiles': ['Nature/N.txt'],
+            'samples': [{'folder': 'Void', 'displayName': 'Void', 'description': 'd',
+                         'sources': [{'source': 'Assets/Omni/Experimental/Demos/V', 'folder': 'V'}]}]})
+        self.experimental_tgz = None
+        self.config['demo']['excludeFolders'] = []
         if minimum_unity is None:
             self.config.pop('minimumUnity', None)
         else:
@@ -80,6 +86,11 @@ class FakeRepository:
         self._asset('Assets/Omni/Core/Runtime/A.txt', 'a', '2')
         self._asset('Assets/Samples/QuickStart', None, '3')
         self._asset('Assets/Samples/QuickStart/B.txt', 'b', '4')
+        self._asset('Assets/Omni/Experimental/Core/Nature', None, 'd')
+        self._asset('Assets/Omni/Experimental/Core/Nature/N.txt', 'n', 'e')
+        self._asset('Assets/Omni/Experimental/Core/Nature/N.asmdef', '{"name":"Test.Experimental"}', 'c')
+        self._asset('Assets/Omni/Experimental/Demos/V', None, 'f')
+        self._asset('Assets/Omni/Experimental/Demos/V/V.txt', 'v', '0')
 
     def _write(self, relative, text):
         path = os.path.join(self.root, relative)
@@ -100,6 +111,7 @@ class FakeRepository:
         with contextlib.redirect_stdout(io.StringIO()):
             core = build_packages.build_core(self.root, config, '0.1.0', out_dir, 0)
             samples = build_packages.build_samples(self.root, config, '0.1.0', out_dir, 0)
+            self.experimental_tgz = build_packages.build_experimental(self.root, config, '0.1.0', out_dir, 0)
         return core, samples
 
     def patch_root(self):
@@ -146,7 +158,7 @@ class MinimumUnityBuildTests(unittest.TestCase):
     def test_build_stops_without_a_minimum(self):
         repo = FakeRepository(os.path.join(self.folder, 'repo'), minimum_unity=None)
         os.makedirs(self.out)
-        for build in (build_packages.build_core, build_packages.build_samples):
+        for build in (build_packages.build_core, build_packages.build_samples, build_packages.build_experimental):
             with self.assertRaises(op.PackagingError):
                 build(repo.root, repo.config, '0.1.0', self.out, 0)
         self.assertEqual(os.listdir(self.out), [])
@@ -162,7 +174,7 @@ class MinimumUnityBuildTests(unittest.TestCase):
             repo.build(self.out, stale)
             mismatched = [e for e in vp.validate(self.out, 'v0.1.0').errors if 'minimumUnity' in e]
         self.assertEqual(matching, [])
-        self.assertEqual(sorted(e.split(':')[0] for e in mismatched), ['core', 'samples'])
+        self.assertEqual(sorted(e.split(':')[0] for e in mismatched), ['core', 'experimental', 'samples'])
         self.assertTrue(all('unityRelease' in e and "'4f1'" in e for e in mismatched), mismatched)
 
     def test_validator_stops_without_a_minimum(self):
@@ -204,14 +216,11 @@ class InstallableDemoSampleTests(unittest.TestCase):
         self.repo._write('Packaging/sample-notice.txt', 'Third-party notices')
         self.repo._asset('Assets/Omni/Demos', None, '5')
         self.repo._asset('Assets/Omni/Demos/Scene.unity',
-                         'Assets/Omni/Demos/Scene.unity\nAssets/Omni/Experimental/Streaming/Code.cs\n', '6')
-        self.repo._asset('Assets/Omni/Experimental/Streaming', None, '7')
-        self.repo._asset('Assets/Omni/Experimental/Streaming/Code.cs', 'class Code {}', '8')
+                         'Assets/Omni/Demos/Scene.unity\nAssets/Omni/Experimental/Core/Nature/N.txt\n', '6')
         self.repo.config['demoSample'] = {
             'name': 'com.omni.rendering.demo-samples', 'displayName': 'Omni Demo Samples',
             'description': 'Separate demo sample', 'keywords': ['samples'],
             'sampleName': 'Omni Demo', 'source': 'Assets/Omni/Demos',
-            'supportRoots': [{'source': 'Assets/Omni/Experimental/Streaming', 'folder': 'Streaming'}],
             'dependencies': ['com.unity.test-framework'], 'license': 'LicenseRef-Omni-Demo-NonCommercial',
             'licenseFile': 'Packaging/sample-license.md',
             'noticeFiles': {'Third-Party Notices.txt': 'Packaging/sample-notice.txt'},
@@ -260,13 +269,12 @@ class InstallableDemoSampleTests(unittest.TestCase):
             self.assertEqual(manifest['samples'][0]['path'], 'Samples~/Demo')
             identity = json.load(archive.extractfile('package/core-identity.json'))
             self.assertEqual(identity['sha256'], self.core_sha)
-            self.assertIn('package/Samples~/Demo/Dependencies/Streaming/Code.cs.meta', names)
-            self.assertIn(b'guid: ' + b'8' * 32,
-                          archive.extractfile('package/Samples~/Demo/Dependencies/Streaming/Code.cs.meta').read())
+            self.assertEqual(manifest['dependencies']['com.omni.rendering.experimental'], '0.1.0')
+            self.assertFalse([n for n in names if '/Dependencies/' in n])
             self.assertNotIn('package/Runtime/A.txt', names)
             text = archive.extractfile('package/Samples~/Demo/Demos/Scene.unity').read().decode('utf-8')
             self.assertIn('Assets/Samples/Omni Demo Samples/0.1.0/Omni Demo/Demos/Scene.unity', text)
-            self.assertIn('Assets/Samples/Omni Demo Samples/0.1.0/Omni Demo/Dependencies/Streaming/Code.cs', text)
+            self.assertIn('Packages/com.omni.rendering.experimental/Nature/N.txt', text)
             self.assertIn(b'Non-commercial', archive.extractfile('package/LICENSE.md').read())
 
     def test_explicit_development_source_is_not_packaged(self):
@@ -291,21 +299,21 @@ class InstallableDemoSampleTests(unittest.TestCase):
                 self.assertEqual(os.listdir(self.out), [])
 
     def test_support_readme_rewrite_preserves_document_and_removes_local_path(self):
-        asset = 'Assets/Omni/Experimental/Streaming/README.md'
+        asset = 'Assets/Omni/Demos/README.md'
         self.repo._asset(asset, 'Source: G:\\private\\repo. Experimental API.', 'a')
         self.repo.config['demoSample']['documentRewrites'] = [
             {'asset': asset, 'old': 'G:\\private\\repo', 'new': 'the upstream repository'}]
         with quiet():
             path = self.build_sample()
         with tarfile.open(path, 'r:gz') as archive:
-            body = archive.extractfile('package/Samples~/Demo/Dependencies/Streaming/README.md').read().decode('utf-8')
+            body = archive.extractfile('package/Samples~/Demo/Demos/README.md').read().decode('utf-8')
             self.assertEqual(body, 'Source: the upstream repository. Experimental API.')
 
     def test_stale_or_non_readme_rewrite_is_rejected(self):
-        asset = 'Assets/Omni/Experimental/Streaming/README.md'
+        asset = 'Assets/Omni/Demos/README.md'
         self.repo._asset(asset, 'Source: local', 'a')
         for item in ({'asset': asset, 'old': 'missing', 'new': 'safe'},
-                     {'asset': 'Assets/Omni/Experimental/Streaming/Code.cs', 'old': 'class', 'new': 'other'}):
+                     {'asset': 'Assets/Omni/Demos/Scene.unity', 'old': 'Assets', 'new': 'other'}):
             with self.subTest(item=item):
                 self.repo.config['demoSample']['documentRewrites'] = [item]
                 with self.assertRaises(op.PackagingError):
@@ -332,13 +340,6 @@ class InstallableDemoSampleTests(unittest.TestCase):
     def test_invalid_asset_does_not_leave_partial_archive(self):
         self.repo._write('Assets/Omni/Demos/Scene.unity',
                          'version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 3\n')
-        with self.assertRaises(op.PackagingError):
-            self.build_sample()
-        self.assertEqual(os.listdir(self.out), [])
-
-    def test_overlapping_support_roots_are_rejected(self):
-        self.repo.config['demoSample']['supportRoots'].append(
-            {'source': 'Assets/Omni/Experimental/Streaming/Nested', 'folder': 'Nested'})
         with self.assertRaises(op.PackagingError):
             self.build_sample()
         self.assertEqual(os.listdir(self.out), [])
@@ -377,7 +378,8 @@ class DemoLicenseTests(unittest.TestCase):
     def build(self):
         core, _ = self.repo.build(self.out)
         with contextlib.redirect_stdout(io.StringIO()):
-            return build_packages.build_demo(self.repo.root, self.repo.config, '0.1.0', self.out, 0, core)
+            return build_packages.build_demo(self.repo.root, self.repo.config, '0.1.0', self.out, 0, core,
+                                             self.repo.experimental_tgz)
 
     def test_demo_manifest_declares_module_required_by_solar_content(self):
         self.repo.config['demo']['dependencies'] = op.load_config()['demo']['dependencies']
@@ -407,7 +409,7 @@ class DemoLicenseTests(unittest.TestCase):
         with mock.patch.object(build_packages, 'write_entry', side_effect=op.PackagingError('asset rejected')):
             with self.assertRaisesRegex(op.PackagingError, 'asset rejected'):
                 build_packages.build_demo(self.repo.root, self.repo.config, '0.1.0', self.out, 0,
-                                          os.path.join(self.out, 'Omni-0.1.0.tgz'))
+                                          os.path.join(self.out, 'Omni-0.1.0.tgz'), self.repo.experimental_tgz)
         with open(path, 'rb') as handle:
             self.assertEqual(handle.read(), original)
         self.assertEqual(sorted(os.listdir(self.out)), original_outputs)
@@ -438,7 +440,8 @@ class DemoLicenseTests(unittest.TestCase):
             os.remove(source)
             try:
                 with self.assertRaises(op.PackagingError):
-                    build_packages.build_demo(self.repo.root, self.repo.config, '0.1.0', self.out, 0, core)
+                    build_packages.build_demo(self.repo.root, self.repo.config, '0.1.0', self.out, 0, core,
+                                              self.repo.experimental_tgz)
                 self.assertFalse(os.path.exists(os.path.join(self.out, 'Omni.Demo-0.1.0.zip')))
             finally:
                 with open(source, 'wb') as handle:

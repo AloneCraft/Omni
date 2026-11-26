@@ -15,9 +15,8 @@
       "Converter",
       "Documentation",
       "Editor",
-      "Radial/Diagnostics",
+      "RadialDiagnostics",
       "Localization~",
-      "Resources",
       "Runtime",
       "Verification"
     ],
@@ -50,9 +49,54 @@
       "Runtime/Sharders/RadialCameraMotionVectors.shader",
       "Third-Party Notices.txt",
       "Documentation/Licenses/com.unity.render-pipelines.universal-LICENSE.md",
-      "Radial/Diagnostics/UnsupportedConversion.shader",
+      "RadialDiagnostics/UnsupportedConversion.shader",
       "Verification/Hub.unity",
       "Verification/Fixtures/FunctionsVerification.unity"
+    ]
+  },
+  "experimental": {
+    "_comment": "Experimental: 対数レンダリングを見せるための仕組み(Experimental/Core)と、それを使うデモ(Samples~)。本体と同じ版・同じ商用ライセンスで配るが、正式にはサポートしない。Experimental/Development は配らない。",
+    "name": "com.omni.rendering.experimental",
+    "displayName": "Omni Experimental",
+    "description": "Experimental, unsupported building blocks and demos that show Omni's logarithmic rendering (virtual geometry, streaming, virtual objects, procedural generation). Install the Omni package (com.omni.rendering) first. APIs and behavior may change, and a part may move into Omni later.",
+    "keywords": ["rendering", "large world", "logarithmic", "experimental"],
+    "sourceRoot": "Assets/Omni/Experimental/Core",
+    "roots": [
+      "Exploration",
+      "Nature",
+      "PcgWfc",
+      "VirtualGeometry",
+      "VirtualObject"
+    ],
+    "dependencies": [
+      "com.unity.render-pipelines.universal",
+      "com.unity.visualeffectgraph",
+      "com.unity.burst",
+      "com.unity.mathematics",
+      "com.unity.collections"
+    ],
+    "samples": [
+      {
+        "folder": "Void",
+        "displayName": "Void Megastructure and Debris",
+        "description": "Unsupported demos. A procedural megastructure in empty space, and tens of thousands of blocks flying near it. The debris part needs Entities and Unity Physics; without them it is not compiled.",
+        "sources": [
+          {"source": "Assets/Omni/Experimental/Demos/VoidMegastructure", "folder": "VoidMegastructure"},
+          {"source": "Assets/Omni/Experimental/Demos/VoidDebris", "folder": "VoidDebris"}
+        ]
+      },
+      {
+        "folder": "Dots",
+        "displayName": "DOTS Radial Research",
+        "description": "Unsupported research demo of logarithmic rendering with Entities Graphics. It needs Entities and Entities Graphics; without them it is not compiled.",
+        "sources": [
+          {"source": "Assets/Omni/Experimental/Demos/Dots", "folder": "Dots"}
+        ]
+      }
+    ],
+    "requiredFiles": [
+      "VirtualGeometry/Runtime/Omni.VirtualGeometry.Runtime.asmdef",
+      "PcgWfc/Core/PcgWfc.Core.asmdef"
     ]
   },
   "samples": {
@@ -79,12 +123,6 @@
     ],
     "sampleName": "Omni Demo",
     "source": "Assets/Omni/Demos",
-    "supportRoots": [
-      {
-        "source": "Assets/Omni/Experimental/Exploration/Core",
-        "folder": "Exploration"
-      }
-    ],
     "dependencies": [
       "com.unity.inputsystem",
       "com.unity.timeline",
@@ -97,19 +135,8 @@
       "com.unity.test-framework",
       "com.unity.modules.unitywebrequest"
     ],
-    "excludeAssets": [
-      "Assets/Omni/Demos/SolarSystem/Editor/SolarContentHttpProbe.cs",
-      "Assets/Omni/Demos/SolarSystem/Editor/SolarEuropaProviderGate.cs",
-      "Assets/Omni/Demos/SolarSystem/Editor/SolarEuropaRenderGate.cs",
-      "Assets/Omni/Demos/SolarSystem/Editor/SolarEuropaHttpLeafProbe.cs",
-      "Assets/Omni/Demos/SolarSystem/Editor/SolarMinorUiMovementProbe.cs",
-      "Assets/Omni/Demos/SolarSystem/Editor/SolarSceneViewMinorProbe.cs",
-      "Assets/Omni/Demos/SolarSystem/Editor/SolarSceneViewNavigationProbe.cs",
-      "Assets/Omni/Demos/SolarSystem/Editor/SolarSceneViewUiRenderProbe.cs",
-      "Assets/Omni/Demos/SolarSystem/Editor/SolarUiMountProbeCandidate.cs",
-      "Assets/Omni/Demos/SolarSystem/Editor/SolarSystemAutomation.cs",
-      "Assets/Omni/Demos/SolarSystem/Editor/SolarEuropaLandingGate.cs"
-    ],
+    "excludeFolders": ["Assets/Omni/Demos/SolarSystem/Editor/Development"],
+    "excludeAssets": [],
     "documentRewrites": [],
     "license": "LicenseRef-Omni-Demo-NonCommercial",
     "licenseFile": "Packaging/DEMO-LICENSE.md",
@@ -127,6 +154,7 @@
       "Third-Party Notices.txt": "Assets/Omni/Core/Third-Party Notices.txt"
     },
     "source": "Assets/Omni/Demos",
+    "excludeFolders": ["Assets/Omni/Demos/SolarSystem/Editor/Development"],
     "projectTemplate": "Packaging/demo-project",
     "dependencies": [
       "com.unity.inputsystem",

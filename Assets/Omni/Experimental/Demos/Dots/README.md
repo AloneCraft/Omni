@@ -4,13 +4,13 @@
 
 ## Scene
 
-- `Scenes/DotsRadialResearchBase.unity`
+- `DotsRadialResearchBase.unity`(このフォルダの直下)
   - 17個の3D系Material Shaderを、Play Modeで観測した互換性に基づき6個のEntities Graphics経路と11個のEntity所有明示描画adapterへ分けます。
   - RendererはForward+固定です。
   - 追加負荷は0、4,096、16,384、65,536 Entityから選べます。
   - Material種類、Entity数、毎frame更新率を別々の軸として扱います。BRGまたはEntities Graphicsの一方が常に速いとは仮定しません。
 
-- `Scenes/DotsRadialRouteComparison.unity`
+- `DotsRadialRouteComparison.unity`(このフォルダの直下)
   - DOTS版の見え方を製品の通常GameObject経路と比べる検証用Sceneです。Research Baseと同じCamera・Lightで、02〜10と13〜15の展示を、同じMaterial・Mesh・Logical姿勢のGameObject版（MeshRenderer、Scene BRG対象外）とDOTS版の両方に置きます。床と距離基準の参照物は置きません。
   - `DotsRadialRouteComparison`が経路（GameObject／DOTS）とRadialの有無を切り替えます。GameObject版はactiveのままRendererだけを切り替え、`RadialSceneBatchRendererExclusion`を有効に保って共有BRG sidecarを生成しません。
   - 生成は`build-dots-radial-comparison`、Play中の画像取得は`capture-dots-radial-comparison:gameobject|dots:radial|standard`です。

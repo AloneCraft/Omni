@@ -6,6 +6,7 @@
 
 作るもの(dist/ へ):
   Omni-<ver>.tgz                 Core。Unity Package Manager へ入れる UPM パッケージ(com.omni.rendering)
+  Omni.Experimental-<ver>.tgz    Experimental。Core に依存する別の UPM パッケージ(com.omni.rendering.experimental。正式サポート外)
   Omni.Samples-<ver>.tgz         Samples。Core に依存する別の UPM パッケージ(com.omni.rendering.samples)
   Omni.Demo-<ver>.zip            デモを入れた Unity プロジェクト(Core の .tgz を同梱して file: で参照する)
   Omni.DemoSamples-<ver>.tgz     既存 Core に依存する別配布サンプル(要 demoSample 設定、all には含めない)
@@ -212,6 +213,87 @@ def build_samples(root, config, version, out_dir, epoch):
     return path
 
 
+def experimental_rewrites(config, version, with_samples=False):
+    """Experimental の置き場所(Assets/Omni/Experimental/...)を書いた本文を、配布先の配置へ読み替える組。"""
+    exp = config['experimental']
+    rewrites = [(op.EXPERIMENTAL_DEVELOPMENT_ROOT, 'Packages/' + exp['name'])]
+    if with_samples:
+        for item in exp['samples']:
+            sample_root = 'Assets/Samples/%s/%s/%s' % (exp['displayName'], version, item['displayName'])
+            for part in item['sources']:
+                rewrites.append((part['source'], sample_root + '/' + part['folder']))
+    return rewrites
+
+
+def build_experimental(root, config, version, out_dir, epoch):
+    """Experimental(com.omni.rendering.experimental)。Experimental/Core をパッケージ本体、Experimental/Demos を Samples~ にする。
+    Experimental/Development は収録しない。"""
+    cfg = config['experimental']
+    core = config['core']
+    _, unity, release = op.minimum_unity_version(config)
+    versions = op.resolved_versions(root)
+    entries, seen = [], set()
+    source_root = cfg['sourceRoot']
+    mapper = lambda asset: asset[len(source_root) + 1:]  # noqa: E731
+
+    for relative in cfg['roots']:
+        op.collect_tree(root, '%s/%s' % (source_root, relative), mapper, entries, seen)
+    sample_list = []
+    for item in cfg['samples']:
+        for part in item['sources']:
+            origin, folder = part['source'], part['folder']
+            if not origin.startswith(op.EXPERIMENTAL_DEMO_ROOT + '/'):
+                raise op.PackagingError('experimental: a sample source must be under %s: %s' % (op.EXPERIMENTAL_DEMO_ROOT, origin))
+            target = 'Samples~/%s/%s' % (item['folder'], folder)
+            op.collect_tree(root, origin, lambda asset, o=origin, t=target: t + asset[len(o):], entries, seen)
+        sample_list.append({'displayName': item['displayName'], 'description': item['description'],
+                            'path': 'Samples~/%s' % item['folder']})
+    op.remove_empty_folders(entries)
+
+    targets = {e.target for e in entries if not e.is_folder}
+    for required in cfg['requiredFiles']:
+        if required not in targets:
+            raise op.PackagingError('Required file is missing from the experimental package: %s' % required)
+    if len(targets) != len([e for e in entries if not e.is_folder]):
+        raise op.PackagingError('experimental: asset paths collide.')
+
+    rewrites = experimental_rewrites(config, version, True)
+    demo_root = 'Assets/Samples/Omni/%s/Demos' % version
+    path = os.path.join(out_dir, 'Omni.Experimental-%s.tgz' % version)
+    writer = op.TarGzWriter(path, epoch)
+    try:
+        for entry in sorted(entries, key=lambda e: e.target):
+            write_entry(writer, 'package/', entry, config, demo_root, True, core['name'], extra_rewrites=rewrites)
+        deps = dependencies_for(cfg['dependencies'], versions)
+        deps[core['name']] = version
+        writer.add_bytes('package/package.json', package_json(
+            cfg, version, unity, release, dict(sorted(deps.items())), config.get('repository'), sample_list, config.get('license')))
+        writer.add_bytes('package/package.json.meta', deterministic_meta(cfg['name'], 'package.json'))
+        readme = ('# %s\n\nExperimental and **unsupported**: building blocks and demos that show the logarithmic rendering of '
+                  '[Omni](https://github.com/%s). APIs and behavior may change, and a part may move into Omni later.\n\n'
+                  'Install the Omni package (`%s` %s) first, then this package. The demos are in the Samples tab of this package. '
+                  'The Void Debris and DOTS Radial demos need Entities (and Unity Physics, Entities Graphics); without them they are not compiled.\n'
+                  % (cfg['displayName'], config.get('repository', ''), core['name'], version)).encode('utf-8')
+        writer.add_bytes('package/README.md', readme)
+        writer.add_bytes('package/README.md.meta', deterministic_meta(cfg['name'], 'README.md'))
+        for name, data in common_files(root, None):
+            writer.add_bytes('package/' + name, data)
+            writer.add_bytes('package/' + name + '.meta', deterministic_meta(cfg['name'], name))
+    finally:
+        writer.close()
+    op.log('experimental: %s (%d bytes, %d entries)' % (path, os.path.getsize(path), len(entries)))
+    return path
+
+
+def drop_folders(entries, folders):
+    """開発用のフォルダ(中身ごと)を配布物から外す。"""
+    for folder in folders:
+        if not any(e.source_asset == folder for e in entries):
+            raise op.PackagingError('excludeFolders entry is missing: %s' % folder)
+    entries[:] = [e for e in entries
+                  if not any(e.source_asset == f or e.source_asset.startswith(f + '/') for f in folders)]
+
+
 def build_installable_demo(root, config, version, out_dir, epoch, core_tgz, expected_core_sha256):
     """Build an independent sample package that depends on the installed Core."""
     cfg = config.get('demoSample')
@@ -271,6 +353,7 @@ def build_installable_demo(root, config, version, out_dir, epoch, core_tgz, expe
     versions = op.manifest_versions(root)
     dependencies = dependencies_for(cfg.get('dependencies', []), versions)
     dependencies[core_name] = version
+    dependencies[config['experimental']['name']] = version
     sample_root = 'Assets/Samples/%s/%s/%s' % (cfg['displayName'], version, cfg['sampleName'])
     source = cfg.get('source')
     source_path(source)
@@ -278,6 +361,7 @@ def build_installable_demo(root, config, version, out_dir, epoch, core_tgz, expe
         raise op.PackagingError('demoSample source must be the configured demo root.')
     entries, seen = [], set()
     op.collect_tree(root, source, lambda asset: 'Samples~/Demo/Demos' + asset[len(source):], entries, seen)
+    drop_folders(entries, cfg.get('excludeFolders', []))
     # 開発専用の C# は明示列挙したものだけを除外し、typo や範囲外は拒否する。
     excluded = cfg.get('excludeAssets', [])
     if not isinstance(excluded, list):
@@ -291,22 +375,7 @@ def build_installable_demo(root, config, version, out_dir, epoch, core_tgz, expe
             raise op.PackagingError('demoSample exclusion is invalid, duplicated or missing: %s' % asset)
         excluded_set.add(asset)
     entries[:] = [entry for entry in entries if entry.source_asset not in excluded_set]
-    rewrites = []
-    folders, origins = set(), []
-    for item in cfg.get('supportRoots', []):
-        if not isinstance(item, dict):
-            raise op.PackagingError('demoSample support root is invalid.')
-        origin, folder = item.get('source'), item.get('folder')
-        source_path(origin)
-        if not origin.startswith('Assets/Omni/Experimental/') or not isinstance(folder, str) or not re.fullmatch(r'[A-Za-z0-9_-]+', folder) or folder in folders:
-            raise op.PackagingError('demoSample support root is invalid or duplicated.')
-        if any(origin == previous or origin.startswith(previous + '/') or previous.startswith(origin + '/') for previous in origins):
-            raise op.PackagingError('demoSample support roots overlap.')
-        folders.add(folder)
-        origins.append(origin)
-        dest = 'Samples~/Demo/Dependencies/' + folder
-        op.collect_tree(root, origin, lambda asset, s=origin, d=dest: d + asset[len(s):], entries, seen)
-        rewrites.append((origin, sample_root + '/Dependencies/' + folder))
+    rewrites = experimental_rewrites(config, version)
     # 利用上の説明を残し、明示された README の特定文字列だけを置き換える。
     document_items = cfg.get('documentRewrites', [])
     if not isinstance(document_items, list):
@@ -318,7 +387,7 @@ def build_installable_demo(root, config, version, out_dir, epoch, core_tgz, expe
             raise op.PackagingError('demoSample document rewrite is invalid.')
         asset, old, new = item.get('asset'), item.get('old'), item.get('new')
         source_path(asset)
-        if (not any(asset.startswith(origin + '/') for origin in origins) or
+        if (not asset.startswith(source + '/') or
                 os.path.basename(asset) != 'README.md' or asset not in available or available[asset].is_folder or
                 asset in document_rewrites or not isinstance(old, str) or not isinstance(new, str) or
                 not old or not new or old == new or len(old) > 4096 or len(new) > 4096 or
@@ -372,7 +441,7 @@ def build_installable_demo(root, config, version, out_dir, epoch, core_tgz, expe
     return path
 
 
-def build_demo(root, config, version, out_dir, epoch, core_tgz):
+def build_demo(root, config, version, out_dir, epoch, core_tgz, experimental_tgz):
     cfg = config['demo']
     core = config['core']
     # デモは NC、同梱 Core は商用ライセンスを維持する。欠落時は ZIP を開く前に止める。
@@ -393,6 +462,9 @@ def build_demo(root, config, version, out_dir, epoch, core_tgz):
         raise op.PackagingError('demo: the demo license must differ from the Core commercial license.')
     if not core_tgz or not os.path.isfile(core_tgz):
         raise op.PackagingError('The demo project embeds the Core package. Build it first or pass --core-tgz.')
+    if not experimental_tgz or not os.path.isfile(experimental_tgz):
+        raise op.PackagingError('The demo project embeds the Experimental package. Build it first or pass --experimental-tgz.')
+    experimental_name = config['experimental']['name']
     full_unity, unity, release = op.unity_version(root)
     versions = op.manifest_versions(root)
     demo_root = 'Assets/Samples/Omni/%s/Demos' % version
@@ -400,6 +472,7 @@ def build_demo(root, config, version, out_dir, epoch, core_tgz):
     source = cfg['source']
     mapper = lambda asset: demo_root + asset[len(source):]  # noqa: E731
     op.collect_tree(root, source, mapper, entries, seen)
+    drop_folders(entries, cfg.get('excludeFolders', []))
 
     folder = 'Omni.Demo-%s/' % version
     path = os.path.join(out_dir, 'Omni.Demo-%s.zip' % version)
@@ -407,7 +480,8 @@ def build_demo(root, config, version, out_dir, epoch, core_tgz):
         temporary = os.path.join(staging, os.path.basename(path))
         with closing(op.ZipWriter(temporary)) as writer:
             for entry in sorted(entries, key=lambda e: e.target):
-                write_entry(writer, folder, entry, config, demo_root, True, core['name'])
+                write_entry(writer, folder, entry, config, demo_root, True, core['name'],
+                            extra_rewrites=experimental_rewrites(config, version))
 
             # プロジェクトの雛形(ProjectSettings など)を重ねる。
             template = os.path.join(root, cfg['projectTemplate'])
@@ -425,9 +499,12 @@ def build_demo(root, config, version, out_dir, epoch, core_tgz):
             deps = dependencies_for(cfg['dependencies'], versions)
             tgz_name = os.path.basename(core_tgz)
             deps[core['name']] = 'file:' + tgz_name
+            experimental_tgz_name = os.path.basename(experimental_tgz)
+            deps[experimental_name] = 'file:' + experimental_tgz_name
             manifest = {'dependencies': dict(sorted(deps.items()))}
             writer.add_bytes(folder + 'Packages/manifest.json', (json.dumps(manifest, indent=2) + '\n').encode('utf-8'))
             writer.add_file(folder + 'Packages/' + tgz_name, core_tgz)
+            writer.add_file(folder + 'Packages/' + experimental_tgz_name, experimental_tgz)
             # The demos ship in the standard rendering state (the logarithmic shaders are generated for each project),
             # so the README has to say how to switch before Play.
             readme = ('# Omni Demo %s\n\nA Unity %s project with the Omni demos (EarthToMoon, SolarSystem, CosmicScale).\n\n'
@@ -472,12 +549,13 @@ def write_manifest(out_dir, version, files):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('target', choices=['core', 'samples', 'demo', 'demo-samples', 'all'])
+    parser.add_argument('target', choices=['core', 'experimental', 'samples', 'demo', 'demo-samples', 'all'])
     parser.add_argument('--tag', default=os.environ.get('GITHUB_REF_NAME') or os.environ.get('OMNI_TAG'),
                         help='Gitのタグ(v0.1.0)。バージョンの唯一の元。')
     parser.add_argument('--version', help='タグの代わりにバージョンを直接指定(ローカル用)。')
     parser.add_argument('--out', default='dist')
     parser.add_argument('--core-tgz', help='demo だけを作るときの Core の .tgz。')
+    parser.add_argument('--experimental-tgz', help='demo だけを作るときの Experimental の .tgz。')
     parser.add_argument('--core-sha256', help='demo-samples が対象とする受入済み Core の SHA-256。')
     parser.add_argument('--epoch', type=int, default=int(os.environ.get('SOURCE_DATE_EPOCH', '0')))
     args = parser.parse_args(argv)
@@ -495,10 +573,14 @@ def main(argv=None):
         if args.target in ('core', 'all'):
             core_tgz = build_core(root, config, version, out_dir, args.epoch)
             built.append(core_tgz)
+        experimental_tgz = args.experimental_tgz
+        if args.target in ('experimental', 'all'):
+            experimental_tgz = build_experimental(root, config, version, out_dir, args.epoch)
+            built.append(experimental_tgz)
         if args.target in ('samples', 'all'):
             built.append(build_samples(root, config, version, out_dir, args.epoch))
         if args.target in ('demo', 'all'):
-            built.append(build_demo(root, config, version, out_dir, args.epoch, core_tgz))
+            built.append(build_demo(root, config, version, out_dir, args.epoch, core_tgz, experimental_tgz))
         if args.target == 'demo-samples':
             built.append(build_installable_demo(root, config, version, out_dir, args.epoch, core_tgz, args.core_sha256))
         if args.target == 'all':

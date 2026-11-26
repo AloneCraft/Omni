@@ -130,7 +130,6 @@ GameObject:
   - component: {fileID: 28461391}
   - component: {fileID: 28461390}
   - component: {fileID: 28461388}
-  - component: {fileID: 28461389}
   m_Layer: 31
   m_Name: Terrain Lit Graph + Trees + Detail
   m_TagString: Untagged
@@ -179,37 +178,6 @@ Terrain:
   m_EnableTreesAndDetailsRayTracing: 0
   m_EnableHeightmapLODFrustumCulling: 1
   m_TreeMotionVectorModeOverride: 3
---- !u!114 &28461389
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 28461387}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1ca8009984e10fa4cbbe337465f0b264, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Radial.Runtime::Omni.RadialTerrainVegetationBinding
-  m_SourceData: {fileID: 15600000, guid: fa1c8a272503c2b439d1bbbf59af1009, type: 2}
-  m_Materials:
-  - Source: {fileID: 2100000, guid: 95b360144c87fb14baa30c36998f85e5, type: 2}
-    Radial: {fileID: 2100000, guid: fa0377c0f2843f04aa7acf78fecc94d6, type: 2}
-  - Source: {fileID: 2100000, guid: 6b75141c81b6a7949b5e8f2e0e4af305, type: 2}
-    Radial: {fileID: 2100000, guid: 0914a78dcb27cd44790bdb63ff3085d8, type: 2}
-  - Source: {fileID: 2100000, guid: 9a9621677ffe0c1418f2956c8e1bb7e1, type: 2}
-    Radial: {fileID: 2100000, guid: 9c8b34a1d85c5f847870282e7a703541, type: 2}
-  m_DetailMaterials:
-  - {fileID: 2100000, guid: 9c8b34a1d85c5f847870282e7a703541, type: 2}
-  - {fileID: 2100000, guid: 3b5c970eb199df246a2f68f244f7f694, type: 2}
-  - {fileID: 2100000, guid: 4bef68ef985dea341a1aad876bc2583b, type: 2}
-  m_DetailMeshes:
-  - Source: {fileID: 0}
-    Readable: {fileID: 0}
-  - Source: {fileID: 0}
-    Readable: {fileID: 0}
-  - Source: {fileID: 0}
-    Readable: {fileID: 0}
 --- !u!114 &28461390
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2256,7 +2224,6 @@ GameObject:
   - component: {fileID: 2003031923}
   - component: {fileID: 2003031922}
   - component: {fileID: 2003031920}
-  - component: {fileID: 2003031921}
   m_Layer: 31
   m_Name: BuiltIn Terrain + Trees + Detail
   m_TagString: Untagged
@@ -2305,37 +2272,6 @@ Terrain:
   m_EnableTreesAndDetailsRayTracing: 0
   m_EnableHeightmapLODFrustumCulling: 1
   m_TreeMotionVectorModeOverride: 3
---- !u!114 &2003031921
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2003031919}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1ca8009984e10fa4cbbe337465f0b264, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Radial.Runtime::Omni.RadialTerrainVegetationBinding
-  m_SourceData: {fileID: 15600000, guid: fa1c8a272503c2b439d1bbbf59af1009, type: 2}
-  m_Materials:
-  - Source: {fileID: 2100000, guid: 95b360144c87fb14baa30c36998f85e5, type: 2}
-    Radial: {fileID: 2100000, guid: fa0377c0f2843f04aa7acf78fecc94d6, type: 2}
-  - Source: {fileID: 2100000, guid: 6b75141c81b6a7949b5e8f2e0e4af305, type: 2}
-    Radial: {fileID: 2100000, guid: 0914a78dcb27cd44790bdb63ff3085d8, type: 2}
-  - Source: {fileID: 2100000, guid: 9a9621677ffe0c1418f2956c8e1bb7e1, type: 2}
-    Radial: {fileID: 2100000, guid: 9c8b34a1d85c5f847870282e7a703541, type: 2}
-  m_DetailMaterials:
-  - {fileID: 2100000, guid: 9c8b34a1d85c5f847870282e7a703541, type: 2}
-  - {fileID: 2100000, guid: 3b5c970eb199df246a2f68f244f7f694, type: 2}
-  - {fileID: 2100000, guid: 4bef68ef985dea341a1aad876bc2583b, type: 2}
-  m_DetailMeshes:
-  - Source: {fileID: 0}
-    Readable: {fileID: 0}
-  - Source: {fileID: 0}
-    Readable: {fileID: 0}
-  - Source: {fileID: 0}
-    Readable: {fileID: 0}
 --- !u!114 &2003031922
 MonoBehaviour:
   m_ObjectHideFlags: 0

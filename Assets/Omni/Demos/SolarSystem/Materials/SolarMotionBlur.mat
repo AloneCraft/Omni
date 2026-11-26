@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: SolarMotionBlur
-  m_Shader: {fileID: -6465566751694194690, guid: 20f40e48cce42864190f341abf5c82f9, type: 3}
+  m_Shader: {fileID: -6465566751694194690, guid: 27ef24aa04b77054fb666da18c5b17c7, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

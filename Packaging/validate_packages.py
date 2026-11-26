@@ -11,6 +11,7 @@
   - 全ての資産に .meta があり、GUID が重複しない(Core・Samples・Demo をまたいで)
   - asmdef の参照が、パッケージ内の asmdef か Unity 標準の assembly に解決できる
   - C# の開発メニュー(Window/Omni Development/)は、開発プロジェクトだけが定義する OMNI_DEVELOPMENT の中でしか登録されていない(利用者のメニューへ出さない)
+  - Experimental は Core と同じバージョンの Core に依存し、Development を含まず、DOTS を参照する Samples の asmdef が defineConstraints で守られている
   - Samples の依存が Core と同じバージョン、samples の path が実在する
   - Demo は Unity プロジェクトとして開ける構造(Assets/Packages/ProjectSettings、開発環境の ProjectVersion.txt と同じ Unity バージョン、Core の .tgz を同梱)
 """
@@ -205,11 +206,13 @@ def validate(directory, tag, out_report=None):
     version = op.version_from_tag(tag)
     unity = op.unity_version(root)
     core_cfg, samples_cfg = config['core'], config['samples']
+    experimental_cfg = config['experimental']
 
     core_path = os.path.join(directory, 'Omni-%s.tgz' % version)
     samples_path = os.path.join(directory, 'Omni.Samples-%s.tgz' % version)
     demo_path = os.path.join(directory, 'Omni.Demo-%s.zip' % version)
-    for path in (core_path, samples_path, demo_path):
+    experimental_path = os.path.join(directory, 'Omni.Experimental-%s.tgz' % version)
+    for path in (core_path, experimental_path, samples_path, demo_path):
         if not os.path.isfile(path):
             report.error('Release asset is missing: %s' % os.path.basename(path))
     if report.errors:
@@ -247,6 +250,57 @@ def validate(directory, tag, out_report=None):
         if name.endswith('.cs') and b'Assets/Omni/' in data:
             pass  # コメントや文字列の説明。直書きの検査は C# 側のテストが行う
 
+    # --- Experimental ---
+    if os.path.getsize(experimental_path) > config['limits']['tgzMaxBytes']:
+        report.error('experimental: the .tgz exceeds the UPM size limit')
+    experimental_files = read_tar(experimental_path, report, 'experimental')
+    if not all(name.startswith('package/') for name in experimental_files):
+        report.error('experimental: every entry must be under package/')
+    experimental_guids = check_common_files(experimental_files, 'package/', config, report, 'experimental')
+    check_development_menus(experimental_files, report, 'experimental')
+    if any(name.startswith('package/Development/') or '/Development/' in name for name in experimental_files):
+        report.error('experimental: the Development folder must not be shipped')
+    if config.get('license') and 'package/LICENSE.md' not in experimental_files:
+        report.error('experimental: package/LICENSE.md is missing (packages.json declares a license)')
+    if 'package/package.json' not in experimental_files:
+        report.error('experimental: package/package.json is missing')
+    else:
+        package = validate_package_json(experimental_files['package/package.json'][1], experimental_cfg['name'], version,
+                                        config, report, 'experimental', minimum_unity)
+        if package:
+            dependencies = package.get('dependencies', {})
+            if dependencies.get(core_cfg['name']) != version:
+                report.error('experimental: must depend on %s %s' % (core_cfg['name'], version))
+            for name in experimental_cfg['dependencies']:
+                if name not in dependencies:
+                    report.error('experimental: dependency %s is missing' % name)
+            for sample in package.get('samples', []):
+                prefix = 'package/' + sample.get('path', '') + '/'
+                if not any(n.startswith(prefix) for n in experimental_files):
+                    report.error('experimental: sample path does not exist: %s' % sample.get('path'))
+            if not package.get('samples'):
+                report.error('experimental: package.json lists no samples')
+    for required in experimental_cfg['requiredFiles']:
+        if 'package/' + required not in experimental_files:
+            report.error('experimental: required file is missing: %s' % required)
+    # 本体の assembly を参照できる(本体に依存する)。本体と同名の assembly は重複として拒否する。
+    experimental_asm = asmdef_check(experimental_files, 'package/', report, 'experimental', core_asm)
+    if not experimental_asm:
+        report.error('experimental: no assembly definitions found')
+    if set(core_guids) & set(experimental_guids):
+        report.error('GUIDs shared between core and experimental: %s' % sorted(set(core_guids) & set(experimental_guids))[:3])
+    # Entities などの無い環境で Samples の asmdef が壊れないよう、DOTS を参照する asmdef は defineConstraints で守られていること。
+    for name, (size, data) in experimental_files.items():
+        if not name.endswith('.asmdef') or not name.startswith('package/Samples~/'):
+            continue
+        try:
+            definition = json.loads(data.decode('utf-8-sig'))
+        except ValueError:
+            continue
+        dots = [r for r in definition.get('references', []) if r.startswith(('Unity.Entities', 'Unity.Physics'))]
+        if dots and not definition.get('defineConstraints'):
+            report.error('experimental: %s references %s without defineConstraints (it breaks projects without Entities)' % (name, dots[0]))
+
     # --- Samples ---
     samples_files = read_tar(samples_path, report, 'samples')
     sample_guids = check_common_files(samples_files, 'package/', config, report, 'samples', check_meta=True)
@@ -272,7 +326,7 @@ def validate(directory, tag, out_report=None):
             for key in ('displayName', 'description', 'path'):
                 if not sample.get(key):
                     report.error('samples: a sample is missing %s' % key)
-    overlap = set(core_guids) & set(sample_guids)
+    overlap = (set(core_guids) | set(experimental_guids)) & set(sample_guids)
     if overlap:
         report.error('GUIDs shared between core and samples: %s' % sorted(overlap)[:3])
 
@@ -315,6 +369,15 @@ def validate(directory, tag, out_report=None):
                 with open(core_path, 'rb') as handle:
                     if handle.read() != embedded:
                         report.error('demo: the embedded Core .tgz differs from the release asset')
+            expected_experimental = 'file:Omni.Experimental-%s.tgz' % version
+            if manifest['dependencies'].get(experimental_cfg['name']) != expected_experimental:
+                report.error('demo: manifest dependency %s is not %r' % (experimental_cfg['name'], expected_experimental))
+            elif folder + 'Packages/Omni.Experimental-%s.tgz' % version not in names:
+                report.error('demo: the Experimental .tgz is not embedded')
+            else:
+                with open(experimental_path, 'rb') as handle:
+                    if handle.read() != archive.read(folder + 'Packages/Omni.Experimental-%s.tgz' % version):
+                        report.error('demo: the embedded Experimental .tgz differs from the release asset')
         except (KeyError, ValueError) as error:
             report.error('demo: Packages/manifest.json problem: %s' % error)
         demo_root = 'Assets/Samples/Omni/%s/Demos/' % version
@@ -332,7 +395,7 @@ def validate(directory, tag, out_report=None):
                 report.error('demo: duplicate guid %s' % guid)
             else:
                 demo_guids[guid] = name
-        shared = set(demo_guids) & set(core_guids)
+        shared = set(demo_guids) & (set(core_guids) | set(experimental_guids))
         if shared:
             report.error('GUIDs shared between demo and core: %s' % sorted(shared)[:3])
         for name in names:
@@ -345,7 +408,7 @@ def validate(directory, tag, out_report=None):
         # Demo 内と Core の assembly を合わせて照合し、重複も拒否する。
         asm_files = {name: (0, archive.read(name)) for name in names
                      if name.endswith(('.asmdef', '.asmdef.meta'))}
-        asmdef_check(asm_files, folder, report, 'demo', core_asm)
+        asmdef_check(asm_files, folder, report, 'demo', set(core_asm) | set(experimental_asm))
 
     if out_report:
         with open(out_report, 'w', encoding='utf-8') as handle:

@@ -6,7 +6,8 @@ Omni の配布物（GitHub Releases 用）を作り、検査するスクリプ�
 
 | 配布物 | 中身 | 作るもの |
 | --- | --- | --- |
-| `Omni-<ver>.tgz` | **Core**。UPM パッケージ `com.omni.rendering`（`Assets/Omni/Core` の `Runtime`、`Editor`、`Converter`、`Resources`、`Localization~`、`Documentation`、`Radial/Diagnostics`、`Verification`） | `build_packages.py core` |
+| `Omni-<ver>.tgz` | **Core**。UPM パッケージ `com.omni.rendering`（`Assets/Omni/Core` の `Runtime`、`Editor`、`Converter`、`Localization~`、`Documentation`、`RadialDiagnostics`、`Verification`） | `build_packages.py core` |
+| `Omni.Experimental-<ver>.tgz` | **Experimental**。UPM パッケージ `com.omni.rendering.experimental`（正式サポート外）。Core と同じバージョンに依存し、`Assets/Omni/Experimental/Core` の仕組み（Exploration、Nature、PcgWfc、VirtualGeometry、VirtualObject）と、`Samples~/Void`・`Samples~/Dots`（デモ）を持つ。`Experimental/Development` は入れない。Entities 系は無くてもコンパイルエラーにならない（asmdef の `versionDefines` と `defineConstraints`） | `build_packages.py experimental` |
 | `Omni.Samples-<ver>.tgz` | **Samples**。UPM パッケージ `com.omni.rendering.samples`。Core と同じバージョンに依存し、`Samples~/QuickStart` を持つ（Package Manager の Samples タブで取り込む） | `build_packages.py samples` |
 | `Omni.Demo-<ver>.zip` | **デモのプロジェクト**。`Assets/Samples/Omni/<ver>/Demos`（EarthToMoon、SolarSystem、CosmicScale）、`Packages`（Core の `.tgz` を同梱して `file:` で参照）、`ProjectSettings`（URP の設定） | `build_packages.py demo` |
 
@@ -61,7 +62,7 @@ Unity -batchmode -projectPath work/validate-packages -runTests -testPlatform Edi
       -assemblyNames Omni.PackageValidation.Tests -testResults work/result.xml
 ```
 
-- `packages`: 空のプロジェクトに Core と Samples の `.tgz` を `file:` 依存で入れる（`Add package from tarball` と同じ解決）。テストは、コンパイルエラーが無いこと、Package Manager が `com.omni.rendering` をバージョンつきで認識すること、Omni のアセンブリが読み込めること、Hub の Scene が開けること、開発メニュー（`Window/Omni Development/`）が登録されていないこと（`DevelopmentMenusAreNotRegistered`）、Samples の依存と一覧、`Quick Start` の取り込みを確かめる。
+- `packages`: 空のプロジェクトに Core と Experimental と Samples の `.tgz` を `file:` 依存で入れる（`Add package from tarball` と同じ解決）。テストは、コンパイルエラーが無いこと、Package Manager が `com.omni.rendering` をバージョンつきで認識すること、Omni のアセンブリが読み込めること、Hub の Scene が開けること、開発メニュー（`Window/Omni Development/`）が登録されていないこと（`DevelopmentMenusAreNotRegistered`）、Samples の依存と一覧、`Quick Start` の取り込みを確かめる。
 - `demo`: `Omni.Demo-<ver>.zip` を展開したプロジェクトを開き、デモの S## リリースの手順
 
 CI では Core を作らない。配る Core は、受入に合格した署名済みの tgz そのものである（作り直すと受入の証拠と別のファイルになる）。
