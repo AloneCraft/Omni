@@ -10,6 +10,7 @@
         "Radial.Runtime",
         "OmniVerification.Runtime",
         "OmniVerification.Editor",
+        "Omni.EarthToMoon.Editor",
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.TextMeshPro"
     ],

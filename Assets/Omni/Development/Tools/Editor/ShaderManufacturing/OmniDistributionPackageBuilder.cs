@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Omni.Converter;
 using Omni.Converter.Guarantees;
+using Omni.EarthToMoon.Editor;
 using Omni.VersionedConversion;
 using UnityEditor;
 using UnityEditor.Compilation;
@@ -970,6 +971,12 @@ namespace Omni.Editor.Manager
 
         private static string Export(bool includeDemos,string outputDirectory=null,bool assetStore=false)
         {
+            if (includeDemos)
+            {
+                // Batch export can run before the Editor update that generates the ride bakes.
+                EarthToMoonRideBakeAssets.EnsureExist();
+            }
+
             string projectRoot=Path.GetFullPath(".");
             outputDirectory??=Path.GetFullPath("TestResults/Distribution");
             Directory.CreateDirectory(outputDirectory);
