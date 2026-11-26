@@ -6,11 +6,15 @@ Omniは、非常に小さい尺度から天体規模までの位置・姿勢をL
 
 描画の不具合を撮影して提出する手順は [描画の不具合を報告する](IssueReporting.md) にあります。
 
-配布物はGitHub Releasesにあります（`<version>`はリリースのバージョンです）。
+### Unity Asset Store 向け
 
-1. `Window > Package Manager`を開き、`+`から`Add package from tarball...`で`Omni-<version>.tgz`（Omni本体、`com.omni.rendering`）を選びます。URP、Input System、Timeline、VFX Graph、Cinemachine、uGUIは依存として入ります。
-2. 使い方の例は、別のパッケージ`Omni.Samples-<version>.tgz`（`com.omni.rendering.samples`）です。同じバージョンのOmni本体に依存するので、Omni本体を先に入れてから、同じ`Add package from tarball...`で入れます。Package Managerで`Omni Samples`を選び、`Samples`タブで`Quick Start`を取り込むと、`Assets/Samples/Omni Samples/<version>/Quick Start`に入ります。
-3. デモ（EarthToMoon、SolarSystem、CosmicScale）は容量が大きいので、パッケージではなく、Unityプロジェクト`Omni.Demo-<version>.zip`として配布します。展開したフォルダをUnity Hubでプロジェクトとして開きます（プロジェクトのUnityの版は、下の「対応環境」にある開発と検証の版です）。プロジェクトの`Packages`にOmni本体の`.tgz`を同梱しているので、Package Managerでの導入は要りません。デモは`Assets/Samples/Omni/<version>/Demos`にあります。
+1. Unity の URP プロジェクトに Omni 本体（`com.omni.rendering`）を導入します。URP、Input System、Timeline、VFX Graph、Cinemachine、uGUI はパッケージの依存として入ります。
+2. Package Manager で `Omni` を選び、`Samples` タブから `Quick Start` を取り込みます。標準描画と対数描画を比較できる小さなシーンで、`Assets/Samples/Omni/<version>/Quick Start` に入ります。
+3. 大型デモを試す場合は、同じ版の Experimental UPM パッケージ（`com.omni.rendering.experimental`）を Package Manager から先に導入します。Unity の `Assets > Import Package > Custom Package...` で別配布の `Omni-Demos-<version>.unitypackage` を読み込み、`Assets/Samples/Omni/<version>/Demos` からデモを開きます。
+
+### GitHub Releases 向け
+
+GitHub Releases から取得した本体の `.tgz` は、`Window > Package Manager` の `+` から `Add package from tarball...` で導入します。別パッケージ形式の Quick Start が配布されている版では、同じ版の `com.omni.rendering.samples` を入れ、Package Manager の `Omni Samples` から取り込みます。大型デモの形式と依存関係は、対象バージョンの配布案内を確認してください。
 
 ## 対応環境
 
@@ -61,7 +65,7 @@ Omniは独自の品質プロファイルや品質設定を持ちません。品�
 
 [実験的機能](#実験的機能)は`Assets/Omni/Experimental`に置きます（`Core`に仕組み、`Demos`にデモ）。
 
-使い方の例（Quick Start）は別のパッケージ`com.omni.rendering.samples`です。デモ（`EarthToMoon`、`SolarSystem`、`CosmicScale`、`Moon`の各Sceneと、共有の部品`Shared`、`Materials`）は別のUnityプロジェクトです。どちらもこのパッケージには含まれません（上の「導入」を参照）。
+Unity Asset Store 向けの本体には、最初の操作を試す Quick Start が入っています。大型デモの読み込みには Experimental UPM と別配布の `.unitypackage` が必要です。手順は[導入](#導入)を参照してください。
 
 ## チュートリアル
 
@@ -116,7 +120,7 @@ Hubの詳しい操作と機能別Sceneは[Verification README](../Verification/R
 
 ## 実験的機能
 
-実験的機能は、対数レンダリングを効果的に見せるための仕組みと、それを使ったデモです。Omni本体と一緒に配りますが、正式な製品には搭載せず、**正式にはサポートしません**。将来、一部をOmni本体へ取り込むことがあります。**APIと挙動（名前空間・型名・置き場所を含む）は変わることがあります。**
+実験的機能は、対数レンダリングを効果的に見せるための仕組みと、それを使ったデモです。仕組みは同じ版の Experimental UPM として別配布し、**正式なサポートの対象外**です。将来、一部をOmni本体へ取り込むことがあります。**APIと挙動（名前空間・型名・置き場所を含む）は変わることがあります。**
 
 | 機能 | 何ができるか |
 | --- | --- |
