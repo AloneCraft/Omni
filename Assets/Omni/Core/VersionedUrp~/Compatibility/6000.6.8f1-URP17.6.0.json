@@ -35,7 +35,7 @@
     "SSAO",
     "Screen Space Shadows"
   ],
-  "injectionSha256": "27632d0b2ceb4f4fea65cb0366c6ddacc0b3daa72e13ce648ac5bdcd694eb255",
+  "injectionSha256": "808bbcb7fec719837b41bc39d306aeaceda773bd94a30a41d9ffeb938a0c8157",
   "converterSettings": "Built from the Omni Legacy candidate for Unity 6000.6.8f1. References to the Omni Runtime includes target the UPM installation path. Package qualification recorded separately until the packaged payload is tested.",
   "sourceCommit": "",
   "verification": []
