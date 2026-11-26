@@ -99,6 +99,33 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(ranked.Last().BlockingReason, Does.Contain("missing-api"));
         }
 
+        [TestCase("formal", true)]
+        [TestCase("rendered-only", false)]
+        [TestCase("different-unity-patch", false)]
+        [TestCase("different-editor-revision", false)]
+        [TestCase("different-urp", false)]
+        [TestCase("different-core-rp", false)]
+        public void FormalAcceptance_RequiresAnExactObservedEnvironment(string observation, bool expected)
+        {
+            var environment = Environment();
+            var candidate = Candidate("6000.6.2f1", "17.0.2", Hash);
+            var record = Verification(environment, candidate.Profile);
+            candidate.Profile.verification = new[] { record };
+            if (observation != "rendered-only")
+                record.formalAcceptanceRunId = "release-run";
+            if (observation == "different-unity-patch")
+                environment.UnityVersion = "6000.6.3f1";
+            if (observation == "different-editor-revision")
+                environment.UnityRevision = "0123456789ab";
+            if (observation == "different-urp" || observation == "different-core-rp")
+                environment.Packages = new[] {
+                    new PackageIdentity(Profile.Urp, observation == "different-urp" ? "17.0.3" : "17.0.2", Hash),
+                    new PackageIdentity(Profile.CoreRp, "17.0.2", observation == "different-core-rp" ? DifferentHash : Hash)
+                };
+
+            Assert.That(Selection.HasFormalAcceptance(candidate, environment), Is.EqualTo(expected));
+        }
+
         [TestCase("valid", Selection.Match.Matching, true)]
         [TestCase("modified", Selection.Match.Different, false)]
         [TestCase("unknown", Selection.Match.Unknown, false)]

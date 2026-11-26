@@ -82,6 +82,8 @@ namespace Omni.VersionedConversion
             public int controllerInterfaceVersion;
             public string status;
             public string runId;
+            // 正式全件受入を通過した Run の ID。描画確認だけの記録では空のままにする。
+            public string formalAcceptanceRunId;
             public string[] testedCases;
             public string[] untestedCases;
             public string graphicsApi;
@@ -164,6 +166,22 @@ namespace Omni.VersionedConversion
             if (!string.IsNullOrEmpty(savedManualId)) return null;
             var exact = ranked.Where(c => c.RankReason == Reason.ExactVerified).Take(2).ToArray();
             return exact.Length == 1 ? exact[0] : null;
+        }
+
+        public static bool HasFormalAcceptance(Candidate candidate, Environment environment)
+        {
+            var packages = (environment.Packages ?? Array.Empty<PackageIdentity>())
+                .Where(package => package != null).ToLookup(package => package.Name, StringComparer.Ordinal);
+            if (GetProblem(candidate, environment, packages, duplicate: false) != null)
+                return false;
+
+            UrpProfileCompatibility profile = candidate.Profile;
+            return profile.unityVersion == environment.UnityVersion &&
+                CompareDependencies(profile.dependencies, packages, out bool versionsMatch) == Match.Matching &&
+                versionsMatch &&
+                (profile.verification ?? Array.Empty<UrpProfileCompatibility.Verification>())
+                    .Any(record => !string.IsNullOrWhiteSpace(record?.formalAcceptanceRunId) &&
+                        IsVerifiedHere(record, profile, environment, packages));
         }
 
         private static RankedCandidate Evaluate(Candidate candidate, Environment environment,
