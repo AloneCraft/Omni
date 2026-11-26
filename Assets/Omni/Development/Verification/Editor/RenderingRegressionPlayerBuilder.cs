@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Omni.Editor.Build;
 using UnityEditor;
@@ -384,6 +385,11 @@ namespace Omni.Verification.Editor
                 Label = "Rendering regression",
                 Target = target,
                 StripUnclassifiedHidden = true,
+                // 回帰シーンの名前検索は検証ランタイムが所有します。Scene やパイプラインからの明示依存は別途残ります。
+                RuntimeLookupAssemblies = new HashSet<string>(StringComparer.Ordinal)
+                {
+                    typeof(LightingVerificationCaptureService).Assembly.GetName().Name,
+                },
                 // 回帰の Terrain 固定物は TerrainLayer が無い（層が4以下）ので、5層以上のときだけ使う Add Pass は要らない。
                 SkipTerrainAddPassWhenLayersUpToFour = true,
                 // 回帰の Terrain 固定物は細部（detail prototype）を持たず、実行時にも足さない。
