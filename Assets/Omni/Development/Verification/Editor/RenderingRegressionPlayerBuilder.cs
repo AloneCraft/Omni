@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Omni.Editor.Build;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
@@ -396,7 +397,41 @@ namespace Omni.Verification.Editor
                 SkipTerrainDetailShadersWhenNoDetails = true,
             };
             request.ScenePaths.Add(scene);
+            if (target == BuildTarget.WebGL)
+            {
+                ConfigureTerrainLayerKeywordStripping(request, SceneManager.GetSceneByPath(scene));
+            }
             return request;
+        }
+
+        private static void ConfigureTerrainLayerKeywordStripping(OmniBuildShaderRequest request, Scene scene)
+        {
+            if (!scene.IsValid() || !scene.isLoaded)
+            {
+                return;
+            }
+
+            GameObject[] roots = scene.GetRootGameObjects();
+            Terrain[] terrains = roots.SelectMany(root => root.GetComponentsInChildren<Terrain>(true)).ToArray();
+            if (terrains.Length != 1 ||
+                AssetDatabase.GetAssetPath(terrains[0].terrainData) != RenderingRegressionSceneBuilder.TerrainDataPath ||
+                terrains[0].terrainData.terrainLayers.Length != 0)
+            {
+                return;
+            }
+
+            // 固定の Terrain は実行時にも層を追加しません。別の Renderer がこの Shader を使う場合は判定を保留します。
+            string path = OmniTerrainShaderClosureGenerator.GetOutputPath(OmniTerrainShaderClosureGenerator.TerrainLitSourcePath);
+            if (roots.SelectMany(root => root.GetComponentsInChildren<Renderer>(true))
+                .SelectMany(renderer => renderer.sharedMaterials)
+                .Any(material => material != null && AssetDatabase.GetAssetPath(material.shader) == path))
+            {
+                return;
+            }
+
+            request.StripKeywordsShaderPath = path;
+            request.StripKeywords.Add("_NORMALMAP");
+            request.StripKeywords.Add("_MASKMAP");
         }
 
         private static void ValidateSingleApi(BuildTarget target, GraphicsDeviceType expected)

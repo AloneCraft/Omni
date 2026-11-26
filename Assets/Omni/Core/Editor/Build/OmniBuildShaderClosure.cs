@@ -60,6 +60,9 @@ namespace Omni.Editor.Build
         /// </summary>
         public readonly HashSet<string> StripKeywords = new HashSet<string>(StringComparer.Ordinal);
 
+        /// <summary>指定時は <see cref="StripKeywords"/> をこの Shader 資産に限定します。</summary>
+        internal string StripKeywordsShaderPath;
+
         internal readonly List<KeyValuePair<Shader, string>> ExtraKeep = new List<KeyValuePair<Shader, string>>();
 
         /// <summary>理由つきで残す Shader を足す。理由はログに出る。</summary>

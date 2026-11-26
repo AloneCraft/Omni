@@ -62,6 +62,12 @@ namespace Omni.Editor.Build
         /// <summary>このビルドで、含んでいたら variant を外すキーワード（<see cref="OmniBuildShaderRequest.StripKeywords"/>）。</summary>
         internal HashSet<string> StripKeywords => this.m_Request.StripKeywords;
 
+        internal bool CanStripKeywordsFrom(Shader shader)
+        {
+            string path = this.m_Request.StripKeywordsShaderPath;
+            return path == null || string.Equals(path, AssetDatabase.GetAssetPath(shader), StringComparison.Ordinal);
+        }
+
         internal void RecordKeywordStrip(string keyword)
         {
             this.m_StrippedByKeyword.TryGetValue(keyword, out int count);
@@ -179,7 +185,7 @@ namespace Omni.Editor.Build
             OmniBuildShaderScope scope, Shader shader, ShaderSnippetData snippet, IList<ShaderCompilerData> data)
         {
             HashSet<string> keywords = scope.StripKeywords;
-            if (keywords.Count == 0 || data.Count == 0)
+            if (keywords.Count == 0 || data.Count == 0 || !scope.CanStripKeywordsFrom(shader))
             {
                 return;
             }
