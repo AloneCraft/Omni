@@ -397,6 +397,7 @@ def player(run, name, project, build_step, *, temp_root=None):
             '-screen-height', '720', '-screen-fullscreen', '0', '-logFile', str(output / 'player.log'),
             '-sampleAcceptanceOutput', str(output)]
     print(f'START {name} {build_step} Player', flush=True)
+    started = dt.datetime.now(dt.timezone.utc).isoformat()
     env = os.environ.copy()
     env['TEMP'] = env['TMP'] = str(temp_root or Path(r'D:\CodexTemp\OmniSampleAcceptance') / run.name)
     with (output / 'stdout.log').open('w', encoding='utf-8') as stream:
@@ -409,7 +410,9 @@ def player(run, name, project, build_step, *, temp_root=None):
             process.kill()
             process.wait()
             code = -1
-    write(receipt, {'exitCode': code, 'processId': process.pid, 'processStartFileTimeUtc': process_start, 'executable': str(executable), 'sha256': sha(executable), 'args': args})
+    ended = dt.datetime.now(dt.timezone.utc).isoformat()
+    write(receipt, {'exitCode': code, 'processId': process.pid, 'processStartFileTimeUtc': process_start,
+                    'started': started, 'ended': ended, 'executable': str(executable), 'sha256': sha(executable), 'args': args})
     print(f'END {name} {build_step} Player exit={code}', flush=True)
 
 

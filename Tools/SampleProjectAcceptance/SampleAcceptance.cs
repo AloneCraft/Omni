@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using Stopwatch = System.Diagnostics.Stopwatch;
 using Win32Exception = System.ComponentModel.Win32Exception;
 using System.Text;
 using UnityEditor;
@@ -31,10 +32,23 @@ public static class SampleAcceptance
         public List<string> errors = new List<string>();
     }
 
+    [Serializable] public class EditorSceneTiming
+    {
+        public string startedAt = DateTimeOffset.UtcNow.ToString("O");
+        public string endedAt;
+        public string status;
+        public double totalSeconds;
+        public double openSeconds = -1;
+        public double switchSeconds = -1;
+        public double saveSeconds = -1;
+        public double inspectSeconds = -1;
+    }
+
     [Serializable] public class SceneRecord
     {
         public string path;
         public string exclusion;
+        public EditorSceneTiming timing;
         public string exception;
         public bool switchSucceeded;
         public string outcome;
@@ -378,11 +392,17 @@ public static class SampleAcceptance
                 var record = new SceneRecord { path = path, exclusion = Exclusion(path) };
                 report.scenes.Add(record);
                 if (record.exclusion != null) { continue; }
+                record.timing = new EditorSceneTiming();
+                var sceneClock = Stopwatch.StartNew();
+                var operationClock = Stopwatch.StartNew();
+                int failuresBeforeScene = failed;
                 try
                 {
                     Scene scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+                    record.timing.openSeconds = operationClock.Elapsed.TotalSeconds;
                     if (mode != null)
                     {
+                        operationClock.Restart();
                         string modeName = mode.StartsWith("Project", StringComparison.Ordinal) ? mode.Substring(7) : mode;
                         Type modeType = switchType.GetNestedType("RenderingMode");
                         object enumValue = Enum.Parse(modeType, modeName);
@@ -409,10 +429,15 @@ public static class SampleAcceptance
                         { CountOutOfScopeConversionErrors(record); }
                         bool onlyOutOfScope = false;
                         if ((!record.switchSucceeded || record.conversionErrors != 0) && !onlyOutOfScope) { failed++; }
+                        record.timing.switchSeconds = operationClock.Elapsed.TotalSeconds;
+                        operationClock.Restart();
                         EditorSceneManager.SaveScene(scene);
+                        record.timing.saveSeconds = operationClock.Elapsed.TotalSeconds;
                     }
+                    operationClock.Restart();
                     Inspect(scene, record);
                     InspectRuntimeState(scene, record);
+                    record.timing.inspectSeconds = operationClock.Elapsed.TotalSeconds;
                     if (record.missingScripts > 0 || record.shaderErrors.Count > 0) { failed++; }
                     if (mode == "Standard" && record.enabledRadialCameras != 0) { failed++; }
                 }
@@ -421,6 +446,9 @@ public static class SampleAcceptance
                     record.exception = (ex.InnerException ?? ex).ToString();
                     failed++;
                 }
+                record.timing.totalSeconds = sceneClock.Elapsed.TotalSeconds;
+                record.timing.endedAt = DateTimeOffset.UtcNow.ToString("O");
+                record.timing.status = failed == failuresBeforeScene ? "Completed" : "Failed";
                 Save(report);
                 Debug.Log("[SAMPLE] " + Step + " " + path + " outcome=" + record.outcome
                     + " missing=" + record.missingScripts + " shaderErrors=" + record.shaderErrors.Count);
@@ -451,7 +479,15 @@ public static class SampleAcceptance
                 .Select(AssetDatabase.GUIDToAssetPath).ToArray();
             if (scenes.Length != 1 || scenes[0] != GrassScene)
                 throw new InvalidOperationException("Grass lifecycle requires the verified single-Scene sample.");
+            var timing = new EditorSceneTiming();
+            var clock = Stopwatch.StartNew();
             EditorSceneManager.OpenScene(GrassScene, OpenSceneMode.Single);
+            timing.totalSeconds = timing.openSeconds = clock.Elapsed.TotalSeconds;
+            timing.endedAt = DateTimeOffset.UtcNow.ToString("O");
+            timing.status = "Completed";
+            var evidence = new Report { step = "grass-open-scene", unity = Application.unityVersion };
+            evidence.scenes.Add(new SceneRecord { path = GrassScene, timing = timing });
+            File.WriteAllText(Path.Combine(Output, "grass-open-scene.json"), JsonUtility.ToJson(evidence, true));
             SessionState.SetInt(GrassSession, 0);
             ResumeGrassLifecycle();
         }
@@ -478,7 +514,8 @@ public static class SampleAcceptance
         }
         string phase = GrassPhases[index];
         var report = new Report { step = phase, unity = Application.unityVersion };
-        var record = new SceneRecord { path = GrassScene };
+        var record = new SceneRecord { path = GrassScene, timing = new EditorSceneTiming() };
+        var sceneClock = Stopwatch.StartNew();
         report.scenes.Add(record);
         Application.LogCallback callback = (message, stack, type) =>
         {
@@ -497,9 +534,11 @@ public static class SampleAcceptance
             var method = operation?.GetMethod("SwitchRendering", BindingFlags.Static | BindingFlags.NonPublic);
             if (method == null || scopeType == null)
                 throw new InvalidOperationException("Shared Grass Manager switch entry is unavailable.");
+            var operationClock = Stopwatch.StartNew();
             string result = method.Invoke(null, new[] { (object)(phase != "restore"), Enum.Parse(scopeType, "LoadedScenes") }).ToString();
             // The product has persisted the import request. Only domain reload resumes this stage.
             if (result == "AwaitingCompilation" && (phase == "convert" || phase == "reenter")) return;
+            record.timing.switchSeconds = operationClock.Elapsed.TotalSeconds;
             string expected = phase == "restore" ? "Restored" : "Applied";
             record.switchSucceeded = result == expected;
             record.outcome = result;
@@ -512,15 +551,22 @@ public static class SampleAcceptance
             report.urp = urp?.version;
             report.urpPath = urp?.resolvedPath;
             report.pipeline = AssetDatabase.GetAssetPath(QualitySettings.renderPipeline ?? GraphicsSettings.defaultRenderPipeline);
+            operationClock.Restart();
             if (!EditorSceneManager.SaveScene(scene)) throw new InvalidOperationException("Grass Scene could not be saved.");
             AssetDatabase.SaveAssets();
+            record.timing.saveSeconds = operationClock.Elapsed.TotalSeconds;
+            operationClock.Restart();
             RecordGrassBinding(phase);
             Inspect(scene, record, phase);
             InspectRuntimeState(scene, record);
-            File.WriteAllText(Path.Combine(Output, phase + ".json"), JsonUtility.ToJson(report, true));
+            record.timing.inspectSeconds = operationClock.Elapsed.TotalSeconds;
             if (report.errors.Count != 0 || record.missingScripts != 0 || record.shaderErrors.Count != 0 ||
                 (phase == "restore" && record.enabledRadialCameras != 0))
                 throw new InvalidOperationException("Grass lifecycle observations failed at " + phase);
+            record.timing.totalSeconds = sceneClock.Elapsed.TotalSeconds;
+            record.timing.endedAt = DateTimeOffset.UtcNow.ToString("O");
+            record.timing.status = "Completed";
+            File.WriteAllText(Path.Combine(Output, phase + ".json"), JsonUtility.ToJson(report, true));
             if (phase == "restore" && Arg("-acceptanceGrassStandardSnapshot") == "1")
                 SnapshotGrassStandardProject();
             if (index == GrassPhases.Length - 1) { FinishGrassLifecycle(null); return; }
@@ -531,6 +577,9 @@ public static class SampleAcceptance
         catch (Exception error)
         {
             record.exception = (error.InnerException ?? error).ToString();
+            record.timing.totalSeconds = sceneClock.Elapsed.TotalSeconds;
+            record.timing.endedAt = DateTimeOffset.UtcNow.ToString("O");
+            record.timing.status = "Failed";
             File.WriteAllText(Path.Combine(Output, phase + ".json"), JsonUtility.ToJson(report, true));
             FinishGrassLifecycle(error);
         }

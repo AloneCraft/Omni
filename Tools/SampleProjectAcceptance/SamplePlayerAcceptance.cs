@@ -7,6 +7,7 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Reflection;
 using UnityEngine.Rendering;
+using Stopwatch = System.Diagnostics.Stopwatch;
 using System.Text;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -293,6 +294,30 @@ public sealed class SamplePlayerAcceptance : MonoBehaviour
         }
     }
 
+    [Serializable] sealed class PlayerSceneTiming
+    {
+        public string scene;
+        public bool reusedStartupScene;
+        public string startedAt = DateTimeOffset.UtcNow.ToString("O");
+        public string endedAt;
+        public string status;
+        public double totalSeconds;
+        public double loadSeconds;
+        public double setupSeconds = -1;
+        public double settleSeconds = -1;
+        public double captureSeconds = -1;
+        public double grassSeconds = -1;
+        public double cleanupSeconds = -1;
+    }
+
+    void SaveSceneTiming(int index, PlayerSceneTiming timing, Stopwatch clock, string status)
+    {
+        timing.totalSeconds = clock.Elapsed.TotalSeconds;
+        timing.endedAt = DateTimeOffset.UtcNow.ToString("O");
+        timing.status = status;
+        File.WriteAllText(Path.Combine(output, "scene-" + index + ".timing.json"), JsonUtility.ToJson(timing, true));
+    }
+
     IEnumerator Start()
     {
         Directory.CreateDirectory(output);
@@ -310,12 +335,17 @@ public sealed class SamplePlayerAcceptance : MonoBehaviour
             string path = SceneUtility.GetScenePathByBuildIndex(i);
             Scene active = SceneManager.GetActiveScene();
             // Reuse the authored startup scene when it is already the first scene to verify.
-            if (i != 0 || !active.isLoaded || active.buildIndex != i || !StringComparer.Ordinal.Equals(active.path, path))
+            bool reuseStartup = i == 0 && active.isLoaded && active.buildIndex == i && StringComparer.Ordinal.Equals(active.path, path);
+            var timing = new PlayerSceneTiming { scene = path, reusedStartupScene = reuseStartup };
+            var sceneClock = Stopwatch.StartNew();
+            var operationClock = Stopwatch.StartNew();
+            if (!reuseStartup)
             {
                 yield return SceneManager.LoadSceneAsync(i);
             }
             yield return null;
             active = SceneManager.GetActiveScene();
+            timing.loadSeconds = operationClock.Elapsed.TotalSeconds;
             if (!active.isLoaded || active.buildIndex != i || !StringComparer.Ordinal.Equals(active.path, path))
             {
                 File.WriteAllLines(Path.Combine(output, "scene-" + i + ".errors.txt"), new[]
@@ -323,8 +353,10 @@ public sealed class SamplePlayerAcceptance : MonoBehaviour
                     $"Expected loaded build scene {i} ({path}); observed {active.buildIndex} ({active.path})."
                 });
                 failed++;
+                SaveSceneTiming(i, timing, sceneClock, "Failed");
                 continue;
             }
+            operationClock.Restart();
             Camera[] screenCameras = Camera.allCameras.Where(c => IsBaseGameCamera(c) && c.targetTexture == null).ToArray();
             Camera camera = screenCameras.Contains(Camera.main) ? Camera.main : screenCameras.FirstOrDefault();
             bool expectedNoCamera = camera == null && ExpectedNoCamera.Contains(path);
@@ -340,12 +372,16 @@ public sealed class SamplePlayerAcceptance : MonoBehaviour
             if (camera != null) { target.Create(); }
             if (camera != null && !UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(camera, request))
             { errors.Add("Unavailable: StandardRequest is not supported for the selected Player camera."); camera = null; }
+            timing.setupSeconds = operationClock.Elapsed.TotalSeconds;
+            operationClock.Restart();
             float settleUntil = Time.realtimeSinceStartup + 4;
             while (Time.realtimeSinceStartup < settleUntil)
             {
                 if (camera != null) { UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(camera, request); }
                 yield return null;
             }
+            timing.settleSeconds = operationClock.Elapsed.TotalSeconds;
+            operationClock.Restart();
             if (camera != null) { UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(camera, request); }
             if (camera == null && expectedNoCamera) { /* 読込とエラー0だけを確認する */ }
             else if (camera == null) { errors.Add("No active onscreen Base Game camera was available for background Player capture; auxiliary/offscreen views do not certify Player output."); }
@@ -364,14 +400,22 @@ public sealed class SamplePlayerAcceptance : MonoBehaviour
                 RenderTexture.active = previous;
                 Destroy(pixels);
                 camera.targetTexture = originalTarget;
+                timing.captureSeconds = operationClock.Elapsed.TotalSeconds;
             }
             string grassMode = Environment.GetEnvironmentVariable("OMNI_ACCEPT_GRASS_PLAYER");
             if (camera != null && (grassMode == "1" || grassMode == "standard"))
+            {
+                operationClock.Restart();
                 yield return CaptureGrassControls(i, path, camera, request, grassMode == "standard");
+                timing.grassSeconds = operationClock.Elapsed.TotalSeconds;
+            }
+            operationClock.Restart();
             target.Release();
             Destroy(target);
             yield return null;
             File.WriteAllLines(Path.Combine(output, "scene-" + i + ".errors.txt"), errors);
+            timing.cleanupSeconds = operationClock.Elapsed.TotalSeconds;
+            SaveSceneTiming(i, timing, sceneClock, errors.Count == 0 ? "Completed" : "Failed");
             Debug.Log("[SAMPLE-PLAYER] " + path + " errors=" + errors.Count);
             if (errors.Count != 0) { failed++; }
         }
