@@ -428,9 +428,9 @@ public static class SampleAcceptance
                         if (record.outcome == "CompletedWithConversionErrors" && record.conversionErrors > 0)
                         { CountOutOfScopeConversionErrors(record); }
                         bool onlyOutOfScope = false;
-                        if ((!record.switchSucceeded || record.conversionErrors != 0) && !onlyOutOfScope) { failed++; }
                         record.timing.switchSeconds = operationClock.Elapsed.TotalSeconds;
                         operationClock.Restart();
+                        if ((!record.switchSucceeded || record.conversionErrors != 0) && !onlyOutOfScope) { failed++; }
                         EditorSceneManager.SaveScene(scene);
                         record.timing.saveSeconds = operationClock.Elapsed.TotalSeconds;
                     }
