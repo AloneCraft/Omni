@@ -91,7 +91,7 @@
 - URP 更新で include、関数、Pass、resource フィールドの anchor が変わった場合は、部分変換を継続せず生成または build を失敗させる。対象 Unity／URP 版で sidecar、Camera MotionVectors resource、Shader compile、Forward／Forward+ の回帰を再確認してから対応版とする。
 
 - Editor の検査・変換は、URP がすでに描画したかどうかで結果を変えない。SubShader の Pass やタグは `Material`／`Shader.passCount` からではなく、URP 用 SubShader から読む（`OmniUrpSubshader`）。`Shader.globalRenderPipeline` は URP が初めて描画するまで空で、そのあいだ Material は代替 SubShader を見るため、起動直後の自動処理、batchmode、CI で判定が変わる。
-- 本体の置き場所に依存しない。本体は開発プロジェクトでは `Assets/Omni/Core`、利用者のプロジェクトでは UPM の `Packages/com.omni.rendering`（Core。Samples は別パッケージ `com.omni.rendering.samples`）に置かれ、デモは別配布のプロジェクト（`Omni.Demo-<version>.zip`）の `Assets/Samples/Omni/<version>/Demos` に置かれる。本体の C# とシェーダーに `Assets/Omni/Core/...` を直書きしない（C# は `OmniProductPaths`、シェーダーの include は相対パス、生成するシェーダーの include は `OmniProductPaths.Combine`）。本体はデモに依存しない（依存は配布の書き出しが止める）。
+- 本体の置き場所に依存しない。本体は開発プロジェクトでは `Assets/Omni/Core`、利用者のプロジェクトでは UPM の `Packages/com.omni.rendering`（Core）に置かれる。Quick Start は Asset Store 向け Core に同梱し、GitHub Releases では別の `com.omni.rendering.samples` も使用できる。Asset Store の大型デモは別配布の `Omni-Demos-<version>.unitypackage` で、同じ版の `com.omni.rendering.experimental` を導入した利用者プロジェクトの `Assets/Samples/Omni/<version>/Demos` に取り込む。本体の C# とシェーダーに `Assets/Omni/Core/...` を直書きしない（C# は `OmniProductPaths`、シェーダーの include は相対パス、生成するシェーダーの include は `OmniProductPaths.Combine`）。本体はデモに依存しない（依存は配布の書き出しが止める）。
 - 配布物（`OmniDistributionPackageBuilder` の製品 root）は、外部から取り込んだ資産（Unity 公式サンプル、package の `Samples~` や Templates の複製、TMP Essentials など）を含まない。package の資産は GUID で参照し、複製しない（例外はライセンス表記付きの Radial fork）。依存の閉包は配布物・package・組込み資源で閉じ、配布ビルダーが書き出しの前に検査して、違反があれば止まる。
 
 ## Reload と状態復元

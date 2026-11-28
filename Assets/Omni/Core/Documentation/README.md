@@ -18,7 +18,7 @@ GitHub Releases から取得した本体の `.tgz` は、`Window > Package Manag
 
 ## 対応環境
 
-- Unity `6000.6.0f1`以降の6000.6系（`6000.6.0f1`はパッケージが対応する最低版です）。開発と検証は`6000.6.8f1`で行っています。
+- Unity `6000.6.0f1` はパッケージメタデータの最低版です。開発と検証に使用している Editor は `6000.6.8f1`（`237b6593792b`）です。
 - Universal Render Pipeline `17.6.0`
 - Input System `1.20.1`（開発と検証に使っている版。パッケージの依存は`1.20.0`以上）
 - Timeline `6.6.0`（`Omni.Sequencer.Runtime`とEarthToMoonデモが参照します）
@@ -40,8 +40,8 @@ RadialのShaderはShader Model 4.5（OpenGL ES 3.1相当）を必要とします
 
 | ビルド対象とGraphics API | 扱い |
 | --- | --- |
-| Windows（Direct3D 12） | 対応（受入済み） |
-| Web（WebGPUだけ） | 対応（デモで受入済み）。Auto Graphics APIを外し、WebGL 2を一覧から外してください |
+| Windows（Direct3D 12） | ビルド対象。現行候補は新規導入と代表描画を確認済み。全サンプルの正式受入は未合格で、正式手順の Player 検証は未実行 |
+| Web（WebGPUだけ） | ビルド対象。開発ソースの WebGPU Smoke は Chrome で 20 ケースを確認済み。現行候補そのものの Web Player は未確認。Auto Graphics APIを外し、WebGL 2を一覧から外してください |
 | Windows（Direct3D 11）、macOS（Metal）、Linux（Vulkan、OpenGL Core）、コンソール | 未検証（ビルドは止めません） |
 | Android、iOS、tvOS、visionOS | 非対応（ビルドが止まります） |
 | WebGL 2、OpenGL ES 3.0、macOSのOpenGL | 非対応（Shader Model 4.5未満のため、ビルドが止まります） |

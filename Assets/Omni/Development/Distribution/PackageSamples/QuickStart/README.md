@@ -13,6 +13,9 @@ from a 2 m sphere 10 m away to a star-sized sphere one light year away.
    and the Unity Transform is only a finite proxy for display. After comparing the near and far
    objects, choose **Standard Rendering** in Omni Manager to switch back.
 
-The demos (EarthToMoon, SolarSystem, CosmicScale) are a separate download (`Omni.Demo-<version>.zip`,
-a Unity project to open in Unity Hub), and `Packages/com.omni.rendering/Verification/Hub.unity`
-in the Omni package checks your project's rendering paths.
+The Asset Store demos (EarthToMoon, SolarSystem, CosmicScale) are available as
+`Omni-Demos-<version>.unitypackage`. Install the matching `com.omni.rendering.experimental` UPM package
+alongside Omni Core, then import the demo package through **Assets > Import Package > Custom Package**.
+Open the demos under `Assets/Samples/Omni/<version>/Demos`.
+
+Open `Packages/com.omni.rendering/Verification/Hub.unity` to check your project's rendering paths.

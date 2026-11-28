@@ -85,19 +85,27 @@ namespace Omni.Development
 
         private static string QuickStartReadme()
         {
-            return "# Omni Quick Start\n\n" +
+            return "# Omni Quick Start\n" +
+                   "\n" +
                    "This sample shows what Omni is for: one scene whose objects sit at very different distances and sizes,\n" +
-                   "from a 2 m sphere 10 m away to a star-sized sphere one light year away.\n\n" +
+                   "from a 2 m sphere 10 m away to a star-sized sphere one light year away.\n" +
+                   "\n" +
                    "1. Open `QuickStart.unity`. The project must use the Universal Render Pipeline.\n" +
                    "2. The camera already has a `RadialCamera`. In the standard rendering state the far bodies do not\n" +
                    "   draw correctly, because their positions are far outside what a single-precision renderer can hold.\n" +
-                   "3. Open the Omni overlay in the Scene View, then open Omni Manager and choose the logarithmic rendering.\n" +
-                   "   The bodies now draw at their true distances and apparent sizes.\n" +
+                   "3. In the Scene View guide, select **Show me the Omni overlay**. Open the highlighted Omni Manager\n" +
+                   "   control and choose **Logarithmic Rendering**. The bodies now draw at their true distances and\n" +
+                   "   apparent sizes. If all overlays are hidden, turn on **Show Overlays** in the Scene View Overlays menu.\n" +
                    "4. Each body has an `Omni/Logical Transform`: its position and scale are exact fixed-point values,\n" +
-                   "   and the Unity Transform is only a finite proxy for display.\n\n" +
-                   "The demos (EarthToMoon, SolarSystem, CosmicScale) are a separate download (`Omni.Demo-<version>.zip`,\n" +
-                   "a Unity project to open in Unity Hub), and `Packages/com.omni.rendering/Verification/Hub.unity`\n" +
-                   "in the Omni package checks your project's rendering paths.\n";
+                   "   and the Unity Transform is only a finite proxy for display. After comparing the near and far\n" +
+                   "   objects, choose **Standard Rendering** in Omni Manager to switch back.\n" +
+                   "\n" +
+                   "The Asset Store demos (EarthToMoon, SolarSystem, CosmicScale) are available as\n" +
+                   "`Omni-Demos-<version>.unitypackage`. Install the matching `com.omni.rendering.experimental` UPM package\n" +
+                   "alongside Omni Core, then import the demo package through **Assets > Import Package > Custom Package**.\n" +
+                   "Open the demos under `Assets/Samples/Omni/<version>/Demos`.\n" +
+                   "\n" +
+                   "Open `Packages/com.omni.rendering/Verification/Hub.unity` to check your project's rendering paths.\n";
         }
 
         private static void CreateLogicalSphere(Transform parent, string name, string distance, string diameter, Material material)
