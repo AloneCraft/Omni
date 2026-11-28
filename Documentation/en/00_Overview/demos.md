@@ -2,7 +2,7 @@
 id: overview.demos
 status: draft
 description: This page introduces the demos included with Omni (EarthToMoon, SolarSystem, CosmicScale, CosmicHierarchy, CosmicEvents) and the experimental demos. It explains what you can see, which package each one is in, and where to start.
-translationOf: ec5218eb4a97b6aa
+translationOf: f550d0beb650c99e
 ---
 # Demo scenes
 
@@ -31,11 +31,15 @@ Start Play before you operate the demo. If you do not press Play, keyboard input
 
 ### EarthToMoon
 
+![A scene on the way to geostationary orbit. The blue Earth is a sphere in black space, with a wall of a facility at the upper right and a thin line running toward the Earth.](../../Shared/Images/demo-earth-to-moon.png)
+
 A demo where you can check a huge coordinate, movement between celestial bodies, and fine detail on the Moon's surface together.
 
 - Location: `Assets/Omni/Demos/EarthToMoon/EarthToMoon.unity` (in the demo project, under the `Demos` folder where it was imported).
 
 ### SolarSystem
+
+![The Sun fills the screen. A list of bodies is on the left, time and playback controls are at the bottom, and display and control buttons are at the upper right.](../../Shared/Images/demo-solar-system.png)
 
 You can look around 32 celestial bodies in their real sizes, distances, and times (1900 to 2050): the Sun, 8 planets, the Moon and 19 satellites, Ceres, Pluto, and Charon.
 
@@ -46,6 +50,8 @@ You can look around 32 celestial bodies in their real sizes, distances, and time
 
 ### CosmicScale
 
+![A scene viewing an iron atom. A scale from protons to the universe is at the top, and a top-down diagram of the space seen from the camera is at the bottom.](../../Shared/Images/demo-cosmic-scale.png)
+
 A demo in which the camera keeps moving almost straight backward, from a proton to the observable universe, to show the differences in size between celestial bodies. It shows at a glance what Omni makes possible.
 
 - It lines up, at their real sizes, a proton, an atom, a cell, a familiar sphere, a neutron star, the Moon, the Earth, the Sun, a giant star, a black hole, a galaxy, and the observable universe.
@@ -54,9 +60,13 @@ A demo in which the camera keeps moving almost straight backward, from a proton 
 
 ### CosmicHierarchy
 
+![A scene showing the orbits of the Earth and the Moon. A nested list of levels is on the left, with an explanation and a time scale at the bottom.](../../Shared/Images/demo-cosmic-hierarchy.png)
+
 The second Scene of CosmicScale. The Moon orbits the Earth, the Earth orbits the Sun, the Sun orbits the centre of the galaxy, galaxies belong to groups, and groups belong to superclusters. It shows this nested structure of the universe in a 3D space with actual arrangements. It uses published values for positions and coordinate systems, and fills in unknown parts with estimates that the screen labels.
 
 ### CosmicEvents
+
+![A pulsar scene. Purple beams extend to the left and right of a white star, which is surrounded by magnetic field lines.](../../Shared/Images/demo-cosmic-events.png)
 
 The third Scene of CosmicScale. It plays, one after another, sudden events in the universe, from short ones (millisecond pulsars) to long ones (galaxy collisions lasting hundreds of millions of years). The seek bar at the bottom of the screen lets you jump to any part.
 

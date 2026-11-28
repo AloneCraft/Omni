@@ -24,6 +24,8 @@ Omni Manager は、Omni の設定を 1 か所にまとめたウィンドウで�
 
 チェックボックスとウィンドウの表示は連動します。ウィンドウを閉じると、チェックも外れます。
 
+![Scene View の Omni の Overlay。上から RMB 回転基準、RadialCamera の欄(標準レンダリングで表示している旨の文と、プロジェクト全体を対数レンダリングへ切り替えるボタン)、Omni Manager のチェックボックス、位置と角度の欄が並んでいる。](../../Shared/Images/scene-view-omni-overlay.png)
+
 ## Overlay が見えないとき
 
 1. Scene View の `Overlays` メニューを開きます。

@@ -2,7 +2,7 @@
 id: quickstart.omni-manager
 status: draft
 description: How to open the Omni Manager from the Omni Overlay in the Scene View, and how to show the Overlay when it is hidden.
-translationOf: d627475e1f274cc4
+translationOf: 003a67b7195cbe93
 ---
 # Open the Omni Manager
 
@@ -24,6 +24,8 @@ When you open `QuickStart.unity`, the guide box appears at the lower left of the
 3. The `Omni Manager` window opens.
 
 The checkbox and the window are linked. If you close the window, the checkbox is turned off too.
+
+![The Omni Overlay in the Scene View. From the top: the RMB rotation reference, the RadialCamera field (a note that standard rendering is in use, and a button to switch the whole project to logarithmic rendering), the Omni Manager checkbox, and the position and angle fields.](../../Shared/Images/scene-view-omni-overlay.png)
 
 ## If the Overlay is not visible
 

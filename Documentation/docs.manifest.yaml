@@ -1527,11 +1527,11 @@ media:
   - { id: video.light-probe-space, kind: video, file: "Shared/Videos/light-probe-space.webm", method: record, tier: B, editor: true, status: planned, purpose: "Light Probe の空間をそろえた場合とそろえない場合の比較(旧入門リファレンスの動画を再利用できる)。" }
   - { id: shot.standard-vs-radial-quickstart, kind: screenshot, file: "Shared/Images/standard-vs-radial-quickstart.png", method: capture, tier: B, editor: true, status: planned, purpose: "QuickStart の Scene を標準と対数で並べた実画面。" }
   - { id: shot.scale-nanometres-and-metres, kind: screenshot, file: "Shared/Images/scale-nanometres-and-metres.png", method: capture, tier: B, editor: true, status: planned, purpose: "検証用 Scene Scale_NanometresAndMetres の実画面。" }
-  - { id: shot.demo-earth-to-moon, kind: screenshot, file: "Shared/Images/demo-earth-to-moon.png", method: capture, tier: B, editor: true, status: planned, purpose: "EarthToMoon デモの実画面。" }
-  - { id: shot.demo-solar-system, kind: screenshot, file: "Shared/Images/demo-solar-system.png", method: capture, tier: B, editor: true, status: planned, purpose: "SolarSystem デモの実画面。" }
-  - { id: shot.demo-cosmic-scale, kind: screenshot, file: "Shared/Images/demo-cosmic-scale.png", method: capture, tier: B, editor: true, status: planned, purpose: "CosmicScale デモの実画面。" }
-  - { id: shot.demo-cosmic-hierarchy, kind: screenshot, file: "Shared/Images/demo-cosmic-hierarchy.png", method: capture, tier: B, editor: true, status: planned, purpose: "CosmicHierarchy デモの実画面。" }
-  - { id: shot.demo-cosmic-events, kind: screenshot, file: "Shared/Images/demo-cosmic-events.png", method: capture, tier: B, editor: true, status: planned, purpose: "CosmicEvents デモの実画面。" }
+  - { id: shot.demo-earth-to-moon, kind: screenshot, file: "Shared/Images/demo-earth-to-moon.png", method: capture, tier: B, editor: true, status: done, purpose: "EarthToMoon デモの実画面。" }
+  - { id: shot.demo-solar-system, kind: screenshot, file: "Shared/Images/demo-solar-system.png", method: capture, tier: B, editor: true, status: done, purpose: "SolarSystem デモの実画面。" }
+  - { id: shot.demo-cosmic-scale, kind: screenshot, file: "Shared/Images/demo-cosmic-scale.png", method: capture, tier: B, editor: true, status: done, purpose: "CosmicScale デモの実画面。" }
+  - { id: shot.demo-cosmic-hierarchy, kind: screenshot, file: "Shared/Images/demo-cosmic-hierarchy.png", method: capture, tier: B, editor: true, status: done, purpose: "CosmicHierarchy デモの実画面。" }
+  - { id: shot.demo-cosmic-events, kind: screenshot, file: "Shared/Images/demo-cosmic-events.png", method: capture, tier: B, editor: true, status: done, purpose: "CosmicEvents デモの実画面。" }
   - { id: shot.unity-version-and-urp, kind: screenshot, file: "Shared/Images/unity-version-and-urp.png", method: capture, tier: B, editor: true, status: planned, purpose: "Unity の版と URP の版を確かめる画面。" }
   - { id: shot.package-manager-add-tarball, kind: screenshot, file: "Shared/Images/package-manager-add-tarball.png", method: capture, tier: B, editor: true, status: planned, purpose: "Package Manager の Add package from tarball。" }
   - { id: shot.package-manager-samples-tab, kind: screenshot, file: "Shared/Images/package-manager-samples-tab.png", method: capture, tier: B, editor: true, status: planned, purpose: "Package Manager の Samples タブ。" }
@@ -1539,7 +1539,7 @@ media:
   - { id: shot.quickstart-scene-standard, kind: screenshot, file: "Shared/Images/quickstart-scene-standard.png", method: capture, tier: B, editor: true, status: planned, purpose: "QuickStart.unity を開いた直後(標準描画)。" }
   - { id: shot.quickstart-scene-radial, kind: screenshot, file: "Shared/Images/quickstart-scene-radial.png", method: capture, tier: B, editor: true, status: planned, purpose: "QuickStart.unity を対数へ切り替えた後。" }
   - { id: shot.quickstart-result-game-view, kind: screenshot, file: "Shared/Images/quickstart-result-game-view.png", method: capture, tier: B, editor: true, status: planned, purpose: "Play 中の Game View(近くと遠くが同時に見える)。" }
-  - { id: shot.scene-view-omni-overlay, kind: screenshot, file: "Shared/Images/scene-view-omni-overlay.png", method: capture, tier: B, editor: true, status: planned, purpose: "Scene View の Omni の Overlay の場所。" }
+  - { id: shot.scene-view-omni-overlay, kind: screenshot, file: "Shared/Images/scene-view-omni-overlay.png", method: capture, tier: B, editor: true, status: done, purpose: "Scene View の Omni の Overlay の場所。" }
   - { id: shot.scene-view-overlay-annotated, kind: screenshot, file: "Shared/Images/scene-view-overlay-annotated.png", method: capture, tier: B, editor: true, status: planned, purpose: "Overlay の各項目に番号を付けた画面。" }
   - { id: shot.omni-manager-first-open, kind: screenshot, file: "Shared/Images/omni-manager-first-open.png", method: capture, tier: B, editor: true, status: planned, purpose: "Omni Manager を最初に開いた画面。" }
   - { id: shot.omni-manager-annotated, kind: screenshot, file: "Shared/Images/omni-manager-annotated.png", method: capture, tier: B, editor: true, status: planned, purpose: "Omni Manager の各部に番号を付けた画面。" }
