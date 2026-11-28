@@ -1,0 +1,60 @@
+name: Documentation checks
+
+# 利用者向けドキュメント(Documentation/)の検査。文書と、文書の元になるソースが変わったときに動く。
+# 検査するのは次のとおり(Unity は使わない)。
+#   - 骨格が一覧(docs.manifest.yaml)と一致する
+#   - API リファレンスがソースと一致する(公開 API を変えたのに再生成していないと失敗する)
+#   - 自動生成の部分(対応表の版、変更履歴、用語集)が元のファイルと一致する
+#   - リンク切れ、素材の参照切れ、存在しない API への参照、版数の食い違い、C# のコード例の構文
+#   - 日本語と英語の対応
+# 公開はしない(組み立てた結果を成果物として残すだけ)。
+on:
+  push:
+    paths:
+      - 'Documentation/**'
+      - 'Assets/Omni/Core/Runtime/**'
+      - 'Assets/Omni/Core/Editor/**'
+      - 'Assets/Omni/Core/Converter/**'
+      - 'Assets/Omni/Core/RadialDiagnostics/**'
+      - 'Assets/Omni/Core/Documentation/UrpCompatibility.json'
+      - 'Assets/Omni/Core/VersionedUrp~/Compatibility/**'
+      - 'Packaging/packages.json'
+      - 'Packages/manifest.json'
+      - 'ProjectSettings/ProjectVersion.txt'
+      - 'CHANGELOG.md'
+      - '.github/workflows/docs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: Documentation/Tools/package-lock.json
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install tools
+        run: npm ci --prefix Documentation/Tools
+      - name: Check documentation
+        run: node Documentation/Tools/docs.mjs check
+      - name: Build site
+        run: node Documentation/Tools/docs.mjs build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: omni-docs-site
+          path: Documentation/Tools/Site/dist
+          retention-days: 7

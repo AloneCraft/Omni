@@ -1,0 +1,5955 @@
+{
+	"productVersion": "0.1.0",
+	"types": [
+		{
+			"fullName": "Omni.RadialCamera",
+			"name": "RadialCamera",
+			"kind": "class",
+			"assembly": "Radial.Runtime",
+			"signature": "public sealed class RadialCamera : MonoBehaviour",
+			"page": "APIReference/CSharp/Runtime/components/radial-camera.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "DefaultNearClip",
+					"name": "DefaultNearClip",
+					"kind": "field",
+					"signature": "public static readonly Omni.Logical.Scalar DefaultNearClip"
+				},
+				{
+					"id": "DefaultFarClip",
+					"name": "DefaultFarClip",
+					"kind": "field",
+					"signature": "public static readonly Omni.Logical.Scalar DefaultFarClip"
+				},
+				{
+					"id": "nearClip",
+					"name": "nearClip",
+					"kind": "field",
+					"signature": "public Omni.Logical.ScalarField nearClip"
+				},
+				{
+					"id": "farClip",
+					"name": "farClip",
+					"kind": "field",
+					"signature": "public Omni.Logical.ScalarField farClip"
+				},
+				{
+					"id": "EffectiveNearClip",
+					"name": "EffectiveNearClip",
+					"kind": "property",
+					"signature": "public Omni.Logical.Scalar EffectiveNearClip { get; }"
+				},
+				{
+					"id": "EffectiveFarClip",
+					"name": "EffectiveFarClip",
+					"kind": "property",
+					"signature": "public Omni.Logical.Scalar EffectiveFarClip { get; }"
+				},
+				{
+					"id": "EffectiveLog2ViewScale",
+					"name": "EffectiveLog2ViewScale",
+					"kind": "property",
+					"signature": "public float EffectiveLog2ViewScale { get; }"
+				},
+				{
+					"id": "SetIdentityViewScale",
+					"name": "SetIdentityViewScale",
+					"kind": "method",
+					"signature": "public void SetIdentityViewScale()"
+				},
+				{
+					"id": "SetViewScale",
+					"name": "SetViewScale",
+					"kind": "method",
+					"signature": "public void SetViewScale(float viewScale)"
+				},
+				{
+					"id": "GetOrAdd",
+					"name": "GetOrAdd",
+					"kind": "method",
+					"signature": "public static RadialCamera GetOrAdd(Camera camera)"
+				},
+				{
+					"id": "FindAll",
+					"name": "FindAll",
+					"kind": "method",
+					"signature": "public static void FindAll(System.Collections.Generic.List<RadialCamera> results, FindObjectsInactive inactive = FindObjectsInactive.Exclude)"
+				},
+				{
+					"id": "FindAny",
+					"name": "FindAny",
+					"kind": "method",
+					"signature": "public static RadialCamera FindAny(FindObjectsInactive inactive = FindObjectsInactive.Exclude)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.RadialSettings",
+			"name": "RadialSettings",
+			"kind": "struct",
+			"assembly": "Radial.Runtime",
+			"signature": "public struct RadialSettings : IEquatable<RadialSettings>",
+			"page": "APIReference/CSharp/Runtime/components/radial-settings.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "RadialScale",
+					"name": "RadialScale",
+					"kind": "const",
+					"signature": "public const float RadialScale = 1f"
+				},
+				{
+					"id": "DefaultLog2ViewScale",
+					"name": "DefaultLog2ViewScale",
+					"kind": "const",
+					"signature": "public const float DefaultLog2ViewScale = 0f"
+				},
+				{
+					"id": "DefaultFarClip",
+					"name": "DefaultFarClip",
+					"kind": "field",
+					"signature": "public static readonly Omni.Logical.Scalar DefaultFarClip"
+				},
+				{
+					"id": "m_Log2ViewScale",
+					"name": "m_Log2ViewScale",
+					"kind": "field",
+					"signature": "private float m_Log2ViewScale"
+				},
+				{
+					"id": "m_FarClip",
+					"name": "m_FarClip",
+					"kind": "field",
+					"signature": "private Omni.Logical.ScalarField m_FarClip"
+				},
+				{
+					"id": "RadialSettings(float)",
+					"name": "RadialSettings",
+					"kind": "constructor",
+					"signature": "public RadialSettings(float log2ViewScale)"
+				},
+				{
+					"id": "RadialSettings(float, in Omni.Logical.Scalar)",
+					"name": "RadialSettings",
+					"kind": "constructor",
+					"signature": "public RadialSettings(float log2ViewScale, in Omni.Logical.Scalar logicalFarClip)"
+				},
+				{
+					"id": "Default",
+					"name": "Default",
+					"kind": "property",
+					"signature": "public static RadialSettings Default { get; }"
+				},
+				{
+					"id": "Log2ViewScale",
+					"name": "Log2ViewScale",
+					"kind": "property",
+					"signature": "public float Log2ViewScale { get; }"
+				},
+				{
+					"id": "FarClip",
+					"name": "FarClip",
+					"kind": "property",
+					"signature": "public Omni.Logical.Scalar FarClip { get; }"
+				},
+				{
+					"id": "TryMap",
+					"name": "TryMap",
+					"kind": "method",
+					"signature": "public bool TryMap(in Omni.Logical.Vector3 relativePosition, out float3 mappedPosition)"
+				},
+				{
+					"id": "TryUnmap",
+					"name": "TryUnmap",
+					"kind": "method",
+					"signature": "public bool TryUnmap(in float3 mappedPosition, out Omni.Logical.Vector3 relativePosition)"
+				},
+				{
+					"id": "TryMapDistance",
+					"name": "TryMapDistance",
+					"kind": "method",
+					"signature": "public bool TryMapDistance(in Omni.Logical.Scalar distance, out float mappedDistance)"
+				},
+				{
+					"id": "TryUnmapDistance",
+					"name": "TryUnmapDistance",
+					"kind": "method",
+					"signature": "public bool TryUnmapDistance(float mappedDistance, out Omni.Logical.Scalar distance)"
+				},
+				{
+					"id": "TryProject",
+					"name": "TryProject",
+					"kind": "method",
+					"signature": "public bool TryProject(in Omni.Logical.Vector3 relativePosition, out float3 mappedPosition, out float log2Scale)"
+				},
+				{
+					"id": "TryGetLog2Scale",
+					"name": "TryGetLog2Scale",
+					"kind": "method",
+					"signature": "public bool TryGetLog2Scale(in Omni.Logical.Scalar distance, out float log2Scale)"
+				},
+				{
+					"id": "ApplyTo",
+					"name": "ApplyTo",
+					"kind": "method",
+					"signature": "public bool ApplyTo(RadialCamera driver)"
+				},
+				{
+					"id": "FromDriver",
+					"name": "FromDriver",
+					"kind": "method",
+					"signature": "public static RadialSettings FromDriver(RadialCamera driver)"
+				},
+				{
+					"id": "Equals(RadialSettings)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public bool Equals(RadialSettings other)"
+				},
+				{
+					"id": "Equals(object)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public override bool Equals(object obj)"
+				},
+				{
+					"id": "GetHashCode",
+					"name": "GetHashCode",
+					"kind": "method",
+					"signature": "public override int GetHashCode()"
+				},
+				{
+					"id": "ToString",
+					"name": "ToString",
+					"kind": "method",
+					"signature": "public override string ToString()"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.RadialCameraToggle",
+			"name": "RadialCameraToggle",
+			"kind": "class",
+			"assembly": "Omni.RadialCameraToggle",
+			"signature": "public sealed class RadialCameraToggle : MonoBehaviour",
+			"page": "APIReference/CSharp/Runtime/components/radial-camera-toggle.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "m_Target",
+					"name": "m_Target",
+					"kind": "field",
+					"signature": "private RadialCamera m_Target"
+				},
+				{
+					"id": "m_ShowButton",
+					"name": "m_ShowButton",
+					"kind": "field",
+					"signature": "private bool m_ShowButton"
+				},
+				{
+					"id": "m_Theme",
+					"name": "m_Theme",
+					"kind": "field",
+					"signature": "private ThemeStyleSheet m_Theme"
+				},
+				{
+					"id": "m_SortingOrder",
+					"name": "m_SortingOrder",
+					"kind": "field",
+					"signature": "private int m_SortingOrder"
+				},
+				{
+					"id": "m_ToggleKey",
+					"name": "m_ToggleKey",
+					"kind": "field",
+					"signature": "private Key m_ToggleKey"
+				},
+				{
+					"id": "RadialEnabledChanged",
+					"name": "RadialEnabledChanged",
+					"kind": "event",
+					"signature": "public event Action<bool> RadialEnabledChanged"
+				},
+				{
+					"id": "Target",
+					"name": "Target",
+					"kind": "property",
+					"signature": "public RadialCamera Target { get; }"
+				},
+				{
+					"id": "RadialEnabled",
+					"name": "RadialEnabled",
+					"kind": "property",
+					"signature": "public bool RadialEnabled { get; }"
+				},
+				{
+					"id": "SetRadialEnabled",
+					"name": "SetRadialEnabled",
+					"kind": "method",
+					"signature": "public bool SetRadialEnabled(bool enabled)"
+				},
+				{
+					"id": "Toggle",
+					"name": "Toggle",
+					"kind": "method",
+					"signature": "public bool Toggle()"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.RadialSwitchExcludedCamera",
+			"name": "RadialSwitchExcludedCamera",
+			"kind": "class",
+			"assembly": "Radial.Runtime",
+			"signature": "public sealed class RadialSwitchExcludedCamera : MonoBehaviour",
+			"page": "APIReference/CSharp/Runtime/components/radial-switch-excluded-camera.md",
+			"stability": "stable",
+			"members": []
+		},
+		{
+			"fullName": "Omni.Logical.Transform",
+			"name": "Transform",
+			"kind": "class",
+			"assembly": "Radial.Runtime",
+			"signature": "public sealed class Transform : MonoBehaviour, Omni.Logical.ISceneViewPositionProvider, ISerializationCallbackReceiver",
+			"page": "APIReference/CSharp/Runtime/components/logical-transform.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "m_PositionX",
+					"name": "m_PositionX",
+					"kind": "field",
+					"signature": "private ulong[] m_PositionX"
+				},
+				{
+					"id": "m_PositionY",
+					"name": "m_PositionY",
+					"kind": "field",
+					"signature": "private ulong[] m_PositionY"
+				},
+				{
+					"id": "m_PositionZ",
+					"name": "m_PositionZ",
+					"kind": "field",
+					"signature": "private ulong[] m_PositionZ"
+				},
+				{
+					"id": "m_RotationX",
+					"name": "m_RotationX",
+					"kind": "field",
+					"signature": "private ulong[] m_RotationX"
+				},
+				{
+					"id": "m_RotationY",
+					"name": "m_RotationY",
+					"kind": "field",
+					"signature": "private ulong[] m_RotationY"
+				},
+				{
+					"id": "m_RotationZ",
+					"name": "m_RotationZ",
+					"kind": "field",
+					"signature": "private ulong[] m_RotationZ"
+				},
+				{
+					"id": "m_RotationW",
+					"name": "m_RotationW",
+					"kind": "field",
+					"signature": "private ulong[] m_RotationW"
+				},
+				{
+					"id": "m_ScaleX",
+					"name": "m_ScaleX",
+					"kind": "field",
+					"signature": "private ulong[] m_ScaleX"
+				},
+				{
+					"id": "m_ScaleY",
+					"name": "m_ScaleY",
+					"kind": "field",
+					"signature": "private ulong[] m_ScaleY"
+				},
+				{
+					"id": "m_ScaleZ",
+					"name": "m_ScaleZ",
+					"kind": "field",
+					"signature": "private ulong[] m_ScaleZ"
+				},
+				{
+					"id": "HasDetectedConflictingWriter",
+					"name": "HasDetectedConflictingWriter",
+					"kind": "property",
+					"signature": "public bool HasDetectedConflictingWriter { get; }"
+				},
+				{
+					"id": "LocalPosition",
+					"name": "LocalPosition",
+					"kind": "property",
+					"signature": "public Omni.Logical.Vector3 LocalPosition { get; set; }"
+				},
+				{
+					"id": "LocalRotation",
+					"name": "LocalRotation",
+					"kind": "property",
+					"signature": "public Omni.Logical.Quaternion LocalRotation { get; set; }"
+				},
+				{
+					"id": "LocalScale",
+					"name": "LocalScale",
+					"kind": "property",
+					"signature": "public Omni.Logical.Vector3 LocalScale { get; set; }"
+				},
+				{
+					"id": "TryGetWorld",
+					"name": "TryGetWorld",
+					"kind": "method",
+					"signature": "public bool TryGetWorld(out Omni.Logical.Position3 worldPosition, out Omni.Logical.Quaternion worldRotation, out Omni.Logical.Scalar worldScale)"
+				},
+				{
+					"id": "TryGetWorldTrs",
+					"name": "TryGetWorldTrs",
+					"kind": "method",
+					"signature": "public bool TryGetWorldTrs(out Omni.Logical.Position3 worldPosition, out Omni.Logical.Quaternion worldRotation, out Omni.Logical.Vector3 worldScale)"
+				},
+				{
+					"id": "TryGetWorldAffine",
+					"name": "TryGetWorldAffine",
+					"kind": "method",
+					"signature": "public bool TryGetWorldAffine(out Omni.Logical.Position3 worldPosition, out Omni.Logical.Matrix3x3 worldBasis)"
+				},
+				{
+					"id": "SetWorld",
+					"name": "SetWorld",
+					"kind": "method",
+					"signature": "public bool SetWorld(in Omni.Logical.Position3 worldPositionFixed, in Omni.Logical.Quaternion worldRotation, in Omni.Logical.Vector3 worldScaleFixed)"
+				},
+				{
+					"id": "TranslateWorld",
+					"name": "TranslateWorld",
+					"kind": "method",
+					"signature": "public bool TranslateWorld(in Omni.Logical.Vector3 worldDelta)"
+				},
+				{
+					"id": "CaptureFromTransform",
+					"name": "CaptureFromTransform",
+					"kind": "method",
+					"signature": "public bool CaptureFromTransform(global::UnityEngine.Transform source)"
+				},
+				{
+					"id": "SyncUnityTransform",
+					"name": "SyncUnityTransform",
+					"kind": "method",
+					"signature": "public void SyncUnityTransform()"
+				},
+				{
+					"id": "IsPoseNeutralizedForFiniteProxy",
+					"name": "IsPoseNeutralizedForFiniteProxy",
+					"kind": "property",
+					"signature": "public bool IsPoseNeutralizedForFiniteProxy { get; }"
+				},
+				{
+					"id": "IsUnityTransformPlaceholder",
+					"name": "IsUnityTransformPlaceholder",
+					"kind": "property",
+					"signature": "public bool IsUnityTransformPlaceholder { get; }"
+				},
+				{
+					"id": "IsInForbiddenHierarchyPlacement",
+					"name": "IsInForbiddenHierarchyPlacement",
+					"kind": "method",
+					"signature": "public bool IsInForbiddenHierarchyPlacement()"
+				},
+				{
+					"id": "TryBakeToUnityTransformLossy",
+					"name": "TryBakeToUnityTransformLossy",
+					"kind": "method",
+					"signature": "public bool TryBakeToUnityTransformLossy(out Omni.Logical.DetachResult result)"
+				},
+				{
+					"id": "TryDetach",
+					"name": "TryDetach",
+					"kind": "method",
+					"signature": "public bool TryDetach(out Omni.Logical.DetachResult result)"
+				},
+				{
+					"id": "OnBeforeSerialize",
+					"name": "OnBeforeSerialize",
+					"kind": "method",
+					"signature": "public void OnBeforeSerialize()"
+				},
+				{
+					"id": "OnAfterDeserialize",
+					"name": "OnAfterDeserialize",
+					"kind": "method",
+					"signature": "public void OnAfterDeserialize()"
+				},
+				{
+					"id": "AddTo",
+					"name": "AddTo",
+					"kind": "method",
+					"signature": "public static Omni.Logical.Transform AddTo(global::UnityEngine.GameObject target)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Logical.TransformHierarchy",
+			"name": "TransformHierarchy",
+			"kind": "class",
+			"assembly": "Radial.Runtime",
+			"signature": "public static class TransformHierarchy",
+			"page": "APIReference/CSharp/Runtime/components/transform-hierarchy.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "IsValid",
+					"name": "IsValid",
+					"kind": "method",
+					"signature": "public static bool IsValid(Omni.Logical.Transform logicalTransform, out Omni.Logical.Transform offendingAncestor)"
+				},
+				{
+					"id": "IsRoot",
+					"name": "IsRoot",
+					"kind": "method",
+					"signature": "public static bool IsRoot(Omni.Logical.Transform logicalTransform)"
+				},
+				{
+					"id": "DescribeViolation",
+					"name": "DescribeViolation",
+					"kind": "method",
+					"signature": "public static string DescribeViolation(Omni.Logical.Transform logicalTransform, Omni.Logical.Transform offendingAncestor)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Logical.DetachResult",
+			"name": "DetachResult",
+			"kind": "struct",
+			"assembly": "Radial.Runtime",
+			"signature": "public readonly struct DetachResult",
+			"page": "APIReference/CSharp/Runtime/components/detach-result.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "Status",
+					"name": "Status",
+					"kind": "field",
+					"signature": "public readonly Omni.Logical.DetachStatus Status"
+				},
+				{
+					"id": "Message",
+					"name": "Message",
+					"kind": "field",
+					"signature": "public readonly string Message"
+				},
+				{
+					"id": "DetachResult",
+					"name": "DetachResult",
+					"kind": "constructor",
+					"signature": "public DetachResult(Omni.Logical.DetachStatus status, string message)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Logical.DetachStatus",
+			"name": "DetachStatus",
+			"kind": "enum",
+			"assembly": "Radial.Runtime",
+			"signature": "public enum DetachStatus",
+			"page": "APIReference/CSharp/Runtime/components/detach-status.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "Success",
+					"name": "Success",
+					"kind": "enumMember",
+					"signature": "Success"
+				},
+				{
+					"id": "AlreadyDetached",
+					"name": "AlreadyDetached",
+					"kind": "enumMember",
+					"signature": "AlreadyDetached"
+				},
+				{
+					"id": "FloatRangeExceeded",
+					"name": "FloatRangeExceeded",
+					"kind": "enumMember",
+					"signature": "FloatRangeExceeded"
+				},
+				{
+					"id": "InvalidHierarchy",
+					"name": "InvalidHierarchy",
+					"kind": "enumMember",
+					"signature": "InvalidHierarchy"
+				},
+				{
+					"id": "SingularParent",
+					"name": "SingularParent",
+					"kind": "enumMember",
+					"signature": "SingularParent"
+				},
+				{
+					"id": "ConversionFailed",
+					"name": "ConversionFailed",
+					"kind": "enumMember",
+					"signature": "ConversionFailed"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Logical.NavigationBounds",
+			"name": "NavigationBounds",
+			"kind": "class",
+			"assembly": "Radial.Runtime",
+			"signature": "public sealed class NavigationBounds : MonoBehaviour, INavigationBoundsSource",
+			"page": "APIReference/CSharp/Runtime/components/navigation-bounds.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "m_Center",
+					"name": "m_Center",
+					"kind": "field",
+					"signature": "private UnityEngine.Vector3 m_Center"
+				},
+				{
+					"id": "m_Size",
+					"name": "m_Size",
+					"kind": "field",
+					"signature": "private UnityEngine.Vector3 m_Size"
+				},
+				{
+					"id": "Center",
+					"name": "Center",
+					"kind": "property",
+					"signature": "public UnityEngine.Vector3 Center { get; set; }"
+				},
+				{
+					"id": "Size",
+					"name": "Size",
+					"kind": "property",
+					"signature": "public UnityEngine.Vector3 Size { get; set; }"
+				},
+				{
+					"id": "TryGetNavigationLocalBounds",
+					"name": "TryGetNavigationLocalBounds",
+					"kind": "method",
+					"signature": "public bool TryGetNavigationLocalBounds(out Bounds localBounds)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.RadialIdentityWarp",
+			"name": "RadialIdentityWarp",
+			"kind": "class",
+			"assembly": "Radial.Runtime",
+			"signature": "public sealed class RadialIdentityWarp : MonoBehaviour",
+			"page": "APIReference/CSharp/Runtime/components/radial-identity-warp.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "IsApplied(Renderer)",
+					"name": "IsApplied",
+					"kind": "method",
+					"signature": "public static bool IsApplied(Renderer renderer)"
+				},
+				{
+					"id": "IsApplied(Terrain)",
+					"name": "IsApplied",
+					"kind": "method",
+					"signature": "public static bool IsApplied(Terrain terrain)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Logical.RadialRigidAnchor",
+			"name": "RadialRigidAnchor",
+			"kind": "class",
+			"assembly": "Radial.Runtime",
+			"signature": "public sealed class RadialRigidAnchor : MonoBehaviour, IRadialRigidAnchorProvider",
+			"page": "APIReference/CSharp/Runtime/components/radial-rigid-anchor.md",
+			"stability": "stable",
+			"members": []
+		},
+		{
+			"fullName": "Omni.BatchRendering.RadialSceneBatchRendererExclusion",
+			"name": "RadialSceneBatchRendererExclusion",
+			"kind": "class",
+			"assembly": "Omni.BatchRendering.Runtime",
+			"signature": "public sealed class RadialSceneBatchRendererExclusion : MonoBehaviour",
+			"page": "APIReference/CSharp/Runtime/components/radial-scene-batch-renderer-exclusion.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "RegisterUnmappedSceneMaterial",
+					"name": "RegisterUnmappedSceneMaterial",
+					"kind": "method",
+					"signature": "public static void RegisterUnmappedSceneMaterial(System.Func<MeshRenderer, int, Material, bool> predicate)"
+				},
+				{
+					"id": "RegisterExternalMaterialOwnership",
+					"name": "RegisterExternalMaterialOwnership",
+					"kind": "method",
+					"signature": "public static void RegisterExternalMaterialOwnership(System.Func<Material, bool> ownership)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.OmniNearPatch",
+			"name": "OmniNearPatch",
+			"kind": "class",
+			"assembly": "Radial.Runtime",
+			"signature": "public sealed class OmniNearPatch : MonoBehaviour",
+			"page": "APIReference/CSharp/Runtime/components/omni-near-patch.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "MaxTriangles",
+					"name": "MaxTriangles",
+					"kind": "const",
+					"signature": "public const int MaxTriangles = 65536"
+				},
+				{
+					"id": "m_Reach",
+					"name": "m_Reach",
+					"kind": "field",
+					"signature": "private float m_Reach"
+				},
+				{
+					"id": "m_LongEdge",
+					"name": "m_LongEdge",
+					"kind": "field",
+					"signature": "private float m_LongEdge"
+				},
+				{
+					"id": "Reach",
+					"name": "Reach",
+					"kind": "property",
+					"signature": "public float Reach { get; set; }"
+				},
+				{
+					"id": "LongEdge",
+					"name": "LongEdge",
+					"kind": "property",
+					"signature": "public float LongEdge { get; set; }"
+				},
+				{
+					"id": "IsBaked",
+					"name": "IsBaked",
+					"kind": "property",
+					"signature": "public bool IsBaked { get; }"
+				},
+				{
+					"id": "Bake",
+					"name": "Bake",
+					"kind": "method",
+					"signature": "public bool Bake()"
+				},
+				{
+					"id": "IsPatchRenderer",
+					"name": "IsPatchRenderer",
+					"kind": "method",
+					"signature": "public static bool IsPatchRenderer(Renderer renderer)"
+				},
+				{
+					"id": "TryGetPatchOwner",
+					"name": "TryGetPatchOwner",
+					"kind": "method",
+					"signature": "public static bool TryGetPatchOwner(Renderer renderer, out GameObject owner)"
+				},
+				{
+					"id": "PatchRenderers",
+					"name": "PatchRenderers",
+					"kind": "property",
+					"signature": "public static System.Collections.Generic.IReadOnlyList<Renderer> PatchRenderers { get; }"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Lighting.OmniLightProbeSpace",
+			"name": "OmniLightProbeSpace",
+			"kind": "class",
+			"assembly": "Radial.Runtime",
+			"signature": "public sealed class OmniLightProbeSpace : MonoBehaviour",
+			"page": "APIReference/CSharp/Runtime/lighting/omni-light-probe-space.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "bakedSpaceRoot",
+					"name": "bakedSpaceRoot",
+					"kind": "field",
+					"signature": "private Transform bakedSpaceRoot"
+				},
+				{
+					"id": "LightProbeSpaceChanged",
+					"name": "LightProbeSpaceChanged",
+					"kind": "event",
+					"signature": "public static event Action LightProbeSpaceChanged"
+				},
+				{
+					"id": "BakedSpaceRoot",
+					"name": "BakedSpaceRoot",
+					"kind": "property",
+					"signature": "public Transform BakedSpaceRoot { get; }"
+				},
+				{
+					"id": "Configure",
+					"name": "Configure",
+					"kind": "method",
+					"signature": "public void Configure(Transform finiteBakedSpaceRoot)"
+				},
+				{
+					"id": "TryToBakedPosition",
+					"name": "TryToBakedPosition",
+					"kind": "method",
+					"signature": "public bool TryToBakedPosition(Vector3 displayWorldPosition, out Vector3 bakedWorldPosition)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Lighting.OmniLightProbeSpaceRequirement",
+			"name": "OmniLightProbeSpaceRequirement",
+			"kind": "class",
+			"assembly": "Radial.Runtime",
+			"signature": "public sealed class OmniLightProbeSpaceRequirement : MonoBehaviour",
+			"page": "APIReference/CSharp/Runtime/lighting/omni-light-probe-space-requirement.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "ExpectedBakedSpaceRoot",
+					"name": "ExpectedBakedSpaceRoot",
+					"kind": "property",
+					"signature": "public Transform ExpectedBakedSpaceRoot { get; }"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Lighting.OmniAdaptiveProbeVolumeSpace",
+			"name": "OmniAdaptiveProbeVolumeSpace",
+			"kind": "class",
+			"assembly": "Radial.Runtime",
+			"signature": "public sealed class OmniAdaptiveProbeVolumeSpace : MonoBehaviour",
+			"page": "APIReference/CSharp/Runtime/lighting/omni-adaptive-probe-volume-space.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "DedicatedVolumePriority",
+					"name": "DedicatedVolumePriority",
+					"kind": "const",
+					"signature": "public const float DedicatedVolumePriority = float.MaxValue"
+				},
+				{
+					"id": "CurrentWorldOffset",
+					"name": "CurrentWorldOffset",
+					"kind": "property",
+					"signature": "public Vector3 CurrentWorldOffset { get; }"
+				},
+				{
+					"id": "IsApplied",
+					"name": "IsApplied",
+					"kind": "property",
+					"signature": "public bool IsApplied { get; }"
+				},
+				{
+					"id": "TryEvaluate",
+					"name": "TryEvaluate",
+					"kind": "method",
+					"signature": "public bool TryEvaluate(out Vector3 worldOffset, out string reason)"
+				},
+				{
+					"id": "TryRefreshNow",
+					"name": "TryRefreshNow",
+					"kind": "method",
+					"signature": "public bool TryRefreshNow(out string reason)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Lighting.OmniAdaptiveProbeVolumeSpaceRequirement",
+			"name": "OmniAdaptiveProbeVolumeSpaceRequirement",
+			"kind": "class",
+			"assembly": "Radial.Runtime",
+			"signature": "public sealed class OmniAdaptiveProbeVolumeSpaceRequirement : MonoBehaviour",
+			"page": "APIReference/CSharp/Runtime/lighting/omni-adaptive-probe-volume-space-requirement.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "ExpectedBakedSpaceRoot",
+					"name": "ExpectedBakedSpaceRoot",
+					"kind": "property",
+					"signature": "public Transform ExpectedBakedSpaceRoot { get; }"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Lighting.OmniLightingSpace",
+			"name": "OmniLightingSpace",
+			"kind": "class",
+			"assembly": "Radial.Runtime",
+			"signature": "public sealed class OmniLightingSpace : MonoBehaviour",
+			"page": "APIReference/CSharp/Runtime/lighting/omni-lighting-space.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "logicalOrigin",
+					"name": "logicalOrigin",
+					"kind": "field",
+					"signature": "private Omni.Logical.Transform logicalOrigin"
+				},
+				{
+					"id": "lightingSpaceRoot",
+					"name": "lightingSpaceRoot",
+					"kind": "field",
+					"signature": "private global::UnityEngine.Transform lightingSpaceRoot"
+				},
+				{
+					"id": "LogicalOrigin",
+					"name": "LogicalOrigin",
+					"kind": "property",
+					"signature": "public Omni.Logical.Transform LogicalOrigin { get; }"
+				},
+				{
+					"id": "LightingSpaceRoot",
+					"name": "LightingSpaceRoot",
+					"kind": "property",
+					"signature": "public global::UnityEngine.Transform LightingSpaceRoot { get; }"
+				},
+				{
+					"id": "Configure",
+					"name": "Configure",
+					"kind": "method",
+					"signature": "public void Configure(Omni.Logical.Transform logicalOriginTransform, global::UnityEngine.Transform finiteLightingRoot)"
+				},
+				{
+					"id": "TryToLightingPosition",
+					"name": "TryToLightingPosition",
+					"kind": "method",
+					"signature": "public bool TryToLightingPosition(in Omni.Logical.Position3 logicalPosition, out Vector3 lightingPosition)"
+				},
+				{
+					"id": "TryToLogicalPosition",
+					"name": "TryToLogicalPosition",
+					"kind": "method",
+					"signature": "public bool TryToLogicalPosition(Vector3 lightingPosition, out Omni.Logical.Position3 logicalPosition)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.OmniVirtualShadowDynamicCaster",
+			"name": "OmniVirtualShadowDynamicCaster",
+			"kind": "class",
+			"assembly": "Radial.Runtime",
+			"signature": "public sealed class OmniVirtualShadowDynamicCaster : MonoBehaviour",
+			"page": "APIReference/CSharp/Runtime/lighting/omni-virtual-shadow-dynamic-caster.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "MarkChanged",
+					"name": "MarkChanged",
+					"kind": "method",
+					"signature": "public void MarkChanged()"
+				},
+				{
+					"id": "RefreshRenderers",
+					"name": "RefreshRenderers",
+					"kind": "method",
+					"signature": "public void RefreshRenderers()"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.OmniVirtualShadowsSceneSwitch",
+			"name": "OmniVirtualShadowsSceneSwitch",
+			"kind": "class",
+			"assembly": "Radial.Runtime",
+			"signature": "public sealed class OmniVirtualShadowsSceneSwitch : MonoBehaviour",
+			"page": "APIReference/CSharp/Runtime/lighting/omni-virtual-shadows-scene-switch.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "ActiveCount",
+					"name": "ActiveCount",
+					"kind": "property",
+					"signature": "public static int ActiveCount { get; private set; }"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Observer.RadialObserverRig",
+			"name": "RadialObserverRig",
+			"kind": "class",
+			"assembly": "Omni.RadialObserver",
+			"signature": "public sealed class RadialObserverRig : MonoBehaviour",
+			"page": "APIReference/CSharp/Runtime/observer/radial-observer-rig.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "m_Source",
+					"name": "m_Source",
+					"kind": "field",
+					"signature": "private RadialCamera m_Source"
+				},
+				{
+					"id": "m_DistanceInScale",
+					"name": "m_DistanceInScale",
+					"kind": "field",
+					"signature": "private float m_DistanceInScale"
+				},
+				{
+					"id": "m_Layout",
+					"name": "m_Layout",
+					"kind": "field",
+					"signature": "private ObserverLayoutPreset m_Layout"
+				},
+				{
+					"id": "m_Corner",
+					"name": "m_Corner",
+					"kind": "field",
+					"signature": "private ObserverCorner m_Corner"
+				},
+				{
+					"id": "m_OrbitWipeArea",
+					"name": "m_OrbitWipeArea",
+					"kind": "field",
+					"signature": "private float m_OrbitWipeArea"
+				},
+				{
+					"id": "m_GridArea",
+					"name": "m_GridArea",
+					"kind": "field",
+					"signature": "private float m_GridArea"
+				},
+				{
+					"id": "m_BaseDepth",
+					"name": "m_BaseDepth",
+					"kind": "field",
+					"signature": "private float m_BaseDepth"
+				},
+				{
+					"id": "m_IncludeUnwarpedCullingVolume",
+					"name": "m_IncludeUnwarpedCullingVolume",
+					"kind": "field",
+					"signature": "private bool m_IncludeUnwarpedCullingVolume"
+				},
+				{
+					"id": "m_RunInEditMode",
+					"name": "m_RunInEditMode",
+					"kind": "field",
+					"signature": "private bool m_RunInEditMode"
+				},
+				{
+					"id": "m_Focus",
+					"name": "m_Focus",
+					"kind": "field",
+					"signature": "private global::UnityEngine.Transform m_Focus"
+				},
+				{
+					"id": "m_Slots",
+					"name": "m_Slots",
+					"kind": "field",
+					"signature": "private RadialObserverSlot[] m_Slots"
+				},
+				{
+					"id": "Focus",
+					"name": "Focus",
+					"kind": "property",
+					"signature": "public global::UnityEngine.Transform Focus { get; }"
+				},
+				{
+					"id": "ActiveSource",
+					"name": "ActiveSource",
+					"kind": "property",
+					"signature": "public RadialCamera ActiveSource { get; }"
+				},
+				{
+					"id": "DistanceInScale",
+					"name": "DistanceInScale",
+					"kind": "property",
+					"signature": "public float DistanceInScale { get; set; }"
+				},
+				{
+					"id": "RunInEditMode",
+					"name": "RunInEditMode",
+					"kind": "property",
+					"signature": "public bool RunInEditMode { get; set; }"
+				},
+				{
+					"id": "Layout",
+					"name": "Layout",
+					"kind": "property",
+					"signature": "public ObserverLayoutPreset Layout { get; set; }"
+				},
+				{
+					"id": "Corner",
+					"name": "Corner",
+					"kind": "property",
+					"signature": "public ObserverCorner Corner { get; set; }"
+				},
+				{
+					"id": "TryGetFrame",
+					"name": "TryGetFrame",
+					"kind": "method",
+					"signature": "public bool TryGetFrame(out ObserverFrame frame)"
+				},
+				{
+					"id": "Configure",
+					"name": "Configure",
+					"kind": "method",
+					"signature": "public void Configure(global::UnityEngine.Transform focus, RadialObserverSlot[] slots, RadialCamera source = null)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Observer.RadialObserverSlot",
+			"name": "RadialObserverSlot",
+			"kind": "class",
+			"assembly": "Omni.RadialObserver",
+			"signature": "public sealed class RadialObserverSlot : MonoBehaviour",
+			"page": "APIReference/CSharp/Runtime/observer/radial-observer-slot.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "m_Camera",
+					"name": "m_Camera",
+					"kind": "field",
+					"signature": "private Camera m_Camera"
+				},
+				{
+					"id": "m_Index",
+					"name": "m_Index",
+					"kind": "field",
+					"signature": "private int m_Index"
+				},
+				{
+					"id": "m_Kind",
+					"name": "m_Kind",
+					"kind": "field",
+					"signature": "private ObserverSlotKind m_Kind"
+				},
+				{
+					"id": "m_Yaw",
+					"name": "m_Yaw",
+					"kind": "field",
+					"signature": "private float m_Yaw"
+				},
+				{
+					"id": "m_Pitch",
+					"name": "m_Pitch",
+					"kind": "field",
+					"signature": "private float m_Pitch"
+				},
+				{
+					"id": "m_FieldOfView",
+					"name": "m_FieldOfView",
+					"kind": "field",
+					"signature": "private float m_FieldOfView"
+				},
+				{
+					"id": "Camera",
+					"name": "Camera",
+					"kind": "property",
+					"signature": "public Camera Camera { get; }"
+				},
+				{
+					"id": "Index",
+					"name": "Index",
+					"kind": "property",
+					"signature": "public int Index { get; }"
+				},
+				{
+					"id": "Kind",
+					"name": "Kind",
+					"kind": "property",
+					"signature": "public ObserverSlotKind Kind { get; }"
+				},
+				{
+					"id": "Yaw",
+					"name": "Yaw",
+					"kind": "property",
+					"signature": "public float Yaw { get; }"
+				},
+				{
+					"id": "Pitch",
+					"name": "Pitch",
+					"kind": "property",
+					"signature": "public float Pitch { get; }"
+				},
+				{
+					"id": "FieldOfView",
+					"name": "FieldOfView",
+					"kind": "property",
+					"signature": "public float FieldOfView { get; }"
+				},
+				{
+					"id": "Configure",
+					"name": "Configure",
+					"kind": "method",
+					"signature": "public void Configure(Camera camera, int index, ObserverSlotKind kind, float yaw, float pitch, float fieldOfView)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Observer.RadialObserverOrbit",
+			"name": "RadialObserverOrbit",
+			"kind": "class",
+			"assembly": "Omni.RadialObserver.Cinemachine",
+			"signature": "public sealed class RadialObserverOrbit : MonoBehaviour",
+			"page": "APIReference/CSharp/Runtime/observer/radial-observer-orbit.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "m_Rig",
+					"name": "m_Rig",
+					"kind": "field",
+					"signature": "private RadialObserverRig m_Rig"
+				},
+				{
+					"id": "m_Slot",
+					"name": "m_Slot",
+					"kind": "field",
+					"signature": "private RadialObserverSlot m_Slot"
+				},
+				{
+					"id": "m_VirtualCamera",
+					"name": "m_VirtualCamera",
+					"kind": "field",
+					"signature": "private CinemachineCamera m_VirtualCamera"
+				},
+				{
+					"id": "m_Orbital",
+					"name": "m_Orbital",
+					"kind": "field",
+					"signature": "private CinemachineOrbitalFollow m_Orbital"
+				},
+				{
+					"id": "m_SpinDegreesPerSecond",
+					"name": "m_SpinDegreesPerSecond",
+					"kind": "field",
+					"signature": "private float m_SpinDegreesPerSecond"
+				},
+				{
+					"id": "m_ResumeDelaySeconds",
+					"name": "m_ResumeDelaySeconds",
+					"kind": "field",
+					"signature": "private float m_ResumeDelaySeconds"
+				},
+				{
+					"id": "m_DragDegreesPerPixel",
+					"name": "m_DragDegreesPerPixel",
+					"kind": "field",
+					"signature": "private float m_DragDegreesPerPixel"
+				},
+				{
+					"id": "m_ZoomPerScrollUnit",
+					"name": "m_ZoomPerScrollUnit",
+					"kind": "field",
+					"signature": "private float m_ZoomPerScrollUnit"
+				},
+				{
+					"id": "m_DistanceSmoothSeconds",
+					"name": "m_DistanceSmoothSeconds",
+					"kind": "field",
+					"signature": "private float m_DistanceSmoothSeconds"
+				},
+				{
+					"id": "Configure",
+					"name": "Configure",
+					"kind": "method",
+					"signature": "public void Configure(RadialObserverRig rig, RadialObserverSlot slot, CinemachineCamera virtualCamera, CinemachineOrbitalFollow orbital)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Observer.RadialObserverChannelGuard",
+			"name": "RadialObserverChannelGuard",
+			"kind": "class",
+			"assembly": "Omni.RadialObserver.Cinemachine",
+			"signature": "public sealed class RadialObserverChannelGuard : MonoBehaviour",
+			"page": "APIReference/CSharp/Runtime/observer/radial-observer-channel-guard.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "m_Slot",
+					"name": "m_Slot",
+					"kind": "field",
+					"signature": "private RadialObserverSlot m_Slot"
+				},
+				{
+					"id": "m_Brain",
+					"name": "m_Brain",
+					"kind": "field",
+					"signature": "private CinemachineBrain m_Brain"
+				},
+				{
+					"id": "m_VirtualCamera",
+					"name": "m_VirtualCamera",
+					"kind": "field",
+					"signature": "private CinemachineCamera m_VirtualCamera"
+				},
+				{
+					"id": "ChannelForSlot",
+					"name": "ChannelForSlot",
+					"kind": "method",
+					"signature": "public static OutputChannels ChannelForSlot(int slotIndex)"
+				},
+				{
+					"id": "Configure",
+					"name": "Configure",
+					"kind": "method",
+					"signature": "public void Configure(RadialObserverSlot slot, CinemachineBrain brain, CinemachineCamera virtualCamera)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Observer.ObserverSlotKind",
+			"name": "ObserverSlotKind",
+			"kind": "enum",
+			"assembly": "Omni.RadialObserver",
+			"signature": "public enum ObserverSlotKind",
+			"page": "APIReference/CSharp/Runtime/observer/observer-slot-kind.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "Orbit",
+					"name": "Orbit",
+					"kind": "enumMember",
+					"signature": "Orbit = 0"
+				},
+				{
+					"id": "Fixed",
+					"name": "Fixed",
+					"kind": "enumMember",
+					"signature": "Fixed = 1"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Observer.ObserverLayoutPreset",
+			"name": "ObserverLayoutPreset",
+			"kind": "enum",
+			"assembly": "Omni.RadialObserver",
+			"signature": "public enum ObserverLayoutPreset",
+			"page": "APIReference/CSharp/Runtime/observer/observer-layout-preset.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "OrbitWipe",
+					"name": "OrbitWipe",
+					"kind": "enumMember",
+					"signature": "OrbitWipe = 0"
+				},
+				{
+					"id": "FixedGrid",
+					"name": "FixedGrid",
+					"kind": "enumMember",
+					"signature": "FixedGrid = 1"
+				},
+				{
+					"id": "Combined",
+					"name": "Combined",
+					"kind": "enumMember",
+					"signature": "Combined = 2"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Observer.ObserverCorner",
+			"name": "ObserverCorner",
+			"kind": "enum",
+			"assembly": "Omni.RadialObserver",
+			"signature": "public enum ObserverCorner",
+			"page": "APIReference/CSharp/Runtime/observer/observer-corner.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "BottomRight",
+					"name": "BottomRight",
+					"kind": "enumMember",
+					"signature": "BottomRight = 0"
+				},
+				{
+					"id": "BottomLeft",
+					"name": "BottomLeft",
+					"kind": "enumMember",
+					"signature": "BottomLeft = 1"
+				},
+				{
+					"id": "TopRight",
+					"name": "TopRight",
+					"kind": "enumMember",
+					"signature": "TopRight = 2"
+				},
+				{
+					"id": "TopLeft",
+					"name": "TopLeft",
+					"kind": "enumMember",
+					"signature": "TopLeft = 3"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Logical.Scalar",
+			"name": "Scalar",
+			"kind": "struct",
+			"assembly": "Radial.Runtime",
+			"signature": "public readonly struct Scalar : IEquatable<Omni.Logical.Scalar>, IComparable<Omni.Logical.Scalar>",
+			"page": "APIReference/CSharp/Runtime/logical/scalar.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "FractionalBits",
+					"name": "FractionalBits",
+					"kind": "const",
+					"signature": "public const int FractionalBits = Omni.Logical.Precision.FractionalBits"
+				},
+				{
+					"id": "Raw",
+					"name": "Raw",
+					"kind": "field",
+					"signature": "public readonly Omni.Logical.IntRaw Raw"
+				},
+				{
+					"id": "Zero",
+					"name": "Zero",
+					"kind": "field",
+					"signature": "public static readonly Omni.Logical.Scalar Zero"
+				},
+				{
+					"id": "One",
+					"name": "One",
+					"kind": "field",
+					"signature": "public static readonly Omni.Logical.Scalar One"
+				},
+				{
+					"id": "IsDivisionSupported",
+					"name": "IsDivisionSupported",
+					"kind": "property",
+					"signature": "public static bool IsDivisionSupported { get; }"
+				},
+				{
+					"id": "MaxValue",
+					"name": "MaxValue",
+					"kind": "field",
+					"signature": "public static readonly Omni.Logical.Scalar MaxValue"
+				},
+				{
+					"id": "MinValue",
+					"name": "MinValue",
+					"kind": "field",
+					"signature": "public static readonly Omni.Logical.Scalar MinValue"
+				},
+				{
+					"id": "Scalar",
+					"name": "Scalar",
+					"kind": "constructor",
+					"signature": "public Scalar(in Omni.Logical.IntRaw raw)"
+				},
+				{
+					"id": "IsNegative",
+					"name": "IsNegative",
+					"kind": "property",
+					"signature": "public bool IsNegative { get; }"
+				},
+				{
+					"id": "IsZero",
+					"name": "IsZero",
+					"kind": "property",
+					"signature": "public bool IsZero { get; }"
+				},
+				{
+					"id": "TryAdd",
+					"name": "TryAdd",
+					"kind": "method",
+					"signature": "public static bool TryAdd(in Omni.Logical.Scalar left, in Omni.Logical.Scalar right, out Omni.Logical.Scalar result)"
+				},
+				{
+					"id": "TrySubtract",
+					"name": "TrySubtract",
+					"kind": "method",
+					"signature": "public static bool TrySubtract(in Omni.Logical.Scalar left, in Omni.Logical.Scalar right, out Omni.Logical.Scalar result)"
+				},
+				{
+					"id": "TryNegate",
+					"name": "TryNegate",
+					"kind": "method",
+					"signature": "public static bool TryNegate(in Omni.Logical.Scalar value, out Omni.Logical.Scalar result)"
+				},
+				{
+					"id": "TryMultiply",
+					"name": "TryMultiply",
+					"kind": "method",
+					"signature": "public static bool TryMultiply(in Omni.Logical.Scalar left, in Omni.Logical.Scalar right, out Omni.Logical.Scalar result)"
+				},
+				{
+					"id": "TryReciprocal",
+					"name": "TryReciprocal",
+					"kind": "method",
+					"signature": "public static bool TryReciprocal(in Omni.Logical.Scalar value, out Omni.Logical.Scalar result)"
+				},
+				{
+					"id": "TryDivide",
+					"name": "TryDivide",
+					"kind": "method",
+					"signature": "public static bool TryDivide(in Omni.Logical.Scalar left, in Omni.Logical.Scalar right, out Omni.Logical.Scalar result)"
+				},
+				{
+					"id": "TryReciprocalSqrt",
+					"name": "TryReciprocalSqrt",
+					"kind": "method",
+					"signature": "public static bool TryReciprocalSqrt(in Omni.Logical.Scalar value, out Omni.Logical.Scalar result)"
+				},
+				{
+					"id": "TrySqrt",
+					"name": "TrySqrt",
+					"kind": "method",
+					"signature": "public static bool TrySqrt(in Omni.Logical.Scalar value, out Omni.Logical.Scalar result)"
+				},
+				{
+					"id": "TryScaleByPowerOfTwo",
+					"name": "TryScaleByPowerOfTwo",
+					"kind": "method",
+					"signature": "public static bool TryScaleByPowerOfTwo(in Omni.Logical.Scalar value, int exponent, out Omni.Logical.Scalar result)"
+				},
+				{
+					"id": "TryLerp",
+					"name": "TryLerp",
+					"kind": "method",
+					"signature": "public static bool TryLerp(in Omni.Logical.Scalar from, in Omni.Logical.Scalar to, in Omni.Logical.Scalar t, out Omni.Logical.Scalar result)"
+				},
+				{
+					"id": "TryLerpLog2",
+					"name": "TryLerpLog2",
+					"kind": "method",
+					"signature": "public static bool TryLerpLog2(in Omni.Logical.Scalar from, in Omni.Logical.Scalar to, in Omni.Logical.Scalar t, out Omni.Logical.Scalar result)"
+				},
+				{
+					"id": "TryFromFloat",
+					"name": "TryFromFloat",
+					"kind": "method",
+					"signature": "public static bool TryFromFloat(float value, out Omni.Logical.Scalar result)"
+				},
+				{
+					"id": "TryFromDouble",
+					"name": "TryFromDouble",
+					"kind": "method",
+					"signature": "public static bool TryFromDouble(double value, out Omni.Logical.Scalar result)"
+				},
+				{
+					"id": "TryToFloat",
+					"name": "TryToFloat",
+					"kind": "method",
+					"signature": "public bool TryToFloat(out float result)"
+				},
+				{
+					"id": "TryToDouble",
+					"name": "TryToDouble",
+					"kind": "method",
+					"signature": "public bool TryToDouble(out double result)"
+				},
+				{
+					"id": "CompareTo",
+					"name": "CompareTo",
+					"kind": "method",
+					"signature": "public int CompareTo(Omni.Logical.Scalar other)"
+				},
+				{
+					"id": "Equals(Omni.Logical.Scalar)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public bool Equals(Omni.Logical.Scalar other)"
+				},
+				{
+					"id": "Equals(object)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public override bool Equals(object obj)"
+				},
+				{
+					"id": "GetHashCode",
+					"name": "GetHashCode",
+					"kind": "method",
+					"signature": "public override int GetHashCode()"
+				},
+				{
+					"id": "ToString",
+					"name": "ToString",
+					"kind": "method",
+					"signature": "public override string ToString()"
+				},
+				{
+					"id": "TryParse",
+					"name": "TryParse",
+					"kind": "method",
+					"signature": "public static bool TryParse(string text, out Omni.Logical.Scalar result)"
+				},
+				{
+					"id": "operator ==",
+					"name": "operator ==",
+					"kind": "operator",
+					"signature": "public static bool operator ==(Omni.Logical.Scalar left, Omni.Logical.Scalar right)"
+				},
+				{
+					"id": "operator !=",
+					"name": "operator !=",
+					"kind": "operator",
+					"signature": "public static bool operator !=(Omni.Logical.Scalar left, Omni.Logical.Scalar right)"
+				},
+				{
+					"id": "operator <",
+					"name": "operator <",
+					"kind": "operator",
+					"signature": "public static bool operator <(Omni.Logical.Scalar left, Omni.Logical.Scalar right)"
+				},
+				{
+					"id": "operator >",
+					"name": "operator >",
+					"kind": "operator",
+					"signature": "public static bool operator>(Omni.Logical.Scalar left, Omni.Logical.Scalar right)"
+				},
+				{
+					"id": "operator <=",
+					"name": "operator <=",
+					"kind": "operator",
+					"signature": "public static bool operator <=(Omni.Logical.Scalar left, Omni.Logical.Scalar right)"
+				},
+				{
+					"id": "operator >=",
+					"name": "operator >=",
+					"kind": "operator",
+					"signature": "public static bool operator >=(Omni.Logical.Scalar left, Omni.Logical.Scalar right)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Logical.ScalarField",
+			"name": "ScalarField",
+			"kind": "struct",
+			"assembly": "Radial.Runtime",
+			"signature": "public struct ScalarField : ISerializationCallbackReceiver",
+			"page": "APIReference/CSharp/Runtime/logical/scalar-field.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "m_Limbs",
+					"name": "m_Limbs",
+					"kind": "field",
+					"signature": "private ulong[] m_Limbs"
+				},
+				{
+					"id": "implicit operator Omni.Logical.Scalar",
+					"name": "implicit operator Omni.Logical.Scalar",
+					"kind": "conversion",
+					"signature": "public static implicit operator Omni.Logical.Scalar(Omni.Logical.ScalarField field)"
+				},
+				{
+					"id": "implicit operator Omni.Logical.ScalarField",
+					"name": "implicit operator Omni.Logical.ScalarField",
+					"kind": "conversion",
+					"signature": "public static implicit operator Omni.Logical.ScalarField(Omni.Logical.Scalar value)"
+				},
+				{
+					"id": "FromString",
+					"name": "FromString",
+					"kind": "method",
+					"signature": "public static Omni.Logical.ScalarField FromString(string text)"
+				},
+				{
+					"id": "OnBeforeSerialize",
+					"name": "OnBeforeSerialize",
+					"kind": "method",
+					"signature": "public void OnBeforeSerialize()"
+				},
+				{
+					"id": "OnAfterDeserialize",
+					"name": "OnAfterDeserialize",
+					"kind": "method",
+					"signature": "public void OnAfterDeserialize()"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Logical.RotationScalar",
+			"name": "RotationScalar",
+			"kind": "struct",
+			"assembly": "Radial.Runtime",
+			"signature": "public readonly struct RotationScalar : IEquatable<Omni.Logical.RotationScalar>, IComparable<Omni.Logical.RotationScalar>",
+			"page": "APIReference/CSharp/Runtime/logical/rotation-scalar.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "FractionalBits",
+					"name": "FractionalBits",
+					"kind": "const",
+					"signature": "public const int FractionalBits = Omni.Logical.Precision.RotationFractionalBits"
+				},
+				{
+					"id": "Raw",
+					"name": "Raw",
+					"kind": "field",
+					"signature": "public readonly Omni.Logical.IntRaw128 Raw"
+				},
+				{
+					"id": "Zero",
+					"name": "Zero",
+					"kind": "field",
+					"signature": "public static readonly Omni.Logical.RotationScalar Zero"
+				},
+				{
+					"id": "One",
+					"name": "One",
+					"kind": "field",
+					"signature": "public static readonly Omni.Logical.RotationScalar One"
+				},
+				{
+					"id": "RotationScalar",
+					"name": "RotationScalar",
+					"kind": "constructor",
+					"signature": "public RotationScalar(in Omni.Logical.IntRaw128 raw)"
+				},
+				{
+					"id": "IsNegative",
+					"name": "IsNegative",
+					"kind": "property",
+					"signature": "public bool IsNegative { get; }"
+				},
+				{
+					"id": "IsZero",
+					"name": "IsZero",
+					"kind": "property",
+					"signature": "public bool IsZero { get; }"
+				},
+				{
+					"id": "TryNegate",
+					"name": "TryNegate",
+					"kind": "method",
+					"signature": "public static bool TryNegate(in Omni.Logical.RotationScalar value, out Omni.Logical.RotationScalar result)"
+				},
+				{
+					"id": "TryFromFloat",
+					"name": "TryFromFloat",
+					"kind": "method",
+					"signature": "public static bool TryFromFloat(float value, out Omni.Logical.RotationScalar result)"
+				},
+				{
+					"id": "TryFromDouble",
+					"name": "TryFromDouble",
+					"kind": "method",
+					"signature": "public static bool TryFromDouble(double value, out Omni.Logical.RotationScalar result)"
+				},
+				{
+					"id": "TryToFloat",
+					"name": "TryToFloat",
+					"kind": "method",
+					"signature": "public bool TryToFloat(out float result)"
+				},
+				{
+					"id": "TryToDouble",
+					"name": "TryToDouble",
+					"kind": "method",
+					"signature": "public bool TryToDouble(out double result)"
+				},
+				{
+					"id": "CompareTo",
+					"name": "CompareTo",
+					"kind": "method",
+					"signature": "public int CompareTo(Omni.Logical.RotationScalar other)"
+				},
+				{
+					"id": "Equals(Omni.Logical.RotationScalar)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public bool Equals(Omni.Logical.RotationScalar other)"
+				},
+				{
+					"id": "Equals(object)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public override bool Equals(object obj)"
+				},
+				{
+					"id": "GetHashCode",
+					"name": "GetHashCode",
+					"kind": "method",
+					"signature": "public override int GetHashCode()"
+				},
+				{
+					"id": "ToString",
+					"name": "ToString",
+					"kind": "method",
+					"signature": "public override string ToString()"
+				},
+				{
+					"id": "operator ==",
+					"name": "operator ==",
+					"kind": "operator",
+					"signature": "public static bool operator ==(Omni.Logical.RotationScalar left, Omni.Logical.RotationScalar right)"
+				},
+				{
+					"id": "operator !=",
+					"name": "operator !=",
+					"kind": "operator",
+					"signature": "public static bool operator !=(Omni.Logical.RotationScalar left, Omni.Logical.RotationScalar right)"
+				},
+				{
+					"id": "operator <",
+					"name": "operator <",
+					"kind": "operator",
+					"signature": "public static bool operator <(Omni.Logical.RotationScalar left, Omni.Logical.RotationScalar right)"
+				},
+				{
+					"id": "operator >",
+					"name": "operator >",
+					"kind": "operator",
+					"signature": "public static bool operator>(Omni.Logical.RotationScalar left, Omni.Logical.RotationScalar right)"
+				},
+				{
+					"id": "operator <=",
+					"name": "operator <=",
+					"kind": "operator",
+					"signature": "public static bool operator <=(Omni.Logical.RotationScalar left, Omni.Logical.RotationScalar right)"
+				},
+				{
+					"id": "operator >=",
+					"name": "operator >=",
+					"kind": "operator",
+					"signature": "public static bool operator >=(Omni.Logical.RotationScalar left, Omni.Logical.RotationScalar right)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Logical.Vector3",
+			"name": "Vector3",
+			"kind": "struct",
+			"assembly": "Radial.Runtime",
+			"signature": "public readonly struct Vector3 : IEquatable<Omni.Logical.Vector3>",
+			"page": "APIReference/CSharp/Runtime/logical/vector3.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "X",
+					"name": "X",
+					"kind": "field",
+					"signature": "public readonly Omni.Logical.Scalar X"
+				},
+				{
+					"id": "Y",
+					"name": "Y",
+					"kind": "field",
+					"signature": "public readonly Omni.Logical.Scalar Y"
+				},
+				{
+					"id": "Z",
+					"name": "Z",
+					"kind": "field",
+					"signature": "public readonly Omni.Logical.Scalar Z"
+				},
+				{
+					"id": "Zero",
+					"name": "Zero",
+					"kind": "field",
+					"signature": "public static readonly Omni.Logical.Vector3 Zero"
+				},
+				{
+					"id": "One",
+					"name": "One",
+					"kind": "field",
+					"signature": "public static readonly Omni.Logical.Vector3 One"
+				},
+				{
+					"id": "Vector3",
+					"name": "Vector3",
+					"kind": "constructor",
+					"signature": "public Vector3(in Omni.Logical.Scalar x, in Omni.Logical.Scalar y, in Omni.Logical.Scalar z)"
+				},
+				{
+					"id": "TryToFloat3",
+					"name": "TryToFloat3",
+					"kind": "method",
+					"signature": "public bool TryToFloat3(out float3 result)"
+				},
+				{
+					"id": "TryFromFloat3",
+					"name": "TryFromFloat3",
+					"kind": "method",
+					"signature": "public static bool TryFromFloat3(float3 value, out Omni.Logical.Vector3 result)"
+				},
+				{
+					"id": "TryAdd",
+					"name": "TryAdd",
+					"kind": "method",
+					"signature": "public static bool TryAdd(in Omni.Logical.Vector3 left, in Omni.Logical.Vector3 right, out Omni.Logical.Vector3 result)"
+				},
+				{
+					"id": "TrySubtract",
+					"name": "TrySubtract",
+					"kind": "method",
+					"signature": "public static bool TrySubtract(in Omni.Logical.Vector3 left, in Omni.Logical.Vector3 right, out Omni.Logical.Vector3 result)"
+				},
+				{
+					"id": "TryNegate",
+					"name": "TryNegate",
+					"kind": "method",
+					"signature": "public static bool TryNegate(in Omni.Logical.Vector3 value, out Omni.Logical.Vector3 result)"
+				},
+				{
+					"id": "TryScale",
+					"name": "TryScale",
+					"kind": "method",
+					"signature": "public static bool TryScale(in Omni.Logical.Vector3 value, in Omni.Logical.Scalar scalar, out Omni.Logical.Vector3 result)"
+				},
+				{
+					"id": "TryLerp",
+					"name": "TryLerp",
+					"kind": "method",
+					"signature": "public static bool TryLerp(in Omni.Logical.Vector3 from, in Omni.Logical.Vector3 to, in Omni.Logical.Scalar t, out Omni.Logical.Vector3 result)"
+				},
+				{
+					"id": "TryDot",
+					"name": "TryDot",
+					"kind": "method",
+					"signature": "public static bool TryDot(in Omni.Logical.Vector3 left, in Omni.Logical.Vector3 right, out Omni.Logical.Scalar result)"
+				},
+				{
+					"id": "TryCross",
+					"name": "TryCross",
+					"kind": "method",
+					"signature": "public static bool TryCross(in Omni.Logical.Vector3 left, in Omni.Logical.Vector3 right, out Omni.Logical.Vector3 result)"
+				},
+				{
+					"id": "TrySqrLength",
+					"name": "TrySqrLength",
+					"kind": "method",
+					"signature": "public static bool TrySqrLength(in Omni.Logical.Vector3 value, out Omni.Logical.Scalar result)"
+				},
+				{
+					"id": "TryLength",
+					"name": "TryLength",
+					"kind": "method",
+					"signature": "public static bool TryLength(in Omni.Logical.Vector3 value, out Omni.Logical.Scalar result)"
+				},
+				{
+					"id": "TryNormalize",
+					"name": "TryNormalize",
+					"kind": "method",
+					"signature": "public static bool TryNormalize(in Omni.Logical.Vector3 value, out Omni.Logical.Vector3 result)"
+				},
+				{
+					"id": "ToString",
+					"name": "ToString",
+					"kind": "method",
+					"signature": "public override string ToString()"
+				},
+				{
+					"id": "Equals(Omni.Logical.Vector3)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public bool Equals(Omni.Logical.Vector3 other)"
+				},
+				{
+					"id": "Equals(object)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public override bool Equals(object obj)"
+				},
+				{
+					"id": "GetHashCode",
+					"name": "GetHashCode",
+					"kind": "method",
+					"signature": "public override int GetHashCode()"
+				},
+				{
+					"id": "operator ==",
+					"name": "operator ==",
+					"kind": "operator",
+					"signature": "public static bool operator ==(Omni.Logical.Vector3 left, Omni.Logical.Vector3 right)"
+				},
+				{
+					"id": "operator !=",
+					"name": "operator !=",
+					"kind": "operator",
+					"signature": "public static bool operator !=(Omni.Logical.Vector3 left, Omni.Logical.Vector3 right)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Logical.Position3",
+			"name": "Position3",
+			"kind": "struct",
+			"assembly": "Radial.Runtime",
+			"signature": "public readonly struct Position3 : IEquatable<Omni.Logical.Position3>",
+			"page": "APIReference/CSharp/Runtime/logical/position3.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "Value",
+					"name": "Value",
+					"kind": "field",
+					"signature": "public readonly Omni.Logical.Vector3 Value"
+				},
+				{
+					"id": "Zero",
+					"name": "Zero",
+					"kind": "field",
+					"signature": "public static readonly Omni.Logical.Position3 Zero"
+				},
+				{
+					"id": "Position3",
+					"name": "Position3",
+					"kind": "constructor",
+					"signature": "public Position3(in Omni.Logical.Vector3 value)"
+				},
+				{
+					"id": "TryToFloat3",
+					"name": "TryToFloat3",
+					"kind": "method",
+					"signature": "public bool TryToFloat3(out float3 result)"
+				},
+				{
+					"id": "TryFromFloat3",
+					"name": "TryFromFloat3",
+					"kind": "method",
+					"signature": "public static bool TryFromFloat3(float3 value, out Omni.Logical.Position3 result)"
+				},
+				{
+					"id": "ToString",
+					"name": "ToString",
+					"kind": "method",
+					"signature": "public override string ToString()"
+				},
+				{
+					"id": "TryAdd",
+					"name": "TryAdd",
+					"kind": "method",
+					"signature": "public static bool TryAdd(in Omni.Logical.Position3 position, in Omni.Logical.Vector3 offset, out Omni.Logical.Position3 result)"
+				},
+				{
+					"id": "TryDifference",
+					"name": "TryDifference",
+					"kind": "method",
+					"signature": "public static bool TryDifference(in Omni.Logical.Position3 left, in Omni.Logical.Position3 right, out Omni.Logical.Vector3 result)"
+				},
+				{
+					"id": "Equals(Omni.Logical.Position3)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public bool Equals(Omni.Logical.Position3 other)"
+				},
+				{
+					"id": "Equals(object)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public override bool Equals(object obj)"
+				},
+				{
+					"id": "GetHashCode",
+					"name": "GetHashCode",
+					"kind": "method",
+					"signature": "public override int GetHashCode()"
+				},
+				{
+					"id": "operator ==",
+					"name": "operator ==",
+					"kind": "operator",
+					"signature": "public static bool operator ==(Omni.Logical.Position3 left, Omni.Logical.Position3 right)"
+				},
+				{
+					"id": "operator !=",
+					"name": "operator !=",
+					"kind": "operator",
+					"signature": "public static bool operator !=(Omni.Logical.Position3 left, Omni.Logical.Position3 right)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Logical.Quaternion",
+			"name": "Quaternion",
+			"kind": "struct",
+			"assembly": "Radial.Runtime",
+			"signature": "public readonly struct Quaternion : IEquatable<Omni.Logical.Quaternion>",
+			"page": "APIReference/CSharp/Runtime/logical/quaternion.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "X",
+					"name": "X",
+					"kind": "field",
+					"signature": "public readonly Omni.Logical.RotationScalar X"
+				},
+				{
+					"id": "Y",
+					"name": "Y",
+					"kind": "field",
+					"signature": "public readonly Omni.Logical.RotationScalar Y"
+				},
+				{
+					"id": "Z",
+					"name": "Z",
+					"kind": "field",
+					"signature": "public readonly Omni.Logical.RotationScalar Z"
+				},
+				{
+					"id": "W",
+					"name": "W",
+					"kind": "field",
+					"signature": "public readonly Omni.Logical.RotationScalar W"
+				},
+				{
+					"id": "Identity",
+					"name": "Identity",
+					"kind": "field",
+					"signature": "public static readonly Omni.Logical.Quaternion Identity"
+				},
+				{
+					"id": "Quaternion",
+					"name": "Quaternion",
+					"kind": "constructor",
+					"signature": "public Quaternion(in Omni.Logical.RotationScalar x, in Omni.Logical.RotationScalar y, in Omni.Logical.RotationScalar z, in Omni.Logical.RotationScalar w)"
+				},
+				{
+					"id": "TryFromFloat4",
+					"name": "TryFromFloat4",
+					"kind": "method",
+					"signature": "public static bool TryFromFloat4(float x, float y, float z, float w, out Omni.Logical.Quaternion result)"
+				},
+				{
+					"id": "TryToFloat4",
+					"name": "TryToFloat4",
+					"kind": "method",
+					"signature": "public bool TryToFloat4(out float x, out float y, out float z, out float w)"
+				},
+				{
+					"id": "TryMultiply",
+					"name": "TryMultiply",
+					"kind": "method",
+					"signature": "public static bool TryMultiply(in Omni.Logical.Quaternion left, in Omni.Logical.Quaternion right, out Omni.Logical.Quaternion result)"
+				},
+				{
+					"id": "TryNormalize",
+					"name": "TryNormalize",
+					"kind": "method",
+					"signature": "public static bool TryNormalize(in Omni.Logical.Quaternion value, out Omni.Logical.Quaternion result)"
+				},
+				{
+					"id": "TryNlerp",
+					"name": "TryNlerp",
+					"kind": "method",
+					"signature": "public static bool TryNlerp(in Omni.Logical.Quaternion from, in Omni.Logical.Quaternion to, in Omni.Logical.Scalar t, out Omni.Logical.Quaternion result)"
+				},
+				{
+					"id": "TryConjugate",
+					"name": "TryConjugate",
+					"kind": "method",
+					"signature": "public static bool TryConjugate(in Omni.Logical.Quaternion value, out Omni.Logical.Quaternion result)"
+				},
+				{
+					"id": "TryRotate",
+					"name": "TryRotate",
+					"kind": "method",
+					"signature": "public static bool TryRotate(in Omni.Logical.Quaternion rotation, in Omni.Logical.Vector3 vector, out Omni.Logical.Vector3 result)"
+				},
+				{
+					"id": "ToString",
+					"name": "ToString",
+					"kind": "method",
+					"signature": "public override string ToString()"
+				},
+				{
+					"id": "Equals(Omni.Logical.Quaternion)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public bool Equals(Omni.Logical.Quaternion other)"
+				},
+				{
+					"id": "Equals(object)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public override bool Equals(object obj)"
+				},
+				{
+					"id": "GetHashCode",
+					"name": "GetHashCode",
+					"kind": "method",
+					"signature": "public override int GetHashCode()"
+				},
+				{
+					"id": "operator ==",
+					"name": "operator ==",
+					"kind": "operator",
+					"signature": "public static bool operator ==(Omni.Logical.Quaternion left, Omni.Logical.Quaternion right)"
+				},
+				{
+					"id": "operator !=",
+					"name": "operator !=",
+					"kind": "operator",
+					"signature": "public static bool operator !=(Omni.Logical.Quaternion left, Omni.Logical.Quaternion right)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Logical.Matrix3x3",
+			"name": "Matrix3x3",
+			"kind": "struct",
+			"assembly": "Radial.Runtime",
+			"signature": "public readonly struct Matrix3x3 : IEquatable<Omni.Logical.Matrix3x3>",
+			"page": "APIReference/CSharp/Runtime/logical/matrix3x3.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "M00",
+					"name": "M00",
+					"kind": "field",
+					"signature": "public readonly Omni.Logical.Scalar M00"
+				},
+				{
+					"id": "M01",
+					"name": "M01",
+					"kind": "field",
+					"signature": "public readonly Omni.Logical.Scalar M01"
+				},
+				{
+					"id": "M02",
+					"name": "M02",
+					"kind": "field",
+					"signature": "public readonly Omni.Logical.Scalar M02"
+				},
+				{
+					"id": "M10",
+					"name": "M10",
+					"kind": "field",
+					"signature": "public readonly Omni.Logical.Scalar M10"
+				},
+				{
+					"id": "M11",
+					"name": "M11",
+					"kind": "field",
+					"signature": "public readonly Omni.Logical.Scalar M11"
+				},
+				{
+					"id": "M12",
+					"name": "M12",
+					"kind": "field",
+					"signature": "public readonly Omni.Logical.Scalar M12"
+				},
+				{
+					"id": "M20",
+					"name": "M20",
+					"kind": "field",
+					"signature": "public readonly Omni.Logical.Scalar M20"
+				},
+				{
+					"id": "M21",
+					"name": "M21",
+					"kind": "field",
+					"signature": "public readonly Omni.Logical.Scalar M21"
+				},
+				{
+					"id": "M22",
+					"name": "M22",
+					"kind": "field",
+					"signature": "public readonly Omni.Logical.Scalar M22"
+				},
+				{
+					"id": "Identity",
+					"name": "Identity",
+					"kind": "field",
+					"signature": "public static readonly Omni.Logical.Matrix3x3 Identity"
+				},
+				{
+					"id": "Matrix3x3",
+					"name": "Matrix3x3",
+					"kind": "constructor",
+					"signature": "public Matrix3x3(in Omni.Logical.Scalar m00, in Omni.Logical.Scalar m01, in Omni.Logical.Scalar m02, in Omni.Logical.Scalar m10, in Omni.Logical.Scalar m11, in Omni.Logical.Scalar m12, in Omni.Logical.Scalar m20, in Omni.Logical.Scalar m21, in Omni.Logical.Scalar m22)"
+				},
+				{
+					"id": "TryMultiplyVector",
+					"name": "TryMultiplyVector",
+					"kind": "method",
+					"signature": "public static bool TryMultiplyVector(in Omni.Logical.Matrix3x3 matrix, in Omni.Logical.Vector3 vector, out Omni.Logical.Vector3 result)"
+				},
+				{
+					"id": "TryMultiply",
+					"name": "TryMultiply",
+					"kind": "method",
+					"signature": "public static bool TryMultiply(in Omni.Logical.Matrix3x3 left, in Omni.Logical.Matrix3x3 right, out Omni.Logical.Matrix3x3 result)"
+				},
+				{
+					"id": "TryInverse",
+					"name": "TryInverse",
+					"kind": "method",
+					"signature": "public bool TryInverse(out Omni.Logical.Matrix3x3 result)"
+				},
+				{
+					"id": "Equals(Omni.Logical.Matrix3x3)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public bool Equals(Omni.Logical.Matrix3x3 other)"
+				},
+				{
+					"id": "Equals(object)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public override bool Equals(object obj)"
+				},
+				{
+					"id": "GetHashCode",
+					"name": "GetHashCode",
+					"kind": "method",
+					"signature": "public override int GetHashCode()"
+				},
+				{
+					"id": "operator ==",
+					"name": "operator ==",
+					"kind": "operator",
+					"signature": "public static bool operator ==(Omni.Logical.Matrix3x3 left, Omni.Logical.Matrix3x3 right)"
+				},
+				{
+					"id": "operator !=",
+					"name": "operator !=",
+					"kind": "operator",
+					"signature": "public static bool operator !=(Omni.Logical.Matrix3x3 left, Omni.Logical.Matrix3x3 right)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Logical.Math",
+			"name": "Math",
+			"kind": "class",
+			"assembly": "Radial.Runtime",
+			"signature": "public static class Math",
+			"page": "APIReference/CSharp/Runtime/logical/math.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "Pi",
+					"name": "Pi",
+					"kind": "property",
+					"signature": "public static Omni.Logical.Scalar Pi { get; }"
+				},
+				{
+					"id": "Tau",
+					"name": "Tau",
+					"kind": "property",
+					"signature": "public static Omni.Logical.Scalar Tau { get; }"
+				},
+				{
+					"id": "E",
+					"name": "E",
+					"kind": "property",
+					"signature": "public static Omni.Logical.Scalar E { get; }"
+				},
+				{
+					"id": "Phi",
+					"name": "Phi",
+					"kind": "property",
+					"signature": "public static Omni.Logical.Scalar Phi { get; }"
+				},
+				{
+					"id": "Sqrt2",
+					"name": "Sqrt2",
+					"kind": "property",
+					"signature": "public static Omni.Logical.Scalar Sqrt2 { get; }"
+				},
+				{
+					"id": "TryAbs",
+					"name": "TryAbs",
+					"kind": "method",
+					"signature": "public static bool TryAbs(in Omni.Logical.Scalar value, out Omni.Logical.Scalar result)"
+				},
+				{
+					"id": "Min",
+					"name": "Min",
+					"kind": "method",
+					"signature": "public static Omni.Logical.Scalar Min(in Omni.Logical.Scalar a, in Omni.Logical.Scalar b)"
+				},
+				{
+					"id": "Max",
+					"name": "Max",
+					"kind": "method",
+					"signature": "public static Omni.Logical.Scalar Max(in Omni.Logical.Scalar a, in Omni.Logical.Scalar b)"
+				},
+				{
+					"id": "TryClamp",
+					"name": "TryClamp",
+					"kind": "method",
+					"signature": "public static bool TryClamp(in Omni.Logical.Scalar value, in Omni.Logical.Scalar min, in Omni.Logical.Scalar max, out Omni.Logical.Scalar result)"
+				},
+				{
+					"id": "TryFloor",
+					"name": "TryFloor",
+					"kind": "method",
+					"signature": "public static bool TryFloor(in Omni.Logical.Scalar value, out Omni.Logical.Scalar result)"
+				},
+				{
+					"id": "TryCeiling",
+					"name": "TryCeiling",
+					"kind": "method",
+					"signature": "public static bool TryCeiling(in Omni.Logical.Scalar value, out Omni.Logical.Scalar result)"
+				},
+				{
+					"id": "TryRound",
+					"name": "TryRound",
+					"kind": "method",
+					"signature": "public static bool TryRound(in Omni.Logical.Scalar value, out Omni.Logical.Scalar result)"
+				},
+				{
+					"id": "TryDivideRounded",
+					"name": "TryDivideRounded",
+					"kind": "method",
+					"signature": "public static bool TryDivideRounded(in Omni.Logical.Scalar numerator, in Omni.Logical.Scalar denominator, out Omni.Logical.Scalar result)"
+				},
+				{
+					"id": "TrySqrt",
+					"name": "TrySqrt",
+					"kind": "method",
+					"signature": "public static bool TrySqrt(in Omni.Logical.Scalar value, out Omni.Logical.Scalar result)"
+				},
+				{
+					"id": "TryPowInteger",
+					"name": "TryPowInteger",
+					"kind": "method",
+					"signature": "public static bool TryPowInteger(in Omni.Logical.Scalar value, long exponent, out Omni.Logical.Scalar result)"
+				},
+				{
+					"id": "TryLerp",
+					"name": "TryLerp",
+					"kind": "method",
+					"signature": "public static bool TryLerp(in Omni.Logical.Scalar a, in Omni.Logical.Scalar b, in Omni.Logical.Scalar t, out Omni.Logical.Scalar result)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Logical.Precision",
+			"name": "Precision",
+			"kind": "class",
+			"assembly": "Radial.Runtime",
+			"signature": "public static class Precision",
+			"page": "APIReference/CSharp/Runtime/logical/precision.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "TotalBits",
+					"name": "TotalBits",
+					"kind": "const",
+					"signature": "public const int TotalBits = 192"
+				},
+				{
+					"id": "FractionalBits",
+					"name": "FractionalBits",
+					"kind": "const",
+					"signature": "public const int FractionalBits = 96"
+				},
+				{
+					"id": "IntegerBits",
+					"name": "IntegerBits",
+					"kind": "const",
+					"signature": "public const int IntegerBits = 95"
+				},
+				{
+					"id": "RotationFractionalBits",
+					"name": "RotationFractionalBits",
+					"kind": "const",
+					"signature": "public const int RotationFractionalBits = 126"
+				},
+				{
+					"id": "LimbCount",
+					"name": "LimbCount",
+					"kind": "const",
+					"signature": "public const int LimbCount = 3"
+				},
+				{
+					"id": "WideBits",
+					"name": "WideBits",
+					"kind": "const",
+					"signature": "public const int WideBits = 384"
+				},
+				{
+					"id": "WideLimbCount",
+					"name": "WideLimbCount",
+					"kind": "const",
+					"signature": "public const int WideLimbCount = 6"
+				},
+				{
+					"id": "CurrentResolution",
+					"name": "CurrentResolution",
+					"kind": "property",
+					"signature": "public static Omni.Logical.Scalar CurrentResolution { get; }"
+				},
+				{
+					"id": "TryGetPowerOfTwoExponent",
+					"name": "TryGetPowerOfTwoExponent",
+					"kind": "method",
+					"signature": "public static bool TryGetPowerOfTwoExponent(in Omni.Logical.Scalar value, out int binaryExponent)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Units.Angle",
+			"name": "Angle",
+			"kind": "struct",
+			"assembly": "Radial.Runtime",
+			"signature": "public readonly struct Angle : IEquatable<Angle>, IComparable<Angle>",
+			"page": "APIReference/CSharp/Runtime/units/angle.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "Zero",
+					"name": "Zero",
+					"kind": "field",
+					"signature": "public static readonly Angle Zero"
+				},
+				{
+					"id": "RawTurns",
+					"name": "RawTurns",
+					"kind": "property",
+					"signature": "public ulong RawTurns { get; }"
+				},
+				{
+					"id": "FromSector",
+					"name": "FromSector",
+					"kind": "method",
+					"signature": "public static Angle FromSector(int sectorIndex, uint phaseWithinSectorQ32, int sectorCount)"
+				},
+				{
+					"id": "Add",
+					"name": "Add",
+					"kind": "method",
+					"signature": "public static Angle Add(in Angle left, in Angle right)"
+				},
+				{
+					"id": "ToTurns",
+					"name": "ToTurns",
+					"kind": "method",
+					"signature": "public double ToTurns()"
+				},
+				{
+					"id": "ToRadians",
+					"name": "ToRadians",
+					"kind": "method",
+					"signature": "public double ToRadians()"
+				},
+				{
+					"id": "GetCellIndex",
+					"name": "GetCellIndex",
+					"kind": "method",
+					"signature": "public int GetCellIndex(int cellCount)"
+				},
+				{
+					"id": "TrySinCos",
+					"name": "TrySinCos",
+					"kind": "method",
+					"signature": "public bool TrySinCos(out Scalar sine, out Scalar cosine)"
+				},
+				{
+					"id": "CompareTo",
+					"name": "CompareTo",
+					"kind": "method",
+					"signature": "public int CompareTo(Angle other)"
+				},
+				{
+					"id": "Equals(Angle)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public bool Equals(Angle other)"
+				},
+				{
+					"id": "Equals(object)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public override bool Equals(object obj)"
+				},
+				{
+					"id": "GetHashCode",
+					"name": "GetHashCode",
+					"kind": "method",
+					"signature": "public override int GetHashCode()"
+				},
+				{
+					"id": "ToString",
+					"name": "ToString",
+					"kind": "method",
+					"signature": "public override string ToString()"
+				},
+				{
+					"id": "operator ==",
+					"name": "operator ==",
+					"kind": "operator",
+					"signature": "public static bool operator ==(Angle left, Angle right)"
+				},
+				{
+					"id": "operator !=",
+					"name": "operator !=",
+					"kind": "operator",
+					"signature": "public static bool operator !=(Angle left, Angle right)"
+				},
+				{
+					"id": "operator <",
+					"name": "operator <",
+					"kind": "operator",
+					"signature": "public static bool operator <(Angle left, Angle right)"
+				},
+				{
+					"id": "operator >",
+					"name": "operator >",
+					"kind": "operator",
+					"signature": "public static bool operator>(Angle left, Angle right)"
+				},
+				{
+					"id": "operator <=",
+					"name": "operator <=",
+					"kind": "operator",
+					"signature": "public static bool operator <=(Angle left, Angle right)"
+				},
+				{
+					"id": "operator >=",
+					"name": "operator >=",
+					"kind": "operator",
+					"signature": "public static bool operator >=(Angle left, Angle right)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Units.AngularVelocity",
+			"name": "AngularVelocity",
+			"kind": "struct",
+			"assembly": "Radial.Runtime",
+			"signature": "public readonly struct AngularVelocity : IEquatable<AngularVelocity>, IComparable<AngularVelocity>",
+			"page": "APIReference/CSharp/Runtime/units/angular-velocity.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "FractionalBits",
+					"name": "FractionalBits",
+					"kind": "const",
+					"signature": "public const int FractionalBits = 96"
+				},
+				{
+					"id": "Zero",
+					"name": "Zero",
+					"kind": "field",
+					"signature": "public static readonly AngularVelocity Zero"
+				},
+				{
+					"id": "IsNegative",
+					"name": "IsNegative",
+					"kind": "property",
+					"signature": "public bool IsNegative { get; }"
+				},
+				{
+					"id": "IsZero",
+					"name": "IsZero",
+					"kind": "property",
+					"signature": "public bool IsZero { get; }"
+				},
+				{
+					"id": "TryFromRadiansPerSecond(string, out AngularVelocity)",
+					"name": "TryFromRadiansPerSecond",
+					"kind": "method",
+					"signature": "public static bool TryFromRadiansPerSecond(string text, out AngularVelocity result)"
+				},
+				{
+					"id": "TryFromRadiansPerSecond(double, out AngularVelocity)",
+					"name": "TryFromRadiansPerSecond",
+					"kind": "method",
+					"signature": "public static bool TryFromRadiansPerSecond(double value, out AngularVelocity result)"
+				},
+				{
+					"id": "TryFromKepler",
+					"name": "TryFromKepler",
+					"kind": "method",
+					"signature": "public static bool TryFromKepler(in Scalar gravitationalParameter, in Scalar radiusMeters, out AngularVelocity result)"
+				},
+				{
+					"id": "TryApplyOrbitClassQ16",
+					"name": "TryApplyOrbitClassQ16",
+					"kind": "method",
+					"signature": "public static bool TryApplyOrbitClassQ16(in AngularVelocity value, ushort orbitClassQ16, out AngularVelocity result)"
+				},
+				{
+					"id": "TryLerpQ16",
+					"name": "TryLerpQ16",
+					"kind": "method",
+					"signature": "public static bool TryLerpQ16(in AngularVelocity from, in AngularVelocity to, ushort ratioQ16, out AngularVelocity result)"
+				},
+				{
+					"id": "TryLerpQ32",
+					"name": "TryLerpQ32",
+					"kind": "method",
+					"signature": "public static bool TryLerpQ32(in AngularVelocity from, in AngularVelocity to, uint ratioQ32, out AngularVelocity result)"
+				},
+				{
+					"id": "TryCalculateHalfCellWindow",
+					"name": "TryCalculateHalfCellWindow",
+					"kind": "method",
+					"signature": "public static bool TryCalculateHalfCellWindow(int angularCellCount, in AngularVelocity maximumVelocity, out Duration result)"
+				},
+				{
+					"id": "TryToRadiansPerSecond",
+					"name": "TryToRadiansPerSecond",
+					"kind": "method",
+					"signature": "public bool TryToRadiansPerSecond(out double result)"
+				},
+				{
+					"id": "TryScale",
+					"name": "TryScale",
+					"kind": "method",
+					"signature": "public static bool TryScale(in AngularVelocity value, in TimeScale scale, out AngularVelocity result)"
+				},
+				{
+					"id": "TryMultiply",
+					"name": "TryMultiply",
+					"kind": "method",
+					"signature": "public static bool TryMultiply(in AngularVelocity velocity, in Duration duration, out Angle result)"
+				},
+				{
+					"id": "CompareTo",
+					"name": "CompareTo",
+					"kind": "method",
+					"signature": "public int CompareTo(AngularVelocity other)"
+				},
+				{
+					"id": "Equals(AngularVelocity)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public bool Equals(AngularVelocity other)"
+				},
+				{
+					"id": "Equals(object)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public override bool Equals(object obj)"
+				},
+				{
+					"id": "GetHashCode",
+					"name": "GetHashCode",
+					"kind": "method",
+					"signature": "public override int GetHashCode()"
+				},
+				{
+					"id": "ToString",
+					"name": "ToString",
+					"kind": "method",
+					"signature": "public override string ToString()"
+				},
+				{
+					"id": "operator ==",
+					"name": "operator ==",
+					"kind": "operator",
+					"signature": "public static bool operator ==(AngularVelocity left, AngularVelocity right)"
+				},
+				{
+					"id": "operator !=",
+					"name": "operator !=",
+					"kind": "operator",
+					"signature": "public static bool operator !=(AngularVelocity left, AngularVelocity right)"
+				},
+				{
+					"id": "operator <",
+					"name": "operator <",
+					"kind": "operator",
+					"signature": "public static bool operator <(AngularVelocity left, AngularVelocity right)"
+				},
+				{
+					"id": "operator >",
+					"name": "operator >",
+					"kind": "operator",
+					"signature": "public static bool operator>(AngularVelocity left, AngularVelocity right)"
+				},
+				{
+					"id": "operator <=",
+					"name": "operator <=",
+					"kind": "operator",
+					"signature": "public static bool operator <=(AngularVelocity left, AngularVelocity right)"
+				},
+				{
+					"id": "operator >=",
+					"name": "operator >=",
+					"kind": "operator",
+					"signature": "public static bool operator >=(AngularVelocity left, AngularVelocity right)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Units.Duration",
+			"name": "Duration",
+			"kind": "struct",
+			"assembly": "Radial.Runtime",
+			"signature": "public readonly struct Duration : IEquatable<Duration>, IComparable<Duration>",
+			"page": "APIReference/CSharp/Runtime/units/duration.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "FractionalBits",
+					"name": "FractionalBits",
+					"kind": "const",
+					"signature": "public const int FractionalBits = 64"
+				},
+				{
+					"id": "Zero",
+					"name": "Zero",
+					"kind": "field",
+					"signature": "public static readonly Duration Zero"
+				},
+				{
+					"id": "OneSecond",
+					"name": "OneSecond",
+					"kind": "field",
+					"signature": "public static readonly Duration OneSecond"
+				},
+				{
+					"id": "IsNegative",
+					"name": "IsNegative",
+					"kind": "property",
+					"signature": "public bool IsNegative { get; }"
+				},
+				{
+					"id": "IsZero",
+					"name": "IsZero",
+					"kind": "property",
+					"signature": "public bool IsZero { get; }"
+				},
+				{
+					"id": "TryFromSeconds(string, out Duration)",
+					"name": "TryFromSeconds",
+					"kind": "method",
+					"signature": "public static bool TryFromSeconds(string text, out Duration result)"
+				},
+				{
+					"id": "TryFromSeconds(double, out Duration)",
+					"name": "TryFromSeconds",
+					"kind": "method",
+					"signature": "public static bool TryFromSeconds(double value, out Duration result)"
+				},
+				{
+					"id": "TryToSeconds",
+					"name": "TryToSeconds",
+					"kind": "method",
+					"signature": "public bool TryToSeconds(out double result)"
+				},
+				{
+					"id": "TryToSecondsFloat",
+					"name": "TryToSecondsFloat",
+					"kind": "method",
+					"signature": "public bool TryToSecondsFloat(out float result)"
+				},
+				{
+					"id": "TryAdd",
+					"name": "TryAdd",
+					"kind": "method",
+					"signature": "public static bool TryAdd(in Duration left, in Duration right, out Duration result)"
+				},
+				{
+					"id": "TrySubtract",
+					"name": "TrySubtract",
+					"kind": "method",
+					"signature": "public static bool TrySubtract(in Duration left, in Duration right, out Duration result)"
+				},
+				{
+					"id": "TryScale",
+					"name": "TryScale",
+					"kind": "method",
+					"signature": "public static bool TryScale(in Duration value, in TimeScale scale, out Duration result)"
+				},
+				{
+					"id": "TryDivideToFloor",
+					"name": "TryDivideToFloor",
+					"kind": "method",
+					"signature": "public static bool TryDivideToFloor(in Duration numerator, in Duration denominator, out long quotient)"
+				},
+				{
+					"id": "TryMultiply",
+					"name": "TryMultiply",
+					"kind": "method",
+					"signature": "public static bool TryMultiply(in Duration value, long multiplier, out Duration result)"
+				},
+				{
+					"id": "CompareTo",
+					"name": "CompareTo",
+					"kind": "method",
+					"signature": "public int CompareTo(Duration other)"
+				},
+				{
+					"id": "Equals(Duration)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public bool Equals(Duration other)"
+				},
+				{
+					"id": "Equals(object)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public override bool Equals(object obj)"
+				},
+				{
+					"id": "GetHashCode",
+					"name": "GetHashCode",
+					"kind": "method",
+					"signature": "public override int GetHashCode()"
+				},
+				{
+					"id": "ToString",
+					"name": "ToString",
+					"kind": "method",
+					"signature": "public override string ToString()"
+				},
+				{
+					"id": "operator ==",
+					"name": "operator ==",
+					"kind": "operator",
+					"signature": "public static bool operator ==(Duration left, Duration right)"
+				},
+				{
+					"id": "operator !=",
+					"name": "operator !=",
+					"kind": "operator",
+					"signature": "public static bool operator !=(Duration left, Duration right)"
+				},
+				{
+					"id": "operator <",
+					"name": "operator <",
+					"kind": "operator",
+					"signature": "public static bool operator <(Duration left, Duration right)"
+				},
+				{
+					"id": "operator >",
+					"name": "operator >",
+					"kind": "operator",
+					"signature": "public static bool operator>(Duration left, Duration right)"
+				},
+				{
+					"id": "operator <=",
+					"name": "operator <=",
+					"kind": "operator",
+					"signature": "public static bool operator <=(Duration left, Duration right)"
+				},
+				{
+					"id": "operator >=",
+					"name": "operator >=",
+					"kind": "operator",
+					"signature": "public static bool operator >=(Duration left, Duration right)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Units.TimeScale",
+			"name": "TimeScale",
+			"kind": "struct",
+			"assembly": "Radial.Runtime",
+			"signature": "public readonly struct TimeScale : IEquatable<TimeScale>, IComparable<TimeScale>",
+			"page": "APIReference/CSharp/Runtime/units/time-scale.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "FractionalBits",
+					"name": "FractionalBits",
+					"kind": "const",
+					"signature": "public const int FractionalBits = 96"
+				},
+				{
+					"id": "Zero",
+					"name": "Zero",
+					"kind": "field",
+					"signature": "public static readonly TimeScale Zero"
+				},
+				{
+					"id": "One",
+					"name": "One",
+					"kind": "field",
+					"signature": "public static readonly TimeScale One"
+				},
+				{
+					"id": "IsNegative",
+					"name": "IsNegative",
+					"kind": "property",
+					"signature": "public bool IsNegative { get; }"
+				},
+				{
+					"id": "IsZero",
+					"name": "IsZero",
+					"kind": "property",
+					"signature": "public bool IsZero { get; }"
+				},
+				{
+					"id": "TryParse",
+					"name": "TryParse",
+					"kind": "method",
+					"signature": "public static bool TryParse(string text, out TimeScale result)"
+				},
+				{
+					"id": "TryFromDouble",
+					"name": "TryFromDouble",
+					"kind": "method",
+					"signature": "public static bool TryFromDouble(double value, out TimeScale result)"
+				},
+				{
+					"id": "TryToDouble",
+					"name": "TryToDouble",
+					"kind": "method",
+					"signature": "public bool TryToDouble(out double result)"
+				},
+				{
+					"id": "CompareTo",
+					"name": "CompareTo",
+					"kind": "method",
+					"signature": "public int CompareTo(TimeScale other)"
+				},
+				{
+					"id": "Equals(TimeScale)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public bool Equals(TimeScale other)"
+				},
+				{
+					"id": "Equals(object)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public override bool Equals(object obj)"
+				},
+				{
+					"id": "GetHashCode",
+					"name": "GetHashCode",
+					"kind": "method",
+					"signature": "public override int GetHashCode()"
+				},
+				{
+					"id": "ToString",
+					"name": "ToString",
+					"kind": "method",
+					"signature": "public override string ToString()"
+				},
+				{
+					"id": "operator ==",
+					"name": "operator ==",
+					"kind": "operator",
+					"signature": "public static bool operator ==(TimeScale left, TimeScale right)"
+				},
+				{
+					"id": "operator !=",
+					"name": "operator !=",
+					"kind": "operator",
+					"signature": "public static bool operator !=(TimeScale left, TimeScale right)"
+				},
+				{
+					"id": "operator <",
+					"name": "operator <",
+					"kind": "operator",
+					"signature": "public static bool operator <(TimeScale left, TimeScale right)"
+				},
+				{
+					"id": "operator >",
+					"name": "operator >",
+					"kind": "operator",
+					"signature": "public static bool operator>(TimeScale left, TimeScale right)"
+				},
+				{
+					"id": "operator <=",
+					"name": "operator <=",
+					"kind": "operator",
+					"signature": "public static bool operator <=(TimeScale left, TimeScale right)"
+				},
+				{
+					"id": "operator >=",
+					"name": "operator >=",
+					"kind": "operator",
+					"signature": "public static bool operator >=(TimeScale left, TimeScale right)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Units.UnitInterval",
+			"name": "UnitInterval",
+			"kind": "struct",
+			"assembly": "Radial.Runtime",
+			"signature": "public readonly struct UnitInterval : IEquatable<UnitInterval>, IComparable<UnitInterval>",
+			"page": "APIReference/CSharp/Runtime/units/unit-interval.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "FractionalBits",
+					"name": "FractionalBits",
+					"kind": "const",
+					"signature": "public const int FractionalBits = 126"
+				},
+				{
+					"id": "Zero",
+					"name": "Zero",
+					"kind": "field",
+					"signature": "public static readonly UnitInterval Zero"
+				},
+				{
+					"id": "One",
+					"name": "One",
+					"kind": "field",
+					"signature": "public static readonly UnitInterval One"
+				},
+				{
+					"id": "TryParse",
+					"name": "TryParse",
+					"kind": "method",
+					"signature": "public static bool TryParse(string text, out UnitInterval result)"
+				},
+				{
+					"id": "FromQ32",
+					"name": "FromQ32",
+					"kind": "method",
+					"signature": "public static UnitInterval FromQ32(uint value)"
+				},
+				{
+					"id": "TryToDouble",
+					"name": "TryToDouble",
+					"kind": "method",
+					"signature": "public bool TryToDouble(out double result)"
+				},
+				{
+					"id": "CompareTo",
+					"name": "CompareTo",
+					"kind": "method",
+					"signature": "public int CompareTo(UnitInterval other)"
+				},
+				{
+					"id": "Equals(UnitInterval)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public bool Equals(UnitInterval other)"
+				},
+				{
+					"id": "Equals(object)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public override bool Equals(object obj)"
+				},
+				{
+					"id": "GetHashCode",
+					"name": "GetHashCode",
+					"kind": "method",
+					"signature": "public override int GetHashCode()"
+				},
+				{
+					"id": "ToString",
+					"name": "ToString",
+					"kind": "method",
+					"signature": "public override string ToString()"
+				},
+				{
+					"id": "operator ==",
+					"name": "operator ==",
+					"kind": "operator",
+					"signature": "public static bool operator ==(UnitInterval left, UnitInterval right)"
+				},
+				{
+					"id": "operator !=",
+					"name": "operator !=",
+					"kind": "operator",
+					"signature": "public static bool operator !=(UnitInterval left, UnitInterval right)"
+				},
+				{
+					"id": "operator <",
+					"name": "operator <",
+					"kind": "operator",
+					"signature": "public static bool operator <(UnitInterval left, UnitInterval right)"
+				},
+				{
+					"id": "operator >",
+					"name": "operator >",
+					"kind": "operator",
+					"signature": "public static bool operator>(UnitInterval left, UnitInterval right)"
+				},
+				{
+					"id": "operator <=",
+					"name": "operator <=",
+					"kind": "operator",
+					"signature": "public static bool operator <=(UnitInterval left, UnitInterval right)"
+				},
+				{
+					"id": "operator >=",
+					"name": "operator >=",
+					"kind": "operator",
+					"signature": "public static bool operator >=(UnitInterval left, UnitInterval right)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Units.Mass",
+			"name": "Mass",
+			"kind": "struct",
+			"assembly": "Radial.Runtime",
+			"signature": "public readonly struct Mass : IEquatable<Mass>, IComparable<Mass>",
+			"page": "APIReference/CSharp/Runtime/units/mass.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "Zero",
+					"name": "Zero",
+					"kind": "property",
+					"signature": "public static Mass Zero { get; }"
+				},
+				{
+					"id": "IsZero",
+					"name": "IsZero",
+					"kind": "property",
+					"signature": "public bool IsZero { get; }"
+				},
+				{
+					"id": "TryFromKilograms",
+					"name": "TryFromKilograms",
+					"kind": "method",
+					"signature": "public static bool TryFromKilograms(string text, out Mass mass)"
+				},
+				{
+					"id": "TryFromGrams",
+					"name": "TryFromGrams",
+					"kind": "method",
+					"signature": "public static bool TryFromGrams(string text, out Mass mass)"
+				},
+				{
+					"id": "CompareTo",
+					"name": "CompareTo",
+					"kind": "method",
+					"signature": "public int CompareTo(Mass other)"
+				},
+				{
+					"id": "Equals(Mass)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public bool Equals(Mass other)"
+				},
+				{
+					"id": "Equals(object)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public override bool Equals(object obj)"
+				},
+				{
+					"id": "GetHashCode",
+					"name": "GetHashCode",
+					"kind": "method",
+					"signature": "public override int GetHashCode()"
+				},
+				{
+					"id": "ToString",
+					"name": "ToString",
+					"kind": "method",
+					"signature": "public override string ToString()"
+				},
+				{
+					"id": "operator ==",
+					"name": "operator ==",
+					"kind": "operator",
+					"signature": "public static bool operator ==(Mass left, Mass right)"
+				},
+				{
+					"id": "operator !=",
+					"name": "operator !=",
+					"kind": "operator",
+					"signature": "public static bool operator !=(Mass left, Mass right)"
+				},
+				{
+					"id": "operator <",
+					"name": "operator <",
+					"kind": "operator",
+					"signature": "public static bool operator <(Mass left, Mass right)"
+				},
+				{
+					"id": "operator >",
+					"name": "operator >",
+					"kind": "operator",
+					"signature": "public static bool operator>(Mass left, Mass right)"
+				},
+				{
+					"id": "operator <=",
+					"name": "operator <=",
+					"kind": "operator",
+					"signature": "public static bool operator <=(Mass left, Mass right)"
+				},
+				{
+					"id": "operator >=",
+					"name": "operator >=",
+					"kind": "operator",
+					"signature": "public static bool operator >=(Mass left, Mass right)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Units.Energy",
+			"name": "Energy",
+			"kind": "struct",
+			"assembly": "Radial.Runtime",
+			"signature": "public readonly struct Energy : IEquatable<Energy>, IComparable<Energy>",
+			"page": "APIReference/CSharp/Runtime/units/energy.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "Zero",
+					"name": "Zero",
+					"kind": "property",
+					"signature": "public static Energy Zero { get; }"
+				},
+				{
+					"id": "IsZero",
+					"name": "IsZero",
+					"kind": "property",
+					"signature": "public bool IsZero { get; }"
+				},
+				{
+					"id": "TryFromJoules",
+					"name": "TryFromJoules",
+					"kind": "method",
+					"signature": "public static bool TryFromJoules(string text, out Energy energy)"
+				},
+				{
+					"id": "TryFromElectronVolts",
+					"name": "TryFromElectronVolts",
+					"kind": "method",
+					"signature": "public static bool TryFromElectronVolts(string text, out Energy energy)"
+				},
+				{
+					"id": "TryFromMegaElectronVolts",
+					"name": "TryFromMegaElectronVolts",
+					"kind": "method",
+					"signature": "public static bool TryFromMegaElectronVolts(string text, out Energy energy)"
+				},
+				{
+					"id": "TryFromRestMass",
+					"name": "TryFromRestMass",
+					"kind": "method",
+					"signature": "public static bool TryFromRestMass(Mass mass, out Energy energy)"
+				},
+				{
+					"id": "TryFromPairAnnihilation",
+					"name": "TryFromPairAnnihilation",
+					"kind": "method",
+					"signature": "public static bool TryFromPairAnnihilation(Mass particleMass, out Energy energy)"
+				},
+				{
+					"id": "TryFromPhotonFrequencyHertz",
+					"name": "TryFromPhotonFrequencyHertz",
+					"kind": "method",
+					"signature": "public static bool TryFromPhotonFrequencyHertz(string text, out Energy energy)"
+				},
+				{
+					"id": "CompareTo",
+					"name": "CompareTo",
+					"kind": "method",
+					"signature": "public int CompareTo(Energy other)"
+				},
+				{
+					"id": "Equals(Energy)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public bool Equals(Energy other)"
+				},
+				{
+					"id": "Equals(object)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public override bool Equals(object obj)"
+				},
+				{
+					"id": "GetHashCode",
+					"name": "GetHashCode",
+					"kind": "method",
+					"signature": "public override int GetHashCode()"
+				},
+				{
+					"id": "ToString",
+					"name": "ToString",
+					"kind": "method",
+					"signature": "public override string ToString()"
+				},
+				{
+					"id": "operator ==",
+					"name": "operator ==",
+					"kind": "operator",
+					"signature": "public static bool operator ==(Energy left, Energy right)"
+				},
+				{
+					"id": "operator !=",
+					"name": "operator !=",
+					"kind": "operator",
+					"signature": "public static bool operator !=(Energy left, Energy right)"
+				},
+				{
+					"id": "operator <",
+					"name": "operator <",
+					"kind": "operator",
+					"signature": "public static bool operator <(Energy left, Energy right)"
+				},
+				{
+					"id": "operator >",
+					"name": "operator >",
+					"kind": "operator",
+					"signature": "public static bool operator>(Energy left, Energy right)"
+				},
+				{
+					"id": "operator <=",
+					"name": "operator <=",
+					"kind": "operator",
+					"signature": "public static bool operator <=(Energy left, Energy right)"
+				},
+				{
+					"id": "operator >=",
+					"name": "operator >=",
+					"kind": "operator",
+					"signature": "public static bool operator >=(Energy left, Energy right)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Units.GravitationalParameter",
+			"name": "GravitationalParameter",
+			"kind": "struct",
+			"assembly": "Radial.Runtime",
+			"signature": "public readonly struct GravitationalParameter : IEquatable<GravitationalParameter>, IComparable<GravitationalParameter>",
+			"page": "APIReference/CSharp/Runtime/units/gravitational-parameter.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "IsZero",
+					"name": "IsZero",
+					"kind": "property",
+					"signature": "public bool IsZero { get; }"
+				},
+				{
+					"id": "TryFromMetersCubedPerSecondSquared",
+					"name": "TryFromMetersCubedPerSecondSquared",
+					"kind": "method",
+					"signature": "public static bool TryFromMetersCubedPerSecondSquared(string text, out GravitationalParameter result)"
+				},
+				{
+					"id": "TryToLogicalScalar",
+					"name": "TryToLogicalScalar",
+					"kind": "method",
+					"signature": "public bool TryToLogicalScalar(out Scalar result)"
+				},
+				{
+					"id": "TryToDouble",
+					"name": "TryToDouble",
+					"kind": "method",
+					"signature": "public bool TryToDouble(out double result)"
+				},
+				{
+					"id": "CompareTo",
+					"name": "CompareTo",
+					"kind": "method",
+					"signature": "public int CompareTo(GravitationalParameter other)"
+				},
+				{
+					"id": "Equals(GravitationalParameter)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public bool Equals(GravitationalParameter other)"
+				},
+				{
+					"id": "Equals(object)",
+					"name": "Equals",
+					"kind": "method",
+					"signature": "public override bool Equals(object obj)"
+				},
+				{
+					"id": "GetHashCode",
+					"name": "GetHashCode",
+					"kind": "method",
+					"signature": "public override int GetHashCode()"
+				},
+				{
+					"id": "ToString",
+					"name": "ToString",
+					"kind": "method",
+					"signature": "public override string ToString()"
+				},
+				{
+					"id": "operator ==",
+					"name": "operator ==",
+					"kind": "operator",
+					"signature": "public static bool operator ==(GravitationalParameter left, GravitationalParameter right)"
+				},
+				{
+					"id": "operator !=",
+					"name": "operator !=",
+					"kind": "operator",
+					"signature": "public static bool operator !=(GravitationalParameter left, GravitationalParameter right)"
+				},
+				{
+					"id": "operator <",
+					"name": "operator <",
+					"kind": "operator",
+					"signature": "public static bool operator <(GravitationalParameter left, GravitationalParameter right)"
+				},
+				{
+					"id": "operator >",
+					"name": "operator >",
+					"kind": "operator",
+					"signature": "public static bool operator>(GravitationalParameter left, GravitationalParameter right)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.ExternalDrawPaths",
+			"name": "ExternalDrawPaths",
+			"kind": "class",
+			"assembly": "Radial.Runtime",
+			"signature": "public static class ExternalDrawPaths",
+			"page": "APIReference/CSharp/Runtime/rendering/external-draw-paths.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "Register(in ExternalDrawSettings, Action<ExternalDrawContext>)",
+					"name": "Register",
+					"kind": "method",
+					"signature": "public static ExternalDrawRegistration Register(in ExternalDrawSettings settings, Action<ExternalDrawContext> draw)"
+				},
+				{
+					"id": "SuppressesComparisonTargets",
+					"name": "SuppressesComparisonTargets",
+					"kind": "method",
+					"signature": "public static bool SuppressesComparisonTargets(UnityEngine.Camera camera)"
+				},
+				{
+					"id": "Register(Func<ExternalDrawRequirements>)",
+					"name": "Register",
+					"kind": "method",
+					"signature": "public static IDisposable Register(Func<ExternalDrawRequirements> provider)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.ExternalDrawRequirements",
+			"name": "ExternalDrawRequirements",
+			"kind": "enum",
+			"assembly": "Radial.Runtime",
+			"signature": "public enum ExternalDrawRequirements : byte",
+			"page": "APIReference/CSharp/Runtime/rendering/external-draw-requirements.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "None",
+					"name": "None",
+					"kind": "enumMember",
+					"signature": "None = 0"
+				},
+				{
+					"id": "CameraPacket",
+					"name": "CameraPacket",
+					"kind": "enumMember",
+					"signature": "CameraPacket = 1 << 0"
+				},
+				{
+					"id": "SceneViewContent",
+					"name": "SceneViewContent",
+					"kind": "enumMember",
+					"signature": "SceneViewContent = 1 << 1"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.RadialViewRegistry",
+			"name": "RadialViewRegistry",
+			"kind": "class",
+			"assembly": "Radial.Runtime",
+			"signature": "public static class RadialViewRegistry",
+			"page": "APIReference/CSharp/Runtime/rendering/radial-view-registry.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "TryGetCurrent(EntityId, out Omni.Rendering.Radial.ViewSnapshot)",
+					"name": "TryGetCurrent",
+					"kind": "method",
+					"signature": "public static bool TryGetCurrent(EntityId viewId, out Omni.Rendering.Radial.ViewSnapshot snapshot)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Rendering.Radial.ViewSnapshot",
+			"name": "ViewSnapshot",
+			"kind": "struct",
+			"assembly": "Radial.Runtime",
+			"signature": "public readonly struct ViewSnapshot",
+			"page": "APIReference/CSharp/Runtime/rendering/view-snapshot.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "CameraInstanceId",
+					"name": "CameraInstanceId",
+					"kind": "field",
+					"signature": "public readonly EntityId CameraInstanceId"
+				},
+				{
+					"id": "ViewId",
+					"name": "ViewId",
+					"kind": "field",
+					"signature": "public readonly EntityId ViewId"
+				},
+				{
+					"id": "ViewKey",
+					"name": "ViewKey",
+					"kind": "field",
+					"signature": "public readonly ulong ViewKey"
+				},
+				{
+					"id": "FrameRevision",
+					"name": "FrameRevision",
+					"kind": "field",
+					"signature": "public readonly ulong FrameRevision"
+				},
+				{
+					"id": "UnityFrameIndex",
+					"name": "UnityFrameIndex",
+					"kind": "field",
+					"signature": "public readonly int UnityFrameIndex"
+				},
+				{
+					"id": "ViewKind",
+					"name": "ViewKind",
+					"kind": "field",
+					"signature": "public readonly Omni.Rendering.Radial.ViewKind ViewKind"
+				},
+				{
+					"id": "WarpCenter",
+					"name": "WarpCenter",
+					"kind": "field",
+					"signature": "public readonly Omni.Logical.Position3 WarpCenter"
+				},
+				{
+					"id": "Frustum",
+					"name": "Frustum",
+					"kind": "field",
+					"signature": "public readonly Omni.Rendering.Radial.Frustum Frustum"
+				},
+				{
+					"id": "Eye",
+					"name": "Eye",
+					"kind": "property",
+					"signature": "public Omni.Logical.Position3 Eye { get; }"
+				},
+				{
+					"id": "NearClip",
+					"name": "NearClip",
+					"kind": "field",
+					"signature": "public readonly Omni.Logical.Scalar NearClip"
+				},
+				{
+					"id": "FarClip",
+					"name": "FarClip",
+					"kind": "field",
+					"signature": "public readonly Omni.Logical.Scalar FarClip"
+				},
+				{
+					"id": "RenderNearClip",
+					"name": "RenderNearClip",
+					"kind": "field",
+					"signature": "public readonly float RenderNearClip"
+				},
+				{
+					"id": "RenderFarClip",
+					"name": "RenderFarClip",
+					"kind": "field",
+					"signature": "public readonly float RenderFarClip"
+				},
+				{
+					"id": "Settings",
+					"name": "Settings",
+					"kind": "field",
+					"signature": "public readonly RadialSettings Settings"
+				},
+				{
+					"id": "GpuFrame",
+					"name": "GpuFrame",
+					"kind": "field",
+					"signature": "public readonly Omni.Rendering.Radial.GpuFrame GpuFrame"
+				},
+				{
+					"id": "IsRadialActive",
+					"name": "IsRadialActive",
+					"kind": "field",
+					"signature": "public readonly bool IsRadialActive"
+				},
+				{
+					"id": "IsEyeAtWarpCenter",
+					"name": "IsEyeAtWarpCenter",
+					"kind": "field",
+					"signature": "public readonly bool IsEyeAtWarpCenter"
+				},
+				{
+					"id": "IsFailOpen",
+					"name": "IsFailOpen",
+					"kind": "field",
+					"signature": "public readonly bool IsFailOpen"
+				},
+				{
+					"id": "IsBatchCameraView",
+					"name": "IsBatchCameraView",
+					"kind": "property",
+					"signature": "public bool IsBatchCameraView { get; }"
+				},
+				{
+					"id": "IsCullingDataUsable",
+					"name": "IsCullingDataUsable",
+					"kind": "property",
+					"signature": "public bool IsCullingDataUsable { get; }"
+				},
+				{
+					"id": "CanUseShellCulling",
+					"name": "CanUseShellCulling",
+					"kind": "property",
+					"signature": "public bool CanUseShellCulling { get; }"
+				},
+				{
+					"id": "CanUseConeCulling",
+					"name": "CanUseConeCulling",
+					"kind": "property",
+					"signature": "public bool CanUseConeCulling { get; }"
+				},
+				{
+					"id": "ViewSnapshot",
+					"name": "ViewSnapshot",
+					"kind": "constructor",
+					"signature": "public ViewSnapshot(EntityId cameraInstanceId, EntityId viewId, Omni.Rendering.Radial.ViewKind viewKind, in Omni.Logical.Position3 warpCenter, in Omni.Rendering.Radial.Frustum logicalFrustum, in Omni.Logical.Scalar logicalNearClip, in Omni.Logical.Scalar logicalFarClip, float renderNearClip, float renderFarClip, in RadialSettings settings, in Omni.Rendering.Radial.GpuFrame gpuFrame, bool isRadialActive, bool isEyeAtWarpCenter, bool isFailOpen)"
+				},
+				{
+					"id": "Matches",
+					"name": "Matches",
+					"kind": "method",
+					"signature": "public bool Matches(EntityId viewId, ulong frameRevision)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Rendering.Radial.GpuFrame",
+			"name": "GpuFrame",
+			"kind": "struct",
+			"assembly": "Radial.Runtime",
+			"signature": "public readonly struct GpuFrame",
+			"page": "APIReference/CSharp/Runtime/rendering/gpu-frame.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "RadialScale",
+					"name": "RadialScale",
+					"kind": "field",
+					"signature": "public readonly float RadialScale"
+				},
+				{
+					"id": "Mode",
+					"name": "Mode",
+					"kind": "field",
+					"signature": "public readonly float Mode"
+				},
+				{
+					"id": "LinearRadius",
+					"name": "LinearRadius",
+					"kind": "field",
+					"signature": "public readonly float LinearRadius"
+				},
+				{
+					"id": "Log2ViewScale",
+					"name": "Log2ViewScale",
+					"kind": "field",
+					"signature": "public readonly float Log2ViewScale"
+				},
+				{
+					"id": "EyeRelative",
+					"name": "EyeRelative",
+					"kind": "field",
+					"signature": "public readonly Vector4 EyeRelative"
+				},
+				{
+					"id": "EyeRelativeExponent",
+					"name": "EyeRelativeExponent",
+					"kind": "field",
+					"signature": "public readonly float EyeRelativeExponent"
+				},
+				{
+					"id": "ViewRow0",
+					"name": "ViewRow0",
+					"kind": "field",
+					"signature": "public readonly Vector4 ViewRow0"
+				},
+				{
+					"id": "ViewRow1",
+					"name": "ViewRow1",
+					"kind": "field",
+					"signature": "public readonly Vector4 ViewRow1"
+				},
+				{
+					"id": "ViewRow2",
+					"name": "ViewRow2",
+					"kind": "field",
+					"signature": "public readonly Vector4 ViewRow2"
+				},
+				{
+					"id": "IsFinite",
+					"name": "IsFinite",
+					"kind": "property",
+					"signature": "public bool IsFinite { get; }"
+				},
+				{
+					"id": "IsUsable",
+					"name": "IsUsable",
+					"kind": "property",
+					"signature": "public bool IsUsable { get; }"
+				},
+				{
+					"id": "GpuFrame",
+					"name": "GpuFrame",
+					"kind": "constructor",
+					"signature": "public GpuFrame(float radialScale, float mode, float linearRadius, float log2ViewScale, Vector4 eyeRelative, float eyeRelativeExponent, Vector4 viewRow0, Vector4 viewRow1, Vector4 viewRow2)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Rendering.Radial.DrawTransform",
+			"name": "DrawTransform",
+			"kind": "struct",
+			"assembly": "Radial.Runtime",
+			"signature": "public readonly struct DrawTransform",
+			"page": "APIReference/CSharp/Runtime/rendering/draw-transform.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "TryCreate(global::UnityEngine.Transform, global::UnityEngine.Transform, out Omni.Rendering.Radial.DrawTransform)",
+					"name": "TryCreate",
+					"kind": "method",
+					"signature": "public static bool TryCreate(global::UnityEngine.Transform radialCenter, global::UnityEngine.Transform target, out Omni.Rendering.Radial.DrawTransform result)"
+				},
+				{
+					"id": "TryCreate(in Omni.Logical.Position3, in Omni.Logical.RenderPose, out Omni.Rendering.Radial.DrawTransform)",
+					"name": "TryCreate",
+					"kind": "method",
+					"signature": "public static bool TryCreate(in Omni.Logical.Position3 logicalCenter, in Omni.Logical.RenderPose pose, out Omni.Rendering.Radial.DrawTransform result)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Logical.RenderPose",
+			"name": "RenderPose",
+			"kind": "struct",
+			"assembly": "Radial.Runtime",
+			"signature": "public readonly struct RenderPose",
+			"page": "APIReference/CSharp/Runtime/rendering/render-pose.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "TryCreate",
+					"name": "TryCreate",
+					"kind": "method",
+					"signature": "public static bool TryCreate(in Omni.Logical.Position3 position, in Omni.Logical.Matrix3x3 basis, bool precisionGuaranteed, out Omni.Logical.RenderPose pose)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.RadialGlobalRenderSystem",
+			"name": "RadialGlobalRenderSystem",
+			"kind": "class",
+			"assembly": "Radial.Runtime",
+			"signature": "public static class RadialGlobalRenderSystem",
+			"page": "APIReference/CSharp/Runtime/rendering/radial-global-render-system.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "WriteRadialTransformParameters",
+					"name": "WriteRadialTransformParameters",
+					"kind": "method",
+					"signature": "public static void WriteRadialTransformParameters(MaterialPropertyBlock block, in Omni.Rendering.Radial.DrawTransform radialTransform)"
+				},
+				{
+					"id": "WriteGpuFrameParameters",
+					"name": "WriteGpuFrameParameters",
+					"kind": "method",
+					"signature": "public static void WriteGpuFrameParameters(MaterialPropertyBlock block, in Omni.Rendering.Radial.GpuFrame frame)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Rendering.OmniMotionBlur",
+			"name": "OmniMotionBlur",
+			"kind": "class",
+			"assembly": "Radial.Runtime",
+			"signature": "public sealed class OmniMotionBlur : VolumeComponent",
+			"page": "APIReference/CSharp/Runtime/rendering/omni-motion-blur.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "intensity",
+					"name": "intensity",
+					"kind": "field",
+					"signature": "public ClampedFloatParameter intensity"
+				},
+				{
+					"id": "clamp",
+					"name": "clamp",
+					"kind": "field",
+					"signature": "public ClampedFloatParameter clamp"
+				},
+				{
+					"id": "quality",
+					"name": "quality",
+					"kind": "field",
+					"signature": "public MotionBlurQualityParameter quality"
+				},
+				{
+					"id": "IsActive",
+					"name": "IsActive",
+					"kind": "method",
+					"signature": "public bool IsActive()"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Rendering.OmniMotionBlurFeature",
+			"name": "OmniMotionBlurFeature",
+			"kind": "class",
+			"assembly": "Radial.Runtime",
+			"signature": "public sealed class OmniMotionBlurFeature : ScriptableRendererFeature",
+			"page": "APIReference/CSharp/Runtime/rendering/omni-motion-blur-feature.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "DebugExaggerate",
+					"name": "DebugExaggerate",
+					"kind": "field",
+					"signature": "public static bool DebugExaggerate"
+				},
+				{
+					"id": "DebugIntensity",
+					"name": "DebugIntensity",
+					"kind": "const",
+					"signature": "public const float DebugIntensity = 1f"
+				},
+				{
+					"id": "DebugClamp",
+					"name": "DebugClamp",
+					"kind": "const",
+					"signature": "public const float DebugClamp = 0.05f"
+				},
+				{
+					"id": "DebugSamples",
+					"name": "DebugSamples",
+					"kind": "const",
+					"signature": "public const int DebugSamples = 16"
+				},
+				{
+					"id": "DebugReplacementShader",
+					"name": "DebugReplacementShader",
+					"kind": "field",
+					"signature": "public static Shader DebugReplacementShader"
+				},
+				{
+					"id": "blurMaterial",
+					"name": "blurMaterial",
+					"kind": "field",
+					"signature": "private Material blurMaterial"
+				},
+				{
+					"id": "Create",
+					"name": "Create",
+					"kind": "method",
+					"signature": "public override void Create()"
+				},
+				{
+					"id": "AddRenderPasses",
+					"name": "AddRenderPasses",
+					"kind": "method",
+					"signature": "public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Logical.PoseBake",
+			"name": "PoseBake",
+			"kind": "class",
+			"assembly": "Omni.Sequencer.Runtime",
+			"signature": "public sealed class PoseBake : ScriptableObject",
+			"page": "APIReference/CSharp/Runtime/sequencer/pose-bake.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "CurrentFormatVersion",
+					"name": "CurrentFormatVersion",
+					"kind": "const",
+					"signature": "public const int CurrentFormatVersion =1"
+				},
+				{
+					"id": "m_FormatVersion",
+					"name": "m_FormatVersion",
+					"kind": "field",
+					"signature": "private int m_FormatVersion"
+				},
+				{
+					"id": "m_TotalBits",
+					"name": "m_TotalBits",
+					"kind": "field",
+					"signature": "private int m_TotalBits"
+				},
+				{
+					"id": "m_FractionalBits",
+					"name": "m_FractionalBits",
+					"kind": "field",
+					"signature": "private int m_FractionalBits"
+				},
+				{
+					"id": "m_RotationFractionalBits",
+					"name": "m_RotationFractionalBits",
+					"kind": "field",
+					"signature": "private int m_RotationFractionalBits"
+				},
+				{
+					"id": "m_SceneGuid",
+					"name": "m_SceneGuid",
+					"kind": "field",
+					"signature": "private string m_SceneGuid"
+				},
+				{
+					"id": "m_SourceGuid",
+					"name": "m_SourceGuid",
+					"kind": "field",
+					"signature": "private string m_SourceGuid"
+				},
+				{
+					"id": "m_SourceContentHash",
+					"name": "m_SourceContentHash",
+					"kind": "field",
+					"signature": "private string m_SourceContentHash"
+				},
+				{
+					"id": "m_BakedUtc",
+					"name": "m_BakedUtc",
+					"kind": "field",
+					"signature": "private string m_BakedUtc"
+				},
+				{
+					"id": "m_StartTimeSeconds",
+					"name": "m_StartTimeSeconds",
+					"kind": "field",
+					"signature": "private double m_StartTimeSeconds"
+				},
+				{
+					"id": "m_SampleIntervalSeconds",
+					"name": "m_SampleIntervalSeconds",
+					"kind": "field",
+					"signature": "private double m_SampleIntervalSeconds"
+				},
+				{
+					"id": "m_SampleCount",
+					"name": "m_SampleCount",
+					"kind": "field",
+					"signature": "private int m_SampleCount"
+				},
+				{
+					"id": "m_TargetIds",
+					"name": "m_TargetIds",
+					"kind": "field",
+					"signature": "private string[] m_TargetIds"
+				},
+				{
+					"id": "m_Channels",
+					"name": "m_Channels",
+					"kind": "field",
+					"signature": "private Omni.Logical.PoseBakeChannel[] m_Channels"
+				},
+				{
+					"id": "FormatVersion",
+					"name": "FormatVersion",
+					"kind": "property",
+					"signature": "public int FormatVersion { get; }"
+				},
+				{
+					"id": "SceneGuid",
+					"name": "SceneGuid",
+					"kind": "property",
+					"signature": "public string SceneGuid { get; }"
+				},
+				{
+					"id": "SourceGuid",
+					"name": "SourceGuid",
+					"kind": "property",
+					"signature": "public string SourceGuid { get; }"
+				},
+				{
+					"id": "SourceContentHash",
+					"name": "SourceContentHash",
+					"kind": "property",
+					"signature": "public string SourceContentHash { get; }"
+				},
+				{
+					"id": "BakedUtc",
+					"name": "BakedUtc",
+					"kind": "property",
+					"signature": "public string BakedUtc { get; }"
+				},
+				{
+					"id": "StartTimeSeconds",
+					"name": "StartTimeSeconds",
+					"kind": "property",
+					"signature": "public double StartTimeSeconds { get; }"
+				},
+				{
+					"id": "SampleIntervalSeconds",
+					"name": "SampleIntervalSeconds",
+					"kind": "property",
+					"signature": "public double SampleIntervalSeconds { get; }"
+				},
+				{
+					"id": "SampleCount",
+					"name": "SampleCount",
+					"kind": "property",
+					"signature": "public int SampleCount { get; }"
+				},
+				{
+					"id": "EndTimeSeconds",
+					"name": "EndTimeSeconds",
+					"kind": "property",
+					"signature": "public double EndTimeSeconds { get; }"
+				},
+				{
+					"id": "TargetIds",
+					"name": "TargetIds",
+					"kind": "property",
+					"signature": "public string[] TargetIds { get; }"
+				},
+				{
+					"id": "Channels",
+					"name": "Channels",
+					"kind": "property",
+					"signature": "public Omni.Logical.PoseBakeChannel[] Channels { get; }"
+				},
+				{
+					"id": "SetData",
+					"name": "SetData",
+					"kind": "method",
+					"signature": "public void SetData(string sceneGuid, string sourceGuid, string sourceContentHash, string bakedUtc, double startTimeSeconds, double sampleIntervalSeconds, int sampleCount, string[] targetIds, Omni.Logical.PoseBakeChannel[] channels)"
+				},
+				{
+					"id": "TryGetChannel",
+					"name": "TryGetChannel",
+					"kind": "method",
+					"signature": "public bool TryGetChannel(string targetPath, out Omni.Logical.PoseBakeChannel channel)"
+				},
+				{
+					"id": "TryGetTargetId",
+					"name": "TryGetTargetId",
+					"kind": "method",
+					"signature": "public bool TryGetTargetId(int index, out string targetId)"
+				},
+				{
+					"id": "TryValidate",
+					"name": "TryValidate",
+					"kind": "method",
+					"signature": "public bool TryValidate(string expectedSceneGuid, string expectedSourceGuid, string expectedContentHash, out Omni.Logical.PoseBakeRejection rejection)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Logical.PoseBakeChannel",
+			"name": "PoseBakeChannel",
+			"kind": "class",
+			"assembly": "Omni.Sequencer.Runtime",
+			"signature": "public sealed class PoseBakeChannel : ISerializationCallbackReceiver",
+			"page": "APIReference/CSharp/Runtime/sequencer/pose-bake-channel.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "m_TargetPath",
+					"name": "m_TargetPath",
+					"kind": "field",
+					"signature": "private string m_TargetPath"
+				},
+				{
+					"id": "m_Kind",
+					"name": "m_Kind",
+					"kind": "field",
+					"signature": "private Omni.Logical.PoseBakeChannelKind m_Kind"
+				},
+				{
+					"id": "m_SampleCount",
+					"name": "m_SampleCount",
+					"kind": "field",
+					"signature": "private int m_SampleCount"
+				},
+				{
+					"id": "m_PositionLimbs",
+					"name": "m_PositionLimbs",
+					"kind": "field",
+					"signature": "private ulong[] m_PositionLimbs"
+				},
+				{
+					"id": "m_RotationLimbs",
+					"name": "m_RotationLimbs",
+					"kind": "field",
+					"signature": "private ulong[] m_RotationLimbs"
+				},
+				{
+					"id": "m_DistanceLimbs",
+					"name": "m_DistanceLimbs",
+					"kind": "field",
+					"signature": "private ulong[] m_DistanceLimbs"
+				},
+				{
+					"id": "m_LookOffsetLimbs",
+					"name": "m_LookOffsetLimbs",
+					"kind": "field",
+					"signature": "private ulong[] m_LookOffsetLimbs"
+				},
+				{
+					"id": "m_TargetIndices",
+					"name": "m_TargetIndices",
+					"kind": "field",
+					"signature": "private int[] m_TargetIndices"
+				},
+				{
+					"id": "m_FieldOfView",
+					"name": "m_FieldOfView",
+					"kind": "field",
+					"signature": "private float[] m_FieldOfView"
+				},
+				{
+					"id": "m_NearClip",
+					"name": "m_NearClip",
+					"kind": "field",
+					"signature": "private float[] m_NearClip"
+				},
+				{
+					"id": "m_FarClip",
+					"name": "m_FarClip",
+					"kind": "field",
+					"signature": "private float[] m_FarClip"
+				},
+				{
+					"id": "m_LightIntensity",
+					"name": "m_LightIntensity",
+					"kind": "field",
+					"signature": "private float[] m_LightIntensity"
+				},
+				{
+					"id": "m_LightColor",
+					"name": "m_LightColor",
+					"kind": "field",
+					"signature": "private Color[] m_LightColor"
+				},
+				{
+					"id": "OnBeforeSerialize",
+					"name": "OnBeforeSerialize",
+					"kind": "method",
+					"signature": "public void OnBeforeSerialize()"
+				},
+				{
+					"id": "OnAfterDeserialize",
+					"name": "OnAfterDeserialize",
+					"kind": "method",
+					"signature": "public void OnAfterDeserialize()"
+				},
+				{
+					"id": "TargetPath",
+					"name": "TargetPath",
+					"kind": "property",
+					"signature": "public string TargetPath { get; }"
+				},
+				{
+					"id": "Kind",
+					"name": "Kind",
+					"kind": "property",
+					"signature": "public Omni.Logical.PoseBakeChannelKind Kind { get; }"
+				},
+				{
+					"id": "SampleCount",
+					"name": "SampleCount",
+					"kind": "property",
+					"signature": "public int SampleCount { get; }"
+				},
+				{
+					"id": "HasPosition",
+					"name": "HasPosition",
+					"kind": "property",
+					"signature": "public bool HasPosition { get; }"
+				},
+				{
+					"id": "HasRotation",
+					"name": "HasRotation",
+					"kind": "property",
+					"signature": "public bool HasRotation { get; }"
+				},
+				{
+					"id": "HasFieldOfView",
+					"name": "HasFieldOfView",
+					"kind": "property",
+					"signature": "public bool HasFieldOfView { get; }"
+				},
+				{
+					"id": "HasClipRange",
+					"name": "HasClipRange",
+					"kind": "property",
+					"signature": "public bool HasClipRange { get; }"
+				},
+				{
+					"id": "HasLightShading",
+					"name": "HasLightShading",
+					"kind": "property",
+					"signature": "public bool HasLightShading { get; }"
+				},
+				{
+					"id": "HasTargetIndices",
+					"name": "HasTargetIndices",
+					"kind": "property",
+					"signature": "public bool HasTargetIndices { get; }"
+				},
+				{
+					"id": "HasDistance",
+					"name": "HasDistance",
+					"kind": "property",
+					"signature": "public bool HasDistance { get; }"
+				},
+				{
+					"id": "HasLookOffset",
+					"name": "HasLookOffset",
+					"kind": "property",
+					"signature": "public bool HasLookOffset { get; }"
+				},
+				{
+					"id": "CreateForBake",
+					"name": "CreateForBake",
+					"kind": "method",
+					"signature": "public static Omni.Logical.PoseBakeChannel CreateForBake(string targetPath, Omni.Logical.PoseBakeChannelKind kind, int sampleCount)"
+				},
+				{
+					"id": "WritePosition",
+					"name": "WritePosition",
+					"kind": "method",
+					"signature": "public void WritePosition(int index, in Omni.Logical.Position3 value)"
+				},
+				{
+					"id": "WriteRotation",
+					"name": "WriteRotation",
+					"kind": "method",
+					"signature": "public void WriteRotation(int index, in Omni.Logical.Quaternion value)"
+				},
+				{
+					"id": "WriteDistance",
+					"name": "WriteDistance",
+					"kind": "method",
+					"signature": "public void WriteDistance(int index, in Omni.Logical.Scalar value)"
+				},
+				{
+					"id": "WriteLookOffset",
+					"name": "WriteLookOffset",
+					"kind": "method",
+					"signature": "public void WriteLookOffset(int index, in Omni.Logical.Vector3 value)"
+				},
+				{
+					"id": "WriteCameraSettings",
+					"name": "WriteCameraSettings",
+					"kind": "method",
+					"signature": "public void WriteCameraSettings(int index, int targetIndex, float fieldOfView, float nearClip, float farClip)"
+				},
+				{
+					"id": "WriteLightShading",
+					"name": "WriteLightShading",
+					"kind": "method",
+					"signature": "public void WriteLightShading(int index, float intensity, Color color)"
+				},
+				{
+					"id": "TryReadPosition",
+					"name": "TryReadPosition",
+					"kind": "method",
+					"signature": "public bool TryReadPosition(int index, out Omni.Logical.Position3 value)"
+				},
+				{
+					"id": "TryReadRotation",
+					"name": "TryReadRotation",
+					"kind": "method",
+					"signature": "public bool TryReadRotation(int index, out Omni.Logical.Quaternion value)"
+				},
+				{
+					"id": "TryReadDistance",
+					"name": "TryReadDistance",
+					"kind": "method",
+					"signature": "public bool TryReadDistance(int index, out Omni.Logical.Scalar value)"
+				},
+				{
+					"id": "TryReadLookOffset",
+					"name": "TryReadLookOffset",
+					"kind": "method",
+					"signature": "public bool TryReadLookOffset(int index, out Omni.Logical.Vector3 value)"
+				},
+				{
+					"id": "TryReadTargetIndex",
+					"name": "TryReadTargetIndex",
+					"kind": "method",
+					"signature": "public bool TryReadTargetIndex(int index, out int targetIndex)"
+				},
+				{
+					"id": "TryReadFieldOfView",
+					"name": "TryReadFieldOfView",
+					"kind": "method",
+					"signature": "public bool TryReadFieldOfView(int index, out float fieldOfView)"
+				},
+				{
+					"id": "TryReadClipRange",
+					"name": "TryReadClipRange",
+					"kind": "method",
+					"signature": "public bool TryReadClipRange(int index, out float nearClip, out float farClip)"
+				},
+				{
+					"id": "TryReadLightShading",
+					"name": "TryReadLightShading",
+					"kind": "method",
+					"signature": "public bool TryReadLightShading(int index, out float intensity, out Color color)"
+				},
+				{
+					"id": "IsWellFormed",
+					"name": "IsWellFormed",
+					"kind": "method",
+					"signature": "public bool IsWellFormed()"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Logical.PoseBakeChannelKind",
+			"name": "PoseBakeChannelKind",
+			"kind": "enum",
+			"assembly": "Omni.Sequencer.Runtime",
+			"signature": "public enum PoseBakeChannelKind",
+			"page": "APIReference/CSharp/Runtime/sequencer/pose-bake-channel-kind.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "CameraPose",
+					"name": "CameraPose",
+					"kind": "enumMember",
+					"signature": "CameraPose =0"
+				},
+				{
+					"id": "LightRotation",
+					"name": "LightRotation",
+					"kind": "enumMember",
+					"signature": "LightRotation =1"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Logical.PoseBakeSampler",
+			"name": "PoseBakeSampler",
+			"kind": "class",
+			"assembly": "Omni.Sequencer.Runtime",
+			"signature": "public static class PoseBakeSampler",
+			"page": "APIReference/CSharp/Runtime/sequencer/pose-bake-sampler.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "TryResolveSample",
+					"name": "TryResolveSample",
+					"kind": "method",
+					"signature": "public static bool TryResolveSample(Omni.Logical.PoseBake bake, double timeSeconds, out int index, out int nextIndex, out Omni.Logical.Scalar fraction, out Omni.Logical.PoseBakeRejection rejection)"
+				},
+				{
+					"id": "TrySamplePosition",
+					"name": "TrySamplePosition",
+					"kind": "method",
+					"signature": "public static bool TrySamplePosition(Omni.Logical.PoseBakeChannel channel, int index, int nextIndex, in Omni.Logical.Scalar fraction, out Omni.Logical.Position3 value)"
+				},
+				{
+					"id": "TrySampleRotation",
+					"name": "TrySampleRotation",
+					"kind": "method",
+					"signature": "public static bool TrySampleRotation(Omni.Logical.PoseBakeChannel channel, int index, int nextIndex, in Omni.Logical.Scalar fraction, out Omni.Logical.Quaternion value)"
+				},
+				{
+					"id": "TrySampleDistance",
+					"name": "TrySampleDistance",
+					"kind": "method",
+					"signature": "public static bool TrySampleDistance(Omni.Logical.PoseBakeChannel channel, int index, int nextIndex, in Omni.Logical.Scalar fraction, out Omni.Logical.Scalar value)"
+				},
+				{
+					"id": "TrySampleLookOffset",
+					"name": "TrySampleLookOffset",
+					"kind": "method",
+					"signature": "public static bool TrySampleLookOffset(Omni.Logical.PoseBakeChannel channel, int index, int nextIndex, in Omni.Logical.Scalar fraction, out Omni.Logical.Vector3 value)"
+				},
+				{
+					"id": "TrySampleFieldOfView",
+					"name": "TrySampleFieldOfView",
+					"kind": "method",
+					"signature": "public static bool TrySampleFieldOfView(Omni.Logical.PoseBakeChannel channel, int index, int nextIndex, float fraction, out float value)"
+				},
+				{
+					"id": "TrySampleClipRange",
+					"name": "TrySampleClipRange",
+					"kind": "method",
+					"signature": "public static bool TrySampleClipRange(Omni.Logical.PoseBakeChannel channel, int index, int nextIndex, float fraction, out float nearClip, out float farClip)"
+				},
+				{
+					"id": "TrySampleLightShading",
+					"name": "TrySampleLightShading",
+					"kind": "method",
+					"signature": "public static bool TrySampleLightShading(Omni.Logical.PoseBakeChannel channel, int index, int nextIndex, float fraction, out float intensity, out Color color)"
+				},
+				{
+					"id": "TryFractionTo",
+					"name": "TryFractionTo",
+					"kind": "method",
+					"signature": "public static bool TryFractionTo(double fraction, out Omni.Logical.Scalar result)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Logical.PoseBakeRejection",
+			"name": "PoseBakeRejection",
+			"kind": "enum",
+			"assembly": "Omni.Sequencer.Runtime",
+			"signature": "public enum PoseBakeRejection",
+			"page": "APIReference/CSharp/Runtime/sequencer/pose-bake-rejection.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "None",
+					"name": "None",
+					"kind": "enumMember",
+					"signature": "None =0"
+				},
+				{
+					"id": "MissingAsset",
+					"name": "MissingAsset",
+					"kind": "enumMember",
+					"signature": "MissingAsset =1"
+				},
+				{
+					"id": "FormatVersionMismatch",
+					"name": "FormatVersionMismatch",
+					"kind": "enumMember",
+					"signature": "FormatVersionMismatch =2"
+				},
+				{
+					"id": "PrecisionMismatch",
+					"name": "PrecisionMismatch",
+					"kind": "enumMember",
+					"signature": "PrecisionMismatch =3"
+				},
+				{
+					"id": "SceneMismatch",
+					"name": "SceneMismatch",
+					"kind": "enumMember",
+					"signature": "SceneMismatch =4"
+				},
+				{
+					"id": "SourceMismatch",
+					"name": "SourceMismatch",
+					"kind": "enumMember",
+					"signature": "SourceMismatch =5"
+				},
+				{
+					"id": "ContentHashMismatch",
+					"name": "ContentHashMismatch",
+					"kind": "enumMember",
+					"signature": "ContentHashMismatch =6"
+				},
+				{
+					"id": "EmptySamples",
+					"name": "EmptySamples",
+					"kind": "enumMember",
+					"signature": "EmptySamples =7"
+				},
+				{
+					"id": "TimeOutOfRange",
+					"name": "TimeOutOfRange",
+					"kind": "enumMember",
+					"signature": "TimeOutOfRange =8"
+				},
+				{
+					"id": "ChannelUnavailable",
+					"name": "ChannelUnavailable",
+					"kind": "enumMember",
+					"signature": "ChannelUnavailable =9"
+				},
+				{
+					"id": "TargetUnresolved",
+					"name": "TargetUnresolved",
+					"kind": "enumMember",
+					"signature": "TargetUnresolved =10"
+				},
+				{
+					"id": "TargetMoved",
+					"name": "TargetMoved",
+					"kind": "enumMember",
+					"signature": "TargetMoved =11"
+				},
+				{
+					"id": "ObserverEyeRequired",
+					"name": "ObserverEyeRequired",
+					"kind": "enumMember",
+					"signature": "ObserverEyeRequired =12"
+				},
+				{
+					"id": "UserCameraOverride",
+					"name": "UserCameraOverride",
+					"kind": "enumMember",
+					"signature": "UserCameraOverride =13"
+				},
+				{
+					"id": "InterpolationFailed",
+					"name": "InterpolationFailed",
+					"kind": "enumMember",
+					"signature": "InterpolationFailed =14"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Logical.BakePlaybackController",
+			"name": "BakePlaybackController",
+			"kind": "class",
+			"assembly": "Omni.Sequencer.Runtime",
+			"signature": "public sealed class BakePlaybackController : MonoBehaviour",
+			"page": "APIReference/CSharp/Runtime/sequencer/bake-playback-controller.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "m_ExpectedSceneGuid",
+					"name": "m_ExpectedSceneGuid",
+					"kind": "field",
+					"signature": "private string m_ExpectedSceneGuid"
+				},
+				{
+					"id": "m_ExpectedSourceGuid",
+					"name": "m_ExpectedSourceGuid",
+					"kind": "field",
+					"signature": "private string m_ExpectedSourceGuid"
+				},
+				{
+					"id": "m_ExpectedContentHash",
+					"name": "m_ExpectedContentHash",
+					"kind": "field",
+					"signature": "private string m_ExpectedContentHash"
+				},
+				{
+					"id": "ExternalOverride",
+					"name": "ExternalOverride",
+					"kind": "property",
+					"signature": "public Omni.Logical.PoseBakeRejection ExternalOverride { get; set; }"
+				},
+				{
+					"id": "ExpectedSceneGuid",
+					"name": "ExpectedSceneGuid",
+					"kind": "property",
+					"signature": "public string ExpectedSceneGuid { get; }"
+				},
+				{
+					"id": "ExpectedSourceGuid",
+					"name": "ExpectedSourceGuid",
+					"kind": "property",
+					"signature": "public string ExpectedSourceGuid { get; }"
+				},
+				{
+					"id": "ExpectedContentHash",
+					"name": "ExpectedContentHash",
+					"kind": "property",
+					"signature": "public string ExpectedContentHash { get; }"
+				},
+				{
+					"id": "ConfigureExpectations",
+					"name": "ConfigureExpectations",
+					"kind": "method",
+					"signature": "public void ConfigureExpectations(string sceneGuid, string sourceGuid, string contentHash)"
+				},
+				{
+					"id": "ReportChannel",
+					"name": "ReportChannel",
+					"kind": "method",
+					"signature": "public void ReportChannel(string targetPath, bool applied, Omni.Logical.PoseBakeRejection rejection)"
+				},
+				{
+					"id": "AllChannelsApplied",
+					"name": "AllChannelsApplied",
+					"kind": "property",
+					"signature": "public bool AllChannelsApplied { get; }"
+				},
+				{
+					"id": "FirstRejection",
+					"name": "FirstRejection",
+					"kind": "property",
+					"signature": "public Omni.Logical.PoseBakeRejection FirstRejection { get; }"
+				},
+				{
+					"id": "ChannelStates",
+					"name": "ChannelStates",
+					"kind": "property",
+					"signature": "public IReadOnlyList<ChannelState> ChannelStates { get; }"
+				},
+				{
+					"id": "ResetReports",
+					"name": "ResetReports",
+					"kind": "method",
+					"signature": "public void ResetReports()"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Logical.PoseBakeTrack",
+			"name": "PoseBakeTrack",
+			"kind": "class",
+			"assembly": "Omni.Sequencer.Runtime",
+			"signature": "public class PoseBakeTrack : TrackAsset",
+			"page": "APIReference/CSharp/Runtime/sequencer/pose-bake-track.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "m_ChannelTargetPath",
+					"name": "m_ChannelTargetPath",
+					"kind": "field",
+					"signature": "private string m_ChannelTargetPath"
+				},
+				{
+					"id": "ChannelTargetPath",
+					"name": "ChannelTargetPath",
+					"kind": "property",
+					"signature": "public string ChannelTargetPath { get; set; }"
+				},
+				{
+					"id": "GatherProperties",
+					"name": "GatherProperties",
+					"kind": "method",
+					"signature": "public override void GatherProperties(PlayableDirector director, IPropertyCollector driver)"
+				},
+				{
+					"id": "TrySamplePose",
+					"name": "TrySamplePose",
+					"kind": "method",
+					"signature": "public static bool TrySamplePose(TimelineAsset timeline, string channelPath, double seconds, string expectedSceneGuid, string expectedSourceGuid, string expectedContentHash, out Omni.Logical.Position3 position, out Omni.Logical.Quaternion rotation, out Omni.Logical.PoseBakeRejection rejection)"
+				},
+				{
+					"id": "CreateTrackMixer",
+					"name": "CreateTrackMixer",
+					"kind": "method",
+					"signature": "public override Playable CreateTrackMixer(PlayableGraph graph, GameObject go, int inputCount)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Logical.PoseBakeClip",
+			"name": "PoseBakeClip",
+			"kind": "class",
+			"assembly": "Omni.Sequencer.Runtime",
+			"signature": "public class PoseBakeClip : PlayableAsset, ITimelineClipAsset",
+			"page": "APIReference/CSharp/Runtime/sequencer/pose-bake-clip.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "m_Bake",
+					"name": "m_Bake",
+					"kind": "field",
+					"signature": "private Omni.Logical.PoseBake m_Bake"
+				},
+				{
+					"id": "m_ChannelTargetPath",
+					"name": "m_ChannelTargetPath",
+					"kind": "field",
+					"signature": "private string m_ChannelTargetPath"
+				},
+				{
+					"id": "Bake",
+					"name": "Bake",
+					"kind": "property",
+					"signature": "public Omni.Logical.PoseBake Bake { get; set; }"
+				},
+				{
+					"id": "ChannelTargetPath",
+					"name": "ChannelTargetPath",
+					"kind": "property",
+					"signature": "public string ChannelTargetPath { get; set; }"
+				},
+				{
+					"id": "ClipStart",
+					"name": "ClipStart",
+					"kind": "property",
+					"signature": "public double ClipStart { get; set; }"
+				},
+				{
+					"id": "clipCaps",
+					"name": "clipCaps",
+					"kind": "property",
+					"signature": "public ClipCaps clipCaps { get; }"
+				},
+				{
+					"id": "CreatePlayable",
+					"name": "CreatePlayable",
+					"kind": "method",
+					"signature": "public override Playable CreatePlayable(PlayableGraph graph, GameObject owner)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Logical.LightBakeTrack",
+			"name": "LightBakeTrack",
+			"kind": "class",
+			"assembly": "Omni.Sequencer.Runtime",
+			"signature": "public class LightBakeTrack : TrackAsset",
+			"page": "APIReference/CSharp/Runtime/sequencer/light-bake-track.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "m_ChannelTargetPath",
+					"name": "m_ChannelTargetPath",
+					"kind": "field",
+					"signature": "private string m_ChannelTargetPath"
+				},
+				{
+					"id": "ChannelTargetPath",
+					"name": "ChannelTargetPath",
+					"kind": "property",
+					"signature": "public string ChannelTargetPath { get; set; }"
+				},
+				{
+					"id": "CreateTrackMixer",
+					"name": "CreateTrackMixer",
+					"kind": "method",
+					"signature": "public override Playable CreateTrackMixer(PlayableGraph graph, GameObject go, int inputCount)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Celestial.CelestialCatalogAsset",
+			"name": "CelestialCatalogAsset",
+			"kind": "class",
+			"assembly": "Omni.Celestial.Core",
+			"signature": "public sealed class CelestialCatalogAsset : ScriptableObject",
+			"page": "APIReference/CSharp/Runtime/celestial/celestial-catalog-asset.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "m_Revision",
+					"name": "m_Revision",
+					"kind": "field",
+					"signature": "private int m_Revision"
+				},
+				{
+					"id": "m_Bodies",
+					"name": "m_Bodies",
+					"kind": "field",
+					"signature": "private CelestialBodyAuthoring[] m_Bodies"
+				},
+				{
+					"id": "Revision",
+					"name": "Revision",
+					"kind": "property",
+					"signature": "public int Revision { get; }"
+				},
+				{
+					"id": "TryCreateSnapshot",
+					"name": "TryCreateSnapshot",
+					"kind": "method",
+					"signature": "public bool TryCreateSnapshot(out CelestialCatalogSnapshot snapshot, out CelestialCatalogValidationResult validation)"
+				},
+				{
+					"id": "Validate",
+					"name": "Validate",
+					"kind": "method",
+					"signature": "public CelestialCatalogValidationResult Validate()"
+				},
+				{
+					"id": "CreateSnapshotOrThrow",
+					"name": "CreateSnapshotOrThrow",
+					"kind": "method",
+					"signature": "public CelestialCatalogSnapshot CreateSnapshotOrThrow()"
+				},
+				{
+					"id": "ConfigureForEditor",
+					"name": "ConfigureForEditor",
+					"kind": "method",
+					"signature": "public void ConfigureForEditor(int revision, CelestialBodyAuthoring[] bodies)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Celestial.CelestialBodyAuthoring",
+			"name": "CelestialBodyAuthoring",
+			"kind": "class",
+			"assembly": "Omni.Celestial.Core",
+			"signature": "public sealed class CelestialBodyAuthoring",
+			"page": "APIReference/CSharp/Runtime/celestial/celestial-body-authoring.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "m_Key",
+					"name": "m_Key",
+					"kind": "field",
+					"signature": "private string m_Key"
+				},
+				{
+					"id": "m_DisplayName",
+					"name": "m_DisplayName",
+					"kind": "field",
+					"signature": "private string m_DisplayName"
+				},
+				{
+					"id": "m_DiameterMeters",
+					"name": "m_DiameterMeters",
+					"kind": "field",
+					"signature": "private string m_DiameterMeters"
+				},
+				{
+					"id": "m_MassKilograms",
+					"name": "m_MassKilograms",
+					"kind": "field",
+					"signature": "private string m_MassKilograms"
+				},
+				{
+					"id": "m_AxialTiltDegrees",
+					"name": "m_AxialTiltDegrees",
+					"kind": "field",
+					"signature": "private string m_AxialTiltDegrees"
+				},
+				{
+					"id": "m_HasOrbitRecord",
+					"name": "m_HasOrbitRecord",
+					"kind": "field",
+					"signature": "private bool m_HasOrbitRecord"
+				},
+				{
+					"id": "m_OrbitCenterKey",
+					"name": "m_OrbitCenterKey",
+					"kind": "field",
+					"signature": "private string m_OrbitCenterKey"
+				},
+				{
+					"id": "m_SemiMajorAxisMeters",
+					"name": "m_SemiMajorAxisMeters",
+					"kind": "field",
+					"signature": "private string m_SemiMajorAxisMeters"
+				},
+				{
+					"id": "m_OrbitalPeriodSeconds",
+					"name": "m_OrbitalPeriodSeconds",
+					"kind": "field",
+					"signature": "private string m_OrbitalPeriodSeconds"
+				},
+				{
+					"id": "m_Eccentricity",
+					"name": "m_Eccentricity",
+					"kind": "field",
+					"signature": "private string m_Eccentricity"
+				},
+				{
+					"id": "m_OrbitalInclinationDegrees",
+					"name": "m_OrbitalInclinationDegrees",
+					"kind": "field",
+					"signature": "private string m_OrbitalInclinationDegrees"
+				},
+				{
+					"id": "Key",
+					"name": "Key",
+					"kind": "property",
+					"signature": "public string Key { get; }"
+				},
+				{
+					"id": "DisplayName",
+					"name": "DisplayName",
+					"kind": "property",
+					"signature": "public string DisplayName { get; }"
+				},
+				{
+					"id": "DiameterMetersText",
+					"name": "DiameterMetersText",
+					"kind": "property",
+					"signature": "public string DiameterMetersText { get; }"
+				},
+				{
+					"id": "MassKilogramsText",
+					"name": "MassKilogramsText",
+					"kind": "property",
+					"signature": "public string MassKilogramsText { get; }"
+				},
+				{
+					"id": "AxialTiltDegreesText",
+					"name": "AxialTiltDegreesText",
+					"kind": "property",
+					"signature": "public string AxialTiltDegreesText { get; }"
+				},
+				{
+					"id": "HasOrbitRecord",
+					"name": "HasOrbitRecord",
+					"kind": "property",
+					"signature": "public bool HasOrbitRecord { get; }"
+				},
+				{
+					"id": "OrbitCenterKey",
+					"name": "OrbitCenterKey",
+					"kind": "property",
+					"signature": "public string OrbitCenterKey { get; }"
+				},
+				{
+					"id": "SemiMajorAxisMetersText",
+					"name": "SemiMajorAxisMetersText",
+					"kind": "property",
+					"signature": "public string SemiMajorAxisMetersText { get; }"
+				},
+				{
+					"id": "OrbitalPeriodSecondsText",
+					"name": "OrbitalPeriodSecondsText",
+					"kind": "property",
+					"signature": "public string OrbitalPeriodSecondsText { get; }"
+				},
+				{
+					"id": "EccentricityText",
+					"name": "EccentricityText",
+					"kind": "property",
+					"signature": "public string EccentricityText { get; }"
+				},
+				{
+					"id": "OrbitalInclinationDegreesText",
+					"name": "OrbitalInclinationDegreesText",
+					"kind": "property",
+					"signature": "public string OrbitalInclinationDegreesText { get; }"
+				},
+				{
+					"id": "CelestialBodyAuthoring()",
+					"name": "CelestialBodyAuthoring",
+					"kind": "constructor",
+					"signature": "public CelestialBodyAuthoring()"
+				},
+				{
+					"id": "CelestialBodyAuthoring(string, string, string, string, string, bool, string, string, string, string, string)",
+					"name": "CelestialBodyAuthoring",
+					"kind": "constructor",
+					"signature": "public CelestialBodyAuthoring(string key, string displayName, string diameterMeters, string massKilograms, string axialTiltDegrees, bool hasOrbitRecord = false, string orbitCenterKey = \"\", string semiMajorAxisMeters = \"\", string orbitalPeriodSeconds = \"\", string eccentricity = \"0\", string orbitalInclinationDegrees = \"0\")"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Celestial.CelestialCatalogRuntime",
+			"name": "CelestialCatalogRuntime",
+			"kind": "class",
+			"assembly": "Omni.Celestial.Core",
+			"signature": "public static class CelestialCatalogRuntime",
+			"page": "APIReference/CSharp/Runtime/celestial/celestial-catalog-runtime.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "ResourcePath",
+					"name": "ResourcePath",
+					"kind": "const",
+					"signature": "public const string ResourcePath =\"Omni/CelestialCatalog\""
+				},
+				{
+					"id": "AssetPath",
+					"name": "AssetPath",
+					"kind": "property",
+					"signature": "public static string AssetPath { get; }"
+				},
+				{
+					"id": "TryGetSnapshot(out CelestialCatalogSnapshot, out string)",
+					"name": "TryGetSnapshot",
+					"kind": "method",
+					"signature": "public static bool TryGetSnapshot(out CelestialCatalogSnapshot snapshot, out string error)"
+				},
+				{
+					"id": "TryGetSnapshot(CelestialCatalogAsset, out CelestialCatalogSnapshot, out string)",
+					"name": "TryGetSnapshot",
+					"kind": "method",
+					"signature": "public static bool TryGetSnapshot(CelestialCatalogAsset asset, out CelestialCatalogSnapshot snapshot, out string error)"
+				},
+				{
+					"id": "GetSnapshotOrThrow()",
+					"name": "GetSnapshotOrThrow",
+					"kind": "method",
+					"signature": "public static CelestialCatalogSnapshot GetSnapshotOrThrow()"
+				},
+				{
+					"id": "GetSnapshotOrThrow(CelestialCatalogAsset)",
+					"name": "GetSnapshotOrThrow",
+					"kind": "method",
+					"signature": "public static CelestialCatalogSnapshot GetSnapshotOrThrow(CelestialCatalogAsset asset)"
+				},
+				{
+					"id": "InvalidateCacheForEditor",
+					"name": "InvalidateCacheForEditor",
+					"kind": "method",
+					"signature": "public static void InvalidateCacheForEditor()"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Celestial.CelestialCatalogSnapshot",
+			"name": "CelestialCatalogSnapshot",
+			"kind": "class",
+			"assembly": "Omni.Celestial.Core",
+			"signature": "public sealed class CelestialCatalogSnapshot",
+			"page": "APIReference/CSharp/Runtime/celestial/celestial-catalog-snapshot.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "FingerprintSchemaVersion",
+					"name": "FingerprintSchemaVersion",
+					"kind": "const",
+					"signature": "public const int FingerprintSchemaVersion =2"
+				},
+				{
+					"id": "Revision",
+					"name": "Revision",
+					"kind": "property",
+					"signature": "public int Revision { get; }"
+				},
+				{
+					"id": "Fingerprint",
+					"name": "Fingerprint",
+					"kind": "property",
+					"signature": "public string Fingerprint { get; }"
+				},
+				{
+					"id": "Count",
+					"name": "Count",
+					"kind": "property",
+					"signature": "public int Count { get; }"
+				},
+				{
+					"id": "Bodies",
+					"name": "Bodies",
+					"kind": "property",
+					"signature": "public ReadOnlyCollection<CelestialBodySnapshot> Bodies { get; }"
+				},
+				{
+					"id": "GetAt",
+					"name": "GetAt",
+					"kind": "method",
+					"signature": "public CelestialBodySnapshot GetAt(int index)"
+				},
+				{
+					"id": "TryGet",
+					"name": "TryGet",
+					"kind": "method",
+					"signature": "public bool TryGet(string key, out CelestialBodySnapshot body)"
+				},
+				{
+					"id": "TryCreate",
+					"name": "TryCreate",
+					"kind": "method",
+					"signature": "public static bool TryCreate(int revision, IReadOnlyList<CelestialBodyAuthoring> bodyAuthoring, out CelestialCatalogSnapshot snapshot, out CelestialCatalogValidationResult validation)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Celestial.CelestialBodySnapshot",
+			"name": "CelestialBodySnapshot",
+			"kind": "struct",
+			"assembly": "Omni.Celestial.Core",
+			"signature": "public readonly struct CelestialBodySnapshot",
+			"page": "APIReference/CSharp/Runtime/celestial/celestial-body-snapshot.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "Key",
+					"name": "Key",
+					"kind": "field",
+					"signature": "public readonly string Key"
+				},
+				{
+					"id": "DisplayName",
+					"name": "DisplayName",
+					"kind": "field",
+					"signature": "public readonly string DisplayName"
+				},
+				{
+					"id": "Physical",
+					"name": "Physical",
+					"kind": "field",
+					"signature": "public readonly CelestialPhysicalConstants Physical"
+				},
+				{
+					"id": "Orbit",
+					"name": "Orbit",
+					"kind": "field",
+					"signature": "public readonly CelestialOrbitalElements Orbit"
+				},
+				{
+					"id": "CelestialBodySnapshot",
+					"name": "CelestialBodySnapshot",
+					"kind": "constructor",
+					"signature": "public CelestialBodySnapshot(string key, string displayName, CelestialPhysicalConstants physical, CelestialOrbitalElements orbit)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Editor.Build.OmniRadialBuildPreparation",
+			"name": "OmniRadialBuildPreparation",
+			"kind": "class",
+			"assembly": "Omni.Editor",
+			"signature": "public static class OmniRadialBuildPreparation",
+			"page": "APIReference/CSharp/Editor/build/omni-radial-build-preparation.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "Prepare",
+					"name": "Prepare",
+					"kind": "method",
+					"signature": "public static void Prepare(IReadOnlyList<string> scenePaths = null)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Editor.Manager.OmniRenderingModeSettings",
+			"name": "OmniRenderingModeSettings",
+			"kind": "class",
+			"assembly": "Omni.Manager",
+			"signature": "public static class OmniRenderingModeSettings",
+			"page": "APIReference/CSharp/Editor/settings/omni-rendering-mode-settings.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "Mode",
+					"name": "Mode",
+					"kind": "property",
+					"signature": "public static RenderingMode Mode { get; }"
+				},
+				{
+					"id": "AutoApplyActive",
+					"name": "AutoApplyActive",
+					"kind": "property",
+					"signature": "public static bool AutoApplyActive { get; }"
+				},
+				{
+					"id": "SetMode",
+					"name": "SetMode",
+					"kind": "method",
+					"signature": "public static void SetMode(RenderingMode mode)"
+				},
+				{
+					"id": "Suspend",
+					"name": "Suspend",
+					"kind": "method",
+					"signature": "public static void Suspend()"
+				},
+				{
+					"id": "Resume",
+					"name": "Resume",
+					"kind": "method",
+					"signature": "public static void Resume()"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Editor.Manager.OmniRenderingModeSettings.RenderingMode",
+			"name": "RenderingMode",
+			"kind": "enum",
+			"assembly": "Omni.Manager",
+			"signature": "public enum RenderingMode",
+			"page": "APIReference/CSharp/Editor/settings/omni-rendering-mode-settings-rendering-mode.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "Unset",
+					"name": "Unset",
+					"kind": "enumMember",
+					"signature": "Unset"
+				},
+				{
+					"id": "Standard",
+					"name": "Standard",
+					"kind": "enumMember",
+					"signature": "Standard"
+				},
+				{
+					"id": "Logarithmic",
+					"name": "Logarithmic",
+					"kind": "enumMember",
+					"signature": "Logarithmic"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Editor.BatchRendering.OmniLightProbeSpaceAuthoring",
+			"name": "OmniLightProbeSpaceAuthoring",
+			"kind": "class",
+			"assembly": "Omni.Editor",
+			"signature": "public static class OmniLightProbeSpaceAuthoring",
+			"page": "APIReference/CSharp/Editor/lighting/omni-light-probe-space-authoring.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "TryEnsureContract",
+					"name": "TryEnsureContract",
+					"kind": "method",
+					"signature": "public static bool TryEnsureContract(GameObject displayRoot, Transform expectedBakedSpaceRoot, bool recordUndo, out bool changed, out string reason)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Editor.BatchRendering.OmniAdaptiveProbeVolumeSpaceAuthoring",
+			"name": "OmniAdaptiveProbeVolumeSpaceAuthoring",
+			"kind": "class",
+			"assembly": "Omni.Editor",
+			"signature": "public static class OmniAdaptiveProbeVolumeSpaceAuthoring",
+			"page": "APIReference/CSharp/Editor/lighting/omni-adaptive-probe-volume-space-authoring.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "TryEnsureContract",
+					"name": "TryEnsureContract",
+					"kind": "method",
+					"signature": "public static bool TryEnsureContract(GameObject displayRoot, Transform expectedBakedSpaceRoot, bool recordUndo, out bool changed, out string reason)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Converter.OmniRadialShaderSubstitutes",
+			"name": "OmniRadialShaderSubstitutes",
+			"kind": "class",
+			"assembly": "Omni.Converter",
+			"signature": "public sealed class OmniRadialShaderSubstitutes : ScriptableObject",
+			"page": "APIReference/CSharp/Editor/conversion/omni-radial-shader-substitutes.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "entries",
+					"name": "entries",
+					"kind": "field",
+					"signature": "private List<Entry> entries"
+				},
+				{
+					"id": "TryGetSubstitute",
+					"name": "TryGetSubstitute",
+					"kind": "method",
+					"signature": "public static bool TryGetSubstitute(Shader source, out Shader substitute, out string reason)"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Converter.OmniCustomShaderConversionConfirmations",
+			"name": "OmniCustomShaderConversionConfirmations",
+			"kind": "class",
+			"assembly": "Omni.Converter",
+			"signature": "public sealed class OmniCustomShaderConversionConfirmations : ScriptableObject",
+			"page": "APIReference/CSharp/Editor/conversion/omni-custom-shader-conversion-confirmations.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "DefaultAssetPath",
+					"name": "DefaultAssetPath",
+					"kind": "const",
+					"signature": "public const string DefaultAssetPath = \"Assets/Settings/Omni/OmniCustomShaderConversionConfirmations.asset\""
+				},
+				{
+					"id": "CurrentJudgeSchema",
+					"name": "CurrentJudgeSchema",
+					"kind": "const",
+					"signature": "public const int CurrentJudgeSchema = 1"
+				},
+				{
+					"id": "KindShaderLab",
+					"name": "KindShaderLab",
+					"kind": "const",
+					"signature": "public const string KindShaderLab = \"shaderlab\""
+				},
+				{
+					"id": "KindGraph",
+					"name": "KindGraph",
+					"kind": "const",
+					"signature": "public const string KindGraph = \"graph\""
+				},
+				{
+					"id": "entries",
+					"name": "entries",
+					"kind": "field",
+					"signature": "private List<Entry> entries"
+				},
+				{
+					"id": "Changed",
+					"name": "Changed",
+					"kind": "event",
+					"signature": "public static event Action Changed"
+				},
+				{
+					"id": "Evaluate(Shader, string, string)",
+					"name": "Evaluate",
+					"kind": "method",
+					"signature": "public static State Evaluate(Shader source, string currentSourceFingerprint, string currentOutputFingerprint)"
+				},
+				{
+					"id": "Evaluate(string, string, string)",
+					"name": "Evaluate",
+					"kind": "method",
+					"signature": "public static State Evaluate(string sourcePath, string currentSourceFingerprint, string currentOutputFingerprint)"
+				},
+				{
+					"id": "Confirm",
+					"name": "Confirm",
+					"kind": "method",
+					"signature": "public static OmniCustomShaderConversionConfirmations Confirm(Shader source, string kind, string sourceFingerprint, string outputFingerprint)"
+				},
+				{
+					"id": "Unconfirm",
+					"name": "Unconfirm",
+					"kind": "method",
+					"signature": "public static int Unconfirm(Shader source)"
+				},
+				{
+					"id": "UnconfirmAll",
+					"name": "UnconfirmAll",
+					"kind": "method",
+					"signature": "public static int UnconfirmAll()"
+				},
+				{
+					"id": "ClearConfirmations",
+					"name": "ClearConfirmations",
+					"kind": "method",
+					"signature": "public int ClearConfirmations()"
+				},
+				{
+					"id": "Clear",
+					"name": "Clear",
+					"kind": "method",
+					"signature": "public int Clear()"
+				},
+				{
+					"id": "ApproveSilentHit",
+					"name": "ApproveSilentHit",
+					"kind": "method",
+					"signature": "public static bool ApproveSilentHit(Shader source, string kind, string hitFingerprint)"
+				},
+				{
+					"id": "RevokeSilentHit",
+					"name": "RevokeSilentHit",
+					"kind": "method",
+					"signature": "public static bool RevokeSilentHit(Shader source, string hitFingerprint)"
+				},
+				{
+					"id": "TryGetApprovedFingerprints",
+					"name": "TryGetApprovedFingerprints",
+					"kind": "method",
+					"signature": "public static bool TryGetApprovedFingerprints(string sourcePath, out HashSet<string> fingerprints)"
+				},
+				{
+					"id": "CountAll",
+					"name": "CountAll",
+					"kind": "method",
+					"signature": "public static int CountAll()"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Converter.OmniRadialGraphWarningAcknowledgements",
+			"name": "OmniRadialGraphWarningAcknowledgements",
+			"kind": "class",
+			"assembly": "Omni.Converter",
+			"signature": "public sealed class OmniRadialGraphWarningAcknowledgements : ScriptableObject",
+			"page": "APIReference/CSharp/Editor/conversion/omni-radial-graph-warning-acknowledgements.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "DefaultAssetPath",
+					"name": "DefaultAssetPath",
+					"kind": "const",
+					"signature": "public const string DefaultAssetPath = \"Assets/Settings/Omni/OmniRadialGraphWarningAcknowledgements.asset\""
+				},
+				{
+					"id": "entries",
+					"name": "entries",
+					"kind": "field",
+					"signature": "private List<Entry> entries"
+				},
+				{
+					"id": "Changed",
+					"name": "Changed",
+					"kind": "event",
+					"signature": "public static event Action Changed"
+				},
+				{
+					"id": "ComputeContentHash",
+					"name": "ComputeContentHash",
+					"kind": "method",
+					"signature": "public static string ComputeContentHash(string graphText)"
+				},
+				{
+					"id": "GetState",
+					"name": "GetState",
+					"kind": "method",
+					"signature": "public static State GetState(Shader graph, string graphText)"
+				},
+				{
+					"id": "Acknowledge",
+					"name": "Acknowledge",
+					"kind": "method",
+					"signature": "public static OmniRadialGraphWarningAcknowledgements Acknowledge(Shader graph, string graphText)"
+				},
+				{
+					"id": "Unacknowledge",
+					"name": "Unacknowledge",
+					"kind": "method",
+					"signature": "public static int Unacknowledge(Shader graph)"
+				},
+				{
+					"id": "UnacknowledgeAll",
+					"name": "UnacknowledgeAll",
+					"kind": "method",
+					"signature": "public static int UnacknowledgeAll()"
+				},
+				{
+					"id": "Clear",
+					"name": "Clear",
+					"kind": "method",
+					"signature": "public int Clear()"
+				},
+				{
+					"id": "CountAll",
+					"name": "CountAll",
+					"kind": "method",
+					"signature": "public static int CountAll()"
+				}
+			]
+		},
+		{
+			"fullName": "Omni.Editor.Manager.Issues.OmniIssueReport",
+			"name": "OmniIssueReport",
+			"kind": "class",
+			"assembly": "Omni.Manager",
+			"signature": "public sealed class OmniIssueReport",
+			"page": "APIReference/CSharp/Editor/issue-reporting/omni-issue-report.md",
+			"stability": "stable",
+			"members": [
+				{
+					"id": "DirectoryPath",
+					"name": "DirectoryPath",
+					"kind": "property",
+					"signature": "public string DirectoryPath { get; }"
+				},
+				{
+					"id": "CaptureComparison",
+					"name": "CaptureComparison",
+					"kind": "method",
+					"signature": "public static OmniIssueReport CaptureComparison(Camera camera = null)"
+				},
+				{
+					"id": "GetEnvironment",
+					"name": "GetEnvironment",
+					"kind": "method",
+					"signature": "public string GetEnvironment()"
+				},
+				{
+					"id": "GetAffectedRenderers",
+					"name": "GetAffectedRenderers",
+					"kind": "method",
+					"signature": "public string GetAffectedRenderers(Renderer[] candidates)"
+				},
+				{
+					"id": "CreateReproductionScene",
+					"name": "CreateReproductionScene",
+					"kind": "method",
+					"signature": "public string CreateReproductionScene(Renderer[] candidates)"
+				},
+				{
+					"id": "ImportValidation",
+					"name": "ImportValidation",
+					"kind": "method",
+					"signature": "public void ImportValidation()"
+				},
+				{
+					"id": "Resume",
+					"name": "Resume",
+					"kind": "method",
+					"signature": "public static OmniIssueReport Resume(string id)"
+				},
+				{
+					"id": "ExportDiagnosticPackage",
+					"name": "ExportDiagnosticPackage",
+					"kind": "method",
+					"signature": "public string ExportDiagnosticPackage()"
+				}
+			]
+		}
+	],
+	"hlsl": [
+		{
+			"page": "APIReference/HLSL/radial-warp.md",
+			"file": "Assets/Omni/Core/Runtime/Sharders/RadialWarp.hlsl",
+			"functions": [
+				{
+					"name": "RadialMapLog2ScaledDistance",
+					"signatures": [
+						"float RadialMapLog2ScaledDistance(float log2ScaledDistance, float S, float mode, float reserved)"
+					]
+				},
+				{
+					"name": "RadialUnmapLog2Distance",
+					"signatures": [
+						"float RadialUnmapLog2Distance(float mappedDistance, float S, float mode, float reserved, float log2ViewScale)"
+					]
+				},
+				{
+					"name": "RadialUnmapDistance",
+					"signatures": [
+						"float RadialUnmapDistance(float mappedDistance, float S, float mode, float reserved, float log2ViewScale)"
+					]
+				},
+				{
+					"name": "RadialMapRelativeExponent",
+					"signatures": [
+						"float3 RadialMapRelativeExponent(float3 relativeMantissa, float relativeExponent, float S, float mode, float reserved, float log2ViewScale)"
+					]
+				},
+				{
+					"name": "RadialUnmapRelativeExponent",
+					"signatures": [
+						"void RadialUnmapRelativeExponent(float3 mappedRelative, float S, float mode, float reserved, float log2ViewScale, out float3 relativeMantissa, out float relativeExponent)"
+					]
+				},
+				{
+					"name": "RadialUnmapRelative",
+					"signatures": [
+						"float3 RadialUnmapRelative(float3 mappedRelative, float S, float mode, float reserved, float log2ViewScale)"
+					]
+				},
+				{
+					"name": "RadialSampleRelativeExponent",
+					"signatures": [
+						"RadialMapSample RadialSampleRelativeExponent(float3 relativeMantissa, float relativeExponent, float S, float mode, float reserved, float log2ViewScale)"
+					]
+				},
+				{
+					"name": "RadialAddExponentVectors",
+					"signatures": [
+						"void RadialAddExponentVectors(float3 leftMantissa, float leftExponent, float3 rightMantissa, float rightExponent, out float3 resultMantissa, out float resultExponent)"
+					]
+				},
+				{
+					"name": "RadialApplyJacobianForward",
+					"signatures": [
+						"float3 RadialApplyJacobianForward(float3 logicalDirection, RadialMapSample sample)"
+					]
+				},
+				{
+					"name": "RadialApplyJacobianInverseTranspose",
+					"signatures": [
+						"float3 RadialApplyJacobianInverseTranspose(float3 logicalNormal, RadialMapSample sample)"
+					]
+				}
+			]
+		},
+		{
+			"page": "APIReference/ShaderGraph/custom-functions.md",
+			"file": "Assets/Omni/Core/Runtime/Sharders/RadialWarpNode.hlsl",
+			"functions": [
+				{
+					"name": "RadialKeepObjectPosition",
+					"signatures": [
+						"void RadialKeepObjectPosition_float(float3 PositionOS, float3 EyeRelative, float EyeRelativeExponent, float S, float Mode, float LinearR, float Log2ViewScale, float3 ViewRow0, float3 ViewRow1, float3 ViewRow2, out float3 Out)",
+						"void RadialKeepObjectPosition_half(half3 PositionOS, half3 EyeRelative, half EyeRelativeExponent, half S, half Mode, half LinearR, half Log2ViewScale, half3 ViewRow0, half3 ViewRow1, half3 ViewRow2, out half3 Out)"
+					]
+				},
+				{
+					"name": "RadialGetLogicalViewDirection",
+					"signatures": [
+						"void RadialGetLogicalViewDirection_float(float3 PositionOS, out float3 Out)",
+						"void RadialGetLogicalViewDirection_half(half3 PositionOS, out half3 Out)"
+					]
+				},
+				{
+					"name": "RadialPreserveEmission",
+					"signatures": [
+						"void RadialPreserveEmission_float(float3 LogicalViewDirection, float3 OriginalEmission, out float3 Out)",
+						"void RadialPreserveEmission_half(half3 LogicalViewDirection, half3 OriginalEmission, out half3 Out)"
+					]
+				},
+				{
+					"name": "RadialPreserveDecalAlpha",
+					"signatures": [
+						"void RadialPreserveDecalAlpha_float(float OriginalAlpha, out float Out)",
+						"void RadialPreserveDecalAlpha_half(half OriginalAlpha, out half Out)"
+					]
+				},
+				{
+					"name": "RadialPreserveFullscreenColor",
+					"signatures": [
+						"void RadialPreserveFullscreenColor_float(float3 OriginalColor, out float3 Out)",
+						"void RadialPreserveFullscreenColor_half(half3 OriginalColor, out half3 Out)"
+					]
+				},
+				{
+					"name": "RadialFullscreenDepth",
+					"signatures": [
+						"void RadialFullscreenDepth_float(float4 ScreenPosition, float Depth, float Mode, out float Out)",
+						"void RadialFullscreenDepth_half(half4 ScreenPosition, half Depth, half Mode, out half Out)"
+					]
+				}
+			]
+		}
+	],
+	"includes": [
+		"Assets/Omni/Core/Runtime/Sharders/RadialWarpNode.hlsl",
+		"Assets/Omni/Core/Runtime/Sharders/RadialVertexInject.hlsl",
+		"Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl",
+		"Assets/Omni/Core/Runtime/Sharders/RadialVertexHooks.hlsl",
+		"Assets/Omni/Core/Runtime/Sharders/RadialObjectMotionVectors.hlsl",
+		"Assets/Omni/Core/Runtime/Sharders/RadialWarp.hlsl"
+	],
+	"identifiers": [
+		"_OmniRadialCamera_State",
+		"_OmniRadialCamera_Curve",
+		"_OmniRadialCamera_EyeRelative",
+		"_OmniRadialCamera_OriginRelative",
+		"_OmniRadialCamera_ViewRow0",
+		"_OmniRadialCamera_ViewRow1",
+		"_OmniRadialCamera_ViewRow2",
+		"_OmniRadialCamera_PreviousState",
+		"_OmniRadialCamera_PreviousCurve",
+		"_OmniRadialCamera_PreviousEyeRelative",
+		"_OmniRadialCamera_PreviousViewRow0",
+		"_OmniRadialCamera_PreviousViewRow1",
+		"_OmniRadialCamera_PreviousViewRow2",
+		"_RadialGlobal_UseRadialTransform",
+		"OMNI_RADIAL_MODE_SMOOTHLOG",
+		"OMNI_RADIAL_MODE_IDENTITY",
+		"OMNI_RADIAL_HOOKS_DISABLED",
+		"OMNI_RADIAL_EXPECT_ACTIVE"
+	],
+	"shaders": [
+		{
+			"shader": "Omni/RadialGlobalLit",
+			"properties": [
+				{
+					"name": "_BaseMap",
+					"type": "2D",
+					"default": "\"white\" {}"
+				},
+				{
+					"name": "_PlanetAlbedoTiles",
+					"type": "2DArray",
+					"default": "\"\" {}"
+				},
+				{
+					"name": "_PlanetTileLayout",
+					"type": "Vector",
+					"default": "(16, 8, 0.001953125, 0.99609375)"
+				},
+				{
+					"name": "_BaseColor",
+					"type": "Color",
+					"default": "(1,1,1,1)"
+				},
+				{
+					"name": "_Cutoff",
+					"type": "Range(0.0,1.0)",
+					"default": "0.5"
+				},
+				{
+					"name": "_Metallic",
+					"type": "Range(0.0,1.0)",
+					"default": "0"
+				},
+				{
+					"name": "_Smoothness",
+					"type": "Range(0.0,1.0)",
+					"default": "0.5"
+				},
+				{
+					"name": "_MetallicGlossMap",
+					"type": "2D",
+					"default": "\"white\" {}"
+				},
+				{
+					"name": "_SpecColor",
+					"type": "Color",
+					"default": "(0.5, 0.5, 0.5, 1)"
+				},
+				{
+					"name": "_SpecGlossMap",
+					"type": "2D",
+					"default": "\"white\" {}"
+				},
+				{
+					"name": "_SpecularHighlights",
+					"type": "Float",
+					"default": "1.0"
+				},
+				{
+					"name": "_EnvironmentReflections",
+					"type": "Float",
+					"default": "1.0"
+				},
+				{
+					"name": "_BumpMap",
+					"type": "2D",
+					"default": "\"bump\" {}"
+				},
+				{
+					"name": "_BumpScale",
+					"type": "Range(-2,2)",
+					"default": "1"
+				},
+				{
+					"name": "_OcclusionMap",
+					"type": "2D",
+					"default": "\"white\" {}"
+				},
+				{
+					"name": "_OcclusionStrength",
+					"type": "Range(0.0,1.0)",
+					"default": "1"
+				},
+				{
+					"name": "_EmissionMap",
+					"type": "2D",
+					"default": "\"white\" {}"
+				},
+				{
+					"name": "_EmissionColor",
+					"type": "Color",
+					"default": "(0,0,0,1)"
+				},
+				{
+					"name": "_WorkflowMode",
+					"type": "Float",
+					"default": "1.0"
+				},
+				{
+					"name": "_Surface",
+					"type": "Float",
+					"default": "0.0"
+				},
+				{
+					"name": "_Blend",
+					"type": "Float",
+					"default": "0.0"
+				},
+				{
+					"name": "_AlphaClip",
+					"type": "Float",
+					"default": "0.0"
+				},
+				{
+					"name": "_SrcBlend",
+					"type": "Float",
+					"default": "1.0"
+				},
+				{
+					"name": "_DstBlend",
+					"type": "Float",
+					"default": "0.0"
+				},
+				{
+					"name": "_Cull",
+					"type": "Float",
+					"default": "2.0"
+				},
+				{
+					"name": "_ZWrite",
+					"type": "Float",
+					"default": "1.0"
+				},
+				{
+					"name": "_AlphaToMask",
+					"type": "Float",
+					"default": "0.0"
+				},
+				{
+					"name": "_AddPrecomputedVelocity",
+					"type": "Float",
+					"default": "0.0"
+				},
+				{
+					"name": "_ReceiveShadows",
+					"type": "Float",
+					"default": "1.0"
+				},
+				{
+					"name": "_QueueOffset",
+					"type": "Float",
+					"default": "0.0"
+				},
+				{
+					"name": "_QueueControl",
+					"type": "Float",
+					"default": "0.0"
+				},
+				{
+					"name": "_RadialGlobal_RadialScale",
+					"type": "Float",
+					"default": "1"
+				},
+				{
+					"name": "_RadialGlobal_Mode",
+					"type": "Float",
+					"default": "2"
+				},
+				{
+					"name": "_RadialGlobal_LinearRadius",
+					"type": "Float",
+					"default": "10"
+				},
+				{
+					"name": "_RadialGlobal_Log2ViewScale",
+					"type": "Float",
+					"default": "0"
+				},
+				{
+					"name": "_RadialGlobal_EyeRelative",
+					"type": "Vector",
+					"default": "(0, 0, 0, 0)"
+				},
+				{
+					"name": "_RadialGlobal_EyeRelativeExponent",
+					"type": "Float",
+					"default": "0"
+				},
+				{
+					"name": "_RadialGlobal_ViewRow0",
+					"type": "Vector",
+					"default": "(1, 0, 0, 0)"
+				},
+				{
+					"name": "_RadialGlobal_ViewRow1",
+					"type": "Vector",
+					"default": "(0, 1, 0, 0)"
+				},
+				{
+					"name": "_RadialGlobal_ViewRow2",
+					"type": "Vector",
+					"default": "(0, 0, -1, 0)"
+				},
+				{
+					"name": "_RadialGlobal_UseRadialTransform",
+					"type": "Float",
+					"default": "0"
+				},
+				{
+					"name": "_RadialGlobal_RadialTransformRelative",
+					"type": "Vector",
+					"default": "(0, 0, 0, 0)"
+				},
+				{
+					"name": "_RadialGlobal_RadialTransformExponents",
+					"type": "Vector",
+					"default": "(0, 0, 0, 0)"
+				},
+				{
+					"name": "_RadialGlobal_RadialTransformBasisRow0",
+					"type": "Vector",
+					"default": "(1, 0, 0, 0)"
+				},
+				{
+					"name": "_RadialGlobal_RadialTransformBasisRow1",
+					"type": "Vector",
+					"default": "(0, 1, 0, 0)"
+				},
+				{
+					"name": "_RadialGlobal_RadialTransformBasisRow2",
+					"type": "Vector",
+					"default": "(0, 0, 1, 0)"
+				},
+				{
+					"name": "_RadialGlobal_RadialTransformNormalRow0",
+					"type": "Vector",
+					"default": "(1, 0, 0, 0)"
+				},
+				{
+					"name": "_RadialGlobal_RadialTransformNormalRow1",
+					"type": "Vector",
+					"default": "(0, 1, 0, 0)"
+				},
+				{
+					"name": "_RadialGlobal_RadialTransformNormalRow2",
+					"type": "Vector",
+					"default": "(0, 0, 1, 0)"
+				},
+				{
+					"name": "_RadialGlobal_UseRigidAnchor",
+					"type": "Float",
+					"default": "0"
+				}
+			]
+		}
+	]
+}

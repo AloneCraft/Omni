@@ -105,3 +105,15 @@ You are a professional assistant. You must conduct all interactions, explanation
 ## デカールの表示欠落
 
 デカールが描画されない場合は [デカール表示欠落の調査記録](Docs/VerificationArtifacts/DecalHypotheses.md) に従います。1回の欠落につき最大4つの仮説を1つずつ検証し、未再現・反証・判定不能も実行条件と証跡付きで残します。解決した時点、または上限に達した時点で、欠落に依存しない検証や移植作業を続けます。
+
+## 利用者向けドキュメント
+
+利用者向けの文書の正本は `Documentation/` です(開発用の `Docs/` とは別)。書き方と道具は [Documentation/README.md](Documentation/README.md)、設計と計画は [Docs/Plans/0.1.0/UserDocumentation.md](Docs/Plans/0.1.0/UserDocumentation.md) に従います。
+
+- 実装の変更と文書の変更は、同じ作業として扱います。変更の後に `node Documentation/Tools/docs.mjs impact --working` で、根拠のファイルが変わったページを調べ、該当するページを直します。
+- 公開 API、シェーダーのプロパティ、キーワード、Inspector の項目を変えたら `node Documentation/Tools/docs.mjs api` を実行し、生成物を同じコミットに入れます。Unity・URP の対応、`CHANGELOG.md` を変えたら `node Documentation/Tools/docs.mjs fragments` を実行します。
+- 自動生成のページ(frontmatter に `generated: true`)と、`<!-- BEGIN GENERATED:… -->` の中は、手で直しません。直すのは生成の元です。
+- 文書を変えたら `node Documentation/Tools/docs.mjs check` を通します。文書だけの変更で、製品のビルドや全件の試験は起動しません。
+- 日本語のページを直したら、英語のページも直して `docs.mjs stamp <id>` を実行します。
+- 文書には、今の実装のとおりに書きます。実装されていない機能、確かめていない対応環境、実測していない数値を、確かなものとして書きません。
+- 文書を書いていて製品の不具合を見つけたら、勝手に直さず、[Docs/Plans/0.1.0/UserDocumentationFindings.md](Docs/Plans/0.1.0/UserDocumentationFindings.md) へ事実・仮説・修正案を書いて報告します。

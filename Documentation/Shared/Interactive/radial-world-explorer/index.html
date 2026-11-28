@@ -1,0 +1,454 @@
+<!doctype html>
+<!--
+  対数の写像を 3D で確かめる図。左は主観カメラ(目 = 写像の中心)、右は客観カメラ(写像後の世界を外から見る)。
+  単体で開いても、ドキュメントのページへ埋め込んでも動く(外部のファイルを読まない。WebGL を使う)。
+  写像の式は Assets/Omni/Core/Runtime/Sharders/RadialWarp.hlsl と同じ F(d) = log2(1 + d·M)。頂点ごとに写像する。
+  この図は説明用の小さな描画で、Omni の実装そのものではない(深度の扱い、影、照明のデータの渡し方は含まない)。
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radial world explorer</title>
+<style>
+	:root { color-scheme: light; --ink: #10151b; --muted: #55606d; --line: #d5dbe3; --accent: #1b6c99; --bg: #ffffff; --panel: #f4f6f9; }
+	* { box-sizing: border-box; }
+	body { margin: 0; padding: 14px 16px 16px; font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif; color: var(--ink); background: var(--bg); }
+	h1 { font-size: 16px; margin: 0 0 2px; }
+	.sub { color: var(--muted); margin: 0 0 10px; font-size: 13px; }
+	.top { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+	button, .check { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 3px 10px; cursor: pointer; font: inherit; color: var(--ink); white-space: nowrap; }
+	button.lang { color: var(--muted); }
+	.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; background: var(--panel); border-radius: 8px; padding: 10px 14px; }
+	.controls .slider { flex: 1 1 280px; }
+	.controls label { font-weight: 600; }
+	.controls output { float: right; font-weight: 400; font-variant-numeric: tabular-nums; }
+	.controls small { display: block; color: var(--muted); }
+	input[type=range] { width: 100%; margin: 4px 0 0; accent-color: var(--accent); }
+	.check { display: inline-flex; align-items: center; gap: 6px; user-select: none; }
+	.stage { position: relative; margin-top: 10px; border-radius: 8px; overflow: hidden; background: #0e1420; aspect-ratio: 2 / 1; touch-action: none; }
+	.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+	.stage canvas:active { cursor: grabbing; }
+	.cap { position: absolute; top: 8px; padding: 2px 8px; border-radius: 4px; background: rgba(14, 20, 32, 0.72); color: #e8edf3; font-size: 12px; pointer-events: none; }
+	.cap b { color: #ffffff; }
+	#capEye { left: 8px; }
+	#capObs { left: calc(50% + 8px); }
+	.divider { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: #ffffff; opacity: 0.55; pointer-events: none; }
+	@media (max-width: 640px) {
+		.stage { aspect-ratio: 1 / 2; }
+		#capObs { left: 8px; top: calc(50% + 8px); }
+		.divider { left: 0; right: 0; top: 50%; bottom: auto; width: auto; height: 2px; }
+	}
+	table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; margin-top: 10px; }
+	th, td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--line); }
+	td.num, th.num { text-align: right; white-space: nowrap; }
+	th { font-weight: 600; color: var(--muted); font-size: 12px; }
+	.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: baseline; }
+	.note { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+	.fallback { padding: 24px; color: #e8edf3; }
+</style>
+</head>
+<body>
+<div class="top">
+	<div>
+		<h1 data-t="title"></h1>
+		<p class="sub" data-t="sub"></p>
+	</div>
+	<button class="lang" id="lang" type="button"></button>
+</div>
+
+<div class="controls">
+	<label class="check"><input id="on" type="checkbox" checked> <span data-t="mapOn"></span></label>
+	<div class="slider">
+		<label for="m"><span data-t="viewScale"></span> <output id="mOut"></output></label>
+		<input id="m" type="range" min="-6" max="3" step="0.05" value="0">
+		<small data-t="viewScaleHelp"></small>
+	</div>
+	<button id="spin" type="button"></button>
+	<button id="reset" type="button" data-t="reset"></button>
+</div>
+
+<div class="stage" id="stage">
+	<canvas id="gl"></canvas>
+	<div class="divider"></div>
+	<div class="cap" id="capEye"></div>
+	<div class="cap" id="capObs"></div>
+</div>
+
+<table>
+	<thead><tr><th data-t="hObject"></th><th class="num" data-t="hLogical"></th><th class="num" data-t="hMapped"></th><th class="num" data-t="hThin"></th></tr></thead>
+	<tbody id="rows"></tbody>
+</table>
+<p class="note" data-t="note1"></p>
+<p class="note" data-t="note2"></p>
+
+<script>
+'use strict';
+const TEXT = {
+	ja: {
+		title: '目からは同じ、外から見ると縮んでいる',
+		sub: '写像は、目(写像の中心)からの向きを変えず、距離だけを縮めます。左の絵は変わらず、右の世界だけが形を変えます。',
+		mapOn: '対数の写像を使う',
+		viewScale: 'View Scale M',
+		viewScaleHelp: '小さいほど一様な縮小に近く、大きいほど遠くが強く縮みます。左の絵は、どの値でも同じです。',
+		spinOn: '客観カメラを止める', spinOff: '客観カメラを回す', reset: '視点を戻す',
+		capEye: '<b>主観カメラ</b> 目から見た絵(ドラッグで見回す)',
+		capObs: '<b>客観カメラ</b> 同じ世界を外から見た絵(ドラッグで回す)',
+		hObject: '物体', hLogical: '目からの距離(写像前)', hMapped: '描画の距離(写像後)', hThin: '奥行きの縮み(横の何分の 1 か)',
+		objects: ['人(高さ 1.7 m)', '木(高さ 6.5 m)', '家(高さ 11 m)', '塔(高さ 160 m)', '山(高さ 2.5 km)', '巨大な球(直径 50 km)'],
+		off: '写像なし',
+		note1: 'オレンジの輪は、目から 1 m、10 m、100 m、1 km、10 km、100 km の距離です。写像後の世界では、輪がほぼ同じ間隔に並びます。赤い点と線は、目の位置と視野です。',
+		note2: 'この図は説明用の小さな描画です。写像の式は Omni と同じですが、深度・影・照明の扱いは含みません。明るさは、写像の前の形で計算しています。',
+		noGl: 'この図は WebGL を使います。お使いのブラウザーでは表示できません。',
+		other: 'English',
+	},
+	en: {
+		title: 'The same from the eye, compressed from outside',
+		sub: 'The mapping keeps the direction from the eye (the center of the mapping) and shrinks only the distance. The left picture does not change; only the world on the right changes shape.',
+		mapOn: 'Use the logarithmic mapping',
+		viewScale: 'View Scale M',
+		viewScaleHelp: 'Smaller values approach a uniform shrink; larger values compress distant things more strongly. The left picture is the same for every value.',
+		spinOn: 'Stop the observer camera', spinOff: 'Orbit the observer camera', reset: 'Reset the views',
+		capEye: '<b>Eye camera</b> What the eye sees (drag to look around)',
+		capObs: '<b>Observer camera</b> The same world seen from outside (drag to orbit)',
+		hObject: 'Object', hLogical: 'Distance from the eye (unmapped)', hMapped: 'Render distance (mapped)', hThin: 'Depth squeeze (relative to width)',
+		objects: ['Person (1.7 m tall)', 'Tree (6.5 m tall)', 'House (11 m tall)', 'Tower (160 m tall)', 'Mountain (2.5 km tall)', 'Giant sphere (50 km across)'],
+		off: 'no mapping',
+		note1: 'The orange rings are 1 m, 10 m, 100 m, 1 km, 10 km and 100 km from the eye. In the mapped world they are almost evenly spaced. The red dot and lines are the eye position and its field of view.',
+		note2: 'This is a small renderer for explanation. The mapping formula is the same as Omni\'s, but depth, shadows and lighting data are not part of it. Brightness is computed from the shapes before the mapping.',
+		noGl: 'This tool uses WebGL, which your browser cannot display.',
+		other: '日本語',
+	},
+};
+
+let lang = 'en';
+try { if (window.parent !== window) lang = window.parent.document.documentElement.lang || lang; } catch (e) { /* 別の出どころのページへ埋め込まれた場合 */ }
+if (lang === 'en' && window.parent === window && (navigator.language || '').toLowerCase().startsWith('ja')) lang = 'ja';
+lang = lang.toLowerCase().startsWith('ja') ? 'ja' : 'en';
+
+// ───────────────────────── 写像(RadialWarp.hlsl の RadialLog2OnePlusPowerOfTwo と同じ形)
+const mapLog2 = (x) => Math.max(x, 0) + Math.log1p(2 ** -Math.abs(x)) / Math.LN2;
+const mapDistance = (d, log2M) => mapLog2(Math.log2(d) + log2M);
+
+// ───────────────────────── 形を作る(単位は m。目が原点、地面は目の高さ 1.6 m の下)
+const GROUND = -1.6;
+const data = [];
+const lines = [];
+function push(p, n, c) { data.push(p[0], p[1], p[2], n[0], n[1], n[2], c[0], c[1], c[2]); }
+// 面の法線は、いま作っている形の内側の点(inside)から外へ向ける。頂点の並び順には頼らない。
+let inside = [0, -1e12, 0];
+function tri(a, b, c, color) {
+	const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+	let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+	const len = Math.hypot(n[0], n[1], n[2]) || 1;
+	n = [n[0] / len, n[1] / len, n[2] / len];
+	if (n[0] * (a[0] - inside[0]) + n[1] * (a[1] - inside[1]) + n[2] * (a[2] - inside[2]) < 0) n = [-n[0], -n[1], -n[2]];
+	push(a, n, color); push(b, n, color); push(c, n, color);
+}
+const lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+// 四角形を n×n に分ける(写像は曲がるので、大きな面は細かく分ける)。
+function quad(p00, p10, p11, p01, color, n) {
+	for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+		const at = (s, t) => lerp3(lerp3(p00, p10, s), lerp3(p01, p11, s), t);
+		const a = at(i / n, j / n), b = at((i + 1) / n, j / n), c = at((i + 1) / n, (j + 1) / n), d = at(i / n, (j + 1) / n);
+		tri(a, b, c, color); tri(a, c, d, color);
+	}
+}
+function box(c, s, color, n) {
+	inside = [c[0], c[1] + s[1] / 2, c[2]];
+	const [x0, x1, y0, y1, z0, z1] = [c[0] - s[0] / 2, c[0] + s[0] / 2, c[1], c[1] + s[1], c[2] - s[2] / 2, c[2] + s[2] / 2];
+	quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], color, n);
+	quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], color, n);
+	quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], color, n);
+	quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], color, n);
+	quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], color, n);
+}
+// 円すい(上の半径を 0 より大きくすると円柱や台形)。colorAt(高さの割合) で色を決められる。
+function cone(c, r0, r1, height, colorAt, seg, rings) {
+	inside = [c[0], c[1] + height * 0.3, c[2]];
+	for (let j = 0; j < rings; j++) for (let i = 0; i < seg; i++) {
+		const ring = (t) => { const r = r0 + (r1 - r0) * t; return (a) => [c[0] + Math.cos(a) * r, c[1] + height * t, c[2] + Math.sin(a) * r]; };
+		const a0 = (i / seg) * Math.PI * 2, a1 = ((i + 1) / seg) * Math.PI * 2;
+		const lo = ring(j / rings), hi = ring((j + 1) / rings);
+		const color = colorAt((j + 0.5) / rings);
+		tri(lo(a0), hi(a0), hi(a1), color); tri(lo(a0), hi(a1), lo(a1), color);
+	}
+}
+function sphere(c, r, colorAt, seg) {
+	inside = c;
+	for (let j = 0; j < seg; j++) for (let i = 0; i < seg * 2; i++) {
+		const at = (u, v) => { const th = (u / (seg * 2)) * Math.PI * 2, ph = (v / seg) * Math.PI; return [c[0] + r * Math.sin(ph) * Math.cos(th), c[1] + r * Math.cos(ph), c[2] + r * Math.sin(ph) * Math.sin(th)]; };
+		const color = colorAt(j / seg, i);
+		tri(at(i, j), at(i, j + 1), at(i + 1, j + 1), color); tri(at(i, j), at(i + 1, j + 1), at(i + 1, j), color);
+	}
+}
+const place = (yawDeg, d) => [Math.sin(yawDeg * Math.PI / 180) * d, GROUND, -Math.cos(yawDeg * Math.PI / 180) * d];
+
+// 地面: 目の真下を中心にした円盤。半径を倍々に区切るので、どの距離でも三角形が小さく見える。
+const SECTORS = 96;
+const radii = [];
+for (let i = 0; i <= 38; i++) radii.push(0.5 * 2 ** (i / 2)); // 0.5 m 〜 約 262 km
+for (let i = 0; i < SECTORS; i++) {
+	const a0 = (i / SECTORS) * Math.PI * 2, a1 = ((i + 1) / SECTORS) * Math.PI * 2;
+	const at = (r, a) => [Math.cos(a) * r, GROUND, Math.sin(a) * r];
+	tri([0, GROUND, 0], at(radii[0], a1), at(radii[0], a0), [0.42, 0.50, 0.40]);
+	for (let k = 0; k + 1 < radii.length; k++) {
+		const dark = ((k >> 1) + (i >> 2)) % 2 === 0;
+		const color = dark ? [0.36, 0.46, 0.36] : [0.47, 0.56, 0.44];
+		tri(at(radii[k], a0), at(radii[k + 1], a0), at(radii[k + 1], a1), color);
+		tri(at(radii[k], a0), at(radii[k + 1], a1), at(radii[k], a1), color);
+	}
+}
+// 距離の輪(1 m、10 m、…、100 km)。目からの距離が r になる地面の上の円。
+for (const r of [1, 10, 100, 1e3, 1e4, 1e5]) {
+	if (r <= -GROUND) continue; // 目の高さより近い距離の輪は、地面の上に無い
+	const ground = Math.sqrt(r * r - GROUND * GROUND);
+	for (let i = 0; i < 192; i++) {
+		const a0 = (i / 192) * Math.PI * 2, a1 = ((i + 1) / 192) * Math.PI * 2;
+		lines.push(Math.cos(a0) * ground, GROUND, Math.sin(a0) * ground, 0, 1, 0, 1.0, 0.55, 0.1);
+		lines.push(Math.cos(a1) * ground, GROUND, Math.sin(a1) * ground, 0, 1, 0, 1.0, 0.55, 0.1);
+	}
+}
+const flat = (c) => () => c;
+const OBJECTS = [
+	{ d: 4, color: [0.25, 0.47, 0.85], build(p) { box([p[0], p[1], p[2]], [0.46, 1.38, 0.3], this.color, 4); sphere([p[0], p[1] + 1.54, p[2]], 0.16, flat([0.93, 0.76, 0.62]), 8); } },
+	{ d: 15, color: [0.16, 0.55, 0.26], build(p) { cone(p, 0.28, 0.22, 2.0, flat([0.45, 0.30, 0.18]), 12, 3); cone([p[0], p[1] + 1.5, p[2]], 2.2, 0.02, 5.0, flat(this.color), 16, 5); } },
+	{ d: 60, color: [0.82, 0.30, 0.24], build(p) { box(p, [12, 7, 10], [0.92, 0.90, 0.84], 5); cone([p[0], p[1] + 7, p[2]], 8.6, 0.05, 4, flat(this.color), 4, 3); } },
+	{ d: 400, color: [0.62, 0.66, 0.72], build(p) { box(p, [40, 160, 40], this.color, 8); } },
+	{ d: 6000, color: [0.55, 0.43, 0.32], build(p) { cone(p, 3500, 20, 2500, (t) => (t > 0.72 ? [0.95, 0.96, 0.98] : [0.55 - t * 0.12, 0.43 - t * 0.08, 0.32]), 40, 10); } },
+	{ d: 120000, color: [0.93, 0.82, 0.45], build(p) { sphere([p[0], p[1] + 25000, p[2]], 25000, (v, i) => ((i >> 2) + Math.floor(v * 6)) % 2 ? [0.93, 0.82, 0.45] : [0.86, 0.70, 0.36], 28); } },
+];
+const YAWS = [-19, -9, 3, 14, -15, 7];
+OBJECTS.forEach((o, i) => o.build(place(YAWS[i], o.d)));
+const FAR = 145000; // 巨大な球の向こう側までの距離。客観カメラの距離を決めるのに使う
+
+// ───────────────────────── 行列(列を先に並べる。WebGL の並び)
+const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]; return o; };
+function perspective(fovY, aspect, near, far) {
+	const f = 1 / Math.tan(fovY / 2), o = new Float32Array(16);
+	o[0] = f / aspect; o[5] = f; o[10] = (far + near) / (near - far); o[11] = -1; o[14] = (2 * far * near) / (near - far);
+	return o;
+}
+function lookAt(eye, target, up) {
+	const z = norm([eye[0] - target[0], eye[1] - target[1], eye[2] - target[2]]);
+	const x = norm(cross(up, z)), y = cross(z, x);
+	const o = new Float32Array(16);
+	o[0] = x[0]; o[4] = x[1]; o[8] = x[2]; o[12] = -dot(x, eye);
+	o[1] = y[0]; o[5] = y[1]; o[9] = y[2]; o[13] = -dot(y, eye);
+	o[2] = z[0]; o[6] = z[1]; o[10] = z[2]; o[14] = -dot(z, eye);
+	o[15] = 1;
+	return o;
+}
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+// 目の向き(yaw は左右、pitch は上下)。-Z が正面。
+const eyeDirection = (yaw, pitch) => [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
+
+// ───────────────────────── WebGL
+const canvas = document.getElementById('gl');
+const gl = canvas.getContext('webgl', { antialias: true });
+const VS = `
+attribute vec3 aPos; attribute vec3 aNormal; attribute vec3 aColor;
+uniform mat4 uViewProj; uniform float uLog2M; uniform float uMapped;
+varying vec3 vColor; varying vec3 vNormal;
+float log2OnePlus(float y) { return y < 1.0e-3 ? (y - 0.5 * y * y) * 1.4426950408889634 : log2(1.0 + y); }
+float mapLog2(float x) { return max(x, 0.0) + log2OnePlus(exp2(-abs(x))); }
+void main() {
+	vec3 p = aPos;
+	float d = length(aPos);
+	// 向きは変えず、距離だけを F(d) = log2(1 + d M) へ写す。
+	if (uMapped > 0.5 && d > 0.0) p = aPos * (mapLog2(log2(d) + uLog2M) / d);
+	vColor = aColor; vNormal = aNormal;
+	gl_Position = uViewProj * vec4(p, 1.0);
+}`;
+const FS = `
+precision mediump float;
+varying vec3 vColor; varying vec3 vNormal;
+uniform vec3 uLight; uniform float uUnlit;
+void main() {
+	float l = max(dot(normalize(vNormal), uLight), 0.0);
+	gl_FragColor = vec4(vColor * mix(0.38 + 0.62 * l, 1.0, uUnlit), 1.0);
+}`;
+let program, uniforms = {}, sceneBuffer, lineBuffer, gizmoBuffer;
+function compile(type, source) { const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+function setup() {
+	program = gl.createProgram();
+	gl.attachShader(program, compile(gl.VERTEX_SHADER, VS));
+	gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FS));
+	gl.bindAttribLocation(program, 0, 'aPos'); gl.bindAttribLocation(program, 1, 'aNormal'); gl.bindAttribLocation(program, 2, 'aColor');
+	gl.linkProgram(program);
+	if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+	gl.useProgram(program);
+	for (const name of ['uViewProj', 'uLog2M', 'uMapped', 'uLight', 'uUnlit']) uniforms[name] = gl.getUniformLocation(program, name);
+	sceneBuffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, sceneBuffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+	lineBuffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, lineBuffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(lines), gl.STATIC_DRAW);
+	gizmoBuffer = gl.createBuffer();
+	gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+	gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2);
+}
+function bind(buffer) {
+	gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+	gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 36, 0);
+	gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 36, 12);
+	gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 36, 24);
+}
+
+// ───────────────────────── 状態と描画
+const DEFAULTS = { eyeYaw: 0, eyePitch: 0.02, obsYaw: 0.75, obsPitch: 0.52 };
+const state = { ...DEFAULTS, spin: false };
+const mInput = document.getElementById('m');
+const onInput = document.getElementById('on');
+const stage = document.getElementById('stage');
+const EYE_FOV = 56 * Math.PI / 180;
+
+function drawScene(viewProj, mapped, log2M) {
+	gl.uniformMatrix4fv(uniforms.uViewProj, false, viewProj);
+	gl.uniform1f(uniforms.uLog2M, log2M);
+	gl.uniform1f(uniforms.uMapped, mapped ? 1 : 0);
+	gl.uniform3fv(uniforms.uLight, norm([0.45, 0.8, 0.4]));
+	gl.uniform1f(uniforms.uUnlit, 0);
+	gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1);
+	bind(sceneBuffer); gl.drawArrays(gl.TRIANGLES, 0, data.length / 9);
+	gl.disable(gl.POLYGON_OFFSET_FILL);
+	gl.uniform1f(uniforms.uUnlit, 1);
+	bind(lineBuffer); gl.drawArrays(gl.LINES, 0, lines.length / 9);
+}
+
+function render() {
+	const dpr = Math.min(window.devicePixelRatio || 1, 2);
+	const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
+	if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+	const stacked = h > w;
+	const [vw, vh] = stacked ? [w, h / 2] : [w / 2, h];
+	const eyeRect = stacked ? [0, h / 2, vw, vh] : [0, 0, vw, vh];
+	const obsRect = stacked ? [0, 0, vw, vh] : [w / 2, 0, vw, vh];
+	const mapped = onInput.checked;
+	const log2M = Number(mInput.value) * Math.log2(10);
+	const scale = (d) => (mapped ? mapDistance(d, log2M) : d);
+
+	gl.enable(gl.SCISSOR_TEST);
+	// 主観カメラ: 目は写像の中心(原点)にある。回転だけの view 行列。
+	gl.viewport(...eyeRect); gl.scissor(...eyeRect);
+	gl.clearColor(0.62, 0.78, 0.93, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+	const forward = eyeDirection(state.eyeYaw, state.eyePitch);
+	const eyeView = lookAt([0, 0, 0], forward, [0, 1, 0]);
+	const eyeProj = perspective(EYE_FOV, vw / vh, scale(0.8) * 0.5, scale(4e5) * 1.3);
+	drawScene(mul(eyeProj, eyeView), mapped, log2M);
+
+	// 客観カメラ: 写像後(または写像なし)の世界の外から、世界の全体が入るように見る。
+	gl.viewport(...obsRect); gl.scissor(...obsRect);
+	gl.clearColor(0.055, 0.078, 0.125, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+	const R = scale(FAR);
+	const target = [0, R * 0.12, -R * 0.35];
+	const dist = R * 2.5;
+	const obsEye = [target[0] + dist * Math.cos(state.obsPitch) * Math.sin(state.obsYaw), target[1] + dist * Math.sin(state.obsPitch), target[2] + dist * Math.cos(state.obsPitch) * Math.cos(state.obsYaw)];
+	const obsViewProj = mul(perspective(38 * Math.PI / 180, vw / vh, R * 0.02, R * 12), lookAt(obsEye, target, [0, 1, 0]));
+	drawScene(obsViewProj, mapped, log2M);
+
+	// 目の位置と視野(中心を通る直線は、写像しても直線のまま)。写像後の単位でそのまま描く。
+	const g = [];
+	const red = [1.0, 0.25, 0.2];
+	const right = norm(cross(forward, [0, 1, 0])), up = cross(right, forward);
+	const ty = Math.tan(EYE_FOV / 2), tx = ty * (vw / vh);
+	const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => norm([forward[0] + right[0] * tx * sx + up[0] * ty * sy, forward[1] + right[1] * tx * sx + up[1] * ty * sy, forward[2] + right[2] * tx * sx + up[2] * ty * sy]));
+	const reach = R * 1.02;
+	const line = (a, b) => g.push(a[0], a[1], a[2], 0, 1, 0, ...red, b[0], b[1], b[2], 0, 1, 0, ...red);
+	corners.forEach((c, i) => { const p = [c[0] * reach, c[1] * reach, c[2] * reach], n = corners[(i + 1) % 4]; line([0, 0, 0], p); line(p, [n[0] * reach, n[1] * reach, n[2] * reach]); });
+	const s = R * 0.022; // 目の印(小さな十字)
+	line([-s, 0, 0], [s, 0, 0]); line([0, -s, 0], [0, s, 0]); line([0, 0, -s], [0, 0, s]);
+	gl.bindBuffer(gl.ARRAY_BUFFER, gizmoBuffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(g), gl.DYNAMIC_DRAW);
+	bind(gizmoBuffer);
+	gl.uniform1f(uniforms.uMapped, 0); gl.uniform1f(uniforms.uUnlit, 1);
+	gl.disable(gl.DEPTH_TEST); gl.drawArrays(gl.LINES, 0, g.length / 9); gl.enable(gl.DEPTH_TEST);
+	gl.disable(gl.SCISSOR_TEST);
+}
+
+function fmt(value) {
+	if (!Number.isFinite(value)) return '—';
+	const a = Math.abs(value);
+	if (a >= 1e-3 && a < 1e5) return String(Number(value.toPrecision(4)));
+	const [mantissa, exponent] = value.toExponential(2).split('e');
+	return `${mantissa}×10${String(Number(exponent)).replace(/[-0-9]/g, (c) => '⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(c)])}`;
+}
+const metres = (d) => (d >= 1000 ? `${fmt(d / 1000)} km` : `${fmt(d)} m`);
+
+function update() {
+	const t = TEXT[lang];
+	document.documentElement.lang = lang;
+	for (const el of document.querySelectorAll('[data-t]')) el.textContent = t[el.dataset.t];
+	document.getElementById('lang').textContent = t.other;
+	document.getElementById('spin').textContent = state.spin ? t.spinOn : t.spinOff;
+	document.getElementById('capEye').innerHTML = t.capEye;
+	document.getElementById('capObs').innerHTML = t.capObs;
+	const mapped = onInput.checked;
+	mInput.disabled = !mapped;
+	const log2M = Number(mInput.value) * Math.log2(10);
+	document.getElementById('mOut').textContent = mapped ? fmt(10 ** Number(mInput.value)) : t.off;
+	const rows = document.getElementById('rows');
+	rows.innerHTML = '';
+	OBJECTS.forEach((o, i) => {
+		const row = document.createElement('tr');
+		// 奥行きの縮み = 接線方向の倍率 ÷ 放射方向の倍率 = ln(1 + dM)·(1 + dM) ÷ (dM)。
+		const dM = o.d * 2 ** log2M;
+		const thin = mapped ? (Math.log1p(dM) * (1 + dM)) / dM : 1;
+		row.innerHTML = `<td><span class="swatch" style="background:rgb(${o.color.map((c) => Math.round(c * 255)).join(',')})"></span></td><td class="num">${metres(o.d)}</td><td class="num">${mapped ? fmt(mapDistance(o.d, log2M)) : '—'}</td><td class="num">${mapped ? `1 / ${fmt(thin)}` : '1 / 1'}</td>`;
+		row.firstChild.appendChild(document.createTextNode(t.objects[i]));
+		rows.appendChild(row);
+	});
+	if (gl) render();
+}
+
+// ページへ埋め込まれているときは、枠の高さを中身に合わせる。
+function fitFrame() {
+	try { if (window.frameElement) window.frameElement.style.height = `${document.documentElement.scrollHeight + 2}px`; } catch (e) { /* 埋め込み先の指定に任せる */ }
+}
+
+if (!gl) {
+	stage.innerHTML = `<p class="fallback">${TEXT[lang].noGl}</p>`;
+} else {
+	setup();
+	let drag = null;
+	canvas.addEventListener('pointerdown', (e) => {
+		const rect = canvas.getBoundingClientRect();
+		const stacked = rect.height > rect.width;
+		const inEye = stacked ? e.clientY - rect.top < rect.height / 2 : e.clientX - rect.left < rect.width / 2;
+		drag = { x: e.clientX, y: e.clientY, eye: inEye };
+		canvas.setPointerCapture(e.pointerId);
+	});
+	canvas.addEventListener('pointermove', (e) => {
+		if (!drag) return;
+		const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+		drag.x = e.clientX; drag.y = e.clientY;
+		if (drag.eye) {
+			state.eyeYaw = Math.max(-1.2, Math.min(1.2, state.eyeYaw - dx * 0.004));
+			state.eyePitch = Math.max(-0.5, Math.min(0.6, state.eyePitch + dy * 0.004));
+		} else {
+			state.obsYaw -= dx * 0.008;
+			state.obsPitch = Math.max(0.06, Math.min(1.45, state.obsPitch + dy * 0.006));
+		}
+		render();
+	});
+	const end = () => { drag = null; };
+	canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
+	let last = 0;
+	const tick = (now) => {
+		if (!state.spin) return;
+		state.obsYaw += Math.min(now - last, 50) * 0.00025; last = now;
+		render();
+		requestAnimationFrame(tick);
+	};
+	document.getElementById('spin').addEventListener('click', () => { state.spin = !state.spin; update(); if (state.spin) { last = performance.now(); requestAnimationFrame(tick); } });
+	document.getElementById('reset').addEventListener('click', () => { Object.assign(state, DEFAULTS); update(); });
+	window.addEventListener('resize', () => { render(); fitFrame(); });
+}
+mInput.addEventListener('input', update);
+onInput.addEventListener('change', update);
+document.getElementById('lang').addEventListener('click', () => { lang = lang === 'ja' ? 'en' : 'ja'; update(); fitFrame(); });
+update();
+fitFrame();
+// 検査用: いまの状態で描いた画素を読む(主観の絵が写像で変わらないことを確かめるために使う)。
+window.omniExplorer = { state, render, update, canvas, gl };
+</script>
+</body>
+</html>

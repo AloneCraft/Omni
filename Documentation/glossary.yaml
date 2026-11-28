@@ -1,0 +1,156 @@
+# 用語の正本。日本語と英語の対訳と定義を 1 か所で持つ。
+# - サポートの「用語集」のページの表は、ここから自動で作る(docs.mjs fragments)。
+# - 翻訳はこの対訳に従う。avoid に挙げた言い方が文書にあると、翻訳の検証が警告する。
+# - Editor の画面に出る言葉は、翻訳カタログ(Assets/Omni/Core/Localization~/ja.po)の表記に合わせる(ui: true)。
+#   日本語は msgstr、英語は msgid。
+# - category: omni(Omni の言葉) / unity(Unity の言葉) / rendering(描画の言葉)
+
+terms:
+  - id: logical-coordinates
+    category: omni
+    ja: "Logical 座標"
+    en: "Logical coordinates"
+    definition:
+      ja: "Omni が位置・回転・Scale の正本として持つ高精度の座標。位置は 192 bit の固定小数点(Q95.96)で持つ。"
+      en: "The high-precision coordinates Omni keeps as the source of truth for position, rotation and scale. Positions are 192-bit fixed-point numbers (Q95.96)."
+    avoid:
+      ja: ["論理座標系", "ロジカル座標"]
+      en: ["logic coordinates", "logical coords"]
+
+  - id: logical-transform
+    category: omni
+    ja: "Logical Transform"
+    en: "Logical Transform"
+    definition:
+      ja: "Logical 座標を持つコンポーネント(Omni.Logical.Transform)。Add Component では Omni/Logical Transform。"
+      en: "The component that holds Logical coordinates (Omni.Logical.Transform). In Add Component it is Omni/Logical Transform."
+
+  - id: proxy
+    category: omni
+    ja: "Proxy(表示用の写し)"
+    en: "proxy"
+    definition:
+      ja: "Unity の Transform に入る有限な精度の値。Logical 座標から作る表示用の写しで、正本ではない。"
+      en: "The finite-precision values stored in the Unity Transform. They are a display copy derived from Logical coordinates, not the source of truth."
+
+  - id: radial
+    category: omni
+    ja: "Radial"
+    en: "Radial"
+    definition:
+      ja: "Omni の対数の描画方式の、コード上の名前。目からの向きは変えず、距離だけを対数で写す。画面の表記は「対数レンダリング」。"
+      en: "The name Omni's code uses for its logarithmic rendering method. It keeps the direction from the eye and maps only the distance logarithmically. The UI calls it Logarithmic Rendering."
+
+  - id: logarithmic-rendering
+    category: omni
+    ui: true
+    ja: "対数レンダリング"
+    en: "Logarithmic Rendering"
+    definition:
+      ja: "Omni Manager で選ぶ描画方式のひとつ。Material を対数版のシェーダーへ切り替え、Radial の写像で描く。"
+      en: "One of the rendering modes chosen in the Omni Manager. Materials are switched to the logarithmic shader variants and drawn with the Radial mapping."
+    avoid:
+      ja: ["ログレンダリング", "対数描画モード"]
+      en: ["log rendering", "logarithmic render mode"]
+
+  - id: standard-rendering
+    category: omni
+    ui: true
+    ja: "標準レンダリング"
+    en: "Standard Rendering"
+    definition:
+      ja: "Omni Manager で選ぶ描画方式のひとつ。Unity 標準(URP)のシェーダーのまま描く。"
+      en: "One of the rendering modes chosen in the Omni Manager. Materials keep the standard Unity (URP) shaders."
+
+  - id: mapping
+    category: omni
+    ja: "写像"
+    en: "mapping"
+    definition:
+      ja: "論理の距離を描画の距離へ写す関数。Omni の写像は F(d) = log2(1 + d·M) の 1 つだけ。"
+      en: "The function that maps a logical distance to a render distance. Omni has exactly one mapping: F(d) = log2(1 + d·M)."
+    avoid:
+      en: ["warping function", "projection curve"]
+
+  - id: unmapped-space
+    category: omni
+    ja: "論理空間(写像前)"
+    en: "logical space (unmapped)"
+    definition:
+      ja: "写像をかける前の空間。物体の本当の位置と大きさを表す。単位は m。"
+      en: "The space before the mapping is applied. It holds the true positions and sizes of objects, in metres."
+
+  - id: mapped-space
+    category: omni
+    ja: "描画空間(写像後)"
+    en: "render space (mapped)"
+    definition:
+      ja: "写像をかけた後の空間。GPU がラスタライズに使う。遠くほど縮む。単位は Unity の距離の単位。"
+      en: "The space after the mapping is applied. The GPU rasterizes in this space; distant things are compressed. Units are Unity distance units."
+
+  - id: view-scale
+    category: omni
+    ui: true
+    ja: "View Scale (M)"
+    en: "View Scale (M)"
+    definition:
+      ja: "写像へ渡す前の距離に掛ける倍率。M = Camera の Near ÷ 論理 Near。写像の曲がり始めは論理距離で約 1/M。"
+      en: "The factor applied to a distance before the mapping. M = the Camera's near ÷ the logical near. The curve starts to bend at a logical distance of about 1/M."
+
+  - id: logical-near
+    category: omni
+    ja: "論理 Near"
+    en: "logical near"
+    definition:
+      ja: "Camera の Near の面が、論理空間で何 m を表すか(RadialCamera の nearClip)。"
+      en: "How many metres in logical space the Camera's near plane stands for (nearClip on RadialCamera)."
+
+  - id: logical-far
+    category: omni
+    ja: "論理 Far"
+    en: "logical far"
+    definition:
+      ja: "論理空間で、これより遠い対象を描かない距離(RadialCamera の farClip)。"
+      en: "The logical-space distance beyond which objects are not drawn (farClip on RadialCamera)."
+
+  - id: center-under-clip
+    category: omni
+    ui: true
+    ja: "中心の under-clip"
+    en: "Center Under-clip"
+    definition:
+      ja: "画面の中央で、クリップの位置が論理 Near よりわずかに手前へずれる量。四隅で切りすぎないよう、ハードウェアの Near を安全側へ倒すために生じる。"
+      en: "How far the clip position at the screen center moves in front of the logical near. It arises because the hardware near plane is placed on the safe side so that the corners are not over-clipped."
+
+  - id: fail-closed
+    category: omni
+    ja: "Fail Closed"
+    en: "fail closed"
+    definition:
+      ja: "正しく描けると確かめられない経路では、もっともらしい絵を出さずに止まる方針。"
+      en: "The policy of stopping, rather than producing a plausible-looking image, on any path that cannot be confirmed to render correctly."
+
+  - id: diagnostic-display
+    category: omni
+    ja: "診断表示"
+    en: "diagnostic display"
+    definition:
+      ja: "変換できない Material を、黄色と黒の斜線に赤い X で描く表示。どこで使われているかを見つけるためのもの。"
+      en: "The yellow-and-black stripes with a red X drawn for materials that cannot be converted. It shows where such materials are used."
+
+  - id: scene-brg
+    category: omni
+    ja: "Scene BRG"
+    en: "Scene BRG"
+    definition:
+      ja: "Scene の Renderer を、Unity の BatchRendererGroup でまとめて描く Omni の経路。"
+      en: "Omni's path that draws the renderers of a scene in batches through Unity's BatchRendererGroup."
+
+  - id: omni-manager
+    category: omni
+    ui: true
+    ja: "Omni Manager"
+    en: "Omni Manager"
+    definition:
+      ja: "描画方式の切替、Material とシェーダーの状態、Scene BRG、ベイクを扱う Editor のウィンドウ。"
+      en: "The editor window for switching the rendering mode and for managing materials, shaders, Scene BRG and baking."

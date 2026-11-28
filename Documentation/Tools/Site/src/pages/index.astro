@@ -1,0 +1,21 @@
+---
+// 入口(/)。ブラウザーの言語で日本語か英語へ振り分ける。スクリプトが動かない場合は英語へ進む。
+const base = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<title>Omni Documentation</title>
+		<meta name="robots" content="noindex" />
+		<script is:inline define:vars={{ base }}>
+			const japanese = (navigator.languages ?? [navigator.language]).some((l) => (l ?? '').toLowerCase().startsWith('ja'));
+			location.replace(base + (japanese ? 'ja/' : 'en/'));
+		</script>
+		<noscript><meta http-equiv="refresh" content={`0; url=${base}en/`} /></noscript>
+	</head>
+	<body>
+		<p><a href={`${base}ja/`}>日本語</a> · <a href={`${base}en/`}>English</a></p>
+	</body>
+</html>

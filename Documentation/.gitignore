@@ -1,0 +1,12 @@
+# 道具の依存と、作り直せる出力は Git に入れない。
+Tools/node_modules/
+Tools/Site/node_modules/
+Tools/.cache/
+Tools/ApiGenerator/Extract/bin/
+Tools/ApiGenerator/Extract/obj/
+Tools/Site/.astro/
+Tools/Site/dist/
+# サイト用に写した本文と素材(docs.mjs stage が毎回作り直す)。
+Tools/Site/src/content/docs/
+Tools/Site/src/generated/
+Tools/Site/public/shared/

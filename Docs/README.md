@@ -45,6 +45,9 @@ VG の移行(Cell 単位から Nanite 方式へ)の間、次の言葉を使い�
 | 開発環境での DOTS の対数への切替（設計・未実装） | [Plans/0.2.0/DotsRadialDevelopmentSwitch.md](Plans/0.2.0/DotsRadialDevelopmentSwitch.md) |
 | VG の地形をクラスタ単位へ移行する設計（承認済み。E2 実装、geomorph 検証中） | [Plans/0.1.0/VirtualGeometryNaniteMigration.md](Plans/0.1.0/VirtualGeometryNaniteMigration.md) |
 | 現在の未解決事項 | [CurrentWork.md](CurrentWork.md) |
+| 利用者向けドキュメント(製品紹介から技術仕様、API リファレンスまで)の書き方と道具 | [Documentation/README.md](../Documentation/README.md) |
+| 利用者向けドキュメントの設計、作成の計画、検証の記録 | [Plans/0.1.0/UserDocumentation.md](Plans/0.1.0/UserDocumentation.md) |
+| 文書を書いていて見つけた製品の問題と修正案 | [Plans/0.1.0/UserDocumentationFindings.md](Plans/0.1.0/UserDocumentationFindings.md) |
 | Git の作業とコミットの判断（副作用と意図した変更の切り分け） | [GitWorkflow.md](GitWorkflow.md) |
 | Logical Near と精度 | [LogicalNearClip仕様.md](LogicalNearClip仕様.md) |
 | Scene View の操作 | [SceneViewNavigation.md](SceneViewNavigation.md) |

@@ -1,0 +1,241 @@
+<!doctype html>
+<!--
+  放射対数写像を操作して確かめる図。単体で開いても、ドキュメントのページへ埋め込んでも動く(外部のファイルを読まない)。
+  式は Assets/Omni/Core/Runtime/Sharders/RadialWarp.hlsl と同じ形(log2 の領域で計算する)。
+  ここでの計算は倍精度(JavaScript の Number)。GPU と C# の実装は同じ式を単精度で計算するので、下位の桁は一致しないことがある。
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radial mapping explorer</title>
+<style>
+	:root { color-scheme: light; --ink: #10151b; --muted: #55606d; --line: #d5dbe3; --accent: #1b6c99; --warm: #c2410c; --bg: #ffffff; --panel: #f4f6f9; }
+	* { box-sizing: border-box; }
+	body { margin: 0; padding: 14px 16px 18px; font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif; color: var(--ink); background: var(--bg); }
+	h1 { font-size: 16px; margin: 0 0 2px; }
+	.sub { color: var(--muted); margin: 0 0 12px; font-size: 13px; }
+	.top { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+	button.lang { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 3px 10px; cursor: pointer; font: inherit; color: var(--muted); white-space: nowrap; }
+	.controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 20px; background: var(--panel); border-radius: 8px; padding: 12px 14px; }
+	.controls label { display: block; font-weight: 600; }
+	.controls output { float: right; font-weight: 400; font-variant-numeric: tabular-nums; }
+	.controls small { display: block; color: var(--muted); font-weight: 400; }
+	input[type=range] { width: 100%; margin: 6px 0 2px; accent-color: var(--accent); }
+	.grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; margin-top: 14px; }
+	svg { width: 100%; height: auto; display: block; }
+	table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+	th, td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+	td.num, th.num { text-align: right; white-space: nowrap; }
+	th { font-weight: 600; color: var(--muted); font-size: 12px; }
+	.readout td:first-child { color: var(--muted); }
+	.readout td.num { font-weight: 600; }
+	.bar { height: 6px; background: var(--accent); border-radius: 3px; min-width: 1px; }
+	h2 { font-size: 13px; margin: 14px 0 4px; color: var(--muted); font-weight: 600; }
+	.note { color: var(--muted); font-size: 12px; margin-top: 10px; }
+	@media (max-width: 720px) { .controls, .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="top">
+	<div>
+		<h1 data-t="title"></h1>
+		<p class="sub" data-t="sub"></p>
+	</div>
+	<button class="lang" id="lang" type="button"></button>
+</div>
+
+<div class="controls">
+	<div>
+		<label for="m"><span data-t="viewScale"></span> <output id="mOut"></output></label>
+		<input id="m" type="range" min="-6" max="12" step="0.1" value="0">
+		<small data-t="viewScaleHelp"></small>
+	</div>
+	<div>
+		<label for="d"><span data-t="distance"></span> <output id="dOut"></output></label>
+		<input id="d" type="range" min="-12" max="28.6" step="0.05" value="3">
+		<small data-t="distanceHelp"></small>
+	</div>
+</div>
+
+<div class="grid">
+	<div>
+		<svg id="chart" viewBox="0 0 560 330" role="img" aria-label="F(d)"></svg>
+	</div>
+	<div>
+		<table class="readout">
+			<tbody>
+				<tr><td data-t="rMapped"></td><td class="num" id="rF"></td></tr>
+				<tr><td data-t="rTangential"></td><td class="num" id="rT"></td></tr>
+				<tr><td data-t="rRadial"></td><td class="num" id="rR"></td></tr>
+				<tr><td data-t="rRatio"></td><td class="num" id="rA"></td></tr>
+				<tr><td data-t="rKnee"></td><td class="num" id="rK"></td></tr>
+				<tr><td data-t="rInverse"></td><td class="num" id="rI"></td></tr>
+			</tbody>
+		</table>
+	</div>
+</div>
+
+<h2 data-t="landmarks"></h2>
+<table id="marks">
+	<thead><tr><th data-t="hObject"></th><th class="num" data-t="hLogical"></th><th class="num" data-t="hMapped"></th><th style="width:40%"></th></tr></thead>
+	<tbody></tbody>
+</table>
+<p class="note" data-t="note"></p>
+
+<script>
+'use strict';
+const TEXT = {
+	ja: {
+		title: '放射対数写像を確かめる',
+		sub: 'F(d) = log₂(1 + d·M)。目からの距離 d だけを写し、向きは変えません。',
+		viewScale: 'View Scale M',
+		viewScaleHelp: 'M = Camera の Near ÷ 論理 Near。大きくするほど、近くを大きく描きます。',
+		distance: '論理の距離 d',
+		distanceHelp: '目(写像の中心)から物体までの、本当の距離。',
+		rMapped: '描画の距離 F(d)',
+		rTangential: '接線方向の倍率 F(d)/d',
+		rRadial: '放射方向の倍率 F′(d)',
+		rRatio: '倍率の比 (F/d) ÷ F′',
+		rKnee: '曲がり始め 1/M',
+		rInverse: '逆写像で戻した d',
+		landmarks: '目安になる距離が、描画の距離でどこへ写るか(いまの M)',
+		hObject: '目安', hLogical: '論理の距離', hMapped: '描画の距離 F',
+		note: 'この図の計算は倍精度です。Omni の実装(GPU と C#)は同じ式を単精度で計算します。式の根拠は技術仕様の「放射対数写像の定義」にあります。',
+		other: 'English',
+		marks: ['1 mm', '1 m', '1 km', '地球の半径', '地球から月まで', '1 天文単位(地球から太陽まで)', '1 光年', '銀河の大きさ(10²¹ m)', '観測可能な宇宙の半径', 'Logical 座標の上限(2⁹⁵ m)'],
+		unit: ' m',
+	},
+	en: {
+		title: 'Radial mapping explorer',
+		sub: 'F(d) = log₂(1 + d·M). Only the distance d from the eye is mapped; the direction is kept.',
+		viewScale: 'View Scale M',
+		viewScaleHelp: 'M = the Camera\'s near ÷ the logical near. A larger M draws nearby things larger.',
+		distance: 'Logical distance d',
+		distanceHelp: 'The true distance from the eye (the center of the mapping) to the object.',
+		rMapped: 'Render distance F(d)',
+		rTangential: 'Tangential scale F(d)/d',
+		rRadial: 'Radial scale F′(d)',
+		rRatio: 'Scale ratio (F/d) ÷ F′',
+		rKnee: 'Where the curve bends, 1/M',
+		rInverse: 'd recovered by the inverse',
+		landmarks: 'Where familiar distances land in render distance (for the current M)',
+		hObject: 'Landmark', hLogical: 'Logical distance', hMapped: 'Render distance F',
+		note: 'This tool computes in double precision. Omni\'s implementation (GPU and C#) evaluates the same formula in single precision. See "The radial logarithmic mapping" in the Technical Reference for the sources.',
+		other: '日本語',
+		marks: ['1 mm', '1 m', '1 km', 'Radius of the Earth', 'Earth to the Moon', '1 astronomical unit (Earth to the Sun)', '1 light year', 'Size of a galaxy (10²¹ m)', 'Radius of the observable universe', 'Upper limit of Logical coordinates (2⁹⁵ m)'],
+		unit: ' m',
+	},
+};
+const LANDMARKS = [1e-3, 1, 1e3, 6.371e6, 3.844e8, 1.495978707e11, 9.4607304725808e15, 1e21, 4.4e26, 2 ** 95];
+
+// 言語: 埋め込み先のページの言語を優先し、無ければブラウザーの言語。
+let lang = 'en';
+try { if (window.parent !== window) lang = window.parent.document.documentElement.lang || lang; } catch (e) { /* 別の出どころのページへ埋め込まれた場合 */ }
+if (lang === 'en' && window.parent === window && (navigator.language || '').toLowerCase().startsWith('ja')) lang = 'ja';
+lang = lang.toLowerCase().startsWith('ja') ? 'ja' : 'en';
+
+// F = log2(1 + 2^x)、x = log2(d·M)。RadialWarp.hlsl の RadialLog2OnePlusPowerOfTwo と同じ形。
+const mapLog2 = (x) => Math.max(x, 0) + Math.log1p(2 ** -Math.abs(x)) / Math.LN2;
+// 逆: log2(d·M) = log2(2^F − 1)。RadialUnmapLog2Distance と同じく、F が大きいときは F をそのまま使う。
+const unmapLog2 = (F) => (F > 50 ? F : Math.log2(Math.expm1(F * Math.LN2)));
+
+function fmt(value) {
+	if (!Number.isFinite(value)) return '—';
+	if (value === 0) return '0';
+	const a = Math.abs(value);
+	if (a >= 1e-3 && a < 1e5) return String(Number(value.toPrecision(5)));
+	const [mantissa, exponent] = value.toExponential(3).split('e');
+	return `${mantissa}×10${String(Number(exponent)).replace(/[-0-9]/g, (c) => '⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(c)])}`;
+}
+const pow10 = (log10) => fmt(10 ** log10);
+
+const mInput = document.getElementById('m');
+const dInput = document.getElementById('d');
+const chart = document.getElementById('chart');
+
+function render() {
+	const t = TEXT[lang];
+	document.documentElement.lang = lang;
+	for (const el of document.querySelectorAll('[data-t]')) el.textContent = t[el.dataset.t];
+	document.getElementById('lang').textContent = t.other;
+
+	const log2M = Number(mInput.value) * Math.log2(10);
+	const log2d = Number(dInput.value) * Math.log2(10);
+	const x = log2d + log2M;
+	const F = mapLog2(x);
+	const tangential = 2 ** (Math.log2(F) - log2d);
+	const radial = 2 ** (log2M - Math.log2(Math.LN2) - mapLog2(x));
+	const recovered = 2 ** (unmapLog2(F) - log2M);
+
+	document.getElementById('mOut').textContent = pow10(Number(mInput.value));
+	document.getElementById('dOut').textContent = pow10(Number(dInput.value)) + t.unit;
+	document.getElementById('rF').textContent = fmt(F);
+	document.getElementById('rT').textContent = fmt(tangential);
+	document.getElementById('rR').textContent = fmt(radial);
+	document.getElementById('rA').textContent = fmt(tangential / radial);
+	document.getElementById('rK').textContent = pow10(-Number(mInput.value)) + t.unit;
+	document.getElementById('rI').textContent = fmt(recovered) + t.unit;
+
+	// 図: 横は log10(d)、縦は F。
+	const W = 560, H = 330, L = 46, R = 12, T = 12, B = 38;
+	const xMin = -12, xMax = 29;
+	const yMax = Math.max(10, Math.ceil(mapLog2(xMax * Math.log2(10) + log2M) / 10) * 10);
+	const px = (lx) => L + ((lx - xMin) / (xMax - xMin)) * (W - L - R);
+	const py = (f) => H - B - (f / yMax) * (H - T - B);
+	const parts = [];
+	for (let lx = xMin; lx <= xMax; lx += 1) {
+		const major = lx % 6 === 0;
+		parts.push(`<line x1="${px(lx)}" y1="${py(0)}" x2="${px(lx)}" y2="${py(yMax)}" stroke="${major ? '#d5dbe3' : '#eef1f5'}"/>`);
+		if (major) parts.push(`<text x="${px(lx)}" y="${py(0) + 16}" text-anchor="middle" font-size="11" fill="#55606d">10^${lx}</text>`);
+	}
+	for (let f = 0; f <= yMax; f += yMax / 5) {
+		parts.push(`<line x1="${px(xMin)}" y1="${py(f)}" x2="${px(xMax)}" y2="${py(f)}" stroke="#d5dbe3"/>`);
+		parts.push(`<text x="${px(xMin) - 6}" y="${py(f) + 4}" text-anchor="end" font-size="11" fill="#55606d">${Math.round(f)}</text>`);
+	}
+	const points = [];
+	for (let lx = xMin; lx <= xMax + 1e-9; lx += 0.1) points.push(`${px(lx).toFixed(1)},${py(mapLog2(lx * Math.log2(10) + log2M)).toFixed(1)}`);
+	const knee = -Number(mInput.value);
+	if (knee >= xMin && knee <= xMax) {
+		parts.push(`<line x1="${px(knee)}" y1="${py(0)}" x2="${px(knee)}" y2="${py(yMax)}" stroke="#c2410c" stroke-dasharray="5 4"/>`);
+		parts.push(`<text x="${px(knee) + 5}" y="${py(yMax) + 13}" font-size="11" fill="#c2410c">d = 1/M</text>`);
+	}
+	parts.push(`<polyline points="${points.join(' ')}" fill="none" stroke="#1b6c99" stroke-width="2.5"/>`);
+	const cx = px(Number(dInput.value)), cy = py(F);
+	parts.push(`<line x1="${cx}" y1="${py(0)}" x2="${cx}" y2="${cy}" stroke="#1b6c99" stroke-opacity="0.35"/>`);
+	parts.push(`<line x1="${px(xMin)}" y1="${cy}" x2="${cx}" y2="${cy}" stroke="#1b6c99" stroke-opacity="0.35"/>`);
+	parts.push(`<circle cx="${cx}" cy="${cy}" r="5" fill="#1b6c99" stroke="#fff" stroke-width="1.5"/>`);
+	parts.push(`<text x="${(px(xMin) + px(xMax)) / 2}" y="${H - 6}" text-anchor="middle" font-size="12" fill="#10151b">d [m]</text>`);
+	parts.push(`<text x="12" y="${(py(0) + py(yMax)) / 2}" text-anchor="middle" font-size="12" fill="#10151b" transform="rotate(-90 12 ${(py(0) + py(yMax)) / 2})">F(d)</text>`);
+	parts.push(`<rect x="${px(xMin)}" y="${py(yMax)}" width="${px(xMax) - px(xMin)}" height="${py(0) - py(yMax)}" fill="none" stroke="#55606d"/>`);
+	chart.innerHTML = parts.join('');
+
+	// 目安の距離
+	const maxF = mapLog2(Math.log2(LANDMARKS.at(-1)) + log2M);
+	const body = document.querySelector('#marks tbody');
+	body.innerHTML = '';
+	LANDMARKS.forEach((value, i) => {
+		const f = mapLog2(Math.log2(value) + log2M);
+		const row = document.createElement('tr');
+		row.innerHTML = `<td></td><td class="num">${fmt(value)}${t.unit}</td><td class="num">${fmt(f)}</td><td><div class="bar" style="width:${Math.max(0.2, (f / maxF) * 100).toFixed(2)}%"></div></td>`;
+		row.firstChild.textContent = t.marks[i];
+		body.appendChild(row);
+	});
+}
+
+// ページへ埋め込まれているときは、枠の高さを中身に合わせる(埋め込み先の CSS が高さの指定を上書きするため)。
+function fitFrame() {
+	try {
+		if (window.frameElement) window.frameElement.style.height = `${document.documentElement.scrollHeight + 2}px`;
+	} catch (e) { /* 別の出どころのページへ埋め込まれた場合は、埋め込み先の指定に任せる */ }
+}
+
+mInput.addEventListener('input', render);
+dInput.addEventListener('input', render);
+document.getElementById('lang').addEventListener('click', () => { lang = lang === 'ja' ? 'en' : 'ja'; render(); fitFrame(); });
+window.addEventListener('resize', fitFrame);
+render();
+fitFrame();
+</script>
+</body>
+</html>

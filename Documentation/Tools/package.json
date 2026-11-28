@@ -1,0 +1,28 @@
+{
+  "name": "omni-documentation-tools",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Omni の利用者向けドキュメントの骨格作成・API リファレンス生成・検証・サイト組み立て。入口は docs.mjs。",
+  "scripts": {
+    "docs": "node docs.mjs",
+    "scaffold": "node docs.mjs scaffold",
+    "api": "node docs.mjs api",
+    "validate": "node docs.mjs validate",
+    "translation": "node docs.mjs translation",
+    "stage": "node docs.mjs stage",
+    "build": "node docs.mjs build",
+    "serve": "node docs.mjs serve",
+    "check": "node docs.mjs check"
+  },
+  "dependencies": {
+    "@astrojs/markdown-remark": "^7.3.2",
+    "@astrojs/starlight": "^0.42.5",
+    "astro": "^7.3.6",
+    "katex": "^0.16.22",
+    "rehype-katex": "^7.0.1",
+    "remark-math": "^6.0.0",
+    "sharp": "^0.35.5",
+    "yaml": "^2.9.1"
+  }
+}

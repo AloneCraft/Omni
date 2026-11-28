@@ -1,0 +1,8 @@
+# 文書の画像は Git LFS に預けず、通常のファイルで持つ。
+# リポジトリの既定では *.png などが LFS に入るが、文書の検査(.github/workflows/docs.yml)と
+# サイトの組み立ては LFS のファイルを取らないので、LFS に入れると画像が表示されない。
+Shared/**/*.png -filter -diff -merge
+Shared/**/*.jpg -filter -diff -merge
+Shared/**/*.jpeg -filter -diff -merge
+Shared/**/*.webp -filter -diff -merge
+Shared/**/*.gif -filter -diff -merge

@@ -1,0 +1,275 @@
+# Omni の正式な公開 API の定義(API リファレンスに載せる範囲の唯一の正本)。
+#
+# C# で public であることと、正式な公開 API であることは別。ここに無い public な型とメンバー
+# (RadialGlobalRenderSystem の大半など、内部の都合で public になっているもの)は載せない。
+# 載せる根拠は次のどれか:
+#   1. 利用者向けの文書(Assets/Omni/Core/Documentation)に API として書かれている
+#   2. Add Component か Create メニューに出る(利用者が直接さわる部品)
+#   3. 上の API の引数・戻り値として必要
+# 型やメンバーが消えたり名前が変わったりすると、生成は失敗する(古いページを黙って残さない)。
+#
+#   type:      完全名
+#   slug:      ページのファイル名(省略すると型名の kebab-case)
+#   title:     ページの題(省略すると型名)
+#   only:      載せるメンバーの ID を限定する(型の一部だけが公開 API のとき)
+#   exclude:   載せないメンバーの ID
+#   stability: stable(既定) / experimental(変わり得る)
+#   review:    true = 公開範囲の確認が済んでいない(Docs/Plans/0.1.0/UserDocumentation.md の「確認が要ること」)
+#
+# 説明文は Documentation/<言語>/APIReference/_notes/<完全名>.md に書く(ここには書かない)。
+
+version: 1
+
+csharp:
+  - area: Runtime
+    dir: CSharp/Runtime
+    categories:
+      - id: components
+        title: { ja: "コンポーネント", en: "Components" }
+        types:
+          - type: Omni.RadialCamera
+          - type: Omni.RadialSettings
+          - type: Omni.RadialCameraToggle
+          - type: Omni.RadialSwitchExcludedCamera
+            review: true
+          - { type: Omni.Logical.Transform, slug: logical-transform, title: "Logical Transform" }
+          - type: Omni.Logical.TransformHierarchy
+          - type: Omni.Logical.DetachResult
+          - type: Omni.Logical.DetachStatus
+          - type: Omni.Logical.NavigationBounds
+            review: true
+          - type: Omni.RadialIdentityWarp
+          - type: Omni.Logical.RadialRigidAnchor
+          - type: Omni.BatchRendering.RadialSceneBatchRendererExclusion
+          - type: Omni.OmniNearPatch
+            review: true
+
+      - id: lighting
+        title: { ja: "照明", en: "Lighting" }
+        types:
+          - type: Omni.Lighting.OmniLightProbeSpace
+          - type: Omni.Lighting.OmniLightProbeSpaceRequirement
+          - type: Omni.Lighting.OmniAdaptiveProbeVolumeSpace
+          - type: Omni.Lighting.OmniAdaptiveProbeVolumeSpaceRequirement
+          - type: Omni.Lighting.OmniLightingSpace
+          - type: Omni.OmniVirtualShadowDynamicCaster
+            review: true
+          - type: Omni.OmniVirtualShadowsSceneSwitch
+            review: true
+
+      - id: observer
+        title: { ja: "観察カメラ", en: "Observer camera" }
+        types:
+          - type: Omni.Observer.RadialObserverRig
+          - type: Omni.Observer.RadialObserverSlot
+          - type: Omni.Observer.RadialObserverOrbit
+          - type: Omni.Observer.RadialObserverChannelGuard
+          - type: Omni.Observer.ObserverSlotKind
+          - type: Omni.Observer.ObserverLayoutPreset
+          - type: Omni.Observer.ObserverCorner
+
+      - id: logical
+        title: { ja: "Logical の型", en: "Logical types" }
+        types:
+          - type: Omni.Logical.Scalar
+          - type: Omni.Logical.ScalarField
+          - type: Omni.Logical.RotationScalar
+          - type: Omni.Logical.Vector3
+          - type: Omni.Logical.Position3
+          - type: Omni.Logical.Quaternion
+          - type: Omni.Logical.Matrix3x3
+          - type: Omni.Logical.Math
+          - type: Omni.Logical.Precision
+
+      - id: units
+        title: { ja: "単位の型", en: "Unit types" }
+        types:
+          - type: Omni.Units.Angle
+          - type: Omni.Units.AngularVelocity
+          - type: Omni.Units.Duration
+          - type: Omni.Units.TimeScale
+          - type: Omni.Units.UnitInterval
+          - type: Omni.Units.Mass
+          - type: Omni.Units.Energy
+          - type: Omni.Units.GravitationalParameter
+
+      - id: rendering
+        title: { ja: "描画の接続", en: "Rendering integration" }
+        types:
+          # Assets/Omni/Core/Documentation/ShaderApi.md の「外部描画経路」が公開と書いている入口だけを載せる。
+          - type: Omni.ExternalDrawPaths
+            only: [Register, SuppressesComparisonTargets]
+          - type: Omni.ExternalDrawRequirements
+          - type: Omni.RadialViewRegistry
+            only: ["TryGetCurrent(EntityId, out Omni.Rendering.Radial.ViewSnapshot)"]
+          - type: Omni.Rendering.Radial.ViewSnapshot
+            review: true
+          - type: Omni.Rendering.Radial.GpuFrame
+            review: true
+          - type: Omni.Rendering.Radial.DrawTransform
+            only: [TryCreate]
+          - type: Omni.Logical.RenderPose
+            only: [TryCreate]
+          - type: Omni.RadialGlobalRenderSystem
+            only: [WriteRadialTransformParameters, WriteGpuFrameParameters]
+          - type: Omni.Rendering.OmniMotionBlur
+            review: true
+          - type: Omni.Rendering.OmniMotionBlurFeature
+            review: true
+
+      - id: sequencer
+        title: { ja: "Sequencer", en: "Sequencer" }
+        types:
+          - type: Omni.Logical.PoseBake
+          - type: Omni.Logical.PoseBakeChannel
+          - type: Omni.Logical.PoseBakeChannelKind
+          - type: Omni.Logical.PoseBakeSampler
+          - type: Omni.Logical.PoseBakeRejection
+          - type: Omni.Logical.BakePlaybackController
+          - type: Omni.Logical.PoseBakeTrack
+          - type: Omni.Logical.PoseBakeClip
+          - type: Omni.Logical.LightBakeTrack
+
+      - id: celestial
+        title: { ja: "天体カタログ", en: "Celestial catalog" }
+        types:
+          - type: Omni.Celestial.CelestialCatalogAsset
+          - type: Omni.Celestial.CelestialBodyAuthoring
+          - type: Omni.Celestial.CelestialCatalogRuntime
+          - type: Omni.Celestial.CelestialCatalogSnapshot
+          - type: Omni.Celestial.CelestialBodySnapshot
+
+  - area: Editor
+    dir: CSharp/Editor
+    categories:
+      - id: build
+        title: { ja: "ビルド", en: "Build" }
+        types:
+          # Assets/Omni/Core/Documentation/README.md の「生成物」が、ビルドスクリプトから呼ぶ入口として書いている。
+          - type: Omni.Editor.Build.OmniRadialBuildPreparation
+            only: [Prepare]
+
+      - id: settings
+        title: { ja: "設定", en: "Settings" }
+        types:
+          - type: Omni.Editor.Manager.OmniRenderingModeSettings
+          # SetMode の引数と Mode の型として必要。
+          - type: Omni.Editor.Manager.OmniRenderingModeSettings.RenderingMode
+            slug: omni-rendering-mode-settings-rendering-mode
+            title: "OmniRenderingModeSettings.RenderingMode"
+
+      - id: lighting
+        title: { ja: "照明の準備", en: "Lighting setup" }
+        types:
+          # 照明の空間の部品の説明(_notes)が、Editor のスクリプトから呼ぶ入口として案内している。
+          - type: Omni.Editor.BatchRendering.OmniLightProbeSpaceAuthoring
+            only: [TryEnsureContract]
+            review: true
+          - type: Omni.Editor.BatchRendering.OmniAdaptiveProbeVolumeSpaceAuthoring
+            only: [TryEnsureContract]
+            review: true
+
+      - id: conversion
+        title: { ja: "シェーダーの変換", en: "Shader conversion" }
+        types:
+          # Create メニューに出る登録用の資産(Assets/Omni/Core/Documentation/CustomShaderGuide.md)。
+          - type: Omni.Converter.OmniRadialShaderSubstitutes
+            review: true
+          - type: Omni.Converter.OmniCustomShaderConversionConfirmations
+            review: true
+          - type: Omni.Converter.OmniRadialGraphWarningAcknowledgements
+            review: true
+
+      - id: issue-reporting
+        title: { ja: "不具合の報告", en: "Issue reporting" }
+        types:
+          # Assets/Omni/Core/Documentation/IssueReporting.md の「Editor API と AI」が書いている入口。
+          - type: Omni.Editor.Manager.Issues.OmniIssueReport
+            review: true
+
+# 型以外の自動生成ページ。out は APIReference/ からの相対パス(拡張子なし)。
+pages:
+  - out: HLSL/includes
+    kind: hlsl-includes
+    title: { ja: "include ファイル", en: "Include files" }
+    includes:
+      - RadialWarpNode.hlsl
+      - RadialVertexInject.hlsl
+      - RadialInject.hlsl
+      - RadialVertexHooks.hlsl
+      - RadialObjectMotionVectors.hlsl
+      - RadialWarp.hlsl
+
+  - out: HLSL/radial-warp
+    kind: hlsl-functions
+    title: { ja: "写像の関数(RadialWarp.hlsl)", en: "Mapping functions (RadialWarp.hlsl)" }
+    file: Assets/Omni/Core/Runtime/Sharders/RadialWarp.hlsl
+    review: true
+    functions:
+      - RadialMapLog2ScaledDistance
+      - RadialUnmapLog2Distance
+      - RadialUnmapDistance
+      - RadialMapRelativeExponent
+      - RadialUnmapRelativeExponent
+      - RadialUnmapRelative
+      - RadialSampleRelativeExponent
+      - RadialAddExponentVectors
+      - RadialApplyJacobianForward
+      - RadialApplyJacobianInverseTranspose
+
+  - out: ShaderGraph/custom-functions
+    kind: hlsl-functions
+    title: { ja: "Custom Function", en: "Custom Function" }
+    file: Assets/Omni/Core/Runtime/Sharders/RadialWarpNode.hlsl
+    variants: ["_float", "_half"]
+    functions:
+      - RadialKeepObjectPosition
+      - RadialGetLogicalViewDirection
+      - RadialPreserveEmission
+      - RadialPreserveDecalAlpha
+      - RadialPreserveFullscreenColor
+      - RadialFullscreenDepth
+
+  - out: ShaderProperties/globals
+    kind: shader-identifiers
+    title: { ja: "グローバルのプロパティ", en: "Global properties" }
+    identifiers:
+      - _OmniRadialCamera_State
+      - _OmniRadialCamera_Curve
+      - _OmniRadialCamera_EyeRelative
+      - _OmniRadialCamera_OriginRelative
+      - _OmniRadialCamera_ViewRow0
+      - _OmniRadialCamera_ViewRow1
+      - _OmniRadialCamera_ViewRow2
+      - _OmniRadialCamera_PreviousState
+      - _OmniRadialCamera_PreviousCurve
+      - _OmniRadialCamera_PreviousEyeRelative
+      - _OmniRadialCamera_PreviousViewRow0
+      - _OmniRadialCamera_PreviousViewRow1
+      - _OmniRadialCamera_PreviousViewRow2
+      - _RadialGlobal_UseRadialTransform
+
+  - out: ShaderProperties/radial-global-lit
+    kind: shader-properties
+    title: { ja: "Omni/RadialGlobalLit のプロパティ", en: "Properties of Omni/RadialGlobalLit" }
+    shader: Omni/RadialGlobalLit
+    review: true
+
+  - out: ShaderKeywords/defines
+    kind: shader-identifiers
+    title: { ja: "公開の define", en: "Public defines" }
+    identifiers:
+      - OMNI_RADIAL_MODE_SMOOTHLOG
+      - OMNI_RADIAL_MODE_IDENTITY
+      - OMNI_RADIAL_HOOKS_DISABLED
+      - OMNI_RADIAL_EXPECT_ACTIVE
+
+  - out: ShaderKeywords/radial-global-lit
+    kind: shader-keywords
+    title: { ja: "Omni/RadialGlobalLit のキーワード", en: "Keywords of Omni/RadialGlobalLit" }
+    shader: Omni/RadialGlobalLit
+    review: true
+
+# イベントのほかに、コールバックを受け取る公開メンバー(イベントとコールバックの一覧に載せる)。
+callbacks:
+  - Omni.ExternalDrawPaths.Register
