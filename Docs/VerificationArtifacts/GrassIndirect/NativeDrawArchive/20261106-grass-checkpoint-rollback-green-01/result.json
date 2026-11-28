@@ -1,0 +1,10 @@
+{
+  "exitCode": 0,
+  "stdout": "Passed: batch order, failure cleanup, busy rejection, compile gate and metadata continuation\n",
+  "stderr": "",
+  "sourceSha256": {
+    "G:\\Unity\\6.6\\Omni\\Assets\\Omni\\Core\\Editor\\Manager\\NativeDraw\\Grass\\GrassUnityImportLifecycle.cs": "0e599b4e2c9b8ce3d89ed8f8c79c439e70bc0bb82f79db3989db57a69b279ccf",
+    "G:\\Unity\\6.6\\Omni\\Tools\\NativeDrawAdapters\\Grass\\Tests\\GrassUnityImportLifecycleControls.cs": "f685251e83593bbecccda7929f3ed55b9a34fe651a8224a2dab99f3898576567"
+  },
+  "scope": "Scene and registration doubles; actual Unity Scene and GPU NotRun"
+}

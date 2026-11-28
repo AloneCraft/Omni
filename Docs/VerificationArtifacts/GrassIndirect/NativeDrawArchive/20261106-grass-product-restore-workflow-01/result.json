@@ -1,0 +1,10 @@
+{
+  "exitCode": 0,
+  "stdout": "Passed: single-root preflight, native references, environment guard, resume ordering and ownership\n",
+  "stderr": "",
+  "sourceSha256": {
+    "G:\\Unity\\6.6\\Omni\\Assets\\Omni\\Core\\Editor\\Manager\\NativeDraw\\Grass\\GrassUnitySceneWorkflow.cs": "d67638718939496d231b4fa24fb114d617ae7687845dcf309ec94be213d7d619",
+    "G:\\Unity\\6.6\\Omni\\Tools\\NativeDrawAdapters\\Grass\\Tests\\GrassUnitySceneWorkflowControls.cs": "728f086a93234778798dafe91a010d5c366e895f6c502ce4bb95c9ad2f6a651e"
+  },
+  "scope": "Scene and registration doubles; actual Unity Scene and GPU NotRun"
+}

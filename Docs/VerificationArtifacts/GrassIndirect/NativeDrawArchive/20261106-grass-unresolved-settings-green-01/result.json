@@ -1,0 +1,10 @@
+{
+  "exitCode": 0,
+  "stdout": "Passed: deduplication, paths, preflight failure, partial rollback, empty/repeated dispose\n",
+  "stderr": "",
+  "sourceSha256": {
+    "G:\\Unity\\6.6\\Omni\\Assets\\Omni\\Core\\Editor\\Manager\\NativeDraw\\Grass\\GrassSceneProviderBatch.cs": "831cd5f585128c16f43da9398b5b37f53dc5e82cc7572906a3e8fe4efecac95c",
+    "G:\\Unity\\6.6\\Omni\\Tools\\NativeDrawAdapters\\Grass\\Tests\\GrassSceneProviderBatchControls.cs": "157bd15e530c35ea6c3f122a4d583f289530285b678c1c9b488b8ced4e7ffd0e"
+  },
+  "scope": "Scene and registration doubles; actual Unity Scene and GPU NotRun"
+}

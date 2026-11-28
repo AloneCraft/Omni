@@ -1,0 +1,10 @@
+{
+  "exitCode": 3762504530,
+  "stdout": "",
+  "stderr": "Unhandled exception. System.Exception: Checkpoint failure did not restore assets and refresh\n   at Program.Require(Boolean value, String message)\n   at Program.Main()\n",
+  "sourceSha256": {
+    "G:\\Unity\\6.6\\Omni\\Assets\\Omni\\Core\\Editor\\Manager\\NativeDraw\\Grass\\GrassUnityImportLifecycle.cs": "da55e7009b022f355a07333a70748da51e346d13cb894409e9afe1da7de6126c",
+    "G:\\Unity\\6.6\\Omni\\Tools\\NativeDrawAdapters\\Grass\\Tests\\GrassUnityImportLifecycleControls.cs": "4d3f0da374b90c8220d9ceee74ba88ef0c4a4ed8ad08124620ceb81c89bda2d8"
+  },
+  "scope": "Scene and registration doubles; actual Unity Scene and GPU NotRun"
+}

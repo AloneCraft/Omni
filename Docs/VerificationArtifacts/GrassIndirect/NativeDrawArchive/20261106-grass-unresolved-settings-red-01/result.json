@@ -1,0 +1,10 @@
+{
+  "exitCode": 3762504530,
+  "stdout": "",
+  "stderr": "Unhandled exception. System.Exception: Expected rejection\n   at Program.Throws(Action action)\n   at Program.Main()\n",
+  "sourceSha256": {
+    "G:\\Unity\\6.6\\Omni\\Assets\\Omni\\Core\\Editor\\Manager\\NativeDraw\\Grass\\GrassSceneProviderBatch.cs": "ba41115f09a0fc1431b2e7841216bb62fd9ef66f022273af9f8177afeb8edc74",
+    "G:\\Unity\\6.6\\Omni\\Tools\\NativeDrawAdapters\\Grass\\Tests\\GrassSceneProviderBatchControls.cs": "157bd15e530c35ea6c3f122a4d583f289530285b678c1c9b488b8ced4e7ffd0e"
+  },
+  "scope": "Scene and registration doubles; actual Unity Scene and GPU NotRun"
+}

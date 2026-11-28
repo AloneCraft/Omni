@@ -1,0 +1,22 @@
+{
+  "exitCode": 0,
+  "stdout": "Passed: interrupted retirement, reapplication and preservation of user content and directory metadata\n",
+  "stderr": "",
+  "sourceSha256": {
+    "G:\\Unity\\6.6\\Omni\\Assets\\Omni\\Core\\Editor\\Manager\\NativeDraw\\Grass\\GrassIndirectPlan.cs": "d9c861c23294d82e89c6a6ccb006d4cb7132fb55f718275938d55fe84e058b4c",
+    "G:\\Unity\\6.6\\Omni\\Assets\\Omni\\Core\\Editor\\Manager\\NativeDraw\\Grass\\GrassEnvironmentSelection.cs": "42e93cc45770b68a0dcb5551fb0e9010f04a93534979b1b8eb1816c94c7d089f",
+    "G:\\Unity\\6.6\\Omni\\Assets\\Omni\\Core\\Editor\\Manager\\NativeDraw\\Grass\\GrassSourceProfileCatalog.cs": "4c25abbc783c6ff0c2f1adee2ecec88697dc749f871d89bb08f713e9dc6108bd",
+    "G:\\Unity\\6.6\\Omni\\Assets\\Omni\\Core\\Editor\\Manager\\NativeDraw\\Grass\\GrassConversionPreparation.cs": "d97638e22b5a6047f965878866e028be2886d6dcb8b8c3cf5ba5715f382471b5",
+    "G:\\Unity\\6.6\\Omni\\Assets\\Omni\\Core\\Editor\\Manager\\NativeDraw\\Grass\\GrassManifestPersistence.cs": "7a2bc23915e38745df4621ec5ef1c7d921967717b24237bff7fd87a50b2dd5b9",
+    "G:\\Unity\\6.6\\Omni\\Assets\\Omni\\Core\\Editor\\Manager\\NativeDraw\\Grass\\GrassManifestTransaction.cs": "dea1d5daaf694dcf59d458404094f3003f6b02506803a55a759d29eef789d6df",
+    "G:\\Unity\\6.6\\Omni\\Assets\\Omni\\Core\\Editor\\Manager\\NativeDraw\\Grass\\GrassComputeReferencePreparation.cs": "330ea8fa2442a03a81ec509a4e7b00550fa80d26fb4851908878281658d2b7f0",
+    "G:\\Unity\\6.6\\Omni\\Assets\\Omni\\Core\\Editor\\Manager\\NativeDraw\\Grass\\GrassUnityComputeTransaction.cs": "a5e93ab780649515a6e44f9881078d22868515e288999ab20367e21ead74ba17",
+    "G:\\Unity\\6.6\\Omni\\Assets\\Omni\\Core\\Editor\\Manager\\NativeDraw\\Grass\\GrassCompiledSourceEvidence.cs": "9267bdf6976945d62e5b8405ed92b5c05d45b47565d3ca7a4801cfadec99c7bf",
+    "G:\\Unity\\6.6\\Omni\\Assets\\Omni\\Core\\Editor\\Manager\\NativeDraw\\Grass\\GrassUnityManifestStore.cs": "3c863f6a6616817a2594e979243b888bf0caa6b20c20e5c9113260dc789e8b31",
+    "G:\\Unity\\6.6\\Omni\\Assets\\Omni\\Core\\Editor\\Manager\\NativeDraw\\Grass\\GrassUnityCompilationCheckpoint.cs": "acc4c328efb85fb3d122dd9b31bc794a16a840bec1a7b03c806568fbb6f4ac08",
+    "G:\\Unity\\6.6\\Omni\\Assets\\Omni\\Core\\Editor\\Manager\\NativeDraw\\Grass\\GrassCompilationEvidence.cs": "ebbbadb7b71cfd0e3a4d7c9e260b6caec2d9eef0f9ef1dd6dcd6d99874ccdaa4",
+    "G:\\Unity\\6.6\\Omni\\Tools\\NativeDrawAdapters\\Grass\\Tests\\GrassRetirementControls.cs": "8ffe2667a49e7400682e84979ad8a841b406f28157ac440687e6a7631d32bba1",
+    "G:\\Unity\\6.6\\Omni\\Tools\\NativeDrawAdapters\\Grass\\Tests\\GrassComputeUnityDoubles.cs": "6d68e476d2fa08abdf6269584d168419d9186c50183fa0aac3f63248eae27d96"
+  },
+  "scope": "Scene and registration doubles; actual Unity Scene and GPU NotRun"
+}
