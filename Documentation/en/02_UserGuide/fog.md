@@ -2,7 +2,7 @@
 id: guide.fog
 status: draft
 description: "At what distance URP Fog is computed under logarithmic rendering: converted Shaders put the physical position into the same formula as standard, what has been checked, and how to use full-screen fog."
-translationOf: b35dae9583f330ce
+translationOf: c2f304bc050d53f3
 ---
 # Fog
 
@@ -34,9 +34,9 @@ With logarithmic rendering, objects are drawn at their mapped (render-space) pos
 
 On the paths that compute from the physical position, by the URP 17.6 specification fog is always computed per pixel (URP's `InitializeInputDataFog` always enables the per-pixel computation).
 
-The next diagram shows mountain scenery with standard URP fog on the left half and the fog of the logarithmic Shader converted by Omni on the right half. With the same settings, the two look the same. Drag the divider, or switch the whole picture with the buttons, to compare. If you choose "Computed from the depth after mapping (for reference)", you get the calculation that Unlit and Baked Lit used before the fix. The depth after mapping stays small even far away, so with the standard settings the distant mountains on the right get no fog.
+The next diagram stands four identical posts at different distances and compares how thick the fog is on each. The graph at the top shows the real distance to a post (horizontal axis) and the fog amount (vertical axis). Drag a post number to change its distance. The three pictures below draw the same four posts with the fog of standard URP, the logarithmic Shader converted by Omni, and Unlit and Baked Lit before the fix. Standard and the converted Shader pass "the real distance to the post" to the fog formula, so they fade the same way. Unlit and Baked Lit before the fix passed "the depth after mapping". That value stays small even far away, so far posts get no fog. This diagram is drawn with the same formula; it does not run the real Shaders.
 
-<iframe class="omni-interactive" src="../../Shared/Interactive/fog-space/index.html" title="Standard fog and logarithmic fog, with the same settings" loading="lazy" height="900"></iframe>
+<iframe class="omni-interactive" src="../../Shared/Interactive/fog-space/index.html" title="Standard fog and logarithmic fog, with the same settings" loading="lazy" height="1300"></iframe>
 
 If the diagram does not appear, [open the interactive diagram on its own](../../Shared/Interactive/fog-space/index.html).
 

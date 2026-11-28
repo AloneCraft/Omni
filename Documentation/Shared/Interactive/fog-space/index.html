@@ -1,18 +1,20 @@
 <!doctype html>
 <!--
-  標準の URP の霧と、Omni が変換した対数の Shader の霧が、同じパラメーターで同じ見え方になることを見せる図。
-  変換した Shader は、画素ごとに物理(写像前)の位置から霧の奥行きを求める。標準の URP と同じ式なので、左右は同じになる。
-  比べるために、「写像後の奥行きのまま計算した場合」(直す前の Unlit と Baked Lit の計算)も右に選べる。
-  WebGL で、山の地形を光線の行進(ray marching)で描き、1 枚の絵の左右で霧の計算を変える。境目はドラッグで動かせる。
-  単体で開いても、ページへ埋め込んでも動く(外部のファイルを読まない)。
+  標準の URP の霧と、Omni が変換した対数の Shader の霧が、同じ設定で同じ見え方になることを見せる図。
+  同じ大きさの柱を 4 本、いろいろな距離に立てる。柱はグラフの上でドラッグして動かす。
+  - グラフ(客観視点): 横軸は、カメラから柱までの実際の距離(対数目盛り)。縦軸は霧の量。
+    青い線は、標準の URP と、変換後の対数の Shader。どちらも霧の式へ「実際の距離」を渡す。
+    橙の線は、直す前の Unlit と Baked Lit。霧の式へ、写像後の奥行き F(d) = log2(1 + d·M) を渡す。
+  - 絵(カメラ視点): 同じ柱を、3 通りの霧で描く。
   - 霧の式は URP と同じ形(ShaderVariablesFunctions.hlsl の ComputeFogFactorZ0ToFar・ComputeFogIntensity):
       Linear: 見える割合 = clamp((End − z) / (End − Start), 0, 1)
       Exponential: 見える割合 = exp2(−k·z)
       Exponential Squared: 見える割合 = exp2(−(k·z)²)
     k は unity_FogParams.x(Unity が Density から作る係数。作り方は確かめていないので、図では k を直接動かす)。
-    z はカメラの前方向の奥行き(Near を引く分は省いた)。霧の量 = 1 − 見える割合。
-  - 写像後の奥行きは、目からの距離 d を F(d) = log2(1 + d·M) に縮めた位置の、前方向の成分(RadialWarp.hlsl。M は View Scale)。
-  - 地形・空・光は、霧の違いを見せるための手続きの絵で、Omni の描画そのものではない。
+    霧の量 = 1 − 見える割合。z は奥行き(Near を引く分は省いた)。
+  - この図は、同じ式で描いた絵で、標準の Shader も対数の Shader も、実際には動かしていない。
+    柱は、どれも画面で同じ大きさに見えるよう、遠いほど大きいものとして描いている。遠近も、4 本が見分けられるように決めた飾り。
+  単体で開いても、ページへ埋め込んでも動く(外部のファイルを読まない)。
 -->
 <html lang="en">
 <head>
@@ -24,28 +26,27 @@
 	* { box-sizing: border-box; }
 	body { margin: 0; padding: 14px 16px 18px; font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif; color: var(--ink); background: var(--bg); }
 	h1 { font-size: 16px; margin: 0 0 2px; }
+	h2 { font-size: 13px; margin: 14px 0 4px; }
 	.sub { color: var(--muted); margin: 0 0 12px; font-size: 13px; }
 	.top { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
 	button { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 3px 10px; cursor: pointer; font: inherit; color: var(--ink); }
 	button.lang { color: var(--muted); white-space: nowrap; }
 	button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
 	.modes { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-	.modes::before { content: attr(data-label); color: var(--muted); font-size: 12px; align-self: center; min-width: 4.5em; }
-	.howto { margin: 0 0 8px; font-size: 13px; color: var(--ink); background: #fff7ed; border: 1px solid #fed7aa; border-radius: 6px; padding: 6px 10px; }
-	.stage { position: relative; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); touch-action: none; cursor: ew-resize; }
-	canvas { width: 100%; aspect-ratio: 16 / 9; display: block; background: #c9d6e2; }
-	.tag { position: absolute; top: 8px; padding: 2px 8px; border-radius: 4px; font-size: 12px; color: #fff; background: rgba(16, 21, 27, 0.62); pointer-events: none; }
-	.tag.l { left: 8px; }
-	.tag.r { right: 8px; }
-	.divider { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 4px rgba(0,0,0,0.5); pointer-events: none; }
-	.knob { position: absolute; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.4); pointer-events: none; font: 13px/26px system-ui, sans-serif; text-align: center; color: #55606d; }
-	.marks { position: absolute; left: 0; right: 0; bottom: 6px; pointer-events: none; }
+	.modes::before { content: attr(data-label); color: var(--muted); font-size: 12px; align-self: center; min-width: 5em; }
+	.howto { margin: 0 0 8px; font-size: 13px; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 6px; padding: 6px 10px; }
+	.graph { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; touch-action: none; cursor: ew-resize; }
+	#graph { width: 100%; height: 300px; display: block; }
+	.views { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+	.view { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+	.view canvas { width: 100%; aspect-ratio: 4 / 3; display: block; }
+	.view .cap { padding: 4px 8px; font-size: 12px; font-weight: 600; background: var(--panel); }
+	.view.bad .cap { color: var(--warm); }
 	.controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 20px; background: var(--panel); border-radius: 8px; padding: 12px 14px; margin-top: 10px; }
 	.controls label { display: block; font-weight: 600; }
 	.controls output { float: right; font-weight: 400; font-variant-numeric: tabular-nums; }
 	.controls small { display: block; color: var(--muted); font-weight: 400; }
 	.hidden { display: none; }
-	.controls label.check { font-weight: 600; margin-top: 8px; color: var(--warm); cursor: pointer; }
 	input[type=range] { width: 100%; margin: 6px 0 2px; accent-color: var(--accent); }
 	table { border-collapse: collapse; width: 100%; margin-top: 10px; font-variant-numeric: tabular-nums; font-size: 13px; }
 	th, td { text-align: right; padding: 3px 8px; border-bottom: 1px solid var(--line); }
@@ -54,8 +55,7 @@
 	td.p { color: var(--accent); font-weight: 600; }
 	td.m { color: var(--warm); font-weight: 600; }
 	.note { color: var(--muted); font-size: 12px; margin-top: 10px; }
-	.nogl { padding: 20px; color: var(--warm); }
-	@media (max-width: 560px) { .controls { grid-template-columns: 1fr; } }
+	@media (max-width: 640px) { .views { grid-template-columns: 1fr; } .controls { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -69,16 +69,16 @@
 
 <div class="modes" id="modes"></div>
 <div class="modes" id="presets"></div>
-<div class="modes" id="views"></div>
-<div class="modes" id="rights"></div>
 <p class="howto" data-t="howto"></p>
 
-<div class="stage" id="stage">
-	<canvas id="view" width="960" height="540"></canvas>
-	<div class="divider" id="divider"></div>
-	<div class="knob" id="knob">⇔</div>
-	<div class="tag l" data-t="std"></div>
-	<div class="tag r" id="tagR"></div>
+<h2 data-t="graphTitle"></h2>
+<div class="graph" id="graphBox"><canvas id="graph"></canvas></div>
+
+<h2 data-t="viewsTitle"></h2>
+<div class="views">
+	<div class="view"><canvas id="v0" width="480" height="360"></canvas><div class="cap" data-t="std"></div></div>
+	<div class="view"><canvas id="v1" width="480" height="360"></canvas><div class="cap" data-t="conv"></div></div>
+	<div class="view bad"><canvas id="v2" width="480" height="360"></canvas><div class="cap" data-t="old"></div></div>
 </div>
 
 <div class="controls">
@@ -87,12 +87,10 @@
 		<input id="start" type="range" min="-1" max="4.7" step="0.02" value="2.48">
 		<label for="end"><span data-t="end"></span> <output id="endOut"></output></label>
 		<input id="end" type="range" min="-0.5" max="5" step="0.02" value="4.3">
-		<label class="check" id="matchLabel"><input id="match" type="checkbox"> <span data-t="match"></span></label>
-		<small id="matchOut"></small>
 	</div>
 	<div id="densityBox" class="hidden">
 		<label for="density"><span data-t="density"></span> <output id="densityOut"></output></label>
-		<input id="density" type="range" min="-6" max="0" step="0.02" value="-4">
+		<input id="density" type="range" min="-6" max="0" step="0.02" value="-3.6">
 		<small data-t="densityHelp"></small>
 	</div>
 	<div>
@@ -103,12 +101,13 @@
 </div>
 
 <table>
-	<thead><tr><th data-t="atDistance"></th><th>100 m</th><th>1 km</th><th>10 km</th><th>50 km</th></tr></thead>
+	<thead><tr><th data-t="rowHead"></th><th>1</th><th>2</th><th>3</th><th>4</th></tr></thead>
 	<tbody>
-		<tr><td data-t="std"></td><td class="p" id="p0"></td><td class="p" id="p1"></td><td class="p" id="p2"></td><td class="p" id="p3"></td></tr>
-		<tr><td data-t="conv"></td><td class="p" id="c0"></td><td class="p" id="c1"></td><td class="p" id="c2"></td><td class="p" id="c3"></td></tr>
-		<tr><td data-t="mapped"></td><td class="m" id="m0"></td><td class="m" id="m1"></td><td class="m" id="m2"></td><td class="m" id="m3"></td></tr>
-		<tr><td data-t="mappedDepth"></td><td id="z0"></td><td id="z1"></td><td id="z2"></td><td id="z3"></td></tr>
+		<tr><td data-t="rowDist"></td><td id="d0"></td><td id="d1"></td><td id="d2"></td><td id="d3"></td></tr>
+		<tr><td data-t="std"></td><td class="p" id="a0"></td><td class="p" id="a1"></td><td class="p" id="a2"></td><td class="p" id="a3"></td></tr>
+		<tr><td data-t="conv"></td><td class="p" id="b0"></td><td class="p" id="b1"></td><td class="p" id="b2"></td><td class="p" id="b3"></td></tr>
+		<tr><td data-t="old"></td><td class="m" id="c0"></td><td class="m" id="c1"></td><td class="m" id="c2"></td><td class="m" id="c3"></td></tr>
+		<tr><td data-t="rowFed"></td><td id="f0"></td><td id="f1"></td><td id="f2"></td><td id="f3"></td></tr>
 	</tbody>
 </table>
 
@@ -119,46 +118,40 @@ const TEXT = {
 	ja: {
 		other: 'English',
 		title: '標準の霧と、対数の霧を、同じ設定で比べる',
-		sub: '同じ霧の設定(Mode、Start、End、Density)のまま、左は標準の URP、右は Omni が変換した対数の Shader です。変換した Shader は、画素ごとに物理(写像前)の位置から霧の奥行きを求めるので、左右は同じ見え方になります。比べるために、右を「写像後の奥行きのまま計算した場合」へ切り替えられます。この図は、同じ式で描いた絵です。標準の Shader も対数の Shader も、実際には動かしていません。Mode は、Lighting ウィンドウの Fog の Mode です。',
+		sub: '同じ大きさの柱を 4 本、いろいろな距離に立てて、霧の濃さを比べます。標準の URP と、Omni が変換した対数の Shader は、霧の式へ「柱までの実際の距離」を渡すので、同じ薄れ方になります。直す前の Unlit と Baked Lit は、「写像後の奥行き」を渡していたので、遠い柱にも霧がかかりませんでした。この図は、同じ式で描いた絵です。標準の Shader も対数の Shader も、実際には動かしていません。',
 		modes: ['線形(Linear)', '指数(Exponential)', '指数の 2 乗(Exponential Squared)'],
-		std: '標準の URP', conv: '対数(Omni の変換後)', mapped: '写像後の奥行きのまま計算した場合',
-		rights: [['対数(Omni の変換後)', false], ['写像後の奥行きのまま計算(参考)', true]], labelRight: '右の絵',
-		tagMapped: '対数で、写像後の奥行きのまま計算(参考)',
+		labelMode: '霧の Mode', labelPreset: '設定の例',
+		presets: [['標準と同じ設定(300 m〜20 km)', 2.48, 4.3, -3.6], ['近くから濃い設定(30 m〜2 km)', 1.48, 3.3, -2.6]],
+		howto: '下のグラフで、柱の番号(1〜4)を左右にドラッグすると、柱の距離が変わります。距離を変えたとき、3 つの絵と表が、どう変わるかを見てください。霧の Mode や距離は、スライダーでも変えられます。',
+		graphTitle: '① 客観視点: 柱までの実際の距離と、霧の量',
+		viewsTitle: '② カメラ視点: 同じ 4 本の柱',
+		std: '標準の URP', conv: '対数(Omni の変換後)', old: '対数・直す前の Unlit と Baked Lit',
+		axisX: 'カメラからの実際の距離(対数の目盛り)', axisY: '霧の量',
+		lineStd: '標準の URP と、対数(変換後)', lineOld: '直す前の Unlit と Baked Lit',
 		start: '霧が始まる距離(Start)', end: '霧が濃くなりきる距離(End)',
 		density: '霧の係数 k(unity_FogParams.x)', densityHelp: 'Unity が Density から作る値。右へ行くほど濃い(10 の何乗)。',
-		viewScale: 'View Scale(M)', viewScaleHelp: '写像の曲がり始めを決める値(10 の何乗)。',
-		atDistance: '霧の量(奥行き)', mappedDepth: '写像後の奥行きの値',
-		howto: '① 霧の設定を選ぶ → ② 見せ方を選ぶ → 右の絵を選ぶ。白い線の左が標準の URP、右が対数です。線はドラッグで動かせます。同じ設定で左右が同じになることを確かめてください。',
-		views: [['全部を標準で', 1], ['左右に並べる', 0.5], ['全部を右の絵で', 0]],
-		labelMode: '霧の Mode', labelPreset: '① 霧の設定', labelView: '② 見せ方',
-		match: '右(写像後のまま)の Start と End を、左に合わせる',
-		matchOut: (s, e) => `右に入れた値: Start = log2(1 + Start·M) = ${s}、End = log2(1 + End·M) = ${e}。霧の始まりと終わりは、画面の中央で左と一致します。途中の濃くなり方は少し違います。画面の端では大きくずれます。霧は前方向の奥行きで計算するので、端では写像した値が cos で割られ、元の距離では掛け算で効きます。この図の左右の端(前から約 48 度)では、霧が始まる距離が、左の約 300 m に対して約 2,800 m になります。`,
-		matchOff: 'オフのときは、左と同じ Start と End が右にも入ります。',
-		presets: [['標準と同じ設定(300 m〜20 km)', 2.48, 4.3, -3.6], ['写像後に合わせた設定(5〜16)', 0.7, 1.2, -0.9]],
-		note: '右を「対数(Omni の変換後)」にすると、左右は同じ式で計算するので、どの設定でも同じ見え方になります。画面で確かめたのは、Lit、Simple Lit、Unlit、Baked Lit です(300 m 先の板を標準と対数で撮り、同じ色になりました)。ほかの Shader は、実装では同じ式ですが、画面では未検証です。右を「写像後の奥行きのまま」にすると、直す前の Unlit と Baked Lit の計算です。写像後の奥行きは F(d) = log2(1 + d·M) で、50 km 先でも約 16(M = 1)にしかならないので、標準と同じ設定では霧がかかりません。地形と空は霧の違いを見せるための絵で、Omni の描画そのものではありません。Near を引く分は省いています。',
-		noGl: 'この図には WebGL が要ります。',
+		viewScale: 'View Scale(M)', viewScaleHelp: '写像の曲がり始めを決める値(10 の何乗)。直す前の計算にだけ効きます。',
+		rowHead: '柱の番号', rowDist: '柱までの実際の距離', rowFed: '直す前に、霧の式へ渡された値',
+		note: '直す前の Unlit と Baked Lit は、霧の式へ、写像後の奥行き F(d) = log2(1 + d·M) を渡していました。この値は、50 km 先でも約 16(M = 1)にしかならないので、標準と同じ設定では、遠い柱にも霧がかかりません。変換後の Shader は、画素ごとに復元した物理の位置から奥行きを求めるので、標準と同じ値を渡します。画面で確かめたのは、Lit、Simple Lit、Unlit、Baked Lit です(300 m 先の板を標準と対数で撮り、同じ色になりました)。ほかの Shader は、実装では同じ式ですが、画面では未検証です。柱は、どれも画面で同じ大きさに見えるよう、遠いほど大きいものとして描いています。遠近は、4 本が見分けられるように決めた飾りです。Near を引く分は省いています。',
 	},
 	en: {
 		other: '日本語',
 		title: 'Standard fog and logarithmic fog, with the same settings',
-		sub: 'With the same fog settings (Mode, Start, End, Density), the left is standard URP and the right is the logarithmic Shader that Omni converted. The converted Shader finds the fog depth per pixel from the physical (before mapping) position, so the two look the same. For comparison, you can switch the right to "computed from the depth after mapping". This diagram is an illustration drawn with the same formula; it does not run the standard Shader or the logarithmic Shader. Mode is the Fog Mode in the Lighting window.',
+		sub: 'Four identical posts stand at different distances, and you compare how thick the fog is on each. Standard URP and the logarithmic Shader that Omni converted both pass "the real distance to the post" to the fog formula, so they fade the same way. Unlit and Baked Lit before the fix passed "the depth after mapping", so even far posts got no fog. This diagram is drawn with the same formula; it does not run the standard Shader or the logarithmic Shader.',
 		modes: ['Linear', 'Exponential', 'Exponential Squared'],
-		std: 'Standard URP', conv: 'Logarithmic (after Omni conversion)', mapped: 'Computed from the depth after mapping',
-		rights: [['Logarithmic (after Omni conversion)', false], ['Computed from the depth after mapping (for reference)', true]], labelRight: 'Right picture',
-		tagMapped: 'Logarithmic, computed from the depth after mapping (for reference)',
+		labelMode: 'Fog Mode', labelPreset: 'Examples',
+		presets: [['Same settings as standard (300 m to 20 km)', 2.48, 4.3, -3.6], ['Dense from close (30 m to 2 km)', 1.48, 3.3, -2.6]],
+		howto: 'In the graph below, drag a post number (1 to 4) left or right to change that post\'s distance. Watch how the three pictures and the table change. You can also change the fog Mode and distances with the sliders.',
+		graphTitle: '① Objective view: the real distance to each post, and the fog amount',
+		viewsTitle: '② Camera view: the same four posts',
+		std: 'Standard URP', conv: 'Logarithmic (after Omni conversion)', old: 'Logarithmic, Unlit and Baked Lit before the fix',
+		axisX: 'Real distance from the camera (log scale)', axisY: 'Fog amount',
+		lineStd: 'Standard URP, and logarithmic (converted)', lineOld: 'Unlit and Baked Lit before the fix',
 		start: 'Distance where fog starts (Start)', end: 'Distance where fog is full (End)',
 		density: 'Fog coefficient k (unity_FogParams.x)', densityHelp: 'The value Unity makes from Density. Denser to the right (power of 10).',
-		viewScale: 'View Scale (M)', viewScaleHelp: 'Decides where the mapping starts to bend (power of 10).',
-		atDistance: 'Fog amount (depth)', mappedDepth: 'Depth value after mapping',
-		howto: '① Pick fog settings → ② pick a view → pick the right picture. Left of the white line is standard URP and right is logarithmic. Drag the line to move it. Check that the two match with the same settings.',
-		views: [['All standard', 1], ['Side by side', 0.5], ['All the right picture', 0]],
-		labelMode: 'Fog Mode', labelPreset: '① Settings', labelView: '② View',
-		match: 'Match the right (kept in mapped depth) Start and End to the left',
-		matchOut: (s, e) => `Values used on the right: Start = log2(1 + Start·M) = ${s}, End = log2(1 + End·M) = ${e}. Fog starts and ends where it does on the left at the screen center. The ramp in between differs slightly. At the screen edges it differs a lot: fog uses the forward depth, so at the edges the mapped value is divided by cos, which acts as a multiplication on the original distance. At the left and right edges of this picture (about 48 degrees from forward), fog starts at about 2,800 m instead of about 300 m on the left.`,
-		matchOff: 'When off, the right uses the same Start and End as the left.',
-		presets: [['Same settings as standard (300 m to 20 km)', 2.48, 4.3, -3.6], ['Settings for mapped depth (5 to 16)', 0.7, 1.2, -0.9]],
-		note: 'With the right set to "Logarithmic (after Omni conversion)", both sides use the same formula, so they look the same with any settings. What was checked on screen is Lit, Simple Lit, Unlit and Baked Lit (a panel 300 m away, rendered with standard and logarithmic, gave the same colour). The other Shaders use the same formula in the implementation, but are unverified on screen. With the right set to "kept in mapped depth", this is how Unlit and Baked Lit were computed before the fix. The depth after mapping is F(d) = log2(1 + d·M), only about 16 even 50 km away (M = 1), so with the standard settings no fog appears. The terrain and sky are an illustration to show the fog difference, not Omni\'s rendering itself. Subtracting Near is omitted.',
-		noGl: 'This diagram needs WebGL.',
+		viewScale: 'View Scale (M)', viewScaleHelp: 'Decides where the mapping starts to bend (power of 10). It only affects the calculation before the fix.',
+		rowHead: 'Post number', rowDist: 'Real distance to the post', rowFed: 'Value passed to the fog formula before the fix',
+		note: 'Before the fix, Unlit and Baked Lit passed the depth after mapping, F(d) = log2(1 + d·M), to the fog formula. It is only about 16 even 50 km away (M = 1), so with the standard settings even the far posts get no fog. The converted Shader finds the depth from the physical position restored per pixel, so it passes the same value as standard. What was checked on screen is Lit, Simple Lit, Unlit and Baked Lit (a panel 300 m away, rendered with standard and logarithmic, gave the same colour). The other Shaders use the same formula in the implementation, but are unverified on screen. The posts are drawn larger the farther they are, so that all look the same size on screen. The perspective is a decoration chosen so that the four posts can be told apart. Subtracting Near is omitted.',
 	},
 };
 
@@ -169,132 +162,8 @@ lang = lang.toLowerCase().startsWith('ja') ? 'ja' : 'en';
 
 const $ = (id) => document.getElementById(id);
 let mode = 0;
-let split = 0.5;
-let rightMapped = false;
-
-const VS = `attribute vec2 p; varying vec2 uv; void main(){ uv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }`;
-const FS = `
-precision highp float;
-varying vec2 uv;
-uniform vec2 uRes;
-uniform float uSplit, uMode, uStart, uEnd, uK, uLog2M, uStartM, uEndM, uRightMapped;
-
-// 値ノイズ(格子の点に乱数を置いて補間する)
-float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float noise(vec2 p) {
-	vec2 i = floor(p), f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
-}
-const mat2 R = mat2(0.8, -0.6, 0.6, 0.8);
-// 地形の高さ(m)。大きな山並みと、細かい起伏。
-float terrain(vec2 x, int octaves) {
-	vec2 p = x / 2600.0;
-	float h = 0.0, a = 1.0, s = 0.0;
-	for (int i = 0; i < 9; i++) {
-		if (i >= octaves) break;
-		float n = noise(p);
-		h += a * (1.0 - abs(n * 2.0 - 1.0));
-		s += a;
-		a *= 0.5; p = R * p * 2.03;
-	}
-	h /= s;
-	// 山の高さを、カメラからの距離に比例させる。どの距離の山も画面で同じくらいの高さに見え、
-	// 手前の丘・数 km 先の山・数十 km 先の山脈が層になって並ぶ(霧の差を距離ごとに見るため)。
-	float dist = length(x);
-	return (h - 0.35) * (25.0 + 0.32 * dist) + 4.0 * noise(x / 23.0);
-}
-float fogAmount(float z, float s, float e) {
-	if (uMode < 0.5) return 1.0 - clamp((e - z) / max(e - s, 1e-3), 0.0, 1.0);
-	float f = uK * z;
-	if (uMode < 1.5) return 1.0 - exp2(-f);
-	return 1.0 - exp2(-f * f);
-}
-float mapped(float d) { return log2(1.0 + d * exp2(uLog2M)); }
-
-void main() {
-	vec2 q = (uv * 2.0 - 1.0) * vec2(uRes.x / uRes.y, 1.0);
-	vec3 ro = vec3(0.0, 30.0, 0.0);
-	vec3 fw = normalize(vec3(0.0, 0.02, 1.0));
-	vec3 rt = normalize(cross(vec3(0, 1, 0), fw));
-	vec3 up = cross(fw, rt);
-	vec3 rd = normalize(fw * 1.6 + rt * q.x + up * q.y);
-	vec3 sun = normalize(vec3(-0.5, 0.32, 0.6));
-
-	// 空
-	float sy = max(rd.y, 0.0);
-	vec3 sky = mix(vec3(0.80, 0.86, 0.92), vec3(0.32, 0.52, 0.80), pow(sy, 0.45));
-	sky += vec3(1.0, 0.85, 0.6) * pow(max(dot(rd, sun), 0.0), 600.0) * 4.0;
-	sky += vec3(1.0, 0.8, 0.6) * pow(max(dot(rd, sun), 0.0), 8.0) * 0.25;
-	vec3 fogColor = vec3(0.80, 0.85, 0.90);
-
-	// 光線の行進
-	float t = 1.0, hit = -1.0;
-	for (int i = 0; i < 220; i++) {
-		vec3 p = ro + rd * t;
-		float h = terrain(p.xz, 6);
-		float gap = p.y - h;
-		if (gap < 0.002 * t) { hit = t; break; }
-		t += max(gap * 0.45, 0.004 * t);
-		if (t > 90000.0) break;
-	}
-
-	vec3 col = sky;
-	if (hit > 0.0) {
-		vec3 p = ro + rd * hit;
-		float e = max(0.5, 0.0015 * hit);
-		float h0 = terrain(p.xz, 9);
-		vec3 n = normalize(vec3(terrain(p.xz - vec2(e, 0), 9) - terrain(p.xz + vec2(e, 0), 9), 2.0 * e,
-			terrain(p.xz - vec2(0, e), 9) - terrain(p.xz + vec2(0, e), 9)));
-		float slope = 1.0 - n.y;
-		vec3 grass = mix(vec3(0.20, 0.30, 0.12), vec3(0.32, 0.38, 0.16), noise(p.xz / 40.0));
-		vec3 rock = mix(vec3(0.36, 0.33, 0.30), vec3(0.48, 0.45, 0.41), noise(p.xz / 15.0));
-		vec3 alb = mix(grass, rock, smoothstep(0.18, 0.45, slope));
-		// 雪は、その場所の山の高さに対する割合で決める(距離に比例した山なので)。
-		float rel = h0 / (25.0 + 0.32 * length(p.xz));
-		alb = mix(alb, vec3(0.92, 0.94, 0.98), smoothstep(0.42, 0.55, rel + 0.05 * noise(p.xz / 300.0)) * smoothstep(0.55, 0.25, slope));
-		// 影(太陽の向きへ、粗く行進する)
-		float sh = 1.0, st = 4.0;
-		for (int i = 0; i < 40; i++) {
-			vec3 sp = p + sun * st;
-			float g = sp.y - terrain(sp.xz, 5);
-			sh = min(sh, 10.0 * g / st);
-			st += max(g * 0.6, 6.0 + st * 0.08);
-			if (sh < 0.01 || st > 6000.0) break;
-		}
-		sh = clamp(sh, 0.0, 1.0);
-		float dif = max(dot(n, sun), 0.0) * sh;
-		float amb = 0.5 + 0.5 * n.y;
-		col = alb * (vec3(1.0, 0.92, 0.80) * dif * 1.6 + vec3(0.42, 0.52, 0.66) * amb * 0.55);
-
-		// 霧: 奥行き z はカメラの前方向の成分。写像後は距離を F(d) に縮めた位置の前方向の成分。
-		float cosA = dot(rd, fw);
-		float zPhys = hit * cosA;
-		float zMapped = mapped(hit) * cosA;
-		// 左は標準の URP(物理の奥行き)。右は、対数の変換後(物理の奥行き。左と同じ式)か、
-		// 参考として写像後の奥行きのまま計算した場合(右用の Start と End を使う。合わせない間は左と同じ値)。
-		float a = (uv.x < uSplit || uRightMapped < 0.5) ? fogAmount(zPhys, uStart, uEnd) : fogAmount(zMapped, uStartM, uEndM);
-		col = mix(col, fogColor, clamp(a, 0.0, 1.0));
-	}
-	col = pow(col / (col + 0.65) * 1.55, vec3(0.92));
-	gl_FragColor = vec4(col, 1.0);
-}`;
-
-const canvas = $('view');
-const gl = canvas.getContext('webgl', { antialias: false, preserveDrawingBuffer: true });
-let prog = null, loc = {};
-if (gl) {
-	const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
-	prog = gl.createProgram();
-	gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
-	gl.useProgram(prog);
-	const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-	gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-	const a = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
-	['uRes', 'uSplit', 'uMode', 'uStart', 'uEnd', 'uK', 'uLog2M', 'uStartM', 'uEndM', 'uRightMapped'].forEach((n) => { loc[n] = gl.getUniformLocation(prog, n); });
-} else {
-	$('stage').innerHTML = '<div class="nogl"></div>';
-}
+const poles = [100, 1000, 10000, 50000]; // 柱までの実際の距離(m)
+const FOG = [0.81, 0.86, 0.91]; // 霧の色
 
 function sup(n) { return String(n).replace(/[-0-9]/g, (c) => '⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(c)]); }
 function fmt(v) {
@@ -303,92 +172,144 @@ function fmt(v) {
 	const [m, e] = v.toExponential(2).split('e');
 	return `${m}×10${sup(Number(e))}`;
 }
+function fmtDist(d) { return d >= 1000 ? `${fmt(d / 1000)} km` : `${fmt(d)} m`; }
 function params() {
-	const P = { start: 10 ** Number($('start').value), end: 10 ** Number($('end').value), k: 10 ** Number($('density').value), log2M: Number($('m').value) * Math.log2(10) };
-	// 「右の設定を左に合わせる」: Start と End の距離を、写像の式でそのまま縮めた値を右に使う。
-	const match = $('match').checked && mode === 0 && rightMapped;
-	const M = 2 ** P.log2M;
-	P.startM = match ? Math.log2(1 + P.start * M) : P.start;
-	P.endM = match ? Math.log2(1 + P.end * M) : P.end;
-	return P;
+	return { start: 10 ** Number($('start').value), end: 10 ** Number($('end').value), k: 10 ** Number($('density').value), M: 10 ** Number($('m').value) };
 }
-function fogAmount(z, P, mappedSide) {
-	const s = mappedSide ? P.startM : P.start, e = mappedSide ? P.endM : P.end;
-	if (mode === 0) return 1 - Math.min(1, Math.max(0, (e - z) / Math.max(e - s, 1e-3)));
+// 霧の量(0〜1)。z は霧の式へ渡す奥行き。
+function fogAmount(z, P) {
+	if (mode === 0) return 1 - Math.min(1, Math.max(0, (P.end - z) / Math.max(P.end - P.start, 1e-3)));
 	const f = P.k * z;
 	return mode === 1 ? 1 - 2 ** -f : 1 - 2 ** -(f * f);
 }
+const mapped = (d, P) => Math.log2(1 + d * P.M);
+// 3 通りの計算: 0 標準、1 対数(変換後)、2 直す前
+function amountOf(kind, d, P) { return fogAmount(kind === 2 ? mapped(d, P) : d, P); }
 
-let pending = false;
+// ---- グラフ(客観視点) ----
+const graph = $('graph');
+const gctx = graph.getContext('2d');
+const XMIN = 1, XMAX = 5; // log10(m): 10 m 〜 100 km
+let GW = 0, GH = 0;
+const PAD = { l: 54, r: 14, t: 30, b: 58 };
+const gx = (d) => PAD.l + (Math.log10(d) - XMIN) / (XMAX - XMIN) * (GW - PAD.l - PAD.r);
+const gy = (a) => PAD.t + (1 - a) * (GH - PAD.t - PAD.b);
+const dist = (x) => 10 ** (XMIN + (x - PAD.l) / (GW - PAD.l - PAD.r) * (XMAX - XMIN));
+function sizeGraph() {
+	const r = graph.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+	GW = r.width; GH = r.height;
+	graph.width = Math.round(GW * dpr); graph.height = Math.round(GH * dpr);
+	gctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+function drawGraph(P) {
+	const t = TEXT[lang], c = gctx;
+	c.clearRect(0, 0, GW, GH);
+	c.font = '12px system-ui, sans-serif';
+	c.textBaseline = 'middle';
+	// 格子
+	c.strokeStyle = '#e3e8ee'; c.fillStyle = '#55606d'; c.lineWidth = 1;
+	c.textAlign = 'right';
+	[0, 0.5, 1].forEach((a) => { c.beginPath(); c.moveTo(PAD.l, gy(a)); c.lineTo(GW - PAD.r, gy(a)); c.stroke(); c.fillText(`${a * 100}%`, PAD.l - 6, gy(a)); });
+	c.textAlign = 'center';
+	[[10, '10 m'], [100, '100 m'], [1000, '1 km'], [10000, '10 km'], [100000, '100 km']].forEach(([d, s]) => {
+		c.beginPath(); c.moveTo(gx(d), PAD.t); c.lineTo(gx(d), GH - PAD.b); c.stroke(); c.fillText(s, gx(d), GH - PAD.b + 26);
+	});
+	c.fillStyle = '#55606d'; c.textAlign = 'center'; c.fillText(t.axisX, (PAD.l + GW - PAD.r) / 2, GH - 7);
+	c.save(); c.translate(10, (PAD.t + GH - PAD.b) / 2); c.rotate(-Math.PI / 2); c.fillText(t.axisY, 0, 0); c.restore();
+	// Start と End(線形のとき。標準の URP の線に対する位置)
+	if (mode === 0) {
+		c.setLineDash([4, 3]); c.strokeStyle = '#1b6c99'; c.fillStyle = '#1b6c99'; c.textAlign = 'center';
+		[[P.start, 'Start'], [P.end, 'End']].forEach(([d, s]) => {
+			if (d < 10 || d > 100000) return;
+			c.beginPath(); c.moveTo(gx(d), PAD.t); c.lineTo(gx(d), GH - PAD.b); c.stroke(); c.fillText(s, gx(d), PAD.t - 8);
+		});
+		c.setLineDash([]);
+	}
+	// 線
+	const line = (kind, color, width) => {
+		c.beginPath(); c.strokeStyle = color; c.lineWidth = width;
+		for (let i = 0; i <= 240; i++) {
+			const d = 10 ** (XMIN + (XMAX - XMIN) * i / 240), y = gy(amountOf(kind, d, P));
+			if (i === 0) c.moveTo(gx(d), y); else c.lineTo(gx(d), y);
+		}
+		c.stroke();
+	};
+	line(2, '#c2410c', 3); line(0, '#1b6c99', 3);
+	// 凡例
+	c.textAlign = 'left'; c.lineWidth = 3;
+	c.strokeStyle = '#1b6c99'; c.beginPath(); c.moveTo(PAD.l + 8, PAD.t + 10); c.lineTo(PAD.l + 30, PAD.t + 10); c.stroke();
+	c.fillStyle = '#1b6c99'; c.fillText(t.lineStd, PAD.l + 36, PAD.t + 10);
+	c.strokeStyle = '#c2410c'; c.beginPath(); c.moveTo(PAD.l + 8, PAD.t + 28); c.lineTo(PAD.l + 30, PAD.t + 28); c.stroke();
+	c.fillStyle = '#c2410c'; c.fillText(t.lineOld, PAD.l + 36, PAD.t + 28);
+	// 柱
+	poles.forEach((d, i) => {
+		const x = gx(d), a0 = amountOf(0, d, P), a2 = amountOf(2, d, P);
+		c.strokeStyle = '#8b97a5'; c.lineWidth = 1; c.setLineDash([3, 3]);
+		c.beginPath(); c.moveTo(x, GH - PAD.b); c.lineTo(x, gy(Math.max(a0, a2))); c.stroke(); c.setLineDash([]);
+		c.fillStyle = '#c2410c'; c.beginPath(); c.arc(x, gy(a2), 5, 0, 7); c.fill();
+		c.fillStyle = '#1b6c99'; c.beginPath(); c.arc(x, gy(a0), 5, 0, 7); c.fill();
+		c.fillStyle = '#10151b'; c.beginPath(); c.arc(x, GH - PAD.b, 11, 0, 7); c.fill();
+		c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(String(i + 1), x, GH - PAD.b + 0.5);
+	});
+}
+
+// ---- 絵(カメラ視点) ----
+const mix = (a, b, t) => a + (b - a) * t;
+const css = (r, g, b) => `rgb(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)})`;
+function fogged(col, a) { return css(mix(col[0], FOG[0], a), mix(col[1], FOG[1], a), mix(col[2], FOG[2], a)); }
+// 絵の遠近は飾り。下の端が 20 m、上の端が 100 km として、距離の対数で並べる。
+const groundDist = (tt) => 10 ** (1.3 + 3.7 * (1 - tt));
+function drawView(id, kind, P) {
+	const cv = $(id), c = cv.getContext('2d'), w = cv.width, h = cv.height, y0 = Math.round(h * 0.42);
+	const sky = c.createLinearGradient(0, 0, 0, y0);
+	sky.addColorStop(0, '#6f9bd0'); sky.addColorStop(1, css(FOG[0], FOG[1], FOG[2]));
+	c.fillStyle = sky; c.fillRect(0, 0, w, y0);
+	for (let y = y0; y < h; y++) {
+		const tt = (y - y0) / (h - y0), d = groundDist(tt);
+		c.fillStyle = fogged([0.36, 0.5, 0.24], amountOf(kind, d, P));
+		c.fillRect(0, y, w, 1);
+	}
+	const ph = h * 0.34, pw = w * 0.05;
+	const order = poles.map((d, i) => i).sort((a, b) => poles[b] - poles[a]);
+	order.forEach((i) => {
+		const d = poles[i], tt = 1 - (Math.log10(d) - 1.3) / 3.7, yb = y0 + (h - y0) * Math.min(1, Math.max(0, tt));
+		const x = w * (0.2 + 0.2 * i), a = amountOf(kind, d, P);
+		c.fillStyle = fogged([0.17, 0.22, 0.2], a); c.fillRect(x - pw / 2, yb - ph, pw, ph);
+		c.fillStyle = fogged([0.3, 0.36, 0.33], a); c.fillRect(x - pw / 2, yb - ph, pw, ph * 0.08);
+		c.fillStyle = '#10151b'; c.font = `${Math.round(h * 0.05)}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'bottom';
+		c.fillText(String(i + 1), x, yb - ph - 3);
+	});
+}
+
 function draw() {
-	pending = false;
 	const P = params();
 	$('startOut').textContent = fmt(P.start) + ' m';
 	$('endOut').textContent = fmt(P.end) + ' m';
 	$('densityOut').textContent = fmt(P.k);
-	const showMatch = rightMapped && mode === 0;
-	$('matchLabel').classList.toggle('hidden', !showMatch);
-	$('matchOut').classList.toggle('hidden', !showMatch);
-	$('matchOut').textContent = $('match').checked ? TEXT[lang].matchOut(fmt(P.startM), fmt(P.endM)) : TEXT[lang].matchOff;
-	$('tagR').textContent = rightMapped ? TEXT[lang].tagMapped : TEXT[lang].conv;
-	$('mOut').textContent = fmt(2 ** P.log2M);
-	[100, 1000, 10000, 50000].forEach((d, i) => {
-		$('z' + i).textContent = fmt(Math.log2(1 + d * 2 ** P.log2M));
-		$('p' + i).textContent = Math.round(fogAmount(d, P) * 100) + '%';
-		$('c' + i).textContent = Math.round(fogAmount(d, P) * 100) + '%';
-		$('m' + i).textContent = Math.round(fogAmount(Math.log2(1 + d * 2 ** P.log2M), P, true) * 100) + '%';
+	$('mOut').textContent = fmt(P.M);
+	poles.forEach((d, i) => {
+		$('d' + i).textContent = fmtDist(d);
+		$('a' + i).textContent = Math.round(amountOf(0, d, P) * 100) + '%';
+		$('b' + i).textContent = Math.round(amountOf(1, d, P) * 100) + '%';
+		$('c' + i).textContent = Math.round(amountOf(2, d, P) * 100) + '%';
+		$('f' + i).textContent = fmt(mapped(d, P));
 	});
-	const x = `${split * 100}%`;
-	$('divider').style.left = x; $('knob').style.left = x;
-	// 全体を片方で見せるときは、線と名札を隠す
-	const whole = split <= 0 || split >= 1;
-	$('divider').style.display = whole ? 'none' : ''; $('knob').style.display = whole ? 'none' : '';
-	document.querySelector('.tag.l').style.display = split <= 0 ? 'none' : '';
-	document.querySelector('.tag.r').style.display = split >= 1 ? 'none' : '';
-	document.querySelectorAll('#views button').forEach((b, i) => b.classList.toggle('on', TEXT[lang].views[i][1] === split));
-	if (!gl) return;
-	gl.viewport(0, 0, canvas.width, canvas.height);
-	gl.uniform2f(loc.uRes, canvas.width, canvas.height);
-	gl.uniform1f(loc.uSplit, split);
-	gl.uniform1f(loc.uMode, mode);
-	gl.uniform1f(loc.uStart, P.start);
-	gl.uniform1f(loc.uEnd, P.end);
-	gl.uniform1f(loc.uK, P.k);
-	gl.uniform1f(loc.uLog2M, P.log2M);
-	gl.uniform1f(loc.uStartM, P.startM);
-	gl.uniform1f(loc.uEndM, P.endM);
-	gl.uniform1f(loc.uRightMapped, rightMapped ? 1 : 0);
-	gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+	drawGraph(P);
+	drawView('v0', 0, P); drawView('v1', 1, P); drawView('v2', 2, P);
 }
-function request() { if (!pending) { pending = true; requestAnimationFrame(draw); } }
+let pending = false;
+function request() { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; draw(); }); } }
 
 function render() {
 	const t = TEXT[lang];
 	document.documentElement.lang = lang;
 	$('lang').textContent = t.other;
 	document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t[el.dataset.t]; });
-	const nogl = document.querySelector('.nogl'); if (nogl) nogl.textContent = t.noGl;
-	canvas.setAttribute('aria-label', t.title);
-	$('modes').dataset.label = t.labelMode; $('presets').dataset.label = t.labelPreset; $('views').dataset.label = t.labelView; $('rights').dataset.label = t.labelRight;
-	const rights = $('rights'); rights.innerHTML = '';
-	t.rights.forEach(([label, value]) => {
-		const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
-		b.classList.toggle('on', rightMapped === value);
-		b.addEventListener('click', () => { rightMapped = value; render(); });
-		rights.appendChild(b);
-	});
-	const views = $('views'); views.innerHTML = '';
-	t.views.forEach(([label, value]) => {
-		const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
-		b.classList.toggle('on', split === value);
-		b.addEventListener('click', () => { split = value; render(); });
-		views.appendChild(b);
-	});
+	$('modes').dataset.label = t.labelMode; $('presets').dataset.label = t.labelPreset;
 	const presets = $('presets'); presets.innerHTML = '';
-	t.presets.forEach(([label, start, end, k], i) => {
-		if (i === 1 && !rightMapped) return; // 写像後に合わせた設定は、写像後のまま計算する絵のときだけ
+	t.presets.forEach(([label, start, end, k]) => {
 		const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
-		b.addEventListener('click', () => { $('start').value = start; $('end').value = end; $('density').value = k; $('m').value = 0; request(); });
+		b.addEventListener('click', () => { $('start').value = start; $('end').value = end; $('density').value = k; request(); });
 		presets.appendChild(b);
 	});
 	const modes = $('modes'); modes.innerHTML = '';
@@ -400,29 +321,32 @@ function render() {
 	});
 	$('linearBox').classList.toggle('hidden', mode !== 0);
 	$('densityBox').classList.toggle('hidden', mode === 0);
-	request();
-	fitFrame();
+	sizeGraph(); request(); fitFrame();
 }
 
 function fitFrame() {
 	try { if (window.frameElement) window.frameElement.style.height = `${document.documentElement.scrollHeight + 2}px`; } catch (e) { /* 別の出どころ */ }
 }
 
-// 境目のドラッグ
-const stage = $('stage');
-let dragging = false;
-function moveSplit(ev) {
-	const r = stage.getBoundingClientRect();
-	split = Math.min(0.98, Math.max(0.02, (ev.clientX - r.left) / r.width));
+// 柱のドラッグ(グラフの上で、いちばん近い柱を動かす)
+let active = -1;
+function pick(ev) {
+	const r = graph.getBoundingClientRect(), x = ev.clientX - r.left;
+	let best = 0; poles.forEach((d, i) => { if (Math.abs(gx(d) - x) < Math.abs(gx(poles[best]) - x)) best = i; });
+	return best;
+}
+graph.addEventListener('pointerdown', (ev) => { active = pick(ev); graph.setPointerCapture(ev.pointerId); move(ev); });
+graph.addEventListener('pointermove', (ev) => { if (active >= 0) move(ev); });
+graph.addEventListener('pointerup', () => { active = -1; });
+function move(ev) {
+	const r = graph.getBoundingClientRect();
+	poles[active] = Math.min(1e5, Math.max(10, dist(ev.clientX - r.left)));
 	request();
 }
-stage.addEventListener('pointerdown', (ev) => { dragging = true; stage.setPointerCapture(ev.pointerId); moveSplit(ev); });
-stage.addEventListener('pointermove', (ev) => { if (dragging) moveSplit(ev); });
-stage.addEventListener('pointerup', () => { dragging = false; });
 
-['start', 'end', 'density', 'm', 'match'].forEach((id) => $(id).addEventListener('input', request));
+['start', 'end', 'density', 'm'].forEach((id) => $(id).addEventListener('input', request));
 $('lang').addEventListener('click', () => { lang = lang === 'ja' ? 'en' : 'ja'; render(); });
-window.addEventListener('resize', fitFrame);
+window.addEventListener('resize', () => { sizeGraph(); request(); fitFrame(); });
 render();
 </script>
 </body>
