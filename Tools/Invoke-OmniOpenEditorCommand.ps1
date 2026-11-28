@@ -262,6 +262,7 @@ param(
             'export-omni-package',
             'export-omni-package-signed',
             'export-omni-asset-store-signed',
+            'export-omni-asset-store-core-signed',
             'sign-omni-experimental',
             'generate-stale-radial-shaders',
             'generate-radial-lit-sidecar',

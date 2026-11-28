@@ -384,7 +384,8 @@ public static class OmniOpenEditorAutomation
                 return;
             }
             if (command == "export-omni-core-signed" || command == "export-omni-package-signed" ||
-                command == "export-omni-asset-store-signed" || command == "sign-omni-experimental")
+                command == "export-omni-asset-store-signed" || command == "export-omni-asset-store-core-signed" ||
+                command == "sign-omni-experimental")
             {
                 if (!Guid.TryParseExact(id, "N", out Guid requestId))
                 {
@@ -393,7 +394,7 @@ public static class OmniOpenEditorAutomation
                 OmniDistributionPackageBuilder.ExportSignedForAutomation(
                     requestId, command == "export-omni-package-signed" || command == "export-omni-asset-store-signed",
                     (ok, message) => WriteResponse(id, ok, message),
-                    assetStore: command == "export-omni-asset-store-signed",
+                    assetStore: command == "export-omni-asset-store-signed" || command == "export-omni-asset-store-core-signed",
                     experimental: command == "sign-omni-experimental");
                 return;
             }
