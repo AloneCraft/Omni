@@ -121,6 +121,76 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(result.Text, Is.Null);
         }
 
+        private const string UnityToonRoot = "Packages/com.unity.toonshader/Runtime/Shaders/";
+        private const string UnityToonBody = UnityToonRoot + "URP/UniversalToonBody.hlsl";
+        private const string ToonFeather = "UniversalToonBodyDoubleShadeWithFeather.hlsl";
+        private const string ToonGrade = "UniversalToonBodyShadingGradeMap.hlsl";
+
+        [Test]
+        public void Apply_UnityToonFacePlaneUsesLocalDxcValuesAndPreservesFallback()
+        {
+            var files = UnityToonFiles();
+            string input = ToonShader(patchedFacePlane: true) + ToonShader(patchedFacePlane: false);
+            input = "Shader \"Fixture/Toon\" {\n" + input + "\n}";
+
+            var result = HlslShaderRelativeIncludeFork.Apply(input, UnityToonRoot + "UnityToon.shader", files);
+
+            Assert.That(result.FailureReason, Is.Null);
+            Assert.That(result.Sidecars.Count, Is.EqualTo(3));
+            Assert.That(result.Text.Split(new[] { "#include \"" + UnityToonBody + "\"" }, StringSplitOptions.None).Length, Is.EqualTo(2),
+                "The standard SubShader must continue to include the authored body.");
+            Assert.That(result.Text, Does.Contain("#pragma use_dxc"));
+            var root = result.Sidecars.Single(x => x.Key.EndsWith("/UniversalToonBody.hlsl", StringComparison.Ordinal));
+            Assert.That(result.Text, Does.Contain(root.Key));
+            foreach (var variant in result.Sidecars.Where(x => x.Key != root.Key))
+            {
+                Assert.That(root.Value, Does.Contain(variant.Key));
+                Assert.That(variant.Value, Does.Contain("float omniMatCapRotation = _Rotate_MatCapUV;"));
+                Assert.That(variant.Value, Does.Contain("omniMatCapRotation = -1 * omniMatCapRotation;"));
+                Assert.That(variant.Value, Does.Contain("float3 emissive = 0;"));
+                Assert.That(variant.Value, Does.Contain(UnityToonRoot + "UTSLighting.hlsl"));
+                Assert.That(variant.Value, Does.Not.Contain("_Rotate_MatCapUV ="));
+            }
+        }
+
+        [Test]
+        public void Apply_UnityToonWithoutFacePlaneLeavesAuthoredBody()
+        {
+            var input = "Shader \"Fixture/Toon\" {\n" + ToonShader(patchedFacePlane: false) + "\n}";
+            var result = HlslShaderRelativeIncludeFork.Apply(input, UnityToonRoot + "UnityToon.shader", UnityToonFiles());
+            Assert.That(result.Text, Is.EqualTo(input));
+            Assert.That(result.Sidecars, Is.Empty);
+        }
+
+        private static string ToonShader(bool patchedFacePlane)
+        {
+            string face = patchedFacePlane
+                ? HlslRadialFacePlaneRewrite.ProgramPragmas + "#include \"" +
+                  HlslRadialFacePlaneRewrite.DestinationPathFor(
+                      "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl") + "\"\n"
+                : "";
+            return "SubShader { Pass {\nHLSLPROGRAM\n" + face +
+                "#include \"" + UnityToonBody + "\"\nENDHLSL\n} }\n";
+        }
+
+        private static FakeFileSystem UnityToonFiles()
+        {
+            var files = new FakeFileSystem();
+            files.Files[UnityToonRoot + "UTSLighting.hlsl"] = "// shared code";
+            files.Files[UnityToonBody] = "#if _SHADINGGRADEMAP\n#include \"" + ToonGrade +
+                "\"\n#else\n#include \"" + ToonFeather + "\"\n#endif\n";
+            const string variant = "#include \"../../Shaders/UTSLighting.hlsl\"\n" +
+                "float3 frag() {\n" +
+                "    float3 _Right_Axis = cross(_Camera_Front, _Up_Unit);\n" +
+                "    _Rotate_MatCapUV = -1 * _Rotate_MatCapUV;\n" +
+                "    float rotation = (_Rotate_MatCapUV * 3.141592654);\n" +
+                "#ifdef _EMISSIVE_SIMPLE\n    emissive = 1;\n#endif\n    return emissive;\n}\n";
+            files.Files[UnityToonRoot + "URP/" + ToonFeather] = variant;
+            files.Files[UnityToonRoot + "URP/" + ToonGrade] = variant;
+            return files;
+        }
+
+
         private const string LegacyClearCoatPass =
             "#ifndef LIGHTWEIGHT_FORWARD_LIT_PASS_INCLUDED\n" +
             "#include \"../ShaderLibrary/Lighting.hlsl\"\n" +

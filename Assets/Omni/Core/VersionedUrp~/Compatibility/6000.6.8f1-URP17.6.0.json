@@ -4,7 +4,7 @@
   "unityVersion": "6000.6.8f1",
   "converterManifest": "Converter/6000.6.8f1-URP17.6.0/manifest.json",
   "shadersManifest": "Shaders/URP/6000.6.8f1-URP17.6.0/manifest.json",
-  "converterResolvedHash": "3f11c97bab2111ed374eda50721e046bc228e258c4e931d7cee6af00a5e4370b",
+  "converterResolvedHash": "c4e2e8fa994b6ea2561e81a3e9236154a3b1d2e10724fd13fb642817b526376c",
   "shadersResolvedHash": "d1e8356485b736fbf02d109f9f56f2fe14b76f6e546911c18f1034b5cdc31b8f",
   "dependencyHashSpecification": "package-tree-sha256-v1",
   "dependencies": [
