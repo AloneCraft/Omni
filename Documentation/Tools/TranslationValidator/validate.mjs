@@ -45,8 +45,11 @@ function structure(body) {
 	const masked = maskCode(clean);
 	return {
 		headings: headings(clean).map((h) => h.depth),
-		code: codeBlocks(clean).map((b) => `${b.lang}:${codeSignature(b.code)}`),
-		refs: references(clean).map((r) => r.target).sort(),
+		// プログラムのコードは注釈以外の中身を比べる。text など言葉で書いた図は、言語ごとに違ってよいので種類だけを比べる。
+		code: codeBlocks(clean).map((b) => (['', 'text', 'txt', 'plain', 'plaintext'].includes(b.lang) ? `${b.lang}:(言葉)` : `${b.lang}:${codeSignature(b.code)}`)),
+		// 見出しのアンカー(# の後ろ)は言語ごとに違ってよいので、ページの部分だけを比べる。
+		// アンカーが実在するかは validate の V05 が確かめる。
+		refs: references(clean).map((r) => r.target.split('#')[0] || '#').sort(),
 		tables: (masked.match(/^\|\s*:?-{3,}/gm) ?? []).length,
 		math: (masked.match(/\$\$/g) ?? []).length,
 	};

@@ -266,6 +266,8 @@ function checkApiReferences(pages, report) {
 			// `型.メンバー`、`型.メンバー(...)`、`名前空間.型`、`名前空間.型.メンバー` の形だけを見る。
 			const text = c.text.replace(/\(.*\)$/, '').replace(/<[^>]*>/g, '').trim();
 			if (!/^[A-Z][\w]*(\.[A-Za-z_][\w]*)+$/.test(text)) continue;
+			// ファイル名(Omni.png、Omni.Core.asmdef など)は型ではない。
+			if (/\.(png|jpe?g|gif|webp|svg|webm|mp4|md|json|ya?ml|txt|unity|prefab|asset|mat|shader|hlsl|cginc|shadergraph|shadersubgraph|vfx|asmdef|asmref|cs|dll|tgz|zip|unitypackage|html|po|uss|uxml)$/i.test(text)) continue;
 			const parts = text.split('.');
 			if (parts[0] === 'Omni') {
 				// 完全名: いちばん長く一致する型を探す。
@@ -327,10 +329,12 @@ function checkSamples(pages, report) {
 		report.warn('V09', 'コード例', `C# のコード例 ${samples.length} 個の構文を検査していません(docs.mjs api を 1 回実行すると検査できます)`);
 		return { count: samples.length, checked: false };
 	}
-	const input = path.join(toolsDir, '.cache', 'samples.json');
+	// 検査を同時に何本も動かしても互いに上書きしないよう、プロセスごとに別のファイルにする。
+	const input = path.join(toolsDir, '.cache', `samples-${process.pid}.json`);
 	fs.mkdirSync(path.dirname(input), { recursive: true });
 	fs.writeFileSync(input, JSON.stringify(samples));
 	const result = spawnSync('dotnet', [dll, '--check-samples', input], { encoding: 'utf8' });
+	fs.rmSync(input, { force: true });
 	if (result.error) {
 		report.warn('V09', 'コード例', `dotnet を実行できないため、C# のコード例 ${samples.length} 個の構文を検査していません`);
 		return { count: samples.length, checked: false };
@@ -400,13 +404,28 @@ export function run(args) {
 	const stubs = printStatus(manifest, pages);
 	if (release) for (const p of stubs) report.error('V10', `${p.lang}/${p.rel}`, '準備中のページが残っています');
 
+	// --pages id1,id2: 指定したページ(両方の言語)の指摘だけを出し、合否もそれだけで決める(分担して書くとき用)。
+	const pagesArg = args.find((a) => a.startsWith('--pages='))?.slice('--pages='.length);
+	let errors = report.errors;
+	let warnings = report.warnings;
+	if (pagesArg) {
+		const rels = pagesArg
+			.split(',')
+			.map((id) => manifest.byId.get(id.trim()))
+			.filter(Boolean)
+			.flatMap((p) => manifest.languages.map((lang) => `${lang}/${p.rel}`));
+		const mine = (x) => rels.some((r) => x.where === r || x.where.startsWith(`${r}:`));
+		errors = errors.filter(mine);
+		warnings = warnings.filter(mine);
+		console.log(`\n(--pages: ${rels.length / manifest.languages.length} ページの指摘だけを出します)`);
+	}
 	const print = (list, label) => {
 		const sorted = [...list].sort((a, b) => a.code.localeCompare(b.code) || a.where.localeCompare(b.where));
 		for (const x of sorted) console.log(`${label} ${x.code} ${x.where}: ${x.message}`);
 	};
 	console.log('');
-	print(report.warnings, '警告');
-	print(report.errors, 'エラー');
-	console.log(`\n検証: ページ ${pages.filter((p) => !p.isNote).length} 個、C# のコード例 ${samples.count} 個${samples.checked ? '' : '(未検査)'}。エラー ${report.errors.length} 件、警告 ${report.warnings.length} 件。`);
-	return report.errors.length === 0 ? 0 : 1;
+	print(warnings, '警告');
+	print(errors, 'エラー');
+	console.log(`\n検証: ページ ${pages.filter((p) => !p.isNote).length} 個、C# のコード例 ${samples.count} 個${samples.checked ? '' : '(未検査)'}。エラー ${errors.length} 件、警告 ${warnings.length} 件。`);
+	return errors.length === 0 ? 0 : 1;
 }
