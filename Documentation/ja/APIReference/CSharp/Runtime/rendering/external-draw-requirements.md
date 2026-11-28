@@ -1,6 +1,7 @@
 ---
 id: "api.type.Omni.ExternalDrawRequirements"
 generated: true
+description: "外部の描画経路が、Omni のカメラの準備に求めることを表すフラグです。"
 ---
 # ExternalDrawRequirements
 
@@ -19,13 +20,15 @@ generated: true
 public enum ExternalDrawRequirements : byte
 ```
 
+[ExternalDrawPaths.Register](./external-draw-paths.md) に渡す関数が返す値です。`[Flags]` なので、値は組み合わせられます。`SceneViewContent` は `CameraPacket` の内容も含みます。使い方は [独自の GPU 描画とつなぐ](../../../../04_DeveloperGuide/external-draw-paths.md) を見てください。
+
 ## 値
 
 | 名前 | 値 | 説明 |
 | --- | --- | --- |
-| `None` | `0` | (説明はまだありません) |
-| `CameraPacket` | `1 << 0` | (説明はまだありません) |
-| `SceneViewContent` | `1 << 1` | (説明はまだありません) |
+| `None` | `0` | このカメラでは何も求めません。Omni は、外部の経路のための準備をしません。 |
+| `CameraPacket` | `1 << 0` | カメラごとの値(シェーダーの `_OmniRadialCamera_*`)を有効にします。外部の経路の物体が、対数の写像に必要なカメラの値を読むために求めます。 |
+| `SceneViewContent` | `1 << 1` | Scene View へ実際の形(ジオメトリ)を出すことを宣言します。Omni の Renderer が無い Scene View でも、外部の経路の描画が有効になります。`CameraPacket` も同時に有効になります。 |
 
 ---
 

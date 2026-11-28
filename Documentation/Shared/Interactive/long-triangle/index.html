@@ -1,0 +1,727 @@
+<!doctype html>
+<!--
+  大きな三角形の奥行きを 3D で確かめる図(WebGL2)。単体で開いても、ドキュメントのページへ埋め込んでも動く(外部のファイルを読まない)。
+  - 上段: 同じ床と壁を、論理空間・写像後の空間(GPU が描く平らな三角形)・写像後の空間(陰面消去に使う奥行き)で、外から見る。
+  - 下段: 目から見た絵を、正解・奥行き線形補間・奥行き対数補間・交点方式で描き、正解と違う画素を示す。
+  写像は Assets/Omni/Core/Runtime/Sharders/RadialWarp.hlsl と同じ F(d) = log2(1 + d·M)。各方式の奥行きの式は、
+  技術仕様「頂点変換と大きな三角形」(Documentation/ja/05_TechnicalReference/vertex-transform.md)の定義と同じ。
+  この図は説明用の小さな描画で、Omni の実装そのものではない(交点方式の物体座標の上位・下位の 2 つの float、近傍切り出し、
+  clip 座標の z の扱いは含まない)。奥行き対数補間は、このブラウザーの GPU が単精度で補間した結果をそのまま使う。
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Long triangle explorer</title>
+<style>
+	:root { color-scheme: light; --ink: #10151b; --muted: #55606d; --line: #d5dbe3; --accent: #1b6c99; --bg: #ffffff; --panel: #f4f6f9; }
+	* { box-sizing: border-box; }
+	body { margin: 0; padding: 14px 16px 18px; font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif; color: var(--ink); background: var(--bg); }
+	h1 { font-size: 16px; margin: 0 0 2px; }
+	h2 { font-size: 13px; margin: 10px 0 4px; }
+	.sub { color: var(--muted); margin: 0 0 10px; font-size: 13px; }
+	.top { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+	button, select { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 3px 8px; font: inherit; color: var(--ink); }
+	button { cursor: pointer; }
+	button.lang { color: var(--muted); white-space: nowrap; }
+	.controls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 14px; background: var(--panel); border-radius: 8px; padding: 8px 12px; }
+	.controls label { display: block; font-weight: 600; font-size: 12px; cursor: help; }
+	.controls output { float: right; font-weight: 400; font-variant-numeric: tabular-nums; }
+	.controls small { display: none; }
+	.controls select, .controls button { font-size: 12px; margin-top: 3px; }
+	input[type=range] { width: 100%; margin: 4px 0 0; accent-color: var(--accent); }
+	.stage { position: relative; border-radius: 8px; overflow: hidden; background: #0e1420; touch-action: none; }
+	.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+	#topStage { aspect-ratio: 3 / 1; }
+	#eyeStage { aspect-ratio: 16 / 3; cursor: crosshair; }
+	#topStage canvas { cursor: grab; }
+	#topStage canvas:active { cursor: grabbing; }
+	.labels { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 2px 8px; margin: 0 0 3px; font-size: 12px; line-height: 1.35; color: var(--muted); }
+	.lab b { color: var(--ink); }
+	.lab .bad { color: #c0392b; font-weight: 600; }
+	.lab .ok { color: #1e8449; font-weight: 600; }
+	.lab select { font-size: 12px; padding: 0 4px; margin-top: 2px; max-width: 100%; }
+	.divider { position: absolute; background: #fff; opacity: 0.5; pointer-events: none; }
+	.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+	.sw { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+	table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; margin-top: 8px; }
+	th, td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+	td.num, th.num { text-align: right; white-space: nowrap; }
+	th { font-weight: 600; color: var(--muted); font-size: 12px; }
+	.note { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+	.fallback { padding: 24px; color: #e8edf3; }
+	@media (max-width: 520px) {
+		.controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+		#topStage { aspect-ratio: 1 / 3; }
+		#topLabels { --n: 1; }
+		#eyeStage { aspect-ratio: 4 / 3; }
+	}
+</style>
+</head>
+<body>
+<div class="top">
+	<div>
+		<h1 data-t="title"></h1>
+		<p class="sub" data-t="sub"></p>
+	</div>
+	<button class="lang" id="lang" type="button"></button>
+</div>
+
+<div class="controls">
+	<div><label for="len"><span data-t="len"></span> <output id="lenOut"></output></label><input id="len" type="range" min="1" max="6" step="0.05" value="5.7"><small data-t="lenHelp"></small></div>
+	<div><label for="h"><span data-t="h"></span> <output id="hOut"></output></label><input id="h" type="range" min="-1" max="3" step="0.02" value="1.08"><small data-t="hHelp"></small></div>
+	<div><label for="wall"><span data-t="wall"></span> <output id="wallOut"></output></label><input id="wall" type="range" min="0.3" max="5" step="0.02" value="1.6"><small data-t="wallHelp"></small></div>
+	<div><label for="split"><span data-t="split"></span> <output id="splitOut"></output></label><input id="split" type="range" min="0" max="10" step="1" value="0"><small data-t="splitHelp"></small></div>
+	<div><label for="m"><span data-t="m"></span> <output id="mOut"></output></label><input id="m" type="range" min="-3" max="3" step="0.05" value="0"><small data-t="mHelp"></small></div>
+	<div><label for="pitch"><span data-t="pitch"></span> <output id="pitchOut"></output></label><input id="pitch" type="range" min="-45" max="10" step="0.5" value="-14"><small data-t="pitchHelp"></small></div>
+	<div><label for="pos" data-t="pos"></label><select id="pos"><option value="edge" data-t="posEdge"></option><option value="center" data-t="posCenter"></option></select><small data-t="posHelp"></small></div>
+	<div><label data-t="reset0"></label><button id="reset" type="button" data-t="reset"></button><small data-t="resetHelp"></small></div>
+</div>
+
+<h2 data-t="topTitle"></h2>
+<div class="labels" id="topLabels">
+	<div class="lab" id="cap0"></div>
+	<div class="lab" id="cap1"></div>
+	<div class="lab" id="cap2"><span id="cap2t"></span><select id="depthMethod"><option value="1" data-t="mLinear"></option><option value="2" data-t="mTrue"></option></select></div>
+</div>
+<div class="stage" id="topStage">
+	<canvas id="topGl"></canvas>
+</div>
+<div class="legend" id="legendTop"></div>
+
+<h2 data-t="eyeTitle"></h2>
+<div class="labels" id="eyeLabels">
+	<div class="lab" id="e0"></div>
+	<div class="lab" id="e1"></div>
+	<div class="lab" id="e2"></div>
+	<div class="lab" id="e3"></div>
+</div>
+<div class="stage" id="eyeStage">
+	<canvas id="eyeGl"></canvas>
+	<canvas id="eyeOverlay"></canvas>
+	<div id="eyeDividers"></div>
+</div>
+<div class="legend" id="legendEye"></div>
+
+<table>
+	<thead><tr><th data-t="hItem"></th><th class="num" data-t="hLogical"></th><th class="num" data-t="hMapped"></th></tr></thead>
+	<tbody id="rows"></tbody>
+</table>
+<p class="note" data-t="note1"></p>
+<p class="note" data-t="note2"></p>
+
+<script>
+'use strict';
+const TEXT = {
+	ja: {
+		title: '大きな三角形の奥行き',
+		sub: '頂点だけを写像すると、三角形は写像後の空間で平らなままです。本当の面は写像で曲がるので、長い三角形ほど途中の奥行きがずれ、床が壁の手前に出ることがあります。目から見た輪郭は変わらないので、正しく見せるには、陰面消去に使う奥行きを方式で直します。',
+		len: '床の三角形の長さ', lenHelp: '床の帯の長さ(論理空間)。',
+		h: '目と床の距離 h', hHelp: '目から床の面までの垂直の距離。',
+		wall: '壁までの距離', wallHelp: 'これより奥の床は、壁に隠れるのが正しい。',
+		split: '分割の数', splitHelp: '床を長さ方向に何個に分けるか。',
+		m: 'View Scale M', mHelp: '大きいほど、近くの曲がりが強い。',
+		pitch: '目の上下の向き', pitchHelp: '負の値で下を向く。',
+		pos: '目の位置', posCenter: '三角形の中ほど(頂点が目の後ろにもある)', posEdge: '三角形の端の近く', posHelp: '中ほどでは、三角形が目をまたぐ。',
+		reset0: '視点', reset: '最初に戻す', resetHelp: '上段はドラッグで回し、ホイールで寄る。',
+		topTitle: '1. 外から見る(上段の 3 つは同じ向きで回る)',
+		c0: '<b>① 論理空間</b> 本当の床と壁',
+		c1: '<b>② 写像後: GPU が描く三角形</b> 頂点を結んだ平らな面',
+		c2: '<b>③ 写像後: 陰面消去に使う奥行き</b>',
+		mLinear: '奥行き線形補間(平らな面)', mTrue: '奥行き対数補間・交点方式(本当の面)',
+		eyeTitle: '2. 目から見る(画素をクリックすると、その視線を上段に出す)',
+		eTruth: '正解', eLinear: '奥行き線形補間', eLog: '奥行き対数補間', eFace: '交点方式',
+		mism: (p) => `正解と違う画素 ${p}`,
+		legEye: '目の位置と視野', legRay: '選んだ視線', legChord: '平らな三角形(GPU が描く面)', legTrue: '本当の面(写像後)', legWall: '壁と柱', legFloor: '床',
+		legHitChord: '平らな面との交点', legHitTrue: '本当の面との交点', legHitWall: '壁・柱との交点', legWrong: '正解と違う画素', legCross: '選んだ画素',
+		hItem: '選んだ視線', hLogical: '写像前(m)', hMapped: '写像後',
+		rAngle: '視線の下向きの角度', rFloor: '床の本当の面まで', rWall: '壁・柱まで', rChord: '平らな三角形まで(奥行き線形補間)', rNone: '当たらない',
+		rSeen: '見える物', rTruthSeen: '正解', rLinSeen: '奥行き線形補間', rTrueSeen: '奥行き対数補間・交点方式', sFloor: '床', sWall: '壁・柱', sSky: '空',
+		note1: '上段の ② と ③ は、同じ写像後の空間です。GPU が画面に塗る範囲は、② の平らな三角形で決まります(目から見た輪郭は ① と同じ)。どちらが手前かは、③ の奥行きで決まります。奥行き線形補間は平らな面の奥行きをそのまま使うので、床が壁の手前に出ます。奥行き対数補間と交点方式は、画素ごとに本当の面の奥行きへ直すので、壁が床を隠します。',
+		note2: 'この図は WebGL2 で描いた説明用の小さな描画です。写像と各方式の奥行きの式は、技術仕様の定義と同じです。奥行き対数補間は、このブラウザーの GPU が単精度で補間した結果をそのまま使います。交点方式は 3 頂点から面を作り、目に最も近い頂点から距離を測りますが、Omni の実装の物体座標の上位・下位の 2 つの float、近傍切り出し、clip 座標の扱いは含みません。正解は、視線と本当の面(各面の平面を倍精度で求めたもの)の交点を、この図の中で直接計算したものです。',
+		noGl: 'この図は WebGL2 を使います。お使いのブラウザーでは表示できません。',
+		other: 'English',
+	},
+	en: {
+		title: 'Depth of large triangles',
+		sub: 'If only the vertices are mapped, a triangle stays flat in mapped space. The true surface bends under the mapping, so the longer the triangle, the more the depth inside it drifts, and the floor can come out in front of the wall. The outline seen from the eye does not change, so to make it look right, a method corrects the depth used for hidden-surface removal.',
+		len: 'Floor triangle length', lenHelp: 'Length of the floor strip (logical space).',
+		h: 'Eye to floor h', hHelp: 'Perpendicular distance from the eye to the floor plane.',
+		wall: 'Distance to the wall', wallHelp: 'Floor beyond this should be hidden by the wall.',
+		split: 'Subdivisions', splitHelp: 'How many pieces the floor is split into along its length.',
+		m: 'View Scale M', mHelp: 'Larger values bend the near range more strongly.',
+		pitch: 'Eye pitch', pitchHelp: 'Negative values look down.',
+		pos: 'Eye position', posCenter: 'Middle of the triangle (a vertex is also behind the eye)', posEdge: 'Near one end', posHelp: 'In the middle, the triangle spans the eye.',
+		reset0: 'Views', reset: 'Reset', resetHelp: 'Drag the top row to orbit; use the wheel to zoom.',
+		topTitle: '1. Seen from outside (the three top views orbit together)',
+		c0: '<b>① Logical space</b> the real floor and wall',
+		c1: '<b>② Mapped: triangles the GPU draws</b> flat faces between mapped vertices',
+		c2: '<b>③ Mapped: depth used for hidden-surface removal</b>',
+		mLinear: 'Linear depth interpolation (flat face)', mTrue: 'Logarithmic depth interpolation / face-plane method (true surface)',
+		eyeTitle: '2. Seen from the eye (click a pixel to show its ray in the top row)',
+		eTruth: 'Ground truth', eLinear: 'Linear depth interpolation', eLog: 'Logarithmic depth interpolation', eFace: 'Face-plane method',
+		mism: (p) => `pixels differing from the truth ${p}`,
+		legEye: 'eye and field of view', legRay: 'selected ray', legChord: 'flat triangles (what the GPU draws)', legTrue: 'true surface (mapped)', legWall: 'wall and pillars', legFloor: 'floor',
+		legHitChord: 'hit on the flat face', legHitTrue: 'hit on the true surface', legHitWall: 'hit on the wall or a pillar', legWrong: 'pixel differing from the truth', legCross: 'selected pixel',
+		hItem: 'Selected ray', hLogical: 'Unmapped (m)', hMapped: 'Mapped',
+		rAngle: 'Downward angle of the ray', rFloor: 'To the true floor', rWall: 'To the wall or a pillar', rChord: 'To the flat triangle (linear depth interpolation)', rNone: 'no hit',
+		rSeen: 'What is visible', rTruthSeen: 'Ground truth', rLinSeen: 'Linear depth interpolation', rTrueSeen: 'Logarithmic interpolation / face-plane', sFloor: 'floor', sWall: 'wall or pillar', sSky: 'sky',
+		note1: 'Views ② and ③ show the same mapped space. Which pixels the GPU fills is decided by the flat triangles in ② (the outline seen from the eye is the same as in ①). Which surface is in front is decided by the depth in ③. Linear depth interpolation uses the depth of the flat face as is, so the floor comes out in front of the wall. Logarithmic depth interpolation and the face-plane method correct the depth per pixel to the true surface, so the wall hides the floor.',
+		note2: 'This is a small WebGL2 renderer for explanation. The mapping and each method\'s depth formula are the same as the definitions in the Technical Reference. Logarithmic depth interpolation uses the single-precision interpolation of this browser\'s GPU as is. The face-plane method builds the plane from the three vertices and measures from the vertex nearest the eye, but it does not include the high/low float pair in object space, near-patch extraction, or the clip-space handling of Omni\'s implementation. The ground truth is the intersection of the ray with the true surfaces (the plane of each face, computed in double precision), computed directly in this tool.',
+		noGl: 'This tool uses WebGL2, which your browser cannot display.',
+		other: '日本語',
+	},
+};
+
+let lang = 'en';
+try { if (window.parent !== window) lang = window.parent.document.documentElement.lang || lang; } catch (e) { /* 別の出どころのページへ埋め込まれた場合 */ }
+if (lang === 'en' && window.parent === window && (navigator.language || '').toLowerCase().startsWith('ja')) lang = 'ja';
+lang = lang.toLowerCase().startsWith('ja') ? 'ja' : 'en';
+const $ = (id) => document.getElementById(id);
+
+// ───────────────────────── 写像(RadialWarp.hlsl の RadialLog2OnePlusPowerOfTwo と同じ形)
+const mapLog2 = (x) => Math.max(x, 0) + Math.log1p(2 ** -Math.abs(x)) / Math.LN2;
+const F = (d, log2M) => (d <= 0 ? 0 : mapLog2(Math.log2(d) + log2M));
+const mapPoint = (p, log2M) => { const d = Math.hypot(p[0], p[1], p[2]); if (d === 0) return [0, 0, 0]; const s = F(d, log2M) / d; return [p[0] * s, p[1] * s, p[2] * s]; };
+
+// ───────────────────────── 小さな行列(列を先に並べる)
+const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]; return o; };
+const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+function perspective(fovY, aspect, near, far) { const f = 1 / Math.tan(fovY / 2), o = new Float32Array(16); o[0] = f / aspect; o[5] = f; o[10] = (far + near) / (near - far); o[11] = -1; o[14] = (2 * far * near) / (near - far); return o; }
+function lookAt(eye, target, up) {
+	const z = norm(sub3(eye, target)), x = norm(cross(up, z)), y = cross(z, x), o = new Float32Array(16);
+	o[0] = x[0]; o[4] = x[1]; o[8] = x[2]; o[12] = -dot(x, eye);
+	o[1] = y[0]; o[5] = y[1]; o[9] = y[2]; o[13] = -dot(y, eye);
+	o[2] = z[0]; o[6] = z[1]; o[10] = z[2]; o[14] = -dot(z, eye);
+	o[15] = 1;
+	return { m: o, x, y, z };
+}
+
+// ───────────────────────── 場面(目が原点。-Z が前、Y が上。単位は論理空間の m)
+const EYE_FOV = 60 * Math.PI / 180, EYE_ASPECT = 4 / 3;
+function params() {
+	const L = 10 ** Number($('len').value), h = 10 ** Number($('h').value), wall = 10 ** Number($('wall').value);
+	const n = 2 ** Number($('split').value), log2M = Number($('m').value) * Math.log2(10);
+	const pitch = Number($('pitch').value) * Math.PI / 180;
+	const center = $('pos').value === 'center';
+	const z0 = center ? L / 2 : -0.5, z1 = z0 - L; // z0 が手前の端(中ほどのときは目の後ろ)
+	const halfW = Math.max(wall * 0.9, h * 8);
+	const wallHalf = wall * 0.35, wallTop = -h + Math.max(wall * 0.3, h * 0.6);
+	return { L, h, wall, n, log2M, pitch, center, z0, z1, halfW, wallHalf, wallTop };
+}
+function eyeBasis(P) { return lookAt([0, 0, 0], [0, Math.sin(P.pitch), -Math.cos(P.pitch)], [0, 1, 0]); }
+
+// 四角形の一覧。各四角形は 4 隅、種類(0 = 床、1 = 壁と柱)、分割の数、本当の面(法線 n と定数 c = n·点)を持つ。
+function planeOf(a, b, c) { const n = norm(cross(sub3(b, a), sub3(c, a))); return [n[0], n[1], n[2], dot(n, a)]; }
+function buildQuads(P) {
+	const quads = [];
+	const quad = (p, kind, sub, floor) => quads.push({ p, kind, sub, floor, plane: planeOf(p[0], p[1], p[2]) });
+	for (let k = 0; k < P.n; k++) {
+		const za = P.z0 + (P.z1 - P.z0) * (k / P.n), zb = P.z0 + (P.z1 - P.z0) * ((k + 1) / P.n);
+		quad([[-P.halfW, -P.h, za], [P.halfW, -P.h, za], [P.halfW, -P.h, zb], [-P.halfW, -P.h, zb]], 0, 1, true);
+	}
+	// 箱(床に立つ)。前、後ろ、左、右、上の 5 面。
+	const box = (cx, zFront, halfX, depth, top, sub) => {
+		const x0 = cx - halfX, x1 = cx + halfX, y0 = -P.h, y1 = top, zf = zFront, zb = zFront - depth;
+		quad([[x0, y0, zf], [x1, y0, zf], [x1, y1, zf], [x0, y1, zf]], 1, sub);
+		quad([[x1, y0, zb], [x0, y0, zb], [x0, y1, zb], [x1, y1, zb]], 1, sub);
+		quad([[x0, y0, zb], [x0, y0, zf], [x0, y1, zf], [x0, y1, zb]], 1, sub);
+		quad([[x1, y0, zf], [x1, y0, zb], [x1, y1, zb], [x1, y1, zf]], 1, sub);
+		quad([[x0, y1, zf], [x1, y1, zf], [x1, y1, zb], [x0, y1, zb]], 1, sub);
+	};
+	box(0, -P.wall, P.wallHalf, Math.max(P.wall * 0.08, P.h * 0.3), P.wallTop, 4); // 壁
+	box(-P.wallHalf * 1.55, -P.wall * 0.55, P.wall * 0.045, P.wall * 0.09, -P.h + (P.wallTop + P.h) * 1.25, 2); // 壁より手前の柱
+	box(P.wallHalf * 1.45, -P.wall * 1.7, P.wall * 0.06, P.wall * 0.12, -P.h + (P.wallTop + P.h) * 1.6, 2); // 壁より奥の柱
+	return quads;
+}
+// 三角形の一覧([a, b, c, kind, plane])。四角形を sub × sub に分ける。
+function buildTriangles(P, quads) {
+	const tris = [];
+	const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+	for (const q of quads) {
+		const at = (u, v) => lerp(lerp(q.p[0], q.p[1], u), lerp(q.p[3], q.p[2], u), v);
+		for (let i = 0; i < q.sub; i++) for (let j = 0; j < q.sub; j++) {
+			const a = at(i / q.sub, j / q.sub), b = at((i + 1) / q.sub, j / q.sub), c = at((i + 1) / q.sub, (j + 1) / q.sub), d = at(i / q.sub, (j + 1) / q.sub);
+			tris.push([a, b, c, q.kind, q.plane], [a, c, d, q.kind, q.plane]);
+		}
+	}
+	return tris;
+}
+
+// 写像後の本当の面を細かい格子で作る(観察用)。頂点ごとに写像する。
+function geometricSamples(lo, hi, unit, count) {
+	const set = new Set([lo, hi]);
+	if (lo < 0 && hi > 0) set.add(0);
+	for (let k = -40; k <= 160; k++) { const v = unit * 2 ** (k / 6); for (const s of [v, -v]) if (s > lo && s < hi) set.add(s); }
+	for (let i = 1; i < count; i++) set.add(lo + ((hi - lo) * i) / count);
+	return [...set].sort((a, b) => a - b);
+}
+
+// ───────────────────────── GLSL
+const COMMON = `#version 300 es
+precision highp float;
+uniform float uLog2M; uniform float uH; uniform float uWall;
+float mapLog2(float x){ return max(x, 0.0) + log2(1.0 + exp2(-abs(x))); }
+float Fmap(float d){ return d <= 0.0 ? 0.0 : mapLog2(log2(d) + uLog2M); }
+`;
+const PATTERN = `
+vec3 pattern(vec3 p, float kind, vec3 n){
+	vec2 uv = abs(n.y) > 0.5 ? p.xz : abs(n.x) > 0.5 ? p.zy : p.xy;
+	float s = kind < 0.5 ? uH * 0.5 : uWall * 0.05;
+	vec2 q = uv / s;
+	vec2 w = fwidth(q);
+	float c = mod(floor(q.x) + floor(q.y), 2.0);
+	float fade = clamp(1.0 - max(w.x, w.y) * 0.9, 0.0, 1.0);
+	vec3 a = kind < 0.5 ? vec3(0.34, 0.58, 0.76) : vec3(0.88, 0.82, 0.72);
+	vec3 b = kind < 0.5 ? vec3(0.19, 0.37, 0.54) : vec3(0.70, 0.64, 0.55);
+	return mix((a + b) * 0.5, mix(a, b, c), fade);
+}
+`;
+const EYE_VS = `${COMMON}
+in vec3 aPos; in vec3 aV0; in vec3 aV1; in vec3 aV2; in float aKind; in vec4 aPlane;
+uniform mat4 uVP;
+out vec3 vMapped; out vec3 vLogical; out vec4 vLogW;
+flat out vec3 fV0; flat out vec3 fV1; flat out vec3 fV2; flat out float fKind; flat out vec4 fPlane;
+void main(){
+	float d = length(aPos);
+	float s = d > 0.0 ? Fmap(d) / d : exp2(uLog2M) / 0.6931472;
+	vec3 m = aPos * s;
+	vMapped = m;            // 写像後の位置(GPU が平らな三角形の上で補間する)
+	vLogical = aPos;        // 写像前の位置を、写像後の w で補間したもの(奥行き線形補間の模様に使う)
+	vLogW = vec4(m, s);     // 奥行き対数補間: (v_i w_i, w_i)。割ると元の三角形の上の点になる
+	fV0 = aV0; fV1 = aV1; fV2 = aV2; fKind = aKind; fPlane = aPlane;
+	gl_Position = uVP * vec4(m, 1.0);
+}`;
+const EYE_FS = `${COMMON}${PATTERN}
+in vec3 vMapped; in vec3 vLogical; in vec4 vLogW;
+flat in vec3 fV0; flat in vec3 fV1; flat in vec3 fV2; flat in float fKind; flat in vec4 fPlane;
+uniform vec3 uLight;
+uniform int uMethod; uniform int uIdPass; uniform float uFar; uniform float uFogFar; uniform vec3 uSky;
+out vec4 o;
+void main(){
+	vec3 dir = normalize(vMapped); // 写像は向きを保つので、写像後の点は画素の視線の上にある
+	float dm; vec3 P;
+	if (uMethod == 1) {
+		dm = length(vMapped); P = vLogical;                 // 奥行き線形補間: 平らな三角形の奥行き
+	} else if (uMethod == 2) {
+		P = vLogW.xyz / vLogW.w; dm = Fmap(length(P));      // 奥行き対数補間: 補間で戻した元の面の点を写像
+	} else {
+		vec3 n; vec3 q;
+		if (uMethod == 3) {                                  // 交点方式: 3 頂点の面と視線の交点
+			n = cross(fV1 - fV0, fV2 - fV0);
+			float l0 = dot(fV0, fV0), l1 = dot(fV1, fV1), l2 = dot(fV2, fV2);
+			q = fV0; if (l1 < l0 && l1 <= l2) q = fV1; else if (l2 < l0 && l2 < l1) q = fV2;
+		} else {                                             // 正解: 本当の面(倍精度で求めた面)と視線の交点
+			n = fPlane.xyz; q = fPlane.xyz * fPlane.w;
+		}
+		float t = dot(n, q) / dot(n, dir);
+		if (!(t > 0.0)) discard;
+		P = dir * t; dm = Fmap(t);
+	}
+	gl_FragDepth = clamp(dm / uFar, 0.0, 1.0);
+	if (uIdPass == 1) { o = vec4(fKind < 0.5 ? 1.0 : 0.0, fKind < 0.5 ? 0.0 : 1.0, 0.0, 1.0); return; }
+	vec3 nn = fPlane.xyz; if (dot(nn, dir) > 0.0) nn = -nn;
+	vec3 col = pattern(P, fKind, fPlane.xyz) * (0.5 + 0.5 * max(dot(nn, uLight), 0.0));
+	float fog = clamp(Fmap(length(P)) / uFogFar, 0.0, 1.0);
+	o = vec4(mix(col, uSky, fog * 0.72), 1.0);
+}`;
+const OBS_VS = `${COMMON}
+in vec3 aPos; in vec3 aLog; in float aKind; in vec3 aN;
+uniform mat4 uVP;
+out vec3 vLog; out vec3 vW; flat out float fKind; flat out vec3 fN;
+void main(){ vLog = aLog; vW = aPos; fKind = aKind; fN = aN; gl_Position = uVP * vec4(aPos, 1.0); }`;
+const OBS_FS = `${COMMON}${PATTERN}
+in vec3 vLog; in vec3 vW; flat in float fKind; flat in vec3 fN;
+uniform vec4 uTint; uniform vec3 uLight;
+out vec4 o;
+void main(){
+	vec3 nrm = normalize(cross(dFdx(vW), dFdy(vW)));
+	float l = 0.45 + 0.55 * abs(dot(nrm, uLight));
+	vec3 col = pattern(vLog, fKind, fN) * l;
+	col = mix(col, uTint.rgb, (uTint.rgb == vec3(0.0) || fKind > 0.5) ? 0.0 : 0.55); // 色を付けるのは床だけ
+	o = vec4(col, uTint.a);
+}`;
+const LINE_VS = `#version 300 es
+precision highp float;
+in vec3 aPos; in vec3 aCol; uniform mat4 uVP; uniform float uPoint; out vec3 vCol;
+void main(){ vCol = aCol; gl_PointSize = uPoint; gl_Position = uVP * vec4(aPos, 1.0); }`;
+const LINE_FS = `#version 300 es
+precision highp float;
+in vec3 vCol; uniform float uAlpha; out vec4 o;
+void main(){ o = vec4(vCol, uAlpha); }`;
+
+function makeGl(canvas) {
+	const gl = canvas.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true });
+	if (!gl) return null;
+	const compile = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+	const program = (vs, fs) => {
+		const p = gl.createProgram();
+		gl.attachShader(p, compile(gl.VERTEX_SHADER, vs)); gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
+		if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+		const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+		for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name; u[name] = gl.getUniformLocation(p, name); }
+		const a = {}; const na = gl.getProgramParameter(p, gl.ACTIVE_ATTRIBUTES);
+		for (let i = 0; i < na; i++) { const name = gl.getActiveAttrib(p, i).name; a[name] = gl.getAttribLocation(p, name); }
+		return { p, u, a };
+	};
+	return { gl, program };
+}
+// 頂点の配列(各頂点に、名前ごとの成分を並べる)を VAO にする
+function makeMesh(ctx, prog, layout, data, mode) {
+	const { gl } = ctx;
+	const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+	const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+	const stride = layout.reduce((s, [, n]) => s + n, 0) * 4;
+	let off = 0;
+	for (const [name, n] of layout) { const loc = prog.a[name]; if (loc !== undefined && loc >= 0) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, stride, off); } off += n * 4; }
+	gl.bindVertexArray(null);
+	return { vao, buf, count: data.length / (stride / 4), mode, prog, dispose() { gl.deleteBuffer(buf); gl.deleteVertexArray(vao); } };
+}
+
+// ───────────────────────── 状態
+const DEFAULT_VIEW = { yaw: 0.95, tilt: 0.42, zoom: 1 };
+const view = { ...DEFAULT_VIEW };
+let ray = null; // 選んだ視線(論理空間の向き)
+
+const topCanvas = $('topGl'), eyeCanvas = $('eyeGl'), overlay = $('eyeOverlay');
+const topCtx = makeGl(topCanvas), eyeCtx = makeGl(eyeCanvas);
+let topProg, topLine, eyeProg, scene = null;
+if (topCtx && eyeCtx) {
+	topProg = topCtx.program(OBS_VS, OBS_FS); topLine = topCtx.program(LINE_VS, LINE_FS);
+	eyeProg = eyeCtx.program(EYE_VS, EYE_FS);
+} else {
+	$('topStage').innerHTML = `<p class="fallback">${TEXT[lang].noGl}</p>`;
+	$('eyeStage').innerHTML = '';
+}
+
+function defaultRay(P) { return norm([0, -P.h, -P.wall * 1.5]); }
+
+// ───────────────────────── 交点(倍精度。表と上段の印に使う)
+function rayTri(dir, a, b, c) {
+	const e1 = sub3(b, a), e2 = sub3(c, a), p = cross(dir, e2), det = dot(e1, p);
+	if (Math.abs(det) < 1e-300) return Infinity;
+	const s = [-a[0], -a[1], -a[2]], u = dot(s, p) / det; if (u < -1e-9 || u > 1 + 1e-9) return Infinity;
+	const q = cross(s, e1), v = dot(dir, q) / det; if (v < -1e-9 || u + v > 1 + 1e-9) return Infinity;
+	const t = dot(e2, q) / det; return t > 0 ? t : Infinity;
+}
+function analyze(P, tris, dir) {
+	let floorT = Infinity, wallT = Infinity, chordFloor = Infinity, chordWall = Infinity;
+	for (const [a, b, c, k] of tris) {
+		const t = rayTri(dir, a, b, c);
+		const tm = rayTri(dir, mapPoint(a, P.log2M), mapPoint(b, P.log2M), mapPoint(c, P.log2M));
+		if (k === 0) { floorT = Math.min(floorT, t); chordFloor = Math.min(chordFloor, tm); } else { wallT = Math.min(wallT, t); chordWall = Math.min(chordWall, tm); }
+	}
+	const seen = (f, w) => (f === Infinity && w === Infinity ? 'sky' : f < w ? 'floor' : 'wall');
+	const Ff = floorT < Infinity ? F(floorT, P.log2M) : Infinity, Fw = wallT < Infinity ? F(wallT, P.log2M) : Infinity;
+	return { floorT, wallT, Ff, Fw, chordFloor, chordWall, truth: seen(floorT, wallT), linear: seen(chordFloor, chordWall), corrected: seen(Ff, Fw) };
+}
+
+// ───────────────────────── 描画: 上段
+function topLayout(w, h) {
+	const stacked = w < h; // 縦に並べる
+	return [0, 1, 2].map((i) => (stacked ? [0, Math.round(h - ((i + 1) * h) / 3), w, Math.round(h / 3)] : [Math.round((i * w) / 3), 0, Math.round(w / 3), h]));
+}
+function buildTop(P, tris, quads) {
+	const ctx = topCtx, prog = topProg, line = topLine;
+	const meshes = [];
+	const layout = [['aPos', 3], ['aLog', 3], ['aKind', 1], ['aN', 3]];
+	const push = (arr, p, logical, kind, n) => arr.push(p[0], p[1], p[2], logical[0], logical[1], logical[2], kind, n[0], n[1], n[2]);
+	// ① 論理空間: 三角形そのもの
+	const logical = []; for (const [a, b, c, k, pl] of tris) for (const v of [a, b, c]) push(logical, v, v, k, pl);
+	// ② 平らな三角形: 頂点だけを写像
+	const chord = []; for (const [a, b, c, k, pl] of tris) for (const v of [a, b, c]) push(chord, mapPoint(v, P.log2M), v, k, pl);
+	// ③ 本当の面: 細かい格子を頂点ごとに写像
+	const trueSurf = [];
+	const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+	const zs = geometricSamples(Math.min(P.z0, P.z1), Math.max(P.z0, P.z1), P.h * 0.05, 64), xs = geometricSamples(-P.halfW, P.halfW, P.h * 0.05, 16);
+	for (let i = 0; i + 1 < zs.length; i++) for (let j = 0; j + 1 < xs.length; j++) {
+		const q = [[xs[j], -P.h, zs[i]], [xs[j + 1], -P.h, zs[i]], [xs[j + 1], -P.h, zs[i + 1]], [xs[j], -P.h, zs[i + 1]]];
+		for (const v of [q[0], q[1], q[2], q[0], q[2], q[3]]) push(trueSurf, mapPoint(v, P.log2M), v, 0, [0, 1, 0]);
+	}
+	for (const qd of quads) {
+		if (qd.floor) continue;
+		const S = 12, at = (u, v) => lerp(lerp(qd.p[0], qd.p[1], u), lerp(qd.p[3], qd.p[2], u), v);
+		for (let i = 0; i < S; i++) for (let j = 0; j < S; j++) {
+			const q = [at(i / S, j / S), at((i + 1) / S, j / S), at((i + 1) / S, (j + 1) / S), at(i / S, (j + 1) / S)];
+			for (const v of [q[0], q[1], q[2], q[0], q[2], q[3]]) push(trueSurf, mapPoint(v, P.log2M), v, 1, qd.plane);
+		}
+	}
+	meshes.push(makeMesh(ctx, prog, layout, logical, ctx.gl.TRIANGLES), makeMesh(ctx, prog, layout, chord, ctx.gl.TRIANGLES), makeMesh(ctx, prog, layout, trueSurf, ctx.gl.TRIANGLES));
+	// 辺(平らな三角形の辺)
+	const lineLayout = [['aPos', 3], ['aCol', 3]];
+	const edgesLogical = [], edgesMapped = [];
+	const orange = [0.95, 0.45, 0.1];
+	for (const [a, b, c, k] of tris) {
+		if (k !== 0) continue;
+		for (const [p, q] of [[a, b], [b, c], [c, a]]) {
+			edgesLogical.push(...p, ...orange, ...q, ...orange);
+			edgesMapped.push(...mapPoint(p, P.log2M), ...orange, ...mapPoint(q, P.log2M), ...orange);
+		}
+	}
+	return { meshes, edgesLogical: makeMesh(ctx, line, lineLayout, edgesLogical, ctx.gl.LINES), edgesMapped: makeMesh(ctx, line, lineLayout, edgesMapped, ctx.gl.LINES) };
+}
+
+function drawTop(P, A) {
+	const { gl } = topCtx;
+	const W = topCanvas.width, H = topCanvas.height;
+	gl.viewport(0, 0, W, H); gl.disable(gl.SCISSOR_TEST);
+	gl.clearColor(0.055, 0.078, 0.125, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+	const vp = topLayout(W, H);
+	const basis = eyeBasis(P);
+	const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => norm([
+		-basis.z[0] + basis.x[0] * sx * Math.tan(EYE_FOV / 2) * EYE_ASPECT + basis.y[0] * sy * Math.tan(EYE_FOV / 2),
+		-basis.z[1] + basis.x[1] * sx * Math.tan(EYE_FOV / 2) * EYE_ASPECT + basis.y[1] * sy * Math.tan(EYE_FOV / 2),
+		-basis.z[2] + basis.x[2] * sx * Math.tan(EYE_FOV / 2) * EYE_ASPECT + basis.y[2] * sy * Math.tan(EYE_FOV / 2)])); // 視野の四隅の向き
+	const method3 = Number($('depthMethod').value);
+	for (let i = 0; i < 3; i++) {
+		const [x, y, w, h] = vp[i];
+		gl.viewport(x, y, w, h); gl.enable(gl.SCISSOR_TEST); gl.scissor(x, y, w, h);
+		gl.clearColor(0.055, 0.078, 0.125, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+		const mapped = i > 0;
+		const toSpace = (p) => (mapped ? mapPoint(p, P.log2M) : p);
+		// 枠取り: 目と壁のあいだを中心に
+		const E = Math.max(P.wall * 1.5, P.h * 6);
+		const target = toSpace([0, -P.h * 0.5, -P.wall * 0.45]);
+		const extent = mapped ? Math.max(F(E, P.log2M), F(P.h, P.log2M) * 2) : E;
+		const dist = (extent * 1.9) / view.zoom;
+		const camPos = [target[0] + dist * Math.cos(view.tilt) * Math.sin(view.yaw), target[1] + dist * Math.sin(view.tilt), target[2] + dist * Math.cos(view.tilt) * Math.cos(view.yaw)];
+		const VP = mul(perspective(40 * Math.PI / 180, w / h, dist * 0.002, dist * 60), lookAt(camPos, target, [0, 1, 0]).m);
+		const use = (prog) => { gl.useProgram(prog.p); gl.uniformMatrix4fv(prog.u.uVP, false, VP); };
+		use(topProg);
+		gl.uniform1f(topProg.u.uLog2M, P.log2M); gl.uniform1f(topProg.u.uH, P.h); gl.uniform1f(topProg.u.uWall, P.wall);
+		gl.uniform3fv(topProg.u.uLight, norm([0.4, 0.8, 0.45]));
+		gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
+		const draw = (mesh, tint) => { gl.uniform4fv(topProg.u.uTint, tint); gl.bindVertexArray(mesh.vao); gl.drawArrays(mesh.mode, 0, mesh.count); };
+		if (i === 0) draw(scene.top.meshes[0], [0, 0, 0, 1]);
+		if (i === 1) {
+			draw(scene.top.meshes[1], [0.95, 0.45, 0.1, 1]); // 平らな三角形(床は橙)
+			gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+			draw(scene.top.meshes[2], [0.35, 0.65, 0.95, 0.28]); // 本当の面を薄く重ねる
+			gl.depthMask(true); gl.disable(gl.BLEND);
+		}
+		if (i === 2) draw(method3 === 1 ? scene.top.meshes[1] : scene.top.meshes[2], method3 === 1 ? [0.95, 0.45, 0.1, 1] : [0, 0, 0, 1]);
+		// 線: 視野、辺、視線、交点
+		gl.useProgram(topLine.p); gl.uniformMatrix4fv(topLine.u.uVP, false, VP);
+		const lines = [];
+		const red = [1, 0.3, 0.25];
+		const reach = mapped ? F(E * 2, P.log2M) : E * 2;
+		for (const c of corners) lines.push(0, 0, 0, ...red, c[0] * reach, c[1] * reach, c[2] * reach, ...red);
+		const dashEnd = (() => { const far = Math.max(...[A.floorT, A.wallT].filter(Number.isFinite), E) * 1.3; return mapped ? F(far, P.log2M) : far; })();
+		lines.push(0, 0, 0, 1, 1, 1, ray[0] * dashEnd, ray[1] * dashEnd, ray[2] * dashEnd, 1, 1, 1);
+		const tmp = makeMesh(topCtx, topLine, [['aPos', 3], ['aCol', 3]], lines, gl.LINES);
+		gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+		gl.uniform1f(topLine.u.uAlpha, 0.85); gl.uniform1f(topLine.u.uPoint, 1);
+		gl.bindVertexArray(tmp.vao); gl.drawArrays(gl.LINES, 0, tmp.count); tmp.dispose();
+		const edges = i === 0 ? scene.top.edgesLogical : i === 1 ? scene.top.edgesMapped : method3 === 1 ? scene.top.edgesMapped : null;
+		if (edges) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.uniform1f(topLine.u.uAlpha, 0.9); gl.bindVertexArray(edges.vao); gl.drawArrays(gl.LINES, 0, edges.count); gl.depthFunc(gl.LESS); gl.disable(gl.DEPTH_TEST); }
+		// 交点の印
+		const pts = [];
+		const blue = [0.3, 0.75, 1], gray = [0.85, 0.85, 0.85], org = [1, 0.55, 0.1];
+		const at = (t, c) => { if (Number.isFinite(t)) pts.push(ray[0] * t, ray[1] * t, ray[2] * t, ...c); };
+		if (!mapped) { at(A.floorT, blue); at(A.wallT, gray); }
+		if (i === 1) { at(A.chordFloor, org); at(A.chordWall, gray); at(A.Ff, blue); }
+		if (i === 2) { if (method3 === 1) { at(A.chordFloor, org); at(A.chordWall, gray); } else { at(A.Ff, blue); at(A.Fw, gray); } }
+		pts.push(0, 0, 0, ...red);
+		const pm = makeMesh(topCtx, topLine, [['aPos', 3], ['aCol', 3]], pts, gl.POINTS);
+		gl.uniform1f(topLine.u.uAlpha, 1); gl.uniform1f(topLine.u.uPoint, Math.max(7, 9 * devicePixelRatio));
+		gl.bindVertexArray(pm.vao); gl.drawArrays(gl.POINTS, 0, pm.count); pm.dispose();
+		gl.disable(gl.BLEND);
+	}
+	gl.disable(gl.SCISSOR_TEST);
+}
+
+// ───────────────────────── 描画: 下段(目から見た絵)
+let eyeMesh = null;
+function buildEye(P, tris) {
+	const data = [];
+	for (const [a, b, c, k, pl] of tris) for (const v of [a, b, c]) data.push(...v, ...a, ...b, ...c, k, ...pl);
+	return makeMesh(eyeCtx, eyeProg, [['aPos', 3], ['aV0', 3], ['aV1', 3], ['aV2', 3], ['aKind', 1], ['aPlane', 4]], data, eyeCtx.gl.TRIANGLES);
+}
+const eyeGrid = (W, H) => (W / H > 2.5 ? [4, 1] : [2, 2]); // [列, 行]
+const EYE_VIEWPORTS = (W, H) => {
+	const [cols, rows] = eyeGrid(W, H), w = Math.floor(W / cols), h = Math.floor(H / rows);
+	return [0, 1, 2, 3].map((m) => [(m % cols) * w, H - (Math.floor(m / cols) + 1) * h, w, h]); // GL は下が原点
+};
+function placeEyeCaptions() { // 見出しの列の数と、絵の境の線
+	const [cols, rows] = eyeGrid(eyeCanvas.width, eyeCanvas.height);
+	$('eyeLabels').style.setProperty('--n', String(cols));
+	let html = '';
+	for (let c = 1; c < cols; c++) html += `<div class="divider" style="left:calc(${(c * 100) / cols}% - 1px);top:0;bottom:0;width:2px"></div>`;
+	for (let r = 1; r < rows; r++) html += `<div class="divider" style="top:calc(${(r * 100) / rows}% - 1px);left:0;right:0;height:2px"></div>`;
+	$('eyeDividers').innerHTML = html;
+}
+function drawEye(P, A) {
+	const { gl } = eyeCtx;
+	const W = eyeCanvas.width, H = eyeCanvas.height;
+	const basis = eyeBasis(P);
+	const Lmax = Math.max(Math.abs(P.z0), Math.abs(P.z1), P.wall, P.halfW) * 2;
+	const far = F(Lmax, P.log2M) * 1.05 + 1;
+	const near = Math.min(1e-6, F(P.h, P.log2M) * 1e-4);
+	const VP = mul(perspective(EYE_FOV, EYE_ASPECT, near, far * 4), basis.m);
+	gl.useProgram(eyeProg.p);
+	gl.uniformMatrix4fv(eyeProg.u.uVP, false, VP);
+	gl.uniform1f(eyeProg.u.uLog2M, P.log2M); gl.uniform1f(eyeProg.u.uH, P.h); gl.uniform1f(eyeProg.u.uWall, P.wall);
+	gl.uniform1f(eyeProg.u.uFar, far); gl.uniform1f(eyeProg.u.uFogFar, F(Math.max(P.wall * 4, P.h * 40), P.log2M) * 1.6);
+	gl.uniform3fv(eyeProg.u.uSky, [0.70, 0.80, 0.90]);
+	gl.uniform3fv(eyeProg.u.uLight, norm([0.35, 0.85, 0.4]));
+	gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
+	const vps = EYE_VIEWPORTS(W, H);
+	const pass = (idPass) => {
+		gl.viewport(0, 0, W, H); gl.disable(gl.SCISSOR_TEST);
+		gl.clearColor(idPass ? 0 : 0.70, idPass ? 0 : 0.80, idPass ? 0 : 0.90, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+		gl.uniform1i(eyeProg.u.uIdPass, idPass ? 1 : 0);
+		gl.enable(gl.SCISSOR_TEST);
+		vps.forEach(([x, y, w, h], method) => {
+			gl.viewport(x, y, w, h); gl.scissor(x, y, w, h);
+			gl.uniform1i(eyeProg.u.uMethod, method === 0 ? 0 : method);
+			gl.bindVertexArray(eyeMesh.vao); gl.drawArrays(gl.TRIANGLES, 0, eyeMesh.count);
+		});
+		gl.disable(gl.SCISSOR_TEST);
+	};
+	// 1 回目: どの物が見えるかだけを描いて読み、正解と比べる
+	pass(true);
+	const px = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+	const id = (x, y) => { const o = (y * W + x) * 4; return px[o] > 127 ? 1 : px[o + 1] > 127 ? 2 : 0; };
+	const [tx, ty, tw, th] = vps[0];
+	const octx = overlay.getContext('2d');
+	overlay.width = W; overlay.height = H; octx.clearRect(0, 0, W, H);
+	const counts = [0, 0, 0, 0];
+	for (let m = 1; m < 4; m++) {
+		const [mx, my, mw, mh] = vps[m];
+		const w = Math.min(mw, tw), h = Math.min(mh, th);
+		const img = octx.createImageData(w, h);
+		for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
+			if (id(tx + xx, ty + yy) !== id(mx + xx, my + yy)) {
+				counts[m]++;
+				const o = ((h - 1 - yy) * w + xx) * 4; // readPixels は下から、ImageData は上から
+				img.data[o] = 255; img.data[o + 1] = 40; img.data[o + 2] = 20; img.data[o + 3] = ((xx + yy) >> 2) % 2 ? 175 : 115;
+			}
+		}
+		octx.putImageData(img, mx, H - my - h);
+	}
+	// 2 回目: 色の絵
+	pass(false);
+	// 選んだ画素の十字
+	const ndc = [dot(ray, basis.x) / (-dot(ray, basis.z) * Math.tan(EYE_FOV / 2) * EYE_ASPECT), dot(ray, basis.y) / (-dot(ray, basis.z) * Math.tan(EYE_FOV / 2))];
+	if (-dot(ray, basis.z) > 0 && Math.abs(ndc[0]) <= 1 && Math.abs(ndc[1]) <= 1) {
+		octx.strokeStyle = '#ffffff'; octx.lineWidth = Math.max(1.5, devicePixelRatio * 1.5);
+		for (const [x, y, w, h] of vps) {
+			const cx = x + ((ndc[0] + 1) / 2) * w, cy = H - (y + ((ndc[1] + 1) / 2) * h), r = 9 * devicePixelRatio;
+			octx.beginPath(); octx.moveTo(cx - r, cy); octx.lineTo(cx + r, cy); octx.moveTo(cx, cy - r); octx.lineTo(cx, cy + r); octx.stroke();
+		}
+	}
+	return counts.map((c, m) => (m === 0 ? 0 : c / (Math.min(vps[m][2], tw) * Math.min(vps[m][3], th))));
+}
+
+// ───────────────────────── 文と表
+function fmt(value) {
+	if (!Number.isFinite(value)) return '—';
+	if (value === 0) return '0';
+	const a = Math.abs(value);
+	if (a >= 1e-3 && a < 1e5) return String(Number(value.toPrecision(4)));
+	const [mantissa, exponent] = value.toExponential(2).split('e');
+	return `${mantissa}×10${String(Number(exponent)).replace(/[-0-9]/g, (c) => '⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(c)])}`;
+}
+const len = (m) => (m >= 1e3 ? `${fmt(m / 1e3)} km` : `${fmt(m)} m`);
+const pct = (r) => (r === 0 ? '0%' : r < 0.001 ? '<0.1%' : `${(r * 100).toFixed(1)}%`);
+
+function writeTexts(P, A, ratios) {
+	const t = TEXT[lang];
+	document.documentElement.lang = lang;
+	for (const el of document.querySelectorAll('[data-t]')) { const v = t[el.dataset.t]; if (typeof v === 'string') el.textContent = v; }
+	$('lang').textContent = t.other;
+	for (const el of document.querySelectorAll('.controls > div')) { const help = el.querySelector('small'), label = el.querySelector('label'); if (help && label) label.title = help.textContent; }
+	$('lenOut').textContent = len(P.L); $('hOut').textContent = len(P.h); $('wallOut').textContent = len(P.wall);
+	$('splitOut').textContent = String(P.n); $('mOut').textContent = fmt(2 ** P.log2M); $('pitchOut').textContent = `${$('pitch').value}°`;
+	$('cap0').innerHTML = t.c0; $('cap1').innerHTML = t.c1; $('cap2t').innerHTML = t.c2;
+	const name = [t.eTruth, t.eLinear, t.eLog, t.eFace];
+	for (let m = 0; m < 4; m++) $(`e${m}`).innerHTML = m === 0 ? `<b>${name[m]}</b>` : `<b>${name[m]}</b> <span class="${ratios[m] > 0.0005 ? 'bad' : 'ok'}">${t.mism(pct(ratios[m]))}</span>`;
+	const sw = (c, label, round) => `<span><span class="sw" style="background:${c};${round ? 'border-radius:50%' : ''}"></span>${label}</span>`;
+	$('legendTop').innerHTML = [sw('#ff4d40', t.legEye), sw('#ffffff', t.legRay), sw('#f2731a', t.legChord), sw('#5aa6f2', t.legTrue), sw('#dccbb3', t.legWall), sw('#4f8fbd', t.legFloor), sw('#ff8c1a', t.legHitChord, true), sw('#4dbfff', t.legHitTrue, true), sw('#d9d9d9', t.legHitWall, true)].join('');
+	$('legendEye').innerHTML = [sw('#ff3a20', t.legWrong), sw('#ffffff', t.legCross)].join('');
+	const body = $('rows'); body.innerHTML = '';
+	const add = (label, a, b) => { const tr = document.createElement('tr'); tr.innerHTML = '<td></td><td class="num"></td><td class="num"></td>'; tr.children[0].textContent = label; tr.children[1].textContent = a; tr.children[2].textContent = b; body.appendChild(tr); };
+	const basis = eyeBasis(P);
+	add(t.rAngle, `${(Math.asin(-ray[1]) * 180 / Math.PI).toFixed(2)}°`, '');
+	add(t.rFloor, Number.isFinite(A.floorT) ? len(A.floorT) : t.rNone, Number.isFinite(A.Ff) ? fmt(A.Ff) : '—');
+	add(t.rWall, Number.isFinite(A.wallT) ? len(A.wallT) : t.rNone, Number.isFinite(A.Fw) ? fmt(A.Fw) : '—');
+	add(t.rChord, '', Number.isFinite(A.chordFloor) ? fmt(A.chordFloor) : t.rNone);
+	const seen = (s) => ({ floor: t.sFloor, wall: t.sWall, sky: t.sSky })[s];
+	add(`${t.rSeen}: ${t.rTruthSeen}`, '', seen(A.truth));
+	add(`${t.rSeen}: ${t.rLinSeen}`, '', seen(A.linear) + (A.linear !== A.truth ? ' ✗' : ''));
+	add(`${t.rSeen}: ${t.rTrueSeen}`, '', seen(A.corrected) + (A.corrected !== A.truth ? ' ✗' : ''));
+	void basis;
+}
+
+// ───────────────────────── 全体
+let lastKey = '';
+function sizeCanvas(c) {
+	const dpr = Math.min(window.devicePixelRatio || 1, 2);
+	const w = Math.max(1, Math.round(c.clientWidth * dpr)), h = Math.max(1, Math.round(c.clientHeight * dpr));
+	if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+}
+function render() {
+	if (!topCtx) return;
+	const P = params();
+	const key = ['len', 'h', 'wall', 'split', 'm', 'pitch', 'pos'].map((id) => $(id).value).join('|');
+	const quads = buildQuads(P), tris = buildTriangles(P, quads);
+	if (key !== lastKey) {
+		if (scene) { for (const m of scene.top.meshes) m.dispose(); scene.top.edgesLogical.dispose(); scene.top.edgesMapped.dispose(); }
+		if (eyeMesh) eyeMesh.dispose();
+		scene = { top: buildTop(P, tris, quads) };
+		eyeMesh = buildEye(P, tris);
+		lastKey = key;
+		if (!ray) ray = defaultRay(P);
+	}
+	sizeCanvas(topCanvas); sizeCanvas(eyeCanvas);
+	const A = analyze(P, tris, ray);
+	drawTop(P, A);
+	const ratios = drawEye(P, A);
+	placeEyeCaptions();
+	writeTexts(P, A, ratios);
+}
+
+function fitFrame() {
+	try { if (window.frameElement) window.frameElement.style.height = `${document.documentElement.scrollHeight + 2}px`; } catch (e) { /* 埋め込み先の指定に任せる */ }
+}
+
+if (topCtx) {
+	for (const id of ['len', 'h', 'wall', 'split', 'm', 'pitch']) $(id).addEventListener('input', () => { if (id !== 'm' && id !== 'split') ray = null; render(); });
+	$('pos').addEventListener('change', () => { ray = null; render(); });
+	$('depthMethod').addEventListener('change', render);
+	$('reset').addEventListener('click', () => { Object.assign(view, DEFAULT_VIEW); ray = null; lastKey = ''; render(); });
+	// 上段: ドラッグで回す、ホイールで寄る
+	let drag = null;
+	topCanvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; topCanvas.setPointerCapture(e.pointerId); });
+	topCanvas.addEventListener('pointermove', (e) => {
+		if (!drag) return;
+		view.yaw -= (e.clientX - drag.x) * 0.008; view.tilt = Math.max(-1.4, Math.min(1.45, view.tilt + (e.clientY - drag.y) * 0.006));
+		drag = { x: e.clientX, y: e.clientY }; render();
+	});
+	const end = () => { drag = null; };
+	topCanvas.addEventListener('pointerup', end); topCanvas.addEventListener('pointercancel', end);
+	topCanvas.addEventListener('wheel', (e) => { e.preventDefault(); view.zoom = Math.max(0.2, Math.min(40, view.zoom * Math.exp(-e.deltaY * 0.0015))); render(); }, { passive: false });
+	// 下段: 画素をクリックして視線を選ぶ
+	$('eyeStage').addEventListener('click', (e) => {
+		const r = eyeCanvas.getBoundingClientRect();
+		const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+		const [cols, rows] = eyeGrid(eyeCanvas.width, eyeCanvas.height);
+		const lx = (fx * cols) % 1, ly = (fy * rows) % 1; // どの絵でも同じ画素
+		const P = params(), b = eyeBasis(P);
+		const sx = (lx * 2 - 1) * Math.tan(EYE_FOV / 2) * EYE_ASPECT, sy = (1 - ly * 2) * Math.tan(EYE_FOV / 2);
+		ray = norm([-b.z[0] + b.x[0] * sx + b.y[0] * sy, -b.z[1] + b.x[1] * sx + b.y[1] * sy, -b.z[2] + b.x[2] * sx + b.y[2] * sy]);
+		render();
+	});
+	window.addEventListener('resize', () => { render(); fitFrame(); });
+}
+$('lang').addEventListener('click', () => { lang = lang === 'ja' ? 'en' : 'ja'; render(); fitFrame(); });
+render();
+if (!topCtx) { const t = TEXT[lang]; for (const el of document.querySelectorAll('[data-t]')) { const v = t[el.dataset.t]; if (typeof v === 'string') el.textContent = v; } $('lang').textContent = t.other; }
+fitFrame();
+window.omniLongTriangle = { params, render, view, get ray() { return ray; }, set ray(v) { ray = v; } };
+</script>
+</body>
+</html>

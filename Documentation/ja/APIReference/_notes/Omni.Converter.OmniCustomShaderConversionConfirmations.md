@@ -1,0 +1,79 @@
+---
+description: "自作 Shader の AI 変換の結果を「確認済み」にした記録と、機械判定の検出を「誤り」と承認した記録を持つ表(Asset)です。"
+---
+`OmniCustomShaderConversionConfirmations` は、自作 Shader(あなたが編集できる .shader と .shadergraph)の AI 変換で、機械判定に合格した結果を「確認済み」にした記録と、機械判定の検出を「この検出は誤り」と承認した記録を持つ表です。ScriptableObject の Asset で、Git で共有できます。[OmniRadialGraphWarningAcknowledgements](api:Omni.Converter.OmniRadialGraphWarningAcknowledgements) と同じ作りです。
+
+- Project ウィンドウの **Create > Omni > Custom Shader Conversion Confirmations** で作れます。表が 1 つも無いときに確認や承認をすると、`Assets/Settings/Omni/OmniCustomShaderConversionConfirmations.asset` に自動で作ります。
+- 項目は、元の Shader と、確認したときの元の指紋と出力の指紋です。元か出力が変わると指紋が合わなくなり、「確認済み」から「変換済み・未確認」に戻ります。
+- 承認した検出は、検出箇所の指紋の一覧として、元の Shader ごとに持ちます。確認済みにする前にも承認できます。
+- 操作は Omni Manager の Shaders タブからもできます。Undo できる操作は、その場でファイルに保存します。Editor 専用で、Editor のメインスレッドで呼びます。流れは [AI で Shader を変換する](doc:developer.ai-shader-conversion) を見てください。
+
+<!-- members -->
+
+### DefaultAssetPath
+
+表が 1 つも無いときに、確認や承認が表を作る場所です。`Assets/Settings/Omni/OmniCustomShaderConversionConfirmations.asset` です。
+
+### CurrentJudgeSchema
+
+機械判定の仕様の版です。判定の規則(J1〜J6、G1〜G5)を変えて、過去の合格を信用できなくなったときに上げます。記録の版と違う項目は、状態が `Changed` になり、確かめ直しが要ります。
+
+### KindShaderLab
+
+`kind` に渡す値で、ShaderLab で書かれた Shader(.shader)を表します。値は `shaderlab` です。
+
+### KindGraph
+
+`kind` に渡す値で、Shader Graph を表します。値は `graph` です。
+
+### entries
+
+確認済みの記録と承認した検出の一覧です。Inspector で編集できます。
+
+### Changed
+
+どれかの表の中身が変わったときに呼ばれるイベントです(確認、解除、承認、Inspector での編集、Undo と Redo)。Omni Manager の Shaders タブは、どの経路で変えても、これで状態の表示を表に合わせます。
+
+### Evaluate(Shader, string, string)
+
+元の Shader の確認済みの状態を、プロジェクトの全ての表から求めて、`None`(記録なし)、`Confirmed`(記録があり指紋が合う)、`Changed`(記録の後に元・出力・判定の版が変わった)のどれかを返します。`currentOutputFingerprint` が空のとき(生成物が無い、clone の直後など)は、元の指紋と判定の版だけで比べます。`source` が `null` なら `None` です。
+
+### Evaluate(string, string, string)
+
+`Evaluate(Shader, string, string)` の、元の Shader を Asset のパスで指定する版です。パスから Shader を読めなければ `None` です。
+
+### Confirm
+
+元の Shader を、今の指紋で確認済みにします。既に項目があれば書き換え(承認した検出は残します)、無ければ最初の表に足します。表が無ければ [DefaultAssetPath](api:Omni.Converter.OmniCustomShaderConversionConfirmations.DefaultAssetPath) に作ります。Undo できます。書き込んだ表を返します。`source` が `null` のとき、または `sourceFingerprint` が空のときは、例外を投げます。
+
+### Unconfirm
+
+元の Shader の確認済みを、全ての表から外します(状態は「記録なし」に戻ります)。承認した検出は残します。Undo できます。外した件数を返します。
+
+### UnconfirmAll
+
+全ての表の確認済みを外します。承認した検出は残します。Undo できます。外した件数を返します。
+
+### ClearConfirmations
+
+この表の確認済みを全て外します(承認した検出は残します)。Undo できます。外した件数を返します。
+
+### Clear
+
+この表の全ての項目(確認と承認)を消します。Undo できます。消した項目の数を返します。
+
+### ApproveSilentHit
+
+機械判定の検出(OmniJudgeSilentHit の指紋 `hitFingerprint`)を「誤り」と承認します。確認済みでなくても記録できます。承認を新しく記録できたら `true` です。既に承認済みのとき、指紋が空のときは、何もせず `false` を返します。Undo できます。`source` が `null` のときは例外を投げます。
+
+### RevokeSilentHit
+
+承認した検出を取り消します(検出が戻ります)。取り消せたら `true`、該当が無ければ `false` です。Undo できます。
+
+### TryGetApprovedFingerprints
+
+元の Shader(Asset のパス)で承認済みの検出の指紋を集めて、機械判定の `JudgeOptions.approvedSilentHits` に渡せる集合として `fingerprints` に入れます。承認が 1 件も無いとき、または Shader を読めないときは `false` で、`fingerprints` は空の集合です。
+
+### CountAll
+
+プロジェクトの全ての表にある、項目(確認と承認)の数の合計です。

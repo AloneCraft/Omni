@@ -42,3 +42,11 @@ Player で読む `Resources` からの相対パス（`"Omni/CelestialCatalog"`�
 ### GetSnapshotOrThrow()
 
 `TryGetSnapshot` と同じ方法で Snapshot を返します。失敗したときは、理由を含む `InvalidOperationException` を投げます。
+
+### TryGetSnapshot(CelestialCatalogAsset, out CelestialCatalogSnapshot, out string)
+
+指定した `asset` を検証して、Snapshot を返します。`asset` が `null`、または内容が不正なときは `false` を返し、`snapshot` は `null`、`error` に理由が入ります。同じ `asset` で `Revision` が同じ間は、前回の結果を返します。
+
+### GetSnapshotOrThrow(CelestialCatalogAsset)
+
+指定した `asset` から検証済みの Snapshot を返します。失敗したときは、理由を含む `InvalidOperationException` を投げます。

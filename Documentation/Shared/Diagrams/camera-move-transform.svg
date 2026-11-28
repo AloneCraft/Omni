@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 380" width="880" height="380" font-family="system-ui, 'Segoe UI', sans-serif" font-size="13">
+<rect width="880" height="380" fill="#ffffff"/>
+<defs>
+<marker id="a-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#10151b"/></marker>
+<marker id="a-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#55606d"/></marker>
+<marker id="a-line" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d5dbe3"/></marker>
+<marker id="a-faint" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#eef1f5"/></marker>
+<marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1b6c99"/></marker>
+<marker id="a-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c2410c"/></marker>
+<marker id="a-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2f7d32"/></marker>
+<marker id="a-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b91c1c"/></marker>
+<marker id="a-panel" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f4f6f9"/></marker>
+<marker id="a-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6d28d9"/></marker>
+</defs>
+<rect x="20.0" y="20.0" width="430.0" height="340.0" rx="6" fill="#fbfcfd" stroke="#d5dbe3" stroke-width="1.2" />
+<circle cx="330.0" cy="120.0" r="7" fill="#10151b" />
+<text x="342.0" y="112.0" fill="#10151b" font-size="16" font-style="italic">P</text>
+<circle cx="110.0" cy="280.0" r="6" fill="#b91c1c" />
+<text x="84.0" y="302.0" fill="#b91c1c" font-size="16" font-style="italic">C</text>
+<circle cx="210.0" cy="250.0" r="6" fill="#b91c1c" opacity="0.55"/>
+<text x="220.0" y="272.0" fill="#b91c1c" font-size="16" font-style="italic">C′</text>
+<line x1="116.0" y1="277.0" x2="202.0" y2="252.0" stroke="#b91c1c" stroke-width="2" marker-end="url(#a-red)" />
+<line x1="110.0" y1="280.0" x2="323.0" y2="125.0" stroke="#1b6c99" stroke-width="2" marker-end="url(#a-blue)" />
+<line x1="210.0" y1="250.0" x2="324.0" y2="127.0" stroke="#c2410c" stroke-width="2" marker-end="url(#a-orange)" />
+<text x="180.0" y="180.0" fill="#1b6c99" >Δ = P − C</text>
+<text x="282.0" y="214.0" fill="#c2410c" >Δ′ = P − C′</text>
+<rect x="470.0" y="20.0" width="390.0" height="200.0" rx="6" fill="#fbfcfd" stroke="#d5dbe3" stroke-width="1.2" />
+<circle cx="520.0" cy="170.0" r="6" fill="#b91c1c" />
+<line x1="520.0" y1="170.0" x2="648.4" y2="76.6" stroke="#1b6c99" stroke-width="2" marker-end="url(#a-blue)" />
+<line x1="520.0" y1="170.0" x2="617.0" y2="64.9" stroke="#c2410c" stroke-width="2" marker-end="url(#a-orange)" />
+<text x="656.4" y="72.6" fill="#1b6c99" >F(Δ)</text>
+<text x="609.0" y="60.9" fill="#c2410c" text-anchor="end">F(Δ′)</text>
+<text x="506.0" y="196.0" fill="#b91c1c" font-size="12">C, C′</text>
+<rect x="470.0" y="236.0" width="390.0" height="124.0" rx="6" fill="#ffffff" stroke="#d5dbe3" stroke-width="1.2" />
+<text x="504.0" y="274.0" fill="#10151b" text-anchor="middle" font-style="italic" font-size="14">P</text>
+<circle cx="504.0" cy="316.0" r="18" fill="#e3f1e4" />
+<text x="504.0" y="323.0" fill="#2f7d32" text-anchor="middle" font-size="20" font-weight="700">=</text>
+<text x="558.0" y="274.0" fill="#10151b" text-anchor="middle" font-style="italic" font-size="14">C</text>
+<circle cx="558.0" cy="316.0" r="18" fill="#fde7dc" />
+<text x="558.0" y="323.0" fill="#c2410c" text-anchor="middle" font-size="20" font-weight="700">≠</text>
+<text x="612.0" y="274.0" fill="#10151b" text-anchor="middle" font-style="italic" font-size="14">P − C</text>
+<circle cx="612.0" cy="316.0" r="18" fill="#fde7dc" />
+<text x="612.0" y="323.0" fill="#c2410c" text-anchor="middle" font-size="20" font-weight="700">≠</text>
+<text x="666.0" y="274.0" fill="#10151b" text-anchor="middle" font-style="italic" font-size="14">m, e</text>
+<circle cx="666.0" cy="316.0" r="18" fill="#fde7dc" />
+<text x="666.0" y="323.0" fill="#c2410c" text-anchor="middle" font-size="20" font-weight="700">≠</text>
+<text x="720.0" y="274.0" fill="#10151b" text-anchor="middle" font-style="italic" font-size="14">M</text>
+<circle cx="720.0" cy="316.0" r="18" fill="#e3f1e4" />
+<text x="720.0" y="323.0" fill="#2f7d32" text-anchor="middle" font-size="20" font-weight="700">=</text>
+<text x="774.0" y="274.0" fill="#10151b" text-anchor="middle" font-style="italic" font-size="14">F</text>
+<circle cx="774.0" cy="316.0" r="18" fill="#e3f1e4" />
+<text x="774.0" y="323.0" fill="#2f7d32" text-anchor="middle" font-size="20" font-weight="700">=</text>
+<text x="828.0" y="274.0" fill="#10151b" text-anchor="middle" font-style="italic" font-size="14">R</text>
+<circle cx="828.0" cy="316.0" r="18" fill="#e3f1e4" />
+<text x="828.0" y="323.0" fill="#2f7d32" text-anchor="middle" font-size="20" font-weight="700">=</text>
+<line x1="480.0" y1="286.0" x2="852.0" y2="286.0" stroke="#d5dbe3" stroke-width="1" />
+</svg>

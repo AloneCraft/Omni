@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 430" width="880" height="430" font-family="system-ui, 'Segoe UI', sans-serif" font-size="13">
+<rect width="880" height="430" fill="#ffffff"/>
+<defs>
+<marker id="a-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#10151b"/></marker>
+<marker id="a-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#55606d"/></marker>
+<marker id="a-line" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d5dbe3"/></marker>
+<marker id="a-faint" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#eef1f5"/></marker>
+<marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1b6c99"/></marker>
+<marker id="a-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c2410c"/></marker>
+<marker id="a-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2f7d32"/></marker>
+<marker id="a-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b91c1c"/></marker>
+<marker id="a-panel" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f4f6f9"/></marker>
+<marker id="a-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6d28d9"/></marker>
+</defs>
+<rect x="20.0" y="30.0" width="410.0" height="380.0" rx="6" fill="#fbfcfd" stroke="#d5dbe3" stroke-width="1.2" />
+<clipPath id="clip0"><rect x="20" y="30" width="410" height="380" rx="6"/></clipPath>
+<rect x="450.0" y="30.0" width="410.0" height="380.0" rx="6" fill="#fbfcfd" stroke="#d5dbe3" stroke-width="1.2" />
+<clipPath id="clip1"><rect x="450" y="30" width="410" height="380" rx="6"/></clipPath>
+<g clip-path="url(#clip0)"><line x1="60.0" y1="370.0" x2="373.0" y2="1.4" stroke="#55606d" stroke-width="1.2" stroke-dasharray="5 4"/><line x1="60.0" y1="370.0" x2="543.6" y2="370.0" stroke="#55606d" stroke-width="1.2" stroke-dasharray="5 4"/></g>
+<circle cx="60.0" cy="370.0" r="5" fill="#b91c1c" />
+<path d="M 106.0 370.0 A 46 46 0 0 0 89.8 334.9" fill="none" stroke="#55606d" stroke-width="1"/>
+<text x="112.0" y="352.0" fill="#55606d" font-style="italic">θ<tspan baseline-shift="sub" font-size="9">c</tspan></text>
+<text x="210.0" y="362.0" fill="#55606d" text-anchor="end" font-size="12">θ = 0</text>
+<g clip-path="url(#clip1)"><line x1="490.0" y1="370.0" x2="803.0" y2="1.4" stroke="#55606d" stroke-width="1.2" stroke-dasharray="5 4"/><line x1="490.0" y1="370.0" x2="973.6" y2="370.0" stroke="#55606d" stroke-width="1.2" stroke-dasharray="5 4"/></g>
+<circle cx="490.0" cy="370.0" r="5" fill="#b91c1c" />
+<path d="M 536.0 370.0 A 46 46 0 0 0 519.8 334.9" fill="none" stroke="#55606d" stroke-width="1"/>
+<text x="542.0" y="352.0" fill="#55606d" font-style="italic">θ<tspan baseline-shift="sub" font-size="9">c</tspan></text>
+<text x="640.0" y="362.0" fill="#55606d" text-anchor="end" font-size="12">θ = 0</text>
+<line x1="294.0" y1="94.4" x2="294.0" y2="370.0" stroke="#1b6c99" stroke-width="2.5" />
+<polyline points="278.0,370.0 278.0,367.6 278.0,365.3 278.0,362.9 278.1,360.5 278.1,358.2 278.1,355.8 278.1,353.4 278.1,351.0 278.2,348.7 278.2,346.3 278.2,343.9 278.3,341.5 278.3,339.0 278.4,336.6 278.4,334.2 278.5,331.7 278.5,329.3 278.6,326.8 278.6,324.3 278.7,321.9 278.8,319.3 278.9,316.8 278.9,314.3 279.0,311.7 279.1,309.2 279.2,306.6 279.3,304.0 279.4,301.3 279.5,298.7 279.6,296.0 279.7,293.3 279.8,290.6 279.9,287.8 280.1,285.1 280.2,282.3 280.3,279.4 280.5,276.6 280.6,273.7 280.8,270.7 280.9,267.8 281.1,264.8 281.2,261.7 281.4,258.7 281.6,255.6 281.8,252.4 282.0,249.2 282.1,246.0 282.4,242.7 282.6,239.3 282.8,235.9 283.0,232.5 283.2,229.0 283.5,225.4 283.7,221.8 284.0,218.1 284.2,214.4 284.5,210.5 284.8,206.7 285.1,202.7 285.4,198.6 285.7,194.5 286.0,190.3 286.3,186.0 286.7,181.6 287.0,177.1 287.4,172.5 287.7,167.9 288.1,163.0 288.5,158.1 288.9,153.1 289.4,147.9 289.8,142.6 290.3,137.2 290.7,131.6 291.2,125.8 291.8,119.9 292.3,113.8 292.8,107.5 293.4,101.1 294.0,94.4" fill="none" stroke="#c2410c" stroke-width="2.5" />
+<text x="300.2" y="232.2" fill="#1b6c99" font-size="14">N = 0.3</text>
+<circle cx="278.0" cy="370.0" r="4" fill="#c2410c" />
+<text x="270.0" y="344.0" fill="#c2410c" text-anchor="end">F<tspan baseline-shift="super" font-size="9">−1</tspan>(n<tspan baseline-shift="sub" font-size="9">hw</tspan>)</text>
+<text x="270.0" y="360.0" fill="#c2410c" text-anchor="end">= 0.2795</text>
+<circle cx="294.0" cy="94.4" r="4" fill="#10151b" />
+<text x="32.0" y="52.0" fill="#10151b" font-size="14">d [m]</text>
+<text x="418.0" y="52.0" fill="#10151b" text-anchor="end">M = n<tspan baseline-shift="sub" font-size="9">c</tspan> / N = 1</text>
+<polyline points="785.2,370.0 785.2,366.8 785.2,363.6 785.2,360.4 785.2,357.2 785.2,354.0 785.2,350.8 785.1,347.6 785.1,344.4 785.1,341.1 785.0,337.9 785.0,334.7 784.9,331.4 784.9,328.2 784.8,324.9 784.8,321.7 784.7,318.4 784.6,315.1 784.6,311.8 784.5,308.5 784.4,305.2 784.3,301.9 784.2,298.5 784.1,295.2 784.0,291.8 783.9,288.4 783.8,285.0 783.7,281.6 783.6,278.1 783.4,274.6 783.3,271.2 783.2,267.7 783.0,264.1 782.9,260.6 782.7,257.0 782.6,253.4 782.4,249.8 782.2,246.1 782.0,242.5 781.9,238.8 781.7,235.0 781.5,231.3 781.3,227.5 781.1,223.6 780.9,219.8 780.6,215.9 780.4,211.9 780.2,208.0 779.9,204.0 779.7,199.9 779.4,195.8 779.2,191.7 778.9,187.5 778.6,183.3 778.4,179.0 778.1,174.6 777.8,170.3 777.5,165.8 777.1,161.3 776.8,156.8 776.5,152.2 776.1,147.5 775.8,142.8 775.4,138.0 775.0,133.1 774.7,128.2 774.3,123.1 773.9,118.0 773.4,112.9 773.0,107.6 772.6,102.3 772.1,96.8 771.6,91.3 771.2,85.7 770.7,80.0 770.2,74.2 769.6,68.2 769.1,62.2 768.5,56.0 768.0,49.8 767.4,43.3" fill="none" stroke="#1b6c99" stroke-width="2.5" />
+<line x1="767.4" y1="43.3" x2="767.4" y2="370.0" stroke="#c2410c" stroke-width="2.5" />
+<text x="761.1" y="223.0" fill="#c2410c" text-anchor="end">n<tspan baseline-shift="sub" font-size="9">hw</tspan> = 0.3556</text>
+<circle cx="785.2" cy="370.0" r="4" fill="#1b6c99" />
+<text x="793.0" y="346.6" fill="#1b6c99" >F(N) = 0.3785</text>
+<circle cx="767.4" cy="43.3" r="4" fill="#10151b" />
+<text x="758.0" y="52.7" fill="#10151b" text-anchor="end">F(N / cos θ<tspan baseline-shift="sub" font-size="9">c</tspan>) cos θ<tspan baseline-shift="sub" font-size="9">c</tspan></text>
+<text x="462.0" y="52.0" fill="#10151b" font-style="italic" font-size="15">F</text>
+<text x="848.0" y="52.0" fill="#10151b" text-anchor="end">n<tspan baseline-shift="sub" font-size="9">c</tspan> = 0.3</text>
+<text x="848.0" y="72.0" fill="#55606d" text-anchor="end">60° · 16 : 9</text>
+<line x1="432.0" y1="90.0" x2="448.0" y2="90.0" stroke="#55606d" stroke-width="1.5" marker-end="url(#a-muted)" />
+<text x="440.0" y="82.0" fill="#55606d" text-anchor="middle" font-style="italic">F</text>
+</svg>

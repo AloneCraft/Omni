@@ -15,5 +15,5 @@ Omni の公開の include は `Assets/Omni/Core/Runtime/Sharders` にありま�
 | ページ | 説明 |
 | --- | --- |
 | [include ファイル](./includes.md) | Assets/Omni/Runtime/Sharders の公開の include ファイルと、どれをどこで使うかです。 |
-| [写像の関数(RadialWarp.hlsl)](./radial-warp.md) |  |
+| [写像の関数(RadialWarp.hlsl)](./radial-warp.md) | Radial の写像の式を置いた、シェーダーの共通 include(RadialWarp.hlsl)の関数です。 |
 <!-- END GENERATED:api-index -->

@@ -24,3 +24,11 @@ description: "焼いた Logical の姿勢で Omni.Logical.Transform を動かす
 ### CreateTrackMixer
 
 Timeline がグラフを作るときに呼びます。各 Clip に、シーケンスの上の開始の時刻（`PoseBakeClip.ClipStart`）を書いてから、ミキサーを作ります。ミキサーには Track の識別子と、Director の GameObject の `BakePlaybackController`（あれば）を渡します。
+
+### GatherProperties
+
+Timeline のプレビュー(スクラブ)で書き換える Logical Transform と、それが書く Unity の Transform を登録します。プレビューを終えると元の値に戻り、Scene も「変更あり」になりません。Timeline が呼ぶので、直接呼ぶ必要はありません。
+
+### TrySamplePose
+
+Timeline の時刻 `seconds` に、チャンネル `channelPath` が持つ姿勢を、焼いたデータから読みます。再生と同じ時刻の対応で読みます。その時刻に有効な焼いた Clip がない、焼いたデータの検証に失敗した、チャンネルがない、補間できない、のいずれかのときは `false` を返し、理由を `rejection` に入れます。成功したときは `position` と `rotation` に Logical の値を入れます。Play の外からも使えます。

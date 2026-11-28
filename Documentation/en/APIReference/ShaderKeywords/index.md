@@ -15,5 +15,5 @@ The declarations are generated from the source code.
 | Page | Description |
 | --- | --- |
 | [Public defines](./defines.md) |  |
-| [Keywords of Omni/RadialGlobalLit](./radial-global-lit.md) |  |
+| [Keywords of Omni/RadialGlobalLit](./radial-global-lit.md) | The keywords that `Omni/RadialGlobalLit` declares. |
 <!-- END GENERATED:api-index -->

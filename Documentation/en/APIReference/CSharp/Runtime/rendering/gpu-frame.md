@@ -1,6 +1,7 @@
 ---
 id: "api.type.Omni.Rendering.Radial.GpuFrame"
 generated: true
+description: "Camera-relative GPU values a shader uses to resolve the mapping and the eye position."
 ---
 # GpuFrame
 
@@ -17,6 +18,10 @@ generated: true
 public readonly struct GpuFrame
 ```
 
+`GpuFrame` bundles one camera's mapping settings with its eye position and orientation. Every field is a finite `float`. Read it from `GpuFrame` on [ViewSnapshot](./view-snapshot.md), and write it to a `MaterialPropertyBlock` with [RadialGlobalRenderSystem.WriteGpuFrameParameters](./radial-global-render-system.md).
+
+The eye position is not a huge absolute coordinate. It is the position relative to the mapping center, split into a **mantissa and a power-of-two exponent** (`EyeRelative` and `EyeRelativeExponent`). For the mapping formula, see [The Radial mapping](../../../../05_TechnicalReference/radial-mapping.md).
+
 ## Fields
 
 ### RadialScale
@@ -25,7 +30,7 @@ public readonly struct GpuFrame
 public readonly float RadialScale
 ```
 
-(No description yet.)
+The radial scale *S*. There is only one mapping, so it is always 1.
 
 ### Mode
 
@@ -33,7 +38,7 @@ public readonly float RadialScale
 public readonly float Mode
 ```
 
-(No description yet.)
+Whether to map. `0` means map (Smooth Log), and `-1` means do not map.
 
 ### LinearRadius
 
@@ -41,7 +46,7 @@ public readonly float Mode
 public readonly float LinearRadius
 ```
 
-(No description yet.)
+A reserved value. It is always 0 and is used neither in the mapping nor in any check.
 
 ### Log2ViewScale
 
@@ -49,7 +54,7 @@ public readonly float LinearRadius
 public readonly float Log2ViewScale
 ```
 
-(No description yet.)
+The base-2 logarithm of the View Scale *M* (log2 *M*). *M* itself can be huge, so it is passed as a logarithm.
 
 ### EyeRelative
 
@@ -57,7 +62,7 @@ public readonly float Log2ViewScale
 public readonly Vector4 EyeRelative
 ```
 
-(No description yet.)
+The mantissa of the eye's position relative to the mapping center. The actual position is `EyeRelative.xyz * 2^EyeRelativeExponent` (Logical space, before mapping). When `w` is 1 it represents the pre-mapping display remainder of a self-centered Orbit, and when it is 0 it is the eye of a normal observer camera.
 
 ### EyeRelativeExponent
 
@@ -65,7 +70,7 @@ public readonly Vector4 EyeRelative
 public readonly float EyeRelativeExponent
 ```
 
-(No description yet.)
+The power-of-two exponent applied to `EyeRelative`.
 
 ### ViewRow0
 
@@ -73,7 +78,7 @@ public readonly float EyeRelativeExponent
 public readonly Vector4 ViewRow0
 ```
 
-(No description yet.)
+Row 0 of the view matrix without position (rotation only).
 
 ### ViewRow1
 
@@ -81,7 +86,7 @@ public readonly Vector4 ViewRow0
 public readonly Vector4 ViewRow1
 ```
 
-(No description yet.)
+Row 1 of the view matrix without position (rotation only).
 
 ### ViewRow2
 
@@ -89,7 +94,7 @@ public readonly Vector4 ViewRow1
 public readonly Vector4 ViewRow2
 ```
 
-(No description yet.)
+Row 2 of the view matrix without position (rotation only).
 
 ## Constructors
 
@@ -99,7 +104,7 @@ public readonly Vector4 ViewRow2
 public GpuFrame(float radialScale, float mode, float linearRadius, float log2ViewScale, Vector4 eyeRelative, float eyeRelativeExponent, Vector4 viewRow0, Vector4 viewRow1, Vector4 viewRow2)
 ```
 
-(No description yet.)
+Creates a `GpuFrame` from nine values. Normally you use the value Omni created, so you rarely need to create one. Non-finite values are accepted, but then `IsFinite` is `false` and BRG falls back to showing everything.
 
 ## Properties
 
@@ -109,7 +114,7 @@ public GpuFrame(float radialScale, float mode, float linearRadius, float log2Vie
 public bool IsFinite { get; }
 ```
 
-(No description yet.)
+`true` if every value is finite. When it is `false`, BRG falls back to showing everything.
 
 ### IsUsable
 
@@ -117,7 +122,7 @@ public bool IsFinite { get; }
 public bool IsUsable { get; }
 ```
 
-(No description yet.)
+`true` if the value can be used for the shell check. This means `IsFinite` is `true` and `RadialScale` is greater than 0. A scale of 0 or less is a degenerate value, and the renderer falls back to showing everything.
 
 ---
 

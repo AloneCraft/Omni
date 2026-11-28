@@ -1,0 +1,321 @@
+<!doctype html>
+<!--
+  View Scale と Near・Far を操作して確かめる図。単体で開いても、ドキュメントのページへ埋め込んでも動く(外部のファイルを読まない)。
+  式は実装と同じ形:
+    M = Camera の Near ÷ 論理 Near(RadialCamera.EffectiveLog2ViewScale)
+    写像 F(d) = log2(1 + d·M)(RadialWarp.hlsl の RadialLog2OnePlusPowerOfTwo)
+    画面の隅の角 cos θc = 1 / sqrt(1 + tan²(視野/2) + (tan(視野/2)·縦横比)²)(NearClipMath.TryGetPerspectiveCosMinAngle)
+    ハードウェアの Near n_hw = F(N / cos θc) · cos θc · (1 − 10⁻⁶)(NearClipMath.TryGetSafeRenderNear)
+    中心の under-clip = 1 − F⁻¹(n_hw) / N(NearClipMath.TryGetCenterUnderClipRatio)
+    要る Far = min(F(論理 Far) × 1.05, 10⁶)(RadialGlobalRenderSystem.TryGetRadialFarRequirement)
+    Far = max(Camera の Far, 要る Far)、Far ÷ n_hw が 2²⁰ を超えたら Far = n_hw × 2²⁰(RadialProjectionContract.TryCondition)
+  ここでの計算は倍精度(JavaScript の Number)。実装は単精度で計算するので、下位の桁は一致しないことがある。
+  物理カメラ(Physical Camera)のレンズの値と、点光源のための Far の広げ方(比の上限 2²²)は扱わない。
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>View Scale explorer</title>
+<style>
+	:root { color-scheme: light; --ink: #10151b; --muted: #55606d; --line: #d5dbe3; --accent: #1b6c99; --warm: #c2410c; --bg: #ffffff; --panel: #f4f6f9; }
+	* { box-sizing: border-box; }
+	body { margin: 0; padding: 14px 16px 18px; font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif; color: var(--ink); background: var(--bg); }
+	h1 { font-size: 16px; margin: 0 0 2px; }
+	h2 { font-size: 13px; margin: 14px 0 4px; color: var(--muted); font-weight: 600; }
+	.sub { color: var(--muted); margin: 0 0 12px; font-size: 13px; }
+	.top { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+	button.lang { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 3px 10px; cursor: pointer; font: inherit; color: var(--muted); white-space: nowrap; }
+	.controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 20px; background: var(--panel); border-radius: 8px; padding: 12px 14px; }
+	.controls label { display: block; font-weight: 600; }
+	.controls output { float: right; font-weight: 400; font-variant-numeric: tabular-nums; }
+	.controls small { display: block; color: var(--muted); font-weight: 400; font-size: 12px; }
+	input[type=range] { width: 100%; margin: 6px 0 2px; accent-color: var(--accent); }
+	.grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; }
+	.cap { font-size: 12px; color: var(--muted); margin: 0 0 4px; }
+	svg { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: 6px; background: #fbfcfd; }
+	table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+	th, td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+	td.num { text-align: right; white-space: nowrap; font-weight: 600; }
+	td.f { color: var(--muted); font-size: 12px; white-space: nowrap; }
+	tr.warn td.num { color: var(--warm); }
+	.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+	.note { color: var(--muted); font-size: 12px; margin-top: 10px; }
+	@media (max-width: 760px) { .controls, .grid, .two { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="top">
+	<div>
+		<h1 data-t="title"></h1>
+		<p class="sub" data-t="sub"></p>
+	</div>
+	<button class="lang" id="lang" type="button"></button>
+</div>
+
+<div class="controls">
+	<div>
+		<label for="nc"><span data-t="nc"></span> <output id="ncOut"></output></label>
+		<input id="nc" type="range" min="-3" max="1" step="any" value="-0.5228787">
+		<small data-t="ncHelp"></small>
+	</div>
+	<div>
+		<label for="ln"><span data-t="ln"></span> <output id="lnOut"></output></label>
+		<input id="ln" type="range" min="-12" max="6" step="any" value="-0.5228787">
+		<small data-t="lnHelp"></small>
+	</div>
+	<div>
+		<label for="fov"><span data-t="fov"></span> <output id="fovOut"></output></label>
+		<input id="fov" type="range" min="10" max="150" step="1" value="60">
+		<small data-t="fovHelp"></small>
+	</div>
+	<div>
+		<label for="aspect"><span data-t="aspect"></span> <output id="aspectOut"></output></label>
+		<input id="aspect" type="range" min="0.5" max="3.5" step="any" value="1.7777778">
+	</div>
+	<div>
+		<label for="lf"><span data-t="lf"></span> <output id="lfOut"></output></label>
+		<input id="lf" type="range" min="0" max="28.6" step="0.05" value="28.6">
+		<small data-t="lfHelp"></small>
+	</div>
+	<div>
+		<label for="cf"><span data-t="cf"></span> <output id="cfOut"></output></label>
+		<input id="cf" type="range" min="0" max="7" step="0.05" value="3">
+		<small data-t="cfHelp"></small>
+	</div>
+</div>
+
+<div class="grid">
+	<div>
+		<p class="cap" data-t="capLogical"></p>
+		<svg id="logical" viewBox="0 0 420 330" role="img"></svg>
+	</div>
+	<div>
+		<p class="cap" data-t="capMapped"></p>
+		<svg id="mapped" viewBox="0 0 420 330" role="img"></svg>
+	</div>
+</div>
+
+<div class="two">
+	<div>
+		<h2 data-t="hNear"></h2>
+		<table><tbody id="nearRows"></tbody></table>
+	</div>
+	<div>
+		<h2 data-t="hFar"></h2>
+		<table><tbody id="farRows"></tbody></table>
+	</div>
+</div>
+
+<h2 data-t="hUnder"></h2>
+<svg id="under" viewBox="0 0 860 220" role="img"></svg>
+
+<p class="note" data-t="note1"></p>
+<p class="note" data-t="note2"></p>
+
+<script>
+'use strict';
+const TEXT = {
+	ja: {
+		title: 'View Scale と Near・Far を確かめる',
+		sub: 'Camera の Near と論理 Near から View Scale M が決まり、Omni はハードウェアの Near を「画面の隅で切りすぎない」位置へ置きます。',
+		nc: 'Camera の Near n_c', ncHelp: 'Camera の Inspector で決めた値(描画空間)。Omni は書き換えません。',
+		ln: '論理 Near N', lnHelp: 'RadialCamera の nearClip(論理空間、m)。',
+		fov: '縦の視野角', fovHelp: '画面の隅の角 θc が変わります。',
+		aspect: '縦横比(横 ÷ 縦)',
+		lf: '論理 Far L', lfHelp: 'RadialCamera の farClip(m)。右端が既定(約 3.96×10²⁸ m)。',
+		cf: 'Camera の Far', cfHelp: 'Camera の Inspector で決めた値(描画空間)。',
+		capLogical: '論理空間(写像前)。単位は N。青は論理 Near の平面、オレンジはハードウェアの Near が実際に切る位置。',
+		capMapped: '描画空間(写像後)。オレンジはハードウェアの Near の平面、青は論理 Near の平面を写像した曲線。',
+		hNear: 'Near', hFar: 'Far',
+		hUnder: '中心の under-clip と Camera の Near の関係(いまの視野角と縦横比。論理 Near には依りません)',
+		rM: 'View Scale M = n_c ÷ N', rCos: '画面の隅の角 θc', rNhw: 'ハードウェアの Near n_hw', rFN: '中心で論理 Near を写像した距離 F(N)', rCenter: '中心で実際に切る論理の距離 F⁻¹(n_hw)', rUnder: '中心の under-clip',
+		rFL: '論理 Far を写像した距離 F(L)', rNeed: '要る Far = min(1.05·F(L), 10⁶)', rFar1: 'Far = max(Camera の Far, 要る Far)', rFar2: '比の上限 2²⁰ を守った Far', rRatio: 'Far ÷ n_hw', rClamped: '(比の上限で縮めた)',
+		note1: '計算は実装と同じ式を倍精度で行います(実装は単精度)。式の根拠は技術仕様の「View Scale と Near・Far」にあります。',
+		note2: '変換した URP のシェーダー(Lit、Simple Lit、Baked Lit、Unlit)は、画素ごとに論理 Near の平面で切るので、中央でも論理 Near より手前は描きません。ハードウェアの Near で切られるのは、その処理を持たないシェーダー(Shader Graph など)です。',
+		other: 'English',
+	},
+	en: {
+		title: 'View Scale, near and far',
+		sub: 'The Camera\'s near and the logical near set the View Scale M, and Omni places the hardware near plane where it never over-clips the screen corners.',
+		nc: 'Camera near n_c', ncHelp: 'The value set in the Camera Inspector (render space). Omni does not change it.',
+		ln: 'Logical near N', lnHelp: 'nearClip on RadialCamera (logical space, metres).',
+		fov: 'Vertical field of view', fovHelp: 'Changes the corner angle θc.',
+		aspect: 'Aspect ratio (width ÷ height)',
+		lf: 'Logical far L', lfHelp: 'farClip on RadialCamera (metres). The right end is the default (about 3.96×10²⁸ m).',
+		cf: 'Camera far', cfHelp: 'The value set in the Camera Inspector (render space).',
+		capLogical: 'Logical space (unmapped), in units of N. Blue: the logical near plane. Orange: where the hardware near plane actually clips.',
+		capMapped: 'Render space (mapped). Orange: the hardware near plane. Blue: the logical near plane after the mapping.',
+		hNear: 'Near', hFar: 'Far',
+		hUnder: 'Center under-clip against the Camera near (current field of view and aspect; it does not depend on the logical near)',
+		rM: 'View Scale M = n_c ÷ N', rCos: 'Corner angle θc', rNhw: 'Hardware near n_hw', rFN: 'Logical near mapped at the center, F(N)', rCenter: 'Logical distance actually clipped at the center, F⁻¹(n_hw)', rUnder: 'Center under-clip',
+		rFL: 'Logical far mapped, F(L)', rNeed: 'Required far = min(1.05·F(L), 10⁶)', rFar1: 'Far = max(Camera far, required far)', rFar2: 'Far within the 2²⁰ ratio limit', rRatio: 'Far ÷ n_hw', rClamped: '(shortened by the ratio limit)',
+		note1: 'Computed with the implementation\'s formulas in double precision (the implementation uses single precision). See "View Scale, near and far" in the Technical Reference.',
+		note2: 'Converted URP shaders (Lit, Simple Lit, Baked Lit, Unlit) clip at the logical near plane per pixel, so they draw nothing nearer than the logical near even at the center. Shaders without that step (such as Shader Graph) are clipped by the hardware near plane.',
+		other: '日本語',
+	},
+};
+
+let lang = 'en';
+try { if (window.parent !== window) lang = window.parent.document.documentElement.lang || lang; } catch (e) { /* 別の出どころのページへ埋め込まれた場合 */ }
+if (lang === 'en' && window.parent === window && (navigator.language || '').toLowerCase().startsWith('ja')) lang = 'ja';
+lang = lang.toLowerCase().startsWith('ja') ? 'ja' : 'en';
+
+// 写像と逆写像(log2 の領域で計算する。RadialWarp.hlsl と同じ形)
+const mapLog2 = (x) => Math.max(x, 0) + Math.log1p(2 ** -Math.abs(x)) / Math.LN2;
+const F = (d, log2M) => (d <= 0 ? 0 : mapLog2(Math.log2(d) + log2M));
+const Finv = (f, log2M) => (f <= 0 ? 0 : 2 ** ((f > 50 ? f : Math.log2(Math.expm1(f * Math.LN2))) - log2M));
+const GUARD = 1 - 1e-6;
+const MAX_FAR = 1e6, FAR_MARGIN = 1.05, RATIO = 2 ** 20;
+
+function fmt(value, digits = 4) {
+	if (!Number.isFinite(value)) return '—';
+	if (value === 0) return '0';
+	const a = Math.abs(value);
+	if (a >= 1e-3 && a < 1e5) return String(Number(value.toPrecision(digits)));
+	const [mantissa, exponent] = value.toExponential(digits - 1).split('e');
+	return `${mantissa}×10${String(Number(exponent)).replace(/[-0-9]/g, (c) => '⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(c)])}`;
+}
+const $ = (id) => document.getElementById(id);
+
+function solve(nc, N, fovDeg, aspect, L, cf) {
+	const log2M = Math.log2(nc) - Math.log2(N);
+	const tv = Math.tan((fovDeg * Math.PI) / 360), th = tv * aspect;
+	const cos = 1 / Math.sqrt(1 + tv * tv + th * th);
+	const nhw = F(N / cos, log2M) * cos * GUARD;
+	const center = Finv(nhw, log2M);
+	const under = Math.min(1, Math.max(0, 1 - center / N));
+	const FL = F(L, log2M);
+	const need = Math.min(FL * FAR_MARGIN, MAX_FAR);
+	const far1 = Math.max(cf, need);
+	const far2 = far1 / nhw > RATIO ? nhw * RATIO : far1;
+	return { log2M, cos, theta: Math.acos(cos), nhw, center, under, FN: F(N, log2M), FL, need, far1, far2 };
+}
+
+function frustumSvg(el, s, N, mappedSpace) {
+	// 視錐台の上半分(画面の中央 θ = 0 から隅 θc まで)。目は左下。
+	const W = 420, H = 330, ex = 34, ey = H - 30;
+	const theta = s.theta;
+	const curve = [];
+	const n = 80;
+	let maxX = 0, maxY = 0;
+	for (let i = 0; i <= n; i++) {
+		const t = (i / n) * theta;
+		let z, y;
+		if (!mappedSpace) { const zc = Math.cos(t) * Finv(s.nhw / Math.cos(t), s.log2M); z = zc / N; y = (zc * Math.tan(t)) / N; }
+		else { const r = F(N / Math.cos(t), s.log2M); z = r * Math.cos(t); y = r * Math.sin(t); }
+		curve.push([z, y]); maxX = Math.max(maxX, z); maxY = Math.max(maxY, y);
+	}
+	const plane = mappedSpace ? s.nhw : 1; // 平らな面(左は論理 Near = 1、右はハードウェアの Near)
+	maxY = Math.max(maxY, plane * Math.tan(theta));
+	maxX = Math.max(maxX, plane);
+	const scale = Math.min((W - ex - 70) / maxX, (ey - 26) / maxY);
+	const P = (z, y) => [ex + z * scale, ey - y * scale];
+	const parts = [];
+	const reach = Math.max(maxX, maxY) * 1.4;
+	parts.push(`<line x1="${ex}" y1="${ey}" x2="${P(reach, 0)[0]}" y2="${ey}" stroke="#55606d" stroke-dasharray="5 4"/>`);
+	parts.push(`<line x1="${ex}" y1="${ey}" x2="${P(reach * Math.cos(theta), reach * Math.sin(theta))[0]}" y2="${P(reach * Math.cos(theta), reach * Math.sin(theta))[1]}" stroke="#55606d" stroke-dasharray="5 4"/>`);
+	const flat = [P(plane, 0), P(plane, plane * Math.tan(theta))];
+	const blue = '#1b6c99', orange = '#c2410c';
+	parts.push(`<line x1="${flat[0][0]}" y1="${flat[0][1]}" x2="${flat[1][0]}" y2="${flat[1][1]}" stroke="${mappedSpace ? orange : blue}" stroke-width="2.5"/>`);
+	parts.push(`<polyline points="${curve.map(([z, y]) => P(z, y).map((v) => v.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="${mappedSpace ? blue : orange}" stroke-width="2.5"/>`);
+	parts.push(`<circle cx="${ex}" cy="${ey}" r="5" fill="#b91c1c"/>`);
+	parts.push(`<path d="M ${ex + 40} ${ey} A 40 40 0 0 0 ${ex + 40 * Math.cos(theta)} ${ey - 40 * Math.sin(theta)}" fill="none" stroke="#55606d"/>`);
+	parts.push(`<text x="${ex + 46}" y="${ey - 14}" font-size="12" fill="#55606d" font-style="italic">θc = ${(theta * 180 / Math.PI).toFixed(1)}°</text>`);
+	const c0 = curve[0];
+	if (!mappedSpace) {
+		parts.push(`<circle cx="${P(...c0)[0]}" cy="${P(...c0)[1]}" r="4" fill="${orange}"/>`);
+		parts.push(`<text x="${P(...c0)[0] - 6}" y="${P(...c0)[1] - 10}" font-size="12" fill="${orange}" text-anchor="end">${(c0[0]).toFixed(4)} N</text>`);
+		parts.push(`<text x="${flat[1][0] + 6}" y="${(flat[0][1] + flat[1][1]) / 2}" font-size="12" fill="${blue}">N</text>`);
+	} else {
+		parts.push(`<circle cx="${P(...c0)[0]}" cy="${P(...c0)[1]}" r="4" fill="${blue}"/>`);
+		parts.push(`<text x="${P(...c0)[0] + 6}" y="${P(...c0)[1] - 8}" font-size="12" fill="${blue}">F(N) = ${fmt(s.FN)}</text>`);
+		parts.push(`<text x="${flat[1][0] - 6}" y="${(flat[0][1] + flat[1][1]) / 2}" font-size="12" fill="${orange}" text-anchor="end">n_hw = ${fmt(s.nhw)}</text>`);
+	}
+	el.innerHTML = parts.join('');
+}
+
+function underSvg(el, fovDeg, aspect, ncNow) {
+	const W = 860, H = 220, L = 52, R = 14, T = 12, B = 34;
+	const xMin = -4, xMax = 4; // log10(n_c)
+	const px = (lx) => L + ((lx - xMin) / (xMax - xMin)) * (W - L - R);
+	const py = (u) => H - B - (u / 100) * (H - T - B);
+	const parts = [];
+	for (let lx = xMin; lx <= xMax; lx++) {
+		parts.push(`<line x1="${px(lx)}" y1="${py(0)}" x2="${px(lx)}" y2="${py(100)}" stroke="#eef1f5"/>`);
+		parts.push(`<text x="${px(lx)}" y="${py(0) + 16}" text-anchor="middle" font-size="11" fill="#55606d">10^${lx}</text>`);
+	}
+	for (let u = 0; u <= 100; u += 25) {
+		parts.push(`<line x1="${px(xMin)}" y1="${py(u)}" x2="${px(xMax)}" y2="${py(u)}" stroke="#d5dbe3"/>`);
+		parts.push(`<text x="${px(xMin) - 6}" y="${py(u) + 4}" text-anchor="end" font-size="11" fill="#55606d">${u}%</text>`);
+	}
+	const pts = [];
+	for (let lx = xMin; lx <= xMax + 1e-9; lx += 0.05) { const s = solve(10 ** lx, 1, fovDeg, aspect, 1, 1); pts.push(`${px(lx).toFixed(1)},${py(s.under * 100).toFixed(1)}`); }
+	parts.push(`<polyline points="${pts.join(' ')}" fill="none" stroke="#c2410c" stroke-width="2.5"/>`);
+	const now = solve(ncNow, 1, fovDeg, aspect, 1, 1);
+	const cx = px(Math.log10(ncNow)), cy = py(now.under * 100);
+	parts.push(`<circle cx="${cx}" cy="${cy}" r="5" fill="#c2410c" stroke="#fff" stroke-width="1.5"/>`);
+	parts.push(`<text x="${(px(xMin) + px(xMax)) / 2}" y="${H - 4}" text-anchor="middle" font-size="12" fill="#10151b">n_c</text>`);
+	parts.push(`<rect x="${px(xMin)}" y="${py(100)}" width="${px(xMax) - px(xMin)}" height="${py(0) - py(100)}" fill="none" stroke="#55606d"/>`);
+	el.innerHTML = parts.join('');
+}
+
+function rows(el, list) {
+	el.innerHTML = '';
+	for (const [label, value, formula, warn] of list) {
+		const tr = document.createElement('tr');
+		if (warn) tr.className = 'warn';
+		tr.innerHTML = '<td></td><td class="num"></td>';
+		tr.firstChild.textContent = label;
+		tr.lastChild.textContent = value + (formula ? ` ${formula}` : '');
+		el.appendChild(tr);
+	}
+}
+
+function render() {
+	const t = TEXT[lang];
+	document.documentElement.lang = lang;
+	for (const el of document.querySelectorAll('[data-t]')) el.textContent = t[el.dataset.t];
+	$('lang').textContent = t.other;
+	const nc = 10 ** Number($('nc').value), N = 10 ** Number($('ln').value);
+	const fov = Number($('fov').value), aspect = Number($('aspect').value);
+	const lfv = Number($('lf').value);
+	const L = lfv >= 28.59 ? 2 ** 95 - 2 ** -96 : 10 ** lfv;
+	const cf = 10 ** Number($('cf').value);
+	$('ncOut').textContent = fmt(nc); $('lnOut').textContent = `${fmt(N)} m`; $('fovOut').textContent = `${fov}°`;
+	$('aspectOut').textContent = aspect.toFixed(2); $('lfOut').textContent = `${fmt(L)} m`; $('cfOut').textContent = fmt(cf);
+	const s = solve(nc, N, fov, aspect, L, cf);
+	frustumSvg($('logical'), s, N, false);
+	frustumSvg($('mapped'), s, N, true);
+	rows($('nearRows'), [
+		[t.rM, `${fmt(2 ** s.log2M)}  (log₂ M = ${fmt(s.log2M)})`],
+		[t.rCos, `${(s.theta * 180 / Math.PI).toFixed(2)}°  (cos = ${s.cos.toFixed(5)})`],
+		[t.rNhw, fmt(s.nhw, 5)],
+		[t.rFN, fmt(s.FN, 5)],
+		[t.rCenter, `${fmt(s.center, 5)} m`],
+		[t.rUnder, `${(s.under * 100).toPrecision(4)} %`],
+	]);
+	const clamped = s.far2 < s.far1;
+	rows($('farRows'), [
+		[t.rFL, fmt(s.FL, 5)],
+		[t.rNeed, fmt(s.need, 5)],
+		[t.rFar1, fmt(s.far1, 5)],
+		[t.rFar2, fmt(s.far2, 5) + (clamped ? ` ${t.rClamped}` : ''), '', clamped],
+		[t.rRatio, fmt(s.far2 / s.nhw, 4)],
+	]);
+	underSvg($('under'), fov, aspect, nc);
+}
+
+// ページへ埋め込まれているときは、枠の高さを中身に合わせる(埋め込み先の CSS が高さの指定を上書きするため)。
+function fitFrame() {
+	try { if (window.frameElement) window.frameElement.style.height = `${document.documentElement.scrollHeight + 2}px`; } catch (e) { /* 埋め込み先の指定に任せる */ }
+}
+
+for (const id of ['nc', 'ln', 'fov', 'aspect', 'lf', 'cf']) $(id).addEventListener('input', render);
+$('lang').addEventListener('click', () => { lang = lang === 'ja' ? 'en' : 'ja'; render(); fitFrame(); });
+window.addEventListener('resize', fitFrame);
+render();
+fitFrame();
+</script>
+</body>
+</html>

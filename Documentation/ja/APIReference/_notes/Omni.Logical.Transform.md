@@ -136,3 +136,7 @@ Unity の保存の処理から呼ばれます。何もしません。直接呼�
 ### OnAfterDeserialize
 
 Unity の読み込みの処理から呼ばれます。読み込んだ個体であることを記録します。直接呼ぶ必要はありません。Add Component で新しく作った個体だけが、有効化のときに Unity の Transform の値を取り込みます。
+
+### AddTo
+
+コードから `Omni.Logical.Transform` を足すための入口です。`AddComponent` を直接呼ばず、こちらを使ってください。親に Logical Transform が無ければ、根から順に確認の画面を出さずに付けてから、`target` に付けます。すでに付いていれば、それを返します。`target` が `null` のときは `ArgumentNullException` を投げます。

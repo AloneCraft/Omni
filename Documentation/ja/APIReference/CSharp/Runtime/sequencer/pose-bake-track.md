@@ -53,7 +53,7 @@ public string ChannelTargetPath { get; set; }
 public static bool TrySamplePose(TimelineAsset timeline, string channelPath, double seconds, string expectedSceneGuid, string expectedSourceGuid, string expectedContentHash, out Omni.Logical.Position3 position, out Omni.Logical.Quaternion rotation, out Omni.Logical.PoseBakeRejection rejection)
 ```
 
-(説明はまだありません)
+Timeline の時刻 `seconds` に、チャンネル `channelPath` が持つ姿勢を、焼いたデータから読みます。再生と同じ時刻の対応で読みます。その時刻に有効な焼いた Clip がない、焼いたデータの検証に失敗した、チャンネルがない、補間できない、のいずれかのときは `false` を返し、理由を `rejection` に入れます。成功したときは `position` と `rotation` に Logical の値を入れます。Play の外からも使えます。
 
 ## メソッド
 
@@ -63,7 +63,7 @@ public static bool TrySamplePose(TimelineAsset timeline, string channelPath, dou
 public override void GatherProperties(PlayableDirector director, IPropertyCollector driver)
 ```
 
-(説明はまだありません)
+Timeline のプレビュー(スクラブ)で書き換える Logical Transform と、それが書く Unity の Transform を登録します。プレビューを終えると元の値に戻り、Scene も「変更あり」になりません。Timeline が呼ぶので、直接呼ぶ必要はありません。
 
 ### CreateTrackMixer
 

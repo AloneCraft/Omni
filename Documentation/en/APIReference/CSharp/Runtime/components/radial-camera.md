@@ -104,7 +104,7 @@ Returns the `RadialCamera` of `camera`, adding one if there is none. Returns `nu
 public static void FindAll(System.Collections.Generic.List<RadialCamera> results, FindObjectsInactive inactive = FindObjectsInactive.Exclude)
 ```
 
-(No description yet.)
+Adds the `RadialCamera` components in the Scene to `results`. It does not clear `results` first; it only appends. It does nothing if `results` is `null`. `inactive` chooses whether inactive GameObjects are included. It also finds a `RadialCamera` that Omni Manager attached automatically in Edit Mode (one that is not saved).
 
 ### FindAny
 
@@ -112,7 +112,7 @@ public static void FindAll(System.Collections.Generic.List<RadialCamera> results
 public static RadialCamera FindAny(FindObjectsInactive inactive = FindObjectsInactive.Exclude)
 ```
 
-(No description yet.)
+Returns the first `RadialCamera` found, in the same range as `FindAll`, or `null` if there is none. Which one comes first is not defined, so do not use it when you need a specific camera.
 
 ## Methods
 

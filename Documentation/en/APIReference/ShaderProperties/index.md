@@ -17,5 +17,5 @@ Names, types and default values are generated from the source code.
 | Page | Description |
 | --- | --- |
 | [Global properties](./globals.md) | The camera packet read by Radial shaders, the property that marks Radial support, and the defines that change include behavior. |
-| [Properties of Omni/RadialGlobalLit](./radial-global-lit.md) |  |
+| [Properties of Omni/RadialGlobalLit](./radial-global-lit.md) | Properties that mean the same as in URP Lit, plus the `_RadialGlobal_*` properties Omni sets internally. |
 <!-- END GENERATED:api-index -->

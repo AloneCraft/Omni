@@ -1,6 +1,7 @@
 ---
 id: "api.type.Omni.Converter.OmniRadialGraphWarningAcknowledgements"
 generated: true
+description: "A table (Asset) that records Shader Graphs with a view-direction warning that you checked and marked as acknowledged."
 ---
 # OmniRadialGraphWarningAcknowledgements
 
@@ -19,10 +20,27 @@ generated: true
 public sealed class OmniRadialGraphWarningAcknowledgements : ScriptableObject
 ```
 
+`OmniRadialGraphWarningAcknowledgements` is a table that records, as "acknowledged", the Shader Graphs that show a view-direction warning when converted to Radial (uses of View Direction and similar that the converter cannot fix) and that you either fixed by hand or confirmed to be fine. It is a ScriptableObject Asset and can be shared through Git.
+
+- Create it in the Project window with **Create > Omni > Radial Graph Warning Acknowledgements**. If no table exists when you acknowledge a Graph, one is created at `Assets/Settings/Omni/OmniRadialGraphWarningAcknowledgements.asset`.
+- An entry holds the original Graph and a fingerprint of the Graph's contents at the time of recording. If you change the Graph, the fingerprint no longer matches and the warning comes back.
+- You acknowledge or remove an acknowledgement from the Shaders tab of Omni Manager (one Graph or all). In the Inspector of this Asset, you can also remove all of them and delete entries.
+- It is Editor-only; call it on the Editor main thread. For Shader Graph conversion, see [Shader Graph](../../../../02_UserGuide/shader-graph.md).
+
+```csharp
+using Omni.Converter;
+using UnityEditor;
+using UnityEngine;
+
+string path = AssetDatabase.GetAssetPath(graph);
+string text = System.IO.File.ReadAllText(path);
+OmniRadialGraphWarningAcknowledgements.Acknowledge(graph, text);
+```
+
 ## Inspector fields
 
 - **Entries** (`entries`, `List<Entry>`, default `new List<Entry>()`)  
-  (No description yet.)
+  The list of acknowledged Graphs and the fingerprint of their contents at the time of recording. You can edit it in the Inspector.
 
 ## Constants
 
@@ -32,7 +50,7 @@ public sealed class OmniRadialGraphWarningAcknowledgements : ScriptableObject
 public const string DefaultAssetPath = "Assets/Settings/Omni/OmniRadialGraphWarningAcknowledgements.asset"
 ```
 
-(No description yet.)
+The place where acknowledging creates a table when none exists: `Assets/Settings/Omni/OmniRadialGraphWarningAcknowledgements.asset`.
 
 ## Events
 
@@ -42,7 +60,7 @@ public const string DefaultAssetPath = "Assets/Settings/Omni/OmniRadialGraphWarn
 public static event Action Changed
 ```
 
-(No description yet.)
+An event raised when the contents of any table change (acknowledge, remove, edit in the Inspector, Undo and Redo). The Shaders tab of Omni Manager uses it to keep the warning count and details in line with the tables, whichever way they were changed.
 
 ## Static methods
 
@@ -52,7 +70,7 @@ public static event Action Changed
 public static string ComputeContentHash(string graphText)
 ```
 
-(No description yet.)
+Returns the fingerprint of a Graph's contents (a SHA-256 as a lowercase hexadecimal string). Line endings are converted to LF first, so that Git line-ending conversion does not change the fingerprint of the same Graph. `null` is treated as an empty string.
 
 ### GetState
 
@@ -60,7 +78,7 @@ public static string ComputeContentHash(string graphText)
 public static State GetState(Shader graph, string graphText)
 ```
 
-(No description yet.)
+Finds the acknowledgement state of a Graph across all tables of the project. Returns `None` (no record), `Acknowledged` (a record exists and the fingerprint matches the current contents; the warning is suppressed), or `Changed` (the Graph changed after the record; the warning comes back). It returns `None` if `graph` is `null`. `graphText` is the current contents of the Graph.
 
 ### Acknowledge
 
@@ -68,7 +86,7 @@ public static State GetState(Shader graph, string graphText)
 public static OmniRadialGraphWarningAcknowledgements Acknowledge(Shader graph, string graphText)
 ```
 
-(No description yet.)
+Marks the Graph as acknowledged with its current contents. If a record already exists, its fingerprint is overwritten; otherwise one is added to the first table. If no table exists, one is created at [DefaultAssetPath](./omni-radial-graph-warning-acknowledgements.md#defaultassetpath). Supports Undo. Returns the table that was written. It throws if `graph` is `null`.
 
 ### Unacknowledge
 
@@ -76,7 +94,7 @@ public static OmniRadialGraphWarningAcknowledgements Acknowledge(Shader graph, s
 public static int Unacknowledge(Shader graph)
 ```
 
-(No description yet.)
+Removes the acknowledgement of the Graph from all tables (the warning comes back). Supports Undo. Returns the number of records removed.
 
 ### UnacknowledgeAll
 
@@ -84,7 +102,7 @@ public static int Unacknowledge(Shader graph)
 public static int UnacknowledgeAll()
 ```
 
-(No description yet.)
+Removes the acknowledgements in all tables (all warnings come back). Supports Undo. Returns the number of records removed.
 
 ### CountAll
 
@@ -92,7 +110,7 @@ public static int UnacknowledgeAll()
 public static int CountAll()
 ```
 
-(No description yet.)
+The total number of acknowledgement records in all tables of the project.
 
 ## Methods
 
@@ -102,7 +120,7 @@ public static int CountAll()
 public int Clear()
 ```
 
-(No description yet.)
+Removes all acknowledgements in this table. Supports Undo. Returns the number of records removed.
 
 ---
 

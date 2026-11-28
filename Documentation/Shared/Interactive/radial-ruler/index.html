@@ -1,0 +1,161 @@
+<!doctype html>
+<!--
+  身近な物から天体までを、2 本の物差しに並べて比べる図(数式は出さない)。
+  単体で開いても、ドキュメントのページへ埋め込んでも動く(外部のファイルを読まない)。
+  下の物差しの位置は、Omni の対数の写像と同じ式で計算している(Assets/Omni/Core/Runtime/Sharders/RadialWarp.hlsl)。
+  ここでの計算は倍精度。目盛りの位置を比べる説明用の図で、Omni の描画そのものではない。
+  距離の値は、身近な物は概数、天体は代表的な値(出典はドキュメントの本文ではなく、この図の目安の表だけ)。
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radial ruler</title>
+<style>
+	:root { color-scheme: light; --ink: #10151b; --muted: #55606d; --line: #d5dbe3; --accent: #1b6c99; --warm: #c2410c; --bg: #ffffff; --panel: #f4f6f9; }
+	* { box-sizing: border-box; }
+	body { margin: 0; padding: 14px 16px 18px; font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif; color: var(--ink); background: var(--bg); }
+	h1 { font-size: 16px; margin: 0 0 2px; }
+	.sub { color: var(--muted); margin: 0 0 12px; font-size: 13px; }
+	.top { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+	button.lang { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 3px 10px; cursor: pointer; font: inherit; color: var(--muted); white-space: nowrap; }
+	.controls { background: var(--panel); border-radius: 8px; padding: 12px 14px; }
+	.controls label { display: block; font-weight: 600; }
+	.controls output { float: right; font-weight: 400; font-variant-numeric: tabular-nums; }
+	.controls small { display: block; color: var(--muted); font-weight: 400; }
+	input[type=range] { width: 100%; margin: 6px 0 2px; accent-color: var(--accent); }
+	.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 14px 0 4px; font-size: 13px; color: var(--muted); }
+	.legend i { display: inline-block; width: 22px; height: 8px; border-radius: 4px; vertical-align: middle; margin-right: 6px; }
+	table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+	th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+	td.num, th.num { text-align: right; white-space: nowrap; }
+	th { font-weight: 600; color: var(--muted); font-size: 12px; }
+	td.bars { width: 46%; }
+	.track { position: relative; height: 7px; background: #e9edf2; border-radius: 4px; margin: 3px 0; }
+	.fill { position: absolute; left: 0; top: 0; height: 100%; border-radius: 4px; min-width: 2px; }
+	.fill.std { background: #8b95a1; }
+	.fill.omni { background: var(--accent); }
+	tr.near td:first-child::after { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--warm); margin-left: 6px; }
+	.note { color: var(--muted); font-size: 12px; margin-top: 10px; }
+	@media (max-width: 640px) { td.bars { width: 36%; } }
+</style>
+</head>
+<body>
+<div class="top">
+	<div>
+		<h1 data-t="title"></h1>
+		<p class="sub" data-t="sub"></p>
+	</div>
+	<button class="lang" id="lang" type="button"></button>
+</div>
+
+<div class="controls">
+	<label for="knee"><span data-t="kneeLabel"></span> <output id="kneeOut"></output></label>
+	<input id="knee" type="range" min="-2" max="3" step="0.05" value="0">
+	<small data-t="kneeHelp"></small>
+</div>
+
+<div class="legend">
+	<span><i style="background:#8b95a1"></i><span data-t="legendStd"></span></span>
+	<span><i style="background:#1b6c99"></i><span data-t="legendOmni"></span></span>
+	<span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#c2410c;margin-right:6px"></span><span data-t="legendNear"></span></span>
+</div>
+
+<table id="marks">
+	<thead><tr><th data-t="hThing"></th><th class="num" data-t="hDist"></th><th data-t="hBars"></th></tr></thead>
+	<tbody></tbody>
+</table>
+<p class="note" data-t="note"></p>
+
+<script>
+'use strict';
+const TEXT = {
+	ja: {
+		title: '身近な物から宇宙までを、物差しに並べる',
+		sub: '目からの距離を、ふつうの物差しと Omni の物差しに並べます。いちばん遠い物の位置を 100% としたときの、各物体の位置です。',
+		kneeLabel: '形を保って描く範囲',
+		kneeHelp: 'この距離までは、物の形を保ったまま(どこも同じ倍率で)描きます。これより遠くは、離れるほど強く縮めます。範囲を広げると、近くの物の位置は 0% に近づきます。',
+		legendStd: 'ふつうの物差し(距離に比例)',
+		legendOmni: 'Omni の物差し(遠いほど縮める)',
+		legendNear: '形を保って描く範囲の中',
+		hThing: '物', hDist: '目からの距離', hBars: '物差しの上の位置',
+		note: '上の灰色の線は、ほとんどの行でほぼ 0% のままです。ふつうの物差しでは、いちばん遠い物以外が目に見えない位置に重なってしまうからです。下の青い線は Omni の描画距離の位置です。数値は概数で、説明用の図です。',
+		other: 'English',
+		unit: ' m',
+		things: ['指の幅', '人の背の高さ', '東京タワー(高さ)', '富士山(高さ)', '地球の半径', '地球から月まで', '地球から太陽まで', '太陽にいちばん近い恒星まで', '天の川銀河の大きさ', '観測可能な宇宙の半径'],
+	},
+	en: {
+		title: 'From everyday things to the universe, on a ruler',
+		sub: 'Distances from the eye, placed on an ordinary ruler and on Omni\'s ruler. Each position is a percentage of the farthest object\'s position.',
+		kneeLabel: 'Range where shapes are kept',
+		kneeHelp: 'Up to this distance, shapes are kept (everything is scaled by the same factor). Beyond it, things are shrunk more strongly the farther they are. A wider range pushes the nearby things toward 0%.',
+		legendStd: 'Ordinary ruler (proportional to distance)',
+		legendOmni: 'Omni\'s ruler (shrinks more with distance)',
+		legendNear: 'Inside the range where shapes are kept',
+		hThing: 'Thing', hDist: 'Distance from the eye', hBars: 'Position on the ruler',
+		note: 'The gray line stays near 0% in almost every row: on an ordinary ruler, everything except the farthest object lands on top of the eye. The blue line is the position of Omni\'s render distance. The numbers are approximate; this is an illustration.',
+		other: '日本語',
+		unit: ' m',
+		things: ['Width of a finger', 'Height of a person', 'Height of Tokyo Tower', 'Height of Mt. Fuji', 'Radius of the Earth', 'Earth to the Moon', 'Earth to the Sun', 'To the nearest star beyond the Sun', 'Size of the Milky Way', 'Radius of the observable universe'],
+	},
+};
+// 概数。指の幅 0.02 m、人 1.7 m、東京タワー 333 m、富士山 3776 m、地球の半径 6.371e6 m、月 3.844e8 m、太陽 1.496e11 m、プロキシマ 4.0e16 m、天の川 1e21 m、観測可能な宇宙 4.4e26 m。
+const DISTANCES = [0.02, 1.7, 333, 3776, 6.371e6, 3.844e8, 1.496e11, 4.0e16, 1e21, 4.4e26];
+
+let lang = 'en';
+try { if (window.parent !== window) lang = window.parent.document.documentElement.lang || lang; } catch (e) { /* 別の出どころのページへ埋め込まれた場合 */ }
+if (lang === 'en' && window.parent === window && (navigator.language || '').toLowerCase().startsWith('ja')) lang = 'ja';
+lang = lang.toLowerCase().startsWith('ja') ? 'ja' : 'en';
+
+// 写像は、実装(RadialWarp.hlsl)と同じ F = log2(1 + d·M)。ここでは log2 の領域で、桁あふれしない形で計算する。
+const mapLog2 = (x) => Math.max(x, 0) + Math.log1p(2 ** -Math.abs(x)) / Math.LN2;
+const F = (d, M) => mapLog2(Math.log2(d) + Math.log2(M));
+
+function fmt(value) {
+	const a = Math.abs(value);
+	if (a >= 1e-3 && a < 1e5) return String(Number(value.toPrecision(3)));
+	const [mantissa, exponent] = value.toExponential(1).split('e');
+	const sup = String(Number(exponent)).replace(/[-0-9]/g, (c) => '⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(c)]);
+	return `${mantissa}×10${sup}`;
+}
+
+const knee = document.getElementById('knee');
+function render() {
+	const t = TEXT[lang];
+	document.documentElement.lang = lang;
+	for (const el of document.querySelectorAll('[data-t]')) el.textContent = t[el.dataset.t];
+	document.getElementById('lang').textContent = t.other;
+
+	const kneeMetres = 10 ** Number(knee.value);
+	const M = 1 / kneeMetres;
+	document.getElementById('kneeOut').textContent = fmt(kneeMetres) + t.unit;
+
+	const farthest = DISTANCES[DISTANCES.length - 1];
+	const maxF = F(farthest, M);
+	const body = document.querySelector('#marks tbody');
+	body.innerHTML = '';
+	DISTANCES.forEach((d, i) => {
+		const std = (d / farthest) * 100;
+		const omni = (F(d, M) / maxF) * 100;
+		const row = document.createElement('tr');
+		if (d <= kneeMetres) row.className = 'near';
+		row.innerHTML = `<td></td><td class="num">${fmt(d)}${t.unit}</td>` +
+			`<td class="bars"><div class="track"><div class="fill std" style="width:${std.toFixed(3)}%"></div></div>` +
+			`<div class="track"><div class="fill omni" style="width:${omni.toFixed(2)}%"></div></div></td>`;
+		row.firstChild.textContent = t.things[i];
+		body.appendChild(row);
+	});
+}
+
+function fitFrame() {
+	try { if (window.frameElement) window.frameElement.style.height = `${document.documentElement.scrollHeight + 2}px`; } catch (e) { /* 埋め込み先の指定に任せる */ }
+}
+
+knee.addEventListener('input', render);
+document.getElementById('lang').addEventListener('click', () => { lang = lang === 'ja' ? 'en' : 'ja'; render(); fitFrame(); });
+window.addEventListener('resize', fitFrame);
+render();
+fitFrame();
+</script>
+</body>
+</html>

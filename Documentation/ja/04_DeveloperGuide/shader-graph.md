@@ -1,7 +1,130 @@
 ---
 id: developer.shader-graph
-status: stub
+status: draft
+description: "Shader Graph を Omni の対数描画へ変換するときの規則。Custom Function の入口、変換器が自動で差し替えるノード、差し替えられないノードと警告、深度の制限。"
 ---
 # Shader Graph と連携する
 
-<!-- stub: このページは準備中です。書くときはこの行を消し、frontmatter の status を draft にします(Documentation/README.md の「ページを書く」)。 -->
+新しい効果を作るなら、Shader Graph を第一選択にします。Omni の変換器は、Graph の構造(どのノードがどの値を使うか)に、機械的に写像を差し込むので、手書きのシェーダーより失敗が少ないためです。ただし、この勧めは文書の記述と失敗の種類からの判断で、変換の成功率を測って比べた記録はありません。
+
+対数描画へ切り替えると、変換器が**写しの Graph**を作り、Material がそれを参照します。元の Graph は変わりません。写しは `Assets/Radial/User/`(Assets 由来)か `Assets/Radial/Packages/<パッケージ名>/`(Packages 由来)の下に作られます。
+
+## 変換できる Graph
+
+| Graph の種類 | 変換 | 限界 |
+| --- | --- | --- |
+| URP Lit、URP Unlit | できる | 頂点の位置を写像へ渡すノードが入る |
+| URP Fullscreen | できる(専用の経路) | 頂点は変換しない。Scene Depth を物理の深度へ戻す |
+| URP Decal | できる(専用の経路) | Projector の Pass は頂点を写像しない |
+| 旧形式(Master Node)の Graph | できる | 今の形式へ上げてから変換する。上げられないと止まる |
+| Six-Way、Terrain Lit | できる | |
+| Canvas・UI、2D の Sprite | できない | 理由つきで止まる |
+| URP の SubTarget が無い Graph(HDRP、Built-in、VFX だけ) | できない | 理由つきで止まる |
+| Sub Graph 単体 | 単体では変換しない | 親の Graph を変換するときに、親の中で使われる |
+
+VFX Graph は、Shader Graph とは別の仕組みで扱います([VFX Graph](../02_UserGuide/vfx-graph.md))。
+
+## Graph の書き方
+
+- Target は **Universal** にし、Lit か Unlit で作る(画面全体は Fullscreen、投影は Decal)。
+- Lit の Graph は **Emission ブロックを消さない**。消しても変換は止まりませんが、PBR 用の論理視線だけが注入されず、物理の視線のまま残ります。
+- Fullscreen は **Base Color ブロックを消さない**。Depth Write を有効にしたときは、その Depth Write Mode(Eye / Linear01 / Raw)に対応する深度のブロックも消しません。消すと変換が止まります。
+- Decal は、Graph Settings の Active Targets を **Universal 1 つ(Material = Decal)**にし、Affect BaseColor か Affect Emission のどちらかを有効にします。
+- 頂点の変形は **Object 空間のまま**計算する。World へ出して Object へ戻す往復は、Unity の float の行列を通るので、巨大な座標で精度が壊れます。位置が要る計算は、`Position`(Object)を第一選択にします。
+- Graph の精度は `Single` にする。
+
+## 視線(View Direction)
+
+URP が Graph へ渡す視線は、Radial では論理視線になりません(写像後のワールド位置から求めた方向になるためです)。そこで変換器は、**写しの Graph の中で**、次のように差し替えます。
+
+| Graph の使い方 | 変換器の処置 |
+| --- | --- |
+| `View Direction` ノード(Object、View、World、Absolute World) | 論理視線の Custom Function に置き換える |
+| 視線の入力が未接続の `Fresnel Effect`、`Reflection Probe`、`Sample Reflected Cubemap` | 論理視線をつなぐ |
+| FullscreenとDecalの Graph | 差し替えも警告もしない。位置と視線は利用者が確認する |
+
+次の使い方は**直せず、警告**になります。
+
+- Tangent 空間の `View Direction`
+- `View Vector`(長さがラスタの距離になる)
+- `Parallax Mapping`、`Parallax Occlusion Mapping`
+- Sub Graph の中の視線(入れ子を含む)。Sub Graph に Vector3 の入力を足し、親の `View Direction` をつなぎます。
+
+警告は、変換のたびに Console に出て、Omni Manager の Shaders タブにも出ます。直した、または結果で問題ないと確かめた Graph は、Shaders タブで行を選び「確認済みにする」を押すと、警告が止まります。これは利用者の宣言で、検証ではありません。Graph を編集すると、記録は合わなくなり、警告が戻ります。記録は `OmniRadialGraphWarningAcknowledgements` の資産(既定は `Assets/Settings/Omni/`)に残り、Git で共有できます。
+
+論理視線は、透視投影のカメラを前提にします(正射影では向きが一定になりません)。
+
+## Scene Depth
+
+深度バッファには**写像後**の深度が入っています。Graph が Scene Depth を読むと、物理の位置の深度と比べられないので、変換器は、Scene Depth を**物理の深度へ戻す**置き換えを入れます。
+
+- Fullscreen では、Scene Depth ノードが無くても働きます。
+- Lit / Unlit では、Graph が深度テクスチャを要求するとき(Scene Depth、Scene Depth Difference、深度を使う Sub Graph があるとき)だけ働きます。
+- Custom Function の中の `SampleSceneDepth` は、Scene Depth 系のノードが無い Lit / Unlit では置き換えられません。Scene Depth ノードの出力を引数として Custom Function へ渡すのが確実です。
+- 深度を、自分でコピーした Texture から読むと、物理の深度へ戻せず、標準と一致しません。
+- 何も描かれていない画素の深度は、RadialCamera の論理の Far Clip になります。霧のように距離で決まる効果を標準のカメラの far に合わせたいときは、RadialCamera の Far Clip を設定します。
+
+### 画素ごとの深度(SV_Depth)
+
+URP の Lit / Unlit の Graph には、画素ごとの深度を出すブロックがありません。変換器は、深度を書く Pass(色、DepthOnly、DepthNormals、Scene の選択・Picking)に、写像後の画素ごとの深度を足します。Graph のノードで深度を指定することはできません。深度は、描いたメッシュの面から決まります。
+
+光線追跡で中身を描く効果(ブラックホール、体積の星雲)は、外側の殻のメッシュに描くので、殻の中の物体との前後が合わないことがあります。殻を、ほかの物体と重ならない大きさにするか、Fullscreen の Depth Write を使います。
+
+## Custom Function
+
+Custom Function(Type = File)は、重い処理に使います。入口は `Assets/Omni/Core/Runtime/Sharders/RadialWarpNode.hlsl` にあり、どの関数にも `_float` 版と `_half` 版があります。
+
+| 関数 | 入力(空間) | 出力(空間) | 誰が置くか |
+| --- | --- | --- | --- |
+| `RadialKeepObjectPosition` | `PositionOS`: Object 空間(写像前)。ほか 10 個は宣言を維持するための引数 | Object 空間の位置をそのまま通す。実際の写像は頂点フックが行う | 変換器(Lit / Unlit) |
+| `RadialGetLogicalViewDirection` | `PositionOS`: Object 空間(写像前) | 正規化前の論理視線(論理空間) | 変換器(Emission を持つ Lit) |
+| `RadialPreserveEmission` | 論理視線と元の Emission | Emission をそのまま通す。論理視線を fragment へ保存する | 変換器(Emission を持つ Lit) |
+| `RadialPreserveDecalAlpha` | 元の Alpha | そのまま通す。Projector の深度の復元を有効にする | 変換器(Decal) |
+| `RadialPreserveFullscreenColor` | 元の色 | そのまま通す。Scene Depth の物理への置き換えを有効にする | 変換器(Fullscreen) |
+| `RadialFullscreenDepth` | 画面位置、物理の深度、Mode(0 = Eye、1 = Linear01、2 = Raw) | 写像後の深度 | 変換器(Depth Write を有効にした Fullscreen) |
+
+これらは、**変換器が写しの Graph へ自動で足します。自分で置く必要はありません。** 値をそのまま通す関数があるのは、Graph にこの include を保たせ、include の中の置き換え(頂点フック、深度の復元)を有効にするためです。一覧は [Custom Function(API リファレンス)](../APIReference/ShaderGraph/custom-functions.md)にあります。
+
+### 自分の Custom Function を書くとき
+
+- 位置・視線・法線・深度・時間は、**入力ノードから引数で渡す**。
+- 関数名は `関数名_float` にする。
+- 時間などをグローバルで渡すときは、Graph のプロパティとして宣言し、Scope を Global にする。
+- HLSL の中で `GetWorldSpaceViewDir` などを直接読まない。include が置き換えるかどうかは、include の順に依存し、置き換え後の値も論理視線とは限りません。
+- Fullscreen では、変換器が Custom Function(File)の HLSL を置き換えの後で読み込ませるので、HLSL の中の `SampleSceneDepth` と `LinearEyeDepth(raw, _ZBufferParams)` も、物理の距離を返します。
+
+## 検査も警告もないノード
+
+次のノードは、**静的な検査も警告もありません**。使うなら、必ず遠距離の実画面で確かめてください: `Position`(World、Absolute World、View)、`Camera`、`Object`、`Transform`、`Screen Position`、`Scene Color`、Custom Function の中身、`Fog`。
+
+## 見本
+
+`Assets/Omni/Core/Verification/Fixtures/Shaders/GraphSamples/` に、5 つの見本の Scene があります。
+
+| Scene | 内容 |
+| --- | --- |
+| `BlackHole.unity` | ブラックホールの重力レンズ(Unlit) |
+| `Nebula.unity` | 環状星雲(Unlit。殻の中を歩く体積) |
+| `Star.unity` | 恒星の表面(Unlit) |
+| `Planet.unity` | 月(Unlit。Custom Function と Sample Texture 2D) |
+| `DepthMarch.unity` | 全画面の光線追跡で描いた球と輪が、メッシュと深度で交わる(Fullscreen、Depth Write) |
+
+各 Scene は、変換前の Graph、Radial の恒等(写像を掛けない)、Radial の対数の 3 列を並べます。
+
+## 根拠にしたソース
+
+| 内容 | ファイル | 関数・定数 |
+| --- | --- | --- |
+| Custom Function の入口、深度、視線 | `Assets/Omni/Core/Runtime/Sharders/RadialWarpNode.hlsl` | `RadialKeepObjectPosition_float`、`RadialFullscreenDepth_float`、`OmniRadialGraphPhysicalSceneDepth` |
+| Graph の変換の範囲、視線の警告 | `Docs/RadialGenerator.md` | 「Shader Graph の変換できる範囲」 |
+| 契約の一覧 | `Assets/Omni/Core/Documentation/ShaderApi.md` | 「実在includeと入口」 |
+| 見本と深度の制限 | `Assets/Omni/Core/Documentation/ShaderGraphSamples.md` | 「深度の制限」 |
+| Graph の書き方 | `Assets/Omni/Core/Documentation/CustomShaderGuide.md` | 「Shader Graphの書き方」 |
+
+## 関連
+
+- [独自のシェーダーを対応させる](custom-shaders.md)
+- [HLSL の関数を使う](hlsl-functions.md)
+- [シェーダーの変換・注入の仕組みを使う](shader-injection.md)
+- [Shader Graph と独自のシェーダー(ユーザーガイド)](../02_UserGuide/shader-graph.md)
+- [Custom Function(API リファレンス)](../APIReference/ShaderGraph/custom-functions.md)

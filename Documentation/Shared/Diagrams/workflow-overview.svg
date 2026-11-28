@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 250" width="880" height="250" font-family="system-ui, 'Segoe UI', sans-serif" font-size="14">
+<rect width="880" height="250" fill="#ffffff"/>
+<defs>
+<marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5b6b7c"/></marker>
+</defs>
+<g stroke="#5b6b7c" stroke-width="2" fill="none" marker-end="url(#ah)">
+<line x1="146" y1="110" x2="198" y2="110"/>
+<line x1="322" y1="110" x2="374" y2="110"/>
+<line x1="498" y1="110" x2="550" y2="110"/>
+<line x1="674" y1="110" x2="726" y2="110"/>
+</g>
+<!-- 1: scene (cube) -->
+<g>
+<rect x="24" y="50" width="120" height="120" rx="14" fill="#eef3f8" stroke="#8fa3b8" stroke-width="2"/>
+<circle cx="48" cy="72" r="14" fill="#2d6db5"/><text x="48" y="77" text-anchor="middle" fill="#ffffff" font-weight="700">1</text>
+<path d="M84 96 L114 108 L114 142 L84 154 L54 142 L54 108 Z" fill="#cfdceb" stroke="#4a6a8a" stroke-width="2"/>
+<path d="M84 96 L84 128 M84 128 L54 108 M84 128 L114 108" stroke="#4a6a8a" stroke-width="2" fill="none"/>
+</g>
+<!-- 2: switch -->
+<g>
+<rect x="200" y="50" width="120" height="120" rx="14" fill="#eef3f8" stroke="#8fa3b8" stroke-width="2"/>
+<circle cx="224" cy="72" r="14" fill="#2d6db5"/><text x="224" y="77" text-anchor="middle" fill="#ffffff" font-weight="700">2</text>
+<rect x="228" y="104" width="64" height="30" rx="15" fill="#2d6db5"/>
+<circle cx="277" cy="119" r="11" fill="#ffffff"/>
+<path d="M232 152 L286 152" stroke="#4a6a8a" stroke-width="2" marker-end="url(#ah)"/>
+<path d="M288 160 L234 160" stroke="#4a6a8a" stroke-width="2" marker-end="url(#ah)"/>
+</g>
+<!-- 3: place -->
+<g>
+<rect x="376" y="50" width="120" height="120" rx="14" fill="#eef3f8" stroke="#8fa3b8" stroke-width="2"/>
+<circle cx="400" cy="72" r="14" fill="#2d6db5"/><text x="400" y="77" text-anchor="middle" fill="#ffffff" font-weight="700">3</text>
+<rect x="400" y="110" width="26" height="26" fill="#cfdceb" stroke="#4a6a8a" stroke-width="2"/>
+<rect x="436" y="96" width="14" height="14" fill="#cfdceb" stroke="#4a6a8a" stroke-width="2"/>
+<circle cx="470" cy="146" r="9" fill="#cfdceb" stroke="#4a6a8a" stroke-width="2"/>
+<path d="M404 152 L470 152" stroke="#8fa3b8" stroke-width="1" stroke-dasharray="3 3"/>
+</g>
+<!-- 4: check (eye) -->
+<g>
+<rect x="552" y="50" width="120" height="120" rx="14" fill="#eef3f8" stroke="#8fa3b8" stroke-width="2"/>
+<circle cx="576" cy="72" r="14" fill="#2d6db5"/><text x="576" y="77" text-anchor="middle" fill="#ffffff" font-weight="700">4</text>
+<path d="M570 122 Q612 90 654 122 Q612 154 570 122 Z" fill="#ffffff" stroke="#4a6a8a" stroke-width="2"/>
+<circle cx="612" cy="122" r="12" fill="#4a6a8a"/>
+</g>
+<!-- 5: build -->
+<g>
+<rect x="728" y="50" width="120" height="120" rx="14" fill="#eef3f8" stroke="#8fa3b8" stroke-width="2"/>
+<circle cx="752" cy="72" r="14" fill="#2d6db5"/><text x="752" y="77" text-anchor="middle" fill="#ffffff" font-weight="700">5</text>
+<path d="M758 108 L788 96 L818 108 L818 142 L788 154 L758 142 Z" fill="#cfe8d4" stroke="#3b7d4f" stroke-width="2"/>
+<path d="M788 96 L788 128 M788 128 L758 108 M788 128 L818 108" stroke="#3b7d4f" stroke-width="2" fill="none"/>
+</g>
+<!-- return arrow 4 -> 3 (iterate) -->
+<path d="M612 176 Q612 218 540 218 L436 218 Q436 218 436 180" stroke="#8fa3b8" stroke-width="2" fill="none" stroke-dasharray="5 4" marker-end="url(#ah)"/>
+</svg>

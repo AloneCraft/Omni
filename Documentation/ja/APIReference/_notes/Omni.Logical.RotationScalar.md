@@ -75,3 +75,7 @@ description: "Quaternion の各成分に使う Q1.126（128 bit）の固定小�
 ### operator <=
 
 ### operator >=
+
+### TryToDouble
+
+最近接偶数で丸めて `double` に変換します。回転の成分は絶対値が 2 より小さいので、通常は常に `true` を返します。

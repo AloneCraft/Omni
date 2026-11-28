@@ -72,7 +72,7 @@ Loads the shared catalog with `Resources.Load` and returns a validated snapshot.
 public static bool TryGetSnapshot(CelestialCatalogAsset asset, out CelestialCatalogSnapshot snapshot, out string error)
 ```
 
-(No description yet.)
+Validates the given `asset` and returns a Snapshot. It returns `false` when `asset` is `null` or its content is invalid; `snapshot` is then `null` and `error` holds the reason. While the same `asset` keeps the same `Revision`, it returns the previous result.
 
 ### GetSnapshotOrThrow
 
@@ -86,7 +86,7 @@ Returns a snapshot in the same way as `TryGetSnapshot`. On failure, throws an `I
 public static CelestialCatalogSnapshot GetSnapshotOrThrow(CelestialCatalogAsset asset)
 ```
 
-(No description yet.)
+Returns a validated Snapshot from the given `asset`. On failure it throws an `InvalidOperationException` that includes the reason.
 
 ### InvalidateCacheForEditor
 

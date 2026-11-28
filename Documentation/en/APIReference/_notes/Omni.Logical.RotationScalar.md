@@ -75,3 +75,7 @@ Returns every decimal digit of the value, independent of the culture, with trail
 ### operator <=
 
 ### operator >=
+
+### TryToDouble
+
+Converts to `double`, rounding to nearest even. A rotation component has an absolute value below 2, so this normally always returns `true`.

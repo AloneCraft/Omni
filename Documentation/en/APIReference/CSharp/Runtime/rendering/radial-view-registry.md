@@ -1,6 +1,7 @@
 ---
 id: "api.type.Omni.RadialViewRegistry"
 generated: true
+description: "Exposes the Radial view state (ViewSnapshot) created for each camera render."
 ---
 # RadialViewRegistry
 
@@ -19,6 +20,8 @@ generated: true
 public static class RadialViewRegistry
 ```
 
+`RadialViewRegistry` is a static class that looks up the `ViewSnapshot` Omni published during render preparation, by view ID. An external drawing path reads the rendering camera's mapping center and GPU values from here. For usage, see [Connecting your own GPU drawing](../../../../04_DeveloperGuide/external-draw-paths.md). `TryGetCurrent` is the only public API.
+
 ## Static methods
 
 ### TryGetCurrent
@@ -27,7 +30,9 @@ public static class RadialViewRegistry
 public static bool TryGetCurrent(EntityId viewId, out Omni.Rendering.Radial.ViewSnapshot snapshot)
 ```
 
-(No description yet.)
+Gets the [ViewSnapshot](./view-snapshot.md) of that view, published in the current Unity frame. `snapshot` is valid only when the result is `true`.
+
+It returns `false`, and `snapshot` is `default`, if `viewId` is `EntityId.None`, if nothing has been published yet, or if only a value from an earlier frame exists. When it returns `false`, skip drawing for that frame and wait (BRG falls back to showing everything). Pass the camera's `GetEntityId()`, or `context.viewID.GetEntityId()` from a BRG callback, as `viewId`.
 
 ---
 

@@ -60,3 +60,11 @@ Sets *M* by making the logical Near equal to "Camera Near ÷ `viewScale`". If `v
 ### GetOrAdd
 
 Returns the `RadialCamera` of `camera`, adding one if there is none. Returns `null` if `camera` is `null`.
+
+### FindAll
+
+Adds the `RadialCamera` components in the Scene to `results`. It does not clear `results` first; it only appends. It does nothing if `results` is `null`. `inactive` chooses whether inactive GameObjects are included. It also finds a `RadialCamera` that Omni Manager attached automatically in Edit Mode (one that is not saved).
+
+### FindAny
+
+Returns the first `RadialCamera` found, in the same range as `FindAll`, or `null` if there is none. Which one comes first is not defined, so do not use it when you need a specific camera.

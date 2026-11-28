@@ -1,6 +1,7 @@
 ---
 id: "api.type.Omni.Editor.Manager.Issues.OmniIssueReport"
 generated: true
+description: "The Editor entry point that gathers a rendering issue report (standard and logarithmic comparison images, environment, anonymous diagnostics) locally."
 ---
 # OmniIssueReport
 
@@ -17,6 +18,24 @@ generated: true
 public sealed class OmniIssueReport
 ```
 
+`OmniIssueReport` is the entry point that gathers a rendering issue report entirely on your own computer. It can capture comparison images and environment information, diagnose selected Renderers anonymously, check a reproduction in an isolated project, and write out a folder to submit. You can call from code the same processing as **Report Issue** in Omni Manager.
+
+- A report is saved under `Library/OmniIssueReports/<report ID>/`. Nothing is sent over the network, and no Issue is created.
+- Call every operation on the Editor main thread.
+- The flow is: capture with [CaptureComparison](./omni-issue-report.md#capturecomparison), diagnose with [GetAffectedRenderers](./omni-issue-report.md#getaffectedrenderers), create an isolated reproduction project with [CreateReproductionScene](./omni-issue-report.md#createreproductionscene), import the result verified in that project with [ImportValidation](./omni-issue-report.md#importvalidation), and write it out with [ExportDiagnosticPackage](./omni-issue-report.md#exportdiagnosticpackage).
+- The GPU passes that actually ran and the final Shader variants cannot be observed through this API.
+- For steps for an external AI to operate a running Editor, see "Editor API and AI" in the guide. For the whole picture, see [Report a rendering issue](../../../../Support/Troubleshooting/report-an-issue.md).
+
+```csharp
+using Omni.Editor.Manager.Issues;
+using UnityEngine;
+
+OmniIssueReport report = OmniIssueReport.CaptureComparison();
+string environment = report.GetEnvironment();               // environment and render settings (JSON)
+string dependencies = report.GetAffectedRenderers(renderers); // anonymous structure and Shader mapping (JSON)
+string exported = report.ExportDiagnosticPackage();         // local folder to submit
+```
+
 ## Properties
 
 ### DirectoryPath
@@ -25,7 +44,7 @@ public sealed class OmniIssueReport
 public string DirectoryPath { get; }
 ```
 
-(No description yet.)
+The full path of this report's folder, under `Library/OmniIssueReports/<report ID>` in the project.
 
 ## Static methods
 
@@ -35,7 +54,7 @@ public string DirectoryPath { get; }
 public static OmniIssueReport CaptureComparison(Camera camera = null)
 ```
 
-(No description yet.)
+Captures a comparison of standard and logarithmic rendering and returns a new report. If you omit `camera`, the comparison currently displayed is preferred. An explicit Camera is captured as a same-frame comparison from that Camera's viewpoint (the general-camera path). It throws `InvalidOperationException` while the Editor is compiling or updating assets. Warnings and errors during the capture are recorded in the environment JSON as counts by kind.
 
 ### Resume
 
@@ -43,7 +62,7 @@ public static OmniIssueReport CaptureComparison(Camera camera = null)
 public static OmniIssueReport Resume(string id)
 ```
 
-(No description yet.)
+Checks the fingerprint saved at capture time, in the Editor that took the capture, and resumes the report. `id` is the report ID (a GUID without hyphens). It returns `null` when the ID has the wrong form or no such report exists. It throws `InvalidDataException` when the fingerprint or file contents differ from what was saved.
 
 ## Methods
 
@@ -53,7 +72,7 @@ public static OmniIssueReport Resume(string id)
 public string GetEnvironment()
 ```
 
-(No description yet.)
+Returns, as a JSON string, the environment of this capture and the render settings that were actually used.
 
 ### GetAffectedRenderers
 
@@ -61,7 +80,7 @@ public string GetEnvironment()
 public string GetAffectedRenderers(Renderer[] candidates)
 ```
 
-(No description yet.)
+Returns, as a JSON string, the anonymous structure of the selected Renderers and their Shader mapping and dependencies. It throws `ArgumentException` when `candidates` is `null` or empty, contains `null`, or contains a Renderer that is not in a loaded Scene.
 
 ### CreateReproductionScene
 
@@ -69,7 +88,7 @@ public string GetAffectedRenderers(Renderer[] candidates)
 public string CreateReproductionScene(Renderer[] candidates)
 ```
 
-(No description yet.)
+Creates, locally, an anonymous Scene of the selected Renderers and an independent work project. Returns the path of the work project. The argument conditions are the same as [GetAffectedRenderers](./omni-issue-report.md#getaffectedrenderers).
 
 ### ImportValidation
 
@@ -77,7 +96,7 @@ public string CreateReproductionScene(Renderer[] candidates)
 public void ImportValidation()
 ```
 
-(No description yet.)
+Checks the repeated-trial result saved in the isolated project and reflects the reproduction verdict in the report. It throws `InvalidOperationException` if [CreateReproductionScene](./omni-issue-report.md#createreproductionscene) has not been called first. It throws `InvalidDataException` when the result does not match the original Scene or the image resolution.
 
 ### ExportDiagnosticPackage
 
@@ -85,7 +104,7 @@ public void ImportValidation()
 public string ExportDiagnosticPackage()
 ```
 
-(No description yet.)
+Writes only the contents you reviewed in the preview into a new local submission folder (`exports/<ID>/OmniBugReport/`) and returns its path. It does not send anything.
 
 ---
 

@@ -266,7 +266,7 @@ sections:
           - Assets/Omni/Core/Runtime/Logical/Transform.cs
           - Assets/Omni/Core/Editor/Logical
           - Docs/論理数値の式入力と共通Math.md
-        brief: "Logical Transform を付け、1 光年先に星の大きさの球を置く。位置を式や単位付きで入力できることを示す。"
+        brief: "Logical Transform を付け、1 光年先に星の大きさの球を置く。位置は m の数値(科学表記)で入力する(式と単位は使えない。単位が使えるのは Scene View の Omni の Overlay の座標欄だけ)。"
       - id: quickstart.check-result
         file: check-result
         title: { ja: "結果を確かめる", en: "Check the result" }
@@ -408,7 +408,7 @@ sections:
           - Assets/Omni/Core/Editor/Logical
           - Docs/論理数値の式入力と共通Math.md
           - "website:src/content/docs/ja/omni/docs/concepts/logical-coordinates.md"
-        brief: "Logical Transform の Inspector(位置・回転・Scale、式と単位の入力)、親子関係の規則、Unity の Transform が表示用の写しであることを書く。"
+        brief: "Logical Transform の Inspector(位置・回転・Scale、数値と科学表記の入力)、親子関係の規則、Unity の Transform が表示用の写しであることを書く。"
       - id: guide.camera
         file: camera
         group: camera
@@ -831,7 +831,7 @@ sections:
           - Assets/Omni/Core/Runtime/Units
           - Docs/論理数値の式入力と共通Math.md
           - Assets/Omni/Development/Distribution/PackageSamples/QuickStart/README.md
-        brief: "光年や天文単位の距離を Inspector とコードで扱う方法(式入力、単位、Scalar の作り方)を、Quick Start のサンプルを広げながら説明する。"
+        brief: "光年や天文単位の距離を Inspector とコードで扱う方法(Inspector は m の数値と科学表記、Scene View の Overlay は単位付き、コードは Scalar の作り方)を、Quick Start のサンプルを広げながら説明する。"
       - id: advanced.giant-and-tiny
         file: giant-and-tiny
         feasibility: core
@@ -1487,38 +1487,38 @@ sections:
 # method は作り方: svg(手で描く)、capture(Unity Editor の実画面を撮る)、record(動画を録る)、html(操作できる図)。
 # 操作できる図は積極的に足す(2026-11-28 の利用者の指示)。数式や仕組みを、スライダーなどで動かして確かめられる形にする。
 media:
-  - { id: diag.one-camera-all-scales, kind: svg, file: "Shared/Diagrams/one-camera-all-scales.svg", method: svg, tier: B, status: planned, purpose: "陽子から宇宙までを 1 本の対数の物差しに並べ、1 台のカメラが全部を見られることを示す。" }
-  - { id: diag.near-far-ratio, kind: svg, file: "Shared/Diagrams/near-far-ratio.svg", method: svg, tier: B, status: planned, purpose: "標準のカメラで Near と Far の比に限りがあり、近くと遠くを同時に描けないことを示す。" }
-  - { id: diag.standard-vs-omni-table, kind: svg, file: "Shared/Diagrams/standard-vs-omni.svg", method: svg, tier: B, status: planned, purpose: "標準の描画と Omni で、位置の持ち方と距離の写し方がどう違うかを左右に並べる。" }
-  - { id: diag.direction-preserved, kind: svg, file: "Shared/Diagrams/direction-preserved.svg", method: svg, tier: B, status: planned, purpose: "目からの向きは変えず、距離だけを縮めることを、放射状の線で示す。" }
-  - { id: diag.package-layout, kind: svg, file: "Shared/Diagrams/package-layout.svg", method: svg, tier: B, status: planned, purpose: "4 つの配布物の関係(本体、Samples、Experimental、デモ)。" }
-  - { id: diag.workflow-overview, kind: svg, file: "Shared/Diagrams/workflow-overview.svg", method: svg, tier: B, status: planned, purpose: "日常の作業の流れ(作る → 切替 → 置く → 確かめる → ビルド)。" }
-  - { id: diag.logical-and-proxy, kind: svg, file: "Shared/Diagrams/logical-and-proxy.svg", method: svg, tier: B, status: planned, purpose: "Logical Transform が正本で、Unity の Transform が表示用の写しであること。" }
-  - { id: diag.logical-near-and-camera-near, kind: svg, file: "Shared/Diagrams/logical-near-and-camera-near.svg", method: svg, tier: A, status: planned, purpose: "Camera の Near と論理 Near の関係、View Scale M の意味、Center Under-clip。" }
-  - { id: diag.shader-conversion-before-after, kind: svg, file: "Shared/Diagrams/shader-conversion-before-after.svg", method: svg, tier: B, status: planned, purpose: "変換の前と後でシェーダーに何が足されるか。" }
-  - { id: diag.lighting-evaluation-space, kind: svg, file: "Shared/Diagrams/lighting-evaluation-space.svg", method: svg, tier: A, status: planned, purpose: "ラスタライズは写像後の位置、照明は物理の位置で行うこと。" }
-  - { id: diag.coordinate-spaces, kind: svg, file: "Shared/Diagrams/coordinate-spaces.svg", method: svg, tier: A, status: planned, purpose: "論理空間(写像前)と描画空間(写像後)、カメラ相対、仮数と指数の関係。" }
-  - { id: diag.camera-move-transform, kind: svg, file: "Shared/Diagrams/camera-move-transform.svg", method: svg, tier: A, status: planned, purpose: "カメラが動いたとき、どの空間のどの値が変わるか。" }
-  - { id: diag.fixed-point-layout, kind: svg, file: "Shared/Diagrams/fixed-point-layout.svg", method: svg, tier: A, status: planned, purpose: "Q95.96 の 192 bit の並び(符号、整数部、小数部)。" }
-  - { id: diag.pipeline-flow, kind: svg, file: "Shared/Diagrams/pipeline-flow.svg", method: svg, tier: A, status: planned, purpose: "カメラごとの準備から GPU への提出までの流れ。" }
-  - { id: diag.gpu-cpu-split, kind: svg, file: "Shared/Diagrams/gpu-cpu-split.svg", method: svg, tier: A, status: planned, purpose: "CPU がやること(高精度の合成、カメラ相対化)と GPU がやること(写像、深度、照明)。" }
-  - { id: diag.long-triangle, kind: svg, file: "Shared/Diagrams/long-triangle.svg", method: svg, tier: A, status: planned, purpose: "大きな三角形で、頂点だけを写すと面の途中がずれること。" }
-  - { id: diag.depth-pipeline, kind: svg, file: "Shared/Diagrams/depth-pipeline.svg", method: svg, tier: A, status: planned, purpose: "深度を書く Pass と読む Pass で、写像後の深度と物理の深度がどう行き来するか。" }
-  - { id: diag.shader-conversion-pipeline, kind: svg, file: "Shared/Diagrams/shader-conversion-pipeline.svg", method: svg, tier: A, status: planned, purpose: "解析 → 規則の選択 → 書き換え → 検査 → 生成物の流れ。" }
-  - { id: diag.troubleshooting-flow, kind: svg, file: "Shared/Diagrams/troubleshooting-flow.svg", method: svg, tier: A, status: planned, purpose: "症状から原因へたどる診断の流れ。" }
+  - { id: diag.one-camera-all-scales, kind: svg, file: "Shared/Diagrams/one-camera-all-scales.svg", method: svg, tier: B, status: done, purpose: "陽子から宇宙までを 1 本の対数の物差しに並べ、1 台のカメラが全部を見られることを示す。" }
+  - { id: diag.near-far-ratio, kind: svg, file: "Shared/Diagrams/near-far-ratio.svg", method: svg, tier: B, status: done, purpose: "標準のカメラで Near と Far の比に限りがあり、近くと遠くを同時に描けないことを示す。" }
+  - { id: diag.standard-vs-omni-table, kind: svg, file: "Shared/Diagrams/standard-vs-omni.svg", method: svg, tier: B, status: done, purpose: "標準の描画と Omni で、位置の持ち方と距離の写し方がどう違うかを左右に並べる。" }
+  - { id: diag.direction-preserved, kind: svg, file: "Shared/Diagrams/direction-preserved.svg", method: svg, tier: B, status: done, purpose: "目からの向きは変えず、距離だけを縮めることを、放射状の線で示す。" }
+  - { id: diag.package-layout, kind: svg, file: "Shared/Diagrams/package-layout.svg", method: svg, tier: B, status: done, purpose: "4 つの配布物の関係(本体、Samples、Experimental、デモ)。" }
+  - { id: diag.workflow-overview, kind: svg, file: "Shared/Diagrams/workflow-overview.svg", method: svg, tier: B, status: done, purpose: "日常の作業の流れ(作る → 切替 → 置く → 確かめる → ビルド)。" }
+  - { id: diag.logical-and-proxy, kind: svg, file: "Shared/Diagrams/logical-and-proxy.svg", method: svg, tier: B, status: done, purpose: "Logical Transform が正本で、Unity の Transform が表示用の写しであること。" }
+  - { id: diag.logical-near-and-camera-near, kind: svg, file: "Shared/Diagrams/logical-near-and-camera-near.svg", method: svg, tier: A, status: done, purpose: "Camera の Near と論理 Near の関係、View Scale M の意味、Center Under-clip。" }
+  - { id: diag.shader-conversion-before-after, kind: svg, file: "Shared/Diagrams/shader-conversion-before-after.svg", method: svg, tier: B, status: done, purpose: "変換の前と後でシェーダーに何が足されるか。" }
+  - { id: diag.lighting-evaluation-space, kind: svg, file: "Shared/Diagrams/lighting-evaluation-space.svg", method: svg, tier: A, status: done, purpose: "ラスタライズは写像後の位置、照明は物理の位置で行うこと。" }
+  - { id: diag.coordinate-spaces, kind: svg, file: "Shared/Diagrams/coordinate-spaces.svg", method: svg, tier: A, status: done, purpose: "論理空間(写像前)と描画空間(写像後)、カメラ相対、仮数と指数の関係。" }
+  - { id: diag.camera-move-transform, kind: svg, file: "Shared/Diagrams/camera-move-transform.svg", method: svg, tier: A, status: done, purpose: "カメラが動いたとき、どの空間のどの値が変わるか。" }
+  - { id: diag.fixed-point-layout, kind: svg, file: "Shared/Diagrams/fixed-point-layout.svg", method: svg, tier: A, status: done, purpose: "Q95.96 の 192 bit の並び(符号、整数部、小数部)。" }
+  - { id: diag.pipeline-flow, kind: svg, file: "Shared/Diagrams/pipeline-flow.svg", method: svg, tier: A, status: done, purpose: "カメラごとの準備から GPU への提出までの流れ。" }
+  - { id: diag.gpu-cpu-split, kind: svg, file: "Shared/Diagrams/gpu-cpu-split.svg", method: svg, tier: A, status: done, purpose: "CPU がやること(高精度の合成、カメラ相対化)と GPU がやること(写像、深度、照明)。" }
+  - { id: diag.long-triangle, kind: svg, file: "Shared/Diagrams/long-triangle.svg", method: svg, tier: A, status: done, purpose: "大きな三角形で、頂点だけを写すと面の途中がずれること。" }
+  - { id: diag.depth-pipeline, kind: svg, file: "Shared/Diagrams/depth-pipeline.svg", method: svg, tier: A, status: done, purpose: "深度を書く Pass と読む Pass で、写像後の深度と物理の深度がどう行き来するか。" }
+  - { id: diag.shader-conversion-pipeline, kind: svg, file: "Shared/Diagrams/shader-conversion-pipeline.svg", method: svg, tier: A, status: done, purpose: "解析 → 規則の選択 → 書き換え → 検査 → 生成物の流れ。" }
+  - { id: diag.troubleshooting-flow, kind: svg, file: "Shared/Diagrams/troubleshooting-flow.svg", method: svg, tier: A, status: done, purpose: "症状から原因へたどる診断の流れ。" }
   - { id: diag.radial-mapping-curve, kind: svg, file: "Shared/Diagrams/radial-mapping-curve.svg", method: svg, tier: S, status: done, purpose: "写像 F(d) = log2(1 + d·M) の曲線と、曲がり始め(d ≈ 1/M)。" }
   - { id: interactive.radial-mapping-explorer, kind: interactive, file: "Shared/Interactive/radial-mapping-explorer/index.html", method: html, tier: S, status: done, purpose: "M を動かして、論理の距離が描画の距離へどう写るか、局所の倍率がどう変わるかを数値と図で確かめる。" }
   - { id: interactive.radial-world-explorer, kind: interactive, file: "Shared/Interactive/radial-world-explorer/index.html", method: html, tier: S, status: done, purpose: "3D の世界(人から 120 km 先の巨大な球まで)を、主観カメラと客観カメラで並べて見る。View Scale を動かしても主観の絵は変わらず、客観の世界だけが縮むことを確かめる。" }
-  - { id: interactive.long-triangle, kind: interactive, file: "Shared/Interactive/long-triangle/index.html", method: html, tier: A, status: planned, purpose: "大きな三角形を頂点だけで写すと、面の途中が本来の位置からずれる。分割の数を変えて、ずれが減る様子を見る。" }
-  - { id: interactive.lighting-space, kind: interactive, file: "Shared/Interactive/lighting-space/index.html", method: html, tier: A, status: planned, purpose: "照明を写像前の位置で計算する場合と、写像後の位置で計算した場合(誤り)の違いを、光源を動かして見る。" }
-  - { id: interactive.radial-ruler, kind: interactive, file: "Shared/Interactive/radial-ruler/index.html", method: html, tier: B, status: planned, purpose: "数式なしの版。身近な物から天体までを物差しに並べ、縮み方を目で見る。" }
-  - { id: interactive.view-scale-explorer, kind: interactive, file: "Shared/Interactive/view-scale-explorer/index.html", method: html, tier: A, status: planned, purpose: "Camera の Near と論理 Near を動かして、M と安全側の Near、Center Under-clip の変化を見る。" }
-  - { id: interactive.float-precision, kind: interactive, file: "Shared/Interactive/float-precision/index.html", method: html, tier: A, status: planned, purpose: "原点からの距離を入れると、float32・float64・Scalar で表せる最小の間隔を比べられる。" }
-  - { id: interactive.depth-precision, kind: interactive, file: "Shared/Interactive/depth-precision/index.html", method: html, tier: A, status: planned, purpose: "標準の透視投影と Omni の写像で、距離ごとの深度の分解能を比べる。" }
+  - { id: interactive.long-triangle, kind: interactive, file: "Shared/Interactive/long-triangle/index.html", method: html, tier: A, status: done, purpose: "論理空間の床と壁、写像後に GPU が描く平らな三角形、陰面消去に使う奥行きを 3D で並べ、目から見た正解・奥行き線形補間・奥行き対数補間・交点方式の絵と、正解と違う画素を比べる。" }
+  - { id: interactive.lighting-space, kind: interactive, file: "Shared/Interactive/lighting-space/index.html", method: html, tier: A, status: done, purpose: "照明を写像前の位置で計算する場合と、写像後の位置で計算した場合(誤り)の違いを、光源を動かして見る。" }
+  - { id: interactive.radial-ruler, kind: interactive, file: "Shared/Interactive/radial-ruler/index.html", method: html, tier: B, status: done, purpose: "数式なしの版。身近な物から天体までを物差しに並べ、縮み方を目で見る。" }
+  - { id: interactive.view-scale-explorer, kind: interactive, file: "Shared/Interactive/view-scale-explorer/index.html", method: html, tier: A, status: done, purpose: "Camera の Near と論理 Near を動かして、M と安全側の Near、Center Under-clip の変化を見る。" }
+  - { id: interactive.float-precision, kind: interactive, file: "Shared/Interactive/float-precision/index.html", method: html, tier: A, status: done, purpose: "原点からの距離を入れると、float32・float64・Scalar で表せる最小の間隔を比べられる。" }
+  - { id: interactive.depth-precision, kind: interactive, file: "Shared/Interactive/depth-precision/index.html", method: html, tier: A, status: done, purpose: "標準の透視投影と Omni の写像で、距離ごとの深度の分解能を比べる。" }
   - { id: anim.float-jitter, kind: gif, file: "Shared/Animations/float-jitter.webm", method: record, tier: B, editor: true, status: planned, purpose: "原点から遠い場所で、標準の Transform の物体が震える様子と、Logical Transform では震えない様子を並べる。" }
   - { id: anim.radial-compress, kind: gif, file: "Shared/Animations/radial-compress.webm", method: record, tier: B, editor: true, status: planned, purpose: "観察カメラで、世界が対数で縮む様子を外から見る。" }
   - { id: gif.switch-standard-to-radial, kind: gif, file: "Shared/Animations/switch-standard-to-radial.webm", method: record, tier: B, editor: true, status: planned, purpose: "Omni Manager で標準から対数へ切り替える操作。" }
-  - { id: gif.place-far-object, kind: gif, file: "Shared/Animations/place-far-object.webm", method: record, tier: B, editor: true, status: planned, purpose: "Logical Transform の位置へ 1 光年を入力して物体を置く操作。" }
+  - { id: gif.place-far-object, kind: gif, file: "Shared/Animations/place-far-object.webm", method: record, tier: B, editor: true, status: planned, purpose: "Logical Transform の位置へ 1 光年(9.4607e15 m)を数値で入力して物体を置く操作。" }
   - { id: gif.frame-logical-selection, kind: gif, file: "Shared/Animations/frame-logical-selection.webm", method: record, tier: B, editor: true, status: planned, purpose: "遠くの物体を選んでフォーカスする操作。" }
   - { id: video.cosmic-scale-teaser, kind: video, file: "Shared/Videos/cosmic-scale-teaser.webm", method: record, tier: B, editor: true, status: planned, purpose: "CosmicScale デモの抜粋(陽子から宇宙まで)。" }
   - { id: video.earth-to-moon, kind: video, file: "Shared/Videos/earth-to-moon.webm", method: record, tier: B, editor: true, status: planned, purpose: "EarthToMoon デモの抜粋。" }

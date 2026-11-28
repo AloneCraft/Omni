@@ -1,7 +1,118 @@
 ---
 id: guide.shaders
-status: stub
+status: draft
+description: The list of standard URP Shaders that support Logarithmic Rendering (with the matching verification Scenes), the three levels of conversion guarantee (guaranteed, validated only, cannot convert), and the Shaders that are not converted.
+translationOf: f045a3f66277a567
 ---
 # Managing shaders
 
-<!-- stub: This page is not written yet. To write it, remove this line and set status to draft in the frontmatter (see "Writing a page" in Documentation/README.md). -->
+To draw in Logarithmic Rendering, the Shader of a Material has to support the logarithmic mapping. This page explains the list of standard URP Shaders for which Omni creates logarithmic versions, and the three levels of conversion guarantee.
+
+## Purpose
+
+It lets you find out in advance whether the Shader of your Material can be used in Logarithmic Rendering, and what happens when it cannot.
+
+## When to use it
+
+- When you check whether a URP Shader you use supports logarithmic rendering.
+- When the Omni Manager shows "Validated only" or "Cannot convert" and you want to know what it means.
+- When you want to see how each Shader looks in the verification Scenes.
+
+## Steps
+
+1. Find the Shader you use in the support list (the table below).
+2. To see a verification Scene, open `Shader_NN_Name.unity` in `Assets/Omni/Core/Verification/Examples`. Each Scene has three columns: the original URP on the left, Radial identity in the center, and Radial logarithmic on the right ([Verify rendering with the Verification Hub](verification-hub.md)).
+3. Check the state in the "Shaders" tab of the Omni Manager ([Shaders tab](omni-manager-shaders.md)).
+
+## Settings
+
+### Standard URP Shaders
+
+Omni creates logarithmic versions in your environment for 17 hand-written Shaders (including the four TerrainLit ones). There are also five Shader Graphs bundled with URP, and the Decal Shader Graph.
+
+| Verification Scene | URP Shader | Kind |
+| --- | --- | --- |
+| `Shader_01_BakedLit` | `BakedLit.shader` | Hand-written |
+| `Shader_02_ComplexLit` | `ComplexLit.shader` | Hand-written |
+| `Shader_03_Lit` | `Lit.shader` | Hand-written |
+| `Shader_04_SpeedTree7` | `Nature/SpeedTree7.shader` | Hand-written |
+| `Shader_05_SpeedTree7Billboard` | `Nature/SpeedTree7Billboard.shader` | Hand-written |
+| `Shader_06_SpeedTree8` | `Nature/SpeedTree8.shader` | Hand-written |
+| `Shader_07_ParticlesLit` | `Particles/ParticlesLit.shader` | Hand-written |
+| `Shader_08_ParticlesSimpleLit` | `Particles/ParticlesSimpleLit.shader` | Hand-written |
+| `Shader_09_ParticlesUnlit` | `Particles/ParticlesUnlit.shader` | Hand-written |
+| `Shader_10_SimpleLit` | `SimpleLit.shader` | Hand-written |
+| `Shader_11_SpatialMappingOcclusion` | `SpatialMappingOcclusion.shader` | Hand-written |
+| `Shader_12_SpatialMappingWireframe` | `SpatialMappingWireframe.shader` | Hand-written |
+| `Shader_13_TerrainLit` | `Terrain/TerrainLit.shader` | Hand-written (one of the four TerrainLit Shaders) |
+| `Shader_14_TerrainLitAdd` | `Terrain/TerrainLitAdd.shader` | Hand-written (same as above) |
+| `Shader_15_TerrainLitBase` | `Terrain/TerrainLitBase.shader` | Hand-written (same as above) |
+| `Shader_16_TerrainLitBasemapGen` | `Terrain/TerrainLitBasemapGen.shader` | Hand-written (same as above) |
+| `Shader_17_Unlit` | `Unlit.shader` | Hand-written |
+| `ShaderGraph_AutodeskInteractive` | `AutodeskInteractive.shadergraph` | Shader Graph |
+| `ShaderGraph_AutodeskInteractiveMasked` | `AutodeskInteractiveMasked.shadergraph` | Shader Graph |
+| `ShaderGraph_AutodeskInteractiveTransparent` | `AutodeskInteractiveTransparent.shadergraph` | Shader Graph |
+| `ShaderGraph_SpeedTree8_PBRLit` | `Nature/SpeedTree8_PBRLit.shadergraph` | Shader Graph |
+| `ShaderGraph_SpeedTree9_URP` | `Nature/SpeedTree9_URP.shadergraph` | Shader Graph |
+| `Decal_*` (such as Decal_ProjectedChecker) | `Decal.shadergraph` (the URP default Decal. Used by the URP default `Decal.mat`) | Shader Graph (Decal) |
+
+- The name of the logarithmic Shader made from the Decal Graph is `Omni/Radial/com.unity.render-pipelines.universal/Shaders/Decal` (a different name from the URP original `Shader Graphs/Decal`).
+- The correspondence between an original Shader and its logarithmic version is decided by the path of the original URP Shader Asset and the rules for the output location. Similar names alone do not make a match.
+- A standard URP Shader that is not in the conversion list is not replaced with a similar Shader. Materials that use it get the diagnostic display.
+
+### The three levels of conversion guarantee
+
+The guarantee means that the conversion is reproducible. If the input of the conversion is the same as what was verified, the output is the same as what was verified. It is not a guarantee that the appearance is correct.
+
+| Level | Meaning | How it is shown on screen | Rendering and builds |
+| --- | --- | --- | --- |
+| Guaranteed | The same conversion as for the pair of Unity and packages that Omni verified | Nothing is shown | Can be used |
+| Validated only | All the conversion checks passed. However, the Unity or package version, or the file contents, differ from what was verified, so reproducibility of the conversion cannot be confirmed (this does not mean an error in appearance was found) | The warning at the top of the Omni Manager, `[OmniConversion]` in the Console, and the build log show the versions and the files that differ | Can be used as it is |
+| Cannot convert | It could not be converted to logarithmic | That Material gets the diagnostic display. The old logarithmic version is not used | A build that uses logarithmic rendering stops |
+
+- The environment in which the guarantee table was made is only the pair of Unity 6000.6.8f1 and the built-in `com.unity.render-pipelines.universal-config` (the default of the Unity 6.6 URP template).
+- The judgment is decided by the file contents, not by the Unity version string. A file whose contents are the same as in 6000.6.8f1 is "Guaranteed", and if there is a different file it is "Validated only". The URP files that ship with Unity change a little with each patch version, so in versions other than 6000.6.8f1 many items become "Validated only". Rendering and builds do not stop.
+- If you embed an old template `universal-config` in the project, the ShaderLab Shaders become "Validated only".
+- The guarantee table has a "Guaranteed" record, for the pair of `Unity 6000.6.8f1` and URP 17.6.0, for the 17 hand-written Shaders above, the five Shader Graphs, and one item for VFX templates.
+- The Decal, SSAO and TMP_SDF-URP Shader Graphs stop at "Validated only" in the current guarantee table.
+- When "The conversion guarantee table cannot be read" appears, reinstall Omni. Until then, nothing is treated as guaranteed.
+
+The guarantee display is attached only to the standard URP Shaders, the Graphs bundled with URP, the original TextMesh Pro Graphs, and VFX. Your own Shaders and Shader Graphs have no conversion guarantee verdict. Check the state of your own with the state icon in the Shaders tab.
+
+### Not converted
+
+| Target | Handling |
+| --- | --- |
+| URP standard 2D Shaders (Lit and Unlit for Sprite and Mesh2D, Sprite Mask), and the internal Light and Shadow Shaders of Renderer2D | Not converted, and not given the diagnostic display either. They stay standard. In the Omni Manager they are "Conversion not required / Excluded" |
+| Hand-written full-screen (Fullscreen, Blit) Shaders that do not depend on the position of objects, and Skybox | Not included as targets of conversion |
+| TextMesh Pro ShaderLab Shaders (such as `TMP_SDF`) | Not converted; refused. Use the TMP_SDF-URP Lit or Unlit Shader Graph, or register a substitute Shader in `OmniRadialShaderSubstitutes` |
+| Deferred-only Shaders, HDRP, and Built-in Render Pipeline Shaders | Not targets |
+| Built-in-style Shaders that are CGPROGRAM only | Conversion is refused. Move them to Shader Graph, or register a substitute Shader |
+
+Fullscreen Shader Graphs (effects that find distance from depth, such as fog) are converted. This is because the depth buffer holds the depth after the mapping, and without conversion distant fog would be thinner than in Standard.
+
+## What happens when you change a setting
+
+- When you change the Unity or URP version, the guarantee level may change from "Guaranteed" to "Validated only". Conversion and rendering can still be used as they are.
+- When Unity or URP becomes newer than the range Omni has verified (17.6.x for URP, Shader Graph and VFX Graph, and the Unity 6000.6 series for Unity), conversion may stop. This is because Omni rewrites the source of URP Shaders as strings. Unity 7.0 (URP 17.7.0) is not supported.
+
+## Relationship to other features
+
+- The process that creates the logarithmic versions is [Shader conversion](shader-conversion.md).
+- How Materials are swapped is in [Managing materials](materials.md).
+- How to use Shader Graph is in [Shader Graph](shader-graph.md).
+- VFX that use URP standard Shaders are in [VFX Graph](vfx-graph.md).
+
+## Notes
+
+- SpeedTree Shaders (SpeedTree7, SpeedTree7Billboard, SpeedTree8) do not support the SRP Batcher. The Renderers that use them are not put into Scene BRG, and are drawn through the ordinary Radial MeshRenderer path.
+- "Guaranteed" does not mean that the rendered appearance is correct. Check it by eye in the verification Scenes.
+- Omni has checked Shader support in Windows with Direct3D 12. For other environments, see [Platform compatibility](platforms.md).
+
+## Related
+
+- [Shader conversion](shader-conversion.md)
+- [Shaders tab](omni-manager-shaders.md)
+- [Managing materials](materials.md)
+- [Platform compatibility](platforms.md)
+- [Verify rendering with the Verification Hub](verification-hub.md)

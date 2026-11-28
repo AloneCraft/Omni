@@ -1,7 +1,117 @@
 ---
 id: guide.shaders
-status: stub
+status: draft
+description: "対数レンダリングに対応する標準の URP の Shader の一覧(検証用 Scene との対応)、変換の保証の 3 段階(保証済み、検査のみ合格、変換不能)、変換の対象外の Shader。"
 ---
 # シェーダーの管理
 
-<!-- stub: このページは準備中です。書くときはこの行を消し、frontmatter の status を draft にします(Documentation/README.md の「ページを書く」)。 -->
+対数レンダリングで描くには、Material の Shader が、対数の写像に対応している必要があります。このページは、標準の URP の Shader のうち、Omni が対数版を作る物の一覧と、変換の保証の 3 段階を説明します。
+
+## 目的
+
+自分の Material の Shader が、対数レンダリングで使えるか、使えないときはどうなるかを、先に知れるようにします。
+
+## 使う場面
+
+- 使っている URP の Shader が、対数に対応しているかを確かめるとき。
+- Omni Manager に「検査のみ合格」や「変換不能」と出たとき、意味を知りたいとき。
+- 検証用の Scene で、Shader ごとの見え方を見たいとき。
+
+## 操作
+
+1. 対応の一覧(下の表)で、使っている Shader を探します。
+2. 検証用の Scene を見たいときは、`Assets/Omni/Core/Verification/Examples` の `Shader_NN_名前.unity` を開きます。各 Scene は、左が元の URP、中央が Radial の恒等、右が Radial の対数の 3 列です([Verification Hub で描画を確かめる](verification-hub.md))。
+3. 状態は、Omni Manager の「シェーダー」のタブで確かめます([Shaders タブ](omni-manager-shaders.md))。
+
+## 設定項目
+
+### 標準の URP の Shader
+
+Omni が、お使いの環境で対数版を作る、手書きの Shader は 17 本です(TerrainLit の 4 本を含む)。ほかに、URP 同梱の Shader Graph 5 本と、Decal の Shader Graph があります。
+
+| 検証用 Scene | URP の Shader | 種類 |
+| --- | --- | --- |
+| `Shader_01_BakedLit` | `BakedLit.shader` | 手書き |
+| `Shader_02_ComplexLit` | `ComplexLit.shader` | 手書き |
+| `Shader_03_Lit` | `Lit.shader` | 手書き |
+| `Shader_04_SpeedTree7` | `Nature/SpeedTree7.shader` | 手書き |
+| `Shader_05_SpeedTree7Billboard` | `Nature/SpeedTree7Billboard.shader` | 手書き |
+| `Shader_06_SpeedTree8` | `Nature/SpeedTree8.shader` | 手書き |
+| `Shader_07_ParticlesLit` | `Particles/ParticlesLit.shader` | 手書き |
+| `Shader_08_ParticlesSimpleLit` | `Particles/ParticlesSimpleLit.shader` | 手書き |
+| `Shader_09_ParticlesUnlit` | `Particles/ParticlesUnlit.shader` | 手書き |
+| `Shader_10_SimpleLit` | `SimpleLit.shader` | 手書き |
+| `Shader_11_SpatialMappingOcclusion` | `SpatialMappingOcclusion.shader` | 手書き |
+| `Shader_12_SpatialMappingWireframe` | `SpatialMappingWireframe.shader` | 手書き |
+| `Shader_13_TerrainLit` | `Terrain/TerrainLit.shader` | 手書き(TerrainLit の 4 本の 1 つ) |
+| `Shader_14_TerrainLitAdd` | `Terrain/TerrainLitAdd.shader` | 手書き(同上) |
+| `Shader_15_TerrainLitBase` | `Terrain/TerrainLitBase.shader` | 手書き(同上) |
+| `Shader_16_TerrainLitBasemapGen` | `Terrain/TerrainLitBasemapGen.shader` | 手書き(同上) |
+| `Shader_17_Unlit` | `Unlit.shader` | 手書き |
+| `ShaderGraph_AutodeskInteractive` | `AutodeskInteractive.shadergraph` | Shader Graph |
+| `ShaderGraph_AutodeskInteractiveMasked` | `AutodeskInteractiveMasked.shadergraph` | Shader Graph |
+| `ShaderGraph_AutodeskInteractiveTransparent` | `AutodeskInteractiveTransparent.shadergraph` | Shader Graph |
+| `ShaderGraph_SpeedTree8_PBRLit` | `Nature/SpeedTree8_PBRLit.shadergraph` | Shader Graph |
+| `ShaderGraph_SpeedTree9_URP` | `Nature/SpeedTree9_URP.shadergraph` | Shader Graph |
+| `Decal_*`(Decal_ProjectedChecker など) | `Decal.shadergraph`(URP 既定の Decal。URP 既定の `Decal.mat` が使う) | Shader Graph(Decal) |
+
+- Decal の Graph から作る対数版の Shader の名前は、`Omni/Radial/com.unity.render-pipelines.universal/Shaders/Decal` です(URP 原本の `Shader Graphs/Decal` とは別の名前です)。
+- 元の Shader と対数版の対応は、元の URP の Shader の Asset のパスと、出力先の規則で決まります。名前が似ているだけでは、対応させません。
+- 変換の一覧にない標準の URP の Shader は、似た Shader へ置き換えません。使っている Material は、診断表示になります。
+
+### 変換の保証の 3 段階
+
+保証は、変換が再現することを表します。変換の入力が、検証した物と同じなら、検証した物と同じ出力になる、という意味です。見た目が正しいことの保証ではありません。
+
+| 段階 | 意味 | 画面での扱い | 描画とビルド |
+| --- | --- | --- | --- |
+| 保証済み | Omni が検証した、Unity とパッケージの組と、同じ変換 | 何も表示しない | 使える |
+| 検査のみ合格 | 変換の検査は、すべて通った。ただし、Unity やパッケージの版、またはファイルの中身が、検証した物と違い、変換の再現を確かめられない(見た目の誤りが見つかったという意味ではない) | Omni Manager 上部の警告、Console の `[OmniConversion]`、ビルドのログに、版と違うファイルが出る | そのまま使える |
+| 変換不能 | 対数へ変換できなかった | その Material は診断表示になる。古い対数版は使わない | 対数を使うビルドは止まる |
+
+- 保証の表を作った環境は、Unity 6000.6.8f1 と、組み込みの `com.unity.render-pipelines.universal-config`(Unity 6.6 の URP テンプレートの既定)の組だけです。
+- 判定は、Unity の版の文字列ではなく、ファイルの中身で決まります。6000.6.8f1 と中身が同じファイルなら「保証済み」、違うファイルがあれば「検査のみ合格」です。Unity 付属の URP のファイルは、パッチの版ごとに少しずつ変わるので、6000.6.8f1 以外では、多くの項目が「検査のみ合格」になります。描画とビルドは止まりません。
+- 古いテンプレートの `universal-config` を、プロジェクトに埋め込んでいる場合は、ShaderLab の Shader が「検査のみ合格」になります。
+- 保証の表は、上の手書きの 17 本と、Shader Graph の 5 本と、VFX のテンプレートの 1 項目に、`Unity 6000.6.8f1` と URP 17.6.0 の組で、「保証済み」の記録があります。
+- Decal、SSAO、TMP_SDF-URP の Shader Graph は、今の保証の表では、「検査のみ合格」止まりです。
+- 「変換保証表を読めません」と出たときは、Omni を入れ直してください。そのあいだは、保証済みの扱いはしません。
+
+保証の表示は、標準の URP の Shader、URP 同梱の Graph、TextMesh Pro の原本の Graph、VFX にだけ付きます。自作の Shader と Shader Graph には、変換の保証の判定はありません。自作の状態は、Shaders タブの状態のアイコンで確かめます。
+
+### 変換の対象外
+
+| 対象 | 扱い |
+| --- | --- |
+| URP 標準の 2D の Shader(Sprite と Mesh2D の Lit と Unlit、Sprite Mask)、Renderer2D の内部の Light と Shadow の Shader | 変換せず、診断表示にもしない。標準のまま残る。Omni Manager では「変換不要・対象外」 |
+| 物の位置に関わらない手書きの全画面(Fullscreen、Blit)の Shader と、Skybox | 変換の対象に入れない |
+| TextMesh Pro の ShaderLab の Shader(`TMP_SDF` など) | 変換せず、拒否する。TMP_SDF-URP の Lit か Unlit の Shader Graph を使うか、`OmniRadialShaderSubstitutes` に代わりの Shader を登録する |
+| Deferred 専用の Shader、HDRP、Built-in Render Pipeline の Shader | 対象外 |
+| CGPROGRAM だけの Built-in 形式の Shader | 変換を拒否する。Shader Graph へ移すか、代わりの Shader を登録する |
+
+Fullscreen の Shader Graph(霧など、深度から距離を求める効果)は、変換します。深度バッファに、写像した後の深度が入っているため、変換しないと、遠くの霧が標準より薄くなるためです。
+
+## 設定を変えたときの結果
+
+- Unity や URP の版を変えると、保証の段階が「保証済み」から「検査のみ合格」に変わることがあります。変換と描画は、そのまま使えます。
+- Unity や URP が、Omni の検証した範囲(URP と Shader Graph と VFX Graph は 17.6.x、Unity は 6000.6 系)より新しくなると、変換が止まることがあります。Omni は、URP の Shader のソースを文字列として書き換えるためです。Unity 7.0(URP 17.7.0)は、未対応です。
+
+## ほかの機能との関係
+
+- 対数版を作る処理は、[シェーダーの変換](shader-conversion.md)です。
+- Material をどう替えるかは、[マテリアルの管理](materials.md)です。
+- Shader Graph の使い方は、[Shader Graph](shader-graph.md)にあります。
+- URP の標準の Shader を使う VFX は、[VFX Graph](vfx-graph.md)にあります。
+
+## 注意
+
+- SpeedTree の Shader(SpeedTree7、SpeedTree7Billboard、SpeedTree8)は、SRP Batcher に対応しません。使う Renderer は、Scene BRG に載せず、通常の Radial の MeshRenderer の経路で描きます。
+- 「保証済み」は、描画の見た目が正しい、という意味ではありません。検証用の Scene で、目で確かめてください。
+- Omni は、Shader の対応を、Windows の Direct3D 12 の環境で確かめています。ほかの環境は、[対応環境](platforms.md)を見てください。
+
+## 関連
+
+- [シェーダーの変換](shader-conversion.md)
+- [Shaders タブ](omni-manager-shaders.md)
+- [マテリアルの管理](materials.md)
+- [対応環境](platforms.md)
+- [Verification Hub で描画を確かめる](verification-hub.md)

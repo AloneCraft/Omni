@@ -53,7 +53,7 @@ Gets or sets the identifier of the channel this track drives. A new value is use
 public static bool TrySamplePose(TimelineAsset timeline, string channelPath, double seconds, string expectedSceneGuid, string expectedSourceGuid, string expectedContentHash, out Omni.Logical.Position3 position, out Omni.Logical.Quaternion rotation, out Omni.Logical.PoseBakeRejection rejection)
 ```
 
-(No description yet.)
+Reads the pose of channel `channelPath` from the baked data at Timeline time `seconds`, using the same time mapping as playback. It returns `false` and puts the reason in `rejection` when no baked Clip is active at that time, the baked data fails validation, the channel is missing, or interpolation fails. On success it puts the Logical values in `position` and `rotation`. It can be used outside Play mode.
 
 ## Methods
 
@@ -63,7 +63,7 @@ public static bool TrySamplePose(TimelineAsset timeline, string channelPath, dou
 public override void GatherProperties(PlayableDirector director, IPropertyCollector driver)
 ```
 
-(No description yet.)
+Registers the Logical Transform that Timeline preview (scrubbing) rewrites, and the Unity Transform it writes. When the preview ends the values go back and the Scene is not marked as changed. Timeline calls it, so you do not need to call it yourself.
 
 ### CreateTrackMixer
 

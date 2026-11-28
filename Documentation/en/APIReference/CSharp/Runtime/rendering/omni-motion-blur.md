@@ -1,6 +1,7 @@
 ---
 id: "api.type.Omni.Rendering.OmniMotionBlur"
 generated: true
+description: "Volume settings for motion blur that tells foreground from background."
 ---
 # OmniMotionBlur
 
@@ -19,14 +20,18 @@ generated: true
 public sealed class OmniMotionBlur : VolumeComponent
 ```
 
+`OmniMotionBlur` holds the Volume settings that [OmniMotionBlurFeature](./omni-motion-blur-feature.md) reads. In the Volume menu it is "Omni/Motion Blur (Depth Aware)". URP's Motion Blur mixes foreground and background without telling them apart, so a nearly still foreground object picks up the color of a fast-moving background and haze spreads outside its edges. These settings use depth to avoid that.
+
+Do not use it together with URP's Motion Blur (the image would be blurred twice). The meaning of intensity, clamp and quality is the same as in URP's Motion Blur. This Volume applies only to the URP pipeline (`UniversalRenderPipelineAsset`).
+
 ## Inspector fields
 
 - **Intensity** (`intensity`, `ClampedFloatParameter`, default `new ClampedFloatParameter(0f, 0f, 1f)`)  
-  (No description yet.)
+  The blur length, as a fraction of the motion during one frame (the shutter opening). The range is 0 to 1 and the default is 0. While it is 0, this blur does not run.
 - **Clamp** (`clamp`, `ClampedFloatParameter`, default `new ClampedFloatParameter(0.05f, 0f, 0.2f)`)  
-  (No description yet.)
+  The upper limit of the total blur length, as a fraction of the screen (UV). The range is 0 to 0.2 and the default is 0.05 (5% of the screen).
 - **Quality** (`quality`, `MotionBlurQualityParameter`, default `new MotionBlurQualityParameter(MotionBlurQuality.Low)`)  
-  (No description yet.)
+  The number of samples. Low is 8, Medium is 12 and High is 16. The default is Low. More samples are smoother but cost more.
 
 ## Methods
 
@@ -36,7 +41,7 @@ public sealed class OmniMotionBlur : VolumeComponent
 public bool IsActive()
 ```
 
-(No description yet.)
+`true` if `intensity` is greater than 0. When it is `false`, [OmniMotionBlurFeature](./omni-motion-blur-feature.md) draws nothing.
 
 ---
 

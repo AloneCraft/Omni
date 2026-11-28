@@ -1,6 +1,7 @@
 ---
 id: "api.type.Omni.Rendering.Radial.DrawTransform"
 generated: true
+description: "A temporary display transform of one object, as seen from one Radial camera."
 ---
 # DrawTransform
 
@@ -19,6 +20,10 @@ generated: true
 public readonly struct DrawTransform
 ```
 
+`DrawTransform` holds an object's position relative to the mapping center and the object's basis (rotation, scale and shear), split into a **mantissa and a power-of-two exponent**. Both the position and the basis are Logical-space values (before mapping), and no huge absolute `float` coordinate is created.
+
+It is not a Component and is not saved in a Scene or Prefab. Once you have created one, write it to a `MaterialPropertyBlock` with [RadialGlobalRenderSystem.WriteRadialTransformParameters](./radial-global-render-system.md) and hand it to the shader. For usage on an external drawing path, see [Connecting your own GPU drawing](../../../../04_DeveloperGuide/external-draw-paths.md).
+
 ## Static methods
 
 ### TryCreate
@@ -27,13 +32,17 @@ public readonly struct DrawTransform
 public static bool TryCreate(global::UnityEngine.Transform radialCenter, global::UnityEngine.Transform target, out Omni.Rendering.Radial.DrawTransform result)
 ```
 
-(No description yet.)
+Creates a `DrawTransform` from the mapping center's Transform and the target's Transform. Both Transforms are resolved to a Logical-space pose ([RenderPose](./render-pose.md)), the difference of the positions is taken, and the result is split into mantissa and exponent.
+
+It returns `false`, and `result` is `default`, if either Transform is `null`, if a pose cannot be resolved, or if the values do not fit in finite `float` values.
 
 ```csharp
 public static bool TryCreate(in Omni.Logical.Position3 logicalCenter, in Omni.Logical.RenderPose pose, out Omni.Rendering.Radial.DrawTransform result)
 ```
 
-(No description yet.)
+Creates a `DrawTransform` from the mapping center (a Logical position) and an already resolved object pose. Pass `WarpCenter` of [ViewSnapshot](./view-snapshot.md) as the center. This is the entry point that lets the GPU drawing itself, the finite display proxy and a custom selection outline reuse the same pose.
+
+It returns `false`, and `result` is `default`, if the position difference or the basis does not fit in finite `float` values. The value of `pose.PrecisionGuaranteed` is carried into the result unchanged.
 
 ---
 

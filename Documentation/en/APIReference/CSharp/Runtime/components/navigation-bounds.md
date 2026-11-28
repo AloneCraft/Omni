@@ -1,6 +1,7 @@
 ---
 id: "api.type.Omni.Logical.NavigationBounds"
 generated: true
+description: "A Component that declares the size Scene View uses for approach and flight on an object without a Renderer."
 ---
 # NavigationBounds
 
@@ -20,12 +21,27 @@ generated: true
 public sealed class NavigationBounds : MonoBehaviour, INavigationBoundsSource
 ```
 
+`NavigationBounds` is a Component for objects that have no Renderer (for example, terrain whose vertices are generated on the GPU). It declares in the Inspector the size that Scene View uses as the reference when you approach or fly around the object.
+
+- Add it from the Inspector: **Add Component** > **Omni > Navigation Bounds**. A GameObject can have only one.
+- An object without a Renderer is treated in Scene View as a small point at its position. Even if it is hundreds of kilometers wide, one mouse wheel step can make a large jump. With this Component, the box you declare sets the object's size.
+- It does not affect runtime display or Logical Transform. Only Scene View navigation uses it. For Scene View, see [Scene View](../../../../02_UserGuide/scene-view.md).
+
+```csharp
+using Omni.Logical;
+using UnityEngine;
+
+var bounds = gameObject.AddComponent<NavigationBounds>();
+bounds.Center = Vector3.zero;
+bounds.Size = new Vector3(400000f, 20000f, 400000f); // m
+```
+
 ## Inspector fields
 
 - **Center** (`m_Center`, `UnityEngine.Vector3`, default `UnityEngine.Vector3.zero`)  
-  (No description yet.)
+  The center shown in the Inspector. It is a local-space value in meters; the default is (0, 0, 0). From code, read and write it through [Center](./navigation-bounds.md#center).
 - **Size** (`m_Size`, `UnityEngine.Vector3`, default `UnityEngine.Vector3.one`)  
-  (No description yet.)
+  The size shown in the Inspector. It is a local-space value in meters; the default is (1, 1, 1). From code, read and write it through [Size](./navigation-bounds.md#size).
 
 ## Properties
 
@@ -35,7 +51,7 @@ public sealed class NavigationBounds : MonoBehaviour, INavigationBoundsSource
 public UnityEngine.Vector3 Center { get; set; }
 ```
 
-(No description yet.)
+The center of the box in this GameObject's local space, in meters.
 
 ### Size
 
@@ -43,7 +59,7 @@ public UnityEngine.Vector3 Center { get; set; }
 public UnityEngine.Vector3 Size { get; set; }
 ```
 
-(No description yet.)
+The size of the box in local space, in meters. A negative value is treated as invalid.
 
 ## Methods
 
@@ -53,7 +69,7 @@ public UnityEngine.Vector3 Size { get; set; }
 public bool TryGetNavigationLocalBounds(out Bounds localBounds)
 ```
 
-(No description yet.)
+Returns the local-space box (center and size). It always returns `true` and does not validate the values. Scene View navigation calls it to learn the object's size.
 
 ---
 

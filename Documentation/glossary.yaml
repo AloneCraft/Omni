@@ -154,3 +154,100 @@ terms:
     definition:
       ja: "描画方式の切替、Material とシェーダーの状態、Scene BRG、ベイクを扱う Editor のウィンドウ。"
       en: "The editor window for switching the rendering mode and for managing materials, shaders, Scene BRG and baking."
+
+  - id: guaranteed
+    category: omni
+    ui: true
+    ja: "保証済み"
+    en: "guaranteed"
+    definition:
+      ja: "変換の保証の段階のひとつ。保証表に、この版の入力で描画を確かめた記録がある。"
+      en: "One of the conversion guarantee levels. The guarantee table has a record of rendering verified with these exact inputs."
+
+  - id: validated-only
+    category: omni
+    ui: true
+    ja: "検査のみ合格"
+    en: "validated only"
+    definition:
+      ja: "変換の保証の段階のひとつ。変換と検査は通ったが、この版の入力での描画の確認の記録が無い。描画は使える。"
+      en: "One of the conversion guarantee levels. Conversion and checks passed, but there is no record of rendering verified with these inputs. Rendering is available."
+    avoid:
+      en: ["inspection only passed", "checks passed only", "check passed only"]
+
+  - id: unconvertible
+    category: omni
+    ui: true
+    ja: "変換不能"
+    en: "unconvertible"
+    definition:
+      ja: "変換の保証の段階のひとつ。対数版を作れない。その Material は診断表示になる。"
+      en: "One of the conversion guarantee levels. No logarithmic variant can be generated; the material is drawn with the diagnostic display."
+    avoid:
+      en: ["not convertible"]
+
+  - id: conversion-guarantee
+    category: omni
+    ja: "変換の保証"
+    en: "conversion guarantee"
+    definition:
+      ja: "Omni が、シェーダーごとに対数版の変換と描画をどこまで確かめたかを示す段階(保証済み、検査のみ合格、変換不能)。記録は保証表(guarantee table)にある。"
+      en: "The level showing how far Omni has verified the logarithmic conversion and rendering of each shader (guaranteed, validated only, unconvertible). The records are in the guarantee table."
+
+  - id: face-plane-method
+    category: rendering
+    ja: "交点方式"
+    en: "face-plane method"
+    definition:
+      ja: "画素ごとに、視線と面の交点から奥行きを作る方式。とても長い三角形でも奥行きが崩れにくい。"
+      en: "A method that computes depth per pixel from the intersection of the view ray and the face plane. Depth stays correct even for very long triangles."
+    avoid:
+      en: ["intersection method"]
+
+  - id: log-depth-interpolation
+    category: rendering
+    ja: "奥行き対数補間"
+    en: "logarithmic depth interpolation"
+    definition:
+      ja: "頂点で求めた位置を三角形の中で補間し、画素ごとに写像して奥行きを作る方式。"
+      en: "A method that interpolates the position computed at the vertices across the triangle and applies the mapping per pixel to produce depth."
+
+  - id: linear-depth-interpolation
+    category: rendering
+    ja: "奥行き線形補間"
+    en: "linear depth interpolation"
+    definition:
+      ja: "頂点で写像した奥行きを、三角形の中でそのまま線形に補間する方式。"
+      en: "A method that linearly interpolates the depth mapped at the vertices across the triangle."
+
+  - id: near-patch-extraction
+    category: rendering
+    ja: "近傍切り出し"
+    en: "near-patch extraction"
+    definition:
+      ja: "長い三角形の、カメラに近い部分だけを切り出して細かく描く方式(Omni Near Patch)。"
+      en: "A method that cuts out only the part of a long triangle near the camera and draws it finely (Omni Near Patch)."
+
+  - id: batched-rendering
+    category: omni
+    ja: "一括描画"
+    en: "batched rendering"
+    definition:
+      ja: "多くの Renderer をまとめて描くこと。Omni では Scene BRG が受け持つ。"
+      en: "Drawing many renderers together. In Omni this is done by Scene BRG."
+
+  - id: observer-camera
+    category: omni
+    ja: "観察カメラ"
+    en: "observer camera"
+    definition:
+      ja: "写像後の世界を、外から見下ろすカメラ(RadialObserverRig)。Omni Manager の「観察カメラを置く」で置く。"
+      en: "A camera that looks at the mapped world from outside (RadialObserverRig). Place it with Place Observer Camera in the Omni Manager."
+
+  - id: ledger
+    category: omni
+    ja: "台帳"
+    en: "ledger"
+    definition:
+      ja: "Material を標準のシェーダーへ戻すために、切替の前のシェーダーを記録したもの(Assets/Radial/Mappings)。"
+      en: "The record of each material's shader before switching, used to return materials to the standard shaders (Assets/Radial/Mappings)."

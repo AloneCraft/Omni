@@ -42,3 +42,11 @@ Loads the shared catalog with `Resources.Load` and returns a validated snapshot.
 ### GetSnapshotOrThrow()
 
 Returns a snapshot in the same way as `TryGetSnapshot`. On failure, throws an `InvalidOperationException` that contains the reason.
+
+### TryGetSnapshot(CelestialCatalogAsset, out CelestialCatalogSnapshot, out string)
+
+Validates the given `asset` and returns a Snapshot. It returns `false` when `asset` is `null` or its content is invalid; `snapshot` is then `null` and `error` holds the reason. While the same `asset` keeps the same `Revision`, it returns the previous result.
+
+### GetSnapshotOrThrow(CelestialCatalogAsset)
+
+Returns a validated Snapshot from the given `asset`. On failure it throws an `InvalidOperationException` that includes the reason.

@@ -72,7 +72,7 @@ public static bool TryGetSnapshot(out CelestialCatalogSnapshot snapshot, out str
 public static bool TryGetSnapshot(CelestialCatalogAsset asset, out CelestialCatalogSnapshot snapshot, out string error)
 ```
 
-(説明はまだありません)
+指定した `asset` を検証して、Snapshot を返します。`asset` が `null`、または内容が不正なときは `false` を返し、`snapshot` は `null`、`error` に理由が入ります。同じ `asset` で `Revision` が同じ間は、前回の結果を返します。
 
 ### GetSnapshotOrThrow
 
@@ -86,7 +86,7 @@ public static CelestialCatalogSnapshot GetSnapshotOrThrow()
 public static CelestialCatalogSnapshot GetSnapshotOrThrow(CelestialCatalogAsset asset)
 ```
 
-(説明はまだありません)
+指定した `asset` から検証済みの Snapshot を返します。失敗したときは、理由を含む `InvalidOperationException` を投げます。
 
 ### InvalidateCacheForEditor
 

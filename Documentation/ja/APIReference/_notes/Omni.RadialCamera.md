@@ -60,3 +60,11 @@ log2(*M*) です。Camera に設定した Near と `EffectiveNearClip` の log2 
 ### GetOrAdd
 
 `camera` の `RadialCamera` を返します。無ければ追加して返します。`camera` が `null` なら `null` を返します。
+
+### FindAll
+
+Scene にある `RadialCamera` を `results` に追加します。`results` は呼ぶ前に空にしないので、追加だけします。`results` が `null` のときは何もしません。`inactive` で、非アクティブな GameObject を含めるかを選びます。Edit Mode で Omni Manager が自動で付けた `RadialCamera`(保存されないもの)も見つけます。
+
+### FindAny
+
+`FindAll` と同じ範囲で、最初に見つかった `RadialCamera` を返します。無ければ `null` を返します。どれが最初になるかは決まっていないので、特定のカメラが欲しいときは使わないでください。

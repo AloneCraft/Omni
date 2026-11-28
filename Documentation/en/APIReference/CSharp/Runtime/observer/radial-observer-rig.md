@@ -23,7 +23,7 @@ public sealed class RadialObserverRig : MonoBehaviour
 
 A rig that lets you pull back and view the "warped world" that a `RadialCamera` sees, from separate cameras. It registers each observer slot's Camera as an observer whose warp center is the source `RadialCamera`, and draws it under the same contract as the Scene View comparison display: only the targets are compressed around the center C, and the observer Camera's viewpoint stays at its physical position.
 
-- Normally you place it, prefab and all, with GameObject > Omni > Radial Observer Camera. See [Radial Observer Camera](../../../../02_UserGuide/observer-camera.md) for the structure, controls and rules.
+- Normally you place it, prefab and all, with Place Observer Camera in the Omni Manager (as a child of the selected GameObject, if any). See [Radial Observer Camera](../../../../02_UserGuide/observer-camera.md) for the structure, controls and rules.
 - The rig's origin is a finite render space that corresponds to the center C. The rig itself does not move.
 - The camera distance is not derived from a bounding sphere or similar; it is a fixed distance of `DistanceInScale` × S. S is the Radial scale (`RadialSettings.RadialScale`), currently the constant 1.
 - By default it runs only in Play Mode. Turn on `RunInEditMode` to run it in Edit Mode.

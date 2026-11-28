@@ -18,16 +18,16 @@ For how the scope is decided, see [How to read the API reference](../../index.md
 | [RadialCamera](./components/radial-camera.md) | Class | A component on a Camera that holds the logical Near and logical Far for Radial (logarithmic) rendering. |
 | [RadialSettings](./components/radial-settings.md) | Struct | A struct that holds the Radial (logarithmic) mapping settings and computes the same mapping as the GPU on the CPU. |
 | [RadialCameraToggle](./components/radial-camera-toggle.md) | Class | A component that switches a RadialCamera on and off during Play or in a Player, to compare standard and logarithmic rendering from the same viewpoint. |
-| [RadialSwitchExcludedCamera](./components/radial-switch-excluded-camera.md) | Class |  |
+| [RadialSwitchExcludedCamera](./components/radial-switch-excluded-camera.md) | Class | A marker Component that excludes a Camera from the switch to logarithmic rendering. |
 | [Logical Transform](./components/logical-transform.md) | Class | The component that is the source of truth for a pose, holding Logical position, rotation and signed XYZ scale in fixed point. |
 | [TransformHierarchy](./components/transform-hierarchy.md) | Class | A static class that checks the hierarchy rule of Logical Transforms. |
 | [DetachResult](./components/detach-result.md) | Struct | An immutable value that reports the result of detaching or baking a Logical Transform. |
 | [DetachStatus](./components/detach-status.md) | Enum | The categories of the result of detaching or baking a Logical Transform. |
-| [NavigationBounds](./components/navigation-bounds.md) | Class |  |
+| [NavigationBounds](./components/navigation-bounds.md) | Class | A Component that declares the size Scene View uses for approach and flight on an object without a Renderer. |
 | [RadialIdentityWarp](./components/radial-identity-warp.md) | Class | A component that draws the Renderer or Terrain on the same GameObject with the identity mapping while keeping the Radial shader. |
 | [RadialRigidAnchor](./components/radial-rigid-anchor.md) | Class | A component that maps only one central point of the Renderer on the same GameObject and draws it with its shape preserved. |
 | [RadialSceneBatchRendererExclusion](./components/radial-scene-batch-renderer-exclusion.md) | Class | A marker component that removes its MeshRenderer from Scene BRG's automatic collection and draws it on the normal Radial MeshRenderer path. |
-| [OmniNearPatch](./components/omni-near-patch.md) | Class |  |
+| [OmniNearPatch](./components/omni-near-patch.md) | Class | A Component for near-patch extraction: it cuts out the part of a long triangle near the camera and draws it finely. |
 
 ### Lighting
 
@@ -38,8 +38,8 @@ For how the scope is decided, see [How to read the API reference](../../index.md
 | [OmniAdaptiveProbeVolumeSpace](./lighting/omni-adaptive-probe-volume-space.md) | Class | A component that reflects the translation of a display root in URP's APV worldOffset. |
 | [OmniAdaptiveProbeVolumeSpaceRequirement](./lighting/omni-adaptive-probe-volume-space-requirement.md) | Class | A marker component that stores in the scene that a display root needs an explicit mapping to the baked APV space. |
 | [OmniLightingSpace](./lighting/omni-lighting-space.md) | Class | A component that converts, from scripts, between huge Logical positions and positions in the finite space used by baked lighting data. |
-| [OmniVirtualShadowDynamicCaster](./lighting/omni-virtual-shadow-dynamic-caster.md) | Class |  |
-| [OmniVirtualShadowsSceneSwitch](./lighting/omni-virtual-shadows-scene-switch.md) | Class |  |
+| [OmniVirtualShadowDynamicCaster](./lighting/omni-virtual-shadow-dynamic-caster.md) | Class | A marker Component that makes Virtual Shadows redraw the shadows of moving or changing objects right away. |
+| [OmniVirtualShadowsSceneSwitch](./lighting/omni-virtual-shadows-scene-switch.md) | Class | A marker Component that turns on Virtual Shadows in this Scene even when it is off by default. |
 
 ### Observer camera
 
@@ -84,16 +84,16 @@ For how the scope is decided, see [How to read the API reference](../../index.md
 
 | Type | Kind | Description |
 | --- | --- | --- |
-| [ExternalDrawPaths](./rendering/external-draw-paths.md) | Class |  |
-| [ExternalDrawRequirements](./rendering/external-draw-requirements.md) | Enum |  |
-| [RadialViewRegistry](./rendering/radial-view-registry.md) | Class |  |
-| [ViewSnapshot](./rendering/view-snapshot.md) | Struct |  |
-| [GpuFrame](./rendering/gpu-frame.md) | Struct |  |
-| [DrawTransform](./rendering/draw-transform.md) | Struct |  |
-| [RenderPose](./rendering/render-pose.md) | Struct |  |
-| [RadialGlobalRenderSystem](./rendering/radial-global-render-system.md) | Class |  |
-| [OmniMotionBlur](./rendering/omni-motion-blur.md) | Class |  |
-| [OmniMotionBlurFeature](./rendering/omni-motion-blur-feature.md) | Class |  |
+| [ExternalDrawPaths](./rendering/external-draw-paths.md) | Class | The public entry point that connects drawing paths outside Omni's Renderer, Terrain and BRG collection (such as custom GPU-driven drawing) to Omni's per-camera preparation. |
+| [ExternalDrawRequirements](./rendering/external-draw-requirements.md) | Enum | Flags that say what an external drawing path needs from Omni's per-camera preparation. |
+| [RadialViewRegistry](./rendering/radial-view-registry.md) | Class | Exposes the Radial view state (ViewSnapshot) created for each camera render. |
+| [ViewSnapshot](./rendering/view-snapshot.md) | Struct | A read-only value holding the Radial view state for one camera render: mapping center, eye position, frustum, near and far, and GPU values. |
+| [GpuFrame](./rendering/gpu-frame.md) | Struct | Camera-relative GPU values a shader uses to resolve the mapping and the eye position. |
+| [DrawTransform](./rendering/draw-transform.md) | Struct | A temporary display transform of one object, as seen from one Radial camera. |
+| [RenderPose](./rendering/render-pose.md) | Struct | An object's world pose for rendering, held in Logical coordinates (position and basis). |
+| [RadialGlobalRenderSystem](./rendering/radial-global-render-system.md) | Class | The public entry points that write the values Radial drawing needs into a per-object MaterialPropertyBlock. |
+| [OmniMotionBlur](./rendering/omni-motion-blur.md) | Class | Volume settings for motion blur that tells foreground from background. |
+| [OmniMotionBlurFeature](./rendering/omni-motion-blur-feature.md) | Class | A Renderer Feature that draws depth-aware motion blur (OmniMotionBlur) in one fullscreen pass before post-processing. |
 
 ### Sequencer
 

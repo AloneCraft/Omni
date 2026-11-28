@@ -23,7 +23,7 @@ public sealed class RadialObserverRig : MonoBehaviour
 
 `RadialCamera` が見ている「変形後の世界」を、別のカメラから外側へ引いて見るための Rig です。観察の枠の Camera を、ソースの `RadialCamera` をワープの中心とする観察者として登録し、Scene View の比較表示と同じ約束で描かせます。対象だけを中心 C の周りへ圧縮し、観察の Camera の視点は物理の位置のままにします。
 
-- 通常は GameObject > Omni > Radial Observer Camera で、Prefab ごと置きます。構成、操作、守ることは [Radial 観察カメラ](../../../../02_UserGuide/observer-camera.md) を見てください。
+- 通常は Omni Manager の「観察カメラを置く」で、Prefab ごと置きます(選択中の GameObject があれば、その子に置きます)。構成、操作、守ることは [Radial 観察カメラ](../../../../02_UserGuide/observer-camera.md) を見てください。
 - Rig の原点が中心 C に当たる有限の描画の空間です。Rig 自体は動きません。
 - カメラまでの距離は、境界球などから求めず、`DistanceInScale` × S の固定の距離です。S は Radial の尺度（`RadialSettings.RadialScale`）で、現在は定数 1 です。
 - 既定では Play Mode でだけ動きます。Edit Mode で動かすには `RunInEditMode` をオンにします。

@@ -1,7 +1,177 @@
 ---
 id: api.configuration-project-files
-status: stub
+status: draft
+description: A list of the files that Omni creates in your project. It explains the role of each file in Assets/Radial and ProjectSettings/Omni, whether to put it under version control, and what happens if you delete it.
+translationOf: 895a90bb4de7dc66
 ---
 # Files Omni creates in your project
 
-<!-- stub: This page is not written yet. To write it, remove this line and set status to draft in the frontmatter (see "Writing a page" in Documentation/README.md). -->
+The core of Omni is inside the package (`Packages/com.omni.rendering`). This page lists the files that Omni creates **outside the package**, that is, in your project, and the files it rewrites.
+
+## List
+
+| Location | Contents | Version control |
+| --- | --- | --- |
+| `Assets/Radial/` | Generated items such as converted Shaders, managed Materials, the restore ledger, bakes, and sidecars for Scene BRG | Commit |
+| `ProjectSettings/Omni/Generated.manifest.json` | The GUIDs of generated items and their correspondence with the original Assets | Commit |
+| `ProjectSettings/Omni/RenderingMode.json` | The rendering mode you chose (standard or logarithmic) | Commit |
+| `ProjectSettings/OmniEditorSettings.asset` | Settings of the Omni Editor (display language, default values for the Scene View, and so on) | Commit if you share it |
+| `Assets/Settings/Omni/*.asset` | Records of "confirmed" status for your own Shaders and Shader Graphs | Commit |
+| `UserSettings/Omni/AiConversion/` | Work records of requests to AI for Shader conversion | Do not commit (personal records) |
+| `Logs/Omni…` | Results and captured images of verification Scenes | Do not commit |
+| `Library/OmniRadialVfxPatch.hash` | A marker showing that the VFX conversion has been completed | Do not commit |
+
+`Assets/Radial` and `ProjectSettings/Omni` are outside the Omni package. Updating Omni does not overwrite them. **Before you update Omni, put these two folders under version control or into a backup.**
+
+## Assets/Radial
+
+This is the root where Omni puts generated items. Materials under `Assets/Radial` are not targets of switching between standard and logarithmic rendering, and they are not counted in the Omni Manager.
+
+| Folder or file | Created when | Contents |
+| --- | --- | --- |
+| `User/` | Switching to logarithmic rendering (Shader generation) | Converted versions of your own Shaders and Shader Graphs. The path under the original `Assets/` or `Packages/` is kept |
+| `Hlsl/` | Switching to logarithmic rendering | Your own includes (HLSL) that needed conversion |
+| `Project/`, `Packages/` | Preparing Scene BRG and similar | Logarithmic Materials made from the original Materials. If the original is in `Assets/`, it is placed under `Project/`; if it is in `Packages/`, it is placed under `Packages/`, keeping the original path |
+| `ManagedBuiltInMaterials/` | Switching (applying) | Managed Materials. Copies of Materials that cannot be rewritten (built into Unity, inside a package, or Material Variants). Named `BuiltIn_<hash>.mat` |
+| `DiagnosticMaterials/` | Switching (applying) | Diagnostic Materials used in place of Materials that cannot be converted. Named `Unsupported_<hash>.mat` |
+| `Mappings/MaterialShaderMappings.asset` | Switching (applying and restoring) | The restore ledger. A record of the original Shader and values of each Material, and of the references that were replaced |
+| `Bake/<Scene name>.RadialBake.asset` | Baking | Bake data for each Scene |
+| `Resources/RadialBakeRegistry.asset` | Baking | Correspondence between Scenes and bake data. Read from `Resources` at runtime |
+| `BRG/Materials/`, `BRG/Shaders/` | Preparing Scene BRG | Sidecars (Material and Shader) for each original Material. Named `<GUID>_BRG.mat` and `<GUID>_BRG.shader` |
+| `BRG/Hlsl/` | Preparing Scene BRG | HLSL for terrain-type Shader inputs, converted for BRG |
+| `BRG/Editor/RadialBrgMaterialManifest.asset` | Preparing Scene BRG | Correspondence between original Materials and sidecars |
+| `Diagnostics/` | "Export Report" in "Omni Shader Diagnostic" | Shader diagnostic results (`<Shader name>.omni-shader-diagnostic.json`). Created only when needed |
+
+- Generated items that are confirmed to have lost their original file and that nothing refers to are moved to the OS recycle bin when the Editor is idle. In version control, they appear as deletions. Only converted Shaders, sidecars, managed Materials, and diagnostic Materials are removed. Bake records and the ledger are not removed.
+- When you return to "Standard Rendering", the references are restored to the original Materials. Diagnostic Materials are removed together with their records. Managed Materials are removed in the "entire project" scope. In the "loaded Scenes" scope, they are kept, because other Scenes may still refer to them.
+- The old `Assets/Radial/Generated.manifest.json` used by earlier versions is read only during the first migration. Omni neither rewrites nor deletes this file.
+
+### Version control
+
+Put all of `Assets/Radial`, including the `.meta` files, under version control.
+
+- Scenes and Prefabs refer to managed Materials and diagnostic Materials by GUID. A Scene also refers to bake data by GUID. Without them, the references break.
+- Without the restore ledger (`Mappings/`), you cannot return to the original state with "Standard Rendering".
+- Converted Shaders and sidecars can be regenerated. When they are regenerated, their GUIDs depend on `Generated.manifest.json`. It is safer to keep generated items from the same point in time as the ledger and the Scenes.
+- You do not need to commit the diagnostic results in `Diagnostics/`.
+
+### If you delete it
+
+If you delete `Assets/Radial`, the references in Scenes and Prefabs that used the generated items break. If `ProjectSettings/Omni/Generated.manifest.json` remains, the same GUIDs are restored when the items are recreated by switching to logarithmic rendering. However, if you delete the restore ledger (`Mappings/`), the records of the original Shaders and values are lost.
+
+## ProjectSettings/Omni/Generated.manifest.json
+
+This file records the paths and GUIDs of the items in `Assets/Radial`, and their correspondence with the original Assets. It is not a Unity Asset, so Unity does not import it.
+
+| Item | Details |
+| --- | --- |
+| Written by | The processes that create generated items (creating Shaders and Materials, baking, preparing Scene BRG, and so on) |
+| Contents | JSON. `version`, and for each generated item, `path`, `guid`, and the original Asset's `sourceGuid`, `sourceLocalId`, and `sourceName` |
+| How it is used | When regenerating a generated item, the recorded GUID is used, so it is recreated with the same GUID |
+| Version control | Commit |
+
+If saving fails, the top of the Omni Manager shows a notice that the save is pending, along with a retry button ("Retry manifest save"). If the record of a new generated item cannot be saved, that conversion is not treated as successful.
+
+## ProjectSettings/Omni/RenderingMode.json
+
+This file records the rendering mode you chose when switching between standard and logarithmic rendering.
+
+| Item | Details |
+| --- | --- |
+| Written by | Completion of a switch |
+| Contents | JSON. `{ "mode": "Logarithmic" }` or `{ "mode": "Standard" }` |
+| How it is used | While `Logarithmic` is set, RadialCamera is added automatically to the target Camera when a Scene is opened, when Play starts, and when a Player is built |
+| When the file is missing | Treated as a state where nothing is recorded (not set) |
+| Version control | Commit. Without it, RadialCamera is not added automatically in other environments |
+
+A RadialCamera that was added automatically is not written to the Scene file, even if you save the Scene.
+
+## ProjectSettings/OmniEditorSettings.asset
+
+These are the Omni Editor settings shared across the project. Omni saves them when you change a setting.
+
+| Item | Details |
+| --- | --- |
+| Contents | Display language, default values for the Scene View (Near and Far, grid, flying speed, approach operation, the reference for right-button look-around, and so on) |
+| Version control | Commit if the team uses the same settings. It also contains personal preferences such as movement speed |
+
+For the settings screen, see the Overlay section of [Menus and shortcuts](editor-menus-and-shortcuts.md).
+
+## Assets/Settings/Omni
+
+These are Assets that record the results that a person has checked during the conversion of your own Shaders and Shader Graphs. Omni creates them when they are needed.
+
+| File | Contents |
+| --- | --- |
+| `OmniCustomShaderConversionConfirmations.asset` | Records of "confirmed" for your own Shaders, and of approving a machine detection as a false positive |
+| `OmniRadialGraphWarningAcknowledgements.asset` | Records of Shader Graphs with line-of-sight warnings during conversion that a person has checked and marked as "confirmed" |
+
+Both are shared through version control. Please commit them. If you do not, other people will have to repeat the same checks.
+
+## UserSettings/Omni/AiConversion
+
+This is the work record when you ask AI to convert a Shader from the Omni Manager. `UserSettings` is the place for personal settings, so do not put it under version control.
+
+| Location | Contents |
+| --- | --- |
+| `<GUID of the original Shader>/request.json` | Record of the request |
+| `<GUID of the original Shader>/judge.json` | Result of the machine judgement |
+| `<GUID of the original Shader>/result.json` | Result written by the AI |
+| `<GUID of the original Shader>/snapshots/<count>/` | Copies of the files at the time of the request |
+
+"Restore from snapshot" uses these copies ([Ask AI to convert a Shader](../../04_DeveloperGuide/ai-shader-conversion.md)).
+
+## Logs
+
+The results of verification Scenes are saved under `Logs` in the project. `Logs` is Unity's log folder, so do not put it under version control.
+
+| Folder | What is created |
+| --- | --- |
+| `Logs/OmniRenderingRegression/<Run ID>/` | "Capture" from the Verification Hub. Result JSON, JUnit-compatible XML, and images |
+| `Logs/OmniVfxModules/<Run ID>/` | Capture and scoring of VFX verification Scenes |
+| `Logs/OmniShaderGraphModules/<Run ID>/`, `Logs/OmniShaderGraphSamples/<Run ID>/` | Capture and scoring of Shader Graph verification Scenes |
+
+When you run the Verification Hub in a Player, results are saved to `OmniRenderingRegression` under `Application.persistentDataPath`.
+
+## Library
+
+`Library/OmniRadialVfxPatch.hash` is a marker that shows Omni's VFX conversion has been applied to the project's VFX Graph Assets. When this marker is missing, or when Omni's VFX conversion has changed, after the Editor is idle, the VFX Graph Assets are checked and any that lack the conversion are imported again. `Library` is Unity's cache, so do not put it under version control.
+
+## Project files that Omni rewrites
+
+In addition to the generated items, Omni rewrites the following project files. Commit all of them to version control as usual.
+
+| File | Process that rewrites it | Contents |
+| --- | --- | --- |
+| Materials (`.mat`) in `Assets/` | Switching between standard and logarithmic rendering | Changes the Shader of a Material to the logarithmic version, or back, keeping the same `.mat` |
+| Scenes, and Assets that refer to Materials (such as Prefabs) | Switching between standard and logarithmic rendering | Replaces references to Materials that cannot be rewritten with managed Materials, and references to Materials that cannot be converted with diagnostic Materials. "Standard Rendering" restores them |
+| Scenes | Switching between standard and logarithmic rendering | Adds RadialCamera to the target Camera and enables it (it is disabled in standard rendering). Recorded in Undo |
+| Scenes | Baking | Creates a GameObject with RadialBakeBinding and makes it refer to the bake data |
+| URP Global Settings Asset | Switching to logarithmic rendering, and "Install Omni Shader" or "Restore URP Shader" in the Shaders tab | References to the Shaders of the shared resources for Camera MotionVectors and SSAO |
+
+## Before you remove Omni
+
+At the top of the Omni Manager, switch back to "Standard Rendering", and check that the target Materials have returned to the standard Shaders.
+
+## Source basis
+
+| Content | File | Function or constant |
+| --- | --- | --- |
+| Paths of generated items | `Assets/Omni/Core/Converter/OmniGeneratedAssetPaths.cs` | `UserDataRoot`, `UserShaderRoot`, `PackagesRoot`, `UserHlslRoot`, `GuidManifestPath`, `LegacyGuidManifestPath`, `MaterialMappingPath`, `ManagedBuiltInMaterialRoot`, `ManagedDiagnosticMaterialRoot` |
+| GUID records | `Assets/Omni/Core/Converter/OmniGuidManifest.cs` | `ManifestData`, `Entry` (`path`, `guid`, `sourceGuid`, `sourceLocalId`, `sourceName`) |
+| Rendering mode record | `Assets/Omni/Core/Editor/Manager/OmniRenderingModeSettings.cs` | `DefaultPath`, `SetMode` |
+| Editor settings | `Assets/Omni/Core/Editor/State/OmniEditorSettings.cs` | `FilePath` attribute |
+| Bake | `Assets/Omni/Core/Editor/Manager/RadialBaker.cs`, `Assets/Omni/Core/Runtime/Bake/RadialBakeRegistry.cs` | `AssetPath`, `ResourcesPath` |
+| BRG sidecars | `Assets/Omni/Core/Editor/BatchRendering/RadialSceneBrgEditorIntegration.cs` | `GeneratedRoot`, `MaterialsRoot`, `ShadersRoot`, `ManifestPath` |
+| Cleaning up generated items whose original was lost | `Assets/Omni/Core/Editor/Manager/RadialOrphanGeneratedAssetSweeper.cs` | Class description (allow-list method) |
+| Handling when returning to standard | `Assets/Omni/Core/Converter/OmniMaterialShaderSwitchService.cs` | Branch for `ReferenceScope.ProjectAssets` |
+| Records of confirmations | `Assets/Omni/Core/Converter/OmniCustomShaderConversionConfirmations.cs`, `OmniRadialGraphWarningAcknowledgements.cs` | `DefaultAssetPath` |
+| Records of AI conversion requests | `Assets/Omni/Core/Editor/Manager/AiConversion/OmniAiConversionStore.cs` | `RelativeBaseDirectory` |
+| VFX marker | `Assets/Omni/Core/Converter/RadialVfxAssetPostprocessor.cs` | `MigrationMarkerPath` |
+
+## Related
+
+- [Menus and shortcuts](editor-menus-and-shortcuts.md)
+- [Ask AI to convert a Shader](../../04_DeveloperGuide/ai-shader-conversion.md)
+- [User Guide: Omni Manager](../../02_UserGuide/omni-manager.md)
+- [Support: Migration](../../Support/Migration/index.md)

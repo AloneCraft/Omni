@@ -1,0 +1,388 @@
+<!doctype html>
+<!--
+  照明をどの空間で計算するかを確かめる図。左は Omni と同じ約束(ラスタは写像後の位置、照明は写像前の位置と法線)、
+  右は誤った計算(写像後の位置や、写像のヤコビ行列で変えた法線で照らす)。2 つの絵は同じ写像後の形をラスタライズするので、
+  輪郭は同じで、明るさだけが違う。単体で開いても、ページへ埋め込んでも動く(外部のファイルを読まない。WebGL を使う)。
+  写像は F(d) = log2(1 + d·M)(RadialWarp.hlsl)。ヤコビ行列の逆転置での法線の変換は RadialApplyJacobianInverseTranspose と同じ形。
+  点光源の距離の減衰は URP と同じ形(1/d² × (1 − (d²/r²)²)²。RealtimeLights.hlsl の DistanceAttenuation)。
+  この図は説明用の小さな描画で、Omni の実装そのものではない(写像前の位置は頂点の値を補間して使う。画素ごとの位置の復元、
+  影、Probe は含まない)。
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lighting space explorer</title>
+<style>
+	:root { color-scheme: light; --ink: #10151b; --muted: #55606d; --line: #d5dbe3; --accent: #1b6c99; --warm: #c2410c; --bg: #ffffff; --panel: #f4f6f9; }
+	* { box-sizing: border-box; }
+	body { margin: 0; padding: 14px 16px 16px; font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif; color: var(--ink); background: var(--bg); }
+	h1 { font-size: 16px; margin: 0 0 2px; }
+	.sub { color: var(--muted); margin: 0 0 10px; font-size: 13px; }
+	.top { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+	button, .check { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 3px 10px; cursor: pointer; font: inherit; color: var(--ink); white-space: nowrap; }
+	button.lang { color: var(--muted); }
+	.controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 18px; background: var(--panel); border-radius: 8px; padding: 10px 14px; align-items: end; }
+	.controls label { font-weight: 600; display: block; }
+	.controls output { float: right; font-weight: 400; font-variant-numeric: tabular-nums; }
+	select { font: inherit; width: 100%; margin-top: 4px; }
+	input[type=range] { width: 100%; margin: 4px 0 0; accent-color: var(--accent); }
+	.check { display: inline-flex; align-items: center; gap: 6px; user-select: none; }
+	.stage { position: relative; margin-top: 10px; border-radius: 8px; overflow: hidden; background: #0e1420; aspect-ratio: 2 / 1; touch-action: none; }
+	.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+	.cap { position: absolute; top: 8px; padding: 2px 8px; border-radius: 4px; background: rgba(14, 20, 32, 0.72); color: #e8edf3; font-size: 12px; pointer-events: none; max-width: 46%; }
+	#capL { left: 8px; }
+	#capR { left: calc(50% + 8px); }
+	.divider { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: #ffffff; opacity: 0.6; pointer-events: none; }
+	@media (max-width: 640px) {
+		.controls { grid-template-columns: 1fr; }
+		.stage { aspect-ratio: 1 / 2; }
+		#capR { left: 8px; top: calc(50% + 8px); max-width: 90%; }
+		#capL { max-width: 90%; }
+		.divider { left: 0; right: 0; top: 50%; bottom: auto; width: auto; height: 2px; }
+	}
+	table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; margin-top: 10px; }
+	td { padding: 3px 6px; border-bottom: 1px solid var(--line); }
+	td.num { text-align: right; white-space: nowrap; font-weight: 600; }
+	.note { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+	.fallback { padding: 24px; color: #e8edf3; }
+</style>
+</head>
+<body>
+<div class="top">
+	<div>
+		<h1 data-t="title"></h1>
+		<p class="sub" data-t="sub"></p>
+	</div>
+	<button class="lang" id="lang" type="button"></button>
+</div>
+
+<div class="controls">
+	<div>
+		<label for="ld"><span data-t="ld"></span> <output id="ldOut"></output></label>
+		<input id="ld" type="range" min="0" max="3.7" step="0.01" value="1.3">
+	</div>
+	<div>
+		<label for="lh"><span data-t="lh"></span> <output id="lhOut"></output></label>
+		<input id="lh" type="range" min="-0.5" max="2.5" step="0.01" value="0.6">
+	</div>
+	<div>
+		<label for="lr"><span data-t="lr"></span> <output id="lrOut"></output></label>
+		<input id="lr" type="range" min="0" max="4" step="0.01" value="1.4">
+	</div>
+	<div>
+		<label for="ly"><span data-t="ly"></span> <output id="lyOut"></output></label>
+		<input id="ly" type="range" min="-30" max="30" step="0.5" value="-6">
+	</div>
+	<div>
+		<label for="m"><span data-t="m"></span> <output id="mOut"></output></label>
+		<input id="m" type="range" min="-3" max="3" step="0.01" value="0">
+	</div>
+	<div>
+		<label for="mode" data-t="mode"></label>
+		<select id="mode">
+			<option value="1" data-t="modePos"></option>
+			<option value="2" data-t="modeNormal"></option>
+			<option value="3" data-t="modeBoth"></option>
+		</select>
+	</div>
+	<div><label class="check"><input id="sun" type="checkbox"> <span data-t="sun"></span></label></div>
+	<div><button id="reset" type="button" data-t="reset"></button></div>
+</div>
+
+<div class="stage" id="stage">
+	<canvas id="gl"></canvas>
+	<div class="divider"></div>
+	<div class="cap" id="capL"></div>
+	<div class="cap" id="capR"></div>
+</div>
+
+<table><tbody id="rows"></tbody></table>
+<p class="note" data-t="note1"></p>
+<p class="note" data-t="note2"></p>
+
+<script>
+'use strict';
+const TEXT = {
+	ja: {
+		title: '照明は写像前の位置で計算する',
+		sub: '左右とも、同じ写像後の形をラスタライズしています(輪郭は同じ)。左は Omni と同じく、写像前の位置と法線で照らします。右は写像後の値で照らした誤りの例です。',
+		ld: '光源までの距離(前へ)', lh: '光源の床からの高さ', lr: '光の届く範囲 Range', ly: '光源の左右の向き', m: 'View Scale M',
+		mode: '右の絵の計算', modePos: '誤り: 写像後の位置で照らす', modeNormal: '誤り: 写像後の法線(ヤコビ行列)で照らす', modeBoth: '誤り: 位置も法線も写像後',
+		sun: '平行光(太陽)も当てる', reset: '視点を戻す',
+		capL: '<b>正しい</b> 写像前の位置と法線(Omni の約束)', capR: '<b>誤り</b> ',
+		rD: '光源の真下の床の点: 正しい光源までの距離', rDw: '同じ点の、写像後の位置から光源までの距離', rA: '距離の減衰(正しい / 誤り)',
+		note1: '光源は、写像前の位置に置いた点光源です(Omni は安全域の外の光源も、カメラからの論理の差の位置へ置きます)。黄色い球は光源の位置を写像して描いた印です。ドラッグで見回せます。',
+		note2: 'この図は説明用の小さな描画です。写像前の位置は頂点の値を補間して使います(Omni は画素ごとに復元します)。影、Light Probe、APV は含みません。',
+		noGl: 'この図は WebGL を使います。お使いのブラウザーでは表示できません。',
+		other: 'English',
+	},
+	en: {
+		title: 'Lighting is evaluated at the unmapped position',
+		sub: 'Both sides rasterize the same mapped shapes (the outlines are identical). The left lights them with the unmapped position and normal, as Omni does. The right is a wrong example lit with mapped values.',
+		ld: 'Distance to the light (ahead)', lh: 'Light height above the floor', lr: 'Light range', ly: 'Light direction (left/right)', m: 'View Scale M',
+		mode: 'Right-hand computation', modePos: 'Wrong: light at the mapped position', modeNormal: 'Wrong: light with the mapped normal (Jacobian)', modeBoth: 'Wrong: mapped position and normal',
+		sun: 'Add a directional light (sun)', reset: 'Reset the view',
+		capL: '<b>Correct</b> unmapped position and normal (Omni\'s rule)', capR: '<b>Wrong</b> ',
+		rD: 'Floor point under the light: true distance to the light', rDw: 'Same point: distance from its mapped position to the light', rA: 'Distance attenuation (correct / wrong)',
+		note1: 'The light is a point light at its unmapped position (Omni also places lights outside the safe zone at their logical offset from the camera). The yellow ball marks the light position after mapping. Drag to look around.',
+		note2: 'This is a small renderer for explanation. The unmapped position is interpolated from the vertices (Omni reconstructs it per pixel). Shadows, Light Probes and APV are not included.',
+		noGl: 'This tool uses WebGL, which your browser cannot display.',
+		other: '日本語',
+	},
+};
+
+let lang = 'en';
+try { if (window.parent !== window) lang = window.parent.document.documentElement.lang || lang; } catch (e) { /* 別の出どころのページへ埋め込まれた場合 */ }
+if (lang === 'en' && window.parent === window && (navigator.language || '').toLowerCase().startsWith('ja')) lang = 'ja';
+lang = lang.toLowerCase().startsWith('ja') ? 'ja' : 'en';
+
+const mapLog2 = (x) => Math.max(x, 0) + Math.log1p(2 ** -Math.abs(x)) / Math.LN2;
+const F = (d, log2M) => (d <= 0 ? 0 : mapLog2(Math.log2(d) + log2M));
+const atten = (d2, r) => { const f = d2 / (r * r); const s = Math.max(0, 1 - f * f); return (1 / d2) * s * s; };
+const $ = (id) => document.getElementById(id);
+
+// ───────────────────────── 形(単位は m。目が原点、床は目の下 1.6 m)
+const GROUND = -1.6;
+const data = [];
+function push(p, n, c) { data.push(p[0], p[1], p[2], n[0], n[1], n[2], c[0], c[1], c[2]); }
+let inside = [0, -1e12, 0];
+function tri(a, b, c, color) {
+	const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+	let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+	const l = Math.hypot(...n) || 1; n = n.map((x) => x / l);
+	if (n[0] * (a[0] - inside[0]) + n[1] * (a[1] - inside[1]) + n[2] * (a[2] - inside[2]) < 0) n = n.map((x) => -x);
+	push(a, n, color); push(b, n, color); push(c, n, color);
+}
+const lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+function quad(p00, p10, p11, p01, color, n) {
+	for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+		const at = (s, t) => lerp3(lerp3(p00, p10, s), lerp3(p01, p11, s), t);
+		const a = at(i / n, j / n), b = at((i + 1) / n, j / n), c = at((i + 1) / n, (j + 1) / n), d = at(i / n, (j + 1) / n);
+		tri(a, b, c, color); tri(a, c, d, color);
+	}
+}
+function box(c, s, color, n) {
+	inside = [c[0], c[1] + s[1] / 2, c[2]];
+	const [x0, x1, y0, y1, z0, z1] = [c[0] - s[0] / 2, c[0] + s[0] / 2, c[1], c[1] + s[1], c[2] - s[2] / 2, c[2] + s[2] / 2];
+	quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], color, n);
+	quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], color, n);
+	quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], color, n);
+	quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], color, n);
+	quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], color, n);
+}
+function sphere(c, r, color, seg) {
+	inside = c;
+	for (let j = 0; j < seg; j++) for (let i = 0; i < seg * 2; i++) {
+		const at = (u, v) => { const th = (u / (seg * 2)) * Math.PI * 2, ph = (v / seg) * Math.PI; return [c[0] + r * Math.sin(ph) * Math.cos(th), c[1] + r * Math.cos(ph), c[2] + r * Math.sin(ph) * Math.sin(th)]; };
+		tri(at(i, j), at(i, j + 1), at(i + 1, j + 1), color); tri(at(i, j), at(i + 1, j + 1), at(i + 1, j), color);
+	}
+}
+// 床: 目の真下を中心にした円盤。半径を倍々に細かく区切る(写像で曲がるので、どの距離でも三角形を小さくする)。
+{
+	const SECTORS = 128, radii = [];
+	for (let i = 0; i <= 64; i++) radii.push(0.25 * 2 ** (i / 4)); // 0.25 m 〜 約 16 km
+	inside = [0, -1e9, 0];
+	for (let i = 0; i < SECTORS; i++) {
+		const a0 = (i / SECTORS) * Math.PI * 2, a1 = ((i + 1) / SECTORS) * Math.PI * 2;
+		const at = (r, a) => [Math.cos(a) * r, GROUND, Math.sin(a) * r];
+		tri([0, GROUND, 0], at(radii[0], a1), at(radii[0], a0), [0.62, 0.64, 0.66]);
+		for (let k = 0; k + 1 < radii.length; k++) {
+			const dark = ((k >> 2) + (i >> 3)) % 2 === 0;
+			const color = dark ? [0.56, 0.58, 0.60] : [0.66, 0.68, 0.70];
+			tri(at(radii[k], a0), at(radii[k + 1], a0), at(radii[k + 1], a1), color);
+			tri(at(radii[k], a0), at(radii[k + 1], a1), at(radii[k], a1), color);
+		}
+	}
+}
+const place = (yawDeg, d) => [Math.sin(yawDeg * Math.PI / 180) * d, GROUND, -Math.cos(yawDeg * Math.PI / 180) * d];
+for (const [yaw, d, s, col] of [[-14, 6, [1.2, 1.2, 1.2], [0.85, 0.42, 0.32]], [10, 14, [3, 2.5, 3], [0.36, 0.58, 0.85]], [-4, 40, [8, 12, 8], [0.88, 0.80, 0.52]], [16, 140, [30, 30, 30], [0.52, 0.80, 0.56]]]) {
+	const p = place(yaw, d); box(p, s, col, 10);
+}
+{ const p = place(3, 24); sphere([p[0], GROUND + 3, p[2]], 3, [0.92, 0.92, 0.94], 22); }
+const MARKER = [];
+{ // 光源の印(単位球)
+	const seg = 10;
+	for (let j = 0; j < seg; j++) for (let i = 0; i < seg * 2; i++) {
+		const at = (u, v) => { const th = (u / (seg * 2)) * Math.PI * 2, ph = (v / seg) * Math.PI; return [Math.sin(ph) * Math.cos(th), Math.cos(ph), Math.sin(ph) * Math.sin(th)]; };
+		for (const q of [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i, j), at(i + 1, j + 1), at(i + 1, j)]) MARKER.push(q[0], q[1], q[2], q[0], q[1], q[2], 1, 0.85, 0.3);
+	}
+}
+
+// ───────────────────────── 行列
+const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]; return o; };
+function perspective(fovY, aspect, near, far) { const f = 1 / Math.tan(fovY / 2), o = new Float32Array(16); o[0] = f / aspect; o[5] = f; o[10] = (far + near) / (near - far); o[11] = -1; o[14] = (2 * far * near) / (near - far); return o; }
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm = (a) => { const l = Math.hypot(...a) || 1; return a.map((x) => x / l); };
+function lookDir(f) { const z = norm(f.map((x) => -x)), x = norm(cross([0, 1, 0], z)), y = cross(z, x); const o = new Float32Array(16); o[0] = x[0]; o[4] = x[1]; o[8] = x[2]; o[1] = y[0]; o[5] = y[1]; o[9] = y[2]; o[2] = z[0]; o[6] = z[1]; o[10] = z[2]; o[15] = 1; return o; }
+
+// ───────────────────────── WebGL
+const canvas = $('gl');
+const gl = canvas.getContext('webgl', { antialias: true });
+const VS = `
+attribute vec3 aPos; attribute vec3 aNormal; attribute vec3 aColor;
+uniform mat4 uViewProj; uniform float uLog2M; uniform float uMarker; uniform vec3 uMarkerPos; uniform float uMarkerSize;
+varying vec3 vColor; varying vec3 vLogical; varying vec3 vMapped; varying vec3 vNormal; varying vec3 vNormalJ;
+float log2OnePlus(float y) { return y < 1.0e-3 ? (y - 0.5 * y * y) * 1.4426950408889634 : log2(1.0 + y); }
+float mapLog2(float x) { return max(x, 0.0) + log2OnePlus(exp2(-abs(x))); }
+void main() {
+	vec3 p = uMarker > 0.5 ? uMarkerPos : aPos;
+	float d = max(length(p), 1.0e-6);
+	float x = log2(d) + uLog2M;
+	float Fd = mapLog2(x);
+	float st = Fd / d;                                        // 接線方向の倍率 F(d)/d
+	float sr = exp2(uLog2M - log2(0.6931471805599453) - Fd);   // 放射方向の倍率 F'(d) = M / (ln2 (1 + dM))。log2(1 + dM) = Fd
+	vec3 mapped = p * st;
+	if (uMarker > 0.5) mapped += aPos * uMarkerSize;
+	vec3 u = p / d;
+	vec3 radial = u * dot(aNormal, u);
+	vec3 tangential = aNormal - radial;
+	vNormalJ = normalize(tangential / st + radial / sr);       // 法線はヤコビ行列の逆転置で変換(RadialApplyJacobianInverseTranspose)
+	vNormal = aNormal; vLogical = p; vMapped = mapped; vColor = aColor;
+	gl_Position = uViewProj * vec4(mapped, 1.0);
+}`;
+const FS = `
+precision highp float;
+varying vec3 vColor; varying vec3 vLogical; varying vec3 vMapped; varying vec3 vNormal; varying vec3 vNormalJ;
+uniform float uMode; uniform vec3 uLightPos; uniform float uRange; uniform float uIntensity; uniform vec3 uSunDir; uniform float uSun; uniform float uUnlit;
+void main() {
+	if (uUnlit > 0.5) { gl_FragColor = vec4(vColor, 1.0); return; }
+	bool mappedPos = mod(uMode, 2.0) > 0.5;
+	bool mappedNormal = uMode > 1.5;
+	vec3 p = mappedPos ? vMapped : vLogical;
+	vec3 n = normalize(mappedNormal ? vNormalJ : vNormal);
+	vec3 l = uLightPos - p;
+	float d2 = max(dot(l, l), 1.0e-6);
+	float f = d2 / (uRange * uRange);
+	float s = clamp(1.0 - f * f, 0.0, 1.0);
+	float att = (1.0 / d2) * s * s;
+	float point = max(dot(n, normalize(l)), 0.0) * att * uIntensity;
+	float sun = uSun * 0.55 * max(dot(n, uSunDir), 0.0);
+	vec3 c = vColor * (0.10 + sun + point);
+	gl_FragColor = vec4(pow(c / (1.0 + c), vec3(0.8)) * 1.5, 1.0);
+}`;
+let program, U = {}, sceneBuf, markerBuf;
+function compile(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+function setup() {
+	program = gl.createProgram();
+	gl.attachShader(program, compile(gl.VERTEX_SHADER, VS)); gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FS));
+	gl.bindAttribLocation(program, 0, 'aPos'); gl.bindAttribLocation(program, 1, 'aNormal'); gl.bindAttribLocation(program, 2, 'aColor');
+	gl.linkProgram(program);
+	if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+	gl.useProgram(program);
+	for (const n of ['uViewProj', 'uLog2M', 'uMarker', 'uMarkerPos', 'uMarkerSize', 'uMode', 'uLightPos', 'uRange', 'uIntensity', 'uSunDir', 'uSun', 'uUnlit']) U[n] = gl.getUniformLocation(program, n);
+	sceneBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, sceneBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+	markerBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, markerBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(MARKER), gl.STATIC_DRAW);
+	gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+	gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2);
+}
+function bind(buf) { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 36, 0); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 36, 12); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 36, 24); }
+
+const DEFAULTS = { yaw: 0, pitch: -0.12 };
+const state = { ...DEFAULTS };
+function light() {
+	const dist = 10 ** Number($('ld').value), height = 10 ** Number($('lh').value), range = 10 ** Number($('lr').value);
+	const yaw = Number($('ly').value) * Math.PI / 180;
+	const pos = [Math.sin(yaw) * dist, GROUND + height, -Math.cos(yaw) * dist];
+	return { dist, height, range, pos, intensity: Math.max(1, height * height) * 1.2 };
+}
+
+function render() {
+	const dpr = Math.min(window.devicePixelRatio || 1, 2);
+	const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
+	if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+	const stacked = h > w;
+	const [vw, vh] = stacked ? [w, h / 2] : [w / 2, h];
+	const rects = stacked ? [[0, h / 2, vw, vh], [0, 0, vw, vh]] : [[0, 0, vw, vh], [w / 2, 0, vw, vh]];
+	const log2M = Number($('m').value) * Math.log2(10);
+	const L = light();
+	const forward = [Math.sin(state.yaw) * Math.cos(state.pitch), Math.sin(state.pitch), -Math.cos(state.yaw) * Math.cos(state.pitch)];
+	const vp = mul(perspective(60 * Math.PI / 180, vw / vh, F(0.05, log2M) * 0.5, F(2e5, log2M) * 1.3), lookDir(forward));
+	const mLight = (() => { const d = Math.hypot(...L.pos); const s = F(d, log2M) / d; return L.pos.map((x) => x * s); })();
+	gl.enable(gl.SCISSOR_TEST);
+	[0, Number($('mode').value)].forEach((mode, k) => {
+		gl.viewport(...rects[k]); gl.scissor(...rects[k]);
+		gl.clearColor(0.05, 0.07, 0.11, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+		gl.uniformMatrix4fv(U.uViewProj, false, vp);
+		gl.uniform1f(U.uLog2M, log2M);
+		gl.uniform1f(U.uMode, mode);
+		gl.uniform3fv(U.uLightPos, L.pos);
+		gl.uniform1f(U.uRange, L.range);
+		gl.uniform1f(U.uIntensity, L.intensity);
+		gl.uniform3fv(U.uSunDir, norm([0.4, 0.55, 0.3]));
+		gl.uniform1f(U.uSun, $('sun').checked ? 1 : 0);
+		gl.uniform1f(U.uUnlit, 0); gl.uniform1f(U.uMarker, 0);
+		bind(sceneBuf); gl.drawArrays(gl.TRIANGLES, 0, data.length / 9);
+		gl.uniform1f(U.uUnlit, 1); gl.uniform1f(U.uMarker, 1);
+		gl.uniform3fv(U.uMarkerPos, L.pos); gl.uniform1f(U.uMarkerSize, Math.max(0.02, Math.hypot(...mLight) * 0.012));
+		bind(markerBuf); gl.drawArrays(gl.TRIANGLES, 0, MARKER.length / 9);
+	});
+	gl.disable(gl.SCISSOR_TEST);
+}
+
+function fmt(value) {
+	if (!Number.isFinite(value)) return '—';
+	if (value === 0) return '0';
+	const a = Math.abs(value);
+	if (a >= 1e-3 && a < 1e5) return String(Number(value.toPrecision(4)));
+	const [mantissa, exponent] = value.toExponential(2).split('e');
+	return `${mantissa}×10${String(Number(exponent)).replace(/[-0-9]/g, (c) => '⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(c)])}`;
+}
+const len = (m) => (m >= 1e3 ? `${fmt(m / 1e3)} km` : `${fmt(m)} m`);
+
+function update() {
+	const t = TEXT[lang];
+	document.documentElement.lang = lang;
+	for (const el of document.querySelectorAll('[data-t]')) el.textContent = t[el.dataset.t];
+	$('lang').textContent = t.other;
+	const L = light();
+	const log2M = Number($('m').value) * Math.log2(10);
+	$('ldOut').textContent = len(L.dist); $('lhOut').textContent = len(L.height); $('lrOut').textContent = len(L.range);
+	$('lyOut').textContent = `${$('ly').value}°`; $('mOut').textContent = fmt(2 ** log2M);
+	$('capL').innerHTML = t.capL;
+	const sel = $('mode');
+	$('capR').innerHTML = t.capR + sel.options[sel.selectedIndex].textContent.replace(/^[^:：]*[:：]\s*/, '');
+	const p = [L.pos[0], GROUND, L.pos[2]];
+	const d = Math.hypot(...p), s = F(d, log2M) / d, pm = p.map((x) => x * s);
+	const dWrong = Math.hypot(L.pos[0] - pm[0], L.pos[1] - pm[1], L.pos[2] - pm[2]);
+	const rows = $('rows'); rows.innerHTML = '';
+	const add = (a, b) => { const tr = document.createElement('tr'); tr.innerHTML = '<td></td><td class="num"></td>'; tr.firstChild.textContent = a; tr.lastChild.textContent = b; rows.appendChild(tr); };
+	add(t.rD, len(L.height));
+	add(t.rDw, len(dWrong));
+	add(t.rA, `${fmt(atten(L.height * L.height, L.range))} / ${fmt(atten(dWrong * dWrong, L.range))}`);
+	if (gl) render();
+}
+
+function fitFrame() {
+	try { if (window.frameElement) window.frameElement.style.height = `${document.documentElement.scrollHeight + 2}px`; } catch (e) { /* 埋め込み先の指定に任せる */ }
+}
+
+if (!gl) {
+	$('stage').innerHTML = `<p class="fallback">${TEXT[lang].noGl}</p>`;
+} else {
+	setup();
+	let drag = null;
+	canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
+	canvas.addEventListener('pointermove', (e) => {
+		if (!drag) return;
+		state.yaw = Math.max(-1.4, Math.min(1.4, state.yaw - (e.clientX - drag.x) * 0.004));
+		state.pitch = Math.max(-1.2, Math.min(0.6, state.pitch + (e.clientY - drag.y) * 0.004));
+		drag = { x: e.clientX, y: e.clientY };
+		render();
+	});
+	const end = () => { drag = null; };
+	canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
+	$('reset').addEventListener('click', () => { Object.assign(state, DEFAULTS); update(); });
+	window.addEventListener('resize', () => { render(); fitFrame(); });
+}
+for (const id of ['ld', 'lh', 'lr', 'ly', 'm']) $(id).addEventListener('input', update);
+$('mode').addEventListener('change', update);
+$('sun').addEventListener('change', update);
+$('lang').addEventListener('click', () => { lang = lang === 'ja' ? 'en' : 'ja'; update(); fitFrame(); });
+update();
+fitFrame();
+window.omniLighting = { state, render, update, canvas, gl };
+</script>
+</body>
+</html>

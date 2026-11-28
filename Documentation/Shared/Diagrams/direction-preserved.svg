@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 360" width="880" height="360" font-family="system-ui, 'Segoe UI', sans-serif" font-size="13">
+<rect width="880" height="360" fill="#ffffff"/>
+<polygon points="70,180 850,-1008.4678579939637 850,1368.4678579939637" fill="none"/>
+<line x1="70" y1="180" x2="830.0" y2="4.5" stroke="#d5dbe3" stroke-width="1"/>
+<line x1="70" y1="180" x2="847.6" y2="118.8" stroke="#d5dbe3" stroke-width="1"/>
+<line x1="70" y1="180" x2="847.6" y2="241.2" stroke="#d5dbe3" stroke-width="1"/>
+<line x1="70" y1="180" x2="830.0" y2="355.5" stroke="#d5dbe3" stroke-width="1"/>
+<circle cx="70" cy="180" r="158.3" fill="none" stroke="#1b6c99" stroke-opacity="0.25" stroke-dasharray="3 5"/>
+<circle cx="70" cy="180" r="237.6" fill="none" stroke="#1b6c99" stroke-opacity="0.25" stroke-dasharray="3 5"/>
+<circle cx="70" cy="180" r="312.2" fill="none" stroke="#1b6c99" stroke-opacity="0.25" stroke-dasharray="3 5"/>
+<circle cx="70" cy="180" r="386.1" fill="none" stroke="#1b6c99" stroke-opacity="0.25" stroke-dasharray="3 5"/>
+<line x1="154.8" y1="160.4" x2="127.6" y2="166.7" stroke="#c2410c" stroke-width="1.5" stroke-dasharray="6 4"/>
+<circle cx="154.8" cy="160.4" r="9" fill="#c2410c" fill-opacity="0.85" stroke="#fff" stroke-width="1.5"/>
+<circle cx="127.6" cy="166.7" r="9" fill="#ffffff" stroke="#1b6c99" stroke-width="2.5"/>
+<line x1="242.0" y1="166.5" x2="148.0" y2="173.9" stroke="#c2410c" stroke-width="1.5" stroke-dasharray="6 4"/>
+<circle cx="242.0" cy="166.5" r="10" fill="#c2410c" fill-opacity="0.85" stroke="#fff" stroke-width="1.5"/>
+<circle cx="148.0" cy="173.9" r="10" fill="#ffffff" stroke="#1b6c99" stroke-width="2.5"/>
+<line x1="412.4" y1="207.0" x2="168.5" y2="187.7" stroke="#c2410c" stroke-width="1.5" stroke-dasharray="6 4"/>
+<circle cx="412.4" cy="207.0" r="11" fill="#c2410c" fill-opacity="0.85" stroke="#fff" stroke-width="1.5"/>
+<circle cx="168.5" cy="187.7" r="11" fill="#ffffff" stroke="#1b6c99" stroke-width="2.5"/>
+<line x1="747.2" y1="336.3" x2="187.3" y2="207.1" stroke="#c2410c" stroke-width="1.5" stroke-dasharray="6 4"/>
+<circle cx="747.2" cy="336.3" r="12" fill="#c2410c" fill-opacity="0.85" stroke="#fff" stroke-width="1.5"/>
+<circle cx="187.3" cy="207.1" r="12" fill="#ffffff" stroke="#1b6c99" stroke-width="2.5"/>
+<circle cx="70" cy="180" r="14" fill="#ffffff" stroke="#10151b" stroke-width="2.5"/><circle cx="70" cy="180" r="6" fill="#10151b"/>
+<circle cx="640" cy="40" r="8" fill="#c2410c" fill-opacity="0.85"/><text x="656" y="45" fill="#55606d">d</text>
+<circle cx="700" cy="40" r="8" fill="#fff" stroke="#1b6c99" stroke-width="2.5"/><text x="716" y="45" fill="#55606d">F(d)</text>
+<line x1="760" y1="40" x2="800" y2="40" stroke="#c2410c" stroke-width="1.5" stroke-dasharray="6 4"/>
+</svg>

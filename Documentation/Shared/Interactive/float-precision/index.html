@@ -1,0 +1,225 @@
+<!doctype html>
+<!--
+  原点からの距離ごとに、表せる位置の最小の間隔(隣の数との差)を比べる図。単体で開いても、ページへ埋め込んでも動く(外部のファイルを読まない)。
+  - float32: 2^(floor(log2 x) − 23)(2^−126 未満は 2^−149)。IEEE 754 の単精度。
+  - float64: 2^(floor(log2 x) − 52)(2^−1022 未満は 2^−1074)。IEEE 754 の倍精度。
+  - Scalar(Q95.96): どこでも 2^−96 m。表せるのは |x| ≤ 2^95 − 2^−96 m(Assets/Omni/Core/Runtime/Logical/Precision.cs)。
+  - GPU へ渡す仮数と指数: カメラ(写像の中心)からの相対位置を、共通の 2 の指数と float の仮数に分ける
+    (DrawTransform.TryEncodeVector)。間隔は相対位置の大きさ r の float32 の間隔で、原点からの距離に依らない。
+  間隔は数の表し方だけから決まる。演算の丸めが重なった誤差は含まない(説明用)。
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Float precision explorer</title>
+<style>
+	:root { color-scheme: light; --ink: #10151b; --muted: #55606d; --line: #d5dbe3; --accent: #1b6c99; --warm: #c2410c; --green: #2f7d32; --purple: #6d28d9; --bg: #ffffff; --panel: #f4f6f9; }
+	* { box-sizing: border-box; }
+	body { margin: 0; padding: 14px 16px 18px; font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif; color: var(--ink); background: var(--bg); }
+	h1 { font-size: 16px; margin: 0 0 2px; }
+	h2 { font-size: 13px; margin: 14px 0 4px; color: var(--muted); font-weight: 600; }
+	.sub { color: var(--muted); margin: 0 0 12px; font-size: 13px; }
+	.top { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+	button { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 2px 9px; cursor: pointer; font: inherit; font-size: 12px; color: var(--ink); }
+	button.lang { color: var(--muted); font-size: 14px; padding: 3px 10px; white-space: nowrap; }
+	.controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 20px; background: var(--panel); border-radius: 8px; padding: 12px 14px; }
+	.controls label { display: block; font-weight: 600; }
+	.controls output { float: right; font-weight: 400; font-variant-numeric: tabular-nums; }
+	.controls small { display: block; color: var(--muted); font-weight: 400; font-size: 12px; }
+	.presets { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+	input[type=range] { width: 100%; margin: 6px 0 2px; accent-color: var(--accent); }
+	svg { width: 100%; height: auto; display: block; margin-top: 12px; }
+	table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+	th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+	th { font-weight: 600; color: var(--muted); font-size: 12px; }
+	td.num { text-align: right; white-space: nowrap; font-weight: 600; }
+	.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+	.bad { color: var(--warm); }
+	.note { color: var(--muted); font-size: 12px; margin-top: 10px; }
+	@media (max-width: 720px) { .controls { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="top">
+	<div>
+		<h1 data-t="title"></h1>
+		<p class="sub" data-t="sub"></p>
+	</div>
+	<button class="lang" id="lang" type="button"></button>
+</div>
+
+<div class="controls">
+	<div>
+		<label for="x"><span data-t="x"></span> <output id="xOut"></output></label>
+		<input id="x" type="range" min="-3" max="28.597" step="any" value="11.175">
+		<small data-t="xHelp"></small>
+		<div class="presets" id="presets"></div>
+	</div>
+	<div>
+		<label for="r"><span data-t="r"></span> <output id="rOut"></output></label>
+		<input id="r" type="range" min="-6" max="28.597" step="any" value="1">
+		<small data-t="rHelp"></small>
+	</div>
+</div>
+
+<svg id="chart" viewBox="0 0 880 380" role="img" aria-label="spacing"></svg>
+
+<h2 data-t="hTable"></h2>
+<table>
+	<thead><tr><th data-t="hKind"></th><th data-t="hWhere"></th><th class="num" data-t="hSpacing"></th><th class="num" data-t="hRelative"></th></tr></thead>
+	<tbody id="rows"></tbody>
+</table>
+<p class="note" data-t="note1"></p>
+<p class="note" data-t="note2"></p>
+
+<script>
+'use strict';
+const TEXT = {
+	ja: {
+		title: '距離ごとの、位置の刻みを比べる',
+		sub: '数の表し方ごとに、隣り合う 2 つの値の差(表せる最小の間隔)を比べます。Omni は位置を固定小数点(Scalar)で持ち、GPU へはカメラからの相対位置だけを渡します。',
+		x: '原点からの距離 X', xHelp: '物体やカメラの絶対位置の大きさ(論理空間、m)。',
+		r: 'カメラからの距離 r', rHelp: '写像の中心(カメラ)から物体までの距離。GPU へ渡す値の大きさです。',
+		hTable: 'いまの値での刻み', hKind: '表し方', hWhere: '何の値か', hSpacing: '最小の間隔', hRelative: '1 mm との比',
+		kinds: ['float32(単精度)', 'float64(倍精度)', 'Scalar(Q95.96、192 bit)', 'GPU の仮数と指数(float32 × 3 と共通の指数)'],
+		where: ['絶対位置 X(Unity の Transform の position)', '絶対位置 X', '絶対位置 X(Omni の Logical 座標の正本)', 'カメラからの相対位置 r'],
+		outOfRange: '範囲外(2⁹⁵ m を超える)',
+		marks: ['地球の半径', '月まで', '1 天文単位', '1 光年', '銀河(10²¹ m)', '観測できる宇宙'],
+		safe: '安全域 10⁴ m', mm: '1 mm',
+		note1: '刻みは数の表し方だけから決まります。演算を重ねたときの丸めの誤差は含みません(説明用)。',
+		note2: 'Omni の標準の安全域(PhysicalSafety.DefaultLimit)は 10⁴ m です。float32 の刻みは 10⁴ m で約 1 mm、10⁶ m で約 6 cm になります。',
+		other: 'English',
+	},
+	en: {
+		title: 'Position spacing by distance',
+		sub: 'For each number format, compares the gap between two adjacent values (the smallest representable step). Omni stores positions in fixed point (Scalar) and passes only camera-relative positions to the GPU.',
+		x: 'Distance from the origin X', xHelp: 'The magnitude of an absolute position of an object or camera (logical space, metres).',
+		r: 'Distance from the camera r', rHelp: 'The distance from the mapping center (the camera) to the object. This is the size of the value sent to the GPU.',
+		hTable: 'Spacing at the current values', hKind: 'Format', hWhere: 'Value', hSpacing: 'Smallest step', hRelative: 'Ratio to 1 mm',
+		kinds: ['float32 (single precision)', 'float64 (double precision)', 'Scalar (Q95.96, 192 bits)', 'GPU mantissa and exponent (3 × float32 with a shared exponent)'],
+		where: ['Absolute position X (Unity Transform position)', 'Absolute position X', 'Absolute position X (Omni\'s Logical coordinates)', 'Camera-relative position r'],
+		outOfRange: 'out of range (beyond 2⁹⁵ m)',
+		marks: ['Radius of the Earth', 'To the Moon', '1 astronomical unit', '1 light year', 'A galaxy (10²¹ m)', 'Observable universe'],
+		safe: 'safe zone 10⁴ m', mm: '1 mm',
+		note1: 'The step depends only on the number format. Rounding errors accumulated by arithmetic are not included (for explanation).',
+		note2: 'Omni\'s default safe zone (PhysicalSafety.DefaultLimit) is 10⁴ m. The float32 step is about 1 mm at 10⁴ m and about 6 cm at 10⁶ m.',
+		other: '日本語',
+	},
+};
+const MARKS = [6.371e6, 3.844e8, 1.495978707e11, 9.4607304725808e15, 1e21, 4.4e26];
+const SCALAR_MAX = 2 ** 95, SCALAR_STEP = 2 ** -96;
+
+let lang = 'en';
+try { if (window.parent !== window) lang = window.parent.document.documentElement.lang || lang; } catch (e) { /* 別の出どころのページへ埋め込まれた場合 */ }
+if (lang === 'en' && window.parent === window && (navigator.language || '').toLowerCase().startsWith('ja')) lang = 'ja';
+lang = lang.toLowerCase().startsWith('ja') ? 'ja' : 'en';
+
+const ulp32 = (x) => (x < 2 ** -126 ? 2 ** -149 : 2 ** (Math.floor(Math.log2(x)) - 23));
+const ulp64 = (x) => (x < 2 ** -1022 ? 2 ** -1074 : 2 ** (Math.floor(Math.log2(x)) - 52));
+function fmt(value) {
+	if (!Number.isFinite(value)) return '—';
+	if (value === 0) return '0';
+	const a = Math.abs(value);
+	if (a >= 1e-3 && a < 1e5) return String(Number(value.toPrecision(4)));
+	const [mantissa, exponent] = value.toExponential(3).split('e');
+	return `${mantissa}×10${String(Number(exponent)).replace(/[-0-9]/g, (c) => '⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(c)])}`;
+}
+function length(m) {
+	if (m >= 1e3 && m < 1e9) return `${fmt(m / 1e3)} km`;
+	if (m < 1e-6) return `${fmt(m)} m`;
+	if (m < 1e-3) return `${fmt(m * 1e6)} µm`;
+	if (m < 1) return `${fmt(m * 1e3)} mm`;
+	return `${fmt(m)} m`;
+}
+const $ = (id) => document.getElementById(id);
+const COLORS = { f32: '#c2410c', f64: '#1b6c99', scalar: '#2f7d32', gpu: '#6d28d9' };
+
+function chart(X, r) {
+	const W = 880, H = 380, L = 64, R = 16, T = 14, B = 40;
+	const xMin = -6, xMax = 30, yMin = -32, yMax = 24; // log10
+	const px = (lx) => L + ((lx - xMin) / (xMax - xMin)) * (W - L - R);
+	const py = (ly) => H - B - ((ly - yMin) / (yMax - yMin)) * (H - T - B);
+	const t = TEXT[lang];
+	const p = [];
+	for (let lx = xMin; lx <= xMax; lx += 3) {
+		p.push(`<line x1="${px(lx)}" y1="${py(yMin)}" x2="${px(lx)}" y2="${py(yMax)}" stroke="#eef1f5"/>`);
+		p.push(`<text x="${px(lx)}" y="${py(yMin) + 16}" text-anchor="middle" font-size="11" fill="#55606d">10^${lx}</text>`);
+	}
+	for (let ly = yMin; ly <= yMax; ly += 8) {
+		p.push(`<line x1="${px(xMin)}" y1="${py(ly)}" x2="${px(xMax)}" y2="${py(ly)}" stroke="#eef1f5"/>`);
+		p.push(`<text x="${px(xMin) - 6}" y="${py(ly) + 4}" text-anchor="end" font-size="11" fill="#55606d">10^${ly}</text>`);
+	}
+	// 1 mm と安全域
+	p.push(`<line x1="${px(xMin)}" y1="${py(-3)}" x2="${px(xMax)}" y2="${py(-3)}" stroke="#55606d" stroke-dasharray="3 4"/>`);
+	p.push(`<text x="${px(xMax) - 4}" y="${py(-3) - 5}" text-anchor="end" font-size="11" fill="#55606d">${t.mm}</text>`);
+	p.push(`<line x1="${px(4)}" y1="${py(yMin)}" x2="${px(4)}" y2="${py(yMax)}" stroke="#55606d" stroke-dasharray="3 4"/>`);
+	p.push(`<text x="${px(4) + 4}" y="${py(yMax) + 12}" font-size="11" fill="#55606d">${t.safe}</text>`);
+	const series = (fn, color, lxMax = xMax) => {
+		const pts = [];
+		for (let lx = xMin; lx <= lxMax + 1e-9; lx += 0.02) { const v = fn(10 ** lx); if (v > 0) pts.push(`${px(lx).toFixed(1)},${py(Math.max(yMin, Math.min(yMax, Math.log10(v)))).toFixed(1)}`); }
+		p.push(`<polyline points="${pts.join(' ')}" fill="none" stroke="${color}" stroke-width="2.2"/>`);
+	};
+	series(ulp32, COLORS.f32);
+	series(ulp64, COLORS.f64);
+	series(() => SCALAR_STEP, COLORS.scalar, Math.log10(SCALAR_MAX));
+	p.push(`<line x1="${px(Math.log10(SCALAR_MAX))}" y1="${py(Math.log10(SCALAR_STEP)) - 8}" x2="${px(Math.log10(SCALAR_MAX))}" y2="${py(Math.log10(SCALAR_STEP)) + 8}" stroke="${COLORS.scalar}" stroke-width="2"/>`);
+	// いまの X(絶対位置)の 3 つの点と、r(相対位置)の点
+	const dot = (lx, v, color) => `<circle cx="${px(lx).toFixed(1)}" cy="${py(Math.log10(v)).toFixed(1)}" r="5.5" fill="${color}" stroke="#fff" stroke-width="1.5"/>`;
+	const lX = Math.log10(X), lR = Math.log10(r);
+	p.push(`<line x1="${px(lX)}" y1="${py(yMin)}" x2="${px(lX)}" y2="${py(yMax)}" stroke="#10151b" stroke-opacity="0.35"/>`);
+	p.push(`<text x="${px(lX) + 4}" y="${py(yMin) - 6}" font-size="12" fill="#10151b">X</text>`);
+	p.push(dot(lX, ulp32(X), COLORS.f32), dot(lX, ulp64(X), COLORS.f64));
+	if (X <= SCALAR_MAX) p.push(dot(lX, SCALAR_STEP, COLORS.scalar));
+	p.push(`<line x1="${px(lR)}" y1="${py(yMin)}" x2="${px(lR)}" y2="${py(yMax)}" stroke="${COLORS.gpu}" stroke-opacity="0.45" stroke-dasharray="5 3"/>`);
+	p.push(`<text x="${px(lR) + 4}" y="${py(yMin) - 20}" font-size="12" fill="${COLORS.gpu}">r</text>`);
+	p.push(`<circle cx="${px(lR).toFixed(1)}" cy="${py(Math.log10(ulp32(r))).toFixed(1)}" r="7" fill="none" stroke="${COLORS.gpu}" stroke-width="2.5"/>`);
+	p.push(`<text x="${(px(xMin) + px(xMax)) / 2}" y="${H - 6}" text-anchor="middle" font-size="12" fill="#10151b">[m]</text>`);
+	p.push(`<rect x="${px(xMin)}" y="${py(yMax)}" width="${px(xMax) - px(xMin)}" height="${py(yMin) - py(yMax)}" fill="none" stroke="#55606d"/>`);
+	$('chart').innerHTML = p.join('');
+}
+
+function render() {
+	const t = TEXT[lang];
+	document.documentElement.lang = lang;
+	for (const el of document.querySelectorAll('[data-t]')) el.textContent = t[el.dataset.t];
+	$('lang').textContent = t.other;
+	const X = 10 ** Number($('x').value), r = 10 ** Number($('r').value);
+	$('xOut').textContent = length(X);
+	$('rOut').textContent = length(r);
+	const presets = $('presets');
+	presets.innerHTML = '';
+	MARKS.forEach((v, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t.marks[i]; b.addEventListener('click', () => { $('x').value = Math.log10(v); render(); }); presets.appendChild(b); });
+	chart(X, r);
+	const rows = [
+		[COLORS.f32, t.kinds[0], t.where[0], ulp32(X)],
+		[COLORS.f64, t.kinds[1], t.where[1], ulp64(X)],
+		[COLORS.scalar, t.kinds[2], t.where[2], X <= SCALAR_MAX ? SCALAR_STEP : NaN],
+		[COLORS.gpu, t.kinds[3], t.where[3], ulp32(r)],
+	];
+	const body = $('rows');
+	body.innerHTML = '';
+	for (const [color, kind, where, step] of rows) {
+		const tr = document.createElement('tr');
+		tr.innerHTML = `<td><span class="sw" style="background:${color}"></span></td><td></td><td class="num"></td><td class="num"></td>`;
+		tr.children[0].appendChild(document.createTextNode(kind));
+		tr.children[1].textContent = where;
+		tr.children[2].textContent = Number.isFinite(step) ? length(step) : t.outOfRange;
+		tr.children[3].textContent = Number.isFinite(step) ? `${fmt(step / 1e-3)}×` : '—';
+		if (step > 1e-3) tr.children[2].className = 'num bad';
+		body.appendChild(tr);
+	}
+}
+
+function fitFrame() {
+	try { if (window.frameElement) window.frameElement.style.height = `${document.documentElement.scrollHeight + 2}px`; } catch (e) { /* 埋め込み先の指定に任せる */ }
+}
+$('x').addEventListener('input', render);
+$('r').addEventListener('input', render);
+$('lang').addEventListener('click', () => { lang = lang === 'ja' ? 'en' : 'ja'; render(); fitFrame(); });
+window.addEventListener('resize', fitFrame);
+render();
+fitFrame();
+</script>
+</body>
+</html>

@@ -1,7 +1,92 @@
 ---
 id: guide.post-processing
-status: stub
+status: draft
+description: How Motion Vectors (objects and camera), the depth-reading Motion Blur (OmniMotionBlur) and SSAO work with logarithmic rendering. What is installed automatically by the switch, what you set by hand, and the range that has not been checked.
+translationOf: c400a695867eae75
 ---
 # Post-processing and motion vectors
 
-<!-- stub: This page is not written yet. To write it, remove this line and set status to draft in the frontmatter (see "Writing a page" in Documentation/README.md). -->
+Post-processing is the effects applied to the drawn screen afterwards. Among them, the effects that read **depth** (the distance to a pixel) and **Motion Vectors** (how far a pixel moved on the screen in one frame) are replaced by Omni under logarithmic rendering (Radial), so that they read the same values as standard URP. This page explains what is installed automatically, what you set yourself, and what has not been checked.
+
+## Purpose
+
+- To make the effects that read depth or Motion Vectors work correctly with logarithmic rendering too.
+- To prevent wrong results that would come from reading the mapped (render-space) depth as it is.
+
+## When to use
+
+- When you use Motion Blur or SSAO (ambient occlusion).
+- When you make your own effect that reads Motion Vectors.
+
+## State by effect
+
+| Effect | How it is handled with logarithmic rendering | State |
+| --- | --- | --- |
+| Motion Vectors (objects) | The MotionVectors Pass of a converted shader builds them from the mapped positions in the current and previous frames. When there is no history of the previous frame, it does not make a false velocity | Confirmed in the implementation. For the combination with Scene BRG objects, read the notes below |
+| Motion Vectors (camera) | Replaces URP's camera Motion Vectors shader with the Omni version. It converts the depth back to a physical relative position with the inverse mapping and then reprojects it to the previous frame. On the first frame or when there is no history, it sets the velocity to 0 and stops (Fail Closed) | Installed automatically by the switch to logarithmic rendering. Confirmed in the implementation |
+| OmniMotionBlur (Motion Blur that looks at depth) | A Renderer Feature reads the Volume settings and draws a Fullscreen Shader Graph in one full-screen pass | Confirmed in the implementation. Read the section below |
+| SSAO (ambient occlusion) | Omni replaces URP's SSAO shader with a version it generated for logarithmic rendering | Installed automatically by the switch to logarithmic rendering. Confirmed in the implementation |
+| Screen Space Shadows (Renderer Feature) | Likewise replaced with the logarithmic version | Installed automatically by the switch |
+| Effects that read only color (Bloom, Tonemapping, Color Adjustments and so on) | They do not read depth, so they are built not to be affected by the mapping | No individual on-screen check was done (unverified) |
+| Other standard effects that read depth (depth of field, screen-space Decals and so on) | No dedicated Omni support can be confirmed | Unverified |
+
+## Steps
+
+### Motion Vectors and SSAO
+
+1. Open the Omni Manager, choose "Logarithmic Rendering" and apply it ([Switching to logarithmic rendering](../01_QuickStart/switch-to-radial.md)).
+2. The Omni versions of the camera Motion Vectors and of SSAO are installed automatically by this switch. They are also put back by the switch when you return.
+3. To check them by hand or install them again, use the "Camera MotionVectors / SSAO" section in the Shaders tab of the Omni Manager. For each of Camera MotionVectors and SSAO there is an operation to install the Omni Shader and an operation to restore the URP Shader. A Shader set by another owner is not overwritten.
+4. If the Omni version of SSAO is not connected in a Renderer that uses SSAO, the Player Build stops. Install it following the guidance in the Console.
+
+### Use OmniMotionBlur (Motion Blur that looks at depth)
+
+URP's standard Motion Blur mixes the near and the far without telling them apart, so a fast-flowing background picks up the color of a nearly still object in front, and haze comes out beyond the edge. OmniMotionBlur is an effect that looks at depth to avoid this.
+
+1. Prepare a Material of a Fullscreen Shader Graph for drawing. The sample is `SolarMotionBlur` of the SolarSystem demo (the demo is distributed separately). The Graph is given the source color (`_BlitTexture`), the motion (`_MotionVectorTexture`), the depth (`_CameraDepthTexture`), and the strength, limit and sample count (`_BlurSettings`).
+2. Add `OmniMotionBlurFeature` to the Renderer asset, and assign the Material you prepared to its Blur Material.
+3. Add **Omni/Motion Blur (Depth Aware)** to a Volume and make Intensity greater than 0.
+4. URP's Motion Blur is not used together with this in the Volume (so that it is not blurred twice).
+5. Switch to Logarithmic Rendering. Omni replaces the Graph of the Material (including the one the Renderer Feature holds) with the version converted for logarithmic rendering.
+
+## Settings
+
+These are the Volume settings of OmniMotionBlur. The meanings are the same as URP's Motion Blur.
+
+| Field | Meaning | Default | Range |
+| --- | --- | --- | --- |
+| Intensity | The blur length (a ratio to the motion between frames; the shutter opening). At 0 it does not work | 0 | 0 to 1 |
+| Clamp | The upper limit of the total blur length (a ratio to the screen) | 0.05 | 0 to 0.2 |
+| Quality | The number of samples (Low 8, Medium 12, High 16) | Low | Low, Medium, High |
+
+## Result of changing the settings
+
+- **Raising Intensity**: the blur gets longer. At 0, nothing is drawn.
+- **Lowering Clamp**: even with fast motion, the blur length is capped at a ratio of the screen.
+- **Raising Quality**: the number of samples increases and the result gets smoother, but the load increases (the numbers have not been measured).
+
+## Relation to other features
+
+- **Depth Fade**: the way a full-screen Graph reads Scene Depth is the same ([Depth Fade](depth-fade.md)).
+- **Scene BRG**: for the Motion Vectors of objects in batched rendering, read the notes below ([Scene BRG](scene-brg.md)).
+- **Fog**: full-screen fog converts Scene Depth back to a physical distance before reading it ([Fog](fog.md)).
+
+## Notes
+
+- **Object Motion Vectors of Scene BRG objects** have been fixed and confirmed with GPU images in standard rendering (RadialCamera disabled), but **are unverified when RadialCamera is enabled**. Check whether the velocity of batched-rendering objects is correct in Motion Blur and similar effects ([Known issues](../Support/KnownIssues/index.md)).
+- **Camera Motion Vectors for XR** are not included in the supported range.
+- **OmniMotionBlur works only on Game cameras**, and only when the camera's post-processing is enabled. When there is no Material, it does nothing.
+- **You prepare the Graph for the OmniMotionBlur Material yourself.** Core contains no Material. The sample demo is distributed separately.
+- **An effect that only shows the raw depth value as a color** looks different under logarithmic rendering (it is treated as out of scope).
+- The load has not been measured. No numeric guidance is given ([Performance](performance.md)).
+
+## Related
+
+- [Depth Fade (effects that read Scene Depth)](depth-fade.md)
+- [Fog](fog.md)
+- [Scene BRG](scene-brg.md)
+- [Performance](performance.md)
+- [OmniMotionBlur](../APIReference/CSharp/Runtime/rendering/omni-motion-blur.md)
+- [OmniMotionBlurFeature](../APIReference/CSharp/Runtime/rendering/omni-motion-blur-feature.md)
+- [Renderer Features (developer guide)](../04_DeveloperGuide/renderer-features.md)
+- [The depth buffer and depth precision](../05_TechnicalReference/depth.md)

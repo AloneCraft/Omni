@@ -1,6 +1,7 @@
 ---
 id: "api.type.Omni.ExternalDrawRequirements"
 generated: true
+description: "Flags that say what an external drawing path needs from Omni's per-camera preparation."
 ---
 # ExternalDrawRequirements
 
@@ -19,13 +20,15 @@ generated: true
 public enum ExternalDrawRequirements : byte
 ```
 
+The value returned by the function you pass to [ExternalDrawPaths.Register](./external-draw-paths.md). It is a `[Flags]` enum, so values can be combined. `SceneViewContent` includes what `CameraPacket` does. For usage, see [Connecting your own GPU drawing](../../../../04_DeveloperGuide/external-draw-paths.md).
+
 ## Values
 
 | Name | Value | Description |
 | --- | --- | --- |
-| `None` | `0` | (No description yet.) |
-| `CameraPacket` | `1 << 0` | (No description yet.) |
-| `SceneViewContent` | `1 << 1` | (No description yet.) |
+| `None` | `0` | Nothing is needed for this camera. Omni does no preparation for the external path. |
+| `CameraPacket` | `1 << 0` | Enables the per-camera values (the shader's `_OmniRadialCamera_*`). Request this so objects on the external path can read the camera values the logarithmic mapping needs. |
+| `SceneViewContent` | `1 << 1` | Declares that you submit real geometry to the Scene View. Drawing from the external path is enabled even in a Scene View that has no Omni Renderer. `CameraPacket` is enabled as well. |
 
 ---
 

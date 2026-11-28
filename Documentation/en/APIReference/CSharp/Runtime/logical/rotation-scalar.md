@@ -131,7 +131,7 @@ Converts to `float`. Digits beyond the significand are rounded with round-half-t
 public bool TryToDouble(out double result)
 ```
 
-(No description yet.)
+Converts to `double`, rounding to nearest even. A rotation component has an absolute value below 2, so this normally always returns `true`.
 
 ### CompareTo
 

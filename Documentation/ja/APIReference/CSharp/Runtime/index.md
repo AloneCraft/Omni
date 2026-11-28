@@ -17,16 +17,16 @@ description: "実行時(Runtime)の公開の型の一覧。"
 | [RadialCamera](./components/radial-camera.md) | クラス | Camera に付けて、Radial（対数）描画の論理 Near と論理 Far を持つ Component です。 |
 | [RadialSettings](./components/radial-settings.md) | 構造体 | Radial（対数）の写像の設定と、GPU と同じ写像を CPU で計算するメソッドを持つ構造体です。 |
 | [RadialCameraToggle](./components/radial-camera-toggle.md) | クラス | Play 中や Player で RadialCamera の有効と無効を切り替え、同じ視点で標準描画と対数描画を見比べる Component です。 |
-| [RadialSwitchExcludedCamera](./components/radial-switch-excluded-camera.md) | クラス |  |
+| [RadialSwitchExcludedCamera](./components/radial-switch-excluded-camera.md) | クラス | 対数への切り替えの対象から、Camera を外す目印の Component です。 |
 | [Logical Transform](./components/logical-transform.md) | クラス | Logical の位置・回転・符号付きの XYZ Scale を固定小数点で持つ、姿勢の正本の Component です。 |
 | [TransformHierarchy](./components/transform-hierarchy.md) | クラス | Logical Transform の階層の規則を判定する静的クラスです。 |
 | [DetachResult](./components/detach-result.md) | 構造体 | Logical Transform の Detach と Bake の結果を返す、変更できない値です。 |
 | [DetachStatus](./components/detach-status.md) | 列挙型 | Logical Transform の Detach と Bake の結果の分類です。 |
-| [NavigationBounds](./components/navigation-bounds.md) | クラス |  |
+| [NavigationBounds](./components/navigation-bounds.md) | クラス | Renderer を持たない対象に、Scene View の接近・飛行の基準になる大きさを宣言する Component です。 |
 | [RadialIdentityWarp](./components/radial-identity-warp.md) | クラス | 同じ GameObject の Renderer または Terrain を、Radial の Shader のまま恒等の写像で描く Component です。 |
 | [RadialRigidAnchor](./components/radial-rigid-anchor.md) | クラス | 同じ GameObject の Renderer を、中心の 1 点だけ写像し、形を保ったまま描く Component です。 |
 | [RadialSceneBatchRendererExclusion](./components/radial-scene-batch-renderer-exclusion.md) | クラス | 付けた MeshRenderer を Scene BRG の自動の収集から外し、通常の Radial の MeshRenderer の経路で描く印の Component です。 |
-| [OmniNearPatch](./components/omni-near-patch.md) | クラス |  |
+| [OmniNearPatch](./components/omni-near-patch.md) | クラス | 長い三角形の、カメラに近い部分を切り出して細かく描く、近傍切り出しの Component です。 |
 
 ### 照明
 
@@ -37,8 +37,8 @@ description: "実行時(Runtime)の公開の型の一覧。"
 | [OmniAdaptiveProbeVolumeSpace](./lighting/omni-adaptive-probe-volume-space.md) | クラス | 表示 Root の平行移動を、URP の APV の worldOffset に反映する Component です。 |
 | [OmniAdaptiveProbeVolumeSpaceRequirement](./lighting/omni-adaptive-probe-volume-space-requirement.md) | クラス | 表示 Root に APV の焼いた空間との明示的な対応が必要なことを、Scene に保存する印の Component です。 |
 | [OmniLightingSpace](./lighting/omni-lighting-space.md) | クラス | 巨大な Logical の位置と、焼いた照明のデータが使う有限な空間の位置を、スクリプトから変換する Component です。 |
-| [OmniVirtualShadowDynamicCaster](./lighting/omni-virtual-shadow-dynamic-caster.md) | クラス |  |
-| [OmniVirtualShadowsSceneSwitch](./lighting/omni-virtual-shadows-scene-switch.md) | クラス |  |
+| [OmniVirtualShadowDynamicCaster](./lighting/omni-virtual-shadow-dynamic-caster.md) | クラス | 動く物・形が変わる物の影を、Virtual Shadows がすぐ描き直すための目印の Component です。 |
+| [OmniVirtualShadowsSceneSwitch](./lighting/omni-virtual-shadows-scene-switch.md) | クラス | この Scene では、既定が無効でも Virtual Shadows を使う、という目印の Component です。 |
 
 ### 観察カメラ
 
@@ -83,16 +83,16 @@ description: "実行時(Runtime)の公開の型の一覧。"
 
 | 型 | 種類 | 説明 |
 | --- | --- | --- |
-| [ExternalDrawPaths](./rendering/external-draw-paths.md) | クラス |  |
-| [ExternalDrawRequirements](./rendering/external-draw-requirements.md) | 列挙型 |  |
-| [RadialViewRegistry](./rendering/radial-view-registry.md) | クラス |  |
-| [ViewSnapshot](./rendering/view-snapshot.md) | 構造体 |  |
-| [GpuFrame](./rendering/gpu-frame.md) | 構造体 |  |
-| [DrawTransform](./rendering/draw-transform.md) | 構造体 |  |
-| [RenderPose](./rendering/render-pose.md) | 構造体 |  |
-| [RadialGlobalRenderSystem](./rendering/radial-global-render-system.md) | クラス |  |
-| [OmniMotionBlur](./rendering/omni-motion-blur.md) | クラス |  |
-| [OmniMotionBlurFeature](./rendering/omni-motion-blur-feature.md) | クラス |  |
+| [ExternalDrawPaths](./rendering/external-draw-paths.md) | クラス | Omni が集める Renderer・Terrain・BRG の外で描く経路(GPU 駆動の独自の描画など)を、Omni のカメラの準備へつなぐ公開の入口です。 |
+| [ExternalDrawRequirements](./rendering/external-draw-requirements.md) | 列挙型 | 外部の描画経路が、Omni のカメラの準備に求めることを表すフラグです。 |
+| [RadialViewRegistry](./rendering/radial-view-registry.md) | クラス | カメラの描画ごとに作られる Radial のビューの状態(ViewSnapshot)を公開する入口です。 |
+| [ViewSnapshot](./rendering/view-snapshot.md) | 構造体 | 1 回のカメラ描画に対応する、Radial のビューの状態(写像の中心、目の位置、錐台、Near・Far、GPU 用の値)を持つ読み取り専用の値です。 |
+| [GpuFrame](./rendering/gpu-frame.md) | 構造体 | シェーダーが写像と目の位置を解くための、カメラ相対の GPU 用の値です。 |
+| [DrawTransform](./rendering/draw-transform.md) | 構造体 | 1 台の Radial カメラから見た、1 つの物体の一時的な表示の変換です。 |
+| [RenderPose](./rendering/render-pose.md) | 構造体 | Logical 座標で持つ、物体の描画用のワールド姿勢(位置と基底)です。 |
+| [RadialGlobalRenderSystem](./rendering/radial-global-render-system.md) | クラス | Radial の描画に必要な値を、物体ごとの MaterialPropertyBlock へ書く公開の入口です。 |
+| [OmniMotionBlur](./rendering/omni-motion-blur.md) | クラス | 手前と奥を区別して動きのぼかしをかける、Volume の設定です。 |
+| [OmniMotionBlurFeature](./rendering/omni-motion-blur-feature.md) | クラス | 奥行きを見る動きのぼかし(OmniMotionBlur)を、ポストエフェクトの前に 1 回の全画面処理で描く Renderer Feature です。 |
 
 ### Sequencer
 

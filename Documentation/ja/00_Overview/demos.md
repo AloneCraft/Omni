@@ -1,7 +1,91 @@
 ---
 id: overview.demos
-status: stub
+status: draft
+description: "Omni に同梱するデモ(EarthToMoon、SolarSystem、CosmicScale、CosmicHierarchy、CosmicEvents)と、実験的なデモを紹介します。何が見られるか、どの配布物に入っているか、動かす入口を説明します。"
 ---
 # デモの紹介
 
-<!-- stub: このページは準備中です。書くときはこの行を消し、frontmatter の status を draft にします(Documentation/README.md の「ページを書く」)。 -->
+Omni には、購入の前に試せる**デモ**が付いています。公開しているデモの Scene は 5 つです。陽子から宇宙まで、太陽系、地球から月へ、を自分の目で確かめられます。
+
+## 入れ方と、最初にすること
+
+デモは、容量が大きいので、Omni 本体とは別の Unity プロジェクト `Omni.Demo-<version>.zip` で配ります。
+
+1. zip を展開し、Unity Hub でプロジェクトとして開きます。Unity の版は、[対応環境](requirements.md) の開発と検証の版です。
+2. Omni 本体は、プロジェクトに同梱されています。Package Manager で入れる必要はありません。
+3. デモの Scene は `Assets/Samples/Omni/<version>/Demos` にあります。
+
+デモは、**標準レンダリングの状態**で配ります。標準から対数へ切り替える手順を、デモで試せるようにするためです。Scene を開くと、Scene View に案内が出ます。
+
+1. Scene View の Omni の Overlay から、Omni Manager を開きます。
+2. 上部の「使いたい描画方式」で「対数レンダリング」を選び、「変更内容を確認」を押します。
+3. 対象を確かめて「対数レンダリングを適用」を押します。
+4. 元に戻すときは「標準レンダリング」を選び、同じ手順で適用します。
+
+切り替える前に Scene を開くと、何も映らないことがあります。不具合ではありません。標準の Material のままだと、Omni は物体を隠すためです([よくある症状](../Support/Troubleshooting/not-visible.md))。
+
+Play してから操作してください。Play しないと、キー入力がデモに届きません。
+
+## 公開しているデモ
+
+### EarthToMoon
+
+巨大な座標、天体の間の移動、月面の細部を、まとめて確かめられるデモです。
+
+- 場所: `Assets/Omni/Demos/EarthToMoon/EarthToMoon.unity`(デモのプロジェクトでは、取り込み先の `Demos` の下)。
+
+### SolarSystem
+
+太陽、8 つの惑星、月と 19 の衛星、ケレス、冥王星、カロンの、計 32 の天体を、実際の大きさ、距離、時刻(1900〜2050 年)で見て回れます。
+
+- クリックで天体を選び、ドラッグで周回し、ホイールで拡大します。
+- 日食、月食、土星の環の影を含む照明があります。情報パネルがあり、日本語と英語で表示できます。
+- Scene View の案内から「天体カタログを開く」を押すと、土星などを検索して移動できます。
+- 地球などの画像は、デモ共通の `Demos/Shared` から読みます。別のプロジェクトへ写すときは、`Shared` も一緒に写してください。
+
+### CosmicScale
+
+陽子から観測できる宇宙まで、カメラがほぼ真後ろへ下がり続けて、天体の大きさの違いを見せるデモです。Omni が何を可能にするかを、一目で示します。
+
+- 陽子、原子、細胞、身近な球、中性子星、月、地球、太陽、巨星、ブラックホール、銀河、観測可能な宇宙まで、実際の大きさで並べています。
+- 自動で再生され、最後まで行くと最初に戻ります。Space で一時停止、←→で前後の天体へ、Home で最初から。
+- 木星から先の天体は、画像を使わず、シェーダーで描いています。
+
+### CosmicHierarchy
+
+CosmicScale の 2 つ目の Scene です。月は地球を、地球は太陽を、太陽は銀河の中心を回り、銀河は銀河群に、銀河群は超銀河団に、というように、入れ子になった宇宙の階層を、実際の配置の 3D 空間で見せます。位置と座標系は、公表された値を使い、分からない部分は推定で補って画面に示します。
+
+### CosmicEvents
+
+CosmicScale の 3 つ目の Scene です。宇宙で起きる突発的な現象を、時間の短いもの(ミリ秒のパルサー)から長いもの(億年の銀河衝突)へ、続けて再生します。画面下のシークバーで、好きな場面へ移れます。
+
+## 実験的なデモ
+
+実験的なデモは、対数レンダリングを効果的に見せる仕組みの例です。**正式にはサポートしません。** 挙動や仕組みは、予告なく変わることがあります。
+
+| デモ | 見られるもの | 入っている配布物 |
+| --- | --- | --- |
+| VoidMegastructure | 10 km の遠景から 0.5 m の欠けまでつながる、虚空の巨大構造物 | Omni Experimental |
+| VoidDebris | 巨大構造物の一部を切り出し、数万個のブロックを目の前で飛ばす | Omni Experimental |
+| DOTS Radial(研究用) | DOTS で描いた物体を対数レンダリングで描く道筋を試す | Omni Experimental |
+
+VoidDebris と DOTS のデモは、Entities などの Unity パッケージが要ります。入っていない場合は、この部分はコンパイルされず、動かないだけです。入れ方は [実験的機能](../02_UserGuide/experimental-features.md) にあります。
+
+## どの配布物に入っているか
+
+| デモ | 配布物 |
+| --- | --- |
+| EarthToMoon、SolarSystem、CosmicScale、CosmicHierarchy、CosmicEvents | Omni Demo(zip) |
+| VoidMegastructure、VoidDebris、DOTS Radial | Omni Experimental(Package Manager の Samples タブ) |
+| Quick Start(小さな見本) | Omni Samples |
+
+デモのプロジェクトには、Moon の Scene も入っています。公開しているデモには数えていません。
+
+配布物の詳しい構成は [配布物の構成](packages.md) にあります。デモは、非商用のライセンスで配ります。ライセンスの全文は、デモに同梱の文書を読んでください。
+
+## 関連
+
+- [配布物の構成](packages.md)
+- [対応環境](requirements.md)
+- [使いみち](use-cases.md)
+- [クイックスタート](../01_QuickStart/index.md)

@@ -124,7 +124,7 @@ public bool IsUnityTransformPlaceholder { get; }
 public static Omni.Logical.Transform AddTo(global::UnityEngine.GameObject target)
 ```
 
-(No description yet.)
+The entry point for adding `Omni.Logical.Transform` from code. Use it instead of calling `AddComponent` directly. If a parent has no Logical Transform, it adds them from the root down without showing a confirmation dialog, and then adds one to `target`. If one is already attached, it returns that. It throws `ArgumentNullException` if `target` is `null`.
 
 ## Methods
 

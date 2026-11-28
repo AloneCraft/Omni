@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600" font-family="system-ui, 'Segoe UI', sans-serif" font-size="13">
+<rect width="960" height="600" fill="#ffffff"/>
+<defs>
+<marker id="a-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#10151b"/></marker>
+<marker id="a-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#55606d"/></marker>
+<marker id="a-line" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d5dbe3"/></marker>
+<marker id="a-faint" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#eef1f5"/></marker>
+<marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1b6c99"/></marker>
+<marker id="a-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c2410c"/></marker>
+<marker id="a-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2f7d32"/></marker>
+<marker id="a-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b91c1c"/></marker>
+<marker id="a-panel" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f4f6f9"/></marker>
+<marker id="a-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6d28d9"/></marker>
+</defs>
+<rect x="20.0" y="20.0" width="450.0" height="250.0" rx="6" fill="#fbfcfd" stroke="#10151b" stroke-width="1.2" />
+<rect x="490.0" y="20.0" width="450.0" height="250.0" rx="6" fill="#fbfcfd" stroke="#1b6c99" stroke-width="1.2" />
+<line x1="540.0" y1="220.0" x2="892.8" y2="78.9" stroke="#d5dbe3" stroke-width="1.2" stroke-dasharray="4 4"/>
+<line x1="70.0" y1="220.0" x2="409.0" y2="85.0" stroke="#10151b" stroke-width="2" marker-end="url(#a-ink)" />
+<line x1="540.0" y1="220.0" x2="693.7" y2="159.1" stroke="#1b6c99" stroke-width="2" marker-end="url(#a-blue)" />
+<circle cx="415.0" cy="82.0" r="7" fill="#10151b" />
+<circle cx="699.7" cy="156.1" r="7" fill="#1b6c99" />
+<circle cx="70.0" cy="220.0" r="6" fill="#b91c1c" />
+<circle cx="540.0" cy="220.0" r="6" fill="#b91c1c" />
+<text x="46.0" y="216.0" fill="#b91c1c" font-style="italic" font-size="16">E</text>
+<text x="516.0" y="216.0" fill="#b91c1c" font-style="italic" font-size="16">E</text>
+<text x="425.0" y="74.0" fill="#10151b" font-style="italic" font-size="16">P</text>
+<text x="236.5" y="125.0" fill="#10151b" >p = P − E</text>
+<text x="709.7" y="148.1" fill="#1b6c99" font-size="14">p′ = û F(d)</text>
+<text x="40.0" y="48.0" fill="#10151b" font-size="13">d = ‖p‖ [m]</text>
+<text x="40.0" y="254.0" fill="#55606d" >Q95.96 × 3</text>
+<text x="510.0" y="48.0" fill="#1b6c99" font-size="13">F(d) = log₂(1 + d M)</text>
+<text x="510.0" y="254.0" fill="#55606d" >float × 3</text>
+<text x="920.0" y="254.0" fill="#55606d" text-anchor="end">û = p / d</text>
+<line x1="472.0" y1="140.0" x2="488.0" y2="140.0" stroke="#55606d" stroke-width="1.5" marker-end="url(#a-muted)" />
+<rect x="20.0" y="360.0" width="112.0" height="64.0" rx="6" fill="#ffffff" stroke="#55606d" stroke-width="1.2" />
+<text x="76.0" y="387.0" fill="#10151b" text-anchor="middle" font-size="15">P</text>
+<text x="76.0" y="408.0" fill="#55606d" text-anchor="middle" font-size="12">Q95.96 × 3</text>
+<rect x="152.0" y="360.0" width="112.0" height="64.0" rx="6" fill="#ffffff" stroke="#55606d" stroke-width="1.2" />
+<text x="208.0" y="387.0" fill="#10151b" text-anchor="middle" font-size="15">E</text>
+<text x="208.0" y="408.0" fill="#55606d" text-anchor="middle" font-size="12">Q95.96 × 3</text>
+<rect x="300.0" y="360.0" width="128.0" height="64.0" rx="6" fill="#ffffff" stroke="#55606d" stroke-width="1.2" />
+<text x="364.0" y="387.0" fill="#10151b" text-anchor="middle" font-size="15">p = P − E</text>
+<text x="364.0" y="408.0" fill="#55606d" text-anchor="middle" font-size="12">Q95.96 × 3</text>
+<rect x="464.0" y="360.0" width="128.0" height="64.0" rx="6" fill="#ffffff" stroke="#1b6c99" stroke-width="1.2" />
+<text x="528.0" y="387.0" fill="#1b6c99" text-anchor="middle" font-size="15">m · 2<tspan baseline-shift="super" font-size="9">e</tspan></text>
+<text x="528.0" y="408.0" fill="#55606d" text-anchor="middle" font-size="12">float × 3, e</text>
+<rect x="628.0" y="360.0" width="128.0" height="64.0" rx="6" fill="#ffffff" stroke="#1b6c99" stroke-width="1.2" />
+<text x="692.0" y="387.0" fill="#1b6c99" text-anchor="middle" font-size="15">p′ = û F(d)</text>
+<text x="692.0" y="408.0" fill="#55606d" text-anchor="middle" font-size="12">d = ‖m‖ 2<tspan baseline-shift="super" font-size="9">e</tspan></text>
+<rect x="792.0" y="360.0" width="148.0" height="64.0" rx="6" fill="#ffffff" stroke="#1b6c99" stroke-width="1.2" />
+<text x="866.0" y="387.0" fill="#1b6c99" text-anchor="middle" font-size="15">R p′ → P<tspan baseline-shift="sub" font-size="9">proj</tspan></text>
+<text x="866.0" y="408.0" fill="#55606d" text-anchor="middle" font-size="12">SV_Position</text>
+<text x="142.0" y="398.0" fill="#10151b" text-anchor="middle" font-size="20">−</text>
+<line x1="266.0" y1="392.0" x2="298.0" y2="392.0" stroke="#10151b" stroke-width="1.5" marker-end="url(#a-ink)" />
+<line x1="430.0" y1="392.0" x2="462.0" y2="392.0" stroke="#1b6c99" stroke-width="1.5" marker-end="url(#a-blue)" />
+<line x1="594.0" y1="392.0" x2="626.0" y2="392.0" stroke="#1b6c99" stroke-width="1.5" marker-end="url(#a-blue)" />
+<line x1="758.0" y1="392.0" x2="790.0" y2="392.0" stroke="#1b6c99" stroke-width="1.5" marker-end="url(#a-blue)" />
+<line x1="446.0" y1="290.0" x2="446.0" y2="590.0" stroke="#55606d" stroke-width="1.2" stroke-dasharray="6 5"/>
+<text x="230.0" y="316.0" fill="#55606d" text-anchor="middle" font-size="14" font-weight="600">CPU · 192 bit</text>
+<text x="700.0" y="316.0" fill="#55606d" text-anchor="middle" font-size="14" font-weight="600">GPU · 32 bit</text>
+<line x1="528.0" y1="426.0" x2="528.0" y2="500.0" stroke="#c2410c" stroke-width="1.5" marker-end="url(#a-orange)" />
+<rect x="380.0" y="502.0" width="340.0" height="64.0" rx="6" fill="#ffffff" stroke="#c2410c" stroke-width="1.2" />
+<text x="550.0" y="528.0" fill="#c2410c" text-anchor="middle" font-size="14">p<tspan baseline-shift="sub" font-size="9">phys</tspan> = (P − E) + _WorldSpaceCameraPos</text>
+<text x="550.0" y="550.0" fill="#55606d" text-anchor="middle" font-size="12">PBR · SH · Probe · Shadow</text>
+</svg>

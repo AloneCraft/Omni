@@ -136,3 +136,7 @@ Called by Unity's serialization. Does nothing. You do not need to call it.
 ### OnAfterDeserialize
 
 Called by Unity's deserialization. Records that the instance was loaded. You do not need to call it. Only an instance newly created with Add Component captures the Unity Transform values when it is enabled.
+
+### AddTo
+
+The entry point for adding `Omni.Logical.Transform` from code. Use it instead of calling `AddComponent` directly. If a parent has no Logical Transform, it adds them from the root down without showing a confirmation dialog, and then adds one to `target`. If one is already attached, it returns that. It throws `ArgumentNullException` if `target` is `null`.

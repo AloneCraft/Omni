@@ -124,7 +124,7 @@ public bool IsUnityTransformPlaceholder { get; }
 public static Omni.Logical.Transform AddTo(global::UnityEngine.GameObject target)
 ```
 
-(説明はまだありません)
+コードから `Omni.Logical.Transform` を足すための入口です。`AddComponent` を直接呼ばず、こちらを使ってください。親に Logical Transform が無ければ、根から順に確認の画面を出さずに付けてから、`target` に付けます。すでに付いていれば、それを返します。`target` が `null` のときは `ArgumentNullException` を投げます。
 
 ## メソッド
 
