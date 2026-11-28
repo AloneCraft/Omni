@@ -1,0 +1,21 @@
+{
+  "checkedOn": "2026-11-27",
+  "unitySources": {
+    "compatibilityPolicy": "https://docs.unity.com/en-us/engine/6000.6/manual/render-pipelines/universal-render-pipeline/requirements",
+    "releaseTags": "https://github.com/Unity-Technologies/Graphics#branches-and-package-releases"
+  },
+  "unityUrpSeries": [
+    { "unity": "6000.0", "urp": "17.0", "source": "https://docs.unity3d.com/Packages/com.unity.render-pipelines.universal@17.0/manual/index.html" },
+    { "unity": "6000.1", "urp": "17.1", "source": "https://docs.unity3d.com/Packages/com.unity.render-pipelines.universal@17.1/manual/index.html" },
+    { "unity": "6000.2", "urp": "17.2", "source": "https://docs.unity3d.com/Packages/com.unity.render-pipelines.universal@17.2/manual/index.html" },
+    { "unity": "6000.3", "urp": "17.3", "source": "https://docs.unity3d.com/Packages/com.unity.render-pipelines.universal@17.3/manual/index.html" },
+    { "unity": "6000.4", "urp": "17.4", "source": "https://docs.unity3d.com/Packages/com.unity.render-pipelines.universal@17.4/manual/index.html" },
+    { "unity": "6000.5", "urp": "17.5", "source": "https://docs.unity3d.com/Packages/com.unity.render-pipelines.universal@17.5/manual/index.html" },
+    { "unity": "6000.6", "urp": "17.6", "source": "https://docs.unity3d.com/Packages/com.unity.render-pipelines.universal@17.6/manual/index.html" },
+    { "unity": "6000.7", "urp": "17.7", "source": "https://docs.unity3d.com/Packages/com.unity.render-pipelines.universal@17.7/manual/index.html" }
+  ],
+  "localObservations": [
+    { "unity": "7000.0.0a8", "urp": "17.7.0", "source": "projectLockFile" },
+    { "unity": "7000.0.0a16", "urp": "17.7.0", "source": "editorBundledPackage" }
+  ]
+}

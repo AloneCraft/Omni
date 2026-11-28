@@ -40,6 +40,8 @@ Omni のチェックアウトを Unity で開かず、同梱の `Tools/Invoke-Om
 
 ### 未検証の Unity／URP の受入と対応表
 
+Core の [Unity 公式の対応系列](../Assets/Omni/Core/Documentation/UrpCompatibility.json)を対象環境の選定に使う。Omni が同梱する対数シェーダーと変換器は `VersionedUrp~/Compatibility` の JSON で確認する。認定状況の根拠は対象の配布候補を使った Run の `report.json` と環境工程の証跡とし、公開時にリリースノートへ反映する。
+
 検証する順番は任意とし、既に対応している Unity より古い版も後から追加できる。追加対象の Editor で専用の検証プロジェクトを用意し、その組の変換器と変換済み URP シェーダーを同梱した配布候補で正式受入を行う。合格した組は、受入に使った配布候補を公開する際に保証表へ追加する。
 
 1. 対応を表明する Unity Editor の完全版と revision、解決済み URP の版と内容 fingerprint、変換器 ID、受入対象の Player を決める。パッチ更新も対象に含める。複数のパッチで同じ変換器を使う場合も、Editor と URP の組み合わせごとに受入対象を記録する。

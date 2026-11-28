@@ -39,7 +39,7 @@ def main(argv=None):
         minimum_unity = op.minimum_unity_version(config)[0]
         with open(os.path.join(args.dist, 'release-manifest.json'), encoding='utf-8') as handle:
             manifest = json.load(handle)
-        core, samples = config['core'], config['samples']
+        core, samples, experimental = config['core'], config['samples'], config['experimental']
         changelog = os.path.join(root, 'CHANGELOG.md')
         section = None
         if os.path.isfile(changelog):
@@ -50,6 +50,8 @@ def main(argv=None):
         lines += ['## Packages', '',
                   '| File | What it is |', '| --- | --- |',
                   '| `Omni-%s.tgz` | **Omni Core** (`%s`). Install this with the Unity Package Manager. |' % (version, core['name']),
+                  '| `Omni.Experimental-%s.tgz` | **Omni Experimental** (`%s`). **Not formally supported.** Experimental building blocks and demos that show the logarithmic rendering; APIs may change. Requires Omni Core %s. |'
+                  % (version, experimental['name'], version),
                   '| `Omni.Samples-%s.tgz` | **Omni Samples** (`%s`). Requires Omni Core %s. Import the samples from the Samples tab. |'
                   % (version, samples['name'], version),
                   '| `Omni.Demo-%s.zip` | **Demo project**: a Unity %s project with the EarthToMoon, SolarSystem and CosmicScale demos. |'
@@ -59,7 +61,8 @@ def main(argv=None):
                   '2. In Unity %s or later, open `Window > Package Management > Package Manager`.' % minimum_unity,
                   '3. Click `+` > `Add package from tarball...` and select `Omni-%s.tgz`.' % version,
                   '4. (Optional) Do the same with `Omni.Samples-%s.tgz`, select the Omni Samples package and import `Quick Start`.' % version,
-                  '5. (Optional) Unzip `Omni.Demo-%s.zip` and open the folder with Unity %s.' % (version, full_unity), '',
+                  '5. (Optional, unsupported) Install `Omni.Experimental-%s.tgz` after Omni Core, then import its demos from the Samples tab.' % version,
+                  '6. (Optional) Unzip `Omni.Demo-%s.zip` and open the folder with Unity %s.' % (version, full_unity), '',
                   'Unity Package Manager cannot install a tarball from an `https` URL, so download the file first.', '']
         if args.unity_validation == 'skipped':
             lines += ['## Validation', '',

@@ -22,7 +22,21 @@
     "overrideReferences": false,
     "precompiledReferences": [],
     "autoReferenced": false,
-    "defineConstraints": [],
-    "versionDefines": [],
+    "defineConstraints": [
+        "OMNI_EXP_ENTITIES",
+        "OMNI_EXP_PHYSICS"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.entities",
+            "expression": "",
+            "define": "OMNI_EXP_ENTITIES"
+        },
+        {
+            "name": "com.unity.physics",
+            "expression": "",
+            "define": "OMNI_EXP_PHYSICS"
+        }
+    ],
     "noEngineReferences": false
 }

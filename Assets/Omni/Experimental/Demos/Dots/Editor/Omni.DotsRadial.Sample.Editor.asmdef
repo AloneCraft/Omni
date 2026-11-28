@@ -26,7 +26,21 @@
   "overrideReferences": false,
   "precompiledReferences": [],
   "autoReferenced": true,
-  "defineConstraints": [],
-  "versionDefines": [],
+  "defineConstraints": [
+      "OMNI_EXP_ENTITIES",
+      "OMNI_EXP_ENTITIES_GRAPHICS"
+  ],
+  "versionDefines": [
+      {
+          "name": "com.unity.entities",
+          "expression": "",
+          "define": "OMNI_EXP_ENTITIES"
+      },
+      {
+          "name": "com.unity.entities.graphics",
+          "expression": "",
+          "define": "OMNI_EXP_ENTITIES_GRAPHICS"
+      }
+  ],
   "noEngineReferences": false
 }

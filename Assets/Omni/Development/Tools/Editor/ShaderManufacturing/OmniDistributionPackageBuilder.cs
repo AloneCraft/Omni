@@ -27,6 +27,8 @@ namespace Omni.Editor.Manager
     {
         internal const string ProductVersion = "0.1.0";
         internal const string DemoSourceRoot = "Assets/Omni/Demos";
+        private const string ExperimentalSourceRoot = "Assets/Omni/Experimental/Core";
+        private const string DemoDevelopmentRoot = DemoSourceRoot + "/SolarSystem/Editor/Development";
         internal const string DevelopmentSourceRoot = "Assets/Omni/Core";
         private const string VersionedUrpFolder = "VersionedUrp~";
         private const string NearestVertexShaderPath = "Verification/Shaders/FacePlaneNearestVertex/Lit.shader";
@@ -36,6 +38,7 @@ namespace Omni.Editor.Manager
             RegexOptions.Multiline | RegexOptions.CultureInvariant);
         internal const string PackageAssetRoot = "Packages/" + OmniProductPaths.PackageName;
         internal static readonly string DemoSampleRoot = "Assets/Samples/Omni/" + ProductVersion + "/Demos";
+        private static readonly string ExperimentalSampleRoot = "Assets/Samples/Omni/" + ProductVersion + "/Experimental/Core";
 
         /// <summary>UPM のパッケージ（.tgz）の大きさの上限です。</summary>
         internal const long PackageSizeLimitBytes = 550L * 1024 * 1024;
@@ -198,7 +201,7 @@ namespace Omni.Editor.Manager
             BeginSigning(organizationId,includeDemos);
         }
 
-        internal static void ExportSignedCoreForAutomation(Guid requestId,Action<bool,string> complete)
+        internal static void ExportSignedForAutomation(Guid requestId,bool includeDemos,Action<bool,string> complete)
         {
             if(s_SigningJob!=null)
             {
@@ -216,7 +219,7 @@ namespace Omni.Editor.Manager
             {
                 throw new InvalidOperationException("この署名要求の出力先は既に存在します: "+outputDirectory);
             }
-            BeginSigning(organizationId,includeDemos:false,outputDirectory:outputDirectory,
+            BeginSigning(organizationId,includeDemos,outputDirectory:outputDirectory,
                 complete:complete,exportBeforeSigning:true);
         }
 
@@ -481,8 +484,11 @@ namespace Omni.Editor.Manager
             {
                 message+="\n\n"+(job.PackageJsonNote.Length>300?job.PackageJsonNote.Substring(0,300)+"…":job.PackageJsonNote);
             }
-            EditorUtility.RevealInFinder(job.PackagePath);
-            EditorUtility.DisplayDialog("Omni: パッケージを署名つきで書き出しました",message,"閉じる");
+            if(EditorUtility.DisplayDialog("Omni: パッケージを署名つきで書き出しました",
+                message,"出力先を開く","閉じる"))
+            {
+                EditorUtility.RevealInFinder(job.PackagePath);
+            }
         }
 
         /// <summary>署名した tgz を検証し、配布する tgz として置きます。成功なら null、失敗なら理由を返します。</summary>
@@ -1129,7 +1135,10 @@ namespace Omni.Editor.Manager
             {
                 throw new DirectoryNotFoundException("Required demo root is missing: "+DemoSourceRoot);
             }
-            CollectTree(projectRoot,DemoSourceRoot,entries,seen,DemoPathOf);
+            CollectTree(projectRoot,DemoSourceRoot,entries,seen,DemoPathOf,
+                path=>path!=DemoDevelopmentRoot&&!path.StartsWith(DemoDevelopmentRoot+"/",StringComparison.Ordinal));
+            CollectTree(projectRoot,ExperimentalSourceRoot,entries,seen,
+                path=>ExperimentalSampleRoot+path.Substring(ExperimentalSourceRoot.Length));
             return entries;
         }
 
@@ -1160,13 +1169,18 @@ namespace Omni.Editor.Manager
         }
 
         private static void CollectTree(
-            string projectRoot,string root,List<Entry> entries,HashSet<string> seen,Func<string,string> map)
+            string projectRoot,string root,List<Entry> entries,HashSet<string> seen,Func<string,string> map,
+            Func<string,bool> include=null)
         {
             AddFolder(projectRoot,root,entries,seen,map);
             string fullRoot=Path.Combine(projectRoot,root);
             foreach(string directory in Directory.GetDirectories(fullRoot,"*",SearchOption.AllDirectories))
             {
-                AddFolder(projectRoot,ToAssetPath(projectRoot,directory),entries,seen,map);
+                string path=ToAssetPath(projectRoot,directory);
+                if(include==null||include(path))
+                {
+                    AddFolder(projectRoot,path,entries,seen,map);
+                }
             }
             foreach(string file in Directory.GetFiles(fullRoot,"*",SearchOption.AllDirectories))
             {
@@ -1177,7 +1191,11 @@ namespace Omni.Editor.Manager
                 {
                     continue;
                 }
-                AddFile(projectRoot,ToAssetPath(projectRoot,file),entries,seen,map);
+                string path=ToAssetPath(projectRoot,file);
+                if(include==null||include(path))
+                {
+                    AddFile(projectRoot,path,entries,seen,map);
+                }
             }
         }
 
@@ -1372,6 +1390,7 @@ namespace Omni.Editor.Manager
         {
             return text
                 .Replace(DemoSourceRoot,DemoSampleRoot)
+                .Replace(ExperimentalSourceRoot,ExperimentalSampleRoot)
                 .Replace(DevelopmentSourceRoot,PackageAssetRoot);
         }
 

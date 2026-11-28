@@ -70,18 +70,21 @@ def main(argv=None):
         if args.kind == 'packages':
             core = os.path.join(dist, 'Omni-%s.tgz' % version)
             samples = os.path.join(dist, 'Omni.Samples-%s.tgz' % version)
-            for path in (core, samples):
+            experimental = os.path.join(dist, 'Omni.Experimental-%s.tgz' % version)
+            for path in (core, samples, experimental):
                 if not os.path.isfile(path):
                     raise op.PackagingError('Missing: %s' % path)
             os.makedirs(os.path.join(out, 'Packages'))
             shutil.copy(core, os.path.join(out, 'Packages'))
             shutil.copy(samples, os.path.join(out, 'Packages'))
+            shutil.copy(experimental, os.path.join(out, 'Packages'))
             os.makedirs(os.path.join(out, 'ProjectSettings'))
             with open(os.path.join(out, 'ProjectSettings', 'ProjectVersion.txt'), 'w', encoding='ascii') as handle:
                 handle.write('m_EditorVersion: %s\n' % full_unity)
             set_manifest(out, {
                 config['core']['name']: 'file:Omni-%s.tgz' % version,
                 config['samples']['name']: 'file:Omni.Samples-%s.tgz' % version,
+                config['experimental']['name']: 'file:Omni.Experimental-%s.tgz' % version,
                 TEST_FRAMEWORK: versions.get(TEST_FRAMEWORK, '1.5.1'),
             })
             add_tests(out, {'version': version, 'core': True, 'samples': True, 'demo': False})

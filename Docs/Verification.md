@@ -332,8 +332,10 @@ GitHub Releases への配布は、`Packaging/`（Python のスクリプト。`Pa
 
 配布物は2つで、メニュー `Window/Omni Development/Export Omni Package (UPM + Demos)`（自動化コマンド `export-omni-package` は同じ書き出しを**署名なし**で行う）が `TestResults/Distribution/` に書く（2026-10-08 ユーザー判断で、1つの `.unitypackage` から分けた）。
 
+メニューからの署名が完了したら、完了ダイアログの「出力先を開く」でエクスプローラーを開き、Core の `.tgz` を選択できる。
+
 - `com.omni.rendering-0.1.0.tgz`: UPM のパッケージ（表示名 Omni、パッケージ名 `com.omni.rendering`、個人名は入れない）。`Assets/Omni/Core` の `Converter`・`Documentation`・`Editor`・`RadialDiagnostics`・`Localization`・`Runtime`・`Verification` と、`Samples~/QuickStart`（Samples タブの使い方の例）を含む。依存は `package.json` に書く（URP、Input System、Timeline、VFX Graph、Cinemachine、uGUI。Entities／Entities Graphics は任意）。
-- `Omni-Demos-0.1.0.unitypackage`: デモ（`Assets/Omni/Demos` 全体: EarthToMoon、SolarSystem、CosmicScale、共有部品の Shared（天体の表面の値）と Materials）。取り込み先は `Assets/Samples/Omni/0.1.0/Demos`。UPM の上限（550 MB）を超えるため別にする。
+- `Omni-Demos-0.1.0.unitypackage`: デモと共有データは `Assets/Samples/Omni/0.1.0/Demos`、実験機能は同じ版の `Experimental/Core` に取り込む。SolarSystem の開発専用プローブは配布対象から外す。UPM の上限（550 MB）を超えるため別にする。
 
 メニューは、書き出しのあと本体の `.tgz` に Unity の署名（`Client.Pack`）を付ける（Package Manager の「Signature Missing」を消す）。組織IDは `Packaging/packages.json` の `signingOrganizationId`、前提は Unity Hub から起動した Editor にその組織のメンバーとしてサインインしていること。署名できなければ、tgz・デモ・マニフェストを全て消して失敗にする。署名後は、全ファイルの内容が署名前と一致し、署名のファイルがちょうど1つ増えただけかを検証する。詳細は `Packaging/README.md` の「署名」。
 

@@ -260,6 +260,7 @@ param(
             'capture-terminal-lighting-inputs-current-backend',
             'capture-unsupported-shader-verification',
             'export-omni-package',
+            'export-omni-package-signed',
             'generate-stale-radial-shaders',
             'generate-radial-lit-sidecar',
             'generate-radial-user-lit-sidecar',

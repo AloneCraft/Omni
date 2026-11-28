@@ -15,6 +15,8 @@ UNITY_VERSION = re.compile(r'^(\d+)\.(\d+)\.(\d+)([a-z])(\d+)$')
 UNITY_STAGES = 'abfp'
 DEVELOPMENT_ROOT = 'Assets/Omni/Core'
 DEMO_DEVELOPMENT_ROOT = 'Assets/Omni/Demos'
+EXPERIMENTAL_DEVELOPMENT_ROOT = 'Assets/Omni/Experimental/Core'
+EXPERIMENTAL_DEMO_ROOT = 'Assets/Omni/Experimental/Demos'
 LFS_POINTER_PREFIX = b'version https://git-lfs.github.com/spec/'
 
 
@@ -92,6 +94,20 @@ def manifest_versions(root=None):
     root = root or repo_root()
     with open(os.path.join(root, 'Packages', 'manifest.json'), encoding='utf-8') as handle:
         return json.load(handle)['dependencies']
+
+
+def resolved_versions(root=None):
+    """manifest.json に直接書かれた依存に、packages-lock.json で解決済みの間接依存(Collections など)を足した版。manifest が優先。"""
+    root = root or repo_root()
+    versions = {}
+    lock = os.path.join(root, 'Packages', 'packages-lock.json')
+    if os.path.isfile(lock):
+        with open(lock, encoding='utf-8') as handle:
+            for name, info in json.load(handle).get('dependencies', {}).items():
+                if isinstance(info, dict) and re.fullmatch(r'\d+\.\d+\.\d+.*', str(info.get('version', ''))):
+                    versions[name] = info['version']
+    versions.update(manifest_versions(root))
+    return versions
 
 
 def is_lfs_pointer(data):
