@@ -1,4 +1,13 @@
 {
   "schema": "grass-environment-v1",
-  "profiles": []
+  "profiles": [
+    {
+      "id": "6000.6-urp17.6",
+      "qualified": true,
+      "editorVersion": "6000.6.8f1",
+      "editorFullVersion": "6000.6.8f1 (237b6593792b)",
+      "urpVersion": "17.6.0",
+      "urpContentSha256": "8aa18fbe5fae6f920fff289c4cc811af5a619a0cbf3be920c56dd09883079ae8"
+    }
+  ]
 }
