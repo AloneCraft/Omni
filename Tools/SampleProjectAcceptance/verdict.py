@@ -168,11 +168,13 @@ def editor_evidence_problems(run, evidence, roster, expected_scenes):
             parity = read(proof / "visual-parity.json")
             if not isinstance(parity, dict) or parity.get("outcome") != "Passed":
                 raise ValueError("Standard parity is not Passed")
-            if name == "water":
-                observed = sample_visual.water_surface_presence(proof, sample_visual.load_policy())
-                if observed["outcome"] != "Passed" or parity.get("waterSurface") != observed:
+            if name in sample_visual.SUBJECT_CONTROLS:
+                key, _, _, label = sample_visual.SUBJECT_CONTROLS[name]
+                observed = sample_visual.subject_presence(proof, name, sample_visual.load_policy())
+                if observed["outcome"] != "Passed" or parity.get(key) != observed:
                     missing = [entry["phase"] for entry in observed["rows"] if entry["outcome"] != "Passed"]
-                    raise ValueError(f"Water surface presence evidence is invalid: {missing}")
+                    detail = ", ".join(missing) if missing else "saved verdict differs from the images"
+                    raise ValueError(f"{label} presence evidence is invalid: {detail}")
         except (OSError, ValueError) as error:
             visual_problems.append(f"{name}: {error}")
     return scene_problems, visual_problems

@@ -437,6 +437,7 @@ public static class SampleAcceptance
                     operationClock.Restart();
                     Inspect(scene, record);
                     if (path == WaterScene) CaptureWaterControls(scene);
+                    if (path == ShadingRateLodScene) CaptureLodControls(scene);
                     InspectRuntimeState(scene, record);
                     record.timing.inspectSeconds = operationClock.Elapsed.TotalSeconds;
                     if (record.missingScripts > 0 || record.shaderErrors.Count > 0) { failed++; }
@@ -467,6 +468,7 @@ public static class SampleAcceptance
     { File.WriteAllText(Path.Combine(Output, Step + ".json"), JsonUtility.ToJson(report, true)); }
 
     const string WaterScene = "Assets/Samples/URP Water System/3.0.0/Water Effects Buffers/WaterEffectBuffers.unity";
+    const string ShadingRateLodScene = "Assets/ThirdParty/ShadingRateDemo/Scenes/LOD.unity";
     const string GrassScene = "Assets/GrassInstancer/Scenes/SampleScene.unity";
     const string GrassSession = "Omni.SampleAcceptance.GrassLifecycle";
     static readonly string[] GrassPhases = { "convert", "repeat", "restore", "reenter" };
@@ -775,13 +777,28 @@ public static class SampleAcceptance
                 component.isActiveAndEnabled && component.GetType().FullName == "WaterSystem.Water"))
             return;
 
+        CaptureSubjectControls(scene, "water", ocean.SetActive);
+    }
+
+    static void CaptureLodControls(Scene scene)
+    {
+        const string meshPath = "Assets/ThirdParty/ShadingRateDemo/Grassland/Mesh/GrassLOD1.obj";
+        var grass = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<MeshRenderer>())
+            .SingleOrDefault(renderer => renderer.enabled && renderer.gameObject.activeInHierarchy &&
+                renderer.TryGetComponent<MeshFilter>(out var filter) &&
+                AssetDatabase.GetAssetPath(filter.sharedMesh) == meshPath);
+        if (grass != null) CaptureSubjectControls(scene, "lod", visible => grass.enabled = visible);
+    }
+
+    static void CaptureSubjectControls(Scene scene, string subject, Action<bool> setVisible)
+    {
         try
         {
-            ocean.SetActive(false);
-            Capture(scene, new SceneRecord { path = scene.path }, Step + "-water-hidden");
+            setVisible(false);
+            Capture(scene, new SceneRecord { path = scene.path }, Step + "-" + subject + "-hidden");
         }
-        finally { ocean.SetActive(true); }
-        Capture(scene, new SceneRecord { path = scene.path }, Step + "-water-restored");
+        finally { setVisible(true); }
+        Capture(scene, new SceneRecord { path = scene.path }, Step + "-" + subject + "-restored");
     }
 
     static void Capture(Scene scene, SceneRecord record, string step = null)

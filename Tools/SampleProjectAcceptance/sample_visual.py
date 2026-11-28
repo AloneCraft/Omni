@@ -21,6 +21,11 @@ OMNI_STEPS = ("convert", "repeat", "reenter")
 COMPARED_STEPS = (*OMNI_STEPS, "restore")
 UNAVAILABLE_CATEGORIES = ("nondeterministic", "noSubject", "noCapture")
 WATER_SCENE = "Assets/Samples/URP Water System/3.0.0/Water Effects Buffers/WaterEffectBuffers.unity"
+LOD_SCENE = "Assets/ThirdParty/ShadingRateDemo/Scenes/LOD.unity"
+SUBJECT_CONTROLS = {
+    "water": ("waterSurface", WATER_SCENE, "water", "Water surface"),
+    "shadingrate": ("lodGrass", LOD_SCENE, "lod", "LOD grass"),
+}
 
 
 def sha(path):
@@ -175,7 +180,8 @@ def step_captures(directory, step):
     return captures, uncaptured
 
 
-def water_surface_presence(directory, policy):
+def subject_presence(directory, sample, policy):
+    _, scene_path, subject, label = SUBJECT_CONTROLS[sample]
     directory = Path(directory)
     threshold = policy["channelThreshold"]
     min_subject = policy["minSubjectFraction"]
@@ -186,13 +192,13 @@ def water_surface_presence(directory, policy):
         rows.append(row)
         try:
             captures, _ = step_captures(directory, phase)
-            keys = [(key, path) for key, (scene, path) in captures.items() if scene == WATER_SCENE]
+            keys = [(key, path) for key, (scene, path) in captures.items() if scene == scene_path]
             if len(keys) != 1:
-                raise ValueError("Expected one authored Water scene capture")
+                raise ValueError(f"Expected one authored {label} scene capture")
             key, authored = keys[0]
             paths = {"authored": authored,
-                     "hidden": directory / "captures" / (phase + "-water-hidden") / (key + ".png"),
-                     "restored": directory / "captures" / (phase + "-water-restored") / (key + ".png")}
+                     "hidden": directory / "captures" / f"{phase}-{subject}-hidden" / (key + ".png"),
+                     "restored": directory / "captures" / f"{phase}-{subject}-restored" / (key + ".png")}
             original, hidden, restored = (decode_png(paths[name]) for name in ("authored", "hidden", "restored"))
             first_contribution = differing_fraction(original, hidden, threshold)
             restored_contribution = differing_fraction(restored, hidden, threshold)
@@ -200,9 +206,9 @@ def water_surface_presence(directory, policy):
             row.update(firstContribution=first_contribution, restoredContribution=restored_contribution,
                        restoreDifference=restore_difference, hashes={name: sha(path) for name, path in paths.items()})
             if restore_difference > max_repeat:
-                row.update(outcome="Unavailable", reason="Water capture did not stabilize after restoring Ocean")
+                row.update(outcome="Unavailable", reason=f"{label} capture did not stabilize after restoring the subject")
             elif min(first_contribution, restored_contribution) < min_subject:
-                row.update(outcome="Failed", reason="Water surface contribution was not visible")
+                row.update(outcome="Failed", reason=f"{label} contribution was not visible")
             else:
                 row.update(outcome="Passed")
         except (OSError, ValueError, TypeError, KeyError, struct.error, zlib.error) as error:
@@ -294,12 +300,13 @@ def inspect(directory, sample, policy):
         outcome, reason = "Passed", f"{compared} capture(s) match Standard"
     result = {"outcome": outcome, "reason": reason, "check": "standard-parity", "policySha256": policy["sha256"],
               "counts": dict(counts), "rows": rows}
-    if sample == "water":
-        water = water_surface_presence(directory, policy)
-        result["waterSurface"] = water
-        if outcome != "Failed" and water["outcome"] != "Passed":
-            result["outcome"] = water["outcome"]
-            result["reason"] = f"{reason}. Water surface presence is {water['outcome']}"
+    if sample in SUBJECT_CONTROLS:
+        key, _, _, label = SUBJECT_CONTROLS[sample]
+        observed = subject_presence(directory, sample, policy)
+        result[key] = observed
+        if outcome != "Failed" and observed["outcome"] != "Passed":
+            result["outcome"] = observed["outcome"]
+            result["reason"] = f"{reason}. {label} presence is {observed['outcome']}"
     return result
 
 

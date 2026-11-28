@@ -130,6 +130,7 @@ Direct 設定で `bgo`、`bgoState`、`mailbox` は省略できます。実行�
 - 同じ候補 SHA の Run を範囲表に列挙していない、または失敗した試行を environment／harness として理由付きで分類していない。代表の工程が一度失敗し、同じ Run の再開で合格した場合も、その失敗の分類が要る（`stage` は `environment`・`shaders`・`render`、`sample` は代表サンプル）。製品の失敗は分類で消せない（R5）
 - 標準との画像一致または Player の判定が Passed でないサンプルがある（R6、R8）
 - Water の Editor 画像に、各工程の Ocean 表示・非表示・再表示の対照がなく、水面の寄与と復元後の画像一致を保存画像から再計算できない（R6）
+- ShadingRateDemo の LOD シーンで、各工程の草メッシュの表示・非表示・再表示の対照がなく、草の寄与と復元後の画像一致を保存画像から再計算できない（R6）
 - 機能 fixture、範囲の合意、clean import、UI の1回確認、文書の確認に、証拠ファイルと SHA-256 が無い（R7、R9〜R12）。R7 の証拠は候補 SHA-256 を示す `candidateSha256` と、`features` 内の `Terrain`、`SpeedTree`、`Grass` ごとの `status` を持つ JSON とする。各項目の `Passed` は同じ候補の実測記録を確認して付け、`artifacts` に実測ファイルの `path` と `sha256` を1件以上記録する。相対パスは R7 の JSON を基準とし、絶対パスも指定できる。判定時にファイルの存在、非空、SHA-256 の一致を確認する。合意済みの制限を示す `AgreedLimitation` は理由 `reason` と R9 の証拠の SHA-256 `scopeAgreementSha256` を記録する。
 
 R7 の記入例では、実測を確認した項目だけに `Passed` を設定する。次の例は Terrain のみ確認済みで、R7 全体は保留となる。

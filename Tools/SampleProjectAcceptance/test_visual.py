@@ -106,6 +106,22 @@ class ParityTests(unittest.TestCase):
         self.assertEqual(next(row["phase"] for row in report["waterSurface"]["rows"]
                               if row["outcome"] == "Failed"), "reenter")
 
+    def test_shading_rate_background_cannot_pass_for_the_lod_grass(self):
+        key = "LOD-0"
+        image = scene_image()
+        self.sample.write({phase: {key: image} for phase in STEPS}, scenes=(visual.LOD_SCENE,))
+        path = self.sample.root
+        self.assertEqual(visual.inspect(path, "shadingrate", POLICY)["outcome"], "Unavailable")
+        for phase in STEPS:
+            encode(path / "captures" / (phase + "-lod-hidden") / (key + ".png"), image)
+            encode(path / "captures" / (phase + "-lod-restored") / (key + ".png"), image)
+        report = visual.inspect(path, "shadingrate", POLICY)
+        self.assertEqual(report["outcome"], "Failed")
+        self.assertEqual(report["lodGrass"]["outcome"], "Failed")
+        for phase in STEPS:
+            encode(path / "captures" / (phase + "-lod-hidden") / (key + ".png"), scene_image(uniform=True))
+        self.assertEqual(visual.inspect(path, "shadingrate", POLICY)["outcome"], "Passed")
+
     def test_identical_images_pass(self):
         self.assertEqual(self.judge()["outcome"], "Passed")
 
