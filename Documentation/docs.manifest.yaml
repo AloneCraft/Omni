@@ -96,7 +96,7 @@ sections:
         title: { ja: "巨大な空間と微小な空間の共存", en: "Huge and tiny scales in one scene" }
         tier: B
         editor: true
-        media: [shot.scale-nanometres-and-metres, video.cosmic-scale-teaser]
+        media: [interactive.far-small-object, shot.scale-nanometres-and-metres, video.cosmic-scale-teaser]
         sources:
           - Assets/Omni/Core/Verification/Examples/Scale_NanometresAndMetres.unity
           - Assets/Omni/Core/Verification/Examples/Scale_EightMetresToPlanetSize.unity
@@ -261,7 +261,7 @@ sections:
         title: { ja: "物体を置く", en: "Place objects" }
         tier: B
         editor: true
-        media: [shot.logical-transform-inspector, gif.place-far-object]
+        media: [shot.place-hierarchy-my-star, shot.place-inspector-added, shot.logical-transform-inspector, gif.place-far-object]
         sources:
           - Assets/Omni/Core/Runtime/Logical/Transform.cs
           - Assets/Omni/Core/Editor/Logical
@@ -401,7 +401,7 @@ sections:
         title: { ja: "Logical Transform", en: "Logical Transform" }
         tier: B
         editor: true
-        media: [shot.logical-transform-inspector, diag.logical-and-proxy]
+        media: [shot.place-inspector-added, shot.logical-transform-inspector, diag.logical-and-proxy, interactive.far-small-object]
         sources:
           - Assets/Omni/Core/Runtime/Logical/Transform.cs
           - Assets/Omni/Core/Runtime/Logical/TransformHierarchy.cs
@@ -466,6 +466,7 @@ sections:
         file: shaders
         group: materials
         title: { ja: "シェーダーの管理", en: "Managing shaders" }
+        media: [interactive.lighting-space]
         tier: B
         sources:
           - Assets/Omni/Core/Documentation/ShaderAndMaterialWorkflow.md
@@ -550,6 +551,7 @@ sections:
         file: fog
         group: effects
         title: { ja: "Fog", en: "Fog" }
+        media: [interactive.fog-space]
         tier: A
         editor: true
         sources:
@@ -650,6 +652,7 @@ sections:
         file: scene-brg
         group: pipeline
         title: { ja: "Scene BRG(一括描画)", en: "Scene BRG (batched rendering)" }
+        media: [interactive.camera-relative]
         tier: B
         sources:
           - Docs/Architecture.md
@@ -1510,6 +1513,9 @@ media:
   - { id: interactive.radial-mapping-explorer, kind: interactive, file: "Shared/Interactive/radial-mapping-explorer/index.html", method: html, tier: S, status: done, purpose: "M を動かして、論理の距離が描画の距離へどう写るか、局所の倍率がどう変わるかを数値と図で確かめる。" }
   - { id: interactive.radial-world-explorer, kind: interactive, file: "Shared/Interactive/radial-world-explorer/index.html", method: html, tier: S, status: done, purpose: "3D の世界(人から 120 km 先の巨大な球まで)を、主観カメラと客観カメラで並べて見る。View Scale を動かしても主観の絵は変わらず、客観の世界だけが縮むことを確かめる。" }
   - { id: interactive.long-triangle, kind: interactive, file: "Shared/Interactive/long-triangle/index.html", method: html, tier: A, status: done, purpose: "論理空間の床と壁、写像後に GPU が描く平らな三角形、陰面消去に使う奥行きを 3D で並べ、目から見た正解・奥行き線形補間・奥行き対数補間・交点方式の絵と、正解と違う画素を比べる。" }
+  - { id: interactive.far-small-object, kind: interactive, file: "Shared/Interactive/far-small-object/index.html", method: html, tier: A, status: done, purpose: "原点からの距離と物体の大きさを動かして、遠くの小さな物が Unity の float では崩れ・震え、Omni の Logical では保たれる様子を並べて見せる。頂点は Math.fround で単精度へ丸める。" }
+  - { id: interactive.fog-space, kind: interactive, file: "Shared/Interactive/fog-space/index.html", method: html, tier: A, status: done, purpose: "霧の量を、物理の奥行きと写像後の奥行き(F(d) = log2(1 + d·M))で計算して比べる。式は URP の ComputeFogFactor・ComputeFogIntensity と同じ形。" }
+  - { id: interactive.camera-relative, kind: interactive, file: "Shared/Interactive/camera-relative/index.html", method: html, tier: A, status: done, purpose: "原点から遠い場所で、カメラの近くの家を、world の座標を float で引く方式と、カメラからの差を先に作る方式で描き比べる。" }
   - { id: interactive.lighting-space, kind: interactive, file: "Shared/Interactive/lighting-space/index.html", method: html, tier: A, status: done, purpose: "照明を写像前の位置で計算する場合と、写像後の位置で計算した場合(誤り)の違いを、光源を動かして見る。" }
   - { id: interactive.radial-ruler, kind: interactive, file: "Shared/Interactive/radial-ruler/index.html", method: html, tier: B, status: done, purpose: "数式なしの版。身近な物から天体までを物差しに並べ、縮み方を目で見る。" }
   - { id: interactive.view-scale-explorer, kind: interactive, file: "Shared/Interactive/view-scale-explorer/index.html", method: html, tier: A, status: done, purpose: "Camera の Near と論理 Near を動かして、M と安全側の Near、Center Under-clip の変化を見る。" }
@@ -1541,17 +1547,19 @@ media:
   - { id: shot.quickstart-result-game-view, kind: screenshot, file: "Shared/Images/quickstart-result-game-view.png", method: capture, tier: B, editor: true, status: planned, purpose: "Play 中の Game View(近くと遠くが同時に見える)。" }
   - { id: shot.scene-view-omni-overlay, kind: screenshot, file: "Shared/Images/scene-view-omni-overlay.png", method: capture, tier: B, editor: true, status: done, purpose: "Scene View の Omni の Overlay の場所。" }
   - { id: shot.scene-view-overlay-annotated, kind: screenshot, file: "Shared/Images/scene-view-overlay-annotated.png", method: capture, tier: B, editor: true, status: planned, purpose: "Overlay の各項目に番号を付けた画面。" }
-  - { id: shot.omni-manager-first-open, kind: screenshot, file: "Shared/Images/omni-manager-first-open.png", method: capture, tier: B, editor: true, status: planned, purpose: "Omni Manager を最初に開いた画面。" }
-  - { id: shot.omni-manager-annotated, kind: screenshot, file: "Shared/Images/omni-manager-annotated.png", method: capture, tier: B, editor: true, status: planned, purpose: "Omni Manager の各部に番号を付けた画面。" }
+  - { id: shot.omni-manager-first-open, kind: screenshot, file: "Shared/Images/omni-manager-first-open.png", method: capture, tier: B, editor: true, status: done, purpose: "Omni Manager を最初に開いた画面。" }
+  - { id: shot.omni-manager-annotated, kind: screenshot, file: "Shared/Images/omni-manager-annotated.png", method: capture, tier: B, editor: true, status: done, purpose: "Omni Manager の各部に番号を付けた画面。" }
   - { id: shot.switch-review-dialog, kind: screenshot, file: "Shared/Images/switch-review-dialog.png", method: capture, tier: B, editor: true, status: planned, purpose: "切替の前の「変更内容を確認」の画面。" }
-  - { id: shot.materials-tab, kind: screenshot, file: "Shared/Images/materials-tab.png", method: capture, tier: B, editor: true, status: planned, purpose: "Materials タブ。" }
+  - { id: shot.materials-tab, kind: screenshot, file: "Shared/Images/materials-tab.png", method: capture, tier: B, editor: true, status: done, purpose: "Materials タブ。" }
   - { id: shot.materials-tab-status, kind: screenshot, file: "Shared/Images/materials-tab-status.png", method: capture, tier: B, editor: true, status: planned, purpose: "Materials タブの状態の列。" }
-  - { id: shot.shaders-tab, kind: screenshot, file: "Shared/Images/shaders-tab.png", method: capture, tier: B, editor: true, status: planned, purpose: "Shaders タブ。" }
-  - { id: shot.scene-brg-tab, kind: screenshot, file: "Shared/Images/scene-brg-tab.png", method: capture, tier: B, editor: true, status: planned, purpose: "Scene BRG タブ。" }
-  - { id: shot.bake-tab, kind: screenshot, file: "Shared/Images/bake-tab.png", method: capture, tier: B, editor: true, status: planned, purpose: "Bake タブ。" }
+  - { id: shot.shaders-tab, kind: screenshot, file: "Shared/Images/shaders-tab.png", method: capture, tier: B, editor: true, status: done, purpose: "Shaders タブ。" }
+  - { id: shot.scene-brg-tab, kind: screenshot, file: "Shared/Images/scene-brg-tab.png", method: capture, tier: B, editor: true, status: done, purpose: "Scene BRG タブ。" }
+  - { id: shot.bake-tab, kind: screenshot, file: "Shared/Images/bake-tab.png", method: capture, tier: B, editor: true, status: done, purpose: "Bake タブ。" }
   - { id: shot.diagnostic-shader-stripes, kind: screenshot, file: "Shared/Images/diagnostic-shader-stripes.png", method: capture, tier: B, editor: true, status: planned, purpose: "変換できない Material の診断表示(黄色と黒の斜線に赤い X)。" }
   - { id: shot.radial-camera-inspector, kind: screenshot, file: "Shared/Images/radial-camera-inspector.png", method: capture, tier: B, editor: true, status: planned, purpose: "RadialCamera の Inspector。" }
-  - { id: shot.logical-transform-inspector, kind: screenshot, file: "Shared/Images/logical-transform-inspector.png", method: capture, tier: B, editor: true, status: planned, purpose: "Logical Transform の Inspector。" }
+  - { id: shot.logical-transform-inspector, kind: screenshot, file: "Shared/Images/logical-transform-inspector.png", method: capture, tier: B, editor: true, status: done, purpose: "Logical Transform の Inspector。" }
+  - { id: shot.place-hierarchy-my-star, kind: screenshot, file: "Shared/Images/place-hierarchy-my-star.png", method: capture, tier: B, editor: true, status: done, purpose: "物体を置く手順 1 の後の Hierarchy(ルートに My Star)。" }
+  - { id: shot.place-inspector-added, kind: screenshot, file: "Shared/Images/place-inspector-added.png", method: capture, tier: B, editor: true, status: done, purpose: "Logical Transform を付けた直後の Inspector。" }
   - { id: shot.verification-hub, kind: screenshot, file: "Shared/Images/verification-hub.png", method: capture, tier: B, editor: true, status: planned, purpose: "Verification Hub の Play 中の画面。" }
   - { id: shot.observer-rig, kind: screenshot, file: "Shared/Images/observer-rig.png", method: capture, tier: B, editor: true, status: planned, purpose: "観察カメラで圧縮後の世界を見下ろした画面。" }
   - { id: shot.lighting-forward-vs-forward-plus, kind: screenshot, file: "Shared/Images/lighting-forward-vs-forward-plus.png", method: capture, tier: B, editor: true, status: planned, purpose: "Forward と Forward+ で点光源の当たり方が違う実画面。" }

@@ -37,6 +37,8 @@ Logical Transform は、位置を 192 bit の固定小数点で持ちます。�
 1. 物の GameObject を選び、Inspector の「Add Component」から「Omni/Logical Transform」を選びます。
 2. 親に Logical Transform が無いと、「ルートまでアタッチしますか?」の確認が出ることがあります。Logical Transform は、親から順に付けるのが決まりです。
 
+![Logical Transform を付けた直後の Inspector。上の Transform は読み取り専用で「この Transform は LogicalTransform によって管理されています」と出る。下の Logical Transform に、位置、Rotation、Scale の欄がある。](../../Shared/Images/place-inspector-added.png)
+
 コードから足すときは、`Omni.Logical.Transform.AddTo(gameObject)` を使います。祖先に Logical Transform が無いときは、根から順に、確認の画面を出さずに付けます。`AddComponent` を直接呼ぶと、確認の画面が出て、自動の処理が止まることがあります。
 
 ```csharp
@@ -72,6 +74,8 @@ Inspector の「Logical Transform」で編集します。
 ### Unity の Transform の欄
 
 Logical Transform を付けた物では、Unity の Transform の Inspector は、読み取り専用になります。「この Transform は LogicalTransform によって管理されています。」と出ます。位置・回転・Scale は、Logical Transform の欄で編集してください。
+
+![位置の Z に 1 光年、Scale に 1892146094516160 を入れた後の Inspector。Logical Transform の欄に値が入り、安全域の外なので精度を落とした値が Transform に入っている旨の表示が出る。](../../Shared/Images/logical-transform-inspector.png)
 
 ## 設定項目
 
@@ -122,6 +126,39 @@ Unity の Transform に入る値は、Logical の値の大きさで変わりま�
 RadialCamera を持つ Camera が安全域の外にあるときは、Unity の Camera の位置を原点に置き、回転だけを合わせます。描画は、Logical の位置から、カメラ相対で作ります。
 
 Edit Mode で、安全域の中の物の Unity の Transform を、Scene View で動かすと、その値を `float` の精度で取り込みます。安全域の外では取り込まず、Logical の値で書き戻して、Console に警告を出します。
+
+### Logical Transform が無い物体の位置の計算
+
+Logical Transform を付けない物体も、対数の Material を使っていれば、対数で描かれます。ただし、位置の求め方が違います。どちらも最後は「目から物体までの差」を作り、それに対数の写像をかけます。違うのは、その差を作る材料です。
+
+| 物体 | 位置の材料 | 差を作る場所 |
+| --- | --- | --- |
+| Logical Transform を付けた物体 | Logical の位置(192 bit) | CPU が、物体の中心と目の差を、`float` の仮数と指数に分けて渡す。GPU は頂点のずれを足すだけ |
+| Logical Transform が無い物体 | Unity の Transform(`float`) | GPU が、Unity の座標を Logical の空間へ置き直してから、目との差を取る |
+
+Logical Transform が無い物体は、GPU で次の順に計算します。
+
+1. 頂点の位置を、Unity の Transform の行列で、Unity の world の位置にします。ここは標準の Unity と同じ `float` の計算です。
+2. 「Unity の原点が、Logical の空間のどこにあるか」を、カメラごとに受け取ります。この値は、仮数と指数に分けた形です。
+3. 1 と 2 を、指数をそろえて足します。これで、物体の位置が Logical の空間の位置になります。
+4. 目の位置を、同じく指数をそろえて引きます。これが「目から物体までの差」です。
+5. 差に、対数の写像をかけます。
+
+$$
+\boldsymbol{d} = (\boldsymbol{O} + M_{\text{Unity}}\,\boldsymbol{p}_{\text{物体}}) - \boldsymbol{E}
+$$
+
+$\boldsymbol{O}$ は Unity の原点の Logical の位置、$M_{\text{Unity}}$ は Unity の Transform の行列、$\boldsymbol{E}$ は目の Logical の位置です。$\boldsymbol{O}$ と $\boldsymbol{E}$ は仮数と指数で持つので、巨大な値どうしを `float` で引くことはありません。
+
+このため、Logical Transform が無くても、カメラがどれだけ遠くにあっても、物体は正しい方向と距離に描かれます。一方で、手順 1 は `float` なので、物体の位置の細かさは Unity と同じです。Unity の原点から遠い物体ほど、位置が粗くなります。安全域(10,000 m)の中に置く物には問題になりません。それより遠くに置く物には、Logical Transform を付けてください。
+
+次の図で、原点からの距離と物体の大きさを動かして、`float` の位置の粗さが形にどう出るかを確かめられます。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/far-small-object/index.html" title="遠くに置いた小さな物は、どう見えるか" loading="lazy" height="820"></iframe>
+
+図が表示されない場合は、[操作できる図を単独で開きます](../../Shared/Interactive/far-small-object/index.html)。
+
+World 空間の Line Renderer、Trail Renderer、Particle System は、この計算を使いません。実装では、写像をかけず、Unity の `float` の位置のまま描く扱いです。描かれ方は確かめていません(未検証。[パーティクル](particles.md))。
 
 ## ほかの機能との関係
 

@@ -2,7 +2,7 @@
 id: guide.logical-transform
 status: draft
 description: "How to use Logical Transform: editing position, rotation and scale, the rules for entering numbers, the rules for parent and child, the fact that the Unity Transform is a display copy (proxy), and how to add it from code."
-translationOf: d7d1c36cfcdc9877
+translationOf: cbf2ab1cb5d628a4
 ---
 # Logical Transform
 
@@ -37,6 +37,8 @@ Even in a Scene that is only nearby, add a Logical Transform to the objects that
 
 1. Select the object's GameObject, and in the Inspector choose "Omni/Logical Transform" from "Add Component".
 2. If the parent has no Logical Transform, a confirmation "Attach up to the root?" may appear. The rule is that Logical Transforms are added from the parent downward.
+
+![The Inspector right after adding Logical Transform. The Transform at the top is read-only and says it is managed by LogicalTransform. The Logical Transform below has Position, Rotation and Scale fields.](../../Shared/Images/place-inspector-added.png)
 
 When you add it from code, use `Omni.Logical.Transform.AddTo(gameObject)`. If no ancestor has a Logical Transform, it adds them in order from the root, without showing a confirmation window. If you call `AddComponent` directly, a confirmation window appears and automatic processing may stop.
 
@@ -73,6 +75,8 @@ Edit them in the "Logical Transform" in the Inspector.
 ### The Unity Transform section
 
 On an object with a Logical Transform, the Inspector of the Unity Transform is read-only. "This Transform is managed by LogicalTransform." appears. Edit position, rotation and scale in the Logical Transform fields.
+
+![The Inspector after entering 1 light year in Position Z and 1892146094516160 in Scale. The Logical Transform fields hold the values, and a note says the Transform holds a reduced-precision value because it is outside the safe range.](../../Shared/Images/logical-transform-inspector.png)
 
 ## Settings
 
@@ -123,6 +127,39 @@ The safe range is fixed, and there is no setting for users to change it. Outside
 When a Camera with a RadialCamera is outside the safe range, the position of the Unity Camera is put at the origin and only the rotation is matched. Drawing is built camera-relative from the Logical position.
 
 In Edit Mode, when you move the Unity Transform of an object inside the safe range in the Scene View, that value is taken in with `float` precision. Outside the safe range it is not taken in; it is written back with the Logical value, and a warning appears in the Console.
+
+### How positions are computed for objects without a Logical Transform
+
+An object without a Logical Transform is still drawn logarithmically if it uses a logarithmic Material. Only the way its position is found differs. In both cases the last step makes "the difference from the eye to the object" and applies the logarithmic mapping to it. What differs is the input used to make that difference.
+
+| Object | Position input | Where the difference is made |
+| --- | --- | --- |
+| Object with a Logical Transform | The Logical position (192 bit) | The CPU sends the difference between the object's center and the eye, split into a `float` mantissa and exponent. The GPU only adds the vertex offset |
+| Object without a Logical Transform | The Unity Transform (`float`) | The GPU places the Unity coordinates back into Logical space, then takes the difference from the eye |
+
+For an object without a Logical Transform, the GPU computes, in order:
+
+1. The vertex position becomes a Unity world position with the Unity Transform matrix. This is the same `float` computation as standard Unity.
+2. It receives, per camera, "where the Unity origin is in Logical space". This value is split into a mantissa and exponent.
+3. It adds 1 and 2 with their exponents aligned. The object's position is now a position in Logical space.
+4. It subtracts the eye position, also with exponents aligned. This is "the difference from the eye to the object".
+5. It applies the logarithmic mapping to the difference.
+
+$$
+\boldsymbol{d} = (\boldsymbol{O} + M_{\text{Unity}}\,\boldsymbol{p}_{\text{object}}) - \boldsymbol{E}
+$$
+
+$\boldsymbol{O}$ is the Logical position of the Unity origin, $M_{\text{Unity}}$ is the Unity Transform matrix, and $\boldsymbol{E}$ is the Logical position of the eye. $\boldsymbol{O}$ and $\boldsymbol{E}$ are held as mantissa and exponent, so huge values are never subtracted in `float`.
+
+So even without a Logical Transform, and however far away the camera is, the object is drawn in the correct direction and at the correct distance. On the other hand, step 1 is `float`, so the precision of the object's position is the same as Unity's. The farther an object is from the Unity origin, the coarser its position. This is not a problem for objects inside the safe range (10,000 m). Add a Logical Transform to objects placed farther than that.
+
+In the next diagram, move the distance from the origin and the object size to see how the coarseness of `float` positions shows up in the shape.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/far-small-object/index.html" title="How does a small object far away look?" loading="lazy" height="820"></iframe>
+
+If the diagram does not appear, [open the interactive diagram on its own](../../Shared/Interactive/far-small-object/index.html).
+
+World-space Line Renderers, Trail Renderers and Particle Systems do not use this computation. In the implementation, they are drawn at their Unity `float` positions without the mapping. How they look has not been checked (unverified; [Particles](particles.md)).
 
 ## Relationship to other features
 

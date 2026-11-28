@@ -107,6 +107,8 @@ description: "Omni Manager の「マテリアル」タブ。Material の一覧�
 
 ## 関連
 
+![マテリアルのタブ。切替対象の数と、マテリアル一覧(Material、使用中のShader、現在のShader状態、使用数)、下に詳細の欄がある。](../../Shared/Images/materials-tab.png)
+
 - [Omni Manager の全体](omni-manager.md)
 - [マテリアルの管理](materials.md)
 - [Shaders タブ](omni-manager-shaders.md)

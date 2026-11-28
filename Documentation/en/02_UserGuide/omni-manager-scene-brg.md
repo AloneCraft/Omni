@@ -2,7 +2,7 @@
 id: guide.omni-manager-scene-brg
 status: draft
 description: "The Scene BRG tab of the Omni Manager: how to read the setup state, the operations to recheck and to generate all BRG Materials, how to read a failure, and how to take a Renderer out of Scene BRG."
-translationOf: e378d429ff6821c4
+translationOf: 747ebcfa2ff7caae
 ---
 # Scene BRG tab
 
@@ -116,6 +116,8 @@ To take one out, attach `RadialSceneBatchRendererExclusion` (Add Component) to t
 - When you look for a cause from symptoms such as nothing showing on screen, or light and shadows not reaching objects, see [Support](../Support/index.md).
 
 ## Related
+
+![The Scene BRG tab. The state is ready, the backend is BatchRendererGroup (product), and there are two buttons to regenerate BRG Materials and the result of the last check.](../../Shared/Images/scene-brg-tab.png)
 
 - [Omni Manager overview](omni-manager.md)
 - [Scene BRG (batched rendering)](scene-brg.md)

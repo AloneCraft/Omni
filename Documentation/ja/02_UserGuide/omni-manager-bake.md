@@ -81,6 +81,8 @@ Scene の物のうち、カメラに依存しない静的なデータを、あ�
 
 ## 関連
 
+![ベイク最適化のタブ。ベイクは任意である旨の説明と、現在のシーンをベイクするボタン、まだベイクされていない旨の表示がある。](../../Shared/Images/bake-tab.png)
+
 - [Omni Manager の全体](omni-manager.md)
 - [カメラの管理](camera.md)
 - [性能](performance.md)

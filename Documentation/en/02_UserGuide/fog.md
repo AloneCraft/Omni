@@ -2,7 +2,7 @@
 id: guide.fog
 status: draft
 description: "At what distance URP Fog is computed under logarithmic rendering: the paths that compute it from the physical position with the same formula as standard, the paths that may use the mapped depth, and how to use full-screen fog."
-translationOf: e5407c6dfdf3034a
+translationOf: 0ea7a3ba8aafe3e8
 ---
 # Fog
 
@@ -33,6 +33,12 @@ With logarithmic rendering, objects are drawn at their mapped (render-space) pos
 | Fog that a full-screen Graph (Fullscreen) computes from Scene Depth | Converts the Scene depth back to a physical distance, then computes | Confirmed in the implementation. Read "Full-screen fog" below |
 
 On the paths that compute from the physical position, by the URP 17.6 specification fog is always computed per pixel (URP's `InitializeInputDataFog` always enables the per-pixel computation).
+
+The next diagram compares, with the same fog settings, fog computed from the physical depth and fog computed from the depth after mapping. Computed after mapping, fog gets thinner the farther the object is.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/fog-space/index.html" title="Which depth decides the fog density?" loading="lazy" height="900"></iframe>
+
+If the diagram does not appear, [open the interactive diagram on its own](../../Shared/Interactive/fog-space/index.html).
 
 ## Steps
 

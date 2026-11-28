@@ -2,7 +2,7 @@
 id: guide.omni-manager-bake
 status: draft
 description: "The Bake Optimization tab of the Omni Manager: what baking precomputes, when to use it, how to bake the active Scene and all loaded Scenes, how to read the state, and when it must be updated."
-translationOf: 6c59aae190f89731
+translationOf: a5b7f49fb366607b
 ---
 # Bake tab
 
@@ -81,6 +81,8 @@ The result of baking is saved in `Assets/Radial/Bake/<Scene name>.RadialBake.ass
 - This document has not measured how large the effect of baking is. No numbers are given.
 
 ## Related
+
+![The Bake tab. It shows a note that baking is optional, buttons to bake the current scene, and a note that the scene has not been baked yet.](../../Shared/Images/bake-tab.png)
 
 - [Omni Manager overview](omni-manager.md)
 - [Managing cameras](camera.md)

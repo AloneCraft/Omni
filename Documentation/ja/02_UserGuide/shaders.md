@@ -59,6 +59,44 @@ Omni が、お使いの環境で対数版を作る、手書きの Shader は 17 
 - 元の Shader と対数版の対応は、元の URP の Shader の Asset のパスと、出力先の規則で決まります。名前が似ているだけでは、対応させません。
 - 変換の一覧にない標準の URP の Shader は、似た Shader へ置き換えません。使っている Material は、診断表示になります。
 
+### 各 Shader の役目と、対数化の工夫
+
+対数化で難しいのは、**画面の上の位置と、照明に使う位置が別になる**ことです。画面の上の位置は、距離を縮めた後(写像後)の位置です。照明は、縮める前の本当の位置(物理の位置)で計算しないと、光の向きや影が狂います。Omni は、どの Shader でも、この 2 つを分けて持つように書き換えます。
+
+次の図で、照明を物理の位置で計算した場合(Omni と同じ約束)と、写像後の位置で計算した場合を比べられます。形は同じで、明るさだけが変わります。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/lighting-space/index.html" title="照明を計算する空間" loading="lazy" height="900"></iframe>
+
+図が表示されない場合は、[操作できる図を単独で開きます](../../Shared/Interactive/lighting-space/index.html)。
+
+すべての Shader に共通する工夫は、次の 3 つです。
+
+- **元の文と完全に一致するときだけ書き換えます。** URP の版ごとに、書き換える場所の元の文を決めてあります。一致しなければ、一部だけ書き換えた Shader は作らず、失敗にします。もっともらしいが正しくない Shader を作らないためです。
+- **深度を書くすべての Pass が、同じ深度を書きます。** URP は、先に深度だけを描き、色の Pass で「深度が等しい画素だけを塗る」ことがあります(Depth Priming)。Pass ごとに深度が少しでも違うと、色が塗られず物体が消えます。
+- **模様(UV)は、本当の面の上の点を指すように補間します。** 縮めた後の位置で補間すると、模様が面の上で滑ります。
+
+系統ごとの役目と工夫は次のとおりです。
+
+| 系統 | Shader | 役目 | 対数化で特に工夫したこと |
+| --- | --- | --- | --- |
+| 基本 | `Lit` | 物理ベースの標準の質感 | 画面の位置と照明の位置を分ける。長い三角形のために、交点方式の SubShader を先頭に持つ |
+| 基本 | `ComplexLit` | Lit に、透明な上塗り(Clear Coat)などを足した質感 | 画面の位置と照明の位置を分ける |
+| 基本 | `SimpleLit` | 軽い計算の質感(物理ベースではない) | Lit と同じ。交点方式の SubShader を持つ |
+| 基本 | `BakedLit` | 焼いた光(Lightmap・Light Probe)だけで照らす | 画面の位置と照明の位置を分ける。交点方式の SubShader を持つ |
+| 基本 | `Unlit` | 照明を使わない | 画面の位置と深度だけを書き換える。交点方式の SubShader を持つ |
+| 粒子 | `ParticlesLit`、`ParticlesSimpleLit`、`ParticlesUnlit` | Particle System の粒子 | URP 17.6 の粒子は、頂点の位置を、Omni が差し替える関数より前に作る。そのままでは深度と選択の Pass だけが縮まず、色が塗られず粒子がほとんど消えた。Omni は、差し替えた関数を使うようにそろえる |
+| 木 | `SpeedTree7`、`SpeedTree7Billboard`、`SpeedTree8` | SpeedTree の木と、遠くの板の木 | 木専用の受け渡しの値を、画面の位置と照明の位置に分ける。SRP Batcher に対応しないので、Scene BRG には載せない |
+| 地形 | `TerrainLit` | Terrain の地表(4 層まで) | 地表を Omni の patch で描く。patch は Terrain の外で描くので、層の模様と配分の値を TerrainData から自分で写す |
+| 地形 | `TerrainLitAdd` | 5 層目からの追加の層 | 同じ深度の規則へそろえる。ただし Omni の patch は 4 層までで、5 層以上の Terrain は Unity の Terrain のまま描く |
+| 地形 | `TerrainLitBase` | 遠くを 1 枚の模様(basemap)で描く | 同じ深度の規則へそろえる |
+| 地形 | `TerrainLitBasemapGen` | basemap を作る | 地形の Shader の組として写しは作るが、対数の処理は入れない(画面に描く Shader ではないため) |
+| AR | `SpatialMappingOcclusion` | 現実の物の形で、後ろを隠す(深度だけを書く) | 深度を書く Pass に、画素ごとの対数の深度をつなぐ |
+| AR | `SpatialMappingWireframe` | 現実の物の形を、線で見せる | 同上 |
+
+地形の `DepthNormals` の Pass は、色の Pass と同じ深度を書くように、特に直しています。Depth Priming では、この Pass が先に深度を描くので、ずれると地表の色が落ちるためです。
+
+Shader Graph の 5 本と Decal は、Graph から作った Shader に同じ規則をつなぎます([Shader Graph](shader-graph.md)、[デカール](decals.md))。
+
 ### 変換の保証の 3 段階
 
 保証は、変換が再現することを表します。変換の入力が、検証した物と同じなら、検証した物と同じ出力になる、という意味です。見た目が正しいことの保証ではありません。

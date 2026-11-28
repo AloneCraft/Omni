@@ -2,7 +2,7 @@
 id: guide.scene-brg
 status: draft
 description: What Scene BRG (batched rendering) draws in batches, which Renderers are included and which are not, how to prepare BRG Materials, and how to tell whether it is on or off.
-translationOf: 00e2090e77b6e2cf
+translationOf: e68e28ca1f5e0487
 ---
 # Scene BRG (batched rendering)
 
@@ -18,6 +18,47 @@ To draw a large number of Mesh Renderers quickly while keeping the rules of Loga
 - When the Omni Manager shows "Scene BRG preparation failed".
 - When the look does not change although you changed a Material.
 - When you want to take a particular Renderer out of batched rendering.
+
+## How it works and what it solves
+
+Unity's BatchRendererGroup gathers many objects into one GPU buffer and draws them with few commands. As it is, it cannot be used for logarithmic rendering. It holds object positions as `float` matrices, so far objects lose precision. Also, the test that skips objects outside the screen (culling) does not work correctly on positions after compression. Scene BRG solves this as follows.
+
+### Positions are sent as differences from the camera, made on the CPU
+
+The GPU never subtracts huge coordinates. The CPU computes "the difference from the camera to the object" with the 192-bit Logical position. It splits that difference into a `float` mantissa and exponent and sends it to the GPU. The GPU only applies the logarithmic mapping to this difference.
+
+So an object one light year away and an object next to the camera are drawn at the correct position by the same rule. In Unity's standard BRG, the position is a `float` from the world origin, so objects jitter more the farther they are from the origin.
+
+The next diagram compares the two methods. As "Distance from the world origin" grows, the house on the left (subtracting world coordinates) breaks and jitters, while the right (making the difference from the camera first) does not change.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/camera-relative/index.html" title="Drawing a nearby object far from the origin" loading="lazy" height="760"></iframe>
+
+If the diagram does not appear, [open the interactive diagram on its own](../../Shared/Interactive/camera-relative/index.html).
+
+### Differences are kept per camera
+
+"The difference from the camera" depends on the camera. The Scene View and the Game View have different values. Scene BRG keeps each camera's differences in a separate area of the same buffer (up to 64 cameras). It tells cameras apart by the Camera component, not by the Camera's GameObject. Replacing the camera on the same GameObject does not mix in old values.
+
+### Data is laid out per item
+
+Inside the buffer, data is not grouped per object. It is laid out per item: "matrices", "lightmap positions", "Light Probe coefficients", "differences from the camera" (a layout called SoA). The first entry is an all-zero sentinel, and real objects start at the second entry. If an object without values is drawn by mistake, nothing appears.
+
+### Culling is separated before and after compression
+
+- Cameras that are not logarithmic skip objects outside the screen with the same plane test as Unity.
+- Logarithmic cameras, and shadows, picking and selection outlines, do not use the plane test and output every object. Positions after compression cannot be tested correctly with planes. Drawing everything is chosen over hiding something by mistake.
+- In both cases, Scene BRG first checks that every object's Bounds are finite numbers. If a value is broken, it stops without drawing.
+- Visibility is computed once with Burst, and the same result is used both to count objects and to write the draw commands.
+
+### Materials are drawn with a copy per original Material
+
+Drawing with BRG needs a BRG variant of the shader. Scene BRG makes one BRG Material per original Material GUID and shares it across every Scene that uses the same Material. The original Material's values are copied into the copy. The draw order (Render Queue) is copied too, because Unity resets the Render Queue to the default when the shader changes.
+
+### A problem in one Renderer does not stop everything
+
+A Renderer that batch drawing cannot represent (one with an external MaterialPropertyBlock, SpeedTree, and so on) stays on normal drawing by itself. Batch drawing for the whole Scene does not stop.
+
+On the other hand, when preparing the BRG Materials itself fails, Scene BRG does not take over Renderers until it succeeds (Fail Closed). This avoids showing a plausible but wrong image.
 
 ## How to tell whether it is on or off
 

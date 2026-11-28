@@ -2,7 +2,7 @@
 id: guide.omni-manager
 status: draft
 description: "The layout of the Omni Manager window: switching the rendering mode, the change review screen, the notifications area, the four tabs and the buttons at the top."
-translationOf: 13c559e3a0172ab3
+translationOf: 4189e4126feb2105
 ---
 # Omni Manager overview
 
@@ -33,6 +33,8 @@ The window is made of the following three parts, from the top.
 1. **Rendering mode switch** (the frame at the top left) and the **notifications** area (to its right, or below)
 2. **The row of tabs**, and the buttons at its right end
 3. **The contents of the tab**
+
+![The Omni Manager window. 1 is the rendering-mode switch at the upper left and the notification area at the upper right, 2 is the row of tabs and the buttons at its right end, and 3 is the contents of the tab (here, the Materials tab).](../../Shared/Images/omni-manager-annotated.png)
 
 ### Switching
 

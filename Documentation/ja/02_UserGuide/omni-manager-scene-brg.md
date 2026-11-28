@@ -116,6 +116,8 @@ URP の Forward(Forward+ ではない)の Renderer で描く Camera がある間
 
 ## 関連
 
+![Scene BRG のタブ。状態が準備完了、backend が BatchRendererGroup(製品)で、BRG 用 Material を再生成する 2 つのボタンと、最終確認の結果がある。](../../Shared/Images/scene-brg-tab.png)
+
 - [Omni Manager の全体](omni-manager.md)
 - [Scene BRG](scene-brg.md)
 - [Forward と Forward+](forward-and-forward-plus.md)

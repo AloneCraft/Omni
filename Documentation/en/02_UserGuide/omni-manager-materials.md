@@ -2,7 +2,7 @@
 id: guide.omni-manager-materials
 status: draft
 description: "The Materials tab of the Omni Manager: how to read the list and state of Materials, how to filter the display, the Details section, and the fact that applying and restoring are gathered in the switch at the top."
-translationOf: 665aa0a3f4575726
+translationOf: 2a027bbea22a1ded
 ---
 # Materials tab
 
@@ -107,6 +107,8 @@ For a Material that uses your own Shader, an "Ask AI to Convert in Shaders Tab" 
 - Materials used in a comparison Scene (the comparison Scene of Verification) become "Conversion not required / Excluded" in a "Project-wide" switch.
 
 ## Related
+
+![The Materials tab. It shows the counts of switch targets, the material list (Material, shader in use, current shader state, use count), and the details area below.](../../Shared/Images/materials-tab.png)
 
 - [Omni Manager overview](omni-manager.md)
 - [Managing materials](materials.md)

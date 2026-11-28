@@ -2,7 +2,7 @@
 id: guide.shaders
 status: draft
 description: The list of standard URP Shaders that support Logarithmic Rendering (with the matching verification Scenes), the three levels of conversion guarantee (guaranteed, validated only, cannot convert), and the Shaders that are not converted.
-translationOf: f045a3f66277a567
+translationOf: ac996c51cebb72c6
 ---
 # Managing shaders
 
@@ -59,6 +59,44 @@ Omni creates logarithmic versions in your environment for 17 hand-written Shader
 - The name of the logarithmic Shader made from the Decal Graph is `Omni/Radial/com.unity.render-pipelines.universal/Shaders/Decal` (a different name from the URP original `Shader Graphs/Decal`).
 - The correspondence between an original Shader and its logarithmic version is decided by the path of the original URP Shader Asset and the rules for the output location. Similar names alone do not make a match.
 - A standard URP Shader that is not in the conversion list is not replaced with a similar Shader. Materials that use it get the diagnostic display.
+
+### What each shader is for, and how it was made logarithmic
+
+The hard part of making a shader logarithmic is that **the position on screen and the position used for lighting become different**. The position on screen is the position after the distance is compressed (after mapping). Lighting must be computed at the true position before compression (the physical position), or light directions and shadows go wrong. For every shader, Omni rewrites it to keep these two apart.
+
+The next diagram compares lighting computed at the physical position (the same rule as Omni) with lighting computed at the position after mapping. The shape is the same; only the brightness changes.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/lighting-space/index.html" title="The space where lighting is computed" loading="lazy" height="900"></iframe>
+
+If the diagram does not appear, [open the interactive diagram on its own](../../Shared/Interactive/lighting-space/index.html).
+
+Three measures are common to every shader:
+
+- **Rewrite only when the original text matches exactly.** For each URP version, the original text at each rewrite location is fixed. If it does not match, Omni does not make a partly rewritten shader; it fails. This avoids making a plausible but wrong shader.
+- **Every pass that writes depth writes the same depth.** URP may draw depth first and then, in the color pass, paint only the pixels whose depth is equal (Depth Priming). If the depth differs even slightly between passes, color is not painted and the object disappears.
+- **Patterns (UVs) are interpolated to point at the true point on the surface.** Interpolating at the compressed position makes patterns slide across the surface.
+
+The role and measures per family are as follows.
+
+| Family | Shader | Role | What was done especially for logarithmic rendering |
+| --- | --- | --- | --- |
+| Basic | `Lit` | The standard physically based look | Separates the screen position from the lighting position. Has an intersection-method SubShader first, for long triangles |
+| Basic | `ComplexLit` | Lit plus a clear coat layer and more | Separates the screen position from the lighting position |
+| Basic | `SimpleLit` | A light-weight look (not physically based) | Same as Lit. Has an intersection-method SubShader |
+| Basic | `BakedLit` | Lit only by baked light (Lightmaps, Light Probes) | Separates the screen position from the lighting position. Has an intersection-method SubShader |
+| Basic | `Unlit` | No lighting | Rewrites only the screen position and depth. Has an intersection-method SubShader |
+| Particles | `ParticlesLit`, `ParticlesSimpleLit`, `ParticlesUnlit` | Particle System particles | URP 17.6 particles make the vertex position before the function Omni replaces. As it was, only the depth and selection passes were not compressed, color was not painted, and particles almost disappeared. Omni aligns them to use the replaced function |
+| Trees | `SpeedTree7`, `SpeedTree7Billboard`, `SpeedTree8` | SpeedTree trees and far billboard trees | Splits the tree-specific passed values into the screen position and the lighting position. They do not support the SRP Batcher, so they are not put on Scene BRG |
+| Terrain | `TerrainLit` | Terrain surface (up to 4 layers) | The surface is drawn with Omni patches. Patches are drawn outside the Terrain, so the layer textures and splat values are copied from the TerrainData by Omni itself |
+| Terrain | `TerrainLitAdd` | Additional layers from the 5th | Aligned to the same depth rule. Omni patches support up to 4 layers; a Terrain with 5 or more layers is drawn as a Unity Terrain |
+| Terrain | `TerrainLitBase` | Draws the distance with one texture (basemap) | Aligned to the same depth rule |
+| Terrain | `TerrainLitBasemapGen` | Makes the basemap | A copy is made as part of the Terrain shader set, but no logarithmic processing is added (it is not a shader that draws to the screen) |
+| AR | `SpatialMappingOcclusion` | Hides what is behind with the shape of real objects (writes depth only) | Connects per-pixel logarithmic depth to the pass that writes depth |
+| AR | `SpatialMappingWireframe` | Shows the shape of real objects as lines | Same as above |
+
+The Terrain `DepthNormals` pass is fixed especially so that it writes the same depth as the color pass. With Depth Priming this pass draws depth first, and any difference makes the surface color drop out.
+
+The five Shader Graphs and Decal connect the same rules into the shader made from the Graph ([Shader Graph](shader-graph.md), [Decals](decals.md)).
 
 ### The three levels of conversion guarantee
 

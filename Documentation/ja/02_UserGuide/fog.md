@@ -33,6 +33,12 @@ description: "URP の Fog が対数描画でどの距離で計算されるか。
 
 物理の位置で計算する経路では、URP 17.6 の仕様で、霧は常に画素ごとに計算されます(URP の `InitializeInputDataFog` が、画素ごとの計算を常に有効にしています)。
 
+次の図で、同じ霧の設定のまま、物理の奥行きで計算した霧と、写像後の奥行きで計算した霧を比べられます。写像後で計算すると、遠くの物ほど霧が薄くなります。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/fog-space/index.html" title="霧の濃さは、どの奥行きで決まるか" loading="lazy" height="900"></iframe>
+
+図が表示されない場合は、[操作できる図を単独で開きます](../../Shared/Interactive/fog-space/index.html)。
+
 ## 操作
 
 ### 標準の Fog を使う

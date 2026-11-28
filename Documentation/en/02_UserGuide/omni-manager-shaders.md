@@ -2,7 +2,7 @@
 id: guide.omni-manager-shaders
 status: draft
 description: "The Shaders tab of the Omni Manager: the state of the logarithmic version of each Shader, view-direction warnings and Marked as Handled, installing and restoring rendering effects (Camera Motion Vectors, SSAO), unpatched VFX, and requesting AI conversion of your own Shaders."
-translationOf: 70bbf6df1936ed10
+translationOf: 433ce492b5941595
 ---
 # Shaders tab
 
@@ -129,6 +129,8 @@ If even one request is pending or unconfirmed, the notification at the top of th
 - During Play and during compilation, you cannot do operations such as re-importing VFX.
 
 ## Related
+
+![The Shaders tab. It shows the URP profile, rendering effects, scene summary counts, and the shader list (state, source shader, relative path, use count).](../../Shared/Images/shaders-tab.png)
 
 - [Omni Manager overview](omni-manager.md)
 - [Materials tab](omni-manager-materials.md)

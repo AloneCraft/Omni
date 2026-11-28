@@ -36,6 +36,8 @@ Omni Manager は、Omni の設定を 1 か所にまとめたウィンドウで�
 
 ## 開いた直後の画面
 
+![QuickStart を開いた状態で、Omni Manager を最初に開いた画面。上に描画方式の切り替えと通知、下にマテリアルのタブがあり、4 つの Material が「標準」と表示されている。](../../Shared/Images/omni-manager-first-open.png)
+
 ウィンドウの上部に、描画方式の切り替えがあります。
 
 | 項目 | 意味 |

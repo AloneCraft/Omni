@@ -26,6 +26,8 @@ Omni は、位置と大きさを、`Logical Transform` が持つ固定小数点�
 
 `Bodies` の子にはしません。ルートに作ります。
 
+![Hierarchy。QuickStart の下に Directional Light、Main Camera、Bodies(4 つの球)があり、ルートに新しく作った My Star が選ばれている。](../../Shared/Images/place-hierarchy-my-star.png)
+
 ### 2. Logical Transform を付ける
 
 1. `My Star` を選びます。
@@ -33,6 +35,8 @@ Omni は、位置と大きさを、`Logical Transform` が持つ固定小数点�
 3. `Logical Transform` を検索し、`Omni/Logical Transform` を選びます。
 
 ルートの物体なので、確認の画面は出ません。
+
+![Logical Transform を付けた直後の Inspector。上の Transform は読み取り専用で「この Transform は LogicalTransform によって管理されています」と出る。下の Logical Transform に、位置、Rotation、Scale の欄がある。](../../Shared/Images/place-inspector-added.png)
 
 ### 3. 位置を入力する
 
@@ -53,6 +57,8 @@ Z の値は、1 光年(9.4607304725808 × 10^15 m)です。次の書き方でも
 `Scale` の X、Y、Z のそれぞれに、`1892146094516160` を入力します。距離の 5 分の 1 の直径で、Quick Start の `Star-sized 1 light year` と同じ大きさです。
 
 `Scale` の左の鍵のボタンを入れると、1 つの軸を変えたときに、ほかの軸にも同じ倍率が掛かります。
+
+![位置の Z に 1 光年、Scale に 1892146094516160 を入れた後の Inspector。Logical Transform の欄に値が入り、安全域の外なので精度を落とした値が Transform に入っている旨の表示が出る。](../../Shared/Images/logical-transform-inspector.png)
 
 ### 5. Material を付ける
 

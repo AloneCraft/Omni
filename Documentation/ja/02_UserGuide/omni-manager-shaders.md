@@ -129,6 +129,8 @@ URP の Screen Space Shadows の Renderer Feature を使う Renderer は、対�
 
 ## 関連
 
+![シェーダーのタブ。URP プロファイル、描画効果、シーン概要の数、シェーダー一覧(状態、元シェーダー、相対パス、使用数)がある。](../../Shared/Images/shaders-tab.png)
+
 - [Omni Manager の全体](omni-manager.md)
 - [Materials タブ](omni-manager-materials.md)
 - [シェーダーの管理](shaders.md)

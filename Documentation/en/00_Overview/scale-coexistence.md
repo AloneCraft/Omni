@@ -2,7 +2,7 @@
 id: overview.scale-coexistence
 status: draft
 description: This page explains why a nanometre-sized object and a planet can be placed in the same Scene, and gives the usable range (about ±3.96×10²⁸ m, position precision about 1.26×10⁻²⁹ m). It also points to verification Scenes you can check yourself.
-translationOf: 80af89d62472ebcd
+translationOf: 8a1a2ed2d3158504
 ---
 # Huge and tiny scales in one scene
 
@@ -14,6 +14,12 @@ There are two reasons.
 
 1. **Positions are held with the same precision everywhere.** Omni holds positions as 192-bit fixed point (Logical coordinates). The precision of a position does not change even when you are far from the origin. A Unity `float` becomes coarser the farther it is from the origin.
 2. **Distances are compressed when drawing.** Near objects keep their shape, and distant objects are compressed so that they fit on the same screen ([Radial logarithmic rendering, intuitively](radial-log-rendering.md)).
+
+The next diagram compares how a small object far away looks in Unity's `float` and in Omni's Logical. Move "Distance from the origin" to the right, and the `float` shape on the left breaks and finally collapses into points. Press "Move" to see the `float` position jump in steps.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/far-small-object/index.html" title="How does a small object far away look?" loading="lazy" height="820"></iframe>
+
+If the diagram does not appear, [open the interactive diagram on its own](../../Shared/Interactive/far-small-object/index.html).
 
 ## Usable range
 

@@ -1,0 +1,238 @@
+<!doctype html>
+<!--
+  霧を、物理(写像前)の奥行きで計算するか、写像後の奥行きで計算するかで、濃さがどう変わるかを比べる図。
+  単体で開いても、ページへ埋め込んでも動く(外部のファイルを読まない)。
+  - 霧の式は URP と同じ形(ShaderVariablesFunctions.hlsl の ComputeFogFactor・ComputeFogIntensity と unity_FogParams):
+      Linear: 見える割合 = clamp((End − z) / (End − Start), 0, 1)
+      Exponential: 見える割合 = exp2(−k·z)
+      Exponential Squared: 見える割合 = exp2(−(k·z)²)
+    k は unity_FogParams.x(Unity が Density から作る係数。作り方は確かめていないので、図では k を直接動かす)。
+    霧の量 = 1 − 見える割合。z はカメラからの奥行き(Near を引く分は省いた)。
+  - 写像後の奥行きは F(d) = log2(1 + d·M)(RadialWarp.hlsl。M は View Scale)。視線の正面の物体として、奥行き = 距離とした。
+  どの経路がどちらを使うかは、文書の本文の表(fog.md)が正本。この図は、2 つの計算の違いを見せる説明用の図。
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fog space</title>
+<style>
+	:root { color-scheme: light; --ink: #10151b; --muted: #55606d; --line: #d5dbe3; --accent: #1b6c99; --warm: #c2410c; --bg: #ffffff; --panel: #f4f6f9; }
+	* { box-sizing: border-box; }
+	body { margin: 0; padding: 14px 16px 18px; font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif; color: var(--ink); background: var(--bg); }
+	h1 { font-size: 16px; margin: 0 0 2px; }
+	.sub { color: var(--muted); margin: 0 0 12px; font-size: 13px; }
+	.top { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+	button { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 3px 10px; cursor: pointer; font: inherit; color: var(--ink); }
+	button.lang { color: var(--muted); white-space: nowrap; }
+	button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+	.modes { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+	.controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 20px; background: var(--panel); border-radius: 8px; padding: 12px 14px; }
+	.controls label { display: block; font-weight: 600; }
+	.controls output { float: right; font-weight: 400; font-variant-numeric: tabular-nums; }
+	.controls small { display: block; color: var(--muted); font-weight: 400; }
+	.hidden { display: none; }
+	input[type=range] { width: 100%; margin: 6px 0 2px; accent-color: var(--accent); }
+	svg { width: 100%; height: auto; display: block; margin-top: 12px; }
+	.swatches { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
+	.swatch { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+	.swatch .box { height: 46px; border-radius: 4px; margin: 6px 0; position: relative; overflow: hidden; }
+	.swatch .obj { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; }
+	.swatch h2 { font-size: 13px; margin: 0; }
+	.phys h2 { color: var(--accent); }
+	.mapped h2 { color: var(--warm); }
+	.num { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--muted); }
+	.note { color: var(--muted); font-size: 12px; margin-top: 10px; }
+	@media (max-width: 560px) { .controls { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="top">
+	<div>
+		<h1 data-t="title"></h1>
+		<p class="sub" data-t="sub"></p>
+	</div>
+	<button class="lang" id="lang" type="button"></button>
+</div>
+
+<div class="modes" id="modes"></div>
+
+<div class="controls">
+	<div id="linearBox">
+		<label for="start"><span data-t="start"></span> <output id="startOut"></output></label>
+		<input id="start" type="range" min="0" max="10" step="0.05" value="2">
+		<label for="end"><span data-t="end"></span> <output id="endOut"></output></label>
+		<input id="end" type="range" min="0" max="12" step="0.05" value="5">
+	</div>
+	<div id="densityBox" class="hidden">
+		<label for="density"><span data-t="density"></span> <output id="densityOut"></output></label>
+		<input id="density" type="range" min="-10" max="0" step="0.05" value="-4">
+		<small data-t="densityHelp"></small>
+	</div>
+	<div>
+		<label for="dist"><span data-t="distance"></span> <output id="distOut"></output></label>
+		<input id="dist" type="range" min="0" max="12" step="0.02" value="4">
+		<label for="m"><span data-t="viewScale"></span> <output id="mOut"></output></label>
+		<input id="m" type="range" min="-3" max="6" step="0.1" value="0">
+		<small data-t="viewScaleHelp"></small>
+	</div>
+</div>
+
+<svg id="chart" viewBox="0 0 600 300" role="img"></svg>
+
+<div class="swatches">
+	<div class="swatch phys">
+		<h2 data-t="phys"></h2>
+		<div class="box" id="boxP"><div class="obj" id="objP"></div></div>
+		<div class="num" id="numP"></div>
+	</div>
+	<div class="swatch mapped">
+		<h2 data-t="mapped"></h2>
+		<div class="box" id="boxM"><div class="obj" id="objM"></div></div>
+		<div class="num" id="numM"></div>
+	</div>
+</div>
+
+<p class="note" data-t="note"></p>
+
+<script>
+const TEXT = {
+	ja: {
+		other: 'English',
+		title: '霧の濃さは、どの奥行きで決まるか',
+		sub: '同じ霧の設定で、物理(写像前)の奥行きで計算した霧と、写像後の奥行きで計算した霧を比べます。',
+		modes: ['線形(Linear)', '指数(Exponential)', '指数の 2 乗(Exponential Squared)'],
+		start: '霧が始まる距離(Start)', end: '霧が濃くなりきる距離(End)',
+		density: '霧の係数 k(unity_FogParams.x)', densityHelp: 'Unity が Density から作る値。右へ行くほど濃い(10 の何乗)。',
+		distance: '物体の距離', viewScale: 'View Scale(M)', viewScaleHelp: '写像の曲がり始めを決める値(10 の何乗)。',
+		phys: '物理の奥行きで計算(Omni の Lit など)', mapped: '写像後の奥行きで計算',
+		amount: (a, z) => `霧の量 ${a}%(計算に使った奥行き ${z})`,
+		axisX: '物体の距離(m)', axisY: '霧の量',
+		note: '縦軸は霧の量(0 は霧なし、1 は霧の色だけ)。写像後の奥行きは F(d) = log2(1 + d·M) で、遠いほど縮むので、写像後で計算すると遠くの霧が薄くなります。どの Shader がどちらで計算するかは、本文の表を読んでください。説明用の図で、Near を引く分は省いています。',
+	},
+	en: {
+		other: '日本語',
+		title: 'Which depth decides the fog density?',
+		sub: 'With the same fog settings, compare fog computed from the physical (before mapping) depth and fog computed from the depth after mapping.',
+		modes: ['Linear', 'Exponential', 'Exponential Squared'],
+		start: 'Distance where fog starts (Start)', end: 'Distance where fog is full (End)',
+		density: 'Fog coefficient k (unity_FogParams.x)', densityHelp: 'The value Unity makes from Density. Denser to the right (power of 10).',
+		distance: 'Distance of the object', viewScale: 'View Scale (M)', viewScaleHelp: 'Decides where the mapping starts to bend (power of 10).',
+		phys: 'Computed from physical depth (Omni Lit and others)', mapped: 'Computed from depth after mapping',
+		amount: (a, z) => `Fog amount ${a}% (depth used: ${z})`,
+		axisX: 'Distance of the object (m)', axisY: 'Fog amount',
+		note: 'The vertical axis is the fog amount (0 is no fog, 1 is only the fog color). The depth after mapping is F(d) = log2(1 + d·M) and shrinks with distance, so computing after mapping makes distant fog thinner. Which shader uses which is in the table in the text. This is an illustration; subtracting Near is omitted.',
+	},
+};
+
+let lang = 'en';
+try { if (window.parent !== window) lang = window.parent.document.documentElement.lang || lang; } catch (e) { /* 別の出どころ */ }
+if (lang === 'en' && window.parent === window && (navigator.language || '').toLowerCase().startsWith('ja')) lang = 'ja';
+lang = lang.toLowerCase().startsWith('ja') ? 'ja' : 'en';
+
+let mode = 0;
+const $ = (id) => document.getElementById(id);
+const FOG = [176, 190, 204];
+const OBJ = [194, 65, 12];
+
+function sup(n) { return String(n).replace(/[-0-9]/g, (c) => '⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(c)]); }
+function fmt(v) {
+	if (!Number.isFinite(v)) return '—';
+	const a = Math.abs(v);
+	if (a >= 1e-2 && a < 1e5) return String(Number(v.toPrecision(3)));
+	const [m, e] = v.toExponential(2).split('e');
+	return `${m}×10${sup(Number(e))}`;
+}
+const mapped = (d, M) => Math.log2(1 + d * M);
+
+// 霧の量(0〜1)。URP と同じ式。
+function fogAmount(z) {
+	if (mode === 0) {
+		const s = 10 ** Number($('start').value), e = 10 ** Number($('end').value);
+		const visible = e > s ? Math.min(1, Math.max(0, (e - z) / (e - s))) : (z < s ? 1 : 0);
+		return 1 - visible;
+	}
+	const k = 10 ** Number($('density').value);
+	if (mode === 1) return 1 - 2 ** (-k * z);
+	const f = k * z;
+	return 1 - 2 ** (-(f * f));
+}
+
+function mix(a) { return `rgb(${OBJ.map((c, i) => Math.round(c * (1 - a) + FOG[i] * a)).join(',')})`; }
+
+function draw() {
+	const t = TEXT[lang];
+	const M = 10 ** Number($('m').value);
+	const W = 600, H = 300, L = 48, R = 12, T = 12, B = 40;
+	const xMin = 0, xMax = 12;
+	const px = (lx) => L + ((lx - xMin) / (xMax - xMin)) * (W - L - R);
+	const py = (f) => H - B - f * (H - T - B);
+	const parts = [];
+	for (let lx = xMin; lx <= xMax; lx += 1) {
+		parts.push(`<line x1="${px(lx)}" y1="${py(0)}" x2="${px(lx)}" y2="${py(1)}" stroke="${lx % 3 === 0 ? '#d5dbe3' : '#eef1f5'}"/>`);
+		if (lx % 3 === 0) parts.push(`<text x="${px(lx)}" y="${py(0) + 16}" text-anchor="middle" font-size="11" fill="#55606d">10${sup(lx)}</text>`);
+	}
+	for (let f = 0; f <= 1.0001; f += 0.25) {
+		parts.push(`<line x1="${px(xMin)}" y1="${py(f)}" x2="${px(xMax)}" y2="${py(f)}" stroke="#e3e8ee"/>`);
+		parts.push(`<text x="${px(xMin) - 6}" y="${py(f) + 4}" text-anchor="end" font-size="11" fill="#55606d">${f}</text>`);
+	}
+	const phys = [], map = [];
+	for (let lx = xMin; lx <= xMax + 1e-9; lx += 0.04) {
+		const d = 10 ** lx;
+		phys.push(`${px(lx).toFixed(1)},${py(fogAmount(d)).toFixed(1)}`);
+		map.push(`${px(lx).toFixed(1)},${py(fogAmount(mapped(d, M))).toFixed(1)}`);
+	}
+	parts.push(`<polyline points="${phys.join(' ')}" fill="none" stroke="#1b6c99" stroke-width="2.5"/>`);
+	parts.push(`<polyline points="${map.join(' ')}" fill="none" stroke="#c2410c" stroke-width="2.5" stroke-dasharray="7 4"/>`);
+	const dl = Number($('dist').value);
+	parts.push(`<line x1="${px(dl)}" y1="${py(0)}" x2="${px(dl)}" y2="${py(1)}" stroke="#10151b" stroke-dasharray="3 3"/>`);
+	parts.push(`<text x="${(px(xMin) + px(xMax)) / 2}" y="${H - 6}" text-anchor="middle" font-size="12" fill="#55606d">${t.axisX}</text>`);
+	parts.push(`<text x="14" y="${(py(0) + py(1)) / 2}" text-anchor="middle" font-size="12" fill="#55606d" transform="rotate(-90 14 ${(py(0) + py(1)) / 2})">${t.axisY}</text>`);
+	$('chart').innerHTML = parts.join('');
+	$('chart').setAttribute('aria-label', t.title);
+
+	const d = 10 ** dl;
+	const zp = d, zm = mapped(d, M);
+	const ap = fogAmount(zp), am = fogAmount(zm);
+	const fogCss = `rgb(${FOG.join(',')})`;
+	$('boxP').style.background = fogCss; $('boxM').style.background = fogCss;
+	$('objP').style.background = mix(ap); $('objM').style.background = mix(am);
+	$('numP').textContent = t.amount(Math.round(ap * 100), fmt(zp) + ' m');
+	$('numM').textContent = t.amount(Math.round(am * 100), fmt(zm));
+	$('distOut').textContent = fmt(d) + ' m';
+	$('mOut').textContent = fmt(M);
+	$('startOut').textContent = fmt(10 ** Number($('start').value)) + ' m';
+	$('endOut').textContent = fmt(10 ** Number($('end').value)) + ' m';
+	$('densityOut').textContent = fmt(10 ** Number($('density').value));
+}
+
+function render() {
+	const t = TEXT[lang];
+	document.documentElement.lang = lang;
+	$('lang').textContent = t.other;
+	document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t[el.dataset.t]; });
+	const modes = $('modes');
+	modes.innerHTML = '';
+	t.modes.forEach((label, i) => {
+		const b = document.createElement('button');
+		b.type = 'button'; b.textContent = label; b.classList.toggle('on', i === mode);
+		b.addEventListener('click', () => { mode = i; render(); });
+		modes.appendChild(b);
+	});
+	$('linearBox').classList.toggle('hidden', mode !== 0);
+	$('densityBox').classList.toggle('hidden', mode === 0);
+	draw();
+	fitFrame();
+}
+
+function fitFrame() {
+	try { if (window.frameElement) window.frameElement.style.height = `${document.documentElement.scrollHeight + 2}px`; } catch (e) { /* 別の出どころ */ }
+}
+
+['start', 'end', 'density', 'dist', 'm'].forEach((id) => $(id).addEventListener('input', draw));
+$('lang').addEventListener('click', () => { lang = lang === 'ja' ? 'en' : 'ja'; render(); });
+window.addEventListener('resize', fitFrame);
+render();
+</script>
+</body>
+</html>

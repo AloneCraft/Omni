@@ -1,0 +1,296 @@
+<!doctype html>
+<!--
+  原点から遠い場所に小さな物を置いたとき、Unity の float と Omni の Logical で、形と動きがどう変わるかを見せる図。
+  単体で開いても、ページへ埋め込んでも動く(外部のファイルを読まない)。
+  - float: 頂点の world 座標を JavaScript の Math.fround で IEEE 754 単精度へ丸める(Unity の Transform と頂点の位置と同じ表し方)。
+    描くのは fround(d + x) − fround(d) を倍精度で求めた値なので、丸めの結果そのものを見せている。
+  - Logical(Q95.96): 位置の間隔はどこでも 2^−96 m(Assets/Omni/Core/Runtime/Logical/Precision.cs)。表せるのは |x| ≤ 2^95 m。
+    この図の範囲(物体は 10^−15 m 以上)では、丸めは画面に見えない。
+  - 描画のときは、Omni はカメラからの差を作ってから float へ変える。その細かさは、カメラからの距離で決まる(説明は本文)。
+  丸めだけを見せる説明用の図で、演算の誤差の積み重ねは含まない。
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Far small object</title>
+<style>
+	:root { color-scheme: light; --ink: #10151b; --muted: #55606d; --line: #d5dbe3; --accent: #1b6c99; --warm: #c2410c; --good: #15803d; --bg: #ffffff; --panel: #f4f6f9; }
+	* { box-sizing: border-box; }
+	body { margin: 0; padding: 14px 16px 18px; font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif; color: var(--ink); background: var(--bg); }
+	h1 { font-size: 16px; margin: 0 0 2px; }
+	.sub { color: var(--muted); margin: 0 0 12px; font-size: 13px; }
+	.top { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+	button { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 3px 10px; cursor: pointer; font: inherit; color: var(--ink); }
+	button.lang { color: var(--muted); white-space: nowrap; }
+	button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+	.presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+	.controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 20px; background: var(--panel); border-radius: 8px; padding: 12px 14px; }
+	.controls label { display: block; font-weight: 600; }
+	.controls output { float: right; font-weight: 400; font-variant-numeric: tabular-nums; }
+	.controls small { display: block; color: var(--muted); font-weight: 400; }
+	input[type=range] { width: 100%; margin: 6px 0 2px; accent-color: var(--accent); }
+	.views { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; }
+	.view h2 { font-size: 13px; margin: 0 0 4px; }
+	.view h2.float { color: var(--warm); }
+	.view h2.logical { color: var(--accent); }
+	canvas { width: 100%; aspect-ratio: 1 / 1; display: block; border: 1px solid var(--line); border-radius: 6px; background: #fbfcfd; }
+	.verdict { margin-top: 4px; font-size: 13px; min-height: 3em; }
+	.verdict b.bad { color: var(--warm); }
+	.verdict b.ok { color: var(--good); }
+	.row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+	.note { color: var(--muted); font-size: 12px; margin-top: 10px; }
+	#move { white-space: nowrap; }
+	/* 左右を並べて比べる図なので、絵は狭い画面でも横に並べる。操作の欄だけを縦に並べる。 */
+	@media (max-width: 560px) { .controls { grid-template-columns: 1fr; } .views { gap: 8px; } }
+	@media (max-width: 300px) { .views { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="top">
+	<div>
+		<h1 data-t="title"></h1>
+		<p class="sub" data-t="sub"></p>
+	</div>
+	<button class="lang" id="lang" type="button"></button>
+</div>
+
+<div class="presets" id="presets"></div>
+
+<div class="controls">
+	<div>
+		<label for="d"><span data-t="distance"></span> <output id="dOut"></output></label>
+		<input id="d" type="range" min="0" max="28.5" step="0.05" value="6.8">
+		<small data-t="distanceHelp"></small>
+	</div>
+	<div>
+		<label for="s"><span data-t="size"></span> <output id="sOut"></output></label>
+		<input id="s" type="range" min="-15" max="26" step="0.05" value="-3">
+		<small data-t="sizeHelp"></small>
+	</div>
+</div>
+
+<div class="row">
+	<button id="move" type="button"></button>
+	<span class="note" id="spacing" style="margin:0"></span>
+</div>
+
+<div class="views">
+	<div class="view">
+		<h2 class="float" data-t="floatTitle"></h2>
+		<canvas id="cf" width="480" height="480" role="img"></canvas>
+		<div class="verdict" id="vf"></div>
+	</div>
+	<div class="view">
+		<h2 class="logical" data-t="logicalTitle"></h2>
+		<canvas id="cl" width="480" height="480" role="img"></canvas>
+		<div class="verdict" id="vl"></div>
+	</div>
+</div>
+
+<p class="note" data-t="note"></p>
+
+<script>
+const TEXT = {
+	ja: {
+		other: 'English',
+		title: '遠くに置いた小さな物は、どう見えるか',
+		sub: '原点から遠い場所に小さな物を置いたとき、Unity の float と Omni の Logical で、形と動きを比べます。絵は物体の近くを拡大したものです。',
+		distance: '原点からの距離', distanceHelp: '物体を置く場所。右へ行くほど遠い(10 の何乗 m)。',
+		size: '物体の大きさ', sizeHelp: '物体の直径。右へ行くほど大きい(10 の何乗 m)。',
+		move: '動かす', stop: '止める',
+		floatTitle: 'Unity の float(Transform・頂点の位置)', logicalTitle: 'Omni の Logical(192 bit の固定小数点)',
+		spacing: (f, s) => `頂点の位置で float が表せる間隔: ${f}(物体の大きさの ${s} 倍)。Logical の間隔はどこでも 1.26×10⁻²⁹ m。`,
+		vOk: '<b class="ok">問題なし。</b>位置の間隔は、物体よりずっと細かい。',
+		vJitter: '<b class="bad">形は保つが、震える。</b>動かすと、位置が小刻みに飛ぶ。',
+		vBroken: '<b class="bad">形が崩れる。</b>頂点が、表せる位置へ寄せられる。',
+		vCollapsed: '<b class="bad">形が無くなる。</b>物体全体が、数個の点につぶれる。',
+		vLogical: '<b class="ok">形も動きも保つ。</b>位置の間隔は、どこでも同じ。',
+		vRange: '<b class="bad">範囲の外。</b>Logical で表せるのは約 ±3.96×10²⁸ m まで。',
+		note: '左は、頂点の world の位置を、Unity と同じ単精度の float に丸めて描いています。右は、Omni の Logical の位置の細かさ(2⁻⁹⁶ m)で描いています。描くときは、Omni はカメラからの差を作ってから float へ変えるので、カメラの近くの物は細かく描けます。丸めだけを見せる説明用の図です。',
+		presets: [
+			['原点の近くの 1 mm の部品', 0, -3],
+			['原点から 100 m の 1 mm の部品', 2, -3],
+			['原点から 2 km の 1 mm の部品', 3.301, -3],
+			['地球の表面の 1 mm の部品', 6.804, -3],
+			['月までの距離の人', 8.585, 0.23],
+			['1 光年先の人工衛星', 15.976, 1],
+		],
+	},
+	en: {
+		other: '日本語',
+		title: 'How does a small object far away look?',
+		sub: 'Place a small object far from the origin, and compare its shape and motion in Unity\'s float and Omni\'s Logical. The pictures are close-ups around the object.',
+		distance: 'Distance from the origin', distanceHelp: 'Where the object is placed. Farther to the right (power of 10, in m).',
+		size: 'Size of the object', sizeHelp: 'The diameter of the object. Larger to the right (power of 10, in m).',
+		move: 'Move', stop: 'Stop',
+		floatTitle: 'Unity float (Transform, vertex positions)', logicalTitle: 'Omni Logical (192-bit fixed point)',
+		spacing: (f, s) => `Spacing float can hold at the vertex positions: ${f} (${s} times the object size). Logical spacing is 1.26×10⁻²⁹ m everywhere.`,
+		vOk: '<b class="ok">No problem.</b> Position spacing is much finer than the object.',
+		vJitter: '<b class="bad">Shape holds, but it jitters.</b> When moved, the position jumps in small steps.',
+		vBroken: '<b class="bad">Shape breaks.</b> Vertices are pulled to positions float can hold.',
+		vCollapsed: '<b class="bad">Shape is lost.</b> The whole object collapses into a few points.',
+		vLogical: '<b class="ok">Shape and motion are kept.</b> Position spacing is the same everywhere.',
+		vRange: '<b class="bad">Out of range.</b> Logical holds up to about ±3.96×10²⁸ m.',
+		note: 'The left side rounds the world positions of the vertices to single-precision float, as Unity does. The right side draws with the precision of Omni Logical positions (2⁻⁹⁶ m). When drawing, Omni makes the difference from the camera before converting to float, so objects near the camera are drawn finely. This is an illustration that shows rounding only.',
+		presets: [
+			['1 mm part near the origin', 0, -3],
+			['1 mm part 100 m from the origin', 2, -3],
+			['1 mm part 2 km from the origin', 3.301, -3],
+			['1 mm part on the Earth\'s surface', 6.804, -3],
+			['A person at the Moon\'s distance', 8.585, 0.23],
+			['A satellite 1 light year away', 15.976, 1],
+		],
+	},
+};
+
+let lang = 'en';
+try { if (window.parent !== window) lang = window.parent.document.documentElement.lang || lang; } catch (e) { /* 別の出どころのページへ埋め込まれた場合 */ }
+if (lang === 'en' && window.parent === window && (navigator.language || '').toLowerCase().startsWith('ja')) lang = 'ja';
+lang = lang.toLowerCase().startsWith('ja') ? 'ja' : 'en';
+
+const LOGICAL_LIMIT = 2 ** 95;
+const dInput = document.getElementById('d');
+const sInput = document.getElementById('s');
+const moveButton = document.getElementById('move');
+let moving = false;
+let phase = 0;
+let lastTime = 0;
+
+function sup(n) { return String(n).replace(/[-0-9]/g, (c) => '⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(c)]); }
+function fmt(value) {
+	if (!Number.isFinite(value)) return '—';
+	if (value === 0) return '0 m';
+	const a = Math.abs(value);
+	if (a >= 1e-3 && a < 1e5) return `${Number(value.toPrecision(3))} m`;
+	const [m, e] = value.toExponential(2).split('e');
+	return `${m}×10${sup(Number(e))} m`;
+}
+function ratioText(r) {
+	if (r < 1e-3 || r >= 1e5) { const [m, e] = r.toExponential(1).split('e'); return `${m}×10${sup(Number(e))}`; }
+	return String(Number(r.toPrecision(2)));
+}
+// 単精度の float で、値 x の付近で表せる間隔(2 のべき)。
+function floatSpacing(x) {
+	const a = Math.abs(x);
+	if (a < 2 ** -126) return 2 ** -149;
+	return 2 ** (Math.floor(Math.log2(a)) - 23);
+}
+
+function draw(canvas, d, s, offset, useFloat) {
+	const ctx = canvas.getContext('2d');
+	const W = canvas.width, H = canvas.height;
+	ctx.clearRect(0, 0, W, H);
+	const view = s * 2.4; // 絵の幅は物体の 2.4 倍
+	const px = W / view;
+	const cx = W / 2, cy = H / 2;
+	const base = useFloat ? Math.fround(d) : d;
+	// 表せる位置の格子(画面で 6 px 以上の間隔のときだけ)
+	if (useFloat) {
+		const g = floatSpacing(d + s / 2);
+		if (g * px >= 6) {
+			ctx.strokeStyle = '#e3e8ee'; ctx.lineWidth = 1;
+			const k0 = Math.ceil((-view / 2) / g), k1 = Math.floor((view / 2) / g);
+			for (let k = k0; k <= k1 && k - k0 < 400; k++) {
+				const x = cx + k * g * px; const y = cy - k * g * px;
+				ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+				ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+			}
+		}
+	}
+	// 物体: 48 角形の円。頂点の world 座標を丸めてから、基準との差を描く。
+	const N = 48;
+	const pts = [];
+	for (let i = 0; i < N; i++) {
+		const a = (i / N) * Math.PI * 2;
+		const lx = offset + Math.cos(a) * s / 2;
+		const ly = Math.sin(a) * s / 2;
+		let wx, wy;
+		if (useFloat) { wx = Math.fround(d + lx) - base; wy = Math.fround(d + ly) - base; }
+		else { wx = lx; wy = ly; }
+		pts.push([cx + wx * px, cy - wy * px]);
+	}
+	ctx.fillStyle = useFloat ? 'rgba(194, 65, 12, 0.18)' : 'rgba(27, 108, 153, 0.18)';
+	ctx.strokeStyle = useFloat ? '#c2410c' : '#1b6c99';
+	ctx.lineWidth = 2;
+	ctx.beginPath();
+	pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+	ctx.closePath(); ctx.fill(); ctx.stroke();
+	ctx.fillStyle = ctx.strokeStyle;
+	for (const [x, y] of pts) { ctx.beginPath(); ctx.arc(x, y, 2.5, 0, Math.PI * 2); ctx.fill(); }
+	// 本当の中心の位置(点線の十字)
+	ctx.strokeStyle = '#9aa5b1'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+	const tx = cx + offset * px;
+	ctx.beginPath(); ctx.moveTo(tx - 10, cy); ctx.lineTo(tx + 10, cy); ctx.moveTo(tx, cy - 10); ctx.lineTo(tx, cy + 10); ctx.stroke();
+	ctx.setLineDash([]);
+	// 縮尺の棒(物体の直径)
+	ctx.fillStyle = '#55606d'; ctx.font = '13px system-ui, sans-serif';
+	const barY = H - 18, barX = 16;
+	ctx.fillRect(barX, barY, s * px, 2);
+	ctx.fillText(fmt(s), barX, barY - 6);
+}
+
+function render() {
+	const t = TEXT[lang];
+	document.documentElement.lang = lang;
+	document.getElementById('lang').textContent = t.other;
+	document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t[el.dataset.t]; });
+	moveButton.textContent = moving ? t.stop : t.move;
+	moveButton.classList.toggle('on', moving);
+	const presets = document.getElementById('presets');
+	presets.innerHTML = '';
+	t.presets.forEach(([label, dl, sl]) => {
+		const b = document.createElement('button');
+		b.type = 'button'; b.textContent = label;
+		b.addEventListener('click', () => { dInput.value = dl; sInput.value = sl; update(); });
+		presets.appendChild(b);
+	});
+	update();
+}
+
+function update() {
+	const t = TEXT[lang];
+	const d = 10 ** Number(dInput.value);
+	const s = 10 ** Number(sInput.value);
+	document.getElementById('dOut').textContent = fmt(d);
+	document.getElementById('sOut').textContent = fmt(s);
+	// 細かさを決めるのは、頂点の座標の大きさ(中心からいちばん遠い頂点は d + s/2)。
+	// 原点の近くの大きな物は、座標が大きくても、大きさに対する比は float の約 1000 万分の 1 で、形は崩れない。
+	const g = floatSpacing(d + s / 2);
+	const r = g / s;
+	document.getElementById('spacing').textContent = t.spacing(fmt(g), ratioText(r));
+	// 動かすときは、物体の直径の 0.3 倍の幅で、ゆっくり往復させる。
+	const offset = Math.sin(phase) * s * 0.3;
+	draw(document.getElementById('cf'), d, s, offset, true);
+	draw(document.getElementById('cl'), d, s, offset, false);
+	const vf = r < 1e-3 ? t.vOk : r < 0.05 ? t.vJitter : r < 0.5 ? t.vBroken : t.vCollapsed;
+	document.getElementById('vf').innerHTML = vf;
+	document.getElementById('vl').innerHTML = d + s > LOGICAL_LIMIT ? t.vRange : t.vLogical;
+	document.getElementById('cf').setAttribute('aria-label', t.floatTitle);
+	document.getElementById('cl').setAttribute('aria-label', t.logicalTitle);
+}
+
+function tick(time) {
+	if (!moving) return;
+	if (lastTime) phase += (time - lastTime) / 1000 * 0.9;
+	lastTime = time;
+	update();
+	requestAnimationFrame(tick);
+}
+
+function fitFrame() {
+	try {
+		if (window.frameElement) window.frameElement.style.height = `${document.documentElement.scrollHeight + 2}px`;
+	} catch (e) { /* 別の出どころ */ }
+}
+
+dInput.addEventListener('input', update);
+sInput.addEventListener('input', update);
+moveButton.addEventListener('click', () => { moving = !moving; lastTime = 0; render(); if (moving) requestAnimationFrame(tick); });
+document.getElementById('lang').addEventListener('click', () => { lang = lang === 'ja' ? 'en' : 'ja'; render(); fitFrame(); });
+window.addEventListener('resize', fitFrame);
+render();
+fitFrame();
+</script>
+</body>
+</html>

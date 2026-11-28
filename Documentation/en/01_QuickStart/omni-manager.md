@@ -2,7 +2,7 @@
 id: quickstart.omni-manager
 status: draft
 description: How to open the Omni Manager from the Omni Overlay in the Scene View, and how to show the Overlay when it is hidden.
-translationOf: 003a67b7195cbe93
+translationOf: 2b1e8cf3f14603ad
 ---
 # Open the Omni Manager
 
@@ -36,6 +36,8 @@ The checkbox and the window are linked. If you close the window, the checkbox is
 After you close the guide box, you can still show `Omni` from the same `Overlays` menu.
 
 ## What you see when the window opens
+
+![The Omni Manager opened for the first time with QuickStart loaded. The rendering-mode switch and notifications are at the top, and the Materials tab below lists four Materials shown as standard.](../../Shared/Images/omni-manager-first-open.png)
 
 The rendering mode switch is at the top of the window.
 

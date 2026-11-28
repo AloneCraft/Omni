@@ -14,6 +14,12 @@ Omni では、ナノメートルの物体と惑星を、**同じ Scene の、同
 1. **位置が、どこでも同じ細かさで持たれます。** Omni は、位置を 192 bit の固定小数点(Logical 座標)で持ちます。原点から遠くても、位置の細かさは変わりません。Unity の `float` は、遠いほど粗くなります。
 2. **描くときに、距離を縮めます。** 近くの物は形を保ち、遠くの物を縮めて、同じ画面に収めます([放射対数レンダリングを直感で理解する](radial-log-rendering.md))。
 
+次の図で、遠くに置いた小さな物が、Unity の `float` と Omni の Logical でどう見えるかを比べられます。「原点からの距離」を右へ動かすと、左の `float` の形が崩れ、最後は点につぶれます。「動かす」を押すと、`float` では位置がカクカクと飛ぶ様子も見えます。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/far-small-object/index.html" title="遠くに置いた小さな物は、どう見えるか" loading="lazy" height="820"></iframe>
+
+図が表示されない場合は、[操作できる図を単独で開きます](../../Shared/Interactive/far-small-object/index.html)。
+
 ## 扱える範囲
 
 | 項目 | 値 |

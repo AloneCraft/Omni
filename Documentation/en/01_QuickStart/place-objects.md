@@ -2,7 +2,7 @@
 id: quickstart.place-objects
 status: draft
 description: Create a sphere, add a Logical Transform, and place it 1 light year away. Shows the ways to enter values and where expressions and units can be used.
-translationOf: "87343265809e0619"
+translationOf: 3df95120ddd8a797
 ---
 # Place objects
 
@@ -27,6 +27,8 @@ Omni keeps the position and size exactly, as fixed-point values held by `Logical
 
 Do not make it a child of `Bodies`. Create it at the root.
 
+![The Hierarchy. Under QuickStart are Directional Light, Main Camera and Bodies (four spheres), and the newly created My Star is selected at the root.](../../Shared/Images/place-hierarchy-my-star.png)
+
 ### 2. Add Logical Transform
 
 1. Select `My Star`.
@@ -34,6 +36,8 @@ Do not make it a child of `Bodies`. Create it at the root.
 3. Search for `Logical Transform`, and select `Omni/Logical Transform`.
 
 Because the object is at the root, no confirmation dialog appears.
+
+![The Inspector right after adding Logical Transform. The Transform at the top is read-only and says it is managed by LogicalTransform. The Logical Transform below has Position, Rotation and Scale fields.](../../Shared/Images/place-inspector-added.png)
 
 ### 3. Enter the position
 
@@ -54,6 +58,8 @@ The Z value is 1 light year (9.4607304725808 × 10^15 m). The following notation
 Enter `1892146094516160` in each of X, Y and Z of `Scale`. This is one fifth of the distance, the same size as `Star-sized 1 light year` in the Quick Start.
 
 Turn on the lock button on the left of `Scale`. Then, when you change one axis, the same factor is applied to the other axes.
+
+![The Inspector after entering 1 light year in Position Z and 1892146094516160 in Scale. The Logical Transform fields hold the values, and a note says the Transform holds a reduced-precision value because it is outside the safe range.](../../Shared/Images/logical-transform-inspector.png)
 
 ### 5. Add a Material
 
