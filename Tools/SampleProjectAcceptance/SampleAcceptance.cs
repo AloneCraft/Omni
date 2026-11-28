@@ -436,6 +436,7 @@ public static class SampleAcceptance
                     }
                     operationClock.Restart();
                     Inspect(scene, record);
+                    if (path == WaterScene) CaptureWaterControls(scene);
                     InspectRuntimeState(scene, record);
                     record.timing.inspectSeconds = operationClock.Elapsed.TotalSeconds;
                     if (record.missingScripts > 0 || record.shaderErrors.Count > 0) { failed++; }
@@ -465,6 +466,7 @@ public static class SampleAcceptance
     static void Save(Report report)
     { File.WriteAllText(Path.Combine(Output, Step + ".json"), JsonUtility.ToJson(report, true)); }
 
+    const string WaterScene = "Assets/Samples/URP Water System/3.0.0/Water Effects Buffers/WaterEffectBuffers.unity";
     const string GrassScene = "Assets/GrassInstancer/Scenes/SampleScene.unity";
     const string GrassSession = "Omni.SampleAcceptance.GrassLifecycle";
     static readonly string[] GrassPhases = { "convert", "repeat", "restore", "reenter" };
@@ -763,6 +765,23 @@ public static class SampleAcceptance
                 .Where(m => m.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error)
                 .Select(m => shaderPath + ": " + m.message)); }
         }
+    }
+
+    static void CaptureWaterControls(Scene scene)
+    {
+        var ocean = scene.GetRootGameObjects().SingleOrDefault(root => root.name == "Ocean");
+        if (ocean == null || !ocean.activeInHierarchy ||
+            !ocean.GetComponents<MonoBehaviour>().Any(component => component != null &&
+                component.isActiveAndEnabled && component.GetType().FullName == "WaterSystem.Water"))
+            return;
+
+        try
+        {
+            ocean.SetActive(false);
+            Capture(scene, new SceneRecord { path = scene.path }, Step + "-water-hidden");
+        }
+        finally { ocean.SetActive(true); }
+        Capture(scene, new SceneRecord { path = scene.path }, Step + "-water-restored");
     }
 
     static void Capture(Scene scene, SceneRecord record, string step = null)

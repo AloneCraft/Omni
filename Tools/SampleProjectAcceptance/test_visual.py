@@ -87,6 +87,25 @@ class ParityTests(unittest.TestCase):
         self.sample.write(images, **kwargs)
         return visual.inspect(self.sample.root, "s", policy)
 
+    def test_water_evidence_requires_a_visible_surface_in_all_phases(self):
+        key = "WaterEffectBuffers-0"
+        image = scene_image()
+        hidden = scene_image(uniform=True)
+        self.sample.write({phase: {key: image} for phase in STEPS}, scenes=(visual.WATER_SCENE,))
+        path = self.sample.root
+        self.assertEqual(visual.inspect(path, "water", POLICY)["outcome"], "Unavailable")
+        for phase in STEPS:
+            encode(path / "captures" / (phase + "-water-hidden") / (key + ".png"), hidden)
+            encode(path / "captures" / (phase + "-water-restored") / (key + ".png"), image)
+        report = visual.inspect(path, "water", POLICY)
+        self.assertEqual(report["outcome"], "Passed")
+        self.assertEqual(report["waterSurface"]["outcome"], "Passed")
+        encode(path / "captures/reenter-water-hidden" / (key + ".png"), image)
+        report = visual.inspect(path, "water", POLICY)
+        self.assertEqual(report["outcome"], "Failed")
+        self.assertEqual(next(row["phase"] for row in report["waterSurface"]["rows"]
+                              if row["outcome"] == "Failed"), "reenter")
+
     def test_identical_images_pass(self):
         self.assertEqual(self.judge()["outcome"], "Passed")
 

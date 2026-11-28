@@ -20,6 +20,7 @@ POLICY = HERE / "visual-policy.json"
 OMNI_STEPS = ("convert", "repeat", "reenter")
 COMPARED_STEPS = (*OMNI_STEPS, "restore")
 UNAVAILABLE_CATEGORIES = ("nondeterministic", "noSubject", "noCapture")
+WATER_SCENE = "Assets/Samples/URP Water System/3.0.0/Water Effects Buffers/WaterEffectBuffers.unity"
 
 
 def sha(path):
@@ -174,6 +175,43 @@ def step_captures(directory, step):
     return captures, uncaptured
 
 
+def water_surface_presence(directory, policy):
+    directory = Path(directory)
+    threshold = policy["channelThreshold"]
+    min_subject = policy["minSubjectFraction"]
+    max_repeat = policy["maxDifferentFraction"]
+    rows = []
+    for phase in ("baseline", "installed", *COMPARED_STEPS):
+        row = {"phase": phase}
+        rows.append(row)
+        try:
+            captures, _ = step_captures(directory, phase)
+            keys = [(key, path) for key, (scene, path) in captures.items() if scene == WATER_SCENE]
+            if len(keys) != 1:
+                raise ValueError("Expected one authored Water scene capture")
+            key, authored = keys[0]
+            paths = {"authored": authored,
+                     "hidden": directory / "captures" / (phase + "-water-hidden") / (key + ".png"),
+                     "restored": directory / "captures" / (phase + "-water-restored") / (key + ".png")}
+            original, hidden, restored = (decode_png(paths[name]) for name in ("authored", "hidden", "restored"))
+            first_contribution = differing_fraction(original, hidden, threshold)
+            restored_contribution = differing_fraction(restored, hidden, threshold)
+            restore_difference = differing_fraction(original, restored, threshold)
+            row.update(firstContribution=first_contribution, restoredContribution=restored_contribution,
+                       restoreDifference=restore_difference, hashes={name: sha(path) for name, path in paths.items()})
+            if restore_difference > max_repeat:
+                row.update(outcome="Unavailable", reason="Water capture did not stabilize after restoring Ocean")
+            elif min(first_contribution, restored_contribution) < min_subject:
+                row.update(outcome="Failed", reason="Water surface contribution was not visible")
+            else:
+                row.update(outcome="Passed")
+        except (OSError, ValueError, TypeError, KeyError, struct.error, zlib.error) as error:
+            row.update(outcome="Unavailable", reason=str(error))
+    outcomes = {row["outcome"] for row in rows}
+    outcome = "Failed" if "Failed" in outcomes else "Unavailable" if "Unavailable" in outcomes else "Passed"
+    return {"outcome": outcome, "rows": rows}
+
+
 def inspect(directory, sample, policy):
     directory = Path(directory)
     threshold, limit = policy["channelThreshold"], policy["maxDifferentFraction"]
@@ -254,8 +292,15 @@ def inspect(directory, sample, policy):
         outcome, reason = "Unavailable", f"{len(open_unavailable)} capture(s) cannot be judged and have no agreement"
     else:
         outcome, reason = "Passed", f"{compared} capture(s) match Standard"
-    return {"outcome": outcome, "reason": reason, "check": "standard-parity", "policySha256": policy["sha256"],
-            "counts": dict(counts), "rows": rows}
+    result = {"outcome": outcome, "reason": reason, "check": "standard-parity", "policySha256": policy["sha256"],
+              "counts": dict(counts), "rows": rows}
+    if sample == "water":
+        water = water_surface_presence(directory, policy)
+        result["waterSurface"] = water
+        if outcome != "Failed" and water["outcome"] != "Passed":
+            result["outcome"] = water["outcome"]
+            result["reason"] = f"{reason}. Water surface presence is {water['outcome']}"
+    return result
 
 
 def write_report(directory, sample, policy):
