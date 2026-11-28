@@ -539,6 +539,12 @@ public static class OmniOpenEditorAutomation
                     Path.GetFullPath(command.Substring(captureGameViewWindowPrefix.Length).Trim())));
                 return;
             }
+            // 利用者向け文書の実画面(Omni Manager・Inspector・Package Manager など)を開いて撮る。部品は OmniDocsScreenCapture。
+            if (command.StartsWith(OmniDocsScreenCapture.Prefix, StringComparison.Ordinal))
+            {
+                OmniDocsScreenCapture.Begin(command, (succeeded, body) => WriteResponse(id, succeeded, body));
+                return;
+            }
             const string captureSceneViewWindowPrefix = "capture-sceneview-window:";
             if (command.StartsWith(captureSceneViewWindowPrefix, StringComparison.Ordinal))
             {

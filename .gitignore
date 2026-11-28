@@ -208,6 +208,8 @@ __pycache__/
 !/Tools/Prepare-RadialDepthFixture.py
 # 観測の結果（Passed/Failed/Unavailable）を読む共通部品と、それを使う自動化の入口（Docs/Verification.md の観測の節）
 !/Tools/Invoke-OmniOpenEditorCommand.ps1
+# 利用者向け文書の Editor の窓の撮影(Inspector は GrabPixels で Unity が落ちるため、Win32 の PrintWindow で撮る)
+!/Tools/Capture-OmniEditorWindow.ps1
 !/Tools/Invoke-OmniDecalRendererSwitchRegression.ps1
 !/Tools/OmniObservationOutcome.ps1
 !/Tools/Test-OmniObservationOutcome.ps1

@@ -111,6 +111,20 @@ namespace Omni.Development.WindowCapture
                 throw new InvalidOperationException("GUIView.GrabPixels is not available in this Unity version.");
             }
 
+            // Inspector の窓を読むと、表示中でも隠れていても、D3D12 で Unity が落ちた
+            // (2026-11-28 に 3 回。GfxDeviceD3D12Base::GrabIntoRenderTexture の中。原因は未解明)。
+            // Scene View・Game View・Hierarchy・Omni Manager は撮れた。Inspector は読まずに止める。
+            if (window.GetType().FullName == "UnityEditor.InspectorWindow")
+            {
+                throw new InvalidOperationException("Capturing the Inspector with GrabPixels crashes Unity on D3D12. Use an OS window capture instead.");
+            }
+
+            // 画面に出ていない窓(ドッキングした場所の裏のタブ)は、最後に描いた絵が無いことがあるので読まない。
+            if (!IsShown(window, parent))
+            {
+                throw new InvalidOperationException(window.GetType().Name + " is not shown now (a hidden tab). Show it before capturing.");
+            }
+
             float scale = EditorGUIUtility.pixelsPerPoint;
             int width = Mathf.Max(1, Mathf.RoundToInt(window.position.width * scale));
             int height = Mathf.Max(1, Mathf.RoundToInt(window.position.height * scale));
@@ -146,6 +160,20 @@ namespace Omni.Development.WindowCapture
                 target.Release();
                 UnityEngine.Object.DestroyImmediate(target);
             }
+        }
+
+        /// <summary>窓が、いま画面に出ているか(ドッキングした場所で、表のタブか)を返します。</summary>
+        public static bool IsShown(EditorWindow window)
+        {
+            object parent = window == null ? null : typeof(EditorWindow).GetField("m_Parent", Flags)?.GetValue(window);
+            return parent != null && IsShown(window, parent);
+        }
+
+        private static bool IsShown(EditorWindow window, object parent)
+        {
+            // HostView(DockArea を含む)の actualView が、表に出ている窓。
+            PropertyInfo actualView = parent.GetType().GetProperty("actualView", Flags);
+            return actualView != null && ReferenceEquals(actualView.GetValue(parent), window);
         }
 
         private static MethodInfo FindGrabMethod(Type viewType)
