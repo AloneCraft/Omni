@@ -112,7 +112,7 @@ Omni 0.1.0 で、まだ直っていない不具合と、動作を確かめてい
 | --- | --- | --- |
 | Scene BRG の Object Motion Vectors(RadialCamera 有効) | 標準の描画では確認済み。RadialCamera を有効にしたときは未検証 | [ポストプロセスと Motion Vectors](../../02_UserGuide/post-processing.md) |
 | 観察カメラの描画 | コードと Prefab の契約の試験は合格。Play 中の観察カメラが、対象を実際に描くかなど、描画の確認は未検証 | [観察カメラ](../../02_UserGuide/observer-camera.md) |
-| Fog | Unlit、Baked Lit、SpeedTree 7、Simple Lit、Particles の Shader で、霧を計算する位置が、物理か写像後か | [Fog](../../02_UserGuide/fog.md) |
+| Fog | Terrain Lit、SpeedTree 7・8、Particles の Shader の霧が、標準の URP と同じ濃さになるか(実装では物理の位置で計算する。画面では未検証) | [Fog](../../02_UserGuide/fog.md) |
 | Particle System の Soft Particles | VFX Graph で確認。Particle System は未検証 | [Soft Particle](../../02_UserGuide/soft-particles.md) |
 | Virtual Shadows | Windows Player の受入と、負荷の測定は未実施 | [シャドウ](../../02_UserGuide/shadows.md) |
 | Web(WebGPU) | デモで受入済み。製品の描画の回帰試験は、未実施 | [対応表](../Compatibility/index.md) |

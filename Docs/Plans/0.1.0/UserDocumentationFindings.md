@@ -86,20 +86,19 @@
 - **修正案**: 正式な公開 API の型(`Documentation/Tools/ApiGenerator/public-api.yaml` の 77 個)に限って、`///` を「いまの仕様」だけにする。経緯はコードの中の通常のコメントか、`Docs/Plans/History/` へ移す。英語の説明を付けるかどうかは、製品の判断。
 - **状態**: 報告済み(2026-11-28)。判断待ち
 
-### DOC-F-006 Unlit などのシェーダーの Fog が、写像後の奥行きで計算される疑い
+### DOC-F-006 Unlit と Baked Lit の Fog が、写像後の奥行きで計算されていた(開発の変換器では修正済み)
 
-- **種類**: 不具合の疑い(未再現)
-- **重さ**: 中(遠くの霧が標準より薄く見える見込み。見た目が標準と違う)
+- **種類**: 不具合(画面で再現し、開発の変換器で修正した)
+- **重さ**: 中〜高(遠くの霧がかからない。「差し替えただけで標準とほぼ同じ絵」という利用者の期待を満たさず、設定では直せない)
 - **見つけた場所**: ユーザーガイド「Fog」を書くために、変換の規則を読んだとき(2026-11-28)
-- **事実**:
-  - 変換後の Lit、Terrain Lit、SpeedTree 8 の Fog は、物理(写像前)の位置から計算する(`Assets/Omni/Core/Converter` の `HlslRewriteRules.cs`)。
-  - Unlit は視点空間の z、Baked Lit と SpeedTree 7 は頂点の clip z から Fog を計算し、変換の規則はこの部分を直していない(`HlslForwardFamilyRewrite.ApplyUnlit`)。
-  - `RadialVertexHooks.hlsl` の `OmniGetVertexPositionInputs` が返す位置は、写像後の位置である。
-- **仮説**: Unlit、Baked Lit、SpeedTree 7 では、Fog が写像後の(縮んだ)奥行きで計算され、遠くの霧が標準より薄くなる。
-- **確かめる最小の実験**: Unlit の Material に Fog を掛けた物体を、近くと遠く(例: 100 m と 10 km)に置き、標準と対数で画素の色を比べる。Lit の物体を対照に置く。
-- **修正案**: 変換の規則で、Unlit、Baked Lit、SpeedTree 7 の Fog の入力を、Lit と同じく物理の位置から求めた値へ差し替える。AGENTS.md の手順(生成済みのシェーダーで効果を確かめてから変換器へ反映)に従う。
-- **文書の扱い**: Fog のページと既知の問題に「未検証」として書いた。
-- **状態**: 報告済み(2026-11-28)。判断待ち
+- **原因**(2026-11-29 に確認、URP 17.6): URP の Unlit と Baked Lit は、霧の奥行きに頂点の `positionVS.z` を使う。Omni の `OmniGetVertexPositionInputs` は、ここへ写像後の位置を入れる。写像後の奥行きは、50 km 先でも 16 程度(View Scale 1)なので、霧がほとんどかからない。変換は、この部分を直していなかった。
+- **再現**(`RadialFogParityTests`、GPU 画像): 300 m 先の板を、正面と横 40 度、Linear と Exponential Squared で、標準と対数で撮って比べた。修正の前は、Unlit と Baked Lit の対数の側に霧がまったくかからなかった(例: Unlit の正面・Linear で、標準の赤 0.525 に対して対数 0.133 = 霧なし)。Simple Lit と Lit は一致した。
+- **修正**(開発の変換器): `HlslForwardFamilyRewrite` で、霧の奥行きを、画素ごとに復元した物理の位置から求めるようにした(Lit と同じ方法)。近傍切り出し(FacePlane)の版では、変換器が交点の物理の位置へ置き換える。修正の後は、16 件すべてが標準と同じ色になった。
+- **残っていること**:
+  - 配布用の束(`Assets/Omni/Core/VersionedUrp~` の Converter と Shaders、6000.6.8f1-URP17.6.0)は、まだ修正の前の内容である。この束はハッシュの目録で照合されるので、手で書き換えず、正規の作り方(`OmniUrpProfileCandidateBuilder`)で作り直して、目録と対応記録を更新する必要がある。いつ作り直すかは、製品の判断。
+  - SpeedTree 7 と Particles(Lit、Simple Lit、Unlit)は、コードを読んだ限り、物理の位置で霧を計算する(`HlslSpeedTreeFamilyRewrite`、Particles は頂点の物理の位置 `_OmniRadialTrueWS`)。画像では確かめていない。
+  - URP 17.7 の Unlit(`DistanceFog.hlsl` がある版)は、今回の修正の対象外。17.7 に対応するときに同じ試験で確かめる。
+- **状態**: 開発の変換器で修正済み(2026-11-29、未コミット)。配布用の束の作り直しは判断待ち
 
 ### DOC-F-007 Particle System の Soft Particle に、対数用の処理が見当たらない
 

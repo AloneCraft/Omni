@@ -258,6 +258,32 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        /// <summary>
+        /// 霧の奥行きを、頂点の写像後の位置（positionVS.z）ではなく、画素ごとに復元した物理の位置から求めること。
+        /// 写像後の奥行きは遠いほど縮むので、そのままだと遠くの霧が標準より薄くなります（RadialFogParityTests が画像で確かめる）。
+        /// </summary>
+        [TestCase("BakedLitForwardPass.hlsl",
+            "inputData.fogCoord = TransformWorldToView(omniFragmentPositionWSTrue).z;",
+            "inputData.fogCoord = input.uv0AndFogCoord.z;")]
+        [TestCase("UnlitForwardPass.hlsl",
+            "OmniRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS)).z;",
+            "float viewZ = -input.fogCoord;")]
+        public void StandardForwardFamily_ComputesFogFromPhysicalViewDepth(
+            string fileName,
+            string physicalFog,
+            string mappedFog)
+        {
+            string logicalPath =
+                "Packages/com.unity.render-pipelines.universal/Shaders/" + fileName;
+            HlslSidecarMaterializer.MaterializeResult result =
+                HlslSidecarMaterializer.MaterializeRadialLighting(
+                    logicalPath, new UnityShaderFileSystem());
+
+            Assert.IsFalse(result.Failed, result.FailureReason);
+            StringAssert.Contains(physicalFog, result.Text);
+            StringAssert.DoesNotContain(mappedFog, result.Text);
+        }
+
         [Test]
         public void UnlitShader_UntaggedForwardPass_AllowsGBufferToBeDisabled()
         {

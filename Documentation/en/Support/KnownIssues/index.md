@@ -2,7 +2,7 @@
 id: support.known-issues
 status: draft
 description: Bugs that are not fixed yet, and areas that have not been verified. Each item includes its conditions, impact and workaround. Only items that affect users are listed.
-translationOf: 59222b395c2e8c77
+translationOf: 7b5ad876e46cc0c9
 ---
 # Known issues
 
@@ -113,7 +113,7 @@ These do not stop anything, but their behavior has not been verified. When you u
 | --- | --- | --- |
 | Scene BRG Object Motion Vectors (RadialCamera enabled) | Confirmed with standard rendering. Not verified with RadialCamera enabled. | [Post-processing and Motion Vectors](../../02_UserGuide/post-processing.md) |
 | Observer camera drawing | Contract tests of the code and Prefab pass. Drawing checks are not verified, such as whether the observer camera actually draws its target during Play. | [Observer camera](../../02_UserGuide/observer-camera.md) |
-| Fog | For the Unlit, Baked Lit, SpeedTree 7, Simple Lit and Particles Shaders, whether the position used to compute fog is physical or post-mapping. | [Fog](../../02_UserGuide/fog.md) |
+| Fog | Whether fog on the Terrain Lit, SpeedTree 7 and 8, and Particles Shaders has the same density as standard URP (the implementation computes it from the physical position; unverified on screen). | [Fog](../../02_UserGuide/fog.md) |
 | Particle System Soft Particles | Checked with VFX Graph. Particle System is not verified. | [Soft Particles](../../02_UserGuide/soft-particles.md) |
 | Virtual Shadows | Acceptance on the Windows Player and the load measurement have not been done. | [Shadows](../../02_UserGuide/shadows.md) |
 | Web (WebGPU) | Acceptance-tested with the demo. Product drawing regression tests have not been done. | [Compatibility matrix](../Compatibility/index.md) |

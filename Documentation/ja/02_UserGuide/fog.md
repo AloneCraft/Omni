@@ -1,7 +1,7 @@
 ---
 id: guide.fog
 status: draft
-description: "URP の Fog が対数描画でどの距離で計算されるか。標準と同じ式で物理の位置から計算される経路と、写像後の深度になる恐れのある経路、全画面の霧の使い方。"
+description: "URP の Fog が対数描画でどの距離で計算されるか。変換した Shader が、標準と同じ式に物理の位置を入れること、確かめた範囲、全画面の霧の使い方。"
 ---
 # Fog
 
@@ -25,15 +25,15 @@ description: "URP の Fog が対数描画でどの距離で計算されるか。
 
 | 経路 | 霧を計算する位置 | 状態 |
 | --- | --- | --- |
-| 変換した URP Lit(Forward)、Terrain Lit、SpeedTree 8 | 画素ごとに、**物理(写像前)の位置**から計算する | 実装で確認。標準と同じ式に物理の位置を入れる作りです。画面での一致の度合いは、このページでは数値で確かめていません(未検証) |
-| 変換した URP Unlit、Baked Lit、SpeedTree 7 | 頂点の、**写像後**の位置(Unlit は視点空間の奥行き、Baked Lit と SpeedTree 7 は clip 空間の z)から計算する | 実装を読んだ限りの結果です。変換規則が、この部分を物理の位置へ直していません。画面では未検証 |
-| 変換した URP Simple Lit、Particles Lit、Particles Simple Lit、Particles Unlit | 画素ごとの計算ですが、渡す位置が物理か写像後かを確かめていません | 未検証 |
+| 変換した URP Lit(Forward)、Simple Lit、Unlit、Baked Lit | 画素ごとに、**物理(写像前)の位置**から計算する | 試験で確認。300 m 先の板を、正面と横 40 度、Linear と Exponential Squared で撮り、標準の URP と同じ色になりました |
+| 変換した URP Terrain Lit、SpeedTree 8、SpeedTree 7 | 画素ごとに、**物理の位置**から計算する | 実装で確認。画面では未検証 |
+| 変換した URP Particles Lit、Particles Simple Lit、Particles Unlit | 頂点の**物理の位置**を、画素へ補間して計算する | 実装で確認。画面では未検証 |
 | Shader Graph の Fog ノード | 物理の world 位置と View 行列から計算する(URP 標準の関数) | 実装の記述から読み取ったもの。遠距離の実画面では未検証 |
 | 全画面の Graph(Fullscreen)が Scene Depth から計算する霧 | Scene の深度を物理の距離へ戻してから計算する | 実装で確認。下の「全画面の霧」を読んでください |
 
 物理の位置で計算する経路では、URP 17.6 の仕様で、霧は常に画素ごとに計算されます(URP の `InitializeInputDataFog` が、画素ごとの計算を常に有効にしています)。
 
-次の図で、同じ霧の設定のまま、物理の奥行きで計算した霧と、写像後の奥行きで計算した霧を比べられます。写像後で計算すると、遠くの物ほど霧が薄くなります。
+次の図は、山の景色の左半分に物理の奥行きで計算した霧を、右半分に写像後の奥行きで計算した霧をかけたものです。境目をドラッグするか、「全部を物理の奥行きで」「全部を写像後の奥行きで」のボタンで絵全体を切り替えて見比べられます。写像後の奥行きは遠くでも小さな値にしかならないので、ふつうの霧の設定では、右の遠くの山に霧がかかりません。写像後に合わせて霧の距離を小さくすると、今度は手前まで一様に白くなります。
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/fog-space/index.html" title="霧の濃さは、どの奥行きで決まるか" loading="lazy" height="900"></iframe>
 
