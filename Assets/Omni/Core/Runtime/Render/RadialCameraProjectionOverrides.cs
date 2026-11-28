@@ -126,6 +126,13 @@ namespace Omni
                 : camera.nearClipPlane;
         }
 
+        internal static Vector4 GetAuthoredClipRange(Camera camera)
+        {
+            if (s_ProjectionStates.TryGetValue(camera, out CameraProjectionState state))
+                return new Vector4(state.NearClipPlane, state.FarClipPlane, 0f, 0f);
+            return new Vector4(camera.nearClipPlane, camera.farClipPlane, 0f, 0f);
+        }
+
         /// <summary>
         /// near/farプロパティと投影行列を同じ一時状態へ揃えます。Unityのネイティブカリングが
         /// プロパティから復元する錐台と、URPが使う投影行列の範囲をGame/Scene Viewで一致させます。

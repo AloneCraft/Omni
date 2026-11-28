@@ -119,6 +119,7 @@ namespace Omni
         private static readonly int s_OmniMpbConflictId =
             Shader.PropertyToID("_OmniRadial_MpbConflict");
         private static readonly int s_SplitProjectionId = Shader.PropertyToID("_RadialGlobal_SplitProjection");
+        private static readonly int s_AuthoredClipRangeId = Shader.PropertyToID("_OmniRadialCamera_AuthoredClipRange");
         private static readonly int s_LogicalNearClipId = Shader.PropertyToID("_RadialGlobal_LogicalNearClip");
         private static readonly int s_FacePlaneEyeHighId = Shader.PropertyToID("_RadialGlobal_FacePlaneEyeObjectHigh");
         private static readonly int s_FacePlaneEyeLowId = Shader.PropertyToID("_RadialGlobal_FacePlaneEyeObjectLow");
@@ -187,6 +188,7 @@ namespace Omni
             internal readonly Vector4 ViewRow1;
             internal readonly Vector4 ViewRow2;
             internal readonly Vector4 SplitProjection;
+            internal readonly Vector4 AuthoredClipRange;
             internal readonly float LogicalNearClip;
             internal readonly float LogicalFarClip;
             internal readonly Vector4 PreviousSplitProjection;
@@ -255,6 +257,7 @@ namespace Omni
                 Vector4 splitProjection = default)
             {
                 this.SplitProjection = enabled ? splitProjection : Vector4.zero;
+                this.AuthoredClipRange = enabled ? parameters.AuthoredClipRange : Vector4.zero;
                 this.LogicalNearClip = enabled ? parameters.LogicalNearClip : 0f;
                 this.LogicalFarClip = enabled ? parameters.LogicalFarClip : 0f;
                 this.PreviousSplitProjection = this.SplitProjection;
@@ -298,6 +301,7 @@ namespace Omni
                 this.ViewRow1 = current.ViewRow1;
                 this.ViewRow2 = current.ViewRow2;
                 this.SplitProjection = current.SplitProjection;
+                this.AuthoredClipRange = current.AuthoredClipRange;
                 this.LogicalNearClip = current.LogicalNearClip;
                 this.LogicalFarClip = current.LogicalFarClip;
                 this.PreviousSplitProjection = previous.SplitProjection;
@@ -346,6 +350,7 @@ namespace Omni
                 this.ViewRow1.Equals(other.ViewRow1) &&
                 this.ViewRow2.Equals(other.ViewRow2) &&
                 this.SplitProjection.Equals(other.SplitProjection) &&
+                this.AuthoredClipRange.Equals(other.AuthoredClipRange) &&
                 this.LogicalNearClip.Equals(other.LogicalNearClip) &&
                 this.LogicalFarClip.Equals(other.LogicalFarClip) &&
                 this.PreviousSplitProjection.Equals(other.PreviousSplitProjection) &&
@@ -379,7 +384,7 @@ namespace Omni
                     this.SplitProjection,
                     this.LogicalNearClip,
                     this.PreviousSplitProjection,
-                    this.LogicalFarClip));
+                    HashCode.Combine(this.LogicalFarClip, this.AuthoredClipRange)));
         }
         private static readonly Dictionary<Camera,CameraSortState> s_CameraSortStates=new();
 
@@ -3170,18 +3175,9 @@ namespace Omni
             }
 
             Matrix4x4 matrix = renderer.localToWorldMatrix;
-            Vector3 center = matrix.MultiplyPoint3x4(localBounds.center);
-            Vector3 localExtent = localBounds.extents;
-            Vector3 extent = new(
-                Mathf.Abs(matrix.m00) * localExtent.x +
-                    Mathf.Abs(matrix.m01) * localExtent.y +
-                    Mathf.Abs(matrix.m02) * localExtent.z,
-                Mathf.Abs(matrix.m10) * localExtent.x +
-                    Mathf.Abs(matrix.m11) * localExtent.y +
-                    Mathf.Abs(matrix.m12) * localExtent.z,
-                Mathf.Abs(matrix.m20) * localExtent.x +
-                    Mathf.Abs(matrix.m21) * localExtent.y +
-                    Mathf.Abs(matrix.m22) * localExtent.z);
+            Bounds bounds = RadialRendererBoundsRegistry.TransformLocalBounds(in matrix, in localBounds);
+            Vector3 center = bounds.center;
+            Vector3 extent = bounds.extents;
             if (!IsFinite(center) || !IsFinite(extent) ||
                 Mathf.Max(
                     Mathf.Abs(center.x) + extent.x,
@@ -3191,7 +3187,6 @@ namespace Omni
                 return;
             }
 
-            var bounds = new Bounds(center, extent * 2.0f);
             if (!s_HasRadialIdentityBounds)
             {
                 s_RadialIdentityBounds = bounds;
@@ -3618,6 +3613,7 @@ namespace Omni
             {
                 try
                 {
+                    RadialRendererBoundsRegistry.RestoreForwardPhysicalBounds();
                     OnBeginCameraRenderingCore(context, camera, useOrderedCommandBuffer);
                 }
                 catch
@@ -4591,6 +4587,10 @@ namespace Omni
                 RadialRendererBoundsRegistry.EndScope();
             }
 
+            // 即時 Apply には描画終了通知がない。実際の描画スコープだけ Bounds を借りる。
+            if (useOrderedCommandBuffer && canRetainConservativeBounds && !logicalContext.IsActive &&
+                IsEyeAtWarpCenter(camera, in source) && OmniCameraRenderingPath.UsesForwardPerObjectLights(camera))
+                RadialRendererBoundsRegistry.ApplyForwardPhysicalBounds(camera);
             PublishCameraWork(
                 poseEvaluatedCount, materialPropertyBlockWriteCount, boundsBuildCount,
                 preciseFallbackCount, sharedPacketWriteCount);
@@ -5079,6 +5079,7 @@ namespace Omni
             /// <summary>予約（常に 0。旧線形半径の packet の位置。シェーダーは読みません）。</summary>
             public float LinearRadius;
             public float Log2ViewScale;
+            public Vector4 AuthoredClipRange;
             public float LogicalNearClip;
             public float LogicalFarClip;
             public Vector4 EyeRelative;
@@ -5260,6 +5261,7 @@ namespace Omni
             RadialLodGroupPresentation.RestoreAll();
             using var cleanupScope = OmniPerformanceMarkers.RadialCameraCleanup.Auto();
             Omni.Logical.FiniteSkinnedPresentation.RestoreDefaultSuppression();
+            RadialRendererBoundsRegistry.RestoreForwardPhysicalBounds();
             RadialIndexedRendererCulling.EndCamera(camera);
             // 透明/Local ParticleのBoundsはsorting中心もCamera固有で、Particleの自動Boundsを
             // 描画間に止めてはいけないため、通常の差分scopeと違って毎Camera終了時に戻します。
@@ -5732,6 +5734,7 @@ namespace Omni
             if (!identity && source.HasDriver)
             {
                 RadialCamera driver = source.Driver;
+                parameters.AuthoredClipRange = RadialCameraProjectionOverrides.GetAuthoredClipRange(camera);
                 parameters.Mode = SmoothLogModeValue;
                 parameters.Log2ViewScale = Mathf.Clamp(
                     driver.EffectiveLog2ViewScale, -1.0e6f, 1.0e6f);
@@ -6488,6 +6491,7 @@ namespace Omni
                 s_SharedPacketCommandBuffer.Clear();
                 s_SharedPacketCommandBuffer.SetGlobalVector(s_SharedStateId, packet.State);
                 s_SharedPacketCommandBuffer.SetGlobalVector(s_SplitProjectionId, packet.SplitProjection);
+                s_SharedPacketCommandBuffer.SetGlobalVector(s_AuthoredClipRangeId, packet.AuthoredClipRange);
                 s_SharedPacketCommandBuffer.SetGlobalFloat(s_LogicalNearClipId, packet.LogicalNearClip);
                 s_SharedPacketCommandBuffer.SetGlobalFloat(s_LogicalFarClipId, packet.LogicalFarClip);
                 s_SharedPacketCommandBuffer.SetGlobalVector(s_PreviousSplitProjectionId, packet.PreviousSplitProjection);
@@ -6521,6 +6525,7 @@ namespace Omni
                 // Built-in preCullと明示Applyは即時実行です。SRP callbackだけが上の順序付き経路を使います。
                 Shader.SetGlobalVector(s_SharedStateId, packet.State);
                 Shader.SetGlobalVector(s_SplitProjectionId, packet.SplitProjection);
+                Shader.SetGlobalVector(s_AuthoredClipRangeId, packet.AuthoredClipRange);
                 Shader.SetGlobalFloat(s_LogicalNearClipId, packet.LogicalNearClip);
                 Shader.SetGlobalFloat(s_LogicalFarClipId, packet.LogicalFarClip);
                 Shader.SetGlobalVector(s_PreviousSplitProjectionId, packet.PreviousSplitProjection);
@@ -6554,6 +6559,7 @@ namespace Omni
         {
             Shader.SetGlobalVector(s_SharedStateId, Vector4.zero);
             Shader.SetGlobalVector(s_SplitProjectionId, Vector4.zero);
+            Shader.SetGlobalVector(s_AuthoredClipRangeId, Vector4.zero);
             Shader.SetGlobalFloat(s_LogicalNearClipId, 0f);
             Shader.SetGlobalFloat(s_LogicalFarClipId, 0f);
             Shader.SetGlobalVector(s_PreviousSplitProjectionId, Vector4.zero);

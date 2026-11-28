@@ -612,6 +612,7 @@ public static class OmniOpenEditorAutomation
                         "Omni.Logical.LinearReferenceMeshRendererBrgTargetsTests",
                         "Omni.Editor.Manager.Tests.OmniComparisonTargetCatalogTests",
                         "Omni.Editor.Manager.Tests.RadialSharedUnityTransformFastPathTests",
+                        "Omni.Editor.Manager.Tests.RadialForwardPhysicalBoundsTests",
                         "Omni.Editor.Manager.Tests.OmniWindowCaptureTests",
                         "Omni.Editor.Manager.Tests.OmniCameraInsideDetectorTests",
                         "Omni.Editor.Manager.Tests.OmniSlowFlightHintTests",

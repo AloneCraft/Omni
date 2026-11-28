@@ -484,6 +484,8 @@ namespace Omni.Editor.Manager
                     warnings.Add(OmniL10n.Tr("SSAO installation failed: {0}", regenerateError));
                 }
 
+                OmniDepthBlitFeatureAdapter.SetRadial(true);
+
                 // URPのScreenSpaceShadows Featureは、元のShaderが歪めた深度を物理座標として扱い影が消えるので、
                 // Radial対応のShaderへ接続します。接続するFeatureが無ければ何もしません。
                 if (!Omni.Editor.Build.OmniScreenSpaceShadowsAdapter.TryInstall(out string screenSpaceShadowsError))
@@ -656,6 +658,15 @@ namespace Omni.Editor.Manager
             catch (Exception exception)
             {
                 RecordWarning("SSAO", exception.Message);
+            }
+
+            try
+            {
+                OmniDepthBlitFeatureAdapter.SetRadial(false);
+            }
+            catch (Exception exception)
+            {
+                RecordWarning("DepthBlit", exception.Message);
             }
 
             try

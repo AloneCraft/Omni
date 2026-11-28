@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Omni.Diagnostics;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Omni
 {
@@ -16,6 +17,7 @@ namespace Omni
             internal Renderer Renderer;
             internal Bounds OriginalLocalBounds;
             internal bool OriginalLocalBoundsWasCustom;
+            internal bool UsingForwardPhysical;
             internal Bounds AppliedLocalBounds;
             internal Bounds AppliedWorldBounds;
             internal Matrix4x4 AppliedLocalToWorldMatrix;
@@ -35,6 +37,9 @@ namespace Omni
             // 適用前のworld Bounds中心。Unityはprobe anchorが無いRendererのLight Probeをこの中心で引くため、
             // 保守Boundsの中心もここに固定し、再適用（coverage拡張）でも同じ中心を使う。
             internal Vector3 ProbeCenter;
+            internal Matrix4x4 SourceMatrix;
+            internal Bounds SourceLocalBounds;
+            internal bool UsingForwardPhysical;
         }
 
         // 透明RendererとLocal Particleのソート／カリング中心はCameraごとに変わります。
@@ -103,6 +108,8 @@ namespace Omni
         private static readonly Dictionary<Renderer, Record> s_Records = new();
         private static readonly List<Record> s_AppliedRecords = new();
         private static readonly List<Renderer> s_RendererScratch = new();
+        private static readonly List<SharedFailOpenRecord> s_ForwardPhysical = new();
+        private static readonly List<Record> s_ForwardLocal = new();
         private static readonly Dictionary<Renderer, SharedFailOpenRecord> s_SharedFailOpenRecords = new();
         private static readonly List<Renderer> s_SharedRendererScratch = new();
         private static readonly Dictionary<Renderer, TransientWorldRecord> s_TransientWorldRecords = new();
@@ -237,6 +244,7 @@ namespace Omni
                 createdRecord = true;
             }
 
+            EndForwardOverride(record);
             Bounds currentLocalBounds = renderer.localBounds;
             Bounds currentRendererWorldBounds = renderer.bounds;
             Matrix4x4 currentLocalToWorldMatrix = renderer.transform.localToWorldMatrix;
@@ -422,11 +430,14 @@ namespace Omni
                     AppliedWorldBounds = appliedWorldBounds,
                     OriginalWorldBoundsWasCustom = originalWorldBoundsWasCustom,
                     ProbeCenter = originalWorldBounds.center,
+                    SourceMatrix = renderer.localToWorldMatrix,
+                    SourceLocalBounds = renderer.localBounds,
                 };
                 s_SharedFailOpenRecords.Add(renderer, record);
                 return true;
             }
 
+            EndForwardOverride(record);
             Bounds currentWorldBounds = renderer.bounds;
             if (!currentWorldBounds.Equals(record.AppliedWorldBounds))
             {
@@ -468,6 +479,120 @@ namespace Omni
             return true;
         }
 
+        // 自己中心の透視投影は物理的な視線の方向を保存する。奥行きが描画可能な通常 Mesh は
+        // 元の Bounds でカリングできるので、Forward の per-object light/probe 選択にも同じ箱を渡す。
+        internal static void ApplyForwardPhysicalBounds(Camera camera)
+        {
+            if ((s_SharedFailOpenRecords.Count == 0 && s_AppliedRecords.Count == 0) || camera.stereoEnabled ||
+                !camera.TryGetCullingParameters(out var culling))
+                return;
+            Vector4 viewDepth = -camera.worldToCameraMatrix.GetRow(2);
+            foreach (var record in s_SharedFailOpenRecords.Values)
+            {
+                var renderer = record.Renderer;
+                if (!(renderer is MeshRenderer) || !renderer ||
+                    (camera.cullingMask & (1 << renderer.gameObject.layer)) == 0 ||
+                    !renderer.bounds.Equals(record.AppliedWorldBounds))
+                    continue;
+
+                if (!record.OriginalWorldBoundsWasCustom &&
+                    (!record.SourceMatrix.Equals(renderer.localToWorldMatrix) ||
+                     !record.SourceLocalBounds.Equals(renderer.localBounds)))
+                {
+                    // 自動 Bounds を一度読み直し、移動や Mesh 変更後も Unity 自身の範囲を使う。
+                    renderer.ResetBounds();
+                    record.OriginalWorldBounds = renderer.bounds;
+                    record.SourceLocalBounds = renderer.localBounds;
+                    record.SourceMatrix = renderer.localToWorldMatrix;
+                    renderer.bounds = record.AppliedWorldBounds;
+                }
+                Bounds physical = record.OriginalWorldBounds;
+                if (!CanUsePhysicalBounds(camera, in culling, in viewDepth, renderer, in physical))
+                    continue;
+                renderer.bounds = physical;
+                record.UsingForwardPhysical = true;
+                s_ForwardPhysical.Add(record);
+            }
+            foreach (var record in s_AppliedRecords)
+            {
+                var renderer = record.Renderer;
+                if (!(renderer is MeshRenderer) || !renderer ||
+                    (camera.cullingMask & (1 << renderer.gameObject.layer)) == 0 ||
+                    !renderer.localBounds.Equals(record.AppliedLocalBounds))
+                    continue;
+
+                // 標準 Mesh の元の局所箱を現在の行列でワールドの軸平行箱にする。
+                var matrix = renderer.localToWorldMatrix;
+                var local = record.OriginalLocalBounds;
+                Bounds physical = TransformLocalBounds(in matrix, in local);
+                if (!CanUsePhysicalBounds(camera, in culling, in viewDepth, renderer, in physical))
+                    continue;
+                renderer.localBounds = local;
+                record.UsingForwardPhysical = true;
+                s_ForwardLocal.Add(record);
+            }
+        }
+
+        internal static Bounds TransformLocalBounds(in Matrix4x4 matrix, in Bounds localBounds)
+        {
+            Vector3 center = matrix.MultiplyPoint3x4(localBounds.center);
+            Vector3 localExtent = localBounds.extents;
+            Vector3 extent = new(
+                Mathf.Abs(matrix.m00) * localExtent.x +
+                    Mathf.Abs(matrix.m01) * localExtent.y +
+                    Mathf.Abs(matrix.m02) * localExtent.z,
+                Mathf.Abs(matrix.m10) * localExtent.x +
+                    Mathf.Abs(matrix.m11) * localExtent.y +
+                    Mathf.Abs(matrix.m12) * localExtent.z,
+                Mathf.Abs(matrix.m20) * localExtent.x +
+                    Mathf.Abs(matrix.m21) * localExtent.y +
+                    Mathf.Abs(matrix.m22) * localExtent.z);
+            return new Bounds(center, extent * 2f);
+        }
+
+        private static bool CanUsePhysicalBounds(Camera camera, in ScriptableCullingParameters culling,
+            in Vector4 viewDepth, Renderer renderer, in Bounds bounds)
+        {
+            float range = culling.GetLayerCullingDistance(renderer.gameObject.layer);
+            if (range > 0f && Vector3.Distance(camera.transform.position, bounds.center) + bounds.extents.magnitude >= range)
+                return false;
+            // 左右・上下の錐台面は自己中心写像で不変。画面外の影の投射物にも物理の箱が必要。
+            // near より手前の物体が写像で可視になる場合と、far を越える物体は保守範囲へ残す。
+            Vector3 center = bounds.center;
+            Vector3 extents = bounds.extents;
+            float depth = viewDepth.x * center.x + viewDepth.y * center.y + viewDepth.z * center.z + viewDepth.w;
+            float radius = Mathf.Abs(viewDepth.x) * extents.x + Mathf.Abs(viewDepth.y) * extents.y +
+                Mathf.Abs(viewDepth.z) * extents.z;
+            float maximum = depth + radius;
+            return maximum <= 0f || (maximum >= camera.nearClipPlane && maximum < camera.farClipPlane);
+        }
+
+        internal static void RestoreForwardPhysicalBounds()
+        {
+            foreach (var record in s_ForwardPhysical)
+                EndForwardOverride(record);
+            s_ForwardPhysical.Clear();
+            foreach (var record in s_ForwardLocal)
+                EndForwardOverride(record);
+            s_ForwardLocal.Clear();
+        }
+
+        private static void EndForwardOverride(SharedFailOpenRecord record)
+        {
+            if (!record.UsingForwardPhysical) return;
+            record.UsingForwardPhysical = false;
+            if (record.Renderer && record.Renderer.bounds.Equals(record.OriginalWorldBounds))
+                record.Renderer.bounds = record.AppliedWorldBounds;
+        }
+
+        private static void EndForwardOverride(Record record)
+        {
+            if (!record.UsingForwardPhysical) return;
+            record.UsingForwardPhysical = false;
+            if (record.Renderer && record.Renderer.localBounds.Equals(record.OriginalLocalBounds))
+                record.Renderer.localBounds = record.AppliedLocalBounds;
+        }
+
         /// <summary>指定shared Rendererのworld Boundsを正確な適用前所有権へ戻します。</summary>
         internal static void RestoreSharedFailOpen(Renderer renderer)
         {
@@ -476,6 +601,7 @@ namespace Omni
                 return;
             }
 
+            EndForwardOverride(record);
             // 適用後に別ownerが書いた値は上書きしません。shared recordだけを破棄します。
             if (renderer.bounds.Equals(record.AppliedWorldBounds))
             {
@@ -517,6 +643,7 @@ namespace Omni
         /// <summary>全shared Rendererを元のworld Bounds所有権へ戻します。</summary>
         internal static void RestoreAllSharedFailOpen()
         {
+            RestoreForwardPhysicalBounds();
             s_SharedRendererScratch.Clear();
             foreach (Renderer renderer in s_SharedFailOpenRecords.Keys)
             {
@@ -685,6 +812,7 @@ namespace Omni
         /// </summary>
         public static void AbortScope()
         {
+            RestoreForwardPhysicalBounds();
             for (int i = s_AppliedRecords.Count - 1; i >= 0; i--)
             {
                 RestoreAppliedRecordAt(i);
@@ -852,6 +980,7 @@ namespace Omni
             }
 
             Record record = s_AppliedRecords[index];
+            EndForwardOverride(record);
             Renderer renderer = record.Renderer;
             if (renderer != null)
             {

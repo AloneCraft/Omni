@@ -315,6 +315,7 @@ static float _OmniRadialGraphFragmentLogicalViewDirectionValid;
     #define OMNI_RADIAL_GRAPH_FRAGMENT_DEPTH 1
     // GetVertexPositionInputsのフックが、Graphの頂点変形後のObject位置から書きます（RadialVertexHooks）。
     static float4 _OmniRadialGraphDepthPositionOS;
+    static float4 _OmniRadialFragmentDepthPositionOS;
 #endif
 #include "RadialVertexHooks.hlsl"
 #undef OMNI_RADIAL_SHADERGRAPH_PATH
@@ -456,6 +457,7 @@ half4 OmniRadialGraphFrag(PackedVaryings packedInput) : SV_TARGET;
 
 half4 frag(OmniRadialGraphDepthVaryings input, out float outputDepth : SV_Depth) : SV_TARGET
 {
+    _OmniRadialFragmentDepthPositionOS = input.depthPositionOS;
     _OmniRadialGraphFragmentSurfaceWeight = input.depthPositionOS.w;
     half4 color = OmniRadialGraphFrag(input.packed);
     outputDepth = OmniRadialGraphFragmentDepth(input);
@@ -485,6 +487,7 @@ void frag(
 #endif
     , out float outputDepth : SV_Depth)
 {
+    _OmniRadialFragmentDepthPositionOS = input.depthPositionOS;
     _OmniRadialGraphFragmentSurfaceWeight = input.depthPositionOS.w;
     OmniRadialGraphFrag(
         input.packed
@@ -675,6 +678,23 @@ void RadialFullscreenDepth_half(half4 ScreenPosition, half Depth, half Mode, out
     Out = result;
 }
 
+void OmniRadialSetFragmentViewDirection(float3 LogicalViewDirection)
+{
+#if !defined(OMNI_RADIAL_HOOKS_DISABLED)
+#if defined(OMNI_RADIAL_GRAPH_FRAGMENT_DEPTH)
+    // 深度と同じ同次補間で得た面上の点から視線を求める。頂点で正規化した視線の補間は大きな面でずれる。
+    if (_OmniRadialFragmentDepthPositionOS.w > 0.0f && OmniRadialUsesLogicalTransform() &&
+        unity_OrthoParams.w < 0.5f && OmniRadialUseRigidAnchorValue() < 0.5f &&
+        dot(OmniRadialEyeSample().mappedRelative, OmniRadialEyeSample().mappedRelative) <= 1.0e-12f)
+        _OmniRadialGraphFragmentLogicalViewDirection =
+            OmniRadialReconstructLogicalViewDirection(_OmniRadialFragmentDepthPositionOS);
+    else
+#endif
+        _OmniRadialGraphFragmentLogicalViewDirection = LogicalViewDirection;
+    _OmniRadialGraphFragmentLogicalViewDirectionValid = 1.0f;
+#endif
+}
+
 // ShaderGraphのCustomInterpolatorノードから呼び出されます。Emissionを恒等通過
 // させながら、PBR初期化より前にfragment invocation固有のLogical視線を保存します。
 // static値は頂点間・pixel間で共有されず、同一fragment invocationだけで有効です。
@@ -683,10 +703,7 @@ void RadialPreserveEmission_float(
     float3 OriginalEmission,
     out float3 Out)
 {
-#if !defined(OMNI_RADIAL_HOOKS_DISABLED)
-    _OmniRadialGraphFragmentLogicalViewDirection = LogicalViewDirection;
-    _OmniRadialGraphFragmentLogicalViewDirectionValid = 1.0f;
-#endif
+    OmniRadialSetFragmentViewDirection(LogicalViewDirection);
     Out = OriginalEmission;
 }
 
@@ -695,10 +712,7 @@ void RadialPreserveEmission_half(
     half3 OriginalEmission,
     out half3 Out)
 {
-#if !defined(OMNI_RADIAL_HOOKS_DISABLED)
-    _OmniRadialGraphFragmentLogicalViewDirection = LogicalViewDirection;
-    _OmniRadialGraphFragmentLogicalViewDirectionValid = 1.0f;
-#endif
+    OmniRadialSetFragmentViewDirection(LogicalViewDirection);
     Out = OriginalEmission;
 }
 
