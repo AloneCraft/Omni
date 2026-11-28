@@ -33,9 +33,9 @@ description: "URP の Fog が対数描画でどの距離で計算されるか。
 
 物理の位置で計算する経路では、URP 17.6 の仕様で、霧は常に画素ごとに計算されます(URP の `InitializeInputDataFog` が、画素ごとの計算を常に有効にしています)。
 
-次の図は、山の景色の左半分に物理の奥行きで計算した霧を、右半分に写像後の奥行きで計算した霧をかけたものです。境目をドラッグするか、「全部を物理の奥行きで」「全部を写像後の奥行きで」のボタンで絵全体を切り替えて見比べられます。写像後の奥行きは遠くでも小さな値にしかならないので、ふつうの霧の設定では、右の遠くの山に霧がかかりません。写像後に合わせて霧の距離を小さくすると、今度は手前まで一様に白くなります。
+次の図は、山の景色の左半分に標準の URP の霧を、右半分に Omni が変換した対数の霧をかけたものです。同じ設定なら、左右は同じ見え方になります。境目をドラッグするか、ボタンで絵全体を切り替えて見比べられます。「写像後の奥行きのまま計算(参考)」を選ぶと、直す前の Unlit と Baked Lit の計算になります。写像後の奥行きは遠くでも小さな値にしかならないので、標準と同じ設定では、右の遠くの山に霧がかかりません。
 
-<iframe class="omni-interactive" src="../../Shared/Interactive/fog-space/index.html" title="霧の濃さは、どの奥行きで決まるか" loading="lazy" height="900"></iframe>
+<iframe class="omni-interactive" src="../../Shared/Interactive/fog-space/index.html" title="標準の霧と、対数の霧を、同じ設定で比べる" loading="lazy" height="900"></iframe>
 
 図が表示されない場合は、[操作できる図を単独で開きます](../../Shared/Interactive/fog-space/index.html)。
 
