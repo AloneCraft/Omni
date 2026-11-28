@@ -2,7 +2,7 @@
 id: guide.fog
 status: draft
 description: "At what distance URP Fog is computed under logarithmic rendering: converted Shaders put the physical position into the same formula as standard, what has been checked, and how to use full-screen fog."
-translationOf: c2f304bc050d53f3
+translationOf: 1dd1d8ceb4fe8fac
 ---
 # Fog
 
@@ -36,7 +36,7 @@ On the paths that compute from the physical position, by the URP 17.6 specificat
 
 The next diagram stands four identical posts at different distances and compares how thick the fog is on each. The graph at the top shows the real distance to a post (horizontal axis) and the fog amount (vertical axis). Drag a post number to change its distance. The three pictures below draw the same four posts with the fog of standard URP, the logarithmic Shader converted by Omni, and Unlit and Baked Lit before the fix. Standard and the converted Shader pass "the real distance to the post" to the fog formula, so they fade the same way. Unlit and Baked Lit before the fix passed "the depth after mapping". That value stays small even far away, so far posts get no fog. This diagram is drawn with the same formula; it does not run the real Shaders.
 
-<iframe class="omni-interactive" src="../../Shared/Interactive/fog-space/index.html" title="Standard fog and logarithmic fog, with the same settings" loading="lazy" height="1300"></iframe>
+<iframe class="omni-interactive" src="../../Shared/Interactive/fog-space/index.html" title="Standard fog and logarithmic fog, with the same settings" loading="lazy" height="720"></iframe>
 
 If the diagram does not appear, [open the interactive diagram on its own](../../Shared/Interactive/fog-space/index.html).
 

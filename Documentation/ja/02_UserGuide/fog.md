@@ -35,7 +35,7 @@ description: "URP の Fog が対数描画でどの距離で計算されるか。
 
 次の図は、同じ大きさの柱を 4 本、いろいろな距離に立てて、霧の濃さを比べるものです。上のグラフは、柱までの実際の距離(横軸)と、霧の量(縦軸)を表します。柱の番号をドラッグすると、距離が変わります。下の 3 つの絵は、同じ 4 本の柱を、標準の URP、Omni が変換した対数の Shader、直す前の Unlit と Baked Lit の霧で描いたものです。標準と変換後は、霧の式へ「柱までの実際の距離」を渡すので、同じ薄れ方になります。直す前の Unlit と Baked Lit は、「写像後の奥行き」を渡していました。この値は遠くでも小さいので、遠い柱に霧がかかりません。この図は、同じ式で描いた絵で、実際の Shader は動かしていません。
 
-<iframe class="omni-interactive" src="../../Shared/Interactive/fog-space/index.html" title="標準の霧と、対数の霧を、同じ設定で比べる" loading="lazy" height="1300"></iframe>
+<iframe class="omni-interactive" src="../../Shared/Interactive/fog-space/index.html" title="標準の霧と、対数の霧を、同じ設定で比べる" loading="lazy" height="720"></iframe>
 
 図が表示されない場合は、[操作できる図を単独で開きます](../../Shared/Interactive/fog-space/index.html)。
 
