@@ -66,11 +66,11 @@ node Documentation/Tools/docs.mjs help
 
 ### 公開(alonecraft.com)
 
-`alonecraft.com` は、別のリポジトリ `AloneCraft/AloneCraft.github.io`(Astro + Starlight)から配信されます。`main` へ push すると、GitHub Actions が組み立てて公開します。公開の手順は次のとおりです。
+`alonecraft.com` は、別のリポジトリ `AloneCraft/AloneCraft.github.io`(Astro + Starlight)から、Cloudflare Workers の静的アセットとして配信されます。`main` へ push すると、GitHub Actions が組み立てて公開します。どこへ何を公開しているかの台帳は、[Docs/PublishedSites.md](../Docs/PublishedSites.md) です。公開の手順は次のとおりです。
 
 1. `check --release` と `api --strict` を通します。
 2. 公開先を取り出して、枝を切ります。
-3. `node Documentation/Tools/docs.mjs export-site <公開先のフォルダ>` を実行します。ページは `src/content/docs/<言語>/omni/docs/` へ、素材は `public/omni/docs/shared/` へ、目次は `src/generated/omni-docs-sidebar.json` へ出ます。書き出す前に、その場所を消して作り直します(手で直しません)。
+3. `node Documentation/Tools/docs.mjs export-site <公開先のフォルダ>` を実行します。ページは `src/content/docs/<言語>/omni/docs/` へ、素材は `public/omni/docs/shared/` へ、目次は `src/generated/omni-docs-sidebar.json` へ出ます。書き出す前に、その場所を消して作り直します(手で直しません)。公開サイトには、「下書き」の札と注を出しません(元のファイルの `status` は変えません。手元の `build` の表示は、今までどおり札が付きます)。
 4. 公開先で `npm run build` と `npm run check:links` を通します。
 5. 公開先で、枝を `main` へ入れます。
 
