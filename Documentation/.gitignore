@@ -10,3 +10,5 @@ Tools/Site/dist/
 Tools/Site/src/content/docs/
 Tools/Site/src/generated/
 Tools/Site/public/shared/
+# 公開先へ書き出すとき(DOCS_PREFIX 付きの stage)の素材。docs.mjs export-site が毎回作り直す。
+Tools/Site/public/omni/
