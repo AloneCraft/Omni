@@ -236,7 +236,7 @@ Astro + Starlight を使う。
 
 | 項目 | 内容 | いまの扱い |
 | --- | --- | --- |
-| 公開する場所 | 組み立てた結果を、どの URL へ置くか。旧サイト(`/ja/omni/docs/`)と旧入門リファレンス(`/Document/Omni/`)を、どう差し替えるか | 2026-11-29 に、利用者の指示で `https://alonecraft.com/<言語>/omni/docs/` へ公開した(公開先 `AloneCraft/AloneCraft.github.io` の `main`、コミット `eb8c177`)。旧サイトの古い URL は、新しいページへ転送している。旧入門リファレンス(`/Document/Omni/`)は別のリポジトリ(`AloneCraft/Document`)で、まだ差し替えていない |
+| 公開する場所 | 組み立てた結果を、どの URL へ置くか。旧サイト(`/ja/omni/docs/`)と旧入門リファレンス(`/Document/Omni/`)を、どう差し替えるか | 2026-11-29 に、利用者の指示で `https://alonecraft.com/<言語>/omni/docs/` へ公開した(公開先 `AloneCraft/AloneCraft.github.io` の `main`、コミット `eb8c177`)。旧サイトの古い URL は、新しいページへ転送している。旧入門リファレンス(`/Document/Omni/`)は、別のリポジトリ(`AloneCraft/Document`)で、同じ日に転送だけのサイトへ差し替えた(コミット `a530289`。古い URL 944 件を新しいページへ転送。古い本文は、直前のコミット `d4dafcf` までの履歴に残る)。新しい API リファレンスに無い型(旧版が載せていた内部用の型)の古い URL は、API の一覧へ転送する |
 | 公開 API の範囲 | `public-api.yaml` で `review: true` を付けていた 18 件(Add Component に出る部品 5、モーションブラー 2(Volume の部品と Renderer Feature)、描画の接続の型 2、変換の登録用の資産 3、不具合の報告 1、照明の準備 2、RadialWarp.hlsl の関数、RadialGlobalLit のプロパティとキーワード) | 2026-11-29 に、利用者が全件を正式な公開 API とすると決めた。`review: true` を外し、`api --strict` に合格した |
 | 配布物の中の文書 | `Assets/Omni/Core/Documentation` を、新しい文書から作る形へ切り替えるか。英語の利用者向けの文書を配布物へ入れるか | 動かしていない |
 | フォルダ名 `Sharders` | 最初の販売の前に直すか(DOC-F-002) | 実際のパスのとおりに書いている |
