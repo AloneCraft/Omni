@@ -31,18 +31,15 @@ csharp:
           - type: Omni.RadialSettings
           - type: Omni.RadialCameraToggle
           - type: Omni.RadialSwitchExcludedCamera
-            review: true
           - { type: Omni.Logical.Transform, slug: logical-transform, title: "Logical Transform" }
           - type: Omni.Logical.TransformHierarchy
           - type: Omni.Logical.DetachResult
           - type: Omni.Logical.DetachStatus
           - type: Omni.Logical.NavigationBounds
-            review: true
           - type: Omni.RadialIdentityWarp
           - type: Omni.Logical.RadialRigidAnchor
           - type: Omni.BatchRendering.RadialSceneBatchRendererExclusion
           - type: Omni.OmniNearPatch
-            review: true
 
       - id: lighting
         title: { ja: "照明", en: "Lighting" }
@@ -53,9 +50,7 @@ csharp:
           - type: Omni.Lighting.OmniAdaptiveProbeVolumeSpaceRequirement
           - type: Omni.Lighting.OmniLightingSpace
           - type: Omni.OmniVirtualShadowDynamicCaster
-            review: true
           - type: Omni.OmniVirtualShadowsSceneSwitch
-            review: true
 
       - id: observer
         title: { ja: "観察カメラ", en: "Observer camera" }
@@ -103,9 +98,7 @@ csharp:
           - type: Omni.RadialViewRegistry
             only: ["TryGetCurrent(EntityId, out Omni.Rendering.Radial.ViewSnapshot)"]
           - type: Omni.Rendering.Radial.ViewSnapshot
-            review: true
           - type: Omni.Rendering.Radial.GpuFrame
-            review: true
           - type: Omni.Rendering.Radial.DrawTransform
             only: [TryCreate]
           - type: Omni.Logical.RenderPose
@@ -113,9 +106,7 @@ csharp:
           - type: Omni.RadialGlobalRenderSystem
             only: [WriteRadialTransformParameters, WriteGpuFrameParameters]
           - type: Omni.Rendering.OmniMotionBlur
-            review: true
           - type: Omni.Rendering.OmniMotionBlurFeature
-            review: true
 
       - id: sequencer
         title: { ja: "Sequencer", en: "Sequencer" }
@@ -164,28 +155,22 @@ csharp:
           # 照明の空間の部品の説明(_notes)が、Editor のスクリプトから呼ぶ入口として案内している。
           - type: Omni.Editor.BatchRendering.OmniLightProbeSpaceAuthoring
             only: [TryEnsureContract]
-            review: true
           - type: Omni.Editor.BatchRendering.OmniAdaptiveProbeVolumeSpaceAuthoring
             only: [TryEnsureContract]
-            review: true
 
       - id: conversion
         title: { ja: "シェーダーの変換", en: "Shader conversion" }
         types:
           # Create メニューに出る登録用の資産(Assets/Omni/Core/Documentation/CustomShaderGuide.md)。
           - type: Omni.Converter.OmniRadialShaderSubstitutes
-            review: true
           - type: Omni.Converter.OmniCustomShaderConversionConfirmations
-            review: true
           - type: Omni.Converter.OmniRadialGraphWarningAcknowledgements
-            review: true
 
       - id: issue-reporting
         title: { ja: "不具合の報告", en: "Issue reporting" }
         types:
           # Assets/Omni/Core/Documentation/IssueReporting.md の「Editor API と AI」が書いている入口。
           - type: Omni.Editor.Manager.Issues.OmniIssueReport
-            review: true
 
 # 型以外の自動生成ページ。out は APIReference/ からの相対パス(拡張子なし)。
 pages:
@@ -204,7 +189,6 @@ pages:
     kind: hlsl-functions
     title: { ja: "写像の関数(RadialWarp.hlsl)", en: "Mapping functions (RadialWarp.hlsl)" }
     file: Assets/Omni/Core/Runtime/Sharders/RadialWarp.hlsl
-    review: true
     functions:
       - RadialMapLog2ScaledDistance
       - RadialUnmapLog2Distance
@@ -253,7 +237,6 @@ pages:
     kind: shader-properties
     title: { ja: "Omni/RadialGlobalLit のプロパティ", en: "Properties of Omni/RadialGlobalLit" }
     shader: Omni/RadialGlobalLit
-    review: true
 
   - out: ShaderKeywords/defines
     kind: shader-identifiers
@@ -268,7 +251,6 @@ pages:
     kind: shader-keywords
     title: { ja: "Omni/RadialGlobalLit のキーワード", en: "Keywords of Omni/RadialGlobalLit" }
     shader: Omni/RadialGlobalLit
-    review: true
 
 # イベントのほかに、コールバックを受け取る公開メンバー(イベントとコールバックの一覧に載せる)。
 callbacks:
