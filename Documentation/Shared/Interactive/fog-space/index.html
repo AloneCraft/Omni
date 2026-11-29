@@ -301,7 +301,7 @@ function render() {
 }
 
 function fitFrame() {
-	try { if (window.frameElement) window.frameElement.style.height = `${document.documentElement.scrollHeight + 2}px`; } catch (e) { /* 別の出どころ */ }
+	try { if (window.frameElement) window.frameElement.style.height = `${Math.ceil(document.body.getBoundingClientRect().height + (parseFloat(getComputedStyle(document.body).marginTop) || 0) + (parseFloat(getComputedStyle(document.body).marginBottom) || 0)) + 2}px`; } catch (e) { /* 別の出どころ */ }
 }
 
 // 柱のドラッグ(グラフの上で、いちばん近い柱を動かす)

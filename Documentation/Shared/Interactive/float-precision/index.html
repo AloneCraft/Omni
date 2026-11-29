@@ -212,7 +212,7 @@ function render() {
 }
 
 function fitFrame() {
-	try { if (window.frameElement) window.frameElement.style.height = `${document.documentElement.scrollHeight + 2}px`; } catch (e) { /* 埋め込み先の指定に任せる */ }
+	try { if (window.frameElement) window.frameElement.style.height = `${Math.ceil(document.body.getBoundingClientRect().height + (parseFloat(getComputedStyle(document.body).marginTop) || 0) + (parseFloat(getComputedStyle(document.body).marginBottom) || 0)) + 2}px`; } catch (e) { /* 埋め込み先の指定に任せる */ }
 }
 $('x').addEventListener('input', render);
 $('r').addEventListener('input', render);

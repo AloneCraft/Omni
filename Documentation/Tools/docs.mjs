@@ -20,6 +20,7 @@ const HELP = `使い方: node Documentation/Tools/docs.mjs <命令> [オプシ�
   stage                     サイト用に本文と素材を写す
   build                     サイトを組み立てる(stage を含む)
   serve [--port N]          組み立てたサイトを手元で見る
+  export-site <フォルダ>     公開先のサイト(AloneCraft.github.io)の中へ、本文・素材・目次を書き出す(公開の準備)
   check [--release]         scaffold --check、api --check、fragments --check、validate、translation をまとめて実行する
 `;
 
@@ -52,6 +53,8 @@ async function main() {
 		}
 		case 'serve':
 			return (await import('./Site/serve.mjs')).run(args);
+		case 'export-site':
+			return (await import('./Site/export.mjs')).run(args);
 		case 'check': {
 			const release = args.includes('--release') ? ['--release'] : [];
 			const steps = [

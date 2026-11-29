@@ -171,22 +171,20 @@ export function rewriteReferences(body, fn) {
 				fence = m[2];
 				return line;
 			}
-			// `…` の外側だけを書き換える。
-			return line
-				.split(/(`[^`\n]*`)/)
-				.map((part) => {
-					if (part.startsWith('`')) return part;
-					return part
-						.replace(/(!?\[(?:[^\]\\]|\\.)*\]\(\s*<?)([^)\s>]+)(>?(?:\s+"[^"]*")?\s*\))/g, (all, head, target, tail) => {
-							const next = fn(target, head.startsWith('!') ? 'image' : 'link');
-							return next == null ? all : `${head}${next}${tail}`;
-						})
-						.replace(/(<(?:img|iframe|video|source|a)\b[^>]*?\b(?:src|href|poster)\s*=\s*")([^"]+)(")/gi, (all, head, target, tail) => {
-							const next = fn(target, 'html');
-							return next == null ? all : `${head}${next}${tail}`;
-						});
+			// `…` の中は変えない。ただし、リンクの文字に `…` が入る行(例: [`PoseBake`(API)](x.md))の
+			// リンクの先は書き換える。そのため、`…` を目印に置き換えてから書き換え、あとで戻す。
+			const spans = [];
+			const masked = line.replace(/`[^`\n]*`/g, (s) => `\u0000${spans.push(s) - 1}\u0000`);
+			return masked
+				.replace(/(!?\[(?:[^\]\\]|\\.)*\]\(\s*<?)([^)\s>]+)(>?(?:\s+"[^"]*")?\s*\))/g, (all, head, target, tail) => {
+					const next = fn(target, head.startsWith('!') ? 'image' : 'link');
+					return next == null ? all : `${head}${next}${tail}`;
 				})
-				.join('');
+				.replace(/(<(?:img|iframe|video|source|a)\b[^>]*?\b(?:src|href|poster)\s*=\s*")([^"]+)(")/gi, (all, head, target, tail) => {
+					const next = fn(target, 'html');
+					return next == null ? all : `${head}${next}${tail}`;
+				})
+				.replace(/\u0000(\d+)\u0000/g, (_, i) => spans[Number(i)]);
 		})
 		.join('\n');
 }

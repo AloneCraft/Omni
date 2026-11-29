@@ -59,9 +59,22 @@ node Documentation/Tools/docs.mjs help
 | `impact <git の範囲>` | 変更されたファイルを根拠にしているページを一覧する |
 | `build` | 閲覧サイトを組み立てる(`Tools/Site/dist`) |
 | `serve` | 組み立てたサイトを手元で見る |
+| `export-site <フォルダ>` | 公開先のサイト(`AloneCraft/AloneCraft.github.io`)の中へ、本文・素材・目次を書き出す |
 | `check` | `scaffold --check`、`api --check`、`fragments --check`、`validate`、`translation` をまとめて実行する |
 
 コミットの前に `check` を通します。公開の前には `check --release` と `api --strict` を通します。
+
+### 公開(alonecraft.com)
+
+`alonecraft.com` は、別のリポジトリ `AloneCraft/AloneCraft.github.io`(Astro + Starlight)から配信されます。`main` へ push すると、GitHub Actions が組み立てて公開します。公開の手順は次のとおりです。
+
+1. `check --release` と `api --strict` を通します。
+2. 公開先を取り出して、枝を切ります。
+3. `node Documentation/Tools/docs.mjs export-site <公開先のフォルダ>` を実行します。ページは `src/content/docs/<言語>/omni/docs/` へ、素材は `public/omni/docs/shared/` へ、目次は `src/generated/omni-docs-sidebar.json` へ出ます。書き出す前に、その場所を消して作り直します(手で直しません)。
+4. 公開先で `npm run build` と `npm run check:links` を通します。
+5. 公開先で、枝を `main` へ入れます。
+
+目次と数式の設定(`astro.config.mjs`)と、古い URL の転送(`src/generated/omni-old-redirects.json`)は、公開先の側で持ちます。
 
 ## ページを書く
 

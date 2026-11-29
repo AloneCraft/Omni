@@ -52,9 +52,14 @@ function withTrailingSlash(s) {
 export function run() {
 	const manifest = loadManifest();
 	const base = withTrailingSlash(process.env.DOCS_BASE ?? '/');
+	// DOCS_PREFIX: 言語の後ろへ付ける道すじ(例: omni/docs)。別のサイトの中へ置くときに使う。
+	//   ページは <言語>/<prefix>/<URL> に、素材は <prefix>/shared/ に出る。
+	const prefix = (process.env.DOCS_PREFIX ?? '').replace(/^\/+|\/+$/g, '');
+	const pre = prefix ? `${prefix}/` : '';
+	const prefixSegments = prefix ? prefix.split('/') : [];
 	const contentDir = path.join(siteDir, 'src', 'content', 'docs');
 	const generatedDir = path.join(siteDir, 'src', 'generated');
-	const sharedOut = path.join(siteDir, 'public', 'shared');
+	const sharedOut = path.join(siteDir, 'public', ...prefixSegments, 'shared');
 	for (const dir of [contentDir, generatedDir, sharedOut]) fs.rmSync(dir, { recursive: true, force: true });
 	fs.mkdirSync(generatedDir, { recursive: true });
 
@@ -88,12 +93,12 @@ export function run() {
 			const [rawPath, query] = pathAndQuery.split('?');
 			const absolute = path.resolve(path.dirname(p.file), decodeURIComponent(rawPath));
 			const fromDocs = posix(path.relative(docsDir, absolute));
-			if (fromDocs.startsWith('Shared/')) return `${base}shared/${fromDocs.slice('Shared/'.length)}${query ? `?${query}` : ''}${anchor ? `#${anchor}` : ''}`;
+			if (fromDocs.startsWith('Shared/')) return `${base}${pre}shared/${fromDocs.slice('Shared/'.length)}${query ? `?${query}` : ''}${anchor ? `#${anchor}` : ''}`;
 			const fromLang = posix(path.relative(langDir, absolute));
 			if (fromLang.startsWith('..') || !fromLang.endsWith('.md')) return null; // 検証器(V05)が報告する。
 			const targetUrl = urlForRel(fromLang);
 			if (targetUrl === null) return null;
-			return `${base}${p.lang}/${targetUrl ? `${targetUrl}/` : ''}${anchor ? `#${anchor}` : ''}`;
+			return `${base}${p.lang}/${pre}${targetUrl ? `${targetUrl}/` : ''}${anchor ? `#${anchor}` : ''}`;
 		});
 
 		const status = p.generated ? 'generated' : p.data.status;
@@ -109,22 +114,22 @@ export function run() {
 		}
 
 		// パンくず: ホーム › 章 › (分類) › いまのページ
-		const crumbs = [`<a href="${base}${p.lang}/">${t.home}</a>`];
+		const crumbs = [`<a href="${base}${p.lang}/${pre}">${t.home}</a>`];
 		const section = p.page?.section ?? sectionsByDir.find((s) => s.dir !== '' && p.rel.startsWith(`${s.dir}/`));
 		if (section && section.dir !== '') {
 			const sectionIndex = `${section.dir}/index.md`;
-			if (p.rel !== sectionIndex) crumbs.push(`<a href="${base}${p.lang}/${section.slug}/">${section.title[p.lang]}</a>`);
+			if (p.rel !== sectionIndex) crumbs.push(`<a href="${base}${p.lang}/${pre}${section.slug}/">${section.title[p.lang]}</a>`);
 			// 章の下のフォルダに index があれば、それも挟む(API リファレンスとサポート)。
 			const parts = p.rel.slice(section.dir.length + 1).split('/');
 			for (let depth = 1; depth < parts.length; depth++) {
 				const dirIndex = `${section.dir}/${parts.slice(0, depth).join('/')}/index.md`;
 				if (dirIndex === p.rel || !titles.has(`${p.lang}:${dirIndex}`)) continue;
-				crumbs.push(`<a href="${base}${p.lang}/${urlForRel(dirIndex)}/">${titles.get(`${p.lang}:${dirIndex}`)}</a>`);
+				crumbs.push(`<a href="${base}${p.lang}/${pre}${urlForRel(dirIndex)}/">${titles.get(`${p.lang}:${dirIndex}`)}</a>`);
 			}
 		}
 		if (url !== '') body = `<nav class="omni-breadcrumb" aria-label="breadcrumb">${crumbs.join(' › ')}</nav>\n\n${body}`;
 
-		const out = path.join(contentDir, p.lang, ...(url === '' ? ['index.md'] : [...url.split('/'), 'index.md']));
+		const out = path.join(contentDir, p.lang, ...prefixSegments, ...(url === '' ? ['index.md'] : [...url.split('/'), 'index.md']));
 		fs.mkdirSync(path.dirname(out), { recursive: true });
 		fs.writeFileSync(out, `---\n${YAML.stringify(frontmatter, { lineWidth: 0 }).trimEnd()}\n---\n\n${body}`);
 		written++;
@@ -143,14 +148,15 @@ export function run() {
 
 	// 左の目次
 	const api = YAML.parse(fs.readFileSync(publicApiPath, 'utf8'));
-	const item = (page) => ({ slug: page.url === '' ? 'index' : page.url });
-	const generatedItem = (rel) => ({ slug: urlForRel(rel) });
+	// 並べる先が別のサイトの中(prefix あり)のときは、目次の slug にも prefix を付ける。ホームは prefix そのもの。
+	const item = (page) => ({ slug: page.url === '' ? prefix || 'index' : `${pre}${page.url}` });
+	const generatedItem = (rel) => ({ slug: `${pre}${urlForRel(rel)}` });
 	const group = (title, items, collapsed = true) => ({ label: title.ja, translations: { en: title.en }, collapsed, items });
 	const sidebar = [];
 	for (const section of manifest.sections) {
 		const sectionPages = manifest.pages.filter((p) => p.section === section);
 		if (section.dir === '') {
-			for (const p of sectionPages) sidebar.push({ label: p.title.ja, translations: { en: p.title.en }, link: '/' });
+			for (const p of sectionPages) sidebar.push({ label: p.title.ja, translations: { en: p.title.en }, ...(prefix ? { slug: prefix } : { link: '/' }) });
 			continue;
 		}
 		let items = [];

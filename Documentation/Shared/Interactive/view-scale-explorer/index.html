@@ -308,7 +308,7 @@ function render() {
 
 // ページへ埋め込まれているときは、枠の高さを中身に合わせる(埋め込み先の CSS が高さの指定を上書きするため)。
 function fitFrame() {
-	try { if (window.frameElement) window.frameElement.style.height = `${document.documentElement.scrollHeight + 2}px`; } catch (e) { /* 埋め込み先の指定に任せる */ }
+	try { if (window.frameElement) window.frameElement.style.height = `${Math.ceil(document.body.getBoundingClientRect().height + (parseFloat(getComputedStyle(document.body).marginTop) || 0) + (parseFloat(getComputedStyle(document.body).marginBottom) || 0)) + 2}px`; } catch (e) { /* 埋め込み先の指定に任せる */ }
 }
 
 for (const id of ['nc', 'ln', 'fov', 'aspect', 'lf', 'cf']) $(id).addEventListener('input', render);
