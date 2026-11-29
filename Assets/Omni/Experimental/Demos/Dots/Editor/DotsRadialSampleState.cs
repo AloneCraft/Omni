@@ -29,7 +29,7 @@ namespace Omni.Development.DotsRadial.Editor
     /// 製品の切替（<c>OmniMaterialShaderSwitchService</c>）で17 MaterialのShaderを非DOTSと同じ手順で切り替えます
     /// （開発環境の許可（Omni.ProjectMaintenanceのOmniDevelopmentDotsAllowance）が前提）。サンプルのカタログは所有者として登録し、
     /// Rendererを持たないMaterialを切替の対象に加え、切替後のEditor World再構築を受けます。
-    /// 保存とコミットの前にManagerの「標準レンダリング」で標準へ戻します。設計: Docs/Plans/DotsRadialDevelopmentSwitch.md。
+    /// 保存とコミットの前にManagerの「標準レンダリング」で標準へ戻します。設計: Docs/Plans/0.2.0/DotsRadialDevelopmentSwitch.md。
     /// </remarks>
     [InitializeOnLoad]
     public static class DotsRadialSampleState

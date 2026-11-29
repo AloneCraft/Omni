@@ -2,13 +2,13 @@
 
 `Editor/Mesh/Plugins/VirtualGeometryMeshOptimizer.dll` is built on
 [meshoptimizer](https://github.com/zeux/meshoptimizer) by Arseny Kapoulkine
-(used for mesh simplification when converting meshes). meshoptimizer is
+(version 1.1, used for mesh simplification when converting meshes). meshoptimizer is
 distributed under the MIT License:
 
 ```
 MIT License
 
-Copyright (c) 2016-2025 Arseny Kapoulkine
+Copyright (c) 2016-2026 Arseny Kapoulkine
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

@@ -24,7 +24,7 @@
 
 ## 目的
 
-1. `com.omni.rendering.experimental` を作る。本体と同じ版、同じ署名の流れで配る。
+1. `com.omni.rendering.experimental` を作る。本体と同じ版で配る。署名は本体だけ(2026-11-29 決定。Experimental は署名しない)。
 2. 本体の買い手が、本体だけで使える状態を保つ(本体は Experimental に依存しない)。
 3. 公開デモが、本体と Experimental を入れた既存のプロジェクトで動く。
 4. Asset Store には、本体・Experimental・Quick Start を 1 つの商品(複数パッケージ)として出せる形にする。
@@ -63,7 +63,7 @@
 3. `build_packages.py`: `build_experimental` を足す(`build_core` と `build_samples` を手本に、`all` に含める)。`build_installable_demo` の `supportRoots` の処理は消す。
 4. `validate_packages.py`: Experimental の検査を足す。GUID が本体と重ならないこと、asmdef の参照が解決できること(本体と Unity 標準のほか、本体の asmdef を許す)、開発用メニューが `OMNI_DEVELOPMENT` の外に無いこと、`Development` が入っていないこと。
 5. `publish_accepted_release.py`、`.github/workflows/release.yml`: 配布物の一覧に追加する。
-6. `OmniDistributionPackageBuilder`(Unity Editor の書き出し・署名): Experimental を署名の対象に足す。
+6. `OmniDistributionPackageBuilder`(Unity Editor の書き出し・署名): 変えない。署名するのは本体だけ(2026-11-29 決定)。
 
 ### 決め打ちのパスの修正
 
@@ -105,7 +105,7 @@
 - **パッケージ内のパスで compute shader や include が見つからない。** 決め打ちが 10 件以上ある。実測で洗い出し、通らないものは、スクリプトの場所から引くか、読み替えを足す。
 - **Samples の asmdef が Entities の有無で壊れる。** `versionDefines` で守り、Entities 無しの導入を必ず試す。Unity 6 の Package Manager で Samples が 2 重に表示されたという利用者の報告がある(未確認、公式の情報ではない)。導入の実測で確かめる。
 - **有料の UPM 形式が使えない。** その場合は `.unitypackage` に本体と Experimental の両方のフォルダを入れる。収録の範囲は変わらない。
-- **署名の対象が増える。** Unity 署名の流れ(`Client.Pack`)に Experimental を足す必要があり、受入済みの署名済みの本体は変えない(本体の SHA-256 を変えない)。
+- **署名は本体だけ。** Experimental は署名しない(2026-11-29 決定)。受入済みの署名済みの本体は変えない(本体の SHA-256 を変えない)。
 - **meshoptimizer の再配布条件。** ライセンスを確認し、表記を足してから出す。確認できないうちは Experimental の配布を止める。
 
 ## 未決事項
@@ -119,4 +119,4 @@
 
 - 2026-11-25: 利用者が「別パッケージで進める」と回答。ライセンスは本体と同じ商用で合意。
 - 2026-11-25: 利用者が「実装を始める」と回答(設計に合意)。
-- 実装の進み(2026-11-25): `packages.json` の `experimental`、`omni_pkg.py`、`build_packages.py`(`build_experimental`)、`validate_packages.py` の検査、VoidDebris・Dots の asmdef の守り(`versionDefines` / `defineConstraints`)まで済み。Experimental の tgz は同じ入力で同じ内容になることを確認した。その後(同日): 本体の配置の追従(`Radial/Diagnostics`→`RadialDiagnostics`、空の `Resources` を除く、`SolarSystem/Editor/Development` を `excludeFolders` で除外)、`all` の書き出しと `validate_packages.py` の合格(Experimental 461 件、デモ zip 約 633 MB)、Python の試験 63 件の合格、`publish_accepted_release.py` / `release_notes.py` / `make_validation_project.py` への追加まで済み。未了: Unity 側の署名(`OmniDistributionPackageBuilder`。別作業の未コミットの編集がある)、決め打ちパスと include の実測(隔離プロジェクト)、文書の取り込み手順。
+- 実装の進み(2026-11-25): `packages.json` の `experimental`、`omni_pkg.py`、`build_packages.py`(`build_experimental`)、`validate_packages.py` の検査、VoidDebris・Dots の asmdef の守り(`versionDefines` / `defineConstraints`)まで済み。Experimental の tgz は同じ入力で同じ内容になることを確認した。その後(同日): 本体の配置の追従(`Radial/Diagnostics`→`RadialDiagnostics`、空の `Resources` を除く、`SolarSystem/Editor/Development` を `excludeFolders` で除外)、`all` の書き出しと `validate_packages.py` の合格(Experimental 461 件、デモ zip 約 633 MB)、Python の試験 63 件の合格、`publish_accepted_release.py` / `release_notes.py` / `make_validation_project.py` への追加まで済み。その後(2026-11-29): 空のプロジェクトで3段階(本体のみ、本体+Experimental+Samples、+Entities/Physics/Entities Graphics)のコンパイルと4つのデモ Scene の読み込みを確認(エラー・警告 0、Play での描画は未確認)、取り込み手順の文書、meshoptimizer 表記(v1.1、2016-2026)まで済み。Unity 側の署名は本体だけのまま変えない(決定)。未了: LICENSE.md の対象に Experimental を足すか(本体の再受入が要るため保留)。
