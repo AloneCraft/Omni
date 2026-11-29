@@ -57,6 +57,8 @@ export function run() {
 	const prefix = (process.env.DOCS_PREFIX ?? '').replace(/^\/+|\/+$/g, '');
 	const pre = prefix ? `${prefix}/` : '';
 	const prefixSegments = prefix ? prefix.split('/') : [];
+	// DOCS_HIDE_DRAFT=1: 「下書き」の札と注を、サイトへ出さない(表示だけ。元のファイルの status は変えない)。
+	const hideDraft = process.env.DOCS_HIDE_DRAFT === '1';
 	const contentDir = path.join(siteDir, 'src', 'content', 'docs');
 	const generatedDir = path.join(siteDir, 'src', 'generated');
 	const sharedOut = path.join(siteDir, 'public', ...prefixSegments, 'shared');
@@ -108,7 +110,8 @@ export function run() {
 			frontmatter.banner = { content: t.stubBanner };
 			frontmatter.sidebar = { badge: { text: t.stubBadge, variant: 'caution' } };
 			body = `${t.stubBody}\n`;
-		} else if (status === 'draft') {
+		} else if (status === 'draft' && !hideDraft) {
+			// 下書きの札と注。公開サイトへ出すとき(DOCS_HIDE_DRAFT=1)は付けない。元のファイルの status は変えない。
 			frontmatter.sidebar = { badge: { text: t.draftBadge, variant: 'note' } };
 			body = `${body.trimEnd()}\n\n---\n\n${t.draftNote}\n`;
 		}

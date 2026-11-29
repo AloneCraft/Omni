@@ -31,6 +31,7 @@ export function run(args) {
 	}
 	process.env.DOCS_BASE = '/';
 	process.env.DOCS_PREFIX = PREFIX;
+	process.env.DOCS_HIDE_DRAFT = '1'; // 公開サイトには、下書きの札を出さない(元のファイルの status は変えない)
 	const code = stage();
 	if (code !== 0) return code;
 
