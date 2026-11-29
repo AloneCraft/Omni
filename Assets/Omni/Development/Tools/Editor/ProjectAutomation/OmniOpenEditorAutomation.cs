@@ -408,6 +408,15 @@ public static class OmniOpenEditorAutomation
                 OmniSceneNoiseProbe.Begin(command.Substring("scene-noise:".Length), (ok, message) => WriteResponse(id, ok, message));
                 return;
             }
+            const string urpCandidatePrefix = "build-urp-profile-candidate:";
+            if (command.StartsWith(urpCandidatePrefix, StringComparison.Ordinal))
+            {
+                string output = Path.GetFullPath(command.Substring(urpCandidatePrefix.Length));
+                Omni.Development.ShaderManufacturing.OmniUrpProfileCandidateBuilder.Build(output);
+                WriteResponse(id, true, output);
+                return;
+            }
+
             if (command.StartsWith("smallscale-live:", StringComparison.Ordinal))
             {
                 OmniSmallScaleLiveProbe.Begin(command, (ok, message) => WriteResponse(id, ok, message));

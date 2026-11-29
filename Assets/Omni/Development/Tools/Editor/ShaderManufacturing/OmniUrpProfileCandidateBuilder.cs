@@ -24,7 +24,12 @@ namespace Omni.Development.ShaderManufacturing
             var args = Environment.GetCommandLineArgs();
             int option = Array.IndexOf(args, "-omniUrpCandidateOutput");
             if (option < 0 || option == args.Length - 1) throw new ArgumentException("Supply -omniUrpCandidateOutput.");
-            string output = Path.GetFullPath(args[option + 1]);
+            Build(args[option + 1]);
+        }
+
+        public static void Build(string outputPath)
+        {
+            string output = Path.GetFullPath(outputPath);
             if (Directory.Exists(output) || File.Exists(output))
                 throw new IOException("Create the candidate in a new output directory.");
             var current = UrpProfileActivation.ReadStatus();

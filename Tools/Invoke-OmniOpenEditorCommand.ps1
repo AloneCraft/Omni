@@ -985,6 +985,7 @@ param(
             throw "validate-galaxy-benchmark requires baseline.json|candidate.json."
         }
         $prefixes = @(
+            'build-urp-profile-candidate',
             'capture-procedural-tree',
             'verify-sceneview',
             'scene-noise',
