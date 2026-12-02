@@ -4,7 +4,7 @@
   "unityVersion": "6000.6.8f1",
   "converterManifest": "Converter/6000.6.8f1-URP17.6.0/manifest.json",
   "shadersManifest": "Shaders/URP/6000.6.8f1-URP17.6.0/manifest.json",
-  "converterResolvedHash": "3f11c97bab2111ed374eda50721e046bc228e258c4e931d7cee6af00a5e4370b",
+  "converterResolvedHash": "c4e2e8fa994b6ea2561e81a3e9236154a3b1d2e10724fd13fb642817b526376c",
   "shadersResolvedHash": "d1e8356485b736fbf02d109f9f56f2fe14b76f6e546911c18f1034b5cdc31b8f",
   "dependencyHashSpecification": "package-tree-sha256-v1",
   "dependencies": [
@@ -16,7 +16,7 @@
     {
       "name": "com.unity.render-pipelines.core",
       "version": "17.6.0",
-      "contentSha256": "e9a2da1730e23b2e43dc326a012af6f3d7951fd91390f8f8264021ffb58aca95"
+      "contentSha256": "db5efc5dc8c3b0632e2af633a3cdc2c7f2ffbcd6d88306f3145e50f2c10fa3f7"
     },
     {
       "name": "com.unity.shadergraph",
@@ -35,7 +35,7 @@
     "SSAO",
     "Screen Space Shadows"
   ],
-  "injectionSha256": "27632d0b2ceb4f4fea65cb0366c6ddacc0b3daa72e13ce648ac5bdcd694eb255",
+  "injectionSha256": "808bbcb7fec719837b41bc39d306aeaceda773bd94a30a41d9ffeb938a0c8157",
   "converterSettings": "Built from the Omni Legacy candidate for Unity 6000.6.8f1. References to the Omni Runtime includes target the UPM installation path. Package qualification recorded separately until the packaged payload is tested.",
   "sourceCommit": "",
   "verification": []

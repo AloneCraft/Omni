@@ -118,6 +118,7 @@ namespace Omni.Generated.GrassIndirect
                 expectedCamera.stereoEnabled || !SystemInfo.usesReversedZBuffer ||
                 SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D12))
                 throw new InvalidOperationException("Grass depth adapter requires self-centered D3D12 reversed-Z split projection.");
+            Vector3 nativeCameraPosition = active ? NativeCameraPosition(owner, expectedCamera) : default;
             Vector4 curve = Shader.GetGlobalVector("_OmniRadialCamera_Curve");
             Vector4 viewRow = Shader.GetGlobalVector("_OmniRadialCamera_ViewRow2");
             Vector4 physicalRow = GL.GetGPUProjectionMatrix(expectedCamera.projectionMatrix, false).GetRow(2);
@@ -134,6 +135,7 @@ namespace Omni.Generated.GrassIndirect
                 item.Compute.SetVector("_OmniGrass_PhysicalRow", physicalRow);
                 item.Compute.SetVector("_OmniGrass_MappedRow", split);
                 item.Material.SetFloat(AnchorProperty, 1);
+                item.Material.SetVector("_OmniGrass_NativeCameraPosition", nativeCameraPosition);
                 item.Material.SetMatrix("_OmniGrass_NativeWorldToOwner", item.NativeWorldToOwner);
                 Vector3 relative = anchor.RelativePositionMantissa;
                 item.Material.SetVector("_OmniGrass_AnchorRelative", new Vector4(relative.x, relative.y, relative.z, anchor.RelativePositionExponent));

@@ -2,6 +2,7 @@
 #define OMNI_GRASS_WORLD_CLIP_INCLUDED
 #include "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl"
 float _OmniGrass_AnchorEnabled;
+float3 _OmniGrass_NativeCameraPosition;
 float4x4 _OmniGrass_NativeWorldToOwner;
 float4 _OmniGrass_AnchorRelative, _OmniGrass_AnchorExponents;
 float4 _OmniGrass_AnchorBasis0, _OmniGrass_AnchorBasis1, _OmniGrass_AnchorBasis2;
@@ -19,6 +20,20 @@ float4 OmniGrassWorldClip(float3 nativeWorldPosition)
         basis, _OmniGrass_AnchorExponents.x, relative, exponent);
     float4 curve = OmniRadialCameraCurveValue();
     RadialMapSample sample = RadialSampleRelativeExponent(relative, exponent, curve.x, curve.y, curve.z, curve.w);
-    return OmniRadialCameraRelativeToHClip(sample.mappedRelative - OmniRadialCameraEyeSample().mappedRelative);
+    float4 mappedClip = OmniRadialCameraRelativeToHClip(sample.mappedRelative - OmniRadialCameraEyeSample().mappedRelative);
+    // A centered perspective preserves the physical ray. Reuse native interpolation
+    // only when the camera is also in the source's retained native coordinate frame.
+    if (OmniRadialSplitProjectionEnabled() && unity_OrthoParams.w < 0.5f &&
+        !OmniRadialCameraEyeOffCenter() && all(_OmniGrass_NativeCameraPosition == _WorldSpaceCameraPos))
+    {
+        float4 physicalClip = mul(UNITY_MATRIX_VP, float4(nativeWorldPosition, 1.0f));
+        if (all(isfinite(physicalClip.xyw)) && physicalClip.w > 0.0f && mappedClip.w > 0.0f)
+        {
+            float preservedDepth = mappedClip.z * (physicalClip.w / mappedClip.w);
+            if (isfinite(preservedDepth))
+                return float4(physicalClip.xy, preservedDepth, physicalClip.w);
+        }
+    }
+    return mappedClip;
 }
 #endif

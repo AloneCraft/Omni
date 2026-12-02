@@ -92,6 +92,7 @@ ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接
 ### 視線（View Direction）: 写しの中で自動で差し替え、直せない使い方は警告
 - URP が Graph へ渡す視線（`IN.*ViewDirection`）は、Radial では論理視線にならない（写像後の world 位置から求めた方向になり、球の法線との内積 `mu` がほぼ 0）。URP の `BuildSurfaceDescriptionInputs` が Radial のマクロ置換より前に展開されるため、`RadialWarpNode.hlsl` のフックでは直せない（2026-10-07、実装して確認）。そのまま使うと、球の縁の減光・大気の縁など `mu` に依存する式がずれる（地球で全体が青く明るくなり、ガス惑星でコントラストが約 0.65 倍になった）。
 - そこで変換器は、**生成する写しの Graph の中で**視線を作るノードを差し替える（元の Graph は変えない。`OmniShaderGraphViewDirection.cs`）:
+  - Lit の PBR は、自己中心の透視投影で深度用の同次物体座標から画素ごとに視線を再計算する。大きな三角形でも頂点の正規化済み視線を補間する誤差が出ず、メッシュの分割は不要。剛体アンカーや観察カメラでは既存の視線経路を使う。
   - `View Direction`（Object・View・World・Absolute World）: 同じノード ID と出力 slot のまま、論理視線の Custom Function（`RadialWarpNode.hlsl` の `RadialLogicalViewDirectionWS/OS/VS_float`、正規化済み）に置き換え、Position（Object）をつなぐ。ノードにつながる線はそのまま有効。
   - `Fresnel Effect`（World）・`Reflection Probe`・`Sample Reflected Cubemap`（Object）で、視線の入力が未接続のもの: 論理視線をつなぐ（接続済みなら、つながる先の View Direction が差し替わる）。
   - Radial を使わない描画（標準・フック無効の Pass）では、これらの関数は URP 標準の視線と同じ値を返す。

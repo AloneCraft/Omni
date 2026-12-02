@@ -63,7 +63,7 @@
 3. `build_packages.py`: `build_experimental` を足す(`build_core` と `build_samples` を手本に、`all` に含める)。`build_installable_demo` の `supportRoots` の処理は消す。
 4. `validate_packages.py`: Experimental の検査を足す。GUID が本体と重ならないこと、asmdef の参照が解決できること(本体と Unity 標準のほか、本体の asmdef を許す)、開発用メニューが `OMNI_DEVELOPMENT` の外に無いこと、`Development` が入っていないこと。
 5. `publish_accepted_release.py`、`.github/workflows/release.yml`: 配布物の一覧に追加する。
-6. `OmniDistributionPackageBuilder`(Unity Editor の書き出し・署名): 変えない。署名するのは本体だけ(2026-11-29 決定)。
+6. `OmniDistributionPackageBuilder`(Unity Editor の書き出し・署名): 通常の配布で署名するのは本体だけ(2026-11-29 決定)。開発用には Experimental を個別に署名する明示コマンドもある。
 
 ### 決め打ちのパスの修正
 

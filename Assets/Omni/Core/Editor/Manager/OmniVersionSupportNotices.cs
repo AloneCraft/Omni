@@ -1,6 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using Omni.Converter.Guarantees;
+using Omni.Localization;
+using Omni.VersionedConversion;
 using UnityEditor;
 using UnityEditor.PackageManager;
 using UnityEngine;
@@ -20,12 +24,78 @@ namespace Omni.Editor.Manager
     {
         private const string WarnedSignatureKey = "Omni.VersionSupport.WarnedSignature";
 
+        private const string AcceptanceSignatureKey = "Omni.VersionSupport.AcceptanceSignature";
         private static List<OmniVersionSupportFinding> s_Cached;
+        private static string s_AcceptanceDetail;
+        private static bool s_AcceptanceChecked;
 
         static OmniVersionSupportNotices()
         {
-            Events.registeredPackages += _ => s_Cached = null;
-            EditorApplication.delayCall += () => WarnOnce(Current(), Debug.LogWarning);
+            Events.registeredPackages += _ =>
+            {
+                s_Cached = null;
+                s_AcceptanceChecked = false;
+                ScheduleWarnings();
+            };
+            ScheduleWarnings();
+        }
+
+        private static void ScheduleWarnings()
+        {
+            EditorApplication.delayCall -= LogStartupWarnings;
+            EditorApplication.delayCall += LogStartupWarnings;
+        }
+
+        private static void LogStartupWarnings()
+        {
+            WarnOnce(Current(), Debug.LogWarning);
+            string detail = AcceptanceDetail();
+            if (detail == null || SessionState.GetString(AcceptanceSignatureKey, string.Empty) == detail)
+                return;
+            SessionState.SetString(AcceptanceSignatureKey, detail);
+            Debug.LogWarning("[Omni] " + detail);
+        }
+
+        private static string AcceptanceDetail()
+        {
+            if (!s_AcceptanceChecked)
+            {
+                s_AcceptanceDetail = CheckInstalledAcceptance();
+                s_AcceptanceChecked = true;
+            }
+            return s_AcceptanceDetail;
+        }
+
+        private static string CheckInstalledAcceptance()
+        {
+            if (!OmniProductPaths.IsPackage)
+                return null;
+
+            string unity = Application.unityVersion;
+            string urp = OmniConversionRuleRegistry.InstalledPackageVersion(UrpProfileCompatibility.Urp);
+            string profileId = unity + "-URP" + urp;
+            if (UrpProfileVersion.TryParseId(profileId, out _, out _))
+            {
+                try
+                {
+                    var store = new UrpProfileStore(OmniProductPaths.CombineAbsolute("VersionedUrp~"));
+                    var candidate = store.ReadCandidate(profileId);
+                    if (candidate.IntegrityError == null &&
+                        candidate.Profile?.verification?.Any(record =>
+                            !string.IsNullOrWhiteSpace(record?.formalAcceptanceRunId)) == true &&
+                        UrpProfileSelection.HasFormalAcceptance(candidate, OmniUrpProfiles.Observe(new[] { candidate }, fresh: false)))
+                        return null;
+                }
+                catch (Exception error) when (error is IOException || error is UnauthorizedAccessException ||
+                    error is ArgumentException || error is InvalidOperationException)
+                {
+                    // 環境の実体を確認できなければ、正式な合格とは扱わない。
+                }
+            }
+
+            return string.Format(OmniL10n.Tr(
+                "This Unity/URP combination has no matching formal Omni acceptance record. Unity: {0}; URP: {1}."),
+                unity, string.IsNullOrEmpty(urp) ? OmniL10n.Tr("Unknown") : urp);
         }
 
         /// <summary>導入済みの版の判定です（パッケージの構成が変わるまで使い回します）。</summary>
@@ -38,6 +108,9 @@ namespace Omni.Editor.Manager
         internal static void Collect(List<OmniManagerNotice> notices)
         {
             Collect(notices, Current());
+            string detail = AcceptanceDetail();
+            if (detail != null)
+                notices.Add(new OmniManagerNotice(OmniNoticeSeverity.Warning, detail, tooltip: detail, details: detail));
         }
 
         internal static void Collect(List<OmniManagerNotice> notices, IReadOnlyList<OmniVersionSupportFinding> findings)
@@ -80,6 +153,9 @@ namespace Omni.Editor.Manager
         {
             s_Cached = null;
             SessionState.EraseString(WarnedSignatureKey);
+            SessionState.EraseString(AcceptanceSignatureKey);
+            s_AcceptanceChecked = false;
+            s_AcceptanceDetail = null;
         }
     }
 }

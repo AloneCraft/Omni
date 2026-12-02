@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using Stopwatch = System.Diagnostics.Stopwatch;
 using Win32Exception = System.ComponentModel.Win32Exception;
 using System.Text;
 using UnityEditor;
@@ -31,10 +32,23 @@ public static class SampleAcceptance
         public List<string> errors = new List<string>();
     }
 
+    [Serializable] public class EditorSceneTiming
+    {
+        public string startedAt = DateTimeOffset.UtcNow.ToString("O");
+        public string endedAt;
+        public string status;
+        public double totalSeconds;
+        public double openSeconds = -1;
+        public double switchSeconds = -1;
+        public double saveSeconds = -1;
+        public double inspectSeconds = -1;
+    }
+
     [Serializable] public class SceneRecord
     {
         public string path;
         public string exclusion;
+        public EditorSceneTiming timing;
         public string exception;
         public bool switchSucceeded;
         public string outcome;
@@ -143,8 +157,11 @@ public static class SampleAcceptance
 
     private static void CheckAcceptanceIsolation()
     {
-        string name = Environment.GetEnvironmentVariable("OMNI_ACCEPT_BGO_JOB");
-        if (string.IsNullOrWhiteSpace(name)) throw new InvalidOperationException("BGO job identity is missing.");
+        string directDesktop = Environment.GetEnvironmentVariable("OMNI_ACCEPT_DIRECT_DESKTOP");
+        string name = string.IsNullOrEmpty(directDesktop)
+            ? Environment.GetEnvironmentVariable("OMNI_ACCEPT_BGO_JOB")
+            : Environment.GetEnvironmentVariable("OMNI_ACCEPT_DIRECT_JOB");
+        if (string.IsNullOrWhiteSpace(name)) throw new InvalidOperationException("Acceptance job identity is missing.");
         IntPtr job = OpenJobObject(4, false, name);
         if (job == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
         bool inside;
@@ -163,8 +180,11 @@ public static class SampleAcceptance
         var receipt = new IsolationReceipt { pid = currentProcess.Id, processStartFileTimeUtc = currentProcess.StartTime.ToUniversalTime().ToFileTimeUtc(),
             threadId = thread, jobName = name, threadDesktop = desktop, inputDesktop = inputName, inExpectedJob = inside };
         File.WriteAllText(Path.Combine(Output, Step + "-isolation.json"), JsonUtility.ToJson(receipt, true));
-        if (!inside || !desktop.StartsWith("BgoRender_", StringComparison.Ordinal) || desktop == inputName)
-            throw new InvalidOperationException("Unity does not belong to the expected BGO job and isolated desktop.");
+        bool expectedDesktop = string.IsNullOrEmpty(directDesktop)
+            ? desktop.StartsWith("BgoRender_", StringComparison.Ordinal)
+            : string.Equals(desktop, directDesktop, StringComparison.Ordinal);
+        if (!inside || !expectedDesktop || desktop == inputName)
+            throw new InvalidOperationException("Unity does not belong to the expected acceptance job and isolated desktop.");
     }
 
     /// <summary>パッケージ導入前の原本を同一Unity環境で観測する。</summary>
@@ -372,11 +392,17 @@ public static class SampleAcceptance
                 var record = new SceneRecord { path = path, exclusion = Exclusion(path) };
                 report.scenes.Add(record);
                 if (record.exclusion != null) { continue; }
+                record.timing = new EditorSceneTiming();
+                var sceneClock = Stopwatch.StartNew();
+                var operationClock = Stopwatch.StartNew();
+                int failuresBeforeScene = failed;
                 try
                 {
                     Scene scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+                    record.timing.openSeconds = operationClock.Elapsed.TotalSeconds;
                     if (mode != null)
                     {
+                        operationClock.Restart();
                         string modeName = mode.StartsWith("Project", StringComparison.Ordinal) ? mode.Substring(7) : mode;
                         Type modeType = switchType.GetNestedType("RenderingMode");
                         object enumValue = Enum.Parse(modeType, modeName);
@@ -402,11 +428,18 @@ public static class SampleAcceptance
                         if (record.outcome == "CompletedWithConversionErrors" && record.conversionErrors > 0)
                         { CountOutOfScopeConversionErrors(record); }
                         bool onlyOutOfScope = false;
+                        record.timing.switchSeconds = operationClock.Elapsed.TotalSeconds;
+                        operationClock.Restart();
                         if ((!record.switchSucceeded || record.conversionErrors != 0) && !onlyOutOfScope) { failed++; }
                         EditorSceneManager.SaveScene(scene);
+                        record.timing.saveSeconds = operationClock.Elapsed.TotalSeconds;
                     }
+                    operationClock.Restart();
                     Inspect(scene, record);
+                    if (path == WaterScene) CaptureWaterControls(scene);
+                    if (path == ShadingRateLodScene) CaptureLodControls(scene);
                     InspectRuntimeState(scene, record);
+                    record.timing.inspectSeconds = operationClock.Elapsed.TotalSeconds;
                     if (record.missingScripts > 0 || record.shaderErrors.Count > 0) { failed++; }
                     if (mode == "Standard" && record.enabledRadialCameras != 0) { failed++; }
                 }
@@ -415,6 +448,9 @@ public static class SampleAcceptance
                     record.exception = (ex.InnerException ?? ex).ToString();
                     failed++;
                 }
+                record.timing.totalSeconds = sceneClock.Elapsed.TotalSeconds;
+                record.timing.endedAt = DateTimeOffset.UtcNow.ToString("O");
+                record.timing.status = failed == failuresBeforeScene ? "Completed" : "Failed";
                 Save(report);
                 Debug.Log("[SAMPLE] " + Step + " " + path + " outcome=" + record.outcome
                     + " missing=" + record.missingScripts + " shaderErrors=" + record.shaderErrors.Count);
@@ -431,6 +467,8 @@ public static class SampleAcceptance
     static void Save(Report report)
     { File.WriteAllText(Path.Combine(Output, Step + ".json"), JsonUtility.ToJson(report, true)); }
 
+    const string WaterScene = "Assets/Samples/URP Water System/3.0.0/Water Effects Buffers/WaterEffectBuffers.unity";
+    const string ShadingRateLodScene = "Assets/ThirdParty/ShadingRateDemo/Scenes/LOD.unity";
     const string GrassScene = "Assets/GrassInstancer/Scenes/SampleScene.unity";
     const string GrassSession = "Omni.SampleAcceptance.GrassLifecycle";
     static readonly string[] GrassPhases = { "convert", "repeat", "restore", "reenter" };
@@ -445,7 +483,15 @@ public static class SampleAcceptance
                 .Select(AssetDatabase.GUIDToAssetPath).ToArray();
             if (scenes.Length != 1 || scenes[0] != GrassScene)
                 throw new InvalidOperationException("Grass lifecycle requires the verified single-Scene sample.");
+            var timing = new EditorSceneTiming();
+            var clock = Stopwatch.StartNew();
             EditorSceneManager.OpenScene(GrassScene, OpenSceneMode.Single);
+            timing.totalSeconds = timing.openSeconds = clock.Elapsed.TotalSeconds;
+            timing.endedAt = DateTimeOffset.UtcNow.ToString("O");
+            timing.status = "Completed";
+            var evidence = new Report { step = "grass-open-scene", unity = Application.unityVersion };
+            evidence.scenes.Add(new SceneRecord { path = GrassScene, timing = timing });
+            File.WriteAllText(Path.Combine(Output, "grass-open-scene.json"), JsonUtility.ToJson(evidence, true));
             SessionState.SetInt(GrassSession, 0);
             ResumeGrassLifecycle();
         }
@@ -472,7 +518,8 @@ public static class SampleAcceptance
         }
         string phase = GrassPhases[index];
         var report = new Report { step = phase, unity = Application.unityVersion };
-        var record = new SceneRecord { path = GrassScene };
+        var record = new SceneRecord { path = GrassScene, timing = new EditorSceneTiming() };
+        var sceneClock = Stopwatch.StartNew();
         report.scenes.Add(record);
         Application.LogCallback callback = (message, stack, type) =>
         {
@@ -491,9 +538,11 @@ public static class SampleAcceptance
             var method = operation?.GetMethod("SwitchRendering", BindingFlags.Static | BindingFlags.NonPublic);
             if (method == null || scopeType == null)
                 throw new InvalidOperationException("Shared Grass Manager switch entry is unavailable.");
+            var operationClock = Stopwatch.StartNew();
             string result = method.Invoke(null, new[] { (object)(phase != "restore"), Enum.Parse(scopeType, "LoadedScenes") }).ToString();
             // The product has persisted the import request. Only domain reload resumes this stage.
             if (result == "AwaitingCompilation" && (phase == "convert" || phase == "reenter")) return;
+            record.timing.switchSeconds = operationClock.Elapsed.TotalSeconds;
             string expected = phase == "restore" ? "Restored" : "Applied";
             record.switchSucceeded = result == expected;
             record.outcome = result;
@@ -506,15 +555,22 @@ public static class SampleAcceptance
             report.urp = urp?.version;
             report.urpPath = urp?.resolvedPath;
             report.pipeline = AssetDatabase.GetAssetPath(QualitySettings.renderPipeline ?? GraphicsSettings.defaultRenderPipeline);
+            operationClock.Restart();
             if (!EditorSceneManager.SaveScene(scene)) throw new InvalidOperationException("Grass Scene could not be saved.");
             AssetDatabase.SaveAssets();
+            record.timing.saveSeconds = operationClock.Elapsed.TotalSeconds;
+            operationClock.Restart();
             RecordGrassBinding(phase);
             Inspect(scene, record, phase);
             InspectRuntimeState(scene, record);
-            File.WriteAllText(Path.Combine(Output, phase + ".json"), JsonUtility.ToJson(report, true));
+            record.timing.inspectSeconds = operationClock.Elapsed.TotalSeconds;
             if (report.errors.Count != 0 || record.missingScripts != 0 || record.shaderErrors.Count != 0 ||
                 (phase == "restore" && record.enabledRadialCameras != 0))
                 throw new InvalidOperationException("Grass lifecycle observations failed at " + phase);
+            record.timing.totalSeconds = sceneClock.Elapsed.TotalSeconds;
+            record.timing.endedAt = DateTimeOffset.UtcNow.ToString("O");
+            record.timing.status = "Completed";
+            File.WriteAllText(Path.Combine(Output, phase + ".json"), JsonUtility.ToJson(report, true));
             if (phase == "restore" && Arg("-acceptanceGrassStandardSnapshot") == "1")
                 SnapshotGrassStandardProject();
             if (index == GrassPhases.Length - 1) { FinishGrassLifecycle(null); return; }
@@ -525,6 +581,9 @@ public static class SampleAcceptance
         catch (Exception error)
         {
             record.exception = (error.InnerException ?? error).ToString();
+            record.timing.totalSeconds = sceneClock.Elapsed.TotalSeconds;
+            record.timing.endedAt = DateTimeOffset.UtcNow.ToString("O");
+            record.timing.status = "Failed";
             File.WriteAllText(Path.Combine(Output, phase + ".json"), JsonUtility.ToJson(report, true));
             FinishGrassLifecycle(error);
         }
@@ -708,6 +767,38 @@ public static class SampleAcceptance
                 .Where(m => m.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error)
                 .Select(m => shaderPath + ": " + m.message)); }
         }
+    }
+
+    static void CaptureWaterControls(Scene scene)
+    {
+        var ocean = scene.GetRootGameObjects().SingleOrDefault(root => root.name == "Ocean");
+        if (ocean == null || !ocean.activeInHierarchy ||
+            !ocean.GetComponents<MonoBehaviour>().Any(component => component != null &&
+                component.isActiveAndEnabled && component.GetType().FullName == "WaterSystem.Water"))
+            return;
+
+        CaptureSubjectControls(scene, "water", ocean.SetActive);
+    }
+
+    static void CaptureLodControls(Scene scene)
+    {
+        const string meshPath = "Assets/ThirdParty/ShadingRateDemo/Grassland/Mesh/GrassLOD1.obj";
+        var grass = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<MeshRenderer>())
+            .SingleOrDefault(renderer => renderer.enabled && renderer.gameObject.activeInHierarchy &&
+                renderer.TryGetComponent<MeshFilter>(out var filter) &&
+                AssetDatabase.GetAssetPath(filter.sharedMesh) == meshPath);
+        if (grass != null) CaptureSubjectControls(scene, "lod", visible => grass.enabled = visible);
+    }
+
+    static void CaptureSubjectControls(Scene scene, string subject, Action<bool> setVisible)
+    {
+        try
+        {
+            setVisible(false);
+            Capture(scene, new SceneRecord { path = scene.path }, Step + "-" + subject + "-hidden");
+        }
+        finally { setVisible(true); }
+        Capture(scene, new SceneRecord { path = scene.path }, Step + "-" + subject + "-restored");
     }
 
     static void Capture(Scene scene, SceneRecord record, string step = null)

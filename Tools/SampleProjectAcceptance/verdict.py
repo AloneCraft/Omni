@@ -20,8 +20,7 @@ import accept  # noqa: E402
 import provenance  # noqa: E402
 import sample_visual  # noqa: E402
 
-HARNESS = ("accept.py", "profiles.json", "run.py", "SampleAcceptance.cs", "SamplePlayerAcceptance.cs",
-           "RepresentativeAcceptance.cs", "sample_visual.py", "visual-policy.json")
+HARNESS = accept.harness_files(False)
 MANUAL = {"R7": "feature fixture (Terrain/SpeedTree/Grass) passed or agreed limitations",
           "R9": "scope agreement (HDRP/BiRP scenes, conv2d/convdef/ecs, Grass)",
           "R10": "clean import into a new project", "R11": "one Manager UI round trip",
@@ -49,10 +48,10 @@ def candidate_runs(results, package_sha):
     return sorted(runs)
 
 
-def harness_committed(repo=REPO):
+def harness_committed(repo=REPO, files=HARNESS):
     """The harness that judged the run must be the committed one, unchanged in the checkout."""
     problems = []
-    for name in HARNESS:
+    for name in files:
         relative = (HERE / name).relative_to(repo).as_posix()
         tracked = subprocess.run(["git", "-C", str(repo), "ls-files", "--error-unmatch", relative],
                                  capture_output=True).returncode == 0
@@ -169,6 +168,13 @@ def editor_evidence_problems(run, evidence, roster, expected_scenes):
             parity = read(proof / "visual-parity.json")
             if not isinstance(parity, dict) or parity.get("outcome") != "Passed":
                 raise ValueError("Standard parity is not Passed")
+            if name in sample_visual.SUBJECT_CONTROLS:
+                key, _, _, label = sample_visual.SUBJECT_CONTROLS[name]
+                observed = sample_visual.subject_presence(proof, name, sample_visual.load_policy())
+                if observed["outcome"] != "Passed" or parity.get(key) != observed:
+                    missing = [entry["phase"] for entry in observed["rows"] if entry["outcome"] != "Passed"]
+                    detail = ", ".join(missing) if missing else "saved verdict differs from the images"
+                    raise ValueError(f"{label} presence evidence is invalid: {detail}")
         except (OSError, ValueError) as error:
             visual_problems.append(f"{name}: {error}")
     return scene_problems, visual_problems
@@ -339,8 +345,9 @@ def evaluate(scope, results, catalog, repo=REPO):
         proof = accept.inside(Path(entry["evidence"]).resolve(), run)
         if not proof.is_dir() or accept.digest_tree(proof) != entry.get("sha256"):
             stage_problems.append(f"{stage} evidence changed since it passed")
-    current = {name: sha_file(HERE / name) for name in HARNESS}
-    harness_problems = harness_committed(repo)
+    files = accept.harness_files(inputs.get("executionMode") == "direct")
+    current = {name: sha_file(HERE / name) for name in files}
+    harness_problems = harness_committed(repo, files)
     if inputs.get("harness") != current:
         harness_problems.append("Formal run was judged by a different harness than the committed one")
     if not inputs.get("full"):

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Omni.Editor.Manager.ShaderLab;
 
 namespace Omni.Editor.Manager.Hlsl
 {
@@ -61,8 +62,101 @@ namespace Omni.Editor.Manager.Hlsl
             }
 
             result.Text = ApplyEdits(patchedText, edits);
+            ApplyUnityToonDxc(result, sourcePath, fs);
             return result;
         }
+
+        private const string UnityToonRoot = "Packages/com.unity.toonshader/Runtime/Shaders/";
+        private const string UnityToonBody = UnityToonRoot + "URP/UniversalToonBody.hlsl";
+
+        private static void ApplyUnityToonDxc(Result result, string sourcePath, IShaderFileSystem fs)
+        {
+            if (!string.Equals(sourcePath.Replace('\\', '/'), UnityToonRoot + "UnityToon.shader",
+                               StringComparison.OrdinalIgnoreCase) ||
+                !ShaderLabParser.TryParse(result.Text, out ShaderLabDocument document, out _, out _))
+                return;
+
+            string facePlaneForward = HlslRadialFacePlaneRewrite.DestinationPathFor(
+                "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl");
+            var edits = new List<(int Start, int End, string Text)>();
+            string bodySidecar = ToonDxcPath(UnityToonBody);
+            foreach (SubShaderNode subShader in document.Shader.SubShaders)
+            foreach (PassNode pass in subShader.Passes)
+            foreach (ProgramNode program in pass.Programs)
+            {
+                if (program.IsIncludeBlock ||
+                    result.Text.IndexOf("#pragma use_dxc", program.Body.Start, program.Body.Length,
+                        StringComparison.Ordinal) < 0)
+                    continue;
+
+                HlslScanResult scan = HlslDirectiveScanner.Scan(result.Text, program.Body.Start,
+                    program.Body.End, null, EmptySymbols);
+                if (!scan.Includes.Exists(include => include.RawPath == facePlaneForward)) continue;
+                foreach (HlslInclude include in scan.Includes)
+                {
+                    if (include.RawPath == UnityToonBody &&
+                        TryRawRange(result.Text, include, out int start, out int end))
+                        edits.Add((start, end, bodySidecar));
+                }
+            }
+            if (edits.Count == 0) return;
+
+            // Unity Toon 0.15.1-preview の2形式。DXCで読み取り専用になるグローバルへの
+            // 書き込みを各フラグメントの局所値に移し、元の非DXC経路はそのまま使います。
+            string body = fs.ReadAllText(UnityToonBody);
+            if (string.IsNullOrEmpty(body))
+            {
+                FailUnityToonDxc(result, UnityToonBody);
+                return;
+            }
+            foreach (string variant in new[]
+                 { "UniversalToonBodyDoubleShadeWithFeather.hlsl", "UniversalToonBodyShadingGradeMap.hlsl" })
+            {
+                string path = UnityToonRoot + "URP/" + variant;
+                string sidecar = ToonDxcPath(path);
+                string text = fs.ReadAllText(path);
+                const string axis = "    float3 _Right_Axis = cross(_Camera_Front, _Up_Unit);";
+                const string emissive = "#ifdef _EMISSIVE_SIMPLE";
+                if (string.IsNullOrEmpty(text) ||
+                    !TryReplaceOnce(ref body, "#include \"" + variant + "\"", "#include \"" + sidecar + "\"") ||
+                    !TryReplaceOnce(ref text, "#include \"../../Shaders/UTSLighting.hlsl\"",
+                        "#include \"" + UnityToonRoot + "UTSLighting.hlsl\"") ||
+                    !TryReplaceOnce(ref text, axis, axis + "\n    float omniMatCapRotation = _Rotate_MatCapUV;") ||
+                    !TryReplaceOnce(ref text, "_Rotate_MatCapUV = -1 * _Rotate_MatCapUV;",
+                        "omniMatCapRotation = -1 * omniMatCapRotation;") ||
+                    !TryReplaceOnce(ref text, "(_Rotate_MatCapUV * 3.141592654)", "(omniMatCapRotation * 3.141592654)") ||
+                    !TryReplaceOnce(ref text, emissive, "    float3 emissive = 0;\n" + emissive))
+                {
+                    FailUnityToonDxc(result, path);
+                    return;
+                }
+                result.Sidecars.Add(new KeyValuePair<string, string>(sidecar, text));
+            }
+
+            result.Sidecars.Add(new KeyValuePair<string, string>(bodySidecar, body));
+            result.Text = ApplyEdits(result.Text, edits);
+        }
+
+        private static string ToonDxcPath(string path) =>
+            HlslSidecarMaterializer.DestinationPathFor("ToonDxc/" + path);
+
+        private static void FailUnityToonDxc(Result result, string path)
+        {
+            result.FailureReason = "The Unity Toon DXC fragment contract changed in " + path + ".";
+            result.Text = null;
+            result.Sidecars.Clear();
+        }
+
+        private static bool TryReplaceOnce(ref string text, string before, string after)
+        {
+            int at = text.IndexOf(before, StringComparison.Ordinal);
+            if (at < 0 || text.IndexOf(before, at + before.Length, StringComparison.Ordinal) >= 0)
+                return false;
+
+            text = text.Substring(0, at) + after + text.Substring(at + before.Length);
+            return true;
+        }
+
 
         private static string Fork(string file, string shaderDir, string root, IShaderFileSystem fs,
             Dictionary<string, string> memo, HashSet<string> active, Result output)

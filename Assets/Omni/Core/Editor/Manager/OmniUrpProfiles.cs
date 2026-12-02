@@ -218,7 +218,7 @@ namespace Omni.Editor.Manager
             return UrpProfileManifestResolver.FileHash(Encoding.UTF8.GetBytes(text));
         }
 
-        private static UrpProfileSelection.Environment Observe(IEnumerable<UrpProfileSelection.Candidate> records, bool fresh)
+        internal static UrpProfileSelection.Environment Observe(IEnumerable<UrpProfileSelection.Candidate> records, bool fresh)
         {
             var available = new HashSet<string>(PackageInfo.GetAllRegisteredPackages().Select(p => p.name), StringComparer.Ordinal);
             var names = new[] { UrpProfileCompatibility.Urp, UrpProfileCompatibility.CoreRp }

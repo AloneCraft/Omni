@@ -383,15 +383,19 @@ public static class OmniOpenEditorAutomation
                 HandlePointerLogCommand(id, command);
                 return;
             }
-            if (command == "export-omni-core-signed" || command == "export-omni-package-signed")
+            if (command == "export-omni-core-signed" || command == "export-omni-package-signed" ||
+                command == "export-omni-asset-store-signed" || command == "export-omni-asset-store-core-signed" ||
+                command == "sign-omni-experimental")
             {
                 if (!Guid.TryParseExact(id, "N", out Guid requestId))
                 {
                     throw new InvalidOperationException("署名要求には GUID の要求 ID が必要です。");
                 }
                 OmniDistributionPackageBuilder.ExportSignedForAutomation(
-                    requestId, command == "export-omni-package-signed",
-                    (ok, message) => WriteResponse(id, ok, message));
+                    requestId, command == "export-omni-package-signed" || command == "export-omni-asset-store-signed",
+                    (ok, message) => WriteResponse(id, ok, message),
+                    assetStore: command == "export-omni-asset-store-signed" || command == "export-omni-asset-store-core-signed",
+                    experimental: command == "sign-omni-experimental");
                 return;
             }
             if (command == "capture-terminal-natural-gameview" ||
@@ -623,6 +627,7 @@ public static class OmniOpenEditorAutomation
                         "Omni.Logical.LinearReferenceMeshRendererBrgTargetsTests",
                         "Omni.Editor.Manager.Tests.OmniComparisonTargetCatalogTests",
                         "Omni.Editor.Manager.Tests.RadialSharedUnityTransformFastPathTests",
+                        "Omni.Editor.Manager.Tests.RadialForwardPhysicalBoundsTests",
                         "Omni.Editor.Manager.Tests.OmniWindowCaptureTests",
                         "Omni.Editor.Manager.Tests.OmniCameraInsideDetectorTests",
                         "Omni.Editor.Manager.Tests.OmniSlowFlightHintTests",

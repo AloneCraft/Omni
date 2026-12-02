@@ -1030,6 +1030,22 @@ class BrokerIsolationTests(unittest.TestCase):
                 accept.verify_unity_isolation(receipt, 123, job, missing_start)
 
 
+    def test_direct_receipt_requires_the_exact_owned_desktop(self):
+        job = r"Local\OmniAcceptanceJob-" + "a" * 32
+        desktop = "OmniRender_" + "a" * 32
+        receipt = {"pid": 123, "processStartFileTimeUtc": 133000000000000000,
+                   "threadId": 7, "jobName": job, "inExpectedJob": True,
+                   "threadDesktop": desktop, "inputDesktop": "Default"}
+        accept.verify_unity_isolation(receipt, 123, job, 133000000000000000, desktop)
+        for field, value in (("threadDesktop", "OmniRender_" + "b" * 32),
+                             ("inputDesktop", desktop), ("inExpectedJob", False)):
+            with self.subTest(field=field), self.assertRaises(RuntimeError):
+                accept.verify_unity_isolation(
+                    dict(receipt, **{field: value}), 123, job, 133000000000000000, desktop)
+        with self.assertRaises(RuntimeError):
+            accept.verify_unity_isolation(receipt, 123, job, 133000000000000000)
+
+
 class OnlyStepReceiptTests(unittest.TestCase):
     """run.py --only-step: 前回の受領書を、引数と入力が同じときだけ再利用する（Unity は起動しない）。"""
 

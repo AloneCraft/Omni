@@ -122,14 +122,16 @@ int OmniVfxAnchorSlot()
 {
     float4x4 objectToWorld = VFXGetObjectToWorldMatrix();
     float3 translation = float3(objectToWorld._m03, objectToWorld._m13, objectToWorld._m23);
+    // 表に登録できなかった VFX も原点側の印を保ち、標準経路へ漏れないようにします。
+    // 復号結果を初期化してからカメラの表で上書きし、WebGPU の頂点コンパイルでも出口を1か所にします。
+    int result = OmniVfxDecodeAnchorSlot(translation);
     if (_OmniVfxAnchorTagFrame.w > 0.0f)
     {
         int cameraSlot = OmniVfxDecodeAnchorSlot((translation - _OmniVfxAnchorTagFrame.xyz) / _OmniVfxAnchorTagFrame.w);
         if (cameraSlot >= 0 && _OmniVfxAnchors[cameraSlot * OMNI_VFX_ANCHOR_STRIDE + 1].y > 0.5f)
-            return cameraSlot;
+            result = cameraSlot;
     }
-    // カメラの表に登録できなかった VFX も原点側の印は保ち、標準経路へ漏れないようにします。
-    return OmniVfxDecodeAnchorSlot(translation);
+    return result;
 }
 
 float4 OmniVfxAnchorField(int slot, int field)

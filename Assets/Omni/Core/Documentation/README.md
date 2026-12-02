@@ -6,17 +6,22 @@ Omniは、非常に小さい尺度から天体規模までの位置・姿勢をL
 
 描画の不具合を撮影して提出する手順は [描画の不具合を報告する](IssueReporting.md) にあります。
 
-配布物はGitHub Releasesにあります（`<version>`はリリースのバージョンです）。
+### Unity Asset Store 向け
 
-1. `Window > Package Manager`を開き、`+`から`Add package from tarball...`で`Omni-<version>.tgz`（Omni本体、`com.omni.rendering`）を選びます。URP、Input System、Timeline、VFX Graph、Cinemachine、uGUIは依存として入ります。
-2. 使い方の例は、別のパッケージ`Omni.Samples-<version>.tgz`（`com.omni.rendering.samples`）です。同じバージョンのOmni本体に依存するので、Omni本体を先に入れてから、同じ`Add package from tarball...`で入れます。Package Managerで`Omni Samples`を選び、`Samples`タブで`Quick Start`を取り込むと、`Assets/Samples/Omni Samples/<version>/Quick Start`に入ります。
-3. デモ（EarthToMoon、SolarSystem、CosmicScale）は容量が大きいので、パッケージではなく、Unityプロジェクト`Omni.Demo-<version>.zip`として配布します。展開したフォルダをUnity Hubでプロジェクトとして開きます（プロジェクトのUnityの版は、下の「対応環境」にある開発と検証の版です）。プロジェクトの`Packages`にOmni本体の`.tgz`を同梱しているので、Package Managerでの導入は要りません。デモは`Assets/Samples/Omni/<version>/Demos`にあります。
+1. Unity の URP プロジェクトに Omni 本体（`com.omni.rendering`）を導入します。URP、Input System、Timeline、VFX Graph、Cinemachine、uGUI はパッケージの依存として入ります。
+2. Package Manager で `Omni` を選び、`Samples` タブから `Quick Start` を取り込みます。標準描画と対数描画を比較できる小さなシーンで、`Assets/Samples/Omni/<version>/Quick Start` に入ります。
+3. 大型デモを試す場合は、同じ版の Experimental UPM パッケージ（`com.omni.rendering.experimental`）を Package Manager から先に導入します。Unity の `Assets > Import Package > Custom Package...` で別配布の `Omni-Demos-<version>.unitypackage` を読み込み、`Assets/Samples/Omni/<version>/Demos` からデモを開きます。
+
+### GitHub Releases 向け
+
+GitHub Releases から取得した本体の `.tgz` は、`Window > Package Manager` の `+` から `Add package from tarball...` で導入します。別パッケージ形式の Quick Start が配布されている版では、同じ版の `com.omni.rendering.samples` を入れ、Package Manager の `Omni Samples` から取り込みます。大型デモの形式と依存関係は、対象バージョンの配布案内を確認してください。
 
 ## 対応環境
 
 [Unity 公式の対応系列](UrpCompatibility.json)で Unity と URP の組み合わせを確認できます。Omni が同梱する対数シェーダーと変換器は `VersionedUrp~/Compatibility` の JSON に記載しています。配布候補ごとの認定結果は、受入テストが生成する `report.json` と公開時のリリースノートを参照してください。
 
-- パッケージマニフェストが指定する最低 Unity 版は `6000.6.0f1` です。開発・検証環境は Unity `6000.6.8f1`／URP `17.6.0` です。
+- Unity `6000.6.0f1` はパッケージメタデータの最低版です。開発と検証に使用している Editor は `6000.6.8f1`（`237b6593792b`）です。
+- Universal Render Pipeline `17.6.0`
 - Input System `1.20.1`（開発と検証に使っている版。パッケージの依存は`1.20.0`以上）
 - Timeline `6.6.0`（`Omni.Sequencer.Runtime`とEarthToMoonデモが参照します）
 - Visual Effect Graph `17.6.0`（`Converter`が参照します）
@@ -29,14 +34,16 @@ URPなどのパッケージの版は、このパッケージを作成・検証�
 
 Omniの変換規約はURPのシェーダーのソースを文字列として書き換えるので、規約を検証した版（URP `17.6.x`、Shader Graph `17.6.x`、VFX Graph `17.6.x`、Unity 6000.6系）より新しい版では、書き換え位置が合わずに変換が止まることがあります。Unity 7.0（URP `17.7.0`）は未対応です。URP Package Samplesを切り替えると、LitとParticles Unlitの材質が変換不能になり、診断表示になります（確認した環境では、診断表示になった39件のうち38件）。この状態を早く知らせるため、対応範囲の外の版にOmniを入れると、Editorの起動時に`[Omni]`の警告をConsoleへ1回出し、Omni Managerの通知パネルにも警告を出し続けます。対数への切替の直前にも同じ警告を出します。警告は変換を止めません。
 
+UPM 導入後、現在の Unity の完全版・リビジョンと URP 関連パッケージの版・内容に一致する正式受入記録がなければ、Console と Omni Manager に「正式受入未確認」の警告が出ます。警告が出ても操作は続けられます。
+
 ### ビルド対象（0.1）
 
 RadialのShaderはShader Model 4.5（OpenGL ES 3.1相当）を必要とします。RadialCameraを含むSceneのPlayer buildは、対応外の対象や、Shader Model 4.5未満のGraphics APIを含む設定のときにビルドの開始時に止まります。
 
 | ビルド対象とGraphics API | 扱い |
 | --- | --- |
-| Windows（Direct3D 12） | 対応（受入済み） |
-| Web（WebGPUだけ） | 対応（デモで受入済み）。Auto Graphics APIを外し、WebGL 2を一覧から外してください |
+| Windows（Direct3D 12） | ビルド対象。現行候補は新規導入と代表描画を確認済み。全サンプルの正式受入は未合格で、正式手順の Player 検証は未実行 |
+| Web（WebGPUだけ） | ビルド対象。開発ソースの WebGPU Smoke は Chrome で 20 ケースを確認済み。現行候補そのものの Web Player は未確認。Auto Graphics APIを外し、WebGL 2を一覧から外してください |
 | Windows（Direct3D 11）、macOS（Metal）、Linux（Vulkan、OpenGL Core）、コンソール | 未検証（ビルドは止めません） |
 | Android、iOS、tvOS、visionOS | 非対応（ビルドが止まります） |
 | WebGL 2、OpenGL ES 3.0、macOSのOpenGL | 非対応（Shader Model 4.5未満のため、ビルドが止まります） |
@@ -62,7 +69,7 @@ Omniは独自の品質プロファイルや品質設定を持ちません。品�
 
 [実験的機能](#実験的機能)は`Assets/Omni/Experimental`に置きます（`Core`に仕組み、`Demos`にデモ）。
 
-使い方の例（Quick Start）は別のパッケージ`com.omni.rendering.samples`です。デモ（`EarthToMoon`、`SolarSystem`、`CosmicScale`、`Moon`の各Sceneと、共有の部品`Shared`、`Materials`）は別のUnityプロジェクトです。どちらもこのパッケージには含まれません（上の「導入」を参照）。
+Unity Asset Store 向けの本体には、最初の操作を試す Quick Start が入っています。大型デモの読み込みには Experimental UPM と別配布の `.unitypackage` が必要です。手順は[導入](#導入)を参照してください。
 
 ## チュートリアル
 
@@ -117,7 +124,7 @@ Hubの詳しい操作と機能別Sceneは[Verification README](../Verification/R
 
 ## 実験的機能
 
-実験的機能は、対数レンダリングを効果的に見せるための仕組みと、それを使ったデモです。Omni本体と一緒に配りますが、正式な製品には搭載せず、**正式にはサポートしません**。将来、一部をOmni本体へ取り込むことがあります。**APIと挙動（名前空間・型名・置き場所を含む）は変わることがあります。**
+実験的機能は、対数レンダリングを効果的に見せるための仕組みと、それを使ったデモです。仕組みは同じ版の Experimental UPM として別配布し、**正式なサポートの対象外**です。将来、一部をOmni本体へ取り込むことがあります。**APIと挙動（名前空間・型名・置き場所を含む）は変わることがあります。**
 
 | 機能 | 何ができるか |
 | --- | --- |

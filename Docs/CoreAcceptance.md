@@ -105,6 +105,16 @@ Grass は、固定した Core の同梱台帳について、全行の必須項�
 
 開始前に、この Windows ユーザーの Omni の EditorPrefs を確認する。Unity が保存する Omni Manager、Menu Inventory、Light Probe Space Validation のウィンドウ配置の各5項目（`x`、`y`、`w`、`h`、`z`）は判定と入力指紋から除外する（受入の動作に影響しない）。プロジェクトのローカル描画報告を再開するときだけ使用する照合キーも除外する。それ以外の Omni の設定は、言語の自動設定（`Omni.L10n.Locale_*` が空）のみ許可し、入力指紋に Python の版と共に含める。
 
+## 共有ブローカーなしの Windows 実行
+
+共有ブローカーを使わずに実行するときは正式コマンドに `-Direct` を付けます。これにより、同じ凍結済みハーネスの worker を、この実行が所有する Windows Job と入力に使われない専用デスクトップで起動します。Editor／Player の PID、起動時刻、Job、実行デスクトップの照合と、全件の判定条件は共通です。署名済み Core の SHA-256 を固定し、`-Full` を指定してください。
+
+```powershell
+./Tools/Invoke-OmniAcceptance.ps1 -Profile OmniRelease -Direct -Full -Config <ホストJSON> -RunId <ID> -Sha256 <SHA>
+```
+
+Direct 設定で `bgo`、`bgoState`、`mailbox` は省略できます。実行結果は Run 内の `direct-*/` にある子プロセスのログと `result.json` に記録します。Direct 同士は同じ Windows セッション内で排他し、別の Unity Editor が検出された場合は開始を拒否します。ほかの起動経路を使う GPU 作業とは、開始前に作業時間を調整してください。
+
 ## 候補の受取証とリリース判定
 
 書き出した署名済み tgz と `Omni-<ver>.package-manifest.json` を `Distribution/<ver>/` へ写し（このフォルダーは README 以外 git に入れない）、同じ checkout で `python -B Tools/SampleProjectAcceptance/provenance.py make Distribution/<ver>/com.omni.rendering-<ver>.tgz --manifest Distribution/<ver>/Omni-<ver>.package-manifest.json --output Distribution/<ver>/receipt.json` を実行する。正式 Run の `-Config` の `package` にもこの tgz を指定し、受入品と配布品を同じファイルにする。受取証には tgz の SHA-256、署名の有無、package.json に Unity が書いた git の revision、HEAD、Core の元ファイル（`Assets/Omni/Core` と `Packaging/packages.json`）に未コミットの変更が無いかを残す。
@@ -121,6 +131,8 @@ Grass は、固定した Core の同梱台帳について、全行の必須項�
 - Grass Player の標準・Omni 双方で、草本体と影の寄与、撮影の安定、状態の復帰、同一カメラ条件の画像比較を保存された対照画像と実行記録から再確認できない（R8）
 - 同じ候補 SHA の Run を範囲表に列挙していない、または失敗した試行を environment／harness として理由付きで分類していない。代表の工程が一度失敗し、同じ Run の再開で合格した場合も、その失敗の分類が要る（`stage` は `environment`・`shaders`・`render`、`sample` は代表サンプル）。製品の失敗は分類で消せない（R5）
 - 標準との画像一致または Player の判定が Passed でないサンプルがある（R6、R8）
+- Water の Editor 画像に、各工程の Ocean 表示・非表示・再表示の対照がなく、水面の寄与と復元後の画像一致を保存画像から再計算できない（R6）
+- ShadingRateDemo の LOD シーンで、各工程の草メッシュの表示・非表示・再表示の対照がなく、草の寄与と復元後の画像一致を保存画像から再計算できない（R6）
 - 機能 fixture、範囲の合意、clean import、UI の1回確認、文書の確認に、証拠ファイルと SHA-256 が無い（R7、R9〜R12）。R7 の証拠は候補 SHA-256 を示す `candidateSha256` と、`features` 内の `Terrain`、`SpeedTree`、`Grass` ごとの `status` を持つ JSON とする。各項目の `Passed` は同じ候補の実測記録を確認して付け、`artifacts` に実測ファイルの `path` と `sha256` を1件以上記録する。相対パスは R7 の JSON を基準とし、絶対パスも指定できる。判定時にファイルの存在、非空、SHA-256 の一致を確認する。合意済みの制限を示す `AgreedLimitation` は理由 `reason` と R9 の証拠の SHA-256 `scopeAgreementSha256` を記録する。
 
 R7 の記入例では、実測を確認した項目だけに `Passed` を設定する。次の例は Terrain のみ確認済みで、R7 全体は保留となる。

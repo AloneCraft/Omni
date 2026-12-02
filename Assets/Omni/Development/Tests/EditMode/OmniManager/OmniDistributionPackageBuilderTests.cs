@@ -140,6 +140,25 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void AssetStorePackage_AdvertisesQuickStartWithoutExperimentalDependency()
+        {
+            string json = OmniDistributionPackageBuilder.BuildPackageJson(includeQuickStart: true);
+            StringAssert.Contains("\"displayName\": \"Quick Start\"", json);
+            StringAssert.Contains("\"path\": \"Samples~/QuickStart\"", json);
+            StringAssert.DoesNotContain("com.omni.rendering.experimental", json);
+        }
+
+        [Test]
+        public void AssetStoreDemo_ResolvesExperimentalThroughTheInstalledPackage()
+        {
+            string rewritten = OmniDistributionPackageBuilder.RewriteDevelopmentPaths(
+                "Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/Example.compute",
+                externalExperimental: true);
+            Assert.That(rewritten, Is.EqualTo(
+                "Packages/com.omni.rendering.experimental/VirtualGeometry/Runtime/Example.compute"));
+        }
+
+        [Test]
         public void ParseSigningOrganizationId_ReadsTheKeyAndRejectsMissingOrInvalid()
         {
             //packages.json のほかのキーがあっても、署名の組織IDだけを読む（前後の空白は除く）

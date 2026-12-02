@@ -160,6 +160,18 @@ namespace Omni.Editor.Manager.Tests
                 // ビルドの検査は、この状態に Manager の導入ではなく、ビルドの前の準備（Prepare）を案内する。
                 Assert.That(OmniSsaoResourceAdapter.DiagnoseInstalled(out string diagnosed),
                     Is.EqualTo(OmniSsaoResourceAdapter.InstallProblem.StaleFeatureCache), diagnosed);
+                Assert.That(OmniSsaoResourceAdapter.DiagnoseInstalled(out string scopedError, renderer),
+                    Is.EqualTo(OmniSsaoResourceAdapter.InstallProblem.StaleFeatureCache), scopedError);
+                var unrelatedRenderer = ScriptableObject.CreateInstance<UniversalRendererData>();
+                try
+                {
+                    Assert.That(OmniSsaoResourceAdapter.DiagnoseInstalled(out scopedError, unrelatedRenderer),
+                        Is.EqualTo(OmniSsaoResourceAdapter.InstallProblem.None), scopedError);
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(unrelatedRenderer);
+                }
                 string guidance = OmniForwardRenderingPathValidator.DescribeSsaoBuildFailure(
                     "Main Camera", "Assets/Scenes/A.unity", renderer.name,
                     OmniSsaoResourceAdapter.InstallProblem.StaleFeatureCache, diagnosed);
@@ -188,6 +200,16 @@ namespace Omni.Editor.Manager.Tests
                 }
 
                 Assert.That(OmniSsaoResourceAdapter.TryValidateInstalled(out error), Is.True, error);
+
+                // Prepare 後に Renderer が再ロードされ、永続化されない shader cache を失う場合を再現する。
+                feature.Dispose();
+                shaderField.SetValue(feature, null);
+                Assert.That(OmniSsaoResourceAdapter.DiagnoseInstalled(out scopedError, renderer),
+                    Is.EqualTo(OmniSsaoResourceAdapter.InstallProblem.StaleFeatureCache), scopedError);
+                Assert.That(OmniSsaoResourceAdapter.PrepareRendererForBuild(renderer, out scopedError),
+                    Is.EqualTo(OmniSsaoResourceAdapter.InstallProblem.None), scopedError);
+                Assert.That(OmniSsaoResourceAdapter.DiagnoseInstalled(out scopedError, renderer),
+                    Is.EqualTo(OmniSsaoResourceAdapter.InstallProblem.None), scopedError);
             }
             finally
             {

@@ -20,6 +20,12 @@ POLICY = HERE / "visual-policy.json"
 OMNI_STEPS = ("convert", "repeat", "reenter")
 COMPARED_STEPS = (*OMNI_STEPS, "restore")
 UNAVAILABLE_CATEGORIES = ("nondeterministic", "noSubject", "noCapture")
+WATER_SCENE = "Assets/Samples/URP Water System/3.0.0/Water Effects Buffers/WaterEffectBuffers.unity"
+LOD_SCENE = "Assets/ThirdParty/ShadingRateDemo/Scenes/LOD.unity"
+SUBJECT_CONTROLS = {
+    "water": ("waterSurface", WATER_SCENE, "water", "Water surface"),
+    "shadingrate": ("lodGrass", LOD_SCENE, "lod", "LOD grass"),
+}
 
 
 def sha(path):
@@ -174,6 +180,44 @@ def step_captures(directory, step):
     return captures, uncaptured
 
 
+def subject_presence(directory, sample, policy):
+    _, scene_path, subject, label = SUBJECT_CONTROLS[sample]
+    directory = Path(directory)
+    threshold = policy["channelThreshold"]
+    min_subject = policy["minSubjectFraction"]
+    max_repeat = policy["maxDifferentFraction"]
+    rows = []
+    for phase in ("baseline", "installed", *COMPARED_STEPS):
+        row = {"phase": phase}
+        rows.append(row)
+        try:
+            captures, _ = step_captures(directory, phase)
+            keys = [(key, path) for key, (scene, path) in captures.items() if scene == scene_path]
+            if len(keys) != 1:
+                raise ValueError(f"Expected one authored {label} scene capture")
+            key, authored = keys[0]
+            paths = {"authored": authored,
+                     "hidden": directory / "captures" / f"{phase}-{subject}-hidden" / (key + ".png"),
+                     "restored": directory / "captures" / f"{phase}-{subject}-restored" / (key + ".png")}
+            original, hidden, restored = (decode_png(paths[name]) for name in ("authored", "hidden", "restored"))
+            first_contribution = differing_fraction(original, hidden, threshold)
+            restored_contribution = differing_fraction(restored, hidden, threshold)
+            restore_difference = differing_fraction(original, restored, threshold)
+            row.update(firstContribution=first_contribution, restoredContribution=restored_contribution,
+                       restoreDifference=restore_difference, hashes={name: sha(path) for name, path in paths.items()})
+            if restore_difference > max_repeat:
+                row.update(outcome="Unavailable", reason=f"{label} capture did not stabilize after restoring the subject")
+            elif min(first_contribution, restored_contribution) < min_subject:
+                row.update(outcome="Failed", reason=f"{label} contribution was not visible")
+            else:
+                row.update(outcome="Passed")
+        except (OSError, ValueError, TypeError, KeyError, struct.error, zlib.error) as error:
+            row.update(outcome="Unavailable", reason=str(error))
+    outcomes = {row["outcome"] for row in rows}
+    outcome = "Failed" if "Failed" in outcomes else "Unavailable" if "Unavailable" in outcomes else "Passed"
+    return {"outcome": outcome, "rows": rows}
+
+
 def inspect(directory, sample, policy):
     directory = Path(directory)
     threshold, limit = policy["channelThreshold"], policy["maxDifferentFraction"]
@@ -254,8 +298,16 @@ def inspect(directory, sample, policy):
         outcome, reason = "Unavailable", f"{len(open_unavailable)} capture(s) cannot be judged and have no agreement"
     else:
         outcome, reason = "Passed", f"{compared} capture(s) match Standard"
-    return {"outcome": outcome, "reason": reason, "check": "standard-parity", "policySha256": policy["sha256"],
-            "counts": dict(counts), "rows": rows}
+    result = {"outcome": outcome, "reason": reason, "check": "standard-parity", "policySha256": policy["sha256"],
+              "counts": dict(counts), "rows": rows}
+    if sample in SUBJECT_CONTROLS:
+        key, _, _, label = SUBJECT_CONTROLS[sample]
+        observed = subject_presence(directory, sample, policy)
+        result[key] = observed
+        if outcome != "Failed" and observed["outcome"] != "Passed":
+            result["outcome"] = observed["outcome"]
+            result["reason"] = f"{reason}. {label} presence is {observed['outcome']}"
+    return result
 
 
 def write_report(directory, sample, policy):

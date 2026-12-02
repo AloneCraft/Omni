@@ -6,6 +6,7 @@ param(
     [string[]]$Samples,
     [string[]]$FirstSamples,
     [switch]$Preflight,
+    [switch]$Direct,
     [switch]$PlanOnly,
     [switch]$Resume,
     [switch]$Full,
@@ -40,6 +41,7 @@ $arguments = @('-B', (Join-Path $PSScriptRoot 'SampleProjectAcceptance\accept.py
 if ($Samples) { $arguments += @('--samples') + $Samples }
 if ($FirstSamples) { $arguments += @('--first-samples') + $FirstSamples }
 if ($Preflight) { $arguments += '--preflight' }
+if ($Direct) { $arguments += '--direct' }
 if ($PlanOnly) { $arguments += '--plan-only' }
 if ($Resume) { $arguments += '--resume' }
 if ($Full) { $arguments += '--full' }

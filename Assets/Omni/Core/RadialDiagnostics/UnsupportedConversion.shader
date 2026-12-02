@@ -51,7 +51,7 @@ Shader "Omni/Radial/Diagnostics/UnsupportedConversion"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/UnlitInput.hlsl"
             #define OMNI_RADIAL_EXPECT_ACTIVE 1
-            #include "../../Runtime/Sharders/RadialVertexInject.hlsl"
+            #include "../Runtime/Sharders/RadialVertexInject.hlsl"
 
             struct Attributes { float4 positionOS : POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings

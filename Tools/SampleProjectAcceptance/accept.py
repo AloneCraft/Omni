@@ -20,6 +20,8 @@ import zlib
 
 import sample_visual
 import issue_cases
+import native_isolation
+import provenance
 
 
 HERE = Path(__file__).resolve().parent
@@ -43,6 +45,8 @@ def selected_stages(full, has_samples, stop_after=None, with_player=False):
 def worker_arguments(args):
     arguments = ["-B", str(Path(__file__).resolve()), args.profile, "--config", str(args.config),
                  "--run-id", args.run_id, "--sha256", args.sha256, "--worker"]
+    if getattr(args, "direct", False):
+        arguments += ["--direct"]
     if args.samples:
         arguments += ["--samples", *args.samples]
     if args.full:
@@ -57,8 +61,16 @@ def worker_arguments(args):
         arguments += ["--first-samples", *args.first_samples]
     return arguments
 INPUT_DIRS = ("Assets", "Packages", "ProjectSettings")
-CONFIG_PATHS = ("corpus", "package", "editor", "licenseEvidence", "bgo", "bgoState",
-                "mailbox", "memoryGuard", "temp", "results", "urpContents")
+CONFIG_PATHS = ("corpus", "package", "editor", "licenseEvidence",
+                "memoryGuard", "temp", "results", "urpContents")
+BROKER_PATHS = ("bgo", "bgoState", "mailbox")
+HARNESS_FILES = ("accept.py", "profiles.json", "run.py", "SampleAcceptance.cs",
+                 "SamplePlayerAcceptance.cs", "RepresentativeAcceptance.cs",
+                 "sample_visual.py", "visual-policy.json", "issue_cases.py")
+
+
+def harness_files(direct):
+    return HARNESS_FILES + (("native_isolation.py",) if direct else ())
 
 
 def read(path):
@@ -398,10 +410,10 @@ def verify_restored_materials(installed, restored, *, require_bindings=False):
             raise RuntimeError(f"Restored material bindings differ in {path}")
 
 
-def paths(config_path):
+def paths(config_path, direct=False):
     config = read(config_path)
     result = {}
-    for key in CONFIG_PATHS:
+    for key in CONFIG_PATHS + (() if direct else BROKER_PATHS):
         if not isinstance(config.get(key), str) or not config[key].strip():
             raise ValueError(f"Missing external setting: {key}")
         path = Path(config[key])
@@ -440,8 +452,9 @@ def source_project(config, profile, name):
 def broker_env(config):
     env = os.environ.copy()
     env.pop("BGO_MAILBOX", None)
-    env.update(BGO_STATE=str(config["bgoState"]), BGO_TRANSPORT=config["transport"],
-               TEMP=str(config["temp"]), TMP=str(config["temp"]))
+    env.update(TEMP=str(config["temp"]), TMP=str(config["temp"]))
+    if "bgoState" in config:
+        env.update(BGO_STATE=str(config["bgoState"]), BGO_TRANSPORT=config["transport"])
     return env
 
 
@@ -488,8 +501,11 @@ def require_process_isolation(path, process):
             raise ValueError("Expected an isolation receipt object")
         if not isinstance(process, dict):
             raise ValueError("Expected a process receipt object")
+        direct_job = os.environ.get(native_isolation.JOB_ENV)
         verify_unity_isolation(receipt, process.get("processId"),
-                               os.environ.get("OMNI_ACCEPT_BGO_JOB"), process.get("processStartFileTimeUtc"))
+                               direct_job or os.environ.get("OMNI_ACCEPT_BGO_JOB"),
+                               process.get("processStartFileTimeUtc"),
+                               os.environ.get(native_isolation.DESKTOP_ENV) if direct_job else None)
     except (OSError, ValueError, RuntimeError) as error:
         raise SharedInfrastructureError(f"Cannot establish process isolation: {path}: {error}") from error
 
@@ -503,14 +519,18 @@ def check_process_isolation(path, error_path, process, failed):
         require_process_isolation(path, process)
 
 
-def verify_unity_isolation(receipt, process_id, expected_job, process_start):
+def verify_unity_isolation(receipt, process_id, expected_job, process_start, expected_desktop=None):
+    desktop = receipt.get("threadDesktop")
+    desktop_matches = (
+        isinstance(desktop, str)
+        and (desktop == expected_desktop if expected_desktop else desktop.startswith("BgoRender_"))
+    )
     if (not isinstance(process_id, int) or process_id <= 0 or receipt.get("pid") != process_id or
             not isinstance(process_start, int) or isinstance(process_start, bool) or process_start <= 0 or
             receipt.get("processStartFileTimeUtc") != process_start or
             not isinstance(receipt.get("threadId"), int) or receipt["threadId"] <= 0 or
             not expected_job or receipt.get("jobName") != expected_job or receipt.get("inExpectedJob") is not True or
-            not isinstance(receipt.get("threadDesktop"), str) or
-            not receipt["threadDesktop"].startswith("BgoRender_") or
+            not desktop_matches or
             not receipt.get("inputDesktop") or receipt["threadDesktop"] == receipt["inputDesktop"]):
         raise RuntimeError("Unity isolation receipt does not match the launched process and owned BGO job")
 
@@ -540,10 +560,11 @@ def broker_command(config, *args):
 
 def preflight(config, profile, args):
     require_default_editor_prefs(omni_editor_prefs())
-    for key in ("package", "editor", "licenseEvidence", "bgo", "memoryGuard"):
+    direct = getattr(args, "direct", False)
+    for key in ("package", "editor", "licenseEvidence", "memoryGuard") + (() if direct else ("bgo",)):
         if not config[key].is_file():
             raise ValueError(f"Missing {key}: {config[key]}")
-    for key in ("corpus", "bgoState", "mailbox", "temp", "results", "urpContents"):
+    for key in ("corpus", "temp", "results", "urpContents") + (() if direct else ("bgoState", "mailbox")):
         if not config[key].is_dir():
             raise ValueError(f"Missing {key}: {config[key]}")
     if config["package"].suffix != ".tgz" or harness.sha(config["package"]) != args.sha256:
@@ -687,10 +708,9 @@ def identity(config, profile, args, sources, requested, trees=None):
         "profile": args.profile, "environment": profile,
         "packageSha256": args.sha256, "unityExeSha256": harness.sha(config["editor"]),
         "urpSha256": trees["urpSha256"],
-        "harness": {name: harness.sha(HERE / name) for name in (
-            "accept.py", "profiles.json", "run.py", "SampleAcceptance.cs",
-            "SamplePlayerAcceptance.cs", "RepresentativeAcceptance.cs",
-            "sample_visual.py", "visual-policy.json", "issue_cases.py")},
+        "harness": {name: harness.sha(HERE / name)
+                    for name in harness_files(getattr(args, "direct", False))},
+        **({"executionMode": "direct"} if getattr(args, "direct", False) else {}),
         "issueCases": {p.relative_to(HERE).as_posix(): harness.sha(p) for p in issue_cases.files()},
         "catalogSha256": harness.sha(config["corpus"] / "_maintenance/samples.json"),
         "corpusProfilesSha256": harness.sha(config["corpus"] / "_maintenance/profiles.json"),
@@ -1319,6 +1339,8 @@ def main():
     parser.add_argument("--plan-only", action="store_true")
     parser.add_argument("--stop-after", choices=STAGES)
     parser.add_argument("--with-player", action="store_true")
+    parser.add_argument("--direct", action="store_true",
+                        help="Use a locally owned Windows Job and private desktop without the shared broker")
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument(TREE_IDENTITY_ARGUMENT, nargs=2, help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -1333,7 +1355,7 @@ def main():
     except ValueError as error:
         parser.error(str(error))
     args.config = args.config.resolve()
-    config = paths(args.config)
+    config = paths(args.config, args.direct)
     profile = read(HERE / "profiles.json")[args.profile]
     sources, names = preflight(config, profile, args)
     run = inside((config["results"] / args.run_id).resolve(), config["results"])
@@ -1345,13 +1367,22 @@ def main():
                               selected_stages(args.full, bool(names), args.stop_after, args.with_player))
         print(json.dumps(plan, ensure_ascii=False, indent=2))
         return 0
+    if args.worker and args.direct:
+        native_isolation.verify_worker()
+        return worker(config, profile, args, sources, names, run)
     if args.worker:
         task = require_isolated_worker(broker_status(config), args.run_id, os.getpid())
         os.environ["OMNI_ACCEPT_BGO_JOB"] = task["jobName"]
         os.environ["OMNI_ACCEPT_ISOLATION_REQUIRED"] = "1"
         return worker(config, profile, args, sources, names, run)
     env = broker_env(config)
-    require_isolated_broker(broker_status(config))
+    if args.direct:
+        if args.full:
+            with tarfile.open(config["package"], "r:gz") as archive:
+                if problem := provenance.attestation_problem(archive):
+                    raise ValueError(f"Direct full acceptance requires a signed Core candidate: {problem}")
+    else:
+        require_isolated_broker(broker_status(config))
     if not guard_call(config, "--status").get("healthy"):
         raise RuntimeError("MemoryGuard is unavailable")
     if args.preflight:
@@ -1378,6 +1409,11 @@ def main():
         if args.resume:
             require_same_trees(trees, read(run / "report.json"))
         worker_args += save_tree_identity(run, trees)
+    if args.direct:
+        code = native_isolation.run_worker(
+            [sys.executable, *worker_args], env, run, run / ("direct-" + os.urandom(5).hex()))
+        print(f"Direct acceptance worker exit {code}: {run / 'report.json'}")
+        return code
     spec_path = run / ("spec-" + os.urandom(5).hex() + ".json")
     harness.write(spec_path, acceptance_spec(config, args.run_id, run, worker_args))
     result = subprocess.run(broker_command(config, "run", "--spec", str(spec_path)),

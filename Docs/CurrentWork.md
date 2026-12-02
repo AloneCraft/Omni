@@ -334,7 +334,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 状態: 2026-10-03。新しくコピーした4 Sceneと URP Package Samples 18 Scene を、標準2回・対数1回の固定撮影（Play開始から15秒、時間を止めて撮る）で比べた。差は画素の平均差で、標準どうしの差と比べる。
 - 解決: **Cockpit**（背景が暗い）。原因はShader Graphの頂点ステージで、URPがVertexDescriptionFunction（View Directionノードを使うSubGraph。Cockpitでは`SpaceFog`の出力をCustom Interpolatorで運ぶ）を`GetVertexPositionInputs`より先に評価する。`RadialVertexHooks.hlsl`の頂点ステージ分岐が、その時点では未設定のstatic論理視線（0ベクトル）を返していた。保存済みの印（`_OmniRadialGraphLogicalViewDirectionValid`）が立つまではURP標準と同じ物理視線へ縮退する。切り分けの根拠: 標準のPlanet Shader（元のGraph）へ差し替えると緑が一致（135）、Fogの切替では変わらない（`Fog`ノードは物理値）、修正後は固定時刻で対数版と元Graph版の画素が一致した。Cockpitの平均差は 16.6（標準どうし 0.0）→ 0.54。Terminal 0.96（0.69）、Garden 2.8（1.56）。
 - 解決（Oasis）: 遠景の霧が弱かった（平均差 8.7、標準どうし 4.1）。標準で`OasisFog`を切ると対数側と同じ画像（176.9 対 176.6）になり、対数ではパスが何も描いていなかった。原因は三つ重なっていた。(1) Fullscreen Shader GraphがRadialの変換対象外だった。(2) `OasisFog`はGraph埋込みMaterialを参照し、Shaderを書き換える方式では届かない。(3) 管理Materialへの参照置換が参照の種別（`type: 3`→`type: 2`）を直さず、参照が空になっていた。Fullscreen Graphへ深度復元の注入を入れ、埋込みMaterialは管理Materialの写しへ種別ごと置換するようにした。結果は平均差 1.93（標準どうし 1.72）。
-- 残る差（URP Package Samples）: `DepthBlit`（差30.3）と`BlitToRTHandle`（6.3）は、Graphが深度・色を自前のTexture property（RTHandleへコピーしたもの）から読むため、`SHADERGRAPH_SAMPLE_SCENE_DEPTH`の置換が届かない。コピーした深度は写像後の値のままで、物理へ戻す入口が無い。`SunFlare`（10.0）は日光のフレアが出ない（フレアの遮蔽判定が深度を使う。未確認）。
+- URP Package Samples の `BlitToRTHandle` は自前のテクスチャを読みます。標準の Scene Depth ノードの変換は、この入力に適用されません。
 - 既知の制約として残す差: `Lit`（13.1）と`Reflection Probes`（5.5）、`SunFlare`の床は、巨大な面の三角形をGPUで写像する制約（Samples全Sceneの対数対応の記録）。`KeepFrame`は標準どうしでも43.8ずれる（前フレームを残す効果で非決定的）ので比べられない。残りの11 Sceneは標準どうしの差と同程度（比 0.1〜1.7）。
 - 再現導線: 一時の探査スクリプトは削除済み。比べ方は、project全体を標準→2回、対数→1回切り替え、各Sceneを`freezeat 15`で止めて撮り、同じ画素の平均差を取る。
 - Guardrail: Fullscreenの深度復元を入れるまで、Fullscreen Graphを使うSceneの霧や深度表現の一致は保証しない。
@@ -1050,7 +1050,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 
 - 状態（2026-10-01、18 Scene を標準と対数で撮って比べた）: 18 Scene すべてで統合切替が成功し、下の BlitToRTHandle・DepthBlit・Lit を除く 15 Scene は標準と同じ画像になった（KeepFrame と LensFlareShowroom は Play で確認）。BRG は Particle だけ・材質なしの2 Scene を除いて Active。
 - BlitToRTHandle: 前のフレームの色を写す効果なので、撮るまでの再描画の回数で絵が変わる（標準でも再描画を重ねると同じ球の並びになる）。Radial の問題ではない。
-- DepthBlit: 深度バッファの生の値を色として重ねるサンプル。Radial は描画中だけ near／far を変え、深度も写像後の値なので、生の値の見え方が変わる。物理の深度として使う効果（SSAO など）は補正が要るが（`OmniUniversalInvariants.md`）、生の値を表示するだけの効果は対象外とした。
+- DepthBlit の色テクスチャへのコピーは、URP サンプルの Feature を識別して専用 Shader に接続し、カメラに設定された near／far で物理深度を符号化する。Standard に戻すと URP の参照に復元する。ほかの Feature が保存する生深度は元の用途に従う。
 - Lit: 文字の `3DText.shader` は固定機能（SetTexture）の Shader で、変換器は Fail Closed で拒否する。外部資産の元ファイルは変えない規約なので、変換できない Shader に代わりの URP Shader を登録する仕組み（`OmniRadialShaderSubstitutes`、`RadialGenerator.md`）を製品に足し、開発環境だけの登録表と代わりの Shader を `Assets/Omni/Development/Distribution/UrpPackageSamples/` に置いた。これで Lit も切替が成功し（86 材質、エラーなし）、文字は対数でも描かれ、標準へ戻すと元の Shader に戻る。
 - Lit の床（制約、未対応）: 床は Unity 標準の Plane を 50 倍したもの（三角形1つ約 50 m）で、対数では手前の台（Podium）とその上の文字を覆う。Scene BRG でも Legacy でも同じで、床を 200×200 に分けると標準と同じ絵になった（診断コマンド `subdivide-floor-planes`）。巨大な三角形は Radial の既知の制約（`RadialGenerator.md`）。サンプルの元ファイルは変えないので、この Scene はこの差を残す。
 
