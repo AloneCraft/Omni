@@ -28148,10 +28148,11 @@
  "bytes": 32260968,
  "reason": "元の相対パスでの復元と SHA-256 照合済み",
  "prior": [
-  "G:\\GitHub\\AIGameEngine\\.artifacts\\omni-native-draw-cleanup-20261128\\removed-compiler-outputs.zip",
-  "G:\\GitHub\\AIGameEngine\\.artifacts\\omni-native-draw-cross-case-20261128\\cross-case-grass-fixtures.zip",
-  "G:\\GitHub\\AIGameEngine\\.artifacts\\omni-native-draw-duplicates-20261128\\removed-generated-copies.zip",
-  "G:\\GitHub\\AIGameEngine\\.artifacts\\omni-native-draw-fixtures-20261128\\duplicate-grass-fixtures.zip",
-  "G:\\GitHub\\AIGameEngine\\.artifacts\\omni-native-draw-folders-20261128\\retired-retry-folders.zip"
- ]
+  "removed-compiler-outputs.zip",
+  "cross-case-grass-fixtures.zip",
+  "removed-generated-copies.zip",
+  "duplicate-grass-fixtures.zip",
+  "retired-retry-folders.zip"
+ ],
+ "cleanup_results": "cleanup-results.json"
 }
