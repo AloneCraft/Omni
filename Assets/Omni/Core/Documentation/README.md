@@ -8,13 +8,13 @@ Omniは、非常に小さい尺度から天体規模までの位置・姿勢をL
 
 ### Unity Asset Store 向け
 
-1. Unity の URP プロジェクトに Omni 本体（`com.omni.rendering`）を導入します。URP、Input System、Timeline、VFX Graph、Cinemachine、uGUI はパッケージの依存として入ります。
+1. Unity の URP プロジェクトに Omni 本体（`com.omni.rendering`）を導入します。URP、Input System、VFX Graph、uGUI はパッケージの依存として入ります。
 2. Package Manager で `Omni` を選び、`Samples` タブから `Quick Start` を取り込みます。標準描画と対数描画を比較できる小さなシーンで、`Assets/Samples/Omni/<version>/Quick Start` に入ります。
-3. 大型デモを試す場合は、同じ版の Experimental UPM パッケージ（`com.omni.rendering.experimental`）を Package Manager から先に導入します。Unity の `Assets > Import Package > Custom Package...` で別配布の `Omni-Demos-<version>.unitypackage` を読み込み、`Assets/Samples/Omni/<version>/Demos` からデモを開きます。
+3. 大型デモを試す場合は、同じ版の Omni Timeline と Experimental UPM パッケージ（`com.omni.rendering.experimental`）を Package Manager から先に導入します。Unity の `Assets > Import Package > Custom Package...` で別配布の `Omni-Demos-<version>.unitypackage` を読み込み、`Assets/Samples/Omni/<version>/Demos` からデモを開きます。
 
 ### GitHub Releases 向け
 
-GitHub Releases から取得した本体の `.tgz` は、`Window > Package Manager` の `+` から `Add package from tarball...` で導入します。別パッケージ形式の Quick Start が配布されている版では、同じ版の `com.omni.rendering.samples` を入れ、Package Manager の `Omni Samples` から取り込みます。大型デモの形式と依存関係は、対象バージョンの配布案内を確認してください。
+GitHub Releases から取得した本体の `.tgz` は、`Window > Package Manager` の `+` から `Add package from tarball...` で導入します。Quick Start は Omni 本体の Samples タブから取り込みます。標準の Camera で始められます。Omni の高精度トラックを使う場合は同じ版の `com.omni.rendering.timeline` を、Observer リグを使う場合は Cinemachine を追加します。大型デモの形式と依存関係は、対象バージョンの配布案内を確認してください。
 
 ## 対応環境
 
@@ -30,7 +30,7 @@ GitHub Releases から取得した本体の `.tgz` は、`Window > Package Manag
 - Burst（パッケージの依存として自動で入ります。[実験的機能](#実験的機能)の`VirtualGeometry`の地形の生成などで使います）
 - Windows EditorおよびWindows Playerを主な検証環境としています。
 
-URPなどのパッケージの版は、このパッケージを作成・検証した環境の版です。別バージョンへ導入する場合は、まず`Verification/Hub.unity`で描画経路を確認してください。
+URPなどのパッケージの版は、このパッケージを作成・検証した環境の版です。別バージョンへ導入する場合は、まず Quick Startで描画経路を確認してください。
 
 Omniの変換規約はURPのシェーダーのソースを文字列として書き換えるので、規約を検証した版（URP `17.6.x`、Shader Graph `17.6.x`、VFX Graph `17.6.x`、Unity 6000.6系）より新しい版では、書き換え位置が合わずに変換が止まることがあります。Unity 7.0（URP `17.7.0`）は未対応です。URP Package Samplesを切り替えると、LitとParticles Unlitの材質が変換不能になり、診断表示になります（確認した環境では、診断表示になった39件のうち38件）。この状態を早く知らせるため、対応範囲の外の版にOmniを入れると、Editorの起動時に`[Omni]`の警告をConsoleへ1回出し、Omni Managerの通知パネルにも警告を出し続けます。対数への切替の直前にも同じ警告を出します。警告は変換を止めません。
 
@@ -64,30 +64,19 @@ Omniは独自の品質プロファイルや品質設定を持ちません。品�
 | `Editor` | Scene View統合、設定UI、変換・Bakeツール |
 | `Converter` | Shader、Material、VFXの変換と生成物GUID管理 |
 | `Localization` | Editor UIの翻訳カタログ |
-| `Verification` | 購入者が導入環境を確認できるHubと機能別fixture |
+| `Samples~/QuickStart` | 標準描画と対数描画の比較シーン |
 | `RadialDiagnostics` | 変換できないMaterialの使用箇所を示す診断Shader（`Omni/Radial/Diagnostics/UnsupportedConversion`） |
 
 [実験的機能](#実験的機能)は`Assets/Omni/Experimental`に置きます（`Core`に仕組み、`Demos`にデモ）。
 
-Unity Asset Store 向けの本体には、最初の操作を試す Quick Start が入っています。大型デモの読み込みには Experimental UPM と別配布の `.unitypackage` が必要です。手順は[導入](#導入)を参照してください。
+本体には、最初の操作を試す Quick Start が入っています。大型デモの読み込みには Experimental UPM と別配布の `.unitypackage` が必要です。手順は[導入](#導入)を参照してください。
 
 ## チュートリアル
 
 1. **Quick Start で標準と対数を比較する。** [導入手順](#導入)の Quick Start を取り込み、`QuickStart.unity` を開きます。Scene View の案内で「Omni Overlay の場所を示す」を押し、枠で示された Omni Manager を開きます。「対数レンダリング」を選び、近くの物体と遠くの天体を見比べてから「標準レンダリング」に戻します。
 2. **SolarSystem で離れた天体を見に行く。** [デモ](#デモ)の SolarSystem を編集モードで開きます。対数表示を準備したら、Scene View の案内から「天体カタログを開く」を押し、土星を検索して行をクリックします。Scene View の Overlays メニューから `Solar System` を表示しても、同じ操作を試せます。
-3. **Verification Hub で導入先の描画を確認する。** 導入後に期待した表示が得られない場合は、[Verification Hub](#verification-hub-で描画を確認する) で描画経路を比較できます。
 
 Overlay 全体が見えない場合は、Scene View の Overlays メニューで `Show Overlays` をオンにします。案内を閉じた後は、同じメニューから `Omni` や `Solar System` を表示できます。
-
-## Verification Hub で描画を確認する
-
-1. プロジェクトのRender Pipeline AssetをURPへ設定します。
-2. `Assets/Omni/Core/Verification/Hub.unity`を開きます（パッケージのSceneは読み取り専用なので、確認のダイアログが出ます。そのまま開いて構いません）。
-3. Play Modeへ入り、画面左上のCase、Preset、Execution Path、Renderer Requestを切り替えます。
-4. `A`と`B`で診断対象機能の有効・無効を同じ時刻で比較します。
-5. `Capture`で現在のフレームと結果JSONを保存します。
-
-Hubの詳しい操作と機能別Sceneは[Verification README](../Verification/README.md)を参照してください。
 
 ## 不具合かと思ったとき
 
@@ -120,7 +109,7 @@ Hubの詳しい操作と機能別Sceneは[Verification README](../Verification/R
   - 観測可能な宇宙からは逆に近づき、最後はいて座A*へ自由落下して事象の地平面を越えます。落下するカメラから見た光をシュバルツシルト時空で追跡して描きます（NASA SVS 14576の演出を参考に、映像は使わず独自に計算）。
   - 操作はCosmicScaleと同じで、ドラッグで注視点のまわりを回せます（Homeで戻ります）。
 - `Assets/Omni/Demos/CosmicScale/CosmicEvents.unity`は、同じデモの3つ目のSceneです。宇宙で起きる突発的な現象を、時間の短いもの（ミリ秒のパルサー）から長いもの（億年の銀河衝突）へ続けて再生します。場面ごとに時間の速さを示し、画面下のシークバーで任意の場面へ移れます。
-- 公開デモSceneは`EarthToMoon.unity`、`SolarSystem.unity`、`CosmicScale.unity`、`CosmicHierarchy.unity`、`CosmicEvents.unity`です。Shaderと月面の確認Sceneは`Assets/Omni/Core/Verification`配下にあります。
+- 公開デモSceneは`EarthToMoon.unity`、`SolarSystem.unity`、`CosmicScale.unity`、`CosmicHierarchy.unity`、`CosmicEvents.unity`です。
 
 ## 実験的機能
 

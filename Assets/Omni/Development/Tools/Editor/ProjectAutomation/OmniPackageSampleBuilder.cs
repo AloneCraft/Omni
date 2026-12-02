@@ -100,12 +100,7 @@ namespace Omni.Development
                    "   and the Unity Transform is only a finite proxy for display. After comparing the near and far\n" +
                    "   objects, choose **Standard Rendering** in Omni Manager to switch back.\n" +
                    "\n" +
-                   "The Asset Store demos (EarthToMoon, SolarSystem, CosmicScale) are available as\n" +
-                   "`Omni-Demos-<version>.unitypackage`. Install the matching `com.omni.rendering.experimental` UPM package\n" +
-                   "alongside Omni Core, then import the demo package through **Assets > Import Package > Custom Package**.\n" +
-                   "Open the demos under `Assets/Samples/Omni/<version>/Demos`.\n" +
-                   "\n" +
-                   "Open `Packages/com.omni.rendering/Verification/Hub.unity` to check your project's rendering paths.\n";
+                   "For the large demos (EarthToMoon, SolarSystem and CosmicScale), install Omni Timeline and Omni Experimental matching the Core version, plus Cinemachine. Import `Omni-Demos-<version>.unitypackage` through **Assets > Import Package > Custom Package**. Open the scenes under `Assets/Samples/Omni/<version>/Demos`.\n";
         }
 
         private static void CreateLogicalSphere(Transform parent, string name, string distance, string diameter, Material material)

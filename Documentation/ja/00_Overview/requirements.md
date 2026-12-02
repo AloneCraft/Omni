@@ -26,7 +26,7 @@ Omni 0.1 が対象にする環境の要点です。詳しい表は、[対応表]
 | Input System | 1.20.1(依存は 1.20.0 以上) |
 | Timeline、Cinemachine | 6.6.0 |
 
-URP、Input System、Timeline、Visual Effect Graph、Cinemachine、uGUI などは、Omni 本体の依存として、Package Manager が入れます。Entities と Entities Graphics は任意です。
+URP、Input System、Visual Effect Graph、uGUI などは本体の依存です。Timeline、Cinemachine と Entities は各連携を使用するときに導入します。
 
 最低の版(6000.6.0f1)は、導入できる最低の版です。すべての機能を、この版で確かめたという意味ではありません。確かめたのは、6000.6.8f1 の組み合わせです。
 

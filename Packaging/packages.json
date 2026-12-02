@@ -17,17 +17,14 @@
       "Editor",
       "RadialDiagnostics",
       "Localization~",
-      "Runtime",
-      "Verification"
+      "Runtime"
     ],
     "files": ["Third-Party Notices.txt"],
     "dependencies": [
       "com.unity.render-pipelines.universal",
       "com.unity.nuget.newtonsoft-json",
       "com.unity.inputsystem",
-      "com.unity.timeline",
       "com.unity.visualeffectgraph",
-      "com.unity.cinemachine",
       "com.unity.mathematics",
       "com.unity.ugui",
       "com.unity.burst",
@@ -50,9 +47,18 @@
       "Third-Party Notices.txt",
       "Documentation/Licenses/com.unity.render-pipelines.universal-LICENSE.md",
       "RadialDiagnostics/UnsupportedConversion.shader",
-      "Verification/Hub.unity",
-      "Verification/Fixtures/FunctionsVerification.unity"
+      "VersionedUrp~/Compatibility/6000.6.8f1-URP17.6.0.json",
+      "Samples~/QuickStart/QuickStart.unity",
+      "Samples~/CinemachineObserver/RadialObserverRig.prefab"
     ]
+  },
+  "timeline": {
+    "name": "com.omni.rendering.timeline",
+    "displayName": "Omni Timeline",
+    "description": "Author and play high-precision Omni poses and paths in Unity Timeline.",
+    "keywords": ["timeline", "large world"],
+    "source": "Assets/Omni/Core/Runtime/Sequencer",
+    "dependencies": ["com.unity.timeline"]
   },
   "experimental": {
     "_comment": "Experimental: 対数レンダリングを見せるための仕組み(Experimental/Core)と、それを使うデモ(Samples~)。本体と同じ版・同じ商用ライセンスで配るが、正式にはサポートしない。Experimental/Development は配らない。",

@@ -1,8 +1,10 @@
 using System;
+using System.Linq;
 using Omni.Localization;
 using UnityEditor;
 using UnityEditor.PackageManager;
 using UnityEditor.PackageManager.Requests;
+using UnityEditor.PackageManager.UI;
 using UnityEngine;
 
 namespace Omni.Editor
@@ -20,11 +22,34 @@ namespace Omni.Editor
     /// </summary>
     internal static class OmniRadialObserverMenu
     {
-        private static readonly string PrefabPath = OmniProductPaths.Combine("Runtime/Observer/Prefabs/RadialObserverRig.prefab");
+        private const string PrefabGuid = "8fff3a104c875574f981785a8f094381";
+        private const string ObserverSampleName = "Cinemachine Observer";
         private const string CinemachinePackageId = "com.unity.cinemachine";
         private const string CinemachineBrainTypeName = "Unity.Cinemachine.CinemachineBrain, Unity.Cinemachine";
 
         private static AddRequest s_AddRequest;
+
+        // 更新前からこの GUID を参照しているシーンも、Cinemachine の導入後に復元する。
+        [InitializeOnLoadMethod]
+        private static void ScheduleObserverImport()
+        {
+            EditorApplication.delayCall += EnsureObserverImported;
+        }
+
+        private static void EnsureObserverImported()
+        {
+            if (!IsCinemachineAvailable() || !string.IsNullOrEmpty(AssetDatabase.GUIDToAssetPath(PrefabGuid)))
+            {
+                return;
+            }
+
+            var sample = Sample.FindByPackage(OmniProductPaths.PackageName, null)
+                .FirstOrDefault(item => item.displayName == ObserverSampleName);
+            if (sample.displayName == ObserverSampleName && !sample.isImported)
+            {
+                sample.Import(Sample.ImportOptions.HideImportWindow);
+            }
+        }
 
         /// <summary>観察Rigを置きます。parent が null なら、選択中の GameObject の子(無ければ SceneMetaData の Root、それも無ければシーン直下)へ置きます。</summary>
         internal static void CreateRig(GameObject parent)
@@ -35,11 +60,13 @@ namespace Omni.Editor
                 return;
             }
 
-            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
+            EnsureObserverImported();
+            string prefabPath = AssetDatabase.GUIDToAssetPath(PrefabGuid);
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
             if (prefab == null)
             {
                 Debug.LogError(OmniL10n.Tr(
-                    "[Omni] Radial Observer prefab was not found at '{0}'.", PrefabPath));
+                    "[Omni] Radial Observer prefab was not found at '{0}'.", ObserverSampleName));
                 return;
             }
 

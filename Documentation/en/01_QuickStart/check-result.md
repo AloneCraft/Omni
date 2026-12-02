@@ -2,7 +2,7 @@
 id: quickstart.check-result
 status: draft
 description: Press Play and check that near and distant objects are visible at the same time. How to compare with standard rendering, and where to look when the result differs.
-translationOf: b9522d9d8894ee6b
+translationOf: 4b6f95242661597e
 ---
 # Check the result
 
@@ -55,16 +55,7 @@ Before and after Play, check that the Console has no warnings or errors that sta
 | The Scene returns to standard after reopening | `RadialCamera` is a change to the Scene. To keep it, add it by hand and save the Scene |
 | Light or shadows do not apply | Set the URP Renderer's Rendering Path to Forward+ ([Initial setup](initial-setup.md)) |
 
-### Check with the Verification Hub
-
-This is a Scene that compares the rendering paths in a project where Omni is installed.
-
-1. In the Project window, open `Packages/com.omni.rendering/Verification/Hub.unity`. The package Scene is read-only, so a confirmation appears. You can open it as it is.
-2. Press Play.
-3. Switch `Case`, `Preset`, `Execution Path` and `Renderer Request` at the upper left of the screen.
-4. Press `Capture` to save the current image and the result as JSON.
-
-`Unsupported` in the Hub shows a path that cannot be checked in that environment. It is not a bug. You can ignore `Unsupported` for features you do not use. For details, see [Verification Hub](../02_UserGuide/verification-hub.md).
+For rendering-path diagnostics in the development project, see [Verification Hub](../02_UserGuide/verification-hub.md).
 
 ### If the problem remains
 

@@ -52,6 +52,8 @@ def main(argv=None):
                   '| `Omni-%s.tgz` | **Omni Core** (`%s`). Install this with the Unity Package Manager. |' % (version, core['name']),
                   '| `Omni.Experimental-%s.tgz` | **Omni Experimental** (`%s`). **Not formally supported.** Experimental building blocks and demos that show the logarithmic rendering; APIs may change. Requires Omni Core %s. |'
                   % (version, experimental['name'], version),
+                  '| `Omni.Timeline-%s.tgz` | Optional high-precision tracks and clips for Unity Timeline. Requires matching Omni Core. |' % version,
+                  '| `Omni-Demos-%s.unitypackage` | Large scenes for an existing project. Install matching Core, Timeline and Experimental plus Cinemachine first. |' % version,
                   '| `Omni.Samples-%s.tgz` | **Omni Samples** (`%s`). Requires Omni Core %s. Import the samples from the Samples tab. |'
                   % (version, samples['name'], version),
                   '| `Omni.Demo-%s.zip` | **Demo project**: a Unity %s project with the EarthToMoon, SolarSystem and CosmicScale demos. |'
@@ -60,7 +62,7 @@ def main(argv=None):
                   '1. Download `Omni-%s.tgz` from the assets below.' % version,
                   '2. In Unity %s or later, open `Window > Package Management > Package Manager`.' % minimum_unity,
                   '3. Click `+` > `Add package from tarball...` and select `Omni-%s.tgz`.' % version,
-                  '4. (Optional) Do the same with `Omni.Samples-%s.tgz`, select the Omni Samples package and import `Quick Start`.' % version,
+                  '4. Select Omni and import Quick Start from its Samples tab. For Timeline tracks, add `Omni.Timeline-%s.tgz`.' % version,
                   '5. (Optional, unsupported) Install `Omni.Experimental-%s.tgz` after Omni Core, then import its demos from the Samples tab.' % version,
                   '6. (Optional) Unzip `Omni.Demo-%s.zip` and open the folder with Unity %s.' % (version, full_unity), '',
                   'Unity Package Manager cannot install a tarball from an `https` URL, so download the file first.', '']

@@ -64,7 +64,7 @@ Z の値は、1 光年(9.4607304725808 × 10^15 m)です。次の書き方でも
 
 新しい球の Material は、標準の URP の Lit です。標準の Material のままだと、`RadialCamera` が有効な間、`Logical Transform` の下の物体は安全のために表示されません。対数版の Material を付けます。
 
-1. Project ウィンドウで、`Assets/Samples/Omni Samples/<version>/Quick Start/Materials` を開きます。
+1. Project ウィンドウで、`Assets/Samples/Omni/<version>/Quick Start/Materials` を開きます。
 2. `Star_sized_1_light_year` を、Hierarchy の `My Star` へドラッグします。
 
 標準の Material のまま使うときは、[対数レンダリングへ切り替える](switch-to-radial.md)をもう一度適用します。新しい Material が、対数版へ切り替わります。

@@ -1494,7 +1494,7 @@ media:
   - { id: diag.near-far-ratio, kind: svg, file: "Shared/Diagrams/near-far-ratio.svg", method: svg, tier: B, status: done, purpose: "標準のカメラで Near と Far の比に限りがあり、近くと遠くを同時に描けないことを示す。" }
   - { id: diag.standard-vs-omni-table, kind: svg, file: "Shared/Diagrams/standard-vs-omni.svg", method: svg, tier: B, status: done, purpose: "標準の描画と Omni で、位置の持ち方と距離の写し方がどう違うかを左右に並べる。" }
   - { id: diag.direction-preserved, kind: svg, file: "Shared/Diagrams/direction-preserved.svg", method: svg, tier: B, status: done, purpose: "目からの向きは変えず、距離だけを縮めることを、放射状の線で示す。" }
-  - { id: diag.package-layout, kind: svg, file: "Shared/Diagrams/package-layout.svg", method: svg, tier: B, status: done, purpose: "4 つの配布物の関係(本体、Samples、Experimental、デモ)。" }
+  - { id: diag.package-layout, kind: svg, file: "Shared/Diagrams/package-layout.svg", method: svg, tier: B, status: done, purpose: "本体と Timeline、Experimental、大型 Samples の関係。" }
   - { id: diag.workflow-overview, kind: svg, file: "Shared/Diagrams/workflow-overview.svg", method: svg, tier: B, status: done, purpose: "日常の作業の流れ(作る → 切替 → 置く → 確かめる → ビルド)。" }
   - { id: diag.logical-and-proxy, kind: svg, file: "Shared/Diagrams/logical-and-proxy.svg", method: svg, tier: B, status: done, purpose: "Logical Transform が正本で、Unity の Transform が表示用の写しであること。" }
   - { id: diag.logical-near-and-camera-near, kind: svg, file: "Shared/Diagrams/logical-near-and-camera-near.svg", method: svg, tier: A, status: done, purpose: "Camera の Near と論理 Near の関係、View Scale M の意味、Center Under-clip。" }

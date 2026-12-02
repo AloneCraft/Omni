@@ -29,6 +29,7 @@ namespace Omni.Editor.Manager
         internal const string ProductVersion = "0.1.0";
         internal const string DemoSourceRoot = "Assets/Omni/Demos";
         private const string QuickStartSourceRoot = "Assets/Omni/Development/Distribution/PackageSamples/QuickStart";
+        private const string TimelineSourceRoot = "Assets/Omni/Core/Runtime/Sequencer";
         private const string QuickStartTarget = "Samples~/QuickStart";
         private const string ExperimentalPackageName = "com.omni.rendering.experimental";
         private const string ExperimentalPackageRoot = "Packages/" + ExperimentalPackageName;
@@ -36,11 +37,6 @@ namespace Omni.Editor.Manager
         private const string DemoDevelopmentRoot = DemoSourceRoot + "/SolarSystem/Editor/Development";
         internal const string DevelopmentSourceRoot = "Assets/Omni/Core";
         private const string VersionedUrpFolder = "VersionedUrp~";
-        private const string NearestVertexShaderPath = "Verification/Shaders/FacePlaneNearestVertex/Lit.shader";
-        private const string NearestVertexProfileId = "6000.6.8f1-URP17.6.0";
-        private static readonly Regex NearestVertexGeneratedInclude = new Regex(
-            @"(^[ \t]*#[ \t]*include[ \t]+""Assets/Radial/)(Hlsl/[^""\r\n]+)""",
-            RegexOptions.Multiline | RegexOptions.CultureInvariant);
         internal const string PackageAssetRoot = "Packages/" + OmniProductPaths.PackageName;
         internal static readonly string DemoSampleRoot = "Assets/Samples/Omni/" + ProductVersion + "/Demos";
         private static readonly string ExperimentalSampleRoot = "Assets/Samples/Omni/" + ProductVersion + "/Experimental/Core";
@@ -65,7 +61,6 @@ namespace Omni.Editor.Manager
             "RadialDiagnostics",
             "Localization~",
             "Runtime",
-            "Verification",
         };
 
         // 本体の資産のうち、デモに依存するために、配布物では代わりの Scene（本体だけで動く小さなもの）に差し替えるもの。
@@ -85,9 +80,7 @@ namespace Omni.Editor.Manager
             new[]{"com.unity.render-pipelines.universal","17.6.0"},
             new[]{"com.unity.nuget.newtonsoft-json","3.2.2"},
             new[]{"com.unity.inputsystem","1.20.0"},
-            new[]{"com.unity.timeline","6.6.0"},
             new[]{"com.unity.visualeffectgraph","17.6.0"},
-            new[]{"com.unity.cinemachine","6.6.0"},
             new[]{"com.unity.mathematics","1.4.0"},
             new[]{"com.unity.ugui","2.6.0"},
             // VirtualGeometry の地形の生成（Burst のジョブ）。
@@ -982,21 +975,18 @@ namespace Omni.Editor.Manager
             Directory.CreateDirectory(outputDirectory);
 
             List<Entry> package=CollectPackageEntries(projectRoot);
-            if(assetStore)
+            // Quick Start は本体の Package Manager Samples から取り込みます。
+            CollectTree(projectRoot,QuickStartSourceRoot,package,
+                new HashSet<string>(package.Select(entry=>entry.SourceAssetPath),StringComparer.Ordinal),
+                path=>QuickStartTarget+path.Substring(QuickStartSourceRoot.Length));
+            if(!package.Any(entry=>entry.Target==QuickStartTarget+"/QuickStart.unity"))
             {
-                // Quick Start は Asset Store 版の Package Manager Samples から取り込みます。
-                CollectTree(projectRoot,QuickStartSourceRoot,package,
-                    new HashSet<string>(package.Select(entry=>entry.SourceAssetPath),StringComparer.Ordinal),
-                    path=>QuickStartTarget+path.Substring(QuickStartSourceRoot.Length));
-                if(!package.Any(entry=>entry.Target==QuickStartTarget+"/QuickStart.unity"))
-                {
-                    throw new FileNotFoundException("Quick Start scene is missing: "+QuickStartSourceRoot);
-                }
+                throw new FileNotFoundException("Quick Start scene is missing: "+QuickStartSourceRoot);
             }
-            List<Entry> demos=includeDemos?CollectDemoEntries(projectRoot,assetStore):new List<Entry>();
+            List<Entry> demos=includeDemos?CollectDemoEntries(projectRoot):new List<Entry>();
 
             var violations=new List<string>();
-            ValidatePaths(package.Concat(demos).Select(entry=>entry.SourceAssetPath).ToArray(),includeDemos,assetStore);
+            ValidatePaths(package.Concat(demos).Select(entry=>entry.SourceAssetPath).ToArray(),includeDemos);
             var packageSet=new HashSet<string>(package.Select(entry=>entry.SourceAssetPath),StringComparer.Ordinal);
             var demoSet=new HashSet<string>(demos.Select(entry=>entry.SourceAssetPath),StringComparer.Ordinal);
             // 代わりの Scene の元は、本体の資産の代わりに入るので、本体の一部として許す。
@@ -1004,13 +994,19 @@ namespace Omni.Editor.Manager
             packageAllowed.UnionWith(package.Where(entry=>entry.DependencyAssetPath!=null)
                 .Select(entry=>entry.DependencyAssetPath));
             violations.AddRange(CollectDependencyViolations(package,packageAllowed,null,"package"));
-            if(assetStore&&includeDemos)
+            if(includeDemos)
             {
                 // 大型デモの依存は別途導入する Experimental UPM から解決します。
                 var experimental=new List<Entry>();
                 CollectTree(projectRoot,ExperimentalSourceRoot,experimental,
                     new HashSet<string>(StringComparer.Ordinal),path=>path);
                 demoSet.UnionWith(experimental.Select(entry=>entry.SourceAssetPath));
+            }
+            if(includeDemos)
+            {
+                var timeline=new List<Entry>();
+                CollectTree(projectRoot,TimelineSourceRoot,timeline,new HashSet<string>(StringComparer.Ordinal),path=>path);
+                demoSet.UnionWith(timeline.Select(entry=>entry.SourceAssetPath));
             }
             violations.AddRange(CollectDependencyViolations(demos,packageAllowed,demoSet,"demos"));
             string[] allPaths=packageSet.Concat(demoSet).OrderBy(path=>path,StringComparer.Ordinal).ToArray();
@@ -1022,10 +1018,10 @@ namespace Omni.Editor.Manager
             string reportPath=Path.Combine(outputDirectory,DependencyReportName(includeDemos));
 
             // 個人名・利用者のフォルダの検査は、書き出す本文（読み替え後）に対して行う。
-            WritePackageTgz(package,packagePath,violations,assetStore);
+            WritePackageTgz(package,packagePath,violations);
             if(includeDemos)
             {
-                WriteDemosUnityPackage(demos,demosPath,violations,projectRoot,assetStore);
+                WriteDemosUnityPackage(demos,demosPath,violations,projectRoot);
             }
 
             long packageBytes=new FileInfo(packagePath).Length;
@@ -1087,7 +1083,8 @@ namespace Omni.Editor.Manager
                     throw new DirectoryNotFoundException("Required product root is missing: "+root);
                 }
                 AddAncestorFolders(projectRoot,relative,entries,seen,PackagePathOf);
-                CollectTree(projectRoot,root,entries,seen,PackagePathOf);
+                CollectTree(projectRoot,root,entries,seen,PackagePathOf,
+                    path=>path!=TimelineSourceRoot&&!path.StartsWith(TimelineSourceRoot+"/",StringComparison.Ordinal));
             }
             for(int index=0;index<s_ProductFiles.Length;index++)
             {
@@ -1131,7 +1128,6 @@ namespace Omni.Editor.Manager
                    !UrpProfileManifestResolver.HashesMatch(injection,profile.injectionSha256))
                     throw new InvalidDataException("URP profile hashes do not match the Core payload: "+profile.profileId);
             }
-            ValidateNearestVertexIncludes(projectRoot, fullRoot, candidates);
             string root=PackageContentDigest.ToLongPath(Path.GetFullPath(fullRoot));
             foreach(string file in Directory.EnumerateFiles(root,"*",SearchOption.AllDirectories))
             {
@@ -1149,23 +1145,6 @@ namespace Omni.Editor.Manager
                     Target=VersionedUrpFolder+"/"+relative,
                 });
             }
-        }
-
-        private static void ValidateNearestVertexIncludes(string projectRoot,string profileRoot,
-            UrpProfileSelection.Candidate[] candidates)
-        {
-            // この検証Shaderのパス群はURP 17.6.0の面交点比較を固定したものです。
-            // プロファイルを展開する前から読めるよう、その完全版に収録されたHLSLを直接参照します。
-            string manifest="Shaders/URP/"+NearestVertexProfileId+"/manifest.json";
-            if(!candidates.Any(candidate=>candidate.Profile.profileId==NearestVertexProfileId &&
-                candidate.Profile.shadersManifest==manifest))
-                throw new InvalidDataException("Missing the packaged Face Plane verification baseline: "+manifest);
-            var files=new HashSet<string>(new UrpProfileStore(profileRoot).Resolve(manifest,"shaders").Paths,
-                StringComparer.Ordinal);
-            string shader=File.ReadAllText(Path.Combine(projectRoot,DevelopmentSourceRoot,NearestVertexShaderPath));
-            foreach(Match include in NearestVertexGeneratedInclude.Matches(shader))
-                if(!files.Contains(include.Groups[2].Value))
-                    throw new InvalidDataException("Missing a Face Plane verification include: "+include.Groups[2].Value);
         }
 
         /// <summary>
@@ -1192,7 +1171,7 @@ namespace Omni.Editor.Manager
             entries.RemoveAll(entry=>entry.IsFolder&&!folderHasFile.Contains(entry.Target));
         }
 
-        private static List<Entry> CollectDemoEntries(string projectRoot,bool assetStore)
+        private static List<Entry> CollectDemoEntries(string projectRoot)
         {
             // 原本が無いデモを出荷しない。通知は依存検査の Asset 一覧へ混ぜず、tar に明示追加する。
             ReadDemoLegalFiles(projectRoot);
@@ -1204,17 +1183,17 @@ namespace Omni.Editor.Manager
             }
             CollectTree(projectRoot,DemoSourceRoot,entries,seen,DemoPathOf,
                 path=>path!=DemoDevelopmentRoot&&!path.StartsWith(DemoDevelopmentRoot+"/",StringComparison.Ordinal));
-            if(!assetStore)
-            {
-                CollectTree(projectRoot,ExperimentalSourceRoot,entries,seen,
-                    path=>ExperimentalSampleRoot+path.Substring(ExperimentalSourceRoot.Length));
-            }
             return entries;
         }
 
         /// <summary>Assets/Omni/Core/X → package 内の X。</summary>
         private static string PackagePathOf(string assetPath)
         {
+            const string observer = DevelopmentSourceRoot + "/Runtime/Observer/Prefabs";
+            if (assetPath == observer || assetPath.StartsWith(observer + "/", StringComparison.Ordinal))
+            {
+                return "Samples~/CinemachineObserver" + assetPath.Substring(observer.Length);
+            }
             return assetPath.Substring(DevelopmentSourceRoot.Length+1);
         }
 
@@ -1353,7 +1332,7 @@ namespace Omni.Editor.Manager
             }
         }
 
-        private static void ValidatePaths(string[] paths,bool includeDemos,bool assetStore)
+        private static void ValidatePaths(string[] paths,bool includeDemos)
         {
             ValidateSecrets(paths);
             string[] denied=
@@ -1364,8 +1343,8 @@ namespace Omni.Editor.Manager
             for(int index=0;index<paths.Length;index++)
             {
                 // 許可済みの Quick Start のみ、開発ツリーから製品サンプルへ移します。
-                if(assetStore&&(paths[index]==QuickStartSourceRoot||
-                    paths[index].StartsWith(QuickStartSourceRoot+"/",StringComparison.Ordinal)))
+                if(paths[index]==QuickStartSourceRoot||
+                    paths[index].StartsWith(QuickStartSourceRoot+"/",StringComparison.Ordinal))
                 {
                     continue;
                 }
@@ -1387,8 +1366,7 @@ namespace Omni.Editor.Manager
             Require(paths,"Assets/Omni/Core/RadialDiagnostics/UnsupportedConversion.shader");
             // 無いと配布物ではどの変換も保証済みにならない（表が無い＝無効として読む）ので、書き出しで止める。
             Require(paths,DevelopmentSourceRoot+"/"+OmniConversionGuaranteeTable.RelativePath);
-            Require(paths,"Assets/Omni/Core/Verification/Hub.unity");
-            Require(paths,DevelopmentSourceRoot+"/Verification/Fixtures/FunctionsVerification.unity");
+            Require(paths,QuickStartSourceRoot+"/QuickStart.unity");
             if(includeDemos)
             {
                 Require(paths,"Assets/Omni/Demos/EarthToMoon/EarthToMoon.unity");
@@ -1518,13 +1496,6 @@ namespace Omni.Editor.Manager
             }
             string text=Encoding.UTF8.GetString(raw);
             string rewritten=ShouldRewrite(entry.Target,demo)?RewriteDevelopmentPaths(text,externalExperimental):text;
-            if(!demo&&entry.Target==NearestVertexShaderPath)
-            {
-                string includes=PackageAssetRoot+"/"+VersionedUrpFolder+"/Shaders/URP/"+NearestVertexProfileId+"/";
-                rewritten=NearestVertexGeneratedInclude.Replace(rewritten,match=>
-                    match.Groups[1].Value.Substring(0,match.Groups[1].Value.Length-"Assets/Radial/".Length)+
-                    includes+match.Groups[2].Value+"\"");
-            }
             for(int index=0;index<s_PersonalMarkers.Length;index++)
             {
                 if(rewritten.IndexOf(s_PersonalMarkers[index],StringComparison.Ordinal)>=0)
@@ -1561,7 +1532,7 @@ namespace Omni.Editor.Manager
 
         // ── 書き出し ──────────────────────────────────────────────
 
-        private static void WritePackageTgz(List<Entry> entries,string outputPath,List<string> violations,bool assetStore)
+        private static void WritePackageTgz(List<Entry> entries,string outputPath,List<string> violations)
         {
             using(FileStream file=File.Create(outputPath))
             using(var gzip=new GZipStream(file,System.IO.Compression.CompressionLevel.Optimal))
@@ -1587,14 +1558,14 @@ namespace Omni.Editor.Manager
                         tar.AddFile(name+".meta",entry.MetaFullPath);
                     }
                 }
-                AddGeneratedPackageFiles(tar,assetStore);
+                AddGeneratedPackageFiles(tar);
                 tar.Finish();
             }
         }
 
-        private static void AddGeneratedPackageFiles(TarWriter tar,bool assetStore)
+        private static void AddGeneratedPackageFiles(TarWriter tar)
         {
-            tar.AddFile("package/package.json",Encoding.UTF8.GetBytes(BuildPackageJson(assetStore)));
+            tar.AddFile("package/package.json",Encoding.UTF8.GetBytes(BuildPackageJson()));
             tar.AddFile("package/package.json.meta",Encoding.ASCII.GetBytes(BuildFileMeta("package.json")));
             // リポジトリ直下の LICENSE.md と CHANGELOG.md を、Packaging/build_packages.py（common_files）と同じく、パッケージの直下へ入れます。
             string projectRoot=Directory.GetParent(Application.dataPath)?.FullName;
@@ -1609,7 +1580,7 @@ namespace Omni.Editor.Manager
             }
         }
 
-        internal static string BuildPackageJson(bool includeQuickStart=false)
+        internal static string BuildPackageJson()
         {
             var builder=new StringBuilder();
             builder.Append("{\n");
@@ -1622,11 +1593,12 @@ namespace Omni.Editor.Manager
             builder.Append("  \"license\": \"SEE LICENSE IN LICENSE.md\",\n");
             builder.Append("  \"description\": \"Omni holds positions and orientations in Logical coordinates, from very small scales to astronomical ones, and projects them to finite display coordinates for the Scene View, Game View, Player and GPU.\",\n");
             builder.Append("  \"keywords\": [\"rendering\", \"large world\", \"logarithmic\", \"URP\"],\n");
-            if(includeQuickStart)
             {
                 builder.Append("  \"samples\": [{\"displayName\": \"Quick Start\", ");
                 builder.Append("\"description\": \"Compare standard and logarithmic rendering across astronomical distances.\", ");
-                builder.Append("\"path\": \"").Append(QuickStartTarget).Append("\"}],\n");
+                builder.Append("\"path\": \"").Append(QuickStartTarget).Append("\"}, ");
+                builder.Append("{\"displayName\": \"Cinemachine Observer\", \"description\": \"Observer rig for Unity Cinemachine.\", ");
+                builder.Append("\"path\": \"Samples~/CinemachineObserver\"}],\n");
             }
             builder.Append("  \"dependencies\": {\n");
             for(int index=0;index<s_PackageDependencies.Length;index++)
@@ -1678,7 +1650,7 @@ namespace Omni.Editor.Manager
             return result;
         }
 
-        private static void WriteDemosUnityPackage(List<Entry> entries,string outputPath,List<string> violations,string projectRoot,bool assetStore)
+        private static void WriteDemosUnityPackage(List<Entry> entries,string outputPath,List<string> violations,string projectRoot)
         {
             // 原本欠落や取り込み先の重複では、既存の archive を切り詰める前に失敗する。
             Dictionary<string,byte[]> legalFiles=ReadDemoLegalFiles(projectRoot);
@@ -1706,7 +1678,7 @@ namespace Omni.Editor.Manager
                     }
                     if(!entry.IsFolder)
                     {
-                        byte[] rewritten=RewrittenContent(entry,true,violations,assetStore);
+                        byte[] rewritten=RewrittenContent(entry,true,violations,externalExperimental:true);
                         if(rewritten!=null)
                         {
                             tar.AddFile(guid+"/asset",rewritten);

@@ -1,21 +1,14 @@
 ---
 id: support.migration
 status: draft
-description: Steps for upgrading Omni, and for upgrading Unity and URP. Version 0.1.0 is the first release, so there is no migration between Omni versions yet.
-translationOf: e17fe3a872b955d5
+description: Update an existing Timeline project and verify an upgrade of Unity and URP.
+translationOf: 17f2072b0672c704
 ---
 # Migration guide
 
-This page summarizes the steps for upgrading versions. It describes two cases separately.
-
-- **When you upgrade Omni**: 0.1.0 is the first version, so **no migration between versions applies**.
-- **When you upgrade Unity and URP**: There are steps for this.
-
 ## When you upgrade Omni
 
-**Not applicable (0.1.0 is the first version).** No upgrade from 0.1.0 to a later version has been done yet. If a change that requires migration appears (for example, a need to regenerate generated files), the steps for each version will be written in this section. The change is also recorded in the changelog (`CHANGELOG.md`).
-
-The following three items are the current specifications, and they are prerequisites when you upgrade.
+Projects using Timeline tracks from the previous Core need the matching Omni Timeline package. Follow [Install](../../01_QuickStart/install.md) to resolve Core and the integration together. Use the following checks for generated shaders.
 
 | Prerequisite | Content |
 | --- | --- |

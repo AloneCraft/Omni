@@ -129,6 +129,57 @@ namespace Omni.Development.DotsRadial.Tests
             }
         }
 
+        [TestCase(0)]
+        [TestCase(70)]
+        [TestCase(-1)]
+        public void EntityProxyMatchesGameObjectRelativePosition(int exponent)
+        {
+            var cameraX = Omni.Logical.Scalar.One;
+            var objectX = Omni.Logical.Scalar.Zero;
+            if (exponent < 0)
+            {
+                objectX = Omni.Logical.Scalar.MaxValue;
+                cameraX = Omni.Logical.Scalar.MinValue;
+            }
+            else
+            {
+                Assert.That(Omni.Logical.Scalar.TryScaleByPowerOfTwo(Omni.Logical.Scalar.One,
+                    exponent, out cameraX), Is.True);
+                Assert.That(Omni.Logical.Scalar.TryAdd(cameraX, Omni.Logical.Scalar.One, out objectX), Is.True);
+            }
+            var zero = Omni.Logical.Scalar.Zero;
+            var position = new Omni.Logical.Position3(new Omni.Logical.Vector3(objectX, zero, zero));
+            var eye = new Omni.Logical.Position3(new Omni.Logical.Vector3(cameraX, zero, zero));
+            var gameObject = new GameObject("Logical position comparison");
+            try
+            {
+                var transform = Omni.Logical.Transform.AddTo(gameObject);
+                transform.LocalPosition = position.Value;
+                Assert.That(Omni.Logical.RenderPose.TryResolve(gameObject.transform, out var pose), Is.True);
+                bool gameOk = pose.TryGetRelative(eye, out var relative);
+                Assert.That(gameOk, Is.EqualTo(exponent >= 0));
+                using var world = new Unity.Entities.World("Omni relative position test");
+                var manager = world.EntityManager;
+                var entity = manager.CreateEntity(typeof(DotsRadialLogicalPose));
+                manager.SetComponentData(entity, new DotsRadialLogicalPose { Position = position });
+                var entityPosition = manager.GetComponentData<DotsRadialLogicalPose>(entity).Position;
+                var settings = Omni.RadialSettings.Default;
+                bool entityOk = DotsRadialPacketUtility.TryCreateProxy(entityPosition, eye, settings,
+                    Vector3.zero, Vector3.one, out var proxy);
+                Assert.That(entityOk, Is.EqualTo(gameOk));
+                if (gameOk)
+                {
+                    Assert.That(relative.X, Is.EqualTo(Omni.Logical.Scalar.One));
+                    Assert.That(settings.TryMap(in relative, out float3 expected), Is.True);
+                    Assert.That(proxy.Value.c3.xyz, Is.EqualTo(expected));
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(gameObject);
+            }
+        }
+
         [Test]
         public void CullingProxy_UsesThePhysicalWarpCenter()
         {

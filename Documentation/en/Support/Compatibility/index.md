@@ -30,8 +30,8 @@ Omni is developed and verified with this combination.
 | Shader Graph | `17.6.0` |
 | Visual Effect Graph | `17.6.0` |
 | Input System | `1.20.1` |
-| Timeline | `6.6.0` |
-| Cinemachine | `6.6.0` |
+| Timeline (optional) | `6.6.0` |
+| Cinemachine (optional) | `6.6.0` |
 | Burst | `2.0.0` |
 | Mathematics | `1.4.0` |
 | Entities (optional) | `6.6.0` |

@@ -36,6 +36,29 @@ namespace Omni.Logical
         }
 
         [Test]
+        public void WarmCameraDifferencesDoNotAllocate()
+        {
+            var eye = Position(1, 2, 3);
+            var point = Position(4, 5, 6);
+            Assert.That(Omni.Logical.Position3.TryDifference(point, eye, out var warm), Is.True);
+            Assert.That(warm.TryToFloat3(out _), Is.True);
+            Assert.That(() => System.GC.KeepAlive(new byte[1024]),
+                UnityEngine.TestTools.Constraints.Is.AllocatingGCMemory());
+            bool valid = true;
+            float3 result = default;
+            Assert.That(() =>
+            {
+                for (int i = 0; i < 1024; i++)
+                {
+                    valid &= Omni.Logical.Position3.TryDifference(point, eye, out var relative)
+                        && relative.TryToFloat3(out result);
+                }
+            }, new NUnit.Framework.Constraints.NotConstraint(UnityEngine.TestTools.Constraints.Is.AllocatingGCMemory()));
+            Assert.That(valid, Is.True);
+            Assert.That(result, Is.EqualTo(new float3(3, 3, 3)));
+        }
+
+        [Test]
         public new void ToString()
         {
             Assert.That(Position(1.5f,-2f,0f).ToString(),Is.EqualTo("(1.5, -2, 0)"));

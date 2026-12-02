@@ -2,11 +2,11 @@
 id: guide.verification-hub
 status: draft
 description: "How to use the Verification Hub (Hub.unity) to check rendering in your environment: switching Case, Preset and Execution Path, A/B comparison, where Captures are saved, and how to read the per-feature Scenes."
-translationOf: b8da374c7f6d75af
+translationOf: b7feb1a2b787dd25
 ---
 # Verify rendering with the Verification Hub
 
-The Verification Hub is a Scene that checks rendering, depth, scale, VFX, ECS/BRG and Camera state in a project with Omni installed, using the same operations every time. Use it to find where things diverge when the display is not what you expected.
+Use [Quick Start](../01_QuickStart/sample-scene.md) to verify rendering in a project with Core installed. The Hub and case scenes below are verification assets in the Omni development project.
 
 ## Purpose
 
@@ -21,7 +21,7 @@ It checks, with real images and numbers, whether Omni renders correctly in your 
 ## Steps
 
 1. Set the project's Render Pipeline Asset to URP.
-2. Open `Assets/Omni/Core/Verification/Hub.unity`. The Scene in the package is read-only, so a confirmation dialog appears when you open it. You can open it as it is. If you want to change and save the Scene, duplicate it into Assets and then open it.
+2. Open `Assets/Omni/Core/Verification/Hub.unity`.
 3. Enter Play Mode.
 4. In the panel at the top left of the screen, choose the Case, the Preset, the Execution Path and the Renderer.
 5. With A and B, compare at the same time the picture with all the needed features enabled and the picture with only the chosen diagnostic feature disabled.

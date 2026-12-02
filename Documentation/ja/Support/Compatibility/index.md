@@ -29,8 +29,8 @@ Omni をこの組み合わせで開発し、検証しています。
 | Shader Graph | `17.6.0` |
 | Visual Effect Graph | `17.6.0` |
 | Input System | `1.20.1` |
-| Timeline | `6.6.0` |
-| Cinemachine | `6.6.0` |
+| Timeline (任意) | `6.6.0` |
+| Cinemachine (任意) | `6.6.0` |
 | Burst | `2.0.0` |
 | Mathematics | `1.4.0` |
 | Entities (任意) | `6.6.0` |

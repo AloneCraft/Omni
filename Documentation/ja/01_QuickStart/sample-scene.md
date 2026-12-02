@@ -9,12 +9,12 @@ description: "Quick Start のサンプルを開き、標準の描画の状態で
 
 ## 前提
 
-- [インストール](install.md)で、`Omni` と `Omni Samples` を入れ、`Quick Start` を取り込んでいます。
+- [インストール](install.md)で、`Omni` を入れ、`Quick Start` を取り込んでいます。
 - プロジェクトは URP を使っています。
 
 ## 手順
 
-1. Project ウィンドウで、`Assets/Samples/Omni Samples/<version>/Quick Start` を開きます。
+1. Project ウィンドウで、`Assets/Samples/Omni/<version>/Quick Start` を開きます。
 2. `QuickStart.unity` をダブルクリックして開きます。
 3. Hierarchy に、`Main Camera`、`Directional Light`、`Bodies` があることを確かめます。
 4. `Bodies` を展開し、4 つの球が入っていることを確かめます。

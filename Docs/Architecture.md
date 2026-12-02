@@ -12,7 +12,7 @@ Omni は、Logical 空間の精度を維持したまま、Unity の Transform、
 
 | フォルダ | 内容 | 配布 |
 | --- | --- | --- |
-| `Assets/Omni/Core/` | 製品本体: `Runtime`、`Converter`、`Editor`、`Verification`（Hub と機能別 Scene）、`Localization`、`Documentation`、`RadialDiagnostics` | UPM `com.omni.rendering` |
+| `Assets/Omni/Core/` | Logical、Radial、URP 変換と Editor。開発ツリーにある `Runtime/Sequencer` は Omni Timeline に、`Verification` は開発用検証に属する | Core は `com.omni.rendering`、Timeline は `com.omni.rendering.timeline` |
 | `Assets/Omni/Demos/` | EarthToMoon、SolarSystem、CosmicScale、Moon などのデモと共有資産 | 配布方針は UPM または Package Manager の Samples。現行の書き出し形式は `.unitypackage` |
 | `Assets/Omni/Experimental/` | `Core/` は再利用可能な実験機能、`Demos/` は Dots、VoidDebris、VoidMegastructure、`Development/Tests/` は開発用試験 | 実験機能と利用例を公開する。開発用試験は内部用。製品化まで API や挙動は変わり得る |
 | `Assets/Omni/Development/` | 開発専用。利用者に見せない | しない |

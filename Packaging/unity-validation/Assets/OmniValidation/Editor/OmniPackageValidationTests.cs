@@ -10,6 +10,7 @@ using UnityEditor.PackageManager;
 using UnityEditor.PackageManager.UI;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
 using PackageInfo = UnityEditor.PackageManager.PackageInfo;
 using PackageSource = UnityEditor.PackageManager.PackageSource;
 
@@ -28,10 +29,11 @@ namespace OmniPackageValidation
         [Serializable]
         private sealed class Expected
         {
-            public string version;
-            public bool core;
-            public bool samples;
-            public bool demo;
+            public string version = null;
+            public bool core = false;
+            public bool coreOnly = false;
+            public bool samples = false;
+            public bool demo = false;
         }
 
         private static Expected Load()
@@ -79,7 +81,7 @@ namespace OmniPackageValidation
 
             string[] loaded = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetName().Name).ToArray();
             foreach (string assembly in new[] { "Radial.Runtime", "Omni.Converter", "Omni.Editor", "Omni.Manager",
-                         "Omni.BatchRendering.Runtime", "OmniVerification.Runtime" })
+                         "Omni.BatchRendering.Runtime" })
             {
                 CollectionAssert.Contains(loaded, assembly, assembly + " is not loaded.");
             }
@@ -95,23 +97,76 @@ namespace OmniPackageValidation
         }
 
         [Test]
-        public void HubSceneCanBeLoadedFromThePackage()
+        public void CoreComparisonSceneOpensWithStandardCamera()
         {
             Expected expected = Load();
-            if (!expected.core)
+            if (!expected.coreOnly)
             {
-                Assert.Ignore("This project does not install the core package.");
+                Assert.Ignore("Run this test in the isolated Core installation.");
             }
 
-            string hub = "Packages/" + CoreName + "/Verification/Hub.unity";
-            Assert.That(AssetDatabase.LoadAssetAtPath<SceneAsset>(hub), Is.Not.Null, "Hub scene is not imported.");
-            // 読み取り専用の package の Scene は、開くときにダイアログが出て自動実行が止まるので、複製して開く。
-            string copy = "Assets/OmniValidation/HubCopy.unity";
-            AssetDatabase.DeleteAsset(copy);
-            Assert.That(AssetDatabase.CopyAsset(hub, copy), Is.True);
-            var scene = EditorSceneManager.OpenScene(copy, OpenSceneMode.Single);
+            foreach (string optional in new[] { "com.unity.cinemachine", "com.unity.timeline", "com.unity.entities" })
+            {
+                Assert.That(PackageInfo.FindForPackageName(optional), Is.Null, optional);
+            }
+
+            Assert.That(AssetDatabase.GUIDToAssetPath("8fff3a104c875574f981785a8f094381"), Is.Empty,
+                "The Cinemachine prefab must stay unimported in a clean standard-camera installation.");
+            Sample sample = Sample.FindByPackage(CoreName, null).Single(item => item.displayName == "Quick Start");
+            Assert.That(sample.Import(Sample.ImportOptions.OverridePreviousImports), Is.True);
+            AssetDatabase.Refresh();
+            string scenePath = Path.GetRelativePath(Path.GetFullPath("."), Path.GetFullPath(sample.importPath)).Replace('\\', '/') + "/QuickStart.unity";
+            var scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
             Assert.That(scene.isLoaded, Is.True);
-            Assert.That(CountMissingScripts(scene), Is.Zero, "Hub has missing scripts.");
+            Assert.That(CountMissingScripts(scene), Is.Zero);
+            Assert.That(scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Camera>()), Is.Not.Empty);
+            Assert.That(scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Renderer>()), Is.Not.Empty);
+            Assert.That(GraphicsSettings.currentRenderPipeline?.GetType().Name, Is.EqualTo("UniversalRenderPipelineAsset"));
+            Assert.That(SystemInfo.graphicsDeviceType, Is.Not.EqualTo(GraphicsDeviceType.Null),
+                "This acceptance test requires a graphics device.");
+            Camera camera = Camera.main;
+            Assert.That(camera, Is.Not.Null, "Quick Start requires a tagged Main Camera.");
+            var subject = GameObject.Find("Sphere 10 m");
+            Assert.That(subject, Is.Not.Null, "The near comparison sphere is missing.");
+            var nearBody = subject.GetComponent<Renderer>();
+            Assert.That(nearBody, Is.Not.Null);
+            Assert.That(nearBody.enabled, Is.True);
+            var target = RenderTexture.GetTemporary(256, 256, 24, RenderTextureFormat.ARGB32);
+            var readback = new Texture2D(target.width, target.height, TextureFormat.RGBA32, false);
+            var previous = RenderTexture.active;
+            try
+            {
+                var request = new RenderPipeline.StandardRequest { destination = target };
+                Assert.That(RenderPipeline.SupportsRenderRequest(camera, request), Is.True);
+                Color32[] Capture()
+                {
+                    RenderPipeline.SubmitRenderRequest(camera, request);
+                    RenderTexture.active = target;
+                    readback.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+                    return readback.GetPixels32();
+                }
+
+                var visible = Capture();
+                nearBody.enabled = false;
+                var hidden = Capture();
+                int changed = 0;
+                for (int i = 0; i < visible.Length; i++)
+                {
+                    if (Math.Abs(visible[i].r - hidden[i].r) + Math.Abs(visible[i].g - hidden[i].g) +
+                        Math.Abs(visible[i].b - hidden[i].b) > 12)
+                    {
+                        changed++;
+                    }
+                }
+                Assert.That(changed, Is.GreaterThan(16), "Hiding the near sphere must change the rendered image.");
+            }
+            finally
+            {
+                nearBody.enabled = true;
+                RenderTexture.active = previous;
+                UnityEngine.Object.DestroyImmediate(readback);
+                RenderTexture.ReleaseTemporary(target);
+            }
         }
 
         [Test]
@@ -160,7 +215,7 @@ namespace OmniPackageValidation
                 }
             }
 
-            Assert.That(inspected, Does.Contain("OmniVerification.Editor"),
+            Assert.That(inspected, Does.Contain("Omni.Editor"),
                 "The Omni editor assemblies were not found, so this check would pass without looking at anything.");
             Assert.That(registered, Is.Empty,
                 "Development menus must be registered only under OMNI_DEVELOPMENT:\n" + string.Join("\n", registered));

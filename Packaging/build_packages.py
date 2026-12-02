@@ -31,7 +31,11 @@ import omni_pkg as op  # noqa: E402
 
 
 def core_target(asset, cfg):
-    return asset[len(op.DEVELOPMENT_ROOT) + 1:]
+    relative = asset[len(op.DEVELOPMENT_ROOT) + 1:]
+    observer = 'Runtime/Observer/Prefabs'
+    if relative == observer or relative.startswith(observer + '/'):
+        return 'Samples~/CinemachineObserver' + relative[len(observer):]
+    return relative
 
 
 def deterministic_meta(package_name, relative):
@@ -142,6 +146,13 @@ def build_core(root, config, version, out_dir, epoch):
     for relative in cfg['files']:
         op._add(root, '%s/%s' % (cfg['sourceRoot'], relative), False, mapper, entries, seen)
 
+    timeline_source = config['timeline']['source']
+    entries[:] = [e for e in entries if e.source_asset != timeline_source
+                  and not e.source_asset.startswith(timeline_source + '/')]
+    quick_start = config['samples']['items'][0]
+    origin = quick_start['source']
+    sample_target = 'Samples~/' + quick_start['folder']
+    op.collect_tree(root, origin, lambda asset: sample_target + asset[len(origin):], entries, seen)
     by_asset = {e.source_asset: e for e in entries}
     for product, stand_in in cfg['standIns'].items():
         entry = by_asset.get(product)
@@ -154,6 +165,8 @@ def build_core(root, config, version, out_dir, epoch):
 
     targets = {e.target for e in entries if not e.is_folder}
     for required in cfg['requiredFiles']:
+        if required.startswith('VersionedUrp~/') and os.path.isfile(os.path.join(root, cfg['sourceRoot'], required)):
+            continue
         if required not in targets:
             raise op.PackagingError('Required file is missing from the package: %s' % required)
 
@@ -163,9 +176,22 @@ def build_core(root, config, version, out_dir, epoch):
     try:
         for entry in sorted(entries, key=lambda e: e.target):
             write_entry(writer, 'package/', entry, config, demo_root, False, cfg['name'])
+        # This directory contains pre-hashed payloads, including .meta data used on activation.
+        profile_root = os.path.join(root, cfg['sourceRoot'], 'VersionedUrp~')
+        if 'Runtime' in cfg['roots'] and os.path.isdir(profile_root):
+            for directory, dirs, files in os.walk(profile_root):
+                dirs.sort()
+                for filename in sorted(files):
+                    path_to_file = os.path.join(directory, filename)
+                    relative = os.path.relpath(path_to_file, profile_root).replace(os.sep, '/')
+                    writer.add_bytes('package/VersionedUrp~/' + relative, op.read_file(path_to_file))
         deps = dependencies_for(cfg['dependencies'], versions)
+        sample = {k: quick_start[k] for k in ('displayName', 'description')}
+        sample['path'] = sample_target
+        observer = {'displayName': 'Cinemachine Observer', 'description': 'Observer rig for Unity Cinemachine.',
+                    'path': 'Samples~/CinemachineObserver'}
         writer.add_bytes('package/package.json', package_json(
-            cfg, version, unity, release, deps, config.get('repository'), license_text=config.get('license')))
+            cfg, version, unity, release, deps, config.get('repository'), [sample, observer], config.get('license')))
         writer.add_bytes('package/package.json.meta', deterministic_meta(cfg['name'], 'package.json'))
         for name, data in common_files(root, None):
             writer.add_bytes('package/' + name, data)
@@ -173,6 +199,27 @@ def build_core(root, config, version, out_dir, epoch):
     finally:
         writer.close()
     op.log('core: %s (%d bytes, %d entries)' % (path, os.path.getsize(path), len(entries)))
+    return path
+
+
+def build_timeline(root, config, version, out_dir, epoch):
+    cfg = config['timeline']
+    source = cfg['source']
+    entries = []
+    op.collect_tree(root, source, lambda asset: 'Runtime' + asset[len(source):], entries, set())
+    deps = dependencies_for(cfg['dependencies'], op.manifest_versions(root))
+    deps[config['core']['name']] = version
+    _, unity, release = op.minimum_unity_version(config)
+    path = os.path.join(out_dir, 'Omni.Timeline-%s.tgz' % version)
+    with closing(op.TarGzWriter(path, epoch)) as writer:
+        for entry in sorted(entries, key=lambda e: e.target):
+            write_entry(writer, 'package/', entry, config, '', False, cfg['name'])
+        writer.add_bytes('package/package.json', package_json(
+            cfg, version, unity, release, deps, config.get('repository'), license_text=config.get('license')))
+        writer.add_bytes('package/package.json.meta', deterministic_meta(cfg['name'], 'package.json'))
+        for name, data in common_files(root, None):
+            writer.add_bytes('package/' + name, data)
+            writer.add_bytes('package/' + name + '.meta', deterministic_meta(cfg['name'], name))
     return path
 
 
@@ -354,6 +401,7 @@ def build_installable_demo(root, config, version, out_dir, epoch, core_tgz, expe
     dependencies = dependencies_for(cfg.get('dependencies', []), versions)
     dependencies[core_name] = version
     dependencies[config['experimental']['name']] = version
+    dependencies[config['timeline']['name']] = version
     sample_root = 'Assets/Samples/%s/%s/%s' % (cfg['displayName'], version, cfg['sampleName'])
     source = cfg.get('source')
     source_path(source)
@@ -441,6 +489,56 @@ def build_installable_demo(root, config, version, out_dir, epoch, core_tgz, expe
     return path
 
 
+def build_demo_unitypackage(root, config, version, out_dir, epoch):
+    """Build importable GUID/asset records with dependencies resolved by the installed packages."""
+    cfg = config['demo']
+    source = cfg['source']
+    target = 'Assets/Samples/Omni/%s/Demos' % version
+    entries = []
+    op.collect_tree(root, source, lambda path: target + path[len(source):], entries, set())
+    drop_folders(entries, cfg['excludeFolders'])
+    notices = dict(cfg['noticeFiles'], **{'LICENSE.md': cfg['licenseFile'], 'CORE-LICENSE.md': 'LICENSE.md'})
+    names = {entry.target for entry in entries}
+    if any(target + '/' + name in names for name in notices):
+        raise op.PackagingError('Demo legal files collide with a demo asset')
+    package = 'Omni-Demos-%s.unitypackage' % version
+    guids = set()
+
+    def header(writer, pathname, meta):
+        guid = op.read_meta_guid(meta)
+        if not guid or guid in guids:
+            raise op.PackagingError('Missing or duplicate Unity GUID: ' + pathname)
+        guids.add(guid)
+        writer.add_bytes(guid + '/pathname', pathname.encode('utf-8'))
+        writer.add_bytes(guid + '/asset.meta', meta)
+        return guid + '/asset'
+
+    with tempfile.TemporaryDirectory(dir=out_dir, prefix='.omni-samples-') as staging:
+        temporary = os.path.join(staging, package)
+        with closing(op.TarGzWriter(temporary, epoch)) as writer:
+            for entry in sorted(entries, key=lambda item: item.target):
+                if entry.meta_path is None:
+                    raise op.PackagingError('Demo asset has no importable metadata: ' + entry.target)
+                member = header(writer, entry.target, op.read_file(entry.meta_path))
+                if not entry.is_folder:
+                    data = text_for(entry, config, target, True, config['core']['name'],
+                                    extra_rewrites=experimental_rewrites(config, version))
+                    if data is None:
+                        with open(entry.source_path, 'rb') as handle:
+                            if op.is_lfs_pointer(handle.read(1024)):
+                                raise op.PackagingError('Git LFS pointer in demo: ' + entry.target)
+                        writer.add_file(member, entry.source_path)
+                    else:
+                        writer.add_bytes(member, data)
+            for name, path in sorted(notices.items()):
+                pathname = target + '/' + name
+                member = header(writer, pathname, deterministic_meta(config['core']['name'], pathname))
+                writer.add_bytes(member, op.read_file(os.path.join(root, path)))
+        output = os.path.join(out_dir, package)
+        os.replace(temporary, output)
+    return output
+
+
 def build_demo(root, config, version, out_dir, epoch, core_tgz, experimental_tgz):
     cfg = config['demo']
     core = config['core']
@@ -464,6 +562,9 @@ def build_demo(root, config, version, out_dir, epoch, core_tgz, experimental_tgz
         raise op.PackagingError('The demo project embeds the Core package. Build it first or pass --core-tgz.')
     if not experimental_tgz or not os.path.isfile(experimental_tgz):
         raise op.PackagingError('The demo project embeds the Experimental package. Build it first or pass --experimental-tgz.')
+    timeline_tgz = os.path.join(out_dir, 'Omni.Timeline-%s.tgz' % version)
+    if not os.path.isfile(timeline_tgz):
+        raise op.PackagingError('Build the matching Timeline package in the output directory before the demo.')
     experimental_name = config['experimental']['name']
     full_unity, unity, release = op.unity_version(root)
     versions = op.manifest_versions(root)
@@ -501,10 +602,12 @@ def build_demo(root, config, version, out_dir, epoch, core_tgz, experimental_tgz
             deps[core['name']] = 'file:' + tgz_name
             experimental_tgz_name = os.path.basename(experimental_tgz)
             deps[experimental_name] = 'file:' + experimental_tgz_name
+            deps[config['timeline']['name']] = 'file:' + os.path.basename(timeline_tgz)
             manifest = {'dependencies': dict(sorted(deps.items()))}
             writer.add_bytes(folder + 'Packages/manifest.json', (json.dumps(manifest, indent=2) + '\n').encode('utf-8'))
             writer.add_file(folder + 'Packages/' + tgz_name, core_tgz)
             writer.add_file(folder + 'Packages/' + experimental_tgz_name, experimental_tgz)
+            writer.add_file(folder + 'Packages/' + os.path.basename(timeline_tgz), timeline_tgz)
             # The demos ship in the standard rendering state (the logarithmic shaders are generated for each project),
             # so the README has to say how to switch before Play.
             readme = ('# Omni Demo %s\n\nA Unity %s project with the Omni demos (EarthToMoon, SolarSystem, CosmicScale).\n\n'
@@ -549,7 +652,7 @@ def write_manifest(out_dir, version, files):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('target', choices=['core', 'experimental', 'samples', 'demo', 'demo-samples', 'all'])
+    parser.add_argument('target', choices=['core', 'timeline', 'experimental', 'samples', 'demo', 'demo-samples', 'demo-unitypackage', 'all'])
     parser.add_argument('--tag', default=os.environ.get('GITHUB_REF_NAME') or os.environ.get('OMNI_TAG'),
                         help='Gitのタグ(v0.1.0)。バージョンの唯一の元。')
     parser.add_argument('--version', help='タグの代わりにバージョンを直接指定(ローカル用)。')
@@ -573,6 +676,8 @@ def main(argv=None):
         if args.target in ('core', 'all'):
             core_tgz = build_core(root, config, version, out_dir, args.epoch)
             built.append(core_tgz)
+        if args.target in ('timeline', 'all'):
+            built.append(build_timeline(root, config, version, out_dir, args.epoch))
         experimental_tgz = args.experimental_tgz
         if args.target in ('experimental', 'all'):
             experimental_tgz = build_experimental(root, config, version, out_dir, args.epoch)
@@ -581,6 +686,8 @@ def main(argv=None):
             built.append(build_samples(root, config, version, out_dir, args.epoch))
         if args.target in ('demo', 'all'):
             built.append(build_demo(root, config, version, out_dir, args.epoch, core_tgz, experimental_tgz))
+        if args.target in ('demo-unitypackage', 'all'):
+            built.append(build_demo_unitypackage(root, config, version, out_dir, args.epoch))
         if args.target == 'demo-samples':
             built.append(build_installable_demo(root, config, version, out_dir, args.epoch, core_tgz, args.core_sha256))
         if args.target == 'all':

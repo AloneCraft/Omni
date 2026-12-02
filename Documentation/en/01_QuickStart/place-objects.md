@@ -2,7 +2,7 @@
 id: quickstart.place-objects
 status: draft
 description: Create a sphere, add a Logical Transform, and place it 1 light year away. Shows the ways to enter values and where expressions and units can be used.
-translationOf: 3df95120ddd8a797
+translationOf: df6e96e11cdd33cf
 ---
 # Place objects
 
@@ -65,7 +65,7 @@ Turn on the lock button on the left of `Scale`. Then, when you change one axis, 
 
 The Material of a new sphere is the standard URP Lit. While `RadialCamera` is enabled, an object under `Logical Transform` with a standard Material is not shown, for safety. Add a logarithmic Material.
 
-1. In the Project window, open `Assets/Samples/Omni Samples/<version>/Quick Start/Materials`.
+1. In the Project window, open `Assets/Samples/Omni/<version>/Quick Start/Materials`.
 2. Drag `Star_sized_1_light_year` onto `My Star` in the Hierarchy.
 
 If you keep the standard Material, apply [Switch to logarithmic rendering (convert materials)](switch-to-radial.md) again. The new Material is switched to the logarithmic version.

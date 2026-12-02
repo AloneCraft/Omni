@@ -56,7 +56,7 @@ namespace Omni.Observer.Editor
                 Object.DestroyImmediate(existing.gameObject);
             }
 
-            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(RadialObserverRigBuilder.PrefabPath);
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath("8fff3a104c875574f981785a8f094381"));
             var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
             instance.transform.SetParent(parent, false);
             instance.transform.localPosition = Vector3.zero;

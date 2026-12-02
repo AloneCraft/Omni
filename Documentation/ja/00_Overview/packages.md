@@ -1,54 +1,21 @@
 ---
 id: overview.packages
 status: draft
-description: "Omni の配布物(Omni 本体、Samples、Experimental、デモのプロジェクト)が何で、どれが正式サポートの対象かを、表で説明します。"
+description: "本体、任意の連携、大型デモの配布と依存。"
 ---
 # 配布物の構成
 
-Omni は、4 つの配布物に分けて配ります。**正式にサポートするのは、Omni 本体です。** 実験的な部品は、別のパッケージにして、正式にはサポートしないと明示しています。
+![本体と任意の配布物](../../Shared/Diagrams/package-layout.svg)
 
-![4 つの配布物の関係。Omni 本体(com.omni.rendering)が中心にあり、Samples、Experimental、デモのプロジェクトが、それぞれ本体に依存する。Experimental は破線の枠で、正式サポートの外であることを示す。](../../Shared/Diagrams/package-layout.svg)
+| 配布物 | 使う場面 |
+| --- | --- |
+| Omni 本体 | 標準 Camera で Logical 座標と対数描画を使う。Package Manager の Samples タブに小さな Quick Start がある。 |
+| Omni Timeline | `com.omni.rendering.timeline` は、Timeline 上で高精度座標の演出を作るための任意の正式機能。同じ版の本体と組み合わせる。 |
+| Cinemachine 連携 | Observer のカメラリグを使うときに Unity Cinemachine を追加する。 |
+| Omni Experimental | VirtualGeometry などの研究機能。正式サポートの対象外。 |
+| 大型 Samples | `Omni-Demos-<version>.unitypackage` を既存プロジェクトへ取り込む。EarthToMoon などの完成シーンとデモ用のデータを含む。 |
 
-## 一覧
-
-| 配布物 | ファイル | 中身 | サポート |
-| --- | --- | --- | --- |
-| Omni 本体 | `Omni-<version>.tgz`(パッケージ名 `com.omni.rendering`) | Logical 座標、対数描画、Omni Manager、変換器、検証用の Hub と Scene | 正式にサポートする |
-| Omni Samples | `Omni.Samples-<version>.tgz`(`com.omni.rendering.samples`) | 使い方の見本(Quick Start) | 見本です(サポートの範囲は、この文書では定めていません) |
-| Omni Experimental | `Omni.Experimental-<version>.tgz`(`com.omni.rendering.experimental`) | 実験的な部品(VirtualGeometry など)と、それを使うデモ | **正式にはサポートしない** |
-| Omni Demo | `Omni.Demo-<version>.zip` | デモのプロジェクト(EarthToMoon、SolarSystem、CosmicScale など) | デモです(サポートの範囲は、この文書では定めていません) |
-
-`<version>` は、リリースの版です。配布物は、GitHub Releases にあります。
-
-## それぞれの入れ方
-
-### Omni 本体
-
-Package Manager の `+` から「Add package from tarball」で、`Omni-<version>.tgz` を選びます。URP、Input System、Timeline、VFX Graph、Cinemachine、uGUI は、依存として入ります。
-
-くわしい手順は [インストール](../01_QuickStart/install.md) にあります。
-
-### Omni Samples
-
-Omni 本体を入れてから、同じ方法で `Omni.Samples-<version>.tgz` を入れます。Package Manager で「Omni Samples」を選び、「Samples」タブで「Quick Start」を取り込みます。
-
-### Omni Experimental
-
-Omni 本体を入れてから、同じ方法で `Omni.Experimental-<version>.tgz` を入れます。本体と同じ版を使ってください。デモは、Package Manager の「Samples」タブから取り込みます。
-
-実験的な部品の API と挙動は、変わることがあります。一部を、将来 Omni 本体へ取り込むことがありますが、全部ではありません。使い方は [実験的機能](../02_UserGuide/experimental-features.md) にあります。
-
-### Omni Demo
-
-zip を展開し、Unity Hub でプロジェクトとして開きます。Omni 本体の `.tgz` が同梱されているので、別に入れる必要はありません。
-
-くわしくは [デモの紹介](demos.md) にあります。
-
-## 分けている理由
-
-- **Samples を本体に入れない。** Samples は、本体と別の版で更新できます。
-- **デモをパッケージにしない。** 容量が大きいため、Scene、シェーダー、設定をそろえた「プロジェクト」として開けるようにしています。
-- **実験的な部品は、別のパッケージにしている。** 正式なサポートの外であることが、分かるようにしています。
+導入順と既存の Timeline 資産を更新する手順は[インストール](../01_QuickStart/install.md)にまとめています。旧配布の Omni Samples から Quick Start を取り込み済みの場合、同じシーンは再取り込みせずそのまま使えます。
 
 ## ライセンス
 

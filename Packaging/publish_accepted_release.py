@@ -25,7 +25,9 @@ import tempfile
 
 REPO = Path(__file__).resolve().parents[1]
 HARNESS = REPO / "Tools/SampleProjectAcceptance"
-SOURCE_PATHS = ("Assets/Omni/Core", "Packaging/packages.json")  # same as provenance.SOURCE_PATHS
+SOURCE_PATHS = ("Assets/Omni/Core", "Assets/Omni/Development/Distribution/PackageSamples/QuickStart",
+                "Assets/Omni/Development/Tools/Editor/ShaderManufacturing/OmniDistributionPackageBuilder.cs",
+                "Packaging/packages.json")  # same as provenance.SOURCE_PATHS
 
 
 def harness_modules():
@@ -85,11 +87,13 @@ def assemble(tag, archive, work, repo=REPO, ref=None):
         core = dist / f"Omni-{version}.tgz"
         shutil.copyfile(archive, core)
         python = sys.executable
+        run(python, "-B", "Packaging/build_packages.py", "timeline", "--tag", tag, "--out", str(dist), cwd=tree)
         run(python, "-B", "Packaging/build_packages.py", "experimental", "--tag", tag, "--out", str(dist), cwd=tree)
         run(python, "-B", "Packaging/build_packages.py", "samples", "--tag", tag, "--out", str(dist), cwd=tree)
         run(python, "-B", "Packaging/build_packages.py", "demo", "--tag", tag, "--out", str(dist),
             "--core-tgz", str(core), "--experimental-tgz", str(dist / f"Omni.Experimental-{version}.tgz"), cwd=tree)
-        files = [core, dist / f"Omni.Experimental-{version}.tgz", dist / f"Omni.Samples-{version}.tgz",
+        run(python, "-B", "Packaging/build_packages.py", "demo-unitypackage", "--tag", tag, "--out", str(dist), cwd=tree)
+        files = [core, dist / f"Omni-Demos-{version}.unitypackage", dist / f"Omni.Timeline-{version}.tgz", dist / f"Omni.Experimental-{version}.tgz", dist / f"Omni.Samples-{version}.tgz",
                  dist / f"Omni.Demo-{version}.zip"]
         manifest = {"version": version, "files": [{"name": f.name, "bytes": f.stat().st_size, "sha256": sha(f)}
                                                    for f in files]}

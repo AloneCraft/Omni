@@ -2,7 +2,7 @@
 id: overview.requirements
 status: draft
 description: The key Unity, URP, Graphics API, and build target requirements for using Omni 0.1. The detailed tables are in the Compatibility section of Support. The version numbers come from the same sources as those tables.
-translationOf: 53803bd7825446cf
+translationOf: 895a3fee873b4687
 ---
 # Requirements
 
@@ -27,7 +27,7 @@ These are the key requirements for the environment that Omni 0.1 supports. For t
 | Input System | 1.20.1 (dependency: 1.20.0 or later) |
 | Timeline, Cinemachine | 6.6.0 |
 
-URP, Input System, Timeline, Visual Effect Graph, Cinemachine, uGUI, and others are installed by the Package Manager as dependencies of the Omni package. Entities and Entities Graphics are optional.
+URP, Input System, Visual Effect Graph and uGUI are Core dependencies. Timeline, Cinemachine and Entities are optional integrations.
 
 The minimum version (6000.6.0f1) is the oldest version that can be installed. It does not mean that every feature has been tested with this version. The combination tested is 6000.6.8f1.
 

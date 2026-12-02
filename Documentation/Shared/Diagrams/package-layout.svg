@@ -4,14 +4,14 @@
 <text x="440" y="60" text-anchor="middle" font-size="15" font-weight="700" fill="#10151b">com.omni.rendering</text>
 <text x="440" y="84" text-anchor="middle" font-size="12" fill="#55606d">Omni-&lt;ver&gt;.tgz</text>
 <rect x="20" y="230" width="260" height="80" rx="8" fill="#1b6c99" fill-opacity="0.10" stroke="#1b6c99" stroke-width="2" />
-<text x="150" y="260" text-anchor="middle" font-size="15" font-weight="700" fill="#10151b">com.omni.rendering.samples</text>
-<text x="150" y="284" text-anchor="middle" font-size="12" fill="#55606d">Omni.Samples-&lt;ver&gt;.tgz</text>
+<text x="150" y="260" text-anchor="middle" font-size="15" font-weight="700" fill="#10151b">com.omni.rendering.timeline</text>
+<text x="150" y="284" text-anchor="middle" font-size="12" fill="#55606d">Omni.Timeline-&lt;ver&gt;.tgz</text>
 <rect x="310" y="230" width="260" height="80" rx="8" fill="#c2410c" fill-opacity="0.10" stroke="#c2410c" stroke-width="2" stroke-dasharray="7 5"/>
 <text x="440" y="260" text-anchor="middle" font-size="15" font-weight="700" fill="#10151b">com.omni.rendering.experimental</text>
 <text x="440" y="284" text-anchor="middle" font-size="12" fill="#55606d">Omni.Experimental-&lt;ver&gt;.tgz</text>
 <rect x="600" y="230" width="260" height="80" rx="8" fill="#7c3aed" fill-opacity="0.10" stroke="#7c3aed" stroke-width="2" />
 <text x="730" y="260" text-anchor="middle" font-size="15" font-weight="700" fill="#10151b">Omni Demo</text>
-<text x="730" y="284" text-anchor="middle" font-size="12" fill="#55606d">Omni.Demo-&lt;ver&gt;.zip</text>
+<text x="730" y="284" text-anchor="middle" font-size="12" fill="#55606d">Omni-Demos-&lt;ver&gt;.unitypackage</text>
 <line x1="150" y1="230" x2="150" y2="170" stroke="#10151b" stroke-width="2"/><line x1="150" y1="170" x2="360" y2="170" stroke="#10151b" stroke-width="2"/><line x1="360" y1="170" x2="360" y2="120" stroke="#10151b" stroke-width="2"/><polygon points="360,112 354,122 366,122" fill="#10151b"/>
 
 <line x1="440" y1="230" x2="440" y2="120" stroke="#10151b" stroke-width="2"/><polygon points="440,112 434,122 446,122" fill="#10151b"/>

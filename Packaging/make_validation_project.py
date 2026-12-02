@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """配布物を Unity へ入れて検査するための、使い捨てのプロジェクトを作る(検査は Packaging/unity-validation のテスト)。
 
+  python Packaging/make_validation_project.py core --urp-template <URP-blank.tgz> --dist dist --tag v0.1.0 --out work/validate-core
   python Packaging/make_validation_project.py packages --dist dist --tag v0.1.0 --out work/validate-packages
   python Packaging/make_validation_project.py demo     --dist dist --tag v0.1.0 --out work/validate-demo
 
-packages: 空のプロジェクトに Core と Samples の .tgz を file: 依存で入れる(Package Manager の「Add package from tarball」と同じ解決)。
+core    : 空の URP 設定で Core と標準カメラの描画を検証する。
+packages: 空のプロジェクトに Core、Timeline、Experimental、旧 Samples の .tgz を file: 依存で入れる(Package Manager の「Add package from tarball」と同じ解決)。
 demo    : Omni.Demo-<ver>.zip を展開した、そのままのプロジェクト。
 
 どちらにも検査のテストと期待値(OmniExpected.json)を足す。実行は
@@ -14,6 +16,8 @@ import argparse
 import json
 import os
 import shutil
+import tarfile
+from pathlib import Path
 import sys
 import zipfile
 
@@ -47,10 +51,36 @@ def set_manifest(project, extra):
         handle.write('\n')
 
 
+def install_urp_settings(project, template):
+    """Use the clean URP template settings without bringing in its optional packages or sample scenes."""
+    prefix = 'package/ProjectData~/'
+    copied = set()
+    with tarfile.open(template, 'r:gz') as archive:
+        for member in archive:
+            if not member.isfile() or not member.name.startswith(prefix):
+                continue
+            parts = member.name[len(prefix):].split('/')
+            if any(part in ('', '.', '..') or ':' in part or '\\' in part for part in parts):
+                raise op.PackagingError('Invalid template path: ' + member.name)
+            name = '/'.join(parts)
+            if name not in ('Assets/Settings.meta', 'ProjectSettings/GraphicsSettings.asset',
+                            'ProjectSettings/QualitySettings.asset') and parts[:2] != ['Assets', 'Settings']:
+                continue
+            path = Path(project).joinpath(*parts)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open('wb') as output:
+                shutil.copyfileobj(archive.extractfile(member), output)
+            copied.add(name)
+    if not {'ProjectSettings/GraphicsSettings.asset', 'ProjectSettings/QualitySettings.asset'}.issubset(copied):
+        raise op.PackagingError('The URP template does not contain graphics and quality settings.')
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('kind', choices=['packages', 'demo'])
+    parser.add_argument('kind', choices=['core', 'packages', 'demo'])
     parser.add_argument('--dist', default='dist')
+    parser.add_argument('--urp-template', default=os.environ.get('OMNI_URP_TEMPLATE'),
+                        help='Core: the Editor-supplied com.unity.template.urp-blank tarball.')
     parser.add_argument('--tag', default=os.environ.get('GITHUB_REF_NAME') or os.environ.get('OMNI_TAG'))
     parser.add_argument('--version')
     parser.add_argument('--out', required=True)
@@ -63,31 +93,33 @@ def main(argv=None):
         versions = op.manifest_versions(root)
         dist = os.path.abspath(args.dist)
         out = os.path.abspath(args.out)
+        if args.kind == 'core' and not (args.urp_template and os.path.isfile(args.urp_template)):
+            raise op.PackagingError('Core rendering validation requires --urp-template or OMNI_URP_TEMPLATE.')
         if os.path.exists(out):
             shutil.rmtree(out)
         os.makedirs(out)
 
-        if args.kind == 'packages':
-            core = os.path.join(dist, 'Omni-%s.tgz' % version)
-            samples = os.path.join(dist, 'Omni.Samples-%s.tgz' % version)
-            experimental = os.path.join(dist, 'Omni.Experimental-%s.tgz' % version)
-            for path in (core, samples, experimental):
+        if args.kind in ('core', 'packages'):
+            artifacts = {'core': 'Omni'}
+            if args.kind == 'packages':
+                artifacts.update(samples='Omni.Samples', experimental='Omni.Experimental', timeline='Omni.Timeline')
+            os.makedirs(os.path.join(out, 'Packages'))
+            dependencies = {TEST_FRAMEWORK: versions.get(TEST_FRAMEWORK, '1.5.1')}
+            for key, prefix in artifacts.items():
+                filename = '%s-%s.tgz' % (prefix, version)
+                path = os.path.join(dist, filename)
                 if not os.path.isfile(path):
                     raise op.PackagingError('Missing: %s' % path)
-            os.makedirs(os.path.join(out, 'Packages'))
-            shutil.copy(core, os.path.join(out, 'Packages'))
-            shutil.copy(samples, os.path.join(out, 'Packages'))
-            shutil.copy(experimental, os.path.join(out, 'Packages'))
+                shutil.copy(path, os.path.join(out, 'Packages'))
+                dependencies[config[key]['name']] = 'file:' + filename
             os.makedirs(os.path.join(out, 'ProjectSettings'))
             with open(os.path.join(out, 'ProjectSettings', 'ProjectVersion.txt'), 'w', encoding='ascii') as handle:
                 handle.write('m_EditorVersion: %s\n' % full_unity)
-            set_manifest(out, {
-                config['core']['name']: 'file:Omni-%s.tgz' % version,
-                config['samples']['name']: 'file:Omni.Samples-%s.tgz' % version,
-                config['experimental']['name']: 'file:Omni.Experimental-%s.tgz' % version,
-                TEST_FRAMEWORK: versions.get(TEST_FRAMEWORK, '1.5.1'),
-            })
-            add_tests(out, {'version': version, 'core': True, 'samples': True, 'demo': False})
+            if args.kind == 'core':
+                install_urp_settings(out, args.urp_template)
+            set_manifest(out, dependencies)
+            add_tests(out, {'version': version, 'core': True, 'samples': args.kind == 'packages',
+                            'coreOnly': args.kind == 'core', 'demo': False})
         else:
             demo = os.path.join(dist, 'Omni.Demo-%s.zip' % version)
             if not os.path.isfile(demo):

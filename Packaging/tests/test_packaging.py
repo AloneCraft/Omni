@@ -81,9 +81,15 @@ class FakeRepository:
             self.config['minimumUnity'] = minimum_unity
         self._write('Packaging/packages.json', json.dumps(self.config))
         self._write('ProjectSettings/ProjectVersion.txt', 'm_EditorVersion: %s\n' % project_unity)
-        self._write('Packages/manifest.json', '{"dependencies": {}}')
+        self._write('Packages/manifest.json', '{"dependencies": {"com.unity.timeline": "6.6.0"}}')
         self._asset('Assets/Omni/Core/Runtime', None, '1')
         self._asset('Assets/Omni/Core/Runtime/A.txt', 'a', '2')
+        self._asset('Assets/Omni/Core/Runtime/Observer', None, '9')
+        self._asset('Assets/Omni/Core/Runtime/Observer/Prefabs', None, 'ab')
+        self._asset('Assets/Omni/Core/Runtime/Observer/Prefabs/RadialObserverRig.prefab', 'rig', 'b')
+        self._asset('Assets/Omni/Core/Runtime/Sequencer', None, '7')
+        self._asset('Assets/Omni/Core/Runtime/Sequencer/Omni.Sequencer.Runtime.asmdef',
+                    '{"name":"Omni.Sequencer.Runtime"}', '8')
         self._asset('Assets/Samples/QuickStart', None, '3')
         self._asset('Assets/Samples/QuickStart/B.txt', 'b', '4')
         self._asset('Assets/Omni/Experimental/Core/Nature', None, 'd')
@@ -103,13 +109,15 @@ class FakeRepository:
             os.makedirs(os.path.join(self.root, relative), exist_ok=True)
         else:
             self._write(relative, text)
-        self._write(relative + '.meta', 'fileFormatVersion: 2\nguid: %s\n' % (guid_digit * 32))
+        meta = 'fileFormatVersion: 2\nguid: %s\n' % (guid_digit * 32)[:32]
+        self._write(relative + '.meta', meta + ('folderAsset: yes\n' if text is None else ''))
 
     def build(self, out_dir, config=None):
         config = config or self.config
         os.makedirs(out_dir, exist_ok=True)
         with contextlib.redirect_stdout(io.StringIO()):
             core = build_packages.build_core(self.root, config, '0.1.0', out_dir, 0)
+            build_packages.build_timeline(self.root, config, '0.1.0', out_dir, 0)
             samples = build_packages.build_samples(self.root, config, '0.1.0', out_dir, 0)
             self.experimental_tgz = build_packages.build_experimental(self.root, config, '0.1.0', out_dir, 0)
         return core, samples
@@ -174,7 +182,7 @@ class MinimumUnityBuildTests(unittest.TestCase):
             repo.build(self.out, stale)
             mismatched = [e for e in vp.validate(self.out, 'v0.1.0').errors if 'minimumUnity' in e]
         self.assertEqual(matching, [])
-        self.assertEqual(sorted(e.split(':')[0] for e in mismatched), ['core', 'experimental', 'samples'])
+        self.assertEqual(sorted(e.split(':')[0] for e in mismatched), ['core', 'experimental', 'samples', 'timeline'])
         self.assertTrue(all('unityRelease' in e and "'4f1'" in e for e in mismatched), mismatched)
 
     def test_validator_stops_without_a_minimum(self):
@@ -211,7 +219,7 @@ class InstallableDemoSampleTests(unittest.TestCase):
         self._folder = tempfile.TemporaryDirectory()
         self.addCleanup(self._folder.cleanup)
         self.repo = FakeRepository(os.path.join(self._folder.name, 'repo'))
-        self.repo._write('Packages/manifest.json', '{"dependencies":{"com.unity.test-framework":"1.8.0"}}')
+        self.repo._write('Packages/manifest.json', '{"dependencies":{"com.unity.test-framework":"1.8.0","com.unity.timeline":"6.6.0"}}')
         self.repo._write('Packaging/sample-license.md', 'Non-commercial sample license')
         self.repo._write('Packaging/sample-notice.txt', 'Third-party notices')
         self.repo._asset('Assets/Omni/Demos', None, '5')
@@ -378,8 +386,21 @@ class DemoLicenseTests(unittest.TestCase):
     def build(self):
         core, _ = self.repo.build(self.out)
         with contextlib.redirect_stdout(io.StringIO()):
+            build_packages.build_demo_unitypackage(self.repo.root, self.repo.config, '0.1.0', self.out, 0)
             return build_packages.build_demo(self.repo.root, self.repo.config, '0.1.0', self.out, 0, core,
                                              self.repo.experimental_tgz)
+
+    def test_large_samples_import_paths_preserve_scene_guid_and_ship_license(self):
+        os.makedirs(self.out, exist_ok=True)
+        path = build_packages.build_demo_unitypackage(self.repo.root, self.repo.config, '0.1.0', self.out, 0)
+        with tarfile.open(path) as archive:
+            scene = '6' * 32
+            self.assertEqual(archive.extractfile(scene + '/pathname').read(),
+                             b'Assets/Samples/Omni/0.1.0/Demos/Scene0.unity')
+            self.assertIn(scene.encode(), archive.extractfile(scene + '/asset.meta').read())
+            self.assertIn(b'%YAML', archive.extractfile(scene + '/asset').read())
+            names = [archive.extractfile(name).read() for name in archive.getnames() if name.endswith('/pathname')]
+            self.assertIn(b'Assets/Samples/Omni/0.1.0/Demos/LICENSE.md', names)
 
     def test_demo_manifest_declares_module_required_by_solar_content(self):
         self.repo.config['demo']['dependencies'] = op.load_config()['demo']['dependencies']

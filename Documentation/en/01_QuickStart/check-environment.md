@@ -2,7 +2,7 @@
 id: quickstart.check-environment
 status: draft
 description: Where to check the Unity version, the URP version and the Render Pipeline Asset in the Editor before you install Omni.
-translationOf: 1c8d0e13d63230dd
+translationOf: 230697e29c5d916c
 ---
 # Check your environment
 
@@ -17,7 +17,7 @@ Before you install Omni, check the Unity, URP and Input System versions and the 
 | Input System | `1.20.0` or later | `1.20.1` |
 | Main verification environment | Windows Editor and Windows Player | |
 
-- Timeline, Visual Effect Graph and Cinemachine are installed automatically as dependencies of Omni.
+- Core depends on Visual Effect Graph. Install Timeline or Cinemachine when using the corresponding integration.
 - Entities and Entities Graphics are optional. DOTS checks are enabled only when they are installed.
 - With a newer Unity or URP than the versions above, the place where Omni rewrites URP Shaders may not match, and conversion may stop. Unity 7.0 (URP `17.7.0`) is not supported.
 

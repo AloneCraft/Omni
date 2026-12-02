@@ -54,7 +54,7 @@ namespace Omni.CosmicScale.Editor{
         /// <summary>ナレーションの台本（Tools/Generate-CosmicScaleVoice.py が読み、声を生成する）と、声の Ogg（台詞の id.ogg）の置き場所。</summary>
         public static readonly string VoiceFolder=Folder+"/Audio/Voice",VoiceScriptPath=Folder+"/Audio/Voice/CosmicScaleVoiceScript.json";
         /// <summary>製品の観察 Rig（Prefab）。ワイプとして右下に置きます。</summary>
-        public const string ObserverPrefabPath="Assets/Omni/Core/Runtime/Observer/Prefabs/RadialObserverRig.prefab";
+        public static string ObserverPrefabPath => AssetDatabase.GUIDToAssetPath("8fff3a104c875574f981785a8f094381");
         private const string ObserverRole="RadialObserverRig";
         /// <summary>ワイプの一辺（画面の幅・高さに対する比）。</summary>
         public const float ObserverWipeArea=CosmicScaleHud.WipeArea;

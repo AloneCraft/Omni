@@ -16,7 +16,7 @@ Omni を入れる前に、Unity、URP、Input System の版と、描画の設定
 | Input System | `1.20.0` 以上 | `1.20.1` |
 | 主な検証環境 | Windows の Editor と Windows の Player | |
 
-- Timeline、Visual Effect Graph、Cinemachine は、Omni 本体の依存として自動で入ります。
+- Visual Effect Graph は本体の依存です。Unity Timeline と Cinemachine は連携を使う場合に導入します。
 - Entities と Entities Graphics は任意です。入っているときだけ、DOTS の検査が有効になります。
 - 上の版より新しい Unity や URP では、Omni が URP のシェーダーを書き換える位置が合わず、変換が止まることがあります。Unity 7.0(URP `17.7.0`)は未対応です。
 

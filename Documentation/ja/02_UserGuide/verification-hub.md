@@ -5,7 +5,7 @@ description: "Verification Hub(Hub.unity)で、導入した環境の描画を確
 ---
 # Verification Hub で描画を確かめる
 
-Verification Hub は、Omni を入れたプロジェクトで、描画、深度、尺度、VFX、ECS/BRG、Camera の状態を、同じ操作で確かめる Scene です。期待した表示にならないときに、どこで食い違うかを切り分けるために使います。
+本体を導入した環境では、[Quick Start](../01_QuickStart/sample-scene.md) を使って表示を確認します。以下の Hub と機能別シーンは Omni 開発プロジェクトの検証資産です。
 
 ## 目的
 
@@ -20,7 +20,7 @@ Verification Hub は、Omni を入れたプロジェクトで、描画、深度�
 ## 操作
 
 1. プロジェクトの Render Pipeline Asset を URP にします。
-2. `Assets/Omni/Core/Verification/Hub.unity` を開きます。パッケージの Scene は読み取り専用なので、開くときに確認のダイアログが出ます。そのまま開いて構いません。Scene を変更して保存したいときは、Assets へ複製してから開きます。
+2. `Assets/Omni/Core/Verification/Hub.unity` を開きます。
 3. Play Mode へ入ります。
 4. 画面左上のパネルで、ケース(Case)、プリセット(Preset)、実行経路(Execution Path)、レンダラー(Renderer)を選びます。
 5. A と B で、必要な機能をすべて有効にした絵と、選んだ診断の機能だけを無効にした絵を、同じ時刻で比べます。

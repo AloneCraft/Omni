@@ -134,7 +134,9 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("\"unity\": \"6000.6\"", json);
             StringAssert.Contains("\"unityRelease\": \"0f1\"", json);
             StringAssert.Contains("\"com.unity.nuget.newtonsoft-json\": \"3.2.2\"", json);
-            StringAssert.DoesNotContain("\"samples\"", json);
+            StringAssert.DoesNotContain("com.unity.cinemachine", json);
+            StringAssert.DoesNotContain("com.unity.timeline", json);
+            StringAssert.DoesNotContain("com.unity.entities", json);
             StringAssert.DoesNotContain("author", json);
             StringAssert.DoesNotContain("kazuh", json);
         }
@@ -142,7 +144,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void AssetStorePackage_AdvertisesQuickStartWithoutExperimentalDependency()
         {
-            string json = OmniDistributionPackageBuilder.BuildPackageJson(includeQuickStart: true);
+            string json = OmniDistributionPackageBuilder.BuildPackageJson();
             StringAssert.Contains("\"displayName\": \"Quick Start\"", json);
             StringAssert.Contains("\"path\": \"Samples~/QuickStart\"", json);
             StringAssert.DoesNotContain("com.omni.rendering.experimental", json);

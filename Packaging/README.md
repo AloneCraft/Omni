@@ -4,18 +4,15 @@ Omni の配布物（GitHub Releases 用）を作り、検査するスクリプ�
 
 ## 配布物
 
-| 配布物 | 中身 | 作るもの |
-| --- | --- | --- |
-| `Omni-<ver>.tgz` | **Core**。UPM パッケージ `com.omni.rendering`（`Assets/Omni/Core` の `Runtime`、`Editor`、`Converter`、`Localization~`、`Documentation`、`RadialDiagnostics`、`Verification`） | `build_packages.py core` |
-| `Omni.Experimental-<ver>.tgz` | **Experimental**。UPM パッケージ `com.omni.rendering.experimental`（正式サポート外）。Core と同じバージョンに依存し、`Assets/Omni/Experimental/Core` の仕組み（Exploration、Nature、PcgWfc、VirtualGeometry、VirtualObject）と、`Samples~/Void`・`Samples~/Dots`（デモ）を持つ。`Experimental/Development` は入れない。Entities 系は無くてもコンパイルエラーにならない（asmdef の `versionDefines` と `defineConstraints`） | `build_packages.py experimental` |
-| `Omni.Samples-<ver>.tgz` | **Samples**。UPM パッケージ `com.omni.rendering.samples`。Core と同じバージョンに依存し、`Samples~/QuickStart` を持つ（Package Manager の Samples タブで取り込む） | `build_packages.py samples` |
-| `Omni.Demo-<ver>.zip` | **デモのプロジェクト**。`Assets/Samples/Omni/<ver>/Demos`（EarthToMoon、SolarSystem、CosmicScale）、`Packages`（Core の `.tgz` を同梱して `file:` で参照）、`ProjectSettings`（URP の設定） | `build_packages.py demo` |
+| ファイル | 用途 |
+| --- | --- |
+| `Omni-<ver>.tgz` | 標準 Camera 用 Core と Quick Start。本体単独の検証プロジェクトは `make_validation_project.py core` で作る。 |
+| `Omni.Timeline-<ver>.tgz` | 同じ版の Core と Unity Timeline に依存する正式な任意連携。 |
+| `Omni-Demos-<ver>.unitypackage` | 既存プロジェクトへ大型シーンを追加する。配布元の GUID と非商用ライセンスを保持。 |
+| `Omni.Experimental-<ver>.tgz` | 任意の実験的機能。 |
+| `Omni.Samples-<ver>.tgz`、`Omni.Demo-<ver>.zip` | 従来のサンプル取得方法。比較シーンは Core からも取り込める。 |
 
-構成の理由:
-
-- Core に Samples を入れない: Samples は Core と別のバージョンで更新できる。Core は Asset Store 版にもそのまま使える（Samples とデモは、Asset Store では別の形で出せる）。
-- デモを UPM にしない: 約 480 MB あり、Scene・シェーダー・設定をそろえた「プロジェクト」として開けることが目的のため。
-- Unity Package Manager は `https` の `.tgz` を manifest に書いて入れられない（`file:` かレジストリか Git のみ）。そのため、Release からダウンロードして `Add package from tarball` で入れる。デモのプロジェクトは `.tgz` を `Packages` に同梱している。
+Unity Editor と Python の各書き出し物の対象を照合する。利用者向けの手順は [インストール](../Documentation/ja/01_QuickStart/install.md)、対応系列と受入は [Core の受入](../Docs/CoreAcceptance.md)を参照。
 
 ## 設計の元
 
@@ -62,8 +59,11 @@ Unity -batchmode -projectPath work/validate-packages -runTests -testPlatform Edi
       -assemblyNames Omni.PackageValidation.Tests -testResults work/result.xml
 ```
 
-- `packages`: 空のプロジェクトに Core と Experimental と Samples の `.tgz` を `file:` 依存で入れる（`Add package from tarball` と同じ解決）。テストは、コンパイルエラーが無いこと、Package Manager が `com.omni.rendering` をバージョンつきで認識すること、Omni のアセンブリが読み込めること、Hub の Scene が開けること、開発メニュー（`Window/Omni Development/`）が登録されていないこと（`DevelopmentMenusAreNotRegistered`）、Samples の依存と一覧、`Quick Start` の取り込みを確かめる。
-- `demo`: `Omni.Demo-<ver>.zip` を展開したプロジェクトを開き、デモの S## リリースの手順
+- `core` は `--urp-template` に Editor 同梱の `com.unity.template.urp-blank-*.tgz` を指定します。URP の描画設定を使い、本体と Test Framework だけを追加します。GPU を有効にして、Quick Start の標準 Camera で手前の球を表示した画像と隠した画像を比較し、Missing Script と任意パッケージの有無も確認します。
+- `packages` は Core、Timeline、Experimental、旧 Samples を追加し、アセンブリの読み込みとサンプルの取り込みを検査します。
+- `demo` はデモのプロジェクト ZIP を展開し、各シーンを開いて Missing Script を検査します。
+
+## リリースの手順
 
 CI では Core を作らない。配る Core は、受入に合格した署名済みの tgz そのものである（作り直すと受入の証拠と別のファイルになる）。
 

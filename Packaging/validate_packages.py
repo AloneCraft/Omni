@@ -16,6 +16,7 @@
   - Demo は Unity プロジェクトとして開ける構造(Assets/Packages/ProjectSettings、開発環境の ProjectVersion.txt と同じ Unity バージョン、Core の .tgz を同梱)
 """
 import argparse
+import hashlib
 import io
 import json
 import os
@@ -79,6 +80,8 @@ def check_common_files(files, root_prefix, config, report, label, check_meta=Tru
             for marker in config['personalMarkers']:
                 if marker in text:
                     report.error('%s: personal name or user folder "%s" in %s' % (label, marker, name))
+        if rel.startswith('VersionedUrp~/'):
+            continue  # Profile data is imported only after selecting a matching converter.
         if name.endswith('.meta'):
             guid = op.read_meta_guid(data)
             if guid is None:
@@ -94,12 +97,31 @@ def check_common_files(files, root_prefix, config, report, label, check_meta=Tru
     return guids
 
 
+def check_injection_fingerprint(files, report):
+    prefix = 'package/Runtime/Sharders/'
+    digest = hashlib.sha256()
+    paths = [name[len(prefix):] for name in files if name.startswith(prefix)]
+    for path in sorted(paths, key=lambda value: (value.lower().split('/'), value)):
+        size, data = files[prefix + path]
+        if len(data) != size:
+            report.error('core: incomplete injection data: ' + path)
+            return
+        digest.update((path + '\0').encode('utf-8'))
+        digest.update(hashlib.sha256(data).digest())
+    for name, (_, data) in files.items():
+        if name.startswith('package/VersionedUrp~/Compatibility/') and name.endswith('.json'):
+            if json.loads(data)['injectionSha256'] != digest.hexdigest():
+                report.error('core: injection fingerprint differs from ' + name)
+
+
 def asmdef_check(files, root_prefix, report, label, extra_known=()):
     """package 内の asmdef の参照が解決できるか。"""
     asmdefs = {}
     definitions = []
     guid_to_name = {}
     for name, (size, data) in files.items():
+        if name.startswith(root_prefix + 'VersionedUrp~/'):
+            continue
         if name.endswith('.asmdef'):
             try:
                 definition = json.loads(data.decode('utf-8-sig'))
@@ -198,6 +220,46 @@ def validate_demo_licenses(archive, folder, root, config, report):
         pass  # 欠落は上で報告済み。
 
 
+def check_demo_unitypackage(archive_path, version, report):
+    root = 'Assets/Samples/Omni/%s/Demos' % version
+    paths, records, folders = {}, {}, set()
+    with tarfile.open(archive_path, 'r|gz') as archive:
+        for member in archive:
+            if member.isdir():
+                continue
+            parts = member.name.strip('/').split('/')
+            if len(parts) != 2 or not member.isfile() or parts[1] not in ('asset', 'asset.meta', 'pathname', 'preview.png'):
+                report.error('large samples: unexpected archive member: ' + member.name)
+                continue
+            guid, kind = parts
+            members = records.setdefault(guid, set())
+            if kind in members:
+                report.error('large samples: duplicate member: ' + member.name)
+            members.add(kind)
+            if kind == 'pathname':
+                path = archive.extractfile(member).read().decode('utf-8').rstrip('\\r\\n')
+                if path != root and not path.startswith(root + '/') or any(part in ('', '.', '..') for part in path.split('/')) or '\\\\' in path:
+                    report.error('large samples: invalid import path: ' + path)
+                if path in paths:
+                    report.error('large samples: duplicate import path: ' + path)
+                paths[path] = guid
+            elif kind == 'asset.meta':
+                meta = archive.extractfile(member).read()
+                if op.read_meta_guid(meta) != guid:
+                    report.error('large samples: GUID differs from metadata: ' + guid)
+                if b'folderAsset: yes' in meta.splitlines():
+                    folders.add(guid)
+    for guid, members in records.items():
+        required = {'pathname', 'asset.meta'} if guid in folders else {'pathname', 'asset.meta', 'asset'}
+        if not required.issubset(members):
+            report.error('large samples: incomplete record: ' + guid)
+    if sum(path.endswith('.unity') for path in paths) < 3:
+        report.error('large samples: expected at least three scenes')
+    for name in ('LICENSE.md', 'CORE-LICENSE.md', 'Third-Party Notices.md', 'Third-Party Notices.txt'):
+        if root + '/' + name not in paths:
+            report.error('large samples: missing ' + name)
+
+
 def validate(directory, tag, out_report=None):
     root = op.repo_root()
     config = op.load_config(root)
@@ -212,11 +274,18 @@ def validate(directory, tag, out_report=None):
     samples_path = os.path.join(directory, 'Omni.Samples-%s.tgz' % version)
     demo_path = os.path.join(directory, 'Omni.Demo-%s.zip' % version)
     experimental_path = os.path.join(directory, 'Omni.Experimental-%s.tgz' % version)
-    for path in (core_path, experimental_path, samples_path, demo_path):
+    timeline_path = os.path.join(directory, 'Omni.Timeline-%s.tgz' % version)
+    demos_archive = os.path.join(directory, 'Omni-Demos-%s.unitypackage' % version)
+    for path in (core_path, experimental_path, samples_path, demo_path, timeline_path):
         if not os.path.isfile(path):
             report.error('Release asset is missing: %s' % os.path.basename(path))
     if report.errors:
         return report
+
+    if os.path.isfile(demos_archive):
+        check_demo_unitypackage(demos_archive, version, report)
+    else:
+        report.error('Release asset is missing: ' + os.path.basename(demos_archive))
 
     # --- Core ---
     if os.path.getsize(core_path) > config['limits']['tgzMaxBytes']:
@@ -225,6 +294,7 @@ def validate(directory, tag, out_report=None):
     if not all(name.startswith('package/') for name in core_files):
         report.error('core: every entry must be under package/')
     core_guids = check_common_files(core_files, 'package/', config, report, 'core')
+    package = None
     if 'package/package.json' not in core_files:
         report.error('core: package/package.json is missing')
     else:
@@ -240,12 +310,30 @@ def validate(directory, tag, out_report=None):
     if config.get('license'):
         if 'package/LICENSE.md' not in core_files:
             report.error('core: package/LICENSE.md is missing (packages.json declares a license)')
+    check_injection_fingerprint(core_files, report)
     core_asm = asmdef_check(core_files, 'package/', report, 'core')
     check_development_menus(core_files, report, 'core')
     if not core_asm:
         report.error('core: no assembly definitions found')
-    if 'package/Samples~' in ' '.join(core_files):
-        report.error('core: Samples~ must live in the samples package')
+    optional = {'com.unity.timeline', 'com.unity.cinemachine', 'com.unity.entities',
+                config['timeline']['name'], config['experimental']['name']}
+    if package and optional.intersection(package.get('dependencies', {})):
+        report.error('core: optional packages must not be required')
+    if any(name.startswith(('package/Verification/', 'package/Runtime/Sequencer/')) for name in core_files):
+        report.error('core: verification or timeline assets leaked into Core')
+    if 'package/Runtime/Observer/Prefabs/RadialObserverRig.prefab' in core_files:
+        report.error('core: Cinemachine observer prefab is imported before Cinemachine is installed')
+    timeline_files = read_tar(timeline_path, report, 'timeline')
+    timeline_guids = check_common_files(timeline_files, 'package/', config, report, 'timeline')
+    timeline_asm = asmdef_check(timeline_files, 'package/', report, 'timeline', core_asm)
+    if 'Omni.Sequencer.Runtime' not in timeline_asm or set(core_guids).intersection(timeline_guids):
+        report.error('timeline: missing sequencer assembly or GUID collision with Core')
+    timeline_manifest = validate_package_json(timeline_files.get('package/package.json', (0, b'{}'))[1],
+                                              config['timeline']['name'], version, config, report, 'timeline', minimum_unity)
+    if timeline_manifest:
+        deps = timeline_manifest.get('dependencies', {})
+        if deps.get(core_cfg['name']) != version or 'com.unity.timeline' not in deps:
+            report.error('timeline: missing same-version Core or Unity Timeline dependency')
     for name, (size, data) in core_files.items():
         if name.endswith('.cs') and b'Assets/Omni/' in data:
             pass  # コメントや文字列の説明。直書きの検査は C# 側のテストが行う
@@ -327,6 +415,11 @@ def validate(directory, tag, out_report=None):
                 if not sample.get(key):
                     report.error('samples: a sample is missing %s' % key)
     overlap = (set(core_guids) | set(experimental_guids)) & set(sample_guids)
+    # The legacy package contains the same Quick Start sample until it is imported.
+    overlap = {guid for guid in overlap if not (
+        core_guids.get(guid, '').startswith('package/Samples~/QuickStart') and
+        sample_guids[guid] == core_guids[guid] and
+        samples_files[sample_guids[guid]] == core_files[core_guids[guid]])}
     if overlap:
         report.error('GUIDs shared between core and samples: %s' % sorted(overlap)[:3])
 
@@ -369,6 +462,11 @@ def validate(directory, tag, out_report=None):
                 with open(core_path, 'rb') as handle:
                     if handle.read() != embedded:
                         report.error('demo: the embedded Core .tgz differs from the release asset')
+            timeline_filename = os.path.basename(timeline_path)
+            if manifest['dependencies'].get(config['timeline']['name']) != 'file:' + timeline_filename:
+                report.error('demo: missing matching Omni Timeline dependency')
+            elif archive.read(folder + 'Packages/' + timeline_filename) != op.read_file(timeline_path):
+                report.error('demo: embedded Timeline differs from the release asset')
             expected_experimental = 'file:Omni.Experimental-%s.tgz' % version
             if manifest['dependencies'].get(experimental_cfg['name']) != expected_experimental:
                 report.error('demo: manifest dependency %s is not %r' % (experimental_cfg['name'], expected_experimental))
@@ -408,7 +506,7 @@ def validate(directory, tag, out_report=None):
         # Demo 内と Core の assembly を合わせて照合し、重複も拒否する。
         asm_files = {name: (0, archive.read(name)) for name in names
                      if name.endswith(('.asmdef', '.asmdef.meta'))}
-        asmdef_check(asm_files, folder, report, 'demo', set(core_asm) | set(experimental_asm))
+        asmdef_check(asm_files, folder, report, 'demo', set(core_asm) | set(experimental_asm) | set(timeline_asm))
 
     if out_report:
         with open(out_report, 'w', encoding='utf-8') as handle:
